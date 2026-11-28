@@ -446,4 +446,4 @@ These notes are not part of the format.
   by changing only the block type. A type 3 block that does not use values 25-28 is likewise a type 5 block.
 * When splitting a repeat of 26-29 bytes, a first part of 22 bytes avoids repeats of 1 and 2 bytes ([SPEC.md](SPEC.md), Implementation Notes).
 * The safe fused literals of [SPEC.md](SPEC.md) (Implementation Notes) rely on a match of at least 4 bytes after the literals.
-  An entry can be shorter or empty, so the literals of type 5 values 25 and 27 need an exact copy, or slack after the output.
+  An entry can be shorter or empty, so the literals of type 5 values 25 and 27 need an exact copy near the end of the block, or slack after the output.
