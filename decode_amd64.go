@@ -96,8 +96,12 @@ func simdExecFlat(dst, lits []byte, c *simdChunk, k0, k int, cur [4]int, st *[4]
 		simdExecFlatAVX512(&dst[0], &lits[0], tok, ll, offc, &c.raw[0], len(c.raw), esc, n, cur[3], st)
 	case !cpu.AVX2:
 		simdExecFlatGo(dst, lits, c, k0, k, cur, st)
+	case c.delta && c.nEsc == 0:
+		simdExecFlatDeltaAVX2NoEsc(&dst[0], &lits[0], tok, ll, offc, &c.raw[0], esc, n, cur[3], st)
 	case c.delta:
 		simdExecFlatDeltaAVX2(&dst[0], &lits[0], tok, ll, offc, &c.raw[0], esc, n, cur[3], st)
+	case c.nEsc == 0:
+		simdExecFlatAVX2NoEsc(&dst[0], &lits[0], tok, ll, offc, &c.raw[0], esc, n, cur[3], st)
 	default:
 		simdExecFlatAVX2(&dst[0], &lits[0], tok, ll, offc, &c.raw[0], esc, n, cur[3], st)
 	}
