@@ -31,8 +31,8 @@ const (
 func genSIMD() {
 	tab := simdPatternTable()
 	otab := NewDataAddr(Symbol{Name: "·simdOffTab"}, 0)
-	genSIMDExec("simdExecAVX2", false, false, tab, otab)
-	genSIMDExec("simdExecDeltaAVX2", true, false, tab, otab)
+	genSIMDExec("simdExecAVX2", false, false, simdEscBranch, tab, otab)
+	genSIMDExec("simdExecDeltaAVX2", true, false, simdEscBranch, tab, otab)
 	genSIMDStats()
 	ptab := simdPermTable()
 	// VPSHUFB indexes of the low byte of each dword.
@@ -44,19 +44,35 @@ func genSIMD() {
 	for i := 0; i < 16; i += 2 {
 		DATA(4*i, U64(uint64(i+1)<<32|uint64(i)))
 	}
-	genSIMDExec512("simdExecAVX512", false, false, false, ptab, lowb, iota)
-	genSIMDExec512("simdExecDeltaAVX512", true, false, false, ptab, lowb, iota)
+	genSIMDExec512("simdExecAVX512", false, false, simdEscBranch, ptab, lowb, iota)
+	genSIMDExec512("simdExecDeltaAVX512", true, false, simdEscBranch, ptab, lowb, iota)
 	genSIMDStats512()
 	// Last, so the other functions keep their layout.
-	genSIMDExec("simdExecFlatAVX2", false, true, tab, otab)
-	genSIMDExec("simdExecFlatDeltaAVX2", true, true, tab, otab)
-	genSIMDExec512("simdExecFlatAVX512", false, true, false, ptab, lowb, iota)
-	genSIMDExec512("simdExecFlatDeltaAVX512", true, true, false, ptab, lowb, iota)
-	genSIMDExec512("simdExecAVX512Esc", false, false, true, ptab, lowb, iota)
-	genSIMDExec512("simdExecDeltaAVX512Esc", true, false, true, ptab, lowb, iota)
-	genSIMDExec512("simdExecFlatAVX512Esc", false, true, true, ptab, lowb, iota)
-	genSIMDExec512("simdExecFlatDeltaAVX512Esc", true, true, true, ptab, lowb, iota)
+	genSIMDExec("simdExecFlatAVX2", false, true, simdEscBranch, tab, otab)
+	genSIMDExec("simdExecFlatDeltaAVX2", true, true, simdEscBranch, tab, otab)
+	genSIMDExec512("simdExecFlatAVX512", false, true, simdEscBranch, ptab, lowb, iota)
+	genSIMDExec512("simdExecFlatDeltaAVX512", true, true, simdEscBranch, ptab, lowb, iota)
+	for _, k := range []struct {
+		name        string
+		delta, flat bool
+	}{{"simdExec", false, false}, {"simdExecDelta", true, false}, {"simdExecFlat", false, true}, {"simdExecFlatDelta", true, true}} {
+		genSIMDExec512(k.name+"AVX512Esc", k.delta, k.flat, simdEscWide, ptab, lowb, iota)
+		genSIMDExec(k.name+"AVX2NoEsc", k.delta, k.flat, simdEscNone, tab, otab)
+		genSIMDExec512(k.name+"AVX512NoEsc", k.delta, k.flat, simdEscNone, ptab, lowb, iota)
+	}
 }
+
+// simdEsc selects how an exec loop handles escaped lengths.
+type simdEsc int
+
+const (
+	// simdEscBranch branches out of the loop for each escape.
+	simdEscBranch simdEsc = iota
+	// simdEscNone is for chunks without escapes: the loop has no escape checks.
+	simdEscNone
+	// simdEscWide (AVX-512) is for chunks with many escapes, see genSIMDExec512 and simdManyEsc.
+	simdEscWide
+)
 
 // simdPermTable returns 33 rows of 32 VPERMB indexes, indexed by min(offset, 32).
 // Byte i of row r is i % r, and i in row 32. Row 0 is row 1, see simdPatternTable.
@@ -134,7 +150,8 @@ func simdOffset(t reg.GPVirtual, ocp, raw reg.Register, pos reg.GPVirtual, otab 
 // genSIMDExec generates a loop that runs the first n operations of a chunk, see simdExecGo.
 // With delta, the first 32 literals of each operation are added to their delta references.
 // With flat, the chunk has the no-overlap flag, see simdExecFlatGo, and its offset bits start at bit pos.
-func genSIMDExec(name string, delta, flat bool, tab, otab Mem) {
+// esc selects how escaped lengths are handled.
+func genSIMDExec(name string, delta, flat bool, esc simdEsc, tab, otab Mem) {
 	if flat {
 		TEXT(name, NOSPLIT, "func(dst, lits, tok, ll, offc, raw, esc *byte, n, pos int, st *[4]int)")
 		Doc(name+" runs the first n operations of a chunk with the no-overlap flag, from bit pos of raw.",
@@ -211,9 +228,11 @@ func genSIMDExec(name string, delta, flat bool, tab, otab Mem) {
 	ADDQ(f, llp)
 	NEGQ(f)
 	ANDQ(f, llv)
-	CMPQ(llv, U8(simdMaxLen+1))
-	JE(LabelRef(name + "_litlong"))
-	Label(name + "_litback")
+	if esc == simdEscBranch {
+		CMPQ(llv, U8(simdMaxLen+1))
+		JE(LabelRef(name + "_litlong"))
+		Label(name + "_litback")
+	}
 	ADDQ(llv, d)
 	ADDQ(llv, litp)
 
@@ -247,8 +266,10 @@ func genSIMDExec(name string, delta, flat bool, tab, otab Mem) {
 	VMOVDQU(srcMem, mv)
 	VMOVDQU(mv, dstMem)
 	Label(name + "_check")
-	CMPQ(t, U8(simdMaxLen+1))
-	JE(LabelRef(name + "_long"))
+	if esc == simdEscBranch {
+		CMPQ(t, U8(simdMaxLen+1))
+		JE(LabelRef(name + "_long"))
+	}
 	Label(name + "_next")
 	ADDQ(t, d)
 	INCQ(tok)
@@ -297,7 +318,9 @@ func genSIMDExec(name string, delta, flat bool, tab, otab Mem) {
 	simdOutOfLine(name + "_clamp")
 	MOVQ(d, r)
 	JMP(LabelRef(name + "_clamped"))
-	simdEscapes(name, func(a, b Op) { VMOVDQU(a, b) }, dst, litp, d, llv, src, t, !flat)
+	if esc == simdEscBranch {
+		simdEscapes(name, func(a, b Op) { VMOVDQU(a, b) }, dst, litp, d, llv, src, t, !flat)
+	}
 }
 
 // simdRaise generates the raise of the offset r of a match with length code t, which is above r, to name_raised.
@@ -455,9 +478,10 @@ func simdConst(c uint32) reg.VecVirtual {
 // the resolved offset of each operation, so the copy loop does no stream bookkeeping.
 // The moves are EVEX encoded, as the constants can push the copy registers above Y15.
 // With flat, the chunk has the no-overlap flag, see simdExecFlatGo, and its offset bits start at bit pos.
-// With wide, for chunks with many escapes (simdManyEsc), the expansion also resolves the escaped lengths,
+// With simdEscWide, for chunks with many escapes (simdManyEsc), the expansion also resolves the escaped lengths,
 // and the loop copies 64 literals and 64 match bytes at once, so only lengths above 64 branch.
-func genSIMDExec512(name string, delta, flat, wide bool, tab, lowbTab, iotaTab Mem) {
+func genSIMDExec512(name string, delta, flat bool, esc simdEsc, tab, lowbTab, iotaTab Mem) {
+	wide := esc == simdEscWide
 	if flat {
 		TEXT(name, NOSPLIT, "func(dst, lits, tok, ll, offc, raw *byte, nraw int, esc *byte, n, pos int, st *[4]int)")
 		Doc(name+" runs the first n operations of a chunk with the no-overlap flag, from bit pos of raw.",
@@ -825,7 +849,7 @@ func genSIMDExec512(name string, delta, flat, wide bool, tab, lowbTab, iotaTab M
 		if wide {
 			CMPQ(llv, U8(64))
 			JA(LabelRef(ln + "_litlong"))
-		} else {
+		} else if esc == simdEscBranch {
 			CMPQ(llv, U8(simdMaxLen+1))
 			JE(LabelRef(ln + "_litlong"))
 		}
@@ -875,8 +899,10 @@ func genSIMDExec512(name string, delta, flat, wide bool, tab, lowbTab, iotaTab M
 			VMOVDQU64(srcMem, mv)
 			VMOVDQU64(mv, dstMem)
 			Label(ln + "_check")
-			CMPQ(t, U8(simdMaxLen+1))
-			JE(LabelRef(ln + "_long"))
+			if esc == simdEscBranch {
+				CMPQ(t, U8(simdMaxLen+1))
+				JE(LabelRef(ln + "_long"))
+			}
 		}
 		Label(ln + "_next")
 		ADDQ(t, d)
@@ -906,8 +932,10 @@ func genSIMDExec512(name string, delta, flat, wide bool, tab, lowbTab, iotaTab M
 			if flat && delta {
 				simdRaise(ln, o, t)
 			}
-			if !wide {
+			if esc == simdEscBranch {
 				simdEscapes(ln, func(a, b Op) { VMOVDQU64(a, b) }, dst, litp, d, llv, src, t, !flat)
+			}
+			if !wide {
 				return
 			}
 			// steps copies the bytes of an operation from from on, in steps of 1<<sh bytes, up to length n.

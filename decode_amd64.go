@@ -56,14 +56,22 @@ func simdExec(dst, lits []byte, c *simdChunk, n int, st *[4]int) {
 		simdExecDeltaAVX512Esc(&dst[0], &lits[0], &c.tok[0], &c.ll[0], &c.offc[0], &c.raw[0], len(c.raw), &c.esc[0], n, st)
 	case cpu.AVX512 && simdManyEsc(c):
 		simdExecAVX512Esc(&dst[0], &lits[0], &c.tok[0], &c.ll[0], &c.offc[0], &c.raw[0], len(c.raw), &c.esc[0], n, st)
+	case cpu.AVX512 && c.delta && c.nEsc == 0:
+		simdExecDeltaAVX512NoEsc(&dst[0], &lits[0], &c.tok[0], &c.ll[0], &c.offc[0], &c.raw[0], len(c.raw), &c.esc[0], n, st)
+	case cpu.AVX512 && c.nEsc == 0:
+		simdExecAVX512NoEsc(&dst[0], &lits[0], &c.tok[0], &c.ll[0], &c.offc[0], &c.raw[0], len(c.raw), &c.esc[0], n, st)
 	case cpu.AVX512 && c.delta:
 		simdExecDeltaAVX512(&dst[0], &lits[0], &c.tok[0], &c.ll[0], &c.offc[0], &c.raw[0], len(c.raw), &c.esc[0], n, st)
 	case cpu.AVX512:
 		simdExecAVX512(&dst[0], &lits[0], &c.tok[0], &c.ll[0], &c.offc[0], &c.raw[0], len(c.raw), &c.esc[0], n, st)
 	case !cpu.AVX2:
 		simdExecGo(dst, lits, c, n, st)
+	case c.delta && c.nEsc == 0:
+		simdExecDeltaAVX2NoEsc(&dst[0], &lits[0], &c.tok[0], &c.ll[0], &c.offc[0], &c.raw[0], &c.esc[0], n, st)
 	case c.delta:
 		simdExecDeltaAVX2(&dst[0], &lits[0], &c.tok[0], &c.ll[0], &c.offc[0], &c.raw[0], &c.esc[0], n, st)
+	case c.nEsc == 0:
+		simdExecAVX2NoEsc(&dst[0], &lits[0], &c.tok[0], &c.ll[0], &c.offc[0], &c.raw[0], &c.esc[0], n, st)
 	default:
 		simdExecAVX2(&dst[0], &lits[0], &c.tok[0], &c.ll[0], &c.offc[0], &c.raw[0], &c.esc[0], n, st)
 	}
@@ -78,6 +86,10 @@ func simdExecFlat(dst, lits []byte, c *simdChunk, k0, k int, cur [4]int, st *[4]
 		simdExecFlatDeltaAVX512Esc(&dst[0], &lits[0], tok, ll, offc, &c.raw[0], len(c.raw), esc, n, cur[3], st)
 	case cpu.AVX512 && simdManyEsc(c):
 		simdExecFlatAVX512Esc(&dst[0], &lits[0], tok, ll, offc, &c.raw[0], len(c.raw), esc, n, cur[3], st)
+	case cpu.AVX512 && c.delta && c.nEsc == 0:
+		simdExecFlatDeltaAVX512NoEsc(&dst[0], &lits[0], tok, ll, offc, &c.raw[0], len(c.raw), esc, n, cur[3], st)
+	case cpu.AVX512 && c.nEsc == 0:
+		simdExecFlatAVX512NoEsc(&dst[0], &lits[0], tok, ll, offc, &c.raw[0], len(c.raw), esc, n, cur[3], st)
 	case cpu.AVX512 && c.delta:
 		simdExecFlatDeltaAVX512(&dst[0], &lits[0], tok, ll, offc, &c.raw[0], len(c.raw), esc, n, cur[3], st)
 	case cpu.AVX512:

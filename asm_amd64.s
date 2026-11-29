@@ -29626,6 +29626,511 @@ simdExecAVX512Esc_c_slowloop:
 	JNZ       simdExecAVX512Esc_c_slowloop
 	JMP       simdExecAVX512Esc_c_next
 
+// func simdExecAVX2NoEsc(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, st *[4]int)
+// Requires: AVX, AVX2, BMI2, CMOV
+TEXT ·simdExecAVX2NoEsc(SB), NOSPLIT, $8-72
+	MOVQ    dst+0(FP), AX
+	MOVQ    lits+8(FP), CX
+	MOVQ    tok+16(FP), DX
+	MOVQ    ll+24(FP), BX
+	MOVQ    offc+32(FP), SI
+	MOVQ    raw+40(FP), DI
+	MOVQ    n+56(FP), R8
+	ADDQ    DX, R8
+	MOVQ    st+64(FP), R9
+	MOVQ    (R9), R10
+	ADDQ    8(R9), CX
+	MOVQ    16(R9), R9
+	XORQ    R11, R11
+	CMPQ    DX, R8
+	JAE     simdExecAVX2NoEsc_done
+	PCALIGN $0x40
+
+simdExecAVX2NoEsc_loop:
+	MOVBQZX (DX), R12
+	VMOVDQU (CX), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	MOVBQZX (BX), R13
+	MOVQ    R12, R14
+	SHRQ    $0x01, R14
+	ANDQ    $0x01, R14
+	ADDQ    R14, BX
+	NEGQ    R14
+	ANDQ    R14, R13
+	ADDQ    R13, R10
+	ADDQ    R13, CX
+	MOVBQZX (SI), R13
+	LEAQ    ·simdOffTab+0(SB), R14
+	MOVL    (R14)(R13*4), R13
+	MOVQ    R12, R14
+	ANDQ    $0x01, R14
+	XORQ    $0x01, R14
+	ADDQ    R14, SI
+	MOVQ    R11, R15
+	SHRQ    $0x03, R15
+	MOVQ    (DI)(R15*1), R15
+	MOVQ    R11, BP
+	ANDQ    $0x07, BP
+	SHRXQ   BP, R15, R15
+	MOVL    R13, BP
+	SHRL    $0x18, BP
+	BZHIQ   BP, R15, R15
+	ANDL    $0x00ffffff, R13
+	ADDQ    R15, R13
+	NEGQ    R14
+	ANDQ    R14, BP
+	ADDQ    BP, R11
+	TESTQ   R14, R14
+	CMOVQNE R13, R9
+	MOVQ    R9, R13
+	CMPQ    R13, R10
+	JA      simdExecAVX2NoEsc_clamp
+
+simdExecAVX2NoEsc_clamped:
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	SHRQ    $0x02, R12
+	CMPQ    R13, R12
+	JB      simdExecAVX2NoEsc_pattern
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+
+simdExecAVX2NoEsc_check:
+	ADDQ R12, R10
+	INCQ DX
+	CMPQ DX, R8
+	JB   simdExecAVX2NoEsc_loop
+
+simdExecAVX2NoEsc_done:
+	VZEROUPPER
+	MOVQ st+64(FP), AX
+	MOVQ R10, (AX)
+	MOVQ lits+8(FP), DX
+	SUBQ DX, CX
+	MOVQ CX, 8(AX)
+	MOVQ R9, 16(AX)
+	RET
+	PCALIGN $0x40
+
+simdExecAVX2NoEsc_pattern:
+	LEAQ           simdPatternTab<>+0(SB), R15
+	SHLQ           $0x05, R13
+	VMOVDQU        (AX)(R14*1), Y0
+	VBROADCASTI128 (AX)(R14*1), Y1
+	VMOVDQU        (R15)(R13*1), Y2
+	VPSHUFB        Y2, Y1, Y1
+	VPBLENDVB      Y2, Y0, Y1, Y0
+	VMOVDQU        Y0, (AX)(R10*1)
+	JMP            simdExecAVX2NoEsc_check
+	PCALIGN $0x40
+
+simdExecAVX2NoEsc_clamp:
+	MOVQ R10, R13
+	JMP  simdExecAVX2NoEsc_clamped
+
+// func simdExecAVX512NoEsc(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, nraw int, esc *byte, n int, st *[4]int)
+// Requires: AVX, AVX2, AVX512BW, AVX512F, AVX512VBMI, AVX512VBMI2, AVX512VL, BMI2, CMOV, POPCNT
+TEXT ·simdExecAVX512NoEsc(SB), NOSPLIT, $336-80
+	MOVQ            n+64(FP), AX
+	TESTQ           AX, AX
+	JZ              simdExecAVX512NoEsc_ret
+	MOVQ            dst+0(FP), CX
+	MOVQ            lits+8(FP), DX
+	MOVQ            tok+16(FP), BX
+	MOVQ            st+72(FP), SI
+	MOVQ            (SI), DI
+	ADDQ            8(SI), DX
+	VPBROADCASTD    16(SI), Z0
+	ADDQ            BX, AX
+	MOVQ            AX, 320(SP)
+	XORQ            AX, AX
+	MOVQ            AX, 328(SP)
+	VPXORD          Z1, Z1, Z1
+	VPTERNLOGD      $0xff, Z2, Z2, Z2
+	MOVL            $0x01010101, AX
+	VPBROADCASTD    AX, Z3
+	MOVL            $0x02020202, AX
+	VPBROADCASTD    AX, Z4
+	MOVL            $0x1f1f1f1f, AX
+	VPBROADCASTD    AX, Z5
+	MOVL            $0x00000007, AX
+	VPBROADCASTD    AX, Z6
+	MOVL            $0x00000008, AX
+	VPBROADCASTD    AX, Z7
+	MOVL            $0x0000000f, AX
+	VPBROADCASTD    AX, Z8
+	VMOVDQU32       simdIotaTab<>+0(SB), Z9
+	MOVL            $0x0000ff00, AX
+	KMOVW           AX, K1
+	VMOVDQA32.Z     Z4, K1, Z10
+	MOVL            $0x03020100, AX
+	VPBROADCASTD    AX, Z11
+	VBROADCASTI32X4 simdLowByteTab<>+0(SB), Z12
+
+simdExecAVX512NoEsc_batch:
+	VMOVDQA64     Z0, Z17
+	MOVQ          320(SP), AX
+	SUBQ          BX, AX
+	MOVL          $0x00000040, SI
+	CMPQ          AX, SI
+	CMOVQGT       SI, AX
+	MOVQ          $-1, SI
+	BZHIQ         AX, SI, SI
+	KMOVQ         SI, K2
+	VMOVDQU8.Z    (BX), K2, Z13
+	VPTESTMB      Z4, Z13, K1
+	VPTESTNMB     Z3, Z13, K2, K2
+	KMOVQ         K1, SI
+	POPCNTQ       SI, SI
+	MOVQ          ll+24(FP), R8
+	VPEXPANDB.Z   (R8), K1, Z13
+	ADDQ          SI, R8
+	MOVQ          R8, ll+24(FP)
+	VMOVDQU64     Z13, (SP)
+	KMOVQ         K2, SI
+	POPCNTQ       SI, SI
+	MOVQ          offc+32(FP), R8
+	VPEXPANDB.Z   (R8), K2, Z13
+	ADDQ          SI, R8
+	MOVQ          R8, offc+32(FP)
+	VPSRLW        $0x03, Z13, Z15
+	VPANDD        Z5, Z15, Z15
+	VPSUBUSB      Z3, Z15, Z14
+	VMOVDQA64     Z14, Z15
+	VPSLLQ        $0x08, Z15, Z18
+	VPADDB        Z18, Z15, Z15
+	VPSLLQ        $0x10, Z15, Z18
+	VPADDB        Z18, Z15, Z15
+	VPSLLQ        $0x20, Z15, Z18
+	VPADDB        Z18, Z15, Z15
+	VPSUBB        Z14, Z15, Z15
+	VPSADBW       Z1, Z14, Z16
+	VMOVDQA64     Z16, Z19
+	VALIGNQ       $0x07, Z1, Z19, Z18
+	VPADDQ        Z18, Z19, Z19
+	VALIGNQ       $0x06, Z1, Z19, Z18
+	VPADDQ        Z18, Z19, Z19
+	VALIGNQ       $0x04, Z1, Z19, Z18
+	VPADDQ        Z18, Z19, Z19
+	VPSUBQ        Z16, Z19, Z16
+	VPBROADCASTQ  328(SP), Z18
+	VPADDQ        Z18, Z16, Z16
+	VALIGNQ       $0x07, Z19, Z19, Z18
+	VMOVQ         X18, SI
+	ADDQ          SI, 328(SP)
+	VMOVDQA64     Z2, Z18
+	VMOVDQA32     Z9, K2, Z18
+	VALIGND       $0x0f, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x0e, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x0c, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x08, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VPMOVZXBD     X13, Z19
+	VPMOVZXBD     X14, Z20
+	VPMOVZXBD     X15, Z21
+	VPERMD        Z16, Z10, Z22
+	VPADDD        Z22, Z21, Z21
+	VMOVQ         X16, R8
+	SHRQ          $0x03, R8
+	MOVQ          nraw+48(FP), SI
+	SUBQ          R8, SI
+	MOVL          $0x00000040, R9
+	CMPQ          SI, R9
+	CMOVQGT       R9, SI
+	MOVQ          $-1, R9
+	BZHIQ         SI, R9, R9
+	KMOVQ         R9, K1
+	MOVQ          raw+40(FP), R9
+	VMOVDQU8.Z    (R9)(R8*1), K1, Z22
+	SHLQ          $0x03, R8
+	VPBROADCASTD  R8, Z23
+	VPSUBD        Z23, Z21, Z23
+	VPSRLD        $0x03, Z23, Z23
+	VPSHUFB       Z12, Z23, Z23
+	VPADDB        Z11, Z23, Z23
+	VPERMB        Z22, Z23, Z22
+	VPANDD        Z6, Z21, Z21
+	VPSRLVD       Z21, Z22, Z22
+	VPSLLVD       Z20, Z2, Z21
+	VPANDND       Z22, Z21, Z22
+	VPMINUD       Z7, Z19, Z21
+	VPTERNLOGD    $0xd8, Z6, Z19, Z21
+	VPSLLVD       Z20, Z21, Z21
+	VPADDD        Z22, Z21, Z22
+	VPERMI2D      Z0, Z22, Z18
+	VPMAXUD       Z18, Z17, Z17
+	VMOVDQU32     Z18, 64(SP)
+	VPERMD        Z18, Z8, Z0
+	CMPQ          AX, $0x10
+	JBE           simdExecAVX512NoEsc_exec
+	KSHIFTRQ      $0x10, K2, K1
+	VMOVDQA64     Z2, Z18
+	VMOVDQA32     Z9, K1, Z18
+	VALIGND       $0x0f, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x0e, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x0c, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x08, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VEXTRACTI32X4 $0x01, Z13, X19
+	VPMOVZXBD     X19, Z19
+	VEXTRACTI32X4 $0x01, Z14, X20
+	VPMOVZXBD     X20, Z20
+	VEXTRACTI32X4 $0x01, Z15, X21
+	VPMOVZXBD     X21, Z21
+	VALIGNQ       $0x02, Z16, Z16, Z22
+	VPERMD        Z22, Z10, Z23
+	VPADDD        Z23, Z21, Z21
+	VMOVQ         X22, R8
+	SHRQ          $0x03, R8
+	MOVQ          nraw+48(FP), SI
+	SUBQ          R8, SI
+	MOVL          $0x00000040, R9
+	CMPQ          SI, R9
+	CMOVQGT       R9, SI
+	MOVQ          $-1, R9
+	BZHIQ         SI, R9, R9
+	KMOVQ         R9, K1
+	MOVQ          raw+40(FP), R9
+	VMOVDQU8.Z    (R9)(R8*1), K1, Z22
+	SHLQ          $0x03, R8
+	VPBROADCASTD  R8, Z23
+	VPSUBD        Z23, Z21, Z23
+	VPSRLD        $0x03, Z23, Z23
+	VPSHUFB       Z12, Z23, Z23
+	VPADDB        Z11, Z23, Z23
+	VPERMB        Z22, Z23, Z22
+	VPANDD        Z6, Z21, Z21
+	VPSRLVD       Z21, Z22, Z22
+	VPSLLVD       Z20, Z2, Z21
+	VPANDND       Z22, Z21, Z22
+	VPMINUD       Z7, Z19, Z21
+	VPTERNLOGD    $0xd8, Z6, Z19, Z21
+	VPSLLVD       Z20, Z21, Z21
+	VPADDD        Z22, Z21, Z22
+	VPERMI2D      Z0, Z22, Z18
+	VPMAXUD       Z18, Z17, Z17
+	VMOVDQU32     Z18, 128(SP)
+	VPERMD        Z18, Z8, Z0
+	CMPQ          AX, $0x20
+	JBE           simdExecAVX512NoEsc_exec
+	KSHIFTRQ      $0x20, K2, K1
+	VMOVDQA64     Z2, Z18
+	VMOVDQA32     Z9, K1, Z18
+	VALIGND       $0x0f, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x0e, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x0c, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x08, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VEXTRACTI32X4 $0x02, Z13, X19
+	VPMOVZXBD     X19, Z19
+	VEXTRACTI32X4 $0x02, Z14, X20
+	VPMOVZXBD     X20, Z20
+	VEXTRACTI32X4 $0x02, Z15, X21
+	VPMOVZXBD     X21, Z21
+	VALIGNQ       $0x04, Z16, Z16, Z22
+	VPERMD        Z22, Z10, Z23
+	VPADDD        Z23, Z21, Z21
+	VMOVQ         X22, R8
+	SHRQ          $0x03, R8
+	MOVQ          nraw+48(FP), SI
+	SUBQ          R8, SI
+	MOVL          $0x00000040, R9
+	CMPQ          SI, R9
+	CMOVQGT       R9, SI
+	MOVQ          $-1, R9
+	BZHIQ         SI, R9, R9
+	KMOVQ         R9, K1
+	MOVQ          raw+40(FP), R9
+	VMOVDQU8.Z    (R9)(R8*1), K1, Z22
+	SHLQ          $0x03, R8
+	VPBROADCASTD  R8, Z23
+	VPSUBD        Z23, Z21, Z23
+	VPSRLD        $0x03, Z23, Z23
+	VPSHUFB       Z12, Z23, Z23
+	VPADDB        Z11, Z23, Z23
+	VPERMB        Z22, Z23, Z22
+	VPANDD        Z6, Z21, Z21
+	VPSRLVD       Z21, Z22, Z22
+	VPSLLVD       Z20, Z2, Z21
+	VPANDND       Z22, Z21, Z22
+	VPMINUD       Z7, Z19, Z21
+	VPTERNLOGD    $0xd8, Z6, Z19, Z21
+	VPSLLVD       Z20, Z21, Z21
+	VPADDD        Z22, Z21, Z22
+	VPERMI2D      Z0, Z22, Z18
+	VPMAXUD       Z18, Z17, Z17
+	VMOVDQU32     Z18, 192(SP)
+	VPERMD        Z18, Z8, Z0
+	CMPQ          AX, $0x30
+	JBE           simdExecAVX512NoEsc_exec
+	KSHIFTRQ      $0x30, K2, K1
+	VMOVDQA64     Z2, Z18
+	VMOVDQA32     Z9, K1, Z18
+	VALIGND       $0x0f, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x0e, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x0c, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x08, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VEXTRACTI32X4 $0x03, Z13, X13
+	VPMOVZXBD     X13, Z13
+	VEXTRACTI32X4 $0x03, Z14, X14
+	VPMOVZXBD     X14, Z14
+	VEXTRACTI32X4 $0x03, Z15, X15
+	VPMOVZXBD     X15, Z15
+	VALIGNQ       $0x06, Z16, Z16, Z16
+	VPERMD        Z16, Z10, Z19
+	VPADDD        Z19, Z15, Z15
+	VMOVQ         X16, R8
+	SHRQ          $0x03, R8
+	MOVQ          nraw+48(FP), SI
+	SUBQ          R8, SI
+	MOVL          $0x00000040, R9
+	CMPQ          SI, R9
+	CMOVQGT       R9, SI
+	MOVQ          $-1, R9
+	BZHIQ         SI, R9, R9
+	KMOVQ         R9, K1
+	MOVQ          raw+40(FP), R9
+	VMOVDQU8.Z    (R9)(R8*1), K1, Z16
+	SHLQ          $0x03, R8
+	VPBROADCASTD  R8, Z19
+	VPSUBD        Z19, Z15, Z19
+	VPSRLD        $0x03, Z19, Z19
+	VPSHUFB       Z12, Z19, Z19
+	VPADDB        Z11, Z19, Z19
+	VPERMB        Z16, Z19, Z16
+	VPANDD        Z6, Z15, Z15
+	VPSRLVD       Z15, Z16, Z16
+	VPSLLVD       Z14, Z2, Z15
+	VPANDND       Z16, Z15, Z16
+	VPMINUD       Z7, Z13, Z15
+	VPTERNLOGD    $0xd8, Z6, Z13, Z15
+	VPSLLVD       Z14, Z15, Z15
+	VPADDD        Z16, Z15, Z16
+	VPERMI2D      Z0, Z16, Z18
+	VPMAXUD       Z18, Z17, Z17
+	VMOVDQU32     Z18, 256(SP)
+	VPERMD        Z18, Z8, Z0
+
+simdExecAVX512NoEsc_exec:
+	VEXTRACTI64X4 $0x01, Z17, Y13
+	VPMAXUD       Y13, Y17, Y13
+	VEXTRACTI128  $0x01, Y13, X14
+	VPMAXUD       X14, X13, X14
+	VPSHUFD       $0x4e, X14, X13
+	VPMAXUD       X13, X14, X14
+	VPSHUFD       $0xb1, X14, X13
+	VPMAXUD       X13, X14, X14
+	VMOVD         X14, SI
+	CMPQ          SI, DI
+	JA            simdExecAVX512NoEsc_execc
+	XORQ          SI, SI
+	PCALIGN       $0x40
+
+simdExecAVX512NoEsc_loop:
+	MOVBQZX   (BX)(SI*1), R8
+	VMOVDQU64 (DX), Y13
+	VMOVDQU64 Y13, (CX)(DI*1)
+	MOVBQZX   (SP)(SI*1), R9
+	MOVL      64(SP)(SI*4), R10
+	ADDQ      R9, DI
+	ADDQ      R9, DX
+	MOVQ      DI, R9
+	SUBQ      R10, R9
+	SHRQ      $0x02, R8
+	CMPQ      R10, R8
+	JB        simdExecAVX512NoEsc_pattern
+	VMOVDQU64 (CX)(R9*1), Y13
+	VMOVDQU64 Y13, (CX)(DI*1)
+
+simdExecAVX512NoEsc_check:
+	ADDQ R8, DI
+	INCQ SI
+	CMPQ SI, AX
+	JB   simdExecAVX512NoEsc_loop
+	JMP  simdExecAVX512NoEsc_bend
+
+simdExecAVX512NoEsc_execc:
+	XORQ    SI, SI
+	PCALIGN $0x40
+
+simdExecAVX512NoEsc_c_loop:
+	MOVBQZX   (BX)(SI*1), R8
+	VMOVDQU64 (DX), Y13
+	VMOVDQU64 Y13, (CX)(DI*1)
+	MOVBQZX   (SP)(SI*1), R9
+	MOVL      64(SP)(SI*4), R10
+	ADDQ      R9, DI
+	ADDQ      R9, DX
+	CMPQ      R10, DI
+	JA        simdExecAVX512NoEsc_c_clamp
+
+simdExecAVX512NoEsc_c_clamped:
+	MOVQ      DI, R9
+	SUBQ      R10, R9
+	SHRQ      $0x02, R8
+	CMPQ      R10, R8
+	JB        simdExecAVX512NoEsc_c_pattern
+	VMOVDQU64 (CX)(R9*1), Y13
+	VMOVDQU64 Y13, (CX)(DI*1)
+
+simdExecAVX512NoEsc_c_check:
+	ADDQ R8, DI
+	INCQ SI
+	CMPQ SI, AX
+	JB   simdExecAVX512NoEsc_c_loop
+
+simdExecAVX512NoEsc_bend:
+	ADDQ  AX, BX
+	CMPQ  BX, 320(SP)
+	JB    simdExecAVX512NoEsc_batch
+	MOVQ  st+72(FP), AX
+	MOVQ  DI, (AX)
+	MOVQ  lits+8(FP), CX
+	SUBQ  CX, DX
+	MOVQ  DX, 8(AX)
+	VMOVD X0, CX
+	MOVQ  CX, 16(AX)
+	VZEROUPPER
+
+simdExecAVX512NoEsc_ret:
+	RET
+	PCALIGN $0x40
+
+simdExecAVX512NoEsc_pattern:
+	LEAQ      simdPermTab<>+0(SB), R11
+	SHLQ      $0x05, R10
+	VMOVDQU64 (R11)(R10*1), Y13
+	VPERMB    (CX)(R9*1), Y13, Y13
+	VMOVDQU64 Y13, (CX)(DI*1)
+	JMP       simdExecAVX512NoEsc_check
+	PCALIGN $0x40
+
+simdExecAVX512NoEsc_c_clamp:
+	MOVQ DI, R10
+	JMP  simdExecAVX512NoEsc_c_clamped
+	PCALIGN $0x40
+
+simdExecAVX512NoEsc_c_pattern:
+	LEAQ      simdPermTab<>+0(SB), R11
+	SHLQ      $0x05, R10
+	VMOVDQU64 (R11)(R10*1), Y13
+	VPERMB    (CX)(R9*1), Y13, Y13
+	VMOVDQU64 Y13, (CX)(DI*1)
+	JMP       simdExecAVX512NoEsc_c_check
+
 // func simdExecDeltaAVX512Esc(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, nraw int, esc *byte, n int, st *[4]int)
 // Requires: AVX, AVX2, AVX512BW, AVX512F, AVX512VBMI, AVX512VBMI2, AVX512VL, BMI2, CMOV, POPCNT
 TEXT ·simdExecDeltaAVX512Esc(SB), NOSPLIT, $592-80
@@ -30236,6 +30741,569 @@ simdExecDeltaAVX512Esc_c_slowloop:
 	JNZ       simdExecDeltaAVX512Esc_c_slowloop
 	JMP       simdExecDeltaAVX512Esc_c_next
 
+// func simdExecDeltaAVX2NoEsc(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, st *[4]int)
+// Requires: AVX, AVX2, BMI2, CMOV
+TEXT ·simdExecDeltaAVX2NoEsc(SB), NOSPLIT, $8-72
+	MOVQ    dst+0(FP), AX
+	MOVQ    lits+8(FP), CX
+	MOVQ    tok+16(FP), DX
+	MOVQ    ll+24(FP), BX
+	MOVQ    offc+32(FP), SI
+	MOVQ    raw+40(FP), DI
+	MOVQ    n+56(FP), R8
+	ADDQ    DX, R8
+	MOVQ    st+64(FP), R9
+	MOVQ    (R9), R10
+	ADDQ    8(R9), CX
+	MOVQ    16(R9), R9
+	XORQ    R11, R11
+	CMPQ    DX, R8
+	JAE     simdExecDeltaAVX2NoEsc_done
+	PCALIGN $0x40
+
+simdExecDeltaAVX2NoEsc_loop:
+	MOVBQZX (DX), R12
+	VMOVDQU (CX), Y0
+	MOVQ    R9, R13
+	CMPQ    R13, R10
+	CMOVQHI R10, R13
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	CMPQ    R13, $0x20
+	JB      simdExecDeltaAVX2NoEsc_dpattern
+	VMOVDQU (AX)(R14*1), Y1
+
+simdExecDeltaAVX2NoEsc_dadd:
+	VPADDB  Y1, Y0, Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	MOVBQZX (BX), R13
+	MOVQ    R12, R14
+	SHRQ    $0x01, R14
+	ANDQ    $0x01, R14
+	ADDQ    R14, BX
+	NEGQ    R14
+	ANDQ    R14, R13
+	ADDQ    R13, R10
+	ADDQ    R13, CX
+	MOVBQZX (SI), R13
+	LEAQ    ·simdOffTab+0(SB), R14
+	MOVL    (R14)(R13*4), R13
+	MOVQ    R12, R14
+	ANDQ    $0x01, R14
+	XORQ    $0x01, R14
+	ADDQ    R14, SI
+	MOVQ    R11, R15
+	SHRQ    $0x03, R15
+	MOVQ    (DI)(R15*1), R15
+	MOVQ    R11, BP
+	ANDQ    $0x07, BP
+	SHRXQ   BP, R15, R15
+	MOVL    R13, BP
+	SHRL    $0x18, BP
+	BZHIQ   BP, R15, R15
+	ANDL    $0x00ffffff, R13
+	ADDQ    R15, R13
+	NEGQ    R14
+	ANDQ    R14, BP
+	ADDQ    BP, R11
+	TESTQ   R14, R14
+	CMOVQNE R13, R9
+	MOVQ    R9, R13
+	CMPQ    R13, R10
+	JA      simdExecDeltaAVX2NoEsc_clamp
+
+simdExecDeltaAVX2NoEsc_clamped:
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	SHRQ    $0x02, R12
+	CMPQ    R13, R12
+	JB      simdExecDeltaAVX2NoEsc_pattern
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+
+simdExecDeltaAVX2NoEsc_check:
+	ADDQ R12, R10
+	INCQ DX
+	CMPQ DX, R8
+	JB   simdExecDeltaAVX2NoEsc_loop
+
+simdExecDeltaAVX2NoEsc_done:
+	VZEROUPPER
+	MOVQ st+64(FP), AX
+	MOVQ R10, (AX)
+	MOVQ lits+8(FP), DX
+	SUBQ DX, CX
+	MOVQ CX, 8(AX)
+	MOVQ R9, 16(AX)
+	RET
+	PCALIGN $0x40
+
+simdExecDeltaAVX2NoEsc_pattern:
+	LEAQ           simdPatternTab<>+0(SB), R15
+	SHLQ           $0x05, R13
+	VMOVDQU        (AX)(R14*1), Y0
+	VBROADCASTI128 (AX)(R14*1), Y1
+	VMOVDQU        (R15)(R13*1), Y2
+	VPSHUFB        Y2, Y1, Y1
+	VPBLENDVB      Y2, Y0, Y1, Y0
+	VMOVDQU        Y0, (AX)(R10*1)
+	JMP            simdExecDeltaAVX2NoEsc_check
+	PCALIGN $0x40
+
+simdExecDeltaAVX2NoEsc_dpattern:
+	LEAQ           simdPatternTab<>+0(SB), R15
+	SHLQ           $0x05, R13
+	VMOVDQU        (AX)(R14*1), Y1
+	VBROADCASTI128 (AX)(R14*1), Y2
+	VMOVDQU        (R15)(R13*1), Y3
+	VPSHUFB        Y3, Y2, Y2
+	VPBLENDVB      Y3, Y1, Y2, Y1
+	JMP            simdExecDeltaAVX2NoEsc_dadd
+	PCALIGN $0x40
+
+simdExecDeltaAVX2NoEsc_clamp:
+	MOVQ R10, R13
+	JMP  simdExecDeltaAVX2NoEsc_clamped
+
+// func simdExecDeltaAVX512NoEsc(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, nraw int, esc *byte, n int, st *[4]int)
+// Requires: AVX, AVX2, AVX512BW, AVX512F, AVX512VBMI, AVX512VBMI2, AVX512VL, BMI2, CMOV, POPCNT
+TEXT ·simdExecDeltaAVX512NoEsc(SB), NOSPLIT, $336-80
+	MOVQ            n+64(FP), AX
+	TESTQ           AX, AX
+	JZ              simdExecDeltaAVX512NoEsc_ret
+	MOVQ            dst+0(FP), CX
+	MOVQ            lits+8(FP), DX
+	MOVQ            tok+16(FP), BX
+	MOVQ            st+72(FP), SI
+	MOVQ            (SI), DI
+	ADDQ            8(SI), DX
+	VPBROADCASTD    16(SI), Z0
+	MOVQ            16(SI), SI
+	ADDQ            BX, AX
+	MOVQ            AX, 320(SP)
+	XORQ            AX, AX
+	MOVQ            AX, 328(SP)
+	VPXORD          Z1, Z1, Z1
+	VPTERNLOGD      $0xff, Z2, Z2, Z2
+	MOVL            $0x01010101, AX
+	VPBROADCASTD    AX, Z3
+	MOVL            $0x02020202, AX
+	VPBROADCASTD    AX, Z4
+	MOVL            $0x1f1f1f1f, AX
+	VPBROADCASTD    AX, Z5
+	MOVL            $0x00000007, AX
+	VPBROADCASTD    AX, Z6
+	MOVL            $0x00000008, AX
+	VPBROADCASTD    AX, Z7
+	MOVL            $0x0000000f, AX
+	VPBROADCASTD    AX, Z8
+	VMOVDQU32       simdIotaTab<>+0(SB), Z9
+	MOVL            $0x0000ff00, AX
+	KMOVW           AX, K1
+	VMOVDQA32.Z     Z4, K1, Z10
+	MOVL            $0x03020100, AX
+	VPBROADCASTD    AX, Z11
+	VBROADCASTI32X4 simdLowByteTab<>+0(SB), Z12
+
+simdExecDeltaAVX512NoEsc_batch:
+	VMOVDQA64     Z0, Z17
+	MOVQ          320(SP), AX
+	SUBQ          BX, AX
+	MOVL          $0x00000040, R8
+	CMPQ          AX, R8
+	CMOVQGT       R8, AX
+	MOVQ          $-1, R8
+	BZHIQ         AX, R8, R8
+	KMOVQ         R8, K2
+	VMOVDQU8.Z    (BX), K2, Z13
+	VPTESTMB      Z4, Z13, K1
+	VPTESTNMB     Z3, Z13, K2, K2
+	KMOVQ         K1, R8
+	POPCNTQ       R8, R8
+	MOVQ          ll+24(FP), R9
+	VPEXPANDB.Z   (R9), K1, Z13
+	ADDQ          R8, R9
+	MOVQ          R9, ll+24(FP)
+	VMOVDQU64     Z13, (SP)
+	KMOVQ         K2, R8
+	POPCNTQ       R8, R8
+	MOVQ          offc+32(FP), R9
+	VPEXPANDB.Z   (R9), K2, Z13
+	ADDQ          R8, R9
+	MOVQ          R9, offc+32(FP)
+	VPSRLW        $0x03, Z13, Z15
+	VPANDD        Z5, Z15, Z15
+	VPSUBUSB      Z3, Z15, Z14
+	VMOVDQA64     Z14, Z15
+	VPSLLQ        $0x08, Z15, Z18
+	VPADDB        Z18, Z15, Z15
+	VPSLLQ        $0x10, Z15, Z18
+	VPADDB        Z18, Z15, Z15
+	VPSLLQ        $0x20, Z15, Z18
+	VPADDB        Z18, Z15, Z15
+	VPSUBB        Z14, Z15, Z15
+	VPSADBW       Z1, Z14, Z16
+	VMOVDQA64     Z16, Z19
+	VALIGNQ       $0x07, Z1, Z19, Z18
+	VPADDQ        Z18, Z19, Z19
+	VALIGNQ       $0x06, Z1, Z19, Z18
+	VPADDQ        Z18, Z19, Z19
+	VALIGNQ       $0x04, Z1, Z19, Z18
+	VPADDQ        Z18, Z19, Z19
+	VPSUBQ        Z16, Z19, Z16
+	VPBROADCASTQ  328(SP), Z18
+	VPADDQ        Z18, Z16, Z16
+	VALIGNQ       $0x07, Z19, Z19, Z18
+	VMOVQ         X18, R8
+	ADDQ          R8, 328(SP)
+	VMOVDQA64     Z2, Z18
+	VMOVDQA32     Z9, K2, Z18
+	VALIGND       $0x0f, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x0e, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x0c, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x08, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VPMOVZXBD     X13, Z19
+	VPMOVZXBD     X14, Z20
+	VPMOVZXBD     X15, Z21
+	VPERMD        Z16, Z10, Z22
+	VPADDD        Z22, Z21, Z21
+	VMOVQ         X16, R9
+	SHRQ          $0x03, R9
+	MOVQ          nraw+48(FP), R8
+	SUBQ          R9, R8
+	MOVL          $0x00000040, R10
+	CMPQ          R8, R10
+	CMOVQGT       R10, R8
+	MOVQ          $-1, R10
+	BZHIQ         R8, R10, R10
+	KMOVQ         R10, K1
+	MOVQ          raw+40(FP), R10
+	VMOVDQU8.Z    (R10)(R9*1), K1, Z22
+	SHLQ          $0x03, R9
+	VPBROADCASTD  R9, Z23
+	VPSUBD        Z23, Z21, Z23
+	VPSRLD        $0x03, Z23, Z23
+	VPSHUFB       Z12, Z23, Z23
+	VPADDB        Z11, Z23, Z23
+	VPERMB        Z22, Z23, Z22
+	VPANDD        Z6, Z21, Z21
+	VPSRLVD       Z21, Z22, Z22
+	VPSLLVD       Z20, Z2, Z21
+	VPANDND       Z22, Z21, Z22
+	VPMINUD       Z7, Z19, Z21
+	VPTERNLOGD    $0xd8, Z6, Z19, Z21
+	VPSLLVD       Z20, Z21, Z21
+	VPADDD        Z22, Z21, Z22
+	VPERMI2D      Z0, Z22, Z18
+	VPMAXUD       Z18, Z17, Z17
+	VMOVDQU32     Z18, 64(SP)
+	VPERMD        Z18, Z8, Z0
+	CMPQ          AX, $0x10
+	JBE           simdExecDeltaAVX512NoEsc_exec
+	KSHIFTRQ      $0x10, K2, K1
+	VMOVDQA64     Z2, Z18
+	VMOVDQA32     Z9, K1, Z18
+	VALIGND       $0x0f, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x0e, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x0c, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x08, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VEXTRACTI32X4 $0x01, Z13, X19
+	VPMOVZXBD     X19, Z19
+	VEXTRACTI32X4 $0x01, Z14, X20
+	VPMOVZXBD     X20, Z20
+	VEXTRACTI32X4 $0x01, Z15, X21
+	VPMOVZXBD     X21, Z21
+	VALIGNQ       $0x02, Z16, Z16, Z22
+	VPERMD        Z22, Z10, Z23
+	VPADDD        Z23, Z21, Z21
+	VMOVQ         X22, R9
+	SHRQ          $0x03, R9
+	MOVQ          nraw+48(FP), R8
+	SUBQ          R9, R8
+	MOVL          $0x00000040, R10
+	CMPQ          R8, R10
+	CMOVQGT       R10, R8
+	MOVQ          $-1, R10
+	BZHIQ         R8, R10, R10
+	KMOVQ         R10, K1
+	MOVQ          raw+40(FP), R10
+	VMOVDQU8.Z    (R10)(R9*1), K1, Z22
+	SHLQ          $0x03, R9
+	VPBROADCASTD  R9, Z23
+	VPSUBD        Z23, Z21, Z23
+	VPSRLD        $0x03, Z23, Z23
+	VPSHUFB       Z12, Z23, Z23
+	VPADDB        Z11, Z23, Z23
+	VPERMB        Z22, Z23, Z22
+	VPANDD        Z6, Z21, Z21
+	VPSRLVD       Z21, Z22, Z22
+	VPSLLVD       Z20, Z2, Z21
+	VPANDND       Z22, Z21, Z22
+	VPMINUD       Z7, Z19, Z21
+	VPTERNLOGD    $0xd8, Z6, Z19, Z21
+	VPSLLVD       Z20, Z21, Z21
+	VPADDD        Z22, Z21, Z22
+	VPERMI2D      Z0, Z22, Z18
+	VPMAXUD       Z18, Z17, Z17
+	VMOVDQU32     Z18, 128(SP)
+	VPERMD        Z18, Z8, Z0
+	CMPQ          AX, $0x20
+	JBE           simdExecDeltaAVX512NoEsc_exec
+	KSHIFTRQ      $0x20, K2, K1
+	VMOVDQA64     Z2, Z18
+	VMOVDQA32     Z9, K1, Z18
+	VALIGND       $0x0f, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x0e, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x0c, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x08, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VEXTRACTI32X4 $0x02, Z13, X19
+	VPMOVZXBD     X19, Z19
+	VEXTRACTI32X4 $0x02, Z14, X20
+	VPMOVZXBD     X20, Z20
+	VEXTRACTI32X4 $0x02, Z15, X21
+	VPMOVZXBD     X21, Z21
+	VALIGNQ       $0x04, Z16, Z16, Z22
+	VPERMD        Z22, Z10, Z23
+	VPADDD        Z23, Z21, Z21
+	VMOVQ         X22, R9
+	SHRQ          $0x03, R9
+	MOVQ          nraw+48(FP), R8
+	SUBQ          R9, R8
+	MOVL          $0x00000040, R10
+	CMPQ          R8, R10
+	CMOVQGT       R10, R8
+	MOVQ          $-1, R10
+	BZHIQ         R8, R10, R10
+	KMOVQ         R10, K1
+	MOVQ          raw+40(FP), R10
+	VMOVDQU8.Z    (R10)(R9*1), K1, Z22
+	SHLQ          $0x03, R9
+	VPBROADCASTD  R9, Z23
+	VPSUBD        Z23, Z21, Z23
+	VPSRLD        $0x03, Z23, Z23
+	VPSHUFB       Z12, Z23, Z23
+	VPADDB        Z11, Z23, Z23
+	VPERMB        Z22, Z23, Z22
+	VPANDD        Z6, Z21, Z21
+	VPSRLVD       Z21, Z22, Z22
+	VPSLLVD       Z20, Z2, Z21
+	VPANDND       Z22, Z21, Z22
+	VPMINUD       Z7, Z19, Z21
+	VPTERNLOGD    $0xd8, Z6, Z19, Z21
+	VPSLLVD       Z20, Z21, Z21
+	VPADDD        Z22, Z21, Z22
+	VPERMI2D      Z0, Z22, Z18
+	VPMAXUD       Z18, Z17, Z17
+	VMOVDQU32     Z18, 192(SP)
+	VPERMD        Z18, Z8, Z0
+	CMPQ          AX, $0x30
+	JBE           simdExecDeltaAVX512NoEsc_exec
+	KSHIFTRQ      $0x30, K2, K1
+	VMOVDQA64     Z2, Z18
+	VMOVDQA32     Z9, K1, Z18
+	VALIGND       $0x0f, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x0e, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x0c, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x08, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VEXTRACTI32X4 $0x03, Z13, X13
+	VPMOVZXBD     X13, Z13
+	VEXTRACTI32X4 $0x03, Z14, X14
+	VPMOVZXBD     X14, Z14
+	VEXTRACTI32X4 $0x03, Z15, X15
+	VPMOVZXBD     X15, Z15
+	VALIGNQ       $0x06, Z16, Z16, Z16
+	VPERMD        Z16, Z10, Z19
+	VPADDD        Z19, Z15, Z15
+	VMOVQ         X16, R9
+	SHRQ          $0x03, R9
+	MOVQ          nraw+48(FP), R8
+	SUBQ          R9, R8
+	MOVL          $0x00000040, R10
+	CMPQ          R8, R10
+	CMOVQGT       R10, R8
+	MOVQ          $-1, R10
+	BZHIQ         R8, R10, R10
+	KMOVQ         R10, K1
+	MOVQ          raw+40(FP), R10
+	VMOVDQU8.Z    (R10)(R9*1), K1, Z16
+	SHLQ          $0x03, R9
+	VPBROADCASTD  R9, Z19
+	VPSUBD        Z19, Z15, Z19
+	VPSRLD        $0x03, Z19, Z19
+	VPSHUFB       Z12, Z19, Z19
+	VPADDB        Z11, Z19, Z19
+	VPERMB        Z16, Z19, Z16
+	VPANDD        Z6, Z15, Z15
+	VPSRLVD       Z15, Z16, Z16
+	VPSLLVD       Z14, Z2, Z15
+	VPANDND       Z16, Z15, Z16
+	VPMINUD       Z7, Z13, Z15
+	VPTERNLOGD    $0xd8, Z6, Z13, Z15
+	VPSLLVD       Z14, Z15, Z15
+	VPADDD        Z16, Z15, Z16
+	VPERMI2D      Z0, Z16, Z18
+	VPMAXUD       Z18, Z17, Z17
+	VMOVDQU32     Z18, 256(SP)
+	VPERMD        Z18, Z8, Z0
+
+simdExecDeltaAVX512NoEsc_exec:
+	VEXTRACTI64X4 $0x01, Z17, Y13
+	VPMAXUD       Y13, Y17, Y13
+	VEXTRACTI128  $0x01, Y13, X14
+	VPMAXUD       X14, X13, X14
+	VPSHUFD       $0x4e, X14, X13
+	VPMAXUD       X13, X14, X14
+	VPSHUFD       $0xb1, X14, X13
+	VPMAXUD       X13, X14, X14
+	VMOVD         X14, R8
+	CMPQ          R8, DI
+	JA            simdExecDeltaAVX512NoEsc_execc
+	XORQ          R8, R8
+	PCALIGN       $0x40
+
+simdExecDeltaAVX512NoEsc_loop:
+	MOVBQZX   (BX)(R8*1), R9
+	VMOVDQU64 (DX), Y13
+	MOVQ      DI, R10
+	SUBQ      SI, R10
+	CMPQ      SI, $0x20
+	JB        simdExecDeltaAVX512NoEsc_dpattern
+	VMOVDQU64 (CX)(R10*1), Y14
+
+simdExecDeltaAVX512NoEsc_dadd:
+	VPADDB    Y14, Y13, Y13
+	VMOVDQU64 Y13, (CX)(DI*1)
+	MOVBQZX   (SP)(R8*1), SI
+	MOVL      64(SP)(R8*4), R10
+	ADDQ      SI, DI
+	ADDQ      SI, DX
+	MOVQ      R10, SI
+	MOVQ      DI, R11
+	SUBQ      R10, R11
+	SHRQ      $0x02, R9
+	CMPQ      R10, R9
+	JB        simdExecDeltaAVX512NoEsc_pattern
+	VMOVDQU64 (CX)(R11*1), Y13
+	VMOVDQU64 Y13, (CX)(DI*1)
+
+simdExecDeltaAVX512NoEsc_check:
+	ADDQ R9, DI
+	INCQ R8
+	CMPQ R8, AX
+	JB   simdExecDeltaAVX512NoEsc_loop
+	JMP  simdExecDeltaAVX512NoEsc_bend
+
+simdExecDeltaAVX512NoEsc_execc:
+	XORQ    R8, R8
+	PCALIGN $0x40
+
+simdExecDeltaAVX512NoEsc_c_loop:
+	MOVBQZX   (BX)(R8*1), R9
+	VMOVDQU64 (DX), Y13
+	CMPQ      SI, DI
+	CMOVQHI   DI, SI
+	MOVQ      DI, R10
+	SUBQ      SI, R10
+	CMPQ      SI, $0x20
+	JB        simdExecDeltaAVX512NoEsc_c_dpattern
+	VMOVDQU64 (CX)(R10*1), Y14
+
+simdExecDeltaAVX512NoEsc_c_dadd:
+	VPADDB    Y14, Y13, Y13
+	VMOVDQU64 Y13, (CX)(DI*1)
+	MOVBQZX   (SP)(R8*1), SI
+	MOVL      64(SP)(R8*4), R10
+	ADDQ      SI, DI
+	ADDQ      SI, DX
+	MOVQ      R10, SI
+	CMPQ      R10, DI
+	JA        simdExecDeltaAVX512NoEsc_c_clamp
+
+simdExecDeltaAVX512NoEsc_c_clamped:
+	MOVQ      DI, R11
+	SUBQ      R10, R11
+	SHRQ      $0x02, R9
+	CMPQ      R10, R9
+	JB        simdExecDeltaAVX512NoEsc_c_pattern
+	VMOVDQU64 (CX)(R11*1), Y13
+	VMOVDQU64 Y13, (CX)(DI*1)
+
+simdExecDeltaAVX512NoEsc_c_check:
+	ADDQ R9, DI
+	INCQ R8
+	CMPQ R8, AX
+	JB   simdExecDeltaAVX512NoEsc_c_loop
+
+simdExecDeltaAVX512NoEsc_bend:
+	ADDQ AX, BX
+	CMPQ BX, 320(SP)
+	JB   simdExecDeltaAVX512NoEsc_batch
+	MOVQ st+72(FP), AX
+	MOVQ DI, (AX)
+	MOVQ lits+8(FP), CX
+	SUBQ CX, DX
+	MOVQ DX, 8(AX)
+	MOVQ SI, 16(AX)
+	VZEROUPPER
+
+simdExecDeltaAVX512NoEsc_ret:
+	RET
+	PCALIGN $0x40
+
+simdExecDeltaAVX512NoEsc_pattern:
+	LEAQ      simdPermTab<>+0(SB), R12
+	SHLQ      $0x05, R10
+	VMOVDQU64 (R12)(R10*1), Y13
+	VPERMB    (CX)(R11*1), Y13, Y13
+	VMOVDQU64 Y13, (CX)(DI*1)
+	JMP       simdExecDeltaAVX512NoEsc_check
+	PCALIGN $0x40
+
+simdExecDeltaAVX512NoEsc_dpattern:
+	LEAQ      simdPermTab<>+0(SB), R11
+	SHLQ      $0x05, SI
+	VMOVDQU64 (R11)(SI*1), Y14
+	VPERMB    (CX)(R10*1), Y14, Y14
+	JMP       simdExecDeltaAVX512NoEsc_dadd
+	PCALIGN $0x40
+
+simdExecDeltaAVX512NoEsc_c_clamp:
+	MOVQ DI, R10
+	JMP  simdExecDeltaAVX512NoEsc_c_clamped
+	PCALIGN $0x40
+
+simdExecDeltaAVX512NoEsc_c_pattern:
+	LEAQ      simdPermTab<>+0(SB), R12
+	SHLQ      $0x05, R10
+	VMOVDQU64 (R12)(R10*1), Y13
+	VPERMB    (CX)(R11*1), Y13, Y13
+	VMOVDQU64 Y13, (CX)(DI*1)
+	JMP       simdExecDeltaAVX512NoEsc_c_check
+	PCALIGN $0x40
+
+simdExecDeltaAVX512NoEsc_c_dpattern:
+	LEAQ      simdPermTab<>+0(SB), R11
+	SHLQ      $0x05, SI
+	VMOVDQU64 (R11)(SI*1), Y14
+	VPERMB    (CX)(R10*1), Y14, Y14
+	JMP       simdExecDeltaAVX512NoEsc_c_dadd
+
 // func simdExecFlatAVX512Esc(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, nraw int, esc *byte, n int, pos int, st *[4]int)
 // Requires: AVX, AVX2, AVX512BW, AVX512F, AVX512VBMI, AVX512VBMI2, AVX512VL, BMI2, CMOV, POPCNT
 TEXT ·simdExecFlatAVX512Esc(SB), NOSPLIT, $592-88
@@ -30798,6 +31866,507 @@ simdExecFlatAVX512Esc_c_slowloop:
 	DECQ      R9
 	JNZ       simdExecFlatAVX512Esc_c_slowloop
 	JMP       simdExecFlatAVX512Esc_c_next
+
+// func simdExecFlatAVX2NoEsc(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, pos int, st *[4]int)
+// Requires: AVX, BMI2, CMOV
+TEXT ·simdExecFlatAVX2NoEsc(SB), NOSPLIT, $8-80
+	MOVQ    dst+0(FP), AX
+	MOVQ    lits+8(FP), CX
+	MOVQ    tok+16(FP), DX
+	MOVQ    ll+24(FP), BX
+	MOVQ    offc+32(FP), SI
+	MOVQ    raw+40(FP), DI
+	MOVQ    n+56(FP), R8
+	ADDQ    DX, R8
+	MOVQ    st+72(FP), R9
+	MOVQ    (R9), R10
+	ADDQ    8(R9), CX
+	MOVQ    16(R9), R9
+	MOVQ    pos+64(FP), R11
+	CMPQ    DX, R8
+	JAE     simdExecFlatAVX2NoEsc_done
+	PCALIGN $0x40
+
+simdExecFlatAVX2NoEsc_loop:
+	MOVBQZX (DX), R12
+	VMOVDQU (CX), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	MOVBQZX (BX), R13
+	MOVQ    R12, R14
+	SHRQ    $0x01, R14
+	ANDQ    $0x01, R14
+	ADDQ    R14, BX
+	NEGQ    R14
+	ANDQ    R14, R13
+	ADDQ    R13, R10
+	ADDQ    R13, CX
+	MOVBQZX (SI), R13
+	LEAQ    ·simdOffTab+0(SB), R14
+	MOVL    (R14)(R13*4), R13
+	MOVQ    R12, R14
+	ANDQ    $0x01, R14
+	XORQ    $0x01, R14
+	ADDQ    R14, SI
+	MOVQ    R11, R15
+	SHRQ    $0x03, R15
+	MOVQ    (DI)(R15*1), R15
+	MOVQ    R11, BP
+	ANDQ    $0x07, BP
+	SHRXQ   BP, R15, R15
+	MOVL    R13, BP
+	SHRL    $0x18, BP
+	BZHIQ   BP, R15, R15
+	ANDL    $0x00ffffff, R13
+	ADDQ    R15, R13
+	NEGQ    R14
+	ANDQ    R14, BP
+	ADDQ    BP, R11
+	TESTQ   R14, R14
+	CMOVQNE R13, R9
+	MOVQ    R9, R13
+	SHRQ    $0x02, R12
+	CMPQ    R13, R12
+	JB      simdExecFlatAVX2NoEsc_raise
+
+simdExecFlatAVX2NoEsc_raised:
+	CMPQ R13, R10
+	JA   simdExecFlatAVX2NoEsc_clamp
+
+simdExecFlatAVX2NoEsc_clamped:
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	ADDQ    R12, R10
+	INCQ    DX
+	CMPQ    DX, R8
+	JB      simdExecFlatAVX2NoEsc_loop
+
+simdExecFlatAVX2NoEsc_done:
+	VZEROUPPER
+	MOVQ st+72(FP), AX
+	MOVQ R10, (AX)
+	MOVQ lits+8(FP), DX
+	SUBQ DX, CX
+	MOVQ CX, 8(AX)
+	MOVQ R9, 16(AX)
+	RET
+	PCALIGN $0x40
+
+simdExecFlatAVX2NoEsc_raise:
+	CMPQ R12, $0x21
+	JNE  simdExecFlatAVX2NoEsc_raiseml
+	CMPQ R13, $0x20
+	JAE  simdExecFlatAVX2NoEsc_raised
+	MOVQ $0x00000020, R13
+	JMP  simdExecFlatAVX2NoEsc_raised
+
+simdExecFlatAVX2NoEsc_raiseml:
+	MOVQ R12, R13
+	JMP  simdExecFlatAVX2NoEsc_raised
+	PCALIGN $0x40
+
+simdExecFlatAVX2NoEsc_clamp:
+	MOVQ R10, R13
+	JMP  simdExecFlatAVX2NoEsc_clamped
+
+// func simdExecFlatAVX512NoEsc(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, nraw int, esc *byte, n int, pos int, st *[4]int)
+// Requires: AVX, AVX2, AVX512BW, AVX512F, AVX512VBMI, AVX512VBMI2, AVX512VL, BMI2, CMOV, POPCNT
+TEXT ·simdExecFlatAVX512NoEsc(SB), NOSPLIT, $336-88
+	MOVQ            n+64(FP), AX
+	TESTQ           AX, AX
+	JZ              simdExecFlatAVX512NoEsc_ret
+	MOVQ            dst+0(FP), CX
+	MOVQ            lits+8(FP), DX
+	MOVQ            tok+16(FP), BX
+	MOVQ            st+80(FP), SI
+	MOVQ            (SI), DI
+	ADDQ            8(SI), DX
+	VPBROADCASTD    16(SI), Z0
+	ADDQ            BX, AX
+	MOVQ            AX, 320(SP)
+	MOVQ            pos+72(FP), AX
+	MOVQ            AX, 328(SP)
+	VPXORD          Z1, Z1, Z1
+	VPTERNLOGD      $0xff, Z2, Z2, Z2
+	MOVL            $0x01010101, AX
+	VPBROADCASTD    AX, Z3
+	MOVL            $0x02020202, AX
+	VPBROADCASTD    AX, Z4
+	MOVL            $0x1f1f1f1f, AX
+	VPBROADCASTD    AX, Z5
+	MOVL            $0x00000007, AX
+	VPBROADCASTD    AX, Z6
+	MOVL            $0x00000008, AX
+	VPBROADCASTD    AX, Z7
+	MOVL            $0x0000000f, AX
+	VPBROADCASTD    AX, Z8
+	VMOVDQU32       simdIotaTab<>+0(SB), Z9
+	MOVL            $0x0000ff00, AX
+	KMOVW           AX, K1
+	VMOVDQA32.Z     Z4, K1, Z10
+	MOVL            $0x03020100, AX
+	VPBROADCASTD    AX, Z11
+	VBROADCASTI32X4 simdLowByteTab<>+0(SB), Z12
+	MOVL            $0x00000020, AX
+	VPBROADCASTD    AX, Z14
+
+simdExecFlatAVX512NoEsc_batch:
+	VMOVDQA64     Z0, Z19
+	MOVQ          320(SP), AX
+	SUBQ          BX, AX
+	MOVL          $0x00000040, SI
+	CMPQ          AX, SI
+	CMOVQGT       SI, AX
+	MOVQ          $-1, SI
+	BZHIQ         AX, SI, SI
+	KMOVQ         SI, K2
+	VMOVDQU8.Z    (BX), K2, Z13
+	VPTESTMB      Z4, Z13, K1
+	VPTESTNMB     Z3, Z13, K2, K2
+	KMOVQ         K1, SI
+	POPCNTQ       SI, SI
+	MOVQ          ll+24(FP), R8
+	VPEXPANDB.Z   (R8), K1, Z15
+	ADDQ          SI, R8
+	MOVQ          R8, ll+24(FP)
+	VMOVDQU64     Z15, (SP)
+	KMOVQ         K2, SI
+	POPCNTQ       SI, SI
+	MOVQ          offc+32(FP), R8
+	VPEXPANDB.Z   (R8), K2, Z15
+	ADDQ          SI, R8
+	MOVQ          R8, offc+32(FP)
+	VPSRLW        $0x03, Z15, Z17
+	VPANDD        Z5, Z17, Z17
+	VPSUBUSB      Z3, Z17, Z16
+	VMOVDQA64     Z16, Z17
+	VPSLLQ        $0x08, Z17, Z20
+	VPADDB        Z20, Z17, Z17
+	VPSLLQ        $0x10, Z17, Z20
+	VPADDB        Z20, Z17, Z17
+	VPSLLQ        $0x20, Z17, Z20
+	VPADDB        Z20, Z17, Z17
+	VPSUBB        Z16, Z17, Z17
+	VPSADBW       Z1, Z16, Z18
+	VMOVDQA64     Z18, Z21
+	VALIGNQ       $0x07, Z1, Z21, Z20
+	VPADDQ        Z20, Z21, Z21
+	VALIGNQ       $0x06, Z1, Z21, Z20
+	VPADDQ        Z20, Z21, Z21
+	VALIGNQ       $0x04, Z1, Z21, Z20
+	VPADDQ        Z20, Z21, Z21
+	VPSUBQ        Z18, Z21, Z18
+	VPBROADCASTQ  328(SP), Z20
+	VPADDQ        Z20, Z18, Z18
+	VALIGNQ       $0x07, Z21, Z21, Z20
+	VMOVQ         X20, SI
+	ADDQ          SI, 328(SP)
+	VMOVDQA64     Z2, Z20
+	VMOVDQA32     Z9, K2, Z20
+	VALIGND       $0x0f, Z2, Z20, Z21
+	VPMAXSD       Z21, Z20, Z20
+	VALIGND       $0x0e, Z2, Z20, Z21
+	VPMAXSD       Z21, Z20, Z20
+	VALIGND       $0x0c, Z2, Z20, Z21
+	VPMAXSD       Z21, Z20, Z20
+	VALIGND       $0x08, Z2, Z20, Z21
+	VPMAXSD       Z21, Z20, Z20
+	VPMOVZXBD     X15, Z21
+	VPMOVZXBD     X16, Z22
+	VPMOVZXBD     X17, Z23
+	VPERMD        Z18, Z10, Z24
+	VPADDD        Z24, Z23, Z23
+	VMOVQ         X18, R8
+	SHRQ          $0x03, R8
+	MOVQ          nraw+48(FP), SI
+	SUBQ          R8, SI
+	MOVL          $0x00000040, R9
+	CMPQ          SI, R9
+	CMOVQGT       R9, SI
+	MOVQ          $-1, R9
+	BZHIQ         SI, R9, R9
+	KMOVQ         R9, K1
+	MOVQ          raw+40(FP), R9
+	VMOVDQU8.Z    (R9)(R8*1), K1, Z24
+	SHLQ          $0x03, R8
+	VPBROADCASTD  R8, Z25
+	VPSUBD        Z25, Z23, Z25
+	VPSRLD        $0x03, Z25, Z25
+	VPSHUFB       Z12, Z25, Z25
+	VPADDB        Z11, Z25, Z25
+	VPERMB        Z24, Z25, Z24
+	VPANDD        Z6, Z23, Z23
+	VPSRLVD       Z23, Z24, Z24
+	VPSLLVD       Z22, Z2, Z23
+	VPANDND       Z24, Z23, Z24
+	VPMINUD       Z7, Z21, Z23
+	VPTERNLOGD    $0xd8, Z6, Z21, Z23
+	VPSLLVD       Z22, Z23, Z23
+	VPADDD        Z24, Z23, Z24
+	VPERMI2D      Z0, Z24, Z20
+	VPMAXUD       Z20, Z19, Z19
+	VPMOVZXBD     X13, Z0
+	VPSRLD        $0x02, Z0, Z0
+	VPMINUD       Z14, Z0, Z0
+	VPMAXUD       Z20, Z0, Z0
+	VMOVDQU32     Z0, 64(SP)
+	VPERMD        Z20, Z8, Z0
+	CMPQ          AX, $0x10
+	JBE           simdExecFlatAVX512NoEsc_exec
+	KSHIFTRQ      $0x10, K2, K1
+	VMOVDQA64     Z2, Z20
+	VMOVDQA32     Z9, K1, Z20
+	VALIGND       $0x0f, Z2, Z20, Z21
+	VPMAXSD       Z21, Z20, Z20
+	VALIGND       $0x0e, Z2, Z20, Z21
+	VPMAXSD       Z21, Z20, Z20
+	VALIGND       $0x0c, Z2, Z20, Z21
+	VPMAXSD       Z21, Z20, Z20
+	VALIGND       $0x08, Z2, Z20, Z21
+	VPMAXSD       Z21, Z20, Z20
+	VEXTRACTI32X4 $0x01, Z15, X21
+	VPMOVZXBD     X21, Z21
+	VEXTRACTI32X4 $0x01, Z16, X22
+	VPMOVZXBD     X22, Z22
+	VEXTRACTI32X4 $0x01, Z17, X23
+	VPMOVZXBD     X23, Z23
+	VALIGNQ       $0x02, Z18, Z18, Z24
+	VPERMD        Z24, Z10, Z25
+	VPADDD        Z25, Z23, Z23
+	VMOVQ         X24, R8
+	SHRQ          $0x03, R8
+	MOVQ          nraw+48(FP), SI
+	SUBQ          R8, SI
+	MOVL          $0x00000040, R9
+	CMPQ          SI, R9
+	CMOVQGT       R9, SI
+	MOVQ          $-1, R9
+	BZHIQ         SI, R9, R9
+	KMOVQ         R9, K1
+	MOVQ          raw+40(FP), R9
+	VMOVDQU8.Z    (R9)(R8*1), K1, Z24
+	SHLQ          $0x03, R8
+	VPBROADCASTD  R8, Z25
+	VPSUBD        Z25, Z23, Z25
+	VPSRLD        $0x03, Z25, Z25
+	VPSHUFB       Z12, Z25, Z25
+	VPADDB        Z11, Z25, Z25
+	VPERMB        Z24, Z25, Z24
+	VPANDD        Z6, Z23, Z23
+	VPSRLVD       Z23, Z24, Z24
+	VPSLLVD       Z22, Z2, Z23
+	VPANDND       Z24, Z23, Z24
+	VPMINUD       Z7, Z21, Z23
+	VPTERNLOGD    $0xd8, Z6, Z21, Z23
+	VPSLLVD       Z22, Z23, Z23
+	VPADDD        Z24, Z23, Z24
+	VPERMI2D      Z0, Z24, Z20
+	VPMAXUD       Z20, Z19, Z19
+	VEXTRACTI32X4 $0x01, Z13, X0
+	VPMOVZXBD     X0, Z0
+	VPSRLD        $0x02, Z0, Z0
+	VPMINUD       Z14, Z0, Z0
+	VPMAXUD       Z20, Z0, Z0
+	VMOVDQU32     Z0, 128(SP)
+	VPERMD        Z20, Z8, Z0
+	CMPQ          AX, $0x20
+	JBE           simdExecFlatAVX512NoEsc_exec
+	KSHIFTRQ      $0x20, K2, K1
+	VMOVDQA64     Z2, Z20
+	VMOVDQA32     Z9, K1, Z20
+	VALIGND       $0x0f, Z2, Z20, Z21
+	VPMAXSD       Z21, Z20, Z20
+	VALIGND       $0x0e, Z2, Z20, Z21
+	VPMAXSD       Z21, Z20, Z20
+	VALIGND       $0x0c, Z2, Z20, Z21
+	VPMAXSD       Z21, Z20, Z20
+	VALIGND       $0x08, Z2, Z20, Z21
+	VPMAXSD       Z21, Z20, Z20
+	VEXTRACTI32X4 $0x02, Z15, X21
+	VPMOVZXBD     X21, Z21
+	VEXTRACTI32X4 $0x02, Z16, X22
+	VPMOVZXBD     X22, Z22
+	VEXTRACTI32X4 $0x02, Z17, X23
+	VPMOVZXBD     X23, Z23
+	VALIGNQ       $0x04, Z18, Z18, Z24
+	VPERMD        Z24, Z10, Z25
+	VPADDD        Z25, Z23, Z23
+	VMOVQ         X24, R8
+	SHRQ          $0x03, R8
+	MOVQ          nraw+48(FP), SI
+	SUBQ          R8, SI
+	MOVL          $0x00000040, R9
+	CMPQ          SI, R9
+	CMOVQGT       R9, SI
+	MOVQ          $-1, R9
+	BZHIQ         SI, R9, R9
+	KMOVQ         R9, K1
+	MOVQ          raw+40(FP), R9
+	VMOVDQU8.Z    (R9)(R8*1), K1, Z24
+	SHLQ          $0x03, R8
+	VPBROADCASTD  R8, Z25
+	VPSUBD        Z25, Z23, Z25
+	VPSRLD        $0x03, Z25, Z25
+	VPSHUFB       Z12, Z25, Z25
+	VPADDB        Z11, Z25, Z25
+	VPERMB        Z24, Z25, Z24
+	VPANDD        Z6, Z23, Z23
+	VPSRLVD       Z23, Z24, Z24
+	VPSLLVD       Z22, Z2, Z23
+	VPANDND       Z24, Z23, Z24
+	VPMINUD       Z7, Z21, Z23
+	VPTERNLOGD    $0xd8, Z6, Z21, Z23
+	VPSLLVD       Z22, Z23, Z23
+	VPADDD        Z24, Z23, Z24
+	VPERMI2D      Z0, Z24, Z20
+	VPMAXUD       Z20, Z19, Z19
+	VEXTRACTI32X4 $0x02, Z13, X0
+	VPMOVZXBD     X0, Z0
+	VPSRLD        $0x02, Z0, Z0
+	VPMINUD       Z14, Z0, Z0
+	VPMAXUD       Z20, Z0, Z0
+	VMOVDQU32     Z0, 192(SP)
+	VPERMD        Z20, Z8, Z0
+	CMPQ          AX, $0x30
+	JBE           simdExecFlatAVX512NoEsc_exec
+	KSHIFTRQ      $0x30, K2, K1
+	VMOVDQA64     Z2, Z20
+	VMOVDQA32     Z9, K1, Z20
+	VALIGND       $0x0f, Z2, Z20, Z21
+	VPMAXSD       Z21, Z20, Z20
+	VALIGND       $0x0e, Z2, Z20, Z21
+	VPMAXSD       Z21, Z20, Z20
+	VALIGND       $0x0c, Z2, Z20, Z21
+	VPMAXSD       Z21, Z20, Z20
+	VALIGND       $0x08, Z2, Z20, Z21
+	VPMAXSD       Z21, Z20, Z20
+	VEXTRACTI32X4 $0x03, Z15, X15
+	VPMOVZXBD     X15, Z15
+	VEXTRACTI32X4 $0x03, Z16, X16
+	VPMOVZXBD     X16, Z16
+	VEXTRACTI32X4 $0x03, Z17, X17
+	VPMOVZXBD     X17, Z17
+	VALIGNQ       $0x06, Z18, Z18, Z18
+	VPERMD        Z18, Z10, Z21
+	VPADDD        Z21, Z17, Z17
+	VMOVQ         X18, R8
+	SHRQ          $0x03, R8
+	MOVQ          nraw+48(FP), SI
+	SUBQ          R8, SI
+	MOVL          $0x00000040, R9
+	CMPQ          SI, R9
+	CMOVQGT       R9, SI
+	MOVQ          $-1, R9
+	BZHIQ         SI, R9, R9
+	KMOVQ         R9, K1
+	MOVQ          raw+40(FP), R9
+	VMOVDQU8.Z    (R9)(R8*1), K1, Z18
+	SHLQ          $0x03, R8
+	VPBROADCASTD  R8, Z21
+	VPSUBD        Z21, Z17, Z21
+	VPSRLD        $0x03, Z21, Z21
+	VPSHUFB       Z12, Z21, Z21
+	VPADDB        Z11, Z21, Z21
+	VPERMB        Z18, Z21, Z18
+	VPANDD        Z6, Z17, Z17
+	VPSRLVD       Z17, Z18, Z18
+	VPSLLVD       Z16, Z2, Z17
+	VPANDND       Z18, Z17, Z18
+	VPMINUD       Z7, Z15, Z17
+	VPTERNLOGD    $0xd8, Z6, Z15, Z17
+	VPSLLVD       Z16, Z17, Z17
+	VPADDD        Z18, Z17, Z18
+	VPERMI2D      Z0, Z18, Z20
+	VPMAXUD       Z20, Z19, Z19
+	VEXTRACTI32X4 $0x03, Z13, X0
+	VPMOVZXBD     X0, Z0
+	VPSRLD        $0x02, Z0, Z0
+	VPMINUD       Z14, Z0, Z0
+	VPMAXUD       Z20, Z0, Z0
+	VMOVDQU32     Z0, 256(SP)
+	VPERMD        Z20, Z8, Z0
+
+simdExecFlatAVX512NoEsc_exec:
+	VEXTRACTI64X4 $0x01, Z19, Y13
+	VPMAXUD       Y13, Y19, Y13
+	VEXTRACTI128  $0x01, Y13, X15
+	VPMAXUD       X15, X13, X15
+	VPSHUFD       $0x4e, X15, X13
+	VPMAXUD       X13, X15, X15
+	VPSHUFD       $0xb1, X15, X13
+	VPMAXUD       X13, X15, X15
+	VMOVD         X15, SI
+	CMPQ          SI, DI
+	JA            simdExecFlatAVX512NoEsc_execc
+	XORQ          SI, SI
+	PCALIGN       $0x40
+
+simdExecFlatAVX512NoEsc_loop:
+	MOVBQZX   (BX)(SI*1), R8
+	VMOVDQU64 (DX), Y13
+	VMOVDQU64 Y13, (CX)(DI*1)
+	MOVBQZX   (SP)(SI*1), R9
+	MOVL      64(SP)(SI*4), R10
+	ADDQ      R9, DI
+	ADDQ      R9, DX
+	MOVQ      DI, R9
+	SUBQ      R10, R9
+	SHRQ      $0x02, R8
+	VMOVDQU64 (CX)(R9*1), Y13
+	VMOVDQU64 Y13, (CX)(DI*1)
+	ADDQ      R8, DI
+	INCQ      SI
+	CMPQ      SI, AX
+	JB        simdExecFlatAVX512NoEsc_loop
+	JMP       simdExecFlatAVX512NoEsc_bend
+
+simdExecFlatAVX512NoEsc_execc:
+	XORQ    SI, SI
+	PCALIGN $0x40
+
+simdExecFlatAVX512NoEsc_c_loop:
+	MOVBQZX   (BX)(SI*1), R8
+	VMOVDQU64 (DX), Y13
+	VMOVDQU64 Y13, (CX)(DI*1)
+	MOVBQZX   (SP)(SI*1), R9
+	MOVL      64(SP)(SI*4), R10
+	ADDQ      R9, DI
+	ADDQ      R9, DX
+	CMPQ      R10, DI
+	JA        simdExecFlatAVX512NoEsc_c_clamp
+
+simdExecFlatAVX512NoEsc_c_clamped:
+	MOVQ      DI, R9
+	SUBQ      R10, R9
+	SHRQ      $0x02, R8
+	VMOVDQU64 (CX)(R9*1), Y13
+	VMOVDQU64 Y13, (CX)(DI*1)
+	ADDQ      R8, DI
+	INCQ      SI
+	CMPQ      SI, AX
+	JB        simdExecFlatAVX512NoEsc_c_loop
+
+simdExecFlatAVX512NoEsc_bend:
+	ADDQ  AX, BX
+	CMPQ  BX, 320(SP)
+	JB    simdExecFlatAVX512NoEsc_batch
+	MOVQ  st+80(FP), AX
+	MOVQ  DI, (AX)
+	MOVQ  lits+8(FP), CX
+	SUBQ  CX, DX
+	MOVQ  DX, 8(AX)
+	VMOVD X0, CX
+	MOVQ  CX, 16(AX)
+	VZEROUPPER
+
+simdExecFlatAVX512NoEsc_ret:
+	RET
+	PCALIGN $0x40
+
+simdExecFlatAVX512NoEsc_c_clamp:
+	MOVQ DI, R10
+	JMP  simdExecFlatAVX512NoEsc_c_clamped
 
 // func simdExecFlatDeltaAVX512Esc(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, nraw int, esc *byte, n int, pos int, st *[4]int)
 // Requires: AVX, AVX2, AVX512BW, AVX512F, AVX512VBMI, AVX512VBMI2, AVX512VL, BMI2, CMOV, POPCNT
@@ -31396,6 +32965,548 @@ simdExecFlatDeltaAVX512Esc_c_slowloop:
 	DECQ      R10
 	JNZ       simdExecFlatDeltaAVX512Esc_c_slowloop
 	JMP       simdExecFlatDeltaAVX512Esc_c_next
+
+// func simdExecFlatDeltaAVX2NoEsc(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, pos int, st *[4]int)
+// Requires: AVX, AVX2, BMI2, CMOV
+TEXT ·simdExecFlatDeltaAVX2NoEsc(SB), NOSPLIT, $8-80
+	MOVQ    dst+0(FP), AX
+	MOVQ    lits+8(FP), CX
+	MOVQ    tok+16(FP), DX
+	MOVQ    ll+24(FP), BX
+	MOVQ    offc+32(FP), SI
+	MOVQ    raw+40(FP), DI
+	MOVQ    n+56(FP), R8
+	ADDQ    DX, R8
+	MOVQ    st+72(FP), R9
+	MOVQ    (R9), R10
+	ADDQ    8(R9), CX
+	MOVQ    16(R9), R9
+	MOVQ    pos+64(FP), R11
+	CMPQ    DX, R8
+	JAE     simdExecFlatDeltaAVX2NoEsc_done
+	PCALIGN $0x40
+
+simdExecFlatDeltaAVX2NoEsc_loop:
+	MOVBQZX (DX), R12
+	VMOVDQU (CX), Y0
+	MOVQ    R9, R13
+	MOVL    $0x00000020, R14
+	CMPQ    R13, R14
+	CMOVQCS R14, R13
+	CMPQ    R13, R10
+	CMOVQHI R10, R13
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	VMOVDQU (AX)(R14*1), Y1
+	VPADDB  Y1, Y0, Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	MOVBQZX (BX), R13
+	MOVQ    R12, R14
+	SHRQ    $0x01, R14
+	ANDQ    $0x01, R14
+	ADDQ    R14, BX
+	NEGQ    R14
+	ANDQ    R14, R13
+	ADDQ    R13, R10
+	ADDQ    R13, CX
+	MOVBQZX (SI), R13
+	LEAQ    ·simdOffTab+0(SB), R14
+	MOVL    (R14)(R13*4), R13
+	MOVQ    R12, R14
+	ANDQ    $0x01, R14
+	XORQ    $0x01, R14
+	ADDQ    R14, SI
+	MOVQ    R11, R15
+	SHRQ    $0x03, R15
+	MOVQ    (DI)(R15*1), R15
+	MOVQ    R11, BP
+	ANDQ    $0x07, BP
+	SHRXQ   BP, R15, R15
+	MOVL    R13, BP
+	SHRL    $0x18, BP
+	BZHIQ   BP, R15, R15
+	ANDL    $0x00ffffff, R13
+	ADDQ    R15, R13
+	NEGQ    R14
+	ANDQ    R14, BP
+	ADDQ    BP, R11
+	TESTQ   R14, R14
+	CMOVQNE R13, R9
+	MOVQ    R9, R13
+	SHRQ    $0x02, R12
+	CMPQ    R13, R12
+	JB      simdExecFlatDeltaAVX2NoEsc_raise
+
+simdExecFlatDeltaAVX2NoEsc_raised:
+	CMPQ R13, R10
+	JA   simdExecFlatDeltaAVX2NoEsc_clamp
+
+simdExecFlatDeltaAVX2NoEsc_clamped:
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	ADDQ    R12, R10
+	INCQ    DX
+	CMPQ    DX, R8
+	JB      simdExecFlatDeltaAVX2NoEsc_loop
+
+simdExecFlatDeltaAVX2NoEsc_done:
+	VZEROUPPER
+	MOVQ st+72(FP), AX
+	MOVQ R10, (AX)
+	MOVQ lits+8(FP), DX
+	SUBQ DX, CX
+	MOVQ CX, 8(AX)
+	MOVQ R9, 16(AX)
+	RET
+	PCALIGN $0x40
+
+simdExecFlatDeltaAVX2NoEsc_raise:
+	CMPQ R12, $0x21
+	JNE  simdExecFlatDeltaAVX2NoEsc_raiseml
+	CMPQ R13, $0x20
+	JAE  simdExecFlatDeltaAVX2NoEsc_raised
+	MOVQ $0x00000020, R13
+	JMP  simdExecFlatDeltaAVX2NoEsc_raised
+
+simdExecFlatDeltaAVX2NoEsc_raiseml:
+	MOVQ R12, R13
+	JMP  simdExecFlatDeltaAVX2NoEsc_raised
+	PCALIGN $0x40
+
+simdExecFlatDeltaAVX2NoEsc_clamp:
+	MOVQ R10, R13
+	JMP  simdExecFlatDeltaAVX2NoEsc_clamped
+
+// func simdExecFlatDeltaAVX512NoEsc(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, nraw int, esc *byte, n int, pos int, st *[4]int)
+// Requires: AVX, AVX2, AVX512BW, AVX512F, AVX512VBMI, AVX512VBMI2, AVX512VL, BMI2, CMOV, POPCNT
+TEXT ·simdExecFlatDeltaAVX512NoEsc(SB), NOSPLIT, $336-88
+	MOVQ            n+64(FP), AX
+	TESTQ           AX, AX
+	JZ              simdExecFlatDeltaAVX512NoEsc_ret
+	MOVQ            dst+0(FP), CX
+	MOVQ            lits+8(FP), DX
+	MOVQ            tok+16(FP), BX
+	MOVQ            st+80(FP), SI
+	MOVQ            (SI), DI
+	ADDQ            8(SI), DX
+	VPBROADCASTD    16(SI), Z0
+	MOVQ            16(SI), SI
+	ADDQ            BX, AX
+	MOVQ            AX, 320(SP)
+	MOVQ            pos+72(FP), AX
+	MOVQ            AX, 328(SP)
+	VPXORD          Z1, Z1, Z1
+	VPTERNLOGD      $0xff, Z2, Z2, Z2
+	MOVL            $0x01010101, AX
+	VPBROADCASTD    AX, Z3
+	MOVL            $0x02020202, AX
+	VPBROADCASTD    AX, Z4
+	MOVL            $0x1f1f1f1f, AX
+	VPBROADCASTD    AX, Z5
+	MOVL            $0x00000007, AX
+	VPBROADCASTD    AX, Z6
+	MOVL            $0x00000008, AX
+	VPBROADCASTD    AX, Z7
+	MOVL            $0x0000000f, AX
+	VPBROADCASTD    AX, Z8
+	VMOVDQU32       simdIotaTab<>+0(SB), Z9
+	MOVL            $0x0000ff00, AX
+	KMOVW           AX, K1
+	VMOVDQA32.Z     Z4, K1, Z10
+	MOVL            $0x03020100, AX
+	VPBROADCASTD    AX, Z11
+	VBROADCASTI32X4 simdLowByteTab<>+0(SB), Z12
+
+simdExecFlatDeltaAVX512NoEsc_batch:
+	VMOVDQA64     Z0, Z17
+	MOVQ          320(SP), AX
+	SUBQ          BX, AX
+	MOVL          $0x00000040, R8
+	CMPQ          AX, R8
+	CMOVQGT       R8, AX
+	MOVQ          $-1, R8
+	BZHIQ         AX, R8, R8
+	KMOVQ         R8, K2
+	VMOVDQU8.Z    (BX), K2, Z13
+	VPTESTMB      Z4, Z13, K1
+	VPTESTNMB     Z3, Z13, K2, K2
+	KMOVQ         K1, R8
+	POPCNTQ       R8, R8
+	MOVQ          ll+24(FP), R9
+	VPEXPANDB.Z   (R9), K1, Z13
+	ADDQ          R8, R9
+	MOVQ          R9, ll+24(FP)
+	VMOVDQU64     Z13, (SP)
+	KMOVQ         K2, R8
+	POPCNTQ       R8, R8
+	MOVQ          offc+32(FP), R9
+	VPEXPANDB.Z   (R9), K2, Z13
+	ADDQ          R8, R9
+	MOVQ          R9, offc+32(FP)
+	VPSRLW        $0x03, Z13, Z15
+	VPANDD        Z5, Z15, Z15
+	VPSUBUSB      Z3, Z15, Z14
+	VMOVDQA64     Z14, Z15
+	VPSLLQ        $0x08, Z15, Z18
+	VPADDB        Z18, Z15, Z15
+	VPSLLQ        $0x10, Z15, Z18
+	VPADDB        Z18, Z15, Z15
+	VPSLLQ        $0x20, Z15, Z18
+	VPADDB        Z18, Z15, Z15
+	VPSUBB        Z14, Z15, Z15
+	VPSADBW       Z1, Z14, Z16
+	VMOVDQA64     Z16, Z19
+	VALIGNQ       $0x07, Z1, Z19, Z18
+	VPADDQ        Z18, Z19, Z19
+	VALIGNQ       $0x06, Z1, Z19, Z18
+	VPADDQ        Z18, Z19, Z19
+	VALIGNQ       $0x04, Z1, Z19, Z18
+	VPADDQ        Z18, Z19, Z19
+	VPSUBQ        Z16, Z19, Z16
+	VPBROADCASTQ  328(SP), Z18
+	VPADDQ        Z18, Z16, Z16
+	VALIGNQ       $0x07, Z19, Z19, Z18
+	VMOVQ         X18, R8
+	ADDQ          R8, 328(SP)
+	VMOVDQA64     Z2, Z18
+	VMOVDQA32     Z9, K2, Z18
+	VALIGND       $0x0f, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x0e, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x0c, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x08, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VPMOVZXBD     X13, Z19
+	VPMOVZXBD     X14, Z20
+	VPMOVZXBD     X15, Z21
+	VPERMD        Z16, Z10, Z22
+	VPADDD        Z22, Z21, Z21
+	VMOVQ         X16, R9
+	SHRQ          $0x03, R9
+	MOVQ          nraw+48(FP), R8
+	SUBQ          R9, R8
+	MOVL          $0x00000040, R10
+	CMPQ          R8, R10
+	CMOVQGT       R10, R8
+	MOVQ          $-1, R10
+	BZHIQ         R8, R10, R10
+	KMOVQ         R10, K1
+	MOVQ          raw+40(FP), R10
+	VMOVDQU8.Z    (R10)(R9*1), K1, Z22
+	SHLQ          $0x03, R9
+	VPBROADCASTD  R9, Z23
+	VPSUBD        Z23, Z21, Z23
+	VPSRLD        $0x03, Z23, Z23
+	VPSHUFB       Z12, Z23, Z23
+	VPADDB        Z11, Z23, Z23
+	VPERMB        Z22, Z23, Z22
+	VPANDD        Z6, Z21, Z21
+	VPSRLVD       Z21, Z22, Z22
+	VPSLLVD       Z20, Z2, Z21
+	VPANDND       Z22, Z21, Z22
+	VPMINUD       Z7, Z19, Z21
+	VPTERNLOGD    $0xd8, Z6, Z19, Z21
+	VPSLLVD       Z20, Z21, Z21
+	VPADDD        Z22, Z21, Z22
+	VPERMI2D      Z0, Z22, Z18
+	VPMAXUD       Z18, Z17, Z17
+	VMOVDQU32     Z18, 64(SP)
+	VPERMD        Z18, Z8, Z0
+	CMPQ          AX, $0x10
+	JBE           simdExecFlatDeltaAVX512NoEsc_exec
+	KSHIFTRQ      $0x10, K2, K1
+	VMOVDQA64     Z2, Z18
+	VMOVDQA32     Z9, K1, Z18
+	VALIGND       $0x0f, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x0e, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x0c, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x08, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VEXTRACTI32X4 $0x01, Z13, X19
+	VPMOVZXBD     X19, Z19
+	VEXTRACTI32X4 $0x01, Z14, X20
+	VPMOVZXBD     X20, Z20
+	VEXTRACTI32X4 $0x01, Z15, X21
+	VPMOVZXBD     X21, Z21
+	VALIGNQ       $0x02, Z16, Z16, Z22
+	VPERMD        Z22, Z10, Z23
+	VPADDD        Z23, Z21, Z21
+	VMOVQ         X22, R9
+	SHRQ          $0x03, R9
+	MOVQ          nraw+48(FP), R8
+	SUBQ          R9, R8
+	MOVL          $0x00000040, R10
+	CMPQ          R8, R10
+	CMOVQGT       R10, R8
+	MOVQ          $-1, R10
+	BZHIQ         R8, R10, R10
+	KMOVQ         R10, K1
+	MOVQ          raw+40(FP), R10
+	VMOVDQU8.Z    (R10)(R9*1), K1, Z22
+	SHLQ          $0x03, R9
+	VPBROADCASTD  R9, Z23
+	VPSUBD        Z23, Z21, Z23
+	VPSRLD        $0x03, Z23, Z23
+	VPSHUFB       Z12, Z23, Z23
+	VPADDB        Z11, Z23, Z23
+	VPERMB        Z22, Z23, Z22
+	VPANDD        Z6, Z21, Z21
+	VPSRLVD       Z21, Z22, Z22
+	VPSLLVD       Z20, Z2, Z21
+	VPANDND       Z22, Z21, Z22
+	VPMINUD       Z7, Z19, Z21
+	VPTERNLOGD    $0xd8, Z6, Z19, Z21
+	VPSLLVD       Z20, Z21, Z21
+	VPADDD        Z22, Z21, Z22
+	VPERMI2D      Z0, Z22, Z18
+	VPMAXUD       Z18, Z17, Z17
+	VMOVDQU32     Z18, 128(SP)
+	VPERMD        Z18, Z8, Z0
+	CMPQ          AX, $0x20
+	JBE           simdExecFlatDeltaAVX512NoEsc_exec
+	KSHIFTRQ      $0x20, K2, K1
+	VMOVDQA64     Z2, Z18
+	VMOVDQA32     Z9, K1, Z18
+	VALIGND       $0x0f, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x0e, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x0c, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x08, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VEXTRACTI32X4 $0x02, Z13, X19
+	VPMOVZXBD     X19, Z19
+	VEXTRACTI32X4 $0x02, Z14, X20
+	VPMOVZXBD     X20, Z20
+	VEXTRACTI32X4 $0x02, Z15, X21
+	VPMOVZXBD     X21, Z21
+	VALIGNQ       $0x04, Z16, Z16, Z22
+	VPERMD        Z22, Z10, Z23
+	VPADDD        Z23, Z21, Z21
+	VMOVQ         X22, R9
+	SHRQ          $0x03, R9
+	MOVQ          nraw+48(FP), R8
+	SUBQ          R9, R8
+	MOVL          $0x00000040, R10
+	CMPQ          R8, R10
+	CMOVQGT       R10, R8
+	MOVQ          $-1, R10
+	BZHIQ         R8, R10, R10
+	KMOVQ         R10, K1
+	MOVQ          raw+40(FP), R10
+	VMOVDQU8.Z    (R10)(R9*1), K1, Z22
+	SHLQ          $0x03, R9
+	VPBROADCASTD  R9, Z23
+	VPSUBD        Z23, Z21, Z23
+	VPSRLD        $0x03, Z23, Z23
+	VPSHUFB       Z12, Z23, Z23
+	VPADDB        Z11, Z23, Z23
+	VPERMB        Z22, Z23, Z22
+	VPANDD        Z6, Z21, Z21
+	VPSRLVD       Z21, Z22, Z22
+	VPSLLVD       Z20, Z2, Z21
+	VPANDND       Z22, Z21, Z22
+	VPMINUD       Z7, Z19, Z21
+	VPTERNLOGD    $0xd8, Z6, Z19, Z21
+	VPSLLVD       Z20, Z21, Z21
+	VPADDD        Z22, Z21, Z22
+	VPERMI2D      Z0, Z22, Z18
+	VPMAXUD       Z18, Z17, Z17
+	VMOVDQU32     Z18, 192(SP)
+	VPERMD        Z18, Z8, Z0
+	CMPQ          AX, $0x30
+	JBE           simdExecFlatDeltaAVX512NoEsc_exec
+	KSHIFTRQ      $0x30, K2, K1
+	VMOVDQA64     Z2, Z18
+	VMOVDQA32     Z9, K1, Z18
+	VALIGND       $0x0f, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x0e, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x0c, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VALIGND       $0x08, Z2, Z18, Z19
+	VPMAXSD       Z19, Z18, Z18
+	VEXTRACTI32X4 $0x03, Z13, X13
+	VPMOVZXBD     X13, Z13
+	VEXTRACTI32X4 $0x03, Z14, X14
+	VPMOVZXBD     X14, Z14
+	VEXTRACTI32X4 $0x03, Z15, X15
+	VPMOVZXBD     X15, Z15
+	VALIGNQ       $0x06, Z16, Z16, Z16
+	VPERMD        Z16, Z10, Z19
+	VPADDD        Z19, Z15, Z15
+	VMOVQ         X16, R9
+	SHRQ          $0x03, R9
+	MOVQ          nraw+48(FP), R8
+	SUBQ          R9, R8
+	MOVL          $0x00000040, R10
+	CMPQ          R8, R10
+	CMOVQGT       R10, R8
+	MOVQ          $-1, R10
+	BZHIQ         R8, R10, R10
+	KMOVQ         R10, K1
+	MOVQ          raw+40(FP), R10
+	VMOVDQU8.Z    (R10)(R9*1), K1, Z16
+	SHLQ          $0x03, R9
+	VPBROADCASTD  R9, Z19
+	VPSUBD        Z19, Z15, Z19
+	VPSRLD        $0x03, Z19, Z19
+	VPSHUFB       Z12, Z19, Z19
+	VPADDB        Z11, Z19, Z19
+	VPERMB        Z16, Z19, Z16
+	VPANDD        Z6, Z15, Z15
+	VPSRLVD       Z15, Z16, Z16
+	VPSLLVD       Z14, Z2, Z15
+	VPANDND       Z16, Z15, Z16
+	VPMINUD       Z7, Z13, Z15
+	VPTERNLOGD    $0xd8, Z6, Z13, Z15
+	VPSLLVD       Z14, Z15, Z15
+	VPADDD        Z16, Z15, Z16
+	VPERMI2D      Z0, Z16, Z18
+	VPMAXUD       Z18, Z17, Z17
+	VMOVDQU32     Z18, 256(SP)
+	VPERMD        Z18, Z8, Z0
+
+simdExecFlatDeltaAVX512NoEsc_exec:
+	VEXTRACTI64X4 $0x01, Z17, Y13
+	VPMAXUD       Y13, Y17, Y13
+	VEXTRACTI128  $0x01, Y13, X14
+	VPMAXUD       X14, X13, X14
+	VPSHUFD       $0x4e, X14, X13
+	VPMAXUD       X13, X14, X14
+	VPSHUFD       $0xb1, X14, X13
+	VPMAXUD       X13, X14, X14
+	VMOVD         X14, R8
+	CMPQ          R8, DI
+	JA            simdExecFlatDeltaAVX512NoEsc_execc
+	XORQ          R8, R8
+	PCALIGN       $0x40
+
+simdExecFlatDeltaAVX512NoEsc_loop:
+	MOVBQZX   (BX)(R8*1), R9
+	VMOVDQU64 (DX), Y13
+	MOVL      $0x00000020, R10
+	CMPQ      SI, R10
+	CMOVQCS   R10, SI
+	MOVQ      DI, R10
+	SUBQ      SI, R10
+	VMOVDQU64 (CX)(R10*1), Y14
+	VPADDB    Y14, Y13, Y13
+	VMOVDQU64 Y13, (CX)(DI*1)
+	MOVBQZX   (SP)(R8*1), SI
+	MOVL      64(SP)(R8*4), R10
+	ADDQ      SI, DI
+	ADDQ      SI, DX
+	MOVQ      R10, SI
+	SHRQ      $0x02, R9
+	CMPQ      R10, R9
+	JB        simdExecFlatDeltaAVX512NoEsc_raise
+
+simdExecFlatDeltaAVX512NoEsc_raised:
+	MOVQ      DI, R11
+	SUBQ      R10, R11
+	VMOVDQU64 (CX)(R11*1), Y13
+	VMOVDQU64 Y13, (CX)(DI*1)
+	ADDQ      R9, DI
+	INCQ      R8
+	CMPQ      R8, AX
+	JB        simdExecFlatDeltaAVX512NoEsc_loop
+	JMP       simdExecFlatDeltaAVX512NoEsc_bend
+
+simdExecFlatDeltaAVX512NoEsc_execc:
+	XORQ    R8, R8
+	PCALIGN $0x40
+
+simdExecFlatDeltaAVX512NoEsc_c_loop:
+	MOVBQZX   (BX)(R8*1), R9
+	VMOVDQU64 (DX), Y13
+	MOVL      $0x00000020, R10
+	CMPQ      SI, R10
+	CMOVQCS   R10, SI
+	CMPQ      SI, DI
+	CMOVQHI   DI, SI
+	MOVQ      DI, R10
+	SUBQ      SI, R10
+	VMOVDQU64 (CX)(R10*1), Y14
+	VPADDB    Y14, Y13, Y13
+	VMOVDQU64 Y13, (CX)(DI*1)
+	MOVBQZX   (SP)(R8*1), SI
+	MOVL      64(SP)(R8*4), R10
+	ADDQ      SI, DI
+	ADDQ      SI, DX
+	MOVQ      R10, SI
+	SHRQ      $0x02, R9
+	CMPQ      R10, R9
+	JB        simdExecFlatDeltaAVX512NoEsc_c_raise
+
+simdExecFlatDeltaAVX512NoEsc_c_raised:
+	CMPQ R10, DI
+	JA   simdExecFlatDeltaAVX512NoEsc_c_clamp
+
+simdExecFlatDeltaAVX512NoEsc_c_clamped:
+	MOVQ      DI, R11
+	SUBQ      R10, R11
+	VMOVDQU64 (CX)(R11*1), Y13
+	VMOVDQU64 Y13, (CX)(DI*1)
+	ADDQ      R9, DI
+	INCQ      R8
+	CMPQ      R8, AX
+	JB        simdExecFlatDeltaAVX512NoEsc_c_loop
+
+simdExecFlatDeltaAVX512NoEsc_bend:
+	ADDQ AX, BX
+	CMPQ BX, 320(SP)
+	JB   simdExecFlatDeltaAVX512NoEsc_batch
+	MOVQ st+80(FP), AX
+	MOVQ DI, (AX)
+	MOVQ lits+8(FP), CX
+	SUBQ CX, DX
+	MOVQ DX, 8(AX)
+	MOVQ SI, 16(AX)
+	VZEROUPPER
+
+simdExecFlatDeltaAVX512NoEsc_ret:
+	RET
+	PCALIGN $0x40
+
+simdExecFlatDeltaAVX512NoEsc_raise:
+	CMPQ R9, $0x21
+	JNE  simdExecFlatDeltaAVX512NoEsc_raiseml
+	CMPQ R10, $0x20
+	JAE  simdExecFlatDeltaAVX512NoEsc_raised
+	MOVQ $0x00000020, R10
+	JMP  simdExecFlatDeltaAVX512NoEsc_raised
+
+simdExecFlatDeltaAVX512NoEsc_raiseml:
+	MOVQ R9, R10
+	JMP  simdExecFlatDeltaAVX512NoEsc_raised
+	PCALIGN $0x40
+
+simdExecFlatDeltaAVX512NoEsc_c_clamp:
+	MOVQ DI, R10
+	JMP  simdExecFlatDeltaAVX512NoEsc_c_clamped
+	PCALIGN $0x40
+
+simdExecFlatDeltaAVX512NoEsc_c_raise:
+	CMPQ R9, $0x21
+	JNE  simdExecFlatDeltaAVX512NoEsc_c_raiseml
+	CMPQ R10, $0x20
+	JAE  simdExecFlatDeltaAVX512NoEsc_c_raised
+	MOVQ $0x00000020, R10
+	JMP  simdExecFlatDeltaAVX512NoEsc_c_raised
+
+simdExecFlatDeltaAVX512NoEsc_c_raiseml:
+	MOVQ R9, R10
+	JMP  simdExecFlatDeltaAVX512NoEsc_c_raised
 
 // func encodeFastBlockSIMDAsm(st *simdStreams, src []byte, tab *[32768]byte) int
 // Requires: BMI, CMOV, SSE2
