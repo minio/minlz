@@ -225,8 +225,10 @@ func genSIMDExec(name string, delta, flat bool, tab, otab Mem) {
 		JB(LabelRef(name + "_raise"))
 		Label(name + "_raised")
 	}
+	// Offsets beyond the position clamp to it, out of the loop: valid blocks never take the branch.
 	CMPQ(r, d)
-	CMOVQHI(d, r)
+	JA(LabelRef(name + "_clamp"))
+	Label(name + "_clamped")
 	src := GP64()
 	MOVQ(d, src)
 	SUBQ(r, src)
@@ -288,6 +290,9 @@ func genSIMDExec(name string, delta, flat bool, tab, otab Mem) {
 	if flat {
 		simdRaise(name, r, t)
 	}
+	Label(name + "_clamp")
+	MOVQ(d, r)
+	JMP(LabelRef(name + "_clamped"))
 	simdEscapes(name, func(a, b Op) { VMOVDQU(a, b) }, dst, litp, d, llv, src, t, !flat)
 }
 
@@ -467,6 +472,8 @@ func genSIMDExec512(name string, delta, flat bool, tab, lowbTab, iotaTab Mem) {
 	// The offset symbols of the batch with 0 for repeats, their raw bit counts, the bit counts
 	// before each within its 8 operations, and the bit position of each 8 operations.
 	sym, nb8, exc8, qabs := ZMM(), ZMM(), ZMM(), ZMM()
+	// The largest offset of the batch, and of the one in effect before it, in each lane.
+	omax := ZMM()
 
 	// group decodes the offsets of operations 16h to 16h+15 of the batch into o.
 	// Symbol 0 decodes as offset 0, which then takes the offset before it.
@@ -548,6 +555,7 @@ func genSIMDExec512(name string, delta, flat bool, tab, lowbTab, iotaTab Mem) {
 		VPSLLVD(nb, base, base)
 		VPADDD(w, base, w)
 		VPERMI2D(carry, w, from)
+		VPMAXUD(from, omax, omax)
 		if raise {
 			// The copy loop uses the offsets raised to min(ml, 32); the carry stays the repeat offset.
 			x, ml := XMM(), ZMM()
@@ -568,6 +576,7 @@ func genSIMDExec512(name string, delta, flat bool, tab, lowbTab, iotaTab Mem) {
 	}
 
 	Label(name + "_batch")
+	VMOVDQA64(carry, omax)
 	m := GP64()
 	{
 		c := GP64()
@@ -643,88 +652,154 @@ func genSIMDExec512(name string, delta, flat bool, tab, lowbTab, iotaTab Mem) {
 		group(h, Mem{Base: offx.Base, Disp: offx.Disp + 64*h})
 	}
 	Label(name + "_exec")
-	j := GP64()
-	XORQ(j, j)
+	// Positions only grow, so when neither the offsets of the batch nor the one in effect before it are
+	// beyond the position at its start, no operation of the batch clamps, and it runs without the checks.
+	// Valid encoders never need the clamp, so outside the start of a block this is the common case.
+	{
+		y, x, x2 := YMM(), XMM(), XMM()
+		VEXTRACTI64X4(U8(1), omax, y)
+		VPMAXUD(y, omax.AsY(), y)
+		VEXTRACTI128(U8(1), y, x)
+		VPMAXUD(x, y.AsX(), x)
+		VPSHUFD(U8(0x4e), x, x2)
+		VPMAXUD(x2, x, x)
+		VPSHUFD(U8(0xb1), x, x2)
+		VPMAXUD(x2, x, x)
+		r := GP32()
+		VMOVD(x, r)
+		CMPQ(r.As64(), d)
+		JA(LabelRef(name + "_execc"))
+	}
 
-	// 64 also aligns the function to 64, so the loop's place in cache lines is the same in every build.
-	PCALIGN(Imm(64))
-	Label(name + "_loop")
-	t := GP64()
-	MOVBQZX(at(Mem{Base: tok}, j, 1), t)
-	lv := YMM()
-	VMOVDQU64(Mem{Base: litp}, lv)
-	var dr, rs reg.GPVirtual
-	var rv reg.VecVirtual
-	if delta {
-		// The references use the offset from before this operation, clamped to the position.
-		dr, rs, rv = GP64(), GP64(), YMM()
-		MOVQ(last, dr)
-		if flat {
-			// Raised to 32 first. The position is at least 32, so the references don't repeat.
-			c := GP64()
-			MOVL(U32(simdMaxLen), c.As32())
-			CMPQ(dr, c)
-			CMOVQCS(c, dr)
+	pattern := func(row reg.GPVirtual, m Mem, out reg.VecVirtual) {
+		tp := GP64()
+		LEAQ(tab, tp)
+		SHLQ(U8(5), row)
+		VMOVDQU64(Mem{Base: tp, Index: row, Scale: 1}, out)
+		VPERMB(m, out, out)
+	}
+	var outOfLine []func()
+	// copyLoop runs the operations of the batch. With check, offsets beyond the position are clamped to it:
+	// in a branch out of the loop, which valid blocks never take, and for delta references with a move.
+	copyLoop := func(ln string, check bool) {
+		j := GP64()
+		XORQ(j, j)
+
+		// 64 also aligns the function to 64, so the loop's place in cache lines is the same in every build.
+		PCALIGN(Imm(64))
+		Label(ln + "_loop")
+		t := GP64()
+		MOVBQZX(at(Mem{Base: tok}, j, 1), t)
+		lv := YMM()
+		VMOVDQU64(Mem{Base: litp}, lv)
+		var dr, rs reg.GPVirtual
+		var rv reg.VecVirtual
+		if delta {
+			// The references use the offset from before this operation, clamped to the position.
+			dr, rs, rv = GP64(), GP64(), YMM()
+			MOVQ(last, dr)
+			if flat {
+				// Raised to 32 first. The position is at least 32, so the references don't repeat.
+				c := GP64()
+				MOVL(U32(simdMaxLen), c.As32())
+				CMPQ(dr, c)
+				CMOVQCS(c, dr)
+			}
+			if check {
+				CMPQ(dr, d)
+				CMOVQHI(d, dr)
+			}
+			MOVQ(d, rs)
+			SUBQ(dr, rs)
+			if !flat {
+				CMPQ(dr, U8(simdMaxLen))
+				JB(LabelRef(ln + "_dpattern"))
+			}
+			VMOVDQU64(Mem{Base: dst, Index: rs, Scale: 1}, rv)
+			if !flat {
+				Label(ln + "_dadd")
+			}
+			VPADDB(rv, lv, lv)
 		}
-		CMPQ(dr, d)
-		CMOVQHI(d, dr)
-		MOVQ(d, rs)
-		SUBQ(dr, rs)
+		VMOVDQU64(lv, Mem{Base: dst, Index: d, Scale: 1})
+		llv, o := GP64(), GP64()
+		MOVBQZX(at(llx, j, 1), llv)
+		MOVL(at(offx, j, 4), o.As32())
+		CMPQ(llv, U8(simdMaxLen+1))
+		JE(LabelRef(ln + "_litlong"))
+		Label(ln + "_litback")
+		ADDQ(llv, d)
+		ADDQ(llv, litp)
+		if delta {
+			MOVQ(o, last)
+		}
+		if flat && delta {
+			// Without delta, the expansion raised the offset.
+			SHRQ(U8(2), t)
+			CMPQ(o, t)
+			JB(LabelRef(ln + "_raise"))
+			Label(ln + "_raised")
+		}
+		if check {
+			// Matches copy from the offset clamped to the position.
+			CMPQ(o, d)
+			JA(LabelRef(ln + "_clamp"))
+			Label(ln + "_clamped")
+		}
+		src := GP64()
+		MOVQ(d, src)
+		SUBQ(o, src)
+		if !flat || !delta {
+			SHRQ(U8(2), t)
+		}
+		srcMem := Mem{Base: dst, Index: src, Scale: 1}
+		dstMem := Mem{Base: dst, Index: d, Scale: 1}
 		if !flat {
-			CMPQ(dr, U8(simdMaxLen))
-			JB(LabelRef(name + "_dpattern"))
+			CMPQ(o, t)
+			JB(LabelRef(ln + "_pattern"))
 		}
-		VMOVDQU64(Mem{Base: dst, Index: rs, Scale: 1}, rv)
-		if !flat {
-			Label(name + "_dadd")
-		}
-		VPADDB(rv, lv, lv)
+		mv := YMM()
+		VMOVDQU64(srcMem, mv)
+		VMOVDQU64(mv, dstMem)
+		Label(ln + "_check")
+		CMPQ(t, U8(simdMaxLen+1))
+		JE(LabelRef(ln + "_long"))
+		Label(ln + "_next")
+		ADDQ(t, d)
+		INCQ(j)
+		CMPQ(j, m)
+		JB(LabelRef(ln + "_loop"))
+
+		outOfLine = append(outOfLine, func() {
+			if check {
+				Label(ln + "_clamp")
+				MOVQ(d, o)
+				JMP(LabelRef(ln + "_clamped"))
+			}
+			if !flat {
+				// Taken when the clamped offset is below min(ml, 33). Row 32 is a plain copy.
+				Label(ln + "_pattern")
+				pv := YMM()
+				pattern(o, srcMem, pv)
+				VMOVDQU64(pv, dstMem)
+				JMP(LabelRef(ln + "_check"))
+			}
+			if delta && !flat {
+				Label(ln + "_dpattern")
+				pattern(dr, Mem{Base: dst, Index: rs, Scale: 1}, rv)
+				JMP(LabelRef(ln + "_dadd"))
+			}
+			if flat && delta {
+				simdRaise(ln, o, t)
+			}
+			simdEscapes(ln, func(a, b Op) { VMOVDQU64(a, b) }, dst, litp, d, llv, src, t, !flat)
+		})
 	}
-	VMOVDQU64(lv, Mem{Base: dst, Index: d, Scale: 1})
-	llv, o := GP64(), GP64()
-	MOVBQZX(at(llx, j, 1), llv)
-	MOVL(at(offx, j, 4), o.As32())
-	CMPQ(llv, U8(simdMaxLen+1))
-	JE(LabelRef(name + "_litlong"))
-	Label(name + "_litback")
-	ADDQ(llv, d)
-	ADDQ(llv, litp)
-	if delta {
-		MOVQ(o, last)
-	}
-	if flat && delta {
-		// Without delta, the expansion raised the offset.
-		SHRQ(U8(2), t)
-		CMPQ(o, t)
-		JB(LabelRef(name + "_raise"))
-		Label(name + "_raised")
-	}
-	// Matches copy from the offset clamped to the position.
-	CMPQ(o, d)
-	CMOVQHI(d, o)
-	src := GP64()
-	MOVQ(d, src)
-	SUBQ(o, src)
-	if !flat || !delta {
-		SHRQ(U8(2), t)
-	}
-	srcMem := Mem{Base: dst, Index: src, Scale: 1}
-	dstMem := Mem{Base: dst, Index: d, Scale: 1}
-	if !flat {
-		CMPQ(o, t)
-		JB(LabelRef(name + "_pattern"))
-	}
-	mv := YMM()
-	VMOVDQU64(srcMem, mv)
-	VMOVDQU64(mv, dstMem)
-	Label(name + "_check")
-	CMPQ(t, U8(simdMaxLen+1))
-	JE(LabelRef(name + "_long"))
-	Label(name + "_next")
-	ADDQ(t, d)
-	INCQ(j)
-	CMPQ(j, m)
-	JB(LabelRef(name + "_loop"))
+	copyLoop(name, false)
+	JMP(LabelRef(name + "_bend"))
+	Label(name + "_execc")
+	copyLoop(name+"_c", true)
+	Label(name + "_bend")
 	ADDQ(m, tok)
 	CMPQ(tok, sEnd)
 	JB(LabelRef(name + "_batch"))
@@ -745,32 +820,9 @@ func genSIMDExec512(name string, delta, flat bool, tab, lowbTab, iotaTab Mem) {
 	Label(name + "_ret")
 	RET()
 
-	pattern := func(row reg.GPVirtual, m Mem, out reg.VecVirtual) {
-		tp := GP64()
-		LEAQ(tab, tp)
-		SHLQ(U8(5), row)
-		VMOVDQU64(Mem{Base: tp, Index: row, Scale: 1}, out)
-		VPERMB(m, out, out)
+	for _, f := range outOfLine {
+		f()
 	}
-	if !flat {
-		// Taken when the clamped offset is below min(ml, 33). Row 32 is a plain copy.
-		Label(name + "_pattern")
-		pv := YMM()
-		pattern(o, srcMem, pv)
-		VMOVDQU64(pv, dstMem)
-		JMP(LabelRef(name + "_check"))
-	}
-
-	if delta && !flat {
-		Label(name + "_dpattern")
-		pattern(dr, Mem{Base: dst, Index: rs, Scale: 1}, rv)
-		JMP(LabelRef(name + "_dadd"))
-	}
-
-	if flat && delta {
-		simdRaise(name, o, t)
-	}
-	simdEscapes(name, func(a, b Op) { VMOVDQU64(a, b) }, dst, litp, d, llv, src, t, !flat)
 }
 
 // genSIMDStats generates the stream checks of chunks, for multiples of 32 bytes.
