@@ -44,14 +44,18 @@ func genSIMD() {
 	for i := 0; i < 16; i += 2 {
 		DATA(4*i, U64(uint64(i+1)<<32|uint64(i)))
 	}
-	genSIMDExec512("simdExecAVX512", false, false, ptab, lowb, iota)
-	genSIMDExec512("simdExecDeltaAVX512", true, false, ptab, lowb, iota)
+	genSIMDExec512("simdExecAVX512", false, false, false, ptab, lowb, iota)
+	genSIMDExec512("simdExecDeltaAVX512", true, false, false, ptab, lowb, iota)
 	genSIMDStats512()
 	// Last, so the other functions keep their layout.
 	genSIMDExec("simdExecFlatAVX2", false, true, tab, otab)
 	genSIMDExec("simdExecFlatDeltaAVX2", true, true, tab, otab)
-	genSIMDExec512("simdExecFlatAVX512", false, true, ptab, lowb, iota)
-	genSIMDExec512("simdExecFlatDeltaAVX512", true, true, ptab, lowb, iota)
+	genSIMDExec512("simdExecFlatAVX512", false, true, false, ptab, lowb, iota)
+	genSIMDExec512("simdExecFlatDeltaAVX512", true, true, false, ptab, lowb, iota)
+	genSIMDExec512("simdExecAVX512Esc", false, false, true, ptab, lowb, iota)
+	genSIMDExec512("simdExecDeltaAVX512Esc", true, false, true, ptab, lowb, iota)
+	genSIMDExec512("simdExecFlatAVX512Esc", false, true, true, ptab, lowb, iota)
+	genSIMDExec512("simdExecFlatDeltaAVX512Esc", true, true, true, ptab, lowb, iota)
 }
 
 // simdPermTable returns 33 rows of 32 VPERMB indexes, indexed by min(offset, 32).
@@ -274,7 +278,7 @@ func genSIMDExec(name string, delta, flat bool, tab, otab Mem) {
 	}
 	if !flat {
 		// Taken when the clamped offset is below min(ml, 33). Row 32 is a plain copy.
-		Label(name + "_pattern")
+		simdOutOfLine(name + "_pattern")
 		pv := YMM()
 		pattern(r, srcMem, pv)
 		VMOVDQU(pv, dstMem)
@@ -282,7 +286,7 @@ func genSIMDExec(name string, delta, flat bool, tab, otab Mem) {
 	}
 
 	if delta && !flat {
-		Label(name + "_dpattern")
+		simdOutOfLine(name + "_dpattern")
 		pattern(dr, Mem{Base: dst, Index: rs, Scale: 1}, rv)
 		JMP(LabelRef(name + "_dadd"))
 	}
@@ -290,7 +294,7 @@ func genSIMDExec(name string, delta, flat bool, tab, otab Mem) {
 	if flat {
 		simdRaise(name, r, t)
 	}
-	Label(name + "_clamp")
+	simdOutOfLine(name + "_clamp")
 	MOVQ(d, r)
 	JMP(LabelRef(name + "_clamped"))
 	simdEscapes(name, func(a, b Op) { VMOVDQU(a, b) }, dst, litp, d, llv, src, t, !flat)
@@ -299,7 +303,7 @@ func genSIMDExec(name string, delta, flat bool, tab, otab Mem) {
 // simdRaise generates the raise of the offset r of a match with length code t, which is above r, to name_raised.
 // Valid blocks never take it. Escaped matches (code 33) only raise r to 32.
 func simdRaise(name string, r, t reg.Register) {
-	Label(name + "_raise")
+	simdOutOfLine(name + "_raise")
 	CMPQ(t, U8(simdMaxLen+1))
 	JNE(LabelRef(name + "_raiseml"))
 	CMPQ(r, U8(simdMaxLen))
@@ -316,7 +320,7 @@ func simdRaise(name string, r, t reg.Register) {
 // The escape cursor lives in its argument slot: only escapes touch it, and the registers are taken.
 // mov moves 32 bytes. check sets the error flag for escaped matches at offsets below 32.
 func simdEscapes(name string, mov func(src, dst Op), dst, litp, d, llv, src, t reg.Register, check bool) {
-	Label(name + "_litlong")
+	simdOutOfLine(name + "_litlong")
 	{
 		ep := Load(Param("esc"), GP64())
 		cnt := GP64()
@@ -341,7 +345,7 @@ func simdEscapes(name string, mov func(src, dst Op), dst, litp, d, llv, src, t r
 		JMP(LabelRef(name + "_litback"))
 	}
 
-	Label(name + "_long")
+	simdOutOfLine(name + "_long")
 	{
 		if check {
 			// Matches longer than 32 bytes need an offset of at least 32.
@@ -377,6 +381,67 @@ func simdEscapes(name string, mov func(src, dst Op), dst, litp, d, llv, src, t r
 	}
 }
 
+// simdLongOffsetCheck sets the error flag when o is below 32: matches longer than 32 bytes need an offset of at least 32.
+func simdLongOffsetCheck(name string, o reg.Register) {
+	CMPQ(o, U8(simdMaxLen))
+	JAE(LabelRef(name + "_longok"))
+	sp := Load(Param("st"), GP64())
+	MOVQ(U32(1), Mem{Base: sp, Disp: 24})
+	Label(name + "_longok")
+}
+
+// simdResolve512 stores the literal and match lengths of a batch as words in llx and mlx, from its literal
+// lengths l (0 without literals) and tokens tb. Escaped lengths (33) add the next escape byte,
+// and an operation's literal length escape comes before its match escape.
+func simdResolve512(l, tb reg.VecVirtual, llx, mlx Mem) {
+	kl, km := K(), K()
+	VPCMPEQB(simdConst(0x21212121), l, kl)
+	// Length code 33 is tokens 132 and up.
+	VPCMPUB(U8(5), simdConst(0x84848484), tb, km)
+	a, b, msk, x := GP64(), GP64(), GP64(), GP64()
+	KMOVQ(kl, a)
+	KMOVQ(km, b)
+	ep := Load(Param("esc"), GP64())
+	cff := simdConst(0x00ff00ff)
+	// Up to 128 escapes: 32 operations at a time, two escape lanes each.
+	for h := range 2 {
+		// Bit 2i is the literal escape of operation 32h+i, bit 2i+1 its match escape.
+		k := GP64()
+		MOVQ(U64(0x5555555555555555), msk)
+		PDEPQ(msk, a, k)
+		SHLQ(U8(1), msk)
+		PDEPQ(msk, b, x)
+		ORQ(x, k)
+		if h == 0 {
+			SHRQ(U8(32), a)
+			SHRQ(U8(32), b)
+		}
+		ke := K()
+		KMOVQ(k, ke)
+		e := ZMM()
+		VPEXPANDB_Z(Mem{Base: ep}, ke, e)
+		POPCNTQ(k, k)
+		ADDQ(k, ep)
+		var ly, ty reg.Register = l.AsY(), tb.AsY()
+		if h == 1 {
+			ly, ty = YMM(), YMM()
+			VEXTRACTI64X4(U8(1), l, ly)
+			VEXTRACTI64X4(U8(1), tb, ty)
+		}
+		w, y := ZMM(), ZMM()
+		VPMOVZXBW(ly, w)
+		VPANDD(cff, e, y)
+		VPADDW(y, w, w)
+		VMOVDQU64(w, Mem{Base: llx.Base, Disp: llx.Disp + 64*h})
+		VPMOVZXBW(ty, w)
+		VPSRLW(U8(2), w, w)
+		VPSRLW(U8(8), e, y)
+		VPADDW(y, w, w)
+		VMOVDQU64(w, Mem{Base: mlx.Base, Disp: mlx.Disp + 64*h})
+	}
+	Store(ep, Param("esc"))
+}
+
 // simdConst returns a vector with every dword set to c.
 func simdConst(c uint32) reg.VecVirtual {
 	r, z := GP32(), ZMM()
@@ -390,7 +455,9 @@ func simdConst(c uint32) reg.VecVirtual {
 // the resolved offset of each operation, so the copy loop does no stream bookkeeping.
 // The moves are EVEX encoded, as the constants can push the copy registers above Y15.
 // With flat, the chunk has the no-overlap flag, see simdExecFlatGo, and its offset bits start at bit pos.
-func genSIMDExec512(name string, delta, flat bool, tab, lowbTab, iotaTab Mem) {
+// With wide, for chunks with many escapes (simdManyEsc), the expansion also resolves the escaped lengths,
+// and the loop copies 64 literals and 64 match bytes at once, so only lengths above 64 branch.
+func genSIMDExec512(name string, delta, flat, wide bool, tab, lowbTab, iotaTab Mem) {
 	if flat {
 		TEXT(name, NOSPLIT, "func(dst, lits, tok, ll, offc, raw *byte, nraw int, esc *byte, n, pos int, st *[4]int)")
 		Doc(name+" runs the first n operations of a chunk with the no-overlap flag, from bit pos of raw.",
@@ -402,7 +469,12 @@ func genSIMDExec512(name string, delta, flat bool, tab, lowbTab, iotaTab Mem) {
 			"the literal position, the repeat offset and an error flag. nraw is the readable size of raw.", "")
 	}
 	Pragma("noescape")
+	// The literal lengths of the batch, and with wide its match lengths, as words.
 	llx, offx := AllocLocal(simdBatch), AllocLocal(4*simdBatch)
+	var mlx Mem
+	if wide {
+		llx, mlx = AllocLocal(2*simdBatch), AllocLocal(2*simdBatch)
+	}
 	sEnd, sPos := AllocLocal(8), AllocLocal(8)
 	at := func(m Mem, i reg.Register, scale uint8) Mem {
 		m.Index, m.Scale = i, scale
@@ -586,19 +658,20 @@ func genSIMDExec512(name string, delta, flat bool, tab, lowbTab, iotaTab Mem) {
 		CMPQ(m, c)
 		CMOVQGT(c, m)
 	}
+	// The tokens of the batch.
+	tb := tokv
+	if !raise {
+		tb = ZMM()
+	}
 	{
 		r := GP64()
 		MOVQ(I32(-1), r)
 		BZHIQ(m, r, r)
 		kv := K()
 		KMOVQ(r, kv)
-		t := tokv
-		if !raise {
-			t = ZMM()
-		}
-		VMOVDQU8_Z(Mem{Base: tok}, kv, t)
-		VPTESTMB(c2, t, kLit)
-		VPTESTNMB(c1, t, kv, kNew)
+		VMOVDQU8_Z(Mem{Base: tok}, kv, tb)
+		VPTESTMB(c2, tb, kLit)
+		VPTESTNMB(c1, tb, kv, kNew)
 	}
 	// expand places the next values of the stream in argument arg at the lanes in k.
 	// The memory form only reads the values it places, so it stays inside the stream.
@@ -614,7 +687,11 @@ func genSIMDExec512(name string, delta, flat bool, tab, lowbTab, iotaTab Mem) {
 	{
 		l := ZMM()
 		expand(kLit, "ll", l)
-		VMOVDQU64(l, llx)
+		if wide {
+			simdResolve512(l, tb, llx, mlx)
+		} else {
+			VMOVDQU64(l, llx)
+		}
 		expand(kNew, "offc", sym)
 	}
 	{
@@ -671,7 +748,7 @@ func genSIMDExec512(name string, delta, flat bool, tab, lowbTab, iotaTab Mem) {
 		JA(LabelRef(name + "_execc"))
 	}
 
-	pattern := func(row reg.GPVirtual, m Mem, out reg.VecVirtual) {
+	pattern := func(row reg.GPVirtual, m Mem, out reg.Register) {
 		tp := GP64()
 		LEAQ(tab, tp)
 		SHLQ(U8(5), row)
@@ -689,14 +766,30 @@ func genSIMDExec512(name string, delta, flat bool, tab, lowbTab, iotaTab Mem) {
 		PCALIGN(Imm(64))
 		Label(ln + "_loop")
 		t := GP64()
-		MOVBQZX(at(Mem{Base: tok}, j, 1), t)
-		lv := YMM()
+		// With wide, the match length comes from the expansion, and only the raise needs the length code.
+		if !wide || flat && delta {
+			MOVBQZX(at(Mem{Base: tok}, j, 1), t)
+		}
+		var lv, rv reg.VecVirtual
+		var ry reg.Register
+		if wide {
+			lv = ZMM()
+		} else {
+			lv = YMM()
+		}
 		VMOVDQU64(Mem{Base: litp}, lv)
 		var dr, rs reg.GPVirtual
-		var rv reg.VecVirtual
 		if delta {
 			// The references use the offset from before this operation, clamped to the position.
-			dr, rs, rv = GP64(), GP64(), YMM()
+			dr, rs = GP64(), GP64()
+			if wide {
+				// Loading the 32-byte references clears the upper half, so only the first 32 literals add.
+				rv = ZMM()
+				ry = rv.AsY()
+			} else {
+				rv = YMM()
+				ry = rv
+			}
 			MOVQ(last, dr)
 			if flat {
 				// Raised to 32 first. The position is at least 32, so the references don't repeat.
@@ -715,7 +808,7 @@ func genSIMDExec512(name string, delta, flat bool, tab, lowbTab, iotaTab Mem) {
 				CMPQ(dr, U8(simdMaxLen))
 				JB(LabelRef(ln + "_dpattern"))
 			}
-			VMOVDQU64(Mem{Base: dst, Index: rs, Scale: 1}, rv)
+			VMOVDQU64(Mem{Base: dst, Index: rs, Scale: 1}, ry)
 			if !flat {
 				Label(ln + "_dadd")
 			}
@@ -723,10 +816,19 @@ func genSIMDExec512(name string, delta, flat bool, tab, lowbTab, iotaTab Mem) {
 		}
 		VMOVDQU64(lv, Mem{Base: dst, Index: d, Scale: 1})
 		llv, o := GP64(), GP64()
-		MOVBQZX(at(llx, j, 1), llv)
+		if wide {
+			MOVWQZX(at(llx, j, 2), llv)
+		} else {
+			MOVBQZX(at(llx, j, 1), llv)
+		}
 		MOVL(at(offx, j, 4), o.As32())
-		CMPQ(llv, U8(simdMaxLen+1))
-		JE(LabelRef(ln + "_litlong"))
+		if wide {
+			CMPQ(llv, U8(64))
+			JA(LabelRef(ln + "_litlong"))
+		} else {
+			CMPQ(llv, U8(simdMaxLen+1))
+			JE(LabelRef(ln + "_litlong"))
+		}
 		Label(ln + "_litback")
 		ADDQ(llv, d)
 		ADDQ(llv, litp)
@@ -749,21 +851,33 @@ func genSIMDExec512(name string, delta, flat bool, tab, lowbTab, iotaTab Mem) {
 		src := GP64()
 		MOVQ(d, src)
 		SUBQ(o, src)
-		if !flat || !delta {
-			SHRQ(U8(2), t)
-		}
 		srcMem := Mem{Base: dst, Index: src, Scale: 1}
 		dstMem := Mem{Base: dst, Index: d, Scale: 1}
-		if !flat {
+		if wide {
+			// One 64-byte copy when the offset is at least the length: the source bytes it needs are all written.
+			MOVWQZX(at(mlx, j, 2), t)
 			CMPQ(o, t)
-			JB(LabelRef(ln + "_pattern"))
+			JB(LabelRef(ln + "_slow"))
+			mv := ZMM()
+			VMOVDQU64(srcMem, mv)
+			VMOVDQU64(mv, dstMem)
+			CMPQ(t, U8(64))
+			JA(LabelRef(ln + "_long"))
+		} else {
+			if !flat || !delta {
+				SHRQ(U8(2), t)
+			}
+			if !flat {
+				CMPQ(o, t)
+				JB(LabelRef(ln + "_pattern"))
+			}
+			mv := YMM()
+			VMOVDQU64(srcMem, mv)
+			VMOVDQU64(mv, dstMem)
+			Label(ln + "_check")
+			CMPQ(t, U8(simdMaxLen+1))
+			JE(LabelRef(ln + "_long"))
 		}
-		mv := YMM()
-		VMOVDQU64(srcMem, mv)
-		VMOVDQU64(mv, dstMem)
-		Label(ln + "_check")
-		CMPQ(t, U8(simdMaxLen+1))
-		JE(LabelRef(ln + "_long"))
 		Label(ln + "_next")
 		ADDQ(t, d)
 		INCQ(j)
@@ -772,27 +886,70 @@ func genSIMDExec512(name string, delta, flat bool, tab, lowbTab, iotaTab Mem) {
 
 		outOfLine = append(outOfLine, func() {
 			if check {
-				Label(ln + "_clamp")
+				simdOutOfLine(ln + "_clamp")
 				MOVQ(d, o)
 				JMP(LabelRef(ln + "_clamped"))
 			}
-			if !flat {
+			if !flat && !wide {
 				// Taken when the clamped offset is below min(ml, 33). Row 32 is a plain copy.
-				Label(ln + "_pattern")
+				simdOutOfLine(ln + "_pattern")
 				pv := YMM()
 				pattern(o, srcMem, pv)
 				VMOVDQU64(pv, dstMem)
 				JMP(LabelRef(ln + "_check"))
 			}
 			if delta && !flat {
-				Label(ln + "_dpattern")
-				pattern(dr, Mem{Base: dst, Index: rs, Scale: 1}, rv)
+				simdOutOfLine(ln + "_dpattern")
+				pattern(dr, Mem{Base: dst, Index: rs, Scale: 1}, ry)
 				JMP(LabelRef(ln + "_dadd"))
 			}
 			if flat && delta {
 				simdRaise(ln, o, t)
 			}
-			simdEscapes(ln, func(a, b Op) { VMOVDQU64(a, b) }, dst, litp, d, llv, src, t, !flat)
+			if !wide {
+				simdEscapes(ln, func(a, b Op) { VMOVDQU64(a, b) }, dst, litp, d, llv, src, t, !flat)
+				return
+			}
+			// steps copies the bytes of an operation from from on, in steps of 1<<sh bytes, up to length n.
+			// from.Disp is the first byte copied.
+			steps := func(lbl string, from Mem, n reg.Register, sh uint8, back string) {
+				cnt, s, od := GP64(), GP64(), GP64()
+				LEAQ(Mem{Base: n, Disp: 1<<sh - 1 - from.Disp}, cnt)
+				SHRQ(U8(sh), cnt)
+				LEAQ(from, s)
+				LEAQ(Mem{Base: d, Disp: from.Disp}, od)
+				Label(lbl)
+				var v reg.VecVirtual = YMM()
+				if sh == 6 {
+					v = ZMM()
+				}
+				VMOVDQU64(Mem{Base: s}, v)
+				VMOVDQU64(v, Mem{Base: dst, Index: od, Scale: 1})
+				ADDQ(U8(1<<sh), s)
+				ADDQ(U8(1<<sh), od)
+				DECQ(cnt)
+				JNZ(LabelRef(lbl))
+				JMP(LabelRef(back))
+			}
+			// Literal runs over 64.
+			simdOutOfLine(ln + "_litlong")
+			steps(ln+"_litloop", Mem{Base: litp, Disp: 64}, llv, 6, ln+"_litback")
+			// Matches over 64 bytes, with the offset at least the length.
+			simdOutOfLine(ln + "_long")
+			steps(ln+"_longloop", Mem{Base: dst, Index: src, Scale: 1, Disp: 64}, t, 6, ln+"_next")
+			// Offsets below the length: up to 32 bytes from the pattern table, longer in 32-byte steps.
+			simdOutOfLine(ln + "_slow")
+			if !flat {
+				CMPQ(t, U8(simdMaxLen))
+				JA(LabelRef(ln + "_slowlong"))
+				pv := YMM()
+				pattern(o, srcMem, pv)
+				VMOVDQU64(pv, dstMem)
+				JMP(LabelRef(ln + "_next"))
+				Label(ln + "_slowlong")
+				simdLongOffsetCheck(ln, o)
+			}
+			steps(ln+"_slowloop", srcMem, t, 5, ln+"_next")
 		})
 	}
 	copyLoop(name, false)
@@ -1121,4 +1278,11 @@ func simdStatsEnd(valid reg.VecVirtual, names []string, accs ...reg.VecVirtual) 
 	}
 	VZEROUPPER()
 	RET()
+}
+
+// simdOutOfLine starts a path that a loop jumps to, aligned to 64 bytes.
+// It follows an unconditional jump, so the padding never runs.
+func simdOutOfLine(label string) {
+	PCALIGN(Imm(64))
+	Label(label)
 }
