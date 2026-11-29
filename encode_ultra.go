@@ -663,6 +663,10 @@ func (u *ultraParser) relax(cur, lastPos int, ms []ultraMatch, r0 int) int {
 	tokP, escP := &u.st.tokP, &u.st.escP
 	for i, m := range ms {
 		start := u.minLen(m, r0)
+		if u.simd && litlen == 0 && m.off == rep {
+			// As repFor: a match at the repeat offset without literals takes at least 4 bytes.
+			start = max(start, 4)
+		}
 		if i > 0 {
 			start = max(start, ms[i-1].len+1)
 		}

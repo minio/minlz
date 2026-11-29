@@ -2440,6 +2440,24 @@ func TestUltraMatchToEnd(t *testing.T) {
 	}
 }
 
+// TestUltraShortRepeats checks that the short parse doesn't price a match at the repeat offset of less than
+// 4 bytes without literals: the 3-byte hash can find one right after a match.
+func TestUltraShortRepeats(t *testing.T) {
+	src := make([]byte, 4096)
+	rand.New(rand.NewSource(1)).Read(src)
+	u := new(ultraParser)
+	u.parseSIMD(src, true)
+	const rep = 100
+	u.opt[0] = ultraOpt{rep: rep}
+	for pos := 1; pos <= 3; pos++ {
+		u.opt[pos] = ultraOpt{price: ultraMaxPrice, litlen: int32(pos)}
+	}
+	u.relax(0, 3, []ultraMatch{{rep, 3}}, u.repFor(rep, 0))
+	if u.opt[3].mlen != 0 {
+		t.Fatalf("priced a repeat of %d bytes without literals", u.opt[3].mlen)
+	}
+}
+
 // TestUltraShortMatches checks that LevelUltraSIMD takes short matches on a block of 16-bit samples, which
 // gain from them, and that it decodes.
 func TestUltraShortMatches(t *testing.T) {
