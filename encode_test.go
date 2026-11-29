@@ -2419,6 +2419,51 @@ func TestUltraOffsets(t *testing.T) {
 	}
 }
 
+// TestUltraMatchToEnd parses blocks that end in a run which also occurs shortly before, so the 3-byte hash
+// and the tree both find a match to the end of the block.
+func TestUltraMatchToEnd(t *testing.T) {
+	rng := rand.New(rand.NewSource(1))
+	for _, run := range []int{9, 16, 100, 300} {
+		src := make([]byte, 3000+2*run)
+		rng.Read(src)
+		clear(src[1000 : 1000+run])
+		clear(src[len(src)-run:])
+		for _, short := range []bool{false, true} {
+			n := 0
+			for _, q := range new(ultraParser).parseSIMD(src, short) {
+				n += int(q.ll + q.ml)
+			}
+			if n > len(src) {
+				t.Fatalf("run %d short %v: sequences cover %d of %d bytes", run, short, n, len(src))
+			}
+		}
+	}
+}
+
+// TestUltraShortMatches checks that LevelUltraSIMD takes short matches on a block of 16-bit samples, which
+// gain from them, and that it decodes.
+func TestUltraShortMatches(t *testing.T) {
+	rng := rand.New(rand.NewSource(1))
+	src := make([]byte, ultraSampled+64<<10)
+	v := 30000
+	for i := 0; i < len(src); i += 2 {
+		v += rng.Intn(33) - 16
+		src[i], src[i+1] = byte(v), byte(v>>8)
+	}
+	e := new(simdEncoder)
+	e.freeTables = true
+	if !e.ultraSampleShort(src) {
+		t.Fatal("the samples did not take short matches")
+	}
+	enc, err := Encode(nil, src, LevelUltraSIMD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dec, err := Decode(nil, enc); err != nil || !bytes.Equal(dec, src) {
+		t.Fatalf("roundtrip mismatch (err=%v)", err)
+	}
+}
+
 // TestUltraSIMDOps checks that LevelUltraSIMD fits an 8 MB block of an operation every 3 bytes in the chunks
 // of a block, without the fallback to LevelSmallestSIMD, and that it never parses a repeat of less than 4 bytes
 // without literals: a block has room for operations of 3 bytes on average.
@@ -2439,13 +2484,15 @@ func TestUltraSIMDOps(t *testing.T) {
 		split = append(append(split, far...), r...)
 	}
 	for b := split; len(b) > 0; b = b[min(len(b), 64<<10):] {
-		rep := 1
-		for _, q := range new(ultraParser).parseSIMD(b[:min(len(b), 64<<10)]) {
-			off, ml := int(q.off), int(q.ml)
-			if q.ll == 0 && off == rep && ml < 4 {
-				t.Fatalf("repeat of %d bytes without literals", ml)
+		for _, short := range []bool{false, true} {
+			rep := 1
+			for _, q := range new(ultraParser).parseSIMD(b[:min(len(b), 64<<10)], short) {
+				off, ml := int(q.off), int(q.ml)
+				if q.ll == 0 && off == rep && ml < 4 {
+					t.Fatalf("short %v: repeat of %d bytes without literals", short, ml)
+				}
+				rep = ultraRepAfter(off, ml)
 			}
-			rep = ultraRepAfter(off, ml)
 		}
 	}
 	n := MaxBlockSize

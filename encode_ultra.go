@@ -42,6 +42,17 @@ const (
 	ultraTwoPassMax = 16 << 10
 	// ultraAllStored has the bits of the operation streams, simdTok to simdEsc.
 	ultraAllStored = 1<<simdTok | 1<<simdLL | 1<<simdOffc | 1<<simdEsc
+	// ultraWin3 is the window of new SIMD offsets of 3 bytes: farther, the offset costs about as much as the literals.
+	ultraWin3      = 64 << 10
+	ultraHash3Bits = 17
+	// ultraOpCost is the decode cost of a SIMD operation, in 1/256 bits on top of zstd's 51. Without it,
+	// short matches and 1-byte repeats that each save a fraction of a bit add operations that slow decoding.
+	ultraOpCost = 512 - 51
+	// Samples of ultraSampleSize bytes, one per ultraSampleDiv*ultraSampleSize bytes of a SIMD block of more than
+	// ultraSampled bytes, decide whether it takes short matches, see ultraSampleShort.
+	ultraSampleSize = 64 << 10
+	ultraSampleDiv  = 16
+	ultraSampled    = 1 << 20
 )
 
 type ultraMatch struct{ off, len int }
@@ -73,6 +84,9 @@ type ultraStats struct {
 type ultraParser struct {
 	simd   bool
 	minRep int
+	// short adds new offsets of 3 bytes, found by hash3, and prices each operation ultraOpCost more.
+	short  bool
+	opCost int
 	src    []byte
 
 	// The tree: hash heads, and two children per position, as positions+1 so 0 is none.
@@ -82,6 +96,10 @@ type ultraParser struct {
 	btMask   int
 	next     int
 	maxOff   int
+	// hash3 has the last position+1 of each hash of 3 bytes, of the positions before next3.
+	hash3     []uint32
+	hash3Bits uint
+	next3     int
 
 	opt  [ultraOptNum + 16]ultraOpt
 	ms   []ultraMatch
@@ -111,6 +129,7 @@ func encodeBlockUltra(dst, src []byte) int {
 	defer putUltra(u)
 	// Offsets are below len(src), which sizes the tree.
 	u.simd, u.minRep, u.maxOff = false, 3, min(len(src)-1, maxCopy3Offset)
+	u.short, u.opCost = false, 0
 	return ultraEmitClassic(dst, src, u.parse(src))
 }
 
@@ -118,12 +137,18 @@ func encodeBlockUltra(dst, src []byte) int {
 func (e *simdEncoder) encodeBlockUltra(src []byte) {
 	u := getUltra()
 	defer putUltra(u)
-	ultraEmitSIMD(e, src, u.parseSIMD(src))
+	ultraEmitSIMD(e, src, u.parseSIMD(src, !e.ultraLong))
 }
 
-// parseSIMD returns the sequences of src for a SIMD block.
-func (u *ultraParser) parseSIMD(src []byte) []ultraSeq {
+// parseSIMD returns the sequences of src for a SIMD block. With short, the parse also takes repeats of 1 byte
+// and new offsets of 3, which pay on binary data: a byte at the repeat offset or 3 nearby bytes cost less than
+// their literals. Each operation then costs ultraOpCost more, so only those that save more than that are taken.
+func (u *ultraParser) parseSIMD(src []byte, short bool) []ultraSeq {
 	u.simd, u.minRep, u.maxOff = true, 2, len(src)-1
+	u.short, u.opCost = short, 0
+	if short {
+		u.minRep, u.opCost = 1, ultraOpCost
+	}
 	u.st.init(src)
 	if len(src) > ultraStoredMax && len(src) <= ultraTwoPassMax {
 		// Streams of few values are stored, which the statistics don't know. A first parse finds them,
@@ -137,6 +162,42 @@ func (u *ultraParser) parseSIMD(src []byte) []ultraSeq {
 }
 
 var ultraBufs sync.Pool
+
+// ultraSampleShort reports whether samples spread over src encode no larger with short matches than without.
+// Short matches help on binary data and can cost a little on text; deciding by samples gets about what
+// encoding the whole block both ways gets, for an eighth of the extra time.
+// Smaller samples decide worse: 16KB made some text 0.3% larger.
+func (e *simdEncoder) ultraSampleShort(src []byte) bool {
+	bp, _ := ultraBufs.Get().(*[]byte)
+	if bp == nil {
+		bp = new([]byte)
+	}
+	defer ultraBufs.Put(bp)
+	size, k := ultraSampleSize, max(1, len(src)/(ultraSampleDiv*ultraSampleSize))
+	// As Encode gives encodeBlockSIMD.
+	n := size + 1
+	if cap(*bp) < n {
+		*bp = make([]byte, n)
+	}
+	b := (*bp)[:n:n]
+	var sizes [2]int
+	for i := range k {
+		// Centered in k equal parts of the block.
+		at := (2*i+1)*len(src)/(2*k) - size/2
+		s := src[at : at+size]
+		for k, long := range []bool{false, true} {
+			e.out = b[:0]
+			e.ultraLong = long
+			e.parse(s, LevelUltraSIMD)
+			m := e.finish()
+			if m == 0 {
+				m = len(s)
+			}
+			sizes[k] += m
+		}
+	}
+	return sizes[0] <= sizes[1]
+}
 
 // ultraFallback encodes src with the parse of LevelSmallestSIMD and the freeTables of LevelUltraSIMD,
 // and moves it to dst when it is smaller than the n bytes there.
@@ -177,6 +238,18 @@ func ultraCount(src []byte, a, b, end int) int {
 }
 
 func (u *ultraParser) h4(p int) uint32 { return (load32(u.src, p) * 2654435761) >> (32 - u.hashBits) }
+
+func (u *ultraParser) h3(p int) uint32 {
+	return ((load32(u.src, p) << 8) * 506832829) >> (32 - u.hash3Bits)
+}
+
+// find3 adds the positions before cur to hash3, and returns the last of them with the 3 bytes at cur, or -1.
+func (u *ultraParser) find3(cur int) int {
+	for ; u.next3 < cur; u.next3++ {
+		u.hash3[u.h3(u.next3)] = uint32(u.next3 + 1)
+	}
+	return int(u.hash3[u.h3(cur)]) - 1
+}
 
 // insert is ZSTD_insertBt1. It returns how many positions to advance.
 func (u *ultraParser) insert(cur, end int) int {
@@ -240,6 +313,20 @@ func (u *ultraParser) getAll(cur, end, rep int) []ultraMatch {
 			if l > ultraSufficient || cur+l == end {
 				u.ms = out
 				return out
+			}
+		}
+	}
+	if u.short && (len(out) == 0 || out[0].len < 3) {
+		// The last 3 bytes like these, as zstd's hash3; the tree then only adds longer matches.
+		if mi := u.find3(cur); mi >= 0 && cur-mi <= ultraWin3 {
+			if l := ultraCount(src, cur, mi, end); l >= 3 {
+				out = append(out, ultraMatch{cur - mi, l})
+				best = max(best, l)
+				// The tree stops at the end only for longer matches.
+				if l > ultraSufficient || cur+l == end {
+					u.ms = out
+					return out
+				}
 			}
 		}
 	}
@@ -581,9 +668,9 @@ func (u *ultraParser) relax(cur, lastPos int, ms []ultraMatch, r0 int) int {
 		}
 		off := m.off
 		// SIMD: the offset and the token bits are the same for every length. zstd adds 51 to an operation,
-		// for fewer of them. A match over 32 bytes needs an offset of at least 32: 32 bytes, then a repeat,
+		// for fewer of them, and short parses ultraOpCost. A match over 32 bytes needs an offset of at least 32: 32 bytes, then a repeat,
 		// or the rest at a multiple of the offset.
-		t, p0, p32, p64 := 0, int(st.price)+51, 0, 0
+		t, p0, p32, p64 := 0, int(st.price)+51+u.opCost, 0, 0
 		if u.simd {
 			if litlen > 0 {
 				t = 2
@@ -594,7 +681,7 @@ func (u *ultraParser) relax(cur, lastPos int, ms []ultraMatch, r0 int) int {
 				p0 += u.offPrice(off)
 			}
 			if off < simdMaxLen {
-				p32 = p0 + int(tokP[simdMaxLen<<2|t])
+				p32 = p0 + int(tokP[simdMaxLen<<2|t]) + u.opCost
 				p64 = p32 + u.offPrice(ultraRepAfter(off, 3*simdMaxLen))
 			}
 		}
@@ -639,6 +726,9 @@ func (u *ultraParser) minLen(m ultraMatch, r0 int) int {
 	if m.off == r0 {
 		return u.minRep
 	}
+	if u.short {
+		return 3
+	}
 	return 4
 }
 
@@ -664,6 +754,17 @@ func (u *ultraParser) parse(src []byte) []ultraSeq {
 		u.bt = u.bt[:size]
 	}
 	u.next = 0
+	if u.short {
+		// Sized like the tree heads, as clearing dominates small blocks.
+		u.hash3Bits = uint(min(ultraHash3Bits, max(10, bits.Len(uint(n-1)))))
+		if size := 1 << u.hash3Bits; cap(u.hash3) < size {
+			u.hash3 = make([]uint32, size)
+		} else {
+			u.hash3 = u.hash3[:size]
+			clear(u.hash3)
+		}
+	}
+	u.next3 = 0
 	if u.simd {
 		u.st.setPrices()
 	}
