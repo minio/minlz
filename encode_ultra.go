@@ -16,6 +16,7 @@ package minlz
 
 import (
 	"fmt"
+	"math"
 	"math/bits"
 	"slices"
 	"sync"
@@ -53,6 +54,8 @@ const (
 	ultraSampleSize = 64 << 10
 	ultraSampleDiv  = 16
 	ultraSampled    = 1 << 20
+	// Blocks of up to ultraFallbackAll bytes always try ultraFallback, see ultraTryFallback.
+	ultraFallbackAll = 1 << 20
 )
 
 type ultraMatch struct{ off, len int }
@@ -197,6 +200,24 @@ func (e *simdEncoder) ultraSampleShort(src []byte) bool {
 		}
 	}
 	return sizes[0] <= sizes[1]
+}
+
+// ultraTryFallback reports whether ultraFallback can make the n bytes LevelUltraSIMD made of src smaller.
+// On blocks of more than ultraFallbackAll bytes, Smallest's parse only won where Ultra's output was above 9/10 of
+// the order-0 entropy of src (few symbols without long matches) or below 1/32 of src (very repetitive data),
+// and running it everywhere cost 6-8% of the time. On smaller blocks it wins on more kinds of data.
+func (e *simdEncoder) ultraTryFallback(src []byte, n int) bool {
+	if n == 0 || len(src) <= ultraFallbackAll || n < len(src)/32 {
+		return true
+	}
+	e.histogram(src, 256)
+	var h0 float64
+	for _, c := range e.hist {
+		if c > 0 {
+			h0 += float64(c) * math.Log2(float64(len(src))/float64(c))
+		}
+	}
+	return float64(8*n) > 0.9*h0
 }
 
 // ultraFallback encodes src with the parse of LevelSmallestSIMD and the freeTables of LevelUltraSIMD,

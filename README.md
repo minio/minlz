@@ -246,8 +246,8 @@ decompressing SIMD blocks with AVX-512.
 | SIMD   | 16KB  |       -4.2% |  45 → 5.3 (0.12x) |   4,863 → 3,893 (0.80x) |
 | SIMD   | 64KB  |       -4.3% |  74 → 9.1 (0.12x) |   8,232 → 7,438 (0.90x) |
 | SIMD   | 256KB |       -6.8% | 104 → 8.4 (0.08x) |  10,209 → 9,724 (0.95x) |
-| SIMD   | 2MB   |      -11.3% | 150 → 6.7 (0.04x) | 11,661 → 11,872 (1.02x) |
-| SIMD   | 8MB   |      -13.5% | 167 → 6.0 (0.04x) | 12,166 → 12,879 (1.06x) |
+| SIMD   | 2MB   |      -11.3% | 150 → 7.1 (0.05x) | 11,638 → 11,861 (1.02x) |
+| SIMD   | 8MB   |      -13.5% | 164 → 6.2 (0.04x) | 12,177 → 12,933 (1.06x) |
 
 `mz c -ultra` compresses with `LevelUltraSIMD`, and `mz c -ultra -classic` with `LevelUltra`.
 

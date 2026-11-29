@@ -155,7 +155,9 @@ func encodeBlockSIMD(dst, src []byte, level int) int {
 	e.parse(src, level)
 	n := e.finish()
 	if level == LevelUltraSIMD {
-		n = e.ultraFallback(dst, src, n)
+		if e.ultraTryFallback(src, n) {
+			n = e.ultraFallback(dst, src, n)
+		}
 		e.ultraLong = false
 	}
 	// Don't keep the buffers alive in the pool.

@@ -2482,6 +2482,50 @@ func TestUltraShortMatches(t *testing.T) {
 	}
 }
 
+// TestUltraFallbackGate checks when blocks of more than ultraFallbackAll try ultraFallback, and that LevelUltraSIMD
+// still takes it on hex of random bytes, where Smallest's parse is about 7% smaller.
+func TestUltraFallbackGate(t *testing.T) {
+	rng := rand.New(rand.NewSource(1))
+	hex := make([]byte, 2<<20)
+	for i := range hex {
+		hex[i] = "0123456789abcdef"[rng.Intn(16)]
+	}
+	// The order-0 entropy of hex is 4 bits a byte.
+	h0 := len(hex) / 2
+	e := new(simdEncoder)
+	for _, c := range []struct {
+		src  []byte
+		n    int
+		want bool
+	}{
+		{hex[:ultraFallbackAll], h0 / 4, true},
+		{hex[:ultraFallbackAll+1], h0 / 4, false},
+		{hex, 0, true},
+		{hex, h0, true},
+		{hex, h0 * 8 / 10, false},
+		{hex, len(hex)/32 - 1, true},
+	} {
+		if got := e.ultraTryFallback(c.src, c.n); got != c.want {
+			t.Errorf("%d bytes encoded to %d: try fallback %v, want %v", len(c.src), c.n, got, c.want)
+		}
+	}
+	ultra, err := Encode(nil, hex, LevelUltraSIMD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	smallest, err := Encode(nil, hex, LevelSmallestSIMD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The fallback keeps Ultra's free tables, which can pick other tables than Smallest: practically never larger.
+	if len(ultra) > len(smallest)+len(smallest)/1000 {
+		t.Errorf("LevelUltraSIMD %d bytes, LevelSmallestSIMD %d", len(ultra), len(smallest))
+	}
+	if dec, err := Decode(nil, ultra); err != nil || !bytes.Equal(dec, hex) {
+		t.Fatalf("roundtrip mismatch (err=%v)", err)
+	}
+}
+
 // TestUltraSIMDOps checks that LevelUltraSIMD fits an 8 MB block of an operation every 3 bytes in the chunks
 // of a block, without the fallback to LevelSmallestSIMD, and that it never parses a repeat of less than 4 bytes
 // without literals: a block has room for operations of 3 bytes on average.
