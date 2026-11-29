@@ -225,7 +225,7 @@ func genSIMDExec(name string, delta, flat bool, tab, otab Mem) {
 		JB(LabelRef(name + "_raise"))
 		Label(name + "_raised")
 	}
-	// Offsets beyond the position clamp to it, out of the loop: valid blocks never take the branch.
+	// Offsets beyond the position clamp to it, in a branch out of the loop: valid, but our encoders never emit them.
 	CMPQ(r, d)
 	JA(LabelRef(name + "_clamp"))
 	Label(name + "_clamped")
@@ -680,7 +680,7 @@ func genSIMDExec512(name string, delta, flat bool, tab, lowbTab, iotaTab Mem) {
 	}
 	var outOfLine []func()
 	// copyLoop runs the operations of the batch. With check, offsets beyond the position are clamped to it:
-	// in a branch out of the loop, which valid blocks never take, and for delta references with a move.
+	// in a branch out of the loop, which our encoders never need, and for delta references with a move.
 	copyLoop := func(ln string, check bool) {
 		j := GP64()
 		XORQ(j, j)
