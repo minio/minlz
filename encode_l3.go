@@ -20,11 +20,52 @@ import (
 	"sync"
 )
 
-// pools with hash tables for best encoding.
+// pools with clean hash tables for best encoding, see putBestTables.
 var (
 	encBestLPool sync.Pool
 	encBestSPool sync.Pool
 )
+
+// Hash table bits of encodeBlockBest.
+const (
+	bestLTableBits = 20
+	bestSTableBits = 18
+)
+
+// bestRehashMax is the largest block whose table slots putBestTables clears one by one.
+// Up to here the Smallest levels gain, also on cold caches; at 1 MiB LevelUltraSIMD loses 1.5%.
+const bestRehashMax = 512 << 10
+
+// getBestTables returns clean hash tables for encodeBlockBest.
+func getBestTables() (*[1 << bestLTableBits]uint64, *[1 << bestSTableBits]uint64) {
+	l, ok := encBestLPool.Get().(*[1 << bestLTableBits]uint64)
+	if !ok {
+		l = new([1 << bestLTableBits]uint64)
+	}
+	s, ok := encBestSPool.Get().(*[1 << bestSTableBits]uint64)
+	if !ok {
+		s = new([1 << bestSTableBits]uint64)
+	}
+	return l, s
+}
+
+// putBestTables clears the tables that encoded src and returns them to their pools.
+// The encoders only write the slots of positions in src: on small blocks zeroing those
+// is much faster than clearing 10 MiB.
+func putBestTables(l *[1 << bestLTableBits]uint64, s *[1 << bestSTableBits]uint64, src []byte) {
+	if len(src) <= bestRehashMax {
+		for i := 0; i+8 <= len(src); i++ {
+			cv := load64(src, i)
+			l[hash8(cv, bestLTableBits)] = 0
+			s[hash4(cv, bestSTableBits)] = 0
+		}
+	} else {
+		clear(l[:])
+		clear(s[:])
+	}
+	encBestLPool.Put(l)
+	encBestSPool.Put(s)
+}
 
 // encodeBlockBest encodes a non-empty src to a guaranteed-large-enough dst. It
 // assumes that the varint-encoded length of the decompressed bytes has already
@@ -38,12 +79,10 @@ func encodeBlockBest(dst, src []byte) (d int) {
 	// Initialize the hash tables.
 	const (
 		// Long hash matches.
-		lTableBits    = 20
-		maxLTableSize = 1 << lTableBits
+		lTableBits = bestLTableBits
 
 		// Short hash matches.
-		sTableBits    = 18
-		maxSTableSize = 1 << sTableBits
+		sTableBits = bestSTableBits
 
 		inputMargin = 8 + 2
 
@@ -58,26 +97,8 @@ func encodeBlockBest(dst, src []byte) (d int) {
 		return 0
 	}
 
-	var lTable *[maxLTableSize]uint64
-	if t := encBestLPool.Get(); t != nil {
-		lTable = t.(*[maxLTableSize]uint64)
-		*lTable = [maxLTableSize]uint64{}
-	} else {
-		lTable = new([maxLTableSize]uint64)
-	}
-	defer encBestLPool.Put(lTable)
-
-	var sTable *[maxSTableSize]uint64
-	if t := encBestSPool.Get(); t != nil {
-		sTable = t.(*[maxSTableSize]uint64)
-		*sTable = [maxSTableSize]uint64{}
-	} else {
-		sTable = new([maxSTableSize]uint64)
-	}
-	defer encBestSPool.Put(sTable)
-
-	// var lTable [maxLTableSize]uint64
-	// var sTable [maxSTableSize]uint64
+	lTable, sTable := getBestTables()
+	defer putBestTables(lTable, sTable, src)
 
 	// Bail if we can't compress to at least this.
 	dstLimit := len(src) - 5
@@ -511,12 +532,10 @@ emitRemainder:
 func (e *simdEncoder) encodeBlockBest(src []byte) {
 	const (
 		// Long hash matches.
-		lTableBits    = 20
-		maxLTableSize = 1 << lTableBits
+		lTableBits = bestLTableBits
 
 		// Short hash matches.
-		sTableBits    = 18
-		maxSTableSize = 1 << sTableBits
+		sTableBits = bestSTableBits
 
 		inputMargin = 8 + 2
 
@@ -536,23 +555,8 @@ func (e *simdEncoder) encodeBlockBest(src []byte) {
 	}
 
 	sLimit := len(src) - inputMargin
-	var lTable *[maxLTableSize]uint64
-	if t := encBestLPool.Get(); t != nil {
-		lTable = t.(*[maxLTableSize]uint64)
-		*lTable = [maxLTableSize]uint64{}
-	} else {
-		lTable = new([maxLTableSize]uint64)
-	}
-	defer encBestLPool.Put(lTable)
-
-	var sTable *[maxSTableSize]uint64
-	if t := encBestSPool.Get(); t != nil {
-		sTable = t.(*[maxSTableSize]uint64)
-		*sTable = [maxSTableSize]uint64{}
-	} else {
-		sTable = new([maxSTableSize]uint64)
-	}
-	defer encBestSPool.Put(sTable)
+	lTable, sTable := getBestTables()
+	defer putBestTables(lTable, sTable, src)
 
 	nextEmit := 0
 	s := 1

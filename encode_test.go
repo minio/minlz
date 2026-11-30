@@ -28,6 +28,7 @@ import (
 	"reflect"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -2189,6 +2190,72 @@ func TestEncodeBestEnd(t *testing.T) {
 			if err != nil || !bytes.Equal(dec, src) {
 				t.Fatalf("%v: round trip: %v", x, err)
 			}
+		}
+	}
+}
+
+// TestEncodeBestTablesClean checks that the Smallest encoders return their tables clean.
+// putBestTables zeroes only the slots of the block, and a slot left behind would change the next block.
+// The pools keep a table per P: on one P the encoder gets the tables put in the pool.
+// The race detector drops some Puts, so an encode counts only when those tables come back.
+func TestEncodeBestTablesClean(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	// A GC empties the pools.
+	defer debug.SetGCPercent(debug.SetGCPercent(-1))
+	text := expand(readFile(t, "testdata/Mark.Twain-Tom.Sawyer.txt"), bestRehashMax+1)
+	sizes := []int{100, 4096, 65536}
+	if !testing.Short() {
+		sizes = append(sizes, bestRehashMax, bestRehashMax+1)
+	}
+	dirty := func(tab []uint64) bool { return slices.ContainsFunc(tab, func(v uint64) bool { return v != 0 }) }
+	for _, n := range sizes {
+		for _, level := range []int{LevelSmallest, LevelSmallestSIMD} {
+			checked := false
+			for try := 0; try < 50 && !checked; try++ {
+				l, s := getBestTables()
+				putBestTables(l, s, nil)
+				if _, err := Encode(nil, text[len(text)-n:], level); err != nil {
+					t.Fatal(err)
+				}
+				l2, s2 := getBestTables()
+				if checked = l2 == l && s2 == s; checked && (dirty(l[:]) || dirty(s[:])) {
+					t.Errorf("size %d level %d: tables not clean", n, level)
+				}
+				putBestTables(l2, s2, nil)
+			}
+			if !checked {
+				t.Errorf("size %d level %d: the pools never returned the tables", n, level)
+			}
+		}
+	}
+}
+
+// TestEncodeBetterLTableClean checks that encodeBlockBetterGo64K returns its long table clean,
+// as TestEncodeBestTablesClean. A slot left behind could point past the end of the next block.
+func TestEncodeBetterLTableClean(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	defer debug.SetGCPercent(debug.SetGCPercent(-1))
+	text := expand(readFile(t, "testdata/Mark.Twain-Tom.Sawyer.txt"), 65536)
+	dst := make([]byte, MaxEncodedLen(len(text)))
+	for _, n := range []int{100, betterRehashMax, betterRehashMax + 1, 65536} {
+		checked := false
+		for try := 0; try < 50 && !checked; try++ {
+			tab, _ := encLPool64K.Get().(*[1 << 15]uint16)
+			if tab == nil {
+				tab = new([1 << 15]uint16)
+			}
+			encLPool64K.Put(tab)
+			encodeBlockBetterGo64K(dst, text[len(text)-n:])
+			got, _ := encLPool64K.Get().(*[1 << 15]uint16)
+			if checked = got == tab; checked && slices.ContainsFunc(tab[:], func(v uint16) bool { return v != 0 }) {
+				t.Errorf("size %d: long table not clean", n)
+			}
+			if got != nil {
+				encLPool64K.Put(got)
+			}
+		}
+		if !checked {
+			t.Errorf("size %d: the pool never returned the table", n)
 		}
 	}
 }
