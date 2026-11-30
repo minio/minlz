@@ -28,6 +28,7 @@ import (
 	"reflect"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -2189,6 +2190,48 @@ func TestEncodeBestEnd(t *testing.T) {
 			if err != nil || !bytes.Equal(dec, src) {
 				t.Fatalf("%v: round trip: %v", x, err)
 			}
+		}
+	}
+}
+
+// TestEncodeBestTablesClean checks that the Smallest encoders return their tables clean.
+// putBestTables zeroes only the slots of the block, and a slot left behind would change the next block.
+func TestEncodeBestTablesClean(t *testing.T) {
+	// A GC empties the pools, and the next encoder would get new tables.
+	defer debug.SetGCPercent(debug.SetGCPercent(-1))
+	text := expand(readFile(t, "testdata/Mark.Twain-Tom.Sawyer.txt"), bestRehashMax+1)
+	sizes := []int{100, 4096, 65536}
+	if !testing.Short() {
+		sizes = append(sizes, bestRehashMax, bestRehashMax+1)
+	}
+	dirty := func(tab []uint64) bool { return slices.ContainsFunc(tab, func(v uint64) bool { return v != 0 }) }
+	for _, n := range sizes {
+		for _, level := range []int{LevelSmallest, LevelSmallestSIMD} {
+			if _, err := Encode(nil, text[len(text)-n:], level); err != nil {
+				t.Fatal(err)
+			}
+			l, s := getBestTables()
+			if dirty(l[:]) || dirty(s[:]) {
+				t.Errorf("size %d level %d: tables not clean", n, level)
+			}
+			putBestTables(l, s, nil)
+		}
+	}
+}
+
+// TestEncodeBetterLTableClean checks that encodeBlockBetterGo64K returns its long table clean.
+// A slot left behind could point past the end of the next block.
+func TestEncodeBetterLTableClean(t *testing.T) {
+	defer debug.SetGCPercent(debug.SetGCPercent(-1))
+	text := expand(readFile(t, "testdata/Mark.Twain-Tom.Sawyer.txt"), 65536)
+	dst := make([]byte, MaxEncodedLen(len(text)))
+	for _, n := range []int{100, betterRehashMax, betterRehashMax + 1, 65536} {
+		encodeBlockBetterGo64K(dst, text[len(text)-n:])
+		if tab, _ := encLPool64K.Get().(*[1 << 15]uint16); tab != nil {
+			if slices.ContainsFunc(tab[:], func(v uint16) bool { return v != 0 }) {
+				t.Errorf("size %d: long table not clean", n)
+			}
+			putBetterLTable64K(tab, nil)
 		}
 	}
 }
