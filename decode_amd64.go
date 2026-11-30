@@ -36,17 +36,42 @@ func minLZDecode(dst, src []byte) int {
 	return decodeBlockAsm(dst, src)
 }
 
+// simdEscKernel overrides simdManyEsc in tests: 1 never, 2 always.
+var simdEscKernel int
+
+// simdManyEsc reports whether the AVX-512 kernels for chunks with many escapes run c: at least 1/8 of its
+// operations have an escaped length. They save the branches of lengths 33 to 64, but their 64-byte copies
+// cost more than that in chunks of short operations, which have few escapes.
+func simdManyEsc(c *simdChunk) bool {
+	if simdEscKernel != 0 {
+		return simdEscKernel == 2
+	}
+	return c.nEsc*8 >= len(c.tok)
+}
+
 // simdExec runs the first n operations of c. See simdExecGo.
 func simdExec(dst, lits []byte, c *simdChunk, n int, st *[4]int) {
 	switch {
+	case cpu.AVX512 && c.delta && simdManyEsc(c):
+		simdExecDeltaAVX512Esc(&dst[0], &lits[0], &c.tok[0], &c.ll[0], &c.offc[0], &c.raw[0], len(c.raw), &c.esc[0], n, st)
+	case cpu.AVX512 && simdManyEsc(c):
+		simdExecAVX512Esc(&dst[0], &lits[0], &c.tok[0], &c.ll[0], &c.offc[0], &c.raw[0], len(c.raw), &c.esc[0], n, st)
+	case cpu.AVX512 && c.delta && c.nEsc == 0:
+		simdExecDeltaAVX512NoEsc(&dst[0], &lits[0], &c.tok[0], &c.ll[0], &c.offc[0], &c.raw[0], len(c.raw), &c.esc[0], n, st)
+	case cpu.AVX512 && c.nEsc == 0:
+		simdExecAVX512NoEsc(&dst[0], &lits[0], &c.tok[0], &c.ll[0], &c.offc[0], &c.raw[0], len(c.raw), &c.esc[0], n, st)
 	case cpu.AVX512 && c.delta:
 		simdExecDeltaAVX512(&dst[0], &lits[0], &c.tok[0], &c.ll[0], &c.offc[0], &c.raw[0], len(c.raw), &c.esc[0], n, st)
 	case cpu.AVX512:
 		simdExecAVX512(&dst[0], &lits[0], &c.tok[0], &c.ll[0], &c.offc[0], &c.raw[0], len(c.raw), &c.esc[0], n, st)
 	case !cpu.AVX2:
 		simdExecGo(dst, lits, c, n, st)
+	case c.delta && c.nEsc == 0:
+		simdExecDeltaAVX2NoEsc(&dst[0], &lits[0], &c.tok[0], &c.ll[0], &c.offc[0], &c.raw[0], &c.esc[0], n, st)
 	case c.delta:
 		simdExecDeltaAVX2(&dst[0], &lits[0], &c.tok[0], &c.ll[0], &c.offc[0], &c.raw[0], &c.esc[0], n, st)
+	case c.nEsc == 0:
+		simdExecAVX2NoEsc(&dst[0], &lits[0], &c.tok[0], &c.ll[0], &c.offc[0], &c.raw[0], &c.esc[0], n, st)
 	default:
 		simdExecAVX2(&dst[0], &lits[0], &c.tok[0], &c.ll[0], &c.offc[0], &c.raw[0], &c.esc[0], n, st)
 	}
@@ -57,14 +82,26 @@ func simdExec(dst, lits []byte, c *simdChunk, n int, st *[4]int) {
 func simdExecFlat(dst, lits []byte, c *simdChunk, k0, k int, cur [4]int, st *[4]int) {
 	tok, ll, offc, esc, n := &c.tok[k0], &c.ll[cur[0]], &c.offc[cur[1]], &c.esc[cur[2]], k-k0
 	switch {
+	case cpu.AVX512 && c.delta && simdManyEsc(c):
+		simdExecFlatDeltaAVX512Esc(&dst[0], &lits[0], tok, ll, offc, &c.raw[0], len(c.raw), esc, n, cur[3], st)
+	case cpu.AVX512 && simdManyEsc(c):
+		simdExecFlatAVX512Esc(&dst[0], &lits[0], tok, ll, offc, &c.raw[0], len(c.raw), esc, n, cur[3], st)
+	case cpu.AVX512 && c.delta && c.nEsc == 0:
+		simdExecFlatDeltaAVX512NoEsc(&dst[0], &lits[0], tok, ll, offc, &c.raw[0], len(c.raw), esc, n, cur[3], st)
+	case cpu.AVX512 && c.nEsc == 0:
+		simdExecFlatAVX512NoEsc(&dst[0], &lits[0], tok, ll, offc, &c.raw[0], len(c.raw), esc, n, cur[3], st)
 	case cpu.AVX512 && c.delta:
 		simdExecFlatDeltaAVX512(&dst[0], &lits[0], tok, ll, offc, &c.raw[0], len(c.raw), esc, n, cur[3], st)
 	case cpu.AVX512:
 		simdExecFlatAVX512(&dst[0], &lits[0], tok, ll, offc, &c.raw[0], len(c.raw), esc, n, cur[3], st)
 	case !cpu.AVX2:
 		simdExecFlatGo(dst, lits, c, k0, k, cur, st)
+	case c.delta && c.nEsc == 0:
+		simdExecFlatDeltaAVX2NoEsc(&dst[0], &lits[0], tok, ll, offc, &c.raw[0], esc, n, cur[3], st)
 	case c.delta:
 		simdExecFlatDeltaAVX2(&dst[0], &lits[0], tok, ll, offc, &c.raw[0], esc, n, cur[3], st)
+	case c.nEsc == 0:
+		simdExecFlatAVX2NoEsc(&dst[0], &lits[0], tok, ll, offc, &c.raw[0], esc, n, cur[3], st)
 	default:
 		simdExecFlatAVX2(&dst[0], &lits[0], tok, ll, offc, &c.raw[0], esc, n, cur[3], st)
 	}
