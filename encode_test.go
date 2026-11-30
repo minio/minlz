@@ -2196,9 +2196,10 @@ func TestEncodeBestEnd(t *testing.T) {
 
 // TestEncodeBestTablesClean checks that the Smallest encoders return their tables clean.
 // putBestTables zeroes only the slots of the block, and a slot left behind would change the next block.
-// The pool can hand the encoder other tables, and drops some Puts under the race detector,
-// so an encode counts only when the tables put in the pool come back.
+// The pools keep a table per P: on one P the encoder gets the tables put in the pool.
+// The race detector drops some Puts, so an encode counts only when those tables come back.
 func TestEncodeBestTablesClean(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	// A GC empties the pools.
 	defer debug.SetGCPercent(debug.SetGCPercent(-1))
 	text := expand(readFile(t, "testdata/Mark.Twain-Tom.Sawyer.txt"), bestRehashMax+1)
@@ -2232,6 +2233,7 @@ func TestEncodeBestTablesClean(t *testing.T) {
 // TestEncodeBetterLTableClean checks that encodeBlockBetterGo64K returns its long table clean,
 // as TestEncodeBestTablesClean. A slot left behind could point past the end of the next block.
 func TestEncodeBetterLTableClean(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	defer debug.SetGCPercent(debug.SetGCPercent(-1))
 	text := expand(readFile(t, "testdata/Mark.Twain-Tom.Sawyer.txt"), 65536)
 	dst := make([]byte, MaxEncodedLen(len(text)))
