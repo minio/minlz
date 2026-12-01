@@ -428,9 +428,10 @@ but can only be made after the chunk runs (2.4).
 * A 0x21 chunk that does not hold a valid dictionary, checked as A.1 says, or a 0x22 chunk whose length is not 8.
 * A block of type 2-5 in a stream without a dictionary, a block of type 2 or 4 in a chunk other than 0x10,
   or a block of type 3 or 5 in a chunk other than 0x02 or 0x03.
-* The content plus the decoded size of a block above the maximum block size of the stream identifier.
-* In a 0x41 index: a wrong header or trailer, more than 65535 dictionaries, a negative value, or a dictionary number above
-  the number of dictionaries. When a decoder uses a position: no 0x21 chunk there, or one whose dictionary has another ID.
+* The content plus the decoded size of a block of type 2-5 above the maximum block size of the stream identifier.
+* In a 0x41 index: a wrong header or trailer, more than 65535 dictionaries, a negative value in the fields that 0x41 adds,
+  or a dictionary number above the number of dictionaries.
+  When a decoder uses a position: no 0x21 chunk there, or one whose dictionary has another ID.
 * In a sidecar with the dictionary flag: a first 0x47 chunk that doesn't start with the reference to the dictionary chunk,
   or a chunk other than 0x44 before it.
 
@@ -446,7 +447,9 @@ These notes are not part of the format.
   With 64 readable bytes after the entries, an entry copies as two 32-byte copies.
   Its output then needs 64 bytes of slack, or an exact copy near the end of the block.
 * An entry operation outputs its literals plus 0-64 bytes, so the tokens of a chunk bound its output from above,
-  at 64 bytes per entry operation; the checks of [SPEC_SIMD.md](SPEC_SIMD.md) B.6 can use that bound.
+  at 64 bytes per entry operation. When the bound fits in the rest of the decoded size, the chunk passes the check of
+  [SPEC_SIMD.md](SPEC_SIMD.md) B.6 against the decoded size without the entry lengths. Otherwise the bound proves nothing:
+  the decoder adds up the lengths of the chunk's entries, or checks each operation.
   Whether the chunk output at least one byte per operation is known after it runs.
 * The trick of [SPEC_SIMD.md](SPEC_SIMD.md) B.6 for the delta references of the first operation, a 0 at position 0,
   only works with an empty content (2.1).
