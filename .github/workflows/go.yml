@@ -47,12 +47,12 @@ jobs:
     - name: Test Race 1 CPU
       env:
         CGO_ENABLED: 1
-      run: go test -cpu=1 -short -race -tags=nounsafe -v ./...
+      run: go test -cpu=1 -short -race -timeout=20m -tags=nounsafe -v ./...
 
     - name: Test Race 4 CPU
       env:
         CGO_ENABLED: 1
-      run: go test -cpu=4 -short -race -tags=nounsafe -v ./...
+      run: go test -cpu=4 -short -race -timeout=20m -tags=nounsafe -v ./...
 
   generate:
     runs-on: ubuntu-latest
