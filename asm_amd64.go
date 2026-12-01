@@ -304,6 +304,84 @@ func simdExecFlatAVX512(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, 
 //go:noescape
 func simdExecFlatDeltaAVX512(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, nraw int, esc *byte, n int, pos int, st *[4]int)
 
+// simdExecAVX512Esc runs the first n operations of a chunk. st holds the output position,
+// the literal position, the repeat offset and an error flag. nraw is the readable size of raw.
+//
+//go:noescape
+func simdExecAVX512Esc(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, nraw int, esc *byte, n int, st *[4]int)
+
+// simdExecAVX2NoEsc runs the first n operations of a chunk. st holds the output position,
+// the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdExecAVX2NoEsc(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, st *[4]int)
+
+// simdExecAVX512NoEsc runs the first n operations of a chunk. st holds the output position,
+// the literal position, the repeat offset and an error flag. nraw is the readable size of raw.
+//
+//go:noescape
+func simdExecAVX512NoEsc(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, nraw int, esc *byte, n int, st *[4]int)
+
+// simdExecDeltaAVX512Esc runs the first n operations of a chunk. st holds the output position,
+// the literal position, the repeat offset and an error flag. nraw is the readable size of raw.
+//
+//go:noescape
+func simdExecDeltaAVX512Esc(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, nraw int, esc *byte, n int, st *[4]int)
+
+// simdExecDeltaAVX2NoEsc runs the first n operations of a chunk. st holds the output position,
+// the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdExecDeltaAVX2NoEsc(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, st *[4]int)
+
+// simdExecDeltaAVX512NoEsc runs the first n operations of a chunk. st holds the output position,
+// the literal position, the repeat offset and an error flag. nraw is the readable size of raw.
+//
+//go:noescape
+func simdExecDeltaAVX512NoEsc(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, nraw int, esc *byte, n int, st *[4]int)
+
+// simdExecFlatAVX512Esc runs the first n operations of a chunk with the no-overlap flag, from bit pos of raw.
+// Their operations must start at position 32 or later. st holds the output position,
+// the literal position, the repeat offset and an error flag. nraw is the readable size of raw.
+//
+//go:noescape
+func simdExecFlatAVX512Esc(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, nraw int, esc *byte, n int, pos int, st *[4]int)
+
+// simdExecFlatAVX2NoEsc runs the first n operations of a chunk with the no-overlap flag, from bit pos of raw.
+// Their operations must start at position 32 or later. st holds the output position,
+// the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdExecFlatAVX2NoEsc(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, pos int, st *[4]int)
+
+// simdExecFlatAVX512NoEsc runs the first n operations of a chunk with the no-overlap flag, from bit pos of raw.
+// Their operations must start at position 32 or later. st holds the output position,
+// the literal position, the repeat offset and an error flag. nraw is the readable size of raw.
+//
+//go:noescape
+func simdExecFlatAVX512NoEsc(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, nraw int, esc *byte, n int, pos int, st *[4]int)
+
+// simdExecFlatDeltaAVX512Esc runs the first n operations of a chunk with the no-overlap flag, from bit pos of raw.
+// Their operations must start at position 32 or later. st holds the output position,
+// the literal position, the repeat offset and an error flag. nraw is the readable size of raw.
+//
+//go:noescape
+func simdExecFlatDeltaAVX512Esc(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, nraw int, esc *byte, n int, pos int, st *[4]int)
+
+// simdExecFlatDeltaAVX2NoEsc runs the first n operations of a chunk with the no-overlap flag, from bit pos of raw.
+// Their operations must start at position 32 or later. st holds the output position,
+// the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdExecFlatDeltaAVX2NoEsc(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, pos int, st *[4]int)
+
+// simdExecFlatDeltaAVX512NoEsc runs the first n operations of a chunk with the no-overlap flag, from bit pos of raw.
+// Their operations must start at position 32 or later. st holds the output position,
+// the literal position, the repeat offset and an error flag. nraw is the readable size of raw.
+//
+//go:noescape
+func simdExecFlatDeltaAVX512NoEsc(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, nraw int, esc *byte, n int, pos int, st *[4]int)
+
 // encodeFastBlockSIMDAsm parses src into st until it returns to Go, see parseAsm.
 //
 //go:noescape

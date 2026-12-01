@@ -28,6 +28,7 @@ import (
 	"reflect"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -2193,6 +2194,72 @@ func TestEncodeBestEnd(t *testing.T) {
 	}
 }
 
+// TestEncodeBestTablesClean checks that the Smallest encoders return their tables clean.
+// putBestTables zeroes only the slots of the block, and a slot left behind would change the next block.
+// The pools keep a table per P: on one P the encoder gets the tables put in the pool.
+// The race detector drops some Puts, so an encode counts only when those tables come back.
+func TestEncodeBestTablesClean(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	// A GC empties the pools.
+	defer debug.SetGCPercent(debug.SetGCPercent(-1))
+	text := expand(readFile(t, "testdata/Mark.Twain-Tom.Sawyer.txt"), bestRehashMax+1)
+	sizes := []int{100, 4096, 65536}
+	if !testing.Short() {
+		sizes = append(sizes, bestRehashMax, bestRehashMax+1)
+	}
+	dirty := func(tab []uint64) bool { return slices.ContainsFunc(tab, func(v uint64) bool { return v != 0 }) }
+	for _, n := range sizes {
+		for _, level := range []int{LevelSmallest, LevelSmallestSIMD} {
+			checked := false
+			for try := 0; try < 50 && !checked; try++ {
+				l, s := getBestTables()
+				putBestTables(l, s, nil)
+				if _, err := Encode(nil, text[len(text)-n:], level); err != nil {
+					t.Fatal(err)
+				}
+				l2, s2 := getBestTables()
+				if checked = l2 == l && s2 == s; checked && (dirty(l[:]) || dirty(s[:])) {
+					t.Errorf("size %d level %d: tables not clean", n, level)
+				}
+				putBestTables(l2, s2, nil)
+			}
+			if !checked {
+				t.Errorf("size %d level %d: the pools never returned the tables", n, level)
+			}
+		}
+	}
+}
+
+// TestEncodeBetterLTableClean checks that encodeBlockBetterGo64K returns its long table clean,
+// as TestEncodeBestTablesClean. A slot left behind could point past the end of the next block.
+func TestEncodeBetterLTableClean(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	defer debug.SetGCPercent(debug.SetGCPercent(-1))
+	text := expand(readFile(t, "testdata/Mark.Twain-Tom.Sawyer.txt"), 65536)
+	dst := make([]byte, MaxEncodedLen(len(text)))
+	for _, n := range []int{100, betterRehashMax, betterRehashMax + 1, 65536} {
+		checked := false
+		for try := 0; try < 50 && !checked; try++ {
+			tab, _ := encLPool64K.Get().(*[1 << 15]uint16)
+			if tab == nil {
+				tab = new([1 << 15]uint16)
+			}
+			encLPool64K.Put(tab)
+			encodeBlockBetterGo64K(dst, text[len(text)-n:])
+			got, _ := encLPool64K.Get().(*[1 << 15]uint16)
+			if checked = got == tab; checked && slices.ContainsFunc(tab[:], func(v uint16) bool { return v != 0 }) {
+				t.Errorf("size %d: long table not clean", n)
+			}
+			if got != nil {
+				encLPool64K.Put(got)
+			}
+		}
+		if !checked {
+			t.Errorf("size %d: the pool never returned the table", n)
+		}
+	}
+}
+
 // TestEmitLiteralSizeN checks the LevelSmallest literal header estimate against emitLiteral.
 func TestEmitLiteralSizeN(t *testing.T) {
 	lit := make([]byte, 65600)
@@ -2419,6 +2486,113 @@ func TestUltraOffsets(t *testing.T) {
 	}
 }
 
+// TestUltraMatchToEnd parses blocks that end in a run which also occurs shortly before, so the 3-byte hash
+// and the tree both find a match to the end of the block.
+func TestUltraMatchToEnd(t *testing.T) {
+	rng := rand.New(rand.NewSource(1))
+	for _, run := range []int{9, 16, 100, 300} {
+		src := make([]byte, 3000+2*run)
+		rng.Read(src)
+		clear(src[1000 : 1000+run])
+		clear(src[len(src)-run:])
+		for _, short := range []bool{false, true} {
+			n := 0
+			for _, q := range new(ultraParser).parseSIMD(src, short) {
+				n += int(q.ll + q.ml)
+			}
+			if n > len(src) {
+				t.Fatalf("run %d short %v: sequences cover %d of %d bytes", run, short, n, len(src))
+			}
+		}
+	}
+}
+
+// TestUltraShortRepeats checks that the short parse doesn't price a match at the repeat offset of less than
+// 4 bytes without literals: the 3-byte hash can find one right after a match.
+func TestUltraShortRepeats(t *testing.T) {
+	src := make([]byte, 4096)
+	rand.New(rand.NewSource(1)).Read(src)
+	u := new(ultraParser)
+	u.parseSIMD(src, true)
+	const rep = 100
+	u.opt[0] = ultraOpt{rep: rep}
+	for pos := 1; pos <= 3; pos++ {
+		u.opt[pos] = ultraOpt{price: ultraMaxPrice, litlen: int32(pos)}
+	}
+	u.relax(0, 3, []ultraMatch{{rep, 3}}, u.repFor(rep, 0))
+	if u.opt[3].mlen != 0 {
+		t.Fatalf("priced a repeat of %d bytes without literals", u.opt[3].mlen)
+	}
+}
+
+// TestUltraShortMatches checks that LevelUltraSIMD takes short matches on a block of 16-bit samples, which
+// gain from them, and that it decodes.
+func TestUltraShortMatches(t *testing.T) {
+	rng := rand.New(rand.NewSource(1))
+	src := make([]byte, ultraSampled+64<<10)
+	v := 30000
+	for i := 0; i < len(src); i += 2 {
+		v += rng.Intn(33) - 16
+		src[i], src[i+1] = byte(v), byte(v>>8)
+	}
+	e := new(simdEncoder)
+	e.freeTables = true
+	if !e.ultraSampleShort(src) {
+		t.Fatal("the samples did not take short matches")
+	}
+	enc, err := Encode(nil, src, LevelUltraSIMD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dec, err := Decode(nil, enc); err != nil || !bytes.Equal(dec, src) {
+		t.Fatalf("roundtrip mismatch (err=%v)", err)
+	}
+}
+
+// TestUltraFallbackGate checks when blocks of more than ultraFallbackAll try ultraFallback, and that LevelUltraSIMD
+// still takes it on hex of random bytes, where Smallest's parse is about 7% smaller.
+func TestUltraFallbackGate(t *testing.T) {
+	rng := rand.New(rand.NewSource(1))
+	hex := make([]byte, 2<<20)
+	for i := range hex {
+		hex[i] = "0123456789abcdef"[rng.Intn(16)]
+	}
+	// The order-0 entropy of hex is 4 bits a byte.
+	h0 := len(hex) / 2
+	e := new(simdEncoder)
+	for _, c := range []struct {
+		src  []byte
+		n    int
+		want bool
+	}{
+		{hex[:ultraFallbackAll], h0 / 4, true},
+		{hex[:ultraFallbackAll+1], h0 / 4, false},
+		{hex, 0, true},
+		{hex, h0, true},
+		{hex, h0 * 8 / 10, false},
+		{hex, len(hex)/32 - 1, true},
+	} {
+		if got := e.ultraTryFallback(c.src, c.n); got != c.want {
+			t.Errorf("%d bytes encoded to %d: try fallback %v, want %v", len(c.src), c.n, got, c.want)
+		}
+	}
+	ultra, err := Encode(nil, hex, LevelUltraSIMD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	smallest, err := Encode(nil, hex, LevelSmallestSIMD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The fallback keeps Ultra's free tables, which can pick other tables than Smallest: practically never larger.
+	if len(ultra) > len(smallest)+len(smallest)/1000 {
+		t.Errorf("LevelUltraSIMD %d bytes, LevelSmallestSIMD %d", len(ultra), len(smallest))
+	}
+	if dec, err := Decode(nil, ultra); err != nil || !bytes.Equal(dec, hex) {
+		t.Fatalf("roundtrip mismatch (err=%v)", err)
+	}
+}
+
 // TestUltraSIMDOps checks that LevelUltraSIMD fits an 8 MB block of an operation every 3 bytes in the chunks
 // of a block, without the fallback to LevelSmallestSIMD, and that it never parses a repeat of less than 4 bytes
 // without literals: a block has room for operations of 3 bytes on average.
@@ -2439,13 +2613,15 @@ func TestUltraSIMDOps(t *testing.T) {
 		split = append(append(split, far...), r...)
 	}
 	for b := split; len(b) > 0; b = b[min(len(b), 64<<10):] {
-		rep := 1
-		for _, q := range new(ultraParser).parseSIMD(b[:min(len(b), 64<<10)]) {
-			off, ml := int(q.off), int(q.ml)
-			if q.ll == 0 && off == rep && ml < 4 {
-				t.Fatalf("repeat of %d bytes without literals", ml)
+		for _, short := range []bool{false, true} {
+			rep := 1
+			for _, q := range new(ultraParser).parseSIMD(b[:min(len(b), 64<<10)], short) {
+				off, ml := int(q.off), int(q.ml)
+				if q.ll == 0 && off == rep && ml < 4 {
+					t.Fatalf("short %v: repeat of %d bytes without literals", short, ml)
+				}
+				rep = ultraRepAfter(off, ml)
 			}
-			rep = ultraRepAfter(off, ml)
 		}
 	}
 	n := MaxBlockSize

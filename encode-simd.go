@@ -110,6 +110,8 @@ type simdEncoder struct {
 	// freeTables costs new tables only their size, without simdTableBits: LevelUltraSIMD doesn't trade size for decode time.
 	// encodeBlockSIMD sets it, so it holds for the fallback parse of LevelUltraSIMD too.
 	freeTables bool
+	// ultraLong makes LevelUltraSIMD parse without short matches, see parseSIMD.
+	ultraLong bool
 	// litSave, when set, makes put store a literal block unless coding it saves more than 1/(1<<litSave)
 	// of its size, on top of the cost of its table. Literals that hardly compress take the longest to decode
 	// for the least gain, and stored literals are read in place.
@@ -144,12 +146,19 @@ func encodeBlockSIMD(dst, src []byte, level int) int {
 	if e == nil {
 		e = new(simdEncoder)
 	}
-	e.out = dst[:0:len(dst)]
 	e.freeTables = level == LevelUltraSIMD
+	if level == LevelUltraSIMD {
+		// Smaller blocks gain less from short matches than their operations cost to decode.
+		e.ultraLong = len(src) <= ultraSampled || !e.ultraSampleShort(src)
+	}
+	e.out = dst[:0:len(dst)]
 	e.parse(src, level)
 	n := e.finish()
 	if level == LevelUltraSIMD {
-		n = e.ultraFallback(dst, src, n)
+		if e.ultraTryFallback(src, n) {
+			n = e.ultraFallback(dst, src, n)
+		}
+		e.ultraLong = false
 	}
 	// Don't keep the buffers alive in the pool.
 	e.src, e.tail, e.out = nil, nil, nil

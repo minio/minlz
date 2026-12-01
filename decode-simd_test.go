@@ -867,7 +867,7 @@ func TestSIMDExec(t *testing.T) {
 					nt := len(v[simdTok])
 					c := simdChunk{tok: at(0, v[simdTok], nt+7)[:nt], ll: at(1, v[simdLL], len(v[simdLL])+8),
 						offc: at(2, v[simdOffc], len(v[simdOffc])+8), esc: at(3, v[simdEsc], max(len(v[simdEsc]), 1)),
-						raw: at(4, v[4], bits>>3+8), delta: delta, flat: ex.flat}
+						raw: at(4, v[4], bits>>3+8), delta: delta, flat: ex.flat, nEsc: len(v[simdEsc])}
 					dst := at(5, nil, d+simdSlack)
 					lits := at(6, e.stored[:l], l+simdSlack)
 					st := [4]int{0, 0, 1, 0}
@@ -931,6 +931,8 @@ func testSIMDExecRandom(t *testing.T) {
 		c.flat = i%5 == 2
 		// Mostly new offsets with 20 raw bits span the most raw bytes per 16 operations.
 		wide := i%3 == 1
+		// Chunks without escapes run loops without escape checks.
+		noEsc := i%7 == 3
 		d0, l0, last := hist, rng.Intn(1000), 1+rng.Intn(hist-1)
 		if i%4 == 0 {
 			d0 = 1 + rng.Intn(100)
@@ -946,6 +948,9 @@ func testSIMDExecRandom(t *testing.T) {
 			}
 			if tok&2 != 0 {
 				ll := 1 + rng.Intn(simdMaxLen+1)
+				if noEsc {
+					ll = min(ll, simdMaxLen)
+				}
 				c.ll = append(c.ll, byte(ll))
 				if ll > simdMaxLen {
 					e := rng.Intn(256)
@@ -970,6 +975,9 @@ func testSIMDExecRandom(t *testing.T) {
 				}
 			}
 			ml := rng.Intn(simdMaxLen + 2)
+			if noEsc {
+				ml = min(ml, simdMaxLen)
+			}
 			if ml > simdMaxLen {
 				r := min(last, d)
 				if c.flat {
@@ -987,6 +995,7 @@ func testSIMDExecRandom(t *testing.T) {
 			c.tok = append(c.tok, tok|byte(ml<<2))
 		}
 		c.raw = append(c.raw, byte(acc), 0, 0, 0, 0, 0, 0, 0)
+		c.nEsc = len(c.esc)
 		c.tok, c.ll, c.offc, c.esc = pad(c.tok)[:len(c.tok)], pad(c.ll), pad(c.offc), pad(c.esc)
 		rng.Read(lits)
 		n := 1 + rng.Intn(len(c.tok))
