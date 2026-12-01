@@ -8,8 +8,9 @@ A dictionary is data that blocks start from:
 * *Content*: up to 128 KiB that blocks copy from as if it had been decoded just before them.
 * *Dictionary tables*: Huffman tables that SIMD blocks select instead of coding their own.
 * A *phrase book*: up to 65535 *entries* of up to 64 bytes each, which blocks copy whole by number.
+* A *repeat position*: the position in the content that the repeat offset of blocks starts at.
 
-Each of them may be empty, and the tables and the phrase book may be absent.
+The content, the tables and the phrase book may be empty, and all but the content may be absent.
 
 Blocks that use a dictionary have block types of their own (2).
 A stream embeds its dictionary, or names it by its ID, right after the stream identifier (3.1, 3.2).
@@ -18,28 +19,30 @@ A stream embeds its dictionary, or names it by its ID, right after the stream id
 
 ## 1 Layout
 
-    dictionary:   | ID | flags | tables | phrase book | content |
+    dictionary:   | ID | flags | repeat | tables | phrase book | content |
 
-    tables:       | uvarint size | counts | table | table | ... |    if flags bit 0 is set
-    phrase book:  | uvarint size | block |                           if flags bit 1 is set
+    repeat:       | uvarint position |                               if flags bit 0 is set
+    tables:       | uvarint size | counts | table | table | ... |    if flags bit 1 is set
+    phrase book:  | uvarint size | block |                           if flags bit 2 is set
     content:      | block |                                          always
 
 | Flags bits | Meaning                         |
 |------------|---------------------------------|
-| 0          | Dictionary tables follow (1.2)  |
-| 1          | A phrase book follows (1.3)     |
-| 2-7        | Reserved, must be 0             |
+| 0          | A repeat position follows (1.2) |
+| 1          | Dictionary tables follow (1.3)  |
+| 2          | A phrase book follows (1.4)     |
+| 3-7        | Reserved, must be 0             |
 
 The ID is 8 bytes, and the flags 1 byte.
 The size before the tables and before the phrase book is the number of bytes of the section after the uvarint.
 Uvarints are as in [SPEC_SIMD.md](SPEC_SIMD.md) 2.1: at most 10 bytes, and not necessarily minimal.
 The data of a section must end exactly at its size.
 
-The content is the rest of the dictionary, and is always present (1.4).
+The content is the rest of the dictionary, and is always present (1.5).
 So the smallest dictionary is 10 bytes: the ID, a flags byte of 0, and an empty content block.
 
 The tables, the phrase book and the content are the sections of the dictionary.
-A dictionary is valid only if all its sections are (A.1).
+A dictionary is valid only if its repeat position and all its sections are (A.1).
 A block of type 2-5 uses the content, a block of type 4 or 5 the phrase book, and a block that selects a dictionary table (2.3) the tables.
 
 A decoder may decode a section when a block first uses it: it must report an invalid section before a block uses it,
@@ -53,7 +56,14 @@ A reader checks it before it decodes anything else of the dictionary.
 The ID names the dictionary in streams (3.2). Dictionaries with the same ID are taken to be the same dictionary.
 As it hashes the stored bytes, the same dictionary stored differently has another ID.
 
-### 1.2 Dictionary Tables
+### 1.2 Repeat Position
+
+    repeat:  | uvarint position |
+
+The repeat position is a position in the content, counted from its first byte as 0. Blocks start with a repeat offset that points to it (2.1).
+It must be less than the size of the content, so a dictionary with an empty content has no repeat position.
+
+### 1.3 Dictionary Tables
 
     tables:  | uvarint size | counts | table | table | ... |
 
@@ -74,7 +84,7 @@ The tables of the other streams have the sizes of [SPEC_SIMD.md](SPEC_SIMD.md) 3
 
 Non SIMD MinLZ blocks ignore the dictionary tables.
 
-### 1.3 Phrase Book
+### 1.4 Phrase Book
 
     phrase book:  | uvarint size | block |
 
@@ -93,14 +103,14 @@ The block decodes to exactly `2 + count + the sum of the lengths` bytes, at most
 Entries are numbered from 0. Entry `i` is the `lengths[i]` bytes that start after the sum of the lengths before it.
 An entry of length 0 copies nothing, and so does an entry number of `count` or above.
 
-Blocks of type 4 and 5 copy entries (2.4, 2.5). A dictionary with flags bit 1 set has a phrase book, also with a count of 0.
+Blocks of type 4 and 5 copy entries (2.4, 2.5). A dictionary with flags bit 2 set has a phrase book, also with a count of 0.
 
-### 1.4 Content
+### 1.5 Content
 
 The content is a block that decodes to at most 128 KiB (131072 bytes), or to nothing.
 An empty content is a block that decodes to nothing, such as the single byte 0, an empty MinLZ block ([SPEC.md](SPEC.md) 1.0).
 
-### 1.5 Stored Blocks
+### 1.6 Stored Blocks
 
 The phrase book and the content are each stored as a MinLZ block (type 0, [SPEC.md](SPEC.md)) or a SIMD block (type 1, [SPEC_SIMD.md](SPEC_SIMD.md)),
 starting with its indicator byte, which must be 0. They must not use a dictionary.
@@ -140,7 +150,8 @@ A block of type 2 or 4 decodes as a SIMD block, and a block of type 3 or 5 as a 
     A SIMD offset larger than the position is clamped to it ([SPEC_SIMD.md](SPEC_SIMD.md) 4.3).
   * Delta references ([SPEC_SIMD.md](SPEC_SIMD.md) 4.5) and the no-overlap rules ([SPEC_SIMD.md](SPEC_SIMD.md) 4.1, 4.3) use these positions.
     So the delta references of the first operation are bytes of the content; with an empty content, they are 0.
-* The repeat offset starts at 1.
+* The repeat offset starts at 1, or, if the dictionary has a repeat position (1.2), at the size of the content minus the position.
+  A repeat at the start of the block then copies from the repeat position, unless the no-overlap rule ([SPEC_SIMD.md](SPEC_SIMD.md) 4.3) raises its offset.
 * SIMD blocks start without current tables, and their records may select dictionary tables (2.3).
 * The first operation of a SIMD block may have no literals.
   A match of 1 byte or more must not start at position 0, which an empty content and a first operation without literals allow:
@@ -177,7 +188,7 @@ In blocks of type 2 and 4, the modes of record entries ([SPEC_SIMD.md](SPEC_SIMD
 
 ### 2.4 Entries in SIMD Blocks
 
-In blocks of type 4, match length codes 34-49 are *entry codes*: the operation copies a whole entry of the phrase book (1.3)
+In blocks of type 4, match length codes 34-49 are *entry codes*: the operation copies a whole entry of the phrase book (1.4)
 instead of a match. Tokens range 0-199.
 
 | Token bits | Meaning, for entry codes                                                      |
@@ -193,7 +204,7 @@ An operation with an entry code:
 1. With literals: copies as many literals as the next literal length.
 2. Reads the n raw bits of its entry number from the offset bits, in operation order, as an offset reads them ([SPEC_SIMD.md](SPEC_SIMD.md) 4.4).
    It reads no offset symbol and no match length escape.
-3. Copies the bytes of the entry: nothing for an entry of length 0, or an entry number of the count or above (1.3).
+3. Copies the bytes of the entry: nothing for an entry of length 0, or an entry number of the count or above (1.4).
 
 The repeat offset does not change.
 In a chunk with the delta flag, the literals of an entry operation are stored as differences like those of other operations,
@@ -264,7 +275,7 @@ Literals are unchanged. The length value of a repeat means:
 
 * Values 27 and 28 read their 2 bytes little endian.
 * The literals of values 25 and 27 follow the bytes read, and are output before the entry, as fused literals ([SPEC.md](SPEC.md) 2.2.1).
-* An entry operation copies the bytes of the entry (1.3), and does not change the repeat offset.
+* An entry operation copies the bytes of the entry (1.4), and does not change the repeat offset.
 * A repeat of 26-29 bytes has no length value of its own. It is written as two repeats, which continue the same copy.
 
 # STREAM FORMAT
@@ -373,17 +384,18 @@ A decoder must report an error for each case listed below, in addition to those 
 
 ## A.1 Dictionary
 
-A decoder checks the ID, the flags and the section sizes when it reads a dictionary,
+A decoder checks the ID, the flags, the repeat position and the section sizes when it reads a dictionary,
 and each section at the latest before a block uses it (1).
 
 * A dictionary that ends before its content block.
 * An ID that is not the hash of the rest of the dictionary (1.1).
 * Reserved flag bits that are set.
+* A repeat position longer than 10 bytes, or not less than the size of the content (1.2).
 * A section size longer than 10 bytes, above 64 bits, or past the end of the dictionary, or a section whose data does not end exactly at its size.
 * A count above 4, or above 3 for the literals.
 * A table mode other than 2 or 3, or 2-4 for the literals.
 * A table that breaks the table rules of [SPEC_SIMD.md](SPEC_SIMD.md) B.3, with the token layout of 2.4.
-* A phrase book or content that is not a valid block of type 0 or 1 (1.5).
+* A phrase book or content that is not a valid block of type 0 or 1 (1.6).
 * A phrase book that doesn't decode to exactly its count, lengths and bytes, or with a length above 64.
 * A content that decodes to more than 128 KiB.
 
