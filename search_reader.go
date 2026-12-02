@@ -1486,6 +1486,9 @@ func (s *BlockSearcher) bufferSkippedBlock(chunkType byte, chunkLen int) (decomp
 	switch chunkType {
 	case chunkTypeUncompressedData:
 		decompLen = chunkLen - checksumSize
+		if decompLen > s.maxBlock {
+			return 0, ErrTooLarge
+		}
 	case chunkTypeMinLZSIMD:
 		if decompLen, _, err = simdChunkHeader(s.buf[:chunkLen], s.maxBlock); err != nil {
 			return 0, err
