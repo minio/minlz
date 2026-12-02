@@ -1583,6 +1583,53 @@ func TestWalkBlockDict(t *testing.T) {
 	}
 }
 
+// TestWalkBlockDictSIMD checks that DictWalker.SIMD gets the records of SIMD blocks with their modes,
+// also those that select dictionary tables, and that Entries returns the entries of the phrase book.
+func TestWalkBlockDictSIMD(t *testing.T) {
+	d, noPhrases, _ := simdTestDicts(t)
+	full := fullTables()
+	entries := testEntries(300)
+	dt := testDict{content: d.content, entries: entries, tables: tablesSection(full)}.parse(t)
+	if !slices.EqualFunc(dt.Entries(), entries, bytes.Equal) || noPhrases.Entries() != nil {
+		t.Fatal("Entries: not the phrase book")
+	}
+	rng := rand.New(rand.NewSource(1))
+	b := newSIMDBuilder(dt)
+	for i := range 4 {
+		c := b.chunk(0, randomOps(rng, 20, true)...)
+		for _, k := range []int{streamTokens, streamLitLens, streamOffsets, streamEscapes} {
+			c.code[k] = coding{mode: 4 + i, lens: full[k][i].lens}
+		}
+	}
+	b.pad(4)
+	n := len(b.lits) / 3
+	blk, want := b.block(4, "", litBlock{n, coding{mode: 5, lens: full[streamLiterals][0].lens}},
+		litBlock{n, coding{mode: 6, lens: full[streamLiterals][1].lens}}, litBlock{len(b.lits) - 2*n, coding{mode: 7, lens: full[streamLiterals][2].lens}})
+	// The literal section comes first, then the streams of each chunk in order.
+	wantModes := [][2]int{{streamLiterals, 5}, {streamLiterals, 6}, {streamLiterals, 7}}
+	for _, c := range b.chunks {
+		for k := range c.code {
+			wantModes = append(wantModes, [2]int{k, c.code[k].mode})
+		}
+	}
+	var modes [][2]int
+	out, err := WalkBlockDict(dt, blk, &DictWalker{SIMD: &SIMDWalker{Entry: func(stream, mode, _, _, _ int) {
+		modes = append(modes, [2]int{stream, mode})
+	}}})
+	if err != nil || !bytes.Equal(out, want) || !slices.Equal(modes, wantModes) {
+		t.Fatalf("%v: modes %v, want %v", err, modes, wantModes)
+	}
+	// Type 1 blocks report their records too.
+	plain, err := minlz.Encode(nil, bytes.Repeat(d.content, 30), minlz.LevelBalancedSIMD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var records int
+	if _, err := WalkBlockDict(nil, plain, &DictWalker{SIMD: &SIMDWalker{Entry: func(int, int, int, int, int) { records++ }}}); err != nil || records == 0 {
+		t.Fatalf("type 1: %v, %d records", err, records)
+	}
+}
+
 // fuzzDicts returns the dictionaries of the fuzz tests, and blocks that use them.
 func fuzzDicts(t testing.TB) (dicts []*Dict, blocks [][]byte) {
 	d, _, empty := simdTestDicts(t)
