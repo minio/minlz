@@ -580,6 +580,10 @@ func FuzzDecodeMinLZDict(f *testing.F) {
 	b.repeat(3)
 	f.Add(b.block(minLZPhraseBlockType))
 
+	rd, err := reference.ParseDict(d.Bytes())
+	if err != nil {
+		f.Fatal(err)
+	}
 	cl := len(content)
 	srcG, dstG := fuzzGuard(f, MaxEncodedLen(MaxBlockSize)), fuzzGuard(f, MaxBlockSize)
 	f.Fuzz(func(t *testing.T, data []byte) {
@@ -600,6 +604,9 @@ func FuzzDecodeMinLZDict(f *testing.F) {
 		if (err == nil) != (wantErr == nil) || !bytes.Equal(got, want) {
 			t.Fatalf("got %v, want %v", err, wantErr)
 		}
-		// TODO: compare with reference.DecodeBlockDict when it is there.
+		ref, refErr := reference.DecodeBlockDict(rd, data)
+		if (refErr == nil) != (wantErr == nil) || !bytes.Equal(ref, want) {
+			t.Fatalf("got %v, reference %v", wantErr, refErr)
+		}
 	})
 }

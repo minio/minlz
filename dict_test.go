@@ -18,8 +18,10 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"testing"
 
+	"github.com/minio/minlz/internal/reference"
 	"github.com/zeebo/xxh3"
 )
 
@@ -291,7 +293,7 @@ func (t *testDictBlock) block(typ int) []byte {
 }
 
 // testEncodeDict encodes src as a type 3 block with a greedy LZ over the content and src, for tests.
-// It uses no repeats of 26-29 bytes, so the block is also a valid type 5 block.
+// It uses no repeats of 26-29 bytes, so the block is also a valid type 5 block. Incompressible src is stored as type 0.
 func testEncodeDict(d *Dict, src []byte) []byte {
 	buf := append(bytes.Clone(d.content), src...)
 	t := newTestDictBlock(d)
@@ -317,6 +319,9 @@ func testEncodeDict(d *Dict, src []byte) []byte {
 	}
 	if nextEmit < len(buf) {
 		t.lits(string(buf[nextEmit:]))
+	}
+	if len(t.b) > len(src) {
+		return encodeUncompressed(nil, src)
 	}
 	return t.block(minLZDictBlockType)
 }
@@ -467,4 +472,44 @@ func TestDictDecodeMinLZOps(t *testing.T) {
 func testSetBlockType(b []byte, typ int) []byte {
 	v, n := binary.Uvarint(b[1:])
 	return append(binary.AppendUvarint([]byte{0}, uint64(typ)<<24|v&(1<<24-1)), b[1+n:]...)
+}
+
+// TestDictReferenceMinLZ decodes the reference encoder's type 3 and 5 blocks, which use every entry form,
+// and checks the test encoder's blocks with the reference decoder.
+func TestDictReferenceMinLZ(t *testing.T) {
+	content := bytes.Repeat([]byte(`{"login":"user","id":12345,"type":"User","site_admin":false,"name":"Some Name"} `), 30)
+	book := testPhraseBook(`{"login":"`, `","id":`, `,"type":"User","site_admin":false,`, `"name":"`, `"}`, "", "a", "bc")
+	d, err := ParseDict(testDictBytes(dictFlagRepeat|dictFlagPhrases, []byte{40}, testSection(encodeUncompressed(nil, book)), encodeUncompressed(nil, content)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rd, err := reference.ParseDict(d.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var srcs [][]byte
+	for i := range 20 {
+		srcs = append(srcs, fmt.Appendf(nil, `{"login":"u%d","id":%d,"type":"User","site_admin":false,"name":"N%d"}`, i, i*7919, i%3))
+	}
+	srcs = append(srcs, bytes.Join(srcs, []byte("\n")), content[:1000], []byte("abc"))
+	for i, src := range srcs {
+		for _, entries := range []bool{false, true} {
+			b, err := reference.EncodeBlockDict(rd, src, entries)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, err := d.Decode(nil, b); err != nil || !bytes.Equal(got, src) {
+				t.Fatalf("src %d, entries %v: %v", i, entries, err)
+			}
+		}
+		b := testEncodeDict(d, src)
+		if b[1] == 0 {
+			continue // Stored.
+		}
+		for _, typ := range []int{minLZDictBlockType, minLZPhraseBlockType} {
+			if got, err := reference.DecodeBlockDict(rd, testSetBlockType(b, typ)); err != nil || !bytes.Equal(got, src) {
+				t.Fatalf("src %d, type %d: reference %v", i, typ, err)
+			}
+		}
+	}
 }
