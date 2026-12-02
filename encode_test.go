@@ -2685,3 +2685,31 @@ func TestUltraStreamCounts(t *testing.T) {
 		t.Errorf("no escapes (%d) or offsets (%d) to compare", e.nEsc, e.nOffc)
 	}
 }
+
+// TestSIMDEncodeMinSaving checks that blocks up to simdMinSaving bytes skip SIMD encoding
+// and return incompressible across all SIMD levels without touching encoder state.
+func TestSIMDEncodeMinSaving(t *testing.T) {
+	src := bytes.Repeat([]byte("a"), simdMinSaving)
+	dst := make([]byte, MaxEncodedLen(simdMinSaving))
+	for _, level := range simdLevels {
+		for _, size := range []int{minNonLiteralBlockSize, 32, simdMinSaving} {
+			in := src[:size]
+			if n := encodeBlockSIMD(nil, in, level); n != 0 {
+				t.Fatalf("level %d, %d bytes: got %d, want 0", level, size, n)
+			}
+			if allocs := testing.AllocsPerRun(5, func() { encodeBlockSIMD(nil, in, level) }); allocs != 0 {
+				t.Fatalf("level %d, %d bytes: allocated %.1f times/run, want 0", level, size, allocs)
+			}
+			if got := TryEncode(dst, in, level); got != nil {
+				t.Fatalf("TryEncode level %d, %d bytes: got %d bytes, want nil", level, size, len(got))
+			}
+			enc, err := Encode(dst, in, level)
+			if err != nil {
+				t.Fatalf("Encode level %d, %d bytes: %v", level, size, err)
+			}
+			if dec, err := Decode(nil, enc); err != nil || !bytes.Equal(dec, in) {
+				t.Fatalf("Decode level %d, %d bytes: %v", level, size, err)
+			}
+		}
+	}
+}
