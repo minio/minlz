@@ -782,7 +782,7 @@ func (i *Index) JSON() []byte {
 // This is expected to save 20 bytes.
 // These can be restored using RestoreIndexHeaders.
 // This removes a layer of security, but is the most compact representation.
-// Returns nil if headers contains errors, and for indexes of streams with dictionaries.
+// Returns nil if headers contains errors.
 // The returned slice references the provided slice.
 func RemoveIndexHeaders(b []byte) []byte {
 	// Chunk content that is trimmed off below.
@@ -791,7 +791,12 @@ func RemoveIndexHeaders(b []byte) []byte {
 	if len(b) <= save {
 		return nil
 	}
-	if b[0] != chunkTypeIndex {
+	header, trailer := IndexHeader, IndexTrailer
+	switch b[0] {
+	case chunkTypeIndex:
+	case chunkTypeIndexDict:
+		header, trailer = IndexDictHeader, IndexDictTrailer
+	default:
 		return nil
 	}
 	chunkLen := int(b[1]) | int(b[2])<<8 | int(b[3])<<16
@@ -804,14 +809,14 @@ func RemoveIndexHeaders(b []byte) []byte {
 	}
 	b = b[:chunkLen]
 
-	if !bytes.Equal(b[:len(IndexHeader)], []byte(IndexHeader)) {
+	if string(b[:len(header)]) != header {
 		return nil
 	}
-	b = b[len(IndexHeader):]
-	if !bytes.HasSuffix(b, []byte(IndexTrailer)) {
+	b = b[len(header):]
+	if !bytes.HasSuffix(b, []byte(trailer)) {
 		return nil
 	}
-	b = bytes.TrimSuffix(b, []byte(IndexTrailer))
+	b = bytes.TrimSuffix(b, []byte(trailer))
 
 	if len(b) < 4 {
 		return nil
@@ -820,26 +825,60 @@ func RemoveIndexHeaders(b []byte) []byte {
 }
 
 // RestoreIndexHeaders will index restore headers removed by RemoveIndexHeaders.
-// No error checking is performed on the input.
+// An index of streams with dictionaries is told from others by the fields that follow those of every index.
+// No other error checking is performed on the input.
 // If a 0 length slice is sent, it is returned without modification.
 func RestoreIndexHeaders(in []byte) []byte {
 	if len(in) == 0 {
 		return in
 	}
-	b := make([]byte, 0, 4+len(IndexHeader)+len(in)+len(IndexTrailer)+4)
-	b = append(b, chunkTypeIndex, 0, 0, 0)
-	b = append(b, []byte(IndexHeader)...)
+	typ, header, trailer := byte(chunkTypeIndex), IndexHeader, IndexTrailer
+	if n, ok := indexFieldsLen(in); ok && n < len(in) {
+		typ, header, trailer = chunkTypeIndexDict, IndexDictHeader, IndexDictTrailer
+	}
+	b := make([]byte, 0, 4+len(header)+len(in)+len(trailer)+4)
+	b = append(b, typ, 0, 0, 0)
+	b = append(b, header...)
 	b = append(b, in...)
 
 	// Size of block as uint32
-	b = binary.LittleEndian.AppendUint32(b, uint32(len(b)+4+len(IndexTrailer)))
+	b = binary.LittleEndian.AppendUint32(b, uint32(len(b)+4+len(trailer)))
 
 	// Trailer
-	b = append(b, []byte(IndexTrailer)...)
+	b = append(b, trailer...)
 
 	chunkLen := len(b) - skippableFrameHeader
 	b[1] = uint8(chunkLen >> 0)
 	b[2] = uint8(chunkLen >> 8)
 	b[3] = uint8(chunkLen >> 16)
 	return b
+}
+
+// indexFieldsLen returns the length of the fields that every index has (SPEC.md 4.12), at the start of b,
+// and whether they parse.
+func indexFieldsLen(b []byte) (int, bool) {
+	n := 0
+	varint := func() (int64, bool) {
+		v, l := binary.Varint(b[n:])
+		n += max(l, 0)
+		return v, l > 0
+	}
+	// The totals and the block size estimate, then the number of entries.
+	for range 3 {
+		if _, ok := varint(); !ok {
+			return 0, false
+		}
+	}
+	entries, ok := varint()
+	if !ok || entries < 0 || entries > maxIndexEntries || n >= len(b) || b[n] > 1 {
+		return 0, false
+	}
+	vals := entries * int64(1+b[n])
+	n++
+	for range vals {
+		if _, ok := varint(); !ok {
+			return 0, false
+		}
+	}
+	return n, true
 }

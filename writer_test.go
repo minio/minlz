@@ -474,8 +474,8 @@ func TestIndexDicts(t *testing.T) {
 	if !bytes.Contains(got.JSON(), []byte(`"id": "0123456789abcdef"`)) {
 		t.Errorf("JSON: %s", got.JSON())
 	}
-	if RemoveIndexHeaders(b) != nil {
-		t.Error("RemoveIndexHeaders of a 0x41 index")
+	if slim := RemoveIndexHeaders(b); slim == nil || !bytes.Equal(RestoreIndexHeaders(slim), b) {
+		t.Error("RemoveIndexHeaders and RestoreIndexHeaders of a 0x41 index")
 	}
 	dicts := i.Dicts
 	i.Dicts = nil
