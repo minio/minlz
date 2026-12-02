@@ -1318,12 +1318,12 @@ func testRandBytes(rng *rand.Rand, n int) []byte {
 }
 
 // testDictPhraseLevels are the levels that take entries of phrase books by default.
-var testDictPhraseLevels = []int{LevelFastest, LevelBalanced, LevelSmallest, LevelUltra, LevelSmallestSIMD, LevelUltraSIMD}
+var testDictPhraseLevels = []int{LevelFastest, LevelBalanced, LevelSmallest, LevelUltra, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD}
 
 // TestDictEncodePhrases checks blocks of dictionaries with a phrase book at every level, with every set of probes
 // at the fast levels and every table setup: they decode as testDictCheck checks, and the setups encode alike.
 func TestDictEncodePhrases(t *testing.T) {
-	defer func(s int, p [LevelBalanced + 2]uint8) { dictSetup, dictProbes = s, p }(dictSetup, dictProbes)
+	defer func(s int, p [LevelBalanced + 2]uint8, sp [2]uint8) { dictSetup, dictProbes, simdProbes = s, p, sp }(dictSetup, dictProbes, simdProbes)
 	content := testDictRecords(1, 32<<10)
 	dicts := []struct {
 		name string
@@ -1345,14 +1345,18 @@ func TestDictEncodePhrases(t *testing.T) {
 		for _, n := range sizes {
 			src := recs[:n]
 			for _, level := range testDictAllLevels {
-				probes := []uint8{0}
-				if level <= LevelBalanced {
+				probes, l := []uint8{0}, level&^LevelSIMDDelta
+				fastSIMD := l == LevelFastestSIMD || l == LevelBalancedSIMD
+				if level <= LevelBalanced || fastSIMD {
 					probes = []uint8{probeSearch, probePost, probeMatch, probeSearch | probePost | probeMatch}
 				}
 				for _, p := range probes {
 					t.Run(fmt.Sprintf("%s/%d/level%d/probes%d", dc.name, n, level, p), func(t *testing.T) {
-						if level <= LevelBalanced {
+						switch {
+						case level <= LevelBalanced:
 							dictProbes[level+1] = p
+						case fastSIMD:
+							simdProbes[l-LevelFastestSIMD] = p
 						}
 						setups := []int{dictSetupC, dictSetupA, dictSetupF}
 						if level == LevelUltra || level == LevelUltraSIMD {
@@ -2521,10 +2525,11 @@ func TestDictEncodeSIMDTables(t *testing.T) {
 
 // TestDictEncodeSIMDPhrases encodes blocks at the SIMD levels with phrase books, in dictionaries of content of 0,
 // 64 KiB and 128 KiB, with and without a repeat position and dictionary tables. A block without entries is of type 2
-// (SPEC_DICT.md Appendix B), and a phrase book whose entries the blocks don't hold changes no block.
-// A block whose first chunk has no entries has the token tables of type 4 in it too.
+// (SPEC_DICT.md Appendix B), and a phrase book whose entries the blocks don't hold changes no block where the level
+// takes entries with the tables it has without them: always but at Fastest and Balanced for 64 KiB of content and
+// block or less, outside setup B. A block whose first chunk has no entries has the token tables of type 4 in it too.
 func TestDictEncodeSIMDPhrases(t *testing.T) {
-	recs := testDictRecords(2, 1<<20)
+	recs := testDictRecords(2, MaxBlockSize)
 	content := testDictRecords(1, MaxDictContentSize)
 	entries := testDictRecordEntries()
 	// Entries that the records don't hold.
@@ -2545,6 +2550,11 @@ func TestDictEncodeSIMDPhrases(t *testing.T) {
 				d, _ := testSIMDDict(t, content[:cl], rep, tabs, entries)
 				other, _ := testSIMDDict(t, content[:cl], rep, tabs, foreign)
 				plain, _ := testSIMDDict(t, content[:cl], rep, tabs, nil)
+				sizes := sizes
+				if cl == MaxDictContentSize && rep >= 0 && tabs != nil && !testing.Short() && !race.Enabled {
+					// The largest block, of many chunks.
+					sizes = append(slices.Clone(sizes), MaxBlockSize-cl)
+				}
 				for _, level := range simdLevels {
 					for _, n := range sizes {
 						if level == LevelUltraSIMD && n > 64<<10 || race.Enabled && n > 4<<10 {
@@ -2563,6 +2573,12 @@ func TestDictEncodeSIMDPhrases(t *testing.T) {
 						got, err := other.Encode(nil, src, level)
 						if err != nil {
 							t.Fatal(name, err)
+						}
+						l := level &^ LevelSIMDDelta
+						if l == LevelFastestSIMD || l == LevelBalancedSIMD {
+							if cl+n <= 64<<10 && (cl == 0 || dictSetupFor(level, n) != dictSetupB) {
+								continue
+							}
 						}
 						if want, _ := plain.Encode(nil, src, level); !bytes.Equal(got, want) {
 							t.Errorf("%s %d bytes with a phrase book of no use, %d without", name, len(got), len(want))

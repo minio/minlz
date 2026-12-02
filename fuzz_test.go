@@ -779,11 +779,12 @@ func FuzzEncodeDictPhrases(f *testing.F) {
 		}
 		// Negative positions are none.
 		d := testPhraseDict(t, content, repeat%(len(content)+1)-1, entries)
-		defer func(s int, p [LevelBalanced + 2]uint8) { dictSetup, dictProbes = s, p }(dictSetup, dictProbes)
+		defer func(s int, p [LevelBalanced + 2]uint8, sp [2]uint8) { dictSetup, dictProbes, simdProbes = s, p, sp }(dictSetup, dictProbes, simdProbes)
 		dictSetup = int(setup % 5)
 		for i := range dictProbes {
 			dictProbes[i] = probes & (probeSearch | probePost | probeMatch)
 		}
+		simdProbes = [2]uint8{dictProbes[0], dictProbes[0]}
 		for _, level := range testDictAllLevels {
 			// With -race, Ultra pools drop their tables.
 			if (level == LevelUltra || level == LevelUltraSIMD) && race.Enabled {

@@ -122,10 +122,11 @@ type simdEncoder struct {
 	// dict is the dictionary of a block of type 2 or 4, or nil. src then starts with its content,
 	// and the block, at e.pos when it starts, follows it (SPEC_DICT.md 2.1).
 	dict *Dict
-	// chains is the index of the phrase book of dict that the parser takes entries from, or nil.
+	// chains or buckets is the index of the phrase book of dict that the parser takes entries from, or nil.
 	// A block with entries is of type 4, and ents counts them.
-	chains *phraseChains
-	ents   int
+	chains  *phraseChains
+	buckets *phraseBuckets
+	ents    int
 	// tokTabs has the offsets in chunkRecs of the token tables that the block set while it had no entries,
 	// shifted left by one, with bit 0 set for class lengths. They have the form of blocks without entries,
 	// which the first chunk with entries expands (see endChunk).
@@ -191,7 +192,7 @@ func encodeBlockSIMDDict(dst, src []byte, level int, d *Dict) int {
 		e.ultraLong = false
 	}
 	// Don't keep the buffers or the dictionary alive in the pool.
-	e.src, e.tail, e.out, e.dict, e.chains = nil, nil, nil, nil, nil
+	e.src, e.tail, e.out, e.dict, e.chains, e.buckets = nil, nil, nil, nil, nil, nil
 	simdEncoders.Put(e)
 	return n
 }
@@ -263,9 +264,14 @@ func (e *simdEncoder) parse(src []byte, level int) {
 	}
 	asm := simdEncAsm && delta == 0 && !simdNoOverlap && !simdLongRuns
 	e.splitLits = level == LevelSmallestSIMD || level == LevelUltraSIMD
-	e.chains = nil
-	if e.splitLits && e.dict != nil && e.dict.phrases != nil {
-		e.chains = e.dict.phrases.chainIndex()
+	e.chains, e.buckets = nil, nil
+	if e.dict != nil && e.dict.phrases != nil {
+		switch l := level &^ LevelSIMDDelta; {
+		case e.splitLits:
+			e.chains = e.dict.phrases.chainIndex()
+		case (l == LevelFastestSIMD || l == LevelBalancedSIMD) && simdProbes[l-LevelFastestSIMD] != 0:
+			e.buckets = e.dict.phrases.bucketIndex()
+		}
 	}
 	e.fastCode, e.litSave = 0, 0
 	e.noOverlap, e.budget = simdNoOverlap, false
@@ -294,6 +300,8 @@ func (e *simdEncoder) parse(src []byte, level int) {
 		e.fastCode, e.litSave = 4096, 5
 		e.reset(src, delta, n>>5)
 		switch {
+		case e.buckets != nil:
+			e.parsePhrases(src, level, simdAsmBlock)
 		case e.pos > 0:
 			e.parseDict(src, level, simdAsmBlock, asm)
 		case asm && len(src) <= 64<<10:
@@ -308,6 +316,8 @@ func (e *simdEncoder) parse(src []byte, level int) {
 	case LevelBalancedSIMD:
 		e.reset(src, delta, n>>5)
 		switch {
+		case e.buckets != nil:
+			e.parsePhrases(src, level, simdAsmBetter)
 		case e.pos > 0:
 			e.parseDict(src, level, simdAsmBetter, asm)
 		case asm && len(src) <= 64<<10:
@@ -1188,7 +1198,7 @@ func (e *simdEncoder) put(recs []byte, k int, v []byte) []byte {
 				recs = binary.AppendUvarint(recs, uint64(size)<<3|uint64(mode))
 				e.out = e.out[:len(e.out)+size]
 				if n > 0 {
-					if k == simdTok && e.ents == 0 && e.chains != nil {
+					if k == simdTok && e.ents == 0 && (e.chains != nil || e.buckets != nil) {
 						e.tokTabs = append(e.tokTabs, len(recs)<<1|(mode-simdCodeLens))
 					}
 					recs = append(recs, best.b[:n]...)

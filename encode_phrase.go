@@ -19,8 +19,8 @@ import (
 	"slices"
 )
 
-// Entries of a phrase book in MinLZ blocks of type 5 (SPEC_DICT.md 2.5).
-// The indexes are read-only and built once per dictionary, so SIMD blocks of type 4 can share them.
+// Entries of a phrase book in MinLZ blocks of type 5 (SPEC_DICT.md 2.5), and in SIMD blocks of type 4 (2.4).
+// The indexes are read-only and built once per dictionary, and both block types share them.
 
 const (
 	// phraseMinEntry is the shortest entry the encoders look for. The indexes key entries by their first 4 bytes,
@@ -945,4 +945,624 @@ emitRemainder:
 		d += emitLiteral(dst[d:], src[nextEmit:])
 	}
 	return d, ents
+}
+
+// simdProbes has the places where LevelFastestSIMD and LevelBalancedSIMD probe for entries, by level-LevelFastestSIMD,
+// as dictProbes for the MinLZ levels. A level without places takes no entries. It is a variable for measurements.
+var simdProbes = [2]uint8{probeSearch | probeMatch, probeSearch | probeMatch}
+
+// simdEntryWins reports whether entry idx of n bytes saves more than a match of length bytes at offset in a SIMD block,
+// or at the repeat offset if rep. Both take a token. An entry takes the raw bits of its number, and a new offset
+// a symbol of about 7 bits and its raw bits. A match over 32 bytes takes an escape of about 8 bits.
+func simdEntryWins(idx, n, offset, length int, rep bool) bool {
+	m := 0
+	if !rep {
+		m = 7 + max(bits.Len(uint(offset))-4, 0)
+	}
+	if length > simdMaxLen {
+		m += 8
+	}
+	return 8*n-bits.Len(uint(idx+1))+1 > 8*length-m
+}
+
+// putEntryLits adds the literals src[from:base], then an operation that copies entry idx of n bytes.
+func (e *simdEncoder) putEntryLits(src []byte, from, base, idx, n int) {
+	if e.deltaDiv == 0 && base-from <= simdMaxLong && len(src)-from >= simdMaxLen {
+		e.putLits(src, from, base-from)
+		if e.putEntry(e.putLL(base-from), idx, n) {
+			e.endChunk()
+		}
+		return
+	}
+	e.emitEntryLits(src[from:base], idx, n)
+}
+
+// parsePhrases parses src, which starts with the content of e.dict, at LevelFastestSIMD or LevelBalancedSIMD,
+// k simdAsmBlock or simdAsmBetter, with the Go parsers that take entries of e.buckets.
+// The tables hold the content as the setup of level says. They are those of blocks over 64 KiB, but for setup B.
+func (e *simdEncoder) parsePhrases(src []byte, level, k int) {
+	probes := simdProbes[(level&^LevelSIMDDelta)-LevelFastestSIMD]
+	run := func(w *dictWork) int {
+		if k == simdAsmBlock {
+			var t *[1 << 15]uint32
+			if w != nil {
+				t = (*[1 << 15]uint32)(w.u32[0])
+			}
+			e.encodeBlockGoPhrases(src, t, e.buckets, probes)
+			return 0
+		}
+		var l *[1 << 17]uint32
+		var s *[1 << 14]uint32
+		if w != nil {
+			l, s = (*[1 << 17]uint32)(w.u32[0]), (*[1 << 14]uint32)(w.u32[1])
+		}
+		e.encodeBlockBetterGoPhrases(src, l, s, e.buckets, probes)
+		return 0
+	}
+	switch setup := dictSetupFor(level, len(src)-e.pos); {
+	case e.pos == 0:
+		run(nil)
+	case k == simdAsmBetter && setup == dictSetupB:
+		c := dictBClassOf(len(src) - e.pos)
+		dt, dts := e.dict.dictBContent(dictBLong), e.dict.dictBContent(dictBShort)
+		dictBRun(dictBBalancedSIMD, c, func(t []uint32) int {
+			cl := &dictBClasses[dictBBalancedSIMD][c]
+			l := 1 << cl.bits[0]
+			e.encodeBlockBetterGoBPhrases(src, t[:l], t[l:], dt, dts, cl, e.buckets, probes)
+			return 0
+		})
+	default:
+		e.dict.dictRun(dictSIMDClasses[0][k], setup, src, e.pos, run)
+	}
+}
+
+// encodeBlockGoPhrases is encodeBlockGo for blocks of type 4: it also takes entries of pb, where probes says.
+func (e *simdEncoder) encodeBlockGoPhrases(src []byte, table *[1 << 15]uint32, pb *phraseBuckets, probes uint8) {
+	const (
+		tableBits = 15
+		skipLog   = 6
+	)
+	if table == nil {
+		table = u32Tables15.get()
+		defer u32Tables15.Put(table)
+	}
+	sLimit := len(src) - inputMargin
+	nextEmit, s, repeat := e.pos, max(e.pos, 1), e.rep
+	cv := load64(src, s)
+	var g phraseGate
+	for {
+		candidate, ent, eLen := 0, 0, 0
+		for {
+			nextS := s + (s-nextEmit)>>skipLog + 4
+			if nextS > sLimit {
+				goto emitRemainder
+			}
+			hash0 := hash6(cv, tableBits)
+			hash1 := hash6(cv>>8, tableBits)
+			candidate = int(table[hash0])
+			candidate2 := int(table[hash1])
+			table[hash0] = uint32(s)
+			table[hash1] = uint32(s + 1)
+			hash2 := hash6(cv>>16, tableBits)
+
+			const checkRep = 1
+			if uint32(cv>>(checkRep*8)) == load32(src, s-repeat+checkRep) {
+				base := s + checkRep
+				for i := base - repeat; base > nextEmit && i > 0 && load8(src, i-1) == load8(src, base-1); {
+					i--
+					base--
+				}
+				candidate := s - repeat + 4 + checkRep
+				s += 4 + checkRep
+				for s <= sLimit {
+					if diff := load64(src, s) ^ load64(src, candidate); diff != 0 {
+						s += bits.TrailingZeros64(diff) >> 3
+						break
+					}
+					s += 8
+					candidate += 8
+				}
+				if e.fast(src, nextEmit, base, s, repeat) {
+					e.putLits(src, nextEmit, base-nextEmit)
+					if e.putMatch(1|e.putLL(base-nextEmit), repeat, s-base) {
+						e.endChunk()
+					}
+				} else {
+					e.emitRepeatLits(src[nextEmit:base], s-base)
+					repeat = e.rep
+				}
+				nextEmit = s
+				if s >= sLimit {
+					goto emitRemainder
+				}
+				cv = load64(src, s)
+				continue
+			}
+
+			if uint32(cv) == load32(src, candidate) {
+				break
+			}
+			candidate = int(table[hash2])
+			if uint32(cv>>8) == load32(src, candidate2) {
+				table[hash2] = uint32(s + 2)
+				candidate = candidate2
+				s++
+				break
+			}
+			table[hash2] = uint32(s + 2)
+			if uint32(cv>>16) == load32(src, candidate) {
+				s += 2
+				break
+			}
+			if g.wants(probes, s == nextEmit) {
+				if ent, eLen = g.find(pb, src, s, cv, s-nextEmit); eLen > 0 {
+					break
+				}
+			}
+			cv = load64(src, nextS)
+			s = nextS
+		}
+
+		if eLen == 0 {
+			for candidate > 0 && s > nextEmit && load8(src, candidate-1) == load8(src, s-1) {
+				candidate--
+				s--
+			}
+			base := s
+			offset := base - candidate
+			s += 4
+			candidate += 4
+			for s <= len(src)-8 {
+				if diff := load64(src, s) ^ load64(src, candidate); diff != 0 {
+					s += bits.TrailingZeros64(diff) >> 3
+					break
+				}
+				s += 8
+				candidate += 8
+			}
+			if probes&probeMatch != 0 && g.open() {
+				if i, l := g.find(pb, src, base, load64(src, base), base-nextEmit); l > 0 && simdEntryWins(i, l, offset, s-base, false) {
+					ent, eLen, s = i, l, base
+				}
+			}
+			if eLen == 0 {
+				repeat = offset
+				if e.fast(src, nextEmit, base, s, repeat) {
+					e.putBits(e.putOffset(repeat))
+					e.putLits(src, nextEmit, base-nextEmit)
+					if e.putMatch(e.putLL(base-nextEmit), repeat, s-base) {
+						e.endChunk()
+					}
+				} else {
+					e.emitCopyLits(src[nextEmit:base], repeat, s-base)
+					repeat = e.rep
+				}
+			}
+		}
+		if eLen > 0 {
+			e.putEntryLits(src, nextEmit, s, ent, eLen)
+			s += eLen
+		}
+
+		for {
+			nextEmit = s
+			if s >= sLimit {
+				goto emitRemainder
+			}
+			x := load64(src, s-2)
+			m2Hash := hash6(x, tableBits)
+			x = x >> 16
+			currHash := hash6(x, tableBits)
+			candidate = int(table[currHash])
+			table[m2Hash] = uint32(s - 2)
+			table[currHash] = uint32(s)
+			if uint32(x) != load32(src, candidate) {
+				if g.wants(probes, true) {
+					if i, l := g.find(pb, src, s, load64(src, s), 0); l > 0 {
+						e.putEntryLits(src, s, s, i, l)
+						s += l
+						continue
+					}
+				}
+				cv = load64(src, s+1)
+				s++
+				break
+			}
+			base := s
+			offset := s - candidate
+			s += 4
+			candidate += 4
+			for s <= len(src)-8 {
+				if diff := load64(src, s) ^ load64(src, candidate); diff != 0 {
+					s += bits.TrailingZeros64(diff) >> 3
+					break
+				}
+				s += 8
+				candidate += 8
+			}
+			if probes&probeMatch != 0 && g.open() {
+				if i, l := g.find(pb, src, base, load64(src, base), 0); l > 0 && simdEntryWins(i, l, offset, s-base, false) {
+					e.putEntryLits(src, base, base, i, l)
+					s = base + l
+					continue
+				}
+			}
+			repeat = offset
+			if e.oneOp(repeat, s-base) {
+				e.putBits(e.putOffset(repeat))
+				if e.putMatch(0, repeat, s-base) {
+					e.endChunk()
+				}
+			} else {
+				e.emitCopy(repeat, s-base)
+				repeat = e.rep
+			}
+		}
+	}
+
+emitRemainder:
+	if nextEmit < len(src) {
+		e.emitLiterals(src[nextEmit:])
+	}
+}
+
+// encodeBlockBetterGoPhrases is encodeBlockBetterGo for blocks of type 4: it also takes entries of pb, where probes says.
+func (e *simdEncoder) encodeBlockBetterGoPhrases(src []byte, lTable *[1 << 17]uint32, sTable *[1 << 14]uint32, pb *phraseBuckets, probes uint8) {
+	const (
+		lTableBits    = 17
+		maxLTableSize = 1 << lTableBits
+		sTableBits    = 14
+	)
+	if lTable == nil {
+		if t := encLPool.Get(); t != nil {
+			lTable = t.(*[maxLTableSize]uint32)
+			*lTable = [maxLTableSize]uint32{}
+		} else {
+			lTable = new([maxLTableSize]uint32)
+		}
+		defer encLPool.Put(lTable)
+		sTable = u32Tables14.get()
+		defer u32Tables14.Put(sTable)
+	}
+
+	sLimit := len(src) - inputMargin
+	nextEmit, s, repeat := e.pos, max(e.pos, 1), e.rep
+	cv := load64(src, s)
+
+	maxOff := simdBetterMaxOff(len(src) - e.pos)
+	var g phraseGate
+	for {
+		candidateL := 0
+		nextS := 0
+		base, offset, length, rep := 0, 0, 0, false
+		ent, eLen := 0, 0
+		for {
+			nextS = s + min(100, (s-nextEmit)>>7+1)
+			if nextS > sLimit {
+				goto emitRemainder
+			}
+			hashL := hash7(cv, lTableBits)
+			hashS := hash4(cv, sTableBits)
+			candidateL = int(lTable[hashL])
+			candidateS := int(sTable[hashS])
+			lTable[hashL] = uint32(s)
+			sTable[hashS] = uint32(s)
+
+			valLong := load64(src, candidateL)
+			valShort := load64(src, candidateS)
+			if cv == valLong {
+				break
+			}
+
+			const checkRep = 1
+			const wantRepeatBytes = 4
+			const repeatMask = ((1 << (wantRepeatBytes * 8)) - 1) << (8 * checkRep)
+			if cv&repeatMask == load64(src, s-repeat)&repeatMask {
+				base = s + checkRep
+				for i := base - repeat; base > nextEmit && i > 0 && load8(src, i-1) == load8(src, base-1); {
+					i--
+					base--
+				}
+				offset, length, rep = repeat, matchAt(src, base, base-repeat), true
+				break
+			}
+
+			if uint32(cv) == uint32(valLong) {
+				break
+			}
+			if uint32(cv) == uint32(valShort) {
+				hashL = hash7(cv>>8, lTableBits)
+				candidateL = int(lTable[hashL])
+				lTable[hashL] = uint32(s + 1)
+				if uint32(cv>>8) == load32(src, candidateL) {
+					s++
+					break
+				}
+				candidateL = candidateS
+				break
+			}
+			if g.wants(probes, s == nextEmit) {
+				if ent, eLen = g.find(pb, src, s, cv, s-nextEmit); eLen > 0 {
+					base = s
+					break
+				}
+			}
+			cv = load64(src, nextS)
+			s = nextS
+		}
+
+		if eLen == 0 && !rep {
+			for candidateL > 0 && s > nextEmit && load8(src, candidateL-1) == load8(src, s-1) {
+				candidateL--
+				s--
+			}
+			base = s
+			offset = base - candidateL
+			length = matchAt(src, base, candidateL)
+		}
+		if eLen == 0 && probes&probeMatch != 0 && g.open() {
+			if i, l := g.find(pb, src, base, load64(src, base), base-nextEmit); l > 0 && simdEntryWins(i, l, offset, length, rep) {
+				ent, eLen = i, l
+			}
+		}
+		if eLen > 0 {
+			e.putEntryLits(src, nextEmit, base, ent, eLen)
+			s = base + eLen
+		} else {
+			// Bail if the match is equal or worse to the encoding.
+			if !rep && length <= 5 && offset > maxOff[length&1] && repeat != offset {
+				s = nextS + 1
+				if s >= sLimit {
+					goto emitRemainder
+				}
+				cv = load64(src, s)
+				continue
+			}
+			// A match of simdMaxLen+1 bytes needs an escape, so leave its last byte as a literal.
+			if length == simdMaxLen+1 {
+				length--
+			}
+			if !e.fast(src, nextEmit, base, base+length, offset) {
+				if rep {
+					e.emitRepeatLits(src[nextEmit:base], length)
+				} else {
+					e.emitCopyLits(src[nextEmit:base], offset, length)
+				}
+			} else if rep {
+				e.putLits(src, nextEmit, base-nextEmit)
+				if e.putMatch(1|e.putLL(base-nextEmit), offset, length) {
+					e.endChunk()
+				}
+			} else {
+				e.putBits(e.putOffset(offset))
+				e.putLits(src, nextEmit, base-nextEmit)
+				if e.putMatch(e.putLL(base-nextEmit), offset, length) {
+					e.endChunk()
+				}
+			}
+			repeat = e.rep
+			s = base + length
+		}
+		nextEmit = s
+		if s >= sLimit {
+			goto emitRemainder
+		}
+
+		if rep && eLen == 0 {
+			index0 := base + 1
+			index1 := s - 2
+			for index0 < index1 {
+				cv0 := load64(src, index0)
+				cv1 := load64(src, index1)
+				lTable[hash7(cv0, lTableBits)] = uint32(index0)
+				sTable[hash4(cv0>>8, sTableBits)] = uint32(index0 + 1)
+				lTable[hash7(cv1, lTableBits)] = uint32(index1)
+				sTable[hash4(cv1>>8, sTableBits)] = uint32(index1 + 1)
+				index0 += 2
+				index1 -= 2
+			}
+			cv = load64(src, s)
+			continue
+		}
+
+		index0 := base + 1
+		index1 := s - 2
+		cv0 := load64(src, index0)
+		cv1 := load64(src, index1)
+		lTable[hash7(cv0, lTableBits)] = uint32(index0)
+		sTable[hash4(cv0>>8, sTableBits)] = uint32(index0 + 1)
+		lTable[hash7(cv1, lTableBits)] = uint32(index1)
+		sTable[hash4(cv1>>8, sTableBits)] = uint32(index1 + 1)
+		index0 += 1
+		index1 -= 1
+		cv = load64(src, s)
+
+		index2 := (index0 + index1 + 1) >> 1
+		for index2 < index1 {
+			lTable[hash7(load64(src, index0), lTableBits)] = uint32(index0)
+			lTable[hash7(load64(src, index2), lTableBits)] = uint32(index2)
+			index0 += 2
+			index2 += 2
+		}
+	}
+
+emitRemainder:
+	if nextEmit < len(src) {
+		e.emitLiterals(src[nextEmit:])
+	}
+}
+
+// encodeBlockBetterGoBPhrases is encodeBlockBetterGoB for blocks of type 4: it also takes entries of pb, where probes says.
+func (e *simdEncoder) encodeBlockBetterGoBPhrases(src []byte, lTable, sTable, dt, dts []uint32, c *dictBClass, pb *phraseBuckets, probes uint8) {
+	lh, sh := newDictHasher(c.hash, c.bits[0]), newDictHasher(4, c.bits[1])
+	ch, chs := dictBHasher(dt, dictBLong), dictBHasher(dts, dictBShort)
+	sLimit := len(src) - inputMargin
+	nextEmit, s, repeat := e.pos, max(e.pos, 1), e.rep
+	cv := load64(src, s)
+
+	maxOff := simdBetterMaxOff(len(src) - e.pos)
+	var g phraseGate
+	for {
+		candidateL := 0
+		nextS := 0
+		base, offset, length, rep := 0, 0, 0, false
+		ent, eLen := 0, 0
+		for {
+			nextS = s + min(100, (s-nextEmit)>>7+1)
+			if nextS > sLimit {
+				goto emitRemainder
+			}
+			hashL, hashS := lh.hash(cv), sh.hash(cv)
+			candidateL = int(lTable[hashL])
+			candidateS := int(sTable[hashS])
+			lTable[hashL] = uint32(s)
+			sTable[hashS] = uint32(s)
+
+			valLong := load64(src, candidateL)
+			valShort := load64(src, candidateS)
+			if cv == valLong {
+				break
+			}
+
+			const checkRep = 1
+			const wantRepeatBytes = 4
+			const repeatMask = ((1 << (wantRepeatBytes * 8)) - 1) << (8 * checkRep)
+			if cv&repeatMask == load64(src, s-repeat)&repeatMask {
+				base = s + checkRep
+				for i := base - repeat; base > nextEmit && i > 0 && load8(src, i-1) == load8(src, base-1); {
+					i--
+					base--
+				}
+				offset, length, rep = repeat, matchAt(src, base, base-repeat), true
+				break
+			}
+
+			if uint32(cv) == uint32(valLong) {
+				break
+			}
+			if candidateL = int(dt[ch.hash(cv)]); uint32(cv) == load32(src, candidateL) {
+				break
+			}
+			if uint32(cv) == uint32(valShort) {
+				hashL = lh.hash(cv >> 8)
+				candidateL = int(lTable[hashL])
+				lTable[hashL] = uint32(s + 1)
+				if uint32(cv>>8) == load32(src, candidateL) {
+					s++
+					break
+				}
+				candidateL = candidateS
+				break
+			}
+			if candidateL = int(dts[chs.hash(cv)]); uint32(cv) == load32(src, candidateL) {
+				break
+			}
+			if g.wants(probes, s == nextEmit) {
+				if ent, eLen = g.find(pb, src, s, cv, s-nextEmit); eLen > 0 {
+					base = s
+					break
+				}
+			}
+			cv = load64(src, nextS)
+			s = nextS
+		}
+
+		if eLen == 0 && !rep {
+			for candidateL > 0 && s > nextEmit && load8(src, candidateL-1) == load8(src, s-1) {
+				candidateL--
+				s--
+			}
+			base = s
+			offset = base - candidateL
+			length = matchAt(src, base, candidateL)
+		}
+		if eLen == 0 && probes&probeMatch != 0 && g.open() {
+			if i, l := g.find(pb, src, base, load64(src, base), base-nextEmit); l > 0 && simdEntryWins(i, l, offset, length, rep) {
+				ent, eLen = i, l
+			}
+		}
+		if eLen > 0 {
+			e.putEntryLits(src, nextEmit, base, ent, eLen)
+			s = base + eLen
+		} else {
+			if !rep && length <= 5 && offset > maxOff[length&1] && repeat != offset {
+				s = nextS + 1
+				if s >= sLimit {
+					goto emitRemainder
+				}
+				cv = load64(src, s)
+				continue
+			}
+			// A match of simdMaxLen+1 bytes needs an escape, so leave its last byte as a literal.
+			if length == simdMaxLen+1 {
+				length--
+			}
+			if !e.fast(src, nextEmit, base, base+length, offset) {
+				if rep {
+					e.emitRepeatLits(src[nextEmit:base], length)
+				} else {
+					e.emitCopyLits(src[nextEmit:base], offset, length)
+				}
+			} else if rep {
+				e.putLits(src, nextEmit, base-nextEmit)
+				if e.putMatch(1|e.putLL(base-nextEmit), offset, length) {
+					e.endChunk()
+				}
+			} else {
+				e.putBits(e.putOffset(offset))
+				e.putLits(src, nextEmit, base-nextEmit)
+				if e.putMatch(e.putLL(base-nextEmit), offset, length) {
+					e.endChunk()
+				}
+			}
+			repeat = e.rep
+			s = base + length
+		}
+		nextEmit = s
+		if s >= sLimit {
+			goto emitRemainder
+		}
+
+		if rep && eLen == 0 {
+			index0 := base + 1
+			index1 := s - 2
+			for index0 < index1 {
+				cv0 := load64(src, index0)
+				cv1 := load64(src, index1)
+				lTable[lh.hash(cv0)] = uint32(index0)
+				sTable[sh.hash(cv0>>8)] = uint32(index0 + 1)
+				lTable[lh.hash(cv1)] = uint32(index1)
+				sTable[sh.hash(cv1>>8)] = uint32(index1 + 1)
+				index0 += 2
+				index1 -= 2
+			}
+			cv = load64(src, s)
+			continue
+		}
+
+		index0 := base + 1
+		index1 := s - 2
+		cv0 := load64(src, index0)
+		cv1 := load64(src, index1)
+		lTable[lh.hash(cv0)] = uint32(index0)
+		sTable[sh.hash(cv0>>8)] = uint32(index0 + 1)
+		lTable[lh.hash(cv1)] = uint32(index1)
+		sTable[sh.hash(cv1>>8)] = uint32(index1 + 1)
+		index0 += 1
+		index1 -= 1
+		cv = load64(src, s)
+
+		index2 := (index0 + index1 + 1) >> 1
+		for index2 < index1 {
+			lTable[lh.at(src, index0)] = uint32(index0)
+			lTable[lh.at(src, index2)] = uint32(index2)
+			index0 += 2
+			index2 += 2
+		}
+	}
+
+emitRemainder:
+	if nextEmit < len(src) {
+		e.emitLiterals(src[nextEmit:])
+	}
 }
