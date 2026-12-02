@@ -619,7 +619,7 @@ func TestDictBuildStream(t *testing.T) {
 	held := blocks - blocks*3/4
 	for _, want := range []string{
 		fmt.Sprintf("Stream:      %d blocks of %d bytes\n", blocks, block),
-		fmt.Sprintf("Samples:     the starts of %d blocks, %d bytes. Held out to test: %d, %d bytes\n", blocks, len(data), held, held*block),
+		fmt.Sprintf("Samples:     the first %d bytes of %d blocks, %d bytes. Held out to test: %d, %d bytes\n", block, blocks, len(data), held, held*block),
 	} {
 		if !bytes.Contains(out, []byte(want)) {
 			t.Errorf("want %q in:\n%s", want, out)
@@ -639,6 +639,26 @@ func TestDictBuildStream(t *testing.T) {
 	if !bytes.Contains(out, []byte("has only 3 blocks of 126976 bytes, so the result is noisy")) {
 		t.Errorf("no warning in:\n%s", out)
 	}
+
+	// Samples are the first 1 MiB of blocks: of all 4 blocks by default, and of as many as -train holds.
+	const bigBlock = 2<<20 - 4<<10
+	big := testDictRecords(0, 60000)
+	if (len(big)+bigBlock-1)/bigBlock != 4 {
+		t.Fatalf("%d bytes are not 4 blocks", len(big))
+	}
+	testWriteFiles(t, dir, map[string][]byte{"big.json": big})
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{nil, "Samples:     the first 1048576 bytes of 4 blocks, "},
+		{[]string{"-train", "2M"}, "Samples:     the first 1048576 bytes of 2 blocks, "},
+	} {
+		out := mzOK(t, dir, slices.Concat([]string{"dict", "build", "-bs", "2M", "-size", "4K", "-cpu", "4", "-o", "b.mzd"}, tc.args, []string{"big.json"})...)
+		if !bytes.Contains(out, []byte(tc.want)) {
+			t.Errorf("%v: want %q in:\n%s", tc.args, tc.want, out)
+		}
+	}
 }
 
 func TestDictSamples(t *testing.T) {
@@ -650,14 +670,20 @@ func TestDictSamples(t *testing.T) {
 	dir := t.TempDir()
 	testWriteFiles(t, dir, map[string][]byte{"f": file})
 	// The first 400 bytes of blocks of 1000, the last of 300, spread evenly within a budget of 2000 bytes.
-	samples := dictSamples([]string{filepath.Join(dir, "f")}, 1000, 400, 2000, 0)
-	want := []int{2000, 4000, 6000, 8000, 10000}
+	// They are read in the order of the pieces, after one another in one buffer.
+	files := []string{filepath.Join(dir, "f")}
+	pieces := dictPieces(files, 1000, 400, 2000, 0)
+	samples := readSamples(files, holdOut(pieces))
+	want := []int{2000, 6000, 10000, 4000, 8000}
 	if len(samples) != len(want) {
 		t.Fatalf("%d samples, want %d", len(samples), len(want))
 	}
 	for i, s := range samples {
 		if off := want[i]; !bytes.Equal(s, file[off:min(off+400, len(file))]) {
 			t.Errorf("sample %d starts at %d with %d bytes, want %d", i, binary.LittleEndian.Uint32(s), len(s), off)
+		}
+		if i > 0 && &samples[i-1][:len(samples[i-1])+1][len(samples[i-1])] != &s[0] {
+			t.Errorf("sample %d doesn't follow sample %d in memory", i, i-1)
 		}
 	}
 
