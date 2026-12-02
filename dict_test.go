@@ -1328,7 +1328,7 @@ func TestDictEncodePhrases(t *testing.T) {
 			for _, level := range testDictLevels {
 				probes := []uint8{0}
 				if level <= LevelBalanced {
-					probes = []uint8{probeSearch, probePost, probeMatch, probeSearch | probePost | probeMatch}
+					probes = []uint8{probeSearch, probePost, probeMatch, probeSearch | probeMatch, probeSearch | probePost | probeMatch}
 				}
 				for _, p := range probes {
 					t.Run(fmt.Sprintf("%s/%d/level%d/probes%d", dc.name, n, level, p), func(t *testing.T) {
@@ -1354,6 +1354,18 @@ func TestDictEncodePhrases(t *testing.T) {
 								}
 							} else if !bytes.Equal(b, first) {
 								t.Errorf("setup %d differs from the first", setup)
+							}
+						}
+						// Setup B, which encodes unlike the others, in Go and assembly alike.
+						if (level == LevelFastest || level == LevelBalanced) && n <= dictBLimit {
+							dictSetup = dictSetupB
+							b, err := d.Encode(nil, src, level)
+							if err != nil {
+								t.Fatal(err)
+							}
+							testPhraseCheck(t, d, src, b, level)
+							if g, a, ge, ae := testDictB5Blocks(d, src, level); ge != ae || !bytes.Equal(g, a) {
+								t.Errorf("setup B: %d bytes in Go, %d in assembly, entries %v %v", len(g), len(a), ge, ae)
 							}
 						}
 					})
@@ -1417,7 +1429,17 @@ func TestDictEncodeEntryForms(t *testing.T) {
 		testPhraseCheck(t, d, src, b, level)
 		_, _, body, _ := d.blockHeader(b)
 		st := testT5Ops(body)
-		if level < LevelSmallest {
+		if level == LevelSuperFast {
+			continue
+		}
+		// The fast levels take setup B, in Go and assembly alike.
+		if level <= LevelBalanced {
+			if g, a, ge, ae := testDictB5Blocks(d, src, level); ge != ae || !bytes.Equal(g, a) {
+				t.Errorf("level %d: %d bytes in Go, %d in assembly, entries %v %v", level, len(g), len(a), ge, ae)
+			}
+		}
+		// Fastest searches every 3 bytes, so its entries don't follow every number of literals.
+		if level == LevelFastest {
 			continue
 		}
 		for v, n := range st.vals {
@@ -2869,6 +2891,22 @@ func testDictBBlocks(d *Dict, src []byte, level int) (g, a []byte) {
 	return g[:gn], a[:an]
 }
 
+// testDictB5Blocks is testDictBBlocks for blocks of type 5 at LevelFastest and LevelBalanced: d has a phrase book.
+// It also returns whether the blocks have entries.
+func testDictB5Blocks(d *Dict, src []byte, level int) (g, a []byte, ge, ae bool) {
+	buf := append(append(make([]byte, 0, len(d.content)+len(src)+dictPad), d.content...), src...)
+	g, a = make([]byte, len(src)+dictSmallBlock), make([]byte, len(src)+dictSmallBlock)
+	var gn, an int
+	if level == LevelFastest {
+		gn, ge = d.encodeBlockGoB5(g, buf)
+		an, ae = d.encodeBlockB5(a, buf)
+	} else {
+		gn, ge = d.encodeBetterGoB5(g, buf)
+		an, ae = d.encodeBetterB5(a, buf)
+	}
+	return g[:gn], a[:an], ge, ae
+}
+
 // TestDictEncodeSetupB checks the blocks of setup B, which encodes unlike the other setups, with contents of up to
 // 128 KiB, with and without a repeat position and a phrase book, in blocks of up to 64 KiB, of new records and from
 // the repeat position on. The blocks must decode, encode the same again, and the assembly encoders and parsers
@@ -2904,6 +2942,8 @@ func TestDictEncodeSetupB(t *testing.T) {
 							} else {
 								testPhraseCheck(t, d, src, b, level)
 							}
+							// Again, after a block of another size and data, with tables from the pools.
+							d.Encode(nil, recs[n/3:], level)
 							if b2, _ := d.Encode(nil, src, level); !bytes.Equal(b, b2) {
 								t.Fatal(name, "the block changed")
 							}
@@ -2918,6 +2958,11 @@ func TestDictEncodeSetupB(t *testing.T) {
 							}
 							if g, a := testDictBBlocks(d, src, level); !bytes.Equal(g, a) {
 								t.Errorf("%s %d bytes in Go, %d in assembly, first difference at %d", name, len(g), len(a), matchLen(g[:min(len(g), len(a))], a))
+							}
+							if d.phrases != nil && level != LevelSuperFast {
+								if g, a, ge, ae := testDictB5Blocks(d, src, level); ge != ae || !bytes.Equal(g, a) {
+									t.Errorf("%s type 5: %d bytes in Go, %d in assembly, entries %v %v", name, len(g), len(a), ge, ae)
+								}
 							}
 						}
 					}

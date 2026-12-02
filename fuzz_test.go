@@ -787,7 +787,8 @@ func FuzzDecodeMinLZDict(f *testing.F) {
 }
 
 // FuzzEncodeDictPhrases encodes blocks with dictionaries that have a phrase book, at every MinLZ level with any table setup
-// and probes, and decodes them. The entries are book cut at its zero bytes.
+// and probes, and decodes them. The entries are book cut at its zero bytes. The assembly encoders of setup B
+// must encode as the Go ones.
 func FuzzEncodeDictPhrases(f *testing.F) {
 	content := testDictRecords(1, 4<<10)
 	book := []byte(strings.Join(testDictRecordEntries(), "\x00"))
@@ -795,6 +796,8 @@ func FuzzEncodeDictPhrases(f *testing.F) {
 	f.Add([]byte{}, book, testDictRecords(3, 1<<10), 0, uint8(1), uint8(probePost))
 	f.Add(content[:20], []byte("abab\x00ab\x00ba\x00\x00b"), bytes.Repeat([]byte("ab"), 100), 19, uint8(3), uint8(7))
 	f.Add(content, []byte{}, content[1000:3000], -1, uint8(2), uint8(probeMatch))
+	// Setup B with the probes of the assembly encoders.
+	f.Add(content, book, testDictRecords(5, 6<<10), 1000, uint8(dictSetupB), uint8(probeSearch|probeMatch))
 
 	const maxSize = 64 << 10
 	dstG := fuzzGuard(f, MaxEncodedLen(maxSize))
@@ -827,6 +830,11 @@ func FuzzEncodeDictPhrases(f *testing.F) {
 				t.Fatal(err)
 			}
 			testPhraseCheck(t, d, src, b, level)
+			if level == LevelFastest || level == LevelBalanced {
+				if g, a, ge, ae := testDictB5Blocks(d, src, level); ge != ae || !bytes.Equal(g, a) {
+					t.Fatalf("level %d: %d bytes with the Go encoder of setup B, %d with the assembly encoder", level, len(g), len(a))
+				}
+			}
 		}
 	})
 }
