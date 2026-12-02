@@ -460,7 +460,7 @@ func (d *Dict) encodeMinLZBlock(dst, buf []byte, level int) int {
 	ents := false
 	switch {
 	case d.usesPhrases(level) && level <= LevelBalanced:
-		m, ents = d.encodePhrasesGo(dst[4:], buf, level)
+		m, ents = d.encodePhrases(dst[4:], buf, level)
 	case level == LevelSuperFast:
 		m = d.encodeBlockFast(dst[4:], buf)
 	case level == LevelFastest:

@@ -592,3 +592,68 @@ func (e *simdEncoder) runAsmB(src []byte, c int, t, dt, dts []uint32) {
 		}
 	}
 }
+
+// encodeBlockB5 encodes the block after the content in buf at LevelFastest with setup B as a block of type 5,
+// and reports whether it has entries. The assembly encoders probe as the default dictProbes, other probes take Go.
+func (d *Dict) encodeBlockB5(dst, buf []byte) (int, bool) {
+	s0, r0 := len(d.content), d.repeat
+	if len(buf)-s0 <= minNonLiteralBlockSize {
+		return 0, false
+	}
+	if dictProbes[LevelFastest+1] != probeSearch|probeMatch {
+		return d.encodeBlockGoB5(dst, buf)
+	}
+	race.ReadSlice(buf)
+	race.WriteSlice(dst)
+	c := dictBClassOf(len(buf) - s0)
+	dt, ph := d.dictBContent(dictBLong), d.phrases.bucketIndex()
+	race.ReadSlice(dt)
+	race.ReadSlice(ph.b)
+	race.ReadSlice(ph.buf)
+	r := dictBRun(dictBFastest, c, func(t []uint32) int {
+		race.WriteSlice(t)
+		switch c {
+		case 0:
+			return encodeBlockDictB5Asm1K(dst, buf, (*[1 << 9]uint32)(t), dt, ph.b, ph.buf, s0, r0)
+		case 1:
+			return encodeBlockDictB5Asm4K(dst, buf, (*[1 << 10]uint32)(t), dt, ph.b, ph.buf, s0, r0)
+		case 2:
+			return encodeBlockDictB5Asm16K(dst, buf, (*[1 << 12]uint32)(t), dt, ph.b, ph.buf, s0, r0)
+		}
+		return encodeBlockDictB5Asm64K(dst, buf, (*[1 << 13]uint32)(t), dt, ph.b, ph.buf, s0, r0)
+	})
+	return r & (1<<32 - 1), r>>32 != 0
+}
+
+// encodeBetterB5 encodes the block after the content in buf at LevelBalanced with setup B as a block of type 5,
+// as encodeBlockB5 does.
+func (d *Dict) encodeBetterB5(dst, buf []byte) (int, bool) {
+	s0, r0 := len(d.content), d.repeat
+	if len(buf)-s0 <= minNonLiteralBlockSize {
+		return 0, false
+	}
+	if dictProbes[LevelBalanced+1] != probeSearch|probeMatch {
+		return d.encodeBetterGoB5(dst, buf)
+	}
+	race.ReadSlice(buf)
+	race.WriteSlice(dst)
+	c := dictBClassOf(len(buf) - s0)
+	dt, dts, ph := d.dictBContent(dictBLong), d.dictBContent(dictBShort), d.phrases.bucketIndex()
+	race.ReadSlice(dt)
+	race.ReadSlice(dts)
+	race.ReadSlice(ph.b)
+	race.ReadSlice(ph.buf)
+	r := dictBRun(dictBBalanced, c, func(t []uint32) int {
+		race.WriteSlice(t)
+		switch c {
+		case 0:
+			return encodeBetterBlockDictB5Asm1K(dst, buf, (*[1<<11 + 1<<8]uint32)(t), dt, dts, ph.b, ph.buf, s0, r0)
+		case 1:
+			return encodeBetterBlockDictB5Asm4K(dst, buf, (*[1<<12 + 1<<10]uint32)(t), dt, dts, ph.b, ph.buf, s0, r0)
+		case 2:
+			return encodeBetterBlockDictB5Asm16K(dst, buf, (*[1<<14 + 1<<11]uint32)(t), dt, dts, ph.b, ph.buf, s0, r0)
+		}
+		return encodeBetterBlockDictB5Asm64K(dst, buf, (*[1<<15 + 1<<12]uint32)(t), dt, dts, ph.b, ph.buf, s0, r0)
+	})
+	return r & (1<<32 - 1), r>>32 != 0
+}

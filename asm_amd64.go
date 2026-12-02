@@ -301,6 +301,78 @@ func encodeBetterBlockDictBAsm4K(dst []byte, src []byte, tmp *[5120]uint32, dt [
 //go:noescape
 func encodeBetterBlockDictBAsm1K(dst []byte, src []byte, tmp *[2304]uint32, dt []uint32, dts []uint32, s0 int, r0 int) int
 
+// encodeBlockDictB5Asm64K encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 65536 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// With setup B, tmp is cleared, and dt holds positions of the content: it is probed where tmp has no match. It writes a block of type 5 with entries of the phrase book in book, indexed by pb, and returns its size | 1<<32 if it has entries.
+//
+//go:noescape
+func encodeBlockDictB5Asm64K(dst []byte, src []byte, tmp *[8192]uint32, dt []uint32, pb []uint64, book []byte, s0 int, r0 int) int
+
+// encodeBlockDictB5Asm16K encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 16384 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// With setup B, tmp is cleared, and dt holds positions of the content: it is probed where tmp has no match. It writes a block of type 5 with entries of the phrase book in book, indexed by pb, and returns its size | 1<<32 if it has entries.
+//
+//go:noescape
+func encodeBlockDictB5Asm16K(dst []byte, src []byte, tmp *[4096]uint32, dt []uint32, pb []uint64, book []byte, s0 int, r0 int) int
+
+// encodeBlockDictB5Asm4K encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 4096 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// With setup B, tmp is cleared, and dt holds positions of the content: it is probed where tmp has no match. It writes a block of type 5 with entries of the phrase book in book, indexed by pb, and returns its size | 1<<32 if it has entries.
+//
+//go:noescape
+func encodeBlockDictB5Asm4K(dst []byte, src []byte, tmp *[1024]uint32, dt []uint32, pb []uint64, book []byte, s0 int, r0 int) int
+
+// encodeBlockDictB5Asm1K encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 1024 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// With setup B, tmp is cleared, and dt holds positions of the content: it is probed where tmp has no match. It writes a block of type 5 with entries of the phrase book in book, indexed by pb, and returns its size | 1<<32 if it has entries.
+//
+//go:noescape
+func encodeBlockDictB5Asm1K(dst []byte, src []byte, tmp *[512]uint32, dt []uint32, pb []uint64, book []byte, s0 int, r0 int) int
+
+// encodeBetterBlockDictB5Asm64K encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 65536 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// With setup B, tmp is cleared, and dt and dts hold positions of the content, hashed as its long and short table. It writes a block of type 5 with entries of the phrase book in book, indexed by pb, and returns its size | 1<<32 if it has entries.
+//
+//go:noescape
+func encodeBetterBlockDictB5Asm64K(dst []byte, src []byte, tmp *[36864]uint32, dt []uint32, dts []uint32, pb []uint64, book []byte, s0 int, r0 int) int
+
+// encodeBetterBlockDictB5Asm16K encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 16384 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// With setup B, tmp is cleared, and dt and dts hold positions of the content, hashed as its long and short table. It writes a block of type 5 with entries of the phrase book in book, indexed by pb, and returns its size | 1<<32 if it has entries.
+//
+//go:noescape
+func encodeBetterBlockDictB5Asm16K(dst []byte, src []byte, tmp *[18432]uint32, dt []uint32, dts []uint32, pb []uint64, book []byte, s0 int, r0 int) int
+
+// encodeBetterBlockDictB5Asm4K encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 4096 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// With setup B, tmp is cleared, and dt and dts hold positions of the content, hashed as its long and short table. It writes a block of type 5 with entries of the phrase book in book, indexed by pb, and returns its size | 1<<32 if it has entries.
+//
+//go:noescape
+func encodeBetterBlockDictB5Asm4K(dst []byte, src []byte, tmp *[5120]uint32, dt []uint32, dts []uint32, pb []uint64, book []byte, s0 int, r0 int) int
+
+// encodeBetterBlockDictB5Asm1K encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 1024 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// With setup B, tmp is cleared, and dt and dts hold positions of the content, hashed as its long and short table. It writes a block of type 5 with entries of the phrase book in book, indexed by pb, and returns its size | 1<<32 if it has entries.
+//
+//go:noescape
+func encodeBetterBlockDictB5Asm1K(dst []byte, src []byte, tmp *[2304]uint32, dt []uint32, dts []uint32, pb []uint64, book []byte, s0 int, r0 int) int
+
 // emitLiteral writes a literal chunk and returns the number of bytes written.
 //
 // It assumes that:
