@@ -330,7 +330,9 @@ func FuzzDecodeSIMD(f *testing.F) {
 
 // FuzzDecodeSIMDDict decodes SIMD blocks of type 2, or of type 4 if typ is odd, with the dictionary dict, whose ID it sets.
 // body is the block from its flags byte. The decoded size is len(body) plus the 64 bytes the format requires, plus extra.
-// Every decoder must give the same result, whatever dst held before: each decoder gets another fill.
+// Every decoder must give the same result with the content in place and copied in front, whatever dst held before:
+// each decoder gets another fill. The content in place, and the phrase book, are against guard pages, and the bytes
+// after them that the decoders may read hold junk.
 func FuzzDecodeSIMDDict(f *testing.F) {
 	rng := rand.New(rand.NewSource(1))
 	b := newSIMDTestBuilder(f)
@@ -366,6 +368,7 @@ func FuzzDecodeSIMDDict(f *testing.F) {
 	// Larger blocks only cost memory: every check is per chunk or per literal block.
 	const maxN = 1 << 20
 	srcG, dstG := fuzzGuard(f, maxN+binary.MaxVarintLen64+1), fuzzGuard(f, MaxDictContentSize+maxN)
+	contG, bookG := fuzzGuard(f, MaxDictContentSize+dictPad), fuzzGuard(f, dictMaxPhraseBook+dictPad)
 	f.Fuzz(func(t *testing.T, dict []byte, typ uint8, extra uint32, body []byte) {
 		// Mutations would almost never pass the ID check, which TestParseDictInvalid covers.
 		if len(dict) >= dictIDSize {
@@ -382,39 +385,68 @@ func FuzzDecodeSIMDDict(f *testing.F) {
 		hdr := binary.AppendUvarint([]byte{0}, uint64(simdDictBlockType+2*int(typ&1))<<24|uint64(n))
 		src := srcG.Slice(len(hdr)+len(body), true)
 		copy(src[copy(src, hdr):], body)
-		// Against the guard page after dst, writes past it fault. Against the one before, offsets reaching before the content fault.
+		// Against the guard page after the content, reads past its padding fault, and against the one before,
+		// reads before it.
 		cl := len(d.content)
-		dst := dstG.Slice(cl+n, len(body)&1 == 0)
+		cont := contG.Slice(cl+dictPad, len(body)&2 == 0)
+		copy(cont, d.content)
+		testJunk(cont[cl:], extra)
+		var book []byte
+		if p := d.phrases; p != nil {
+			book = bookG.Slice(len(p.buf)+dictPad, true)
+			copy(book, p.buf)
+			testJunk(book[len(p.buf):], extra)
+			book = book[:len(p.buf)]
+		}
+		gd := testDictAt(d, cont[:cl], book)
+		defer func(p int) { dictDecodePlace = p }(dictDecodePlace)
 		var want []byte
 		var wantErr error
 		tier := 0
-		simdTiers(t, func(t *testing.T) {
-			tier++
-			fill := 0xfe ^ byte(extra) ^ byte(tier*0x35)
-			for i := range dst {
-				dst[i] = fill
+		for _, inPlace := range []bool{false, true} {
+			at := cl
+			dictDecodePlace = 2
+			if inPlace {
+				dictDecodePlace, at = 1, 0
 			}
-			got, err := d.Decode(dst[:0], src)
-			// Blocks with bad headers fail before the content is copied.
-			if !bytes.Equal(dst[:cl], d.content) && (err == nil || bytes.Count(dst[:cl], []byte{fill}) != cl) {
-				t.Fatal("content changed")
-			}
-			if err == nil && len(got) != n {
-				t.Fatal("output size", len(got))
-			}
-			if tier == 1 {
-				want, wantErr = bytes.Clone(got), err
-				return
-			}
-			if (err == nil) != (wantErr == nil) || !bytes.Equal(got, want) {
-				t.Fatalf("err: %v, first decoder: %v, outputs equal: %v", err, wantErr, bytes.Equal(got, want))
-			}
-		})
+			// Against the guard page after dst, writes past it fault. Against the one before, offsets reaching before the
+			// content fault when it is copied in front.
+			dst := dstG.Slice(at+n, len(body)&1 == 0)
+			simdTiers(t, func(t *testing.T) {
+				tier++
+				fill := 0xfe ^ byte(extra) ^ byte(tier*0x35)
+				for i := range dst {
+					dst[i] = fill
+				}
+				got, err := gd.Decode(dst[:0], src)
+				// Blocks with bad headers fail before the content is copied.
+				if !bytes.Equal(dst[:at], d.content[:at]) && (err == nil || bytes.Count(dst[:at], []byte{fill}) != at) {
+					t.Fatal("content changed")
+				}
+				if err == nil && len(got) != n {
+					t.Fatal("output size", len(got))
+				}
+				if tier == 1 {
+					want, wantErr = bytes.Clone(got), err
+					return
+				}
+				if (err == nil) != (wantErr == nil) || !bytes.Equal(got, want) {
+					t.Fatalf("in place %t: err: %v, first decoder: %v, outputs equal: %v", inPlace, err, wantErr, bytes.Equal(got, want))
+				}
+			})
+		}
 		if wantErr != nil {
 			want = nil
 		}
 		testDictReference(t, d, src, want)
 	})
+}
+
+// testJunk fills b with bytes that decoders must not depend on.
+func testJunk(b []byte, seed uint32) {
+	for i := range b {
+		b[i] = byte(seed) ^ byte(i*0x9b) ^ 0x5a
+	}
 }
 
 func FuzzStreamEncode(f *testing.F) {

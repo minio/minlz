@@ -160,3 +160,8 @@ func simdOffStatsAsm(offc []byte) (bits, n int, ok bool) {
 	sum, zeros, ok := simdOffStatsAVX2(&offc[0], n)
 	return sum - n + zeros, n, ok
 }
+
+// simdEntAsm runs no operations: simdExecEnt runs them all.
+func simdEntAsm(dst, cont, lits []byte, c *simdChunk, book *dictPhrases, k, n int, cur [4]int, end int, st *[4]int) int {
+	return k
+}

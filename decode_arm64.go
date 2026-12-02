@@ -191,3 +191,8 @@ func simdLLStatsNEON(b *byte, n int) (sum, esc int, ok bool)
 //
 //go:noescape
 func simdOffStatsNEON(b *byte, n int) (bits int, ok bool)
+
+// simdEntAsm runs no operations: simdExecEnt runs them all.
+func simdEntAsm(dst, cont, lits []byte, c *simdChunk, book *dictPhrases, k, n int, cur [4]int, end int, st *[4]int) int {
+	return k
+}

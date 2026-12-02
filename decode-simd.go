@@ -230,8 +230,10 @@ type simdDecoder struct {
 	tab  [simdLits + 1]pivco.Table
 	have [simdLits + 1]bool
 	// dict is the dictionary of a block of type 2 or 4, and ent its phrase book in a block of type 4.
+	// cont is its content when it stays in place, so dst holds only the output.
 	dict *Dict
 	ent  *dictPhrases
+	cont []byte
 	// lits holds the literals decoded so far. Its capacity holds every literal of the block and simdPad.
 	// Stored literal blocks are not copied to it unless a chunk needs that (see chunkLits).
 	lits []byte
@@ -281,13 +283,14 @@ func decodeSIMD(dst, block []byte) error {
 // It hashes the output of each chunk as soon as the chunk has run, while it is still in cache:
 // hashing a large block after decoding it reads it back from memory.
 func decodeSIMDHash(dst, block []byte, hash bool) (uint64, error) {
-	return decodeSIMDDict(dst, block, nil, false, hash)
+	return decodeSIMDDict(dst, block, nil, false, false, hash)
 }
 
 // decodeSIMDDict is decodeSIMDHash for a block of type 2 that uses dictionary d, or of type 4 with ent,
-// or of type 1 if d is nil. dst holds the content of d, which positions count from (SPEC_DICT.md 2.1),
-// and the output after it. The hash is of the output alone.
-func decodeSIMDDict(dst, block []byte, d *Dict, ent, hash bool) (uint64, error) {
+// or of type 1 if d is nil. Positions count from the start of the content of d (SPEC_DICT.md 2.1).
+// dst holds the content and the output after it, or with inPlace only the output: the content then stays in d.
+// The hash is of the output alone.
+func decodeSIMDDict(dst, block []byte, d *Dict, ent, inPlace, hash bool) (uint64, error) {
 	s, _ := simdDecoders.Get().(*simdDecoder)
 	if s == nil {
 		s = new(simdDecoder)
@@ -308,6 +311,9 @@ func decodeSIMDDict(dst, block []byte, d *Dict, ent, hash bool) (uint64, error) 
 		if ent {
 			s.ent = d.phrases
 		}
+		if inPlace && base > 0 {
+			s.cont, base = d.content, 0
+		}
 	}
 	ok := s.decode(dst, block, h)
 	var sum uint64
@@ -315,7 +321,7 @@ func decodeSIMDDict(dst, block []byte, d *Dict, ent, hash bool) (uint64, error) 
 		sum = h.Sum64()
 	}
 	// The pooled decoder must not keep the input or the dictionary alive.
-	s.litSec, s.dict, s.ent = nil, nil, nil
+	s.litSec, s.dict, s.ent, s.cont = nil, nil, nil, nil
 	simdDecoders.Put(s)
 	if !ok {
 		// Literals of earlier blocks may have been copied. The content stays.
@@ -337,7 +343,9 @@ func (s *simdDecoder) decode(dst, block []byte, h *xxh3.Hasher) bool {
 	if s.dict != nil {
 		base, rep = len(s.dict.content), s.dict.repeat
 	}
-	size := len(dst) - base
+	// Position p is dst[p-o]: with the content in place, dst starts at the output.
+	o := len(s.cont)
+	size := len(dst) + o - base
 	lr, ok := s.literals(body[lz:len(body)-n], size)
 	if !ok {
 		return false
@@ -356,14 +364,14 @@ func (s *simdDecoder) decode(dst, block []byte, h *xxh3.Hasher) bool {
 	}
 	d, l, nLits := st[0], st[1], len(s.lits)
 	// Blocks with a dictionary may have no literal blocks (SPEC_DICT.md 2.1).
-	if nLits == 0 && s.dict == nil || lr.pos != lr.end || d+nLits-l != len(dst) {
+	if nLits == 0 && s.dict == nil || lr.pos != lr.end || d+nLits-l != o+len(dst) {
 		return false
 	}
 	s.copyStored(l, nLits)
-	copy(dst[d:], s.lits[l:nLits])
+	copy(dst[d-o:], s.lits[l:nLits])
 	if h != nil {
-		// ops added dst[:d].
-		h.Write(dst[d:])
+		// ops added the output before d.
+		h.Write(dst[d-o:])
 	}
 	return true
 }
@@ -451,6 +459,8 @@ func (s *simdDecoder) ops(dst, body []byte, end, limit, size int, st *[4]int, lr
 		return false
 	}
 	r := simdReader{recs: body[end-n-int(t) : end-n], body: body, end: end - n - int(t)}
+	// Position p is dst[p-o].
+	o := len(s.cont)
 	for i := 0; len(r.recs) > 0; i++ {
 		flags := r.recs[0]
 		r.recs = r.recs[1:]
@@ -499,7 +509,7 @@ func (s *simdDecoder) ops(dst, body []byte, end, limit, size int, st *[4]int, lr
 		e, m := binary.Uvarint(r.recs)
 		// Entry numbers are raw bits too. Entries only add output, so out is exact without them (SPEC_DICT.md 2.4).
 		nb := (c.bits + entBits + 7) / 8
-		if m <= 0 || e != uint64(nb)<<3 || nb > r.end-r.pos || st[0]+out > len(dst) || out < len(c.tok) && nEnt == 0 {
+		if m <= 0 || e != uint64(nb)<<3 || nb > r.end-r.pos || st[0]+out > o+len(dst) || out < len(c.tok) && nEnt == 0 {
 			return false
 		}
 		r.recs = r.recs[m:]
@@ -514,8 +524,8 @@ func (s *simdDecoder) ops(dst, body []byte, end, limit, size int, st *[4]int, lr
 		d := st[0]
 		st[1] -= at
 		switch {
-		case nEnt > 0:
-			simdExecEnt(dst, lits, &c, s.ent, st)
+		case nEnt > 0 || o > 0:
+			c.runEnt(dst, s.cont, lits, s.ent, out, nEnt, st)
 		case exact:
 			simdExecExact(dst, lits, &c, 0, len(c.tok), [4]int{}, st)
 		default:
@@ -529,7 +539,7 @@ func (s *simdDecoder) ops(dst, body []byte, end, limit, size int, st *[4]int, lr
 		}
 		if h != nil {
 			// The output before st[0] is final: the executors only write past it.
-			h.Write(dst[d:st[0]])
+			h.Write(dst[d-o : st[0]-o])
 		}
 	}
 	return r.pos == r.end
@@ -812,24 +822,47 @@ func simdOffStats(offc []byte) (n int, ok bool) {
 // copy entries (SPEC_DICT.md 2.4). It also returns the number of entries, and the raw bits of their numbers.
 // out doesn't count the entries. ok is false for tokens above 199, and for entries with bit 0 set.
 func simdEntStats(tok []byte) (out, nLit, nOff, nEsc, nEnt, bits int, ok bool) {
-	ok = true
-	for _, t := range tok {
-		ml := int(t >> 2)
-		nLit += int(t>>1) & 1
-		if ml > 33 {
-			nEnt++
-			bits += ml - 34
-			ok = ok && t&1 == 0 && ml <= 49
-			continue
+	bad := 0
+	for len(tok) > 0 {
+		// The fields of 64 tokens don't carry into each other.
+		var acc uint64
+		n := min(len(tok), 64)
+		for _, t := range tok[:n] {
+			acc += simdEntTab[t]
 		}
-		out += ml
-		nOff += int(t&1) ^ 1
-		if ml == simdMaxLen+1 {
-			nEsc++
-		}
+		tok = tok[n:]
+		out += int(acc & 0xfff)
+		nLit += int(acc >> 12 & 0x7f)
+		nOff += int(acc >> 19 & 0x7f)
+		nEsc += int(acc >> 26 & 0x7f)
+		nEnt += int(acc >> 33 & 0x7f)
+		bits += int(acc >> 40 & 0x3ff)
+		bad += int(acc >> 50 & 0x7f)
 	}
-	return out, nLit, nOff, nEsc, nEnt, bits, ok
+	return out, nLit, nOff, nEsc, nEnt, bits, bad == 0
 }
+
+// simdEntTab holds what each token adds to the results of simdEntStats, in fields of 12 bits for out,
+// 7 bits for nLit, nOff, nEsc and nEnt, 10 bits for the raw bits of entries and 7 bits for bad tokens.
+var simdEntTab = func() (tab [256]uint64) {
+	for t := range tab {
+		ml := t >> 2
+		v := uint64(t>>1&1) << 12
+		switch {
+		case t > 199 || ml > 33 && t&1 != 0:
+			v |= 1 << 50
+		case ml > 33:
+			v |= 1<<33 | uint64(ml-34)<<40
+		default:
+			v |= uint64(ml) | uint64(t&1^1)<<19
+			if ml == simdMaxLen+1 {
+				v |= 1 << 26
+			}
+		}
+		tab[t] = v
+	}
+	return tab
+}()
 
 // run executes the operations of c, which output out bytes.
 func (c *simdChunk) run(dst, lits []byte, out int, st *[4]int) {
@@ -1105,16 +1138,70 @@ func simdExecExact(dst, lits []byte, c *simdChunk, k, end int, cur [4]int, st *[
 	st[0], st[1], st[2] = d, l, last
 }
 
-// simdExecEnt runs the operations of c, a chunk with entries of book in a block of type 4 (SPEC_DICT.md 2.4).
+// simdWin is the output of a block: position p is dst[p-o]. With the content in place, o is its size,
+// and the positions before o are in cont, which holds dictPad bytes after the content.
+type simdWin struct {
+	dst, cont []byte
+	o         int
+}
+
+// at returns the byte at position p.
+func (w *simdWin) at(p int) byte {
+	if p < w.o {
+		return w.cont[p]
+	}
+	return w.dst[p-w.o]
+}
+
+// load returns the 32 bytes from position p, which must be at least 32 bytes before the end of dst.
+func (w *simdWin) load(p int) [32]byte {
+	switch {
+	case p >= w.o:
+		return load256(w.dst, p-w.o)
+	case p+32 <= w.o:
+		return load256(w.cont, p)
+	}
+	var v [32]byte
+	copy(v[copy(v[:], w.cont[p:w.o]):], w.dst)
+	return v
+}
+
+// deltaRef adds the delta references of literals at d to lv, for repeat offset r above 0.
+func (w *simdWin) deltaRef(lv *[32]byte, d, r int) {
+	if r >= 32 {
+		ref := w.load(d - r)
+		for j := range lv {
+			lv[j] += ref[j]
+		}
+		return
+	}
+	for j, k := 0, 0; j < len(lv); j++ {
+		lv[j] += w.at(d - r + k)
+		if k++; k == r {
+			k = 0
+		}
+	}
+}
+
+// simdExecEnt runs operations k to n of c from stream positions cur, and returns where it stopped and the stream
+// positions there. It stops before an operation that starts at position stop or later. It runs the chunks of blocks
+// of type 4, with entries of book (SPEC_DICT.md 2.4), and the chunks of blocks whose content cont stays in place:
+// then dst holds the output from position len(cont) on. Otherwise cont is nil, and dst holds all positions.
 // The lengths of entries are only known as they run, so it flags an operation that would end past dst.
 // Operations that start far enough from the end copy 32 bytes at a time, and entries 64.
-func simdExecEnt(dst, lits []byte, c *simdChunk, book *dictPhrases, st *[4]int) {
+func simdExecEnt(dst, cont, lits []byte, c *simdChunk, book *dictPhrases, k, n int, cur [4]int, stop int, st *[4]int) (int, [4]int) {
+	w := simdWin{dst: dst, cont: cont[:cap(cont)], o: len(cont)}
+	end := w.o + len(dst)
 	d, l, last := st[0], st[1], st[2]
-	li, oi, gi, pos := 0, 0, 0, 0
-	buf := book.buf[:cap(book.buf)]
-	for _, t := range c.tok {
+	li, oi, gi, pos := cur[0], cur[1], cur[2], cur[3]
+	var buf []byte
+	if book != nil {
+		buf = book.buf[:cap(book.buf)]
+	}
+	for ; k < n && d < stop; k++ {
+		t := c.tok[k]
 		// Literals and a match of up to simdMaxLong bytes each, rounded up to 32.
-		fast := d+2*simdMaxLong+simdSlack <= len(dst)
+		fast := d+2*simdMaxLong+simdSlack <= end
 		ll := 0
 		if t&2 != 0 {
 			ll = int(c.ll[li])
@@ -1133,21 +1220,21 @@ func simdExecEnt(dst, lits []byte, c *simdChunk, book *dictPhrases, st *[4]int) 
 		if fast {
 			lv := load256(lits, l)
 			if c.delta && r > 0 {
-				simdDeltaRef(&lv, dst, d, r)
+				w.deltaRef(&lv, d, r)
 			}
-			store256(dst, d, lv)
+			store256(dst, d-w.o, lv)
 			for j := 32; j < ll; j += 32 {
-				store256(dst, d+j, load256(lits, l+j))
+				store256(dst, d-w.o+j, load256(lits, l+j))
 			}
 		} else {
-			if d+ll > len(dst) {
+			if d+ll > end {
 				st[3] = 1
 				break
 			}
-			copy(dst[d:d+ll], lits[l:l+ll])
+			copy(dst[d-w.o:d-w.o+ll], lits[l:l+ll])
 			if c.delta && r > 0 {
 				for j := range min(ll, simdMaxLen) {
-					dst[d+j] += dst[d-r+j%r]
+					dst[d-w.o+j] += w.at(d - r + j%r)
 				}
 			}
 		}
@@ -1159,18 +1246,18 @@ func simdExecEnt(dst, lits []byte, c *simdChunk, book *dictPhrases, st *[4]int) 
 			nb := ml - 34
 			e := book.dir[1<<nb-1+int(load64(c.raw, pos>>3)>>(pos&7)&(1<<nb-1))]
 			pos += nb
-			from, n := int(e&(1<<24-1)), int(e>>24)
+			from, m := int(e&(1<<24-1)), int(e>>24)
 			if fast {
-				store256(dst, d, load256(buf, from))
-				store256(dst, d+32, load256(buf, from+32))
+				store256(dst, d-w.o, load256(buf, from))
+				store256(dst, d-w.o+32, load256(buf, from+32))
 			} else {
-				if d+n > len(dst) {
+				if d+m > end {
 					st[3] = 1
 					break
 				}
-				copy(dst[d:d+n], buf[from:from+n])
+				copy(dst[d-w.o:d-w.o+m], buf[from:from+m])
 			}
-			d += n
+			d += m
 			continue
 		}
 		if t&1 == 0 {
@@ -1197,13 +1284,13 @@ func simdExecEnt(dst, lits []byte, c *simdChunk, book *dictPhrases, st *[4]int) 
 		switch {
 		case fast && r >= min(ml, simdMaxLen):
 			for j := 0; j < ml; j += 32 {
-				store256(dst, d+j, load256(dst, d-r+j))
+				store256(dst, d-w.o+j, w.load(d-r+j))
 			}
-		case d+ml > len(dst):
+		case d+ml > end:
 			st[3] = 1
 		default:
 			for j := range ml {
-				dst[d+j] = dst[d-r+j]
+				dst[d-w.o+j] = w.at(d - r + j)
 			}
 		}
 		if st[3] != 0 {
@@ -1212,23 +1299,90 @@ func simdExecEnt(dst, lits []byte, c *simdChunk, book *dictPhrases, st *[4]int) 
 		d += ml
 	}
 	st[0], st[1], st[2] = d, l, last
+	return k, [4]int{li, oi, gi, pos}
+}
+
+// simdUnlimited is the end that lets the assembly loops for entries run every operation.
+const simdUnlimited = 1 << 62
+
+// runEnt runs the operations of c, which output out bytes besides its nEnt entries of book, in a block of type 4,
+// or in a block whose content cont stays in place: then dst holds the output from position len(cont) on.
+// The assembly loops run the operations that end far enough before the end of the output, and simdExecEnt the others.
+func (c *simdChunk) runEnt(dst, cont, lits []byte, book *dictPhrases, out, nEnt int, st *[4]int) {
+	n, k, cur := len(c.tok), 0, [4]int{}
+	end, chunkEnd := len(cont)+len(dst), st[0]+out
+	// Before position simdMaxLen, clamping can still make a match overlap in chunks with the no-overlap flag.
+	// Without content, the 0 at position 0 that delta references read must stay until an operation outputs it,
+	// while the loops store past operations without output.
+	head := 1
+	if c.flat {
+		head = simdMaxLen
+	}
+	if st[0] < head {
+		k, cur = simdExecEnt(dst, cont, lits, c, book, 0, n, cur, head, st)
+	}
+	if k < n && st[3] == 0 {
+		if nEnt == 0 {
+			// The output of each operation is known, so the loops run all but the last few.
+			if kk, curk := c.split(chunkEnd, end); kk > k && simdEntAsm(dst, cont, lits, c, book, k, kk, cur, simdUnlimited, st) == kk {
+				k, cur = kk, curk
+			}
+		} else {
+			// Entries add up to 64 bytes each.
+			lim := end
+			if chunkEnd+simdSlack+dictMaxEntry*nEnt <= end {
+				lim = simdUnlimited
+			}
+			if kk := simdEntAsm(dst, cont, lits, c, book, k, n, cur, lim, st); kk > k {
+				cur = c.advance(k, kk, cur)
+				k = kk
+			}
+		}
+	}
+	if k < n && st[3] == 0 {
+		simdExecEnt(dst, cont, lits, c, book, k, n, cur, math.MaxInt, st)
+	}
+}
+
+// advance returns the stream positions after operations k to kk of c, from the positions cur before them.
+func (c *simdChunk) advance(k, kk int, cur [4]int) [4]int {
+	_, nLit, nOff, nEsc, _, bits, _ := simdEntStats(c.tok[k:kk])
+	li, oi := cur[0]+nLit, cur[1]+nOff
+	_, llEsc, _ := simdLLStats(c.ll[cur[0]:li])
+	ob, _ := simdOffStats(c.offc[cur[1]:oi])
+	return [4]int{li, oi, cur[2] + nEsc + llEsc, cur[3] + ob + bits}
 }
 
 // decodeSIMD decodes block, a SIMD block with the dictionary (type 2, or 4 with phrases) of size bytes,
-// from its header varint. The output follows a copy of the content in dst.
+// from its header varint. The output follows a copy of the content in dst, or starts at dst[0] with the content in place.
 func (d *Dict) decodeSIMD(dst, block []byte, size int, phrases bool) ([]byte, error) {
 	_, n := binary.Uvarint(block)
 	// The block without the content must be 64 bytes smaller than its output (SPEC_DICT.md 2.2), as simdHeader checks.
 	if n <= 0 || n >= len(block) || len(block)+simdMinSaving > size || block[n]&0xe0 != 0 || block[n]&7 > 6 {
 		return nil, ErrCorrupt
 	}
+	// Copies cost more when the content stays in place, so large blocks copy it in front, as decodeMinLZ does.
 	cl := len(d.content)
+	inPlace := size < cl/2 || cap(dst) < cl+size
+	if dictDecodePlace != 0 {
+		inPlace = dictDecodePlace == 1
+	}
+	if inPlace {
+		if cap(dst) < size {
+			dst = make([]byte, size)
+		}
+		dst = dst[:size]
+		if _, err := decodeSIMDDict(dst, block[n:], d, phrases, true, false); err != nil {
+			return nil, err
+		}
+		return dst, nil
+	}
 	if cap(dst) < cl+size {
 		dst = make([]byte, cl+size)
 	}
 	dst = dst[:cl+size]
 	copy(dst, d.content)
-	if _, err := decodeSIMDDict(dst, block[n:], d, phrases, false); err != nil {
+	if _, err := decodeSIMDDict(dst, block[n:], d, phrases, false, false); err != nil {
 		return nil, err
 	}
 	return dst[cl:], nil

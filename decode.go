@@ -763,7 +763,7 @@ func (d *Dict) decodeMinLZ(dst, block []byte, size int, phrases bool) ([]byte, e
 	return dst[cl:], nil
 }
 
-// dictDecodePlace, when not 0, makes decodeMinLZ keep the content in place (1) or copy it in front (2).
+// dictDecodePlace, when not 0, makes decodeMinLZ and decodeSIMD keep the content in place (1) or copy it in front (2).
 // It is for measurements and tests.
 var dictDecodePlace int
 
