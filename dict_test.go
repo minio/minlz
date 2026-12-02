@@ -2796,13 +2796,14 @@ func TestDictPhraseSizes(t *testing.T) {
 		f.Close()
 		// Records sample themselves, and files their pieces of 4 KiB.
 		samples := cases[0].train
-		content, p, err := cover.Optimize(samples, size, cover.OptimizeParams{Steps: 8, Workers: 2}, func(c []byte, test [][]byte) int64 {
+		contents, ps, err := cover.Optimize(samples, size, cover.OptimizeParams{Steps: 8, Workers: 2}, func(c []byte, test [][]byte, _ int) int64 {
 			d, _ := NewDict(c, -1)
 			return testDictEncodeAll(t, d, test, LevelSmallest).bytes
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
+		content, p := contents[0], ps[0]
 		cands := testPhraseCands(t, samples)
 		name := filepath.Base(fn)
 		t.Logf("%s: content %d bytes, %+v; %d candidates", name, len(content), p, len(cands))

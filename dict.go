@@ -250,6 +250,11 @@ func (d *Dict) Info() DictInfo {
 }
 
 // ID returns the ID of the dictionary: the XXH3 hash of its bytes after the ID (SPEC_DICT.md 1.1).
+//
+// IDs have 64 bits, so they are not globally unique: among n different dictionaries, two share an ID
+// with a probability of about n²/2^65. Don't mix more dictionaries in one context, such as those given to
+// ReaderDicts or found by a ReaderDictResolver, than that risk allows. The hash is not cryptographic:
+// a dictionary with a given ID is easy to make, so an ID doesn't prove where a dictionary came from.
 func (d *Dict) ID() uint64 {
 	return d.id
 }

@@ -92,7 +92,8 @@ func TestFastCover(t *testing.T) {
 }
 
 // uncovered scores content by the test bytes that 8-byte matches into it can't cover.
-func uncovered(content []byte, test [][]byte) int64 {
+// Level 1 scores the opposite, so it chooses the worst candidate.
+func uncovered(content []byte, test [][]byte, level int) int64 {
 	in := make(map[uint64]bool)
 	for i := 0; i+8 <= len(content); i++ {
 		in[binary.LittleEndian.Uint64(content[i:])] = true
@@ -107,6 +108,9 @@ func uncovered(content []byte, test [][]byte) int64 {
 			}
 		}
 	}
+	if level == 1 {
+		return -n
+	}
 	return n
 }
 
@@ -116,20 +120,22 @@ func TestOptimize(t *testing.T) {
 	train, test := samples[:600], samples[600:]
 	var mu sync.Mutex
 	scored := make(map[uint32]int64)
-	score := func(content []byte, test [][]byte) int64 {
-		s := uncovered(content, test)
-		mu.Lock()
-		scored[crc32.ChecksumIEEE(content)] = s
-		mu.Unlock()
+	score := func(content []byte, test [][]byte, level int) int64 {
+		s := uncovered(content, test, level)
+		if level == 0 {
+			mu.Lock()
+			scored[crc32.ChecksumIEEE(content)] = s
+			mu.Unlock()
+		}
 		return s
 	}
-	got, p, err := Optimize(samples, size, OptimizeParams{Steps: 4, Workers: 3}, score)
+	got, p, err := Optimize(samples, size, OptimizeParams{Steps: 4, Levels: 2, Workers: 3}, score)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// zstd's candidates for steps=4, in its order.
-	var want Params
-	bestScore := int64(-1)
+	// zstd's candidates for steps=4, in its order. Level 1 chooses the worst.
+	var want [2]Params
+	var bestScore, worstScore int64 = -1, -1
 	for _, d := range []int{6, 8} {
 		for _, k := range []int{50, 537, 1024, 1511, 1998} {
 			c, err := FastCover(train, size, Params{K: k, D: d})
@@ -140,29 +146,62 @@ func TestOptimize(t *testing.T) {
 			if !ok {
 				t.Fatalf("k=%d d=%d not scored", k, d)
 			}
-			if s != uncovered(c, test) {
+			if s != uncovered(c, test, 0) {
 				t.Fatalf("k=%d d=%d scored on other samples", k, d)
 			}
 			if bestScore < 0 || s < bestScore {
-				want, bestScore = Params{K: k, D: d, F: 20, Accel: 1}, s
+				want[0], bestScore = Params{K: k, D: d, F: 20, Accel: 1}, s
+			}
+			if s > worstScore {
+				want[1], worstScore = Params{K: k, D: d, F: 20, Accel: 1}, s
 			}
 		}
 	}
 	if len(scored) != 10 {
 		t.Errorf("%d candidates scored, want 10", len(scored))
 	}
-	if p != want {
-		t.Errorf("chose %+v, want %+v", p, want)
+	if len(p) != 2 || p[0] != want[0] || p[1] != want[1] || want[0] == want[1] {
+		t.Fatalf("chose %+v, want %+v", p, want)
 	}
-	if c, _ := FastCover(train, size, p); !bytes.Equal(got, c) {
-		t.Error("content differs from FastCover with the chosen parameters")
+	for l := range p {
+		if c, _ := FastCover(train, size, p[l]); !bytes.Equal(got[l], c) {
+			t.Errorf("level %d: content differs from FastCover with the chosen parameters", l)
+		}
 	}
 	got1, p1, err := Optimize(samples, size, OptimizeParams{Steps: 4}, uncovered)
-	if err != nil || p1 != p || !bytes.Equal(got1, got) {
-		t.Errorf("one worker: %+v, %v; want %+v and the same content", p1, err, p)
+	if err != nil || len(p1) != 1 || p1[0] != p[0] || !bytes.Equal(got1[0], got[0]) {
+		t.Errorf("one worker and level: %+v, %v; want %+v and the same content", p1, err, p[0])
 	}
 	if _, _, err := Optimize(samples, 40, OptimizeParams{}, uncovered); err == nil {
 		t.Error("no candidate fits size 40: no error")
+	}
+}
+
+func TestPerSample(t *testing.T) {
+	samples := [][]byte{bytes.Repeat([]byte("abcdefgh"), 10), []byte("12345678abcdefgh"), []byte("xx12345678yy")}
+	for _, tc := range []struct {
+		perSample bool
+		ab, nums  uint32
+	}{{false, 11, 2}, {true, 2, 2}} {
+		tr := newTrainer(samples, bytes.Join(samples, nil), Params{D: 8, F: 20, Accel: 1, PerSample: tc.perSample})
+		if ab, nums := tr.freqs[tr.hash([]byte("abcdefgh"))], tr.freqs[tr.hash([]byte("12345678"))]; ab != tc.ab || nums != tc.nums {
+			t.Errorf("PerSample %v: counts %d and %d, want %d and %d", tc.perSample, ab, nums, tc.ab, tc.nums)
+		}
+	}
+	samples = records(800)
+	const size = 8 << 10
+	got, p, err := Optimize(samples, size, OptimizeParams{Steps: 4, PerSample: true}, uncovered)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := FastCover(samples[:600], size, p[0])
+	if err != nil || !p[0].PerSample || !bytes.Equal(c, got[0]) {
+		t.Errorf("%+v: content differs from FastCover with the chosen parameters (%v)", p[0], err)
+	}
+	q := p[0]
+	q.PerSample = false
+	if c, _ := FastCover(samples[:600], size, q); bytes.Equal(c, got[0]) {
+		t.Error("counting per sample selects the same content")
 	}
 }
 
