@@ -437,8 +437,83 @@ func TestIndexAddOrder(t *testing.T) {
 			t.Errorf("add(%d, %d): got error %v, want %q", s.c, s.u, err, s.err)
 		}
 	}
-	if want := []OffsetPair{{200, 0}, {1000, 2 << 20}}; !slices.Equal(i.Offsets, want) {
+	if want := []OffsetPair{{200, 0, 0}, {1000, 2 << 20, 0}}; !slices.Equal(i.Offsets, want) {
 		t.Errorf("got offsets %v, want %v", i.Offsets, want)
+	}
+}
+
+// TestIndexDicts checks that indexes with dictionaries are stored in chunk 0x41, and load as they were.
+func TestIndexDicts(t *testing.T) {
+	var i Index
+	i.reset(1 << 20)
+	i.Dicts = []IndexDict{{ID: 0x0123456789abcdef, Offset: 11}, {ID: 2, Offset: 0}}
+	for k, d := range []int{1, 1, 0, 2, 1} {
+		i.addDict = d
+		if err := i.add(int64(k)*1000+100, int64(k)<<20); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b := i.appendTo(nil, 5<<20, -1)
+	if b[0] != chunkTypeIndexDict || string(b[4:4+len(IndexDictHeader)]) != IndexDictHeader || !bytes.HasSuffix(b, []byte(IndexDictTrailer)) {
+		t.Fatalf("chunk %x", b[:10])
+	}
+	// A reused index gets the dictionaries of the index it loads, also none.
+	got := Index{Dicts: []IndexDict{{ID: 9}}}
+	if rest, err := got.Load(b); err != nil || len(rest) != 0 {
+		t.Fatal(err, len(rest))
+	}
+	if !slices.Equal(got.Dicts, i.Dicts) || !slices.Equal(got.Offsets, i.Offsets) || got.Offsets[3].Dict != 2 {
+		t.Fatalf("got %+v %+v, want %+v %+v", got.Dicts, got.Offsets, i.Dicts, i.Offsets)
+	}
+	var loaded Index
+	if err := loaded.LoadStream(bytes.NewReader(append([]byte("a stream"), b...))); err != nil || !slices.Equal(loaded.Offsets, i.Offsets) {
+		t.Fatal("LoadStream:", err)
+	}
+	if !bytes.Contains(got.JSON(), []byte(`"id": "0123456789abcdef"`)) {
+		t.Errorf("JSON: %s", got.JSON())
+	}
+	if RemoveIndexHeaders(b) != nil {
+		t.Error("RemoveIndexHeaders of a 0x41 index")
+	}
+	dicts := i.Dicts
+	i.Dicts = nil
+	plain := i.appendTo(nil, 5<<20, -1)
+	if _, err := got.Load(plain); err != nil || plain[0] != chunkTypeIndex || len(got.Dicts) != 0 || got.Offsets[3].Dict != 0 {
+		t.Fatal("0x40 after 0x41:", err, got.Dicts, got.Offsets)
+	}
+
+	// Indexes with the fields that 0x41 adds replaced: the count of dictionaries, the dictionaries and the entry numbers.
+	start := len(plain) - 4 - len(IndexTrailer)
+	with := func(fields ...[]byte) []byte {
+		x := slices.Concat(append([][]byte{b[:start]}, fields...)...)
+		x = binary.LittleEndian.AppendUint32(x, uint32(len(x)+4+len(IndexDictTrailer)))
+		x = append(x, IndexDictTrailer...)
+		n := len(x) - 4
+		x[1], x[2], x[3] = byte(n), byte(n>>8), byte(n>>16)
+		return x
+	}
+	v := func(vals ...int64) (x []byte) {
+		for _, val := range vals {
+			x = binary.AppendVarint(x, val)
+		}
+		return x
+	}
+	id := binary.LittleEndian.AppendUint64(nil, dicts[0].ID)
+	if _, err := got.Load(with(v(1), id, v(11, 1, 1, 0, 1, 1))); err != nil || len(got.Dicts) != 1 || got.Dicts[0] != dicts[0] {
+		t.Fatal("one dictionary:", err, got.Dicts)
+	}
+	for name, x := range map[string][]byte{
+		"too many dictionaries": with(v(maxIndexDicts + 1)),
+		"negative count":        with(v(-1)),
+		"count past the end":    with(v(100)),
+		"negative offset":       with(v(1), id, v(-1, 1, 1, 1, 1, 1)),
+		"number too high":       with(v(1), id, v(0, 1, 2, 1, 1, 1)),
+		"negative number":       with(v(1), id, v(0, 1, -1, 1, 1, 1)),
+		"numbers missing":       with(v(1), id, v(0, 1)),
+	} {
+		if _, err := got.Load(x); err == nil {
+			t.Errorf("%s: no error", name)
+		}
 	}
 }
 

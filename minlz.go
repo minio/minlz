@@ -189,8 +189,11 @@ const (
 	chunkTypeMinLZCompressedDataCompCRC = 0x03
 	chunkTypeMinLZSIMD                  = 0x10
 	chunkTypeEOF                        = 0x20
+	chunkTypeDict                       = 0x21 // embedded dictionary (SPEC_DICT.md 3.2)
+	chunkTypeDictID                     = 0x22 // ID of a dictionary
 	maxNonSkippableChunk                = 0x3f
 	chunkTypeIndex                      = 0x40 // chunk id of MinLZ index
+	chunkTypeIndexDict                  = 0x41 // index of streams with dictionaries
 	chunkTypeSearchInfo                 = 0x44 // search table info (per-stream)
 	chunkTypeSearchTable                = 0x45 // block search table (per-block)
 	chunkTypeSearchTableCompressed      = 0x46 // compressed block search table (per-block)
