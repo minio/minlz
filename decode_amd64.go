@@ -179,6 +179,14 @@ func simdEntAsm(dst, cont, lits []byte, c *simdChunk, book *dictPhrases, k, n in
 	d, l, tok, ll, offc, raw, esc, m, pos, cl := &dst[0], &lits[0], &c.tok[k], &c.ll[cur[0]], &c.offc[cur[1]], &c.raw[0], &c.esc[cur[2]], n-k, cur[3], len(cont)
 	// Direct calls: through a func value, st would escape.
 	switch {
+	case cp == nil && cpu.AVX512 && c.flat && c.delta:
+		k += simdExecEntFlatDeltaAVX512(d, l, tok, ll, offc, raw, len(c.raw), esc, m, pos, st, bk, dir, end)
+	case cp == nil && cpu.AVX512 && c.flat:
+		k += simdExecEntFlatAVX512(d, l, tok, ll, offc, raw, len(c.raw), esc, m, pos, st, bk, dir, end)
+	case cp == nil && cpu.AVX512 && c.delta:
+		k += simdExecEntDeltaAVX512(d, l, tok, ll, offc, raw, len(c.raw), esc, m, pos, st, bk, dir, end)
+	case cp == nil && cpu.AVX512:
+		k += simdExecEntAVX512(d, l, tok, ll, offc, raw, len(c.raw), esc, m, pos, st, bk, dir, end)
 	case cp != nil && c.flat && c.delta:
 		k += simdExecRelocFlatDeltaAVX2(d, l, tok, ll, offc, raw, esc, m, pos, st, bk, dir, end, cp, cl)
 	case cp != nil && c.flat:

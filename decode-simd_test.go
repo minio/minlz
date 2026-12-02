@@ -1247,7 +1247,7 @@ func testSIMDExecEntRandom(t *testing.T) {
 	pad := func(b []byte) []byte { return append(b, make([]byte, simdPad)...) }
 	cases, ran := 6000, 0
 	if testing.Short() {
-		cases = 1500
+		cases = 3000
 	}
 	for i := range cases {
 		inPlace := i&1 == 1
@@ -1302,13 +1302,96 @@ func testSIMDExecEntRandom(t *testing.T) {
 			t.Fatalf("%s: state %v, want %v, mismatch at %d", name, sg, sw, matchLen(dst[:e], want[:e]))
 		}
 		// The assembly loops must run operations. Without a limit, they run the whole chunk.
-		st, room := st0, make([]byte, r.d-cl+at+2*simdSlack)
-		if simdEntAsm(room[:copy(room, want)], cont, lits, c, book, 0, len(c.tok), [4]int{}, simdUnlimited, &st) > 0 {
+		// Like runEnt, they only start at position 32 or later.
+		if st, room := st0, make([]byte, r.d-cl+at+2*simdSlack); cl >= simdMaxLen &&
+			simdEntAsm(room[:copy(room, want)], cont, lits, c, book, 0, len(c.tok), [4]int{}, simdUnlimited, &st) > 0 {
 			ran++
 		}
 	}
 	if !strings.HasSuffix(t.Name(), "/go") && ran == 0 {
 		t.Fatal("the assembly loops ran no operations")
+	}
+}
+
+// TestSIMDExecEntTail moves the end of the output over the last operations of chunks with entries, which end with long
+// literals and long matches, so the limits of the assembly loops and the exact ends of their copies meet each of them.
+// With the content in place, the last matches also reach the content.
+func TestSIMDExecEntTail(t *testing.T) { simdTiers(t, testSIMDExecEntTail) }
+
+func testSIMDExecEntTail(t *testing.T) {
+	rng := rand.New(rand.NewSource(11))
+	entries := testDictEntries(rng, 40)
+	book, err := parseDictPhrases(encodeUncompressed(nil, testPhraseBook(entries...)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lits := make([]byte, 1<<16)
+	rng.Read(lits)
+	const cl = 5000
+	content := testDictContent(rng, cl)
+	// Writes past the output fault.
+	g, err := guard.New(1 << 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Free()
+	for i, end := range [][]simdTestOp{
+		{{ll: 200, ml: 200, off: 300}},
+		{{ll: 5, ml: 288, off: 40}},
+		{{ll: 100, ent: 8}},
+		{{ll: 288, ml: 4, off: 9}},
+		{{ml: 150, off: 150}, {ll: 70, ml: 90, off: 4000}},
+		{{ll: 1, ml: 200, off: 2000}, {ml: 100, off: 1500}},
+	} {
+		ops := []simdTestOp{{ll: 40, ml: 50, off: 1000}}
+		for j := range 30 {
+			ops = append(ops, simdTestOp{ll: j % 5, ent: 1 + j%len(entries)}, simdTestOp{ll: 3, ml: 20 + j, off: 100 + j})
+		}
+		ops = append(ops, end...)
+		v := simdTestValues(ops)
+		c := simdChunk{tok: v[simdTok], ll: append(v[simdLL], make([]byte, simdPad)...), offc: append(v[simdOffc], make([]byte, simdPad)...),
+			esc: append(v[simdEsc], make([]byte, simdPad)...), raw: append(v[4], make([]byte, 8)...)}
+		c.nLL, c.nOff, c.nEsc = len(v[simdLL]), len(v[simdOffc]), len(v[simdEsc])
+		c.bits, _ = simdOffStats(v[simdOffc])
+		out, nEnt, size := 0, 0, 0
+		for _, o := range ops {
+			out += o.ll
+			if o.ent > 0 {
+				nEnt++
+				size += len(entries[o.ent-1])
+			} else {
+				out += o.ml
+			}
+		}
+		size += out
+		for flags := range 4 {
+			c.delta, c.flat = flags&1 != 0, flags&2 != 0
+			for _, inPlace := range []bool{false, true} {
+				at, cont := cl, []byte(nil)
+				if inPlace {
+					at, cont = 0, content
+				}
+				name := fmt.Sprintf("chunk %d, delta %t, flat %t, in place %t", i, c.delta, c.flat, inPlace)
+				for n := max(out, size-400); n <= size+5; n++ {
+					dst := g.Slice(at+n, true)
+					copy(dst, content[:at])
+					want := bytes.Clone(dst)
+					st0 := [4]int{cl, 0, 1, 0}
+					sw, sg := st0, st0
+					simdExecEnt(want, cont, lits, &c, book, 0, len(c.tok), [4]int{}, math.MaxInt, &sw)
+					c.runEnt(dst, cont, lits, book, out, nEnt, &sg)
+					if (sw[3] != 0) != (sg[3] != 0) {
+						t.Fatalf("%s, size %d of %d: error %d, want %d", name, n, size, sg[3], sw[3])
+					}
+					if e := sw[0] - cl + at; sw[3] == 0 && (sw != sg || !bytes.Equal(dst[:e], want[:e])) {
+						t.Fatalf("%s, size %d of %d: state %v, want %v", name, n, size, sg, sw)
+					}
+					if sw[3] == 0 && n < size {
+						t.Fatalf("%s: size %d of %d decoded", name, n, size)
+					}
+				}
+			}
+		}
 	}
 }
 
