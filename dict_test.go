@@ -15,19 +15,24 @@
 package minlz
 
 import (
+	"archive/tar"
 	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"math/rand"
 	"os"
+	"path/filepath"
 	"runtime"
 	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
+	"github.com/minio/minlz/internal/cover"
 	"github.com/minio/minlz/internal/pivco"
 	"github.com/minio/minlz/internal/race"
 	"github.com/minio/minlz/internal/reference"
@@ -483,11 +488,14 @@ func testSetBlockType(b []byte, typ int) []byte {
 	return append(binary.AppendUvarint([]byte{0}, uint64(typ)<<24|v&(1<<24-1)), b[1+n:]...)
 }
 
+// testDictWords are the words of testDictRecords.
+var testDictWords = strings.Fields("alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega")
+
 // testDictRecords returns n bytes of text records made from seed. Records of any seed share their
 // structure and words, like the data that dictionaries are made for.
 func testDictRecords(seed int64, n int) []byte {
 	rng := rand.New(rand.NewSource(seed))
-	words := strings.Fields("alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega")
+	words := testDictWords
 	w := func() string { return words[rng.Intn(len(words))] }
 	b := make([]byte, 0, n+256)
 	for len(b) < n {
@@ -500,13 +508,14 @@ func testDictRecords(seed int64, n int) []byte {
 // testDictLevels are the levels that Dict.Encode writes MinLZ blocks with.
 var testDictLevels = []int{LevelSuperFast, LevelFastest, LevelBalanced, LevelSmallest, LevelUltra}
 
-// testDictCheck checks that block, which d encoded from src, is of type 3 or stored, and decodes to src.
+// testDictCheck checks that block, which d encoded from src, is of type 3, of type 5 if d has a phrase book, or of type 0,
+// and decodes to src.
 func testDictCheck(t testing.TB, d *Dict, src, block []byte) {
 	t.Helper()
 	if len(block) > MaxEncodedLen(len(src)) {
 		t.Fatalf("%d bytes encoded to %d", len(src), len(block))
 	}
-	if typ, _, _, err := d.blockHeader(block); err != nil || typ != 0 && typ != minLZDictBlockType {
+	if typ, _, _, err := d.blockHeader(block); err != nil || typ != 0 && typ != minLZDictBlockType && (typ != minLZPhraseBlockType || d.phrases == nil) {
 		t.Fatalf("block type %d: %v", typ, err)
 	}
 	got, err := d.Decode(nil, block)
@@ -516,6 +525,119 @@ func testDictCheck(t testing.TB, d *Dict, src, block []byte) {
 	if got, err := reference.DecodeBlockDict(testRefDict(t, d), block); err != nil || !bytes.Equal(got, src) {
 		t.Fatalf("reference: %v", err)
 	}
+}
+
+// testPhraseCheck checks block, which d encoded from src at level, as testDictCheck does. If the level takes entries
+// of the phrase book of d, a block of type 5 must have entries, and one of type 3 none, and decode as type 5 too.
+func testPhraseCheck(t testing.TB, d *Dict, src, block []byte, level int) {
+	t.Helper()
+	testDictCheck(t, d, src, block)
+	typ, _, body, _ := d.blockHeader(block)
+	if typ == 0 || !d.usesPhrases(level) {
+		return
+	}
+	if st := testT5Ops(body); (st.entries() > 0) != (typ == minLZPhraseBlockType) {
+		t.Fatalf("block of type %d with %d entries", typ, st.entries())
+	}
+	if typ == minLZDictBlockType {
+		if got, err := reference.DecodeBlockDict(testRefDict(t, d), testSetBlockType(block, minLZPhraseBlockType)); err != nil || !bytes.Equal(got, src) {
+			t.Fatalf("type 3 as type 5: %v", err)
+		}
+	}
+}
+
+// testOp is an operation of a MinLZ block: ll literals, then a copy of n bytes at offset off, a repeat of n bytes
+// if off is 0, or in a block of type 5 entry e, coded with length value v (25-28). A run of literals alone has n 0.
+type testOp struct{ ll, off, n, v, e int }
+
+func (o testOp) repeat() bool { return o.v == 0 && o.off == 0 && o.n > 0 }
+
+// testMinLZOps returns the operations of b, the body of a valid MinLZ block, of type 5 if t5.
+func testMinLZOps(b []byte, t5 bool) (ops []testOp) {
+	le := func(s, n int) (v int) {
+		for i := n - 1; i >= 0; i-- {
+			v = v<<8 | int(b[s+i])
+		}
+		return v
+	}
+	for s := 0; s < len(b); {
+		tag := int(b[s])
+		var o testOp
+		switch tag & 3 {
+		case 0:
+			v := tag >> 3
+			switch {
+			case t5 && tag&4 != 0 && v >= 25 && v <= 28:
+				n := 1 + (v-23)/2
+				o.v, o.e = v, le(s+1, n-1)
+				if v&1 != 0 {
+					o.ll, o.e = o.e>>(8*n-10)+1, o.e&(1<<(8*n-10)-1)
+				}
+				s += n + o.ll
+			case v < 29:
+				o.n, s = v+1, s+1
+			default:
+				o.n, s = 30+le(s+1, v-28), s+v-27
+			}
+			if tag&4 == 0 {
+				o.ll, o.n = o.n, 0
+				s += o.ll
+			}
+		case 1:
+			o.n, o.off = tag>>2&15+4, le(s, 2)>>6+1
+			if s += 2; o.n == 19 {
+				o.n, s = int(b[s])+18, s+1
+			}
+		case 2:
+			l := tag >> 2
+			o.n, o.off, s = l+4, le(s+1, 2)+minCopy2Offset, s+3
+			if l > 60 {
+				o.n, s = le(s, l-60)+64, s+l-60
+			}
+		default:
+			if tag&4 == 0 {
+				o.ll, o.n, o.off = tag>>3&3+1, tag>>5+4, le(s+1, 2)+minCopy2Offset
+				s += 3 + o.ll
+				break
+			}
+			val := le(s, 4)
+			l := val >> 5 & 63
+			o.ll, o.n, o.off, s = val>>3&3, l+4, val>>11+minCopy3Offset, s+4
+			if l > 60 {
+				o.n, s = le(s, l-60)+64, s+l-60
+			}
+			s += o.ll
+		}
+		ops = append(ops, o)
+	}
+	return ops
+}
+
+// testT5Stats counts operations of a MinLZ block of type 5.
+type testT5Stats struct {
+	// vals has the entry operations by length value 25-28, and lits those by their fused literals.
+	vals [4]int
+	lits [5]int
+	// split has the repeats right after a repeat.
+	split int
+}
+
+func (s testT5Stats) entries() int { return s.vals[0] + s.vals[1] + s.vals[2] + s.vals[3] }
+
+// testT5Ops counts the operations of b, the body of a valid MinLZ block of type 5.
+func testT5Ops(b []byte) (st testT5Stats) {
+	var prev testOp
+	for _, o := range testMinLZOps(b, true) {
+		if o.v != 0 {
+			st.vals[o.v-25]++
+			st.lits[o.ll]++
+		}
+		if o.repeat() && prev.repeat() {
+			st.split++
+		}
+		prev = o
+	}
+	return st
 }
 
 // testRefDict returns the reference form of d. It isn't cached: fuzzers make a dictionary per input.
@@ -888,6 +1010,263 @@ func TestDictReferenceMinLZ(t *testing.T) {
 			}
 		}
 	}
+}
+
+// testPhraseDict returns a dictionary of content with a phrase book of entries, and the repeat position rep unless it is negative.
+func testPhraseDict(t testing.TB, content []byte, rep int, entries []string) *Dict {
+	t.Helper()
+	flags, parts := byte(dictFlagPhrases), [][]byte(nil)
+	if rep >= 0 {
+		flags |= dictFlagRepeat
+		parts = append(parts, binary.AppendUvarint(nil, uint64(rep)))
+	}
+	parts = append(parts, testSection(encodeUncompressed(nil, testPhraseBook(entries...))), encodeUncompressed(nil, content))
+	d, err := ParseDict(testDictBytes(flags, parts...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+// testDictRecordEntries returns a phrase book for testDictRecords: the parts of the records between their values,
+// and words with what follows them.
+func testDictRecordEntries() []string {
+	ents := []string{`,"user":"`, `","tags":["`, `"],"score":`, `,"key":"`, "\"}\n{\"id\":"}
+	for _, w := range testDictWords {
+		ents = append(ents, w+`","`, `_`+w+`","tags":["`)
+	}
+	for _, a := range testDictWords {
+		for _, b := range testDictWords {
+			ents = append(ents, `"`+a+`_`+b+`","tags":["`)
+		}
+	}
+	return ents
+}
+
+// testRandBytes returns n random bytes.
+func testRandBytes(rng *rand.Rand, n int) []byte {
+	b := make([]byte, n)
+	rng.Read(b)
+	return b
+}
+
+// TestDictEncodePhrases checks blocks of dictionaries with a phrase book at every level, with every set of probes
+// at the fast levels and every table setup: they decode as testDictCheck checks, and the setups encode alike.
+func TestDictEncodePhrases(t *testing.T) {
+	defer func(s int, p [LevelBalanced + 2]uint8) { dictSetup, dictProbes = s, p }(dictSetup, dictProbes)
+	content := testDictRecords(1, 32<<10)
+	dicts := []struct {
+		name string
+		d    *Dict
+	}{
+		{"records", testPhraseDict(t, content, 30<<10, testDictRecordEntries())},
+		{"no content", testPhraseDict(t, nil, -1, testDictRecordEntries())},
+		{"all lengths", testPhraseDict(t, content[:3000], 2000, testDictEntries(rand.New(rand.NewSource(1)), 300))},
+		{"no entries", testPhraseDict(t, content, -1, nil)},
+	}
+	recs := testDictRecords(2, 1<<20)
+	sizes := []int{16, 17, 100, 1 << 10, 4 << 10, 64 << 10}
+	if !testing.Short() && !race.Enabled {
+		sizes = append(sizes, 1<<20)
+	}
+	type5 := map[int]int{}
+	for _, dc := range dicts {
+		d := dc.d
+		for _, n := range sizes {
+			src := recs[:n]
+			for _, level := range testDictLevels {
+				probes := []uint8{0}
+				if level <= LevelBalanced {
+					probes = []uint8{probeSearch, probePost, probeMatch, probeSearch | probePost | probeMatch}
+				}
+				for _, p := range probes {
+					t.Run(fmt.Sprintf("%s/%d/level%d/probes%d", dc.name, n, level, p), func(t *testing.T) {
+						if level <= LevelBalanced {
+							dictProbes[level+1] = p
+						}
+						setups := []int{dictSetupC, dictSetupA, dictSetupF}
+						if level == LevelUltra {
+							setups = setups[:2]
+						}
+						var first []byte
+						for _, setup := range setups {
+							dictSetup = setup
+							b, err := d.Encode(nil, src, level)
+							if err != nil {
+								t.Fatal(err)
+							}
+							testPhraseCheck(t, d, src, b, level)
+							if first == nil {
+								first = b
+								if typ, _, _, _ := d.blockHeader(b); typ == minLZPhraseBlockType {
+									type5[level]++
+								}
+							} else if !bytes.Equal(b, first) {
+								t.Errorf("setup %d differs from the first", setup)
+							}
+						}
+					})
+				}
+			}
+		}
+	}
+	for _, level := range testDictLevels {
+		if type5[level] == 0 {
+			t.Errorf("level %d wrote no blocks of type 5", level)
+		}
+	}
+}
+
+// TestDictEncodePhrasesConcurrent checks that goroutines that share a dictionary with a phrase book encode as one does,
+// also while they build its indexes.
+func TestDictEncodePhrasesConcurrent(t *testing.T) {
+	content := testDictRecords(1, 32<<10)
+	recs := testDictRecords(2, 64<<10)
+	srcs := [][]byte{recs[:100], recs[100:5000], recs[5000:]}
+	d := testPhraseDict(t, content, 1000, testDictRecordEntries())
+	want := make([][]byte, len(testDictLevels)*len(srcs))
+	for i := range want {
+		want[i], _ = d.Encode(nil, srcs[i%len(srcs)], testDictLevels[i/len(srcs)])
+	}
+	d = testPhraseDict(t, content, 1000, testDictRecordEntries())
+	var wg sync.WaitGroup
+	for g := range 4 {
+		wg.Go(func() {
+			for j := range want {
+				i := (j + g*5) % len(want)
+				if got, _ := d.Encode(nil, srcs[i%len(srcs)], testDictLevels[i/len(srcs)]); !bytes.Equal(got, want[i]) {
+					t.Errorf("level %d, block %d differs", testDictLevels[i/len(srcs)], i%len(srcs))
+				}
+			}
+		})
+	}
+	wg.Wait()
+}
+
+// TestDictEncodeEntryForms checks that Smallest and Ultra write every form of entry operation (SPEC_DICT.md 2.5):
+// entries numbered below 64, 256 and 16384 and above, after 0 to 6 literals. No match covers them.
+func TestDictEncodeEntryForms(t *testing.T) {
+	rng := rand.New(rand.NewSource(1))
+	entries := make([]string, 1<<14+64)
+	for i := range entries {
+		entries[i] = string(testRandBytes(rng, 12))
+	}
+	d := testPhraseDict(t, testDictRecords(1, 4<<10), -1, entries)
+	var src []byte
+	firsts := []int{0, 64, 256, 1 << 14}
+	for i := range 240 {
+		src = append(src, testRandBytes(rng, i%7)...)
+		src = append(src, entries[firsts[i%4]+i/4]...)
+	}
+	for _, level := range testDictLevels {
+		b, err := d.Encode(nil, src, level)
+		if err != nil {
+			t.Fatal(err)
+		}
+		testPhraseCheck(t, d, src, b, level)
+		_, _, body, _ := d.blockHeader(b)
+		st := testT5Ops(body)
+		if level < LevelSmallest {
+			continue
+		}
+		for v, n := range st.vals {
+			if n == 0 {
+				t.Errorf("level %d: no entries of value %d", level, v+25)
+			}
+		}
+		for ll := 1; ll <= 4; ll++ {
+			if st.lits[ll] == 0 {
+				t.Errorf("level %d: no entries with %d fused literals", level, ll)
+			}
+		}
+	}
+}
+
+// TestDictEncodeRepeatT5 checks that blocks of type 5 have no repeats of 26-29 bytes, which take two operations,
+// and that blocks of type 3 of a dictionary with a phrase book have none either (testDictCheck).
+func TestDictEncodeRepeatT5(t *testing.T) {
+	rng := rand.New(rand.NewSource(1))
+	entry := string(testRandBytes(rng, 16))
+	// After an entry and 100 random bytes, each byte is the byte 100 before it, but for one every 27-30:
+	// a literal, then a repeat of 26-29 bytes.
+	src := append([]byte(entry), testRandBytes(rng, 100)...)
+	for i := range 300 {
+		src = append(src, ^src[len(src)-100])
+		for range 26 + i%4 {
+			src = append(src, src[len(src)-100])
+		}
+	}
+	for _, book := range []string{entry, "not in the block"} {
+		d := testPhraseDict(t, testDictRecords(1, 4<<10), -1, []string{book})
+		for _, level := range testDictLevels {
+			b, err := d.Encode(nil, src, level)
+			if err != nil {
+				t.Fatal(err)
+			}
+			testPhraseCheck(t, d, src, b, level)
+			typ, _, body, _ := d.blockHeader(b)
+			if level >= LevelSmallest && book == entry && typ != minLZPhraseBlockType {
+				t.Errorf("level %d: block type %d", level, typ)
+			}
+			if st := testT5Ops(body); typ == minLZPhraseBlockType && st.split == 0 {
+				t.Errorf("level %d: no repeats of 26-29 bytes", level)
+			}
+		}
+	}
+}
+
+// TestDictEmitT5 checks the emitters of blocks of type 5 with both decoders, and their sizes with the costs the encoders use.
+func TestDictEmitT5(t *testing.T) {
+	d := testPhraseDict(t, testDictRecords(1, 70000), -1, testDictEntries(rand.New(rand.NewSource(1)), 300))
+	b := newTestDictBlock(d)
+	lits := "0123456"
+	for _, e := range []int{0, 63, 64, 255, 256, 299, 300, 1<<14 - 1, 1 << 14, 65534} {
+		for ll := range len(lits) {
+			b.emit(func(dst []byte) int {
+				n := emitEntry(dst, []byte(lits[:ll]), e)
+				if n != entryCost(ll, e)+ll {
+					t.Errorf("entry %d after %d literals: %d bytes, costs %d", e, ll, n, entryCost(ll, e)+ll)
+				}
+				return n
+			})
+			b.out = append(b.out, lits[:ll]...)
+			if en := d.phrases.dir[e]; e < d.phrases.count {
+				b.out = append(b.out, d.phrases.buf[en&(1<<24-1):][:en>>24]...)
+			}
+		}
+	}
+	b.copy(1000, 4)
+	for l := range 300 {
+		b.emit(func(dst []byte) int {
+			n := emitRepeatT5(dst, l+1)
+			if n != emitRepeatSizeT5(l+1) {
+				t.Errorf("repeat of %d bytes: %d bytes, costs %d", l+1, n, emitRepeatSizeT5(l+1))
+			}
+			return n
+		})
+		b.copyAt(b.rep, l+1)
+	}
+	for _, off := range []int{minCopy2Offset, 1000, maxCopy2Offset} {
+		for l := 4; l < 300; l += 1 + l/40 {
+			for ll := 1; ll <= maxCopy2Lits; ll++ {
+				b.emit(func(dst []byte) int {
+					n := emitCopyLits2T5(dst, []byte(lits[:ll]), off, l)
+					if n != phraseCopyCost(ll, off, l)+ll {
+						t.Errorf("copy of %d bytes at %d after %d literals: %d bytes, costs %d", l, off, ll, n, phraseCopyCost(ll, off, l)+ll)
+					}
+					return n
+				})
+				b.out = append(b.out, lits[:ll]...)
+				b.copyAt(off, l)
+			}
+		}
+	}
+	blk := b.block(minLZPhraseBlockType)
+	want := b.out[len(d.content):]
+	if got, err := d.Decode(nil, blk); err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("decode: %v, mismatch at %d", err, matchLen(got, want))
+	}
+	testDictReference(t, d, blk, want)
 }
 
 // testDictHistory checks that a block of n bytes encodes the same after other blocks as first.
@@ -1852,4 +2231,278 @@ func TestDictConcurrent(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+// testDictParallel calls f for 0 to n-1 on 4 goroutines.
+func testDictParallel(n int, f func(i int)) {
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			for i := int(next.Add(1) - 1); i < n; i = int(next.Add(1) - 1) {
+				f(i)
+			}
+		})
+	}
+	wg.Wait()
+}
+
+// testPhraseCands counts the strings of the matches of Smallest into the 128 KiB of samples before each sample,
+// cut in pieces of up to 64 bytes: the candidate entries of a phrase book, as the research collected them.
+func testPhraseCands(t testing.TB, samples [][]byte) map[string]int {
+	defer func(s int) { dictSetup = s }(dictSetup)
+	// Each sample has a dictionary of its own, whose tables setup C doesn't keep.
+	dictSetup = dictSetupC
+	all := bytes.Join(samples, nil)
+	starts := make([]int, len(samples))
+	for i := 1; i < len(samples); i++ {
+		starts[i] = starts[i-1] + len(samples[i-1])
+	}
+	maps := make([]map[string]int, len(samples))
+	testDictParallel(len(samples), func(i int) {
+		src := samples[i]
+		d, err := NewDict(all[max(0, starts[i]-MaxDictContentSize):starts[i]], -1)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		b, err := d.Encode(nil, src, LevelSmallest)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		typ, _, body, _ := d.blockHeader(b)
+		if typ != minLZDictBlockType {
+			return
+		}
+		m, pos := map[string]int{}, 0
+		for _, o := range testMinLZOps(body, false) {
+			pos += o.ll
+			// A copy from the content.
+			if o.off > pos {
+				for b := src[pos : pos+o.n]; len(b) >= phraseMinEntry; b = b[min(len(b), dictMaxEntry):] {
+					m[string(b[:min(len(b), dictMaxEntry)])]++
+				}
+			}
+			pos += o.n
+		}
+		if pos != len(src) {
+			t.Errorf("sample %d: operations of %d bytes, want %d", i, pos, len(src))
+		}
+		maps[i] = m
+	})
+	cands := map[string]int{}
+	for _, m := range maps {
+		for s, n := range m {
+			cands[s] += n
+		}
+	}
+	return cands
+}
+
+// testPhraseBookFor returns a phrase book for blocks like train after content, as the research made them:
+// the candidates seen twice or more, up to 65535, most seen first. Then twice: the entries that Smallest uses
+// on train, most used first.
+func testPhraseBookFor(t testing.TB, train [][]byte, content []byte, cands map[string]int) []string {
+	type cand struct {
+		s string
+		n int
+	}
+	var cs []cand
+	for s, n := range cands {
+		if n > 1 {
+			cs = append(cs, cand{s, n})
+		}
+	}
+	slices.SortFunc(cs, func(a, b cand) int {
+		if a.n != b.n {
+			return b.n - a.n
+		}
+		return strings.Compare(a.s, b.s)
+	})
+	book := make([]string, min(len(cs), 65535))
+	for i := range book {
+		book[i] = cs[i].s
+	}
+	for range 2 {
+		d := testPhraseDict(t, content, -1, book)
+		uses := make([]atomic.Int64, len(book))
+		testDictParallel(len(train), func(i int) {
+			b, err := d.Encode(nil, train[i], LevelSmallest)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			if typ, _, body, _ := d.blockHeader(b); typ == minLZPhraseBlockType {
+				for _, o := range testMinLZOps(body, true) {
+					if o.v != 0 && o.e < len(book) {
+						uses[o.e].Add(1)
+					}
+				}
+			}
+		})
+		var used []int
+		for i := range book {
+			if uses[i].Load() > 0 {
+				used = append(used, i)
+			}
+		}
+		slices.SortStableFunc(used, func(a, b int) int { return int(uses[b].Load() - uses[a].Load()) })
+		next := make([]string, len(used))
+		for i, j := range used {
+			next[i] = book[j]
+		}
+		book = next
+	}
+	return book
+}
+
+// testDictSizes is the output of blocks: their bytes, the blocks of type 5, and their entry operations by length value 25-28.
+type testDictSizes struct {
+	bytes, type5 int64
+	vals         [4]int64
+}
+
+func (s *testDictSizes) entries() int64 { return s.vals[0] + s.vals[1] + s.vals[2] + s.vals[3] }
+
+// testDictEncodeAll encodes blocks at level with d, or without a dictionary if d is nil.
+func testDictEncodeAll(t testing.TB, d *Dict, blocks [][]byte, level int) (sz testDictSizes) {
+	var mu sync.Mutex
+	testDictParallel(len(blocks), func(i int) {
+		var b []byte
+		var err error
+		if d == nil {
+			b, err = Encode(nil, blocks[i], level)
+		} else {
+			b, err = d.Encode(nil, blocks[i], level)
+		}
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		sz.bytes += int64(len(b))
+		if d == nil {
+			return
+		}
+		if typ, _, body, _ := d.blockHeader(b); typ == minLZPhraseBlockType {
+			sz.type5++
+			for v, n := range testT5Ops(body).vals {
+				sz.vals[v] += int64(n)
+			}
+		}
+	})
+	return sz
+}
+
+// TestDictPhraseSizes reports the size of blocks with a phrase book (type 5) and of blocks with the same content alone
+// (type 3) at each level and set of probes, for the sets in DICTPHRASE, separated as in PATH.
+// A .tar file holds records, a block per file: even files train and odd files test, with 16 KiB of content.
+// Other files train on their first 4 MiB, with 128 KiB of content, and test blocks of 4 and 64 KiB of the next 2 MiB.
+// The content comes from cover.Optimize, and the phrase book from testPhraseCands and testPhraseBookFor.
+func TestDictPhraseSizes(t *testing.T) {
+	sets := os.Getenv("DICTPHRASE")
+	if sets == "" {
+		t.Skip("DICTPHRASE not set")
+	}
+	defer func(p [LevelBalanced + 2]uint8) { dictProbes = p }(dictProbes)
+	split := func(b []byte, n int) (bs [][]byte) {
+		for ; len(b) > 0; b = b[min(n, len(b)):] {
+			bs = append(bs, b[:min(n, len(b))])
+		}
+		return bs
+	}
+	for _, fn := range filepath.SplitList(sets) {
+		type tcase struct {
+			bs          int
+			train, test [][]byte
+		}
+		var cases []tcase
+		f, err := os.Open(fn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		size := 128 << 10
+		if strings.HasSuffix(fn, ".tar") {
+			var recs [2][][]byte
+			tr := tar.NewReader(f)
+			for i := 0; ; {
+				h, err := tr.Next()
+				if err == io.EOF {
+					break
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				if h.Typeflag == tar.TypeReg && h.Size > 0 && h.Size <= 1<<20 {
+					b, err := io.ReadAll(tr)
+					if err != nil {
+						t.Fatal(err)
+					}
+					recs[i&1] = append(recs[i&1], b)
+					i++
+				}
+			}
+			cases, size = []tcase{{0, recs[0], recs[1]}}, 16<<10
+		} else {
+			b, err := io.ReadAll(io.LimitReader(f, 6<<20))
+			if err != nil || len(b) < 6<<20 {
+				t.Fatal(fn, len(b), err)
+			}
+			for _, bs := range []int{4 << 10, 64 << 10} {
+				cases = append(cases, tcase{bs, split(b[:4<<20], bs), split(b[4<<20:], bs)})
+			}
+		}
+		f.Close()
+		// Records sample themselves, and files their pieces of 4 KiB.
+		samples := cases[0].train
+		content, p, err := cover.Optimize(samples, size, cover.OptimizeParams{Steps: 8, Workers: 2}, func(c []byte, test [][]byte) int64 {
+			d, _ := NewDict(c, -1)
+			return testDictEncodeAll(t, d, test, LevelSmallest).bytes
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cands := testPhraseCands(t, samples)
+		name := filepath.Base(fn)
+		t.Logf("%s: content %d bytes, %+v; %d candidates", name, len(content), p, len(cands))
+		for _, c := range cases {
+			book := testPhraseBookFor(t, c.train, content, cands)
+			d3, err := NewDict(content, -1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			d5 := testPhraseDict(t, content, -1, book)
+			raw, bookBytes := 0, 2+len(book)
+			for _, b := range c.test {
+				raw += len(b)
+			}
+			for _, e := range book {
+				bookBytes += len(e)
+			}
+			t.Logf("%s, blocks of %d: %d blocks, %d bytes; %d entries, %d bytes", name, c.bs, len(c.test), raw, len(book), bookBytes)
+			for _, level := range testDictLevels {
+				none := testDictEncodeAll(t, nil, c.test, level).bytes
+				t3 := testDictEncodeAll(t, d3, c.test, level).bytes
+				probes := []uint8{0}
+				if level <= LevelBalanced {
+					// The Go encoders of type 5 without probes write blocks of type 3. They are the base of the probes:
+					// type 3 comes from other encoders in builds with assembly.
+					dictProbes[level+1] = 1 << 7
+					go3 := testDictEncodeAll(t, d5, c.test, level).bytes
+					t.Logf("level %2d: type 3 of the Go encoders of type 5 %d (%+.2f%%)", level, go3, 100*(float64(go3)/float64(t3)-1))
+					probes = []uint8{probePost, probeSearch, probeMatch, probeSearch | probeMatch, probePost | probeMatch}
+				}
+				for _, pr := range probes {
+					if level <= LevelBalanced {
+						dictProbes[level+1] = pr
+					}
+					s5 := testDictEncodeAll(t, d5, c.test, level)
+					t.Logf("level %2d probes %d: none %d, type 3 %d, type 5 %d (%+.2f%%); %d blocks of type 5, %d entries (values 25-28: %v)",
+						level, pr, none, t3, s5.bytes, 100*(float64(s5.bytes)/float64(t3)-1), s5.type5, s5.entries(), s5.vals)
+				}
+			}
+		}
+	}
 }

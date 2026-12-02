@@ -1,0 +1,933 @@
+// Copyright 2026 MinIO Inc.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package minlz
+
+import (
+	"math/bits"
+	"slices"
+)
+
+// Entries of a phrase book in MinLZ blocks of type 5 (SPEC_DICT.md 2.5).
+// The indexes are read-only and built once per dictionary, so SIMD blocks of type 4 can share them.
+
+const (
+	// phraseMinEntry is the shortest entry the encoders look for. The indexes key entries by their first 4 bytes,
+	// and a shorter entry only saves bytes between two other operations.
+	phraseMinEntry = 4
+
+	// phraseChainMax is the most entries a walk of phraseChains looks at.
+	// Chains are long where many entries share their first 4 bytes, as the keys of JSON do.
+	phraseChainMax = 64
+
+	// phraseBucketBits is the most bits of phraseBuckets: 256 KiB of buckets.
+	phraseBucketBits = 12
+
+	// phraseGateShift stops the probes of the fast levels in a block when fewer than 1 in 1<<phraseGateShift find an entry,
+	// as brotli does with its dictionary. On data that the phrase book doesn't fit, a block probes about 1<<phraseGateShift times.
+	phraseGateShift = 7
+)
+
+// Places where the fast levels probe for entries.
+const (
+	// probeSearch probes where the level's own probes find no match.
+	probeSearch = 1 << iota
+	// probePost probes where an operation ends and the level's own probes find no match.
+	probePost
+	// probeMatch probes at the start of each match found, and takes the entry if it gains more.
+	probeMatch
+)
+
+// dictProbes has the places where LevelSuperFast, LevelFastest and LevelBalanced probe for entries, by level+1.
+// A level without places writes blocks of type 3, as without a phrase book. It is a variable for measurements.
+var dictProbes = [LevelBalanced + 2]uint8{
+	LevelFastest + 1:  probeSearch | probeMatch,
+	LevelBalanced + 1: probeSearch | probeMatch,
+}
+
+// phraseChains is the index of Smallest and Ultra (P2): the entries in chains, one for each hash of their first 4 bytes,
+// longest first, then lowest number first, so the first entry that matches is the longest and the cheapest of its length.
+type phraseChains struct {
+	// buf is the phrase book with its padding, and dir its directory, as in dictPhrases.
+	buf  []byte
+	dir  *[65536]uint32
+	bits uint8
+	// head has the number + 1 of the first entry of each chain, 0 for none.
+	head []uint16
+	// link has for each entry its first 4 bytes, the number + 1 of the next entry of its chain in bits 32-47,
+	// and its length in bits 48-55.
+	link []uint64
+}
+
+func newPhraseChains(p *dictPhrases) *phraseChains {
+	var order []uint16
+	for i := range p.count {
+		if p.dir[i]>>24 >= phraseMinEntry {
+			order = append(order, uint16(i))
+		}
+	}
+	b := uint8(min(16, max(8, bits.Len(uint(len(order)))+1)))
+	c := &phraseChains{buf: p.buf[:cap(p.buf)], dir: p.dir, bits: b, head: make([]uint16, 1<<b), link: make([]uint64, p.count)}
+	// Pushed shortest first, then highest number first.
+	slices.SortFunc(order, func(x, y uint16) int {
+		if lx, ly := p.dir[x]>>24, p.dir[y]>>24; lx != ly {
+			return int(lx) - int(ly)
+		}
+		return int(y) - int(x)
+	})
+	for _, i := range order {
+		e := p.dir[i]
+		first := load32(c.buf, int(e&(1<<24-1)))
+		h := hash4(uint64(first), b)
+		c.link[i] = uint64(first) | uint64(c.head[h])<<32 | uint64(e>>24)<<48
+		c.head[h] = i + 1
+	}
+	return c
+}
+
+// phraseBuckets is the index of the fast levels (P1): a bucket of one cache line for each hash of 4 bytes,
+// with the first entries that hash there by number, so the most used.
+type phraseBuckets struct {
+	buf  []byte
+	bits uint8
+	b    [][4]phraseSlot
+}
+
+// phraseSlot is an entry in a bucket of phraseBuckets.
+type phraseSlot struct {
+	// first has the first 8 bytes of the entry, or as many as it has.
+	first uint64
+	// dir is as in dictPhrases.dir, 0 for an empty slot.
+	dir uint32
+	idx uint16
+	// sh shifts out the bytes past the entry from a compare of 8.
+	sh uint8
+}
+
+func newPhraseBuckets(p *dictPhrases) *phraseBuckets {
+	n := 0
+	for i := range p.count {
+		if p.dir[i]>>24 >= phraseMinEntry {
+			n++
+		}
+	}
+	b := uint8(min(phraseBucketBits, max(4, bits.Len(uint(n))-1)))
+	x := &phraseBuckets{buf: p.buf[:cap(p.buf)], bits: b, b: make([][4]phraseSlot, 1<<b)}
+	for i := range p.count {
+		e := p.dir[i]
+		l := int(e >> 24)
+		if l < phraseMinEntry {
+			continue
+		}
+		sh := uint8(64 - 8*min(l, 8))
+		first := load64(x.buf, int(e&(1<<24-1))) << sh >> sh
+		bk := &x.b[hash4(first, b)]
+		for j := range bk {
+			if bk[j].dir == 0 {
+				bk[j] = phraseSlot{first: first, dir: e, idx: uint16(i), sh: sh}
+				break
+			}
+		}
+	}
+	return x
+}
+
+// find returns the number and length of the entry at src[s:] that gains the most after ll literals, or a length of 0.
+// cv has the 8 bytes at s.
+func (x *phraseBuckets) find(src []byte, s int, cv uint64, ll int) (idx, n int) {
+	gain := 0
+	bk := &x.b[hash4(cv, x.bits)]
+	for i := range bk {
+		sl := &bk[i]
+		if sl.dir == 0 {
+			break
+		}
+		if (cv^sl.first)<<sl.sh != 0 {
+			continue
+		}
+		l := int(sl.dir >> 24)
+		if l > 8 && (s+l > len(src) || !phraseEq(src, s, x.buf, int(sl.dir&(1<<24-1)), l)) {
+			continue
+		}
+		if g := l - entryCost(ll, int(sl.idx)); g > gain {
+			idx, n, gain = int(sl.idx), l, g
+		}
+	}
+	return idx, n
+}
+
+// phraseEq reports whether the n >= 4 bytes at src[s:] are those at buf[off:].
+// Both have 8 bytes to read there, also when n is less.
+func phraseEq(src []byte, s int, buf []byte, off, n int) bool {
+	if n < 8 {
+		return (load64(src, s)^load64(buf, off))<<(64-8*n) == 0
+	}
+	for k := 0; k < n-8; k += 8 {
+		if load64(src, s+k) != load64(buf, off+k) {
+			return false
+		}
+	}
+	return load64(src, s+n-8) == load64(buf, off+n-8)
+}
+
+// phraseGate counts the probes of a block and the entries they find, see phraseGateShift.
+type phraseGate struct{ lookups, hits int }
+
+func (g *phraseGate) open() bool { return g.hits >= g.lookups>>phraseGateShift }
+
+// wants reports whether to probe where the level's own probes found no match: probes has probeSearch,
+// or probePost and post, which tells that an operation ends there.
+func (g *phraseGate) wants(probes uint8, post bool) bool {
+	return (probes&probeSearch != 0 || probes&probePost != 0 && post) && g.open()
+}
+
+// find is x.find, counted.
+func (g *phraseGate) find(x *phraseBuckets, src []byte, s int, cv uint64, ll int) (idx, n int) {
+	g.lookups++
+	idx, n = x.find(src, s, cv, ll)
+	if n > 0 {
+		g.hits++
+	}
+	return idx, n
+}
+
+// emitEntry writes the literals lits and an operation that copies entry idx in a block of type 5,
+// with the literals fused where a form allows (SPEC_DICT.md 2.5). It returns the number of bytes written.
+func emitEntry(dst, lits []byte, idx int) int {
+	if ll := len(lits); ll > 0 && ll <= 4 && idx < 1<<14 {
+		if idx < 64 {
+			dst[0], dst[1] = 25<<3|tagRepeat, uint8(idx)|uint8(ll-1)<<6
+			return 2 + copy(dst[2:], lits)
+		}
+		// Ties with the literals and value 26, and decodes faster.
+		dst[0] = 27<<3 | tagRepeat
+		store16(dst, 1, uint16(idx|(ll-1)<<14))
+		return 3 + copy(dst[3:], lits)
+	}
+	d := emitLiteral(dst, lits)
+	if idx < 256 {
+		dst[d], dst[d+1] = 26<<3|tagRepeat, uint8(idx)
+		return d + 2
+	}
+	dst[d] = 28<<3 | tagRepeat
+	store16(dst, d+1, uint16(idx))
+	return d + 3
+}
+
+// entryCost returns the size of an operation that copies entry idx after ll literals,
+// with the header of the literals but not the literals.
+func entryCost(ll, idx int) int {
+	switch {
+	case ll > 0 && ll <= 4 && idx < 64:
+		return 2
+	case ll > 0 && ll <= 4 && idx < 1<<14:
+		return 3
+	case idx < 256:
+		return emitLiteralSizeN(ll) + 2
+	}
+	return emitLiteralSizeN(ll) + 3
+}
+
+// emitRepeatT5 is emitRepeat for blocks of type 5, where a repeat of 26-29 bytes takes two (SPEC_DICT.md 2.5).
+// A first part of 22 bytes avoids repeats of 1 and 2 bytes.
+func emitRepeatT5(dst []byte, length int) int {
+	if uint(length-26) < 4 {
+		dst[0], dst[1] = 21<<3|tagRepeat, uint8(length-23)<<3|tagRepeat
+		return 2
+	}
+	return emitRepeat(dst, length)
+}
+
+// emitRepeatSizeT5 is emitRepeatSize for blocks of type 5.
+func emitRepeatSizeT5(length int) int {
+	if uint(length-26) < 4 {
+		return 2
+	}
+	return emitRepeatSize(length)
+}
+
+// emitCopyLits2T5 is emitCopyLits2 for blocks of type 5: the repeat that continues a copy of more than
+// copy2LitMaxLen bytes is one of type 5.
+func emitCopyLits2T5(dst, lits []byte, offset, length int) int {
+	if length <= copy2LitMaxLen {
+		return emitCopyLits2(dst, lits, offset, length)
+	}
+	d := emitCopyLits2(dst, lits, offset, copy2LitMaxLen)
+	return d + emitRepeatT5(dst[d:], length-copy2LitMaxLen)
+}
+
+// phraseCopyCost returns the size of a copy of length bytes at offset after ll literals at the fast levels,
+// with the header of the literals but not the literals.
+func phraseCopyCost(ll, offset, length int) int {
+	switch {
+	case ll == 0:
+		return emitCopySize(offset, length)
+	case ll <= maxCopy2Lits && offset >= minCopy2Offset && offset <= maxCopy2Offset:
+		if length <= copy2LitMaxLen {
+			return 3
+		}
+		return 3 + emitRepeatSizeT5(length-copy2LitMaxLen)
+	case ll <= maxCopy3Lits && offset > maxCopy2Offset:
+		return emitCopySize(offset, length)
+	}
+	return emitLiteralSizeN(ll) + emitCopySize(offset, length)
+}
+
+// usesPhrases reports whether blocks of level look for entries of the phrase book of d.
+func (d *Dict) usesPhrases(level int) bool {
+	return d.phrases != nil && (level > LevelBalanced || dictProbes[level+1] != 0)
+}
+
+// encodePhrasesGo encodes the block after the content in buf at LevelSuperFast, LevelFastest or LevelBalanced
+// as a block of type 5, and reports whether it has entries.
+// It takes the Go encoders and their tables, also in builds with assembly: the assembly encoders don't take entries yet.
+func (d *Dict) encodePhrasesGo(dst, buf []byte, level int) (m int, ents bool) {
+	s0, r0 := len(d.content), d.repeat
+	ph, probes := d.phrases.bucketIndex(), dictProbes[level+1]
+	c := dictBetterGo
+	switch level {
+	case LevelSuperFast:
+		c = dictFastGo
+	case LevelFastest:
+		c = dictBlockGo
+	}
+	m = d.dictRun(c, dictSetupFor(level, len(buf)-s0), buf, s0, func(w *dictWork) (n int) {
+		switch level {
+		case LevelSuperFast:
+			n, ents = encodeFastBlockPhrases(dst, buf, (*[1 << 13]uint32)(w.u32[0]), s0, r0, ph, probes)
+		case LevelFastest:
+			n, ents = encodeBlockPhrases(dst, buf, (*[1 << 15]uint32)(w.u32[0]), s0, r0, ph, probes)
+		default:
+			n, ents = encodeBetterBlockPhrases(dst, buf, (*[1 << 17]uint32)(w.u32[0]), (*[1 << 14]uint32)(w.u32[1]), s0, r0, ph, probes)
+		}
+		return n
+	})
+	return m, ents
+}
+
+// encodeFastBlockPhrases is encodeFastBlockGo for blocks of type 5: it also takes entries of ph,
+// where probes says to look for them. It reports whether the block has entries.
+func encodeFastBlockPhrases(dst, src []byte, table *[1 << 13]uint32, s0, r0 int, ph *phraseBuckets, probes uint8) (d int, ents bool) {
+	const (
+		tableBits = 13
+		skipLog   = 5
+	)
+	sLimit := len(src) - inputMargin
+	n := len(src) - s0
+	dstLimit := n - n>>3 - 6
+	nextEmit := s0
+	s := max(s0, 1)
+	cv := load64(src, s)
+	repeat := r0
+	var g phraseGate
+	for {
+		candidate, ent, eLen := 0, 0, 0
+		for {
+			nextS := s + (s-nextEmit)>>skipLog + 5
+			if nextS > sLimit {
+				goto emitRemainder
+			}
+			minSrcPos := s - maxCopy3Offset
+			hash0 := hash8(cv, tableBits)
+			cv1 := load64(src, s+1)
+			hash1 := hash8(cv1, tableBits)
+			candidate = int(table[hash0])
+			candidate2 := int(table[hash1])
+			table[hash0] = uint32(s)
+			table[hash1] = uint32(s + 1)
+			cv2 := load64(src, s+2)
+			hash2 := hash8(cv2, tableBits)
+
+			const checkRep = 1
+			if uint32(cv1) == load32(src, s-repeat+checkRep) {
+				base := s + checkRep
+				for i := base - repeat; base > nextEmit && i > 0 && src[i-1] == src[base-1]; {
+					i--
+					base--
+				}
+				if d+(base-nextEmit) > dstLimit {
+					return 0, false
+				}
+				d += emitLiteral(dst[d:], src[nextEmit:base])
+				candidate := s - repeat + 4 + checkRep
+				s += 4 + checkRep
+				for s <= sLimit {
+					if diff := load64(src, s) ^ load64(src, candidate); diff != 0 {
+						s += bits.TrailingZeros64(diff) >> 3
+						break
+					}
+					s += 8
+					candidate += 8
+				}
+				d += emitRepeatT5(dst[d:], s-base)
+				nextEmit = s
+				if s >= sLimit {
+					goto emitRemainder
+				}
+				cv = load64(src, s)
+				continue
+			}
+			if candidate >= minSrcPos && cv == load64(src, candidate) {
+				break
+			}
+			candidate = int(table[hash2])
+			if candidate2 > minSrcPos && cv1 == load64(src, candidate2) {
+				table[hash2] = uint32(s + 2)
+				candidate = candidate2
+				s++
+				break
+			}
+			table[hash2] = uint32(s + 2)
+			if candidate >= minSrcPos+2 && cv2 == load64(src, candidate) {
+				s += 2
+				break
+			}
+			if g.wants(probes, s == nextEmit) {
+				if ent, eLen = g.find(ph, src, s, cv, s-nextEmit); eLen > 0 {
+					break
+				}
+			}
+			cv = load64(src, nextS)
+			s = nextS
+		}
+
+		if eLen == 0 {
+			// An 8-byte match.
+			base := s
+			offset := base - candidate
+			s += 8
+			candidate += 8
+			for s <= len(src)-8 {
+				if diff := load64(src, s) ^ load64(src, candidate); diff != 0 {
+					s += bits.TrailingZeros64(diff) >> 3
+					break
+				}
+				s += 8
+				candidate += 8
+			}
+			length, ll := s-base, base-nextEmit
+			if probes&probeMatch != 0 && g.open() {
+				if e, l := g.find(ph, src, base, load64(src, base), ll); l > 0 && l-entryCost(ll, e) > length-phraseCopyCost(ll, offset, length) {
+					ent, eLen, s = e, l, base
+				}
+			}
+			if eLen == 0 {
+				switch {
+				case ll == 0:
+					d += emitCopy(dst[d:], offset, length)
+				case ll > maxCopy3Lits || offset < minCopy2Offset:
+					if d+ll > dstLimit {
+						return 0, false
+					}
+					d += emitLiteral(dst[d:], src[nextEmit:base])
+					d += emitCopy(dst[d:], offset, length)
+				case offset <= maxCopy2Offset:
+					d += emitCopyLits2T5(dst[d:], src[nextEmit:base], offset, length)
+				default:
+					d += emitCopyLits3(dst[d:], src[nextEmit:base], offset, length)
+				}
+				repeat = offset
+			}
+		}
+		if eLen > 0 {
+			if d+(s-nextEmit) > dstLimit {
+				return 0, false
+			}
+			d += emitEntry(dst[d:], src[nextEmit:s], ent)
+			s += eLen
+			ents = true
+		}
+
+		for {
+			nextEmit = s
+			if s >= sLimit {
+				goto emitRemainder
+			}
+			x := load64(src, s-2)
+			if d > dstLimit {
+				return 0, false
+			}
+			m2Hash := hash8(x, tableBits)
+			x = load64(src, s)
+			currHash := hash8(x, tableBits)
+			candidate = int(table[currHash])
+			table[m2Hash] = uint32(s - 2)
+			table[currHash] = uint32(s)
+			if s-candidate > maxCopy3Offset || x != load64(src, candidate) {
+				if g.wants(probes, true) {
+					if e, l := g.find(ph, src, s, x, 0); l > 0 {
+						d += emitEntry(dst[d:], nil, e)
+						s += l
+						ents = true
+						continue
+					}
+				}
+				cv = load64(src, s+1)
+				s++
+				break
+			}
+			base := s
+			offset := s - candidate
+			s += 8
+			candidate += 8
+			for s <= len(src)-8 {
+				if diff := load64(src, s) ^ load64(src, candidate); diff != 0 {
+					s += bits.TrailingZeros64(diff) >> 3
+					break
+				}
+				s += 8
+				candidate += 8
+			}
+			if probes&probeMatch != 0 && g.open() {
+				if e, l := g.find(ph, src, base, x, 0); l > 0 && l-entryCost(0, e) > s-base-emitCopySize(offset, s-base) {
+					d += emitEntry(dst[d:], nil, e)
+					s = base + l
+					ents = true
+					continue
+				}
+			}
+			d += emitCopy(dst[d:], offset, s-base)
+			repeat = offset
+		}
+	}
+
+emitRemainder:
+	if nextEmit < len(src) {
+		if d+len(src)-nextEmit > dstLimit {
+			return 0, false
+		}
+		d += emitLiteral(dst[d:], src[nextEmit:])
+	}
+	return d, ents
+}
+
+// encodeBlockPhrases is encodeBlockGo for blocks of type 5: it also takes entries of ph,
+// where probes says to look for them. It reports whether the block has entries.
+func encodeBlockPhrases(dst, src []byte, table *[1 << 15]uint32, s0, r0 int, ph *phraseBuckets, probes uint8) (d int, ents bool) {
+	const (
+		tableBits = 15
+		skipLog   = 6
+	)
+	sLimit := len(src) - inputMargin
+	n := len(src) - s0
+	dstLimit := n - n>>5 - 6
+	nextEmit := s0
+	s := max(s0, 1)
+	cv := load64(src, s)
+	repeat := r0
+	var g phraseGate
+	for {
+		candidate, ent, eLen := 0, 0, 0
+		for {
+			nextS := s + (s-nextEmit)>>skipLog + 4
+			if nextS > sLimit {
+				goto emitRemainder
+			}
+			minSrcPos := s - maxCopy3Offset
+			hash0 := hash6(cv, tableBits)
+			hash1 := hash6(cv>>8, tableBits)
+			candidate = int(table[hash0])
+			candidate2 := int(table[hash1])
+			table[hash0] = uint32(s)
+			table[hash1] = uint32(s + 1)
+			hash2 := hash6(cv>>16, tableBits)
+
+			const checkRep = 1
+			if uint32(cv>>(checkRep*8)) == load32(src, s-repeat+checkRep) {
+				base := s + checkRep
+				for i := base - repeat; base > nextEmit && i > 0 && src[i-1] == src[base-1]; {
+					i--
+					base--
+				}
+				if d+(base-nextEmit) > dstLimit {
+					return 0, false
+				}
+				d += emitLiteral(dst[d:], src[nextEmit:base])
+				candidate := s - repeat + 4 + checkRep
+				s += 4 + checkRep
+				for s <= sLimit {
+					if diff := load64(src, s) ^ load64(src, candidate); diff != 0 {
+						s += bits.TrailingZeros64(diff) >> 3
+						break
+					}
+					s += 8
+					candidate += 8
+				}
+				d += emitRepeatT5(dst[d:], s-base)
+				nextEmit = s
+				if s >= sLimit {
+					goto emitRemainder
+				}
+				cv = load64(src, s)
+				continue
+			}
+			if candidate >= minSrcPos && uint32(cv) == load32(src, candidate) {
+				break
+			}
+			candidate = int(table[hash2])
+			if candidate2 > minSrcPos && uint32(cv>>8) == load32(src, candidate2) {
+				table[hash2] = uint32(s + 2)
+				candidate = candidate2
+				s++
+				break
+			}
+			table[hash2] = uint32(s + 2)
+			if candidate >= minSrcPos+2 && uint32(cv>>16) == load32(src, candidate) {
+				s += 2
+				break
+			}
+			if g.wants(probes, s == nextEmit) {
+				if ent, eLen = g.find(ph, src, s, cv, s-nextEmit); eLen > 0 {
+					break
+				}
+			}
+			cv = load64(src, nextS)
+			s = nextS
+		}
+
+		if eLen == 0 {
+			for candidate > 0 && s > nextEmit && src[candidate-1] == src[s-1] {
+				candidate--
+				s--
+			}
+			base := s
+			offset := base - candidate
+			s += 4
+			candidate += 4
+			for s <= len(src)-8 {
+				if diff := load64(src, s) ^ load64(src, candidate); diff != 0 {
+					s += bits.TrailingZeros64(diff) >> 3
+					break
+				}
+				s += 8
+				candidate += 8
+			}
+			length, ll := s-base, base-nextEmit
+			if probes&probeMatch != 0 && g.open() {
+				if e, l := g.find(ph, src, base, load64(src, base), ll); l > 0 && l-entryCost(ll, e) > length-phraseCopyCost(ll, offset, length) {
+					ent, eLen, s = e, l, base
+				}
+			}
+			if eLen == 0 {
+				switch {
+				case ll == 0:
+					d += emitCopy(dst[d:], offset, length)
+				case ll > maxCopy3Lits || offset < minCopy2Offset:
+					if d+ll > dstLimit {
+						return 0, false
+					}
+					d += emitLiteral(dst[d:], src[nextEmit:base])
+					d += emitCopy(dst[d:], offset, length)
+				case offset <= maxCopy2Offset:
+					d += emitCopyLits2T5(dst[d:], src[nextEmit:base], offset, length)
+				default:
+					d += emitCopyLits3(dst[d:], src[nextEmit:base], offset, length)
+				}
+				repeat = offset
+			}
+		}
+		if eLen > 0 {
+			if d+(s-nextEmit) > dstLimit {
+				return 0, false
+			}
+			d += emitEntry(dst[d:], src[nextEmit:s], ent)
+			s += eLen
+			ents = true
+		}
+
+		for {
+			nextEmit = s
+			if s >= sLimit {
+				goto emitRemainder
+			}
+			x := load64(src, s-2)
+			if d > dstLimit {
+				return 0, false
+			}
+			m2Hash := hash6(x, tableBits)
+			x = x >> 16
+			currHash := hash6(x, tableBits)
+			candidate = int(table[currHash])
+			table[m2Hash] = uint32(s - 2)
+			table[currHash] = uint32(s)
+			if s-candidate > maxCopy3Offset || uint32(x) != load32(src, candidate) {
+				if g.wants(probes, true) {
+					if e, l := g.find(ph, src, s, load64(src, s), 0); l > 0 {
+						d += emitEntry(dst[d:], nil, e)
+						s += l
+						ents = true
+						continue
+					}
+				}
+				cv = load64(src, s+1)
+				s++
+				break
+			}
+			base := s
+			offset := s - candidate
+			s += 4
+			candidate += 4
+			for s <= len(src)-8 {
+				if diff := load64(src, s) ^ load64(src, candidate); diff != 0 {
+					s += bits.TrailingZeros64(diff) >> 3
+					break
+				}
+				s += 8
+				candidate += 8
+			}
+			if probes&probeMatch != 0 && g.open() {
+				if e, l := g.find(ph, src, base, load64(src, base), 0); l > 0 && l-entryCost(0, e) > s-base-emitCopySize(offset, s-base) {
+					d += emitEntry(dst[d:], nil, e)
+					s = base + l
+					ents = true
+					continue
+				}
+			}
+			d += emitCopy(dst[d:], offset, s-base)
+			repeat = offset
+		}
+	}
+
+emitRemainder:
+	if nextEmit < len(src) {
+		if d+len(src)-nextEmit > dstLimit {
+			return 0, false
+		}
+		d += emitLiteral(dst[d:], src[nextEmit:])
+	}
+	return d, ents
+}
+
+// encodeBetterBlockPhrases is encodeBlockBetterGo for blocks of type 5: it also takes entries of ph,
+// where probes says to look for them. It reports whether the block has entries.
+func encodeBetterBlockPhrases(dst, src []byte, lTable *[1 << 17]uint32, sTable *[1 << 14]uint32, s0, r0 int, ph *phraseBuckets, probes uint8) (d int, ents bool) {
+	const (
+		lTableBits = 17
+		sTableBits = 14
+	)
+	sLimit := len(src) - inputMargin
+	n := len(src) - s0
+	dstLimit := n - n>>5 - 6
+	nextEmit := s0
+	s := max(s0, 1)
+	cv := load64(src, s)
+	repeat := r0
+	var g phraseGate
+	for {
+		candidateL, nextS, ent, eLen := 0, 0, 0, 0
+		for {
+			nextS = s + min(100, (s-nextEmit)>>7+1)
+			if nextS > sLimit {
+				goto emitRemainder
+			}
+			minSrcPos := s - maxCopy3Offset + 1
+			hashL := hash7(cv, lTableBits)
+			hashS := hash4(cv, sTableBits)
+			candidateL = int(lTable[hashL])
+			candidateS := int(sTable[hashS])
+			lTable[hashL] = uint32(s)
+			sTable[hashS] = uint32(s)
+
+			valLong := load64(src, candidateL)
+			valShort := load64(src, candidateS)
+			if candidateL > minSrcPos && cv == valLong {
+				break
+			}
+
+			const checkRep = 1
+			const wantRepeatBytes = 4
+			const repeatMask = ((1 << (wantRepeatBytes * 8)) - 1) << (8 * checkRep)
+			if repeat > 0 && cv&repeatMask == load64(src, s-repeat)&repeatMask {
+				base := s + checkRep
+				for i := base - repeat; base > nextEmit && i > 0 && src[i-1] == src[base-1]; {
+					i--
+					base--
+				}
+				if d+(base-nextEmit) > dstLimit {
+					return 0, false
+				}
+				d += emitLiteral(dst[d:], src[nextEmit:base])
+				candidate := s - repeat + wantRepeatBytes + checkRep
+				s += wantRepeatBytes + checkRep
+				for s < len(src) {
+					if len(src)-s < 8 {
+						if src[s] == src[candidate] {
+							s++
+							candidate++
+							continue
+						}
+						break
+					}
+					if diff := load64(src, s) ^ load64(src, candidate); diff != 0 {
+						s += bits.TrailingZeros64(diff) >> 3
+						break
+					}
+					s += 8
+					candidate += 8
+				}
+				d += emitRepeatT5(dst[d:], s-base)
+				nextEmit = s
+				if s >= sLimit {
+					goto emitRemainder
+				}
+				index0 := base + 1
+				index1 := s - 2
+				for index0 < index1 {
+					cv0 := load64(src, index0)
+					cv1 := load64(src, index1)
+					lTable[hash7(cv0, lTableBits)] = uint32(index0)
+					sTable[hash4(cv0>>8, sTableBits)] = uint32(index0 + 1)
+					lTable[hash7(cv1, lTableBits)] = uint32(index1)
+					sTable[hash4(cv1>>8, sTableBits)] = uint32(index1 + 1)
+					index0 += 2
+					index1 -= 2
+				}
+				cv = load64(src, s)
+				continue
+			}
+
+			if candidateL >= minSrcPos && uint32(cv) == uint32(valLong) {
+				break
+			}
+			if candidateS >= minSrcPos && uint32(cv) == uint32(valShort) {
+				hashL = hash7(cv>>8, lTableBits)
+				candidateL = int(lTable[hashL])
+				lTable[hashL] = uint32(s + 1)
+				if candidateL > minSrcPos && uint32(cv>>8) == load32(src, candidateL) {
+					s++
+					break
+				}
+				candidateL = candidateS
+				break
+			}
+			if g.wants(probes, s == nextEmit) {
+				if ent, eLen = g.find(ph, src, s, cv, s-nextEmit); eLen > 0 {
+					break
+				}
+			}
+			cv = load64(src, nextS)
+			s = nextS
+		}
+
+		base := s
+		if eLen == 0 {
+			for candidateL > 0 && s > nextEmit && src[candidateL-1] == src[s-1] {
+				candidateL--
+				s--
+			}
+			if d+(s-nextEmit) > dstLimit {
+				return 0, false
+			}
+			base = s
+			offset := base - candidateL
+			s += 4
+			candidateL += 4
+			for s < len(src) {
+				if len(src)-s < 8 {
+					if src[s] == src[candidateL] {
+						s++
+						candidateL++
+						continue
+					}
+					break
+				}
+				if diff := load64(src, s) ^ load64(src, candidateL); diff != 0 {
+					s += bits.TrailingZeros64(diff) >> 3
+					break
+				}
+				s += 8
+				candidateL += 8
+			}
+			length, ll := s-base, base-nextEmit
+			// Bail if the match is equal or worse to the encoding.
+			if offset > 65535 && length <= 4 && repeat != offset {
+				s = nextS + 1
+				if s >= sLimit {
+					goto emitRemainder
+				}
+				cv = load64(src, s)
+				continue
+			}
+			if probes&probeMatch != 0 && g.open() {
+				if e, l := g.find(ph, src, base, load64(src, base), ll); l > 0 && l-entryCost(ll, e) > length-phraseCopyCost(ll, offset, length) {
+					ent, eLen = e, l
+				}
+			}
+			if eLen == 0 {
+				lits := src[nextEmit:base]
+				switch {
+				case ll == 0:
+					d += emitCopy(dst[d:], offset, length)
+				case offset <= maxCopy2Offset && (ll > maxCopy2Lits || offset < 64):
+					d += emitLiteral(dst[d:], lits)
+					d += emitCopy(dst[d:], offset, length)
+				case offset <= maxCopy2Offset:
+					d += emitCopyLits2T5(dst[d:], lits, offset, length)
+				case ll > maxCopy3Lits:
+					d += emitLiteral(dst[d:], lits)
+					d += emitCopy(dst[d:], offset, length)
+				default:
+					d += emitCopyLits3(dst[d:], lits, offset, length)
+				}
+				repeat = offset
+			}
+		}
+		if eLen > 0 {
+			if d+(base-nextEmit) > dstLimit {
+				return 0, false
+			}
+			d += emitEntry(dst[d:], src[nextEmit:base], ent)
+			s = base + eLen
+			ents = true
+		}
+
+		nextEmit = s
+		if s >= sLimit {
+			goto emitRemainder
+		}
+		if d > dstLimit {
+			return 0, false
+		}
+		// Index short & long
+		index0 := base + 1
+		index1 := s - 2
+		cv0 := load64(src, index0)
+		cv1 := load64(src, index1)
+		lTable[hash7(cv0, lTableBits)] = uint32(index0)
+		sTable[hash4(cv0>>8, sTableBits)] = uint32(index0 + 1)
+		lTable[hash7(cv1, lTableBits)] = uint32(index1)
+		sTable[hash4(cv1>>8, sTableBits)] = uint32(index1 + 1)
+		index0 += 1
+		index1 -= 1
+		cv = load64(src, s)
+
+		// Index large values sparsely in between.
+		index2 := (index0 + index1 + 1) >> 1
+		for index2 < index1 {
+			lTable[hash7(load64(src, index0), lTableBits)] = uint32(index0)
+			lTable[hash7(load64(src, index2), lTableBits)] = uint32(index2)
+			index0 += 2
+			index2 += 2
+		}
+	}
+
+emitRemainder:
+	if nextEmit < len(src) {
+		if d+len(src)-nextEmit > dstLimit {
+			return 0, false
+		}
+		d += emitLiteral(dst[d:], src[nextEmit:])
+	}
+	return d, ents
+}

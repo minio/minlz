@@ -103,6 +103,9 @@ type ultraParser struct {
 	maxOff   int
 	// snap, if set, is the tree of the content of a dictionary, which parse copies instead of inserting the content.
 	snap *ultraSnap
+	// ph, if set, is the index of a phrase book, whose entries a classic block of type 5 copies.
+	ph *phraseChains
+	es []ultraEnt
 	// hash3 has the last position+1 of each hash of 3 bytes, of the positions before next3.
 	hash3     []uint32
 	hash3Bits uint
@@ -126,35 +129,42 @@ func getUltra() *ultraParser {
 
 // putUltra returns u to the pool, without keeping the input alive.
 func putUltra(u *ultraParser) {
-	u.src, u.snap = nil, nil
+	u.src, u.snap, u.ph = nil, nil, nil
 	ultraPool.Put(u)
 }
 
 // encodeBlockUltra encodes src like encodeBlockBest, and shares its assumptions.
 func encodeBlockUltra(dst, src []byte) int {
-	return ultraClassic(dst, src, 0, 1, nil)
+	n, _ := ultraClassic(dst, src, 0, 1, nil, nil)
+	return n
 }
 
-// encodeBlockUltra encodes the block after the content in buf with encodeBlockUltra.
+// encodeBlockUltra encodes the block after the content in buf with encodeBlockUltra,
+// as a block of type 5 if d has a phrase book, and reports whether it has entries.
 // Setup C inserts the content into the tree for each block. The others copy a snapshot of its tree.
-func (d *Dict) encodeBlockUltra(dst, buf []byte) int {
+func (d *Dict) encodeBlockUltra(dst, buf []byte) (int, bool) {
 	s0 := len(d.content)
 	var snap *ultraSnap
 	if dictSetupFor(LevelUltra, len(buf)-s0) != dictSetupC {
 		snap = d.ultraSnap(ultraHashBits(len(buf)))
 	}
-	return ultraClassic(dst, buf, s0, d.repeat, snap)
+	var ph *phraseChains
+	if d.phrases != nil {
+		ph = d.phrases.chainIndex()
+	}
+	return ultraClassic(dst, buf, s0, d.repeat, snap, ph)
 }
 
 // ultraClassic encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
-// snap is the tree of the content, or nil.
-func ultraClassic(dst, src []byte, s0, r0 int, snap *ultraSnap) int {
+// snap is the tree of the content, or nil. With the index ph of a phrase book, it encodes a block of type 5,
+// and reports whether it has entries.
+func ultraClassic(dst, src []byte, s0, r0 int, snap *ultraSnap, ph *phraseChains) (int, bool) {
 	u := getUltra()
 	defer putUltra(u)
 	// Offsets are below len(src), which sizes the tree.
 	u.simd, u.minRep, u.maxOff = false, 3, min(len(src)-1, maxCopy3Offset)
-	u.short, u.opCost, u.snap = false, 0, snap
-	return ultraEmitClassic(dst, src, u.parse(src, s0, r0), s0, r0)
+	u.short, u.opCost, u.snap, u.ph = false, 0, snap, ph
+	return ultraEmitClassic(dst, src, u.parse(src, s0, r0), s0, r0, ph != nil)
 }
 
 // ultraSnap is the tree of the content of a dictionary as parse inserts it, with heads of some bits.
@@ -438,6 +448,28 @@ func (u *ultraParser) getAll(cur, end, rep int) []ultraMatch {
 	bt[sp], bt[lp] = 0, 0
 	u.next = endIdx - 8
 	u.ms = out
+	return out
+}
+
+// ultraEnt is an entry of the phrase book that matches at a position.
+type ultraEnt struct{ idx, len int32 }
+
+// entAll returns the entries of the phrase book that match at cur and end by end: of each length the one of the
+// lowest number, which costs least, longest first.
+func (u *ultraParser) entAll(cur, end int) []ultraEnt {
+	out, c := u.es[:0], u.ph
+	first, last := load32(u.src, cur), 0
+	for i, k := c.head[hash4(uint64(first), c.bits)], 0; i != 0 && k < phraseChainMax; k++ {
+		l := c.link[i-1]
+		idx, n := int(i-1), int(l>>48)
+		i = uint16(l >> 32)
+		if n == last || uint32(l) != first || cur+n > end || !phraseEq(u.src, cur, c.buf, int(c.dir[idx]&(1<<24-1)), n) {
+			continue
+		}
+		out = append(out, ultraEnt{int32(idx), int32(n)})
+		last = n
+	}
+	u.es = out
 	return out
 }
 
@@ -734,6 +766,7 @@ func (u *ultraParser) relax(cur, lastPos int, ms []ultraMatch, r0 int) int {
 	st := opt[cur]
 	rep, litlen := int(st.rep), int(st.litlen)
 	tokP, escP := &u.st.tokP, &u.st.escP
+	t5 := u.ph != nil
 	for i, m := range ms {
 		start := u.minLen(m, r0)
 		if u.simd && litlen == 0 && m.off == rep {
@@ -767,6 +800,10 @@ func (u *ultraParser) relax(cur, lastPos int, ms []ultraMatch, r0 int) int {
 			switch {
 			case !u.simd && off == rep:
 				price = int(st.price) + ultraHdr(ml)*ultraByte
+				// Type 5 has no repeats of 26-29 bytes: they take two.
+				if t5 && uint(ml-26) < 4 {
+					price += ultraByte
+				}
 			case !u.simd:
 				price = int(st.price) + ultraClassicCopy(off, ml, litlen)*ultraByte
 			case ml <= simdMaxLen:
@@ -786,6 +823,30 @@ func (u *ultraParser) relax(cur, lastPos int, ms []ultraMatch, r0 int) int {
 				}
 				opt[pos] = ultraOpt{price: int32(price), off: int32(off), mlen: int32(ml), rep: int32(u.repAfter(off, ml))}
 			}
+		}
+	}
+	return lastPos
+}
+
+// relaxEnts prices the entries es from opt[cur] as relax prices matches, each at its whole length.
+// Entries leave the repeat offset as it is.
+func (u *ultraParser) relaxEnts(cur, lastPos int, es []ultraEnt) int {
+	opt := &u.opt
+	st := opt[cur]
+	ll := int(st.litlen)
+	for _, e := range es {
+		pos := cur + int(e.len)
+		if pos >= ultraOptNum {
+			continue
+		}
+		// The price of opt[cur] has the header of the literals, which fused literals don't take.
+		price := int(st.price) + (entryCost(ll, int(e.idx))-ultraHdr(ll))*ultraByte
+		if pos > lastPos || price < int(opt[pos].price) {
+			for lastPos < pos {
+				lastPos++
+				opt[lastPos] = ultraOpt{price: ultraMaxPrice, litlen: 1}
+			}
+			opt[pos] = ultraOpt{price: int32(price), off: -e.idx - 1, mlen: e.len, rep: st.rep}
 		}
 	}
 	return lastPos
@@ -863,21 +924,31 @@ func (u *ultraParser) parse(src []byte, s0, r0 int) []ultraSeq {
 		litlen := ip - anchor
 		r0 := u.repFor(rep, litlen)
 		ms := u.getAll(ip, n, r0)
-		if len(ms) == 0 {
+		var es []ultraEnt
+		if u.ph != nil {
+			es = u.entAll(ip, n)
+		}
+		if len(ms) == 0 && len(es) == 0 {
 			ip++
 			continue
 		}
 		opt[0] = ultraOpt{price: int32(u.llPrice(litlen)), litlen: int32(litlen), rep: int32(rep)}
 		var last ultraOpt
 		lastPos, cur := 0, 0
-		if L := ms[len(ms)-1]; L.len > ultraSufficient {
-			last, lastPos = ultraOpt{mlen: int32(L.len), off: int32(L.off)}, L.len
+		if len(ms) > 0 {
+			lastPos = ms[len(ms)-1].len
+		}
+		if lastPos > ultraSufficient {
+			last = ultraOpt{mlen: int32(lastPos), off: int32(ms[len(ms)-1].off)}
 		} else {
-			lastPos = L.len
+			if len(es) > 0 {
+				lastPos = max(lastPos, int(es[0].len))
+			}
 			for pos := 1; pos <= lastPos; pos++ {
 				opt[pos] = ultraOpt{price: ultraMaxPrice, litlen: int32(litlen + pos)}
 			}
 			u.relax(0, lastPos, ms, r0)
+			u.relaxEnts(0, lastPos, es)
 			opt[lastPos+1].price = ultraMaxPrice
 			immediate := false
 			for cur = 1; cur <= lastPos; cur++ {
@@ -913,14 +984,21 @@ func (u *ultraParser) parse(src []byte, s0, r0 int) []ultraSeq {
 				srep := int(st.rep)
 				r0 := u.repFor(srep, int(st.litlen))
 				ms = u.getAll(inr, n, r0)
-				if len(ms) == 0 {
+				es = es[:0]
+				if u.ph != nil {
+					es = u.entAll(inr, n)
+				}
+				if len(ms) == 0 && len(es) == 0 {
 					continue
 				}
-				if L := ms[len(ms)-1]; L.len > ultraSufficient || cur+L.len >= ultraOptNum || inr+L.len >= n {
-					last, lastPos, immediate = ultraOpt{mlen: int32(L.len), off: int32(L.off)}, cur+L.len, true
-					break
+				if len(ms) > 0 {
+					if L := ms[len(ms)-1]; L.len > ultraSufficient || cur+L.len >= ultraOptNum || inr+L.len >= n {
+						last, lastPos, immediate = ultraOpt{mlen: int32(L.len), off: int32(L.off)}, cur+L.len, true
+						break
+					}
 				}
 				lastPos = u.relax(cur, lastPos, ms, r0)
+				lastPos = u.relaxEnts(cur, lastPos, es)
 				opt[lastPos+1].price = ultraMaxPrice
 			}
 			if !immediate {
@@ -950,7 +1028,10 @@ func (u *ultraParser) parse(src []byte, s0, r0 int) []ultraSeq {
 				u.st.update(src[anchor:anchor+int(q.ll)], q, rep)
 			}
 			u.seqs = append(u.seqs, q)
-			rep = u.repAfter(int(q.off), int(q.ml))
+			// Entries, with negative offsets, keep the repeat offset.
+			if q.off > 0 {
+				rep = u.repAfter(int(q.off), int(q.ml))
+			}
 			anchor += int(q.ll + q.ml)
 		}
 		if u.simd {
@@ -1007,9 +1088,10 @@ func ultraEmitSIMD(e *simdEncoder, src []byte, seqs []ultraSeq) {
 }
 
 // ultraEmitClassic emits seqs and the literals after them to dst, and returns the size, or 0 if src doesn't compress.
-// seqs start at s0 with repeat offset r0.
-func ultraEmitClassic(dst, src []byte, seqs []ultraSeq, s0, r0 int) int {
+// seqs start at s0 with repeat offset r0. With t5, the block is of type 5, and it reports whether it has entries.
+func ultraEmitClassic(dst, src []byte, seqs []ultraSeq, s0, r0 int, t5 bool) (int, bool) {
 	d, anchor, rep := 0, s0, r0
+	ents := false
 	limit := len(src) - s0 - 5
 	for _, q := range seqs {
 		lits := src[anchor : anchor+int(q.ll)]
@@ -1021,31 +1103,41 @@ func ultraEmitClassic(dst, src []byte, seqs []ultraSeq, s0, r0 int) int {
 		if len(dst)-d < nl+16 {
 			full, dst, d = dst, make([]byte, nl+16), 0
 		}
-		d += ultraEmitOp(dst[d:], lits, off, ml, rep)
+		d += ultraEmitOp(dst[d:], lits, off, ml, rep, t5)
 		if full != nil {
 			if fullD+d > limit {
-				return 0
+				return 0, false
 			}
 			copy(full[fullD:], dst[:d])
 			dst, d = full, fullD+d
 		}
-		rep = off
+		if off > 0 {
+			rep = off
+		} else {
+			ents = true
+		}
 		anchor += nl + ml
 		if d > limit {
-			return 0
+			return 0, false
 		}
 	}
 	nl := len(src) - anchor
 	if d+nl+emitLiteralSizeN(nl) > limit {
-		return 0
+		return 0, false
 	}
-	return d + emitLiteral(dst[d:], src[anchor:])
+	return d + emitLiteral(dst[d:], src[anchor:]), ents
 }
 
 // ultraEmitOp emits lits, then a match of ml bytes at off in the encoding that the parser priced, and returns the size.
-func ultraEmitOp(dst, lits []byte, off, ml, rep int) int {
+// A negative off is entry -off-1 of the phrase book. With t5, the block is of type 5.
+func ultraEmitOp(dst, lits []byte, off, ml, rep int, t5 bool) int {
 	nl := len(lits)
 	switch {
+	case off < 0:
+		return emitEntry(dst, lits, -off-1)
+	case off == rep && t5:
+		d := emitLiteral(dst, lits)
+		return d + emitRepeatT5(dst[d:], ml)
 	case off == rep:
 		d := emitLiteral(dst, lits)
 		return d + emitRepeat(dst[d:], ml)

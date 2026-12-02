@@ -624,7 +624,7 @@ func (w *Writer) encodeBlock(dst, uncompressed []byte) int {
 		case LevelBalanced:
 			n = encodeBlockBetter(obuf, uncompressed)
 		case LevelSmallest:
-			n = encodeBlockBest(obuf, uncompressed, nil, nil, 0, 1)
+			n, _ = encodeBlockBest(obuf, uncompressed, nil, nil, 0, 1, nil)
 		case LevelUltra:
 			n = encodeBlockUltra(obuf, uncompressed)
 		default:

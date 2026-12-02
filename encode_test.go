@@ -2453,7 +2453,7 @@ func TestUltraClassicPrices(t *testing.T) {
 						}
 						want = ultraHdr(nl) + nl + ultraClassicCopy(off, ml, nl)
 					}
-					if got := ultraEmitOp(dst, lits[:nl], off, ml, rep); got != want {
+					if got := ultraEmitOp(dst, lits[:nl], off, ml, rep, false); got != want {
 						t.Errorf("%d literals, %d bytes at offset %d, repeat %d: %d bytes, priced %d", nl, ml, off, rep, got, want)
 					}
 				}

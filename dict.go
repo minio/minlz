@@ -74,6 +74,23 @@ type dictPhrases struct {
 	dir *[65536]uint32
 	// count is the number of entries.
 	count int
+
+	// The indexes of the encoders, built at first use.
+	chainOnce, bucketOnce sync.Once
+	chains                *phraseChains
+	buckets               *phraseBuckets
+}
+
+// chainIndex returns the index of Smallest and Ultra.
+func (p *dictPhrases) chainIndex() *phraseChains {
+	p.chainOnce.Do(func() { p.chains = newPhraseChains(p) })
+	return p.chains
+}
+
+// bucketIndex returns the index of the fast levels.
+func (p *dictPhrases) bucketIndex() *phraseBuckets {
+	p.bucketOnce.Do(func() { p.buckets = newPhraseBuckets(p) })
+	return p.buckets
 }
 
 // ParseDict parses a serialized dictionary, and checks all of it.

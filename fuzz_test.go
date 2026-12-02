@@ -23,6 +23,7 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/klauspost/compress/s2"
@@ -697,6 +698,51 @@ func FuzzDecodeMinLZDict(f *testing.F) {
 		ref, refErr := reference.DecodeBlockDict(rd, data)
 		if (refErr == nil) != (wantErr == nil) || !bytes.Equal(ref, want) {
 			t.Fatalf("got %v, reference %v", wantErr, refErr)
+		}
+	})
+}
+
+// FuzzEncodeDictPhrases encodes blocks with dictionaries that have a phrase book, at every MinLZ level with any table setup
+// and probes, and decodes them. The entries are book cut at its zero bytes.
+func FuzzEncodeDictPhrases(f *testing.F) {
+	content := testDictRecords(1, 4<<10)
+	book := []byte(strings.Join(testDictRecordEntries(), "\x00"))
+	f.Add(content, book, testDictRecords(2, 2<<10), 3000, uint8(0), uint8(probeSearch|probeMatch))
+	f.Add([]byte{}, book, testDictRecords(3, 1<<10), 0, uint8(1), uint8(probePost))
+	f.Add(content[:20], []byte("abab\x00ab\x00ba\x00\x00b"), bytes.Repeat([]byte("ab"), 100), 19, uint8(3), uint8(7))
+	f.Add(content, []byte{}, content[1000:3000], -1, uint8(2), uint8(probeMatch))
+
+	const maxSize = 64 << 10
+	dstG := fuzzGuard(f, MaxEncodedLen(maxSize))
+	f.Fuzz(func(t *testing.T, content, book, src []byte, repeat int, setup, probes uint8) {
+		if len(content) > MaxDictContentSize || len(src) > maxSize || len(book) > 1<<20 {
+			return
+		}
+		var entries []string
+		for e := range bytes.SplitSeq(book, []byte{0}) {
+			if len(entries) == 65535 {
+				break
+			}
+			entries = append(entries, string(e[:min(len(e), dictMaxEntry)]))
+		}
+		// Negative positions are none.
+		d := testPhraseDict(t, content, repeat%(len(content)+1)-1, entries)
+		defer func(s int, p [LevelBalanced + 2]uint8) { dictSetup, dictProbes = s, p }(dictSetup, dictProbes)
+		dictSetup = int(setup % 4)
+		for i := range dictProbes {
+			dictProbes[i] = probes & (probeSearch | probePost | probeMatch)
+		}
+		for _, level := range testDictLevels {
+			// With -race, Ultra pools drop their tables.
+			if level == LevelUltra && race.Enabled {
+				continue
+			}
+			// Writes past MaxEncodedLen fault.
+			b, err := d.Encode(dstG.Slice(MaxEncodedLen(len(src)), true), src, level)
+			if err != nil {
+				t.Fatal(err)
+			}
+			testPhraseCheck(t, d, src, b, level)
 		}
 	})
 }

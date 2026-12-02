@@ -154,7 +154,7 @@ func Encode(dst, src []byte, level int) ([]byte, error) {
 	case LevelBalanced:
 		n = encodeBlockBetter(dst[d:], src)
 	case LevelSmallest:
-		n = encodeBlockBest(dst[d:], src, nil, nil, 0, 1)
+		n, _ = encodeBlockBest(dst[d:], src, nil, nil, 0, 1, nil)
 	case LevelUltra:
 		n = encodeBlockUltra(dst[d:], src)
 	case LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD,
@@ -259,7 +259,7 @@ func TryEncode(dst, src []byte, level int) []byte {
 	case LevelBalanced:
 		n = encodeBlockBetter(dst[d:], src)
 	case LevelSmallest:
-		n = encodeBlockBest(dst[d:], src, nil, nil, 0, 1)
+		n, _ = encodeBlockBest(dst[d:], src, nil, nil, 0, 1, nil)
 	case LevelUltra:
 		n = encodeBlockUltra(dst[d:], src)
 	case LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD,
@@ -411,14 +411,17 @@ func emitLiteralSizeN(n int) int {
 const dictSmallBlock = 256
 
 // encodeMinLZ encodes src as a MinLZ block with the dictionary, at a MinLZ level.
-// Blocks are encoded after the content, as type 3, and stored as type 0 when that isn't smaller.
+// Blocks are encoded after the content, as type 5 at levels that take entries of the phrase book,
+// otherwise as type 3. A block of type 5 without entries is one of type 3, and without content one of type 0.
+// Blocks are stored as type 0 when that isn't smaller.
 func (d *Dict) encodeMinLZ(dst, src []byte, level int) ([]byte, error) {
 	n, s0 := len(src), len(d.content)
 	if s0+n > MaxBlockSize {
 		return nil, ErrTooLarge
 	}
-	// Without content, a block of type 3 would decode as one of type 0.
-	if s0 == 0 || n < minNonLiteralBlockSize {
+	phrases := d.usesPhrases(level)
+	// Without content or entries, a block of type 3 would decode as one of type 0.
+	if s0 == 0 && !phrases || n < minNonLiteralBlockSize {
 		return Encode(dst, src, level)
 	}
 	e := d.encoder()
@@ -443,27 +446,39 @@ func (d *Dict) encodeMinLZ(dst, src []byte, level int) ([]byte, error) {
 	}
 	out = out[:min(cap(out), n+5)]
 	var m int
-	switch level {
-	case LevelSuperFast:
+	ents := false
+	switch {
+	case phrases && level <= LevelBalanced:
+		m, ents = d.encodePhrasesGo(out[5:], buf, level)
+	case level == LevelSuperFast:
 		m = d.encodeBlockFast(out[5:], buf)
-	case LevelFastest:
+	case level == LevelFastest:
 		m = d.encodeBlock(out[5:], buf)
-	case LevelBalanced:
+	case level == LevelBalanced:
 		m = d.encodeBlockBetter(out[5:], buf)
-	case LevelSmallest:
-		m = d.encodeBlockBest(out[5:], buf)
-	case LevelUltra:
-		m = d.encodeBlockUltra(out[5:], buf)
+	case level == LevelSmallest:
+		m, ents = d.encodeBlockBest(out[5:], buf)
+	case level == LevelUltra:
+		m, ents = d.encodeBlockUltra(out[5:], buf)
 	}
 	if m == 0 || 5+m >= n+2 {
 		return encodeUncompressed(dst[:0], src), nil
 	}
 	out[0] = 0
-	binary.PutUvarint(out[1:], minLZDictBlockType<<24|uint64(n))
-	if small {
-		return append(dst[:0], out[:5+m]...), nil
+	h := 5
+	switch {
+	case ents:
+		binary.PutUvarint(out[1:], minLZPhraseBlockType<<24|uint64(n))
+	case s0 > 0:
+		binary.PutUvarint(out[1:], minLZDictBlockType<<24|uint64(n))
+	default:
+		h = 1 + binary.PutUvarint(out[1:], uint64(n))
+		copy(out[h:], out[5:5+m])
 	}
-	return out[:5+m], nil
+	if small {
+		return append(dst[:0], out[:h+m]...), nil
+	}
+	return out[:h+m], nil
 }
 
 // dictBuf is a buffer of encodeMinLZ: the content and a block, and room to encode a small block.
