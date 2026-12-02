@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"hash/crc32"
 	"io"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"testing"
@@ -321,6 +322,95 @@ func FuzzDecodeSIMD(f *testing.F) {
 				t.Fatal("reference mismatch")
 			}
 		})
+	})
+}
+
+// FuzzDecodeSIMDDict decodes SIMD blocks of type 2, or of type 4 if typ is odd, with the dictionary dict, whose ID it sets.
+// body is the block from its flags byte. The decoded size is len(body) plus the 64 bytes the format requires, plus extra.
+// Every decoder must give the same result, whatever dst held before: each decoder gets another fill.
+func FuzzDecodeSIMDDict(f *testing.F) {
+	rng := rand.New(rand.NewSource(1))
+	b := newSIMDTestBuilder(f)
+	entries := testDictEntries(rng, 50)
+	add := func(d *Dict, block []byte) {
+		v, n := binary.Uvarint(block[1:])
+		body := block[1+n:]
+		f.Add(d.Bytes(), uint8(v>>26), uint32(int(v&(1<<24-1))-len(body)-4-simdMinSaving), body)
+	}
+	for _, size := range []int{0, 1, 32, 300, 4000} {
+		d, td := testSIMDDict(f, testDictContent(rng, size), size/2-1, testFullTables(), entries)
+		for _, typ := range []int{simdDictBlockType, simdPhraseBlockType} {
+			ops, lits := simdTestOps(rng, 1+rng.Intn(300), "aaabbcdef\x00\xff", 288, 1<<rng.Intn(14))
+			for j := range ops {
+				if typ == simdPhraseBlockType && rng.Intn(3) == 0 {
+					ops[j].ent = 1 + rng.Intn(len(entries)+5)
+				}
+			}
+			testDictFixOps(ops, size, td.rep, entries)
+			tb := simdTestBlock{ops: ops, lits: lits, chunk: 1 + rng.Intn(100), litBlock: 1 + rng.Intn(500), dict: td, typ: typ,
+				modes: []int{4, simdCodeLens, 5, simdCurrent, simdClassLens, 7}, litModes: []int{5, simdCodeLens, simdDeltaLens, 7, simdCurrent},
+				delta: rng.Uint64(), flat: rng.Uint64()}
+			tb.chunk = max(tb.chunk, len(ops)/100+1)
+			e, _ := simdTestPad(b, &tb)
+			add(d, e.bytes())
+		}
+		for _, level := range []int{LevelFastestSIMD, LevelSmallestSIMD} {
+			if block, _ := d.encodeSIMD(nil, testDictContent(rng, 3000), level); block[1] != 0 {
+				add(d, block)
+			}
+		}
+	}
+	// Larger blocks only cost memory: every check is per chunk or per literal block.
+	const maxN = 1 << 20
+	srcG, dstG := fuzzGuard(f, maxN+binary.MaxVarintLen64+1), fuzzGuard(f, MaxDictContentSize+maxN)
+	f.Fuzz(func(t *testing.T, dict []byte, typ uint8, extra uint32, body []byte) {
+		// Mutations would almost never pass the ID check, which TestParseDictInvalid covers.
+		if len(dict) >= dictIDSize {
+			binary.LittleEndian.PutUint64(dict, xxh3.Hash(dict[dictIDSize:]))
+		}
+		n := len(body) + 4 + simdMinSaving + int(extra)
+		if len(body) == 0 || n > maxN {
+			return
+		}
+		d, err := ParseDict(dict)
+		if err != nil {
+			return
+		}
+		hdr := binary.AppendUvarint([]byte{0}, uint64(simdDictBlockType+2*int(typ&1))<<24|uint64(n))
+		src := srcG.Slice(len(hdr)+len(body), true)
+		copy(src[copy(src, hdr):], body)
+		// Against the guard page after dst, writes past it fault. Against the one before, offsets reaching before the content fault.
+		cl := len(d.content)
+		dst := dstG.Slice(cl+n, len(body)&1 == 0)
+		var want []byte
+		var wantErr error
+		tier := 0
+		simdTiers(t, func(t *testing.T) {
+			tier++
+			fill := 0xfe ^ byte(extra) ^ byte(tier*0x35)
+			for i := range dst {
+				dst[i] = fill
+			}
+			got, err := d.Decode(dst[:0], src)
+			// Blocks with bad headers fail before the content is copied.
+			if !bytes.Equal(dst[:cl], d.content) && (err == nil || bytes.Count(dst[:cl], []byte{fill}) != cl) {
+				t.Fatal("content changed")
+			}
+			if err == nil && len(got) != n {
+				t.Fatal("output size", len(got))
+			}
+			if tier == 1 {
+				want, wantErr = bytes.Clone(got), err
+				return
+			}
+			if (err == nil) != (wantErr == nil) || !bytes.Equal(got, want) {
+				t.Fatalf("err: %v, first decoder: %v, outputs equal: %v", err, wantErr, bytes.Equal(got, want))
+			}
+		})
+		if wantErr != nil {
+			want = nil
+		}
+		testDictReference(t, d, src, want)
 	})
 }
 
