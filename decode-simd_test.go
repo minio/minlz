@@ -1246,7 +1246,11 @@ func testSIMDExecEntRandom(t *testing.T) {
 	lits := make([]byte, 200*simdMaxLong+simdPad)
 	pad := func(b []byte) []byte { return append(b, make([]byte, simdPad)...) }
 	cases, ran := 6000, 0
-	if testing.Short() {
+	switch {
+	case race.Enabled:
+		// The race detector doesn't see the assembly loops.
+		cases = 500
+	case testing.Short():
 		cases = 3000
 	}
 	for i := range cases {
