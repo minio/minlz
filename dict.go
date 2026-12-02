@@ -55,6 +55,8 @@ type Dict struct {
 	repeat int
 	// tables holds the dictionary tables after their size, or nil without tables.
 	tables []byte
+	// tabs holds the dictionary tables as built from tables, or nil without tables.
+	tabs *dictTables
 	// phrases is the decoded phrase book, or nil without one.
 	phrases *dictPhrases
 }
@@ -190,7 +192,8 @@ func (d *Dict) Decode(dst, src []byte) ([]byte, error) {
 	case err != nil:
 		return nil, err
 	case typ == simdDictBlockType || typ == simdPhraseBlockType:
-		return d.decodeSIMD(dst, block, size, typ == simdPhraseBlockType)
+		// The 64 byte rule counts the header varint.
+		return d.decodeSIMD(dst, src[1:], size, typ == simdPhraseBlockType)
 	case typ == minLZDictBlockType || typ == minLZPhraseBlockType:
 		return d.decodeMinLZ(dst, block, size, typ == minLZPhraseBlockType)
 	}
@@ -279,8 +282,8 @@ func parseDictPhrases(b []byte) (*dictPhrases, error) {
 	return &p, nil
 }
 
-// checkTables checks the dictionary tables (SPEC_DICT.md 1.3).
-func (d *Dict) checkTables() error {
-	// TODO: dictionary tables are checked and built with the SIMD decoder for types 2 and 4.
-	return ErrUnsupported
+// checkTables checks the dictionary tables (SPEC_DICT.md 1.3), and builds them.
+func (d *Dict) checkTables() (err error) {
+	d.tabs, err = parseDictTables(d.tables)
+	return err
 }
