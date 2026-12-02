@@ -442,6 +442,31 @@ func TestIndexAddOrder(t *testing.T) {
 	}
 }
 
+// TestCloseIndexReuse checks that the index CloseIndex returns stays intact when the writer writes the next stream.
+func TestCloseIndexReuse(t *testing.T) {
+	for _, c := range []int{1, 4} {
+		w := NewWriter(io.Discard, WriterBlockSize(64<<10), WriterConcurrency(c), WriterPadding(1000))
+		if _, err := w.Write(simdTestData(300 << 10)); err != nil {
+			t.Fatal(err)
+		}
+		index, err := w.CloseIndex()
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := bytes.Clone(index)
+		w.Reset(io.Discard)
+		if _, err := w.Write(bytes.Repeat([]byte{0xff}, 10<<10)); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(index, want) {
+			t.Errorf("concurrency %d: index changed by the next stream", c)
+		}
+	}
+}
+
 func TestWriterPadding(t *testing.T) {
 	n := 100
 	if testing.Short() {

@@ -1164,7 +1164,8 @@ func (w *Writer) closeIndex(idx bool) ([]byte, error) {
 			if w.pad <= 1 {
 				compSize = w.written
 			}
-			index = w.index.appendTo(w.ibuf[:0], w.uncompWritten, compSize)
+			// The index is returned, so it must not share a buffer with later writes.
+			index = w.index.appendTo(nil, w.uncompWritten, compSize)
 			// Count as written for padding.
 			if w.appendIndex {
 				w.written += int64(len(index))
@@ -1172,14 +1173,8 @@ func (w *Writer) closeIndex(idx bool) ([]byte, error) {
 		}
 		// Add padding.
 		if w.pad > 1 {
-			tmp := w.ibuf[:0]
-			if len(index) > 0 {
-				// Allocate another buffer.
-				tmp = w.buffers.Get().([]byte)[:0]
-				defer w.buffers.Put(tmp)
-			}
 			add := calcSkippableFrame(w.written, int64(w.pad))
-			frame, err := skippableFrame(tmp, add, w.randSrc)
+			frame, err := skippableFrame(w.ibuf[:0], add, w.randSrc)
 			if err = w.err(err); err != nil {
 				return nil, err
 			}
