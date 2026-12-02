@@ -134,6 +134,14 @@ func (d *Dict) ID() uint64 {
 	return d.id
 }
 
+// Entries returns the entries of the phrase book, which must not be modified, or nil without one (SPEC_DICT.md 1.4).
+func (d *Dict) Entries() [][]byte {
+	if !d.phrases {
+		return nil
+	}
+	return d.entries
+}
+
 // parseTables reads the dictionary tables section b, after its size (SPEC_DICT.md 1.3).
 func parseTables(b []byte) (tables [streamLiterals + 1][]*pivcoTable, err error) {
 	if len(b) < len(tableStreams) {
@@ -257,6 +265,18 @@ type DictWalker struct {
 	// Entry gets each entry operation of a block of type 4 or 5: its position and entry number,
 	// which copies nothing if it is not below the count of the phrase book (SPEC_DICT.md 1.4).
 	Entry func(pos, num int)
+	// SIMD, if set, gets the contents of SIMD blocks, of types 1, 2 and 4, as from WalkSIMDBlock.
+	// Its modes are those of the records, so in types 2 and 4 they may select dictionary tables (SPEC_DICT.md 2.3).
+	// Its Op is not called for entry operations.
+	SIMD *SIMDWalker
+}
+
+// simd returns the walker of the contents of SIMD blocks.
+func (w *DictWalker) simd() *SIMDWalker {
+	if w != nil && w.SIMD != nil {
+		return w.SIMD
+	}
+	return &SIMDWalker{}
 }
 
 func (w *DictWalker) literals(pos, n int) {
@@ -284,7 +304,7 @@ func WalkBlockDict(d *Dict, src []byte, w *DictWalker) ([]byte, error) {
 	case !ok || typ == 0:
 		return decodeBlock(src, w)
 	case typ == 1:
-		return decodeSIMDBlock(src, false, &SIMDWalker{}, w, nil)
+		return decodeSIMDBlock(src, false, w.simd(), w, nil)
 	case typ > 5:
 		return nil, fmt.Errorf("reserved block type %d", typ)
 	case d == nil:
@@ -296,7 +316,7 @@ func WalkBlockDict(d *Dict, src []byte, w *DictWalker) ([]byte, error) {
 	case len(d.content)+size > maxBlockSize:
 		return nil, fmt.Errorf("content of %d bytes plus decoded size %d above 8 MiB", len(d.content), size)
 	case typ == 2 || typ == 4:
-		return decodeSIMDBlock(src, false, &SIMDWalker{}, w, d)
+		return decodeSIMDBlock(src, false, w.simd(), w, d)
 	case size < len(rest):
 		return nil, fmt.Errorf("block of %d bytes larger than its decoded size %d", len(rest), size)
 	}

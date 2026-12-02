@@ -30,6 +30,7 @@ import (
 
 	"github.com/klauspost/compress/zip"
 	"github.com/minio/minlz/internal/race"
+	"github.com/minio/minlz/internal/reference"
 	"github.com/zeebo/xxh3"
 )
 
@@ -439,57 +440,103 @@ func TestIndexAddOrder(t *testing.T) {
 			t.Errorf("add(%d, %d): got error %v, want %q", s.c, s.u, err, s.err)
 		}
 	}
-	if want := []OffsetPair{{200, 0, 0}, {1000, 2 << 20, 0}}; !slices.Equal(i.Offsets, want) {
+	if want := []OffsetPair{{200, 0}, {1000, 2 << 20}}; !slices.Equal(i.Offsets, want) {
 		t.Errorf("got offsets %v, want %v", i.Offsets, want)
 	}
 }
 
-// TestIndexDicts checks that indexes with dictionaries are stored in chunk 0x41, and load as they were.
-func TestIndexDicts(t *testing.T) {
-	var i Index
-	i.reset(1 << 20)
-	i.Dicts = []IndexDict{{ID: 0x0123456789abcdef, Offset: 11}, {ID: 2, Offset: 0}}
-	for k, d := range []int{1, 1, 0, 2, 1} {
-		i.addDict = d
-		if err := i.add(int64(k)*1000+100, int64(k)<<20); err != nil {
-			t.Fatal(err)
-		}
+// testStreamInfo returns a listed stream at off with the info and extension bytes id, which it doesn't check,
+// and if the second byte of id has the dictionary flag, the dictionary ID and size.
+func testStreamInfo(off int64, id string, dictID uint64, size int) StreamInfo {
+	s, _ := newStreamInfo(off, []byte(id))
+	s.id, s.HasDict = id, len(id) > 1 && id[1]&streamFlagDict != 0
+	if s.HasDict {
+		s.DictID, s.DictSize = dictID, size
 	}
-	b := i.appendTo(nil, 5<<20, -1)
+	return s
+}
+
+// testIndexBytes returns the 0x41 index of the streams ss with entries at the compressed offsets cs,
+// and the compressed size csize.
+func testIndexBytes(csize int64, ss []StreamInfo, cs ...int64) []byte {
+	i := Index{Streams: ss, listStreams: true, estBlockUncomp: 1 << 20}
+	for k, c := range cs {
+		i.Offsets = append(i.Offsets, OffsetPair{c, int64(k) << 20})
+	}
+	return i.appendTo(nil, int64(len(cs))<<20, csize)
+}
+
+// TestIndexStreams checks that indexes that list streams are stored in chunk 0x41 and load as they were,
+// and that Load rejects each case of SPEC_DICT.md A.3 for indexes, as the reference does.
+func TestIndexStreams(t *testing.T) {
+	// Streams at 0, 200 and 900: with a 0x21 chunk of 50 bytes, without a dictionary, and with a 0x22 chunk,
+	// SIMD blocks and bits 4-5 set. Their identifiers and dictionary chunks end at 61, 210 and 923.
+	ss := []StreamInfo{
+		testStreamInfo(0, "\x86\x01", 0x0123456789abcdef, 50),
+		testStreamInfo(200, "\x46", 0, 0),
+		testStreamInfo(900, "\xf6\x01", 1<<64-1, 0),
+	}
+	b := testIndexBytes(-1, ss, 0, 61, 210, 500, 923)
 	if b[0] != chunkTypeIndexDict || string(b[4:4+len(IndexDictHeader)]) != IndexDictHeader || !bytes.HasSuffix(b, []byte(IndexDictTrailer)) {
 		t.Fatalf("chunk %x", b[:10])
 	}
-	// A reused index gets the dictionaries of the index it loads, also none.
-	got := Index{Dicts: []IndexDict{{ID: 9}}}
+	// A reused index gets the streams of the index it loads, also none.
+	got := Index{Streams: []StreamInfo{{Offset: 9}}}
 	if rest, err := got.Load(b); err != nil || len(rest) != 0 {
 		t.Fatal(err, len(rest))
 	}
-	if !slices.Equal(got.Dicts, i.Dicts) || !slices.Equal(got.Offsets, i.Offsets) || got.Offsets[3].Dict != 2 {
-		t.Fatalf("got %+v %+v, want %+v %+v", got.Dicts, got.Offsets, i.Dicts, i.Offsets)
+	if !slices.Equal(got.Streams, ss) || len(got.Offsets) != 5 {
+		t.Fatalf("streams %+v, want %+v", got.Streams, ss)
+	}
+	if s := got.Streams[2]; s.MaxBlockSize != 64<<10 || !s.SIMD || !s.HasDict || s.DictID != 1<<64-1 || s.DictSize != 0 {
+		t.Fatalf("stream %+v", s)
+	}
+	if again := got.appendTo(nil, got.TotalUncompressed, got.TotalCompressed); !bytes.Equal(again, b) {
+		t.Fatal("index changed in a round trip")
+	}
+	for off, k := range map[int64]int{0: 0, 1<<20 - 1: 0, 1 << 20: 0, 2 << 20: 1, 3<<20 + 5: 1, 4<<20 + 7: 2} {
+		if e, err := got.FindEntry(off); err != nil || e.Stream != &got.Streams[k] || e.UncompressedOffset != off>>20<<20 {
+			t.Errorf("FindEntry(%d): %+v, %v; want stream %d", off, e, err, k)
+		}
 	}
 	var loaded Index
-	if err := loaded.LoadStream(bytes.NewReader(append([]byte("a stream"), b...))); err != nil || !slices.Equal(loaded.Offsets, i.Offsets) {
+	if err := loaded.LoadStream(bytes.NewReader(append([]byte("a stream"), b...))); err != nil || !slices.Equal(loaded.Streams, ss) {
 		t.Fatal("LoadStream:", err)
 	}
-	if !bytes.Contains(got.JSON(), []byte(`"id": "0123456789abcdef"`)) {
-		t.Errorf("JSON: %s", got.JSON())
+	if j := got.JSON(); !bytes.Contains(j, []byte(`"dict_id": "0123-4567-89ab-cdef"`)) || !bytes.Contains(j, []byte(`"dict_size": 50`)) {
+		t.Errorf("JSON: %s", j)
 	}
-	if slim := RemoveIndexHeaders(b); slim == nil || !bytes.Equal(RestoreIndexHeaders(slim), b) {
-		t.Error("RemoveIndexHeaders and RestoreIndexHeaders of a 0x41 index")
+	for _, x := range [][]byte{b, testIndexBytes(-1, nil)} {
+		if slim := RemoveIndexHeaders(x); slim == nil || !bytes.Equal(RestoreIndexHeaders(slim), x) {
+			t.Errorf("RemoveIndexHeaders and RestoreIndexHeaders of a 0x41 index with %d bytes", len(x))
+		}
 	}
-	dicts := i.Dicts
-	i.Dicts = nil
-	plain := i.appendTo(nil, 5<<20, -1)
-	if _, err := got.Load(plain); err != nil || plain[0] != chunkTypeIndex || len(got.Dicts) != 0 || got.Offsets[3].Dict != 0 {
-		t.Fatal("0x40 after 0x41:", err, got.Dicts, got.Offsets)
+	plain := Index{Offsets: got.Offsets, estBlockUncomp: 1 << 20}
+	pb := plain.appendTo(nil, 5<<20, -1)
+	if _, err := got.Load(pb); err != nil || pb[0] != chunkTypeIndex || len(got.Streams) != 0 || got.listStreams {
+		t.Fatal("0x40 after 0x41:", err, got.Streams)
+	}
+	if e, err := got.FindEntry(3 << 20); err != nil || e.Stream != nil || e.CompressedOffset != 500 {
+		t.Fatalf("FindEntry in a 0x40 index: %+v, %v", e, err)
 	}
 
-	// Indexes with the fields that 0x41 adds replaced: the count of dictionaries, the dictionaries and the entry numbers.
-	start := len(plain) - 4 - len(IndexTrailer)
-	with := func(fields ...[]byte) []byte {
-		x := slices.Concat(append([][]byte{b[:start]}, fields...)...)
-		x = binary.LittleEndian.AppendUint32(x, uint32(len(x)+4+len(IndexDictTrailer)))
-		x = append(x, IndexDictTrailer...)
+	with := func(k int, f func(*StreamInfo)) []StreamInfo {
+		s := slices.Clone(ss)
+		f(&s[k])
+		return s
+	}
+	many := func(n int) []StreamInfo {
+		s := make([]StreamInfo, n)
+		for k := range s {
+			s[k] = testStreamInfo(int64(k)*20, "\x06", 0, 0)
+		}
+		return s
+	}
+	// raw returns a 0x41 index without entries whose streams are ext, which ends there.
+	raw := func(ext ...byte) []byte {
+		b := testIndexBytes(-1, nil)
+		start := len(b) - 4 - len(IndexDictTrailer) - 1
+		x := append(b[:start:start], ext...)
 		n := len(x) - 4
 		x[1], x[2], x[3] = byte(n), byte(n>>8), byte(n>>16)
 		return x
@@ -500,23 +547,73 @@ func TestIndexDicts(t *testing.T) {
 		}
 		return x
 	}
-	id := binary.LittleEndian.AppendUint64(nil, dicts[0].ID)
-	if _, err := got.Load(with(v(1), id, v(11, 1, 1, 0, 1, 1))); err != nil || len(got.Dicts) != 1 || got.Dicts[0] != dicts[0] {
-		t.Fatal("one dictionary:", err, got.Dicts)
-	}
-	for name, x := range map[string][]byte{
-		"too many dictionaries": with(v(maxIndexDicts + 1)),
-		"negative count":        with(v(-1)),
-		"count past the end":    with(v(100)),
-		"negative offset":       with(v(1), id, v(-1, 1, 1, 1, 1, 1)),
-		"number too high":       with(v(1), id, v(0, 1, 2, 1, 1, 1)),
-		"negative number":       with(v(1), id, v(0, 1, -1, 1, 1, 1)),
-		"numbers missing":       with(v(1), id, v(0, 1)),
+	oneDict := []StreamInfo{testStreamInfo(0, "\x86\x01", 7, 4+MaxUserChunkSize)}
+	for _, tc := range []struct {
+		name string
+		b    []byte
+		err  error
+	}{
+		{"compressed size above the last offset", testIndexBytes(901, ss, 0, 61, 210, 500, 923), nil},
+		{"no streams and no entries", testIndexBytes(-1, nil), nil},
+		{"one ID in a 0x21 and a 0x22 chunk", testIndexBytes(-1, with(2, func(s *StreamInfo) { s.DictID = ss[0].DictID }), 61, 923), nil},
+		{"one ID in two 0x21 chunks", testIndexBytes(-1, with(2, func(s *StreamInfo) { s.DictID, s.DictSize = ss[0].DictID, 50 }), 61, 961), nil},
+		{"size 14", testIndexBytes(-1, with(0, func(s *StreamInfo) { s.DictSize = 14 }), 25), nil},
+		{"the largest size", testIndexBytes(-1, oneDict), nil},
+		{"a start that ends at the next stream", testIndexBytes(-1, with(0, func(s *StreamInfo) { s.DictSize = 189 }), 0, 200), nil},
+		{"131072 streams", testIndexBytes(-1, many(131072)), nil},
+		{"0x41 with the header of 0x40", append([]byte{chunkTypeIndexDict}, pb[1:]...), ErrUnsupported},
+		{"0x41 with the trailer of 0x40", append(slices.Clone(b[:len(b)-6]), IndexTrailer...), ErrCorrupt},
+		{"131073 streams", testIndexBytes(-1, many(131073)), ErrCorrupt},
+		{"-1 streams", raw(v(-1)...), ErrCorrupt},
+		{"number of streams above 64 bits", raw(append(bytes.Repeat([]byte{0xff}, 9), 2)...), ErrCorrupt},
+		{"no number of streams", raw(), ErrCorrupt},
+		{"more streams than bytes", raw(v(3, 0, 6, 20)...), ErrCorrupt},
+		{"position missing", raw(v(1)...), ErrCorrupt},
+		{"identifier missing", raw(v(1, 0)...), ErrCorrupt},
+		{"extension byte missing", raw(append(v(1, 0), 0x86)...), ErrCorrupt},
+		{"ID cut short", raw(append(v(1, 0), 0x86, 1, 2, 3)...), ErrCorrupt},
+		{"size missing", raw(slices.Concat(v(1, 0), []byte{0x86, 1}, make([]byte, 8))...), ErrCorrupt},
+		{"trailer missing", raw(appendStreams(ss)...), io.ErrUnexpectedEOF},
+		{"negative position", testIndexBytes(-1, with(0, func(s *StreamInfo) { s.Offset = -1 })), ErrCorrupt},
+		{"equal positions", testIndexBytes(-1, with(1, func(s *StreamInfo) { s.Offset = 900 })), ErrCorrupt},
+		{"positions down", testIndexBytes(-1, with(2, func(s *StreamInfo) { s.Offset = 100 })), ErrCorrupt},
+		{"position at the compressed size", testIndexBytes(900, ss), ErrCorrupt},
+		{"0x21 chunk past the next stream", testIndexBytes(-1, with(0, func(s *StreamInfo) { s.DictSize = 190 })), ErrCorrupt},
+		{"identifier past the next stream", testIndexBytes(-1, with(2, func(s *StreamInfo) { s.Offset = 205 })), ErrCorrupt},
+		{"block size 14", testIndexBytes(-1, with(1, func(s *StreamInfo) { s.id = "\x0e" })), ErrCorrupt},
+		{"extension byte without flags", testIndexBytes(-1, with(1, func(s *StreamInfo) { s.id = "\x86\x00" })), ErrCorrupt},
+		{"reserved flag", testIndexBytes(-1, with(0, func(s *StreamInfo) { s.id = "\x86\x03" })), ErrUnsupported},
+		{"flag in extension byte 2", testIndexBytes(-1, with(0, func(s *StreamInfo) { s.id = "\x86\x81\x01" })), ErrUnsupported},
+		{"identifier above 16 bytes", testIndexBytes(-1, with(0, func(s *StreamInfo) { s.id = "\x86\x81" + strings.Repeat("\x80", 9) + "\x01" })), ErrUnsupported},
+		{"size 13", testIndexBytes(-1, with(0, func(s *StreamInfo) { s.DictSize = 13 })), ErrCorrupt},
+		{"size 1", testIndexBytes(-1, with(0, func(s *StreamInfo) { s.DictSize = 1 })), ErrCorrupt},
+		{"negative size", testIndexBytes(-1, with(0, func(s *StreamInfo) { s.DictSize = -1 })), ErrCorrupt},
+		{"size above the chunk limit", testIndexBytes(-1, []StreamInfo{testStreamInfo(0, "\x86\x01", 7, 4+MaxUserChunkSize+1)}), ErrCorrupt},
+		{"one ID with two sizes", testIndexBytes(-1, with(2, func(s *StreamInfo) { s.DictID, s.DictSize = ss[0].DictID, 51 })), ErrCorrupt},
+		{"entry before the first stream", testIndexBytes(-1, with(0, func(s *StreamInfo) { s.Offset = 10 }), 5), ErrCorrupt},
+		{"stored entry at 0 without a stream there", testIndexBytes(-1, ss[1:], 0), ErrCorrupt},
+		{"entry in an identifier", testIndexBytes(-1, ss, 1), ErrCorrupt},
+		{"entry at a 0x21 chunk", testIndexBytes(-1, ss, 11), ErrCorrupt},
+		{"entry at the end of a 0x21 chunk", testIndexBytes(-1, ss, 60), ErrCorrupt},
+		{"entry at the end of an identifier", testIndexBytes(-1, ss, 209), ErrCorrupt},
+		{"entry at a 0x22 chunk", testIndexBytes(-1, ss, 911), ErrCorrupt},
+		{"entry at the end of a 0x22 chunk", testIndexBytes(-1, ss, 922), ErrCorrupt},
 	} {
-		if _, err := got.Load(x); err == nil {
-			t.Errorf("%s: no error", name)
+		var i Index
+		if _, err := i.Load(tc.b); err != tc.err {
+			t.Errorf("%s: %v, want %v", tc.name, err, tc.err)
+		}
+		if _, err := reference.LoadIndex(tc.b); (err == nil) != (tc.err == nil) {
+			t.Errorf("%s: reference: %v", tc.name, err)
 		}
 	}
+}
+
+// appendStreams returns the streams ss as a 0x41 index stores them.
+func appendStreams(ss []StreamInfo) []byte {
+	b := testIndexBytes(-1, ss)
+	n := len(testIndexBytes(-1, nil)) - 4 - len(IndexDictTrailer) - 1
+	return b[n : len(b)-4-len(IndexDictTrailer)]
 }
 
 // TestCloseIndexReuse checks that the index CloseIndex returns stays intact when the writer writes the next stream.
