@@ -36,6 +36,21 @@ func minLZDecode(dst, src []byte) int {
 	return decodeBlockAsm(dst, src)
 }
 
+// minLZDecodeDict is minLZDecodeDictGo in assembly.
+func minLZDecodeDict(dst, src []byte, d0, offset int, cont []byte, ph *dictPhrases) int {
+	race.ReadSlice(src)
+	race.WriteSlice(dst)
+	switch {
+	case cont == nil && ph == nil:
+		return decodeBlockDictAsm(dst, src, d0, offset)
+	case cont == nil:
+		return decodeBlockDictBookAsm(dst, src, d0, offset, &ph.buf[0], ph.dir)
+	case ph == nil:
+		return decodeBlockRelocAsm(dst, src, cont, offset)
+	}
+	return decodeBlockRelocBookAsm(dst, src, cont, offset, &ph.buf[0], ph.dir)
+}
+
 // simdEscKernel overrides simdManyEsc in tests: 1 never, 2 always.
 var simdEscKernel int
 

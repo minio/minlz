@@ -25,6 +25,11 @@ func minLZDecode(dst, src []byte) int {
 	return minLZDecodeGo(dst, src)
 }
 
+// minLZDecodeDict decodes a block that uses a dictionary. See minLZDecodeDictGo.
+func minLZDecodeDict(dst, src []byte, d0, offset int, cont []byte, ph *dictPhrases) int {
+	return minLZDecodeDictGo(dst, src, d0, offset, cont, ph)
+}
+
 // simdExec runs the first n operations of c. See simdExecGo.
 func simdExec(dst, lits []byte, c *simdChunk, n int, st *[4]int) {
 	simdExecGo(dst, lits, c, n, st)

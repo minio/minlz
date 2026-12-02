@@ -123,7 +123,11 @@ func main() {
 		// decode loop, so the memmove width is the only option it reads.
 		o.wideMove = true
 	}
-	o.genDecodeBlockAsm("decodeBlockAsm")
+	o.genDecodeBlockAsm("decodeBlockAsm", nil)
+	o.genDecodeBlockAsm("decodeBlockDictAsm", &decDict{})
+	o.genDecodeBlockAsm("decodeBlockDictBookAsm", &decDict{book: true})
+	o.genDecodeBlockAsm("decodeBlockRelocAsm", &decDict{reloc: true})
+	o.genDecodeBlockAsm("decodeBlockRelocBookAsm", &decDict{reloc: true, book: true})
 	if !*genArm64 {
 		// The SIMD block loops need AVX2.
 		genSIMD()
@@ -136,7 +140,7 @@ func main() {
 		o.inputMargin = 16
 		o.outputMargin = 20
 		o.ignoreMargins = true
-		o.genDecodeBlockAsm("decodeBlockAsmMargins")
+		o.genDecodeBlockAsm("decodeBlockAsmMargins", nil)
 		o.ignoreMargins = false
 	}
 
@@ -3488,42 +3492,101 @@ func (o options) matchLenAVX2(name string, a, b, len reg.GPVirtual, cont, end La
 	return
 }
 
-func (o options) genDecodeBlockAsm(name string) {
-	TEXT(name, 0, "func(dst, src []byte) int")
-	Doc(name+" decodes a non-empty src to a guaranteed-large-enough dst.",
-		"It assumes that the varint-encoded length of the decompressed bytes has already been read.", "")
+// decDict selects a decoder of MinLZ blocks that use a dictionary, of type 3, or of type 5 with book (SPEC_DICT.md 2).
+type decDict struct {
+	// book decodes repeat length values 25-28 as entries of the phrase book (SPEC_DICT.md 2.5).
+	book bool
+	// reloc keeps the content in its own buffer and decodes to dst[0:]. Copies that reach before the block read
+	// the content, without a branch, as blocks small enough for this mix copies from the content and the block.
+	reloc bool
+
+	// Frame slots, which the arm64 lowering keeps in registers. The loops have none left on amd64.
+	bookBase, dir      Mem // the phrase book bytes and its directory
+	contLen, contDelta Mem // the length of the content, and its end minus the block start
+	rest               Mem // what is left of a copy from the content into the block
+}
+
+func (o options) genDecodeBlockAsm(name string, dd *decDict) {
+	sig, doc := "func(dst, src []byte) int", []string{name + " decodes a non-empty src to a guaranteed-large-enough dst.",
+		"It assumes that the varint-encoded length of the decompressed bytes has already been read."}
+	if dd != nil {
+		typ, book := "3", ""
+		if dd.book {
+			typ, book = "5", ", book *byte, dir *[65536]uint32"
+		}
+		if dd.reloc {
+			sig = "func(dst, src, cont []byte, offset int" + book + ") int"
+			doc = []string{name + " decodes src, a MinLZ block of type " + typ + " after its header, to dst,",
+				"with the content of the dictionary in cont, which needs 64 readable bytes after it."}
+		} else {
+			sig = "func(dst, src []byte, d0, offset int" + book + ") int"
+			doc = []string{name + " decodes src, a MinLZ block of type " + typ + " after its header, to dst[d0:],",
+				"after the content of the dictionary in dst[:d0]."}
+		}
+		doc = append(doc, "The repeat offset starts at offset.")
+		if dd.book {
+			doc = append(doc, "Entry e of the phrase book is the dir[e]>>24 bytes at book[dir[e]&(1<<24-1)],",
+				"which need 64 readable bytes after them.")
+		}
+	}
+	TEXT(name, 0, sig)
+	Doc(append(doc, "")...)
 	Pragma("noescape")
 	dstBase := Load(Param("dst").Base(), GP64())
 	dstLen := Load(Param("dst").Len(), GP64())
 	srcBase := Load(Param("src").Base(), GP64())
 	srcLen := Load(Param("src").Len(), GP64())
 	dst := GP64()
-	MOVQ(dstBase, dst)
 	dstPos := GP64()
-	XORQ(dstPos, dstPos)
+	if dd == nil || dd.reloc {
+		MOVQ(dstBase, dst)
+		XORQ(dstPos, dstPos)
+	} else {
+		// Positions count from the start of the content, so the offset checks reject copies before it.
+		Load(Param("d0"), dstPos)
+		LEAQ(Mem{Base: dstBase, Index: dstPos, Scale: 1}, dst)
+	}
 
 	src := GP64()
 	MOVQ(srcBase, src)
 
 	offset := GP64()
-	MOVQ(U32(1), offset)
+	if dd == nil {
+		MOVQ(U32(1), offset)
+	} else {
+		Load(Param("offset"), offset)
+	}
 
 	srcEnd, dstEnd := GP64(), GP64()
 	LEAQ(Mem{Base: dstBase, Index: dstLen, Scale: 1, Disp: 0}, dstEnd)
 	LEAQ(Mem{Base: srcBase, Index: srcLen, Scale: 1, Disp: 0}, srcEnd)
 
+	if dd != nil && dd.book {
+		dd.bookBase, dd.dir = AllocLocal(8), AllocLocal(8)
+		MOVQ(Load(Param("book"), GP64()), dd.bookBase)
+		MOVQ(Load(Param("dir"), GP64()), dd.dir)
+	}
+	if dd != nil && dd.reloc {
+		dd.contLen, dd.contDelta, dd.rest = AllocLocal(8), AllocLocal(8), AllocLocal(8)
+		cont, cl := Load(Param("cont").Base(), GP64()), Load(Param("cont").Len(), GP64())
+		MOVQ(cl, dd.contLen)
+		ADDQ(cl, cont)
+		SUBQ(dstBase, cont)
+		MOVQ(cont, dd.contDelta)
+	}
+
 	if o.ignoreMargins {
-		o.genDecodeLoop(name, dstEnd, srcEnd, dst, src, offset, dstPos)
+		o.genDecodeLoop(name, dstEnd, srcEnd, dst, src, offset, dstPos, dd)
 	} else {
 		// Do decode with big margins first.
 		// When done switch to a version with no margins.
 		o.outputMargin = 20
 		o.inputMargin = 20
-		o.genDecodeLoop(name+"_fast", dstEnd, srcEnd, dst, src, offset, dstPos)
+		o.genDecodeLoop(name+"_fast", dstEnd, srcEnd, dst, src, offset, dstPos, dd)
 
 		o.outputMargin = 0
 		o.inputMargin = 0
-		o.genDecodeLoop(name+"_remain", dstEnd, srcEnd, dst, src, offset, dstPos)
+		o.genDecodeLoop(name+"_remain", dstEnd, srcEnd, dst, src, offset, dstPos, dd)
 	}
 
 	// END
@@ -3552,7 +3615,8 @@ func (o options) genDecodeBlockAsm(name string) {
 	RET()
 }
 
-func (o options) genDecodeLoop(name string, dstEnd, srcEnd reg.Register, dst, src, offset, dstPos reg.GPVirtual) {
+func (o options) genDecodeLoop(name string, dstEnd, srcEnd reg.Register, dst, src, offset, dstPos reg.GPVirtual, dd *decDict) {
+	book, reloc := dd != nil && dd.book, dd != nil && dd.reloc
 	var dstLimit, srcLimit Op
 
 	// If we need to reduce GP, this can save up to 2 registers with marginal impact.
@@ -3662,9 +3726,14 @@ func (o options) genDecodeLoop(name string, dstEnd, srcEnd reg.Register, dst, sr
 		PCALIGN(Imm(16))
 		Label(name + "_loop_nofetch")
 	}
+	// Entries can be empty, so blocks of type 5 can go on after the output is full.
+	// Without margins, every operation checks the room it needs.
+	endAtDst := !book || o.outputMargin > 0
 	// Check destination
-	CMPQ(dst, dstLimit)
-	JAE(LabelRef(name + "_end_copy"))
+	if endAtDst {
+		CMPQ(dst, dstLimit)
+		JAE(LabelRef(name + "_end_copy"))
+	}
 
 	Label(name + "_dst_ok")
 	// if input&3 == 0 {literals}
@@ -3734,7 +3803,11 @@ func (o options) genDecodeLoop(name string, dstEnd, srcEnd reg.Register, dst, sr
 
 			// Check if repeat...
 			BTL(U8(0), value.As32())
-			JC(LabelRef(name + "_copy_exec_short"))
+			if book {
+				JC(LabelRef(name + "_repeat"))
+			} else {
+				JC(LabelRef(name + "_copy_exec_short"))
+			}
 
 			testDstRel(length)
 			testSrc(length)
@@ -3742,6 +3815,97 @@ func (o options) genDecodeLoop(name string, dstEnd, srcEnd reg.Register, dst, sr
 			o.inputMargin--
 			o.genMemMoveShort(name+"_lit_0_copy", dst, src, length, LabelRef(name+"_litcopy_done"), 1)
 			o.inputMargin++
+		}
+		if book {
+			// Repeat length values 25-28, so length 26-29, are entries (SPEC_DICT.md 2.5).
+			// They don't change the repeat offset.
+			Label(name + "_repeat")
+			CMPL(length.As32(), U8(26))
+			JB(LabelRef(name + "_copy_exec_short"))
+			e, lits := GP64(), GP64()
+			CMPL(length.As32(), U8(28))
+			JAE(LabelRef(name + "_entry_2"))
+			if o.inputMargin < 2 {
+				INCQ(src)
+				testSrc(nil)
+				MOVBLZX(Mem{Base: src, Disp: -1}, e.As32())
+			} else {
+				MOVBLZX(Mem{Base: src}, e.As32())
+				INCQ(src)
+			}
+			CMPL(length.As32(), U8(27))
+			JEQ(LabelRef(name + "_entry"))
+			MOVL(e.As32(), lits.As32())
+			SHRL(U8(6), lits.As32())
+			ANDL(U8(63), e.As32())
+			JMP(LabelRef(name + "_entry_lits"))
+
+			Label(name + "_entry_2")
+			if o.inputMargin < 3 {
+				ADDQ(U8(2), src)
+				testSrc(nil)
+				MOVWLZX(Mem{Base: src, Disp: -2}, e.As32())
+			} else {
+				MOVWLZX(Mem{Base: src}, e.As32())
+				ADDQ(U8(2), src)
+			}
+			CMPL(length.As32(), U8(29))
+			JEQ(LabelRef(name + "_entry"))
+			MOVL(e.As32(), lits.As32())
+			SHRL(U8(14), lits.As32())
+			ANDL(U32(1<<14-1), e.As32())
+
+			// The entry can be shorter than the 4 bytes stored, so they are only stored inside the margins.
+			Label(name + "_entry_lits")
+			INCL(lits.As32())
+			if o.inputMargin < 3+4 || o.outputMargin < 4 {
+				testSrcDst(lits, 0)
+				o.genMemMoveVeryShort(name+"_entry_litcopy", dst, src, lits, LabelRef(name+"_entry_lits_done"), 4)
+			} else {
+				tmp := GP64()
+				MOVL(Mem{Base: src}, tmp.As32())
+				MOVL(tmp.As32(), Mem{Base: dst})
+			}
+			Label(name + "_entry_lits_done")
+			ADDQ(lits, src)
+			ADDQ(lits, dst)
+			ADDQ(lits, dstPos)
+
+			// dir holds the offset of each entry in book, or'ed with its length<<24, which is 0 from the count up.
+			Label(name + "_entry")
+			tmp := GP64()
+			MOVQ(dd.dir, tmp)
+			MOVL(Mem{Base: tmp, Index: e, Scale: 4}, e.As32())
+			MOVL(e.As32(), length.As32())
+			SHRL(U8(24), length.As32())
+			ANDL(U32(1<<24-1), e.As32())
+			ADDQ(dd.bookBase, e)
+			// Where 64 bytes fit, copy them all: the rest of the block writes over the bytes after the entry.
+			LEAQ(Mem{Base: dst, Disp: 64}, tmp)
+			CMPQ(tmp, dstEnd)
+			JA(LabelRef(name + "_entry_exact"))
+			if prefetch {
+				MOVBQZX(Mem{Base: src}, tag)
+			}
+			X := []reg.VecVirtual{XMM(), XMM(), XMM(), XMM()}
+			for i, x := range X {
+				MOVOU(Mem{Base: e, Disp: 16 * i}, x)
+			}
+			for i, x := range X {
+				MOVOU(x, Mem{Base: dst, Disp: 16 * i})
+			}
+			JMP(LabelRef(name + "_copy_done"))
+
+			Label(name + "_entry_exact")
+			testDstRel(length)
+			if prefetch {
+				MOVBQZX(Mem{Base: src}, tag)
+			}
+			TESTL(length.As32(), length.As32())
+			JZ(LabelRef(name + "_copy_done"))
+			exact := o
+			exact.inputMargin, exact.outputMargin = 0, 0
+			exact.genMemMoveShort(name+"_entry", dst, e, length, LabelRef(name+"_copy_done"), 1)
 		}
 		// Literal length 3
 		// 30 + 3 bytes literals
@@ -3799,8 +3963,10 @@ func (o options) genDecodeLoop(name string, dstEnd, srcEnd reg.Register, dst, sr
 				SHRQ(U8(2), value)
 
 				// Check destination
-				CMPQ(dst, dstLimit)
-				JAE(LabelRef(name + "_end_done"))
+				if endAtDst {
+					CMPQ(dst, dstLimit)
+					JAE(LabelRef(name + "_end_done"))
+				}
 
 				// if input&3 == 0 {literals}
 				ANDQ(U8(0x3), tag)
@@ -4168,11 +4334,39 @@ func (o options) genDecodeLoop(name string, dstEnd, srcEnd reg.Register, dst, sr
 	}
 	// Length always < 64
 	copySrc := GP64()
+	// checkOffset rejects copies that reach before the output: with a dictionary, before its content.
+	// With the content in its own buffer, relocate does that, after copySrc is set.
+	checkOffset := func() {
+		if !reloc {
+			CMPL(offset.As32(), dstPos.As32())
+			JA(LabelRef("corrupt"))
+		}
+	}
+	// relocate moves copySrc into the content for copies that reach before the block. Copies that reach
+	// the end of the content take the slow path with t, the bytes in the content minus 1.
+	var t reg.GPVirtual
+	if reloc {
+		t = GP64()
+	}
+	relocate := func() {
+		if !reloc {
+			return
+		}
+		tmp := GP64()
+		MOVQ(copySrc, tmp)
+		ADDQ(dd.contDelta, tmp)
+		LEAQ(Mem{Base: offset, Disp: -1}, t)
+		SUBQ(dstPos, t)
+		CMOVQCC(tmp, copySrc)
+		CMPQ(t, dd.contLen)
+		JGE(LabelRef("corrupt"))
+		CMPQ(t, length)
+		JB(LabelRef(name + "_copy_cross"))
+	}
 	PCALIGN(Imm(16))
 	Label(name + "_copy_exec_short")
 	{
-		CMPL(offset.As32(), dstPos.As32())
-		JA(LabelRef("corrupt"))
+		checkOffset()
 		testDstRel(length)
 		if prefetch {
 			Comment("Prefetch next tag")
@@ -4181,6 +4375,7 @@ func (o options) genDecodeLoop(name string, dstEnd, srcEnd reg.Register, dst, sr
 		// Create source pointer with offset
 		MOVQ(dst, copySrc)
 		SUBQ(offset, copySrc)
+		relocate()
 		CMPL(offset.As32(), length.As32())
 		JB(LabelRef(name + "_copy_overlap"))
 		JMP(LabelRef(name + "_copy_short"))
@@ -4193,8 +4388,8 @@ func (o options) genDecodeLoop(name string, dstEnd, srcEnd reg.Register, dst, sr
 	{
 		MOVQ(dst, copySrc)
 		SUBQ(offset, copySrc)
-		CMPL(offset.As32(), dstPos.As32())
-		JA(LabelRef("corrupt"))
+		checkOffset()
+		relocate()
 		testDstRel(length)
 		if prefetch {
 			Comment("Prefetch next tag")
@@ -4211,8 +4406,8 @@ func (o options) genDecodeLoop(name string, dstEnd, srcEnd reg.Register, dst, sr
 		// Create source pointer with offset
 		MOVQ(dst, copySrc)
 		SUBQ(offset, copySrc)
-		CMPL(offset.As32(), dstPos.As32())
-		JA(LabelRef("corrupt"))
+		checkOffset()
+		relocate()
 		testDstRel(length)
 		if prefetch {
 			Comment("Prefetch next tag")
@@ -4224,12 +4419,12 @@ func (o options) genDecodeLoop(name string, dstEnd, srcEnd reg.Register, dst, sr
 	PCALIGN(Imm(16))
 	Label(name + "_copy_exec")
 	{
-		CMPL(offset.As32(), dstPos.As32())
-		JA(LabelRef("corrupt"))
+		checkOffset()
 		testDstRel(length)
 		// Create source pointer with offset
 		MOVQ(dst, copySrc)
 		SUBQ(offset, copySrc)
+		relocate()
 		if prefetch {
 			Comment("Prefetch next tag")
 			MOVBQZX(Mem{Base: src}, tag)
@@ -4464,6 +4659,45 @@ func (o options) genDecodeLoop(name string, dstEnd, srcEnd reg.Register, dst, sr
 				}
 			}
 		}
+	}
+
+	if reloc {
+		// A copy from the content that reaches its end: t+1 bytes from the content, then the rest from the
+		// start of the block (SPEC_DICT.md 2.1). That output repeats with a period of offset, which divides the
+		// block position from there on, so the rest copies in pieces of up to the block position, which don't overlap.
+		Label(name + "_copy_cross")
+		testDstRel(length)
+		INCQ(t)
+		SUBQ(t, length)
+		MOVQ(length, dd.rest)
+		MOVQ(t, length)
+		Label(name + "_copy_cross_piece")
+		CMPQ(length, U8(64))
+		JA(LabelRef(name + "_copy_cross_long"))
+		exact := o
+		exact.inputMargin, exact.outputMargin = 0, 0
+		exact.genMemMoveShort(name+"_copy_cross", dst, copySrc, length, LabelRef(name+"_copy_cross_next"), 1)
+		Label(name + "_copy_cross_long")
+		o.genMemMoveLong(name+"_copy_cross", dst, copySrc, length, LabelRef(name+"_copy_cross_next"))
+		Label(name + "_copy_cross_next")
+		ADDQ(length, dst)
+		ADDQ(length, dstPos)
+		MOVQ(dd.rest, length)
+		TESTQ(length, length)
+		JZ(LabelRef(name + "_copy_cross_done"))
+		MOVQ(dst, copySrc)
+		SUBQ(dstPos, copySrc)
+		CMPQ(length, dstPos)
+		JBE(LabelRef(name + "_copy_cross_last"))
+		MOVQ(dstPos, length)
+		Label(name + "_copy_cross_last")
+		SUBQ(length, dd.rest)
+		JMP(LabelRef(name + "_copy_cross_piece"))
+		Label(name + "_copy_cross_done")
+		if prefetch {
+			MOVBQZX(Mem{Base: src}, tag)
+		}
+		loopFinished()
 	}
 
 	// DONE - store if last was literal if needed.

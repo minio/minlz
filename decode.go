@@ -736,22 +736,21 @@ func (d *Dict) decodeMinLZ(dst, block []byte, size int, phrases bool) ([]byte, e
 	if phrases {
 		ph = d.phrases
 	}
-	// Copies from the content cost a branch each when it stays in place, so large blocks copy it in front.
+	// Copies cost more when the content stays in place, so large blocks copy it in front.
 	cl := len(d.content)
 	if size < cl/2 || cap(dst) < cl+size {
 		if cap(dst) < size {
 			dst = make([]byte, size)
 		}
 		dst = dst[:size]
-		if minLZDecodeDictGo(dst, block, 0, d.repeat, d.content, ph) != 0 {
+		if minLZDecodeDict(dst, block, 0, d.repeat, d.content, ph) != 0 {
 			return nil, ErrCorrupt
 		}
 		return dst, nil
 	}
-	// TODO: asm.
 	dst = dst[:cl+size]
 	copy(dst, d.content)
-	if minLZDecodeDictGo(dst, block, cl, d.repeat, nil, ph) != 0 {
+	if minLZDecodeDict(dst, block, cl, d.repeat, nil, ph) != 0 {
 		return nil, ErrCorrupt
 	}
 	return dst[cl:], nil
