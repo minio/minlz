@@ -3404,9 +3404,9 @@ func testWalkOps(t testing.TB, d *Dict, block []byte) (copies [][4]int, ents []u
 }
 
 // TestDictSink checks what the encoders give a sink against the operations that the reference decoder walks in
-// the blocks they write, which are those of Dict.Encode: the entries at every level, in blocks of every setup,
-// and the copies at the levels that give them, LevelBalanced with a phrase book and LevelSmallest,
-// with and without content.
+// the blocks they write: the entries at every level, in blocks of every setup, and the copies at the levels that give
+// them, LevelBalanced with a phrase book and LevelSmallest, with and without content. With a sink, the encoders take Go,
+// so blocks with and without a dictionary decode, and are those of Dict.Encode and Encode in builds without assembly.
 func TestDictSink(t *testing.T) {
 	content := testDictRecords(1, 16<<10)
 	dicts := []*Dict{
@@ -3418,7 +3418,7 @@ func TestDictSink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dicts = append(dicts, plain)
+	dicts = append(dicts, plain, nil)
 	recs := testDictRecords(2, 600<<10)
 	sizes := []int{100, 4 << 10, 16 << 10, 64 << 10, 600 << 10}
 	if testing.Short() {
@@ -3436,14 +3436,21 @@ func TestDictSink(t *testing.T) {
 				src := recs[len(recs)-n:]
 				var got [][4]int
 				s := dictSink{copies: func(pos, n, off int, repeat bool) { got = testJoinCopy(got, pos, n, off, repeat) }}
-				b, err := d.encodeSink(nil, src, level, &s)
+				b, err := dictEncodeGo(d, nil, src, level, &s)
 				if err != nil {
 					t.Fatal(name, err)
 				}
-				if want, _ := d.Encode(nil, src, level); !bytes.Equal(b, want) {
+				enc, dec := Encode, Decode
+				if d != nil {
+					enc, dec = d.Encode, d.Decode
+				}
+				if want, _ := enc(nil, src, level); !hasAsm && !bytes.Equal(b, want) {
 					t.Fatal(name, "the block differs from Encode's")
 				}
-				if dictStored(b) {
+				if out, err := dec(nil, b); err != nil || !bytes.Equal(out, src) {
+					t.Fatal(name, "round trip:", err)
+				}
+				if d == nil || dictStored(b) {
 					continue
 				}
 				walked, walkedEnts := testWalkOps(t, d, b)
@@ -3620,7 +3627,7 @@ func TestDictWithTables(t *testing.T) {
 }
 
 // TestDictTablesBuild builds tables for blocks of records at the SIMD levels. They are within the limits of the format,
-// parse with the package and the reference, are the same for any number of workers, make the held-out blocks smaller,
+// parse with the package and the reference, are the same for any number of workers, make the test blocks smaller,
 // and blocks take them and decode with the package and the reference at every SIMD level.
 func TestDictTablesBuild(t *testing.T) {
 	d, err := NewDict(testDictRecords(1, 32<<10), -1)
@@ -3633,23 +3640,23 @@ func TestDictTablesBuild(t *testing.T) {
 		}
 		return bs
 	}
-	train, held, test := blocks(100, 48), blocks(200, 12), blocks(300, 4)
+	train, test, more := blocks(100, 48), blocks(200, 12), blocks(300, 4)
 	levels := []int{LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelBalancedSIMD | LevelSIMDDelta}
 	if testing.Short() {
 		levels = []int{LevelFastestSIMD, LevelSmallestSIMD}
 	}
-	if _, _, err := buildDictTables(d, train, held, dictTablesOpts{level: LevelUltraSIMD}); err != ErrInvalidLevel {
+	if _, _, err := buildDictTables(d, train, test, dictTablesOpts{level: LevelUltraSIMD}); err != ErrInvalidLevel {
 		t.Error("LevelUltraSIMD:", err)
 	}
 	for _, level := range levels {
-		section, st, err := buildDictTables(d, train, held, dictTablesOpts{level: level, max: 8, workers: 3})
+		section, st, err := buildDictTables(d, train, test, dictTablesOpts{level: level, max: 8, workers: 3})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if section == nil || st.held[1] >= st.held[0] {
-			t.Fatalf("level %d: tables %d, held-out %v", level, len(section), st.held)
+		if section == nil || st.test[1] >= st.test[0] {
+			t.Fatalf("level %d: tables %d, test sizes %v", level, len(section), st.test)
 		}
-		if again, _, _ := buildDictTables(d, train, held, dictTablesOpts{level: level, max: 8}); !bytes.Equal(again, section) {
+		if again, _, _ := buildDictTables(d, train, test, dictTablesOpts{level: level, max: 8}); !bytes.Equal(again, section) {
 			t.Fatalf("level %d: tables differ with 1 worker", level)
 		}
 		// The counts, and the modes of the tables.
@@ -3685,7 +3692,7 @@ func TestDictTablesBuild(t *testing.T) {
 		var modes [simdLits + 1][8]int
 		var flags [2]int
 		for _, l := range simdLevels {
-			for _, src := range test {
+			for _, src := range more {
 				b, err := dt.Encode(nil, src, l)
 				if err != nil {
 					t.Fatal(err)
@@ -3849,8 +3856,8 @@ func testBuildBlockTypes(t *testing.T, d *Dict, blocks [][]byte, level int) (typ
 	return types
 }
 
-// testPhraseBuilder returns a phraseBuilder of the first 3/4 of samples with the options opts, which holds out the rest,
-// and the samples held out.
+// testPhraseBuilder returns a phraseBuilder of the first 3/4 of samples with the options opts, which tests on the rest,
+// and the test samples.
 func testPhraseBuilder(t *testing.T, samples [][]byte, opts ...DictBuildOption) (*phraseBuilder, [][]byte) {
 	t.Helper()
 	o, err := newDictBuildOpts([]int{LevelBalanced}, opts)
@@ -4105,7 +4112,7 @@ func TestDictBuildPhrases(t *testing.T) {
 		}
 		types := testBuildBlockTypes(t, r.Dict, test, level)
 		n := testBuildEntries(r.Dict)
-		t.Logf("level %d: %d entries in %d bytes, content in %d; held out %d, content %d, dictionary %d bytes; block types %v",
+		t.Logf("level %d: %d entries in %d bytes, content in %d; test samples without a dictionary %d, content %d, dictionary %d bytes; block types %v",
 			level, n, r.StoredPhrases, r.StoredContent, r.Without, r.Content, r.Size, types)
 		switch {
 		case size != r.Size || r.Content >= r.Without:
@@ -4153,11 +4160,11 @@ func TestDictBuildTrim(t *testing.T) {
 	}
 
 	const share = 2000
-	held, err := b.uses(test, level, content, refined)
+	testUses, err := b.uses(test, level, content, refined)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := pickAt(refined, entriesByShare(held, share))
+	want := pickAt(refined, entriesByShare(testUses, share))
 	b, _ = testPhraseBuilder(t, recs, DictBuildPhraseMinShare(0.002), DictBuildConcurrency(2))
 	r := testPhraseBuild(t, b, content, level)
 	if got, _ := testBuildParts(t, r.Dict); len(want) == len(refined) || !slices.EqualFunc(got, phraseLayout(want, level), bytes.Equal) {
@@ -4192,7 +4199,7 @@ func TestDictBuildTrim(t *testing.T) {
 }
 
 // TestDictBuildDefaultTrim checks the default trimming at a fast level and at Smallest: the fewest entries, of none and
-// those used at least 4, 2 and 1 times in training, whose held-out size is within the tolerance of the level of the least.
+// those used at least 4, 2 and 1 times in training, whose size on the test samples is within the tolerance of the level of the least.
 func TestDictBuildDefaultTrim(t *testing.T) {
 	recs := testBuildRecords(8, 1200)
 	content := bytes.Join(recs[:20], nil)
@@ -4327,10 +4334,10 @@ func TestDictBuildOptions(t *testing.T) {
 	}
 }
 
-// testDictBuilds checks builds, which BuildDicts or BuildStreamDicts built for levels, with test the samples held out:
+// testDictBuilds checks builds, which BuildDicts or BuildStreamDicts built for levels, with test the test samples:
 // the dictionaries parse with the package and the reference, have the parts that the builds report, and phrase books
-// and tables only at the levels that take them. The held-out samples encode to Size with them, and round-trip with
-// both decoders.
+// and tables only at the levels that take them. The test samples encode to Size with them and the Go encoders,
+// and their blocks, and those of Dict.Encode, round-trip with both decoders.
 func testDictBuilds(t *testing.T, builds []DictBuild, levels []int, test [][]byte) {
 	t.Helper()
 	if len(builds) != len(levels) {
@@ -4353,8 +4360,8 @@ func testDictBuilds(t *testing.T, builds []DictBuild, levels []int, test [][]byt
 		t.Logf("level %d: without %d, content %d, phrases %d, size %d; stored content %d, %d entries in %d, %d tables in %d",
 			r.Level, r.Without, r.Content, r.Phrases, r.Size, r.StoredContent, info.PhraseEntries, r.StoredPhrases, n, r.StoredTables)
 		switch {
-		case r.Level != levels[i] || r.HeldOut != len(test) || r.HeldOutBytes != dictBytes(test) || r.Samples < 2*r.HeldOut:
-			t.Errorf("level %d of %d: %d of %d samples held out, %d bytes", r.Level, levels[i], r.HeldOut, r.Samples, r.HeldOutBytes)
+		case r.Level != levels[i] || r.TestSamples != len(test) || r.TestBytes != dictBytes(test) || r.TrainSamples < r.TestSamples:
+			t.Errorf("level %d of %d: %d test samples of %d bytes, %d training samples", r.Level, levels[i], r.TestSamples, r.TestBytes, r.TrainSamples)
 		case len(r.Dict.Bytes()) != dictIDSize+1+r.StoredTables+r.StoredPhrases+r.StoredContent || info.RepeatPosition >= 0:
 			t.Errorf("level %d: dictionary of %d bytes", r.Level, len(r.Dict.Bytes()))
 		case (r.StoredPhrases > 0) != (info.PhraseEntries > 0) || (r.StoredTables > 0) != (n > 0):
@@ -4362,19 +4369,24 @@ func testDictBuilds(t *testing.T, builds []DictBuild, levels []int, test [][]byt
 		case n > 0 && (!isSIMDLevel(r.Level) || r.Level == LevelUltraSIMD) || info.PhraseEntries > 0 && !entries:
 			t.Errorf("level %d: %d entries, %d tables", r.Level, info.PhraseEntries, n)
 		case r.Size > r.Phrases || r.Phrases > r.Content || r.Content >= r.Without || n == 0 && r.Size != r.Phrases:
-			t.Errorf("level %d: held out without %d, content %d, phrases %d, size %d", r.Level, r.Without, r.Content, r.Phrases, r.Size)
+			t.Errorf("level %d: test samples without %d, content %d, phrases %d, size %d", r.Level, r.Without, r.Content, r.Phrases, r.Size)
 		}
 		var size int64
+		var s dictSink
 		for _, src := range test {
-			b, err := r.Dict.Encode(nil, src, r.Level)
+			b, err := dictEncodeGo(r.Dict, nil, src, r.Level, &s)
 			if err != nil {
 				t.Fatal(err)
 			}
 			size += int64(len(b))
 			testDictCheck(t, r.Dict, src, b, r.Level)
+			if b, err = r.Dict.Encode(nil, src, r.Level); err != nil {
+				t.Fatal(err)
+			}
+			testDictCheck(t, r.Dict, src, b, r.Level)
 		}
 		if size != r.Size {
-			t.Errorf("level %d: held out %d bytes, the build reports %d", r.Level, size, r.Size)
+			t.Errorf("level %d: the test samples encode to %d bytes, the build reports %d", r.Level, size, r.Size)
 		}
 	}
 	if tables == 0 && slices.ContainsFunc(levels, func(l int) bool { return isSIMDLevel(l) && l != LevelUltraSIMD }) {
@@ -4425,8 +4437,8 @@ func TestDictBuildDicts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r := builds[0]; r.Samples != len(spread) || r.SampleBytes != dictBytes(spread) {
-		t.Errorf("%d samples of %d bytes, want %d of %d", r.Samples, r.SampleBytes, len(spread), dictBytes(spread))
+	if r := builds[0]; r.TrainSamples+r.TestSamples != len(spread) || r.TrainBytes+r.TestBytes != dictBytes(spread) {
+		t.Errorf("%d samples of %d bytes, want %d of %d", r.TrainSamples+r.TestSamples, r.TrainBytes+r.TestBytes, len(spread), dictBytes(spread))
 	}
 	testDictBuilds(t, builds, levels[:1], spread[len(spread)*3/4:])
 }
@@ -4461,8 +4473,8 @@ func TestDictBuildStream(t *testing.T) {
 	}
 	data := testDictRecords(7, size)
 	opts := []DictBuildOption{DictBuildContentSize(content), DictBuildEffort(1)}
-	held := func(memory int64) (test [][]byte) {
-		pieces := dictHoldOut(dictPieces(int64(size), int64(block), int64(block), memory))
+	testOf := func(memory int64) (test [][]byte) {
+		pieces := dictTestLast(dictPieces(int64(size), int64(block), int64(block), memory))
 		for _, p := range pieces[len(pieces)*3/4:] {
 			test = append(test, data[p.off:p.off+p.n])
 		}
@@ -4473,10 +4485,10 @@ func TestDictBuildStream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b := builds[0]; r.read != int64(size) || b.Samples != 32 || b.SampleBytes != int64(size) {
-		t.Errorf("read %d bytes, %d samples of %d bytes", r.read, b.Samples, b.SampleBytes)
+	if b := builds[0]; r.read != int64(size) || b.TrainSamples+b.TestSamples != 32 || b.TrainBytes+b.TestBytes != int64(size) {
+		t.Errorf("read %d bytes, %d samples of %d bytes", r.read, b.TrainSamples+b.TestSamples, b.TrainBytes+b.TestBytes)
 	}
-	testDictBuilds(t, builds, levels, held(dictBuildMemory))
+	testDictBuilds(t, builds, levels, testOf(dictBuildMemory))
 	again, err := BuildStreamDicts(&testReaderAt{b: data}, int64(size), block+content, levels, append(opts, DictBuildConcurrency(1))...)
 	if err != nil {
 		t.Fatal(err)
@@ -4488,10 +4500,10 @@ func TestDictBuildStream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b := builds[0]; r.read != int64(size/2) || b.Samples != 16 || b.SampleBytes != int64(size/2) {
-		t.Errorf("half the memory: read %d bytes, %d samples of %d bytes", r.read, b.Samples, b.SampleBytes)
+	if b := builds[0]; r.read != int64(size/2) || b.TrainSamples+b.TestSamples != 16 || b.TrainBytes+b.TestBytes != int64(size/2) {
+		t.Errorf("half the memory: read %d bytes, %d samples of %d bytes", r.read, b.TrainSamples+b.TestSamples, b.TrainBytes+b.TestBytes)
 	}
-	testDictBuilds(t, builds, levels[:1], held(int64(size/2)))
+	testDictBuilds(t, builds, levels[:1], testOf(int64(size/2)))
 
 	// Streams shorter than their size fail the build, with io.ErrUnexpectedEOF where a read comes short.
 	if _, err := BuildStreamDicts(&testReaderAt{b: data[:size/2]}, int64(size), block+content, levels[:1], opts...); err == nil {
@@ -4503,7 +4515,7 @@ func TestDictBuildStream(t *testing.T) {
 }
 
 // TestDictStreamSamples checks the samples of streams: the first bytes of blocks, spread evenly within the memory,
-// a quarter of them held out at the centres of equal spans, read after one another into one buffer.
+// a quarter of them the test samples, at the centres of equal spans, read after one another into one buffer.
 func TestDictStreamSamples(t *testing.T) {
 	// Each 4-byte word holds its offset, so a sample shows where it starts.
 	file := make([]byte, 10300)
@@ -4511,7 +4523,7 @@ func TestDictStreamSamples(t *testing.T) {
 		binary.LittleEndian.PutUint32(file[i:], uint32(i))
 	}
 	// The first 400 bytes of blocks of 1000, the last of 300, spread evenly within a budget of 2000 bytes.
-	pieces := dictHoldOut(dictPieces(int64(len(file)), 1000, 400, 2000))
+	pieces := dictTestLast(dictPieces(int64(len(file)), 1000, 400, 2000))
 	want := []int64{2000, 6000, 10000, 4000, 8000}
 	if len(pieces) != len(want) {
 		t.Fatalf("%d pieces, want %d", len(pieces), len(want))
@@ -4521,7 +4533,7 @@ func TestDictStreamSamples(t *testing.T) {
 			t.Errorf("piece %d: %d bytes at %d, want %d", i, p.n, p.off, want[i])
 		}
 	}
-	// Blocks shorter than dictBlockStart are samples as a whole: here the 6th and the last, which is held out.
+	// Blocks shorter than dictBlockStart are samples as a whole: here the 6th and the last, which is a test sample.
 	samples, err := dictStreamSamples(&testReaderAt{b: file}, int64(len(file)), 1000, 2000)
 	if err != nil {
 		t.Fatal(err)
@@ -4531,19 +4543,19 @@ func TestDictStreamSamples(t *testing.T) {
 		t.Fatalf("%d samples", len(samples))
 	}
 
-	// A quarter of the samples, rounded up, is held out: the samples at the centres of equal spans.
+	// A quarter of the samples, rounded up, are the test samples: the samples at the centres of equal spans.
 	for _, tc := range []struct {
 		n    int
-		held []int
+		test []int
 	}{{2, []int{1}}, {3, []int{1}}, {4, []int{2}}, {5, []int{1, 3}}, {8, []int{2, 6}}, {12, []int{2, 6, 10}}} {
 		in := make([]int, tc.n)
 		for i := range in {
 			in[i] = i
 		}
-		got := dictHoldOut(in)
-		train := slices.DeleteFunc(slices.Clone(got), func(i int) bool { return slices.Contains(tc.held, i) })
-		if !slices.Equal(got, append(train, tc.held...)) || len(train) != tc.n*3/4 || !slices.IsSorted(train) {
-			t.Errorf("%d samples: order %v, want %v held out", tc.n, got, tc.held)
+		got := dictTestLast(in)
+		train := slices.DeleteFunc(slices.Clone(got), func(i int) bool { return slices.Contains(tc.test, i) })
+		if !slices.Equal(got, append(train, tc.test...)) || len(train) != tc.n*3/4 || !slices.IsSorted(train) {
+			t.Errorf("%d samples: order %v, want %v to test", tc.n, got, tc.test)
 		}
 	}
 }

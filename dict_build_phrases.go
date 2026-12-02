@@ -35,11 +35,9 @@ import (
 // it encodes the training blocks after the training data before them as a dictionary, and takes the strings that they
 // copy from it, cut into pieces of 4-64 bytes, that it sees at least twice. It then encodes the training blocks with
 // the candidates at the level, keeps the entries that they use, most used first, and trims those as the options say.
-// Every choice is made with the encoders of the level, and the statistics come from the Go encoders, which count
-// the copies and the entries they write (dictSink).
+// Every choice is made with the Go encoders of the level, which count the copies and the entries they write (dictSink).
 //
-// The same input and options give the same phrase book, whatever the number of workers, and with or without assembly,
-// except where trimming compares with the content alone, which takes assembly where there is any.
+// The same input and options give the same phrase book, whatever the number of workers, and with or without assembly.
 
 const (
 	// dictMaxEntries is the most entries of a phrase book (SPEC_DICT.md 1.4).
@@ -49,7 +47,7 @@ const (
 	// units of phraseUnit, and smaller blocks are units as they are. Units are encoded in groups of phraseGroup or more
 	// after up to phraseHistory bytes of the units before them.
 	//
-	// Groups of 4 MiB gave 0.5-4.3% smaller held-out blocks than groups of 16 KiB on records, logs, JSON and CSV
+	// Groups of 4 MiB gave 0.5-4.3% smaller test blocks than groups of 16 KiB on records, logs, JSON and CSV
 	// at every MinLZ level, with pieces from the start of matches only; groups of 256 KiB to 2 MiB gave less,
 	// and 7 MiB no more. Pieces from the ends of matches too gained with groups of 16 KiB, but lost with larger ones.
 	phraseUnit     = 16 << 10
@@ -72,28 +70,29 @@ var phraseEfforts = [3]struct {
 	{64 << 20, []int{LevelBalanced, LevelSmallest}, 3},
 }
 
-// phraseBuilder builds phrase books for dictionaries of training blocks, and tests its choices on the held-out blocks.
+// phraseBuilder builds phrase books for dictionaries of training blocks, and tests its choices on test blocks,
+// which it doesn't build from.
 //
 // The entries are trimmed after refinement. With a share or a size limit, as they say, and otherwise to those that the
-// training blocks use at least 1, 2 or 4 times, or to none, whichever compresses the held-out blocks best.
+// training blocks use at least 1, 2 or 4 times, or to none, whichever compresses the test blocks best.
 // The fast levels, SuperFast, Fastest and Balanced, take the fewest entries within 0.5% of the best (see phraseTolerance).
 //
 // Each effort collects candidates for all levels from up to 4, 16 or 64 MiB of the training blocks, which costs an encode
 // of those, a dictionary for each 4 MiB of them, at LevelBalanced, and with effort 2 and 3 also at LevelSmallest,
-// whose candidates are added: on records, logs and JSON their union gave each MinLZ level 0.3-4.6% smaller held-out
+// whose candidates are added: on records, logs and JSON their union gave each MinLZ level 0.3-4.6% smaller test
 // blocks than the candidates of the level itself. For each level, refinement then encodes the same training blocks
-// at the level up to 1, 2 or 3 times. Trimming encodes the held-out blocks up to 4 times, or once with a share,
+// at the level up to 1, 2 or 3 times. Trimming encodes the test blocks up to 4 times, or once with a share,
 // and the final check encodes and decodes them once. A size limit compresses the phrase book about 2 log2(entries) times.
 //
 // It is not safe for concurrent use.
 type phraseBuilder struct {
-	// entries is the most entries, share the least share of the held-out uses in millionths, and size the most bytes
-	// that a phrase book takes in a dictionary, with the varint of its size. 0 drops none and sets no limit.
+	// entries is the most entries, share the least share of their uses in the test blocks, in millionths, and size
+	// the most bytes that a phrase book takes in a dictionary, with the varint of its size. 0 drops none and sets no limit.
 	entries, share, size int
 	workers              int
 	collectors           []int
 	rounds               int
-	// train are the training blocks spread evenly up to the budget of the effort, and test the held-out blocks.
+	// train are the training blocks spread evenly up to the budget of the effort, and test are the test blocks.
 	train, test [][]byte
 
 	// cands are the candidates, collected at the first build that needs them.
@@ -102,7 +101,7 @@ type phraseBuilder struct {
 }
 
 // newPhraseBuilder returns a phraseBuilder of phrase books fitted to the training blocks train, which tests its choices
-// on the held-out blocks test, with the options of o.
+// on the blocks test, with the options of o.
 func newPhraseBuilder(train, test [][]byte, o *dictBuildOpts) *phraseBuilder {
 	e := phraseEfforts[o.effort-1]
 	return &phraseBuilder{entries: o.phrases, share: o.phraseShare, size: o.phraseSize, workers: o.workers,
@@ -112,7 +111,7 @@ func newPhraseBuilder(train, test [][]byte, o *dictBuildOpts) *phraseBuilder {
 // build returns a dictionary of content with a phrase book fitted to the blocks of level, or of content alone if
 // the options or the level want no phrase book, or no entry is kept. Its content and phrase book are each stored
 // in the smallest block of several (SPEC_DICT.md 1.6), so unlike NewDict, the same content can get another ID.
-// It sets the held-out sizes without a dictionary and with the content alone in r, and the stored sizes.
+// It sets the sizes of the test blocks without a dictionary and with the content alone in r, and the stored sizes.
 func (b *phraseBuilder) build(content []byte, level int, r *DictBuild) (*Dict, error) {
 	d, err := NewDict(content, -1)
 	if err != nil {
@@ -140,7 +139,7 @@ func (b *phraseBuilder) build(content []byte, level int, r *DictBuild) (*Dict, e
 }
 
 // phrases returns the entries of a phrase book for content at level, in the order of their training uses,
-// none if the blocks of level don't copy entries. contentSize is the size of the held-out blocks with content alone.
+// none if the blocks of level don't copy entries. contentSize is the size of the test blocks with content alone.
 func (b *phraseBuilder) phrases(content []byte, level int, contentSize int64) ([][]byte, error) {
 	if ok, err := levelUsesEntries(level); err != nil || !ok {
 		return nil, err
@@ -168,7 +167,7 @@ func levelUsesEntries(level int) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	blk, err := d.Encode(nil, bytes.Join(ents, nil), level)
+	blk, err := dictEncodeGo(d, nil, bytes.Join(ents, nil), level, &dictSink{})
 	if err != nil {
 		return false, err
 	}
@@ -206,13 +205,9 @@ func (b *phraseBuilder) parallel(n int, f func(w, i int) error) error {
 // encode encodes blocks at level, with d unless it is nil, and returns their total size.
 // f, if set, gets each encoded block with the number of the worker and of the block.
 func (b *phraseBuilder) encode(blocks [][]byte, level int, d *Dict, f func(w, i int, blk []byte) error) (int64, error) {
-	enc := Encode
-	if d != nil {
-		enc = d.Encode
-	}
-	bufs, sizes := make([][]byte, b.workers), make([]int64, b.workers)
+	bufs, sizes, sinks := make([][]byte, b.workers), make([]int64, b.workers), make([]dictSink, b.workers)
 	err := b.parallel(len(blocks), func(w, i int) error {
-		blk, err := enc(bufs[w], blocks[i], level)
+		blk, err := dictEncodeGo(d, bufs[w], blocks[i], level, &sinks[w])
 		if err != nil {
 			return err
 		}
@@ -239,8 +234,7 @@ func (b *phraseBuilder) uses(blocks [][]byte, level int, content []byte, ents []
 	counts, sinks, bufs := make([][]int64, b.workers), make([]dictSink, b.workers), make([][]byte, b.workers)
 	err = b.parallel(len(blocks), func(w, i int) error {
 		s := &sinks[w]
-		s.reset()
-		blk, err := d.encodeSink(bufs[w], blocks[i], level, s)
+		blk, err := dictEncodeGo(d, bufs[w], blocks[i], level, s)
 		if err != nil {
 			return fmt.Errorf("minlz: training block %d at level %d: %w", i, level, err)
 		}
@@ -303,16 +297,14 @@ func entriesByUses(ents [][]byte, uses []int64) ([][]byte, []int64) {
 }
 
 // trim returns the entries of ents, which are ordered by their training uses, that the options keep, in the same order.
-// contentSize is the size of the held-out blocks with content alone.
+// contentSize is the size of the test blocks with content alone.
 func (b *phraseBuilder) trim(content []byte, ents [][]byte, uses []int64, level int, contentSize int64) ([][]byte, error) {
 	n := min(len(ents), b.entries)
 	ents, uses = ents[:n], uses[:n]
 	if b.share == 0 && b.size == 0 {
 		// The entries used at least u times in training are the first k: none, then for u = 4, 2 and 1.
 		// None is the content alone, as without a phrase book the fast levels use other encoders, which are
-		// stronger without entries than those with a phrase book, which take entries: up to 17% on small blocks.
-		// Where the encoders without a phrase book differ between builds with and without assembly,
-		// this choice can too.
+		// stronger without entries than those that take entries.
 		ks, sizes := []int{0}, []int64{contentSize}
 		k := 0
 		for _, u := range []int64{4, 2, 1} {
@@ -341,11 +333,11 @@ func (b *phraseBuilder) trim(content []byte, ents [][]byte, uses []int64, level 
 		}
 	}
 	if b.share > 0 {
-		held, err := b.uses(b.test, level, content, ents)
+		testUses, err := b.uses(b.test, level, content, ents)
 		if err != nil {
 			return nil, err
 		}
-		keep := entriesByShare(held, b.share)
+		keep := entriesByShare(testUses, b.share)
 		ents, uses = pickAt(ents, keep), pickAt(uses, keep)
 	}
 	if b.size > 0 {
@@ -356,7 +348,7 @@ func (b *phraseBuilder) trim(content []byte, ents [][]byte, uses []int64, level 
 	return ents, nil
 }
 
-// phraseTolerance returns how much larger, in permille, the default lets the held-out blocks of level be with fewer entries.
+// phraseTolerance returns how much larger, in permille, the default lets the test blocks of level be with fewer entries.
 // The fast levels pay for entries in encode time, with a budget of 1.5x at most, so they keep fewer entries for 0.5%.
 // Smallest and Ultra have 2x, and keep all that gain. The value is a guess, to tune with timings.
 func phraseTolerance(level int) int64 {
@@ -510,8 +502,9 @@ func storeSmall(b []byte) []byte {
 // The blocks of a phrase book and a content are within the limits of Encode.
 func storeBest(b []byte, levels ...int) []byte {
 	var best []byte
+	var s dictSink
 	for _, l := range levels {
-		if blk, _ := Encode(nil, b, l); best == nil || len(blk) < len(best) {
+		if blk, _ := dictEncodeGo(nil, nil, b, l, &s); best == nil || len(blk) < len(best) {
 			best = blk
 		}
 	}
@@ -583,8 +576,7 @@ func (b *phraseBuilder) collect(levels ...int) ([][]byte, error) {
 	err := b.parallel(len(levels)*gn, func(w, i int) error {
 		level, g := levels[i/gn], i%gn
 		gs, ge := starts[groups[g]], starts[groups[g+1]]
-		// An empty phrase book makes the fast levels use their Go encoders, as with entries, also in builds with assembly,
-		// whose encoders write other blocks. So the candidates are the same everywhere.
+		// An empty phrase book makes LevelBalanced take its encoders of blocks of type 5, which give the sink their copies.
 		d, err := phraseTemp(units[max(gs-phraseHistory, 0):gs], nil)
 		if err != nil {
 			return err
@@ -612,7 +604,7 @@ func (b *phraseBuilder) collect(levels ...int) ([][]byte, error) {
 				m.pos, m.n, m.off = pos, n, off
 			}
 		}}
-		blk, err := d.encodeSink(nil, units[gs:ge], level, sink)
+		blk, err := dictEncodeGo(d, nil, units[gs:ge], level, sink)
 		if err != nil {
 			return fmt.Errorf("minlz: candidates of training bytes %d-%d: %w", gs, ge, err)
 		}

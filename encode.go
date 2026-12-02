@@ -423,6 +423,9 @@ func (d *Dict) encodeMinLZ(dst, src []byte, level int, sink *dictSink) ([]byte, 
 	phrases := d.usesPhrases(level)
 	// Without content or entries, a block of type 3 would decode as one of type 0.
 	if s0 == 0 && !phrases || n < minNonLiteralBlockSize {
+		if sink != nil {
+			return encodeGoPlain(dst, src, level, sink)
+		}
 		return Encode(dst, src, level)
 	}
 	b, buf := d.blockBuf(src)
@@ -461,6 +464,13 @@ func (d *Dict) encodeMinLZBlock(dst, buf []byte, level int, sink *dictSink) int 
 	switch {
 	case d.usesPhrases(level) && level <= LevelBalanced:
 		m, ents = d.encodePhrases(dst[4:], buf, level, sink)
+	// A sink takes the Go encoders, as builds without assembly do.
+	case level == LevelSuperFast && sink != nil:
+		m = d.encodeFastGo(dst[4:], buf)
+	case level == LevelFastest && sink != nil:
+		m = d.encodeBlockGo(dst[4:], buf)
+	case level == LevelBalanced && sink != nil:
+		m = d.encodeBetterGo(dst[4:], buf)
 	case level == LevelSuperFast:
 		m = d.encodeBlockFast(dst[4:], buf)
 	case level == LevelFastest:
