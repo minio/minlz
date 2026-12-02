@@ -155,7 +155,7 @@ func Encode(dst, src []byte, level int) ([]byte, error) {
 	case LevelBalanced:
 		n = encodeBlockBetter(dst[d:], src)
 	case LevelSmallest:
-		n, _ = encodeBlockBest(dst[d:], src, nil, nil, 0, 1, nil)
+		n, _ = encodeBlockBest(dst[d:], src, nil, nil, 0, 1, nil, nil)
 	case LevelUltra:
 		n = encodeBlockUltra(dst[d:], src)
 	case LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD,
@@ -260,7 +260,7 @@ func TryEncode(dst, src []byte, level int) []byte {
 	case LevelBalanced:
 		n = encodeBlockBetter(dst[d:], src)
 	case LevelSmallest:
-		n, _ = encodeBlockBest(dst[d:], src, nil, nil, 0, 1, nil)
+		n, _ = encodeBlockBest(dst[d:], src, nil, nil, 0, 1, nil, nil)
 	case LevelUltra:
 		n = encodeBlockUltra(dst[d:], src)
 	case LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD,
@@ -414,8 +414,8 @@ const dictSmallBlock = 256
 // encodeMinLZ encodes src as a MinLZ block with the dictionary, at a MinLZ level.
 // Blocks are encoded after the content, as type 5 at levels that take entries of the phrase book,
 // otherwise as type 3. A block of type 5 without entries is one of type 3, and without content one of type 0.
-// Blocks are stored as type 0 when that isn't smaller.
-func (d *Dict) encodeMinLZ(dst, src []byte, level int) ([]byte, error) {
+// Blocks are stored as type 0 when that isn't smaller. sink, if set, gets what the encoders do (see dictSink).
+func (d *Dict) encodeMinLZ(dst, src []byte, level int, sink *dictSink) ([]byte, error) {
 	n, s0 := len(src), len(d.content)
 	if s0+n > MaxBlockSize {
 		return nil, ErrTooLarge
@@ -436,7 +436,7 @@ func (d *Dict) encodeMinLZ(dst, src []byte, level int) ([]byte, error) {
 		out = make([]byte, n+5)
 	}
 	out = out[:min(cap(out), n+5)]
-	m := d.encodeMinLZBlock(out[1:], buf, level)
+	m := d.encodeMinLZBlock(out[1:], buf, level, sink)
 	if m == 0 || 1+m >= n+2 {
 		return encodeUncompressed(dst[:0], src), nil
 	}
@@ -450,7 +450,7 @@ func (d *Dict) encodeMinLZ(dst, src []byte, level int) ([]byte, error) {
 // encodeMinLZBlock encodes buf, the content of d followed by a block, at a MinLZ level to dst as a block
 // from its header varint, as encodeMinLZ does, and returns its size, or 0 if the encoder gives up.
 // dst has room for the block plus 4 bytes, and more below dictSmallBlock (see encodeMinLZ).
-func (d *Dict) encodeMinLZBlock(dst, buf []byte, level int) int {
+func (d *Dict) encodeMinLZBlock(dst, buf []byte, level int, sink *dictSink) int {
 	s0 := len(d.content)
 	n := len(buf) - s0
 	if n < minNonLiteralBlockSize {
@@ -460,7 +460,7 @@ func (d *Dict) encodeMinLZBlock(dst, buf []byte, level int) int {
 	ents := false
 	switch {
 	case d.usesPhrases(level) && level <= LevelBalanced:
-		m, ents = d.encodePhrases(dst[4:], buf, level)
+		m, ents = d.encodePhrases(dst[4:], buf, level, sink)
 	case level == LevelSuperFast:
 		m = d.encodeBlockFast(dst[4:], buf)
 	case level == LevelFastest:
@@ -468,9 +468,9 @@ func (d *Dict) encodeMinLZBlock(dst, buf []byte, level int) int {
 	case level == LevelBalanced:
 		m = d.encodeBlockBetter(dst[4:], buf)
 	case level == LevelSmallest:
-		m, ents = d.encodeBlockBest(dst[4:], buf)
+		m, ents = d.encodeBlockBest(dst[4:], buf, sink)
 	case level == LevelUltra:
-		m, ents = d.encodeBlockUltra(dst[4:], buf)
+		m, ents = d.encodeBlockUltra(dst[4:], buf, sink)
 	}
 	switch {
 	case m == 0:

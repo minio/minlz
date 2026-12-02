@@ -77,11 +77,15 @@ func encodeBlockBetter(dst, src []byte) (d int) {
 
 // The encoders of blocks after the content of a dictionary in buf.
 
-func (d *Dict) encodeBlockFast(dst, buf []byte) int        { return d.encodeFastGo(dst, buf) }
-func (d *Dict) encodeBlock(dst, buf []byte) int            { return d.encodeBlockGo(dst, buf) }
-func (d *Dict) encodeBlockBetter(dst, buf []byte) int      { return d.encodeBetterGo(dst, buf) }
-func (d *Dict) encodeBlockB5(dst, buf []byte) (int, bool)  { return d.encodeBlockGoB5(dst, buf) }
-func (d *Dict) encodeBetterB5(dst, buf []byte) (int, bool) { return d.encodeBetterGoB5(dst, buf) }
+func (d *Dict) encodeBlockFast(dst, buf []byte) int   { return d.encodeFastGo(dst, buf) }
+func (d *Dict) encodeBlock(dst, buf []byte) int       { return d.encodeBlockGo(dst, buf) }
+func (d *Dict) encodeBlockBetter(dst, buf []byte) int { return d.encodeBetterGo(dst, buf) }
+func (d *Dict) encodeBlockB5(dst, buf []byte, sink *dictSink) (int, bool) {
+	return d.encodeBlockGoB5(dst, buf, sink)
+}
+func (d *Dict) encodeBetterB5(dst, buf []byte, sink *dictSink) (int, bool) {
+	return d.encodeBetterGoB5(dst, buf, sink)
+}
 
 // parseAsm, runAsm and runAsmB are not called, as simdEncAsm is false.
 func (e *simdEncoder) parseAsm(src []byte, k int)                     {}

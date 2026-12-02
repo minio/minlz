@@ -133,8 +133,8 @@ type simdEncoder struct {
 	// shifted left by one, with bit 0 set for class lengths. They have the form of blocks without entries,
 	// which the first chunk with entries expands (see endChunk).
 	tokTabs []int
-	// sink, when set, gets the streams that put can code, for the dictionary table builder.
-	sink *dictTableSink
+	// sink, when set, gets what the encoder does, for the dictionary builder (see dictSink).
+	sink *dictSink
 	// litSave, when set, makes put store a literal block unless coding it saves more than 1/(1<<litSave)
 	// of its size, on top of the cost of its table. Literals that hardly compress take the longest to decode
 	// for the least gain, and stored literals are read in place.
@@ -170,8 +170,8 @@ func encodeBlockSIMD(dst, src []byte, level int) int {
 
 // encodeBlockSIMDDict is encodeBlockSIMD for a block of type 2 or 4 that uses d, or of type 1 if d is nil.
 // With d, src is the content of d, followed by the block, and has a capacity of 8 bytes more, as dictRun reads.
-// sink, if set, gets the streams that the encoder can code.
-func encodeBlockSIMDDict(dst, src []byte, level int, d *Dict, sink *dictTableSink) int {
+// sink, if set, gets what the encoder does (see dictSink).
+func encodeBlockSIMDDict(dst, src []byte, level int, d *Dict, sink *dictSink) int {
 	e, _ := simdEncoders.Get().(*simdEncoder)
 	if e == nil {
 		e = new(simdEncoder)
@@ -209,8 +209,8 @@ func (d *Dict) encodeSIMD(dst, src []byte, level int) ([]byte, error) {
 	return d.encodeSIMDSink(dst, src, level, nil)
 }
 
-// encodeSIMDSink is encodeSIMD, which gives sink, if set, the streams that the encoder can code.
-func (d *Dict) encodeSIMDSink(dst, src []byte, level int, sink *dictTableSink) ([]byte, error) {
+// encodeSIMDSink is encodeSIMD, which gives sink, if set, what the encoder does (see dictSink).
+func (d *Dict) encodeSIMDSink(dst, src []byte, level int, sink *dictSink) ([]byte, error) {
 	n := MaxEncodedLen(len(src))
 	if n < 0 || len(d.content)+len(src) > MaxBlockSize {
 		return nil, ErrTooLarge
@@ -272,7 +272,9 @@ func (e *simdEncoder) parse(src []byte, level int) {
 	if e.dict != nil {
 		n -= len(e.dict.content)
 	}
-	asm := simdEncAsm && delta == 0 && !simdNoOverlap && !simdLongRuns
+	// The assembly parsers don't report to a sink.
+	asmOK := simdEncAsm && e.sink == nil
+	asm := asmOK && delta == 0 && !simdNoOverlap && !simdLongRuns
 	e.splitLits = level == LevelSmallestSIMD || level == LevelUltraSIMD
 	e.chains, e.buckets = nil, nil
 	if e.dict != nil && e.dict.phrases != nil {
@@ -291,7 +293,7 @@ func (e *simdEncoder) parse(src []byte, level int) {
 		e.fastCode, e.litSave = 1, 4
 		if delta == 0 {
 			// Its assembly parsers leave the matches that overlap to Go, which makes simdLongRuns moot.
-			e.noOverlap, e.budget, asm = true, !simdNoOverlap, simdEncAsm
+			e.noOverlap, e.budget, asm = true, !simdNoOverlap, asmOK
 		}
 		e.reset(src, delta, n>>3)
 		switch {
@@ -559,6 +561,7 @@ func (e *simdEncoder) putEntry(t byte, idx, length int) bool {
 	e.tok[e.nTok&(simdChunkOps-1)] = t | byte(simdEntCode+b)<<2
 	e.nTok++
 	e.ents++
+	e.sink.entry(idx)
 	e.pos += length
 	return e.nTok == simdChunkOps
 }

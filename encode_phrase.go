@@ -301,20 +301,21 @@ func (d *Dict) usesPhrases(level int) bool {
 
 // encodePhrases encodes the block after the content in buf at LevelSuperFast, LevelFastest or LevelBalanced
 // as a block of type 5, and reports whether it has entries: with setup B where the level has it, else as encodePhrasesGo.
-func (d *Dict) encodePhrases(dst, buf []byte, level int) (int, bool) {
+// sink, if set, gets what the encoder does (see dictSink).
+func (d *Dict) encodePhrases(dst, buf []byte, level int, sink *dictSink) (int, bool) {
 	if level != LevelSuperFast && dictSetupFor(level, len(buf)-len(d.content)) == dictSetupB {
 		if level == LevelFastest {
-			return d.encodeBlockB5(dst, buf)
+			return d.encodeBlockB5(dst, buf, sink)
 		}
-		return d.encodeBetterB5(dst, buf)
+		return d.encodeBetterB5(dst, buf, sink)
 	}
-	return d.encodePhrasesGo(dst, buf, level)
+	return d.encodePhrasesGo(dst, buf, level, sink)
 }
 
 // encodePhrasesGo encodes the block after the content in buf at LevelSuperFast, LevelFastest or LevelBalanced
 // as a block of type 5, and reports whether it has entries.
 // It takes the Go encoders and their tables, also in builds with assembly: the assembly encoders don't take entries yet.
-func (d *Dict) encodePhrasesGo(dst, buf []byte, level int) (m int, ents bool) {
+func (d *Dict) encodePhrasesGo(dst, buf []byte, level int, sink *dictSink) (m int, ents bool) {
 	s0, r0 := len(d.content), d.repeat
 	ph, probes := d.phrases.bucketIndex(), dictProbes[level+1]
 	c := dictBetterGo
@@ -327,11 +328,11 @@ func (d *Dict) encodePhrasesGo(dst, buf []byte, level int) (m int, ents bool) {
 	m = d.dictRun(c, dictSetupFor(level, len(buf)-s0), buf, s0, func(w *dictWork) (n int) {
 		switch level {
 		case LevelSuperFast:
-			n, ents = encodeFastBlockPhrases(dst, buf, (*[1 << 13]uint32)(w.u32[0]), s0, r0, ph, probes)
+			n, ents = encodeFastBlockPhrases(dst, buf, (*[1 << 13]uint32)(w.u32[0]), s0, r0, ph, probes, sink)
 		case LevelFastest:
-			n, ents = encodeBlockPhrases(dst, buf, (*[1 << 15]uint32)(w.u32[0]), s0, r0, ph, probes)
+			n, ents = encodeBlockPhrases(dst, buf, (*[1 << 15]uint32)(w.u32[0]), s0, r0, ph, probes, sink)
 		default:
-			n, ents = encodeBetterBlockPhrases(dst, buf, (*[1 << 17]uint32)(w.u32[0]), (*[1 << 14]uint32)(w.u32[1]), s0, r0, ph, probes)
+			n, ents = encodeBetterBlockPhrases(dst, buf, (*[1 << 17]uint32)(w.u32[0]), (*[1 << 14]uint32)(w.u32[1]), s0, r0, ph, probes, sink)
 		}
 		return n
 	})
@@ -339,8 +340,8 @@ func (d *Dict) encodePhrasesGo(dst, buf []byte, level int) (m int, ents bool) {
 }
 
 // encodeFastBlockPhrases is encodeFastBlockGo for blocks of type 5: it also takes entries of ph,
-// where probes says to look for them. It reports whether the block has entries.
-func encodeFastBlockPhrases(dst, src []byte, table *[1 << 13]uint32, s0, r0 int, ph *phraseBuckets, probes uint8) (d int, ents bool) {
+// where probes says to look for them. It reports whether the block has entries, which sink, if set, gets.
+func encodeFastBlockPhrases(dst, src []byte, table *[1 << 13]uint32, s0, r0 int, ph *phraseBuckets, probes uint8, sink *dictSink) (d int, ents bool) {
 	const (
 		tableBits = 13
 		skipLog   = 5
@@ -469,6 +470,7 @@ func encodeFastBlockPhrases(dst, src []byte, table *[1 << 13]uint32, s0, r0 int,
 			d += emitEntry(dst[d:], src[nextEmit:s], ent)
 			s += eLen
 			ents = true
+			sink.entry(ent)
 		}
 
 		for {
@@ -492,6 +494,7 @@ func encodeFastBlockPhrases(dst, src []byte, table *[1 << 13]uint32, s0, r0 int,
 						d += emitEntry(dst[d:], nil, e)
 						s += l
 						ents = true
+						sink.entry(e)
 						continue
 					}
 				}
@@ -516,6 +519,7 @@ func encodeFastBlockPhrases(dst, src []byte, table *[1 << 13]uint32, s0, r0 int,
 					d += emitEntry(dst[d:], nil, e)
 					s = base + l
 					ents = true
+					sink.entry(e)
 					continue
 				}
 			}
@@ -535,8 +539,8 @@ emitRemainder:
 }
 
 // encodeBlockPhrases is encodeBlockGo for blocks of type 5: it also takes entries of ph,
-// where probes says to look for them. It reports whether the block has entries.
-func encodeBlockPhrases(dst, src []byte, table *[1 << 15]uint32, s0, r0 int, ph *phraseBuckets, probes uint8) (d int, ents bool) {
+// where probes says to look for them. It reports whether the block has entries, which sink, if set, gets.
+func encodeBlockPhrases(dst, src []byte, table *[1 << 15]uint32, s0, r0 int, ph *phraseBuckets, probes uint8, sink *dictSink) (d int, ents bool) {
 	const (
 		tableBits = 15
 		skipLog   = 6
@@ -666,6 +670,7 @@ func encodeBlockPhrases(dst, src []byte, table *[1 << 15]uint32, s0, r0 int, ph 
 			d += emitEntry(dst[d:], src[nextEmit:s], ent)
 			s += eLen
 			ents = true
+			sink.entry(ent)
 		}
 
 		for {
@@ -689,6 +694,7 @@ func encodeBlockPhrases(dst, src []byte, table *[1 << 15]uint32, s0, r0 int, ph 
 						d += emitEntry(dst[d:], nil, e)
 						s += l
 						ents = true
+						sink.entry(e)
 						continue
 					}
 				}
@@ -713,6 +719,7 @@ func encodeBlockPhrases(dst, src []byte, table *[1 << 15]uint32, s0, r0 int, ph 
 					d += emitEntry(dst[d:], nil, e)
 					s = base + l
 					ents = true
+					sink.entry(e)
 					continue
 				}
 			}
@@ -732,8 +739,9 @@ emitRemainder:
 }
 
 // encodeBetterBlockPhrases is encodeBlockBetterGo for blocks of type 5: it also takes entries of ph,
-// where probes says to look for them. It reports whether the block has entries.
-func encodeBetterBlockPhrases(dst, src []byte, lTable *[1 << 17]uint32, sTable *[1 << 14]uint32, s0, r0 int, ph *phraseBuckets, probes uint8) (d int, ents bool) {
+// where probes says to look for them. It reports whether the block has entries. sink, if set, gets its entries
+// and copies.
+func encodeBetterBlockPhrases(dst, src []byte, lTable *[1 << 17]uint32, sTable *[1 << 14]uint32, s0, r0 int, ph *phraseBuckets, probes uint8, sink *dictSink) (d int, ents bool) {
 	const (
 		lTableBits = 17
 		sTableBits = 14
@@ -799,6 +807,7 @@ func encodeBetterBlockPhrases(dst, src []byte, lTable *[1 << 17]uint32, sTable *
 					candidate += 8
 				}
 				d += emitRepeatT5(dst[d:], s-base)
+				sink.copy(base-s0, s-base, repeat, true)
 				nextEmit = s
 				if s >= sLimit {
 					goto emitRemainder
@@ -902,6 +911,7 @@ func encodeBetterBlockPhrases(dst, src []byte, lTable *[1 << 17]uint32, sTable *
 				default:
 					d += emitCopyLits3(dst[d:], lits, offset, length)
 				}
+				sink.copy(base-s0, length, offset, false)
 				repeat = offset
 			}
 		}
@@ -912,6 +922,7 @@ func encodeBetterBlockPhrases(dst, src []byte, lTable *[1 << 17]uint32, sTable *
 			d += emitEntry(dst[d:], src[nextEmit:base], ent)
 			s = base + eLen
 			ents = true
+			sink.entry(ent)
 		}
 
 		nextEmit = s
@@ -955,12 +966,13 @@ emitRemainder:
 }
 
 // encodeBlockGoB5 encodes the block after the content in buf at LevelFastest with setup B as a block of type 5, in Go.
-func (d *Dict) encodeBlockGoB5(dst, buf []byte) (m int, ents bool) {
+// sink, if set, gets its entries.
+func (d *Dict) encodeBlockGoB5(dst, buf []byte, sink *dictSink) (m int, ents bool) {
 	s0 := len(d.content)
 	c := dictBClassOf(len(buf) - s0)
 	dt, ph := d.dictBContent(dictBLong), d.phrases.bucketIndex()
 	m = dictBRun(dictBFastest, c, func(t []uint32) (n int) {
-		n, ents = encodeBlockDictB5(dst, buf, t, dt, &dictBClasses[dictBFastest][c], s0, d.repeat, ph, dictProbes[LevelFastest+1])
+		n, ents = encodeBlockDictB5(dst, buf, t, dt, &dictBClasses[dictBFastest][c], s0, d.repeat, ph, dictProbes[LevelFastest+1], sink)
 		return n
 	})
 	return m, ents
@@ -968,8 +980,9 @@ func (d *Dict) encodeBlockGoB5(dst, buf []byte) (m int, ents bool) {
 
 // encodeBlockDictB5 is encodeBlockDictB for blocks of type 5: it also takes entries of ph where probes says,
 // gated as encodeBlockPhrases does. An entry replaces a match where it gains more, as phraseCopyCost counts.
-// It encodes exactly as encodeBlockDictB5Asm1K to 64K with probeSearch|probeMatch, and reports whether the block has entries.
-func encodeBlockDictB5(dst, src []byte, table, dt []uint32, c *dictBClass, s0, r0 int, ph *phraseBuckets, probes uint8) (d int, ents bool) {
+// It encodes exactly as encodeBlockDictB5Asm1K to 64K with probeSearch|probeMatch, and reports whether the block has entries,
+// which sink, if set, gets.
+func encodeBlockDictB5(dst, src []byte, table, dt []uint32, c *dictBClass, s0, r0 int, ph *phraseBuckets, probes uint8, sink *dictSink) (d int, ents bool) {
 	const (
 		margin = 17 // of the input and the output
 		litMax = 3  // the largest literal header in blocks of up to 64 KiB
@@ -1084,6 +1097,7 @@ func encodeBlockDictB5(dst, src []byte, table, dt []uint32, c *dictBClass, s0, r
 			d += emitEntry(dst[d:], src[nextEmit:s], ent)
 			s += eLen
 			ents = true
+			sink.entry(ent)
 		}
 		nextEmit = s
 
@@ -1112,6 +1126,7 @@ func encodeBlockDictB5(dst, src []byte, table, dt []uint32, c *dictBClass, s0, r
 							d += emitEntry(dst[d:], nil, e)
 							s = base + l
 							ents = true
+							sink.entry(e)
 							nextEmit = s
 							continue
 						}
@@ -1129,6 +1144,7 @@ func encodeBlockDictB5(dst, src []byte, table, dt []uint32, c *dictBClass, s0, r
 					d += emitEntry(dst[d:], nil, e)
 					s = base + l
 					ents = true
+					sink.entry(e)
 					nextEmit = s
 					continue
 				}
@@ -1150,7 +1166,8 @@ emitRemainder:
 }
 
 // encodeBetterGoB5 encodes the block after the content in buf at LevelBalanced with setup B as a block of type 5, in Go.
-func (d *Dict) encodeBetterGoB5(dst, buf []byte) (m int, ents bool) {
+// sink, if set, gets its entries and copies.
+func (d *Dict) encodeBetterGoB5(dst, buf []byte, sink *dictSink) (m int, ents bool) {
 	s0 := len(d.content)
 	if len(buf)-s0 <= minNonLiteralBlockSize {
 		return 0, false
@@ -1160,7 +1177,7 @@ func (d *Dict) encodeBetterGoB5(dst, buf []byte) (m int, ents bool) {
 	m = dictBRun(dictBBalanced, c, func(t []uint32) (n int) {
 		cl := &dictBClasses[dictBBalanced][c]
 		l := 1 << cl.bits[0]
-		n, ents = encodeBetterBlockDictB5(dst, buf, t[:l], t[l:], dt, dts, cl, s0, d.repeat, ph, dictProbes[LevelBalanced+1])
+		n, ents = encodeBetterBlockDictB5(dst, buf, t[:l], t[l:], dt, dts, cl, s0, d.repeat, ph, dictProbes[LevelBalanced+1], sink)
 		return n
 	})
 	return m, ents
@@ -1169,7 +1186,8 @@ func (d *Dict) encodeBetterGoB5(dst, buf []byte) (m int, ents bool) {
 // encodeBetterBlockDictB5 is encodeBetterBlockDictB for blocks of type 5: it also takes entries of ph where probes says,
 // gated as encodeBetterBlockPhrases does. An entry replaces a match where it gains more, as phraseCopyCost counts.
 // It encodes exactly as encodeBetterBlockDictB5Asm1K to 64K with probeSearch|probeMatch, and reports whether the block has entries.
-func encodeBetterBlockDictB5(dst, src []byte, lTable, sTable, dt, dts []uint32, c *dictBClass, s0, r0 int, ph *phraseBuckets, probes uint8) (d int, ents bool) {
+// sink, if set, gets its entries and copies.
+func encodeBetterBlockDictB5(dst, src []byte, lTable, sTable, dt, dts []uint32, c *dictBClass, s0, r0 int, ph *phraseBuckets, probes uint8, sink *dictSink) (d int, ents bool) {
 	const (
 		inputMargin  = 8
 		outputMargin = 11
@@ -1213,6 +1231,7 @@ func encodeBetterBlockDictB5(dst, src []byte, lTable, sTable, dt, dts []uint32, 
 				s += 5
 				s += matchAt(src, s, s-repeat)
 				d += emitRepeatT5(dst[d:], s-base)
+				sink.copy(base-s0, s-base, repeat, true)
 				nextEmit = s
 				if s >= sLimit {
 					goto emitRemainder
@@ -1291,6 +1310,7 @@ func encodeBetterBlockDictB5(dst, src []byte, lTable, sTable, dt, dts []uint32, 
 				default:
 					d += emitCopyLits2T5(dst[d:], src[nextEmit:base], offset, length)
 				}
+				sink.copy(base-s0, length, offset, false)
 			}
 		}
 		if eLen > 0 {
@@ -1300,6 +1320,7 @@ func encodeBetterBlockDictB5(dst, src []byte, lTable, sTable, dt, dts []uint32, 
 			d += emitEntry(dst[d:], src[nextEmit:base], ent)
 			s = base + eLen
 			ents = true
+			sink.entry(ent)
 		}
 		nextEmit = s
 		if s >= sLimit {

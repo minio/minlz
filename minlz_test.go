@@ -109,7 +109,7 @@ func encodeGo(dst, src []byte, level int) []byte {
 			n = encodeBlockBetterGo(dst[d:], src, nil, nil, 0, 1)
 		}
 	case LevelSmallest:
-		n, _ = encodeBlockBest(dst[d:], src, nil, nil, 0, 1, nil)
+		n, _ = encodeBlockBest(dst[d:], src, nil, nil, 0, 1, nil, nil)
 	case LevelUltra:
 		n = encodeBlockUltra(dst[d:], src)
 	case LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD,

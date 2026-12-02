@@ -705,7 +705,7 @@ func (w *Writer) encodeBlock(dst, src []byte) int {
 	}
 	if n < 0 && d != nil && w.level != LevelUncompressed && !isSIMDLevel(w.level) && (len(d.content) > 0 || d.usesPhrases(w.level)) {
 		// The block type sets the header.
-		h, n = 0, d.encodeMinLZBlock(dst[obufHeaderLen:], src, w.level)
+		h, n = 0, d.encodeMinLZBlock(dst[obufHeaderLen:], src, w.level, nil)
 	}
 	if n < 0 {
 		switch w.level {
@@ -718,7 +718,7 @@ func (w *Writer) encodeBlock(dst, src []byte) int {
 		case LevelBalanced:
 			n = encodeBlockBetter(obuf, uncompressed)
 		case LevelSmallest:
-			n, _ = encodeBlockBest(obuf, uncompressed, nil, nil, 0, 1, nil)
+			n, _ = encodeBlockBest(obuf, uncompressed, nil, nil, 0, 1, nil, nil)
 		case LevelUltra:
 			n = encodeBlockUltra(obuf, uncompressed)
 		default:

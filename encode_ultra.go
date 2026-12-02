@@ -137,30 +137,30 @@ func putUltra(u *ultraParser) {
 
 // encodeBlockUltra encodes src like encodeBlockBest, and shares its assumptions.
 func encodeBlockUltra(dst, src []byte) int {
-	n, _ := ultraClassic(dst, src, 0, 1, nil, nil)
+	n, _ := ultraClassic(dst, src, 0, 1, nil, nil, nil)
 	return n
 }
 
 // encodeBlockUltra encodes the block after the content in buf with encodeBlockUltra,
-// as a block of type 5 if d has a phrase book, and reports whether it has entries.
-func (d *Dict) encodeBlockUltra(dst, buf []byte) (int, bool) {
+// as a block of type 5 if d has a phrase book, and reports whether it has entries. sink, if set, gets its entries.
+func (d *Dict) encodeBlockUltra(dst, buf []byte, sink *dictSink) (int, bool) {
 	var ph *phraseChains
 	if d.phrases != nil {
 		ph = d.phrases.chainIndex()
 	}
-	return ultraClassic(dst, buf, len(d.content), d.repeat, d.ultraSnap(LevelUltra, buf), ph)
+	return ultraClassic(dst, buf, len(d.content), d.repeat, d.ultraSnap(LevelUltra, buf), ph, sink)
 }
 
 // ultraClassic encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
 // snap is the tree of the content, or nil. With the index ph of a phrase book, it encodes a block of type 5,
 // and reports whether it has entries.
-func ultraClassic(dst, src []byte, s0, r0 int, snap *ultraSnap, ph *phraseChains) (int, bool) {
+func ultraClassic(dst, src []byte, s0, r0 int, snap *ultraSnap, ph *phraseChains, sink *dictSink) (int, bool) {
 	u := getUltra()
 	defer putUltra(u)
 	// Offsets are below len(src), which sizes the tree.
 	u.simd, u.minRep, u.maxOff = false, 3, min(len(src)-1, maxCopy3Offset)
 	u.short, u.opCost, u.snap, u.ph = false, 0, snap, ph
-	return ultraEmitClassic(dst, src, u.parse(src, s0, r0), s0, r0, ph != nil)
+	return ultraEmitClassic(dst, src, u.parse(src, s0, r0), s0, r0, ph != nil, sink)
 }
 
 // ultraSnap is the tree of the content of a dictionary as parse inserts it, with heads of some bits.
@@ -302,8 +302,21 @@ func (e *simdEncoder) ultraFallback(dst, src []byte, n int) int {
 	// The encoder checks the capacity, which must be that of dst.
 	b := (*bp)[:len(dst):len(dst)]
 	e.out = b[:0]
+	// A sink keeps what the parse that the block takes did.
+	sink := e.sink
+	if sink != nil {
+		e.sink = &dictSink{tables: sink.tables}
+	}
 	e.parse(src, LevelSmallestSIMD)
-	if m := e.finish(); m > 0 && (n == 0 || m < n) {
+	m := e.finish()
+	won := m > 0 && (n == 0 || m < n)
+	if sink != nil {
+		if won {
+			sink.ents, sink.streams = append(sink.ents[:0], e.sink.ents...), append(sink.streams[:0], e.sink.streams...)
+		}
+		e.sink = sink
+	}
+	if won {
 		return copy(dst, b[:m])
 	}
 	return n
@@ -1115,8 +1128,9 @@ func ultraEmitSIMD(e *simdEncoder, src []byte, seqs []ultraSeq) {
 }
 
 // ultraEmitClassic emits seqs and the literals after them to dst, and returns the size, or 0 if src doesn't compress.
-// seqs start at s0 with repeat offset r0. With t5, the block is of type 5, and it reports whether it has entries.
-func ultraEmitClassic(dst, src []byte, seqs []ultraSeq, s0, r0 int, t5 bool) (int, bool) {
+// seqs start at s0 with repeat offset r0. With t5, the block is of type 5, and it reports whether it has entries,
+// which sink, if set, gets.
+func ultraEmitClassic(dst, src []byte, seqs []ultraSeq, s0, r0 int, t5 bool, sink *dictSink) (int, bool) {
 	d, anchor, rep := 0, s0, r0
 	ents := false
 	limit := len(src) - s0 - 5
@@ -1142,6 +1156,7 @@ func ultraEmitClassic(dst, src []byte, seqs []ultraSeq, s0, r0 int, t5 bool) (in
 			rep = off
 		} else {
 			ents = true
+			sink.entry(-off - 1)
 		}
 		anchor += nl + ml
 		if d > limit {
