@@ -1440,6 +1440,149 @@ func TestDecodeBlockDictTypes01(t *testing.T) {
 	}
 }
 
+// walkOp is an operation that WalkBlockDict reports: literals, a copy (off > 0) or an entry (num >= 0).
+type walkOp struct {
+	pos, n, off, num int
+	repeat           bool
+}
+
+// walkCheck walks blk, a block that may use d, and checks that its operations tile its output want in order,
+// that each copy copies from its offset, and each entry its entry. It returns the operations.
+func walkCheck(t *testing.T, name string, d *Dict, blk, want []byte) []walkOp {
+	t.Helper()
+	var ops []walkOp
+	out, err := WalkBlockDict(d, blk, &DictWalker{
+		Literals: func(pos, n int) { ops = append(ops, walkOp{pos: pos, n: n, num: -1}) },
+		Copy: func(pos, n, off int, rep bool) {
+			ops = append(ops, walkOp{pos: pos, n: n, off: off, num: -1, repeat: rep})
+		},
+		Entry: func(pos, num int) {
+			op := walkOp{pos: pos, num: num}
+			if num < len(d.entries) {
+				op.n = len(d.entries[num])
+			}
+			ops = append(ops, op)
+		},
+	})
+	if err != nil || !bytes.Equal(out, want) {
+		t.Fatalf("%s: %v", name, err)
+	}
+	var content []byte
+	if typ, _, _, _ := blockHeader(blk); typ >= 2 {
+		content = d.content
+	}
+	all := append(slices.Clone(content), out...)
+	pos := 0
+	for i, op := range ops {
+		p := len(content) + op.pos
+		switch {
+		case op.pos != pos:
+			t.Fatalf("%s: operation %d at %d, want %d", name, i, op.pos, pos)
+		case op.off > p:
+			t.Fatalf("%s: copy %d at %d with offset %d starts before the content", name, i, op.pos, op.off)
+		case op.n > 0 && op.num >= 0 && !bytes.Equal(out[op.pos:op.pos+op.n], d.entries[op.num]):
+			t.Fatalf("%s: entry %d at %d", name, op.num, op.pos)
+		}
+		for j := range op.n {
+			if op.off > 0 && all[p+j] != all[p+j-op.off] {
+				t.Fatalf("%s: copy %d at %d of %d bytes from offset %d differs at byte %d", name, i, op.pos, op.n, op.off, j)
+			}
+		}
+		pos += op.n
+	}
+	if pos != len(out) {
+		t.Fatalf("%s: operations end at %d of %d", name, pos, len(out))
+	}
+	return ops
+}
+
+// TestWalkBlockDict checks the operations that WalkBlockDict reports of the blocks of the encoders of minlz,
+// with and without a dictionary, and of hand-made blocks of types 4 and 5.
+func TestWalkBlockDict(t *testing.T) {
+	rng := rand.New(rand.NewSource(1))
+	content := streamTestData()[:16<<10]
+	entries := make([][]byte, 300)
+	for i := range entries {
+		entries[i] = fmt.Appendf(nil, "<entry %d: %x>", i, rng.Intn(1<<20))
+	}
+	d := testDict{content: content, entries: entries}.parse(t)
+	md, err := minlz.ParseDict(testDict{content: content, entries: entries}.bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := dictInput(rng, d, 64<<10)
+	var sawEntries, sawContent bool
+	for _, level := range []int{
+		minlz.LevelUncompressed, minlz.LevelSuperFast, minlz.LevelFastest, minlz.LevelBalanced, minlz.LevelSmallest, minlz.LevelUltra,
+		minlz.LevelSuperFastSIMD, minlz.LevelFastestSIMD, minlz.LevelBalancedSIMD, minlz.LevelSmallestSIMD, minlz.LevelUltraSIMD,
+	} {
+		plain, err := minlz.Encode(nil, src, level)
+		if err != nil {
+			t.Fatal(err)
+		}
+		walkCheck(t, fmt.Sprintf("level %d without a dictionary", level), d, plain, src)
+		blk, err := md.Encode(nil, src, level)
+		if err != nil {
+			t.Fatal(err)
+		}
+		name := fmt.Sprintf("level %d", level)
+		typ, _, _, _ := blockHeader(blk)
+		for _, op := range walkCheck(t, name, d, blk, src) {
+			switch {
+			case op.num >= 0 && typ < 4:
+				t.Fatalf("%s: entry in a block of type %d", name, typ)
+			case op.off > op.pos && typ < 2:
+				t.Fatalf("%s: copy from the content in a block of type %d", name, typ)
+			}
+			sawEntries = sawEntries || op.num >= 0
+			sawContent = sawContent || op.off > op.pos
+		}
+	}
+	if !sawEntries || !sawContent {
+		t.Errorf("entries %v, copies from the content %v", sawEntries, sawContent)
+	}
+
+	// Type 4, which the encoders don't write: the entries of random operations, in order.
+	sd, _, _ := simdTestDicts(t)
+	for i := range 20 {
+		b := newSIMDBuilder(sd)
+		ops := randomOps(rng, 1+rng.Intn(300), true)
+		b.chunk(byte(i&1), ops...)
+		b.pad(4)
+		blk, want := b.block(4, "end")
+		var nums, got []int
+		for _, op := range ops {
+			if op.entry {
+				nums = append(nums, op.num)
+			}
+		}
+		for _, op := range walkCheck(t, fmt.Sprintf("type 4, %d", i), sd, blk, want) {
+			if op.num >= 0 {
+				got = append(got, op.num)
+			}
+		}
+		if !slices.Equal(got, nums) {
+			t.Fatalf("type 4, %d: entries %v, want %v", i, got, nums)
+		}
+	}
+
+	// Type 5 with every form of entry operation.
+	d5 := testDict{content: []byte("0123456789abcdefghij"), repeat: uv(5), entries: testEntries(300)}.parse(t)
+	blk := minLZBlock(5, 108, emitCopy1(nil, 10, 4), entryOp(26, 1, ""), entryOp(25, 2, "a"), entryOp(25, 1, "abcd"),
+		entryOp(27, 100, "xy"), entryOp(27, 3, "xyz"), emitRepeat(nil, 10), entryOp(28, 299, ""), entryOp(26, 0, ""),
+		entryOp(28, 65535, ""), entryOp(27, 16383, "q"))
+	ops := walkCheck(t, "type 5", d5, blk, []byte("abcd<1>a<2>abcd<1>xy<100>xyz"+strings.Repeat("@", 74)+"<299>q"))
+	want := []walkOp{
+		{pos: 0, n: 4, off: 10, num: -1}, {pos: 4, n: 3, num: 1}, {pos: 7, n: 1, num: -1}, {pos: 8, n: 3, num: 2},
+		{pos: 11, n: 4, num: -1}, {pos: 15, n: 3, num: 1}, {pos: 18, n: 2, num: -1}, {pos: 20, n: 5, num: 100},
+		{pos: 25, n: 3, num: -1}, {pos: 28, n: 64, num: 3}, {pos: 92, n: 10, off: 10, num: -1, repeat: true},
+		{pos: 102, n: 5, num: 299}, {pos: 107, num: 0}, {pos: 107, num: 65535}, {pos: 107, n: 1, num: -1}, {pos: 108, num: 16383},
+	}
+	if !slices.Equal(ops, want) {
+		t.Errorf("type 5:\n%v, want\n%v", ops, want)
+	}
+}
+
 // fuzzDicts returns the dictionaries of the fuzz tests, and blocks that use them.
 func fuzzDicts(t testing.TB) (dicts []*Dict, blocks [][]byte) {
 	d, _, empty := simdTestDicts(t)

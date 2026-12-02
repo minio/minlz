@@ -24,6 +24,11 @@ const maxBlockSize = 8 << 20
 // DecodeBlock is a reference implementation of the MinLZ block decoder.
 // This implementation is not optimized for speed, but for readability with no dependencies.
 func DecodeBlock(src []byte) (dst []byte, err error) {
+	return decodeBlock(src, nil)
+}
+
+// decodeBlock is DecodeBlock, and reports the operations of the block to w, if set.
+func decodeBlock(src []byte, w *DictWalker) (dst []byte, err error) {
 	if len(src) == 0 {
 		return nil, errors.New("src length is zero")
 	}
@@ -70,6 +75,7 @@ func DecodeBlock(src []byte) (dst []byte, err error) {
 
 	// If the size is 0, return the remaining bytes as literals
 	if wantSize == 0 {
+		w.literals(0, len(src))
 		return src, nil
 	}
 
@@ -78,13 +84,14 @@ func DecodeBlock(src []byte) (dst []byte, err error) {
 	if wantSize < len(src) {
 		return nil, fmt.Errorf("decompressed smaller than compressed size %d", wantSize)
 	}
-	return decodeMinLZ(src, wantSize, nil, false)
+	return decodeMinLZ(src, wantSize, nil, false, w)
 }
 
 // decodeMinLZ decodes src, a MinLZ block after its header, to wantSize bytes.
 // With a dictionary d, the output follows its content and the repeat offset starts at the dictionary's.
 // With entries, a type 5 block, repeat length values 25-28 copy entries of its phrase book (SPEC_DICT.md 2.1, 2.5).
-func decodeMinLZ(src []byte, wantSize int, d *Dict, entries bool) (dst []byte, err error) {
+// It reports the operations to w, if set.
+func decodeMinLZ(src []byte, wantSize int, d *Dict, entries bool, w *DictWalker) (dst []byte, err error) {
 	// Print every operation.
 	const debug = false
 
@@ -195,6 +202,7 @@ func decodeMinLZ(src []byte, wantSize int, d *Dict, entries bool) (dst []byte, e
 					if !checkDstSize(lits) {
 						return nil, fmt.Errorf("entry, length value %d: literal output size exceeded at dst pos %d", value, len(dst))
 					}
+					w.literals(len(dst)-len(content), int(lits))
 					dst = append(dst, input...)
 				}
 				// Numbers from the count up copy nothing, as entries of length 0 do.
@@ -208,6 +216,7 @@ func decodeMinLZ(src []byte, wantSize int, d *Dict, entries bool) (dst []byte, e
 				if !checkDstSize(uint32(len(entry))) {
 					return nil, fmt.Errorf("entry %d of %d bytes exceeds dst size at dst pos %d", num, len(entry), len(dst))
 				}
+				w.entry(len(dst)-len(content), int(num))
 				dst = append(dst, entry...)
 				continue
 			}
@@ -261,6 +270,7 @@ func decodeMinLZ(src []byte, wantSize int, d *Dict, entries bool) (dst []byte, e
 			if !ok {
 				return nil, fmt.Errorf("literal length %d exceed source at dst pos %d", length, len(dst))
 			}
+			w.literals(len(dst)-len(content), int(length))
 			dst = append(dst, input...)
 			continue
 
@@ -399,6 +409,7 @@ func decodeMinLZ(src []byte, wantSize int, d *Dict, entries bool) (dst []byte, e
 				if !checkDstSize(litLen) {
 					return nil, fmt.Errorf("copy 3: extra literal output size exceeded at dst pos %d", len(dst))
 				}
+				w.literals(len(dst)-len(content), int(litLen))
 				dst = append(dst, input...)
 			}
 		}
@@ -414,6 +425,7 @@ func decodeMinLZ(src []byte, wantSize int, d *Dict, entries bool) (dst []byte, e
 		if offset > uint32(len(dst)) {
 			return nil, fmt.Errorf("copy offset %d exceeds dst size %d", offset, len(dst))
 		}
+		w.copy(len(dst)-len(content), int(length), int(offset), tag == 0)
 
 		// Calculate input position
 		inPos := uint32(len(dst) - int(offset))

@@ -566,7 +566,7 @@ func TestDictBuild(t *testing.T) {
 		if !ok {
 			ids[d.ID()] = i
 		}
-		want := fmt.Sprintf("dictionary %s, content %d bytes", dictIDString(d.ID()), d.ContentSize())
+		want := fmt.Sprintf("dictionary %s, %d bytes, with content of %d bytes in ", dictIDString(d.ID()), len(d.Bytes()), d.ContentSize())
 		if ok {
 			want = fmt.Sprintf("dictionary %s, the same as for level %s", dictIDString(d.ID()), levels[f])
 		}
@@ -605,6 +605,93 @@ func TestDictBuild(t *testing.T) {
 	mzFail(t, dir, "-size", "dict", "build", "-size", "200K", "s*.json")
 	mzFail(t, dir, "-level", "dict", "build", "-level", "2,4", "s*.json")
 	mzFail(t, dir, "-o takes one level", "dict", "build", "-level", "1,2", "-o", "c.mzd", "s*.json")
+}
+
+func TestDictBuildPhrases(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string][]byte{}
+	for i := range 40 {
+		files[fmt.Sprintf("s%02d.json", i)] = testDictRecords(i*30, 30)
+	}
+	testWriteFiles(t, dir, files)
+	build := func(args ...string) ([]byte, *minlz.Dict) {
+		t.Helper()
+		out := mzOK(t, dir, append(append([]string{"dict", "build", "-size", "2K", "-o", "x.mzd"}, args...), "s*.json")...)
+		b, err := os.ReadFile(filepath.Join(dir, "x.mzd"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := minlz.ParseDict(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out, d
+	}
+	// phrases returns the number of phrases and their bytes in the dictionary that out reports.
+	phrases := func(out []byte) (n, size int) {
+		t.Helper()
+		i := bytes.Index(out, []byte("  phrases:   "))
+		if i < 0 {
+			t.Fatalf("no phrases in:\n%s", out)
+		}
+		if bytes.HasPrefix(out[i:], []byte("  phrases:   none\n")) {
+			return 0, 0
+		}
+		if _, err := fmt.Sscanf(string(out[i:]), "  phrases:   %d phrases take %d bytes", &n, &size); err != nil {
+			t.Fatalf("%v in:\n%s", err, out)
+		}
+		return n, size
+	}
+
+	// The classic levels from 1 up get a phrase book, and any concurrency builds the same dictionary.
+	out, d := build("-classic", "-level", "2", "-cpu", "1")
+	n, size := phrases(out)
+	if i := d.Info(); n == 0 || i.PhraseEntries != n || size >= len(d.Bytes()) {
+		t.Fatalf("%d phrases in %d bytes, dictionary %+v, in:\n%s", n, size, i, out)
+	}
+	if !bytes.Contains(out, []byte(fmt.Sprintf("dictionary %s, %d bytes, with content of 2048 bytes in ", dictIDString(d.ID()), len(d.Bytes())))) {
+		t.Errorf("output:\n%s", out)
+	}
+	_, d4 := build("-classic", "-level", "2", "-cpu", "4")
+	if !bytes.Equal(d4.Bytes(), d.Bytes()) {
+		t.Error("-cpu 4 builds another dictionary than -cpu 1")
+	}
+	// A lower share keeps at least the phrases of a higher one.
+	var most int
+	for _, args := range [][]string{{"-phrases.min", "0.0001%"}, {"-phrases.min", "1%"}, {"-phrases", "5"}, {"-phrases.size", "200"}, {"-effort", "1"}, {"-effort", "3"}} {
+		out, d := build(append([]string{"-classic", "-level", "3"}, args...)...)
+		k, s := phrases(out)
+		most = max(most, k)
+		if k == 0 || d.Info().PhraseEntries != k || args[1] == "1%" && k > most || args[0] == "-phrases" && k > 5 || args[0] == "-phrases.size" && s > 200 {
+			t.Errorf("%v: %d phrases in %d bytes, in:\n%s", args, k, s, out)
+		}
+	}
+
+	// Without a phrase book, the content is stored compressed, unlike the dictionaries of mz dict convert,
+	// which have it as it is after 2 bytes.
+	for _, args := range [][]string{{"-classic", "-level", "xfast"}, {"-level", "2"}, {"-classic", "-level", "2", "-phrases", "0"}} {
+		out, d := build(args...)
+		k, reported := 0, bytes.Contains(out, []byte("phrases:"))
+		if reported {
+			k, _ = phrases(out)
+		}
+		if d.Info().PhraseEntries != -1 || len(d.Bytes()) >= 9+2+d.ContentSize() || k != 0 || reported == (args[len(args)-1] == "0") {
+			t.Errorf("%v: dictionary of %d bytes, %+v, in:\n%s", args, len(d.Bytes()), d.Info(), out)
+		}
+	}
+
+	for _, tc := range []struct{ arg, val, want string }{
+		{"-phrases", "65536", "-phrases out of range"},
+		{"-phrases", "-1", "-phrases out of range"},
+		{"-phrases.min", "0.1", "must be a percentage"},
+		{"-phrases.min", "0%", "must be a percentage"},
+		{"-phrases.min", "101%", "must be a percentage"},
+		{"-phrases.size", "1X", "unknown size suffix"},
+		{"-effort", "0", "-effort must be"},
+		{"-effort", "4", "-effort must be"},
+	} {
+		mzFail(t, dir, tc.want, "dict", "build", tc.arg, tc.val, "s*.json")
+	}
 }
 
 func TestDictBuildStream(t *testing.T) {
