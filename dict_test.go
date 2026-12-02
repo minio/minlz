@@ -126,6 +126,40 @@ func TestNewDict(t *testing.T) {
 	}
 }
 
+func TestDictInfo(t *testing.T) {
+	content := []byte("a dictionary of content alone")
+	none := DictInfo{ContentSize: len(content), RepeatPosition: -1, PhraseEntries: -1, PhraseBytes: -1}
+	last := none
+	last.RepeatPosition = len(content) - 1
+	full := DictInfo{ContentSize: len(content), RepeatPosition: 5, PhraseEntries: 3, PhraseBytes: 5, Tables: [5]int{4, 4, 4, 4, 3}}
+	empty := DictInfo{RepeatPosition: -1}
+	d0, err := NewDict(content, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The repeat offset of a position at the last byte is that of none, but the dictionary has one.
+	d1, err := NewDict(content, len(content)-1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d2, _ := testSIMDDict(t, content, 5, testFullTables(), []string{"ab", "", "cde"})
+	d3, err := ParseDict(testDictBytes(dictFlagPhrases, testSection(encodeUncompressed(nil, testPhraseBook())), []byte{0}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, tc := range []struct {
+		d    *Dict
+		want DictInfo
+	}{{d0, none}, {d1, last}, {d2, full}, {d3, empty}} {
+		if got := tc.d.Info(); got != tc.want {
+			t.Errorf("%d: got %+v, want %+v", i, got, tc.want)
+		}
+	}
+	if got, want := (DictMissingError{d0.ID()}).Error(), "minlz: dictionary 3680-7aae-2472-a609 missing"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 func TestParseDict(t *testing.T) {
 	content := bytes.Repeat([]byte("dictionary content "), 100)
 	compressed, err := Encode(nil, content, LevelBalanced)

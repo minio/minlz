@@ -1376,7 +1376,7 @@ func (r *Reader) callerDict(id uint64) (*Dict, error) {
 		case err != nil:
 			return nil, err
 		case d != nil && d.ID() != id:
-			return nil, fmt.Errorf("minlz: dictionary resolver gave dictionary %016x for %016x", d.ID(), id)
+			return nil, fmt.Errorf("minlz: dictionary resolver gave dictionary %s for %s", dictIDString(d.ID()), dictIDString(id))
 		case d != nil:
 			return d, nil
 		}
