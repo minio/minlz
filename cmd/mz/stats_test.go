@@ -523,7 +523,7 @@ func TestStatsDictMinLZ(t *testing.T) {
 		"5 MinLZ with dictionary and phrase book",
 		"Content:          20 B (20 bytes), repeat position 5\nPhrase book:      4 entries, 9 B (9 bytes)\n",
 		"Copied from:      55.0% of the content (11 of 20 bytes)\n  Matches from it:  4, 13 B output\n",
-		"  Uses:             6, 11 B output\n  Entries used:     4 of 4 (100.0%)\n  Most used:        2 entries make 50% of the uses, 3 make 80%, 4 make 90%\n" +
+		"  Uses:             6, 11 B output\n  Entries used:     4 of 4 (100.0%)\n  Most used:        50% of the uses by the top 2, 80% by the top 3, 90% by the top 4\n" +
 			"  Beyond the count: 1 (uses of entry numbers at or above the count, which copy nothing)\n",
 		fmt.Sprintf("  %8d %12d %6d %12d  %q\n", 1, 2, 2, 4, "ab"),
 		fmt.Sprintf("  %8d %12d %6d %12d  %q\n", 0, 1, 0, 0, ""),

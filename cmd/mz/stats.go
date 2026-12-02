@@ -2728,8 +2728,8 @@ func renderDict(bw *bufio.Writer, r *dictReport, opts statsOpts) {
 		fmt.Fprintf(bw, "  Uses:             %d, %s output\n", p.uses+r.Beyond, humanSize(int64(p.bytes)))
 		fmt.Fprintf(bw, "  Entries used:     %d of %d (%.1f%%)\n", p.used, len(r.Uses), float64(p.used)*100/float64(max(len(r.Uses), 1)))
 		if p.uses > 0 {
-			fmt.Fprintf(bw, "  Most used:        %d entries make %d%% of the uses, %d make %d%%, %d make %d%%\n",
-				p.cover[0], coverPcts[0], p.cover[1], coverPcts[1], p.cover[2], coverPcts[2])
+			fmt.Fprintf(bw, "  Most used:        %d%% of the uses by the top %d, %d%% by the top %d, %d%% by the top %d\n",
+				coverPcts[0], p.cover[0], coverPcts[1], p.cover[1], coverPcts[2], p.cover[2])
 		}
 		fmt.Fprintf(bw, "  Beyond the count: %d (uses of entry numbers at or above the count, which copy nothing)\n", r.Beyond)
 		if len(p.list) > 0 {
