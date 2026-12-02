@@ -1,0 +1,347 @@
+// Copyright 2026 MinIO Inc.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package cover
+
+import (
+	"archive/tar"
+	"bytes"
+	"encoding/binary"
+	"fmt"
+	"hash/crc32"
+	"io"
+	"math/bits"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/klauspost/compress/zstd"
+)
+
+// records returns n JSON-like records of a few hundred bytes from a fixed generator.
+func records(n int) [][]byte {
+	words := strings.Fields("alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega")
+	x := uint64(1)
+	rnd := func(n int) int {
+		x ^= x << 13
+		x ^= x >> 7
+		x ^= x << 17
+		return int(x % uint64(n))
+	}
+	word := func() string { return words[rnd(len(words))] }
+	out := make([][]byte, n)
+	for i := range out {
+		var b bytes.Buffer
+		fmt.Fprintf(&b, `{"id":%d,"login":"%s%d","type":"%s","admin":%t,"followers":%d,"bio":"`, 1000+7*i, word(), rnd(1000), word(), rnd(2) == 0, rnd(100000))
+		for range rnd(60) {
+			b.WriteString(word() + " ")
+		}
+		b.WriteString(`"}`)
+		out[i] = b.Bytes()
+	}
+	return out
+}
+
+// recordCases have the CRC-32 of their content from records(800), which TestZstd checks against zstd.
+var recordCases = []struct {
+	p    Params
+	size int
+	crc  uint32
+}{
+	{Params{K: 200, D: 8}, 16 << 10, 0xd1770bdf},
+	{Params{K: 64, D: 6, F: 12, Accel: 3}, 4 << 10, 0x3d5b2741},
+}
+
+func TestFastCover(t *testing.T) {
+	samples := records(800)
+	for _, tc := range recordCases {
+		got, err := FastCover(samples, tc.size, tc.p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c := crc32.ChecksumIEEE(got); len(got) != tc.size || c != tc.crc {
+			t.Errorf("%+v: got %d bytes, crc %#x; want %d, %#x", tc.p, len(got), c, tc.size, tc.crc)
+		}
+	}
+	for _, p := range []Params{{K: 100, D: 7}, {K: 5, D: 6}, {K: 1 << 20, D: 8}, {K: 100, D: 8, F: 32}, {K: 100, D: 8, Accel: 11}} {
+		if _, err := FastCover(samples, 1<<10, p); err == nil {
+			t.Errorf("%+v: no error", p)
+		}
+	}
+	if _, err := FastCover([][]byte{[]byte("1234567")}, 1<<10, Params{K: 100, D: 8}); err == nil {
+		t.Error("7 bytes of samples: no error")
+	}
+}
+
+// uncovered scores content by the test bytes that 8-byte matches into it can't cover.
+func uncovered(content []byte, test [][]byte) int64 {
+	in := make(map[uint64]bool)
+	for i := 0; i+8 <= len(content); i++ {
+		in[binary.LittleEndian.Uint64(content[i:])] = true
+	}
+	var n int64
+	for _, s := range test {
+		for i := 0; i < len(s); i++ {
+			if i+8 <= len(s) && in[binary.LittleEndian.Uint64(s[i:])] {
+				i += 7
+			} else {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+func TestOptimize(t *testing.T) {
+	samples := records(800)
+	const size = 8 << 10
+	train, test := samples[:600], samples[600:]
+	var mu sync.Mutex
+	scored := make(map[uint32]int64)
+	score := func(content []byte, test [][]byte) int64 {
+		s := uncovered(content, test)
+		mu.Lock()
+		scored[crc32.ChecksumIEEE(content)] = s
+		mu.Unlock()
+		return s
+	}
+	got, p, err := Optimize(samples, size, OptimizeParams{Steps: 4, Workers: 3}, score)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// zstd's candidates for steps=4, in its order.
+	var want Params
+	bestScore := int64(-1)
+	for _, d := range []int{6, 8} {
+		for _, k := range []int{50, 537, 1024, 1511, 1998} {
+			c, err := FastCover(train, size, Params{K: k, D: d})
+			if err != nil {
+				t.Fatal(err)
+			}
+			s, ok := scored[crc32.ChecksumIEEE(c)]
+			if !ok {
+				t.Fatalf("k=%d d=%d not scored", k, d)
+			}
+			if s != uncovered(c, test) {
+				t.Fatalf("k=%d d=%d scored on other samples", k, d)
+			}
+			if bestScore < 0 || s < bestScore {
+				want, bestScore = Params{K: k, D: d, F: 20, Accel: 1}, s
+			}
+		}
+	}
+	if len(scored) != 10 {
+		t.Errorf("%d candidates scored, want 10", len(scored))
+	}
+	if p != want {
+		t.Errorf("chose %+v, want %+v", p, want)
+	}
+	if c, _ := FastCover(train, size, p); !bytes.Equal(got, c) {
+		t.Error("content differs from FastCover with the chosen parameters")
+	}
+	got1, p1, err := Optimize(samples, size, OptimizeParams{Steps: 4}, uncovered)
+	if err != nil || p1 != p || !bytes.Equal(got1, got) {
+		t.Errorf("one worker: %+v, %v; want %+v and the same content", p1, err, p)
+	}
+	if _, _, err := Optimize(samples, 40, OptimizeParams{}, uncovered); err == nil {
+		t.Error("no candidate fits size 40: no error")
+	}
+}
+
+// zstdShuffle is DiB_shuffle of zstd v1.5.7 programs/dibio.c, which orders the sample files.
+func zstdShuffle(s []int) {
+	seed := uint32(0xFD2FB528)
+	for i := len(s) - 1; i > 0; i-- {
+		seed = bits.RotateLeft32(seed*2654435761^2246822519, 13)
+		j := (seed >> 5) % uint32(i+1)
+		s[i], s[j] = s[j], s[i]
+	}
+}
+
+// zstdList writes each sample to a file and returns a --filelist for them,
+// ordered so that zstd's shuffle loads them in the order of samples.
+func zstdList(t *testing.T, samples [][]byte) string {
+	dir := t.TempDir()
+	perm := make([]int, len(samples))
+	for i := range perm {
+		perm[i] = i
+	}
+	zstdShuffle(perm)
+	names := make([]string, len(samples))
+	for i, s := range samples {
+		if len(s) == 0 || len(s) > 128<<10 {
+			t.Fatalf("sample %d has %d bytes; zstd skips empty ones and cuts at 128 KiB", i, len(s))
+		}
+		names[perm[i]] = filepath.Join(dir, strconv.Itoa(i))
+		if err := os.WriteFile(names[perm[i]], s, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list := filepath.Join(dir, "list")
+	if err := os.WriteFile(list, []byte(strings.Join(names, "\n")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return list
+}
+
+// zstdTrain runs zstd --train-fastcover=args and returns the dictionary and zstd's output.
+func zstdTrain(t *testing.T, bin, list string, size int, args string) (dict []byte, stderr string) {
+	out := filepath.Join(t.TempDir(), "dict")
+	cmd := exec.Command(bin, "--train-fastcover="+args, "--maxdict="+strconv.Itoa(size), "-T1", "--filelist="+list, "-o", out)
+	var e bytes.Buffer
+	cmd.Stderr = &e
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("%v: %v\n%s", cmd.Args, err, e.Bytes())
+	}
+	dict, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dict, e.String()
+}
+
+// sameContent checks that zstd's dictionary holds our content, less the end
+// that ZDICT_finalizeDictionary drops to fit its header into a full dictionary.
+func sameContent(t *testing.T, name string, mine, dict []byte, size int) {
+	t.Helper()
+	d, err := zstd.InspectDictionary(dict)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zc := d.Content()
+	i := 0
+	for i < len(zc) && i < len(mine) && zc[i] == mine[i] {
+		i++
+	}
+	switch {
+	case i < len(zc):
+		t.Errorf("%s: zstd's %d bytes differ from our %d at %d", name, len(zc), len(mine), i)
+	case len(zc) < len(mine) && len(dict) < size:
+		t.Errorf("%s: zstd has our first %d of %d bytes in a dictionary of %d < %d", name, len(zc), len(mine), len(dict), size)
+	default:
+		t.Logf("%s: zstd has our %d bytes less the last %d", name, len(mine), len(mine)-len(zc))
+	}
+}
+
+// loadSamples returns the files in a tar, or the first 4 MiB of any other file in 4 KiB pieces.
+func loadSamples(fn string) ([][]byte, error) {
+	f, err := os.Open(fn)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	var out [][]byte
+	if strings.HasSuffix(fn, ".tar") {
+		tr := tar.NewReader(f)
+		for {
+			h, err := tr.Next()
+			if err == io.EOF {
+				return out, nil
+			}
+			if err != nil {
+				return nil, err
+			}
+			if h.Typeflag == tar.TypeReg && h.Size > 0 {
+				b, err := io.ReadAll(tr)
+				if err != nil {
+					return nil, err
+				}
+				out = append(out, b)
+			}
+		}
+	}
+	b, err := io.ReadAll(io.LimitReader(f, 4<<20))
+	for ; len(b) > 0; b = b[min(len(b), 4<<10):] {
+		out = append(out, b[:min(len(b), 4<<10)])
+	}
+	return out, err
+}
+
+// TestZstd compares the content with zstd v1.5.x's --train-fastcover on records(800) and,
+// without -short, the files listed in COVERDATA (separated as in PATH).
+func TestZstd(t *testing.T) {
+	bin, err := exec.LookPath("zstd")
+	if err != nil {
+		t.Skip("zstd not found")
+	}
+	if v, _ := exec.Command(bin, "-V").Output(); !bytes.Contains(v, []byte(" v1.5.")) {
+		t.Skipf("want zstd v1.5.x, have %q", v)
+	}
+	type tcase struct {
+		p    Params
+		size int
+	}
+	type set struct {
+		name    string
+		samples [][]byte
+		cases   []tcase
+		optSize int
+	}
+	sets := []set{{name: "records", samples: records(800), optSize: 8 << 10}}
+	for _, tc := range recordCases {
+		sets[0].cases = append(sets[0].cases, tcase{tc.p, tc.size})
+	}
+	if !testing.Short() {
+		for _, fn := range filepath.SplitList(os.Getenv("COVERDATA")) {
+			samples, err := loadSamples(fn)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sets = append(sets, set{filepath.Base(fn), samples, []tcase{
+				{Params{K: 1024, D: 8}, 110 << 10},
+				{Params{K: 200, D: 6, F: 16}, 128 << 10},
+				{Params{K: 50, D: 8, Accel: 4}, 64 << 10},
+				{Params{K: 1998, D: 6, F: 22, Accel: 2}, 16 << 10},
+			}, 110 << 10})
+		}
+	}
+	for _, s := range sets {
+		t.Run(s.name, func(t *testing.T) {
+			list := zstdList(t, s.samples)
+			for _, tc := range s.cases {
+				p := tc.p.withDefaults()
+				dict, _ := zstdTrain(t, bin, list, tc.size, fmt.Sprintf("k=%d,d=%d,f=%d,accel=%d", p.K, p.D, p.F, p.Accel))
+				mine, err := FastCover(s.samples, tc.size, p)
+				if err != nil {
+					t.Fatal(err)
+				}
+				sameContent(t, fmt.Sprintf("%+v size %d", p, tc.size), mine, dict, tc.size)
+			}
+			// zstd's optimizer reports its choice, which must give its content from the first 75%.
+			dict, out := zstdTrain(t, bin, list, s.optSize, "steps=4")
+			p := Params{F: 20, Accel: 1}
+			for _, l := range strings.FieldsFunc(out, func(r rune) bool { return r == '\n' || r == '\r' }) {
+				if v, ok := strings.CutPrefix(l, "k="); ok {
+					p.K, _ = strconv.Atoi(v)
+				}
+				if v, ok := strings.CutPrefix(l, "d="); ok {
+					p.D, _ = strconv.Atoi(v)
+				}
+			}
+			if !slices.Contains([]int{50, 537, 1024, 1511, 1998}, p.K) || (p.D != 6 && p.D != 8) {
+				t.Fatalf("zstd chose %+v:\n%s", p, out)
+			}
+			mine, err := FastCover(s.samples[:len(s.samples)*3/4], s.optSize, p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sameContent(t, fmt.Sprintf("optimizer's %+v size %d", p, s.optSize), mine, dict, s.optSize)
+		})
+	}
+}
