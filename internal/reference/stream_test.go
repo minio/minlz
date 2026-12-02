@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/crc32"
+	"io"
 	"math/rand"
 	"slices"
 	"strings"
@@ -179,7 +180,7 @@ type testBlock struct {
 	blk, out []byte
 }
 
-// chunk returns the chunk of b: chunk 0x02 has the CRC of the output, 0x03 the CRC of the block,
+// chunk returns the chunk of b: chunk 0x02 has the CRC of the output, 0x03 the CRC of the block after its size,
 // and 0x10 the hash of the output (SPEC.md 4.2-4.5B).
 func (b testBlock) chunk() []byte {
 	switch b.typ {
@@ -188,7 +189,8 @@ func (b testBlock) chunk() []byte {
 	case ChunkMinLZBlock:
 		return mkChunk(b.typ, le32(crc32c(b.out)), b.blk[1:])
 	case ChunkMinLZCompCRC:
-		return mkChunk(b.typ, le32(crc32c(b.blk[1:])), b.blk[1:])
+		_, n := binary.Uvarint(b.blk[1:])
+		return mkChunk(b.typ, le32(crc32c(b.blk[1+n:])), b.blk[1:])
 	}
 	return mkChunk(b.typ, le64(xxh3.Hash(b.out)), b.blk[1:])
 }
@@ -903,4 +905,29 @@ func FuzzDecodeStream(f *testing.F) {
 		}
 		_, _ = DecodeSidecar(side, main, app)
 	})
+}
+
+// TestCompCRCProduction checks that the reference and the production reader agree on the CRC of chunk 0x03:
+// it covers the block after its size header (SPEC.md 4.5), as with the other chunks.
+func TestCompCRCProduction(t *testing.T) {
+	src := bytes.Repeat([]byte("chunk 0x03 checks the compressed block. "), 100)
+	blk, err := minlz.Encode(nil, src, minlz.LevelBalanced)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, n := binary.Uvarint(blk[1:])
+	stream := slices.Concat(plainID, mkChunk(ChunkMinLZCompCRC, le32(crc32c(blk[1+n:])), blk[1:]), mkChunk(ChunkEOF, binary.AppendUvarint(nil, uint64(len(src)))))
+	if out, err := DecodeStream(bytes.NewReader(stream), nil); err != nil || !bytes.Equal(out, src) {
+		t.Fatal("reference:", err)
+	}
+	if out, err := io.ReadAll(minlz.NewReader(bytes.NewReader(stream))); err != nil || !bytes.Equal(out, src) {
+		t.Fatal("production:", err)
+	}
+	stream[len(plainID)+4]++
+	if _, err := DecodeStream(bytes.NewReader(stream), nil); err == nil {
+		t.Fatal("reference: no CRC error")
+	}
+	if _, err := io.ReadAll(minlz.NewReader(bytes.NewReader(stream))); err == nil {
+		t.Fatal("production: no CRC error")
+	}
 }

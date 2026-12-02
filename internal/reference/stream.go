@@ -192,10 +192,14 @@ func (s *streamReader) chunk(typ byte, data []byte) error {
 			return errors.New("compressed data too short")
 		}
 		s.println("MinLZ compressed data")
-		// First 4 bytes are the CRC checksum: of the output in chunk 0x02, and of the block in chunk 0x03.
+		// First 4 bytes are the CRC checksum: of the output in chunk 0x02, and of the block after its size in chunk 0x03.
 		checksum, blk := binary.LittleEndian.Uint32(data), data[4:]
 		if typ == ChunkMinLZCompCRC {
-			if err := verifyChecksum(blk, checksum); err != nil {
+			_, n := binary.Uvarint(blk)
+			if n <= 0 {
+				return errors.New("invalid block size")
+			}
+			if err := verifyChecksum(blk[n:], checksum); err != nil {
 				return err
 			}
 		}
