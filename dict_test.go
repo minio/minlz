@@ -1755,41 +1755,60 @@ func testDictContent(rng *rand.Rand, n int) []byte {
 	return b
 }
 
-// testDictDecode decodes block with d into a dst of exactly the content and want, and checks the output and the hash.
+// testDictDecode decodes block with d, with the content in place and copied in front of the output, into a dst of
+// exactly the output and the content in front, and checks the output and the hash.
 func testDictDecode(t testing.TB, d *Dict, block, want []byte) {
 	t.Helper()
+	defer func(p int) { dictDecodePlace = p }(dictDecodePlace)
 	cl := len(d.content)
-	buf := bytes.Repeat([]byte{0xfe}, cl+len(want)+64)
 	orig := bytes.Clone(block)
-	got, err := d.Decode(buf[:0:cl+len(want)], block)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(block, orig) {
-		t.Fatal("decoding changed the block")
-	}
-	if !bytes.Equal(got, want) {
-		for i := range min(len(got), len(want)) {
-			if got[i] != want[i] {
-				t.Fatalf("mismatch at %d of %d: got %d, want %d", i, len(want), got[i], want[i])
+	v, n := binary.Uvarint(block[1:])
+	for _, inPlace := range []bool{false, true} {
+		dictDecodePlace = 2
+		at := cl
+		if inPlace {
+			dictDecodePlace, at = 1, 0
+		}
+		buf := bytes.Repeat([]byte{0xfe}, at+len(want)+64)
+		got, err := d.Decode(buf[:0:at+len(want)], block)
+		if err != nil {
+			t.Fatalf("in place %t: %v", inPlace, err)
+		}
+		if !bytes.Equal(block, orig) {
+			t.Fatal("decoding changed the block")
+		}
+		if !bytes.Equal(got, want) {
+			for i := range min(len(got), len(want)) {
+				if got[i] != want[i] {
+					t.Fatalf("in place %t: mismatch at %d of %d: got %d, want %d", inPlace, i, len(want), got[i], want[i])
+				}
+			}
+			t.Fatalf("in place %t: got %d bytes, want %d", inPlace, len(got), len(want))
+		}
+		if &got[0] != &buf[at] || !bytes.Equal(buf[:at], d.content[:at]) {
+			t.Fatalf("in place %t: output not where it belongs in dst", inPlace)
+		}
+		for _, v := range buf[at+len(want):] {
+			if v != 0xfe {
+				t.Fatalf("in place %t: wrote past dst", inPlace)
 			}
 		}
-		t.Fatalf("got %d bytes, want %d", len(got), len(want))
-	}
-	if &got[0] != &buf[cl] || !bytes.Equal(buf[:cl], d.content) {
-		t.Fatal("output does not follow the content in dst")
-	}
-	for _, v := range buf[cl+len(want):] {
-		if v != 0xfe {
-			t.Fatal("wrote past dst")
+		dst := append(bytes.Clone(d.content[:at]), make([]byte, len(want))...)
+		if h, err := decodeSIMDDict(dst, block[1+n:], d, v>>24 == simdPhraseBlockType, inPlace, true); err != nil || h != xxh3.Hash(want) {
+			t.Fatalf("in place %t: hash %x, want %x (%v)", inPlace, h, xxh3.Hash(want), err)
 		}
 	}
-	v, n := binary.Uvarint(block[1:])
-	dst := append(bytes.Clone(d.content), make([]byte, len(want))...)
-	if h, err := decodeSIMDDict(dst, block[1+n:], d, v>>24 == simdPhraseBlockType, true); err != nil || h != xxh3.Hash(want) {
-		t.Fatalf("hash %x, want %x (%v)", h, xxh3.Hash(want), err)
-	}
 	testDictReference(t, d, block, want)
+}
+
+// testDictAt returns d with its content in cont and its phrase book in book, which both need dictPad bytes of
+// capacity after them. They must hold what d holds.
+func testDictAt(d *Dict, cont, book []byte) *Dict {
+	c := &Dict{stored: d.stored, id: d.id, content: cont, repeat: d.repeat, tables: d.tables, tabs: d.tabs}
+	if p := d.phrases; p != nil {
+		c.phrases = &dictPhrases{buf: book, dir: p.dir, count: p.count}
+	}
+	return c
 }
 
 // testDictGuards are guard buffers for testDictMinLZ. Reads past the input, the phrase book and the 64 bytes after
@@ -2140,22 +2159,31 @@ func testDictDecodeSIMDCases(t *testing.T) {
 	}
 }
 
-// testDictCorrupt checks that decoding block with d into a dst of the content and size bytes fails,
-// keeps the content and clears the rest, and writes nothing past dst.
+// testDictCorrupt checks that decoding block with d, with the content in place and copied in front of the output,
+// into a dst of the output of size bytes and the content in front fails, keeps the content and clears the output,
+// and writes nothing past dst.
 func testDictCorrupt(t testing.TB, d *Dict, block []byte, size int) {
 	t.Helper()
+	defer func(p int) { dictDecodePlace = p }(dictDecodePlace)
 	cl := len(d.content)
-	buf := bytes.Repeat([]byte{0xfe}, cl+size+64)
-	copy(buf, d.content)
-	if _, err := d.Decode(buf[:0:cl+size], block); !errors.Is(err, ErrCorrupt) {
-		t.Fatal("got", err)
-	}
-	if !bytes.Equal(buf[:cl], d.content) {
-		t.Fatal("content changed")
-	}
-	for i, v := range buf[cl:] {
-		if want := byte(0xfe); i < size && v != 0 && v != want || i >= size && v != want {
-			t.Fatalf("byte %d of the output is %d", i, v)
+	for _, inPlace := range []bool{false, true} {
+		dictDecodePlace = 2
+		at := cl
+		if inPlace {
+			dictDecodePlace, at = 1, 0
+		}
+		buf := bytes.Repeat([]byte{0xfe}, at+size+64)
+		copy(buf, d.content[:at])
+		if _, err := d.Decode(buf[:0:at+size], block); !errors.Is(err, ErrCorrupt) {
+			t.Fatalf("in place %t: got %v", inPlace, err)
+		}
+		if !bytes.Equal(buf[:at], d.content[:at]) {
+			t.Fatal("content changed")
+		}
+		for i, v := range buf[at:] {
+			if want := byte(0xfe); i < size && v != 0 && v != want || i >= size && v != want {
+				t.Fatalf("in place %t: byte %d of the output is %d", inPlace, i, v)
+			}
 		}
 	}
 }
@@ -2746,6 +2774,7 @@ func testDictDecodeAllocs(t *testing.T) {
 		t.Skip("sync.Pool drops items with -race")
 	}
 	defer debug.SetGCPercent(debug.SetGCPercent(-1))
+	defer func(p int) { dictDecodePlace = p }(dictDecodePlace)
 	rng := rand.New(rand.NewSource(6))
 	b := newSIMDTestBuilder(t)
 	content := testDictContent(rng, 5000)
@@ -2764,11 +2793,15 @@ func testDictDecodeAllocs(t *testing.T) {
 		e, want := simdTestPad(b, &tb)
 		block := e.bytes()
 		dst := make([]byte, len(content)+len(want))
-		if _, err := d.Decode(dst, block); err != nil {
-			t.Fatal(err)
-		}
-		if n := testing.AllocsPerRun(20, func() { d.Decode(dst, block) }); n != 0 {
-			t.Errorf("type %d: %v allocations", typ, n)
+		// With the content in place and copied in front.
+		for place := 1; place <= 2; place++ {
+			dictDecodePlace = place
+			if _, err := d.Decode(dst, block); err != nil {
+				t.Fatal(err)
+			}
+			if n := testing.AllocsPerRun(20, func() { d.Decode(dst, block) }); n != 0 {
+				t.Errorf("type %d, place %d: %v allocations", typ, place, n)
+			}
 		}
 	}
 }

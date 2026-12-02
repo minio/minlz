@@ -322,6 +322,56 @@ func BenchmarkRandomDecodeBlock1MB(b *testing.B) {
 	benchDecode(b, data)
 }
 
+// BenchmarkDictDecodeSIMD decodes SIMD blocks of type 2 and 4 (with entries of a phrase book), of records of about 1 KB
+// and of 4 KB, 64 KB and 1 MB, with 64 KB of content in place (inplace), copied in front of the output (copy),
+// or as Dict.Decode chooses (auto). A run cycles through up to 64 distinct blocks, as one block in cache hides costs.
+func BenchmarkDictDecodeSIMD(b *testing.B) {
+	defer func(p int) { dictDecodePlace = p }(dictDecodePlace)
+	content := testDictRecords(1, 64<<10)
+	type2, err := NewDict(content, -1)
+	if err != nil {
+		b.Fatal(err)
+	}
+	type4 := testPhraseDict(b, content, -1, testDictRecordEntries())
+	for _, size := range []int{1000, 4 << 10, 64 << 10, 1 << 20} {
+		srcs := make([][]byte, max(1, min(64, (4<<20)/size)))
+		for i := range srcs {
+			srcs[i] = testDictRecords(int64(2+i), size)
+		}
+		for _, dc := range []struct {
+			typ int
+			d   *Dict
+		}{{simdDictBlockType, type2}, {simdPhraseBlockType, type4}} {
+			blocks := make([][]byte, len(srcs))
+			for i, src := range srcs {
+				if blocks[i], err = dc.d.Encode(nil, src, LevelBalancedSIMD); err != nil {
+					b.Fatal(err)
+				}
+				if typ, _, _, err := dc.d.blockHeader(blocks[i]); err != nil || typ != dc.typ {
+					b.Fatalf("%d bytes: block type %d, want %d (%v)", size, typ, dc.typ, err)
+				}
+			}
+			for _, place := range []struct {
+				name string
+				p    int
+			}{{"auto", 0}, {"inplace", 1}, {"copy", 2}} {
+				b.Run(fmt.Sprintf("%d/type%d/%s", size, dc.typ, place.name), func(b *testing.B) {
+					dictDecodePlace = place.p
+					dst := make([]byte, len(content)+size)
+					b.SetBytes(int64(size))
+					b.ReportAllocs()
+					b.ResetTimer()
+					for i := range b.N {
+						if _, err := dc.d.Decode(dst, blocks[i%len(blocks)]); err != nil {
+							b.Fatal(err)
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
 func downloadBenchmarkFiles(b testing.TB, basename string) (errRet error) {
 	bDir := filepath.FromSlash(*benchdataDir)
 	filename := filepath.Join(bDir, basename)

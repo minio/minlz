@@ -191,3 +191,86 @@ func simdLLStatsNEON(b *byte, n int) (sum, esc int, ok bool)
 //
 //go:noescape
 func simdOffStatsNEON(b *byte, n int) (bits int, ok bool)
+
+// simdEntAsm runs operations k to n of c, from stream positions cur, with the loops for chunks with entries of book,
+// or with the content cont in place, and returns where they stopped: before an operation that could write at
+// position end or later. It runs none without NEON. See simdExecEnt.
+func simdEntAsm(dst, cont, lits []byte, c *simdChunk, book *dictPhrases, k, n int, cur [4]int, end int, st *[4]int) int {
+	if !cpu.NEON || k >= n {
+		return k
+	}
+	var bk, cp *byte
+	var dir *[65536]uint32
+	if book != nil {
+		bk, dir = &book.buf[0], book.dir
+	}
+	if len(cont) > 0 {
+		cp = &cont[0]
+	}
+	d, l, tok, ll, offc, raw, esc, m, pos, cl := &dst[0], &lits[0], &c.tok[k], &c.ll[cur[0]], &c.offc[cur[1]], &c.raw[0], &c.esc[cur[2]], n-k, cur[3], len(cont)
+	// Direct calls: through a func value, st would escape.
+	switch {
+	case cp != nil && c.flat && c.delta:
+		k += simdExecRelocFlatDeltaNEON(d, l, tok, ll, offc, raw, esc, m, pos, st, bk, dir, end, cp, cl)
+	case cp != nil && c.flat:
+		k += simdExecRelocFlatNEON(d, l, tok, ll, offc, raw, esc, m, pos, st, bk, dir, end, cp, cl)
+	case cp != nil && c.delta:
+		k += simdExecRelocDeltaNEON(d, l, tok, ll, offc, raw, esc, m, pos, st, bk, dir, end, cp, cl)
+	case cp != nil:
+		k += simdExecRelocNEON(d, l, tok, ll, offc, raw, esc, m, pos, st, bk, dir, end, cp, cl)
+	case c.flat && c.delta:
+		k += simdExecEntFlatDeltaNEON(d, l, tok, ll, offc, raw, esc, m, pos, st, bk, dir, end, cp, cl)
+	case c.flat:
+		k += simdExecEntFlatNEON(d, l, tok, ll, offc, raw, esc, m, pos, st, bk, dir, end, cp, cl)
+	case c.delta:
+		k += simdExecEntDeltaNEON(d, l, tok, ll, offc, raw, esc, m, pos, st, bk, dir, end, cp, cl)
+	default:
+		k += simdExecEntNEON(d, l, tok, ll, offc, raw, esc, m, pos, st, bk, dir, end, cp, cl)
+	}
+	return k
+}
+
+// simdExecEntNEON runs up to n operations of a chunk with entries of the phrase book of a block of type 4,
+// from bit pos of raw, and returns how many it ran. It stops before an operation that could write at position
+// end or later. Entry e is the dir[e]>>24 bytes at book[dir[e]&(1<<24-1)]. cont and cl are not used.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdExecEntNEON(dst, lits, tok, ll, offc, raw, esc *byte, n, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+
+// simdExecEntDeltaNEON is simdExecEntNEON for chunks with delta literals.
+//
+//go:noescape
+func simdExecEntDeltaNEON(dst, lits, tok, ll, offc, raw, esc *byte, n, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+
+// simdExecEntFlatNEON is simdExecEntNEON for chunks with the no-overlap flag, whose operations must start at
+// position 32 or later.
+//
+//go:noescape
+func simdExecEntFlatNEON(dst, lits, tok, ll, offc, raw, esc *byte, n, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+
+// simdExecEntFlatDeltaNEON is simdExecEntFlatNEON for chunks with delta literals.
+//
+//go:noescape
+func simdExecEntFlatDeltaNEON(dst, lits, tok, ll, offc, raw, esc *byte, n, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+
+// simdExecRelocNEON is simdExecEntNEON for any chunk of a block whose content of cl bytes stays at cont, with
+// 64 readable bytes after it: dst is the output, which starts at position cl.
+//
+//go:noescape
+func simdExecRelocNEON(dst, lits, tok, ll, offc, raw, esc *byte, n, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+
+// simdExecRelocDeltaNEON is simdExecRelocNEON for chunks with delta literals.
+//
+//go:noescape
+func simdExecRelocDeltaNEON(dst, lits, tok, ll, offc, raw, esc *byte, n, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+
+// simdExecRelocFlatNEON is simdExecRelocNEON for chunks with the no-overlap flag.
+//
+//go:noescape
+func simdExecRelocFlatNEON(dst, lits, tok, ll, offc, raw, esc *byte, n, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+
+// simdExecRelocFlatDeltaNEON is simdExecRelocFlatNEON for chunks with delta literals.
+//
+//go:noescape
+func simdExecRelocFlatDeltaNEON(dst, lits, tok, ll, offc, raw, esc *byte, n, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int

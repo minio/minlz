@@ -19,6 +19,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"math"
 	"math/bits"
 	"math/rand"
 	"os"
@@ -1098,6 +1099,306 @@ func testSIMDExecRandom(t *testing.T) {
 	}
 }
 
+// simdTestEntChunk is a random chunk of a block with a dictionary, for TestSIMDExecEntRandom.
+type simdTestEntChunk struct {
+	c simdChunk
+	// d is the output position after the chunk, out its output without entries and nEnt its entries.
+	d, out, nEnt int
+}
+
+// simdTestEntOps returns a random chunk that starts at position d0 with repeat offset last, in a block whose content
+// has cl bytes. With ents, it copies entries of the n entries of book. Its offsets favour the content, its end,
+// clamping and overlaps, and its operations are valid, but with bad, which may add matches of more than 32 bytes
+// at offsets below 32.
+func simdTestEntOps(rng *rand.Rand, d0, last, cl int, book *dictPhrases, ents, flat, bad bool) (r simdTestEntChunk) {
+	c := &r.c
+	c.flat = flat
+	d := d0
+	var acc uint64
+	var nacc int
+	addRaw := func(v uint64, n int) {
+		acc |= v << nacc
+		for nacc += n; nacc >= 8; nacc -= 8 {
+			c.raw = append(c.raw, byte(acc))
+			acc >>= 8
+		}
+	}
+	escLen := func() int {
+		e := rng.Intn(256)
+		if rng.Intn(3) == 0 {
+			e = rng.Intn(8)
+		}
+		c.esc = append(c.esc, byte(e))
+		return simdMaxLen + 1 + e
+	}
+	// Few operations put more of them near the end of the output.
+	for range 1 + rng.Intn([]int{8, 40, 200}[rng.Intn(3)]) {
+		var tok byte
+		if rng.Intn(3) > 0 {
+			tok |= 2
+			ll := 1 + rng.Intn(simdMaxLen+1)
+			if rng.Intn(6) == 0 {
+				ll = simdMaxLen + 1
+			}
+			c.ll = append(c.ll, byte(ll))
+			if ll > simdMaxLen {
+				ll = escLen()
+			}
+			d += ll
+			r.out += ll
+		}
+		if ents && rng.Intn(3) == 0 {
+			n := rng.Intn(16)
+			if rng.Intn(2) == 0 {
+				n = rng.Intn(9)
+			}
+			v := rng.Intn(1 << n)
+			addRaw(uint64(v), n)
+			tok |= byte(34+n) << 2
+			d += int(book.dir[1<<n-1+v] >> 24)
+			r.nEnt++
+			c.tok = append(c.tok, tok)
+			continue
+		}
+		if rng.Intn(4) > 0 {
+			var off int
+			switch rng.Intn(7) {
+			case 0:
+				off = 1 + rng.Intn(40)
+			case 5:
+				// Around the smallest offset of long matches.
+				off = simdMaxLen - 2 + rng.Intn(4)
+			case 1:
+				// Near the end of the content.
+				off = d - cl + 1 + rng.Intn(70)
+			case 2:
+				// Anywhere in the content, or clamped.
+				off = d - cl + 1 + rng.Intn(cl+40)
+			case 3:
+				off = 1 + rng.Intn(1<<rng.Intn(24))
+			default:
+				off = 1 + rng.Intn(max(d, 1))
+			}
+			off = max(1, min(off, 1<<24-1))
+			sym, raw, n := simdTestOffset(off)
+			c.offc = append(c.offc, sym)
+			addRaw(raw, n)
+			last = off
+		} else {
+			tok |= 1
+		}
+		ml := rng.Intn(simdMaxLen + 2)
+		if rng.Intn(6) == 0 {
+			ml = simdMaxLen + 1
+		}
+		rr := min(last, d)
+		if flat {
+			rr = min(max(last, min(ml, simdMaxLen)), d)
+		}
+		if ml > simdMaxLen && rr < simdMaxLen && !(bad && rng.Intn(8) == 0) {
+			ml = simdMaxLen
+		}
+		if rr == 0 {
+			ml = 0
+		}
+		tok |= byte(ml) << 2
+		if ml > simdMaxLen {
+			ml = escLen()
+		}
+		d += ml
+		r.out += ml
+		c.tok = append(c.tok, tok)
+	}
+	if nacc > 0 {
+		c.raw = append(c.raw, byte(acc))
+	}
+	r.d = d
+	return r
+}
+
+// TestSIMDExecEntRandom compares runEnt, which runs the assembly loops for chunks with entries and for blocks whose
+// content stays in place, with simdExecEnt on random chunks: entries of every length and number, and matches and
+// delta references that reach the content, its end and before it, up to the end of the output or with room after it.
+// The output, the content and the phrase book are against guard pages, and the bytes after the content and the
+// phrase book that the loops may read hold junk.
+func TestSIMDExecEntRandom(t *testing.T) { simdTiers(t, testSIMDExecEntRandom) }
+
+func testSIMDExecEntRandom(t *testing.T) {
+	rng := rand.New(rand.NewSource(10))
+	ph, err := parseDictPhrases(encodeUncompressed(nil, testPhraseBook(testDictEntries(rng, 300)...)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const maxOut = 200 * 2 * (simdMaxLong + 64)
+	g := func(n int) *guard.Buffer {
+		b, err := guard.New(n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(b.Free)
+		return b
+	}
+	dstG, contG, bookG := g(MaxDictContentSize+maxOut), g(MaxDictContentSize+dictPad), g(len(ph.buf)+dictPad)
+	bk := bookG.Slice(len(ph.buf)+dictPad, true)
+	copy(bk, ph.buf)
+	testJunk(bk[len(ph.buf):], 1)
+	book := &dictPhrases{buf: bk[:len(ph.buf)], dir: ph.dir, count: ph.count}
+	lits := make([]byte, 200*simdMaxLong+simdPad)
+	pad := func(b []byte) []byte { return append(b, make([]byte, simdPad)...) }
+	cases, ran := 6000, 0
+	switch {
+	case race.Enabled:
+		// The race detector doesn't see the assembly loops.
+		cases = 500
+	case testing.Short():
+		cases = 3000
+	}
+	for i := range cases {
+		inPlace := i&1 == 1
+		cl := []int{0, 1, 5, 31, 32, 33, 64, 100, 1000, 5000, 70000, MaxDictContentSize}[rng.Intn(12)]
+		if inPlace && cl == 0 {
+			cl = 1 + rng.Intn(100)
+		}
+		ents := !inPlace || i&2 != 0
+		last := 1 + rng.Intn(max(cl, 1))
+		r := simdTestEntOps(rng, cl, last, cl, book, ents, i%5 == 2, i%7 == 3)
+		c := &r.c
+		c.delta = i%3 != 0
+		c.raw = append(c.raw, 0, 0, 0, 0, 0, 0, 0, 0)
+		c.nLL, c.nOff, c.nEsc = len(c.ll), len(c.offc), len(c.esc)
+		c.bits, _ = simdOffStats(c.offc)
+		c.tok, c.ll, c.offc, c.esc = pad(c.tok)[:len(c.tok)], pad(c.ll), pad(c.offc), pad(c.esc)
+		rng.Read(lits)
+		// The output ends at the end of the chunk, later, or before it but after its output without entries,
+		// which the driver checks before it runs the chunk.
+		size := r.d - cl
+		switch i % 4 {
+		case 2:
+			size += rng.Intn(300)
+		case 3:
+			size = r.out + rng.Intn(max(size-r.out, 1))
+		}
+		// Blocks output at least 65 bytes.
+		size = max(size, 1)
+		content := testDictContent(rng, cl)
+		var cont []byte
+		at := cl
+		if inPlace {
+			cont = contG.Slice(cl+dictPad, i&4 == 0)
+			copy(cont, content)
+			testJunk(cont[cl:], uint32(i))
+			cont, at = cont[:cl], 0
+		}
+		dst := dstG.Slice(at+size, true)
+		copy(dst, content[:at])
+		testJunk(dst[at:], uint32(i))
+		want := bytes.Clone(dst)
+		st0 := [4]int{cl, 0, last, 0}
+		sw, sg := st0, st0
+		simdExecEnt(want, cont, lits, c, book, 0, len(c.tok), [4]int{}, math.MaxInt, &sw)
+		c.runEnt(dst, cont, lits, book, r.out, r.nEnt, &sg)
+		name := fmt.Sprintf("case %d (in place %t, content %d, delta %t, flat %t, %d operations)", i, inPlace, cl, c.delta, c.flat, len(c.tok))
+		if (sw[3] != 0) != (sg[3] != 0) {
+			t.Fatalf("%s: error %d, want %d", name, sg[3], sw[3])
+		}
+		// The loops may write past the operations.
+		if e := sw[0] - cl + at; sw[3] == 0 && (sw != sg || !bytes.Equal(dst[:e], want[:e])) {
+			t.Fatalf("%s: state %v, want %v, mismatch at %d", name, sg, sw, matchLen(dst[:e], want[:e]))
+		}
+		// The assembly loops must run operations. Without a limit, they run the whole chunk.
+		// Like runEnt, they only start at position 32 or later.
+		if st, room := st0, make([]byte, r.d-cl+at+2*simdSlack); cl >= simdMaxLen &&
+			simdEntAsm(room[:copy(room, want)], cont, lits, c, book, 0, len(c.tok), [4]int{}, simdUnlimited, &st) > 0 {
+			ran++
+		}
+	}
+	if !strings.HasSuffix(t.Name(), "/go") && ran == 0 {
+		t.Fatal("the assembly loops ran no operations")
+	}
+}
+
+// TestSIMDExecEntTail moves the end of the output over the last operations of chunks with entries, which end with long
+// literals and long matches, so the limits of the assembly loops and the exact ends of their copies meet each of them.
+// With the content in place, the last matches also reach the content.
+func TestSIMDExecEntTail(t *testing.T) { simdTiers(t, testSIMDExecEntTail) }
+
+func testSIMDExecEntTail(t *testing.T) {
+	rng := rand.New(rand.NewSource(11))
+	entries := testDictEntries(rng, 40)
+	book, err := parseDictPhrases(encodeUncompressed(nil, testPhraseBook(entries...)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lits := make([]byte, 1<<16)
+	rng.Read(lits)
+	const cl = 5000
+	content := testDictContent(rng, cl)
+	// Writes past the output fault.
+	g, err := guard.New(1 << 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Free()
+	for i, end := range [][]simdTestOp{
+		{{ll: 200, ml: 200, off: 300}},
+		{{ll: 5, ml: 288, off: 40}},
+		{{ll: 100, ent: 8}},
+		{{ll: 288, ml: 4, off: 9}},
+		{{ml: 150, off: 150}, {ll: 70, ml: 90, off: 4000}},
+		{{ll: 1, ml: 200, off: 2000}, {ml: 100, off: 1500}},
+	} {
+		ops := []simdTestOp{{ll: 40, ml: 50, off: 1000}}
+		for j := range 30 {
+			ops = append(ops, simdTestOp{ll: j % 5, ent: 1 + j%len(entries)}, simdTestOp{ll: 3, ml: 20 + j, off: 100 + j})
+		}
+		ops = append(ops, end...)
+		v := simdTestValues(ops)
+		c := simdChunk{tok: v[simdTok], ll: append(v[simdLL], make([]byte, simdPad)...), offc: append(v[simdOffc], make([]byte, simdPad)...),
+			esc: append(v[simdEsc], make([]byte, simdPad)...), raw: append(v[4], make([]byte, 8)...)}
+		c.nLL, c.nOff, c.nEsc = len(v[simdLL]), len(v[simdOffc]), len(v[simdEsc])
+		c.bits, _ = simdOffStats(v[simdOffc])
+		out, nEnt, size := 0, 0, 0
+		for _, o := range ops {
+			out += o.ll
+			if o.ent > 0 {
+				nEnt++
+				size += len(entries[o.ent-1])
+			} else {
+				out += o.ml
+			}
+		}
+		size += out
+		for flags := range 4 {
+			c.delta, c.flat = flags&1 != 0, flags&2 != 0
+			for _, inPlace := range []bool{false, true} {
+				at, cont := cl, []byte(nil)
+				if inPlace {
+					at, cont = 0, content
+				}
+				name := fmt.Sprintf("chunk %d, delta %t, flat %t, in place %t", i, c.delta, c.flat, inPlace)
+				for n := max(out, size-400); n <= size+5; n++ {
+					dst := g.Slice(at+n, true)
+					copy(dst, content[:at])
+					want := bytes.Clone(dst)
+					st0 := [4]int{cl, 0, 1, 0}
+					sw, sg := st0, st0
+					simdExecEnt(want, cont, lits, &c, book, 0, len(c.tok), [4]int{}, math.MaxInt, &sw)
+					c.runEnt(dst, cont, lits, book, out, nEnt, &sg)
+					if (sw[3] != 0) != (sg[3] != 0) {
+						t.Fatalf("%s, size %d of %d: error %d, want %d", name, n, size, sg[3], sw[3])
+					}
+					if e := sw[0] - cl + at; sw[3] == 0 && (sw != sg || !bytes.Equal(dst[:e], want[:e])) {
+						t.Fatalf("%s, size %d of %d: state %v, want %v", name, n, size, sg, sw)
+					}
+					if sw[3] == 0 && n < size {
+						t.Fatalf("%s: size %d of %d decoded", name, n, size)
+					}
+				}
+			}
+		}
+	}
+}
+
 // TestSIMDTail moves the end of the block over the last operations, so the exact loop takes over at each of them.
 // TestSIMDLongMatchTail checks the long match rule (4.3) on the last operation of a block,
 // which runs in simdExecExact.
@@ -2068,6 +2369,58 @@ func testSIMDStatsTail(t *testing.T) {
 				}
 				b[i] = e.good
 			}
+		}
+	}
+}
+
+// TestSIMDEntStats checks simdEntStats, whose sums of 64 tokens share a word, against a plain count of the tokens:
+// random ones, and runs of the tokens with the largest sums, around multiples of 64.
+func TestSIMDEntStats(t *testing.T) {
+	rng := rand.New(rand.NewSource(12))
+	type stats struct{ out, nLit, nOff, nEsc, nEnt, bits int }
+	want := func(tok []byte) (s stats, ok bool) {
+		ok = true
+		for _, t := range tok {
+			ml := int(t >> 2)
+			s.nLit += int(t>>1) & 1
+			if ml > simdMaxLen+1 {
+				s.nEnt++
+				s.bits += ml - 34
+				ok = ok && t&1 == 0 && ml <= 49
+				continue
+			}
+			s.out += ml
+			s.nOff += int(t&1) ^ 1
+			if ml == simdMaxLen+1 {
+				s.nEsc++
+			}
+		}
+		return s, ok
+	}
+	var cases [][]byte
+	for _, n := range []int{0, 1, 63, 64, 65, 128, 300} {
+		// Escaped matches with literals and new offsets, entries of 15 bits with literals, and the largest token.
+		for _, v := range []byte{33<<2 | 2, 49<<2 | 2, 199} {
+			cases = append(cases, bytes.Repeat([]byte{v}, n))
+		}
+		for range 20 {
+			tok := make([]byte, n)
+			for i := range tok {
+				tok[i] = byte(rng.Intn(200))
+				if rng.Intn(50) == 0 {
+					tok[i] = byte(rng.Intn(256))
+				}
+			}
+			cases = append(cases, tok)
+		}
+	}
+	for i, tok := range cases {
+		var got stats
+		var ok bool
+		got.out, got.nLit, got.nOff, got.nEsc, got.nEnt, got.bits, ok = simdEntStats(tok)
+		w, wok := want(tok)
+		if ok != wok || ok && got != w {
+			t.Fatalf("case %d (%d tokens): %+v %t, want %+v %t", i, len(tok), got, ok, w, wok)
 		}
 	}
 }

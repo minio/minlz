@@ -1613,7 +1613,7 @@ func decodeSIMDChunk(dst, payload, block []byte, ignoreHash bool) error {
 // decodeSIMDChunkDict is decodeSIMDChunk for a block that may use dictionary d: a block of type 2, or 4 with ent.
 // Then dst starts with the content of d, and the hash is of the output after it.
 func decodeSIMDChunkDict(dst, payload, block []byte, d *Dict, ent, ignoreHash bool) error {
-	h, err := decodeSIMDDict(dst, block, d, ent, !ignoreHash)
+	h, err := decodeSIMDDict(dst, block, d, ent, false, !ignoreHash)
 	if err == nil && !ignoreHash && h != binary.LittleEndian.Uint64(payload) {
 		err = ErrCRC
 	}

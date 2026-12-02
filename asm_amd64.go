@@ -636,6 +636,82 @@ func simdExecFlatDeltaAVX2NoEsc(dst *byte, lits *byte, tok *byte, ll *byte, offc
 //go:noescape
 func simdExecFlatDeltaAVX512NoEsc(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, nraw int, esc *byte, n int, pos int, st *[4]int)
 
+// simdExecEntAVX2 runs up to n operations of a chunk with entries, from bit pos of raw, and returns how many it ran.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdExecEntAVX2(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+
+// simdExecRelocAVX2 runs up to n operations of a chunk of a block whose content stays in place, from bit pos of raw, and returns how many it ran.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdExecRelocAVX2(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+
+// simdExecEntAVX512 runs up to n operations of a chunk with entries, from bit pos of raw, and returns how many it ran.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+// nraw is the readable size of raw.
+//
+//go:noescape
+func simdExecEntAVX512(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, nraw int, esc *byte, n int, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int) int
+
+// simdExecEntDeltaAVX2 runs up to n operations of a chunk with entries, from bit pos of raw, and returns how many it ran.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdExecEntDeltaAVX2(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+
+// simdExecRelocDeltaAVX2 runs up to n operations of a chunk of a block whose content stays in place, from bit pos of raw, and returns how many it ran.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdExecRelocDeltaAVX2(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+
+// simdExecEntDeltaAVX512 runs up to n operations of a chunk with entries, from bit pos of raw, and returns how many it ran.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+// nraw is the readable size of raw.
+//
+//go:noescape
+func simdExecEntDeltaAVX512(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, nraw int, esc *byte, n int, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int) int
+
+// simdExecEntFlatAVX2 runs up to n operations of a chunk with entries, from bit pos of raw, and returns how many it ran.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdExecEntFlatAVX2(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+
+// simdExecRelocFlatAVX2 runs up to n operations of a chunk of a block whose content stays in place, from bit pos of raw, and returns how many it ran.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdExecRelocFlatAVX2(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+
+// simdExecEntFlatAVX512 runs up to n operations of a chunk with entries, from bit pos of raw, and returns how many it ran.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+// nraw is the readable size of raw.
+//
+//go:noescape
+func simdExecEntFlatAVX512(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, nraw int, esc *byte, n int, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int) int
+
+// simdExecEntFlatDeltaAVX2 runs up to n operations of a chunk with entries, from bit pos of raw, and returns how many it ran.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdExecEntFlatDeltaAVX2(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+
+// simdExecRelocFlatDeltaAVX2 runs up to n operations of a chunk of a block whose content stays in place, from bit pos of raw, and returns how many it ran.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdExecRelocFlatDeltaAVX2(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+
+// simdExecEntFlatDeltaAVX512 runs up to n operations of a chunk with entries, from bit pos of raw, and returns how many it ran.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+// nraw is the readable size of raw.
+//
+//go:noescape
+func simdExecEntFlatDeltaAVX512(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, nraw int, esc *byte, n int, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int) int
+
 // encodeFastBlockSIMDAsm parses src into st until it returns to Go, see parseAsm.
 //
 //go:noescape
