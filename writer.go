@@ -1703,7 +1703,8 @@ func WriterSidecar(sidecar io.Writer) WriterOption {
 // many files and want to direct each file's index to a separate sidecar.
 func (w *Writer) SetSidecar(sidecar io.Writer) error {
 	if !w.paramsOK {
-		return errClosed
+		// The error of the option that failed tells more than errClosed.
+		return w.err(errClosed)
 	}
 	if w.wroteStreamHeader {
 		return errors.New("minlz: SetSidecar must be called before the first write")

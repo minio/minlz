@@ -1410,8 +1410,13 @@ func TestWriterDictOptions(t *testing.T) {
 		"block-size": {WriterDict(d), WriterBlockSize(8 << 10)},
 		"sidecar":    {WriterDict(d), WriterSearchTable(NewSearchTableConfig()), WriterSidecar(io.Discard)},
 	} {
-		if _, err := NewWriter(io.Discard, opts...).Write([]byte("data")); err == nil {
+		_, err := NewWriter(io.Discard, opts...).Write([]byte("data"))
+		if err == nil {
 			t.Errorf("%s: no error", name)
+		}
+		// SetSidecar reports the option's error, not errClosed (mz calls it first).
+		if err2 := NewWriter(io.Discard, opts...).SetSidecar(nil); err2 == nil || err2.Error() != err.Error() {
+			t.Errorf("%s: SetSidecar gave %v, want %v", name, err2, err)
 		}
 	}
 	w := NewWriter(io.Discard, WriterDict(d), WriterSearchTable(NewSearchTableConfig()))
