@@ -504,6 +504,8 @@ func TestSidecarDict(t *testing.T) {
 		{"reference past the end", slices.Concat(dictID, ref(dref), ref(RemoteBlockRef{uint64(len(main)), m - 1}), eof), "no chunk at offset"},
 		{"size field of another block size", slices.Concat(dictID, ref(dref), ref(RemoteBlockRef{uint64(c), uint64(m - len(b3.out) - 1)}), eof), "outputs"},
 		{"EOF size", slices.Concat(dictID, ref(dref), ref(bref), mkChunk(ChunkEOF, uv(uint64(len(b3.out)+1)))), "stream size mismatch"},
+		// The size of the output of the sidecar itself, as the minlz package writes it.
+		{"EOF size 0", slices.Concat(dictID, ref(dref), ref(bref), mkChunk(ChunkEOF, uv(0))), ""},
 	} {
 		got, err := DecodeSidecar(tc.side, main, nil)
 		switch {

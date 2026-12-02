@@ -367,6 +367,11 @@ func (s *streamReader) sidecarStream(st SidecarStream, main []byte) error {
 		}
 	}
 	if st.EOF != nil {
+		// The size is the size of the output of the blocks, as in the EOF chunk of the main stream, or 0,
+		// the output of the sidecar itself, which only has skippable chunks after its identifiers. Writers give 0.
+		if v, n := binary.Uvarint(st.EOF); v == 0 && n == len(st.EOF) {
+			return s.chunk(ChunkEOF, nil)
+		}
 		return s.chunk(ChunkEOF, st.EOF)
 	}
 	return nil
