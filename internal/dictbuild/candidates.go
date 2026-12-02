@@ -20,7 +20,6 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/minio/minlz"
 	"github.com/minio/minlz/internal/reference"
 	"github.com/zeebo/xxh3"
 )
@@ -32,10 +31,21 @@ type occurrence struct {
 	n   uint8
 }
 
-// candidates returns up to 65535 candidate entries of the training blocks, most often seen first, then by bytes.
-// They are collected at the first call.
+// candidates returns the candidates that level collects, which it collects at the first call for level.
+func (b *Builder) candidates(level int) ([][]byte, error) {
+	if c, ok := b.cands[level]; ok {
+		return c, nil
+	}
+	c, err := b.collect(level)
+	if err == nil {
+		b.cands[level] = c
+	}
+	return c, err
+}
+
+// collect returns up to 65535 candidate entries of the training blocks, most often seen first, then by bytes.
 //
-// The training blocks are cut into units (see pieceSize), and each group of units is encoded at each level of the effort
+// The training blocks are cut into units (see pieceSize), and each group of units is encoded at each of levels
 // after the units before it, up to maxHistory bytes, as the content of a dictionary. Each match whose source lies before
 // its own unit, either in that content or in an earlier unit of the group, gives its bytes, cut into pieces of up to
 // maxEntry bytes from its start and from its end. Pieces of minEntry bytes or more that are seen at least twice,
@@ -43,10 +53,7 @@ type occurrence struct {
 // it can use, as if alone.
 //
 // Memory: the units, and twice 16 bytes for each piece, at most one for each 4 bytes of the units at each level.
-func (b *Builder) candidates() ([][]byte, error) {
-	if b.collated {
-		return b.cands, nil
-	}
+func (b *Builder) collect(levels ...int) ([][]byte, error) {
 	var size int
 	for _, t := range b.train {
 		size += len(t)
@@ -80,10 +87,12 @@ func (b *Builder) candidates() ([][]byte, error) {
 	found := make([][]occurrence, b.o.Workers)
 	// Each level encodes each group.
 	gn := len(groups) - 1
-	err := b.parallel(len(b.levels)*gn, func(w, i int) error {
-		level, g := b.levels[i/gn], i%gn
+	err := b.parallel(len(levels)*gn, func(w, i int) error {
+		level, g := levels[i/gn], i%gn
 		gs, ge := starts[groups[g]], starts[groups[g+1]]
-		d, err := minlz.NewDict(units[max(gs-maxHistory, 0):gs], -1)
+		// An empty phrase book makes the fast levels use their Go encoders, as with entries, also in builds with assembly,
+		// whose encoders write other blocks. So the candidates are the same everywhere.
+		d, err := temp(units[max(gs-maxHistory, 0):gs], nil)
 		if err != nil {
 			return err
 		}
@@ -155,12 +164,11 @@ func (b *Builder) candidates() ([][]byte, error) {
 	slices.SortFunc(cands, func(x, y candidate) int {
 		return cmp.Or(cmp.Compare(y.count, x.count), bytes.Compare(at(x.o), at(y.o)))
 	})
-	b.cands = make([][]byte, min(len(cands), maxEntries))
-	for i := range b.cands {
-		b.cands[i] = bytes.Clone(at(cands[i].o))
+	out := make([][]byte, min(len(cands), maxEntries))
+	for i := range out {
+		out[i] = bytes.Clone(at(cands[i].o))
 	}
-	b.collated = true
-	return b.cands, nil
+	return out, nil
 }
 
 // cut appends to occ the pieces of the match at units[pos:pos+n]: pieces of up to maxEntry bytes from its start,

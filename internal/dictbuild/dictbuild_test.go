@@ -128,7 +128,7 @@ func TestCandidates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cands, err := b.candidates()
+	cands, err := b.collect(minlz.LevelSmallest)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func TestCandidates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cands, err = b.candidates(); err != nil {
+	if cands, err = b.collect(minlz.LevelSmallest); err != nil {
 		t.Fatal(err)
 	}
 	all := bytes.Join(recs, nil)
@@ -371,7 +371,7 @@ func TestBuildTrim(t *testing.T) {
 	content := bytes.Join(recs[:20], nil)
 	const level = minlz.LevelSmallest
 	b, test := testBuild(t, recs, Options{Entries: maxEntries, Workers: 4})
-	cands, err := b.candidates()
+	cands, err := b.candidates(level)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -468,5 +468,57 @@ func TestNewErrors(t *testing.T) {
 	}
 	if _, err := New(nil, train, Options{}); err == nil {
 		t.Error("no training blocks: no error")
+	}
+}
+
+// TestBuildDefaultTrim checks the default trimming at a fast level and at Smallest: the fewest entries, of none and
+// those used at least 4, 2 and 1 times in training, whose held-out size is within the tolerance of the level of the least.
+func TestBuildDefaultTrim(t *testing.T) {
+	recs := testRecords(8, 1200)
+	content := bytes.Join(recs[:20], nil)
+	for _, level := range []int{minlz.LevelBalanced, minlz.LevelSmallest} {
+		b, test := testBuild(t, recs, Options{Entries: maxEntries, Workers: 4})
+		cands, err := b.candidates(level)
+		if err != nil {
+			t.Fatal(err)
+		}
+		refined, uses, err := b.refine(content, cands, level)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ks []int
+		var sizes []int64
+		for _, u := range []int64{1 << 62, 4, 2, 1} {
+			k := 0
+			for k < len(uses) && uses[k] >= u {
+				k++
+			}
+			d, err := temp(content, layout(refined[:k], level))
+			if err != nil {
+				t.Fatal(err)
+			}
+			size, err := b.encode(test, level, d, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ks, sizes = append(ks, k), append(sizes, size)
+		}
+		want, least := -1, slices.Min(sizes)
+		for i, s := range sizes {
+			if want < 0 && float64(s) <= float64(least)*(1+float64(tolerance(level))/1000) {
+				want = ks[i]
+			}
+		}
+		r, err := b.Build(content, level)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("level %d: prefixes %v, sizes %v: %d entries", level, ks, sizes, r.Entries)
+		if r.Entries != want || want == 0 {
+			t.Errorf("level %d: %d entries, want %d of prefixes %v with sizes %v", level, r.Entries, want, ks, sizes)
+		}
+	}
+	if tolerance(minlz.LevelFastest) == 0 || tolerance(minlz.LevelBalancedSIMD|minlz.LevelSIMDDelta) == 0 || tolerance(minlz.LevelUltra) != 0 {
+		t.Error("tolerances")
 	}
 }

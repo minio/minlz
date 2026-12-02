@@ -30,6 +30,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"math"
 	"math/bits"
 	"math/rand/v2"
 	"slices"
@@ -60,21 +61,19 @@ const (
 var efforts = [3]struct {
 	// budget is the most bytes of training blocks that candidates are collected from and that refinement encodes.
 	budget int64
-	// levels collect the candidates.
-	levels []int
 	// rounds is the most rounds of refinement.
 	rounds int
 }{
-	{4 << 20, []int{minlz.LevelBalanced}, 1},
-	{16 << 20, []int{minlz.LevelBalanced, minlz.LevelSmallest}, 2},
-	{64 << 20, []int{minlz.LevelBalanced, minlz.LevelSmallest}, 3},
+	{4 << 20, 1},
+	{16 << 20, 2},
+	{64 << 20, 3},
 }
 
 // Options control the phrase books that a Builder makes.
 //
 // The entries are trimmed after refinement. With MinShare or MaxSize, as they say, and otherwise to those that the
-// training blocks use at least 1, 2 or 4 times, whichever compresses the held-out blocks best, or to none if
-// the content alone compresses them best.
+// training blocks use at least 1, 2 or 4 times, or to none, whichever compresses the held-out blocks best.
+// The fast levels, SuperFast, Fastest and Balanced, take the fewest entries within 0.5% of the best (see tolerance).
 type Options struct {
 	// Entries is the most entries of a phrase book, at most 65535: the most used in training. 0 builds none.
 	Entries int
@@ -84,15 +83,11 @@ type Options struct {
 	// MaxSize is the most bytes that a phrase book takes in a dictionary, with the varint of its size.
 	// The entries with the most training uses per byte are kept. 0 sets no limit.
 	MaxSize int
-	// Effort is 1, 2 or 3, and 0 means 2. Each effort collects candidates from up to 4, 16 or 64 MiB of the training
-	// blocks, which costs an encode of those, a dictionary for each 16 KiB of them, and a walk of the blocks,
-	// at LevelBalanced, and with effort 2 and 3 also at LevelSmallest, whose candidates are added.
-	// For each level, refinement then encodes and walks the same training blocks up to 1, 2 or 3 times.
-	// Trimming encodes the held-out blocks 3 times, or once with MinShare, and the final check encodes and decodes them once.
-	// MaxSize compresses the phrase book about 2 log2(entries) times.
-	//
-	// The union of the candidates of LevelBalanced and LevelSmallest gave 0.4-0.9% smaller held-out blocks than either
-	// alone on records, logs and JSON at both levels, and other collectors, also a third, did not add to that.
+	// Effort is 1, 2 or 3, and 0 means 2. For each level, each effort collects candidates from up to 4, 16 or 64 MiB
+	// of the training blocks, which costs an encode of those at the level, a dictionary for each 16 KiB of them,
+	// and a walk of the blocks. Refinement then encodes and walks the same training blocks up to 1, 2 or 3 times.
+	// Trimming encodes the held-out blocks up to 4 times, or once with MinShare, and the final check encodes
+	// and decodes them once. MaxSize compresses the phrase book about 2 log2(entries) times.
 	Effort int
 	// Workers is the number of blocks encoded at once. 0 means 1.
 	Workers int
@@ -102,12 +97,10 @@ type Options struct {
 type Builder struct {
 	o           Options
 	rounds      int
-	levels      []int // collect candidates
 	train, test [][]byte
 
-	// cands are the candidates, collected at the first Build that needs them.
-	cands    [][]byte
-	collated bool
+	// cands has the candidates of each level, collected at the first Build of the level.
+	cands map[int][][]byte
 }
 
 // Result is a dictionary from Build, and the sizes of the held-out blocks encoded at its level.
@@ -140,7 +133,7 @@ func New(train, test [][]byte, o Options) (*Builder, error) {
 	}
 	o.Workers = max(o.Workers, 1)
 	e := efforts[cmp.Or(o.Effort, 2)-1]
-	return &Builder{o: o, rounds: e.rounds, levels: e.levels, train: spread(train, e.budget), test: test}, nil
+	return &Builder{o: o, rounds: e.rounds, train: spread(train, e.budget), test: test, cands: map[int][][]byte{}}, nil
 }
 
 // spread returns blocks spread evenly over bs that hold at most budget bytes, or bs if it holds no more.
@@ -182,7 +175,7 @@ func (b *Builder) Build(content []byte, level int) (*Result, error) {
 	}
 	var ents [][]byte
 	if b.o.Entries > 0 {
-		if ents, r.Candidates, err = b.phrases(content, level, r.Content); err != nil {
+		if ents, r.Candidates, err = b.phrases(content, level); err != nil {
 			return nil, err
 		}
 	}
@@ -220,12 +213,11 @@ func (b *Builder) Build(content []byte, level int) (*Result, error) {
 
 // phrases returns the entries of a phrase book for content at level, in the order of their training uses,
 // none if the blocks of level don't copy entries, and the number of candidates.
-// contentSize is the size of the held-out blocks with content alone.
-func (b *Builder) phrases(content []byte, level int, contentSize int64) ([][]byte, int, error) {
+func (b *Builder) phrases(content []byte, level int) ([][]byte, int, error) {
 	if ok, err := usesEntries(level); err != nil || !ok {
 		return nil, 0, err
 	}
-	cands, err := b.candidates()
+	cands, err := b.candidates(level)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -233,7 +225,7 @@ func (b *Builder) phrases(content []byte, level int, contentSize int64) ([][]byt
 	if err != nil {
 		return nil, 0, err
 	}
-	ents, err = b.trim(content, ents, uses, level, contentSize)
+	ents, err = b.trim(content, ents, uses, level)
 	return ents, len(cands), err
 }
 
@@ -388,19 +380,21 @@ func byUses(ents [][]byte, uses []int64) ([][]byte, []int64) {
 }
 
 // trim returns the entries of ents, which are ordered by their training uses, that the options keep, in the same order.
-// contentSize is the size of the held-out blocks with content alone.
-func (b *Builder) trim(content []byte, ents [][]byte, uses []int64, level int, contentSize int64) ([][]byte, error) {
+func (b *Builder) trim(content []byte, ents [][]byte, uses []int64, level int) ([][]byte, error) {
 	n := min(len(ents), b.o.Entries)
 	ents, uses = ents[:n], uses[:n]
 	if b.o.MinShare == 0 && b.o.MaxSize == 0 {
-		// The entries used at least u times in training are the first k. Ties go to fewer entries.
-		keep, best, k := 0, contentSize, 0
-		for _, u := range []int64{4, 2, 1} {
-			prev := k
+		// The entries used at least u times in training are the first k: none, then for u = 4, 2 and 1.
+		// The held-out blocks without entries are encoded with an empty phrase book: then the fast levels use the encoders
+		// they use with entries, also in builds with assembly, whose encoders write other blocks. So all choose alike.
+		var ks []int
+		var sizes []int64
+		k := 0
+		for _, u := range []int64{math.MaxInt64, 4, 2, 1} {
 			for k < n && uses[k] >= u {
 				k++
 			}
-			if k == prev {
+			if len(ks) > 0 && k == ks[len(ks)-1] {
 				continue
 			}
 			d, err := temp(content, layout(ents[:k], level))
@@ -411,11 +405,15 @@ func (b *Builder) trim(content []byte, ents [][]byte, uses []int64, level int, c
 			if err != nil {
 				return nil, err
 			}
-			if size < best {
-				keep, best = k, size
+			ks, sizes = append(ks, k), append(sizes, size)
+		}
+		// The fewest entries within the tolerance of the level of the least size.
+		least, tol := slices.Min(sizes), tolerance(level)
+		for i, s := range sizes {
+			if s*1000 <= least*(1000+tol) {
+				return ents[:ks[i]], nil
 			}
 		}
-		return ents[:keep], nil
 	}
 	if b.o.MinShare > 0 {
 		held, _, err := b.uses(b.test, level, content, ents)
@@ -431,6 +429,17 @@ func (b *Builder) trim(content []byte, ents [][]byte, uses []int64, level int, c
 		ents = pick(ents, keep)
 	}
 	return ents, nil
+}
+
+// tolerance returns how much larger, in permille, the default lets the held-out blocks of level be with fewer entries.
+// The fast levels pay for entries in encode time, with a budget of 1.5x at most, so they keep fewer entries for 0.5%.
+// Smallest and Ultra have 2x, and keep all that gain. The value is a guess, to tune with timings.
+func tolerance(level int) int64 {
+	switch level &^ minlz.LevelSIMDDelta {
+	case minlz.LevelSmallest, minlz.LevelUltra, minlz.LevelSmallestSIMD, minlz.LevelUltraSIMD:
+		return 0
+	}
+	return 5
 }
 
 // temp returns a dictionary of content and a phrase book of ents, which it stores as they are.
