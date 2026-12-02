@@ -18,9 +18,11 @@ import (
 	"archive/tar"
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"hash/crc32"
 	"io"
+	"io/fs"
 	"math/bits"
 	"os"
 	"os/exec"
@@ -300,6 +302,10 @@ func TestZstd(t *testing.T) {
 	if !testing.Short() {
 		for _, fn := range filepath.SplitList(os.Getenv("COVERDATA")) {
 			samples, err := loadSamples(fn)
+			if errors.Is(err, fs.ErrNotExist) {
+				t.Log("skipped:", err)
+				continue
+			}
 			if err != nil {
 				t.Fatal(err)
 			}
