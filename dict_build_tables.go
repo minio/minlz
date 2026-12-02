@@ -121,32 +121,41 @@ func buildDictTables(d *Dict, train, test [][]byte, o dictTablesOpts) ([]byte, d
 }
 
 // build returns the tables section for the units of s, which the training blocks gave with base, a dictionary without tables,
-// as buildDictTables does.
+// as buildDictTables does. With test, it builds tables for at most 1, 2 and o.max tables per stream, and each stream keeps
+// the tables that make its held-out units the smallest, if any make them smaller, and of those only the ones they take.
 func (s *dtSample) build(base *Dict, test [][]byte, o dictTablesOpts) ([]byte, dictTablesStats, error) {
 	var st dictTablesStats
-	var tabs [simdLits + 1][]*dtTable
+	for k := range st.units {
+		st.units[k] = len(s.stream[k].units)
+	}
+	most := 4
+	if o.max > 0 {
+		most = min(most, o.max)
+	}
+	sizes := []int{most}
+	if len(test) > 0 {
+		sizes = slices.Compact([]int{1, min(2, most), most})
+	}
+	// sets[i] has the tables of each stream when it may have sizes[i].
+	sets := make([][simdLits + 1][]*dtTable, len(sizes))
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, max(o.workers, 1))
-	for k := range tabs {
-		st.units[k] = len(s.stream[k].units)
-		n := dictTablesMax[k]
-		if o.max > 0 {
-			n = min(n, o.max)
+	for i, n := range sizes {
+		for k := range sets[i] {
+			wg.Go(func() {
+				sem <- struct{}{}
+				sets[i][k] = dtTables(k, s.stream[k].units, min(n, dictTablesMax[k]))
+				<-sem
+			})
 		}
-		wg.Go(func() {
-			sem <- struct{}{}
-			tabs[k] = dtTables(k, s.stream[k].units, n)
-			<-sem
-		})
 	}
 	wg.Wait()
-	if slices.IndexFunc(tabs[:], func(ts []*dtTable) bool { return len(ts) > 0 }) < 0 {
-		return nil, st, nil
-	}
 	if len(test) == 0 {
-		return dtSection(&tabs), st, nil
+		if dtCount(&sets[0]) == 0 {
+			return nil, st, nil
+		}
+		return dtSection(&sets[0]), st, nil
 	}
-	// Keep the tables of a stream only if they make its held-out units smaller, and only the tables they take.
 	held := func(d *Dict, picks *[simdLits + 1][4]int) (total int64, stream [simdLits + 1]int64, err error) {
 		total, err = dtEncode(d, test, o, func(ents []dictTableEnt) {
 			for _, e := range ents {
@@ -163,37 +172,42 @@ func (s *dtSample) build(base *Dict, test [][]byte, o dictTablesOpts) ([]byte, d
 	if st.held[0], st.heldStream[0], err = held(base, nil); err != nil {
 		return nil, st, err
 	}
-	var picks [simdLits + 1][4]int
-	dt, err := base.withTables(dtSection(&tabs))
-	if err != nil {
-		return nil, st, err
-	}
-	_, with, err := held(dt, &picks)
-	if err != nil {
-		return nil, st, err
-	}
-	count := 0
-	for k := range tabs {
-		if with[k] >= st.heldStream[0][k] {
-			tabs[k] = nil
+	var tabs [simdLits + 1][]*dtTable
+	best := st.heldStream[0]
+	for i := range sets {
+		if dtCount(&sets[i]) == 0 {
+			continue
 		}
-		kept := tabs[k][:0]
-		for i, t := range tabs[k] {
-			if picks[k][i] > 0 {
-				kept = append(kept, t)
+		dt, err := base.withTables(dtSection(&sets[i]))
+		if err != nil {
+			return nil, st, err
+		}
+		var picks [simdLits + 1][4]int
+		_, with, err := held(dt, &picks)
+		if err != nil {
+			return nil, st, err
+		}
+		for k, ts := range sets[i] {
+			if with[k] < best[k] {
+				best[k], tabs[k] = with[k], nil
+				for j, t := range ts {
+					if picks[k][j] > 0 {
+						tabs[k] = append(tabs[k], t)
+					}
+				}
 			}
 		}
-		tabs[k], count = kept, count+len(kept)
 	}
-	if count == 0 {
+	if dtCount(&tabs) == 0 {
 		st.held[1], st.heldStream[1] = st.held[0], st.heldStream[0]
 		return nil, st, nil
 	}
 	section := dtSection(&tabs)
-	if dt, err = base.withTables(section); err != nil {
+	dt, err := base.withTables(section)
+	if err != nil {
 		return nil, st, err
 	}
-	clear(picks[:])
+	var picks [simdLits + 1][4]int
 	if st.held[1], st.heldStream[1], err = held(dt, &picks); err != nil {
 		return nil, st, err
 	}
@@ -204,6 +218,15 @@ func (s *dtSample) build(base *Dict, test [][]byte, o dictTablesOpts) ([]byte, d
 		}
 	}
 	return section, st, nil
+}
+
+// dtCount returns the number of tables of tabs.
+func dtCount(tabs *[simdLits + 1][]*dtTable) int {
+	n := 0
+	for _, ts := range tabs {
+		n += len(ts)
+	}
+	return n
 }
 
 // dtPicked returns the dictionary table of stream k that the entry mode selects, or -1 (SPEC_DICT.md 2.3).
@@ -612,7 +635,7 @@ func dtCluster(k int, us []*dtUnit, n int, used *[256]bool, real bool, sc *[256]
 func dtRefine(k int, us []*dtUnit, tables []*dtTable, used *[256]bool, sc *[256]uint64) []*dtTable {
 	tables = dtLloyd(k, us, tables, used, true, sc)
 	total := dtTotal(k, us, tables, sc)
-	for j := len(tables) - 1; j >= 0; j-- {
+	for j := range slices.Backward(tables) {
 		rest := slices.Delete(slices.Clone(tables), j, j+1)
 		if t := dtTotal(k, us, rest, sc); t <= total {
 			tables, total = rest, t
