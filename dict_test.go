@@ -680,3 +680,280 @@ func testDictCorrupt(t testing.TB, d *Dict, block []byte, size int) {
 		}
 	}
 }
+
+// testDictEntries returns n entries of 0 to 64 bytes, with all lengths at the limits of the copies.
+func testDictEntries(rng *rand.Rand, n int) []string {
+	e := make([]string, n)
+	for i := range e {
+		l := rng.Intn(dictMaxEntry + 1)
+		if i < 10 {
+			l = []int{0, 1, 2, 31, 32, 33, 63, 64, 0, 7}[i]
+		}
+		e[i] = string(testDictContent(rng, l))
+	}
+	return e
+}
+
+// testDictFixOps makes ops valid in a block after content of base bytes, with the first repeat offset rep and entries:
+// matches of more than 32 bytes have an offset of 32 or more after clamping, and none starts at position 0.
+// Every operation outputs a byte, so every chunk outputs as many bytes as it has operations.
+func testDictFixOps(ops []simdTestOp, base, rep int, entries []string) {
+	p, last := base, rep
+	for i := range ops {
+		o := &ops[i]
+		p += o.ll
+		if o.ent > 0 {
+			if o.ent <= len(entries) {
+				p += len(entries[o.ent-1])
+			}
+			if o.ll == 0 && (o.ent > len(entries) || entries[o.ent-1] == "") {
+				// Entry 1 has a byte.
+				o.ent = 2
+				p++
+			}
+			continue
+		}
+		if o.off != 0 {
+			last = o.off
+		}
+		if r := min(last, p); r < simdMaxLen {
+			o.ml = min(o.ml, simdMaxLen, r*simdMaxLen)
+		}
+		if o.ll == 0 && p > 0 {
+			o.ml = max(o.ml, 1)
+		}
+		p += o.ml
+	}
+}
+
+func TestDictDecodeEntries(t *testing.T) { simdTiers(t, testDictDecodeEntries) }
+
+// testDictDecodeEntries decodes blocks of type 4 (SPEC_DICT.md 2.4) with entries of the phrase book,
+// numbers past its count, and up to 65534.
+func testDictDecodeEntries(t *testing.T) {
+	rng := rand.New(rand.NewSource(3))
+	b := newSIMDTestBuilder(t)
+	entries := testDictEntries(rng, 40)
+	modes := []int{simdCodeLens, 4, simdCurrent, 5, simdClassLens, 6, simdCurrent, 7, simdStored}
+	litModes := []int{5, simdCodeLens, 6, simdCurrent, 7, simdDeltaLens, simdCurrent, simdClassLens, simdStored}
+	n := 0
+	for _, size := range []int{0, 1, 40, 5000} {
+		content := testDictContent(rng, size)
+		for _, tabs := range []*[simdLits + 1][]testDictTab{nil, testFullTables()} {
+			d, td := testSIMDDict(t, content, size/2-1, tabs, entries)
+			for i := range 6 {
+				n++
+				ops, lits := simdTestOps(rng, 1+rng.Intn(1500), "aaabbcdef\x00\xff", 288, 1<<rng.Intn(16))
+				for j := range ops {
+					switch rng.Intn(8) {
+					case 0, 1, 2:
+						ops[j].ent = 1 + rng.Intn(len(entries))
+					case 3:
+						ops[j].ent = 1 + rng.Intn(1<<16-1)
+					}
+				}
+				if i&1 == 1 {
+					// Without literals first: an entry may start at position 0.
+					ops = append([]simdTestOp{{ent: 3}}, ops...)
+				}
+				testDictFixOps(ops, size, td.rep, entries)
+				tb := simdTestBlock{ops: ops, lits: lits, limit: rng.Intn(7), chunk: 1 + rng.Intn(500), litBlock: 1 + rng.Intn(9000),
+					modes: []int{simdStored, simdCodeLens, simdCurrent, simdClassLens}, litModes: []int{simdStored, simdCodeLens}, dict: td, typ: simdPhraseBlockType}
+				tb.chunk = min(max(tb.chunk, len(tb.ops)/100+1), 1024<<tb.limit)
+				if tabs != nil {
+					tb.modes, tb.litModes = modes[n%len(modes):], litModes[n%len(litModes):]
+				}
+				if n%3 == 1 {
+					tb.delta = rng.Uint64()
+				}
+				if n%4 >= 2 {
+					tb.flat = uint64(n) * 0x9e3779b97f4a7c15
+				}
+				e, want := simdTestPad(b, &tb)
+				t.Run(fmt.Sprint(size, "-", tabs != nil, "-", i), func(t *testing.T) {
+					testDictDecode(t, d, e.bytes(), want)
+				})
+			}
+		}
+	}
+}
+
+func TestDictDecodeEntriesCases(t *testing.T) { simdTiers(t, testDictDecodeEntriesCases) }
+
+func testDictDecodeEntriesCases(t *testing.T) {
+	b := newSIMDTestBuilder(t)
+	rng := rand.New(rand.NewSource(4))
+	entries := testDictEntries(rng, 300)
+	content := testDictContent(rng, 300)
+	d, td := testSIMDDict(t, content, 100, testFullTables(), entries)
+	empty, etd := testSIMDDict(t, nil, -1, nil, entries)
+	none, ntd := testSIMDDict(t, nil, -1, nil, []string{})
+	lits := testDictContent(rng, 2000)
+	long := []simdTestOp{{ll: 40, ml: 288, off: 32}, {ml: 288}, {ml: 288}}
+	// bits has entries of 0-15 raw bits, between offsets of 1-16.
+	var bits []simdTestOp
+	for n := range 16 {
+		bits = append(bits, simdTestOp{ll: 1, ent: 1<<n + n}, simdTestOp{ll: 1, ml: 4, off: 1<<(n+4) + 1<<n - 1})
+	}
+	type tcase struct {
+		name string
+		d    *Dict
+		tb   simdTestBlock
+		ok   bool
+		// change changes the block parts, and returns the output if it changes.
+		change func(e *simdTestEnc, want []byte) []byte
+	}
+	recode := func(e *simdTestEnc, k, mode int, table []byte, lens *[256]uint8) {
+		var tab pivco.Table
+		if err := tab.SetLengths(lens); err != nil {
+			t.Fatal(err)
+		}
+		data, err := b.code(k, e.chunks[0].vals[k], &tab)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.chunks[0].s[k] = simdTestStream{mode: mode, table: table, data: data}
+	}
+	// tokenCode codes the tokens of chunk 0 with code lengths that also give token v a code.
+	tokenCode := func(v int) func(e *simdTestEnc, want []byte) []byte {
+		return func(e *simdTestEnc, want []byte) []byte {
+			var h [256]uint64
+			for _, t := range e.chunks[0].vals[simdTok] {
+				h[t]++
+			}
+			h[v] = 1
+			var lens [256]uint8
+			pivco.BuildLengths(h[:200], &lens)
+			recode(e, simdTok, simdCodeLens, simdTestNibbles(lens[:200]), &lens)
+			return want
+		}
+	}
+	setTok := func(i int, v byte) func(e *simdTestEnc, want []byte) []byte {
+		return func(e *simdTestEnc, want []byte) []byte { e.chunks[0].s[simdTok].data[i] = v; return want }
+	}
+	ent := func(e string) int { return slices.Index(entries, e) + 1 }
+	full64 := ent(entries[7])
+	tail := append(slices.Clone(long), simdTestOp{ll: 5, ent: full64}, simdTestOp{ent: full64}, simdTestOp{ent: full64})
+	cases := []tcase{
+		{name: "entry-first", d: empty, tb: simdTestBlock{ops: append([]simdTestOp{{ent: 4}}, long...), lits: lits, dict: etd}, ok: true},
+		{name: "entry-first-delta", d: empty, tb: simdTestBlock{ops: append([]simdTestOp{{ent: 4}}, long...), lits: lits, delta: 1, dict: etd}, ok: true},
+		// An entry of no bytes at position 0 stores 64 bytes past it, so position 0 doesn't hold 0 for the delta references
+		// of the next operation (SPEC_DICT.md Appendix B).
+		{name: "entry-empty-first-delta", d: empty, tb: simdTestBlock{ops: append([]simdTestOp{{ent: 1}, {ent: 1}}, long...), lits: lits, delta: 1, dict: etd}, ok: true},
+		{name: "entry-empty-first-delta-flat", d: empty, tb: simdTestBlock{ops: append([]simdTestOp{{ent: 1}}, long...), lits: lits, delta: 1, flat: 1, dict: etd}, ok: true},
+		{name: "entry-empty-first-match", d: empty, tb: simdTestBlock{ops: append([]simdTestOp{{ent: 1}, {ml: 4, off: 2}}, long...), lits: lits, dict: etd}},
+		{name: "entry-past-count", d: d, tb: simdTestBlock{ops: append(slices.Clone(long), simdTestOp{ll: 10, ent: 1000}), lits: lits, dict: td}, ok: true},
+		{name: "entry-65534", d: d, tb: simdTestBlock{ops: append(slices.Clone(long), simdTestOp{ll: 10, ent: 1<<16 - 1}), lits: lits, dict: td}, ok: true},
+		{name: "entry-no-entries", d: none, tb: simdTestBlock{ops: append(slices.Clone(long), simdTestOp{ll: 10, ent: 1}, simdTestOp{ll: 1, ent: 300}), lits: lits, dict: ntd}, ok: true},
+		{name: "entry-bits", d: d, tb: simdTestBlock{ops: bits, lits: lits, dict: td}, ok: true},
+		{name: "entry-bits-delta-flat", d: d, tb: simdTestBlock{ops: bits, lits: lits, delta: 1, flat: 1, dict: td}, ok: true},
+		{name: "entry-bits-short", d: d, tb: simdTestBlock{ops: bits, lits: lits, dict: td},
+			change: func(e *simdTestEnc, want []byte) []byte {
+				s := &e.chunks[0].s[4]
+				s.data = s.data[:len(s.data)-1]
+				return want
+			}},
+		{name: "entry-bits-long", d: d, tb: simdTestBlock{ops: bits, lits: lits, dict: td},
+			change: func(e *simdTestEnc, want []byte) []byte {
+				s := &e.chunks[0].s[4]
+				s.data = append(s.data, 0)
+				return want
+			}},
+		// The repeat offset stays: the repeat after the entry copies from offset 32.
+		{name: "entry-keeps-repeat", d: d, tb: simdTestBlock{ops: append(slices.Clone(long), simdTestOp{ent: full64}, simdTestOp{ml: 100}), lits: lits, delta: 1, dict: td}, ok: true},
+		{name: "entry-escapes", d: d, tb: simdTestBlock{ops: append(slices.Clone(long), simdTestOp{ll: 200, ent: full64}, simdTestOp{ll: 40, ml: 100}, simdTestOp{ll: 288, ent: 2}), lits: lits, dict: td}, ok: true},
+		// The last operations, near the end of the output, copy exactly.
+		{name: "entry-tail", d: d, tb: simdTestBlock{ops: tail, dict: td, lits: lits[:45]}, ok: true},
+		{name: "entry-tail-past", d: d, tb: simdTestBlock{ops: tail, dict: td, lits: lits[:45]},
+			change: func(e *simdTestEnc, want []byte) []byte { e.size -= 10; return want[:len(want)-10] }},
+		{name: "entry-tail-short", d: d, tb: simdTestBlock{ops: tail, dict: td, lits: lits[:45]},
+			change: func(e *simdTestEnc, want []byte) []byte { e.size += 10; return append(want, make([]byte, 10)...) }},
+		{name: "entry-tail-literals-past", d: d, tb: simdTestBlock{ops: append(slices.Clone(tail), simdTestOp{ll: 20}), dict: td, lits: lits[:65]},
+			change: func(e *simdTestEnc, want []byte) []byte { e.size -= 10; return want[:len(want)-10] }},
+		{name: "entry-tail-match-past", d: d, tb: simdTestBlock{ops: append(slices.Clone(tail), simdTestOp{ml: 20}), dict: td, lits: lits[:45]},
+			change: func(e *simdTestEnc, want []byte) []byte { e.size -= 10; return want[:len(want)-10] }},
+		{name: "entry-long-match-offset", d: d, tb: simdTestBlock{ops: append(slices.Clone(long), simdTestOp{ll: 1, ent: 4}, simdTestOp{ll: 1, ml: 40, off: 20}), lits: lits, dict: td}},
+		{name: "entry-chunk-output", d: d, tb: simdTestBlock{ops: append(slices.Clone(long), simdTestOp{ent: 1}, simdTestOp{ent: 1}, simdTestOp{ent: 1000}), lits: lits, chunk: 3, dict: td}},
+		{name: "entry-chunk-output-1", d: d, tb: simdTestBlock{ops: append(slices.Clone(long), simdTestOp{ent: 1}, simdTestOp{ent: 2}, simdTestOp{ent: 1000}), lits: lits, chunk: 3, dict: td}},
+		{name: "entry-chunk-output-3", d: d, tb: simdTestBlock{ops: append(slices.Clone(long), simdTestOp{ent: 1}, simdTestOp{ent: 4}, simdTestOp{ent: 1000}), lits: lits, chunk: 3, dict: td}, ok: true},
+		{name: "token-198", d: d, tb: simdTestBlock{ops: append(slices.Clone(long), simdTestOp{ll: 1, ent: 1 << 15}), lits: lits, dict: td}, ok: true},
+		{name: "token-200", d: d, tb: simdTestBlock{ops: append(slices.Clone(long), simdTestOp{ll: 1, ent: 1 << 15}), lits: lits, dict: td},
+			change: setTok(3, 200)},
+		{name: "token-entry-bit-0", d: d, tb: simdTestBlock{ops: append(slices.Clone(long), simdTestOp{ent: 1}), lits: lits, dict: td},
+			change: setTok(3, 34<<2|1)},
+		{name: "own-tokens-code", d: d, tb: simdTestBlock{ops: append(slices.Clone(long), simdTestOp{ent: 1 << 15}), lits: lits, modes: []int{simdCodeLens}, dict: td}, ok: true},
+		{name: "own-tokens-class", d: d, tb: simdTestBlock{ops: append(slices.Clone(long), simdTestOp{ent: 1 << 15}), lits: lits, modes: []int{simdClassLens}, dict: td}, ok: true},
+		{name: "own-tokens-code-136", d: d, tb: simdTestBlock{ops: long, lits: lits, dict: td}, change: tokenCode(136), ok: true},
+		{name: "own-tokens-code-137", d: d, tb: simdTestBlock{ops: long, lits: lits, dict: td}, change: tokenCode(137)},
+		{name: "own-tokens-code-199", d: d, tb: simdTestBlock{ops: long, lits: lits, dict: td}, change: tokenCode(199)},
+		// Type 1 and 2 token tables are smaller.
+		{name: "own-tokens-type-2", d: d, tb: simdTestBlock{ops: long, lits: lits, modes: []int{simdCodeLens}, dict: td},
+			change: func(e *simdTestEnc, want []byte) []byte {
+				var lens [256]uint8
+				for v := range 136 {
+					lens[v] = 7 + uint8(v/120)
+				}
+				recode(e, simdTok, simdCodeLens, simdTestNibbles(lens[:136]), &lens)
+				return want
+			}},
+		{name: "no-entries", d: d, tb: simdTestBlock{ops: long, lits: lits, modes: []int{4, simdClassLens, simdCurrent}, chunk: 1, dict: td}, ok: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.tb.typ = simdPhraseBlockType
+			e, want := simdTestPad(b, &tc.tb)
+			if tc.change != nil {
+				want = tc.change(e, want)
+			}
+			block := e.bytes()
+			if tc.ok {
+				testDictDecode(t, tc.d, block, want)
+				return
+			}
+			testDictReference(t, tc.d, block, nil)
+			testDictCorrupt(t, tc.d, block, len(want))
+		})
+	}
+	// A dictionary without a phrase book has no type 4 blocks.
+	plain, _ := testSIMDDict(t, nil, -1, nil, nil)
+	e, want := simdTestPad(b, &simdTestBlock{ops: long, lits: lits, typ: simdPhraseBlockType})
+	testDictCorrupt(t, plain, e.bytes(), len(want))
+}
+
+// TestDictDecodeSIMDHeader checks the header of blocks of type 2: the 64 bytes the block must save,
+// with its header varint (SPEC_DICT.md 2.2), and the flags.
+func TestDictDecodeSIMDHeader(t *testing.T) {
+	b := newSIMDTestBuilder(t)
+	content := bytes.Repeat([]byte("0123456789"), 10)
+	d, td := testSIMDDict(t, content, -1, nil, nil)
+	// Repeats of stored tokens output 31 bytes more than they take, so one of them sets how many the block saves.
+	tb := simdTestBlock{ops: []simdTestOp{{ml: 32, off: 100}}, dict: td}
+	e, want := b.build(tb)
+	for saves := len(want) - len(e.bytes()) + 1; saves != simdMinSaving; saves = len(want) - len(e.bytes()) + 1 {
+		if saves < simdMinSaving {
+			tb.ops = append(tb.ops, simdTestOp{ml: 32})
+		} else {
+			tb.ops[len(tb.ops)-1].ml -= min(saves-simdMinSaving, 31)
+		}
+		e, want = b.build(tb)
+	}
+	block := e.bytes()
+	testDictDecode(t, d, block, want)
+	if got, err := d.Decode(nil, block); err != nil || !bytes.Equal(got, want) {
+		t.Fatal("nil dst:", err)
+	}
+	// With a header varint of 5 bytes, the block saves 1 byte less.
+	v, n := binary.Uvarint(block[1:])
+	hdr := binary.AppendUvarint([]byte{0}, v)
+	hdr[len(hdr)-1] |= 0x80
+	testDictCorrupt(t, d, append(append(hdr, 0), block[1+n:]...), len(want))
+	for _, f := range []byte{1 << 5, 1 << 6, 1 << 7, 7} {
+		b := append(bytes.Clone(block[:1+n]), block[1+n]|f)
+		testDictCorrupt(t, d, append(b, block[2+n:]...), len(want))
+	}
+	// Hints are ignored.
+	hint := bytes.Clone(block)
+	hint[1+n] |= 3 << 3
+	testDictDecode(t, d, hint, want)
+	testDictCorrupt(t, d, block[:1+n], len(want))
+}
