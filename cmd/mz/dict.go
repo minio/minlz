@@ -115,7 +115,7 @@ func mainDictBuild(args []string) {
 		help    = fs.Bool("help", false, "Display help")
 
 		phrases     = fs.Int("phrases", 65535, "Most phrases in the phrase book, at most 65535. 0 builds none")
-		phrasesMin  = fs.String("phrases.min", "", "Leave out the phrases with less than this share of all uses of phrases in the held-out samples, such as 0.1%")
+		phrasesMin  = fs.String("phrases.min", "", "Leave out the phrases with less than this share of all uses of phrases in the test samples, such as 0.1%")
 		phrasesSize = fs.String("phrases.size", "", "Keep the phrases most used for their size that fit in this many bytes of the dictionary, such as 256K")
 		effort      = fs.Int("effort", 2, "Effort on the phrase book: 1, 2 or 3. More takes longer, uses up to 4M, 16M or 64M of the samples, and may compress better")
 		tables      = fs.Int("tables", 4, "Most tables for each kind of data in SIMD blocks, at most 4. 0 builds none")
@@ -126,19 +126,21 @@ func mainDictBuild(args []string) {
 
 With one input file, the dictionary is built for a stream of that file, as 'mz c -dict'
 compresses it with blocks of -bs. Its samples are the first 1 MiB of blocks spread over
-the file, where a dictionary helps most, and it is tested on the starts of other blocks.
+the file, where a dictionary helps most, and it is tested on the starts of other blocks,
+the test samples, which it is not built from.
 A larger -train samples more blocks, which gains more on large files, but the build
 takes longer and needs about as much memory as -train, plus about 300 MB.
 The file needs at least 2 blocks, and 4 or more for a reliable result.
 
 With several input files, each file is a sample, or with -bs, each piece of that size
 of the files. Samples should be like the files or blocks that the dictionary will
-compress. The dictionary is built from 3/4 of the samples, and tested on the rest.
+compress. The dictionary is built from 3/4 of the samples, and tested on the rest,
+the test samples.
 
 A dictionary holds up to -size bytes of content, and a phrase book: up to 65535
 phrases of up to 64 bytes from the samples, which compressed data copies by number.
 Phrase books are built for the levels that use them: 1, 2, 3 and ultra.
-Each level gets the phrases that compress the held-out samples best at that level;
+Each level gets the phrases that compress the test samples best at that level;
 levels 1 and 2 leave out phrases that gain little, as each phrase costs them time.
 -phrases, -phrases.min and -phrases.size make phrase books smaller, for example to
 include dictionaries in streams.
@@ -146,7 +148,7 @@ include dictionaries in streams.
 Dictionaries for SIMD blocks also get tables, which blocks use to compress their
 data instead of including tables of their own, so they help small blocks most.
 Up to -tables tables are built for each kind of data, except for -level ultra,
-and kept where they compress the held-out samples better.
+and kept where they compress the test samples better.
 
 Each level of -level gets the dictionary that suits it best, written as <id>.mzd,
 so levels that get the same dictionary share the file.
@@ -262,10 +264,11 @@ Options:`)
 		b := builds[0]
 		if stream {
 			fmt.Printf("Stream:      %d blocks of %d bytes\n", blocks, block)
-			fmt.Printf("Samples:     the first %d bytes of %d blocks, %d bytes. Held out to test: %d, %d bytes\n",
-				min(dictBlockStart, block), b.Samples, b.SampleBytes, b.HeldOut, b.HeldOutBytes)
+			fmt.Printf("Samples:     the first %d bytes of %d blocks, %d bytes. Test samples: %d, %d bytes, not used for building\n",
+				min(dictBlockStart, block), b.TrainSamples+b.TestSamples, b.TrainBytes+b.TestBytes, b.TestSamples, b.TestBytes)
 		} else {
-			fmt.Printf("Samples:     %d, %d bytes. Held out to test: %d, %d bytes\n", b.Samples, b.SampleBytes, b.HeldOut, b.HeldOutBytes)
+			fmt.Printf("Samples:     %d, %d bytes. Test samples: %d, %d bytes, not used for building\n",
+				b.TrainSamples+b.TestSamples, b.TrainBytes+b.TestBytes, b.TestSamples, b.TestBytes)
 		}
 	}
 	// first holds the first level that got each dictionary.
@@ -288,10 +291,10 @@ Options:`)
 			fmt.Printf("%sdictionary %s, %d bytes, with content of %d bytes in %d -> %s\n",
 				label, dictIDString(d.ID()), len(d.Bytes()), d.ContentSize(), r.StoredContent, name)
 		}
-		fmt.Printf("  held out:  compressed to %d bytes without the dictionary, %d bytes with it (%+.1f%%",
+		fmt.Printf("  test:      compressed to %d bytes without the dictionary, %d bytes with it (%+.1f%%",
 			r.Without, r.Size, float64(r.Size-r.Without)*100/float64(r.Without))
 		if stream {
-			fmt.Printf(", %+d bytes per block", (r.Size-r.Without)/int64(r.HeldOut))
+			fmt.Printf(", %+d bytes per block", (r.Size-r.Without)/int64(r.TestSamples))
 		}
 		fmt.Println(")")
 		info := d.Info()

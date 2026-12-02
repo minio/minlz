@@ -596,7 +596,7 @@ func TestDictBuild(t *testing.T) {
 	if _, err := fmt.Sscanf(string(out), "Samples: %d, %d bytes.", &n, &size); err != nil || n < 30 || size > 16<<10 {
 		t.Errorf("%d samples of %d bytes (%v):\n%s", n, size, err, out)
 	}
-	// The held-out samples compress better with the dictionary.
+	// The test samples compress better with the dictionary.
 	if !bytes.Contains(out, []byte("with it (-")) {
 		t.Errorf("output:\n%s", out)
 	}
@@ -699,14 +699,15 @@ func TestDictBuildStream(t *testing.T) {
 	data := testDictRecords(0, 3000)
 	testWriteFiles(t, dir, map[string][]byte{"x.json": data})
 	// One file is a stream with blocks of -bs minus the content. These are shorter than the samples of block starts,
-	// so the samples are whole blocks, and a quarter of them, spread over the file, is held out.
+	// so the samples are whole blocks, and a quarter of them, spread over the file, are the test samples.
 	const block = 64<<10 - 4<<10
 	blocks := (len(data) + block - 1) / block
 	out := mzOK(t, dir, "dict", "build", "-bs", "64K", "-size", "4K", "-level", "1,2", "-cpu", "4", "x.json")
-	held := blocks - blocks*3/4
+	test := blocks - blocks*3/4
 	for _, want := range []string{
 		fmt.Sprintf("Stream:      %d blocks of %d bytes\n", blocks, block),
-		fmt.Sprintf("Samples:     the first %d bytes of %d blocks, %d bytes. Held out to test: %d, %d bytes\n", block, blocks, len(data), held, held*block),
+		fmt.Sprintf("Samples:     the first %d bytes of %d blocks, %d bytes. Test samples: %d, %d bytes, not used for building\n",
+			block, blocks, len(data), test, test*block),
 	} {
 		if !bytes.Contains(out, []byte(want)) {
 			t.Errorf("want %q in:\n%s", want, out)

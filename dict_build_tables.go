@@ -84,11 +84,11 @@ type dictTablesStats struct {
 	units [simdLits + 1]int
 	// tables is the number of tables of each stream that were kept.
 	tables [simdLits + 1]int
-	// held is the size of the held-out blocks without and with the tables,
-	// and heldStream that of the units of each stream.
-	held       [2]int64
-	heldStream [2][simdLits + 1]int64
-	// picked is the number of held-out units that took a dictionary table.
+	// test is the size of the test blocks without and with the tables,
+	// and testStream that of the units of each stream.
+	test       [2]int64
+	testStream [2][simdLits + 1]int64
+	// picked is the number of units of the test blocks that took a dictionary table.
 	picked [simdLits + 1]int
 }
 
@@ -103,7 +103,8 @@ func buildDictTables(d *Dict, train, test [][]byte, o dictTablesOpts) ([]byte, d
 	case LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD,
 		LevelSuperFastSIMD | LevelSIMDDelta, LevelFastestSIMD | LevelSIMDDelta, LevelBalancedSIMD | LevelSIMDDelta:
 	default:
-		// LevelUltraSIMD can parse a block twice, which the sink doesn't tell apart.
+		// LevelUltraSIMD can parse a block twice. The sink keeps the streams of the parse that the block takes,
+		// but tables built from them are untested.
 		return nil, dictTablesStats{}, ErrInvalidLevel
 	}
 	base, err := d.withTables(nil)
@@ -119,7 +120,8 @@ func buildDictTables(d *Dict, train, test [][]byte, o dictTablesOpts) ([]byte, d
 
 // build returns the tables section for the units of s, which the training blocks gave with base, a dictionary without tables,
 // as buildDictTables does. With test, it builds tables for at most 1, 2 and o.max tables per stream, and each stream keeps
-// the tables that make its held-out units the smallest, if any make them smaller, and of those only the ones they take.
+// the tables that make its units of the test blocks the smallest, if any make them smaller, and of those only the ones
+// they take.
 func (s *dtSample) build(base *Dict, test [][]byte, o dictTablesOpts) ([]byte, dictTablesStats, error) {
 	var st dictTablesStats
 	for k := range st.units {
@@ -153,7 +155,7 @@ func (s *dtSample) build(base *Dict, test [][]byte, o dictTablesOpts) ([]byte, d
 		}
 		return dtSection(&sets[0]), st, nil
 	}
-	held := func(d *Dict, picks *[simdLits + 1][4]int) (total int64, stream [simdLits + 1]int64, err error) {
+	testSize := func(d *Dict, picks *[simdLits + 1][4]int) (total int64, stream [simdLits + 1]int64, err error) {
 		total, err = dtEncode(d, test, o, func(ents []dictTableEnt) {
 			for _, e := range ents {
 				k := min(e.layout, simdLits)
@@ -166,11 +168,11 @@ func (s *dtSample) build(base *Dict, test [][]byte, o dictTablesOpts) ([]byte, d
 		return total, stream, err
 	}
 	var err error
-	if st.held[0], st.heldStream[0], err = held(base, nil); err != nil {
+	if st.test[0], st.testStream[0], err = testSize(base, nil); err != nil {
 		return nil, st, err
 	}
 	var tabs [simdLits + 1][]*dtTable
-	best := st.heldStream[0]
+	best := st.testStream[0]
 	for i := range sets {
 		if dtCount(&sets[i]) == 0 {
 			continue
@@ -180,7 +182,7 @@ func (s *dtSample) build(base *Dict, test [][]byte, o dictTablesOpts) ([]byte, d
 			return nil, st, err
 		}
 		var picks [simdLits + 1][4]int
-		_, with, err := held(dt, &picks)
+		_, with, err := testSize(dt, &picks)
 		if err != nil {
 			return nil, st, err
 		}
@@ -196,7 +198,7 @@ func (s *dtSample) build(base *Dict, test [][]byte, o dictTablesOpts) ([]byte, d
 		}
 	}
 	if dtCount(&tabs) == 0 {
-		st.held[1], st.heldStream[1] = st.held[0], st.heldStream[0]
+		st.test[1], st.testStream[1] = st.test[0], st.testStream[0]
 		return nil, st, nil
 	}
 	section := dtSection(&tabs)
@@ -205,7 +207,7 @@ func (s *dtSample) build(base *Dict, test [][]byte, o dictTablesOpts) ([]byte, d
 		return nil, st, err
 	}
 	var picks [simdLits + 1][4]int
-	if st.held[1], st.heldStream[1], err = held(dt, &picks); err != nil {
+	if st.test[1], st.testStream[1], err = testSize(dt, &picks); err != nil {
 		return nil, st, err
 	}
 	for k, ts := range tabs {
