@@ -2544,3 +2544,24 @@ func TestDictPhraseSizes(t *testing.T) {
 		}
 	}
 }
+
+// TestDictEncodeSetupB checks the blocks of setup B of LevelFastest, which encodes unlike the other setups.
+func TestDictEncodeSetupB(t *testing.T) {
+	defer func(s int) { dictSetup = s }(dictSetup)
+	dictSetup = dictSetupB
+	for _, cl := range []int{1, 300, 64 << 10, MaxDictContentSize} {
+		d, err := NewDict(testDictRecords(1, cl), cl/2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range []int{16, 17, 100, 1 << 10, 4 << 10, 16 << 10, 64 << 10} {
+			src := testDictRecords(int64(n), n)
+			b := testDictEncodeGo(d, src, LevelFastest)
+			testDictCheck(t, d, src, b, LevelFastest)
+			// Again, with the tables of the block from the pool.
+			if b2 := testDictEncodeGo(d, src, LevelFastest); !bytes.Equal(b, b2) {
+				t.Fatalf("content %d, %d bytes: output changed", cl, n)
+			}
+		}
+	}
+}

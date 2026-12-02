@@ -504,6 +504,10 @@ const (
 	// dictSetupF keeps tables in the state of the masters: after a block, it restores the slots
 	// of the positions the block could have written, or copies the masters when that is cheaper.
 	dictSetupF
+	// dictSetupB keeps the content's positions in a read-only table of the dictionary, which the encoder probes
+	// next to a small table of the block, so a block costs no table setup. Only LevelFastest in Go has it, for blocks
+	// of at most 64 KiB; it is an experiment, and the others use A.
+	dictSetupB
 )
 
 // dictSetup, when not dictSetupDefault, is the setup of every level. It is for measurements and tests.
@@ -530,6 +534,10 @@ const dictTail = 7
 type dictEnc struct {
 	// bufs holds *dictBuf.
 	bufs sync.Pool
+	// fastB is the read-only table of the content for setup B of LevelFastest, and fastBTabs pools tables of blocks.
+	fastBOnce sync.Once
+	fastB     *[1 << dictFastBBits]uint32
+	fastBTabs sync.Pool
 	tabs [dictClassCount]dictTabs
 	// ultra has the trees of LevelUltra by their bits of heads.
 	ultra [21]ultraSnap
@@ -586,7 +594,8 @@ func (d *Dict) dictPrepare(c, setup int, w *dictWork, zero bool, buf []byte, s0 
 			w.clear()
 		}
 		cl.insert(w, buf, 0, s0-dictTail)
-	case setup == dictSetupA || zero:
+	// Encoders without setup B use A.
+	case setup == dictSetupA || setup == dictSetupB || zero:
 		w.load(d.dictMaster(c))
 	}
 	cl.insert(w, buf, max(0, s0-dictTail), s0)
