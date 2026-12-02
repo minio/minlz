@@ -111,7 +111,6 @@ type Writer struct {
 	customEnc func(dst, src []byte) int
 
 	searchCfg      *SearchTableConfig
-	searchInfoBuf  []byte // cached 0x44 chunk
 	searchHdrBuf   []byte // scratch 0x45 header (sync path)
 	searchMaxChunk int    // max 0x45 chunk size, 0 if no search
 
@@ -198,7 +197,6 @@ func (w *Writer) Reset(writer io.Writer) {
 	w.errState = nil
 	w.ibuf = w.ibuf[:0]
 	w.wroteStreamHeader = false
-	w.searchInfoBuf = nil
 	w.written = 0
 	w.writer = writer
 	w.uncompWritten = 0
@@ -429,11 +427,8 @@ func (w *Writer) AddUserChunk(id uint8, data []byte) (err error) {
 			w.written += int64(n)
 			return w.err(nil)
 		}
-		if !w.wroteStreamHeader {
-			w.wroteStreamHeader = true
-			if err := write(w.header()); err != nil {
-				return err
-			}
+		if err := w.startStream(true); err != nil {
+			return err
 		}
 		if w.uncompWritten > 0 {
 			if err = w.err(w.index.add(w.written, w.uncompWritten)); err != nil {
@@ -447,12 +442,7 @@ func (w *Writer) AddUserChunk(id uint8, data []byte) (err error) {
 	}
 
 	// Create output...
-	if !w.wroteStreamHeader {
-		w.wroteStreamHeader = true
-		hWriter := make(chan result)
-		w.output <- hWriter
-		hWriter <- result{startOffset: w.uncompWritten, b: w.header()}
-	}
+	w.startStream(false)
 
 	// Copy input.
 	inbuf := w.buffers.Get().([]byte)[:4]
@@ -516,20 +506,7 @@ func (w *Writer) EncodeBuffer(buf []byte) (err error) {
 	}
 
 	// Spawn goroutine and write block to output channel.
-	if !w.wroteStreamHeader {
-		w.wroteStreamHeader = true
-		hWriter := make(chan result)
-		w.output <- hWriter
-		hWriter <- result{startOffset: w.uncompWritten, b: w.header()}
-		// In sidecar mode, the 0x44 info chunk goes on the sidecar
-		// (emitted lazily on first block); skip the inline emit.
-		if w.sidecar == nil && w.searchCfg != nil && w.searchInfoBuf == nil {
-			w.searchInfoBuf = w.searchCfg.marshalSearchInfoChunk()
-			infoOut := make(chan result)
-			w.output <- infoOut
-			infoOut <- result{startOffset: w.uncompWritten, b: w.searchInfoBuf}
-		}
-	}
+	w.startStream(false)
 
 	for len(buf) > 0 {
 		// Cut input.
@@ -712,20 +689,7 @@ func (w *Writer) write(p, next []byte, final, omitTrailing bool) (nRet int, errR
 		if !final && w.searchCfg != nil && len(p) < w.blockSize+w.searchCfg.overlapBytes() {
 			break // retain a block + its overlap for the next call (deferred emission)
 		}
-		if !w.wroteStreamHeader {
-			w.wroteStreamHeader = true
-			hWriter := make(chan result)
-			w.output <- hWriter
-			hWriter <- result{startOffset: w.uncompWritten, b: w.header()}
-			// In sidecar mode, the 0x44 info chunk goes on the sidecar
-			// (emitted lazily on first block); skip the inline emit.
-			if w.sidecar == nil && w.searchCfg != nil && w.searchInfoBuf == nil {
-				w.searchInfoBuf = w.searchCfg.marshalSearchInfoChunk()
-				infoOut := make(chan result)
-				w.output <- infoOut
-				infoOut <- result{startOffset: w.uncompWritten, b: w.searchInfoBuf}
-			}
-		}
+		w.startStream(false)
 
 		var uncompressed []byte
 		if len(p) > w.blockSize {
@@ -847,20 +811,7 @@ func (w *Writer) writeFull(inbuf, next []byte) (errRet error) {
 	}
 
 	// Spawn goroutine and write block to output channel.
-	if !w.wroteStreamHeader {
-		w.wroteStreamHeader = true
-		hWriter := make(chan result)
-		w.output <- hWriter
-		hWriter <- result{startOffset: w.uncompWritten, b: w.header()}
-		// In sidecar mode, the 0x44 info chunk goes on the sidecar
-		// (emitted lazily on first block); skip the inline emit.
-		if w.sidecar == nil && w.searchCfg != nil && w.searchInfoBuf == nil {
-			w.searchInfoBuf = w.searchCfg.marshalSearchInfoChunk()
-			infoOut := make(chan result)
-			w.output <- infoOut
-			infoOut <- result{startOffset: w.uncompWritten, b: w.searchInfoBuf}
-		}
-	}
+	w.startStream(false)
 
 	// Get an output buffer.
 	smc := w.searchMaxChunk
@@ -938,21 +889,8 @@ func (w *Writer) writeSync(p, next []byte, final, omitTrailing bool) (nRet int, 
 	if err := w.err(nil); err != nil {
 		return 0, err
 	}
-	if !w.wroteStreamHeader {
-		w.wroteStreamHeader = true
-		var n int
-		var err error
-		n, err = w.writer.Write(w.header())
-		if err != nil {
-			return 0, w.err(err)
-		}
-		if n != len(magicChunk)+1 {
-			return 0, w.err(io.ErrShortWrite)
-		}
-		w.written += int64(n)
-		if err := w.writeSearchInfoSync(); err != nil {
-			return 0, err
-		}
+	if err := w.startStream(true); err != nil {
+		return 0, err
 	}
 
 	for len(p) > 0 {
@@ -1390,27 +1328,6 @@ func WriterCreateIndex(b bool) WriterOption {
 	}
 }
 
-func (w *Writer) writeSearchInfoSync() error {
-	if w.searchCfg == nil || w.searchInfoBuf != nil {
-		return nil
-	}
-	// In sidecar mode, the 0x44 info chunk lives on the sidecar instead
-	// of the main stream; it is emitted lazily via writeSidecarStartIfNeeded.
-	if w.sidecar != nil {
-		return nil
-	}
-	w.searchInfoBuf = w.searchCfg.marshalSearchInfoChunk()
-	n, err := w.writer.Write(w.searchInfoBuf)
-	if err != nil {
-		return w.err(err)
-	}
-	if n != len(w.searchInfoBuf) {
-		return w.err(io.ErrShortWrite)
-	}
-	w.written += int64(n)
-	return nil
-}
-
 // dstWriter selects the destination for the search-table chunk in sync mode.
 // In sidecar mode the chunk goes to the sidecar; otherwise it is inlined in
 // the main stream and counts towards w.written.
@@ -1642,4 +1559,34 @@ func makeHeader(blockSize int, simd, dict bool) []byte {
 // A sidecar gets the SIMD flag of its stream, so decoders without SIMD support reject it up front.
 func (w *Writer) header() []byte {
 	return makeHeader(w.blockSize, isSIMDLevel(w.level), false)
+}
+
+// startStream writes the chunks that start the stream, if it hasn't started: the stream identifier,
+// then the search info chunk, unless that goes to the sidecar. With sync they are written now, else queued.
+func (w *Writer) startStream(sync bool) error {
+	if w.wroteStreamHeader {
+		return nil
+	}
+	w.wroteStreamHeader = true
+	parts := [][]byte{w.header()}
+	if w.sidecar == nil && w.searchCfg != nil {
+		parts = append(parts, w.searchCfg.marshalSearchInfoChunk())
+	}
+	for _, b := range parts {
+		if !sync {
+			res := make(chan result, 1)
+			w.output <- res
+			res <- result{startOffset: w.uncompWritten, b: b}
+			continue
+		}
+		n, err := w.writer.Write(b)
+		if err != nil {
+			return w.err(err)
+		}
+		if n != len(b) {
+			return w.err(io.ErrShortWrite)
+		}
+		w.written += int64(n)
+	}
+	return nil
 }

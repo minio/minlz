@@ -1003,6 +1003,29 @@ func TestWriterSIMDIdentifier(t *testing.T) {
 	}
 }
 
+// TestWriterUserChunkFirst checks that a stream that starts with a user chunk gets its search info chunk,
+// right after the stream identifier.
+func TestWriterUserChunkFirst(t *testing.T) {
+	data := makeTestData(100 << 10)
+	for _, c := range []int{1, 4} {
+		var buf bytes.Buffer
+		w := NewWriter(&buf, WriterConcurrency(c), WriterSearchTable(NewSearchTableConfig()))
+		if err := w.AddUserChunk(MinUserSkippableChunk, []byte("user")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write(data); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		b := buf.Bytes()
+		if n := streamChunks(t, b)[chunkTypeSearchInfo]; n != 1 || b[len(magicChunk)+1] != chunkTypeSearchInfo {
+			t.Fatalf("concurrency %d: %d search info chunks, chunk 0x%x after the identifier", c, n, b[len(magicChunk)+1])
+		}
+	}
+}
+
 // TestWriterSIMDHash checks the hash of SIMD chunks against XXH3 64 bit, seed 0, values of the C implementation.
 func TestWriterSIMDHash(t *testing.T) {
 	for n, want := range map[int]uint64{1000: 0x30e4c5246f300d11, 4095: 0x268198759d7bdf74} {
