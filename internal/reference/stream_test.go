@@ -872,3 +872,35 @@ func TestDecodeEntry(t *testing.T) {
 		t.Errorf("entry at a dictionary chunk: %v", err)
 	}
 }
+
+// FuzzDecodeStream reads streams from their start, from the entries of their indexes, and through sidecars.
+// It must not panic.
+func FuzzDecodeStream(f *testing.F) {
+	file, d, posA, posC, _, entries := entryTestFile(f)
+	dicts := []IndexDict{{d[0].ID(), posA}, {d[1].ID(), 0}, {d[2].ID(), posC}}
+	f.Add(slices.Concat(file.b, indexChunk(ChunkIndexDict, entries, indexDicts(dicts, entries))), []byte{})
+	main, side, _, app := sidecarTestFiles(f)
+	f.Add(main, side)
+	p := testDicts()
+	s, _ := testStream(dictID, embed(p[2].bytes()), dictBlocks(f, rand.New(rand.NewSource(1)), d[2])[:3]...)
+	f.Add(slices.Concat(s, mkChunk(ChunkEOF)), []byte{})
+	f.Fuzz(func(t *testing.T, main, side []byte) {
+		_, _ = DecodeStream(bytes.NewReader(main), app)
+		// Decode from up to 2 entries of each of the first 2 indexes of main.
+		indexes := 0
+		for b := main; len(b) >= 4 && indexes < 2; {
+			n := 4 + (int(b[1]) | int(b[2])<<8 | int(b[3])<<16)
+			if n > len(b) {
+				break
+			}
+			if idx, err := LoadIndex(b[:n]); err == nil {
+				indexes++
+				for e := range min(2, len(idx.Blocks)) {
+					_, _ = idx.DecodeEntry(main, e, app)
+				}
+			}
+			b = b[n:]
+		}
+		_, _ = DecodeSidecar(side, main, app)
+	})
+}

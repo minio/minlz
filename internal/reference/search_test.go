@@ -17,7 +17,10 @@ package reference
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
+	"math/rand"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -373,6 +376,141 @@ func TestSparseBitTableDecoder(t *testing.T) {
 		got := dst[i>>3]&(1<<(i&7)) != 0
 		if got != want {
 			t.Fatalf("bit %d: got %v want %v", i, got, want)
+		}
+	}
+}
+
+// sidecarTestFiles returns a main stream, its sidecar, its output, and the application's dictionaries it needs.
+// Its four streams embed dictionary A of testDicts, name A, name B, and have no dictionary. The sidecar references
+// the dictionary chunks in 0x47 chunks of their own, except in the third stream, whose only 0x47 chunk starts
+// with the reference to the dictionary chunk and goes on with the references to the blocks.
+func sidecarTestFiles(t testing.TB) (main, side, out []byte, app []*Dict) {
+	rng := rand.New(rand.NewSource(5))
+	p := testDicts()
+	a, b := p[0].parse(t), p[1].parse(t)
+	const m = 64 << 10
+	cfg := SearchConfig{MatchLen: 4, BaseTableSize: 10, TableType: TableTypeNoPrefix}
+	var f fileBuilder
+	for i, s := range []struct {
+		id, dc []byte
+		d      *Dict
+	}{
+		{dictID, embed(p[0].bytes()), a},
+		{dictID, byID(a), a},
+		{dictID, byID(b), b},
+		{plainID, nil, nil},
+	} {
+		dictRef := f.stream(s.id, s.dc)
+		side = AppendSearchInfoChunk(append(side, s.id...), cfg)
+		var refs []RemoteBlockRef
+		if s.dc != nil {
+			refs = append(refs, RemoteBlockRef{Offset: uint64(dictRef), MaxMinusActualLen: m})
+		}
+		bs := plainBlocks(t)
+		if s.d != nil {
+			bs = dictBlocks(t, rng, s.d)
+		}
+		for _, blk := range bs {
+			c, _ := f.block(blk)
+			ref := RemoteBlockRef{Offset: uint64(c), MaxMinusActualLen: uint64(m - len(blk.out))}
+			if i == 2 {
+				refs = append(refs, ref)
+				continue
+			}
+			if refs != nil {
+				side, refs = AppendRemoteBlockRefChunk(side, refs), nil
+			}
+			table, reductions := BuildSearchTable(cfg, blk.out, nil)
+			side = AppendSearchTableChunk(side, cfg, reductions, table)
+			side = AppendRemoteBlockRefChunk(side, []RemoteBlockRef{ref})
+		}
+		if refs != nil {
+			side = AppendRemoteBlockRefChunk(side, refs)
+		}
+		eof := len(f.b)
+		f.eof()
+		side = append(side, f.b[eof:]...)
+	}
+	return f.b, side, f.out, []*Dict{b}
+}
+
+// TestSidecarDict parses and decodes sidecars of streams with dictionaries (SPEC_DICT.md 3.5),
+// and checks that it rejects each case of SPEC_DICT.md A.3.
+func TestSidecarDict(t *testing.T) {
+	main, side, out, app := sidecarTestFiles(t)
+	streams, err := ParseSidecar(side)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(streams) != 4 {
+		t.Fatalf("%d streams", len(streams))
+	}
+	for i, st := range streams {
+		if st.Dict != (i < 3) || st.Dict && main[st.DictRef] != []byte{ChunkDict, ChunkDictID, ChunkDictID}[i] || len(st.Blocks) == 0 || st.EOF == nil {
+			t.Errorf("stream %d: %+v", i, st)
+		}
+	}
+	got, err := DecodeSidecar(side, main, app)
+	if err != nil || !bytes.Equal(got, out) {
+		t.Fatalf("%d bytes, %v", len(got), err)
+	}
+	// The third stream names B, which only the application has.
+	got, err = DecodeSidecar(side, main, nil)
+	var missing DictMissingError
+	if !errors.As(err, &missing) || missing.ID != app[0].ID() || !bytes.HasPrefix(out, got) || len(got) == 0 {
+		t.Errorf("without the application's dictionary: %d bytes, %v", len(got), err)
+	}
+
+	// A main stream of one stream that embeds A, with one block.
+	p := testDicts()
+	var f fileBuilder
+	dictRef := uint64(f.stream(dictID, embed(p[0].bytes())))
+	b3 := dictBlock(t, rand.New(rand.NewSource(6)), p[0].parse(t), 3, ChunkMinLZBlock)
+	c, _ := f.block(b3)
+	f.eof()
+	main = f.b
+	const m = 64 << 10
+	ref := func(refs ...RemoteBlockRef) []byte { return AppendRemoteBlockRefChunk(nil, refs) }
+	dref, bref := RemoteBlockRef{dictRef, m}, RemoteBlockRef{uint64(c), uint64(m - len(b3.out))}
+	eof := mkChunk(ChunkEOF, uv(uint64(len(b3.out))))
+	cfg := SearchConfig{MatchLen: 4, BaseTableSize: 10, TableType: TableTypeNoPrefix}
+	table, reductions := BuildSearchTable(cfg, b3.out, nil)
+	info, tab := AppendSearchInfoChunk(nil, cfg), AppendSearchTableChunk(nil, cfg, reductions, table)
+	for _, tc := range []struct {
+		name string
+		side []byte
+		err  string
+	}{
+		{"valid", slices.Concat(dictID, info, ref(dref), tab, ref(bref), eof), ""},
+		{"references in one chunk", slices.Concat(dictID, info, ref(dref, bref), eof), ""},
+		{"two 0x44 chunks", slices.Concat(dictID, info, info, ref(dref), ref(bref), eof), ""},
+		{"no 0x44 chunk", slices.Concat(dictID, ref(dref), ref(bref), eof), ""},
+		{"no EOF chunk", slices.Concat(dictID, info, ref(dref), ref(bref)), ""},
+		// The first 0x47 chunk starts with the reference to the dictionary chunk, after only 0x44 chunks (A.3).
+		{"first reference to a block", slices.Concat(dictID, info, ref(bref), eof), "doesn't start with the reference to the dictionary chunk"},
+		{"0x45 before it", slices.Concat(dictID, info, tab, ref(dref), ref(bref), eof), "before the reference to the dictionary chunk"},
+		{"padding before it", slices.Concat(dictID, mkChunk(ChunkPadding), ref(dref), ref(bref), eof), "before the reference to the dictionary chunk"},
+		{"EOF before it", slices.Concat(dictID, info, eof), "before the reference to the dictionary chunk"},
+		{"end before it", slices.Concat(dictID, info), "ends before the reference to the dictionary chunk"},
+		{"0x21 before it", slices.Concat(dictID, embed(p[0].bytes()), ref(dref), ref(bref), eof), "before the reference to the dictionary chunk"},
+		{"0x21 after it", slices.Concat(dictID, ref(dref), embed(p[0].bytes()), ref(bref), eof), "in a sidecar"},
+		{"block chunk", slices.Concat(dictID, ref(dref), b3.chunk(), eof), "in a sidecar"},
+		{"size field above the maximum block size", slices.Concat(dictID, ref(RemoteBlockRef{dictRef, m + 1})), "above the maximum block size"},
+		{"0x47 outside a stream", slices.Concat(ref(dref), dictID), "outside a stream"},
+		// References to chunks of other types.
+		{"dictionary reference to a block", slices.Concat(dictID, ref(RemoteBlockRef{uint64(c), m}), eof), "which is of type 0x2"},
+		{"block reference to the dictionary chunk", slices.Concat(dictID, ref(dref), ref(RemoteBlockRef{dictRef, m - 1}), eof), "which is a chunk of type 0x21"},
+		{"reference without the dictionary flag", slices.Concat(plainID, ref(dref), eof), "which is a chunk of type 0x21"},
+		{"reference past the end", slices.Concat(dictID, ref(dref), ref(RemoteBlockRef{uint64(len(main)), m - 1}), eof), "no chunk at offset"},
+		{"size field of another block size", slices.Concat(dictID, ref(dref), ref(RemoteBlockRef{uint64(c), uint64(m - len(b3.out) - 1)}), eof), "outputs"},
+		{"EOF size", slices.Concat(dictID, ref(dref), ref(bref), mkChunk(ChunkEOF, uv(uint64(len(b3.out)+1)))), "stream size mismatch"},
+	} {
+		got, err := DecodeSidecar(tc.side, main, nil)
+		switch {
+		case tc.err == "" && (err != nil || !bytes.Equal(got, b3.out)):
+			t.Errorf("%s: %v", tc.name, err)
+		case tc.err != "" && (err == nil || !strings.Contains(err.Error(), tc.err)):
+			t.Errorf("%s: %v, want %q", tc.name, err, tc.err)
 		}
 	}
 }
