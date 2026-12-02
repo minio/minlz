@@ -493,7 +493,11 @@ func TestBuildDefaultTrim(t *testing.T) {
 			for k < len(uses) && uses[k] >= u {
 				k++
 			}
-			d, err := temp(content, layout(refined[:k], level))
+			// None is the content alone, without a phrase book.
+			d, err := minlz.NewDict(content, -1)
+			if k > 0 {
+				d, err = temp(content, layout(refined[:k], level))
+			}
 			if err != nil {
 				t.Fatal(err)
 			}

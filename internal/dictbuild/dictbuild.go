@@ -30,7 +30,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"math"
 	"math/bits"
 	"math/rand/v2"
 	"slices"
@@ -175,7 +174,7 @@ func (b *Builder) Build(content []byte, level int) (*Result, error) {
 	}
 	var ents [][]byte
 	if b.o.Entries > 0 {
-		if ents, r.Candidates, err = b.phrases(content, level); err != nil {
+		if ents, r.Candidates, err = b.phrases(content, level, r.Content); err != nil {
 			return nil, err
 		}
 	}
@@ -213,7 +212,8 @@ func (b *Builder) Build(content []byte, level int) (*Result, error) {
 
 // phrases returns the entries of a phrase book for content at level, in the order of their training uses,
 // none if the blocks of level don't copy entries, and the number of candidates.
-func (b *Builder) phrases(content []byte, level int) ([][]byte, int, error) {
+// contentSize is the size of the held-out blocks with content alone.
+func (b *Builder) phrases(content []byte, level int, contentSize int64) ([][]byte, int, error) {
 	if ok, err := usesEntries(level); err != nil || !ok {
 		return nil, 0, err
 	}
@@ -225,7 +225,7 @@ func (b *Builder) phrases(content []byte, level int) ([][]byte, int, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	ents, err = b.trim(content, ents, uses, level)
+	ents, err = b.trim(content, ents, uses, level, contentSize)
 	return ents, len(cands), err
 }
 
@@ -380,21 +380,23 @@ func byUses(ents [][]byte, uses []int64) ([][]byte, []int64) {
 }
 
 // trim returns the entries of ents, which are ordered by their training uses, that the options keep, in the same order.
-func (b *Builder) trim(content []byte, ents [][]byte, uses []int64, level int) ([][]byte, error) {
+// contentSize is the size of the held-out blocks with content alone.
+func (b *Builder) trim(content []byte, ents [][]byte, uses []int64, level int, contentSize int64) ([][]byte, error) {
 	n := min(len(ents), b.o.Entries)
 	ents, uses = ents[:n], uses[:n]
 	if b.o.MinShare == 0 && b.o.MaxSize == 0 {
 		// The entries used at least u times in training are the first k: none, then for u = 4, 2 and 1.
-		// The held-out blocks without entries are encoded with an empty phrase book: then the fast levels use the encoders
-		// they use with entries, also in builds with assembly, whose encoders write other blocks. So all choose alike.
-		var ks []int
-		var sizes []int64
+		// None is the content alone, as without a phrase book the fast levels use other encoders, which are
+		// stronger without entries than those with a phrase book, which take entries: up to 17% on small blocks.
+		// Where the encoders without a phrase book differ between builds with and without assembly,
+		// this choice can too.
+		ks, sizes := []int{0}, []int64{contentSize}
 		k := 0
-		for _, u := range []int64{math.MaxInt64, 4, 2, 1} {
+		for _, u := range []int64{4, 2, 1} {
 			for k < n && uses[k] >= u {
 				k++
 			}
-			if len(ks) > 0 && k == ks[len(ks)-1] {
+			if k == ks[len(ks)-1] {
 				continue
 			}
 			d, err := temp(content, layout(ents[:k], level))
