@@ -739,7 +739,7 @@ func FuzzDecodeMinLZDict(f *testing.F) {
 	})
 }
 
-// FuzzEncodeDictPhrases encodes blocks with dictionaries that have a phrase book, at every MinLZ level with any table setup
+// FuzzEncodeDictPhrases encodes blocks with dictionaries that have a phrase book, at every level with any table setup
 // and probes, and decodes them. The entries are book cut at its zero bytes.
 func FuzzEncodeDictPhrases(f *testing.F) {
 	content := testDictRecords(1, 4<<10)
@@ -748,6 +748,21 @@ func FuzzEncodeDictPhrases(f *testing.F) {
 	f.Add([]byte{}, book, testDictRecords(3, 1<<10), 0, uint8(1), uint8(probePost))
 	f.Add(content[:20], []byte("abab\x00ab\x00ba\x00\x00b"), bytes.Repeat([]byte("ab"), 100), 19, uint8(3), uint8(7))
 	f.Add(content, []byte{}, content[1000:3000], -1, uint8(2), uint8(probeMatch))
+	// SIMD blocks of entries without literals, whose token class lengths have the flag code of entries
+	// of flag 0 alone (SPEC_DICT.md 2.4), and of entries that all have literals.
+	rng := rand.New(rand.NewSource(10))
+	ents := make([][]byte, 200)
+	var noLits, lits []byte
+	for i := range ents {
+		ents[i] = make([]byte, 8+rng.Intn(30))
+		for j := range ents[i] {
+			ents[i][j] = 'a' + byte(rng.Intn(26))
+		}
+		noLits = append(noLits, ents[i]...)
+		lits = append(append(lits, 'A'+byte(i%26), 'A'+byte(i/26)), ents[i]...)
+	}
+	f.Add(content[:100], bytes.Join(ents, []byte{0}), noLits, 0, uint8(0), uint8(0))
+	f.Add([]byte{}, bytes.Join(ents, []byte{0}), lits, 0, uint8(0), uint8(0))
 
 	const maxSize = 64 << 10
 	dstG := fuzzGuard(f, MaxEncodedLen(maxSize))
@@ -769,9 +784,9 @@ func FuzzEncodeDictPhrases(f *testing.F) {
 		for i := range dictProbes {
 			dictProbes[i] = probes & (probeSearch | probePost | probeMatch)
 		}
-		for _, level := range testDictLevels {
+		for _, level := range testDictAllLevels {
 			// With -race, Ultra pools drop their tables.
-			if level == LevelUltra && race.Enabled {
+			if (level == LevelUltra || level == LevelUltraSIMD) && race.Enabled {
 				continue
 			}
 			// Writes past MaxEncodedLen fault.

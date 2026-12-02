@@ -2519,6 +2519,169 @@ func TestDictEncodeSIMDTables(t *testing.T) {
 	}
 }
 
+// TestDictEncodeSIMDPhrases encodes blocks at the SIMD levels with phrase books, in dictionaries of content of 0,
+// 64 KiB and 128 KiB, with and without a repeat position and dictionary tables. A block without entries is of type 2
+// (SPEC_DICT.md Appendix B), and a phrase book whose entries the blocks don't hold changes no block.
+// A block whose first chunk has no entries has the token tables of type 4 in it too.
+func TestDictEncodeSIMDPhrases(t *testing.T) {
+	recs := testDictRecords(2, 1<<20)
+	content := testDictRecords(1, MaxDictContentSize)
+	entries := testDictRecordEntries()
+	// Entries that the records don't hold.
+	foreign := make([]string, len(entries))
+	for i, e := range entries {
+		foreign[i] = strings.ToUpper(e) + "\x01"
+	}
+	sizes := []int{100, 4 << 10, 64 << 10}
+	if !testing.Short() && !race.Enabled {
+		sizes = append(sizes, 1<<20)
+	}
+	for _, cl := range []int{0, 64 << 10, MaxDictContentSize} {
+		for _, rep := range []int{-1, cl / 2} {
+			for _, tabs := range []*[simdLits + 1][]testDictTab{nil, testFullTables()} {
+				if rep >= cl {
+					continue
+				}
+				d, _ := testSIMDDict(t, content[:cl], rep, tabs, entries)
+				other, _ := testSIMDDict(t, content[:cl], rep, tabs, foreign)
+				plain, _ := testSIMDDict(t, content[:cl], rep, tabs, nil)
+				for _, level := range simdLevels {
+					for _, n := range sizes {
+						if level == LevelUltraSIMD && n > 64<<10 || race.Enabled && n > 4<<10 {
+							continue
+						}
+						name := fmt.Sprintf("content %d, repeat %d, tables %t, level %d, %d bytes:", cl, rep, tabs != nil, level, n)
+						src := recs[:n]
+						b, err := d.Encode(nil, src, level)
+						if err != nil {
+							t.Fatal(name, err)
+						}
+						testPhraseCheck(t, d, src, b, level)
+						if typ, _, _, _ := d.blockHeader(b); (level == LevelSmallestSIMD || level == LevelUltraSIMD) && n == 64<<10 && typ != simdPhraseBlockType {
+							t.Error(name, "block type", typ)
+						}
+						got, err := other.Encode(nil, src, level)
+						if err != nil {
+							t.Fatal(name, err)
+						}
+						if want, _ := plain.Encode(nil, src, level); !bytes.Equal(got, want) {
+							t.Errorf("%s %d bytes with a phrase book of no use, %d without", name, len(got), len(want))
+						}
+					}
+				}
+			}
+		}
+	}
+	// The first chunk of operations holds no entries, the second does.
+	src := append(testDictContent(rand.New(rand.NewSource(9)), 512<<10), recs[:64<<10]...)
+	d, _ := testSIMDDict(t, content[:1000], -1, nil, entries)
+	levels := []int{LevelSmallestSIMD}
+	if !testing.Short() && !race.Enabled {
+		levels = append(levels, LevelUltraSIMD)
+	}
+	for _, level := range levels {
+		b, err := d.Encode(nil, src, level)
+		if err != nil {
+			t.Fatal(err)
+		}
+		testPhraseCheck(t, d, src, b, level)
+		ops, first := 0, -1
+		w := &reference.DictWalker{
+			Copy: func(_, _, _ int, _ bool) { ops++ },
+			Entry: func(_, _ int) {
+				if first < 0 {
+					first = ops
+				}
+				ops++
+			},
+		}
+		if _, err := reference.WalkBlockDict(testRefDict(t, d), b, w); err != nil || first < simdChunkOps {
+			t.Errorf("level %d: %v, first entry after %d operations", level, err, first)
+		}
+		var modes [simdLits + 1][8]int
+		simdTestStats(t, b, &modes, new([2]int))
+		if modes[simdTok][simdCodeLens]+modes[simdTok][simdClassLens] < 2 {
+			t.Errorf("level %d: token tables %v", level, modes[simdTok])
+		}
+	}
+}
+
+// TestDictTokenTables checks the token tables that the encoder builds for blocks with entries (SPEC_DICT.md 2.4):
+// code and class lengths of 200 tokens never give the entry flags 1 and 3 a code, also when the entries have one flag
+// or there are none, and decoders read them as built. The tables that blocks have while they have no entries,
+// of 136 tokens, expand to the tables of 200 tokens that the same tokens get.
+func TestDictTokenTables(t *testing.T) {
+	rng := rand.New(rand.NewSource(8))
+	var e simdEncoder
+	for i := range 2000 {
+		var h [256]uint64
+		switch i % 3 {
+		case 0:
+			// A single token, where codes need a second length.
+			h[rng.Intn(136)] = 1 + uint64(rng.Intn(100))
+		case 1:
+			for range 1 + rng.Intn(10) {
+				h[rng.Intn(136)] += 1 + uint64(rng.Intn(1000))
+			}
+		default:
+			for v := range 136 {
+				if rng.Intn(3) == 0 {
+					h[v] = uint64(rng.ExpFloat64() * 300)
+				}
+			}
+		}
+		// Entries with literals, without, both, or none.
+		flags := [][]int{{0}, {2}, {0, 2}, nil}[i/3%4]
+		for range len(flags) * (1 + rng.Intn(5)) {
+			h[(simdEntCode+rng.Intn(16))<<2|flags[rng.Intn(len(flags))]] += 1 + uint64(rng.Intn(200))
+		}
+		ents := flags != nil
+		if slices.Max(h[:]) == 0 {
+			h[0] = 1
+		}
+		var tabs [2][2]simdTable
+		for j, syms := range []int{136, simdEntToks} {
+			if ents && syms == 136 {
+				continue
+			}
+			tabs[j][0].setCode(&h, syms)
+			tabs[j][1].setClass(simdTok, &h, syms)
+			for k, tab := range tabs[j] {
+				name := fmt.Sprintf("histogram %d, %d tokens, %v", i, syms, []string{"code lengths", "class lengths"}[k])
+				var lens [256]uint8
+				n, ok := simdTableLens(simdTok, tab.mode, tab.b[:tab.n], syms > 136, &lens)
+				if !ok || n != tab.n || lens != tab.lens {
+					t.Fatalf("%s: decoded table %v (%d bytes), built %v", name, ok, n, tab.n)
+				}
+				var pt pivco.Table
+				if err := pt.SetLengths(&lens); err != nil {
+					t.Fatal(name, err)
+				}
+				for v, f := range h {
+					if f > 0 && lens[v] == 0 || v >= 136 && v&1 == 1 && lens[v] != 0 {
+						t.Fatalf("%s: token %d (count %d) has length %d", name, v, f, lens[v])
+					}
+				}
+			}
+			if syms > 136 && (tabs[j][1].b[13]&15 != 1 || tabs[j][1].b[14] != 1) {
+				t.Fatalf("histogram %d: entry flag code %x %x", i, tabs[j][1].b[13]>>4, tabs[j][1].b[14])
+			}
+		}
+		if ents {
+			continue
+		}
+		// Records around the two tables, as endChunk writes them, with a junk byte between.
+		e.chunkRecs = append(append(append(append(e.chunkRecs[:0], 1, 2), tabs[0][1].b[:tabs[0][1].n]...), 3), tabs[0][0].b[:tabs[0][0].n]...)
+		e.chunkRecs = append(e.chunkRecs, 4, 5)
+		e.tokTabs = append(e.tokTabs[:0], 2<<1|1, (3+tabs[0][1].n)<<1)
+		e.expandTokTabs()
+		want := slices.Concat([]byte{1, 2}, tabs[1][1].b[:tabs[1][1].n], []byte{3}, tabs[1][0].b[:tabs[1][0].n], []byte{4, 5})
+		if !bytes.Equal(e.chunkRecs, want) || len(e.tokTabs) != 0 {
+			t.Fatalf("histogram %d: expanded %x, want %x", i, e.chunkRecs, want)
+		}
+	}
+}
+
 func TestDictDecodeAllocs(t *testing.T) { simdTiers(t, testDictDecodeAllocs) }
 
 func testDictDecodeAllocs(t *testing.T) {

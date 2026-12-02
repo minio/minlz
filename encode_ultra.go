@@ -68,6 +68,8 @@ type ultraSeq struct{ ll, off, ml int32 }
 type ultraOpt struct{ price, off, mlen, litlen, rep int32 }
 
 // ultraStats is zstd's optState_t for the SIMD streams: frequencies, and prices in 1/256 bits.
+// The tokens have the values of blocks of type 4. Entry tokens keep a count of 0 until the block takes them,
+// so a block without entries prices as one of type 2.
 type ultraStats struct {
 	lit                                   [256]uint32
 	tok                                   [simdEntToks]uint32
@@ -75,8 +77,6 @@ type ultraStats struct {
 	off                                   [176]uint32
 	esc                                   [256]uint32
 	litSum, tokSum, llSum, offSum, escSum uint32
-	// toks is the number of token values: 136, or simdEntToks in a block of type 4, whose entry tokens follow.
-	toks int
 	// stored has a bit for each operation stream that is stored, at 8 bits a value, by its simdTok to simdEsc.
 	stored uint8
 	litP   [256]int32
@@ -218,11 +218,7 @@ func (u *ultraParser) parseSIMD(src []byte, short bool) []ultraSeq {
 	if short {
 		u.minRep, u.opCost = 1, ultraOpCost
 	}
-	toks := 136
-	if u.ph != nil {
-		toks = simdEntToks
-	}
-	u.st.init(src[u.s0:], toks)
+	u.st.init(src[u.s0:])
 	if n := len(src) - u.s0; n > ultraStoredMax && n <= ultraTwoPassMax {
 		// Streams of few values are stored, which the statistics don't know. A first parse finds them,
 		// and its statistics start the second, as zstd's first block.
@@ -502,8 +498,8 @@ func ultraSum(t []uint32) (n uint32) {
 	return n
 }
 
-// init starts the statistics of the block src with toks token values, as the first block of ZSTD_rescaleFreqs.
-func (s *ultraStats) init(src []byte, toks int) {
+// init starts the statistics of the block src, as the first block of ZSTD_rescaleFreqs.
+func (s *ultraStats) init(src []byte) {
 	var h [256]uint32
 	for _, b := range src {
 		h[b]++
@@ -511,9 +507,8 @@ func (s *ultraStats) init(src []byte, toks int) {
 	for i, c := range h {
 		s.lit[i] = c>>8 + min(c, 1)
 	}
-	s.toks = toks
 	for i := range s.tok {
-		s.tok[i] = uint32(min(max(toks-i, 0), 1))
+		s.tok[i] = uint32(min(max(136-i, 0), 1))
 	}
 	for i := range s.ll {
 		s.ll[i] = min(uint32(i), 1)
@@ -558,7 +553,7 @@ func (s *ultraStats) setPrices() {
 func ultraStoredStreams(cur, first *ultraStats) (stored uint8) {
 	var h [256]uint64
 	var t simdTable
-	for k, f := range [...][2][]uint32{{cur.tok[:cur.toks], first.tok[:]}, {cur.ll[:], first.ll[:]}, {cur.off[:], first.off[:]}, {cur.esc[:], first.esc[:]}} {
+	for k, f := range [...][2][]uint32{{cur.tok[:], first.tok[:]}, {cur.ll[:], first.ll[:]}, {cur.off[:], first.off[:]}, {cur.esc[:], first.esc[:]}} {
 		clear(h[:])
 		n := 0
 		for i, v := range f[0] {
@@ -568,6 +563,10 @@ func ultraStoredStreams(cur, first *ultraStats) (stored uint8) {
 		coded := false
 		if n > simdBlockBits/7 {
 			syms := len(f[0])
+			if k == simdTok && !slices.ContainsFunc(h[136:simdEntToks], func(c uint64) bool { return c > 0 }) {
+				// Without entries, the tables of type 2 (see simdEncoder.put).
+				syms = 136
+			}
 			t.setCode(&h, syms)
 			c, ok := t.cost(&h, syms)
 			coded = ok && c+8*t.n+simdBlockBits < 8*n
@@ -584,22 +583,23 @@ func ultraStoredStreams(cur, first *ultraStats) (stored uint8) {
 	return stored
 }
 
-// rescale is ZSTD_scaleStats.
+// rescale is ZSTD_scaleStats. Every value gets a count of at least 1, as there, but for the tokens of fill 0:
+// only entry tokens have a count of 0, which they keep.
 func (s *ultraStats) rescale() {
-	sc := func(t []uint32, logTarget uint) uint32 {
+	sc := func(t []uint32, logTarget uint, fill uint32) uint32 {
 		if f := ultraSum(t) >> logTarget; f > 1 {
 			sh := bits.Len32(f) - 1
 			for i, v := range t {
-				t[i] = 1 + v>>sh
+				t[i] = v>>sh + min(v|fill, 1)
 			}
 		}
 		return ultraSum(t)
 	}
-	s.litSum = sc(s.lit[:], 12)
-	s.tokSum = sc(s.tok[:s.toks], 11)
-	s.llSum = sc(s.ll[:], 11)
-	s.offSum = sc(s.off[:], 11)
-	s.escSum = sc(s.esc[:], 11)
+	s.litSum = sc(s.lit[:], 12, 1)
+	s.tokSum = sc(s.tok[:], 11, 0)
+	s.llSum = sc(s.ll[:], 11, 1)
+	s.offSum = sc(s.off[:], 11, 1)
+	s.escSum = sc(s.esc[:], 11, 1)
 }
 
 // update adds a committed sequence to the statistics, as ultraEmitSIMD emits it.

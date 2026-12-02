@@ -1099,10 +1099,12 @@ var simdLevels = []int{LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, 
 	LevelSuperFastSIMD | LevelSIMDDelta, LevelFastestSIMD | LevelSIMDDelta, LevelBalancedSIMD | LevelSIMDDelta}
 
 // simdTestStats adds the entry modes of the streams of SIMD block b to modes, with the literals as simdLits,
-// and how many chunks have each chunk flag to flags. b may be of type 2, whose other modes select dictionary tables.
+// and how many chunks have each chunk flag to flags. b may be of type 2 or 4, whose other modes select dictionary tables.
 func simdTestStats(t testing.TB, b []byte, modes *[simdLits + 1][8]int, flags *[2]int) {
 	t.Helper()
-	if v, n := binary.Uvarint(b[1:]); v>>24 == simdDictBlockType {
+	tok4 := false
+	if v, n := binary.Uvarint(b[1:]); v>>24 == simdDictBlockType || v>>24 == simdPhraseBlockType {
+		tok4 = v>>24 == simdPhraseBlockType
 		b = slices.Concat(b[:1], binary.AppendUvarint(nil, simdBlockType<<24|v&(1<<24-1)), b[1+n:])
 	}
 	_, body, err := simdHeader(b[1:])
@@ -1115,10 +1117,14 @@ func simdTestStats(t testing.TB, b []byte, modes *[simdLits + 1][8]int, flags *[
 		mode := int(e & 7)
 		modes[k][mode]++
 		switch {
+		case mode == simdCodeLens && k == simdTok && tok4:
+			n += simdEntToks / 2
 		case mode == simdCodeLens:
 			n += simdCodeBytes[k]
 		case mode == simdDeltaLens && k == simdLits:
 			n += (simdLayouts[simdDelta].n + 1) / 2
+		case mode == simdClassLens && k == simdTok && tok4:
+			n += simdEntClassBytes
 		case mode == simdClassLens && k == simdTok:
 			n += 11
 		case mode == simdClassLens:
@@ -2663,7 +2669,7 @@ func TestUltraStreamCounts(t *testing.T) {
 	src := simdTestParseInput(rand.New(rand.NewSource(1)))[:64<<10]
 	u := new(ultraParser)
 	u.simd, u.minRep, u.maxOff = true, 2, len(src)-1
-	u.st.init(src, 136)
+	u.st.init(src)
 	first := u.st
 	seqs := u.parse(src, 0, 1)
 	block := make([]byte, MaxEncodedLen(len(src)))
