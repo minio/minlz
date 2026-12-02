@@ -116,6 +116,8 @@ type simdEncoder struct {
 	// dict is the dictionary of a block of type 2, or nil. src then starts with its content,
 	// and the block, at e.pos when it starts, follows it (SPEC_DICT.md 2.1).
 	dict *Dict
+	// sink, when set, gets the streams that put can code, for the dictionary table builder.
+	sink *dictTableSink
 	// litSave, when set, makes put store a literal block unless coding it saves more than 1/(1<<litSave)
 	// of its size, on top of the cost of its table. Literals that hardly compress take the longest to decode
 	// for the least gain, and stored literals are read in place.
@@ -146,12 +148,13 @@ var simdEncoders sync.Pool
 // encodeBlockSIMD encodes src to dst as a SIMD block without its indicator byte, and returns its size.
 // It returns 0 if the block would not save the level's minimum, and at least simdMinSaving bytes.
 func encodeBlockSIMD(dst, src []byte, level int) int {
-	return encodeBlockSIMDDict(dst, src, level, nil)
+	return encodeBlockSIMDDict(dst, src, level, nil, nil)
 }
 
 // encodeBlockSIMDDict is encodeBlockSIMD for a block of type 2 that uses d, or of type 1 if d is nil.
 // With d, src is the content of d, followed by the block, and has a capacity of 8 bytes more, as dictRun reads.
-func encodeBlockSIMDDict(dst, src []byte, level int, d *Dict) int {
+// sink, if set, gets the streams that the encoder can code.
+func encodeBlockSIMDDict(dst, src []byte, level int, d *Dict, sink *dictTableSink) int {
 	e, _ := simdEncoders.Get().(*simdEncoder)
 	if e == nil {
 		e = new(simdEncoder)
@@ -166,7 +169,7 @@ func encodeBlockSIMDDict(dst, src []byte, level int, d *Dict) int {
 		// The samples are parsed without the content.
 		e.ultraLong = len(block) <= ultraSampled || !e.ultraSampleShort(block)
 	}
-	e.dict = d
+	e.dict, e.sink = d, sink
 	e.out = dst[:0:len(dst)]
 	e.parse(src, level)
 	n := e.finish()
@@ -177,7 +180,7 @@ func encodeBlockSIMDDict(dst, src []byte, level int, d *Dict) int {
 		e.ultraLong = false
 	}
 	// Don't keep the buffers or the dictionary alive in the pool.
-	e.src, e.tail, e.out, e.dict = nil, nil, nil, nil
+	e.src, e.tail, e.out, e.dict, e.sink = nil, nil, nil, nil, nil
 	simdEncoders.Put(e)
 	return n
 }
@@ -185,6 +188,11 @@ func encodeBlockSIMDDict(dst, src []byte, level int, d *Dict) int {
 // encodeSIMD encodes src at a SIMD level as a block of type 2 that uses d, and returns it from its indicator byte,
 // or src as a stored block if that is not larger. The content of d and src must not exceed MaxBlockSize.
 func (d *Dict) encodeSIMD(dst, src []byte, level int) ([]byte, error) {
+	return d.encodeSIMDSink(dst, src, level, nil)
+}
+
+// encodeSIMDSink is encodeSIMD, which gives sink, if set, the streams that the encoder can code.
+func (d *Dict) encodeSIMDSink(dst, src []byte, level int, sink *dictTableSink) ([]byte, error) {
 	n := MaxEncodedLen(len(src))
 	if n < 0 || len(d.content)+len(src) > MaxBlockSize {
 		return nil, ErrTooLarge
@@ -203,7 +211,7 @@ func (d *Dict) encodeSIMD(dst, src []byte, level int) ([]byte, error) {
 		defer d.enc.bufs.Put(b)
 	}
 	dst[0] = 0
-	if m := encodeBlockSIMDDict(dst[1:], buf, level, d); m > 0 {
+	if m := encodeBlockSIMDDict(dst[1:], buf, level, d, sink); m > 0 {
 		return dst[:1+m], nil
 	}
 	return encodeUncompressed(dst[:0], src), nil
@@ -1025,7 +1033,8 @@ func (e *simdEncoder) put(recs []byte, k int, v []byte) []byte {
 		}
 	}
 	// As simdMinCoded, for blockBits. The escapes of a chunk can be more than a pivco block holds.
-	if len(v) > blockBits/7 && len(v) <= pivco.MaxBlockSize {
+	coded := len(v) > blockBits/7 && len(v) <= pivco.MaxBlockSize
+	if coded {
 		e.histogram(v, syms)
 		if e.have[k] {
 			try(&e.cur[k], 0)
@@ -1081,6 +1090,9 @@ func (e *simdEncoder) put(recs []byte, k int, v []byte) []byte {
 					recs = append(recs, best.b[:n]...)
 					e.cur[k], e.have[k] = *best, true
 				}
+				if e.sink != nil {
+					e.sink.add(e, layout, e.hist[:syms], mode, size+n)
+				}
 				return recs
 			}
 		}
@@ -1088,6 +1100,9 @@ func (e *simdEncoder) put(recs []byte, k int, v []byte) []byte {
 	if room < len(v) {
 		e.limit = -1
 		return recs
+	}
+	if e.sink != nil && coded {
+		e.sink.add(e, layout, e.hist[:syms], simdStored, len(v))
 	}
 	e.out = append(e.out, v...)
 	return binary.AppendUvarint(recs, uint64(len(v))<<3)

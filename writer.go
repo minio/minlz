@@ -726,7 +726,7 @@ func (w *Writer) encodeBlock(dst, src []byte) int {
 			if len(uncompressed) <= simdMinSaving {
 				return 0
 			}
-			n = encodeBlockSIMDDict(dst[chunkHeaderSize+simdHashSize:], src, w.level, d)
+			n = encodeBlockSIMDDict(dst[chunkHeaderSize+simdHashSize:], src, w.level, d, nil)
 			if n == 0 {
 				return 0
 			}
