@@ -573,30 +573,82 @@ func TestSIMDParseAsmBounds(t *testing.T) {
 	}
 }
 
+// TestDictSIMDParseAsm checks that the assembly parsers parse blocks after the content of a dictionary as the Go parsers do,
+// from tables that hold the content, and its repeat offset. The inputs of TestSIMDParseAsm are cut into the content and
+// a block that follows it, or that starts at the repeat position.
+func TestDictSIMDParseAsm(t *testing.T) {
+	names, srcs := simdParseAsmInputs(t)
+	eg, ea := new(simdEncoder), new(simdEncoder)
+	blocks := 0
+	for i, src := range srcs {
+		src = src[:min(len(src), 1<<20)]
+		cl := min(len(src)/2, MaxDictContentSize)
+		if cl == 0 {
+			continue
+		}
+		d, err := NewDict(src[:cl], cl/2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		eg.dict, ea.dict = d, d
+		for _, p := range simdAsmParsers {
+			for _, from := range []int{cl, cl / 2} {
+				end := min(len(src), from+p.max-cl)
+				if end-from < minNonLiteralBlockSize || (cl+end-from <= 64<<10) != (p.max <= 64<<10) {
+					continue
+				}
+				block := src[from:end]
+				blocks++
+				buf := append(append(make([]byte, 0, cl+len(block)+dictPad), src[:cl]...), block...)
+				if diff := simdParseDiff(simdParseRun(eg, buf, p, false), simdParseRun(ea, buf, p, true)); diff != "" {
+					t.Errorf("%s %s, content %d, block %d at %d: %s", p.name, names[i], cl, len(block), from, diff)
+				}
+			}
+		}
+	}
+	eg.dict, ea.dict = nil, nil
+	t.Logf("%d blocks", blocks)
+}
+
 // TestSIMDEncodeAsm checks that the levels without delta literals parse with their assembly parser
-// for either size of block, which encodes as the Go parser, and that the others don't.
+// for either size of block, also after the content of a dictionary, which encodes as the Go parser, and that the others don't.
 func TestSIMDEncodeAsm(t *testing.T) {
 	defer func(asm bool) { simdEncAsm = asm }(simdEncAsm)
 	rng := rand.New(rand.NewSource(1))
 	parse, text := simdTestParseInput(rng), genEncText(rng, 1<<20)
 	gd, ad := make([]byte, MaxEncodedLen(1<<20)), make([]byte, MaxEncodedLen(1<<20))
+	// The 64 KB parsers take the content of 20 KB with the smaller blocks.
+	dicts := []*Dict{nil}
+	for _, c := range [][]byte{text[len(text)-20<<10:], parse[len(parse)-MaxDictContentSize:]} {
+		d, err := NewDict(c, len(c)/2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dicts = append(dicts, d)
+	}
 	for _, level := range simdLevels {
 		// LevelUltraSIMD has no assembly parser either, and is slow.
 		if level == LevelUltraSIMD {
 			continue
 		}
 		asm := level&LevelSIMDDelta == 0 && level != LevelSmallestSIMD
-		for _, n := range []int{4 << 10, 64 << 10, 64<<10 + 1, 1 << 20} {
-			for _, src := range [][]byte{parse[:n], text[:n]} {
-				simdEncAsm = false
-				g := gd[:encodeBlockSIMD(gd, src, level)]
-				simdEncAsm = true
-				var a []byte
-				if used := simdAsmReturns(func() { a = ad[:encodeBlockSIMD(ad, src, level)] }) > 0; used != asm {
-					t.Errorf("level %d, %d bytes: the assembly parsers were used: %v", level, n, used)
-				}
-				if !bytes.Equal(g, a) {
-					t.Errorf("level %d, %d bytes: the block differs, %d bytes, with the assembly parsers %d", level, n, len(g), len(a))
+		for _, d := range dicts {
+			for _, n := range []int{4 << 10, 64 << 10, 64<<10 + 1, 1 << 20} {
+				for _, src := range [][]byte{parse[:n], text[:n]} {
+					buf := src
+					if d != nil {
+						buf = append(append(make([]byte, 0, len(d.content)+n+dictPad), d.content...), src...)
+					}
+					simdEncAsm = false
+					g := gd[:encodeBlockSIMDDict(gd, buf, level, d)]
+					simdEncAsm = true
+					var a []byte
+					if used := simdAsmReturns(func() { a = ad[:encodeBlockSIMDDict(ad, buf, level, d)] }) > 0; used != asm {
+						t.Errorf("level %d, %d bytes after %d: the assembly parsers were used: %v", level, n, len(buf)-n, used)
+					}
+					if !bytes.Equal(g, a) {
+						t.Errorf("level %d, %d bytes after %d: the block differs, %d bytes, with the assembly parsers %d", level, n, len(buf)-n, len(g), len(a))
+					}
 				}
 			}
 		}

@@ -136,14 +136,8 @@ func encodeBlockUltra(dst, src []byte) int {
 }
 
 // encodeBlockUltra encodes the block after the content in buf with encodeBlockUltra.
-// Setup C inserts the content into the tree for each block. The others copy a snapshot of its tree.
 func (d *Dict) encodeBlockUltra(dst, buf []byte) int {
-	s0 := len(d.content)
-	var snap *ultraSnap
-	if dictSetupFor(LevelUltra, len(buf)-s0) != dictSetupC {
-		snap = d.ultraSnap(ultraHashBits(len(buf)))
-	}
-	return ultraClassic(dst, buf, s0, d.repeat, snap)
+	return ultraClassic(dst, buf, len(d.content), d.repeat, d.ultraSnap(LevelUltra, buf))
 }
 
 // ultraClassic encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
@@ -164,9 +158,14 @@ type ultraSnap struct {
 	next     int
 }
 
-// ultraSnap returns the tree of the content for heads of hashBits bits. Its last 3 positions hash bytes of
+// ultraSnap returns the tree of the content for a block after it in buf at level, or nil with setup C,
+// which inserts the content into the tree for each block. The last 3 positions of the content hash bytes of
 // the block, so each block inserts them.
-func (d *Dict) ultraSnap(hashBits uint) *ultraSnap {
+func (d *Dict) ultraSnap(level int, buf []byte) *ultraSnap {
+	if dictSetupFor(level, len(buf)-len(d.content)) == dictSetupC {
+		return nil
+	}
+	hashBits := ultraHashBits(len(buf))
 	s := &d.encoder().ultra[hashBits]
 	s.once.Do(func() {
 		n := len(d.content)
@@ -192,6 +191,9 @@ func (e *simdEncoder) encodeBlockUltra(src []byte) {
 	u := getUltra()
 	defer putUltra(u)
 	u.s0, u.r0 = e.pos, e.rep
+	if e.pos > 0 {
+		u.snap = e.dict.ultraSnap(LevelUltraSIMD, src)
+	}
 	ultraEmitSIMD(e, src, u.parseSIMD(src, !e.ultraLong))
 }
 

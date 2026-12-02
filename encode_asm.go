@@ -390,39 +390,45 @@ var simdBetterTables64K sync.Pool
 // simdAsmHook, when tests set it, sees each return of an assembly parser before Go acts on it.
 var simdAsmHook func(e *simdEncoder, r int)
 
-// parseAsm parses src with assembly parser k. It codes the chunks that the parser fills,
+// parseAsm parses src with assembly parser k and a cleared table. It codes the chunks that the parser fills,
 // and adds the operations that the parser leaves to the emitters.
 func (e *simdEncoder) parseAsm(src []byte, k int) {
 	switch k {
 	case simdAsmFast:
 		t := simdAsmTable[[32 << 10]byte](&encFastPools[0])
+		clear(t[:])
 		e.runAsm(src, k, t[:])
 		encFastPools[0].Put(t)
 	case simdAsmBlock:
 		t := simdAsmTable[[128 << 10]byte](&encPools[0])
+		clear(t[:])
 		e.runAsm(src, k, t[:])
 		encPools[0].Put(t)
 	case simdAsmBetter:
 		t := simdAsmTable[[576 << 10]byte](&encBetterPools[0])
+		clear(t[:])
 		e.runAsm(src, k, t[:])
 		encBetterPools[0].Put(t)
 	case simdAsmFast64K:
 		t := simdAsmTable[[16 << 10]byte](&encPools[3])
+		clear(t[:])
 		e.runAsm(src, k, t[:])
 		encPools[3].Put(t)
 	case simdAsmBlock64K:
 		t := simdAsmTable[[32 << 10]byte](&encFastPools[0])
+		clear(t[:])
 		e.runAsm(src, k, t[:])
 		encFastPools[0].Put(t)
 	case simdAsmBetter64K:
 		t := simdAsmTable[[144 << 10]byte](&simdBetterTables64K)
+		clear(t[:])
 		e.runAsm(src, k, t[:])
 		simdBetterTables64K.Put(t)
 	}
 }
 
-// simdAsmTable returns a table from p, or a new one. runAsm clears it:
-// a zero value of the larger tables would not fit on the stack.
+// simdAsmTable returns a table from p, or a new one. A zero value of the larger tables would not fit on the stack,
+// so parseAsm clears them in place.
 func simdAsmTable[T any](p *sync.Pool) *T {
 	if t, ok := p.Get().(*T); ok {
 		return t
@@ -430,13 +436,12 @@ func simdAsmTable[T any](p *sync.Pool) *T {
 	return new(T)
 }
 
-// runAsm runs assembly parser k on src with its table tab.
+// runAsm runs assembly parser k on src from e.pos, with its table tab, which holds the positions before e.pos.
 func (e *simdEncoder) runAsm(src []byte, k int, tab []byte) {
 	race.ReadSlice(src)
 	race.WriteSlice(tab)
-	clear(tab)
 	e.asmSite = 0
-	maxOff := simdBetterMaxOff(len(src))
+	maxOff := simdBetterMaxOff(len(src) - e.pos)
 	for {
 		var r int
 		switch k {

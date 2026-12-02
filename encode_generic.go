@@ -81,5 +81,6 @@ func (d *Dict) encodeBlockFast(dst, buf []byte) int   { return d.encodeFastGo(ds
 func (d *Dict) encodeBlock(dst, buf []byte) int       { return d.encodeBlockGo(dst, buf) }
 func (d *Dict) encodeBlockBetter(dst, buf []byte) int { return d.encodeBetterGo(dst, buf) }
 
-// parseAsm is not called, as simdEncAsm is false.
-func (e *simdEncoder) parseAsm(src []byte, k int) {}
+// parseAsm and runAsm are not called, as simdEncAsm is false.
+func (e *simdEncoder) parseAsm(src []byte, k int)           {}
+func (e *simdEncoder) runAsm(src []byte, k int, tab []byte) {}

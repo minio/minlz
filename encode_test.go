@@ -1837,11 +1837,11 @@ func TestSIMDEntropyBits(t *testing.T) {
 				e.reset(src, 0, 0)
 				switch level {
 				case 0:
-					e.encodeFastBlockGo64K(src)
+					e.encodeFastBlockGo64K(src, nil)
 				case 1:
-					e.encodeBlockGo64K(src)
+					e.encodeBlockGo64K(src, nil)
 				default:
-					e.encodeBlockBetterGo64K(src)
+					e.encodeBlockBetterGo64K(src, nil, nil)
 				}
 				name := fmt.Sprintf("input %d level %d", i, level)
 				check(name, simdTok, e.tok[:e.nTok])
@@ -1926,12 +1926,12 @@ type simdAsmParser struct {
 }
 
 var simdAsmParsers = []simdAsmParser{
-	{"SuperFast", simdAsmFast, 1, MaxBlockSize, true, true, (*simdEncoder).encodeFastBlockGo},
-	{"Fastest", simdAsmBlock, 4096, MaxBlockSize, false, false, (*simdEncoder).encodeBlockGo},
-	{"Balanced", simdAsmBetter, 0, MaxBlockSize, false, false, (*simdEncoder).encodeBlockBetterGo},
-	{"SuperFast64K", simdAsmFast64K, 1, 64 << 10, true, true, (*simdEncoder).encodeFastBlockGo64K},
-	{"Fastest64K", simdAsmBlock64K, 4096, 64 << 10, false, false, (*simdEncoder).encodeBlockGo64K},
-	{"Balanced64K", simdAsmBetter64K, 0, 64 << 10, false, false, (*simdEncoder).encodeBlockBetterGo64K},
+	{"SuperFast", simdAsmFast, 1, MaxBlockSize, true, true, func(e *simdEncoder, src []byte) { e.encodeFastBlockGo(src, nil) }},
+	{"Fastest", simdAsmBlock, 4096, MaxBlockSize, false, false, func(e *simdEncoder, src []byte) { e.encodeBlockGo(src, nil) }},
+	{"Balanced", simdAsmBetter, 0, MaxBlockSize, false, false, func(e *simdEncoder, src []byte) { e.encodeBlockBetterGo(src, nil, nil) }},
+	{"SuperFast64K", simdAsmFast64K, 1, 64 << 10, true, true, func(e *simdEncoder, src []byte) { e.encodeFastBlockGo64K(src, nil) }},
+	{"Fastest64K", simdAsmBlock64K, 4096, 64 << 10, false, false, func(e *simdEncoder, src []byte) { e.encodeBlockGo64K(src, nil) }},
+	{"Balanced64K", simdAsmBetter64K, 0, 64 << 10, false, false, func(e *simdEncoder, src []byte) { e.encodeBlockBetterGo64K(src, nil, nil) }},
 }
 
 // simdParseResult is the state of a simdEncoder after a block is parsed, and the block.
@@ -1941,6 +1941,7 @@ type simdParseResult struct {
 }
 
 // simdParseRun parses src with the Go parser of p, or its assembly version, as parse does but without the size limit.
+// With e.dict, src starts with its content, and its size must be in the size class of p.
 func simdParseRun(e *simdEncoder, src []byte, p simdAsmParser, asm bool) (r simdParseResult) {
 	if n := 2*len(src) + 1<<16; cap(e.out) < n {
 		e.out = make([]byte, 0, n)
@@ -1948,9 +1949,13 @@ func simdParseRun(e *simdEncoder, src []byte, p simdAsmParser, asm bool) (r simd
 	e.splitLits, e.fastCode, e.noOverlap, e.budget = false, p.fastCode, p.noOverlap, p.budget
 	e.reset(src, 0, 0)
 	e.limit = math.MaxInt / 2
-	if asm {
+	switch {
+	case e.dict != nil:
+		// The fast levels share their setup.
+		e.parseDict(src, LevelFastestSIMD, p.k%simdAsmFast64K, asm)
+	case asm:
 		e.parseAsm(src, p.k)
-	} else {
+	default:
 		p.parse(e, src)
 	}
 	if e.nTok > 0 {

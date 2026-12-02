@@ -150,7 +150,7 @@ func encodeBlockSIMD(dst, src []byte, level int) int {
 }
 
 // encodeBlockSIMDDict is encodeBlockSIMD for a block of type 2 that uses d, or of type 1 if d is nil.
-// With d, src is the content of d, followed by the block.
+// With d, src is the content of d, followed by the block, and has a capacity of 8 bytes more, as dictRun reads.
 func encodeBlockSIMDDict(dst, src []byte, level int, d *Dict) int {
 	e, _ := simdEncoders.Get().(*simdEncoder)
 	if e == nil {
@@ -184,7 +184,6 @@ func encodeBlockSIMDDict(dst, src []byte, level int, d *Dict) int {
 
 // encodeSIMD encodes src at a SIMD level as a block of type 2 that uses d, and returns it from its indicator byte,
 // or src as a stored block if that is not larger. The content of d and src must not exceed MaxBlockSize.
-// For now, each block inserts the content in the tables of the parser.
 func (d *Dict) encodeSIMD(dst, src []byte, level int) ([]byte, error) {
 	n := MaxEncodedLen(len(src))
 	if n < 0 || len(d.content)+len(src) > MaxBlockSize {
@@ -197,7 +196,12 @@ func (d *Dict) encodeSIMD(dst, src []byte, level int) ([]byte, error) {
 	if len(src) < minNonLiteralBlockSize {
 		return encodeUncompressed(dst[:0], src), nil
 	}
-	buf := append(append(make([]byte, 0, len(d.content)+len(src)), d.content...), src...)
+	buf := src
+	if len(d.content) > 0 {
+		var b *dictBuf
+		b, buf = d.blockBuf(src)
+		defer d.enc.bufs.Put(b)
+	}
 	dst[0] = 0
 	if m := encodeBlockSIMDDict(dst[1:], buf, level, d); m > 0 {
 		return dst[:1+m], nil
@@ -242,61 +246,73 @@ func (e *simdEncoder) parse(src []byte, level int) {
 	if e.dict != nil {
 		n -= len(e.dict.content)
 	}
-	// The assembly parsers don't take the content in their tables.
-	simdAsm := simdEncAsm && e.dict == nil
-	asm := simdAsm && delta == 0 && !simdNoOverlap && !simdLongRuns
+	asm := simdEncAsm && delta == 0 && !simdNoOverlap && !simdLongRuns
 	e.splitLits = level == LevelSmallestSIMD || level == LevelUltraSIMD
 	e.fastCode, e.litSave = 0, 0
 	e.noOverlap, e.budget = simdNoOverlap, false
+	// After the content of a dictionary, at e.pos > 0, the tables come from the dictionary.
 	switch level &^ LevelSIMDDelta {
 	case LevelSuperFastSIMD:
 		e.fastCode, e.litSave = 1, 4
 		if delta == 0 {
 			// Its assembly parsers leave the matches that overlap to Go, which makes simdLongRuns moot.
-			e.noOverlap, e.budget, asm = true, !simdNoOverlap, simdAsm
+			e.noOverlap, e.budget, asm = true, !simdNoOverlap, simdEncAsm
 		}
 		e.reset(src, delta, n>>3)
 		switch {
+		case e.pos > 0:
+			e.parseDict(src, level, simdAsmFast, asm)
 		case asm && len(src) <= 64<<10:
 			e.parseAsm(src, simdAsmFast64K)
 		case len(src) <= 64<<10:
-			e.encodeFastBlockGo64K(src)
+			e.encodeFastBlockGo64K(src, nil)
 		case asm:
 			e.parseAsm(src, simdAsmFast)
 		default:
-			e.encodeFastBlockGo(src)
+			e.encodeFastBlockGo(src, nil)
 		}
 	case LevelFastestSIMD:
 		e.fastCode, e.litSave = 4096, 5
 		e.reset(src, delta, n>>5)
 		switch {
+		case e.pos > 0:
+			e.parseDict(src, level, simdAsmBlock, asm)
 		case asm && len(src) <= 64<<10:
 			e.parseAsm(src, simdAsmBlock64K)
 		case len(src) <= 64<<10:
-			e.encodeBlockGo64K(src)
+			e.encodeBlockGo64K(src, nil)
 		case asm:
 			e.parseAsm(src, simdAsmBlock)
 		default:
-			e.encodeBlockGo(src)
+			e.encodeBlockGo(src, nil)
 		}
 	case LevelBalancedSIMD:
 		e.reset(src, delta, n>>5)
 		switch {
+		case e.pos > 0:
+			e.parseDict(src, level, simdAsmBetter, asm)
 		case asm && len(src) <= 64<<10:
 			e.parseAsm(src, simdAsmBetter64K)
 		case len(src) <= 64<<10:
-			e.encodeBlockBetterGo64K(src)
+			e.encodeBlockBetterGo64K(src, nil, nil)
 		case asm:
 			e.parseAsm(src, simdAsmBetter)
 		default:
-			e.encodeBlockBetterGo(src)
+			e.encodeBlockBetterGo(src, nil, nil)
 		}
 	case LevelUltraSIMD:
 		e.reset(src, 256, 0)
 		e.encodeBlockUltra(src)
 	default:
 		e.reset(src, 256, 0)
-		e.encodeBlockBest(src)
+		if e.pos == 0 {
+			e.encodeBlockBest(src, nil, nil)
+		} else {
+			e.dict.bestRun(dictSetupFor(level, n), src, e.pos, func(l *[1 << bestLTableBits]uint64, s *[1 << bestSTableBits]uint64) int {
+				e.encodeBlockBest(src, l, s)
+				return 0
+			})
+		}
 	}
 	if e.nTok > 0 {
 		e.endChunk()
@@ -304,6 +320,37 @@ func (e *simdEncoder) parse(src []byte, level int) {
 	if debugEncode && e.pos != len(e.src) {
 		panic("operations do not cover the block")
 	}
+}
+
+// parseDict parses src, which starts with the content of e.dict, with parser k of parseAsm, or its version for 64 KB,
+// in assembly if asm. The tables hold the content as the setup of level says.
+func (e *simdEncoder) parseDict(src []byte, level, k int, asm bool) {
+	if len(src) <= 64<<10 {
+		k += simdAsmFast64K
+	}
+	c := dictSIMDClasses[0][k]
+	if asm {
+		c = dictSIMDClasses[1][k]
+	}
+	e.dict.dictRun(c, dictSetupFor(level, len(src)-e.pos), src, e.pos, func(w *dictWork) int {
+		switch {
+		case asm:
+			e.runAsm(src, k, w.b)
+		case k == simdAsmFast:
+			e.encodeFastBlockGo(src, (*[1 << 13]uint32)(w.u32[0]))
+		case k == simdAsmBlock:
+			e.encodeBlockGo(src, (*[1 << 15]uint32)(w.u32[0]))
+		case k == simdAsmBetter:
+			e.encodeBlockBetterGo(src, (*[1 << 17]uint32)(w.u32[0]), (*[1 << 14]uint32)(w.u32[1]))
+		case k == simdAsmFast64K:
+			e.encodeFastBlockGo64K(src, (*[1 << 13]uint16)(w.u16[0]))
+		case k == simdAsmBlock64K:
+			e.encodeBlockGo64K(src, (*[1 << 14]uint16)(w.u16[0]))
+		default:
+			e.encodeBlockBetterGo64K(src, (*[1 << 16]uint16)(w.u16[0]), (*[1 << 13]uint16)(w.u16[1]))
+		}
+		return 0
+	})
 }
 
 // reset starts a block for src, which must save at least save bytes. deltaDiv is as e.deltaDiv.

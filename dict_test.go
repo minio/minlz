@@ -497,16 +497,29 @@ func testDictRecords(seed int64, n int) []byte {
 	return b[:n]
 }
 
-// testDictLevels are the levels that Dict.Encode writes MinLZ blocks with.
-var testDictLevels = []int{LevelSuperFast, LevelFastest, LevelBalanced, LevelSmallest, LevelUltra}
+// testDictLevels are the levels that Dict.Encode writes MinLZ blocks with. testDictAllLevels adds the SIMD levels.
+var (
+	testDictLevels    = []int{LevelSuperFast, LevelFastest, LevelBalanced, LevelSmallest, LevelUltra}
+	testDictAllLevels = append(testDictLevels, simdLevels...)
+)
 
-// testDictCheck checks that block, which d encoded from src, is of type 3 or stored, and decodes to src.
-func testDictCheck(t testing.TB, d *Dict, src, block []byte) {
+// testDictAsmLevel reports whether level parses with the assembly SIMD parsers, where there are any.
+func testDictAsmLevel(level int) bool {
+	return level >= LevelSuperFastSIMD && level <= LevelBalancedSIMD
+}
+
+// testDictCheck checks that block, which d encoded from src at level, is of type 2 at SIMD levels, 3 at the others,
+// or doesn't use d, and decodes to src.
+func testDictCheck(t testing.TB, d *Dict, src, block []byte, level int) {
 	t.Helper()
 	if len(block) > MaxEncodedLen(len(src)) {
 		t.Fatalf("%d bytes encoded to %d", len(src), len(block))
 	}
-	if typ, _, _, err := d.blockHeader(block); err != nil || typ != 0 && typ != minLZDictBlockType {
+	want := minLZDictBlockType
+	if isSIMDLevel(level) {
+		want = simdDictBlockType
+	}
+	if typ, _, _, err := d.blockHeader(block); err != nil || typ != 0 && typ != want {
 		t.Fatalf("block type %d: %v", typ, err)
 	}
 	got, err := d.Decode(nil, block)
@@ -551,9 +564,10 @@ func testDictEncodeGo(d *Dict, src []byte, level int) []byte {
 }
 
 // TestDictEncode checks that blocks encoded with dictionaries decode, and that the table setups
-// encode them alike, as each starts the block from the same tables.
+// encode them alike, as each starts the block from the same tables. So do the Go and the assembly SIMD parsers.
 func TestDictEncode(t *testing.T) {
 	defer func(s int) { dictSetup = s }(dictSetup)
+	defer func(asm bool) { simdEncAsm = asm }(simdEncAsm)
 	content := testDictRecords(1, MaxDictContentSize)
 	newDict := func(content []byte, repeat int) *Dict {
 		d, err := NewDict(content, repeat)
@@ -562,23 +576,33 @@ func TestDictEncode(t *testing.T) {
 		}
 		return d
 	}
+	withTables := func(content []byte, repeat int) *Dict {
+		d, _ := testSIMDDict(t, content, repeat, testFullTables(), nil)
+		return d
+	}
 	dicts := []struct {
 		name string
 		d    *Dict
 	}{
 		{"empty", newDict(nil, -1)},
+		{"empty-tables", withTables(nil, -1)},
 		{"small", newDict(content[:300], 280)},
+		{"small-tables", withTables(content[:300], -1)},
 		{"128K", newDict(content, -1)},
 		{"128K-repeat", newDict(content, MaxDictContentSize-100)},
+		{"128K-repeat-tables", withTables(content, 1000)},
 	}
 	recs := testDictRecords(2, MaxBlockSize)
 	maxSize := func(level int) int {
-		switch {
-		case level == LevelUltra && (testing.Short() || race.Enabled):
+		switch ultra := level == LevelUltra || level == LevelUltraSIMD; {
+		case ultra && race.Enabled:
+			return 16 << 10
+		// The SIMD parsers have one size class over 64 KB, which the content of 128 KB reaches.
+		case ultra && testing.Short(), race.Enabled && isSIMDLevel(level):
 			return 64 << 10
-		case level == LevelUltra:
+		case ultra:
 			return 1 << 20
-		case race.Enabled || testing.Short() && level == LevelSmallest:
+		case race.Enabled || testing.Short() && (level == LevelSmallest || level == LevelSmallestSIMD):
 			return 1 << 20
 		}
 		return MaxBlockSize
@@ -597,12 +621,12 @@ func TestDictEncode(t *testing.T) {
 		for _, n := range sizes {
 			// Blocks start at the repeat position, or with the last byte of the content.
 			src := append(bytes.Clone(d.content[cl-min(cl, d.repeat):]), recs[:n]...)[:n]
-			for _, level := range testDictLevels {
+			for _, level := range testDictAllLevels {
 				if n > maxSize(level) {
 					continue
 				}
 				setups := []int{dictSetupDefault, dictSetupC, dictSetupA, dictSetupF}
-				if level == LevelUltra {
+				if level == LevelUltra || level == LevelUltraSIMD {
 					// The snapshot of the tree must give what inserting the content gives.
 					setups = []int{dictSetupC, dictSetupA}
 				}
@@ -614,17 +638,25 @@ func TestDictEncode(t *testing.T) {
 					if err != nil {
 						t.Fatal(name, err)
 					}
-					testDictCheck(t, d, src, b)
+					testDictCheck(t, d, src, b, level)
 					if first == nil {
 						first = b
 					} else if !bytes.Equal(b, first) {
 						t.Error(name, "differs from the first setup")
 					}
+					if hasAsm && testDictAsmLevel(level) {
+						simdEncAsm = false
+						g, _ := d.Encode(nil, src, level)
+						simdEncAsm = true
+						if !bytes.Equal(g, b) {
+							t.Error(name, "differs with the Go parsers")
+						}
+					}
 					if level > LevelBalanced || cl == 0 || n < minNonLiteralBlockSize {
 						continue
 					}
 					b = testDictEncodeGo(d, src, level)
-					testDictCheck(t, d, src, b)
+					testDictCheck(t, d, src, b, level)
 					if firstGo == nil {
 						firstGo = b
 					} else if !bytes.Equal(b, firstGo) {
@@ -658,7 +690,7 @@ func TestDictEncodeRepeat(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		testDictCheck(t, d, src, b)
+		testDictCheck(t, d, src, b, level)
 		if len(b) < 6 || b[5]&7 != tagRepeat {
 			t.Errorf("level %d: no repeat first", level)
 		}
@@ -674,7 +706,8 @@ func TestDictEncodeConcurrent(t *testing.T) {
 	}
 	recs := testDictRecords(2, 64<<10)
 	srcs := [][]byte{recs[:100], recs[100:5000], recs[5000:]}
-	levels := []int{LevelSuperFast, LevelFastest, LevelBalanced, LevelSmallest}
+	levels := []int{LevelSuperFast, LevelFastest, LevelBalanced, LevelSmallest, LevelSuperFastSIMD, LevelFastestSIMD,
+		LevelBalancedSIMD, LevelSmallestSIMD, LevelFastestSIMD | LevelSIMDDelta}
 	want := make([][]byte, len(levels)*len(srcs))
 	for i := range want {
 		want[i], _ = d.Encode(nil, srcs[i%len(srcs)], levels[i/len(srcs)])
@@ -716,12 +749,16 @@ func TestDictClassTables(t *testing.T) {
 			src := recs[:n]
 			// With room for the loads of the hashes of the last positions.
 			buf := append(append(make([]byte, 0, cl+n+8), content...), src...)
-			for _, level := range []int{LevelSuperFast, LevelFastest, LevelBalanced} {
+			// SIMD levels with delta literals parse in Go, the others in assembly where there is any.
+			for _, level := range []int{LevelSuperFast, LevelFastest, LevelBalanced, LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD,
+				LevelSuperFastSIMD | LevelSIMDDelta, LevelFastestSIMD | LevelSIMDDelta, LevelBalancedSIMD | LevelSIMDDelta} {
 				runtime.GC()
 				if _, err := d.Encode(nil, src, level); err != nil {
 					t.Fatal(err)
 				}
-				testDictEncodeGo(d, src, level)
+				if !isSIMDLevel(level) {
+					testDictEncodeGo(d, src, level)
+				}
 				for c := range dictClasses {
 					if w, _ := d.encoder().tabs[c].work.Get().(*dictWork); w != nil {
 						seen[c] = true
@@ -732,9 +769,9 @@ func TestDictClassTables(t *testing.T) {
 		}
 	}
 	// The tables of Smallest with setup C aren't the dictionary's.
-	want := dictBest
+	want := dictBest + 3
 	if hasAsm {
-		want += 3 * 7
+		want += 3*7 + 3
 	}
 	if !race.Enabled && len(seen) != want {
 		t.Errorf("tables of %d classes came back, want %d", len(seen), want)
@@ -790,7 +827,7 @@ func TestDictEncodeAllocs(t *testing.T) {
 	recs := testDictRecords(2, 64<<10)
 	for _, n := range []int{100, 64 << 10} {
 		dst := make([]byte, MaxEncodedLen(n))
-		for _, level := range testDictLevels {
+		for _, level := range testDictAllLevels {
 			if _, err := d.Encode(dst, recs[:n], level); err != nil {
 				t.Fatal(err)
 			}
@@ -827,14 +864,15 @@ func TestDictEncodeHistory(t *testing.T) {
 	checked := 0
 	for _, setup := range []int{dictSetupC, dictSetupA, dictSetupF} {
 		dictSetup = setup
-		for _, level := range testDictLevels {
-			if level == LevelUltra && setup == dictSetupF {
+		for _, level := range testDictAllLevels {
+			ultra := level == LevelUltra || level == LevelUltraSIMD
+			if ultra && setup == dictSetupF {
 				continue
 			}
 			// Small content keeps small blocks in the small size classes.
 			for _, content := range [][]byte{testDictRecords(1, 2<<10), testDictRecords(1, 100<<10)} {
 				for _, n := range sizes {
-					if level == LevelUltra && n > 64<<10 {
+					if ultra && n > 64<<10 {
 						continue
 					}
 					// The GC is off: free the dictionaries and their tables of the last size.

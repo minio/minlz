@@ -701,8 +701,8 @@ func FuzzDecodeMinLZDict(f *testing.F) {
 	})
 }
 
-// FuzzEncodeDict encodes blocks after the content of dictionaries, at every MinLZ level with any table setup,
-// and decodes them.
+// FuzzEncodeDict encodes blocks after the content of dictionaries, at every level with any table setup,
+// and decodes them. The assembly SIMD parsers must encode as the Go parsers.
 func FuzzEncodeDict(f *testing.F) {
 	content := testDictRecords(1, 4<<10)
 	f.Add(content, testDictRecords(2, 2<<10), 100, uint8(0))
@@ -725,10 +725,11 @@ func FuzzEncodeDict(f *testing.F) {
 			t.Fatal(err)
 		}
 		defer func(s int) { dictSetup = s }(dictSetup)
+		defer func(asm bool) { simdEncAsm = asm }(simdEncAsm)
 		dictSetup = int(setup % 4)
-		for _, level := range testDictLevels {
+		for _, level := range testDictAllLevels {
 			// With -race, Ultra pools drop their tables.
-			if level == LevelUltra && race.Enabled {
+			if (level == LevelUltra || level == LevelUltraSIMD) && race.Enabled {
 				continue
 			}
 			// Writes past MaxEncodedLen fault.
@@ -736,7 +737,15 @@ func FuzzEncodeDict(f *testing.F) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			testDictCheck(t, d, src, b)
+			testDictCheck(t, d, src, b, level)
+			if hasAsm && testDictAsmLevel(level) {
+				simdEncAsm = false
+				g, _ := d.Encode(nil, src, level)
+				simdEncAsm = true
+				if !bytes.Equal(g, b) {
+					t.Fatalf("level %d: %d bytes with the Go parsers, %d with the assembly parsers", level, len(g), len(b))
+				}
+			}
 		}
 	})
 }

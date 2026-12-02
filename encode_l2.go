@@ -371,32 +371,28 @@ func simdBetterMaxOff(n int) [2]int {
 }
 
 // encodeBlockBetterGo parses src like the function encodeBlockBetterGo, without its size and offset limits.
-func (e *simdEncoder) encodeBlockBetterGo(src []byte) {
+// A block after the content of a dictionary starts at e.pos, and the tables hold the content; nil takes zeroed tables.
+func (e *simdEncoder) encodeBlockBetterGo(src []byte, lTable *[1 << 17]uint32, sTable *[1 << 14]uint32) {
 	const (
 		lTableBits    = 17
 		maxLTableSize = 1 << lTableBits
 		sTableBits    = 14
 		maxSTableSize = 1 << sTableBits
 	)
-	var lTable *[maxLTableSize]uint32
-	if t := encLPool.Get(); t != nil {
-		lTable = t.(*[maxLTableSize]uint32)
-		*lTable = [maxLTableSize]uint32{}
-	} else {
-		lTable = new([maxLTableSize]uint32)
+	if lTable == nil {
+		if t := encLPool.Get(); t != nil {
+			lTable = t.(*[maxLTableSize]uint32)
+			*lTable = [maxLTableSize]uint32{}
+		} else {
+			lTable = new([maxLTableSize]uint32)
+		}
+		defer encLPool.Put(lTable)
+		sTable = u32Tables14.get()
+		defer u32Tables14.Put(sTable)
 	}
-	defer encLPool.Put(lTable)
-	sTable := u32Tables14.get()
-	defer u32Tables14.Put(sTable)
 
 	sLimit := len(src) - inputMargin
-	// A block after the content of a dictionary starts at e.pos, with the content in the tables.
 	nextEmit, s, repeat := e.pos, max(e.pos, 1), e.rep
-	for i := range e.pos {
-		cv := load64(src, i)
-		lTable[hash7(cv, lTableBits)] = uint32(i)
-		sTable[hash4(cv, sTableBits)] = uint32(i)
-	}
 	cv := load64(src, s)
 
 	maxOff := simdBetterMaxOff(len(src) - e.pos)
@@ -548,31 +544,27 @@ emitRemainder:
 var encLPoolSIMD64K sync.Pool
 
 // encodeBlockBetterGo64K is encodeBlockBetterGo for blocks of at most 64 KB, with fewer and 16 bit table entries.
-func (e *simdEncoder) encodeBlockBetterGo64K(src []byte) {
+func (e *simdEncoder) encodeBlockBetterGo64K(src []byte, lTable *[1 << 16]uint16, sTable *[1 << 13]uint16) {
 	const (
 		lTableBits    = 16
 		maxLTableSize = 1 << lTableBits
 		sTableBits    = 13
 		maxSTableSize = 1 << sTableBits
 	)
-	var lTable *[maxLTableSize]uint16
-	if t := encLPoolSIMD64K.Get(); t != nil {
-		lTable = t.(*[maxLTableSize]uint16)
-		*lTable = [maxLTableSize]uint16{}
-	} else {
-		lTable = new([maxLTableSize]uint16)
+	if lTable == nil {
+		if t := encLPoolSIMD64K.Get(); t != nil {
+			lTable = t.(*[maxLTableSize]uint16)
+			*lTable = [maxLTableSize]uint16{}
+		} else {
+			lTable = new([maxLTableSize]uint16)
+		}
+		defer encLPoolSIMD64K.Put(lTable)
+		sTable = u16Tables13.get()
+		defer u16Tables13.Put(sTable)
 	}
-	defer encLPoolSIMD64K.Put(lTable)
-	sTable := u16Tables13.get()
-	defer u16Tables13.Put(sTable)
 
 	sLimit := len(src) - inputMargin
 	nextEmit, s, repeat := e.pos, max(e.pos, 1), e.rep
-	for i := range e.pos {
-		cv := load64(src, i)
-		lTable[hash7(cv, lTableBits)] = uint16(i)
-		sTable[hash4(cv, sTableBits)] = uint16(i)
-	}
 	cv := load64(src, s)
 
 	maxOff := simdBetterMaxOff(len(src) - e.pos)

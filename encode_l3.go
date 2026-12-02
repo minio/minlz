@@ -70,17 +70,24 @@ func putBestTables(l *[1 << bestLTableBits]uint64, s *[1 << bestSTableBits]uint6
 // encodeBlockBest encodes the block after the content in buf with encodeBlockBest.
 func (d *Dict) encodeBlockBest(dst, buf []byte) int {
 	s0, r0 := len(d.content), d.repeat
-	setup := dictSetupFor(LevelSmallest, len(buf)-s0)
+	return d.bestRun(dictSetupFor(LevelSmallest, len(buf)-s0), buf, s0, func(l *[1 << bestLTableBits]uint64, s *[1 << bestSTableBits]uint64) int {
+		return encodeBlockBest(dst, buf, l, s, s0, r0)
+	})
+}
+
+// bestRun calls enc with tables of encodeBlockBest that hold the content before s0 in buf, as setup says,
+// and returns its result.
+func (d *Dict) bestRun(setup int, buf []byte, s0 int, enc func(l *[1 << bestLTableBits]uint64, s *[1 << bestSTableBits]uint64) int) int {
 	if setup == dictSetupF {
 		return d.dictRun(dictBest, setup, buf, s0, func(w *dictWork) int {
-			return encodeBlockBest(dst, buf, (*[1 << bestLTableBits]uint64)(w.u64[0]), (*[1 << bestSTableBits]uint64)(w.u64[1]), s0, r0)
+			return enc((*[1 << bestLTableBits]uint64)(w.u64[0]), (*[1 << bestSTableBits]uint64)(w.u64[1]))
 		})
 	}
 	// The clean tables of the level hold 10 MiB, which putBestTables cleans after the block, content included.
 	l, s := getBestTables()
 	d.dictPrepare(dictBest, setup, &dictWork{u64: [2][]uint64{l[:], s[:]}}, true, buf, s0)
 	defer putBestTables(l, s, buf)
-	return encodeBlockBest(dst, buf, l, s, s0, r0)
+	return enc(l, s)
 }
 
 // encodeBlockBest encodes a non-empty src to a guaranteed-large-enough dst. It
@@ -549,7 +556,8 @@ emitRemainder:
 
 // encodeBlockBest parses src like the function encodeBlockBest, without its size and offset limits,
 // scoring matches by their estimated size in a SIMD block.
-func (e *simdEncoder) encodeBlockBest(src []byte) {
+// A block after the content of a dictionary starts at e.pos, and the tables hold the content; nil takes clean tables.
+func (e *simdEncoder) encodeBlockBest(src []byte, lTable *[1 << bestLTableBits]uint64, sTable *[1 << bestSTableBits]uint64) {
 	const (
 		// Long hash matches.
 		lTableBits = bestLTableBits
@@ -563,7 +571,6 @@ func (e *simdEncoder) encodeBlockBest(src []byte) {
 		escapeBits = 6 * 16
 	)
 	tokenBits, symbolBits, llBits := 4*16, 7*16, 0
-	// A block after the content of a dictionary starts at e.pos.
 	block := src[e.pos:]
 	// Up to 2 KB the operation streams are stored at 8 bits a value, and a match that splits a literal run
 	// adds a literal length. Slightly lower costs than that measure best.
@@ -577,16 +584,12 @@ func (e *simdEncoder) encodeBlockBest(src []byte) {
 	}
 
 	sLimit := len(src) - inputMargin
-	lTable, sTable := getBestTables()
-	defer putBestTables(lTable, sTable, src)
+	if lTable == nil {
+		lTable, sTable = getBestTables()
+		defer putBestTables(lTable, sTable, src)
+	}
 
 	nextEmit, s, repeat := e.pos, max(e.pos, 1), e.rep
-	for i := range e.pos {
-		cv := load64(src, i)
-		hl, hs := hash8(cv, lTableBits), hash4(cv, sTableBits)
-		lTable[hl] = uint64(i) | lTable[hl]<<32
-		sTable[hs] = uint64(i) | sTable[hs]<<32
-	}
 	cv := load64(src, s)
 
 	const lowbitMask = 0xffffffff
