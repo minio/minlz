@@ -2544,3 +2544,45 @@ func TestDictPhraseSizes(t *testing.T) {
 		}
 	}
 }
+
+// testRefStream returns the output of stream decoded by the reference decoder with the application dictionaries dicts,
+// or nil while the reference decoder in this tree doesn't decode streams with dictionaries.
+//
+// HOOK(reference streams): with reference.DecodeStream, the body becomes:
+//
+//	rds := make([]*reference.Dict, len(dicts))
+//	for i, d := range dicts {
+//		rds[i] = testRefDict(t, d)
+//	}
+//	out, err := reference.DecodeStream(bytes.NewReader(stream), rds)
+//	if err != nil {
+//		t.Fatal("reference:", err)
+//	}
+//	return out
+func testRefStream(t testing.TB, stream []byte, dicts ...*Dict) []byte {
+	t.Helper()
+	return nil
+}
+
+// testRefEntry returns the output of stream decoded by the reference decoder from entry i of index, a whole index chunk,
+// with the application dictionaries dicts, or nil as testRefStream.
+//
+// HOOK(reference streams): with reference.LoadIndex and DecodeEntry, the body becomes:
+//
+//	idx, err := reference.LoadIndex(index)
+//	if err != nil {
+//		t.Fatal("reference:", err)
+//	}
+//	rds := make([]*reference.Dict, len(dicts))
+//	for i, d := range dicts {
+//		rds[i] = testRefDict(t, d)
+//	}
+//	out, err := idx.DecodeEntry(bytes.NewReader(stream), i, rds)
+//	if err != nil {
+//		t.Fatal("reference:", err)
+//	}
+//	return out
+func testRefEntry(t testing.TB, stream, index []byte, i int, dicts ...*Dict) []byte {
+	t.Helper()
+	return nil
+}

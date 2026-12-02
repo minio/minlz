@@ -22,6 +22,8 @@ import (
 	"io"
 	"slices"
 	"sort"
+
+	"github.com/zeebo/xxh3"
 )
 
 const (
@@ -554,13 +556,23 @@ func (i *Index) LoadStream(rs io.ReadSeeker) error {
 // IndexStream will return an index for a stream.
 // The stream structure will be checked, but
 // data within blocks is not verified.
+// Streams with dictionaries get an index that also gives the dictionary of each entry.
 // The returned index can either be appended to the end of the stream
 // or stored separately.
 func IndexStream(r io.Reader) ([]byte, error) {
 	var i Index
 	var buf [MaxUserChunkSize]byte
-	var readHeader, simd bool
+	var readHeader, simd, wantDict bool
 	maxBlock := maxBlockSize
+	// The dictionaries of dictionary chunks (0x21): their content size, and whether they have a phrase book.
+	type dictInfo struct {
+		content int
+		phrases bool
+	}
+	embedded := make(map[uint64]dictInfo)
+	// nums has the number in i.Dicts of each dictionary, and info is the dictionary of the stream, if it is known.
+	nums := make(map[uint64]int)
+	var info *dictInfo
 	for {
 		_, err := io.ReadFull(r, buf[:4])
 		if err != nil {
@@ -580,6 +592,10 @@ func IndexStream(r io.Reader) ([]byte, error) {
 			}
 			readHeader = true
 		}
+		// A dictionary chunk directly follows a stream identifier with the dictionary flag (SPEC_DICT.md 3.2).
+		if (chunkType == chunkTypeDict || chunkType == chunkTypeDictID) != wantDict {
+			return nil, ErrCorrupt
+		}
 		chunkLen := int(buf[1]) | int(buf[2])<<8 | int(buf[3])<<16
 
 		i.TotalCompressed += int64(chunkLen)
@@ -594,17 +610,17 @@ func IndexStream(r io.Reader) ([]byte, error) {
 			if chunkLen < checksumSize {
 				return nil, ErrCorrupt
 			}
-			var dLen int
+			var dLen, typ int
 			if chunkType == chunkTypeMinLZSIMD {
 				if !simd {
 					return nil, ErrCorrupt
 				}
-				dLen, _, err = simdChunkHeader(buf[:chunkLen], maxBlock)
+				dLen, typ, _, err = simdChunkBlock(buf[:chunkLen], maxBlock)
 			} else if chunkType == chunkTypeLegacyCompressedData {
 				// Skip checksum.
 				dLen, err = DecodedLen(buf[checksumSize:chunkLen])
 			} else {
-				dLen, _, err = minLZChunkLen(buf[checksumSize:chunkLen])
+				dLen, _, typ, err = minLZChunkHeader(buf[checksumSize:chunkLen])
 				if err == nil && dLen > maxBlock {
 					err = ErrTooLarge
 				}
@@ -614,6 +630,15 @@ func IndexStream(r io.Reader) ([]byte, error) {
 			}
 			if dLen > maxBlockSize {
 				return nil, ErrCorrupt
+			}
+			// Blocks of types 2-5 need the dictionary of the stream, and fit it in the block size when it is known.
+			if typ >= simdDictBlockType {
+				switch {
+				case i.addDict == 0 || info != nil && typ >= simdPhraseBlockType && !info.phrases:
+					return nil, ErrCorrupt
+				case info != nil && info.content+dLen > maxBlock:
+					return nil, ErrTooLarge
+				}
 			}
 			if dLen == 0 {
 				// Empty chunks would give a 0 estimate and entries at duplicate offsets.
@@ -655,7 +680,7 @@ func IndexStream(r io.Reader) ([]byte, error) {
 			if chunkLen < magicBodyLen || chunkLen > maxStreamIDLen {
 				return nil, errIdentifierLen(chunkLen)
 			}
-			maxBlock, simd = maxBlockSize, false
+			maxBlock, simd, i.addDict, info = maxBlockSize, false, 0, nil
 			if string(buf[:len(magicBody)]) != magicBody {
 				if chunkLen != magicBodyLen {
 					return nil, errIdentifierLen(chunkLen)
@@ -667,13 +692,49 @@ func IndexStream(r io.Reader) ([]byte, error) {
 				}
 				continue
 			}
-			id, err := parseMinLZStreamID(buf[:chunkLen])
+			id, err := parseStreamID(buf[:chunkLen])
 			if err != nil {
 				return nil, err
 			}
-			maxBlock, simd = id.maxBlock, id.simd
+			maxBlock, simd, wantDict = id.maxBlock, id.simd, id.dict
+			continue
+		case chunkTypeDict, chunkTypeDictID:
+			// The index lists the dictionaries in the order streams first use them,
+			// with the position of the first dictionary chunk that holds each (SPEC_DICT.md 3.4).
+			wantDict, info = false, nil
+			if chunkLen < dictIDSize || chunkType == chunkTypeDictID && chunkLen != dictIDSize {
+				return nil, ErrCorrupt
+			}
+			id := binary.LittleEndian.Uint64(buf[:])
+			e, ok := embedded[id]
+			// A dictionary that was embedded before only needs its ID checked.
+			if chunkType == chunkTypeDict && (!ok || xxh3.Hash(buf[dictIDSize:chunkLen]) != id) {
+				d, err := ParseDict(buf[:chunkLen])
+				if err != nil {
+					return nil, fmt.Errorf("%w: invalid dictionary", err)
+				}
+				e, ok = dictInfo{content: len(d.content), phrases: d.phrases != nil}, true
+				embedded[id] = e
+			}
+			if ok {
+				info = &e
+			}
+			n := nums[id]
+			if n == 0 {
+				if len(i.Dicts) == maxIndexDicts {
+					return nil, fmt.Errorf("minlz: an index can't have more than %d dictionaries", maxIndexDicts)
+				}
+				i.Dicts = append(i.Dicts, IndexDict{ID: id})
+				n = len(i.Dicts)
+				nums[id] = n
+			}
+			if chunkType == chunkTypeDict && i.Dicts[n-1].Offset == 0 {
+				i.Dicts[n-1].Offset = startChunk
+			}
+			i.addDict = n
 			continue
 		case chunkTypeEOF:
+			i.addDict, info = 0, nil
 			continue
 		}
 

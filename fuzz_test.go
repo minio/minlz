@@ -427,13 +427,22 @@ func FuzzStreamEncode(f *testing.F) {
 
 	// FuzzEncodingBlocks covers every level, so vary the stream options instead.
 	// The small block sizes give several chunks, including uncompressed ones, for typical fuzz inputs.
+	// With a dictionary, blocks get the block size minus the content.
+	dict, err := NewDict(testDictRecords(1, 8<<10), 100)
+	if err != nil {
+		f.Fatal(err)
+	}
+	phrases := testPhraseDict(f, testDictRecords(1, 8<<10), -1, testDictRecordEntries())
 	encoders := []*Writer{
 		NewWriter(nil, WriterLevel(LevelSuperFast), WriterConcurrency(1), WriterBlockSize(128<<10)),
 		NewWriter(nil, WriterLevel(LevelFastestSIMD), WriterConcurrency(1), WriterBlockSize(4<<10)),
 		NewWriter(nil, WriterLevel(LevelBalancedSIMD|LevelSIMDDelta), WriterConcurrency(2), WriterBlockSize(16<<10), WriterPadding(1<<10), WriterAddIndex(true)),
 		NewWriter(nil, WriterLevel(LevelSuperFastSIMD), WriterConcurrency(2), WriterBlockSize(64<<10), WriterAddIndex(true)),
+		NewWriter(nil, WriterLevel(LevelFastest), WriterConcurrency(1), WriterBlockSize(16<<10), WriterDict(dict)),
+		NewWriter(nil, WriterLevel(LevelSmallest), WriterConcurrency(2), WriterBlockSize(12<<10), WriterDictID(phrases), WriterAddIndex(true)),
+		NewWriter(nil, WriterLevel(LevelBalancedSIMD), WriterConcurrency(2), WriterBlockSize(12<<10), WriterDict(phrases)),
 	}
-	dec := NewReader(nil, ReaderFallback(false))
+	dec := NewReader(nil, ReaderFallback(false), ReaderDicts(phrases))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		var comp bytes.Buffer
 		var decomp bytes.Buffer
@@ -529,7 +538,19 @@ func FuzzStreamDecode(f *testing.F) {
 	fuzz.ReturnFromZip(f, "testdata/enc_regressions.zip", fuzz.TypeRaw, false, addCompressed)
 	fuzz.ReturnFromZip(f, "testdata/fuzz/block-corpus-raw.zip", fuzz.TypeRaw, testing.Short(), addCompressed)
 	fuzz.ReturnFromZip(f, "testdata/fuzz/block-corpus-enc.zip", fuzz.TypeGoFuzz, testing.Short(), addCompressed)
-	dec := NewReader(nil, ReaderIgnoreCRC(), ReaderMaxBlockSize(1<<20))
+	// Streams with dictionaries, embedded and named by ID, which the decoder has, and concatenated with others.
+	dict := testPhraseDict(f, testDictRecords(1, 8<<10), 100, testDictRecordEntries())
+	var dictStreams []byte
+	for i, opt := range []WriterOption{WriterDict(dict), WriterDictID(dict), WriterLevel(LevelFastestSIMD), WriterLevel(LevelSmallest)} {
+		var buf bytes.Buffer
+		w := NewWriter(&buf, WriterBlockSize(12<<10), WriterDict(dict), opt, WriterAddIndex(i&1 == 0))
+		w.EncodeBuffer(testDictRecords(int64(i), 40<<10))
+		w.Close()
+		f.Add(buf.Bytes())
+		dictStreams = append(dictStreams, buf.Bytes()...)
+	}
+	f.Add(dictStreams)
+	dec := NewReader(nil, ReaderIgnoreCRC(), ReaderMaxBlockSize(1<<20), ReaderDicts(dict))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		// Skip offset, sometimes past the end.
 		skip := int64(len(data) / 2)

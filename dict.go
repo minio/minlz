@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"sync"
 
 	"github.com/zeebo/xxh3"
@@ -39,10 +40,29 @@ const (
 	dictFlagRepeat  = 1 << 0
 	dictFlagTables  = 1 << 1
 	dictFlagPhrases = 1 << 2
+
+	// dictMaxSize bounds the size of a dictionary: the ID, the flags, the repeat position, 19 tables of at most
+	// 129 bytes, and the blocks of the phrase book and the content, with every varint in 10 bytes.
+	dictMaxSize = dictIDSize + 1 + 10 + (10 + 5 + 19*129) + (10 + 11 + dictMaxPhraseBook) + (11 + MaxDictContentSize)
 )
 
 // ErrDictMissing reports that a block or stream needs a dictionary that wasn't given.
 var ErrDictMissing = errors.New("minlz: dictionary missing")
+
+// DictMissingError reports the ID of a dictionary that a stream needs, which the reader wasn't given.
+// It matches ErrDictMissing with errors.Is.
+type DictMissingError struct {
+	ID uint64
+}
+
+func (e DictMissingError) Error() string {
+	return fmt.Sprintf("minlz: dictionary %016x missing", e.ID)
+}
+
+// Is reports whether err is ErrDictMissing.
+func (e DictMissingError) Is(err error) bool {
+	return err == ErrDictMissing
+}
 
 // Dict is a dictionary (SPEC_DICT.md).
 // It is immutable, so it can be shared by any number of encoders and decoders.

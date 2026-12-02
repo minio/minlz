@@ -201,20 +201,28 @@ func rvarint(b []byte) (uint64, int) {
 // simdHeader parses the header of a SIMD block without its indicator byte.
 // It returns the decoded size and the block from its flags byte.
 func simdHeader(src []byte) (size int, block []byte, err error) {
+	size, _, block, err = simdHeaderOf(src, false)
+	return size, block, err
+}
+
+// simdHeaderOf is simdHeader, which also takes the types of SIMD blocks with a dictionary (2 and 4) if dict is set,
+// and returns the type.
+func simdHeaderOf(src []byte, dict bool) (size, typ int, block []byte, err error) {
 	v, n := binary.Uvarint(src)
+	t := v >> 24
 	switch {
 	case n <= 0 || n >= len(src) || v > math.MaxUint32:
-		return 0, nil, ErrCorrupt
-	case v>>24 != simdBlockType:
-		return 0, nil, ErrUnsupported
+		return 0, 0, nil, ErrCorrupt
+	case t != simdBlockType && (!dict || t != simdDictBlockType && t != simdPhraseBlockType):
+		return 0, 0, nil, ErrUnsupported
 	case v&(1<<24-1) > MaxBlockSize:
-		return 0, nil, ErrTooLarge
+		return 0, 0, nil, ErrTooLarge
 	}
 	size = int(v & (1<<24 - 1))
 	if f := src[n]; len(src)+simdMinSaving > size || f&0xe0 != 0 || f&7 > 6 {
-		return 0, nil, ErrCorrupt
+		return 0, 0, nil, ErrCorrupt
 	}
-	return size, src[n:], nil
+	return size, int(t), src[n:], nil
 }
 
 type simdDecoder struct {
