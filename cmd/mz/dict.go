@@ -568,13 +568,38 @@ func repeatString(pos int) string {
 
 func mainDictInfo(args []string) {
 	var (
-		fs   = flag.NewFlagSet("dict info", flag.ExitOnError)
-		help = fs.Bool("help", false, "Display help")
+		fs     = flag.NewFlagSet("dict info", flag.ExitOnError)
+		show   = fs.String("show", "", "Also show these parts: content, phrases or tables, comma-separated, or all")
+		asHex  = fs.Bool("hex", false, "Show the content as a hex dump")
+		nLines = fs.Int("n", 0, "Show at most this many lines of the content and entries of the phrase book. 0 shows all")
+		save   = fs.String("save", "", "Write the parts of the dictionaries to files in this directory")
+		safe   = fs.Bool("safe", false, "Do not overwrite existing files")
+		help   = fs.Bool("help", false, "Display help")
 	)
 	fs.Usage = func() {
 		w := fs.Output()
 		_, _ = fmt.Fprintln(w, `Shows the ID, size and parts of dictionaries, and whether they are valid.
 The exit code is 2 if any is not.
+
+With -show, it also shows the parts themselves:
+  content  The content that compressed data copies from: as text, 64 bytes per
+           line, with the bytes that aren't printable escaped, or with -hex as
+           a hex dump. ^ marks the repeat position: a repeat at the start of a
+           block copies from there.
+  phrases  The entries of the phrase book, which compressed data copies by
+           number. 'mz dict build' puts the most used first.
+  tables   The tables that SIMD blocks can code their streams with: the values
+           that get codes of each length in bits.
+
+-save writes the parts to files named by the ID of the dictionary, to look at
+or to use elsewhere. Parts that a dictionary doesn't have get no file:
+  <id>.txt          What mz dict info shows of it, with its repeat position.
+  <id>.content      The content as it is. 'mz dict convert -from raw' makes a
+                    dictionary of content alone of it.
+  <id>.phrases.txt  The entries of the phrase book in their order, one per line,
+                    quoted as in Go, so strconv.Unquote reads them back.
+  <id>.tables.txt   The tables, as -show tables shows them.
+mz has no command that makes a dictionary of the parts.
 
 Options:`)
 		fs.PrintDefaults()
@@ -588,18 +613,23 @@ Options:`)
 		}
 		os.Exit(1)
 	}
+	parts, err := parseDictShow(*show)
+	exitErr(err)
+	parts.hex, parts.lines, parts.save, parts.safe = *asHex, *nLines, *save, *safe
 	valid := true
 	for _, name := range globFiles(fs.Args()) {
 		b, err := readFileMax(name, maxDictFile)
 		exitErr(err)
-		fmt.Printf("%s:\n", name)
+		// The summary, which -save also saves.
+		var sum strings.Builder
+		fmt.Fprintf(&sum, "%s:\n", name)
 		if len(b) >= 8 {
-			fmt.Printf("  ID:           %s\n", dictIDString(binary.LittleEndian.Uint64(b)))
+			fmt.Fprintf(&sum, "  ID:           %s\n", dictIDString(binary.LittleEndian.Uint64(b)))
 		}
-		fmt.Printf("  Size:         %d bytes\n", len(b))
+		fmt.Fprintf(&sum, "  Size:         %d bytes\n", len(b))
 		d, err := minlz.ParseDict(b)
 		if err != nil {
-			fmt.Printf("  Valid:        no, %v\n", err)
+			fmt.Printf("%s  Valid:        no, %v\n", sum.String(), err)
 			valid = false
 			continue
 		}
@@ -611,11 +641,15 @@ Options:`)
 		if i.PhraseEntries >= 0 {
 			phrases = fmt.Sprintf("%d entries, %d bytes", i.PhraseEntries, i.PhraseBytes)
 		}
-		fmt.Printf("  Content:      %d bytes\n", i.ContentSize)
-		fmt.Printf("  Repeat:       %s\n", repeatString(i.RepeatPosition))
-		fmt.Printf("  Tables:       %s\n", tables)
-		fmt.Printf("  Phrase book:  %s\n", phrases)
-		fmt.Printf("  Valid:        yes\n")
+		fmt.Fprintf(&sum, "  Content:      %d bytes\n", i.ContentSize)
+		fmt.Fprintf(&sum, "  Repeat:       %s\n", repeatString(i.RepeatPosition))
+		fmt.Fprintf(&sum, "  Tables:       %s\n", tables)
+		fmt.Fprintf(&sum, "  Phrase book:  %s\n", phrases)
+		fmt.Fprintf(&sum, "  Valid:        yes\n")
+		fmt.Print(sum.String())
+		if parts.some() {
+			exitErr(parts.run(os.Stdout, b, sum.String()))
+		}
 	}
 	if !valid {
 		os.Exit(2)
