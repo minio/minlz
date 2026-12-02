@@ -807,6 +807,22 @@ func loadDict(name string) *minlz.Dict {
 	return d
 }
 
+// loadDicts returns the dictionaries of -dict files, a comma-separated list, and checks that -dict.dir dir is a directory.
+func loadDicts(files, dir string) []*minlz.Dict {
+	var dicts []*minlz.Dict
+	for name := range strings.SplitSeq(files, ",") {
+		if name != "" {
+			dicts = append(dicts, loadDict(name))
+		}
+	}
+	if dir != "" {
+		if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+			exitErr(fmt.Errorf("-dict.dir %q is not a directory", dir))
+		}
+	}
+	return dicts
+}
+
 // dictResolver returns the resolver of the dictionaries that streams name: it reads <id>.mzd from the directory
 // of the input, the current directory, dir and the directories of MZ_DICT_PATH, in this order.
 func dictResolver(input *string, dir string) func(id uint64) (*minlz.Dict, error) {
