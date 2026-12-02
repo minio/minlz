@@ -117,17 +117,68 @@ const (
 
 	// streamFlagSIMD is the stream identifier flag of streams with SIMD chunks.
 	streamFlagSIMD = 1 << 6
-	// streamFlagReserved is reserved for a later version: this one can't read streams that set it.
-	streamFlagReserved = 1 << 7
+	// streamFlagExt, in the stream info byte and in extension bytes, announces an extension byte (SPEC.md 4.1.2).
+	streamFlagExt = 1 << 7
+	// streamFlagDict is the flag of the first extension byte of streams with a dictionary (SPEC_DICT.md 3.1).
+	streamFlagDict = 1 << 0
+	// maxStreamIDLen is the longest stream identifier the readers read. Only later versions can have longer ones.
+	maxStreamIDLen = 16
 )
 
-// errIdentifierLen returns the error for a stream identifier chunk of n bytes, which isn't magicBodyLen.
+// errIdentifierLen returns the error for a stream identifier chunk of n bytes, which readers don't read.
 // A longer one may come from a later version, so it is unsupported rather than corrupt.
 func errIdentifierLen(n int) error {
 	if n > magicBodyLen {
 		return ErrUnsupported
 	}
 	return ErrCorrupt
+}
+
+// streamID is a MinLZ stream identifier (SPEC.md 4.1).
+type streamID struct {
+	maxBlock   int
+	simd, dict bool
+}
+
+// parseStreamID parses b, the body of a MinLZ stream identifier: its magic, stream info byte and extension bytes.
+// Flags that it doesn't know are unsupported, and extension bytes that don't match the length are corrupt.
+func parseStreamID(b []byte) (streamID, error) {
+	var id streamID
+	info, ext := b[len(magicBody)], b[magicBodyLen:]
+	n := 0
+	for more := info&streamFlagExt != 0; more; n++ {
+		if n == len(ext) {
+			return id, ErrCorrupt
+		}
+		flags := ext[n] &^ streamFlagExt
+		// Only the first extension byte has a flag yet.
+		if flags&^streamFlagDict != 0 || n > 0 && flags != 0 {
+			return id, ErrUnsupported
+		}
+		if more = ext[n]&streamFlagExt != 0; !more && flags == 0 {
+			return id, ErrCorrupt
+		}
+		id.dict = id.dict || flags != 0
+	}
+	if n != len(ext) || info&15 > maxBlockLog-10 {
+		return id, ErrCorrupt
+	}
+	id.maxBlock, id.simd = 1<<(info&15+10), info&streamFlagSIMD != 0
+	return id, nil
+}
+
+// parseMinLZStreamID parses b, the body of a stream identifier chunk of at least magicBodyLen bytes,
+// for readers of MinLZ streams without dictionaries.
+func parseMinLZStreamID(b []byte) (streamID, error) {
+	if string(b[:len(magicBody)]) != magicBody {
+		return streamID{}, ErrUnsupported
+	}
+	id, err := parseStreamID(b)
+	if err == nil && id.dict {
+		// TODO: searchers and sidecars of streams with dictionaries (SPEC_DICT.md 3.5).
+		err = ErrUnsupported
+	}
+	return id, err
 }
 
 // Internal chunk ids

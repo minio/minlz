@@ -1625,18 +1625,21 @@ func (w *Writer) SetSidecar(sidecar io.Writer) error {
 	return nil
 }
 
-// makeHeader returns a stream identifier. simd sets the flag of streams with SIMD chunks.
-func makeHeader(blockSize int, simd bool) []byte {
-	hdr := append(make([]byte, 0, len(magicChunk)+1), magicChunk...)
+// makeHeader returns a stream identifier. simd sets the flag of streams with SIMD chunks,
+// and dict the flag of streams with a dictionary, in an extension byte.
+func makeHeader(blockSize int, simd, dict bool) []byte {
 	b := byte(bits.Len(uint(blockSize-1))) - 10
 	if simd {
 		b |= streamFlagSIMD
 	}
-	return append(hdr, b)
+	if dict {
+		return append([]byte("\xff\x07\x00\x00"+magicBody), b|streamFlagExt, streamFlagDict)
+	}
+	return append([]byte(magicChunk), b)
 }
 
 // header returns the stream identifier of w.
 // A sidecar gets the SIMD flag of its stream, so decoders without SIMD support reject it up front.
 func (w *Writer) header() []byte {
-	return makeHeader(w.blockSize, isSIMDLevel(w.level))
+	return makeHeader(w.blockSize, isSIMDLevel(w.level), false)
 }

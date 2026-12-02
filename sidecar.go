@@ -140,21 +140,6 @@ func SidecarConcurrency(n int) SidecarOption {
 	}
 }
 
-// streamBlockSizeFromHeaderByte decodes the header's final byte (after the
-// magic body) into the max block size (in bytes). It checks the same
-// constraints as the runtime decoder: upper bit must be zero, log2 must
-// be within range.
-func streamBlockSizeFromHeaderByte(b byte) (int, error) {
-	if b&streamFlagReserved != 0 {
-		return 0, ErrUnsupported
-	}
-	n := int(b&15) + 10
-	if n > maxBlockLog {
-		return 0, ErrCorrupt
-	}
-	return 1 << n, nil
-}
-
 // appendCfgSearchTableChunk encodes a 0x45 (or 0x46 if compression is
 // configured and beneficial) search-table chunk into dst for cfg.
 func appendCfgSearchTableChunk(dst []byte, cfg *SearchTableConfig, reductions uint8, table []byte) ([]byte, error) {
@@ -288,23 +273,20 @@ func (cr *chunkReader) readStreamHeader() (int, error) {
 		return 0, ErrCorrupt
 	}
 	chunkLen := int(hdr[1]) | int(hdr[2])<<8 | int(hdr[3])<<16
-	if chunkLen != magicBodyLen {
+	if chunkLen < magicBodyLen || chunkLen > maxStreamIDLen {
 		return 0, errIdentifierLen(chunkLen)
 	}
-	var body [magicBodyLen]byte
-	if _, err := io.ReadFull(cr.src, body[:]); err != nil {
+	var body [maxStreamIDLen]byte
+	if _, err := io.ReadFull(cr.src, body[:chunkLen]); err != nil {
 		return 0, err
 	}
-	if string(body[:len(magicBody)]) != magicBody {
-		return 0, ErrUnsupported
-	}
-	bs, err := streamBlockSizeFromHeaderByte(body[magicBodyLen-1])
+	id, err := parseMinLZStreamID(body[:chunkLen])
 	if err != nil {
 		return 0, err
 	}
-	cr.bytesConsumed = 4 + int64(magicBodyLen)
-	cr.simd = body[magicBodyLen-1]&streamFlagSIMD != 0
-	return bs, nil
+	cr.bytesConsumed = 4 + int64(chunkLen)
+	cr.simd = id.simd
+	return id.maxBlock, nil
 }
 
 // nextChunk reads the next chunk's 4-byte header and returns metadata.
@@ -419,7 +401,7 @@ func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err erro
 	}
 
 	// Write sidecar stream header + 0x44 info chunks (one per config).
-	if _, err := dst.Write(makeHeader(maxBlock, cr.simd)); err != nil {
+	if _, err := dst.Write(makeHeader(maxBlock, cr.simd, false)); err != nil {
 		return err
 	}
 	for i := range cfgs {
@@ -538,26 +520,24 @@ func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err erro
 				// Previous main stream lacked its EOF chunk. Be strict.
 				return ErrCorrupt
 			}
-			if chunkLen != magicBodyLen {
+			if chunkLen < magicBodyLen || chunkLen > maxStreamIDLen {
 				return errIdentifierLen(chunkLen)
 			}
 			payload, err := cr.readChunkPayload(chunkLen)
 			if err != nil {
 				return err
 			}
-			if string(payload[:len(magicBody)]) != magicBody {
-				return ErrUnsupported
-			}
-			newBs, err := streamBlockSizeFromHeaderByte(payload[magicBodyLen-1])
+			id, err := parseMinLZStreamID(payload)
 			if err != nil {
 				return err
 			}
+			newBs := id.maxBlock
 			maxBlock = newBs
-			cr.simd = payload[magicBodyLen-1]&streamFlagSIMD != 0
+			cr.simd = id.simd
 			if cfgs, err = streamCfgs(newBs); err != nil {
 				return err
 			}
-			if _, err := q.Write(makeHeader(newBs, cr.simd)); err != nil {
+			if _, err := q.Write(makeHeader(newBs, cr.simd, false)); err != nil {
 				return err
 			}
 			for i := range cfgs {
@@ -608,12 +588,12 @@ func ExtractSidecar(sidecarDst, newStreamDst io.Writer, src io.Reader, opts ...S
 	}
 
 	// Write sidecar header (no 0x44 yet — we copy 0x44 from src if present).
-	if _, err := sidecarDst.Write(makeHeader(maxBlock, cr.simd)); err != nil {
+	if _, err := sidecarDst.Write(makeHeader(maxBlock, cr.simd, false)); err != nil {
 		return err
 	}
 	// Write new-stream header.
 	if newStreamDst != nil {
-		if _, err := newStreamDst.Write(makeHeader(maxBlock, cr.simd)); err != nil {
+		if _, err := newStreamDst.Write(makeHeader(maxBlock, cr.simd, false)); err != nil {
 			return err
 		}
 	}
@@ -769,27 +749,25 @@ func ExtractSidecar(sidecarDst, newStreamDst io.Writer, src io.Reader, opts ...S
 			if streamOpen {
 				return ErrCorrupt
 			}
-			if chunkLen != magicBodyLen {
+			if chunkLen < magicBodyLen || chunkLen > maxStreamIDLen {
 				return errIdentifierLen(chunkLen)
 			}
 			payload, err := cr.readChunkPayload(chunkLen)
 			if err != nil {
 				return err
 			}
-			if string(payload[:len(magicBody)]) != magicBody {
-				return ErrUnsupported
-			}
-			newBs, err := streamBlockSizeFromHeaderByte(payload[magicBodyLen-1])
+			id, err := parseMinLZStreamID(payload)
 			if err != nil {
 				return err
 			}
+			newBs := id.maxBlock
 			maxBlock = newBs
-			cr.simd = payload[magicBodyLen-1]&streamFlagSIMD != 0
-			if _, err := sidecarDst.Write(makeHeader(newBs, cr.simd)); err != nil {
+			cr.simd = id.simd
+			if _, err := sidecarDst.Write(makeHeader(newBs, cr.simd, false)); err != nil {
 				return err
 			}
 			if newStreamDst != nil {
-				if _, err := newStreamDst.Write(makeHeader(newBs, cr.simd)); err != nil {
+				if _, err := newStreamDst.Write(makeHeader(newBs, cr.simd, false)); err != nil {
 					return err
 				}
 				newStreamWritten += int64(magicChunk1Len())

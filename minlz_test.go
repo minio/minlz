@@ -1138,7 +1138,7 @@ func TestReaderSnappyUncompressedDataOK(t *testing.T) {
 }
 
 func TestReaderMinLZUncompressedDataOK(t *testing.T) {
-	r := NewReader(strings.NewReader(string(makeHeader(4096, false))+
+	r := NewReader(strings.NewReader(string(makeHeader(4096, false, false))+
 		"\x01\x08\x00\x00"+ // Uncompressed chunk, 8 bytes long (including 4 byte checksum).
 		"\x68\x10\xe6\xb6"+ // Checksum.
 		"\x61\x62\x63\x64"+ // Uncompressed payload: "abcd".
@@ -1154,7 +1154,7 @@ func TestReaderMinLZUncompressedDataOK(t *testing.T) {
 }
 
 func TestReaderUncompressedDataNoPayload(t *testing.T) {
-	r := NewReader(strings.NewReader(string(makeHeader(4096, false)) +
+	r := NewReader(strings.NewReader(string(makeHeader(4096, false, false)) +
 		"\x01\x04\x00\x00" + // Uncompressed chunk, 4 bytes long.
 		"", // No payload; corrupt input.
 	))
@@ -1199,7 +1199,7 @@ func TestReaderUncompressedDataTooLong(t *testing.T) {
 	// The maximum legal chunk length... is 8MB + 4 bytes checksum.
 	n := maxBlockSize + checksumSize
 	n32 := uint32(n)
-	r := NewReader(strings.NewReader(string(makeHeader(maxBlockSize, false)) +
+	r := NewReader(strings.NewReader(string(makeHeader(maxBlockSize, false, false)) +
 		// Uncompressed chunk, n bytes long.
 		string([]byte{chunkTypeUncompressedData, uint8(n32), uint8(n32 >> 8), uint8(n32 >> 16)}) +
 		strings.Repeat("\x00", n),
@@ -1212,7 +1212,7 @@ func TestReaderUncompressedDataTooLong(t *testing.T) {
 	// test first invalid.
 	n++
 	n32 = uint32(n)
-	r = NewReader(strings.NewReader(string(makeHeader(maxBlockSize, false)) +
+	r = NewReader(strings.NewReader(string(makeHeader(maxBlockSize, false, false)) +
 		// Uncompressed chunk, n bytes long.
 		string([]byte{chunkTypeUncompressedData, uint8(n32), uint8(n32 >> 8), uint8(n32 >> 16)}) +
 		strings.Repeat("\x00", n),
@@ -1223,7 +1223,7 @@ func TestReaderUncompressedDataTooLong(t *testing.T) {
 
 	n = 1<<20 + 1 + checksumSize
 	n32 = uint32(n)
-	r = NewReader(strings.NewReader(string(makeHeader(1<<20, false)) +
+	r = NewReader(strings.NewReader(string(makeHeader(1<<20, false, false)) +
 		// Uncompressed chunk, n bytes long.
 		string([]byte{chunkTypeUncompressedData, uint8(n32), uint8(n32 >> 8), uint8(n32 >> 16)}) +
 		strings.Repeat("\x00", n),
@@ -1256,14 +1256,14 @@ func TestReaderSIMDChunks(t *testing.T) {
 	sum := binary.LittleEndian.AppendUint32(nil, crc(data))
 	eof := string(append([]byte{chunkTypeEOF, 2, 0, 0}, binary.AppendUvarint(nil, uint64(len(data)))...))
 	simdChunk := chunk(chunkTypeMinLZSIMD, hash, simd)
-	hdr := string(makeHeader(64<<10, true))
-	noFlag := string(makeHeader(64<<10, false))
+	hdr := string(makeHeader(64<<10, true, false))
+	noFlag := string(makeHeader(64<<10, false, false))
 	bit7 := func(id string) string {
 		return id[:len(id)-1] + string([]byte{id[len(id)-1] | 1<<7})
 	}
-	// longID is id with bit 7 set and one more byte.
-	longID := func(id string) string {
-		return "\xff\x07\x00\x00" + magicBody + string([]byte{id[len(id)-1] | 1<<7, 1})
+	// longID is id with the bytes ext after its stream info byte.
+	longID := func(id string, ext ...byte) string {
+		return string([]byte{ChunkTypeStreamIdentifier, byte(magicBodyLen + len(ext)), 0, 0}) + id[4:] + string(ext)
 	}
 	minLZChunk := chunk(chunkTypeMinLZCompressedData, sum, minLZ)
 	_, h := binary.Uvarint(minLZ[1:])
@@ -1284,16 +1284,23 @@ func TestReaderSIMDChunks(t *testing.T) {
 		{"bad-hash", hdr + chunk(chunkTypeMinLZSIMD, badHash, simd) + eof, false, ErrCRC},
 		{"truncated", hdr + simdChunk[:len(simdChunk)-10], false, nil},
 		{"short", hdr + "\x10\x04\x00\x00" + string(hash[:4]) + eof, false, nil},
-		{"too-large", string(makeHeader(4<<10, true)) + simdChunk + eof, false, ErrTooLarge},
-		{"too-large-minlz", string(makeHeader(maxBlockSize, false)) + chunk(chunkTypeMinLZCompressedData, sum, tooLarge) + eof, false, ErrTooLarge},
+		{"too-large", string(makeHeader(4<<10, true, false)) + simdChunk + eof, false, ErrTooLarge},
+		{"too-large-minlz", string(makeHeader(maxBlockSize, false, false)) + chunk(chunkTypeMinLZCompressedData, sum, tooLarge) + eof, false, ErrTooLarge},
 		// One byte longer than the largest chunk of the block size; chunk drops the first byte.
-		{"long-chunk", string(makeHeader(4<<10, true)) + chunk(chunkTypeMinLZSIMD, nil, make([]byte, 1+MaxEncodedLen(4<<10)+checksumSize+1)) + eof, false, ErrCorrupt},
-		// Bit 7 and longer identifiers are reserved for a later version, so they are unsupported, not corrupt.
-		{"bit-7", bit7(noFlag) + minLZChunk + eof, false, ErrUnsupported},
-		{"bit-7-simd", bit7(hdr) + simdChunk + eof, false, ErrUnsupported},
-		{"long-identifier", longID(noFlag) + minLZChunk + eof, false, ErrUnsupported},
-		{"long-identifier-simd", longID(hdr) + simdChunk + eof, false, ErrUnsupported},
-		{"long-identifier-concatenated", hdr + simdChunk + eof + longID(noFlag) + minLZChunk + eof, false, ErrUnsupported},
+		{"long-chunk", string(makeHeader(4<<10, true, false)) + chunk(chunkTypeMinLZSIMD, nil, make([]byte, 1+MaxEncodedLen(4<<10)+checksumSize+1)) + eof, false, ErrCorrupt},
+		// Flags of extension bytes that this version doesn't know are unsupported, not corrupt (SPEC.md 4.1.2).
+		{"unknown-flag", longID(bit7(noFlag), 2) + minLZChunk + eof, false, ErrUnsupported},
+		{"unknown-flag-simd", longID(bit7(hdr), 1<<6) + simdChunk + eof, false, ErrUnsupported},
+		{"unknown-flag-concatenated", hdr + simdChunk + eof + longID(bit7(noFlag), 2) + minLZChunk + eof, false, ErrUnsupported},
+		{"second-extension", longID(bit7(noFlag), 1<<7, 1) + minLZChunk + eof, false, ErrUnsupported},
+		{"too-long-identifier", longID(noFlag, make([]byte, maxStreamIDLen-magicBodyLen+1)...) + minLZChunk + eof, false, ErrUnsupported},
+		// Extension bytes must match bit 7 and the length, and the last one must set a flag.
+		{"bit-7", bit7(noFlag) + minLZChunk + eof, false, ErrCorrupt},
+		{"bit-7-simd", bit7(hdr) + simdChunk + eof, false, ErrCorrupt},
+		{"extension-missing", longID(bit7(noFlag), 1<<7|streamFlagDict) + minLZChunk + eof, false, ErrCorrupt},
+		{"extension-without-flag", longID(bit7(noFlag), 0) + minLZChunk + eof, false, ErrCorrupt},
+		{"long-identifier", longID(noFlag, 0) + minLZChunk + eof, false, ErrCorrupt},
+		{"long-identifier-concatenated", hdr + simdChunk + eof + longID(bit7(hdr), 1, 0) + simdChunk + eof, false, ErrCorrupt},
 		{"short-identifier", "\xff\x05\x00\x00" + magicBody + minLZChunk + eof, false, ErrCorrupt},
 		{"short-identifier-concatenated", hdr + simdChunk + eof + "\xff\x05\x00\x00" + magicBody + minLZChunk + eof, false, ErrCorrupt},
 	}
@@ -1436,7 +1443,7 @@ func TestReaderBlockTypeMismatch(t *testing.T) {
 	type readerOnly struct{ io.Reader }
 	for _, m := range blockTypeMismatches(t, data) {
 		// The first block is valid, so the readers get past it.
-		first := append(makeHeader(64<<10, true), m.good...)
+		first := append(makeHeader(64<<10, true, false), m.good...)
 		good := append(append(bytes.Clone(first), m.good...), eof...)
 		bad := append(append(bytes.Clone(first), m.bad...), eof...)
 		index, err := IndexStream(bytes.NewReader(good))

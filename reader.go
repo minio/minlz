@@ -583,35 +583,9 @@ func (r *Reader) Read(p []byte) (int, error) {
 			continue
 		case ChunkTypeStreamIdentifier:
 			// Section 4.1. Stream identifier (chunk type 0xff).
-			if chunkLen != magicBodyLen {
-				r.err = errIdentifierLen(chunkLen)
+			if !r.readStreamID(chunkLen) {
 				return 0, r.err
 			}
-			if !r.readFull(r.tmp[:magicBodyLen], false) {
-				return 0, r.err
-			}
-			r.blockStart += int64(r.j)
-			r.i, r.j = 0, 0
-			r.streamStart, r.jumpBlock = r.blockStart, 0
-			if string(r.tmp[:len(magicBody)]) == magicBody {
-				if !r.minLzHeader(r.tmp[:magicBodyLen]) {
-					return 0, r.err
-				}
-				continue
-			}
-
-			if !r.allowFallback {
-				r.err = ErrUnsupported
-				return 0, r.err
-			}
-			r.maxBlock = r.maxBlockOrg
-			r.maxBufSize = MaxEncodedLen(r.maxBlock) + checksumSize
-			r.simd = false
-			if string(r.tmp[:magicBodyLen]) != magicBodyS2 && string(r.tmp[:magicBodyLen]) != magicBodySnappy {
-				r.err = ErrUnsupported
-				return 0, r.err
-			}
-			r.snappyFrame = string(r.tmp[:magicBodyLen]) == magicBodySnappy
 			continue
 		}
 
@@ -1099,38 +1073,9 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 			continue
 		case ChunkTypeStreamIdentifier:
 			// Section 4.1. Stream identifier (chunk type 0xff).
-			if chunkLen != magicBodyLen {
-				r.err = errIdentifierLen(chunkLen)
+			if !r.readStreamID(chunkLen) {
 				return 0, r.err
 			}
-			if !r.readFull(r.tmp[:magicBodyLen], false) {
-				return 0, r.err
-			}
-			r.blockStart += int64(r.j)
-			r.i, r.j = 0, 0
-			r.streamStart, r.jumpBlock = r.blockStart, 0
-			if string(r.tmp[:len(magicBody)]) == magicBody {
-				if !r.minLzHeader(r.tmp[:magicBodyLen]) {
-					return 0, r.err
-				}
-				continue
-			}
-			if !r.allowFallback {
-				if debug {
-					fmt.Println("!fallback")
-				}
-				r.err = ErrUnsupported
-				return 0, r.err
-			}
-			r.maxBlock = r.maxBlockOrg
-			r.maxBufSize = MaxEncodedLen(r.maxBlock) + checksumSize
-			r.simd = false
-
-			if string(r.tmp[:magicBodyLen]) != magicBodyS2 && string(r.tmp[:magicBodyLen]) != magicBodySnappy {
-				r.err = ErrUnsupported
-				return 0, r.err
-			}
-			r.snappyFrame = string(r.tmp[:magicBodyLen]) == magicBodySnappy
 			continue
 		}
 
@@ -1152,22 +1097,52 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 	return 0, r.err
 }
 
-func (r *Reader) minLzHeader(hdr []byte) (ok bool) {
-	if len(hdr) < magicBodyLen {
-		r.err = ErrCorrupt
+// readStreamID reads the body of a stream identifier chunk of n bytes, which starts a stream.
+func (r *Reader) readStreamID(n int) bool {
+	if n < magicBodyLen || n > len(r.tmp) {
+		r.err = errIdentifierLen(n)
 		return false
 	}
-	if hdr[magicBodyLen-1]&streamFlagReserved != 0 {
+	if !r.readFull(r.tmp[:n], false) {
+		return false
+	}
+	r.blockStart += int64(r.j)
+	r.i, r.j = 0, 0
+	r.streamStart, r.jumpBlock = r.blockStart, 0
+	body := r.tmp[:n]
+	if string(body[:len(magicBody)]) == magicBody {
+		return r.minLzHeader(body)
+	}
+	if n != magicBodyLen {
+		r.err = errIdentifierLen(n)
+		return false
+	}
+	if !r.allowFallback {
 		r.err = ErrUnsupported
 		return false
 	}
-	r.simd = hdr[magicBodyLen-1]&streamFlagSIMD != 0
-	n := hdr[magicBodyLen-1]&15 + 10
-	if n > maxBlockLog {
-		r.err = ErrCorrupt
+	r.maxBlock = r.maxBlockOrg
+	r.maxBufSize = MaxEncodedLen(r.maxBlock) + checksumSize
+	r.simd = false
+	if string(body) != magicBodyS2 && string(body) != magicBodySnappy {
+		r.err = ErrUnsupported
 		return false
 	}
-	r.maxBlock = 1 << n
+	r.snappyFrame = string(body) == magicBodySnappy
+	return true
+}
+
+func (r *Reader) minLzHeader(hdr []byte) (ok bool) {
+	id, err := parseStreamID(hdr)
+	if err == nil && id.dict {
+		err = ErrUnsupported
+	}
+	if err != nil {
+		r.err = err
+		return false
+	}
+	r.simd = id.simd
+	r.maxBlock = id.maxBlock
 	r.maxBufSize = MaxEncodedLen(r.maxBlock) + checksumSize
 	if r.maxBlock > r.maxBlockOrg {
 		r.err = ErrTooLarge
@@ -1180,7 +1155,7 @@ func (r *Reader) minLzHeader(hdr []byte) (ok bool) {
 		return false
 	}
 	if len(r.decoded) < r.maxBlock {
-		r.decoded = make([]byte, 0, n)
+		r.decoded = nil
 	}
 	r.snappyFrame = false
 	r.wantEOF = true
@@ -1496,35 +1471,9 @@ func (r *Reader) Skip(n int64) error {
 			continue
 		case ChunkTypeStreamIdentifier:
 			// Section 4.1. Stream identifier (chunk type 0xff).
-			if chunkLen != magicBodyLen {
-				r.err = errIdentifierLen(chunkLen)
+			if !r.readStreamID(chunkLen) {
 				return r.err
 			}
-			if !r.readFull(r.tmp[:magicBodyLen], false) {
-				return r.err
-			}
-			r.blockStart += int64(r.j)
-			r.i, r.j = 0, 0
-			r.streamStart, r.jumpBlock = r.blockStart, 0
-			if string(r.tmp[:len(magicBody)]) == magicBody {
-				if !r.minLzHeader(r.tmp[:magicBodyLen]) {
-					return r.err
-				}
-				continue
-			}
-			if !r.allowFallback {
-				r.err = ErrUnsupported
-				return r.err
-			}
-			r.maxBlock = r.maxBlockOrg
-			r.maxBufSize = MaxEncodedLen(r.maxBlock) + checksumSize
-			r.simd = false
-			if string(r.tmp[:magicBodyLen]) != magicBodyS2 && string(r.tmp[:magicBodyLen]) != magicBodySnappy {
-				r.err = ErrUnsupported
-				return r.err
-			}
-			r.snappyFrame = string(r.tmp[:magicBodyLen]) == magicBodySnappy
-
 			continue
 		}
 

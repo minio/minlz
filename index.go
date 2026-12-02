@@ -564,12 +564,14 @@ func IndexStream(r io.Reader) ([]byte, error) {
 			continue
 		case ChunkTypeStreamIdentifier:
 			// Section 4.1. Stream identifier (chunk type 0xff).
-			if chunkLen != magicBodyLen {
+			if chunkLen < magicBodyLen || chunkLen > maxStreamIDLen {
 				return nil, errIdentifierLen(chunkLen)
 			}
-
 			maxBlock, simd = maxBlockSize, false
 			if string(buf[:len(magicBody)]) != magicBody {
+				if chunkLen != magicBodyLen {
+					return nil, errIdentifierLen(chunkLen)
+				}
 				if string(buf[:len(magicBodyS2)]) != magicBodyS2 {
 					if string(buf[:magicBodyLen]) != magicBodySnappy {
 						return nil, ErrCorrupt
@@ -577,10 +579,11 @@ func IndexStream(r io.Reader) ([]byte, error) {
 				}
 				continue
 			}
-			if maxBlock, err = streamBlockSizeFromHeaderByte(buf[magicBodyLen-1]); err != nil {
+			id, err := parseMinLZStreamID(buf[:chunkLen])
+			if err != nil {
 				return nil, err
 			}
-			simd = buf[magicBodyLen-1]&streamFlagSIMD != 0
+			maxBlock, simd = id.maxBlock, id.simd
 			continue
 		case chunkTypeEOF:
 			continue

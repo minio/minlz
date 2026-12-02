@@ -244,24 +244,22 @@ func (s *SidecarSearcher) Search(pattern []byte, fn func(SearchResult) error) er
 		return ErrSidecarInvalid
 	}
 	chunkLen := int(s.tmp[1]) | int(s.tmp[2])<<8 | int(s.tmp[3])<<16
-	if chunkLen > magicBodyLen {
+	if chunkLen > maxStreamIDLen {
 		return ErrUnsupported
 	}
-	if chunkLen != magicBodyLen {
+	if chunkLen < magicBodyLen {
 		return ErrSidecarInvalid
 	}
-	var body [magicBodyLen]byte
-	if _, err := s.readFull(body[:]); err != nil {
+	var body [maxStreamIDLen]byte
+	if _, err := s.readFull(body[:chunkLen]); err != nil {
 		return err
 	}
-	if string(body[:len(magicBody)]) != magicBody {
-		return ErrUnsupported
-	}
-	mb, err := streamBlockSizeFromHeaderByte(body[magicBodyLen-1])
+	id, err := parseMinLZStreamID(body[:chunkLen])
 	if err != nil {
 		return err
 	}
-	s.simd = body[magicBodyLen-1]&streamFlagSIMD != 0
+	mb := id.maxBlock
+	s.simd = id.simd
 	s.sideMaxBlk = mb
 	// Effective cap = min(configured ceiling, this stream's declared max).
 	s.maxBlock = min(s.maxBlockCfg, mb)
@@ -607,24 +605,22 @@ func (s *SidecarSearcher) Search(pattern []byte, fn func(SearchResult) error) er
 				return err
 			}
 			s.countLastSkipped()
-			if cl > magicBodyLen {
+			if cl > maxStreamIDLen {
 				return ErrUnsupported
 			}
-			if cl != magicBodyLen {
+			if cl < magicBodyLen {
 				return ErrSidecarInvalid
 			}
-			var body [magicBodyLen]byte
-			if _, err := s.readFull(body[:]); err != nil {
+			var body [maxStreamIDLen]byte
+			if _, err := s.readFull(body[:cl]); err != nil {
 				return err
 			}
-			if string(body[:len(magicBody)]) != magicBody {
-				return ErrUnsupported
-			}
-			mb, err := streamBlockSizeFromHeaderByte(body[magicBodyLen-1])
+			id, err := parseMinLZStreamID(body[:cl])
 			if err != nil {
 				return err
 			}
-			s.simd = body[magicBodyLen-1]&streamFlagSIMD != 0
+			mb := id.maxBlock
+			s.simd = id.simd
 			s.sideMaxBlk = mb
 			s.maxBlock = min(s.maxBlockCfg, mb)
 			// New stream — offsets/context don't cross stream boundaries.
