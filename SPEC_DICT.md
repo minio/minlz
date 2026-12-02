@@ -441,6 +441,9 @@ A 0x22 chunk that resolves to no dictionary is reported as a missing dictionary 
 
 These notes are not part of the format.
 
+* A dictionary of content alone can be stored as its ID, a flags byte of 0, and the content as a MinLZ block with decoded size 0:
+  `00 00` followed by the content, or the single byte 0 for an empty content.
+  Implementations that store it this way give the same content the same ID (1.1).
 * A decoder can keep the content at the start of its output buffer, and decode each block after it.
   The content is never written by blocks, so it is copied there once.
 * The bytes of the phrase book can be used in place. One pass over the lengths gives each entry's position.
@@ -452,7 +455,9 @@ These notes are not part of the format.
   the decoder adds up the lengths of the chunk's entries, or checks each operation.
   Whether the chunk output at least one byte per operation is known after it runs.
 * The trick of [SPEC_SIMD.md](SPEC_SIMD.md) B.6 for the delta references of the first operation, a 0 at position 0,
-  only works with an empty content (2.1).
+  only works with an empty content (2.1). Entry operations that output nothing can come before the first output byte,
+  so a decoder that stores past an operation's output, such as 64 bytes of an entry, must keep that 0:
+  run the operations at position 0 exactly, or write the 0 again.
 * A type 4 block without entry operations, whose own token tables have no codes for entry tokens, can be written as type 2
   with the same chunk data. Only the block type and the form of its own token tables change ([SPEC_SIMD.md](SPEC_SIMD.md) 4.2).
   It can still select the same dictionary token tables, also ones with codes for entry tokens (2.3).
