@@ -48,6 +48,7 @@ const (
 )
 
 // simdTable is a table with its code lengths and its serialized form.
+// A dictionary table has the mode that selects it, and no serialized form.
 type simdTable struct {
 	t    pivco.Table
 	lens [256]uint8
@@ -961,6 +962,12 @@ func (e *simdEncoder) put(recs []byte, k int, v []byte) []byte {
 		if e.have[k] {
 			try(&e.cur[k], 0)
 		}
+		// Dictionary tables cost no table bytes, as decoders build them once (SPEC_DICT.md 2.3).
+		if e.dict != nil && e.dict.tabs != nil {
+			for i := range e.dict.tabs.n[k] {
+				try(&e.dict.tabs.tab[k][i], 0)
+			}
+		}
 		if e.fastCode == 0 || best == nil {
 			// No prefix code codes v in fewer bits than its entropy, so new tables that can't win with that aren't built.
 			// The entropy is at most simdMaxEntropy per value, so it is only computed when it can stop a table.
@@ -983,8 +990,9 @@ func (e *simdEncoder) put(recs []byte, k int, v []byte) []byte {
 		mode, n := simdCurrent, 0
 		if best != &e.cur[k] {
 			mode, n = best.mode, best.n
-			// Tables are only built when used.
-			if best.t.SetLengths(&best.lens) != nil {
+			// Tables are only built when used. Dictionary tables have no table bytes:
+			// they are built and shared, and never become current.
+			if n > 0 && best.t.SetLengths(&best.lens) != nil {
 				panic("invalid table")
 			}
 		}
@@ -1001,7 +1009,7 @@ func (e *simdEncoder) put(recs []byte, k int, v []byte) []byte {
 			if e.pv.Encode(out[hdr:], v, &best.t) == nil {
 				recs = binary.AppendUvarint(recs, uint64(size)<<3|uint64(mode))
 				e.out = e.out[:len(e.out)+size]
-				if mode != simdCurrent {
+				if n > 0 {
 					recs = append(recs, best.b[:n]...)
 					e.cur[k], e.have[k] = *best, true
 				}

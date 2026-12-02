@@ -15,7 +15,7 @@
 package minlz
 
 // dictTables are the dictionary tables (SPEC_DICT.md 1.3), built once, so blocks select them by pointer.
-// Stream k has n[k] tables, in tab[k]. Only t and lens of a table are set.
+// Stream k has n[k] tables, in tab[k]. A table has t, lens, and as its mode the mode of the entries that select it (2.3).
 type dictTables struct {
 	n   [simdLits + 1]int
 	tab [simdLits + 1][4]simdTable
@@ -49,6 +49,8 @@ func parseDictTables(b []byte) (*dictTables, error) {
 			if !ok || tab.t.SetLengths(&tab.lens) != nil {
 				return nil, ErrCorrupt
 			}
+			// Literal records select with modes 5-7, as their mode 4 is the delta layout.
+			tab.mode = 4 + i + k/simdLits
 			b = b[1+n:]
 		}
 	}

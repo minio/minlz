@@ -1031,3 +1031,57 @@ func TestDictEncodeSIMD(t *testing.T) {
 		t.Error("content and block above MaxBlockSize:", err)
 	}
 }
+
+// TestDictEncodeSIMDTables encodes blocks of text with dictionary tables, which cost them no table bytes,
+// and a literal table made for the text.
+func TestDictEncodeSIMDTables(t *testing.T) {
+	text, err := os.ReadFile("testdata/Mark.Twain-Tom.Sawyer.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tabs := testFullTables()
+	h := make([]uint64, 256)
+	for _, c := range text {
+		h[c]++
+	}
+	for i := range h {
+		h[i]++
+	}
+	var lens [256]uint8
+	pivco.BuildLengths(h, &lens)
+	tabs[simdLits][2] = testDictTab{simdCodeLens, lens[:]}
+	withTabs, _ := testSIMDDict(t, text[:1000], 10, tabs, nil)
+	without, _ := testSIMDDict(t, text[:1000], 10, nil, nil)
+	for _, level := range simdLevels {
+		var modes [simdLits + 1][8]int
+		var flags [2]int
+		var size, plain int
+		for i := 2000; i+1500 <= len(text); i += 1500 {
+			src := text[i : i+1500]
+			block, err := withTabs.encodeSIMD(nil, src, level)
+			if err != nil {
+				t.Fatal(err)
+			}
+			simdTestStats(t, block, &modes, &flags)
+			b, err := without.encodeSIMD(nil, src, level)
+			if err != nil {
+				t.Fatal(err)
+			}
+			size, plain = size+len(block), plain+len(b)
+			simdTiers(t, func(t *testing.T) {
+				if got, err := withTabs.Decode(nil, block); err != nil || !bytes.Equal(got, src) {
+					t.Fatalf("level %d at %d: %v", level, i, err)
+				}
+			})
+			testDictReference(t, withTabs, block, src)
+		}
+		// The literal table of the dictionary codes the plain literals. Delta literals of text don't fit it.
+		if modes[simdLits][7] == 0 && level&LevelSIMDDelta == 0 {
+			t.Errorf("level %d: literal modes %v", level, modes[simdLits])
+		}
+		// A dictionary table may be a little larger than a table of the block's own, which costs decode time.
+		if size > plain+plain/100 {
+			t.Errorf("level %d: %d bytes, %d without tables", level, size, plain)
+		}
+	}
+}
