@@ -1342,8 +1342,7 @@ func TestReaderSIMDChunks(t *testing.T) {
 	}
 	for _, tt := range tests {
 		for _, r := range readers {
-			// IndexStream doesn't check the identifier's block size or reserved bit, for any chunk type.
-			if tt.name == "bad-hash" && !r.hash || r.name == "IndexStream" && (tt.name == "too-large" || strings.HasPrefix(tt.name, "bit-7")) {
+			if tt.name == "bad-hash" && !r.hash {
 				continue
 			}
 			err := r.fn(tt.stream)

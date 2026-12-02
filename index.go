@@ -472,6 +472,7 @@ func IndexStream(r io.Reader) ([]byte, error) {
 	var i Index
 	var buf [MaxUserChunkSize]byte
 	var readHeader, simd bool
+	maxBlock := maxBlockSize
 	for {
 		_, err := io.ReadFull(r, buf[:4])
 		if err != nil {
@@ -510,13 +511,13 @@ func IndexStream(r io.Reader) ([]byte, error) {
 				if !simd {
 					return nil, ErrCorrupt
 				}
-				dLen, _, err = simdChunkHeader(buf[:chunkLen], maxBlockSize)
+				dLen, _, err = simdChunkHeader(buf[:chunkLen], maxBlock)
 			} else if chunkType == chunkTypeLegacyCompressedData {
 				// Skip checksum.
 				dLen, err = DecodedLen(buf[checksumSize:chunkLen])
 			} else {
 				dLen, _, err = minLZChunkLen(buf[checksumSize:chunkLen])
-				if err == nil && dLen > maxBlockSize {
+				if err == nil && dLen > maxBlock {
 					err = ErrTooLarge
 				}
 			}
@@ -542,8 +543,11 @@ func IndexStream(r io.Reader) ([]byte, error) {
 			continue
 		case chunkTypeUncompressedData:
 			n2 := chunkLen - checksumSize
-			if n2 < 0 || n2 > maxBlockSize {
+			if n2 < 0 {
 				return nil, ErrCorrupt
+			}
+			if n2 > maxBlock {
+				return nil, ErrTooLarge
 			}
 			if n2 == 0 {
 				continue
@@ -564,14 +568,19 @@ func IndexStream(r io.Reader) ([]byte, error) {
 				return nil, errIdentifierLen(chunkLen)
 			}
 
+			maxBlock, simd = maxBlockSize, false
 			if string(buf[:len(magicBody)]) != magicBody {
 				if string(buf[:len(magicBodyS2)]) != magicBodyS2 {
 					if string(buf[:magicBodyLen]) != magicBodySnappy {
 						return nil, ErrCorrupt
 					}
 				}
+				continue
 			}
-			simd = string(buf[:len(magicBody)]) == magicBody && buf[magicBodyLen-1]&streamFlagSIMD != 0
+			if maxBlock, err = streamBlockSizeFromHeaderByte(buf[magicBodyLen-1]); err != nil {
+				return nil, err
+			}
+			simd = buf[magicBodyLen-1]&streamFlagSIMD != 0
 			continue
 		case chunkTypeEOF:
 			continue
