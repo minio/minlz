@@ -1397,7 +1397,7 @@ func TestDictEncodePhrases(t *testing.T) {
 							}
 						}
 						// Setup B, which encodes unlike the others, in Go and assembly alike.
-						if (level == LevelFastest || level == LevelBalanced || l == LevelBalancedSIMD) && n <= dictBLimit {
+						if (level == LevelFastest || level == LevelBalanced || fastSIMD) && n <= dictBLimit {
 							dictSetup = dictSetupB
 							b, err := d.Encode(nil, src, level)
 							if err != nil {
@@ -2567,11 +2567,10 @@ func TestDictEncodeSIMDTables(t *testing.T) {
 }
 
 // TestDictEncodeSIMDPhrases encodes blocks at the SIMD levels with phrase books, in dictionaries of content of 0,
-// 64 KiB and 128 KiB, with and without a repeat position and dictionary tables. A block without entries is of type 2
-// (SPEC_DICT.md Appendix B), and a phrase book whose entries the blocks don't hold changes no block where the level
-// takes entries with the tables it has without them: always but at Fastest and Balanced for 64 KiB of content and
-// block or less, outside setup B. A block whose first chunk has no entries has the token tables of type 4 in it too.
-// The assembly parsers encode as the Go ones.
+// 20 KiB, 64 KiB and 128 KiB, with and without a repeat position and dictionary tables. A block without entries is
+// of type 2 (SPEC_DICT.md Appendix B), and a phrase book whose entries the blocks don't hold changes no block:
+// the levels take entries with the tables they have without them. A block whose first chunk has no entries
+// has the token tables of type 4 in it too. The assembly parsers encode as the Go ones.
 func TestDictEncodeSIMDPhrases(t *testing.T) {
 	recs := testDictRecords(2, MaxBlockSize)
 	content := testDictRecords(1, MaxDictContentSize)
@@ -2581,11 +2580,13 @@ func TestDictEncodeSIMDPhrases(t *testing.T) {
 	for i, e := range entries {
 		foreign[i] = strings.ToUpper(e) + "\x01"
 	}
-	sizes := []int{100, 4 << 10, 64 << 10}
+	// Setup B, the classes of up to 64 KiB of content and block (with content of 20 KiB, from 32 KiB without),
+	// and those of larger blocks.
+	sizes := []int{100, 4 << 10, 32 << 10, 64 << 10}
 	if !testing.Short() && !race.Enabled {
 		sizes = append(sizes, 1<<20)
 	}
-	for _, cl := range []int{0, 64 << 10, MaxDictContentSize} {
+	for _, cl := range []int{0, 20 << 10, 64 << 10, MaxDictContentSize} {
 		for _, rep := range []int{-1, cl / 2} {
 			for _, tabs := range []*[simdLits + 1][]testDictTab{nil, testFullTables()} {
 				if rep >= cl {
@@ -2618,12 +2619,6 @@ func TestDictEncodeSIMDPhrases(t *testing.T) {
 						got, err := other.Encode(nil, src, level)
 						if err != nil {
 							t.Fatal(name, err)
-						}
-						l := level &^ LevelSIMDDelta
-						if l == LevelFastestSIMD || l == LevelBalancedSIMD {
-							if cl+n <= 64<<10 && (cl == 0 || dictSetupFor(level, n) != dictSetupB) {
-								continue
-							}
 						}
 						if want, _ := plain.Encode(nil, src, level); !bytes.Equal(got, want) {
 							t.Errorf("%s %d bytes with a phrase book of no use, %d without", name, len(got), len(want))
@@ -3091,7 +3086,7 @@ func TestDictPhraseSizes(t *testing.T) {
 }
 
 // testDictBLevels are the levels with setup B.
-var testDictBLevels = []int{LevelSuperFast, LevelFastest, LevelBalanced, LevelBalancedSIMD}
+var testDictBLevels = []int{LevelSuperFast, LevelFastest, LevelBalanced, LevelFastestSIMD, LevelBalancedSIMD}
 
 // testDictBBlocks returns what the Go encoder of setup B, and the encoder that Dict.Encode takes, in assembly where
 // there is any, write after the block header for src after the content of d at a MinLZ level.
@@ -3168,7 +3163,7 @@ func TestDictEncodeSetupB(t *testing.T) {
 							if b2, _ := d.Encode(nil, src, level); !bytes.Equal(b, b2) {
 								t.Fatal(name, "the block changed")
 							}
-							if level == LevelBalancedSIMD {
+							if isSIMDLevel(level) {
 								simdEncAsm = false
 								g, _ := d.Encode(nil, src, level)
 								simdEncAsm = hasAsm

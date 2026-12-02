@@ -518,7 +518,7 @@ func simdAsmTable[T any](p *sync.Pool) *T {
 }
 
 // runAsm runs assembly parser k on src from e.pos, with its table tab, which holds the positions before e.pos.
-// With e.buckets, the parsers of simdAsmBlock and simdAsmBetter take entries of the phrase book.
+// With e.buckets, the parsers of Fastest and Balanced take entries of the phrase book.
 func (e *simdEncoder) runAsm(src []byte, k int, tab []byte) {
 	race.ReadSlice(src)
 	race.WriteSlice(tab)
@@ -545,9 +545,17 @@ func (e *simdEncoder) runAsm(src []byte, k int, tab []byte) {
 		case simdAsmFast64K:
 			r = encodeFastBlockSIMDAsm64K(&e.simdStreams, src, (*[16 << 10]byte)(tab))
 		case simdAsmBlock64K:
-			r = encodeBlockSIMDAsm64K(&e.simdStreams, src, (*[32 << 10]byte)(tab))
+			if pb != nil {
+				r = encodeBlockSIMDPhrasesAsm64K(&e.simdStreams, src, (*[32 << 10]byte)(tab), pb.b, pb.buf)
+			} else {
+				r = encodeBlockSIMDAsm64K(&e.simdStreams, src, (*[32 << 10]byte)(tab))
+			}
 		case simdAsmBetter64K:
-			r = encodeBetterBlockSIMDAsm64K(&e.simdStreams, src, (*[144 << 10]byte)(tab), maxOff[0], maxOff[1])
+			if pb != nil {
+				r = encodeBetterBlockSIMDPhrasesAsm64K(&e.simdStreams, src, (*[144 << 10]byte)(tab), maxOff[0], maxOff[1], pb.b, pb.buf)
+			} else {
+				r = encodeBetterBlockSIMDAsm64K(&e.simdStreams, src, (*[144 << 10]byte)(tab), maxOff[0], maxOff[1])
+			}
 		}
 		if simdAsmHook != nil {
 			simdAsmHook(e, r)
@@ -580,10 +588,10 @@ func (e *simdEncoder) asmBook() *phraseBuckets {
 	return pb
 }
 
-// runAsmB runs the assembly parser of setup B of LevelBalancedSIMD of size class c on src from e.pos,
-// as runAsm does, with the tables t of the block, and dt and dts of the content.
+// runAsmB runs the assembly parser of setup B of LevelFastestSIMD or LevelBalancedSIMD, k simdAsmBlock or simdAsmBetter,
+// of size class c on src from e.pos, as runAsm does, with the tables t of the block, and dt and dts of the content.
 // With e.buckets, it takes entries of the phrase book.
-func (e *simdEncoder) runAsmB(src []byte, c int, t, dt, dts []uint32) {
+func (e *simdEncoder) runAsmB(src []byte, k, c int, t, dt, dts []uint32) {
 	race.ReadSlice(src)
 	race.WriteSlice(t)
 	race.ReadSlice(dt)
@@ -594,6 +602,22 @@ func (e *simdEncoder) runAsmB(src []byte, c int, t, dt, dts []uint32) {
 	for {
 		var r int
 		switch {
+		case k == simdAsmBlock && pb != nil && c == 0:
+			r = encodeBlockSIMDDictBPhrasesAsm1K(&e.simdStreams, src, (*[1 << 9]uint32)(t), dt, pb.b, pb.buf)
+		case k == simdAsmBlock && pb != nil && c == 1:
+			r = encodeBlockSIMDDictBPhrasesAsm4K(&e.simdStreams, src, (*[1 << 10]uint32)(t), dt, pb.b, pb.buf)
+		case k == simdAsmBlock && pb != nil && c == 2:
+			r = encodeBlockSIMDDictBPhrasesAsm16K(&e.simdStreams, src, (*[1 << 12]uint32)(t), dt, pb.b, pb.buf)
+		case k == simdAsmBlock && pb != nil:
+			r = encodeBlockSIMDDictBPhrasesAsm64K(&e.simdStreams, src, (*[1 << 13]uint32)(t), dt, pb.b, pb.buf)
+		case k == simdAsmBlock && c == 0:
+			r = encodeBlockSIMDDictBAsm1K(&e.simdStreams, src, (*[1 << 9]uint32)(t), dt)
+		case k == simdAsmBlock && c == 1:
+			r = encodeBlockSIMDDictBAsm4K(&e.simdStreams, src, (*[1 << 10]uint32)(t), dt)
+		case k == simdAsmBlock && c == 2:
+			r = encodeBlockSIMDDictBAsm16K(&e.simdStreams, src, (*[1 << 12]uint32)(t), dt)
+		case k == simdAsmBlock:
+			r = encodeBlockSIMDDictBAsm64K(&e.simdStreams, src, (*[1 << 13]uint32)(t), dt)
 		case pb != nil && c == 0:
 			r = encodeBetterBlockSIMDDictBPhrasesAsm1K(&e.simdStreams, src, (*[1<<12 + 1<<9]uint32)(t), maxOff[0], maxOff[1], dt, dts, pb.b, pb.buf)
 		case pb != nil && c == 1:

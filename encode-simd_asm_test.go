@@ -575,9 +575,12 @@ func TestSIMDParseAsmBounds(t *testing.T) {
 }
 
 // TestDictSIMDParseAsm checks that the assembly parsers parse blocks after the content of a dictionary as the Go parsers do,
-// from tables that hold the content, and its repeat offset, also those that take entries of a phrase book (simdParseDicts).
-// The inputs of TestSIMDParseAsm are cut into the content and a block that follows it, or that starts at the repeat position.
+// from tables that hold the content, and its repeat offset, also those that take entries of a phrase book (simdParseDicts),
+// with setup A: TestDictSIMDParseAsmB has setup B. The inputs of TestSIMDParseAsm are cut into the content and a block
+// that follows it, or that starts at the repeat position.
 func TestDictSIMDParseAsm(t *testing.T) {
+	defer func(s int) { dictSetup = s }(dictSetup)
+	dictSetup = dictSetupA
 	names, srcs := simdParseAsmInputs(t)
 	eg, ea := new(simdEncoder), new(simdEncoder)
 	cov := simdEntryCoverage(t)
@@ -599,29 +602,31 @@ func TestDictSIMDParseAsm(t *testing.T) {
 					block := src[from:end]
 					blocks++
 					buf := append(append(make([]byte, 0, cl+len(block)+dictPad), src[:cl]...), block...)
+					cov.cur = p.k
 					g := simdParseRun(eg, buf, p, false)
 					if diff := simdParseDiff(g, simdParseRun(ea, buf, p, true)); diff != "" {
 						t.Errorf("%s %s, content %d, block %d at %d, phrases %v: %s", p.name, names[i], cl, len(block), from, d.phrases != nil, diff)
 					}
-					cov.block(p, g)
+					cov.block(g)
 				}
 			}
 		}
 	}
 	eg.dict, ea.dict = nil, nil
 	t.Logf("%d blocks", blocks)
-	cov.check(t, true)
+	// Only blocks over 64 KiB fill chunks.
+	cov.check(t, []int{simdAsmBlock, simdAsmBetter}, true)
+	cov.check(t, []int{simdAsmBlock64K, simdAsmBetter64K}, false)
 }
 
-// TestDictSIMDParseAsmB checks that the assembly parsers of setup B of LevelBalancedSIMD parse as the Go parser,
-// in each size class, after the content of a dictionary or from its repeat position, also those that take entries
-// of a phrase book. The inputs are those of TestSIMDParseAsm, cut into the content and blocks.
+// TestDictSIMDParseAsmB checks that the assembly parsers of setup B of LevelFastestSIMD and LevelBalancedSIMD parse
+// as the Go parsers, in each size class, after the content of a dictionary or from its repeat position, also those
+// that take entries of a phrase book. The inputs are those of TestSIMDParseAsm, cut into the content and blocks.
 func TestDictSIMDParseAsmB(t *testing.T) {
 	defer func(s int) { dictSetup, simdParseLevel = s, LevelFastestSIMD }(dictSetup)
-	dictSetup, simdParseLevel = dictSetupB, LevelBalancedSIMD
+	dictSetup = dictSetupB
 	names, srcs := simdParseAsmInputs(t)
 	eg, ea := new(simdEncoder), new(simdEncoder)
-	p := simdAsmParsers[simdAsmBetter64K]
 	cov := simdEntryCoverage(t)
 	blocks := 0
 	for i, src := range srcs {
@@ -631,30 +636,31 @@ func TestDictSIMDParseAsmB(t *testing.T) {
 		}
 		for _, d := range simdParseDicts(t, src, cl) {
 			eg.dict, ea.dict = d, d
-			for _, n := range []int{1 << 10, 4 << 10, 16 << 10, dictBLimit} {
-				for _, from := range []int{cl, cl / 2} {
-					end := min(len(src), from+n)
-					if end-from < minNonLiteralBlockSize {
-						continue
+			for _, p := range []simdAsmParser{simdAsmParsers[simdAsmBlock64K], simdAsmParsers[simdAsmBetter64K]} {
+				simdParseLevel = []int{simdAsmBlock64K: LevelFastestSIMD, simdAsmBetter64K: LevelBalancedSIMD}[p.k]
+				for _, n := range []int{1 << 10, 4 << 10, 16 << 10, dictBLimit} {
+					for _, from := range []int{cl, cl / 2} {
+						end := min(len(src), from+n)
+						if end-from < minNonLiteralBlockSize {
+							continue
+						}
+						block := src[from:end]
+						blocks++
+						buf := append(append(make([]byte, 0, cl+len(block)+dictPad), src[:cl]...), block...)
+						cov.cur = p.k
+						g := simdParseRun(eg, buf, p, false)
+						if diff := simdParseDiff(g, simdParseRun(ea, buf, p, true)); diff != "" {
+							t.Errorf("%s %s, content %d, block %d at %d, phrases %v: %s", p.name, names[i], cl, len(block), from, d.phrases != nil, diff)
+						}
+						cov.block(g)
 					}
-					block := src[from:end]
-					blocks++
-					buf := append(append(make([]byte, 0, cl+len(block)+dictPad), src[:cl]...), block...)
-					g := simdParseRun(eg, buf, p, false)
-					if diff := simdParseDiff(g, simdParseRun(ea, buf, p, true)); diff != "" {
-						t.Errorf("%s, content %d, block %d at %d, phrases %v: %s", names[i], cl, len(block), from, d.phrases != nil, diff)
-					}
-					cov.block(p, g)
 				}
 			}
 		}
 	}
 	eg.dict, ea.dict = nil, nil
 	t.Logf("%d blocks, %d returns of the assembly parsers", blocks, cov.returns)
-	if cov.returns == 0 {
-		t.Error("the assembly parsers didn't run")
-	}
-	cov.check(t, false)
+	cov.check(t, []int{simdAsmBlock64K, simdAsmBetter64K}, false)
 }
 
 // simdParseDicts returns the dictionaries that TestDictSIMDParseAsm parses src with: the content src[:cl] with
@@ -678,10 +684,10 @@ func simdParseDicts(t *testing.T, src []byte, cl int) []*Dict {
 
 // simdEntries counts what the parsers that take entries do, to check that the tests cover it.
 type simdEntries struct {
-	// returns counts the returns of all assembly parsers. By parser, Fastest and Balanced: slow counts the entries
-	// left to Go, full the chunks that end in an entry, and blocks those with entries.
-	returns            int
-	slow, full, blocks [2]int
+	// returns counts the returns of all assembly parsers. By the parser of parseAsm, cur when they ran:
+	// slow counts the entries left to Go, full the chunks that end in an entry, and blocks those with entries.
+	returns, cur       int
+	slow, full, blocks [simdAsmBetter64K + 1]int
 }
 
 // simdEntryCoverage returns a simdEntries that counts the returns of the assembly parsers until the test ends.
@@ -692,33 +698,31 @@ func simdEntryCoverage(t *testing.T) *simdEntries {
 		if e.buckets == nil {
 			return
 		}
-		// Fastest resumes after an entry at site 1, Balanced at 0.
-		k := 1 - e.asmSite
 		switch {
 		case r == simdAsmEntry:
-			c.slow[k]++
+			c.slow[c.cur]++
 		case r == simdAsmFull && e.tok[simdChunkOps-1]>>2 >= simdEntCode:
-			c.full[k]++
+			c.full[c.cur]++
 		}
 	}
 	t.Cleanup(func() { simdAsmHook = nil })
 	return c
 }
 
-// block counts a block that p parsed, if it has entries.
-func (c *simdEntries) block(p simdAsmParser, r simdParseResult) {
+// block counts a block of the current parser, if it has entries.
+func (c *simdEntries) block(r simdParseResult) {
 	if r.ents > 0 {
-		c.blocks[min(p.k%simdAsmFast64K, simdAsmBetter)-simdAsmBlock]++
+		c.blocks[c.cur]++
 	}
 }
 
-// check fails t unless blocks of both parsers, or of Balanced alone if not both, have entries, also entries
-// that the parsers leave to Go, and with full, chunks that end in an entry.
-func (c *simdEntries) check(t *testing.T, both bool) {
-	t.Logf("blocks with entries %v, entries left to Go %v, chunks that end in an entry %v", c.blocks, c.slow, c.full)
-	for k := range 2 {
-		if (both || k == 1) && (c.blocks[k] == 0 || c.slow[k] == 0 || both && c.full[k] == 0) {
-			t.Errorf("parser %d: entries not covered", k)
+// check fails t unless blocks of the parsers ks have entries, also entries that the parsers leave to Go,
+// and with full, chunks that end in an entry.
+func (c *simdEntries) check(t *testing.T, ks []int, full bool) {
+	for _, k := range ks {
+		t.Logf("%s: %d blocks with entries, %d entries left to Go, %d chunks that end in an entry", simdAsmParsers[k].name, c.blocks[k], c.slow[k], c.full[k])
+		if c.blocks[k] == 0 || c.slow[k] == 0 || full && c.full[k] == 0 {
+			t.Errorf("%s: entries not covered", simdAsmParsers[k].name)
 		}
 	}
 }
