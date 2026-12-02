@@ -449,8 +449,11 @@ func TestStatsDictMinLZ(t *testing.T) {
 		blkEntry(26, 1, ""),   // "ab"
 		blkCopy1(30, 5),       // "cdefg": content 12-16, from 8 bytes before its end
 		blkLits("end"))
-	// "567": the repeat at the start copies content 5-7, from 15 bytes before its end.
-	blk3 := testBlock(3, 6, blkRepeat(3), blkLits("xyz"))
+	blk3 := testBlock(3, 14,
+		blkRepeat(3), // "567": the repeat at the start copies content 5-7, from 15 bytes before its end
+		blkLits("xyz"),
+		blkCopy1(7, 4),  // "j567": content 19, from 1 byte before its end, then the block
+		blkCopy1(10, 4)) // "567x": the block from its start
 	rd, err := reference.ParseDict(d.Bytes())
 	if err != nil {
 		t.Fatal(err)
@@ -467,13 +470,13 @@ func TestStatsDictMinLZ(t *testing.T) {
 			t.Fatalf("%s: %d dictionaries", name, len(rep.Dicts))
 		}
 		r := rep.Dicts[0]
-		// Block 5 alone, and then block 3.
-		lits, matches, content, covered, reach := uint64(6), uint64(13), uint64(9), uint64(7), uint64(2)
+		// Block 5 alone, and then block 3. Matches from the content start 8-15 bytes before its end, but one 1 byte.
+		lits, matches, content, covered, reach3, reach := uint64(6), uint64(13), uint64(9), uint64(7), uint64(2), uint64(2)
 		if blocks == 2 {
-			lits, matches, content, covered, reach = 9, 16, 12, 10, 3
+			lits, matches, content, covered, reach3, reach = 9, 24, 13, 11, 3, 4
 		}
 		got := []uint64{r.Literals, r.Matches, r.Content, r.Entries, uint64(r.covered()), r.Reach[3], sumU64(r.Reach[:]), r.Beyond, rep.ContentBytes, rep.TotalEntryBytes}
-		want := []uint64{lits, matches, content, 11, covered, reach, reach, 1, content, 11}
+		want := []uint64{lits, matches, content, 11, covered, reach3, reach, 1, content, 11}
 		if !slices.Equal(got, want) || !slices.Equal(r.Uses, []uint64{1, 2, 1, 1}) {
 			t.Errorf("%s: got %v, uses %v; want %v, uses [1 2 1 1]", name, got, r.Uses, want)
 		}
@@ -508,7 +511,7 @@ func TestStatsDictMinLZ(t *testing.T) {
 	}
 
 	// A stream that includes the dictionary.
-	rep = testStatsStream(t, testDictStreamOf(t, d, false, blk5, blk3), "abcdabxcdeabcdfghiyzabcdefgend"+"567xyz", statsOpts{cpu: 2})
+	rep = testStatsStream(t, testDictStreamOf(t, d, false, blk5, blk3), "abcdabxcdeabcdfghiyzabcdefgend"+"567xyzj567567x", statsOpts{cpu: 2})
 	check("stream", &rep, 2)
 	r := rep.Dicts[0]
 	if r.Included != 1 || r.Named != 0 || r.Types[5].Blocks != 1 || r.Types[3].Blocks != 1 || rep.BlockTypes != r.Types || rep.Stream.DictStreams != 1 {
@@ -519,7 +522,7 @@ func TestStatsDictMinLZ(t *testing.T) {
 	for _, want := range []string{
 		"5 MinLZ with dictionary and phrase book",
 		"Content:          20 B (20 bytes), repeat position 5\nPhrase book:      4 entries, 9 B (9 bytes)\n",
-		"Copied from:      50.0% of the content (10 of 20 bytes)\n  Matches from it:  3, 12 B output\n",
+		"Copied from:      55.0% of the content (11 of 20 bytes)\n  Matches from it:  4, 13 B output\n",
 		"  Uses:             6, 11 B output\n  Entries used:     4 of 4 (100.0%)\n  Most used:        2 entries make 50% of the uses, 3 make 80%, 4 make 90%\n" +
 			"  Beyond the count: 1 (uses of entry numbers at or above the count, which copy nothing)\n",
 		fmt.Sprintf("  %8d %12d %6d %12d  %q\n", 1, 2, 2, 4, "ab"),
@@ -559,7 +562,7 @@ func TestStatsDictSIMD(t *testing.T) {
 	if i := d.Info(); i.Tables != [5]int{1, 0, 0, 0, 1} || i.PhraseEntries != 4 {
 		t.Fatalf("dictionary %+v", i)
 	}
-	want := "abc" + content[3:11] + "d<1><2><2>e" + content[22:26] + strings.Repeat("o", 128) + "end"
+	want := "abc" + content[3:11] + "d<1><2><2>e" + content[22:26] + ".abc" + "abc " + strings.Repeat(" ", 128) + "end"
 	blk := testSIMDBlock(t, 4, len(want), &tok, &lit, "end", []simdOp{
 		{lits: "abc", off: 40, ml: 8},    // content 3-10, from 37 bytes before its end
 		{lits: "d", entry: true, num: 1}, // "<1>"
@@ -567,7 +570,9 @@ func TestStatsDictSIMD(t *testing.T) {
 		{entry: true, num: 2},            // "<2>"
 		{entry: true, num: 9},            // copies nothing
 		{lits: "e", ml: 4},               // the repeat offset 40: content 22-25, from 18 bytes before its end
-	}, []simdOp{{off: 1, ml: 32}, {ml: 32}, {ml: 32}, {ml: 32}}) // 128 times "o", so the block is 64 bytes smaller than its output
+		{off: 27, ml: 4},                 // ".abc": content 39, from 1 byte before its end, then the block
+		{off: 30, ml: 4},                 // "abc ": the block from its start
+	}, []simdOp{{off: 1, ml: 32}, {ml: 32}, {ml: 32}, {ml: 32}}) // 128 spaces, so the block is 64 bytes smaller than its output
 
 	rep := testStatsStream(t, testDictStreamOf(t, d, false, blk), want, statsOpts{cpu: 1})
 	r := rep.Dicts[0]
@@ -577,14 +582,14 @@ func TestStatsDictSIMD(t *testing.T) {
 	if r.Tables != wantTables || r.Types[4].Blocks != 1 {
 		t.Errorf("tables %v, want %v", r.Tables, wantTables)
 	}
-	got := []uint64{r.Literals, r.Matches, r.Content, r.Entries, uint64(r.covered()), r.Reach[5], r.Reach[4], sumU64(r.Reach[:]), r.Beyond}
-	if want := []uint64{8, 140, 12, 9, 12, 1, 1, 2, 1}; !slices.Equal(got, want) || !slices.Equal(r.Uses, []uint64{0, 1, 2, 0}) {
+	got := []uint64{r.Literals, r.Matches, r.Content, r.Entries, uint64(r.covered()), r.Reach[5], r.Reach[4], r.Reach[0], sumU64(r.Reach[:]), r.Beyond}
+	if want := []uint64{8, 148, 13, 9, 13, 1, 1, 1, 3, 1}; !slices.Equal(got, want) || !slices.Equal(r.Uses, []uint64{0, 1, 2, 0}) {
 		t.Errorf("got %v, uses %v; want %v, uses [0 1 2 0]", got, r.Uses, want)
 	}
 	ops, ss := &rep.OpTotals, &rep.SIMD
 	got = []uint64{ops[opLiteral].Count, ops[opLiteral].OutBytes, ops[opMatch].Count, ops[opMatch].OutBytes, ops[opRepeat].Count, ops[opRepeat].OutBytes,
 		ops[opEntry].Count, ops[opEntry].OutBytes, ss.Operations, ss.NoMatch, ss.Streams[0].Modes[0], ss.Streams[0].Modes[modeDict], ss.Streams[5].Modes[modeDict]}
-	if want := []uint64{4, 8, 2, 40, 4, 100, 4, 9, 10, 0, 1, 1, 1}; !slices.Equal(got, want) {
+	if want := []uint64{4, 8, 4, 48, 4, 100, 4, 9, 12, 0, 1, 1, 1}; !slices.Equal(got, want) {
 		t.Errorf("operations and modes %v, want %v", got, want)
 	}
 	var buf bytes.Buffer
