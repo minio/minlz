@@ -2369,6 +2369,58 @@ func testSIMDStatsTail(t *testing.T) {
 	}
 }
 
+// TestSIMDEntStats checks simdEntStats, whose sums of 64 tokens share a word, against a plain count of the tokens:
+// random ones, and runs of the tokens with the largest sums, around multiples of 64.
+func TestSIMDEntStats(t *testing.T) {
+	rng := rand.New(rand.NewSource(12))
+	type stats struct{ out, nLit, nOff, nEsc, nEnt, bits int }
+	want := func(tok []byte) (s stats, ok bool) {
+		ok = true
+		for _, t := range tok {
+			ml := int(t >> 2)
+			s.nLit += int(t>>1) & 1
+			if ml > simdMaxLen+1 {
+				s.nEnt++
+				s.bits += ml - 34
+				ok = ok && t&1 == 0 && ml <= 49
+				continue
+			}
+			s.out += ml
+			s.nOff += int(t&1) ^ 1
+			if ml == simdMaxLen+1 {
+				s.nEsc++
+			}
+		}
+		return s, ok
+	}
+	var cases [][]byte
+	for _, n := range []int{0, 1, 63, 64, 65, 128, 300} {
+		// Escaped matches with literals and new offsets, entries of 15 bits with literals, and the largest token.
+		for _, v := range []byte{33<<2 | 2, 49<<2 | 2, 199} {
+			cases = append(cases, bytes.Repeat([]byte{v}, n))
+		}
+		for range 20 {
+			tok := make([]byte, n)
+			for i := range tok {
+				tok[i] = byte(rng.Intn(200))
+				if rng.Intn(50) == 0 {
+					tok[i] = byte(rng.Intn(256))
+				}
+			}
+			cases = append(cases, tok)
+		}
+	}
+	for i, tok := range cases {
+		var got stats
+		var ok bool
+		got.out, got.nLit, got.nOff, got.nEsc, got.nEnt, got.bits, ok = simdEntStats(tok)
+		w, wok := want(tok)
+		if ok != wok || ok && got != w {
+			t.Fatalf("case %d (%d tokens): %+v %t, want %+v %t", i, len(tok), got, ok, w, wok)
+		}
+	}
+}
+
 // TestSIMDTokenComponents checks A.4: the group lengths and both flag codes of a token class table
 // must be complete codes, even when the token code they give is.
 func TestSIMDTokenComponents(t *testing.T) {
