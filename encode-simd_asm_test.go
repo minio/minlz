@@ -684,10 +684,10 @@ func TestSIMDEncodeAsm(t *testing.T) {
 						buf = append(append(make([]byte, 0, len(d.content)+n+dictPad), d.content...), src...)
 					}
 					simdEncAsm = false
-					g := gd[:encodeBlockSIMDDict(gd, buf, level, d)]
+					g := gd[:encodeBlockSIMDDict(gd, buf, level, d, nil)]
 					simdEncAsm = true
 					var a []byte
-					if used := simdAsmReturns(func() { a = ad[:encodeBlockSIMDDict(ad, buf, level, d)] }) > 0; used != asm {
+					if used := simdAsmReturns(func() { a = ad[:encodeBlockSIMDDict(ad, buf, level, d, nil)] }) > 0; used != asm {
 						t.Errorf("level %d, %d bytes after %d: the assembly parsers were used: %v", level, n, len(buf)-n, used)
 					}
 					if !bytes.Equal(g, a) {

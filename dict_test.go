@@ -2960,3 +2960,341 @@ func testRefEntry(t testing.TB, stream, index []byte, i int, dicts ...*Dict) []b
 	}
 	return out
 }
+
+// testSIMDEntry is a stream entry of a SIMD block: its stream, simdLits for literal blocks, its mode, its data,
+// and the size of the table after its varint.
+type testSIMDEntry struct {
+	k, mode, table int
+	data           []byte
+}
+
+// testSIMDEntries returns the entries of the SIMD block b, from its indicator byte, in the order the encoder codes them:
+// the streams of each chunk but the offset bits, then the literal blocks.
+func testSIMDEntries(b []byte) []testSIMDEntry {
+	_, n := binary.Uvarint(b[1:])
+	body := b[1+n+1:]
+	var ents []testSIMDEntry
+	// section returns the data and the records of a section.
+	section := func(sec []byte) ([]byte, []byte) {
+		r, n := rvarint(sec)
+		end := len(sec) - n
+		return sec[:end-int(r)], sec[end-int(r) : end]
+	}
+	entry := func(k int, data, recs []byte) ([]byte, []byte) {
+		e, n := binary.Uvarint(recs)
+		size, mode, tab := int(e>>3), int(e&7), 0
+		switch {
+		case mode == simdCodeLens:
+			tab = simdCodeBytes[k]
+		case mode == simdClassLens:
+			tab = simdClassBytes[k]
+		case mode == simdDeltaLens && k == simdLits:
+			tab = simdClassBytes[simdDelta]
+		}
+		ents = append(ents, testSIMDEntry{k, mode, tab, data[:size]})
+		return data[size:], recs[n+tab:]
+	}
+	lz, nl := rvarint(body)
+	if lz > 0 {
+		data, recs := section(body[:lz])
+		for len(recs) > 0 {
+			recs = recs[1:]
+			for k := range simdLits {
+				data, recs = entry(k, data, recs)
+			}
+			e, n := binary.Uvarint(recs)
+			data, recs = data[e>>3:], recs[n:]
+		}
+	}
+	data, recs := section(body[lz : len(body)-nl])
+	for len(recs) > 0 {
+		data, recs = entry(simdLits, data, recs)
+	}
+	return ents
+}
+
+// TestDictTableSink checks that the sink of the table builder gets each stream that the SIMD encoder can code, in order,
+// with the mode and size it has in the block, and the counts of its values.
+func TestDictTableSink(t *testing.T) {
+	text, err := os.ReadFile("testdata/Mark.Twain-Tom.Sawyer.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := testDictRecords(1, 16<<10)
+	plain, _ := testSIMDDict(t, content, -1, nil, nil)
+	tabs, _ := testSIMDDict(t, content, -1, testFullTables(), nil)
+	// The last needs two chunks.
+	srcs := [][]byte{text, testDictRecords(2, 64<<10), testDictRecords(3, 400<<10)}
+	for _, d := range []*Dict{plain, tabs} {
+		for _, level := range simdLevels {
+			if level == LevelUltraSIMD {
+				continue
+			}
+			// The fewest values that put codes, as blockBits in put.
+			least := simdBlockBits/7 + 1
+			if level&^LevelSIMDDelta <= LevelFastestSIMD {
+				least = simdFastBlockBits/7 + 1
+			}
+			var dicts int
+			for _, src := range srcs {
+				var s dictTableSink
+				b, err := d.encodeSIMDSink(nil, src, level, &s)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if v, _ := binary.Uvarint(b[1:]); v>>24 != simdDictBlockType {
+					t.Fatalf("level %d: block of type %d", level, v>>24)
+				}
+				var want []testSIMDEntry
+				for _, e := range testSIMDEntries(b) {
+					if e.mode != simdStored || len(e.data) >= least && len(e.data) <= pivco.MaxBlockSize {
+						want = append(want, e)
+					}
+				}
+				if len(s.ents) != len(want) {
+					t.Fatalf("level %d: %d entries, the block has %d", level, len(s.ents), len(want))
+				}
+				for i, e := range s.ents {
+					w := want[i]
+					n := 0
+					for _, c := range e.h {
+						n += int(c)
+					}
+					if min(e.layout, simdLits) != w.k || e.mode != w.mode || e.size != len(w.data)+w.table {
+						t.Fatalf("level %d entry %d: stream %d mode %d size %d, the block has %d %d %d+%d",
+							level, i, e.layout, e.mode, e.size, w.k, w.mode, len(w.data), w.table)
+					}
+					// Delta literals take literal blocks of their own, which are all there are at the delta levels.
+					if e.layout == simdDelta && level&LevelSIMDDelta == 0 && level != LevelSmallestSIMD ||
+						e.layout == simdLits && level&LevelSIMDDelta != 0 {
+						t.Fatalf("level %d entry %d: layout %d", level, i, e.layout)
+					}
+					switch {
+					case w.mode == simdStored:
+						var h [256]uint64
+						for _, v := range w.data {
+							h[v]++
+						}
+						if !slices.Equal(e.h, h[:len(e.h)]) || n != len(w.data) {
+							t.Fatalf("level %d entry %d: counts are not the stored values", level, i)
+						}
+					case w.k == simdTok || w.k == simdLits:
+						if n != int(binary.LittleEndian.Uint16(w.data)) {
+							t.Fatalf("level %d entry %d: %d values, the block has %d", level, i, n, binary.LittleEndian.Uint16(w.data))
+						}
+					}
+					if dtPicked(w.k, w.mode) >= 0 {
+						dicts++
+					}
+				}
+			}
+			if d == tabs && dicts == 0 {
+				t.Errorf("level %d: no dictionary table taken", level)
+			}
+		}
+	}
+}
+
+// TestDictTablesBound checks that a pivco block takes at least the bits of its codes, which dtUnit.cost relies on.
+func TestDictTablesBound(t *testing.T) {
+	rng := rand.New(rand.NewSource(1))
+	for i := range 3000 {
+		var h, w [256]uint64
+		vals := 1 + rng.Intn(256)
+		if i%10 == 0 {
+			vals = 1 + i%3
+		}
+		for range 1 + rng.Intn(pivco.MaxBlockSize) {
+			h[min(rng.Intn(vals), rng.Intn(vals))]++
+		}
+		// The table codes the values of h, and more.
+		for v := range vals {
+			w[v] = h[v] + uint64(rng.Intn(4))
+		}
+		tab := dtCode(&w)
+		bits := 0
+		for v, c := range h {
+			bits += int(c) * int(tab.lens[v])
+		}
+		if s := tab.t.BlockSize(h[:]); s < 0 || 8*s < bits {
+			t.Fatalf("case %d: block of %d bytes, codes of %d bits", i, s, bits)
+		}
+	}
+}
+
+// TestDictTablesCluster clusters literal blocks of three distributions: with three tables, each distribution gets one,
+// which all its blocks take. A fourth table may split a distribution, but no table mixes them.
+func TestDictTablesCluster(t *testing.T) {
+	rng := rand.New(rand.NewSource(1))
+	dists := []func() byte{
+		func() byte { return 'a' + byte(min(rng.ExpFloat64()*4, 25)) },
+		func() byte { return 0x80 + byte(rng.Intn(64)) },
+		func() byte { return "0123456789,."[min(int(rng.ExpFloat64()*3), 11)] },
+	}
+	var us []*dtUnit
+	var dist []int
+	for i := range 150 {
+		var h [256]uint64
+		for range 1000 + rng.Intn(3000) {
+			h[dists[i%3]()]++
+		}
+		us = append(us, newDTUnit(simdLits, &dictTableEnt{layout: simdLits, h: h[:]}))
+		dist = append(dist, i%3)
+	}
+	sc := new([256]uint64)
+	for _, n := range []int{3, 4} {
+		tabs := dtCluster(simdLits, us, n, dtUsed(us))
+		if len(tabs) != n {
+			t.Fatalf("%d tables, want %d", len(tabs), n)
+		}
+		// The distribution of the blocks that take each table, and the table of each distribution.
+		of, tab := make([]int, n), []int{-1, -1, -1}
+		for i := range of {
+			of[i] = -1
+		}
+		for i, u := range us {
+			best, j := u.base, -1
+			for k, tab := range tabs {
+				if s := u.cost(simdLits, tab, best, sc); s >= 0 {
+					best, j = s, k
+				}
+			}
+			switch {
+			case j < 0:
+				t.Fatalf("%d tables: unit %d takes none", n, i)
+			case of[j] >= 0 && of[j] != dist[i]:
+				t.Fatalf("%d tables: table %d is taken by distributions %d and %d", n, j, of[j], dist[i])
+			case n == 3 && tab[dist[i]] >= 0 && tab[dist[i]] != j:
+				t.Fatalf("unit %d takes table %d, others of its distribution %d", i, j, tab[dist[i]])
+			}
+			of[j], tab[dist[i]] = dist[i], j
+		}
+	}
+}
+
+// TestDictTablesSample checks that dtSample keeps at most its maximum of units, spread evenly, in order.
+func TestDictTablesSample(t *testing.T) {
+	s := dtSample{max: 8}
+	for i := 0; i < 100; i += 4 {
+		var ents []dictTableEnt
+		for j := i; j < i+4; j++ {
+			h := make([]uint64, 2*simdCodeBytes[simdTok])
+			h[j] = 40
+			ents = append(ents, dictTableEnt{layout: simdTok, h: h})
+		}
+		s.add(ents)
+	}
+	ss := &s.stream[simdTok]
+	if len(ss.units) < 4 || len(ss.units) > 8 {
+		t.Fatalf("%d units", len(ss.units))
+	}
+	for j, u := range ss.units {
+		if int(u.vals[0]) != j*ss.stride {
+			t.Fatalf("unit %d is entry %d, stride %d", j, u.vals[0], ss.stride)
+		}
+	}
+}
+
+// TestDictWithTables puts a tables section into a dictionary with the other sections, and takes it out.
+func TestDictWithTables(t *testing.T) {
+	content, entries := testDictRecords(1, 4<<10), []string{"alpha", "beta"}
+	d, _ := testSIMDDict(t, content, 10, nil, entries)
+	want, _ := testSIMDDict(t, content, 10, testFullTables(), entries)
+	dt, err := d.withTables(testTables(testFullTables()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(dt.Bytes(), want.Bytes()) {
+		t.Fatal("dictionary with tables differs")
+	}
+	if back, err := dt.withTables(nil); err != nil || !bytes.Equal(back.Bytes(), d.Bytes()) {
+		t.Fatal("dictionary without tables differs:", err)
+	}
+	testRefDict(t, dt)
+}
+
+// TestDictTablesBuild builds tables for blocks of records at the SIMD levels. They are within the limits of the format,
+// parse with the package and the reference, are the same for any number of workers, make the held-out blocks smaller,
+// and blocks take them and decode with the package and the reference at every SIMD level.
+func TestDictTablesBuild(t *testing.T) {
+	d, err := NewDict(testDictRecords(1, 32<<10), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocks := func(seed int64, n int) (bs [][]byte) {
+		for i := range n {
+			bs = append(bs, testDictRecords(seed+int64(i), 16<<10))
+		}
+		return bs
+	}
+	train, held, test := blocks(100, 48), blocks(200, 12), blocks(300, 4)
+	levels := []int{LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelBalancedSIMD | LevelSIMDDelta}
+	if testing.Short() {
+		levels = []int{LevelFastestSIMD, LevelSmallestSIMD}
+	}
+	if _, _, err := buildDictTables(d, train, held, dictTablesOpts{level: LevelUltraSIMD}); err != ErrInvalidLevel {
+		t.Error("LevelUltraSIMD:", err)
+	}
+	for _, level := range levels {
+		section, st, err := buildDictTables(d, train, held, dictTablesOpts{level: level, max: 8, workers: 3})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if section == nil || st.held[1] >= st.held[0] {
+			t.Fatalf("level %d: tables %d, held-out %v", level, len(section), st.held)
+		}
+		if again, _, _ := buildDictTables(d, train, held, dictTablesOpts{level: level, max: 8}); !bytes.Equal(again, section) {
+			t.Fatalf("level %d: tables differ with 1 worker", level)
+		}
+		// The counts, and the modes of the tables.
+		counts := slices.Clone(section[:simdLits+1])
+		for k, n := range counts {
+			if int(n) > dictTablesMax[k] || int(n) != st.tables[k] {
+				t.Fatalf("level %d: %d tables of stream %d, %d kept", level, n, k, st.tables[k])
+			}
+		}
+		for b, k := section[simdLits+1:], 0; len(b) > 0; {
+			for counts[k] == 0 {
+				k++
+			}
+			if b[0] != simdCodeLens {
+				t.Fatalf("level %d stream %d: mode %d", level, k, b[0])
+			}
+			n := simdCodeBytes[k]
+			if k == simdTok {
+				n = 100
+			}
+			b = b[1+n:]
+			counts[k]--
+		}
+		dt, err := d.withTables(section)
+		if err != nil {
+			t.Fatal(err)
+		}
+		testRefDict(t, dt)
+		var modes [simdLits + 1][8]int
+		var flags [2]int
+		for _, l := range simdLevels {
+			for _, src := range test {
+				b, err := dt.Encode(nil, src, l)
+				if err != nil {
+					t.Fatal(err)
+				}
+				testDictDecode(t, dt, b, src)
+				testDictReference(t, dt, b, src)
+				if l == level {
+					simdTestStats(t, b, &modes, &flags)
+				}
+			}
+		}
+		picked := 0
+		for k := range modes {
+			for m := 4 + k/simdLits; m < 8; m++ {
+				picked += modes[k][m]
+			}
+		}
+		if picked == 0 {
+			t.Errorf("level %d: no block takes a dictionary table: %v", level, modes)
+		}
+	}
+}
