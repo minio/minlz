@@ -79,6 +79,8 @@ func mainSidecarBuild(args []string) {
 		cpu                = fs.Int("cpu", runtime.GOMAXPROCS(0), "Maximum number of threads to use")
 		safe               = fs.Bool("safe", false, "Do not overwrite an existing sidecar")
 		quiet              = fs.Bool("q", false, "Quiet")
+		dictFiles          = fs.String("dict", "", "Decompress with these dictionaries: comma-separated "+minlzDictExt+" files")
+		dictDir            = fs.String("dict.dir", "", "Look for the dictionaries that streams need in this directory too")
 		help               = fs.Bool("help", false, "Display help")
 	)
 	fs.Usage = func() {
@@ -91,6 +93,10 @@ and write them (plus 0x47 Remote Block References) to the sidecar.
 
 Multiple --search.lens values produce multiple configs in one sidecar. The
 SidecarSearcher tries each config and ANDs the skip decisions.
+
+Streams compressed with a dictionary that they don't include need it. It is given
+with -dict, or found as <id>`+minlzDictExt+` next to the input, in the current directory,
+in -dict.dir or in the directories of MZ_DICT_PATH, in this order.
 
 Options:`)
 		fs.PrintDefaults()
@@ -182,6 +188,7 @@ Options:`)
 	if *cpu > 0 {
 		opts = append(opts, minlz.SidecarConcurrency(*cpu))
 	}
+	opts = append(opts, minlz.SidecarDicts(loadDicts(*dictFiles, *dictDir)...), minlz.SidecarDictResolver(dictResolver(&src, *dictDir)))
 
 	// Open files.
 	in, err := os.Open(src)

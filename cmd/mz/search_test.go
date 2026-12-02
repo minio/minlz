@@ -154,3 +154,53 @@ func TestSearchCountLongLineManyBlocks(t *testing.T) {
 		})
 	}
 }
+
+// TestSearchDict checks mz search and mz sidecar build on streams that name their dictionary by its ID,
+// with the search tables in the stream and in a sidecar: the dictionary is given with -dict, or found as <id>.mzd
+// next to the input, else it is missing.
+func TestSearchDict(t *testing.T) {
+	t.Setenv("MZ_DICT_PATH", "")
+	data := testDictRecords(0, 3000)
+	d, err := minlz.NewDict(testDictRecords(100000, 80), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	testWriteFiles(t, dir, map[string][]byte{"x": data, "d.mzd": d.Bytes()})
+	missing := "dictionary " + dictIDString(d.ID()) + " missing"
+	const pattern = `"login":"user12`
+	want := strconv.Itoa(bytes.Count(data, []byte(pattern))) + "\n"
+	if want == "0\n" {
+		t.Fatal("no matches")
+	}
+	mzOK(t, dir, "c", "-q", "-dict", "d.mzd", "-dict.id", "-bs", "64K", "-search", "-o", "in.mz", "x")
+	mzOK(t, dir, "c", "-q", "-dict", "d.mzd", "-dict.id", "-bs", "64K", "-search", "-search.sidecar", "-o", "side.mz", "x")
+	mzOK(t, dir, "c", "-q", "-dict", "d.mzd", "-dict.id", "-bs", "64K", "-o", "plain.mz", "x")
+	mzFail(t, dir, missing, "sidecar", "build", "-q", "plain.mz")
+	mzOK(t, dir, "sidecar", "build", "-q", "-dict", "d.mzd", "plain.mz")
+	for _, f := range []string{"in.mz", "side.mz", "plain.mz"} {
+		mzFail(t, dir, missing, "search", "-c", pattern, f)
+		if out := mzOK(t, dir, "search", "-c", "-dict", "d.mzd", pattern, f); string(out) != want {
+			t.Fatalf("%s: count %q, want %q", f, out, want)
+		}
+	}
+	mzFail(t, dir, "not a directory", "search", "-dict.dir", "nodir", pattern, "in.mz")
+
+	// The dictionary is found next to the input.
+	files := map[string][]byte{filepath.Join("sub", dictFileName(d.ID())): d.Bytes()}
+	for _, f := range []string{"side.mz", "side.mz" + minlzSidecarExt, "plain.mz"} {
+		b, err := os.ReadFile(filepath.Join(dir, f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[filepath.Join("sub", f)] = b
+	}
+	testWriteFiles(t, dir, files)
+	mzOK(t, dir, "sidecar", "build", "-q", "-o", "plain2.mzs", filepath.Join("sub", "plain.mz"))
+	if out := mzOK(t, dir, "search", "-c", "-sidecar", "plain2.mzs", pattern, filepath.Join("sub", "plain.mz")); string(out) != want {
+		t.Fatalf("found next to the input: count %q, want %q", out, want)
+	}
+	if out := mzOK(t, dir, "search", pattern, filepath.Join("sub", "side.mz")); !bytes.Contains(out, []byte(pattern)) {
+		t.Fatalf("lines:\n%s", out)
+	}
+}
