@@ -242,12 +242,49 @@ func blockHeader(src []byte) (typ, size int, rest []byte, ok bool) {
 // and d may be nil for them. The output does not include the content.
 // This implementation is not optimized for speed, but for readability.
 func DecodeBlockDict(d *Dict, src []byte) ([]byte, error) {
+	return WalkBlockDict(d, src, nil)
+}
+
+// DictWalker receives the operations of a block from WalkBlockDict, in block order. Nil functions are not called.
+// Positions count from the start of the output of the block, so a copy from the content of the dictionary
+// starts before position 0, at its position minus its offset.
+type DictWalker struct {
+	// Literals gets each run of literals: its position and length.
+	Literals func(pos, n int)
+	// Copy gets each match and repeat of 1 byte or more: its position, length and offset,
+	// and whether it repeats the offset of the operation before.
+	Copy func(pos, length, offset int, repeat bool)
+	// Entry gets each entry operation of a block of type 4 or 5: its position and entry number,
+	// which copies nothing if it is not below the count of the phrase book (SPEC_DICT.md 1.4).
+	Entry func(pos, num int)
+}
+
+func (w *DictWalker) literals(pos, n int) {
+	if w != nil && w.Literals != nil && n > 0 {
+		w.Literals(pos, n)
+	}
+}
+
+func (w *DictWalker) copy(pos, length, offset int, repeat bool) {
+	if w != nil && w.Copy != nil && length > 0 {
+		w.Copy(pos, length, offset, repeat)
+	}
+}
+
+func (w *DictWalker) entry(pos, num int) {
+	if w != nil && w.Entry != nil {
+		w.Entry(pos, num)
+	}
+}
+
+// WalkBlockDict is DecodeBlockDict, and reports the operations of the block to w, of any block type.
+func WalkBlockDict(d *Dict, src []byte, w *DictWalker) ([]byte, error) {
 	typ, size, rest, ok := blockHeader(src)
 	switch {
 	case !ok || typ == 0:
-		return DecodeBlock(src)
+		return decodeBlock(src, w)
 	case typ == 1:
-		return DecodeSIMDBlock(src)
+		return decodeSIMDBlock(src, false, &SIMDWalker{}, w, nil)
 	case typ > 5:
 		return nil, fmt.Errorf("reserved block type %d", typ)
 	case d == nil:
@@ -259,9 +296,9 @@ func DecodeBlockDict(d *Dict, src []byte) ([]byte, error) {
 	case len(d.content)+size > maxBlockSize:
 		return nil, fmt.Errorf("content of %d bytes plus decoded size %d above 8 MiB", len(d.content), size)
 	case typ == 2 || typ == 4:
-		return decodeSIMDBlock(src, false, &SIMDWalker{}, d)
+		return decodeSIMDBlock(src, false, &SIMDWalker{}, w, d)
 	case size < len(rest):
 		return nil, fmt.Errorf("block of %d bytes larger than its decoded size %d", len(rest), size)
 	}
-	return decodeMinLZ(rest, size, d, typ == 5)
+	return decodeMinLZ(rest, size, d, typ == 5, w)
 }
