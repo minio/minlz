@@ -87,16 +87,37 @@ func simdTablesChanged() error {
 // The test block builder below is written from SPEC_SIMD.md, independently of the encoder.
 
 // simdTestOp copies ll literals, then ml bytes from offset off back. off 0 repeats the offset.
-type simdTestOp struct{ ll, ml, off int }
+// With ent, it copies entry ent-1 of a phrase book instead of a match, in a block of type 4 (SPEC_DICT.md 2.4).
+type simdTestOp struct{ ll, ml, off, ent int }
 
-// simdTestRun executes ops as specified, and appends the literals left.
+// simdTestDict is what blocks with a dictionary (SPEC_DICT.md 2) decode with: the content before the output,
+// the initial repeat offset, the entries of the phrase book, and the dictionary tables of each stream.
+type simdTestDict struct {
+	content []byte
+	rep     int
+	entries []string
+	tabs    [simdLits + 1][]*pivco.Table
+}
+
+// simdTestRun executes ops as specified after the content of dict, if not nil, and appends the literals left.
 // The operations are in chunks of chunk, and chunk i has the no-overlap flag if bit i%64 of flat is set.
-func simdTestRun(ops []simdTestOp, lits []byte, chunk int, flat uint64) []byte {
+func simdTestRun(dict *simdTestDict, ops []simdTestOp, lits []byte, chunk int, flat uint64) []byte {
 	var out []byte
 	l, last := 0, 1
+	var entries []string
+	if dict != nil {
+		out, last, entries = bytes.Clone(dict.content), dict.rep, dict.entries
+	}
+	base := len(out)
 	for i, o := range ops {
 		out = append(out, lits[l:l+o.ll]...)
 		l += o.ll
+		if o.ent > 0 {
+			if o.ent <= len(entries) {
+				out = append(out, entries[o.ent-1]...)
+			}
+			continue
+		}
 		if o.off != 0 {
 			last = o.off
 		}
@@ -113,7 +134,7 @@ func simdTestRun(ops []simdTestOp, lits []byte, chunk int, flat uint64) []byte {
 			out = append(out, out[len(out)-r])
 		}
 	}
-	return append(out, lits[l:]...)
+	return append(out, lits[l:]...)[base:]
 }
 
 func simdTestRvarint(b []byte, v uint64) []byte {
@@ -201,14 +222,19 @@ type simdTestBlock struct {
 	delta    uint64 // chunk i has delta literals if bit i%64 is set
 	flat     uint64 // chunk i has the no-overlap flag if bit i%64 is set
 	litBlock int    // literals per literal block
-	modes    []int  // entry modes, cycled
+	modes    []int  // entry modes, cycled. With dict, they include the modes that select its tables.
 	litModes []int
+	dict     *simdTestDict
+	typ      int // the block type, if not 1, or 2 with dict
 }
 
 type simdTestBuilder struct {
-	t   testing.TB
-	enc pivco.Encoder
-	cur [simdLits + 1]*pivco.Table
+	t    testing.TB
+	enc  pivco.Encoder
+	cur  [simdLits + 1]*pivco.Table
+	dict *simdTestDict
+	// tok4 gives tokens the range of blocks of type 4 (SPEC_DICT.md 2.4).
+	tok4 bool
 }
 
 func newSIMDTestBuilder(t testing.TB) *simdTestBuilder {
@@ -268,10 +294,29 @@ func simdTestClassLens(k, mode int) (cl []uint8, lens [256]uint8) {
 	return cl, lens
 }
 
+// simdTestTok4ClassLens returns token class lengths of blocks of type 4 (SPEC_DICT.md 2.4) that give every token a code,
+// but entry tokens with bit 0 set, which can't have one.
+func simdTestTok4ClassLens() (cl []uint8, lens [256]uint8) {
+	// 18 groups of 4 or 5 bits.
+	cl = []uint8{4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 2, 2, 2, 2, 2, 2, 2, 2, 1, 0, 1, 0}
+	return cl, testDictTab{simdClassLens, cl}.lens(simdTok)
+}
+
 // stream codes the values of stream k with mode, or stores them if that isn't possible.
+// Modes of dictionary tables (SPEC_DICT.md 2.3) take the table of b.dict, if it has it.
 func (b *simdTestBuilder) stream(k, mode int, v []byte) simdTestStream {
 	s := simdTestStream{mode: mode}
-	if len(v) == 0 || mode == simdStored || mode == simdDeltaLens && k != simdLits {
+	di := mode - 4
+	if k == simdLits {
+		di--
+	}
+	if b.dict != nil && di >= 0 && di < len(b.dict.tabs[k]) && len(v) > 0 && len(v) <= pivco.MaxBlockSize {
+		if d, err := b.code(k, v, b.dict.tabs[k][di]); err == nil {
+			s.data = d
+			return s
+		}
+	}
+	if len(v) == 0 || mode == simdStored || mode == simdDeltaLens && k != simdLits || mode > simdDeltaLens {
 		s.mode, s.data = simdStored, v
 		return s
 	}
@@ -283,8 +328,13 @@ func (b *simdTestBuilder) stream(k, mode int, v []byte) simdTestStream {
 		}
 	}
 	var lens [256]uint8
-	switch mode {
-	case simdClassLens, simdDeltaLens:
+	tok4 := b.tok4 && k == simdTok
+	switch {
+	case mode == simdClassLens && tok4:
+		var cl []uint8
+		cl, lens = simdTestTok4ClassLens()
+		s.table = simdTestNibbles(cl)
+	case mode == simdClassLens || mode == simdDeltaLens:
 		var cl []uint8
 		cl, lens = simdTestClassLens(k, mode)
 		s.table = simdTestNibbles(cl)
@@ -297,7 +347,11 @@ func (b *simdTestBuilder) stream(k, mode int, v []byte) simdTestStream {
 		if !pivco.BuildLengths(h[:], &lens) {
 			b.t.Fatal("no values")
 		}
-		s.table = simdTestNibbles(lens[:2*simdCodeBytes[k]])
+		n := 2 * simdCodeBytes[k]
+		if tok4 {
+			n = 200
+		}
+		s.table = simdTestNibbles(lens[:n])
 	}
 	t = new(pivco.Table)
 	if err := t.SetLengths(&lens); err != nil {
@@ -339,21 +393,32 @@ func simdTestValues(ops []simdTestOp) (s [5][]byte) {
 			}
 			s[simdLL] = append(s[simdLL], byte(ll))
 		}
-		if ml > simdMaxLen {
-			s[simdEsc] = append(s[simdEsc], byte(ml-simdMaxLen-1))
-			ml = simdMaxLen + 1
-		}
-		t |= byte(ml << 2)
-		if o.off == 0 {
-			t |= 1
-		} else {
-			sym, raw, n := simdTestOffset(o.off)
-			s[simdOffc] = append(s[simdOffc], sym)
-			acc |= raw << nacc
-			for nacc += n; nacc >= 8; nacc -= 8 {
-				s[4] = append(s[4], byte(acc))
-				acc >>= 8
+		var raw uint64
+		var n int
+		switch {
+		case o.ent > 0:
+			// Entry code 34+n: the entry number is 2^n-1 plus n raw bits, with no offset symbol or escape.
+			n = bits.Len(uint(o.ent)) - 1
+			raw = uint64(o.ent - 1<<n)
+			t |= byte(34+n) << 2
+		default:
+			if ml > simdMaxLen {
+				s[simdEsc] = append(s[simdEsc], byte(ml-simdMaxLen-1))
+				ml = simdMaxLen + 1
 			}
+			t |= byte(ml << 2)
+			if o.off == 0 {
+				t |= 1
+				break
+			}
+			var sym byte
+			sym, raw, n = simdTestOffset(o.off)
+			s[simdOffc] = append(s[simdOffc], sym)
+		}
+		acc |= raw << nacc
+		for nacc += n; nacc >= 8; nacc -= 8 {
+			s[4] = append(s[4], byte(acc))
+			acc >>= 8
 		}
 		s[simdTok] = append(s[simdTok], t)
 	}
@@ -369,7 +434,7 @@ func (b *simdTestBuilder) build(tb simdTestBlock) (*simdTestEnc, []byte) {
 	if tb.chunk == 0 {
 		tb.chunk = min(1024<<tb.limit, simdMaxChunk)
 	}
-	out := simdTestRun(tb.ops, tb.lits, tb.chunk, tb.flat)
+	out := simdTestRun(tb.dict, tb.ops, tb.lits, tb.chunk, tb.flat)
 	if tb.litBlock == 0 {
 		tb.litBlock = pivco.MaxBlockSize
 	}
@@ -380,8 +445,17 @@ func (b *simdTestBuilder) build(tb simdTestBlock) (*simdTestEnc, []byte) {
 	if len(litModes) == 0 {
 		litModes = []int{simdStored}
 	}
-	e := &simdTestEnc{typ: simdBlockType, size: len(out), flags: byte(tb.limit), stored: bytes.Clone(tb.lits)}
-	p, l, last := 0, 0, 1
+	typ, last, full := simdBlockType, 1, out
+	if tb.dict != nil {
+		typ, last, full = simdDictBlockType, tb.dict.rep, append(bytes.Clone(tb.dict.content), out...)
+	}
+	if tb.typ != 0 {
+		typ = tb.typ
+	}
+	b.dict, b.tok4 = tb.dict, typ == simdPhraseBlockType
+	e := &simdTestEnc{typ: typ, size: len(out), flags: byte(tb.limit), stored: bytes.Clone(tb.lits)}
+	// Positions count from the start of the content.
+	p, l := len(full)-len(out), 0
 	for i, o := range tb.ops {
 		ci := i / tb.chunk
 		if tb.delta>>(ci&63)&1 != 0 {
@@ -391,14 +465,22 @@ func (b *simdTestBuilder) build(tb simdTestBlock) (*simdTestEnc, []byte) {
 			}
 			for j := range min(o.ll, 32) {
 				if r > 0 {
-					e.stored[l+j] -= out[p-r+j%r]
+					e.stored[l+j] -= full[p-r+j%r]
 				}
 			}
 		}
-		p += o.ll + o.ml
+		p += o.ll
 		l += o.ll
-		if o.off != 0 {
+		switch {
+		case o.ent > 0:
+			if o.ent <= len(tb.dict.entries) {
+				p += len(tb.dict.entries[o.ent-1])
+			}
+		case o.off != 0:
 			last = o.off
+			fallthrough
+		default:
+			p += o.ml
 		}
 	}
 	for i := 0; i < len(e.stored); i += tb.litBlock {

@@ -91,6 +91,8 @@ type ultraParser struct {
 	short  bool
 	opCost int
 	src    []byte
+	// parseSIMD parses src[s0:], after the content of a dictionary, from the repeat offset r0.
+	s0, r0 int
 
 	// The tree: hash heads, and two children per position, as positions+1 so 0 is none.
 	// Position p has the children bt[2*(p&btMask)] and bt[2*(p&btMask)+1], so maxOff must not exceed btMask.
@@ -189,6 +191,7 @@ func ultraHashBits(n int) uint {
 func (e *simdEncoder) encodeBlockUltra(src []byte) {
 	u := getUltra()
 	defer putUltra(u)
+	u.s0, u.r0 = e.pos, e.rep
 	ultraEmitSIMD(e, src, u.parseSIMD(src, !e.ultraLong))
 }
 
@@ -201,16 +204,16 @@ func (u *ultraParser) parseSIMD(src []byte, short bool) []ultraSeq {
 	if short {
 		u.minRep, u.opCost = 1, ultraOpCost
 	}
-	u.st.init(src)
-	if len(src) > ultraStoredMax && len(src) <= ultraTwoPassMax {
+	u.st.init(src[u.s0:])
+	if n := len(src) - u.s0; n > ultraStoredMax && n <= ultraTwoPassMax {
 		// Streams of few values are stored, which the statistics don't know. A first parse finds them,
 		// and its statistics start the second, as zstd's first block.
 		first := u.st
-		u.parse(src, 0, 1)
+		u.parse(src, u.s0, u.r0)
 		u.st.stored = ultraStoredStreams(&u.st, &first)
 		u.st.rescale()
 	}
-	return u.parse(src, 0, 1)
+	return u.parse(src, u.s0, u.r0)
 }
 
 var ultraBufs sync.Pool
@@ -974,7 +977,7 @@ func (u *ultraParser) repFor(rep, litlen int) int {
 
 // ultraEmitSIMD adds seqs and the literals after them to e.
 func ultraEmitSIMD(e *simdEncoder, src []byte, seqs []ultraSeq) {
-	anchor := 0
+	anchor := e.pos
 	for _, q := range seqs {
 		ml, off := int(q.ml), int(q.off)
 		lits := src[anchor : anchor+int(q.ll)]

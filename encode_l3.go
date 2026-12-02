@@ -563,24 +563,30 @@ func (e *simdEncoder) encodeBlockBest(src []byte) {
 		escapeBits = 6 * 16
 	)
 	tokenBits, symbolBits, llBits := 4*16, 7*16, 0
+	// A block after the content of a dictionary starts at e.pos.
+	block := src[e.pos:]
 	// Up to 2 KB the operation streams are stored at 8 bits a value, and a match that splits a literal run
 	// adds a literal length. Slightly lower costs than that measure best.
-	if len(src) <= 2<<10 {
+	if len(block) <= 2<<10 {
 		tokenBits, symbolBits, llBits = 7*16, 8*16, 6*16
 	}
-	// Literals cost the mean code length of src, which fits the data better than a fixed cost.
+	// Literals cost the mean code length of the block, which fits the data better than a fixed cost.
 	litBits := 8 * 16
-	if n := e.litBits(src); n+simdBlockBits+e.tableBits() < 8*len(src) {
-		litBits = 16 * n / len(src)
+	if n := e.litBits(block); n+simdBlockBits+e.tableBits() < 8*len(block) {
+		litBits = 16 * n / len(block)
 	}
 
 	sLimit := len(src) - inputMargin
 	lTable, sTable := getBestTables()
 	defer putBestTables(lTable, sTable, src)
 
-	nextEmit := 0
-	s := 1
-	repeat := 1
+	nextEmit, s, repeat := e.pos, max(e.pos, 1), e.rep
+	for i := range e.pos {
+		cv := load64(src, i)
+		hl, hs := hash8(cv, lTableBits), hash4(cv, sTableBits)
+		lTable[hl] = uint64(i) | lTable[hl]<<32
+		sTable[hs] = uint64(i) | sTable[hs]<<32
+	}
 	cv := load64(src, s)
 
 	const lowbitMask = 0xffffffff

@@ -1099,9 +1099,12 @@ var simdLevels = []int{LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, 
 	LevelSuperFastSIMD | LevelSIMDDelta, LevelFastestSIMD | LevelSIMDDelta, LevelBalancedSIMD | LevelSIMDDelta}
 
 // simdTestStats adds the entry modes of the streams of SIMD block b to modes, with the literals as simdLits,
-// and how many chunks have each chunk flag to flags.
+// and how many chunks have each chunk flag to flags. b may be of type 2, whose other modes select dictionary tables.
 func simdTestStats(t testing.TB, b []byte, modes *[simdLits + 1][8]int, flags *[2]int) {
 	t.Helper()
+	if v, n := binary.Uvarint(b[1:]); v>>24 == simdDictBlockType {
+		b = slices.Concat(b[:1], binary.AppendUvarint(nil, simdBlockType<<24|v&(1<<24-1)), b[1+n:])
+	}
 	_, body, err := simdHeader(b[1:])
 	if err != nil {
 		t.Fatal(err)
@@ -1114,7 +1117,7 @@ func simdTestStats(t testing.TB, b []byte, modes *[simdLits + 1][8]int, flags *[
 		switch {
 		case mode == simdCodeLens:
 			n += simdCodeBytes[k]
-		case mode == simdDeltaLens:
+		case mode == simdDeltaLens && k == simdLits:
 			n += (simdLayouts[simdDelta].n + 1) / 2
 		case mode == simdClassLens && k == simdTok:
 			n += 11

@@ -390,12 +390,16 @@ func (e *simdEncoder) encodeBlockBetterGo(src []byte) {
 	defer u32Tables14.Put(sTable)
 
 	sLimit := len(src) - inputMargin
-	nextEmit := 0
-	s := 1
+	// A block after the content of a dictionary starts at e.pos, with the content in the tables.
+	nextEmit, s, repeat := e.pos, max(e.pos, 1), e.rep
+	for i := range e.pos {
+		cv := load64(src, i)
+		lTable[hash7(cv, lTableBits)] = uint32(i)
+		sTable[hash4(cv, sTableBits)] = uint32(i)
+	}
 	cv := load64(src, s)
-	repeat := 1
 
-	maxOff := simdBetterMaxOff(len(src))
+	maxOff := simdBetterMaxOff(len(src) - e.pos)
 	for {
 		candidateL := 0
 		nextS := 0
@@ -563,12 +567,15 @@ func (e *simdEncoder) encodeBlockBetterGo64K(src []byte) {
 	defer u16Tables13.Put(sTable)
 
 	sLimit := len(src) - inputMargin
-	nextEmit := 0
-	s := 1
+	nextEmit, s, repeat := e.pos, max(e.pos, 1), e.rep
+	for i := range e.pos {
+		cv := load64(src, i)
+		lTable[hash7(cv, lTableBits)] = uint16(i)
+		sTable[hash4(cv, sTableBits)] = uint16(i)
+	}
 	cv := load64(src, s)
-	repeat := 1
 
-	maxOff := simdBetterMaxOff(len(src))
+	maxOff := simdBetterMaxOff(len(src) - e.pos)
 	for {
 		candidateL := 0
 		nextS := 0

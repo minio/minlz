@@ -308,10 +308,12 @@ func (e *simdEncoder) encodeFastBlockGo(src []byte) {
 	table := u32Tables13.get()
 	defer u32Tables13.Put(table)
 	sLimit := len(src) - inputMargin
-	nextEmit := 0
-	s := 1
+	// A block after the content of a dictionary starts at e.pos, with the content in the table.
+	nextEmit, s, repeat := e.pos, max(e.pos, 1), e.rep
+	for i := range e.pos {
+		table[hash8(load64(src, i), tableBits)] = uint32(i)
+	}
 	cv := load64(src, s)
-	repeat := 1
 	for {
 		candidate := 0
 		for {
@@ -462,10 +464,11 @@ func (e *simdEncoder) encodeFastBlockGo64K(src []byte) {
 	table := u16Tables13.get()
 	defer u16Tables13.Put(table)
 	sLimit := len(src) - inputMargin
-	nextEmit := 0
-	s := 1
+	nextEmit, s, repeat := e.pos, max(e.pos, 1), e.rep
+	for i := range e.pos {
+		table[hash8(load64(src, i), tableBits)] = uint16(i)
+	}
 	cv := load64(src, s)
-	repeat := 1
 	for {
 		candidate := 0
 		for {
