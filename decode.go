@@ -187,13 +187,17 @@ func decodedLen(src []byte) (blockLen, headerLen int, err error) {
 //
 // It returns 0 on success or a decodeErrCodeXxx error code on failure.
 func minLZDecodeGo(dst, src []byte) int {
-	return minLZDecodeDictGo(dst, src, 0, 1, nil)
+	return minLZDecodeDictGo(dst, src, 0, 1, nil, nil)
 }
 
-// minLZDecodeDictGo is minLZDecodeGo for blocks that may use a dictionary (SPEC_DICT.md 2.1, 2.5):
-// dst starts with the content, d0 bytes of it, the block's output follows it, and offset is the initial repeat offset.
+// minLZDecodeDictGo is minLZDecodeGo for blocks that may use a dictionary (SPEC_DICT.md 2.1, 2.5),
+// from the initial repeat offset. The output starts at d0 of dst, and the content is in one of two places:
+//   - in dst before d0, with a nil cont;
+//   - in cont, with d0 0. Copies that reach before the block then read cont, which saves copying it
+//     in front of small blocks.
+//
 // ph is the phrase book of a type 5 block, or nil for blocks of other types.
-func minLZDecodeDictGo(dst, src []byte, d0, offset int, ph *dictPhrases) int {
+func minLZDecodeDictGo(dst, src []byte, d0, offset int, cont []byte, ph *dictPhrases) int {
 	const debug = debugDecode
 	const debugErrors = false || debug
 	if debug {
@@ -381,10 +385,14 @@ func minLZDecodeDictGo(dst, src []byte, d0, offset int, ph *dictPhrases) int {
 		}
 	docopy:
 		if d < offset || length > len(dst)-d {
-			if debugErrors {
-				fmt.Println("corrupt: match, length", length, "offset:", offset, "dst avail:", len(dst)-d, "dst pos:", d)
+			if d >= offset || !copyFromContent(dst, cont, d, offset, length) {
+				if debugErrors {
+					fmt.Println("corrupt: match, length", length, "offset:", offset, "dst avail:", len(dst)-d, "dst pos:", d)
+				}
+				return decodeErrCodeCorrupt
 			}
-			return decodeErrCodeCorrupt
+			d += length
+			continue
 		}
 
 		if debug {
@@ -669,10 +677,14 @@ func minLZDecodeDictGo(dst, src []byte, d0, offset int, ph *dictPhrases) int {
 
 	doCopy2:
 		if offset <= 0 || d < offset || length > len(dst)-d {
-			if debugErrors {
-				fmt.Println("corrupt: match, length", length, "offset:", offset, "dst avail:", len(dst)-d, "dst pos:", d)
+			if offset <= 0 || d >= offset || !copyFromContent(dst, cont, d, offset, length) {
+				if debugErrors {
+					fmt.Println("corrupt: match, length", length, "offset:", offset, "dst avail:", len(dst)-d, "dst pos:", d)
+				}
+				return decodeErrCodeCorrupt
 			}
-			return decodeErrCodeCorrupt
+			d += length
+			continue
 		}
 
 		if debug {
@@ -720,19 +732,42 @@ func (d *Dict) decodeMinLZ(dst, block []byte, size int, phrases bool) ([]byte, e
 	if len(block) > size {
 		return nil, ErrCorrupt
 	}
-	cl := len(d.content)
-	if cap(dst) < cl+size {
-		dst = make([]byte, cl+size)
-	}
-	dst = dst[:cl+size]
-	copy(dst, d.content)
 	var ph *dictPhrases
 	if phrases {
 		ph = d.phrases
 	}
-	// TODO: asm, and decoding small blocks with the content in place instead of a copy.
-	if minLZDecodeDictGo(dst, block, cl, d.repeat, ph) != 0 {
+	// Copies from the content cost a branch each when it stays in place, so large blocks copy it in front.
+	cl := len(d.content)
+	if size < cl/2 || cap(dst) < cl+size {
+		if cap(dst) < size {
+			dst = make([]byte, size)
+		}
+		dst = dst[:size]
+		if minLZDecodeDictGo(dst, block, 0, d.repeat, d.content, ph) != 0 {
+			return nil, ErrCorrupt
+		}
+		return dst, nil
+	}
+	// TODO: asm.
+	dst = dst[:cl+size]
+	copy(dst, d.content)
+	if minLZDecodeDictGo(dst, block, cl, d.repeat, nil, ph) != 0 {
 		return nil, ErrCorrupt
 	}
 	return dst[cl:], nil
+}
+
+// copyFromContent copies length bytes at offset to dst[d:], for an offset that reaches before the block into the
+// content cont, and reports whether the copy is valid. A copy that runs past the content continues at the start of
+// the block, forwards like any overlapping copy.
+func copyFromContent(dst, cont []byte, d, offset, length int) bool {
+	back := offset - d
+	if back > len(cont) || length > len(dst)-d {
+		return false
+	}
+	n := copy(dst[d:d+min(length, back)], cont[len(cont)-back:])
+	for i := n; i < length; i++ {
+		dst[d+i] = dst[i-back]
+	}
+	return true
 }
