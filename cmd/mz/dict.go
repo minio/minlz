@@ -568,13 +568,26 @@ func repeatString(pos int) string {
 
 func mainDictInfo(args []string) {
 	var (
-		fs   = flag.NewFlagSet("dict info", flag.ExitOnError)
-		help = fs.Bool("help", false, "Display help")
+		fs     = flag.NewFlagSet("dict info", flag.ExitOnError)
+		show   = fs.String("show", "", "Also show these parts: content, phrases or tables, comma-separated, or all")
+		asHex  = fs.Bool("hex", false, "Show the content as a hex dump")
+		nLines = fs.Int("n", 0, "Show at most this many lines of the content and entries of the phrase book. 0 shows all")
+		help   = fs.Bool("help", false, "Display help")
 	)
 	fs.Usage = func() {
 		w := fs.Output()
 		_, _ = fmt.Fprintln(w, `Shows the ID, size and parts of dictionaries, and whether they are valid.
 The exit code is 2 if any is not.
+
+With -show, it also shows the parts themselves:
+  content  The content that compressed data copies from: as text, 64 bytes per
+           line, with the bytes that aren't printable escaped, or with -hex as
+           a hex dump. ^ marks the repeat position: a repeat at the start of a
+           block copies from there.
+  phrases  The entries of the phrase book, which compressed data copies by
+           number. 'mz dict build' puts the most used first.
+  tables   The tables that SIMD blocks can code their streams with: the values
+           that get codes of each length in bits.
 
 Options:`)
 		fs.PrintDefaults()
@@ -588,6 +601,9 @@ Options:`)
 		}
 		os.Exit(1)
 	}
+	parts, err := parseDictShow(*show)
+	exitErr(err)
+	parts.hex, parts.lines = *asHex, *nLines
 	valid := true
 	for _, name := range globFiles(fs.Args()) {
 		b, err := readFileMax(name, maxDictFile)
@@ -616,6 +632,9 @@ Options:`)
 		fmt.Printf("  Tables:       %s\n", tables)
 		fmt.Printf("  Phrase book:  %s\n", phrases)
 		fmt.Printf("  Valid:        yes\n")
+		if parts.some() {
+			exitErr(parts.show(os.Stdout, b))
+		}
 	}
 	if !valid {
 		os.Exit(2)

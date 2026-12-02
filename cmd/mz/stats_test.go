@@ -534,11 +534,9 @@ func TestStatsDictMinLZ(t *testing.T) {
 	}
 }
 
-// TestStatsDictSIMD checks the stats of a hand-made block of type 4 that selects dictionary tables.
-func TestStatsDictSIMD(t *testing.T) {
-	// Dictionary tables of the tokens of type 4 blocks and of the literals, with codes for all their values.
-	// The 168 tokens have 88 codes of 7 bits and 80 of 8 bits, a complete code.
-	var tok, lit [256]uint8
+// testTokenLens returns code lengths for all tokens of type 4 blocks (SPEC_DICT.md 2.4):
+// 88 codes of 7 bits and 80 of 8 bits for the 168 tokens, a complete code.
+func testTokenLens() (tok [256]uint8) {
 	n := 0
 	for v := range 200 {
 		if v>>2 < 34 || v&1 == 0 {
@@ -546,15 +544,24 @@ func TestStatsDictSIMD(t *testing.T) {
 			n++
 		}
 	}
+	return tok
+}
+
+// nibbles stores lengths as tables do: two per byte, the first in the low nibble (SPEC_SIMD.md 2.3).
+func nibbles(l []uint8) []byte {
+	b := make([]byte, (len(l)+1)/2)
+	for i, v := range l {
+		b[i/2] |= v << (4 * (i % 2))
+	}
+	return b
+}
+
+// TestStatsDictSIMD checks the stats of a hand-made block of type 4 that selects dictionary tables.
+func TestStatsDictSIMD(t *testing.T) {
+	// Dictionary tables of the tokens of type 4 blocks and of the literals, with codes for all their values.
+	tok, lit := testTokenLens(), [256]uint8{}
 	for v := range lit {
 		lit[v] = 8
-	}
-	nibbles := func(l []uint8) []byte {
-		b := make([]byte, (len(l)+1)/2)
-		for i, v := range l {
-			b[i/2] |= v << (4 * (i % 2))
-		}
-		return b
 	}
 	tables := slices.Concat([]byte{1, 0, 0, 0, 1, 2}, nibbles(tok[:200]), []byte{2}, nibbles(lit[:]))
 	const content = "The content that blocks copy from: 0123."
