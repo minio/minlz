@@ -572,6 +572,8 @@ func mainDictInfo(args []string) {
 		show   = fs.String("show", "", "Also show these parts: content, phrases or tables, comma-separated, or all")
 		asHex  = fs.Bool("hex", false, "Show the content as a hex dump")
 		nLines = fs.Int("n", 0, "Show at most this many lines of the content and entries of the phrase book. 0 shows all")
+		save   = fs.String("save", "", "Write the parts of the dictionaries to files in this directory")
+		safe   = fs.Bool("safe", false, "Do not overwrite existing files")
 		help   = fs.Bool("help", false, "Display help")
 	)
 	fs.Usage = func() {
@@ -589,6 +591,16 @@ With -show, it also shows the parts themselves:
   tables   The tables that SIMD blocks can code their streams with: the values
            that get codes of each length in bits.
 
+-save writes the parts to files named by the ID of the dictionary, to look at
+or to use elsewhere. Parts that a dictionary doesn't have get no file:
+  <id>.txt          What mz dict info shows of it, with its repeat position.
+  <id>.content      The content as it is. 'mz dict convert -from raw' makes a
+                    dictionary of content alone of it.
+  <id>.phrases.txt  The entries of the phrase book in their order, one per line,
+                    quoted as in Go, so strconv.Unquote reads them back.
+  <id>.tables.txt   The tables, as -show tables shows them.
+mz has no command that makes a dictionary of the parts.
+
 Options:`)
 		fs.PrintDefaults()
 		fmt.Fprintf(w, "\nUsage: %v dict info [options] <file...>\n", os.Args[0])
@@ -603,19 +615,21 @@ Options:`)
 	}
 	parts, err := parseDictShow(*show)
 	exitErr(err)
-	parts.hex, parts.lines = *asHex, *nLines
+	parts.hex, parts.lines, parts.save, parts.safe = *asHex, *nLines, *save, *safe
 	valid := true
 	for _, name := range globFiles(fs.Args()) {
 		b, err := readFileMax(name, maxDictFile)
 		exitErr(err)
-		fmt.Printf("%s:\n", name)
+		// The summary, which -save also saves.
+		var sum strings.Builder
+		fmt.Fprintf(&sum, "%s:\n", name)
 		if len(b) >= 8 {
-			fmt.Printf("  ID:           %s\n", dictIDString(binary.LittleEndian.Uint64(b)))
+			fmt.Fprintf(&sum, "  ID:           %s\n", dictIDString(binary.LittleEndian.Uint64(b)))
 		}
-		fmt.Printf("  Size:         %d bytes\n", len(b))
+		fmt.Fprintf(&sum, "  Size:         %d bytes\n", len(b))
 		d, err := minlz.ParseDict(b)
 		if err != nil {
-			fmt.Printf("  Valid:        no, %v\n", err)
+			fmt.Printf("%s  Valid:        no, %v\n", sum.String(), err)
 			valid = false
 			continue
 		}
@@ -627,13 +641,14 @@ Options:`)
 		if i.PhraseEntries >= 0 {
 			phrases = fmt.Sprintf("%d entries, %d bytes", i.PhraseEntries, i.PhraseBytes)
 		}
-		fmt.Printf("  Content:      %d bytes\n", i.ContentSize)
-		fmt.Printf("  Repeat:       %s\n", repeatString(i.RepeatPosition))
-		fmt.Printf("  Tables:       %s\n", tables)
-		fmt.Printf("  Phrase book:  %s\n", phrases)
-		fmt.Printf("  Valid:        yes\n")
+		fmt.Fprintf(&sum, "  Content:      %d bytes\n", i.ContentSize)
+		fmt.Fprintf(&sum, "  Repeat:       %s\n", repeatString(i.RepeatPosition))
+		fmt.Fprintf(&sum, "  Tables:       %s\n", tables)
+		fmt.Fprintf(&sum, "  Phrase book:  %s\n", phrases)
+		fmt.Fprintf(&sum, "  Valid:        yes\n")
+		fmt.Print(sum.String())
 		if parts.some() {
-			exitErr(parts.show(os.Stdout, b))
+			exitErr(parts.run(os.Stdout, b, sum.String()))
 		}
 	}
 	if !valid {

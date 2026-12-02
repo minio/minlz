@@ -16,9 +16,11 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/hex"
 	"fmt"
 	"io"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,11 +28,13 @@ import (
 	"github.com/minio/minlz/internal/reference"
 )
 
-// dictShow is what mz dict info -show shows of dictionaries.
+// dictShow is what mz dict info -show shows of dictionaries, and where -save saves their parts.
 type dictShow struct {
 	content, phrases, tables bool
 	hex                      bool
-	lines                    int // the most lines of content and entries, 0 for all
+	lines                    int    // the most lines of content and entries, 0 for all
+	save                     string // the directory to save the parts in, or none
+	safe                     bool   // saving doesn't overwrite files
 }
 
 // parseDictShow returns the parts of the comma-separated list of -show.
@@ -53,23 +57,24 @@ func parseDictShow(list string) (s dictShow, err error) {
 	return s, nil
 }
 
-// some reports whether s shows a part.
+// some reports whether s shows or saves parts.
 func (s dictShow) some() bool {
-	return s.content || s.phrases || s.tables
+	return s.content || s.phrases || s.tables || s.save != ""
 }
 
-// show writes the parts of the dictionary b to w.
-func (s dictShow) show(w io.Writer, b []byte) error {
+// run writes the parts of the dictionary b to w, and saves them and its summary sum.
+func (s dictShow) run(w io.Writer, b []byte, sum string) error {
 	d, err := reference.ParseDict(b)
 	if err != nil {
 		return err
 	}
+	content, entries, tables := d.Content(), d.Entries(), d.Tables()
+	hasTables := slices.ContainsFunc(tables[:], func(t []reference.DictTable) bool { return t != nil })
 	bw := bufio.NewWriter(w)
-	defer bw.Flush()
-	if c := d.Content(); s.content && len(c) > 0 {
-		s.showContent(bw, c, d.RepeatPosition())
+	if s.content && len(content) > 0 {
+		s.showContent(bw, content, d.RepeatPosition())
 	}
-	if entries := d.Entries(); s.phrases && len(entries) > 0 {
+	if s.phrases && len(entries) > 0 {
 		fmt.Fprintln(bw, "\n  Phrase book, entries in their order:")
 		fmt.Fprintf(bw, "    %6s %6s  %s\n", "Entry", "Length", "Text")
 		n := s.limit(len(entries))
@@ -80,15 +85,52 @@ func (s dictShow) show(w io.Writer, b []byte) error {
 			fmt.Fprintf(bw, "    ... %s\n", plural(len(entries)-n, "more entry", "more entries"))
 		}
 	}
-	if tables := d.Tables(); s.tables && slices.ContainsFunc(tables[:], func(t []reference.DictTable) bool { return t != nil }) {
-		fmt.Fprintln(bw, "\n  Tables, values by the bits of their codes:")
-		for k, ts := range tables {
-			for i, t := range ts {
-				showTable(bw, k, i, t)
-			}
+	if s.tables && hasTables {
+		fmt.Fprintln(bw)
+		writeTables(bw, tables)
+	}
+	if err := bw.Flush(); err != nil || s.save == "" {
+		return err
+	}
+
+	// The parts as files, named by the ID, as mz names dictionaries.
+	name := filepath.Join(s.save, dictIDString(d.ID()))
+	s.saveFile(name+".txt", []byte(sum))
+	if len(content) > 0 {
+		s.saveFile(name+".content", content)
+	}
+	if len(entries) > 0 {
+		var p []byte
+		for _, e := range entries {
+			p = append(strconv.AppendQuote(p, string(e)), '\n')
 		}
+		s.saveFile(name+".phrases.txt", p)
+	}
+	if hasTables {
+		var t bytes.Buffer
+		writeTables(&t, tables)
+		s.saveFile(name+".tables.txt", t.Bytes())
 	}
 	return nil
+}
+
+// saveFile writes b to the file name, which with s.safe must not exist.
+func (s dictShow) saveFile(name string, b []byte) {
+	f := createOutput(name, 0o644, s.safe)
+	_, err := f.Write(b)
+	exitErr(err)
+	closeOutput(nil, f, false)
+	outputs = nil
+}
+
+// writeTables writes the dictionary tables of each stream, in their order.
+func writeTables(w io.Writer, tables [5][]reference.DictTable) {
+	fmt.Fprintln(w, "  Tables, values by the bits of their codes:")
+	for k, ts := range tables {
+		for i, t := range ts {
+			showTable(w, k, i, t)
+		}
+	}
 }
 
 // limit returns how many of n lines to show.
