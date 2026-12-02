@@ -962,3 +962,10 @@ func simdExecExact(dst, lits []byte, c *simdChunk, k, end int, cur [4]int, st *[
 	}
 	st[0], st[1], st[2] = d, l, last
 }
+
+// decodeSIMD decodes block, a SIMD block with the dictionary (type 2, or 4 with phrases) of size bytes,
+// from after its header varint.
+func (d *Dict) decodeSIMD(dst, block []byte, size int, phrases bool) ([]byte, error) {
+	// TODO: types 2 and 4.
+	return nil, ErrUnsupported
+}

@@ -15,266 +15,272 @@
 package minlz
 
 import (
-	"sync"
+	"bytes"
+	"encoding/binary"
+	"errors"
+
+	"github.com/zeebo/xxh3"
 )
+
+// Dictionaries are described in SPEC_DICT.md.
 
 const (
-	// maxDictSrcOffset is the maximum offset where a dictionary entry can start.
-	maxDictSrcOffset = 65535
+	// MaxDictContentSize is the largest content a dictionary can have.
+	MaxDictContentSize = 128 << 10
+
+	// dictMaxPhraseBook is the largest decoded phrase book: the count, 65535 lengths and as many entries of 64 bytes.
+	dictMaxPhraseBook = 2 + 65535 + 65535*dictMaxEntry
+	dictMaxEntry      = 64
+	// dictPad is the number of zero bytes after the decoded content and phrase book, so copies can read past them.
+	dictPad    = 64
+	dictIDSize = 8
+
+	dictFlagRepeat  = 1 << 0
+	dictFlagTables  = 1 << 1
+	dictFlagPhrases = 1 << 2
 )
 
-// dict contains a dictionary that can be used for encoding and decoding s2
-type dict struct {
-	dict   []byte
-	repeat int // Repeat as index of dict
+// ErrDictMissing reports that a block or stream needs a dictionary that wasn't given.
+var ErrDictMissing = errors.New("minlz: dictionary missing")
 
-	fast, better, best sync.Once
-	fastTable          *[1 << 14]uint16
-
-	betterTableShort *[1 << 14]uint16
-	betterTableLong  *[1 << 17]uint16
-
-	bestTableShort *[1 << 16]uint32
-	bestTableLong  *[1 << 19]uint32
+// Dict is a dictionary (SPEC_DICT.md).
+// It is immutable, so it can be shared by any number of encoders and decoders.
+type Dict struct {
+	// stored is the dictionary as parsed or created. Its ID hashes these bytes.
+	stored []byte
+	id     uint64
+	// content is the decoded content, with dictPad zero bytes of capacity after it.
+	content []byte
+	// repeat is the repeat offset that blocks start with.
+	repeat int
+	// tables holds the dictionary tables after their size, or nil without tables.
+	tables []byte
+	// phrases is the decoded phrase book, or nil without one.
+	phrases *dictPhrases
 }
 
-/*
-// NewDict will read a dictionary.
-// It will return nil if the dictionary is invalid.
-func NewDict(dct []byte) *dict {
-	if len(dct) == 0 {
-		return nil
-	}
-	var d dict
-	// Repeat is the first value of the dict
-	r, n := binary.Uvarint(dct)
-	if n <= 0 {
-		return nil
-	}
-	dct = dct[n:]
-	d.dict = dct
-	if cap(d.dict) < len(d.dict)+16 {
-		d.dict = append(make([]byte, 0, len(d.dict)+16), d.dict...)
-	}
-	if len(dct) < minDictSize || len(dct) > maxDictSize {
-		return nil
-	}
-	d.repeat = int(r)
-	if d.repeat > len(dct) {
-		return nil
-	}
-	return &d
+// dictPhrases is a decoded phrase book (SPEC_DICT.md 1.4).
+type dictPhrases struct {
+	// buf holds the decoded phrase book, with dictPad zero bytes of capacity after it.
+	buf []byte
+	// dir gives each entry number its offset in buf, or'ed with its length<<24.
+	// Numbers from the count up have length 0, as the format says.
+	dir *[65536]uint32
+	// count is the number of entries.
+	count int
 }
 
-// Bytes will return a serialized version of the dictionary.
-// The output can be sent to NewDict.
-func (d *dict) Bytes() []byte {
-	dst := make([]byte, binary.MaxVarintLen16+len(d.dict))
-	return append(dst[:binary.PutUvarint(dst, uint64(d.repeat))], d.dict...)
+// ParseDict parses a serialized dictionary, and checks all of it.
+// b is copied, so it can be reused after the call.
+func ParseDict(b []byte) (*Dict, error) {
+	return parseDict(bytes.Clone(b))
 }
 
-// makeDict will create a dictionary.
-// 'data' must be at least minDictSize.
-// If data is longer than maxDictSize only the last maxDictSize bytes will be used.
-// If searchStart is set the start repeat value will be set to the last
-// match of this content.
-// If no matches are found, it will attempt to find shorter matches.
-// This content should match the typical start of a block.
-// If at least 4 bytes cannot be matched, repeat is set to start of block.
-func makeDict(data []byte, searchStart []byte) *dict {
-	if len(data) == 0 {
-		return nil
+// parseDict is ParseDict, which keeps b.
+func parseDict(b []byte) (*Dict, error) {
+	// The smallest dictionary is the ID, the flags and the single byte of an empty content.
+	if len(b) < dictIDSize+2 {
+		return nil, ErrCorrupt
 	}
-	if len(data) > maxDictSize {
-		data = data[len(data)-maxDictSize:]
+	id := binary.LittleEndian.Uint64(b)
+	if xxh3.Hash(b[dictIDSize:]) != id {
+		return nil, ErrCorrupt
 	}
-	var d dict
-	dict := data
-	d.dict = dict
-	if cap(d.dict) < len(d.dict)+16 {
-		d.dict = append(make([]byte, 0, len(d.dict)+16), d.dict...)
+	flags := b[dictIDSize]
+	if flags&^(dictFlagRepeat|dictFlagTables|dictFlagPhrases) != 0 {
+		return nil, ErrUnsupported
 	}
-	if len(dict) < minDictSize {
-		return nil
+	d := Dict{stored: b, id: id, repeat: 1}
+	rest := b[dictIDSize+1:]
+	pos := -1
+	if flags&dictFlagRepeat != 0 {
+		v, n := binary.Uvarint(rest)
+		if n <= 0 || v >= MaxDictContentSize {
+			return nil, ErrCorrupt
+		}
+		pos, rest = int(v), rest[n:]
 	}
-
-	// Find the longest match possible, last entry if multiple.
-	for s := len(searchStart); s > 4; s-- {
-		if idx := bytes.LastIndex(data, searchStart[:s]); idx >= 0 && idx <= len(data)-8 {
-			d.repeat = idx
-			break
+	section := func() ([]byte, bool) {
+		v, n := binary.Uvarint(rest)
+		if n <= 0 || v > uint64(len(rest)-n) {
+			return nil, false
+		}
+		s := rest[n : n+int(v)]
+		rest = rest[n+int(v):]
+		return s, true
+	}
+	var ok bool
+	var phrases []byte
+	if flags&dictFlagTables != 0 {
+		if d.tables, ok = section(); !ok {
+			return nil, ErrCorrupt
 		}
 	}
-
-	return &d
+	if flags&dictFlagPhrases != 0 {
+		if phrases, ok = section(); !ok {
+			return nil, ErrCorrupt
+		}
+	}
+	var err error
+	if d.content, err = dictSectionBlock(rest, MaxDictContentSize); err != nil {
+		return nil, err
+	}
+	if pos >= 0 {
+		if pos >= len(d.content) {
+			return nil, ErrCorrupt
+		}
+		d.repeat = len(d.content) - pos
+	}
+	if d.tables != nil {
+		if err := d.checkTables(); err != nil {
+			return nil, err
+		}
+	}
+	if phrases != nil {
+		if d.phrases, err = parseDictPhrases(phrases); err != nil {
+			return nil, err
+		}
+	}
+	return &d, nil
 }
 
-// makeDictManual will create a dictionary.
-// 'data' must be at least minDictSize and less than or equal to maxDictSize.
-// A manual first repeat index into data must be provided.
-// It must be less than len(data)-8.
-func makeDictManual(data []byte, firstIdx uint16) *dict {
-	if len(data) < minDictSize || int(firstIdx) >= len(data)-8 || len(data) > maxDictSize {
-		return nil
+// NewDict returns a dictionary with only content, at most MaxDictContentSize bytes,
+// and the repeat position repeat in it, or none if repeat is negative.
+// It is stored in the form of SPEC_DICT.md Appendix B, so the same content always gets the same ID.
+// content is copied, so it can be reused after the call.
+func NewDict(content []byte, repeat int) (*Dict, error) {
+	if len(content) > MaxDictContentSize {
+		return nil, ErrTooLarge
 	}
-	var d dict
-	dict := data
-	d.dict = dict
-	if cap(d.dict) < len(d.dict)+16 {
-		d.dict = append(make([]byte, 0, len(d.dict)+16), d.dict...)
+	if repeat >= len(content) {
+		return nil, errDictRepeat
 	}
-
-	d.repeat = int(firstIdx)
-	return &d
+	b := make([]byte, dictIDSize+1, dictIDSize+1+binary.MaxVarintLen32+2+len(content))
+	if repeat >= 0 {
+		b[dictIDSize] = dictFlagRepeat
+		b = binary.AppendUvarint(b, uint64(repeat))
+	}
+	b = encodeUncompressed(b, content)
+	binary.LittleEndian.PutUint64(b, xxh3.Hash(b[dictIDSize:]))
+	return parseDict(b)
 }
 
-// Encode returns the encoded form of src. The returned slice may be a sub-
-// slice of dst if dst was large enough to hold the entire encoded block.
-// Otherwise, a newly allocated slice will be returned.
+var errDictRepeat = errors.New("minlz: repeat position is not in the content")
+
+// ID returns the ID of the dictionary: the XXH3 hash of its bytes after the ID (SPEC_DICT.md 1.1).
+func (d *Dict) ID() uint64 {
+	return d.id
+}
+
+// Bytes returns the serialized dictionary, which ParseDict reads.
+// The bytes must not be modified.
+func (d *Dict) Bytes() []byte {
+	return d.stored
+}
+
+// Decode returns the decoded form of src, a block that may use the dictionary.
+// Blocks of type 0 and 1 decode as with the package Decode.
 //
+// The output starts either at dst[0], or after a copy of the content in dst,
+// so use the returned slice. Room in dst for the content plus the block avoids allocations.
 // The dst and src must not overlap. It is valid to pass a nil dst.
-//
-// The blocks will require the same amount of memory to decode as encoding,
-// and does not make for concurrent decoding.
-// Also note that blocks do not contain CRC information, so corruption may be undetected.
-//
-// If you need to encode larger amounts of data, consider using
-// the streaming interface which gives all of these features.
-func (d *dict) Encode(dst, src []byte, level int) ([]byte, error) {
-	if n := MaxEncodedLen(len(src)); n < 0 {
-		panic(ErrTooLarge)
-	} else if cap(dst) < n {
-		dst = make([]byte, n)
-	} else {
-		dst = dst[:n]
+func (d *Dict) Decode(dst, src []byte) ([]byte, error) {
+	typ, size, block, err := d.blockHeader(src)
+	switch {
+	case err != nil:
+		return nil, err
+	case typ == simdDictBlockType || typ == simdPhraseBlockType:
+		return d.decodeSIMD(dst, block, size, typ == simdPhraseBlockType)
+	case typ == minLZDictBlockType || typ == minLZPhraseBlockType:
+		return d.decodeMinLZ(dst, block, size, typ == minLZPhraseBlockType)
 	}
+	return Decode(dst, src)
+}
 
-	// The block starts with the varint-encoded length of the decompressed bytes.
-	dstP := binary.PutUvarint(dst, uint64(len(src)))
+// Block types of blocks that use a dictionary (SPEC_DICT.md 2).
+const (
+	simdDictBlockType    = 2
+	minLZDictBlockType   = 3
+	simdPhraseBlockType  = 4
+	minLZPhraseBlockType = 5
+)
 
-	if len(src) == 0 {
-		return dst[:dstP], nil
+// blockHeader returns the type and decoded size of the block src, which starts with its indicator byte,
+// and the block after its header varint. It returns type 0 for blocks that don't use a dictionary,
+// whatever their header, so Decode handles them.
+func (d *Dict) blockHeader(src []byte) (typ, size int, block []byte, err error) {
+	if len(src) < 2 || src[0] != 0 {
+		return 0, 0, nil, nil
 	}
-	if len(src) < minNonLiteralBlockSize {
-		dstP += emitLiteral(dst[dstP:], src)
-		return dst[:dstP], nil
+	v, n := binary.Uvarint(src[1:])
+	if n <= 0 || v>>24 < simdDictBlockType || v > 0xffffffff {
+		return 0, 0, nil, nil
 	}
-	var n int
-	switch level {
-	case LevelFastest:
-		n = encodeBlockDictGo(dst[dstP:], src, d)
-	case LevelBalanced:
-		n = encodeBlockBetterDict(dst[dstP:], src, d)
-	case LevelSmallest:
-		n = encodeBlockBest(dst[dstP:], src, d)
+	typ, size = int(v>>24), int(v&(1<<24-1))
+	switch {
+	case typ > minLZPhraseBlockType:
+		return 0, 0, nil, ErrUnsupported
+	case size == 0 || len(d.content)+size > MaxBlockSize:
+		return 0, 0, nil, ErrCorrupt
+	case typ >= simdPhraseBlockType && d.phrases == nil:
+		return 0, 0, nil, ErrCorrupt
+	}
+	return typ, size, src[1+n:], nil
+}
+
+// dictSectionBlock decodes the block of a dictionary section (SPEC_DICT.md 1.6), which decodes to at most limit bytes.
+// The output has dictPad zero bytes of capacity after it.
+func dictSectionBlock(b []byte, limit int) ([]byte, error) {
+	ok, lits, simd, block, size, err := isMinLZ(b)
+	if err != nil || !ok || size > limit {
+		return nil, ErrCorrupt
+	}
+	out := make([]byte, size, size+dictPad)
+	switch {
+	case lits:
+		copy(out, block)
+	case simd:
+		if decodeSIMD(out, block) != nil {
+			return nil, ErrCorrupt
+		}
 	default:
-		return nil, ErrInvalidLevel
+		if minLZDecode(out, block) != 0 {
+			return nil, ErrCorrupt
+		}
 	}
-	if n > 0 {
-		dstP += n
-		return dst[:dstP], nil
-	}
-	// Not compressible
-	dstP += emitLiteral(dst[dstP:], src)
-	return dst[:dstP], nil
+	return out, nil
 }
 
-// Decode returns the decoded form of src. The returned slice may be a sub-
-// slice of dst if dst was large enough to hold the entire decoded block.
-// Otherwise, a newly allocated slice will be returned.
-//
-// The dst and src must not overlap. It is valid to pass a nil dst.
-func (d *dict) Decode(dst, src []byte) ([]byte, error) {
-	dLen, s, err := decodedLen(src)
+// parseDictPhrases decodes and checks the phrase book block b (SPEC_DICT.md 1.4).
+func parseDictPhrases(b []byte) (*dictPhrases, error) {
+	buf, err := dictSectionBlock(b, dictMaxPhraseBook)
 	if err != nil {
 		return nil, err
 	}
-	if dLen <= cap(dst) {
-		dst = dst[:dLen]
-	} else {
-		dst = make([]byte, dLen)
-	}
-	if minLZDecodeDict(dst, src[s:], d) != 0 {
+	if len(buf) < 2 {
 		return nil, ErrCorrupt
 	}
-	return dst, nil
-}
-
-func (d *dict) initFast() {
-	d.fast.Do(func() {
-		const (
-			tableBits    = 14
-			maxTableSize = 1 << tableBits
-		)
-
-		var table [maxTableSize]uint16
-		// We stop so any entry of length 8 can always be read.
-		for i := 0; i < len(d.dict)-8-2; i += 3 {
-			x0 := load64(d.dict, i)
-			h0 := hash6(x0, tableBits)
-			h1 := hash6(x0>>8, tableBits)
-			h2 := hash6(x0>>16, tableBits)
-			table[h0] = uint16(i)
-			table[h1] = uint16(i + 1)
-			table[h2] = uint16(i + 2)
+	count := int(binary.LittleEndian.Uint16(buf))
+	if len(buf) < 2+count {
+		return nil, ErrCorrupt
+	}
+	p := dictPhrases{buf: buf, dir: new([65536]uint32), count: count}
+	off := 2 + count
+	for i, l := range buf[2 : 2+count] {
+		if l > dictMaxEntry {
+			return nil, ErrCorrupt
 		}
-		d.fastTable = &table
-	})
+		p.dir[i] = uint32(off) | uint32(l)<<24
+		off += int(l)
+	}
+	if off != len(buf) {
+		return nil, ErrCorrupt
+	}
+	return &p, nil
 }
 
-func (d *dict) initBetter() {
-	d.better.Do(func() {
-		const (
-			// Long hash matches.
-			lTableBits    = 17
-			maxLTableSize = 1 << lTableBits
-
-			// Short hash matches.
-			sTableBits    = 14
-			maxSTableSize = 1 << sTableBits
-		)
-
-		var lTable [maxLTableSize]uint16
-		var sTable [maxSTableSize]uint16
-
-		// We stop so any entry of length 8 can always be read.
-		for i := 0; i < len(d.dict)-8; i++ {
-			cv := load64(d.dict, i)
-			lTable[hash7(cv, lTableBits)] = uint16(i)
-			sTable[hash4(cv, sTableBits)] = uint16(i)
-		}
-		d.betterTableShort = &sTable
-		d.betterTableLong = &lTable
-	})
+// checkTables checks the dictionary tables (SPEC_DICT.md 1.3).
+func (d *Dict) checkTables() error {
+	// TODO: dictionary tables are checked and built with the SIMD decoder for types 2 and 4.
+	return ErrUnsupported
 }
-
-func (d *dict) initBest() {
-	d.best.Do(func() {
-		const (
-			// Long hash matches.
-			lTableBits    = 19
-			maxLTableSize = 1 << lTableBits
-
-			// Short hash matches.
-			sTableBits    = 16
-			maxSTableSize = 1 << sTableBits
-		)
-
-		var lTable [maxLTableSize]uint32
-		var sTable [maxSTableSize]uint32
-
-		// We stop so any entry of length 8 can always be read.
-		for i := 0; i < len(d.dict)-8; i++ {
-			cv := load64(d.dict, i)
-			hashL := hash8(cv, lTableBits)
-			hashS := hash4(cv, sTableBits)
-			candidateL := lTable[hashL]
-			candidateS := sTable[hashS]
-			lTable[hashL] = uint32(i) | candidateL<<16
-			sTable[hashS] = uint32(i) | candidateS<<16
-		}
-		d.bestTableShort = &sTable
-		d.bestTableLong = &lTable
-	})
-}
-*/

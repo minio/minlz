@@ -515,3 +515,46 @@ func fuzzGuard(f *testing.F, size int) *guard.Buffer {
 	f.Cleanup(g.Free)
 	return g
 }
+
+func FuzzParseDict(f *testing.F) {
+	content := bytes.Repeat([]byte("dictionary content "), 50)
+	compressed, err := Encode(nil, content, LevelBalanced)
+	if err != nil {
+		f.Fatal(err)
+	}
+	book := testSection(encodeUncompressed(nil, testPhraseBook("one", "", "three")))
+	f.Add(testDictBytes(0, []byte{0}))
+	f.Add(testDictBytes(dictFlagRepeat, []byte{3}, encodeUncompressed(nil, content)))
+	f.Add(testDictBytes(dictFlagRepeat|dictFlagPhrases, []byte{9}, book, compressed))
+	f.Add(testDictBytes(dictFlagPhrases, book, []byte{0}))
+	f.Fuzz(func(t *testing.T, b []byte) {
+		// Mutations would almost never pass the ID check, which TestParseDictInvalid covers.
+		if len(b) >= dictIDSize {
+			binary.LittleEndian.PutUint64(b, xxh3.Hash(b[dictIDSize:]))
+		}
+		d, err := ParseDict(b)
+		if err != nil {
+			return
+		}
+		if d.ID() != binary.LittleEndian.Uint64(b) || !bytes.Equal(d.Bytes(), b) {
+			t.Fatal("ID or bytes mismatch")
+		}
+		if len(d.content) > MaxDictContentSize || cap(d.content) < len(d.content)+dictPad {
+			t.Fatal("content size", len(d.content), cap(d.content))
+		}
+		if d.repeat < 1 || d.repeat > max(len(d.content), 1) {
+			t.Fatal("repeat offset", d.repeat, len(d.content))
+		}
+		if p := d.phrases; p != nil {
+			if cap(p.buf) < len(p.buf)+dictPad {
+				t.Fatal("phrase book padding")
+			}
+			for i, e := range p.dir {
+				off, n := int(e&(1<<24-1)), int(e>>24)
+				if i >= p.count && e != 0 || n > dictMaxEntry || off+n > len(p.buf) {
+					t.Fatal("entry", i, off, n)
+				}
+			}
+		}
+	})
+}

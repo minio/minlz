@@ -139,6 +139,9 @@ func isMinLZ(src []byte) (ok, literals, simd bool, block []byte, size int, err e
 	}
 	src = src[1:]
 	if v, n := binary.Uvarint(src); n > 0 && v >= 1<<24 {
+		if t := v >> 24; t >= simdDictBlockType && t <= minLZPhraseBlockType {
+			return false, false, false, nil, 0, ErrDictMissing
+		}
 		size, block, err = simdHeader(src)
 		return err == nil, false, err == nil, block, size, err
 	}
@@ -627,4 +630,11 @@ func minLZDecodeGo(dst, src []byte) int {
 		return decodeErrCodeCorrupt
 	}
 	return 0
+}
+
+// decodeMinLZ decodes block, a MinLZ block with the dictionary (type 3, or 5 with phrases) of size bytes,
+// from after its header varint.
+func (d *Dict) decodeMinLZ(dst, block []byte, size int, phrases bool) ([]byte, error) {
+	// TODO: types 3 and 5.
+	return nil, ErrUnsupported
 }
