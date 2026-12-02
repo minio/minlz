@@ -31,14 +31,14 @@ type occurrence struct {
 	n   uint8
 }
 
-// candidates returns the candidates that level collects, which it collects at the first call for level.
-func (b *Builder) candidates(level int) ([][]byte, error) {
-	if c, ok := b.cands[level]; ok {
-		return c, nil
+// candidates returns the candidates that the collectors of the effort give, which it collects at the first call.
+func (b *Builder) candidates() ([][]byte, error) {
+	if b.collated {
+		return b.cands, nil
 	}
-	c, err := b.collect(level)
+	c, err := b.collect(b.collectors...)
 	if err == nil {
-		b.cands[level] = c
+		b.cands, b.collated = c, true
 	}
 	return c, err
 }

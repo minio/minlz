@@ -168,6 +168,24 @@ func TestCandidates(t *testing.T) {
 			t.Errorf("no candidate contains %q", j)
 		}
 	}
+	// The candidates of each effort, for all levels: Balanced, and with effort 2 and 3 also Smallest.
+	for effort, levels := range map[int][]int{1: {minlz.LevelBalanced}, 2: {minlz.LevelBalanced, minlz.LevelSmallest}, 3: {minlz.LevelBalanced, minlz.LevelSmallest}} {
+		b, err := New(recs, nil, Options{Entries: maxEntries, Effort: effort, Workers: 4})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := b.candidates()
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := b.collect(levels...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) == 0 || !slices.EqualFunc(got, want, bytes.Equal) {
+			t.Errorf("effort %d: %d candidates, want %d of levels %v", effort, len(got), len(want), levels)
+		}
+	}
 }
 
 func TestRefine(t *testing.T) {
@@ -371,7 +389,7 @@ func TestBuildTrim(t *testing.T) {
 	content := bytes.Join(recs[:20], nil)
 	const level = minlz.LevelSmallest
 	b, test := testBuild(t, recs, Options{Entries: maxEntries, Workers: 4})
-	cands, err := b.candidates(level)
+	cands, err := b.candidates()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -478,7 +496,7 @@ func TestBuildDefaultTrim(t *testing.T) {
 	content := bytes.Join(recs[:20], nil)
 	for _, level := range []int{minlz.LevelBalanced, minlz.LevelSmallest} {
 		b, test := testBuild(t, recs, Options{Entries: maxEntries, Workers: 4})
-		cands, err := b.candidates(level)
+		cands, err := b.candidates()
 		if err != nil {
 			t.Fatal(err)
 		}
