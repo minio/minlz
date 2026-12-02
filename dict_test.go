@@ -3143,7 +3143,7 @@ func TestDictTablesCluster(t *testing.T) {
 	}
 	sc := new([256]uint64)
 	for _, n := range []int{3, 4} {
-		tabs := dtCluster(simdLits, us, n, dtUsed(us))
+		tabs := dtCluster(simdLits, us, n, dtUsed(us), false, sc)
 		if len(tabs) != n {
 			t.Fatalf("%d tables, want %d", len(tabs), n)
 		}
@@ -3257,12 +3257,16 @@ func TestDictTablesBuild(t *testing.T) {
 			for counts[k] == 0 {
 				k++
 			}
-			if b[0] != simdCodeLens {
-				t.Fatalf("level %d stream %d: mode %d", level, k, b[0])
+			// The sizes of code and class lengths (SPEC_DICT.md 1.3).
+			n := map[int]int{simdCodeLens: simdCodeBytes[k], simdClassLens: simdClassBytes[k]}[int(b[0])]
+			switch {
+			case k == simdTok:
+				n = map[int]int{simdCodeLens: 100, simdClassLens: 15}[int(b[0])]
+			case k == simdLits && b[0] == simdDeltaLens:
+				n = simdClassBytes[simdDelta]
 			}
-			n := simdCodeBytes[k]
-			if k == simdTok {
-				n = 100
+			if n == 0 {
+				t.Fatalf("level %d stream %d: mode %d", level, k, b[0])
 			}
 			b = b[1+n:]
 			counts[k]--

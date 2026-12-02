@@ -26,9 +26,10 @@ import (
 // The builder of dictionary tables (SPEC_DICT.md 1.3), which SIMD blocks select instead of coding their own (2.3).
 //
 // The SIMD encoder gives it the counts of each stream it can code, a chunk's stream or a literal block, through a
-// dictTableSink. The clustering is the research tool's (tableopt.go in the research worktree): a unit, such a stream,
+// dictTableSink. The clustering starts as the research tool's (tableopt.go in the research worktree): a unit, such a stream,
 // takes a table only if that codes it smaller than storing it and than a new table of its own with the table's bytes.
 // Tables are added greedily, each saving the most given the ones before, then refit on the units that take them (Lloyd).
+// Then the tables are refit and pruned for what put does with them, which also decides code or class lengths (dtTables).
 
 // dictTableSink collects the streams that put can code, for the table builder.
 type dictTableSink struct {
@@ -42,10 +43,15 @@ type dictTableEnt struct {
 	// mode is the mode put chose, and size what it stored: the data, and the bytes of a new table.
 	mode, size int
 	h          []uint64
+	// The settings of the encoder that put chose with.
+	fastCode, tableBits int
+	litSave             uint
 }
 
-func (s *dictTableSink) add(layout int, h []uint64, mode, size int) {
-	s.ents = append(s.ents, dictTableEnt{layout: layout, mode: mode, size: size, h: slices.Clone(h)})
+// add adds the stream with layout and counts h, which put of e stored in mode with size bytes.
+func (s *dictTableSink) add(e *simdEncoder, layout int, h []uint64, mode, size int) {
+	s.ents = append(s.ents, dictTableEnt{layout: layout, mode: mode, size: size, h: slices.Clone(h),
+		fastCode: e.fastCode, tableBits: e.tableBits(), litSave: e.litSave})
 }
 
 const (
@@ -121,8 +127,7 @@ func buildDictTables(d *Dict, train, test [][]byte, o dictTablesOpts) ([]byte, d
 			n = min(n, o.max)
 		}
 		wg.Go(func() {
-			us := s.stream[k].units
-			tabs[k] = dtCluster(k, us, n, dtUsed(us))
+			tabs[k] = dtTables(k, s.stream[k].units, n)
 		})
 	}
 	wg.Wait()
@@ -252,34 +257,52 @@ type dtUnit struct {
 	// vals are the values that the unit has, ascending, and cnts their counts.
 	vals []uint8
 	cnts []uint32
-	// base is the size of the unit without dictionary tables: the least of storing it,
+	// n is the number of values, and base the size of the unit without dictionary tables: the least of storing it,
 	// and coding it with a new table of its own, code or class lengths, with the table's bytes.
-	base int
+	n, base int
+	// What put needs to choose for the unit: its code must take fewer bytes than limit, blockBits estimates the overhead
+	// of a pivco block, and with fast, a table that beats storing stops new tables. own holds the new tables it tries,
+	// code and class lengths: the bits of their codes and of their bytes, as put estimates them (-1: not tried),
+	// and their sizes with their bytes.
+	limit, blockBits int
+	fast             bool
+	own              [2]struct{ est, size int }
 }
 
 // newDTUnit returns the unit of e, of stream k.
 func newDTUnit(k int, e *dictTableEnt) *dtUnit {
 	u := &dtUnit{}
 	var h [256]uint64
-	n := 0
 	for v, c := range e.h {
 		if c != 0 {
 			u.vals, u.cnts = append(u.vals, uint8(v)), append(u.cnts, uint32(c))
-			h[v], n = c, n+int(c)
+			h[v], u.n = c, u.n+int(c)
 		}
 	}
-	u.base = n
+	u.base, u.limit, u.blockBits, u.fast = u.n, u.n, simdBlockBits, e.fastCode != 0
+	if k == simdLits && e.litSave > 0 {
+		u.limit -= u.n >> e.litSave
+	}
+	if u.fast {
+		u.blockBits = simdFastBlockBits
+	}
 	var t simdTable
-	for i := range 2 {
+	for i := range u.own {
+		o := &u.own[i]
+		o.est, o.size = -1, -1
 		if i == 0 {
 			t.setCode(k, &h)
 		} else {
 			t.setClass(e.layout, &h, 2*simdCodeBytes[k])
 		}
-		if t.t.SetLengths(&t.lens) == nil {
-			if s := t.t.BlockSize(h[:]); s >= 0 {
-				u.base = min(u.base, dtHdr(k)+s+t.n)
-			}
+		if t.t.SetLengths(&t.lens) != nil {
+			continue
+		}
+		o.size = dtHdr(k) + t.t.BlockSize(h[:]) + t.n
+		u.base = min(u.base, o.size)
+		if i == 0 && u.n >= e.fastCode || i == 1 && (e.fastCode == 0 || u.n < e.fastCode) {
+			bits, _ := t.cost(&h, len(h))
+			o.est = bits + e.tableBits + 8*t.n
 		}
 	}
 	return u
@@ -306,9 +329,9 @@ func dtHdr(k int) int {
 type dtTable struct {
 	mode int // simdCodeLens, simdClassLens or simdDeltaLens
 	lens [256]uint8
-	// cl holds the class lengths of modes simdClassLens and simdDeltaLens.
-	cl []uint8
-	t  pivco.Table
+	// b holds the class lengths of modes simdClassLens and simdDeltaLens, as the tables section stores them.
+	b []byte
+	t pivco.Table
 }
 
 // dtCode returns the table of the code lengths of the counts h, or nil if h has none.
@@ -320,9 +343,8 @@ func dtCode(h *[256]uint64) *dtTable {
 	return t
 }
 
-// cost returns the size of u coded with t, if it is below limit, or else -1.
-// A pivco block holds at least the bits of its codes, so most tables that can't beat limit are rejected without sizing the block.
-func (u *dtUnit) cost(k int, t *dtTable, limit int, sc *[256]uint64) int {
+// est returns the bits of the codes of u with t, or -1 if t has no code for one of its values.
+func (u *dtUnit) est(t *dtTable) int {
 	bits := 0
 	for i, v := range u.vals {
 		l := int(t.lens[v])
@@ -331,10 +353,12 @@ func (u *dtUnit) cost(k int, t *dtTable, limit int, sc *[256]uint64) int {
 		}
 		bits += l * int(u.cnts[i])
 	}
-	hdr := dtHdr(k)
-	if hdr+bits>>3 >= limit {
-		return -1
-	}
+	return bits
+}
+
+// coded returns the size of u coded with t, which has a code for each of its values:
+// the pivco block and the number of values that tokens and literals store before it.
+func (u *dtUnit) coded(k int, t *dtTable, sc *[256]uint64) int {
 	for i, v := range u.vals {
 		sc[v] = uint64(u.cnts[i])
 	}
@@ -342,10 +366,89 @@ func (u *dtUnit) cost(k int, t *dtTable, limit int, sc *[256]uint64) int {
 	for _, v := range u.vals {
 		sc[v] = 0
 	}
-	if s < 0 || hdr+s >= limit {
+	return dtHdr(k) + s
+}
+
+// cost returns the size of u coded with t, if it is below limit, or else -1.
+// A pivco block holds at least the bits of its codes, so most tables that can't beat limit are rejected without sizing the block.
+func (u *dtUnit) cost(k int, t *dtTable, limit int, sc *[256]uint64) int {
+	bits := u.est(t)
+	if bits < 0 || dtHdr(k)+bits>>3 >= limit {
 		return -1
 	}
-	return hdr + s
+	if s := u.coded(k, t, sc); s < limit {
+		return s
+	}
+	return -1
+}
+
+// What put takes for a unit: storing it, a new table of code lengths or of class lengths, or a dictionary table.
+const (
+	dtStored   = -1
+	dtOwnCode  = 0
+	dtOwnClass = 1
+	dtDict     = 2
+)
+
+// pick returns what put takes for u when est is the estimate of the best dictionary table, or -1 if none codes u.
+func (u *dtUnit) pick(est int) int {
+	p, bits := dtStored, 8*u.limit
+	if est >= 0 && est+u.blockBits < bits {
+		p, bits = dtDict, est+u.blockBits
+	}
+	if !u.fast || p == dtStored {
+		for i, o := range u.own {
+			if o.est >= 0 && o.est+u.blockBits < bits {
+				p, bits = i, o.est+u.blockBits
+			}
+		}
+	}
+	return p
+}
+
+// size returns the size of u when put takes p, with dict the size of u coded with the dictionary table.
+// put stores a unit that doesn't code smaller than its limit.
+func (u *dtUnit) size(p, dict int) int {
+	s := u.n
+	switch p {
+	case dtOwnCode, dtOwnClass:
+		s = u.own[p].size
+	case dtDict:
+		s = dict
+	}
+	if s >= u.limit {
+		return u.n
+	}
+	return s
+}
+
+// start returns what u costs without dictionary tables: the least of its exact sizes, or with real, what put makes it.
+func (u *dtUnit) start(real bool) int {
+	if !real {
+		return u.base
+	}
+	return u.size(u.pick(-1), 0)
+}
+
+// with returns what u costs if the encoder also has table t, given what it costs with the tables before t, cost,
+// and the estimate of the best of those, est (-1: none). It returns u's cost, the estimate of the best table,
+// and whether u takes t. Without real, u takes t if that makes it smaller, and est is not used.
+func (u *dtUnit) with(k int, t *dtTable, cost, est int, real bool, sc *[256]uint64) (int, int, bool) {
+	if !real {
+		if s := u.cost(k, t, cost, sc); s >= 0 {
+			return s, est, true
+		}
+		return cost, est, false
+	}
+	// put takes the first of the dictionary tables with the least estimate.
+	e := u.est(t)
+	if e < 0 || est >= 0 && e >= est {
+		return cost, est, false
+	}
+	if p := u.pick(e); p != dtDict {
+		return u.size(p, 0), e, false
+	}
+	return u.size(dtDict, u.coded(k, t, sc)), e, true
 }
 
 // dtSum returns the counts of the units us that sel selects, or of all of them if sel is nil.
@@ -385,22 +488,23 @@ func dtWiden(h *[256]uint64, used *[256]bool) *[256]uint64 {
 	return &w
 }
 
-// dtSave returns the bytes that t saves on the units us over their costs, and which units take it.
-func dtSave(k int, t *dtTable, us []*dtUnit, cost []int, sc *[256]uint64) (int, []bool) {
+// dtSave returns the bytes that t saves on the units us over what the tables before it make them cost, cost,
+// where est has the estimates of their best tables, and which units take t.
+func dtSave(k int, t *dtTable, us []*dtUnit, cost, est []int, real bool, sc *[256]uint64) (int, []bool) {
 	save, take := 0, make([]bool, len(us))
 	for i, u := range us {
-		if s := u.cost(k, t, cost[i], sc); s >= 0 {
-			save += cost[i] - s
-			take[i] = true
-		}
+		c, _, takes := u.with(k, t, cost[i], est[i], real, sc)
+		save += cost[i] - c
+		take[i] = takes
 	}
 	return save, take
 }
 
 // dtOptimize returns the table of stream k that saves the most on the units us, which cost cost without it,
-// with what it saves and the units that take it. The candidates are the table of all units, the table of each unit,
-// at most dtSeeds spread over them, then refits on the units that take the best one, also widened, while one saves more.
-func dtOptimize(k int, us []*dtUnit, cost []int, used *[256]bool, sc *[256]uint64) (*dtTable, int, []bool) {
+// with what it saves and the units that take it. est has the estimates of their best tables.
+// The candidates are the table of all units, the table of each unit, at most dtSeeds spread over them,
+// then refits on the units that take the best one, also widened, while one saves more.
+func dtOptimize(k int, us []*dtUnit, cost, est []int, real bool, used *[256]bool, sc *[256]uint64) (*dtTable, int, []bool) {
 	var best *dtTable
 	bestSave := 0
 	var bestTake []bool
@@ -408,7 +512,7 @@ func dtOptimize(k int, us []*dtUnit, cost []int, used *[256]bool, sc *[256]uint6
 		if t == nil {
 			return false
 		}
-		if s, take := dtSave(k, t, us, cost, sc); s > bestSave {
+		if s, take := dtSave(k, t, us, cost, est, real, sc); s > bestSave {
 			best, bestSave, bestTake = t, s, take
 			return true
 		}
@@ -432,43 +536,132 @@ func dtOptimize(k int, us []*dtUnit, cost []int, used *[256]bool, sc *[256]uint6
 	return best, bestSave, bestTake
 }
 
+// dtCosts returns what each unit of stream k costs with tables, the estimate of its best table, the table it takes
+// (-1: none), and the total.
+func dtCosts(k int, us []*dtUnit, tables []*dtTable, real bool, sc *[256]uint64) (cost, est, pick []int, total int) {
+	cost, est, pick = make([]int, len(us)), make([]int, len(us)), make([]int, len(us))
+	for i, u := range us {
+		cost[i], est[i], pick[i] = u.start(real), -1, -1
+	}
+	for j, t := range tables {
+		for i, u := range us {
+			var takes bool
+			if cost[i], est[i], takes = u.with(k, t, cost[i], est[i], real, sc); takes {
+				pick[i] = j
+			}
+		}
+	}
+	for _, c := range cost {
+		total += c
+	}
+	return cost, est, pick, total
+}
+
+// dtTables returns up to n tables for the units us of stream k. It clusters twice, with the units costing the least of
+// their exact sizes, as the research tool did, and costing what put makes them, refines both with what put makes them,
+// and returns the one that makes the units and the tables smaller. The first fits tables tighter to the units that take
+// them, which also serves put best on most data. In the second, units take tables that put prefers for their estimates
+// and for its time, so tables also fit those.
+func dtTables(k int, us []*dtUnit, n int) []*dtTable {
+	used := dtUsed(us)
+	sc := new([256]uint64)
+	var best []*dtTable
+	bestTotal := 0
+	for i, real := range []bool{false, true} {
+		ts := dtRefine(k, us, dtCluster(k, us, n, used, real, sc), used, sc)
+		if t := dtTotal(k, us, ts, sc); i == 0 || t < bestTotal {
+			best, bestTotal = ts, t
+		}
+	}
+	return best
+}
+
 // dtCluster returns up to n tables for the units us of stream k, whose values are used.
-// Each table saves the most over the units' costs given the tables before it.
-// Then units take their best table, and each table is refit on its units, plain or widened, while that lowers the total.
-func dtCluster(k int, us []*dtUnit, n int, used *[256]bool) []*dtTable {
+// Each table saves the most over the units' costs given the tables before it, then dtLloyd refits them.
+// With real, units cost what put makes them, else the least of their exact sizes.
+func dtCluster(k int, us []*dtUnit, n int, used *[256]bool, real bool, sc *[256]uint64) []*dtTable {
 	if len(us) == 0 || n <= 0 {
 		return nil
 	}
-	sc := new([256]uint64)
-	// costWith returns each unit's cost with tables, the table each takes (-1: none), and the total.
-	costWith := func(tables []*dtTable) ([]int, []int, int) {
-		cost, pick := make([]int, len(us)), make([]int, len(us))
-		for i, u := range us {
-			cost[i], pick[i] = u.base, -1
-		}
-		for j, t := range tables {
-			for i, u := range us {
-				if s := u.cost(k, t, cost[i], sc); s >= 0 {
-					cost[i], pick[i] = s, j
-				}
-			}
-		}
-		total := 0
-		for _, c := range cost {
-			total += c
-		}
-		return cost, pick, total
-	}
 	var tables []*dtTable
 	for range n {
-		cost, _, _ := costWith(tables)
-		t, save, _ := dtOptimize(k, us, cost, used, sc)
+		cost, est, _, _ := dtCosts(k, us, tables, real, sc)
+		t, save, _ := dtOptimize(k, us, cost, est, real, used, sc)
 		if t == nil || save <= 0 {
 			break
 		}
 		tables = append(tables, t)
 	}
-	_, pick, total := costWith(tables)
+	return dtLloyd(k, us, tables, used, real, sc)
+}
+
+// dtRefine fits the tables of stream k to what put does with them with dtLloyd,
+// then drops tables, the last first, while that doesn't make the units and the tables larger.
+func dtRefine(k int, us []*dtUnit, tables []*dtTable, used *[256]bool, sc *[256]uint64) []*dtTable {
+	tables = dtLloyd(k, us, tables, used, true, sc)
+	total := dtTotal(k, us, tables, sc)
+	for j := len(tables) - 1; j >= 0; j-- {
+		rest := slices.Delete(slices.Clone(tables), j, j+1)
+		if t := dtTotal(k, us, rest, sc); t <= total {
+			tables, total = rest, t
+		}
+	}
+	return tables
+}
+
+// dtTotal returns the size of the units us of stream k, as put codes them with tables, and of the tables.
+func dtTotal(k int, us []*dtUnit, tables []*dtTable, sc *[256]uint64) int {
+	_, _, _, total := dtCosts(k, us, tables, true, sc)
+	for _, t := range tables {
+		total += t.bytes(k)
+	}
+	return total
+}
+
+// bytes returns the size of t, a table of stream k, in the tables section.
+func (t *dtTable) bytes(k int) int {
+	switch {
+	case t.mode != simdCodeLens:
+		return 1 + len(t.b)
+	case k == simdTok:
+		return 1 + 100
+	}
+	return 1 + simdCodeBytes[k]
+}
+
+// dtClass returns the table of the class lengths of layout for the counts h of stream k, which must not be empty.
+// Token tables have the layout of blocks of type 4 (SPEC_DICT.md 2.4): the entry groups have no codes,
+// and the flag code of entries has codes for flags 0 and 2.
+func dtClass(k, layout int, h *[256]uint64) *dtTable {
+	var s simdTable
+	if k == simdTok {
+		var cl [24]uint8
+		simdTokClassLens(h, &cl, &s.lens)
+		s.setNibbles(slices.Concat(cl[:14], []uint8{0, 0, 0, 0}, cl[14:22], []uint8{1, 0, 1, 0}))
+		s.mode = simdClassLens
+	} else {
+		s.setClass(layout, h, 2*simdCodeBytes[k])
+	}
+	t := &dtTable{mode: s.mode, lens: s.lens, b: slices.Clone(s.b[:s.n])}
+	if t.t.SetLengths(&t.lens) != nil {
+		panic("invalid class lengths")
+	}
+	return t
+}
+
+// dtLloyd has the units take their best table, and refits each table on its units, plain or widened, while that
+// lowers the total. With real, the units cost what put makes them, the tables count too, and refits also try
+// class lengths, of the delta layout too for the literals.
+func dtLloyd(k int, us []*dtUnit, tables []*dtTable, used *[256]bool, real bool, sc *[256]uint64) []*dtTable {
+	costs := func() ([]int, int) {
+		if !real {
+			_, _, pick, total := dtCosts(k, us, tables, false, sc)
+			return pick, total
+		}
+		_, _, pick, _ := dtCosts(k, us, tables, true, sc)
+		return pick, dtTotal(k, us, tables, sc)
+	}
+	pick, total := costs()
 	for range dtLloydRounds {
 		improved := false
 		for j := range tables {
@@ -482,14 +675,21 @@ func dtCluster(k int, us []*dtUnit, n int, used *[256]bool) []*dtTable {
 				continue
 			}
 			h := dtSum(us, sel)
-			for _, cand := range []*dtTable{dtCode(h), dtCode(dtWiden(h, used))} {
+			cands := []*dtTable{dtCode(h), dtCode(dtWiden(h, used))}
+			if real {
+				cands = append(cands, dtClass(k, k, h))
+				if k == simdLits {
+					cands = append(cands, dtClass(k, simdDelta, h))
+				}
+			}
+			for _, cand := range cands {
 				if cand == nil {
 					continue
 				}
 				old := tables[j]
 				tables[j] = cand
-				if _, p2, t2 := costWith(tables); t2 < total {
-					pick, total, improved = p2, t2, true
+				if p, t := costs(); t < total {
+					pick, total, improved = p, t, true
 				} else {
 					tables[j] = old
 				}
@@ -544,16 +744,18 @@ func dtSection(tabs *[simdLits + 1][]*dtTable) []byte {
 	}
 	for k, ts := range tabs {
 		for _, t := range ts {
-			l := t.cl
-			if t.mode == simdCodeLens {
-				l = t.lens[:2*simdCodeBytes[k]]
-				if k == simdTok {
-					l = t.lens[:200]
-				}
+			b = append(b, byte(t.mode))
+			if t.mode != simdCodeLens {
+				b = append(b, t.b...)
+				continue
+			}
+			l := t.lens[:2*simdCodeBytes[k]]
+			if k == simdTok {
+				l = t.lens[:200]
 			}
 			var n simdTable
 			n.setNibbles(l)
-			b = append(append(b, byte(t.mode)), n.b[:n.n]...)
+			b = append(b, n.b[:n.n]...)
 		}
 	}
 	return b

@@ -1091,7 +1091,7 @@ func (e *simdEncoder) put(recs []byte, k int, v []byte) []byte {
 					e.cur[k], e.have[k] = *best, true
 				}
 				if e.sink != nil {
-					e.sink.add(layout, e.hist[:syms], mode, size+n)
+					e.sink.add(e, layout, e.hist[:syms], mode, size+n)
 				}
 				return recs
 			}
@@ -1102,7 +1102,7 @@ func (e *simdEncoder) put(recs []byte, k int, v []byte) []byte {
 		return recs
 	}
 	if e.sink != nil && coded {
-		e.sink.add(layout, e.hist[:syms], simdStored, len(v))
+		e.sink.add(e, layout, e.hist[:syms], simdStored, len(v))
 	}
 	e.out = append(e.out, v...)
 	return binary.AppendUvarint(recs, uint64(len(v))<<3)
