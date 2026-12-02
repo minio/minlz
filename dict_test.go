@@ -774,6 +774,31 @@ func testDictClassCheck(t *testing.T, c int, w *dictWork, buf []byte) {
 	}
 }
 
+// TestDictEncodeAllocs checks that encoding with a dictionary takes its buffers and tables from pools,
+// also for small blocks into a dst of MaxEncodedLen bytes.
+func TestDictEncodeAllocs(t *testing.T) {
+	if race.Enabled {
+		t.Skip("sync.Pool drops items with -race")
+	}
+	defer debug.SetGCPercent(debug.SetGCPercent(-1))
+	d, err := NewDict(testDictRecords(1, 64<<10), 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recs := testDictRecords(2, 64<<10)
+	for _, n := range []int{100, 64 << 10} {
+		dst := make([]byte, MaxEncodedLen(n))
+		for _, level := range testDictLevels {
+			if _, err := d.Encode(dst, recs[:n], level); err != nil {
+				t.Fatal(err)
+			}
+			if a := testing.AllocsPerRun(5, func() { d.Encode(dst, recs[:n], level) }); a != 0 {
+				t.Errorf("size %d level %d: %v allocations", n, level, a)
+			}
+		}
+	}
+}
+
 // testDictTablesEqual reports whether the tables a and b hold the same entries.
 func testDictTablesEqual(a, b *dictWork) bool {
 	for i := range 2 {
