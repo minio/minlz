@@ -1630,6 +1630,38 @@ func TestWalkBlockDictSIMD(t *testing.T) {
 	}
 }
 
+// TestDictParts checks the content, repeat position and tables that Dict returns.
+func TestDictParts(t *testing.T) {
+	content := []byte("the parts of a dictionary")
+	full := fullTables()
+	d := testDict{content: content, repeat: uv(5), tables: tablesSection(full)}.parse(t)
+	if !bytes.Equal(d.Content(), content) || d.RepeatPosition() != 5 {
+		t.Fatalf("content %q, repeat position %d", d.Content(), d.RepeatPosition())
+	}
+	tables := d.Tables()
+	for i, k := range tableStreams {
+		if len(tables[i]) != len(full[k]) {
+			t.Fatalf("%s: %d tables, want %d", simdStreams[k].name, len(tables[i]), len(full[k]))
+		}
+		for j, c := range full[k] {
+			if tables[i][j].Mode != c.mode || tables[i][j].Lens != *c.lens {
+				t.Errorf("%s table %d: mode %d, lengths %v; want mode %d, lengths %v", simdStreams[k].name, j, tables[i][j].Mode, tables[i][j].Lens, c.mode, *c.lens)
+			}
+		}
+	}
+	// A repeat position at the last byte gives blocks the repeat offset 1, as none does.
+	for _, tc := range []struct {
+		repeat []byte
+		want   int
+	}{{nil, -1}, {uv(uint64(len(content) - 1)), len(content) - 1}} {
+		d := testDict{content: content, repeat: tc.repeat}.parse(t)
+		tables := d.Tables()
+		if d.RepeatPosition() != tc.want || d.repeat != 1 || slices.ContainsFunc(tables[:], func(t []DictTable) bool { return t != nil }) {
+			t.Errorf("repeat position %d, want %d; repeat offset %d; tables %v", d.RepeatPosition(), tc.want, d.repeat, tables)
+		}
+	}
+}
+
 // fuzzDicts returns the dictionaries of the fuzz tests, and blocks that use them.
 func fuzzDicts(t testing.TB) (dicts []*Dict, blocks [][]byte) {
 	d, _, empty := simdTestDicts(t)

@@ -36,10 +36,11 @@ const (
 type Dict struct {
 	id      uint64
 	content []byte
-	// repeat is the repeat offset that blocks start with (2.1).
-	repeat int
-	// tables holds the dictionary tables of each stream. The offset bits have none (1.3).
+	// repeat is the repeat offset that blocks start with (2.1), from the repeat position pos, or -1 without one.
+	repeat, pos int
+	// tables holds the dictionary tables of each stream, and modes their modes. The offset bits have none (1.3).
 	tables [streamLiterals + 1][]*pivcoTable
+	modes  [streamLiterals + 1][]int
 	// phrases is set if the dictionary has a phrase book, which holds entries (1.4).
 	phrases bool
 	entries [][]byte
@@ -57,7 +58,7 @@ func ParseDict(b []byte) (*Dict, error) {
 	if len(b) < 8 {
 		return nil, errors.New("dictionary ends before its content block")
 	}
-	d := Dict{id: binary.LittleEndian.Uint64(b), repeat: 1}
+	d := Dict{id: binary.LittleEndian.Uint64(b), repeat: 1, pos: -1}
 	b = b[8:]
 	if xxh3.Hash(b) != d.id {
 		return nil, fmt.Errorf("ID %016x is not the hash of the dictionary", d.id)
@@ -113,10 +114,10 @@ func ParseDict(b []byte) (*Dict, error) {
 		if pos >= uint64(len(d.content)) {
 			return nil, fmt.Errorf("repeat position %d not in the content of %d bytes", pos, len(d.content))
 		}
-		d.repeat = len(d.content) - int(pos)
+		d.repeat, d.pos = len(d.content)-int(pos), int(pos)
 	}
 	if flags&2 != 0 {
-		if d.tables, err = parseTables(tables); err != nil {
+		if d.tables, d.modes, err = parseTables(tables); err != nil {
 			return nil, err
 		}
 	}
@@ -142,10 +143,39 @@ func (d *Dict) Entries() [][]byte {
 	return d.entries
 }
 
-// parseTables reads the dictionary tables section b, after its size (SPEC_DICT.md 1.3).
-func parseTables(b []byte) (tables [streamLiterals + 1][]*pivcoTable, err error) {
+// Content returns the content, which must not be modified (SPEC_DICT.md 1.5).
+func (d *Dict) Content() []byte {
+	return d.content
+}
+
+// RepeatPosition returns the repeat position, or -1 if the dictionary has none (SPEC_DICT.md 1.2).
+func (d *Dict) RepeatPosition() int {
+	return d.pos
+}
+
+// DictTable is a dictionary table (SPEC_DICT.md 1.3).
+type DictTable struct {
+	// Mode is 2 for code lengths, 3 for class lengths, and 4 for class lengths of the delta layout of the literals.
+	Mode int
+	// Lens holds the code length of each value, 0 for values without a code.
+	Lens [256]uint8
+}
+
+// Tables returns the dictionary tables of the tokens, literal lengths, offset symbols, escapes and literals,
+// in this order, and each stream's in the order of the dictionary (SPEC_DICT.md 1.3).
+func (d *Dict) Tables() (tables [len(tableStreams)][]DictTable) {
+	for i, k := range tableStreams {
+		for j, t := range d.tables[k] {
+			tables[i] = append(tables[i], DictTable{Mode: d.modes[k][j], Lens: t.lens})
+		}
+	}
+	return tables
+}
+
+// parseTables reads the dictionary tables section b, after its size, and returns the tables and their modes (SPEC_DICT.md 1.3).
+func parseTables(b []byte) (tables [streamLiterals + 1][]*pivcoTable, modes [streamLiterals + 1][]int, err error) {
 	if len(b) < len(tableStreams) {
-		return tables, errors.New("dictionary tables end before their counts")
+		return tables, modes, errors.New("dictionary tables end before their counts")
 	}
 	counts := b[:len(tableStreams)]
 	b = b[len(tableStreams):]
@@ -155,31 +185,31 @@ func parseTables(b []byte) (tables [streamLiterals + 1][]*pivcoTable, err error)
 			limit = 3
 		}
 		if int(counts[i]) > limit {
-			return tables, fmt.Errorf("%d dictionary tables of the %s, above %d", counts[i], simdStreams[k].name, limit)
+			return tables, modes, fmt.Errorf("%d dictionary tables of the %s, above %d", counts[i], simdStreams[k].name, limit)
 		}
 	}
 	for i, k := range tableStreams {
 		for j := range int(counts[i]) {
 			if len(b) == 0 {
-				return tables, fmt.Errorf("dictionary tables end before table %d of the %s", j, simdStreams[k].name)
+				return tables, modes, fmt.Errorf("dictionary tables end before table %d of the %s", j, simdStreams[k].name)
 			}
 			mode := int(b[0])
 			if mode != modeCodeLengths && mode != modeClassLengths && (mode != modeDeltaLengths || k != streamLiterals) {
-				return tables, fmt.Errorf("dictionary table %d of the %s in mode %d", j, simdStreams[k].name, mode)
+				return tables, modes, fmt.Errorf("dictionary table %d of the %s in mode %d", j, simdStreams[k].name, mode)
 			}
 			// Token tables have the layout of type 4 blocks (2.4).
 			t, n, err := readTable(k, mode, b[1:], true)
 			if err != nil {
-				return tables, fmt.Errorf("dictionary table %d: %w", j, err)
+				return tables, modes, fmt.Errorf("dictionary table %d: %w", j, err)
 			}
-			tables[k] = append(tables[k], t)
+			tables[k], modes[k] = append(tables[k], t), append(modes[k], mode)
 			b = b[1+n:]
 		}
 	}
 	if len(b) != 0 {
-		return tables, fmt.Errorf("%d bytes after the dictionary tables", len(b))
+		return tables, modes, fmt.Errorf("%d bytes after the dictionary tables", len(b))
 	}
-	return tables, nil
+	return tables, modes, nil
 }
 
 // parsePhrases decodes the phrase book block b, and returns its entries (SPEC_DICT.md 1.4).
