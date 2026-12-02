@@ -187,13 +187,20 @@ func decodedLen(src []byte) (blockLen, headerLen int, err error) {
 //
 // It returns 0 on success or a decodeErrCodeXxx error code on failure.
 func minLZDecodeGo(dst, src []byte) int {
+	return minLZDecodeDictGo(dst, src, 0, 1, nil)
+}
+
+// minLZDecodeDictGo is minLZDecodeGo for blocks that may use a dictionary (SPEC_DICT.md 2.1, 2.5):
+// dst starts with the content, d0 bytes of it, the block's output follows it, and offset is the initial repeat offset.
+// ph is the phrase book of a type 5 block, or nil for blocks of other types.
+func minLZDecodeDictGo(dst, src []byte, d0, offset int, ph *dictPhrases) int {
 	const debug = debugDecode
 	const debugErrors = false || debug
 	if debug {
 		fmt.Println("Starting decode, src:", len(src), "dst len:", len(dst))
 	}
-	var d, s, length int
-	offset := 1
+	var s, length int
+	d := d0
 
 	// As long as we can read at least 11 bytes... (longest code possible +4 lits)
 	for s < len(src)-11 {
@@ -223,6 +230,45 @@ func minLZDecodeGo(dst, src []byte) int {
 				s += 4
 			}
 			if v&4 != 0 {
+				if x-25 < 4 && ph != nil {
+					// An entry, with literals before it for values 25 and 27 (SPEC_DICT.md 2.5).
+					var e, lits int
+					switch x {
+					case 25:
+						b := load8(src, s)
+						e, lits = int(b&63), int(b>>6)+1
+						s++
+					case 26:
+						e = int(load8(src, s))
+						s++
+					case 27:
+						b := load16(src, s)
+						e, lits = int(b&(1<<14-1)), int(b>>14)+1
+						s += 2
+					default:
+						e = int(load16(src, s))
+						s += 2
+					}
+					if lits > len(dst)-d {
+						return decodeErrCodeCorrupt
+					}
+					// The entry can be shorter than the 4 bytes stored, so store them only where they fit.
+					if len(dst)-d >= 4 {
+						store32(dst, d, load32(src, s))
+					} else {
+						copy(dst[d:d+lits], src[s:])
+					}
+					d += lits
+					s += lits
+					en := ph.dir[e]
+					length = int(en >> 24)
+					if length > len(dst)-d {
+						return decodeErrCodeCorrupt
+					}
+					copy(dst[d:d+length], ph.buf[en&(1<<24-1):])
+					d += length
+					continue
+				}
 				// repeat
 				if debug {
 					fmt.Print(d, ": (repeat)")
@@ -413,6 +459,42 @@ func minLZDecodeGo(dst, src []byte) int {
 			}
 
 			if v&4 != 0 {
+				if x-25 < 4 && ph != nil {
+					var e, lits int
+					if x <= 26 {
+						if s >= len(src) {
+							return decodeErrCodeCorrupt
+						}
+						e = int(src[s])
+						s++
+						if x == 25 {
+							e, lits = e&63, e>>6+1
+						}
+					} else {
+						if s+2 > len(src) {
+							return decodeErrCodeCorrupt
+						}
+						e = int(src[s]) | int(src[s+1])<<8
+						s += 2
+						if x == 27 {
+							e, lits = e&(1<<14-1), e>>14+1
+						}
+					}
+					if lits > len(dst)-d || lits > len(src)-s {
+						return decodeErrCodeCorrupt
+					}
+					copy(dst[d:], src[s:s+lits])
+					d += lits
+					s += lits
+					en := ph.dir[e]
+					length = int(en >> 24)
+					if length > len(dst)-d {
+						return decodeErrCodeCorrupt
+					}
+					copy(dst[d:d+length], ph.buf[en&(1<<24-1):])
+					d += length
+					continue
+				}
 				// repeat
 				if debug {
 					fmt.Print(d, ": (repeat)")
@@ -635,6 +717,22 @@ func minLZDecodeGo(dst, src []byte) int {
 // decodeMinLZ decodes block, a MinLZ block with the dictionary (type 3, or 5 with phrases) of size bytes,
 // from after its header varint.
 func (d *Dict) decodeMinLZ(dst, block []byte, size int, phrases bool) ([]byte, error) {
-	// TODO: types 3 and 5.
-	return nil, ErrUnsupported
+	if len(block) > size {
+		return nil, ErrCorrupt
+	}
+	cl := len(d.content)
+	if cap(dst) < cl+size {
+		dst = make([]byte, cl+size)
+	}
+	dst = dst[:cl+size]
+	copy(dst, d.content)
+	var ph *dictPhrases
+	if phrases {
+		ph = d.phrases
+	}
+	// TODO: asm, and decoding small blocks with the content in place instead of a copy.
+	if minLZDecodeDictGo(dst, block, cl, d.repeat, ph) != 0 {
+		return nil, ErrCorrupt
+	}
+	return dst[cl:], nil
 }

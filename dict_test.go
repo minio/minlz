@@ -217,3 +217,254 @@ func TestDecodeDictMissing(t *testing.T) {
 		}
 	}
 }
+
+// testDictBlock builds a MinLZ block of type 3 or 5 op by op, and the output it decodes to.
+type testDictBlock struct {
+	d   *Dict
+	b   []byte
+	out []byte // content + output
+	rep int
+}
+
+func newTestDictBlock(d *Dict) *testDictBlock {
+	return &testDictBlock{d: d, out: bytes.Clone(d.content), rep: d.repeat}
+}
+
+func (t *testDictBlock) emit(f func(dst []byte) int) {
+	var tmp [1 << 10]byte
+	t.b = append(t.b, tmp[:f(tmp[:])]...)
+}
+
+func (t *testDictBlock) lits(s string) {
+	t.emit(func(dst []byte) int { return emitLiteral(dst, []byte(s)) })
+	t.out = append(t.out, s...)
+}
+
+func (t *testDictBlock) copyAt(offset, length int) {
+	// Invalid blocks reach before the content; their output doesn't matter.
+	if offset > len(t.out) {
+		t.out = append(t.out, make([]byte, length)...)
+		t.rep = offset
+		return
+	}
+	for range length {
+		t.out = append(t.out, t.out[len(t.out)-offset])
+	}
+	t.rep = offset
+}
+
+func (t *testDictBlock) copy(offset, length int) {
+	t.emit(func(dst []byte) int { return emitCopy(dst, offset, length) })
+	t.copyAt(offset, length)
+}
+
+func (t *testDictBlock) repeat(length int) {
+	t.emit(func(dst []byte) int { return emitRepeat(dst, length) })
+	t.copyAt(t.rep, length)
+}
+
+// entry adds an entry operation with length value v (25-28) and the literals before it, for v 25 and 27.
+func (t *testDictBlock) entry(v, e int, lits string) {
+	t.b = append(t.b, byte(v<<3|4))
+	switch v {
+	case 25:
+		t.b = append(t.b, byte(e|(len(lits)-1)<<6))
+	case 26:
+		t.b = append(t.b, byte(e))
+	case 27:
+		t.b = binary.LittleEndian.AppendUint16(t.b, uint16(e|(len(lits)-1)<<14))
+	default:
+		t.b = binary.LittleEndian.AppendUint16(t.b, uint16(e))
+	}
+	t.b = append(t.b, lits...)
+	t.out = append(t.out, lits...)
+	if p := t.d.phrases; e < p.count {
+		en := p.dir[e]
+		t.out = append(t.out, p.buf[en&(1<<24-1):][:en>>24]...)
+	}
+}
+
+// block returns the block with its indicator byte and a header of type typ.
+func (t *testDictBlock) block(typ int) []byte {
+	b := append([]byte{0}, binary.AppendUvarint(nil, uint64(typ<<24|len(t.out)-len(t.d.content)))...)
+	return append(b, t.b...)
+}
+
+// testEncodeDict encodes src as a type 3 block with a greedy LZ over the content and src, for tests.
+// It uses no repeats of 26-29 bytes, so the block is also a valid type 5 block.
+func testEncodeDict(d *Dict, src []byte) []byte {
+	buf := append(bytes.Clone(d.content), src...)
+	t := newTestDictBlock(d)
+	last := map[uint32]int{}
+	for i := 0; i+4 <= len(d.content); i++ {
+		last[load32(buf, i)] = i
+	}
+	nextEmit := len(d.content)
+	for s := nextEmit; s+4 <= len(buf); {
+		c, ok := last[load32(buf, s)]
+		last[load32(buf, s)] = s
+		if !ok || s-c > maxCopy3Offset {
+			s++
+			continue
+		}
+		if s > nextEmit {
+			t.lits(string(buf[nextEmit:s]))
+		}
+		n := 4 + matchLen(buf[c+4:], buf[s+4:])
+		t.copy(s-c, n)
+		s += n
+		nextEmit = s
+	}
+	if nextEmit < len(buf) {
+		t.lits(string(buf[nextEmit:]))
+	}
+	return t.block(minLZDictBlockType)
+}
+
+func TestDictDecodeMinLZ(t *testing.T) {
+	content := bytes.Repeat([]byte("Dictionary content with some words: alpha beta gamma delta. "), 40)
+	book := testPhraseBook("alpha", "", "gamma delta", "words", string(bytes.Repeat([]byte{'z'}, dictMaxEntry)))
+	srcs := [][]byte{
+		[]byte("alpha beta gamma delta epsilon, and more words beyond the dictionary"),
+		bytes.Repeat([]byte("Dictionary content with some words: alpha beta zeta. "), 300),
+		append(bytes.Clone(content[:100]), []byte("new things")...),
+	}
+	for _, flags := range []byte{0, dictFlagRepeat, dictFlagPhrases, dictFlagRepeat | dictFlagPhrases} {
+		var parts [][]byte
+		if flags&dictFlagRepeat != 0 {
+			parts = append(parts, []byte{11})
+		}
+		if flags&dictFlagPhrases != 0 {
+			parts = append(parts, testSection(encodeUncompressed(nil, book)))
+		}
+		d, err := ParseDict(testDictBytes(flags, append(parts, encodeUncompressed(nil, content))...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, src := range srcs {
+			b := testEncodeDict(d, src)
+			typs := []int{minLZDictBlockType}
+			if d.phrases != nil {
+				typs = append(typs, minLZPhraseBlockType)
+			}
+			for _, typ := range typs {
+				blk := testSetBlockType(b, typ)
+				got, err := d.Decode(make([]byte, 0, len(content)+len(src)), blk)
+				if err != nil || !bytes.Equal(got, src) {
+					t.Fatalf("flags %d type %d: %v", flags, typ, err)
+				}
+				if got, err := d.Decode(nil, blk); err != nil || !bytes.Equal(got, src) {
+					t.Fatalf("flags %d type %d, nil dst: %v", flags, typ, err)
+				}
+			}
+			// Without the dictionary the block must not decode.
+			if _, err := Decode(nil, b); err != ErrDictMissing {
+				t.Fatal("decoded without dictionary:", err)
+			}
+		}
+	}
+}
+
+func TestDictDecodeMinLZOps(t *testing.T) {
+	content := []byte("0123456789abcdefghijklmnopqrstuvwxyz, the content of the dictionary")
+	cl := len(content)
+	book := testSection(encodeUncompressed(nil, testPhraseBook("first", "", "third entry", string(bytes.Repeat([]byte{'z'}, dictMaxEntry)))))
+	d, err := ParseDict(testDictBytes(dictFlagRepeat|dictFlagPhrases, []byte{byte(cl - 3)}, book, encodeUncompressed(nil, content)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	noBook, err := NewDict(content, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(name string, d *Dict, b *testDictBlock, typ int) {
+		t.Helper()
+		want := b.out[len(b.d.content):]
+		got, err := d.Decode(nil, b.block(typ))
+		if err != nil || !bytes.Equal(got, want) {
+			t.Errorf("%s: got %q, %v, want %q", name, got, err, want)
+		}
+	}
+	corrupt := func(name string, d *Dict, b []byte) {
+		t.Helper()
+		if _, err := d.Decode(nil, b); err != ErrCorrupt {
+			t.Errorf("%s: got %v, want ErrCorrupt", name, err)
+		}
+	}
+
+	b := newTestDictBlock(d)
+	b.repeat(8) // From the repeat position, 3 bytes before the end of the content, into its own output.
+	b.lits("abc")
+	b.copy(5, 10) // Crosses from the content into the block.
+	b.copy(len(b.out), 4)
+	check("repeat, crossing copies", d, b, minLZDictBlockType)
+	check("type 5 without entries", d, b, minLZPhraseBlockType)
+
+	b = newTestDictBlock(noBook)
+	b.lits("x")
+	b.copy(cl+1, 6) // Reaches the first byte of the content.
+	check("offset at the content start", noBook, b, minLZDictBlockType)
+	bad := newTestDictBlock(noBook)
+	bad.lits("x")
+	bad.copy(cl+2, 6)
+	corrupt("offset before the content", noBook, bad.block(minLZDictBlockType))
+	corrupt("type 5 without phrase book", noBook, b.block(minLZPhraseBlockType))
+
+	b = newTestDictBlock(d)
+	b.lits("start ")
+	for v := 25; v <= 28; v++ {
+		for n := 1; n <= 4; n++ {
+			if v == 25 || v == 27 {
+				b.entry(v, 0, "abcd"[:n])
+				b.entry(v, 2, "efgh"[:n])
+			}
+		}
+		b.entry(v, 3, "ij"[:map[bool]int{true: 2, false: 0}[v == 25 || v == 27]])
+		b.entry(v, 1, "k"[:map[bool]int{true: 1, false: 0}[v == 25 || v == 27]])
+	}
+	b.entry(26, 200, "")   // Past the count: copies nothing.
+	b.entry(28, 65535, "") // Likewise.
+	b.copy(7, 9)
+	b.repeat(30) // Values 29-31 stay repeats in type 5.
+	check("entries", d, b, minLZPhraseBlockType)
+
+	// Fused literals before an empty entry, at the end of the output with ops left in the fast loop.
+	b = newTestDictBlock(d)
+	b.lits("0123456789")
+	b.copy(10, 200) // A block may not be larger than its output.
+	b.entry(25, 1, "xy")
+	for range 6 {
+		b.entry(28, 60000, "")
+	}
+	check("fused literals at the end", d, b, minLZPhraseBlockType)
+	b = newTestDictBlock(d)
+	b.lits("0123456789")
+	b.copy(10, 100)
+	b.entry(27, 1, "xyz")
+	check("fused literals at the end, remain loop", d, b, minLZPhraseBlockType)
+
+	// In type 3, values 25-28 are repeats of 26-29 bytes.
+	b = newTestDictBlock(noBook)
+	b.lits("abcdefgh")
+	b.copy(8, 8)
+	b.b = append(b.b, 27<<3|4)
+	b.copyAt(8, 28)
+	check("type 3 value 27", noBook, b, minLZDictBlockType)
+
+	// Truncated and oversized entries.
+	b = newTestDictBlock(d)
+	b.lits("abc")
+	b.entry(27, 2, "de")
+	blk := b.block(minLZPhraseBlockType)
+	corrupt("missing entry", d, blk[:len(blk)-1])
+	corrupt("missing literal", d, append(blk[:len(blk)-2:len(blk)-2], blk[len(blk)-1]))
+	short := append([]byte{0}, binary.AppendUvarint(nil, uint64(minLZPhraseBlockType<<24|len(b.out)-cl-1))...)
+	_, n := binary.Uvarint(blk[1:])
+	corrupt("entry past the end", d, append(short, blk[1+n:]...))
+}
+
+// testSetBlockType returns block b, with its indicator byte, as a block of type typ.
+func testSetBlockType(b []byte, typ int) []byte {
+	v, n := binary.Uvarint(b[1:])
+	return append(binary.AppendUvarint([]byte{0}, uint64(typ)<<24|v&(1<<24-1)), b[1+n:]...)
+}

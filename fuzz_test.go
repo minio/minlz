@@ -558,3 +558,48 @@ func FuzzParseDict(f *testing.F) {
 		}
 	})
 }
+
+func FuzzDecodeMinLZDict(f *testing.F) {
+	content := bytes.Repeat([]byte("Dictionary content with some words: alpha beta gamma delta. "), 20)
+	book := testSection(encodeUncompressed(nil, testPhraseBook("alpha", "", "gamma delta", string(bytes.Repeat([]byte{'z'}, dictMaxEntry)))))
+	d, err := ParseDict(testDictBytes(dictFlagRepeat|dictFlagPhrases, []byte{7}, book, encodeUncompressed(nil, content)))
+	if err != nil {
+		f.Fatal(err)
+	}
+	for _, src := range [][]byte{[]byte("alpha beta zeta and words"), bytes.Repeat([]byte("with some words: gamma alpha. "), 100)} {
+		b := testEncodeDict(d, src)
+		f.Add(b)
+		f.Add(testSetBlockType(b, minLZPhraseBlockType))
+	}
+	b := newTestDictBlock(d)
+	b.lits("abc")
+	for v := 25; v <= 28; v++ {
+		b.entry(v, v-25, "xy"[:map[bool]int{true: 2}[v&1 == 1]])
+	}
+	b.copy(70, 200)
+	b.repeat(3)
+	f.Add(b.block(minLZPhraseBlockType))
+
+	cl := len(content)
+	srcG, dstG := fuzzGuard(f, MaxEncodedLen(MaxBlockSize)), fuzzGuard(f, MaxBlockSize)
+	f.Fuzz(func(t *testing.T, data []byte) {
+		typ, size, _, err := d.blockHeader(data)
+		if err != nil || typ == 0 || len(data) > MaxEncodedLen(MaxBlockSize) {
+			return
+		}
+		want, wantErr := d.Decode(nil, data)
+		if wantErr == nil && len(want) != size {
+			t.Fatal("size mismatch", len(want), size)
+		}
+		// Reads past the input and writes past the output fault, as do reads before the content when it is
+		// against the page before it.
+		src := srcG.Slice(len(data), true)
+		copy(src, data)
+		dst := dstG.Slice(cl+size, len(data)&1 == 0)
+		got, err := d.Decode(dst, src)
+		if (err == nil) != (wantErr == nil) || !bytes.Equal(got, want) {
+			t.Fatalf("got %v, want %v", err, wantErr)
+		}
+		// TODO: compare with reference.DecodeBlockDict when it is there.
+	})
+}
