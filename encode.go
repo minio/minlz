@@ -538,7 +538,7 @@ type dictEnc struct {
 	fastBOnce sync.Once
 	fastB     *[1 << dictFastBBits]uint32
 	fastBTabs sync.Pool
-	tabs [dictClassCount]dictTabs
+	tabs      [dictClassCount]dictTabs
 	// ultra has the trees of LevelUltra by their bits of heads.
 	ultra [21]ultraSnap
 }
