@@ -161,7 +161,40 @@ func simdOffStatsAsm(offc []byte) (bits, n int, ok bool) {
 	return sum - n + zeros, n, ok
 }
 
-// simdEntAsm runs no operations: simdExecEnt runs them all.
+// simdEntAsm runs operations k to n of c, from stream positions cur, with the loops for chunks with entries of book,
+// or with the content cont in place, and returns where they stopped: before an operation that could write at
+// position end or later. It runs none without AVX2. See simdExecEnt.
 func simdEntAsm(dst, cont, lits []byte, c *simdChunk, book *dictPhrases, k, n int, cur [4]int, end int, st *[4]int) int {
+	if !cpu.AVX2 || k >= n {
+		return k
+	}
+	var bk, cp *byte
+	var dir *[65536]uint32
+	if book != nil {
+		bk, dir = &book.buf[0], book.dir
+	}
+	if len(cont) > 0 {
+		cp = &cont[0]
+	}
+	d, l, tok, ll, offc, raw, esc, m, pos, cl := &dst[0], &lits[0], &c.tok[k], &c.ll[cur[0]], &c.offc[cur[1]], &c.raw[0], &c.esc[cur[2]], n-k, cur[3], len(cont)
+	// Direct calls: through a func value, st would escape.
+	switch {
+	case cp != nil && c.flat && c.delta:
+		k += simdExecRelocFlatDeltaAVX2(d, l, tok, ll, offc, raw, esc, m, pos, st, bk, dir, end, cp, cl)
+	case cp != nil && c.flat:
+		k += simdExecRelocFlatAVX2(d, l, tok, ll, offc, raw, esc, m, pos, st, bk, dir, end, cp, cl)
+	case cp != nil && c.delta:
+		k += simdExecRelocDeltaAVX2(d, l, tok, ll, offc, raw, esc, m, pos, st, bk, dir, end, cp, cl)
+	case cp != nil:
+		k += simdExecRelocAVX2(d, l, tok, ll, offc, raw, esc, m, pos, st, bk, dir, end, cp, cl)
+	case c.flat && c.delta:
+		k += simdExecEntFlatDeltaAVX2(d, l, tok, ll, offc, raw, esc, m, pos, st, bk, dir, end, cp, cl)
+	case c.flat:
+		k += simdExecEntFlatAVX2(d, l, tok, ll, offc, raw, esc, m, pos, st, bk, dir, end, cp, cl)
+	case c.delta:
+		k += simdExecEntDeltaAVX2(d, l, tok, ll, offc, raw, esc, m, pos, st, bk, dir, end, cp, cl)
+	default:
+		k += simdExecEntAVX2(d, l, tok, ll, offc, raw, esc, m, pos, st, bk, dir, end, cp, cl)
+	}
 	return k
 }

@@ -74361,6 +74361,2196 @@ simdExecFlatDeltaAVX512NoEsc_c_raiseml:
 	MOVQ R9, R10
 	JMP  simdExecFlatDeltaAVX512NoEsc_c_raised
 
+// func simdExecEntAVX2(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+// Requires: AVX, AVX2, BMI2, CMOV
+TEXT ·simdExecEntAVX2(SB), NOSPLIT, $8-128
+	MOVQ    dst+0(FP), AX
+	MOVQ    end+96(FP), CX
+	SUBQ    $0x60, CX
+	MOVQ    CX, end+96(FP)
+	MOVQ    lits+8(FP), CX
+	MOVQ    tok+16(FP), DX
+	MOVQ    ll+24(FP), BX
+	MOVQ    offc+32(FP), SI
+	MOVQ    raw+40(FP), DI
+	MOVQ    n+56(FP), R8
+	ADDQ    DX, R8
+	MOVQ    st+72(FP), R9
+	MOVQ    (R9), R10
+	ADDQ    8(R9), CX
+	MOVQ    16(R9), R9
+	MOVQ    pos+64(FP), R11
+	CMPQ    DX, R8
+	JAE     simdExecEntAVX2_done
+	PCALIGN $0x40
+
+simdExecEntAVX2_loop:
+	CMPQ    R10, end+96(FP)
+	JG      simdExecEntAVX2_done
+	MOVBQZX (DX), R12
+	VMOVDQU (CX), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	MOVBQZX (BX), R13
+	MOVQ    R12, R14
+	SHRQ    $0x01, R14
+	ANDQ    $0x01, R14
+	ADDQ    R14, BX
+	NEGQ    R14
+	ANDQ    R14, R13
+	CMPQ    R13, $0x21
+	JE      simdExecEntAVX2_litlong
+
+simdExecEntAVX2_litback:
+	ADDQ    R13, R10
+	ADDQ    R13, CX
+	CMPQ    R12, $0x00000088
+	JAE     simdExecEntAVX2_entry
+	MOVBQZX (SI), R13
+	LEAQ    ·simdOffTab+0(SB), R14
+	MOVL    (R14)(R13*4), R13
+	MOVQ    R12, R14
+	ANDQ    $0x01, R14
+	XORQ    $0x01, R14
+	ADDQ    R14, SI
+	MOVQ    R11, R15
+	SHRQ    $0x03, R15
+	MOVQ    (DI)(R15*1), R15
+	MOVQ    R11, BP
+	ANDQ    $0x07, BP
+	SHRXQ   BP, R15, R15
+	MOVL    R13, BP
+	SHRL    $0x18, BP
+	BZHIQ   BP, R15, R15
+	ANDL    $0x00ffffff, R13
+	ADDQ    R15, R13
+	NEGQ    R14
+	ANDQ    R14, BP
+	ADDQ    BP, R11
+	TESTQ   R14, R14
+	CMOVQNE R13, R9
+	MOVQ    R9, R13
+	CMPQ    R13, R10
+	JA      simdExecEntAVX2_clamp
+
+simdExecEntAVX2_clamped:
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	SHRQ    $0x02, R12
+	CMPQ    R13, R12
+	JB      simdExecEntAVX2_pattern
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+
+simdExecEntAVX2_check:
+	CMPQ R12, $0x21
+	JE   simdExecEntAVX2_long
+
+simdExecEntAVX2_next:
+	ADDQ R12, R10
+
+simdExecEntAVX2_next2:
+	INCQ DX
+	CMPQ DX, R8
+	JB   simdExecEntAVX2_loop
+
+simdExecEntAVX2_done:
+	VZEROUPPER
+	MOVQ st+72(FP), AX
+	MOVQ R10, (AX)
+	MOVQ lits+8(FP), BX
+	SUBQ BX, CX
+	MOVQ CX, 8(AX)
+	MOVQ R9, 16(AX)
+	MOVQ tok+16(FP), AX
+	SUBQ AX, DX
+	MOVQ DX, ret+120(FP)
+	RET
+	PCALIGN $0x40
+
+simdExecEntAVX2_pattern:
+	LEAQ           simdPatternTab<>+0(SB), R15
+	MOVQ           R13, BP
+	SHLQ           $0x05, BP
+	VMOVDQU        (AX)(R14*1), Y0
+	VBROADCASTI128 (AX)(R14*1), Y1
+	VMOVDQU        (R15)(BP*1), Y2
+	VPSHUFB        Y2, Y1, Y1
+	VPBLENDVB      Y2, Y0, Y1, Y0
+	VMOVDQU        Y0, (AX)(R10*1)
+	JMP            simdExecEntAVX2_check
+	PCALIGN $0x40
+
+simdExecEntAVX2_clamp:
+	MOVQ R10, R13
+	JMP  simdExecEntAVX2_clamped
+	PCALIGN $0x40
+
+simdExecEntAVX2_entry:
+	SHRQ    $0x02, R12
+	SUBQ    $0x22, R12
+	MOVQ    R11, R13
+	SHRQ    $0x03, R13
+	MOVQ    (DI)(R13*1), R13
+	MOVQ    R11, R14
+	ANDQ    $0x07, R14
+	SHRXQ   R14, R13, R13
+	BZHIQ   R12, R13, R13
+	ADDQ    R12, R11
+	MOVL    $0x00000001, R14
+	SHLXQ   R12, R14, R14
+	DECQ    R14
+	ADDQ    R13, R14
+	MOVQ    dir+88(FP), R13
+	MOVL    (R13)(R14*4), R12
+	MOVQ    book+80(FP), R13
+	MOVL    R12, R14
+	ANDL    $0x00ffffff, R14
+	ADDQ    R14, R13
+	VMOVDQU (R13), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	VMOVDQU 32(R13), Y0
+	VMOVDQU Y0, 32(AX)(R10*1)
+	SHRL    $0x18, R12
+	ADDQ    R12, R10
+	JMP     simdExecEntAVX2_next2
+	PCALIGN $0x40
+
+simdExecEntAVX2_litlong:
+	MOVQ    esc+48(FP), R13
+	MOVBQZX (R13), R14
+	LEAQ    1(R10)(R14*1), R15
+	CMPQ    R15, end+96(FP)
+	JG      simdExecEntAVX2_done
+	INCQ    R13
+	MOVQ    R13, esc+48(FP)
+	LEAQ    33(R14), R13
+	ADDQ    $0x20, R14
+	SHRQ    $0x05, R14
+	LEAQ    32(CX), R15
+	LEAQ    32(R10), BP
+
+simdExecEntAVX2_litloop:
+	VMOVDQU (R15), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	ADDQ    $0x20, R15
+	ADDQ    $0x20, BP
+	DECQ    R14
+	JNZ     simdExecEntAVX2_litloop
+	JMP     simdExecEntAVX2_litback
+	PCALIGN $0x40
+
+simdExecEntAVX2_long:
+	CMPQ R13, $0x20
+	JAE  simdExecEntAVX2_longok
+	MOVQ st+72(FP), R12
+	MOVQ $0x00000001, 24(R12)
+
+simdExecEntAVX2_longok:
+	MOVQ    esc+48(FP), R12
+	MOVBQZX (R12), R13
+	INCQ    R12
+	MOVQ    R12, esc+48(FP)
+	LEAQ    33(R13), R12
+	LEAQ    -96(R10)(R12*1), R13
+	CMPQ    R13, end+96(FP)
+	JG      simdExecEntAVX2_past
+	MOVQ    R12, R13
+	SUBQ    $0x21, R13
+	SHRQ    $0x05, R13
+	LEAQ    32(R14), R15
+	LEAQ    32(R10), BP
+	JZ      simdExecEntAVX2_longlast
+
+simdExecEntAVX2_longloop:
+	VMOVDQU (AX)(R15*1), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	ADDQ    $0x20, R15
+	ADDQ    $0x20, BP
+	DECQ    R13
+	JNZ     simdExecEntAVX2_longloop
+
+simdExecEntAVX2_longlast:
+	LEAQ    -32(R14)(R12*1), R15
+	LEAQ    -32(R10)(R12*1), BP
+	VMOVDQU (AX)(R15*1), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	JMP     simdExecEntAVX2_next
+	PCALIGN $0x40
+
+simdExecEntAVX2_past:
+	MOVQ st+72(FP), AX
+	MOVQ $0x00000001, 24(AX)
+	JMP  simdExecEntAVX2_done
+
+// func simdExecRelocAVX2(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+// Requires: AVX, AVX2, BMI2, CMOV
+TEXT ·simdExecRelocAVX2(SB), NOSPLIT, $64-128
+	MOVQ    dst+0(FP), AX
+	MOVQ    end+96(FP), CX
+	SUBQ    $0x60, CX
+	MOVQ    CX, end+96(FP)
+	MOVQ    cl+112(FP), CX
+	SUBQ    CX, AX
+	DECQ    CX
+	MOVQ    CX, cl+112(FP)
+	MOVQ    cont+104(FP), CX
+	SUBQ    AX, CX
+	MOVQ    CX, cont+104(FP)
+	MOVQ    lits+8(FP), CX
+	MOVQ    tok+16(FP), DX
+	MOVQ    ll+24(FP), BX
+	MOVQ    offc+32(FP), SI
+	MOVQ    raw+40(FP), DI
+	MOVQ    n+56(FP), R8
+	ADDQ    DX, R8
+	MOVQ    st+72(FP), R9
+	MOVQ    (R9), R10
+	ADDQ    8(R9), CX
+	MOVQ    16(R9), R9
+	MOVQ    pos+64(FP), R11
+	CMPQ    DX, R8
+	JAE     simdExecRelocAVX2_done
+	PCALIGN $0x40
+
+simdExecRelocAVX2_loop:
+	CMPQ    R10, end+96(FP)
+	JG      simdExecRelocAVX2_done
+	MOVBQZX (DX), R12
+	VMOVDQU (CX), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	MOVBQZX (BX), R13
+	MOVQ    R12, R14
+	SHRQ    $0x01, R14
+	ANDQ    $0x01, R14
+	ADDQ    R14, BX
+	NEGQ    R14
+	ANDQ    R14, R13
+	CMPQ    R13, $0x21
+	JE      simdExecRelocAVX2_litlong
+
+simdExecRelocAVX2_litback:
+	ADDQ    R13, R10
+	ADDQ    R13, CX
+	CMPQ    R12, $0x00000088
+	JAE     simdExecRelocAVX2_entry
+	MOVBQZX (SI), R13
+	LEAQ    ·simdOffTab+0(SB), R14
+	MOVL    (R14)(R13*4), R13
+	MOVQ    R12, R14
+	ANDQ    $0x01, R14
+	XORQ    $0x01, R14
+	ADDQ    R14, SI
+	MOVQ    R11, R15
+	SHRQ    $0x03, R15
+	MOVQ    (DI)(R15*1), R15
+	MOVQ    R11, BP
+	ANDQ    $0x07, BP
+	SHRXQ   BP, R15, R15
+	MOVL    R13, BP
+	SHRL    $0x18, BP
+	BZHIQ   BP, R15, R15
+	ANDL    $0x00ffffff, R13
+	ADDQ    R15, R13
+	NEGQ    R14
+	ANDQ    R14, BP
+	ADDQ    BP, R11
+	TESTQ   R14, R14
+	CMOVQNE R13, R9
+	MOVQ    R9, R13
+	CMPQ    R13, R10
+	JA      simdExecRelocAVX2_clamp
+
+simdExecRelocAVX2_clamped:
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	SHRQ    $0x02, R12
+	MOVQ    R14, BP
+	ADDQ    cont+104(FP), BP
+	MOVQ    cl+112(FP), R15
+	SUBQ    R14, R15
+	CMOVQCC BP, R14
+	CMPQ    R15, R12
+	JB      simdExecRelocAVX2_cross
+	CMPQ    R13, R12
+	JB      simdExecRelocAVX2_pattern
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+
+simdExecRelocAVX2_check:
+	CMPQ R12, $0x21
+	JE   simdExecRelocAVX2_long
+
+simdExecRelocAVX2_next:
+	ADDQ R12, R10
+
+simdExecRelocAVX2_next2:
+	INCQ DX
+	CMPQ DX, R8
+	JB   simdExecRelocAVX2_loop
+
+simdExecRelocAVX2_done:
+	VZEROUPPER
+	MOVQ st+72(FP), AX
+	MOVQ R10, (AX)
+	MOVQ lits+8(FP), BX
+	SUBQ BX, CX
+	MOVQ CX, 8(AX)
+	MOVQ R9, 16(AX)
+	MOVQ tok+16(FP), AX
+	SUBQ AX, DX
+	MOVQ DX, ret+120(FP)
+	RET
+	PCALIGN $0x40
+
+simdExecRelocAVX2_pattern:
+	LEAQ           simdPatternTab<>+0(SB), R15
+	MOVQ           R13, BP
+	SHLQ           $0x05, BP
+	VMOVDQU        (AX)(R14*1), Y0
+	VBROADCASTI128 (AX)(R14*1), Y1
+	VMOVDQU        (R15)(BP*1), Y2
+	VPSHUFB        Y2, Y1, Y1
+	VPBLENDVB      Y2, Y0, Y1, Y0
+	VMOVDQU        Y0, (AX)(R10*1)
+	JMP            simdExecRelocAVX2_check
+	PCALIGN $0x40
+
+simdExecRelocAVX2_cross:
+	CMPQ    R12, $0x21
+	JE      simdExecRelocAVX2_long
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (SP)
+	MOVQ    cl+112(FP), R14
+	VMOVDQU 1(AX)(R14*1), Y0
+	LEAQ    (SP), R14
+	VMOVDQU Y0, 1(R14)(R15*1)
+	CMPQ    R13, R12
+	JB      simdExecRelocAVX2_crosspattern
+	VMOVDQU (SP), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	JMP     simdExecRelocAVX2_next
+
+simdExecRelocAVX2_crosspattern:
+	LEAQ           simdPatternTab<>+0(SB), R14
+	SHLQ           $0x05, R13
+	VMOVDQU        (SP), Y0
+	VBROADCASTI128 (SP), Y1
+	VMOVDQU        (R14)(R13*1), Y2
+	VPSHUFB        Y2, Y1, Y1
+	VPBLENDVB      Y2, Y0, Y1, Y0
+	VMOVDQU        Y0, (AX)(R10*1)
+	JMP            simdExecRelocAVX2_next
+	PCALIGN $0x40
+
+simdExecRelocAVX2_clamp:
+	MOVQ R10, R13
+	JMP  simdExecRelocAVX2_clamped
+	PCALIGN $0x40
+
+simdExecRelocAVX2_entry:
+	SHRQ    $0x02, R12
+	SUBQ    $0x22, R12
+	MOVQ    R11, R13
+	SHRQ    $0x03, R13
+	MOVQ    (DI)(R13*1), R13
+	MOVQ    R11, R14
+	ANDQ    $0x07, R14
+	SHRXQ   R14, R13, R13
+	BZHIQ   R12, R13, R13
+	ADDQ    R12, R11
+	MOVL    $0x00000001, R14
+	SHLXQ   R12, R14, R14
+	DECQ    R14
+	ADDQ    R13, R14
+	MOVQ    dir+88(FP), R13
+	MOVL    (R13)(R14*4), R12
+	MOVQ    book+80(FP), R13
+	MOVL    R12, R14
+	ANDL    $0x00ffffff, R14
+	ADDQ    R14, R13
+	VMOVDQU (R13), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	VMOVDQU 32(R13), Y0
+	VMOVDQU Y0, 32(AX)(R10*1)
+	SHRL    $0x18, R12
+	ADDQ    R12, R10
+	JMP     simdExecRelocAVX2_next2
+	PCALIGN $0x40
+
+simdExecRelocAVX2_litlong:
+	MOVQ    esc+48(FP), R13
+	MOVBQZX (R13), R14
+	LEAQ    1(R10)(R14*1), R15
+	CMPQ    R15, end+96(FP)
+	JG      simdExecRelocAVX2_done
+	INCQ    R13
+	MOVQ    R13, esc+48(FP)
+	LEAQ    33(R14), R13
+	ADDQ    $0x20, R14
+	SHRQ    $0x05, R14
+	LEAQ    32(CX), R15
+	LEAQ    32(R10), BP
+
+simdExecRelocAVX2_litloop:
+	VMOVDQU (R15), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	ADDQ    $0x20, R15
+	ADDQ    $0x20, BP
+	DECQ    R14
+	JNZ     simdExecRelocAVX2_litloop
+	JMP     simdExecRelocAVX2_litback
+	PCALIGN $0x40
+
+simdExecRelocAVX2_long:
+	CMPQ R13, $0x20
+	JAE  simdExecRelocAVX2_longok
+	MOVQ st+72(FP), R12
+	MOVQ $0x00000001, 24(R12)
+
+simdExecRelocAVX2_longok:
+	MOVQ    cl+112(FP), R15
+	SUBQ    R10, R15
+	ADDQ    R13, R15
+	MOVQ    esc+48(FP), R12
+	MOVBQZX (R12), R13
+	INCQ    R12
+	MOVQ    R12, esc+48(FP)
+	LEAQ    33(R13), R12
+	LEAQ    -96(R10)(R12*1), R13
+	CMPQ    R13, end+96(FP)
+	JG      simdExecRelocAVX2_past
+	CMPQ    R15, R12
+	JB      simdExecRelocAVX2_crossbytes
+	MOVQ    R12, R13
+	SUBQ    $0x21, R13
+	SHRQ    $0x05, R13
+	LEAQ    32(R14), R15
+	LEAQ    32(R10), BP
+	JZ      simdExecRelocAVX2_longlast
+
+simdExecRelocAVX2_longloop:
+	VMOVDQU (AX)(R15*1), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	ADDQ    $0x20, R15
+	ADDQ    $0x20, BP
+	DECQ    R13
+	JNZ     simdExecRelocAVX2_longloop
+
+simdExecRelocAVX2_longlast:
+	LEAQ    -32(R14)(R12*1), R15
+	LEAQ    -32(R10)(R12*1), BP
+	VMOVDQU (AX)(R15*1), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	JMP     simdExecRelocAVX2_next
+	PCALIGN $0x40
+
+simdExecRelocAVX2_crossbytes:
+	LEAQ (AX)(R10*1), R10
+	ADDQ R10, R12
+	ADDQ AX, R14
+	INCQ R15
+
+simdExecRelocAVX2_crossb1:
+	MOVBLZX (R14), R13
+	MOVB    R13, (R10)
+	INCQ    R14
+	INCQ    R10
+	DECQ    R15
+	JNZ     simdExecRelocAVX2_crossb1
+	MOVQ    cl+112(FP), R14
+	LEAQ    1(AX)(R14*1), R14
+
+simdExecRelocAVX2_crossb2:
+	CMPQ    R10, R12
+	JAE     simdExecRelocAVX2_crossb3
+	MOVBLZX (R14), R13
+	MOVB    R13, (R10)
+	INCQ    R14
+	INCQ    R10
+	JMP     simdExecRelocAVX2_crossb2
+
+simdExecRelocAVX2_crossb3:
+	MOVQ R12, R10
+	SUBQ AX, R10
+	JMP  simdExecRelocAVX2_next2
+	PCALIGN $0x40
+
+simdExecRelocAVX2_past:
+	MOVQ st+72(FP), AX
+	MOVQ $0x00000001, 24(AX)
+	JMP  simdExecRelocAVX2_done
+
+// func simdExecEntDeltaAVX2(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+// Requires: AVX, AVX2, BMI2, CMOV
+TEXT ·simdExecEntDeltaAVX2(SB), NOSPLIT, $8-128
+	MOVQ    dst+0(FP), AX
+	MOVQ    end+96(FP), CX
+	SUBQ    $0x60, CX
+	MOVQ    CX, end+96(FP)
+	MOVQ    lits+8(FP), CX
+	MOVQ    tok+16(FP), DX
+	MOVQ    ll+24(FP), BX
+	MOVQ    offc+32(FP), SI
+	MOVQ    raw+40(FP), DI
+	MOVQ    n+56(FP), R8
+	ADDQ    DX, R8
+	MOVQ    st+72(FP), R9
+	MOVQ    (R9), R10
+	ADDQ    8(R9), CX
+	MOVQ    16(R9), R9
+	MOVQ    pos+64(FP), R11
+	CMPQ    DX, R8
+	JAE     simdExecEntDeltaAVX2_done
+	PCALIGN $0x40
+
+simdExecEntDeltaAVX2_loop:
+	CMPQ    R10, end+96(FP)
+	JG      simdExecEntDeltaAVX2_done
+	MOVBQZX (DX), R12
+	VMOVDQU (CX), Y0
+	MOVQ    R9, R13
+	CMPQ    R13, R10
+	CMOVQHI R10, R13
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	CMPQ    R13, $0x20
+	JB      simdExecEntDeltaAVX2_dpattern
+	VMOVDQU (AX)(R14*1), Y1
+
+simdExecEntDeltaAVX2_dadd:
+	VPADDB  Y1, Y0, Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	MOVBQZX (BX), R13
+	MOVQ    R12, R14
+	SHRQ    $0x01, R14
+	ANDQ    $0x01, R14
+	ADDQ    R14, BX
+	NEGQ    R14
+	ANDQ    R14, R13
+	CMPQ    R13, $0x21
+	JE      simdExecEntDeltaAVX2_litlong
+
+simdExecEntDeltaAVX2_litback:
+	ADDQ    R13, R10
+	ADDQ    R13, CX
+	CMPQ    R12, $0x00000088
+	JAE     simdExecEntDeltaAVX2_entry
+	MOVBQZX (SI), R13
+	LEAQ    ·simdOffTab+0(SB), R14
+	MOVL    (R14)(R13*4), R13
+	MOVQ    R12, R14
+	ANDQ    $0x01, R14
+	XORQ    $0x01, R14
+	ADDQ    R14, SI
+	MOVQ    R11, R15
+	SHRQ    $0x03, R15
+	MOVQ    (DI)(R15*1), R15
+	MOVQ    R11, BP
+	ANDQ    $0x07, BP
+	SHRXQ   BP, R15, R15
+	MOVL    R13, BP
+	SHRL    $0x18, BP
+	BZHIQ   BP, R15, R15
+	ANDL    $0x00ffffff, R13
+	ADDQ    R15, R13
+	NEGQ    R14
+	ANDQ    R14, BP
+	ADDQ    BP, R11
+	TESTQ   R14, R14
+	CMOVQNE R13, R9
+	MOVQ    R9, R13
+	CMPQ    R13, R10
+	JA      simdExecEntDeltaAVX2_clamp
+
+simdExecEntDeltaAVX2_clamped:
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	SHRQ    $0x02, R12
+	CMPQ    R13, R12
+	JB      simdExecEntDeltaAVX2_pattern
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+
+simdExecEntDeltaAVX2_check:
+	CMPQ R12, $0x21
+	JE   simdExecEntDeltaAVX2_long
+
+simdExecEntDeltaAVX2_next:
+	ADDQ R12, R10
+
+simdExecEntDeltaAVX2_next2:
+	INCQ DX
+	CMPQ DX, R8
+	JB   simdExecEntDeltaAVX2_loop
+
+simdExecEntDeltaAVX2_done:
+	VZEROUPPER
+	MOVQ st+72(FP), AX
+	MOVQ R10, (AX)
+	MOVQ lits+8(FP), BX
+	SUBQ BX, CX
+	MOVQ CX, 8(AX)
+	MOVQ R9, 16(AX)
+	MOVQ tok+16(FP), AX
+	SUBQ AX, DX
+	MOVQ DX, ret+120(FP)
+	RET
+	PCALIGN $0x40
+
+simdExecEntDeltaAVX2_pattern:
+	LEAQ           simdPatternTab<>+0(SB), R15
+	MOVQ           R13, BP
+	SHLQ           $0x05, BP
+	VMOVDQU        (AX)(R14*1), Y0
+	VBROADCASTI128 (AX)(R14*1), Y1
+	VMOVDQU        (R15)(BP*1), Y2
+	VPSHUFB        Y2, Y1, Y1
+	VPBLENDVB      Y2, Y0, Y1, Y0
+	VMOVDQU        Y0, (AX)(R10*1)
+	JMP            simdExecEntDeltaAVX2_check
+	PCALIGN $0x40
+
+simdExecEntDeltaAVX2_dpattern:
+	LEAQ           simdPatternTab<>+0(SB), R15
+	SHLQ           $0x05, R13
+	VMOVDQU        (AX)(R14*1), Y1
+	VBROADCASTI128 (AX)(R14*1), Y2
+	VMOVDQU        (R15)(R13*1), Y3
+	VPSHUFB        Y3, Y2, Y2
+	VPBLENDVB      Y3, Y1, Y2, Y1
+	JMP            simdExecEntDeltaAVX2_dadd
+	PCALIGN $0x40
+
+simdExecEntDeltaAVX2_clamp:
+	MOVQ R10, R13
+	JMP  simdExecEntDeltaAVX2_clamped
+	PCALIGN $0x40
+
+simdExecEntDeltaAVX2_entry:
+	SHRQ    $0x02, R12
+	SUBQ    $0x22, R12
+	MOVQ    R11, R13
+	SHRQ    $0x03, R13
+	MOVQ    (DI)(R13*1), R13
+	MOVQ    R11, R14
+	ANDQ    $0x07, R14
+	SHRXQ   R14, R13, R13
+	BZHIQ   R12, R13, R13
+	ADDQ    R12, R11
+	MOVL    $0x00000001, R14
+	SHLXQ   R12, R14, R14
+	DECQ    R14
+	ADDQ    R13, R14
+	MOVQ    dir+88(FP), R13
+	MOVL    (R13)(R14*4), R12
+	MOVQ    book+80(FP), R13
+	MOVL    R12, R14
+	ANDL    $0x00ffffff, R14
+	ADDQ    R14, R13
+	VMOVDQU (R13), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	VMOVDQU 32(R13), Y0
+	VMOVDQU Y0, 32(AX)(R10*1)
+	SHRL    $0x18, R12
+	ADDQ    R12, R10
+	JMP     simdExecEntDeltaAVX2_next2
+	PCALIGN $0x40
+
+simdExecEntDeltaAVX2_litlong:
+	MOVQ    esc+48(FP), R13
+	MOVBQZX (R13), R14
+	LEAQ    1(R10)(R14*1), R15
+	CMPQ    R15, end+96(FP)
+	JG      simdExecEntDeltaAVX2_done
+	INCQ    R13
+	MOVQ    R13, esc+48(FP)
+	LEAQ    33(R14), R13
+	ADDQ    $0x20, R14
+	SHRQ    $0x05, R14
+	LEAQ    32(CX), R15
+	LEAQ    32(R10), BP
+
+simdExecEntDeltaAVX2_litloop:
+	VMOVDQU (R15), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	ADDQ    $0x20, R15
+	ADDQ    $0x20, BP
+	DECQ    R14
+	JNZ     simdExecEntDeltaAVX2_litloop
+	JMP     simdExecEntDeltaAVX2_litback
+	PCALIGN $0x40
+
+simdExecEntDeltaAVX2_long:
+	CMPQ R13, $0x20
+	JAE  simdExecEntDeltaAVX2_longok
+	MOVQ st+72(FP), R12
+	MOVQ $0x00000001, 24(R12)
+
+simdExecEntDeltaAVX2_longok:
+	MOVQ    esc+48(FP), R12
+	MOVBQZX (R12), R13
+	INCQ    R12
+	MOVQ    R12, esc+48(FP)
+	LEAQ    33(R13), R12
+	LEAQ    -96(R10)(R12*1), R13
+	CMPQ    R13, end+96(FP)
+	JG      simdExecEntDeltaAVX2_past
+	MOVQ    R12, R13
+	SUBQ    $0x21, R13
+	SHRQ    $0x05, R13
+	LEAQ    32(R14), R15
+	LEAQ    32(R10), BP
+	JZ      simdExecEntDeltaAVX2_longlast
+
+simdExecEntDeltaAVX2_longloop:
+	VMOVDQU (AX)(R15*1), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	ADDQ    $0x20, R15
+	ADDQ    $0x20, BP
+	DECQ    R13
+	JNZ     simdExecEntDeltaAVX2_longloop
+
+simdExecEntDeltaAVX2_longlast:
+	LEAQ    -32(R14)(R12*1), R15
+	LEAQ    -32(R10)(R12*1), BP
+	VMOVDQU (AX)(R15*1), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	JMP     simdExecEntDeltaAVX2_next
+	PCALIGN $0x40
+
+simdExecEntDeltaAVX2_past:
+	MOVQ st+72(FP), AX
+	MOVQ $0x00000001, 24(AX)
+	JMP  simdExecEntDeltaAVX2_done
+
+// func simdExecRelocDeltaAVX2(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+// Requires: AVX, AVX2, BMI2, CMOV
+TEXT ·simdExecRelocDeltaAVX2(SB), NOSPLIT, $64-128
+	MOVQ    dst+0(FP), AX
+	MOVQ    end+96(FP), CX
+	SUBQ    $0x60, CX
+	MOVQ    CX, end+96(FP)
+	MOVQ    cl+112(FP), CX
+	SUBQ    CX, AX
+	DECQ    CX
+	MOVQ    CX, cl+112(FP)
+	MOVQ    cont+104(FP), CX
+	SUBQ    AX, CX
+	MOVQ    CX, cont+104(FP)
+	MOVQ    lits+8(FP), CX
+	MOVQ    tok+16(FP), DX
+	MOVQ    ll+24(FP), BX
+	MOVQ    offc+32(FP), SI
+	MOVQ    raw+40(FP), DI
+	MOVQ    n+56(FP), R8
+	ADDQ    DX, R8
+	MOVQ    st+72(FP), R9
+	MOVQ    (R9), R10
+	ADDQ    8(R9), CX
+	MOVQ    16(R9), R9
+	MOVQ    pos+64(FP), R11
+	CMPQ    DX, R8
+	JAE     simdExecRelocDeltaAVX2_done
+	PCALIGN $0x40
+
+simdExecRelocDeltaAVX2_loop:
+	CMPQ    R10, end+96(FP)
+	JG      simdExecRelocDeltaAVX2_done
+	MOVBQZX (DX), R12
+	VMOVDQU (CX), Y0
+	MOVQ    R9, R13
+	CMPQ    R13, R10
+	CMOVQHI R10, R13
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	MOVQ    R14, BP
+	ADDQ    cont+104(FP), BP
+	MOVQ    cl+112(FP), R15
+	SUBQ    R14, R15
+	CMOVQCC BP, R14
+	CMPQ    R15, $0x1f
+	JB      simdExecRelocDeltaAVX2_dcross
+	CMPQ    R13, $0x20
+	JB      simdExecRelocDeltaAVX2_dpattern
+	VMOVDQU (AX)(R14*1), Y1
+
+simdExecRelocDeltaAVX2_dadd:
+	VPADDB  Y1, Y0, Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	MOVBQZX (BX), R13
+	MOVQ    R12, R14
+	SHRQ    $0x01, R14
+	ANDQ    $0x01, R14
+	ADDQ    R14, BX
+	NEGQ    R14
+	ANDQ    R14, R13
+	CMPQ    R13, $0x21
+	JE      simdExecRelocDeltaAVX2_litlong
+
+simdExecRelocDeltaAVX2_litback:
+	ADDQ    R13, R10
+	ADDQ    R13, CX
+	CMPQ    R12, $0x00000088
+	JAE     simdExecRelocDeltaAVX2_entry
+	MOVBQZX (SI), R13
+	LEAQ    ·simdOffTab+0(SB), R14
+	MOVL    (R14)(R13*4), R13
+	MOVQ    R12, R14
+	ANDQ    $0x01, R14
+	XORQ    $0x01, R14
+	ADDQ    R14, SI
+	MOVQ    R11, R15
+	SHRQ    $0x03, R15
+	MOVQ    (DI)(R15*1), R15
+	MOVQ    R11, BP
+	ANDQ    $0x07, BP
+	SHRXQ   BP, R15, R15
+	MOVL    R13, BP
+	SHRL    $0x18, BP
+	BZHIQ   BP, R15, R15
+	ANDL    $0x00ffffff, R13
+	ADDQ    R15, R13
+	NEGQ    R14
+	ANDQ    R14, BP
+	ADDQ    BP, R11
+	TESTQ   R14, R14
+	CMOVQNE R13, R9
+	MOVQ    R9, R13
+	CMPQ    R13, R10
+	JA      simdExecRelocDeltaAVX2_clamp
+
+simdExecRelocDeltaAVX2_clamped:
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	SHRQ    $0x02, R12
+	MOVQ    R14, BP
+	ADDQ    cont+104(FP), BP
+	MOVQ    cl+112(FP), R15
+	SUBQ    R14, R15
+	CMOVQCC BP, R14
+	CMPQ    R15, R12
+	JB      simdExecRelocDeltaAVX2_cross
+	CMPQ    R13, R12
+	JB      simdExecRelocDeltaAVX2_pattern
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+
+simdExecRelocDeltaAVX2_check:
+	CMPQ R12, $0x21
+	JE   simdExecRelocDeltaAVX2_long
+
+simdExecRelocDeltaAVX2_next:
+	ADDQ R12, R10
+
+simdExecRelocDeltaAVX2_next2:
+	INCQ DX
+	CMPQ DX, R8
+	JB   simdExecRelocDeltaAVX2_loop
+
+simdExecRelocDeltaAVX2_done:
+	VZEROUPPER
+	MOVQ st+72(FP), AX
+	MOVQ R10, (AX)
+	MOVQ lits+8(FP), BX
+	SUBQ BX, CX
+	MOVQ CX, 8(AX)
+	MOVQ R9, 16(AX)
+	MOVQ tok+16(FP), AX
+	SUBQ AX, DX
+	MOVQ DX, ret+120(FP)
+	RET
+	PCALIGN $0x40
+
+simdExecRelocDeltaAVX2_pattern:
+	LEAQ           simdPatternTab<>+0(SB), R15
+	MOVQ           R13, BP
+	SHLQ           $0x05, BP
+	VMOVDQU        (AX)(R14*1), Y0
+	VBROADCASTI128 (AX)(R14*1), Y1
+	VMOVDQU        (R15)(BP*1), Y2
+	VPSHUFB        Y2, Y1, Y1
+	VPBLENDVB      Y2, Y0, Y1, Y0
+	VMOVDQU        Y0, (AX)(R10*1)
+	JMP            simdExecRelocDeltaAVX2_check
+	PCALIGN $0x40
+
+simdExecRelocDeltaAVX2_dpattern:
+	LEAQ           simdPatternTab<>+0(SB), R15
+	SHLQ           $0x05, R13
+	VMOVDQU        (AX)(R14*1), Y1
+	VBROADCASTI128 (AX)(R14*1), Y2
+	VMOVDQU        (R15)(R13*1), Y3
+	VPSHUFB        Y3, Y2, Y2
+	VPBLENDVB      Y3, Y1, Y2, Y1
+	JMP            simdExecRelocDeltaAVX2_dadd
+	PCALIGN $0x40
+
+simdExecRelocDeltaAVX2_dcross:
+	VMOVDQU (AX)(R14*1), Y1
+	VMOVDQU Y1, (SP)
+	MOVQ    cl+112(FP), R14
+	VMOVDQU 1(AX)(R14*1), Y1
+	LEAQ    (SP), R14
+	VMOVDQU Y1, 1(R14)(R15*1)
+	CMPQ    R13, $0x20
+	JB      simdExecRelocDeltaAVX2_dcrosspattern
+	VMOVDQU (SP), Y1
+	JMP     simdExecRelocDeltaAVX2_dadd
+
+simdExecRelocDeltaAVX2_dcrosspattern:
+	LEAQ           simdPatternTab<>+0(SB), R14
+	SHLQ           $0x05, R13
+	VMOVDQU        (SP), Y1
+	VBROADCASTI128 (SP), Y2
+	VMOVDQU        (R14)(R13*1), Y3
+	VPSHUFB        Y3, Y2, Y2
+	VPBLENDVB      Y3, Y1, Y2, Y1
+	JMP            simdExecRelocDeltaAVX2_dadd
+	PCALIGN $0x40
+
+simdExecRelocDeltaAVX2_cross:
+	CMPQ    R12, $0x21
+	JE      simdExecRelocDeltaAVX2_long
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (SP)
+	MOVQ    cl+112(FP), R14
+	VMOVDQU 1(AX)(R14*1), Y0
+	LEAQ    (SP), R14
+	VMOVDQU Y0, 1(R14)(R15*1)
+	CMPQ    R13, R12
+	JB      simdExecRelocDeltaAVX2_crosspattern
+	VMOVDQU (SP), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	JMP     simdExecRelocDeltaAVX2_next
+
+simdExecRelocDeltaAVX2_crosspattern:
+	LEAQ           simdPatternTab<>+0(SB), R14
+	SHLQ           $0x05, R13
+	VMOVDQU        (SP), Y0
+	VBROADCASTI128 (SP), Y1
+	VMOVDQU        (R14)(R13*1), Y2
+	VPSHUFB        Y2, Y1, Y1
+	VPBLENDVB      Y2, Y0, Y1, Y0
+	VMOVDQU        Y0, (AX)(R10*1)
+	JMP            simdExecRelocDeltaAVX2_next
+	PCALIGN $0x40
+
+simdExecRelocDeltaAVX2_clamp:
+	MOVQ R10, R13
+	JMP  simdExecRelocDeltaAVX2_clamped
+	PCALIGN $0x40
+
+simdExecRelocDeltaAVX2_entry:
+	SHRQ    $0x02, R12
+	SUBQ    $0x22, R12
+	MOVQ    R11, R13
+	SHRQ    $0x03, R13
+	MOVQ    (DI)(R13*1), R13
+	MOVQ    R11, R14
+	ANDQ    $0x07, R14
+	SHRXQ   R14, R13, R13
+	BZHIQ   R12, R13, R13
+	ADDQ    R12, R11
+	MOVL    $0x00000001, R14
+	SHLXQ   R12, R14, R14
+	DECQ    R14
+	ADDQ    R13, R14
+	MOVQ    dir+88(FP), R13
+	MOVL    (R13)(R14*4), R12
+	MOVQ    book+80(FP), R13
+	MOVL    R12, R14
+	ANDL    $0x00ffffff, R14
+	ADDQ    R14, R13
+	VMOVDQU (R13), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	VMOVDQU 32(R13), Y0
+	VMOVDQU Y0, 32(AX)(R10*1)
+	SHRL    $0x18, R12
+	ADDQ    R12, R10
+	JMP     simdExecRelocDeltaAVX2_next2
+	PCALIGN $0x40
+
+simdExecRelocDeltaAVX2_litlong:
+	MOVQ    esc+48(FP), R13
+	MOVBQZX (R13), R14
+	LEAQ    1(R10)(R14*1), R15
+	CMPQ    R15, end+96(FP)
+	JG      simdExecRelocDeltaAVX2_done
+	INCQ    R13
+	MOVQ    R13, esc+48(FP)
+	LEAQ    33(R14), R13
+	ADDQ    $0x20, R14
+	SHRQ    $0x05, R14
+	LEAQ    32(CX), R15
+	LEAQ    32(R10), BP
+
+simdExecRelocDeltaAVX2_litloop:
+	VMOVDQU (R15), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	ADDQ    $0x20, R15
+	ADDQ    $0x20, BP
+	DECQ    R14
+	JNZ     simdExecRelocDeltaAVX2_litloop
+	JMP     simdExecRelocDeltaAVX2_litback
+	PCALIGN $0x40
+
+simdExecRelocDeltaAVX2_long:
+	CMPQ R13, $0x20
+	JAE  simdExecRelocDeltaAVX2_longok
+	MOVQ st+72(FP), R12
+	MOVQ $0x00000001, 24(R12)
+
+simdExecRelocDeltaAVX2_longok:
+	MOVQ    cl+112(FP), R15
+	SUBQ    R10, R15
+	ADDQ    R13, R15
+	MOVQ    esc+48(FP), R12
+	MOVBQZX (R12), R13
+	INCQ    R12
+	MOVQ    R12, esc+48(FP)
+	LEAQ    33(R13), R12
+	LEAQ    -96(R10)(R12*1), R13
+	CMPQ    R13, end+96(FP)
+	JG      simdExecRelocDeltaAVX2_past
+	CMPQ    R15, R12
+	JB      simdExecRelocDeltaAVX2_crossbytes
+	MOVQ    R12, R13
+	SUBQ    $0x21, R13
+	SHRQ    $0x05, R13
+	LEAQ    32(R14), R15
+	LEAQ    32(R10), BP
+	JZ      simdExecRelocDeltaAVX2_longlast
+
+simdExecRelocDeltaAVX2_longloop:
+	VMOVDQU (AX)(R15*1), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	ADDQ    $0x20, R15
+	ADDQ    $0x20, BP
+	DECQ    R13
+	JNZ     simdExecRelocDeltaAVX2_longloop
+
+simdExecRelocDeltaAVX2_longlast:
+	LEAQ    -32(R14)(R12*1), R15
+	LEAQ    -32(R10)(R12*1), BP
+	VMOVDQU (AX)(R15*1), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	JMP     simdExecRelocDeltaAVX2_next
+	PCALIGN $0x40
+
+simdExecRelocDeltaAVX2_crossbytes:
+	LEAQ (AX)(R10*1), R10
+	ADDQ R10, R12
+	ADDQ AX, R14
+	INCQ R15
+
+simdExecRelocDeltaAVX2_crossb1:
+	MOVBLZX (R14), R13
+	MOVB    R13, (R10)
+	INCQ    R14
+	INCQ    R10
+	DECQ    R15
+	JNZ     simdExecRelocDeltaAVX2_crossb1
+	MOVQ    cl+112(FP), R14
+	LEAQ    1(AX)(R14*1), R14
+
+simdExecRelocDeltaAVX2_crossb2:
+	CMPQ    R10, R12
+	JAE     simdExecRelocDeltaAVX2_crossb3
+	MOVBLZX (R14), R13
+	MOVB    R13, (R10)
+	INCQ    R14
+	INCQ    R10
+	JMP     simdExecRelocDeltaAVX2_crossb2
+
+simdExecRelocDeltaAVX2_crossb3:
+	MOVQ R12, R10
+	SUBQ AX, R10
+	JMP  simdExecRelocDeltaAVX2_next2
+	PCALIGN $0x40
+
+simdExecRelocDeltaAVX2_past:
+	MOVQ st+72(FP), AX
+	MOVQ $0x00000001, 24(AX)
+	JMP  simdExecRelocDeltaAVX2_done
+
+// func simdExecEntFlatAVX2(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+// Requires: AVX, BMI2, CMOV
+TEXT ·simdExecEntFlatAVX2(SB), NOSPLIT, $8-128
+	MOVQ    dst+0(FP), AX
+	MOVQ    end+96(FP), CX
+	SUBQ    $0x60, CX
+	MOVQ    CX, end+96(FP)
+	MOVQ    lits+8(FP), CX
+	MOVQ    tok+16(FP), DX
+	MOVQ    ll+24(FP), BX
+	MOVQ    offc+32(FP), SI
+	MOVQ    raw+40(FP), DI
+	MOVQ    n+56(FP), R8
+	ADDQ    DX, R8
+	MOVQ    st+72(FP), R9
+	MOVQ    (R9), R10
+	ADDQ    8(R9), CX
+	MOVQ    16(R9), R9
+	MOVQ    pos+64(FP), R11
+	CMPQ    DX, R8
+	JAE     simdExecEntFlatAVX2_done
+	PCALIGN $0x40
+
+simdExecEntFlatAVX2_loop:
+	CMPQ    R10, end+96(FP)
+	JG      simdExecEntFlatAVX2_done
+	MOVBQZX (DX), R12
+	VMOVDQU (CX), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	MOVBQZX (BX), R13
+	MOVQ    R12, R14
+	SHRQ    $0x01, R14
+	ANDQ    $0x01, R14
+	ADDQ    R14, BX
+	NEGQ    R14
+	ANDQ    R14, R13
+	CMPQ    R13, $0x21
+	JE      simdExecEntFlatAVX2_litlong
+
+simdExecEntFlatAVX2_litback:
+	ADDQ    R13, R10
+	ADDQ    R13, CX
+	CMPQ    R12, $0x00000088
+	JAE     simdExecEntFlatAVX2_entry
+	MOVBQZX (SI), R13
+	LEAQ    ·simdOffTab+0(SB), R14
+	MOVL    (R14)(R13*4), R13
+	MOVQ    R12, R14
+	ANDQ    $0x01, R14
+	XORQ    $0x01, R14
+	ADDQ    R14, SI
+	MOVQ    R11, R15
+	SHRQ    $0x03, R15
+	MOVQ    (DI)(R15*1), R15
+	MOVQ    R11, BP
+	ANDQ    $0x07, BP
+	SHRXQ   BP, R15, R15
+	MOVL    R13, BP
+	SHRL    $0x18, BP
+	BZHIQ   BP, R15, R15
+	ANDL    $0x00ffffff, R13
+	ADDQ    R15, R13
+	NEGQ    R14
+	ANDQ    R14, BP
+	ADDQ    BP, R11
+	TESTQ   R14, R14
+	CMOVQNE R13, R9
+	MOVQ    R9, R13
+	SHRQ    $0x02, R12
+	CMPQ    R13, R12
+	JB      simdExecEntFlatAVX2_raise
+
+simdExecEntFlatAVX2_raised:
+	CMPQ R13, R10
+	JA   simdExecEntFlatAVX2_clamp
+
+simdExecEntFlatAVX2_clamped:
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	CMPQ    R12, $0x21
+	JE      simdExecEntFlatAVX2_long
+
+simdExecEntFlatAVX2_next:
+	ADDQ R12, R10
+
+simdExecEntFlatAVX2_next2:
+	INCQ DX
+	CMPQ DX, R8
+	JB   simdExecEntFlatAVX2_loop
+
+simdExecEntFlatAVX2_done:
+	VZEROUPPER
+	MOVQ st+72(FP), AX
+	MOVQ R10, (AX)
+	MOVQ lits+8(FP), BX
+	SUBQ BX, CX
+	MOVQ CX, 8(AX)
+	MOVQ R9, 16(AX)
+	MOVQ tok+16(FP), AX
+	SUBQ AX, DX
+	MOVQ DX, ret+120(FP)
+	RET
+	PCALIGN $0x40
+
+simdExecEntFlatAVX2_raise:
+	CMPQ R12, $0x21
+	JNE  simdExecEntFlatAVX2_raiseml
+	CMPQ R13, $0x20
+	JAE  simdExecEntFlatAVX2_raised
+	MOVQ $0x00000020, R13
+	JMP  simdExecEntFlatAVX2_raised
+
+simdExecEntFlatAVX2_raiseml:
+	MOVQ R12, R13
+	JMP  simdExecEntFlatAVX2_raised
+	PCALIGN $0x40
+
+simdExecEntFlatAVX2_clamp:
+	MOVQ R10, R13
+	JMP  simdExecEntFlatAVX2_clamped
+	PCALIGN $0x40
+
+simdExecEntFlatAVX2_entry:
+	SHRQ    $0x02, R12
+	SUBQ    $0x22, R12
+	MOVQ    R11, R13
+	SHRQ    $0x03, R13
+	MOVQ    (DI)(R13*1), R13
+	MOVQ    R11, R14
+	ANDQ    $0x07, R14
+	SHRXQ   R14, R13, R13
+	BZHIQ   R12, R13, R13
+	ADDQ    R12, R11
+	MOVL    $0x00000001, R14
+	SHLXQ   R12, R14, R14
+	DECQ    R14
+	ADDQ    R13, R14
+	MOVQ    dir+88(FP), R13
+	MOVL    (R13)(R14*4), R12
+	MOVQ    book+80(FP), R13
+	MOVL    R12, R14
+	ANDL    $0x00ffffff, R14
+	ADDQ    R14, R13
+	VMOVDQU (R13), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	VMOVDQU 32(R13), Y0
+	VMOVDQU Y0, 32(AX)(R10*1)
+	SHRL    $0x18, R12
+	ADDQ    R12, R10
+	JMP     simdExecEntFlatAVX2_next2
+	PCALIGN $0x40
+
+simdExecEntFlatAVX2_litlong:
+	MOVQ    esc+48(FP), R13
+	MOVBQZX (R13), R14
+	LEAQ    1(R10)(R14*1), R15
+	CMPQ    R15, end+96(FP)
+	JG      simdExecEntFlatAVX2_done
+	INCQ    R13
+	MOVQ    R13, esc+48(FP)
+	LEAQ    33(R14), R13
+	ADDQ    $0x20, R14
+	SHRQ    $0x05, R14
+	LEAQ    32(CX), R15
+	LEAQ    32(R10), BP
+
+simdExecEntFlatAVX2_litloop:
+	VMOVDQU (R15), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	ADDQ    $0x20, R15
+	ADDQ    $0x20, BP
+	DECQ    R14
+	JNZ     simdExecEntFlatAVX2_litloop
+	JMP     simdExecEntFlatAVX2_litback
+	PCALIGN $0x40
+
+simdExecEntFlatAVX2_long:
+	CMPQ R13, $0x20
+	JAE  simdExecEntFlatAVX2_longok
+	MOVQ st+72(FP), R12
+	MOVQ $0x00000001, 24(R12)
+
+simdExecEntFlatAVX2_longok:
+	MOVQ    esc+48(FP), R12
+	MOVBQZX (R12), R13
+	INCQ    R12
+	MOVQ    R12, esc+48(FP)
+	LEAQ    33(R13), R12
+	LEAQ    -96(R10)(R12*1), R13
+	CMPQ    R13, end+96(FP)
+	JG      simdExecEntFlatAVX2_past
+	MOVQ    R12, R13
+	SUBQ    $0x21, R13
+	SHRQ    $0x05, R13
+	LEAQ    32(R14), R15
+	LEAQ    32(R10), BP
+	JZ      simdExecEntFlatAVX2_longlast
+
+simdExecEntFlatAVX2_longloop:
+	VMOVDQU (AX)(R15*1), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	ADDQ    $0x20, R15
+	ADDQ    $0x20, BP
+	DECQ    R13
+	JNZ     simdExecEntFlatAVX2_longloop
+
+simdExecEntFlatAVX2_longlast:
+	LEAQ    -32(R14)(R12*1), R15
+	LEAQ    -32(R10)(R12*1), BP
+	VMOVDQU (AX)(R15*1), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	JMP     simdExecEntFlatAVX2_next
+	PCALIGN $0x40
+
+simdExecEntFlatAVX2_past:
+	MOVQ st+72(FP), AX
+	MOVQ $0x00000001, 24(AX)
+	JMP  simdExecEntFlatAVX2_done
+
+// func simdExecRelocFlatAVX2(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+// Requires: AVX, AVX2, BMI2, CMOV
+TEXT ·simdExecRelocFlatAVX2(SB), NOSPLIT, $64-128
+	MOVQ    dst+0(FP), AX
+	MOVQ    end+96(FP), CX
+	SUBQ    $0x60, CX
+	MOVQ    CX, end+96(FP)
+	MOVQ    cl+112(FP), CX
+	SUBQ    CX, AX
+	DECQ    CX
+	MOVQ    CX, cl+112(FP)
+	MOVQ    cont+104(FP), CX
+	SUBQ    AX, CX
+	MOVQ    CX, cont+104(FP)
+	MOVQ    lits+8(FP), CX
+	MOVQ    tok+16(FP), DX
+	MOVQ    ll+24(FP), BX
+	MOVQ    offc+32(FP), SI
+	MOVQ    raw+40(FP), DI
+	MOVQ    n+56(FP), R8
+	ADDQ    DX, R8
+	MOVQ    st+72(FP), R9
+	MOVQ    (R9), R10
+	ADDQ    8(R9), CX
+	MOVQ    16(R9), R9
+	MOVQ    pos+64(FP), R11
+	CMPQ    DX, R8
+	JAE     simdExecRelocFlatAVX2_done
+	PCALIGN $0x40
+
+simdExecRelocFlatAVX2_loop:
+	CMPQ    R10, end+96(FP)
+	JG      simdExecRelocFlatAVX2_done
+	MOVBQZX (DX), R12
+	VMOVDQU (CX), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	MOVBQZX (BX), R13
+	MOVQ    R12, R14
+	SHRQ    $0x01, R14
+	ANDQ    $0x01, R14
+	ADDQ    R14, BX
+	NEGQ    R14
+	ANDQ    R14, R13
+	CMPQ    R13, $0x21
+	JE      simdExecRelocFlatAVX2_litlong
+
+simdExecRelocFlatAVX2_litback:
+	ADDQ    R13, R10
+	ADDQ    R13, CX
+	CMPQ    R12, $0x00000088
+	JAE     simdExecRelocFlatAVX2_entry
+	MOVBQZX (SI), R13
+	LEAQ    ·simdOffTab+0(SB), R14
+	MOVL    (R14)(R13*4), R13
+	MOVQ    R12, R14
+	ANDQ    $0x01, R14
+	XORQ    $0x01, R14
+	ADDQ    R14, SI
+	MOVQ    R11, R15
+	SHRQ    $0x03, R15
+	MOVQ    (DI)(R15*1), R15
+	MOVQ    R11, BP
+	ANDQ    $0x07, BP
+	SHRXQ   BP, R15, R15
+	MOVL    R13, BP
+	SHRL    $0x18, BP
+	BZHIQ   BP, R15, R15
+	ANDL    $0x00ffffff, R13
+	ADDQ    R15, R13
+	NEGQ    R14
+	ANDQ    R14, BP
+	ADDQ    BP, R11
+	TESTQ   R14, R14
+	CMOVQNE R13, R9
+	MOVQ    R9, R13
+	SHRQ    $0x02, R12
+	CMPQ    R13, R12
+	JB      simdExecRelocFlatAVX2_raise
+
+simdExecRelocFlatAVX2_raised:
+	CMPQ R13, R10
+	JA   simdExecRelocFlatAVX2_clamp
+
+simdExecRelocFlatAVX2_clamped:
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	MOVQ    R14, BP
+	ADDQ    cont+104(FP), BP
+	MOVQ    cl+112(FP), R15
+	SUBQ    R14, R15
+	CMOVQCC BP, R14
+	CMPQ    R15, R12
+	JB      simdExecRelocFlatAVX2_cross
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	CMPQ    R12, $0x21
+	JE      simdExecRelocFlatAVX2_long
+
+simdExecRelocFlatAVX2_next:
+	ADDQ R12, R10
+
+simdExecRelocFlatAVX2_next2:
+	INCQ DX
+	CMPQ DX, R8
+	JB   simdExecRelocFlatAVX2_loop
+
+simdExecRelocFlatAVX2_done:
+	VZEROUPPER
+	MOVQ st+72(FP), AX
+	MOVQ R10, (AX)
+	MOVQ lits+8(FP), BX
+	SUBQ BX, CX
+	MOVQ CX, 8(AX)
+	MOVQ R9, 16(AX)
+	MOVQ tok+16(FP), AX
+	SUBQ AX, DX
+	MOVQ DX, ret+120(FP)
+	RET
+	PCALIGN $0x40
+
+simdExecRelocFlatAVX2_cross:
+	CMPQ    R12, $0x21
+	JE      simdExecRelocFlatAVX2_long
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (SP)
+	MOVQ    cl+112(FP), R14
+	VMOVDQU 1(AX)(R14*1), Y0
+	LEAQ    (SP), R14
+	VMOVDQU Y0, 1(R14)(R15*1)
+	CMPQ    R13, R12
+	JB      simdExecRelocFlatAVX2_crosspattern
+	VMOVDQU (SP), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	JMP     simdExecRelocFlatAVX2_next
+
+simdExecRelocFlatAVX2_crosspattern:
+	LEAQ           simdPatternTab<>+0(SB), R14
+	SHLQ           $0x05, R13
+	VMOVDQU        (SP), Y0
+	VBROADCASTI128 (SP), Y1
+	VMOVDQU        (R14)(R13*1), Y2
+	VPSHUFB        Y2, Y1, Y1
+	VPBLENDVB      Y2, Y0, Y1, Y0
+	VMOVDQU        Y0, (AX)(R10*1)
+	JMP            simdExecRelocFlatAVX2_next
+	PCALIGN $0x40
+
+simdExecRelocFlatAVX2_raise:
+	CMPQ R12, $0x21
+	JNE  simdExecRelocFlatAVX2_raiseml
+	CMPQ R13, $0x20
+	JAE  simdExecRelocFlatAVX2_raised
+	MOVQ $0x00000020, R13
+	JMP  simdExecRelocFlatAVX2_raised
+
+simdExecRelocFlatAVX2_raiseml:
+	MOVQ R12, R13
+	JMP  simdExecRelocFlatAVX2_raised
+	PCALIGN $0x40
+
+simdExecRelocFlatAVX2_clamp:
+	MOVQ R10, R13
+	JMP  simdExecRelocFlatAVX2_clamped
+	PCALIGN $0x40
+
+simdExecRelocFlatAVX2_entry:
+	SHRQ    $0x02, R12
+	SUBQ    $0x22, R12
+	MOVQ    R11, R13
+	SHRQ    $0x03, R13
+	MOVQ    (DI)(R13*1), R13
+	MOVQ    R11, R14
+	ANDQ    $0x07, R14
+	SHRXQ   R14, R13, R13
+	BZHIQ   R12, R13, R13
+	ADDQ    R12, R11
+	MOVL    $0x00000001, R14
+	SHLXQ   R12, R14, R14
+	DECQ    R14
+	ADDQ    R13, R14
+	MOVQ    dir+88(FP), R13
+	MOVL    (R13)(R14*4), R12
+	MOVQ    book+80(FP), R13
+	MOVL    R12, R14
+	ANDL    $0x00ffffff, R14
+	ADDQ    R14, R13
+	VMOVDQU (R13), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	VMOVDQU 32(R13), Y0
+	VMOVDQU Y0, 32(AX)(R10*1)
+	SHRL    $0x18, R12
+	ADDQ    R12, R10
+	JMP     simdExecRelocFlatAVX2_next2
+	PCALIGN $0x40
+
+simdExecRelocFlatAVX2_litlong:
+	MOVQ    esc+48(FP), R13
+	MOVBQZX (R13), R14
+	LEAQ    1(R10)(R14*1), R15
+	CMPQ    R15, end+96(FP)
+	JG      simdExecRelocFlatAVX2_done
+	INCQ    R13
+	MOVQ    R13, esc+48(FP)
+	LEAQ    33(R14), R13
+	ADDQ    $0x20, R14
+	SHRQ    $0x05, R14
+	LEAQ    32(CX), R15
+	LEAQ    32(R10), BP
+
+simdExecRelocFlatAVX2_litloop:
+	VMOVDQU (R15), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	ADDQ    $0x20, R15
+	ADDQ    $0x20, BP
+	DECQ    R14
+	JNZ     simdExecRelocFlatAVX2_litloop
+	JMP     simdExecRelocFlatAVX2_litback
+	PCALIGN $0x40
+
+simdExecRelocFlatAVX2_long:
+	CMPQ R13, $0x20
+	JAE  simdExecRelocFlatAVX2_longok
+	MOVQ st+72(FP), R12
+	MOVQ $0x00000001, 24(R12)
+
+simdExecRelocFlatAVX2_longok:
+	MOVQ    cl+112(FP), R15
+	SUBQ    R10, R15
+	ADDQ    R13, R15
+	MOVQ    esc+48(FP), R12
+	MOVBQZX (R12), R13
+	INCQ    R12
+	MOVQ    R12, esc+48(FP)
+	LEAQ    33(R13), R12
+	LEAQ    -96(R10)(R12*1), R13
+	CMPQ    R13, end+96(FP)
+	JG      simdExecRelocFlatAVX2_past
+	CMPQ    R15, R12
+	JB      simdExecRelocFlatAVX2_crossbytes
+	MOVQ    R12, R13
+	SUBQ    $0x21, R13
+	SHRQ    $0x05, R13
+	LEAQ    32(R14), R15
+	LEAQ    32(R10), BP
+	JZ      simdExecRelocFlatAVX2_longlast
+
+simdExecRelocFlatAVX2_longloop:
+	VMOVDQU (AX)(R15*1), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	ADDQ    $0x20, R15
+	ADDQ    $0x20, BP
+	DECQ    R13
+	JNZ     simdExecRelocFlatAVX2_longloop
+
+simdExecRelocFlatAVX2_longlast:
+	LEAQ    -32(R14)(R12*1), R15
+	LEAQ    -32(R10)(R12*1), BP
+	VMOVDQU (AX)(R15*1), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	JMP     simdExecRelocFlatAVX2_next
+	PCALIGN $0x40
+
+simdExecRelocFlatAVX2_crossbytes:
+	LEAQ (AX)(R10*1), R10
+	ADDQ R10, R12
+	ADDQ AX, R14
+	INCQ R15
+
+simdExecRelocFlatAVX2_crossb1:
+	MOVBLZX (R14), R13
+	MOVB    R13, (R10)
+	INCQ    R14
+	INCQ    R10
+	DECQ    R15
+	JNZ     simdExecRelocFlatAVX2_crossb1
+	MOVQ    cl+112(FP), R14
+	LEAQ    1(AX)(R14*1), R14
+
+simdExecRelocFlatAVX2_crossb2:
+	CMPQ    R10, R12
+	JAE     simdExecRelocFlatAVX2_crossb3
+	MOVBLZX (R14), R13
+	MOVB    R13, (R10)
+	INCQ    R14
+	INCQ    R10
+	JMP     simdExecRelocFlatAVX2_crossb2
+
+simdExecRelocFlatAVX2_crossb3:
+	MOVQ R12, R10
+	SUBQ AX, R10
+	JMP  simdExecRelocFlatAVX2_next2
+	PCALIGN $0x40
+
+simdExecRelocFlatAVX2_past:
+	MOVQ st+72(FP), AX
+	MOVQ $0x00000001, 24(AX)
+	JMP  simdExecRelocFlatAVX2_done
+
+// func simdExecEntFlatDeltaAVX2(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+// Requires: AVX, AVX2, BMI2, CMOV
+TEXT ·simdExecEntFlatDeltaAVX2(SB), NOSPLIT, $8-128
+	MOVQ    dst+0(FP), AX
+	MOVQ    end+96(FP), CX
+	SUBQ    $0x60, CX
+	MOVQ    CX, end+96(FP)
+	MOVQ    lits+8(FP), CX
+	MOVQ    tok+16(FP), DX
+	MOVQ    ll+24(FP), BX
+	MOVQ    offc+32(FP), SI
+	MOVQ    raw+40(FP), DI
+	MOVQ    n+56(FP), R8
+	ADDQ    DX, R8
+	MOVQ    st+72(FP), R9
+	MOVQ    (R9), R10
+	ADDQ    8(R9), CX
+	MOVQ    16(R9), R9
+	MOVQ    pos+64(FP), R11
+	CMPQ    DX, R8
+	JAE     simdExecEntFlatDeltaAVX2_done
+	PCALIGN $0x40
+
+simdExecEntFlatDeltaAVX2_loop:
+	CMPQ    R10, end+96(FP)
+	JG      simdExecEntFlatDeltaAVX2_done
+	MOVBQZX (DX), R12
+	VMOVDQU (CX), Y0
+	MOVQ    R9, R13
+	MOVL    $0x00000020, R14
+	CMPQ    R13, R14
+	CMOVQCS R14, R13
+	CMPQ    R13, R10
+	CMOVQHI R10, R13
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	VMOVDQU (AX)(R14*1), Y1
+	VPADDB  Y1, Y0, Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	MOVBQZX (BX), R13
+	MOVQ    R12, R14
+	SHRQ    $0x01, R14
+	ANDQ    $0x01, R14
+	ADDQ    R14, BX
+	NEGQ    R14
+	ANDQ    R14, R13
+	CMPQ    R13, $0x21
+	JE      simdExecEntFlatDeltaAVX2_litlong
+
+simdExecEntFlatDeltaAVX2_litback:
+	ADDQ    R13, R10
+	ADDQ    R13, CX
+	CMPQ    R12, $0x00000088
+	JAE     simdExecEntFlatDeltaAVX2_entry
+	MOVBQZX (SI), R13
+	LEAQ    ·simdOffTab+0(SB), R14
+	MOVL    (R14)(R13*4), R13
+	MOVQ    R12, R14
+	ANDQ    $0x01, R14
+	XORQ    $0x01, R14
+	ADDQ    R14, SI
+	MOVQ    R11, R15
+	SHRQ    $0x03, R15
+	MOVQ    (DI)(R15*1), R15
+	MOVQ    R11, BP
+	ANDQ    $0x07, BP
+	SHRXQ   BP, R15, R15
+	MOVL    R13, BP
+	SHRL    $0x18, BP
+	BZHIQ   BP, R15, R15
+	ANDL    $0x00ffffff, R13
+	ADDQ    R15, R13
+	NEGQ    R14
+	ANDQ    R14, BP
+	ADDQ    BP, R11
+	TESTQ   R14, R14
+	CMOVQNE R13, R9
+	MOVQ    R9, R13
+	SHRQ    $0x02, R12
+	CMPQ    R13, R12
+	JB      simdExecEntFlatDeltaAVX2_raise
+
+simdExecEntFlatDeltaAVX2_raised:
+	CMPQ R13, R10
+	JA   simdExecEntFlatDeltaAVX2_clamp
+
+simdExecEntFlatDeltaAVX2_clamped:
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	CMPQ    R12, $0x21
+	JE      simdExecEntFlatDeltaAVX2_long
+
+simdExecEntFlatDeltaAVX2_next:
+	ADDQ R12, R10
+
+simdExecEntFlatDeltaAVX2_next2:
+	INCQ DX
+	CMPQ DX, R8
+	JB   simdExecEntFlatDeltaAVX2_loop
+
+simdExecEntFlatDeltaAVX2_done:
+	VZEROUPPER
+	MOVQ st+72(FP), AX
+	MOVQ R10, (AX)
+	MOVQ lits+8(FP), BX
+	SUBQ BX, CX
+	MOVQ CX, 8(AX)
+	MOVQ R9, 16(AX)
+	MOVQ tok+16(FP), AX
+	SUBQ AX, DX
+	MOVQ DX, ret+120(FP)
+	RET
+	PCALIGN $0x40
+
+simdExecEntFlatDeltaAVX2_raise:
+	CMPQ R12, $0x21
+	JNE  simdExecEntFlatDeltaAVX2_raiseml
+	CMPQ R13, $0x20
+	JAE  simdExecEntFlatDeltaAVX2_raised
+	MOVQ $0x00000020, R13
+	JMP  simdExecEntFlatDeltaAVX2_raised
+
+simdExecEntFlatDeltaAVX2_raiseml:
+	MOVQ R12, R13
+	JMP  simdExecEntFlatDeltaAVX2_raised
+	PCALIGN $0x40
+
+simdExecEntFlatDeltaAVX2_clamp:
+	MOVQ R10, R13
+	JMP  simdExecEntFlatDeltaAVX2_clamped
+	PCALIGN $0x40
+
+simdExecEntFlatDeltaAVX2_entry:
+	SHRQ    $0x02, R12
+	SUBQ    $0x22, R12
+	MOVQ    R11, R13
+	SHRQ    $0x03, R13
+	MOVQ    (DI)(R13*1), R13
+	MOVQ    R11, R14
+	ANDQ    $0x07, R14
+	SHRXQ   R14, R13, R13
+	BZHIQ   R12, R13, R13
+	ADDQ    R12, R11
+	MOVL    $0x00000001, R14
+	SHLXQ   R12, R14, R14
+	DECQ    R14
+	ADDQ    R13, R14
+	MOVQ    dir+88(FP), R13
+	MOVL    (R13)(R14*4), R12
+	MOVQ    book+80(FP), R13
+	MOVL    R12, R14
+	ANDL    $0x00ffffff, R14
+	ADDQ    R14, R13
+	VMOVDQU (R13), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	VMOVDQU 32(R13), Y0
+	VMOVDQU Y0, 32(AX)(R10*1)
+	SHRL    $0x18, R12
+	ADDQ    R12, R10
+	JMP     simdExecEntFlatDeltaAVX2_next2
+	PCALIGN $0x40
+
+simdExecEntFlatDeltaAVX2_litlong:
+	MOVQ    esc+48(FP), R13
+	MOVBQZX (R13), R14
+	LEAQ    1(R10)(R14*1), R15
+	CMPQ    R15, end+96(FP)
+	JG      simdExecEntFlatDeltaAVX2_done
+	INCQ    R13
+	MOVQ    R13, esc+48(FP)
+	LEAQ    33(R14), R13
+	ADDQ    $0x20, R14
+	SHRQ    $0x05, R14
+	LEAQ    32(CX), R15
+	LEAQ    32(R10), BP
+
+simdExecEntFlatDeltaAVX2_litloop:
+	VMOVDQU (R15), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	ADDQ    $0x20, R15
+	ADDQ    $0x20, BP
+	DECQ    R14
+	JNZ     simdExecEntFlatDeltaAVX2_litloop
+	JMP     simdExecEntFlatDeltaAVX2_litback
+	PCALIGN $0x40
+
+simdExecEntFlatDeltaAVX2_long:
+	CMPQ R13, $0x20
+	JAE  simdExecEntFlatDeltaAVX2_longok
+	MOVQ st+72(FP), R12
+	MOVQ $0x00000001, 24(R12)
+
+simdExecEntFlatDeltaAVX2_longok:
+	MOVQ    esc+48(FP), R12
+	MOVBQZX (R12), R13
+	INCQ    R12
+	MOVQ    R12, esc+48(FP)
+	LEAQ    33(R13), R12
+	LEAQ    -96(R10)(R12*1), R13
+	CMPQ    R13, end+96(FP)
+	JG      simdExecEntFlatDeltaAVX2_past
+	MOVQ    R12, R13
+	SUBQ    $0x21, R13
+	SHRQ    $0x05, R13
+	LEAQ    32(R14), R15
+	LEAQ    32(R10), BP
+	JZ      simdExecEntFlatDeltaAVX2_longlast
+
+simdExecEntFlatDeltaAVX2_longloop:
+	VMOVDQU (AX)(R15*1), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	ADDQ    $0x20, R15
+	ADDQ    $0x20, BP
+	DECQ    R13
+	JNZ     simdExecEntFlatDeltaAVX2_longloop
+
+simdExecEntFlatDeltaAVX2_longlast:
+	LEAQ    -32(R14)(R12*1), R15
+	LEAQ    -32(R10)(R12*1), BP
+	VMOVDQU (AX)(R15*1), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	JMP     simdExecEntFlatDeltaAVX2_next
+	PCALIGN $0x40
+
+simdExecEntFlatDeltaAVX2_past:
+	MOVQ st+72(FP), AX
+	MOVQ $0x00000001, 24(AX)
+	JMP  simdExecEntFlatDeltaAVX2_done
+
+// func simdExecRelocFlatDeltaAVX2(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+// Requires: AVX, AVX2, BMI2, CMOV
+TEXT ·simdExecRelocFlatDeltaAVX2(SB), NOSPLIT, $64-128
+	MOVQ    dst+0(FP), AX
+	MOVQ    end+96(FP), CX
+	SUBQ    $0x60, CX
+	MOVQ    CX, end+96(FP)
+	MOVQ    cl+112(FP), CX
+	SUBQ    CX, AX
+	DECQ    CX
+	MOVQ    CX, cl+112(FP)
+	MOVQ    cont+104(FP), CX
+	SUBQ    AX, CX
+	MOVQ    CX, cont+104(FP)
+	MOVQ    lits+8(FP), CX
+	MOVQ    tok+16(FP), DX
+	MOVQ    ll+24(FP), BX
+	MOVQ    offc+32(FP), SI
+	MOVQ    raw+40(FP), DI
+	MOVQ    n+56(FP), R8
+	ADDQ    DX, R8
+	MOVQ    st+72(FP), R9
+	MOVQ    (R9), R10
+	ADDQ    8(R9), CX
+	MOVQ    16(R9), R9
+	MOVQ    pos+64(FP), R11
+	CMPQ    DX, R8
+	JAE     simdExecRelocFlatDeltaAVX2_done
+	PCALIGN $0x40
+
+simdExecRelocFlatDeltaAVX2_loop:
+	CMPQ    R10, end+96(FP)
+	JG      simdExecRelocFlatDeltaAVX2_done
+	MOVBQZX (DX), R12
+	VMOVDQU (CX), Y0
+	MOVQ    R9, R13
+	MOVL    $0x00000020, R14
+	CMPQ    R13, R14
+	CMOVQCS R14, R13
+	CMPQ    R13, R10
+	CMOVQHI R10, R13
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	MOVQ    R14, R15
+	ADDQ    cont+104(FP), R15
+	MOVQ    cl+112(FP), R13
+	SUBQ    R14, R13
+	CMOVQCC R15, R14
+	CMPQ    R13, $0x1f
+	JB      simdExecRelocFlatDeltaAVX2_dcross
+	VMOVDQU (AX)(R14*1), Y1
+
+simdExecRelocFlatDeltaAVX2_dadd:
+	VPADDB  Y1, Y0, Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	MOVBQZX (BX), R13
+	MOVQ    R12, R14
+	SHRQ    $0x01, R14
+	ANDQ    $0x01, R14
+	ADDQ    R14, BX
+	NEGQ    R14
+	ANDQ    R14, R13
+	CMPQ    R13, $0x21
+	JE      simdExecRelocFlatDeltaAVX2_litlong
+
+simdExecRelocFlatDeltaAVX2_litback:
+	ADDQ    R13, R10
+	ADDQ    R13, CX
+	CMPQ    R12, $0x00000088
+	JAE     simdExecRelocFlatDeltaAVX2_entry
+	MOVBQZX (SI), R13
+	LEAQ    ·simdOffTab+0(SB), R14
+	MOVL    (R14)(R13*4), R13
+	MOVQ    R12, R14
+	ANDQ    $0x01, R14
+	XORQ    $0x01, R14
+	ADDQ    R14, SI
+	MOVQ    R11, R15
+	SHRQ    $0x03, R15
+	MOVQ    (DI)(R15*1), R15
+	MOVQ    R11, BP
+	ANDQ    $0x07, BP
+	SHRXQ   BP, R15, R15
+	MOVL    R13, BP
+	SHRL    $0x18, BP
+	BZHIQ   BP, R15, R15
+	ANDL    $0x00ffffff, R13
+	ADDQ    R15, R13
+	NEGQ    R14
+	ANDQ    R14, BP
+	ADDQ    BP, R11
+	TESTQ   R14, R14
+	CMOVQNE R13, R9
+	MOVQ    R9, R13
+	SHRQ    $0x02, R12
+	CMPQ    R13, R12
+	JB      simdExecRelocFlatDeltaAVX2_raise
+
+simdExecRelocFlatDeltaAVX2_raised:
+	CMPQ R13, R10
+	JA   simdExecRelocFlatDeltaAVX2_clamp
+
+simdExecRelocFlatDeltaAVX2_clamped:
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	MOVQ    R14, BP
+	ADDQ    cont+104(FP), BP
+	MOVQ    cl+112(FP), R15
+	SUBQ    R14, R15
+	CMOVQCC BP, R14
+	CMPQ    R15, R12
+	JB      simdExecRelocFlatDeltaAVX2_cross
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	CMPQ    R12, $0x21
+	JE      simdExecRelocFlatDeltaAVX2_long
+
+simdExecRelocFlatDeltaAVX2_next:
+	ADDQ R12, R10
+
+simdExecRelocFlatDeltaAVX2_next2:
+	INCQ DX
+	CMPQ DX, R8
+	JB   simdExecRelocFlatDeltaAVX2_loop
+
+simdExecRelocFlatDeltaAVX2_done:
+	VZEROUPPER
+	MOVQ st+72(FP), AX
+	MOVQ R10, (AX)
+	MOVQ lits+8(FP), BX
+	SUBQ BX, CX
+	MOVQ CX, 8(AX)
+	MOVQ R9, 16(AX)
+	MOVQ tok+16(FP), AX
+	SUBQ AX, DX
+	MOVQ DX, ret+120(FP)
+	RET
+	PCALIGN $0x40
+
+simdExecRelocFlatDeltaAVX2_dcross:
+	VMOVDQU (AX)(R14*1), Y1
+	VMOVDQU Y1, (SP)
+	MOVQ    cl+112(FP), R14
+	VMOVDQU 1(AX)(R14*1), Y1
+	LEAQ    (SP), R14
+	VMOVDQU Y1, 1(R14)(R13*1)
+	VMOVDQU (SP), Y1
+	JMP     simdExecRelocFlatDeltaAVX2_dadd
+	PCALIGN $0x40
+
+simdExecRelocFlatDeltaAVX2_cross:
+	CMPQ    R12, $0x21
+	JE      simdExecRelocFlatDeltaAVX2_long
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (SP)
+	MOVQ    cl+112(FP), R14
+	VMOVDQU 1(AX)(R14*1), Y0
+	LEAQ    (SP), R14
+	VMOVDQU Y0, 1(R14)(R15*1)
+	CMPQ    R13, R12
+	JB      simdExecRelocFlatDeltaAVX2_crosspattern
+	VMOVDQU (SP), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	JMP     simdExecRelocFlatDeltaAVX2_next
+
+simdExecRelocFlatDeltaAVX2_crosspattern:
+	LEAQ           simdPatternTab<>+0(SB), R14
+	SHLQ           $0x05, R13
+	VMOVDQU        (SP), Y0
+	VBROADCASTI128 (SP), Y1
+	VMOVDQU        (R14)(R13*1), Y2
+	VPSHUFB        Y2, Y1, Y1
+	VPBLENDVB      Y2, Y0, Y1, Y0
+	VMOVDQU        Y0, (AX)(R10*1)
+	JMP            simdExecRelocFlatDeltaAVX2_next
+	PCALIGN $0x40
+
+simdExecRelocFlatDeltaAVX2_raise:
+	CMPQ R12, $0x21
+	JNE  simdExecRelocFlatDeltaAVX2_raiseml
+	CMPQ R13, $0x20
+	JAE  simdExecRelocFlatDeltaAVX2_raised
+	MOVQ $0x00000020, R13
+	JMP  simdExecRelocFlatDeltaAVX2_raised
+
+simdExecRelocFlatDeltaAVX2_raiseml:
+	MOVQ R12, R13
+	JMP  simdExecRelocFlatDeltaAVX2_raised
+	PCALIGN $0x40
+
+simdExecRelocFlatDeltaAVX2_clamp:
+	MOVQ R10, R13
+	JMP  simdExecRelocFlatDeltaAVX2_clamped
+	PCALIGN $0x40
+
+simdExecRelocFlatDeltaAVX2_entry:
+	SHRQ    $0x02, R12
+	SUBQ    $0x22, R12
+	MOVQ    R11, R13
+	SHRQ    $0x03, R13
+	MOVQ    (DI)(R13*1), R13
+	MOVQ    R11, R14
+	ANDQ    $0x07, R14
+	SHRXQ   R14, R13, R13
+	BZHIQ   R12, R13, R13
+	ADDQ    R12, R11
+	MOVL    $0x00000001, R14
+	SHLXQ   R12, R14, R14
+	DECQ    R14
+	ADDQ    R13, R14
+	MOVQ    dir+88(FP), R13
+	MOVL    (R13)(R14*4), R12
+	MOVQ    book+80(FP), R13
+	MOVL    R12, R14
+	ANDL    $0x00ffffff, R14
+	ADDQ    R14, R13
+	VMOVDQU (R13), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	VMOVDQU 32(R13), Y0
+	VMOVDQU Y0, 32(AX)(R10*1)
+	SHRL    $0x18, R12
+	ADDQ    R12, R10
+	JMP     simdExecRelocFlatDeltaAVX2_next2
+	PCALIGN $0x40
+
+simdExecRelocFlatDeltaAVX2_litlong:
+	MOVQ    esc+48(FP), R13
+	MOVBQZX (R13), R14
+	LEAQ    1(R10)(R14*1), R15
+	CMPQ    R15, end+96(FP)
+	JG      simdExecRelocFlatDeltaAVX2_done
+	INCQ    R13
+	MOVQ    R13, esc+48(FP)
+	LEAQ    33(R14), R13
+	ADDQ    $0x20, R14
+	SHRQ    $0x05, R14
+	LEAQ    32(CX), R15
+	LEAQ    32(R10), BP
+
+simdExecRelocFlatDeltaAVX2_litloop:
+	VMOVDQU (R15), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	ADDQ    $0x20, R15
+	ADDQ    $0x20, BP
+	DECQ    R14
+	JNZ     simdExecRelocFlatDeltaAVX2_litloop
+	JMP     simdExecRelocFlatDeltaAVX2_litback
+	PCALIGN $0x40
+
+simdExecRelocFlatDeltaAVX2_long:
+	CMPQ R13, $0x20
+	JAE  simdExecRelocFlatDeltaAVX2_longok
+	MOVQ st+72(FP), R12
+	MOVQ $0x00000001, 24(R12)
+
+simdExecRelocFlatDeltaAVX2_longok:
+	MOVQ    cl+112(FP), R15
+	SUBQ    R10, R15
+	ADDQ    R13, R15
+	MOVQ    esc+48(FP), R12
+	MOVBQZX (R12), R13
+	INCQ    R12
+	MOVQ    R12, esc+48(FP)
+	LEAQ    33(R13), R12
+	LEAQ    -96(R10)(R12*1), R13
+	CMPQ    R13, end+96(FP)
+	JG      simdExecRelocFlatDeltaAVX2_past
+	CMPQ    R15, R12
+	JB      simdExecRelocFlatDeltaAVX2_crossbytes
+	MOVQ    R12, R13
+	SUBQ    $0x21, R13
+	SHRQ    $0x05, R13
+	LEAQ    32(R14), R15
+	LEAQ    32(R10), BP
+	JZ      simdExecRelocFlatDeltaAVX2_longlast
+
+simdExecRelocFlatDeltaAVX2_longloop:
+	VMOVDQU (AX)(R15*1), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	ADDQ    $0x20, R15
+	ADDQ    $0x20, BP
+	DECQ    R13
+	JNZ     simdExecRelocFlatDeltaAVX2_longloop
+
+simdExecRelocFlatDeltaAVX2_longlast:
+	LEAQ    -32(R14)(R12*1), R15
+	LEAQ    -32(R10)(R12*1), BP
+	VMOVDQU (AX)(R15*1), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	JMP     simdExecRelocFlatDeltaAVX2_next
+	PCALIGN $0x40
+
+simdExecRelocFlatDeltaAVX2_crossbytes:
+	LEAQ (AX)(R10*1), R10
+	ADDQ R10, R12
+	ADDQ AX, R14
+	INCQ R15
+
+simdExecRelocFlatDeltaAVX2_crossb1:
+	MOVBLZX (R14), R13
+	MOVB    R13, (R10)
+	INCQ    R14
+	INCQ    R10
+	DECQ    R15
+	JNZ     simdExecRelocFlatDeltaAVX2_crossb1
+	MOVQ    cl+112(FP), R14
+	LEAQ    1(AX)(R14*1), R14
+
+simdExecRelocFlatDeltaAVX2_crossb2:
+	CMPQ    R10, R12
+	JAE     simdExecRelocFlatDeltaAVX2_crossb3
+	MOVBLZX (R14), R13
+	MOVB    R13, (R10)
+	INCQ    R14
+	INCQ    R10
+	JMP     simdExecRelocFlatDeltaAVX2_crossb2
+
+simdExecRelocFlatDeltaAVX2_crossb3:
+	MOVQ R12, R10
+	SUBQ AX, R10
+	JMP  simdExecRelocFlatDeltaAVX2_next2
+	PCALIGN $0x40
+
+simdExecRelocFlatDeltaAVX2_past:
+	MOVQ st+72(FP), AX
+	MOVQ $0x00000001, 24(AX)
+	JMP  simdExecRelocFlatDeltaAVX2_done
+
 // func encodeFastBlockSIMDAsm(st *simdStreams, src []byte, tab *[32768]byte) int
 // Requires: BMI, CMOV, SSE2
 TEXT ·encodeFastBlockSIMDAsm(SB), $88-48

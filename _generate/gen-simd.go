@@ -60,6 +60,14 @@ func genSIMD() {
 		genSIMDExec(k.name+"AVX2NoEsc", k.delta, k.flat, simdEscNone, tab, otab)
 		genSIMDExec512(k.name+"AVX512NoEsc", k.delta, k.flat, simdEscNone, ptab, lowb, iota)
 	}
+	// Blocks with a dictionary (SPEC_DICT.md 2): chunks with entries, and blocks whose content stays in place.
+	for _, k := range []struct {
+		name        string
+		delta, flat bool
+	}{{"", false, false}, {"Delta", true, false}, {"Flat", false, true}, {"FlatDelta", true, true}} {
+		genSIMDExecEnt("simdExecEnt"+k.name+"AVX2", k.delta, k.flat, false, tab, otab)
+		genSIMDExecEnt("simdExecReloc"+k.name+"AVX2", k.delta, k.flat, true, tab, otab)
+	}
 }
 
 // simdEsc selects how an exec loop handles escaped lengths.
@@ -402,6 +410,441 @@ func simdEscapes(name string, mov func(src, dst Op), dst, litp, d, llv, src, t r
 		JNZ(LabelRef(name + "_longloop"))
 		JMP(LabelRef(name + "_next"))
 	}
+}
+
+// simdEntSig is the signature of the loops for blocks with a dictionary, see genSIMDExecEnt.
+const simdEntSig = "func(dst, lits, tok, ll, offc, raw, esc *byte, n, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int"
+
+// simdParam returns the address of parameter name.
+func simdParam(name string) Mem {
+	p, err := Param(name).Resolve()
+	if err != nil {
+		panic(err)
+	}
+	return p.Addr
+}
+
+// simdSetError sets the error flag of the loop state.
+func simdSetError() {
+	sp := Load(Param("st"), GP64())
+	MOVQ(U32(1), Mem{Base: sp, Disp: 24})
+}
+
+// genSIMDExecEnt generates a loop that runs operations of chunks of blocks with a dictionary, see simdExecEnt:
+// chunks with entries of the phrase book, and with reloc any chunk of a block whose content stays in place.
+// Positions count from the start of the content: with reloc, dst is the output, which starts at position cl,
+// and the content of cl bytes at cont needs 64 readable bytes after it. Copies that reach the content read it there,
+// those that also need bytes of the output gather them in a buffer or byte by byte, out of the loop.
+// Entry operations branch out of the loop and copy 64 bytes from book.
+// The loop runs up to n operations from bit pos of raw, and returns how many it ran: it stops before an operation
+// that could write at position end or later. Its copies of escaped lengths end exactly.
+func genSIMDExecEnt(name string, delta, flat, reloc bool, tab, otab Mem) {
+	TEXT(name, NOSPLIT, simdEntSig)
+	what := "a chunk with entries"
+	if reloc {
+		what = "a chunk of a block whose content stays in place"
+	}
+	Doc(name+" runs up to n operations of "+what+", from bit pos of raw, and returns how many it ran.",
+		"st holds the output position, the literal position, the repeat offset and an error flag.", "")
+	Pragma("noescape")
+	var buf Mem
+	if reloc {
+		buf = AllocLocal(64)
+	}
+	// The parameters end, cont and cl hold what the loop reads of them.
+	limM, deltaM, clm1M := simdParam("end"), simdParam("cont"), simdParam("cl")
+	dst := Load(Param("dst"), GP64())
+	{
+		// An operation writes 32 literals, and up to 64 bytes after up to 32 literals.
+		e := Load(Param("end"), GP64())
+		SUBQ(U8(96), e)
+		MOVQ(e, limM)
+	}
+	if reloc {
+		// dst becomes position 0, as if the content were in front of the output, and the content is at dst+delta.
+		c, l := GP64(), GP64()
+		Load(Param("cl"), l)
+		SUBQ(l, dst)
+		DECQ(l)
+		MOVQ(l, clm1M)
+		Load(Param("cont"), c)
+		SUBQ(dst, c)
+		MOVQ(c, deltaM)
+	}
+	litp := Load(Param("lits"), GP64())
+	tok := Load(Param("tok"), GP64())
+	llp := Load(Param("ll"), GP64())
+	ocp := Load(Param("offc"), GP64())
+	raw := Load(Param("raw"), GP64())
+	end := Load(Param("n"), GP64())
+	ADDQ(tok, end)
+	stp := Load(Param("st"), GP64())
+	d, last := GP64(), GP64()
+	MOVQ(Mem{Base: stp}, d)
+	ADDQ(Mem{Base: stp, Disp: 8}, litp)
+	MOVQ(Mem{Base: stp, Disp: 16}, last)
+	pos := GP64()
+	Load(Param("pos"), pos)
+	CMPQ(tok, end)
+	JAE(LabelRef(name + "_done"))
+
+	// relocate makes src read the content when it is before the output, and sets x to the bytes of the content
+	// left from src, minus 1, if it is. Otherwise x is negative.
+	relocate := func(src, x reg.GPVirtual) {
+		tmp := GP64()
+		MOVQ(src, tmp)
+		ADDQ(deltaM, tmp)
+		MOVQ(clm1M, x)
+		SUBQ(src, x)
+		CMOVQCC(tmp, src)
+	}
+	// pattern loads the 32 bytes of a match or references at offset row below 32 from m, as simdPatternTable does.
+	pattern := func(row reg.GPVirtual, m Mem, out reg.VecVirtual) {
+		tp, ro := GP64(), GP64()
+		LEAQ(tab, tp)
+		MOVQ(row, ro)
+		SHLQ(U8(5), ro)
+		bv, tv := YMM(), YMM()
+		VMOVDQU(m, out)
+		VBROADCASTI128(m, bv)
+		VMOVDQU(Mem{Base: tp, Index: ro, Scale: 1}, tv)
+		VPSHUFB(tv, bv, bv)
+		VPBLENDVB(tv, out, bv, out)
+	}
+	// gather stores in buf the 32 bytes from src, which reads the content with x+1 bytes of it left,
+	// and from buf+x+1 the output from its start. src and x are overwritten.
+	gather := func(src, x reg.GPVirtual) {
+		y := YMM()
+		VMOVDQU(Mem{Base: dst, Index: src, Scale: 1}, y)
+		VMOVDQU(y, buf)
+		MOVQ(clm1M, src)
+		VMOVDQU(Mem{Base: dst, Index: src, Scale: 1, Disp: 1}, y)
+		LEAQ(buf, src)
+		VMOVDQU(y, Mem{Base: src, Index: x, Scale: 1, Disp: 1})
+	}
+
+	// 64 also aligns the function to 64, so the loop's place in cache lines is the same in every build.
+	PCALIGN(Imm(64))
+	Label(name + "_loop")
+	CMPQ(d, limM)
+	JG(LabelRef(name + "_done"))
+	t := GP64()
+	MOVBQZX(Mem{Base: tok}, t)
+	lv := YMM()
+	VMOVDQU(Mem{Base: litp}, lv)
+	var dr, rs, dx reg.GPVirtual
+	var rv reg.VecVirtual
+	if delta {
+		// The references use the repeat offset from before this operation, clamped to the position.
+		dr, rs, rv = GP64(), GP64(), YMM()
+		MOVQ(last, dr)
+		if flat {
+			// Raised to 32 first. The position is at least 32, so the references don't repeat.
+			c := GP64()
+			MOVL(U32(simdMaxLen), c.As32())
+			CMPQ(dr, c)
+			CMOVQCS(c, dr)
+		}
+		CMPQ(dr, d)
+		CMOVQHI(d, dr)
+		MOVQ(d, rs)
+		SUBQ(dr, rs)
+		if reloc {
+			// Up to 31 bytes of the content left: the references continue into the output.
+			dx = GP64()
+			relocate(rs, dx)
+			CMPQ(dx, U8(simdMaxLen-1))
+			JB(LabelRef(name + "_dcross"))
+		}
+		if !flat {
+			CMPQ(dr, U8(simdMaxLen))
+			JB(LabelRef(name + "_dpattern"))
+		}
+		VMOVDQU(Mem{Base: dst, Index: rs, Scale: 1}, rv)
+		Label(name + "_dadd")
+		VPADDB(rv, lv, lv)
+	}
+	VMOVDQU(lv, Mem{Base: dst, Index: d, Scale: 1})
+	llv, f := GP64(), GP64()
+	MOVBQZX(Mem{Base: llp}, llv)
+	MOVQ(t, f)
+	SHRQ(U8(1), f)
+	ANDQ(U8(1), f)
+	ADDQ(f, llp)
+	NEGQ(f)
+	ANDQ(f, llv)
+	CMPQ(llv, U8(simdMaxLen+1))
+	JE(LabelRef(name + "_litlong"))
+	Label(name + "_litback")
+	ADDQ(llv, d)
+	ADDQ(llv, litp)
+	// Tokens 136 and up copy entries.
+	CMPQ(t, U32(136))
+	JAE(LabelRef(name + "_entry"))
+	o, nrep := simdOffset(t, ocp, raw, pos, otab)
+	TESTQ(nrep, nrep)
+	CMOVQNE(o, last)
+	// Matches copy from the repeat offset clamped to the position.
+	r := GP64()
+	MOVQ(last, r)
+	if flat {
+		SHRQ(U8(2), t)
+		CMPQ(r, t)
+		JB(LabelRef(name + "_raise"))
+		Label(name + "_raised")
+	}
+	CMPQ(r, d)
+	JA(LabelRef(name + "_clamp"))
+	Label(name + "_clamped")
+	src := GP64()
+	MOVQ(d, src)
+	SUBQ(r, src)
+	if !flat {
+		SHRQ(U8(2), t)
+	}
+	var x reg.GPVirtual
+	if reloc {
+		// A match that needs more bytes than the content has left from its start continues into the output.
+		x = GP64()
+		relocate(src, x)
+		CMPQ(x, t)
+		JB(LabelRef(name + "_cross"))
+	}
+	srcMem := Mem{Base: dst, Index: src, Scale: 1}
+	dstMem := Mem{Base: dst, Index: d, Scale: 1}
+	if !flat {
+		// The offset is below the length only for matches in the output: in the content, x is below the offset.
+		CMPQ(r, t)
+		JB(LabelRef(name + "_pattern"))
+	}
+	mv := YMM()
+	VMOVDQU(srcMem, mv)
+	VMOVDQU(mv, dstMem)
+	Label(name + "_check")
+	CMPQ(t, U8(simdMaxLen+1))
+	JE(LabelRef(name + "_long"))
+	Label(name + "_next")
+	ADDQ(t, d)
+	Label(name + "_next2")
+	INCQ(tok)
+	CMPQ(tok, end)
+	JB(LabelRef(name + "_loop"))
+
+	Label(name + "_done")
+	VZEROUPPER()
+	stp = Load(Param("st"), GP64())
+	MOVQ(d, Mem{Base: stp})
+	lits := Load(Param("lits"), GP64())
+	SUBQ(lits, litp)
+	MOVQ(litp, Mem{Base: stp, Disp: 8})
+	MOVQ(last, Mem{Base: stp, Disp: 16})
+	t0 := Load(Param("tok"), GP64())
+	SUBQ(t0, tok)
+	Store(tok, ReturnIndex(0))
+	RET()
+
+	if !flat {
+		// Taken when the clamped offset is below min(ml, 33). Row 32 is a plain copy.
+		simdOutOfLine(name + "_pattern")
+		pv := YMM()
+		pattern(r, srcMem, pv)
+		VMOVDQU(pv, dstMem)
+		JMP(LabelRef(name + "_check"))
+	}
+	if delta && !flat {
+		simdOutOfLine(name + "_dpattern")
+		pattern(dr, Mem{Base: dst, Index: rs, Scale: 1}, rv)
+		JMP(LabelRef(name + "_dadd"))
+	}
+	if delta && reloc {
+		// References with fewer than 32 bytes of the content left continue into the output.
+		simdOutOfLine(name + "_dcross")
+		gather(rs, dx)
+		if !flat {
+			CMPQ(dr, U8(simdMaxLen))
+			JB(LabelRef(name + "_dcrosspattern"))
+		}
+		VMOVDQU(buf, rv)
+		JMP(LabelRef(name + "_dadd"))
+		if !flat {
+			Label(name + "_dcrosspattern")
+			pattern(dr, buf, rv)
+			JMP(LabelRef(name + "_dadd"))
+		}
+	}
+	if reloc {
+		simdOutOfLine(name + "_cross")
+		CMPQ(t, U8(simdMaxLen+1))
+		JE(LabelRef(name + "_long"))
+		gather(src, x)
+		y := YMM()
+		CMPQ(r, t)
+		JB(LabelRef(name + "_crosspattern"))
+		VMOVDQU(buf, y)
+		VMOVDQU(y, dstMem)
+		JMP(LabelRef(name + "_next"))
+		Label(name + "_crosspattern")
+		pattern(r, buf, y)
+		VMOVDQU(y, dstMem)
+		JMP(LabelRef(name + "_next"))
+	}
+	if flat {
+		simdRaise(name, r, t)
+	}
+	simdOutOfLine(name + "_clamp")
+	MOVQ(d, r)
+	JMP(LabelRef(name + "_clamped"))
+
+	simdOutOfLine(name + "_entry")
+	{
+		// The entry number is 2^n-1 plus n raw bits, with n = code - 34.
+		SHRQ(U8(2), t)
+		SUBQ(U8(34), t)
+		v, c, e := GP64(), GP64(), GP64()
+		MOVQ(pos, v)
+		SHRQ(U8(3), v)
+		MOVQ(Mem{Base: raw, Index: v, Scale: 1}, v)
+		MOVQ(pos, c)
+		ANDQ(U8(7), c)
+		SHRXQ(c, v, v)
+		BZHIQ(t, v, v)
+		ADDQ(t, pos)
+		MOVL(U32(1), c.As32())
+		SHLXQ(t, c, c)
+		DECQ(c)
+		ADDQ(v, c)
+		Load(Param("dir"), v)
+		MOVL(Mem{Base: v, Index: c, Scale: 4}, e.As32())
+		Load(Param("book"), v)
+		MOVL(e.As32(), c.As32())
+		ANDL(U32(1<<24-1), c.As32())
+		ADDQ(c, v)
+		y := YMM()
+		VMOVDQU(Mem{Base: v}, y)
+		VMOVDQU(y, dstMem)
+		VMOVDQU(Mem{Base: v, Disp: 32}, y)
+		VMOVDQU(y, Mem{Base: dst, Index: d, Scale: 1, Disp: 32})
+		SHRL(U8(24), e.As32())
+		ADDQ(e, d)
+		JMP(LabelRef(name + "_next2"))
+	}
+
+	simdOutOfLine(name + "_litlong")
+	{
+		ep := Load(Param("esc"), GP64())
+		cnt, lx := GP64(), GP64()
+		MOVBQZX(Mem{Base: ep}, cnt)
+		// The literals and 64 bytes after them must stay before end, which limM holds minus 96. If they don't,
+		// the operation runs again from its start in Go, which finds its stream positions from the operations run.
+		LEAQ(Mem{Base: d, Index: cnt, Scale: 1, Disp: 1}, lx)
+		CMPQ(lx, limM)
+		JG(LabelRef(name + "_done"))
+		INCQ(ep)
+		Store(ep, Param("esc"))
+		LEAQ(Mem{Base: cnt, Disp: simdMaxLen + 1}, llv)
+		// 32-byte steps after the first: (ll-32+31)>>5 = (escape+32)>>5.
+		ADDQ(U8(simdMaxLen), cnt)
+		SHRQ(U8(5), cnt)
+		s, so := GP64(), GP64()
+		LEAQ(Mem{Base: litp, Disp: 32}, s)
+		LEAQ(Mem{Base: d, Disp: 32}, so)
+		Label(name + "_litloop")
+		y := YMM()
+		VMOVDQU(Mem{Base: s}, y)
+		VMOVDQU(y, Mem{Base: dst, Index: so, Scale: 1})
+		ADDQ(U8(32), s)
+		ADDQ(U8(32), so)
+		DECQ(cnt)
+		JNZ(LabelRef(name + "_litloop"))
+		JMP(LabelRef(name + "_litback"))
+	}
+
+	simdOutOfLine(name + "_long")
+	{
+		// Matches longer than 32 bytes need an offset of at least 32.
+		CMPQ(r, U8(simdMaxLen))
+		JAE(LabelRef(name + "_longok"))
+		simdSetError()
+		Label(name + "_longok")
+		var lx reg.GPVirtual
+		if reloc {
+			// The bytes of the content left from the start of the match, minus 1, or negative.
+			lx = GP64()
+			MOVQ(clm1M, lx)
+			SUBQ(d, lx)
+			ADDQ(r, lx)
+		}
+		ep := Load(Param("esc"), GP64())
+		cnt := GP64()
+		MOVBQZX(Mem{Base: ep}, cnt)
+		INCQ(ep)
+		Store(ep, Param("esc"))
+		LEAQ(Mem{Base: cnt, Disp: simdMaxLen + 1}, t)
+		LEAQ(Mem{Base: d, Index: t, Scale: 1, Disp: -96}, cnt)
+		CMPQ(cnt, limM)
+		JG(LabelRef(name + "_past"))
+		if reloc {
+			CMPQ(lx, t)
+			JB(LabelRef(name + "_crossbytes"))
+		}
+		// 32-byte steps after the first 32 bytes, then the last 32 bytes, which the offset of at least 32 makes valid.
+		MOVQ(t, cnt)
+		SUBQ(U8(simdMaxLen+1), cnt)
+		SHRQ(U8(5), cnt)
+		s, so := GP64(), GP64()
+		LEAQ(Mem{Base: src, Disp: 32}, s)
+		LEAQ(Mem{Base: d, Disp: 32}, so)
+		JZ(LabelRef(name + "_longlast"))
+		Label(name + "_longloop")
+		y := YMM()
+		VMOVDQU(Mem{Base: dst, Index: s, Scale: 1}, y)
+		VMOVDQU(y, Mem{Base: dst, Index: so, Scale: 1})
+		ADDQ(U8(32), s)
+		ADDQ(U8(32), so)
+		DECQ(cnt)
+		JNZ(LabelRef(name + "_longloop"))
+		Label(name + "_longlast")
+		LEAQ(Mem{Base: src, Index: t, Scale: 1, Disp: -32}, s)
+		LEAQ(Mem{Base: d, Index: t, Scale: 1, Disp: -32}, so)
+		VMOVDQU(Mem{Base: dst, Index: s, Scale: 1}, y)
+		VMOVDQU(y, Mem{Base: dst, Index: so, Scale: 1})
+		JMP(LabelRef(name + "_next"))
+
+		if reloc {
+			// Byte by byte: the bytes left in the content, then the output from its start.
+			simdOutOfLine(name + "_crossbytes")
+			op, b := GP64(), GP64()
+			LEAQ(Mem{Base: dst, Index: d, Scale: 1}, op)
+			ADDQ(op, t)
+			ADDQ(dst, src)
+			INCQ(lx)
+			Label(name + "_crossb1")
+			MOVBLZX(Mem{Base: src}, b.As32())
+			MOVB(b.As8(), Mem{Base: op})
+			INCQ(src)
+			INCQ(op)
+			DECQ(lx)
+			JNZ(LabelRef(name + "_crossb1"))
+			MOVQ(clm1M, src)
+			LEAQ(Mem{Base: dst, Index: src, Scale: 1, Disp: 1}, src)
+			Label(name + "_crossb2")
+			CMPQ(op, t)
+			JAE(LabelRef(name + "_crossb3"))
+			MOVBLZX(Mem{Base: src}, b.As32())
+			MOVB(b.As8(), Mem{Base: op})
+			INCQ(src)
+			INCQ(op)
+			JMP(LabelRef(name + "_crossb2"))
+			Label(name + "_crossb3")
+			MOVQ(t, d)
+			SUBQ(dst, d)
+			JMP(LabelRef(name + "_next2"))
+		}
+	}
+	// A match past end: the block is corrupt.
+	simdOutOfLine(name + "_past")
+	simdSetError()
+	JMP(LabelRef(name + "_done"))
 }
 
 // simdLongOffsetCheck sets the error flag when o is below 32: matches longer than 32 bytes need an offset of at least 32.
