@@ -96,30 +96,37 @@ type dictTablesStats struct {
 }
 
 // buildDictTables returns the dictionary tables section of d, after its size (SPEC_DICT.md 1.3), for blocks like train and test
-// at a SIMD level: the tables are made from train, and those of a stream are kept only if they make test smaller.
-// It returns nil if no table is kept. Tables d has are not used.
+// at a SIMD level: the tables are made from train, and those of a stream are kept only if they make test smaller,
+// unless test is empty. It returns nil if no table is kept. Tables d has are not used.
+//
+// For input that doesn't fit in memory, give each piece of the training blocks to dtEncode with d.withTables(nil)
+// and the add of one dtSample, then call its build.
 func buildDictTables(d *Dict, train, test [][]byte, o dictTablesOpts) ([]byte, dictTablesStats, error) {
-	var st dictTablesStats
 	switch o.level {
 	case LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD,
 		LevelSuperFastSIMD | LevelSIMDDelta, LevelFastestSIMD | LevelSIMDDelta, LevelBalancedSIMD | LevelSIMDDelta:
 	default:
 		// LevelUltraSIMD can parse a block twice, which the sink doesn't tell apart.
-		return nil, st, ErrInvalidLevel
+		return nil, dictTablesStats{}, ErrInvalidLevel
 	}
 	base, err := d.withTables(nil)
 	if err != nil {
-		return nil, st, err
+		return nil, dictTablesStats{}, err
 	}
 	s := dtSample{max: o.units}
-	if s.max <= 0 {
-		s.max = dtUnits
-	}
 	if _, err := dtEncode(base, train, o, s.add); err != nil {
-		return nil, st, err
+		return nil, dictTablesStats{}, err
 	}
+	return s.build(base, test, o)
+}
+
+// build returns the tables section for the units of s, which the training blocks gave with base, a dictionary without tables,
+// as buildDictTables does.
+func (s *dtSample) build(base *Dict, test [][]byte, o dictTablesOpts) ([]byte, dictTablesStats, error) {
+	var st dictTablesStats
 	var tabs [simdLits + 1][]*dtTable
 	var wg sync.WaitGroup
+	sem := make(chan struct{}, max(o.workers, 1))
 	for k := range tabs {
 		st.units[k] = len(s.stream[k].units)
 		n := dictTablesMax[k]
@@ -127,12 +134,17 @@ func buildDictTables(d *Dict, train, test [][]byte, o dictTablesOpts) ([]byte, d
 			n = min(n, o.max)
 		}
 		wg.Go(func() {
+			sem <- struct{}{}
 			tabs[k] = dtTables(k, s.stream[k].units, n)
+			<-sem
 		})
 	}
 	wg.Wait()
 	if slices.IndexFunc(tabs[:], func(ts []*dtTable) bool { return len(ts) > 0 }) < 0 {
 		return nil, st, nil
+	}
+	if len(test) == 0 {
+		return dtSection(&tabs), st, nil
 	}
 	// Keep the tables of a stream only if they make its held-out units smaller, and only the tables they take.
 	held := func(d *Dict, picks *[simdLits + 1][4]int) (total int64, stream [simdLits + 1]int64, err error) {
@@ -147,6 +159,7 @@ func buildDictTables(d *Dict, train, test [][]byte, o dictTablesOpts) ([]byte, d
 		})
 		return total, stream, err
 	}
+	var err error
 	if st.held[0], st.heldStream[0], err = held(base, nil); err != nil {
 		return nil, st, err
 	}
@@ -701,8 +714,8 @@ func dtLloyd(k int, us []*dtUnit, tables []*dtTable, used *[256]bool, real bool,
 	return tables
 }
 
-// dtSample keeps an evenly spread sample of the units of each stream, at most max:
-// every stride-th unit, where the stride doubles, keeping every other unit, when more than max are kept.
+// dtSample keeps an evenly spread sample of the units of each stream, at most max, or dtUnits if max is 0:
+// every stride-th unit, where the stride doubles, keeping every other unit, when more are kept.
 type dtSample struct {
 	max    int
 	stream [simdLits + 1]struct {
@@ -720,7 +733,7 @@ func (s *dtSample) add(ents []dictTableEnt) {
 		ss.stride = max(ss.stride, 1)
 		if ss.seen%ss.stride == 0 {
 			ss.units = append(ss.units, newDTUnit(k, e))
-			if len(ss.units) > s.max {
+			if len(ss.units) > s.max && s.max > 0 || len(ss.units) > dtUnits && s.max <= 0 {
 				// The units kept were seen at multiples of the stride, so these are at multiples of twice it.
 				n := (len(ss.units) + 1) / 2
 				for j := range n {
