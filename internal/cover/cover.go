@@ -35,6 +35,9 @@ type Params struct {
 	D     int // D-mer size, 6 or 8.
 	F     int // Log2 of the number of d-mer counts, 1-31. 0 means 20.
 	Accel int // Count every Accel-th d-mer of each sample, 1-10. 0 means 1.
+	// PerSample counts a d-mer at most once per sample, as zstd's COVER does, instead of at each occurrence:
+	// a sample finds its own repeats, so a dictionary helps it only with the first. It takes 2^F uint32 more.
+	PerSample bool
 }
 
 var errSamples = errors.New("cover: training samples must hold at least 8 bytes")
@@ -66,30 +69,32 @@ func FastCover(samples [][]byte, size int, p Params) ([]byte, error) {
 	if len(data) < 8 {
 		return nil, errSamples
 	}
-	t := newTrainer(samples, data, p.D, p.F, p.Accel)
+	t := newTrainer(samples, data, p)
 	return t.build(make([]byte, size), p.K, t.freqs, make([]uint16, len(t.freqs))), nil
 }
 
 // OptimizeParams select the candidates Optimize tries, as in zstd's
 // ZDICT_optimizeTrainFromBuffer_fastCover.
 type OptimizeParams struct {
-	K       int // Segment size. 0 tries 50 to 2000 in Steps steps.
-	D       int // D-mer size. 0 tries 6 and 8.
-	Steps   int // 0 means 40.
-	F       int // As in Params.
-	Accel   int // As in Params.
-	Workers int // Candidates built and scored at once. 0 means 1.
+	K         int  // Segment size. 0 tries 50 to 2000 in Steps steps.
+	D         int  // D-mer size. 0 tries 6 and 8.
+	Steps     int  // 0 means 40.
+	F         int  // As in Params.
+	Accel     int  // As in Params.
+	PerSample bool // As in Params.
+	Levels    int  // Levels each candidate is scored at, which each choose a candidate. 0 means 1.
+	Workers   int  // Candidates built and scored at once. 0 means 1.
 }
 
-// Optimize builds content for each candidate from the first 75% of the samples
-// and returns the content and parameters that score least on the rest.
+// Optimize builds content for each candidate from the first 75% of the samples, and scores it on the rest
+// at each level from 0 to o.Levels-1. It returns for each level the content and parameters that score least.
 // zstd scores with its dictionary size plus the zstd-compressed size of each test sample.
 // Ties go to the first candidate, in zstd's order: d, then k, ascending.
 // score must be safe for concurrent use when o.Workers > 1.
 //
 // Memory: a copy of the training samples, their d-mer counts, a copy of those
 // counts and the window counts per worker, and the contents of each d's candidates.
-func Optimize(samples [][]byte, size int, o OptimizeParams, score func(content []byte, test [][]byte) int64) ([]byte, Params, error) {
+func Optimize(samples [][]byte, size int, o OptimizeParams, score func(content []byte, test [][]byte, level int) int64) ([][]byte, []Params, error) {
 	dMin, dMax := 6, 8
 	if o.D != 0 {
 		dMin, dMax = o.D, o.D
@@ -103,23 +108,22 @@ func Optimize(samples [][]byte, size int, o OptimizeParams, score func(content [
 	train, test := samples[:n], samples[n:]
 	data := bytes.Join(train, nil)
 	if len(data) < 8 {
-		return nil, Params{}, errSamples
+		return nil, nil, errSamples
 	}
-	var best []byte
-	var bestP Params
-	var bestScore int64
+	levels := max(o.Levels, 1)
+	best, bestP, bestScore := make([][]byte, levels), make([]Params, levels), make([]int64, levels)
 	for d := dMin; d <= dMax; d += 2 {
 		var cands []Params
 		for k := kMin; k <= kMax; k += step {
-			if p := (Params{K: k, D: d, F: o.F, Accel: o.Accel}).withDefaults(); p.check(size) == nil {
+			if p := (Params{K: k, D: d, F: o.F, Accel: o.Accel, PerSample: o.PerSample}).withDefaults(); p.check(size) == nil {
 				cands = append(cands, p)
 			}
 		}
 		if len(cands) == 0 {
 			continue
 		}
-		t := newTrainer(train, data, d, cands[0].F, cands[0].Accel)
-		contents, scores := make([][]byte, len(cands)), make([]int64, len(cands))
+		t := newTrainer(train, data, cands[0])
+		contents, scores := make([][]byte, len(cands)), make([]int64, len(cands)*levels)
 		jobs := make(chan int)
 		var wg sync.WaitGroup
 		for range min(max(o.Workers, 1), len(cands)) {
@@ -128,7 +132,9 @@ func Optimize(samples [][]byte, size int, o OptimizeParams, score func(content [
 				for i := range jobs {
 					copy(freqs, t.freqs)
 					contents[i] = t.build(make([]byte, size), cands[i].K, freqs, seg)
-					scores[i] = score(contents[i], test)
+					for l := range levels {
+						scores[i*levels+l] = score(contents[i], test, l)
+					}
 				}
 			})
 		}
@@ -138,13 +144,14 @@ func Optimize(samples [][]byte, size int, o OptimizeParams, score func(content [
 		close(jobs)
 		wg.Wait()
 		for i, s := range scores {
-			if bestP.K == 0 || s < bestScore {
-				best, bestP, bestScore = contents[i], cands[i], s
+			c, l := i/levels, i%levels
+			if bestP[l].K == 0 || s < bestScore[l] {
+				best[l], bestP[l], bestScore[l] = contents[c], cands[c], s
 			}
 		}
 	}
-	if bestP.K == 0 {
-		return nil, Params{}, fmt.Errorf("cover: no valid parameters in %+v for size %d", o, size)
+	if bestP[0].K == 0 {
+		return nil, nil, fmt.Errorf("cover: no valid parameters in %+v for size %d", o, size)
 	}
 	return best, bestP, nil
 }
@@ -157,12 +164,25 @@ type trainer struct {
 	freqs []uint32 // D-mer occurrences in the samples, by hash.
 }
 
-func newTrainer(samples [][]byte, data []byte, d, f, accel int) *trainer {
-	t := &trainer{data: data, dmers: len(data) - 7, d: d, f: f, freqs: make([]uint32, 1<<f)}
-	for _, s := range samples {
+// newTrainer counts the d-mers of samples, which data concatenates, with the D, F, Accel and PerSample of p.
+func newTrainer(samples [][]byte, data []byte, p Params) *trainer {
+	t := &trainer{data: data, dmers: len(data) - 7, d: p.D, f: p.F, freqs: make([]uint32, 1<<p.F)}
+	// last holds the number, from 1, of the last sample that counted each d-mer.
+	var last []uint32
+	if p.PerSample {
+		last = make([]uint32, len(t.freqs))
+	}
+	for n, s := range samples {
 		// D-mers across sample ends aren't counted, but zstd still scores them by their hash's count.
-		for i := 0; i+8 <= len(s); i += accel {
-			t.freqs[t.hash(s[i:])]++
+		for i := 0; i+8 <= len(s); i += p.Accel {
+			h := t.hash(s[i:])
+			if last != nil {
+				if last[h] == uint32(n+1) {
+					continue
+				}
+				last[h] = uint32(n + 1)
+			}
+			t.freqs[h]++
 		}
 	}
 	return t
