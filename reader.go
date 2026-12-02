@@ -1179,9 +1179,6 @@ func (r *Reader) minLzHeader(hdr []byte) (ok bool) {
 		}
 		return false
 	}
-	if len(r.decoded) < r.maxBlock {
-		r.decoded = make([]byte, 0, n)
-	}
 	r.snappyFrame = false
 	r.wantEOF = true
 	return true
@@ -1447,11 +1444,11 @@ func (r *Reader) Skip(n int64) error {
 			checksum := uint32(buf[0]) | uint32(buf[1])<<8 | uint32(buf[2])<<16 | uint32(buf[3])<<24
 			// Read directly into r.decoded instead of via r.buf.
 			n2 := chunkLen - checksumSize
+			if n2 > r.maxBlock {
+				r.err = ErrCorrupt
+				return r.err
+			}
 			if n2 > len(r.decoded) {
-				if n2 > r.maxBlock {
-					r.err = ErrCorrupt
-					return r.err
-				}
 				r.decoded = make([]byte, n2)
 			}
 			if !r.readFull(r.decoded[:n2], false) {
