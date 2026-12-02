@@ -2758,6 +2758,7 @@ func testDictDecodeAllocs(t *testing.T) {
 		t.Skip("sync.Pool drops items with -race")
 	}
 	defer debug.SetGCPercent(debug.SetGCPercent(-1))
+	defer func(p int) { dictDecodePlace = p }(dictDecodePlace)
 	rng := rand.New(rand.NewSource(6))
 	b := newSIMDTestBuilder(t)
 	content := testDictContent(rng, 5000)
@@ -2776,11 +2777,15 @@ func testDictDecodeAllocs(t *testing.T) {
 		e, want := simdTestPad(b, &tb)
 		block := e.bytes()
 		dst := make([]byte, len(content)+len(want))
-		if _, err := d.Decode(dst, block); err != nil {
-			t.Fatal(err)
-		}
-		if n := testing.AllocsPerRun(20, func() { d.Decode(dst, block) }); n != 0 {
-			t.Errorf("type %d: %v allocations", typ, n)
+		// With the content in place and copied in front.
+		for place := 1; place <= 2; place++ {
+			dictDecodePlace = place
+			if _, err := d.Decode(dst, block); err != nil {
+				t.Fatal(err)
+			}
+			if n := testing.AllocsPerRun(20, func() { d.Decode(dst, block) }); n != 0 {
+				t.Errorf("type %d, place %d: %v allocations", typ, place, n)
+			}
 		}
 	}
 }
