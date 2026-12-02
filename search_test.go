@@ -1002,8 +1002,13 @@ func TestBlockSearcherSkippedTooLarge(t *testing.T) {
 		// The block is above this identifier's block size.
 		stream := bytes.Clone(buf.Bytes())
 		copy(stream, makeHeader(4<<10, level >= LevelSuperFastSIMD))
-		if err := NewBlockSearcher(bytes.NewReader(stream)).Search(pattern, func(SearchResult) error { return nil }); err != ErrTooLarge {
+		rd := bytes.NewReader(stream)
+		if err := NewBlockSearcher(rd).Search(pattern, func(SearchResult) error { return nil }); err != ErrTooLarge {
 			t.Errorf("level %d: got error %v, want %v", level, err, ErrTooLarge)
+		}
+		// The chunk length gives the size of an uncompressed block, so its body isn't read.
+		if level == LevelUncompressed && rd.Len() < len(data) {
+			t.Errorf("level %d: read the body of a block that is too large", level)
 		}
 	}
 }
