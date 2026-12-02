@@ -690,6 +690,90 @@ func TestDictEncodeConcurrent(t *testing.T) {
 	wg.Wait()
 }
 
+// TestDictClassTables checks dictClasses against the encoders: after a block with setup C, every position
+// in the tables of a size class hashes to its slot as dictClasses says. Masters and the restore of setup F
+// hash the same way. On one P with the GC off, the pool returns the tables of the last block.
+func TestDictClassTables(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	defer debug.SetGCPercent(debug.SetGCPercent(-1))
+	defer func(s int) { dictSetup = s }(dictSetup)
+	dictSetup = dictSetupC
+	recs := testDictRecords(2, 3<<20)
+	sizes := []int{100, 1000, 5000, 20000, 70000, 600000, 2500000}
+	if race.Enabled {
+		sizes = sizes[:5]
+	}
+	seen := map[int]bool{}
+	for _, cl := range []int{100, 2 << 10, 100 << 10} {
+		content := testDictRecords(1, cl)
+		d, err := NewDict(content, -1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range sizes {
+			src := recs[:n]
+			// With room for the loads of the hashes of the last positions.
+			buf := append(append(make([]byte, 0, cl+n+8), content...), src...)
+			for _, level := range []int{LevelSuperFast, LevelFastest, LevelBalanced} {
+				runtime.GC()
+				if _, err := d.Encode(nil, src, level); err != nil {
+					t.Fatal(err)
+				}
+				testDictEncodeGo(d, src, level)
+				for c := range dictClasses {
+					if w, _ := d.encoder().tabs[c].work.Get().(*dictWork); w != nil {
+						seen[c] = true
+						testDictClassCheck(t, c, w, buf)
+					}
+				}
+			}
+		}
+	}
+	// The tables of Smallest with setup C aren't the dictionary's.
+	want := dictBest
+	if hasAsm {
+		want += 3 * 7
+	}
+	if !race.Enabled && len(seen) != want {
+		t.Errorf("tables of %d classes came back, want %d", len(seen), want)
+	}
+}
+
+// testDictClassCheck checks that the positions in the tables w of class c hash to their slots in buf.
+func testDictClassCheck(t *testing.T, c int, w *dictWork, buf []byte) {
+	t.Helper()
+	cl := &dictClasses[c]
+	b := w.b
+	for i, tab := range cl.tabs {
+		if tab.bits == 0 {
+			break
+		}
+		h := newDictHasher(tab.hash, tab.bits)
+		for x := range 1 << tab.bits {
+			var p int
+			switch cl.kind {
+			case dictU16:
+				p = int(w.u16[i][x])
+			case dictU32:
+				p = int(w.u32[i][x])
+			case dictB16:
+				p = int(binary.LittleEndian.Uint16(b[2*x:]))
+			case dictB32:
+				p = int(binary.LittleEndian.Uint32(b[4*x:]))
+			}
+			// Slots that hold 0 may be empty.
+			if p != 0 && (p >= len(buf) || h.at(buf[:len(buf)+8], p) != x) {
+				t.Fatalf("class %d, table %d: slot %d holds position %d", c, i, x, p)
+			}
+		}
+		if cl.kind == dictB16 {
+			b = b[2<<tab.bits:]
+		} else if cl.kind == dictB32 {
+			b = b[4<<tab.bits:]
+		}
+	}
+}
+
 // testDictTablesEqual reports whether the tables a and b hold the same entries.
 func testDictTablesEqual(a, b *dictWork) bool {
 	for i := range 2 {
@@ -708,7 +792,6 @@ func TestDictEncodeHistory(t *testing.T) {
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	defer debug.SetGCPercent(debug.SetGCPercent(-1))
 	defer func(s int) { dictSetup = s }(dictSetup)
-	content := testDictRecords(1, 100<<10)
 	recs := testDictRecords(2, 6<<20)
 	sizes := []int{100, 5000, 70 << 10, 600 << 10}
 	if testing.Short() || race.Enabled {
@@ -721,38 +804,15 @@ func TestDictEncodeHistory(t *testing.T) {
 			if level == LevelUltra && setup == dictSetupF {
 				continue
 			}
-			for _, n := range sizes {
-				if level == LevelUltra && n > 64<<10 {
-					continue
-				}
-				// The GC is off: free the dictionaries and their tables of the last size.
-				runtime.GC()
-				b := recs[:n]
-				fresh, _ := NewDict(content, 1000)
-				want, _ := fresh.Encode(nil, b, level)
-				d, _ := NewDict(content, 1000)
-				// Blocks of other sizes write other slots.
-				for i, m := range []int{n, 3 * n, n / 3, n} {
-					if _, err := d.Encode(nil, recs[(i+1)<<20:][:m], level); err != nil {
-						t.Fatal(err)
+			// Small content keeps small blocks in the small size classes.
+			for _, content := range [][]byte{testDictRecords(1, 2<<10), testDictRecords(1, 100<<10)} {
+				for _, n := range sizes {
+					if level == LevelUltra && n > 64<<10 {
+						continue
 					}
-				}
-				got, _ := d.Encode(nil, b, level)
-				if !bytes.Equal(got, want) {
-					t.Errorf("setup %d, level %d, %d bytes: the block differs after others", setup, level, n)
-				}
-				if setup != dictSetupF {
-					continue
-				}
-				for c := range dictClasses {
-					tabs := &d.encoder().tabs[c]
-					if w, _ := tabs.clean.Get().(*dictWork); w != nil {
-						if !testDictTablesEqual(w, d.dictMaster(c)) {
-							t.Errorf("level %d, %d bytes, class %d: tables differ from the masters", level, n, c)
-						}
-						tabs.clean.Put(w)
-						checked++
-					}
+					// The GC is off: free the dictionaries and their tables of the last size.
+					runtime.GC()
+					testDictHistory(t, content, recs, n, level, &checked)
 				}
 			}
 		}
@@ -799,6 +859,40 @@ func TestDictReferenceMinLZ(t *testing.T) {
 			if got, err := reference.DecodeBlockDict(rd, testSetBlockType(b, typ)); err != nil || !bytes.Equal(got, src) {
 				t.Fatalf("src %d, type %d: reference %v", i, typ, err)
 			}
+		}
+	}
+}
+
+// testDictHistory checks that a block of n bytes encodes the same after other blocks as first.
+// With setup F, it also checks the tables in the pools, and counts them in checked.
+func testDictHistory(t *testing.T, content, recs []byte, n, level int, checked *int) {
+	t.Helper()
+	b := recs[:n]
+	fresh, _ := NewDict(content, 1000)
+	want, _ := fresh.Encode(nil, b, level)
+	d, _ := NewDict(content, 1000)
+	// Blocks of other sizes write other slots.
+	for i, m := range []int{n, 3 * n, n / 3, n} {
+		if _, err := d.Encode(nil, recs[(i+1)<<20:][:m], level); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, _ := d.Encode(nil, b, level)
+	name := fmt.Sprintf("setup %d, level %d, content %d, %d bytes:", dictSetup, level, len(content), n)
+	if !bytes.Equal(got, want) {
+		t.Error(name, "the block differs after others")
+	}
+	if dictSetup != dictSetupF {
+		return
+	}
+	for c := range dictClasses {
+		tabs := &d.encoder().tabs[c]
+		if w, _ := tabs.clean.Get().(*dictWork); w != nil {
+			if !testDictTablesEqual(w, d.dictMaster(c)) {
+				t.Errorf("%s class %d: tables differ from the masters", name, c)
+			}
+			tabs.clean.Put(w)
+			*checked++
 		}
 	}
 }

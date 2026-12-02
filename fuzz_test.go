@@ -622,7 +622,8 @@ func FuzzEncodeDict(f *testing.F) {
 	// From the repeat position on.
 	f.Add(content, content[3000:], 3001, uint8(1))
 
-	const maxSize = 1 << 20
+	// TestDictEncode has the larger blocks.
+	const maxSize = 64 << 10
 	dstG := fuzzGuard(f, MaxEncodedLen(maxSize))
 	f.Fuzz(func(t *testing.T, content, src []byte, repeat int, setup uint8) {
 		if len(content) > MaxDictContentSize || len(src) > maxSize {
@@ -636,8 +637,8 @@ func FuzzEncodeDict(f *testing.F) {
 		defer func(s int) { dictSetup = s }(dictSetup)
 		dictSetup = int(setup % 4)
 		for _, level := range testDictLevels {
-			// The fuzz workers have 10 seconds an input, and with -race Ultra pools drop their tables.
-			if level == LevelUltra && (len(src) > 64<<10 || race.Enabled) {
+			// With -race, Ultra pools drop their tables.
+			if level == LevelUltra && race.Enabled {
 				continue
 			}
 			// Writes past MaxEncodedLen fault.
