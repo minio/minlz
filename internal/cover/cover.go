@@ -92,8 +92,8 @@ type OptimizeParams struct {
 // Ties go to the first candidate, in zstd's order: d, then k, ascending.
 // score must be safe for concurrent use when o.Workers > 1.
 //
-// Memory: a copy of the training samples, their d-mer counts, a copy of those
-// counts and the window counts per worker, and the contents of each d's candidates.
+// Memory: a copy of the training samples, unless each follows the one before in memory, their d-mer counts,
+// a copy of those counts and the window counts per worker, and the contents of each d's candidates.
 func Optimize(samples [][]byte, size int, o OptimizeParams, score func(content []byte, test [][]byte, level int) int64) ([][]byte, []Params, error) {
 	dMin, dMax := 6, 8
 	if o.D != 0 {
@@ -106,7 +106,7 @@ func Optimize(samples [][]byte, size int, o OptimizeParams, score func(content [
 	step := max((kMax-kMin)/cmp.Or(o.Steps, 40), 1)
 	n := len(samples) * 3 / 4
 	train, test := samples[:n], samples[n:]
-	data := bytes.Join(train, nil)
+	data := joined(train)
 	if len(data) < 8 {
 		return nil, nil, errSamples
 	}
@@ -154,6 +154,24 @@ func Optimize(samples [][]byte, size int, o OptimizeParams, score func(content [
 		return nil, nil, fmt.Errorf("cover: no valid parameters in %+v for size %d", o, size)
 	}
 	return best, bestP, nil
+}
+
+// joined returns the samples concatenated: the memory they are in if each follows the one before, else a copy.
+func joined(samples [][]byte) []byte {
+	n := 0
+	for i, s := range samples {
+		if i > 0 {
+			p := samples[i-1]
+			if len(s) == 0 || len(p) == cap(p) || &p[:len(p)+1][len(p)] != &s[0] {
+				return bytes.Join(samples, nil)
+			}
+		}
+		n += len(s)
+	}
+	if len(samples) == 0 || cap(samples[0]) < n {
+		return bytes.Join(samples, nil)
+	}
+	return samples[0][:n]
 }
 
 // trainer holds the training data and its d-mer counts for one d.
