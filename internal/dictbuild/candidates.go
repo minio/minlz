@@ -31,26 +31,25 @@ type occurrence struct {
 	n   uint8
 }
 
-// candidates returns the candidates that level collects, which it collects at the first call for level.
-func (b *Builder) candidates(level int) ([][]byte, error) {
-	if c, ok := b.cands[level]; ok {
-		return c, nil
+// candidates returns the candidates that the collectors of the effort give, which it collects at the first call.
+func (b *Builder) candidates() ([][]byte, error) {
+	if b.collated {
+		return b.cands, nil
 	}
-	c, err := b.collect(level)
+	c, err := b.collect(b.collectors...)
 	if err == nil {
-		b.cands[level] = c
+		b.cands, b.collated = c, true
 	}
 	return c, err
 }
 
 // collect returns up to 65535 candidate entries of the training blocks, most often seen first, then by bytes.
 //
-// The training blocks are cut into units (see pieceSize), and each group of units is encoded at each of levels
+// The training blocks are cut into units (see unitSize), and each group of units is encoded at each of levels
 // after the units before it, up to maxHistory bytes, as the content of a dictionary. Each match whose source lies before
 // its own unit, either in that content or in an earlier unit of the group, gives its bytes, cut into pieces of up to
-// maxEntry bytes from its start and from its end. Pieces of minEntry bytes or more that are seen at least twice,
-// counting each level, are candidates. The groups only save dictionaries: a unit is encoded after all of the history
-// it can use, as if alone.
+// maxEntry bytes from its start. Pieces of minEntry bytes or more that are seen at least twice, counting each level,
+// are candidates. So the candidates are strings that recur across units, within up to groupSize bytes.
 //
 // Memory: the units, and twice 16 bytes for each piece, at most one for each 4 bytes of the units at each level.
 func (b *Builder) collect(levels ...int) ([][]byte, error) {
@@ -64,7 +63,7 @@ func (b *Builder) collect(levels ...int) ([][]byte, error) {
 	for _, t := range b.train {
 		step := len(t)
 		if step >= bigBlock {
-			step = pieceSize
+			step = unitSize
 		}
 		for p := 0; p < len(t); p += step {
 			starts = append(starts, len(units))
@@ -73,12 +72,12 @@ func (b *Builder) collect(levels ...int) ([][]byte, error) {
 	}
 	n := len(starts)
 	starts = append(starts, len(units))
-	// groups has the first unit of each group, then n.
+	// groups has the first unit of each group, then n. A group and the history before it fit in a block.
 	var groups []int
 	for u := 0; u < n; {
 		groups = append(groups, u)
 		start := starts[u]
-		for u < n && starts[u]-start < pieceSize {
+		for u < n && starts[u]-start < groupSize {
 			u++
 		}
 	}
@@ -171,20 +170,12 @@ func (b *Builder) collect(levels ...int) ([][]byte, error) {
 	return out, nil
 }
 
-// cut appends to occ the pieces of the match at units[pos:pos+n]: pieces of up to maxEntry bytes from its start,
-// and if it is longer, also from its end, without pieces of less than minEntry bytes.
+// cut appends to occ the pieces of up to maxEntry bytes from the start of the match at units[pos:pos+n],
+// without a last piece of less than minEntry bytes.
 func cut(occ []occurrence, units []byte, pos, n int) []occurrence {
-	add := func(p, n int) {
-		if n >= minEntry {
-			occ = append(occ, occurrence{xxh3.Hash(units[p : p+n]), uint32(p), uint8(n)})
-		}
-	}
-	for p := 0; p < n; p += maxEntry {
-		add(pos+p, min(maxEntry, n-p))
-	}
-	if n > maxEntry {
-		for e := n; e > 0; e -= maxEntry {
-			add(pos+max(e-maxEntry, 0), min(e, maxEntry))
+	for p := pos; p < pos+n; p += maxEntry {
+		if l := min(maxEntry, pos+n-p); l >= minEntry {
+			occ = append(occ, occurrence{xxh3.Hash(units[p : p+l]), uint32(p), uint8(l)})
 		}
 	}
 	return occ

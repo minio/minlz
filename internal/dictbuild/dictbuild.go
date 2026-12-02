@@ -49,10 +49,15 @@ const (
 	minEntry = 4
 
 	// Candidates come from units of the training blocks: blocks of bigBlock bytes or more are cut into
-	// units of pieceSize, and smaller blocks are units as they are. Units are encoded in groups of pieceSize or more
+	// units of unitSize, and smaller blocks are units as they are. Units are encoded in groups of groupSize or more
 	// after up to maxHistory bytes of the units before them.
-	pieceSize  = 16 << 10
+	//
+	// Groups of 4 MiB gave 0.5-4.3% smaller held-out blocks than groups of 16 KiB on records, logs, JSON and CSV
+	// at every MinLZ level, with pieces from the start of matches only; groups of 256 KiB to 2 MiB gave less,
+	// and 7 MiB no more. Pieces from the ends of matches too gained with groups of 16 KiB, but lost with larger ones.
+	unitSize   = 16 << 10
 	bigBlock   = 64 << 10
+	groupSize  = 4 << 20
 	maxHistory = minlz.MaxDictContentSize
 )
 
@@ -60,12 +65,14 @@ const (
 var efforts = [3]struct {
 	// budget is the most bytes of training blocks that candidates are collected from and that refinement encodes.
 	budget int64
+	// collectors are the levels whose blocks give the candidates, the same for every level.
+	collectors []int
 	// rounds is the most rounds of refinement.
 	rounds int
 }{
-	{4 << 20, 1},
-	{16 << 20, 2},
-	{64 << 20, 3},
+	{4 << 20, []int{minlz.LevelBalanced}, 1},
+	{16 << 20, []int{minlz.LevelBalanced, minlz.LevelSmallest}, 2},
+	{64 << 20, []int{minlz.LevelBalanced, minlz.LevelSmallest}, 3},
 }
 
 // Options control the phrase books that a Builder makes.
@@ -82,9 +89,11 @@ type Options struct {
 	// MaxSize is the most bytes that a phrase book takes in a dictionary, with the varint of its size.
 	// The entries with the most training uses per byte are kept. 0 sets no limit.
 	MaxSize int
-	// Effort is 1, 2 or 3, and 0 means 2. For each level, each effort collects candidates from up to 4, 16 or 64 MiB
-	// of the training blocks, which costs an encode of those at the level, a dictionary for each 16 KiB of them,
-	// and a walk of the blocks. Refinement then encodes and walks the same training blocks up to 1, 2 or 3 times.
+	// Effort is 1, 2 or 3, and 0 means 2. Each effort collects candidates for all levels from up to 4, 16 or 64 MiB
+	// of the training blocks, which costs an encode of those, a dictionary for each 4 MiB of them, and a walk of the blocks,
+	// at LevelBalanced, and with effort 2 and 3 also at LevelSmallest, whose candidates are added: on records, logs and JSON
+	// their union gave each MinLZ level 0.3-4.6% smaller held-out blocks than the candidates of the level itself.
+	// For each level, refinement then encodes and walks the same training blocks at the level up to 1, 2 or 3 times.
 	// Trimming encodes the held-out blocks up to 4 times, or once with MinShare, and the final check encodes
 	// and decodes them once. MaxSize compresses the phrase book about 2 log2(entries) times.
 	Effort int
@@ -95,11 +104,13 @@ type Options struct {
 // Builder builds phrase books for dictionaries of training blocks. It is not safe for concurrent use.
 type Builder struct {
 	o           Options
+	collectors  []int
 	rounds      int
 	train, test [][]byte
 
-	// cands has the candidates of each level, collected at the first Build of the level.
-	cands map[int][][]byte
+	// cands are the candidates, collected at the first Build that needs them.
+	cands    [][]byte
+	collated bool
 }
 
 // Result is a dictionary from Build, and the sizes of the held-out blocks encoded at its level.
@@ -132,7 +143,7 @@ func New(train, test [][]byte, o Options) (*Builder, error) {
 	}
 	o.Workers = max(o.Workers, 1)
 	e := efforts[cmp.Or(o.Effort, 2)-1]
-	return &Builder{o: o, rounds: e.rounds, train: spread(train, e.budget), test: test, cands: map[int][][]byte{}}, nil
+	return &Builder{o: o, collectors: e.collectors, rounds: e.rounds, train: spread(train, e.budget), test: test}, nil
 }
 
 // spread returns blocks spread evenly over bs that hold at most budget bytes, or bs if it holds no more.
@@ -217,7 +228,7 @@ func (b *Builder) phrases(content []byte, level int, contentSize int64) ([][]byt
 	if ok, err := usesEntries(level); err != nil || !ok {
 		return nil, 0, err
 	}
-	cands, err := b.candidates(level)
+	cands, err := b.candidates()
 	if err != nil {
 		return nil, 0, err
 	}

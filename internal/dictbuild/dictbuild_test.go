@@ -132,16 +132,13 @@ func TestCandidates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The phrase of 100 bytes is cut in pieces from its start and from its end, which are seen as often.
-	// The phrase in some blocks is seen less often, also as the joints of matches of its start and end.
+	// The phrase of 100 bytes is cut in pieces of 64 and 36 bytes from its start, which are seen as often.
+	// Then the phrase in some blocks, which is seen less often.
 	long := phrases[1]
-	pieces := [][]byte{long[:36], long[:64], long[36:], long[64:]}
-	slices.SortFunc(pieces, bytes.Compare)
-	want := append([][]byte{phrases[0]}, pieces...)
-	if len(cands) < len(want) || !slices.EqualFunc(cands[:len(want)], want, bytes.Equal) || !slices.ContainsFunc(cands, func(c []byte) bool {
-		return bytes.Equal(c, phrases[2])
-	}) {
-		t.Fatalf("candidates start %q, want %q, and then %q", cands[:min(len(cands), len(want)+4)], want, phrases[2])
+	want := [][]byte{phrases[0], long[:64], long[64:], phrases[2]}
+	slices.SortFunc(want[1:3], bytes.Compare)
+	if len(cands) < len(want) || !slices.EqualFunc(cands[:len(want)], want, bytes.Equal) {
+		t.Fatalf("candidates start %q, want %q", cands[:min(len(cands), len(want)+2)], want)
 	}
 	for _, c := range cands {
 		if len(c) < minEntry || len(c) > maxEntry || bytes.Contains(c, phrases[3]) {
@@ -166,6 +163,24 @@ func TestCandidates(t *testing.T) {
 	for _, j := range []string{`","kind":"`, `"],"score":`, `,"active":true,"key":"`} {
 		if !slices.ContainsFunc(cands, func(c []byte) bool { return bytes.Contains(c, []byte(j)) }) {
 			t.Errorf("no candidate contains %q", j)
+		}
+	}
+	// The candidates of each effort, for all levels: Balanced, and with effort 2 and 3 also Smallest.
+	for effort, levels := range map[int][]int{1: {minlz.LevelBalanced}, 2: {minlz.LevelBalanced, minlz.LevelSmallest}, 3: {minlz.LevelBalanced, minlz.LevelSmallest}} {
+		b, err := New(recs, nil, Options{Entries: maxEntries, Effort: effort, Workers: 4})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := b.candidates()
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := b.collect(levels...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) == 0 || !slices.EqualFunc(got, want, bytes.Equal) {
+			t.Errorf("effort %d: %d candidates, want %d of levels %v", effort, len(got), len(want), levels)
 		}
 	}
 }
@@ -371,7 +386,7 @@ func TestBuildTrim(t *testing.T) {
 	content := bytes.Join(recs[:20], nil)
 	const level = minlz.LevelSmallest
 	b, test := testBuild(t, recs, Options{Entries: maxEntries, Workers: 4})
-	cands, err := b.candidates(level)
+	cands, err := b.candidates()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -478,7 +493,7 @@ func TestBuildDefaultTrim(t *testing.T) {
 	content := bytes.Join(recs[:20], nil)
 	for _, level := range []int{minlz.LevelBalanced, minlz.LevelSmallest} {
 		b, test := testBuild(t, recs, Options{Entries: maxEntries, Workers: 4})
-		cands, err := b.candidates(level)
+		cands, err := b.candidates()
 		if err != nil {
 			t.Fatal(err)
 		}
