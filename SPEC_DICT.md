@@ -188,44 +188,47 @@ In blocks of type 2 and 4, the modes of record entries ([SPEC_SIMD.md](SPEC_SIMD
 
 ### 2.4 Entries in SIMD Blocks
 
-In blocks of type 4, match length codes 34-49 are *entry codes*: the operation copies a whole entry of the phrase book (1.4)
-instead of a match. Tokens range 0-199.
+A block of type 4 can copy entries of the phrase book (1.4). Its tokens add match length codes 34-49, the *entry codes*,
+so tokens range 0-199. An *entry operation*, an operation whose token has an entry code, copies a whole entry instead of a match.
 
-| Token bits | Meaning, for entry codes                                                      |
-|------------|-------------------------------------------------------------------------------|
-| 0          | Reserved, must be 0                                                           |
-| 1          | Literals                                                                      |
-| 2-7        | Entry code 34 + n: the entry number is `2^n - 1` plus n raw bits (n = 0-15)   |
+The bits of a token with an entry code:
 
-A token with an entry code and bit 0 set is invalid. Entry numbers range 0-65534.
+| Token bits | Meaning                          |
+|------------|----------------------------------|
+| 0          | Reserved, must be 0              |
+| 1          | Literals, as in other tokens     |
+| 2-7        | Entry code 34 + n, with n = 0-15 |
 
-An operation with an entry code:
+Entry code 34 + n reads n raw bits, and the entry number is `2^n - 1` plus their value.
+So entry code 34 is entry 0, 35 is entry 1 or 2, 36 is entry 3-6, and so on up to 49, which is entry 32767-65534.
+
+An entry operation:
 
 1. With literals: copies as many literals as the next literal length.
-2. Reads the n raw bits of its entry number from the offset bits, in operation order, as an offset reads them ([SPEC_SIMD.md](SPEC_SIMD.md) 4.4).
-   It reads no offset symbol and no match length escape.
-3. Copies the bytes of the entry: nothing for an entry of length 0, or an entry number of the count or above (1.4).
+2. Reads the n raw bits of its entry number from the offset bits, in operation order,
+   as an offset reads its raw bits ([SPEC_SIMD.md](SPEC_SIMD.md) 4.4). It reads no offset symbol and no match length escape.
+3. Copies the bytes of the entry. An entry of length 0, or an entry number of the count or above, copies nothing (1.4).
 
-The repeat offset does not change.
-In a chunk with the delta flag, the literals of an entry operation are stored as differences like those of other operations,
+An entry operation does not change the repeat offset.
+In a chunk with the delta flag, its literals are stored as differences like those of other operations,
 with the repeat offset before the operation ([SPEC_SIMD.md](SPEC_SIMD.md) 4.5).
 
-The streams of a chunk ([SPEC_SIMD.md](SPEC_SIMD.md) 4.1) hold, in type 4 blocks:
+The streams of a chunk ([SPEC_SIMD.md](SPEC_SIMD.md) 4.1) hold:
 
-| Stream          | Number of values                                                                 |
-|-----------------|----------------------------------------------------------------------------------|
-| Tokens          | One per operation                                                                |
-| Literal lengths | One per token with the literals bit                                              |
-| Offset symbols  | One per token without the repeat bit, other than tokens with entry codes         |
-| Escapes         | One per literal length 33, and one per token with match length code 33           |
+| Stream          | Number of values                                                                       |
+|-----------------|----------------------------------------------------------------------------------------|
+| Tokens          | One per operation                                                                      |
+| Literal lengths | One per token with the literals bit                                                    |
+| Offset symbols  | One per token without the repeat bit, other than tokens with an entry code             |
+| Escapes         | One per literal length 33, and one per token with match length code 33                 |
 | Offset bits     | The raw bits of the offset symbols and of the entry numbers, rounded up to whole bytes |
 
-An operation with an entry code and no literals may output nothing. A chunk must still output at least as many bytes
-as it has operations, counting every operation ([SPEC_SIMD.md](SPEC_SIMD.md) 4.2). As the tokens don't give the lengths of entries,
-a decoder can only check this after it runs the chunk.
+An entry operation without literals can output nothing, but a chunk must still output at least as many bytes
+as it has operations ([SPEC_SIMD.md](SPEC_SIMD.md) 4.2). The tokens don't give the lengths of the entries,
+so a decoder can only check this after it runs the chunk.
 
-Token tables of type 4 blocks have the range 0-199: code lengths take 100 bytes, and class lengths 15 bytes.
-Class lengths extend the token layout of [SPEC_SIMD.md](SPEC_SIMD.md) A.4 to 30 lengths, with 4 groups of entry codes and a flag code for entry codes:
+Token tables of type 4 blocks cover tokens 0-199: code lengths take 100 bytes, and class lengths 15 bytes.
+The 30 class lengths extend the 22 of [SPEC_SIMD.md](SPEC_SIMD.md) A.4 with four groups of entry codes and a flag code for entry codes:
 
 | Lengths | Codes for                                                                                                            |
 |---------|----------------------------------------------------------------------------------------------------------------------|
@@ -235,13 +238,15 @@ Class lengths extend the token layout of [SPEC_SIMD.md](SPEC_SIMD.md) A.4 to 30 
 | 22-25   | Flags 0-3, for match length codes 32-33                                                                              |
 | 26-29   | Flags 0-3, for entry codes                                                                                           |
 
-A token's code length is its group length, plus its in-group length, plus its flag length.
+They work as in A.4. A token's code length is the length of its group, plus its in-group length,
+plus the length of its flags (token bits 0-1) in the flag code for its match length code.
 A token has no code if its group length or its flag length is 0.
-The 18 group lengths and each of the three flag codes must be complete codes. A token's code length must not exceed 11.
-Tokens with an entry code and bit 0 set have no code: in code lengths their lengths are 0, and in class lengths
-lengths 27 and 29 (flags 1 and 3 for entry codes) are 0.
+The 18 group lengths must be a complete code, as must each of the three flag codes. No code may be longer than 11 bits.
 
-Groups and in-group lengths follow [SPEC_SIMD.md](SPEC_SIMD.md) Appendix A; codes 0-33 are as in A.4:
+Entry codes have no flags 1 and 3, as bit 0 must be 0. So in class lengths, lengths 27 and 29 are 0,
+and in code lengths, the lengths of tokens with an entry code and bit 0 set are 0.
+
+The group (class) and in-group length of each match length code; codes 0-33 are as in A.4:
 
 ```
 Class, match length codes 0-49:
@@ -401,25 +406,39 @@ and each section at the latest before a block uses it (1).
 
 ## A.2 Blocks
 
-* A block of type 2-5 without a dictionary, or a block of type 4 or 5 whose dictionary has no phrase book.
-* A block of type 2-5 with a decoded size of 0.
-* The content plus the decoded size above 8 MiB.
-* In types 2 and 4: a mode that selects a dictionary table the dictionary doesn't have, or a mode other than 0 for the offset bits.
-* In type 2: a token above 135.
-* In types 2 and 4: a match of 1 byte or more that starts at position 0.
-* In type 4: a token above 199, or a token with an entry code and bit 0 set; a token table that gives such a token a code.
-* In types 3 and 5: a copy or repeat whose offset is larger than the position, counted from the start of the content.
+Positions count from the start of the content (2.1).
 
-These checks of [SPEC_SIMD.md](SPEC_SIMD.md) Appendix B do not apply with a dictionary:
+All blocks of type 2-5:
 
-* Modes 5-7, and mode 4 outside the literals (B.3), in types 2 and 4 when they select a table the dictionary has.
-* Codes for tokens above 135, and tokens above 135 (B.3), in type 4, where tokens range 0-199.
-* Codes for tokens above 135 (B.3) in a selected dictionary token table, in type 2.
-* A literal section without literal blocks (B.2), in types 2 and 4.
-* A block whose first operation has no literals (B.5), in types 2 and 4.
+* A block without a dictionary, or a block of type 4 or 5 whose dictionary has no phrase book (2).
+* A decoded size of 0, or the content plus the decoded size above 8 MiB (2.2).
 
-In type 4, B.4's check that a chunk outputs at least as many bytes as it has operations still applies,
-but can only be made after the chunk runs (2.4).
+MinLZ blocks, types 3 and 5:
+
+* A copy or repeat whose offset is larger than its position.
+
+SIMD blocks, types 2 and 4:
+
+* A mode that selects a dictionary table the dictionary doesn't have, or offset bits in a mode other than 0 (2.3).
+* A match of 1 byte or more that starts at position 0 (2.1).
+* In type 2: a token above 135, also when the token table is a dictionary table with codes up to 199 (2.3).
+* In type 4: a token above 199, or an entry token (match length code 34-49) with bit 0 set (2.4).
+* In type 4: a token table of the block that gives an entry token with bit 0 set a code.
+  In code lengths that is a length above 0 for such a token, and in class lengths a length 27 or 29 above 0 (2.4).
+
+Offsets larger than the position are clamped in SIMD blocks, not errors, as in [SPEC_SIMD.md](SPEC_SIMD.md) 4.3.
+An entry number of the count or above is not an error in types 4 and 5: the entry copies nothing (1.4).
+
+These checks of [SPEC_SIMD.md](SPEC_SIMD.md) Appendix B change in types 2 and 4:
+
+| Check                                                         | In types 2 and 4                                                                   |
+|---------------------------------------------------------------|------------------------------------------------------------------------------------|
+| A literal section without literal blocks (B.2)                | Allowed (2.1)                                                                      |
+| Modes 5-7, and mode 4 outside the literals (B.3)              | Allowed when they select a table the dictionary has (2.3)                          |
+| Tokens above 135, and codes for them (B.3)                    | Allowed in type 4, whose tokens range 0-199 (2.4). Codes for them are also allowed in a dictionary token table that a type 2 block selects (2.3) |
+| Token class lengths that are not complete codes (B.3)         | In type 4, the 18 group lengths and the three flag codes of 2.4                    |
+| A block whose first operation has no literals (B.5)           | Allowed (2.1)                                                                      |
+| A chunk that outputs fewer bytes than it has operations (B.4) | Still an error. In type 4 it can only be checked after the chunk runs (2.4)        |
 
 ## A.3 Streams
 
