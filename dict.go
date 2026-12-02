@@ -56,7 +56,12 @@ type DictMissingError struct {
 }
 
 func (e DictMissingError) Error() string {
-	return fmt.Sprintf("minlz: dictionary %016x missing", e.ID)
+	return "minlz: dictionary " + dictIDString(e.ID) + " missing"
+}
+
+// dictIDString formats a dictionary ID for people: 16 hex digits in groups of 4, as mz names dictionary files.
+func dictIDString(id uint64) string {
+	return fmt.Sprintf("%04x-%04x-%04x-%04x", id>>48, id>>32&0xffff, id>>16&0xffff, id&0xffff)
 }
 
 // Is reports whether err is ErrDictMissing.
@@ -214,6 +219,34 @@ var errDictRepeat = errors.New("minlz: repeat position is not in the content")
 // In streams, blocks hold the block size minus this (WriterBlockSize).
 func (d *Dict) ContentSize() int {
 	return len(d.content)
+}
+
+// DictInfo describes the sections of a dictionary (SPEC_DICT.md 1).
+type DictInfo struct {
+	ContentSize int
+	// RepeatPosition is the repeat position in the content, or -1 if the dictionary has none.
+	RepeatPosition int
+	// PhraseEntries is the number of entries of the phrase book, and PhraseBytes the sum of their lengths.
+	// Both are -1 without a phrase book.
+	PhraseEntries, PhraseBytes int
+	// Tables are the numbers of dictionary tables of the tokens, literal lengths, offset symbols, escapes and literals.
+	Tables [5]int
+}
+
+// Info describes the sections of the dictionary.
+func (d *Dict) Info() DictInfo {
+	i := DictInfo{ContentSize: len(d.content), RepeatPosition: -1, PhraseEntries: -1, PhraseBytes: -1}
+	// Only the flag tells a repeat position at the last byte from none: both give repeat offset 1.
+	if d.stored[dictIDSize]&dictFlagRepeat != 0 {
+		i.RepeatPosition = len(d.content) - d.repeat
+	}
+	if p := d.phrases; p != nil {
+		i.PhraseEntries, i.PhraseBytes = p.count, len(p.buf)-2-p.count
+	}
+	if d.tabs != nil {
+		i.Tables = d.tabs.n
+	}
+	return i
 }
 
 // ID returns the ID of the dictionary: the XXH3 hash of its bytes after the ID (SPEC_DICT.md 1.1).
