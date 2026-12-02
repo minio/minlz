@@ -177,6 +177,28 @@ func TestOptimize(t *testing.T) {
 	}
 }
 
+func TestJoined(t *testing.T) {
+	buf := []byte("abcdefghij")
+	for _, tc := range []struct {
+		name    string
+		samples [][]byte
+		inPlace bool
+	}{
+		{"following", [][]byte{buf[0:3], buf[3:7], buf[7:10]}, true},
+		{"one", [][]byte{buf[2:6]}, true},
+		{"gap", [][]byte{buf[0:3], buf[4:7]}, false},
+		{"order", [][]byte{buf[3:7], buf[0:3]}, false},
+		{"capped", [][]byte{buf[0:3:3], buf[3:7]}, false},
+		{"empty", [][]byte{buf[0:3], buf[3:3], buf[3:7]}, false},
+		{"separate", [][]byte{[]byte("abc"), []byte("def")}, false},
+	} {
+		got := joined(tc.samples)
+		if !bytes.Equal(got, bytes.Join(tc.samples, nil)) || (len(got) > 0 && &got[0] == &tc.samples[0][0]) != tc.inPlace {
+			t.Errorf("%s: got %q, in place %v", tc.name, got, !tc.inPlace)
+		}
+	}
+}
+
 func TestPerSample(t *testing.T) {
 	samples := [][]byte{bytes.Repeat([]byte("abcdefgh"), 10), []byte("12345678abcdefgh"), []byte("xx12345678yy")}
 	for _, tc := range []struct {
