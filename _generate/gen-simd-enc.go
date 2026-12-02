@@ -75,10 +75,15 @@ func genSIMDEnc() {
 	block := simdBlockParams{hashBytes: 6, minMatch: 4, skipLog: 6, skipAdd: 4, backMatch: true}
 	genSIMDEncodeBlockAsm("encodeFastBlockSIMDAsm", 13, 4, fast)
 	genSIMDEncodeBlockAsm("encodeBlockSIMDAsm", 15, 4, block)
-	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDAsm", 17, 14, 4)
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDAsm", 17, 14, 4, false)
 	genSIMDEncodeBlockAsm("encodeFastBlockSIMDAsm64K", 13, 2, fast)
 	genSIMDEncodeBlockAsm("encodeBlockSIMDAsm64K", 14, 2, block)
-	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDAsm64K", 16, 13, 2)
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDAsm64K", 16, 13, 2, false)
+	// Setup B of dictionaries, as dictBClasses in encode.go.
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBAsm64K", 16, 13, 4, true)
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBAsm16K", 15, 12, 4, true)
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBAsm4K", 13, 11, 4, true)
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBAsm1K", 12, 9, 4, true)
 }
 
 func init() {
@@ -844,15 +849,25 @@ func genSIMDEncodeBlockAsm(name string, tableBits, entryBytes int, p simdBlockPa
 // and a short table of 1<<sTableBits entries of entryBytes. It resumes only at the search, as it indexes the interior
 // of a match before it adds the match or leaves it to Go. The Go parser indexes after, which ends the same,
 // as indexing touches only the tables.
-func genSIMDEncodeBetterBlockAsm(name string, lTableBits, sTableBits, entryBytes int) {
+//
+// With dictB, it parses with setup B of dictionaries: tab holds 32 bit positions of the block, and dt and dts,
+// the long and short tables of the content, are probed as encodeBlockBetterGoB does.
+func genSIMDEncodeBetterBlockAsm(name string, lTableBits, sTableBits, entryBytes int, dictB bool) {
 	lSize := entryBytes << lTableBits
-	TEXT(name, 0, fmt.Sprintf("func(st *simdStreams, src []byte, tab *[%d]byte, maxOff4, maxOff5 int) int", lSize+entryBytes<<sTableBits))
+	if dictB {
+		TEXT(name, 0, fmt.Sprintf("func(st *simdStreams, src []byte, tab *[%d]uint32, maxOff4, maxOff5 int, dt, dts []uint32) int", 1<<lTableBits+1<<sTableBits))
+	} else {
+		TEXT(name, 0, fmt.Sprintf("func(st *simdStreams, src []byte, tab *[%d]byte, maxOff4, maxOff5 int) int", lSize+entryBytes<<sTableBits))
+	}
 	Doc(name+" parses src into st until it returns to Go, see parseAsm.", "")
 	Pragma("noescape")
 
 	e := newSIMDEmit(name)
 	search, match, repeat := LabelRef("search_"+name), LabelRef("match_"+name), LabelRef("repeat_"+name)
 	src, s := e.load()
+	if dictB {
+		dictBStart()
+	}
 	// The short table follows the long one. It has a register of its own, as arm64 folds no offset into an indexed access.
 	// next loads both again, so they hold no registers while the emitters run, which need them.
 	lTab, sTab := regTable{r: GP64(), scale: uint8(entryBytes)}, regTable{r: GP64(), scale: uint8(entryBytes)}
@@ -959,8 +974,19 @@ func genSIMDEncodeBetterBlockAsm(name string, lTableBits, sTableBits, entryBytes
 		JEQ(repeat)
 		CMPL(vl.As32(), cv.As32())
 		JEQ(match)
+		if dictB {
+			// The long content table goes before the short table of the block.
+			dictBProbe("dt", cv, dictBLong, cand)
+			CMPL(Mem{Base: src, Index: cand, Scale: 1}, cv.As32())
+			JEQ(match)
+		}
 		CMPL(Mem{Base: src, Index: cs, Scale: 1}, cv.As32())
 		JEQ(LabelRef("short_" + name))
+		if dictB {
+			dictBProbe("dts", cv, dictBShort, cand)
+			CMPL(Mem{Base: src, Index: cand, Scale: 1}, cv.As32())
+			JEQ(match)
+		}
 		MOVQ(Mem{Base: src, Index: nextS, Scale: 1}, cv)
 		MOVQ(nextS, s)
 		JMP(search)

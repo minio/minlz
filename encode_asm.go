@@ -294,6 +294,9 @@ func encodeBlockBetter(dst, src []byte) (d int) {
 // The size class follows buf. The smallest block is that of encodeBlockFast.
 func (d *Dict) encodeBlockFast(dst, buf []byte) int {
 	s0, r0 := len(d.content), d.repeat
+	if dictSetupFor(LevelSuperFast, len(buf)-s0) == dictSetupB {
+		return d.encodeFastAsmB(dst, buf)
+	}
 	if len(buf)-s0 <= 32 {
 		return 0
 	}
@@ -325,6 +328,9 @@ func (d *Dict) encodeBlock(dst, buf []byte) int {
 	if len(buf)-s0 <= minNonLiteralBlockSize {
 		return 0
 	}
+	if dictSetupFor(LevelFastest, len(buf)-s0) == dictSetupB {
+		return d.encodeBlockAsmB(dst, buf)
+	}
 	race.ReadSlice(buf)
 	race.WriteSlice(dst)
 	run := func(c int, enc func(t []byte) int) int {
@@ -353,6 +359,9 @@ func (d *Dict) encodeBlockBetter(dst, buf []byte) int {
 	if len(buf)-s0 <= minNonLiteralBlockSize {
 		return 0
 	}
+	if dictSetupFor(LevelBalanced, len(buf)-s0) == dictSetupB {
+		return d.encodeBetterAsmB(dst, buf)
+	}
 	race.ReadSlice(buf)
 	race.WriteSlice(dst)
 	run := func(c int, enc func(t []byte) int) int {
@@ -373,6 +382,70 @@ func (d *Dict) encodeBlockBetter(dst, buf []byte) int {
 		return run(5, func(t []byte) int { return encodeBetterBlockAsm4K(dst, buf, (*[10240]byte)(t), s0, r0) })
 	}
 	return run(6, func(t []byte) int { return encodeBetterBlockAsm1K(dst, buf, (*[4608]byte)(t), s0, r0) })
+}
+
+// encodeFastAsmB encodes the block after the content in buf at LevelSuperFast with setup B.
+func (d *Dict) encodeFastAsmB(dst, buf []byte) int {
+	s0, r0 := len(d.content), d.repeat
+	// Smaller blocks make the size limit of the encoders negative.
+	if len(buf)-s0 < 19 {
+		return 0
+	}
+	race.ReadSlice(buf)
+	race.WriteSlice(dst)
+	c := dictBClassOf(len(buf) - s0)
+	dt := d.dictBContent(dictBLong)
+	return dictBRun(dictBSuperFast, c, func(t []uint32) int {
+		switch c {
+		case 0:
+			return encodeFastBlockDictBAsm1K(dst, buf, (*[1 << 9]uint32)(t), dt, s0, r0)
+		case 1:
+			return encodeFastBlockDictBAsm4K(dst, buf, (*[1 << 10]uint32)(t), dt, s0, r0)
+		case 2:
+			return encodeFastBlockDictBAsm16K(dst, buf, (*[1 << 11]uint32)(t), dt, s0, r0)
+		}
+		return encodeFastBlockDictBAsm64K(dst, buf, (*[1 << 12]uint32)(t), dt, s0, r0)
+	})
+}
+
+// encodeBlockAsmB encodes the block after the content in buf at LevelFastest with setup B.
+func (d *Dict) encodeBlockAsmB(dst, buf []byte) int {
+	s0, r0 := len(d.content), d.repeat
+	race.ReadSlice(buf)
+	race.WriteSlice(dst)
+	c := dictBClassOf(len(buf) - s0)
+	dt := d.dictBContent(dictBLong)
+	return dictBRun(dictBFastest, c, func(t []uint32) int {
+		switch c {
+		case 0:
+			return encodeBlockDictBAsm1K(dst, buf, (*[1 << 9]uint32)(t), dt, s0, r0)
+		case 1:
+			return encodeBlockDictBAsm4K(dst, buf, (*[1 << 10]uint32)(t), dt, s0, r0)
+		case 2:
+			return encodeBlockDictBAsm16K(dst, buf, (*[1 << 12]uint32)(t), dt, s0, r0)
+		}
+		return encodeBlockDictBAsm64K(dst, buf, (*[1 << 13]uint32)(t), dt, s0, r0)
+	})
+}
+
+// encodeBetterAsmB encodes the block after the content in buf at LevelBalanced with setup B.
+func (d *Dict) encodeBetterAsmB(dst, buf []byte) int {
+	s0, r0 := len(d.content), d.repeat
+	race.ReadSlice(buf)
+	race.WriteSlice(dst)
+	c := dictBClassOf(len(buf) - s0)
+	dt, dts := d.dictBContent(dictBLong), d.dictBContent(dictBShort)
+	return dictBRun(dictBBalanced, c, func(t []uint32) int {
+		switch c {
+		case 0:
+			return encodeBetterBlockDictBAsm1K(dst, buf, (*[1<<11 + 1<<8]uint32)(t), dt, dts, s0, r0)
+		case 1:
+			return encodeBetterBlockDictBAsm4K(dst, buf, (*[1<<12 + 1<<10]uint32)(t), dt, dts, s0, r0)
+		case 2:
+			return encodeBetterBlockDictBAsm16K(dst, buf, (*[1<<14 + 1<<11]uint32)(t), dt, dts, s0, r0)
+		}
+		return encodeBetterBlockDictBAsm64K(dst, buf, (*[1<<15 + 1<<12]uint32)(t), dt, dts, s0, r0)
+	})
 }
 
 // The return codes of the assembly parsers.
@@ -457,6 +530,42 @@ func (e *simdEncoder) runAsm(src []byte, k int, tab []byte) {
 			r = encodeBlockSIMDAsm64K(&e.simdStreams, src, (*[32 << 10]byte)(tab))
 		case simdAsmBetter64K:
 			r = encodeBetterBlockSIMDAsm64K(&e.simdStreams, src, (*[144 << 10]byte)(tab), maxOff[0], maxOff[1])
+		}
+		if simdAsmHook != nil {
+			simdAsmHook(e, r)
+		}
+		switch r {
+		case simdAsmFull:
+			e.endChunk()
+		case simdAsmCopy:
+			e.emitCopyLits(src[e.pos:e.asmBase], e.asmOff, e.asmLen)
+		case simdAsmRepeat:
+			e.emitRepeatLits(src[e.pos:e.asmBase], e.asmLen)
+		default:
+			e.emitLiterals(src[e.pos:])
+			return
+		}
+	}
+}
+
+// runAsmB runs the assembly parser of setup B of LevelBalancedSIMD of size class c on src from e.pos,
+// as runAsm does, with the tables t of the block, and dt and dts of the content.
+func (e *simdEncoder) runAsmB(src []byte, c int, t, dt, dts []uint32) {
+	race.ReadSlice(src)
+	race.WriteSlice(t)
+	e.asmSite = 0
+	maxOff := simdBetterMaxOff(len(src) - e.pos)
+	for {
+		var r int
+		switch c {
+		case 0:
+			r = encodeBetterBlockSIMDDictBAsm1K(&e.simdStreams, src, (*[1<<12 + 1<<9]uint32)(t), maxOff[0], maxOff[1], dt, dts)
+		case 1:
+			r = encodeBetterBlockSIMDDictBAsm4K(&e.simdStreams, src, (*[1<<13 + 1<<11]uint32)(t), maxOff[0], maxOff[1], dt, dts)
+		case 2:
+			r = encodeBetterBlockSIMDDictBAsm16K(&e.simdStreams, src, (*[1<<15 + 1<<12]uint32)(t), maxOff[0], maxOff[1], dt, dts)
+		default:
+			r = encodeBetterBlockSIMDDictBAsm64K(&e.simdStreams, src, (*[1<<16 + 1<<13]uint32)(t), maxOff[0], maxOff[1], dt, dts)
 		}
 		if simdAsmHook != nil {
 			simdAsmHook(e, r)

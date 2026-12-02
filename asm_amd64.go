@@ -193,6 +193,114 @@ func encodeBetterBlockAsm4K(dst []byte, src []byte, tmp *[10240]byte, s0 int, r0
 //go:noescape
 func encodeBetterBlockAsm1K(dst []byte, src []byte, tmp *[4608]byte, s0 int, r0 int) int
 
+// encodeBlockDictBAsm64K encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 65536 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// With setup B, tmp is cleared, and dt holds positions of the content: it is probed where tmp has no match.
+//
+//go:noescape
+func encodeBlockDictBAsm64K(dst []byte, src []byte, tmp *[8192]uint32, dt []uint32, s0 int, r0 int) int
+
+// encodeBlockDictBAsm16K encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 16384 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// With setup B, tmp is cleared, and dt holds positions of the content: it is probed where tmp has no match.
+//
+//go:noescape
+func encodeBlockDictBAsm16K(dst []byte, src []byte, tmp *[4096]uint32, dt []uint32, s0 int, r0 int) int
+
+// encodeBlockDictBAsm4K encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 4096 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// With setup B, tmp is cleared, and dt holds positions of the content: it is probed where tmp has no match.
+//
+//go:noescape
+func encodeBlockDictBAsm4K(dst []byte, src []byte, tmp *[1024]uint32, dt []uint32, s0 int, r0 int) int
+
+// encodeBlockDictBAsm1K encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 1024 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// With setup B, tmp is cleared, and dt holds positions of the content: it is probed where tmp has no match.
+//
+//go:noescape
+func encodeBlockDictBAsm1K(dst []byte, src []byte, tmp *[512]uint32, dt []uint32, s0 int, r0 int) int
+
+// encodeFastBlockDictBAsm64K encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 65536 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// With setup B, tmp is cleared, and dt holds positions of the content: it is probed where tmp has no match.
+//
+//go:noescape
+func encodeFastBlockDictBAsm64K(dst []byte, src []byte, tmp *[4096]uint32, dt []uint32, s0 int, r0 int) int
+
+// encodeFastBlockDictBAsm16K encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 16384 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// With setup B, tmp is cleared, and dt holds positions of the content: it is probed where tmp has no match.
+//
+//go:noescape
+func encodeFastBlockDictBAsm16K(dst []byte, src []byte, tmp *[2048]uint32, dt []uint32, s0 int, r0 int) int
+
+// encodeFastBlockDictBAsm4K encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 4096 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// With setup B, tmp is cleared, and dt holds positions of the content: it is probed where tmp has no match.
+//
+//go:noescape
+func encodeFastBlockDictBAsm4K(dst []byte, src []byte, tmp *[1024]uint32, dt []uint32, s0 int, r0 int) int
+
+// encodeFastBlockDictBAsm1K encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 1024 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// With setup B, tmp is cleared, and dt holds positions of the content: it is probed where tmp has no match.
+//
+//go:noescape
+func encodeFastBlockDictBAsm1K(dst []byte, src []byte, tmp *[512]uint32, dt []uint32, s0 int, r0 int) int
+
+// encodeBetterBlockDictBAsm64K encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 65536 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// With setup B, tmp is cleared, and dt and dts hold positions of the content, hashed as its long and short table.
+//
+//go:noescape
+func encodeBetterBlockDictBAsm64K(dst []byte, src []byte, tmp *[36864]uint32, dt []uint32, dts []uint32, s0 int, r0 int) int
+
+// encodeBetterBlockDictBAsm16K encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 16384 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// With setup B, tmp is cleared, and dt and dts hold positions of the content, hashed as its long and short table.
+//
+//go:noescape
+func encodeBetterBlockDictBAsm16K(dst []byte, src []byte, tmp *[18432]uint32, dt []uint32, dts []uint32, s0 int, r0 int) int
+
+// encodeBetterBlockDictBAsm4K encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 4096 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// With setup B, tmp is cleared, and dt and dts hold positions of the content, hashed as its long and short table.
+//
+//go:noescape
+func encodeBetterBlockDictBAsm4K(dst []byte, src []byte, tmp *[5120]uint32, dt []uint32, dts []uint32, s0 int, r0 int) int
+
+// encodeBetterBlockDictBAsm1K encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 1024 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// With setup B, tmp is cleared, and dt and dts hold positions of the content, hashed as its long and short table.
+//
+//go:noescape
+func encodeBetterBlockDictBAsm1K(dst []byte, src []byte, tmp *[2304]uint32, dt []uint32, dts []uint32, s0 int, r0 int) int
+
 // emitLiteral writes a literal chunk and returns the number of bytes written.
 //
 // It assumes that:
@@ -485,3 +593,23 @@ func encodeBlockSIMDAsm64K(st *simdStreams, src []byte, tab *[32768]byte) int
 //
 //go:noescape
 func encodeBetterBlockSIMDAsm64K(st *simdStreams, src []byte, tab *[147456]byte, maxOff4 int, maxOff5 int) int
+
+// encodeBetterBlockSIMDDictBAsm64K parses src into st until it returns to Go, see parseAsm.
+//
+//go:noescape
+func encodeBetterBlockSIMDDictBAsm64K(st *simdStreams, src []byte, tab *[73728]uint32, maxOff4 int, maxOff5 int, dt []uint32, dts []uint32) int
+
+// encodeBetterBlockSIMDDictBAsm16K parses src into st until it returns to Go, see parseAsm.
+//
+//go:noescape
+func encodeBetterBlockSIMDDictBAsm16K(st *simdStreams, src []byte, tab *[36864]uint32, maxOff4 int, maxOff5 int, dt []uint32, dts []uint32) int
+
+// encodeBetterBlockSIMDDictBAsm4K parses src into st until it returns to Go, see parseAsm.
+//
+//go:noescape
+func encodeBetterBlockSIMDDictBAsm4K(st *simdStreams, src []byte, tab *[10240]uint32, maxOff4 int, maxOff5 int, dt []uint32, dts []uint32) int
+
+// encodeBetterBlockSIMDDictBAsm1K parses src into st until it returns to Go, see parseAsm.
+//
+//go:noescape
+func encodeBetterBlockSIMDDictBAsm1K(st *simdStreams, src []byte, tab *[4608]uint32, maxOff4 int, maxOff5 int, dt []uint32, dts []uint32) int

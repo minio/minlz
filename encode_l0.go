@@ -25,6 +25,9 @@ import (
 func (d *Dict) encodeFastGo(dst, buf []byte) int {
 	s0, r0 := len(d.content), d.repeat
 	setup := dictSetupFor(LevelSuperFast, len(buf)-s0)
+	if setup == dictSetupB {
+		return d.encodeFastGoB(dst, buf)
+	}
 	if len(buf) <= 64<<10 {
 		return d.dictRun(dictFastGo64K, setup, buf, s0, func(w *dictWork) int {
 			return encodeFastBlockGo64K(dst, buf, (*[1 << 12]uint16)(w.u16[0]), s0, r0)
@@ -847,6 +850,134 @@ emitRemainder:
 			if debugEncode {
 				fmt.Println("emit remainder", d+len(src)-nextEmit, " exceeds limit", dstLimit)
 			}
+			return 0
+		}
+		d += emitLiteral(dst[d:], src[nextEmit:])
+	}
+	return d
+}
+
+// encodeFastGoB encodes the block after the content in buf at LevelSuperFast with setup B, in Go.
+func (d *Dict) encodeFastGoB(dst, buf []byte) int {
+	s0 := len(d.content)
+	c := dictBClassOf(len(buf) - s0)
+	dt := d.dictBContent(dictBLong)
+	return dictBRun(dictBSuperFast, c, func(t []uint32) int {
+		return encodeFastBlockDictB(dst, buf, t, dt, &dictBClasses[dictBSuperFast][c], s0, d.repeat)
+	})
+}
+
+// encodeFastBlockDictB encodes the block after the content in src[:s0] at LevelSuperFast with setup B, starting with
+// repeat offset r0, as encodeFastBlockAsm1K to encodeFastBlockAsm64K do with size class c, and exactly as
+// encodeFastBlockDictBAsm1K to 64K. table holds the positions of the block, and dt those of the content.
+// dt is probed where table has no match: at s and s+1 in the search, and after a match.
+func encodeFastBlockDictB(dst, src []byte, table, dt []uint32, c *dictBClass, s0, r0 int) (d int) {
+	const (
+		margin = 17 // of the input and the output
+		litMax = 3  // the largest literal header in blocks of up to 64 KiB
+	)
+	th, ch := newDictHasher(c.hash, c.bits[0]), dictBHasher(dt, dictBLong)
+	skipLog, inc := c.skipLog&31, int(c.inc)
+	sLimit := len(src) - margin
+	n := len(src) - s0
+	dstLimit := n - margin - n>>3
+	nextEmit, s, repeat := s0, max(s0, 1), r0
+	for {
+		candidate := 0
+		for {
+			nextS := s + (s-nextEmit)>>skipLog + inc
+			if nextS >= sLimit {
+				goto emitRemainder
+			}
+			cv, cv1 := load64(src, s), load64(src, s+1)
+			h0, h1 := th.hash(cv), th.hash(cv1)
+			candidate = int(table[h0])
+			candidate2 := int(table[h1])
+			table[h0], table[h1] = uint32(s), uint32(s+1)
+			cv2 := load64(src, s+2)
+			h2 := th.hash(cv2)
+			if uint32(cv1) == load32(src, s-repeat+1) {
+				base := s + 1
+				if d+base-nextEmit+litMax >= dstLimit {
+					return 0
+				}
+				d += emitLiteral(dst[d:], src[nextEmit:base])
+				s += 5
+				s += matchAt(src, s, s-repeat)
+				d += emitRepeat(dst[d:], s-base)
+				nextEmit = s
+				continue
+			}
+			if cv == load64(src, candidate) {
+				break
+			}
+			candidate = int(table[h2])
+			if cv1 == load64(src, candidate2) {
+				table[h2] = uint32(s + 2)
+				candidate = candidate2
+				s++
+				break
+			}
+			table[h2] = uint32(s + 2)
+			if cv2 == load64(src, candidate) {
+				s += 2
+				break
+			}
+			if candidate = int(dt[ch.hash(cv)]); cv == load64(src, candidate) {
+				break
+			}
+			if candidate = int(dt[ch.hash(cv1)]); cv1 == load64(src, candidate) {
+				s++
+				break
+			}
+			s = nextS
+		}
+
+		if d >= dstLimit {
+			return 0
+		}
+		base := s
+		repeat = base - candidate
+		s += 8 + matchAt(src, s+8, candidate+8)
+		if litLen := base - nextEmit; litLen > 0 {
+			if d+litLen+litMax >= dstLimit {
+				return 0
+			}
+			d += emitLiteral(dst[d:], src[nextEmit:base])
+		}
+		d += emitCopy(dst[d:], repeat, s-base)
+		nextEmit = s
+
+		for {
+			if s >= sLimit {
+				goto emitRemainder
+			}
+			if d >= dstLimit {
+				return 0
+			}
+			x := load64(src, s-2)
+			cv := load64(src, s)
+			h1 := th.hash(cv)
+			candidate = int(table[h1])
+			table[th.hash(x)] = uint32(s - 2)
+			table[h1] = uint32(s)
+			base = s
+			s++
+			if cv != load64(src, candidate) {
+				if candidate = int(dt[ch.hash(cv)]); cv != load64(src, candidate) {
+					break
+				}
+			}
+			repeat = base - candidate
+			s = base + 8 + matchAt(src, base+8, candidate+8)
+			d += emitCopy(dst[d:], repeat, s-base)
+			nextEmit = s
+		}
+	}
+
+emitRemainder:
+	if nextEmit < len(src) {
+		if d+len(src)-nextEmit+litMax >= dstLimit {
 			return 0
 		}
 		d += emitLiteral(dst[d:], src[nextEmit:])
