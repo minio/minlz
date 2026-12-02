@@ -243,12 +243,13 @@ func (w *Writer) Reset(writer io.Writer) {
 	w.sidecarHeaderWritten = false
 	w.index.reset(w.blockSize)
 	if w.dict != nil && w.index != nil {
-		// The dictionary chunk follows the stream identifier.
-		ix := IndexDict{ID: w.dict.ID()}
+		// The entries are in a stream with a dictionary, so the index lists it (SPEC_DICT.md 3.4).
+		s, _ := newStreamInfo(0, w.header()[chunkHeaderSize+len(magicBody):])
+		s.DictID = w.dict.ID()
 		if !w.dictID {
-			ix.Offset = int64(len(w.header()))
+			s.DictSize = chunkHeaderSize + len(w.dict.Bytes())
 		}
-		w.index.Dicts, w.index.addDict = append(w.index.Dicts, ix), 1
+		w.index.Streams, w.index.listStreams = append(w.index.Streams, s), true
 	}
 
 	// If we didn't get a writer, stop here.

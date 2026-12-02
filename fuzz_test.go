@@ -17,12 +17,14 @@ package minlz
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"hash/crc32"
 	"io"
 	"math/rand"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -540,6 +542,7 @@ func FuzzStreamDecode(f *testing.F) {
 	fuzz.ReturnFromZip(f, "testdata/fuzz/block-corpus-enc.zip", fuzz.TypeGoFuzz, testing.Short(), addCompressed)
 	// Streams with dictionaries, embedded and named by ID, which the decoder has, and concatenated with others.
 	dict := testPhraseDict(f, testDictRecords(1, 8<<10), 100, testDictRecordEntries())
+	rdict := testRefDict(f, dict)
 	var dictStreams []byte
 	for i, opt := range []WriterOption{WriterDict(dict), WriterDictID(dict), WriterLevel(LevelFastestSIMD), WriterLevel(LevelSmallest)} {
 		var buf bytes.Buffer
@@ -550,8 +553,13 @@ func FuzzStreamDecode(f *testing.F) {
 		dictStreams = append(dictStreams, buf.Bytes()...)
 	}
 	f.Add(dictStreams)
+	// Concatenated streams with the index of all, which lists them (SPEC_DICT.md 3.4).
+	if idx, err := IndexStream(bytes.NewReader(dictStreams)); err == nil {
+		f.Add(append(slices.Clone(dictStreams), idx...))
+	}
 	dec := NewReader(nil, ReaderIgnoreCRC(), ReaderMaxBlockSize(1<<20), ReaderDicts(dict))
 	f.Fuzz(func(t *testing.T, data []byte) {
+		testFuzzIndex(t, data, dict, rdict)
 		// Skip offset, sometimes past the end.
 		skip := int64(len(data) / 2)
 		// Using Read
@@ -601,6 +609,45 @@ func FuzzStreamDecode(f *testing.F) {
 			t.Error("skip mismatch", skip, n, rN, err)
 		}
 	})
+}
+
+// testFuzzIndex loads the index chunks of data, which load as in the reference, and decodes data from up to two
+// entries of each of the first two that load with Index.NewReader and the dictionary d, and the reference with rd.
+// When both succeed, the output must be the same, and production must not stop before the reference
+// with wrong output or a missing dictionary.
+func testFuzzIndex(t *testing.T, data []byte, d *Dict, rd *reference.Dict) {
+	indexes := 0
+	for b := data; len(b) >= chunkHeaderSize && indexes < 2; {
+		n := chunkHeaderSize + (int(b[1]) | int(b[2])<<8 | int(b[3])<<16)
+		if n > len(b) {
+			return
+		}
+		chunk := b[:n]
+		b = b[n:]
+		if chunk[0] != chunkTypeIndex && chunk[0] != chunkTypeIndexDict {
+			continue
+		}
+		var ix Index
+		_, err := ix.Load(chunk)
+		ref, rerr := reference.LoadIndex(chunk)
+		if (err == nil) != (rerr == nil) {
+			t.Fatalf("Load: %v, reference: %v", err, rerr)
+		}
+		if err != nil {
+			continue
+		}
+		indexes++
+		for e := range min(2, len(ix.Offsets)) {
+			got, err := testEntryRead(&ix, data, ix.Offsets[e].UncompressedOffset, d)
+			want, werr := ref.DecodeEntry(data, e, []*reference.Dict{rd})
+			switch {
+			case err == nil && werr == nil && !bytes.Equal(got, want):
+				t.Fatalf("entry %d: output differs from the reference", e)
+			case werr == nil && (!bytes.HasPrefix(want, got) || errors.Is(err, ErrDictMissing)):
+				t.Fatalf("entry %d: %v, reference: no error", e, err)
+			}
+		}
+	}
 }
 
 // splitHash hashes everything written to all and everything after the first at bytes to tail.

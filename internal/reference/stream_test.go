@@ -22,6 +22,7 @@ import (
 	"hash/crc32"
 	"io"
 	"math/rand"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -584,33 +585,33 @@ func TestReadStreamDictSizes(t *testing.T) {
 	}
 }
 
-// indexEntry is an entry of a test index: its compressed and uncompressed offsets, and its dictionary number.
+// indexEntry is an entry of a test index: its compressed and uncompressed offsets.
 type indexEntry struct {
-	c, u, dict int64
+	c, u int64
 }
 
-// indexChunk returns an index chunk of type typ with the entries and, for chunk type 0x41, the data dicts
-// that follows the compressed offsets (SPEC.md 4.12, SPEC_DICT.md 3.4).
-func indexChunk(typ byte, entries []indexEntry, dicts []byte) []byte {
+// indexChunk returns an index chunk of type typ with the compressed size csize, -1 for unknown, the entries and,
+// for chunk type 0x41, the data ext that follows the compressed offsets (SPEC.md 4.12, SPEC_DICT.md 3.4).
+func indexChunk(typ byte, csize int64, entries []indexEntry, ext []byte) []byte {
 	trailer := IndexTrailer
 	if typ == ChunkIndexDict {
 		trailer = IndexDictTrailer
 	}
-	b := indexData(typ, entries, dicts)
+	b := indexData(typ, csize, entries, ext)
 	b = binary.LittleEndian.AppendUint32(b, uint32(4+len(b)+4+len(trailer)))
 	return mkChunk(typ, b, []byte(trailer))
 }
 
 // indexData returns the data of indexChunk up to the block size.
-func indexData(typ byte, entries []indexEntry, dicts []byte) []byte {
+func indexData(typ byte, csize int64, entries []indexEntry, ext []byte) []byte {
 	header := IndexHeader
 	if typ == ChunkIndexDict {
 		header = IndexDictHeader
 	}
 	b := []byte(header)
 	b = binary.AppendVarint(b, 1<<30) // the uncompressed size
-	b = binary.AppendVarint(b, -1)    // the compressed size is unknown
-	b = binary.AppendVarint(b, 0)     // the estimated block size
+	b = binary.AppendVarint(b, csize)
+	b = binary.AppendVarint(b, 0) // the estimated block size
 	b = binary.AppendVarint(b, int64(len(entries)))
 	b = append(b, 1) // uncompressed offsets follow, each the difference to the one before
 	var prev indexEntry
@@ -630,85 +631,138 @@ func indexData(typ byte, entries []indexEntry, dicts []byte) []byte {
 		b = binary.AppendVarint(b, v)
 	}
 	if typ == ChunkIndexDict {
-		b = append(b, dicts...)
+		b = append(b, ext...)
 	}
 	return b
 }
 
-// indexDicts returns the data that a 0x41 index adds: the dictionaries dicts, then the dictionary numbers of the entries.
-func indexDicts(dicts []IndexDict, entries []indexEntry) []byte {
-	b := binary.AppendVarint(nil, int64(len(dicts)))
-	for _, d := range dicts {
-		b = binary.AppendVarint(binary.LittleEndian.AppendUint64(b, d.ID), d.Position)
-	}
-	for _, e := range entries {
-		b = binary.AppendVarint(b, e.dict)
+// indexStreams returns the data that a 0x41 index adds: the streams, each with its position, its identifier and,
+// with the dictionary flag, its ID and size.
+func indexStreams(streams ...IndexStream) []byte {
+	b := binary.AppendVarint(nil, int64(len(streams)))
+	for _, s := range streams {
+		b = append(binary.AppendVarint(b, s.Position), s.Identifier...)
+		if s.dict() {
+			b = binary.AppendVarint(binary.LittleEndian.AppendUint64(b, s.ID), s.Size)
+		}
 	}
 	return b
 }
 
-// TestLoadIndexDict parses 0x41 indexes, and checks that it rejects each case of SPEC_DICT.md A.3.
+// testIndexStreams returns three streams for a 0x41 index, at 0, 200 and 900: with a 0x21 chunk of 50 bytes,
+// without a dictionary, and with a 0x22 chunk, SIMD blocks and bits 4-5 set.
+// Their identifiers and dictionary chunks end at 61, 210 and 923.
+func testIndexStreams() []IndexStream {
+	return []IndexStream{
+		{Position: 0, Identifier: []byte{6 | 0x80, 1}, ID: 0x0123456789abcdef, Size: 50},
+		{Position: 200, Identifier: []byte{6 | 0x40}},
+		{Position: 900, Identifier: []byte{6 | 0x30 | 0x40 | 0x80, 1}, ID: 1<<64 - 1},
+	}
+}
+
+// TestLoadIndexDict parses 0x41 indexes, and checks that it rejects each case of SPEC_DICT.md A.3 for indexes.
 func TestLoadIndexDict(t *testing.T) {
-	entries := []indexEntry{{c: 11, u: 0, dict: 1}, {c: 500, u: 1000, dict: 0}, {c: 900, u: 3000, dict: 2}, {c: 1500, u: 4000, dict: 2}}
-	dicts := []IndexDict{{ID: 0x0123456789abcdef, Position: 11}, {ID: 1<<64 - 1, Position: 0}}
-	idx, err := LoadIndex(indexChunk(ChunkIndexDict, entries, indexDicts(dicts, entries)))
+	ss := testIndexStreams()
+	// Entries at the first identifier, at the ends of the dictionary chunks and of an identifier, and after them.
+	es := []indexEntry{{0, 0}, {61, 1000}, {210, 3000}, {500, 4000}, {923, 5000}}
+	idx, err := LoadIndex(indexChunk(ChunkIndexDict, -1, es, indexStreams(ss...)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(idx.Dicts, dicts) || len(idx.Blocks) != len(entries) {
-		t.Fatalf("dictionaries %v, %d entries", idx.Dicts, len(idx.Blocks))
+	if !reflect.DeepEqual(idx.Streams, ss) || len(idx.Blocks) != len(es) {
+		t.Fatalf("streams %v, %d entries", idx.Streams, len(idx.Blocks))
 	}
-	for i, e := range entries {
-		if b := idx.Blocks[i]; b.CompressedOffset != e.c || b.UncompressedOffset != e.u || b.Dict != int(e.dict) {
+	for i, e := range es {
+		if b := idx.Blocks[i]; b.CompressedOffset != e.c || b.UncompressedOffset != e.u {
 			t.Errorf("entry %d: %+v, want %+v", i, b, e)
 		}
 	}
 	// Indexes in streams are parsed.
-	s := slices.Concat(plainID, mkChunk(ChunkEOF), indexChunk(ChunkIndexDict, entries, indexDicts(dicts, entries)))
+	s := slices.Concat(plainID, mkChunk(ChunkEOF), indexChunk(ChunkIndexDict, -1, es, indexStreams(ss...)))
 	if err := ReadStream(bytes.NewReader(s), nil); err != nil {
 		t.Error(err)
 	}
 
-	// valid returns the 0x41 index of the entries with the data dicts after the compressed offsets.
-	valid := func(entries []indexEntry, dicts []byte) []byte { return indexChunk(ChunkIndexDict, entries, dicts) }
-	// one returns the dictionary data of one entry with dictionary number num, and one dictionary at position pos.
-	one := func(num, pos int64) []byte {
-		return indexDicts([]IndexDict{{ID: 7, Position: pos}}, []indexEntry{{dict: num}})
+	// with returns ss with stream k changed by f.
+	with := func(k int, f func(*IndexStream)) []IndexStream {
+		s := slices.Clone(ss)
+		f(&s[k])
+		return s
 	}
-	e1 := []indexEntry{{c: 11}}
-	// cut returns the 0x41 index of e1 with the data dicts, which ends there.
-	cut := func(dicts []byte) []byte { return mkChunk(ChunkIndexDict, indexData(ChunkIndexDict, e1, dicts)) }
-	manyDicts := func(n int64) []byte {
-		b := binary.AppendVarint(nil, n)
-		for range n {
-			b = append(binary.LittleEndian.AppendUint64(b, 9), 0)
+	// index returns the 0x41 index with the streams, the entries at the compressed offsets cs and the compressed size -1.
+	index := func(streams []IndexStream, cs ...int64) []byte {
+		var entries []indexEntry
+		for i, c := range cs {
+			entries = append(entries, indexEntry{c, int64(i) << 20})
 		}
-		return binary.AppendVarint(b, n)
+		return indexChunk(ChunkIndexDict, -1, entries, indexStreams(streams...))
 	}
+	many := func(n int) []IndexStream {
+		s := make([]IndexStream, n)
+		for i := range s {
+			s[i] = IndexStream{Position: int64(i) * 20, Identifier: []byte{6}}
+		}
+		return s
+	}
+	// cut returns a 0x41 index without entries whose streams are ext, which ends there.
+	cut := func(ext []byte) []byte { return mkChunk(ChunkIndexDict, indexData(ChunkIndexDict, -1, nil, ext)) }
+	v := func(vals ...int64) (b []byte) {
+		for _, x := range vals {
+			b = binary.AppendVarint(b, x)
+		}
+		return b
+	}
+	valid := index(ss)
 	for _, tc := range []struct {
 		name  string
 		chunk []byte
 		err   string
 	}{
-		{"no dictionaries", valid(e1, indexDicts(nil, e1)), ""},
-		{"no entries", valid(nil, indexDicts(dicts, nil)), ""},
-		{"65535 dictionaries", valid(e1, manyDicts(65535)), ""},
-		{"0x40", indexChunk(ChunkIndex, entries, nil), ""},
-		{"0x41 with the header of 0x40", append([]byte{ChunkIndexDict}, indexChunk(ChunkIndex, entries, nil)[1:]...), "invalid index header"},
-		{"0x40 with the header of 0x41", append([]byte{ChunkIndex}, valid(e1, one(1, 0))[1:]...), "invalid index header"},
-		{"0x41 with the trailer of 0x40", append(valid(e1, one(1, 0))[:len(valid(e1, one(1, 0)))-6], IndexTrailer...), "invalid index trailer"},
-		{"65536 dictionaries", valid(e1, manyDicts(65536)), "invalid number of dictionaries: 65536"},
-		{"-1 dictionaries", valid(e1, binary.AppendVarint(nil, -1)), "invalid number of dictionaries: -1"},
-		{"no number of dictionaries", cut(nil), "unable to read the number of dictionaries"},
-		{"number of dictionaries above 64 bits", valid(e1, append(bytes.Repeat([]byte{0xff}, 9), 2)), "unable to read the number of dictionaries"},
-		{"negative position", valid(e1, one(1, -1)), "negative position -1"},
-		{"negative dictionary number", valid(e1, one(-1, 0)), "negative dictionary number -1"},
-		{"dictionary number above the dictionaries", valid(e1, one(2, 0)), "dictionary number 2 of entry 0 above the 1 dictionaries"},
-		{"dictionary number without dictionaries", valid(e1, indexDicts(nil, []indexEntry{{dict: 1}})), "above the 0 dictionaries"},
-		{"ID cut short", cut(slices.Concat(binary.AppendVarint(nil, 1), []byte{1, 2, 3})), "unexpected EOF"},
-		{"position missing", cut(slices.Concat(binary.AppendVarint(nil, 1), le64(7))), "unable to read the position"},
-		{"dictionary number missing", cut(indexDicts([]IndexDict{{ID: 7}}, nil)), "unable to read the dictionary number"},
-		{"trailer missing", cut(one(1, 0)), "unexpected EOF"},
+		{"compressed size above the last position", indexChunk(ChunkIndexDict, 901, es, indexStreams(ss...)), ""},
+		{"no streams and no entries", index(nil), ""},
+		{"0x40", indexChunk(ChunkIndex, -1, es, nil), ""},
+		{"one ID in a 0x21 and a 0x22 chunk", index(with(2, func(s *IndexStream) { s.ID = ss[0].ID }), 61, 923), ""},
+		{"one ID in two 0x21 chunks", index(with(2, func(s *IndexStream) { s.ID, s.Size = ss[0].ID, 50 }), 61, 961), ""},
+		{"size 14", index(with(0, func(s *IndexStream) { s.Size = 14 }), 25), ""},
+		{"the largest size", index([]IndexStream{{0, []byte{0x86, 1}, 7, 4 + 16777215}}), ""},
+		{"a start that ends at the next stream", index(with(0, func(s *IndexStream) { s.Size = 189 }), 0, 200), ""},
+		{"131072 streams", index(many(131072)), ""},
+		{"0x41 with the header of 0x40", append([]byte{ChunkIndexDict}, indexChunk(ChunkIndex, -1, es, nil)[1:]...), "invalid index header"},
+		{"0x40 with the header of 0x41", append([]byte{ChunkIndex}, valid[1:]...), "invalid index header"},
+		{"0x41 with the trailer of 0x40", append(slices.Clone(valid[:len(valid)-6]), IndexTrailer...), "invalid index trailer"},
+		{"131073 streams", index(many(131073)), "invalid number of streams: 131073"},
+		{"-1 streams", cut(v(-1)), "invalid number of streams: -1"},
+		{"number of streams above 64 bits", cut(append(bytes.Repeat([]byte{0xff}, 9), 2)), "unable to read the number of streams"},
+		{"no number of streams", cut(nil), "unable to read the number of streams"},
+		{"position missing", cut(v(1)), "unable to read the position of stream 0"},
+		{"identifier missing", cut(v(1, 0)), "identifier of stream 0 cut short"},
+		{"extension byte missing", cut(append(v(1, 0), 0x86)), "identifier of stream 0 cut short"},
+		{"ID cut short", cut(append(v(1, 0), 0x86, 1, 2, 3)), "unexpected EOF"},
+		{"size missing", cut(slices.Concat(v(1, 0), []byte{0x86, 1}, le64(7))), "unable to read the size of stream 0"},
+		{"trailer missing", cut(indexStreams(ss...)), "unexpected EOF"},
+		{"negative position", index(with(0, func(s *IndexStream) { s.Position = -1 })), "negative position -1"},
+		{"equal positions", index(with(1, func(s *IndexStream) { s.Position = 900 })), "position 900 of stream 2 not above"},
+		{"positions down", index(with(2, func(s *IndexStream) { s.Position = 100 })), "position 100 of stream 2 not above"},
+		{"position at the compressed size", indexChunk(ChunkIndexDict, 900, nil, indexStreams(ss...)), "at or above the compressed size 900"},
+		{"0x21 chunk past the next stream", index(with(0, func(s *IndexStream) { s.Size = 190 })), "chunk of stream 0 extend past"},
+		{"identifier past the next stream", index(with(2, func(s *IndexStream) { s.Position = 205 })), "chunk of stream 1 extend past"},
+		{"block size 14", index(with(1, func(s *IndexStream) { s.Identifier = []byte{14} })), "invalid max block size indicator"},
+		{"extension byte without flags", index(with(1, func(s *IndexStream) { s.Identifier = []byte{0x86, 0} })), "sets no flag"},
+		{"reserved flag", index(with(0, func(s *IndexStream) { s.Identifier = []byte{0x86, 3} })), "reserved flags 0x2"},
+		{"flag in extension byte 2", index(with(0, func(s *IndexStream) { s.Identifier = []byte{0x86, 0x81, 1} })), "reserved flags 0x1 in extension byte 2"},
+		{"size 13", index(with(0, func(s *IndexStream) { s.Size = 13 })), "invalid size 13"},
+		{"size 1", index(with(0, func(s *IndexStream) { s.Size = 1 })), "invalid size 1"},
+		{"negative size", index(with(0, func(s *IndexStream) { s.Size = -1 })), "invalid size -1"},
+		{"size above the chunk limit", index([]IndexStream{{0, []byte{0x86, 1}, 7, 4 + 16777216}}), "invalid size 16777220"},
+		{"one ID with two sizes", index(with(2, func(s *IndexStream) { s.ID, s.Size = ss[0].ID, 51 })), "with sizes 50 and 51"},
+		{"entry before the first stream", index(with(0, func(s *IndexStream) { s.Position = 10 }), 5), "no listed stream at or below it"},
+		{"stored entry at 0 without a stream there", index(ss[1:], 0), "no listed stream at or below it"},
+		{"entry in an identifier", index(ss, 1), "inside the identifier"},
+		{"entry at a 0x21 chunk", index(ss, 11), "inside the identifier"},
+		{"entry at the end of a 0x21 chunk", index(ss, 60), "inside the identifier"},
+		{"entry at the end of an identifier", index(ss, 209), "inside the identifier"},
+		{"entry at a 0x22 chunk", index(ss, 911), "inside the identifier"},
+		{"entry at the end of a 0x22 chunk", index(ss, 922), "inside the identifier"},
 	} {
 		_, err := LoadIndex(tc.chunk)
 		if tc.err == "" && err != nil || tc.err != "" && (err == nil || !strings.Contains(err.Error(), tc.err)) {
@@ -716,7 +770,7 @@ func TestLoadIndexDict(t *testing.T) {
 		}
 	}
 	// ReadStream rejects an invalid 0x41 index.
-	s = slices.Concat(plainID, mkChunk(ChunkEOF), valid(e1, one(2, 0)))
+	s = slices.Concat(plainID, mkChunk(ChunkEOF), index(ss, 1))
 	if err := ReadStream(bytes.NewReader(s), nil); err == nil || !strings.Contains(err.Error(), "unable to parse index") {
 		t.Errorf("stream with an invalid 0x41 index: %v", err)
 	}
@@ -756,25 +810,33 @@ func (f *fileBuilder) eof() {
 	f.add(mkChunk(ChunkEOF, uv(uint64(f.size))))
 }
 
-// entryTestFile returns a file of six streams with the dictionaries d, A, B and C of testDicts, which the entries
-// of an index number 1, 2 and 3, the offsets of the 0x21 chunks of A and C and of the 0x22 chunk of stream 2,
-// and the entries:
+// entryTestFile returns a file of six streams with the dictionaries d, A, B and C of testDicts, the streams that
+// a 0x41 index can list, where each stream starts, and the entries of an index:
 //
 //	stream 1: 0x21 A, entries 0 and 1 at its first block and at its first block of type 0
 //	stream 2: 0x22 B, entry 2
 //	stream 3: 0x22 A, entry 3
-//	stream 4: 0x21 C, entry 4
-//	stream 5: 0x22 C, entry 5
-//	stream 6: no dictionary, entry 6
-func entryTestFile(t testing.TB) (f *fileBuilder, d [3]*Dict, posA, posC, posRefB int64, entries []indexEntry) {
+//	stream 4: 0x21 C, no entry
+//	stream 5: 0x22 C, entry 4
+//	stream 6: no dictionary, entry 5
+func entryTestFile(t testing.TB) (f *fileBuilder, d [3]*Dict, streams []IndexStream, starts, entries []indexEntry) {
 	rng := rand.New(rand.NewSource(4))
 	p := testDicts()
 	for i := range p {
 		d[i] = p[i].parse(t)
 	}
 	f = &fileBuilder{}
-	// blocks adds the blocks of dictionary n, 0 for none, with entries at the blocks with the indexes at, and an EOF chunk.
-	blocks := func(n int, at ...int) {
+	// stream adds a stream with the identifier id and the dictionary chunk dc, and the blocks of dictionary n,
+	// 0 for none, with entries at the blocks with the indexes at, and an EOF chunk.
+	stream := func(id, dc []byte, n int, at ...int) {
+		s := IndexStream{Position: f.stream(id, dc) - int64(len(id)), Identifier: id[4+len("MinLz"):]}
+		if dc != nil {
+			s.ID = binary.LittleEndian.Uint64(dc[4:])
+			if dc[0] == ChunkDict {
+				s.Size = int64(len(dc))
+			}
+		}
+		streams, starts = append(streams, s), append(starts, indexEntry{s.Position, int64(len(f.out))})
 		bs := plainBlocks(t)
 		if n > 0 {
 			bs = dictBlocks(t, rng, d[n-1])
@@ -782,48 +844,39 @@ func entryTestFile(t testing.TB) (f *fileBuilder, d [3]*Dict, posA, posC, posRef
 		for i, b := range bs {
 			c, u := f.block(b)
 			if slices.Contains(at, i) {
-				entries = append(entries, indexEntry{c, u, int64(n)})
+				entries = append(entries, indexEntry{c, u})
 			}
 		}
 		f.eof()
 	}
-	posA = f.stream(dictID, embed(p[0].bytes()))
-	blocks(1, 0, 6)
-	posRefB = f.stream(dictID, byID(d[1]))
-	blocks(2, 1)
-	f.stream(dictID, byID(d[0]))
-	blocks(1, 2)
-	posC = f.stream(dictID, embed(p[2].bytes()))
-	blocks(3, 0)
-	f.stream(dictID, byID(d[2]))
-	blocks(3, 3)
-	f.stream(plainID, nil)
-	blocks(0, 1)
-	return f, d, posA, posC, posRefB, entries
+	stream(dictID, embed(p[0].bytes()), 1, 0, 6)
+	stream(dictID, byID(d[1]), 2, 1)
+	stream(dictID, byID(d[0]), 1, 2)
+	stream(dictID, embed(p[2].bytes()), 3)
+	stream(dictID, byID(d[2]), 3, 3)
+	stream(plainID, nil, 0, 1)
+	return f, d, streams, starts, entries
 }
 
-// TestDecodeEntry decodes a file from the entries of its index, with the dictionary resolution of SPEC_DICT.md 3.4.
+// TestDecodeEntry decodes a file from the entries of its index, with the stream start and the dictionary resolution
+// of SPEC_DICT.md 3.4, and the checks of A.3.
 func TestDecodeEntry(t *testing.T) {
-	f, d, posA, posC, posRefB, entries := entryTestFile(t)
+	f, d, streams, starts, entries := entryTestFile(t)
 	if typ, _, _, _ := blockHeader(plainBlocks(t)[0].blk); typ != 0 || f.b[entries[1].c] != ChunkMinLZBlock {
 		t.Fatal("entry 1 is not at a block of type 0")
 	}
 	a, b, c := d[0], d[1], d[2]
 	names := map[string]*Dict{"A": a, "B": b, "C": c}
-	// check decodes the file from each entry of an index of type typ with the dictionaries dicts, with the application's
-	// dictionaries app. want holds the result of each entry: "" for the output from the entry to the end of the file,
-	// "missing X" for dictionary X missing, or else an error. A decoder that stops has the output up to there.
-	check := func(name string, typ byte, dicts []IndexDict, app []*Dict, want ...string) {
+	// check decodes the file from each of the entries of an index of type typ that lists the streams ss,
+	// with the application's dictionaries app. want holds the result of each entry: "" for the output from the entry
+	// to the end of the file, "missing X" for dictionary X missing, "wrong" for an error or wrong output,
+	// or else an error. A decoder that stops has the output up to there.
+	check := func(name string, typ byte, ss []IndexStream, entries []indexEntry, app []*Dict, want ...string) {
 		t.Helper()
-		file := slices.Concat(f.b, indexChunk(typ, entries, indexDicts(dicts, entries)))
+		file := slices.Concat(f.b, indexChunk(typ, int64(len(f.b)), entries, indexStreams(ss...)))
 		idx, err := LoadIndex(file[len(f.b):])
 		if err != nil {
-			t.Fatal(err)
-		}
-		if typ == ChunkIndexDict {
-			if err := ReadStreamDicts(bytes.NewReader(file), nil, []*Dict{b}); err != nil {
-				t.Fatalf("%s: %v", name, err)
-			}
+			t.Fatal(name, err)
 		}
 		for n, e := range entries {
 			got, err := idx.DecodeEntry(file, n, app)
@@ -834,6 +887,10 @@ func TestDecodeEntry(t *testing.T) {
 				if err != nil || !bytes.Equal(got, rest) {
 					t.Errorf("%s, entry %d: %d bytes, %v", name, n, len(got), err)
 				}
+			case w == "wrong":
+				if err == nil && bytes.Equal(got, rest) {
+					t.Errorf("%s, entry %d: the output", name, n)
+				}
 			case strings.HasPrefix(w, "missing "):
 				if !errors.As(err, &missing) || missing.ID != names[w[8:]].ID() || !bytes.HasPrefix(rest, got) {
 					t.Errorf("%s, entry %d: %v, want %s", name, n, err, w)
@@ -843,34 +900,61 @@ func TestDecodeEntry(t *testing.T) {
 			}
 		}
 	}
-	all := []IndexDict{{a.ID(), posA}, {b.ID(), 0}, {c.ID(), posC}}
-	check("A and C at their positions", ChunkIndexDict, all, []*Dict{b}, "", "", "", "", "", "", "")
-	// After the entry, 0x22 chunks resolve to the 0x21 chunks read since, then to positions, then to the application.
-	noC := []IndexDict{{a.ID(), posA}, {b.ID(), 0}, {c.ID(), 0}}
-	check("C without a position", ChunkIndexDict, noC, []*Dict{b}, "", "", "", "", "missing C", "missing C", "")
-	check("C from the application", ChunkIndexDict, noC, []*Dict{b, c}, "", "", "", "", "", "", "")
-	noA := []IndexDict{{a.ID(), 0}, {b.ID(), 0}, {c.ID(), posC}}
-	check("A without a position", ChunkIndexDict, noA, []*Dict{b}, "missing A", "missing A", "missing A", "missing A", "", "", "")
-	check("B missing", ChunkIndexDict, all, nil, "missing B", "missing B", "missing B", "", "", "", "")
-	// A position must hold a 0x21 chunk of the dictionary (A.3).
-	check("position of a block", ChunkIndexDict, []IndexDict{{a.ID(), entries[0].c}, {b.ID(), 0}, {c.ID(), posC}}, []*Dict{a, b},
-		"not a dictionary chunk", "not a dictionary chunk", "not a dictionary chunk", "not a dictionary chunk", "", "", "")
-	check("position of another dictionary", ChunkIndexDict, []IndexDict{{a.ID(), posC}, {b.ID(), 0}, {c.ID(), posC}}, []*Dict{a, b},
-		"holds dictionary", "holds dictionary", "holds dictionary", "holds dictionary", "", "", "")
-	check("position past the end", ChunkIndexDict, []IndexDict{{a.ID(), 1 << 40}, {b.ID(), 0}, {c.ID(), posC}}, []*Dict{a, b},
-		"no chunk at offset", "no chunk at offset", "no chunk at offset", "no chunk at offset", "", "", "")
-	// From an entry of a 0x40 index, there is no dictionary until the next identifier.
-	const noDict = "in a stream without a dictionary"
-	check("0x40", ChunkIndex, nil, []*Dict{a, b, c}, noDict, "", noDict, noDict, noDict, noDict, "")
-
-	// An entry at a dictionary chunk.
-	at := []indexEntry{{posRefB, 0, 2}}
-	file := slices.Concat(f.b, indexChunk(ChunkIndexDict, at, indexDicts(all, at)))
-	idx, err := LoadIndex(file[len(f.b):])
-	if err != nil {
+	if err := ReadStreamDicts(bytes.NewReader(f.b), nil, []*Dict{b}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := idx.DecodeEntry(file, 0, []*Dict{b}); err == nil || !strings.Contains(err.Error(), "not directly after an identifier") {
+	// without returns the streams without stream k, and change returns them with stream k changed by fn.
+	without := func(k int) []IndexStream { return slices.Delete(slices.Clone(streams), k, k+1) }
+	change := func(k int, fn func(*IndexStream)) []IndexStream {
+		s := slices.Clone(streams)
+		fn(&s[k])
+		return s
+	}
+	check("all streams", ChunkIndexDict, streams, entries, []*Dict{b}, "", "", "", "", "", "")
+	// The streams of the entries only: stream 3 and 5 name A and C by ID, and the 0x21 chunk of A is listed.
+	check("the streams of the entries", ChunkIndexDict, without(3), entries, []*Dict{b}, "", "", "", "", "missing C", "")
+	check("C from the application", ChunkIndexDict, without(3), entries, []*Dict{b, c}, "", "", "", "", "", "")
+	check("B missing", ChunkIndexDict, streams, entries, nil, "missing B", "missing B", "missing B", "", "", "")
+	// A listed stream must have its identifier and dictionary chunk at its position (A.3).
+	check("another ID", ChunkIndexDict, change(0, func(s *IndexStream) { s.ID = 7 }), entries, []*Dict{b},
+		"with the ID", "with the ID", "missing A", "missing A", "", "")
+	check("another size", ChunkIndexDict, change(0, func(s *IndexStream) { s.Size-- }), entries, []*Dict{b},
+		"no 0x21 chunk", "no 0x21 chunk", "no 0x21 chunk", "no 0x21 chunk", "", "")
+	check("a 0x22 chunk listed as 0x21", ChunkIndexDict, change(1, func(s *IndexStream) { s.Size = 14 }), entries, []*Dict{b},
+		"dictionary chunk at", "dictionary chunk at", "no 0x21 chunk", "", "", "")
+	check("another identifier", ChunkIndexDict, change(1, func(s *IndexStream) { s.Identifier = []byte{6 | 0x10 | 0x40 | 0x80, 1} }), entries, []*Dict{b},
+		"stream identifier at", "stream identifier at", "no stream identifier", "", "", "")
+	check("another position", ChunkIndexDict, change(3, func(s *IndexStream) { s.Position++ }), entries, []*Dict{b},
+		"", "", "", "", "listed stream 3", "")
+	// Decoders that read on into a listed stream check its dictionary chunk too.
+	check("another ID, read on", ChunkIndexDict, change(3, func(s *IndexStream) { s.ID = 7 }), entries, []*Dict{b},
+		"dictionary chunk at", "dictionary chunk at", "dictionary chunk at", "dictionary chunk at", "missing C", "")
+	// A listed stream whose identifier or 0x22 chunk in the file is another chunk with the same data.
+	for _, at := range []int64{starts[1].c, starts[1].c + int64(len(dictID))} {
+		file := slices.Concat(f.b, indexChunk(ChunkIndexDict, int64(len(f.b)), entries, indexStreams(streams...)))
+		file[at] = ChunkPadding
+		idx, err := LoadIndex(file[len(f.b):])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := idx.DecodeEntry(file, 2, []*Dict{b}); err == nil || !strings.Contains(err.Error(), "listed stream 1") {
+			t.Errorf("chunk type at %d: %v", at, err)
+		}
+	}
+	// A decoder that reads the identifier of a stream with an entry that the index leaves out reports it (A.3).
+	// Decoders that start in the stream use the stream before.
+	check("the stream of an entry left out", ChunkIndexDict, without(1), entries, []*Dict{b},
+		"the index doesn't list", "the index doesn't list", "wrong", "", "", "")
+	// Entries at stream identifiers decode from there, and the size of the stream is known.
+	check("entries at identifiers", ChunkIndexDict, streams, starts, nil, "missing B", "missing B", "", "", "", "")
+	check("entries at identifiers, and the dictionaries", ChunkIndexDict, streams, starts, []*Dict{b, c}, "", "", "", "", "", "")
+	// From an entry of a 0x40 index, there is no dictionary until the next identifier.
+	const noDict = "in a stream without a dictionary"
+	check("0x40", ChunkIndex, nil, entries, []*Dict{a, b, c}, noDict, "", noDict, noDict, noDict, "")
+
+	// An entry at a dictionary chunk is in the identifier and the dictionary chunk of its stream.
+	at := []indexEntry{{starts[1].c + int64(len(dictID)), starts[1].u}}
+	if _, err := LoadIndex(indexChunk(ChunkIndexDict, -1, at, indexStreams(streams...))); err == nil || !strings.Contains(err.Error(), "inside the identifier") {
 		t.Errorf("entry at a dictionary chunk: %v", err)
 	}
 }
@@ -878,9 +962,9 @@ func TestDecodeEntry(t *testing.T) {
 // FuzzDecodeStream reads streams from their start, from the entries of their indexes, and through sidecars.
 // It must not panic.
 func FuzzDecodeStream(f *testing.F) {
-	file, d, posA, posC, _, entries := entryTestFile(f)
-	dicts := []IndexDict{{d[0].ID(), posA}, {d[1].ID(), 0}, {d[2].ID(), posC}}
-	f.Add(slices.Concat(file.b, indexChunk(ChunkIndexDict, entries, indexDicts(dicts, entries))), []byte{})
+	file, d, streams, starts, entries := entryTestFile(f)
+	f.Add(slices.Concat(file.b, indexChunk(ChunkIndexDict, int64(len(file.b)), entries, indexStreams(streams...))), []byte{})
+	f.Add(slices.Concat(file.b, indexChunk(ChunkIndexDict, -1, starts[1:], indexStreams(streams[1:]...))), []byte{})
 	main, side, _, app := sidecarTestFiles(f)
 	f.Add(main, side)
 	p := testDicts()
