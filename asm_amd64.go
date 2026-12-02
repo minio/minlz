@@ -685,3 +685,33 @@ func encodeBetterBlockSIMDDictBAsm4K(st *simdStreams, src []byte, tab *[10240]ui
 //
 //go:noescape
 func encodeBetterBlockSIMDDictBAsm1K(st *simdStreams, src []byte, tab *[4608]uint32, maxOff4 int, maxOff5 int, dt []uint32, dts []uint32) int
+
+// encodeBlockSIMDPhrasesAsm parses src into st until it returns to Go, see parseAsm.
+//
+//go:noescape
+func encodeBlockSIMDPhrasesAsm(st *simdStreams, src []byte, tab *[131072]byte, pb []uint64, book []byte) int
+
+// encodeBetterBlockSIMDPhrasesAsm parses src into st until it returns to Go, see parseAsm.
+//
+//go:noescape
+func encodeBetterBlockSIMDPhrasesAsm(st *simdStreams, src []byte, tab *[589824]byte, maxOff4 int, maxOff5 int, pb []uint64, book []byte) int
+
+// encodeBetterBlockSIMDDictBPhrasesAsm64K parses src into st until it returns to Go, see parseAsm.
+//
+//go:noescape
+func encodeBetterBlockSIMDDictBPhrasesAsm64K(st *simdStreams, src []byte, tab *[73728]uint32, maxOff4 int, maxOff5 int, dt []uint32, dts []uint32, pb []uint64, book []byte) int
+
+// encodeBetterBlockSIMDDictBPhrasesAsm16K parses src into st until it returns to Go, see parseAsm.
+//
+//go:noescape
+func encodeBetterBlockSIMDDictBPhrasesAsm16K(st *simdStreams, src []byte, tab *[36864]uint32, maxOff4 int, maxOff5 int, dt []uint32, dts []uint32, pb []uint64, book []byte) int
+
+// encodeBetterBlockSIMDDictBPhrasesAsm4K parses src into st until it returns to Go, see parseAsm.
+//
+//go:noescape
+func encodeBetterBlockSIMDDictBPhrasesAsm4K(st *simdStreams, src []byte, tab *[10240]uint32, maxOff4 int, maxOff5 int, dt []uint32, dts []uint32, pb []uint64, book []byte) int
+
+// encodeBetterBlockSIMDDictBPhrasesAsm1K parses src into st until it returns to Go, see parseAsm.
+//
+//go:noescape
+func encodeBetterBlockSIMDDictBPhrasesAsm1K(st *simdStreams, src []byte, tab *[4608]uint32, maxOff4 int, maxOff5 int, dt []uint32, dts []uint32, pb []uint64, book []byte) int

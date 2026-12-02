@@ -85,8 +85,12 @@ type simdStreams struct {
 	raw           [simdRawSize + 3]byte // room for a 4 byte store at any index below simdRawSize
 
 	// An assembly parser resumes at asmSite. It leaves operations to Go as the literals src[pos:asmBase],
-	// then a match of asmLen bytes at offset asmOff, or at the repeat offset.
+	// then a match of asmLen bytes at offset asmOff, or at the repeat offset, or entry asmOff of asmLen bytes.
 	asmSite, asmBase, asmLen, asmOff int
+	// gate is that of the assembly parsers that take entries of the phrase book, kept while they return to Go.
+	// ents counts the entries of the block, which make it of type 4.
+	gate phraseGate
+	ents int
 }
 
 // simdEncoder builds SIMD blocks. Parsers emit operations, which are coded a chunk at a time,
@@ -123,10 +127,8 @@ type simdEncoder struct {
 	// and the block, at e.pos when it starts, follows it (SPEC_DICT.md 2.1).
 	dict *Dict
 	// chains or buckets is the index of the phrase book of dict that the parser takes entries from, or nil.
-	// A block with entries is of type 4, and ents counts them.
 	chains  *phraseChains
 	buckets *phraseBuckets
-	ents    int
 	// tokTabs has the offsets in chunkRecs of the token tables that the block set while it had no entries,
 	// shifted left by one, with bit 0 set for class lengths. They have the form of blocks without entries,
 	// which the first chunk with entries expands (see endChunk).
@@ -309,7 +311,7 @@ func (e *simdEncoder) parse(src []byte, level int) {
 		e.reset(src, delta, n>>5)
 		switch {
 		case e.buckets != nil:
-			e.parsePhrases(src, level, simdAsmBlock)
+			e.parsePhrases(src, level, simdAsmBlock, asm)
 		case e.pos > 0:
 			e.parseDict(src, level, simdAsmBlock, asm)
 		case asm && len(src) <= 64<<10:
@@ -325,7 +327,7 @@ func (e *simdEncoder) parse(src []byte, level int) {
 		e.reset(src, delta, n>>5)
 		switch {
 		case e.buckets != nil:
-			e.parsePhrases(src, level, simdAsmBetter)
+			e.parsePhrases(src, level, simdAsmBetter, asm)
 		case e.pos > 0:
 			e.parseDict(src, level, simdAsmBetter, asm)
 		case asm && len(src) <= 64<<10:

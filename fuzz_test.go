@@ -787,8 +787,8 @@ func FuzzDecodeMinLZDict(f *testing.F) {
 }
 
 // FuzzEncodeDictPhrases encodes blocks with dictionaries that have a phrase book, at every level with any table setup
-// and probes, and decodes them. The entries are book cut at its zero bytes. The assembly encoders of setup B
-// must encode as the Go ones.
+// and probes, and decodes them. The entries are book cut at its zero bytes. The assembly encoders of setup B,
+// and the assembly SIMD parsers, must encode as the Go ones.
 func FuzzEncodeDictPhrases(f *testing.F) {
 	content := testDictRecords(1, 4<<10)
 	book := []byte(strings.Join(testDictRecordEntries(), "\x00"))
@@ -813,6 +813,22 @@ func FuzzEncodeDictPhrases(f *testing.F) {
 	}
 	f.Add(content[:100], bytes.Join(ents, []byte{0}), noLits, 0, uint8(0), uint8(0))
 	f.Add([]byte{}, bytes.Join(ents, []byte{0}), lits, 0, uint8(0), uint8(0))
+	// The assembly parsers of Fastest and Balanced, which take entries with the default probes: entries after more
+	// literals than simdMaxLong, and the last within simdMaxLen bytes of the end, which they leave to Go,
+	// after content that holds them too, or without content, and blocks of records with setups C and F.
+	far, end := slices.Clone(noLits[:100]), []byte("the end of it")
+	for i := range 40 {
+		for range 280 + i%20 {
+			far = append(far, 'A'+byte(rng.Intn(26)))
+		}
+		far = append(far, ents[i]...)
+	}
+	far = append(far, end...)
+	farBook := bytes.Join(append(ents[:50:50], end), []byte{0})
+	f.Add(bytes.Join(ents[:50], []byte(" ")), farBook, far, 100, uint8(0), uint8(probeSearch|probeMatch))
+	f.Add([]byte{}, farBook, far, 0, uint8(dictSetupA), uint8(probeSearch|probeMatch))
+	f.Add(content, book, testDictRecords(6, 20<<10), 2000, uint8(dictSetupC), uint8(probeSearch|probeMatch))
+	f.Add(content, book, testDictRecords(7, 30<<10), 100, uint8(dictSetupF), uint8(probeSearch|probeMatch))
 
 	const maxSize = 64 << 10
 	dstG := fuzzGuard(f, MaxEncodedLen(maxSize))
@@ -846,6 +862,7 @@ func FuzzEncodeDictPhrases(f *testing.F) {
 				t.Fatal(err)
 			}
 			testPhraseCheck(t, d, src, b, level)
+			testDictAsmSame(t, d, src, b, level)
 			if level == LevelFastest || level == LevelBalanced {
 				if g, a, ge, ae := testDictB5Blocks(d, src, level); ge != ae || !bytes.Equal(g, a) {
 					t.Fatalf("level %d: %d bytes with the Go encoder of setup B, %d with the assembly encoder", level, len(g), len(a))
