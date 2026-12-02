@@ -424,18 +424,8 @@ func (d *Dict) encodeMinLZ(dst, src []byte, level int) ([]byte, error) {
 	if s0 == 0 && !phrases || n < minNonLiteralBlockSize {
 		return Encode(dst, src, level)
 	}
-	e := d.encoder()
-	b, _ := e.bufs.Get().(*dictBuf)
-	if b == nil {
-		b = new(dictBuf)
-	}
-	defer e.bufs.Put(b)
-	// The block follows the content, which is copied once per buffer. F reads up to 8 bytes past the block.
-	if cap(b.buf) < s0+n+8 {
-		b.buf = append(make([]byte, 0, s0+n+dictPad), d.content...)
-	}
-	buf := b.buf[:s0+n]
-	copy(buf[s0:], src)
+	b, buf := d.blockBuf(src)
+	defer d.enc.bufs.Put(b)
 	small := n < dictSmallBlock && cap(dst) < n+5
 	out := dst
 	switch {
@@ -481,10 +471,26 @@ func (d *Dict) encodeMinLZ(dst, src []byte, level int) ([]byte, error) {
 	return out[:h+m], nil
 }
 
-// dictBuf is a buffer of encodeMinLZ: the content and a block, and room to encode a small block.
+// dictBuf is a buffer of the encoders: the content and a block, and room to encode a small block.
 type dictBuf struct {
 	buf []byte
 	out [dictSmallBlock + 5]byte
+}
+
+// blockBuf returns a buffer from the pool of d, which the caller returns, and in it the content followed by src.
+func (d *Dict) blockBuf(src []byte) (*dictBuf, []byte) {
+	s0, n := len(d.content), len(src)
+	b, _ := d.encoder().bufs.Get().(*dictBuf)
+	if b == nil {
+		b = new(dictBuf)
+	}
+	// The content is copied once per buffer. F reads up to 8 bytes past the block.
+	if cap(b.buf) < s0+n+8 {
+		b.buf = append(make([]byte, 0, s0+n+dictPad), d.content...)
+	}
+	buf := b.buf[:s0+n]
+	copy(buf[s0:], src)
+	return b, buf
 }
 
 // Setups of the hash tables of a block with a dictionary: how they come to hold the content.
@@ -493,7 +499,7 @@ const (
 	// dictSetupC inserts the content into cleared tables for each block.
 	dictSetupC
 	// dictSetupA copies master tables, which the dictionary builds at first use.
-	// LevelUltra copies the tree of the content, also with dictSetupF, which can't restore a tree.
+	// The Ultra levels copy the tree of the content, also with dictSetupF, which can't restore a tree.
 	dictSetupA
 	// dictSetupF keeps tables in the state of the masters: after a block, it restores the slots
 	// of the positions the block could have written, or copies the masters when that is cheaper.
@@ -508,12 +514,12 @@ func dictSetupFor(level, n int) int {
 	switch {
 	case dictSetup != dictSetupDefault:
 		return dictSetup
-	case level == LevelSmallest && n <= bestRehashMax:
+	case level != LevelSmallest && level != LevelSmallestSIMD:
+		return dictSetupA
+	case n <= bestRehashMax:
 		return dictSetupF
-	case level == LevelSmallest:
-		return dictSetupC
 	}
-	return dictSetupA
+	return dictSetupC
 }
 
 // dictTail is the number of positions at the end of the content whose hashes read bytes of the block.
@@ -645,6 +651,7 @@ const (
 
 // The size classes of the encoders, which have masters of their own.
 // The assembly encoders have 7 classes each, for blocks of up to 8MB, 2MB, 512K, 64K, 16K, 4K and 1K.
+// The SIMD parsers have the tables of the MinLZ encoders, but for 64K: 3 classes in Go, and 3 in assembly.
 const (
 	dictFastGo64K = iota
 	dictFastGo
@@ -656,10 +663,18 @@ const (
 	dictFastAsm
 	dictBlockAsm   = dictFastAsm + 7
 	dictBetterAsm  = dictBlockAsm + 7
-	dictClassCount = dictBetterAsm + 7
+	dictSIMDGo64K  = dictBetterAsm + 7
+	dictSIMDAsm64K = dictSIMDGo64K + 3
+	dictClassCount = dictSIMDAsm64K + 3
 )
 
-// dictClasses has the tables of the encoders in encode_l0.go to encode_l3.go and _generate/gen.go.
+// dictSIMDClasses has the classes of the SIMD parsers of parseAsm, in Go and in assembly.
+var dictSIMDClasses = [2][6]int{
+	{dictFastGo, dictBlockGo, dictBetterGo, dictSIMDGo64K, dictSIMDGo64K + 1, dictSIMDGo64K + 2},
+	{dictFastAsm + 1, dictBlockAsm, dictBetterAsm, dictSIMDAsm64K, dictSIMDAsm64K + 1, dictSIMDAsm64K + 2},
+}
+
+// dictClasses has the tables of the encoders in encode_l0.go to encode_l3.go, _generate/gen.go and gen-simd-enc.go.
 var dictClasses = func() (cs [dictClassCount]dictClass) {
 	set := func(i int, kind uint8, tabs ...uint8) {
 		c := &cs[i]
@@ -690,6 +705,12 @@ var dictClasses = func() (cs [dictClassCount]dictClass) {
 		set(dictBlockAsm+i, kind, [...]uint8{15, 15, 14, 13, 12, 10, 9}[i], [...]uint8{6, 6, 6, 6, 5, 4, 4}[i])
 		set(dictBetterAsm+i, kind, [...]uint8{17, 17, 16, 15, 14, 12, 11}[i], [...]uint8{7, 7, 7, 6, 6, 6, 6}[i],
 			[...]uint8{14, 14, 13, 12, 11, 10, 8}[i], 4)
+	}
+	for i, c := range []int{dictSIMDGo64K, dictSIMDAsm64K} {
+		kind := [...]uint8{dictU16, dictB16}[i]
+		set(c, kind, 13, 8)
+		set(c+1, kind, 14, 6)
+		set(c+2, kind, 16, 7, 13, 4)
 	}
 	return cs
 }()

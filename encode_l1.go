@@ -303,20 +303,19 @@ emitRemainder:
 }
 
 // encodeBlockGo parses src like the function encodeBlockGo, without its size and offset limits.
-func (e *simdEncoder) encodeBlockGo(src []byte) {
+// A block after the content of a dictionary starts at e.pos, and table holds the content; nil takes a zeroed table.
+func (e *simdEncoder) encodeBlockGo(src []byte, table *[1 << 15]uint32) {
 	const (
 		tableBits    = 15
 		maxTableSize = 1 << tableBits
 		skipLog      = 6
 	)
-	table := u32Tables15.get()
-	defer u32Tables15.Put(table)
-	sLimit := len(src) - inputMargin
-	// A block after the content of a dictionary starts at e.pos, with the content in the table.
-	nextEmit, s, repeat := e.pos, max(e.pos, 1), e.rep
-	for i := range e.pos {
-		table[hash6(load64(src, i), tableBits)] = uint32(i)
+	if table == nil {
+		table = u32Tables15.get()
+		defer u32Tables15.Put(table)
 	}
+	sLimit := len(src) - inputMargin
+	nextEmit, s, repeat := e.pos, max(e.pos, 1), e.rep
 	cv := load64(src, s)
 	for {
 		candidate := 0
@@ -461,19 +460,18 @@ emitRemainder:
 }
 
 // encodeBlockGo64K is encodeBlockGo for blocks of at most 64 KB, with fewer and 16 bit table entries.
-func (e *simdEncoder) encodeBlockGo64K(src []byte) {
+func (e *simdEncoder) encodeBlockGo64K(src []byte, table *[1 << 14]uint16) {
 	const (
 		tableBits    = 14
 		maxTableSize = 1 << tableBits
 		skipLog      = 6
 	)
-	table := u16Tables14.get()
-	defer u16Tables14.Put(table)
+	if table == nil {
+		table = u16Tables14.get()
+		defer u16Tables14.Put(table)
+	}
 	sLimit := len(src) - inputMargin
 	nextEmit, s, repeat := e.pos, max(e.pos, 1), e.rep
-	for i := range e.pos {
-		table[hash6(load64(src, i), tableBits)] = uint16(i)
-	}
 	cv := load64(src, s)
 	for {
 		candidate := 0
