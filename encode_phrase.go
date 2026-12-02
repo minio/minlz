@@ -96,6 +96,21 @@ func newPhraseChains(p *dictPhrases) *phraseChains {
 	return c
 }
 
+// longest returns the number and length of the longest entry at src[p:], of the lowest number of its length,
+// or a length of 0. src has 8 bytes to read at p.
+func (c *phraseChains) longest(src []byte, p int) (idx, n int) {
+	first := load32(src, p)
+	for i, k := c.head[hash4(uint64(first), c.bits)], 0; i != 0 && k < phraseChainMax; k++ {
+		l := c.link[i-1]
+		idx, n := int(i-1), int(l>>48)
+		i = uint16(l >> 32)
+		if uint32(l) == first && p+n <= len(src) && phraseEq(src, p, c.buf, int(c.dir[idx]&(1<<24-1)), n) {
+			return idx, n
+		}
+	}
+	return 0, 0
+}
+
 // phraseBuckets is the index of the fast levels (P1): a bucket of one cache line for each hash of 4 bytes,
 // with the first entries that hash there by number, so the most used.
 type phraseBuckets struct {

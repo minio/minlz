@@ -902,6 +902,35 @@ func (e *simdEncoder) encodeBlockBest(src []byte, lTable *[1 << bestLTableBits]u
 			cv = load64(src, nextS)
 			s = nextS
 		}
+		if ph != nil && best.ent == 0 && !best.rep {
+			// The score favors one long match over entries that cover its bytes in more operations that cost less.
+			// Take the first of those entries if they do: bytes past the match gain, and bytes short of it cost literals.
+			end, p, cost, first, firstLen := best.s+best.length, best.s, 0, -1, 0
+			for p < end && p < sLimit {
+				idx, n := ph.longest(src, p)
+				if n == 0 {
+					break
+				}
+				if first < 0 {
+					first, firstLen = idx, n
+				}
+				cost += tokenBits + 16*(bits.Len(uint(idx+1))-1)
+				p += n
+			}
+			if first >= 0 {
+				cost -= litBits * (p - end)
+				if p < end {
+					cost += llBits
+				}
+				mCost := tokenBits + symbolBits + 16*max(bits.Len(uint(best.s-best.offset))-4, 0)
+				if best.length > simdMaxLen {
+					mCost += escapeBits
+				}
+				if cost < mCost {
+					best.offset, best.length, best.ent = best.s, firstLen, first+1
+				}
+			}
+		}
 		startIdx := s + 1
 		s = best.s
 		base := s
