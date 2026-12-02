@@ -23,6 +23,8 @@ import (
 	"io"
 	"math"
 	"runtime"
+	"slices"
+	"sort"
 	"sync"
 
 	"github.com/klauspost/compress/s2"
@@ -208,8 +210,43 @@ type Reader struct {
 	dicts       []*Dict
 	resolver    func(id uint64) (*Dict, error)
 	maxDictSize int
-	// indexDict, after an index jump, returns the dictionary of the index with an ID, or nil.
-	indexDict func(id uint64) (*Dict, error)
+
+	// ix reads the file for starts at entries of index, after ReadSeeker and Index.NewReader, or is nil.
+	ix *indexReads
+	// listed is set after a start at an entry of an index that lists streams, until the next start:
+	// the reader then checks the streams it reads against the list, and resolves 0x22 chunks with it (SPEC_DICT.md 3.4).
+	// listedAt is the listed stream whose identifier the reader read last, until its dictionary chunk.
+	listed   bool
+	listedAt *StreamInfo
+}
+
+// indexReads reads the parts of a file that starts at index entries need besides the stream, and keeps them.
+type indexReads struct {
+	// src reads the file at compressed offsets. The reader reads the stream from it.
+	src io.ReadSeeker
+	// checked has the listed streams whose identifier and dictionary chunk were read and checked.
+	checked []bool
+	// loaded has dictionaries read from the file.
+	loaded dictList
+	// embeds has the first listed stream with a 0x21 chunk of each dictionary, once needed.
+	embeds map[uint64]int
+}
+
+// readAt reads len(b) bytes at compressed offset off, and leaves src where it was.
+func (x *indexReads) readAt(b []byte, off int64) (err error) {
+	pos, err := x.src.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if _, err2 := x.src.Seek(pos, io.SeekStart); err == nil {
+			err = err2
+		}
+	}()
+	if _, err := x.src.Seek(off, io.SeekStart); err != nil {
+		return err
+	}
+	return readFullCorrupt(x.src, b)
 }
 
 // decBuf is a buffer that blocks decode to. It starts with the content of d, unless d is nil.
@@ -307,7 +344,8 @@ func (r *Reader) Reset(reader io.Reader) {
 	r.snappyFrame = false
 	r.maxBlock = r.maxBlockOrg
 	r.maxBufSize = MaxEncodedLen(r.maxBlock) + checksumSize
-	r.dict, r.wantDict, r.list, r.indexDict = nil, false, dictList{}, nil
+	r.dict, r.wantDict, r.list = nil, false, dictList{}
+	r.ix, r.listed, r.listedAt = nil, false, nil
 }
 
 func (r *Reader) readFull(p []byte, allowEOF bool) (ok bool) {
@@ -1246,6 +1284,11 @@ func (r *Reader) readStreamID(n int) bool {
 	r.streamStart, r.jumpBlock = r.blockStart, 0
 	r.dict = nil
 	body := r.tmp[:n]
+	if r.listed {
+		if r.err = r.checkStreamID(body); r.err != nil {
+			return false
+		}
+	}
 	if string(body[:len(magicBody)]) == magicBody {
 		return r.minLzHeader(body)
 	}
@@ -1303,14 +1346,32 @@ func (r *Reader) dictChunk(typ byte) bool {
 }
 
 // readDict reads a dictionary chunk of type typ and n bytes, whose dictionary is the one of the stream.
+// The chunk of a listed stream must be the listed one (SPEC_DICT.md A.3).
 func (r *Reader) readDict(typ byte, n int) bool {
 	r.wantDict = false
+	at := r.listedAt
+	r.listedAt = nil
+	size := 0
 	if typ == chunkTypeDict {
-		r.dict, r.err = r.embeddedDict(n)
-	} else if n != dictIDSize {
+		size = chunkHeaderSize + n
+	}
+	switch {
+	case at != nil && at.DictSize != size:
 		r.err = ErrCorrupt
-	} else if r.readFull(r.tmp[:dictIDSize], false) {
-		r.dict, r.err = r.findDict(binary.LittleEndian.Uint64(r.tmp[:]))
+	case typ == chunkTypeDict:
+		r.dict, r.err = r.embeddedDict(n)
+	case n != dictIDSize:
+		r.err = ErrCorrupt
+	case r.readFull(r.tmp[:dictIDSize], false):
+		id := binary.LittleEndian.Uint64(r.tmp[:])
+		if at != nil && id != at.DictID {
+			r.err = ErrCorrupt
+			break
+		}
+		r.dict, r.err = r.findDict(id)
+	}
+	if r.err == nil && at != nil && r.dict.ID() != at.DictID {
+		r.err = ErrCorrupt
 	}
 	return r.err == nil
 }
@@ -1327,38 +1388,48 @@ func (r *Reader) embeddedDict(n int) (*Dict, error) {
 	if !r.readFull(b, false) {
 		return nil, r.err
 	}
-	// The same bytes are the same dictionary, so the decode buffers keep its content.
-	id := binary.LittleEndian.Uint64(b)
-	d := r.list.find(id)
-	if d == nil || !bytes.Equal(d.Bytes(), b) {
-		d = nil
-		for _, a := range r.dicts {
-			if a.ID() == id && bytes.Equal(a.Bytes(), b) {
-				d = a
-			}
-		}
-	}
-	if d == nil {
-		var err error
-		if d, err = parseDict(b); err != nil {
-			return nil, fmt.Errorf("%w: invalid dictionary", err)
-		}
+	d, err := r.dictOf(b)
+	if err != nil {
+		return nil, err
 	}
 	r.list.use(d)
 	return d, nil
 }
 
-// findDict returns the dictionary with ID id of a 0x22 chunk: from the list, then the index after an index jump,
-// then the caller's.
+// dictOf returns the dictionary stored as b: one the reader has with the same bytes, or else b parsed, which it keeps.
+func (r *Reader) dictOf(b []byte) (*Dict, error) {
+	// The same bytes are the same dictionary, so the decode buffers keep its content.
+	id := binary.LittleEndian.Uint64(b)
+	same := func(d *Dict) bool { return d != nil && d.ID() == id && bytes.Equal(d.Bytes(), b) }
+	if d := r.list.find(id); same(d) {
+		return d, nil
+	}
+	if r.ix != nil {
+		if d := r.ix.loaded.find(id); same(d) {
+			return d, nil
+		}
+	}
+	for _, d := range r.dicts {
+		if same(d) {
+			return d, nil
+		}
+	}
+	d, err := parseDict(b)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid dictionary", err)
+	}
+	return d, nil
+}
+
+// findDict returns the dictionary with ID id of a 0x22 chunk: from the list, then after a start at an entry of
+// an index that lists streams from the file, then the caller's.
 func (r *Reader) findDict(id uint64) (*Dict, error) {
 	if d := r.list.find(id); d != nil {
 		r.list.use(d)
 		return d, nil
 	}
-	if r.indexDict != nil {
-		if d, err := r.indexDict(id); d != nil || err != nil {
-			return d, err
-		}
+	if r.listed {
+		return r.indexDict(id)
 	}
 	return r.callerDict(id)
 }
@@ -1787,10 +1858,7 @@ func (r *Reader) Skip(n int64) error {
 // See Reader.ReadSeeker
 type ReadSeeker struct {
 	*Reader
-	seek     io.Seeker
 	readAtMu sync.Mutex
-	// loaded has the dictionaries read at the positions the index gives.
-	loaded dictList
 }
 
 // ReadSeeker will return an io.ReadSeeker and io.ReaderAt
@@ -1798,10 +1866,14 @@ type ReadSeeker struct {
 // The original input must support the io.Seeker interface.
 // A custom index can be specified which will be used if supplied.
 // When using a custom index, it will not be read from the input stream.
-// After a seek through the index, SIMD chunks and blocks up to ReaderMaxBlockSize are accepted
+// Compressed offset 0 of the index is at offset 0 of the input.
+// A seek through an index that lists streams, as indexes of streams with dictionaries do, reads and checks
+// the identifier and the dictionary chunk of the stream it seeks into first, see Index.NewReader.
+// The ReadSeeker keeps the dictionaries it read for later seeks.
+// If neither the stream, the index nor ReaderDicts or ReaderDictResolver has the dictionary of the stream,
+// the seek returns a DictMissingError, and the reader stays where it was.
+// After a seek through other indexes, SIMD chunks and blocks up to ReaderMaxBlockSize are accepted
 // until a stream identifier is read, and the size in the next EOF chunk is only checked against a range.
-// A seek into a stream with a dictionary takes it from the stream, or else from ReaderDicts or ReaderDictResolver.
-// If neither has it, the seek returns a DictMissingError, and the reader stays where it was.
 // The ReadAt position will affect regular reads and the current position of Seek.
 // So using Read after ReadAt will continue from where the ReadAt stopped.
 // No functions should be used concurrently.
@@ -1810,9 +1882,8 @@ type ReadSeeker struct {
 func (r *Reader) ReadSeeker(index []byte) (rrs *ReadSeeker, err error) {
 	// Read index if provided.
 	if len(index) != 0 {
-		if r.index == nil {
-			r.index = &Index{}
-		}
+		// A new Index, as r.index may be the caller's (Index.NewReader).
+		r.index = &Index{}
 		if _, err := r.index.Load(index); err != nil {
 			return nil, ErrCantSeek{Reason: "loading index returned: " + err.Error()}
 		}
@@ -1823,10 +1894,11 @@ func (r *Reader) ReadSeeker(index []byte) (rrs *ReadSeeker, err error) {
 	if !ok {
 		return nil, ErrCantSeek{Reason: "input stream isn't seekable"}
 	}
+	r.ix = &indexReads{src: rs}
 
 	if r.index != nil {
 		// Seekable and index, ok...
-		return &ReadSeeker{Reader: r, seek: rs}, nil
+		return &ReadSeeker{Reader: r}, nil
 	}
 
 	// Load from stream.
@@ -1854,7 +1926,7 @@ func (r *Reader) ReadSeeker(index []byte) (rrs *ReadSeeker, err error) {
 		return nil, ErrCantSeek{Reason: "reading index returned: " + err.Error()}
 	}
 
-	return &ReadSeeker{Reader: r, seek: rs}, nil
+	return &ReadSeeker{Reader: r}, nil
 }
 
 // Seek allows seeking in compressed data.
@@ -1889,28 +1961,6 @@ func (r *ReadSeeker) Seek(offset int64, whence int) (int64, error) {
 		return 0, errors.New("seek before start of file")
 	}
 
-	if !r.readHeader {
-		// Read the stream identifier at the start, for the block size of the buffers after a jump.
-		// Seek to start, since we may be at EOF. What follows it isn't read: a dictionary or block there
-		// that can't be decoded must not stop seeks into other streams.
-		_, r.err = r.seek.Seek(0, io.SeekStart)
-		if r.err != nil {
-			return 0, r.err
-		}
-		r.blockStart, r.i, r.j = 0, 0, 0
-		if !r.readFull(r.tmp[:4], true) {
-			return 0, r.err
-		}
-		if r.tmp[0] == ChunkTypeStreamIdentifier {
-			if !r.readStreamID(int(r.tmp[1]) | int(r.tmp[2])<<8 | int(r.tmp[3])<<16) {
-				return 0, r.err
-			}
-			r.readHeader = true
-		} else if _, r.err = r.seek.Seek(0, io.SeekStart); r.err != nil {
-			return 0, r.err
-		}
-	}
-
 	// If we are inside current block no need to seek.
 	// This includes no offset changes.
 	if absOffset >= r.blockStart && absOffset < r.blockStart+int64(r.j) {
@@ -1919,23 +1969,101 @@ func (r *ReadSeeker) Seek(offset int64, whence int) (int64, error) {
 	}
 
 	// We can seek and we have an index.
-	e, err := r.index.findEntry(absOffset)
+	e, err := r.index.FindEntry(absOffset)
 	if err != nil {
 		return r.blockStart + int64(r.i), err
 	}
-	// Decoding from the entry starts with its dictionary (SPEC_DICT.md 3.4).
-	var d *Dict
-	if e.Dict > 0 {
-		if d, err = r.seekDict(r.index.Dicts[e.Dict-1]); err != nil {
-			return r.blockStart + int64(r.i), err
+	if err := r.startEntry(e); err != nil {
+		return r.blockStart + int64(r.i), err
+	}
+	u := e.UncompressedOffset
+	if u < absOffset {
+		// Forward inside block
+		return absOffset, r.Skip(absOffset - u)
+	}
+	if u > absOffset {
+		return 0, fmt.Errorf("minlz seek: (internal error) u (%d) > absOffset (%d)", u, absOffset)
+	}
+	return absOffset, nil
+}
+
+// startEntry makes r decode from the entry e of r.index, which it reads through r.ix.src.
+// If e has a stream, r reads and checks the identifier and the dictionary chunk of the stream first, gets the
+// dictionary, and decodes from the entry as if it had read them (SPEC_DICT.md 3.4). Other entries start leniently.
+// On an error, r stays where it was.
+func (r *Reader) startEntry(e IndexEntry) error {
+	if e.Stream == nil {
+		return r.startLenient(e.CompressedOffset, e.UncompressedOffset)
+	}
+	k := r.index.streamAt(e.Stream.Offset)
+	s := &r.index.Streams[k]
+	if s.MaxBlockSize > r.maxBlockOrg {
+		return ErrTooLarge
+	}
+	// The dictionaries in the list stay at hand for 0x22 chunks.
+	for _, ld := range slices.Backward(r.list[:]) {
+		if ld != nil {
+			r.ix.loaded.use(ld)
 		}
 	}
-	c, u := e.CompressedOffset, e.UncompressedOffset
+	d, err := r.streamDict(k)
+	if err != nil {
+		return err
+	}
+	// An entry at the identifier decodes after the dictionary chunk, with the exact size of the stream.
+	c, exact := e.CompressedOffset, e.CompressedOffset == s.Offset
+	if exact {
+		c += s.startLen()
+	}
+	if _, err := r.ix.src.Seek(c, io.SeekStart); err != nil {
+		return err
+	}
+	// The list starts empty at the identifier.
+	r.list = dictList{}
+	if s.DictSize > 0 {
+		r.list.use(d)
+	}
+	r.dict, r.wantDict, r.listed, r.listedAt = d, false, true, nil
+	r.maxBlock, r.simd, r.snappyFrame = s.MaxBlockSize, s.SIMD, false
+	r.maxBufSize = MaxEncodedLen(r.maxBlock) + checksumSize
+	r.readHeader, r.wantEOF = true, true
+	r.streamStart, r.jumpBlock = e.UncompressedOffset, 0
+	if !exact {
+		r.jumpBlock = r.maxBlock
+	}
+	r.i, r.j, r.blockStart = 0, 0, e.UncompressedOffset
+	return nil
+}
+
+// startLenient makes r decode from compressed offset c and uncompressed offset u, without reading the stream identifier
+// before it: until it reads one, r accepts SIMD chunks and blocks up to ReaderMaxBlockSize (SPEC.md 4.12).
+func (r *Reader) startLenient(c, u int64) error {
+	src := r.ix.src
+	r.listed, r.listedAt = false, nil
+	if !r.readHeader {
+		// Read the stream identifier at the start, for the block size of the buffers after a jump.
+		// Seek to start, since we may be at EOF. What follows it isn't read: a dictionary or block there
+		// that can't be decoded must not stop seeks into other streams.
+		if _, r.err = src.Seek(0, io.SeekStart); r.err != nil {
+			return r.err
+		}
+		r.blockStart, r.i, r.j = 0, 0, 0
+		if !r.readFull(r.tmp[:4], true) {
+			return r.err
+		}
+		if r.tmp[0] == ChunkTypeStreamIdentifier {
+			if !r.readStreamID(int(r.tmp[1]) | int(r.tmp[2])<<8 | int(r.tmp[3])<<16) {
+				return r.err
+			}
+			r.readHeader = true
+		} else if _, r.err = src.Seek(0, io.SeekStart); r.err != nil {
+			return r.err
+		}
+	}
 
 	// Seek to next block
-	_, err = r.seek.Seek(c, io.SeekStart)
-	if err != nil {
-		return 0, err
+	if _, err := src.Seek(c, io.SeekStart); err != nil {
+		return err
 	}
 	// The jump skips the identifier of the target stream, which may not be the last one read:
 	// until the next one, accept what any identifier allows. The hash still verifies SIMD chunks.
@@ -1948,82 +2076,131 @@ func (r *ReadSeeker) Seek(offset int64, whence int) (int64, error) {
 	r.maxBufSize = MaxEncodedLen(r.maxBlock) + checksumSize
 	r.streamStart = u
 	r.readHeader, r.wantDict = true, false
-	// The list of dictionary chunks starts empty, and then misses the ones before the entry:
-	// dictionaries that the index has a position of stand in for them.
-	r.dict, r.list, r.indexDict = d, dictList{}, r.positionDict
+	// Until the next stream identifier, there is no dictionary (SPEC_DICT.md 3.4).
+	r.dict, r.list = nil, dictList{}
 
-	// Drop the decoded block, or the in-block check above would serve it for offsets before u.
+	// Drop the decoded block, or the in-block check of Seek would serve it for offsets before u.
 	r.i, r.j = 0, 0
 	r.blockStart = u
-	if u < absOffset {
-		// Forward inside block
-		return absOffset, r.Skip(absOffset - u)
-	}
-	if u > absOffset {
-		return 0, fmt.Errorf("minlz seek: (internal error) u (%d) > absOffset (%d)", u, absOffset)
-	}
-	return absOffset, nil
+	return nil
 }
 
-// seekDict returns the dictionary ix of the index: one read before, else the one of the dictionary chunk
-// at the position the index gives, else the caller's.
-func (r *ReadSeeker) seekDict(ix IndexDict) (*Dict, error) {
-	if d := r.loaded.find(ix.ID); d != nil {
-		return d, nil
-	}
-	if ix.Offset == 0 {
-		return r.callerDict(ix.ID)
-	}
-	d, err := r.readDictAt(ix)
-	if err == nil {
-		r.loaded.use(d)
+// streamDict returns the dictionary of listed stream k, which a decoder that starts in the stream uses (SPEC_DICT.md 3.4):
+// that of its 0x21 chunk, or for a 0x22 chunk one that indexDict finds. Streams without one have nil.
+func (r *Reader) streamDict(k int) (*Dict, error) {
+	d, err := r.checkListed(k)
+	if s := &r.index.Streams[k]; err == nil && s.HasDict && s.DictSize == 0 {
+		return r.indexDict(s.DictID)
 	}
 	return d, err
 }
 
-// positionDict returns the dictionary with ID id that the index has a position of, or nil.
-func (r *ReadSeeker) positionDict(id uint64) (*Dict, error) {
-	for _, ix := range r.index.Dicts {
-		if ix.ID == id && ix.Offset > 0 {
-			return r.seekDict(ix)
+// indexDict returns the dictionary with ID id of a 0x22 chunk that the list doesn't have, after a start at an entry
+// of an index that lists streams: one read from the file, else that of the first listed 0x21 chunk with the ID,
+// else the caller's (SPEC_DICT.md 3.4).
+func (r *Reader) indexDict(id uint64) (*Dict, error) {
+	x := r.ix
+	if d := x.loaded.find(id); d != nil {
+		return d, nil
+	}
+	if x.embeds == nil {
+		x.embeds = make(map[uint64]int)
+		for k, s := range slices.Backward(r.index.Streams) {
+			if s.DictSize > 0 {
+				x.embeds[s.DictID] = k
+			}
 		}
 	}
-	return nil, nil
+	if k, ok := x.embeds[id]; ok {
+		return r.checkListed(k)
+	}
+	return r.callerDict(id)
 }
 
-// readDictAt reads the dictionary chunk at ix.Offset, which must hold the dictionary ix, and returns to where it was.
-func (r *ReadSeeker) readDictAt(ix IndexDict) (d *Dict, err error) {
-	pos, err := r.seek.Seek(0, io.SeekCurrent)
-	if err != nil {
-		return nil, err
+// checkListed reads the identifier and the dictionary chunk of listed stream k at its offset, and checks that they are
+// those that the index lists (SPEC_DICT.md A.3), unless it did before and has the dictionary of a 0x21 chunk at hand.
+// It returns the dictionary of a 0x21 chunk, and else nil.
+func (r *Reader) checkListed(k int) (*Dict, error) {
+	s, x := &r.index.Streams[k], r.ix
+	if x.checked == nil {
+		x.checked = make([]bool, len(r.index.Streams))
 	}
-	defer func() {
-		if _, err2 := r.seek.Seek(pos, io.SeekStart); err == nil {
-			err = err2
+	if x.checked[k] {
+		if s.DictSize == 0 {
+			return nil, nil
 		}
-	}()
-	if _, err := r.seek.Seek(ix.Offset, io.SeekStart); err != nil {
-		return nil, err
+		if d := x.loaded.find(s.DictID); d != nil {
+			return d, nil
+		}
 	}
-	var hdr [chunkHeaderSize + dictIDSize]byte
-	if err := readFullCorrupt(r.r, hdr[:]); err != nil {
-		return nil, err
-	}
-	n := int(hdr[1]) | int(hdr[2])<<8 | int(hdr[3])<<16
-	switch {
-	case hdr[0] != chunkTypeDict || binary.LittleEndian.Uint64(hdr[chunkHeaderSize:]) != ix.ID || n < dictIDSize+2 || n > dictMaxSize:
+	switch n := s.DictSize - chunkHeaderSize; {
+	case s.DictSize > 0 && n > dictMaxSize:
 		return nil, ErrCorrupt
-	case n > r.maxDictSize:
+	case s.DictSize > 0 && n > r.maxDictSize:
 		return nil, ErrTooLarge
 	}
-	b := append(make([]byte, 0, n), hdr[chunkHeaderSize:]...)
-	if err := readFullCorrupt(r.r, b[dictIDSize:n]); err != nil {
+	b := make([]byte, s.startLen())
+	if err := x.readAt(b, s.Offset); err != nil {
 		return nil, err
 	}
-	if d, err = parseDict(b[:n]); err != nil {
-		return nil, fmt.Errorf("%w: invalid dictionary", err)
+	idLen := chunkHeaderSize + len(magicBody) + len(s.id)
+	id, dc := b[:idLen], b[idLen:]
+	if id[0] != ChunkTypeStreamIdentifier || int(id[1])|int(id[2])<<8|int(id[3])<<16 != idLen-chunkHeaderSize ||
+		string(id[chunkHeaderSize:chunkHeaderSize+len(magicBody)]) != magicBody || string(id[chunkHeaderSize+len(magicBody):]) != s.id {
+		return nil, ErrCorrupt
 	}
+	var d *Dict
+	if s.HasDict {
+		typ := byte(chunkTypeDictID)
+		if s.DictSize > 0 {
+			typ = chunkTypeDict
+		}
+		if dc[0] != typ || int(dc[1])|int(dc[2])<<8|int(dc[3])<<16 != len(dc)-chunkHeaderSize ||
+			binary.LittleEndian.Uint64(dc[chunkHeaderSize:]) != s.DictID {
+			return nil, ErrCorrupt
+		}
+		if typ == chunkTypeDict {
+			var err error
+			if d, err = r.dictOf(dc[chunkHeaderSize:]); err != nil {
+				return nil, err
+			}
+			x.loaded.use(d)
+		}
+	}
+	x.checked[k] = true
 	return d, nil
+}
+
+// checkStreamID checks the stream identifier with the body b, which r has just read after a start at an entry
+// of an index that lists streams: at a listed offset, it must be the listed one, and after one that isn't listed,
+// no stored entry may come before the next listed offset (SPEC_DICT.md A.3).
+func (r *Reader) checkStreamID(b []byte) error {
+	r.listedAt = nil
+	end, err := r.ix.src.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return err
+	}
+	pos := end - chunkHeaderSize - int64(len(b))
+	ss, offs := r.index.Streams, r.index.Offsets
+	k := r.index.streamAt(pos)
+	if k >= 0 && ss[k].Offset == pos {
+		if string(b[:len(magicBody)]) != magicBody || string(b[len(magicBody):]) != ss[k].id {
+			return ErrCorrupt
+		}
+		if ss[k].HasDict {
+			r.listedAt = &ss[k]
+		}
+		return nil
+	}
+	next := int64(math.MaxInt64)
+	if k+1 < len(ss) {
+		next = ss[k+1].Offset
+	}
+	n := sort.Search(len(offs), func(n int) bool { return offs[n].CompressedOffset >= pos })
+	if n < len(offs) && offs[n].CompressedOffset < next {
+		return ErrCorrupt
+	}
+	return nil
 }
 
 // readFullCorrupt reads len(b) bytes from rd, as io.ReadFull, and reports a short read as ErrCorrupt.
