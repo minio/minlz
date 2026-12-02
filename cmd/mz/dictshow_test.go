@@ -60,7 +60,7 @@ func TestDictInfoShow(t *testing.T) {
 
 	summary := fmt.Sprintf("d.mzd:\n  ID:           %s\n  Size:         %d bytes\n  Content:      81 bytes\n  Repeat:       68\n"+
 		"  Tables:       1 tokens, 1 literal lengths, 0 offset symbols, 0 escapes, 2 literals\n"+
-		"  Phrase book:  5 entries, 14 bytes\n  Valid:        yes\n", dictIDString(d.ID()), len(d.Bytes()))
+		"  Phrase book:  5 phrases, 14 bytes\n  Valid:        yes\n", dictIDString(d.ID()), len(d.Bytes()))
 	contentLines := []string{
 		"",
 		"  Content, 64 bytes per line:",
@@ -70,8 +70,8 @@ func TestDictInfoShow(t *testing.T) {
 	}
 	phraseLines := []string{
 		"",
-		"  Phrase book, entries in their order:",
-		"     Entry Length  Text",
+		"  Phrase book, phrases in their order:",
+		"    Phrase Length  Text",
 		`         0      0  ""`,
 		`         1      2  "ab"`,
 		`         2      6  "q\"uote"`,
@@ -104,7 +104,7 @@ func TestDictInfoShow(t *testing.T) {
 		{nil, summary},
 		{[]string{"-show", "all"}, summary + lines(contentLines, phraseLines, tableLines)},
 		{[]string{"-show", "tables,content"}, summary + lines(contentLines, tableLines)},
-		{[]string{"-show", "phrases", "-n", "2"}, summary + lines(phraseLines[:5], []string{"    ... 3 more entries"})},
+		{[]string{"-show", "phrases", "-n", "2"}, summary + lines(phraseLines[:5], []string{"    ... 3 more phrases"})},
 		{[]string{"-show", "content", "-n", "1"}, summary + lines(contentLines[:3], []string{"    ... 1 more line"})},
 		{[]string{"-show", "content", "-hex"}, summary + lines([]string{
 			"",

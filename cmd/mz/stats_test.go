@@ -521,10 +521,10 @@ func TestStatsDictMinLZ(t *testing.T) {
 	renderText(&buf, &rep, statsOpts{})
 	for _, want := range []string{
 		"5 MinLZ with dictionary and phrase book",
-		"Content:          20 B (20 bytes), repeat position 5\nPhrase book:      4 entries, 9 B (9 bytes)\n",
+		"Content:          20 B (20 bytes), repeat position 5\nPhrase book:      4 phrases, 9 B (9 bytes)\n",
 		"Copied from:      55.0% of the content (11 of 20 bytes)\n  Matches from it:  4, 13 B output\n",
-		"  Uses:             6, 11 B output\n  Entries used:     4 of 4 (100.0%)\n  Most used:        50% of the uses by the top 2, 80% by the top 3, 90% by the top 4\n" +
-			"  Beyond the count: 1 (uses of entry numbers at or above the count, which copy nothing)\n",
+		"  Uses:             6, 11 B output\n  Phrases used:     4 of 4 (100.0%)\n  Most used:        50% of the uses by the top 2, 80% by the top 3, 90% by the top 4\n" +
+			"  Beyond the count: 1 (uses of phrase numbers at or above the count, which copy nothing)\n",
 		fmt.Sprintf("  %8d %12d %6d %12d  %q\n", 1, 2, 2, 4, "ab"),
 		fmt.Sprintf("  %8d %12d %6d %12d  %q\n", 0, 1, 0, 0, ""),
 	} {
@@ -754,7 +754,7 @@ func TestStatsDictCLI(t *testing.T) {
 		t.Errorf("block with two -dict:\n%s", out)
 	}
 	var rep jsonReport
-	if err := json.Unmarshal(mzOK(t, dir, "stats", "-json", "-dict", "d.mzd", "-dict.entries", "x.mzb"), &rep); err != nil ||
+	if err := json.Unmarshal(mzOK(t, dir, "stats", "-json", "-dict", "d.mzd", "-dict.phrases", "x.mzb"), &rep); err != nil ||
 		len(rep.Files) != 1 || len(rep.Files[0].Dictionaries) != 1 || !rep.Files[0].Dictionaries[0].Given {
 		t.Errorf("JSON: %v %+v", err, rep)
 	}

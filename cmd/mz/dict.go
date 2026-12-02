@@ -553,7 +553,7 @@ func mainDictInfo(args []string) {
 		fs     = flag.NewFlagSet("dict info", flag.ExitOnError)
 		show   = fs.String("show", "", "Also show these parts: content, phrases or tables, comma-separated, or all")
 		asHex  = fs.Bool("hex", false, "Show the content as a hex dump")
-		nLines = fs.Int("n", 0, "Show at most this many lines of the content and entries of the phrase book. 0 shows all")
+		nLines = fs.Int("n", 0, "Show at most this many lines of the content, and phrases of the phrase book. 0 shows all")
 		save   = fs.String("save", "", "Write the parts of the dictionaries to files in this directory")
 		safe   = fs.Bool("safe", false, "Do not overwrite existing files")
 		help   = fs.Bool("help", false, "Display help")
@@ -568,7 +568,7 @@ With -show, it also shows the parts themselves:
            line, with the bytes that aren't printable escaped, or with -hex as
            a hex dump. ^ marks the repeat position: a repeat at the start of a
            block copies from there.
-  phrases  The entries of the phrase book, which compressed data copies by
+  phrases  The phrases of the phrase book, which compressed data copies by
            number. 'mz dict build' puts the most used first.
   tables   The tables that SIMD blocks can code their streams with: the values
            that get codes of each length in bits.
@@ -578,7 +578,7 @@ or to use elsewhere. Parts that a dictionary doesn't have get no file:
   <id>.txt          What mz dict info shows of it, with its repeat position.
   <id>.content      The content as it is. 'mz dict convert -from raw' makes a
                     dictionary of content alone of it.
-  <id>.phrases.txt  The entries of the phrase book in their order, one per line,
+  <id>.phrases.txt  The phrases of the phrase book in their order, one per line,
                     quoted as in Go, so strconv.Unquote reads them back.
   <id>.tables.txt   The tables, as -show tables shows them.
 mz has no command that makes a dictionary of the parts.
@@ -621,7 +621,7 @@ Options:`)
 			tables = fmt.Sprintf("%d tokens, %d literal lengths, %d offset symbols, %d escapes, %d literals", t[0], t[1], t[2], t[3], t[4])
 		}
 		if i.PhraseEntries >= 0 {
-			phrases = fmt.Sprintf("%d entries, %d bytes", i.PhraseEntries, i.PhraseBytes)
+			phrases = fmt.Sprintf("%d phrases, %d bytes", i.PhraseEntries, i.PhraseBytes)
 		}
 		fmt.Fprintf(&sum, "  Content:      %d bytes\n", i.ContentSize)
 		fmt.Fprintf(&sum, "  Repeat:       %s\n", repeatString(i.RepeatPosition))

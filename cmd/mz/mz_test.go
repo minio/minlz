@@ -828,7 +828,7 @@ func TestDictInfo(t *testing.T) {
 	out := mzOK(t, dir, "dict", "info", "p.mzd", "c.mzd")
 	for _, want := range []string{
 		fmt.Sprintf("p.mzd:\n  ID:           %s\n  Size:         %d bytes\n  Content:      17 bytes\n  Repeat:       3\n"+
-			"  Tables:       none\n  Phrase book:  2 entries, 5 bytes\n  Valid:        yes\n", dictIDString(binary.LittleEndian.Uint64(phrased)), len(phrased)),
+			"  Tables:       none\n  Phrase book:  2 phrases, 5 bytes\n  Valid:        yes\n", dictIDString(binary.LittleEndian.Uint64(phrased)), len(phrased)),
 		fmt.Sprintf("c.mzd:\n  ID:           %s\n  Size:         %d bytes\n  Content:      17 bytes\n  Repeat:       none\n"+
 			"  Tables:       none\n  Phrase book:  none\n  Valid:        yes\n", dictIDString(plain.ID()), len(plain.Bytes())),
 	} {

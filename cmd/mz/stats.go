@@ -81,12 +81,12 @@ const (
 	opCopy3F
 	opFusedLit
 	opMatch  // SIMD match with a new offset.
-	opEntry  // Entry of a phrase book.
-	opEntryF // Entry with fused literals, in MinLZ blocks.
+	opEntry  // Phrase of a phrase book.
+	opEntryF // Phrase with fused literals, in MinLZ blocks.
 	numOpTypes
 )
 
-var opNames = [numOpTypes]string{"Literal", "Repeat", "Copy1", "Copy2", "Copy2-F", "Copy3", "Copy3-F", "FusedLit", "Match", "Entry", "Entry-F"}
+var opNames = [numOpTypes]string{"Literal", "Repeat", "Copy1", "Copy2", "Copy2-F", "Copy3", "Copy3-F", "FusedLit", "Match", "Phrase", "Phrase-F"}
 
 // hasOffset reports whether operations of type op copy from an offset.
 func hasOffset(op int) bool {
@@ -426,7 +426,7 @@ func mainStats(args []string) {
 
 		dictFiles  = fs.String("dict", "", "Dictionaries: comma-separated "+minlzDictExt+" files. Blocks need the one they were compressed with")
 		dictDir    = fs.String("dict.dir", "", "Look for the dictionaries that streams need in this directory too")
-		allEntries = fs.Bool("dict.entries", false, fmt.Sprintf("List the uses of every entry of phrase books, not only of the %d most used", topEntries))
+		allEntries = fs.Bool("dict.phrases", false, fmt.Sprintf("List the uses of every phrase of phrase books, not only of the %d most used", topEntries))
 	)
 	fs.Usage = func() {
 		w := fs.Output()
@@ -435,8 +435,8 @@ of how the input was encoded: operation mix, encoding overhead, length and
 offset distributions.
 
 With dictionaries, it shows what the blocks take from each: how much of the
-content they copy from, which phrase book entries they use and how often
-SIMD blocks choose its tables.
+content they copy from, which phrases of the phrase book they use and how
+often SIMD blocks choose its tables.
 
 Format is auto-detected. Use - to read from stdin. Wildcards accepted.
 
@@ -1274,7 +1274,7 @@ func walkBlock(src []byte, wantSize int, bs *blockStats, sd *statsDict, phrases 
 					n = 3
 				}
 				if s+n > len(src) {
-					return fmt.Errorf("truncated entry, length value %d", x)
+					return fmt.Errorf("truncated phrase, length value %d", x)
 				}
 				num, lits := uint32(src[s+1]), uint32(0)
 				if n == 3 {
@@ -1288,7 +1288,7 @@ func walkBlock(src []byte, wantSize int, bs *blockStats, sd *statsDict, phrases 
 				}
 				s += n
 				if s+int(lits) > len(src) || int(lits) > wantSize-d {
-					return fmt.Errorf("entry: bad lit len %d at dst %d", lits, d)
+					return fmt.Errorf("phrase: bad lit len %d at dst %d", lits, d)
 				}
 				s += int(lits)
 				d += int(lits)
@@ -1297,7 +1297,7 @@ func walkBlock(src []byte, wantSize int, bs *blockStats, sd *statsDict, phrases 
 					length = uint32(len(entries[num]))
 				}
 				if length > uint32(wantSize-d) {
-					return fmt.Errorf("entry %d: bad length %d at dst %d", num, length, d)
+					return fmt.Errorf("phrase %d: bad length %d at dst %d", num, length, d)
 				}
 				op := opEntry
 				if lits > 0 {
@@ -1742,7 +1742,7 @@ type jsonSources struct {
 	Literals       uint64 `json:"literals"`
 	OutputMatches  uint64 `json:"outputMatches"`
 	ContentMatches uint64 `json:"contentMatches"`
-	Entries        uint64 `json:"entries"`
+	Entries        uint64 `json:"phrases"`
 }
 
 type jsonDict struct {
@@ -1753,7 +1753,7 @@ type jsonDict struct {
 	StoredSize     int             `json:"storedSize"`
 	ContentSize    int             `json:"contentSize"`
 	RepeatPosition int             `json:"repeatPosition"`
-	PhraseEntries  int             `json:"phraseEntries"`
+	PhraseEntries  int             `json:"phrases"`
 	PhraseBytes    int             `json:"phraseBytes"`
 	Tables         [5]int          `json:"tables"`
 	BlockTypes     []jsonBlockType `json:"blockTypes"`
@@ -1774,21 +1774,21 @@ type jsonContent struct {
 type jsonPhraseBook struct {
 	Uses           uint64      `json:"uses"`
 	OutputBytes    uint64      `json:"outputBytes"`
-	EntriesUsed    int         `json:"entriesUsed"`
-	EntriesUsedPct float64     `json:"entriesUsedPct"`
+	EntriesUsed    int         `json:"phrasesUsed"`
+	EntriesUsedPct float64     `json:"phrasesUsedPct"`
 	Cover          []jsonCover `json:"cover,omitempty"`
 	BeyondCount    uint64      `json:"beyondCount"`
-	Entries        []jsonEntry `json:"entries,omitempty"`
+	Entries        []jsonEntry `json:"phrases,omitempty"`
 }
 
-// jsonCover is the number of most used entries that make a share of the uses.
+// jsonCover is the number of most used phrases that make a share of the uses.
 type jsonCover struct {
 	UsesPct uint64 `json:"usesPct"`
-	Entries int    `json:"entries"`
+	Entries int    `json:"phrases"`
 }
 
 type jsonEntry struct {
-	Entry  int    `json:"entry"`
+	Entry  int    `json:"phrase"`
 	Uses   uint64 `json:"uses"`
 	Length int    `json:"length"`
 	Bytes  uint64 `json:"bytes"`
@@ -1838,8 +1838,8 @@ type jsonTotals struct {
 	CopyPct        float64 `json:"copyPct"`
 	RepeatBytes    uint64  `json:"repeatBytes"`
 	RepeatPct      float64 `json:"repeatPct"`
-	EntryBytes     uint64  `json:"entryBytes,omitempty"`
-	EntryPct       float64 `json:"entryPct,omitempty"`
+	EntryBytes     uint64  `json:"phraseBytes,omitempty"`
+	EntryPct       float64 `json:"phrasePct,omitempty"`
 	LongestCopy    uint32  `json:"longestCopy"`
 	LongestLitRun  uint32  `json:"longestLitRun"`
 }
@@ -2327,7 +2327,7 @@ func renderText(w io.Writer, rep *fileReport, opts statsOpts) {
 		fmt.Fprintf(bw, "Copy bytes:       %s  (%.1f%%)\n", humanSize(int64(rep.TotalCopyBytes)), float64(rep.TotalCopyBytes)*100/float64(rep.TotalOut))
 		fmt.Fprintf(bw, "Repeat bytes:     %s  (%.1f%%)\n", humanSize(int64(rep.TotalRepeatBytes)), float64(rep.TotalRepeatBytes)*100/float64(rep.TotalOut))
 		if rep.TotalEntryBytes > 0 {
-			fmt.Fprintf(bw, "Entry bytes:      %s  (%.1f%%)\n", humanSize(int64(rep.TotalEntryBytes)), float64(rep.TotalEntryBytes)*100/float64(rep.TotalOut))
+			fmt.Fprintf(bw, "Phrase bytes:     %s  (%.1f%%)\n", humanSize(int64(rep.TotalEntryBytes)), float64(rep.TotalEntryBytes)*100/float64(rep.TotalOut))
 		}
 	}
 	fmt.Fprintf(bw, "Longest copy:     %d bytes\n", rep.LongestCopy)
@@ -2475,7 +2475,7 @@ func renderText(w io.Writer, rep *fileReport, opts statsOpts) {
 	if opts.perBlock && len(rep.Blocks) > 0 {
 		ops, names := rep.opTypes(), "L/R/C1/C2/C2F/C3/C3F/FL/M"
 		if ops > opEntry {
-			names += "/E/EF"
+			names += "/P/PF"
 		}
 		fmt.Fprintln(bw, "\n--- Per-block summary ---")
 		fmt.Fprintf(bw, "%-6s %-6s %10s %10s %7s %8s   %s\n",
@@ -2669,14 +2669,14 @@ func renderDicts(bw *bufio.Writer, rep *fileReport, opts statsOpts) {
 	}
 }
 
-// renderSources writes the output of blocks by source: literals, matches, of which some from the content, and entries.
+// renderSources writes the output of blocks by source: literals, matches, of which some from the content, and phrases.
 func renderSources(bw *bufio.Writer, lits, matches, content, entries uint64) {
 	total := float64(max(lits+matches+entries, 1))
 	for _, s := range []struct {
 		name string
 		n    uint64
-	}{{"Literals", lits}, {"Matches within the output", matches - content}, {"Matches from the content", content}, {"Phrase book entries", entries}} {
-		if s.n > 0 || s.name != "Phrase book entries" {
+	}{{"Literals", lits}, {"Matches within the output", matches - content}, {"Matches from the content", content}, {"Phrases", entries}} {
+		if s.n > 0 || s.name != "Phrases" {
 			fmt.Fprintf(bw, "  %-27s %12s  %5.1f%%\n", s.name+":", humanSize(int64(s.n)), float64(s.n)*100/total)
 		}
 	}
@@ -2695,7 +2695,7 @@ func renderDict(bw *bufio.Writer, r *dictReport, opts statsOpts) {
 	fmt.Fprintf(bw, "Content:          %s (%d bytes), repeat position %s\n", humanSize(int64(i.ContentSize)), i.ContentSize, repeatString(i.RepeatPosition))
 	phrases, tables := "none", "none"
 	if i.PhraseEntries >= 0 {
-		phrases = fmt.Sprintf("%d entries, %s (%d bytes)", i.PhraseEntries, humanSize(int64(i.PhraseBytes)), i.PhraseBytes)
+		phrases = fmt.Sprintf("%d phrases, %s (%d bytes)", i.PhraseEntries, humanSize(int64(i.PhraseBytes)), i.PhraseBytes)
 	}
 	if t := i.Tables; t != [5]int{} {
 		tables = fmt.Sprintf("%d tokens, %d literal lengths, %d offset symbols, %d escapes, %d literals", t[0], t[1], t[2], t[3], t[4])
@@ -2726,14 +2726,14 @@ func renderDict(bw *bufio.Writer, r *dictReport, opts statsOpts) {
 		p := r.phraseUse(opts.allEntries)
 		fmt.Fprintln(bw, "\nPhrase book:")
 		fmt.Fprintf(bw, "  Uses:             %d, %s output\n", p.uses+r.Beyond, humanSize(int64(p.bytes)))
-		fmt.Fprintf(bw, "  Entries used:     %d of %d (%.1f%%)\n", p.used, len(r.Uses), float64(p.used)*100/float64(max(len(r.Uses), 1)))
+		fmt.Fprintf(bw, "  Phrases used:     %d of %d (%.1f%%)\n", p.used, len(r.Uses), float64(p.used)*100/float64(max(len(r.Uses), 1)))
 		if p.uses > 0 {
 			fmt.Fprintf(bw, "  Most used:        %d%% of the uses by the top %d, %d%% by the top %d, %d%% by the top %d\n",
 				coverPcts[0], p.cover[0], coverPcts[1], p.cover[1], coverPcts[2], p.cover[2])
 		}
-		fmt.Fprintf(bw, "  Beyond the count: %d (uses of entry numbers at or above the count, which copy nothing)\n", r.Beyond)
+		fmt.Fprintf(bw, "  Beyond the count: %d (uses of phrase numbers at or above the count, which copy nothing)\n", r.Beyond)
 		if len(p.list) > 0 {
-			fmt.Fprintf(bw, "\n  %8s %12s %6s %12s  %s\n", "Entry", "Uses", "Length", "Bytes", "Text")
+			fmt.Fprintf(bw, "\n  %8s %12s %6s %12s  %s\n", "Phrase", "Uses", "Length", "Bytes", "Text")
 			for _, n := range p.list {
 				e := r.entries[n]
 				fmt.Fprintf(bw, "  %8d %12d %6d %12d  %q\n", n, r.Uses[n], len(e), r.Uses[n]*uint64(len(e)), e)
@@ -2985,7 +2985,7 @@ func renderCSV(out io.Writer, reps []fileReport, opts statsOpts) error {
 
 		if opts.perBlock {
 			w.Write([]string{"# section", "per-block"})
-			w.Write([]string{"index", "chunkType", "compSize", "uncompSize", "ops", "lit", "rep", "c1", "c2", "c2f", "c3", "c3f", "fl", "m", "e", "ef"}[:5+ops])
+			w.Write([]string{"index", "chunkType", "compSize", "uncompSize", "ops", "lit", "rep", "c1", "c2", "c2f", "c3", "c3f", "fl", "m", "p", "pf"}[:5+ops])
 			for _, b := range rep.Blocks {
 				row := []string{
 					strconv.Itoa(b.Index),
@@ -3014,9 +3014,9 @@ func csvDicts(w *csv.Writer, rep *fileReport, opts statsOpts) {
 		w.Write([]string{strconv.Itoa(t), blockTypeNames[t], u(s.Blocks), u(s.Out), u(s.Comp)})
 	}
 	w.Write([]string{"# section", "dictionaries"})
-	w.Write([]string{"id", "included", "named", "given", "storedSize", "contentSize", "repeatPosition", "phraseEntries", "phraseBytes",
+	w.Write([]string{"id", "included", "named", "given", "storedSize", "contentSize", "repeatPosition", "phrases", "phraseBytes",
 		"tokenTables", "literalLengthTables", "offsetTables", "escapeTables", "literalTables", "blocks", "blocksUsing", "outputUsing", "compressedUsing",
-		"literals", "outputMatches", "contentMatches", "entries", "contentCopiedFrom", "contentMatchCount", "entryUses", "entriesUsed", "beyondCount"})
+		"literals", "outputMatches", "contentMatches", "phraseOutput", "contentCopiedFrom", "contentMatchCount", "phraseUses", "phrasesUsed", "beyondCount"})
 	for _, r := range rep.Dicts {
 		i := r.Info
 		all, used := r.blocks()
@@ -3055,8 +3055,8 @@ func csvDicts(w *csv.Writer, rep *fileReport, opts statsOpts) {
 			w.Write(row)
 		}
 	}
-	w.Write([]string{"# section", "dict-entries"})
-	w.Write([]string{"id", "entry", "uses", "length", "bytes", "text"})
+	w.Write([]string{"# section", "dict-phrases"})
+	w.Write([]string{"id", "phrase", "uses", "length", "bytes", "text"})
 	for _, r := range rep.Dicts {
 		for _, n := range r.phraseUse(opts.allEntries).list {
 			e := r.entries[n]
