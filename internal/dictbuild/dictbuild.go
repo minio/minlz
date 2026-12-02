@@ -49,10 +49,15 @@ const (
 	minEntry = 4
 
 	// Candidates come from units of the training blocks: blocks of bigBlock bytes or more are cut into
-	// units of pieceSize, and smaller blocks are units as they are. Units are encoded in groups of pieceSize or more
+	// units of unitSize, and smaller blocks are units as they are. Units are encoded in groups of groupSize or more
 	// after up to maxHistory bytes of the units before them.
-	pieceSize  = 16 << 10
+	//
+	// Groups of 4 MiB gave 0.5-4.3% smaller held-out blocks than groups of 16 KiB on records, logs, JSON and CSV
+	// at every MinLZ level, with pieces from the start of matches only; groups of 256 KiB to 2 MiB gave less,
+	// and 7 MiB no more. Pieces from the ends of matches too gained with groups of 16 KiB, but lost with larger ones.
+	unitSize   = 16 << 10
 	bigBlock   = 64 << 10
+	groupSize  = 4 << 20
 	maxHistory = minlz.MaxDictContentSize
 )
 
@@ -85,7 +90,7 @@ type Options struct {
 	// The entries with the most training uses per byte are kept. 0 sets no limit.
 	MaxSize int
 	// Effort is 1, 2 or 3, and 0 means 2. Each effort collects candidates for all levels from up to 4, 16 or 64 MiB
-	// of the training blocks, which costs an encode of those, a dictionary for each 16 KiB of them, and a walk of the blocks,
+	// of the training blocks, which costs an encode of those, a dictionary for each 4 MiB of them, and a walk of the blocks,
 	// at LevelBalanced, and with effort 2 and 3 also at LevelSmallest, whose candidates are added: on records, logs and JSON
 	// their union gave each MinLZ level 0.3-4.6% smaller held-out blocks than the candidates of the level itself.
 	// For each level, refinement then encodes and walks the same training blocks at the level up to 1, 2 or 3 times.

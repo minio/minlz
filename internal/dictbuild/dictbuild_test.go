@@ -132,16 +132,13 @@ func TestCandidates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The phrase of 100 bytes is cut in pieces from its start and from its end, which are seen as often.
-	// The phrase in some blocks is seen less often, also as the joints of matches of its start and end.
+	// The phrase of 100 bytes is cut in pieces of 64 and 36 bytes from its start, which are seen as often.
+	// Then the phrase in some blocks, which is seen less often.
 	long := phrases[1]
-	pieces := [][]byte{long[:36], long[:64], long[36:], long[64:]}
-	slices.SortFunc(pieces, bytes.Compare)
-	want := append([][]byte{phrases[0]}, pieces...)
-	if len(cands) < len(want) || !slices.EqualFunc(cands[:len(want)], want, bytes.Equal) || !slices.ContainsFunc(cands, func(c []byte) bool {
-		return bytes.Equal(c, phrases[2])
-	}) {
-		t.Fatalf("candidates start %q, want %q, and then %q", cands[:min(len(cands), len(want)+4)], want, phrases[2])
+	want := [][]byte{phrases[0], long[:64], long[64:], phrases[2]}
+	slices.SortFunc(want[1:3], bytes.Compare)
+	if len(cands) < len(want) || !slices.EqualFunc(cands[:len(want)], want, bytes.Equal) {
+		t.Fatalf("candidates start %q, want %q", cands[:min(len(cands), len(want)+2)], want)
 	}
 	for _, c := range cands {
 		if len(c) < minEntry || len(c) > maxEntry || bytes.Contains(c, phrases[3]) {
