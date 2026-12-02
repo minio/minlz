@@ -402,3 +402,9 @@ func emitLiteralSizeN(n int) int {
 		return 4
 	}
 }
+
+// encodeMinLZ encodes src as a MinLZ block with the dictionary, at a MinLZ level.
+func (d *Dict) encodeMinLZ(dst, src []byte, level int) ([]byte, error) {
+	// TODO: types 3 and 5.
+	return Encode(dst, src, level)
+}

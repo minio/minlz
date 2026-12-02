@@ -178,6 +178,21 @@ func (d *Dict) Bytes() []byte {
 	return d.stored
 }
 
+// Encode returns the encoded form of src, a block that may use the dictionary (SPEC_DICT.md 2).
+// The returned slice may be a sub-slice of dst if dst was large enough to hold the entire encoded block.
+// Otherwise, a newly allocated slice will be returned.
+// The dst and src must not overlap. It is valid to pass a nil dst.
+func (d *Dict) Encode(dst, src []byte, level int) ([]byte, error) {
+	switch level {
+	case LevelSuperFast, LevelFastest, LevelBalanced, LevelSmallest, LevelUltra:
+		return d.encodeMinLZ(dst, src, level)
+	case LevelUncompressed:
+		return Encode(dst, src, level)
+	}
+	// TODO: SIMD levels.
+	return nil, ErrInvalidLevel
+}
+
 // Decode returns the decoded form of src, a block that may use the dictionary.
 // Blocks of type 0 and 1 decode as with the package Decode.
 //
