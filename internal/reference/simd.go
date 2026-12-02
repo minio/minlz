@@ -350,6 +350,7 @@ type simdDecoder struct {
 	ops    int
 	strict bool
 	w      *SIMDWalker
+	dw     *DictWalker
 
 	// With a dictionary, out starts with its content of base bytes, and entries is set in type 4 blocks.
 	dict    *Dict
@@ -372,23 +373,24 @@ type SIMDWalker struct {
 // src is the block, including its indicator byte.
 // This implementation is not optimized for speed, but for readability.
 func DecodeSIMDBlock(src []byte) ([]byte, error) {
-	return decodeSIMDBlock(src, false, &SIMDWalker{}, nil)
+	return decodeSIMDBlock(src, false, &SIMDWalker{}, nil, nil)
 }
 
 // DecodeSIMDBlockStrict is DecodeSIMDBlock, but also rejects matches in chunks with the no-overlap flag
 // that rely on their offset being raised, which SPEC_SIMD.md allows. It checks encoders.
 func DecodeSIMDBlockStrict(src []byte) ([]byte, error) {
-	return decodeSIMDBlock(src, true, &SIMDWalker{}, nil)
+	return decodeSIMDBlock(src, true, &SIMDWalker{}, nil, nil)
 }
 
 // WalkSIMDBlock is DecodeSIMDBlock, and reports the contents of the block to w.
 func WalkSIMDBlock(src []byte, w *SIMDWalker) ([]byte, error) {
-	return decodeSIMDBlock(src, false, w, nil)
+	return decodeSIMDBlock(src, false, w, nil, nil)
 }
 
 // decodeSIMDBlock decodes a block of type 1, or of type 2 or 4 with the dictionary dict.
-func decodeSIMDBlock(src []byte, strict bool, w *SIMDWalker, dict *Dict) ([]byte, error) {
-	out, err := decodeSIMD(src, strict, w, dict)
+// It reports the operations to dw, if set.
+func decodeSIMDBlock(src []byte, strict bool, w *SIMDWalker, dw *DictWalker, dict *Dict) ([]byte, error) {
+	out, err := decodeSIMD(src, strict, w, dw, dict)
 	if err != nil {
 		if changed := errors.Join(tablesChanged(), CheckTables()); changed != nil {
 			err = fmt.Errorf("%w\ntables changed: %v", err, changed)
@@ -397,7 +399,7 @@ func decodeSIMDBlock(src []byte, strict bool, w *SIMDWalker, dict *Dict) ([]byte
 	return out, err
 }
 
-func decodeSIMD(src []byte, strict bool, w *SIMDWalker, dict *Dict) ([]byte, error) {
+func decodeSIMD(src []byte, strict bool, w *SIMDWalker, dw *DictWalker, dict *Dict) ([]byte, error) {
 	if len(src) == 0 || src[0] != 0 {
 		return nil, errors.New("indicator byte is not 0")
 	}
@@ -435,7 +437,7 @@ func decodeSIMD(src []byte, strict bool, w *SIMDWalker, dict *Dict) ([]byte, err
 		return nil, fmt.Errorf("LZ section size %d larger than the block", lzSize)
 	}
 	lz := int(lzSize)
-	d := simdDecoder{size: size, repeat: 1, out: make([]byte, 0, size), strict: strict, w: w}
+	d := simdDecoder{size: size, repeat: 1, out: make([]byte, 0, size), strict: strict, w: w, dw: dw}
 	if dict != nil {
 		// The output follows the content, so positions count from its start (SPEC_DICT.md 2.1).
 		d.dict, d.base, d.entries, d.repeat = dict, len(dict.content), typ == 4, dict.repeat
@@ -449,6 +451,7 @@ func decodeSIMD(src []byte, strict bool, w *SIMDWalker, dict *Dict) ([]byte, err
 			return nil, err
 		}
 	}
+	d.dw.literals(len(d.out)-d.base, len(d.lits)-d.l)
 	d.out = append(d.out, d.lits[d.l:]...)
 	if len(d.out)-d.base != size {
 		return nil, fmt.Errorf("decoded %d bytes, want %d", len(d.out)-d.base, size)
@@ -688,6 +691,7 @@ func (d *simdDecoder) chunk(c [streamOffsetBits + 1][]byte, flags byte, limit in
 				// The no-overlap flag raises delta references to 32 first.
 				r = min(max(d.repeat, 32), p)
 			}
+			d.dw.literals(p-d.base, n)
 			for j, b := range d.lits[d.l : d.l+n] {
 				if delta && j < 32 && r > 0 {
 					b += d.out[p-r+j%r]
@@ -714,6 +718,7 @@ func (d *simdDecoder) chunk(c [streamOffsetBits + 1][]byte, flags byte, limit in
 			if len(d.out)+len(e) > d.base+d.size {
 				return fmt.Errorf("operation %d: output past the decoded size", d.ops)
 			}
+			d.dw.entry(len(d.out)-d.base, num)
 			d.out = append(d.out, e...)
 			d.ops++
 			continue
@@ -755,6 +760,7 @@ func (d *simdDecoder) chunk(c [streamOffsetBits + 1][]byte, flags byte, limit in
 		if len(d.out)+ml > d.base+d.size {
 			return fmt.Errorf("operation %d: output past the decoded size", d.ops)
 		}
+		d.dw.copy(len(d.out)-d.base, ml, r, t&1 != 0)
 		for range ml {
 			d.out = append(d.out, d.out[len(d.out)-r])
 		}
