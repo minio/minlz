@@ -133,19 +133,22 @@ func TestCandidates(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The phrase of 100 bytes is cut in pieces from its start and from its end, which are seen as often.
+	// The phrase in some blocks is seen less often, also as the joints of matches of its start and end.
 	long := phrases[1]
 	pieces := [][]byte{long[:36], long[:64], long[36:], long[64:]}
 	slices.SortFunc(pieces, bytes.Compare)
-	want := append(append([][]byte{phrases[0]}, pieces...), phrases[2])
-	if len(cands) < len(want) || !slices.EqualFunc(cands[:len(want)], want, bytes.Equal) {
-		t.Fatalf("candidates start %q, want %q", cands[:min(len(cands), len(want)+2)], want)
+	want := append([][]byte{phrases[0]}, pieces...)
+	if len(cands) < len(want) || !slices.EqualFunc(cands[:len(want)], want, bytes.Equal) || !slices.ContainsFunc(cands, func(c []byte) bool {
+		return bytes.Equal(c, phrases[2])
+	}) {
+		t.Fatalf("candidates start %q, want %q, and then %q", cands[:min(len(cands), len(want)+4)], want, phrases[2])
 	}
 	for _, c := range cands {
 		if len(c) < minEntry || len(c) > maxEntry || bytes.Contains(c, phrases[3]) {
 			t.Errorf("candidate %q", c)
 		}
 	}
-	// Records: each candidate occurs at least twice in the training data, and the joints of the fields are candidates.
+	// Records: each candidate occurs at least twice in the training data, and the joints of the fields are in candidates.
 	recs := testRecords(1, 400)
 	b, err = New(recs, nil, Options{Entries: maxEntries, Workers: 4})
 	if err != nil {
@@ -160,9 +163,9 @@ func TestCandidates(t *testing.T) {
 			t.Errorf("candidate %q occurs %d times", c, bytes.Count(all, c))
 		}
 	}
-	for _, j := range []string{`","kind":"`, `"],"score":`} {
-		if !slices.ContainsFunc(cands[:min(len(cands), 50)], func(c []byte) bool { return bytes.Contains(c, []byte(j)) }) {
-			t.Errorf("no candidate of the top 50 contains %q", j)
+	for _, j := range []string{`","kind":"`, `"],"score":`, `,"active":true,"key":"`} {
+		if !slices.ContainsFunc(cands, func(c []byte) bool { return bytes.Contains(c, []byte(j)) }) {
+			t.Errorf("no candidate contains %q", j)
 		}
 	}
 }

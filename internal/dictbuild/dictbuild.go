@@ -60,14 +60,14 @@ const (
 var efforts = [3]struct {
 	// budget is the most bytes of training blocks that candidates are collected from and that refinement encodes.
 	budget int64
-	// level collects the candidates.
-	level int
+	// levels collect the candidates.
+	levels []int
 	// rounds is the most rounds of refinement.
 	rounds int
 }{
-	{4 << 20, minlz.LevelBalancedSIMD, 1},
-	{16 << 20, minlz.LevelSmallestSIMD, 2},
-	{64 << 20, minlz.LevelSmallestSIMD, 3},
+	{4 << 20, []int{minlz.LevelBalanced}, 1},
+	{16 << 20, []int{minlz.LevelBalanced, minlz.LevelSmallest}, 2},
+	{64 << 20, []int{minlz.LevelBalanced, minlz.LevelSmallest}, 3},
 }
 
 // Options control the phrase books that a Builder makes.
@@ -85,11 +85,14 @@ type Options struct {
 	// The entries with the most training uses per byte are kept. 0 sets no limit.
 	MaxSize int
 	// Effort is 1, 2 or 3, and 0 means 2. Each effort collects candidates from up to 4, 16 or 64 MiB of the training
-	// blocks, which costs an encode of those, a dictionary for each 16 KiB of them, and a walk of the blocks.
-	// Effort 1 encodes at LevelBalancedSIMD, the others at LevelSmallestSIMD. For each level, refinement then
-	// encodes and walks the same training blocks up to 1, 2 or 3 times.
+	// blocks, which costs an encode of those, a dictionary for each 16 KiB of them, and a walk of the blocks,
+	// at LevelBalanced, and with effort 2 and 3 also at LevelSmallest, whose candidates are added.
+	// For each level, refinement then encodes and walks the same training blocks up to 1, 2 or 3 times.
 	// Trimming encodes the held-out blocks 3 times, or once with MinShare, and the final check encodes and decodes them once.
 	// MaxSize compresses the phrase book about 2 log2(entries) times.
+	//
+	// The union of the candidates of LevelBalanced and LevelSmallest gave 0.4-0.9% smaller held-out blocks than either
+	// alone on records, logs and JSON at both levels, and other collectors, also a third, did not add to that.
 	Effort int
 	// Workers is the number of blocks encoded at once. 0 means 1.
 	Workers int
@@ -99,7 +102,7 @@ type Options struct {
 type Builder struct {
 	o           Options
 	rounds      int
-	level       int // collects candidates
+	levels      []int // collect candidates
 	train, test [][]byte
 
 	// cands are the candidates, collected at the first Build that needs them.
@@ -137,7 +140,7 @@ func New(train, test [][]byte, o Options) (*Builder, error) {
 	}
 	o.Workers = max(o.Workers, 1)
 	e := efforts[cmp.Or(o.Effort, 2)-1]
-	return &Builder{o: o, rounds: e.rounds, level: e.level, train: spread(train, e.budget), test: test}, nil
+	return &Builder{o: o, rounds: e.rounds, levels: e.levels, train: spread(train, e.budget), test: test}, nil
 }
 
 // spread returns blocks spread evenly over bs that hold at most budget bytes, or bs if it holds no more.

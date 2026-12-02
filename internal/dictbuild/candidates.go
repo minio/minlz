@@ -35,13 +35,14 @@ type occurrence struct {
 // candidates returns up to 65535 candidate entries of the training blocks, most often seen first, then by bytes.
 // They are collected at the first call.
 //
-// The training blocks are cut into units (see pieceSize), and each group of units is encoded after the units before it,
-// up to maxHistory bytes, as the content of a dictionary. Each match whose source lies before its own unit, either
-// in that content or in an earlier unit of the group, gives its bytes, cut into pieces of up to maxEntry bytes from its
-// start and from its end. Pieces of minEntry bytes or more that are seen at least twice are candidates.
-// The groups only save dictionaries: a unit is encoded after all of the history it can use, as if alone.
+// The training blocks are cut into units (see pieceSize), and each group of units is encoded at each level of the effort
+// after the units before it, up to maxHistory bytes, as the content of a dictionary. Each match whose source lies before
+// its own unit, either in that content or in an earlier unit of the group, gives its bytes, cut into pieces of up to
+// maxEntry bytes from its start and from its end. Pieces of minEntry bytes or more that are seen at least twice,
+// counting each level, are candidates. The groups only save dictionaries: a unit is encoded after all of the history
+// it can use, as if alone.
 //
-// Memory: the units, and twice 16 bytes for each piece, at most one for each 4 bytes of the units.
+// Memory: the units, and twice 16 bytes for each piece, at most one for each 4 bytes of the units at each level.
 func (b *Builder) candidates() ([][]byte, error) {
 	if b.collated {
 		return b.cands, nil
@@ -77,13 +78,16 @@ func (b *Builder) candidates() ([][]byte, error) {
 	groups = append(groups, n)
 
 	found := make([][]occurrence, b.o.Workers)
-	err := b.parallel(len(groups)-1, func(w, g int) error {
+	// Each level encodes each group.
+	gn := len(groups) - 1
+	err := b.parallel(len(b.levels)*gn, func(w, i int) error {
+		level, g := b.levels[i/gn], i%gn
 		gs, ge := starts[groups[g]], starts[groups[g+1]]
 		d, err := minlz.NewDict(units[max(gs-maxHistory, 0):gs], -1)
 		if err != nil {
 			return err
 		}
-		blk, err := d.Encode(nil, units[gs:ge], b.level)
+		blk, err := d.Encode(nil, units[gs:ge], level)
 		if err != nil {
 			return err
 		}
