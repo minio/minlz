@@ -25,6 +25,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/klauspost/compress/zstd"
@@ -521,39 +522,68 @@ func mzFail(t *testing.T, dir, want string, args ...string) {
 	}
 }
 
+// testDictBuilt returns the dictionaries that the output of mz dict build reports for levels,
+// which must be in dir as <id>.mzd.
+func testDictBuilt(t *testing.T, dir string, out []byte, levels ...string) []*minlz.Dict {
+	t.Helper()
+	var dicts []*minlz.Dict
+	for _, l := range levels {
+		label := fmt.Sprintf("%-13sdictionary ", "Level "+l+":")
+		i := bytes.Index(out, []byte(label))
+		if i < 0 || i+len(label)+19 > len(out) {
+			t.Fatalf("no level %s in:\n%s", l, out)
+		}
+		id := string(out[i+len(label):][:19])
+		b, err := os.ReadFile(filepath.Join(dir, id+minlzDictExt))
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := minlz.ParseDict(b)
+		if err != nil || dictIDString(d.ID()) != id {
+			t.Fatalf("level %s: dictionary %s: %v", l, id, err)
+		}
+		dicts = append(dicts, d)
+	}
+	return dicts
+}
+
 func TestDictBuild(t *testing.T) {
 	dir := t.TempDir()
 	files := map[string][]byte{}
-	var all []byte
 	for i := range 20 {
-		b := testDictRecords(i*30, 30)
-		files[fmt.Sprintf("s%02d.json", i)] = b
-		all = append(all, b...)
+		files[fmt.Sprintf("s%02d.json", i)] = testDictRecords(i*30, 30)
 	}
-	files["all.json"] = all
 	testWriteFiles(t, dir, files)
 
-	// Each file is a sample, and the dictionary is named by its ID.
-	out := mzOK(t, dir, "dict", "build", "-size", "2K", "s*.json")
-	names, err := filepath.Glob(filepath.Join(dir, "*"+minlzDictExt))
-	if err != nil || len(names) != 1 {
-		t.Fatalf("dictionaries %v, %v", names, err)
+	// Each file is a sample, and each level gets the dictionary that suits it, named by its ID.
+	// Levels that get the same dictionary share its file, as some of these do now.
+	levels := []string{"xfast", "1", "ultra"}
+	out := mzOK(t, dir, "dict", "build", "-size", "1K", "-level", strings.Join(levels, ","), "s*.json")
+	dicts := testDictBuilt(t, dir, out, levels...)
+	ids := map[uint64]int{}
+	for i, d := range dicts {
+		f, ok := ids[d.ID()]
+		if !ok {
+			ids[d.ID()] = i
+		}
+		want := fmt.Sprintf("dictionary %s, content %d bytes", dictIDString(d.ID()), d.ContentSize())
+		if ok {
+			want = fmt.Sprintf("dictionary %s, the same as for level %s", dictIDString(d.ID()), levels[f])
+		}
+		if !bytes.Contains(out, []byte(fmt.Sprintf("%-13s%s", "Level "+levels[i]+":", want))) || d.ContentSize() == 0 || d.ContentSize() > 1024 {
+			t.Errorf("level %s: want %q, content 1-1024 bytes, in:\n%s", levels[i], want, out)
+		}
 	}
-	b, err := os.ReadFile(names[0])
-	if err != nil {
-		t.Fatal(err)
+	if names, err := filepath.Glob(filepath.Join(dir, "*"+minlzDictExt)); err != nil || len(names) != len(ids) {
+		t.Errorf("%d dictionary files (%v), want %d", len(names), err, len(ids))
 	}
-	d, err := minlz.ParseDict(b)
-	if err != nil || filepath.Base(names[0]) != dictFileName(d.ID()) || d.ContentSize() == 0 || d.ContentSize() > 2048 {
-		t.Fatalf("%s: %v", names[0], err)
-	}
-	if !bytes.Contains(out, []byte("Samples:     20,")) || !bytes.Contains(out, []byte("Dictionary:  "+dictIDString(d.ID()))) {
+	if !bytes.Contains(out, []byte("Samples:     20,")) || bytes.Contains(out, []byte("in stream:")) {
 		t.Errorf("output:\n%s", out)
 	}
 
-	// Pieces of a file are spread over it within the budget, and any concurrency builds the same dictionary.
-	out = mzOK(t, dir, "dict", "build", "-bs", "512", "-train", "16K", "-size", "4K", "-cpu", "1", "-o", "a.mzd", "all.json")
-	mzOK(t, dir, "dict", "build", "-q", "-bs", "512", "-train", "16K", "-size", "4K", "-cpu", "4", "-o", "b.mzd", "all.json")
+	// Pieces of the files are spread over them within the budget, and any concurrency builds the same dictionary.
+	out = mzOK(t, dir, "dict", "build", "-bs", "512", "-train", "16K", "-size", "4K", "-cpu", "1", "-o", "a.mzd", "s*.json")
+	mzOK(t, dir, "dict", "build", "-q", "-bs", "512", "-train", "16K", "-size", "4K", "-cpu", "4", "-o", "b.mzd", "s*.json")
 	a, err := os.ReadFile(filepath.Join(dir, "a.mzd"))
 	if err != nil {
 		t.Fatal(err)
@@ -571,9 +601,84 @@ func TestDictBuild(t *testing.T) {
 		t.Errorf("output:\n%s", out)
 	}
 
-	mzFail(t, dir, "at least 2", "dict", "build", "s00.json")
+	mzFail(t, dir, "at least 2", "dict", "build", "-train", "3K", "s00.json", "s01.json")
 	mzFail(t, dir, "-size", "dict", "build", "-size", "200K", "s*.json")
-	mzFail(t, dir, "-level", "dict", "build", "-level", "4", "s*.json")
+	mzFail(t, dir, "-level", "dict", "build", "-level", "2,4", "s*.json")
+	mzFail(t, dir, "-o takes one level", "dict", "build", "-level", "1,2", "-o", "c.mzd", "s*.json")
+}
+
+func TestDictBuildStream(t *testing.T) {
+	dir := t.TempDir()
+	data := testDictRecords(0, 3000)
+	testWriteFiles(t, dir, map[string][]byte{"x.json": data})
+	// One file is a stream with blocks of -bs minus the content. These are shorter than the samples of block starts,
+	// so the samples are whole blocks, and a quarter of them, spread over the file, is held out.
+	const block = 64<<10 - 4<<10
+	blocks := (len(data) + block - 1) / block
+	out := mzOK(t, dir, "dict", "build", "-bs", "64K", "-size", "4K", "-level", "1,2", "-cpu", "4", "x.json")
+	held := blocks - blocks*3/4
+	for _, want := range []string{
+		fmt.Sprintf("Stream:      %d blocks of %d bytes\n", blocks, block),
+		fmt.Sprintf("Samples:     the starts of %d blocks, %d bytes. Held out to test: %d, %d bytes\n", blocks, len(data), held, held*block),
+	} {
+		if !bytes.Contains(out, []byte(want)) {
+			t.Errorf("want %q in:\n%s", want, out)
+		}
+	}
+	for _, d := range testDictBuilt(t, dir, out, "1", "2") {
+		want := fmt.Sprintf("in stream: the dictionary takes %d bytes in a stream that includes it", 4+len(d.Bytes()))
+		if d.ContentSize() == 0 || d.ContentSize() > 4096 || !bytes.Contains(out, []byte(want)) {
+			t.Errorf("content of %d bytes, want %q in:\n%s", d.ContentSize(), want, out)
+		}
+	}
+
+	// A stream needs 2 blocks, and 4 for a reliable result.
+	mzFail(t, dir, "too small for 2 blocks", "dict", "build", "x.json")
+	mzFail(t, dir, "-bs out of range", "dict", "build", "-bs", "4K", "-size", "4K", "x.json")
+	out = mzOK(t, dir, "dict", "build", "-bs", "128K", "-size", "4K", "-o", "w.mzd", "x.json")
+	if !bytes.Contains(out, []byte("has only 3 blocks of 126976 bytes, so the result is noisy")) {
+		t.Errorf("no warning in:\n%s", out)
+	}
+}
+
+func TestDictSamples(t *testing.T) {
+	// Each 4-byte word holds its offset, so a sample shows where it starts.
+	file := make([]byte, 10300)
+	for i := 0; i+4 <= len(file); i += 4 {
+		binary.LittleEndian.PutUint32(file[i:], uint32(i))
+	}
+	dir := t.TempDir()
+	testWriteFiles(t, dir, map[string][]byte{"f": file})
+	// The first 400 bytes of blocks of 1000, the last of 300, spread evenly within a budget of 2000 bytes.
+	samples := dictSamples([]string{filepath.Join(dir, "f")}, 1000, 400, 2000, 0)
+	want := []int{2000, 4000, 6000, 8000, 10000}
+	if len(samples) != len(want) {
+		t.Fatalf("%d samples, want %d", len(samples), len(want))
+	}
+	for i, s := range samples {
+		if off := want[i]; !bytes.Equal(s, file[off:min(off+400, len(file))]) {
+			t.Errorf("sample %d starts at %d with %d bytes, want %d", i, binary.LittleEndian.Uint32(s), len(s), off)
+		}
+	}
+
+	// A quarter of the samples, rounded up, is held out: the samples at the centres of equal spans.
+	for _, tc := range []struct {
+		n    int
+		held []int
+	}{{2, []int{1}}, {3, []int{1}}, {4, []int{2}}, {5, []int{1, 3}}, {8, []int{2, 6}}, {12, []int{2, 6, 10}}} {
+		var in [][]byte
+		for i := range tc.n {
+			in = append(in, []byte{byte(i)})
+		}
+		var got []int
+		for _, s := range holdOut(in) {
+			got = append(got, int(s[0]))
+		}
+		train := slices.DeleteFunc(slices.Clone(got), func(i int) bool { return slices.Contains(tc.held, i) })
+		if !slices.Equal(got, append(train, tc.held...)) || len(train) != tc.n*3/4 || !slices.IsSorted(train) {
+			t.Errorf("%d samples: order %v, want %v held out", tc.n, got, tc.held)
+		}
+	}
 }
 
 func TestDictInfo(t *testing.T) {
