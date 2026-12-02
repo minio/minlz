@@ -272,7 +272,7 @@ func (d *Dict) Bytes() []byte {
 func (d *Dict) Encode(dst, src []byte, level int) ([]byte, error) {
 	switch level {
 	case LevelSuperFast, LevelFastest, LevelBalanced, LevelSmallest, LevelUltra:
-		return d.encodeMinLZ(dst, src, level)
+		return d.encodeMinLZ(dst, src, level, nil)
 	case LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD,
 		LevelSuperFastSIMD | LevelSIMDDelta, LevelFastestSIMD | LevelSIMDDelta, LevelBalancedSIMD | LevelSIMDDelta:
 		return d.encodeSIMD(dst, src, level)

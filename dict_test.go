@@ -3099,11 +3099,11 @@ func testDictB5Blocks(d *Dict, src []byte, level int) (g, a []byte, ge, ae bool)
 	g, a = make([]byte, len(src)+dictSmallBlock), make([]byte, len(src)+dictSmallBlock)
 	var gn, an int
 	if level == LevelFastest {
-		gn, ge = d.encodeBlockGoB5(g, buf)
-		an, ae = d.encodeBlockB5(a, buf)
+		gn, ge = d.encodeBlockGoB5(g, buf, nil)
+		an, ae = d.encodeBlockB5(a, buf, nil)
 	} else {
-		gn, ge = d.encodeBetterGoB5(g, buf)
-		an, ae = d.encodeBetterB5(a, buf)
+		gn, ge = d.encodeBetterGoB5(g, buf, nil)
+		an, ae = d.encodeBetterB5(a, buf, nil)
 	}
 	return g[:gn], a[:an], ge, ae
 }
@@ -3289,7 +3289,7 @@ func TestDictTableSink(t *testing.T) {
 			}
 			var dicts, ents int
 			for _, src := range srcs {
-				var s dictTableSink
+				s := dictSink{tables: true}
 				b, err := d.encodeSIMDSink(nil, src, level, &s)
 				if err != nil {
 					t.Fatal(err)
@@ -3307,10 +3307,10 @@ func TestDictTableSink(t *testing.T) {
 						want = append(want, e)
 					}
 				}
-				if len(s.ents) != len(want) {
-					t.Fatalf("level %d: %d entries, the block has %d", level, len(s.ents), len(want))
+				if len(s.streams) != len(want) {
+					t.Fatalf("level %d: %d entries, the block has %d", level, len(s.streams), len(want))
 				}
-				for i, e := range s.ents {
+				for i, e := range s.streams {
 					w := want[i]
 					n := 0
 					for _, c := range e.h {
@@ -3349,6 +3349,128 @@ func TestDictTableSink(t *testing.T) {
 			}
 			if d == phrases && level&^LevelSIMDDelta != LevelSuperFastSIMD && ents == 0 {
 				t.Errorf("level %d: no block of type 4", level)
+			}
+		}
+	}
+}
+
+// testJoinCopy appends a copy or repeat of the block to copies, or joins a repeat that continues the last at its offset,
+// as dictSink joins the parts of a copy.
+func testJoinCopy(copies [][4]int, pos, n, off int, repeat bool) [][4]int {
+	if l := len(copies); repeat && l > 0 && copies[l-1][0]+copies[l-1][1] == pos && copies[l-1][2] == off {
+		copies[l-1][1] += n
+		return copies
+	}
+	r := 0
+	if repeat {
+		r = 1
+	}
+	return append(copies, [4]int{pos, n, off, r})
+}
+
+// testWalkOps returns the copies and repeats of block, a block of d, as the reference decoder walks them and testJoinCopy
+// joins them, and the numbers of its entries.
+func testWalkOps(t testing.TB, d *Dict, block []byte) (copies [][4]int, ents []uint16) {
+	t.Helper()
+	_, err := reference.WalkBlockDict(testRefDict(t, d), block, &reference.DictWalker{
+		Copy:  func(pos, n, off int, repeat bool) { copies = testJoinCopy(copies, pos, n, off, repeat) },
+		Entry: func(_, num int) { ents = append(ents, uint16(num)) },
+	})
+	if err != nil {
+		t.Fatal("reference:", err)
+	}
+	return copies, ents
+}
+
+// TestDictSink checks what the encoders give a sink against the operations that the reference decoder walks in
+// the blocks they write, which are those of Dict.Encode: the entries at every level, in blocks of every setup,
+// and the copies at the levels that give them, LevelBalanced with a phrase book and LevelSmallest,
+// with and without content.
+func TestDictSink(t *testing.T) {
+	content := testDictRecords(1, 16<<10)
+	dicts := []*Dict{
+		testPhraseDict(t, content, -1, testDictRecordEntries()),
+		testPhraseDict(t, content, 100, nil),
+		testPhraseDict(t, nil, -1, nil),
+	}
+	plain, err := NewDict(content, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dicts = append(dicts, plain)
+	recs := testDictRecords(2, 600<<10)
+	sizes := []int{100, 4 << 10, 16 << 10, 64 << 10, 600 << 10}
+	if testing.Short() {
+		sizes = sizes[:4]
+	}
+	levels := append(slices.Clone(testDictLevels), simdLevels...)
+	var ents, copies int
+	for i, d := range dicts {
+		for _, n := range sizes {
+			for _, level := range levels {
+				if n > 64<<10 && (level == LevelUltra || level == LevelUltraSIMD) && testing.Short() {
+					continue
+				}
+				name := fmt.Sprintf("dictionary %d, %d bytes, level %d:", i, n, level)
+				src := recs[len(recs)-n:]
+				var got [][4]int
+				s := dictSink{copies: func(pos, n, off int, repeat bool) { got = testJoinCopy(got, pos, n, off, repeat) }}
+				b, err := d.encodeSink(nil, src, level, &s)
+				if err != nil {
+					t.Fatal(name, err)
+				}
+				if want, _ := d.Encode(nil, src, level); !bytes.Equal(b, want) {
+					t.Fatal(name, "the block differs from Encode's")
+				}
+				if dictStored(b) {
+					continue
+				}
+				walked, walkedEnts := testWalkOps(t, d, b)
+				if !slices.Equal(s.ents, walkedEnts) {
+					t.Fatalf("%s %d entries, the block has %d", name, len(s.ents), len(walkedEnts))
+				}
+				ents += len(s.ents)
+				if level == LevelSmallest || level == LevelBalanced && d.phrases != nil {
+					if !slices.Equal(got, walked) {
+						t.Fatalf("%s %d copies, the block has %d", name, len(got), len(walked))
+					}
+					copies += len(got)
+				}
+			}
+		}
+	}
+	if ents == 0 || copies == 0 {
+		t.Fatalf("%d entries, %d copies", ents, copies)
+	}
+}
+
+// TestDictSinkUltraFallback checks that the sink of a block of LevelUltraSIMD holds the entries of the parse that the block
+// takes: the fallback's, or the first.
+func TestDictSinkUltraFallback(t *testing.T) {
+	d := testPhraseDict(t, testDictRecords(1, 16<<10), -1, testDictRecordEntries())
+	src := testDictRecords(2, 8<<10)
+	buf := append(append(make([]byte, 0, len(d.content)+len(src)+dictPad), d.content...), src...)
+	// The fallback takes the block if the first gave none, and never if the first was 1 byte.
+	for _, n := range []int{0, 1} {
+		var s dictSink
+		e := &simdEncoder{freeTables: true, ultraLong: true, dict: d, sink: &s}
+		dst := make([]byte, MaxEncodedLen(len(src)))
+		e.out = dst[1:1:len(dst)]
+		e.parse(buf, LevelUltraSIMD)
+		if m := e.finish(); m == 0 || len(s.ents) == 0 {
+			t.Fatalf("first parse: %d bytes, %d entries", m, len(s.ents))
+		}
+		first := slices.Clone(s.ents)
+		m := e.ultraFallback(dst[1:], buf, n)
+		switch {
+		case n == 1 && (m != 1 || !slices.Equal(s.ents, first)):
+			t.Fatalf("fallback not taken: %d bytes, %d entries, want %d", m, len(s.ents), len(first))
+		case n == 0:
+			if m == 0 {
+				t.Fatal("the fallback failed")
+			}
+			if _, want := testWalkOps(t, d, dst[:1+m]); !slices.Equal(s.ents, want) || slices.Equal(want, first) {
+				t.Fatalf("fallback taken: %d entries, the block has %d, the first parse %d", len(s.ents), len(want), len(first))
 			}
 		}
 	}
@@ -3600,12 +3722,12 @@ func TestDictTablesModel(t *testing.T) {
 		}
 		checked, dicts := 0, 0
 		for _, src := range test {
-			var s dictTableSink
+			s := dictSink{tables: true}
 			if _, err := dt.encodeSIMDSink(nil, src, level, &s); err != nil {
 				t.Fatal(err)
 			}
 			var have [simdLits + 1]bool
-			for _, e := range s.ents {
+			for _, e := range s.streams {
 				k := min(e.layout, simdLits)
 				if !have[k] {
 					cost, _, _, _ := dtCosts(k, []*dtUnit{newDTUnit(k, &e)}, tabs[k], true, sc)

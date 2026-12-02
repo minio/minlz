@@ -69,14 +69,14 @@ func putBestTables(l *[1 << bestLTableBits]uint64, s *[1 << bestSTableBits]uint6
 
 // encodeBlockBest encodes the block after the content in buf with encodeBlockBest,
 // as a block of type 5 if d has a phrase book, and reports whether it has entries.
-func (d *Dict) encodeBlockBest(dst, buf []byte) (m int, ents bool) {
+func (d *Dict) encodeBlockBest(dst, buf []byte, sink *dictSink) (m int, ents bool) {
 	s0, r0 := len(d.content), d.repeat
 	var ph *phraseChains
 	if d.phrases != nil {
 		ph = d.phrases.chainIndex()
 	}
 	m = d.bestRun(dictSetupFor(LevelSmallest, len(buf)-s0), buf, s0, func(l *[1 << bestLTableBits]uint64, s *[1 << bestSTableBits]uint64) (n int) {
-		n, ents = encodeBlockBest(dst, buf, l, s, s0, r0, ph)
+		n, ents = encodeBlockBest(dst, buf, l, s, s0, r0, ph, sink)
 		return n
 	})
 	return m, ents
@@ -104,12 +104,13 @@ func (d *Dict) bestRun(setup int, buf []byte, s0 int, enc func(l *[1 << bestLTab
 // It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
 // The tables hold positions of the content; nil tables take clean ones, for s0 = 0.
 // With the index ph of a phrase book, it encodes a block of type 5, and reports whether it has entries.
+// sink, if set, gets its entries and copies.
 //
 // It also assumes that:
 //
 //	len(dst) >= MaxEncodedLen(len(src)) &&
 //	minNonLiteralBlockSize <= len(src) && len(src) <= maxBlockSize
-func encodeBlockBest(dst, src []byte, lTable *[1 << bestLTableBits]uint64, sTable *[1 << bestSTableBits]uint64, s0, r0 int, ph *phraseChains) (d int, ents bool) {
+func encodeBlockBest(dst, src []byte, lTable *[1 << bestLTableBits]uint64, sTable *[1 << bestSTableBits]uint64, s0, r0 int, ph *phraseChains, sink *dictSink) (d int, ents bool) {
 	// Initialize the hash tables.
 	const (
 		// Long hash matches.
@@ -462,6 +463,7 @@ func encodeBlockBest(dst, src []byte, lTable *[1 << bestLTableBits]uint64, sTabl
 		if best.ent > 0 {
 			d += emitEntry(dst[d:], src[nextEmit:base], best.ent-1)
 			ents = true
+			sink.entry(best.ent - 1)
 		} else if best.rep {
 			if debug {
 				fmt.Println("REPEAT, length", best.length, "offset:", offset, "s-after:", s, "best:", best)
@@ -564,6 +566,7 @@ func encodeBlockBest(dst, src []byte, lTable *[1 << bestLTableBits]uint64, sTabl
 		}
 		// Entries don't change the repeat offset.
 		if best.ent == 0 {
+			sink.copy(base-s0, s-base, offset, best.rep)
 			repeat = offset
 		}
 

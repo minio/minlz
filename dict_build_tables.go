@@ -26,15 +26,10 @@ import (
 // The builder of dictionary tables (SPEC_DICT.md 1.3), which SIMD blocks select instead of coding their own (2.3).
 //
 // The SIMD encoder gives it the counts of each stream it can code, a chunk's stream or a literal block, through a
-// dictTableSink. The clustering starts as the research tool's (tableopt.go in the research worktree): a unit, such a stream,
+// dictSink. The clustering starts as the research tool's (tableopt.go in the research worktree): a unit, such a stream,
 // takes a table only if that codes it smaller than storing it and than a new table of its own with the table's bytes.
 // Tables are added greedily, each saving the most given the ones before, then refit on the units that take them (Lloyd).
 // Then the tables are refit and pruned for what put does with them, which also decides code or class lengths (dtTables).
-
-// dictTableSink collects the streams that put can code, for the table builder.
-type dictTableSink struct {
-	ents []dictTableEnt
-}
 
 // dictTableEnt is the stream of a chunk, or a literal block, that put can code, and what put did with it.
 type dictTableEnt struct {
@@ -48,10 +43,12 @@ type dictTableEnt struct {
 	litSave             uint
 }
 
-// add adds the stream with layout and counts h, which put of e stored in mode with size bytes.
-func (s *dictTableSink) add(e *simdEncoder, layout int, h []uint64, mode, size int) {
-	s.ents = append(s.ents, dictTableEnt{layout: layout, mode: mode, size: size, h: slices.Clone(h),
-		fastCode: e.fastCode, tableBits: e.tableBits(), litSave: e.litSave})
+// add adds the stream with layout and counts h, which put of e stored in mode with size bytes, if s takes streams.
+func (s *dictSink) add(e *simdEncoder, layout int, h []uint64, mode, size int) {
+	if s.tables {
+		s.streams = append(s.streams, dictTableEnt{layout: layout, mode: mode, size: size, h: slices.Clone(h),
+			fastCode: e.fastCode, tableBits: e.tableBits(), litSave: e.litSave})
+	}
 }
 
 const (
@@ -246,7 +243,7 @@ func dtPicked(k, mode int) int {
 func dtEncode(d *Dict, blocks [][]byte, o dictTablesOpts, f func(ents []dictTableEnt)) (int64, error) {
 	workers := max(o.workers, 1)
 	type result struct {
-		sink dictTableSink
+		sink dictSink
 		size int
 		err  error
 	}
@@ -261,7 +258,8 @@ func dtEncode(d *Dict, blocks [][]byte, o dictTablesOpts, f func(ents []dictTabl
 			wg.Go(func() {
 				for i := w; i < len(batch); i += workers {
 					r := &res[i]
-					r.sink.ents = r.sink.ents[:0]
+					r.sink.reset()
+					r.sink.tables = true
 					b, err := d.encodeSIMDSink(dsts[w], batch[i], o.level, &r.sink)
 					if r.err = err; err != nil {
 						continue
@@ -269,7 +267,7 @@ func dtEncode(d *Dict, blocks [][]byte, o dictTablesOpts, f func(ents []dictTabl
 					dsts[w], r.size = b[:0], len(b)
 					// A stored block was not coded, whatever the encoder tried.
 					if v, n := binary.Uvarint(b[1:]); n <= 0 || v>>24 != simdDictBlockType && v>>24 != simdPhraseBlockType {
-						r.sink.ents = r.sink.ents[:0]
+						r.sink.reset()
 					}
 				}
 			})
@@ -281,7 +279,7 @@ func dtEncode(d *Dict, blocks [][]byte, o dictTablesOpts, f func(ents []dictTabl
 				return 0, r.err
 			}
 			total += int64(r.size)
-			f(r.sink.ents)
+			f(r.sink.streams)
 		}
 	}
 	return total, nil

@@ -594,14 +594,15 @@ func (e *simdEncoder) runAsmB(src []byte, c int, t, dt, dts []uint32) {
 }
 
 // encodeBlockB5 encodes the block after the content in buf at LevelFastest with setup B as a block of type 5,
-// and reports whether it has entries. The assembly encoders probe as the default dictProbes, other probes take Go.
-func (d *Dict) encodeBlockB5(dst, buf []byte) (int, bool) {
+// and reports whether it has entries. The assembly encoders probe as the default dictProbes, other probes take Go,
+// as does a sink, which they don't report to.
+func (d *Dict) encodeBlockB5(dst, buf []byte, sink *dictSink) (int, bool) {
 	s0, r0 := len(d.content), d.repeat
 	if len(buf)-s0 <= minNonLiteralBlockSize {
 		return 0, false
 	}
-	if dictProbes[LevelFastest+1] != probeSearch|probeMatch {
-		return d.encodeBlockGoB5(dst, buf)
+	if dictProbes[LevelFastest+1] != probeSearch|probeMatch || sink != nil {
+		return d.encodeBlockGoB5(dst, buf, sink)
 	}
 	race.ReadSlice(buf)
 	race.WriteSlice(dst)
@@ -627,13 +628,13 @@ func (d *Dict) encodeBlockB5(dst, buf []byte) (int, bool) {
 
 // encodeBetterB5 encodes the block after the content in buf at LevelBalanced with setup B as a block of type 5,
 // as encodeBlockB5 does.
-func (d *Dict) encodeBetterB5(dst, buf []byte) (int, bool) {
+func (d *Dict) encodeBetterB5(dst, buf []byte, sink *dictSink) (int, bool) {
 	s0, r0 := len(d.content), d.repeat
 	if len(buf)-s0 <= minNonLiteralBlockSize {
 		return 0, false
 	}
-	if dictProbes[LevelBalanced+1] != probeSearch|probeMatch {
-		return d.encodeBetterGoB5(dst, buf)
+	if dictProbes[LevelBalanced+1] != probeSearch|probeMatch || sink != nil {
+		return d.encodeBetterGoB5(dst, buf, sink)
 	}
 	race.ReadSlice(buf)
 	race.WriteSlice(dst)
