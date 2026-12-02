@@ -1389,8 +1389,9 @@ func WriterUncompressed() WriterOption {
 // WriterBlockSize allows to override the default block size.
 // Blocks will be this size or smaller.
 // Minimum size is 4KB and the maximum size is 8MB.
-// With a dictionary, blocks are this size minus the size of its content,
-// so decoders need the same memory as without one.
+// With a dictionary, blocks hold this size minus the size of its content (Dict.ContentSize),
+// so decoders need the same memory as without one. The size must be larger than the content:
+// for blocks of 64KB after 128KB of content, the size is 192KB.
 //
 // Bigger blocks may give bigger throughput on systems with many cores,
 // and will increase compression slightly, but it will limit the possible

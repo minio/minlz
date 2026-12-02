@@ -210,6 +210,12 @@ func NewDict(content []byte, repeat int) (*Dict, error) {
 
 var errDictRepeat = errors.New("minlz: repeat position is not in the content")
 
+// ContentSize returns the size of the content of the dictionary.
+// In streams, blocks hold the block size minus this (WriterBlockSize).
+func (d *Dict) ContentSize() int {
+	return len(d.content)
+}
+
 // ID returns the ID of the dictionary: the XXH3 hash of its bytes after the ID (SPEC_DICT.md 1.1).
 func (d *Dict) ID() uint64 {
 	return d.id
