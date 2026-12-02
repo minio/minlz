@@ -738,7 +738,11 @@ func (d *Dict) decodeMinLZ(dst, block []byte, size int, phrases bool) ([]byte, e
 	}
 	// Copies from the content cost a branch each when it stays in place, so large blocks copy it in front.
 	cl := len(d.content)
-	if size < cl/2 || cap(dst) < cl+size {
+	inPlace := size < cl/2 || cap(dst) < cl+size
+	if dictDecodePlace != 0 {
+		inPlace = dictDecodePlace == 1
+	}
+	if inPlace {
 		if cap(dst) < size {
 			dst = make([]byte, size)
 		}
@@ -749,6 +753,9 @@ func (d *Dict) decodeMinLZ(dst, block []byte, size int, phrases bool) ([]byte, e
 		return dst, nil
 	}
 	// TODO: asm.
+	if cap(dst) < cl+size {
+		dst = make([]byte, cl+size)
+	}
 	dst = dst[:cl+size]
 	copy(dst, d.content)
 	if minLZDecodeDictGo(dst, block, cl, d.repeat, nil, ph) != 0 {
@@ -756,6 +763,10 @@ func (d *Dict) decodeMinLZ(dst, block []byte, size int, phrases bool) ([]byte, e
 	}
 	return dst[cl:], nil
 }
+
+// dictDecodePlace, when not 0, makes decodeMinLZ keep the content in place (1) or copy it in front (2).
+// It is for measurements and tests.
+var dictDecodePlace int
 
 // copyFromContent copies length bytes at offset to dst[d:], for an offset that reaches before the block into the
 // content cont, and reports whether the copy is valid. A copy that runs past the content continues at the start of
