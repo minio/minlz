@@ -659,7 +659,7 @@ func TestReaderDictChunks(t *testing.T) {
 		return b
 	}
 	tooLong := testDictChunk(chunkTypeDict, nil, append([]byte{0}, testDictBytes(0, encodeUncompressed(nil, make([]byte, 40<<10)))...))
-	for name, c := range map[string]struct {
+	cases := map[string]struct {
 		stream     []byte
 		want, idx  error
 		readerOpts []ReaderOption
@@ -671,6 +671,7 @@ func TestReaderDictChunks(t *testing.T) {
 		"chunk after a block":    {slices.Concat(hdr, dictChunk, c3, dictChunk, eof), ErrCorrupt, ErrCorrupt, nil},
 		"chunk before the id":    {slices.Concat(dictChunk, hdr, dictChunk, c3, eof), ErrCorrupt, ErrCorrupt, nil},
 		"flag then EOF":          {slices.Concat(hdr, testEOF(0)), ErrCorrupt, ErrCorrupt, nil},
+		"flag then end":          {hdr, ErrCorrupt, nil, nil},
 		"short ID":               {slices.Concat(hdr, testDictChunk(chunkTypeDictID, nil, make([]byte, 8)), c3, eof), ErrCorrupt, ErrCorrupt, nil},
 		"bad ID":                 {slices.Concat(hdr, bad(dictChunk, 4, dictChunk[4]^1), c3, eof), ErrCorrupt, ErrCorrupt, nil},
 		"too large":              {slices.Concat(hdr, tooLong, c3, eof), ErrTooLarge, nil, []ReaderOption{ReaderMaxDictSize(32 << 10)}},
@@ -679,19 +680,27 @@ func TestReaderDictChunks(t *testing.T) {
 		"type 3 in 0x10":         {slices.Concat(hdr, dictChunk, testDictChunk(chunkTypeMinLZSIMD, make([]byte, 8), t3), eof), ErrCorrupt, ErrCorrupt, nil},
 		"type 2 in 0x02":         {slices.Concat(hdr, dictChunk, testDictChunk(chunkTypeMinLZCompressedData, make([]byte, 4), t2), eof), ErrCorrupt, ErrCorrupt, nil},
 		"type 5 without phrases": {slices.Concat(hdr, dictChunk, testDictBlockChunk(src, t5), eof), ErrCorrupt, ErrCorrupt, nil},
-	} {
+	}
+	for name, c := range cases {
 		testDictErr(t, name, c.stream, c.want, c.idx, append(c.readerOpts, ReaderDicts(d))...)
+		if c.readerOpts != nil {
+			continue
+		}
+		// The searchers check the chunks as readers do. ExtractSidecar neither reads dictionaries nor decodes blocks.
+		for s, err := range testSearchDictErrs(c.stream, d) {
+			if s == "ExtractSidecar" && (err == nil) != (name == "bad ID" || name == "type 5 without phrases") ||
+				s != "ExtractSidecar" && !errors.Is(err, c.want) {
+				t.Errorf("%s, %s: got %v, want %v", name, s, err, c.want)
+			}
+		}
 	}
 
-	// Searchers and sidecars don't take streams with dictionaries yet.
-	valid := slices.Concat(hdr, dictChunk, c3, eof)
-	for name, err := range map[string]error{
-		"BlockSearcher":  NewBlockSearcher(bytes.NewReader(valid)).Search([]byte("id"), func(SearchResult) error { return nil }),
-		"BuildSidecar":   BuildSidecar(io.Discard, bytes.NewReader(valid), SidecarSearchTable(NewSearchTableConfig())),
-		"ExtractSidecar": ExtractSidecar(io.Discard, io.Discard, bytes.NewReader(valid)),
-	} {
-		if !errors.Is(err, ErrUnsupported) {
-			t.Errorf("%s: got %v", name, err)
+	// Searchers and sidecars take valid streams with dictionaries.
+	for _, dc := range [][]byte{dictChunk, idChunk} {
+		for s, err := range testSearchDictErrs(slices.Concat(hdr, dc, c3, c2, testEOF(2*len(src))), d) {
+			if err != nil {
+				t.Errorf("%s: %v", s, err)
+			}
 		}
 	}
 }

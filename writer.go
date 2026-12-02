@@ -52,16 +52,14 @@ func NewWriter(w io.Writer, opts ...WriterOption) *Writer {
 	if w2.dict != nil {
 		// The block size includes the content, which blocks are encoded after (SPEC_DICT.md 3.3).
 		cl = len(w2.dict.content)
-		switch {
-		case w2.sidecar != nil:
-			w2.errState = errors.New("minlz: WriterSidecar does not take dictionaries yet")
-			return &w2
-		case w2.blockSize <= cl:
+		if w2.blockSize <= cl {
 			w2.errState = fmt.Errorf("minlz: block size %d too small for a dictionary content of %d bytes", w2.blockSize, cl)
 			return &w2
 		}
 		w2.blockSize -= cl
 	}
+	// The maximum block size of the stream identifier, which the sizes in the sidecar count from.
+	w2.sidecarMaxBlock = 1 << bits.Len(uint(w2.blockSize+cl-1))
 	if w2.searchCfg != nil {
 		w2.searchCfg.baseTableSize = autoTableSize(w2.blockSize)
 		if w2.searchCfg.baseTableSize < searchTableMinLog2 {
@@ -71,12 +69,9 @@ func NewWriter(w io.Writer, opts ...WriterOption) *Writer {
 		}
 		w2.searchCfg.resolveDefaults()
 	}
-	if w2.sidecar != nil {
-		if w2.searchCfg == nil {
-			w2.errState = errors.New("minlz: WriterSidecar requires WriterSearchTable")
-			return &w2
-		}
-		w2.sidecarMaxBlock = 1 << bits.Len(uint(w2.blockSize-1))
+	if w2.sidecar != nil && w2.searchCfg == nil {
+		w2.errState = errors.New("minlz: WriterSidecar requires WriterSearchTable")
+		return &w2
 	}
 	w2.obufLen = obufHeaderLen + MaxEncodedLen(w2.blockSize)
 	if w2.dict != nil {
@@ -1574,26 +1569,30 @@ func (w *Writer) writeSearchTableSync(uncompressed, overlap []byte) error {
 }
 
 // writeSidecarStartIfNeeded writes the sidecar's stream header and 0x44 info
-// chunk on first use. Idempotent. Must only be called while w.sidecar != nil.
+// chunk on first use, and with a dictionary the reference to the dictionary chunk,
+// which follows the stream identifier (SPEC_DICT.md 3.5). Idempotent.
+// Must only be called while w.sidecar != nil.
 func (w *Writer) writeSidecarStartIfNeeded() error {
 	if w.sidecarHeaderWritten {
 		return nil
 	}
 	hdr := w.header()
-	n, err := w.sidecar.Write(hdr)
-	if err != nil {
-		return w.err(err)
+	parts := [][]byte{hdr, w.searchCfg.marshalSearchInfoChunk()}
+	switch {
+	case w.dict != nil && w.wroteStreamHeader:
+		parts = append(parts, appendRemoteBlockRef(nil, int64(len(hdr)), w.sidecarMaxBlock))
+	case w.dict != nil:
+		// A stream without data doesn't start, so it has no dictionary chunk to reference.
+		parts[0] = makeHeader(w.sidecarMaxBlock, isSIMDLevel(w.level), false)
 	}
-	if n != len(hdr) {
-		return w.err(io.ErrShortWrite)
-	}
-	info := w.searchCfg.marshalSearchInfoChunk()
-	n, err = w.sidecar.Write(info)
-	if err != nil {
-		return w.err(err)
-	}
-	if n != len(info) {
-		return w.err(io.ErrShortWrite)
+	for _, b := range parts {
+		n, err := w.sidecar.Write(b)
+		if err != nil {
+			return w.err(err)
+		}
+		if n != len(b) {
+			return w.err(io.ErrShortWrite)
+		}
 	}
 	w.sidecarHeaderWritten = true
 	return nil
@@ -1712,14 +1711,8 @@ func (w *Writer) SetSidecar(sidecar io.Writer) error {
 	if sidecar != nil && w.searchCfg == nil {
 		return errors.New("minlz: SetSidecar requires WriterSearchTable")
 	}
-	if sidecar != nil && w.dict != nil {
-		return errors.New("minlz: SetSidecar does not take dictionaries yet")
-	}
 	w.sidecar = sidecar
 	w.sidecarHeaderWritten = false
-	if sidecar != nil {
-		w.sidecarMaxBlock = 1 << bits.Len(uint(w.blockSize-1))
-	}
 	return nil
 }
 

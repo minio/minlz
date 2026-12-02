@@ -1408,7 +1408,7 @@ func TestWriterDictOptions(t *testing.T) {
 		"nil":        {WriterDict(nil)},
 		"nil-id":     {WriterDictID(nil)},
 		"block-size": {WriterDict(d), WriterBlockSize(8 << 10)},
-		"sidecar":    {WriterDict(d), WriterSearchTable(NewSearchTableConfig()), WriterSidecar(io.Discard)},
+		"sidecar":    {WriterDict(d), WriterSidecar(io.Discard)},
 	} {
 		_, err := NewWriter(io.Discard, opts...).Write([]byte("data"))
 		if err == nil {
@@ -1420,8 +1420,8 @@ func TestWriterDictOptions(t *testing.T) {
 		}
 	}
 	w := NewWriter(io.Discard, WriterDict(d), WriterSearchTable(NewSearchTableConfig()))
-	if err := w.SetSidecar(io.Discard); err == nil {
-		t.Error("SetSidecar with a dictionary: no error")
+	if err := w.SetSidecar(io.Discard); err != nil {
+		t.Error("SetSidecar with a dictionary:", err)
 	}
 
 	// The search info chunk follows the dictionary chunk, also when a user chunk starts the stream.

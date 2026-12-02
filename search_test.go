@@ -1380,9 +1380,22 @@ func FuzzSearchNoFalseNegatives(f *testing.F) {
 			}
 		}
 	}
+	// Match lengths 9-16 check matchLen-8 in a stream with a dictionary whose content is overlap.
+	recs := testDictRecords(6, 40<<10)
+	for _, matchLen := range []int{4, 6} {
+		for tableSize := 8; tableSize <= 10; tableSize++ {
+			f.Add(recs, 8+matchLen, tableSize, testDictRecords(7, 1<<10))
+		}
+	}
+	f.Add(seeds[0], 8+3, 9, []byte("hello world"))
+	f.Add(prng, 8+8, 10, recs[:2<<10])
 
 	f.Fuzz(func(t *testing.T, data []byte, matchLen, tableSize int, overlap []byte) {
-		if len(data) < 256 || matchLen < 1 || matchLen > 8 || tableSize < 8 || tableSize > 23 {
+		if len(data) < 256 || matchLen < 1 || matchLen > 16 || tableSize < 8 || tableSize > 23 {
+			return
+		}
+		if matchLen > 8 {
+			testFuzzDictTables(t, data, matchLen-8, tableSize, overlap)
 			return
 		}
 		if len(overlap) > matchLen-1 {
@@ -1412,6 +1425,27 @@ func FuzzSearchNoFalseNegatives(f *testing.F) {
 			}
 		}
 	})
+}
+
+// testFuzzDictTables writes data in blocks of 4, 8 or 16 KiB, by tableSize, after a dictionary of up to 2 KiB of content,
+// and checks their search tables with testRefTables: they cover the output of the blocks, not the content.
+func testFuzzDictTables(t *testing.T, data []byte, matchLen, tableSize int, content []byte) {
+	d, err := NewDict(content[:min(len(content), 2<<10)], -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	w := NewWriter(&buf, WriterDict(d), WriterSearchTable(NewSearchTableConfig().WithMatchLen(matchLen)), WriterBlockSize(4<<10<<(tableSize%3)), WriterConcurrency(1))
+	if _, err := w.Write(data); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := io.ReadAll(NewReader(bytes.NewReader(buf.Bytes()))); err != nil || !bytes.Equal(got, data) {
+		t.Fatal("decode:", err)
+	}
+	testRefTables(t, buf.Bytes(), data)
 }
 
 func BenchmarkBuildTableNoPrefix(b *testing.B) {
@@ -2581,6 +2615,30 @@ func FuzzSearchRoundtrip(f *testing.F) {
 	copy(straddle[minBlockSize-3:], "NEEDLE")
 	copy(straddle[2*minBlockSize+100:], "NEEDLE") // so the next block is not skipped
 	f.Add(straddle, []byte("NEEDLE"), 4, false)
+	// data[4] >= 0x80 adds a dictionary of 2 KiB from the middle of data: embedded and named, with a phrase book,
+	// at MinLZ and SIMD levels. Blocks hold 2 KiB after the content, so NEEDLE crosses each boundary of them.
+	recs := testDictRecords(5, 6*minBlockSize)
+	for i := 2 << 10; i < len(recs); i += 2 << 10 {
+		copy(recs[i-3:], "NEEDLE")
+	}
+	copy(recs[len(recs)/3:], "co64")
+	copy(recs[len(recs)-4:], "co64")
+	for _, s := range []struct {
+		mode, long, only, fwd, dict byte
+		pattern                     string
+		matchLen                    int
+		usePrefix                   bool
+	}{
+		{0x02, 0, 0, 0, 0x80, "NEEDLE", 4, false},
+		{0x83, 0, 0, 2, 0xc1, `"tags":["`, 6, false},
+		{0x08, 0, 0, 1, 0x82, `","tags":["`, 6, true},
+		{0x8b, 1, 0, 3, 0xff, `"score":`, 4, true},
+		{0x00, 0, 1, 2, 0x80, "co64", 6, true},
+	} {
+		d := bytes.Clone(recs)
+		d[0], d[1], d[2], d[3], d[4] = s.mode, s.long, s.only, s.fwd, s.dict
+		f.Add(d, []byte(s.pattern), s.matchLen, s.usePrefix)
+	}
 	f.Fuzz(func(t *testing.T, data, pattern []byte, matchLen int, usePrefix bool) {
 		// 64 blocks reach every multi-block path; larger dense inputs only add
 		// time toward the fuzz worker's 10 s per-input limit.
@@ -2627,6 +2685,27 @@ func FuzzSearchRoundtrip(f *testing.F) {
 		if mode&0x80 != 0 {
 			// Divided by the write mode count, so every level meets every write mode.
 			level = simdLevels[int(mode>>1)/7%len(simdLevels)]
+		}
+		// data[4] >= 0x80 writes the streams with a dictionary of up to 2 KiB of data, which blocks of 4 KiB have
+		// room for: embedded, or with bit 0 named by its ID and given to the readers, with bit 1 with a phrase book
+		// of the pattern and the start of data, so that matches come from entries. Bits 2-6 set the repeat position.
+		var wopts []WriterOption
+		var ropts []ReaderOption
+		var sopts []BlockSearchOption
+		if dm := data[4]; dm&0x80 != 0 {
+			content := data[len(data)/2:][:min(len(data)/2, 2<<10)]
+			rep := int(dm>>2&31)*len(content)/32 - 1
+			d, err := NewDict(content, rep)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if dm&2 != 0 {
+				d = testPhraseDict(t, content, rep, []string{string(pattern[:min(len(pattern), dictMaxEntry)]), string(data[:dictMaxEntry/2])})
+			}
+			wopts = []WriterOption{WriterDict(d)}
+			if dm&1 != 0 {
+				wopts, ropts, sopts = []WriterOption{WriterDictID(d)}, []ReaderOption{ReaderDicts(d)}, []BlockSearchOption{BlockSearchDicts(d)}
+			}
 		}
 		// writeMode replays the selected writer mode onto w. Shared so the same
 		// mode drives both the inline stream and the sidecar stream below.
@@ -2679,7 +2758,7 @@ func FuzzSearchRoundtrip(f *testing.F) {
 		}
 
 		var buf bytes.Buffer
-		w := NewWriter(&buf, WriterSearchTable(cfg), WriterBlockSize(minBlockSize), WriterConcurrency(cpu), WriterLevel(level))
+		w := NewWriter(&buf, append(slices.Clone(wopts), WriterSearchTable(cfg), WriterBlockSize(minBlockSize), WriterConcurrency(cpu), WriterLevel(level))...)
 		if werr := writeMode(w); werr != nil {
 			return // some data may cause issues
 		}
@@ -2688,7 +2767,7 @@ func FuzzSearchRoundtrip(f *testing.F) {
 		}
 
 		// Verify decodable.
-		decoded, err := io.ReadAll(NewReader(bytes.NewReader(buf.Bytes())))
+		decoded, err := io.ReadAll(NewReader(bytes.NewReader(buf.Bytes()), ropts...))
 		if err != nil {
 			t.Fatalf("decode failed: %v", err)
 		}
@@ -2752,7 +2831,7 @@ func FuzzSearchRoundtrip(f *testing.F) {
 		// Matches request forward context: never, every 3rd, always, or twice.
 		fwd := int(data[3] % 4)
 		if len(expected) > 0 {
-			searcher := NewBlockSearcher(bytes.NewReader(buf.Bytes()), BlockSearchCollectStats())
+			searcher := NewBlockSearcher(bytes.NewReader(buf.Bytes()), append(slices.Clone(sopts), BlockSearchCollectStats())...)
 			ft := newForwardTester(t, data, pattern, fwd)
 			err = searcher.Search(pattern, ft.callback)
 			if err != nil {
@@ -2791,20 +2870,20 @@ func FuzzSearchRoundtrip(f *testing.F) {
 		// That gives it a distinct skip/defer/boundary path, so it must
 		// independently find every match and the main stream must still decode.
 		var main, side bytes.Buffer
-		ws := NewWriter(&main, WriterSearchTable(cfg), WriterBlockSize(minBlockSize), WriterConcurrency(cpu), WriterLevel(level), WriterSidecar(&side))
+		ws := NewWriter(&main, append(slices.Clone(wopts), WriterSearchTable(cfg), WriterBlockSize(minBlockSize), WriterConcurrency(cpu), WriterLevel(level), WriterSidecar(&side))...)
 		if werr := writeMode(ws); werr != nil {
 			t.Fatalf("sidecar write failed (mode %d, inline succeeded): %v", (mode>>1)%7, werr)
 		}
 		if err := ws.Close(); err != nil {
 			t.Fatalf("sidecar close failed: %v", err)
 		}
-		if dec, derr := io.ReadAll(NewReader(bytes.NewReader(main.Bytes()))); derr != nil || !bytes.Equal(dec, data) {
+		if dec, derr := io.ReadAll(NewReader(bytes.NewReader(main.Bytes()), ropts...)); derr != nil || !bytes.Equal(dec, data) {
 			t.Fatalf("sidecar main stream not decodable/equal: err=%v", derr)
 		}
 		if len(expected) > 0 {
 			var want [][4]int64
 			for _, conc := range []int{1, 3} {
-				ss := NewSidecarSearcher(bytes.NewReader(main.Bytes()), bytes.NewReader(side.Bytes()), BlockSearchCollectStats(), BlockSearchConcurrency(conc))
+				ss := NewSidecarSearcher(bytes.NewReader(main.Bytes()), bytes.NewReader(side.Bytes()), append(slices.Clone(sopts), BlockSearchCollectStats(), BlockSearchConcurrency(conc))...)
 				ft := newForwardTester(t, data, pattern, fwd)
 				if serr := ss.Search(pattern, ft.callback); serr != nil {
 					t.Fatalf("sidecar search failed: %v", serr)
@@ -3616,7 +3695,7 @@ func TestSearchReferenceRemoteRef0x47Bidirectional(t *testing.T) {
 			{Offset: 1_000_000, MaxMinusActualLen: maxBlockSize - 1024},
 		}
 		chunk := reference.AppendRemoteBlockRefChunk(nil, refIn)
-		prodRefs, err := parseRemoteBlockRef(chunk[4:], maxBlockSize)
+		prodRefs, err := parseRemoteBlockRef(chunk[4:], maxBlockSize, false)
 		if err != nil {
 			t.Fatalf("production parseRemoteBlockRef: %v", err)
 		}
@@ -5201,4 +5280,73 @@ func (r noSeekEnd) Seek(offset int64, whence int) (int64, error) {
 		return 0, errors.New("no size")
 	}
 	return r.Reader.Seek(offset, whence)
+}
+
+// TestSearchDict checks BlockSearcher on streams with dictionaries, embedded and named, with and without a phrase book,
+// at every level and written every way, also with a needle across a flushed block of 3 bytes: it finds every match
+// with the data around it, also after skipped blocks, and in the last block by the prefix alone.
+func TestSearchDict(t *testing.T) {
+	content := testDictRecords(1, 8<<10)
+	plain, err := NewDict(content, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	phrases := testPhraseDict(t, content[:4<<10], 5, testDictRecordEntries())
+	const bs, needle, prefix = 16 << 10, "SEARCH-DICT-NEEDLE", "co64"
+	size := 160 << 10
+	if testing.Short() {
+		size = 64 << 10
+	}
+	data := testDictRecords(3, size)
+	for i := 5000; i < len(data)-1000; i += 7919 {
+		copy(data[i:], needle)
+	}
+	copy(data[len(data)/2:], prefix)
+	copy(data[len(data)-len(prefix):], prefix)
+	// The flushed writes cut the needle that starts at 5000 into 5 bytes, a block of 3 and the rest.
+	cuts := []int{5005, 5008}
+	cfgs := []SearchTableConfig{NewSearchTableConfig().WithMatchLen(6), NewSearchTableConfig().WithMatchLen(4).WithLongPrefix([]byte(prefix))}
+	for li, level := range testDictAllLevels {
+		for di, d := range []*Dict{plain, phrases} {
+			k := li + di
+			named, method, cfg := k%2 == 1, k%5, cfgs[li%2]
+			var dicts []*Dict
+			opt := WriterDict(d)
+			if named {
+				opt, dicts = WriterDictID(d), []*Dict{d}
+			}
+			opts := []WriterOption{opt, WriterLevel(level), WriterBlockSize(bs), WriterConcurrency(1 + 3*(li/2%2)), WriterSearchTable(cfg)}
+			var stream []byte
+			if method < 4 {
+				stream = testDictStream(t, data, method, opts...)
+			} else {
+				var buf bytes.Buffer
+				w := NewWriter(&buf, opts...)
+				for i, p := range [][]byte{data[:cuts[0]], data[cuts[0]:cuts[1]], data[cuts[1]:]} {
+					if _, err := w.Write(p); err != nil {
+						t.Fatal(err)
+					}
+					if i < 2 {
+						if err := w.Flush(); err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
+				if err := w.Close(); err != nil {
+					t.Fatal(err)
+				}
+				stream = buf.Bytes()
+			}
+			testDictRead(t, stream, data, dicts...)
+			for _, p := range []string{needle, prefix, `"user":"chi_`} {
+				testDictSearch(t, stream, nil, data, []byte(p), BlockSearchDicts(dicts...))
+			}
+			if named {
+				var missing DictMissingError
+				if err := NewBlockSearcher(bytes.NewReader(stream)).Search([]byte(needle), func(SearchResult) error { return nil }); !errors.As(err, &missing) || missing.ID != d.ID() {
+					t.Fatalf("level %d: without the dictionary: %v", level, err)
+				}
+			}
+		}
+	}
 }

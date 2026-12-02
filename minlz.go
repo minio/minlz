@@ -168,17 +168,12 @@ func parseStreamID(b []byte) (streamID, error) {
 }
 
 // parseMinLZStreamID parses b, the body of a stream identifier chunk of at least magicBodyLen bytes,
-// for readers of MinLZ streams without dictionaries.
+// for readers of MinLZ streams only.
 func parseMinLZStreamID(b []byte) (streamID, error) {
 	if string(b[:len(magicBody)]) != magicBody {
 		return streamID{}, ErrUnsupported
 	}
-	id, err := parseStreamID(b)
-	if err == nil && id.dict {
-		// TODO: searchers and sidecars of streams with dictionaries (SPEC_DICT.md 3.5).
-		err = ErrUnsupported
-	}
-	return id, err
+	return parseStreamID(b)
 }
 
 // Internal chunk ids

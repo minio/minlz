@@ -302,6 +302,67 @@ func (l *dictList) find(id uint64) *Dict {
 	return nil
 }
 
+// streamDicts resolves the dictionary chunks of streams for the searchers and BuildSidecar, as a Reader does
+// from the start of a file: with the list of 0x21 chunks, then the application's dictionaries (SPEC_DICT.md 3.2).
+type streamDicts struct {
+	list     dictList
+	dicts    []*Dict
+	resolver func(id uint64) (*Dict, error)
+}
+
+// read reads the data of a dictionary chunk of type typ and n bytes from r, and returns its dictionary.
+func (s *streamDicts) read(r io.Reader, typ byte, n int) (*Dict, error) {
+	if typ == chunkTypeDictID {
+		var id [dictIDSize]byte
+		if n != dictIDSize {
+			return nil, ErrCorrupt
+		}
+		if err := readFullCorrupt(r, id[:]); err != nil {
+			return nil, err
+		}
+		return s.named(binary.LittleEndian.Uint64(id[:]))
+	}
+	if n < dictIDSize+2 || n > dictMaxSize {
+		return nil, ErrCorrupt
+	}
+	b := make([]byte, n)
+	if err := readFullCorrupt(r, b); err != nil {
+		return nil, err
+	}
+	return s.embedded(b)
+}
+
+// embedded returns the dictionary stored as b, the data of a 0x21 chunk, which it keeps, and puts it first in the list.
+// A dictionary with the same bytes in the list or the application's is the same, and keeps decode buffers that hold its content.
+func (s *streamDicts) embedded(b []byte) (*Dict, error) {
+	id := binary.LittleEndian.Uint64(b)
+	same := func(d *Dict) bool { return d != nil && d.ID() == id && bytes.Equal(d.Bytes(), b) }
+	d := s.list.find(id)
+	if !same(d) {
+		d = nil
+		if i := slices.IndexFunc(s.dicts, same); i >= 0 {
+			d = s.dicts[i]
+		}
+	}
+	if d == nil {
+		var err error
+		if d, err = parseDict(b); err != nil {
+			return nil, fmt.Errorf("%w: invalid dictionary", err)
+		}
+	}
+	s.list.use(d)
+	return d, nil
+}
+
+// named returns the dictionary with ID id of a 0x22 chunk: from the list, which puts it first, else the application's.
+func (s *streamDicts) named(id uint64) (*Dict, error) {
+	if d := s.list.find(id); d != nil {
+		s.list.use(d)
+		return d, nil
+	}
+	return appDict(s.dicts, s.resolver, id)
+}
+
 // GetBufferCapacity returns the capacity of the internal buffer.
 // This might be useful to know when reusing the same reader in combination
 // with the lazy buffer option.
@@ -1436,13 +1497,18 @@ func (r *Reader) findDict(id uint64) (*Dict, error) {
 
 // callerDict returns the dictionary with ID id that the caller gave, or DictMissingError.
 func (r *Reader) callerDict(id uint64) (*Dict, error) {
-	for _, d := range r.dicts {
+	return appDict(r.dicts, r.resolver, id)
+}
+
+// appDict returns the dictionary with ID id in dicts, else from resolver, if not nil, or DictMissingError.
+func appDict(dicts []*Dict, resolver func(id uint64) (*Dict, error), id uint64) (*Dict, error) {
+	for _, d := range dicts {
 		if d.ID() == id {
 			return d, nil
 		}
 	}
-	if r.resolver != nil {
-		d, err := r.resolver(id)
+	if resolver != nil {
+		d, err := resolver(id)
 		switch {
 		case err != nil:
 			return nil, err
@@ -1455,21 +1521,29 @@ func (r *Reader) callerDict(id uint64) (*Dict, error) {
 	return nil, DictMissingError{ID: id}
 }
 
-// blockDict returns the dictionary of a block of type typ and n bytes: for types 2-5 the stream's, else nil.
-// The stream must have one, with a phrase book for types 4 and 5, whose content and the block fit the maximum block size.
+// blockDict returns the dictionary of a block of type typ and n bytes, as blockDictOf does for the stream's.
 func (r *Reader) blockDict(typ, n int) (*Dict, bool) {
-	d := r.dict
+	d, err := blockDictOf(r.dict, typ, n, r.maxBlock)
+	if err != nil {
+		r.err = err
+		return nil, false
+	}
+	return d, true
+}
+
+// blockDictOf returns the dictionary of a block of type typ and n bytes in a stream with dictionary d, or none:
+// for types 2-5 d, else nil. The stream must have one, with a phrase book for types 4 and 5,
+// whose content and the block fit maxBlock, the maximum block size.
+func blockDictOf(d *Dict, typ, n, maxBlock int) (*Dict, error) {
 	switch {
 	case typ < simdDictBlockType:
-		return nil, true
+		return nil, nil
 	case d == nil || typ >= simdPhraseBlockType && d.phrases == nil:
-		r.err = ErrCorrupt
-	case len(d.content)+n > r.maxBlock:
-		r.err = ErrTooLarge
-	default:
-		return d, true
+		return nil, ErrCorrupt
+	case len(d.content)+n > maxBlock:
+		return nil, ErrTooLarge
 	}
-	return nil, false
+	return d, nil
 }
 
 // decodeMinLZBlock decodes block, a MinLZ block of type typ, to dst[cl:].
