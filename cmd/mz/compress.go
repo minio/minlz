@@ -48,6 +48,8 @@ func mainCompress(args []string) {
 		ultra              = fs.Bool("ultra", false, "Compress the most, about 20 times slower than -3, up to 75 times on very compressible data. Needs about 180MB of memory per -cpu thread with 8MB blocks, 125MB with -classic")
 		classic            = fs.Bool("classic", false, "Write classic MinLZ blocks, which all MinLZ decoders can read. Without it, SIMD blocks are written, which need a decoder for MinLZ format specification v1.1")
 		simdDelta          = fs.Bool("simd.delta", false, "Store SIMD literals as deltas, mainly for binary data. Not with -classic, -0, -3 or -ultra, which decide themselves")
+		dictFile           = fs.String("dict", "", "Compress with the dictionary in this file. Streams include it, so they decompress without the file")
+		dictByID           = fs.Bool("dict.id", false, "With -dict, streams only name the dictionary, so decompressing them needs the dictionary file too")
 		recomp             = fs.Bool("recomp", false, "Recompress MinLZ, Snappy or S2 input")
 		blockSize          = fs.String("bs", "8M", "Max block size. Examples: 64K, 256K, 1M, 8M. Must be power of two and <= 8MB")
 		index              = fs.Bool("index", true, "Add seek index")
@@ -156,6 +158,20 @@ Options:`)
 		}
 	}
 	opts := []minlz.WriterOption{minlz.WriterBlockSize(blockSizeInt), minlz.WriterConcurrency(*cpu), minlz.WriterPadding(padInt), minlz.WriterLevel(level), minlz.WriterAddIndex(*index)}
+	var dict *minlz.Dict
+	if *dictFile != "" {
+		dict = loadDict(*dictFile)
+		opt := minlz.WriterDict(dict)
+		if *dictByID {
+			opt = minlz.WriterDictID(dict)
+		}
+		opts = append(opts, opt)
+		if *bench > 0 {
+			exitErr(errors.New("-bench does not take -dict yet"))
+		}
+	} else if *dictByID {
+		exitErr(errors.New("-dict.id requires -dict"))
+	}
 	if *searchTable {
 		pfx, err := searchPrefixBytes(*searchPfx, *searchPfxEsc)
 		exitErr(err)
@@ -304,10 +320,11 @@ Options:`)
 		verify:        *verify,
 		searchSidecar: *searchSidecar,
 		wr:            wr,
+		dict:          dict,
 	}
 	for _, filename := range files {
 		if *block {
-			processBlock(recomp, filename, ext, out, quiet, err, stdout, safe, level, verify, remove)
+			processBlock(recomp, filename, ext, out, quiet, err, stdout, safe, level, verify, remove, dict)
 		} else {
 			processStream(filename, streamOpts)
 		}
@@ -330,6 +347,7 @@ type streamCompressOpts struct {
 	verify        bool
 	searchSidecar bool
 	wr            *minlz.Writer
+	dict          *minlz.Dict // The dictionary of wr, if any, which verifying needs.
 }
 
 func processStream(filename string, o streamCompressOpts) {
@@ -407,7 +425,7 @@ func processStream(filename string, o streamCompressOpts) {
 		bw = bufio.NewWriterSize(dstFile, o.blockSize*2)
 		out = bw
 	}
-	out, errFn := verifyTo(out, o.verify, o.quiet, o.cpu)
+	out, errFn := verifyTo(out, o.verify, o.quiet, o.cpu, o.dict)
 	wc := wCounter{out: out}
 	start := time.Now()
 	o.wr.Reset(&wc)
@@ -498,7 +516,7 @@ func replaceFile(tmp, dst string, mode os.FileMode) error {
 	return err
 }
 
-func processBlock(recomp *bool, filename string, ext string, outFile *string, quiet *bool, err error, stdout *bool, safe *bool, level int, verify *bool, remove *bool) {
+func processBlock(recomp *bool, filename string, ext string, outFile *string, quiet *bool, err error, stdout *bool, safe *bool, level int, verify *bool, remove *bool, dict *minlz.Dict) {
 	if *recomp {
 		exitErr(errors.New("cannot recompress blocks (yet)"))
 	}
@@ -523,6 +541,13 @@ func processBlock(recomp *bool, filename string, ext string, outFile *string, qu
 		if size > minlz.MaxBlockSize {
 			exitErr(errors.New("maximum block size of 8MB exceeded"))
 		}
+		encode, decode := minlz.Encode, minlz.Decode
+		if dict != nil {
+			if size+int64(dict.ContentSize()) > minlz.MaxBlockSize {
+				exitErr(fmt.Errorf("maximum block size of 8MB minus the %d bytes of dictionary content exceeded", dict.ContentSize()))
+			}
+			encode, decode = dict.Encode, dict.Decode
+		}
 		exitErr(err)
 		defer closeOnce.Do(func() { file.Close() })
 		inBytes, err := io.ReadAll(file)
@@ -541,7 +566,7 @@ func processBlock(recomp *bool, filename string, ext string, outFile *string, qu
 			out = dstFile
 		}
 		start := time.Now()
-		compressed, err := minlz.Encode(nil, inBytes, level)
+		compressed, err := encode(nil, inBytes, level)
 		exitErr(err)
 		_, err = out.Write(compressed)
 		exitErr(err)
@@ -554,7 +579,7 @@ func processBlock(recomp *bool, filename string, ext string, outFile *string, qu
 			fmt.Printf(" %d -> %d [%.02f%% %.03f:1]; %.01fMB/s\n", len(inBytes), len(compressed), pct, ratio, mbpersec)
 		}
 		if *verify {
-			got, err := minlz.Decode(make([]byte, 0, len(inBytes)), compressed)
+			got, err := decode(make([]byte, 0, len(inBytes)), compressed)
 			exitErr(err)
 			if !bytes.Equal(got, inBytes) {
 				exitErr(fmt.Errorf("decoded content mismatch"))
@@ -867,7 +892,7 @@ func runBenchBlock(quiet *bool, filename string, err error, bench *int, level in
 	return err
 }
 
-func verifyTo(w io.Writer, verify, quiet bool, cpu int) (io.Writer, func() error) {
+func verifyTo(w io.Writer, verify, quiet bool, cpu int, dict *minlz.Dict) (io.Writer, func() error) {
 	if !verify {
 		return w, func() error {
 			return nil
@@ -878,7 +903,11 @@ func verifyTo(w io.Writer, verify, quiet bool, cpu int) (io.Writer, func() error
 	var wg sync.WaitGroup
 	var err error
 	wg.Go(func() {
-		r := minlz.NewReader(pr)
+		var opts []minlz.ReaderOption
+		if dict != nil {
+			opts = append(opts, minlz.ReaderDicts(dict))
+		}
+		r := minlz.NewReader(pr, opts...)
 		_, err = r.DecodeConcurrent(io.Discard, cpu)
 		pr.CloseWithError(fmt.Errorf("verify: %w", err))
 	})

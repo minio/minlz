@@ -46,6 +46,7 @@ const (
 	snappyExt       = ".sz" // https://github.com/google/snappy/blob/main/framing_format.txt#L34
 	minlzBlockExt   = ".mzb"
 	minlzSidecarExt = ".mzs" // sidecar search-index stream
+	minlzDictExt    = ".mzd"
 )
 
 var debugErrs bool
@@ -76,6 +77,7 @@ func main() {
 		fmt.Fprintf(w, " (tail)   :   %s tail [options] <input>\n", os.Args[0])
 		fmt.Fprintf(w, "Search:       %s search [options] <pattern> <input>\n", os.Args[0])
 		fmt.Fprintf(w, "Sidecar:      %s sidecar build|extract [options] <input>\n", os.Args[0])
+		fmt.Fprintf(w, "Dictionary:   %s dict build|convert|info|extract [options] <input...>\n", os.Args[0])
 		fmt.Fprintf(w, "Stats:        %s stats [options] <input...>\n\n", os.Args[0])
 		fmt.Fprintf(w, "Without options 'c' and 'd' can be omitted. Extension decides if decompressing.\n")
 		fmt.Fprintf(w, "Compress file:    %s file.txt\n", os.Args[0])
@@ -131,6 +133,8 @@ func main() {
 		mainStats(flag.Args()[1:])
 	case "sidecar":
 		mainSidecar(flag.Args()[1:])
+	case "dict":
+		mainDict(flag.Args()[1:])
 	default:
 		if len(flag.Args()) > 0 {
 			cmp := strings.ToLower(flag.Arg(0))
