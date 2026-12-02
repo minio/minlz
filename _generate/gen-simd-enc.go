@@ -36,12 +36,15 @@ const (
 	simdDebug    = false
 	simdChunkOps = 1 << 15
 	simdMaxLong  = simdMaxLen + 1 + 255
+	// simdEntCode is the match length code of entry numbers without raw bits (SPEC_DICT.md 2.4).
+	simdEntCode = simdMaxLen + 2
 
 	// The return codes, see parseAsm.
 	simdAsmDone   = 0
 	simdAsmFull   = 1
 	simdAsmCopy   = 2
 	simdAsmRepeat = 3
+	simdAsmEntry  = 4
 )
 
 // The offsets of the simdStreams fields, which TestSIMDAsmLayout checks.
@@ -67,6 +70,9 @@ const (
 	ssAsmBase = ssAsmSite + 8
 	ssAsmLen  = ssAsmSite + 16
 	ssAsmOff  = ssAsmSite + 24
+	ssLookups = ssAsmSite + 32 // gate.lookups
+	ssHits    = ssAsmSite + 40 // gate.hits
+	ssEnts    = ssAsmSite + 48
 )
 
 // genSIMDEnc generates the SIMD block parsers.
@@ -75,15 +81,24 @@ func genSIMDEnc() {
 	block := simdBlockParams{hashBytes: 6, minMatch: 4, skipLog: 6, skipAdd: 4, backMatch: true}
 	genSIMDEncodeBlockAsm("encodeFastBlockSIMDAsm", 13, 4, fast)
 	genSIMDEncodeBlockAsm("encodeBlockSIMDAsm", 15, 4, block)
-	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDAsm", 17, 14, 4, false)
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDAsm", 17, 14, 4, false, false)
 	genSIMDEncodeBlockAsm("encodeFastBlockSIMDAsm64K", 13, 2, fast)
 	genSIMDEncodeBlockAsm("encodeBlockSIMDAsm64K", 14, 2, block)
-	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDAsm64K", 16, 13, 2, false)
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDAsm64K", 16, 13, 2, false, false)
 	// Setup B of dictionaries, as dictBClasses in encode.go.
-	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBAsm64K", 16, 13, 4, true)
-	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBAsm16K", 15, 12, 4, true)
-	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBAsm4K", 13, 11, 4, true)
-	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBAsm1K", 12, 9, 4, true)
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBAsm64K", 16, 13, 4, true, false)
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBAsm16K", 15, 12, 4, true, false)
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBAsm4K", 13, 11, 4, true, false)
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBAsm1K", 12, 9, 4, true, false)
+	// Blocks of type 4, which take entries of the phrase book: with the tables of blocks over 64 KiB at every size,
+	// as the Go parsers, and with setup B.
+	block.phrases = true
+	genSIMDEncodeBlockAsm("encodeBlockSIMDPhrasesAsm", 15, 4, block)
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDPhrasesAsm", 17, 14, 4, false, true)
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBPhrasesAsm64K", 16, 13, 4, true, true)
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBPhrasesAsm16K", 15, 12, 4, true, true)
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBPhrasesAsm4K", 13, 11, 4, true, true)
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBPhrasesAsm1K", 12, 9, 4, true, true)
 }
 
 func init() {
@@ -122,6 +137,8 @@ type simdEmit struct {
 	exits                                    map[[2]int]LabelRef
 	later                                    []func()
 	noOverlap                                bool // as simdEncoder.noOverlap
+	// pb, when set, probes the phrase book for entries, with the gate and the count of entries of st (see phrases).
+	pb *dictB5
 }
 
 func newSIMDEmit(name string) *simdEmit {
@@ -146,8 +163,28 @@ type simdField struct {
 }
 
 func (e *simdEmit) fields() []simdField {
-	return []simdField{{e.nTok, ssNTok, -1}, {e.ll, ssNLL, ssLL}, {e.offc, ssNOffc, ssOffc},
+	f := []simdField{{e.nTok, ssNTok, -1}, {e.ll, ssNLL, ssLL}, {e.offc, ssNOffc, ssOffc},
 		{e.raw, ssNRaw, ssRaw}, {e.acc, ssAcc, -1}, {e.nacc, ssNacc, -1}, {e.nextEmit, ssPos, -1}}
+	if e.pb != nil {
+		f = append(f, simdField{e.pb.lookups, ssLookups, -1}, simdField{e.pb.hits, ssHits, -1}, simdField{e.pb.ents, ssEnts, -1})
+	}
+	return f
+}
+
+// phrases makes the parser take entries of the phrase book pb in book. The gate and the count of entries
+// of the block are in st, as the parser returns to Go and resumes. It must come before load.
+//
+// arm64 keeps the slots with the most references in registers, and the probes of the phrase book, which reference
+// their slots the most, would take them from the slots of the emitters. A store of 32 bits, which a slot in a
+// register can't stand in for, keeps the slots of the probes in memory, as on amd64.
+func (e *simdEmit) phrases() {
+	b := allocDictB5(e.name)
+	z := GP32()
+	XORL(z, z)
+	for _, m := range []Mem{b.pbShift, b.lookups, b.hits, b.ents, b.idx, b.n, b.gain, b.offset, b.rem, b.ll, b.sp} {
+		MOVL(z, m)
+	}
+	e.pb = b
 }
 
 // load loads the state from st, and returns src and s = st.pos.
@@ -181,6 +218,9 @@ func (e *simdEmit) load() (src, s reg.GPVirtual) {
 	MOVQ(n, e.litLimit)
 	s = GP64()
 	MOVQ(Mem{Base: st, Disp: ssPos}, s)
+	if e.pb != nil {
+		e.pb.bucketShift()
+	}
 	return src, s
 }
 
@@ -262,6 +302,12 @@ func (e *simdEmit) ret() {
 // fast goes to slow unless the literals from nextEmit to base pass fast in encode-simd.go, and a match from base to s
 // at offset fits, and returns their lengths.
 func (e *simdEmit) fast(base, s, offset reg.GPVirtual, slow LabelRef) (ll, ml reg.GPVirtual) {
+	ll = e.fastLits(base, slow)
+	return ll, e.fits(base, s, offset, slow)
+}
+
+// fastLits goes to slow unless the literals from nextEmit to base pass fast in encode-simd.go, and returns their length.
+func (e *simdEmit) fastLits(base reg.GPVirtual, slow LabelRef) (ll reg.GPVirtual) {
 	ll = GP64()
 	MOVQ(base, ll)
 	SUBQ(e.nextEmit, ll)
@@ -271,7 +317,7 @@ func (e *simdEmit) fast(base, s, offset reg.GPVirtual, slow LabelRef) (ll, ml re
 	MOVQ(e.nextEmit, ne)
 	CMPQ(ne, e.litLimit)
 	JG(slow)
-	return ll, e.fits(base, s, offset, slow)
+	return ll
 }
 
 // fits goes to slow unless a match from base to s at offset fits the chunk: as one operation, which passes oneOp
@@ -344,17 +390,23 @@ func (e *simdEmit) putOffset(offset reg.GPVirtual) {
 	MOVQ(e.offc, p)
 	MOVB(sym.As8(), Mem{Base: p})
 	INCQ(e.offc)
-	// putBits(offset - hi<<b, b), without a branch.
+	// putBits(offset - hi<<b, b).
 	SHLQ(reg.CL, hi)
-	v, n := GP64(), GP64()
+	v := GP64()
 	MOVQ(offset, v)
 	SUBQ(hi, v)
+	e.putBits(v)
+}
+
+// putBits adds the raw bits of v, as many as CX holds, as putBits in encode-simd.go, without a branch.
+func (e *simdEmit) putBits(v reg.GPVirtual) {
+	n := GP64()
 	MOVQ(e.nacc, n)
 	ADDQ(reg.RCX, n)
 	MOVQ(e.nacc, reg.RCX)
 	SHLQ(reg.CL, v)
 	ORQ(e.acc, v)
-	p = GP64()
+	p := GP64()
 	MOVQ(e.raw, p)
 	MOVL(v.As32(), Mem{Base: p})
 	// n < 64, so n&32 shifts out the stored bits, and n&32>>3 is the bytes stored.
@@ -541,6 +593,97 @@ func (e *simdEmit) putMatch(t, offset, ml, s reg.GPVirtual, full LabelRef) {
 	})
 }
 
+// probe goes to entry, with s at pos and the entry in idx and n of pb, if the gate is open and the phrase book has
+// an entry at pos that gains after the literals from nextEmit, as phraseGate.find, and with match, saves more than
+// the match from pos to s at offset, or at the repeat offset if offset is nil (see wins). Else it goes on.
+// The find needs most registers, so few others may stay live across it: offset waits in a slot, pos is set again
+// from the address that the find probed, and reload must set the caller's tables again where it goes on.
+func (e *simdEmit) probe(src, s, pos reg.GPVirtual, match bool, offset reg.GPVirtual, entry LabelRef, reload func()) {
+	closed, lose := e.label("probe_closed"), e.label("probe_lose")
+	e.pb.open(closed)
+	if offset != nil {
+		MOVQ(offset, e.pb.offset)
+	}
+	ll := GP64()
+	MOVQ(pos, ll)
+	SUBQ(e.nextEmit, ll)
+	lenSrc, err := Param("src").Len().Resolve()
+	if err != nil {
+		panic(err)
+	}
+	e.pb.find(src, pos, ll, lenSrc.Addr, lose)
+	if match {
+		var off Op
+		if offset != nil {
+			off = e.pb.offset
+		}
+		e.wins(src, s, off, lose)
+	}
+	MOVQ(e.pb.sp, s)
+	SUBQ(src, s)
+	JMP(entry)
+	Label(string(lose))
+	MOVQ(e.pb.sp, pos)
+	SUBQ(src, pos)
+	reload()
+	if offset != nil {
+		MOVQ(e.pb.offset, offset)
+	}
+	Label(string(closed))
+}
+
+// wins goes to lose unless the entry of the last probe saves more than the match from its position to s at offset,
+// or at the repeat offset if offset is nil, as simdEntryWins: with m = 7 + max(bits.Len(offset)-4, 0) = 4 + BSR(offset|8)
+// for an offset, and 8 more for an escape, the entry wins if 8n - BSR(idx+1) + m > 8*length.
+func (e *simdEmit) wins(src, s reg.GPVirtual, offset Op, lose LabelRef) {
+	t, x := GP64(), GP64()
+	MOVQ(e.pb.n, t)
+	SHLQ(U8(3), t)
+	MOVQ(e.pb.idx, x)
+	INCQ(x)
+	BSRQ(x, x)
+	SUBQ(x, t)
+	if offset != nil {
+		MOVQ(offset, x)
+		ORQ(U8(8), x)
+		BSRQ(x, x)
+		LEAQ(Mem{Base: t, Index: x, Scale: 1, Disp: 4}, t)
+	}
+	// The length: s - (sp - src).
+	short := e.label("entry_short")
+	MOVQ(s, x)
+	ADDQ(src, x)
+	SUBQ(e.pb.sp, x)
+	CMPQ(x, U8(simdMaxLen))
+	JBE(short)
+	ADDQ(U8(8), t)
+	Label(string(short))
+	SHLQ(U8(3), x)
+	CMPQ(t, x)
+	JLE(lose)
+}
+
+// putEntry adds an entry operation with the literal bit lb, 1 if it has literals, that copies entry idx, as putEntry
+// in encode-simd.go: its number in raw bits, and no offset. It sets nextEmit to s, counts the entry,
+// and goes to full when the chunk is full.
+func (e *simdEmit) putEntry(lb, idx, s reg.GPVirtual, full LabelRef) {
+	// b = bits.Len(idx+1) - 1 in CX, the token (simdEntCode+b)<<2 | lb<<1, and the raw bits idx+1 - 1<<b.
+	v, t, top := GP64(), GP64(), GP64()
+	LEAQ(Mem{Base: idx, Disp: 1}, v)
+	BSRQ(v, reg.RCX)
+	ADDQ(lb, lb)
+	LEAQ(Mem{Base: lb, Index: reg.RCX, Scale: 4, Disp: simdEntCode << 2}, t)
+	MOVL(U32(1), top.As32())
+	SHLQ(reg.CL, top)
+	XORQ(top, v)
+	e.putBits(v)
+	n := e.putTok(t)
+	MOVQ(s, e.nextEmit)
+	INCQ(e.pb.ents)
+	CMPQ(n, U32(simdChunkOps))
+	JEQ(full)
+}
+
 // extend adds 8 to s and cand while the 8 bytes at s and cand match and s <= sLimit,
 // then the matching bytes of the last 8: the extension loops of the Go parsers, which have no tail.
 // With tail, it then adds the bytes that match up to the end of src, as matchAt.
@@ -648,21 +791,32 @@ type simdBlockParams struct {
 	skipLog, skipAdd int  // the search steps to s + (s-nextEmit)>>skipLog + skipAdd
 	backMatch        bool // matches are extended back
 	noOverlap        bool // as simdEncoder.noOverlap
+	// phrases takes entries of the phrase book pb in book, as encodeBlockGoPhrases does with probeSearch|probeMatch.
+	phrases bool
 }
 
 // genSIMDEncodeBlockAsm generates name, the parser of encodeFastBlockGo or encodeBlockGo, or of their 64K versions,
 // with 1<<tableBits table entries of entryBytes.
 func genSIMDEncodeBlockAsm(name string, tableBits, entryBytes int, p simdBlockParams) {
-	TEXT(name, 0, fmt.Sprintf("func(st *simdStreams, src []byte, tab *[%d]byte) int", entryBytes<<tableBits))
+	sig := fmt.Sprintf("func(st *simdStreams, src []byte, tab *[%d]byte", entryBytes<<tableBits)
+	if p.phrases {
+		sig += ", pb []uint64, book []byte"
+	}
+	TEXT(name, 0, sig+") int")
 	Doc(name+" parses src into st until it returns to Go, see parseAsm.", "")
 	Pragma("noescape")
 
 	e := newSIMDEmit(name)
 	e.noOverlap = p.noOverlap
-	search, post := LabelRef("search_"+name), LabelRef("post_"+name)
+	search, post, entry := LabelRef("search_"+name), LabelRef("post_"+name), LabelRef("entry_"+name)
+	if p.phrases {
+		e.phrases()
+	}
 	src, s := e.load()
 	table := regTable{r: GP64(), scale: uint8(entryBytes)}
 	Load(Param("tab"), table.r)
+	// The probes of the phrase book load the table again.
+	reload := func() { Load(Param("tab"), table.r) }
 	hasher := hashN(options{}, p.hashBytes, tableBits)
 	done := e.exit(simdAsmDone, 0, nil, nil, nil)
 	e.resume(post)
@@ -751,6 +905,9 @@ func genSIMDEncodeBlockAsm(name string, tableBits, entryBytes int, p simdBlockPa
 		before(cand, s1)
 		cmp(cand, cv2)
 		JEQ(LabelRef("match2_" + name))
+		if e.pb != nil {
+			e.probe(src, s, s, false, nil, entry, reload)
+		}
 		MOVQ(Mem{Base: src, Index: nextS, Scale: 1}, cv)
 		MOVQ(nextS, s)
 		JMP(search)
@@ -778,6 +935,9 @@ func genSIMDEncodeBlockAsm(name string, tableBits, entryBytes int, p simdBlockPa
 		ADDQ(U8(p.minMatch), s)
 		ADDQ(U8(p.minMatch), cand)
 		e.extend(src, s, cand, false)
+		if e.pb != nil {
+			e.probe(src, s, base, true, off, entry, reload)
+		}
 		ll, ml := e.fast(base, s, off, e.exit(simdAsmCopy, 1, base, s, off))
 		e.putOffset(off)
 		lb := e.putLits(src, ll)
@@ -810,6 +970,9 @@ func genSIMDEncodeBlockAsm(name string, tableBits, entryBytes int, p simdBlockPa
 		ADDQ(U8(p.minMatch), s)
 		ADDQ(U8(p.minMatch), cand)
 		e.extend(src, s, cand, false)
+		if e.pb != nil {
+			e.probe(src, s, base, true, off, entry, reload)
+		}
 		ml := e.fits(base, s, off, e.exit(simdAsmCopy, 1, base, s, off))
 		e.putOffset(off)
 		t := GP64()
@@ -819,9 +982,26 @@ func genSIMDEncodeBlockAsm(name string, tableBits, entryBytes int, p simdBlockPa
 		JMP(post)
 
 		Label("post_none_" + name)
+		if e.pb != nil {
+			e.probe(src, s, s, false, nil, entry, reload)
+		}
 		INCQ(s)
 		MOVQ(Mem{Base: src, Index: s, Scale: 1}, cv)
 		JMP(search)
+	}
+
+	if e.pb != nil {
+		// The entry at s, after the literals from nextEmit. The post-match loop goes on at its end, as Go's parser.
+		Label(string(entry))
+		reload()
+		base, idx := GP64(), GP64()
+		MOVQ(s, base)
+		ADDQ(e.pb.n, s)
+		MOVQ(e.pb.idx, idx)
+		ll := e.fastLits(base, e.exit(simdAsmEntry, 1, base, s, idx))
+		lb := e.putLits(src, ll)
+		e.putEntry(lb, idx, s, e.exit(simdAsmFull, 1, nil, nil, nil))
+		JMP(post)
 	}
 
 	// The repeat comes last, which makes arm64 keep the ll position in a register rather than acc.
@@ -852,18 +1032,26 @@ func genSIMDEncodeBlockAsm(name string, tableBits, entryBytes int, p simdBlockPa
 //
 // With dictB, it parses with setup B of dictionaries: tab holds 32 bit positions of the block, and dt and dts,
 // the long and short tables of the content, are probed as encodeBlockBetterGoB does.
-func genSIMDEncodeBetterBlockAsm(name string, lTableBits, sTableBits, entryBytes int, dictB bool) {
+// With phrases, it takes entries of the phrase book pb in book, as encodeBlockBetterGoPhrases and
+// encodeBlockBetterGoBPhrases do with probeSearch|probeMatch.
+func genSIMDEncodeBetterBlockAsm(name string, lTableBits, sTableBits, entryBytes int, dictB, phrases bool) {
 	lSize := entryBytes << lTableBits
+	sig := fmt.Sprintf("func(st *simdStreams, src []byte, tab *[%d]byte, maxOff4, maxOff5 int", lSize+entryBytes<<sTableBits)
 	if dictB {
-		TEXT(name, 0, fmt.Sprintf("func(st *simdStreams, src []byte, tab *[%d]uint32, maxOff4, maxOff5 int, dt, dts []uint32) int", 1<<lTableBits+1<<sTableBits))
-	} else {
-		TEXT(name, 0, fmt.Sprintf("func(st *simdStreams, src []byte, tab *[%d]byte, maxOff4, maxOff5 int) int", lSize+entryBytes<<sTableBits))
+		sig = fmt.Sprintf("func(st *simdStreams, src []byte, tab *[%d]uint32, maxOff4, maxOff5 int, dt, dts []uint32", 1<<lTableBits+1<<sTableBits)
 	}
+	if phrases {
+		sig += ", pb []uint64, book []byte"
+	}
+	TEXT(name, 0, sig+") int")
 	Doc(name+" parses src into st until it returns to Go, see parseAsm.", "")
 	Pragma("noescape")
 
 	e := newSIMDEmit(name)
-	search, match, repeat := LabelRef("search_"+name), LabelRef("match_"+name), LabelRef("repeat_"+name)
+	search, match, repeat, entry := LabelRef("search_"+name), LabelRef("match_"+name), LabelRef("repeat_"+name), LabelRef("entry_"+name)
+	if phrases {
+		e.phrases()
+	}
 	src, s := e.load()
 	if dictB {
 		dictBStart()
@@ -934,6 +1122,32 @@ func genSIMDEncodeBetterBlockAsm(name string, lTableBits, sTableBits, entryBytes
 		lHash.hash(h)
 		lTab.SaveIdx(i, h)
 	}
+	// index indexes an operation from base to s other than a repeat, unless the block ends at s:
+	// the two ends, then every other long entry from base+2 and from the middle.
+	index := func(base, s reg.GPVirtual) {
+		indexed := e.label("indexed")
+		CMPQ(s, e.sLimit)
+		JGE(indexed)
+		i0, i1, i2 := GP64(), GP64(), GP64()
+		LEAQ(Mem{Base: base, Disp: 1}, i0)
+		LEAQ(Mem{Base: s, Disp: -2}, i1)
+		put(i0)
+		put(i1)
+		INCQ(i0)
+		DECQ(i1)
+		LEAQ(Mem{Base: i0, Index: i1, Scale: 1, Disp: 1}, i2)
+		SHRQ(U8(1), i2)
+		loop := e.label("index_loop")
+		Label(string(loop))
+		CMPQ(i2, i1)
+		JGE(indexed)
+		putLong(i0)
+		putLong(i2)
+		ADDQ(U8(2), i0)
+		ADDQ(U8(2), i2)
+		JMP(loop)
+		Label(string(indexed))
+	}
 
 	PCALIGN(Imm(64)) // as in genSIMDEncodeBlockAsm
 	Label(string(search))
@@ -987,6 +1201,9 @@ func genSIMDEncodeBetterBlockAsm(name string, lTableBits, sTableBits, entryBytes
 			CMPL(Mem{Base: src, Index: cand, Scale: 1}, cv.As32())
 			JEQ(match)
 		}
+		if e.pb != nil {
+			e.probe(src, s, s, false, nil, entry, tables)
+		}
 		MOVQ(Mem{Base: src, Index: nextS, Scale: 1}, cv)
 		MOVQ(nextS, s)
 		JMP(search)
@@ -1018,6 +1235,9 @@ func genSIMDEncodeBetterBlockAsm(name string, lTableBits, sTableBits, entryBytes
 		ADDQ(U8(4), s)
 		ADDQ(U8(4), cand)
 		e.extend(src, s, cand, true)
+		if e.pb != nil {
+			e.probe(src, s, base, true, off, entry, tables)
+		}
 		// A match of 4 or 5 bytes at an offset over maxOff4 or maxOff5, other than the repeat offset, is passed over:
 		// the search goes on at nextS+1. The length goes first, as most matches are longer.
 		short, near := e.label("short"), e.label("near")
@@ -1044,30 +1264,7 @@ func genSIMDEncodeBetterBlockAsm(name string, lTableBits, sTableBits, entryBytes
 			next()
 		})
 		cut(base, s)
-		indexed := e.label("indexed")
-		CMPQ(s, e.sLimit)
-		JGE(indexed)
-		// The two ends, then every other long entry from base+2 and from the middle.
-		i0, i1, i2 := GP64(), GP64(), GP64()
-		LEAQ(Mem{Base: base, Disp: 1}, i0)
-		LEAQ(Mem{Base: s, Disp: -2}, i1)
-		put(i0)
-		put(i1)
-		INCQ(i0)
-		DECQ(i1)
-		LEAQ(Mem{Base: i0, Index: i1, Scale: 1, Disp: 1}, i2)
-		SHRQ(U8(1), i2)
-		loop := e.label("index_loop")
-		Label(string(loop))
-		CMPQ(i2, i1)
-		JGE(indexed)
-		putLong(i0)
-		putLong(i2)
-		ADDQ(U8(2), i0)
-		ADDQ(U8(2), i2)
-		JMP(loop)
-		Label(string(indexed))
-
+		index(base, s)
 		ll, ml := e.fast(base, s, off, e.exit(simdAsmCopy, 0, base, s, off))
 		e.putOffset(off)
 		lb := e.putLits(src, ll)
@@ -1084,6 +1281,9 @@ func genSIMDEncodeBetterBlockAsm(name string, lTableBits, sTableBits, entryBytes
 		MOVQ(s, cand)
 		SUBQ(rep, cand)
 		e.extend(src, s, cand, true)
+		if e.pb != nil {
+			e.probe(src, s, base, true, nil, entry, tables)
+		}
 		cut(base, s)
 		indexed := e.label("indexed")
 		CMPQ(s, e.sLimit)
@@ -1108,6 +1308,21 @@ func genSIMDEncodeBetterBlockAsm(name string, lTableBits, sTableBits, entryBytes
 		t := GP64()
 		LEAQ(Mem{Base: lb, Index: lb, Scale: 1, Disp: 1}, t)
 		e.putMatch(t, rep, ml, s, e.exit(simdAsmFull, 0, nil, nil, nil))
+		next()
+	}
+
+	if e.pb != nil {
+		// The entry at s, after the literals from nextEmit, indexed as a match.
+		Label(string(entry))
+		base, idx := GP64(), GP64()
+		MOVQ(s, base)
+		ADDQ(e.pb.n, s)
+		tables()
+		index(base, s)
+		MOVQ(e.pb.idx, idx)
+		ll := e.fastLits(base, e.exit(simdAsmEntry, 0, base, s, idx))
+		lb := e.putLits(src, ll)
+		e.putEntry(lb, idx, s, e.exit(simdAsmFull, 0, nil, nil, nil))
 		next()
 	}
 	e.ret()

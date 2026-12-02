@@ -81978,3 +81978,12963 @@ return_encodeBetterBlockSIMDDictBAsm1K:
 	MOVQ 72(SP), CX
 	MOVB CL, 104(AX)
 	RET
+
+// func encodeBlockSIMDPhrasesAsm(st *simdStreams, src []byte, tab *[131072]byte, pb []uint64, book []byte) int
+// Requires: BMI, CMOV, SSE2
+TEXT ·encodeBlockSIMDPhrasesAsm(SB), $176-96
+	XORL    AX, AX
+	MOVL    AX, 88(SP)
+	MOVL    AX, 96(SP)
+	MOVL    AX, 104(SP)
+	MOVL    AX, 112(SP)
+	MOVL    AX, 120(SP)
+	MOVL    AX, 128(SP)
+	MOVL    AX, 136(SP)
+	MOVL    AX, 144(SP)
+	MOVL    AX, 152(SP)
+	MOVL    AX, 160(SP)
+	MOVL    AX, 168(SP)
+	MOVQ    st+0(FP), CX
+	MOVQ    src_base+8(FP), AX
+	MOVQ    (CX), DX
+	MOVQ    DX, 24(SP)
+	MOVQ    8(CX), DX
+	LEAQ    32873(CX)(DX*1), DX
+	MOVQ    DX, 32(SP)
+	MOVQ    16(CX), DX
+	LEAQ    65641(CX)(DX*1), DX
+	MOVQ    DX, 40(SP)
+	MOVQ    32(CX), DX
+	LEAQ    163945(CX)(DX*1), DX
+	MOVQ    DX, 48(SP)
+	MOVQ    56(CX), DX
+	MOVQ    DX, 80(SP)
+	MOVQ    48(CX), DX
+	MOVQ    DX, 64(SP)
+	MOVQ    64(CX), DX
+	MOVQ    DX, 8(SP)
+	MOVQ    295056(CX), DX
+	MOVQ    DX, 96(SP)
+	MOVQ    295064(CX), DX
+	MOVQ    DX, 104(SP)
+	MOVQ    295072(CX), DX
+	MOVQ    DX, 112(SP)
+	LEAQ    1(AX), DX
+	SUBQ    72(CX), DX
+	MOVQ    DX, 16(SP)
+	MOVQ    40(CX), DX
+	ADDQ    80(CX), DX
+	MOVQ    DX, 56(SP)
+	MOVBQZX 104(CX), DX
+	MOVQ    DX, 72(SP)
+	MOVQ    src_len+16(FP), BX
+	LEAQ    -8(BX), DX
+	LEAQ    -32(BX), BX
+	MOVQ    BX, (SP)
+	MOVQ    64(CX), BX
+	MOVQ    pb_len+48(FP), CX
+	BSRQ    CX, CX
+	MOVQ    $0x00000043, SI
+	SUBQ    CX, SI
+	MOVQ    SI, 88(SP)
+	MOVQ    tab+32(FP), SI
+	MOVQ    $0x0000cf1bbcdcbf9b, DI
+	MOVQ    st+0(FP), CX
+	CMPQ    295024(CX), $0x01
+	JEQ     post_encodeBlockSIMDPhrasesAsm
+	MOVQ    $0x00000001, CX
+	CMPQ    BX, CX
+	CMOVQLT CX, BX
+	CMPQ    BX, DX
+	JGE     exit0_0_1_encodeBlockSIMDPhrasesAsm
+	MOVQ    (AX)(BX*1), CX
+	PCALIGN $0x40
+
+search_encodeBlockSIMDPhrasesAsm:
+	MOVQ    BX, R8
+	SUBQ    8(SP), R8
+	SHRQ    $0x06, R8
+	LEAQ    4(BX)(R8*1), R8
+	CMPQ    R8, DX
+	JG      exit0_0_1_encodeBlockSIMDPhrasesAsm
+	MOVQ    CX, R10
+	SHLQ    $0x10, R10
+	IMULQ   DI, R10
+	SHRQ    $0x31, R10
+	MOVQ    CX, R11
+	SHRQ    $0x08, R11
+	MOVQ    R11, R12
+	SHLQ    $0x10, R12
+	IMULQ   DI, R12
+	SHRQ    $0x31, R12
+	MOVL    (SI)(R10*4), R9
+	MOVL    (SI)(R12*4), R13
+	MOVL    BX, (SI)(R10*4)
+	LEAQ    1(BX), R10
+	MOVL    R10, (SI)(R12*4)
+	MOVQ    CX, R12
+	SHRQ    $0x10, R12
+	MOVQ    R12, R14
+	SHLQ    $0x10, R14
+	IMULQ   DI, R14
+	SHRQ    $0x31, R14
+	MOVQ    16(SP), R10
+	CMPL    (R10)(BX*1), R11
+	JEQ     repeat_encodeBlockSIMDPhrasesAsm
+	CMPL    (AX)(R9*1), CX
+	JEQ     match_encodeBlockSIMDPhrasesAsm
+	MOVL    (SI)(R14*4), R9
+	CMPL    (AX)(R13*1), R11
+	JEQ     match1_encodeBlockSIMDPhrasesAsm
+	LEAQ    2(BX), R10
+	MOVL    R10, (SI)(R14*4)
+	CMPL    (AX)(R9*1), R12
+	JEQ     match2_encodeBlockSIMDPhrasesAsm
+	MOVQ    96(SP), CX
+	SHRQ    $0x07, CX
+	CMPQ    104(SP), CX
+	JB      probe_closed_2_encodeBlockSIMDPhrasesAsm
+	MOVQ    BX, CX
+	SUBQ    8(SP), CX
+	ADDQ    $0x01, 96(SP)
+	LEAQ    (AX)(BX*1), SI
+	MOVQ    SI, 168(SP)
+	MOVQ    src_len+16(FP), SI
+	SUBQ    BX, SI
+	MOVQ    SI, 152(SP)
+	MOVQ    CX, 160(SP)
+	XORQ    CX, CX
+	MOVQ    CX, 128(SP)
+	MOVQ    CX, 136(SP)
+	MOVQ    168(SP), SI
+	MOVQ    (SI), SI
+	SHLQ    $0x20, SI
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, SI
+	MOVQ    88(SP), CX
+	SHRQ    CL, SI
+	SHLQ    $0x06, SI
+	MOVQ    pb_base+40(FP), BX
+	ADDQ    SI, BX
+	MOVQ    8(BX), SI
+	TESTQ   SI, SI
+	JZ      dictb5_find_done_1_encodeBlockSIMDPhrasesAsm
+	MOVQ    (BX), R9
+	MOVQ    168(SP), R10
+	XORQ    (R10), R9
+	MOVQ    SI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R9
+	TESTQ   R9, R9
+	JNZ     dictb5_find_next_2_encodeBlockSIMDPhrasesAsm
+	MOVQ    SI, R11
+	SHRQ    $0x18, R11
+	MOVBQZX R11, R11
+	CMPQ    R11, $0x08
+	JBE     dictb5_find_eq_3_encodeBlockSIMDPhrasesAsm
+	CMPQ    R11, 152(SP)
+	JA      dictb5_find_next_2_encodeBlockSIMDPhrasesAsm
+	MOVL    SI, R12
+	ANDL    $0x00ffffff, R12
+	MOVQ    book_base+64(FP), R9
+	ADDQ    R9, R12
+	XORQ    R13, R13
+	LEAQ    -8(R11), R14
+
+dictb5_find_eq_loop_4_encodeBlockSIMDPhrasesAsm:
+	CMPQ R13, R14
+	JAE  dictb5_find_eq_tail_5_encodeBlockSIMDPhrasesAsm
+	MOVQ (R10)(R13*1), R9
+	CMPQ R9, (R12)(R13*1)
+	JNE  dictb5_find_next_2_encodeBlockSIMDPhrasesAsm
+	ADDQ $0x08, R13
+	JMP  dictb5_find_eq_loop_4_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_tail_5_encodeBlockSIMDPhrasesAsm:
+	MOVQ -8(R10)(R11*1), R9
+	CMPQ R9, -8(R12)(R11*1)
+	JNE  dictb5_find_next_2_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_3_encodeBlockSIMDPhrasesAsm:
+	SHRQ    $0x20, SI
+	MOVWQZX SI, SI
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), R9
+	CMPQ    R9, $0x03
+	JA      dictb5_find_unfused_6_encodeBlockSIMDPhrasesAsm
+	CMPL    SI, $0x00004000
+	JAE     dictb5_find_unfused_6_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000002, R9
+	CMPL    SI, $0x40
+	JB      dictb5_find_cost_7_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000003, R9
+	JMP     dictb5_find_cost_7_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_unfused_6_encodeBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, R9
+	CMPL SI, $0x00000100
+	JB   dictb5_find_unfused_6_encodeBlockSIMDPhrasesAsm_lits
+	INCL R9
+
+dictb5_find_unfused_6_encodeBlockSIMDPhrasesAsm_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_7_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_7_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_7_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+
+dictb5_find_cost_7_encodeBlockSIMDPhrasesAsm:
+	SUBQ R9, R11
+	CMPQ R11, 136(SP)
+	JLE  dictb5_find_next_2_encodeBlockSIMDPhrasesAsm
+	MOVQ R11, 136(SP)
+	MOVQ SI, 120(SP)
+	ADDQ R9, R11
+	MOVQ R11, 128(SP)
+
+dictb5_find_next_2_encodeBlockSIMDPhrasesAsm:
+	MOVQ    24(BX), SI
+	TESTQ   SI, SI
+	JZ      dictb5_find_done_1_encodeBlockSIMDPhrasesAsm
+	MOVQ    16(BX), R9
+	MOVQ    168(SP), R10
+	XORQ    (R10), R9
+	MOVQ    SI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R9
+	TESTQ   R9, R9
+	JNZ     dictb5_find_next_8_encodeBlockSIMDPhrasesAsm
+	MOVQ    SI, R11
+	SHRQ    $0x18, R11
+	MOVBQZX R11, R11
+	CMPQ    R11, $0x08
+	JBE     dictb5_find_eq_9_encodeBlockSIMDPhrasesAsm
+	CMPQ    R11, 152(SP)
+	JA      dictb5_find_next_8_encodeBlockSIMDPhrasesAsm
+	MOVL    SI, R12
+	ANDL    $0x00ffffff, R12
+	MOVQ    book_base+64(FP), R9
+	ADDQ    R9, R12
+	XORQ    R13, R13
+	LEAQ    -8(R11), R14
+
+dictb5_find_eq_loop_10_encodeBlockSIMDPhrasesAsm:
+	CMPQ R13, R14
+	JAE  dictb5_find_eq_tail_11_encodeBlockSIMDPhrasesAsm
+	MOVQ (R10)(R13*1), R9
+	CMPQ R9, (R12)(R13*1)
+	JNE  dictb5_find_next_8_encodeBlockSIMDPhrasesAsm
+	ADDQ $0x08, R13
+	JMP  dictb5_find_eq_loop_10_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_tail_11_encodeBlockSIMDPhrasesAsm:
+	MOVQ -8(R10)(R11*1), R9
+	CMPQ R9, -8(R12)(R11*1)
+	JNE  dictb5_find_next_8_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_9_encodeBlockSIMDPhrasesAsm:
+	SHRQ    $0x20, SI
+	MOVWQZX SI, SI
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), R9
+	CMPQ    R9, $0x03
+	JA      dictb5_find_unfused_12_encodeBlockSIMDPhrasesAsm
+	CMPL    SI, $0x00004000
+	JAE     dictb5_find_unfused_12_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000002, R9
+	CMPL    SI, $0x40
+	JB      dictb5_find_cost_13_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000003, R9
+	JMP     dictb5_find_cost_13_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_unfused_12_encodeBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, R9
+	CMPL SI, $0x00000100
+	JB   dictb5_find_unfused_12_encodeBlockSIMDPhrasesAsm_lits
+	INCL R9
+
+dictb5_find_unfused_12_encodeBlockSIMDPhrasesAsm_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_13_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_13_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_13_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+
+dictb5_find_cost_13_encodeBlockSIMDPhrasesAsm:
+	SUBQ R9, R11
+	CMPQ R11, 136(SP)
+	JLE  dictb5_find_next_8_encodeBlockSIMDPhrasesAsm
+	MOVQ R11, 136(SP)
+	MOVQ SI, 120(SP)
+	ADDQ R9, R11
+	MOVQ R11, 128(SP)
+
+dictb5_find_next_8_encodeBlockSIMDPhrasesAsm:
+	MOVQ    40(BX), SI
+	TESTQ   SI, SI
+	JZ      dictb5_find_done_1_encodeBlockSIMDPhrasesAsm
+	MOVQ    32(BX), R9
+	MOVQ    168(SP), R10
+	XORQ    (R10), R9
+	MOVQ    SI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R9
+	TESTQ   R9, R9
+	JNZ     dictb5_find_next_14_encodeBlockSIMDPhrasesAsm
+	MOVQ    SI, R11
+	SHRQ    $0x18, R11
+	MOVBQZX R11, R11
+	CMPQ    R11, $0x08
+	JBE     dictb5_find_eq_15_encodeBlockSIMDPhrasesAsm
+	CMPQ    R11, 152(SP)
+	JA      dictb5_find_next_14_encodeBlockSIMDPhrasesAsm
+	MOVL    SI, R12
+	ANDL    $0x00ffffff, R12
+	MOVQ    book_base+64(FP), R9
+	ADDQ    R9, R12
+	XORQ    R13, R13
+	LEAQ    -8(R11), R14
+
+dictb5_find_eq_loop_16_encodeBlockSIMDPhrasesAsm:
+	CMPQ R13, R14
+	JAE  dictb5_find_eq_tail_17_encodeBlockSIMDPhrasesAsm
+	MOVQ (R10)(R13*1), R9
+	CMPQ R9, (R12)(R13*1)
+	JNE  dictb5_find_next_14_encodeBlockSIMDPhrasesAsm
+	ADDQ $0x08, R13
+	JMP  dictb5_find_eq_loop_16_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_tail_17_encodeBlockSIMDPhrasesAsm:
+	MOVQ -8(R10)(R11*1), R9
+	CMPQ R9, -8(R12)(R11*1)
+	JNE  dictb5_find_next_14_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_15_encodeBlockSIMDPhrasesAsm:
+	SHRQ    $0x20, SI
+	MOVWQZX SI, SI
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), R9
+	CMPQ    R9, $0x03
+	JA      dictb5_find_unfused_18_encodeBlockSIMDPhrasesAsm
+	CMPL    SI, $0x00004000
+	JAE     dictb5_find_unfused_18_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000002, R9
+	CMPL    SI, $0x40
+	JB      dictb5_find_cost_19_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000003, R9
+	JMP     dictb5_find_cost_19_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_unfused_18_encodeBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, R9
+	CMPL SI, $0x00000100
+	JB   dictb5_find_unfused_18_encodeBlockSIMDPhrasesAsm_lits
+	INCL R9
+
+dictb5_find_unfused_18_encodeBlockSIMDPhrasesAsm_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_19_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_19_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_19_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+
+dictb5_find_cost_19_encodeBlockSIMDPhrasesAsm:
+	SUBQ R9, R11
+	CMPQ R11, 136(SP)
+	JLE  dictb5_find_next_14_encodeBlockSIMDPhrasesAsm
+	MOVQ R11, 136(SP)
+	MOVQ SI, 120(SP)
+	ADDQ R9, R11
+	MOVQ R11, 128(SP)
+
+dictb5_find_next_14_encodeBlockSIMDPhrasesAsm:
+	MOVQ    56(BX), SI
+	TESTQ   SI, SI
+	JZ      dictb5_find_done_1_encodeBlockSIMDPhrasesAsm
+	MOVQ    48(BX), BX
+	MOVQ    168(SP), R9
+	XORQ    (R9), BX
+	MOVQ    SI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, BX
+	TESTQ   BX, BX
+	JNZ     dictb5_find_next_20_encodeBlockSIMDPhrasesAsm
+	MOVQ    SI, R10
+	SHRQ    $0x18, R10
+	MOVBQZX R10, R10
+	CMPQ    R10, $0x08
+	JBE     dictb5_find_eq_21_encodeBlockSIMDPhrasesAsm
+	CMPQ    R10, 152(SP)
+	JA      dictb5_find_next_20_encodeBlockSIMDPhrasesAsm
+	MOVL    SI, R11
+	ANDL    $0x00ffffff, R11
+	MOVQ    book_base+64(FP), BX
+	ADDQ    BX, R11
+	XORQ    R12, R12
+	LEAQ    -8(R10), R13
+
+dictb5_find_eq_loop_22_encodeBlockSIMDPhrasesAsm:
+	CMPQ R12, R13
+	JAE  dictb5_find_eq_tail_23_encodeBlockSIMDPhrasesAsm
+	MOVQ (R9)(R12*1), BX
+	CMPQ BX, (R11)(R12*1)
+	JNE  dictb5_find_next_20_encodeBlockSIMDPhrasesAsm
+	ADDQ $0x08, R12
+	JMP  dictb5_find_eq_loop_22_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_tail_23_encodeBlockSIMDPhrasesAsm:
+	MOVQ -8(R9)(R10*1), BX
+	CMPQ BX, -8(R11)(R10*1)
+	JNE  dictb5_find_next_20_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_21_encodeBlockSIMDPhrasesAsm:
+	SHRQ    $0x20, SI
+	MOVWQZX SI, SI
+	MOVQ    160(SP), R9
+	LEAQ    -1(R9), BX
+	CMPQ    BX, $0x03
+	JA      dictb5_find_unfused_24_encodeBlockSIMDPhrasesAsm
+	CMPL    SI, $0x00004000
+	JAE     dictb5_find_unfused_24_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000002, BX
+	CMPL    SI, $0x40
+	JB      dictb5_find_cost_25_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000003, BX
+	JMP     dictb5_find_cost_25_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_unfused_24_encodeBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, BX
+	CMPL SI, $0x00000100
+	JB   dictb5_find_unfused_24_encodeBlockSIMDPhrasesAsm_lits
+	INCL BX
+
+dictb5_find_unfused_24_encodeBlockSIMDPhrasesAsm_lits:
+	TESTQ R9, R9
+	JZ    dictb5_find_cost_25_encodeBlockSIMDPhrasesAsm
+	INCL  BX
+	CMPQ  R9, $0x1d
+	JBE   dictb5_find_cost_25_encodeBlockSIMDPhrasesAsm
+	INCL  BX
+	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_25_encodeBlockSIMDPhrasesAsm
+	INCL  BX
+
+dictb5_find_cost_25_encodeBlockSIMDPhrasesAsm:
+	SUBQ BX, R10
+	CMPQ R10, 136(SP)
+	JLE  dictb5_find_next_20_encodeBlockSIMDPhrasesAsm
+	MOVQ R10, 136(SP)
+	MOVQ SI, 120(SP)
+	ADDQ BX, R10
+	MOVQ R10, 128(SP)
+
+dictb5_find_next_20_encodeBlockSIMDPhrasesAsm:
+dictb5_find_done_1_encodeBlockSIMDPhrasesAsm:
+	MOVQ  128(SP), BX
+	TESTQ BX, BX
+	JZ    probe_lose_3_encodeBlockSIMDPhrasesAsm
+	ADDQ  $0x01, 104(SP)
+	MOVQ  168(SP), BX
+	SUBQ  AX, BX
+	JMP   entry_encodeBlockSIMDPhrasesAsm
+
+probe_lose_3_encodeBlockSIMDPhrasesAsm:
+	MOVQ 168(SP), BX
+	SUBQ AX, BX
+	MOVQ tab+32(FP), SI
+
+probe_closed_2_encodeBlockSIMDPhrasesAsm:
+	MOVQ (AX)(R8*1), CX
+	MOVQ R8, BX
+	JMP  search_encodeBlockSIMDPhrasesAsm
+
+match1_encodeBlockSIMDPhrasesAsm:
+	LEAQ 2(BX), R10
+	MOVL R10, (SI)(R14*4)
+	MOVQ R13, R9
+	INCQ BX
+	JMP  match_encodeBlockSIMDPhrasesAsm
+
+match2_encodeBlockSIMDPhrasesAsm:
+	ADDQ $0x02, BX
+
+match_encodeBlockSIMDPhrasesAsm:
+	MOVQ 8(SP), CX
+
+match_back_4_encodeBlockSIMDPhrasesAsm:
+	TESTQ   R9, R9
+	JLE     match_back_end_5_encodeBlockSIMDPhrasesAsm
+	CMPQ    BX, CX
+	JLE     match_back_end_5_encodeBlockSIMDPhrasesAsm
+	MOVBQZX -1(AX)(R9*1), R8
+	MOVBQZX -1(AX)(BX*1), R10
+	CMPQ    R8, R10
+	JNE     match_back_end_5_encodeBlockSIMDPhrasesAsm
+	DECQ    R9
+	DECQ    BX
+	JMP     match_back_4_encodeBlockSIMDPhrasesAsm
+
+match_back_end_5_encodeBlockSIMDPhrasesAsm:
+	MOVQ BX, CX
+	MOVQ BX, R8
+	SUBQ R9, R8
+	ADDQ $0x04, BX
+	ADDQ $0x04, R9
+	JMP  ext_check_7_encodeBlockSIMDPhrasesAsm
+	PCALIGN $0x20
+
+ext_loop_6_encodeBlockSIMDPhrasesAsm:
+	ADDQ $0x08, BX
+	ADDQ $0x08, R9
+
+ext_check_7_encodeBlockSIMDPhrasesAsm:
+	CMPQ   BX, DX
+	JG     ext_end_8_encodeBlockSIMDPhrasesAsm
+	MOVQ   (AX)(BX*1), R10
+	SUBQ   (AX)(R9*1), R10
+	JZ     ext_loop_6_encodeBlockSIMDPhrasesAsm
+	TZCNTQ R10, R10
+	SHRQ   $0x03, R10
+	ADDQ   R10, BX
+
+ext_end_8_encodeBlockSIMDPhrasesAsm:
+	MOVQ    96(SP), R9
+	SHRQ    $0x07, R9
+	CMPQ    104(SP), R9
+	JB      probe_closed_9_encodeBlockSIMDPhrasesAsm
+	MOVQ    R8, 144(SP)
+	MOVQ    CX, SI
+	SUBQ    8(SP), SI
+	ADDQ    $0x01, 96(SP)
+	LEAQ    (AX)(CX*1), R8
+	MOVQ    R8, 168(SP)
+	MOVQ    src_len+16(FP), R8
+	SUBQ    CX, R8
+	MOVQ    R8, 152(SP)
+	MOVQ    SI, 160(SP)
+	XORQ    CX, CX
+	MOVQ    CX, 128(SP)
+	MOVQ    CX, 136(SP)
+	MOVQ    168(SP), R8
+	MOVQ    (R8), R8
+	SHLQ    $0x20, R8
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, R8
+	MOVQ    88(SP), CX
+	SHRQ    CL, R8
+	SHLQ    $0x06, R8
+	MOVQ    pb_base+40(FP), SI
+	ADDQ    R8, SI
+	MOVQ    8(SI), R8
+	TESTQ   R8, R8
+	JZ      dictb5_find_done_26_encodeBlockSIMDPhrasesAsm
+	MOVQ    (SI), R9
+	MOVQ    168(SP), R10
+	XORQ    (R10), R9
+	MOVQ    R8, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R9
+	TESTQ   R9, R9
+	JNZ     dictb5_find_next_27_encodeBlockSIMDPhrasesAsm
+	MOVQ    R8, R11
+	SHRQ    $0x18, R11
+	MOVBQZX R11, R11
+	CMPQ    R11, $0x08
+	JBE     dictb5_find_eq_28_encodeBlockSIMDPhrasesAsm
+	CMPQ    R11, 152(SP)
+	JA      dictb5_find_next_27_encodeBlockSIMDPhrasesAsm
+	MOVL    R8, R12
+	ANDL    $0x00ffffff, R12
+	MOVQ    book_base+64(FP), R9
+	ADDQ    R9, R12
+	XORQ    R13, R13
+	LEAQ    -8(R11), R14
+
+dictb5_find_eq_loop_29_encodeBlockSIMDPhrasesAsm:
+	CMPQ R13, R14
+	JAE  dictb5_find_eq_tail_30_encodeBlockSIMDPhrasesAsm
+	MOVQ (R10)(R13*1), R9
+	CMPQ R9, (R12)(R13*1)
+	JNE  dictb5_find_next_27_encodeBlockSIMDPhrasesAsm
+	ADDQ $0x08, R13
+	JMP  dictb5_find_eq_loop_29_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_tail_30_encodeBlockSIMDPhrasesAsm:
+	MOVQ -8(R10)(R11*1), R9
+	CMPQ R9, -8(R12)(R11*1)
+	JNE  dictb5_find_next_27_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_28_encodeBlockSIMDPhrasesAsm:
+	SHRQ    $0x20, R8
+	MOVWQZX R8, R8
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), R9
+	CMPQ    R9, $0x03
+	JA      dictb5_find_unfused_31_encodeBlockSIMDPhrasesAsm
+	CMPL    R8, $0x00004000
+	JAE     dictb5_find_unfused_31_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000002, R9
+	CMPL    R8, $0x40
+	JB      dictb5_find_cost_32_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000003, R9
+	JMP     dictb5_find_cost_32_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_unfused_31_encodeBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, R9
+	CMPL R8, $0x00000100
+	JB   dictb5_find_unfused_31_encodeBlockSIMDPhrasesAsm_lits
+	INCL R9
+
+dictb5_find_unfused_31_encodeBlockSIMDPhrasesAsm_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_32_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_32_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_32_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+
+dictb5_find_cost_32_encodeBlockSIMDPhrasesAsm:
+	SUBQ R9, R11
+	CMPQ R11, 136(SP)
+	JLE  dictb5_find_next_27_encodeBlockSIMDPhrasesAsm
+	MOVQ R11, 136(SP)
+	MOVQ R8, 120(SP)
+	ADDQ R9, R11
+	MOVQ R11, 128(SP)
+
+dictb5_find_next_27_encodeBlockSIMDPhrasesAsm:
+	MOVQ    24(SI), R8
+	TESTQ   R8, R8
+	JZ      dictb5_find_done_26_encodeBlockSIMDPhrasesAsm
+	MOVQ    16(SI), R9
+	MOVQ    168(SP), R10
+	XORQ    (R10), R9
+	MOVQ    R8, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R9
+	TESTQ   R9, R9
+	JNZ     dictb5_find_next_33_encodeBlockSIMDPhrasesAsm
+	MOVQ    R8, R11
+	SHRQ    $0x18, R11
+	MOVBQZX R11, R11
+	CMPQ    R11, $0x08
+	JBE     dictb5_find_eq_34_encodeBlockSIMDPhrasesAsm
+	CMPQ    R11, 152(SP)
+	JA      dictb5_find_next_33_encodeBlockSIMDPhrasesAsm
+	MOVL    R8, R12
+	ANDL    $0x00ffffff, R12
+	MOVQ    book_base+64(FP), R9
+	ADDQ    R9, R12
+	XORQ    R13, R13
+	LEAQ    -8(R11), R14
+
+dictb5_find_eq_loop_35_encodeBlockSIMDPhrasesAsm:
+	CMPQ R13, R14
+	JAE  dictb5_find_eq_tail_36_encodeBlockSIMDPhrasesAsm
+	MOVQ (R10)(R13*1), R9
+	CMPQ R9, (R12)(R13*1)
+	JNE  dictb5_find_next_33_encodeBlockSIMDPhrasesAsm
+	ADDQ $0x08, R13
+	JMP  dictb5_find_eq_loop_35_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_tail_36_encodeBlockSIMDPhrasesAsm:
+	MOVQ -8(R10)(R11*1), R9
+	CMPQ R9, -8(R12)(R11*1)
+	JNE  dictb5_find_next_33_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_34_encodeBlockSIMDPhrasesAsm:
+	SHRQ    $0x20, R8
+	MOVWQZX R8, R8
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), R9
+	CMPQ    R9, $0x03
+	JA      dictb5_find_unfused_37_encodeBlockSIMDPhrasesAsm
+	CMPL    R8, $0x00004000
+	JAE     dictb5_find_unfused_37_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000002, R9
+	CMPL    R8, $0x40
+	JB      dictb5_find_cost_38_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000003, R9
+	JMP     dictb5_find_cost_38_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_unfused_37_encodeBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, R9
+	CMPL R8, $0x00000100
+	JB   dictb5_find_unfused_37_encodeBlockSIMDPhrasesAsm_lits
+	INCL R9
+
+dictb5_find_unfused_37_encodeBlockSIMDPhrasesAsm_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_38_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_38_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_38_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+
+dictb5_find_cost_38_encodeBlockSIMDPhrasesAsm:
+	SUBQ R9, R11
+	CMPQ R11, 136(SP)
+	JLE  dictb5_find_next_33_encodeBlockSIMDPhrasesAsm
+	MOVQ R11, 136(SP)
+	MOVQ R8, 120(SP)
+	ADDQ R9, R11
+	MOVQ R11, 128(SP)
+
+dictb5_find_next_33_encodeBlockSIMDPhrasesAsm:
+	MOVQ    40(SI), R8
+	TESTQ   R8, R8
+	JZ      dictb5_find_done_26_encodeBlockSIMDPhrasesAsm
+	MOVQ    32(SI), R9
+	MOVQ    168(SP), R10
+	XORQ    (R10), R9
+	MOVQ    R8, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R9
+	TESTQ   R9, R9
+	JNZ     dictb5_find_next_39_encodeBlockSIMDPhrasesAsm
+	MOVQ    R8, R11
+	SHRQ    $0x18, R11
+	MOVBQZX R11, R11
+	CMPQ    R11, $0x08
+	JBE     dictb5_find_eq_40_encodeBlockSIMDPhrasesAsm
+	CMPQ    R11, 152(SP)
+	JA      dictb5_find_next_39_encodeBlockSIMDPhrasesAsm
+	MOVL    R8, R12
+	ANDL    $0x00ffffff, R12
+	MOVQ    book_base+64(FP), R9
+	ADDQ    R9, R12
+	XORQ    R13, R13
+	LEAQ    -8(R11), R14
+
+dictb5_find_eq_loop_41_encodeBlockSIMDPhrasesAsm:
+	CMPQ R13, R14
+	JAE  dictb5_find_eq_tail_42_encodeBlockSIMDPhrasesAsm
+	MOVQ (R10)(R13*1), R9
+	CMPQ R9, (R12)(R13*1)
+	JNE  dictb5_find_next_39_encodeBlockSIMDPhrasesAsm
+	ADDQ $0x08, R13
+	JMP  dictb5_find_eq_loop_41_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_tail_42_encodeBlockSIMDPhrasesAsm:
+	MOVQ -8(R10)(R11*1), R9
+	CMPQ R9, -8(R12)(R11*1)
+	JNE  dictb5_find_next_39_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_40_encodeBlockSIMDPhrasesAsm:
+	SHRQ    $0x20, R8
+	MOVWQZX R8, R8
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), R9
+	CMPQ    R9, $0x03
+	JA      dictb5_find_unfused_43_encodeBlockSIMDPhrasesAsm
+	CMPL    R8, $0x00004000
+	JAE     dictb5_find_unfused_43_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000002, R9
+	CMPL    R8, $0x40
+	JB      dictb5_find_cost_44_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000003, R9
+	JMP     dictb5_find_cost_44_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_unfused_43_encodeBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, R9
+	CMPL R8, $0x00000100
+	JB   dictb5_find_unfused_43_encodeBlockSIMDPhrasesAsm_lits
+	INCL R9
+
+dictb5_find_unfused_43_encodeBlockSIMDPhrasesAsm_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_44_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_44_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_44_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+
+dictb5_find_cost_44_encodeBlockSIMDPhrasesAsm:
+	SUBQ R9, R11
+	CMPQ R11, 136(SP)
+	JLE  dictb5_find_next_39_encodeBlockSIMDPhrasesAsm
+	MOVQ R11, 136(SP)
+	MOVQ R8, 120(SP)
+	ADDQ R9, R11
+	MOVQ R11, 128(SP)
+
+dictb5_find_next_39_encodeBlockSIMDPhrasesAsm:
+	MOVQ    56(SI), R8
+	TESTQ   R8, R8
+	JZ      dictb5_find_done_26_encodeBlockSIMDPhrasesAsm
+	MOVQ    48(SI), SI
+	MOVQ    168(SP), R9
+	XORQ    (R9), SI
+	MOVQ    R8, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, SI
+	TESTQ   SI, SI
+	JNZ     dictb5_find_next_45_encodeBlockSIMDPhrasesAsm
+	MOVQ    R8, R10
+	SHRQ    $0x18, R10
+	MOVBQZX R10, R10
+	CMPQ    R10, $0x08
+	JBE     dictb5_find_eq_46_encodeBlockSIMDPhrasesAsm
+	CMPQ    R10, 152(SP)
+	JA      dictb5_find_next_45_encodeBlockSIMDPhrasesAsm
+	MOVL    R8, R11
+	ANDL    $0x00ffffff, R11
+	MOVQ    book_base+64(FP), SI
+	ADDQ    SI, R11
+	XORQ    R12, R12
+	LEAQ    -8(R10), R13
+
+dictb5_find_eq_loop_47_encodeBlockSIMDPhrasesAsm:
+	CMPQ R12, R13
+	JAE  dictb5_find_eq_tail_48_encodeBlockSIMDPhrasesAsm
+	MOVQ (R9)(R12*1), SI
+	CMPQ SI, (R11)(R12*1)
+	JNE  dictb5_find_next_45_encodeBlockSIMDPhrasesAsm
+	ADDQ $0x08, R12
+	JMP  dictb5_find_eq_loop_47_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_tail_48_encodeBlockSIMDPhrasesAsm:
+	MOVQ -8(R9)(R10*1), SI
+	CMPQ SI, -8(R11)(R10*1)
+	JNE  dictb5_find_next_45_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_46_encodeBlockSIMDPhrasesAsm:
+	SHRQ    $0x20, R8
+	MOVWQZX R8, R8
+	MOVQ    160(SP), R9
+	LEAQ    -1(R9), SI
+	CMPQ    SI, $0x03
+	JA      dictb5_find_unfused_49_encodeBlockSIMDPhrasesAsm
+	CMPL    R8, $0x00004000
+	JAE     dictb5_find_unfused_49_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000002, SI
+	CMPL    R8, $0x40
+	JB      dictb5_find_cost_50_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000003, SI
+	JMP     dictb5_find_cost_50_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_unfused_49_encodeBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, SI
+	CMPL R8, $0x00000100
+	JB   dictb5_find_unfused_49_encodeBlockSIMDPhrasesAsm_lits
+	INCL SI
+
+dictb5_find_unfused_49_encodeBlockSIMDPhrasesAsm_lits:
+	TESTQ R9, R9
+	JZ    dictb5_find_cost_50_encodeBlockSIMDPhrasesAsm
+	INCL  SI
+	CMPQ  R9, $0x1d
+	JBE   dictb5_find_cost_50_encodeBlockSIMDPhrasesAsm
+	INCL  SI
+	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_50_encodeBlockSIMDPhrasesAsm
+	INCL  SI
+
+dictb5_find_cost_50_encodeBlockSIMDPhrasesAsm:
+	SUBQ SI, R10
+	CMPQ R10, 136(SP)
+	JLE  dictb5_find_next_45_encodeBlockSIMDPhrasesAsm
+	MOVQ R10, 136(SP)
+	MOVQ R8, 120(SP)
+	ADDQ SI, R10
+	MOVQ R10, 128(SP)
+
+dictb5_find_next_45_encodeBlockSIMDPhrasesAsm:
+dictb5_find_done_26_encodeBlockSIMDPhrasesAsm:
+	MOVQ  128(SP), SI
+	TESTQ SI, SI
+	JZ    probe_lose_10_encodeBlockSIMDPhrasesAsm
+	ADDQ  $0x01, 104(SP)
+	MOVQ  128(SP), SI
+	SHLQ  $0x03, SI
+	MOVQ  120(SP), R8
+	INCQ  R8
+	BSRQ  R8, R8
+	SUBQ  R8, SI
+	MOVQ  144(SP), R8
+	ORQ   $0x08, R8
+	BSRQ  R8, R8
+	LEAQ  4(SI)(R8*1), SI
+	MOVQ  BX, R8
+	ADDQ  AX, R8
+	SUBQ  168(SP), R8
+	CMPQ  R8, $0x20
+	JBE   entry_short_11_encodeBlockSIMDPhrasesAsm
+	ADDQ  $0x08, SI
+
+entry_short_11_encodeBlockSIMDPhrasesAsm:
+	SHLQ $0x03, R8
+	CMPQ SI, R8
+	JLE  probe_lose_10_encodeBlockSIMDPhrasesAsm
+	MOVQ 168(SP), BX
+	SUBQ AX, BX
+	JMP  entry_encodeBlockSIMDPhrasesAsm
+
+probe_lose_10_encodeBlockSIMDPhrasesAsm:
+	MOVQ 168(SP), CX
+	SUBQ AX, CX
+	MOVQ tab+32(FP), SI
+	MOVQ 144(SP), R8
+
+probe_closed_9_encodeBlockSIMDPhrasesAsm:
+	MOVQ CX, R9
+	SUBQ 8(SP), R9
+	CMPQ R9, $0x00000120
+	JA   exit2_1_12_encodeBlockSIMDPhrasesAsm
+	MOVQ 8(SP), R10
+	CMPQ R10, (SP)
+	JG   exit2_1_12_encodeBlockSIMDPhrasesAsm
+	MOVQ BX, R10
+	SUBQ CX, R10
+	CMPQ R10, $0x20
+	JBE  one_op_13_encodeBlockSIMDPhrasesAsm
+	CMPQ R10, $0x00000120
+	JA   split_14_encodeBlockSIMDPhrasesAsm
+	CMPQ R8, $0x20
+	JB   split_14_encodeBlockSIMDPhrasesAsm
+
+one_op_13_encodeBlockSIMDPhrasesAsm:
+	MOVQ    R8, CX
+	SHRQ    $0x03, CX
+	ORQ     $0x01, CX
+	BSRQ    CX, CX
+	MOVQ    R8, R11
+	SHRQ    CL, R11
+	LEAQ    (R11)(CX*8), R12
+	MOVQ    40(SP), R13
+	MOVB    R12, (R13)
+	INCQ    40(SP)
+	SHLQ    CL, R11
+	MOVQ    R8, R12
+	SUBQ    R11, R12
+	MOVQ    64(SP), R11
+	ADDQ    CX, R11
+	MOVQ    64(SP), CX
+	SHLQ    CL, R12
+	ORQ     80(SP), R12
+	MOVQ    48(SP), CX
+	MOVL    R12, (CX)
+	MOVQ    R11, CX
+	ANDQ    $0x20, CX
+	SHRQ    CL, R12
+	MOVQ    R12, 80(SP)
+	SHRQ    $0x03, CX
+	ADDQ    CX, 48(SP)
+	ANDQ    $0x1f, R11
+	MOVQ    R11, 64(SP)
+	MOVQ    $0x00000021, CX
+	CMPQ    R9, CX
+	CMOVQCS R9, CX
+	MOVQ    32(SP), R11
+	MOVB    CL, (R11)
+	XORL    CX, CX
+	TESTQ   R9, R9
+	SETNE   CL
+	ADDQ    CX, 32(SP)
+	MOVQ    8(SP), R11
+	ADDQ    AX, R11
+	MOVQ    56(SP), R12
+	MOVOU   (R11), X0
+	MOVOU   16(R11), X1
+	MOVOU   X0, (R12)
+	MOVOU   X1, 16(R12)
+	CMPQ    R9, $0x20
+	JA      lits_long_15_encodeBlockSIMDPhrasesAsm
+
+lits_done_16_encodeBlockSIMDPhrasesAsm:
+	ADDQ  R9, 56(SP)
+	ADDQ  CX, CX
+	LEAQ  1(AX), R9
+	SUBQ  R8, R9
+	MOVQ  R9, 16(SP)
+	CMPQ  R10, $0x20
+	JA    match_long_18_encodeBlockSIMDPhrasesAsm
+	LEAQ  (CX)(R10*4), CX
+	XORL  R9, R9
+	CMPQ  R8, R10
+	SETCS R9
+	ORQ   R9, 72(SP)
+
+match_tok_19_encodeBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), R8
+	MOVQ 24(SP), R9
+	MOVB CL, 105(R8)(R9*1)
+	INCQ R9
+	MOVQ R9, 24(SP)
+	MOVQ BX, 8(SP)
+	CMPQ R9, $0x00008000
+	JEQ  exit1_1_17_encodeBlockSIMDPhrasesAsm
+
+post_encodeBlockSIMDPhrasesAsm:
+	CMPQ  BX, DX
+	JGE   exit0_0_1_encodeBlockSIMDPhrasesAsm
+	LEAQ  -2(BX), CX
+	MOVQ  (AX)(CX*1), R8
+	SHLQ  $0x10, R8
+	IMULQ DI, R8
+	SHRQ  $0x31, R8
+	MOVQ  (AX)(BX*1), R10
+	MOVQ  R10, R11
+	SHLQ  $0x10, R11
+	IMULQ DI, R11
+	SHRQ  $0x31, R11
+	MOVL  (SI)(R11*4), R9
+	MOVL  CX, (SI)(R8*4)
+	MOVL  BX, (SI)(R11*4)
+	CMPL  (AX)(R9*1), R10
+	JNE   post_none_encodeBlockSIMDPhrasesAsm
+	MOVQ  BX, CX
+	MOVQ  BX, R8
+	SUBQ  R9, R8
+	ADDQ  $0x04, BX
+	ADDQ  $0x04, R9
+	JMP   ext_check_21_encodeBlockSIMDPhrasesAsm
+	PCALIGN $0x20
+
+ext_loop_20_encodeBlockSIMDPhrasesAsm:
+	ADDQ $0x08, BX
+	ADDQ $0x08, R9
+
+ext_check_21_encodeBlockSIMDPhrasesAsm:
+	CMPQ   BX, DX
+	JG     ext_end_22_encodeBlockSIMDPhrasesAsm
+	MOVQ   (AX)(BX*1), R10
+	SUBQ   (AX)(R9*1), R10
+	JZ     ext_loop_20_encodeBlockSIMDPhrasesAsm
+	TZCNTQ R10, R10
+	SHRQ   $0x03, R10
+	ADDQ   R10, BX
+
+ext_end_22_encodeBlockSIMDPhrasesAsm:
+	MOVQ    96(SP), R9
+	SHRQ    $0x07, R9
+	CMPQ    104(SP), R9
+	JB      probe_closed_23_encodeBlockSIMDPhrasesAsm
+	MOVQ    R8, 144(SP)
+	MOVQ    CX, SI
+	SUBQ    8(SP), SI
+	ADDQ    $0x01, 96(SP)
+	LEAQ    (AX)(CX*1), R8
+	MOVQ    R8, 168(SP)
+	MOVQ    src_len+16(FP), R8
+	SUBQ    CX, R8
+	MOVQ    R8, 152(SP)
+	MOVQ    SI, 160(SP)
+	XORQ    CX, CX
+	MOVQ    CX, 128(SP)
+	MOVQ    CX, 136(SP)
+	MOVQ    168(SP), R8
+	MOVQ    (R8), R8
+	SHLQ    $0x20, R8
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, R8
+	MOVQ    88(SP), CX
+	SHRQ    CL, R8
+	SHLQ    $0x06, R8
+	MOVQ    pb_base+40(FP), SI
+	ADDQ    R8, SI
+	MOVQ    8(SI), R8
+	TESTQ   R8, R8
+	JZ      dictb5_find_done_51_encodeBlockSIMDPhrasesAsm
+	MOVQ    (SI), R9
+	MOVQ    168(SP), R10
+	XORQ    (R10), R9
+	MOVQ    R8, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R9
+	TESTQ   R9, R9
+	JNZ     dictb5_find_next_52_encodeBlockSIMDPhrasesAsm
+	MOVQ    R8, R11
+	SHRQ    $0x18, R11
+	MOVBQZX R11, R11
+	CMPQ    R11, $0x08
+	JBE     dictb5_find_eq_53_encodeBlockSIMDPhrasesAsm
+	CMPQ    R11, 152(SP)
+	JA      dictb5_find_next_52_encodeBlockSIMDPhrasesAsm
+	MOVL    R8, R12
+	ANDL    $0x00ffffff, R12
+	MOVQ    book_base+64(FP), R9
+	ADDQ    R9, R12
+	XORQ    R13, R13
+	LEAQ    -8(R11), R14
+
+dictb5_find_eq_loop_54_encodeBlockSIMDPhrasesAsm:
+	CMPQ R13, R14
+	JAE  dictb5_find_eq_tail_55_encodeBlockSIMDPhrasesAsm
+	MOVQ (R10)(R13*1), R9
+	CMPQ R9, (R12)(R13*1)
+	JNE  dictb5_find_next_52_encodeBlockSIMDPhrasesAsm
+	ADDQ $0x08, R13
+	JMP  dictb5_find_eq_loop_54_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_tail_55_encodeBlockSIMDPhrasesAsm:
+	MOVQ -8(R10)(R11*1), R9
+	CMPQ R9, -8(R12)(R11*1)
+	JNE  dictb5_find_next_52_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_53_encodeBlockSIMDPhrasesAsm:
+	SHRQ    $0x20, R8
+	MOVWQZX R8, R8
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), R9
+	CMPQ    R9, $0x03
+	JA      dictb5_find_unfused_56_encodeBlockSIMDPhrasesAsm
+	CMPL    R8, $0x00004000
+	JAE     dictb5_find_unfused_56_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000002, R9
+	CMPL    R8, $0x40
+	JB      dictb5_find_cost_57_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000003, R9
+	JMP     dictb5_find_cost_57_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_unfused_56_encodeBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, R9
+	CMPL R8, $0x00000100
+	JB   dictb5_find_unfused_56_encodeBlockSIMDPhrasesAsm_lits
+	INCL R9
+
+dictb5_find_unfused_56_encodeBlockSIMDPhrasesAsm_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_57_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_57_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_57_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+
+dictb5_find_cost_57_encodeBlockSIMDPhrasesAsm:
+	SUBQ R9, R11
+	CMPQ R11, 136(SP)
+	JLE  dictb5_find_next_52_encodeBlockSIMDPhrasesAsm
+	MOVQ R11, 136(SP)
+	MOVQ R8, 120(SP)
+	ADDQ R9, R11
+	MOVQ R11, 128(SP)
+
+dictb5_find_next_52_encodeBlockSIMDPhrasesAsm:
+	MOVQ    24(SI), R8
+	TESTQ   R8, R8
+	JZ      dictb5_find_done_51_encodeBlockSIMDPhrasesAsm
+	MOVQ    16(SI), R9
+	MOVQ    168(SP), R10
+	XORQ    (R10), R9
+	MOVQ    R8, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R9
+	TESTQ   R9, R9
+	JNZ     dictb5_find_next_58_encodeBlockSIMDPhrasesAsm
+	MOVQ    R8, R11
+	SHRQ    $0x18, R11
+	MOVBQZX R11, R11
+	CMPQ    R11, $0x08
+	JBE     dictb5_find_eq_59_encodeBlockSIMDPhrasesAsm
+	CMPQ    R11, 152(SP)
+	JA      dictb5_find_next_58_encodeBlockSIMDPhrasesAsm
+	MOVL    R8, R12
+	ANDL    $0x00ffffff, R12
+	MOVQ    book_base+64(FP), R9
+	ADDQ    R9, R12
+	XORQ    R13, R13
+	LEAQ    -8(R11), R14
+
+dictb5_find_eq_loop_60_encodeBlockSIMDPhrasesAsm:
+	CMPQ R13, R14
+	JAE  dictb5_find_eq_tail_61_encodeBlockSIMDPhrasesAsm
+	MOVQ (R10)(R13*1), R9
+	CMPQ R9, (R12)(R13*1)
+	JNE  dictb5_find_next_58_encodeBlockSIMDPhrasesAsm
+	ADDQ $0x08, R13
+	JMP  dictb5_find_eq_loop_60_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_tail_61_encodeBlockSIMDPhrasesAsm:
+	MOVQ -8(R10)(R11*1), R9
+	CMPQ R9, -8(R12)(R11*1)
+	JNE  dictb5_find_next_58_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_59_encodeBlockSIMDPhrasesAsm:
+	SHRQ    $0x20, R8
+	MOVWQZX R8, R8
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), R9
+	CMPQ    R9, $0x03
+	JA      dictb5_find_unfused_62_encodeBlockSIMDPhrasesAsm
+	CMPL    R8, $0x00004000
+	JAE     dictb5_find_unfused_62_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000002, R9
+	CMPL    R8, $0x40
+	JB      dictb5_find_cost_63_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000003, R9
+	JMP     dictb5_find_cost_63_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_unfused_62_encodeBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, R9
+	CMPL R8, $0x00000100
+	JB   dictb5_find_unfused_62_encodeBlockSIMDPhrasesAsm_lits
+	INCL R9
+
+dictb5_find_unfused_62_encodeBlockSIMDPhrasesAsm_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_63_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_63_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_63_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+
+dictb5_find_cost_63_encodeBlockSIMDPhrasesAsm:
+	SUBQ R9, R11
+	CMPQ R11, 136(SP)
+	JLE  dictb5_find_next_58_encodeBlockSIMDPhrasesAsm
+	MOVQ R11, 136(SP)
+	MOVQ R8, 120(SP)
+	ADDQ R9, R11
+	MOVQ R11, 128(SP)
+
+dictb5_find_next_58_encodeBlockSIMDPhrasesAsm:
+	MOVQ    40(SI), R8
+	TESTQ   R8, R8
+	JZ      dictb5_find_done_51_encodeBlockSIMDPhrasesAsm
+	MOVQ    32(SI), R9
+	MOVQ    168(SP), R10
+	XORQ    (R10), R9
+	MOVQ    R8, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R9
+	TESTQ   R9, R9
+	JNZ     dictb5_find_next_64_encodeBlockSIMDPhrasesAsm
+	MOVQ    R8, R11
+	SHRQ    $0x18, R11
+	MOVBQZX R11, R11
+	CMPQ    R11, $0x08
+	JBE     dictb5_find_eq_65_encodeBlockSIMDPhrasesAsm
+	CMPQ    R11, 152(SP)
+	JA      dictb5_find_next_64_encodeBlockSIMDPhrasesAsm
+	MOVL    R8, R12
+	ANDL    $0x00ffffff, R12
+	MOVQ    book_base+64(FP), R9
+	ADDQ    R9, R12
+	XORQ    R13, R13
+	LEAQ    -8(R11), R14
+
+dictb5_find_eq_loop_66_encodeBlockSIMDPhrasesAsm:
+	CMPQ R13, R14
+	JAE  dictb5_find_eq_tail_67_encodeBlockSIMDPhrasesAsm
+	MOVQ (R10)(R13*1), R9
+	CMPQ R9, (R12)(R13*1)
+	JNE  dictb5_find_next_64_encodeBlockSIMDPhrasesAsm
+	ADDQ $0x08, R13
+	JMP  dictb5_find_eq_loop_66_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_tail_67_encodeBlockSIMDPhrasesAsm:
+	MOVQ -8(R10)(R11*1), R9
+	CMPQ R9, -8(R12)(R11*1)
+	JNE  dictb5_find_next_64_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_65_encodeBlockSIMDPhrasesAsm:
+	SHRQ    $0x20, R8
+	MOVWQZX R8, R8
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), R9
+	CMPQ    R9, $0x03
+	JA      dictb5_find_unfused_68_encodeBlockSIMDPhrasesAsm
+	CMPL    R8, $0x00004000
+	JAE     dictb5_find_unfused_68_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000002, R9
+	CMPL    R8, $0x40
+	JB      dictb5_find_cost_69_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000003, R9
+	JMP     dictb5_find_cost_69_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_unfused_68_encodeBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, R9
+	CMPL R8, $0x00000100
+	JB   dictb5_find_unfused_68_encodeBlockSIMDPhrasesAsm_lits
+	INCL R9
+
+dictb5_find_unfused_68_encodeBlockSIMDPhrasesAsm_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_69_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_69_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_69_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+
+dictb5_find_cost_69_encodeBlockSIMDPhrasesAsm:
+	SUBQ R9, R11
+	CMPQ R11, 136(SP)
+	JLE  dictb5_find_next_64_encodeBlockSIMDPhrasesAsm
+	MOVQ R11, 136(SP)
+	MOVQ R8, 120(SP)
+	ADDQ R9, R11
+	MOVQ R11, 128(SP)
+
+dictb5_find_next_64_encodeBlockSIMDPhrasesAsm:
+	MOVQ    56(SI), R8
+	TESTQ   R8, R8
+	JZ      dictb5_find_done_51_encodeBlockSIMDPhrasesAsm
+	MOVQ    48(SI), SI
+	MOVQ    168(SP), R9
+	XORQ    (R9), SI
+	MOVQ    R8, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, SI
+	TESTQ   SI, SI
+	JNZ     dictb5_find_next_70_encodeBlockSIMDPhrasesAsm
+	MOVQ    R8, R10
+	SHRQ    $0x18, R10
+	MOVBQZX R10, R10
+	CMPQ    R10, $0x08
+	JBE     dictb5_find_eq_71_encodeBlockSIMDPhrasesAsm
+	CMPQ    R10, 152(SP)
+	JA      dictb5_find_next_70_encodeBlockSIMDPhrasesAsm
+	MOVL    R8, R11
+	ANDL    $0x00ffffff, R11
+	MOVQ    book_base+64(FP), SI
+	ADDQ    SI, R11
+	XORQ    R12, R12
+	LEAQ    -8(R10), R13
+
+dictb5_find_eq_loop_72_encodeBlockSIMDPhrasesAsm:
+	CMPQ R12, R13
+	JAE  dictb5_find_eq_tail_73_encodeBlockSIMDPhrasesAsm
+	MOVQ (R9)(R12*1), SI
+	CMPQ SI, (R11)(R12*1)
+	JNE  dictb5_find_next_70_encodeBlockSIMDPhrasesAsm
+	ADDQ $0x08, R12
+	JMP  dictb5_find_eq_loop_72_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_tail_73_encodeBlockSIMDPhrasesAsm:
+	MOVQ -8(R9)(R10*1), SI
+	CMPQ SI, -8(R11)(R10*1)
+	JNE  dictb5_find_next_70_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_71_encodeBlockSIMDPhrasesAsm:
+	SHRQ    $0x20, R8
+	MOVWQZX R8, R8
+	MOVQ    160(SP), R9
+	LEAQ    -1(R9), SI
+	CMPQ    SI, $0x03
+	JA      dictb5_find_unfused_74_encodeBlockSIMDPhrasesAsm
+	CMPL    R8, $0x00004000
+	JAE     dictb5_find_unfused_74_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000002, SI
+	CMPL    R8, $0x40
+	JB      dictb5_find_cost_75_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000003, SI
+	JMP     dictb5_find_cost_75_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_unfused_74_encodeBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, SI
+	CMPL R8, $0x00000100
+	JB   dictb5_find_unfused_74_encodeBlockSIMDPhrasesAsm_lits
+	INCL SI
+
+dictb5_find_unfused_74_encodeBlockSIMDPhrasesAsm_lits:
+	TESTQ R9, R9
+	JZ    dictb5_find_cost_75_encodeBlockSIMDPhrasesAsm
+	INCL  SI
+	CMPQ  R9, $0x1d
+	JBE   dictb5_find_cost_75_encodeBlockSIMDPhrasesAsm
+	INCL  SI
+	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_75_encodeBlockSIMDPhrasesAsm
+	INCL  SI
+
+dictb5_find_cost_75_encodeBlockSIMDPhrasesAsm:
+	SUBQ SI, R10
+	CMPQ R10, 136(SP)
+	JLE  dictb5_find_next_70_encodeBlockSIMDPhrasesAsm
+	MOVQ R10, 136(SP)
+	MOVQ R8, 120(SP)
+	ADDQ SI, R10
+	MOVQ R10, 128(SP)
+
+dictb5_find_next_70_encodeBlockSIMDPhrasesAsm:
+dictb5_find_done_51_encodeBlockSIMDPhrasesAsm:
+	MOVQ  128(SP), SI
+	TESTQ SI, SI
+	JZ    probe_lose_24_encodeBlockSIMDPhrasesAsm
+	ADDQ  $0x01, 104(SP)
+	MOVQ  128(SP), SI
+	SHLQ  $0x03, SI
+	MOVQ  120(SP), R8
+	INCQ  R8
+	BSRQ  R8, R8
+	SUBQ  R8, SI
+	MOVQ  144(SP), R8
+	ORQ   $0x08, R8
+	BSRQ  R8, R8
+	LEAQ  4(SI)(R8*1), SI
+	MOVQ  BX, R8
+	ADDQ  AX, R8
+	SUBQ  168(SP), R8
+	CMPQ  R8, $0x20
+	JBE   entry_short_25_encodeBlockSIMDPhrasesAsm
+	ADDQ  $0x08, SI
+
+entry_short_25_encodeBlockSIMDPhrasesAsm:
+	SHLQ $0x03, R8
+	CMPQ SI, R8
+	JLE  probe_lose_24_encodeBlockSIMDPhrasesAsm
+	MOVQ 168(SP), BX
+	SUBQ AX, BX
+	JMP  entry_encodeBlockSIMDPhrasesAsm
+
+probe_lose_24_encodeBlockSIMDPhrasesAsm:
+	MOVQ 168(SP), CX
+	SUBQ AX, CX
+	MOVQ tab+32(FP), SI
+	MOVQ 144(SP), R8
+
+probe_closed_23_encodeBlockSIMDPhrasesAsm:
+	MOVQ BX, R9
+	SUBQ CX, R9
+	CMPQ R9, $0x20
+	JBE  one_op_27_encodeBlockSIMDPhrasesAsm
+	CMPQ R9, $0x00000120
+	JA   split_28_encodeBlockSIMDPhrasesAsm
+	CMPQ R8, $0x20
+	JB   split_28_encodeBlockSIMDPhrasesAsm
+
+one_op_27_encodeBlockSIMDPhrasesAsm:
+	MOVQ  R8, CX
+	SHRQ  $0x03, CX
+	ORQ   $0x01, CX
+	BSRQ  CX, CX
+	MOVQ  R8, R10
+	SHRQ  CL, R10
+	LEAQ  (R10)(CX*8), R11
+	MOVQ  40(SP), R12
+	MOVB  R11, (R12)
+	INCQ  40(SP)
+	SHLQ  CL, R10
+	MOVQ  R8, R11
+	SUBQ  R10, R11
+	MOVQ  64(SP), R10
+	ADDQ  CX, R10
+	MOVQ  64(SP), CX
+	SHLQ  CL, R11
+	ORQ   80(SP), R11
+	MOVQ  48(SP), CX
+	MOVL  R11, (CX)
+	MOVQ  R10, CX
+	ANDQ  $0x20, CX
+	SHRQ  CL, R11
+	MOVQ  R11, 80(SP)
+	SHRQ  $0x03, CX
+	ADDQ  CX, 48(SP)
+	ANDQ  $0x1f, R10
+	MOVQ  R10, 64(SP)
+	XORL  CX, CX
+	LEAQ  1(AX), R10
+	SUBQ  R8, R10
+	MOVQ  R10, 16(SP)
+	CMPQ  R9, $0x20
+	JA    match_long_29_encodeBlockSIMDPhrasesAsm
+	LEAQ  (CX)(R9*4), CX
+	XORL  R10, R10
+	CMPQ  R8, R9
+	SETCS R10
+	ORQ   R10, 72(SP)
+
+match_tok_30_encodeBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), R8
+	MOVQ 24(SP), R9
+	MOVB CL, 105(R8)(R9*1)
+	INCQ R9
+	MOVQ R9, 24(SP)
+	MOVQ BX, 8(SP)
+	CMPQ R9, $0x00008000
+	JEQ  exit1_1_17_encodeBlockSIMDPhrasesAsm
+	JMP  post_encodeBlockSIMDPhrasesAsm
+
+post_none_encodeBlockSIMDPhrasesAsm:
+	MOVQ    96(SP), CX
+	SHRQ    $0x07, CX
+	CMPQ    104(SP), CX
+	JB      probe_closed_31_encodeBlockSIMDPhrasesAsm
+	MOVQ    BX, CX
+	SUBQ    8(SP), CX
+	ADDQ    $0x01, 96(SP)
+	LEAQ    (AX)(BX*1), SI
+	MOVQ    SI, 168(SP)
+	MOVQ    src_len+16(FP), SI
+	SUBQ    BX, SI
+	MOVQ    SI, 152(SP)
+	MOVQ    CX, 160(SP)
+	XORQ    CX, CX
+	MOVQ    CX, 128(SP)
+	MOVQ    CX, 136(SP)
+	MOVQ    168(SP), SI
+	MOVQ    (SI), SI
+	SHLQ    $0x20, SI
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, SI
+	MOVQ    88(SP), CX
+	SHRQ    CL, SI
+	SHLQ    $0x06, SI
+	MOVQ    pb_base+40(FP), BX
+	ADDQ    SI, BX
+	MOVQ    8(BX), SI
+	TESTQ   SI, SI
+	JZ      dictb5_find_done_76_encodeBlockSIMDPhrasesAsm
+	MOVQ    (BX), R8
+	MOVQ    168(SP), R9
+	XORQ    (R9), R8
+	MOVQ    SI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R8
+	TESTQ   R8, R8
+	JNZ     dictb5_find_next_77_encodeBlockSIMDPhrasesAsm
+	MOVQ    SI, R10
+	SHRQ    $0x18, R10
+	MOVBQZX R10, R10
+	CMPQ    R10, $0x08
+	JBE     dictb5_find_eq_78_encodeBlockSIMDPhrasesAsm
+	CMPQ    R10, 152(SP)
+	JA      dictb5_find_next_77_encodeBlockSIMDPhrasesAsm
+	MOVL    SI, R11
+	ANDL    $0x00ffffff, R11
+	MOVQ    book_base+64(FP), R8
+	ADDQ    R8, R11
+	XORQ    R12, R12
+	LEAQ    -8(R10), R13
+
+dictb5_find_eq_loop_79_encodeBlockSIMDPhrasesAsm:
+	CMPQ R12, R13
+	JAE  dictb5_find_eq_tail_80_encodeBlockSIMDPhrasesAsm
+	MOVQ (R9)(R12*1), R8
+	CMPQ R8, (R11)(R12*1)
+	JNE  dictb5_find_next_77_encodeBlockSIMDPhrasesAsm
+	ADDQ $0x08, R12
+	JMP  dictb5_find_eq_loop_79_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_tail_80_encodeBlockSIMDPhrasesAsm:
+	MOVQ -8(R9)(R10*1), R8
+	CMPQ R8, -8(R11)(R10*1)
+	JNE  dictb5_find_next_77_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_78_encodeBlockSIMDPhrasesAsm:
+	SHRQ    $0x20, SI
+	MOVWQZX SI, SI
+	MOVQ    160(SP), R9
+	LEAQ    -1(R9), R8
+	CMPQ    R8, $0x03
+	JA      dictb5_find_unfused_81_encodeBlockSIMDPhrasesAsm
+	CMPL    SI, $0x00004000
+	JAE     dictb5_find_unfused_81_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000002, R8
+	CMPL    SI, $0x40
+	JB      dictb5_find_cost_82_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000003, R8
+	JMP     dictb5_find_cost_82_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_unfused_81_encodeBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, R8
+	CMPL SI, $0x00000100
+	JB   dictb5_find_unfused_81_encodeBlockSIMDPhrasesAsm_lits
+	INCL R8
+
+dictb5_find_unfused_81_encodeBlockSIMDPhrasesAsm_lits:
+	TESTQ R9, R9
+	JZ    dictb5_find_cost_82_encodeBlockSIMDPhrasesAsm
+	INCL  R8
+	CMPQ  R9, $0x1d
+	JBE   dictb5_find_cost_82_encodeBlockSIMDPhrasesAsm
+	INCL  R8
+	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_82_encodeBlockSIMDPhrasesAsm
+	INCL  R8
+
+dictb5_find_cost_82_encodeBlockSIMDPhrasesAsm:
+	SUBQ R8, R10
+	CMPQ R10, 136(SP)
+	JLE  dictb5_find_next_77_encodeBlockSIMDPhrasesAsm
+	MOVQ R10, 136(SP)
+	MOVQ SI, 120(SP)
+	ADDQ R8, R10
+	MOVQ R10, 128(SP)
+
+dictb5_find_next_77_encodeBlockSIMDPhrasesAsm:
+	MOVQ    24(BX), SI
+	TESTQ   SI, SI
+	JZ      dictb5_find_done_76_encodeBlockSIMDPhrasesAsm
+	MOVQ    16(BX), R8
+	MOVQ    168(SP), R9
+	XORQ    (R9), R8
+	MOVQ    SI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R8
+	TESTQ   R8, R8
+	JNZ     dictb5_find_next_83_encodeBlockSIMDPhrasesAsm
+	MOVQ    SI, R10
+	SHRQ    $0x18, R10
+	MOVBQZX R10, R10
+	CMPQ    R10, $0x08
+	JBE     dictb5_find_eq_84_encodeBlockSIMDPhrasesAsm
+	CMPQ    R10, 152(SP)
+	JA      dictb5_find_next_83_encodeBlockSIMDPhrasesAsm
+	MOVL    SI, R11
+	ANDL    $0x00ffffff, R11
+	MOVQ    book_base+64(FP), R8
+	ADDQ    R8, R11
+	XORQ    R12, R12
+	LEAQ    -8(R10), R13
+
+dictb5_find_eq_loop_85_encodeBlockSIMDPhrasesAsm:
+	CMPQ R12, R13
+	JAE  dictb5_find_eq_tail_86_encodeBlockSIMDPhrasesAsm
+	MOVQ (R9)(R12*1), R8
+	CMPQ R8, (R11)(R12*1)
+	JNE  dictb5_find_next_83_encodeBlockSIMDPhrasesAsm
+	ADDQ $0x08, R12
+	JMP  dictb5_find_eq_loop_85_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_tail_86_encodeBlockSIMDPhrasesAsm:
+	MOVQ -8(R9)(R10*1), R8
+	CMPQ R8, -8(R11)(R10*1)
+	JNE  dictb5_find_next_83_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_84_encodeBlockSIMDPhrasesAsm:
+	SHRQ    $0x20, SI
+	MOVWQZX SI, SI
+	MOVQ    160(SP), R9
+	LEAQ    -1(R9), R8
+	CMPQ    R8, $0x03
+	JA      dictb5_find_unfused_87_encodeBlockSIMDPhrasesAsm
+	CMPL    SI, $0x00004000
+	JAE     dictb5_find_unfused_87_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000002, R8
+	CMPL    SI, $0x40
+	JB      dictb5_find_cost_88_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000003, R8
+	JMP     dictb5_find_cost_88_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_unfused_87_encodeBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, R8
+	CMPL SI, $0x00000100
+	JB   dictb5_find_unfused_87_encodeBlockSIMDPhrasesAsm_lits
+	INCL R8
+
+dictb5_find_unfused_87_encodeBlockSIMDPhrasesAsm_lits:
+	TESTQ R9, R9
+	JZ    dictb5_find_cost_88_encodeBlockSIMDPhrasesAsm
+	INCL  R8
+	CMPQ  R9, $0x1d
+	JBE   dictb5_find_cost_88_encodeBlockSIMDPhrasesAsm
+	INCL  R8
+	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_88_encodeBlockSIMDPhrasesAsm
+	INCL  R8
+
+dictb5_find_cost_88_encodeBlockSIMDPhrasesAsm:
+	SUBQ R8, R10
+	CMPQ R10, 136(SP)
+	JLE  dictb5_find_next_83_encodeBlockSIMDPhrasesAsm
+	MOVQ R10, 136(SP)
+	MOVQ SI, 120(SP)
+	ADDQ R8, R10
+	MOVQ R10, 128(SP)
+
+dictb5_find_next_83_encodeBlockSIMDPhrasesAsm:
+	MOVQ    40(BX), SI
+	TESTQ   SI, SI
+	JZ      dictb5_find_done_76_encodeBlockSIMDPhrasesAsm
+	MOVQ    32(BX), R8
+	MOVQ    168(SP), R9
+	XORQ    (R9), R8
+	MOVQ    SI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R8
+	TESTQ   R8, R8
+	JNZ     dictb5_find_next_89_encodeBlockSIMDPhrasesAsm
+	MOVQ    SI, R10
+	SHRQ    $0x18, R10
+	MOVBQZX R10, R10
+	CMPQ    R10, $0x08
+	JBE     dictb5_find_eq_90_encodeBlockSIMDPhrasesAsm
+	CMPQ    R10, 152(SP)
+	JA      dictb5_find_next_89_encodeBlockSIMDPhrasesAsm
+	MOVL    SI, R11
+	ANDL    $0x00ffffff, R11
+	MOVQ    book_base+64(FP), R8
+	ADDQ    R8, R11
+	XORQ    R12, R12
+	LEAQ    -8(R10), R13
+
+dictb5_find_eq_loop_91_encodeBlockSIMDPhrasesAsm:
+	CMPQ R12, R13
+	JAE  dictb5_find_eq_tail_92_encodeBlockSIMDPhrasesAsm
+	MOVQ (R9)(R12*1), R8
+	CMPQ R8, (R11)(R12*1)
+	JNE  dictb5_find_next_89_encodeBlockSIMDPhrasesAsm
+	ADDQ $0x08, R12
+	JMP  dictb5_find_eq_loop_91_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_tail_92_encodeBlockSIMDPhrasesAsm:
+	MOVQ -8(R9)(R10*1), R8
+	CMPQ R8, -8(R11)(R10*1)
+	JNE  dictb5_find_next_89_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_90_encodeBlockSIMDPhrasesAsm:
+	SHRQ    $0x20, SI
+	MOVWQZX SI, SI
+	MOVQ    160(SP), R9
+	LEAQ    -1(R9), R8
+	CMPQ    R8, $0x03
+	JA      dictb5_find_unfused_93_encodeBlockSIMDPhrasesAsm
+	CMPL    SI, $0x00004000
+	JAE     dictb5_find_unfused_93_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000002, R8
+	CMPL    SI, $0x40
+	JB      dictb5_find_cost_94_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000003, R8
+	JMP     dictb5_find_cost_94_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_unfused_93_encodeBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, R8
+	CMPL SI, $0x00000100
+	JB   dictb5_find_unfused_93_encodeBlockSIMDPhrasesAsm_lits
+	INCL R8
+
+dictb5_find_unfused_93_encodeBlockSIMDPhrasesAsm_lits:
+	TESTQ R9, R9
+	JZ    dictb5_find_cost_94_encodeBlockSIMDPhrasesAsm
+	INCL  R8
+	CMPQ  R9, $0x1d
+	JBE   dictb5_find_cost_94_encodeBlockSIMDPhrasesAsm
+	INCL  R8
+	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_94_encodeBlockSIMDPhrasesAsm
+	INCL  R8
+
+dictb5_find_cost_94_encodeBlockSIMDPhrasesAsm:
+	SUBQ R8, R10
+	CMPQ R10, 136(SP)
+	JLE  dictb5_find_next_89_encodeBlockSIMDPhrasesAsm
+	MOVQ R10, 136(SP)
+	MOVQ SI, 120(SP)
+	ADDQ R8, R10
+	MOVQ R10, 128(SP)
+
+dictb5_find_next_89_encodeBlockSIMDPhrasesAsm:
+	MOVQ    56(BX), SI
+	TESTQ   SI, SI
+	JZ      dictb5_find_done_76_encodeBlockSIMDPhrasesAsm
+	MOVQ    48(BX), BX
+	MOVQ    168(SP), R8
+	XORQ    (R8), BX
+	MOVQ    SI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, BX
+	TESTQ   BX, BX
+	JNZ     dictb5_find_next_95_encodeBlockSIMDPhrasesAsm
+	MOVQ    SI, R9
+	SHRQ    $0x18, R9
+	MOVBQZX R9, R9
+	CMPQ    R9, $0x08
+	JBE     dictb5_find_eq_96_encodeBlockSIMDPhrasesAsm
+	CMPQ    R9, 152(SP)
+	JA      dictb5_find_next_95_encodeBlockSIMDPhrasesAsm
+	MOVL    SI, R10
+	ANDL    $0x00ffffff, R10
+	MOVQ    book_base+64(FP), BX
+	ADDQ    BX, R10
+	XORQ    R11, R11
+	LEAQ    -8(R9), R12
+
+dictb5_find_eq_loop_97_encodeBlockSIMDPhrasesAsm:
+	CMPQ R11, R12
+	JAE  dictb5_find_eq_tail_98_encodeBlockSIMDPhrasesAsm
+	MOVQ (R8)(R11*1), BX
+	CMPQ BX, (R10)(R11*1)
+	JNE  dictb5_find_next_95_encodeBlockSIMDPhrasesAsm
+	ADDQ $0x08, R11
+	JMP  dictb5_find_eq_loop_97_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_tail_98_encodeBlockSIMDPhrasesAsm:
+	MOVQ -8(R8)(R9*1), BX
+	CMPQ BX, -8(R10)(R9*1)
+	JNE  dictb5_find_next_95_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_eq_96_encodeBlockSIMDPhrasesAsm:
+	SHRQ    $0x20, SI
+	MOVWQZX SI, SI
+	MOVQ    160(SP), R8
+	LEAQ    -1(R8), BX
+	CMPQ    BX, $0x03
+	JA      dictb5_find_unfused_99_encodeBlockSIMDPhrasesAsm
+	CMPL    SI, $0x00004000
+	JAE     dictb5_find_unfused_99_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000002, BX
+	CMPL    SI, $0x40
+	JB      dictb5_find_cost_100_encodeBlockSIMDPhrasesAsm
+	MOVL    $0x00000003, BX
+	JMP     dictb5_find_cost_100_encodeBlockSIMDPhrasesAsm
+
+dictb5_find_unfused_99_encodeBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, BX
+	CMPL SI, $0x00000100
+	JB   dictb5_find_unfused_99_encodeBlockSIMDPhrasesAsm_lits
+	INCL BX
+
+dictb5_find_unfused_99_encodeBlockSIMDPhrasesAsm_lits:
+	TESTQ R8, R8
+	JZ    dictb5_find_cost_100_encodeBlockSIMDPhrasesAsm
+	INCL  BX
+	CMPQ  R8, $0x1d
+	JBE   dictb5_find_cost_100_encodeBlockSIMDPhrasesAsm
+	INCL  BX
+	CMPQ  R8, $0x0000011d
+	JBE   dictb5_find_cost_100_encodeBlockSIMDPhrasesAsm
+	INCL  BX
+
+dictb5_find_cost_100_encodeBlockSIMDPhrasesAsm:
+	SUBQ BX, R9
+	CMPQ R9, 136(SP)
+	JLE  dictb5_find_next_95_encodeBlockSIMDPhrasesAsm
+	MOVQ R9, 136(SP)
+	MOVQ SI, 120(SP)
+	ADDQ BX, R9
+	MOVQ R9, 128(SP)
+
+dictb5_find_next_95_encodeBlockSIMDPhrasesAsm:
+dictb5_find_done_76_encodeBlockSIMDPhrasesAsm:
+	MOVQ  128(SP), BX
+	TESTQ BX, BX
+	JZ    probe_lose_32_encodeBlockSIMDPhrasesAsm
+	ADDQ  $0x01, 104(SP)
+	MOVQ  168(SP), BX
+	SUBQ  AX, BX
+	JMP   entry_encodeBlockSIMDPhrasesAsm
+
+probe_lose_32_encodeBlockSIMDPhrasesAsm:
+	MOVQ 168(SP), BX
+	SUBQ AX, BX
+	MOVQ tab+32(FP), SI
+
+probe_closed_31_encodeBlockSIMDPhrasesAsm:
+	INCQ BX
+	MOVQ (AX)(BX*1), CX
+	JMP  search_encodeBlockSIMDPhrasesAsm
+
+entry_encodeBlockSIMDPhrasesAsm:
+	MOVQ    tab+32(FP), SI
+	MOVQ    BX, R8
+	ADDQ    128(SP), BX
+	MOVQ    120(SP), R9
+	MOVQ    R8, R10
+	SUBQ    8(SP), R10
+	CMPQ    R10, $0x00000120
+	JA      exit4_1_33_encodeBlockSIMDPhrasesAsm
+	MOVQ    8(SP), R11
+	CMPQ    R11, (SP)
+	JG      exit4_1_33_encodeBlockSIMDPhrasesAsm
+	MOVQ    $0x00000021, R8
+	CMPQ    R10, R8
+	CMOVQCS R10, R8
+	MOVQ    32(SP), R11
+	MOVB    R8, (R11)
+	XORL    R8, R8
+	TESTQ   R10, R10
+	SETNE   R8
+	ADDQ    R8, 32(SP)
+	MOVQ    8(SP), R11
+	ADDQ    AX, R11
+	MOVQ    56(SP), R12
+	MOVOU   (R11), X0
+	MOVOU   16(R11), X1
+	MOVOU   X0, (R12)
+	MOVOU   X1, 16(R12)
+	CMPQ    R10, $0x20
+	JA      lits_long_34_encodeBlockSIMDPhrasesAsm
+
+lits_done_35_encodeBlockSIMDPhrasesAsm:
+	ADDQ R10, 56(SP)
+	LEAQ 1(R9), R9
+	BSRQ R9, CX
+	ADDQ R8, R8
+	LEAQ 136(R8)(CX*4), R8
+	MOVL $0x00000001, R10
+	SHLQ CL, R10
+	XORQ R10, R9
+	MOVQ 64(SP), R10
+	ADDQ CX, R10
+	MOVQ 64(SP), CX
+	SHLQ CL, R9
+	ORQ  80(SP), R9
+	MOVQ 48(SP), CX
+	MOVL R9, (CX)
+	MOVQ R10, CX
+	ANDQ $0x20, CX
+	SHRQ CL, R9
+	MOVQ R9, 80(SP)
+	SHRQ $0x03, CX
+	ADDQ CX, 48(SP)
+	ANDQ $0x1f, R10
+	MOVQ R10, 64(SP)
+	MOVQ st+0(FP), CX
+	MOVQ 24(SP), R9
+	MOVB R8, 105(CX)(R9*1)
+	INCQ R9
+	MOVQ R9, 24(SP)
+	MOVQ BX, 8(SP)
+	INCQ 112(SP)
+	CMPQ R9, $0x00008000
+	JEQ  exit1_1_17_encodeBlockSIMDPhrasesAsm
+	JMP  post_encodeBlockSIMDPhrasesAsm
+
+repeat_encodeBlockSIMDPhrasesAsm:
+	LEAQ 1(BX), CX
+	LEAQ 1(AX), R8
+	SUBQ 16(SP), R8
+	MOVQ 8(SP), R9
+	MOVQ CX, R10
+	SUBQ R8, R10
+
+rep_back_36_encodeBlockSIMDPhrasesAsm:
+	CMPQ    CX, R9
+	JLE     rep_back_end_37_encodeBlockSIMDPhrasesAsm
+	TESTQ   R10, R10
+	JLE     rep_back_end_37_encodeBlockSIMDPhrasesAsm
+	MOVBQZX -1(AX)(R10*1), R11
+	MOVBQZX -1(AX)(CX*1), R12
+	CMPQ    R11, R12
+	JNE     rep_back_end_37_encodeBlockSIMDPhrasesAsm
+	DECQ    R10
+	DECQ    CX
+	JMP     rep_back_36_encodeBlockSIMDPhrasesAsm
+
+rep_back_end_37_encodeBlockSIMDPhrasesAsm:
+	ADDQ $0x05, BX
+	MOVQ BX, R9
+	SUBQ R8, R9
+	JMP  ext_check_39_encodeBlockSIMDPhrasesAsm
+	PCALIGN $0x20
+
+ext_loop_38_encodeBlockSIMDPhrasesAsm:
+	ADDQ $0x08, BX
+	ADDQ $0x08, R9
+
+ext_check_39_encodeBlockSIMDPhrasesAsm:
+	CMPQ   BX, DX
+	JG     ext_end_40_encodeBlockSIMDPhrasesAsm
+	MOVQ   (AX)(BX*1), R10
+	SUBQ   (AX)(R9*1), R10
+	JZ     ext_loop_38_encodeBlockSIMDPhrasesAsm
+	TZCNTQ R10, R10
+	SHRQ   $0x03, R10
+	ADDQ   R10, BX
+
+ext_end_40_encodeBlockSIMDPhrasesAsm:
+	MOVQ CX, R9
+	SUBQ 8(SP), R9
+	CMPQ R9, $0x00000120
+	JA   exit3_0_41_encodeBlockSIMDPhrasesAsm
+	MOVQ 8(SP), R10
+	CMPQ R10, (SP)
+	JG   exit3_0_41_encodeBlockSIMDPhrasesAsm
+	MOVQ BX, R10
+	SUBQ CX, R10
+	CMPQ R10, $0x20
+	JBE  one_op_42_encodeBlockSIMDPhrasesAsm
+	CMPQ R10, $0x00000120
+	JA   split_43_encodeBlockSIMDPhrasesAsm
+	CMPQ R8, $0x20
+	JB   split_43_encodeBlockSIMDPhrasesAsm
+
+one_op_42_encodeBlockSIMDPhrasesAsm:
+	MOVQ    $0x00000021, CX
+	CMPQ    R9, CX
+	CMOVQCS R9, CX
+	MOVQ    32(SP), R11
+	MOVB    CL, (R11)
+	XORL    CX, CX
+	TESTQ   R9, R9
+	SETNE   CL
+	ADDQ    CX, 32(SP)
+	MOVQ    8(SP), R11
+	ADDQ    AX, R11
+	MOVQ    56(SP), R12
+	MOVOU   (R11), X0
+	MOVOU   16(R11), X1
+	MOVOU   X0, (R12)
+	MOVOU   X1, 16(R12)
+	CMPQ    R9, $0x20
+	JA      lits_long_44_encodeBlockSIMDPhrasesAsm
+
+lits_done_45_encodeBlockSIMDPhrasesAsm:
+	ADDQ  R9, 56(SP)
+	LEAQ  1(CX)(CX*1), CX
+	CMPQ  R10, $0x20
+	JA    match_long_47_encodeBlockSIMDPhrasesAsm
+	LEAQ  (CX)(R10*4), CX
+	XORL  R9, R9
+	CMPQ  R8, R10
+	SETCS R9
+	ORQ   R9, 72(SP)
+
+match_tok_48_encodeBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), R8
+	MOVQ 24(SP), R9
+	MOVB CL, 105(R8)(R9*1)
+	INCQ R9
+	MOVQ R9, 24(SP)
+	MOVQ BX, 8(SP)
+	CMPQ R9, $0x00008000
+	JEQ  exit1_0_46_encodeBlockSIMDPhrasesAsm
+	CMPQ BX, DX
+	JGE  exit0_0_1_encodeBlockSIMDPhrasesAsm
+	MOVQ (AX)(BX*1), CX
+	JMP  search_encodeBlockSIMDPhrasesAsm
+
+exit0_0_1_encodeBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), AX
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, ret+88(FP)
+	JMP  return_encodeBlockSIMDPhrasesAsm
+
+exit2_1_12_encodeBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), AX
+	MOVQ CX, 295032(AX)
+	SUBQ CX, BX
+	MOVQ BX, 295040(AX)
+	MOVQ R8, 295048(AX)
+	MOVQ $0x00000001, 295024(AX)
+	MOVQ $0x00000002, ret+88(FP)
+	JMP  return_encodeBlockSIMDPhrasesAsm
+
+split_14_encodeBlockSIMDPhrasesAsm:
+	MOVQ $0x00008000, R11
+	SUBQ 24(SP), R11
+	CMPQ R8, $0x20
+	JB   split_short_49_encodeBlockSIMDPhrasesAsm
+	LEAQ (R11)(R11*8), R11
+
+split_short_49_encodeBlockSIMDPhrasesAsm:
+	SHLQ $0x05, R11
+	CMPQ R10, R11
+	JA   exit2_1_12_encodeBlockSIMDPhrasesAsm
+	JMP  one_op_13_encodeBlockSIMDPhrasesAsm
+
+lits_long_15_encodeBlockSIMDPhrasesAsm:
+	LEAQ -33(R9), R13
+	MOVQ st+0(FP), R14
+	MOVQ 24(R14), R15
+	MOVB R13, 98409(R14)(R15*1)
+	INCQ R15
+	MOVQ R15, 24(R14)
+	LEAQ -32(R9), R13
+
+lits_loop_50_encodeBlockSIMDPhrasesAsm:
+	ADDQ  $0x20, R11
+	ADDQ  $0x20, R12
+	CMPQ  R13, $0x20
+	JBE   lits_last_51_encodeBlockSIMDPhrasesAsm
+	MOVOU (R11), X0
+	MOVOU 16(R11), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	SUBQ  $0x20, R13
+	JMP   lits_loop_50_encodeBlockSIMDPhrasesAsm
+
+lits_last_51_encodeBlockSIMDPhrasesAsm:
+	LEAQ  -32(R11)(R13*1), R11
+	LEAQ  -32(R12)(R13*1), R12
+	MOVOU (R11), X0
+	MOVOU 16(R11), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	JMP   lits_done_16_encodeBlockSIMDPhrasesAsm
+
+exit1_1_17_encodeBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), AX
+	MOVQ $0x00000001, 295024(AX)
+	MOVQ $0x00000001, ret+88(FP)
+	JMP  return_encodeBlockSIMDPhrasesAsm
+
+match_long_18_encodeBlockSIMDPhrasesAsm:
+	CMPQ R8, $0x20
+	JB   match_short_53_encodeBlockSIMDPhrasesAsm
+	CMPQ R10, $0x00000120
+	JA   match_big_54_encodeBlockSIMDPhrasesAsm
+
+match_esc_52_encodeBlockSIMDPhrasesAsm:
+	LEAQ -33(R10), R8
+	MOVQ st+0(FP), R9
+	MOVQ 24(R9), R10
+	MOVB R8, 98409(R9)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(R9)
+	ORQ  $0x00000084, CX
+	JMP  match_tok_19_encodeBlockSIMDPhrasesAsm
+
+match_big_54_encodeBlockSIMDPhrasesAsm:
+	MOVQ $0x000000ff, R8
+	MOVQ st+0(FP), R9
+	MOVQ 24(R9), R11
+	MOVB R8, 98409(R9)(R11*1)
+	INCQ R11
+	MOVQ R11, 24(R9)
+	ORQ  $0x00000084, CX
+	MOVQ st+0(FP), R8
+	MOVQ 24(SP), R9
+	MOVB CL, 105(R8)(R9*1)
+	INCQ R9
+	MOVQ R9, 24(SP)
+	MOVQ $0x00000001, CX
+	SUBQ $0x00000120, R10
+	CMPQ R10, $0x00000120
+	JA   match_big_54_encodeBlockSIMDPhrasesAsm
+	CMPQ R10, $0x20
+	JA   match_esc_52_encodeBlockSIMDPhrasesAsm
+	JMP  match_rest_55_encodeBlockSIMDPhrasesAsm
+
+match_short_53_encodeBlockSIMDPhrasesAsm:
+	ORQ $0x01, 72(SP)
+
+match_short_loop_56_encodeBlockSIMDPhrasesAsm:
+	ORQ  $0x00000080, CX
+	MOVQ st+0(FP), R8
+	MOVQ 24(SP), R9
+	MOVB CL, 105(R8)(R9*1)
+	INCQ R9
+	MOVQ R9, 24(SP)
+	MOVQ $0x00000001, CX
+	SUBQ $0x20, R10
+	CMPQ R10, $0x20
+	JA   match_short_loop_56_encodeBlockSIMDPhrasesAsm
+
+match_rest_55_encodeBlockSIMDPhrasesAsm:
+	LEAQ (CX)(R10*4), CX
+	JMP  match_tok_19_encodeBlockSIMDPhrasesAsm
+
+exit2_1_26_encodeBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), AX
+	MOVQ CX, 295032(AX)
+	SUBQ CX, BX
+	MOVQ BX, 295040(AX)
+	MOVQ R8, 295048(AX)
+	MOVQ $0x00000001, 295024(AX)
+	MOVQ $0x00000002, ret+88(FP)
+	JMP  return_encodeBlockSIMDPhrasesAsm
+
+split_28_encodeBlockSIMDPhrasesAsm:
+	MOVQ $0x00008000, R10
+	SUBQ 24(SP), R10
+	CMPQ R8, $0x20
+	JB   split_short_57_encodeBlockSIMDPhrasesAsm
+	LEAQ (R10)(R10*8), R10
+
+split_short_57_encodeBlockSIMDPhrasesAsm:
+	SHLQ $0x05, R10
+	CMPQ R9, R10
+	JA   exit2_1_26_encodeBlockSIMDPhrasesAsm
+	JMP  one_op_27_encodeBlockSIMDPhrasesAsm
+
+match_long_29_encodeBlockSIMDPhrasesAsm:
+	CMPQ R8, $0x20
+	JB   match_short_59_encodeBlockSIMDPhrasesAsm
+	CMPQ R9, $0x00000120
+	JA   match_big_60_encodeBlockSIMDPhrasesAsm
+
+match_esc_58_encodeBlockSIMDPhrasesAsm:
+	LEAQ -33(R9), R8
+	MOVQ st+0(FP), R9
+	MOVQ 24(R9), R10
+	MOVB R8, 98409(R9)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(R9)
+	ORQ  $0x00000084, CX
+	JMP  match_tok_30_encodeBlockSIMDPhrasesAsm
+
+match_big_60_encodeBlockSIMDPhrasesAsm:
+	MOVQ $0x000000ff, R8
+	MOVQ st+0(FP), R10
+	MOVQ 24(R10), R11
+	MOVB R8, 98409(R10)(R11*1)
+	INCQ R11
+	MOVQ R11, 24(R10)
+	ORQ  $0x00000084, CX
+	MOVQ st+0(FP), R8
+	MOVQ 24(SP), R10
+	MOVB CL, 105(R8)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ $0x00000001, CX
+	SUBQ $0x00000120, R9
+	CMPQ R9, $0x00000120
+	JA   match_big_60_encodeBlockSIMDPhrasesAsm
+	CMPQ R9, $0x20
+	JA   match_esc_58_encodeBlockSIMDPhrasesAsm
+	JMP  match_rest_61_encodeBlockSIMDPhrasesAsm
+
+match_short_59_encodeBlockSIMDPhrasesAsm:
+	ORQ $0x01, 72(SP)
+
+match_short_loop_62_encodeBlockSIMDPhrasesAsm:
+	ORQ  $0x00000080, CX
+	MOVQ st+0(FP), R8
+	MOVQ 24(SP), R10
+	MOVB CL, 105(R8)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ $0x00000001, CX
+	SUBQ $0x20, R9
+	CMPQ R9, $0x20
+	JA   match_short_loop_62_encodeBlockSIMDPhrasesAsm
+
+match_rest_61_encodeBlockSIMDPhrasesAsm:
+	LEAQ (CX)(R9*4), CX
+	JMP  match_tok_30_encodeBlockSIMDPhrasesAsm
+
+exit4_1_33_encodeBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), AX
+	MOVQ R8, 295032(AX)
+	SUBQ R8, BX
+	MOVQ BX, 295040(AX)
+	MOVQ R9, 295048(AX)
+	MOVQ $0x00000001, 295024(AX)
+	MOVQ $0x00000004, ret+88(FP)
+	JMP  return_encodeBlockSIMDPhrasesAsm
+
+lits_long_34_encodeBlockSIMDPhrasesAsm:
+	LEAQ -33(R10), R13
+	MOVQ st+0(FP), R14
+	MOVQ 24(R14), R15
+	MOVB R13, 98409(R14)(R15*1)
+	INCQ R15
+	MOVQ R15, 24(R14)
+	LEAQ -32(R10), R13
+
+lits_loop_63_encodeBlockSIMDPhrasesAsm:
+	ADDQ  $0x20, R11
+	ADDQ  $0x20, R12
+	CMPQ  R13, $0x20
+	JBE   lits_last_64_encodeBlockSIMDPhrasesAsm
+	MOVOU (R11), X0
+	MOVOU 16(R11), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	SUBQ  $0x20, R13
+	JMP   lits_loop_63_encodeBlockSIMDPhrasesAsm
+
+lits_last_64_encodeBlockSIMDPhrasesAsm:
+	LEAQ  -32(R11)(R13*1), R11
+	LEAQ  -32(R12)(R13*1), R12
+	MOVOU (R11), X0
+	MOVOU 16(R11), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	JMP   lits_done_35_encodeBlockSIMDPhrasesAsm
+
+exit3_0_41_encodeBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), AX
+	MOVQ CX, 295032(AX)
+	SUBQ CX, BX
+	MOVQ BX, 295040(AX)
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000003, ret+88(FP)
+	JMP  return_encodeBlockSIMDPhrasesAsm
+
+split_43_encodeBlockSIMDPhrasesAsm:
+	MOVQ $0x00008000, R11
+	SUBQ 24(SP), R11
+	CMPQ R8, $0x20
+	JB   split_short_65_encodeBlockSIMDPhrasesAsm
+	LEAQ (R11)(R11*8), R11
+
+split_short_65_encodeBlockSIMDPhrasesAsm:
+	SHLQ $0x05, R11
+	CMPQ R10, R11
+	JA   exit3_0_41_encodeBlockSIMDPhrasesAsm
+	JMP  one_op_42_encodeBlockSIMDPhrasesAsm
+
+lits_long_44_encodeBlockSIMDPhrasesAsm:
+	LEAQ -33(R9), R13
+	MOVQ st+0(FP), R14
+	MOVQ 24(R14), R15
+	MOVB R13, 98409(R14)(R15*1)
+	INCQ R15
+	MOVQ R15, 24(R14)
+	LEAQ -32(R9), R13
+
+lits_loop_66_encodeBlockSIMDPhrasesAsm:
+	ADDQ  $0x20, R11
+	ADDQ  $0x20, R12
+	CMPQ  R13, $0x20
+	JBE   lits_last_67_encodeBlockSIMDPhrasesAsm
+	MOVOU (R11), X0
+	MOVOU 16(R11), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	SUBQ  $0x20, R13
+	JMP   lits_loop_66_encodeBlockSIMDPhrasesAsm
+
+lits_last_67_encodeBlockSIMDPhrasesAsm:
+	LEAQ  -32(R11)(R13*1), R11
+	LEAQ  -32(R12)(R13*1), R12
+	MOVOU (R11), X0
+	MOVOU 16(R11), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	JMP   lits_done_45_encodeBlockSIMDPhrasesAsm
+
+exit1_0_46_encodeBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), AX
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000001, ret+88(FP)
+	JMP  return_encodeBlockSIMDPhrasesAsm
+
+match_long_47_encodeBlockSIMDPhrasesAsm:
+	CMPQ R8, $0x20
+	JB   match_short_69_encodeBlockSIMDPhrasesAsm
+	CMPQ R10, $0x00000120
+	JA   match_big_70_encodeBlockSIMDPhrasesAsm
+
+match_esc_68_encodeBlockSIMDPhrasesAsm:
+	LEAQ -33(R10), R8
+	MOVQ st+0(FP), R9
+	MOVQ 24(R9), R10
+	MOVB R8, 98409(R9)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(R9)
+	ORQ  $0x00000084, CX
+	JMP  match_tok_48_encodeBlockSIMDPhrasesAsm
+
+match_big_70_encodeBlockSIMDPhrasesAsm:
+	MOVQ $0x000000ff, R8
+	MOVQ st+0(FP), R9
+	MOVQ 24(R9), R11
+	MOVB R8, 98409(R9)(R11*1)
+	INCQ R11
+	MOVQ R11, 24(R9)
+	ORQ  $0x00000084, CX
+	MOVQ st+0(FP), R8
+	MOVQ 24(SP), R9
+	MOVB CL, 105(R8)(R9*1)
+	INCQ R9
+	MOVQ R9, 24(SP)
+	MOVQ $0x00000001, CX
+	SUBQ $0x00000120, R10
+	CMPQ R10, $0x00000120
+	JA   match_big_70_encodeBlockSIMDPhrasesAsm
+	CMPQ R10, $0x20
+	JA   match_esc_68_encodeBlockSIMDPhrasesAsm
+	JMP  match_rest_71_encodeBlockSIMDPhrasesAsm
+
+match_short_69_encodeBlockSIMDPhrasesAsm:
+	ORQ $0x01, 72(SP)
+
+match_short_loop_72_encodeBlockSIMDPhrasesAsm:
+	ORQ  $0x00000080, CX
+	MOVQ st+0(FP), R8
+	MOVQ 24(SP), R9
+	MOVB CL, 105(R8)(R9*1)
+	INCQ R9
+	MOVQ R9, 24(SP)
+	MOVQ $0x00000001, CX
+	SUBQ $0x20, R10
+	CMPQ R10, $0x20
+	JA   match_short_loop_72_encodeBlockSIMDPhrasesAsm
+
+match_rest_71_encodeBlockSIMDPhrasesAsm:
+	LEAQ (CX)(R10*4), CX
+	JMP  match_tok_48_encodeBlockSIMDPhrasesAsm
+
+return_encodeBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), AX
+	MOVQ 24(SP), CX
+	MOVQ CX, (AX)
+	MOVQ 32(SP), CX
+	SUBQ AX, CX
+	SUBQ $0x00008069, CX
+	MOVQ CX, 8(AX)
+	MOVQ 40(SP), CX
+	SUBQ AX, CX
+	SUBQ $0x00010069, CX
+	MOVQ CX, 16(AX)
+	MOVQ 48(SP), CX
+	SUBQ AX, CX
+	SUBQ $0x00028069, CX
+	MOVQ CX, 32(AX)
+	MOVQ 80(SP), CX
+	MOVQ CX, 56(AX)
+	MOVQ 64(SP), CX
+	MOVQ CX, 48(AX)
+	MOVQ 8(SP), CX
+	MOVQ CX, 64(AX)
+	MOVQ 96(SP), CX
+	MOVQ CX, 295056(AX)
+	MOVQ 104(SP), CX
+	MOVQ CX, 295064(AX)
+	MOVQ 112(SP), CX
+	MOVQ CX, 295072(AX)
+	MOVQ src_base+8(FP), CX
+	INCQ CX
+	SUBQ 16(SP), CX
+	MOVQ CX, 72(AX)
+	MOVQ 56(SP), CX
+	SUBQ 80(AX), CX
+	MOVQ CX, 40(AX)
+	MOVQ 72(SP), CX
+	MOVB CL, 104(AX)
+	RET
+
+// func encodeBetterBlockSIMDPhrasesAsm(st *simdStreams, src []byte, tab *[589824]byte, maxOff4 int, maxOff5 int, pb []uint64, book []byte) int
+// Requires: BMI, CMOV, SSE2
+TEXT ·encodeBetterBlockSIMDPhrasesAsm(SB), $176-112
+	XORL    AX, AX
+	MOVL    AX, 88(SP)
+	MOVL    AX, 96(SP)
+	MOVL    AX, 104(SP)
+	MOVL    AX, 112(SP)
+	MOVL    AX, 120(SP)
+	MOVL    AX, 128(SP)
+	MOVL    AX, 136(SP)
+	MOVL    AX, 144(SP)
+	MOVL    AX, 152(SP)
+	MOVL    AX, 160(SP)
+	MOVL    AX, 168(SP)
+	MOVQ    st+0(FP), CX
+	MOVQ    src_base+8(FP), AX
+	MOVQ    (CX), DX
+	MOVQ    DX, 24(SP)
+	MOVQ    8(CX), DX
+	LEAQ    32873(CX)(DX*1), DX
+	MOVQ    DX, 32(SP)
+	MOVQ    16(CX), DX
+	LEAQ    65641(CX)(DX*1), DX
+	MOVQ    DX, 40(SP)
+	MOVQ    32(CX), DX
+	LEAQ    163945(CX)(DX*1), DX
+	MOVQ    DX, 48(SP)
+	MOVQ    56(CX), DX
+	MOVQ    DX, 80(SP)
+	MOVQ    48(CX), DX
+	MOVQ    DX, 64(SP)
+	MOVQ    64(CX), DX
+	MOVQ    DX, 8(SP)
+	MOVQ    295056(CX), DX
+	MOVQ    DX, 96(SP)
+	MOVQ    295064(CX), DX
+	MOVQ    DX, 104(SP)
+	MOVQ    295072(CX), DX
+	MOVQ    DX, 112(SP)
+	LEAQ    1(AX), DX
+	SUBQ    72(CX), DX
+	MOVQ    DX, 16(SP)
+	MOVQ    40(CX), DX
+	ADDQ    80(CX), DX
+	MOVQ    DX, 56(SP)
+	MOVBQZX 104(CX), DX
+	MOVQ    DX, 72(SP)
+	MOVQ    src_len+16(FP), BX
+	LEAQ    -8(BX), DX
+	LEAQ    -32(BX), BX
+	MOVQ    BX, (SP)
+	MOVQ    64(CX), BX
+	MOVQ    pb_len+64(FP), CX
+	BSRQ    CX, CX
+	MOVQ    $0x00000043, SI
+	SUBQ    CX, SI
+	MOVQ    SI, 88(SP)
+	MOVQ    tab+32(FP), SI
+	LEAQ    524288(SI), DI
+	MOVQ    $0x00cf1bbcdcbfa563, R8
+	MOVQ    $0x9e3779b1, R9
+	MOVQ    $0x00000001, CX
+	CMPQ    BX, CX
+	CMOVQLT CX, BX
+	CMPQ    BX, DX
+	JGE     exit0_0_1_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    (AX)(BX*1), R11
+	PCALIGN $0x40
+
+search_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ    BX, R10
+	SUBQ    8(SP), R10
+	SHRQ    $0x07, R10
+	MOVQ    $0x00000063, CX
+	CMPQ    R10, CX
+	CMOVQGT CX, R10
+	LEAQ    1(BX)(R10*1), R10
+	CMPQ    R10, DX
+	JG      exit0_0_1_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    R11, R12
+	SHLQ    $0x08, R12
+	IMULQ   R8, R12
+	SHRQ    $0x2f, R12
+	MOVQ    R11, R13
+	SHLQ    $0x20, R13
+	IMULQ   R9, R13
+	SHRQ    $0x32, R13
+	MOVL    (SI)(R12*4), CX
+	MOVL    (DI)(R13*4), R14
+	MOVL    BX, (SI)(R12*4)
+	MOVL    BX, (DI)(R13*4)
+	MOVQ    (AX)(CX*1), R12
+	CMPQ    R12, R11
+	JEQ     match_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    R11, R13
+	SHRQ    $0x08, R13
+	MOVQ    16(SP), R15
+	CMPL    (R15)(BX*1), R13
+	JEQ     repeat_encodeBetterBlockSIMDPhrasesAsm
+	CMPL    R12, R11
+	JEQ     match_encodeBetterBlockSIMDPhrasesAsm
+	CMPL    (AX)(R14*1), R11
+	JEQ     short_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    96(SP), CX
+	SHRQ    $0x07, CX
+	CMPQ    104(SP), CX
+	JB      probe_closed_2_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    BX, CX
+	SUBQ    8(SP), CX
+	ADDQ    $0x01, 96(SP)
+	LEAQ    (AX)(BX*1), SI
+	MOVQ    SI, 168(SP)
+	MOVQ    src_len+16(FP), SI
+	SUBQ    BX, SI
+	MOVQ    SI, 152(SP)
+	MOVQ    CX, 160(SP)
+	XORQ    CX, CX
+	MOVQ    CX, 128(SP)
+	MOVQ    CX, 136(SP)
+	MOVQ    168(SP), SI
+	MOVQ    (SI), SI
+	SHLQ    $0x20, SI
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, SI
+	MOVQ    88(SP), CX
+	SHRQ    CL, SI
+	SHLQ    $0x06, SI
+	MOVQ    pb_base+56(FP), BX
+	ADDQ    SI, BX
+	MOVQ    8(BX), SI
+	TESTQ   SI, SI
+	JZ      dictb5_find_done_1_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    (BX), DI
+	MOVQ    168(SP), R11
+	XORQ    (R11), DI
+	MOVQ    SI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, DI
+	TESTQ   DI, DI
+	JNZ     dictb5_find_next_2_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    SI, R12
+	SHRQ    $0x18, R12
+	MOVBQZX R12, R12
+	CMPQ    R12, $0x08
+	JBE     dictb5_find_eq_3_encodeBetterBlockSIMDPhrasesAsm
+	CMPQ    R12, 152(SP)
+	JA      dictb5_find_next_2_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    SI, R13
+	ANDL    $0x00ffffff, R13
+	MOVQ    book_base+80(FP), DI
+	ADDQ    DI, R13
+	XORQ    R14, R14
+	LEAQ    -8(R12), R15
+
+dictb5_find_eq_loop_4_encodeBetterBlockSIMDPhrasesAsm:
+	CMPQ R14, R15
+	JAE  dictb5_find_eq_tail_5_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ (R11)(R14*1), DI
+	CMPQ DI, (R13)(R14*1)
+	JNE  dictb5_find_next_2_encodeBetterBlockSIMDPhrasesAsm
+	ADDQ $0x08, R14
+	JMP  dictb5_find_eq_loop_4_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_eq_tail_5_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ -8(R11)(R12*1), DI
+	CMPQ DI, -8(R13)(R12*1)
+	JNE  dictb5_find_next_2_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_eq_3_encodeBetterBlockSIMDPhrasesAsm:
+	SHRQ    $0x20, SI
+	MOVWQZX SI, SI
+	MOVQ    160(SP), R11
+	LEAQ    -1(R11), DI
+	CMPQ    DI, $0x03
+	JA      dictb5_find_unfused_6_encodeBetterBlockSIMDPhrasesAsm
+	CMPL    SI, $0x00004000
+	JAE     dictb5_find_unfused_6_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    $0x00000002, DI
+	CMPL    SI, $0x40
+	JB      dictb5_find_cost_7_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    $0x00000003, DI
+	JMP     dictb5_find_cost_7_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_unfused_6_encodeBetterBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, DI
+	CMPL SI, $0x00000100
+	JB   dictb5_find_unfused_6_encodeBetterBlockSIMDPhrasesAsm_lits
+	INCL DI
+
+dictb5_find_unfused_6_encodeBetterBlockSIMDPhrasesAsm_lits:
+	TESTQ R11, R11
+	JZ    dictb5_find_cost_7_encodeBetterBlockSIMDPhrasesAsm
+	INCL  DI
+	CMPQ  R11, $0x1d
+	JBE   dictb5_find_cost_7_encodeBetterBlockSIMDPhrasesAsm
+	INCL  DI
+	CMPQ  R11, $0x0000011d
+	JBE   dictb5_find_cost_7_encodeBetterBlockSIMDPhrasesAsm
+	INCL  DI
+
+dictb5_find_cost_7_encodeBetterBlockSIMDPhrasesAsm:
+	SUBQ DI, R12
+	CMPQ R12, 136(SP)
+	JLE  dictb5_find_next_2_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ R12, 136(SP)
+	MOVQ SI, 120(SP)
+	ADDQ DI, R12
+	MOVQ R12, 128(SP)
+
+dictb5_find_next_2_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ    24(BX), SI
+	TESTQ   SI, SI
+	JZ      dictb5_find_done_1_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    16(BX), DI
+	MOVQ    168(SP), R11
+	XORQ    (R11), DI
+	MOVQ    SI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, DI
+	TESTQ   DI, DI
+	JNZ     dictb5_find_next_8_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    SI, R12
+	SHRQ    $0x18, R12
+	MOVBQZX R12, R12
+	CMPQ    R12, $0x08
+	JBE     dictb5_find_eq_9_encodeBetterBlockSIMDPhrasesAsm
+	CMPQ    R12, 152(SP)
+	JA      dictb5_find_next_8_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    SI, R13
+	ANDL    $0x00ffffff, R13
+	MOVQ    book_base+80(FP), DI
+	ADDQ    DI, R13
+	XORQ    R14, R14
+	LEAQ    -8(R12), R15
+
+dictb5_find_eq_loop_10_encodeBetterBlockSIMDPhrasesAsm:
+	CMPQ R14, R15
+	JAE  dictb5_find_eq_tail_11_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ (R11)(R14*1), DI
+	CMPQ DI, (R13)(R14*1)
+	JNE  dictb5_find_next_8_encodeBetterBlockSIMDPhrasesAsm
+	ADDQ $0x08, R14
+	JMP  dictb5_find_eq_loop_10_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_eq_tail_11_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ -8(R11)(R12*1), DI
+	CMPQ DI, -8(R13)(R12*1)
+	JNE  dictb5_find_next_8_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_eq_9_encodeBetterBlockSIMDPhrasesAsm:
+	SHRQ    $0x20, SI
+	MOVWQZX SI, SI
+	MOVQ    160(SP), R11
+	LEAQ    -1(R11), DI
+	CMPQ    DI, $0x03
+	JA      dictb5_find_unfused_12_encodeBetterBlockSIMDPhrasesAsm
+	CMPL    SI, $0x00004000
+	JAE     dictb5_find_unfused_12_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    $0x00000002, DI
+	CMPL    SI, $0x40
+	JB      dictb5_find_cost_13_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    $0x00000003, DI
+	JMP     dictb5_find_cost_13_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_unfused_12_encodeBetterBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, DI
+	CMPL SI, $0x00000100
+	JB   dictb5_find_unfused_12_encodeBetterBlockSIMDPhrasesAsm_lits
+	INCL DI
+
+dictb5_find_unfused_12_encodeBetterBlockSIMDPhrasesAsm_lits:
+	TESTQ R11, R11
+	JZ    dictb5_find_cost_13_encodeBetterBlockSIMDPhrasesAsm
+	INCL  DI
+	CMPQ  R11, $0x1d
+	JBE   dictb5_find_cost_13_encodeBetterBlockSIMDPhrasesAsm
+	INCL  DI
+	CMPQ  R11, $0x0000011d
+	JBE   dictb5_find_cost_13_encodeBetterBlockSIMDPhrasesAsm
+	INCL  DI
+
+dictb5_find_cost_13_encodeBetterBlockSIMDPhrasesAsm:
+	SUBQ DI, R12
+	CMPQ R12, 136(SP)
+	JLE  dictb5_find_next_8_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ R12, 136(SP)
+	MOVQ SI, 120(SP)
+	ADDQ DI, R12
+	MOVQ R12, 128(SP)
+
+dictb5_find_next_8_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ    40(BX), SI
+	TESTQ   SI, SI
+	JZ      dictb5_find_done_1_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    32(BX), DI
+	MOVQ    168(SP), R11
+	XORQ    (R11), DI
+	MOVQ    SI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, DI
+	TESTQ   DI, DI
+	JNZ     dictb5_find_next_14_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    SI, R12
+	SHRQ    $0x18, R12
+	MOVBQZX R12, R12
+	CMPQ    R12, $0x08
+	JBE     dictb5_find_eq_15_encodeBetterBlockSIMDPhrasesAsm
+	CMPQ    R12, 152(SP)
+	JA      dictb5_find_next_14_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    SI, R13
+	ANDL    $0x00ffffff, R13
+	MOVQ    book_base+80(FP), DI
+	ADDQ    DI, R13
+	XORQ    R14, R14
+	LEAQ    -8(R12), R15
+
+dictb5_find_eq_loop_16_encodeBetterBlockSIMDPhrasesAsm:
+	CMPQ R14, R15
+	JAE  dictb5_find_eq_tail_17_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ (R11)(R14*1), DI
+	CMPQ DI, (R13)(R14*1)
+	JNE  dictb5_find_next_14_encodeBetterBlockSIMDPhrasesAsm
+	ADDQ $0x08, R14
+	JMP  dictb5_find_eq_loop_16_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_eq_tail_17_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ -8(R11)(R12*1), DI
+	CMPQ DI, -8(R13)(R12*1)
+	JNE  dictb5_find_next_14_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_eq_15_encodeBetterBlockSIMDPhrasesAsm:
+	SHRQ    $0x20, SI
+	MOVWQZX SI, SI
+	MOVQ    160(SP), R11
+	LEAQ    -1(R11), DI
+	CMPQ    DI, $0x03
+	JA      dictb5_find_unfused_18_encodeBetterBlockSIMDPhrasesAsm
+	CMPL    SI, $0x00004000
+	JAE     dictb5_find_unfused_18_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    $0x00000002, DI
+	CMPL    SI, $0x40
+	JB      dictb5_find_cost_19_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    $0x00000003, DI
+	JMP     dictb5_find_cost_19_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_unfused_18_encodeBetterBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, DI
+	CMPL SI, $0x00000100
+	JB   dictb5_find_unfused_18_encodeBetterBlockSIMDPhrasesAsm_lits
+	INCL DI
+
+dictb5_find_unfused_18_encodeBetterBlockSIMDPhrasesAsm_lits:
+	TESTQ R11, R11
+	JZ    dictb5_find_cost_19_encodeBetterBlockSIMDPhrasesAsm
+	INCL  DI
+	CMPQ  R11, $0x1d
+	JBE   dictb5_find_cost_19_encodeBetterBlockSIMDPhrasesAsm
+	INCL  DI
+	CMPQ  R11, $0x0000011d
+	JBE   dictb5_find_cost_19_encodeBetterBlockSIMDPhrasesAsm
+	INCL  DI
+
+dictb5_find_cost_19_encodeBetterBlockSIMDPhrasesAsm:
+	SUBQ DI, R12
+	CMPQ R12, 136(SP)
+	JLE  dictb5_find_next_14_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ R12, 136(SP)
+	MOVQ SI, 120(SP)
+	ADDQ DI, R12
+	MOVQ R12, 128(SP)
+
+dictb5_find_next_14_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ    56(BX), SI
+	TESTQ   SI, SI
+	JZ      dictb5_find_done_1_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    48(BX), BX
+	MOVQ    168(SP), DI
+	XORQ    (DI), BX
+	MOVQ    SI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, BX
+	TESTQ   BX, BX
+	JNZ     dictb5_find_next_20_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    SI, R11
+	SHRQ    $0x18, R11
+	MOVBQZX R11, R11
+	CMPQ    R11, $0x08
+	JBE     dictb5_find_eq_21_encodeBetterBlockSIMDPhrasesAsm
+	CMPQ    R11, 152(SP)
+	JA      dictb5_find_next_20_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    SI, R12
+	ANDL    $0x00ffffff, R12
+	MOVQ    book_base+80(FP), BX
+	ADDQ    BX, R12
+	XORQ    R13, R13
+	LEAQ    -8(R11), R14
+
+dictb5_find_eq_loop_22_encodeBetterBlockSIMDPhrasesAsm:
+	CMPQ R13, R14
+	JAE  dictb5_find_eq_tail_23_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ (DI)(R13*1), BX
+	CMPQ BX, (R12)(R13*1)
+	JNE  dictb5_find_next_20_encodeBetterBlockSIMDPhrasesAsm
+	ADDQ $0x08, R13
+	JMP  dictb5_find_eq_loop_22_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_eq_tail_23_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ -8(DI)(R11*1), BX
+	CMPQ BX, -8(R12)(R11*1)
+	JNE  dictb5_find_next_20_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_eq_21_encodeBetterBlockSIMDPhrasesAsm:
+	SHRQ    $0x20, SI
+	MOVWQZX SI, SI
+	MOVQ    160(SP), DI
+	LEAQ    -1(DI), BX
+	CMPQ    BX, $0x03
+	JA      dictb5_find_unfused_24_encodeBetterBlockSIMDPhrasesAsm
+	CMPL    SI, $0x00004000
+	JAE     dictb5_find_unfused_24_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    $0x00000002, BX
+	CMPL    SI, $0x40
+	JB      dictb5_find_cost_25_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    $0x00000003, BX
+	JMP     dictb5_find_cost_25_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_unfused_24_encodeBetterBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, BX
+	CMPL SI, $0x00000100
+	JB   dictb5_find_unfused_24_encodeBetterBlockSIMDPhrasesAsm_lits
+	INCL BX
+
+dictb5_find_unfused_24_encodeBetterBlockSIMDPhrasesAsm_lits:
+	TESTQ DI, DI
+	JZ    dictb5_find_cost_25_encodeBetterBlockSIMDPhrasesAsm
+	INCL  BX
+	CMPQ  DI, $0x1d
+	JBE   dictb5_find_cost_25_encodeBetterBlockSIMDPhrasesAsm
+	INCL  BX
+	CMPQ  DI, $0x0000011d
+	JBE   dictb5_find_cost_25_encodeBetterBlockSIMDPhrasesAsm
+	INCL  BX
+
+dictb5_find_cost_25_encodeBetterBlockSIMDPhrasesAsm:
+	SUBQ BX, R11
+	CMPQ R11, 136(SP)
+	JLE  dictb5_find_next_20_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ R11, 136(SP)
+	MOVQ SI, 120(SP)
+	ADDQ BX, R11
+	MOVQ R11, 128(SP)
+
+dictb5_find_next_20_encodeBetterBlockSIMDPhrasesAsm:
+dictb5_find_done_1_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ  128(SP), BX
+	TESTQ BX, BX
+	JZ    probe_lose_3_encodeBetterBlockSIMDPhrasesAsm
+	ADDQ  $0x01, 104(SP)
+	MOVQ  168(SP), BX
+	SUBQ  AX, BX
+	JMP   entry_encodeBetterBlockSIMDPhrasesAsm
+
+probe_lose_3_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ 168(SP), BX
+	SUBQ AX, BX
+	MOVQ tab+32(FP), SI
+	LEAQ 524288(SI), DI
+
+probe_closed_2_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ (AX)(R10*1), R11
+	MOVQ R10, BX
+	JMP  search_encodeBetterBlockSIMDPhrasesAsm
+
+short_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ  R13, R11
+	SHLQ  $0x08, R11
+	IMULQ R8, R11
+	SHRQ  $0x2f, R11
+	MOVL  (SI)(R11*4), CX
+	LEAQ  1(BX), R12
+	MOVL  R12, (SI)(R11*4)
+	CMPL  (AX)(CX*1), R13
+	JNE   short_only_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ  R12, BX
+	JMP   match_encodeBetterBlockSIMDPhrasesAsm
+
+short_only_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ R14, CX
+
+match_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ 8(SP), R11
+
+match_back_4_encodeBetterBlockSIMDPhrasesAsm:
+	TESTQ   CX, CX
+	JLE     match_back_end_5_encodeBetterBlockSIMDPhrasesAsm
+	CMPQ    BX, R11
+	JLE     match_back_end_5_encodeBetterBlockSIMDPhrasesAsm
+	MOVBQZX -1(AX)(CX*1), R12
+	MOVBQZX -1(AX)(BX*1), R13
+	CMPQ    R12, R13
+	JNE     match_back_end_5_encodeBetterBlockSIMDPhrasesAsm
+	DECQ    CX
+	DECQ    BX
+	JMP     match_back_4_encodeBetterBlockSIMDPhrasesAsm
+
+match_back_end_5_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ BX, R12
+	MOVQ BX, R11
+	SUBQ CX, R11
+	ADDQ $0x04, BX
+	ADDQ $0x04, CX
+	JMP  ext_check_7_encodeBetterBlockSIMDPhrasesAsm
+	PCALIGN $0x20
+
+ext_loop_6_encodeBetterBlockSIMDPhrasesAsm:
+	ADDQ $0x08, BX
+	ADDQ $0x08, CX
+
+ext_check_7_encodeBetterBlockSIMDPhrasesAsm:
+	CMPQ   BX, DX
+	JG     ext_tail_9_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ   (AX)(BX*1), R13
+	SUBQ   (AX)(CX*1), R13
+	JZ     ext_loop_6_encodeBetterBlockSIMDPhrasesAsm
+	TZCNTQ R13, R13
+	SHRQ   $0x03, R13
+	ADDQ   R13, BX
+
+ext_end_8_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ    96(SP), CX
+	SHRQ    $0x07, CX
+	CMPQ    104(SP), CX
+	JB      probe_closed_10_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    R11, 144(SP)
+	MOVQ    R12, CX
+	SUBQ    8(SP), CX
+	ADDQ    $0x01, 96(SP)
+	LEAQ    (AX)(R12*1), SI
+	MOVQ    SI, 168(SP)
+	MOVQ    src_len+16(FP), SI
+	SUBQ    R12, SI
+	MOVQ    SI, 152(SP)
+	MOVQ    CX, 160(SP)
+	XORQ    CX, CX
+	MOVQ    CX, 128(SP)
+	MOVQ    CX, 136(SP)
+	MOVQ    168(SP), DI
+	MOVQ    (DI), DI
+	SHLQ    $0x20, DI
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, DI
+	MOVQ    88(SP), CX
+	SHRQ    CL, DI
+	SHLQ    $0x06, DI
+	MOVQ    pb_base+56(FP), SI
+	ADDQ    DI, SI
+	MOVQ    8(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_26_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    (SI), R11
+	MOVQ    168(SP), R12
+	XORQ    (R12), R11
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R11
+	TESTQ   R11, R11
+	JNZ     dictb5_find_next_27_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_28_encodeBetterBlockSIMDPhrasesAsm
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_27_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+80(FP), R11
+	ADDQ    R11, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_29_encodeBetterBlockSIMDPhrasesAsm:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_30_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ (R12)(R15*1), R11
+	CMPQ R11, (R14)(R15*1)
+	JNE  dictb5_find_next_27_encodeBetterBlockSIMDPhrasesAsm
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_29_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_eq_tail_30_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ -8(R12)(R13*1), R11
+	CMPQ R11, -8(R14)(R13*1)
+	JNE  dictb5_find_next_27_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_eq_28_encodeBetterBlockSIMDPhrasesAsm:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R11
+	CMPQ    R11, $0x03
+	JA      dictb5_find_unfused_31_encodeBetterBlockSIMDPhrasesAsm
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_31_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    $0x00000002, R11
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_32_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    $0x00000003, R11
+	JMP     dictb5_find_cost_32_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_unfused_31_encodeBetterBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, R11
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_31_encodeBetterBlockSIMDPhrasesAsm_lits
+	INCL R11
+
+dictb5_find_unfused_31_encodeBetterBlockSIMDPhrasesAsm_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_32_encodeBetterBlockSIMDPhrasesAsm
+	INCL  R11
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_32_encodeBetterBlockSIMDPhrasesAsm
+	INCL  R11
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_32_encodeBetterBlockSIMDPhrasesAsm
+	INCL  R11
+
+dictb5_find_cost_32_encodeBetterBlockSIMDPhrasesAsm:
+	SUBQ R11, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_27_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R11, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_27_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ    24(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_26_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    16(SI), R11
+	MOVQ    168(SP), R12
+	XORQ    (R12), R11
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R11
+	TESTQ   R11, R11
+	JNZ     dictb5_find_next_33_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_34_encodeBetterBlockSIMDPhrasesAsm
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_33_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+80(FP), R11
+	ADDQ    R11, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_35_encodeBetterBlockSIMDPhrasesAsm:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_36_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ (R12)(R15*1), R11
+	CMPQ R11, (R14)(R15*1)
+	JNE  dictb5_find_next_33_encodeBetterBlockSIMDPhrasesAsm
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_35_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_eq_tail_36_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ -8(R12)(R13*1), R11
+	CMPQ R11, -8(R14)(R13*1)
+	JNE  dictb5_find_next_33_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_eq_34_encodeBetterBlockSIMDPhrasesAsm:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R11
+	CMPQ    R11, $0x03
+	JA      dictb5_find_unfused_37_encodeBetterBlockSIMDPhrasesAsm
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_37_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    $0x00000002, R11
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_38_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    $0x00000003, R11
+	JMP     dictb5_find_cost_38_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_unfused_37_encodeBetterBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, R11
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_37_encodeBetterBlockSIMDPhrasesAsm_lits
+	INCL R11
+
+dictb5_find_unfused_37_encodeBetterBlockSIMDPhrasesAsm_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_38_encodeBetterBlockSIMDPhrasesAsm
+	INCL  R11
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_38_encodeBetterBlockSIMDPhrasesAsm
+	INCL  R11
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_38_encodeBetterBlockSIMDPhrasesAsm
+	INCL  R11
+
+dictb5_find_cost_38_encodeBetterBlockSIMDPhrasesAsm:
+	SUBQ R11, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_33_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R11, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_33_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ    40(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_26_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    32(SI), R11
+	MOVQ    168(SP), R12
+	XORQ    (R12), R11
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R11
+	TESTQ   R11, R11
+	JNZ     dictb5_find_next_39_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_40_encodeBetterBlockSIMDPhrasesAsm
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_39_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+80(FP), R11
+	ADDQ    R11, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_41_encodeBetterBlockSIMDPhrasesAsm:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_42_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ (R12)(R15*1), R11
+	CMPQ R11, (R14)(R15*1)
+	JNE  dictb5_find_next_39_encodeBetterBlockSIMDPhrasesAsm
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_41_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_eq_tail_42_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ -8(R12)(R13*1), R11
+	CMPQ R11, -8(R14)(R13*1)
+	JNE  dictb5_find_next_39_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_eq_40_encodeBetterBlockSIMDPhrasesAsm:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R11
+	CMPQ    R11, $0x03
+	JA      dictb5_find_unfused_43_encodeBetterBlockSIMDPhrasesAsm
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_43_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    $0x00000002, R11
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_44_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    $0x00000003, R11
+	JMP     dictb5_find_cost_44_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_unfused_43_encodeBetterBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, R11
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_43_encodeBetterBlockSIMDPhrasesAsm_lits
+	INCL R11
+
+dictb5_find_unfused_43_encodeBetterBlockSIMDPhrasesAsm_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_44_encodeBetterBlockSIMDPhrasesAsm
+	INCL  R11
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_44_encodeBetterBlockSIMDPhrasesAsm
+	INCL  R11
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_44_encodeBetterBlockSIMDPhrasesAsm
+	INCL  R11
+
+dictb5_find_cost_44_encodeBetterBlockSIMDPhrasesAsm:
+	SUBQ R11, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_39_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R11, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_39_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ    56(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_26_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    48(SI), SI
+	MOVQ    168(SP), R11
+	XORQ    (R11), SI
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, SI
+	TESTQ   SI, SI
+	JNZ     dictb5_find_next_45_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    DI, R12
+	SHRQ    $0x18, R12
+	MOVBQZX R12, R12
+	CMPQ    R12, $0x08
+	JBE     dictb5_find_eq_46_encodeBetterBlockSIMDPhrasesAsm
+	CMPQ    R12, 152(SP)
+	JA      dictb5_find_next_45_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    DI, R13
+	ANDL    $0x00ffffff, R13
+	MOVQ    book_base+80(FP), SI
+	ADDQ    SI, R13
+	XORQ    R14, R14
+	LEAQ    -8(R12), R15
+
+dictb5_find_eq_loop_47_encodeBetterBlockSIMDPhrasesAsm:
+	CMPQ R14, R15
+	JAE  dictb5_find_eq_tail_48_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ (R11)(R14*1), SI
+	CMPQ SI, (R13)(R14*1)
+	JNE  dictb5_find_next_45_encodeBetterBlockSIMDPhrasesAsm
+	ADDQ $0x08, R14
+	JMP  dictb5_find_eq_loop_47_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_eq_tail_48_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ -8(R11)(R12*1), SI
+	CMPQ SI, -8(R13)(R12*1)
+	JNE  dictb5_find_next_45_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_eq_46_encodeBetterBlockSIMDPhrasesAsm:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R11
+	LEAQ    -1(R11), SI
+	CMPQ    SI, $0x03
+	JA      dictb5_find_unfused_49_encodeBetterBlockSIMDPhrasesAsm
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_49_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    $0x00000002, SI
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_50_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    $0x00000003, SI
+	JMP     dictb5_find_cost_50_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_unfused_49_encodeBetterBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, SI
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_49_encodeBetterBlockSIMDPhrasesAsm_lits
+	INCL SI
+
+dictb5_find_unfused_49_encodeBetterBlockSIMDPhrasesAsm_lits:
+	TESTQ R11, R11
+	JZ    dictb5_find_cost_50_encodeBetterBlockSIMDPhrasesAsm
+	INCL  SI
+	CMPQ  R11, $0x1d
+	JBE   dictb5_find_cost_50_encodeBetterBlockSIMDPhrasesAsm
+	INCL  SI
+	CMPQ  R11, $0x0000011d
+	JBE   dictb5_find_cost_50_encodeBetterBlockSIMDPhrasesAsm
+	INCL  SI
+
+dictb5_find_cost_50_encodeBetterBlockSIMDPhrasesAsm:
+	SUBQ SI, R12
+	CMPQ R12, 136(SP)
+	JLE  dictb5_find_next_45_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ R12, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ SI, R12
+	MOVQ R12, 128(SP)
+
+dictb5_find_next_45_encodeBetterBlockSIMDPhrasesAsm:
+dictb5_find_done_26_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ  128(SP), SI
+	TESTQ SI, SI
+	JZ    probe_lose_11_encodeBetterBlockSIMDPhrasesAsm
+	ADDQ  $0x01, 104(SP)
+	MOVQ  128(SP), SI
+	SHLQ  $0x03, SI
+	MOVQ  120(SP), DI
+	INCQ  DI
+	BSRQ  DI, DI
+	SUBQ  DI, SI
+	MOVQ  144(SP), DI
+	ORQ   $0x08, DI
+	BSRQ  DI, DI
+	LEAQ  4(SI)(DI*1), SI
+	MOVQ  BX, DI
+	ADDQ  AX, DI
+	SUBQ  168(SP), DI
+	CMPQ  DI, $0x20
+	JBE   entry_short_12_encodeBetterBlockSIMDPhrasesAsm
+	ADDQ  $0x08, SI
+
+entry_short_12_encodeBetterBlockSIMDPhrasesAsm:
+	SHLQ $0x03, DI
+	CMPQ SI, DI
+	JLE  probe_lose_11_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ 168(SP), BX
+	SUBQ AX, BX
+	JMP  entry_encodeBetterBlockSIMDPhrasesAsm
+
+probe_lose_11_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ 168(SP), R12
+	SUBQ AX, R12
+	MOVQ tab+32(FP), SI
+	LEAQ 524288(SI), DI
+	MOVQ 144(SP), R11
+
+probe_closed_10_encodeBetterBlockSIMDPhrasesAsm:
+	LEAQ 5(R12), CX
+	CMPQ BX, CX
+	JBE  short_13_encodeBetterBlockSIMDPhrasesAsm
+
+near_14_encodeBetterBlockSIMDPhrasesAsm:
+	LEAQ 33(R12), CX
+	CMPQ BX, CX
+	JEQ  cut_15_encodeBetterBlockSIMDPhrasesAsm
+
+cut_back_16_encodeBetterBlockSIMDPhrasesAsm:
+	CMPQ  BX, DX
+	JGE   indexed_17_encodeBetterBlockSIMDPhrasesAsm
+	LEAQ  1(R12), CX
+	LEAQ  -2(BX), R10
+	MOVQ  (AX)(CX*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x2f, R13
+	MOVL  CX, (SI)(R13*4)
+	MOVL  1(AX)(CX*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x32, R13
+	LEAQ  1(CX), R14
+	MOVL  R14, (DI)(R13*4)
+	MOVQ  (AX)(R10*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x2f, R13
+	MOVL  R10, (SI)(R13*4)
+	MOVL  1(AX)(R10*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x32, R13
+	LEAQ  1(R10), R14
+	MOVL  R14, (DI)(R13*4)
+	INCQ  CX
+	DECQ  R10
+	LEAQ  1(CX)(R10*1), DI
+	SHRQ  $0x01, DI
+
+index_loop_18_encodeBetterBlockSIMDPhrasesAsm:
+	CMPQ  DI, R10
+	JGE   indexed_17_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ  (AX)(CX*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x2f, R13
+	MOVL  CX, (SI)(R13*4)
+	MOVQ  (AX)(DI*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x2f, R13
+	MOVL  DI, (SI)(R13*4)
+	ADDQ  $0x02, CX
+	ADDQ  $0x02, DI
+	JMP   index_loop_18_encodeBetterBlockSIMDPhrasesAsm
+
+indexed_17_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ R12, SI
+	SUBQ 8(SP), SI
+	CMPQ SI, $0x00000120
+	JA   exit2_0_19_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ 8(SP), CX
+	CMPQ CX, (SP)
+	JG   exit2_0_19_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ BX, DI
+	SUBQ R12, DI
+	CMPQ DI, $0x20
+	JBE  one_op_20_encodeBetterBlockSIMDPhrasesAsm
+	CMPQ DI, $0x00000120
+	JA   split_21_encodeBetterBlockSIMDPhrasesAsm
+	CMPQ R11, $0x20
+	JB   split_21_encodeBetterBlockSIMDPhrasesAsm
+
+one_op_20_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ    R11, CX
+	SHRQ    $0x03, CX
+	ORQ     $0x01, CX
+	BSRQ    CX, CX
+	MOVQ    R11, R10
+	SHRQ    CL, R10
+	LEAQ    (R10)(CX*8), R12
+	MOVQ    40(SP), R13
+	MOVB    R12, (R13)
+	INCQ    40(SP)
+	SHLQ    CL, R10
+	MOVQ    R11, R12
+	SUBQ    R10, R12
+	MOVQ    64(SP), R10
+	ADDQ    CX, R10
+	MOVQ    64(SP), CX
+	SHLQ    CL, R12
+	ORQ     80(SP), R12
+	MOVQ    48(SP), CX
+	MOVL    R12, (CX)
+	MOVQ    R10, CX
+	ANDQ    $0x20, CX
+	SHRQ    CL, R12
+	MOVQ    R12, 80(SP)
+	SHRQ    $0x03, CX
+	ADDQ    CX, 48(SP)
+	ANDQ    $0x1f, R10
+	MOVQ    R10, 64(SP)
+	MOVQ    $0x00000021, CX
+	CMPQ    SI, CX
+	CMOVQCS SI, CX
+	MOVQ    32(SP), R10
+	MOVB    CL, (R10)
+	XORL    CX, CX
+	TESTQ   SI, SI
+	SETNE   CL
+	ADDQ    CX, 32(SP)
+	MOVQ    8(SP), R10
+	ADDQ    AX, R10
+	MOVQ    56(SP), R12
+	MOVOU   (R10), X0
+	MOVOU   16(R10), X1
+	MOVOU   X0, (R12)
+	MOVOU   X1, 16(R12)
+	CMPQ    SI, $0x20
+	JA      lits_long_22_encodeBetterBlockSIMDPhrasesAsm
+
+lits_done_23_encodeBetterBlockSIMDPhrasesAsm:
+	ADDQ  SI, 56(SP)
+	ADDQ  CX, CX
+	LEAQ  1(AX), SI
+	SUBQ  R11, SI
+	MOVQ  SI, 16(SP)
+	CMPQ  DI, $0x20
+	JA    match_long_25_encodeBetterBlockSIMDPhrasesAsm
+	LEAQ  (CX)(DI*4), CX
+	XORL  SI, SI
+	CMPQ  R11, DI
+	SETCS SI
+	ORQ   SI, 72(SP)
+
+match_tok_26_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), SI
+	MOVQ 24(SP), DI
+	MOVB CL, 105(SI)(DI*1)
+	INCQ DI
+	MOVQ DI, 24(SP)
+	MOVQ BX, 8(SP)
+	CMPQ DI, $0x00008000
+	JEQ  exit1_0_24_encodeBetterBlockSIMDPhrasesAsm
+	CMPQ BX, DX
+	JGE  exit0_0_1_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ (AX)(BX*1), R11
+	MOVQ tab+32(FP), SI
+	LEAQ 524288(SI), DI
+	JMP  search_encodeBetterBlockSIMDPhrasesAsm
+
+repeat_encodeBetterBlockSIMDPhrasesAsm:
+	LEAQ 1(BX), R10
+	LEAQ 1(AX), R11
+	SUBQ 16(SP), R11
+	MOVQ 8(SP), CX
+	MOVQ R10, R12
+	SUBQ R11, R12
+
+rep_back_27_encodeBetterBlockSIMDPhrasesAsm:
+	CMPQ    R10, CX
+	JLE     rep_back_end_28_encodeBetterBlockSIMDPhrasesAsm
+	TESTQ   R12, R12
+	JLE     rep_back_end_28_encodeBetterBlockSIMDPhrasesAsm
+	MOVBQZX -1(AX)(R12*1), R13
+	MOVBQZX -1(AX)(R10*1), R14
+	CMPQ    R13, R14
+	JNE     rep_back_end_28_encodeBetterBlockSIMDPhrasesAsm
+	DECQ    R12
+	DECQ    R10
+	JMP     rep_back_27_encodeBetterBlockSIMDPhrasesAsm
+
+rep_back_end_28_encodeBetterBlockSIMDPhrasesAsm:
+	ADDQ $0x05, BX
+	MOVQ BX, CX
+	SUBQ R11, CX
+	JMP  ext_check_30_encodeBetterBlockSIMDPhrasesAsm
+	PCALIGN $0x20
+
+ext_loop_29_encodeBetterBlockSIMDPhrasesAsm:
+	ADDQ $0x08, BX
+	ADDQ $0x08, CX
+
+ext_check_30_encodeBetterBlockSIMDPhrasesAsm:
+	CMPQ   BX, DX
+	JG     ext_tail_32_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ   (AX)(BX*1), R12
+	SUBQ   (AX)(CX*1), R12
+	JZ     ext_loop_29_encodeBetterBlockSIMDPhrasesAsm
+	TZCNTQ R12, R12
+	SHRQ   $0x03, R12
+	ADDQ   R12, BX
+
+ext_end_31_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ    96(SP), CX
+	SHRQ    $0x07, CX
+	CMPQ    104(SP), CX
+	JB      probe_closed_33_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    R10, CX
+	SUBQ    8(SP), CX
+	ADDQ    $0x01, 96(SP)
+	LEAQ    (AX)(R10*1), SI
+	MOVQ    SI, 168(SP)
+	MOVQ    src_len+16(FP), SI
+	SUBQ    R10, SI
+	MOVQ    SI, 152(SP)
+	MOVQ    CX, 160(SP)
+	XORQ    CX, CX
+	MOVQ    CX, 128(SP)
+	MOVQ    CX, 136(SP)
+	MOVQ    168(SP), DI
+	MOVQ    (DI), DI
+	SHLQ    $0x20, DI
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, DI
+	MOVQ    88(SP), CX
+	SHRQ    CL, DI
+	SHLQ    $0x06, DI
+	MOVQ    pb_base+56(FP), SI
+	ADDQ    DI, SI
+	MOVQ    8(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_51_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    (SI), R10
+	MOVQ    168(SP), R12
+	XORQ    (R12), R10
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R10
+	TESTQ   R10, R10
+	JNZ     dictb5_find_next_52_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_53_encodeBetterBlockSIMDPhrasesAsm
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_52_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+80(FP), R10
+	ADDQ    R10, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_54_encodeBetterBlockSIMDPhrasesAsm:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_55_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ (R12)(R15*1), R10
+	CMPQ R10, (R14)(R15*1)
+	JNE  dictb5_find_next_52_encodeBetterBlockSIMDPhrasesAsm
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_54_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_eq_tail_55_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ -8(R12)(R13*1), R10
+	CMPQ R10, -8(R14)(R13*1)
+	JNE  dictb5_find_next_52_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_eq_53_encodeBetterBlockSIMDPhrasesAsm:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R10
+	CMPQ    R10, $0x03
+	JA      dictb5_find_unfused_56_encodeBetterBlockSIMDPhrasesAsm
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_56_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    $0x00000002, R10
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_57_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    $0x00000003, R10
+	JMP     dictb5_find_cost_57_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_unfused_56_encodeBetterBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, R10
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_56_encodeBetterBlockSIMDPhrasesAsm_lits
+	INCL R10
+
+dictb5_find_unfused_56_encodeBetterBlockSIMDPhrasesAsm_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_57_encodeBetterBlockSIMDPhrasesAsm
+	INCL  R10
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_57_encodeBetterBlockSIMDPhrasesAsm
+	INCL  R10
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_57_encodeBetterBlockSIMDPhrasesAsm
+	INCL  R10
+
+dictb5_find_cost_57_encodeBetterBlockSIMDPhrasesAsm:
+	SUBQ R10, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_52_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R10, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_52_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ    24(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_51_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    16(SI), R10
+	MOVQ    168(SP), R12
+	XORQ    (R12), R10
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R10
+	TESTQ   R10, R10
+	JNZ     dictb5_find_next_58_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_59_encodeBetterBlockSIMDPhrasesAsm
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_58_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+80(FP), R10
+	ADDQ    R10, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_60_encodeBetterBlockSIMDPhrasesAsm:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_61_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ (R12)(R15*1), R10
+	CMPQ R10, (R14)(R15*1)
+	JNE  dictb5_find_next_58_encodeBetterBlockSIMDPhrasesAsm
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_60_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_eq_tail_61_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ -8(R12)(R13*1), R10
+	CMPQ R10, -8(R14)(R13*1)
+	JNE  dictb5_find_next_58_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_eq_59_encodeBetterBlockSIMDPhrasesAsm:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R10
+	CMPQ    R10, $0x03
+	JA      dictb5_find_unfused_62_encodeBetterBlockSIMDPhrasesAsm
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_62_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    $0x00000002, R10
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_63_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    $0x00000003, R10
+	JMP     dictb5_find_cost_63_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_unfused_62_encodeBetterBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, R10
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_62_encodeBetterBlockSIMDPhrasesAsm_lits
+	INCL R10
+
+dictb5_find_unfused_62_encodeBetterBlockSIMDPhrasesAsm_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_63_encodeBetterBlockSIMDPhrasesAsm
+	INCL  R10
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_63_encodeBetterBlockSIMDPhrasesAsm
+	INCL  R10
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_63_encodeBetterBlockSIMDPhrasesAsm
+	INCL  R10
+
+dictb5_find_cost_63_encodeBetterBlockSIMDPhrasesAsm:
+	SUBQ R10, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_58_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R10, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_58_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ    40(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_51_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    32(SI), R10
+	MOVQ    168(SP), R12
+	XORQ    (R12), R10
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R10
+	TESTQ   R10, R10
+	JNZ     dictb5_find_next_64_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_65_encodeBetterBlockSIMDPhrasesAsm
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_64_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+80(FP), R10
+	ADDQ    R10, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_66_encodeBetterBlockSIMDPhrasesAsm:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_67_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ (R12)(R15*1), R10
+	CMPQ R10, (R14)(R15*1)
+	JNE  dictb5_find_next_64_encodeBetterBlockSIMDPhrasesAsm
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_66_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_eq_tail_67_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ -8(R12)(R13*1), R10
+	CMPQ R10, -8(R14)(R13*1)
+	JNE  dictb5_find_next_64_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_eq_65_encodeBetterBlockSIMDPhrasesAsm:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R10
+	CMPQ    R10, $0x03
+	JA      dictb5_find_unfused_68_encodeBetterBlockSIMDPhrasesAsm
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_68_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    $0x00000002, R10
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_69_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    $0x00000003, R10
+	JMP     dictb5_find_cost_69_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_unfused_68_encodeBetterBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, R10
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_68_encodeBetterBlockSIMDPhrasesAsm_lits
+	INCL R10
+
+dictb5_find_unfused_68_encodeBetterBlockSIMDPhrasesAsm_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_69_encodeBetterBlockSIMDPhrasesAsm
+	INCL  R10
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_69_encodeBetterBlockSIMDPhrasesAsm
+	INCL  R10
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_69_encodeBetterBlockSIMDPhrasesAsm
+	INCL  R10
+
+dictb5_find_cost_69_encodeBetterBlockSIMDPhrasesAsm:
+	SUBQ R10, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_64_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R10, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_64_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ    56(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_51_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    48(SI), SI
+	MOVQ    168(SP), R10
+	XORQ    (R10), SI
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, SI
+	TESTQ   SI, SI
+	JNZ     dictb5_find_next_70_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    DI, R12
+	SHRQ    $0x18, R12
+	MOVBQZX R12, R12
+	CMPQ    R12, $0x08
+	JBE     dictb5_find_eq_71_encodeBetterBlockSIMDPhrasesAsm
+	CMPQ    R12, 152(SP)
+	JA      dictb5_find_next_70_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    DI, R13
+	ANDL    $0x00ffffff, R13
+	MOVQ    book_base+80(FP), SI
+	ADDQ    SI, R13
+	XORQ    R14, R14
+	LEAQ    -8(R12), R15
+
+dictb5_find_eq_loop_72_encodeBetterBlockSIMDPhrasesAsm:
+	CMPQ R14, R15
+	JAE  dictb5_find_eq_tail_73_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ (R10)(R14*1), SI
+	CMPQ SI, (R13)(R14*1)
+	JNE  dictb5_find_next_70_encodeBetterBlockSIMDPhrasesAsm
+	ADDQ $0x08, R14
+	JMP  dictb5_find_eq_loop_72_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_eq_tail_73_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ -8(R10)(R12*1), SI
+	CMPQ SI, -8(R13)(R12*1)
+	JNE  dictb5_find_next_70_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_eq_71_encodeBetterBlockSIMDPhrasesAsm:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), SI
+	CMPQ    SI, $0x03
+	JA      dictb5_find_unfused_74_encodeBetterBlockSIMDPhrasesAsm
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_74_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    $0x00000002, SI
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_75_encodeBetterBlockSIMDPhrasesAsm
+	MOVL    $0x00000003, SI
+	JMP     dictb5_find_cost_75_encodeBetterBlockSIMDPhrasesAsm
+
+dictb5_find_unfused_74_encodeBetterBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, SI
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_74_encodeBetterBlockSIMDPhrasesAsm_lits
+	INCL SI
+
+dictb5_find_unfused_74_encodeBetterBlockSIMDPhrasesAsm_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_75_encodeBetterBlockSIMDPhrasesAsm
+	INCL  SI
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_75_encodeBetterBlockSIMDPhrasesAsm
+	INCL  SI
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_75_encodeBetterBlockSIMDPhrasesAsm
+	INCL  SI
+
+dictb5_find_cost_75_encodeBetterBlockSIMDPhrasesAsm:
+	SUBQ SI, R12
+	CMPQ R12, 136(SP)
+	JLE  dictb5_find_next_70_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ R12, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ SI, R12
+	MOVQ R12, 128(SP)
+
+dictb5_find_next_70_encodeBetterBlockSIMDPhrasesAsm:
+dictb5_find_done_51_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ  128(SP), SI
+	TESTQ SI, SI
+	JZ    probe_lose_34_encodeBetterBlockSIMDPhrasesAsm
+	ADDQ  $0x01, 104(SP)
+	MOVQ  128(SP), SI
+	SHLQ  $0x03, SI
+	MOVQ  120(SP), DI
+	INCQ  DI
+	BSRQ  DI, DI
+	SUBQ  DI, SI
+	MOVQ  BX, DI
+	ADDQ  AX, DI
+	SUBQ  168(SP), DI
+	CMPQ  DI, $0x20
+	JBE   entry_short_35_encodeBetterBlockSIMDPhrasesAsm
+	ADDQ  $0x08, SI
+
+entry_short_35_encodeBetterBlockSIMDPhrasesAsm:
+	SHLQ $0x03, DI
+	CMPQ SI, DI
+	JLE  probe_lose_34_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ 168(SP), BX
+	SUBQ AX, BX
+	JMP  entry_encodeBetterBlockSIMDPhrasesAsm
+
+probe_lose_34_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ 168(SP), R10
+	SUBQ AX, R10
+	MOVQ tab+32(FP), SI
+	LEAQ 524288(SI), DI
+
+probe_closed_33_encodeBetterBlockSIMDPhrasesAsm:
+	LEAQ 33(R10), CX
+	CMPQ BX, CX
+	JEQ  cut_36_encodeBetterBlockSIMDPhrasesAsm
+
+cut_back_37_encodeBetterBlockSIMDPhrasesAsm:
+	CMPQ BX, DX
+	JGE  indexed_38_encodeBetterBlockSIMDPhrasesAsm
+	LEAQ 1(R10), CX
+	LEAQ -2(BX), R12
+
+index_loop_39_encodeBetterBlockSIMDPhrasesAsm:
+	CMPQ  CX, R12
+	JGE   indexed_38_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ  (AX)(CX*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x2f, R13
+	MOVL  CX, (SI)(R13*4)
+	MOVL  1(AX)(CX*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x32, R13
+	LEAQ  1(CX), R14
+	MOVL  R14, (DI)(R13*4)
+	MOVQ  (AX)(R12*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x2f, R13
+	MOVL  R12, (SI)(R13*4)
+	MOVL  1(AX)(R12*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x32, R13
+	LEAQ  1(R12), R14
+	MOVL  R14, (DI)(R13*4)
+	ADDQ  $0x02, CX
+	SUBQ  $0x02, R12
+	JMP   index_loop_39_encodeBetterBlockSIMDPhrasesAsm
+
+indexed_38_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ R10, CX
+	SUBQ 8(SP), CX
+	CMPQ CX, $0x00000120
+	JA   exit3_0_40_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ 8(SP), SI
+	CMPQ SI, (SP)
+	JG   exit3_0_40_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ BX, SI
+	SUBQ R10, SI
+	CMPQ SI, $0x20
+	JBE  one_op_41_encodeBetterBlockSIMDPhrasesAsm
+	CMPQ SI, $0x00000120
+	JA   split_42_encodeBetterBlockSIMDPhrasesAsm
+	CMPQ R11, $0x20
+	JB   split_42_encodeBetterBlockSIMDPhrasesAsm
+
+one_op_41_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ    $0x00000021, DI
+	CMPQ    CX, DI
+	CMOVQCS CX, DI
+	MOVQ    32(SP), R10
+	MOVB    DI, (R10)
+	XORL    DI, DI
+	TESTQ   CX, CX
+	SETNE   DI
+	ADDQ    DI, 32(SP)
+	MOVQ    8(SP), R10
+	ADDQ    AX, R10
+	MOVQ    56(SP), R12
+	MOVOU   (R10), X0
+	MOVOU   16(R10), X1
+	MOVOU   X0, (R12)
+	MOVOU   X1, 16(R12)
+	CMPQ    CX, $0x20
+	JA      lits_long_43_encodeBetterBlockSIMDPhrasesAsm
+
+lits_done_44_encodeBetterBlockSIMDPhrasesAsm:
+	ADDQ  CX, 56(SP)
+	LEAQ  1(DI)(DI*1), CX
+	CMPQ  SI, $0x20
+	JA    match_long_45_encodeBetterBlockSIMDPhrasesAsm
+	LEAQ  (CX)(SI*4), CX
+	XORL  DI, DI
+	CMPQ  R11, SI
+	SETCS DI
+	ORQ   DI, 72(SP)
+
+match_tok_46_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), SI
+	MOVQ 24(SP), DI
+	MOVB CL, 105(SI)(DI*1)
+	INCQ DI
+	MOVQ DI, 24(SP)
+	MOVQ BX, 8(SP)
+	CMPQ DI, $0x00008000
+	JEQ  exit1_0_24_encodeBetterBlockSIMDPhrasesAsm
+	CMPQ BX, DX
+	JGE  exit0_0_1_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ (AX)(BX*1), R11
+	MOVQ tab+32(FP), SI
+	LEAQ 524288(SI), DI
+	JMP  search_encodeBetterBlockSIMDPhrasesAsm
+
+entry_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ  BX, R10
+	ADDQ  128(SP), BX
+	MOVQ  tab+32(FP), SI
+	LEAQ  524288(SI), DI
+	CMPQ  BX, DX
+	JGE   indexed_47_encodeBetterBlockSIMDPhrasesAsm
+	LEAQ  1(R10), R11
+	LEAQ  -2(BX), R12
+	MOVQ  (AX)(R11*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x2f, R13
+	MOVL  R11, (SI)(R13*4)
+	MOVL  1(AX)(R11*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x32, R13
+	LEAQ  1(R11), R14
+	MOVL  R14, (DI)(R13*4)
+	MOVQ  (AX)(R12*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x2f, R13
+	MOVL  R12, (SI)(R13*4)
+	MOVL  1(AX)(R12*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x32, R13
+	LEAQ  1(R12), R14
+	MOVL  R14, (DI)(R13*4)
+	INCQ  R11
+	DECQ  R12
+	LEAQ  1(R11)(R12*1), DI
+	SHRQ  $0x01, DI
+
+index_loop_48_encodeBetterBlockSIMDPhrasesAsm:
+	CMPQ  DI, R12
+	JGE   indexed_47_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ  (AX)(R11*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x2f, R13
+	MOVL  R11, (SI)(R13*4)
+	MOVQ  (AX)(DI*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x2f, R13
+	MOVL  DI, (SI)(R13*4)
+	ADDQ  $0x02, R11
+	ADDQ  $0x02, DI
+	JMP   index_loop_48_encodeBetterBlockSIMDPhrasesAsm
+
+indexed_47_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ    120(SP), SI
+	MOVQ    R10, DI
+	SUBQ    8(SP), DI
+	CMPQ    DI, $0x00000120
+	JA      exit4_0_49_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    8(SP), R11
+	CMPQ    R11, (SP)
+	JG      exit4_0_49_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    $0x00000021, R10
+	CMPQ    DI, R10
+	CMOVQCS DI, R10
+	MOVQ    32(SP), R11
+	MOVB    R10, (R11)
+	XORL    R10, R10
+	TESTQ   DI, DI
+	SETNE   R10
+	ADDQ    R10, 32(SP)
+	MOVQ    8(SP), R11
+	ADDQ    AX, R11
+	MOVQ    56(SP), R12
+	MOVOU   (R11), X0
+	MOVOU   16(R11), X1
+	MOVOU   X0, (R12)
+	MOVOU   X1, 16(R12)
+	CMPQ    DI, $0x20
+	JA      lits_long_50_encodeBetterBlockSIMDPhrasesAsm
+
+lits_done_51_encodeBetterBlockSIMDPhrasesAsm:
+	ADDQ DI, 56(SP)
+	LEAQ 1(SI), SI
+	BSRQ SI, CX
+	ADDQ R10, R10
+	LEAQ 136(R10)(CX*4), DI
+	MOVL $0x00000001, R10
+	SHLQ CL, R10
+	XORQ R10, SI
+	MOVQ 64(SP), R10
+	ADDQ CX, R10
+	MOVQ 64(SP), CX
+	SHLQ CL, SI
+	ORQ  80(SP), SI
+	MOVQ 48(SP), CX
+	MOVL SI, (CX)
+	MOVQ R10, CX
+	ANDQ $0x20, CX
+	SHRQ CL, SI
+	MOVQ SI, 80(SP)
+	SHRQ $0x03, CX
+	ADDQ CX, 48(SP)
+	ANDQ $0x1f, R10
+	MOVQ R10, 64(SP)
+	MOVQ st+0(FP), CX
+	MOVQ 24(SP), SI
+	MOVB DI, 105(CX)(SI*1)
+	INCQ SI
+	MOVQ SI, 24(SP)
+	MOVQ BX, 8(SP)
+	INCQ 112(SP)
+	CMPQ SI, $0x00008000
+	JEQ  exit1_0_24_encodeBetterBlockSIMDPhrasesAsm
+	CMPQ BX, DX
+	JGE  exit0_0_1_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ (AX)(BX*1), R11
+	MOVQ tab+32(FP), SI
+	LEAQ 524288(SI), DI
+	JMP  search_encodeBetterBlockSIMDPhrasesAsm
+
+exit0_0_1_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), AX
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, ret+104(FP)
+	JMP  return_encodeBetterBlockSIMDPhrasesAsm
+
+ext_tail_9_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ src_len+16(FP), R13
+
+ext_tail_loop_52_encodeBetterBlockSIMDPhrasesAsm:
+	CMPQ    BX, R13
+	JGE     ext_end_8_encodeBetterBlockSIMDPhrasesAsm
+	MOVBQZX (AX)(BX*1), R14
+	MOVBQZX (AX)(CX*1), R15
+	CMPQ    R14, R15
+	JNE     ext_end_8_encodeBetterBlockSIMDPhrasesAsm
+	INCQ    BX
+	INCQ    CX
+	JMP     ext_tail_loop_52_encodeBetterBlockSIMDPhrasesAsm
+
+short_13_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ maxOff5+48(FP), R13
+	CMPQ BX, CX
+	JEQ  five_53_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ maxOff4+40(FP), R13
+
+five_53_encodeBetterBlockSIMDPhrasesAsm:
+	CMPQ R11, R13
+	JBE  near_14_encodeBetterBlockSIMDPhrasesAsm
+	LEAQ 1(AX), CX
+	SUBQ 16(SP), CX
+	CMPQ CX, R11
+	JEQ  near_14_encodeBetterBlockSIMDPhrasesAsm
+	LEAQ 1(R10), BX
+	CMPQ BX, DX
+	JGE  exit0_0_1_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ (AX)(BX*1), R11
+	MOVQ tab+32(FP), SI
+	LEAQ 524288(SI), DI
+	JMP  search_encodeBetterBlockSIMDPhrasesAsm
+
+cut_15_encodeBetterBlockSIMDPhrasesAsm:
+	DECQ BX
+	JMP  cut_back_16_encodeBetterBlockSIMDPhrasesAsm
+
+exit2_0_19_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), AX
+	MOVQ R12, 295032(AX)
+	SUBQ R12, BX
+	MOVQ BX, 295040(AX)
+	MOVQ R11, 295048(AX)
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000002, ret+104(FP)
+	JMP  return_encodeBetterBlockSIMDPhrasesAsm
+
+split_21_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ $0x00008000, CX
+	SUBQ 24(SP), CX
+	CMPQ R11, $0x20
+	JB   split_short_54_encodeBetterBlockSIMDPhrasesAsm
+	LEAQ (CX)(CX*8), CX
+
+split_short_54_encodeBetterBlockSIMDPhrasesAsm:
+	SHLQ $0x05, CX
+	CMPQ DI, CX
+	JA   exit2_0_19_encodeBetterBlockSIMDPhrasesAsm
+	JMP  one_op_20_encodeBetterBlockSIMDPhrasesAsm
+
+lits_long_22_encodeBetterBlockSIMDPhrasesAsm:
+	LEAQ -33(SI), R13
+	MOVQ st+0(FP), R14
+	MOVQ 24(R14), R15
+	MOVB R13, 98409(R14)(R15*1)
+	INCQ R15
+	MOVQ R15, 24(R14)
+	LEAQ -32(SI), R13
+
+lits_loop_55_encodeBetterBlockSIMDPhrasesAsm:
+	ADDQ  $0x20, R10
+	ADDQ  $0x20, R12
+	CMPQ  R13, $0x20
+	JBE   lits_last_56_encodeBetterBlockSIMDPhrasesAsm
+	MOVOU (R10), X0
+	MOVOU 16(R10), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	SUBQ  $0x20, R13
+	JMP   lits_loop_55_encodeBetterBlockSIMDPhrasesAsm
+
+lits_last_56_encodeBetterBlockSIMDPhrasesAsm:
+	LEAQ  -32(R10)(R13*1), R10
+	LEAQ  -32(R12)(R13*1), R12
+	MOVOU (R10), X0
+	MOVOU 16(R10), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	JMP   lits_done_23_encodeBetterBlockSIMDPhrasesAsm
+
+exit1_0_24_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), AX
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000001, ret+104(FP)
+	JMP  return_encodeBetterBlockSIMDPhrasesAsm
+
+match_long_25_encodeBetterBlockSIMDPhrasesAsm:
+	CMPQ R11, $0x20
+	JB   match_short_58_encodeBetterBlockSIMDPhrasesAsm
+	CMPQ DI, $0x00000120
+	JA   match_big_59_encodeBetterBlockSIMDPhrasesAsm
+
+match_esc_57_encodeBetterBlockSIMDPhrasesAsm:
+	LEAQ -33(DI), SI
+	MOVQ st+0(FP), DI
+	MOVQ 24(DI), R10
+	MOVB SI, 98409(DI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(DI)
+	ORQ  $0x00000084, CX
+	JMP  match_tok_26_encodeBetterBlockSIMDPhrasesAsm
+
+match_big_59_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ $0x000000ff, SI
+	MOVQ st+0(FP), R10
+	MOVQ 24(R10), R11
+	MOVB SI, 98409(R10)(R11*1)
+	INCQ R11
+	MOVQ R11, 24(R10)
+	ORQ  $0x00000084, CX
+	MOVQ st+0(FP), SI
+	MOVQ 24(SP), R10
+	MOVB CL, 105(SI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ $0x00000001, CX
+	SUBQ $0x00000120, DI
+	CMPQ DI, $0x00000120
+	JA   match_big_59_encodeBetterBlockSIMDPhrasesAsm
+	CMPQ DI, $0x20
+	JA   match_esc_57_encodeBetterBlockSIMDPhrasesAsm
+	JMP  match_rest_60_encodeBetterBlockSIMDPhrasesAsm
+
+match_short_58_encodeBetterBlockSIMDPhrasesAsm:
+	ORQ $0x01, 72(SP)
+
+match_short_loop_61_encodeBetterBlockSIMDPhrasesAsm:
+	ORQ  $0x00000080, CX
+	MOVQ st+0(FP), SI
+	MOVQ 24(SP), R10
+	MOVB CL, 105(SI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ $0x00000001, CX
+	SUBQ $0x20, DI
+	CMPQ DI, $0x20
+	JA   match_short_loop_61_encodeBetterBlockSIMDPhrasesAsm
+
+match_rest_60_encodeBetterBlockSIMDPhrasesAsm:
+	LEAQ (CX)(DI*4), CX
+	JMP  match_tok_26_encodeBetterBlockSIMDPhrasesAsm
+
+ext_tail_32_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ src_len+16(FP), R12
+
+ext_tail_loop_62_encodeBetterBlockSIMDPhrasesAsm:
+	CMPQ    BX, R12
+	JGE     ext_end_31_encodeBetterBlockSIMDPhrasesAsm
+	MOVBQZX (AX)(BX*1), R13
+	MOVBQZX (AX)(CX*1), R14
+	CMPQ    R13, R14
+	JNE     ext_end_31_encodeBetterBlockSIMDPhrasesAsm
+	INCQ    BX
+	INCQ    CX
+	JMP     ext_tail_loop_62_encodeBetterBlockSIMDPhrasesAsm
+
+cut_36_encodeBetterBlockSIMDPhrasesAsm:
+	DECQ BX
+	JMP  cut_back_37_encodeBetterBlockSIMDPhrasesAsm
+
+exit3_0_40_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), AX
+	MOVQ R10, 295032(AX)
+	SUBQ R10, BX
+	MOVQ BX, 295040(AX)
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000003, ret+104(FP)
+	JMP  return_encodeBetterBlockSIMDPhrasesAsm
+
+split_42_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ $0x00008000, DI
+	SUBQ 24(SP), DI
+	CMPQ R11, $0x20
+	JB   split_short_63_encodeBetterBlockSIMDPhrasesAsm
+	LEAQ (DI)(DI*8), DI
+
+split_short_63_encodeBetterBlockSIMDPhrasesAsm:
+	SHLQ $0x05, DI
+	CMPQ SI, DI
+	JA   exit3_0_40_encodeBetterBlockSIMDPhrasesAsm
+	JMP  one_op_41_encodeBetterBlockSIMDPhrasesAsm
+
+lits_long_43_encodeBetterBlockSIMDPhrasesAsm:
+	LEAQ -33(CX), R13
+	MOVQ st+0(FP), R14
+	MOVQ 24(R14), R15
+	MOVB R13, 98409(R14)(R15*1)
+	INCQ R15
+	MOVQ R15, 24(R14)
+	LEAQ -32(CX), R13
+
+lits_loop_64_encodeBetterBlockSIMDPhrasesAsm:
+	ADDQ  $0x20, R10
+	ADDQ  $0x20, R12
+	CMPQ  R13, $0x20
+	JBE   lits_last_65_encodeBetterBlockSIMDPhrasesAsm
+	MOVOU (R10), X0
+	MOVOU 16(R10), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	SUBQ  $0x20, R13
+	JMP   lits_loop_64_encodeBetterBlockSIMDPhrasesAsm
+
+lits_last_65_encodeBetterBlockSIMDPhrasesAsm:
+	LEAQ  -32(R10)(R13*1), R10
+	LEAQ  -32(R12)(R13*1), R12
+	MOVOU (R10), X0
+	MOVOU 16(R10), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	JMP   lits_done_44_encodeBetterBlockSIMDPhrasesAsm
+
+match_long_45_encodeBetterBlockSIMDPhrasesAsm:
+	CMPQ R11, $0x20
+	JB   match_short_67_encodeBetterBlockSIMDPhrasesAsm
+	CMPQ SI, $0x00000120
+	JA   match_big_68_encodeBetterBlockSIMDPhrasesAsm
+
+match_esc_66_encodeBetterBlockSIMDPhrasesAsm:
+	LEAQ -33(SI), SI
+	MOVQ st+0(FP), DI
+	MOVQ 24(DI), R10
+	MOVB SI, 98409(DI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(DI)
+	ORQ  $0x00000084, CX
+	JMP  match_tok_46_encodeBetterBlockSIMDPhrasesAsm
+
+match_big_68_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ $0x000000ff, DI
+	MOVQ st+0(FP), R10
+	MOVQ 24(R10), R11
+	MOVB DI, 98409(R10)(R11*1)
+	INCQ R11
+	MOVQ R11, 24(R10)
+	ORQ  $0x00000084, CX
+	MOVQ st+0(FP), DI
+	MOVQ 24(SP), R10
+	MOVB CL, 105(DI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ $0x00000001, CX
+	SUBQ $0x00000120, SI
+	CMPQ SI, $0x00000120
+	JA   match_big_68_encodeBetterBlockSIMDPhrasesAsm
+	CMPQ SI, $0x20
+	JA   match_esc_66_encodeBetterBlockSIMDPhrasesAsm
+	JMP  match_rest_69_encodeBetterBlockSIMDPhrasesAsm
+
+match_short_67_encodeBetterBlockSIMDPhrasesAsm:
+	ORQ $0x01, 72(SP)
+
+match_short_loop_70_encodeBetterBlockSIMDPhrasesAsm:
+	ORQ  $0x00000080, CX
+	MOVQ st+0(FP), DI
+	MOVQ 24(SP), R10
+	MOVB CL, 105(DI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ $0x00000001, CX
+	SUBQ $0x20, SI
+	CMPQ SI, $0x20
+	JA   match_short_loop_70_encodeBetterBlockSIMDPhrasesAsm
+
+match_rest_69_encodeBetterBlockSIMDPhrasesAsm:
+	LEAQ (CX)(SI*4), CX
+	JMP  match_tok_46_encodeBetterBlockSIMDPhrasesAsm
+
+exit4_0_49_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), AX
+	MOVQ R10, 295032(AX)
+	SUBQ R10, BX
+	MOVQ BX, 295040(AX)
+	MOVQ SI, 295048(AX)
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000004, ret+104(FP)
+	JMP  return_encodeBetterBlockSIMDPhrasesAsm
+
+lits_long_50_encodeBetterBlockSIMDPhrasesAsm:
+	LEAQ -33(DI), R13
+	MOVQ st+0(FP), R14
+	MOVQ 24(R14), R15
+	MOVB R13, 98409(R14)(R15*1)
+	INCQ R15
+	MOVQ R15, 24(R14)
+	LEAQ -32(DI), R13
+
+lits_loop_71_encodeBetterBlockSIMDPhrasesAsm:
+	ADDQ  $0x20, R11
+	ADDQ  $0x20, R12
+	CMPQ  R13, $0x20
+	JBE   lits_last_72_encodeBetterBlockSIMDPhrasesAsm
+	MOVOU (R11), X0
+	MOVOU 16(R11), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	SUBQ  $0x20, R13
+	JMP   lits_loop_71_encodeBetterBlockSIMDPhrasesAsm
+
+lits_last_72_encodeBetterBlockSIMDPhrasesAsm:
+	LEAQ  -32(R11)(R13*1), R11
+	LEAQ  -32(R12)(R13*1), R12
+	MOVOU (R11), X0
+	MOVOU 16(R11), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	JMP   lits_done_51_encodeBetterBlockSIMDPhrasesAsm
+
+return_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), AX
+	MOVQ 24(SP), CX
+	MOVQ CX, (AX)
+	MOVQ 32(SP), CX
+	SUBQ AX, CX
+	SUBQ $0x00008069, CX
+	MOVQ CX, 8(AX)
+	MOVQ 40(SP), CX
+	SUBQ AX, CX
+	SUBQ $0x00010069, CX
+	MOVQ CX, 16(AX)
+	MOVQ 48(SP), CX
+	SUBQ AX, CX
+	SUBQ $0x00028069, CX
+	MOVQ CX, 32(AX)
+	MOVQ 80(SP), CX
+	MOVQ CX, 56(AX)
+	MOVQ 64(SP), CX
+	MOVQ CX, 48(AX)
+	MOVQ 8(SP), CX
+	MOVQ CX, 64(AX)
+	MOVQ 96(SP), CX
+	MOVQ CX, 295056(AX)
+	MOVQ 104(SP), CX
+	MOVQ CX, 295064(AX)
+	MOVQ 112(SP), CX
+	MOVQ CX, 295072(AX)
+	MOVQ src_base+8(FP), CX
+	INCQ CX
+	SUBQ 16(SP), CX
+	MOVQ CX, 72(AX)
+	MOVQ 56(SP), CX
+	SUBQ 80(AX), CX
+	MOVQ CX, 40(AX)
+	MOVQ 72(SP), CX
+	MOVB CL, 104(AX)
+	RET
+
+// func encodeBetterBlockSIMDDictBPhrasesAsm64K(st *simdStreams, src []byte, tab *[73728]uint32, maxOff4 int, maxOff5 int, dt []uint32, dts []uint32, pb []uint64, book []byte) int
+// Requires: BMI, CMOV, SSE2
+TEXT ·encodeBetterBlockSIMDDictBPhrasesAsm64K(SB), $184-160
+	XORL    AX, AX
+	MOVL    AX, 88(SP)
+	MOVL    AX, 96(SP)
+	MOVL    AX, 104(SP)
+	MOVL    AX, 112(SP)
+	MOVL    AX, 120(SP)
+	MOVL    AX, 128(SP)
+	MOVL    AX, 136(SP)
+	MOVL    AX, 144(SP)
+	MOVL    AX, 152(SP)
+	MOVL    AX, 160(SP)
+	MOVL    AX, 168(SP)
+	MOVQ    st+0(FP), CX
+	MOVQ    src_base+8(FP), AX
+	MOVQ    (CX), DX
+	MOVQ    DX, 24(SP)
+	MOVQ    8(CX), DX
+	LEAQ    32873(CX)(DX*1), DX
+	MOVQ    DX, 32(SP)
+	MOVQ    16(CX), DX
+	LEAQ    65641(CX)(DX*1), DX
+	MOVQ    DX, 40(SP)
+	MOVQ    32(CX), DX
+	LEAQ    163945(CX)(DX*1), DX
+	MOVQ    DX, 48(SP)
+	MOVQ    56(CX), DX
+	MOVQ    DX, 80(SP)
+	MOVQ    48(CX), DX
+	MOVQ    DX, 64(SP)
+	MOVQ    64(CX), DX
+	MOVQ    DX, 8(SP)
+	MOVQ    295056(CX), DX
+	MOVQ    DX, 96(SP)
+	MOVQ    295064(CX), DX
+	MOVQ    DX, 104(SP)
+	MOVQ    295072(CX), DX
+	MOVQ    DX, 112(SP)
+	LEAQ    1(AX), DX
+	SUBQ    72(CX), DX
+	MOVQ    DX, 16(SP)
+	MOVQ    40(CX), DX
+	ADDQ    80(CX), DX
+	MOVQ    DX, 56(SP)
+	MOVBQZX 104(CX), DX
+	MOVQ    DX, 72(SP)
+	MOVQ    src_len+16(FP), BX
+	LEAQ    -8(BX), DX
+	LEAQ    -32(BX), BX
+	MOVQ    BX, (SP)
+	MOVQ    64(CX), BX
+	MOVQ    pb_len+112(FP), CX
+	BSRQ    CX, CX
+	MOVQ    $0x00000043, SI
+	SUBQ    CX, SI
+	MOVQ    SI, 88(SP)
+	MOVQ    dt_len+64(FP), CX
+	BSRQ    CX, CX
+	MOVQ    $0x00000040, SI
+	SUBQ    CX, SI
+	MOVQ    SI, 176(SP)
+	MOVQ    tab+32(FP), SI
+	LEAQ    262144(SI), DI
+	MOVQ    $0x00cf1bbcdcbfa563, R8
+	MOVQ    $0x9e3779b1, R9
+	MOVQ    $0x00000001, CX
+	CMPQ    BX, CX
+	CMOVQLT CX, BX
+	CMPQ    BX, DX
+	JGE     exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    (AX)(BX*1), R10
+	PCALIGN $0x40
+
+search_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ    BX, R11
+	SUBQ    8(SP), R11
+	SHRQ    $0x07, R11
+	MOVQ    $0x00000063, CX
+	CMPQ    R11, CX
+	CMOVQGT CX, R11
+	LEAQ    1(BX)(R11*1), R11
+	CMPQ    R11, DX
+	JG      exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    R10, R13
+	SHLQ    $0x08, R13
+	IMULQ   R8, R13
+	SHRQ    $0x30, R13
+	MOVQ    R10, R14
+	SHLQ    $0x20, R14
+	IMULQ   R9, R14
+	SHRQ    $0x33, R14
+	MOVL    (SI)(R13*4), CX
+	MOVL    (DI)(R14*4), R12
+	MOVL    BX, (SI)(R13*4)
+	MOVL    BX, (DI)(R14*4)
+	MOVQ    (AX)(CX*1), R14
+	CMPQ    R14, R10
+	JEQ     match_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    R10, R13
+	SHRQ    $0x08, R13
+	MOVQ    16(SP), R15
+	CMPL    (R15)(BX*1), R13
+	JEQ     repeat_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPL    R14, R10
+	JEQ     match_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    R10, R14
+	MOVQ    $0xcf1bbcdcb7a56463, CX
+	IMULQ   CX, R14
+	MOVQ    176(SP), CX
+	SHRQ    CL, R14
+	MOVQ    dt_base+56(FP), CX
+	MOVL    (CX)(R14*4), CX
+	CMPL    (AX)(CX*1), R10
+	JEQ     match_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPL    (AX)(R12*1), R10
+	JEQ     short_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    R10, R12
+	SHLQ    $0x20, R12
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, R12
+	MOVQ    176(SP), CX
+	SHRQ    CL, R12
+	MOVQ    dts_base+80(FP), CX
+	MOVL    (CX)(R12*4), CX
+	CMPL    (AX)(CX*1), R10
+	JEQ     match_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    96(SP), CX
+	SHRQ    $0x07, CX
+	CMPQ    104(SP), CX
+	JB      probe_closed_2_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    BX, CX
+	SUBQ    8(SP), CX
+	ADDQ    $0x01, 96(SP)
+	LEAQ    (AX)(BX*1), SI
+	MOVQ    SI, 168(SP)
+	MOVQ    src_len+16(FP), SI
+	SUBQ    BX, SI
+	MOVQ    SI, 152(SP)
+	MOVQ    CX, 160(SP)
+	XORQ    CX, CX
+	MOVQ    CX, 128(SP)
+	MOVQ    CX, 136(SP)
+	MOVQ    168(SP), SI
+	MOVQ    (SI), SI
+	SHLQ    $0x20, SI
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, SI
+	MOVQ    88(SP), CX
+	SHRQ    CL, SI
+	SHLQ    $0x06, SI
+	MOVQ    pb_base+104(FP), BX
+	ADDQ    SI, BX
+	MOVQ    8(BX), SI
+	TESTQ   SI, SI
+	JZ      dictb5_find_done_1_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    (BX), DI
+	MOVQ    168(SP), R10
+	XORQ    (R10), DI
+	MOVQ    SI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, DI
+	TESTQ   DI, DI
+	JNZ     dictb5_find_next_2_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    SI, R12
+	SHRQ    $0x18, R12
+	MOVBQZX R12, R12
+	CMPQ    R12, $0x08
+	JBE     dictb5_find_eq_3_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPQ    R12, 152(SP)
+	JA      dictb5_find_next_2_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    SI, R13
+	ANDL    $0x00ffffff, R13
+	MOVQ    book_base+128(FP), DI
+	ADDQ    DI, R13
+	XORQ    R14, R14
+	LEAQ    -8(R12), R15
+
+dictb5_find_eq_loop_4_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	CMPQ R14, R15
+	JAE  dictb5_find_eq_tail_5_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ (R10)(R14*1), DI
+	CMPQ DI, (R13)(R14*1)
+	JNE  dictb5_find_next_2_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	ADDQ $0x08, R14
+	JMP  dictb5_find_eq_loop_4_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_eq_tail_5_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ -8(R10)(R12*1), DI
+	CMPQ DI, -8(R13)(R12*1)
+	JNE  dictb5_find_next_2_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_eq_3_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	SHRQ    $0x20, SI
+	MOVWQZX SI, SI
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), DI
+	CMPQ    DI, $0x03
+	JA      dictb5_find_unfused_6_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPL    SI, $0x00004000
+	JAE     dictb5_find_unfused_6_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    $0x00000002, DI
+	CMPL    SI, $0x40
+	JB      dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    $0x00000003, DI
+	JMP     dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_unfused_6_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVL $0x00000002, DI
+	CMPL SI, $0x00000100
+	JB   dictb5_find_unfused_6_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits
+	INCL DI
+
+dictb5_find_unfused_6_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  DI
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  DI
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  DI
+
+dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	SUBQ DI, R12
+	CMPQ R12, 136(SP)
+	JLE  dictb5_find_next_2_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ R12, 136(SP)
+	MOVQ SI, 120(SP)
+	ADDQ DI, R12
+	MOVQ R12, 128(SP)
+
+dictb5_find_next_2_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ    24(BX), SI
+	TESTQ   SI, SI
+	JZ      dictb5_find_done_1_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    16(BX), DI
+	MOVQ    168(SP), R10
+	XORQ    (R10), DI
+	MOVQ    SI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, DI
+	TESTQ   DI, DI
+	JNZ     dictb5_find_next_8_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    SI, R12
+	SHRQ    $0x18, R12
+	MOVBQZX R12, R12
+	CMPQ    R12, $0x08
+	JBE     dictb5_find_eq_9_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPQ    R12, 152(SP)
+	JA      dictb5_find_next_8_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    SI, R13
+	ANDL    $0x00ffffff, R13
+	MOVQ    book_base+128(FP), DI
+	ADDQ    DI, R13
+	XORQ    R14, R14
+	LEAQ    -8(R12), R15
+
+dictb5_find_eq_loop_10_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	CMPQ R14, R15
+	JAE  dictb5_find_eq_tail_11_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ (R10)(R14*1), DI
+	CMPQ DI, (R13)(R14*1)
+	JNE  dictb5_find_next_8_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	ADDQ $0x08, R14
+	JMP  dictb5_find_eq_loop_10_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_eq_tail_11_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ -8(R10)(R12*1), DI
+	CMPQ DI, -8(R13)(R12*1)
+	JNE  dictb5_find_next_8_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_eq_9_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	SHRQ    $0x20, SI
+	MOVWQZX SI, SI
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), DI
+	CMPQ    DI, $0x03
+	JA      dictb5_find_unfused_12_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPL    SI, $0x00004000
+	JAE     dictb5_find_unfused_12_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    $0x00000002, DI
+	CMPL    SI, $0x40
+	JB      dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    $0x00000003, DI
+	JMP     dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_unfused_12_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVL $0x00000002, DI
+	CMPL SI, $0x00000100
+	JB   dictb5_find_unfused_12_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits
+	INCL DI
+
+dictb5_find_unfused_12_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  DI
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  DI
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  DI
+
+dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	SUBQ DI, R12
+	CMPQ R12, 136(SP)
+	JLE  dictb5_find_next_8_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ R12, 136(SP)
+	MOVQ SI, 120(SP)
+	ADDQ DI, R12
+	MOVQ R12, 128(SP)
+
+dictb5_find_next_8_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ    40(BX), SI
+	TESTQ   SI, SI
+	JZ      dictb5_find_done_1_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    32(BX), DI
+	MOVQ    168(SP), R10
+	XORQ    (R10), DI
+	MOVQ    SI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, DI
+	TESTQ   DI, DI
+	JNZ     dictb5_find_next_14_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    SI, R12
+	SHRQ    $0x18, R12
+	MOVBQZX R12, R12
+	CMPQ    R12, $0x08
+	JBE     dictb5_find_eq_15_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPQ    R12, 152(SP)
+	JA      dictb5_find_next_14_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    SI, R13
+	ANDL    $0x00ffffff, R13
+	MOVQ    book_base+128(FP), DI
+	ADDQ    DI, R13
+	XORQ    R14, R14
+	LEAQ    -8(R12), R15
+
+dictb5_find_eq_loop_16_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	CMPQ R14, R15
+	JAE  dictb5_find_eq_tail_17_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ (R10)(R14*1), DI
+	CMPQ DI, (R13)(R14*1)
+	JNE  dictb5_find_next_14_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	ADDQ $0x08, R14
+	JMP  dictb5_find_eq_loop_16_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_eq_tail_17_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ -8(R10)(R12*1), DI
+	CMPQ DI, -8(R13)(R12*1)
+	JNE  dictb5_find_next_14_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_eq_15_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	SHRQ    $0x20, SI
+	MOVWQZX SI, SI
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), DI
+	CMPQ    DI, $0x03
+	JA      dictb5_find_unfused_18_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPL    SI, $0x00004000
+	JAE     dictb5_find_unfused_18_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    $0x00000002, DI
+	CMPL    SI, $0x40
+	JB      dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    $0x00000003, DI
+	JMP     dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_unfused_18_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVL $0x00000002, DI
+	CMPL SI, $0x00000100
+	JB   dictb5_find_unfused_18_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits
+	INCL DI
+
+dictb5_find_unfused_18_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  DI
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  DI
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  DI
+
+dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	SUBQ DI, R12
+	CMPQ R12, 136(SP)
+	JLE  dictb5_find_next_14_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ R12, 136(SP)
+	MOVQ SI, 120(SP)
+	ADDQ DI, R12
+	MOVQ R12, 128(SP)
+
+dictb5_find_next_14_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ    56(BX), SI
+	TESTQ   SI, SI
+	JZ      dictb5_find_done_1_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    48(BX), BX
+	MOVQ    168(SP), DI
+	XORQ    (DI), BX
+	MOVQ    SI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, BX
+	TESTQ   BX, BX
+	JNZ     dictb5_find_next_20_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    SI, R10
+	SHRQ    $0x18, R10
+	MOVBQZX R10, R10
+	CMPQ    R10, $0x08
+	JBE     dictb5_find_eq_21_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPQ    R10, 152(SP)
+	JA      dictb5_find_next_20_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    SI, R12
+	ANDL    $0x00ffffff, R12
+	MOVQ    book_base+128(FP), BX
+	ADDQ    BX, R12
+	XORQ    R13, R13
+	LEAQ    -8(R10), R14
+
+dictb5_find_eq_loop_22_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	CMPQ R13, R14
+	JAE  dictb5_find_eq_tail_23_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ (DI)(R13*1), BX
+	CMPQ BX, (R12)(R13*1)
+	JNE  dictb5_find_next_20_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	ADDQ $0x08, R13
+	JMP  dictb5_find_eq_loop_22_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_eq_tail_23_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ -8(DI)(R10*1), BX
+	CMPQ BX, -8(R12)(R10*1)
+	JNE  dictb5_find_next_20_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_eq_21_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	SHRQ    $0x20, SI
+	MOVWQZX SI, SI
+	MOVQ    160(SP), DI
+	LEAQ    -1(DI), BX
+	CMPQ    BX, $0x03
+	JA      dictb5_find_unfused_24_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPL    SI, $0x00004000
+	JAE     dictb5_find_unfused_24_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    $0x00000002, BX
+	CMPL    SI, $0x40
+	JB      dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    $0x00000003, BX
+	JMP     dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_unfused_24_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVL $0x00000002, BX
+	CMPL SI, $0x00000100
+	JB   dictb5_find_unfused_24_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits
+	INCL BX
+
+dictb5_find_unfused_24_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits:
+	TESTQ DI, DI
+	JZ    dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  BX
+	CMPQ  DI, $0x1d
+	JBE   dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  BX
+	CMPQ  DI, $0x0000011d
+	JBE   dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  BX
+
+dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	SUBQ BX, R10
+	CMPQ R10, 136(SP)
+	JLE  dictb5_find_next_20_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ R10, 136(SP)
+	MOVQ SI, 120(SP)
+	ADDQ BX, R10
+	MOVQ R10, 128(SP)
+
+dictb5_find_next_20_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+dictb5_find_done_1_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ  128(SP), BX
+	TESTQ BX, BX
+	JZ    probe_lose_3_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	ADDQ  $0x01, 104(SP)
+	MOVQ  168(SP), BX
+	SUBQ  AX, BX
+	JMP   entry_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+probe_lose_3_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ 168(SP), BX
+	SUBQ AX, BX
+	MOVQ tab+32(FP), SI
+	LEAQ 262144(SI), DI
+
+probe_closed_2_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ (AX)(R11*1), R10
+	MOVQ R11, BX
+	JMP  search_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+short_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ  R13, R10
+	SHLQ  $0x08, R10
+	IMULQ R8, R10
+	SHRQ  $0x30, R10
+	MOVL  (SI)(R10*4), CX
+	LEAQ  1(BX), R14
+	MOVL  R14, (SI)(R10*4)
+	CMPL  (AX)(CX*1), R13
+	JNE   short_only_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ  R14, BX
+	JMP   match_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+short_only_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ R12, CX
+
+match_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ 8(SP), R10
+
+match_back_4_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	TESTQ   CX, CX
+	JLE     match_back_end_5_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPQ    BX, R10
+	JLE     match_back_end_5_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVBQZX -1(AX)(CX*1), R12
+	MOVBQZX -1(AX)(BX*1), R13
+	CMPQ    R12, R13
+	JNE     match_back_end_5_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	DECQ    CX
+	DECQ    BX
+	JMP     match_back_4_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+match_back_end_5_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ BX, R10
+	MOVQ BX, R12
+	SUBQ CX, R12
+	ADDQ $0x04, BX
+	ADDQ $0x04, CX
+	JMP  ext_check_7_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	PCALIGN $0x20
+
+ext_loop_6_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	ADDQ $0x08, BX
+	ADDQ $0x08, CX
+
+ext_check_7_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	CMPQ   BX, DX
+	JG     ext_tail_9_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ   (AX)(BX*1), R13
+	SUBQ   (AX)(CX*1), R13
+	JZ     ext_loop_6_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	TZCNTQ R13, R13
+	SHRQ   $0x03, R13
+	ADDQ   R13, BX
+
+ext_end_8_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ    96(SP), CX
+	SHRQ    $0x07, CX
+	CMPQ    104(SP), CX
+	JB      probe_closed_10_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    R12, 144(SP)
+	MOVQ    R10, CX
+	SUBQ    8(SP), CX
+	ADDQ    $0x01, 96(SP)
+	LEAQ    (AX)(R10*1), SI
+	MOVQ    SI, 168(SP)
+	MOVQ    src_len+16(FP), SI
+	SUBQ    R10, SI
+	MOVQ    SI, 152(SP)
+	MOVQ    CX, 160(SP)
+	XORQ    CX, CX
+	MOVQ    CX, 128(SP)
+	MOVQ    CX, 136(SP)
+	MOVQ    168(SP), DI
+	MOVQ    (DI), DI
+	SHLQ    $0x20, DI
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, DI
+	MOVQ    88(SP), CX
+	SHRQ    CL, DI
+	SHLQ    $0x06, DI
+	MOVQ    pb_base+104(FP), SI
+	ADDQ    DI, SI
+	MOVQ    8(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_26_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    (SI), R10
+	MOVQ    168(SP), R12
+	XORQ    (R12), R10
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R10
+	TESTQ   R10, R10
+	JNZ     dictb5_find_next_27_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_28_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_27_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+128(FP), R10
+	ADDQ    R10, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_29_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_30_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ (R12)(R15*1), R10
+	CMPQ R10, (R14)(R15*1)
+	JNE  dictb5_find_next_27_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_29_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_eq_tail_30_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ -8(R12)(R13*1), R10
+	CMPQ R10, -8(R14)(R13*1)
+	JNE  dictb5_find_next_27_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_eq_28_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R10
+	CMPQ    R10, $0x03
+	JA      dictb5_find_unfused_31_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_31_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    $0x00000002, R10
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    $0x00000003, R10
+	JMP     dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_unfused_31_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVL $0x00000002, R10
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_31_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits
+	INCL R10
+
+dictb5_find_unfused_31_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  R10
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  R10
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  R10
+
+dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	SUBQ R10, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_27_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R10, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_27_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ    24(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_26_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    16(SI), R10
+	MOVQ    168(SP), R12
+	XORQ    (R12), R10
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R10
+	TESTQ   R10, R10
+	JNZ     dictb5_find_next_33_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_34_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_33_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+128(FP), R10
+	ADDQ    R10, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_35_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_36_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ (R12)(R15*1), R10
+	CMPQ R10, (R14)(R15*1)
+	JNE  dictb5_find_next_33_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_35_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_eq_tail_36_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ -8(R12)(R13*1), R10
+	CMPQ R10, -8(R14)(R13*1)
+	JNE  dictb5_find_next_33_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_eq_34_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R10
+	CMPQ    R10, $0x03
+	JA      dictb5_find_unfused_37_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_37_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    $0x00000002, R10
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    $0x00000003, R10
+	JMP     dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_unfused_37_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVL $0x00000002, R10
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_37_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits
+	INCL R10
+
+dictb5_find_unfused_37_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  R10
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  R10
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  R10
+
+dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	SUBQ R10, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_33_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R10, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_33_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ    40(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_26_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    32(SI), R10
+	MOVQ    168(SP), R12
+	XORQ    (R12), R10
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R10
+	TESTQ   R10, R10
+	JNZ     dictb5_find_next_39_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_40_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_39_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+128(FP), R10
+	ADDQ    R10, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_41_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_42_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ (R12)(R15*1), R10
+	CMPQ R10, (R14)(R15*1)
+	JNE  dictb5_find_next_39_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_41_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_eq_tail_42_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ -8(R12)(R13*1), R10
+	CMPQ R10, -8(R14)(R13*1)
+	JNE  dictb5_find_next_39_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_eq_40_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R10
+	CMPQ    R10, $0x03
+	JA      dictb5_find_unfused_43_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_43_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    $0x00000002, R10
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    $0x00000003, R10
+	JMP     dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_unfused_43_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVL $0x00000002, R10
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_43_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits
+	INCL R10
+
+dictb5_find_unfused_43_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  R10
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  R10
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  R10
+
+dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	SUBQ R10, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_39_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R10, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_39_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ    56(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_26_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    48(SI), SI
+	MOVQ    168(SP), R10
+	XORQ    (R10), SI
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, SI
+	TESTQ   SI, SI
+	JNZ     dictb5_find_next_45_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    DI, R12
+	SHRQ    $0x18, R12
+	MOVBQZX R12, R12
+	CMPQ    R12, $0x08
+	JBE     dictb5_find_eq_46_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPQ    R12, 152(SP)
+	JA      dictb5_find_next_45_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    DI, R13
+	ANDL    $0x00ffffff, R13
+	MOVQ    book_base+128(FP), SI
+	ADDQ    SI, R13
+	XORQ    R14, R14
+	LEAQ    -8(R12), R15
+
+dictb5_find_eq_loop_47_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	CMPQ R14, R15
+	JAE  dictb5_find_eq_tail_48_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ (R10)(R14*1), SI
+	CMPQ SI, (R13)(R14*1)
+	JNE  dictb5_find_next_45_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	ADDQ $0x08, R14
+	JMP  dictb5_find_eq_loop_47_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_eq_tail_48_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ -8(R10)(R12*1), SI
+	CMPQ SI, -8(R13)(R12*1)
+	JNE  dictb5_find_next_45_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_eq_46_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), SI
+	CMPQ    SI, $0x03
+	JA      dictb5_find_unfused_49_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_49_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    $0x00000002, SI
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    $0x00000003, SI
+	JMP     dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_unfused_49_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVL $0x00000002, SI
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_49_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits
+	INCL SI
+
+dictb5_find_unfused_49_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  SI
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  SI
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  SI
+
+dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	SUBQ SI, R12
+	CMPQ R12, 136(SP)
+	JLE  dictb5_find_next_45_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ R12, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ SI, R12
+	MOVQ R12, 128(SP)
+
+dictb5_find_next_45_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+dictb5_find_done_26_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ  128(SP), SI
+	TESTQ SI, SI
+	JZ    probe_lose_11_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	ADDQ  $0x01, 104(SP)
+	MOVQ  128(SP), SI
+	SHLQ  $0x03, SI
+	MOVQ  120(SP), DI
+	INCQ  DI
+	BSRQ  DI, DI
+	SUBQ  DI, SI
+	MOVQ  144(SP), DI
+	ORQ   $0x08, DI
+	BSRQ  DI, DI
+	LEAQ  4(SI)(DI*1), SI
+	MOVQ  BX, DI
+	ADDQ  AX, DI
+	SUBQ  168(SP), DI
+	CMPQ  DI, $0x20
+	JBE   entry_short_12_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	ADDQ  $0x08, SI
+
+entry_short_12_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	SHLQ $0x03, DI
+	CMPQ SI, DI
+	JLE  probe_lose_11_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ 168(SP), BX
+	SUBQ AX, BX
+	JMP  entry_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+probe_lose_11_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ 168(SP), R10
+	SUBQ AX, R10
+	MOVQ tab+32(FP), SI
+	LEAQ 262144(SI), DI
+	MOVQ 144(SP), R12
+
+probe_closed_10_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	LEAQ 5(R10), CX
+	CMPQ BX, CX
+	JBE  short_13_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+near_14_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	LEAQ 33(R10), CX
+	CMPQ BX, CX
+	JEQ  cut_15_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+cut_back_16_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	CMPQ  BX, DX
+	JGE   indexed_17_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	LEAQ  1(R10), CX
+	LEAQ  -2(BX), R11
+	MOVQ  (AX)(CX*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x30, R13
+	MOVL  CX, (SI)(R13*4)
+	MOVL  1(AX)(CX*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x33, R13
+	LEAQ  1(CX), R14
+	MOVL  R14, (DI)(R13*4)
+	MOVQ  (AX)(R11*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x30, R13
+	MOVL  R11, (SI)(R13*4)
+	MOVL  1(AX)(R11*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x33, R13
+	LEAQ  1(R11), R14
+	MOVL  R14, (DI)(R13*4)
+	INCQ  CX
+	DECQ  R11
+	LEAQ  1(CX)(R11*1), DI
+	SHRQ  $0x01, DI
+
+index_loop_18_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	CMPQ  DI, R11
+	JGE   indexed_17_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ  (AX)(CX*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x30, R13
+	MOVL  CX, (SI)(R13*4)
+	MOVQ  (AX)(DI*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x30, R13
+	MOVL  DI, (SI)(R13*4)
+	ADDQ  $0x02, CX
+	ADDQ  $0x02, DI
+	JMP   index_loop_18_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+indexed_17_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ R10, SI
+	SUBQ 8(SP), SI
+	CMPQ SI, $0x00000120
+	JA   exit2_0_19_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ 8(SP), CX
+	CMPQ CX, (SP)
+	JG   exit2_0_19_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ BX, DI
+	SUBQ R10, DI
+	CMPQ DI, $0x20
+	JBE  one_op_20_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPQ DI, $0x00000120
+	JA   split_21_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPQ R12, $0x20
+	JB   split_21_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+one_op_20_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ    R12, CX
+	SHRQ    $0x03, CX
+	ORQ     $0x01, CX
+	BSRQ    CX, CX
+	MOVQ    R12, R10
+	SHRQ    CL, R10
+	LEAQ    (R10)(CX*8), R11
+	MOVQ    40(SP), R13
+	MOVB    R11, (R13)
+	INCQ    40(SP)
+	SHLQ    CL, R10
+	MOVQ    R12, R11
+	SUBQ    R10, R11
+	MOVQ    64(SP), R10
+	ADDQ    CX, R10
+	MOVQ    64(SP), CX
+	SHLQ    CL, R11
+	ORQ     80(SP), R11
+	MOVQ    48(SP), CX
+	MOVL    R11, (CX)
+	MOVQ    R10, CX
+	ANDQ    $0x20, CX
+	SHRQ    CL, R11
+	MOVQ    R11, 80(SP)
+	SHRQ    $0x03, CX
+	ADDQ    CX, 48(SP)
+	ANDQ    $0x1f, R10
+	MOVQ    R10, 64(SP)
+	MOVQ    $0x00000021, CX
+	CMPQ    SI, CX
+	CMOVQCS SI, CX
+	MOVQ    32(SP), R10
+	MOVB    CL, (R10)
+	XORL    CX, CX
+	TESTQ   SI, SI
+	SETNE   CL
+	ADDQ    CX, 32(SP)
+	MOVQ    8(SP), R10
+	ADDQ    AX, R10
+	MOVQ    56(SP), R11
+	MOVOU   (R10), X0
+	MOVOU   16(R10), X1
+	MOVOU   X0, (R11)
+	MOVOU   X1, 16(R11)
+	CMPQ    SI, $0x20
+	JA      lits_long_22_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+lits_done_23_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	ADDQ  SI, 56(SP)
+	ADDQ  CX, CX
+	LEAQ  1(AX), SI
+	SUBQ  R12, SI
+	MOVQ  SI, 16(SP)
+	CMPQ  DI, $0x20
+	JA    match_long_25_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	LEAQ  (CX)(DI*4), CX
+	XORL  SI, SI
+	CMPQ  R12, DI
+	SETCS SI
+	ORQ   SI, 72(SP)
+
+match_tok_26_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ st+0(FP), SI
+	MOVQ 24(SP), DI
+	MOVB CL, 105(SI)(DI*1)
+	INCQ DI
+	MOVQ DI, 24(SP)
+	MOVQ BX, 8(SP)
+	CMPQ DI, $0x00008000
+	JEQ  exit1_0_24_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPQ BX, DX
+	JGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ (AX)(BX*1), R10
+	MOVQ tab+32(FP), SI
+	LEAQ 262144(SI), DI
+	JMP  search_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+repeat_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	LEAQ 1(BX), R10
+	LEAQ 1(AX), R11
+	SUBQ 16(SP), R11
+	MOVQ 8(SP), CX
+	MOVQ R10, R12
+	SUBQ R11, R12
+
+rep_back_27_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	CMPQ    R10, CX
+	JLE     rep_back_end_28_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	TESTQ   R12, R12
+	JLE     rep_back_end_28_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVBQZX -1(AX)(R12*1), R13
+	MOVBQZX -1(AX)(R10*1), R14
+	CMPQ    R13, R14
+	JNE     rep_back_end_28_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	DECQ    R12
+	DECQ    R10
+	JMP     rep_back_27_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+rep_back_end_28_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	ADDQ $0x05, BX
+	MOVQ BX, CX
+	SUBQ R11, CX
+	JMP  ext_check_30_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	PCALIGN $0x20
+
+ext_loop_29_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	ADDQ $0x08, BX
+	ADDQ $0x08, CX
+
+ext_check_30_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	CMPQ   BX, DX
+	JG     ext_tail_32_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ   (AX)(BX*1), R12
+	SUBQ   (AX)(CX*1), R12
+	JZ     ext_loop_29_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	TZCNTQ R12, R12
+	SHRQ   $0x03, R12
+	ADDQ   R12, BX
+
+ext_end_31_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ    96(SP), CX
+	SHRQ    $0x07, CX
+	CMPQ    104(SP), CX
+	JB      probe_closed_33_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    R10, CX
+	SUBQ    8(SP), CX
+	ADDQ    $0x01, 96(SP)
+	LEAQ    (AX)(R10*1), SI
+	MOVQ    SI, 168(SP)
+	MOVQ    src_len+16(FP), SI
+	SUBQ    R10, SI
+	MOVQ    SI, 152(SP)
+	MOVQ    CX, 160(SP)
+	XORQ    CX, CX
+	MOVQ    CX, 128(SP)
+	MOVQ    CX, 136(SP)
+	MOVQ    168(SP), DI
+	MOVQ    (DI), DI
+	SHLQ    $0x20, DI
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, DI
+	MOVQ    88(SP), CX
+	SHRQ    CL, DI
+	SHLQ    $0x06, DI
+	MOVQ    pb_base+104(FP), SI
+	ADDQ    DI, SI
+	MOVQ    8(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_51_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    (SI), R10
+	MOVQ    168(SP), R12
+	XORQ    (R12), R10
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R10
+	TESTQ   R10, R10
+	JNZ     dictb5_find_next_52_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_53_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_52_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+128(FP), R10
+	ADDQ    R10, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_54_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_55_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ (R12)(R15*1), R10
+	CMPQ R10, (R14)(R15*1)
+	JNE  dictb5_find_next_52_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_54_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_eq_tail_55_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ -8(R12)(R13*1), R10
+	CMPQ R10, -8(R14)(R13*1)
+	JNE  dictb5_find_next_52_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_eq_53_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R10
+	CMPQ    R10, $0x03
+	JA      dictb5_find_unfused_56_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_56_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    $0x00000002, R10
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    $0x00000003, R10
+	JMP     dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_unfused_56_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVL $0x00000002, R10
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_56_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits
+	INCL R10
+
+dictb5_find_unfused_56_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  R10
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  R10
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  R10
+
+dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	SUBQ R10, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_52_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R10, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_52_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ    24(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_51_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    16(SI), R10
+	MOVQ    168(SP), R12
+	XORQ    (R12), R10
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R10
+	TESTQ   R10, R10
+	JNZ     dictb5_find_next_58_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_59_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_58_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+128(FP), R10
+	ADDQ    R10, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_60_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_61_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ (R12)(R15*1), R10
+	CMPQ R10, (R14)(R15*1)
+	JNE  dictb5_find_next_58_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_60_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_eq_tail_61_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ -8(R12)(R13*1), R10
+	CMPQ R10, -8(R14)(R13*1)
+	JNE  dictb5_find_next_58_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_eq_59_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R10
+	CMPQ    R10, $0x03
+	JA      dictb5_find_unfused_62_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_62_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    $0x00000002, R10
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    $0x00000003, R10
+	JMP     dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_unfused_62_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVL $0x00000002, R10
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_62_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits
+	INCL R10
+
+dictb5_find_unfused_62_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  R10
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  R10
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  R10
+
+dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	SUBQ R10, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_58_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R10, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_58_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ    40(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_51_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    32(SI), R10
+	MOVQ    168(SP), R12
+	XORQ    (R12), R10
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R10
+	TESTQ   R10, R10
+	JNZ     dictb5_find_next_64_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_65_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_64_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+128(FP), R10
+	ADDQ    R10, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_66_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_67_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ (R12)(R15*1), R10
+	CMPQ R10, (R14)(R15*1)
+	JNE  dictb5_find_next_64_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_66_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_eq_tail_67_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ -8(R12)(R13*1), R10
+	CMPQ R10, -8(R14)(R13*1)
+	JNE  dictb5_find_next_64_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_eq_65_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R10
+	CMPQ    R10, $0x03
+	JA      dictb5_find_unfused_68_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_68_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    $0x00000002, R10
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    $0x00000003, R10
+	JMP     dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_unfused_68_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVL $0x00000002, R10
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_68_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits
+	INCL R10
+
+dictb5_find_unfused_68_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  R10
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  R10
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  R10
+
+dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	SUBQ R10, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_64_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R10, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_64_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ    56(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_51_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    48(SI), SI
+	MOVQ    168(SP), R10
+	XORQ    (R10), SI
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, SI
+	TESTQ   SI, SI
+	JNZ     dictb5_find_next_70_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    DI, R12
+	SHRQ    $0x18, R12
+	MOVBQZX R12, R12
+	CMPQ    R12, $0x08
+	JBE     dictb5_find_eq_71_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPQ    R12, 152(SP)
+	JA      dictb5_find_next_70_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    DI, R13
+	ANDL    $0x00ffffff, R13
+	MOVQ    book_base+128(FP), SI
+	ADDQ    SI, R13
+	XORQ    R14, R14
+	LEAQ    -8(R12), R15
+
+dictb5_find_eq_loop_72_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	CMPQ R14, R15
+	JAE  dictb5_find_eq_tail_73_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ (R10)(R14*1), SI
+	CMPQ SI, (R13)(R14*1)
+	JNE  dictb5_find_next_70_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	ADDQ $0x08, R14
+	JMP  dictb5_find_eq_loop_72_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_eq_tail_73_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ -8(R10)(R12*1), SI
+	CMPQ SI, -8(R13)(R12*1)
+	JNE  dictb5_find_next_70_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_eq_71_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), SI
+	CMPQ    SI, $0x03
+	JA      dictb5_find_unfused_74_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_74_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    $0x00000002, SI
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVL    $0x00000003, SI
+	JMP     dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+dictb5_find_unfused_74_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVL $0x00000002, SI
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_74_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits
+	INCL SI
+
+dictb5_find_unfused_74_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  SI
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  SI
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  SI
+
+dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	SUBQ SI, R12
+	CMPQ R12, 136(SP)
+	JLE  dictb5_find_next_70_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ R12, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ SI, R12
+	MOVQ R12, 128(SP)
+
+dictb5_find_next_70_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+dictb5_find_done_51_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ  128(SP), SI
+	TESTQ SI, SI
+	JZ    probe_lose_34_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	ADDQ  $0x01, 104(SP)
+	MOVQ  128(SP), SI
+	SHLQ  $0x03, SI
+	MOVQ  120(SP), DI
+	INCQ  DI
+	BSRQ  DI, DI
+	SUBQ  DI, SI
+	MOVQ  BX, DI
+	ADDQ  AX, DI
+	SUBQ  168(SP), DI
+	CMPQ  DI, $0x20
+	JBE   entry_short_35_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	ADDQ  $0x08, SI
+
+entry_short_35_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	SHLQ $0x03, DI
+	CMPQ SI, DI
+	JLE  probe_lose_34_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ 168(SP), BX
+	SUBQ AX, BX
+	JMP  entry_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+probe_lose_34_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ 168(SP), R10
+	SUBQ AX, R10
+	MOVQ tab+32(FP), SI
+	LEAQ 262144(SI), DI
+
+probe_closed_33_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	LEAQ 33(R10), CX
+	CMPQ BX, CX
+	JEQ  cut_36_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+cut_back_37_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	CMPQ BX, DX
+	JGE  indexed_38_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	LEAQ 1(R10), CX
+	LEAQ -2(BX), R12
+
+index_loop_39_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	CMPQ  CX, R12
+	JGE   indexed_38_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ  (AX)(CX*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x30, R13
+	MOVL  CX, (SI)(R13*4)
+	MOVL  1(AX)(CX*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x33, R13
+	LEAQ  1(CX), R14
+	MOVL  R14, (DI)(R13*4)
+	MOVQ  (AX)(R12*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x30, R13
+	MOVL  R12, (SI)(R13*4)
+	MOVL  1(AX)(R12*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x33, R13
+	LEAQ  1(R12), R14
+	MOVL  R14, (DI)(R13*4)
+	ADDQ  $0x02, CX
+	SUBQ  $0x02, R12
+	JMP   index_loop_39_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+indexed_38_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ R10, CX
+	SUBQ 8(SP), CX
+	CMPQ CX, $0x00000120
+	JA   exit3_0_40_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ 8(SP), SI
+	CMPQ SI, (SP)
+	JG   exit3_0_40_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ BX, SI
+	SUBQ R10, SI
+	CMPQ SI, $0x20
+	JBE  one_op_41_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPQ SI, $0x00000120
+	JA   split_42_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPQ R11, $0x20
+	JB   split_42_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+one_op_41_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ    $0x00000021, DI
+	CMPQ    CX, DI
+	CMOVQCS CX, DI
+	MOVQ    32(SP), R10
+	MOVB    DI, (R10)
+	XORL    DI, DI
+	TESTQ   CX, CX
+	SETNE   DI
+	ADDQ    DI, 32(SP)
+	MOVQ    8(SP), R10
+	ADDQ    AX, R10
+	MOVQ    56(SP), R12
+	MOVOU   (R10), X0
+	MOVOU   16(R10), X1
+	MOVOU   X0, (R12)
+	MOVOU   X1, 16(R12)
+	CMPQ    CX, $0x20
+	JA      lits_long_43_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+lits_done_44_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	ADDQ  CX, 56(SP)
+	LEAQ  1(DI)(DI*1), CX
+	CMPQ  SI, $0x20
+	JA    match_long_45_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	LEAQ  (CX)(SI*4), CX
+	XORL  DI, DI
+	CMPQ  R11, SI
+	SETCS DI
+	ORQ   DI, 72(SP)
+
+match_tok_46_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ st+0(FP), SI
+	MOVQ 24(SP), DI
+	MOVB CL, 105(SI)(DI*1)
+	INCQ DI
+	MOVQ DI, 24(SP)
+	MOVQ BX, 8(SP)
+	CMPQ DI, $0x00008000
+	JEQ  exit1_0_24_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPQ BX, DX
+	JGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ (AX)(BX*1), R10
+	MOVQ tab+32(FP), SI
+	LEAQ 262144(SI), DI
+	JMP  search_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+entry_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ  BX, R10
+	ADDQ  128(SP), BX
+	MOVQ  tab+32(FP), SI
+	LEAQ  262144(SI), DI
+	CMPQ  BX, DX
+	JGE   indexed_47_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	LEAQ  1(R10), R11
+	LEAQ  -2(BX), R12
+	MOVQ  (AX)(R11*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x30, R13
+	MOVL  R11, (SI)(R13*4)
+	MOVL  1(AX)(R11*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x33, R13
+	LEAQ  1(R11), R14
+	MOVL  R14, (DI)(R13*4)
+	MOVQ  (AX)(R12*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x30, R13
+	MOVL  R12, (SI)(R13*4)
+	MOVL  1(AX)(R12*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x33, R13
+	LEAQ  1(R12), R14
+	MOVL  R14, (DI)(R13*4)
+	INCQ  R11
+	DECQ  R12
+	LEAQ  1(R11)(R12*1), DI
+	SHRQ  $0x01, DI
+
+index_loop_48_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	CMPQ  DI, R12
+	JGE   indexed_47_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ  (AX)(R11*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x30, R13
+	MOVL  R11, (SI)(R13*4)
+	MOVQ  (AX)(DI*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x30, R13
+	MOVL  DI, (SI)(R13*4)
+	ADDQ  $0x02, R11
+	ADDQ  $0x02, DI
+	JMP   index_loop_48_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+indexed_47_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ    120(SP), SI
+	MOVQ    R10, DI
+	SUBQ    8(SP), DI
+	CMPQ    DI, $0x00000120
+	JA      exit4_0_49_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    8(SP), R11
+	CMPQ    R11, (SP)
+	JG      exit4_0_49_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    $0x00000021, R10
+	CMPQ    DI, R10
+	CMOVQCS DI, R10
+	MOVQ    32(SP), R11
+	MOVB    R10, (R11)
+	XORL    R10, R10
+	TESTQ   DI, DI
+	SETNE   R10
+	ADDQ    R10, 32(SP)
+	MOVQ    8(SP), R11
+	ADDQ    AX, R11
+	MOVQ    56(SP), R12
+	MOVOU   (R11), X0
+	MOVOU   16(R11), X1
+	MOVOU   X0, (R12)
+	MOVOU   X1, 16(R12)
+	CMPQ    DI, $0x20
+	JA      lits_long_50_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+lits_done_51_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	ADDQ DI, 56(SP)
+	LEAQ 1(SI), SI
+	BSRQ SI, CX
+	ADDQ R10, R10
+	LEAQ 136(R10)(CX*4), DI
+	MOVL $0x00000001, R10
+	SHLQ CL, R10
+	XORQ R10, SI
+	MOVQ 64(SP), R10
+	ADDQ CX, R10
+	MOVQ 64(SP), CX
+	SHLQ CL, SI
+	ORQ  80(SP), SI
+	MOVQ 48(SP), CX
+	MOVL SI, (CX)
+	MOVQ R10, CX
+	ANDQ $0x20, CX
+	SHRQ CL, SI
+	MOVQ SI, 80(SP)
+	SHRQ $0x03, CX
+	ADDQ CX, 48(SP)
+	ANDQ $0x1f, R10
+	MOVQ R10, 64(SP)
+	MOVQ st+0(FP), CX
+	MOVQ 24(SP), SI
+	MOVB DI, 105(CX)(SI*1)
+	INCQ SI
+	MOVQ SI, 24(SP)
+	MOVQ BX, 8(SP)
+	INCQ 112(SP)
+	CMPQ SI, $0x00008000
+	JEQ  exit1_0_24_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPQ BX, DX
+	JGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ (AX)(BX*1), R10
+	MOVQ tab+32(FP), SI
+	LEAQ 262144(SI), DI
+	JMP  search_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ st+0(FP), AX
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, ret+152(FP)
+	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+ext_tail_9_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ src_len+16(FP), R13
+
+ext_tail_loop_52_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	CMPQ    BX, R13
+	JGE     ext_end_8_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVBQZX (AX)(BX*1), R14
+	MOVBQZX (AX)(CX*1), R15
+	CMPQ    R14, R15
+	JNE     ext_end_8_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCQ    BX
+	INCQ    CX
+	JMP     ext_tail_loop_52_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+short_13_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ maxOff5+48(FP), R13
+	CMPQ BX, CX
+	JEQ  five_53_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ maxOff4+40(FP), R13
+
+five_53_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	CMPQ R12, R13
+	JBE  near_14_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	LEAQ 1(AX), CX
+	SUBQ 16(SP), CX
+	CMPQ CX, R12
+	JEQ  near_14_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	LEAQ 1(R11), BX
+	CMPQ BX, DX
+	JGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ (AX)(BX*1), R10
+	MOVQ tab+32(FP), SI
+	LEAQ 262144(SI), DI
+	JMP  search_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+cut_15_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	DECQ BX
+	JMP  cut_back_16_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+exit2_0_19_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ st+0(FP), AX
+	MOVQ R10, 295032(AX)
+	SUBQ R10, BX
+	MOVQ BX, 295040(AX)
+	MOVQ R12, 295048(AX)
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000002, ret+152(FP)
+	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+split_21_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ $0x00008000, CX
+	SUBQ 24(SP), CX
+	CMPQ R12, $0x20
+	JB   split_short_54_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	LEAQ (CX)(CX*8), CX
+
+split_short_54_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	SHLQ $0x05, CX
+	CMPQ DI, CX
+	JA   exit2_0_19_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	JMP  one_op_20_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+lits_long_22_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	LEAQ -33(SI), R13
+	MOVQ st+0(FP), R14
+	MOVQ 24(R14), R15
+	MOVB R13, 98409(R14)(R15*1)
+	INCQ R15
+	MOVQ R15, 24(R14)
+	LEAQ -32(SI), R13
+
+lits_loop_55_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	ADDQ  $0x20, R10
+	ADDQ  $0x20, R11
+	CMPQ  R13, $0x20
+	JBE   lits_last_56_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVOU (R10), X0
+	MOVOU 16(R10), X1
+	MOVOU X0, (R11)
+	MOVOU X1, 16(R11)
+	SUBQ  $0x20, R13
+	JMP   lits_loop_55_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+lits_last_56_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	LEAQ  -32(R10)(R13*1), R10
+	LEAQ  -32(R11)(R13*1), R11
+	MOVOU (R10), X0
+	MOVOU 16(R10), X1
+	MOVOU X0, (R11)
+	MOVOU X1, 16(R11)
+	JMP   lits_done_23_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+exit1_0_24_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ st+0(FP), AX
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000001, ret+152(FP)
+	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+match_long_25_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	CMPQ R12, $0x20
+	JB   match_short_58_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPQ DI, $0x00000120
+	JA   match_big_59_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+match_esc_57_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	LEAQ -33(DI), SI
+	MOVQ st+0(FP), DI
+	MOVQ 24(DI), R10
+	MOVB SI, 98409(DI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(DI)
+	ORQ  $0x00000084, CX
+	JMP  match_tok_26_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+match_big_59_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ $0x000000ff, SI
+	MOVQ st+0(FP), R10
+	MOVQ 24(R10), R11
+	MOVB SI, 98409(R10)(R11*1)
+	INCQ R11
+	MOVQ R11, 24(R10)
+	ORQ  $0x00000084, CX
+	MOVQ st+0(FP), SI
+	MOVQ 24(SP), R10
+	MOVB CL, 105(SI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ $0x00000001, CX
+	SUBQ $0x00000120, DI
+	CMPQ DI, $0x00000120
+	JA   match_big_59_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPQ DI, $0x20
+	JA   match_esc_57_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	JMP  match_rest_60_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+match_short_58_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	ORQ $0x01, 72(SP)
+
+match_short_loop_61_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	ORQ  $0x00000080, CX
+	MOVQ st+0(FP), SI
+	MOVQ 24(SP), R10
+	MOVB CL, 105(SI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ $0x00000001, CX
+	SUBQ $0x20, DI
+	CMPQ DI, $0x20
+	JA   match_short_loop_61_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+match_rest_60_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	LEAQ (CX)(DI*4), CX
+	JMP  match_tok_26_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+ext_tail_32_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ src_len+16(FP), R12
+
+ext_tail_loop_62_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	CMPQ    BX, R12
+	JGE     ext_end_31_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVBQZX (AX)(BX*1), R13
+	MOVBQZX (AX)(CX*1), R14
+	CMPQ    R13, R14
+	JNE     ext_end_31_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCQ    BX
+	INCQ    CX
+	JMP     ext_tail_loop_62_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+cut_36_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	DECQ BX
+	JMP  cut_back_37_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+exit3_0_40_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ st+0(FP), AX
+	MOVQ R10, 295032(AX)
+	SUBQ R10, BX
+	MOVQ BX, 295040(AX)
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000003, ret+152(FP)
+	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+split_42_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ $0x00008000, DI
+	SUBQ 24(SP), DI
+	CMPQ R11, $0x20
+	JB   split_short_63_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	LEAQ (DI)(DI*8), DI
+
+split_short_63_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	SHLQ $0x05, DI
+	CMPQ SI, DI
+	JA   exit3_0_40_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	JMP  one_op_41_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+lits_long_43_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	LEAQ -33(CX), R13
+	MOVQ st+0(FP), R14
+	MOVQ 24(R14), R15
+	MOVB R13, 98409(R14)(R15*1)
+	INCQ R15
+	MOVQ R15, 24(R14)
+	LEAQ -32(CX), R13
+
+lits_loop_64_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	ADDQ  $0x20, R10
+	ADDQ  $0x20, R12
+	CMPQ  R13, $0x20
+	JBE   lits_last_65_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVOU (R10), X0
+	MOVOU 16(R10), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	SUBQ  $0x20, R13
+	JMP   lits_loop_64_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+lits_last_65_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	LEAQ  -32(R10)(R13*1), R10
+	LEAQ  -32(R12)(R13*1), R12
+	MOVOU (R10), X0
+	MOVOU 16(R10), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	JMP   lits_done_44_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+match_long_45_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	CMPQ R11, $0x20
+	JB   match_short_67_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPQ SI, $0x00000120
+	JA   match_big_68_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+match_esc_66_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	LEAQ -33(SI), SI
+	MOVQ st+0(FP), DI
+	MOVQ 24(DI), R10
+	MOVB SI, 98409(DI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(DI)
+	ORQ  $0x00000084, CX
+	JMP  match_tok_46_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+match_big_68_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ $0x000000ff, DI
+	MOVQ st+0(FP), R10
+	MOVQ 24(R10), R11
+	MOVB DI, 98409(R10)(R11*1)
+	INCQ R11
+	MOVQ R11, 24(R10)
+	ORQ  $0x00000084, CX
+	MOVQ st+0(FP), DI
+	MOVQ 24(SP), R10
+	MOVB CL, 105(DI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ $0x00000001, CX
+	SUBQ $0x00000120, SI
+	CMPQ SI, $0x00000120
+	JA   match_big_68_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	CMPQ SI, $0x20
+	JA   match_esc_66_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	JMP  match_rest_69_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+match_short_67_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	ORQ $0x01, 72(SP)
+
+match_short_loop_70_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	ORQ  $0x00000080, CX
+	MOVQ st+0(FP), DI
+	MOVQ 24(SP), R10
+	MOVB CL, 105(DI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ $0x00000001, CX
+	SUBQ $0x20, SI
+	CMPQ SI, $0x20
+	JA   match_short_loop_70_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+match_rest_69_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	LEAQ (CX)(SI*4), CX
+	JMP  match_tok_46_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+exit4_0_49_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ st+0(FP), AX
+	MOVQ R10, 295032(AX)
+	SUBQ R10, BX
+	MOVQ BX, 295040(AX)
+	MOVQ SI, 295048(AX)
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000004, ret+152(FP)
+	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+lits_long_50_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	LEAQ -33(DI), R13
+	MOVQ st+0(FP), R14
+	MOVQ 24(R14), R15
+	MOVB R13, 98409(R14)(R15*1)
+	INCQ R15
+	MOVQ R15, 24(R14)
+	LEAQ -32(DI), R13
+
+lits_loop_71_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	ADDQ  $0x20, R11
+	ADDQ  $0x20, R12
+	CMPQ  R13, $0x20
+	JBE   lits_last_72_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVOU (R11), X0
+	MOVOU 16(R11), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	SUBQ  $0x20, R13
+	JMP   lits_loop_71_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+lits_last_72_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	LEAQ  -32(R11)(R13*1), R11
+	LEAQ  -32(R12)(R13*1), R12
+	MOVOU (R11), X0
+	MOVOU 16(R11), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	JMP   lits_done_51_encodeBetterBlockSIMDDictBPhrasesAsm64K
+
+return_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ st+0(FP), AX
+	MOVQ 24(SP), CX
+	MOVQ CX, (AX)
+	MOVQ 32(SP), CX
+	SUBQ AX, CX
+	SUBQ $0x00008069, CX
+	MOVQ CX, 8(AX)
+	MOVQ 40(SP), CX
+	SUBQ AX, CX
+	SUBQ $0x00010069, CX
+	MOVQ CX, 16(AX)
+	MOVQ 48(SP), CX
+	SUBQ AX, CX
+	SUBQ $0x00028069, CX
+	MOVQ CX, 32(AX)
+	MOVQ 80(SP), CX
+	MOVQ CX, 56(AX)
+	MOVQ 64(SP), CX
+	MOVQ CX, 48(AX)
+	MOVQ 8(SP), CX
+	MOVQ CX, 64(AX)
+	MOVQ 96(SP), CX
+	MOVQ CX, 295056(AX)
+	MOVQ 104(SP), CX
+	MOVQ CX, 295064(AX)
+	MOVQ 112(SP), CX
+	MOVQ CX, 295072(AX)
+	MOVQ src_base+8(FP), CX
+	INCQ CX
+	SUBQ 16(SP), CX
+	MOVQ CX, 72(AX)
+	MOVQ 56(SP), CX
+	SUBQ 80(AX), CX
+	MOVQ CX, 40(AX)
+	MOVQ 72(SP), CX
+	MOVB CL, 104(AX)
+	RET
+
+// func encodeBetterBlockSIMDDictBPhrasesAsm16K(st *simdStreams, src []byte, tab *[36864]uint32, maxOff4 int, maxOff5 int, dt []uint32, dts []uint32, pb []uint64, book []byte) int
+// Requires: BMI, CMOV, SSE2
+TEXT ·encodeBetterBlockSIMDDictBPhrasesAsm16K(SB), $184-160
+	XORL    AX, AX
+	MOVL    AX, 88(SP)
+	MOVL    AX, 96(SP)
+	MOVL    AX, 104(SP)
+	MOVL    AX, 112(SP)
+	MOVL    AX, 120(SP)
+	MOVL    AX, 128(SP)
+	MOVL    AX, 136(SP)
+	MOVL    AX, 144(SP)
+	MOVL    AX, 152(SP)
+	MOVL    AX, 160(SP)
+	MOVL    AX, 168(SP)
+	MOVQ    st+0(FP), CX
+	MOVQ    src_base+8(FP), AX
+	MOVQ    (CX), DX
+	MOVQ    DX, 24(SP)
+	MOVQ    8(CX), DX
+	LEAQ    32873(CX)(DX*1), DX
+	MOVQ    DX, 32(SP)
+	MOVQ    16(CX), DX
+	LEAQ    65641(CX)(DX*1), DX
+	MOVQ    DX, 40(SP)
+	MOVQ    32(CX), DX
+	LEAQ    163945(CX)(DX*1), DX
+	MOVQ    DX, 48(SP)
+	MOVQ    56(CX), DX
+	MOVQ    DX, 80(SP)
+	MOVQ    48(CX), DX
+	MOVQ    DX, 64(SP)
+	MOVQ    64(CX), DX
+	MOVQ    DX, 8(SP)
+	MOVQ    295056(CX), DX
+	MOVQ    DX, 96(SP)
+	MOVQ    295064(CX), DX
+	MOVQ    DX, 104(SP)
+	MOVQ    295072(CX), DX
+	MOVQ    DX, 112(SP)
+	LEAQ    1(AX), DX
+	SUBQ    72(CX), DX
+	MOVQ    DX, 16(SP)
+	MOVQ    40(CX), DX
+	ADDQ    80(CX), DX
+	MOVQ    DX, 56(SP)
+	MOVBQZX 104(CX), DX
+	MOVQ    DX, 72(SP)
+	MOVQ    src_len+16(FP), BX
+	LEAQ    -8(BX), DX
+	LEAQ    -32(BX), BX
+	MOVQ    BX, (SP)
+	MOVQ    64(CX), BX
+	MOVQ    pb_len+112(FP), CX
+	BSRQ    CX, CX
+	MOVQ    $0x00000043, SI
+	SUBQ    CX, SI
+	MOVQ    SI, 88(SP)
+	MOVQ    dt_len+64(FP), CX
+	BSRQ    CX, CX
+	MOVQ    $0x00000040, SI
+	SUBQ    CX, SI
+	MOVQ    SI, 176(SP)
+	MOVQ    tab+32(FP), SI
+	LEAQ    131072(SI), DI
+	MOVQ    $0x00cf1bbcdcbfa563, R8
+	MOVQ    $0x9e3779b1, R9
+	MOVQ    $0x00000001, CX
+	CMPQ    BX, CX
+	CMOVQLT CX, BX
+	CMPQ    BX, DX
+	JGE     exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    (AX)(BX*1), R10
+	PCALIGN $0x40
+
+search_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ    BX, R11
+	SUBQ    8(SP), R11
+	SHRQ    $0x07, R11
+	MOVQ    $0x00000063, CX
+	CMPQ    R11, CX
+	CMOVQGT CX, R11
+	LEAQ    1(BX)(R11*1), R11
+	CMPQ    R11, DX
+	JG      exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    R10, R13
+	SHLQ    $0x08, R13
+	IMULQ   R8, R13
+	SHRQ    $0x31, R13
+	MOVQ    R10, R14
+	SHLQ    $0x20, R14
+	IMULQ   R9, R14
+	SHRQ    $0x34, R14
+	MOVL    (SI)(R13*4), CX
+	MOVL    (DI)(R14*4), R12
+	MOVL    BX, (SI)(R13*4)
+	MOVL    BX, (DI)(R14*4)
+	MOVQ    (AX)(CX*1), R14
+	CMPQ    R14, R10
+	JEQ     match_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    R10, R13
+	SHRQ    $0x08, R13
+	MOVQ    16(SP), R15
+	CMPL    (R15)(BX*1), R13
+	JEQ     repeat_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPL    R14, R10
+	JEQ     match_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    R10, R14
+	MOVQ    $0xcf1bbcdcb7a56463, CX
+	IMULQ   CX, R14
+	MOVQ    176(SP), CX
+	SHRQ    CL, R14
+	MOVQ    dt_base+56(FP), CX
+	MOVL    (CX)(R14*4), CX
+	CMPL    (AX)(CX*1), R10
+	JEQ     match_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPL    (AX)(R12*1), R10
+	JEQ     short_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    R10, R12
+	SHLQ    $0x20, R12
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, R12
+	MOVQ    176(SP), CX
+	SHRQ    CL, R12
+	MOVQ    dts_base+80(FP), CX
+	MOVL    (CX)(R12*4), CX
+	CMPL    (AX)(CX*1), R10
+	JEQ     match_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    96(SP), CX
+	SHRQ    $0x07, CX
+	CMPQ    104(SP), CX
+	JB      probe_closed_2_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    BX, CX
+	SUBQ    8(SP), CX
+	ADDQ    $0x01, 96(SP)
+	LEAQ    (AX)(BX*1), SI
+	MOVQ    SI, 168(SP)
+	MOVQ    src_len+16(FP), SI
+	SUBQ    BX, SI
+	MOVQ    SI, 152(SP)
+	MOVQ    CX, 160(SP)
+	XORQ    CX, CX
+	MOVQ    CX, 128(SP)
+	MOVQ    CX, 136(SP)
+	MOVQ    168(SP), SI
+	MOVQ    (SI), SI
+	SHLQ    $0x20, SI
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, SI
+	MOVQ    88(SP), CX
+	SHRQ    CL, SI
+	SHLQ    $0x06, SI
+	MOVQ    pb_base+104(FP), BX
+	ADDQ    SI, BX
+	MOVQ    8(BX), SI
+	TESTQ   SI, SI
+	JZ      dictb5_find_done_1_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    (BX), DI
+	MOVQ    168(SP), R10
+	XORQ    (R10), DI
+	MOVQ    SI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, DI
+	TESTQ   DI, DI
+	JNZ     dictb5_find_next_2_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    SI, R12
+	SHRQ    $0x18, R12
+	MOVBQZX R12, R12
+	CMPQ    R12, $0x08
+	JBE     dictb5_find_eq_3_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPQ    R12, 152(SP)
+	JA      dictb5_find_next_2_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    SI, R13
+	ANDL    $0x00ffffff, R13
+	MOVQ    book_base+128(FP), DI
+	ADDQ    DI, R13
+	XORQ    R14, R14
+	LEAQ    -8(R12), R15
+
+dictb5_find_eq_loop_4_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	CMPQ R14, R15
+	JAE  dictb5_find_eq_tail_5_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ (R10)(R14*1), DI
+	CMPQ DI, (R13)(R14*1)
+	JNE  dictb5_find_next_2_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	ADDQ $0x08, R14
+	JMP  dictb5_find_eq_loop_4_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_eq_tail_5_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ -8(R10)(R12*1), DI
+	CMPQ DI, -8(R13)(R12*1)
+	JNE  dictb5_find_next_2_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_eq_3_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	SHRQ    $0x20, SI
+	MOVWQZX SI, SI
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), DI
+	CMPQ    DI, $0x03
+	JA      dictb5_find_unfused_6_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPL    SI, $0x00004000
+	JAE     dictb5_find_unfused_6_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    $0x00000002, DI
+	CMPL    SI, $0x40
+	JB      dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    $0x00000003, DI
+	JMP     dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_unfused_6_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVL $0x00000002, DI
+	CMPL SI, $0x00000100
+	JB   dictb5_find_unfused_6_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits
+	INCL DI
+
+dictb5_find_unfused_6_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  DI
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  DI
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  DI
+
+dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	SUBQ DI, R12
+	CMPQ R12, 136(SP)
+	JLE  dictb5_find_next_2_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ R12, 136(SP)
+	MOVQ SI, 120(SP)
+	ADDQ DI, R12
+	MOVQ R12, 128(SP)
+
+dictb5_find_next_2_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ    24(BX), SI
+	TESTQ   SI, SI
+	JZ      dictb5_find_done_1_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    16(BX), DI
+	MOVQ    168(SP), R10
+	XORQ    (R10), DI
+	MOVQ    SI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, DI
+	TESTQ   DI, DI
+	JNZ     dictb5_find_next_8_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    SI, R12
+	SHRQ    $0x18, R12
+	MOVBQZX R12, R12
+	CMPQ    R12, $0x08
+	JBE     dictb5_find_eq_9_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPQ    R12, 152(SP)
+	JA      dictb5_find_next_8_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    SI, R13
+	ANDL    $0x00ffffff, R13
+	MOVQ    book_base+128(FP), DI
+	ADDQ    DI, R13
+	XORQ    R14, R14
+	LEAQ    -8(R12), R15
+
+dictb5_find_eq_loop_10_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	CMPQ R14, R15
+	JAE  dictb5_find_eq_tail_11_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ (R10)(R14*1), DI
+	CMPQ DI, (R13)(R14*1)
+	JNE  dictb5_find_next_8_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	ADDQ $0x08, R14
+	JMP  dictb5_find_eq_loop_10_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_eq_tail_11_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ -8(R10)(R12*1), DI
+	CMPQ DI, -8(R13)(R12*1)
+	JNE  dictb5_find_next_8_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_eq_9_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	SHRQ    $0x20, SI
+	MOVWQZX SI, SI
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), DI
+	CMPQ    DI, $0x03
+	JA      dictb5_find_unfused_12_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPL    SI, $0x00004000
+	JAE     dictb5_find_unfused_12_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    $0x00000002, DI
+	CMPL    SI, $0x40
+	JB      dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    $0x00000003, DI
+	JMP     dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_unfused_12_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVL $0x00000002, DI
+	CMPL SI, $0x00000100
+	JB   dictb5_find_unfused_12_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits
+	INCL DI
+
+dictb5_find_unfused_12_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  DI
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  DI
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  DI
+
+dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	SUBQ DI, R12
+	CMPQ R12, 136(SP)
+	JLE  dictb5_find_next_8_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ R12, 136(SP)
+	MOVQ SI, 120(SP)
+	ADDQ DI, R12
+	MOVQ R12, 128(SP)
+
+dictb5_find_next_8_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ    40(BX), SI
+	TESTQ   SI, SI
+	JZ      dictb5_find_done_1_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    32(BX), DI
+	MOVQ    168(SP), R10
+	XORQ    (R10), DI
+	MOVQ    SI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, DI
+	TESTQ   DI, DI
+	JNZ     dictb5_find_next_14_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    SI, R12
+	SHRQ    $0x18, R12
+	MOVBQZX R12, R12
+	CMPQ    R12, $0x08
+	JBE     dictb5_find_eq_15_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPQ    R12, 152(SP)
+	JA      dictb5_find_next_14_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    SI, R13
+	ANDL    $0x00ffffff, R13
+	MOVQ    book_base+128(FP), DI
+	ADDQ    DI, R13
+	XORQ    R14, R14
+	LEAQ    -8(R12), R15
+
+dictb5_find_eq_loop_16_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	CMPQ R14, R15
+	JAE  dictb5_find_eq_tail_17_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ (R10)(R14*1), DI
+	CMPQ DI, (R13)(R14*1)
+	JNE  dictb5_find_next_14_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	ADDQ $0x08, R14
+	JMP  dictb5_find_eq_loop_16_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_eq_tail_17_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ -8(R10)(R12*1), DI
+	CMPQ DI, -8(R13)(R12*1)
+	JNE  dictb5_find_next_14_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_eq_15_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	SHRQ    $0x20, SI
+	MOVWQZX SI, SI
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), DI
+	CMPQ    DI, $0x03
+	JA      dictb5_find_unfused_18_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPL    SI, $0x00004000
+	JAE     dictb5_find_unfused_18_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    $0x00000002, DI
+	CMPL    SI, $0x40
+	JB      dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    $0x00000003, DI
+	JMP     dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_unfused_18_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVL $0x00000002, DI
+	CMPL SI, $0x00000100
+	JB   dictb5_find_unfused_18_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits
+	INCL DI
+
+dictb5_find_unfused_18_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  DI
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  DI
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  DI
+
+dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	SUBQ DI, R12
+	CMPQ R12, 136(SP)
+	JLE  dictb5_find_next_14_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ R12, 136(SP)
+	MOVQ SI, 120(SP)
+	ADDQ DI, R12
+	MOVQ R12, 128(SP)
+
+dictb5_find_next_14_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ    56(BX), SI
+	TESTQ   SI, SI
+	JZ      dictb5_find_done_1_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    48(BX), BX
+	MOVQ    168(SP), DI
+	XORQ    (DI), BX
+	MOVQ    SI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, BX
+	TESTQ   BX, BX
+	JNZ     dictb5_find_next_20_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    SI, R10
+	SHRQ    $0x18, R10
+	MOVBQZX R10, R10
+	CMPQ    R10, $0x08
+	JBE     dictb5_find_eq_21_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPQ    R10, 152(SP)
+	JA      dictb5_find_next_20_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    SI, R12
+	ANDL    $0x00ffffff, R12
+	MOVQ    book_base+128(FP), BX
+	ADDQ    BX, R12
+	XORQ    R13, R13
+	LEAQ    -8(R10), R14
+
+dictb5_find_eq_loop_22_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	CMPQ R13, R14
+	JAE  dictb5_find_eq_tail_23_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ (DI)(R13*1), BX
+	CMPQ BX, (R12)(R13*1)
+	JNE  dictb5_find_next_20_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	ADDQ $0x08, R13
+	JMP  dictb5_find_eq_loop_22_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_eq_tail_23_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ -8(DI)(R10*1), BX
+	CMPQ BX, -8(R12)(R10*1)
+	JNE  dictb5_find_next_20_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_eq_21_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	SHRQ    $0x20, SI
+	MOVWQZX SI, SI
+	MOVQ    160(SP), DI
+	LEAQ    -1(DI), BX
+	CMPQ    BX, $0x03
+	JA      dictb5_find_unfused_24_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPL    SI, $0x00004000
+	JAE     dictb5_find_unfused_24_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    $0x00000002, BX
+	CMPL    SI, $0x40
+	JB      dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    $0x00000003, BX
+	JMP     dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_unfused_24_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVL $0x00000002, BX
+	CMPL SI, $0x00000100
+	JB   dictb5_find_unfused_24_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits
+	INCL BX
+
+dictb5_find_unfused_24_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits:
+	TESTQ DI, DI
+	JZ    dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  BX
+	CMPQ  DI, $0x1d
+	JBE   dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  BX
+	CMPQ  DI, $0x0000011d
+	JBE   dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  BX
+
+dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	SUBQ BX, R10
+	CMPQ R10, 136(SP)
+	JLE  dictb5_find_next_20_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ R10, 136(SP)
+	MOVQ SI, 120(SP)
+	ADDQ BX, R10
+	MOVQ R10, 128(SP)
+
+dictb5_find_next_20_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+dictb5_find_done_1_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ  128(SP), BX
+	TESTQ BX, BX
+	JZ    probe_lose_3_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	ADDQ  $0x01, 104(SP)
+	MOVQ  168(SP), BX
+	SUBQ  AX, BX
+	JMP   entry_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+probe_lose_3_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ 168(SP), BX
+	SUBQ AX, BX
+	MOVQ tab+32(FP), SI
+	LEAQ 131072(SI), DI
+
+probe_closed_2_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ (AX)(R11*1), R10
+	MOVQ R11, BX
+	JMP  search_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+short_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ  R13, R10
+	SHLQ  $0x08, R10
+	IMULQ R8, R10
+	SHRQ  $0x31, R10
+	MOVL  (SI)(R10*4), CX
+	LEAQ  1(BX), R14
+	MOVL  R14, (SI)(R10*4)
+	CMPL  (AX)(CX*1), R13
+	JNE   short_only_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ  R14, BX
+	JMP   match_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+short_only_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ R12, CX
+
+match_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ 8(SP), R10
+
+match_back_4_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	TESTQ   CX, CX
+	JLE     match_back_end_5_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPQ    BX, R10
+	JLE     match_back_end_5_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVBQZX -1(AX)(CX*1), R12
+	MOVBQZX -1(AX)(BX*1), R13
+	CMPQ    R12, R13
+	JNE     match_back_end_5_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	DECQ    CX
+	DECQ    BX
+	JMP     match_back_4_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+match_back_end_5_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ BX, R10
+	MOVQ BX, R12
+	SUBQ CX, R12
+	ADDQ $0x04, BX
+	ADDQ $0x04, CX
+	JMP  ext_check_7_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	PCALIGN $0x20
+
+ext_loop_6_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	ADDQ $0x08, BX
+	ADDQ $0x08, CX
+
+ext_check_7_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	CMPQ   BX, DX
+	JG     ext_tail_9_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ   (AX)(BX*1), R13
+	SUBQ   (AX)(CX*1), R13
+	JZ     ext_loop_6_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	TZCNTQ R13, R13
+	SHRQ   $0x03, R13
+	ADDQ   R13, BX
+
+ext_end_8_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ    96(SP), CX
+	SHRQ    $0x07, CX
+	CMPQ    104(SP), CX
+	JB      probe_closed_10_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    R12, 144(SP)
+	MOVQ    R10, CX
+	SUBQ    8(SP), CX
+	ADDQ    $0x01, 96(SP)
+	LEAQ    (AX)(R10*1), SI
+	MOVQ    SI, 168(SP)
+	MOVQ    src_len+16(FP), SI
+	SUBQ    R10, SI
+	MOVQ    SI, 152(SP)
+	MOVQ    CX, 160(SP)
+	XORQ    CX, CX
+	MOVQ    CX, 128(SP)
+	MOVQ    CX, 136(SP)
+	MOVQ    168(SP), DI
+	MOVQ    (DI), DI
+	SHLQ    $0x20, DI
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, DI
+	MOVQ    88(SP), CX
+	SHRQ    CL, DI
+	SHLQ    $0x06, DI
+	MOVQ    pb_base+104(FP), SI
+	ADDQ    DI, SI
+	MOVQ    8(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_26_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    (SI), R10
+	MOVQ    168(SP), R12
+	XORQ    (R12), R10
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R10
+	TESTQ   R10, R10
+	JNZ     dictb5_find_next_27_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_28_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_27_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+128(FP), R10
+	ADDQ    R10, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_29_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_30_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ (R12)(R15*1), R10
+	CMPQ R10, (R14)(R15*1)
+	JNE  dictb5_find_next_27_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_29_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_eq_tail_30_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ -8(R12)(R13*1), R10
+	CMPQ R10, -8(R14)(R13*1)
+	JNE  dictb5_find_next_27_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_eq_28_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R10
+	CMPQ    R10, $0x03
+	JA      dictb5_find_unfused_31_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_31_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    $0x00000002, R10
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    $0x00000003, R10
+	JMP     dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_unfused_31_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVL $0x00000002, R10
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_31_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits
+	INCL R10
+
+dictb5_find_unfused_31_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  R10
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  R10
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  R10
+
+dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	SUBQ R10, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_27_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R10, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_27_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ    24(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_26_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    16(SI), R10
+	MOVQ    168(SP), R12
+	XORQ    (R12), R10
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R10
+	TESTQ   R10, R10
+	JNZ     dictb5_find_next_33_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_34_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_33_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+128(FP), R10
+	ADDQ    R10, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_35_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_36_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ (R12)(R15*1), R10
+	CMPQ R10, (R14)(R15*1)
+	JNE  dictb5_find_next_33_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_35_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_eq_tail_36_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ -8(R12)(R13*1), R10
+	CMPQ R10, -8(R14)(R13*1)
+	JNE  dictb5_find_next_33_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_eq_34_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R10
+	CMPQ    R10, $0x03
+	JA      dictb5_find_unfused_37_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_37_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    $0x00000002, R10
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    $0x00000003, R10
+	JMP     dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_unfused_37_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVL $0x00000002, R10
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_37_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits
+	INCL R10
+
+dictb5_find_unfused_37_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  R10
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  R10
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  R10
+
+dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	SUBQ R10, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_33_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R10, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_33_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ    40(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_26_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    32(SI), R10
+	MOVQ    168(SP), R12
+	XORQ    (R12), R10
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R10
+	TESTQ   R10, R10
+	JNZ     dictb5_find_next_39_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_40_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_39_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+128(FP), R10
+	ADDQ    R10, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_41_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_42_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ (R12)(R15*1), R10
+	CMPQ R10, (R14)(R15*1)
+	JNE  dictb5_find_next_39_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_41_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_eq_tail_42_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ -8(R12)(R13*1), R10
+	CMPQ R10, -8(R14)(R13*1)
+	JNE  dictb5_find_next_39_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_eq_40_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R10
+	CMPQ    R10, $0x03
+	JA      dictb5_find_unfused_43_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_43_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    $0x00000002, R10
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    $0x00000003, R10
+	JMP     dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_unfused_43_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVL $0x00000002, R10
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_43_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits
+	INCL R10
+
+dictb5_find_unfused_43_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  R10
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  R10
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  R10
+
+dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	SUBQ R10, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_39_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R10, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_39_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ    56(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_26_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    48(SI), SI
+	MOVQ    168(SP), R10
+	XORQ    (R10), SI
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, SI
+	TESTQ   SI, SI
+	JNZ     dictb5_find_next_45_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    DI, R12
+	SHRQ    $0x18, R12
+	MOVBQZX R12, R12
+	CMPQ    R12, $0x08
+	JBE     dictb5_find_eq_46_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPQ    R12, 152(SP)
+	JA      dictb5_find_next_45_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    DI, R13
+	ANDL    $0x00ffffff, R13
+	MOVQ    book_base+128(FP), SI
+	ADDQ    SI, R13
+	XORQ    R14, R14
+	LEAQ    -8(R12), R15
+
+dictb5_find_eq_loop_47_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	CMPQ R14, R15
+	JAE  dictb5_find_eq_tail_48_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ (R10)(R14*1), SI
+	CMPQ SI, (R13)(R14*1)
+	JNE  dictb5_find_next_45_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	ADDQ $0x08, R14
+	JMP  dictb5_find_eq_loop_47_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_eq_tail_48_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ -8(R10)(R12*1), SI
+	CMPQ SI, -8(R13)(R12*1)
+	JNE  dictb5_find_next_45_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_eq_46_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), SI
+	CMPQ    SI, $0x03
+	JA      dictb5_find_unfused_49_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_49_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    $0x00000002, SI
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    $0x00000003, SI
+	JMP     dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_unfused_49_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVL $0x00000002, SI
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_49_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits
+	INCL SI
+
+dictb5_find_unfused_49_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  SI
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  SI
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  SI
+
+dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	SUBQ SI, R12
+	CMPQ R12, 136(SP)
+	JLE  dictb5_find_next_45_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ R12, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ SI, R12
+	MOVQ R12, 128(SP)
+
+dictb5_find_next_45_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+dictb5_find_done_26_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ  128(SP), SI
+	TESTQ SI, SI
+	JZ    probe_lose_11_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	ADDQ  $0x01, 104(SP)
+	MOVQ  128(SP), SI
+	SHLQ  $0x03, SI
+	MOVQ  120(SP), DI
+	INCQ  DI
+	BSRQ  DI, DI
+	SUBQ  DI, SI
+	MOVQ  144(SP), DI
+	ORQ   $0x08, DI
+	BSRQ  DI, DI
+	LEAQ  4(SI)(DI*1), SI
+	MOVQ  BX, DI
+	ADDQ  AX, DI
+	SUBQ  168(SP), DI
+	CMPQ  DI, $0x20
+	JBE   entry_short_12_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	ADDQ  $0x08, SI
+
+entry_short_12_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	SHLQ $0x03, DI
+	CMPQ SI, DI
+	JLE  probe_lose_11_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ 168(SP), BX
+	SUBQ AX, BX
+	JMP  entry_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+probe_lose_11_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ 168(SP), R10
+	SUBQ AX, R10
+	MOVQ tab+32(FP), SI
+	LEAQ 131072(SI), DI
+	MOVQ 144(SP), R12
+
+probe_closed_10_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	LEAQ 5(R10), CX
+	CMPQ BX, CX
+	JBE  short_13_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+near_14_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	LEAQ 33(R10), CX
+	CMPQ BX, CX
+	JEQ  cut_15_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+cut_back_16_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	CMPQ  BX, DX
+	JGE   indexed_17_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	LEAQ  1(R10), CX
+	LEAQ  -2(BX), R11
+	MOVQ  (AX)(CX*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x31, R13
+	MOVL  CX, (SI)(R13*4)
+	MOVL  1(AX)(CX*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x34, R13
+	LEAQ  1(CX), R14
+	MOVL  R14, (DI)(R13*4)
+	MOVQ  (AX)(R11*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x31, R13
+	MOVL  R11, (SI)(R13*4)
+	MOVL  1(AX)(R11*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x34, R13
+	LEAQ  1(R11), R14
+	MOVL  R14, (DI)(R13*4)
+	INCQ  CX
+	DECQ  R11
+	LEAQ  1(CX)(R11*1), DI
+	SHRQ  $0x01, DI
+
+index_loop_18_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	CMPQ  DI, R11
+	JGE   indexed_17_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ  (AX)(CX*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x31, R13
+	MOVL  CX, (SI)(R13*4)
+	MOVQ  (AX)(DI*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x31, R13
+	MOVL  DI, (SI)(R13*4)
+	ADDQ  $0x02, CX
+	ADDQ  $0x02, DI
+	JMP   index_loop_18_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+indexed_17_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ R10, SI
+	SUBQ 8(SP), SI
+	CMPQ SI, $0x00000120
+	JA   exit2_0_19_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ 8(SP), CX
+	CMPQ CX, (SP)
+	JG   exit2_0_19_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ BX, DI
+	SUBQ R10, DI
+	CMPQ DI, $0x20
+	JBE  one_op_20_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPQ DI, $0x00000120
+	JA   split_21_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPQ R12, $0x20
+	JB   split_21_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+one_op_20_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ    R12, CX
+	SHRQ    $0x03, CX
+	ORQ     $0x01, CX
+	BSRQ    CX, CX
+	MOVQ    R12, R10
+	SHRQ    CL, R10
+	LEAQ    (R10)(CX*8), R11
+	MOVQ    40(SP), R13
+	MOVB    R11, (R13)
+	INCQ    40(SP)
+	SHLQ    CL, R10
+	MOVQ    R12, R11
+	SUBQ    R10, R11
+	MOVQ    64(SP), R10
+	ADDQ    CX, R10
+	MOVQ    64(SP), CX
+	SHLQ    CL, R11
+	ORQ     80(SP), R11
+	MOVQ    48(SP), CX
+	MOVL    R11, (CX)
+	MOVQ    R10, CX
+	ANDQ    $0x20, CX
+	SHRQ    CL, R11
+	MOVQ    R11, 80(SP)
+	SHRQ    $0x03, CX
+	ADDQ    CX, 48(SP)
+	ANDQ    $0x1f, R10
+	MOVQ    R10, 64(SP)
+	MOVQ    $0x00000021, CX
+	CMPQ    SI, CX
+	CMOVQCS SI, CX
+	MOVQ    32(SP), R10
+	MOVB    CL, (R10)
+	XORL    CX, CX
+	TESTQ   SI, SI
+	SETNE   CL
+	ADDQ    CX, 32(SP)
+	MOVQ    8(SP), R10
+	ADDQ    AX, R10
+	MOVQ    56(SP), R11
+	MOVOU   (R10), X0
+	MOVOU   16(R10), X1
+	MOVOU   X0, (R11)
+	MOVOU   X1, 16(R11)
+	CMPQ    SI, $0x20
+	JA      lits_long_22_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+lits_done_23_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	ADDQ  SI, 56(SP)
+	ADDQ  CX, CX
+	LEAQ  1(AX), SI
+	SUBQ  R12, SI
+	MOVQ  SI, 16(SP)
+	CMPQ  DI, $0x20
+	JA    match_long_25_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	LEAQ  (CX)(DI*4), CX
+	XORL  SI, SI
+	CMPQ  R12, DI
+	SETCS SI
+	ORQ   SI, 72(SP)
+
+match_tok_26_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ st+0(FP), SI
+	MOVQ 24(SP), DI
+	MOVB CL, 105(SI)(DI*1)
+	INCQ DI
+	MOVQ DI, 24(SP)
+	MOVQ BX, 8(SP)
+	CMPQ DI, $0x00008000
+	JEQ  exit1_0_24_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPQ BX, DX
+	JGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ (AX)(BX*1), R10
+	MOVQ tab+32(FP), SI
+	LEAQ 131072(SI), DI
+	JMP  search_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+repeat_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	LEAQ 1(BX), R10
+	LEAQ 1(AX), R11
+	SUBQ 16(SP), R11
+	MOVQ 8(SP), CX
+	MOVQ R10, R12
+	SUBQ R11, R12
+
+rep_back_27_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	CMPQ    R10, CX
+	JLE     rep_back_end_28_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	TESTQ   R12, R12
+	JLE     rep_back_end_28_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVBQZX -1(AX)(R12*1), R13
+	MOVBQZX -1(AX)(R10*1), R14
+	CMPQ    R13, R14
+	JNE     rep_back_end_28_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	DECQ    R12
+	DECQ    R10
+	JMP     rep_back_27_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+rep_back_end_28_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	ADDQ $0x05, BX
+	MOVQ BX, CX
+	SUBQ R11, CX
+	JMP  ext_check_30_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	PCALIGN $0x20
+
+ext_loop_29_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	ADDQ $0x08, BX
+	ADDQ $0x08, CX
+
+ext_check_30_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	CMPQ   BX, DX
+	JG     ext_tail_32_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ   (AX)(BX*1), R12
+	SUBQ   (AX)(CX*1), R12
+	JZ     ext_loop_29_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	TZCNTQ R12, R12
+	SHRQ   $0x03, R12
+	ADDQ   R12, BX
+
+ext_end_31_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ    96(SP), CX
+	SHRQ    $0x07, CX
+	CMPQ    104(SP), CX
+	JB      probe_closed_33_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    R10, CX
+	SUBQ    8(SP), CX
+	ADDQ    $0x01, 96(SP)
+	LEAQ    (AX)(R10*1), SI
+	MOVQ    SI, 168(SP)
+	MOVQ    src_len+16(FP), SI
+	SUBQ    R10, SI
+	MOVQ    SI, 152(SP)
+	MOVQ    CX, 160(SP)
+	XORQ    CX, CX
+	MOVQ    CX, 128(SP)
+	MOVQ    CX, 136(SP)
+	MOVQ    168(SP), DI
+	MOVQ    (DI), DI
+	SHLQ    $0x20, DI
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, DI
+	MOVQ    88(SP), CX
+	SHRQ    CL, DI
+	SHLQ    $0x06, DI
+	MOVQ    pb_base+104(FP), SI
+	ADDQ    DI, SI
+	MOVQ    8(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_51_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    (SI), R10
+	MOVQ    168(SP), R12
+	XORQ    (R12), R10
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R10
+	TESTQ   R10, R10
+	JNZ     dictb5_find_next_52_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_53_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_52_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+128(FP), R10
+	ADDQ    R10, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_54_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_55_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ (R12)(R15*1), R10
+	CMPQ R10, (R14)(R15*1)
+	JNE  dictb5_find_next_52_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_54_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_eq_tail_55_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ -8(R12)(R13*1), R10
+	CMPQ R10, -8(R14)(R13*1)
+	JNE  dictb5_find_next_52_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_eq_53_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R10
+	CMPQ    R10, $0x03
+	JA      dictb5_find_unfused_56_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_56_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    $0x00000002, R10
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    $0x00000003, R10
+	JMP     dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_unfused_56_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVL $0x00000002, R10
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_56_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits
+	INCL R10
+
+dictb5_find_unfused_56_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  R10
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  R10
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  R10
+
+dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	SUBQ R10, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_52_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R10, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_52_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ    24(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_51_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    16(SI), R10
+	MOVQ    168(SP), R12
+	XORQ    (R12), R10
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R10
+	TESTQ   R10, R10
+	JNZ     dictb5_find_next_58_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_59_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_58_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+128(FP), R10
+	ADDQ    R10, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_60_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_61_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ (R12)(R15*1), R10
+	CMPQ R10, (R14)(R15*1)
+	JNE  dictb5_find_next_58_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_60_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_eq_tail_61_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ -8(R12)(R13*1), R10
+	CMPQ R10, -8(R14)(R13*1)
+	JNE  dictb5_find_next_58_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_eq_59_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R10
+	CMPQ    R10, $0x03
+	JA      dictb5_find_unfused_62_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_62_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    $0x00000002, R10
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    $0x00000003, R10
+	JMP     dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_unfused_62_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVL $0x00000002, R10
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_62_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits
+	INCL R10
+
+dictb5_find_unfused_62_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  R10
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  R10
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  R10
+
+dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	SUBQ R10, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_58_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R10, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_58_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ    40(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_51_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    32(SI), R10
+	MOVQ    168(SP), R12
+	XORQ    (R12), R10
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R10
+	TESTQ   R10, R10
+	JNZ     dictb5_find_next_64_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_65_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_64_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+128(FP), R10
+	ADDQ    R10, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_66_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_67_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ (R12)(R15*1), R10
+	CMPQ R10, (R14)(R15*1)
+	JNE  dictb5_find_next_64_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_66_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_eq_tail_67_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ -8(R12)(R13*1), R10
+	CMPQ R10, -8(R14)(R13*1)
+	JNE  dictb5_find_next_64_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_eq_65_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R10
+	CMPQ    R10, $0x03
+	JA      dictb5_find_unfused_68_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_68_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    $0x00000002, R10
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    $0x00000003, R10
+	JMP     dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_unfused_68_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVL $0x00000002, R10
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_68_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits
+	INCL R10
+
+dictb5_find_unfused_68_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  R10
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  R10
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  R10
+
+dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	SUBQ R10, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_64_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R10, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_64_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ    56(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_51_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    48(SI), SI
+	MOVQ    168(SP), R10
+	XORQ    (R10), SI
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, SI
+	TESTQ   SI, SI
+	JNZ     dictb5_find_next_70_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    DI, R12
+	SHRQ    $0x18, R12
+	MOVBQZX R12, R12
+	CMPQ    R12, $0x08
+	JBE     dictb5_find_eq_71_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPQ    R12, 152(SP)
+	JA      dictb5_find_next_70_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    DI, R13
+	ANDL    $0x00ffffff, R13
+	MOVQ    book_base+128(FP), SI
+	ADDQ    SI, R13
+	XORQ    R14, R14
+	LEAQ    -8(R12), R15
+
+dictb5_find_eq_loop_72_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	CMPQ R14, R15
+	JAE  dictb5_find_eq_tail_73_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ (R10)(R14*1), SI
+	CMPQ SI, (R13)(R14*1)
+	JNE  dictb5_find_next_70_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	ADDQ $0x08, R14
+	JMP  dictb5_find_eq_loop_72_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_eq_tail_73_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ -8(R10)(R12*1), SI
+	CMPQ SI, -8(R13)(R12*1)
+	JNE  dictb5_find_next_70_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_eq_71_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), SI
+	CMPQ    SI, $0x03
+	JA      dictb5_find_unfused_74_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_74_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    $0x00000002, SI
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVL    $0x00000003, SI
+	JMP     dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+dictb5_find_unfused_74_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVL $0x00000002, SI
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_74_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits
+	INCL SI
+
+dictb5_find_unfused_74_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  SI
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  SI
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  SI
+
+dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	SUBQ SI, R12
+	CMPQ R12, 136(SP)
+	JLE  dictb5_find_next_70_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ R12, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ SI, R12
+	MOVQ R12, 128(SP)
+
+dictb5_find_next_70_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+dictb5_find_done_51_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ  128(SP), SI
+	TESTQ SI, SI
+	JZ    probe_lose_34_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	ADDQ  $0x01, 104(SP)
+	MOVQ  128(SP), SI
+	SHLQ  $0x03, SI
+	MOVQ  120(SP), DI
+	INCQ  DI
+	BSRQ  DI, DI
+	SUBQ  DI, SI
+	MOVQ  BX, DI
+	ADDQ  AX, DI
+	SUBQ  168(SP), DI
+	CMPQ  DI, $0x20
+	JBE   entry_short_35_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	ADDQ  $0x08, SI
+
+entry_short_35_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	SHLQ $0x03, DI
+	CMPQ SI, DI
+	JLE  probe_lose_34_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ 168(SP), BX
+	SUBQ AX, BX
+	JMP  entry_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+probe_lose_34_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ 168(SP), R10
+	SUBQ AX, R10
+	MOVQ tab+32(FP), SI
+	LEAQ 131072(SI), DI
+
+probe_closed_33_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	LEAQ 33(R10), CX
+	CMPQ BX, CX
+	JEQ  cut_36_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+cut_back_37_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	CMPQ BX, DX
+	JGE  indexed_38_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	LEAQ 1(R10), CX
+	LEAQ -2(BX), R12
+
+index_loop_39_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	CMPQ  CX, R12
+	JGE   indexed_38_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ  (AX)(CX*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x31, R13
+	MOVL  CX, (SI)(R13*4)
+	MOVL  1(AX)(CX*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x34, R13
+	LEAQ  1(CX), R14
+	MOVL  R14, (DI)(R13*4)
+	MOVQ  (AX)(R12*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x31, R13
+	MOVL  R12, (SI)(R13*4)
+	MOVL  1(AX)(R12*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x34, R13
+	LEAQ  1(R12), R14
+	MOVL  R14, (DI)(R13*4)
+	ADDQ  $0x02, CX
+	SUBQ  $0x02, R12
+	JMP   index_loop_39_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+indexed_38_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ R10, CX
+	SUBQ 8(SP), CX
+	CMPQ CX, $0x00000120
+	JA   exit3_0_40_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ 8(SP), SI
+	CMPQ SI, (SP)
+	JG   exit3_0_40_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ BX, SI
+	SUBQ R10, SI
+	CMPQ SI, $0x20
+	JBE  one_op_41_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPQ SI, $0x00000120
+	JA   split_42_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPQ R11, $0x20
+	JB   split_42_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+one_op_41_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ    $0x00000021, DI
+	CMPQ    CX, DI
+	CMOVQCS CX, DI
+	MOVQ    32(SP), R10
+	MOVB    DI, (R10)
+	XORL    DI, DI
+	TESTQ   CX, CX
+	SETNE   DI
+	ADDQ    DI, 32(SP)
+	MOVQ    8(SP), R10
+	ADDQ    AX, R10
+	MOVQ    56(SP), R12
+	MOVOU   (R10), X0
+	MOVOU   16(R10), X1
+	MOVOU   X0, (R12)
+	MOVOU   X1, 16(R12)
+	CMPQ    CX, $0x20
+	JA      lits_long_43_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+lits_done_44_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	ADDQ  CX, 56(SP)
+	LEAQ  1(DI)(DI*1), CX
+	CMPQ  SI, $0x20
+	JA    match_long_45_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	LEAQ  (CX)(SI*4), CX
+	XORL  DI, DI
+	CMPQ  R11, SI
+	SETCS DI
+	ORQ   DI, 72(SP)
+
+match_tok_46_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ st+0(FP), SI
+	MOVQ 24(SP), DI
+	MOVB CL, 105(SI)(DI*1)
+	INCQ DI
+	MOVQ DI, 24(SP)
+	MOVQ BX, 8(SP)
+	CMPQ DI, $0x00008000
+	JEQ  exit1_0_24_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPQ BX, DX
+	JGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ (AX)(BX*1), R10
+	MOVQ tab+32(FP), SI
+	LEAQ 131072(SI), DI
+	JMP  search_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+entry_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ  BX, R10
+	ADDQ  128(SP), BX
+	MOVQ  tab+32(FP), SI
+	LEAQ  131072(SI), DI
+	CMPQ  BX, DX
+	JGE   indexed_47_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	LEAQ  1(R10), R11
+	LEAQ  -2(BX), R12
+	MOVQ  (AX)(R11*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x31, R13
+	MOVL  R11, (SI)(R13*4)
+	MOVL  1(AX)(R11*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x34, R13
+	LEAQ  1(R11), R14
+	MOVL  R14, (DI)(R13*4)
+	MOVQ  (AX)(R12*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x31, R13
+	MOVL  R12, (SI)(R13*4)
+	MOVL  1(AX)(R12*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x34, R13
+	LEAQ  1(R12), R14
+	MOVL  R14, (DI)(R13*4)
+	INCQ  R11
+	DECQ  R12
+	LEAQ  1(R11)(R12*1), DI
+	SHRQ  $0x01, DI
+
+index_loop_48_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	CMPQ  DI, R12
+	JGE   indexed_47_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ  (AX)(R11*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x31, R13
+	MOVL  R11, (SI)(R13*4)
+	MOVQ  (AX)(DI*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x31, R13
+	MOVL  DI, (SI)(R13*4)
+	ADDQ  $0x02, R11
+	ADDQ  $0x02, DI
+	JMP   index_loop_48_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+indexed_47_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ    120(SP), SI
+	MOVQ    R10, DI
+	SUBQ    8(SP), DI
+	CMPQ    DI, $0x00000120
+	JA      exit4_0_49_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    8(SP), R11
+	CMPQ    R11, (SP)
+	JG      exit4_0_49_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    $0x00000021, R10
+	CMPQ    DI, R10
+	CMOVQCS DI, R10
+	MOVQ    32(SP), R11
+	MOVB    R10, (R11)
+	XORL    R10, R10
+	TESTQ   DI, DI
+	SETNE   R10
+	ADDQ    R10, 32(SP)
+	MOVQ    8(SP), R11
+	ADDQ    AX, R11
+	MOVQ    56(SP), R12
+	MOVOU   (R11), X0
+	MOVOU   16(R11), X1
+	MOVOU   X0, (R12)
+	MOVOU   X1, 16(R12)
+	CMPQ    DI, $0x20
+	JA      lits_long_50_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+lits_done_51_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	ADDQ DI, 56(SP)
+	LEAQ 1(SI), SI
+	BSRQ SI, CX
+	ADDQ R10, R10
+	LEAQ 136(R10)(CX*4), DI
+	MOVL $0x00000001, R10
+	SHLQ CL, R10
+	XORQ R10, SI
+	MOVQ 64(SP), R10
+	ADDQ CX, R10
+	MOVQ 64(SP), CX
+	SHLQ CL, SI
+	ORQ  80(SP), SI
+	MOVQ 48(SP), CX
+	MOVL SI, (CX)
+	MOVQ R10, CX
+	ANDQ $0x20, CX
+	SHRQ CL, SI
+	MOVQ SI, 80(SP)
+	SHRQ $0x03, CX
+	ADDQ CX, 48(SP)
+	ANDQ $0x1f, R10
+	MOVQ R10, 64(SP)
+	MOVQ st+0(FP), CX
+	MOVQ 24(SP), SI
+	MOVB DI, 105(CX)(SI*1)
+	INCQ SI
+	MOVQ SI, 24(SP)
+	MOVQ BX, 8(SP)
+	INCQ 112(SP)
+	CMPQ SI, $0x00008000
+	JEQ  exit1_0_24_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPQ BX, DX
+	JGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ (AX)(BX*1), R10
+	MOVQ tab+32(FP), SI
+	LEAQ 131072(SI), DI
+	JMP  search_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ st+0(FP), AX
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, ret+152(FP)
+	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+ext_tail_9_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ src_len+16(FP), R13
+
+ext_tail_loop_52_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	CMPQ    BX, R13
+	JGE     ext_end_8_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVBQZX (AX)(BX*1), R14
+	MOVBQZX (AX)(CX*1), R15
+	CMPQ    R14, R15
+	JNE     ext_end_8_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCQ    BX
+	INCQ    CX
+	JMP     ext_tail_loop_52_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+short_13_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ maxOff5+48(FP), R13
+	CMPQ BX, CX
+	JEQ  five_53_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ maxOff4+40(FP), R13
+
+five_53_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	CMPQ R12, R13
+	JBE  near_14_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	LEAQ 1(AX), CX
+	SUBQ 16(SP), CX
+	CMPQ CX, R12
+	JEQ  near_14_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	LEAQ 1(R11), BX
+	CMPQ BX, DX
+	JGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ (AX)(BX*1), R10
+	MOVQ tab+32(FP), SI
+	LEAQ 131072(SI), DI
+	JMP  search_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+cut_15_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	DECQ BX
+	JMP  cut_back_16_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+exit2_0_19_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ st+0(FP), AX
+	MOVQ R10, 295032(AX)
+	SUBQ R10, BX
+	MOVQ BX, 295040(AX)
+	MOVQ R12, 295048(AX)
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000002, ret+152(FP)
+	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+split_21_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ $0x00008000, CX
+	SUBQ 24(SP), CX
+	CMPQ R12, $0x20
+	JB   split_short_54_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	LEAQ (CX)(CX*8), CX
+
+split_short_54_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	SHLQ $0x05, CX
+	CMPQ DI, CX
+	JA   exit2_0_19_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	JMP  one_op_20_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+lits_long_22_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	LEAQ -33(SI), R13
+	MOVQ st+0(FP), R14
+	MOVQ 24(R14), R15
+	MOVB R13, 98409(R14)(R15*1)
+	INCQ R15
+	MOVQ R15, 24(R14)
+	LEAQ -32(SI), R13
+
+lits_loop_55_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	ADDQ  $0x20, R10
+	ADDQ  $0x20, R11
+	CMPQ  R13, $0x20
+	JBE   lits_last_56_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVOU (R10), X0
+	MOVOU 16(R10), X1
+	MOVOU X0, (R11)
+	MOVOU X1, 16(R11)
+	SUBQ  $0x20, R13
+	JMP   lits_loop_55_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+lits_last_56_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	LEAQ  -32(R10)(R13*1), R10
+	LEAQ  -32(R11)(R13*1), R11
+	MOVOU (R10), X0
+	MOVOU 16(R10), X1
+	MOVOU X0, (R11)
+	MOVOU X1, 16(R11)
+	JMP   lits_done_23_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+exit1_0_24_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ st+0(FP), AX
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000001, ret+152(FP)
+	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+match_long_25_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	CMPQ R12, $0x20
+	JB   match_short_58_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPQ DI, $0x00000120
+	JA   match_big_59_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+match_esc_57_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	LEAQ -33(DI), SI
+	MOVQ st+0(FP), DI
+	MOVQ 24(DI), R10
+	MOVB SI, 98409(DI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(DI)
+	ORQ  $0x00000084, CX
+	JMP  match_tok_26_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+match_big_59_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ $0x000000ff, SI
+	MOVQ st+0(FP), R10
+	MOVQ 24(R10), R11
+	MOVB SI, 98409(R10)(R11*1)
+	INCQ R11
+	MOVQ R11, 24(R10)
+	ORQ  $0x00000084, CX
+	MOVQ st+0(FP), SI
+	MOVQ 24(SP), R10
+	MOVB CL, 105(SI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ $0x00000001, CX
+	SUBQ $0x00000120, DI
+	CMPQ DI, $0x00000120
+	JA   match_big_59_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPQ DI, $0x20
+	JA   match_esc_57_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	JMP  match_rest_60_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+match_short_58_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	ORQ $0x01, 72(SP)
+
+match_short_loop_61_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	ORQ  $0x00000080, CX
+	MOVQ st+0(FP), SI
+	MOVQ 24(SP), R10
+	MOVB CL, 105(SI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ $0x00000001, CX
+	SUBQ $0x20, DI
+	CMPQ DI, $0x20
+	JA   match_short_loop_61_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+match_rest_60_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	LEAQ (CX)(DI*4), CX
+	JMP  match_tok_26_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+ext_tail_32_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ src_len+16(FP), R12
+
+ext_tail_loop_62_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	CMPQ    BX, R12
+	JGE     ext_end_31_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVBQZX (AX)(BX*1), R13
+	MOVBQZX (AX)(CX*1), R14
+	CMPQ    R13, R14
+	JNE     ext_end_31_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCQ    BX
+	INCQ    CX
+	JMP     ext_tail_loop_62_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+cut_36_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	DECQ BX
+	JMP  cut_back_37_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+exit3_0_40_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ st+0(FP), AX
+	MOVQ R10, 295032(AX)
+	SUBQ R10, BX
+	MOVQ BX, 295040(AX)
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000003, ret+152(FP)
+	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+split_42_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ $0x00008000, DI
+	SUBQ 24(SP), DI
+	CMPQ R11, $0x20
+	JB   split_short_63_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	LEAQ (DI)(DI*8), DI
+
+split_short_63_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	SHLQ $0x05, DI
+	CMPQ SI, DI
+	JA   exit3_0_40_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	JMP  one_op_41_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+lits_long_43_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	LEAQ -33(CX), R13
+	MOVQ st+0(FP), R14
+	MOVQ 24(R14), R15
+	MOVB R13, 98409(R14)(R15*1)
+	INCQ R15
+	MOVQ R15, 24(R14)
+	LEAQ -32(CX), R13
+
+lits_loop_64_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	ADDQ  $0x20, R10
+	ADDQ  $0x20, R12
+	CMPQ  R13, $0x20
+	JBE   lits_last_65_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVOU (R10), X0
+	MOVOU 16(R10), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	SUBQ  $0x20, R13
+	JMP   lits_loop_64_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+lits_last_65_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	LEAQ  -32(R10)(R13*1), R10
+	LEAQ  -32(R12)(R13*1), R12
+	MOVOU (R10), X0
+	MOVOU 16(R10), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	JMP   lits_done_44_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+match_long_45_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	CMPQ R11, $0x20
+	JB   match_short_67_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPQ SI, $0x00000120
+	JA   match_big_68_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+match_esc_66_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	LEAQ -33(SI), SI
+	MOVQ st+0(FP), DI
+	MOVQ 24(DI), R10
+	MOVB SI, 98409(DI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(DI)
+	ORQ  $0x00000084, CX
+	JMP  match_tok_46_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+match_big_68_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ $0x000000ff, DI
+	MOVQ st+0(FP), R10
+	MOVQ 24(R10), R11
+	MOVB DI, 98409(R10)(R11*1)
+	INCQ R11
+	MOVQ R11, 24(R10)
+	ORQ  $0x00000084, CX
+	MOVQ st+0(FP), DI
+	MOVQ 24(SP), R10
+	MOVB CL, 105(DI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ $0x00000001, CX
+	SUBQ $0x00000120, SI
+	CMPQ SI, $0x00000120
+	JA   match_big_68_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	CMPQ SI, $0x20
+	JA   match_esc_66_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	JMP  match_rest_69_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+match_short_67_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	ORQ $0x01, 72(SP)
+
+match_short_loop_70_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	ORQ  $0x00000080, CX
+	MOVQ st+0(FP), DI
+	MOVQ 24(SP), R10
+	MOVB CL, 105(DI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ $0x00000001, CX
+	SUBQ $0x20, SI
+	CMPQ SI, $0x20
+	JA   match_short_loop_70_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+match_rest_69_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	LEAQ (CX)(SI*4), CX
+	JMP  match_tok_46_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+exit4_0_49_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ st+0(FP), AX
+	MOVQ R10, 295032(AX)
+	SUBQ R10, BX
+	MOVQ BX, 295040(AX)
+	MOVQ SI, 295048(AX)
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000004, ret+152(FP)
+	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+lits_long_50_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	LEAQ -33(DI), R13
+	MOVQ st+0(FP), R14
+	MOVQ 24(R14), R15
+	MOVB R13, 98409(R14)(R15*1)
+	INCQ R15
+	MOVQ R15, 24(R14)
+	LEAQ -32(DI), R13
+
+lits_loop_71_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	ADDQ  $0x20, R11
+	ADDQ  $0x20, R12
+	CMPQ  R13, $0x20
+	JBE   lits_last_72_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVOU (R11), X0
+	MOVOU 16(R11), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	SUBQ  $0x20, R13
+	JMP   lits_loop_71_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+lits_last_72_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	LEAQ  -32(R11)(R13*1), R11
+	LEAQ  -32(R12)(R13*1), R12
+	MOVOU (R11), X0
+	MOVOU 16(R11), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	JMP   lits_done_51_encodeBetterBlockSIMDDictBPhrasesAsm16K
+
+return_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ st+0(FP), AX
+	MOVQ 24(SP), CX
+	MOVQ CX, (AX)
+	MOVQ 32(SP), CX
+	SUBQ AX, CX
+	SUBQ $0x00008069, CX
+	MOVQ CX, 8(AX)
+	MOVQ 40(SP), CX
+	SUBQ AX, CX
+	SUBQ $0x00010069, CX
+	MOVQ CX, 16(AX)
+	MOVQ 48(SP), CX
+	SUBQ AX, CX
+	SUBQ $0x00028069, CX
+	MOVQ CX, 32(AX)
+	MOVQ 80(SP), CX
+	MOVQ CX, 56(AX)
+	MOVQ 64(SP), CX
+	MOVQ CX, 48(AX)
+	MOVQ 8(SP), CX
+	MOVQ CX, 64(AX)
+	MOVQ 96(SP), CX
+	MOVQ CX, 295056(AX)
+	MOVQ 104(SP), CX
+	MOVQ CX, 295064(AX)
+	MOVQ 112(SP), CX
+	MOVQ CX, 295072(AX)
+	MOVQ src_base+8(FP), CX
+	INCQ CX
+	SUBQ 16(SP), CX
+	MOVQ CX, 72(AX)
+	MOVQ 56(SP), CX
+	SUBQ 80(AX), CX
+	MOVQ CX, 40(AX)
+	MOVQ 72(SP), CX
+	MOVB CL, 104(AX)
+	RET
+
+// func encodeBetterBlockSIMDDictBPhrasesAsm4K(st *simdStreams, src []byte, tab *[10240]uint32, maxOff4 int, maxOff5 int, dt []uint32, dts []uint32, pb []uint64, book []byte) int
+// Requires: BMI, CMOV, SSE2
+TEXT ·encodeBetterBlockSIMDDictBPhrasesAsm4K(SB), $184-160
+	XORL    AX, AX
+	MOVL    AX, 88(SP)
+	MOVL    AX, 96(SP)
+	MOVL    AX, 104(SP)
+	MOVL    AX, 112(SP)
+	MOVL    AX, 120(SP)
+	MOVL    AX, 128(SP)
+	MOVL    AX, 136(SP)
+	MOVL    AX, 144(SP)
+	MOVL    AX, 152(SP)
+	MOVL    AX, 160(SP)
+	MOVL    AX, 168(SP)
+	MOVQ    st+0(FP), CX
+	MOVQ    src_base+8(FP), AX
+	MOVQ    (CX), DX
+	MOVQ    DX, 24(SP)
+	MOVQ    8(CX), DX
+	LEAQ    32873(CX)(DX*1), DX
+	MOVQ    DX, 32(SP)
+	MOVQ    16(CX), DX
+	LEAQ    65641(CX)(DX*1), DX
+	MOVQ    DX, 40(SP)
+	MOVQ    32(CX), DX
+	LEAQ    163945(CX)(DX*1), DX
+	MOVQ    DX, 48(SP)
+	MOVQ    56(CX), DX
+	MOVQ    DX, 80(SP)
+	MOVQ    48(CX), DX
+	MOVQ    DX, 64(SP)
+	MOVQ    64(CX), DX
+	MOVQ    DX, 8(SP)
+	MOVQ    295056(CX), DX
+	MOVQ    DX, 96(SP)
+	MOVQ    295064(CX), DX
+	MOVQ    DX, 104(SP)
+	MOVQ    295072(CX), DX
+	MOVQ    DX, 112(SP)
+	LEAQ    1(AX), DX
+	SUBQ    72(CX), DX
+	MOVQ    DX, 16(SP)
+	MOVQ    40(CX), DX
+	ADDQ    80(CX), DX
+	MOVQ    DX, 56(SP)
+	MOVBQZX 104(CX), DX
+	MOVQ    DX, 72(SP)
+	MOVQ    src_len+16(FP), BX
+	LEAQ    -8(BX), DX
+	LEAQ    -32(BX), BX
+	MOVQ    BX, (SP)
+	MOVQ    64(CX), BX
+	MOVQ    pb_len+112(FP), CX
+	BSRQ    CX, CX
+	MOVQ    $0x00000043, SI
+	SUBQ    CX, SI
+	MOVQ    SI, 88(SP)
+	MOVQ    dt_len+64(FP), CX
+	BSRQ    CX, CX
+	MOVQ    $0x00000040, SI
+	SUBQ    CX, SI
+	MOVQ    SI, 176(SP)
+	MOVQ    tab+32(FP), SI
+	LEAQ    32768(SI), DI
+	MOVQ    $0x00cf1bbcdcbfa563, R8
+	MOVQ    $0x9e3779b1, R9
+	MOVQ    $0x00000001, CX
+	CMPQ    BX, CX
+	CMOVQLT CX, BX
+	CMPQ    BX, DX
+	JGE     exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    (AX)(BX*1), R10
+	PCALIGN $0x40
+
+search_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ    BX, R11
+	SUBQ    8(SP), R11
+	SHRQ    $0x07, R11
+	MOVQ    $0x00000063, CX
+	CMPQ    R11, CX
+	CMOVQGT CX, R11
+	LEAQ    1(BX)(R11*1), R11
+	CMPQ    R11, DX
+	JG      exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    R10, R13
+	SHLQ    $0x08, R13
+	IMULQ   R8, R13
+	SHRQ    $0x33, R13
+	MOVQ    R10, R14
+	SHLQ    $0x20, R14
+	IMULQ   R9, R14
+	SHRQ    $0x35, R14
+	MOVL    (SI)(R13*4), CX
+	MOVL    (DI)(R14*4), R12
+	MOVL    BX, (SI)(R13*4)
+	MOVL    BX, (DI)(R14*4)
+	MOVQ    (AX)(CX*1), R14
+	CMPQ    R14, R10
+	JEQ     match_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    R10, R13
+	SHRQ    $0x08, R13
+	MOVQ    16(SP), R15
+	CMPL    (R15)(BX*1), R13
+	JEQ     repeat_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPL    R14, R10
+	JEQ     match_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    R10, R14
+	MOVQ    $0xcf1bbcdcb7a56463, CX
+	IMULQ   CX, R14
+	MOVQ    176(SP), CX
+	SHRQ    CL, R14
+	MOVQ    dt_base+56(FP), CX
+	MOVL    (CX)(R14*4), CX
+	CMPL    (AX)(CX*1), R10
+	JEQ     match_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPL    (AX)(R12*1), R10
+	JEQ     short_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    R10, R12
+	SHLQ    $0x20, R12
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, R12
+	MOVQ    176(SP), CX
+	SHRQ    CL, R12
+	MOVQ    dts_base+80(FP), CX
+	MOVL    (CX)(R12*4), CX
+	CMPL    (AX)(CX*1), R10
+	JEQ     match_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    96(SP), CX
+	SHRQ    $0x07, CX
+	CMPQ    104(SP), CX
+	JB      probe_closed_2_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    BX, CX
+	SUBQ    8(SP), CX
+	ADDQ    $0x01, 96(SP)
+	LEAQ    (AX)(BX*1), SI
+	MOVQ    SI, 168(SP)
+	MOVQ    src_len+16(FP), SI
+	SUBQ    BX, SI
+	MOVQ    SI, 152(SP)
+	MOVQ    CX, 160(SP)
+	XORQ    CX, CX
+	MOVQ    CX, 128(SP)
+	MOVQ    CX, 136(SP)
+	MOVQ    168(SP), SI
+	MOVQ    (SI), SI
+	SHLQ    $0x20, SI
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, SI
+	MOVQ    88(SP), CX
+	SHRQ    CL, SI
+	SHLQ    $0x06, SI
+	MOVQ    pb_base+104(FP), BX
+	ADDQ    SI, BX
+	MOVQ    8(BX), SI
+	TESTQ   SI, SI
+	JZ      dictb5_find_done_1_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    (BX), DI
+	MOVQ    168(SP), R10
+	XORQ    (R10), DI
+	MOVQ    SI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, DI
+	TESTQ   DI, DI
+	JNZ     dictb5_find_next_2_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    SI, R12
+	SHRQ    $0x18, R12
+	MOVBQZX R12, R12
+	CMPQ    R12, $0x08
+	JBE     dictb5_find_eq_3_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPQ    R12, 152(SP)
+	JA      dictb5_find_next_2_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    SI, R13
+	ANDL    $0x00ffffff, R13
+	MOVQ    book_base+128(FP), DI
+	ADDQ    DI, R13
+	XORQ    R14, R14
+	LEAQ    -8(R12), R15
+
+dictb5_find_eq_loop_4_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	CMPQ R14, R15
+	JAE  dictb5_find_eq_tail_5_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ (R10)(R14*1), DI
+	CMPQ DI, (R13)(R14*1)
+	JNE  dictb5_find_next_2_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	ADDQ $0x08, R14
+	JMP  dictb5_find_eq_loop_4_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_eq_tail_5_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ -8(R10)(R12*1), DI
+	CMPQ DI, -8(R13)(R12*1)
+	JNE  dictb5_find_next_2_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_eq_3_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	SHRQ    $0x20, SI
+	MOVWQZX SI, SI
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), DI
+	CMPQ    DI, $0x03
+	JA      dictb5_find_unfused_6_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPL    SI, $0x00004000
+	JAE     dictb5_find_unfused_6_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    $0x00000002, DI
+	CMPL    SI, $0x40
+	JB      dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    $0x00000003, DI
+	JMP     dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_unfused_6_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVL $0x00000002, DI
+	CMPL SI, $0x00000100
+	JB   dictb5_find_unfused_6_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits
+	INCL DI
+
+dictb5_find_unfused_6_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  DI
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  DI
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  DI
+
+dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	SUBQ DI, R12
+	CMPQ R12, 136(SP)
+	JLE  dictb5_find_next_2_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ R12, 136(SP)
+	MOVQ SI, 120(SP)
+	ADDQ DI, R12
+	MOVQ R12, 128(SP)
+
+dictb5_find_next_2_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ    24(BX), SI
+	TESTQ   SI, SI
+	JZ      dictb5_find_done_1_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    16(BX), DI
+	MOVQ    168(SP), R10
+	XORQ    (R10), DI
+	MOVQ    SI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, DI
+	TESTQ   DI, DI
+	JNZ     dictb5_find_next_8_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    SI, R12
+	SHRQ    $0x18, R12
+	MOVBQZX R12, R12
+	CMPQ    R12, $0x08
+	JBE     dictb5_find_eq_9_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPQ    R12, 152(SP)
+	JA      dictb5_find_next_8_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    SI, R13
+	ANDL    $0x00ffffff, R13
+	MOVQ    book_base+128(FP), DI
+	ADDQ    DI, R13
+	XORQ    R14, R14
+	LEAQ    -8(R12), R15
+
+dictb5_find_eq_loop_10_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	CMPQ R14, R15
+	JAE  dictb5_find_eq_tail_11_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ (R10)(R14*1), DI
+	CMPQ DI, (R13)(R14*1)
+	JNE  dictb5_find_next_8_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	ADDQ $0x08, R14
+	JMP  dictb5_find_eq_loop_10_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_eq_tail_11_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ -8(R10)(R12*1), DI
+	CMPQ DI, -8(R13)(R12*1)
+	JNE  dictb5_find_next_8_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_eq_9_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	SHRQ    $0x20, SI
+	MOVWQZX SI, SI
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), DI
+	CMPQ    DI, $0x03
+	JA      dictb5_find_unfused_12_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPL    SI, $0x00004000
+	JAE     dictb5_find_unfused_12_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    $0x00000002, DI
+	CMPL    SI, $0x40
+	JB      dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    $0x00000003, DI
+	JMP     dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_unfused_12_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVL $0x00000002, DI
+	CMPL SI, $0x00000100
+	JB   dictb5_find_unfused_12_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits
+	INCL DI
+
+dictb5_find_unfused_12_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  DI
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  DI
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  DI
+
+dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	SUBQ DI, R12
+	CMPQ R12, 136(SP)
+	JLE  dictb5_find_next_8_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ R12, 136(SP)
+	MOVQ SI, 120(SP)
+	ADDQ DI, R12
+	MOVQ R12, 128(SP)
+
+dictb5_find_next_8_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ    40(BX), SI
+	TESTQ   SI, SI
+	JZ      dictb5_find_done_1_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    32(BX), DI
+	MOVQ    168(SP), R10
+	XORQ    (R10), DI
+	MOVQ    SI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, DI
+	TESTQ   DI, DI
+	JNZ     dictb5_find_next_14_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    SI, R12
+	SHRQ    $0x18, R12
+	MOVBQZX R12, R12
+	CMPQ    R12, $0x08
+	JBE     dictb5_find_eq_15_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPQ    R12, 152(SP)
+	JA      dictb5_find_next_14_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    SI, R13
+	ANDL    $0x00ffffff, R13
+	MOVQ    book_base+128(FP), DI
+	ADDQ    DI, R13
+	XORQ    R14, R14
+	LEAQ    -8(R12), R15
+
+dictb5_find_eq_loop_16_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	CMPQ R14, R15
+	JAE  dictb5_find_eq_tail_17_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ (R10)(R14*1), DI
+	CMPQ DI, (R13)(R14*1)
+	JNE  dictb5_find_next_14_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	ADDQ $0x08, R14
+	JMP  dictb5_find_eq_loop_16_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_eq_tail_17_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ -8(R10)(R12*1), DI
+	CMPQ DI, -8(R13)(R12*1)
+	JNE  dictb5_find_next_14_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_eq_15_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	SHRQ    $0x20, SI
+	MOVWQZX SI, SI
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), DI
+	CMPQ    DI, $0x03
+	JA      dictb5_find_unfused_18_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPL    SI, $0x00004000
+	JAE     dictb5_find_unfused_18_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    $0x00000002, DI
+	CMPL    SI, $0x40
+	JB      dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    $0x00000003, DI
+	JMP     dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_unfused_18_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVL $0x00000002, DI
+	CMPL SI, $0x00000100
+	JB   dictb5_find_unfused_18_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits
+	INCL DI
+
+dictb5_find_unfused_18_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  DI
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  DI
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  DI
+
+dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	SUBQ DI, R12
+	CMPQ R12, 136(SP)
+	JLE  dictb5_find_next_14_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ R12, 136(SP)
+	MOVQ SI, 120(SP)
+	ADDQ DI, R12
+	MOVQ R12, 128(SP)
+
+dictb5_find_next_14_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ    56(BX), SI
+	TESTQ   SI, SI
+	JZ      dictb5_find_done_1_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    48(BX), BX
+	MOVQ    168(SP), DI
+	XORQ    (DI), BX
+	MOVQ    SI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, BX
+	TESTQ   BX, BX
+	JNZ     dictb5_find_next_20_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    SI, R10
+	SHRQ    $0x18, R10
+	MOVBQZX R10, R10
+	CMPQ    R10, $0x08
+	JBE     dictb5_find_eq_21_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPQ    R10, 152(SP)
+	JA      dictb5_find_next_20_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    SI, R12
+	ANDL    $0x00ffffff, R12
+	MOVQ    book_base+128(FP), BX
+	ADDQ    BX, R12
+	XORQ    R13, R13
+	LEAQ    -8(R10), R14
+
+dictb5_find_eq_loop_22_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	CMPQ R13, R14
+	JAE  dictb5_find_eq_tail_23_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ (DI)(R13*1), BX
+	CMPQ BX, (R12)(R13*1)
+	JNE  dictb5_find_next_20_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	ADDQ $0x08, R13
+	JMP  dictb5_find_eq_loop_22_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_eq_tail_23_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ -8(DI)(R10*1), BX
+	CMPQ BX, -8(R12)(R10*1)
+	JNE  dictb5_find_next_20_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_eq_21_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	SHRQ    $0x20, SI
+	MOVWQZX SI, SI
+	MOVQ    160(SP), DI
+	LEAQ    -1(DI), BX
+	CMPQ    BX, $0x03
+	JA      dictb5_find_unfused_24_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPL    SI, $0x00004000
+	JAE     dictb5_find_unfused_24_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    $0x00000002, BX
+	CMPL    SI, $0x40
+	JB      dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    $0x00000003, BX
+	JMP     dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_unfused_24_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVL $0x00000002, BX
+	CMPL SI, $0x00000100
+	JB   dictb5_find_unfused_24_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits
+	INCL BX
+
+dictb5_find_unfused_24_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits:
+	TESTQ DI, DI
+	JZ    dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  BX
+	CMPQ  DI, $0x1d
+	JBE   dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  BX
+	CMPQ  DI, $0x0000011d
+	JBE   dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  BX
+
+dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	SUBQ BX, R10
+	CMPQ R10, 136(SP)
+	JLE  dictb5_find_next_20_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ R10, 136(SP)
+	MOVQ SI, 120(SP)
+	ADDQ BX, R10
+	MOVQ R10, 128(SP)
+
+dictb5_find_next_20_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+dictb5_find_done_1_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ  128(SP), BX
+	TESTQ BX, BX
+	JZ    probe_lose_3_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	ADDQ  $0x01, 104(SP)
+	MOVQ  168(SP), BX
+	SUBQ  AX, BX
+	JMP   entry_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+probe_lose_3_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ 168(SP), BX
+	SUBQ AX, BX
+	MOVQ tab+32(FP), SI
+	LEAQ 32768(SI), DI
+
+probe_closed_2_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ (AX)(R11*1), R10
+	MOVQ R11, BX
+	JMP  search_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+short_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ  R13, R10
+	SHLQ  $0x08, R10
+	IMULQ R8, R10
+	SHRQ  $0x33, R10
+	MOVL  (SI)(R10*4), CX
+	LEAQ  1(BX), R14
+	MOVL  R14, (SI)(R10*4)
+	CMPL  (AX)(CX*1), R13
+	JNE   short_only_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ  R14, BX
+	JMP   match_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+short_only_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ R12, CX
+
+match_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ 8(SP), R10
+
+match_back_4_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	TESTQ   CX, CX
+	JLE     match_back_end_5_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPQ    BX, R10
+	JLE     match_back_end_5_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVBQZX -1(AX)(CX*1), R12
+	MOVBQZX -1(AX)(BX*1), R13
+	CMPQ    R12, R13
+	JNE     match_back_end_5_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	DECQ    CX
+	DECQ    BX
+	JMP     match_back_4_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+match_back_end_5_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ BX, R10
+	MOVQ BX, R12
+	SUBQ CX, R12
+	ADDQ $0x04, BX
+	ADDQ $0x04, CX
+	JMP  ext_check_7_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	PCALIGN $0x20
+
+ext_loop_6_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	ADDQ $0x08, BX
+	ADDQ $0x08, CX
+
+ext_check_7_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	CMPQ   BX, DX
+	JG     ext_tail_9_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ   (AX)(BX*1), R13
+	SUBQ   (AX)(CX*1), R13
+	JZ     ext_loop_6_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	TZCNTQ R13, R13
+	SHRQ   $0x03, R13
+	ADDQ   R13, BX
+
+ext_end_8_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ    96(SP), CX
+	SHRQ    $0x07, CX
+	CMPQ    104(SP), CX
+	JB      probe_closed_10_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    R12, 144(SP)
+	MOVQ    R10, CX
+	SUBQ    8(SP), CX
+	ADDQ    $0x01, 96(SP)
+	LEAQ    (AX)(R10*1), SI
+	MOVQ    SI, 168(SP)
+	MOVQ    src_len+16(FP), SI
+	SUBQ    R10, SI
+	MOVQ    SI, 152(SP)
+	MOVQ    CX, 160(SP)
+	XORQ    CX, CX
+	MOVQ    CX, 128(SP)
+	MOVQ    CX, 136(SP)
+	MOVQ    168(SP), DI
+	MOVQ    (DI), DI
+	SHLQ    $0x20, DI
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, DI
+	MOVQ    88(SP), CX
+	SHRQ    CL, DI
+	SHLQ    $0x06, DI
+	MOVQ    pb_base+104(FP), SI
+	ADDQ    DI, SI
+	MOVQ    8(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_26_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    (SI), R10
+	MOVQ    168(SP), R12
+	XORQ    (R12), R10
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R10
+	TESTQ   R10, R10
+	JNZ     dictb5_find_next_27_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_28_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_27_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+128(FP), R10
+	ADDQ    R10, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_29_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_30_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ (R12)(R15*1), R10
+	CMPQ R10, (R14)(R15*1)
+	JNE  dictb5_find_next_27_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_29_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_eq_tail_30_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ -8(R12)(R13*1), R10
+	CMPQ R10, -8(R14)(R13*1)
+	JNE  dictb5_find_next_27_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_eq_28_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R10
+	CMPQ    R10, $0x03
+	JA      dictb5_find_unfused_31_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_31_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    $0x00000002, R10
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    $0x00000003, R10
+	JMP     dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_unfused_31_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVL $0x00000002, R10
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_31_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits
+	INCL R10
+
+dictb5_find_unfused_31_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  R10
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  R10
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  R10
+
+dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	SUBQ R10, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_27_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R10, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_27_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ    24(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_26_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    16(SI), R10
+	MOVQ    168(SP), R12
+	XORQ    (R12), R10
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R10
+	TESTQ   R10, R10
+	JNZ     dictb5_find_next_33_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_34_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_33_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+128(FP), R10
+	ADDQ    R10, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_35_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_36_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ (R12)(R15*1), R10
+	CMPQ R10, (R14)(R15*1)
+	JNE  dictb5_find_next_33_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_35_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_eq_tail_36_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ -8(R12)(R13*1), R10
+	CMPQ R10, -8(R14)(R13*1)
+	JNE  dictb5_find_next_33_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_eq_34_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R10
+	CMPQ    R10, $0x03
+	JA      dictb5_find_unfused_37_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_37_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    $0x00000002, R10
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    $0x00000003, R10
+	JMP     dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_unfused_37_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVL $0x00000002, R10
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_37_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits
+	INCL R10
+
+dictb5_find_unfused_37_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  R10
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  R10
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  R10
+
+dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	SUBQ R10, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_33_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R10, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_33_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ    40(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_26_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    32(SI), R10
+	MOVQ    168(SP), R12
+	XORQ    (R12), R10
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R10
+	TESTQ   R10, R10
+	JNZ     dictb5_find_next_39_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_40_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_39_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+128(FP), R10
+	ADDQ    R10, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_41_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_42_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ (R12)(R15*1), R10
+	CMPQ R10, (R14)(R15*1)
+	JNE  dictb5_find_next_39_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_41_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_eq_tail_42_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ -8(R12)(R13*1), R10
+	CMPQ R10, -8(R14)(R13*1)
+	JNE  dictb5_find_next_39_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_eq_40_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R10
+	CMPQ    R10, $0x03
+	JA      dictb5_find_unfused_43_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_43_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    $0x00000002, R10
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    $0x00000003, R10
+	JMP     dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_unfused_43_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVL $0x00000002, R10
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_43_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits
+	INCL R10
+
+dictb5_find_unfused_43_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  R10
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  R10
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  R10
+
+dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	SUBQ R10, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_39_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R10, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_39_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ    56(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_26_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    48(SI), SI
+	MOVQ    168(SP), R10
+	XORQ    (R10), SI
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, SI
+	TESTQ   SI, SI
+	JNZ     dictb5_find_next_45_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    DI, R12
+	SHRQ    $0x18, R12
+	MOVBQZX R12, R12
+	CMPQ    R12, $0x08
+	JBE     dictb5_find_eq_46_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPQ    R12, 152(SP)
+	JA      dictb5_find_next_45_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    DI, R13
+	ANDL    $0x00ffffff, R13
+	MOVQ    book_base+128(FP), SI
+	ADDQ    SI, R13
+	XORQ    R14, R14
+	LEAQ    -8(R12), R15
+
+dictb5_find_eq_loop_47_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	CMPQ R14, R15
+	JAE  dictb5_find_eq_tail_48_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ (R10)(R14*1), SI
+	CMPQ SI, (R13)(R14*1)
+	JNE  dictb5_find_next_45_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	ADDQ $0x08, R14
+	JMP  dictb5_find_eq_loop_47_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_eq_tail_48_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ -8(R10)(R12*1), SI
+	CMPQ SI, -8(R13)(R12*1)
+	JNE  dictb5_find_next_45_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_eq_46_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), SI
+	CMPQ    SI, $0x03
+	JA      dictb5_find_unfused_49_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_49_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    $0x00000002, SI
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    $0x00000003, SI
+	JMP     dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_unfused_49_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVL $0x00000002, SI
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_49_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits
+	INCL SI
+
+dictb5_find_unfused_49_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  SI
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  SI
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  SI
+
+dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	SUBQ SI, R12
+	CMPQ R12, 136(SP)
+	JLE  dictb5_find_next_45_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ R12, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ SI, R12
+	MOVQ R12, 128(SP)
+
+dictb5_find_next_45_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+dictb5_find_done_26_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ  128(SP), SI
+	TESTQ SI, SI
+	JZ    probe_lose_11_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	ADDQ  $0x01, 104(SP)
+	MOVQ  128(SP), SI
+	SHLQ  $0x03, SI
+	MOVQ  120(SP), DI
+	INCQ  DI
+	BSRQ  DI, DI
+	SUBQ  DI, SI
+	MOVQ  144(SP), DI
+	ORQ   $0x08, DI
+	BSRQ  DI, DI
+	LEAQ  4(SI)(DI*1), SI
+	MOVQ  BX, DI
+	ADDQ  AX, DI
+	SUBQ  168(SP), DI
+	CMPQ  DI, $0x20
+	JBE   entry_short_12_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	ADDQ  $0x08, SI
+
+entry_short_12_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	SHLQ $0x03, DI
+	CMPQ SI, DI
+	JLE  probe_lose_11_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ 168(SP), BX
+	SUBQ AX, BX
+	JMP  entry_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+probe_lose_11_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ 168(SP), R10
+	SUBQ AX, R10
+	MOVQ tab+32(FP), SI
+	LEAQ 32768(SI), DI
+	MOVQ 144(SP), R12
+
+probe_closed_10_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	LEAQ 5(R10), CX
+	CMPQ BX, CX
+	JBE  short_13_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+near_14_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	LEAQ 33(R10), CX
+	CMPQ BX, CX
+	JEQ  cut_15_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+cut_back_16_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	CMPQ  BX, DX
+	JGE   indexed_17_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	LEAQ  1(R10), CX
+	LEAQ  -2(BX), R11
+	MOVQ  (AX)(CX*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x33, R13
+	MOVL  CX, (SI)(R13*4)
+	MOVL  1(AX)(CX*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x35, R13
+	LEAQ  1(CX), R14
+	MOVL  R14, (DI)(R13*4)
+	MOVQ  (AX)(R11*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x33, R13
+	MOVL  R11, (SI)(R13*4)
+	MOVL  1(AX)(R11*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x35, R13
+	LEAQ  1(R11), R14
+	MOVL  R14, (DI)(R13*4)
+	INCQ  CX
+	DECQ  R11
+	LEAQ  1(CX)(R11*1), DI
+	SHRQ  $0x01, DI
+
+index_loop_18_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	CMPQ  DI, R11
+	JGE   indexed_17_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ  (AX)(CX*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x33, R13
+	MOVL  CX, (SI)(R13*4)
+	MOVQ  (AX)(DI*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x33, R13
+	MOVL  DI, (SI)(R13*4)
+	ADDQ  $0x02, CX
+	ADDQ  $0x02, DI
+	JMP   index_loop_18_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+indexed_17_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ R10, SI
+	SUBQ 8(SP), SI
+	CMPQ SI, $0x00000120
+	JA   exit2_0_19_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ 8(SP), CX
+	CMPQ CX, (SP)
+	JG   exit2_0_19_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ BX, DI
+	SUBQ R10, DI
+	CMPQ DI, $0x20
+	JBE  one_op_20_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPQ DI, $0x00000120
+	JA   split_21_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPQ R12, $0x20
+	JB   split_21_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+one_op_20_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ    R12, CX
+	SHRQ    $0x03, CX
+	ORQ     $0x01, CX
+	BSRQ    CX, CX
+	MOVQ    R12, R10
+	SHRQ    CL, R10
+	LEAQ    (R10)(CX*8), R11
+	MOVQ    40(SP), R13
+	MOVB    R11, (R13)
+	INCQ    40(SP)
+	SHLQ    CL, R10
+	MOVQ    R12, R11
+	SUBQ    R10, R11
+	MOVQ    64(SP), R10
+	ADDQ    CX, R10
+	MOVQ    64(SP), CX
+	SHLQ    CL, R11
+	ORQ     80(SP), R11
+	MOVQ    48(SP), CX
+	MOVL    R11, (CX)
+	MOVQ    R10, CX
+	ANDQ    $0x20, CX
+	SHRQ    CL, R11
+	MOVQ    R11, 80(SP)
+	SHRQ    $0x03, CX
+	ADDQ    CX, 48(SP)
+	ANDQ    $0x1f, R10
+	MOVQ    R10, 64(SP)
+	MOVQ    $0x00000021, CX
+	CMPQ    SI, CX
+	CMOVQCS SI, CX
+	MOVQ    32(SP), R10
+	MOVB    CL, (R10)
+	XORL    CX, CX
+	TESTQ   SI, SI
+	SETNE   CL
+	ADDQ    CX, 32(SP)
+	MOVQ    8(SP), R10
+	ADDQ    AX, R10
+	MOVQ    56(SP), R11
+	MOVOU   (R10), X0
+	MOVOU   16(R10), X1
+	MOVOU   X0, (R11)
+	MOVOU   X1, 16(R11)
+	CMPQ    SI, $0x20
+	JA      lits_long_22_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+lits_done_23_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	ADDQ  SI, 56(SP)
+	ADDQ  CX, CX
+	LEAQ  1(AX), SI
+	SUBQ  R12, SI
+	MOVQ  SI, 16(SP)
+	CMPQ  DI, $0x20
+	JA    match_long_25_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	LEAQ  (CX)(DI*4), CX
+	XORL  SI, SI
+	CMPQ  R12, DI
+	SETCS SI
+	ORQ   SI, 72(SP)
+
+match_tok_26_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ st+0(FP), SI
+	MOVQ 24(SP), DI
+	MOVB CL, 105(SI)(DI*1)
+	INCQ DI
+	MOVQ DI, 24(SP)
+	MOVQ BX, 8(SP)
+	CMPQ DI, $0x00008000
+	JEQ  exit1_0_24_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPQ BX, DX
+	JGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ (AX)(BX*1), R10
+	MOVQ tab+32(FP), SI
+	LEAQ 32768(SI), DI
+	JMP  search_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+repeat_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	LEAQ 1(BX), R10
+	LEAQ 1(AX), R11
+	SUBQ 16(SP), R11
+	MOVQ 8(SP), CX
+	MOVQ R10, R12
+	SUBQ R11, R12
+
+rep_back_27_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	CMPQ    R10, CX
+	JLE     rep_back_end_28_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	TESTQ   R12, R12
+	JLE     rep_back_end_28_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVBQZX -1(AX)(R12*1), R13
+	MOVBQZX -1(AX)(R10*1), R14
+	CMPQ    R13, R14
+	JNE     rep_back_end_28_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	DECQ    R12
+	DECQ    R10
+	JMP     rep_back_27_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+rep_back_end_28_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	ADDQ $0x05, BX
+	MOVQ BX, CX
+	SUBQ R11, CX
+	JMP  ext_check_30_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	PCALIGN $0x20
+
+ext_loop_29_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	ADDQ $0x08, BX
+	ADDQ $0x08, CX
+
+ext_check_30_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	CMPQ   BX, DX
+	JG     ext_tail_32_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ   (AX)(BX*1), R12
+	SUBQ   (AX)(CX*1), R12
+	JZ     ext_loop_29_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	TZCNTQ R12, R12
+	SHRQ   $0x03, R12
+	ADDQ   R12, BX
+
+ext_end_31_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ    96(SP), CX
+	SHRQ    $0x07, CX
+	CMPQ    104(SP), CX
+	JB      probe_closed_33_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    R10, CX
+	SUBQ    8(SP), CX
+	ADDQ    $0x01, 96(SP)
+	LEAQ    (AX)(R10*1), SI
+	MOVQ    SI, 168(SP)
+	MOVQ    src_len+16(FP), SI
+	SUBQ    R10, SI
+	MOVQ    SI, 152(SP)
+	MOVQ    CX, 160(SP)
+	XORQ    CX, CX
+	MOVQ    CX, 128(SP)
+	MOVQ    CX, 136(SP)
+	MOVQ    168(SP), DI
+	MOVQ    (DI), DI
+	SHLQ    $0x20, DI
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, DI
+	MOVQ    88(SP), CX
+	SHRQ    CL, DI
+	SHLQ    $0x06, DI
+	MOVQ    pb_base+104(FP), SI
+	ADDQ    DI, SI
+	MOVQ    8(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_51_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    (SI), R10
+	MOVQ    168(SP), R12
+	XORQ    (R12), R10
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R10
+	TESTQ   R10, R10
+	JNZ     dictb5_find_next_52_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_53_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_52_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+128(FP), R10
+	ADDQ    R10, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_54_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_55_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ (R12)(R15*1), R10
+	CMPQ R10, (R14)(R15*1)
+	JNE  dictb5_find_next_52_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_54_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_eq_tail_55_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ -8(R12)(R13*1), R10
+	CMPQ R10, -8(R14)(R13*1)
+	JNE  dictb5_find_next_52_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_eq_53_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R10
+	CMPQ    R10, $0x03
+	JA      dictb5_find_unfused_56_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_56_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    $0x00000002, R10
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    $0x00000003, R10
+	JMP     dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_unfused_56_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVL $0x00000002, R10
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_56_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits
+	INCL R10
+
+dictb5_find_unfused_56_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  R10
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  R10
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  R10
+
+dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	SUBQ R10, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_52_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R10, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_52_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ    24(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_51_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    16(SI), R10
+	MOVQ    168(SP), R12
+	XORQ    (R12), R10
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R10
+	TESTQ   R10, R10
+	JNZ     dictb5_find_next_58_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_59_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_58_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+128(FP), R10
+	ADDQ    R10, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_60_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_61_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ (R12)(R15*1), R10
+	CMPQ R10, (R14)(R15*1)
+	JNE  dictb5_find_next_58_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_60_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_eq_tail_61_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ -8(R12)(R13*1), R10
+	CMPQ R10, -8(R14)(R13*1)
+	JNE  dictb5_find_next_58_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_eq_59_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R10
+	CMPQ    R10, $0x03
+	JA      dictb5_find_unfused_62_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_62_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    $0x00000002, R10
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    $0x00000003, R10
+	JMP     dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_unfused_62_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVL $0x00000002, R10
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_62_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits
+	INCL R10
+
+dictb5_find_unfused_62_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  R10
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  R10
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  R10
+
+dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	SUBQ R10, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_58_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R10, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_58_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ    40(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_51_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    32(SI), R10
+	MOVQ    168(SP), R12
+	XORQ    (R12), R10
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R10
+	TESTQ   R10, R10
+	JNZ     dictb5_find_next_64_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_65_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_64_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+128(FP), R10
+	ADDQ    R10, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_66_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_67_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ (R12)(R15*1), R10
+	CMPQ R10, (R14)(R15*1)
+	JNE  dictb5_find_next_64_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_66_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_eq_tail_67_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ -8(R12)(R13*1), R10
+	CMPQ R10, -8(R14)(R13*1)
+	JNE  dictb5_find_next_64_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_eq_65_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R10
+	CMPQ    R10, $0x03
+	JA      dictb5_find_unfused_68_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_68_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    $0x00000002, R10
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    $0x00000003, R10
+	JMP     dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_unfused_68_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVL $0x00000002, R10
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_68_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits
+	INCL R10
+
+dictb5_find_unfused_68_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  R10
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  R10
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  R10
+
+dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	SUBQ R10, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_64_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R10, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_64_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ    56(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_51_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    48(SI), SI
+	MOVQ    168(SP), R10
+	XORQ    (R10), SI
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, SI
+	TESTQ   SI, SI
+	JNZ     dictb5_find_next_70_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    DI, R12
+	SHRQ    $0x18, R12
+	MOVBQZX R12, R12
+	CMPQ    R12, $0x08
+	JBE     dictb5_find_eq_71_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPQ    R12, 152(SP)
+	JA      dictb5_find_next_70_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    DI, R13
+	ANDL    $0x00ffffff, R13
+	MOVQ    book_base+128(FP), SI
+	ADDQ    SI, R13
+	XORQ    R14, R14
+	LEAQ    -8(R12), R15
+
+dictb5_find_eq_loop_72_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	CMPQ R14, R15
+	JAE  dictb5_find_eq_tail_73_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ (R10)(R14*1), SI
+	CMPQ SI, (R13)(R14*1)
+	JNE  dictb5_find_next_70_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	ADDQ $0x08, R14
+	JMP  dictb5_find_eq_loop_72_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_eq_tail_73_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ -8(R10)(R12*1), SI
+	CMPQ SI, -8(R13)(R12*1)
+	JNE  dictb5_find_next_70_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_eq_71_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), SI
+	CMPQ    SI, $0x03
+	JA      dictb5_find_unfused_74_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_74_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    $0x00000002, SI
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVL    $0x00000003, SI
+	JMP     dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+dictb5_find_unfused_74_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVL $0x00000002, SI
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_74_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits
+	INCL SI
+
+dictb5_find_unfused_74_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  SI
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  SI
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  SI
+
+dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	SUBQ SI, R12
+	CMPQ R12, 136(SP)
+	JLE  dictb5_find_next_70_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ R12, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ SI, R12
+	MOVQ R12, 128(SP)
+
+dictb5_find_next_70_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+dictb5_find_done_51_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ  128(SP), SI
+	TESTQ SI, SI
+	JZ    probe_lose_34_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	ADDQ  $0x01, 104(SP)
+	MOVQ  128(SP), SI
+	SHLQ  $0x03, SI
+	MOVQ  120(SP), DI
+	INCQ  DI
+	BSRQ  DI, DI
+	SUBQ  DI, SI
+	MOVQ  BX, DI
+	ADDQ  AX, DI
+	SUBQ  168(SP), DI
+	CMPQ  DI, $0x20
+	JBE   entry_short_35_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	ADDQ  $0x08, SI
+
+entry_short_35_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	SHLQ $0x03, DI
+	CMPQ SI, DI
+	JLE  probe_lose_34_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ 168(SP), BX
+	SUBQ AX, BX
+	JMP  entry_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+probe_lose_34_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ 168(SP), R10
+	SUBQ AX, R10
+	MOVQ tab+32(FP), SI
+	LEAQ 32768(SI), DI
+
+probe_closed_33_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	LEAQ 33(R10), CX
+	CMPQ BX, CX
+	JEQ  cut_36_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+cut_back_37_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	CMPQ BX, DX
+	JGE  indexed_38_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	LEAQ 1(R10), CX
+	LEAQ -2(BX), R12
+
+index_loop_39_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	CMPQ  CX, R12
+	JGE   indexed_38_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ  (AX)(CX*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x33, R13
+	MOVL  CX, (SI)(R13*4)
+	MOVL  1(AX)(CX*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x35, R13
+	LEAQ  1(CX), R14
+	MOVL  R14, (DI)(R13*4)
+	MOVQ  (AX)(R12*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x33, R13
+	MOVL  R12, (SI)(R13*4)
+	MOVL  1(AX)(R12*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x35, R13
+	LEAQ  1(R12), R14
+	MOVL  R14, (DI)(R13*4)
+	ADDQ  $0x02, CX
+	SUBQ  $0x02, R12
+	JMP   index_loop_39_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+indexed_38_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ R10, CX
+	SUBQ 8(SP), CX
+	CMPQ CX, $0x00000120
+	JA   exit3_0_40_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ 8(SP), SI
+	CMPQ SI, (SP)
+	JG   exit3_0_40_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ BX, SI
+	SUBQ R10, SI
+	CMPQ SI, $0x20
+	JBE  one_op_41_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPQ SI, $0x00000120
+	JA   split_42_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPQ R11, $0x20
+	JB   split_42_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+one_op_41_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ    $0x00000021, DI
+	CMPQ    CX, DI
+	CMOVQCS CX, DI
+	MOVQ    32(SP), R10
+	MOVB    DI, (R10)
+	XORL    DI, DI
+	TESTQ   CX, CX
+	SETNE   DI
+	ADDQ    DI, 32(SP)
+	MOVQ    8(SP), R10
+	ADDQ    AX, R10
+	MOVQ    56(SP), R12
+	MOVOU   (R10), X0
+	MOVOU   16(R10), X1
+	MOVOU   X0, (R12)
+	MOVOU   X1, 16(R12)
+	CMPQ    CX, $0x20
+	JA      lits_long_43_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+lits_done_44_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	ADDQ  CX, 56(SP)
+	LEAQ  1(DI)(DI*1), CX
+	CMPQ  SI, $0x20
+	JA    match_long_45_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	LEAQ  (CX)(SI*4), CX
+	XORL  DI, DI
+	CMPQ  R11, SI
+	SETCS DI
+	ORQ   DI, 72(SP)
+
+match_tok_46_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ st+0(FP), SI
+	MOVQ 24(SP), DI
+	MOVB CL, 105(SI)(DI*1)
+	INCQ DI
+	MOVQ DI, 24(SP)
+	MOVQ BX, 8(SP)
+	CMPQ DI, $0x00008000
+	JEQ  exit1_0_24_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPQ BX, DX
+	JGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ (AX)(BX*1), R10
+	MOVQ tab+32(FP), SI
+	LEAQ 32768(SI), DI
+	JMP  search_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+entry_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ  BX, R10
+	ADDQ  128(SP), BX
+	MOVQ  tab+32(FP), SI
+	LEAQ  32768(SI), DI
+	CMPQ  BX, DX
+	JGE   indexed_47_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	LEAQ  1(R10), R11
+	LEAQ  -2(BX), R12
+	MOVQ  (AX)(R11*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x33, R13
+	MOVL  R11, (SI)(R13*4)
+	MOVL  1(AX)(R11*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x35, R13
+	LEAQ  1(R11), R14
+	MOVL  R14, (DI)(R13*4)
+	MOVQ  (AX)(R12*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x33, R13
+	MOVL  R12, (SI)(R13*4)
+	MOVL  1(AX)(R12*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x35, R13
+	LEAQ  1(R12), R14
+	MOVL  R14, (DI)(R13*4)
+	INCQ  R11
+	DECQ  R12
+	LEAQ  1(R11)(R12*1), DI
+	SHRQ  $0x01, DI
+
+index_loop_48_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	CMPQ  DI, R12
+	JGE   indexed_47_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ  (AX)(R11*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x33, R13
+	MOVL  R11, (SI)(R13*4)
+	MOVQ  (AX)(DI*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x33, R13
+	MOVL  DI, (SI)(R13*4)
+	ADDQ  $0x02, R11
+	ADDQ  $0x02, DI
+	JMP   index_loop_48_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+indexed_47_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ    120(SP), SI
+	MOVQ    R10, DI
+	SUBQ    8(SP), DI
+	CMPQ    DI, $0x00000120
+	JA      exit4_0_49_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    8(SP), R11
+	CMPQ    R11, (SP)
+	JG      exit4_0_49_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    $0x00000021, R10
+	CMPQ    DI, R10
+	CMOVQCS DI, R10
+	MOVQ    32(SP), R11
+	MOVB    R10, (R11)
+	XORL    R10, R10
+	TESTQ   DI, DI
+	SETNE   R10
+	ADDQ    R10, 32(SP)
+	MOVQ    8(SP), R11
+	ADDQ    AX, R11
+	MOVQ    56(SP), R12
+	MOVOU   (R11), X0
+	MOVOU   16(R11), X1
+	MOVOU   X0, (R12)
+	MOVOU   X1, 16(R12)
+	CMPQ    DI, $0x20
+	JA      lits_long_50_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+lits_done_51_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	ADDQ DI, 56(SP)
+	LEAQ 1(SI), SI
+	BSRQ SI, CX
+	ADDQ R10, R10
+	LEAQ 136(R10)(CX*4), DI
+	MOVL $0x00000001, R10
+	SHLQ CL, R10
+	XORQ R10, SI
+	MOVQ 64(SP), R10
+	ADDQ CX, R10
+	MOVQ 64(SP), CX
+	SHLQ CL, SI
+	ORQ  80(SP), SI
+	MOVQ 48(SP), CX
+	MOVL SI, (CX)
+	MOVQ R10, CX
+	ANDQ $0x20, CX
+	SHRQ CL, SI
+	MOVQ SI, 80(SP)
+	SHRQ $0x03, CX
+	ADDQ CX, 48(SP)
+	ANDQ $0x1f, R10
+	MOVQ R10, 64(SP)
+	MOVQ st+0(FP), CX
+	MOVQ 24(SP), SI
+	MOVB DI, 105(CX)(SI*1)
+	INCQ SI
+	MOVQ SI, 24(SP)
+	MOVQ BX, 8(SP)
+	INCQ 112(SP)
+	CMPQ SI, $0x00008000
+	JEQ  exit1_0_24_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPQ BX, DX
+	JGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ (AX)(BX*1), R10
+	MOVQ tab+32(FP), SI
+	LEAQ 32768(SI), DI
+	JMP  search_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ st+0(FP), AX
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, ret+152(FP)
+	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+ext_tail_9_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ src_len+16(FP), R13
+
+ext_tail_loop_52_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	CMPQ    BX, R13
+	JGE     ext_end_8_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVBQZX (AX)(BX*1), R14
+	MOVBQZX (AX)(CX*1), R15
+	CMPQ    R14, R15
+	JNE     ext_end_8_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCQ    BX
+	INCQ    CX
+	JMP     ext_tail_loop_52_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+short_13_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ maxOff5+48(FP), R13
+	CMPQ BX, CX
+	JEQ  five_53_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ maxOff4+40(FP), R13
+
+five_53_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	CMPQ R12, R13
+	JBE  near_14_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	LEAQ 1(AX), CX
+	SUBQ 16(SP), CX
+	CMPQ CX, R12
+	JEQ  near_14_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	LEAQ 1(R11), BX
+	CMPQ BX, DX
+	JGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ (AX)(BX*1), R10
+	MOVQ tab+32(FP), SI
+	LEAQ 32768(SI), DI
+	JMP  search_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+cut_15_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	DECQ BX
+	JMP  cut_back_16_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+exit2_0_19_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ st+0(FP), AX
+	MOVQ R10, 295032(AX)
+	SUBQ R10, BX
+	MOVQ BX, 295040(AX)
+	MOVQ R12, 295048(AX)
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000002, ret+152(FP)
+	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+split_21_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ $0x00008000, CX
+	SUBQ 24(SP), CX
+	CMPQ R12, $0x20
+	JB   split_short_54_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	LEAQ (CX)(CX*8), CX
+
+split_short_54_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	SHLQ $0x05, CX
+	CMPQ DI, CX
+	JA   exit2_0_19_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	JMP  one_op_20_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+lits_long_22_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	LEAQ -33(SI), R13
+	MOVQ st+0(FP), R14
+	MOVQ 24(R14), R15
+	MOVB R13, 98409(R14)(R15*1)
+	INCQ R15
+	MOVQ R15, 24(R14)
+	LEAQ -32(SI), R13
+
+lits_loop_55_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	ADDQ  $0x20, R10
+	ADDQ  $0x20, R11
+	CMPQ  R13, $0x20
+	JBE   lits_last_56_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVOU (R10), X0
+	MOVOU 16(R10), X1
+	MOVOU X0, (R11)
+	MOVOU X1, 16(R11)
+	SUBQ  $0x20, R13
+	JMP   lits_loop_55_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+lits_last_56_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	LEAQ  -32(R10)(R13*1), R10
+	LEAQ  -32(R11)(R13*1), R11
+	MOVOU (R10), X0
+	MOVOU 16(R10), X1
+	MOVOU X0, (R11)
+	MOVOU X1, 16(R11)
+	JMP   lits_done_23_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+exit1_0_24_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ st+0(FP), AX
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000001, ret+152(FP)
+	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+match_long_25_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	CMPQ R12, $0x20
+	JB   match_short_58_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPQ DI, $0x00000120
+	JA   match_big_59_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+match_esc_57_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	LEAQ -33(DI), SI
+	MOVQ st+0(FP), DI
+	MOVQ 24(DI), R10
+	MOVB SI, 98409(DI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(DI)
+	ORQ  $0x00000084, CX
+	JMP  match_tok_26_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+match_big_59_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ $0x000000ff, SI
+	MOVQ st+0(FP), R10
+	MOVQ 24(R10), R11
+	MOVB SI, 98409(R10)(R11*1)
+	INCQ R11
+	MOVQ R11, 24(R10)
+	ORQ  $0x00000084, CX
+	MOVQ st+0(FP), SI
+	MOVQ 24(SP), R10
+	MOVB CL, 105(SI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ $0x00000001, CX
+	SUBQ $0x00000120, DI
+	CMPQ DI, $0x00000120
+	JA   match_big_59_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPQ DI, $0x20
+	JA   match_esc_57_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	JMP  match_rest_60_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+match_short_58_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	ORQ $0x01, 72(SP)
+
+match_short_loop_61_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	ORQ  $0x00000080, CX
+	MOVQ st+0(FP), SI
+	MOVQ 24(SP), R10
+	MOVB CL, 105(SI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ $0x00000001, CX
+	SUBQ $0x20, DI
+	CMPQ DI, $0x20
+	JA   match_short_loop_61_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+match_rest_60_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	LEAQ (CX)(DI*4), CX
+	JMP  match_tok_26_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+ext_tail_32_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ src_len+16(FP), R12
+
+ext_tail_loop_62_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	CMPQ    BX, R12
+	JGE     ext_end_31_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVBQZX (AX)(BX*1), R13
+	MOVBQZX (AX)(CX*1), R14
+	CMPQ    R13, R14
+	JNE     ext_end_31_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCQ    BX
+	INCQ    CX
+	JMP     ext_tail_loop_62_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+cut_36_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	DECQ BX
+	JMP  cut_back_37_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+exit3_0_40_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ st+0(FP), AX
+	MOVQ R10, 295032(AX)
+	SUBQ R10, BX
+	MOVQ BX, 295040(AX)
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000003, ret+152(FP)
+	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+split_42_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ $0x00008000, DI
+	SUBQ 24(SP), DI
+	CMPQ R11, $0x20
+	JB   split_short_63_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	LEAQ (DI)(DI*8), DI
+
+split_short_63_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	SHLQ $0x05, DI
+	CMPQ SI, DI
+	JA   exit3_0_40_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	JMP  one_op_41_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+lits_long_43_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	LEAQ -33(CX), R13
+	MOVQ st+0(FP), R14
+	MOVQ 24(R14), R15
+	MOVB R13, 98409(R14)(R15*1)
+	INCQ R15
+	MOVQ R15, 24(R14)
+	LEAQ -32(CX), R13
+
+lits_loop_64_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	ADDQ  $0x20, R10
+	ADDQ  $0x20, R12
+	CMPQ  R13, $0x20
+	JBE   lits_last_65_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVOU (R10), X0
+	MOVOU 16(R10), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	SUBQ  $0x20, R13
+	JMP   lits_loop_64_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+lits_last_65_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	LEAQ  -32(R10)(R13*1), R10
+	LEAQ  -32(R12)(R13*1), R12
+	MOVOU (R10), X0
+	MOVOU 16(R10), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	JMP   lits_done_44_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+match_long_45_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	CMPQ R11, $0x20
+	JB   match_short_67_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPQ SI, $0x00000120
+	JA   match_big_68_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+match_esc_66_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	LEAQ -33(SI), SI
+	MOVQ st+0(FP), DI
+	MOVQ 24(DI), R10
+	MOVB SI, 98409(DI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(DI)
+	ORQ  $0x00000084, CX
+	JMP  match_tok_46_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+match_big_68_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ $0x000000ff, DI
+	MOVQ st+0(FP), R10
+	MOVQ 24(R10), R11
+	MOVB DI, 98409(R10)(R11*1)
+	INCQ R11
+	MOVQ R11, 24(R10)
+	ORQ  $0x00000084, CX
+	MOVQ st+0(FP), DI
+	MOVQ 24(SP), R10
+	MOVB CL, 105(DI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ $0x00000001, CX
+	SUBQ $0x00000120, SI
+	CMPQ SI, $0x00000120
+	JA   match_big_68_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	CMPQ SI, $0x20
+	JA   match_esc_66_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	JMP  match_rest_69_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+match_short_67_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	ORQ $0x01, 72(SP)
+
+match_short_loop_70_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	ORQ  $0x00000080, CX
+	MOVQ st+0(FP), DI
+	MOVQ 24(SP), R10
+	MOVB CL, 105(DI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ $0x00000001, CX
+	SUBQ $0x20, SI
+	CMPQ SI, $0x20
+	JA   match_short_loop_70_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+match_rest_69_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	LEAQ (CX)(SI*4), CX
+	JMP  match_tok_46_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+exit4_0_49_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ st+0(FP), AX
+	MOVQ R10, 295032(AX)
+	SUBQ R10, BX
+	MOVQ BX, 295040(AX)
+	MOVQ SI, 295048(AX)
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000004, ret+152(FP)
+	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+lits_long_50_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	LEAQ -33(DI), R13
+	MOVQ st+0(FP), R14
+	MOVQ 24(R14), R15
+	MOVB R13, 98409(R14)(R15*1)
+	INCQ R15
+	MOVQ R15, 24(R14)
+	LEAQ -32(DI), R13
+
+lits_loop_71_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	ADDQ  $0x20, R11
+	ADDQ  $0x20, R12
+	CMPQ  R13, $0x20
+	JBE   lits_last_72_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVOU (R11), X0
+	MOVOU 16(R11), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	SUBQ  $0x20, R13
+	JMP   lits_loop_71_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+lits_last_72_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	LEAQ  -32(R11)(R13*1), R11
+	LEAQ  -32(R12)(R13*1), R12
+	MOVOU (R11), X0
+	MOVOU 16(R11), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	JMP   lits_done_51_encodeBetterBlockSIMDDictBPhrasesAsm4K
+
+return_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ st+0(FP), AX
+	MOVQ 24(SP), CX
+	MOVQ CX, (AX)
+	MOVQ 32(SP), CX
+	SUBQ AX, CX
+	SUBQ $0x00008069, CX
+	MOVQ CX, 8(AX)
+	MOVQ 40(SP), CX
+	SUBQ AX, CX
+	SUBQ $0x00010069, CX
+	MOVQ CX, 16(AX)
+	MOVQ 48(SP), CX
+	SUBQ AX, CX
+	SUBQ $0x00028069, CX
+	MOVQ CX, 32(AX)
+	MOVQ 80(SP), CX
+	MOVQ CX, 56(AX)
+	MOVQ 64(SP), CX
+	MOVQ CX, 48(AX)
+	MOVQ 8(SP), CX
+	MOVQ CX, 64(AX)
+	MOVQ 96(SP), CX
+	MOVQ CX, 295056(AX)
+	MOVQ 104(SP), CX
+	MOVQ CX, 295064(AX)
+	MOVQ 112(SP), CX
+	MOVQ CX, 295072(AX)
+	MOVQ src_base+8(FP), CX
+	INCQ CX
+	SUBQ 16(SP), CX
+	MOVQ CX, 72(AX)
+	MOVQ 56(SP), CX
+	SUBQ 80(AX), CX
+	MOVQ CX, 40(AX)
+	MOVQ 72(SP), CX
+	MOVB CL, 104(AX)
+	RET
+
+// func encodeBetterBlockSIMDDictBPhrasesAsm1K(st *simdStreams, src []byte, tab *[4608]uint32, maxOff4 int, maxOff5 int, dt []uint32, dts []uint32, pb []uint64, book []byte) int
+// Requires: BMI, CMOV, SSE2
+TEXT ·encodeBetterBlockSIMDDictBPhrasesAsm1K(SB), $184-160
+	XORL    AX, AX
+	MOVL    AX, 88(SP)
+	MOVL    AX, 96(SP)
+	MOVL    AX, 104(SP)
+	MOVL    AX, 112(SP)
+	MOVL    AX, 120(SP)
+	MOVL    AX, 128(SP)
+	MOVL    AX, 136(SP)
+	MOVL    AX, 144(SP)
+	MOVL    AX, 152(SP)
+	MOVL    AX, 160(SP)
+	MOVL    AX, 168(SP)
+	MOVQ    st+0(FP), CX
+	MOVQ    src_base+8(FP), AX
+	MOVQ    (CX), DX
+	MOVQ    DX, 24(SP)
+	MOVQ    8(CX), DX
+	LEAQ    32873(CX)(DX*1), DX
+	MOVQ    DX, 32(SP)
+	MOVQ    16(CX), DX
+	LEAQ    65641(CX)(DX*1), DX
+	MOVQ    DX, 40(SP)
+	MOVQ    32(CX), DX
+	LEAQ    163945(CX)(DX*1), DX
+	MOVQ    DX, 48(SP)
+	MOVQ    56(CX), DX
+	MOVQ    DX, 80(SP)
+	MOVQ    48(CX), DX
+	MOVQ    DX, 64(SP)
+	MOVQ    64(CX), DX
+	MOVQ    DX, 8(SP)
+	MOVQ    295056(CX), DX
+	MOVQ    DX, 96(SP)
+	MOVQ    295064(CX), DX
+	MOVQ    DX, 104(SP)
+	MOVQ    295072(CX), DX
+	MOVQ    DX, 112(SP)
+	LEAQ    1(AX), DX
+	SUBQ    72(CX), DX
+	MOVQ    DX, 16(SP)
+	MOVQ    40(CX), DX
+	ADDQ    80(CX), DX
+	MOVQ    DX, 56(SP)
+	MOVBQZX 104(CX), DX
+	MOVQ    DX, 72(SP)
+	MOVQ    src_len+16(FP), BX
+	LEAQ    -8(BX), DX
+	LEAQ    -32(BX), BX
+	MOVQ    BX, (SP)
+	MOVQ    64(CX), BX
+	MOVQ    pb_len+112(FP), CX
+	BSRQ    CX, CX
+	MOVQ    $0x00000043, SI
+	SUBQ    CX, SI
+	MOVQ    SI, 88(SP)
+	MOVQ    dt_len+64(FP), CX
+	BSRQ    CX, CX
+	MOVQ    $0x00000040, SI
+	SUBQ    CX, SI
+	MOVQ    SI, 176(SP)
+	MOVQ    tab+32(FP), SI
+	LEAQ    16384(SI), DI
+	MOVQ    $0x00cf1bbcdcbfa563, R8
+	MOVQ    $0x9e3779b1, R9
+	MOVQ    $0x00000001, CX
+	CMPQ    BX, CX
+	CMOVQLT CX, BX
+	CMPQ    BX, DX
+	JGE     exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    (AX)(BX*1), R10
+	PCALIGN $0x40
+
+search_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ    BX, R11
+	SUBQ    8(SP), R11
+	SHRQ    $0x07, R11
+	MOVQ    $0x00000063, CX
+	CMPQ    R11, CX
+	CMOVQGT CX, R11
+	LEAQ    1(BX)(R11*1), R11
+	CMPQ    R11, DX
+	JG      exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    R10, R13
+	SHLQ    $0x08, R13
+	IMULQ   R8, R13
+	SHRQ    $0x34, R13
+	MOVQ    R10, R14
+	SHLQ    $0x20, R14
+	IMULQ   R9, R14
+	SHRQ    $0x37, R14
+	MOVL    (SI)(R13*4), CX
+	MOVL    (DI)(R14*4), R12
+	MOVL    BX, (SI)(R13*4)
+	MOVL    BX, (DI)(R14*4)
+	MOVQ    (AX)(CX*1), R14
+	CMPQ    R14, R10
+	JEQ     match_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    R10, R13
+	SHRQ    $0x08, R13
+	MOVQ    16(SP), R15
+	CMPL    (R15)(BX*1), R13
+	JEQ     repeat_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPL    R14, R10
+	JEQ     match_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    R10, R14
+	MOVQ    $0xcf1bbcdcb7a56463, CX
+	IMULQ   CX, R14
+	MOVQ    176(SP), CX
+	SHRQ    CL, R14
+	MOVQ    dt_base+56(FP), CX
+	MOVL    (CX)(R14*4), CX
+	CMPL    (AX)(CX*1), R10
+	JEQ     match_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPL    (AX)(R12*1), R10
+	JEQ     short_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    R10, R12
+	SHLQ    $0x20, R12
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, R12
+	MOVQ    176(SP), CX
+	SHRQ    CL, R12
+	MOVQ    dts_base+80(FP), CX
+	MOVL    (CX)(R12*4), CX
+	CMPL    (AX)(CX*1), R10
+	JEQ     match_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    96(SP), CX
+	SHRQ    $0x07, CX
+	CMPQ    104(SP), CX
+	JB      probe_closed_2_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    BX, CX
+	SUBQ    8(SP), CX
+	ADDQ    $0x01, 96(SP)
+	LEAQ    (AX)(BX*1), SI
+	MOVQ    SI, 168(SP)
+	MOVQ    src_len+16(FP), SI
+	SUBQ    BX, SI
+	MOVQ    SI, 152(SP)
+	MOVQ    CX, 160(SP)
+	XORQ    CX, CX
+	MOVQ    CX, 128(SP)
+	MOVQ    CX, 136(SP)
+	MOVQ    168(SP), SI
+	MOVQ    (SI), SI
+	SHLQ    $0x20, SI
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, SI
+	MOVQ    88(SP), CX
+	SHRQ    CL, SI
+	SHLQ    $0x06, SI
+	MOVQ    pb_base+104(FP), BX
+	ADDQ    SI, BX
+	MOVQ    8(BX), SI
+	TESTQ   SI, SI
+	JZ      dictb5_find_done_1_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    (BX), DI
+	MOVQ    168(SP), R10
+	XORQ    (R10), DI
+	MOVQ    SI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, DI
+	TESTQ   DI, DI
+	JNZ     dictb5_find_next_2_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    SI, R12
+	SHRQ    $0x18, R12
+	MOVBQZX R12, R12
+	CMPQ    R12, $0x08
+	JBE     dictb5_find_eq_3_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPQ    R12, 152(SP)
+	JA      dictb5_find_next_2_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    SI, R13
+	ANDL    $0x00ffffff, R13
+	MOVQ    book_base+128(FP), DI
+	ADDQ    DI, R13
+	XORQ    R14, R14
+	LEAQ    -8(R12), R15
+
+dictb5_find_eq_loop_4_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	CMPQ R14, R15
+	JAE  dictb5_find_eq_tail_5_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ (R10)(R14*1), DI
+	CMPQ DI, (R13)(R14*1)
+	JNE  dictb5_find_next_2_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	ADDQ $0x08, R14
+	JMP  dictb5_find_eq_loop_4_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_eq_tail_5_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ -8(R10)(R12*1), DI
+	CMPQ DI, -8(R13)(R12*1)
+	JNE  dictb5_find_next_2_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_eq_3_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	SHRQ    $0x20, SI
+	MOVWQZX SI, SI
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), DI
+	CMPQ    DI, $0x03
+	JA      dictb5_find_unfused_6_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPL    SI, $0x00004000
+	JAE     dictb5_find_unfused_6_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    $0x00000002, DI
+	CMPL    SI, $0x40
+	JB      dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    $0x00000003, DI
+	JMP     dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_unfused_6_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVL $0x00000002, DI
+	CMPL SI, $0x00000100
+	JB   dictb5_find_unfused_6_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits
+	INCL DI
+
+dictb5_find_unfused_6_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  DI
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  DI
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  DI
+
+dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	SUBQ DI, R12
+	CMPQ R12, 136(SP)
+	JLE  dictb5_find_next_2_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ R12, 136(SP)
+	MOVQ SI, 120(SP)
+	ADDQ DI, R12
+	MOVQ R12, 128(SP)
+
+dictb5_find_next_2_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ    24(BX), SI
+	TESTQ   SI, SI
+	JZ      dictb5_find_done_1_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    16(BX), DI
+	MOVQ    168(SP), R10
+	XORQ    (R10), DI
+	MOVQ    SI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, DI
+	TESTQ   DI, DI
+	JNZ     dictb5_find_next_8_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    SI, R12
+	SHRQ    $0x18, R12
+	MOVBQZX R12, R12
+	CMPQ    R12, $0x08
+	JBE     dictb5_find_eq_9_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPQ    R12, 152(SP)
+	JA      dictb5_find_next_8_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    SI, R13
+	ANDL    $0x00ffffff, R13
+	MOVQ    book_base+128(FP), DI
+	ADDQ    DI, R13
+	XORQ    R14, R14
+	LEAQ    -8(R12), R15
+
+dictb5_find_eq_loop_10_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	CMPQ R14, R15
+	JAE  dictb5_find_eq_tail_11_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ (R10)(R14*1), DI
+	CMPQ DI, (R13)(R14*1)
+	JNE  dictb5_find_next_8_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	ADDQ $0x08, R14
+	JMP  dictb5_find_eq_loop_10_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_eq_tail_11_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ -8(R10)(R12*1), DI
+	CMPQ DI, -8(R13)(R12*1)
+	JNE  dictb5_find_next_8_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_eq_9_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	SHRQ    $0x20, SI
+	MOVWQZX SI, SI
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), DI
+	CMPQ    DI, $0x03
+	JA      dictb5_find_unfused_12_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPL    SI, $0x00004000
+	JAE     dictb5_find_unfused_12_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    $0x00000002, DI
+	CMPL    SI, $0x40
+	JB      dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    $0x00000003, DI
+	JMP     dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_unfused_12_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVL $0x00000002, DI
+	CMPL SI, $0x00000100
+	JB   dictb5_find_unfused_12_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits
+	INCL DI
+
+dictb5_find_unfused_12_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  DI
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  DI
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  DI
+
+dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	SUBQ DI, R12
+	CMPQ R12, 136(SP)
+	JLE  dictb5_find_next_8_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ R12, 136(SP)
+	MOVQ SI, 120(SP)
+	ADDQ DI, R12
+	MOVQ R12, 128(SP)
+
+dictb5_find_next_8_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ    40(BX), SI
+	TESTQ   SI, SI
+	JZ      dictb5_find_done_1_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    32(BX), DI
+	MOVQ    168(SP), R10
+	XORQ    (R10), DI
+	MOVQ    SI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, DI
+	TESTQ   DI, DI
+	JNZ     dictb5_find_next_14_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    SI, R12
+	SHRQ    $0x18, R12
+	MOVBQZX R12, R12
+	CMPQ    R12, $0x08
+	JBE     dictb5_find_eq_15_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPQ    R12, 152(SP)
+	JA      dictb5_find_next_14_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    SI, R13
+	ANDL    $0x00ffffff, R13
+	MOVQ    book_base+128(FP), DI
+	ADDQ    DI, R13
+	XORQ    R14, R14
+	LEAQ    -8(R12), R15
+
+dictb5_find_eq_loop_16_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	CMPQ R14, R15
+	JAE  dictb5_find_eq_tail_17_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ (R10)(R14*1), DI
+	CMPQ DI, (R13)(R14*1)
+	JNE  dictb5_find_next_14_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	ADDQ $0x08, R14
+	JMP  dictb5_find_eq_loop_16_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_eq_tail_17_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ -8(R10)(R12*1), DI
+	CMPQ DI, -8(R13)(R12*1)
+	JNE  dictb5_find_next_14_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_eq_15_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	SHRQ    $0x20, SI
+	MOVWQZX SI, SI
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), DI
+	CMPQ    DI, $0x03
+	JA      dictb5_find_unfused_18_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPL    SI, $0x00004000
+	JAE     dictb5_find_unfused_18_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    $0x00000002, DI
+	CMPL    SI, $0x40
+	JB      dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    $0x00000003, DI
+	JMP     dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_unfused_18_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVL $0x00000002, DI
+	CMPL SI, $0x00000100
+	JB   dictb5_find_unfused_18_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits
+	INCL DI
+
+dictb5_find_unfused_18_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  DI
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  DI
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  DI
+
+dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	SUBQ DI, R12
+	CMPQ R12, 136(SP)
+	JLE  dictb5_find_next_14_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ R12, 136(SP)
+	MOVQ SI, 120(SP)
+	ADDQ DI, R12
+	MOVQ R12, 128(SP)
+
+dictb5_find_next_14_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ    56(BX), SI
+	TESTQ   SI, SI
+	JZ      dictb5_find_done_1_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    48(BX), BX
+	MOVQ    168(SP), DI
+	XORQ    (DI), BX
+	MOVQ    SI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, BX
+	TESTQ   BX, BX
+	JNZ     dictb5_find_next_20_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    SI, R10
+	SHRQ    $0x18, R10
+	MOVBQZX R10, R10
+	CMPQ    R10, $0x08
+	JBE     dictb5_find_eq_21_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPQ    R10, 152(SP)
+	JA      dictb5_find_next_20_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    SI, R12
+	ANDL    $0x00ffffff, R12
+	MOVQ    book_base+128(FP), BX
+	ADDQ    BX, R12
+	XORQ    R13, R13
+	LEAQ    -8(R10), R14
+
+dictb5_find_eq_loop_22_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	CMPQ R13, R14
+	JAE  dictb5_find_eq_tail_23_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ (DI)(R13*1), BX
+	CMPQ BX, (R12)(R13*1)
+	JNE  dictb5_find_next_20_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	ADDQ $0x08, R13
+	JMP  dictb5_find_eq_loop_22_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_eq_tail_23_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ -8(DI)(R10*1), BX
+	CMPQ BX, -8(R12)(R10*1)
+	JNE  dictb5_find_next_20_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_eq_21_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	SHRQ    $0x20, SI
+	MOVWQZX SI, SI
+	MOVQ    160(SP), DI
+	LEAQ    -1(DI), BX
+	CMPQ    BX, $0x03
+	JA      dictb5_find_unfused_24_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPL    SI, $0x00004000
+	JAE     dictb5_find_unfused_24_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    $0x00000002, BX
+	CMPL    SI, $0x40
+	JB      dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    $0x00000003, BX
+	JMP     dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_unfused_24_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVL $0x00000002, BX
+	CMPL SI, $0x00000100
+	JB   dictb5_find_unfused_24_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits
+	INCL BX
+
+dictb5_find_unfused_24_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits:
+	TESTQ DI, DI
+	JZ    dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  BX
+	CMPQ  DI, $0x1d
+	JBE   dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  BX
+	CMPQ  DI, $0x0000011d
+	JBE   dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  BX
+
+dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	SUBQ BX, R10
+	CMPQ R10, 136(SP)
+	JLE  dictb5_find_next_20_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ R10, 136(SP)
+	MOVQ SI, 120(SP)
+	ADDQ BX, R10
+	MOVQ R10, 128(SP)
+
+dictb5_find_next_20_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+dictb5_find_done_1_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ  128(SP), BX
+	TESTQ BX, BX
+	JZ    probe_lose_3_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	ADDQ  $0x01, 104(SP)
+	MOVQ  168(SP), BX
+	SUBQ  AX, BX
+	JMP   entry_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+probe_lose_3_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ 168(SP), BX
+	SUBQ AX, BX
+	MOVQ tab+32(FP), SI
+	LEAQ 16384(SI), DI
+
+probe_closed_2_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ (AX)(R11*1), R10
+	MOVQ R11, BX
+	JMP  search_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+short_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ  R13, R10
+	SHLQ  $0x08, R10
+	IMULQ R8, R10
+	SHRQ  $0x34, R10
+	MOVL  (SI)(R10*4), CX
+	LEAQ  1(BX), R14
+	MOVL  R14, (SI)(R10*4)
+	CMPL  (AX)(CX*1), R13
+	JNE   short_only_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ  R14, BX
+	JMP   match_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+short_only_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ R12, CX
+
+match_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ 8(SP), R10
+
+match_back_4_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	TESTQ   CX, CX
+	JLE     match_back_end_5_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPQ    BX, R10
+	JLE     match_back_end_5_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVBQZX -1(AX)(CX*1), R12
+	MOVBQZX -1(AX)(BX*1), R13
+	CMPQ    R12, R13
+	JNE     match_back_end_5_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	DECQ    CX
+	DECQ    BX
+	JMP     match_back_4_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+match_back_end_5_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ BX, R10
+	MOVQ BX, R12
+	SUBQ CX, R12
+	ADDQ $0x04, BX
+	ADDQ $0x04, CX
+	JMP  ext_check_7_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	PCALIGN $0x20
+
+ext_loop_6_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	ADDQ $0x08, BX
+	ADDQ $0x08, CX
+
+ext_check_7_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	CMPQ   BX, DX
+	JG     ext_tail_9_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ   (AX)(BX*1), R13
+	SUBQ   (AX)(CX*1), R13
+	JZ     ext_loop_6_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	TZCNTQ R13, R13
+	SHRQ   $0x03, R13
+	ADDQ   R13, BX
+
+ext_end_8_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ    96(SP), CX
+	SHRQ    $0x07, CX
+	CMPQ    104(SP), CX
+	JB      probe_closed_10_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    R12, 144(SP)
+	MOVQ    R10, CX
+	SUBQ    8(SP), CX
+	ADDQ    $0x01, 96(SP)
+	LEAQ    (AX)(R10*1), SI
+	MOVQ    SI, 168(SP)
+	MOVQ    src_len+16(FP), SI
+	SUBQ    R10, SI
+	MOVQ    SI, 152(SP)
+	MOVQ    CX, 160(SP)
+	XORQ    CX, CX
+	MOVQ    CX, 128(SP)
+	MOVQ    CX, 136(SP)
+	MOVQ    168(SP), DI
+	MOVQ    (DI), DI
+	SHLQ    $0x20, DI
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, DI
+	MOVQ    88(SP), CX
+	SHRQ    CL, DI
+	SHLQ    $0x06, DI
+	MOVQ    pb_base+104(FP), SI
+	ADDQ    DI, SI
+	MOVQ    8(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_26_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    (SI), R10
+	MOVQ    168(SP), R12
+	XORQ    (R12), R10
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R10
+	TESTQ   R10, R10
+	JNZ     dictb5_find_next_27_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_28_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_27_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+128(FP), R10
+	ADDQ    R10, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_29_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_30_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ (R12)(R15*1), R10
+	CMPQ R10, (R14)(R15*1)
+	JNE  dictb5_find_next_27_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_29_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_eq_tail_30_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ -8(R12)(R13*1), R10
+	CMPQ R10, -8(R14)(R13*1)
+	JNE  dictb5_find_next_27_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_eq_28_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R10
+	CMPQ    R10, $0x03
+	JA      dictb5_find_unfused_31_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_31_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    $0x00000002, R10
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    $0x00000003, R10
+	JMP     dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_unfused_31_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVL $0x00000002, R10
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_31_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits
+	INCL R10
+
+dictb5_find_unfused_31_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  R10
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  R10
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  R10
+
+dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	SUBQ R10, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_27_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R10, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_27_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ    24(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_26_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    16(SI), R10
+	MOVQ    168(SP), R12
+	XORQ    (R12), R10
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R10
+	TESTQ   R10, R10
+	JNZ     dictb5_find_next_33_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_34_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_33_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+128(FP), R10
+	ADDQ    R10, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_35_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_36_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ (R12)(R15*1), R10
+	CMPQ R10, (R14)(R15*1)
+	JNE  dictb5_find_next_33_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_35_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_eq_tail_36_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ -8(R12)(R13*1), R10
+	CMPQ R10, -8(R14)(R13*1)
+	JNE  dictb5_find_next_33_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_eq_34_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R10
+	CMPQ    R10, $0x03
+	JA      dictb5_find_unfused_37_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_37_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    $0x00000002, R10
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    $0x00000003, R10
+	JMP     dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_unfused_37_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVL $0x00000002, R10
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_37_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits
+	INCL R10
+
+dictb5_find_unfused_37_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  R10
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  R10
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  R10
+
+dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	SUBQ R10, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_33_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R10, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_33_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ    40(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_26_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    32(SI), R10
+	MOVQ    168(SP), R12
+	XORQ    (R12), R10
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R10
+	TESTQ   R10, R10
+	JNZ     dictb5_find_next_39_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_40_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_39_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+128(FP), R10
+	ADDQ    R10, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_41_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_42_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ (R12)(R15*1), R10
+	CMPQ R10, (R14)(R15*1)
+	JNE  dictb5_find_next_39_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_41_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_eq_tail_42_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ -8(R12)(R13*1), R10
+	CMPQ R10, -8(R14)(R13*1)
+	JNE  dictb5_find_next_39_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_eq_40_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R10
+	CMPQ    R10, $0x03
+	JA      dictb5_find_unfused_43_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_43_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    $0x00000002, R10
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    $0x00000003, R10
+	JMP     dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_unfused_43_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVL $0x00000002, R10
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_43_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits
+	INCL R10
+
+dictb5_find_unfused_43_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  R10
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  R10
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  R10
+
+dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	SUBQ R10, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_39_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R10, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_39_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ    56(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_26_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    48(SI), SI
+	MOVQ    168(SP), R10
+	XORQ    (R10), SI
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, SI
+	TESTQ   SI, SI
+	JNZ     dictb5_find_next_45_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    DI, R12
+	SHRQ    $0x18, R12
+	MOVBQZX R12, R12
+	CMPQ    R12, $0x08
+	JBE     dictb5_find_eq_46_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPQ    R12, 152(SP)
+	JA      dictb5_find_next_45_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    DI, R13
+	ANDL    $0x00ffffff, R13
+	MOVQ    book_base+128(FP), SI
+	ADDQ    SI, R13
+	XORQ    R14, R14
+	LEAQ    -8(R12), R15
+
+dictb5_find_eq_loop_47_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	CMPQ R14, R15
+	JAE  dictb5_find_eq_tail_48_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ (R10)(R14*1), SI
+	CMPQ SI, (R13)(R14*1)
+	JNE  dictb5_find_next_45_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	ADDQ $0x08, R14
+	JMP  dictb5_find_eq_loop_47_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_eq_tail_48_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ -8(R10)(R12*1), SI
+	CMPQ SI, -8(R13)(R12*1)
+	JNE  dictb5_find_next_45_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_eq_46_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), SI
+	CMPQ    SI, $0x03
+	JA      dictb5_find_unfused_49_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_49_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    $0x00000002, SI
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    $0x00000003, SI
+	JMP     dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_unfused_49_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVL $0x00000002, SI
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_49_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits
+	INCL SI
+
+dictb5_find_unfused_49_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  SI
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  SI
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  SI
+
+dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	SUBQ SI, R12
+	CMPQ R12, 136(SP)
+	JLE  dictb5_find_next_45_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ R12, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ SI, R12
+	MOVQ R12, 128(SP)
+
+dictb5_find_next_45_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+dictb5_find_done_26_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ  128(SP), SI
+	TESTQ SI, SI
+	JZ    probe_lose_11_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	ADDQ  $0x01, 104(SP)
+	MOVQ  128(SP), SI
+	SHLQ  $0x03, SI
+	MOVQ  120(SP), DI
+	INCQ  DI
+	BSRQ  DI, DI
+	SUBQ  DI, SI
+	MOVQ  144(SP), DI
+	ORQ   $0x08, DI
+	BSRQ  DI, DI
+	LEAQ  4(SI)(DI*1), SI
+	MOVQ  BX, DI
+	ADDQ  AX, DI
+	SUBQ  168(SP), DI
+	CMPQ  DI, $0x20
+	JBE   entry_short_12_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	ADDQ  $0x08, SI
+
+entry_short_12_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	SHLQ $0x03, DI
+	CMPQ SI, DI
+	JLE  probe_lose_11_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ 168(SP), BX
+	SUBQ AX, BX
+	JMP  entry_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+probe_lose_11_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ 168(SP), R10
+	SUBQ AX, R10
+	MOVQ tab+32(FP), SI
+	LEAQ 16384(SI), DI
+	MOVQ 144(SP), R12
+
+probe_closed_10_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	LEAQ 5(R10), CX
+	CMPQ BX, CX
+	JBE  short_13_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+near_14_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	LEAQ 33(R10), CX
+	CMPQ BX, CX
+	JEQ  cut_15_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+cut_back_16_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	CMPQ  BX, DX
+	JGE   indexed_17_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	LEAQ  1(R10), CX
+	LEAQ  -2(BX), R11
+	MOVQ  (AX)(CX*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x34, R13
+	MOVL  CX, (SI)(R13*4)
+	MOVL  1(AX)(CX*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x37, R13
+	LEAQ  1(CX), R14
+	MOVL  R14, (DI)(R13*4)
+	MOVQ  (AX)(R11*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x34, R13
+	MOVL  R11, (SI)(R13*4)
+	MOVL  1(AX)(R11*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x37, R13
+	LEAQ  1(R11), R14
+	MOVL  R14, (DI)(R13*4)
+	INCQ  CX
+	DECQ  R11
+	LEAQ  1(CX)(R11*1), DI
+	SHRQ  $0x01, DI
+
+index_loop_18_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	CMPQ  DI, R11
+	JGE   indexed_17_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ  (AX)(CX*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x34, R13
+	MOVL  CX, (SI)(R13*4)
+	MOVQ  (AX)(DI*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x34, R13
+	MOVL  DI, (SI)(R13*4)
+	ADDQ  $0x02, CX
+	ADDQ  $0x02, DI
+	JMP   index_loop_18_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+indexed_17_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ R10, SI
+	SUBQ 8(SP), SI
+	CMPQ SI, $0x00000120
+	JA   exit2_0_19_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ 8(SP), CX
+	CMPQ CX, (SP)
+	JG   exit2_0_19_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ BX, DI
+	SUBQ R10, DI
+	CMPQ DI, $0x20
+	JBE  one_op_20_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPQ DI, $0x00000120
+	JA   split_21_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPQ R12, $0x20
+	JB   split_21_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+one_op_20_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ    R12, CX
+	SHRQ    $0x03, CX
+	ORQ     $0x01, CX
+	BSRQ    CX, CX
+	MOVQ    R12, R10
+	SHRQ    CL, R10
+	LEAQ    (R10)(CX*8), R11
+	MOVQ    40(SP), R13
+	MOVB    R11, (R13)
+	INCQ    40(SP)
+	SHLQ    CL, R10
+	MOVQ    R12, R11
+	SUBQ    R10, R11
+	MOVQ    64(SP), R10
+	ADDQ    CX, R10
+	MOVQ    64(SP), CX
+	SHLQ    CL, R11
+	ORQ     80(SP), R11
+	MOVQ    48(SP), CX
+	MOVL    R11, (CX)
+	MOVQ    R10, CX
+	ANDQ    $0x20, CX
+	SHRQ    CL, R11
+	MOVQ    R11, 80(SP)
+	SHRQ    $0x03, CX
+	ADDQ    CX, 48(SP)
+	ANDQ    $0x1f, R10
+	MOVQ    R10, 64(SP)
+	MOVQ    $0x00000021, CX
+	CMPQ    SI, CX
+	CMOVQCS SI, CX
+	MOVQ    32(SP), R10
+	MOVB    CL, (R10)
+	XORL    CX, CX
+	TESTQ   SI, SI
+	SETNE   CL
+	ADDQ    CX, 32(SP)
+	MOVQ    8(SP), R10
+	ADDQ    AX, R10
+	MOVQ    56(SP), R11
+	MOVOU   (R10), X0
+	MOVOU   16(R10), X1
+	MOVOU   X0, (R11)
+	MOVOU   X1, 16(R11)
+	CMPQ    SI, $0x20
+	JA      lits_long_22_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+lits_done_23_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	ADDQ  SI, 56(SP)
+	ADDQ  CX, CX
+	LEAQ  1(AX), SI
+	SUBQ  R12, SI
+	MOVQ  SI, 16(SP)
+	CMPQ  DI, $0x20
+	JA    match_long_25_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	LEAQ  (CX)(DI*4), CX
+	XORL  SI, SI
+	CMPQ  R12, DI
+	SETCS SI
+	ORQ   SI, 72(SP)
+
+match_tok_26_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ st+0(FP), SI
+	MOVQ 24(SP), DI
+	MOVB CL, 105(SI)(DI*1)
+	INCQ DI
+	MOVQ DI, 24(SP)
+	MOVQ BX, 8(SP)
+	CMPQ DI, $0x00008000
+	JEQ  exit1_0_24_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPQ BX, DX
+	JGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ (AX)(BX*1), R10
+	MOVQ tab+32(FP), SI
+	LEAQ 16384(SI), DI
+	JMP  search_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+repeat_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	LEAQ 1(BX), R10
+	LEAQ 1(AX), R11
+	SUBQ 16(SP), R11
+	MOVQ 8(SP), CX
+	MOVQ R10, R12
+	SUBQ R11, R12
+
+rep_back_27_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	CMPQ    R10, CX
+	JLE     rep_back_end_28_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	TESTQ   R12, R12
+	JLE     rep_back_end_28_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVBQZX -1(AX)(R12*1), R13
+	MOVBQZX -1(AX)(R10*1), R14
+	CMPQ    R13, R14
+	JNE     rep_back_end_28_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	DECQ    R12
+	DECQ    R10
+	JMP     rep_back_27_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+rep_back_end_28_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	ADDQ $0x05, BX
+	MOVQ BX, CX
+	SUBQ R11, CX
+	JMP  ext_check_30_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	PCALIGN $0x20
+
+ext_loop_29_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	ADDQ $0x08, BX
+	ADDQ $0x08, CX
+
+ext_check_30_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	CMPQ   BX, DX
+	JG     ext_tail_32_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ   (AX)(BX*1), R12
+	SUBQ   (AX)(CX*1), R12
+	JZ     ext_loop_29_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	TZCNTQ R12, R12
+	SHRQ   $0x03, R12
+	ADDQ   R12, BX
+
+ext_end_31_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ    96(SP), CX
+	SHRQ    $0x07, CX
+	CMPQ    104(SP), CX
+	JB      probe_closed_33_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    R10, CX
+	SUBQ    8(SP), CX
+	ADDQ    $0x01, 96(SP)
+	LEAQ    (AX)(R10*1), SI
+	MOVQ    SI, 168(SP)
+	MOVQ    src_len+16(FP), SI
+	SUBQ    R10, SI
+	MOVQ    SI, 152(SP)
+	MOVQ    CX, 160(SP)
+	XORQ    CX, CX
+	MOVQ    CX, 128(SP)
+	MOVQ    CX, 136(SP)
+	MOVQ    168(SP), DI
+	MOVQ    (DI), DI
+	SHLQ    $0x20, DI
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, DI
+	MOVQ    88(SP), CX
+	SHRQ    CL, DI
+	SHLQ    $0x06, DI
+	MOVQ    pb_base+104(FP), SI
+	ADDQ    DI, SI
+	MOVQ    8(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_51_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    (SI), R10
+	MOVQ    168(SP), R12
+	XORQ    (R12), R10
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R10
+	TESTQ   R10, R10
+	JNZ     dictb5_find_next_52_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_53_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_52_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+128(FP), R10
+	ADDQ    R10, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_54_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_55_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ (R12)(R15*1), R10
+	CMPQ R10, (R14)(R15*1)
+	JNE  dictb5_find_next_52_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_54_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_eq_tail_55_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ -8(R12)(R13*1), R10
+	CMPQ R10, -8(R14)(R13*1)
+	JNE  dictb5_find_next_52_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_eq_53_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R10
+	CMPQ    R10, $0x03
+	JA      dictb5_find_unfused_56_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_56_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    $0x00000002, R10
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    $0x00000003, R10
+	JMP     dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_unfused_56_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVL $0x00000002, R10
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_56_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits
+	INCL R10
+
+dictb5_find_unfused_56_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  R10
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  R10
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  R10
+
+dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	SUBQ R10, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_52_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R10, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_52_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ    24(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_51_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    16(SI), R10
+	MOVQ    168(SP), R12
+	XORQ    (R12), R10
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R10
+	TESTQ   R10, R10
+	JNZ     dictb5_find_next_58_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_59_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_58_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+128(FP), R10
+	ADDQ    R10, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_60_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_61_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ (R12)(R15*1), R10
+	CMPQ R10, (R14)(R15*1)
+	JNE  dictb5_find_next_58_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_60_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_eq_tail_61_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ -8(R12)(R13*1), R10
+	CMPQ R10, -8(R14)(R13*1)
+	JNE  dictb5_find_next_58_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_eq_59_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R10
+	CMPQ    R10, $0x03
+	JA      dictb5_find_unfused_62_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_62_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    $0x00000002, R10
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    $0x00000003, R10
+	JMP     dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_unfused_62_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVL $0x00000002, R10
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_62_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits
+	INCL R10
+
+dictb5_find_unfused_62_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  R10
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  R10
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  R10
+
+dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	SUBQ R10, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_58_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R10, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_58_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ    40(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_51_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    32(SI), R10
+	MOVQ    168(SP), R12
+	XORQ    (R12), R10
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R10
+	TESTQ   R10, R10
+	JNZ     dictb5_find_next_64_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    DI, R13
+	SHRQ    $0x18, R13
+	MOVBQZX R13, R13
+	CMPQ    R13, $0x08
+	JBE     dictb5_find_eq_65_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPQ    R13, 152(SP)
+	JA      dictb5_find_next_64_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    DI, R14
+	ANDL    $0x00ffffff, R14
+	MOVQ    book_base+128(FP), R10
+	ADDQ    R10, R14
+	XORQ    R15, R15
+	LEAQ    -8(R13), BP
+
+dictb5_find_eq_loop_66_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	CMPQ R15, BP
+	JAE  dictb5_find_eq_tail_67_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ (R12)(R15*1), R10
+	CMPQ R10, (R14)(R15*1)
+	JNE  dictb5_find_next_64_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	ADDQ $0x08, R15
+	JMP  dictb5_find_eq_loop_66_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_eq_tail_67_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ -8(R12)(R13*1), R10
+	CMPQ R10, -8(R14)(R13*1)
+	JNE  dictb5_find_next_64_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_eq_65_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R12
+	LEAQ    -1(R12), R10
+	CMPQ    R10, $0x03
+	JA      dictb5_find_unfused_68_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_68_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    $0x00000002, R10
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    $0x00000003, R10
+	JMP     dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_unfused_68_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVL $0x00000002, R10
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_68_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits
+	INCL R10
+
+dictb5_find_unfused_68_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  R10
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  R10
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  R10
+
+dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	SUBQ R10, R13
+	CMPQ R13, 136(SP)
+	JLE  dictb5_find_next_64_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ R13, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ R10, R13
+	MOVQ R13, 128(SP)
+
+dictb5_find_next_64_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ    56(SI), DI
+	TESTQ   DI, DI
+	JZ      dictb5_find_done_51_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    48(SI), SI
+	MOVQ    168(SP), R10
+	XORQ    (R10), SI
+	MOVQ    DI, CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, SI
+	TESTQ   SI, SI
+	JNZ     dictb5_find_next_70_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    DI, R12
+	SHRQ    $0x18, R12
+	MOVBQZX R12, R12
+	CMPQ    R12, $0x08
+	JBE     dictb5_find_eq_71_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPQ    R12, 152(SP)
+	JA      dictb5_find_next_70_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    DI, R13
+	ANDL    $0x00ffffff, R13
+	MOVQ    book_base+128(FP), SI
+	ADDQ    SI, R13
+	XORQ    R14, R14
+	LEAQ    -8(R12), R15
+
+dictb5_find_eq_loop_72_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	CMPQ R14, R15
+	JAE  dictb5_find_eq_tail_73_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ (R10)(R14*1), SI
+	CMPQ SI, (R13)(R14*1)
+	JNE  dictb5_find_next_70_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	ADDQ $0x08, R14
+	JMP  dictb5_find_eq_loop_72_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_eq_tail_73_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ -8(R10)(R12*1), SI
+	CMPQ SI, -8(R13)(R12*1)
+	JNE  dictb5_find_next_70_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_eq_71_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	SHRQ    $0x20, DI
+	MOVWQZX DI, DI
+	MOVQ    160(SP), R10
+	LEAQ    -1(R10), SI
+	CMPQ    SI, $0x03
+	JA      dictb5_find_unfused_74_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPL    DI, $0x00004000
+	JAE     dictb5_find_unfused_74_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    $0x00000002, SI
+	CMPL    DI, $0x40
+	JB      dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVL    $0x00000003, SI
+	JMP     dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+dictb5_find_unfused_74_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVL $0x00000002, SI
+	CMPL DI, $0x00000100
+	JB   dictb5_find_unfused_74_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits
+	INCL SI
+
+dictb5_find_unfused_74_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits:
+	TESTQ R10, R10
+	JZ    dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  SI
+	CMPQ  R10, $0x1d
+	JBE   dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  SI
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  SI
+
+dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	SUBQ SI, R12
+	CMPQ R12, 136(SP)
+	JLE  dictb5_find_next_70_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ R12, 136(SP)
+	MOVQ DI, 120(SP)
+	ADDQ SI, R12
+	MOVQ R12, 128(SP)
+
+dictb5_find_next_70_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+dictb5_find_done_51_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ  128(SP), SI
+	TESTQ SI, SI
+	JZ    probe_lose_34_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	ADDQ  $0x01, 104(SP)
+	MOVQ  128(SP), SI
+	SHLQ  $0x03, SI
+	MOVQ  120(SP), DI
+	INCQ  DI
+	BSRQ  DI, DI
+	SUBQ  DI, SI
+	MOVQ  BX, DI
+	ADDQ  AX, DI
+	SUBQ  168(SP), DI
+	CMPQ  DI, $0x20
+	JBE   entry_short_35_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	ADDQ  $0x08, SI
+
+entry_short_35_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	SHLQ $0x03, DI
+	CMPQ SI, DI
+	JLE  probe_lose_34_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ 168(SP), BX
+	SUBQ AX, BX
+	JMP  entry_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+probe_lose_34_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ 168(SP), R10
+	SUBQ AX, R10
+	MOVQ tab+32(FP), SI
+	LEAQ 16384(SI), DI
+
+probe_closed_33_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	LEAQ 33(R10), CX
+	CMPQ BX, CX
+	JEQ  cut_36_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+cut_back_37_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	CMPQ BX, DX
+	JGE  indexed_38_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	LEAQ 1(R10), CX
+	LEAQ -2(BX), R12
+
+index_loop_39_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	CMPQ  CX, R12
+	JGE   indexed_38_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ  (AX)(CX*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x34, R13
+	MOVL  CX, (SI)(R13*4)
+	MOVL  1(AX)(CX*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x37, R13
+	LEAQ  1(CX), R14
+	MOVL  R14, (DI)(R13*4)
+	MOVQ  (AX)(R12*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x34, R13
+	MOVL  R12, (SI)(R13*4)
+	MOVL  1(AX)(R12*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x37, R13
+	LEAQ  1(R12), R14
+	MOVL  R14, (DI)(R13*4)
+	ADDQ  $0x02, CX
+	SUBQ  $0x02, R12
+	JMP   index_loop_39_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+indexed_38_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ R10, CX
+	SUBQ 8(SP), CX
+	CMPQ CX, $0x00000120
+	JA   exit3_0_40_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ 8(SP), SI
+	CMPQ SI, (SP)
+	JG   exit3_0_40_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ BX, SI
+	SUBQ R10, SI
+	CMPQ SI, $0x20
+	JBE  one_op_41_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPQ SI, $0x00000120
+	JA   split_42_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPQ R11, $0x20
+	JB   split_42_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+one_op_41_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ    $0x00000021, DI
+	CMPQ    CX, DI
+	CMOVQCS CX, DI
+	MOVQ    32(SP), R10
+	MOVB    DI, (R10)
+	XORL    DI, DI
+	TESTQ   CX, CX
+	SETNE   DI
+	ADDQ    DI, 32(SP)
+	MOVQ    8(SP), R10
+	ADDQ    AX, R10
+	MOVQ    56(SP), R12
+	MOVOU   (R10), X0
+	MOVOU   16(R10), X1
+	MOVOU   X0, (R12)
+	MOVOU   X1, 16(R12)
+	CMPQ    CX, $0x20
+	JA      lits_long_43_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+lits_done_44_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	ADDQ  CX, 56(SP)
+	LEAQ  1(DI)(DI*1), CX
+	CMPQ  SI, $0x20
+	JA    match_long_45_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	LEAQ  (CX)(SI*4), CX
+	XORL  DI, DI
+	CMPQ  R11, SI
+	SETCS DI
+	ORQ   DI, 72(SP)
+
+match_tok_46_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ st+0(FP), SI
+	MOVQ 24(SP), DI
+	MOVB CL, 105(SI)(DI*1)
+	INCQ DI
+	MOVQ DI, 24(SP)
+	MOVQ BX, 8(SP)
+	CMPQ DI, $0x00008000
+	JEQ  exit1_0_24_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPQ BX, DX
+	JGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ (AX)(BX*1), R10
+	MOVQ tab+32(FP), SI
+	LEAQ 16384(SI), DI
+	JMP  search_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+entry_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ  BX, R10
+	ADDQ  128(SP), BX
+	MOVQ  tab+32(FP), SI
+	LEAQ  16384(SI), DI
+	CMPQ  BX, DX
+	JGE   indexed_47_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	LEAQ  1(R10), R11
+	LEAQ  -2(BX), R12
+	MOVQ  (AX)(R11*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x34, R13
+	MOVL  R11, (SI)(R13*4)
+	MOVL  1(AX)(R11*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x37, R13
+	LEAQ  1(R11), R14
+	MOVL  R14, (DI)(R13*4)
+	MOVQ  (AX)(R12*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x34, R13
+	MOVL  R12, (SI)(R13*4)
+	MOVL  1(AX)(R12*1), R13
+	SHLQ  $0x20, R13
+	IMULQ R9, R13
+	SHRQ  $0x37, R13
+	LEAQ  1(R12), R14
+	MOVL  R14, (DI)(R13*4)
+	INCQ  R11
+	DECQ  R12
+	LEAQ  1(R11)(R12*1), DI
+	SHRQ  $0x01, DI
+
+index_loop_48_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	CMPQ  DI, R12
+	JGE   indexed_47_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ  (AX)(R11*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x34, R13
+	MOVL  R11, (SI)(R13*4)
+	MOVQ  (AX)(DI*1), R13
+	SHLQ  $0x08, R13
+	IMULQ R8, R13
+	SHRQ  $0x34, R13
+	MOVL  DI, (SI)(R13*4)
+	ADDQ  $0x02, R11
+	ADDQ  $0x02, DI
+	JMP   index_loop_48_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+indexed_47_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ    120(SP), SI
+	MOVQ    R10, DI
+	SUBQ    8(SP), DI
+	CMPQ    DI, $0x00000120
+	JA      exit4_0_49_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    8(SP), R11
+	CMPQ    R11, (SP)
+	JG      exit4_0_49_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    $0x00000021, R10
+	CMPQ    DI, R10
+	CMOVQCS DI, R10
+	MOVQ    32(SP), R11
+	MOVB    R10, (R11)
+	XORL    R10, R10
+	TESTQ   DI, DI
+	SETNE   R10
+	ADDQ    R10, 32(SP)
+	MOVQ    8(SP), R11
+	ADDQ    AX, R11
+	MOVQ    56(SP), R12
+	MOVOU   (R11), X0
+	MOVOU   16(R11), X1
+	MOVOU   X0, (R12)
+	MOVOU   X1, 16(R12)
+	CMPQ    DI, $0x20
+	JA      lits_long_50_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+lits_done_51_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	ADDQ DI, 56(SP)
+	LEAQ 1(SI), SI
+	BSRQ SI, CX
+	ADDQ R10, R10
+	LEAQ 136(R10)(CX*4), DI
+	MOVL $0x00000001, R10
+	SHLQ CL, R10
+	XORQ R10, SI
+	MOVQ 64(SP), R10
+	ADDQ CX, R10
+	MOVQ 64(SP), CX
+	SHLQ CL, SI
+	ORQ  80(SP), SI
+	MOVQ 48(SP), CX
+	MOVL SI, (CX)
+	MOVQ R10, CX
+	ANDQ $0x20, CX
+	SHRQ CL, SI
+	MOVQ SI, 80(SP)
+	SHRQ $0x03, CX
+	ADDQ CX, 48(SP)
+	ANDQ $0x1f, R10
+	MOVQ R10, 64(SP)
+	MOVQ st+0(FP), CX
+	MOVQ 24(SP), SI
+	MOVB DI, 105(CX)(SI*1)
+	INCQ SI
+	MOVQ SI, 24(SP)
+	MOVQ BX, 8(SP)
+	INCQ 112(SP)
+	CMPQ SI, $0x00008000
+	JEQ  exit1_0_24_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPQ BX, DX
+	JGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ (AX)(BX*1), R10
+	MOVQ tab+32(FP), SI
+	LEAQ 16384(SI), DI
+	JMP  search_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ st+0(FP), AX
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, ret+152(FP)
+	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+ext_tail_9_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ src_len+16(FP), R13
+
+ext_tail_loop_52_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	CMPQ    BX, R13
+	JGE     ext_end_8_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVBQZX (AX)(BX*1), R14
+	MOVBQZX (AX)(CX*1), R15
+	CMPQ    R14, R15
+	JNE     ext_end_8_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCQ    BX
+	INCQ    CX
+	JMP     ext_tail_loop_52_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+short_13_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ maxOff5+48(FP), R13
+	CMPQ BX, CX
+	JEQ  five_53_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ maxOff4+40(FP), R13
+
+five_53_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	CMPQ R12, R13
+	JBE  near_14_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	LEAQ 1(AX), CX
+	SUBQ 16(SP), CX
+	CMPQ CX, R12
+	JEQ  near_14_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	LEAQ 1(R11), BX
+	CMPQ BX, DX
+	JGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ (AX)(BX*1), R10
+	MOVQ tab+32(FP), SI
+	LEAQ 16384(SI), DI
+	JMP  search_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+cut_15_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	DECQ BX
+	JMP  cut_back_16_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+exit2_0_19_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ st+0(FP), AX
+	MOVQ R10, 295032(AX)
+	SUBQ R10, BX
+	MOVQ BX, 295040(AX)
+	MOVQ R12, 295048(AX)
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000002, ret+152(FP)
+	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+split_21_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ $0x00008000, CX
+	SUBQ 24(SP), CX
+	CMPQ R12, $0x20
+	JB   split_short_54_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	LEAQ (CX)(CX*8), CX
+
+split_short_54_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	SHLQ $0x05, CX
+	CMPQ DI, CX
+	JA   exit2_0_19_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	JMP  one_op_20_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+lits_long_22_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	LEAQ -33(SI), R13
+	MOVQ st+0(FP), R14
+	MOVQ 24(R14), R15
+	MOVB R13, 98409(R14)(R15*1)
+	INCQ R15
+	MOVQ R15, 24(R14)
+	LEAQ -32(SI), R13
+
+lits_loop_55_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	ADDQ  $0x20, R10
+	ADDQ  $0x20, R11
+	CMPQ  R13, $0x20
+	JBE   lits_last_56_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVOU (R10), X0
+	MOVOU 16(R10), X1
+	MOVOU X0, (R11)
+	MOVOU X1, 16(R11)
+	SUBQ  $0x20, R13
+	JMP   lits_loop_55_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+lits_last_56_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	LEAQ  -32(R10)(R13*1), R10
+	LEAQ  -32(R11)(R13*1), R11
+	MOVOU (R10), X0
+	MOVOU 16(R10), X1
+	MOVOU X0, (R11)
+	MOVOU X1, 16(R11)
+	JMP   lits_done_23_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+exit1_0_24_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ st+0(FP), AX
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000001, ret+152(FP)
+	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+match_long_25_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	CMPQ R12, $0x20
+	JB   match_short_58_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPQ DI, $0x00000120
+	JA   match_big_59_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+match_esc_57_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	LEAQ -33(DI), SI
+	MOVQ st+0(FP), DI
+	MOVQ 24(DI), R10
+	MOVB SI, 98409(DI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(DI)
+	ORQ  $0x00000084, CX
+	JMP  match_tok_26_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+match_big_59_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ $0x000000ff, SI
+	MOVQ st+0(FP), R10
+	MOVQ 24(R10), R11
+	MOVB SI, 98409(R10)(R11*1)
+	INCQ R11
+	MOVQ R11, 24(R10)
+	ORQ  $0x00000084, CX
+	MOVQ st+0(FP), SI
+	MOVQ 24(SP), R10
+	MOVB CL, 105(SI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ $0x00000001, CX
+	SUBQ $0x00000120, DI
+	CMPQ DI, $0x00000120
+	JA   match_big_59_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPQ DI, $0x20
+	JA   match_esc_57_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	JMP  match_rest_60_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+match_short_58_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	ORQ $0x01, 72(SP)
+
+match_short_loop_61_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	ORQ  $0x00000080, CX
+	MOVQ st+0(FP), SI
+	MOVQ 24(SP), R10
+	MOVB CL, 105(SI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ $0x00000001, CX
+	SUBQ $0x20, DI
+	CMPQ DI, $0x20
+	JA   match_short_loop_61_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+match_rest_60_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	LEAQ (CX)(DI*4), CX
+	JMP  match_tok_26_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+ext_tail_32_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ src_len+16(FP), R12
+
+ext_tail_loop_62_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	CMPQ    BX, R12
+	JGE     ext_end_31_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVBQZX (AX)(BX*1), R13
+	MOVBQZX (AX)(CX*1), R14
+	CMPQ    R13, R14
+	JNE     ext_end_31_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCQ    BX
+	INCQ    CX
+	JMP     ext_tail_loop_62_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+cut_36_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	DECQ BX
+	JMP  cut_back_37_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+exit3_0_40_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ st+0(FP), AX
+	MOVQ R10, 295032(AX)
+	SUBQ R10, BX
+	MOVQ BX, 295040(AX)
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000003, ret+152(FP)
+	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+split_42_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ $0x00008000, DI
+	SUBQ 24(SP), DI
+	CMPQ R11, $0x20
+	JB   split_short_63_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	LEAQ (DI)(DI*8), DI
+
+split_short_63_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	SHLQ $0x05, DI
+	CMPQ SI, DI
+	JA   exit3_0_40_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	JMP  one_op_41_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+lits_long_43_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	LEAQ -33(CX), R13
+	MOVQ st+0(FP), R14
+	MOVQ 24(R14), R15
+	MOVB R13, 98409(R14)(R15*1)
+	INCQ R15
+	MOVQ R15, 24(R14)
+	LEAQ -32(CX), R13
+
+lits_loop_64_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	ADDQ  $0x20, R10
+	ADDQ  $0x20, R12
+	CMPQ  R13, $0x20
+	JBE   lits_last_65_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVOU (R10), X0
+	MOVOU 16(R10), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	SUBQ  $0x20, R13
+	JMP   lits_loop_64_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+lits_last_65_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	LEAQ  -32(R10)(R13*1), R10
+	LEAQ  -32(R12)(R13*1), R12
+	MOVOU (R10), X0
+	MOVOU 16(R10), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	JMP   lits_done_44_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+match_long_45_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	CMPQ R11, $0x20
+	JB   match_short_67_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPQ SI, $0x00000120
+	JA   match_big_68_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+match_esc_66_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	LEAQ -33(SI), SI
+	MOVQ st+0(FP), DI
+	MOVQ 24(DI), R10
+	MOVB SI, 98409(DI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(DI)
+	ORQ  $0x00000084, CX
+	JMP  match_tok_46_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+match_big_68_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ $0x000000ff, DI
+	MOVQ st+0(FP), R10
+	MOVQ 24(R10), R11
+	MOVB DI, 98409(R10)(R11*1)
+	INCQ R11
+	MOVQ R11, 24(R10)
+	ORQ  $0x00000084, CX
+	MOVQ st+0(FP), DI
+	MOVQ 24(SP), R10
+	MOVB CL, 105(DI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ $0x00000001, CX
+	SUBQ $0x00000120, SI
+	CMPQ SI, $0x00000120
+	JA   match_big_68_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	CMPQ SI, $0x20
+	JA   match_esc_66_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	JMP  match_rest_69_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+match_short_67_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	ORQ $0x01, 72(SP)
+
+match_short_loop_70_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	ORQ  $0x00000080, CX
+	MOVQ st+0(FP), DI
+	MOVQ 24(SP), R10
+	MOVB CL, 105(DI)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ $0x00000001, CX
+	SUBQ $0x20, SI
+	CMPQ SI, $0x20
+	JA   match_short_loop_70_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+match_rest_69_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	LEAQ (CX)(SI*4), CX
+	JMP  match_tok_46_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+exit4_0_49_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ st+0(FP), AX
+	MOVQ R10, 295032(AX)
+	SUBQ R10, BX
+	MOVQ BX, 295040(AX)
+	MOVQ SI, 295048(AX)
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000004, ret+152(FP)
+	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+lits_long_50_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	LEAQ -33(DI), R13
+	MOVQ st+0(FP), R14
+	MOVQ 24(R14), R15
+	MOVB R13, 98409(R14)(R15*1)
+	INCQ R15
+	MOVQ R15, 24(R14)
+	LEAQ -32(DI), R13
+
+lits_loop_71_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	ADDQ  $0x20, R11
+	ADDQ  $0x20, R12
+	CMPQ  R13, $0x20
+	JBE   lits_last_72_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVOU (R11), X0
+	MOVOU 16(R11), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	SUBQ  $0x20, R13
+	JMP   lits_loop_71_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+lits_last_72_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	LEAQ  -32(R11)(R13*1), R11
+	LEAQ  -32(R12)(R13*1), R12
+	MOVOU (R11), X0
+	MOVOU 16(R11), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	JMP   lits_done_51_encodeBetterBlockSIMDDictBPhrasesAsm1K
+
+return_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ st+0(FP), AX
+	MOVQ 24(SP), CX
+	MOVQ CX, (AX)
+	MOVQ 32(SP), CX
+	SUBQ AX, CX
+	SUBQ $0x00008069, CX
+	MOVQ CX, 8(AX)
+	MOVQ 40(SP), CX
+	SUBQ AX, CX
+	SUBQ $0x00010069, CX
+	MOVQ CX, 16(AX)
+	MOVQ 48(SP), CX
+	SUBQ AX, CX
+	SUBQ $0x00028069, CX
+	MOVQ CX, 32(AX)
+	MOVQ 80(SP), CX
+	MOVQ CX, 56(AX)
+	MOVQ 64(SP), CX
+	MOVQ CX, 48(AX)
+	MOVQ 8(SP), CX
+	MOVQ CX, 64(AX)
+	MOVQ 96(SP), CX
+	MOVQ CX, 295056(AX)
+	MOVQ 104(SP), CX
+	MOVQ CX, 295064(AX)
+	MOVQ 112(SP), CX
+	MOVQ CX, 295072(AX)
+	MOVQ src_base+8(FP), CX
+	INCQ CX
+	SUBQ 16(SP), CX
+	MOVQ CX, 72(AX)
+	MOVQ 56(SP), CX
+	SUBQ 80(AX), CX
+	MOVQ CX, 40(AX)
+	MOVQ 72(SP), CX
+	MOVB CL, 104(AX)
+	RET

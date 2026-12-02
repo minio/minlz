@@ -1942,15 +1942,16 @@ var simdAsmParsers = []simdAsmParser{
 
 // simdParseResult is the state of a simdEncoder after a block is parsed, and the block.
 type simdParseResult struct {
-	pos, rep, chunks, size int
-	lits, out, recs, block []byte
+	pos, rep, chunks, ents, size int
+	lits, out, recs, block       []byte
 }
 
 // simdParseLevel is the level whose setup simdParseRun parses blocks after the content of a dictionary with.
 var simdParseLevel = LevelFastestSIMD
 
 // simdParseRun parses src with the Go parser of p, or its assembly version, as parse does but without the size limit.
-// With e.dict, src starts with its content, and its size must be in the size class of p.
+// With e.dict, src starts with its content, and its size must be in the size class of p. With a phrase book,
+// the parsers of Fastest and Balanced take entries, with the tables of blocks over 64 KiB at every size, as parse does.
 func simdParseRun(e *simdEncoder, src []byte, p simdAsmParser, asm bool) (r simdParseResult) {
 	if n := 2*len(src) + 1<<16; cap(e.out) < n {
 		e.out = make([]byte, 0, n)
@@ -1958,7 +1959,11 @@ func simdParseRun(e *simdEncoder, src []byte, p simdAsmParser, asm bool) (r simd
 	e.splitLits, e.fastCode, e.noOverlap, e.budget = false, p.fastCode, p.noOverlap, p.budget
 	e.reset(src, 0, 0)
 	e.limit = math.MaxInt / 2
+	e.buckets = nil
 	switch {
+	case e.dict != nil && e.dict.phrases != nil && p.k%simdAsmFast64K != simdAsmFast:
+		e.buckets = e.dict.phrases.bucketIndex()
+		e.parsePhrases(src, simdParseLevel, p.k%simdAsmFast64K, asm)
 	case e.dict != nil:
 		// The fast levels share their setup.
 		e.parseDict(src, simdParseLevel, p.k%simdAsmFast64K, asm)
@@ -1970,7 +1975,7 @@ func simdParseRun(e *simdEncoder, src []byte, p simdAsmParser, asm bool) (r simd
 	if e.nTok > 0 {
 		e.endChunk()
 	}
-	r = simdParseResult{pos: e.pos, rep: e.rep, chunks: e.chunks, lits: append(bytes.Clone(e.lits[:e.nLits]), e.tail...),
+	r = simdParseResult{pos: e.pos, rep: e.rep, chunks: e.chunks, ents: e.ents, lits: append(bytes.Clone(e.lits[:e.nLits]), e.tail...),
 		out: bytes.Clone(e.out), recs: bytes.Clone(e.chunkRecs)}
 	r.size = e.finish()
 	r.block = bytes.Clone(e.out)
@@ -1984,8 +1989,8 @@ func simdParseDiff(g, a simdParseResult) string {
 		return matchLen(x[:n], y[:n])
 	}
 	switch {
-	case g.pos != a.pos || g.rep != a.rep || g.chunks != a.chunks:
-		return fmt.Sprintf("pos, rep, chunks %d %d %d, assembly %d %d %d", g.pos, g.rep, g.chunks, a.pos, a.rep, a.chunks)
+	case g.pos != a.pos || g.rep != a.rep || g.chunks != a.chunks || g.ents != a.ents:
+		return fmt.Sprintf("pos, rep, chunks, entries %d %d %d %d, assembly %d %d %d %d", g.pos, g.rep, g.chunks, g.ents, a.pos, a.rep, a.chunks, a.ents)
 	case !bytes.Equal(g.lits, a.lits):
 		return fmt.Sprintf("%d literals, assembly %d, first difference at %d", len(g.lits), len(a.lits), first(g.lits, a.lits))
 	case !bytes.Equal(g.out, a.out) || !bytes.Equal(g.recs, a.recs):

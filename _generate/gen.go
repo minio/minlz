@@ -378,15 +378,27 @@ const (
 )
 
 func newDictB5(name string) *dictB5 {
-	b := &dictB5{name: name}
-	for _, m := range []*Mem{&b.pbShift, &b.lookups, &b.hits, &b.ents, &b.idx, &b.n, &b.gain, &b.offset, &b.rem, &b.ll, &b.sp} {
-		*m = AllocLocal(8)
-	}
+	b := allocDictB5(name)
 	z := GP64()
 	XORQ(z, z)
 	MOVQ(z, b.lookups)
 	MOVQ(z, b.hits)
 	MOVQ(z, b.ents)
+	b.bucketShift()
+	return b
+}
+
+// allocDictB5 returns a dictB5 with its slots, which the caller sets up: lookups, hits and ents, then bucketShift.
+func allocDictB5(name string) *dictB5 {
+	b := &dictB5{name: name}
+	for _, m := range []*Mem{&b.pbShift, &b.lookups, &b.hits, &b.ents, &b.idx, &b.n, &b.gain, &b.offset, &b.rem, &b.ll, &b.sp} {
+		*m = AllocLocal(8)
+	}
+	return b
+}
+
+// bucketShift sets pbShift from the length of pb.
+func (b *dictB5) bucketShift() {
 	// pb has 8 words for each of 1<<bits buckets.
 	n, shift := GP64(), GP64()
 	Load(Param("pb").Len(), n)
@@ -394,7 +406,6 @@ func newDictB5(name string) *dictB5 {
 	MOVQ(U32(64+3), shift)
 	SUBQ(n, shift)
 	MOVQ(shift, b.pbShift)
-	return b
 }
 
 func (b *dictB5) label(what string) LabelRef {

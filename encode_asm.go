@@ -461,6 +461,7 @@ const (
 	simdAsmFull          // the chunk is full
 	simdAsmCopy          // the operation of asmBase, asmLen and asmOff is for emitCopyLits
 	simdAsmRepeat        // the operation of asmBase and asmLen is for emitRepeatLits
+	simdAsmEntry         // the operation of asmBase, and entry asmOff of asmLen bytes, is for emitEntryLits
 )
 
 // simdBetterTables64K holds the tables of encodeBetterBlockSIMDAsm64K. The other assembly parsers
@@ -517,10 +518,12 @@ func simdAsmTable[T any](p *sync.Pool) *T {
 }
 
 // runAsm runs assembly parser k on src from e.pos, with its table tab, which holds the positions before e.pos.
+// With e.buckets, the parsers of simdAsmBlock and simdAsmBetter take entries of the phrase book.
 func (e *simdEncoder) runAsm(src []byte, k int, tab []byte) {
 	race.ReadSlice(src)
 	race.WriteSlice(tab)
 	e.asmSite = 0
+	pb := e.asmBook()
 	maxOff := simdBetterMaxOff(len(src) - e.pos)
 	for {
 		var r int
@@ -528,9 +531,17 @@ func (e *simdEncoder) runAsm(src []byte, k int, tab []byte) {
 		case simdAsmFast:
 			r = encodeFastBlockSIMDAsm(&e.simdStreams, src, (*[32 << 10]byte)(tab))
 		case simdAsmBlock:
-			r = encodeBlockSIMDAsm(&e.simdStreams, src, (*[128 << 10]byte)(tab))
+			if pb != nil {
+				r = encodeBlockSIMDPhrasesAsm(&e.simdStreams, src, (*[128 << 10]byte)(tab), pb.b, pb.buf)
+			} else {
+				r = encodeBlockSIMDAsm(&e.simdStreams, src, (*[128 << 10]byte)(tab))
+			}
 		case simdAsmBetter:
-			r = encodeBetterBlockSIMDAsm(&e.simdStreams, src, (*[576 << 10]byte)(tab), maxOff[0], maxOff[1])
+			if pb != nil {
+				r = encodeBetterBlockSIMDPhrasesAsm(&e.simdStreams, src, (*[576 << 10]byte)(tab), maxOff[0], maxOff[1], pb.b, pb.buf)
+			} else {
+				r = encodeBetterBlockSIMDAsm(&e.simdStreams, src, (*[576 << 10]byte)(tab), maxOff[0], maxOff[1])
+			}
 		case simdAsmFast64K:
 			r = encodeFastBlockSIMDAsm64K(&e.simdStreams, src, (*[16 << 10]byte)(tab))
 		case simdAsmBlock64K:
@@ -548,6 +559,8 @@ func (e *simdEncoder) runAsm(src []byte, k int, tab []byte) {
 			e.emitCopyLits(src[e.pos:e.asmBase], e.asmOff, e.asmLen)
 		case simdAsmRepeat:
 			e.emitRepeatLits(src[e.pos:e.asmBase], e.asmLen)
+		case simdAsmEntry:
+			e.emitEntryLits(src[e.pos:e.asmBase], e.asmOff, e.asmLen)
 		default:
 			e.emitLiterals(src[e.pos:])
 			return
@@ -555,23 +568,45 @@ func (e *simdEncoder) runAsm(src []byte, k int, tab []byte) {
 	}
 }
 
+// asmBook returns e.buckets, the phrase book of the assembly parsers that take entries, or nil,
+// and starts the gate of their block.
+func (e *simdEncoder) asmBook() *phraseBuckets {
+	pb := e.buckets
+	if pb != nil {
+		race.ReadSlice(pb.b)
+		race.ReadSlice(pb.buf)
+	}
+	e.gate = phraseGate{}
+	return pb
+}
+
 // runAsmB runs the assembly parser of setup B of LevelBalancedSIMD of size class c on src from e.pos,
 // as runAsm does, with the tables t of the block, and dt and dts of the content.
+// With e.buckets, it takes entries of the phrase book.
 func (e *simdEncoder) runAsmB(src []byte, c int, t, dt, dts []uint32) {
 	race.ReadSlice(src)
 	race.WriteSlice(t)
 	race.ReadSlice(dt)
 	race.ReadSlice(dts)
 	e.asmSite = 0
+	pb := e.asmBook()
 	maxOff := simdBetterMaxOff(len(src) - e.pos)
 	for {
 		var r int
-		switch c {
-		case 0:
+		switch {
+		case pb != nil && c == 0:
+			r = encodeBetterBlockSIMDDictBPhrasesAsm1K(&e.simdStreams, src, (*[1<<12 + 1<<9]uint32)(t), maxOff[0], maxOff[1], dt, dts, pb.b, pb.buf)
+		case pb != nil && c == 1:
+			r = encodeBetterBlockSIMDDictBPhrasesAsm4K(&e.simdStreams, src, (*[1<<13 + 1<<11]uint32)(t), maxOff[0], maxOff[1], dt, dts, pb.b, pb.buf)
+		case pb != nil && c == 2:
+			r = encodeBetterBlockSIMDDictBPhrasesAsm16K(&e.simdStreams, src, (*[1<<15 + 1<<12]uint32)(t), maxOff[0], maxOff[1], dt, dts, pb.b, pb.buf)
+		case pb != nil:
+			r = encodeBetterBlockSIMDDictBPhrasesAsm64K(&e.simdStreams, src, (*[1<<16 + 1<<13]uint32)(t), maxOff[0], maxOff[1], dt, dts, pb.b, pb.buf)
+		case c == 0:
 			r = encodeBetterBlockSIMDDictBAsm1K(&e.simdStreams, src, (*[1<<12 + 1<<9]uint32)(t), maxOff[0], maxOff[1], dt, dts)
-		case 1:
+		case c == 1:
 			r = encodeBetterBlockSIMDDictBAsm4K(&e.simdStreams, src, (*[1<<13 + 1<<11]uint32)(t), maxOff[0], maxOff[1], dt, dts)
-		case 2:
+		case c == 2:
 			r = encodeBetterBlockSIMDDictBAsm16K(&e.simdStreams, src, (*[1<<15 + 1<<12]uint32)(t), maxOff[0], maxOff[1], dt, dts)
 		default:
 			r = encodeBetterBlockSIMDDictBAsm64K(&e.simdStreams, src, (*[1<<16 + 1<<13]uint32)(t), maxOff[0], maxOff[1], dt, dts)
@@ -586,6 +621,8 @@ func (e *simdEncoder) runAsmB(src []byte, c int, t, dt, dts []uint32) {
 			e.emitCopyLits(src[e.pos:e.asmBase], e.asmOff, e.asmLen)
 		case simdAsmRepeat:
 			e.emitRepeatLits(src[e.pos:e.asmBase], e.asmLen)
+		case simdAsmEntry:
+			e.emitEntryLits(src[e.pos:e.asmBase], e.asmOff, e.asmLen)
 		default:
 			e.emitLiterals(src[e.pos:])
 			return

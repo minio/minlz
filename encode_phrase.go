@@ -1360,11 +1360,17 @@ func (e *simdEncoder) putEntryLits(src []byte, from, base, idx, n int) {
 }
 
 // parsePhrases parses src, which starts with the content of e.dict, at LevelFastestSIMD or LevelBalancedSIMD,
-// k simdAsmBlock or simdAsmBetter, with the Go parsers that take entries of e.buckets.
+// k simdAsmBlock or simdAsmBetter, with the parsers that take entries of e.buckets: in assembly if asm,
+// where the level probes as the assembly parsers do, as the default simdProbes.
 // The tables hold the content as the setup of level says. They are those of blocks over 64 KiB, but for setup B.
-func (e *simdEncoder) parsePhrases(src []byte, level, k int) {
+func (e *simdEncoder) parsePhrases(src []byte, level, k int, asm bool) {
 	probes := simdProbes[(level&^LevelSIMDDelta)-LevelFastestSIMD]
+	asm = asm && probes == probeSearch|probeMatch
 	run := func(w *dictWork) int {
+		if asm {
+			e.runAsm(src, k, w.b)
+			return 0
+		}
 		if k == simdAsmBlock {
 			var t *[1 << 15]uint32
 			if w != nil {
@@ -1382,19 +1388,29 @@ func (e *simdEncoder) parsePhrases(src []byte, level, k int) {
 		return 0
 	}
 	switch setup := dictSetupFor(level, len(src)-e.pos); {
+	case e.pos == 0 && asm:
+		e.parseAsm(src, k)
 	case e.pos == 0:
 		run(nil)
 	case k == simdAsmBetter && setup == dictSetupB:
 		c := dictBClassOf(len(src) - e.pos)
 		dt, dts := e.dict.dictBContent(dictBLong), e.dict.dictBContent(dictBShort)
 		dictBRun(dictBBalancedSIMD, c, func(t []uint32) int {
+			if asm {
+				e.runAsmB(src, c, t, dt, dts)
+				return 0
+			}
 			cl := &dictBClasses[dictBBalancedSIMD][c]
 			l := 1 << cl.bits[0]
 			e.encodeBlockBetterGoBPhrases(src, t[:l], t[l:], dt, dts, cl, e.buckets, probes)
 			return 0
 		})
 	default:
-		e.dict.dictRun(dictSIMDClasses[0][k], setup, src, e.pos, run)
+		c := dictSIMDClasses[0][k]
+		if asm {
+			c = dictSIMDClasses[1][k]
+		}
+		e.dict.dictRun(c, setup, src, e.pos, run)
 	}
 }
 
