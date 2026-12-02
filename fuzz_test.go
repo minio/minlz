@@ -765,7 +765,7 @@ func FuzzEncodeDictPhrases(f *testing.F) {
 		// Negative positions are none.
 		d := testPhraseDict(t, content, repeat%(len(content)+1)-1, entries)
 		defer func(s int, p [LevelBalanced + 2]uint8) { dictSetup, dictProbes = s, p }(dictSetup, dictProbes)
-		dictSetup = int(setup % 4)
+		dictSetup = int(setup % 5)
 		for i := range dictProbes {
 			dictProbes[i] = probes & (probeSearch | probePost | probeMatch)
 		}
@@ -785,7 +785,8 @@ func FuzzEncodeDictPhrases(f *testing.F) {
 }
 
 // FuzzEncodeDict encodes blocks after the content of dictionaries, at every level with any table setup,
-// and decodes them. The assembly SIMD parsers must encode as the Go parsers.
+// and decodes them. The assembly SIMD parsers must encode as the Go parsers, and so must the assembly encoders
+// of setup B.
 func FuzzEncodeDict(f *testing.F) {
 	content := testDictRecords(1, 4<<10)
 	f.Add(content, testDictRecords(2, 2<<10), 100, uint8(0))
@@ -794,6 +795,8 @@ func FuzzEncodeDict(f *testing.F) {
 	f.Add([]byte{}, []byte("no content, so type 0"), 0, uint8(1))
 	// From the repeat position on.
 	f.Add(content, content[3000:], 3001, uint8(1))
+	// Setup B, also above its default size.
+	f.Add(content, testDictRecords(4, 20<<10), 1000, uint8(dictSetupB))
 
 	// TestDictEncode has the larger blocks.
 	const maxSize = 64 << 10
@@ -809,7 +812,7 @@ func FuzzEncodeDict(f *testing.F) {
 		}
 		defer func(s int) { dictSetup = s }(dictSetup)
 		defer func(asm bool) { simdEncAsm = asm }(simdEncAsm)
-		dictSetup = int(setup % 4)
+		dictSetup = int(setup % 5)
 		for _, level := range testDictAllLevels {
 			// With -race, Ultra pools drop their tables.
 			if (level == LevelUltra || level == LevelUltraSIMD) && race.Enabled {
@@ -827,6 +830,11 @@ func FuzzEncodeDict(f *testing.F) {
 				simdEncAsm = true
 				if !bytes.Equal(g, b) {
 					t.Fatalf("level %d: %d bytes with the Go parsers, %d with the assembly parsers", level, len(g), len(b))
+				}
+			}
+			if level >= LevelSuperFast && level <= LevelBalanced && (setup%5 == dictSetupB || setup%5 == dictSetupDefault) {
+				if g, a := testDictBBlocks(d, src, level); !bytes.Equal(g, a) {
+					t.Fatalf("level %d: %d bytes with the Go encoder of setup B, %d with the assembly encoder", level, len(g), len(a))
 				}
 			}
 		}

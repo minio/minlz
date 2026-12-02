@@ -325,6 +325,10 @@ func (e *simdEncoder) parse(src []byte, level int) {
 // parseDict parses src, which starts with the content of e.dict, with parser k of parseAsm, or its version for 64 KB,
 // in assembly if asm. The tables hold the content as the setup of level says.
 func (e *simdEncoder) parseDict(src []byte, level, k int, asm bool) {
+	if k == simdAsmBetter && dictSetupFor(level, len(src)-e.pos) == dictSetupB {
+		e.parseDictB(src, asm)
+		return
+	}
 	if len(src) <= 64<<10 {
 		k += simdAsmFast64K
 	}
@@ -348,6 +352,23 @@ func (e *simdEncoder) parseDict(src []byte, level, k int, asm bool) {
 			e.encodeBlockGo64K(src, (*[1 << 14]uint16)(w.u16[0]))
 		default:
 			e.encodeBlockBetterGo64K(src, (*[1 << 16]uint16)(w.u16[0]), (*[1 << 13]uint16)(w.u16[1]))
+		}
+		return 0
+	})
+}
+
+// parseDictB parses src, which starts with the content of e.dict, at LevelBalancedSIMD with setup B,
+// in assembly if asm.
+func (e *simdEncoder) parseDictB(src []byte, asm bool) {
+	c := dictBClassOf(len(src) - e.pos)
+	dt, dts := e.dict.dictBContent(dictBLong), e.dict.dictBContent(dictBShort)
+	dictBRun(dictBBalancedSIMD, c, func(t []uint32) int {
+		if asm {
+			e.runAsmB(src, c, t, dt, dts)
+		} else {
+			cl := &dictBClasses[dictBBalancedSIMD][c]
+			l := 1 << cl.bits[0]
+			e.encodeBlockBetterGoB(src, t[:l], t[l:], dt, dts, cl)
 		}
 		return 0
 	})

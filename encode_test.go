@@ -1940,6 +1940,9 @@ type simdParseResult struct {
 	lits, out, recs, block []byte
 }
 
+// simdParseLevel is the level whose setup simdParseRun parses blocks after the content of a dictionary with.
+var simdParseLevel = LevelFastestSIMD
+
 // simdParseRun parses src with the Go parser of p, or its assembly version, as parse does but without the size limit.
 // With e.dict, src starts with its content, and its size must be in the size class of p.
 func simdParseRun(e *simdEncoder, src []byte, p simdAsmParser, asm bool) (r simdParseResult) {
@@ -1952,7 +1955,7 @@ func simdParseRun(e *simdEncoder, src []byte, p simdAsmParser, asm bool) (r simd
 	switch {
 	case e.dict != nil:
 		// The fast levels share their setup.
-		e.parseDict(src, LevelFastestSIMD, p.k%simdAsmFast64K, asm)
+		e.parseDict(src, simdParseLevel, p.k%simdAsmFast64K, asm)
 	case asm:
 		e.parseAsm(src, p.k)
 	default:

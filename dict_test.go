@@ -915,23 +915,32 @@ func TestDictEncode(t *testing.T) {
 				if n > maxSize(level) {
 					continue
 				}
-				setups := []int{dictSetupDefault, dictSetupC, dictSetupA, dictSetupF}
+				setups := []int{dictSetupDefault, dictSetupC, dictSetupA, dictSetupF, dictSetupB}
 				if level == LevelUltra || level == LevelUltraSIMD {
 					// The snapshot of the tree must give what inserting the content gives.
 					setups = []int{dictSetupC, dictSetupA}
 				}
-				var first, firstGo []byte
+				// Setup B encodes unlike the others, so blocks compare with the first of the setups that take it or not.
+				var first, firstGo [2][]byte
+				var def []byte
 				for _, setup := range setups {
 					dictSetup = setup
+					g := 0
+					if dictSetupFor(level, n) == dictSetupB {
+						g = 1
+					}
 					name := fmt.Sprintf("%s, %d bytes, level %d, setup %d:", dc.name, n, level, setup)
 					b, err := d.Encode(nil, src, level)
 					if err != nil {
 						t.Fatal(name, err)
 					}
 					testDictCheck(t, d, src, b, level)
-					if first == nil {
-						first = b
-					} else if !bytes.Equal(b, first) {
+					if def == nil {
+						def = b
+					}
+					if first[g] == nil {
+						first[g] = b
+					} else if !bytes.Equal(b, first[g]) {
 						t.Error(name, "differs from the first setup")
 					}
 					if hasAsm && testDictAsmLevel(level) {
@@ -947,16 +956,16 @@ func TestDictEncode(t *testing.T) {
 					}
 					b = testDictEncodeGo(d, src, level)
 					testDictCheck(t, d, src, b, level)
-					if firstGo == nil {
-						firstGo = b
-					} else if !bytes.Equal(b, firstGo) {
+					if firstGo[g] == nil {
+						firstGo[g] = b
+					} else if !bytes.Equal(b, firstGo[g]) {
 						t.Error(name, "differs from the first setup in Go")
 					}
 				}
 				if cl == MaxDictContentSize && n == 1<<10 {
 					plain, _ := Encode(nil, src, level)
-					if len(first) >= len(plain) {
-						t.Errorf("%s, level %d: %d bytes with the dictionary, %d without", dc.name, level, len(first), len(plain))
+					if len(def) >= len(plain) {
+						t.Errorf("%s, level %d: %d bytes with the dictionary, %d without", dc.name, level, len(def), len(plain))
 					}
 				}
 			}
@@ -1141,7 +1150,7 @@ func testDictTablesEqual(a, b *dictWork) bool {
 // TestDictEncodeHistory checks that a block encodes the same after other blocks as first, with every setup.
 // With setup F, a slot that the restore misses keeps a position of an earlier block, which can point past
 // the end of the next one. On one P with the GC off, the pools return the tables they were given,
-// which F leaves in the state of the masters.
+// which F leaves in the state of the masters, and setup B must clear.
 func TestDictEncodeHistory(t *testing.T) {
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	defer debug.SetGCPercent(debug.SetGCPercent(-1))
@@ -1152,7 +1161,7 @@ func TestDictEncodeHistory(t *testing.T) {
 		sizes = sizes[:3]
 	}
 	checked := 0
-	for _, setup := range []int{dictSetupC, dictSetupA, dictSetupF} {
+	for _, setup := range []int{dictSetupC, dictSetupA, dictSetupF, dictSetupB} {
 		dictSetup = setup
 		for _, level := range testDictAllLevels {
 			ultra := level == LevelUltra || level == LevelUltraSIMD
@@ -2803,22 +2812,81 @@ func TestDictPhraseSizes(t *testing.T) {
 	}
 }
 
-// TestDictEncodeSetupB checks the blocks of setup B of LevelFastest, which encodes unlike the other setups.
-func TestDictEncodeSetupB(t *testing.T) {
+// testDictBLevels are the levels with setup B.
+var testDictBLevels = []int{LevelSuperFast, LevelFastest, LevelBalanced, LevelBalancedSIMD}
+
+// testDictBBlocks returns what the Go encoder of setup B, and the encoder that Dict.Encode takes, in assembly where
+// there is any, write after the block header for src after the content of d at a MinLZ level.
+func testDictBBlocks(d *Dict, src []byte, level int) (g, a []byte) {
 	defer func(s int) { dictSetup = s }(dictSetup)
 	dictSetup = dictSetupB
-	for _, cl := range []int{1, 300, 64 << 10, MaxDictContentSize} {
-		d, err := NewDict(testDictRecords(1, cl), cl/2)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, n := range []int{16, 17, 100, 1 << 10, 4 << 10, 16 << 10, 64 << 10} {
-			src := testDictRecords(int64(n), n)
-			b := testDictEncodeGo(d, src, LevelFastest)
-			testDictCheck(t, d, src, b, LevelFastest)
-			// Again, with the tables of the block from the pool.
-			if b2 := testDictEncodeGo(d, src, LevelFastest); !bytes.Equal(b, b2) {
-				t.Fatalf("content %d, %d bytes: output changed", cl, n)
+	buf := append(append(make([]byte, 0, len(d.content)+len(src)+dictPad), d.content...), src...)
+	g, a = make([]byte, len(src)+dictSmallBlock), make([]byte, len(src)+dictSmallBlock)
+	var gn, an int
+	switch level {
+	case LevelSuperFast:
+		gn, an = d.encodeFastGo(g, buf), d.encodeBlockFast(a, buf)
+	case LevelFastest:
+		gn, an = d.encodeBlockGo(g, buf), d.encodeBlock(a, buf)
+	case LevelBalanced:
+		gn, an = d.encodeBetterGo(g, buf), d.encodeBlockBetter(a, buf)
+	}
+	return g[:gn], a[:an]
+}
+
+// TestDictEncodeSetupB checks the blocks of setup B, which encodes unlike the other setups, with contents of up to
+// 128 KiB, with and without a repeat position and a phrase book, in blocks of up to 64 KiB, of new records and from
+// the repeat position on. The blocks must decode, encode the same again, and the assembly encoders and parsers
+// must write the blocks of the Go ones.
+func TestDictEncodeSetupB(t *testing.T) {
+	defer func(s int) { dictSetup = s }(dictSetup)
+	defer func(asm bool) { simdEncAsm = asm }(simdEncAsm)
+	dictSetup = dictSetupB
+	recs := testDictRecords(2, 64<<10)
+	sizes := []int{1, 16, 17, 18, 19, 20, 32, 33, 100, 1 << 10, 1<<10 + 1, 4 << 10, 4<<10 + 1, 16 << 10, 16<<10 + 1, 64 << 10}
+	for _, cl := range []int{0, 1, 300, 4 << 10, 64 << 10, MaxDictContentSize} {
+		content := testDictRecords(1, cl)
+		for _, rep := range []int{-1, cl / 2} {
+			if rep >= cl {
+				continue
+			}
+			d, err := NewDict(content, rep)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, d := range []*Dict{d, testPhraseDict(t, content, rep, testDictRecordEntries())} {
+				for _, n := range sizes {
+					at := append(bytes.Clone(content[cl-min(cl, d.repeat):]), recs[:n]...)[:n]
+					for _, src := range [][]byte{recs[:n], at} {
+						for _, level := range testDictBLevels {
+							name := fmt.Sprintf("content %d, repeat %d, phrases %v, %d bytes, level %d:", cl, rep, d.phrases != nil, n, level)
+							b, err := d.Encode(nil, src, level)
+							if err != nil {
+								t.Fatal(name, err)
+							}
+							if isSIMDLevel(level) {
+								testDictCheck(t, d, src, b, level)
+							} else {
+								testPhraseCheck(t, d, src, b, level)
+							}
+							if b2, _ := d.Encode(nil, src, level); !bytes.Equal(b, b2) {
+								t.Fatal(name, "the block changed")
+							}
+							if level == LevelBalancedSIMD {
+								simdEncAsm = false
+								g, _ := d.Encode(nil, src, level)
+								simdEncAsm = hasAsm
+								if !bytes.Equal(g, b) {
+									t.Error(name, "differs with the Go parser")
+								}
+								continue
+							}
+							if g, a := testDictBBlocks(d, src, level); !bytes.Equal(g, a) {
+								t.Errorf("%s %d bytes in Go, %d in assembly, first difference at %d", name, len(g), len(a), matchLen(g[:min(len(g), len(a))], a))
+							}
+						}
+					}
+				}
 			}
 		}
 	}

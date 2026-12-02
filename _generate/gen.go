@@ -100,6 +100,26 @@ func main() {
 	o.genEncodeBetterBlockAsm("encodeBetterBlockAsm4K", 12, 10, 5, 6, 4<<10)
 	o.genEncodeBetterBlockAsm("encodeBetterBlockAsm1K", 11, 8, 4, 6, 1<<10)
 
+	// Setup B of dictionaries: the classes up to 64K with the options above, as dictBClasses in encode.go.
+	b := o
+	b.dictB = true
+	b.outputMargin, b.inputMargin = 17, 17
+	b.fastOpts = fastOpts{match8: false, fuselits: true, checkRepeats: true, checkBack: true, skipOne: false, incLoop: 3, minSizeLog: 5}
+	b.genEncodeBlockAsm("encodeBlockDictBAsm64K", 13, 5, 6, 64<<10)
+	b.genEncodeBlockAsm("encodeBlockDictBAsm16K", 12, 5, 5, 16<<10)
+	b.genEncodeBlockAsm("encodeBlockDictBAsm4K", 10, 5, 4, 4<<10)
+	b.genEncodeBlockAsm("encodeBlockDictBAsm1K", 9, 4, 4, 1<<10)
+	b.fastOpts = fastOpts{match8: true, fuselits: false, checkRepeats: true, checkBack: false, skipOne: false, incLoop: 4, minSizeLog: 3}
+	b.genEncodeBlockAsm("encodeFastBlockDictBAsm64K", 12, 4, fastHashBytes, 64<<10)
+	b.genEncodeBlockAsm("encodeFastBlockDictBAsm16K", 11, 4, fastHashBytes, 16<<10)
+	b.genEncodeBlockAsm("encodeFastBlockDictBAsm4K", 10, 4, fastHashBytes, 4<<10)
+	b.genEncodeBlockAsm("encodeFastBlockDictBAsm1K", 9, 3, fastHashBytes, 1<<10)
+	b.outputMargin, b.inputMargin = 11, 8
+	b.genEncodeBetterBlockAsm("encodeBetterBlockDictBAsm64K", 15, 12, 6, 6, 64<<10)
+	b.genEncodeBetterBlockAsm("encodeBetterBlockDictBAsm16K", 14, 11, 6, 6, 16<<10)
+	b.genEncodeBetterBlockAsm("encodeBetterBlockDictBAsm4K", 12, 10, 5, 6, 4<<10)
+	b.genEncodeBetterBlockAsm("encodeBetterBlockDictBAsm1K", 11, 8, 4, 6, 1<<10)
+
 	o.maxLen = 8 << 20
 	o.maxOffset = 8<<20 - 1
 	o.outputMargin = 8
@@ -273,7 +293,49 @@ type options struct {
 	// register file for the move but does no vector arithmetic. Which is
 	// faster is a question for the benchmark, not for taste.
 	wideMove bool
+	// dictB generates the encoders of setup B of dictionaries (dictBClasses in encode.go): their tables hold
+	// 32 bit positions of the block, and read-only tables of the content, dt and dts, are probed next to them.
+	dictB bool
 	fastOpts
+}
+
+// The bytes that the content tables of setup B hash, as dictBLong and dictBShort in encode.go.
+const (
+	dictBLong  = 8
+	dictBShort = 4
+	// dictMaxContent is MaxDictContentSize, the largest offset into the content before a block.
+	dictMaxContent = 128 << 10
+)
+
+// dictBShiftL holds the shift of hashes to the slots of the content tables of setup B,
+// which all have the length of dt, a power of 2.
+var dictBShiftL Mem
+
+// dictBStart computes dictBShiftL from the length of dt.
+func dictBStart() {
+	dictBShiftL = AllocLocal(8)
+	n, shift := GP64(), GP64()
+	Load(Param("dt").Len(), n)
+	BSRQ(n, n)
+	MOVQ(U32(64), shift)
+	SUBQ(n, shift)
+	MOVQ(shift, dictBShiftL)
+}
+
+// dictBProbe loads the content position for val, the bytes at a position of src, from the content table param of
+// setup B, hashed on hashBytes, to cand.
+func dictBProbe(param string, val reg.GPVirtual, hashBytes int, cand reg.GPVirtual) {
+	h, prime, tab := GP64(), GP64(), GP64()
+	MOVQ(val, h)
+	if hashBytes < 8 {
+		SHLQ(U8(64-8*hashBytes), h)
+	}
+	MOVQ(Imm(hashPrime(hashBytes)), prime)
+	IMULQ(prime, h)
+	MOVQ(dictBShiftL, reg.RCX)
+	SHRQ(reg.CL, h)
+	Load(Param(param).Base(), tab)
+	MOVL(Mem{Base: tab, Index: h, Scale: 4}, cand.As32())
 }
 
 type fastOpts struct {
@@ -320,23 +382,32 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 	}
 
 	offsetBytes := uint8(4)
-	if maxLen <= 65536 {
+	if maxLen <= 65536 && !o.dictB {
 		offsetBytes = 2
 	}
 
 	tableSize := int(offsetBytes) * (1 << tableBits)
 
 	arrPtr := fmt.Sprintf(",tmp *[%d]byte", tableSize)
+	tmpDoc := "tmp holds positions of the content, or zeros for s0 = 0."
+	if o.dictB {
+		arrPtr = fmt.Sprintf(", tmp *[%d]uint32, dt []uint32", 1<<tableBits)
+		tmpDoc = "With setup B, tmp is cleared, and dt holds positions of the content: it is probed where tmp has no match."
+	}
 	TEXT(name, 0, "func("+dstTxt+"src []byte"+arrPtr+", s0, r0 int) int")
 	Doc(name+" encodes a non-empty src to a guaranteed-large-enough dst.",
 		fmt.Sprintf("Maximum input %d bytes.", maxLen),
 		"It assumes that the varint-encoded length of the decompressed bytes has already been written.",
 		"It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.",
-		"tmp holds positions of the content, or zeros for s0 = 0.", "")
+		tmpDoc, "")
 	Pragma("noescape")
 
 	o.maxLen = maxLen
 	o.maxOffset = maxLen - 1
+	if o.dictB {
+		// The block follows up to dictMaxContent bytes of content, which it can copy from.
+		o.maxOffset += dictMaxContent
+	}
 	literalMaxOverhead := maxLitOverheadFor(maxLen)
 
 	lenSrcBasic, err := Param("src").Len().Resolve()
@@ -464,6 +535,9 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 		})
 	}
 	s := o.genStart(repeatL)
+	if o.dictB {
+		dictBStart()
+	}
 
 	src := GP64()
 	Load(Param("src").Base(), src)
@@ -819,6 +893,21 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 				JEQ(LabelRef("candidate3_match_" + name))
 			})
 
+			if o.dictB {
+				// The content at s and s+1.
+				x := GP64()
+				for i, l := range []string{"candidate_match_", "dict_candidate2_match_"} {
+					MOVQ(Mem{Base: src, Index: s, Scale: 1, Disp: i}, x)
+					dictBProbe("dt", x, dictBLong, candidate)
+					if match8 {
+						CMPQ(Mem{Base: src, Index: candidate, Scale: 1}, x)
+					} else {
+						CMPL(Mem{Base: src, Index: candidate, Scale: 1}, x.As32())
+					}
+					JEQ(LabelRef(l + name))
+				}
+			}
+
 			// No match found, next loop
 			// s = nextS
 			MOVQ(nextSTempL, q(s))
@@ -828,6 +917,12 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 			Label("candidate3_match_" + name)
 			ADDL(U8(2), s)
 			JMP(LabelRef("candidate_match_" + name))
+
+			if o.dictB {
+				Label("dict_candidate2_match_" + name)
+				INCL(s)
+				JMP(LabelRef("candidate_match_" + name))
+			}
 
 			// Match at s + 1 (we calculated the hash, lets store it)
 			Label("candidate2_match_" + name)
@@ -1067,7 +1162,22 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 		} else {
 			CMPL(Mem{Base: src, Index: candidate, Scale: 1}, cv.As32())
 		}
-		JNE(LabelRef("search_loop_" + name)) // << -- Hot
+		if o.dictB {
+			// The content at base. cv may hold fewer bytes than the content hashes.
+			JEQ(LabelRef("match_nolit_found_" + name))
+			x := GP64()
+			MOVQ(Mem{Base: src, Index: base, Scale: 1}, x)
+			dictBProbe("dt", x, dictBLong, candidate)
+			if match8 {
+				CMPQ(Mem{Base: src, Index: candidate, Scale: 1}, x)
+			} else {
+				CMPL(Mem{Base: src, Index: candidate, Scale: 1}, x.As32())
+			}
+			JNE(LabelRef("search_loop_" + name))
+			Label("match_nolit_found_" + name)
+		} else {
+			JNE(LabelRef("search_loop_" + name)) // << -- Hot
+		}
 		// Prepare for emit
 		// Update repeat
 		{
@@ -1214,7 +1324,7 @@ func maxLitOverheadFor(n int) int {
 
 func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, skipLog, lHashBytes, maxLen int) {
 	offsetBytes := uint8(4)
-	if maxLen <= 65536 {
+	if maxLen <= 65536 && !o.dictB {
 		offsetBytes = 2
 	}
 	lTableSize := int(offsetBytes) * (1 << lTableBits)
@@ -1222,13 +1332,18 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 	tableSize := lTableSize + sTableSize
 
 	arrPtr := fmt.Sprintf(", tmp *[%d]byte", tableSize)
+	tmpDoc := "tmp holds positions of the content, or zeros for s0 = 0."
+	if o.dictB {
+		arrPtr = fmt.Sprintf(", tmp *[%d]uint32, dt, dts []uint32", 1<<lTableBits+1<<sTableBits)
+		tmpDoc = "With setup B, tmp is cleared, and dt and dts hold positions of the content, hashed as its long and short table."
+	}
 
 	TEXT(name, 0, "func(dst, src []byte"+arrPtr+", s0, r0 int) int")
 	Doc(name+" encodes a non-empty src to a guaranteed-large-enough dst.",
 		fmt.Sprintf("Maximum input %d bytes.", maxLen),
 		"It assumes that the varint-encoded length of the decompressed bytes has already been written.",
 		"It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.",
-		"tmp holds positions of the content, or zeros for s0 = 0.", "")
+		tmpDoc, "")
 	Pragma("noescape")
 
 	if lHashBytes > 7 || lHashBytes <= 4 {
@@ -1239,6 +1354,10 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 	const sHashBytes = 4
 	o.maxLen = maxLen
 	o.maxOffset = maxLen - 1
+	if o.dictB {
+		// The block follows up to dictMaxContent bytes of content, which it can copy from.
+		o.maxOffset += dictMaxContent
+	}
 
 	lenSrcBasic, err := Param("src").Len().Resolve()
 	if err != nil {
@@ -1326,6 +1445,9 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 	}
 
 	s := o.genStart(repeatL)
+	if o.dictB {
+		dictBStart()
+	}
 
 	src := GP64()
 	Load(Param("src").Base(), src)
@@ -1667,12 +1789,23 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 				CMPL(longVal.As32(), cv.As32())
 				JEQ(LabelRef("candidate_match_" + name))
 			})
+			if o.dictB {
+				// The long content table goes before the short table of the block.
+				dictBProbe("dt", cv, dictBLong, candidate)
+				CMPL(Mem{Base: src, Index: candidate, Scale: 1}, cv.As32())
+				JEQ(LabelRef("candidate_match_" + name))
+			}
 
 			// if uint32(cv) == load32(src, candidateS)
 			checkCandidate(candidateS, func() {
 				CMPL(shortVal.As32(), cv.As32())
 				JEQ(LabelRef("candidateS_match_" + name))
 			})
+			if o.dictB {
+				dictBProbe("dts", cv, dictBShort, candidate)
+				CMPL(Mem{Base: src, Index: candidate, Scale: 1}, cv.As32())
+				JEQ(LabelRef("candidate_match_" + name))
+			}
 
 			// No match found, next loop
 			// s = nextS
@@ -2094,25 +2227,27 @@ func hashN(o options, hashBytes, tablebits int) hashGen {
 		MOVQ(U8(tablebits), h.mulreg)
 		return h
 	}
-	primebytes := uint64(0)
+	MOVQ(Imm(hashPrime(hashBytes)), h.mulreg)
+	return h
+}
+
+// hashPrime returns the multiplier of the hashes of hashBytes bytes.
+func hashPrime(hashBytes int) uint64 {
 	switch hashBytes {
 	case 3:
-		primebytes = 506832829
+		return 506832829
 	case 4:
-		primebytes = 2654435761
+		return 2654435761
 	case 5:
-		primebytes = 889523592379
+		return 889523592379
 	case 6:
-		primebytes = 227718039650203
+		return 227718039650203
 	case 7:
-		primebytes = 58295818150454627
+		return 58295818150454627
 	case 8:
-		primebytes = 0xcf1bbcdcb7a56463
-	default:
-		panic("invalid hash length")
+		return 0xcf1bbcdcb7a56463
 	}
-	MOVQ(Imm(primebytes), h.mulreg)
-	return h
+	panic("invalid hash length")
 }
 
 // hash uses multiply to get hash of the value.

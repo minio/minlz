@@ -32,7 +32,7 @@ func hash6(u uint64, h uint8) uint32 {
 func (d *Dict) encodeBlockGo(dst, buf []byte) int {
 	s0, r0 := len(d.content), d.repeat
 	setup := dictSetupFor(LevelFastest, len(buf)-s0)
-	if setup == dictSetupB && len(buf)-s0 <= 64<<10 {
+	if setup == dictSetupB {
 		return d.encodeBlockGoB(dst, buf)
 	}
 	if len(buf) <= 64<<10 {
@@ -863,124 +863,82 @@ emitRemainder:
 	return d
 }
 
-// dictFastBBits are the bits of the table of the content for setup B of LevelFastest.
-const dictFastBBits = 15
-
-// encodeBlockGoB encodes the block after the content in buf with encodeBlockGoDictB.
+// encodeBlockGoB encodes the block after the content in buf at LevelFastest with setup B, in Go.
 func (d *Dict) encodeBlockGoB(dst, buf []byte) int {
-	e := d.encoder()
-	e.fastBOnce.Do(func() {
-		t := new([1 << dictFastBBits]uint32)
-		for p := 0; p+8 <= len(d.content); p++ {
-			t[hash6(load64(d.content, p), dictFastBBits)] = uint32(p)
-		}
-		e.fastB = t
+	s0 := len(d.content)
+	c := dictBClassOf(len(buf) - s0)
+	dt := d.dictBContent(dictBLong)
+	return dictBRun(dictBFastest, c, func(t []uint32) int {
+		return encodeBlockDictB(dst, buf, t, dt, &dictBClasses[dictBFastest][c], s0, d.repeat)
 	})
-	t, _ := e.fastBTabs.Get().(*[1 << 13]uint32)
-	if t == nil {
-		t = new([1 << 13]uint32)
-	}
-	// Sized like the tables of the asm encoders for blocks of the same size.
-	n := len(buf) - len(d.content)
-	tb := uint8(13)
-	switch {
-	case n <= 1<<10:
-		tb = 9
-	case n <= 4<<10:
-		tb = 10
-	case n <= 16<<10:
-		tb = 12
-	}
-	tab := t[:1<<tb]
-	clear(tab)
-	r := encodeBlockGoDictB(dst, buf, tab, tb, e.fastB, len(d.content), d.repeat)
-	e.fastBTabs.Put(t)
-	return r
 }
 
-// encodeBlockGoDictB is encodeBlockGo for a block of at most 64 KiB after the content of a dictionary, src[:s0]:
-// table, of 1<<tb entries, holds positions of the block only, and dt the positions of the content.
-// dt is probed where table has no match.
-func encodeBlockGoDictB(dst, src []byte, table []uint32, tb uint8, dt *[1 << dictFastBBits]uint32, s0, r0 int) (d int) {
-	const skipLog = 6
-	sLimit := len(src) - inputMargin
+// encodeBlockDictB encodes the block after the content in src[:s0] at LevelFastest with setup B, starting with repeat
+// offset r0, as encodeBlockAsm1K to encodeBlockAsm64K do with size class c, and exactly as encodeBlockDictBAsm1K to 64K.
+// table holds the positions of the block, and dt those of the content.
+// dt is probed where table has no match: at s and s+1 in the search, and after a match.
+func encodeBlockDictB(dst, src []byte, table, dt []uint32, c *dictBClass, s0, r0 int) (d int) {
+	const (
+		margin = 17 // of the input and the output
+		litMax = 3  // the largest literal header in blocks of up to 64 KiB
+	)
+	th, ch := newDictHasher(c.hash, c.bits[0]), dictBHasher(dt, dictBLong)
+	skipLog, inc := c.skipLog&31, int(c.inc)
+	sLimit := len(src) - margin
 	n := len(src) - s0
-	dstLimit := n - n>>5 - 6
-	nextEmit := s0
-	s := max(s0, 1)
-	cv := load64(src, s)
-	repeat := r0
+	dstLimit := n - margin - n>>5
+	nextEmit, s, repeat := s0, max(s0, 1), r0
 	for {
 		candidate := 0
 		for {
-			nextS := s + (s-nextEmit)>>skipLog + 4
-			if nextS > sLimit {
+			nextS := s + (s-nextEmit)>>skipLog + inc
+			if nextS >= sLimit {
 				goto emitRemainder
 			}
-			hash0 := hash6(cv, tb)
-			hash1 := hash6(cv>>8, tb)
-			candidate = int(table[hash0])
-			candidate2 := int(table[hash1])
-			table[hash0] = uint32(s)
-			table[hash1] = uint32(s + 1)
-			hash2 := hash6(cv>>16, tb)
-
-			const checkRep = 1
-			if uint32(cv>>(checkRep*8)) == load32(src, s-repeat+checkRep) {
-				base := s + checkRep
-				for i := base - repeat; base > nextEmit && i > 0 && src[i-1] == src[base-1]; {
-					i--
+			cv := load64(src, s)
+			h0, h1 := th.hash(cv), th.hash(cv>>8)
+			candidate = int(table[h0])
+			candidate2 := int(table[h1])
+			table[h0], table[h1] = uint32(s), uint32(s+1)
+			h2 := th.hash(cv >> 16)
+			if uint32(cv>>8) == load32(src, s-repeat+1) {
+				base := s + 1
+				for i := base - repeat; i > 0 && base > nextEmit && src[i-1] == src[base-1]; i-- {
 					base--
 				}
-				if d+(base-nextEmit) > dstLimit {
+				if d+base-nextEmit+litMax >= dstLimit {
 					return 0
 				}
 				d += emitLiteral(dst[d:], src[nextEmit:base])
-				candidate := s - repeat + 4 + checkRep
-				s += 4 + checkRep
-				for s <= sLimit {
-					if diff := load64(src, s) ^ load64(src, candidate); diff != 0 {
-						s += bits.TrailingZeros64(diff) >> 3
-						break
-					}
-					s += 8
-					candidate += 8
-				}
+				s += 5
+				s += matchAt(src, s, s-repeat)
 				d += emitRepeat(dst[d:], s-base)
 				nextEmit = s
-				if s >= sLimit {
-					goto emitRemainder
-				}
-				cv = load64(src, s)
 				continue
 			}
-
-			// Entries below s0 are empty, or of earlier blocks.
-			if candidate >= s0 && uint32(cv) == load32(src, candidate) {
+			if uint32(cv) == load32(src, candidate) {
 				break
 			}
-			candidate = int(table[hash2])
-			if candidate2 >= s0 && uint32(cv>>8) == load32(src, candidate2) {
-				table[hash2] = uint32(s + 2)
+			candidate = int(table[h2])
+			if uint32(cv>>8) == load32(src, candidate2) {
+				table[h2] = uint32(s + 2)
 				candidate = candidate2
 				s++
 				break
 			}
-			table[hash2] = uint32(s + 2)
-			if candidate >= s0 && uint32(cv>>16) == load32(src, candidate) {
+			table[h2] = uint32(s + 2)
+			if uint32(cv>>16) == load32(src, candidate) {
 				s += 2
 				break
 			}
-			if c := int(dt[hash6(cv, dictFastBBits)]); uint32(cv) == load32(src, c) {
-				candidate = c
+			if candidate = int(dt[ch.hash(cv)]); uint32(cv) == load32(src, candidate) {
 				break
 			}
-			if c := int(dt[hash6(cv>>8, dictFastBBits)]); uint32(cv>>8) == load32(src, c) {
-				candidate = c
+			cv = load64(src, s+1)
+			if candidate = int(dt[ch.hash(cv)]); uint32(cv) == load32(src, candidate) {
 				s++
 				break
 			}
-			cv = load64(src, nextS)
 			s = nextS
 		}
 
@@ -988,76 +946,61 @@ func encodeBlockGoDictB(dst, src []byte, table []uint32, tb uint8, dt *[1 << dic
 			candidate--
 			s--
 		}
+		if d >= dstLimit {
+			return 0
+		}
 		base := s
 		repeat = base - candidate
-		s += 4
-		candidate += 4
-		for s <= len(src)-8 {
-			if diff := load64(src, s) ^ load64(src, candidate); diff != 0 {
-				s += bits.TrailingZeros64(diff) >> 3
-				break
-			}
-			s += 8
-			candidate += 8
-		}
+		s += 4 + matchAt(src, s+4, candidate+4)
 		length := s - base
-		if nextEmit != base {
-			if base-nextEmit > maxCopy3Lits || repeat < minCopy2Offset {
-				if d+(base-nextEmit) > dstLimit {
-					return 0
-				}
-				d += emitLiteral(dst[d:], src[nextEmit:base])
-				d += emitCopy(dst[d:], repeat, length)
-			} else if repeat <= maxCopy2Offset {
-				d += emitCopyLits2(dst[d:], src[nextEmit:base], repeat, length)
-			} else {
+		switch litLen := base - nextEmit; {
+		case litLen == 0:
+			d += emitCopy(dst[d:], repeat, length)
+		case litLen <= maxCopy3Lits && repeat >= minCopy2Offset:
+			if repeat > maxCopy2Offset {
 				d += emitCopyLits3(dst[d:], src[nextEmit:base], repeat, length)
+			} else {
+				d += emitCopyLits2(dst[d:], src[nextEmit:base], repeat, length)
 			}
-		} else {
+		default:
+			if d+litLen+litMax >= dstLimit {
+				return 0
+			}
+			d += emitLiteral(dst[d:], src[nextEmit:base])
 			d += emitCopy(dst[d:], repeat, length)
 		}
+		nextEmit = s
 
 		for {
-			nextEmit = s
 			if s >= sLimit {
 				goto emitRemainder
 			}
-			x := load64(src, s-2)
-			if d > dstLimit {
+			if d >= dstLimit {
 				return 0
 			}
-			m2Hash := hash6(x, tb)
-			x = x >> 16
-			currHash := hash6(x, tb)
-			candidate = int(table[currHash])
-			table[m2Hash] = uint32(s - 2)
-			table[currHash] = uint32(s)
-			if candidate < s0 || uint32(x) != load32(src, candidate) {
-				if candidate = int(dt[hash6(x, dictFastBBits)]); uint32(x) != load32(src, candidate) {
-					cv = load64(src, s+1)
-					s++
-					break
-				}
-			}
-			repeat = s - candidate
+			x := load64(src, s-2)
+			cv := load64(src, s)
+			h1 := th.hash(cv)
+			candidate = int(table[h1])
+			table[th.hash(x)] = uint32(s - 2)
+			table[h1] = uint32(s)
 			base = s
-			s += 4
-			candidate += 4
-			for s <= len(src)-8 {
-				if diff := load64(src, s) ^ load64(src, candidate); diff != 0 {
-					s += bits.TrailingZeros64(diff) >> 3
+			s++
+			if uint32(cv) != load32(src, candidate) {
+				if candidate = int(dt[ch.hash(cv)]); uint32(cv) != load32(src, candidate) {
 					break
 				}
-				s += 8
-				candidate += 8
 			}
+			repeat = base - candidate
+			s = base + 4 + matchAt(src, base+4, candidate+4)
 			d += emitCopy(dst[d:], repeat, s-base)
+			nextEmit = s
 		}
 	}
 
 emitRemainder:
 	if nextEmit < len(src) {
-		if d+len(src)-nextEmit > dstLimit {
+		if d+len(src)-nextEmit+litMax >= dstLimit {
 			return 0
 		}
 		d += emitLiteral(dst[d:], src[nextEmit:])
