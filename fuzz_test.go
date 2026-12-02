@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"hash/crc32"
 	"io"
+	"math"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -364,6 +365,24 @@ func FuzzDecodeSIMDDict(f *testing.F) {
 				add(d, block)
 			}
 		}
+	}
+	// Blocks for the loops of chunks with entries and of blocks with the content in place, after 300 bytes of content:
+	// a match that repeats the last 5 bytes of the content, an escaped match with 7 bytes of it left, delta references
+	// with 10 bytes left, an escaped match at offset 32 after its first 32 bytes copy as a pattern, and entries
+	// with escaped literals at the end. Chunks of 3 operations run in the tail of the NEON loops.
+	cd, ctd := testSIMDDict(f, testDictContent(rng, 300), 250, nil, entries)
+	cross := []simdTestOp{{ml: 20, off: 5}, {ll: 10, ml: 8, off: 25}, {ll: 3, ml: 50, off: 48}, {off: 101}, {ll: 20, ml: 4},
+		{ll: 40, off: 32}, {ml: 60}, {ll: 5, ent: 8}, {ll: 3, ml: 10, off: 77}, {ll: 2, ml: 5, off: 13}, {ll: 40, ent: 3}, {ll: 60, ent: 8}}
+	for i := range 16 {
+		typ, ops := simdPhraseBlockType, slices.Clone(cross)
+		if i&1 != 0 {
+			typ = simdDictBlockType
+			ops = slices.DeleteFunc(ops, func(o simdTestOp) bool { return o.ent > 0 })
+		}
+		tb := simdTestBlock{ops: ops, lits: testDictContent(rng, 300), chunk: []int{3, 100}[i>>1&1], dict: ctd, typ: typ,
+			delta: uint64(i>>2&1) * math.MaxUint64, flat: uint64(i>>3) * math.MaxUint64}
+		e, _ := simdTestPad(b, &tb)
+		add(cd, e.bytes())
 	}
 	// Larger blocks only cost memory: every check is per chunk or per literal block.
 	const maxN = 1 << 20
