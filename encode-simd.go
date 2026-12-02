@@ -112,6 +112,9 @@ type simdEncoder struct {
 	freeTables bool
 	// ultraLong makes LevelUltraSIMD parse without short matches, see parseSIMD.
 	ultraLong bool
+	// dict is the dictionary of a block of type 2, or nil. src then starts with its content,
+	// and the block, at e.pos when it starts, follows it (SPEC_DICT.md 2.1).
+	dict *Dict
 	// litSave, when set, makes put store a literal block unless coding it saves more than 1/(1<<litSave)
 	// of its size, on top of the cost of its table. Literals that hardly compress take the longest to decode
 	// for the least gain, and stored literals are read in place.
@@ -142,28 +145,63 @@ var simdEncoders sync.Pool
 // encodeBlockSIMD encodes src to dst as a SIMD block without its indicator byte, and returns its size.
 // It returns 0 if the block would not save the level's minimum, and at least simdMinSaving bytes.
 func encodeBlockSIMD(dst, src []byte, level int) int {
+	return encodeBlockSIMDDict(dst, src, level, nil)
+}
+
+// encodeBlockSIMDDict is encodeBlockSIMD for a block of type 2 that uses d, or of type 1 if d is nil.
+// With d, src is the content of d, followed by the block.
+func encodeBlockSIMDDict(dst, src []byte, level int, d *Dict) int {
 	e, _ := simdEncoders.Get().(*simdEncoder)
 	if e == nil {
 		e = new(simdEncoder)
 	}
+	block := src
+	if d != nil {
+		block = src[len(d.content):]
+	}
 	e.freeTables = level == LevelUltraSIMD
 	if level == LevelUltraSIMD {
 		// Smaller blocks gain less from short matches than their operations cost to decode.
-		e.ultraLong = len(src) <= ultraSampled || !e.ultraSampleShort(src)
+		// The samples are parsed without the content.
+		e.ultraLong = len(block) <= ultraSampled || !e.ultraSampleShort(block)
 	}
+	e.dict = d
 	e.out = dst[:0:len(dst)]
 	e.parse(src, level)
 	n := e.finish()
 	if level == LevelUltraSIMD {
-		if e.ultraTryFallback(src, n) {
+		if e.ultraTryFallback(block, n) {
 			n = e.ultraFallback(dst, src, n)
 		}
 		e.ultraLong = false
 	}
-	// Don't keep the buffers alive in the pool.
-	e.src, e.tail, e.out = nil, nil, nil
+	// Don't keep the buffers or the dictionary alive in the pool.
+	e.src, e.tail, e.out, e.dict = nil, nil, nil, nil
 	simdEncoders.Put(e)
 	return n
+}
+
+// encodeSIMD encodes src at a SIMD level as a block of type 2 that uses d, and returns it from its indicator byte,
+// or src as a stored block if that is not larger. The content of d and src must not exceed MaxBlockSize.
+// For now, each block inserts the content in the tables of the parser.
+func (d *Dict) encodeSIMD(dst, src []byte, level int) ([]byte, error) {
+	n := MaxEncodedLen(len(src))
+	if n < 0 || len(d.content)+len(src) > MaxBlockSize {
+		return nil, ErrTooLarge
+	}
+	if cap(dst) < n {
+		dst = make([]byte, n)
+	}
+	dst = dst[:n]
+	if len(src) < minNonLiteralBlockSize {
+		return encodeUncompressed(dst[:0], src), nil
+	}
+	buf := append(append(make([]byte, 0, len(d.content)+len(src)), d.content...), src...)
+	dst[0] = 0
+	if m := encodeBlockSIMDDict(dst[1:], buf, level, d); m > 0 {
+		return dst[:1+m], nil
+	}
+	return encodeUncompressed(dst[:0], src), nil
 }
 
 // simdEncAsm makes blocks without delta literals use the assembly parsers, which parse as the Go parsers.
@@ -191,13 +229,21 @@ const (
 	simdAsmBetter64K        // encodeBlockBetterGo64K
 )
 
-// parse codes the operations of src.
+// parse codes the operations of src, which starts with the content of e.dict, if any.
+// The tables of 16 bit positions, for src of up to 64 KB, hold the positions of the content too.
 func (e *simdEncoder) parse(src []byte, level int) {
 	delta := 0
 	if level&LevelSIMDDelta != 0 {
 		delta = -1
 	}
-	asm := simdEncAsm && delta == 0 && !simdNoOverlap && !simdLongRuns
+	// The block size sets what it must save.
+	n := len(src)
+	if e.dict != nil {
+		n -= len(e.dict.content)
+	}
+	// The assembly parsers don't take the content in their tables.
+	simdAsm := simdEncAsm && e.dict == nil
+	asm := simdAsm && delta == 0 && !simdNoOverlap && !simdLongRuns
 	e.splitLits = level == LevelSmallestSIMD || level == LevelUltraSIMD
 	e.fastCode, e.litSave = 0, 0
 	e.noOverlap, e.budget = simdNoOverlap, false
@@ -206,9 +252,9 @@ func (e *simdEncoder) parse(src []byte, level int) {
 		e.fastCode, e.litSave = 1, 4
 		if delta == 0 {
 			// Its assembly parsers leave the matches that overlap to Go, which makes simdLongRuns moot.
-			e.noOverlap, e.budget, asm = true, !simdNoOverlap, simdEncAsm
+			e.noOverlap, e.budget, asm = true, !simdNoOverlap, simdAsm
 		}
-		e.reset(src, delta, len(src)>>3)
+		e.reset(src, delta, n>>3)
 		switch {
 		case asm && len(src) <= 64<<10:
 			e.parseAsm(src, simdAsmFast64K)
@@ -221,7 +267,7 @@ func (e *simdEncoder) parse(src []byte, level int) {
 		}
 	case LevelFastestSIMD:
 		e.fastCode, e.litSave = 4096, 5
-		e.reset(src, delta, len(src)>>5)
+		e.reset(src, delta, n>>5)
 		switch {
 		case asm && len(src) <= 64<<10:
 			e.parseAsm(src, simdAsmBlock64K)
@@ -233,7 +279,7 @@ func (e *simdEncoder) parse(src []byte, level int) {
 			e.encodeBlockGo(src)
 		}
 	case LevelBalancedSIMD:
-		e.reset(src, delta, len(src)>>5)
+		e.reset(src, delta, n>>5)
 		switch {
 		case asm && len(src) <= 64<<10:
 			e.parseAsm(src, simdAsmBetter64K)
@@ -260,8 +306,13 @@ func (e *simdEncoder) parse(src []byte, level int) {
 }
 
 // reset starts a block for src, which must save at least save bytes. deltaDiv is as e.deltaDiv.
+// With e.dict, the block starts after the content, with the repeat offset of the dictionary.
 func (e *simdEncoder) reset(src []byte, deltaDiv, save int) {
-	n := len(src)
+	s0, rep, typ := 0, 1, uint64(simdBlockType)
+	if e.dict != nil {
+		s0, rep, typ = len(e.dict.content), e.dict.repeat, simdDictBlockType
+	}
+	n := len(src) - s0
 	size := n
 	if deltaDiv > 0 {
 		size += n
@@ -273,7 +324,7 @@ func (e *simdEncoder) reset(src []byte, deltaDiv, save int) {
 	if deltaDiv < 0 {
 		e.dlits = e.lits
 	}
-	e.out = binary.AppendUvarint(e.out[:0], simdBlockType<<24|uint64(n))
+	e.out = binary.AppendUvarint(e.out[:0], typ<<24|uint64(n))
 	e.out = append(e.out, simdChunkLimit)
 	// Operations are fewer than n/2, so this bounds the chunks and literal blocks.
 	// Each chunk can switch between plain and delta literals, which starts a literal block.
@@ -288,8 +339,8 @@ func (e *simdEncoder) reset(src []byte, deltaDiv, save int) {
 	e.chunkRecs, e.switches = e.chunkRecs[:0], e.switches[:0]
 	e.nTok, e.nLL, e.nOffc, e.nEsc, e.nRaw, e.nLits, e.chunks = 0, 0, 0, 0, 0, 0, 0
 	e.opLits, e.chunkLits = 0, 0
-	e.acc, e.nacc, e.overlap, e.deltaShort, e.splitCost, e.chunkPos = 0, 0, false, false, 0, 0
-	e.src, e.tail, e.pos, e.rep, e.deltaDiv, e.limit = src, nil, 0, 1, deltaDiv, n-max(simdMinSaving, save)
+	e.acc, e.nacc, e.overlap, e.deltaShort, e.splitCost, e.chunkPos = 0, 0, false, false, 0, s0
+	e.src, e.tail, e.pos, e.rep, e.deltaDiv, e.limit = src, nil, s0, rep, deltaDiv, n-max(simdMinSaving, save)
 	e.have = [len(e.have)]bool{}
 }
 

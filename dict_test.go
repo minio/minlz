@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand"
+	"os"
 	"slices"
 	"testing"
 
@@ -956,4 +957,77 @@ func TestDictDecodeSIMDHeader(t *testing.T) {
 	hint[1+n] |= 3 << 3
 	testDictDecode(t, d, hint, want)
 	testDictCorrupt(t, d, block[:1+n], len(want))
+}
+
+// TestDictEncodeSIMD encodes blocks of type 2 at each SIMD level, and decodes them with each decoder.
+// The contents are none, short, and larger than the 64 KB that 16 bit table entries hold.
+func TestDictEncodeSIMD(t *testing.T) {
+	text, err := os.ReadFile("testdata/Mark.Twain-Tom.Sawyer.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rng := rand.New(rand.NewSource(5))
+	// The text in pieces, so matches end.
+	var big []byte
+	for len(big) < 300<<10 {
+		p := rng.Intn(len(text) - 100)
+		big = append(big, text[p:p+100+rng.Intn(len(text)-p-100)]...)
+		big = append(big, byte(rng.Intn(256)))
+	}
+	random := make([]byte, 5000)
+	rng.Read(random)
+	inputs := [][]byte{text[7000:7090], text[7000:9000], text[9000:], random, big[:20<<10], big[:300<<10]}
+	contents := [][]byte{nil, text[:100], text[:9000], big[100<<10 : 100<<10+MaxDictContentSize]}
+	if testing.Short() {
+		inputs = inputs[:5]
+	}
+	type enc struct {
+		d          *Dict
+		src, block []byte
+		name       string
+	}
+	var encs []enc
+	for _, content := range contents {
+		for _, rep := range []int{-1, len(content) / 2} {
+			if rep >= len(content) {
+				continue
+			}
+			d, _ := testSIMDDict(t, content, rep, nil, nil)
+			for _, level := range simdLevels {
+				for _, src := range inputs {
+					name := fmt.Sprintf("content %d, repeat %d, level %d, %d bytes", len(content), rep, level, len(src))
+					block, err := d.encodeSIMD(nil, src, level)
+					if err != nil {
+						t.Fatal(name, err)
+					}
+					// Only random data, and short inputs that the content doesn't hold, are stored.
+					stored := bytes.Equal(src, random) || len(src) < 100 && len(content) < 9000
+					if v, n := binary.Uvarint(block[1:]); n <= 0 || stored && v != 0 || !stored && v != simdDictBlockType<<24|uint64(len(src)) {
+						t.Fatalf("%s: header %x", name, v)
+					}
+					// The block copies from the content where it holds the input.
+					if plain, _ := Encode(nil, src, level); len(content) > 9000 && len(src) <= 2000 && len(block) >= len(plain)/2 {
+						t.Errorf("%s: %d bytes, %d without dictionary", name, len(block), len(plain))
+					}
+					// Not the buffer of the largest encoding.
+					encs = append(encs, enc{d, src, bytes.Clone(block), name})
+				}
+			}
+		}
+	}
+	simdTiers(t, func(t *testing.T) {
+		for _, e := range encs {
+			got, err := e.d.Decode(nil, e.block)
+			if err != nil || !bytes.Equal(got, e.src) {
+				t.Fatalf("%s: %v", e.name, err)
+			}
+		}
+	})
+	for _, e := range encs {
+		testDictReference(t, e.d, e.block, e.src)
+	}
+	d, _ := testSIMDDict(t, text, -1, nil, nil)
+	if _, err := d.encodeSIMD(nil, make([]byte, MaxBlockSize-len(text)+1), LevelFastestSIMD); err != ErrTooLarge {
+		t.Error("content and block above MaxBlockSize:", err)
+	}
 }

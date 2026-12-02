@@ -91,6 +91,9 @@ type ultraParser struct {
 	short  bool
 	opCost int
 	src    []byte
+	// The block starts at s0 of src, after the content of a dictionary, with the repeat offset r0.
+	// The tree takes the content in on the first search.
+	s0, r0 int
 
 	// The tree: hash heads, and two children per position, as positions+1 so 0 is none.
 	// Position p has the children bt[2*(p&btMask)] and bt[2*(p&btMask)+1], so maxOff must not exceed btMask.
@@ -132,7 +135,7 @@ func encodeBlockUltra(dst, src []byte) int {
 	defer putUltra(u)
 	// Offsets are below len(src), which sizes the tree.
 	u.simd, u.minRep, u.maxOff = false, 3, min(len(src)-1, maxCopy3Offset)
-	u.short, u.opCost = false, 0
+	u.short, u.opCost, u.s0, u.r0 = false, 0, 0, 1
 	return ultraEmitClassic(dst, src, u.parse(src))
 }
 
@@ -140,6 +143,7 @@ func encodeBlockUltra(dst, src []byte) int {
 func (e *simdEncoder) encodeBlockUltra(src []byte) {
 	u := getUltra()
 	defer putUltra(u)
+	u.s0, u.r0 = e.pos, e.rep
 	ultraEmitSIMD(e, src, u.parseSIMD(src, !e.ultraLong))
 }
 
@@ -152,8 +156,8 @@ func (u *ultraParser) parseSIMD(src []byte, short bool) []ultraSeq {
 	if short {
 		u.minRep, u.opCost = 1, ultraOpCost
 	}
-	u.st.init(src)
-	if len(src) > ultraStoredMax && len(src) <= ultraTwoPassMax {
+	u.st.init(src[u.s0:])
+	if n := len(src) - u.s0; n > ultraStoredMax && n <= ultraTwoPassMax {
 		// Streams of few values are stored, which the statistics don't know. A first parse finds them,
 		// and its statistics start the second, as zstd's first block.
 		first := u.st
@@ -795,7 +799,7 @@ func (u *ultraParser) parse(src []byte) []ultraSeq {
 	}
 	opt := &u.opt
 	ilimit := n - 8
-	ip, anchor, rep := 1, 0, 1
+	ip, anchor, rep := max(u.s0, 1), u.s0, u.r0
 	for ip < ilimit {
 		litlen := ip - anchor
 		r0 := u.repFor(rep, litlen)
@@ -914,7 +918,7 @@ func (u *ultraParser) repFor(rep, litlen int) int {
 
 // ultraEmitSIMD adds seqs and the literals after them to e.
 func ultraEmitSIMD(e *simdEncoder, src []byte, seqs []ultraSeq) {
-	anchor := 0
+	anchor := e.pos
 	for _, q := range seqs {
 		ml, off := int(q.ml), int(q.off)
 		lits := src[anchor : anchor+int(q.ll)]
