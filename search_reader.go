@@ -556,16 +556,13 @@ func (s *BlockSearcher) Search(pattern []byte, fn func(r SearchResult) error) er
 
 		switch chunkType {
 		case ChunkTypeStreamIdentifier:
-			if chunkLen != magicBodyLen {
+			if chunkLen < magicBodyLen || chunkLen > len(s.tmp) {
 				return errIdentifierLen(chunkLen)
 			}
-			if !s.readFull(s.tmp[:magicBodyLen]) {
+			if !s.readFull(s.tmp[:chunkLen]) {
 				return s.err
 			}
-			if string(s.tmp[:len(magicBody)]) != magicBody {
-				return ErrUnsupported
-			}
-			blockSize, err := streamBlockSizeFromHeaderByte(s.tmp[magicBodyLen-1])
+			id, err := parseMinLZStreamID(s.tmp[:chunkLen])
 			if err != nil {
 				return err
 			}
@@ -581,8 +578,8 @@ func (s *BlockSearcher) Search(pattern []byte, fn func(r SearchResult) error) er
 					return err
 				}
 			}
-			s.maxBlock = blockSize
-			s.simd = s.tmp[magicBodyLen-1]&streamFlagSIMD != 0
+			s.maxBlock = id.maxBlock
+			s.simd = id.simd
 			s.blockStart = 0
 			s.pending = nil
 			s.prevBlock = nil

@@ -1000,7 +1000,7 @@ func TestBlockSearcherSkippedTooLarge(t *testing.T) {
 		}
 		// The block is above this identifier's block size.
 		stream := bytes.Clone(buf.Bytes())
-		copy(stream, makeHeader(4<<10, level >= LevelSuperFastSIMD))
+		copy(stream, makeHeader(4<<10, level >= LevelSuperFastSIMD, false))
 		if err := NewBlockSearcher(bytes.NewReader(stream)).Search(pattern, func(SearchResult) error { return nil }); err != ErrTooLarge {
 			t.Errorf("level %d: got error %v, want %v", level, err, ErrTooLarge)
 		}

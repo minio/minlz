@@ -2565,3 +2565,37 @@ func TestDictEncodeSetupB(t *testing.T) {
 		}
 	}
 }
+
+// testRefDicts returns the reference form of dicts.
+func testRefDicts(t testing.TB, dicts []*Dict) []*reference.Dict {
+	rds := make([]*reference.Dict, len(dicts))
+	for i, d := range dicts {
+		rds[i] = testRefDict(t, d)
+	}
+	return rds
+}
+
+// testRefStream returns the output of stream decoded by the reference decoder with the application dictionaries dicts.
+func testRefStream(t testing.TB, stream []byte, dicts ...*Dict) []byte {
+	t.Helper()
+	out, err := reference.DecodeStream(bytes.NewReader(stream), testRefDicts(t, dicts))
+	if err != nil {
+		t.Fatal("reference:", err)
+	}
+	return out
+}
+
+// testRefEntry returns the output of stream decoded by the reference decoder from entry i of index, a whole index chunk,
+// with the application dictionaries dicts.
+func testRefEntry(t testing.TB, stream, index []byte, i int, dicts ...*Dict) []byte {
+	t.Helper()
+	idx, err := reference.LoadIndex(index)
+	if err != nil {
+		t.Fatal("reference:", err)
+	}
+	out, err := idx.DecodeEntry(stream, i, testRefDicts(t, dicts))
+	if err != nil {
+		t.Fatal("reference:", err)
+	}
+	return out
+}

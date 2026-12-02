@@ -435,40 +435,55 @@ func (d *Dict) encodeMinLZ(dst, src []byte, level int) ([]byte, error) {
 		out = make([]byte, n+5)
 	}
 	out = out[:min(cap(out), n+5)]
-	var m int
-	ents := false
-	switch {
-	case phrases && level <= LevelBalanced:
-		m, ents = d.encodePhrasesGo(out[5:], buf, level)
-	case level == LevelSuperFast:
-		m = d.encodeBlockFast(out[5:], buf)
-	case level == LevelFastest:
-		m = d.encodeBlock(out[5:], buf)
-	case level == LevelBalanced:
-		m = d.encodeBlockBetter(out[5:], buf)
-	case level == LevelSmallest:
-		m, ents = d.encodeBlockBest(out[5:], buf)
-	case level == LevelUltra:
-		m, ents = d.encodeBlockUltra(out[5:], buf)
-	}
-	if m == 0 || 5+m >= n+2 {
+	m := d.encodeMinLZBlock(out[1:], buf, level)
+	if m == 0 || 1+m >= n+2 {
 		return encodeUncompressed(dst[:0], src), nil
 	}
 	out[0] = 0
-	h := 5
-	switch {
-	case ents:
-		binary.PutUvarint(out[1:], minLZPhraseBlockType<<24|uint64(n))
-	case s0 > 0:
-		binary.PutUvarint(out[1:], minLZDictBlockType<<24|uint64(n))
-	default:
-		h = 1 + binary.PutUvarint(out[1:], uint64(n))
-		copy(out[h:], out[5:5+m])
-	}
 	if small {
-		return append(dst[:0], out[:h+m]...), nil
+		return append(dst[:0], out[:1+m]...), nil
 	}
-	return out[:h+m], nil
+	return out[:1+m], nil
+}
+
+// encodeMinLZBlock encodes buf, the content of d followed by a block, at a MinLZ level to dst as a block
+// from its header varint, as encodeMinLZ does, and returns its size, or 0 if the encoder gives up.
+// dst has room for the block plus 4 bytes, and more below dictSmallBlock (see encodeMinLZ).
+func (d *Dict) encodeMinLZBlock(dst, buf []byte, level int) int {
+	s0 := len(d.content)
+	n := len(buf) - s0
+	if n < minNonLiteralBlockSize {
+		return 0
+	}
+	var m int
+	ents := false
+	switch {
+	case d.usesPhrases(level) && level <= LevelBalanced:
+		m, ents = d.encodePhrasesGo(dst[4:], buf, level)
+	case level == LevelSuperFast:
+		m = d.encodeBlockFast(dst[4:], buf)
+	case level == LevelFastest:
+		m = d.encodeBlock(dst[4:], buf)
+	case level == LevelBalanced:
+		m = d.encodeBlockBetter(dst[4:], buf)
+	case level == LevelSmallest:
+		m, ents = d.encodeBlockBest(dst[4:], buf)
+	case level == LevelUltra:
+		m, ents = d.encodeBlockUltra(dst[4:], buf)
+	}
+	switch {
+	case m == 0:
+		return 0
+	case ents:
+		binary.PutUvarint(dst, minLZPhraseBlockType<<24|uint64(n))
+	case s0 > 0:
+		binary.PutUvarint(dst, minLZDictBlockType<<24|uint64(n))
+	default:
+		h := binary.PutUvarint(dst, uint64(n))
+		copy(dst[h:], dst[4:4+m])
+		return h + m
+	}
+	return 4 + m
 }
 
 // dictBuf is a buffer of the encoders: the content and a block, and room to encode a small block.

@@ -336,3 +336,185 @@ func TestReaderS2AfterMinLZ(t *testing.T) {
 		t.Fatalf("Seek(0, SeekCurrent) after WriteTo = %d, %v; want %d", pos, err, len(b))
 	}
 }
+
+// testSeekRead checks ReadAt at offs of rs against want.
+func testSeekRead(t *testing.T, name string, rs *ReadSeeker, want []byte, offs ...int64) {
+	t.Helper()
+	got := make([]byte, 1000)
+	for _, off := range offs {
+		if off >= int64(len(want)) {
+			continue
+		}
+		m := min(int64(len(got)), int64(len(want))-off)
+		if n, err := rs.ReadAt(got[:m], off); err != nil && err != io.EOF || !bytes.Equal(got[:n], want[off:off+m]) {
+			t.Fatalf("%s: ReadAt(%d): %v", name, off, err)
+		}
+	}
+}
+
+// TestReadSeekerDict seeks into concatenated streams with dictionaries, embedded and named by ID, and without one.
+// A seek starts with the dictionary of its index entry, from a dictionary chunk the index has the position of,
+// or from the application. After a seek, dictionaries named by ID come from there too.
+func TestReadSeekerDict(t *testing.T) {
+	newDict := func(seed int64) *Dict {
+		d, err := NewDict(testDictRecords(seed, 16<<10), -1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	dA, dC := newDict(1), newDict(3)
+	dB := testPhraseDict(t, testDictRecords(2, 16<<10), 100, testDictRecordEntries())
+	type part struct {
+		d     *Dict
+		byID  bool
+		level int
+	}
+	// build returns the streams of parts, and the uncompressed and compressed offsets where each starts.
+	build := func(parts ...part) (stream, want []byte, starts, cstarts []int64) {
+		for i, p := range parts {
+			data := testDictRecords(int64(20+i), 200<<10)
+			opts := []WriterOption{WriterLevel(p.level), WriterBlockSize(32 << 10), WriterConcurrency(2)}
+			switch {
+			case p.d != nil && p.byID:
+				opts = append(opts, WriterDictID(p.d))
+			case p.d != nil:
+				opts = append(opts, WriterDict(p.d))
+			}
+			starts, cstarts = append(starts, int64(len(want))), append(cstarts, int64(len(stream)))
+			stream, want = append(stream, testDictStream(t, data, i%4, opts...)...), append(want, data...)
+		}
+		return stream, want, starts, cstarts
+	}
+	newRS := func(stream, index []byte, opts ...ReaderOption) *ReadSeeker {
+		rs, err := NewReader(bytes.NewReader(stream), opts...).ReadSeeker(index)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rs
+	}
+	stream, want, starts, cstarts := build(part{dA, false, LevelFastest}, part{nil, false, LevelBalanced},
+		part{dB, true, LevelFastestSIMD}, part{dA, true, LevelSmallest}, part{dB, false, LevelBalancedSIMD})
+	index, err := IndexStream(bytes.NewReader(stream))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ix Index
+	if _, err := ix.Load(index); err != nil || index[0] != chunkTypeIndexDict {
+		t.Fatalf("index chunk 0x%x: %v", index[0], err)
+	}
+	// The dictionaries in the order streams use them, with the first chunk that embeds each, after a stream identifier.
+	idLen := int64(len(makeHeader(32<<10, false, true)))
+	if want := []IndexDict{{dA.ID(), cstarts[0] + idLen}, {dB.ID(), cstarts[4] + idLen}}; !slices.Equal(ix.Dicts, want) {
+		t.Fatalf("dictionaries %v, want %v", ix.Dicts, want)
+	}
+	nums := []int{1, 0, 2, 1, 2}
+	var offs []int64
+	for i, e := range ix.Offsets {
+		k := len(starts) - 1
+		for starts[k] > e.UncompressedOffset {
+			k--
+		}
+		if e.Dict != nums[k] {
+			t.Fatalf("entry %d in stream %d: dictionary %d, want %d", i, k, e.Dict, nums[k])
+		}
+		offs = append(offs, e.UncompressedOffset, e.UncompressedOffset+777)
+		if ref := testRefEntry(t, stream, index, i); ref != nil && !bytes.Equal(ref, want[e.UncompressedOffset:]) {
+			t.Fatalf("reference from entry %d: mismatch", i)
+		}
+	}
+	if len(offs) < 40 {
+		t.Fatalf("%d entries", len(ix.Offsets))
+	}
+	// Every dictionary is embedded somewhere, so no seek needs the application's, in either direction.
+	testSeekRead(t, "forward", newRS(stream, index), want, offs...)
+	slices.Reverse(offs)
+	testSeekRead(t, "backward", newRS(stream, index), want, offs...)
+
+	// After a seek into the stream without a dictionary, the streams after it name theirs by ID, which none read embedded.
+	off := starts[1] + 1000
+	for _, writeTo := range []bool{false, true} {
+		rs := newRS(stream, index)
+		if _, err := rs.Seek(off, io.SeekStart); err != nil {
+			t.Fatal(err)
+		}
+		var src io.Reader = struct{ io.Reader }{rs}
+		if writeTo {
+			src = rs
+		}
+		var out bytes.Buffer
+		if _, err := io.Copy(&out, src); err != nil || !bytes.Equal(out.Bytes(), want[off:]) {
+			t.Fatalf("read on from %d, WriteTo %v: %v", off, writeTo, err)
+		}
+	}
+
+	// The dictionary at a position must have the ID of the index.
+	var bad Index
+	if _, err := bad.Load(index); err != nil {
+		t.Fatal(err)
+	}
+	bad.Dicts[0].Offset, bad.Dicts[1].Offset = bad.Dicts[1].Offset, bad.Dicts[0].Offset
+	if _, err := newRS(stream, bad.appendTo(nil, bad.TotalUncompressed, bad.TotalCompressed)).ReadAt(make([]byte, 10), starts[0]+5000); !errors.Is(err, ErrCorrupt) {
+		t.Errorf("dictionary chunk with another ID: got %v", err)
+	}
+	// A 0x40 index has no dictionaries, so its entries can't start in blocks that use one.
+	bad.Dicts = nil
+	if _, err := newRS(stream, bad.appendTo(nil, bad.TotalUncompressed, bad.TotalCompressed)).ReadAt(make([]byte, 10), starts[0]+40<<10); !errors.Is(err, ErrCorrupt) {
+		t.Errorf("0x40 index: got %v", err)
+	}
+
+	// A dictionary only named by ID: seeks and reads into its streams need the application's, and others don't,
+	// also the stream that names the dictionary of an earlier stream.
+	stream, want, starts, _ = build(part{dC, true, LevelFastest}, part{dA, false, LevelBalanced},
+		part{dC, true, LevelFastest}, part{dA, true, LevelBalanced})
+	if index, err = IndexStream(bytes.NewReader(stream)); err != nil {
+		t.Fatal(err)
+	}
+	// Offsets past the first entry of a stream: before it, decoding starts at an entry of the stream before.
+	rs := newRS(stream, index)
+	var missing DictMissingError
+	in1, in3 := starts[1]+50000, starts[3]+50000
+	for range 2 {
+		if _, err := rs.ReadAt(make([]byte, 10), starts[0]+5000); !errors.As(err, &missing) || missing.ID != dC.ID() {
+			t.Fatalf("missing dictionary: got %v", err)
+		}
+		testSeekRead(t, "after a missing dictionary", rs, want, in1, in3, starts[1]+100<<10)
+	}
+	// A read into the next stream stops at its dictionary, and seeks go on.
+	if _, err := rs.Seek(in1, io.SeekStart); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := io.ReadAll(struct{ io.Reader }{rs}); !errors.Is(err, ErrDictMissing) || !bytes.Equal(got, want[in1:starts[2]]) {
+		t.Fatalf("read into a stream with a missing dictionary: %v", err)
+	}
+	testSeekRead(t, "after reading to a missing dictionary", rs, want, in3, in1)
+	testSeekRead(t, "with the application's", newRS(stream, index, ReaderDicts(dC)), want, starts[0]+5000, starts[1]+5000, starts[2]+5000, starts[3]+5000)
+
+	// The index of the writer.
+	data := testDictRecords(30, 3<<20)
+	for _, byID := range []bool{false, true} {
+		opt, offset, dicts := WriterDict(dA), idLen, []*Dict(nil)
+		if byID {
+			opt, offset, dicts = WriterDictID(dA), 0, []*Dict{dA}
+		}
+		stream := testDictStream(t, data, 2, opt, WriterAddIndex(true), WriterBlockSize(32<<10), WriterConcurrency(4))
+		rs := newRS(stream, nil, ReaderDicts(dicts...))
+		ix := rs.Index()
+		if !slices.Equal(ix.Dicts, []IndexDict{{dA.ID(), offset}}) || len(ix.Offsets) < 3 {
+			t.Fatalf("by ID %v: dictionaries %v, %d entries", byID, ix.Dicts, len(ix.Offsets))
+		}
+		offs = offs[:0]
+		for _, e := range ix.Offsets {
+			if e.Dict != 1 {
+				t.Fatalf("by ID %v: entry dictionary %d", byID, e.Dict)
+			}
+			offs = append(offs, e.UncompressedOffset+100)
+		}
+		testSeekRead(t, "writer index", rs, data, offs...)
+		if byID {
+			if _, err := newRS(stream, nil).ReadAt(make([]byte, 10), offs[1]); !errors.Is(err, ErrDictMissing) {
+				t.Fatalf("writer index without the dictionary: got %v", err)
+			}
+		}
+	}
+}

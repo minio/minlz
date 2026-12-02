@@ -17,6 +17,7 @@ package minlz
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -28,6 +29,7 @@ import (
 	"testing"
 
 	"github.com/klauspost/compress/zip"
+	"github.com/minio/minlz/internal/race"
 	"github.com/zeebo/xxh3"
 )
 
@@ -437,8 +439,108 @@ func TestIndexAddOrder(t *testing.T) {
 			t.Errorf("add(%d, %d): got error %v, want %q", s.c, s.u, err, s.err)
 		}
 	}
-	if want := []OffsetPair{{200, 0}, {1000, 2 << 20}}; !slices.Equal(i.Offsets, want) {
+	if want := []OffsetPair{{200, 0, 0}, {1000, 2 << 20, 0}}; !slices.Equal(i.Offsets, want) {
 		t.Errorf("got offsets %v, want %v", i.Offsets, want)
+	}
+}
+
+// TestIndexDicts checks that indexes with dictionaries are stored in chunk 0x41, and load as they were.
+func TestIndexDicts(t *testing.T) {
+	var i Index
+	i.reset(1 << 20)
+	i.Dicts = []IndexDict{{ID: 0x0123456789abcdef, Offset: 11}, {ID: 2, Offset: 0}}
+	for k, d := range []int{1, 1, 0, 2, 1} {
+		i.addDict = d
+		if err := i.add(int64(k)*1000+100, int64(k)<<20); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b := i.appendTo(nil, 5<<20, -1)
+	if b[0] != chunkTypeIndexDict || string(b[4:4+len(IndexDictHeader)]) != IndexDictHeader || !bytes.HasSuffix(b, []byte(IndexDictTrailer)) {
+		t.Fatalf("chunk %x", b[:10])
+	}
+	// A reused index gets the dictionaries of the index it loads, also none.
+	got := Index{Dicts: []IndexDict{{ID: 9}}}
+	if rest, err := got.Load(b); err != nil || len(rest) != 0 {
+		t.Fatal(err, len(rest))
+	}
+	if !slices.Equal(got.Dicts, i.Dicts) || !slices.Equal(got.Offsets, i.Offsets) || got.Offsets[3].Dict != 2 {
+		t.Fatalf("got %+v %+v, want %+v %+v", got.Dicts, got.Offsets, i.Dicts, i.Offsets)
+	}
+	var loaded Index
+	if err := loaded.LoadStream(bytes.NewReader(append([]byte("a stream"), b...))); err != nil || !slices.Equal(loaded.Offsets, i.Offsets) {
+		t.Fatal("LoadStream:", err)
+	}
+	if !bytes.Contains(got.JSON(), []byte(`"id": "0123456789abcdef"`)) {
+		t.Errorf("JSON: %s", got.JSON())
+	}
+	if RemoveIndexHeaders(b) != nil {
+		t.Error("RemoveIndexHeaders of a 0x41 index")
+	}
+	dicts := i.Dicts
+	i.Dicts = nil
+	plain := i.appendTo(nil, 5<<20, -1)
+	if _, err := got.Load(plain); err != nil || plain[0] != chunkTypeIndex || len(got.Dicts) != 0 || got.Offsets[3].Dict != 0 {
+		t.Fatal("0x40 after 0x41:", err, got.Dicts, got.Offsets)
+	}
+
+	// Indexes with the fields that 0x41 adds replaced: the count of dictionaries, the dictionaries and the entry numbers.
+	start := len(plain) - 4 - len(IndexTrailer)
+	with := func(fields ...[]byte) []byte {
+		x := slices.Concat(append([][]byte{b[:start]}, fields...)...)
+		x = binary.LittleEndian.AppendUint32(x, uint32(len(x)+4+len(IndexDictTrailer)))
+		x = append(x, IndexDictTrailer...)
+		n := len(x) - 4
+		x[1], x[2], x[3] = byte(n), byte(n>>8), byte(n>>16)
+		return x
+	}
+	v := func(vals ...int64) (x []byte) {
+		for _, val := range vals {
+			x = binary.AppendVarint(x, val)
+		}
+		return x
+	}
+	id := binary.LittleEndian.AppendUint64(nil, dicts[0].ID)
+	if _, err := got.Load(with(v(1), id, v(11, 1, 1, 0, 1, 1))); err != nil || len(got.Dicts) != 1 || got.Dicts[0] != dicts[0] {
+		t.Fatal("one dictionary:", err, got.Dicts)
+	}
+	for name, x := range map[string][]byte{
+		"too many dictionaries": with(v(maxIndexDicts + 1)),
+		"negative count":        with(v(-1)),
+		"count past the end":    with(v(100)),
+		"negative offset":       with(v(1), id, v(-1, 1, 1, 1, 1, 1)),
+		"number too high":       with(v(1), id, v(0, 1, 2, 1, 1, 1)),
+		"negative number":       with(v(1), id, v(0, 1, -1, 1, 1, 1)),
+		"numbers missing":       with(v(1), id, v(0, 1)),
+	} {
+		if _, err := got.Load(x); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+}
+
+// TestCloseIndexReuse checks that the index CloseIndex returns stays intact when the writer writes the next stream.
+func TestCloseIndexReuse(t *testing.T) {
+	for _, c := range []int{1, 4} {
+		w := NewWriter(io.Discard, WriterBlockSize(64<<10), WriterConcurrency(c), WriterPadding(1000))
+		if _, err := w.Write(simdTestData(300 << 10)); err != nil {
+			t.Fatal(err)
+		}
+		index, err := w.CloseIndex()
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := bytes.Clone(index)
+		w.Reset(io.Discard)
+		if _, err := w.Write(bytes.Repeat([]byte{0xff}, 10<<10)); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(index, want) {
+			t.Errorf("concurrency %d: index changed by the next stream", c)
+		}
 	}
 }
 
@@ -978,6 +1080,29 @@ func TestWriterSIMDIdentifier(t *testing.T) {
 	}
 }
 
+// TestWriterUserChunkFirst checks that a stream that starts with a user chunk gets its search info chunk,
+// right after the stream identifier.
+func TestWriterUserChunkFirst(t *testing.T) {
+	data := makeTestData(100 << 10)
+	for _, c := range []int{1, 4} {
+		var buf bytes.Buffer
+		w := NewWriter(&buf, WriterConcurrency(c), WriterSearchTable(NewSearchTableConfig()))
+		if err := w.AddUserChunk(MinUserSkippableChunk, []byte("user")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write(data); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		b := buf.Bytes()
+		if n := streamChunks(t, b)[chunkTypeSearchInfo]; n != 1 || b[len(magicChunk)+1] != chunkTypeSearchInfo {
+			t.Fatalf("concurrency %d: %d search info chunks, chunk 0x%x after the identifier", c, n, b[len(magicChunk)+1])
+		}
+	}
+}
+
 // TestWriterSIMDHash checks the hash of SIMD chunks against XXH3 64 bit, seed 0, values of the C implementation.
 func TestWriterSIMDHash(t *testing.T) {
 	for n, want := range map[int]uint64{1000: 0x30e4c5246f300d11, 4095: 0x268198759d7bdf74} {
@@ -996,6 +1121,255 @@ func TestWriterSIMDHash(t *testing.T) {
 		chunk := buf.Bytes()[len(magicChunk)+1:]
 		if chunk[0] != chunkTypeMinLZSIMD || binary.LittleEndian.Uint64(chunk[4:]) != want {
 			t.Fatalf("%d bytes: chunk type %#x, hash %#x, want %#x", n, chunk[0], binary.LittleEndian.Uint64(chunk[4:]), want)
+		}
+	}
+}
+
+// testDictStream returns data written with opts: by method 0 in small writes, 1 in one write, 2 with ReadFrom, 3 with EncodeBuffer.
+func testDictStream(t testing.TB, data []byte, method int, opts ...WriterOption) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	w := NewWriter(&buf, opts...)
+	var err error
+	switch method {
+	case 0:
+		// Odd sizes fill the input buffer across writes.
+		for p := data; len(p) > 0 && err == nil; p = p[min(len(p), 10007):] {
+			_, err = w.Write(p[:min(len(p), 10007)])
+		}
+	case 1:
+		_, err = w.Write(data)
+	case 2:
+		_, err = w.ReadFrom(bytes.NewReader(data))
+	case 3:
+		err = w.EncodeBuffer(data)
+	}
+	if err == nil {
+		err = w.Close()
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in, out := w.Written(); in != int64(len(data)) || out != int64(buf.Len()) {
+		t.Fatalf("Written: %d, %d; want %d, %d", in, out, len(data), buf.Len())
+	}
+	return buf.Bytes()
+}
+
+// testDictRead checks that stream decodes to want with Read, WriteTo, DecodeConcurrent, Skip and the reference decoder,
+// with the application dictionaries dicts.
+func testDictRead(t testing.TB, stream, want []byte, dicts ...*Dict) {
+	t.Helper()
+	type readerOnly struct{ io.Reader }
+	newReader := func() *Reader { return NewReader(bytes.NewReader(stream), ReaderDicts(dicts...)) }
+	check := func(name string, got []byte, err error) {
+		t.Helper()
+		if err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("%s: %v, mismatch at %d of %d", name, err, matchLen(got, want), len(want))
+		}
+	}
+	got, err := io.ReadAll(readerOnly{newReader()})
+	check("Read", got, err)
+	var out bytes.Buffer
+	_, err = newReader().WriteTo(&out)
+	check("WriteTo", out.Bytes(), err)
+	out.Reset()
+	_, err = newReader().DecodeConcurrent(&out, 4)
+	check("DecodeConcurrent", out.Bytes(), err)
+	// Skips go past blocks without decoding them, then decode the block they end in.
+	for _, off := range []int{len(want) / 3, max(len(want)-1, 0)} {
+		r := newReader()
+		if err := r.Skip(int64(off)); err != nil {
+			t.Fatalf("Skip(%d): %v", off, err)
+		}
+		got, err := io.ReadAll(readerOnly{r})
+		check(fmt.Sprintf("Skip(%d)", off), append(want[:off:off], got...), err)
+	}
+	if ref := testRefStream(t, stream, dicts...); ref != nil {
+		check("reference", ref, nil)
+	}
+}
+
+// testBlockTypes returns the number of compressed blocks of each block type in the stream b.
+func testBlockTypes(b []byte) (n [minLZPhraseBlockType + 1]int) {
+	for len(b) >= 4 {
+		l := 4 + (int(b[1]) | int(b[2])<<8 | int(b[3])<<16)
+		at := -1
+		switch b[0] {
+		case chunkTypeMinLZCompressedData, chunkTypeMinLZCompressedDataCompCRC:
+			at = 4 + checksumSize
+		case chunkTypeMinLZSIMD:
+			at = 4 + simdHashSize
+		}
+		if at >= 0 && at < len(b) {
+			if v, _ := binary.Uvarint(b[at:]); v>>24 < uint64(len(n)) {
+				n[v>>24]++
+			}
+		}
+		b = b[min(l, len(b)):]
+	}
+	return n
+}
+
+// TestWriterDict checks streams with dictionaries at every level, embedded and named by ID, written and read
+// every way, with block sizes of 4 KiB, 64 KiB and the default.
+func TestWriterDict(t *testing.T) {
+	content := testDictRecords(1, MaxDictContentSize)
+	entries := testDictRecordEntries()
+	small, err := NewDict(content[:2000], 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	phrases := testPhraseDict(t, content[:30<<10], -1, entries)
+	tables, _ := testSIMDDict(t, content, 100, testFullTables(), entries)
+	// Random data gives stored blocks.
+	data := testDictRecords(2, 2300<<10)
+	rand.New(rand.NewSource(3)).Read(data[10<<10 : 90<<10])
+	cases := []struct {
+		name      string
+		d         *Dict
+		blockSize int
+		data      []byte
+	}{
+		{"4K", small, 4 << 10, data[:60<<10]},
+		{"64K-phrases", phrases, 64 << 10, data[:400<<10]},
+		{"default-tables", tables, defaultBlockSize, data},
+	}
+	for ci, c := range cases {
+		// The blocks that use the dictionary, at MinLZ levels and at SIMD levels.
+		var dictBlocks [2]int
+		for li, level := range testDictAllLevels {
+			// The default block size takes the longest.
+			if c.blockSize == defaultBlockSize && (testing.Short() || race.Enabled) && level != LevelFastest && level != LevelBalancedSIMD {
+				continue
+			}
+			k := ci + li
+			method, conc := k%4, 1+3*(k/4%2)
+			for _, byID := range []bool{false, true} {
+				name := fmt.Sprintf("%s, level %d, method %d, concurrency %d, by ID %v", c.name, level, method, conc, byID)
+				opt, typ := WriterDict(c.d), byte(chunkTypeDict)
+				if byID {
+					opt, typ = WriterDictID(c.d), chunkTypeDictID
+				}
+				stream := testDictStream(t, c.data, method, opt, WriterLevel(level), WriterConcurrency(conc), WriterBlockSize(c.blockSize))
+				hdr := makeHeader(c.blockSize, isSIMDLevel(level), true)
+				if !bytes.HasPrefix(stream, hdr) || stream[len(hdr)] != typ {
+					t.Fatalf("%s: stream starts with %x", name, stream[:len(hdr)+1])
+				}
+				bt := testBlockTypes(stream)
+				simd := 0
+				if isSIMDLevel(level) {
+					simd = 1
+				}
+				dictBlocks[simd] += bt[simdDictBlockType] + bt[minLZDictBlockType] + bt[simdPhraseBlockType] + bt[minLZPhraseBlockType]
+				if !byID {
+					testDictRead(t, stream, c.data)
+					continue
+				}
+				testDictRead(t, stream, c.data, c.d)
+				var missing DictMissingError
+				if _, err := io.ReadAll(NewReader(bytes.NewReader(stream))); !errors.As(err, &missing) || missing.ID != c.d.ID() || !errors.Is(err, ErrDictMissing) {
+					t.Fatalf("%s: without the dictionary: %v", name, err)
+				}
+			}
+		}
+		if dictBlocks[0] == 0 || dictBlocks[1] == 0 {
+			t.Errorf("%s: blocks with the dictionary at MinLZ levels %d, SIMD levels %d", c.name, dictBlocks[0], dictBlocks[1])
+		}
+	}
+}
+
+// TestWriterDictBuffers checks that the dictionary and its content stay intact over streams that write it,
+// with blocks of 4 KiB after a content of 128 KiB, and stored blocks.
+func TestWriterDictBuffers(t *testing.T) {
+	d, err := NewDict(testDictRecords(1, MaxDictContentSize), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, content := bytes.Clone(d.Bytes()), bytes.Clone(d.content)
+	data := testDictRecords(2, 200<<10)
+	rand.New(rand.NewSource(4)).Read(data[50<<10 : 100<<10])
+	for i := range 6 {
+		stream := testDictStream(t, data, i%4, WriterDict(d), WriterBlockSize(MaxDictContentSize+4<<10), WriterConcurrency(1+i%2*3))
+		if !bytes.Equal(d.Bytes(), stored) || !bytes.Equal(d.content, content) {
+			t.Fatalf("stream %d changed the dictionary", i)
+		}
+		if bt := testBlockTypes(stream); bt[minLZDictBlockType] == 0 {
+			t.Fatalf("stream %d: no blocks with the dictionary", i)
+		}
+		testDictRead(t, stream, data)
+	}
+}
+
+// TestWriterDictOptions checks the options that take dictionaries, and the order of the chunks that start a stream.
+func TestWriterDictOptions(t *testing.T) {
+	d, err := NewDict(testDictRecords(1, 8<<10), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, opts := range map[string][]WriterOption{
+		"nil":        {WriterDict(nil)},
+		"nil-id":     {WriterDictID(nil)},
+		"block-size": {WriterDict(d), WriterBlockSize(8 << 10)},
+		"sidecar":    {WriterDict(d), WriterSearchTable(NewSearchTableConfig()), WriterSidecar(io.Discard)},
+	} {
+		if _, err := NewWriter(io.Discard, opts...).Write([]byte("data")); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+	w := NewWriter(io.Discard, WriterDict(d), WriterSearchTable(NewSearchTableConfig()))
+	if err := w.SetSidecar(io.Discard); err == nil {
+		t.Error("SetSidecar with a dictionary: no error")
+	}
+
+	// The search info chunk follows the dictionary chunk, also when a user chunk starts the stream.
+	data := testDictRecords(2, 100<<10)
+	for _, c := range []int{1, 4} {
+		for _, byID := range []bool{false, true} {
+			opt := WriterDict(d)
+			if byID {
+				opt = WriterDictID(d)
+			}
+			var buf bytes.Buffer
+			w := NewWriter(&buf, opt, WriterConcurrency(c), WriterSearchTable(NewSearchTableConfig()), WriterBlockSize(32<<10))
+			if err := w.AddUserChunk(MinUserSkippableChunk, []byte("user")); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := w.Write(data); err != nil {
+				t.Fatal(err)
+			}
+			if err := w.Close(); err != nil {
+				t.Fatal(err)
+			}
+			b := buf.Bytes()
+			var types []byte
+			for i := 0; len(types) < 4; i += 4 + (int(b[i+1]) | int(b[i+2])<<8 | int(b[i+3])<<16) {
+				types = append(types, b[i])
+			}
+			want := []byte{ChunkTypeStreamIdentifier, chunkTypeDict, chunkTypeSearchInfo, MinUserSkippableChunk}
+			if byID {
+				want[1] = chunkTypeDictID
+			}
+			if !bytes.Equal(types, want) {
+				t.Errorf("concurrency %d, by ID %v: chunks %x, want %x", c, byID, types, want)
+			}
+			if byID {
+				testDictRead(t, b, data, d)
+			} else {
+				testDictRead(t, b, data)
+			}
+		}
+	}
+	// An empty stream doesn't start.
+	if s := testDictStream(t, nil, 0, WriterDict(d)); len(s) > 6 || s[0] != chunkTypeEOF {
+		t.Errorf("empty stream: %x", s)
+	}
+	// Search tables hold blocks back for the overlap of the next, and flushes on writes cut short blocks.
+	for method := range 4 {
+		for _, c := range []int{1, 4} {
+			for _, opt := range []WriterOption{WriterSearchTable(NewSearchTableConfig()), WriterFlushOnWrite()} {
+				testDictRead(t, testDictStream(t, data, method, WriterDict(d), opt, WriterConcurrency(c), WriterBlockSize(32<<10)), data)
+			}
 		}
 	}
 }

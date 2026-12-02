@@ -20,7 +20,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
+
+	"github.com/zeebo/xxh3"
 )
 
 const (
@@ -28,6 +31,11 @@ const (
 	IndexTrailer    = "\x00xdi2s"
 	maxIndexEntries = 1 << 16
 	minIndexDist    = 1 << 20 // Minimum uncompressed distance between entries
+
+	// IndexDictHeader and IndexDictTrailer are the header and trailer of indexes of streams with dictionaries.
+	IndexDictHeader  = "mZIDx\x00"
+	IndexDictTrailer = "\x00xDIZm"
+	maxIndexDicts    = 65535
 )
 
 // Index represents an S2/Snappy/MinLZ index.
@@ -44,12 +52,28 @@ type Index struct {
 	// The slice is sorted by offset.
 	Offsets []OffsetPair
 
+	// Dicts are the dictionaries of the streams that the index covers, which OffsetPair.Dict numbers from 1.
+	// Indexes of streams without dictionaries have none.
+	Dicts []IndexDict
+
 	estBlockUncomp int64
+	// addDict is the dictionary of the entries that add adds.
+	addDict int
 }
 
 type OffsetPair struct {
 	CompressedOffset   int64
 	UncompressedOffset int64
+	// Dict is the dictionary that decoding from the offset starts with: Dicts[Dict-1], or none if 0.
+	Dict int
+}
+
+// IndexDict is a dictionary of the streams that an index covers.
+type IndexDict struct {
+	// ID is the ID of the dictionary.
+	ID uint64
+	// Offset is the compressed offset of a dictionary chunk that holds the dictionary, or 0 if there is none.
+	Offset int64
 }
 
 func (i *Index) reset(maxBlock int) {
@@ -65,6 +89,7 @@ func (i *Index) reset(maxBlock int) {
 	if len(i.Offsets) > 0 {
 		i.Offsets = i.Offsets[:0]
 	}
+	i.Dicts, i.addDict = i.Dicts[:0], 0
 }
 
 // allocInfos will allocate an empty slice of infos.
@@ -94,6 +119,7 @@ func (i *Index) add(compressedOffset, uncompressedOffset int64) error {
 			// The stream header, user chunks and search tables come before the block
 			// at the same offset; point at the block, wherever the writer adds them.
 			i.Offsets[lastIdx].CompressedOffset = compressedOffset
+			i.Offsets[lastIdx].Dict = i.addDict
 			return nil
 		}
 		if uncompressedOffset-latest.UncompressedOffset < i.estBlockUncomp {
@@ -101,7 +127,7 @@ func (i *Index) add(compressedOffset, uncompressedOffset int64) error {
 			return nil
 		}
 	}
-	i.Offsets = append(i.Offsets, OffsetPair{CompressedOffset: compressedOffset, UncompressedOffset: uncompressedOffset})
+	i.Offsets = append(i.Offsets, OffsetPair{CompressedOffset: compressedOffset, UncompressedOffset: uncompressedOffset, Dict: i.addDict})
 	if len(i.Offsets) > maxIndexEntries {
 		// Keep memory from exploding.
 		i.reduceLight()
@@ -118,17 +144,23 @@ func (i *Index) add(compressedOffset, uncompressedOffset int64) error {
 // If offset from the end of the file is requested, but size is unknown,
 // ErrUnsupported will be returned.
 func (i *Index) Find(offset int64) (compressedOff, uncompressedOff int64, err error) {
+	e, err := i.findEntry(offset)
+	return e.CompressedOffset, e.UncompressedOffset, err
+}
+
+// findEntry returns the entry that Find finds, with its dictionary.
+func (i *Index) findEntry(offset int64) (e OffsetPair, err error) {
 	if i.TotalUncompressed < 0 {
-		return 0, 0, ErrCorrupt
+		return e, ErrCorrupt
 	}
 	if offset < 0 {
 		offset = i.TotalUncompressed + offset
 		if offset < 0 {
-			return 0, 0, io.ErrUnexpectedEOF
+			return e, io.ErrUnexpectedEOF
 		}
 	}
 	if offset > i.TotalUncompressed {
-		return 0, 0, io.ErrUnexpectedEOF
+		return e, io.ErrUnexpectedEOF
 	}
 	if len(i.Offsets) > 200 {
 		n := sort.Search(len(i.Offsets), func(n int) bool {
@@ -136,18 +168,17 @@ func (i *Index) Find(offset int64) (compressedOff, uncompressedOff int64, err er
 		})
 		if n == 0 {
 			// The index may omit the (0, 0) entry, so it is implied.
-			return 0, 0, nil
+			return e, nil
 		}
-		return i.Offsets[n-1].CompressedOffset, i.Offsets[n-1].UncompressedOffset, nil
+		return i.Offsets[n-1], nil
 	}
 	for _, info := range i.Offsets {
 		if info.UncompressedOffset > offset {
 			break
 		}
-		compressedOff = info.CompressedOffset
-		uncompressedOff = info.UncompressedOffset
+		e = info
 	}
-	return compressedOff, uncompressedOff, nil
+	return e, nil
 }
 
 // reduce to stay below maxIndexEntries
@@ -200,8 +231,12 @@ func (i *Index) appendTo(b []byte, uncompTotal, compTotal int64) []byte {
 
 	initSize := len(b)
 	// We make the start a skippable header+size.
-	b = append(b, chunkTypeIndex, 0, 0, 0)
-	b = append(b, []byte(IndexHeader)...)
+	chunkType, header, trailer := byte(chunkTypeIndex), IndexHeader, IndexTrailer
+	if len(i.Dicts) > 0 {
+		chunkType, header, trailer = chunkTypeIndexDict, IndexDictHeader, IndexDictTrailer
+	}
+	b = append(b, chunkType, 0, 0, 0)
+	b = append(b, header...)
 	// Total Uncompressed size
 	n := binary.PutVarint(tmp[:], uncompTotal)
 	b = append(b, tmp[:n]...)
@@ -259,12 +294,23 @@ func (i *Index) appendTo(b []byte, uncompTotal, compTotal int64) []byte {
 		b = binary.AppendVarint(b, cOff)
 	}
 
+	// The dictionaries, and the dictionary of each entry (SPEC_DICT.md 3.4).
+	if len(i.Dicts) > 0 {
+		b = binary.AppendVarint(b, int64(len(i.Dicts)))
+		for _, d := range i.Dicts {
+			b = binary.AppendVarint(binary.LittleEndian.AppendUint64(b, d.ID), d.Offset)
+		}
+		for _, info := range i.Offsets {
+			b = binary.AppendVarint(b, int64(info.Dict))
+		}
+	}
+
 	// Add Total Size.
 	// Stored as fixed size for easier reading.
-	binary.LittleEndian.PutUint32(tmp[:], uint32(len(b)-initSize+4+len(IndexTrailer)))
+	binary.LittleEndian.PutUint32(tmp[:], uint32(len(b)-initSize+4+len(trailer)))
 	b = append(b, tmp[:4]...)
 	// Trailer
-	b = append(b, []byte(IndexTrailer)...)
+	b = append(b, trailer...)
 
 	// Update size
 	chunkLen := len(b) - initSize - skippableFrameHeader
@@ -281,7 +327,12 @@ func (i *Index) Load(b []byte) ([]byte, error) {
 	if len(b) <= 4+len(IndexHeader)+len(IndexTrailer) {
 		return b, io.ErrUnexpectedEOF
 	}
-	if b[0] != chunkTypeIndex && b[0] != legacyIndexChunk {
+	header, trailer := IndexHeader, IndexTrailer
+	switch b[0] {
+	case chunkTypeIndex, legacyIndexChunk:
+	case chunkTypeIndexDict:
+		header, trailer = IndexDictHeader, IndexDictTrailer
+	default:
 		return b, ErrCorrupt
 	}
 	chunkLen := int(b[1]) | int(b[2])<<8 | int(b[3])<<16
@@ -291,10 +342,10 @@ func (i *Index) Load(b []byte) ([]byte, error) {
 	if len(b) < chunkLen {
 		return b, io.ErrUnexpectedEOF
 	}
-	if !bytes.Equal(b[:len(IndexHeader)], []byte(IndexHeader)) {
+	if string(b[:len(header)]) != header {
 		return b, ErrUnsupported
 	}
-	b = b[len(IndexHeader):]
+	b = b[len(header):]
 
 	// Total Uncompressed
 	if v, n := binary.Varint(b); n <= 0 || v < 0 {
@@ -401,18 +452,57 @@ func (i *Index) Load(b []byte) ([]byte, error) {
 			return b, ErrCorrupt
 		}
 		i.Offsets[idx].CompressedOffset = cOff
+		i.Offsets[idx].Dict = 0
 	}
-	if len(b) < 4+len(IndexTrailer) {
+	i.Dicts = i.Dicts[:0]
+	if header == IndexDictHeader {
+		var err error
+		if b, err = i.loadDicts(b); err != nil {
+			return b, err
+		}
+	}
+	if len(b) < 4+len(trailer) {
 		return b, io.ErrUnexpectedEOF
 	}
 	// Skip size...
 	b = b[4:]
 
 	// Check trailer...
-	if !bytes.Equal(b[:len(IndexTrailer)], []byte(IndexTrailer)) {
+	if string(b[:len(trailer)]) != trailer {
 		return b, ErrCorrupt
 	}
-	return b[len(IndexTrailer):], nil
+	return b[len(trailer):], nil
+}
+
+// loadDicts loads the dictionaries of an index, and the dictionary of each entry, from b (SPEC_DICT.md 3.4).
+func (i *Index) loadDicts(b []byte) ([]byte, error) {
+	n, l := binary.Varint(b)
+	// Each dictionary takes at least 9 bytes.
+	if l <= 0 || n < 0 || n > maxIndexDicts || n*9 > int64(len(b)) {
+		return b, ErrCorrupt
+	}
+	b = b[l:]
+	i.Dicts = slices.Grow(i.Dicts, int(n))
+	for range n {
+		if len(b) < 8 {
+			return b, ErrCorrupt
+		}
+		off, l := binary.Varint(b[8:])
+		if l <= 0 || off < 0 {
+			return b, ErrCorrupt
+		}
+		i.Dicts = append(i.Dicts, IndexDict{ID: binary.LittleEndian.Uint64(b), Offset: off})
+		b = b[8+l:]
+	}
+	for idx := range i.Offsets {
+		d, l := binary.Varint(b)
+		if l <= 0 || d < 0 || d > n {
+			return b, ErrCorrupt
+		}
+		i.Offsets[idx].Dict = int(d)
+		b = b[l:]
+	}
+	return b, nil
 }
 
 // LoadStream will load an index from the end of the supplied stream.
@@ -438,7 +528,7 @@ func (i *Index) LoadStream(rs io.ReadSeeker) error {
 		return err
 	}
 	// Check trailer...
-	if !bytes.Equal(tmp[4:4+len(IndexTrailer)], []byte(IndexTrailer)) {
+	if t := string(tmp[4:]); t != IndexTrailer && t != IndexDictTrailer {
 		return ErrUnsupported
 	}
 	sz := binary.LittleEndian.Uint32(tmp[:4])
@@ -466,12 +556,23 @@ func (i *Index) LoadStream(rs io.ReadSeeker) error {
 // IndexStream will return an index for a stream.
 // The stream structure will be checked, but
 // data within blocks is not verified.
+// Streams with dictionaries get an index that also gives the dictionary of each entry.
 // The returned index can either be appended to the end of the stream
 // or stored separately.
 func IndexStream(r io.Reader) ([]byte, error) {
 	var i Index
 	var buf [MaxUserChunkSize]byte
-	var readHeader, simd bool
+	var readHeader, simd, wantDict bool
+	maxBlock := maxBlockSize
+	// The dictionaries of dictionary chunks (0x21): their content size, and whether they have a phrase book.
+	type dictInfo struct {
+		content int
+		phrases bool
+	}
+	embedded := make(map[uint64]dictInfo)
+	// nums has the number in i.Dicts of each dictionary, and info is the dictionary of the stream, if it is known.
+	nums := make(map[uint64]int)
+	var info *dictInfo
 	for {
 		_, err := io.ReadFull(r, buf[:4])
 		if err != nil {
@@ -491,6 +592,10 @@ func IndexStream(r io.Reader) ([]byte, error) {
 			}
 			readHeader = true
 		}
+		// A dictionary chunk directly follows a stream identifier with the dictionary flag (SPEC_DICT.md 3.2).
+		if (chunkType == chunkTypeDict || chunkType == chunkTypeDictID) != wantDict {
+			return nil, ErrCorrupt
+		}
 		chunkLen := int(buf[1]) | int(buf[2])<<8 | int(buf[3])<<16
 
 		i.TotalCompressed += int64(chunkLen)
@@ -505,18 +610,18 @@ func IndexStream(r io.Reader) ([]byte, error) {
 			if chunkLen < checksumSize {
 				return nil, ErrCorrupt
 			}
-			var dLen int
+			var dLen, typ int
 			if chunkType == chunkTypeMinLZSIMD {
 				if !simd {
 					return nil, ErrCorrupt
 				}
-				dLen, _, err = simdChunkHeader(buf[:chunkLen], maxBlockSize)
+				dLen, typ, _, err = simdChunkBlock(buf[:chunkLen], maxBlock)
 			} else if chunkType == chunkTypeLegacyCompressedData {
 				// Skip checksum.
 				dLen, err = DecodedLen(buf[checksumSize:chunkLen])
 			} else {
-				dLen, _, err = minLZChunkLen(buf[checksumSize:chunkLen])
-				if err == nil && dLen > maxBlockSize {
+				dLen, _, typ, err = minLZChunkHeader(buf[checksumSize:chunkLen])
+				if err == nil && dLen > maxBlock {
 					err = ErrTooLarge
 				}
 			}
@@ -525,6 +630,15 @@ func IndexStream(r io.Reader) ([]byte, error) {
 			}
 			if dLen > maxBlockSize {
 				return nil, ErrCorrupt
+			}
+			// Blocks of types 2-5 need the dictionary of the stream, and fit it in the block size when it is known.
+			if typ >= simdDictBlockType {
+				switch {
+				case i.addDict == 0 || info != nil && typ >= simdPhraseBlockType && !info.phrases:
+					return nil, ErrCorrupt
+				case info != nil && info.content+dLen > maxBlock:
+					return nil, ErrTooLarge
+				}
 			}
 			if dLen == 0 {
 				// Empty chunks would give a 0 estimate and entries at duplicate offsets.
@@ -542,8 +656,11 @@ func IndexStream(r io.Reader) ([]byte, error) {
 			continue
 		case chunkTypeUncompressedData:
 			n2 := chunkLen - checksumSize
-			if n2 < 0 || n2 > maxBlockSize {
+			if n2 < 0 {
 				return nil, ErrCorrupt
+			}
+			if n2 > maxBlock {
+				return nil, ErrTooLarge
 			}
 			if n2 == 0 {
 				continue
@@ -560,20 +677,64 @@ func IndexStream(r io.Reader) ([]byte, error) {
 			continue
 		case ChunkTypeStreamIdentifier:
 			// Section 4.1. Stream identifier (chunk type 0xff).
-			if chunkLen != magicBodyLen {
+			if chunkLen < magicBodyLen || chunkLen > maxStreamIDLen {
 				return nil, errIdentifierLen(chunkLen)
 			}
-
+			maxBlock, simd, i.addDict, info = maxBlockSize, false, 0, nil
 			if string(buf[:len(magicBody)]) != magicBody {
+				if chunkLen != magicBodyLen {
+					return nil, errIdentifierLen(chunkLen)
+				}
 				if string(buf[:len(magicBodyS2)]) != magicBodyS2 {
 					if string(buf[:magicBodyLen]) != magicBodySnappy {
 						return nil, ErrCorrupt
 					}
 				}
+				continue
 			}
-			simd = string(buf[:len(magicBody)]) == magicBody && buf[magicBodyLen-1]&streamFlagSIMD != 0
+			id, err := parseStreamID(buf[:chunkLen])
+			if err != nil {
+				return nil, err
+			}
+			maxBlock, simd, wantDict = id.maxBlock, id.simd, id.dict
+			continue
+		case chunkTypeDict, chunkTypeDictID:
+			// The index lists the dictionaries in the order streams first use them,
+			// with the position of the first dictionary chunk that holds each (SPEC_DICT.md 3.4).
+			wantDict, info = false, nil
+			if chunkLen < dictIDSize || chunkType == chunkTypeDictID && chunkLen != dictIDSize {
+				return nil, ErrCorrupt
+			}
+			id := binary.LittleEndian.Uint64(buf[:])
+			e, ok := embedded[id]
+			// A dictionary that was embedded before only needs its ID checked.
+			if chunkType == chunkTypeDict && (!ok || xxh3.Hash(buf[dictIDSize:chunkLen]) != id) {
+				d, err := ParseDict(buf[:chunkLen])
+				if err != nil {
+					return nil, fmt.Errorf("%w: invalid dictionary", err)
+				}
+				e, ok = dictInfo{content: len(d.content), phrases: d.phrases != nil}, true
+				embedded[id] = e
+			}
+			if ok {
+				info = &e
+			}
+			n := nums[id]
+			if n == 0 {
+				if len(i.Dicts) == maxIndexDicts {
+					return nil, fmt.Errorf("minlz: an index can't have more than %d dictionaries", maxIndexDicts)
+				}
+				i.Dicts = append(i.Dicts, IndexDict{ID: id})
+				n = len(i.Dicts)
+				nums[id] = n
+			}
+			if chunkType == chunkTypeDict && i.Dicts[n-1].Offset == 0 {
+				i.Dicts[n-1].Offset = startChunk
+			}
+			i.addDict = n
 			continue
 		case chunkTypeEOF:
+			i.addDict, info = 0, nil
 			continue
 		}
 
@@ -590,11 +751,17 @@ func (i *Index) JSON() []byte {
 	type offset struct {
 		CompressedOffset   int64 `json:"compressed"`
 		UncompressedOffset int64 `json:"uncompressed"`
+		Dict               int   `json:"dict,omitempty"`
+	}
+	type dict struct {
+		ID     string `json:"id"`
+		Offset int64  `json:"offset"`
 	}
 	x := struct {
 		TotalUncompressed int64    `json:"total_uncompressed"` // Total Uncompressed size if known. Will be -1 if unknown.
 		TotalCompressed   int64    `json:"total_compressed"`   // Total Compressed size if known. Will be -1 if unknown.
 		Offsets           []offset `json:"offsets"`
+		Dicts             []dict   `json:"dicts,omitempty"`
 		EstBlockUncomp    int64    `json:"est_block_uncompressed"`
 	}{
 		TotalUncompressed: i.TotalUncompressed,
@@ -604,6 +771,9 @@ func (i *Index) JSON() []byte {
 	for _, v := range i.Offsets {
 		x.Offsets = append(x.Offsets, offset(v))
 	}
+	for _, d := range i.Dicts {
+		x.Dicts = append(x.Dicts, dict{fmt.Sprintf("%016x", d.ID), d.Offset})
+	}
 	b, _ := json.MarshalIndent(x, "", "  ")
 	return b
 }
@@ -612,7 +782,7 @@ func (i *Index) JSON() []byte {
 // This is expected to save 20 bytes.
 // These can be restored using RestoreIndexHeaders.
 // This removes a layer of security, but is the most compact representation.
-// Returns nil if headers contains errors.
+// Returns nil if headers contains errors, and for indexes of streams with dictionaries.
 // The returned slice references the provided slice.
 func RemoveIndexHeaders(b []byte) []byte {
 	// Chunk content that is trimmed off below.

@@ -15,6 +15,7 @@
 package minlz
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -44,6 +45,7 @@ func NewReader(r io.Reader, opts ...ReaderOption) *Reader {
 	nr := Reader{
 		r:             r,
 		maxBlock:      maxBlockSize,
+		maxDictSize:   dictMaxSize,
 		allowFallback: false,
 	}
 	for _, opt := range opts {
@@ -127,11 +129,50 @@ func ReaderFallback(b bool) ReaderOption {
 	}
 }
 
+// ReaderDicts gives the reader dictionaries that streams name by their ID (see WriterDictID).
+// Streams that embed their dictionary don't need them.
+func ReaderDicts(dicts ...*Dict) ReaderOption {
+	return func(r *Reader) error {
+		for _, d := range dicts {
+			if d == nil {
+				return errors.New("minlz: ReaderDicts: nil dictionary")
+			}
+		}
+		r.dicts = append(r.dicts, dicts...)
+		return nil
+	}
+}
+
+// ReaderDictResolver gives the reader fn, which returns the dictionary with an ID that a stream names,
+// when ReaderDicts doesn't have it. fn returns nil if it has none, which the reader reports as a DictMissingError.
+// An error from fn stops the reader.
+func ReaderDictResolver(fn func(id uint64) (*Dict, error)) ReaderOption {
+	return func(r *Reader) error {
+		r.resolver = fn
+		return nil
+	}
+}
+
+// ReaderMaxDictSize sets the size of the largest dictionary that a stream can embed.
+// Larger ones give ErrTooLarge. The reader keeps up to 8 dictionaries of a file.
+// The default allows the largest dictionary, about 4.4 MB.
+func ReaderMaxDictSize(n int) ReaderOption {
+	return func(r *Reader) error {
+		if n <= 0 {
+			return errors.New("minlz: ReaderMaxDictSize must be positive")
+		}
+		r.maxDictSize = min(n, dictMaxSize)
+		return nil
+	}
+}
+
 // Reader is an io.Reader that can read Snappy-compressed bytes.
 type Reader struct {
-	r           io.Reader
-	err         error
+	r   io.Reader
+	err error
+	// decoded is the output of the block in dbuf.
 	decoded     []byte
+	dbuf        decBuf
 	buf         []byte
 	tmp         [16]byte
 	skippableCB [MaxUserNonSkippableChunk - MinUserSkippableChunk + 1]func(r io.Reader) error
@@ -156,6 +197,72 @@ type Reader struct {
 	ignoreCRC      bool
 	allowFallback  bool
 	wantEOF        bool
+
+	// dict is the dictionary of the stream, or nil. wantDict is set after a stream identifier with the dictionary flag,
+	// until the dictionary chunk.
+	dict     *Dict
+	wantDict bool
+	// list has the dictionaries of dictionary chunks (SPEC_DICT.md 3.2).
+	list dictList
+	// dicts and resolver have the caller's dictionaries.
+	dicts       []*Dict
+	resolver    func(id uint64) (*Dict, error)
+	maxDictSize int
+	// indexDict, after an index jump, returns the dictionary of the index with an ID, or nil.
+	indexDict func(id uint64) (*Dict, error)
+}
+
+// decBuf is a buffer that blocks decode to. It starts with the content of d, unless d is nil.
+type decBuf struct {
+	b []byte
+	d *Dict
+}
+
+// room returns where a block of n bytes in a stream with dictionary sd decodes in b, and where its output starts.
+// Blocks follow the content of sd, which b keeps for the blocks that use it, when they fit in limit or b.
+// Others start at 0, which drops it. b grows to at least alloc bytes.
+func (b *decBuf) room(n int, sd *Dict, limit, alloc int) ([]byte, int) {
+	cl := 0
+	if sd != nil && len(sd.content)+n <= max(limit, cap(b.b)) {
+		cl = len(sd.content)
+	}
+	if cap(b.b) < cl+n {
+		b.b, b.d = make([]byte, max(cl+n, alloc)), nil
+	}
+	switch {
+	case cl == 0:
+		b.d = nil
+	case b.d != sd:
+		copy(b.b, sd.content)
+		b.d = sd
+	}
+	return b.b[:cl+n], cl
+}
+
+// dictList holds dictionaries, most recently used first.
+type dictList [8]*Dict
+
+// use puts d first, and drops it from a later place, or the last one if it wasn't in the list.
+func (l *dictList) use(d *Dict) {
+	i := len(l) - 1
+	for j, e := range l {
+		if e == nil || e.ID() == d.ID() {
+			i = j
+			break
+		}
+	}
+	copy(l[1:i+1], l[:i])
+	l[0] = d
+}
+
+// find returns the dictionary with ID id, or nil.
+func (l *dictList) find(id uint64) *Dict {
+	for _, d := range l {
+		if d != nil && d.ID() == id {
+			return d
+		}
+	}
+	return nil
 }
 
 // GetBufferCapacity returns the capacity of the internal buffer.
@@ -200,6 +307,7 @@ func (r *Reader) Reset(reader io.Reader) {
 	r.snappyFrame = false
 	r.maxBlock = r.maxBlockOrg
 	r.maxBufSize = MaxEncodedLen(r.maxBlock) + checksumSize
+	r.dict, r.wantDict, r.list, r.indexDict = nil, false, dictList{}, nil
 }
 
 func (r *Reader) readFull(p []byte, allowEOF bool) (ok bool) {
@@ -330,6 +438,9 @@ func (r *Reader) Read(p []byte) (int, error) {
 				return 0, r.err
 			}
 		}
+		if !r.dictChunk(chunkType) {
+			return 0, r.err
+		}
 		// The chunk types are specified at
 		// https://github.com/google/snappy/blob/master/framing_format.txt
 		switch chunkType {
@@ -356,7 +467,7 @@ func (r *Reader) Read(p []byte) (int, error) {
 			checksum := uint32(buf[0]) | uint32(buf[1])<<8 | uint32(buf[2])<<16 | uint32(buf[3])<<24
 			buf = buf[checksumSize:]
 
-			n, hdrLen, err := minLZChunkLen(buf)
+			n, hdrLen, typ, err := minLZChunkHeader(buf)
 			if err != nil {
 				if debug {
 					fmt.Println("ERR: decodedLen:", err)
@@ -369,8 +480,9 @@ func (r *Reader) Read(p []byte) (int, error) {
 				r.err = ErrTooLarge
 				return 0, r.err
 			}
-			if n > len(r.decoded) {
-				r.decoded = make([]byte, n)
+			d, ok := r.blockDict(typ, n)
+			if !ok {
+				return 0, r.err
 			}
 			buf = buf[hdrLen:]
 			if n == 0 || n < len(buf) {
@@ -380,9 +492,11 @@ func (r *Reader) Read(p []byte) (int, error) {
 				r.err = ErrCorrupt
 				return 0, r.err
 			}
-			if ret := minLZDecode(r.decoded[:n], buf); ret != 0 {
+			dst, cl := r.dbuf.room(n, r.dict, r.maxBlock, 0)
+			r.decoded = dst[cl:]
+			if !decodeMinLZBlock(dst, cl, buf, typ, d) {
 				if debug {
-					fmt.Println("ERR: Decoder returned error code:", ret)
+					fmt.Println("ERR: Decoder failed")
 				}
 				r.err = ErrCorrupt
 				return 0, r.err
@@ -420,15 +534,21 @@ func (r *Reader) Read(p []byte) (int, error) {
 			if !r.readFull(buf, false) {
 				return 0, r.err
 			}
-			n, block, err := simdChunkHeader(buf, r.maxBlock)
+			n, typ, block, err := simdChunkBlock(buf, r.maxBlock)
 			if err != nil {
 				r.err = err
 				return 0, r.err
 			}
-			if n > len(r.decoded) {
-				r.decoded = make([]byte, n)
+			d, ok := r.blockDict(typ, n)
+			if !ok {
+				return 0, r.err
 			}
-			if err := decodeSIMDChunk(r.decoded[:n], buf, block, r.ignoreCRC); err != nil {
+			dst, cl := r.dbuf.room(n, r.dict, r.maxBlock, 0)
+			r.decoded = dst[cl:]
+			if d == nil {
+				dst = dst[cl:]
+			}
+			if err := decodeSIMDChunkDict(dst, buf, block, d, typ == simdPhraseBlockType, r.ignoreCRC); err != nil {
 				r.err = err
 				return 0, r.err
 			}
@@ -476,9 +596,8 @@ func (r *Reader) Read(p []byte) (int, error) {
 				r.err = ErrTooLarge
 				return 0, r.err
 			}
-			if n > len(r.decoded) {
-				r.decoded = make([]byte, n)
-			}
+			dst, cl := r.dbuf.room(n, r.dict, r.maxBlock, 0)
+			r.decoded = dst[cl:]
 			if _, err := s2.Decode(r.decoded, buf); err != nil {
 				r.err = err
 				return 0, r.err
@@ -527,10 +646,9 @@ func (r *Reader) Read(p []byte) (int, error) {
 				r.err = ErrTooLarge
 				return 0, r.err
 			}
-			if n > len(r.decoded) {
-				r.decoded = make([]byte, n)
-			}
-			c, ok := r.readFullCRC(r.decoded[:n])
+			dst, cl := r.dbuf.room(n, r.dict, r.maxBlock, 0)
+			r.decoded = dst[cl:]
+			c, ok := r.readFullCRC(r.decoded)
 			if !ok {
 				if debug {
 					fmt.Println("Readfull2 failed", r.err)
@@ -583,35 +701,14 @@ func (r *Reader) Read(p []byte) (int, error) {
 			continue
 		case ChunkTypeStreamIdentifier:
 			// Section 4.1. Stream identifier (chunk type 0xff).
-			if chunkLen != magicBodyLen {
-				r.err = errIdentifierLen(chunkLen)
+			if !r.readStreamID(chunkLen) {
 				return 0, r.err
 			}
-			if !r.readFull(r.tmp[:magicBodyLen], false) {
+			continue
+		case chunkTypeDict, chunkTypeDictID:
+			if !r.readDict(chunkType, chunkLen) {
 				return 0, r.err
 			}
-			r.blockStart += int64(r.j)
-			r.i, r.j = 0, 0
-			r.streamStart, r.jumpBlock = r.blockStart, 0
-			if string(r.tmp[:len(magicBody)]) == magicBody {
-				if !r.minLzHeader(r.tmp[:magicBodyLen]) {
-					return 0, r.err
-				}
-				continue
-			}
-
-			if !r.allowFallback {
-				r.err = ErrUnsupported
-				return 0, r.err
-			}
-			r.maxBlock = r.maxBlockOrg
-			r.maxBufSize = MaxEncodedLen(r.maxBlock) + checksumSize
-			r.simd = false
-			if string(r.tmp[:magicBodyLen]) != magicBodyS2 && string(r.tmp[:magicBodyLen]) != magicBodySnappy {
-				r.err = ErrUnsupported
-				return 0, r.err
-			}
-			r.snappyFrame = string(r.tmp[:magicBodyLen]) == magicBodySnappy
 			continue
 		}
 
@@ -713,31 +810,32 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 
 	var aWritten int64
 	toRead := make(chan []byte, concurrent+1)
-	writtenBlocks := make(chan []byte, concurrent+1)
+	// The decode buffers keep the content of a dictionary for the blocks that use it.
+	writtenBlocks := make(chan decBuf, concurrent+1)
 	queue := make(chan chan io.Writer, concurrent)
 	reUse := make(chan chan io.Writer, concurrent)
 	for i := 0; i < concurrent; i++ {
 		toRead <- nil // We do not know max block size yet, so don't alloc yet
-		writtenBlocks <- nil
+		writtenBlocks <- decBuf{}
 		reUse <- make(chan io.Writer, 1)
 	}
 	// Add extra in+out block, so we can read ahead by one.
 	toRead <- nil
-	writtenBlocks <- nil
+	writtenBlocks <- decBuf{}
 
 	// Writer.
 	// We let the goroutine that did the decompression do the writing.
 	// We are more likely that decompressed data will be in local cache.
 	var wg sync.WaitGroup
 	wg.Add(1)
-	// writeBuf takes the error of its block, so errors are set in stream order,
+	// writeBuf writes buf, the output in db, and takes the error of its block, so errors are set in stream order,
 	// and no block is written after one that failed.
-	writeBuf := func(buf []byte, entry chan io.Writer, err error) {
+	writeBuf := func(db decBuf, buf []byte, entry chan io.Writer, err error) {
 		// Wait until our turn
 		w := <-entry
 		defer func() {
-			if buf != nil {
-				writtenBlocks <- buf
+			if db.b != nil {
+				writtenBlocks <- db
 			}
 			reUse <- entry
 
@@ -768,7 +866,7 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 
 	// Seed writer
 	seed := <-reUse
-	go writeBuf(nil, seed, nil)
+	go writeBuf(decBuf{}, nil, seed, nil)
 	seed <- w
 
 	// Cleanup
@@ -809,6 +907,11 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 				return 0, r.err
 			}
 		}
+		if !r.dictChunk(chunkType) {
+			return 0, r.err
+		}
+		// The blocks decode after the content of the stream's dictionary, in the buffers of DecodeConcurrent.
+		sd, limit := r.dict, r.maxBlock
 
 		// The chunk types are specified at
 		// https://github.com/google/snappy/blob/master/framing_format.txt
@@ -861,29 +964,27 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 			}
 			wg.Add(1)
 
-			decoded := <-writtenBlocks
-			if cap(decoded) < n {
-				decoded = make([]byte, max(n, blockSize))
-			}
+			db := <-writtenBlocks
 			entry := <-reUse
 			queue <- entry
 			r.blockStart += int64(n)
 			go func() {
 				defer wg.Done()
-				decoded = decoded[:n]
+				dst, cl := db.room(n, sd, limit, blockSize)
+				decoded := dst[cl:]
 				_, err := s2.Decode(decoded, buf)
 				toRead <- orgBuf
 				if err != nil {
-					writtenBlocks <- decoded
-					writeBuf(nil, entry, err)
+					writtenBlocks <- db
+					writeBuf(decBuf{}, nil, entry, err)
 					return
 				}
 				if !r.ignoreCRC && crc(decoded) != checksum {
-					writtenBlocks <- decoded
-					writeBuf(nil, entry, ErrCRC)
+					writtenBlocks <- db
+					writeBuf(decBuf{}, nil, entry, ErrCRC)
 					return
 				}
-				writeBuf(decoded, entry, nil)
+				writeBuf(db, decoded, entry, nil)
 			}()
 			continue
 		case chunkTypeMinLZCompressedData, chunkTypeMinLZCompressedDataCompCRC:
@@ -912,7 +1013,7 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 			checksum := uint32(buf[0]) | uint32(buf[1])<<8 | uint32(buf[2])<<16 | uint32(buf[3])<<24
 			buf = buf[checksumSize:]
 
-			n, hdrSize, err := minLZChunkLen(buf)
+			n, hdrSize, typ, err := minLZChunkHeader(buf)
 			if err != nil {
 				r.err = err
 				return 0, r.err
@@ -920,6 +1021,10 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 
 			if n > r.maxBlock {
 				r.err = ErrTooLarge
+				return 0, r.err
+			}
+			d, ok := r.blockDict(typ, n)
+			if !ok {
 				return 0, r.err
 			}
 			r.blockStart += int64(n)
@@ -931,28 +1036,26 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 
 			wg.Add(1)
 
-			decoded := <-writtenBlocks
-			if cap(decoded) < n {
-				decoded = make([]byte, max(n, blockSize))
-			}
+			db := <-writtenBlocks
 			entry := <-reUse
 			queue <- entry
 			go func() {
 				defer wg.Done()
-				decoded = decoded[:n]
-				ret := minLZDecode(decoded, buf)
+				dst, cl := db.room(n, sd, limit, blockSize)
+				decoded := dst[cl:]
+				ok := decodeMinLZBlock(dst, cl, buf, typ, d)
 				var actualChecksum uint32
-				if ret == 0 && !r.ignoreCRC && chunkType == chunkTypeMinLZCompressedDataCompCRC {
+				if ok && !r.ignoreCRC && chunkType == chunkTypeMinLZCompressedDataCompCRC {
 					actualChecksum = crc(buf)
 				}
 
 				toRead <- orgBuf
-				if ret != 0 {
+				if !ok {
 					if debug {
-						fmt.Println("ERR: Decoder returned error code:", ret)
+						fmt.Println("ERR: Decoder failed")
 					}
-					writtenBlocks <- decoded
-					writeBuf(nil, entry, ErrCorrupt)
+					writtenBlocks <- db
+					writeBuf(decBuf{}, nil, entry, ErrCorrupt)
 					return
 				}
 				if !r.ignoreCRC && chunkType != chunkTypeMinLZCompressedDataCompCRC {
@@ -962,11 +1065,11 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 					if debug {
 						fmt.Println("ERR: CRC mismatch", crc(decoded), checksum)
 					}
-					writtenBlocks <- decoded
-					writeBuf(nil, entry, ErrCRC)
+					writtenBlocks <- db
+					writeBuf(decBuf{}, nil, entry, ErrCRC)
 					return
 				}
-				writeBuf(decoded, entry, nil)
+				writeBuf(db, decoded, entry, nil)
 			}()
 			continue
 		case chunkTypeMinLZSIMD:
@@ -984,31 +1087,36 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 			if !r.readFull(buf, false) {
 				return 0, r.err
 			}
-			n, block, err := simdChunkHeader(buf, r.maxBlock)
+			n, typ, block, err := simdChunkBlock(buf, r.maxBlock)
 			if err != nil {
 				r.err = err
+				return 0, r.err
+			}
+			d, ok := r.blockDict(typ, n)
+			if !ok {
 				return 0, r.err
 			}
 			r.blockStart += int64(n)
 
 			wg.Add(1)
-			decoded := <-writtenBlocks
-			if cap(decoded) < n {
-				decoded = make([]byte, max(n, blockSize))
-			}
+			db := <-writtenBlocks
 			entry := <-reUse
 			queue <- entry
 			go func() {
 				defer wg.Done()
-				decoded = decoded[:n]
-				err := decodeSIMDChunk(decoded, buf, block, r.ignoreCRC)
+				dst, cl := db.room(n, sd, limit, blockSize)
+				decoded := dst[cl:]
+				if d == nil {
+					dst = decoded
+				}
+				err := decodeSIMDChunkDict(dst, buf, block, d, typ == simdPhraseBlockType, r.ignoreCRC)
 				toRead <- orgBuf
 				if err != nil {
-					writtenBlocks <- decoded
-					writeBuf(nil, entry, err)
+					writtenBlocks <- db
+					writeBuf(decBuf{}, nil, entry, err)
 					return
 				}
-				writeBuf(decoded, entry, nil)
+				writeBuf(db, decoded, entry, nil)
 			}()
 			continue
 		case chunkTypeUncompressedData:
@@ -1023,16 +1131,10 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 			}
 			r.blockStart += int64(r.j)
 			r.j = 0
-			// Grab write buffer
-			orgBuf := <-writtenBlocks
-			if cap(orgBuf) < chunkLen {
-				orgBuf = make([]byte, max(chunkLen, bufSize))
-			}
-			buf := orgBuf[:checksumSize]
-			if !r.readFull(buf, false) {
+			if !r.readFull(r.tmp[:checksumSize], false) {
 				return 0, r.err
 			}
-			checksum := uint32(buf[0]) | uint32(buf[1])<<8 | uint32(buf[2])<<16 | uint32(buf[3])<<24
+			checksum := binary.LittleEndian.Uint32(r.tmp[:])
 			// Read content.
 			n := chunkLen - checksumSize
 			r.blockStart += int64(n)
@@ -1046,8 +1148,10 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 				return 0, r.err
 			}
 
-			// Read uncompressed
-			buf = orgBuf[:n]
+			// Read uncompressed into a write buffer.
+			db := <-writtenBlocks
+			dst, cl := db.room(n, sd, limit, blockSize)
+			buf := dst[cl:]
 			if !r.readFull(buf, false) {
 				return 0, r.err
 			}
@@ -1058,11 +1162,11 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 			go func() {
 				defer wg.Done()
 				if !r.ignoreCRC && crc(buf) != checksum {
-					writtenBlocks <- orgBuf
-					writeBuf(nil, entry, ErrCRC)
+					writtenBlocks <- db
+					writeBuf(decBuf{}, nil, entry, ErrCRC)
 					return
 				}
-				writeBuf(buf, entry, nil)
+				writeBuf(db, buf, entry, nil)
 			}()
 			continue
 		case chunkTypeEOF:
@@ -1099,38 +1203,14 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 			continue
 		case ChunkTypeStreamIdentifier:
 			// Section 4.1. Stream identifier (chunk type 0xff).
-			if chunkLen != magicBodyLen {
-				r.err = errIdentifierLen(chunkLen)
+			if !r.readStreamID(chunkLen) {
 				return 0, r.err
 			}
-			if !r.readFull(r.tmp[:magicBodyLen], false) {
+			continue
+		case chunkTypeDict, chunkTypeDictID:
+			if !r.readDict(chunkType, chunkLen) {
 				return 0, r.err
 			}
-			r.blockStart += int64(r.j)
-			r.i, r.j = 0, 0
-			r.streamStart, r.jumpBlock = r.blockStart, 0
-			if string(r.tmp[:len(magicBody)]) == magicBody {
-				if !r.minLzHeader(r.tmp[:magicBodyLen]) {
-					return 0, r.err
-				}
-				continue
-			}
-			if !r.allowFallback {
-				if debug {
-					fmt.Println("!fallback")
-				}
-				r.err = ErrUnsupported
-				return 0, r.err
-			}
-			r.maxBlock = r.maxBlockOrg
-			r.maxBufSize = MaxEncodedLen(r.maxBlock) + checksumSize
-			r.simd = false
-
-			if string(r.tmp[:magicBodyLen]) != magicBodyS2 && string(r.tmp[:magicBodyLen]) != magicBodySnappy {
-				r.err = ErrUnsupported
-				return 0, r.err
-			}
-			r.snappyFrame = string(r.tmp[:magicBodyLen]) == magicBodySnappy
 			continue
 		}
 
@@ -1152,22 +1232,50 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 	return 0, r.err
 }
 
-func (r *Reader) minLzHeader(hdr []byte) (ok bool) {
-	if len(hdr) < magicBodyLen {
-		r.err = ErrCorrupt
+// readStreamID reads the body of a stream identifier chunk of n bytes, which starts a stream.
+func (r *Reader) readStreamID(n int) bool {
+	if n < magicBodyLen || n > len(r.tmp) {
+		r.err = errIdentifierLen(n)
 		return false
 	}
-	if hdr[magicBodyLen-1]&streamFlagReserved != 0 {
+	if !r.readFull(r.tmp[:n], false) {
+		return false
+	}
+	r.blockStart += int64(r.j)
+	r.i, r.j = 0, 0
+	r.streamStart, r.jumpBlock = r.blockStart, 0
+	r.dict = nil
+	body := r.tmp[:n]
+	if string(body[:len(magicBody)]) == magicBody {
+		return r.minLzHeader(body)
+	}
+	if n != magicBodyLen {
+		r.err = errIdentifierLen(n)
+		return false
+	}
+	if !r.allowFallback {
 		r.err = ErrUnsupported
 		return false
 	}
-	r.simd = hdr[magicBodyLen-1]&streamFlagSIMD != 0
-	n := hdr[magicBodyLen-1]&15 + 10
-	if n > maxBlockLog {
-		r.err = ErrCorrupt
+	r.maxBlock = r.maxBlockOrg
+	r.maxBufSize = MaxEncodedLen(r.maxBlock) + checksumSize
+	r.simd = false
+	if string(body) != magicBodyS2 && string(body) != magicBodySnappy {
+		r.err = ErrUnsupported
 		return false
 	}
-	r.maxBlock = 1 << n
+	r.snappyFrame = string(body) == magicBodySnappy
+	return true
+}
+
+func (r *Reader) minLzHeader(hdr []byte) (ok bool) {
+	id, err := parseStreamID(hdr)
+	if err != nil {
+		r.err = err
+		return false
+	}
+	r.simd, r.wantDict = id.simd, id.dict
+	r.maxBlock = id.maxBlock
 	r.maxBufSize = MaxEncodedLen(r.maxBlock) + checksumSize
 	if r.maxBlock > r.maxBlockOrg {
 		r.err = ErrTooLarge
@@ -1179,44 +1287,188 @@ func (r *Reader) minLzHeader(hdr []byte) (ok bool) {
 		}
 		return false
 	}
-	if len(r.decoded) < r.maxBlock {
-		r.decoded = make([]byte, 0, n)
-	}
 	r.snappyFrame = false
 	r.wantEOF = true
 	return true
 }
 
-// minLZChunkLen returns the decoded size and the header length of the block of a MinLZ chunk (0x02, 0x03).
-// The chunk type fixes the block type, so other types are corrupt, not unsupported as for the block API.
-func minLZChunkLen(block []byte) (blockLen, headerLen int, err error) {
-	v, n := binary.Uvarint(block)
-	if n <= 0 || v>>24 != 0 {
-		return 0, 0, ErrCorrupt
+// dictChunk checks that chunks of type typ are dictionary chunks exactly where one must be:
+// directly after a stream identifier with the dictionary flag (SPEC_DICT.md 3.2).
+func (r *Reader) dictChunk(typ byte) bool {
+	if (typ == chunkTypeDict || typ == chunkTypeDictID) != r.wantDict {
+		r.err = ErrCorrupt
+		return false
 	}
-	return int(v), n, nil
+	return true
 }
 
-// simdChunkHeader returns the decoded size and the SIMD block of the payload of a SIMD chunk.
+// readDict reads a dictionary chunk of type typ and n bytes, whose dictionary is the one of the stream.
+func (r *Reader) readDict(typ byte, n int) bool {
+	r.wantDict = false
+	if typ == chunkTypeDict {
+		r.dict, r.err = r.embeddedDict(n)
+	} else if n != dictIDSize {
+		r.err = ErrCorrupt
+	} else if r.readFull(r.tmp[:dictIDSize], false) {
+		r.dict, r.err = r.findDict(binary.LittleEndian.Uint64(r.tmp[:]))
+	}
+	return r.err == nil
+}
+
+// embeddedDict reads and returns the dictionary of a 0x21 chunk of n bytes, and puts it first in the list.
+func (r *Reader) embeddedDict(n int) (*Dict, error) {
+	switch {
+	case n < dictIDSize+2 || n > dictMaxSize:
+		return nil, ErrCorrupt
+	case n > r.maxDictSize:
+		return nil, ErrTooLarge
+	}
+	b := make([]byte, n)
+	if !r.readFull(b, false) {
+		return nil, r.err
+	}
+	// The same bytes are the same dictionary, so the decode buffers keep its content.
+	id := binary.LittleEndian.Uint64(b)
+	d := r.list.find(id)
+	if d == nil || !bytes.Equal(d.Bytes(), b) {
+		d = nil
+		for _, a := range r.dicts {
+			if a.ID() == id && bytes.Equal(a.Bytes(), b) {
+				d = a
+			}
+		}
+	}
+	if d == nil {
+		var err error
+		if d, err = parseDict(b); err != nil {
+			return nil, fmt.Errorf("%w: invalid dictionary", err)
+		}
+	}
+	r.list.use(d)
+	return d, nil
+}
+
+// findDict returns the dictionary with ID id of a 0x22 chunk: from the list, then the index after an index jump,
+// then the caller's.
+func (r *Reader) findDict(id uint64) (*Dict, error) {
+	if d := r.list.find(id); d != nil {
+		r.list.use(d)
+		return d, nil
+	}
+	if r.indexDict != nil {
+		if d, err := r.indexDict(id); d != nil || err != nil {
+			return d, err
+		}
+	}
+	return r.callerDict(id)
+}
+
+// callerDict returns the dictionary with ID id that the caller gave, or DictMissingError.
+func (r *Reader) callerDict(id uint64) (*Dict, error) {
+	for _, d := range r.dicts {
+		if d.ID() == id {
+			return d, nil
+		}
+	}
+	if r.resolver != nil {
+		d, err := r.resolver(id)
+		switch {
+		case err != nil:
+			return nil, err
+		case d != nil && d.ID() != id:
+			return nil, fmt.Errorf("minlz: dictionary resolver gave dictionary %016x for %016x", d.ID(), id)
+		case d != nil:
+			return d, nil
+		}
+	}
+	return nil, DictMissingError{ID: id}
+}
+
+// blockDict returns the dictionary of a block of type typ and n bytes: for types 2-5 the stream's, else nil.
+// The stream must have one, with a phrase book for types 4 and 5, whose content and the block fit the maximum block size.
+func (r *Reader) blockDict(typ, n int) (*Dict, bool) {
+	d := r.dict
+	switch {
+	case typ < simdDictBlockType:
+		return nil, true
+	case d == nil || typ >= simdPhraseBlockType && d.phrases == nil:
+		r.err = ErrCorrupt
+	case len(d.content)+n > r.maxBlock:
+		r.err = ErrTooLarge
+	default:
+		return d, true
+	}
+	return nil, false
+}
+
+// decodeMinLZBlock decodes block, a MinLZ block of type typ, to dst[cl:].
+// Blocks of type 3 and 5 use d, whose content dst starts with.
+func decodeMinLZBlock(dst []byte, cl int, block []byte, typ int, d *Dict) bool {
+	if d == nil {
+		return minLZDecode(dst[cl:], block) == 0
+	}
+	var ph *dictPhrases
+	if typ == minLZPhraseBlockType {
+		ph = d.phrases
+	}
+	return minLZDecodeDictGo(dst, block, cl, d.repeat, nil, ph) == 0
+}
+
+// minLZChunkLen returns the decoded size and the header length of the block of a MinLZ chunk (0x02, 0x03)
+// of a stream without a dictionary.
+func minLZChunkLen(block []byte) (blockLen, headerLen int, err error) {
+	blockLen, headerLen, typ, err := minLZChunkHeader(block)
+	if err == nil && typ != 0 {
+		err = ErrCorrupt
+	}
+	return blockLen, headerLen, err
+}
+
+// minLZChunkHeader returns the decoded size, the header length and the type of the block of a MinLZ chunk (0x02, 0x03).
+// The chunk type fixes the block type to 0, 3 or 5, so other types are corrupt, not unsupported as for the block API.
+func minLZChunkHeader(block []byte) (blockLen, headerLen, typ int, err error) {
+	v, n := binary.Uvarint(block)
+	if t := v >> 24; n <= 0 || t != 0 && t != minLZDictBlockType && t != minLZPhraseBlockType {
+		return 0, 0, 0, ErrCorrupt
+	}
+	return int(v & (1<<24 - 1)), n, int(v >> 24), nil
+}
+
+// simdChunkHeader returns the decoded size and the SIMD block of the payload of a SIMD chunk of a stream without a dictionary.
 func simdChunkHeader(payload []byte, maxBlock int) (int, []byte, error) {
-	if len(payload) < simdHashSize {
-		return 0, nil, ErrCorrupt
-	}
-	// As for minLZChunkLen, other block types are corrupt.
-	if v, _ := binary.Uvarint(payload[simdHashSize:]); v>>24 != simdBlockType {
-		return 0, nil, ErrCorrupt
-	}
-	n, block, err := simdHeader(payload[simdHashSize:])
-	if err == nil && n > maxBlock {
-		err = ErrTooLarge
+	n, typ, block, err := simdChunkBlock(payload, maxBlock)
+	if err == nil && typ != simdBlockType {
+		err = ErrCorrupt
 	}
 	return n, block, err
+}
+
+// simdChunkBlock returns the decoded size, the type and the SIMD block of the payload of a SIMD chunk.
+// As for minLZChunkHeader, types other than 1, 2 and 4 are corrupt.
+func simdChunkBlock(payload []byte, maxBlock int) (n, typ int, block []byte, err error) {
+	if len(payload) < simdHashSize {
+		return 0, 0, nil, ErrCorrupt
+	}
+	n, typ, block, err = simdHeaderOf(payload[simdHashSize:], true)
+	switch {
+	case err == ErrUnsupported:
+		err = ErrCorrupt
+	case err == nil && n > maxBlock:
+		err = ErrTooLarge
+	}
+	return n, typ, block, err
 }
 
 // decodeSIMDChunk decodes block, the SIMD block of payload, to dst, which must have the decoded size.
 // Unless ignoreHash is set, the decoded data must match the hash of payload.
 func decodeSIMDChunk(dst, payload, block []byte, ignoreHash bool) error {
-	h, err := decodeSIMDHash(dst, block, !ignoreHash)
+	return decodeSIMDChunkDict(dst, payload, block, nil, false, ignoreHash)
+}
+
+// decodeSIMDChunkDict is decodeSIMDChunk for a block that may use dictionary d: a block of type 2, or 4 with ent.
+// Then dst starts with the content of d, and the hash is of the output after it.
+func decodeSIMDChunkDict(dst, payload, block []byte, d *Dict, ent, ignoreHash bool) error {
+	h, err := decodeSIMDDict(dst, block, d, ent, !ignoreHash)
 	if err == nil && !ignoreHash && h != binary.LittleEndian.Uint64(payload) {
 		err = ErrCRC
 	}
@@ -1271,6 +1523,9 @@ func (r *Reader) Skip(n int64) error {
 		}
 
 		chunkLen := int(r.tmp[1]) | int(r.tmp[2])<<8 | int(r.tmp[3])<<16
+		if !r.dictChunk(chunkType) {
+			return r.err
+		}
 
 		// The chunk types are specified at
 		// https://github.com/google/snappy/blob/master/framing_format.txt
@@ -1295,7 +1550,7 @@ func (r *Reader) Skip(n int64) error {
 			checksum := uint32(buf[0]) | uint32(buf[1])<<8 | uint32(buf[2])<<16 | uint32(buf[3])<<24
 			buf = buf[checksumSize:]
 
-			dLen, hdrSize, err := minLZChunkLen(buf)
+			dLen, hdrSize, typ, err := minLZChunkHeader(buf)
 			if err != nil {
 				r.err = err
 				return r.err
@@ -1304,17 +1559,20 @@ func (r *Reader) Skip(n int64) error {
 				r.err = ErrTooLarge
 				return r.err
 			}
+			d, ok := r.blockDict(typ, dLen)
+			if !ok {
+				return r.err
+			}
 			if dLen == 0 || dLen < len(buf)-hdrSize {
 				r.err = ErrCorrupt
 				return r.err
 			}
 			// Check if destination is within this block
 			if int64(dLen) > n {
-				if len(r.decoded) < dLen {
-					r.decoded = make([]byte, dLen)
-				}
+				dst, cl := r.dbuf.room(dLen, r.dict, r.maxBlock, 0)
+				r.decoded = dst[cl:]
 				buf = buf[hdrSize:]
-				if ret := minLZDecode(r.decoded[:dLen], buf); ret != 0 {
+				if !decodeMinLZBlock(dst, cl, buf, typ, d) {
 					r.err = ErrCorrupt
 					return r.err
 				}
@@ -1350,17 +1608,23 @@ func (r *Reader) Skip(n int64) error {
 			if !r.readFull(buf, false) {
 				return r.err
 			}
-			dLen, block, err := simdChunkHeader(buf, r.maxBlock)
+			dLen, typ, block, err := simdChunkBlock(buf, r.maxBlock)
 			if err != nil {
 				r.err = err
 				return r.err
 			}
+			d, ok := r.blockDict(typ, dLen)
+			if !ok {
+				return r.err
+			}
 			// Check if destination is within this block
 			if int64(dLen) > n {
-				if len(r.decoded) < dLen {
-					r.decoded = make([]byte, dLen)
+				dst, cl := r.dbuf.room(dLen, r.dict, r.maxBlock, 0)
+				r.decoded = dst[cl:]
+				if d == nil {
+					dst = r.decoded
 				}
-				if err := decodeSIMDChunk(r.decoded[:dLen], buf, block, r.ignoreCRC); err != nil {
+				if err := decodeSIMDChunkDict(dst, buf, block, d, typ == simdPhraseBlockType, r.ignoreCRC); err != nil {
 					r.err = err
 					return r.err
 				}
@@ -1408,9 +1672,8 @@ func (r *Reader) Skip(n int64) error {
 			}
 			// Check if destination is within this block
 			if int64(dLen) > n {
-				if len(r.decoded) < dLen {
-					r.decoded = make([]byte, dLen)
-				}
+				dst, cl := r.dbuf.room(dLen, r.dict, r.maxBlock, 0)
+				r.decoded = dst[cl:]
 				if _, err := s2.Decode(r.decoded, buf); err != nil {
 					r.err = err
 					return r.err
@@ -1447,14 +1710,13 @@ func (r *Reader) Skip(n int64) error {
 			checksum := uint32(buf[0]) | uint32(buf[1])<<8 | uint32(buf[2])<<16 | uint32(buf[3])<<24
 			// Read directly into r.decoded instead of via r.buf.
 			n2 := chunkLen - checksumSize
-			if n2 > len(r.decoded) {
-				if n2 > r.maxBlock {
-					r.err = ErrCorrupt
-					return r.err
-				}
-				r.decoded = make([]byte, n2)
+			if n2 > r.maxBlock {
+				r.err = ErrCorrupt
+				return r.err
 			}
-			if !r.readFull(r.decoded[:n2], false) {
+			dst, cl := r.dbuf.room(n2, r.dict, r.maxBlock, 0)
+			r.decoded = dst[cl:]
+			if !r.readFull(r.decoded, false) {
 				return r.err
 			}
 			if int64(n2) <= n {
@@ -1496,35 +1758,14 @@ func (r *Reader) Skip(n int64) error {
 			continue
 		case ChunkTypeStreamIdentifier:
 			// Section 4.1. Stream identifier (chunk type 0xff).
-			if chunkLen != magicBodyLen {
-				r.err = errIdentifierLen(chunkLen)
+			if !r.readStreamID(chunkLen) {
 				return r.err
 			}
-			if !r.readFull(r.tmp[:magicBodyLen], false) {
+			continue
+		case chunkTypeDict, chunkTypeDictID:
+			if !r.readDict(chunkType, chunkLen) {
 				return r.err
 			}
-			r.blockStart += int64(r.j)
-			r.i, r.j = 0, 0
-			r.streamStart, r.jumpBlock = r.blockStart, 0
-			if string(r.tmp[:len(magicBody)]) == magicBody {
-				if !r.minLzHeader(r.tmp[:magicBodyLen]) {
-					return r.err
-				}
-				continue
-			}
-			if !r.allowFallback {
-				r.err = ErrUnsupported
-				return r.err
-			}
-			r.maxBlock = r.maxBlockOrg
-			r.maxBufSize = MaxEncodedLen(r.maxBlock) + checksumSize
-			r.simd = false
-			if string(r.tmp[:magicBodyLen]) != magicBodyS2 && string(r.tmp[:magicBodyLen]) != magicBodySnappy {
-				r.err = ErrUnsupported
-				return r.err
-			}
-			r.snappyFrame = string(r.tmp[:magicBodyLen]) == magicBodySnappy
-
 			continue
 		}
 
@@ -1548,6 +1789,8 @@ type ReadSeeker struct {
 	*Reader
 	seek     io.Seeker
 	readAtMu sync.Mutex
+	// loaded has the dictionaries read at the positions the index gives.
+	loaded dictList
 }
 
 // ReadSeeker will return an io.ReadSeeker and io.ReaderAt
@@ -1557,6 +1800,8 @@ type ReadSeeker struct {
 // When using a custom index, it will not be read from the input stream.
 // After a seek through the index, SIMD chunks and blocks up to ReaderMaxBlockSize are accepted
 // until a stream identifier is read, and the size in the next EOF chunk is only checked against a range.
+// A seek into a stream with a dictionary takes it from the stream, or else from ReaderDicts or ReaderDictResolver.
+// If neither has it, the seek returns a DictMissingError, and the reader stays where it was.
 // The ReadAt position will affect regular reads and the current position of Seek.
 // So using Read after ReadAt will continue from where the ReadAt stopped.
 // No functions should be used concurrently.
@@ -1615,7 +1860,8 @@ func (r *Reader) ReadSeeker(index []byte) (rrs *ReadSeeker, err error) {
 // Seek allows seeking in compressed data.
 func (r *ReadSeeker) Seek(offset int64, whence int) (int64, error) {
 	if r.err != nil {
-		if !errors.Is(r.err, io.EOF) {
+		// A missing dictionary only stops reads in its stream.
+		if !errors.Is(r.err, io.EOF) && !errors.Is(r.err, ErrDictMissing) {
 			return 0, r.err
 		}
 		// Reset on EOF
@@ -1644,15 +1890,23 @@ func (r *ReadSeeker) Seek(offset int64, whence int) (int64, error) {
 	}
 
 	if !r.readHeader {
-		// Make sure we read the header.
-		// Seek to start, since we may be at EOF.
+		// Read the stream identifier at the start, for the block size of the buffers after a jump.
+		// Seek to start, since we may be at EOF. What follows it isn't read: a dictionary or block there
+		// that can't be decoded must not stop seeks into other streams.
 		_, r.err = r.seek.Seek(0, io.SeekStart)
 		if r.err != nil {
 			return 0, r.err
 		}
 		r.blockStart, r.i, r.j = 0, 0, 0
-		_, r.err = r.Read([]byte{})
-		if r.err != nil {
+		if !r.readFull(r.tmp[:4], true) {
+			return 0, r.err
+		}
+		if r.tmp[0] == ChunkTypeStreamIdentifier {
+			if !r.readStreamID(int(r.tmp[1]) | int(r.tmp[2])<<8 | int(r.tmp[3])<<16) {
+				return 0, r.err
+			}
+			r.readHeader = true
+		} else if _, r.err = r.seek.Seek(0, io.SeekStart); r.err != nil {
 			return 0, r.err
 		}
 	}
@@ -1665,10 +1919,18 @@ func (r *ReadSeeker) Seek(offset int64, whence int) (int64, error) {
 	}
 
 	// We can seek and we have an index.
-	c, u, err := r.index.Find(absOffset)
+	e, err := r.index.findEntry(absOffset)
 	if err != nil {
 		return r.blockStart + int64(r.i), err
 	}
+	// Decoding from the entry starts with its dictionary (SPEC_DICT.md 3.4).
+	var d *Dict
+	if e.Dict > 0 {
+		if d, err = r.seekDict(r.index.Dicts[e.Dict-1]); err != nil {
+			return r.blockStart + int64(r.i), err
+		}
+	}
+	c, u := e.CompressedOffset, e.UncompressedOffset
 
 	// Seek to next block
 	_, err = r.seek.Seek(c, io.SeekStart)
@@ -1685,6 +1947,10 @@ func (r *ReadSeeker) Seek(offset int64, whence int) (int64, error) {
 	r.maxBlock = r.maxBlockOrg
 	r.maxBufSize = MaxEncodedLen(r.maxBlock) + checksumSize
 	r.streamStart = u
+	r.readHeader, r.wantDict = true, false
+	// The list of dictionary chunks starts empty, and then misses the ones before the entry:
+	// dictionaries that the index has a position of stand in for them.
+	r.dict, r.list, r.indexDict = d, dictList{}, r.positionDict
 
 	// Drop the decoded block, or the in-block check above would serve it for offsets before u.
 	r.i, r.j = 0, 0
@@ -1697,6 +1963,76 @@ func (r *ReadSeeker) Seek(offset int64, whence int) (int64, error) {
 		return 0, fmt.Errorf("minlz seek: (internal error) u (%d) > absOffset (%d)", u, absOffset)
 	}
 	return absOffset, nil
+}
+
+// seekDict returns the dictionary ix of the index: one read before, else the one of the dictionary chunk
+// at the position the index gives, else the caller's.
+func (r *ReadSeeker) seekDict(ix IndexDict) (*Dict, error) {
+	if d := r.loaded.find(ix.ID); d != nil {
+		return d, nil
+	}
+	if ix.Offset == 0 {
+		return r.callerDict(ix.ID)
+	}
+	d, err := r.readDictAt(ix)
+	if err == nil {
+		r.loaded.use(d)
+	}
+	return d, err
+}
+
+// positionDict returns the dictionary with ID id that the index has a position of, or nil.
+func (r *ReadSeeker) positionDict(id uint64) (*Dict, error) {
+	for _, ix := range r.index.Dicts {
+		if ix.ID == id && ix.Offset > 0 {
+			return r.seekDict(ix)
+		}
+	}
+	return nil, nil
+}
+
+// readDictAt reads the dictionary chunk at ix.Offset, which must hold the dictionary ix, and returns to where it was.
+func (r *ReadSeeker) readDictAt(ix IndexDict) (d *Dict, err error) {
+	pos, err := r.seek.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if _, err2 := r.seek.Seek(pos, io.SeekStart); err == nil {
+			err = err2
+		}
+	}()
+	if _, err := r.seek.Seek(ix.Offset, io.SeekStart); err != nil {
+		return nil, err
+	}
+	var hdr [chunkHeaderSize + dictIDSize]byte
+	if err := readFullCorrupt(r.r, hdr[:]); err != nil {
+		return nil, err
+	}
+	n := int(hdr[1]) | int(hdr[2])<<8 | int(hdr[3])<<16
+	switch {
+	case hdr[0] != chunkTypeDict || binary.LittleEndian.Uint64(hdr[chunkHeaderSize:]) != ix.ID || n < dictIDSize+2 || n > dictMaxSize:
+		return nil, ErrCorrupt
+	case n > r.maxDictSize:
+		return nil, ErrTooLarge
+	}
+	b := append(make([]byte, 0, n), hdr[chunkHeaderSize:]...)
+	if err := readFullCorrupt(r.r, b[dictIDSize:n]); err != nil {
+		return nil, err
+	}
+	if d, err = parseDict(b[:n]); err != nil {
+		return nil, fmt.Errorf("%w: invalid dictionary", err)
+	}
+	return d, nil
+}
+
+// readFullCorrupt reads len(b) bytes from rd, as io.ReadFull, and reports a short read as ErrCorrupt.
+func readFullCorrupt(rd io.Reader, b []byte) error {
+	_, err := io.ReadFull(rd, b)
+	if err == io.EOF || err == io.ErrUnexpectedEOF {
+		return ErrCorrupt
+	}
+	return err
 }
 
 // ReadAt reads len(p) bytes into p starting at offset off in the
