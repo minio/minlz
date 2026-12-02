@@ -1,0 +1,670 @@
+// Copyright 2026 MinIO Inc.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package minlz
+
+import (
+	"bytes"
+	// The tests of the package have a function cmp.
+	gocmp "cmp"
+	"encoding/binary"
+	"fmt"
+	"math/bits"
+	"math/rand/v2"
+	"slices"
+	"sync"
+	"sync/atomic"
+
+	"github.com/zeebo/xxh3"
+)
+
+// The builder of phrase books (SPEC_DICT.md 1.4).
+//
+// phraseBuilder.build fits a phrase book to a level and a content. It collects candidate entries once for all levels:
+// it encodes the training blocks after the training data before them as a dictionary, and takes the strings that they
+// copy from it, cut into pieces of 4-64 bytes, that it sees at least twice. It then encodes the training blocks with
+// the candidates at the level, keeps the entries that they use, most used first, and trims those as the options say.
+// Every choice is made with the encoders of the level, and the statistics come from the Go encoders, which count
+// the copies and the entries they write (dictSink).
+//
+// The same input and options give the same phrase book, whatever the number of workers, and with or without assembly,
+// except where trimming compares with the content alone, which takes assembly where there is any.
+
+const (
+	// dictMaxEntries is the most entries of a phrase book (SPEC_DICT.md 1.4).
+	dictMaxEntries = 65535
+
+	// Candidates come from units of the training blocks: blocks of phraseBigBlock bytes or more are cut into
+	// units of phraseUnit, and smaller blocks are units as they are. Units are encoded in groups of phraseGroup or more
+	// after up to phraseHistory bytes of the units before them.
+	//
+	// Groups of 4 MiB gave 0.5-4.3% smaller held-out blocks than groups of 16 KiB on records, logs, JSON and CSV
+	// at every MinLZ level, with pieces from the start of matches only; groups of 256 KiB to 2 MiB gave less,
+	// and 7 MiB no more. Pieces from the ends of matches too gained with groups of 16 KiB, but lost with larger ones.
+	phraseUnit     = 16 << 10
+	phraseBigBlock = 64 << 10
+	phraseGroup    = 4 << 20
+	phraseHistory  = MaxDictContentSize
+)
+
+// phraseEfforts are the settings of the efforts 1, 2 and 3.
+var phraseEfforts = [3]struct {
+	// budget is the most bytes of training blocks that candidates are collected from and that refinement encodes.
+	budget int64
+	// collectors are the levels whose blocks give the candidates, the same for every level.
+	collectors []int
+	// rounds is the most rounds of refinement.
+	rounds int
+}{
+	{4 << 20, []int{LevelBalanced}, 1},
+	{16 << 20, []int{LevelBalanced, LevelSmallest}, 2},
+	{64 << 20, []int{LevelBalanced, LevelSmallest}, 3},
+}
+
+// phraseBuilder builds phrase books for dictionaries of training blocks, and tests its choices on the held-out blocks.
+//
+// The entries are trimmed after refinement. With a share or a size limit, as they say, and otherwise to those that the
+// training blocks use at least 1, 2 or 4 times, or to none, whichever compresses the held-out blocks best.
+// The fast levels, SuperFast, Fastest and Balanced, take the fewest entries within 0.5% of the best (see phraseTolerance).
+//
+// Each effort collects candidates for all levels from up to 4, 16 or 64 MiB of the training blocks, which costs an encode
+// of those, a dictionary for each 4 MiB of them, at LevelBalanced, and with effort 2 and 3 also at LevelSmallest,
+// whose candidates are added: on records, logs and JSON their union gave each MinLZ level 0.3-4.6% smaller held-out
+// blocks than the candidates of the level itself. For each level, refinement then encodes the same training blocks
+// at the level up to 1, 2 or 3 times. Trimming encodes the held-out blocks up to 4 times, or once with a share,
+// and the final check encodes and decodes them once. A size limit compresses the phrase book about 2 log2(entries) times.
+//
+// It is not safe for concurrent use.
+type phraseBuilder struct {
+	// entries is the most entries, share the least share of the held-out uses in millionths, and size the most bytes
+	// that a phrase book takes in a dictionary, with the varint of its size. 0 drops none and sets no limit.
+	entries, share, size int
+	workers              int
+	collectors           []int
+	rounds               int
+	// train are the training blocks spread evenly up to the budget of the effort, and test the held-out blocks.
+	train, test [][]byte
+
+	// cands are the candidates, collected at the first build that needs them.
+	cands    [][]byte
+	collated bool
+}
+
+// newPhraseBuilder returns a phraseBuilder of phrase books fitted to the training blocks train, which tests its choices
+// on the held-out blocks test, with the options of o.
+func newPhraseBuilder(train, test [][]byte, o *dictBuildOpts) *phraseBuilder {
+	e := phraseEfforts[o.effort-1]
+	return &phraseBuilder{entries: o.phrases, share: o.phraseShare, size: o.phraseSize, workers: o.workers,
+		collectors: e.collectors, rounds: e.rounds, train: dictSpread(train, e.budget), test: test}
+}
+
+// build returns a dictionary of content with a phrase book fitted to the blocks of level, or of content alone if
+// the options or the level want no phrase book, or no entry is kept. Its content and phrase book are each stored
+// in the smallest block of several (SPEC_DICT.md 1.6), so unlike NewDict, the same content can get another ID.
+// It sets the held-out sizes without a dictionary and with the content alone in r, and the stored sizes.
+func (b *phraseBuilder) build(content []byte, level int, r *DictBuild) (*Dict, error) {
+	d, err := NewDict(content, -1)
+	if err != nil {
+		return nil, err
+	}
+	if r.Without, err = b.encode(b.test, level, nil, nil); err != nil {
+		return nil, err
+	}
+	if r.Content, err = b.encode(b.test, level, d, nil); err != nil {
+		return nil, err
+	}
+	var ents [][]byte
+	if b.entries > 0 {
+		if ents, err = b.phrases(content, level, r.Content); err != nil {
+			return nil, err
+		}
+	}
+	var book []byte
+	if len(ents) > 0 {
+		book = phraseSection(phraseLayout(ents, level), storeSmallest)
+	}
+	stored := storeSmallest(content)
+	r.StoredContent, r.StoredPhrases = len(stored), len(book)
+	return parseDict(dictAssemble(stored, book))
+}
+
+// phrases returns the entries of a phrase book for content at level, in the order of their training uses,
+// none if the blocks of level don't copy entries. contentSize is the size of the held-out blocks with content alone.
+func (b *phraseBuilder) phrases(content []byte, level int, contentSize int64) ([][]byte, error) {
+	if ok, err := levelUsesEntries(level); err != nil || !ok {
+		return nil, err
+	}
+	cands, err := b.candidates()
+	if err != nil {
+		return nil, err
+	}
+	ents, uses, err := b.refine(content, cands, level)
+	if err != nil {
+		return nil, err
+	}
+	return b.trim(content, ents, uses, level, contentSize)
+}
+
+// levelUsesEntries reports whether blocks of level copy entries of a phrase book: whether a block of 256 entries of
+// random bytes, which only entries compress, encodes as a block with entries.
+func levelUsesEntries(level int) (bool, error) {
+	rng := rand.New(rand.NewPCG(1, 2))
+	ents := make([][]byte, 256)
+	for i := range ents {
+		ents[i] = binary.LittleEndian.AppendUint64(binary.LittleEndian.AppendUint64(nil, rng.Uint64()), rng.Uint64())
+	}
+	d, err := parseDict(dictAssemble(storeRaw(nil), phraseSection(ents, storeRaw)))
+	if err != nil {
+		return false, err
+	}
+	blk, err := d.Encode(nil, bytes.Join(ents, nil), level)
+	if err != nil {
+		return false, err
+	}
+	typ, _ := binary.Uvarint(blk[1:])
+	return typ>>24 >= simdPhraseBlockType, nil
+}
+
+// parallel calls f for each i below n on the workers, with the number of the worker, and returns an error of f, if any.
+func (b *phraseBuilder) parallel(n int, f func(w, i int) error) error {
+	var next atomic.Int64
+	var mu sync.Mutex
+	var first error
+	var wg sync.WaitGroup
+	for w := range min(b.workers, n) {
+		wg.Go(func() {
+			for {
+				i := int(next.Add(1) - 1)
+				if i >= n {
+					return
+				}
+				if err := f(w, i); err != nil {
+					mu.Lock()
+					first = gocmp.Or(first, err)
+					mu.Unlock()
+					next.Store(int64(n))
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
+	return first
+}
+
+// encode encodes blocks at level, with d unless it is nil, and returns their total size.
+// f, if set, gets each encoded block with the number of the worker and of the block.
+func (b *phraseBuilder) encode(blocks [][]byte, level int, d *Dict, f func(w, i int, blk []byte) error) (int64, error) {
+	enc := Encode
+	if d != nil {
+		enc = d.Encode
+	}
+	bufs, sizes := make([][]byte, b.workers), make([]int64, b.workers)
+	err := b.parallel(len(blocks), func(w, i int) error {
+		blk, err := enc(bufs[w], blocks[i], level)
+		if err != nil {
+			return err
+		}
+		bufs[w] = blk
+		sizes[w] += int64(len(blk))
+		if f != nil {
+			return f(w, i, blk)
+		}
+		return nil
+	})
+	var total int64
+	for _, s := range sizes {
+		total += s
+	}
+	return total, err
+}
+
+// uses encodes blocks at level with a dictionary of content and a phrase book of ents, and returns the uses of each entry.
+func (b *phraseBuilder) uses(blocks [][]byte, level int, content []byte, ents [][]byte) ([]int64, error) {
+	d, err := phraseTemp(content, ents)
+	if err != nil {
+		return nil, err
+	}
+	counts, sinks, bufs := make([][]int64, b.workers), make([]dictSink, b.workers), make([][]byte, b.workers)
+	err = b.parallel(len(blocks), func(w, i int) error {
+		s := &sinks[w]
+		s.reset()
+		blk, err := d.encodeSink(bufs[w], blocks[i], level, s)
+		if err != nil {
+			return fmt.Errorf("minlz: training block %d at level %d: %w", i, level, err)
+		}
+		bufs[w] = blk
+		// A stored block copies no entries, whatever the encoder tried.
+		if dictStored(blk) {
+			return nil
+		}
+		if counts[w] == nil {
+			counts[w] = make([]int64, len(ents))
+		}
+		for _, e := range s.ents {
+			counts[w][e]++
+		}
+		return nil
+	})
+	uses := make([]int64, len(ents))
+	for _, c := range counts {
+		for i, n := range c {
+			uses[i] += n
+		}
+	}
+	return uses, err
+}
+
+// refine encodes the training blocks at level with content and a phrase book of ents, and keeps the entries
+// that they use, most used first. It repeats this for the rounds of the effort, or until no entry drops.
+// It returns the entries kept, and their uses in the last round.
+func (b *phraseBuilder) refine(content []byte, ents [][]byte, level int) ([][]byte, []int64, error) {
+	var uses []int64
+	for range b.rounds {
+		u, err := b.uses(b.train, level, content, ents)
+		if err != nil {
+			return nil, nil, err
+		}
+		n := len(ents)
+		if ents, uses = entriesByUses(ents, u); len(ents) == n {
+			break
+		}
+	}
+	return ents, uses, nil
+}
+
+// entriesByUses returns the entries of ents that have uses, most first and then by bytes, and their uses.
+func entriesByUses(ents [][]byte, uses []int64) ([][]byte, []int64) {
+	var idx []int
+	for i, u := range uses {
+		if u > 0 {
+			idx = append(idx, i)
+		}
+	}
+	slices.SortFunc(idx, func(x, y int) int {
+		return gocmp.Or(gocmp.Compare(uses[y], uses[x]), bytes.Compare(ents[x], ents[y]))
+	})
+	out, ou := make([][]byte, len(idx)), make([]int64, len(idx))
+	for i, j := range idx {
+		out[i], ou[i] = ents[j], uses[j]
+	}
+	return out, ou
+}
+
+// trim returns the entries of ents, which are ordered by their training uses, that the options keep, in the same order.
+// contentSize is the size of the held-out blocks with content alone.
+func (b *phraseBuilder) trim(content []byte, ents [][]byte, uses []int64, level int, contentSize int64) ([][]byte, error) {
+	n := min(len(ents), b.entries)
+	ents, uses = ents[:n], uses[:n]
+	if b.share == 0 && b.size == 0 {
+		// The entries used at least u times in training are the first k: none, then for u = 4, 2 and 1.
+		// None is the content alone, as without a phrase book the fast levels use other encoders, which are
+		// stronger without entries than those with a phrase book, which take entries: up to 17% on small blocks.
+		// Where the encoders without a phrase book differ between builds with and without assembly,
+		// this choice can too.
+		ks, sizes := []int{0}, []int64{contentSize}
+		k := 0
+		for _, u := range []int64{4, 2, 1} {
+			for k < n && uses[k] >= u {
+				k++
+			}
+			if k == ks[len(ks)-1] {
+				continue
+			}
+			d, err := phraseTemp(content, phraseLayout(ents[:k], level))
+			if err != nil {
+				return nil, err
+			}
+			size, err := b.encode(b.test, level, d, nil)
+			if err != nil {
+				return nil, err
+			}
+			ks, sizes = append(ks, k), append(sizes, size)
+		}
+		// The fewest entries within the tolerance of the level of the least size.
+		least, tol := slices.Min(sizes), phraseTolerance(level)
+		for i, s := range sizes {
+			if s*1000 <= least*(1000+tol) {
+				return ents[:ks[i]], nil
+			}
+		}
+	}
+	if b.share > 0 {
+		held, err := b.uses(b.test, level, content, ents)
+		if err != nil {
+			return nil, err
+		}
+		keep := entriesByShare(held, b.share)
+		ents, uses = pickAt(ents, keep), pickAt(uses, keep)
+	}
+	if b.size > 0 {
+		// Stored by storeSmallest, the phrase book is no larger than stored by storeSmall.
+		keep := entriesBySize(ents, uses, b.size, func(ents [][]byte) int { return len(phraseSection(phraseLayout(ents, level), storeSmall)) })
+		ents = pickAt(ents, keep)
+	}
+	return ents, nil
+}
+
+// phraseTolerance returns how much larger, in permille, the default lets the held-out blocks of level be with fewer entries.
+// The fast levels pay for entries in encode time, with a budget of 1.5x at most, so they keep fewer entries for 0.5%.
+// Smallest and Ultra have 2x, and keep all that gain. The value is a guess, to tune with timings.
+func phraseTolerance(level int) int64 {
+	switch level &^ LevelSIMDDelta {
+	case LevelSmallest, LevelUltra, LevelSmallestSIMD, LevelUltraSIMD:
+		return 0
+	}
+	return 5
+}
+
+// phraseTemp returns a dictionary of content and a phrase book of ents, which it stores as they are.
+func phraseTemp(content []byte, ents [][]byte) (*Dict, error) {
+	return parseDict(dictAssemble(storeRaw(content), phraseSection(ents, storeRaw)))
+}
+
+// pickAt returns the values of v at the indexes idx.
+func pickAt[T any](v []T, idx []int) []T {
+	out := make([]T, len(idx))
+	for i, j := range idx {
+		out[i] = v[j]
+	}
+	return out
+}
+
+// entriesByShare returns the indexes of the entries whose uses are at least share millionths of all uses, in order.
+// With no uses at all, every entry has less.
+func entriesByShare(uses []int64, share int) []int {
+	var total int64
+	for _, u := range uses {
+		total += u
+	}
+	var keep []int
+	for i, u := range uses {
+		if u > 0 && u*1e6 >= int64(share)*total {
+			keep = append(keep, i)
+		}
+	}
+	return keep
+}
+
+// entriesBySize returns the indexes, in order, of the entries with the most uses per byte that size keeps at most
+// limit bytes. Each entry takes its length plus a length byte in the phrase book, and ties go to more uses, then to bytes.
+// The size of the first n entries of that order grows with n, except where compression varies, so this finds
+// the most entries that fit by bisection, among sizes size measured.
+func entriesBySize(ents [][]byte, uses []int64, limit int, size func(ents [][]byte) int) []int {
+	order := make([]int, len(ents))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortFunc(order, func(x, y int) int {
+		// uses[x]/(len(x)+1) against uses[y]/(len(y)+1), in integers.
+		return gocmp.Or(gocmp.Compare(uses[y]*int64(len(ents[x])+1), uses[x]*int64(len(ents[y])+1)),
+			gocmp.Compare(uses[y], uses[x]), bytes.Compare(ents[x], ents[y]))
+	})
+	first := func(n int) []int {
+		return slices.Sorted(slices.Values(order[:n]))
+	}
+	lo, hi := 0, len(order)
+	for lo < hi {
+		mid := (lo + hi + 1) / 2
+		if size(pickAt(ents, first(mid))) <= limit {
+			lo = mid
+		} else {
+			hi = mid - 1
+		}
+	}
+	return first(lo)
+}
+
+// phraseLayout returns ents with the entries of each cost class sorted by bytes. The blocks of level pay the same
+// for each number of a class, so this changes no block of Smallest and Ultra, and sorted entries store smaller.
+func phraseLayout(ents [][]byte, level int) [][]byte {
+	simd := level&^LevelSIMDDelta >= LevelSuperFastSIMD && level != LevelUltra
+	out := slices.Clone(ents)
+	for lo := 0; lo < len(out); {
+		hi := min(phraseClassEnd(lo, simd), len(out))
+		slices.SortFunc(out[lo:hi], bytes.Compare)
+		lo = hi
+	}
+	return out
+}
+
+// phraseClassEnd returns the end of the cost class of entry number i. In SIMD blocks, numbers 2^n-1 to 2^(n+1)-2 share
+// a token and n raw bits (SPEC_DICT.md 2.4). In MinLZ blocks, numbers 0-63, 64-255, 256-16383 and the rest
+// cost the same, with and without literals before them (2.5).
+func phraseClassEnd(i int, simd bool) int {
+	if simd {
+		return 1<<bits.Len(uint(i+1)) - 1
+	}
+	for _, end := range []int{64, 256, 1 << 14} {
+		if i < end {
+			return end
+		}
+	}
+	return dictMaxEntries
+}
+
+// phraseBookBytes returns the decoded phrase book of ents: their count, lengths and bytes (SPEC_DICT.md 1.4).
+func phraseBookBytes(ents [][]byte) []byte {
+	n := 2 + len(ents)
+	for _, e := range ents {
+		n += len(e)
+	}
+	b := binary.LittleEndian.AppendUint16(make([]byte, 0, n), uint16(len(ents)))
+	for _, e := range ents {
+		b = append(b, byte(len(e)))
+	}
+	for _, e := range ents {
+		b = append(b, e...)
+	}
+	return b
+}
+
+// phraseSection returns the phrase book of ents as a section of a dictionary: the size of its block, then the block,
+// which store returns.
+func phraseSection(ents [][]byte, store func([]byte) []byte) []byte {
+	blk := store(phraseBookBytes(ents))
+	return append(binary.AppendUvarint(nil, uint64(len(blk))), blk...)
+}
+
+// dictAssemble returns a dictionary (SPEC_DICT.md 1) of the stored content block content,
+// and the phrase book section book, unless it is nil.
+func dictAssemble(content, book []byte) []byte {
+	b := make([]byte, dictIDSize+1, dictIDSize+1+len(book)+len(content))
+	if book != nil {
+		b[dictIDSize] = dictFlagPhrases
+		b = append(b, book...)
+	}
+	b = append(b, content...)
+	binary.LittleEndian.PutUint64(b, xxh3.Hash(b[dictIDSize:]))
+	return b
+}
+
+// storeRaw stores b in a MinLZ block that holds it as it is.
+func storeRaw(b []byte) []byte {
+	return storeBest(b, LevelUncompressed)
+}
+
+// storeSmallest stores b in the smallest of a stored, a MinLZ and a SIMD block at the levels that compress most
+// (SPEC_DICT.md 1.6). A dictionary decodes them once, so their size is what counts.
+func storeSmallest(b []byte) []byte {
+	return storeBest(b, LevelUncompressed, LevelSmallest, LevelUltra, LevelSmallestSIMD, LevelUltraSIMD)
+}
+
+// storeSmall is storeSmallest without the Ultra levels, for entriesBySize, which stores a phrase book many times.
+func storeSmall(b []byte) []byte {
+	return storeBest(b, LevelSmallest, LevelSmallestSIMD)
+}
+
+// storeBest returns the smallest block of b encoded at levels, the first of equal size.
+// The blocks of a phrase book and a content are within the limits of Encode.
+func storeBest(b []byte, levels ...int) []byte {
+	var best []byte
+	for _, l := range levels {
+		if blk, _ := Encode(nil, b, l); best == nil || len(blk) < len(best) {
+			best = blk
+		}
+	}
+	return best
+}
+
+// phraseOcc is a piece of a match into earlier training data: its hash, and its position and length in the units.
+type phraseOcc struct {
+	h   uint64
+	pos uint32
+	n   uint8
+}
+
+// candidates returns the candidates that the collectors of the effort give, which it collects at the first call.
+func (b *phraseBuilder) candidates() ([][]byte, error) {
+	if b.collated {
+		return b.cands, nil
+	}
+	c, err := b.collect(b.collectors...)
+	if err == nil {
+		b.cands, b.collated = c, true
+	}
+	return c, err
+}
+
+// collect returns up to 65535 candidate entries of the training blocks, most often seen first, then by bytes.
+//
+// The training blocks are cut into units (see phraseUnit), and each group of units is encoded at each of levels
+// after the units before it, up to phraseHistory bytes, as the content of a dictionary. Each match whose source lies before
+// its own unit, either in that content or in an earlier unit of the group, gives its bytes, cut into pieces of up to
+// dictMaxEntry bytes from its start. Pieces of phraseMinEntry bytes or more that are seen at least twice, counting each
+// level, are candidates. So the candidates are strings that recur across units, within up to phraseGroup bytes.
+//
+// Memory: the units, and twice 16 bytes for each piece, at most one for each 4 bytes of the units at each level.
+func (b *phraseBuilder) collect(levels ...int) ([][]byte, error) {
+	var size int
+	for _, t := range b.train {
+		size += len(t)
+	}
+	units := make([]byte, 0, size)
+	// starts has the start of each unit in units, then the end of the last.
+	var starts []int
+	for _, t := range b.train {
+		step := len(t)
+		if step >= phraseBigBlock {
+			step = phraseUnit
+		}
+		for p := 0; p < len(t); p += step {
+			starts = append(starts, len(units))
+			units = append(units, t[p:min(p+step, len(t))]...)
+		}
+	}
+	n := len(starts)
+	starts = append(starts, len(units))
+	// groups has the first unit of each group, then n. A group and the history before it fit in a block.
+	var groups []int
+	for u := 0; u < n; {
+		groups = append(groups, u)
+		start := starts[u]
+		for u < n && starts[u]-start < phraseGroup {
+			u++
+		}
+	}
+	groups = append(groups, n)
+
+	found := make([][]phraseOcc, b.workers)
+	// Each level encodes each group.
+	gn := len(groups) - 1
+	err := b.parallel(len(levels)*gn, func(w, i int) error {
+		level, g := levels[i/gn], i%gn
+		gs, ge := starts[groups[g]], starts[groups[g+1]]
+		// An empty phrase book makes the fast levels use their Go encoders, as with entries, also in builds with assembly,
+		// whose encoders write other blocks. So the candidates are the same everywhere.
+		d, err := phraseTemp(units[max(gs-phraseHistory, 0):gs], nil)
+		if err != nil {
+			return err
+		}
+		occ, u, mark := found[w], groups[g], len(found[w])
+		// m is the last match that counts, at pos, with n bytes from offset off.
+		var m struct{ pos, n, off int }
+		flush := func() {
+			if m.n > 0 {
+				occ = phraseCut(occ, units, gs+m.pos, m.n)
+				m.n = 0
+			}
+		}
+		sink := &dictSink{copies: func(pos, n, off int, repeat bool) {
+			// A repeat right after a match continues it.
+			if repeat && m.n > 0 && pos == m.pos+m.n && off == m.off {
+				m.n += n
+				return
+			}
+			flush()
+			for starts[u+1]-gs <= pos {
+				u++
+			}
+			if !repeat && pos-off < starts[u]-gs {
+				m.pos, m.n, m.off = pos, n, off
+			}
+		}}
+		blk, err := d.encodeSink(nil, units[gs:ge], level, sink)
+		if err != nil {
+			return fmt.Errorf("minlz: candidates of training bytes %d-%d: %w", gs, ge, err)
+		}
+		flush()
+		// A stored block copies nothing, whatever the encoder tried.
+		if dictStored(blk) {
+			occ = occ[:mark]
+		}
+		found[w] = occ
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	all := slices.Concat(found...)
+	found = nil
+	at := func(o phraseOcc) []byte { return units[o.pos : int(o.pos)+int(o.n)] }
+	slices.SortFunc(all, func(x, y phraseOcc) int {
+		return gocmp.Or(gocmp.Compare(x.h, y.h), bytes.Compare(at(x), at(y)))
+	})
+	type candidate struct {
+		o     phraseOcc
+		count int
+	}
+	var cands []candidate
+	for i := 0; i < len(all); {
+		j := i + 1
+		for j < len(all) && all[j].h == all[i].h && bytes.Equal(at(all[j]), at(all[i])) {
+			j++
+		}
+		if j-i >= 2 {
+			cands = append(cands, candidate{all[i], j - i})
+		}
+		i = j
+	}
+	slices.SortFunc(cands, func(x, y candidate) int {
+		return gocmp.Or(gocmp.Compare(y.count, x.count), bytes.Compare(at(x.o), at(y.o)))
+	})
+	out := make([][]byte, min(len(cands), dictMaxEntries))
+	for i := range out {
+		out[i] = bytes.Clone(at(cands[i].o))
+	}
+	return out, nil
+}
+
+// phraseCut appends to occ the pieces of up to dictMaxEntry bytes from the start of the match at units[pos:pos+n],
+// without a last piece of less than phraseMinEntry bytes.
+func phraseCut(occ []phraseOcc, units []byte, pos, n int) []phraseOcc {
+	for p := pos; p < pos+n; p += dictMaxEntry {
+		if l := min(dictMaxEntry, pos+n-p); l >= phraseMinEntry {
+			occ = append(occ, phraseOcc{xxh3.Hash(units[p : p+l]), uint32(p), uint8(l)})
+		}
+	}
+	return occ
+}

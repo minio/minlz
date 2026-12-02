@@ -35,8 +35,6 @@ import (
 	"github.com/klauspost/compress/zstd"
 	"github.com/minio/minlz"
 	"github.com/minio/minlz/cmd/internal/filepathx"
-	"github.com/minio/minlz/internal/cover"
-	"github.com/minio/minlz/internal/dictbuild"
 	"github.com/zeebo/xxh3"
 )
 
@@ -96,11 +94,8 @@ in the current directory, in -dict.dir or in the directories of MZ_DICT_PATH.`)
 	fmt.Fprintf(w, "\nUsage: %v dict <build|convert|info|extract> [options] <input...>\n", os.Args[0])
 }
 
-// The samples of a stream are the first dictBlockStart bytes of its blocks: later bytes find more in the block itself,
-// so a dictionary helps most at the start, and for the same reason stream samples count strings once per block.
-// They gain as much as whole blocks, and more than shorter starts of more blocks within the same -train.
-// Gains grow with -train and level off from dictStreamTrain; 1G gains a few % more in 4x the time.
 const (
+	// dictBlockStart is the size of the samples of minlz.BuildStreamDicts: the first MiB of blocks.
 	dictBlockStart  = 1 << 20
 	dictStreamTrain = "256M"
 )
@@ -123,6 +118,7 @@ func mainDictBuild(args []string) {
 		phrasesMin  = fs.String("phrases.min", "", "Leave out the phrases with less than this share of all uses of phrases in the held-out samples, such as 0.1%")
 		phrasesSize = fs.String("phrases.size", "", "Keep the phrases most used for their size that fit in this many bytes of the dictionary, such as 256K")
 		effort      = fs.Int("effort", 2, "Effort on the phrase book: 1, 2 or 3. More takes longer, uses up to 4M, 16M or 64M of the samples, and may compress better")
+		tables      = fs.Int("tables", 4, "Most tables for each kind of data in SIMD blocks, at most 4. 0 builds none")
 	)
 	fs.Usage = func() {
 		w := fs.Output()
@@ -145,7 +141,12 @@ Phrase books are built for the levels that use them: 1, 2, 3 and ultra.
 Each level gets the phrases that compress the held-out samples best at that level;
 levels 1 and 2 leave out phrases that gain little, as each phrase costs them time.
 -phrases, -phrases.min and -phrases.size make phrase books smaller, for example to
-include dictionaries in streams. Dictionary tables are not built yet.
+include dictionaries in streams.
+
+Dictionaries for SIMD blocks also get tables, which blocks use to compress their
+data instead of including tables of their own, so they help small blocks most.
+Up to -tables tables are built for each kind of data, except for -level ultra,
+and kept where they compress the held-out samples better.
 
 Each level of -level gets the dictionary that suits it best, written as <id>.mzd,
 so levels that get the same dictionary share the file.
@@ -174,10 +175,11 @@ Options:`)
 	if *out != "" && len(levels) > 1 {
 		exitErr(errors.New("-o takes one level: with several, the dictionaries are written as <id>" + minlzDictExt))
 	}
-	pbOpts := dictbuild.Options{Entries: *phrases, Effort: *effort, Workers: *cpu}
+	var share float64
 	if *phrasesMin != "" {
-		pbOpts.MinShare, err = toShare(*phrasesMin)
+		ppm, err := toShare(*phrasesMin)
 		exitErr(err)
+		share = float64(ppm) / 1e6
 	}
 	maxBook, err := toSize(*phrasesSize)
 	exitErr(err)
@@ -188,8 +190,9 @@ Options:`)
 		exitErr(errors.New("-effort must be 1, 2 or 3"))
 	case maxBook > math.MaxInt32:
 		exitErr(errors.New("-phrases.size out of range: must be at most 2G"))
+	case *tables < 0 || *tables > 4:
+		exitErr(errors.New("-tables out of range: must be 0..4"))
 	}
-	pbOpts.MaxSize = int(maxBook)
 
 	files := globFiles(fs.Args())
 	stream := len(files) == 1
@@ -202,16 +205,31 @@ Options:`)
 	if budget < 1 {
 		exitErr(errors.New("-train must be at least 1B"))
 	}
-	var samples [][]byte
-	var blocks, block, start int64
+	opts := []minlz.DictBuildOption{
+		minlz.DictBuildContentSize(int(contentSize)),
+		minlz.DictBuildPhrases(*phrases),
+		minlz.DictBuildPhraseMinShare(share),
+		minlz.DictBuildPhraseMaxSize(int(maxBook)),
+		minlz.DictBuildTables(*tables),
+		minlz.DictBuildEffort(*effort),
+		minlz.DictBuildMemory(budget),
+		minlz.DictBuildConcurrency(max(*cpu, 1)),
+	}
+	var builds []minlz.DictBuild
+	var blocks, block int64
 	if stream {
 		bsz, err := toSize(cmp.Or(*bs, "8M"))
 		exitErr(err)
 		if bsz <= contentSize || bsz > minlz.MaxBlockSize {
 			exitErr(fmt.Errorf("-bs out of range: must be more than the %d bytes of -size, and at most %dB", contentSize, minlz.MaxBlockSize))
 		}
-		st, err := os.Stat(files[0])
+		f, err := os.Open(files[0])
 		exitErr(err)
+		st, err := f.Stat()
+		exitErr(err)
+		if !st.Mode().IsRegular() {
+			exitErr(fmt.Errorf("%s is not a regular file", files[0]))
+		}
 		// Blocks hold the block size minus the content (WriterBlockSize).
 		block = bsz - contentSize
 		blocks = (st.Size() + block - 1) / block
@@ -221,8 +239,9 @@ Options:`)
 		case blocks < 4 && !*quiet:
 			fmt.Fprintf(os.Stderr, "Warning: %s has only %d blocks of %d bytes, so the result is noisy\n", files[0], blocks, block)
 		}
-		start = min(dictBlockStart, block)
-		samples = readSamples(files, holdOut(dictPieces(files, block, start, budget, 0)))
+		builds, err = minlz.BuildStreamDicts(f, st.Size(), int(bsz), levels, opts...)
+		f.Close()
+		exitErr(err)
 	} else {
 		// Blocks hold the content and the block.
 		maxSample := minlz.MaxBlockSize - contentSize
@@ -231,36 +250,27 @@ Options:`)
 		if pieceSize > maxSample {
 			exitErr(fmt.Errorf("-bs out of range: must be at most %dB with -size %d", maxSample, contentSize))
 		}
-		samples = readSamples(files, dictPieces(files, pieceSize, 0, budget, maxSample))
+		samples := readSamples(files, dictPieces(files, pieceSize, budget, maxSample))
+		if len(samples) < 2 {
+			exitErr(fmt.Errorf("%d samples, but at least 2 are needed: give more input, or cut it into more samples with -bs", len(samples)))
+		}
+		builds, err = minlz.BuildDicts(samples, levels, opts...)
+		exitErr(err)
 	}
-	if len(samples) < 2 {
-		exitErr(fmt.Errorf("%d samples, but at least 2 are needed: give more input, or cut it into more samples with -bs", len(samples)))
-	}
-	contents, _, err := cover.Optimize(samples, int(contentSize), cover.OptimizeParams{PerSample: stream, Levels: len(levels), Workers: *cpu},
-		func(content []byte, test [][]byte, l int) int64 {
-			d, err := minlz.NewDict(content, -1)
-			exitErr(err)
-			return encodedSize(d.Encode, test, levels[l])
-		})
-	exitErr(err)
 
-	// The samples that Optimize scores with.
-	test := samples[len(samples)*3/4:]
 	if !*quiet {
+		b := builds[0]
 		if stream {
 			fmt.Printf("Stream:      %d blocks of %d bytes\n", blocks, block)
-			fmt.Printf("Samples:     the first %d bytes of %d blocks, %d bytes. Held out to test: %d, %d bytes\n", start, len(samples), samplesSize(samples), len(test), samplesSize(test))
+			fmt.Printf("Samples:     the first %d bytes of %d blocks, %d bytes. Held out to test: %d, %d bytes\n",
+				min(dictBlockStart, block), b.Samples, b.SampleBytes, b.HeldOut, b.HeldOutBytes)
 		} else {
-			fmt.Printf("Samples:     %d, %d bytes. Held out to test: %d, %d bytes\n", len(samples), samplesSize(samples), len(test), samplesSize(test))
+			fmt.Printf("Samples:     %d, %d bytes. Held out to test: %d, %d bytes\n", b.Samples, b.SampleBytes, b.HeldOut, b.HeldOutBytes)
 		}
 	}
-	pb, err := dictbuild.New(samples[:len(samples)-len(test)], test, pbOpts)
-	exitErr(err)
 	// first holds the first level that got each dictionary.
 	first := map[uint64]int{}
-	for l, lvl := range levels {
-		r, err := pb.Build(contents[l], lvl)
-		exitErr(err)
+	for l, r := range builds {
 		d := r.Dict
 		name := cmp.Or(*out, dictFileName(d.ID()))
 		f, ok := first[d.ID()]
@@ -276,21 +286,35 @@ Options:`)
 			fmt.Printf("%sdictionary %s, the same as for level %s -> %s\n", label, dictIDString(d.ID()), names[f], name)
 		} else {
 			fmt.Printf("%sdictionary %s, %d bytes, with content of %d bytes in %d -> %s\n",
-				label, dictIDString(d.ID()), len(d.Bytes()), d.ContentSize(), r.ContentSize, name)
+				label, dictIDString(d.ID()), len(d.Bytes()), d.ContentSize(), r.StoredContent, name)
 		}
-		without, with := r.Without, r.Size
 		fmt.Printf("  held out:  compressed to %d bytes without the dictionary, %d bytes with it (%+.1f%%",
-			without, with, float64(with-without)*100/float64(without))
+			r.Without, r.Size, float64(r.Size-r.Without)*100/float64(r.Without))
 		if stream {
-			fmt.Printf(", %+d bytes per block", (with-without)/int64(len(test)))
+			fmt.Printf(", %+d bytes per block", (r.Size-r.Without)/int64(r.HeldOut))
 		}
 		fmt.Println(")")
+		info := d.Info()
 		switch {
-		case r.Entries > 0:
+		case info.PhraseEntries > 0:
 			fmt.Printf("  phrases:   %d phrases take %d bytes, and save %.1f%% against %d bytes with the content alone\n",
-				r.Entries, r.BookSize, float64(r.Content-with)*100/float64(r.Content), r.Content)
+				info.PhraseEntries, r.StoredPhrases, float64(r.Content-r.Phrases)*100/float64(r.Content), r.Content)
 		case *phrases > 0:
 			fmt.Println("  phrases:   none")
+		}
+		n, what := 0, "tables take"
+		for _, k := range info.Tables {
+			n += k
+		}
+		if n == 1 {
+			what = "table takes"
+		}
+		switch {
+		case n > 0:
+			fmt.Printf("  tables:    %d %s %d bytes, and save %.1f%% against %d bytes without them\n",
+				n, what, r.StoredTables, float64(r.Phrases-r.Size)*100/float64(r.Phrases), r.Phrases)
+		case *tables > 0 && !*classic:
+			fmt.Println("  tables:    none")
 		}
 		if stream {
 			fmt.Printf("  in stream: the dictionary takes %d bytes in a stream that includes it (mz c -dict)\n", 4+len(d.Bytes()))
@@ -323,26 +347,6 @@ func dictLevels(list string, classic bool) (levels []int, names []string, err er
 	return levels, names, nil
 }
 
-// holdOut moves an evenly spread quarter of the samples to the end, where Optimize holds them out to score with.
-// They are the samples at the centres of equal spans, which keeps the last, often short, block for training.
-func holdOut[T any](samples []T) []T {
-	n := len(samples)
-	t := n - n*3/4
-	held := make([]bool, n)
-	for j := range t {
-		held[(2*j+1)*n/(2*t)] = true
-	}
-	var train, test []T
-	for i, s := range samples {
-		if held[i] {
-			test = append(test, s)
-		} else {
-			train = append(train, s)
-		}
-	}
-	return append(train, test...)
-}
-
 // dictLevel returns the level of an 'mz c' level option, of SIMD blocks unless classic.
 func dictLevel(name string, classic bool) (int, error) {
 	levels := map[string][2]int{
@@ -368,10 +372,10 @@ type samplePiece struct {
 	off, n int64
 }
 
-// dictPieces returns the samples of files: the first n bytes, or all with n = 0, of each piece of step bytes of them,
-// or of each file with step = 0. If they hold more than budget bytes, pieces spread evenly over the input are taken.
+// dictPieces returns the samples of files: each piece of step bytes of them, or each file with step = 0.
+// If they hold more than budget bytes, pieces spread evenly over the input are taken.
 // Whole files may hold at most maxFile bytes.
-func dictPieces(files []string, step, n, budget, maxFile int64) []samplePiece {
+func dictPieces(files []string, step, budget, maxFile int64) []samplePiece {
 	sizes := make([]int64, len(files))
 	var total int64
 	for i, name := range files {
@@ -384,17 +388,14 @@ func dictPieces(files []string, step, n, budget, maxFile int64) []samplePiece {
 			exitErr(fmt.Errorf("%s holds more than %d bytes, the largest sample: cut the files into samples with -bs", name, maxFile))
 		}
 		sizes[i] = st.Size()
-		if s := cmp.Or(step, sizes[i]); s > 0 {
-			k := min(cmp.Or(n, s), s)
-			total += sizes[i]/s*k + min(k, sizes[i]%s)
-		}
+		total += sizes[i]
 	}
 	var pieces []samplePiece
 	var seen, taken int64
 	for i := range files {
 		s := cmp.Or(step, sizes[i])
 		for off := int64(0); off < sizes[i]; off += s {
-			l := min(cmp.Or(n, s), s, sizes[i]-off)
+			l := min(s, sizes[i]-off)
 			seen += l
 			// Taking a piece only while the bytes taken stay within the budget's share of the bytes seen
 			// spreads the pieces evenly. Integers keep the samples, and so the dictionary, the same everywhere.
@@ -439,25 +440,6 @@ func readSamples(files []string, pieces []samplePiece) [][]byte {
 		f.Close()
 	}
 	return samples
-}
-
-func samplesSize(samples [][]byte) (n int64) {
-	for _, s := range samples {
-		n += int64(len(s))
-	}
-	return n
-}
-
-// encodedSize returns the size of the samples encoded at level by enc.
-func encodedSize(enc func(dst, src []byte, level int) ([]byte, error), samples [][]byte, level int) (n int64) {
-	var buf []byte
-	for _, s := range samples {
-		var err error
-		buf, err = enc(buf, s, level)
-		exitErr(err)
-		n += int64(len(buf))
-	}
-	return n
 }
 
 func mainDictConvert(args []string) {

@@ -14,9 +14,420 @@
 
 package minlz
 
-// dictSink gets what the Go encoders do with a block, for the dictionary builder. Encoders without one check for one
-// once for each entry, copy or stream that they emit, and do nothing more. Encoders with one take Go where they
-// have assembly, which doesn't report. It holds what they did with one block: callers reset it before each.
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"math/bits"
+	"runtime"
+	"slices"
+
+	"github.com/minio/minlz/internal/cover"
+)
+
+// The builder of dictionaries. For each level, it selects the content from the samples with cover.Optimize (contents),
+// fits a phrase book to the content (phraseBuilder.build, dict_build_phrases.go), and at the SIMD levels adds dictionary
+// tables (buildDictTables, dict_build_tables.go). Each step is tested on the held-out samples.
+//
+// Every step works on the samples in memory. Of the phrase book, the candidates (phraseBuilder.collect) and the refinement
+// (phraseBuilder.refine) are the passes over the training data that a build of a whole stream in two passes takes over.
+
+// DictBuild is a dictionary that BuildDicts or BuildStreamDicts built for a level, and how it did on the held-out samples.
+type DictBuild struct {
+	Level int
+	Dict  *Dict
+	// Held-out sizes: without a dictionary, with content alone, with the whole dictionary.
+	Without, Content, Size int64
+	// Phrases is the held-out size with the content and the phrase book, without tables.
+	Phrases int64
+	// StoredContent, StoredPhrases and StoredTables are the bytes that the content, the phrase book and the tables
+	// take in Dict. The phrase book and the tables count the size before them, and are 0 if Dict has none.
+	StoredContent, StoredPhrases, StoredTables int
+	// Samples is the number of samples and SampleBytes their size, of which HeldOut and HeldOutBytes were held out.
+	// They are the same for each level.
+	Samples, HeldOut          int
+	SampleBytes, HeldOutBytes int64
+}
+
+// DictBuildOption is an option of BuildDicts and BuildStreamDicts.
+type DictBuildOption func(*dictBuildOpts) error
+
+// dictBuildOpts are the options of a build, and its levels.
+type dictBuildOpts struct {
+	content int
+	// phrases is the most entries of a phrase book, phraseShare the least share of their held-out uses
+	// in millionths, and phraseSize the most bytes of the phrase book. 0 drops none and sets no limit.
+	phrases, phraseShare, phraseSize int
+	tables, effort, workers          int
+	memory                           int64
+	levels                           []int
+}
+
+const (
+	// dictBuildContent and dictBuildMemory are the defaults of DictBuildContentSize and DictBuildMemory.
+	dictBuildContent = 64 << 10
+	dictBuildMemory  = 256 << 20
+
+	// dictBlockStart is the size of the samples of a stream: the first bytes of blocks. Later bytes find more in the block itself,
+	// so a dictionary helps most at the start, and for the same reason stream samples count strings once per block.
+	// They gain as much as whole blocks, and more than shorter starts of more blocks within the same memory.
+	// Gains grow with the memory and level off from 256 MiB; 1 GiB gains a few % more in 4x the time.
+	dictBlockStart = 1 << 20
+)
+
+// DictBuildContentSize sets the most bytes of content of the dictionaries, from 1 to MaxDictContentSize.
+// The default is 64 KiB. Blocks of streams hold the block size minus the content.
+func DictBuildContentSize(n int) DictBuildOption {
+	return func(o *dictBuildOpts) error {
+		if n < 1 || n > MaxDictContentSize {
+			return fmt.Errorf("minlz: content size %d out of range: must be 1-%d", n, MaxDictContentSize)
+		}
+		o.content = n
+		return nil
+	}
+}
+
+// DictBuildPhrases sets the most entries of a phrase book, up to 65535, which is the default. 0 builds none.
+// A phrase book holds strings of 4-64 bytes of the samples, which blocks copy by number.
+// Phrase books are built for the levels that copy entries: LevelFastest, LevelBalanced, LevelSmallest, LevelUltra
+// and their SIMD levels. Each keeps the entries that compress its held-out samples best: by default those that its training
+// samples use at least 1, 2 or 4 times, or none, whichever is smallest. LevelFastest and LevelBalanced and their SIMD
+// levels take the fewest entries within 0.5% of that, as each entry costs them time.
+func DictBuildPhrases(max int) DictBuildOption {
+	return func(o *dictBuildOpts) error {
+		if max < 0 || max > dictMaxEntries {
+			return fmt.Errorf("minlz: %d phrases out of range: must be 0-%d", max, dictMaxEntries)
+		}
+		o.phrases = max
+		return nil
+	}
+}
+
+// DictBuildPhraseMinShare leaves out the entries of phrase books that the held-out samples use less than share
+// of all their entry uses: 0.001 leaves out those below 0.1%. Shares below 0.000001 can't be set.
+// The default, 0, leaves out none. Smaller phrase books suit dictionaries that streams include.
+func DictBuildPhraseMinShare(share float64) DictBuildOption {
+	return func(o *dictBuildOpts) error {
+		ppm := math.Round(share * 1e6)
+		if !(share >= 0 && share <= 1) || share > 0 && ppm < 1 {
+			return fmt.Errorf("minlz: phrase share %v out of range: must be 0, or 0.000001-1", share)
+		}
+		o.phraseShare = int(ppm)
+		return nil
+	}
+}
+
+// DictBuildPhraseMaxSize keeps the entries of phrase books that the training samples use most for their size,
+// that fit in n bytes of the dictionary. The default, 0, sets no limit.
+func DictBuildPhraseMaxSize(n int) DictBuildOption {
+	return func(o *dictBuildOpts) error {
+		if n < 0 {
+			return fmt.Errorf("minlz: phrase book size %d out of range: must be at least 0", n)
+		}
+		o.phraseSize = n
+		return nil
+	}
+}
+
+// DictBuildTables sets the most dictionary tables of each stream of SIMD blocks (SPEC_DICT.md 1.3), up to 4,
+// which is the default, and the literals take at most 3. 0 builds none. Blocks take a table of the dictionary
+// instead of coding their own, which helps small blocks most. Tables are built for the SIMD levels except
+// LevelUltraSIMD, as many for each stream as make the held-out samples smallest, or none.
+func DictBuildTables(max int) DictBuildOption {
+	return func(o *dictBuildOpts) error {
+		if max < 0 || max > 4 {
+			return fmt.Errorf("minlz: %d tables out of range: must be 0-4", max)
+		}
+		o.tables = max
+		return nil
+	}
+}
+
+// DictBuildEffort sets the effort on phrase books: 1, 2 or 3. More takes longer, uses up to 4, 16 or 64 MiB
+// of the training samples, and may compress better. The default is 2.
+func DictBuildEffort(n int) DictBuildOption {
+	return func(o *dictBuildOpts) error {
+		if n < 1 || n > len(phraseEfforts) {
+			return fmt.Errorf("minlz: effort %d out of range: must be 1-%d", n, len(phraseEfforts))
+		}
+		o.effort = n
+		return nil
+	}
+}
+
+// DictBuildMemory sets the most bytes of samples that a build holds in memory, spread evenly over the input:
+// BuildStreamDicts reads that much of the stream, and BuildDicts uses that much of the samples. The default is 256 MiB.
+// A build needs about that much memory, plus about 300 MB.
+func DictBuildMemory(n int64) DictBuildOption {
+	return func(o *dictBuildOpts) error {
+		if n < 1 {
+			return fmt.Errorf("minlz: memory %d out of range: must be at least 1", n)
+		}
+		o.memory = n
+		return nil
+	}
+}
+
+// DictBuildConcurrency sets how many encodes a build runs at once, at least 1. The default is GOMAXPROCS.
+// Any concurrency builds the same dictionaries.
+func DictBuildConcurrency(n int) DictBuildOption {
+	return func(o *dictBuildOpts) error {
+		if n < 1 {
+			return fmt.Errorf("minlz: concurrency %d out of range: must be at least 1", n)
+		}
+		o.workers = n
+		return nil
+	}
+}
+
+// BuildDicts builds a dictionary for each level of levels from samples of the data that the dictionaries will compress,
+// such as records or files that are compressed one by one. Each level gets the dictionary that compresses its blocks best,
+// so levels can get different ones. A dictionary holds content that blocks copy from as if it came just before them,
+// a phrase book of strings that blocks copy by number, and for SIMD blocks tables that code their streams (SPEC_DICT.md).
+//
+// The last quarter of the samples, rounded up, is held out: the dictionaries are built from the others, and tested
+// on those. So samples should be like the blocks that the dictionaries will compress, in an order that holds out
+// a fair part. At least 2 are needed, of at most MaxBlockSize minus the content size each.
+//
+// The same samples and options give the same dictionaries, whatever the concurrency.
+func BuildDicts(samples [][]byte, levels []int, opts ...DictBuildOption) ([]DictBuild, error) {
+	o, err := newDictBuildOpts(levels, opts)
+	if err != nil {
+		return nil, err
+	}
+	for i, s := range samples {
+		if len(s) > MaxBlockSize-o.content {
+			return nil, fmt.Errorf("minlz: sample %d holds %d bytes, more than the %d that a block after the content can", i, len(s), MaxBlockSize-o.content)
+		}
+	}
+	return o.build(dictSpread(samples, o.memory), false)
+}
+
+// BuildStreamDicts builds a dictionary for each level of levels for the stream of size bytes in r, as BuildDicts does
+// for samples. The dictionaries are fitted to the blocks that a Writer with WriterBlockSize(blockSize) and the dictionary
+// writes: blocks of blockSize minus the content size.
+//
+// The samples are the first MiB of blocks spread evenly over the stream, where dictionaries help most,
+// and a quarter of them, spread evenly too, is held out. The stream needs at least 2 blocks, and 4 or more
+// for a reliable result.
+func BuildStreamDicts(r io.ReaderAt, size int64, blockSize int, levels []int, opts ...DictBuildOption) ([]DictBuild, error) {
+	o, err := newDictBuildOpts(levels, opts)
+	if err != nil {
+		return nil, err
+	}
+	if blockSize <= o.content || blockSize > MaxBlockSize {
+		return nil, fmt.Errorf("minlz: block size %d out of range: must be more than the content size %d, and at most %d", blockSize, o.content, MaxBlockSize)
+	}
+	block := int64(blockSize - o.content)
+	if size <= block {
+		return nil, fmt.Errorf("minlz: stream of %d bytes too small for 2 blocks of %d bytes", size, block)
+	}
+	samples, err := dictStreamSamples(r, size, block, o.memory)
+	if err != nil {
+		return nil, err
+	}
+	return o.build(samples, true)
+}
+
+// newDictBuildOpts returns the options of a build for levels.
+func newDictBuildOpts(levels []int, opts []DictBuildOption) (*dictBuildOpts, error) {
+	o := &dictBuildOpts{content: dictBuildContent, phrases: dictMaxEntries, tables: 4, effort: 2,
+		memory: dictBuildMemory, workers: runtime.GOMAXPROCS(0)}
+	for _, opt := range opts {
+		if err := opt(o); err != nil {
+			return nil, err
+		}
+	}
+	if len(levels) == 0 {
+		return nil, errors.New("minlz: no levels to build dictionaries for")
+	}
+	for i, l := range levels {
+		switch l {
+		case LevelSuperFast, LevelFastest, LevelBalanced, LevelSmallest, LevelUltra,
+			LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD,
+			LevelSuperFastSIMD | LevelSIMDDelta, LevelFastestSIMD | LevelSIMDDelta, LevelBalancedSIMD | LevelSIMDDelta:
+		default:
+			return nil, ErrInvalidLevel
+		}
+		if slices.Contains(levels[:i], l) {
+			return nil, fmt.Errorf("minlz: level %d given twice", l)
+		}
+	}
+	o.levels = slices.Clone(levels)
+	return o, nil
+}
+
+// build builds the dictionaries of samples, whose last quarter is held out. stream counts a string once per sample.
+func (o *dictBuildOpts) build(samples [][]byte, stream bool) ([]DictBuild, error) {
+	if len(samples) < 2 {
+		return nil, fmt.Errorf("minlz: %d samples, but at least 2 are needed", len(samples))
+	}
+	contents, err := o.contents(samples, stream)
+	if err != nil {
+		return nil, err
+	}
+	test := samples[len(samples)*3/4:]
+	pb := newPhraseBuilder(samples[:len(samples)-len(test)], test, o)
+	builds := make([]DictBuild, len(o.levels))
+	sampleBytes, heldBytes := dictBytes(samples), dictBytes(test)
+	for l, level := range o.levels {
+		r := &builds[l]
+		r.Level, r.Samples, r.HeldOut, r.SampleBytes, r.HeldOutBytes = level, len(samples), len(test), sampleBytes, heldBytes
+		d, err := pb.build(contents[l], level, r)
+		if err != nil {
+			return nil, err
+		}
+		tables := o.tables > 0 && isSIMDLevel(level) && level != LevelUltraSIMD
+		if tables {
+			// The tables come last, as they fit the blocks that the content and the phrase book leave.
+			section, st, err := buildDictTables(d, pb.train, test, dictTablesOpts{level: level, max: o.tables, workers: o.workers})
+			if err != nil {
+				return nil, err
+			}
+			r.Phrases = st.held[0]
+			if section != nil {
+				if d, err = d.withTables(section); err != nil {
+					return nil, err
+				}
+				r.StoredTables = len(binary.AppendUvarint(nil, uint64(len(section)))) + len(section)
+			}
+		}
+		if r.Size, err = pb.check(d, level); err != nil {
+			return nil, err
+		}
+		if !tables {
+			r.Phrases = r.Size
+		}
+		r.Dict = d
+	}
+	return builds, nil
+}
+
+// contents returns the content of each level, selected from samples by cover.Optimize, which holds out their last quarter.
+func (o *dictBuildOpts) contents(samples [][]byte, stream bool) ([][]byte, error) {
+	contents, _, err := cover.Optimize(samples, o.content, cover.OptimizeParams{PerSample: stream, Levels: len(o.levels), Workers: o.workers},
+		func(content []byte, test [][]byte, l int) (n int64) {
+			// The content, the samples and the levels are within the limits of NewDict and Encode.
+			d, _ := NewDict(content, -1)
+			var b []byte
+			for _, s := range test {
+				b, _ = d.Encode(b, s, o.levels[l])
+				n += int64(len(b))
+			}
+			return n
+		})
+	return contents, err
+}
+
+// dictBytes returns the size of samples.
+func dictBytes(samples [][]byte) (n int64) {
+	for _, s := range samples {
+		n += int64(len(s))
+	}
+	return n
+}
+
+// dictSpread returns the samples spread evenly over ss that hold at most budget bytes, or ss if it holds no more.
+func dictSpread(ss [][]byte, budget int64) [][]byte {
+	total := dictBytes(ss)
+	if total <= budget {
+		return ss
+	}
+	var out [][]byte
+	var seen, taken int64
+	for _, s := range ss {
+		seen += int64(len(s))
+		if dictTake(seen, taken+int64(len(s)), budget, total) {
+			out = append(out, s)
+			taken += int64(len(s))
+		}
+	}
+	return out
+}
+
+// dictTake reports whether a sample is taken that brings the bytes taken to taken, after seen bytes of the total:
+// while the bytes taken stay within the budget's share of the bytes seen, which spreads the samples evenly.
+// Integers keep the samples, and so the dictionaries, the same everywhere.
+func dictTake(seen, taken, budget, total int64) bool {
+	hi, lo := bits.Mul64(uint64(seen), uint64(budget))
+	share, _ := bits.Div64(hi, lo, uint64(total))
+	return uint64(taken) <= share
+}
+
+// dictPiece is a sample of a stream: n bytes from off.
+type dictPiece struct {
+	off, n int64
+}
+
+// dictStreamSamples reads the samples of the stream of size bytes in r with blocks of block bytes: the first
+// dictBlockStart bytes of blocks spread evenly over it, at most budget bytes, with a quarter held out at the end.
+// They are read into one buffer, in order, so cover.Optimize uses the training samples, which come first, without a copy.
+func dictStreamSamples(r io.ReaderAt, size, block, budget int64) ([][]byte, error) {
+	pieces := dictHoldOut(dictPieces(size, block, min(dictBlockStart, block), budget))
+	var total int64
+	for _, p := range pieces {
+		total += p.n
+	}
+	if total > math.MaxInt {
+		return nil, errors.New("minlz: samples too large for this platform")
+	}
+	buf := make([]byte, total)
+	samples := make([][]byte, len(pieces))
+	for i, p := range pieces {
+		samples[i], buf = buf[:p.n], buf[p.n:]
+		if n, err := r.ReadAt(samples[i], p.off); n < len(samples[i]) {
+			if err == io.EOF {
+				err = io.ErrUnexpectedEOF
+			}
+			return nil, err
+		}
+	}
+	return samples, nil
+}
+
+// dictPieces returns the samples of a stream of size bytes: the first n bytes of each block of step bytes, n <= step.
+// If they hold more than budget bytes, pieces spread evenly over the stream are taken.
+func dictPieces(size, step, n, budget int64) []dictPiece {
+	total := size/step*n + min(n, size%step)
+	var pieces []dictPiece
+	var seen, taken int64
+	for off := int64(0); off < size; off += step {
+		l := min(n, size-off)
+		seen += l
+		if dictTake(seen, taken+l, budget, total) {
+			pieces = append(pieces, dictPiece{off, l})
+			taken += l
+		}
+	}
+	return pieces
+}
+
+// dictHoldOut moves an evenly spread quarter of the samples, rounded up, to the end, where builds hold them out.
+// They are the samples at the centres of equal spans, which keeps the last, often short, block of a stream for training.
+func dictHoldOut[T any](samples []T) []T {
+	n := len(samples)
+	t := n - n*3/4
+	held := make([]bool, n)
+	for j := range t {
+		held[(2*j+1)*n/(2*t)] = true
+	}
+	var train, test []T
+	for i, s := range samples {
+		if held[i] {
+			test = append(test, s)
+		} else {
+			train = append(train, s)
+		}
+	}
+	return append(train, test...)
+}
+
+// dictSink gets what the Go encoders do with a block, for the builder. Encoders without one check for one once
+// for each entry, copy or stream that they emit, and do nothing more. Encoders with one take Go where they have
+// assembly, which doesn't report. It holds what they did with one block: callers reset it before each.
 type dictSink struct {
 	// ents gets the number of each entry of the phrase book that the block copies, in block order.
 	ents []uint16
@@ -58,4 +469,14 @@ func (d *Dict) encodeSink(dst, src []byte, level int, s *dictSink) ([]byte, erro
 // dictStored reports whether the block b, of Encode or Dict.Encode, is stored, so it has no operations.
 func dictStored(b []byte) bool {
 	return len(b) < 2 || b[1] == 0
+}
+
+// check encodes the held-out samples at level with d, checks that they decode, and returns their size.
+func (b *phraseBuilder) check(d *Dict, level int) (int64, error) {
+	return b.encode(b.test, level, d, func(_, i int, blk []byte) error {
+		if out, err := d.Decode(nil, blk); err != nil || !bytes.Equal(out, b.test[i]) {
+			return fmt.Errorf("minlz: held-out sample %d doesn't decode with its dictionary: %v", i, err)
+		}
+		return nil
+	})
 }

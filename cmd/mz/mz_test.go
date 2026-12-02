@@ -755,43 +755,61 @@ func TestDictSamples(t *testing.T) {
 		binary.LittleEndian.PutUint32(file[i:], uint32(i))
 	}
 	dir := t.TempDir()
-	testWriteFiles(t, dir, map[string][]byte{"f": file})
-	// The first 400 bytes of blocks of 1000, the last of 300, spread evenly within a budget of 2000 bytes.
+	testWriteFiles(t, dir, map[string][]byte{"f": file, "g": file[:3000]})
+	// Pieces of 1000 bytes of both files, the last of f of 300, spread evenly within a budget of 4000 bytes.
 	// They are read in the order of the pieces, after one another in one buffer.
-	files := []string{filepath.Join(dir, "f")}
-	pieces := dictPieces(files, 1000, 400, 2000, 0)
-	samples := readSamples(files, holdOut(pieces))
-	want := []int{2000, 6000, 10000, 4000, 8000}
+	files := []string{filepath.Join(dir, "f"), filepath.Join(dir, "g")}
+	samples := readSamples(files, dictPieces(files, 1000, 4000, 0))
+	want := []int{3000, 6000, 9000, 2000}
 	if len(samples) != len(want) {
 		t.Fatalf("%d samples, want %d", len(samples), len(want))
 	}
 	for i, s := range samples {
-		if off := want[i]; !bytes.Equal(s, file[off:min(off+400, len(file))]) {
+		if off := want[i]; !bytes.Equal(s, file[off:off+1000]) {
 			t.Errorf("sample %d starts at %d with %d bytes, want %d", i, binary.LittleEndian.Uint32(s), len(s), off)
 		}
 		if i > 0 && &samples[i-1][:len(samples[i-1])+1][len(samples[i-1])] != &s[0] {
 			t.Errorf("sample %d doesn't follow sample %d in memory", i, i-1)
 		}
 	}
+	// Whole files are samples, spread evenly too.
+	if samples := readSamples(files, dictPieces(files, 0, 3000, 1<<20)); len(samples) != 1 || !bytes.Equal(samples[0], file[:3000]) {
+		t.Errorf("%d whole files", len(samples))
+	}
+}
 
-	// A quarter of the samples, rounded up, is held out: the samples at the centres of equal spans.
-	for _, tc := range []struct {
-		n    int
-		held []int
-	}{{2, []int{1}}, {3, []int{1}}, {4, []int{2}}, {5, []int{1, 3}}, {8, []int{2, 6}}, {12, []int{2, 6, 10}}} {
-		var in [][]byte
-		for i := range tc.n {
-			in = append(in, []byte{byte(i)})
+func TestDictBuildTables(t *testing.T) {
+	dir := t.TempDir()
+	testWriteFiles(t, dir, map[string][]byte{"x.json": testDictRecords(0, 20000)})
+	build := func(args ...string) ([]byte, int) {
+		t.Helper()
+		out := mzOK(t, dir, slices.Concat([]string{"dict", "build", "-bs", "20K", "-size", "4K", "-cpu", "4", "-o", "x.mzd"}, args, []string{"x.json"})...)
+		b, err := os.ReadFile(filepath.Join(dir, "x.mzd"))
+		if err != nil {
+			t.Fatal(err)
 		}
-		var got []int
-		for _, s := range holdOut(in) {
-			got = append(got, int(s[0]))
+		d, err := minlz.ParseDict(b)
+		if err != nil {
+			t.Fatal(err)
 		}
-		train := slices.DeleteFunc(slices.Clone(got), func(i int) bool { return slices.Contains(tc.held, i) })
-		if !slices.Equal(got, append(train, tc.held...)) || len(train) != tc.n*3/4 || !slices.IsSorted(train) {
-			t.Errorf("%d samples: order %v, want %v held out", tc.n, got, tc.held)
+		n := 0
+		for _, k := range d.Info().Tables {
+			n += k
+		}
+		return out, n
+	}
+	// SIMD blocks of 16 KiB take tables of the dictionary.
+	out, n := build("-level", "1")
+	if want := fmt.Sprintf("  tables:    %d tables take ", n); n < 2 || !bytes.Contains(out, []byte(want)) {
+		t.Errorf("%d tables, want %q in:\n%s", n, want, out)
+	}
+	// None without -tables, and none at the classic levels, where the output says nothing of them.
+	for _, args := range [][]string{{"-level", "1", "-tables", "0"}, {"-level", "1", "-classic"}} {
+		if out, n := build(args...); n != 0 || bytes.Contains(out, []byte("tables:")) {
+			t.Errorf("%v: %d tables in:\n%s", args, n, out)
 		}
 	}
+	mzFail(t, dir, "-tables out of range", "dict", "build", "-tables", "5", "x.json")
 }
 
 func TestDictInfo(t *testing.T) {
