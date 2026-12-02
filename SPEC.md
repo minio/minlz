@@ -445,6 +445,7 @@ The block type (see 1.1 Block Size) must be 0, or 3 or 5 in a stream with a dict
 
 A CRC32C (see section 3) checksum of the *compressed* 
 data is stored at the beginning of the block.
+It covers the block after its size (1.1), not the size.
 
 Chunks with 0 decompressed bytes are not allowed,
 as well as blocks with decompressed size less than compressed size.
