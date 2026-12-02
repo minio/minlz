@@ -21,10 +21,13 @@ import (
 	"fmt"
 	"math/rand"
 	"os"
+	"runtime/debug"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/minio/minlz/internal/pivco"
+	"github.com/minio/minlz/internal/race"
 	"github.com/zeebo/xxh3"
 )
 
@@ -992,7 +995,10 @@ func TestDictEncodeSIMD(t *testing.T) {
 			if rep >= len(content) {
 				continue
 			}
-			d, _ := testSIMDDict(t, content, rep, nil, nil)
+			d, err := NewDict(content, rep)
+			if err != nil {
+				t.Fatal(err)
+			}
 			for _, level := range simdLevels {
 				for _, src := range inputs {
 					name := fmt.Sprintf("content %d, repeat %d, level %d, %d bytes", len(content), rep, level, len(src))
@@ -1084,4 +1090,76 @@ func TestDictEncodeSIMDTables(t *testing.T) {
 			t.Errorf("level %d: %d bytes, %d without tables", level, size, plain)
 		}
 	}
+}
+
+func TestDictDecodeAllocs(t *testing.T) { simdTiers(t, testDictDecodeAllocs) }
+
+func testDictDecodeAllocs(t *testing.T) {
+	if race.Enabled {
+		t.Skip("sync.Pool drops items with -race")
+	}
+	defer debug.SetGCPercent(debug.SetGCPercent(-1))
+	rng := rand.New(rand.NewSource(6))
+	b := newSIMDTestBuilder(t)
+	content := testDictContent(rng, 5000)
+	entries := testDictEntries(rng, 100)
+	d, td := testSIMDDict(t, content, 100, testFullTables(), entries)
+	for _, typ := range []int{simdDictBlockType, simdPhraseBlockType} {
+		ops, lits := simdTestOps(rng, 5000, "abcdef", 288, 30000)
+		for i := range ops {
+			if typ == simdPhraseBlockType && i%3 == 1 {
+				ops[i].ent = 1 + i%len(entries)
+			}
+		}
+		testDictFixOps(ops, len(content), td.rep, entries)
+		tb := simdTestBlock{ops: ops, lits: lits, modes: []int{4, simdCodeLens, simdCurrent, 6}, litModes: []int{5, simdDeltaLens}, chunk: 2000, limit: 1,
+			delta: 2, litBlock: 3000, dict: td, typ: typ}
+		e, want := simdTestPad(b, &tb)
+		block := e.bytes()
+		dst := make([]byte, len(content)+len(want))
+		if _, err := d.Decode(dst, block); err != nil {
+			t.Fatal(err)
+		}
+		if n := testing.AllocsPerRun(20, func() { d.Decode(dst, block) }); n != 0 {
+			t.Errorf("type %d: %v allocations", typ, n)
+		}
+	}
+}
+
+// TestDictConcurrent encodes and decodes with one dictionary on several goroutines: the race detector
+// finds any write to the tables they share.
+func TestDictConcurrent(t *testing.T) {
+	text, err := os.ReadFile("testdata/Mark.Twain-Tom.Sawyer.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rng := rand.New(rand.NewSource(7))
+	d, td := testSIMDDict(t, text[:3000], 5, testFullTables(), testDictEntries(rng, 20))
+	ops, lits := simdTestOps(rng, 500, "abcdef", 288, 3000)
+	for i := range ops {
+		ops[i].ent = i % 3 * (1 + i%20)
+	}
+	testDictFixOps(ops, len(td.content), td.rep, td.entries)
+	e, want := simdTestPad(newSIMDTestBuilder(t), &simdTestBlock{ops: ops, lits: lits, modes: []int{4, 5, 6, 7}, litModes: []int{5, 6, 7}, dict: td, typ: simdPhraseBlockType})
+	entries := e.bytes()
+	var wg sync.WaitGroup
+	for g := range 4 {
+		wg.Go(func() {
+			for i, level := range []int{LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD} {
+				src := text[3000+g*2000+i*100:][:1500]
+				block, err := d.encodeSIMD(nil, src, level)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				if got, err := d.Decode(nil, block); err != nil || !bytes.Equal(got, src) {
+					t.Error("level", level, err)
+				}
+				if got, err := d.Decode(nil, entries); err != nil || !bytes.Equal(got, want) {
+					t.Error("entries:", err)
+				}
+			}
+		})
+	}
+	wg.Wait()
 }
