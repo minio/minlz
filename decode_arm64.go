@@ -40,6 +40,21 @@ func minLZDecode(dst, src []byte) int {
 	return decodeBlockAsm(dst, src)
 }
 
+// minLZDecodeDict is minLZDecodeDictGo in assembly.
+func minLZDecodeDict(dst, src []byte, d0, offset int, cont []byte, ph *dictPhrases) int {
+	race.ReadSlice(src)
+	race.WriteSlice(dst)
+	switch {
+	case cont == nil && ph == nil:
+		return decodeBlockDictAsm(dst, src, d0, offset)
+	case cont == nil:
+		return decodeBlockDictBookAsm(dst, src, d0, offset, &ph.buf[0], ph.dir)
+	case ph == nil:
+		return decodeBlockRelocAsm(dst, src, cont, offset)
+	}
+	return decodeBlockRelocBookAsm(dst, src, cont, offset, &ph.buf[0], ph.dir)
+}
+
 // simdOffTabNEON is simdOffTab laid out for simdExecNEON: the mask of the raw bits in the
 // low 32 bits, the number of raw bits in bits 32-39 and the base offset in the top 24 bits.
 // Symbol 0 decodes to offset 0 with no raw bits: the batched loops give it to repeats,

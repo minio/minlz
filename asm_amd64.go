@@ -258,6 +258,38 @@ func matchLen(a []byte, b []byte) int
 //go:noescape
 func decodeBlockAsm(dst []byte, src []byte) int
 
+// decodeBlockDictAsm decodes src, a MinLZ block of type 3 after its header, to dst[d0:],
+// after the content of the dictionary in dst[:d0].
+// The repeat offset starts at offset.
+//
+//go:noescape
+func decodeBlockDictAsm(dst []byte, src []byte, d0 int, offset int) int
+
+// decodeBlockDictBookAsm decodes src, a MinLZ block of type 5 after its header, to dst[d0:],
+// after the content of the dictionary in dst[:d0].
+// The repeat offset starts at offset.
+// Entry e of the phrase book is the dir[e]>>24 bytes at book[dir[e]&(1<<24-1)],
+// which need 64 readable bytes after them.
+//
+//go:noescape
+func decodeBlockDictBookAsm(dst []byte, src []byte, d0 int, offset int, book *byte, dir *[65536]uint32) int
+
+// decodeBlockRelocAsm decodes src, a MinLZ block of type 3 after its header, to dst,
+// with the content of the dictionary in cont, which needs 64 readable bytes after it.
+// The repeat offset starts at offset.
+//
+//go:noescape
+func decodeBlockRelocAsm(dst []byte, src []byte, cont []byte, offset int) int
+
+// decodeBlockRelocBookAsm decodes src, a MinLZ block of type 5 after its header, to dst,
+// with the content of the dictionary in cont, which needs 64 readable bytes after it.
+// The repeat offset starts at offset.
+// Entry e of the phrase book is the dir[e]>>24 bytes at book[dir[e]&(1<<24-1)],
+// which need 64 readable bytes after them.
+//
+//go:noescape
+func decodeBlockRelocBookAsm(dst []byte, src []byte, cont []byte, offset int, book *byte, dir *[65536]uint32) int
+
 // simdExecAVX2 runs the first n operations of a chunk. st holds the output position,
 // the literal position, the repeat offset and an error flag.
 //

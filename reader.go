@@ -1411,7 +1411,7 @@ func decodeMinLZBlock(dst []byte, cl int, block []byte, typ int, d *Dict) bool {
 	if typ == minLZPhraseBlockType {
 		ph = d.phrases
 	}
-	return minLZDecodeDictGo(dst, block, cl, d.repeat, nil, ph) == 0
+	return minLZDecodeDict(dst, block, cl, d.repeat, nil, ph) == 0
 }
 
 // minLZChunkLen returns the decoded size and the header length of the block of a MinLZ chunk (0x02, 0x03)

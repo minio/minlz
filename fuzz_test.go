@@ -671,17 +671,23 @@ func FuzzParseDict(f *testing.F) {
 	})
 }
 
+// FuzzDecodeMinLZDict decodes blocks with the dictionary dicts[which], whose contents differ in size. The assembly and
+// the Go decoders must decode alike with the content in front of the output and in place, with their buffers against
+// guard pages, and as the reference decoder.
 func FuzzDecodeMinLZDict(f *testing.F) {
 	content := bytes.Repeat([]byte("Dictionary content with some words: alpha beta gamma delta. "), 20)
-	book := testSection(encodeUncompressed(nil, testPhraseBook("alpha", "", "gamma delta", string(bytes.Repeat([]byte{'z'}, dictMaxEntry)))))
-	d, err := ParseDict(testDictBytes(dictFlagRepeat|dictFlagPhrases, []byte{7}, book, encodeUncompressed(nil, content)))
-	if err != nil {
-		f.Fatal(err)
+	entries := []string{"alpha", "", "gamma delta", string(bytes.Repeat([]byte{'z'}, dictMaxEntry))}
+	var dicts []*Dict
+	var rds []*reference.Dict
+	for _, c := range [][]byte{content, nil, content[:1], content[:16], testDictRecords(1, 70000)} {
+		dicts = append(dicts, testPhraseDict(f, c, min(len(c)-1, 7), entries))
+		rds = append(rds, testRefDict(f, dicts[len(dicts)-1]))
 	}
+	d := dicts[0]
 	for _, src := range [][]byte{[]byte("alpha beta zeta and words"), bytes.Repeat([]byte("with some words: gamma alpha. "), 100)} {
 		b := testEncodeDict(d, src)
-		f.Add(b)
-		f.Add(testSetBlockType(b, minLZPhraseBlockType))
+		f.Add(b, uint8(0))
+		f.Add(testSetBlockType(b, minLZPhraseBlockType), uint8(0))
 	}
 	b := newTestDictBlock(d)
 	b.lits("abc")
@@ -690,15 +696,22 @@ func FuzzDecodeMinLZDict(f *testing.F) {
 	}
 	b.copy(70, 200)
 	b.repeat(3)
-	f.Add(b.block(minLZPhraseBlockType))
-
-	rd, err := reference.ParseDict(d.Bytes())
-	if err != nil {
-		f.Fatal(err)
+	f.Add(b.block(minLZPhraseBlockType), uint8(0))
+	// Operations of every kind, with each content.
+	rng := rand.New(rand.NewSource(1))
+	for i, d := range dicts {
+		for range 4 {
+			b := newTestDictBlock(d)
+			b.randOps(rng, 20)
+			f.Add(b.block(minLZPhraseBlockType), uint8(i))
+		}
 	}
-	cl := len(content)
+
 	srcG, dstG := fuzzGuard(f, MaxEncodedLen(MaxBlockSize)), fuzzGuard(f, MaxBlockSize)
-	f.Fuzz(func(t *testing.T, data []byte) {
+	g := testDictGuards{src: srcG, dst: dstG, cont: fuzzGuard(f, MaxDictContentSize+dictPad), book: fuzzGuard(f, len(d.phrases.buf)+dictPad)}
+	f.Fuzz(func(t *testing.T, data []byte, which uint8) {
+		d, rd := dicts[int(which)%len(dicts)], rds[int(which)%len(dicts)]
+		cl := len(d.content)
 		typ, size, _, err := d.blockHeader(data)
 		if err != nil || typ == 0 || len(data) > MaxEncodedLen(MaxBlockSize) {
 			return
@@ -720,6 +733,9 @@ func FuzzDecodeMinLZDict(f *testing.F) {
 		if (refErr == nil) != (wantErr == nil) || !bytes.Equal(ref, want) {
 			t.Fatalf("got %v, reference %v", wantErr, refErr)
 		}
+		g := g
+		g.before = len(data)&1 == 1
+		testDictMinLZ(t, d, data, ref, &g)
 	})
 }
 

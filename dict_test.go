@@ -33,6 +33,7 @@ import (
 	"testing"
 
 	"github.com/minio/minlz/internal/cover"
+	"github.com/minio/minlz/internal/guard"
 	"github.com/minio/minlz/internal/pivco"
 	"github.com/minio/minlz/internal/race"
 	"github.com/minio/minlz/internal/reference"
@@ -274,9 +275,59 @@ func (t *testDictBlock) copy(offset, length int) {
 	t.copyAt(offset, length)
 }
 
+// repeat adds a repeat, which is valid in blocks of type 3 and 5.
 func (t *testDictBlock) repeat(length int) {
-	t.emit(func(dst []byte) int { return emitRepeat(dst, length) })
+	t.emit(func(dst []byte) int { return emitRepeatT5(dst, length) })
 	t.copyAt(t.rep, length)
+}
+
+// copyLits adds a copy with the literals lits fused to it: 1-4 for offsets up to maxCopy2Offset, else 1-3.
+func (t *testDictBlock) copyLits(lits string, offset, length int) {
+	t.emit(func(dst []byte) int {
+		if offset > maxCopy2Offset {
+			return emitCopyLits3(dst, []byte(lits), offset, length)
+		}
+		return emitCopyLits2T5(dst, []byte(lits), offset, length)
+	})
+	t.out = append(t.out, lits...)
+	t.copyAt(offset, length)
+}
+
+// randOps adds n operations chosen by rng, of every kind the decoders tell apart: literals, copies in the block,
+// into the content, from its first byte and from the content into the block, plain and with fused literals,
+// overlapping or not, repeats and, with a phrase book, entries of every form, also of numbers from the count up.
+func (t *testDictBlock) randOps(rng *rand.Rand, n int) {
+	cl := len(t.d.content)
+	lits := func(n int) string { return string(testDictContent(rng, n)) }
+	for range n {
+		pos := len(t.out)
+		l := 4 + rng.Intn([]int{13, 61, 300}[rng.Intn(3)])
+		switch k := rng.Intn(10); {
+		case k < 2 || pos == 0:
+			t.lits(lits(1 + rng.Intn([]int{4, 40, 100}[rng.Intn(3)])))
+		case k < 6:
+			// The first byte of the content, anywhere, close, or up to 81 bytes before the block.
+			off := []int{pos, 1 + rng.Intn(pos), 1 + rng.Intn(min(pos, 64)), min(pos-cl+1+rng.Intn(min(cl, 80)+1), pos)}[rng.Intn(4)]
+			if lits := lits(1 + rng.Intn(3)); off >= minCopy2Offset && rng.Intn(2) == 0 {
+				t.copyLits(lits, off, l)
+			} else {
+				t.copy(off, l)
+			}
+		case k < 8:
+			t.repeat(1 + rng.Intn([]int{25, 300}[rng.Intn(2)]))
+		case t.d.phrases == nil:
+			t.lits(lits(1))
+		default:
+			v := 25 + rng.Intn(4)
+			e := []int{rng.Intn(t.d.phrases.count + 1), rng.Int(), 63, 255, 1<<14 - 1, 65535}[rng.Intn(6)]
+			e %= []int{64, 256, 1 << 14, 1 << 16}[v-25]
+			var l string
+			if v&1 == 1 {
+				l = lits(1 + rng.Intn(4))
+			}
+			t.entry(v, e, l)
+		}
+	}
 }
 
 // entry adds an entry operation with length value v (25-28) and the literals before it, for v 25 and 27.
@@ -375,6 +426,7 @@ func TestDictDecodeMinLZ(t *testing.T) {
 				if got, err := d.Decode(nil, blk); err != nil || !bytes.Equal(got, src) {
 					t.Fatalf("flags %d type %d, nil dst: %v", flags, typ, err)
 				}
+				testDictMinLZ(t, d, blk, src, nil)
 			}
 			// Without the dictionary the block must not decode.
 			if _, err := Decode(nil, b); err != ErrDictMissing {
@@ -403,12 +455,14 @@ func TestDictDecodeMinLZOps(t *testing.T) {
 		if err != nil || !bytes.Equal(got, want) {
 			t.Errorf("%s: got %q, %v, want %q", name, got, err, want)
 		}
+		testDictMinLZ(t, d, b.block(typ), want, nil)
 	}
 	corrupt := func(name string, d *Dict, b []byte) {
 		t.Helper()
 		if _, err := d.Decode(nil, b); err != ErrCorrupt {
 			t.Errorf("%s: got %v, want ErrCorrupt", name, err)
 		}
+		testDictMinLZ(t, d, b, nil, nil)
 	}
 
 	b := newTestDictBlock(d)
@@ -482,6 +536,119 @@ func TestDictDecodeMinLZOps(t *testing.T) {
 	corrupt("entry past the end", d, append(short, blk[1+n:]...))
 }
 
+// TestDictDecodeMinLZCross decodes copies of 1-70 and 300 bytes that start k bytes before the block, so most continue
+// into it (SPEC_DICT.md 2.1), as types 3 and 5: after 0 or 5 literals, and before nothing or 10 copies, which keep
+// them in the loops with margins. k 1 and 3 repeat short runs, k the content size copies from its first byte,
+// and k one more is before it.
+func TestDictDecodeMinLZCross(t *testing.T) {
+	content := testDictContent(rand.New(rand.NewSource(1)), 100)
+	cl := len(content)
+	lengths := []int{300}
+	for l := 1; l <= 70; l++ {
+		lengths = append(lengths, l)
+	}
+	for _, k := range []int{1, 2, 3, 4, 15, 16, 17, 63, 64, 65, cl, cl + 1} {
+		// Repeats of 1-3 bytes start at the repeat offset, k unless it is past the content.
+		d := testPhraseDict(t, content, cl-k, []string{"entry"})
+		for _, pre := range []int{0, 5} {
+			for _, post := range []int{0, 10} {
+				for _, l := range lengths {
+					b := newTestDictBlock(d)
+					if pre > 0 {
+						b.lits(string(content[:pre]))
+					}
+					valid := true
+					if l < 4 {
+						b.repeat(l)
+					} else {
+						b.copy(pre+k, l)
+						valid = k <= cl
+					}
+					for range post {
+						b.copy(50, 8)
+					}
+					if len(b.b) > len(b.out)-cl {
+						continue // Larger than its output.
+					}
+					for _, typ := range []int{minLZDictBlockType, minLZPhraseBlockType} {
+						blk, want := b.block(typ), b.out[cl:]
+						if !valid {
+							want = nil
+						}
+						testDictMinLZ(t, d, blk, want, nil)
+						testDictReference(t, d, blk, want)
+					}
+				}
+			}
+		}
+	}
+}
+
+// TestDictDecodeMinLZEntryEnd decodes entries of every value, of 0-64 bytes and past the count, after 0-4 fused
+// literals and before 0-70 literals, so they end in the last 70 bytes of the output, where the assembly decoders
+// copy them exactly. Empty entries after them end some blocks, with input left in the loops with margins.
+// A copy from the content comes first, so the blocks are not larger than their output.
+func TestDictDecodeMinLZEntryEnd(t *testing.T) {
+	rng := rand.New(rand.NewSource(1))
+	var entries []string
+	for _, n := range []int{0, 1, 2, 3, 4, 5, 15, 16, 17, 63, 64} {
+		entries = append(entries, string(testDictContent(rng, n)))
+	}
+	content := testDictContent(rng, 300)
+	d := testPhraseDict(t, content, 10, entries)
+	lits := string(testDictContent(rng, 70))
+	for e := range len(entries) + 1 {
+		for v := 25; v <= 28; v++ {
+			for ll := range 5 {
+				if (v&1 == 1) != (ll > 0) {
+					continue
+				}
+				for _, post := range []int{0, 1, 3, 4, 5, 16, 19, 20, 21, 40, 63, 64, 70} {
+					for _, empty := range []int{0, 1, 7} {
+						b := newTestDictBlock(d)
+						b.copy(len(content), 100)
+						b.entry(v, e, lits[:ll])
+						if post > 0 {
+							b.lits(lits[:post])
+						}
+						for range empty {
+							b.entry(28, 65535, "")
+						}
+						blk, want := b.block(minLZPhraseBlockType), b.out[len(content):]
+						testDictMinLZ(t, d, blk, want, nil)
+						testDictReference(t, d, blk, want)
+					}
+				}
+			}
+		}
+	}
+}
+
+// TestDictDecodeMinLZRandom decodes blocks of random operations of every kind (testDictBlock.randOps), with content
+// of several sizes, as type 5 and as type 3, where entries are repeats: the reference decoder gives that output.
+func TestDictDecodeMinLZRandom(t *testing.T) {
+	rng := rand.New(rand.NewSource(1))
+	n := 300
+	if testing.Short() {
+		n = 50
+	}
+	for _, cl := range []int{0, 1, 3, 16, 100, 1000, 70000} {
+		d := testPhraseDict(t, testDictContent(rng, cl), cl/2-1, testDictEntries(rng, 300))
+		rd := testRefDict(t, d)
+		for range n {
+			b := newTestDictBlock(d)
+			b.randOps(rng, 1+rng.Intn(40))
+			testDictMinLZ(t, d, b.block(minLZPhraseBlockType), b.out[cl:], nil)
+			blk := b.block(minLZDictBlockType)
+			want, err := reference.DecodeBlockDict(rd, blk)
+			if err != nil {
+				want = nil
+			}
+			testDictMinLZ(t, d, blk, want, nil)
+		}
+	}
+}
+
 // testSetBlockType returns block b, with its indicator byte, as a block of type typ.
 func testSetBlockType(b []byte, typ int) []byte {
 	v, n := binary.Uvarint(b[1:])
@@ -538,6 +705,7 @@ func testDictCheck(t testing.TB, d *Dict, src, block []byte, level int) {
 	if got, err := reference.DecodeBlockDict(testRefDict(t, d), block); err != nil || !bytes.Equal(got, src) {
 		t.Fatalf("reference: %v", err)
 	}
+	testDictMinLZ(t, d, block, src, nil)
 }
 
 // testPhraseCheck checks block, which d encoded from src at level, as testDictCheck does. If the level takes entries
@@ -1037,6 +1205,7 @@ func TestDictReferenceMinLZ(t *testing.T) {
 			if got, err := d.Decode(nil, b); err != nil || !bytes.Equal(got, src) {
 				t.Fatalf("src %d, entries %v: %v", i, entries, err)
 			}
+			testDictMinLZ(t, d, b, src, nil)
 		}
 		b := testEncodeDict(d, src)
 		if b[1] == 0 {
@@ -1046,6 +1215,7 @@ func TestDictReferenceMinLZ(t *testing.T) {
 			if got, err := reference.DecodeBlockDict(rd, testSetBlockType(b, typ)); err != nil || !bytes.Equal(got, src) {
 				t.Fatalf("src %d, type %d: reference %v", i, typ, err)
 			}
+			testDictMinLZ(t, d, testSetBlockType(b, typ), src, nil)
 		}
 	}
 }
@@ -1305,6 +1475,7 @@ func TestDictEmitT5(t *testing.T) {
 		t.Fatalf("decode: %v, mismatch at %d", err, matchLen(got, want))
 	}
 	testDictReference(t, d, blk, want)
+	testDictMinLZ(t, d, blk, want, nil)
 }
 
 // testDictHistory checks that a block of n bytes encodes the same after other blocks as first.
@@ -1509,6 +1680,93 @@ func testDictDecode(t testing.TB, d *Dict, block, want []byte) {
 		t.Fatalf("hash %x, want %x (%v)", h, xxh3.Hash(want), err)
 	}
 	testDictReference(t, d, block, want)
+}
+
+// testDictGuards are guard buffers for testDictMinLZ. Reads past the input, the phrase book and the 64 bytes after
+// the content fault, and writes past the output, or with before, reads before the content and accesses before the output.
+type testDictGuards struct {
+	src, dst, cont, book *guard.Buffer
+	before               bool
+}
+
+// testDictMinLZ decodes block, a block of d of type 3 or 5, with minLZDecodeDict, in assembly where there is any, and
+// minLZDecodeDictGo, after a copy of the content and with the content in its own buffer. All four must output want,
+// or fail if want is nil. A block larger than its decoded size, which Dict.Decode rejects first, must only decode alike.
+// Blocks of other types are skipped. With g, the buffers are against guard pages.
+func testDictMinLZ(t testing.TB, d *Dict, block, want []byte, g *testDictGuards) {
+	t.Helper()
+	typ, size, body, err := d.blockHeader(block)
+	if err != nil || typ != minLZDictBlockType && typ != minLZPhraseBlockType {
+		return
+	}
+	var ph *dictPhrases
+	if typ == minLZPhraseBlockType {
+		ph = d.phrases
+	}
+	cl := len(d.content)
+	src, cont := body, d.content
+	if g != nil {
+		src = g.src.Slice(len(body), true)
+		copy(src, body)
+		cont = g.cont.Slice(cl+dictPad, !g.before)[:cl]
+		copy(cont, d.content)
+		if ph != nil {
+			b := g.book.Slice(len(ph.buf)+dictPad, true)
+			copy(b, ph.buf)
+			ph = &dictPhrases{buf: b[:len(ph.buf)], dir: ph.dir, count: ph.count}
+		}
+	}
+	var first []byte
+	var firstErr int
+	for i, dec := range []func(dst, src []byte, d0, offset int, cont []byte, ph *dictPhrases) int{
+		minLZDecodeDict, minLZDecodeDictGo, minLZDecodeDict, minLZDecodeDictGo,
+	} {
+		d0, c := cl, []byte(nil)
+		if i >= 2 {
+			d0, c = 0, cont
+		}
+		// Without guard pages, dst has room after it, which must stay as it is.
+		var dst []byte
+		if g != nil {
+			dst = g.dst.Slice(d0+size, !g.before)
+		} else {
+			dst = make([]byte, d0+size, d0+size+64)
+		}
+		full := dst[:cap(dst)]
+		copy(full, d.content[:d0])
+		for j := d0; j < len(full); j++ {
+			full[j] = 0xfe
+		}
+		res := dec(dst, src, d0, d.repeat, c, ph)
+		name := []string{"minLZDecodeDict", "minLZDecodeDictGo"}[i&1] + []string{" after the content", " in place"}[i/2]
+		if !bytes.Equal(dst[:d0], d.content[:d0]) || !bytes.Equal(src, body) {
+			t.Fatal(name, "changed the content or the block")
+		}
+		if !bytes.Equal(full[len(dst):], bytes.Repeat([]byte{0xfe}, len(full)-len(dst))) {
+			t.Fatal(name, "wrote past the output")
+		}
+		got := dst[d0:]
+		if res != 0 {
+			got = nil
+		}
+		switch {
+		case i == 0:
+			first, firstErr = bytes.Clone(got), res
+		case res != firstErr:
+			t.Fatalf("%s: error %d, the first %d", name, res, firstErr)
+		case !bytes.Equal(got, first):
+			t.Fatalf("%s: mismatch at %d of %d", name, matchLen(got, first), size)
+		}
+	}
+	if len(body) > size {
+		return
+	}
+	if (firstErr == 0) != (want != nil) {
+		t.Fatalf("error %d, want an error: %t", firstErr, want == nil)
+	}
+	if !bytes.Equal(first, want) {
+		t.Fatalf("mismatch at %d of %d", matchLen(first, want), size)
+	}
 }
 
 // testDictReference checks block with the reference decoder: it decodes to want, or fails if want is nil.
