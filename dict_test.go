@@ -717,15 +717,15 @@ func testDictAsmLevel(level int) bool {
 	return level >= LevelSuperFastSIMD && level <= LevelBalancedSIMD
 }
 
-// testDictCheck checks that block, which d encoded from src at level, is of type 2 at SIMD levels, of type 3
-// or 5 (with a phrase book) at the others, or doesn't use d, and decodes to src.
+// testDictCheck checks that block, which d encoded from src at level, is of type 2 or 4 (with a phrase book)
+// at SIMD levels, of type 3 or 5 (with a phrase book) at the others, or doesn't use d, and decodes to src.
 func testDictCheck(t testing.TB, d *Dict, src, block []byte, level int) {
 	t.Helper()
 	if len(block) > MaxEncodedLen(len(src)) {
 		t.Fatalf("%d bytes encoded to %d", len(src), len(block))
 	}
 	typ, _, _, err := d.blockHeader(block)
-	ok := typ == 0 || typ == simdDictBlockType
+	ok := typ == 0 || typ == simdDictBlockType || typ == simdPhraseBlockType && d.phrases != nil
 	if !isSIMDLevel(level) {
 		ok = typ == 0 || typ == minLZDictBlockType || typ == minLZPhraseBlockType && d.phrases != nil
 	}
@@ -744,11 +744,18 @@ func testDictCheck(t testing.TB, d *Dict, src, block []byte, level int) {
 
 // testPhraseCheck checks block, which d encoded from src at level, as testDictCheck does. If the level takes entries
 // of the phrase book of d, a block of type 5 must have entries, and one of type 3 none, and decode as type 5 too.
+// At SIMD levels, a block of type 4 must have entries, and one of type 2 none.
 func testPhraseCheck(t testing.TB, d *Dict, src, block []byte, level int) {
 	t.Helper()
 	testDictCheck(t, d, src, block, level)
 	typ, _, body, _ := d.blockHeader(block)
 	if typ == 0 || !d.usesPhrases(level) {
+		return
+	}
+	if isSIMDLevel(level) {
+		if n := testSIMDEntryOps(t, d, block); (n > 0) != (typ == simdPhraseBlockType) {
+			t.Fatalf("block of type %d with %d entries", typ, n)
+		}
 		return
 	}
 	if st := testT5Ops(body); (st.entries() > 0) != (typ == minLZPhraseBlockType) {
@@ -853,6 +860,15 @@ func testT5Ops(b []byte) (st testT5Stats) {
 		prev = o
 	}
 	return st
+}
+
+// testSIMDEntryOps returns the number of entry operations of block, a block of d, which the reference decoder walks.
+func testSIMDEntryOps(t testing.TB, d *Dict, block []byte) (n int) {
+	t.Helper()
+	if _, err := reference.WalkBlockDict(testRefDict(t, d), block, &reference.DictWalker{Entry: func(_, _ int) { n++ }}); err != nil {
+		t.Fatal("reference:", err)
+	}
+	return n
 }
 
 // testRefDict returns the reference form of d. It isn't cached: fuzzers make a dictionary per input.
@@ -1301,10 +1317,13 @@ func testRandBytes(rng *rand.Rand, n int) []byte {
 	return b
 }
 
+// testDictPhraseLevels are the levels that take entries of phrase books by default.
+var testDictPhraseLevels = []int{LevelFastest, LevelBalanced, LevelSmallest, LevelUltra, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD}
+
 // TestDictEncodePhrases checks blocks of dictionaries with a phrase book at every level, with every set of probes
 // at the fast levels and every table setup: they decode as testDictCheck checks, and the setups encode alike.
 func TestDictEncodePhrases(t *testing.T) {
-	defer func(s int, p [LevelBalanced + 2]uint8) { dictSetup, dictProbes = s, p }(dictSetup, dictProbes)
+	defer func(s int, p [LevelBalanced + 2]uint8, sp [2]uint8) { dictSetup, dictProbes, simdProbes = s, p, sp }(dictSetup, dictProbes, simdProbes)
 	content := testDictRecords(1, 32<<10)
 	dicts := []struct {
 		name string
@@ -1320,23 +1339,27 @@ func TestDictEncodePhrases(t *testing.T) {
 	if !testing.Short() && !race.Enabled {
 		sizes = append(sizes, 1<<20)
 	}
-	type5 := map[int]int{}
+	ents := map[int]int{}
 	for _, dc := range dicts {
 		d := dc.d
 		for _, n := range sizes {
 			src := recs[:n]
-			for _, level := range testDictLevels {
-				probes := []uint8{0}
-				if level <= LevelBalanced {
+			for _, level := range testDictAllLevels {
+				probes, l := []uint8{0}, level&^LevelSIMDDelta
+				fastSIMD := l == LevelFastestSIMD || l == LevelBalancedSIMD
+				if level <= LevelBalanced || fastSIMD {
 					probes = []uint8{probeSearch, probePost, probeMatch, probeSearch | probeMatch, probeSearch | probePost | probeMatch}
 				}
 				for _, p := range probes {
 					t.Run(fmt.Sprintf("%s/%d/level%d/probes%d", dc.name, n, level, p), func(t *testing.T) {
-						if level <= LevelBalanced {
+						switch {
+						case level <= LevelBalanced:
 							dictProbes[level+1] = p
+						case fastSIMD:
+							simdProbes[l-LevelFastestSIMD] = p
 						}
 						setups := []int{dictSetupC, dictSetupA, dictSetupF}
-						if level == LevelUltra {
+						if level == LevelUltra || level == LevelUltraSIMD {
 							setups = setups[:2]
 						}
 						var first []byte
@@ -1349,21 +1372,24 @@ func TestDictEncodePhrases(t *testing.T) {
 							testPhraseCheck(t, d, src, b, level)
 							if first == nil {
 								first = b
-								if typ, _, _, _ := d.blockHeader(b); typ == minLZPhraseBlockType {
-									type5[level]++
+								if typ, _, _, _ := d.blockHeader(b); typ >= simdPhraseBlockType {
+									ents[level]++
 								}
 							} else if !bytes.Equal(b, first) {
 								t.Errorf("setup %d differs from the first", setup)
 							}
 						}
-						// Setup B, which encodes unlike the others, in Go and assembly alike.
-						if (level == LevelFastest || level == LevelBalanced) && n <= dictBLimit {
+						// Setup B, which encodes unlike the others, at the MinLZ levels in Go and assembly alike.
+						if (level == LevelFastest || level == LevelBalanced || l == LevelBalancedSIMD) && n <= dictBLimit {
 							dictSetup = dictSetupB
 							b, err := d.Encode(nil, src, level)
 							if err != nil {
 								t.Fatal(err)
 							}
 							testPhraseCheck(t, d, src, b, level)
+							if level > LevelBalanced {
+								return
+							}
 							if g, a, ge, ae := testDictB5Blocks(d, src, level); ge != ae || !bytes.Equal(g, a) {
 								t.Errorf("setup B: %d bytes in Go, %d in assembly, entries %v %v", len(g), len(a), ge, ae)
 							}
@@ -1373,9 +1399,9 @@ func TestDictEncodePhrases(t *testing.T) {
 			}
 		}
 	}
-	for _, level := range testDictLevels {
-		if type5[level] == 0 {
-			t.Errorf("level %d wrote no blocks of type 5", level)
+	for _, level := range testDictPhraseLevels {
+		if ents[level] == 0 {
+			t.Errorf("level %d wrote no blocks with entries", level)
 		}
 	}
 }
@@ -2522,6 +2548,181 @@ func TestDictEncodeSIMDTables(t *testing.T) {
 	}
 }
 
+// TestDictEncodeSIMDPhrases encodes blocks at the SIMD levels with phrase books, in dictionaries of content of 0,
+// 64 KiB and 128 KiB, with and without a repeat position and dictionary tables. A block without entries is of type 2
+// (SPEC_DICT.md Appendix B), and a phrase book whose entries the blocks don't hold changes no block where the level
+// takes entries with the tables it has without them: always but at Fastest and Balanced for 64 KiB of content and
+// block or less, outside setup B. A block whose first chunk has no entries has the token tables of type 4 in it too.
+func TestDictEncodeSIMDPhrases(t *testing.T) {
+	recs := testDictRecords(2, MaxBlockSize)
+	content := testDictRecords(1, MaxDictContentSize)
+	entries := testDictRecordEntries()
+	// Entries that the records don't hold.
+	foreign := make([]string, len(entries))
+	for i, e := range entries {
+		foreign[i] = strings.ToUpper(e) + "\x01"
+	}
+	sizes := []int{100, 4 << 10, 64 << 10}
+	if !testing.Short() && !race.Enabled {
+		sizes = append(sizes, 1<<20)
+	}
+	for _, cl := range []int{0, 64 << 10, MaxDictContentSize} {
+		for _, rep := range []int{-1, cl / 2} {
+			for _, tabs := range []*[simdLits + 1][]testDictTab{nil, testFullTables()} {
+				if rep >= cl {
+					continue
+				}
+				d, _ := testSIMDDict(t, content[:cl], rep, tabs, entries)
+				other, _ := testSIMDDict(t, content[:cl], rep, tabs, foreign)
+				plain, _ := testSIMDDict(t, content[:cl], rep, tabs, nil)
+				sizes := sizes
+				if cl == MaxDictContentSize && rep >= 0 && tabs != nil && !testing.Short() && !race.Enabled {
+					// The largest block, of many chunks.
+					sizes = append(slices.Clone(sizes), MaxBlockSize-cl)
+				}
+				for _, level := range simdLevels {
+					for _, n := range sizes {
+						if level == LevelUltraSIMD && n > 64<<10 || race.Enabled && n > 4<<10 {
+							continue
+						}
+						name := fmt.Sprintf("content %d, repeat %d, tables %t, level %d, %d bytes:", cl, rep, tabs != nil, level, n)
+						src := recs[:n]
+						b, err := d.Encode(nil, src, level)
+						if err != nil {
+							t.Fatal(name, err)
+						}
+						testPhraseCheck(t, d, src, b, level)
+						if typ, _, _, _ := d.blockHeader(b); (level == LevelSmallestSIMD || level == LevelUltraSIMD) && n == 64<<10 && typ != simdPhraseBlockType {
+							t.Error(name, "block type", typ)
+						}
+						got, err := other.Encode(nil, src, level)
+						if err != nil {
+							t.Fatal(name, err)
+						}
+						l := level &^ LevelSIMDDelta
+						if l == LevelFastestSIMD || l == LevelBalancedSIMD {
+							if cl+n <= 64<<10 && (cl == 0 || dictSetupFor(level, n) != dictSetupB) {
+								continue
+							}
+						}
+						if want, _ := plain.Encode(nil, src, level); !bytes.Equal(got, want) {
+							t.Errorf("%s %d bytes with a phrase book of no use, %d without", name, len(got), len(want))
+						}
+					}
+				}
+			}
+		}
+	}
+	// The first chunk of operations holds no entries, the second does.
+	src := append(testDictContent(rand.New(rand.NewSource(9)), 512<<10), recs[:64<<10]...)
+	d, _ := testSIMDDict(t, content[:1000], -1, nil, entries)
+	levels := []int{LevelSmallestSIMD}
+	if !testing.Short() && !race.Enabled {
+		levels = append(levels, LevelUltraSIMD)
+	}
+	for _, level := range levels {
+		b, err := d.Encode(nil, src, level)
+		if err != nil {
+			t.Fatal(err)
+		}
+		testPhraseCheck(t, d, src, b, level)
+		ops, first := 0, -1
+		w := &reference.DictWalker{
+			Copy: func(_, _, _ int, _ bool) { ops++ },
+			Entry: func(_, _ int) {
+				if first < 0 {
+					first = ops
+				}
+				ops++
+			},
+		}
+		if _, err := reference.WalkBlockDict(testRefDict(t, d), b, w); err != nil || first < simdChunkOps {
+			t.Errorf("level %d: %v, first entry after %d operations", level, err, first)
+		}
+		var modes [simdLits + 1][8]int
+		simdTestStats(t, b, &modes, new([2]int))
+		if modes[simdTok][simdCodeLens]+modes[simdTok][simdClassLens] < 2 {
+			t.Errorf("level %d: token tables %v", level, modes[simdTok])
+		}
+	}
+}
+
+// TestDictTokenTables checks the token tables that the encoder builds for blocks with entries (SPEC_DICT.md 2.4):
+// code and class lengths of 200 tokens never give the entry flags 1 and 3 a code, also when the entries have one flag
+// or there are none, and decoders read them as built. The tables that blocks have while they have no entries,
+// of 136 tokens, expand to the tables of 200 tokens that the same tokens get.
+func TestDictTokenTables(t *testing.T) {
+	rng := rand.New(rand.NewSource(8))
+	var e simdEncoder
+	for i := range 2000 {
+		var h [256]uint64
+		switch i % 3 {
+		case 0:
+			// A single token, where codes need a second length.
+			h[rng.Intn(136)] = 1 + uint64(rng.Intn(100))
+		case 1:
+			for range 1 + rng.Intn(10) {
+				h[rng.Intn(136)] += 1 + uint64(rng.Intn(1000))
+			}
+		default:
+			for v := range 136 {
+				if rng.Intn(3) == 0 {
+					h[v] = uint64(rng.ExpFloat64() * 300)
+				}
+			}
+		}
+		// Entries with literals, without, both, or none.
+		flags := [][]int{{0}, {2}, {0, 2}, nil}[i/3%4]
+		for range len(flags) * (1 + rng.Intn(5)) {
+			h[(simdEntCode+rng.Intn(16))<<2|flags[rng.Intn(len(flags))]] += 1 + uint64(rng.Intn(200))
+		}
+		ents := flags != nil
+		if slices.Max(h[:]) == 0 {
+			h[0] = 1
+		}
+		var tabs [2][2]simdTable
+		for j, syms := range []int{136, simdEntToks} {
+			if ents && syms == 136 {
+				continue
+			}
+			tabs[j][0].setCode(&h, syms)
+			tabs[j][1].setClass(simdTok, &h, syms)
+			for k, tab := range tabs[j] {
+				name := fmt.Sprintf("histogram %d, %d tokens, %v", i, syms, []string{"code lengths", "class lengths"}[k])
+				var lens [256]uint8
+				n, ok := simdTableLens(simdTok, tab.mode, tab.b[:tab.n], syms > 136, &lens)
+				if !ok || n != tab.n || lens != tab.lens {
+					t.Fatalf("%s: decoded table %v (%d bytes), built %v", name, ok, n, tab.n)
+				}
+				var pt pivco.Table
+				if err := pt.SetLengths(&lens); err != nil {
+					t.Fatal(name, err)
+				}
+				for v, f := range h {
+					if f > 0 && lens[v] == 0 || v >= 136 && v&1 == 1 && lens[v] != 0 {
+						t.Fatalf("%s: token %d (count %d) has length %d", name, v, f, lens[v])
+					}
+				}
+			}
+			if syms > 136 && (tabs[j][1].b[13]&15 != 1 || tabs[j][1].b[14] != 1) {
+				t.Fatalf("histogram %d: entry flag code %x %x", i, tabs[j][1].b[13]>>4, tabs[j][1].b[14])
+			}
+		}
+		if ents {
+			continue
+		}
+		// Records around the two tables, as endChunk writes them, with a junk byte between.
+		e.chunkRecs = append(append(append(append(e.chunkRecs[:0], 1, 2), tabs[0][1].b[:tabs[0][1].n]...), 3), tabs[0][0].b[:tabs[0][0].n]...)
+		e.chunkRecs = append(e.chunkRecs, 4, 5)
+		e.tokTabs = append(e.tokTabs[:0], 2<<1|1, (3+tabs[0][1].n)<<1)
+		e.expandTokTabs()
+		want := slices.Concat([]byte{1, 2}, tabs[1][1].b[:tabs[1][1].n], []byte{3}, tabs[1][0].b[:tabs[1][0].n], []byte{4, 5})
+		if !bytes.Equal(e.chunkRecs, want) || len(e.tokTabs) != 0 {
+			t.Fatalf("histogram %d: expanded %x, want %x", i, e.chunkRecs, want)
+		}
+	}
+}
+
 func TestDictDecodeAllocs(t *testing.T) { simdTiers(t, testDictDecodeAllocs) }
 
 func testDictDecodeAllocs(t *testing.T) {
@@ -3014,9 +3215,10 @@ type testSIMDEntry struct {
 }
 
 // testSIMDEntries returns the entries of the SIMD block b, from its indicator byte, in the order the encoder codes them:
-// the streams of each chunk but the offset bits, then the literal blocks.
+// the streams of each chunk but the offset bits, then the literal blocks. Blocks of type 4 have larger token tables.
 func testSIMDEntries(b []byte) []testSIMDEntry {
-	_, n := binary.Uvarint(b[1:])
+	v, n := binary.Uvarint(b[1:])
+	tok4 := v>>24 == simdPhraseBlockType
 	body := b[1+n+1:]
 	var ents []testSIMDEntry
 	// section returns the data and the records of a section.
@@ -3029,6 +3231,10 @@ func testSIMDEntries(b []byte) []testSIMDEntry {
 		e, n := binary.Uvarint(recs)
 		size, mode, tab := int(e>>3), int(e&7), 0
 		switch {
+		case mode == simdCodeLens && k == simdTok && tok4:
+			tab = simdEntToks / 2
+		case mode == simdClassLens && k == simdTok && tok4:
+			tab = simdEntClassBytes
 		case mode == simdCodeLens:
 			tab = simdCodeBytes[k]
 		case mode == simdClassLens:
@@ -3059,7 +3265,7 @@ func testSIMDEntries(b []byte) []testSIMDEntry {
 }
 
 // TestDictTableSink checks that the sink of the table builder gets each stream that the SIMD encoder can code, in order,
-// with the mode and size it has in the block, and the counts of its values.
+// with the mode and size it has in the block, and the counts of its values. Blocks with entries have 200 token values.
 func TestDictTableSink(t *testing.T) {
 	text, err := os.ReadFile("testdata/Mark.Twain-Tom.Sawyer.txt")
 	if err != nil {
@@ -3068,9 +3274,10 @@ func TestDictTableSink(t *testing.T) {
 	content := testDictRecords(1, 16<<10)
 	plain, _ := testSIMDDict(t, content, -1, nil, nil)
 	tabs, _ := testSIMDDict(t, content, -1, testFullTables(), nil)
+	phrases, _ := testSIMDDict(t, content, -1, testFullTables(), testDictRecordEntries())
 	// The last needs two chunks.
 	srcs := [][]byte{text, testDictRecords(2, 64<<10), testDictRecords(3, 400<<10)}
-	for _, d := range []*Dict{plain, tabs} {
+	for _, d := range []*Dict{plain, tabs, phrases} {
 		for _, level := range simdLevels {
 			if level == LevelUltraSIMD {
 				continue
@@ -3080,15 +3287,19 @@ func TestDictTableSink(t *testing.T) {
 			if level&^LevelSIMDDelta <= LevelFastestSIMD {
 				least = simdFastBlockBits/7 + 1
 			}
-			var dicts int
+			var dicts, ents int
 			for _, src := range srcs {
 				var s dictTableSink
 				b, err := d.encodeSIMDSink(nil, src, level, &s)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if v, _ := binary.Uvarint(b[1:]); v>>24 != simdDictBlockType {
-					t.Fatalf("level %d: block of type %d", level, v>>24)
+				typ, _ := binary.Uvarint(b[1:])
+				if typ >>= 24; typ != simdDictBlockType && (typ != simdPhraseBlockType || d != phrases) {
+					t.Fatalf("level %d: block of type %d", level, typ)
+				}
+				if typ == simdPhraseBlockType {
+					ents++
 				}
 				var want []testSIMDEntry
 				for _, e := range testSIMDEntries(b) {
@@ -3135,6 +3346,9 @@ func TestDictTableSink(t *testing.T) {
 			}
 			if d == tabs && dicts == 0 {
 				t.Errorf("level %d: no dictionary table taken", level)
+			}
+			if d == phrases && level&^LevelSIMDDelta != LevelSuperFastSIMD && ents == 0 {
+				t.Errorf("level %d: no block of type 4", level)
 			}
 		}
 	}

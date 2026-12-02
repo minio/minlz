@@ -669,7 +669,7 @@ func TestDictBuildPhrases(t *testing.T) {
 
 	// Without a phrase book, the content is stored compressed, unlike the dictionaries of mz dict convert,
 	// which have it as it is after 2 bytes.
-	for _, args := range [][]string{{"-classic", "-level", "xfast"}, {"-level", "2"}, {"-classic", "-level", "2", "-phrases", "0"}} {
+	for _, args := range [][]string{{"-classic", "-level", "xfast"}, {"-level", "xfast"}, {"-classic", "-level", "2", "-phrases", "0"}} {
 		out, d := build(args...)
 		k, reported := 0, bytes.Contains(out, []byte("phrases:"))
 		if reported {

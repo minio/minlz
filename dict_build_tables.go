@@ -268,7 +268,7 @@ func dtEncode(d *Dict, blocks [][]byte, o dictTablesOpts, f func(ents []dictTabl
 					}
 					dsts[w], r.size = b[:0], len(b)
 					// A stored block was not coded, whatever the encoder tried.
-					if v, n := binary.Uvarint(b[1:]); n <= 0 || v>>24 != simdDictBlockType {
+					if v, n := binary.Uvarint(b[1:]); n <= 0 || v>>24 != simdDictBlockType && v>>24 != simdPhraseBlockType {
 						r.sink.ents = r.sink.ents[:0]
 					}
 				}
@@ -321,14 +321,15 @@ func newDTUnit(k int, e *dictTableEnt) *dtUnit {
 	if u.fast {
 		u.blockBits = simdFastBlockBits
 	}
+	// The tokens of a block with entries have the own tables of 200 values (SPEC_DICT.md 2.4), as put gave them.
 	var t simdTable
 	for i := range u.own {
 		o := &u.own[i]
 		o.est, o.size = -1, -1
 		if i == 0 {
-			t.setCode(k, &h)
+			t.setCode(&h, len(e.h))
 		} else {
-			t.setClass(e.layout, &h, 2*simdCodeBytes[k])
+			t.setClass(e.layout, &h, len(e.h))
 		}
 		if t.t.SetLengths(&t.lens) != nil {
 			continue
@@ -665,18 +666,15 @@ func (t *dtTable) bytes(k int) int {
 }
 
 // dtClass returns the table of the class lengths of layout for the counts h of stream k, which must not be empty.
-// Token tables have the layout of blocks of type 4 (SPEC_DICT.md 2.4): the entry groups have no codes,
+// Token tables have the layout of blocks of type 4 (SPEC_DICT.md 2.4): the entry groups have codes for the entries of h,
 // and the flag code of entries has codes for flags 0 and 2.
 func dtClass(k, layout int, h *[256]uint64) *dtTable {
 	var s simdTable
+	syms := 2 * simdCodeBytes[k]
 	if k == simdTok {
-		var cl [24]uint8
-		simdTokClassLens(h, &cl, &s.lens)
-		s.setNibbles(slices.Concat(cl[:14], []uint8{0, 0, 0, 0}, cl[14:22], []uint8{1, 0, 1, 0}))
-		s.mode = simdClassLens
-	} else {
-		s.setClass(layout, h, 2*simdCodeBytes[k])
+		syms = simdEntToks
 	}
+	s.setClass(layout, h, syms)
 	t := &dtTable{mode: s.mode, lens: s.lens, b: slices.Clone(s.b[:s.n])}
 	if t.t.SetLengths(&t.lens) != nil {
 		panic("invalid class lengths")

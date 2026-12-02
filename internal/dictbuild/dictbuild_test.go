@@ -287,8 +287,8 @@ func TestUsesEntries(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// The MinLZ levels from Fastest up write blocks of type 5. No level writes type 4 yet.
-		want := level >= minlz.LevelFastest && level <= minlz.LevelSmallest || level == minlz.LevelUltra
+		// The levels from Fastest up write blocks of type 5, or of type 4 at the SIMD levels.
+		want := level >= minlz.LevelFastest && level != minlz.LevelSuperFastSIMD
 		if got != want {
 			t.Errorf("level %d: uses entries %v, want %v", level, got, want)
 		}
@@ -307,7 +307,7 @@ func testBuild(t *testing.T, samples [][]byte, o Options) (*Builder, [][]byte) {
 }
 
 // TestBuild builds dictionaries of records at every level, and checks that they round-trip with both decoders,
-// that the levels that take entries get a phrase book and write blocks of type 5, and that the phrase book gains.
+// that the levels that take entries get a phrase book and write blocks of type 4 or 5, and that the phrase book gains.
 // Dictionaries of content alone are stored smaller than minlz.NewDict stores them.
 func TestBuild(t *testing.T) {
 	recs := testRecords(5, 1200)
@@ -358,7 +358,7 @@ func TestBuild(t *testing.T) {
 			t.Errorf("level %d: %d entries", level, len(ents))
 		case !uses && (len(r.Dict.Bytes()) >= len(canonical.Bytes()) || r.Dict.ID() == canonical.ID()):
 			t.Errorf("level %d: %d bytes, as minlz.NewDict %d", level, len(r.Dict.Bytes()), len(canonical.Bytes()))
-		case uses && (len(ents) != r.Entries || r.Entries == 0 || types[5] == 0 || r.Size >= r.Content):
+		case uses && (len(ents) != r.Entries || r.Entries == 0 || types[4]+types[5] == 0 || r.Size >= r.Content):
 			t.Errorf("level %d: %d entries, %d in the phrase book, types %v, size %d with content %d", level, r.Entries, len(ents), types, r.Size, r.Content)
 		}
 	}

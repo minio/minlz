@@ -786,7 +786,7 @@ func FuzzDecodeMinLZDict(f *testing.F) {
 	})
 }
 
-// FuzzEncodeDictPhrases encodes blocks with dictionaries that have a phrase book, at every MinLZ level with any table setup
+// FuzzEncodeDictPhrases encodes blocks with dictionaries that have a phrase book, at every level with any table setup
 // and probes, and decodes them. The entries are book cut at its zero bytes. The assembly encoders of setup B
 // must encode as the Go ones.
 func FuzzEncodeDictPhrases(f *testing.F) {
@@ -798,6 +798,21 @@ func FuzzEncodeDictPhrases(f *testing.F) {
 	f.Add(content, []byte{}, content[1000:3000], -1, uint8(2), uint8(probeMatch))
 	// Setup B with the probes of the assembly encoders.
 	f.Add(content, book, testDictRecords(5, 6<<10), 1000, uint8(dictSetupB), uint8(probeSearch|probeMatch))
+	// SIMD blocks of entries without literals, whose token class lengths have the flag code of entries
+	// of flag 0 alone (SPEC_DICT.md 2.4), and of entries that all have literals.
+	rng := rand.New(rand.NewSource(10))
+	ents := make([][]byte, 200)
+	var noLits, lits []byte
+	for i := range ents {
+		ents[i] = make([]byte, 8+rng.Intn(30))
+		for j := range ents[i] {
+			ents[i][j] = 'a' + byte(rng.Intn(26))
+		}
+		noLits = append(noLits, ents[i]...)
+		lits = append(append(lits, 'A'+byte(i%26), 'A'+byte(i/26)), ents[i]...)
+	}
+	f.Add(content[:100], bytes.Join(ents, []byte{0}), noLits, 0, uint8(0), uint8(0))
+	f.Add([]byte{}, bytes.Join(ents, []byte{0}), lits, 0, uint8(0), uint8(0))
 
 	const maxSize = 64 << 10
 	dstG := fuzzGuard(f, MaxEncodedLen(maxSize))
@@ -814,14 +829,15 @@ func FuzzEncodeDictPhrases(f *testing.F) {
 		}
 		// Negative positions are none.
 		d := testPhraseDict(t, content, repeat%(len(content)+1)-1, entries)
-		defer func(s int, p [LevelBalanced + 2]uint8) { dictSetup, dictProbes = s, p }(dictSetup, dictProbes)
+		defer func(s int, p [LevelBalanced + 2]uint8, sp [2]uint8) { dictSetup, dictProbes, simdProbes = s, p, sp }(dictSetup, dictProbes, simdProbes)
 		dictSetup = int(setup % 5)
 		for i := range dictProbes {
 			dictProbes[i] = probes & (probeSearch | probePost | probeMatch)
 		}
-		for _, level := range testDictLevels {
+		simdProbes = [2]uint8{dictProbes[0], dictProbes[0]}
+		for _, level := range testDictAllLevels {
 			// With -race, Ultra pools drop their tables.
-			if level == LevelUltra && race.Enabled {
+			if (level == LevelUltra || level == LevelUltraSIMD) && race.Enabled {
 				continue
 			}
 			// Writes past MaxEncodedLen fault.

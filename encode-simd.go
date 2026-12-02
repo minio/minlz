@@ -39,8 +39,14 @@ const (
 	simdFastBlockBits = 40 * 8
 	// simdMinCoded is the fewest values that, at one bit each, code smaller than stored.
 	simdMinCoded = simdBlockBits/7 + 1
-	// simdRecordMax is the size of the largest chunk record: flags, 5 sizes and 4 tables.
-	simdRecordMax = 1 + 5*3 + 68 + 17 + 88 + 128
+	// simdRecordMax is the size of the largest chunk record: flags, 5 sizes and 4 tables,
+	// with a token table of a block with entries.
+	simdRecordMax = 1 + 5*3 + simdEntToks/2 + 17 + 88 + 128
+	// simdEntToks is the number of token values of blocks with entries, and simdEntClassBytes the size of
+	// their token class lengths. simdEntCode is the match length code of entry numbers without raw bits (SPEC_DICT.md 2.4).
+	simdEntToks       = 200
+	simdEntClassBytes = 15
+	simdEntCode       = simdMaxLen + 2
 	// simdTableBits is added to the cost of a new table, since every table costs decode time.
 	simdTableBits = 64 * 8
 	// simdLitSeg is the step of the literal block splits of LevelSmallestSIMD.
@@ -113,9 +119,18 @@ type simdEncoder struct {
 	freeTables bool
 	// ultraLong makes LevelUltraSIMD parse without short matches, see parseSIMD.
 	ultraLong bool
-	// dict is the dictionary of a block of type 2, or nil. src then starts with its content,
+	// dict is the dictionary of a block of type 2 or 4, or nil. src then starts with its content,
 	// and the block, at e.pos when it starts, follows it (SPEC_DICT.md 2.1).
 	dict *Dict
+	// chains or buckets is the index of the phrase book of dict that the parser takes entries from, or nil.
+	// A block with entries is of type 4, and ents counts them.
+	chains  *phraseChains
+	buckets *phraseBuckets
+	ents    int
+	// tokTabs has the offsets in chunkRecs of the token tables that the block set while it had no entries,
+	// shifted left by one, with bit 0 set for class lengths. They have the form of blocks without entries,
+	// which the first chunk with entries expands (see endChunk).
+	tokTabs []int
 	// sink, when set, gets the streams that put can code, for the dictionary table builder.
 	sink *dictTableSink
 	// litSave, when set, makes put store a literal block unless coding it saves more than 1/(1<<litSave)
@@ -151,7 +166,7 @@ func encodeBlockSIMD(dst, src []byte, level int) int {
 	return encodeBlockSIMDDict(dst, src, level, nil, nil)
 }
 
-// encodeBlockSIMDDict is encodeBlockSIMD for a block of type 2 that uses d, or of type 1 if d is nil.
+// encodeBlockSIMDDict is encodeBlockSIMD for a block of type 2 or 4 that uses d, or of type 1 if d is nil.
 // With d, src is the content of d, followed by the block, and has a capacity of 8 bytes more, as dictRun reads.
 // sink, if set, gets the streams that the encoder can code.
 func encodeBlockSIMDDict(dst, src []byte, level int, d *Dict, sink *dictTableSink) int {
@@ -180,13 +195,14 @@ func encodeBlockSIMDDict(dst, src []byte, level int, d *Dict, sink *dictTableSin
 		e.ultraLong = false
 	}
 	// Don't keep the buffers or the dictionary alive in the pool.
-	e.src, e.tail, e.out, e.dict, e.sink = nil, nil, nil, nil, nil
+	e.src, e.tail, e.out, e.dict, e.chains, e.buckets, e.sink = nil, nil, nil, nil, nil, nil, nil
 	simdEncoders.Put(e)
 	return n
 }
 
-// encodeSIMD encodes src at a SIMD level as a block of type 2 that uses d, and returns it from its indicator byte,
-// or src as a stored block if that is not larger. The content of d and src must not exceed MaxBlockSize.
+// encodeSIMD encodes src at a SIMD level as a block of type 2 that uses d, or of type 4 if it copies entries
+// of the phrase book of d, and returns it from its indicator byte, or src as a stored block if that is not larger.
+// The content of d and src must not exceed MaxBlockSize.
 func (d *Dict) encodeSIMD(dst, src []byte, level int) ([]byte, error) {
 	return d.encodeSIMDSink(dst, src, level, nil)
 }
@@ -256,6 +272,15 @@ func (e *simdEncoder) parse(src []byte, level int) {
 	}
 	asm := simdEncAsm && delta == 0 && !simdNoOverlap && !simdLongRuns
 	e.splitLits = level == LevelSmallestSIMD || level == LevelUltraSIMD
+	e.chains, e.buckets = nil, nil
+	if e.dict != nil && e.dict.phrases != nil {
+		switch l := level &^ LevelSIMDDelta; {
+		case e.splitLits:
+			e.chains = e.dict.phrases.chainIndex()
+		case (l == LevelFastestSIMD || l == LevelBalancedSIMD) && simdProbes[l-LevelFastestSIMD] != 0:
+			e.buckets = e.dict.phrases.bucketIndex()
+		}
+	}
 	e.fastCode, e.litSave = 0, 0
 	e.noOverlap, e.budget = simdNoOverlap, false
 	// After the content of a dictionary, at e.pos > 0, the tables come from the dictionary.
@@ -283,6 +308,8 @@ func (e *simdEncoder) parse(src []byte, level int) {
 		e.fastCode, e.litSave = 4096, 5
 		e.reset(src, delta, n>>5)
 		switch {
+		case e.buckets != nil:
+			e.parsePhrases(src, level, simdAsmBlock)
 		case e.pos > 0:
 			e.parseDict(src, level, simdAsmBlock, asm)
 		case asm && len(src) <= 64<<10:
@@ -297,6 +324,8 @@ func (e *simdEncoder) parse(src []byte, level int) {
 	case LevelBalancedSIMD:
 		e.reset(src, delta, n>>5)
 		switch {
+		case e.buckets != nil:
+			e.parsePhrases(src, level, simdAsmBetter)
 		case e.pos > 0:
 			e.parseDict(src, level, simdAsmBetter, asm)
 		case asm && len(src) <= 64<<10:
@@ -413,8 +442,8 @@ func (e *simdEncoder) reset(src []byte, deltaDiv, save int) {
 	if cap(e.litRecs) < parts*(3+128) {
 		e.litRecs = make([]byte, 0, parts*(3+128))
 	}
-	e.chunkRecs, e.switches = e.chunkRecs[:0], e.switches[:0]
-	e.nTok, e.nLL, e.nOffc, e.nEsc, e.nRaw, e.nLits, e.chunks = 0, 0, 0, 0, 0, 0, 0
+	e.chunkRecs, e.switches, e.tokTabs = e.chunkRecs[:0], e.switches[:0], e.tokTabs[:0]
+	e.nTok, e.nLL, e.nOffc, e.nEsc, e.nRaw, e.nLits, e.chunks, e.ents = 0, 0, 0, 0, 0, 0, 0, 0
 	e.opLits, e.chunkLits = 0, 0
 	e.acc, e.nacc, e.overlap, e.deltaShort, e.splitCost, e.chunkPos = 0, 0, false, false, 0, s0
 	e.src, e.tail, e.pos, e.rep, e.deltaDiv, e.limit = src, nil, s0, rep, deltaDiv, n-max(simdMinSaving, save)
@@ -517,6 +546,40 @@ func (e *simdEncoder) putMatch(t byte, offset, length int) bool {
 	e.nTok++
 	e.pos += length
 	return e.nTok == simdChunkOps
+}
+
+// putEntry adds an operation with the literal bit t that copies entry idx of the phrase book, of length bytes
+// (SPEC_DICT.md 2.4): its number in raw bits, and no offset. The repeat offset stays. It returns whether the chunk is full.
+// An entry of no bytes would break the chunk's rule of a byte of output for each operation.
+func (e *simdEncoder) putEntry(t byte, idx, length int) bool {
+	b := bits.Len(uint(idx+1)) - 1
+	e.putBits(uint64(idx+1-1<<b), b)
+	e.tok[e.nTok&(simdChunkOps-1)] = t | byte(simdEntCode+b)<<2
+	e.nTok++
+	e.ents++
+	e.pos += length
+	return e.nTok == simdChunkOps
+}
+
+// emitEntryLits adds lits, then an operation that copies entry idx of the phrase book, of length bytes.
+func (e *simdEncoder) emitEntryLits(lits []byte, idx, length int) {
+	for len(lits) > simdMaxLong {
+		e.emitLong(lits[:simdMaxLong], e.rep, 1, 0)
+		lits = lits[simdMaxLong:]
+	}
+	var t byte
+	if len(lits) > 0 {
+		t = e.putLL(len(lits))
+		if e.deltaDiv != 0 {
+			e.deltaLits(lits, e.rep)
+		} else {
+			e.nLits += copy(e.lits[e.nLits:], lits)
+		}
+		e.pos += len(lits)
+	}
+	if e.putEntry(t, idx, length) {
+		e.endChunk()
+	}
 }
 
 // emitCopyLits adds lits, then a match of length bytes at offset.
@@ -736,6 +799,9 @@ func (e *simdEncoder) endChunk() {
 	}
 	// A block that is already too large fails, so don't code more.
 	if len(e.out)+len(e.chunkRecs) <= e.limit {
+		if e.ents > 0 && len(e.tokTabs) > 0 {
+			e.expandTokTabs()
+		}
 		var flags byte
 		if !e.overlap && (e.deltaDiv >= 0 || !e.deltaShort) {
 			flags = 2
@@ -766,6 +832,49 @@ func (e *simdEncoder) endChunk() {
 	e.splitCost, e.noOverlap, e.chunkPos = 0, e.noOverlap || e.budget, e.pos
 }
 
+// expandTokTabs gives the token tables of tokTabs the form of a block with entries (SPEC_DICT.md 2.4):
+// code lengths of 200 tokens, the last 64 without codes, and class lengths with the groups of entry codes,
+// without codes, and their flag code. The tables keep their codes, so the chunks code as they are.
+// Only a block whose first chunks have no entries has such tables, so this is rare.
+func (e *simdEncoder) expandTokTabs() {
+	// The sizes of code and class lengths, without and with entries.
+	sizes := [2][2]int{{simdCodeBytes[simdTok], simdEntToks / 2}, {simdClassBytes[simdTok], simdEntClassBytes}}
+	grow := 0
+	for _, t := range e.tokTabs {
+		grow += sizes[t&1][1] - sizes[t&1][0]
+	}
+	r := len(e.chunkRecs)
+	recs := slices.Grow(e.chunkRecs, grow)[:r+grow]
+	// From the last table back, the records after each table move up to w, and the table goes below them.
+	w := len(recs)
+	for _, t := range slices.Backward(e.tokTabs) {
+		at, s := t>>1, sizes[t&1]
+		end := at + s[0]
+		w -= r - end
+		copy(recs[w:], recs[end:r])
+		// Code lengths keep their bytes, and the tokens after them have none.
+		var b [simdEntToks / 2]byte
+		copy(b[:], recs[at:end])
+		if t&1 == 1 {
+			// Class lengths keep groups 0-13, then have the 4 entry groups, the flag codes of
+			// match length codes 0-31 and 32-33, and the flag code of entries (see simdTokClassLens).
+			var l [2 * simdEntClassBytes]uint8
+			for i := range 2 * s[0] {
+				l[i+i/14*4] = b[i/2] >> (4 * (i & 1)) & 15
+			}
+			l[26], l[28] = 1, 1
+			b = [len(b)]byte{}
+			for i, v := range l {
+				b[i/2] |= v << (4 * (i & 1))
+			}
+		}
+		w -= s[1]
+		copy(recs[w:], b[:s[1]])
+		r = at
+	}
+	e.chunkRecs, e.tokTabs = recs, e.tokTabs[:0]
+}
+
 // finish codes the literals and completes the block. It returns its size, or 0 if it is too large.
 func (e *simdEncoder) finish() int {
 	if len(e.out)+len(e.chunkRecs) > e.limit {
@@ -776,6 +885,10 @@ func (e *simdEncoder) finish() int {
 		return 0
 	}
 	e.nLits += copy(e.lits[e.nLits:], e.tail)
+	if e.ents > 0 {
+		// The header of 4 bytes that reset wrote. A block without entries stays of type 2, with the tables of one.
+		binary.PutUvarint(e.out, simdPhraseBlockType<<24|uint64(len(e.lits)))
+	}
 	if len(e.chunkRecs) > 0 {
 		e.out = appendRvarint(append(e.out, e.chunkRecs...), uint64(len(e.chunkRecs)))
 	}
@@ -961,6 +1074,9 @@ var simdMaxEntropy = func() (m [simdLits + 1]int) {
 	return m
 }()
 
+// simdEntMaxEntropy is simdMaxEntropy of the tokens of blocks with entries.
+var simdEntMaxEntropy = int(math.Ceil(256 * math.Log2(simdEntToks)))
+
 // simdLog2Frac holds log2(1+i/256) in 1/256 units.
 var simdLog2Frac = func() (t [256]uint8) {
 	for i := range t {
@@ -994,7 +1110,7 @@ func (e *simdEncoder) deltaChunk(lz int) bool {
 // litBits returns the estimated size of lits in bits.
 func (e *simdEncoder) litBits(lits []byte) int {
 	e.histogram(lits, 256)
-	e.tmp[0].setCode(simdLits, &e.hist)
+	e.tmp[0].setCode(&e.hist, 256)
 	n, _ := e.tmp[0].cost(&e.hist, 256)
 	return n
 }
@@ -1014,8 +1130,12 @@ func (e *simdEncoder) histogram(v []byte, syms int) {
 func (e *simdEncoder) put(recs []byte, k int, v []byte) []byte {
 	layout := k
 	k = min(k, simdLits)
-	// The values of the stream are below syms.
-	syms := 2 * simdCodeBytes[k]
+	// The values of the stream are below syms. New tables take codeBytes or classBytes.
+	syms, codeBytes, classBytes, maxEntropy := 2*simdCodeBytes[k], simdCodeBytes[k], simdClassBytes[layout], simdMaxEntropy[k]
+	if k == simdTok && e.ents > 0 {
+		// The tokens of a block with entries (SPEC_DICT.md 2.4).
+		syms, codeBytes, classBytes, maxEntropy = simdEntToks, simdEntToks/2, simdEntClassBytes, simdEntMaxEntropy
+	}
 	var best *simdTable
 	// Coding v must take fewer bytes than limit.
 	limit := len(v)
@@ -1049,14 +1169,14 @@ func (e *simdEncoder) put(recs []byte, k int, v []byte) []byte {
 			// No prefix code codes v in fewer bits than its entropy, so new tables that can't win with that aren't built.
 			// The entropy is at most simdMaxEntropy per value, so it is only computed when it can stop a table.
 			low := e.tableBits() + blockBits
-			if low < bestBits && bestBits <= low+(len(v)*simdMaxEntropy[k]+255)>>8+8*simdCodeBytes[k] {
+			if low < bestBits && bestBits <= low+(len(v)*maxEntropy+255)>>8+8*codeBytes {
 				low += simdEntropyBits(e.hist[:syms], len(v))
 			}
-			if len(v) >= e.fastCode && low+8*simdCodeBytes[k] < bestBits {
-				e.tmp[0].setCode(k, &e.hist)
+			if len(v) >= e.fastCode && low+8*codeBytes < bestBits {
+				e.tmp[0].setCode(&e.hist, syms)
 				try(&e.tmp[0], e.tableBits()+8*e.tmp[0].n)
 			}
-			if (e.fastCode == 0 || len(v) < e.fastCode) && low+8*simdClassBytes[layout] < bestBits {
+			if (e.fastCode == 0 || len(v) < e.fastCode) && low+8*classBytes < bestBits {
 				e.tmp[1].setClass(layout, &e.hist, syms)
 				try(&e.tmp[1], e.tableBits()+8*e.tmp[1].n)
 			}
@@ -1087,6 +1207,9 @@ func (e *simdEncoder) put(recs []byte, k int, v []byte) []byte {
 				recs = binary.AppendUvarint(recs, uint64(size)<<3|uint64(mode))
 				e.out = e.out[:len(e.out)+size]
 				if n > 0 {
+					if k == simdTok && e.ents == 0 && (e.chains != nil || e.buckets != nil) {
+						e.tokTabs = append(e.tokTabs, len(recs)<<1|(mode-simdCodeLens))
+					}
 					recs = append(recs, best.b[:n]...)
 					e.cur[k], e.have[k] = *best, true
 				}
@@ -1119,9 +1242,8 @@ func (t *simdTable) cost(h *[256]uint64, syms int) (int, bool) {
 	return int(n), ok
 }
 
-// setCode sets t to the Huffman code of h, as code lengths of stream k. h must not be empty.
-func (t *simdTable) setCode(k int, h *[256]uint64) {
-	syms := 2 * simdCodeBytes[k]
+// setCode sets t to the Huffman code of h, as code lengths of a stream of values below syms. h must not be empty.
+func (t *simdTable) setCode(h *[256]uint64, syms int) {
 	if !pivco.BuildLengths(h[:syms], &t.lens) {
 		panic("empty histogram")
 	}
@@ -1132,10 +1254,10 @@ func (t *simdTable) setCode(k int, h *[256]uint64) {
 // setClass sets t to the class lengths of h for layout k (SPEC_SIMD.md 2.3).
 // The values of the stream are below syms.
 func (t *simdTable) setClass(k int, h *[256]uint64, syms int) {
-	var cl [24]uint8
+	var cl [2 * simdEntClassBytes]uint8
 	n := 0
 	if k == simdTok {
-		n = simdTokClassLens(h, &cl, &t.lens)
+		n = simdTokClassLens(h, syms, &cl, &t.lens)
 	} else {
 		lay := &simdLayouts[k]
 		var w [24]uint64
@@ -1165,41 +1287,55 @@ func (t *simdTable) setClass(k int, h *[256]uint64, syms int) {
 	t.setNibbles(cl[:n])
 }
 
-// simdTokClassLens sets cl to the token class lengths of h (SPEC_SIMD.md A.4),
-// and lens to the code lengths. It returns the number of class lengths.
-func simdTokClassLens(h *[256]uint64, cl *[24]uint8, lens *[256]uint8) int {
-	const groups = 14
-	grp := &simdLayouts[simdTok]
-	var w [groups]uint64
-	var fw [2][4]uint64
-	for v := range 136 {
-		w[grp.class[v>>2]] += h[v]
-		fw[v>>7][v&3] += h[v]
+// simdTokClassLens sets cl to the token class lengths of h (SPEC_SIMD.md A.4), and lens to the code lengths.
+// The tokens are below syms: 136, or simdEntToks in a block with entries, whose class lengths add the groups
+// of entry codes and their flag code (SPEC_DICT.md 2.4). It returns the number of class lengths.
+func simdTokClassLens(h *[256]uint64, syms int, cl *[2 * simdEntClassBytes]uint8, lens *[256]uint8) int {
+	// The layout of entry codes adds 4 groups, and has those of SPEC_SIMD.md A.4 for codes 0-33.
+	grp, groups := &simdTok4, 14
+	if syms > 136 {
+		groups = 18
 	}
-	// Flag codes for match length codes 0-31 and 32-33.
-	f := [2][]uint8{cl[groups : groups+4], cl[groups+4 : groups+8]}
-	var maxF [2]uint8
-	for i := range f {
+	// fset is the flag code of match length code ml: of codes 0-31, 32-33 or entry codes.
+	fset := func(ml int) int { return ml>>5 + ml/simdEntCode }
+	var w [18]uint64
+	var fw [2][4]uint64
+	for v := range syms {
+		w[grp.class[v>>2]] += h[v]
+		if v < 136 {
+			fw[v>>7][v&3] += h[v]
+		}
+	}
+	f := [3][]uint8{cl[groups : groups+4], cl[groups+4 : groups+8], cl[groups+8 : groups+12]}
+	var maxF [3]uint8
+	for i := range fw {
 		simdLimitedLens(fw[i][:], []uint8{3, 3, 3, 3}, f[i])
 		maxF[i] = slices.Max(f[i])
 	}
-	var lim [groups]uint8
+	n := groups + 8
+	if groups > 14 {
+		// Entry codes have no flags 1 and 3, as their bit 0 must be 0, so the only complete code has 1 bit for flags 0 and 2,
+		// whichever are used. simdLimitedLens would give a code to flag 1 with fewer than two of them.
+		f[2][0], f[2][2], maxF[2] = 1, 1, 1
+		n += 4
+	}
+	var lim [18]uint8
 	for c := range lim {
 		lim[c] = pivco.MaxCodeLen
 	}
-	for ml := range 34 {
+	for ml := range syms / 4 {
 		c := grp.class[ml]
-		lim[c] = min(lim[c], pivco.MaxCodeLen-grp.in[ml]-maxF[ml>>5])
+		lim[c] = min(lim[c], pivco.MaxCodeLen-grp.in[ml]-maxF[fset(ml)])
 	}
-	simdLimitedLens(w[:], lim[:], cl[:groups])
+	simdLimitedLens(w[:groups], lim[:groups], cl[:groups])
 	*lens = [256]uint8{}
-	for v := range 136 {
+	for v := range syms {
 		ml := v >> 2
-		if g, fl := cl[grp.class[ml]], f[ml>>5][v&3]; g != 0 && fl != 0 {
+		if g, fl := cl[grp.class[ml]], f[fset(ml)][v&3]; g != 0 && fl != 0 {
 			lens[v] = g + grp.in[ml] + fl
 		}
 	}
-	return groups + 8
+	return n
 }
 
 func (t *simdTable) setNibbles(l []uint8) {
