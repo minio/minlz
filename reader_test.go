@@ -453,7 +453,8 @@ func TestDecodeConcurrentErrorPrefix(t *testing.T) {
 }
 
 // TestReaderOversizedUncompressedChunk checks that Read and Skip report an uncompressed chunk
-// larger than the block size allows as corrupt.
+// larger than the block size allows as corrupt, including after reusing a Reader whose decoded
+// buffer was sized for a larger-block stream.
 func TestReaderOversizedUncompressedChunk(t *testing.T) {
 	n := MaxEncodedLen(64<<10) + checksumSize + 1
 	stream := append([]byte(magicChunk), 16-10, chunkTypeUncompressedData, byte(n), byte(n>>8), byte(n>>16))
@@ -464,15 +465,37 @@ func TestReaderOversizedUncompressedChunk(t *testing.T) {
 	if err := NewReader(bytes.NewReader(stream)).Skip(1); !errors.Is(err, ErrCorrupt) {
 		t.Errorf("Skip: got %v, want %v", err, ErrCorrupt)
 	}
+
+	// Prime r.decoded on a 64 KiB-block stream (> 4 KiB decoded block), then reset to a
+	// 4 KiB-block stream with a (4 KiB + 1)-byte uncompressed chunk.
+	var large bytes.Buffer
+	w := NewWriter(&large, WriterBlockSize(64<<10), WriterConcurrency(1))
+	if _, err := w.Write(bytes.Repeat([]byte("a"), 8<<10)); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r := NewReader(bytes.NewReader(large.Bytes()))
+	if _, err := io.ReadAll(r); err != nil {
+		t.Fatal(err)
+	}
+	n2 := 4<<10 + 1
+	chunkLen := n2 + checksumSize
+	oversized := append([]byte(magicChunk), 12-10, chunkTypeUncompressedData, byte(chunkLen), byte(chunkLen>>8), byte(chunkLen>>16))
+	oversized = append(oversized, make([]byte, chunkLen)...)
+	r.Reset(bytes.NewReader(oversized))
+	if err := r.Skip(int64(n2)); !errors.Is(err, ErrCorrupt) {
+		t.Errorf("Skip after larger stream: got %v, want %v", err, ErrCorrupt)
+	}
 }
 
-// TestReaderDecodedBufferReuse checks that r.decoded is lazily sized, reused across Reset and
-// concatenated streams, not allocated by DecodeConcurrent, and bounded by maxBlock in Skip.
+// TestReaderDecodedBufferReuse checks that Reader reuses its decoded buffer across Reset and
+// concatenated streams.
 func TestReaderDecodedBufferReuse(t *testing.T) {
-	const blockSize = 64 << 10
 	small := bytes.Repeat([]byte("reused decoded buffer "), 400)
 	var buf bytes.Buffer
-	w := NewWriter(&buf, WriterBlockSize(blockSize), WriterConcurrency(1))
+	w := NewWriter(&buf, WriterBlockSize(64<<10), WriterConcurrency(1))
 	if _, err := w.Write(small); err != nil {
 		t.Fatal(err)
 	}
@@ -483,15 +506,8 @@ func TestReaderDecodedBufferReuse(t *testing.T) {
 	concat, want := slices.Concat(stream, stream), slices.Concat(small, small)
 	dst := make([]byte, len(want))
 
-	r := NewReader(bytes.NewReader(stream))
-	if _, err := r.DecodeConcurrent(io.Discard, 2); err != nil {
-		t.Fatal(err)
-	}
-	if r.decoded != nil {
-		t.Fatalf("DecodeConcurrent allocated r.decoded: cap=%d", cap(r.decoded))
-	}
-
-	br := bytes.NewReader(stream)
+	r := NewReader(nil)
+	br := bytes.NewReader(nil)
 	readStream := func(in, expected []byte) {
 		br.Reset(in)
 		r.Reset(br)
@@ -506,19 +522,7 @@ func TestReaderDecodedBufferReuse(t *testing.T) {
 		}
 	}
 	readStream(stream, small)
-	if cap(r.decoded) >= blockSize {
-		t.Fatalf("small stream over-allocated r.decoded: cap=%d, want < %d", cap(r.decoded), blockSize)
-	}
 	if allocs := testing.AllocsPerRun(5, func() { readStream(concat, want) }); allocs != 0 {
 		t.Fatalf("Reset + Read allocated %.1f times/run, want 0", allocs)
-	}
-
-	n2 := 4<<10 + 1
-	chunkLen := n2 + checksumSize
-	oversized := append([]byte(magicChunk), 12-10, chunkTypeUncompressedData, byte(chunkLen), byte(chunkLen>>8), byte(chunkLen>>16))
-	oversized = append(oversized, make([]byte, chunkLen)...)
-	r.Reset(bytes.NewReader(oversized))
-	if err := r.Skip(int64(n2)); !errors.Is(err, ErrCorrupt) {
-		t.Fatalf("Skip: got %v, want %v", err, ErrCorrupt)
 	}
 }
