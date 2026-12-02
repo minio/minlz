@@ -14,14 +14,14 @@
 
 // Package dictbuild builds the phrase books of dictionaries (SPEC_DICT.md 1.4).
 //
-// A Builder collects candidate entries once per input: it encodes the training blocks after the training data
-// before them as a dictionary, and takes the strings that they copy from it, cut into pieces of 4-64 bytes,
-// that it sees at least twice. Build then fits a phrase book to a level and a content: it encodes the training blocks
-// with the candidates, keeps the entries that they use, most used first, and trims those as Options say.
+// Build fits a phrase book to a level and a content. It collects candidate entries once per level: it encodes the training
+// blocks at the level after the training data before them as a dictionary, and takes the strings that they copy from it,
+// cut into pieces of 4-64 bytes, that it sees at least twice. It then encodes the training blocks with the candidates,
+// keeps the entries that they use, most used first, and trims those as Options say.
 // Every choice is made with the encoders of the level, and every statistic comes from walking the blocks
 // they write with the reference decoder.
 //
-// The same input and options give the same dictionary, whatever the number of workers.
+// The same input and options give the same dictionary, whatever the number of workers, and with or without assembly.
 package dictbuild
 
 import (
