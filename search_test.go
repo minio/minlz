@@ -984,10 +984,11 @@ func TestBlockSearcherBail(t *testing.T) {
 // TestBlockSearcherSkippedTooLarge checks that blocks the tables skip are still limited to the identifier's block size.
 func TestBlockSearcherSkippedTooLarge(t *testing.T) {
 	data := bytes.Repeat([]byte("Hello SIMD chunk, hello SIMD stream. "), 200)
-	pattern := []byte("0123456789")
-	for _, level := range []int{LevelBalanced, LevelBalancedSIMD} {
+	pattern := []byte(" 0123456789")
+	// A prefix also gives the uncompressed block a table.
+	for _, level := range []int{LevelUncompressed, LevelBalanced, LevelBalancedSIMD} {
 		var buf bytes.Buffer
-		w := NewWriter(&buf, WriterLevel(level), WriterSearchTable(NewSearchTableConfig()), WriterBlockSize(8<<10), WriterConcurrency(1))
+		w := NewWriter(&buf, WriterLevel(level), WriterSearchTable(NewSearchTableConfig().WithBytePrefix(' ')), WriterBlockSize(8<<10), WriterConcurrency(1))
 		if _, err := w.Write(data); err != nil {
 			t.Fatal(err)
 		}
@@ -1001,6 +1002,10 @@ func TestBlockSearcherSkippedTooLarge(t *testing.T) {
 		// The block is above this identifier's block size.
 		stream := bytes.Clone(buf.Bytes())
 		copy(stream, makeHeader(4<<10, level >= LevelSuperFastSIMD))
+		if level == LevelUncompressed {
+			// The chunk length gives the size of an uncompressed block, so the body isn't read.
+			stream = stream[:bytes.Index(stream, data)]
+		}
 		if err := NewBlockSearcher(bytes.NewReader(stream)).Search(pattern, func(SearchResult) error { return nil }); err != ErrTooLarge {
 			t.Errorf("level %d: got error %v, want %v", level, err, ErrTooLarge)
 		}
