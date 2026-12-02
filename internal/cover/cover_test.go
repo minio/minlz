@@ -277,10 +277,11 @@ func loadSamples(fn string) ([][]byte, error) {
 
 // TestZstd compares the content with zstd v1.5.x's --train-fastcover on records(800) and,
 // without -short, the files listed in COVERDATA (separated as in PATH).
+// COVERZSTD names the zstd binary; the test is skipped without it, so CI doesn't depend on the installed zstd.
 func TestZstd(t *testing.T) {
-	bin, err := exec.LookPath("zstd")
-	if err != nil {
-		t.Skip("zstd not found")
+	bin := os.Getenv("COVERZSTD")
+	if bin == "" {
+		t.Skip("COVERZSTD not set")
 	}
 	if v, _ := exec.Command(bin, "-V").Output(); !bytes.Contains(v, []byte(" v1.5.")) {
 		t.Skipf("want zstd v1.5.x, have %q", v)
