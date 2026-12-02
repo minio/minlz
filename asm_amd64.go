@@ -7,149 +7,191 @@ package minlz
 // encodeBlockAsm encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 8388608 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0.
 //
 //go:noescape
-func encodeBlockAsm(dst []byte, src []byte, tmp *[131072]byte) int
+func encodeBlockAsm(dst []byte, src []byte, tmp *[131072]byte, s0 int, r0 int) int
 
 // encodeBlockAsm2MB encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 2097152 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0.
 //
 //go:noescape
-func encodeBlockAsm2MB(dst []byte, src []byte, tmp *[131072]byte) int
+func encodeBlockAsm2MB(dst []byte, src []byte, tmp *[131072]byte, s0 int, r0 int) int
 
 // encodeBlockAsm512K encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 524288 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0.
 //
 //go:noescape
-func encodeBlockAsm512K(dst []byte, src []byte, tmp *[65536]byte) int
+func encodeBlockAsm512K(dst []byte, src []byte, tmp *[65536]byte, s0 int, r0 int) int
 
 // encodeBlockAsm64K encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 65536 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0.
 //
 //go:noescape
-func encodeBlockAsm64K(dst []byte, src []byte, tmp *[16384]byte) int
+func encodeBlockAsm64K(dst []byte, src []byte, tmp *[16384]byte, s0 int, r0 int) int
 
 // encodeBlockAsm16K encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 16384 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0.
 //
 //go:noescape
-func encodeBlockAsm16K(dst []byte, src []byte, tmp *[8192]byte) int
+func encodeBlockAsm16K(dst []byte, src []byte, tmp *[8192]byte, s0 int, r0 int) int
 
 // encodeBlockAsm4K encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 4096 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0.
 //
 //go:noescape
-func encodeBlockAsm4K(dst []byte, src []byte, tmp *[2048]byte) int
+func encodeBlockAsm4K(dst []byte, src []byte, tmp *[2048]byte, s0 int, r0 int) int
 
 // encodeBlockAsm1K encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 1024 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0.
 //
 //go:noescape
-func encodeBlockAsm1K(dst []byte, src []byte, tmp *[1024]byte) int
+func encodeBlockAsm1K(dst []byte, src []byte, tmp *[1024]byte, s0 int, r0 int) int
 
 // encodeFastBlockAsm encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 8388608 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0.
 //
 //go:noescape
-func encodeFastBlockAsm(dst []byte, src []byte, tmp *[65536]byte) int
+func encodeFastBlockAsm(dst []byte, src []byte, tmp *[65536]byte, s0 int, r0 int) int
 
 // encodeFastBlockAsm2MB encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 2097152 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0.
 //
 //go:noescape
-func encodeFastBlockAsm2MB(dst []byte, src []byte, tmp *[32768]byte) int
+func encodeFastBlockAsm2MB(dst []byte, src []byte, tmp *[32768]byte, s0 int, r0 int) int
 
 // encodeFastBlockAsm512K encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 524288 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0.
 //
 //go:noescape
-func encodeFastBlockAsm512K(dst []byte, src []byte, tmp *[32768]byte) int
+func encodeFastBlockAsm512K(dst []byte, src []byte, tmp *[32768]byte, s0 int, r0 int) int
 
 // encodeFastBlockAsm64K encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 65536 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0.
 //
 //go:noescape
-func encodeFastBlockAsm64K(dst []byte, src []byte, tmp *[8192]byte) int
+func encodeFastBlockAsm64K(dst []byte, src []byte, tmp *[8192]byte, s0 int, r0 int) int
 
 // encodeFastBlockAsm16K encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 16384 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0.
 //
 //go:noescape
-func encodeFastBlockAsm16K(dst []byte, src []byte, tmp *[4096]byte) int
+func encodeFastBlockAsm16K(dst []byte, src []byte, tmp *[4096]byte, s0 int, r0 int) int
 
 // encodeFastBlockAsm4K encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 4096 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0.
 //
 //go:noescape
-func encodeFastBlockAsm4K(dst []byte, src []byte, tmp *[2048]byte) int
+func encodeFastBlockAsm4K(dst []byte, src []byte, tmp *[2048]byte, s0 int, r0 int) int
 
 // encodeFastBlockAsm1K encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 1024 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0.
 //
 //go:noescape
-func encodeFastBlockAsm1K(dst []byte, src []byte, tmp *[1024]byte) int
+func encodeFastBlockAsm1K(dst []byte, src []byte, tmp *[1024]byte, s0 int, r0 int) int
 
 // encodeBetterBlockAsm encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 8388608 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0.
 //
 //go:noescape
-func encodeBetterBlockAsm(dst []byte, src []byte, tmp *[589824]byte) int
+func encodeBetterBlockAsm(dst []byte, src []byte, tmp *[589824]byte, s0 int, r0 int) int
 
 // encodeBetterBlockAsm2MB encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 2097152 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0.
 //
 //go:noescape
-func encodeBetterBlockAsm2MB(dst []byte, src []byte, tmp *[589824]byte) int
+func encodeBetterBlockAsm2MB(dst []byte, src []byte, tmp *[589824]byte, s0 int, r0 int) int
 
 // encodeBetterBlockAsm512K encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 524288 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0.
 //
 //go:noescape
-func encodeBetterBlockAsm512K(dst []byte, src []byte, tmp *[294912]byte) int
+func encodeBetterBlockAsm512K(dst []byte, src []byte, tmp *[294912]byte, s0 int, r0 int) int
 
 // encodeBetterBlockAsm64K encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 65536 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0.
 //
 //go:noescape
-func encodeBetterBlockAsm64K(dst []byte, src []byte, tmp *[73728]byte) int
+func encodeBetterBlockAsm64K(dst []byte, src []byte, tmp *[73728]byte, s0 int, r0 int) int
 
 // encodeBetterBlockAsm16K encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 16384 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0.
 //
 //go:noescape
-func encodeBetterBlockAsm16K(dst []byte, src []byte, tmp *[36864]byte) int
+func encodeBetterBlockAsm16K(dst []byte, src []byte, tmp *[36864]byte, s0 int, r0 int) int
 
 // encodeBetterBlockAsm4K encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 4096 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0.
 //
 //go:noescape
-func encodeBetterBlockAsm4K(dst []byte, src []byte, tmp *[10240]byte) int
+func encodeBetterBlockAsm4K(dst []byte, src []byte, tmp *[10240]byte, s0 int, r0 int) int
 
 // encodeBetterBlockAsm1K encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 1024 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0.
 //
 //go:noescape
-func encodeBetterBlockAsm1K(dst []byte, src []byte, tmp *[4608]byte) int
+func encodeBetterBlockAsm1K(dst []byte, src []byte, tmp *[4608]byte, s0 int, r0 int) int
 
 // emitLiteral writes a literal chunk and returns the number of bytes written.
 //

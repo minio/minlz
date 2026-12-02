@@ -28,15 +28,32 @@ func hash6(u uint64, h uint8) uint32 {
 	return uint32(((u << (64 - 48)) * prime6bytes) >> ((64 - h) & 63))
 }
 
+// encodeBlockGo encodes the block after the content in buf with the Go encoders of LevelFastest.
+func (d *Dict) encodeBlockGo(dst, buf []byte) int {
+	s0, r0 := len(d.content), d.repeat
+	setup := dictSetupFor(LevelFastest, len(buf)-s0)
+	if len(buf) <= 64<<10 {
+		return d.dictRun(dictBlockGo64K, setup, buf, s0, func(w *dictWork) int {
+			return encodeBlockGo64K(dst, buf, (*[1 << 13]uint16)(w.u16[0]), s0, r0)
+		})
+	}
+	return d.dictRun(dictBlockGo, setup, buf, s0, func(w *dictWork) int {
+		return encodeBlockGo(dst, buf, (*[1 << 15]uint32)(w.u32[0]), s0, r0)
+	})
+}
+
 // encodeBlockGo encodes a non-empty src to a guaranteed-large-enough dst. It
 // assumes that the varint-encoded length of the decompressed bytes has already
 // been written.
+//
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// table holds positions of the content; nil takes a zeroed table, for s0 = 0.
 //
 // It also assumes that:
 //
 //	len(dst) >= MaxEncodedLen(len(src)) &&
 //	minNonLiteralBlockSize <= len(src) && len(src) <= maxBlockSize
-func encodeBlockGo(dst, src []byte) (d int) {
+func encodeBlockGo(dst, src []byte, table *[1 << 15]uint32, s0, r0 int) (d int) {
 	// Initialize the hash table.
 	const (
 		tableBits    = 15
@@ -49,8 +66,10 @@ func encodeBlockGo(dst, src []byte) (d int) {
 	// Having values inside the table is ~the same speed as looking up
 	// - maybe slightly faster on bigger blocks.
 	// We go for the smaller stack allocation for now.
-	table := u32Tables15.get()
-	defer u32Tables15.Put(table)
+	if table == nil {
+		table = u32Tables15.get()
+		defer u32Tables15.Put(table)
+	}
 
 	// sLimit is when to stop looking for offset/length copies. The inputMargin
 	// lets us use a fast path for emitLiteral in the main loop, while we are
@@ -58,18 +77,18 @@ func encodeBlockGo(dst, src []byte) (d int) {
 	sLimit := len(src) - inputMargin
 
 	// Bail if we can't compress to at least this.
-	dstLimit := len(src) - len(src)>>5 - 6
+	n := len(src) - s0
+	dstLimit := n - n>>5 - 6
 
 	// nextEmit is where in src the next emitLiteral should start from.
-	nextEmit := 0
+	nextEmit := s0
 
-	// The encoded form must start with a literal, as there are no previous
+	// Without a dictionary the encoded form must start with a literal, as there are no previous
 	// bytes to copy, so we start looking for hash matches at s == 1.
-	s := 1
+	s := max(s0, 1)
 	cv := load64(src, s)
 
-	// We search for a repeat at -1, but don't output repeats when nextEmit == 0
-	repeat := 1
+	repeat := r0
 	if debugEncode {
 		fmt.Println("encodeBlockGo: Starting encode")
 	}
@@ -595,7 +614,8 @@ emitRemainder:
 	}
 }
 
-func encodeBlockGo64K(dst, src []byte) (d int) {
+// encodeBlockGo64K is encodeBlockGo for src of at most 64 KB.
+func encodeBlockGo64K(dst, src []byte, table *[1 << 13]uint16, s0, r0 int) (d int) {
 	// Initialize the hash table.
 	const (
 		tableBits    = 13
@@ -606,8 +626,10 @@ func encodeBlockGo64K(dst, src []byte) (d int) {
 	// Having values inside the table is ~the same speed as looking up
 	// - maybe slightly faster on bigger blocks.
 	// We go for the smaller stack allocation for now.
-	table := u16Tables13.get()
-	defer u16Tables13.Put(table)
+	if table == nil {
+		table = u16Tables13.get()
+		defer u16Tables13.Put(table)
+	}
 
 	// sLimit is when to stop looking for offset/length copies. The inputMargin
 	// lets us use a fast path for emitLiteral in the main loop, while we are
@@ -615,18 +637,18 @@ func encodeBlockGo64K(dst, src []byte) (d int) {
 	sLimit := len(src) - inputMargin
 
 	// Bail if we can't compress to at least this.
-	dstLimit := len(src) - len(src)>>5 - 6
+	n := len(src) - s0
+	dstLimit := n - n>>5 - 6
 
 	// nextEmit is where in src the next emitLiteral should start from.
-	nextEmit := 0
+	nextEmit := s0
 
-	// The encoded form must start with a literal, as there are no previous
+	// Without a dictionary the encoded form must start with a literal, as there are no previous
 	// bytes to copy, so we start looking for hash matches at s == 1.
-	s := 1
+	s := max(s0, 1)
 	cv := load64(src, s)
 
-	// We search for a repeat at -1, but don't output repeats when nextEmit == 0
-	repeat := 1
+	repeat := r0
 	if debugEncode {
 		fmt.Println("encodeBlockGo: Starting encode")
 	}

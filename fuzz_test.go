@@ -610,3 +610,42 @@ func FuzzDecodeMinLZDict(f *testing.F) {
 		}
 	})
 }
+
+// FuzzEncodeDict encodes blocks after the content of dictionaries, at every MinLZ level with any table setup,
+// and decodes them.
+func FuzzEncodeDict(f *testing.F) {
+	content := testDictRecords(1, 4<<10)
+	f.Add(content, testDictRecords(2, 2<<10), 100, uint8(0))
+	f.Add(content, content[1000:3000], -1, uint8(2))
+	f.Add(content[:20], bytes.Repeat([]byte("ab"), 100), 19, uint8(3))
+	f.Add([]byte{}, []byte("no content, so type 0"), 0, uint8(1))
+	// From the repeat position on.
+	f.Add(content, content[3000:], 3001, uint8(1))
+
+	const maxSize = 1 << 20
+	dstG := fuzzGuard(f, MaxEncodedLen(maxSize))
+	f.Fuzz(func(t *testing.T, content, src []byte, repeat int, setup uint8) {
+		if len(content) > MaxDictContentSize || len(src) > maxSize {
+			return
+		}
+		// Negative positions are none.
+		d, err := NewDict(content, repeat%(len(content)+1)-1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func(s int) { dictSetup = s }(dictSetup)
+		dictSetup = int(setup % 4)
+		for _, level := range testDictLevels {
+			// The fuzz workers have 10 seconds an input, and with -race Ultra pools drop their tables.
+			if level == LevelUltra && (len(src) > 64<<10 || race.Enabled) {
+				continue
+			}
+			// Writes past MaxEncodedLen fault.
+			b, err := d.Encode(dstG.Slice(MaxEncodedLen(len(src)), true), src, level)
+			if err != nil {
+				t.Fatal(err)
+			}
+			testDictCheck(t, d, src, b)
+		}
+	})
+}

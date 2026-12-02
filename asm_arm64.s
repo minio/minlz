@@ -3,36 +3,24 @@
 
 //go:build arm64 && (!appengine && !noasm && gc && !purego)
 
-// func encodeBlockAsm(dst []byte, src []byte, tmp *[131072]byte) int
-// Requires: BMI, CMOV, SSE2
-TEXT ·encodeBlockAsm(SB), $40-64
-	MOVD tmp+48(FP), R0
-	MOVD dst_base+0(FP), R1
-	MOVD $0x00000400, R2
-	MOVD R0, R3
-	VEOR V0.B16, V0.B16, V0.B16
-
-zero_loop_encodeBlockAsm:
-	FMOVQ F0, (R3)
-	FMOVQ F0, 16(R3)
-	FMOVQ F0, 32(R3)
-	FMOVQ F0, 48(R3)
-	FMOVQ F0, 64(R3)
-	FMOVQ F0, 80(R3)
-	FMOVQ F0, 96(R3)
-	FMOVQ F0, 112(R3)
-	ADD   $0x80, R3, R3
-	SUBS  $1, R2, R2
-	BNE   zero_loop_encodeBlockAsm
-	MOVD  $0x00000000, R19
-	MOVD  src_len+32(FP), R2
-	SUB   $17, R2, R21
-	SUB   $17, R2, R22
-	LSR   $0x05, R2, R2
-	SUBW  R2, R21, R21
+// func encodeBlockAsm(dst []byte, src []byte, tmp *[131072]byte, s0 int, r0 int) int
+// Requires: BMI, CMOV
+TEXT ·encodeBlockAsm(SB), $40-80
+	MOVD  tmp+48(FP), R0
+	MOVD  dst_base+0(FP), R1
+	MOVD  s0+56(FP), R19
+	MOVD  src_len+32(FP), R3
+	SUB   $17, R3, R22
+	SUB   R19, R3, R3
+	SUB   $17, R3, R21
+	LSR   $0x05, R3, R3
+	SUBW  R3, R21, R21
 	ADD   R21, R1, R21
-	MOVD  $0x00000001, R2
-	MOVD  R2, R20
+	MOVD  r0+64(FP), R20
+	MOVD  s0+56(FP), R2
+	MOVD  $0x00000001, R3
+	TSTW  R2, R2
+	CSELW EQ, R3, R2, R2
 	MOVD  src_base+24(FP), R3
 
 search_loop_encodeBlockAsm:
@@ -104,11 +92,13 @@ repeat_extend_back_end_encodeBlockAsm:
 	CMP   R21, R8
 	BLO   dst_size_check_ok_1
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_1:
-	ADD R19, R3, R19
+	TSTW R5, R5
+	BEQ  repeat_emit_lits_end_encodeBlockAsm
+	ADD  R19, R3, R19
 
 	// emitLiteral
 	SUB   $1, R5, R8
@@ -515,7 +505,7 @@ match_extend_back_end_encodeBlockAsm:
 	CMP  R21, R1
 	BLO  dst_size_check_ok_2
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_2:
@@ -764,7 +754,7 @@ match_emit_lits_copy_encodeBlockAsm:
 	CMP  R21, R8
 	BLO  dst_size_check_ok_3
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_3:
@@ -1120,7 +1110,7 @@ match_nolit_emitcopy_end_encodeBlockAsm:
 	CMP  R21, R1
 	BLO  match_nolit_dst_ok_encodeBlockAsm
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeBlockAsm:
@@ -1155,7 +1145,7 @@ match_nolit_len_okencodeBlockAsm:
 	CMP   R21, R1
 	BLO   dst_size_check_ok_4
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_4:
@@ -1283,7 +1273,7 @@ emit_remainder_encodeBlockAsm:
 	CMP   R21, R3
 	BLO   dst_size_check_ok_5
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_5:
@@ -1515,39 +1505,27 @@ emit_lit_memmove_long_emit_remainder_encodeBlockAsmlarge_big_loop_back:
 emit_remainder_end_encodeBlockAsm:
 	MOVD dst_base+0(FP), R0
 	SUB  R0, R1, R1
-	MOVD R1, ret+56(FP)
+	MOVD R1, ret+72(FP)
 	RET
 
-// func encodeBlockAsm2MB(dst []byte, src []byte, tmp *[131072]byte) int
-// Requires: BMI, CMOV, SSE2
-TEXT ·encodeBlockAsm2MB(SB), $40-64
-	MOVD tmp+48(FP), R0
-	MOVD dst_base+0(FP), R1
-	MOVD $0x00000400, R2
-	MOVD R0, R3
-	VEOR V0.B16, V0.B16, V0.B16
-
-zero_loop_encodeBlockAsm2MB:
-	FMOVQ F0, (R3)
-	FMOVQ F0, 16(R3)
-	FMOVQ F0, 32(R3)
-	FMOVQ F0, 48(R3)
-	FMOVQ F0, 64(R3)
-	FMOVQ F0, 80(R3)
-	FMOVQ F0, 96(R3)
-	FMOVQ F0, 112(R3)
-	ADD   $0x80, R3, R3
-	SUBS  $1, R2, R2
-	BNE   zero_loop_encodeBlockAsm2MB
-	MOVD  $0x00000000, R19
-	MOVD  src_len+32(FP), R2
-	SUB   $17, R2, R21
-	SUB   $17, R2, R22
-	LSR   $0x05, R2, R2
-	SUBW  R2, R21, R21
+// func encodeBlockAsm2MB(dst []byte, src []byte, tmp *[131072]byte, s0 int, r0 int) int
+// Requires: BMI, CMOV
+TEXT ·encodeBlockAsm2MB(SB), $40-80
+	MOVD  tmp+48(FP), R0
+	MOVD  dst_base+0(FP), R1
+	MOVD  s0+56(FP), R19
+	MOVD  src_len+32(FP), R3
+	SUB   $17, R3, R22
+	SUB   R19, R3, R3
+	SUB   $17, R3, R21
+	LSR   $0x05, R3, R3
+	SUBW  R3, R21, R21
 	ADD   R21, R1, R21
-	MOVD  $0x00000001, R2
-	MOVD  R2, R20
+	MOVD  r0+64(FP), R20
+	MOVD  s0+56(FP), R2
+	MOVD  $0x00000001, R3
+	TSTW  R2, R2
+	CSELW EQ, R3, R2, R2
 	MOVD  src_base+24(FP), R3
 
 search_loop_encodeBlockAsm2MB:
@@ -1617,11 +1595,13 @@ repeat_extend_back_end_encodeBlockAsm2MB:
 	CMP   R21, R8
 	BLO   dst_size_check_ok_1
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_1:
-	ADD R19, R3, R19
+	TSTW R5, R5
+	BEQ  repeat_emit_lits_end_encodeBlockAsm2MB
+	ADD  R19, R3, R19
 
 	// emitLiteral
 	SUB   $1, R5, R8
@@ -2022,7 +2002,7 @@ match_extend_back_end_encodeBlockAsm2MB:
 	CMP  R21, R1
 	BLO  dst_size_check_ok_2
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_2:
@@ -2271,7 +2251,7 @@ match_emit_lits_copy_encodeBlockAsm2MB:
 	CMP  R21, R8
 	BLO  dst_size_check_ok_3
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_3:
@@ -2627,7 +2607,7 @@ match_nolit_emitcopy_end_encodeBlockAsm2MB:
 	CMP  R21, R1
 	BLO  match_nolit_dst_ok_encodeBlockAsm2MB
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeBlockAsm2MB:
@@ -2655,7 +2635,7 @@ match_nolit_dst_ok_encodeBlockAsm2MB:
 	CMP   R21, R1
 	BLO   dst_size_check_ok_4
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_4:
@@ -2783,7 +2763,7 @@ emit_remainder_encodeBlockAsm2MB:
 	CMP   R21, R3
 	BLO   dst_size_check_ok_5
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_5:
@@ -3015,39 +2995,27 @@ emit_lit_memmove_long_emit_remainder_encodeBlockAsm2MBlarge_big_loop_back:
 emit_remainder_end_encodeBlockAsm2MB:
 	MOVD dst_base+0(FP), R0
 	SUB  R0, R1, R1
-	MOVD R1, ret+56(FP)
+	MOVD R1, ret+72(FP)
 	RET
 
-// func encodeBlockAsm512K(dst []byte, src []byte, tmp *[65536]byte) int
-// Requires: BMI, CMOV, SSE2
-TEXT ·encodeBlockAsm512K(SB), $40-64
-	MOVD tmp+48(FP), R0
-	MOVD dst_base+0(FP), R1
-	MOVD $0x00000200, R2
-	MOVD R0, R3
-	VEOR V0.B16, V0.B16, V0.B16
-
-zero_loop_encodeBlockAsm512K:
-	FMOVQ F0, (R3)
-	FMOVQ F0, 16(R3)
-	FMOVQ F0, 32(R3)
-	FMOVQ F0, 48(R3)
-	FMOVQ F0, 64(R3)
-	FMOVQ F0, 80(R3)
-	FMOVQ F0, 96(R3)
-	FMOVQ F0, 112(R3)
-	ADD   $0x80, R3, R3
-	SUBS  $1, R2, R2
-	BNE   zero_loop_encodeBlockAsm512K
-	MOVD  $0x00000000, R19
-	MOVD  src_len+32(FP), R2
-	SUB   $17, R2, R21
-	SUB   $17, R2, R22
-	LSR   $0x05, R2, R2
-	SUBW  R2, R21, R21
+// func encodeBlockAsm512K(dst []byte, src []byte, tmp *[65536]byte, s0 int, r0 int) int
+// Requires: BMI, CMOV
+TEXT ·encodeBlockAsm512K(SB), $40-80
+	MOVD  tmp+48(FP), R0
+	MOVD  dst_base+0(FP), R1
+	MOVD  s0+56(FP), R19
+	MOVD  src_len+32(FP), R3
+	SUB   $17, R3, R22
+	SUB   R19, R3, R3
+	SUB   $17, R3, R21
+	LSR   $0x05, R3, R3
+	SUBW  R3, R21, R21
 	ADD   R21, R1, R21
-	MOVD  $0x00000001, R2
-	MOVD  R2, R20
+	MOVD  r0+64(FP), R20
+	MOVD  s0+56(FP), R2
+	MOVD  $0x00000001, R3
+	TSTW  R2, R2
+	CSELW EQ, R3, R2, R2
 	MOVD  src_base+24(FP), R3
 
 search_loop_encodeBlockAsm512K:
@@ -3117,11 +3085,13 @@ repeat_extend_back_end_encodeBlockAsm512K:
 	CMP   R21, R8
 	BLO   dst_size_check_ok_1
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_1:
-	ADD R19, R3, R19
+	TSTW R5, R5
+	BEQ  repeat_emit_lits_end_encodeBlockAsm512K
+	ADD  R19, R3, R19
 
 	// emitLiteral
 	SUB   $1, R5, R8
@@ -3522,7 +3492,7 @@ match_extend_back_end_encodeBlockAsm512K:
 	CMP  R21, R1
 	BLO  dst_size_check_ok_2
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_2:
@@ -3771,7 +3741,7 @@ match_emit_lits_copy_encodeBlockAsm512K:
 	CMP  R21, R8
 	BLO  dst_size_check_ok_3
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_3:
@@ -4127,7 +4097,7 @@ match_nolit_emitcopy_end_encodeBlockAsm512K:
 	CMP  R21, R1
 	BLO  match_nolit_dst_ok_encodeBlockAsm512K
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeBlockAsm512K:
@@ -4155,7 +4125,7 @@ match_nolit_dst_ok_encodeBlockAsm512K:
 	CMP   R21, R1
 	BLO   dst_size_check_ok_4
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_4:
@@ -4283,7 +4253,7 @@ emit_remainder_encodeBlockAsm512K:
 	CMP   R21, R3
 	BLO   dst_size_check_ok_5
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_5:
@@ -4515,39 +4485,27 @@ emit_lit_memmove_long_emit_remainder_encodeBlockAsm512Klarge_big_loop_back:
 emit_remainder_end_encodeBlockAsm512K:
 	MOVD dst_base+0(FP), R0
 	SUB  R0, R1, R1
-	MOVD R1, ret+56(FP)
+	MOVD R1, ret+72(FP)
 	RET
 
-// func encodeBlockAsm64K(dst []byte, src []byte, tmp *[16384]byte) int
-// Requires: BMI, CMOV, SSE2
-TEXT ·encodeBlockAsm64K(SB), $40-64
-	MOVD tmp+48(FP), R0
-	MOVD dst_base+0(FP), R1
-	MOVD $0x00000080, R2
-	MOVD R0, R3
-	VEOR V0.B16, V0.B16, V0.B16
-
-zero_loop_encodeBlockAsm64K:
-	FMOVQ F0, (R3)
-	FMOVQ F0, 16(R3)
-	FMOVQ F0, 32(R3)
-	FMOVQ F0, 48(R3)
-	FMOVQ F0, 64(R3)
-	FMOVQ F0, 80(R3)
-	FMOVQ F0, 96(R3)
-	FMOVQ F0, 112(R3)
-	ADD   $0x80, R3, R3
-	SUBS  $1, R2, R2
-	BNE   zero_loop_encodeBlockAsm64K
-	MOVD  $0x00000000, R19
-	MOVD  src_len+32(FP), R2
-	SUB   $17, R2, R21
-	SUB   $17, R2, R22
-	LSR   $0x05, R2, R2
-	SUBW  R2, R21, R21
+// func encodeBlockAsm64K(dst []byte, src []byte, tmp *[16384]byte, s0 int, r0 int) int
+// Requires: BMI, CMOV
+TEXT ·encodeBlockAsm64K(SB), $40-80
+	MOVD  tmp+48(FP), R0
+	MOVD  dst_base+0(FP), R1
+	MOVD  s0+56(FP), R19
+	MOVD  src_len+32(FP), R3
+	SUB   $17, R3, R22
+	SUB   R19, R3, R3
+	SUB   $17, R3, R21
+	LSR   $0x05, R3, R3
+	SUBW  R3, R21, R21
 	ADD   R21, R1, R21
-	MOVD  $0x00000001, R2
-	MOVD  R2, R20
+	MOVD  r0+64(FP), R20
+	MOVD  s0+56(FP), R2
+	MOVD  $0x00000001, R3
+	TSTW  R2, R2
+	CSELW EQ, R3, R2, R2
 	MOVD  src_base+24(FP), R3
 
 search_loop_encodeBlockAsm64K:
@@ -4617,11 +4575,13 @@ repeat_extend_back_end_encodeBlockAsm64K:
 	CMP   R21, R8
 	BLO   dst_size_check_ok_1
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_1:
-	ADD R19, R3, R19
+	TSTW R5, R5
+	BEQ  repeat_emit_lits_end_encodeBlockAsm64K
+	ADD  R19, R3, R19
 
 	// emitLiteral
 	SUB   $1, R5, R8
@@ -5009,7 +4969,7 @@ match_extend_back_end_encodeBlockAsm64K:
 	CMP  R21, R1
 	BLO  dst_size_check_ok_2
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_2:
@@ -5207,7 +5167,7 @@ match_emit_lits_copy_encodeBlockAsm64K:
 	CMP  R21, R8
 	BLO  dst_size_check_ok_3
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_3:
@@ -5504,7 +5464,7 @@ match_nolit_emitcopy_end_encodeBlockAsm64K:
 	CMP  R21, R1
 	BLO  match_nolit_dst_ok_encodeBlockAsm64K
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeBlockAsm64K:
@@ -5532,7 +5492,7 @@ match_nolit_dst_ok_encodeBlockAsm64K:
 	CMP   R21, R1
 	BLO   dst_size_check_ok_4
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_4:
@@ -5660,7 +5620,7 @@ emit_remainder_encodeBlockAsm64K:
 	CMP   R21, R3
 	BLO   dst_size_check_ok_5
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_5:
@@ -5879,39 +5839,27 @@ emit_lit_memmove_long_emit_remainder_encodeBlockAsm64Klarge_big_loop_back:
 emit_remainder_end_encodeBlockAsm64K:
 	MOVD dst_base+0(FP), R0
 	SUB  R0, R1, R1
-	MOVD R1, ret+56(FP)
+	MOVD R1, ret+72(FP)
 	RET
 
-// func encodeBlockAsm16K(dst []byte, src []byte, tmp *[8192]byte) int
-// Requires: BMI, CMOV, SSE2
-TEXT ·encodeBlockAsm16K(SB), $40-64
-	MOVD tmp+48(FP), R0
-	MOVD dst_base+0(FP), R1
-	MOVD $0x00000040, R2
-	MOVD R0, R3
-	VEOR V0.B16, V0.B16, V0.B16
-
-zero_loop_encodeBlockAsm16K:
-	FMOVQ F0, (R3)
-	FMOVQ F0, 16(R3)
-	FMOVQ F0, 32(R3)
-	FMOVQ F0, 48(R3)
-	FMOVQ F0, 64(R3)
-	FMOVQ F0, 80(R3)
-	FMOVQ F0, 96(R3)
-	FMOVQ F0, 112(R3)
-	ADD   $0x80, R3, R3
-	SUBS  $1, R2, R2
-	BNE   zero_loop_encodeBlockAsm16K
-	MOVD  $0x00000000, R19
-	MOVD  src_len+32(FP), R2
-	SUB   $17, R2, R21
-	SUB   $17, R2, R22
-	LSR   $0x05, R2, R2
-	SUBW  R2, R21, R21
+// func encodeBlockAsm16K(dst []byte, src []byte, tmp *[8192]byte, s0 int, r0 int) int
+// Requires: BMI, CMOV
+TEXT ·encodeBlockAsm16K(SB), $40-80
+	MOVD  tmp+48(FP), R0
+	MOVD  dst_base+0(FP), R1
+	MOVD  s0+56(FP), R19
+	MOVD  src_len+32(FP), R3
+	SUB   $17, R3, R22
+	SUB   R19, R3, R3
+	SUB   $17, R3, R21
+	LSR   $0x05, R3, R3
+	SUBW  R3, R21, R21
 	ADD   R21, R1, R21
-	MOVD  $0x00000001, R2
-	MOVD  R2, R20
+	MOVD  r0+64(FP), R20
+	MOVD  s0+56(FP), R2
+	MOVD  $0x00000001, R3
+	TSTW  R2, R2
+	CSELW EQ, R3, R2, R2
 	MOVD  src_base+24(FP), R3
 
 search_loop_encodeBlockAsm16K:
@@ -5981,11 +5929,13 @@ repeat_extend_back_end_encodeBlockAsm16K:
 	CMP   R21, R8
 	BLO   dst_size_check_ok_1
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_1:
-	ADD R19, R3, R19
+	TSTW R5, R5
+	BEQ  repeat_emit_lits_end_encodeBlockAsm16K
+	ADD  R19, R3, R19
 
 	// emitLiteral
 	SUB   $1, R5, R8
@@ -6373,7 +6323,7 @@ match_extend_back_end_encodeBlockAsm16K:
 	CMP  R21, R1
 	BLO  dst_size_check_ok_2
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_2:
@@ -6571,7 +6521,7 @@ match_emit_lits_copy_encodeBlockAsm16K:
 	CMP  R21, R8
 	BLO  dst_size_check_ok_3
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_3:
@@ -6868,7 +6818,7 @@ match_nolit_emitcopy_end_encodeBlockAsm16K:
 	CMP  R21, R1
 	BLO  match_nolit_dst_ok_encodeBlockAsm16K
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeBlockAsm16K:
@@ -6896,7 +6846,7 @@ match_nolit_dst_ok_encodeBlockAsm16K:
 	CMP   R21, R1
 	BLO   dst_size_check_ok_4
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_4:
@@ -7024,7 +6974,7 @@ emit_remainder_encodeBlockAsm16K:
 	CMP   R21, R3
 	BLO   dst_size_check_ok_5
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_5:
@@ -7243,39 +7193,27 @@ emit_lit_memmove_long_emit_remainder_encodeBlockAsm16Klarge_big_loop_back:
 emit_remainder_end_encodeBlockAsm16K:
 	MOVD dst_base+0(FP), R0
 	SUB  R0, R1, R1
-	MOVD R1, ret+56(FP)
+	MOVD R1, ret+72(FP)
 	RET
 
-// func encodeBlockAsm4K(dst []byte, src []byte, tmp *[2048]byte) int
-// Requires: BMI, CMOV, SSE2
-TEXT ·encodeBlockAsm4K(SB), $40-64
-	MOVD tmp+48(FP), R0
-	MOVD dst_base+0(FP), R1
-	MOVD $0x00000010, R2
-	MOVD R0, R3
-	VEOR V0.B16, V0.B16, V0.B16
-
-zero_loop_encodeBlockAsm4K:
-	FMOVQ F0, (R3)
-	FMOVQ F0, 16(R3)
-	FMOVQ F0, 32(R3)
-	FMOVQ F0, 48(R3)
-	FMOVQ F0, 64(R3)
-	FMOVQ F0, 80(R3)
-	FMOVQ F0, 96(R3)
-	FMOVQ F0, 112(R3)
-	ADD   $0x80, R3, R3
-	SUBS  $1, R2, R2
-	BNE   zero_loop_encodeBlockAsm4K
-	MOVD  $0x00000000, R19
-	MOVD  src_len+32(FP), R2
-	SUB   $17, R2, R21
-	SUB   $17, R2, R22
-	LSR   $0x05, R2, R2
-	SUBW  R2, R21, R21
+// func encodeBlockAsm4K(dst []byte, src []byte, tmp *[2048]byte, s0 int, r0 int) int
+// Requires: BMI, CMOV
+TEXT ·encodeBlockAsm4K(SB), $40-80
+	MOVD  tmp+48(FP), R0
+	MOVD  dst_base+0(FP), R1
+	MOVD  s0+56(FP), R19
+	MOVD  src_len+32(FP), R3
+	SUB   $17, R3, R22
+	SUB   R19, R3, R3
+	SUB   $17, R3, R21
+	LSR   $0x05, R3, R3
+	SUBW  R3, R21, R21
 	ADD   R21, R1, R21
-	MOVD  $0x00000001, R2
-	MOVD  R2, R20
+	MOVD  r0+64(FP), R20
+	MOVD  s0+56(FP), R2
+	MOVD  $0x00000001, R3
+	TSTW  R2, R2
+	CSELW EQ, R3, R2, R2
 	MOVD  src_base+24(FP), R3
 
 search_loop_encodeBlockAsm4K:
@@ -7345,11 +7283,13 @@ repeat_extend_back_end_encodeBlockAsm4K:
 	CMP   R21, R8
 	BLO   dst_size_check_ok_1
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_1:
-	ADD R19, R3, R19
+	TSTW R5, R5
+	BEQ  repeat_emit_lits_end_encodeBlockAsm4K
+	ADD  R19, R3, R19
 
 	// emitLiteral
 	SUB   $1, R5, R8
@@ -7737,7 +7677,7 @@ match_extend_back_end_encodeBlockAsm4K:
 	CMP  R21, R1
 	BLO  dst_size_check_ok_2
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_2:
@@ -7935,7 +7875,7 @@ match_emit_lits_copy_encodeBlockAsm4K:
 	CMP  R21, R8
 	BLO  dst_size_check_ok_3
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_3:
@@ -8232,7 +8172,7 @@ match_nolit_emitcopy_end_encodeBlockAsm4K:
 	CMP  R21, R1
 	BLO  match_nolit_dst_ok_encodeBlockAsm4K
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeBlockAsm4K:
@@ -8260,7 +8200,7 @@ match_nolit_dst_ok_encodeBlockAsm4K:
 	CMP   R21, R1
 	BLO   dst_size_check_ok_4
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_4:
@@ -8388,7 +8328,7 @@ emit_remainder_encodeBlockAsm4K:
 	CMP   R21, R3
 	BLO   dst_size_check_ok_5
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_5:
@@ -8607,39 +8547,27 @@ emit_lit_memmove_long_emit_remainder_encodeBlockAsm4Klarge_big_loop_back:
 emit_remainder_end_encodeBlockAsm4K:
 	MOVD dst_base+0(FP), R0
 	SUB  R0, R1, R1
-	MOVD R1, ret+56(FP)
+	MOVD R1, ret+72(FP)
 	RET
 
-// func encodeBlockAsm1K(dst []byte, src []byte, tmp *[1024]byte) int
-// Requires: BMI, CMOV, SSE2
-TEXT ·encodeBlockAsm1K(SB), $40-64
-	MOVD tmp+48(FP), R0
-	MOVD dst_base+0(FP), R1
-	MOVD $0x00000008, R2
-	MOVD R0, R3
-	VEOR V0.B16, V0.B16, V0.B16
-
-zero_loop_encodeBlockAsm1K:
-	FMOVQ F0, (R3)
-	FMOVQ F0, 16(R3)
-	FMOVQ F0, 32(R3)
-	FMOVQ F0, 48(R3)
-	FMOVQ F0, 64(R3)
-	FMOVQ F0, 80(R3)
-	FMOVQ F0, 96(R3)
-	FMOVQ F0, 112(R3)
-	ADD   $0x80, R3, R3
-	SUBS  $1, R2, R2
-	BNE   zero_loop_encodeBlockAsm1K
-	MOVD  $0x00000000, R19
-	MOVD  src_len+32(FP), R2
-	SUB   $17, R2, R21
-	SUB   $17, R2, R22
-	LSR   $0x05, R2, R2
-	SUBW  R2, R21, R21
+// func encodeBlockAsm1K(dst []byte, src []byte, tmp *[1024]byte, s0 int, r0 int) int
+// Requires: BMI, CMOV
+TEXT ·encodeBlockAsm1K(SB), $40-80
+	MOVD  tmp+48(FP), R0
+	MOVD  dst_base+0(FP), R1
+	MOVD  s0+56(FP), R19
+	MOVD  src_len+32(FP), R3
+	SUB   $17, R3, R22
+	SUB   R19, R3, R3
+	SUB   $17, R3, R21
+	LSR   $0x05, R3, R3
+	SUBW  R3, R21, R21
 	ADD   R21, R1, R21
-	MOVD  $0x00000001, R2
-	MOVD  R2, R20
+	MOVD  r0+64(FP), R20
+	MOVD  s0+56(FP), R2
+	MOVD  $0x00000001, R3
+	TSTW  R2, R2
+	CSELW EQ, R3, R2, R2
 	MOVD  src_base+24(FP), R3
 
 search_loop_encodeBlockAsm1K:
@@ -8709,11 +8637,13 @@ repeat_extend_back_end_encodeBlockAsm1K:
 	CMP   R21, R8
 	BLO   dst_size_check_ok_1
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_1:
-	ADD R19, R3, R19
+	TSTW R5, R5
+	BEQ  repeat_emit_lits_end_encodeBlockAsm1K
+	ADD  R19, R3, R19
 
 	// emitLiteral
 	SUB   $1, R5, R8
@@ -9101,7 +9031,7 @@ match_extend_back_end_encodeBlockAsm1K:
 	CMP  R21, R1
 	BLO  dst_size_check_ok_2
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_2:
@@ -9299,7 +9229,7 @@ match_emit_lits_copy_encodeBlockAsm1K:
 	CMP  R21, R8
 	BLO  dst_size_check_ok_3
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_3:
@@ -9596,7 +9526,7 @@ match_nolit_emitcopy_end_encodeBlockAsm1K:
 	CMP  R21, R1
 	BLO  match_nolit_dst_ok_encodeBlockAsm1K
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeBlockAsm1K:
@@ -9624,7 +9554,7 @@ match_nolit_dst_ok_encodeBlockAsm1K:
 	CMP   R21, R1
 	BLO   dst_size_check_ok_4
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_4:
@@ -9752,7 +9682,7 @@ emit_remainder_encodeBlockAsm1K:
 	CMP   R21, R3
 	BLO   dst_size_check_ok_5
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_5:
@@ -9971,39 +9901,27 @@ emit_lit_memmove_long_emit_remainder_encodeBlockAsm1Klarge_big_loop_back:
 emit_remainder_end_encodeBlockAsm1K:
 	MOVD dst_base+0(FP), R0
 	SUB  R0, R1, R1
-	MOVD R1, ret+56(FP)
+	MOVD R1, ret+72(FP)
 	RET
 
-// func encodeFastBlockAsm(dst []byte, src []byte, tmp *[65536]byte) int
-// Requires: BMI, CMOV, SSE2
-TEXT ·encodeFastBlockAsm(SB), $40-64
-	MOVD tmp+48(FP), R0
-	MOVD dst_base+0(FP), R1
-	MOVD $0x00000200, R2
-	MOVD R0, R3
-	VEOR V0.B16, V0.B16, V0.B16
-
-zero_loop_encodeFastBlockAsm:
-	FMOVQ F0, (R3)
-	FMOVQ F0, 16(R3)
-	FMOVQ F0, 32(R3)
-	FMOVQ F0, 48(R3)
-	FMOVQ F0, 64(R3)
-	FMOVQ F0, 80(R3)
-	FMOVQ F0, 96(R3)
-	FMOVQ F0, 112(R3)
-	ADD   $0x80, R3, R3
-	SUBS  $1, R2, R2
-	BNE   zero_loop_encodeFastBlockAsm
-	MOVD  $0x00000000, R19
-	MOVD  src_len+32(FP), R2
-	SUB   $17, R2, R21
-	SUB   $17, R2, R22
-	LSR   $0x03, R2, R2
-	SUBW  R2, R21, R21
+// func encodeFastBlockAsm(dst []byte, src []byte, tmp *[65536]byte, s0 int, r0 int) int
+// Requires: BMI, CMOV
+TEXT ·encodeFastBlockAsm(SB), $40-80
+	MOVD  tmp+48(FP), R0
+	MOVD  dst_base+0(FP), R1
+	MOVD  s0+56(FP), R19
+	MOVD  src_len+32(FP), R3
+	SUB   $17, R3, R22
+	SUB   R19, R3, R3
+	SUB   $17, R3, R21
+	LSR   $0x03, R3, R3
+	SUBW  R3, R21, R21
 	ADD   R21, R1, R21
-	MOVD  $0x00000001, R2
-	MOVD  R2, R20
+	MOVD  r0+64(FP), R20
+	MOVD  s0+56(FP), R2
+	MOVD  $0x00000001, R3
+	TSTW  R2, R2
+	CSELW EQ, R3, R2, R2
 	MOVD  src_base+24(FP), R3
 
 search_loop_encodeFastBlockAsm:
@@ -10052,11 +9970,13 @@ search_loop_encodeFastBlockAsm:
 	CMP   R21, R8
 	BLO   dst_size_check_ok_1
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_1:
-	ADD R19, R3, R19
+	TSTW R5, R5
+	BEQ  repeat_emit_lits_end_encodeFastBlockAsm
+	ADD  R19, R3, R19
 
 	// emitLiteral
 	SUB   $1, R5, R8
@@ -10442,7 +10362,7 @@ candidate_match_encodeFastBlockAsm:
 	CMP  R21, R1
 	BLO  dst_size_check_ok_2
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_2:
@@ -10570,7 +10490,7 @@ match_nolit_end_encodeFastBlockAsm:
 	CMP   R21, R8
 	BLO   dst_size_check_ok_3
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_3:
@@ -10926,7 +10846,7 @@ match_nolit_emitcopy_end_encodeFastBlockAsm:
 	CMP  R21, R1
 	BLO  match_nolit_dst_ok_encodeFastBlockAsm
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeFastBlockAsm:
@@ -10960,7 +10880,7 @@ match_nolit_len_okencodeFastBlockAsm:
 	CMP   R21, R1
 	BLO   dst_size_check_ok_4
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_4:
@@ -11088,7 +11008,7 @@ emit_remainder_encodeFastBlockAsm:
 	CMP   R21, R3
 	BLO   dst_size_check_ok_5
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_5:
@@ -11320,39 +11240,27 @@ emit_lit_memmove_long_emit_remainder_encodeFastBlockAsmlarge_big_loop_back:
 emit_remainder_end_encodeFastBlockAsm:
 	MOVD dst_base+0(FP), R0
 	SUB  R0, R1, R1
-	MOVD R1, ret+56(FP)
+	MOVD R1, ret+72(FP)
 	RET
 
-// func encodeFastBlockAsm2MB(dst []byte, src []byte, tmp *[32768]byte) int
-// Requires: BMI, SSE2
-TEXT ·encodeFastBlockAsm2MB(SB), $40-64
-	MOVD tmp+48(FP), R0
-	MOVD dst_base+0(FP), R1
-	MOVD $0x00000100, R2
-	MOVD R0, R3
-	VEOR V0.B16, V0.B16, V0.B16
-
-zero_loop_encodeFastBlockAsm2MB:
-	FMOVQ F0, (R3)
-	FMOVQ F0, 16(R3)
-	FMOVQ F0, 32(R3)
-	FMOVQ F0, 48(R3)
-	FMOVQ F0, 64(R3)
-	FMOVQ F0, 80(R3)
-	FMOVQ F0, 96(R3)
-	FMOVQ F0, 112(R3)
-	ADD   $0x80, R3, R3
-	SUBS  $1, R2, R2
-	BNE   zero_loop_encodeFastBlockAsm2MB
-	MOVD  $0x00000000, R19
-	MOVD  src_len+32(FP), R2
-	SUB   $17, R2, R21
-	SUB   $17, R2, R22
-	LSR   $0x03, R2, R2
-	SUBW  R2, R21, R21
+// func encodeFastBlockAsm2MB(dst []byte, src []byte, tmp *[32768]byte, s0 int, r0 int) int
+// Requires: BMI, CMOV
+TEXT ·encodeFastBlockAsm2MB(SB), $40-80
+	MOVD  tmp+48(FP), R0
+	MOVD  dst_base+0(FP), R1
+	MOVD  s0+56(FP), R19
+	MOVD  src_len+32(FP), R3
+	SUB   $17, R3, R22
+	SUB   R19, R3, R3
+	SUB   $17, R3, R21
+	LSR   $0x03, R3, R3
+	SUBW  R3, R21, R21
 	ADD   R21, R1, R21
-	MOVD  $0x00000001, R2
-	MOVD  R2, R20
+	MOVD  r0+64(FP), R20
+	MOVD  s0+56(FP), R2
+	MOVD  $0x00000001, R3
+	TSTW  R2, R2
+	CSELW EQ, R3, R2, R2
 	MOVD  src_base+24(FP), R3
 
 search_loop_encodeFastBlockAsm2MB:
@@ -11399,11 +11307,13 @@ search_loop_encodeFastBlockAsm2MB:
 	CMP   R21, R8
 	BLO   dst_size_check_ok_1
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_1:
-	ADD R19, R3, R19
+	TSTW R5, R5
+	BEQ  repeat_emit_lits_end_encodeFastBlockAsm2MB
+	ADD  R19, R3, R19
 
 	// emitLiteral
 	SUB   $1, R5, R8
@@ -11783,7 +11693,7 @@ candidate_match_encodeFastBlockAsm2MB:
 	CMP  R21, R1
 	BLO  dst_size_check_ok_2
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_2:
@@ -11911,7 +11821,7 @@ match_nolit_end_encodeFastBlockAsm2MB:
 	CMP   R21, R8
 	BLO   dst_size_check_ok_3
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_3:
@@ -12267,7 +12177,7 @@ match_nolit_emitcopy_end_encodeFastBlockAsm2MB:
 	CMP  R21, R1
 	BLO  match_nolit_dst_ok_encodeFastBlockAsm2MB
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeFastBlockAsm2MB:
@@ -12294,7 +12204,7 @@ match_nolit_dst_ok_encodeFastBlockAsm2MB:
 	CMP   R21, R1
 	BLO   dst_size_check_ok_4
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_4:
@@ -12422,7 +12332,7 @@ emit_remainder_encodeFastBlockAsm2MB:
 	CMP   R21, R3
 	BLO   dst_size_check_ok_5
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_5:
@@ -12654,39 +12564,27 @@ emit_lit_memmove_long_emit_remainder_encodeFastBlockAsm2MBlarge_big_loop_back:
 emit_remainder_end_encodeFastBlockAsm2MB:
 	MOVD dst_base+0(FP), R0
 	SUB  R0, R1, R1
-	MOVD R1, ret+56(FP)
+	MOVD R1, ret+72(FP)
 	RET
 
-// func encodeFastBlockAsm512K(dst []byte, src []byte, tmp *[32768]byte) int
-// Requires: BMI, SSE2
-TEXT ·encodeFastBlockAsm512K(SB), $40-64
-	MOVD tmp+48(FP), R0
-	MOVD dst_base+0(FP), R1
-	MOVD $0x00000100, R2
-	MOVD R0, R3
-	VEOR V0.B16, V0.B16, V0.B16
-
-zero_loop_encodeFastBlockAsm512K:
-	FMOVQ F0, (R3)
-	FMOVQ F0, 16(R3)
-	FMOVQ F0, 32(R3)
-	FMOVQ F0, 48(R3)
-	FMOVQ F0, 64(R3)
-	FMOVQ F0, 80(R3)
-	FMOVQ F0, 96(R3)
-	FMOVQ F0, 112(R3)
-	ADD   $0x80, R3, R3
-	SUBS  $1, R2, R2
-	BNE   zero_loop_encodeFastBlockAsm512K
-	MOVD  $0x00000000, R19
-	MOVD  src_len+32(FP), R2
-	SUB   $17, R2, R21
-	SUB   $17, R2, R22
-	LSR   $0x03, R2, R2
-	SUBW  R2, R21, R21
+// func encodeFastBlockAsm512K(dst []byte, src []byte, tmp *[32768]byte, s0 int, r0 int) int
+// Requires: BMI, CMOV
+TEXT ·encodeFastBlockAsm512K(SB), $40-80
+	MOVD  tmp+48(FP), R0
+	MOVD  dst_base+0(FP), R1
+	MOVD  s0+56(FP), R19
+	MOVD  src_len+32(FP), R3
+	SUB   $17, R3, R22
+	SUB   R19, R3, R3
+	SUB   $17, R3, R21
+	LSR   $0x03, R3, R3
+	SUBW  R3, R21, R21
 	ADD   R21, R1, R21
-	MOVD  $0x00000001, R2
-	MOVD  R2, R20
+	MOVD  r0+64(FP), R20
+	MOVD  s0+56(FP), R2
+	MOVD  $0x00000001, R3
+	TSTW  R2, R2
+	CSELW EQ, R3, R2, R2
 	MOVD  src_base+24(FP), R3
 
 search_loop_encodeFastBlockAsm512K:
@@ -12733,11 +12631,13 @@ search_loop_encodeFastBlockAsm512K:
 	CMP   R21, R8
 	BLO   dst_size_check_ok_1
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_1:
-	ADD R19, R3, R19
+	TSTW R5, R5
+	BEQ  repeat_emit_lits_end_encodeFastBlockAsm512K
+	ADD  R19, R3, R19
 
 	// emitLiteral
 	SUB   $1, R5, R8
@@ -13117,7 +13017,7 @@ candidate_match_encodeFastBlockAsm512K:
 	CMP  R21, R1
 	BLO  dst_size_check_ok_2
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_2:
@@ -13245,7 +13145,7 @@ match_nolit_end_encodeFastBlockAsm512K:
 	CMP   R21, R8
 	BLO   dst_size_check_ok_3
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_3:
@@ -13601,7 +13501,7 @@ match_nolit_emitcopy_end_encodeFastBlockAsm512K:
 	CMP  R21, R1
 	BLO  match_nolit_dst_ok_encodeFastBlockAsm512K
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeFastBlockAsm512K:
@@ -13628,7 +13528,7 @@ match_nolit_dst_ok_encodeFastBlockAsm512K:
 	CMP   R21, R1
 	BLO   dst_size_check_ok_4
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_4:
@@ -13756,7 +13656,7 @@ emit_remainder_encodeFastBlockAsm512K:
 	CMP   R21, R3
 	BLO   dst_size_check_ok_5
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_5:
@@ -13988,39 +13888,27 @@ emit_lit_memmove_long_emit_remainder_encodeFastBlockAsm512Klarge_big_loop_back:
 emit_remainder_end_encodeFastBlockAsm512K:
 	MOVD dst_base+0(FP), R0
 	SUB  R0, R1, R1
-	MOVD R1, ret+56(FP)
+	MOVD R1, ret+72(FP)
 	RET
 
-// func encodeFastBlockAsm64K(dst []byte, src []byte, tmp *[8192]byte) int
-// Requires: BMI, SSE2
-TEXT ·encodeFastBlockAsm64K(SB), $40-64
-	MOVD tmp+48(FP), R0
-	MOVD dst_base+0(FP), R1
-	MOVD $0x00000040, R2
-	MOVD R0, R3
-	VEOR V0.B16, V0.B16, V0.B16
-
-zero_loop_encodeFastBlockAsm64K:
-	FMOVQ F0, (R3)
-	FMOVQ F0, 16(R3)
-	FMOVQ F0, 32(R3)
-	FMOVQ F0, 48(R3)
-	FMOVQ F0, 64(R3)
-	FMOVQ F0, 80(R3)
-	FMOVQ F0, 96(R3)
-	FMOVQ F0, 112(R3)
-	ADD   $0x80, R3, R3
-	SUBS  $1, R2, R2
-	BNE   zero_loop_encodeFastBlockAsm64K
-	MOVD  $0x00000000, R19
-	MOVD  src_len+32(FP), R2
-	SUB   $17, R2, R21
-	SUB   $17, R2, R22
-	LSR   $0x03, R2, R2
-	SUBW  R2, R21, R21
+// func encodeFastBlockAsm64K(dst []byte, src []byte, tmp *[8192]byte, s0 int, r0 int) int
+// Requires: BMI, CMOV
+TEXT ·encodeFastBlockAsm64K(SB), $40-80
+	MOVD  tmp+48(FP), R0
+	MOVD  dst_base+0(FP), R1
+	MOVD  s0+56(FP), R19
+	MOVD  src_len+32(FP), R3
+	SUB   $17, R3, R22
+	SUB   R19, R3, R3
+	SUB   $17, R3, R21
+	LSR   $0x03, R3, R3
+	SUBW  R3, R21, R21
 	ADD   R21, R1, R21
-	MOVD  $0x00000001, R2
-	MOVD  R2, R20
+	MOVD  r0+64(FP), R20
+	MOVD  s0+56(FP), R2
+	MOVD  $0x00000001, R3
+	TSTW  R2, R2
+	CSELW EQ, R3, R2, R2
 	MOVD  src_base+24(FP), R3
 
 search_loop_encodeFastBlockAsm64K:
@@ -14067,11 +13955,13 @@ search_loop_encodeFastBlockAsm64K:
 	CMP   R21, R8
 	BLO   dst_size_check_ok_1
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_1:
-	ADD R19, R3, R19
+	TSTW R5, R5
+	BEQ  repeat_emit_lits_end_encodeFastBlockAsm64K
+	ADD  R19, R3, R19
 
 	// emitLiteral
 	SUB   $1, R5, R8
@@ -14438,7 +14328,7 @@ candidate_match_encodeFastBlockAsm64K:
 	CMP  R21, R1
 	BLO  dst_size_check_ok_2
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_2:
@@ -14566,7 +14456,7 @@ match_nolit_end_encodeFastBlockAsm64K:
 	CMP   R21, R8
 	BLO   dst_size_check_ok_3
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_3:
@@ -14863,7 +14753,7 @@ match_nolit_emitcopy_end_encodeFastBlockAsm64K:
 	CMP  R21, R1
 	BLO  match_nolit_dst_ok_encodeFastBlockAsm64K
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeFastBlockAsm64K:
@@ -14890,7 +14780,7 @@ match_nolit_dst_ok_encodeFastBlockAsm64K:
 	CMP   R21, R1
 	BLO   dst_size_check_ok_4
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_4:
@@ -15018,7 +14908,7 @@ emit_remainder_encodeFastBlockAsm64K:
 	CMP   R21, R3
 	BLO   dst_size_check_ok_5
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_5:
@@ -15237,39 +15127,27 @@ emit_lit_memmove_long_emit_remainder_encodeFastBlockAsm64Klarge_big_loop_back:
 emit_remainder_end_encodeFastBlockAsm64K:
 	MOVD dst_base+0(FP), R0
 	SUB  R0, R1, R1
-	MOVD R1, ret+56(FP)
+	MOVD R1, ret+72(FP)
 	RET
 
-// func encodeFastBlockAsm16K(dst []byte, src []byte, tmp *[4096]byte) int
-// Requires: BMI, SSE2
-TEXT ·encodeFastBlockAsm16K(SB), $40-64
-	MOVD tmp+48(FP), R0
-	MOVD dst_base+0(FP), R1
-	MOVD $0x00000020, R2
-	MOVD R0, R3
-	VEOR V0.B16, V0.B16, V0.B16
-
-zero_loop_encodeFastBlockAsm16K:
-	FMOVQ F0, (R3)
-	FMOVQ F0, 16(R3)
-	FMOVQ F0, 32(R3)
-	FMOVQ F0, 48(R3)
-	FMOVQ F0, 64(R3)
-	FMOVQ F0, 80(R3)
-	FMOVQ F0, 96(R3)
-	FMOVQ F0, 112(R3)
-	ADD   $0x80, R3, R3
-	SUBS  $1, R2, R2
-	BNE   zero_loop_encodeFastBlockAsm16K
-	MOVD  $0x00000000, R19
-	MOVD  src_len+32(FP), R2
-	SUB   $17, R2, R21
-	SUB   $17, R2, R22
-	LSR   $0x03, R2, R2
-	SUBW  R2, R21, R21
+// func encodeFastBlockAsm16K(dst []byte, src []byte, tmp *[4096]byte, s0 int, r0 int) int
+// Requires: BMI, CMOV
+TEXT ·encodeFastBlockAsm16K(SB), $40-80
+	MOVD  tmp+48(FP), R0
+	MOVD  dst_base+0(FP), R1
+	MOVD  s0+56(FP), R19
+	MOVD  src_len+32(FP), R3
+	SUB   $17, R3, R22
+	SUB   R19, R3, R3
+	SUB   $17, R3, R21
+	LSR   $0x03, R3, R3
+	SUBW  R3, R21, R21
 	ADD   R21, R1, R21
-	MOVD  $0x00000001, R2
-	MOVD  R2, R20
+	MOVD  r0+64(FP), R20
+	MOVD  s0+56(FP), R2
+	MOVD  $0x00000001, R3
+	TSTW  R2, R2
+	CSELW EQ, R3, R2, R2
 	MOVD  src_base+24(FP), R3
 
 search_loop_encodeFastBlockAsm16K:
@@ -15316,11 +15194,13 @@ search_loop_encodeFastBlockAsm16K:
 	CMP   R21, R8
 	BLO   dst_size_check_ok_1
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_1:
-	ADD R19, R3, R19
+	TSTW R5, R5
+	BEQ  repeat_emit_lits_end_encodeFastBlockAsm16K
+	ADD  R19, R3, R19
 
 	// emitLiteral
 	SUB   $1, R5, R8
@@ -15687,7 +15567,7 @@ candidate_match_encodeFastBlockAsm16K:
 	CMP  R21, R1
 	BLO  dst_size_check_ok_2
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_2:
@@ -15815,7 +15695,7 @@ match_nolit_end_encodeFastBlockAsm16K:
 	CMP   R21, R8
 	BLO   dst_size_check_ok_3
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_3:
@@ -16112,7 +15992,7 @@ match_nolit_emitcopy_end_encodeFastBlockAsm16K:
 	CMP  R21, R1
 	BLO  match_nolit_dst_ok_encodeFastBlockAsm16K
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeFastBlockAsm16K:
@@ -16139,7 +16019,7 @@ match_nolit_dst_ok_encodeFastBlockAsm16K:
 	CMP   R21, R1
 	BLO   dst_size_check_ok_4
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_4:
@@ -16267,7 +16147,7 @@ emit_remainder_encodeFastBlockAsm16K:
 	CMP   R21, R3
 	BLO   dst_size_check_ok_5
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_5:
@@ -16486,39 +16366,27 @@ emit_lit_memmove_long_emit_remainder_encodeFastBlockAsm16Klarge_big_loop_back:
 emit_remainder_end_encodeFastBlockAsm16K:
 	MOVD dst_base+0(FP), R0
 	SUB  R0, R1, R1
-	MOVD R1, ret+56(FP)
+	MOVD R1, ret+72(FP)
 	RET
 
-// func encodeFastBlockAsm4K(dst []byte, src []byte, tmp *[2048]byte) int
-// Requires: BMI, SSE2
-TEXT ·encodeFastBlockAsm4K(SB), $40-64
-	MOVD tmp+48(FP), R0
-	MOVD dst_base+0(FP), R1
-	MOVD $0x00000010, R2
-	MOVD R0, R3
-	VEOR V0.B16, V0.B16, V0.B16
-
-zero_loop_encodeFastBlockAsm4K:
-	FMOVQ F0, (R3)
-	FMOVQ F0, 16(R3)
-	FMOVQ F0, 32(R3)
-	FMOVQ F0, 48(R3)
-	FMOVQ F0, 64(R3)
-	FMOVQ F0, 80(R3)
-	FMOVQ F0, 96(R3)
-	FMOVQ F0, 112(R3)
-	ADD   $0x80, R3, R3
-	SUBS  $1, R2, R2
-	BNE   zero_loop_encodeFastBlockAsm4K
-	MOVD  $0x00000000, R19
-	MOVD  src_len+32(FP), R2
-	SUB   $17, R2, R21
-	SUB   $17, R2, R22
-	LSR   $0x03, R2, R2
-	SUBW  R2, R21, R21
+// func encodeFastBlockAsm4K(dst []byte, src []byte, tmp *[2048]byte, s0 int, r0 int) int
+// Requires: BMI, CMOV
+TEXT ·encodeFastBlockAsm4K(SB), $40-80
+	MOVD  tmp+48(FP), R0
+	MOVD  dst_base+0(FP), R1
+	MOVD  s0+56(FP), R19
+	MOVD  src_len+32(FP), R3
+	SUB   $17, R3, R22
+	SUB   R19, R3, R3
+	SUB   $17, R3, R21
+	LSR   $0x03, R3, R3
+	SUBW  R3, R21, R21
 	ADD   R21, R1, R21
-	MOVD  $0x00000001, R2
-	MOVD  R2, R20
+	MOVD  r0+64(FP), R20
+	MOVD  s0+56(FP), R2
+	MOVD  $0x00000001, R3
+	TSTW  R2, R2
+	CSELW EQ, R3, R2, R2
 	MOVD  src_base+24(FP), R3
 
 search_loop_encodeFastBlockAsm4K:
@@ -16565,11 +16433,13 @@ search_loop_encodeFastBlockAsm4K:
 	CMP   R21, R8
 	BLO   dst_size_check_ok_1
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_1:
-	ADD R19, R3, R19
+	TSTW R5, R5
+	BEQ  repeat_emit_lits_end_encodeFastBlockAsm4K
+	ADD  R19, R3, R19
 
 	// emitLiteral
 	SUB   $1, R5, R8
@@ -16936,7 +16806,7 @@ candidate_match_encodeFastBlockAsm4K:
 	CMP  R21, R1
 	BLO  dst_size_check_ok_2
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_2:
@@ -17064,7 +16934,7 @@ match_nolit_end_encodeFastBlockAsm4K:
 	CMP   R21, R8
 	BLO   dst_size_check_ok_3
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_3:
@@ -17361,7 +17231,7 @@ match_nolit_emitcopy_end_encodeFastBlockAsm4K:
 	CMP  R21, R1
 	BLO  match_nolit_dst_ok_encodeFastBlockAsm4K
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeFastBlockAsm4K:
@@ -17388,7 +17258,7 @@ match_nolit_dst_ok_encodeFastBlockAsm4K:
 	CMP   R21, R1
 	BLO   dst_size_check_ok_4
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_4:
@@ -17516,7 +17386,7 @@ emit_remainder_encodeFastBlockAsm4K:
 	CMP   R21, R3
 	BLO   dst_size_check_ok_5
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_5:
@@ -17735,39 +17605,27 @@ emit_lit_memmove_long_emit_remainder_encodeFastBlockAsm4Klarge_big_loop_back:
 emit_remainder_end_encodeFastBlockAsm4K:
 	MOVD dst_base+0(FP), R0
 	SUB  R0, R1, R1
-	MOVD R1, ret+56(FP)
+	MOVD R1, ret+72(FP)
 	RET
 
-// func encodeFastBlockAsm1K(dst []byte, src []byte, tmp *[1024]byte) int
-// Requires: BMI, SSE2
-TEXT ·encodeFastBlockAsm1K(SB), $40-64
-	MOVD tmp+48(FP), R0
-	MOVD dst_base+0(FP), R1
-	MOVD $0x00000008, R2
-	MOVD R0, R3
-	VEOR V0.B16, V0.B16, V0.B16
-
-zero_loop_encodeFastBlockAsm1K:
-	FMOVQ F0, (R3)
-	FMOVQ F0, 16(R3)
-	FMOVQ F0, 32(R3)
-	FMOVQ F0, 48(R3)
-	FMOVQ F0, 64(R3)
-	FMOVQ F0, 80(R3)
-	FMOVQ F0, 96(R3)
-	FMOVQ F0, 112(R3)
-	ADD   $0x80, R3, R3
-	SUBS  $1, R2, R2
-	BNE   zero_loop_encodeFastBlockAsm1K
-	MOVD  $0x00000000, R19
-	MOVD  src_len+32(FP), R2
-	SUB   $17, R2, R21
-	SUB   $17, R2, R22
-	LSR   $0x03, R2, R2
-	SUBW  R2, R21, R21
+// func encodeFastBlockAsm1K(dst []byte, src []byte, tmp *[1024]byte, s0 int, r0 int) int
+// Requires: BMI, CMOV
+TEXT ·encodeFastBlockAsm1K(SB), $40-80
+	MOVD  tmp+48(FP), R0
+	MOVD  dst_base+0(FP), R1
+	MOVD  s0+56(FP), R19
+	MOVD  src_len+32(FP), R3
+	SUB   $17, R3, R22
+	SUB   R19, R3, R3
+	SUB   $17, R3, R21
+	LSR   $0x03, R3, R3
+	SUBW  R3, R21, R21
 	ADD   R21, R1, R21
-	MOVD  $0x00000001, R2
-	MOVD  R2, R20
+	MOVD  r0+64(FP), R20
+	MOVD  s0+56(FP), R2
+	MOVD  $0x00000001, R3
+	TSTW  R2, R2
+	CSELW EQ, R3, R2, R2
 	MOVD  src_base+24(FP), R3
 
 search_loop_encodeFastBlockAsm1K:
@@ -17814,11 +17672,13 @@ search_loop_encodeFastBlockAsm1K:
 	CMP   R21, R8
 	BLO   dst_size_check_ok_1
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_1:
-	ADD R19, R3, R19
+	TSTW R5, R5
+	BEQ  repeat_emit_lits_end_encodeFastBlockAsm1K
+	ADD  R19, R3, R19
 
 	// emitLiteral
 	SUB   $1, R5, R8
@@ -18185,7 +18045,7 @@ candidate_match_encodeFastBlockAsm1K:
 	CMP  R21, R1
 	BLO  dst_size_check_ok_2
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_2:
@@ -18313,7 +18173,7 @@ match_nolit_end_encodeFastBlockAsm1K:
 	CMP   R21, R8
 	BLO   dst_size_check_ok_3
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_3:
@@ -18610,7 +18470,7 @@ match_nolit_emitcopy_end_encodeFastBlockAsm1K:
 	CMP  R21, R1
 	BLO  match_nolit_dst_ok_encodeFastBlockAsm1K
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeFastBlockAsm1K:
@@ -18637,7 +18497,7 @@ match_nolit_dst_ok_encodeFastBlockAsm1K:
 	CMP   R21, R1
 	BLO   dst_size_check_ok_4
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_4:
@@ -18765,7 +18625,7 @@ emit_remainder_encodeFastBlockAsm1K:
 	CMP   R21, R3
 	BLO   dst_size_check_ok_5
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 dst_size_check_ok_5:
@@ -18984,61 +18844,50 @@ emit_lit_memmove_long_emit_remainder_encodeFastBlockAsm1Klarge_big_loop_back:
 emit_remainder_end_encodeFastBlockAsm1K:
 	MOVD dst_base+0(FP), R0
 	SUB  R0, R1, R1
-	MOVD R1, ret+56(FP)
+	MOVD R1, ret+72(FP)
 	RET
 
-// func encodeBetterBlockAsm(dst []byte, src []byte, tmp *[589824]byte) int
-// Requires: BMI, CMOV, SSE2
-TEXT ·encodeBetterBlockAsm(SB), $40-64
-	MOVD tmp+48(FP), R0
-	MOVD dst_base+0(FP), R1
-	MOVD $0x00001200, R2
-	VEOR V0.B16, V0.B16, V0.B16
-
-zero_loop_encodeBetterBlockAsm:
-	FMOVQ   F0, (R0)
-	FMOVQ   F0, 16(R0)
-	FMOVQ   F0, 32(R0)
-	FMOVQ   F0, 48(R0)
-	FMOVQ   F0, 64(R0)
-	FMOVQ   F0, 80(R0)
-	FMOVQ   F0, 96(R0)
-	FMOVQ   F0, 112(R0)
-	ADD     $0x80, R0, R0
-	SUBS    $1, R2, R2
-	BNE     zero_loop_encodeBetterBlockAsm
-	MOVD    $0x00000000, R19
-	MOVD    src_len+32(FP), R0
-	SUB     $17, R0, R23
-	SUB     $17, R0, R22
-	LSR     $0x05, R0, R0
-	SUBW    R0, R23, R23
-	ADD     R23, R1, R23
-	MOVD    $0x00000001, R0
-	MOVD    R0, R20
+// func encodeBetterBlockAsm(dst []byte, src []byte, tmp *[589824]byte, s0 int, r0 int) int
+// Requires: BMI, CMOV
+TEXT ·encodeBetterBlockAsm(SB), $40-80
+	MOVD    tmp+48(FP), R0
+	MOVD    dst_base+0(FP), R0
+	MOVD    s0+56(FP), R19
+	MOVD    src_len+32(FP), R2
+	SUB     $17, R2, R22
+	SUB     R19, R2, R2
+	SUB     $17, R2, R23
+	LSR     $0x05, R2, R2
+	SUBW    R2, R23, R23
+	ADD     R23, R0, R23
+	MOVD    r0+64(FP), R20
+	MOVD    s0+56(FP), R1
+	MOVD    $0x00000001, R2
+	TSTW    R1, R1
+	CSELW   EQ, R2, R1, R1
 	MOVD    src_base+24(FP), R2
 	PCALIGN $0x10
 
 search_loop_encodeBetterBlockAsm:
 	MOVD  tmp+48(FP), R3
-	MOVWU R0, R21
+	MOVWU R1, R21
 	SUB   R19, R21, R21
 	LSRW  $0x08, R21, R21
 	CMPW  $0x63, R21
 	BLS   check_maxskip_ok_encodeBetterBlockAsm
-	ADD   $100, R0, R21
+	ADD   $100, R1, R21
 	MOVWU R21, R21
 	JMP   check_maxskip_cont_encodeBetterBlockAsm
 
 check_maxskip_ok_encodeBetterBlockAsm:
-	ADD   R21, R0, R21
+	ADD   R21, R1, R21
 	ADD   $1, R21, R21
 	MOVWU R21, R21
 
 check_maxskip_cont_encodeBetterBlockAsm:
 	CMP   R22, R21
 	BHS   emit_remainder_encodeBetterBlockAsm
-	MOVD  (R2)(R0), R6
+	MOVD  (R2)(R1), R6
 	MOVD  $0x00cf1bbcdcbfa563, R8
 	MOVD  $0x9e3779b1, R5
 	LSL   $0x08, R6, R9
@@ -19050,10 +18899,10 @@ check_maxskip_cont_encodeBetterBlockAsm:
 	MOVWU (R3)(R9<<2), R5
 	ADD   R10<<2, R3, R15
 	MOVWU 524288(R15), R7
-	MOVW  R0, (R3)(R9<<2)
+	MOVW  R1, (R3)(R9<<2)
 	ADD   R10<<2, R3, R15
-	MOVW  R0, 524288(R15)
-	SUB   $2162685, R0, R9
+	MOVW  R1, 524288(R15)
+	SUB   $2162685, R1, R9
 	MOVWU R9, R9
 	CMPW  R9, R5
 	CSELW LE, R9, R5, R5
@@ -19064,14 +18913,14 @@ check_maxskip_cont_encodeBetterBlockAsm:
 	CSELW LE, R9, R7, R7
 	MOVD  (R2)(R7), R11
 	CMP   R6, R11
-	MOVWU R0, R12
+	MOVWU R1, R12
 	SUB   R20, R12, R12
 	MOVD  (R2)(R12), R12
 	MOVD  $0x000000ffffffff00, R13
 	EOR   R6, R12, R12
 	TST   R12, R13
 	BNE   no_repeat_found_encodeBetterBlockAsm
-	ADD   $1, R0, R3
+	ADD   $1, R1, R3
 	MOVWU R3, R3
 	MOVWU R3, R6
 	SUBS  R20, R6, R6
@@ -19098,12 +18947,12 @@ repeat_extend_back_loop_encodeBetterBlockAsm:
 repeat_extend_back_end_encodeBetterBlockAsm:
 	MOVWU R3, R5
 	SUB   R19, R5, R5
-	ADD   R5, R1, R5
+	ADD   R5, R0, R5
 	ADD   $4, R5, R5
 	CMP   R23, R5
 	BLO   repeat_dst_size_check_encodeBetterBlockAsm
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 repeat_dst_size_check_encodeBetterBlockAsm:
@@ -19129,27 +18978,27 @@ repeat_dst_size_check_encodeBetterBlockAsm:
 	MOVWU R5, R8
 	LSRW  $0x10, R8, R8
 	MOVD  $0xf8, R16
-	MOVB  R16, (R1)
-	MOVH  R5, 1(R1)
-	MOVB  R8, 3(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVH  R5, 1(R0)
+	MOVB  R8, 3(R0)
+	ADD   $0x04, R0, R0
 	ADDW  $0x1d, R5, R5
 	JMP   memmove_long_repeat_emit_encodeBetterBlockAsm
 
 three_bytes_repeat_emit_encodeBetterBlockAsm:
 	MOVD $0xf0, R16
-	MOVB R16, (R1)
-	MOVH R5, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R5, 1(R0)
+	ADD  $0x03, R0, R0
 	ADDW $0x1d, R5, R5
 	JMP  memmove_long_repeat_emit_encodeBetterBlockAsm
 
 two_bytes_repeat_emit_encodeBetterBlockAsm:
 	MOVD $0xe8, R16
-	MOVB R16, (R1)
-	MOVB R5, 1(R1)
+	MOVB R16, (R0)
+	MOVB R5, 1(R0)
 	ADDW $0x1d, R5, R5
-	ADD  $0x02, R1, R1
+	ADD  $0x02, R0, R0
 	CMPW $0x40, R5
 	BLO  memmove_midrepeat_emit_encodeBetterBlockAsm
 	JMP  memmove_long_repeat_emit_encodeBetterBlockAsm
@@ -19157,9 +19006,9 @@ two_bytes_repeat_emit_encodeBetterBlockAsm:
 one_byte_repeat_emit_encodeBetterBlockAsm:
 	LSLW $0x03, R5, R16
 	BFI  $0, R16, $8, R5
-	MOVB R5, (R1)
-	ADD  $0x01, R1, R1
-	ADD  R6, R1, R5
+	MOVB R5, (R0)
+	ADD  $0x01, R0, R0
+	ADD  R6, R0, R5
 
 	// genMemMoveShort
 	// margin: 16, min move: 1
@@ -19173,57 +19022,57 @@ one_byte_repeat_emit_encodeBetterBlockAsm:
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm_memmove_move_8through16:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockAsm
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm_memmove_move_17through32:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	ADD  R6, R7, R15
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockAsm
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm_memmove_move_33through64:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	MOVD 16(R7), R8
 	MOVD 24(R7), R9
-	MOVD R8, 16(R1)
-	MOVD R9, 24(R1)
+	MOVD R8, 16(R0)
+	MOVD R9, 24(R0)
 	ADD  R6, R7, R15
 	MOVD -32(R15), R8
 	ADD  R6, R7, R15
 	MOVD -24(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -32(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -24(R15)
 	ADD  R6, R7, R15
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 
 memmove_end_copy_repeat_emit_encodeBetterBlockAsm:
-	MOVD R5, R1
+	MOVD R5, R0
 	JMP  emit_literal_done_repeat_emit_encodeBetterBlockAsm
 
 memmove_midrepeat_emit_encodeBetterBlockAsm:
-	ADD R6, R1, R5
+	ADD R6, R0, R5
 
 	// genMemMoveShort
 	// margin: 15, min move: 30
@@ -19234,54 +19083,54 @@ memmove_midrepeat_emit_encodeBetterBlockAsm:
 emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm_memmove_move_17through32:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	ADD  R6, R7, R15
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 	JMP  memmove_mid_end_copy_repeat_emit_encodeBetterBlockAsm
 
 emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm_memmove_move_33through64:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	MOVD 16(R7), R8
 	MOVD 24(R7), R9
-	MOVD R8, 16(R1)
-	MOVD R9, 24(R1)
+	MOVD R8, 16(R0)
+	MOVD R9, 24(R0)
 	ADD  R6, R7, R15
 	MOVD -32(R15), R8
 	ADD  R6, R7, R15
 	MOVD -24(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -32(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -24(R15)
 	ADD  R6, R7, R15
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 
 memmove_mid_end_copy_repeat_emit_encodeBetterBlockAsm:
-	MOVD R5, R1
+	MOVD R5, R0
 	JMP  emit_literal_done_repeat_emit_encodeBetterBlockAsm
 
 memmove_long_repeat_emit_encodeBetterBlockAsm:
-	ADD R6, R1, R5
+	ADD R6, R0, R5
 
 	// genMemMoveLong
 	MOVD    R7, R10
-	MOVD    R1, R11
+	MOVD    R0, R11
 	MOVD    R6, R12
 	PCALIGN $0x10
 
@@ -19299,19 +19148,19 @@ emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsmlarge_big_loop_back:
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
-	MOVD R5, R1
+	MOVD R5, R0
 
 emit_literal_done_repeat_emit_encodeBetterBlockAsm:
-	ADDW  $0x05, R0, R0
-	MOVWU R0, R5
+	ADDW  $0x05, R1, R1
+	MOVWU R1, R5
 	SUB   R20, R5, R5
 	MOVD  src_len+32(FP), R6
-	SUBW  R0, R6, R6
-	ADD   R0, R2, R7
+	SUBW  R1, R6, R6
+	ADD   R1, R2, R7
 	ADD   R5, R2, R5
 
 	// matchLen
@@ -19415,8 +19264,8 @@ matchlen_match1_repeat_extend_encodeBetterBlockAsm:
 	PCALIGN $0x10
 
 repeat_extend_forward_end_encodeBetterBlockAsm:
-	ADDW  R9, R0, R0
-	MOVWU R0, R5
+	ADDW  R9, R1, R1
+	MOVWU R1, R5
 	SUBW  R3, R5, R5
 
 	// emitRepeat
@@ -19429,23 +19278,23 @@ repeat_extend_forward_end_encodeBetterBlockAsm:
 	CMPW  $0x0001001e, R5
 	BLO   repeat_three_match_repeat_encodeBetterBlockAsm
 	MOVD  $0xfc, R16
-	MOVB  R16, (R1)
-	MOVW  R6, 1(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVW  R6, 1(R0)
+	ADD   $0x04, R0, R0
 	JMP   repeat_end_emit_encodeBetterBlockAsm
 
 repeat_three_match_repeat_encodeBetterBlockAsm:
 	MOVD $0xf4, R16
-	MOVB R16, (R1)
-	MOVH R6, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R6, 1(R0)
+	ADD  $0x03, R0, R0
 	JMP  repeat_end_emit_encodeBetterBlockAsm
 
 repeat_two_match_repeat_encodeBetterBlockAsm:
 	MOVD $0xec, R16
-	MOVB R16, (R1)
-	MOVB R6, 1(R1)
-	ADD  $0x02, R1, R1
+	MOVB R16, (R0)
+	MOVB R6, 1(R0)
+	ADD  $0x02, R0, R0
 	JMP  repeat_end_emit_encodeBetterBlockAsm
 
 repeat_one_match_repeat_encodeBetterBlockAsm:
@@ -19453,18 +19302,18 @@ repeat_one_match_repeat_encodeBetterBlockAsm:
 	ADD   R5<<3, R6, R6
 	SUB   $4, R6, R6
 	MOVWU R6, R6
-	MOVB  R6, (R1)
-	ADD   $0x01, R1, R1
+	MOVB  R6, (R0)
+	ADD   $0x01, R0, R0
 
 repeat_end_emit_encodeBetterBlockAsm:
-	MOVD R0, R19
-	CMP  R22, R0
+	MOVD R1, R19
+	CMP  R22, R1
 	BHS  emit_remainder_encodeBetterBlockAsm
 	MOVD tmp+48(FP), R5
 	MOVD $0x00cf1bbcdcbfa563, R6
 	MOVD $0x9e3779b1, R7
 	ADD  $1, R3, R3
-	SUB  $2, R0, R8
+	SUB  $2, R1, R8
 
 repeat_index_loop_encodeBetterBlockAsm:
 	CMP  R8, R3
@@ -19509,7 +19358,7 @@ no_repeat_found_encodeBetterBlockAsm:
 	CSELW LE, R9, R7, R7
 	CMPW  R6, R11
 	BEQ   candidateS_match_encodeBetterBlockAsm
-	MOVD  R21, R0
+	MOVD  R21, R1
 	JMP   search_loop_encodeBetterBlockAsm
 
 candidateS_match_encodeBetterBlockAsm:
@@ -19518,14 +19367,14 @@ candidateS_match_encodeBetterBlockAsm:
 	MUL     R8, R10, R10
 	LSR     $0x2f, R10, R10
 	MOVWU   (R3)(R10<<2), R5
-	ADDW    $1, R0, R0
-	MOVW    R0, (R3)(R10<<2)
+	ADDW    $1, R1, R1
+	MOVW    R1, (R3)(R10<<2)
 	CMPW    R9, R5
 	CSELW   LE, R9, R5, R5
 	MOVWU   (R2)(R5), R16
 	CMPW    R6, R16
 	BEQ     candidate_match_encodeBetterBlockAsm
-	SUBW    $1, R0, R0
+	SUBW    $1, R1, R1
 	MOVWU   R7, R5
 	PCALIGN $0x10
 
@@ -19534,42 +19383,42 @@ candidate_match_encodeBetterBlockAsm:
 	BEQ  match_extend_back_end_encodeBetterBlockAsm
 
 match_extend_back_loop_encodeBetterBlockAsm:
-	CMPW  R19, R0
+	CMPW  R19, R1
 	BLS   match_extend_back_end_encodeBetterBlockAsm
 	ADD   R5, R2, R15
 	MOVBU -1(R15), R16
 	BFI   $0, R16, $8, R6
-	ADD   R0, R2, R15
+	ADD   R1, R2, R15
 	MOVBU -1(R15), R16
 	BFI   $0, R16, $8, R7
 	AND   $0xff, R7, R16
 	AND   $0xff, R6, R15
 	CMP   R16, R15
 	BNE   match_extend_back_end_encodeBetterBlockAsm
-	SUB   $1, R0, R0
-	MOVWU R0, R0
+	SUB   $1, R1, R1
+	MOVWU R1, R1
 	SUBSW $1, R5, R5
 	BEQ   match_extend_back_end_encodeBetterBlockAsm
 	JMP   match_extend_back_loop_encodeBetterBlockAsm
 
 match_extend_back_end_encodeBetterBlockAsm:
-	MOVWU R0, R3
+	MOVWU R1, R3
 	SUB   R19, R3, R3
-	ADD   R3, R1, R3
+	ADD   R3, R0, R3
 	ADD   $4, R3, R3
 	CMP   R23, R3
 	BLO   match_dst_size_check_encodeBetterBlockAsm
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 match_dst_size_check_encodeBetterBlockAsm:
-	MOVWU R0, R3
-	ADDW  $0x04, R0, R0
+	MOVWU R1, R3
+	ADDW  $0x04, R1, R1
 	ADDW  $0x04, R5, R5
 	MOVD  src_len+32(FP), R6
-	SUBW  R0, R6, R6
-	ADD   R0, R2, R7
+	SUBW  R1, R6, R6
+	ADD   R1, R2, R7
 	ADD   R5, R2, R8
 
 	// matchLen
@@ -19673,7 +19522,7 @@ matchlen_match1_match_nolit_encodeBetterBlockAsm:
 	PCALIGN $0x10
 
 match_nolit_end_encodeBetterBlockAsm:
-	MOVWU R0, R6
+	MOVWU R1, R6
 	SUBW  R5, R6, R6
 	CMPW  $0x00, R10
 	BHI   match_length_ok_encodeBetterBlockAsm
@@ -19681,8 +19530,8 @@ match_nolit_end_encodeBetterBlockAsm:
 	BLS   match_length_ok_encodeBetterBlockAsm
 	CMP   R20, R6
 	BEQ   match_length_ok_encodeBetterBlockAsm
-	MOVD  R21, R0
-	ADDW  $1, R0, R0
+	MOVD  R21, R1
+	ADDW  $1, R1, R1
 	JMP   search_loop_encodeBetterBlockAsm
 
 match_length_ok_encodeBetterBlockAsm:
@@ -19700,9 +19549,9 @@ match_length_ok_encodeBetterBlockAsm:
 	CMPW  $0x04, R5
 	BHI   match_emit_lits_encodeBetterBlockAsm
 	MOVWU (R2)(R7), R7
-	ADDW  R10, R0, R0
+	ADDW  R10, R1, R1
 	ADDW  $0x04, R10, R10
-	MOVD  R0, R19
+	MOVD  R1, R19
 
 	// emitCopy2WithLits
 	MOVD  $0, R8
@@ -19711,7 +19560,7 @@ match_length_ok_encodeBetterBlockAsm:
 	MOVWU R9, R9
 	SUB   $4, R10, R10
 	MOVWU R10, R10
-	MOVH  R6, 1(R1)
+	MOVH  R6, 1(R0)
 	CMPW  $0x07, R10
 	CSELW GE, R9, R8, R8
 	MOVD  $0x00000007, R6
@@ -19722,10 +19571,10 @@ match_length_ok_encodeBetterBlockAsm:
 	MOVD  $0x00000003, R9
 	ADD   R6<<3, R9, R6
 	MOVWU R6, R6
-	MOVB  R6, (R1)
-	ADD   $0x03, R1, R1
-	MOVW  R7, (R1)
-	ADD   R5, R1, R1
+	MOVB  R6, (R0)
+	ADD   $0x03, R0, R0
+	MOVW  R7, (R0)
+	ADD   R5, R0, R0
 	TSTW  R8, R8
 	BEQ   match_nolit_emitcopy_end_encodeBetterBlockAsm
 
@@ -19739,23 +19588,23 @@ match_length_ok_encodeBetterBlockAsm:
 	CMPW  $0x0001001e, R8
 	BLO   repeat_three_match_emit_repeat_copy2_encodeBetterBlockAsm
 	MOVD  $0xfc, R16
-	MOVB  R16, (R1)
-	MOVW  R5, 1(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVW  R5, 1(R0)
+	ADD   $0x04, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 repeat_three_match_emit_repeat_copy2_encodeBetterBlockAsm:
 	MOVD $0xf4, R16
-	MOVB R16, (R1)
-	MOVH R5, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R5, 1(R0)
+	ADD  $0x03, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 repeat_two_match_emit_repeat_copy2_encodeBetterBlockAsm:
 	MOVD $0xec, R16
-	MOVB R16, (R1)
-	MOVB R5, 1(R1)
-	ADD  $0x02, R1, R1
+	MOVB R16, (R0)
+	MOVB R5, 1(R0)
+	ADD  $0x02, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 repeat_one_match_emit_repeat_copy2_encodeBetterBlockAsm:
@@ -19763,8 +19612,8 @@ repeat_one_match_emit_repeat_copy2_encodeBetterBlockAsm:
 	ADD   R8<<3, R5, R5
 	SUB   $4, R5, R5
 	MOVWU R5, R5
-	MOVB  R5, (R1)
-	ADD   $0x01, R1, R1
+	MOVB  R5, (R0)
+	ADD   $0x01, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 match_emit_copy3_encodeBetterBlockAsm:
@@ -19772,9 +19621,9 @@ match_emit_copy3_encodeBetterBlockAsm:
 	BHI   match_emit_lits_encodeBetterBlockAsm
 	MOVD  R19, R7
 	MOVWU (R2)(R7), R7
-	ADDW  R10, R0, R0
+	ADDW  R10, R1, R1
 	ADDW  $0x04, R10, R10
-	MOVD  R0, R19
+	MOVD  R1, R19
 
 	// emitCopy3
 	SUB   $4, R10, R10
@@ -19794,34 +19643,34 @@ match_emit_copy3_encodeBetterBlockAsm:
 	CMPW  $0x0001003c, R10
 	BLO   emit_copy3_2_match_emit_lits_encodeBetterBlockAsm
 	ADDW  $0x000007e0, R6, R6
-	MOVW  R6, (R1)
-	MOVW  R8, 4(R1)
-	ADD   $0x07, R1, R1
+	MOVW  R6, (R0)
+	MOVW  R8, 4(R0)
+	ADD   $0x07, R0, R0
 	JMP   match_emit_copy_litsencodeBetterBlockAsm
 
 emit_copy3_2_match_emit_lits_encodeBetterBlockAsm:
 	ADDW $0x000007c0, R6, R6
-	MOVW R6, (R1)
-	MOVH R8, 4(R1)
-	ADD  $0x06, R1, R1
+	MOVW R6, (R0)
+	MOVH R8, 4(R0)
+	ADD  $0x06, R0, R0
 	JMP  match_emit_copy_litsencodeBetterBlockAsm
 
 emit_copy3_1_match_emit_lits_encodeBetterBlockAsm:
 	ADDW $0x000007a0, R6, R6
-	MOVW R6, (R1)
-	MOVB R8, 4(R1)
-	ADD  $0x05, R1, R1
+	MOVW R6, (R0)
+	MOVB R8, 4(R0)
+	ADD  $0x05, R0, R0
 	JMP  match_emit_copy_litsencodeBetterBlockAsm
 
 emit_copy3_0_match_emit_lits_encodeBetterBlockAsm:
 	LSLW $0x05, R10, R10
 	ORRW R10, R6, R6
-	MOVW R6, (R1)
-	ADD  $0x04, R1, R1
+	MOVW R6, (R0)
+	ADD  $0x04, R0, R0
 
 match_emit_copy_litsencodeBetterBlockAsm:
-	MOVW R7, (R1)
-	ADD  R5, R1, R1
+	MOVW R7, (R0)
+	ADD  R5, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 match_emit_lits_encodeBetterBlockAsm:
@@ -19840,27 +19689,27 @@ match_emit_lits_encodeBetterBlockAsm:
 	MOVWU R8, R9
 	LSRW  $0x10, R9, R9
 	MOVD  $0xf8, R16
-	MOVB  R16, (R1)
-	MOVH  R8, 1(R1)
-	MOVB  R9, 3(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVH  R8, 1(R0)
+	MOVB  R9, 3(R0)
+	ADD   $0x04, R0, R0
 	ADDW  $0x1d, R8, R8
 	JMP   memmove_long_match_emit_encodeBetterBlockAsm
 
 three_bytes_match_emit_encodeBetterBlockAsm:
 	MOVD $0xf0, R16
-	MOVB R16, (R1)
-	MOVH R8, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R8, 1(R0)
+	ADD  $0x03, R0, R0
 	ADDW $0x1d, R8, R8
 	JMP  memmove_long_match_emit_encodeBetterBlockAsm
 
 two_bytes_match_emit_encodeBetterBlockAsm:
 	MOVD $0xe8, R16
-	MOVB R16, (R1)
-	MOVB R8, 1(R1)
+	MOVB R16, (R0)
+	MOVB R8, 1(R0)
 	ADDW $0x1d, R8, R8
-	ADD  $0x02, R1, R1
+	ADD  $0x02, R0, R0
 	CMPW $0x40, R8
 	BLO  memmove_midmatch_emit_encodeBetterBlockAsm
 	JMP  memmove_long_match_emit_encodeBetterBlockAsm
@@ -19868,9 +19717,9 @@ two_bytes_match_emit_encodeBetterBlockAsm:
 one_byte_match_emit_encodeBetterBlockAsm:
 	LSLW $0x03, R8, R16
 	BFI  $0, R16, $8, R8
-	MOVB R8, (R1)
-	ADD  $0x01, R1, R1
-	ADD  R5, R1, R8
+	MOVB R8, (R0)
+	ADD  $0x01, R0, R0
+	ADD  R5, R0, R8
 
 	// genMemMoveShort
 	// margin: 16, min move: 1
@@ -19884,57 +19733,57 @@ one_byte_match_emit_encodeBetterBlockAsm:
 emit_lit_memmove_match_emit_encodeBetterBlockAsm_memmove_move_8through16:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	JMP  memmove_end_copy_match_emit_encodeBetterBlockAsm
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm_memmove_move_17through32:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	ADD  R5, R7, R15
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 	JMP  memmove_end_copy_match_emit_encodeBetterBlockAsm
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm_memmove_move_33through64:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	MOVD 16(R7), R9
 	MOVD 24(R7), R11
-	MOVD R9, 16(R1)
-	MOVD R11, 24(R1)
+	MOVD R9, 16(R0)
+	MOVD R11, 24(R0)
 	ADD  R5, R7, R15
 	MOVD -32(R15), R9
 	ADD  R5, R7, R15
 	MOVD -24(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -32(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -24(R15)
 	ADD  R5, R7, R15
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 
 memmove_end_copy_match_emit_encodeBetterBlockAsm:
-	MOVD R8, R1
+	MOVD R8, R0
 	JMP  match_emit_nolits_encodeBetterBlockAsm
 
 memmove_midmatch_emit_encodeBetterBlockAsm:
-	ADD R5, R1, R8
+	ADD R5, R0, R8
 
 	// genMemMoveShort
 	// margin: 15, min move: 30
@@ -19945,54 +19794,54 @@ memmove_midmatch_emit_encodeBetterBlockAsm:
 emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm_memmove_move_17through32:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	ADD  R5, R7, R15
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 	JMP  memmove_mid_end_copy_match_emit_encodeBetterBlockAsm
 
 emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm_memmove_move_33through64:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	MOVD 16(R7), R9
 	MOVD 24(R7), R11
-	MOVD R9, 16(R1)
-	MOVD R11, 24(R1)
+	MOVD R9, 16(R0)
+	MOVD R11, 24(R0)
 	ADD  R5, R7, R15
 	MOVD -32(R15), R9
 	ADD  R5, R7, R15
 	MOVD -24(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -32(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -24(R15)
 	ADD  R5, R7, R15
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 
 memmove_mid_end_copy_match_emit_encodeBetterBlockAsm:
-	MOVD R8, R1
+	MOVD R8, R0
 	JMP  match_emit_nolits_encodeBetterBlockAsm
 
 memmove_long_match_emit_encodeBetterBlockAsm:
-	ADD R5, R1, R8
+	ADD R5, R0, R8
 
 	// genMemMoveLong
 	MOVD    R7, R12
-	MOVD    R1, R13
+	MOVD    R0, R13
 	MOVD    R5, R14
 	PCALIGN $0x10
 
@@ -20010,16 +19859,16 @@ emit_lit_memmove_long_match_emit_encodeBetterBlockAsmlarge_big_loop_back:
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
-	MOVD R8, R1
+	MOVD R8, R0
 
 match_emit_nolits_encodeBetterBlockAsm:
-	ADDW R10, R0, R0
+	ADDW R10, R1, R1
 	ADDW $0x04, R10, R10
-	MOVD R0, R19
+	MOVD R1, R19
 
 	// emitCopy
 	CMPW $0x0001003f, R6
@@ -20041,30 +19890,30 @@ match_emit_nolits_encodeBetterBlockAsm:
 	CMPW  $0x0001003c, R10
 	BLO   emit_copy3_2_match_nolit_encodeBetterBlockAsm_emit3
 	ADDW  $0x000007e0, R5, R5
-	MOVW  R5, (R1)
-	MOVW  R6, 4(R1)
-	ADD   $0x07, R1, R1
+	MOVW  R5, (R0)
+	MOVW  R6, 4(R0)
+	ADD   $0x07, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 emit_copy3_2_match_nolit_encodeBetterBlockAsm_emit3:
 	ADDW $0x000007c0, R5, R5
-	MOVW R5, (R1)
-	MOVH R6, 4(R1)
-	ADD  $0x06, R1, R1
+	MOVW R5, (R0)
+	MOVH R6, 4(R0)
+	ADD  $0x06, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 emit_copy3_1_match_nolit_encodeBetterBlockAsm_emit3:
 	ADDW $0x000007a0, R5, R5
-	MOVW R5, (R1)
-	MOVB R6, 4(R1)
-	ADD  $0x05, R1, R1
+	MOVW R5, (R0)
+	MOVB R6, 4(R0)
+	ADD  $0x05, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 emit_copy3_0_match_nolit_encodeBetterBlockAsm_emit3:
 	LSLW $0x05, R10, R10
 	ORRW R10, R5, R5
-	MOVW R5, (R1)
-	ADD  $0x04, R1, R1
+	MOVW R5, (R0)
+	ADD  $0x04, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 two_byte_offset_match_nolit_encodeBetterBlockAsm:
@@ -20078,8 +19927,8 @@ two_byte_offset_match_nolit_encodeBetterBlockAsm:
 	ADD   R10<<2, R5, R5
 	SUB   $15, R5, R5
 	MOVWU R5, R5
-	MOVH  R5, (R1)
-	ADD   $0x02, R1, R1
+	MOVH  R5, (R0)
+	ADD   $0x02, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 emit_one_longer_match_nolit_encodeBetterBlockAsm:
@@ -20090,11 +19939,11 @@ emit_one_longer_match_nolit_encodeBetterBlockAsm:
 	LSLW  $0x06, R5, R5
 	ADD   $61, R5, R5
 	MOVWU R5, R5
-	MOVH  R5, (R1)
+	MOVH  R5, (R0)
 	SUB   $18, R10, R5
 	MOVWU R5, R5
-	MOVB  R5, 2(R1)
-	ADD   $0x03, R1, R1
+	MOVB  R5, 2(R0)
+	ADD   $0x03, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 emit_copy1_repeat_match_nolit_encodeBetterBlockAsm:
@@ -20103,8 +19952,8 @@ emit_copy1_repeat_match_nolit_encodeBetterBlockAsm:
 	LSLW  $0x06, R5, R5
 	ADD   $57, R5, R5
 	MOVWU R5, R5
-	MOVH  R5, (R1)
-	ADD   $0x02, R1, R1
+	MOVH  R5, (R0)
+	ADD   $0x02, R0, R0
 	SUBW  $0x12, R10, R10
 	SUB   $30, R10, R5
 	MOVWU R5, R5
@@ -20113,23 +19962,23 @@ emit_copy1_repeat_match_nolit_encodeBetterBlockAsm:
 	CMPW  $0x0001001e, R10
 	BLO   repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm
 	MOVD  $0xfc, R16
-	MOVB  R16, (R1)
-	MOVW  R5, 1(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVW  R5, 1(R0)
+	ADD   $0x04, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm:
 	MOVD $0xf4, R16
-	MOVB R16, (R1)
-	MOVH R5, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R5, 1(R0)
+	ADD  $0x03, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 repeat_two_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm:
 	MOVD $0xec, R16
-	MOVB R16, (R1)
-	MOVB R5, 1(R1)
-	ADD  $0x02, R1, R1
+	MOVB R16, (R0)
+	MOVB R5, 1(R0)
+	ADD  $0x02, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 two_byte_match_nolit_encodeBetterBlockAsm:
@@ -20138,7 +19987,7 @@ two_byte_match_nolit_encodeBetterBlockAsm:
 	MOVWU R6, R6
 	SUB   $4, R10, R10
 	MOVWU R10, R10
-	MOVH  R6, 1(R1)
+	MOVH  R6, 1(R0)
 	CMPW  $0x3c, R10
 	BLS   emit_copy2_0_match_nolit_encodeBetterBlockAsm_emit2
 	SUB   $60, R10, R5
@@ -20148,39 +19997,39 @@ two_byte_match_nolit_encodeBetterBlockAsm:
 	CMPW  $0x0001003c, R10
 	BLO   emit_copy2_2_match_nolit_encodeBetterBlockAsm_emit2
 	MOVD  $0xfe, R16
-	MOVB  R16, (R1)
-	MOVW  R5, 3(R1)
-	ADD   $0x06, R1, R1
+	MOVB  R16, (R0)
+	MOVW  R5, 3(R0)
+	ADD   $0x06, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 emit_copy2_2_match_nolit_encodeBetterBlockAsm_emit2:
 	MOVD $0xfa, R16
-	MOVB R16, (R1)
-	MOVH R5, 3(R1)
-	ADD  $0x05, R1, R1
+	MOVB R16, (R0)
+	MOVH R5, 3(R0)
+	ADD  $0x05, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 emit_copy2_1_match_nolit_encodeBetterBlockAsm_emit2:
 	MOVD $0xf6, R16
-	MOVB R16, (R1)
-	MOVB R5, 3(R1)
-	ADD  $0x04, R1, R1
+	MOVB R16, (R0)
+	MOVB R5, 3(R0)
+	ADD  $0x04, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 emit_copy2_0_match_nolit_encodeBetterBlockAsm_emit2:
 	MOVD  $0x00000002, R5
 	ADD   R10<<2, R5, R5
 	MOVWU R5, R5
-	MOVB  R5, (R1)
-	ADD   $0x03, R1, R1
+	MOVB  R5, (R0)
+	ADD   $0x03, R0, R0
 
 match_nolit_emitcopy_end_encodeBetterBlockAsm:
-	CMP  R22, R0
+	CMP  R22, R1
 	BHS  emit_remainder_encodeBetterBlockAsm
-	CMP  R23, R1
+	CMP  R23, R0
 	BLO  match_nolit_dst_ok_encodeBetterBlockAsm
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeBetterBlockAsm:
@@ -20188,7 +20037,7 @@ match_nolit_dst_ok_encodeBetterBlockAsm:
 	MOVD $0x00cf1bbcdcbfa563, R6
 	MOVD $0x9e3779b1, R7
 	ADD  $1, R3, R3
-	SUB  $2, R0, R8
+	SUB  $2, R1, R8
 	MOVD (R2)(R3), R9
 	ADD  R3, R2, R15
 	MOVD 1(R15), R10
@@ -20239,26 +20088,26 @@ index_loop_encodeBetterBlockAsm:
 	JMP  index_loop_encodeBetterBlockAsm
 
 emit_remainder_encodeBetterBlockAsm:
-	MOVD src_len+32(FP), R0
-	SUB  R19, R0, R0
-	ADD  R0, R1, R0
-	ADD  $4, R0, R0
-	CMP  R23, R0
+	MOVD src_len+32(FP), R1
+	SUB  R19, R1, R1
+	ADD  R1, R0, R1
+	ADD  $4, R1, R1
+	CMP  R23, R1
 	BLO  emit_remainder_ok_encodeBetterBlockAsm
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 emit_remainder_ok_encodeBetterBlockAsm:
-	MOVD src_len+32(FP), R0
+	MOVD src_len+32(FP), R1
 
 	// emitLiteralsDstP
 	MOVD  R19, R3
-	CMPW  R0, R3
+	CMPW  R1, R3
 	BEQ   emit_literal_done_emit_remainder_encodeBetterBlockAsm
-	MOVWU R0, R5
-	MOVD  R0, R19
-	ADD   R3, R2, R0
+	MOVWU R1, R5
+	MOVD  R1, R19
+	ADD   R3, R2, R1
 	SUBW  R3, R5, R5
 
 	// emitLiteral
@@ -20274,27 +20123,27 @@ emit_remainder_ok_encodeBetterBlockAsm:
 	MOVWU R2, R3
 	LSRW  $0x10, R3, R3
 	MOVD  $0xf8, R16
-	MOVB  R16, (R1)
-	MOVH  R2, 1(R1)
-	MOVB  R3, 3(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVH  R2, 1(R0)
+	MOVB  R3, 3(R0)
+	ADD   $0x04, R0, R0
 	ADDW  $0x1d, R2, R2
 	JMP   memmove_long_emit_remainder_encodeBetterBlockAsm
 
 three_bytes_emit_remainder_encodeBetterBlockAsm:
 	MOVD $0xf0, R16
-	MOVB R16, (R1)
-	MOVH R2, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R2, 1(R0)
+	ADD  $0x03, R0, R0
 	ADDW $0x1d, R2, R2
 	JMP  memmove_long_emit_remainder_encodeBetterBlockAsm
 
 two_bytes_emit_remainder_encodeBetterBlockAsm:
 	MOVD $0xe8, R16
-	MOVB R16, (R1)
-	MOVB R2, 1(R1)
+	MOVB R16, (R0)
+	MOVB R2, 1(R0)
 	ADDW $0x1d, R2, R2
-	ADD  $0x02, R1, R1
+	ADD  $0x02, R0, R0
 	CMPW $0x40, R2
 	BLO  memmove_midemit_remainder_encodeBetterBlockAsm
 	JMP  memmove_long_emit_remainder_encodeBetterBlockAsm
@@ -20302,9 +20151,9 @@ two_bytes_emit_remainder_encodeBetterBlockAsm:
 one_byte_emit_remainder_encodeBetterBlockAsm:
 	LSLW  $0x03, R2, R16
 	BFI   $0, R16, $8, R2
-	MOVB  R2, (R1)
-	ADD   $0x01, R1, R1
-	ADD   R5, R1, R2
+	MOVB  R2, (R0)
+	ADD   $0x01, R0, R0
+	ADD   R5, R0, R2
 	MOVWU R5, R3
 
 	// genMemMoveShort
@@ -20321,91 +20170,91 @@ one_byte_emit_remainder_encodeBetterBlockAsm:
 	JMP emit_lit_memmove_emit_remainder_encodeBetterBlockAsm_memmove_move_33through64
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm_memmove_move_1or2:
-	MOVBU (R0), R16
+	MOVBU (R1), R16
 	BFI   $0, R16, $8, R5
-	ADD   R3, R0, R15
+	ADD   R3, R1, R15
 	MOVBU -1(R15), R16
 	BFI   $0, R16, $8, R6
-	MOVB  R5, (R1)
-	ADD   R3, R1, R15
+	MOVB  R5, (R0)
+	ADD   R3, R0, R15
 	MOVB  R6, -1(R15)
 	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockAsm
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm_memmove_move_3:
-	MOVHU (R0), R16
+	MOVHU (R1), R16
 	BFI   $0, R16, $16, R5
-	MOVBU 2(R0), R16
+	MOVBU 2(R1), R16
 	BFI   $0, R16, $8, R6
-	MOVH  R5, (R1)
-	MOVB  R6, 2(R1)
+	MOVH  R5, (R0)
+	MOVB  R6, 2(R0)
 	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockAsm
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm_memmove_move_4through8:
-	MOVWU (R0), R5
-	ADD   R3, R0, R15
-	MOVWU -4(R15), R6
-	MOVW  R5, (R1)
+	MOVWU (R1), R5
 	ADD   R3, R1, R15
+	MOVWU -4(R15), R6
+	MOVW  R5, (R0)
+	ADD   R3, R0, R15
 	MOVW  R6, -4(R15)
 	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockAsm
 	PCALIGN $0x10
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm_memmove_move_8through16:
-	MOVD (R0), R5
-	ADD  R3, R0, R15
-	MOVD -8(R15), R6
-	MOVD R5, (R1)
+	MOVD (R1), R5
 	ADD  R3, R1, R15
+	MOVD -8(R15), R6
+	MOVD R5, (R0)
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm_memmove_move_17through32:
-	MOVD (R0), R5
-	MOVD 8(R0), R6
-	MOVD R5, (R1)
-	MOVD R6, 8(R1)
-	ADD  R3, R0, R15
+	MOVD (R1), R5
+	MOVD 8(R1), R6
+	MOVD R5, (R0)
+	MOVD R6, 8(R0)
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm_memmove_move_33through64:
-	MOVD (R0), R5
-	MOVD 8(R0), R6
-	MOVD R5, (R1)
-	MOVD R6, 8(R1)
-	MOVD 16(R0), R5
-	MOVD 24(R0), R6
-	MOVD R5, 16(R1)
-	MOVD R6, 24(R1)
-	ADD  R3, R0, R15
+	MOVD (R1), R5
+	MOVD 8(R1), R6
+	MOVD R5, (R0)
+	MOVD R6, 8(R0)
+	MOVD 16(R1), R5
+	MOVD 24(R1), R6
+	MOVD R5, 16(R0)
+	MOVD R6, 24(R0)
+	ADD  R3, R1, R15
 	MOVD -32(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -24(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -32(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -24(R15)
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 
 memmove_end_copy_emit_remainder_encodeBetterBlockAsm:
-	MOVD R2, R1
+	MOVD R2, R0
 	JMP  emit_literal_done_emit_remainder_encodeBetterBlockAsm
 
 memmove_midemit_remainder_encodeBetterBlockAsm:
-	ADD   R5, R1, R2
+	ADD   R5, R0, R2
 	MOVWU R5, R3
 
 	// genMemMoveShort
@@ -20415,57 +20264,57 @@ memmove_midemit_remainder_encodeBetterBlockAsm:
 	JMP emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm_memmove_move_33through64
 
 emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm_memmove_move_17through32:
-	MOVD (R0), R5
-	MOVD 8(R0), R6
-	MOVD R5, (R1)
-	MOVD R6, 8(R1)
-	ADD  R3, R0, R15
+	MOVD (R1), R5
+	MOVD 8(R1), R6
+	MOVD R5, (R0)
+	MOVD R6, 8(R0)
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 	JMP  memmove_mid_end_copy_emit_remainder_encodeBetterBlockAsm
 
 emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm_memmove_move_33through64:
-	MOVD (R0), R5
-	MOVD 8(R0), R6
-	MOVD R5, (R1)
-	MOVD R6, 8(R1)
-	MOVD 16(R0), R5
-	MOVD 24(R0), R6
-	MOVD R5, 16(R1)
-	MOVD R6, 24(R1)
-	ADD  R3, R0, R15
+	MOVD (R1), R5
+	MOVD 8(R1), R6
+	MOVD R5, (R0)
+	MOVD R6, 8(R0)
+	MOVD 16(R1), R5
+	MOVD 24(R1), R6
+	MOVD R5, 16(R0)
+	MOVD R6, 24(R0)
+	ADD  R3, R1, R15
 	MOVD -32(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -24(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -32(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -24(R15)
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 
 memmove_mid_end_copy_emit_remainder_encodeBetterBlockAsm:
-	MOVD R2, R1
+	MOVD R2, R0
 	JMP  emit_literal_done_emit_remainder_encodeBetterBlockAsm
 
 memmove_long_emit_remainder_encodeBetterBlockAsm:
-	ADD   R5, R1, R2
+	ADD   R5, R0, R2
 	MOVWU R5, R3
 
 	// genMemMoveLong
-	MOVD    R0, R7
-	MOVD    R1, R8
+	MOVD    R1, R7
+	MOVD    R0, R8
 	MOVD    R3, R9
 	PCALIGN $0x10
 
@@ -20479,74 +20328,63 @@ emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsmlarge_big_loop_back:
 	SUB  $0x10, R9, R9
 	CMP  $0x10, R9
 	BHS  emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsmlarge_big_loop_back
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
-	MOVD R2, R1
+	MOVD R2, R0
 
 emit_literal_done_emit_remainder_encodeBetterBlockAsm:
-	MOVD dst_base+0(FP), R0
-	SUB  R0, R1, R1
-	MOVD R1, ret+56(FP)
+	MOVD dst_base+0(FP), R1
+	SUB  R1, R0, R0
+	MOVD R0, ret+72(FP)
 	RET
 
-// func encodeBetterBlockAsm2MB(dst []byte, src []byte, tmp *[589824]byte) int
-// Requires: BMI, CMOV, SSE2
-TEXT ·encodeBetterBlockAsm2MB(SB), $40-64
-	MOVD tmp+48(FP), R0
-	MOVD dst_base+0(FP), R1
-	MOVD $0x00001200, R2
-	VEOR V0.B16, V0.B16, V0.B16
-
-zero_loop_encodeBetterBlockAsm2MB:
-	FMOVQ   F0, (R0)
-	FMOVQ   F0, 16(R0)
-	FMOVQ   F0, 32(R0)
-	FMOVQ   F0, 48(R0)
-	FMOVQ   F0, 64(R0)
-	FMOVQ   F0, 80(R0)
-	FMOVQ   F0, 96(R0)
-	FMOVQ   F0, 112(R0)
-	ADD     $0x80, R0, R0
-	SUBS    $1, R2, R2
-	BNE     zero_loop_encodeBetterBlockAsm2MB
-	MOVD    $0x00000000, R19
-	MOVD    src_len+32(FP), R0
-	SUB     $17, R0, R23
-	SUB     $17, R0, R22
-	LSR     $0x05, R0, R0
-	SUBW    R0, R23, R23
-	ADD     R23, R1, R23
-	MOVD    $0x00000001, R0
-	MOVD    R0, R20
+// func encodeBetterBlockAsm2MB(dst []byte, src []byte, tmp *[589824]byte, s0 int, r0 int) int
+// Requires: BMI, CMOV
+TEXT ·encodeBetterBlockAsm2MB(SB), $40-80
+	MOVD    tmp+48(FP), R0
+	MOVD    dst_base+0(FP), R0
+	MOVD    s0+56(FP), R19
+	MOVD    src_len+32(FP), R2
+	SUB     $17, R2, R22
+	SUB     R19, R2, R2
+	SUB     $17, R2, R23
+	LSR     $0x05, R2, R2
+	SUBW    R2, R23, R23
+	ADD     R23, R0, R23
+	MOVD    r0+64(FP), R20
+	MOVD    s0+56(FP), R1
+	MOVD    $0x00000001, R2
+	TSTW    R1, R1
+	CSELW   EQ, R2, R1, R1
 	MOVD    src_base+24(FP), R2
 	PCALIGN $0x10
 
 search_loop_encodeBetterBlockAsm2MB:
 	MOVD  tmp+48(FP), R3
-	MOVWU R0, R21
+	MOVWU R1, R21
 	SUB   R19, R21, R21
 	LSRW  $0x07, R21, R21
 	CMPW  $0x63, R21
 	BLS   check_maxskip_ok_encodeBetterBlockAsm2MB
-	ADD   $100, R0, R21
+	ADD   $100, R1, R21
 	MOVWU R21, R21
 	JMP   check_maxskip_cont_encodeBetterBlockAsm2MB
 
 check_maxskip_ok_encodeBetterBlockAsm2MB:
-	ADD   R21, R0, R21
+	ADD   R21, R1, R21
 	ADD   $1, R21, R21
 	MOVWU R21, R21
 
 check_maxskip_cont_encodeBetterBlockAsm2MB:
 	CMP   R22, R21
 	BHS   emit_remainder_encodeBetterBlockAsm2MB
-	MOVD  (R2)(R0), R6
+	MOVD  (R2)(R1), R6
 	MOVD  $0x00cf1bbcdcbfa563, R8
 	MOVD  $0x9e3779b1, R5
 	LSL   $0x08, R6, R9
@@ -20558,22 +20396,22 @@ check_maxskip_cont_encodeBetterBlockAsm2MB:
 	MOVWU (R3)(R9<<2), R5
 	ADD   R10<<2, R3, R15
 	MOVWU 524288(R15), R7
-	MOVW  R0, (R3)(R9<<2)
+	MOVW  R1, (R3)(R9<<2)
 	ADD   R10<<2, R3, R15
-	MOVW  R0, 524288(R15)
+	MOVW  R1, 524288(R15)
 	MOVD  (R2)(R5), R9
 	CMP   R6, R9
 	BEQ   candidate_match_encodeBetterBlockAsm2MB
 	MOVD  (R2)(R7), R10
 	CMP   R6, R10
-	MOVWU R0, R11
+	MOVWU R1, R11
 	SUB   R20, R11, R11
 	MOVD  (R2)(R11), R11
 	MOVD  $0x000000ffffffff00, R12
 	EOR   R6, R11, R11
 	TST   R11, R12
 	BNE   no_repeat_found_encodeBetterBlockAsm2MB
-	ADD   $1, R0, R3
+	ADD   $1, R1, R3
 	MOVWU R3, R3
 	MOVWU R3, R6
 	SUBS  R20, R6, R6
@@ -20600,12 +20438,12 @@ repeat_extend_back_loop_encodeBetterBlockAsm2MB:
 repeat_extend_back_end_encodeBetterBlockAsm2MB:
 	MOVWU R3, R5
 	SUB   R19, R5, R5
-	ADD   R5, R1, R5
+	ADD   R5, R0, R5
 	ADD   $4, R5, R5
 	CMP   R23, R5
 	BLO   repeat_dst_size_check_encodeBetterBlockAsm2MB
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 repeat_dst_size_check_encodeBetterBlockAsm2MB:
@@ -20631,27 +20469,27 @@ repeat_dst_size_check_encodeBetterBlockAsm2MB:
 	MOVWU R5, R8
 	LSRW  $0x10, R8, R8
 	MOVD  $0xf8, R16
-	MOVB  R16, (R1)
-	MOVH  R5, 1(R1)
-	MOVB  R8, 3(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVH  R5, 1(R0)
+	MOVB  R8, 3(R0)
+	ADD   $0x04, R0, R0
 	ADDW  $0x1d, R5, R5
 	JMP   memmove_long_repeat_emit_encodeBetterBlockAsm2MB
 
 three_bytes_repeat_emit_encodeBetterBlockAsm2MB:
 	MOVD $0xf0, R16
-	MOVB R16, (R1)
-	MOVH R5, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R5, 1(R0)
+	ADD  $0x03, R0, R0
 	ADDW $0x1d, R5, R5
 	JMP  memmove_long_repeat_emit_encodeBetterBlockAsm2MB
 
 two_bytes_repeat_emit_encodeBetterBlockAsm2MB:
 	MOVD $0xe8, R16
-	MOVB R16, (R1)
-	MOVB R5, 1(R1)
+	MOVB R16, (R0)
+	MOVB R5, 1(R0)
 	ADDW $0x1d, R5, R5
-	ADD  $0x02, R1, R1
+	ADD  $0x02, R0, R0
 	CMPW $0x40, R5
 	BLO  memmove_midrepeat_emit_encodeBetterBlockAsm2MB
 	JMP  memmove_long_repeat_emit_encodeBetterBlockAsm2MB
@@ -20659,9 +20497,9 @@ two_bytes_repeat_emit_encodeBetterBlockAsm2MB:
 one_byte_repeat_emit_encodeBetterBlockAsm2MB:
 	LSLW $0x03, R5, R16
 	BFI  $0, R16, $8, R5
-	MOVB R5, (R1)
-	ADD  $0x01, R1, R1
-	ADD  R6, R1, R5
+	MOVB R5, (R0)
+	ADD  $0x01, R0, R0
+	ADD  R6, R0, R5
 
 	// genMemMoveShort
 	// margin: 16, min move: 1
@@ -20675,57 +20513,57 @@ one_byte_repeat_emit_encodeBetterBlockAsm2MB:
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm2MB_memmove_move_8through16:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockAsm2MB
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm2MB_memmove_move_17through32:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	ADD  R6, R7, R15
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockAsm2MB
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm2MB_memmove_move_33through64:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	MOVD 16(R7), R8
 	MOVD 24(R7), R9
-	MOVD R8, 16(R1)
-	MOVD R9, 24(R1)
+	MOVD R8, 16(R0)
+	MOVD R9, 24(R0)
 	ADD  R6, R7, R15
 	MOVD -32(R15), R8
 	ADD  R6, R7, R15
 	MOVD -24(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -32(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -24(R15)
 	ADD  R6, R7, R15
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 
 memmove_end_copy_repeat_emit_encodeBetterBlockAsm2MB:
-	MOVD R5, R1
+	MOVD R5, R0
 	JMP  emit_literal_done_repeat_emit_encodeBetterBlockAsm2MB
 
 memmove_midrepeat_emit_encodeBetterBlockAsm2MB:
-	ADD R6, R1, R5
+	ADD R6, R0, R5
 
 	// genMemMoveShort
 	// margin: 15, min move: 30
@@ -20736,54 +20574,54 @@ memmove_midrepeat_emit_encodeBetterBlockAsm2MB:
 emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm2MB_memmove_move_17through32:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	ADD  R6, R7, R15
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 	JMP  memmove_mid_end_copy_repeat_emit_encodeBetterBlockAsm2MB
 
 emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm2MB_memmove_move_33through64:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	MOVD 16(R7), R8
 	MOVD 24(R7), R9
-	MOVD R8, 16(R1)
-	MOVD R9, 24(R1)
+	MOVD R8, 16(R0)
+	MOVD R9, 24(R0)
 	ADD  R6, R7, R15
 	MOVD -32(R15), R8
 	ADD  R6, R7, R15
 	MOVD -24(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -32(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -24(R15)
 	ADD  R6, R7, R15
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 
 memmove_mid_end_copy_repeat_emit_encodeBetterBlockAsm2MB:
-	MOVD R5, R1
+	MOVD R5, R0
 	JMP  emit_literal_done_repeat_emit_encodeBetterBlockAsm2MB
 
 memmove_long_repeat_emit_encodeBetterBlockAsm2MB:
-	ADD R6, R1, R5
+	ADD R6, R0, R5
 
 	// genMemMoveLong
 	MOVD    R7, R10
-	MOVD    R1, R11
+	MOVD    R0, R11
 	MOVD    R6, R12
 	PCALIGN $0x10
 
@@ -20801,19 +20639,19 @@ emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm2MBlarge_big_loop_back:
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
-	MOVD R5, R1
+	MOVD R5, R0
 
 emit_literal_done_repeat_emit_encodeBetterBlockAsm2MB:
-	ADDW  $0x05, R0, R0
-	MOVWU R0, R5
+	ADDW  $0x05, R1, R1
+	MOVWU R1, R5
 	SUB   R20, R5, R5
 	MOVD  src_len+32(FP), R6
-	SUBW  R0, R6, R6
-	ADD   R0, R2, R7
+	SUBW  R1, R6, R6
+	ADD   R1, R2, R7
 	ADD   R5, R2, R5
 
 	// matchLen
@@ -20917,8 +20755,8 @@ matchlen_match1_repeat_extend_encodeBetterBlockAsm2MB:
 	PCALIGN $0x10
 
 repeat_extend_forward_end_encodeBetterBlockAsm2MB:
-	ADDW  R9, R0, R0
-	MOVWU R0, R5
+	ADDW  R9, R1, R1
+	MOVWU R1, R5
 	SUBW  R3, R5, R5
 
 	// emitRepeat
@@ -20931,23 +20769,23 @@ repeat_extend_forward_end_encodeBetterBlockAsm2MB:
 	CMPW  $0x0001001e, R5
 	BLO   repeat_three_match_repeat_encodeBetterBlockAsm2MB
 	MOVD  $0xfc, R16
-	MOVB  R16, (R1)
-	MOVW  R6, 1(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVW  R6, 1(R0)
+	ADD   $0x04, R0, R0
 	JMP   repeat_end_emit_encodeBetterBlockAsm2MB
 
 repeat_three_match_repeat_encodeBetterBlockAsm2MB:
 	MOVD $0xf4, R16
-	MOVB R16, (R1)
-	MOVH R6, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R6, 1(R0)
+	ADD  $0x03, R0, R0
 	JMP  repeat_end_emit_encodeBetterBlockAsm2MB
 
 repeat_two_match_repeat_encodeBetterBlockAsm2MB:
 	MOVD $0xec, R16
-	MOVB R16, (R1)
-	MOVB R6, 1(R1)
-	ADD  $0x02, R1, R1
+	MOVB R16, (R0)
+	MOVB R6, 1(R0)
+	ADD  $0x02, R0, R0
 	JMP  repeat_end_emit_encodeBetterBlockAsm2MB
 
 repeat_one_match_repeat_encodeBetterBlockAsm2MB:
@@ -20955,18 +20793,18 @@ repeat_one_match_repeat_encodeBetterBlockAsm2MB:
 	ADD   R5<<3, R6, R6
 	SUB   $4, R6, R6
 	MOVWU R6, R6
-	MOVB  R6, (R1)
-	ADD   $0x01, R1, R1
+	MOVB  R6, (R0)
+	ADD   $0x01, R0, R0
 
 repeat_end_emit_encodeBetterBlockAsm2MB:
-	MOVD R0, R19
-	CMP  R22, R0
+	MOVD R1, R19
+	CMP  R22, R1
 	BHS  emit_remainder_encodeBetterBlockAsm2MB
 	MOVD tmp+48(FP), R5
 	MOVD $0x00cf1bbcdcbfa563, R6
 	MOVD $0x9e3779b1, R7
 	ADD  $1, R3, R3
-	SUB  $2, R0, R8
+	SUB  $2, R1, R8
 
 repeat_index_loop_encodeBetterBlockAsm2MB:
 	CMP  R8, R3
@@ -21007,7 +20845,7 @@ no_repeat_found_encodeBetterBlockAsm2MB:
 	BEQ  candidate_match_encodeBetterBlockAsm2MB
 	CMPW R6, R10
 	BEQ  candidateS_match_encodeBetterBlockAsm2MB
-	MOVD R21, R0
+	MOVD R21, R1
 	JMP  search_loop_encodeBetterBlockAsm2MB
 
 candidateS_match_encodeBetterBlockAsm2MB:
@@ -21016,12 +20854,12 @@ candidateS_match_encodeBetterBlockAsm2MB:
 	MUL     R8, R9, R9
 	LSR     $0x2f, R9, R9
 	MOVWU   (R3)(R9<<2), R5
-	ADDW    $1, R0, R0
-	MOVW    R0, (R3)(R9<<2)
+	ADDW    $1, R1, R1
+	MOVW    R1, (R3)(R9<<2)
 	MOVWU   (R2)(R5), R16
 	CMPW    R6, R16
 	BEQ     candidate_match_encodeBetterBlockAsm2MB
-	SUBW    $1, R0, R0
+	SUBW    $1, R1, R1
 	MOVWU   R7, R5
 	PCALIGN $0x10
 
@@ -21030,42 +20868,42 @@ candidate_match_encodeBetterBlockAsm2MB:
 	BEQ  match_extend_back_end_encodeBetterBlockAsm2MB
 
 match_extend_back_loop_encodeBetterBlockAsm2MB:
-	CMPW  R19, R0
+	CMPW  R19, R1
 	BLS   match_extend_back_end_encodeBetterBlockAsm2MB
 	ADD   R5, R2, R15
 	MOVBU -1(R15), R16
 	BFI   $0, R16, $8, R6
-	ADD   R0, R2, R15
+	ADD   R1, R2, R15
 	MOVBU -1(R15), R16
 	BFI   $0, R16, $8, R7
 	AND   $0xff, R7, R16
 	AND   $0xff, R6, R15
 	CMP   R16, R15
 	BNE   match_extend_back_end_encodeBetterBlockAsm2MB
-	SUB   $1, R0, R0
-	MOVWU R0, R0
+	SUB   $1, R1, R1
+	MOVWU R1, R1
 	SUBSW $1, R5, R5
 	BEQ   match_extend_back_end_encodeBetterBlockAsm2MB
 	JMP   match_extend_back_loop_encodeBetterBlockAsm2MB
 
 match_extend_back_end_encodeBetterBlockAsm2MB:
-	MOVWU R0, R3
+	MOVWU R1, R3
 	SUB   R19, R3, R3
-	ADD   R3, R1, R3
+	ADD   R3, R0, R3
 	ADD   $4, R3, R3
 	CMP   R23, R3
 	BLO   match_dst_size_check_encodeBetterBlockAsm2MB
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 match_dst_size_check_encodeBetterBlockAsm2MB:
-	MOVWU R0, R3
-	ADDW  $0x04, R0, R0
+	MOVWU R1, R3
+	ADDW  $0x04, R1, R1
 	ADDW  $0x04, R5, R5
 	MOVD  src_len+32(FP), R6
-	SUBW  R0, R6, R6
-	ADD   R0, R2, R7
+	SUBW  R1, R6, R6
+	ADD   R1, R2, R7
 	ADD   R5, R2, R8
 
 	// matchLen
@@ -21169,7 +21007,7 @@ matchlen_match1_match_nolit_encodeBetterBlockAsm2MB:
 	PCALIGN $0x10
 
 match_nolit_end_encodeBetterBlockAsm2MB:
-	MOVWU R0, R6
+	MOVWU R1, R6
 	SUBW  R5, R6, R6
 	CMPW  $0x00, R10
 	BHI   match_length_ok_encodeBetterBlockAsm2MB
@@ -21177,8 +21015,8 @@ match_nolit_end_encodeBetterBlockAsm2MB:
 	BLS   match_length_ok_encodeBetterBlockAsm2MB
 	CMP   R20, R6
 	BEQ   match_length_ok_encodeBetterBlockAsm2MB
-	MOVD  R21, R0
-	ADDW  $1, R0, R0
+	MOVD  R21, R1
+	ADDW  $1, R1, R1
 	JMP   search_loop_encodeBetterBlockAsm2MB
 
 match_length_ok_encodeBetterBlockAsm2MB:
@@ -21196,9 +21034,9 @@ match_length_ok_encodeBetterBlockAsm2MB:
 	CMPW  $0x04, R5
 	BHI   match_emit_lits_encodeBetterBlockAsm2MB
 	MOVWU (R2)(R7), R7
-	ADDW  R10, R0, R0
+	ADDW  R10, R1, R1
 	ADDW  $0x04, R10, R10
-	MOVD  R0, R19
+	MOVD  R1, R19
 
 	// emitCopy2WithLits
 	MOVD  $0, R8
@@ -21207,7 +21045,7 @@ match_length_ok_encodeBetterBlockAsm2MB:
 	MOVWU R9, R9
 	SUB   $4, R10, R10
 	MOVWU R10, R10
-	MOVH  R6, 1(R1)
+	MOVH  R6, 1(R0)
 	CMPW  $0x07, R10
 	CSELW GE, R9, R8, R8
 	MOVD  $0x00000007, R6
@@ -21218,10 +21056,10 @@ match_length_ok_encodeBetterBlockAsm2MB:
 	MOVD  $0x00000003, R9
 	ADD   R6<<3, R9, R6
 	MOVWU R6, R6
-	MOVB  R6, (R1)
-	ADD   $0x03, R1, R1
-	MOVW  R7, (R1)
-	ADD   R5, R1, R1
+	MOVB  R6, (R0)
+	ADD   $0x03, R0, R0
+	MOVW  R7, (R0)
+	ADD   R5, R0, R0
 	TSTW  R8, R8
 	BEQ   match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
@@ -21235,23 +21073,23 @@ match_length_ok_encodeBetterBlockAsm2MB:
 	CMPW  $0x0001001e, R8
 	BLO   repeat_three_match_emit_repeat_copy2_encodeBetterBlockAsm2MB
 	MOVD  $0xfc, R16
-	MOVB  R16, (R1)
-	MOVW  R5, 1(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVW  R5, 1(R0)
+	ADD   $0x04, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 repeat_three_match_emit_repeat_copy2_encodeBetterBlockAsm2MB:
 	MOVD $0xf4, R16
-	MOVB R16, (R1)
-	MOVH R5, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R5, 1(R0)
+	ADD  $0x03, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 repeat_two_match_emit_repeat_copy2_encodeBetterBlockAsm2MB:
 	MOVD $0xec, R16
-	MOVB R16, (R1)
-	MOVB R5, 1(R1)
-	ADD  $0x02, R1, R1
+	MOVB R16, (R0)
+	MOVB R5, 1(R0)
+	ADD  $0x02, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 repeat_one_match_emit_repeat_copy2_encodeBetterBlockAsm2MB:
@@ -21259,8 +21097,8 @@ repeat_one_match_emit_repeat_copy2_encodeBetterBlockAsm2MB:
 	ADD   R8<<3, R5, R5
 	SUB   $4, R5, R5
 	MOVWU R5, R5
-	MOVB  R5, (R1)
-	ADD   $0x01, R1, R1
+	MOVB  R5, (R0)
+	ADD   $0x01, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 match_emit_copy3_encodeBetterBlockAsm2MB:
@@ -21268,9 +21106,9 @@ match_emit_copy3_encodeBetterBlockAsm2MB:
 	BHI   match_emit_lits_encodeBetterBlockAsm2MB
 	MOVD  R19, R7
 	MOVWU (R2)(R7), R7
-	ADDW  R10, R0, R0
+	ADDW  R10, R1, R1
 	ADDW  $0x04, R10, R10
-	MOVD  R0, R19
+	MOVD  R1, R19
 
 	// emitCopy3
 	SUB   $4, R10, R10
@@ -21290,34 +21128,34 @@ match_emit_copy3_encodeBetterBlockAsm2MB:
 	CMPW  $0x0001003c, R10
 	BLO   emit_copy3_2_match_emit_lits_encodeBetterBlockAsm2MB
 	ADDW  $0x000007e0, R6, R6
-	MOVW  R6, (R1)
-	MOVW  R8, 4(R1)
-	ADD   $0x07, R1, R1
+	MOVW  R6, (R0)
+	MOVW  R8, 4(R0)
+	ADD   $0x07, R0, R0
 	JMP   match_emit_copy_litsencodeBetterBlockAsm2MB
 
 emit_copy3_2_match_emit_lits_encodeBetterBlockAsm2MB:
 	ADDW $0x000007c0, R6, R6
-	MOVW R6, (R1)
-	MOVH R8, 4(R1)
-	ADD  $0x06, R1, R1
+	MOVW R6, (R0)
+	MOVH R8, 4(R0)
+	ADD  $0x06, R0, R0
 	JMP  match_emit_copy_litsencodeBetterBlockAsm2MB
 
 emit_copy3_1_match_emit_lits_encodeBetterBlockAsm2MB:
 	ADDW $0x000007a0, R6, R6
-	MOVW R6, (R1)
-	MOVB R8, 4(R1)
-	ADD  $0x05, R1, R1
+	MOVW R6, (R0)
+	MOVB R8, 4(R0)
+	ADD  $0x05, R0, R0
 	JMP  match_emit_copy_litsencodeBetterBlockAsm2MB
 
 emit_copy3_0_match_emit_lits_encodeBetterBlockAsm2MB:
 	LSLW $0x05, R10, R10
 	ORRW R10, R6, R6
-	MOVW R6, (R1)
-	ADD  $0x04, R1, R1
+	MOVW R6, (R0)
+	ADD  $0x04, R0, R0
 
 match_emit_copy_litsencodeBetterBlockAsm2MB:
-	MOVW R7, (R1)
-	ADD  R5, R1, R1
+	MOVW R7, (R0)
+	ADD  R5, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 match_emit_lits_encodeBetterBlockAsm2MB:
@@ -21336,27 +21174,27 @@ match_emit_lits_encodeBetterBlockAsm2MB:
 	MOVWU R8, R9
 	LSRW  $0x10, R9, R9
 	MOVD  $0xf8, R16
-	MOVB  R16, (R1)
-	MOVH  R8, 1(R1)
-	MOVB  R9, 3(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVH  R8, 1(R0)
+	MOVB  R9, 3(R0)
+	ADD   $0x04, R0, R0
 	ADDW  $0x1d, R8, R8
 	JMP   memmove_long_match_emit_encodeBetterBlockAsm2MB
 
 three_bytes_match_emit_encodeBetterBlockAsm2MB:
 	MOVD $0xf0, R16
-	MOVB R16, (R1)
-	MOVH R8, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R8, 1(R0)
+	ADD  $0x03, R0, R0
 	ADDW $0x1d, R8, R8
 	JMP  memmove_long_match_emit_encodeBetterBlockAsm2MB
 
 two_bytes_match_emit_encodeBetterBlockAsm2MB:
 	MOVD $0xe8, R16
-	MOVB R16, (R1)
-	MOVB R8, 1(R1)
+	MOVB R16, (R0)
+	MOVB R8, 1(R0)
 	ADDW $0x1d, R8, R8
-	ADD  $0x02, R1, R1
+	ADD  $0x02, R0, R0
 	CMPW $0x40, R8
 	BLO  memmove_midmatch_emit_encodeBetterBlockAsm2MB
 	JMP  memmove_long_match_emit_encodeBetterBlockAsm2MB
@@ -21364,9 +21202,9 @@ two_bytes_match_emit_encodeBetterBlockAsm2MB:
 one_byte_match_emit_encodeBetterBlockAsm2MB:
 	LSLW $0x03, R8, R16
 	BFI  $0, R16, $8, R8
-	MOVB R8, (R1)
-	ADD  $0x01, R1, R1
-	ADD  R5, R1, R8
+	MOVB R8, (R0)
+	ADD  $0x01, R0, R0
+	ADD  R5, R0, R8
 
 	// genMemMoveShort
 	// margin: 16, min move: 1
@@ -21380,57 +21218,57 @@ one_byte_match_emit_encodeBetterBlockAsm2MB:
 emit_lit_memmove_match_emit_encodeBetterBlockAsm2MB_memmove_move_8through16:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	JMP  memmove_end_copy_match_emit_encodeBetterBlockAsm2MB
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm2MB_memmove_move_17through32:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	ADD  R5, R7, R15
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 	JMP  memmove_end_copy_match_emit_encodeBetterBlockAsm2MB
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm2MB_memmove_move_33through64:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	MOVD 16(R7), R9
 	MOVD 24(R7), R11
-	MOVD R9, 16(R1)
-	MOVD R11, 24(R1)
+	MOVD R9, 16(R0)
+	MOVD R11, 24(R0)
 	ADD  R5, R7, R15
 	MOVD -32(R15), R9
 	ADD  R5, R7, R15
 	MOVD -24(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -32(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -24(R15)
 	ADD  R5, R7, R15
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 
 memmove_end_copy_match_emit_encodeBetterBlockAsm2MB:
-	MOVD R8, R1
+	MOVD R8, R0
 	JMP  match_emit_nolits_encodeBetterBlockAsm2MB
 
 memmove_midmatch_emit_encodeBetterBlockAsm2MB:
-	ADD R5, R1, R8
+	ADD R5, R0, R8
 
 	// genMemMoveShort
 	// margin: 15, min move: 30
@@ -21441,54 +21279,54 @@ memmove_midmatch_emit_encodeBetterBlockAsm2MB:
 emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm2MB_memmove_move_17through32:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	ADD  R5, R7, R15
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 	JMP  memmove_mid_end_copy_match_emit_encodeBetterBlockAsm2MB
 
 emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm2MB_memmove_move_33through64:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	MOVD 16(R7), R9
 	MOVD 24(R7), R11
-	MOVD R9, 16(R1)
-	MOVD R11, 24(R1)
+	MOVD R9, 16(R0)
+	MOVD R11, 24(R0)
 	ADD  R5, R7, R15
 	MOVD -32(R15), R9
 	ADD  R5, R7, R15
 	MOVD -24(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -32(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -24(R15)
 	ADD  R5, R7, R15
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 
 memmove_mid_end_copy_match_emit_encodeBetterBlockAsm2MB:
-	MOVD R8, R1
+	MOVD R8, R0
 	JMP  match_emit_nolits_encodeBetterBlockAsm2MB
 
 memmove_long_match_emit_encodeBetterBlockAsm2MB:
-	ADD R5, R1, R8
+	ADD R5, R0, R8
 
 	// genMemMoveLong
 	MOVD    R7, R12
-	MOVD    R1, R13
+	MOVD    R0, R13
 	MOVD    R5, R14
 	PCALIGN $0x10
 
@@ -21506,16 +21344,16 @@ emit_lit_memmove_long_match_emit_encodeBetterBlockAsm2MBlarge_big_loop_back:
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
-	MOVD R8, R1
+	MOVD R8, R0
 
 match_emit_nolits_encodeBetterBlockAsm2MB:
-	ADDW R10, R0, R0
+	ADDW R10, R1, R1
 	ADDW $0x04, R10, R10
-	MOVD R0, R19
+	MOVD R1, R19
 
 	// emitCopy
 	CMPW $0x0001003f, R6
@@ -21537,30 +21375,30 @@ match_emit_nolits_encodeBetterBlockAsm2MB:
 	CMPW  $0x0001003c, R10
 	BLO   emit_copy3_2_match_nolit_encodeBetterBlockAsm2MB_emit3
 	ADDW  $0x000007e0, R5, R5
-	MOVW  R5, (R1)
-	MOVW  R6, 4(R1)
-	ADD   $0x07, R1, R1
+	MOVW  R5, (R0)
+	MOVW  R6, 4(R0)
+	ADD   $0x07, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 emit_copy3_2_match_nolit_encodeBetterBlockAsm2MB_emit3:
 	ADDW $0x000007c0, R5, R5
-	MOVW R5, (R1)
-	MOVH R6, 4(R1)
-	ADD  $0x06, R1, R1
+	MOVW R5, (R0)
+	MOVH R6, 4(R0)
+	ADD  $0x06, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 emit_copy3_1_match_nolit_encodeBetterBlockAsm2MB_emit3:
 	ADDW $0x000007a0, R5, R5
-	MOVW R5, (R1)
-	MOVB R6, 4(R1)
-	ADD  $0x05, R1, R1
+	MOVW R5, (R0)
+	MOVB R6, 4(R0)
+	ADD  $0x05, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 emit_copy3_0_match_nolit_encodeBetterBlockAsm2MB_emit3:
 	LSLW $0x05, R10, R10
 	ORRW R10, R5, R5
-	MOVW R5, (R1)
-	ADD  $0x04, R1, R1
+	MOVW R5, (R0)
+	ADD  $0x04, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 two_byte_offset_match_nolit_encodeBetterBlockAsm2MB:
@@ -21574,8 +21412,8 @@ two_byte_offset_match_nolit_encodeBetterBlockAsm2MB:
 	ADD   R10<<2, R5, R5
 	SUB   $15, R5, R5
 	MOVWU R5, R5
-	MOVH  R5, (R1)
-	ADD   $0x02, R1, R1
+	MOVH  R5, (R0)
+	ADD   $0x02, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 emit_one_longer_match_nolit_encodeBetterBlockAsm2MB:
@@ -21586,11 +21424,11 @@ emit_one_longer_match_nolit_encodeBetterBlockAsm2MB:
 	LSLW  $0x06, R5, R5
 	ADD   $61, R5, R5
 	MOVWU R5, R5
-	MOVH  R5, (R1)
+	MOVH  R5, (R0)
 	SUB   $18, R10, R5
 	MOVWU R5, R5
-	MOVB  R5, 2(R1)
-	ADD   $0x03, R1, R1
+	MOVB  R5, 2(R0)
+	ADD   $0x03, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 emit_copy1_repeat_match_nolit_encodeBetterBlockAsm2MB:
@@ -21599,8 +21437,8 @@ emit_copy1_repeat_match_nolit_encodeBetterBlockAsm2MB:
 	LSLW  $0x06, R5, R5
 	ADD   $57, R5, R5
 	MOVWU R5, R5
-	MOVH  R5, (R1)
-	ADD   $0x02, R1, R1
+	MOVH  R5, (R0)
+	ADD   $0x02, R0, R0
 	SUBW  $0x12, R10, R10
 	SUB   $30, R10, R5
 	MOVWU R5, R5
@@ -21609,23 +21447,23 @@ emit_copy1_repeat_match_nolit_encodeBetterBlockAsm2MB:
 	CMPW  $0x0001001e, R10
 	BLO   repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm2MB
 	MOVD  $0xfc, R16
-	MOVB  R16, (R1)
-	MOVW  R5, 1(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVW  R5, 1(R0)
+	ADD   $0x04, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm2MB:
 	MOVD $0xf4, R16
-	MOVB R16, (R1)
-	MOVH R5, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R5, 1(R0)
+	ADD  $0x03, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 repeat_two_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm2MB:
 	MOVD $0xec, R16
-	MOVB R16, (R1)
-	MOVB R5, 1(R1)
-	ADD  $0x02, R1, R1
+	MOVB R16, (R0)
+	MOVB R5, 1(R0)
+	ADD  $0x02, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 two_byte_match_nolit_encodeBetterBlockAsm2MB:
@@ -21634,7 +21472,7 @@ two_byte_match_nolit_encodeBetterBlockAsm2MB:
 	MOVWU R6, R6
 	SUB   $4, R10, R10
 	MOVWU R10, R10
-	MOVH  R6, 1(R1)
+	MOVH  R6, 1(R0)
 	CMPW  $0x3c, R10
 	BLS   emit_copy2_0_match_nolit_encodeBetterBlockAsm2MB_emit2
 	SUB   $60, R10, R5
@@ -21644,39 +21482,39 @@ two_byte_match_nolit_encodeBetterBlockAsm2MB:
 	CMPW  $0x0001003c, R10
 	BLO   emit_copy2_2_match_nolit_encodeBetterBlockAsm2MB_emit2
 	MOVD  $0xfe, R16
-	MOVB  R16, (R1)
-	MOVW  R5, 3(R1)
-	ADD   $0x06, R1, R1
+	MOVB  R16, (R0)
+	MOVW  R5, 3(R0)
+	ADD   $0x06, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 emit_copy2_2_match_nolit_encodeBetterBlockAsm2MB_emit2:
 	MOVD $0xfa, R16
-	MOVB R16, (R1)
-	MOVH R5, 3(R1)
-	ADD  $0x05, R1, R1
+	MOVB R16, (R0)
+	MOVH R5, 3(R0)
+	ADD  $0x05, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 emit_copy2_1_match_nolit_encodeBetterBlockAsm2MB_emit2:
 	MOVD $0xf6, R16
-	MOVB R16, (R1)
-	MOVB R5, 3(R1)
-	ADD  $0x04, R1, R1
+	MOVB R16, (R0)
+	MOVB R5, 3(R0)
+	ADD  $0x04, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 emit_copy2_0_match_nolit_encodeBetterBlockAsm2MB_emit2:
 	MOVD  $0x00000002, R5
 	ADD   R10<<2, R5, R5
 	MOVWU R5, R5
-	MOVB  R5, (R1)
-	ADD   $0x03, R1, R1
+	MOVB  R5, (R0)
+	ADD   $0x03, R0, R0
 
 match_nolit_emitcopy_end_encodeBetterBlockAsm2MB:
-	CMP  R22, R0
+	CMP  R22, R1
 	BHS  emit_remainder_encodeBetterBlockAsm2MB
-	CMP  R23, R1
+	CMP  R23, R0
 	BLO  match_nolit_dst_ok_encodeBetterBlockAsm2MB
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeBetterBlockAsm2MB:
@@ -21684,7 +21522,7 @@ match_nolit_dst_ok_encodeBetterBlockAsm2MB:
 	MOVD $0x00cf1bbcdcbfa563, R6
 	MOVD $0x9e3779b1, R7
 	ADD  $1, R3, R3
-	SUB  $2, R0, R8
+	SUB  $2, R1, R8
 	MOVD (R2)(R3), R9
 	ADD  R3, R2, R15
 	MOVD 1(R15), R10
@@ -21735,26 +21573,26 @@ index_loop_encodeBetterBlockAsm2MB:
 	JMP  index_loop_encodeBetterBlockAsm2MB
 
 emit_remainder_encodeBetterBlockAsm2MB:
-	MOVD src_len+32(FP), R0
-	SUB  R19, R0, R0
-	ADD  R0, R1, R0
-	ADD  $4, R0, R0
-	CMP  R23, R0
+	MOVD src_len+32(FP), R1
+	SUB  R19, R1, R1
+	ADD  R1, R0, R1
+	ADD  $4, R1, R1
+	CMP  R23, R1
 	BLO  emit_remainder_ok_encodeBetterBlockAsm2MB
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 emit_remainder_ok_encodeBetterBlockAsm2MB:
-	MOVD src_len+32(FP), R0
+	MOVD src_len+32(FP), R1
 
 	// emitLiteralsDstP
 	MOVD  R19, R3
-	CMPW  R0, R3
+	CMPW  R1, R3
 	BEQ   emit_literal_done_emit_remainder_encodeBetterBlockAsm2MB
-	MOVWU R0, R5
-	MOVD  R0, R19
-	ADD   R3, R2, R0
+	MOVWU R1, R5
+	MOVD  R1, R19
+	ADD   R3, R2, R1
 	SUBW  R3, R5, R5
 
 	// emitLiteral
@@ -21770,27 +21608,27 @@ emit_remainder_ok_encodeBetterBlockAsm2MB:
 	MOVWU R2, R3
 	LSRW  $0x10, R3, R3
 	MOVD  $0xf8, R16
-	MOVB  R16, (R1)
-	MOVH  R2, 1(R1)
-	MOVB  R3, 3(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVH  R2, 1(R0)
+	MOVB  R3, 3(R0)
+	ADD   $0x04, R0, R0
 	ADDW  $0x1d, R2, R2
 	JMP   memmove_long_emit_remainder_encodeBetterBlockAsm2MB
 
 three_bytes_emit_remainder_encodeBetterBlockAsm2MB:
 	MOVD $0xf0, R16
-	MOVB R16, (R1)
-	MOVH R2, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R2, 1(R0)
+	ADD  $0x03, R0, R0
 	ADDW $0x1d, R2, R2
 	JMP  memmove_long_emit_remainder_encodeBetterBlockAsm2MB
 
 two_bytes_emit_remainder_encodeBetterBlockAsm2MB:
 	MOVD $0xe8, R16
-	MOVB R16, (R1)
-	MOVB R2, 1(R1)
+	MOVB R16, (R0)
+	MOVB R2, 1(R0)
 	ADDW $0x1d, R2, R2
-	ADD  $0x02, R1, R1
+	ADD  $0x02, R0, R0
 	CMPW $0x40, R2
 	BLO  memmove_midemit_remainder_encodeBetterBlockAsm2MB
 	JMP  memmove_long_emit_remainder_encodeBetterBlockAsm2MB
@@ -21798,9 +21636,9 @@ two_bytes_emit_remainder_encodeBetterBlockAsm2MB:
 one_byte_emit_remainder_encodeBetterBlockAsm2MB:
 	LSLW  $0x03, R2, R16
 	BFI   $0, R16, $8, R2
-	MOVB  R2, (R1)
-	ADD   $0x01, R1, R1
-	ADD   R5, R1, R2
+	MOVB  R2, (R0)
+	ADD   $0x01, R0, R0
+	ADD   R5, R0, R2
 	MOVWU R5, R3
 
 	// genMemMoveShort
@@ -21817,91 +21655,91 @@ one_byte_emit_remainder_encodeBetterBlockAsm2MB:
 	JMP emit_lit_memmove_emit_remainder_encodeBetterBlockAsm2MB_memmove_move_33through64
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm2MB_memmove_move_1or2:
-	MOVBU (R0), R16
+	MOVBU (R1), R16
 	BFI   $0, R16, $8, R5
-	ADD   R3, R0, R15
+	ADD   R3, R1, R15
 	MOVBU -1(R15), R16
 	BFI   $0, R16, $8, R6
-	MOVB  R5, (R1)
-	ADD   R3, R1, R15
+	MOVB  R5, (R0)
+	ADD   R3, R0, R15
 	MOVB  R6, -1(R15)
 	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockAsm2MB
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm2MB_memmove_move_3:
-	MOVHU (R0), R16
+	MOVHU (R1), R16
 	BFI   $0, R16, $16, R5
-	MOVBU 2(R0), R16
+	MOVBU 2(R1), R16
 	BFI   $0, R16, $8, R6
-	MOVH  R5, (R1)
-	MOVB  R6, 2(R1)
+	MOVH  R5, (R0)
+	MOVB  R6, 2(R0)
 	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockAsm2MB
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm2MB_memmove_move_4through8:
-	MOVWU (R0), R5
-	ADD   R3, R0, R15
-	MOVWU -4(R15), R6
-	MOVW  R5, (R1)
+	MOVWU (R1), R5
 	ADD   R3, R1, R15
+	MOVWU -4(R15), R6
+	MOVW  R5, (R0)
+	ADD   R3, R0, R15
 	MOVW  R6, -4(R15)
 	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockAsm2MB
 	PCALIGN $0x10
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm2MB_memmove_move_8through16:
-	MOVD (R0), R5
-	ADD  R3, R0, R15
-	MOVD -8(R15), R6
-	MOVD R5, (R1)
+	MOVD (R1), R5
 	ADD  R3, R1, R15
+	MOVD -8(R15), R6
+	MOVD R5, (R0)
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm2MB
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm2MB_memmove_move_17through32:
-	MOVD (R0), R5
-	MOVD 8(R0), R6
-	MOVD R5, (R1)
-	MOVD R6, 8(R1)
-	ADD  R3, R0, R15
+	MOVD (R1), R5
+	MOVD 8(R1), R6
+	MOVD R5, (R0)
+	MOVD R6, 8(R0)
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm2MB
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm2MB_memmove_move_33through64:
-	MOVD (R0), R5
-	MOVD 8(R0), R6
-	MOVD R5, (R1)
-	MOVD R6, 8(R1)
-	MOVD 16(R0), R5
-	MOVD 24(R0), R6
-	MOVD R5, 16(R1)
-	MOVD R6, 24(R1)
-	ADD  R3, R0, R15
+	MOVD (R1), R5
+	MOVD 8(R1), R6
+	MOVD R5, (R0)
+	MOVD R6, 8(R0)
+	MOVD 16(R1), R5
+	MOVD 24(R1), R6
+	MOVD R5, 16(R0)
+	MOVD R6, 24(R0)
+	ADD  R3, R1, R15
 	MOVD -32(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -24(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -32(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -24(R15)
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 
 memmove_end_copy_emit_remainder_encodeBetterBlockAsm2MB:
-	MOVD R2, R1
+	MOVD R2, R0
 	JMP  emit_literal_done_emit_remainder_encodeBetterBlockAsm2MB
 
 memmove_midemit_remainder_encodeBetterBlockAsm2MB:
-	ADD   R5, R1, R2
+	ADD   R5, R0, R2
 	MOVWU R5, R3
 
 	// genMemMoveShort
@@ -21911,57 +21749,57 @@ memmove_midemit_remainder_encodeBetterBlockAsm2MB:
 	JMP emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm2MB_memmove_move_33through64
 
 emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm2MB_memmove_move_17through32:
-	MOVD (R0), R5
-	MOVD 8(R0), R6
-	MOVD R5, (R1)
-	MOVD R6, 8(R1)
-	ADD  R3, R0, R15
+	MOVD (R1), R5
+	MOVD 8(R1), R6
+	MOVD R5, (R0)
+	MOVD R6, 8(R0)
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 	JMP  memmove_mid_end_copy_emit_remainder_encodeBetterBlockAsm2MB
 
 emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm2MB_memmove_move_33through64:
-	MOVD (R0), R5
-	MOVD 8(R0), R6
-	MOVD R5, (R1)
-	MOVD R6, 8(R1)
-	MOVD 16(R0), R5
-	MOVD 24(R0), R6
-	MOVD R5, 16(R1)
-	MOVD R6, 24(R1)
-	ADD  R3, R0, R15
+	MOVD (R1), R5
+	MOVD 8(R1), R6
+	MOVD R5, (R0)
+	MOVD R6, 8(R0)
+	MOVD 16(R1), R5
+	MOVD 24(R1), R6
+	MOVD R5, 16(R0)
+	MOVD R6, 24(R0)
+	ADD  R3, R1, R15
 	MOVD -32(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -24(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -32(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -24(R15)
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 
 memmove_mid_end_copy_emit_remainder_encodeBetterBlockAsm2MB:
-	MOVD R2, R1
+	MOVD R2, R0
 	JMP  emit_literal_done_emit_remainder_encodeBetterBlockAsm2MB
 
 memmove_long_emit_remainder_encodeBetterBlockAsm2MB:
-	ADD   R5, R1, R2
+	ADD   R5, R0, R2
 	MOVWU R5, R3
 
 	// genMemMoveLong
-	MOVD    R0, R7
-	MOVD    R1, R8
+	MOVD    R1, R7
+	MOVD    R0, R8
 	MOVD    R3, R9
 	PCALIGN $0x10
 
@@ -21975,74 +21813,63 @@ emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm2MBlarge_big_loop_back:
 	SUB  $0x10, R9, R9
 	CMP  $0x10, R9
 	BHS  emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm2MBlarge_big_loop_back
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
-	MOVD R2, R1
+	MOVD R2, R0
 
 emit_literal_done_emit_remainder_encodeBetterBlockAsm2MB:
-	MOVD dst_base+0(FP), R0
-	SUB  R0, R1, R1
-	MOVD R1, ret+56(FP)
+	MOVD dst_base+0(FP), R1
+	SUB  R1, R0, R0
+	MOVD R0, ret+72(FP)
 	RET
 
-// func encodeBetterBlockAsm512K(dst []byte, src []byte, tmp *[294912]byte) int
-// Requires: BMI, CMOV, SSE2
-TEXT ·encodeBetterBlockAsm512K(SB), $40-64
-	MOVD tmp+48(FP), R0
-	MOVD dst_base+0(FP), R1
-	MOVD $0x00000900, R2
-	VEOR V0.B16, V0.B16, V0.B16
-
-zero_loop_encodeBetterBlockAsm512K:
-	FMOVQ   F0, (R0)
-	FMOVQ   F0, 16(R0)
-	FMOVQ   F0, 32(R0)
-	FMOVQ   F0, 48(R0)
-	FMOVQ   F0, 64(R0)
-	FMOVQ   F0, 80(R0)
-	FMOVQ   F0, 96(R0)
-	FMOVQ   F0, 112(R0)
-	ADD     $0x80, R0, R0
-	SUBS    $1, R2, R2
-	BNE     zero_loop_encodeBetterBlockAsm512K
-	MOVD    $0x00000000, R19
-	MOVD    src_len+32(FP), R0
-	SUB     $11, R0, R23
-	SUB     $8, R0, R22
-	LSR     $0x05, R0, R0
-	SUBW    R0, R23, R23
-	ADD     R23, R1, R23
-	MOVD    $0x00000001, R0
-	MOVD    R0, R20
+// func encodeBetterBlockAsm512K(dst []byte, src []byte, tmp *[294912]byte, s0 int, r0 int) int
+// Requires: BMI, CMOV
+TEXT ·encodeBetterBlockAsm512K(SB), $40-80
+	MOVD    tmp+48(FP), R0
+	MOVD    dst_base+0(FP), R0
+	MOVD    s0+56(FP), R19
+	MOVD    src_len+32(FP), R2
+	SUB     $8, R2, R22
+	SUB     R19, R2, R2
+	SUB     $11, R2, R23
+	LSR     $0x05, R2, R2
+	SUBW    R2, R23, R23
+	ADD     R23, R0, R23
+	MOVD    r0+64(FP), R20
+	MOVD    s0+56(FP), R1
+	MOVD    $0x00000001, R2
+	TSTW    R1, R1
+	CSELW   EQ, R2, R1, R1
 	MOVD    src_base+24(FP), R2
 	PCALIGN $0x10
 
 search_loop_encodeBetterBlockAsm512K:
 	MOVD  tmp+48(FP), R3
-	MOVWU R0, R21
+	MOVWU R1, R21
 	SUB   R19, R21, R21
 	LSRW  $0x07, R21, R21
 	CMPW  $0x63, R21
 	BLS   check_maxskip_ok_encodeBetterBlockAsm512K
-	ADD   $100, R0, R21
+	ADD   $100, R1, R21
 	MOVWU R21, R21
 	JMP   check_maxskip_cont_encodeBetterBlockAsm512K
 
 check_maxskip_ok_encodeBetterBlockAsm512K:
-	ADD   R21, R0, R21
+	ADD   R21, R1, R21
 	ADD   $1, R21, R21
 	MOVWU R21, R21
 
 check_maxskip_cont_encodeBetterBlockAsm512K:
 	CMP   R22, R21
 	BHS   emit_remainder_encodeBetterBlockAsm512K
-	MOVD  (R2)(R0), R6
+	MOVD  (R2)(R1), R6
 	MOVD  $0x00cf1bbcdcbfa563, R8
 	MOVD  $0x9e3779b1, R5
 	LSL   $0x08, R6, R9
@@ -22054,22 +21881,22 @@ check_maxskip_cont_encodeBetterBlockAsm512K:
 	MOVWU (R3)(R9<<2), R5
 	ADD   R10<<2, R3, R15
 	MOVWU 262144(R15), R7
-	MOVW  R0, (R3)(R9<<2)
+	MOVW  R1, (R3)(R9<<2)
 	ADD   R10<<2, R3, R15
-	MOVW  R0, 262144(R15)
+	MOVW  R1, 262144(R15)
 	MOVD  (R2)(R5), R9
 	CMP   R6, R9
 	BEQ   candidate_match_encodeBetterBlockAsm512K
 	MOVD  (R2)(R7), R10
 	CMP   R6, R10
-	MOVWU R0, R11
+	MOVWU R1, R11
 	SUB   R20, R11, R11
 	MOVD  (R2)(R11), R11
 	MOVD  $0x000000ffffffff00, R12
 	EOR   R6, R11, R11
 	TST   R11, R12
 	BNE   no_repeat_found_encodeBetterBlockAsm512K
-	ADD   $1, R0, R3
+	ADD   $1, R1, R3
 	MOVWU R3, R3
 	MOVWU R3, R6
 	SUBS  R20, R6, R6
@@ -22096,12 +21923,12 @@ repeat_extend_back_loop_encodeBetterBlockAsm512K:
 repeat_extend_back_end_encodeBetterBlockAsm512K:
 	MOVWU R3, R5
 	SUB   R19, R5, R5
-	ADD   R5, R1, R5
+	ADD   R5, R0, R5
 	ADD   $4, R5, R5
 	CMP   R23, R5
 	BLO   repeat_dst_size_check_encodeBetterBlockAsm512K
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 repeat_dst_size_check_encodeBetterBlockAsm512K:
@@ -22127,27 +21954,27 @@ repeat_dst_size_check_encodeBetterBlockAsm512K:
 	MOVWU R5, R8
 	LSRW  $0x10, R8, R8
 	MOVD  $0xf8, R16
-	MOVB  R16, (R1)
-	MOVH  R5, 1(R1)
-	MOVB  R8, 3(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVH  R5, 1(R0)
+	MOVB  R8, 3(R0)
+	ADD   $0x04, R0, R0
 	ADDW  $0x1d, R5, R5
 	JMP   memmove_long_repeat_emit_encodeBetterBlockAsm512K
 
 three_bytes_repeat_emit_encodeBetterBlockAsm512K:
 	MOVD $0xf0, R16
-	MOVB R16, (R1)
-	MOVH R5, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R5, 1(R0)
+	ADD  $0x03, R0, R0
 	ADDW $0x1d, R5, R5
 	JMP  memmove_long_repeat_emit_encodeBetterBlockAsm512K
 
 two_bytes_repeat_emit_encodeBetterBlockAsm512K:
 	MOVD $0xe8, R16
-	MOVB R16, (R1)
-	MOVB R5, 1(R1)
+	MOVB R16, (R0)
+	MOVB R5, 1(R0)
 	ADDW $0x1d, R5, R5
-	ADD  $0x02, R1, R1
+	ADD  $0x02, R0, R0
 	CMPW $0x40, R5
 	BLO  memmove_midrepeat_emit_encodeBetterBlockAsm512K
 	JMP  memmove_long_repeat_emit_encodeBetterBlockAsm512K
@@ -22155,9 +21982,9 @@ two_bytes_repeat_emit_encodeBetterBlockAsm512K:
 one_byte_repeat_emit_encodeBetterBlockAsm512K:
 	LSLW $0x03, R5, R16
 	BFI  $0, R16, $8, R5
-	MOVB R5, (R1)
-	ADD  $0x01, R1, R1
-	ADD  R6, R1, R5
+	MOVB R5, (R0)
+	ADD  $0x01, R0, R0
+	ADD  R6, R0, R5
 
 	// genMemMoveShort
 	// margin: 8, min move: 1
@@ -22171,7 +21998,7 @@ one_byte_repeat_emit_encodeBetterBlockAsm512K:
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm512K_memmove_move_8:
 	MOVD (R7), R8
-	MOVD R8, (R1)
+	MOVD R8, (R0)
 	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockAsm512K
 	PCALIGN $0x10
 
@@ -22179,58 +22006,58 @@ emit_lit_memmove_repeat_emit_encodeBetterBlockAsm512K_memmove_move_8through16:
 	MOVD (R7), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	MOVD R8, (R1)
-	ADD  R6, R1, R15
+	MOVD R8, (R0)
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockAsm512K
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm512K_memmove_move_17through32:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	ADD  R6, R7, R15
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockAsm512K
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm512K_memmove_move_33through64:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	MOVD 16(R7), R8
 	MOVD 24(R7), R9
-	MOVD R8, 16(R1)
-	MOVD R9, 24(R1)
+	MOVD R8, 16(R0)
+	MOVD R9, 24(R0)
 	ADD  R6, R7, R15
 	MOVD -32(R15), R8
 	ADD  R6, R7, R15
 	MOVD -24(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -32(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -24(R15)
 	ADD  R6, R7, R15
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 
 memmove_end_copy_repeat_emit_encodeBetterBlockAsm512K:
-	MOVD R5, R1
+	MOVD R5, R0
 	JMP  emit_literal_done_repeat_emit_encodeBetterBlockAsm512K
 
 memmove_midrepeat_emit_encodeBetterBlockAsm512K:
-	ADD R6, R1, R5
+	ADD R6, R0, R5
 
 	// genMemMoveShort
 	// margin: 8, min move: 30
@@ -22241,54 +22068,54 @@ memmove_midrepeat_emit_encodeBetterBlockAsm512K:
 emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm512K_memmove_move_17through32:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	ADD  R6, R7, R15
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 	JMP  memmove_mid_end_copy_repeat_emit_encodeBetterBlockAsm512K
 
 emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm512K_memmove_move_33through64:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	MOVD 16(R7), R8
 	MOVD 24(R7), R9
-	MOVD R8, 16(R1)
-	MOVD R9, 24(R1)
+	MOVD R8, 16(R0)
+	MOVD R9, 24(R0)
 	ADD  R6, R7, R15
 	MOVD -32(R15), R8
 	ADD  R6, R7, R15
 	MOVD -24(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -32(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -24(R15)
 	ADD  R6, R7, R15
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 
 memmove_mid_end_copy_repeat_emit_encodeBetterBlockAsm512K:
-	MOVD R5, R1
+	MOVD R5, R0
 	JMP  emit_literal_done_repeat_emit_encodeBetterBlockAsm512K
 
 memmove_long_repeat_emit_encodeBetterBlockAsm512K:
-	ADD R6, R1, R5
+	ADD R6, R0, R5
 
 	// genMemMoveLong
 	MOVD    R7, R10
-	MOVD    R1, R11
+	MOVD    R0, R11
 	MOVD    R6, R12
 	PCALIGN $0x10
 
@@ -22306,19 +22133,19 @@ emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm512Klarge_big_loop_back:
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
-	MOVD R5, R1
+	MOVD R5, R0
 
 emit_literal_done_repeat_emit_encodeBetterBlockAsm512K:
-	ADDW  $0x05, R0, R0
-	MOVWU R0, R5
+	ADDW  $0x05, R1, R1
+	MOVWU R1, R5
 	SUB   R20, R5, R5
 	MOVD  src_len+32(FP), R6
-	SUBW  R0, R6, R6
-	ADD   R0, R2, R7
+	SUBW  R1, R6, R6
+	ADD   R1, R2, R7
 	ADD   R5, R2, R5
 
 	// matchLen
@@ -22422,8 +22249,8 @@ matchlen_match1_repeat_extend_encodeBetterBlockAsm512K:
 	PCALIGN $0x10
 
 repeat_extend_forward_end_encodeBetterBlockAsm512K:
-	ADDW  R9, R0, R0
-	MOVWU R0, R5
+	ADDW  R9, R1, R1
+	MOVWU R1, R5
 	SUBW  R3, R5, R5
 
 	// emitRepeat
@@ -22436,23 +22263,23 @@ repeat_extend_forward_end_encodeBetterBlockAsm512K:
 	CMPW  $0x0001001e, R5
 	BLO   repeat_three_match_repeat_encodeBetterBlockAsm512K
 	MOVD  $0xfc, R16
-	MOVB  R16, (R1)
-	MOVW  R6, 1(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVW  R6, 1(R0)
+	ADD   $0x04, R0, R0
 	JMP   repeat_end_emit_encodeBetterBlockAsm512K
 
 repeat_three_match_repeat_encodeBetterBlockAsm512K:
 	MOVD $0xf4, R16
-	MOVB R16, (R1)
-	MOVH R6, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R6, 1(R0)
+	ADD  $0x03, R0, R0
 	JMP  repeat_end_emit_encodeBetterBlockAsm512K
 
 repeat_two_match_repeat_encodeBetterBlockAsm512K:
 	MOVD $0xec, R16
-	MOVB R16, (R1)
-	MOVB R6, 1(R1)
-	ADD  $0x02, R1, R1
+	MOVB R16, (R0)
+	MOVB R6, 1(R0)
+	ADD  $0x02, R0, R0
 	JMP  repeat_end_emit_encodeBetterBlockAsm512K
 
 repeat_one_match_repeat_encodeBetterBlockAsm512K:
@@ -22460,18 +22287,18 @@ repeat_one_match_repeat_encodeBetterBlockAsm512K:
 	ADD   R5<<3, R6, R6
 	SUB   $4, R6, R6
 	MOVWU R6, R6
-	MOVB  R6, (R1)
-	ADD   $0x01, R1, R1
+	MOVB  R6, (R0)
+	ADD   $0x01, R0, R0
 
 repeat_end_emit_encodeBetterBlockAsm512K:
-	MOVD R0, R19
-	CMP  R22, R0
+	MOVD R1, R19
+	CMP  R22, R1
 	BHS  emit_remainder_encodeBetterBlockAsm512K
 	MOVD tmp+48(FP), R5
 	MOVD $0x00cf1bbcdcbfa563, R6
 	MOVD $0x9e3779b1, R7
 	ADD  $1, R3, R3
-	SUB  $2, R0, R8
+	SUB  $2, R1, R8
 
 repeat_index_loop_encodeBetterBlockAsm512K:
 	CMP  R8, R3
@@ -22512,7 +22339,7 @@ no_repeat_found_encodeBetterBlockAsm512K:
 	BEQ  candidate_match_encodeBetterBlockAsm512K
 	CMPW R6, R10
 	BEQ  candidateS_match_encodeBetterBlockAsm512K
-	MOVD R21, R0
+	MOVD R21, R1
 	JMP  search_loop_encodeBetterBlockAsm512K
 
 candidateS_match_encodeBetterBlockAsm512K:
@@ -22521,12 +22348,12 @@ candidateS_match_encodeBetterBlockAsm512K:
 	MUL     R8, R9, R9
 	LSR     $0x30, R9, R9
 	MOVWU   (R3)(R9<<2), R5
-	ADDW    $1, R0, R0
-	MOVW    R0, (R3)(R9<<2)
+	ADDW    $1, R1, R1
+	MOVW    R1, (R3)(R9<<2)
 	MOVWU   (R2)(R5), R16
 	CMPW    R6, R16
 	BEQ     candidate_match_encodeBetterBlockAsm512K
-	SUBW    $1, R0, R0
+	SUBW    $1, R1, R1
 	MOVWU   R7, R5
 	PCALIGN $0x10
 
@@ -22535,42 +22362,42 @@ candidate_match_encodeBetterBlockAsm512K:
 	BEQ  match_extend_back_end_encodeBetterBlockAsm512K
 
 match_extend_back_loop_encodeBetterBlockAsm512K:
-	CMPW  R19, R0
+	CMPW  R19, R1
 	BLS   match_extend_back_end_encodeBetterBlockAsm512K
 	ADD   R5, R2, R15
 	MOVBU -1(R15), R16
 	BFI   $0, R16, $8, R6
-	ADD   R0, R2, R15
+	ADD   R1, R2, R15
 	MOVBU -1(R15), R16
 	BFI   $0, R16, $8, R7
 	AND   $0xff, R7, R16
 	AND   $0xff, R6, R15
 	CMP   R16, R15
 	BNE   match_extend_back_end_encodeBetterBlockAsm512K
-	SUB   $1, R0, R0
-	MOVWU R0, R0
+	SUB   $1, R1, R1
+	MOVWU R1, R1
 	SUBSW $1, R5, R5
 	BEQ   match_extend_back_end_encodeBetterBlockAsm512K
 	JMP   match_extend_back_loop_encodeBetterBlockAsm512K
 
 match_extend_back_end_encodeBetterBlockAsm512K:
-	MOVWU R0, R3
+	MOVWU R1, R3
 	SUB   R19, R3, R3
-	ADD   R3, R1, R3
+	ADD   R3, R0, R3
 	ADD   $4, R3, R3
 	CMP   R23, R3
 	BLO   match_dst_size_check_encodeBetterBlockAsm512K
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 match_dst_size_check_encodeBetterBlockAsm512K:
-	MOVWU R0, R3
-	ADDW  $0x04, R0, R0
+	MOVWU R1, R3
+	ADDW  $0x04, R1, R1
 	ADDW  $0x04, R5, R5
 	MOVD  src_len+32(FP), R6
-	SUBW  R0, R6, R6
-	ADD   R0, R2, R7
+	SUBW  R1, R6, R6
+	ADD   R1, R2, R7
 	ADD   R5, R2, R8
 
 	// matchLen
@@ -22674,7 +22501,7 @@ matchlen_match1_match_nolit_encodeBetterBlockAsm512K:
 	PCALIGN $0x10
 
 match_nolit_end_encodeBetterBlockAsm512K:
-	MOVWU R0, R6
+	MOVWU R1, R6
 	SUBW  R5, R6, R6
 	CMPW  $0x00, R10
 	BHI   match_length_ok_encodeBetterBlockAsm512K
@@ -22682,8 +22509,8 @@ match_nolit_end_encodeBetterBlockAsm512K:
 	BLS   match_length_ok_encodeBetterBlockAsm512K
 	CMP   R20, R6
 	BEQ   match_length_ok_encodeBetterBlockAsm512K
-	MOVD  R21, R0
-	ADDW  $1, R0, R0
+	MOVD  R21, R1
+	ADDW  $1, R1, R1
 	JMP   search_loop_encodeBetterBlockAsm512K
 
 match_length_ok_encodeBetterBlockAsm512K:
@@ -22701,9 +22528,9 @@ match_length_ok_encodeBetterBlockAsm512K:
 	CMPW  $0x04, R5
 	BHI   match_emit_lits_encodeBetterBlockAsm512K
 	MOVWU (R2)(R7), R7
-	ADDW  R10, R0, R0
+	ADDW  R10, R1, R1
 	ADDW  $0x04, R10, R10
-	MOVD  R0, R19
+	MOVD  R1, R19
 
 	// emitCopy2WithLits
 	MOVD  $0, R8
@@ -22712,7 +22539,7 @@ match_length_ok_encodeBetterBlockAsm512K:
 	MOVWU R9, R9
 	SUB   $4, R10, R10
 	MOVWU R10, R10
-	MOVH  R6, 1(R1)
+	MOVH  R6, 1(R0)
 	CMPW  $0x07, R10
 	CSELW GE, R9, R8, R8
 	MOVD  $0x00000007, R6
@@ -22723,10 +22550,10 @@ match_length_ok_encodeBetterBlockAsm512K:
 	MOVD  $0x00000003, R9
 	ADD   R6<<3, R9, R6
 	MOVWU R6, R6
-	MOVB  R6, (R1)
-	ADD   $0x03, R1, R1
-	MOVW  R7, (R1)
-	ADD   R5, R1, R1
+	MOVB  R6, (R0)
+	ADD   $0x03, R0, R0
+	MOVW  R7, (R0)
+	ADD   R5, R0, R0
 	TSTW  R8, R8
 	BEQ   match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
@@ -22740,23 +22567,23 @@ match_length_ok_encodeBetterBlockAsm512K:
 	CMPW  $0x0001001e, R8
 	BLO   repeat_three_match_emit_repeat_copy2_encodeBetterBlockAsm512K
 	MOVD  $0xfc, R16
-	MOVB  R16, (R1)
-	MOVW  R5, 1(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVW  R5, 1(R0)
+	ADD   $0x04, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 repeat_three_match_emit_repeat_copy2_encodeBetterBlockAsm512K:
 	MOVD $0xf4, R16
-	MOVB R16, (R1)
-	MOVH R5, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R5, 1(R0)
+	ADD  $0x03, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 repeat_two_match_emit_repeat_copy2_encodeBetterBlockAsm512K:
 	MOVD $0xec, R16
-	MOVB R16, (R1)
-	MOVB R5, 1(R1)
-	ADD  $0x02, R1, R1
+	MOVB R16, (R0)
+	MOVB R5, 1(R0)
+	ADD  $0x02, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 repeat_one_match_emit_repeat_copy2_encodeBetterBlockAsm512K:
@@ -22764,8 +22591,8 @@ repeat_one_match_emit_repeat_copy2_encodeBetterBlockAsm512K:
 	ADD   R8<<3, R5, R5
 	SUB   $4, R5, R5
 	MOVWU R5, R5
-	MOVB  R5, (R1)
-	ADD   $0x01, R1, R1
+	MOVB  R5, (R0)
+	ADD   $0x01, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 match_emit_copy3_encodeBetterBlockAsm512K:
@@ -22773,9 +22600,9 @@ match_emit_copy3_encodeBetterBlockAsm512K:
 	BHI   match_emit_lits_encodeBetterBlockAsm512K
 	MOVD  R19, R7
 	MOVWU (R2)(R7), R7
-	ADDW  R10, R0, R0
+	ADDW  R10, R1, R1
 	ADDW  $0x04, R10, R10
-	MOVD  R0, R19
+	MOVD  R1, R19
 
 	// emitCopy3
 	SUB   $4, R10, R10
@@ -22795,34 +22622,34 @@ match_emit_copy3_encodeBetterBlockAsm512K:
 	CMPW  $0x0001003c, R10
 	BLO   emit_copy3_2_match_emit_lits_encodeBetterBlockAsm512K
 	ADDW  $0x000007e0, R6, R6
-	MOVW  R6, (R1)
-	MOVW  R8, 4(R1)
-	ADD   $0x07, R1, R1
+	MOVW  R6, (R0)
+	MOVW  R8, 4(R0)
+	ADD   $0x07, R0, R0
 	JMP   match_emit_copy_litsencodeBetterBlockAsm512K
 
 emit_copy3_2_match_emit_lits_encodeBetterBlockAsm512K:
 	ADDW $0x000007c0, R6, R6
-	MOVW R6, (R1)
-	MOVH R8, 4(R1)
-	ADD  $0x06, R1, R1
+	MOVW R6, (R0)
+	MOVH R8, 4(R0)
+	ADD  $0x06, R0, R0
 	JMP  match_emit_copy_litsencodeBetterBlockAsm512K
 
 emit_copy3_1_match_emit_lits_encodeBetterBlockAsm512K:
 	ADDW $0x000007a0, R6, R6
-	MOVW R6, (R1)
-	MOVB R8, 4(R1)
-	ADD  $0x05, R1, R1
+	MOVW R6, (R0)
+	MOVB R8, 4(R0)
+	ADD  $0x05, R0, R0
 	JMP  match_emit_copy_litsencodeBetterBlockAsm512K
 
 emit_copy3_0_match_emit_lits_encodeBetterBlockAsm512K:
 	LSLW $0x05, R10, R10
 	ORRW R10, R6, R6
-	MOVW R6, (R1)
-	ADD  $0x04, R1, R1
+	MOVW R6, (R0)
+	ADD  $0x04, R0, R0
 
 match_emit_copy_litsencodeBetterBlockAsm512K:
-	MOVW R7, (R1)
-	ADD  R5, R1, R1
+	MOVW R7, (R0)
+	ADD  R5, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 match_emit_lits_encodeBetterBlockAsm512K:
@@ -22841,27 +22668,27 @@ match_emit_lits_encodeBetterBlockAsm512K:
 	MOVWU R8, R9
 	LSRW  $0x10, R9, R9
 	MOVD  $0xf8, R16
-	MOVB  R16, (R1)
-	MOVH  R8, 1(R1)
-	MOVB  R9, 3(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVH  R8, 1(R0)
+	MOVB  R9, 3(R0)
+	ADD   $0x04, R0, R0
 	ADDW  $0x1d, R8, R8
 	JMP   memmove_long_match_emit_encodeBetterBlockAsm512K
 
 three_bytes_match_emit_encodeBetterBlockAsm512K:
 	MOVD $0xf0, R16
-	MOVB R16, (R1)
-	MOVH R8, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R8, 1(R0)
+	ADD  $0x03, R0, R0
 	ADDW $0x1d, R8, R8
 	JMP  memmove_long_match_emit_encodeBetterBlockAsm512K
 
 two_bytes_match_emit_encodeBetterBlockAsm512K:
 	MOVD $0xe8, R16
-	MOVB R16, (R1)
-	MOVB R8, 1(R1)
+	MOVB R16, (R0)
+	MOVB R8, 1(R0)
 	ADDW $0x1d, R8, R8
-	ADD  $0x02, R1, R1
+	ADD  $0x02, R0, R0
 	CMPW $0x40, R8
 	BLO  memmove_midmatch_emit_encodeBetterBlockAsm512K
 	JMP  memmove_long_match_emit_encodeBetterBlockAsm512K
@@ -22869,9 +22696,9 @@ two_bytes_match_emit_encodeBetterBlockAsm512K:
 one_byte_match_emit_encodeBetterBlockAsm512K:
 	LSLW $0x03, R8, R16
 	BFI  $0, R16, $8, R8
-	MOVB R8, (R1)
-	ADD  $0x01, R1, R1
-	ADD  R5, R1, R8
+	MOVB R8, (R0)
+	ADD  $0x01, R0, R0
+	ADD  R5, R0, R8
 
 	// genMemMoveShort
 	// margin: 8, min move: 1
@@ -22885,7 +22712,7 @@ one_byte_match_emit_encodeBetterBlockAsm512K:
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm512K_memmove_move_8:
 	MOVD (R7), R9
-	MOVD R9, (R1)
+	MOVD R9, (R0)
 	JMP  memmove_end_copy_match_emit_encodeBetterBlockAsm512K
 	PCALIGN $0x10
 
@@ -22893,58 +22720,58 @@ emit_lit_memmove_match_emit_encodeBetterBlockAsm512K_memmove_move_8through16:
 	MOVD (R7), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	MOVD R9, (R1)
-	ADD  R5, R1, R15
+	MOVD R9, (R0)
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 	JMP  memmove_end_copy_match_emit_encodeBetterBlockAsm512K
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm512K_memmove_move_17through32:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	ADD  R5, R7, R15
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 	JMP  memmove_end_copy_match_emit_encodeBetterBlockAsm512K
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm512K_memmove_move_33through64:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	MOVD 16(R7), R9
 	MOVD 24(R7), R11
-	MOVD R9, 16(R1)
-	MOVD R11, 24(R1)
+	MOVD R9, 16(R0)
+	MOVD R11, 24(R0)
 	ADD  R5, R7, R15
 	MOVD -32(R15), R9
 	ADD  R5, R7, R15
 	MOVD -24(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -32(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -24(R15)
 	ADD  R5, R7, R15
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 
 memmove_end_copy_match_emit_encodeBetterBlockAsm512K:
-	MOVD R8, R1
+	MOVD R8, R0
 	JMP  match_emit_nolits_encodeBetterBlockAsm512K
 
 memmove_midmatch_emit_encodeBetterBlockAsm512K:
-	ADD R5, R1, R8
+	ADD R5, R0, R8
 
 	// genMemMoveShort
 	// margin: 8, min move: 30
@@ -22955,54 +22782,54 @@ memmove_midmatch_emit_encodeBetterBlockAsm512K:
 emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm512K_memmove_move_17through32:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	ADD  R5, R7, R15
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 	JMP  memmove_mid_end_copy_match_emit_encodeBetterBlockAsm512K
 
 emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm512K_memmove_move_33through64:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	MOVD 16(R7), R9
 	MOVD 24(R7), R11
-	MOVD R9, 16(R1)
-	MOVD R11, 24(R1)
+	MOVD R9, 16(R0)
+	MOVD R11, 24(R0)
 	ADD  R5, R7, R15
 	MOVD -32(R15), R9
 	ADD  R5, R7, R15
 	MOVD -24(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -32(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -24(R15)
 	ADD  R5, R7, R15
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 
 memmove_mid_end_copy_match_emit_encodeBetterBlockAsm512K:
-	MOVD R8, R1
+	MOVD R8, R0
 	JMP  match_emit_nolits_encodeBetterBlockAsm512K
 
 memmove_long_match_emit_encodeBetterBlockAsm512K:
-	ADD R5, R1, R8
+	ADD R5, R0, R8
 
 	// genMemMoveLong
 	MOVD    R7, R12
-	MOVD    R1, R13
+	MOVD    R0, R13
 	MOVD    R5, R14
 	PCALIGN $0x10
 
@@ -23020,16 +22847,16 @@ emit_lit_memmove_long_match_emit_encodeBetterBlockAsm512Klarge_big_loop_back:
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
-	MOVD R8, R1
+	MOVD R8, R0
 
 match_emit_nolits_encodeBetterBlockAsm512K:
-	ADDW R10, R0, R0
+	ADDW R10, R1, R1
 	ADDW $0x04, R10, R10
-	MOVD R0, R19
+	MOVD R1, R19
 
 	// emitCopy
 	CMPW $0x0001003f, R6
@@ -23051,30 +22878,30 @@ match_emit_nolits_encodeBetterBlockAsm512K:
 	CMPW  $0x0001003c, R10
 	BLO   emit_copy3_2_match_nolit_encodeBetterBlockAsm512K_emit3
 	ADDW  $0x000007e0, R5, R5
-	MOVW  R5, (R1)
-	MOVW  R6, 4(R1)
-	ADD   $0x07, R1, R1
+	MOVW  R5, (R0)
+	MOVW  R6, 4(R0)
+	ADD   $0x07, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 emit_copy3_2_match_nolit_encodeBetterBlockAsm512K_emit3:
 	ADDW $0x000007c0, R5, R5
-	MOVW R5, (R1)
-	MOVH R6, 4(R1)
-	ADD  $0x06, R1, R1
+	MOVW R5, (R0)
+	MOVH R6, 4(R0)
+	ADD  $0x06, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 emit_copy3_1_match_nolit_encodeBetterBlockAsm512K_emit3:
 	ADDW $0x000007a0, R5, R5
-	MOVW R5, (R1)
-	MOVB R6, 4(R1)
-	ADD  $0x05, R1, R1
+	MOVW R5, (R0)
+	MOVB R6, 4(R0)
+	ADD  $0x05, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 emit_copy3_0_match_nolit_encodeBetterBlockAsm512K_emit3:
 	LSLW $0x05, R10, R10
 	ORRW R10, R5, R5
-	MOVW R5, (R1)
-	ADD  $0x04, R1, R1
+	MOVW R5, (R0)
+	ADD  $0x04, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 two_byte_offset_match_nolit_encodeBetterBlockAsm512K:
@@ -23088,8 +22915,8 @@ two_byte_offset_match_nolit_encodeBetterBlockAsm512K:
 	ADD   R10<<2, R5, R5
 	SUB   $15, R5, R5
 	MOVWU R5, R5
-	MOVH  R5, (R1)
-	ADD   $0x02, R1, R1
+	MOVH  R5, (R0)
+	ADD   $0x02, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 emit_one_longer_match_nolit_encodeBetterBlockAsm512K:
@@ -23100,11 +22927,11 @@ emit_one_longer_match_nolit_encodeBetterBlockAsm512K:
 	LSLW  $0x06, R5, R5
 	ADD   $61, R5, R5
 	MOVWU R5, R5
-	MOVH  R5, (R1)
+	MOVH  R5, (R0)
 	SUB   $18, R10, R5
 	MOVWU R5, R5
-	MOVB  R5, 2(R1)
-	ADD   $0x03, R1, R1
+	MOVB  R5, 2(R0)
+	ADD   $0x03, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 emit_copy1_repeat_match_nolit_encodeBetterBlockAsm512K:
@@ -23113,8 +22940,8 @@ emit_copy1_repeat_match_nolit_encodeBetterBlockAsm512K:
 	LSLW  $0x06, R5, R5
 	ADD   $57, R5, R5
 	MOVWU R5, R5
-	MOVH  R5, (R1)
-	ADD   $0x02, R1, R1
+	MOVH  R5, (R0)
+	ADD   $0x02, R0, R0
 	SUBW  $0x12, R10, R10
 	SUB   $30, R10, R5
 	MOVWU R5, R5
@@ -23123,23 +22950,23 @@ emit_copy1_repeat_match_nolit_encodeBetterBlockAsm512K:
 	CMPW  $0x0001001e, R10
 	BLO   repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm512K
 	MOVD  $0xfc, R16
-	MOVB  R16, (R1)
-	MOVW  R5, 1(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVW  R5, 1(R0)
+	ADD   $0x04, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm512K:
 	MOVD $0xf4, R16
-	MOVB R16, (R1)
-	MOVH R5, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R5, 1(R0)
+	ADD  $0x03, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 repeat_two_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm512K:
 	MOVD $0xec, R16
-	MOVB R16, (R1)
-	MOVB R5, 1(R1)
-	ADD  $0x02, R1, R1
+	MOVB R16, (R0)
+	MOVB R5, 1(R0)
+	ADD  $0x02, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 two_byte_match_nolit_encodeBetterBlockAsm512K:
@@ -23148,7 +22975,7 @@ two_byte_match_nolit_encodeBetterBlockAsm512K:
 	MOVWU R6, R6
 	SUB   $4, R10, R10
 	MOVWU R10, R10
-	MOVH  R6, 1(R1)
+	MOVH  R6, 1(R0)
 	CMPW  $0x3c, R10
 	BLS   emit_copy2_0_match_nolit_encodeBetterBlockAsm512K_emit2
 	SUB   $60, R10, R5
@@ -23158,39 +22985,39 @@ two_byte_match_nolit_encodeBetterBlockAsm512K:
 	CMPW  $0x0001003c, R10
 	BLO   emit_copy2_2_match_nolit_encodeBetterBlockAsm512K_emit2
 	MOVD  $0xfe, R16
-	MOVB  R16, (R1)
-	MOVW  R5, 3(R1)
-	ADD   $0x06, R1, R1
+	MOVB  R16, (R0)
+	MOVW  R5, 3(R0)
+	ADD   $0x06, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 emit_copy2_2_match_nolit_encodeBetterBlockAsm512K_emit2:
 	MOVD $0xfa, R16
-	MOVB R16, (R1)
-	MOVH R5, 3(R1)
-	ADD  $0x05, R1, R1
+	MOVB R16, (R0)
+	MOVH R5, 3(R0)
+	ADD  $0x05, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 emit_copy2_1_match_nolit_encodeBetterBlockAsm512K_emit2:
 	MOVD $0xf6, R16
-	MOVB R16, (R1)
-	MOVB R5, 3(R1)
-	ADD  $0x04, R1, R1
+	MOVB R16, (R0)
+	MOVB R5, 3(R0)
+	ADD  $0x04, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 emit_copy2_0_match_nolit_encodeBetterBlockAsm512K_emit2:
 	MOVD  $0x00000002, R5
 	ADD   R10<<2, R5, R5
 	MOVWU R5, R5
-	MOVB  R5, (R1)
-	ADD   $0x03, R1, R1
+	MOVB  R5, (R0)
+	ADD   $0x03, R0, R0
 
 match_nolit_emitcopy_end_encodeBetterBlockAsm512K:
-	CMP  R22, R0
+	CMP  R22, R1
 	BHS  emit_remainder_encodeBetterBlockAsm512K
-	CMP  R23, R1
+	CMP  R23, R0
 	BLO  match_nolit_dst_ok_encodeBetterBlockAsm512K
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeBetterBlockAsm512K:
@@ -23198,7 +23025,7 @@ match_nolit_dst_ok_encodeBetterBlockAsm512K:
 	MOVD $0x00cf1bbcdcbfa563, R6
 	MOVD $0x9e3779b1, R7
 	ADD  $1, R3, R3
-	SUB  $2, R0, R8
+	SUB  $2, R1, R8
 	MOVD (R2)(R3), R9
 	ADD  R3, R2, R15
 	MOVD 1(R15), R10
@@ -23249,26 +23076,26 @@ index_loop_encodeBetterBlockAsm512K:
 	JMP  index_loop_encodeBetterBlockAsm512K
 
 emit_remainder_encodeBetterBlockAsm512K:
-	MOVD src_len+32(FP), R0
-	SUB  R19, R0, R0
-	ADD  R0, R1, R0
-	ADD  $4, R0, R0
-	CMP  R23, R0
+	MOVD src_len+32(FP), R1
+	SUB  R19, R1, R1
+	ADD  R1, R0, R1
+	ADD  $4, R1, R1
+	CMP  R23, R1
 	BLO  emit_remainder_ok_encodeBetterBlockAsm512K
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 emit_remainder_ok_encodeBetterBlockAsm512K:
-	MOVD src_len+32(FP), R0
+	MOVD src_len+32(FP), R1
 
 	// emitLiteralsDstP
 	MOVD  R19, R3
-	CMPW  R0, R3
+	CMPW  R1, R3
 	BEQ   emit_literal_done_emit_remainder_encodeBetterBlockAsm512K
-	MOVWU R0, R5
-	MOVD  R0, R19
-	ADD   R3, R2, R0
+	MOVWU R1, R5
+	MOVD  R1, R19
+	ADD   R3, R2, R1
 	SUBW  R3, R5, R5
 
 	// emitLiteral
@@ -23284,27 +23111,27 @@ emit_remainder_ok_encodeBetterBlockAsm512K:
 	MOVWU R2, R3
 	LSRW  $0x10, R3, R3
 	MOVD  $0xf8, R16
-	MOVB  R16, (R1)
-	MOVH  R2, 1(R1)
-	MOVB  R3, 3(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVH  R2, 1(R0)
+	MOVB  R3, 3(R0)
+	ADD   $0x04, R0, R0
 	ADDW  $0x1d, R2, R2
 	JMP   memmove_long_emit_remainder_encodeBetterBlockAsm512K
 
 three_bytes_emit_remainder_encodeBetterBlockAsm512K:
 	MOVD $0xf0, R16
-	MOVB R16, (R1)
-	MOVH R2, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R2, 1(R0)
+	ADD  $0x03, R0, R0
 	ADDW $0x1d, R2, R2
 	JMP  memmove_long_emit_remainder_encodeBetterBlockAsm512K
 
 two_bytes_emit_remainder_encodeBetterBlockAsm512K:
 	MOVD $0xe8, R16
-	MOVB R16, (R1)
-	MOVB R2, 1(R1)
+	MOVB R16, (R0)
+	MOVB R2, 1(R0)
 	ADDW $0x1d, R2, R2
-	ADD  $0x02, R1, R1
+	ADD  $0x02, R0, R0
 	CMPW $0x40, R2
 	BLO  memmove_midemit_remainder_encodeBetterBlockAsm512K
 	JMP  memmove_long_emit_remainder_encodeBetterBlockAsm512K
@@ -23312,9 +23139,9 @@ two_bytes_emit_remainder_encodeBetterBlockAsm512K:
 one_byte_emit_remainder_encodeBetterBlockAsm512K:
 	LSLW  $0x03, R2, R16
 	BFI   $0, R16, $8, R2
-	MOVB  R2, (R1)
-	ADD   $0x01, R1, R1
-	ADD   R5, R1, R2
+	MOVB  R2, (R0)
+	ADD   $0x01, R0, R0
+	ADD   R5, R0, R2
 	MOVWU R5, R3
 
 	// genMemMoveShort
@@ -23331,91 +23158,91 @@ one_byte_emit_remainder_encodeBetterBlockAsm512K:
 	JMP emit_lit_memmove_emit_remainder_encodeBetterBlockAsm512K_memmove_move_33through64
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm512K_memmove_move_1or2:
-	MOVBU (R0), R16
+	MOVBU (R1), R16
 	BFI   $0, R16, $8, R5
-	ADD   R3, R0, R15
+	ADD   R3, R1, R15
 	MOVBU -1(R15), R16
 	BFI   $0, R16, $8, R6
-	MOVB  R5, (R1)
-	ADD   R3, R1, R15
+	MOVB  R5, (R0)
+	ADD   R3, R0, R15
 	MOVB  R6, -1(R15)
 	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockAsm512K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm512K_memmove_move_3:
-	MOVHU (R0), R16
+	MOVHU (R1), R16
 	BFI   $0, R16, $16, R5
-	MOVBU 2(R0), R16
+	MOVBU 2(R1), R16
 	BFI   $0, R16, $8, R6
-	MOVH  R5, (R1)
-	MOVB  R6, 2(R1)
+	MOVH  R5, (R0)
+	MOVB  R6, 2(R0)
 	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockAsm512K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm512K_memmove_move_4through8:
-	MOVWU (R0), R5
-	ADD   R3, R0, R15
-	MOVWU -4(R15), R6
-	MOVW  R5, (R1)
+	MOVWU (R1), R5
 	ADD   R3, R1, R15
+	MOVWU -4(R15), R6
+	MOVW  R5, (R0)
+	ADD   R3, R0, R15
 	MOVW  R6, -4(R15)
 	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockAsm512K
 	PCALIGN $0x10
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm512K_memmove_move_8through16:
-	MOVD (R0), R5
-	ADD  R3, R0, R15
-	MOVD -8(R15), R6
-	MOVD R5, (R1)
+	MOVD (R1), R5
 	ADD  R3, R1, R15
+	MOVD -8(R15), R6
+	MOVD R5, (R0)
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm512K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm512K_memmove_move_17through32:
-	MOVD (R0), R5
-	MOVD 8(R0), R6
-	MOVD R5, (R1)
-	MOVD R6, 8(R1)
-	ADD  R3, R0, R15
+	MOVD (R1), R5
+	MOVD 8(R1), R6
+	MOVD R5, (R0)
+	MOVD R6, 8(R0)
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm512K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm512K_memmove_move_33through64:
-	MOVD (R0), R5
-	MOVD 8(R0), R6
-	MOVD R5, (R1)
-	MOVD R6, 8(R1)
-	MOVD 16(R0), R5
-	MOVD 24(R0), R6
-	MOVD R5, 16(R1)
-	MOVD R6, 24(R1)
-	ADD  R3, R0, R15
+	MOVD (R1), R5
+	MOVD 8(R1), R6
+	MOVD R5, (R0)
+	MOVD R6, 8(R0)
+	MOVD 16(R1), R5
+	MOVD 24(R1), R6
+	MOVD R5, 16(R0)
+	MOVD R6, 24(R0)
+	ADD  R3, R1, R15
 	MOVD -32(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -24(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -32(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -24(R15)
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 
 memmove_end_copy_emit_remainder_encodeBetterBlockAsm512K:
-	MOVD R2, R1
+	MOVD R2, R0
 	JMP  emit_literal_done_emit_remainder_encodeBetterBlockAsm512K
 
 memmove_midemit_remainder_encodeBetterBlockAsm512K:
-	ADD   R5, R1, R2
+	ADD   R5, R0, R2
 	MOVWU R5, R3
 
 	// genMemMoveShort
@@ -23425,57 +23252,57 @@ memmove_midemit_remainder_encodeBetterBlockAsm512K:
 	JMP emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm512K_memmove_move_33through64
 
 emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm512K_memmove_move_17through32:
-	MOVD (R0), R5
-	MOVD 8(R0), R6
-	MOVD R5, (R1)
-	MOVD R6, 8(R1)
-	ADD  R3, R0, R15
+	MOVD (R1), R5
+	MOVD 8(R1), R6
+	MOVD R5, (R0)
+	MOVD R6, 8(R0)
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 	JMP  memmove_mid_end_copy_emit_remainder_encodeBetterBlockAsm512K
 
 emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm512K_memmove_move_33through64:
-	MOVD (R0), R5
-	MOVD 8(R0), R6
-	MOVD R5, (R1)
-	MOVD R6, 8(R1)
-	MOVD 16(R0), R5
-	MOVD 24(R0), R6
-	MOVD R5, 16(R1)
-	MOVD R6, 24(R1)
-	ADD  R3, R0, R15
+	MOVD (R1), R5
+	MOVD 8(R1), R6
+	MOVD R5, (R0)
+	MOVD R6, 8(R0)
+	MOVD 16(R1), R5
+	MOVD 24(R1), R6
+	MOVD R5, 16(R0)
+	MOVD R6, 24(R0)
+	ADD  R3, R1, R15
 	MOVD -32(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -24(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -32(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -24(R15)
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 
 memmove_mid_end_copy_emit_remainder_encodeBetterBlockAsm512K:
-	MOVD R2, R1
+	MOVD R2, R0
 	JMP  emit_literal_done_emit_remainder_encodeBetterBlockAsm512K
 
 memmove_long_emit_remainder_encodeBetterBlockAsm512K:
-	ADD   R5, R1, R2
+	ADD   R5, R0, R2
 	MOVWU R5, R3
 
 	// genMemMoveLong
-	MOVD    R0, R7
-	MOVD    R1, R8
+	MOVD    R1, R7
+	MOVD    R0, R8
 	MOVD    R3, R9
 	PCALIGN $0x10
 
@@ -23489,65 +23316,54 @@ emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm512Klarge_big_loop_back
 	SUB  $0x10, R9, R9
 	CMP  $0x10, R9
 	BHS  emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm512Klarge_big_loop_back
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
-	MOVD R2, R1
+	MOVD R2, R0
 
 emit_literal_done_emit_remainder_encodeBetterBlockAsm512K:
-	MOVD dst_base+0(FP), R0
-	SUB  R0, R1, R1
-	MOVD R1, ret+56(FP)
+	MOVD dst_base+0(FP), R1
+	SUB  R1, R0, R0
+	MOVD R0, ret+72(FP)
 	RET
 
-// func encodeBetterBlockAsm64K(dst []byte, src []byte, tmp *[73728]byte) int
-// Requires: BMI, CMOV, SSE2
-TEXT ·encodeBetterBlockAsm64K(SB), $40-64
-	MOVD tmp+48(FP), R0
-	MOVD dst_base+0(FP), R1
-	MOVD $0x00000240, R2
-	VEOR V0.B16, V0.B16, V0.B16
-
-zero_loop_encodeBetterBlockAsm64K:
-	FMOVQ   F0, (R0)
-	FMOVQ   F0, 16(R0)
-	FMOVQ   F0, 32(R0)
-	FMOVQ   F0, 48(R0)
-	FMOVQ   F0, 64(R0)
-	FMOVQ   F0, 80(R0)
-	FMOVQ   F0, 96(R0)
-	FMOVQ   F0, 112(R0)
-	ADD     $0x80, R0, R0
-	SUBS    $1, R2, R2
-	BNE     zero_loop_encodeBetterBlockAsm64K
-	MOVD    $0x00000000, R19
-	MOVD    src_len+32(FP), R0
-	SUB     $11, R0, R23
-	SUB     $8, R0, R21
-	LSR     $0x05, R0, R0
-	SUBW    R0, R23, R23
-	ADD     R23, R1, R23
-	MOVD    $0x00000001, R0
-	MOVD    R0, R20
+// func encodeBetterBlockAsm64K(dst []byte, src []byte, tmp *[73728]byte, s0 int, r0 int) int
+// Requires: BMI, CMOV
+TEXT ·encodeBetterBlockAsm64K(SB), $40-80
+	MOVD    tmp+48(FP), R0
+	MOVD    dst_base+0(FP), R0
+	MOVD    s0+56(FP), R19
+	MOVD    src_len+32(FP), R2
+	SUB     $8, R2, R21
+	SUB     R19, R2, R2
+	SUB     $11, R2, R23
+	LSR     $0x05, R2, R2
+	SUBW    R2, R23, R23
+	ADD     R23, R0, R23
+	MOVD    r0+64(FP), R20
+	MOVD    s0+56(FP), R1
+	MOVD    $0x00000001, R2
+	TSTW    R1, R1
+	CSELW   EQ, R2, R1, R1
 	MOVD    src_base+24(FP), R2
 	PCALIGN $0x10
 
 search_loop_encodeBetterBlockAsm64K:
 	MOVD  tmp+48(FP), R3
-	MOVWU R0, R22
+	MOVWU R1, R22
 	SUB   R19, R22, R22
 	LSRW  $0x06, R22, R22
-	ADD   R22, R0, R22
+	ADD   R22, R1, R22
 	ADD   $1, R22, R22
 	MOVWU R22, R22
 	CMP   R21, R22
 	BHS   emit_remainder_encodeBetterBlockAsm64K
-	MOVD  (R2)(R0), R6
+	MOVD  (R2)(R1), R6
 	MOVD  $0x0000cf1bbcdcbf9b, R8
 	MOVD  $0x9e3779b1, R5
 	LSL   $0x10, R6, R9
@@ -23559,22 +23375,22 @@ search_loop_encodeBetterBlockAsm64K:
 	MOVHU (R3)(R9<<1), R5
 	ADD   R10<<1, R3, R15
 	MOVHU 65536(R15), R7
-	MOVH  R0, (R3)(R9<<1)
+	MOVH  R1, (R3)(R9<<1)
 	ADD   R10<<1, R3, R15
-	MOVH  R0, 65536(R15)
+	MOVH  R1, 65536(R15)
 	MOVD  (R2)(R5), R9
 	CMP   R6, R9
 	BEQ   candidate_match_encodeBetterBlockAsm64K
 	MOVD  (R2)(R7), R10
 	CMP   R6, R10
-	MOVWU R0, R11
+	MOVWU R1, R11
 	SUB   R20, R11, R11
 	MOVD  (R2)(R11), R11
 	MOVD  $0x000000ffffffff00, R12
 	EOR   R6, R11, R11
 	TST   R11, R12
 	BNE   no_repeat_found_encodeBetterBlockAsm64K
-	ADD   $1, R0, R3
+	ADD   $1, R1, R3
 	MOVWU R3, R3
 	MOVWU R3, R6
 	SUBS  R20, R6, R6
@@ -23601,12 +23417,12 @@ repeat_extend_back_loop_encodeBetterBlockAsm64K:
 repeat_extend_back_end_encodeBetterBlockAsm64K:
 	MOVWU R3, R5
 	SUB   R19, R5, R5
-	ADD   R5, R1, R5
+	ADD   R5, R0, R5
 	ADD   $3, R5, R5
 	CMP   R23, R5
 	BLO   repeat_dst_size_check_encodeBetterBlockAsm64K
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 repeat_dst_size_check_encodeBetterBlockAsm64K:
@@ -23628,18 +23444,18 @@ repeat_dst_size_check_encodeBetterBlockAsm64K:
 	CMPW  $0x00000100, R5
 	BLO   two_bytes_repeat_emit_encodeBetterBlockAsm64K
 	MOVD  $0xf0, R16
-	MOVB  R16, (R1)
-	MOVH  R5, 1(R1)
-	ADD   $0x03, R1, R1
+	MOVB  R16, (R0)
+	MOVH  R5, 1(R0)
+	ADD   $0x03, R0, R0
 	ADDW  $0x1d, R5, R5
 	JMP   memmove_long_repeat_emit_encodeBetterBlockAsm64K
 
 two_bytes_repeat_emit_encodeBetterBlockAsm64K:
 	MOVD $0xe8, R16
-	MOVB R16, (R1)
-	MOVB R5, 1(R1)
+	MOVB R16, (R0)
+	MOVB R5, 1(R0)
 	ADDW $0x1d, R5, R5
-	ADD  $0x02, R1, R1
+	ADD  $0x02, R0, R0
 	CMPW $0x40, R5
 	BLO  memmove_midrepeat_emit_encodeBetterBlockAsm64K
 	JMP  memmove_long_repeat_emit_encodeBetterBlockAsm64K
@@ -23647,9 +23463,9 @@ two_bytes_repeat_emit_encodeBetterBlockAsm64K:
 one_byte_repeat_emit_encodeBetterBlockAsm64K:
 	LSLW $0x03, R5, R16
 	BFI  $0, R16, $8, R5
-	MOVB R5, (R1)
-	ADD  $0x01, R1, R1
-	ADD  R6, R1, R5
+	MOVB R5, (R0)
+	ADD  $0x01, R0, R0
+	ADD  R6, R0, R5
 
 	// genMemMoveShort
 	// margin: 8, min move: 1
@@ -23663,7 +23479,7 @@ one_byte_repeat_emit_encodeBetterBlockAsm64K:
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm64K_memmove_move_8:
 	MOVD (R7), R8
-	MOVD R8, (R1)
+	MOVD R8, (R0)
 	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockAsm64K
 	PCALIGN $0x10
 
@@ -23671,58 +23487,58 @@ emit_lit_memmove_repeat_emit_encodeBetterBlockAsm64K_memmove_move_8through16:
 	MOVD (R7), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	MOVD R8, (R1)
-	ADD  R6, R1, R15
+	MOVD R8, (R0)
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockAsm64K
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm64K_memmove_move_17through32:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	ADD  R6, R7, R15
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockAsm64K
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm64K_memmove_move_33through64:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	MOVD 16(R7), R8
 	MOVD 24(R7), R9
-	MOVD R8, 16(R1)
-	MOVD R9, 24(R1)
+	MOVD R8, 16(R0)
+	MOVD R9, 24(R0)
 	ADD  R6, R7, R15
 	MOVD -32(R15), R8
 	ADD  R6, R7, R15
 	MOVD -24(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -32(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -24(R15)
 	ADD  R6, R7, R15
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 
 memmove_end_copy_repeat_emit_encodeBetterBlockAsm64K:
-	MOVD R5, R1
+	MOVD R5, R0
 	JMP  emit_literal_done_repeat_emit_encodeBetterBlockAsm64K
 
 memmove_midrepeat_emit_encodeBetterBlockAsm64K:
-	ADD R6, R1, R5
+	ADD R6, R0, R5
 
 	// genMemMoveShort
 	// margin: 8, min move: 30
@@ -23733,54 +23549,54 @@ memmove_midrepeat_emit_encodeBetterBlockAsm64K:
 emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm64K_memmove_move_17through32:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	ADD  R6, R7, R15
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 	JMP  memmove_mid_end_copy_repeat_emit_encodeBetterBlockAsm64K
 
 emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm64K_memmove_move_33through64:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	MOVD 16(R7), R8
 	MOVD 24(R7), R9
-	MOVD R8, 16(R1)
-	MOVD R9, 24(R1)
+	MOVD R8, 16(R0)
+	MOVD R9, 24(R0)
 	ADD  R6, R7, R15
 	MOVD -32(R15), R8
 	ADD  R6, R7, R15
 	MOVD -24(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -32(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -24(R15)
 	ADD  R6, R7, R15
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 
 memmove_mid_end_copy_repeat_emit_encodeBetterBlockAsm64K:
-	MOVD R5, R1
+	MOVD R5, R0
 	JMP  emit_literal_done_repeat_emit_encodeBetterBlockAsm64K
 
 memmove_long_repeat_emit_encodeBetterBlockAsm64K:
-	ADD R6, R1, R5
+	ADD R6, R0, R5
 
 	// genMemMoveLong
 	MOVD    R7, R10
-	MOVD    R1, R11
+	MOVD    R0, R11
 	MOVD    R6, R12
 	PCALIGN $0x10
 
@@ -23798,19 +23614,19 @@ emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm64Klarge_big_loop_back:
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
-	MOVD R5, R1
+	MOVD R5, R0
 
 emit_literal_done_repeat_emit_encodeBetterBlockAsm64K:
-	ADDW  $0x05, R0, R0
-	MOVWU R0, R5
+	ADDW  $0x05, R1, R1
+	MOVWU R1, R5
 	SUB   R20, R5, R5
 	MOVD  src_len+32(FP), R6
-	SUBW  R0, R6, R6
-	ADD   R0, R2, R7
+	SUBW  R1, R6, R6
+	ADD   R1, R2, R7
 	ADD   R5, R2, R5
 
 	// matchLen
@@ -23914,8 +23730,8 @@ matchlen_match1_repeat_extend_encodeBetterBlockAsm64K:
 	PCALIGN $0x10
 
 repeat_extend_forward_end_encodeBetterBlockAsm64K:
-	ADDW  R9, R0, R0
-	MOVWU R0, R5
+	ADDW  R9, R1, R1
+	MOVWU R1, R5
 	SUBW  R3, R5, R5
 
 	// emitRepeat
@@ -23928,23 +23744,23 @@ repeat_extend_forward_end_encodeBetterBlockAsm64K:
 	CMPW  $0x0001001e, R5
 	BLO   repeat_three_match_repeat_encodeBetterBlockAsm64K
 	MOVD  $0xfc, R16
-	MOVB  R16, (R1)
-	MOVW  R6, 1(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVW  R6, 1(R0)
+	ADD   $0x04, R0, R0
 	JMP   repeat_end_emit_encodeBetterBlockAsm64K
 
 repeat_three_match_repeat_encodeBetterBlockAsm64K:
 	MOVD $0xf4, R16
-	MOVB R16, (R1)
-	MOVH R6, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R6, 1(R0)
+	ADD  $0x03, R0, R0
 	JMP  repeat_end_emit_encodeBetterBlockAsm64K
 
 repeat_two_match_repeat_encodeBetterBlockAsm64K:
 	MOVD $0xec, R16
-	MOVB R16, (R1)
-	MOVB R6, 1(R1)
-	ADD  $0x02, R1, R1
+	MOVB R16, (R0)
+	MOVB R6, 1(R0)
+	ADD  $0x02, R0, R0
 	JMP  repeat_end_emit_encodeBetterBlockAsm64K
 
 repeat_one_match_repeat_encodeBetterBlockAsm64K:
@@ -23952,18 +23768,18 @@ repeat_one_match_repeat_encodeBetterBlockAsm64K:
 	ADD   R5<<3, R6, R6
 	SUB   $4, R6, R6
 	MOVWU R6, R6
-	MOVB  R6, (R1)
-	ADD   $0x01, R1, R1
+	MOVB  R6, (R0)
+	ADD   $0x01, R0, R0
 
 repeat_end_emit_encodeBetterBlockAsm64K:
-	MOVD R0, R19
-	CMP  R21, R0
+	MOVD R1, R19
+	CMP  R21, R1
 	BHS  emit_remainder_encodeBetterBlockAsm64K
 	MOVD tmp+48(FP), R5
 	MOVD $0x0000cf1bbcdcbf9b, R6
 	MOVD $0x9e3779b1, R7
 	ADD  $1, R3, R3
-	SUB  $2, R0, R8
+	SUB  $2, R1, R8
 
 repeat_index_loop_encodeBetterBlockAsm64K:
 	CMP  R8, R3
@@ -24004,7 +23820,7 @@ no_repeat_found_encodeBetterBlockAsm64K:
 	BEQ  candidate_match_encodeBetterBlockAsm64K
 	CMPW R6, R10
 	BEQ  candidateS_match_encodeBetterBlockAsm64K
-	MOVD R22, R0
+	MOVD R22, R1
 	JMP  search_loop_encodeBetterBlockAsm64K
 
 candidateS_match_encodeBetterBlockAsm64K:
@@ -24013,12 +23829,12 @@ candidateS_match_encodeBetterBlockAsm64K:
 	MUL     R8, R9, R9
 	LSR     $0x31, R9, R9
 	MOVHU   (R3)(R9<<1), R5
-	ADDW    $1, R0, R0
-	MOVH    R0, (R3)(R9<<1)
+	ADDW    $1, R1, R1
+	MOVH    R1, (R3)(R9<<1)
 	MOVWU   (R2)(R5), R16
 	CMPW    R6, R16
 	BEQ     candidate_match_encodeBetterBlockAsm64K
-	SUBW    $1, R0, R0
+	SUBW    $1, R1, R1
 	MOVWU   R7, R5
 	PCALIGN $0x10
 
@@ -24027,42 +23843,42 @@ candidate_match_encodeBetterBlockAsm64K:
 	BEQ  match_extend_back_end_encodeBetterBlockAsm64K
 
 match_extend_back_loop_encodeBetterBlockAsm64K:
-	CMPW  R19, R0
+	CMPW  R19, R1
 	BLS   match_extend_back_end_encodeBetterBlockAsm64K
 	ADD   R5, R2, R15
 	MOVBU -1(R15), R16
 	BFI   $0, R16, $8, R6
-	ADD   R0, R2, R15
+	ADD   R1, R2, R15
 	MOVBU -1(R15), R16
 	BFI   $0, R16, $8, R7
 	AND   $0xff, R7, R16
 	AND   $0xff, R6, R15
 	CMP   R16, R15
 	BNE   match_extend_back_end_encodeBetterBlockAsm64K
-	SUB   $1, R0, R0
-	MOVWU R0, R0
+	SUB   $1, R1, R1
+	MOVWU R1, R1
 	SUBSW $1, R5, R5
 	BEQ   match_extend_back_end_encodeBetterBlockAsm64K
 	JMP   match_extend_back_loop_encodeBetterBlockAsm64K
 
 match_extend_back_end_encodeBetterBlockAsm64K:
-	MOVWU R0, R3
+	MOVWU R1, R3
 	SUB   R19, R3, R3
-	ADD   R3, R1, R3
+	ADD   R3, R0, R3
 	ADD   $3, R3, R3
 	CMP   R23, R3
 	BLO   match_dst_size_check_encodeBetterBlockAsm64K
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 match_dst_size_check_encodeBetterBlockAsm64K:
-	MOVWU R0, R3
-	ADDW  $0x04, R0, R0
+	MOVWU R1, R3
+	ADDW  $0x04, R1, R1
 	ADDW  $0x04, R5, R5
 	MOVD  src_len+32(FP), R6
-	SUBW  R0, R6, R6
-	ADD   R0, R2, R7
+	SUBW  R1, R6, R6
+	ADD   R1, R2, R7
 	ADD   R5, R2, R8
 
 	// matchLen
@@ -24166,7 +23982,7 @@ matchlen_match1_match_nolit_encodeBetterBlockAsm64K:
 	PCALIGN $0x10
 
 match_nolit_end_encodeBetterBlockAsm64K:
-	MOVWU R0, R6
+	MOVWU R1, R6
 	SUBW  R5, R6, R6
 	MOVD  R6, R20
 
@@ -24180,9 +23996,9 @@ match_nolit_end_encodeBetterBlockAsm64K:
 	CMPW  $0x04, R5
 	BHI   match_emit_lits_encodeBetterBlockAsm64K
 	MOVWU (R2)(R7), R7
-	ADDW  R10, R0, R0
+	ADDW  R10, R1, R1
 	ADDW  $0x04, R10, R10
-	MOVD  R0, R19
+	MOVD  R1, R19
 
 	// emitCopy2WithLits
 	MOVD  $0, R8
@@ -24191,7 +24007,7 @@ match_nolit_end_encodeBetterBlockAsm64K:
 	MOVWU R9, R9
 	SUB   $4, R10, R10
 	MOVWU R10, R10
-	MOVH  R6, 1(R1)
+	MOVH  R6, 1(R0)
 	CMPW  $0x07, R10
 	CSELW GE, R9, R8, R8
 	MOVD  $0x00000007, R6
@@ -24202,10 +24018,10 @@ match_nolit_end_encodeBetterBlockAsm64K:
 	MOVD  $0x00000003, R9
 	ADD   R6<<3, R9, R6
 	MOVWU R6, R6
-	MOVB  R6, (R1)
-	ADD   $0x03, R1, R1
-	MOVW  R7, (R1)
-	ADD   R5, R1, R1
+	MOVB  R6, (R0)
+	ADD   $0x03, R0, R0
+	MOVW  R7, (R0)
+	ADD   R5, R0, R0
 	TSTW  R8, R8
 	BEQ   match_nolit_emitcopy_end_encodeBetterBlockAsm64K
 
@@ -24219,23 +24035,23 @@ match_nolit_end_encodeBetterBlockAsm64K:
 	CMPW  $0x0001001e, R8
 	BLO   repeat_three_match_emit_repeat_copy2_encodeBetterBlockAsm64K
 	MOVD  $0xfc, R16
-	MOVB  R16, (R1)
-	MOVW  R5, 1(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVW  R5, 1(R0)
+	ADD   $0x04, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm64K
 
 repeat_three_match_emit_repeat_copy2_encodeBetterBlockAsm64K:
 	MOVD $0xf4, R16
-	MOVB R16, (R1)
-	MOVH R5, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R5, 1(R0)
+	ADD  $0x03, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm64K
 
 repeat_two_match_emit_repeat_copy2_encodeBetterBlockAsm64K:
 	MOVD $0xec, R16
-	MOVB R16, (R1)
-	MOVB R5, 1(R1)
-	ADD  $0x02, R1, R1
+	MOVB R16, (R0)
+	MOVB R5, 1(R0)
+	ADD  $0x02, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm64K
 
 repeat_one_match_emit_repeat_copy2_encodeBetterBlockAsm64K:
@@ -24243,8 +24059,8 @@ repeat_one_match_emit_repeat_copy2_encodeBetterBlockAsm64K:
 	ADD   R8<<3, R5, R5
 	SUB   $4, R5, R5
 	MOVWU R5, R5
-	MOVB  R5, (R1)
-	ADD   $0x01, R1, R1
+	MOVB  R5, (R0)
+	ADD   $0x01, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm64K
 
 match_emit_lits_encodeBetterBlockAsm64K:
@@ -24259,18 +24075,18 @@ match_emit_lits_encodeBetterBlockAsm64K:
 	CMPW  $0x00000100, R8
 	BLO   two_bytes_match_emit_encodeBetterBlockAsm64K
 	MOVD  $0xf0, R16
-	MOVB  R16, (R1)
-	MOVH  R8, 1(R1)
-	ADD   $0x03, R1, R1
+	MOVB  R16, (R0)
+	MOVH  R8, 1(R0)
+	ADD   $0x03, R0, R0
 	ADDW  $0x1d, R8, R8
 	JMP   memmove_long_match_emit_encodeBetterBlockAsm64K
 
 two_bytes_match_emit_encodeBetterBlockAsm64K:
 	MOVD $0xe8, R16
-	MOVB R16, (R1)
-	MOVB R8, 1(R1)
+	MOVB R16, (R0)
+	MOVB R8, 1(R0)
 	ADDW $0x1d, R8, R8
-	ADD  $0x02, R1, R1
+	ADD  $0x02, R0, R0
 	CMPW $0x40, R8
 	BLO  memmove_midmatch_emit_encodeBetterBlockAsm64K
 	JMP  memmove_long_match_emit_encodeBetterBlockAsm64K
@@ -24278,9 +24094,9 @@ two_bytes_match_emit_encodeBetterBlockAsm64K:
 one_byte_match_emit_encodeBetterBlockAsm64K:
 	LSLW $0x03, R8, R16
 	BFI  $0, R16, $8, R8
-	MOVB R8, (R1)
-	ADD  $0x01, R1, R1
-	ADD  R5, R1, R8
+	MOVB R8, (R0)
+	ADD  $0x01, R0, R0
+	ADD  R5, R0, R8
 
 	// genMemMoveShort
 	// margin: 8, min move: 1
@@ -24294,7 +24110,7 @@ one_byte_match_emit_encodeBetterBlockAsm64K:
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm64K_memmove_move_8:
 	MOVD (R7), R9
-	MOVD R9, (R1)
+	MOVD R9, (R0)
 	JMP  memmove_end_copy_match_emit_encodeBetterBlockAsm64K
 	PCALIGN $0x10
 
@@ -24302,58 +24118,58 @@ emit_lit_memmove_match_emit_encodeBetterBlockAsm64K_memmove_move_8through16:
 	MOVD (R7), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	MOVD R9, (R1)
-	ADD  R5, R1, R15
+	MOVD R9, (R0)
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 	JMP  memmove_end_copy_match_emit_encodeBetterBlockAsm64K
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm64K_memmove_move_17through32:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	ADD  R5, R7, R15
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 	JMP  memmove_end_copy_match_emit_encodeBetterBlockAsm64K
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm64K_memmove_move_33through64:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	MOVD 16(R7), R9
 	MOVD 24(R7), R11
-	MOVD R9, 16(R1)
-	MOVD R11, 24(R1)
+	MOVD R9, 16(R0)
+	MOVD R11, 24(R0)
 	ADD  R5, R7, R15
 	MOVD -32(R15), R9
 	ADD  R5, R7, R15
 	MOVD -24(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -32(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -24(R15)
 	ADD  R5, R7, R15
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 
 memmove_end_copy_match_emit_encodeBetterBlockAsm64K:
-	MOVD R8, R1
+	MOVD R8, R0
 	JMP  match_emit_nolits_encodeBetterBlockAsm64K
 
 memmove_midmatch_emit_encodeBetterBlockAsm64K:
-	ADD R5, R1, R8
+	ADD R5, R0, R8
 
 	// genMemMoveShort
 	// margin: 8, min move: 30
@@ -24364,54 +24180,54 @@ memmove_midmatch_emit_encodeBetterBlockAsm64K:
 emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm64K_memmove_move_17through32:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	ADD  R5, R7, R15
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 	JMP  memmove_mid_end_copy_match_emit_encodeBetterBlockAsm64K
 
 emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm64K_memmove_move_33through64:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	MOVD 16(R7), R9
 	MOVD 24(R7), R11
-	MOVD R9, 16(R1)
-	MOVD R11, 24(R1)
+	MOVD R9, 16(R0)
+	MOVD R11, 24(R0)
 	ADD  R5, R7, R15
 	MOVD -32(R15), R9
 	ADD  R5, R7, R15
 	MOVD -24(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -32(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -24(R15)
 	ADD  R5, R7, R15
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 
 memmove_mid_end_copy_match_emit_encodeBetterBlockAsm64K:
-	MOVD R8, R1
+	MOVD R8, R0
 	JMP  match_emit_nolits_encodeBetterBlockAsm64K
 
 memmove_long_match_emit_encodeBetterBlockAsm64K:
-	ADD R5, R1, R8
+	ADD R5, R0, R8
 
 	// genMemMoveLong
 	MOVD    R7, R12
-	MOVD    R1, R13
+	MOVD    R0, R13
 	MOVD    R5, R14
 	PCALIGN $0x10
 
@@ -24429,16 +24245,16 @@ emit_lit_memmove_long_match_emit_encodeBetterBlockAsm64Klarge_big_loop_back:
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
-	MOVD R8, R1
+	MOVD R8, R0
 
 match_emit_nolits_encodeBetterBlockAsm64K:
-	ADDW R10, R0, R0
+	ADDW R10, R1, R1
 	ADDW $0x04, R10, R10
-	MOVD R0, R19
+	MOVD R1, R19
 
 	// emitCopy
 	CMPW  $0x00000400, R6
@@ -24451,8 +24267,8 @@ match_emit_nolits_encodeBetterBlockAsm64K:
 	ADD   R10<<2, R5, R5
 	SUB   $15, R5, R5
 	MOVWU R5, R5
-	MOVH  R5, (R1)
-	ADD   $0x02, R1, R1
+	MOVH  R5, (R0)
+	ADD   $0x02, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm64K
 
 emit_one_longer_match_nolit_encodeBetterBlockAsm64K:
@@ -24463,11 +24279,11 @@ emit_one_longer_match_nolit_encodeBetterBlockAsm64K:
 	LSLW  $0x06, R5, R5
 	ADD   $61, R5, R5
 	MOVWU R5, R5
-	MOVH  R5, (R1)
+	MOVH  R5, (R0)
 	SUB   $18, R10, R5
 	MOVWU R5, R5
-	MOVB  R5, 2(R1)
-	ADD   $0x03, R1, R1
+	MOVB  R5, 2(R0)
+	ADD   $0x03, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm64K
 
 emit_copy1_repeat_match_nolit_encodeBetterBlockAsm64K:
@@ -24476,8 +24292,8 @@ emit_copy1_repeat_match_nolit_encodeBetterBlockAsm64K:
 	LSLW  $0x06, R5, R5
 	ADD   $57, R5, R5
 	MOVWU R5, R5
-	MOVH  R5, (R1)
-	ADD   $0x02, R1, R1
+	MOVH  R5, (R0)
+	ADD   $0x02, R0, R0
 	SUBW  $0x12, R10, R10
 	SUB   $30, R10, R5
 	MOVWU R5, R5
@@ -24486,23 +24302,23 @@ emit_copy1_repeat_match_nolit_encodeBetterBlockAsm64K:
 	CMPW  $0x0001001e, R10
 	BLO   repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm64K
 	MOVD  $0xfc, R16
-	MOVB  R16, (R1)
-	MOVW  R5, 1(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVW  R5, 1(R0)
+	ADD   $0x04, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm64K
 
 repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm64K:
 	MOVD $0xf4, R16
-	MOVB R16, (R1)
-	MOVH R5, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R5, 1(R0)
+	ADD  $0x03, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm64K
 
 repeat_two_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm64K:
 	MOVD $0xec, R16
-	MOVB R16, (R1)
-	MOVB R5, 1(R1)
-	ADD  $0x02, R1, R1
+	MOVB R16, (R0)
+	MOVB R5, 1(R0)
+	ADD  $0x02, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm64K
 
 two_byte_match_nolit_encodeBetterBlockAsm64K:
@@ -24511,7 +24327,7 @@ two_byte_match_nolit_encodeBetterBlockAsm64K:
 	MOVWU R6, R6
 	SUB   $4, R10, R10
 	MOVWU R10, R10
-	MOVH  R6, 1(R1)
+	MOVH  R6, 1(R0)
 	CMPW  $0x3c, R10
 	BLS   emit_copy2_0_match_nolit_encodeBetterBlockAsm64K_emit2
 	SUB   $60, R10, R5
@@ -24521,39 +24337,39 @@ two_byte_match_nolit_encodeBetterBlockAsm64K:
 	CMPW  $0x0001003c, R10
 	BLO   emit_copy2_2_match_nolit_encodeBetterBlockAsm64K_emit2
 	MOVD  $0xfe, R16
-	MOVB  R16, (R1)
-	MOVW  R5, 3(R1)
-	ADD   $0x06, R1, R1
+	MOVB  R16, (R0)
+	MOVW  R5, 3(R0)
+	ADD   $0x06, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm64K
 
 emit_copy2_2_match_nolit_encodeBetterBlockAsm64K_emit2:
 	MOVD $0xfa, R16
-	MOVB R16, (R1)
-	MOVH R5, 3(R1)
-	ADD  $0x05, R1, R1
+	MOVB R16, (R0)
+	MOVH R5, 3(R0)
+	ADD  $0x05, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm64K
 
 emit_copy2_1_match_nolit_encodeBetterBlockAsm64K_emit2:
 	MOVD $0xf6, R16
-	MOVB R16, (R1)
-	MOVB R5, 3(R1)
-	ADD  $0x04, R1, R1
+	MOVB R16, (R0)
+	MOVB R5, 3(R0)
+	ADD  $0x04, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm64K
 
 emit_copy2_0_match_nolit_encodeBetterBlockAsm64K_emit2:
 	MOVD  $0x00000002, R5
 	ADD   R10<<2, R5, R5
 	MOVWU R5, R5
-	MOVB  R5, (R1)
-	ADD   $0x03, R1, R1
+	MOVB  R5, (R0)
+	ADD   $0x03, R0, R0
 
 match_nolit_emitcopy_end_encodeBetterBlockAsm64K:
-	CMP  R21, R0
+	CMP  R21, R1
 	BHS  emit_remainder_encodeBetterBlockAsm64K
-	CMP  R23, R1
+	CMP  R23, R0
 	BLO  match_nolit_dst_ok_encodeBetterBlockAsm64K
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeBetterBlockAsm64K:
@@ -24561,7 +24377,7 @@ match_nolit_dst_ok_encodeBetterBlockAsm64K:
 	MOVD $0x0000cf1bbcdcbf9b, R6
 	MOVD $0x9e3779b1, R7
 	ADD  $1, R3, R3
-	SUB  $2, R0, R8
+	SUB  $2, R1, R8
 	MOVD (R2)(R3), R9
 	ADD  R3, R2, R15
 	MOVD 1(R15), R10
@@ -24612,26 +24428,26 @@ index_loop_encodeBetterBlockAsm64K:
 	JMP  index_loop_encodeBetterBlockAsm64K
 
 emit_remainder_encodeBetterBlockAsm64K:
-	MOVD src_len+32(FP), R0
-	SUB  R19, R0, R0
-	ADD  R0, R1, R0
-	ADD  $3, R0, R0
-	CMP  R23, R0
+	MOVD src_len+32(FP), R1
+	SUB  R19, R1, R1
+	ADD  R1, R0, R1
+	ADD  $3, R1, R1
+	CMP  R23, R1
 	BLO  emit_remainder_ok_encodeBetterBlockAsm64K
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 emit_remainder_ok_encodeBetterBlockAsm64K:
-	MOVD src_len+32(FP), R0
+	MOVD src_len+32(FP), R1
 
 	// emitLiteralsDstP
 	MOVD  R19, R3
-	CMPW  R0, R3
+	CMPW  R1, R3
 	BEQ   emit_literal_done_emit_remainder_encodeBetterBlockAsm64K
-	MOVWU R0, R5
-	MOVD  R0, R19
-	ADD   R3, R2, R0
+	MOVWU R1, R5
+	MOVD  R1, R19
+	ADD   R3, R2, R1
 	SUBW  R3, R5, R5
 
 	// emitLiteral
@@ -24643,18 +24459,18 @@ emit_remainder_ok_encodeBetterBlockAsm64K:
 	CMPW  $0x00000100, R2
 	BLO   two_bytes_emit_remainder_encodeBetterBlockAsm64K
 	MOVD  $0xf0, R16
-	MOVB  R16, (R1)
-	MOVH  R2, 1(R1)
-	ADD   $0x03, R1, R1
+	MOVB  R16, (R0)
+	MOVH  R2, 1(R0)
+	ADD   $0x03, R0, R0
 	ADDW  $0x1d, R2, R2
 	JMP   memmove_long_emit_remainder_encodeBetterBlockAsm64K
 
 two_bytes_emit_remainder_encodeBetterBlockAsm64K:
 	MOVD $0xe8, R16
-	MOVB R16, (R1)
-	MOVB R2, 1(R1)
+	MOVB R16, (R0)
+	MOVB R2, 1(R0)
 	ADDW $0x1d, R2, R2
-	ADD  $0x02, R1, R1
+	ADD  $0x02, R0, R0
 	CMPW $0x40, R2
 	BLO  memmove_midemit_remainder_encodeBetterBlockAsm64K
 	JMP  memmove_long_emit_remainder_encodeBetterBlockAsm64K
@@ -24662,9 +24478,9 @@ two_bytes_emit_remainder_encodeBetterBlockAsm64K:
 one_byte_emit_remainder_encodeBetterBlockAsm64K:
 	LSLW  $0x03, R2, R16
 	BFI   $0, R16, $8, R2
-	MOVB  R2, (R1)
-	ADD   $0x01, R1, R1
-	ADD   R5, R1, R2
+	MOVB  R2, (R0)
+	ADD   $0x01, R0, R0
+	ADD   R5, R0, R2
 	MOVWU R5, R3
 
 	// genMemMoveShort
@@ -24681,91 +24497,91 @@ one_byte_emit_remainder_encodeBetterBlockAsm64K:
 	JMP emit_lit_memmove_emit_remainder_encodeBetterBlockAsm64K_memmove_move_33through64
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm64K_memmove_move_1or2:
-	MOVBU (R0), R16
+	MOVBU (R1), R16
 	BFI   $0, R16, $8, R5
-	ADD   R3, R0, R15
+	ADD   R3, R1, R15
 	MOVBU -1(R15), R16
 	BFI   $0, R16, $8, R6
-	MOVB  R5, (R1)
-	ADD   R3, R1, R15
+	MOVB  R5, (R0)
+	ADD   R3, R0, R15
 	MOVB  R6, -1(R15)
 	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockAsm64K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm64K_memmove_move_3:
-	MOVHU (R0), R16
+	MOVHU (R1), R16
 	BFI   $0, R16, $16, R5
-	MOVBU 2(R0), R16
+	MOVBU 2(R1), R16
 	BFI   $0, R16, $8, R6
-	MOVH  R5, (R1)
-	MOVB  R6, 2(R1)
+	MOVH  R5, (R0)
+	MOVB  R6, 2(R0)
 	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockAsm64K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm64K_memmove_move_4through8:
-	MOVWU (R0), R5
-	ADD   R3, R0, R15
-	MOVWU -4(R15), R6
-	MOVW  R5, (R1)
+	MOVWU (R1), R5
 	ADD   R3, R1, R15
+	MOVWU -4(R15), R6
+	MOVW  R5, (R0)
+	ADD   R3, R0, R15
 	MOVW  R6, -4(R15)
 	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockAsm64K
 	PCALIGN $0x10
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm64K_memmove_move_8through16:
-	MOVD (R0), R5
-	ADD  R3, R0, R15
-	MOVD -8(R15), R6
-	MOVD R5, (R1)
+	MOVD (R1), R5
 	ADD  R3, R1, R15
+	MOVD -8(R15), R6
+	MOVD R5, (R0)
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm64K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm64K_memmove_move_17through32:
-	MOVD (R0), R5
-	MOVD 8(R0), R6
-	MOVD R5, (R1)
-	MOVD R6, 8(R1)
-	ADD  R3, R0, R15
+	MOVD (R1), R5
+	MOVD 8(R1), R6
+	MOVD R5, (R0)
+	MOVD R6, 8(R0)
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm64K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm64K_memmove_move_33through64:
-	MOVD (R0), R5
-	MOVD 8(R0), R6
-	MOVD R5, (R1)
-	MOVD R6, 8(R1)
-	MOVD 16(R0), R5
-	MOVD 24(R0), R6
-	MOVD R5, 16(R1)
-	MOVD R6, 24(R1)
-	ADD  R3, R0, R15
+	MOVD (R1), R5
+	MOVD 8(R1), R6
+	MOVD R5, (R0)
+	MOVD R6, 8(R0)
+	MOVD 16(R1), R5
+	MOVD 24(R1), R6
+	MOVD R5, 16(R0)
+	MOVD R6, 24(R0)
+	ADD  R3, R1, R15
 	MOVD -32(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -24(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -32(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -24(R15)
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 
 memmove_end_copy_emit_remainder_encodeBetterBlockAsm64K:
-	MOVD R2, R1
+	MOVD R2, R0
 	JMP  emit_literal_done_emit_remainder_encodeBetterBlockAsm64K
 
 memmove_midemit_remainder_encodeBetterBlockAsm64K:
-	ADD   R5, R1, R2
+	ADD   R5, R0, R2
 	MOVWU R5, R3
 
 	// genMemMoveShort
@@ -24775,57 +24591,57 @@ memmove_midemit_remainder_encodeBetterBlockAsm64K:
 	JMP emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm64K_memmove_move_33through64
 
 emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm64K_memmove_move_17through32:
-	MOVD (R0), R5
-	MOVD 8(R0), R6
-	MOVD R5, (R1)
-	MOVD R6, 8(R1)
-	ADD  R3, R0, R15
+	MOVD (R1), R5
+	MOVD 8(R1), R6
+	MOVD R5, (R0)
+	MOVD R6, 8(R0)
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 	JMP  memmove_mid_end_copy_emit_remainder_encodeBetterBlockAsm64K
 
 emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm64K_memmove_move_33through64:
-	MOVD (R0), R5
-	MOVD 8(R0), R6
-	MOVD R5, (R1)
-	MOVD R6, 8(R1)
-	MOVD 16(R0), R5
-	MOVD 24(R0), R6
-	MOVD R5, 16(R1)
-	MOVD R6, 24(R1)
-	ADD  R3, R0, R15
+	MOVD (R1), R5
+	MOVD 8(R1), R6
+	MOVD R5, (R0)
+	MOVD R6, 8(R0)
+	MOVD 16(R1), R5
+	MOVD 24(R1), R6
+	MOVD R5, 16(R0)
+	MOVD R6, 24(R0)
+	ADD  R3, R1, R15
 	MOVD -32(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -24(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -32(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -24(R15)
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 
 memmove_mid_end_copy_emit_remainder_encodeBetterBlockAsm64K:
-	MOVD R2, R1
+	MOVD R2, R0
 	JMP  emit_literal_done_emit_remainder_encodeBetterBlockAsm64K
 
 memmove_long_emit_remainder_encodeBetterBlockAsm64K:
-	ADD   R5, R1, R2
+	ADD   R5, R0, R2
 	MOVWU R5, R3
 
 	// genMemMoveLong
-	MOVD    R0, R7
-	MOVD    R1, R8
+	MOVD    R1, R7
+	MOVD    R0, R8
 	MOVD    R3, R9
 	PCALIGN $0x10
 
@@ -24839,65 +24655,54 @@ emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm64Klarge_big_loop_back:
 	SUB  $0x10, R9, R9
 	CMP  $0x10, R9
 	BHS  emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm64Klarge_big_loop_back
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
-	MOVD R2, R1
+	MOVD R2, R0
 
 emit_literal_done_emit_remainder_encodeBetterBlockAsm64K:
-	MOVD dst_base+0(FP), R0
-	SUB  R0, R1, R1
-	MOVD R1, ret+56(FP)
+	MOVD dst_base+0(FP), R1
+	SUB  R1, R0, R0
+	MOVD R0, ret+72(FP)
 	RET
 
-// func encodeBetterBlockAsm16K(dst []byte, src []byte, tmp *[36864]byte) int
-// Requires: BMI, CMOV, SSE2
-TEXT ·encodeBetterBlockAsm16K(SB), $40-64
-	MOVD tmp+48(FP), R0
-	MOVD dst_base+0(FP), R1
-	MOVD $0x00000120, R2
-	VEOR V0.B16, V0.B16, V0.B16
-
-zero_loop_encodeBetterBlockAsm16K:
-	FMOVQ   F0, (R0)
-	FMOVQ   F0, 16(R0)
-	FMOVQ   F0, 32(R0)
-	FMOVQ   F0, 48(R0)
-	FMOVQ   F0, 64(R0)
-	FMOVQ   F0, 80(R0)
-	FMOVQ   F0, 96(R0)
-	FMOVQ   F0, 112(R0)
-	ADD     $0x80, R0, R0
-	SUBS    $1, R2, R2
-	BNE     zero_loop_encodeBetterBlockAsm16K
-	MOVD    $0x00000000, R19
-	MOVD    src_len+32(FP), R0
-	SUB     $11, R0, R23
-	SUB     $8, R0, R21
-	LSR     $0x05, R0, R0
-	SUBW    R0, R23, R23
-	ADD     R23, R1, R23
-	MOVD    $0x00000001, R0
-	MOVD    R0, R20
+// func encodeBetterBlockAsm16K(dst []byte, src []byte, tmp *[36864]byte, s0 int, r0 int) int
+// Requires: BMI, CMOV
+TEXT ·encodeBetterBlockAsm16K(SB), $40-80
+	MOVD    tmp+48(FP), R0
+	MOVD    dst_base+0(FP), R0
+	MOVD    s0+56(FP), R19
+	MOVD    src_len+32(FP), R2
+	SUB     $8, R2, R21
+	SUB     R19, R2, R2
+	SUB     $11, R2, R23
+	LSR     $0x05, R2, R2
+	SUBW    R2, R23, R23
+	ADD     R23, R0, R23
+	MOVD    r0+64(FP), R20
+	MOVD    s0+56(FP), R1
+	MOVD    $0x00000001, R2
+	TSTW    R1, R1
+	CSELW   EQ, R2, R1, R1
 	MOVD    src_base+24(FP), R2
 	PCALIGN $0x10
 
 search_loop_encodeBetterBlockAsm16K:
 	MOVD  tmp+48(FP), R3
-	MOVWU R0, R22
+	MOVWU R1, R22
 	SUB   R19, R22, R22
 	LSRW  $0x06, R22, R22
-	ADD   R22, R0, R22
+	ADD   R22, R1, R22
 	ADD   $1, R22, R22
 	MOVWU R22, R22
 	CMP   R21, R22
 	BHS   emit_remainder_encodeBetterBlockAsm16K
-	MOVD  (R2)(R0), R6
+	MOVD  (R2)(R1), R6
 	MOVD  $0x0000cf1bbcdcbf9b, R8
 	MOVD  $0x9e3779b1, R5
 	LSL   $0x10, R6, R9
@@ -24909,22 +24714,22 @@ search_loop_encodeBetterBlockAsm16K:
 	MOVHU (R3)(R9<<1), R5
 	ADD   R10<<1, R3, R15
 	MOVHU 32768(R15), R7
-	MOVH  R0, (R3)(R9<<1)
+	MOVH  R1, (R3)(R9<<1)
 	ADD   R10<<1, R3, R15
-	MOVH  R0, 32768(R15)
+	MOVH  R1, 32768(R15)
 	MOVD  (R2)(R5), R9
 	CMP   R6, R9
 	BEQ   candidate_match_encodeBetterBlockAsm16K
 	MOVD  (R2)(R7), R10
 	CMP   R6, R10
-	MOVWU R0, R11
+	MOVWU R1, R11
 	SUB   R20, R11, R11
 	MOVD  (R2)(R11), R11
 	MOVD  $0x000000ffffffff00, R12
 	EOR   R6, R11, R11
 	TST   R11, R12
 	BNE   no_repeat_found_encodeBetterBlockAsm16K
-	ADD   $1, R0, R3
+	ADD   $1, R1, R3
 	MOVWU R3, R3
 	MOVWU R3, R6
 	SUBS  R20, R6, R6
@@ -24951,12 +24756,12 @@ repeat_extend_back_loop_encodeBetterBlockAsm16K:
 repeat_extend_back_end_encodeBetterBlockAsm16K:
 	MOVWU R3, R5
 	SUB   R19, R5, R5
-	ADD   R5, R1, R5
+	ADD   R5, R0, R5
 	ADD   $3, R5, R5
 	CMP   R23, R5
 	BLO   repeat_dst_size_check_encodeBetterBlockAsm16K
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 repeat_dst_size_check_encodeBetterBlockAsm16K:
@@ -24978,18 +24783,18 @@ repeat_dst_size_check_encodeBetterBlockAsm16K:
 	CMPW  $0x00000100, R5
 	BLO   two_bytes_repeat_emit_encodeBetterBlockAsm16K
 	MOVD  $0xf0, R16
-	MOVB  R16, (R1)
-	MOVH  R5, 1(R1)
-	ADD   $0x03, R1, R1
+	MOVB  R16, (R0)
+	MOVH  R5, 1(R0)
+	ADD   $0x03, R0, R0
 	ADDW  $0x1d, R5, R5
 	JMP   memmove_long_repeat_emit_encodeBetterBlockAsm16K
 
 two_bytes_repeat_emit_encodeBetterBlockAsm16K:
 	MOVD $0xe8, R16
-	MOVB R16, (R1)
-	MOVB R5, 1(R1)
+	MOVB R16, (R0)
+	MOVB R5, 1(R0)
 	ADDW $0x1d, R5, R5
-	ADD  $0x02, R1, R1
+	ADD  $0x02, R0, R0
 	CMPW $0x40, R5
 	BLO  memmove_midrepeat_emit_encodeBetterBlockAsm16K
 	JMP  memmove_long_repeat_emit_encodeBetterBlockAsm16K
@@ -24997,9 +24802,9 @@ two_bytes_repeat_emit_encodeBetterBlockAsm16K:
 one_byte_repeat_emit_encodeBetterBlockAsm16K:
 	LSLW $0x03, R5, R16
 	BFI  $0, R16, $8, R5
-	MOVB R5, (R1)
-	ADD  $0x01, R1, R1
-	ADD  R6, R1, R5
+	MOVB R5, (R0)
+	ADD  $0x01, R0, R0
+	ADD  R6, R0, R5
 
 	// genMemMoveShort
 	// margin: 8, min move: 1
@@ -25013,7 +24818,7 @@ one_byte_repeat_emit_encodeBetterBlockAsm16K:
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm16K_memmove_move_8:
 	MOVD (R7), R8
-	MOVD R8, (R1)
+	MOVD R8, (R0)
 	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockAsm16K
 	PCALIGN $0x10
 
@@ -25021,58 +24826,58 @@ emit_lit_memmove_repeat_emit_encodeBetterBlockAsm16K_memmove_move_8through16:
 	MOVD (R7), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	MOVD R8, (R1)
-	ADD  R6, R1, R15
+	MOVD R8, (R0)
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockAsm16K
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm16K_memmove_move_17through32:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	ADD  R6, R7, R15
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockAsm16K
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm16K_memmove_move_33through64:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	MOVD 16(R7), R8
 	MOVD 24(R7), R9
-	MOVD R8, 16(R1)
-	MOVD R9, 24(R1)
+	MOVD R8, 16(R0)
+	MOVD R9, 24(R0)
 	ADD  R6, R7, R15
 	MOVD -32(R15), R8
 	ADD  R6, R7, R15
 	MOVD -24(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -32(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -24(R15)
 	ADD  R6, R7, R15
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 
 memmove_end_copy_repeat_emit_encodeBetterBlockAsm16K:
-	MOVD R5, R1
+	MOVD R5, R0
 	JMP  emit_literal_done_repeat_emit_encodeBetterBlockAsm16K
 
 memmove_midrepeat_emit_encodeBetterBlockAsm16K:
-	ADD R6, R1, R5
+	ADD R6, R0, R5
 
 	// genMemMoveShort
 	// margin: 8, min move: 30
@@ -25083,54 +24888,54 @@ memmove_midrepeat_emit_encodeBetterBlockAsm16K:
 emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm16K_memmove_move_17through32:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	ADD  R6, R7, R15
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 	JMP  memmove_mid_end_copy_repeat_emit_encodeBetterBlockAsm16K
 
 emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm16K_memmove_move_33through64:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	MOVD 16(R7), R8
 	MOVD 24(R7), R9
-	MOVD R8, 16(R1)
-	MOVD R9, 24(R1)
+	MOVD R8, 16(R0)
+	MOVD R9, 24(R0)
 	ADD  R6, R7, R15
 	MOVD -32(R15), R8
 	ADD  R6, R7, R15
 	MOVD -24(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -32(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -24(R15)
 	ADD  R6, R7, R15
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 
 memmove_mid_end_copy_repeat_emit_encodeBetterBlockAsm16K:
-	MOVD R5, R1
+	MOVD R5, R0
 	JMP  emit_literal_done_repeat_emit_encodeBetterBlockAsm16K
 
 memmove_long_repeat_emit_encodeBetterBlockAsm16K:
-	ADD R6, R1, R5
+	ADD R6, R0, R5
 
 	// genMemMoveLong
 	MOVD    R7, R10
-	MOVD    R1, R11
+	MOVD    R0, R11
 	MOVD    R6, R12
 	PCALIGN $0x10
 
@@ -25148,19 +24953,19 @@ emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm16Klarge_big_loop_back:
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
-	MOVD R5, R1
+	MOVD R5, R0
 
 emit_literal_done_repeat_emit_encodeBetterBlockAsm16K:
-	ADDW  $0x05, R0, R0
-	MOVWU R0, R5
+	ADDW  $0x05, R1, R1
+	MOVWU R1, R5
 	SUB   R20, R5, R5
 	MOVD  src_len+32(FP), R6
-	SUBW  R0, R6, R6
-	ADD   R0, R2, R7
+	SUBW  R1, R6, R6
+	ADD   R1, R2, R7
 	ADD   R5, R2, R5
 
 	// matchLen
@@ -25264,8 +25069,8 @@ matchlen_match1_repeat_extend_encodeBetterBlockAsm16K:
 	PCALIGN $0x10
 
 repeat_extend_forward_end_encodeBetterBlockAsm16K:
-	ADDW  R9, R0, R0
-	MOVWU R0, R5
+	ADDW  R9, R1, R1
+	MOVWU R1, R5
 	SUBW  R3, R5, R5
 
 	// emitRepeat
@@ -25278,23 +25083,23 @@ repeat_extend_forward_end_encodeBetterBlockAsm16K:
 	CMPW  $0x0001001e, R5
 	BLO   repeat_three_match_repeat_encodeBetterBlockAsm16K
 	MOVD  $0xfc, R16
-	MOVB  R16, (R1)
-	MOVW  R6, 1(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVW  R6, 1(R0)
+	ADD   $0x04, R0, R0
 	JMP   repeat_end_emit_encodeBetterBlockAsm16K
 
 repeat_three_match_repeat_encodeBetterBlockAsm16K:
 	MOVD $0xf4, R16
-	MOVB R16, (R1)
-	MOVH R6, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R6, 1(R0)
+	ADD  $0x03, R0, R0
 	JMP  repeat_end_emit_encodeBetterBlockAsm16K
 
 repeat_two_match_repeat_encodeBetterBlockAsm16K:
 	MOVD $0xec, R16
-	MOVB R16, (R1)
-	MOVB R6, 1(R1)
-	ADD  $0x02, R1, R1
+	MOVB R16, (R0)
+	MOVB R6, 1(R0)
+	ADD  $0x02, R0, R0
 	JMP  repeat_end_emit_encodeBetterBlockAsm16K
 
 repeat_one_match_repeat_encodeBetterBlockAsm16K:
@@ -25302,18 +25107,18 @@ repeat_one_match_repeat_encodeBetterBlockAsm16K:
 	ADD   R5<<3, R6, R6
 	SUB   $4, R6, R6
 	MOVWU R6, R6
-	MOVB  R6, (R1)
-	ADD   $0x01, R1, R1
+	MOVB  R6, (R0)
+	ADD   $0x01, R0, R0
 
 repeat_end_emit_encodeBetterBlockAsm16K:
-	MOVD R0, R19
-	CMP  R21, R0
+	MOVD R1, R19
+	CMP  R21, R1
 	BHS  emit_remainder_encodeBetterBlockAsm16K
 	MOVD tmp+48(FP), R5
 	MOVD $0x0000cf1bbcdcbf9b, R6
 	MOVD $0x9e3779b1, R7
 	ADD  $1, R3, R3
-	SUB  $2, R0, R8
+	SUB  $2, R1, R8
 
 repeat_index_loop_encodeBetterBlockAsm16K:
 	CMP  R8, R3
@@ -25354,7 +25159,7 @@ no_repeat_found_encodeBetterBlockAsm16K:
 	BEQ  candidate_match_encodeBetterBlockAsm16K
 	CMPW R6, R10
 	BEQ  candidateS_match_encodeBetterBlockAsm16K
-	MOVD R22, R0
+	MOVD R22, R1
 	JMP  search_loop_encodeBetterBlockAsm16K
 
 candidateS_match_encodeBetterBlockAsm16K:
@@ -25363,12 +25168,12 @@ candidateS_match_encodeBetterBlockAsm16K:
 	MUL     R8, R9, R9
 	LSR     $0x32, R9, R9
 	MOVHU   (R3)(R9<<1), R5
-	ADDW    $1, R0, R0
-	MOVH    R0, (R3)(R9<<1)
+	ADDW    $1, R1, R1
+	MOVH    R1, (R3)(R9<<1)
 	MOVWU   (R2)(R5), R16
 	CMPW    R6, R16
 	BEQ     candidate_match_encodeBetterBlockAsm16K
-	SUBW    $1, R0, R0
+	SUBW    $1, R1, R1
 	MOVWU   R7, R5
 	PCALIGN $0x10
 
@@ -25377,42 +25182,42 @@ candidate_match_encodeBetterBlockAsm16K:
 	BEQ  match_extend_back_end_encodeBetterBlockAsm16K
 
 match_extend_back_loop_encodeBetterBlockAsm16K:
-	CMPW  R19, R0
+	CMPW  R19, R1
 	BLS   match_extend_back_end_encodeBetterBlockAsm16K
 	ADD   R5, R2, R15
 	MOVBU -1(R15), R16
 	BFI   $0, R16, $8, R6
-	ADD   R0, R2, R15
+	ADD   R1, R2, R15
 	MOVBU -1(R15), R16
 	BFI   $0, R16, $8, R7
 	AND   $0xff, R7, R16
 	AND   $0xff, R6, R15
 	CMP   R16, R15
 	BNE   match_extend_back_end_encodeBetterBlockAsm16K
-	SUB   $1, R0, R0
-	MOVWU R0, R0
+	SUB   $1, R1, R1
+	MOVWU R1, R1
 	SUBSW $1, R5, R5
 	BEQ   match_extend_back_end_encodeBetterBlockAsm16K
 	JMP   match_extend_back_loop_encodeBetterBlockAsm16K
 
 match_extend_back_end_encodeBetterBlockAsm16K:
-	MOVWU R0, R3
+	MOVWU R1, R3
 	SUB   R19, R3, R3
-	ADD   R3, R1, R3
+	ADD   R3, R0, R3
 	ADD   $3, R3, R3
 	CMP   R23, R3
 	BLO   match_dst_size_check_encodeBetterBlockAsm16K
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 match_dst_size_check_encodeBetterBlockAsm16K:
-	MOVWU R0, R3
-	ADDW  $0x04, R0, R0
+	MOVWU R1, R3
+	ADDW  $0x04, R1, R1
 	ADDW  $0x04, R5, R5
 	MOVD  src_len+32(FP), R6
-	SUBW  R0, R6, R6
-	ADD   R0, R2, R7
+	SUBW  R1, R6, R6
+	ADD   R1, R2, R7
 	ADD   R5, R2, R8
 
 	// matchLen
@@ -25516,7 +25321,7 @@ matchlen_match1_match_nolit_encodeBetterBlockAsm16K:
 	PCALIGN $0x10
 
 match_nolit_end_encodeBetterBlockAsm16K:
-	MOVWU R0, R6
+	MOVWU R1, R6
 	SUBW  R5, R6, R6
 	MOVD  R6, R20
 
@@ -25530,9 +25335,9 @@ match_nolit_end_encodeBetterBlockAsm16K:
 	CMPW  $0x04, R5
 	BHI   match_emit_lits_encodeBetterBlockAsm16K
 	MOVWU (R2)(R7), R7
-	ADDW  R10, R0, R0
+	ADDW  R10, R1, R1
 	ADDW  $0x04, R10, R10
-	MOVD  R0, R19
+	MOVD  R1, R19
 
 	// emitCopy2WithLits
 	MOVD  $0, R8
@@ -25541,7 +25346,7 @@ match_nolit_end_encodeBetterBlockAsm16K:
 	MOVWU R9, R9
 	SUB   $4, R10, R10
 	MOVWU R10, R10
-	MOVH  R6, 1(R1)
+	MOVH  R6, 1(R0)
 	CMPW  $0x07, R10
 	CSELW GE, R9, R8, R8
 	MOVD  $0x00000007, R6
@@ -25552,10 +25357,10 @@ match_nolit_end_encodeBetterBlockAsm16K:
 	MOVD  $0x00000003, R9
 	ADD   R6<<3, R9, R6
 	MOVWU R6, R6
-	MOVB  R6, (R1)
-	ADD   $0x03, R1, R1
-	MOVW  R7, (R1)
-	ADD   R5, R1, R1
+	MOVB  R6, (R0)
+	ADD   $0x03, R0, R0
+	MOVW  R7, (R0)
+	ADD   R5, R0, R0
 	TSTW  R8, R8
 	BEQ   match_nolit_emitcopy_end_encodeBetterBlockAsm16K
 
@@ -25569,23 +25374,23 @@ match_nolit_end_encodeBetterBlockAsm16K:
 	CMPW  $0x0001001e, R8
 	BLO   repeat_three_match_emit_repeat_copy2_encodeBetterBlockAsm16K
 	MOVD  $0xfc, R16
-	MOVB  R16, (R1)
-	MOVW  R5, 1(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVW  R5, 1(R0)
+	ADD   $0x04, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm16K
 
 repeat_three_match_emit_repeat_copy2_encodeBetterBlockAsm16K:
 	MOVD $0xf4, R16
-	MOVB R16, (R1)
-	MOVH R5, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R5, 1(R0)
+	ADD  $0x03, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm16K
 
 repeat_two_match_emit_repeat_copy2_encodeBetterBlockAsm16K:
 	MOVD $0xec, R16
-	MOVB R16, (R1)
-	MOVB R5, 1(R1)
-	ADD  $0x02, R1, R1
+	MOVB R16, (R0)
+	MOVB R5, 1(R0)
+	ADD  $0x02, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm16K
 
 repeat_one_match_emit_repeat_copy2_encodeBetterBlockAsm16K:
@@ -25593,8 +25398,8 @@ repeat_one_match_emit_repeat_copy2_encodeBetterBlockAsm16K:
 	ADD   R8<<3, R5, R5
 	SUB   $4, R5, R5
 	MOVWU R5, R5
-	MOVB  R5, (R1)
-	ADD   $0x01, R1, R1
+	MOVB  R5, (R0)
+	ADD   $0x01, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm16K
 
 match_emit_lits_encodeBetterBlockAsm16K:
@@ -25609,18 +25414,18 @@ match_emit_lits_encodeBetterBlockAsm16K:
 	CMPW  $0x00000100, R8
 	BLO   two_bytes_match_emit_encodeBetterBlockAsm16K
 	MOVD  $0xf0, R16
-	MOVB  R16, (R1)
-	MOVH  R8, 1(R1)
-	ADD   $0x03, R1, R1
+	MOVB  R16, (R0)
+	MOVH  R8, 1(R0)
+	ADD   $0x03, R0, R0
 	ADDW  $0x1d, R8, R8
 	JMP   memmove_long_match_emit_encodeBetterBlockAsm16K
 
 two_bytes_match_emit_encodeBetterBlockAsm16K:
 	MOVD $0xe8, R16
-	MOVB R16, (R1)
-	MOVB R8, 1(R1)
+	MOVB R16, (R0)
+	MOVB R8, 1(R0)
 	ADDW $0x1d, R8, R8
-	ADD  $0x02, R1, R1
+	ADD  $0x02, R0, R0
 	CMPW $0x40, R8
 	BLO  memmove_midmatch_emit_encodeBetterBlockAsm16K
 	JMP  memmove_long_match_emit_encodeBetterBlockAsm16K
@@ -25628,9 +25433,9 @@ two_bytes_match_emit_encodeBetterBlockAsm16K:
 one_byte_match_emit_encodeBetterBlockAsm16K:
 	LSLW $0x03, R8, R16
 	BFI  $0, R16, $8, R8
-	MOVB R8, (R1)
-	ADD  $0x01, R1, R1
-	ADD  R5, R1, R8
+	MOVB R8, (R0)
+	ADD  $0x01, R0, R0
+	ADD  R5, R0, R8
 
 	// genMemMoveShort
 	// margin: 8, min move: 1
@@ -25644,7 +25449,7 @@ one_byte_match_emit_encodeBetterBlockAsm16K:
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm16K_memmove_move_8:
 	MOVD (R7), R9
-	MOVD R9, (R1)
+	MOVD R9, (R0)
 	JMP  memmove_end_copy_match_emit_encodeBetterBlockAsm16K
 	PCALIGN $0x10
 
@@ -25652,58 +25457,58 @@ emit_lit_memmove_match_emit_encodeBetterBlockAsm16K_memmove_move_8through16:
 	MOVD (R7), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	MOVD R9, (R1)
-	ADD  R5, R1, R15
+	MOVD R9, (R0)
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 	JMP  memmove_end_copy_match_emit_encodeBetterBlockAsm16K
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm16K_memmove_move_17through32:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	ADD  R5, R7, R15
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 	JMP  memmove_end_copy_match_emit_encodeBetterBlockAsm16K
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm16K_memmove_move_33through64:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	MOVD 16(R7), R9
 	MOVD 24(R7), R11
-	MOVD R9, 16(R1)
-	MOVD R11, 24(R1)
+	MOVD R9, 16(R0)
+	MOVD R11, 24(R0)
 	ADD  R5, R7, R15
 	MOVD -32(R15), R9
 	ADD  R5, R7, R15
 	MOVD -24(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -32(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -24(R15)
 	ADD  R5, R7, R15
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 
 memmove_end_copy_match_emit_encodeBetterBlockAsm16K:
-	MOVD R8, R1
+	MOVD R8, R0
 	JMP  match_emit_nolits_encodeBetterBlockAsm16K
 
 memmove_midmatch_emit_encodeBetterBlockAsm16K:
-	ADD R5, R1, R8
+	ADD R5, R0, R8
 
 	// genMemMoveShort
 	// margin: 8, min move: 30
@@ -25714,54 +25519,54 @@ memmove_midmatch_emit_encodeBetterBlockAsm16K:
 emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm16K_memmove_move_17through32:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	ADD  R5, R7, R15
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 	JMP  memmove_mid_end_copy_match_emit_encodeBetterBlockAsm16K
 
 emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm16K_memmove_move_33through64:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	MOVD 16(R7), R9
 	MOVD 24(R7), R11
-	MOVD R9, 16(R1)
-	MOVD R11, 24(R1)
+	MOVD R9, 16(R0)
+	MOVD R11, 24(R0)
 	ADD  R5, R7, R15
 	MOVD -32(R15), R9
 	ADD  R5, R7, R15
 	MOVD -24(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -32(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -24(R15)
 	ADD  R5, R7, R15
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 
 memmove_mid_end_copy_match_emit_encodeBetterBlockAsm16K:
-	MOVD R8, R1
+	MOVD R8, R0
 	JMP  match_emit_nolits_encodeBetterBlockAsm16K
 
 memmove_long_match_emit_encodeBetterBlockAsm16K:
-	ADD R5, R1, R8
+	ADD R5, R0, R8
 
 	// genMemMoveLong
 	MOVD    R7, R12
-	MOVD    R1, R13
+	MOVD    R0, R13
 	MOVD    R5, R14
 	PCALIGN $0x10
 
@@ -25779,16 +25584,16 @@ emit_lit_memmove_long_match_emit_encodeBetterBlockAsm16Klarge_big_loop_back:
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
-	MOVD R8, R1
+	MOVD R8, R0
 
 match_emit_nolits_encodeBetterBlockAsm16K:
-	ADDW R10, R0, R0
+	ADDW R10, R1, R1
 	ADDW $0x04, R10, R10
-	MOVD R0, R19
+	MOVD R1, R19
 
 	// emitCopy
 	CMPW  $0x00000400, R6
@@ -25801,8 +25606,8 @@ match_emit_nolits_encodeBetterBlockAsm16K:
 	ADD   R10<<2, R5, R5
 	SUB   $15, R5, R5
 	MOVWU R5, R5
-	MOVH  R5, (R1)
-	ADD   $0x02, R1, R1
+	MOVH  R5, (R0)
+	ADD   $0x02, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm16K
 
 emit_one_longer_match_nolit_encodeBetterBlockAsm16K:
@@ -25813,11 +25618,11 @@ emit_one_longer_match_nolit_encodeBetterBlockAsm16K:
 	LSLW  $0x06, R5, R5
 	ADD   $61, R5, R5
 	MOVWU R5, R5
-	MOVH  R5, (R1)
+	MOVH  R5, (R0)
 	SUB   $18, R10, R5
 	MOVWU R5, R5
-	MOVB  R5, 2(R1)
-	ADD   $0x03, R1, R1
+	MOVB  R5, 2(R0)
+	ADD   $0x03, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm16K
 
 emit_copy1_repeat_match_nolit_encodeBetterBlockAsm16K:
@@ -25826,8 +25631,8 @@ emit_copy1_repeat_match_nolit_encodeBetterBlockAsm16K:
 	LSLW  $0x06, R5, R5
 	ADD   $57, R5, R5
 	MOVWU R5, R5
-	MOVH  R5, (R1)
-	ADD   $0x02, R1, R1
+	MOVH  R5, (R0)
+	ADD   $0x02, R0, R0
 	SUBW  $0x12, R10, R10
 	SUB   $30, R10, R5
 	MOVWU R5, R5
@@ -25836,23 +25641,23 @@ emit_copy1_repeat_match_nolit_encodeBetterBlockAsm16K:
 	CMPW  $0x0001001e, R10
 	BLO   repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm16K
 	MOVD  $0xfc, R16
-	MOVB  R16, (R1)
-	MOVW  R5, 1(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVW  R5, 1(R0)
+	ADD   $0x04, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm16K
 
 repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm16K:
 	MOVD $0xf4, R16
-	MOVB R16, (R1)
-	MOVH R5, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R5, 1(R0)
+	ADD  $0x03, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm16K
 
 repeat_two_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm16K:
 	MOVD $0xec, R16
-	MOVB R16, (R1)
-	MOVB R5, 1(R1)
-	ADD  $0x02, R1, R1
+	MOVB R16, (R0)
+	MOVB R5, 1(R0)
+	ADD  $0x02, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm16K
 
 two_byte_match_nolit_encodeBetterBlockAsm16K:
@@ -25861,7 +25666,7 @@ two_byte_match_nolit_encodeBetterBlockAsm16K:
 	MOVWU R6, R6
 	SUB   $4, R10, R10
 	MOVWU R10, R10
-	MOVH  R6, 1(R1)
+	MOVH  R6, 1(R0)
 	CMPW  $0x3c, R10
 	BLS   emit_copy2_0_match_nolit_encodeBetterBlockAsm16K_emit2
 	SUB   $60, R10, R5
@@ -25871,39 +25676,39 @@ two_byte_match_nolit_encodeBetterBlockAsm16K:
 	CMPW  $0x0001003c, R10
 	BLO   emit_copy2_2_match_nolit_encodeBetterBlockAsm16K_emit2
 	MOVD  $0xfe, R16
-	MOVB  R16, (R1)
-	MOVW  R5, 3(R1)
-	ADD   $0x06, R1, R1
+	MOVB  R16, (R0)
+	MOVW  R5, 3(R0)
+	ADD   $0x06, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm16K
 
 emit_copy2_2_match_nolit_encodeBetterBlockAsm16K_emit2:
 	MOVD $0xfa, R16
-	MOVB R16, (R1)
-	MOVH R5, 3(R1)
-	ADD  $0x05, R1, R1
+	MOVB R16, (R0)
+	MOVH R5, 3(R0)
+	ADD  $0x05, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm16K
 
 emit_copy2_1_match_nolit_encodeBetterBlockAsm16K_emit2:
 	MOVD $0xf6, R16
-	MOVB R16, (R1)
-	MOVB R5, 3(R1)
-	ADD  $0x04, R1, R1
+	MOVB R16, (R0)
+	MOVB R5, 3(R0)
+	ADD  $0x04, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm16K
 
 emit_copy2_0_match_nolit_encodeBetterBlockAsm16K_emit2:
 	MOVD  $0x00000002, R5
 	ADD   R10<<2, R5, R5
 	MOVWU R5, R5
-	MOVB  R5, (R1)
-	ADD   $0x03, R1, R1
+	MOVB  R5, (R0)
+	ADD   $0x03, R0, R0
 
 match_nolit_emitcopy_end_encodeBetterBlockAsm16K:
-	CMP  R21, R0
+	CMP  R21, R1
 	BHS  emit_remainder_encodeBetterBlockAsm16K
-	CMP  R23, R1
+	CMP  R23, R0
 	BLO  match_nolit_dst_ok_encodeBetterBlockAsm16K
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeBetterBlockAsm16K:
@@ -25911,7 +25716,7 @@ match_nolit_dst_ok_encodeBetterBlockAsm16K:
 	MOVD $0x0000cf1bbcdcbf9b, R6
 	MOVD $0x9e3779b1, R7
 	ADD  $1, R3, R3
-	SUB  $2, R0, R8
+	SUB  $2, R1, R8
 	MOVD (R2)(R3), R9
 	ADD  R3, R2, R15
 	MOVD 1(R15), R10
@@ -25962,26 +25767,26 @@ index_loop_encodeBetterBlockAsm16K:
 	JMP  index_loop_encodeBetterBlockAsm16K
 
 emit_remainder_encodeBetterBlockAsm16K:
-	MOVD src_len+32(FP), R0
-	SUB  R19, R0, R0
-	ADD  R0, R1, R0
-	ADD  $3, R0, R0
-	CMP  R23, R0
+	MOVD src_len+32(FP), R1
+	SUB  R19, R1, R1
+	ADD  R1, R0, R1
+	ADD  $3, R1, R1
+	CMP  R23, R1
 	BLO  emit_remainder_ok_encodeBetterBlockAsm16K
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 emit_remainder_ok_encodeBetterBlockAsm16K:
-	MOVD src_len+32(FP), R0
+	MOVD src_len+32(FP), R1
 
 	// emitLiteralsDstP
 	MOVD  R19, R3
-	CMPW  R0, R3
+	CMPW  R1, R3
 	BEQ   emit_literal_done_emit_remainder_encodeBetterBlockAsm16K
-	MOVWU R0, R5
-	MOVD  R0, R19
-	ADD   R3, R2, R0
+	MOVWU R1, R5
+	MOVD  R1, R19
+	ADD   R3, R2, R1
 	SUBW  R3, R5, R5
 
 	// emitLiteral
@@ -25993,18 +25798,18 @@ emit_remainder_ok_encodeBetterBlockAsm16K:
 	CMPW  $0x00000100, R2
 	BLO   two_bytes_emit_remainder_encodeBetterBlockAsm16K
 	MOVD  $0xf0, R16
-	MOVB  R16, (R1)
-	MOVH  R2, 1(R1)
-	ADD   $0x03, R1, R1
+	MOVB  R16, (R0)
+	MOVH  R2, 1(R0)
+	ADD   $0x03, R0, R0
 	ADDW  $0x1d, R2, R2
 	JMP   memmove_long_emit_remainder_encodeBetterBlockAsm16K
 
 two_bytes_emit_remainder_encodeBetterBlockAsm16K:
 	MOVD $0xe8, R16
-	MOVB R16, (R1)
-	MOVB R2, 1(R1)
+	MOVB R16, (R0)
+	MOVB R2, 1(R0)
 	ADDW $0x1d, R2, R2
-	ADD  $0x02, R1, R1
+	ADD  $0x02, R0, R0
 	CMPW $0x40, R2
 	BLO  memmove_midemit_remainder_encodeBetterBlockAsm16K
 	JMP  memmove_long_emit_remainder_encodeBetterBlockAsm16K
@@ -26012,9 +25817,9 @@ two_bytes_emit_remainder_encodeBetterBlockAsm16K:
 one_byte_emit_remainder_encodeBetterBlockAsm16K:
 	LSLW  $0x03, R2, R16
 	BFI   $0, R16, $8, R2
-	MOVB  R2, (R1)
-	ADD   $0x01, R1, R1
-	ADD   R5, R1, R2
+	MOVB  R2, (R0)
+	ADD   $0x01, R0, R0
+	ADD   R5, R0, R2
 	MOVWU R5, R3
 
 	// genMemMoveShort
@@ -26031,91 +25836,91 @@ one_byte_emit_remainder_encodeBetterBlockAsm16K:
 	JMP emit_lit_memmove_emit_remainder_encodeBetterBlockAsm16K_memmove_move_33through64
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm16K_memmove_move_1or2:
-	MOVBU (R0), R16
+	MOVBU (R1), R16
 	BFI   $0, R16, $8, R5
-	ADD   R3, R0, R15
+	ADD   R3, R1, R15
 	MOVBU -1(R15), R16
 	BFI   $0, R16, $8, R6
-	MOVB  R5, (R1)
-	ADD   R3, R1, R15
+	MOVB  R5, (R0)
+	ADD   R3, R0, R15
 	MOVB  R6, -1(R15)
 	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockAsm16K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm16K_memmove_move_3:
-	MOVHU (R0), R16
+	MOVHU (R1), R16
 	BFI   $0, R16, $16, R5
-	MOVBU 2(R0), R16
+	MOVBU 2(R1), R16
 	BFI   $0, R16, $8, R6
-	MOVH  R5, (R1)
-	MOVB  R6, 2(R1)
+	MOVH  R5, (R0)
+	MOVB  R6, 2(R0)
 	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockAsm16K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm16K_memmove_move_4through8:
-	MOVWU (R0), R5
-	ADD   R3, R0, R15
-	MOVWU -4(R15), R6
-	MOVW  R5, (R1)
+	MOVWU (R1), R5
 	ADD   R3, R1, R15
+	MOVWU -4(R15), R6
+	MOVW  R5, (R0)
+	ADD   R3, R0, R15
 	MOVW  R6, -4(R15)
 	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockAsm16K
 	PCALIGN $0x10
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm16K_memmove_move_8through16:
-	MOVD (R0), R5
-	ADD  R3, R0, R15
-	MOVD -8(R15), R6
-	MOVD R5, (R1)
+	MOVD (R1), R5
 	ADD  R3, R1, R15
+	MOVD -8(R15), R6
+	MOVD R5, (R0)
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm16K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm16K_memmove_move_17through32:
-	MOVD (R0), R5
-	MOVD 8(R0), R6
-	MOVD R5, (R1)
-	MOVD R6, 8(R1)
-	ADD  R3, R0, R15
+	MOVD (R1), R5
+	MOVD 8(R1), R6
+	MOVD R5, (R0)
+	MOVD R6, 8(R0)
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm16K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm16K_memmove_move_33through64:
-	MOVD (R0), R5
-	MOVD 8(R0), R6
-	MOVD R5, (R1)
-	MOVD R6, 8(R1)
-	MOVD 16(R0), R5
-	MOVD 24(R0), R6
-	MOVD R5, 16(R1)
-	MOVD R6, 24(R1)
-	ADD  R3, R0, R15
+	MOVD (R1), R5
+	MOVD 8(R1), R6
+	MOVD R5, (R0)
+	MOVD R6, 8(R0)
+	MOVD 16(R1), R5
+	MOVD 24(R1), R6
+	MOVD R5, 16(R0)
+	MOVD R6, 24(R0)
+	ADD  R3, R1, R15
 	MOVD -32(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -24(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -32(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -24(R15)
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 
 memmove_end_copy_emit_remainder_encodeBetterBlockAsm16K:
-	MOVD R2, R1
+	MOVD R2, R0
 	JMP  emit_literal_done_emit_remainder_encodeBetterBlockAsm16K
 
 memmove_midemit_remainder_encodeBetterBlockAsm16K:
-	ADD   R5, R1, R2
+	ADD   R5, R0, R2
 	MOVWU R5, R3
 
 	// genMemMoveShort
@@ -26125,57 +25930,57 @@ memmove_midemit_remainder_encodeBetterBlockAsm16K:
 	JMP emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm16K_memmove_move_33through64
 
 emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm16K_memmove_move_17through32:
-	MOVD (R0), R5
-	MOVD 8(R0), R6
-	MOVD R5, (R1)
-	MOVD R6, 8(R1)
-	ADD  R3, R0, R15
+	MOVD (R1), R5
+	MOVD 8(R1), R6
+	MOVD R5, (R0)
+	MOVD R6, 8(R0)
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 	JMP  memmove_mid_end_copy_emit_remainder_encodeBetterBlockAsm16K
 
 emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm16K_memmove_move_33through64:
-	MOVD (R0), R5
-	MOVD 8(R0), R6
-	MOVD R5, (R1)
-	MOVD R6, 8(R1)
-	MOVD 16(R0), R5
-	MOVD 24(R0), R6
-	MOVD R5, 16(R1)
-	MOVD R6, 24(R1)
-	ADD  R3, R0, R15
+	MOVD (R1), R5
+	MOVD 8(R1), R6
+	MOVD R5, (R0)
+	MOVD R6, 8(R0)
+	MOVD 16(R1), R5
+	MOVD 24(R1), R6
+	MOVD R5, 16(R0)
+	MOVD R6, 24(R0)
+	ADD  R3, R1, R15
 	MOVD -32(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -24(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -32(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -24(R15)
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 
 memmove_mid_end_copy_emit_remainder_encodeBetterBlockAsm16K:
-	MOVD R2, R1
+	MOVD R2, R0
 	JMP  emit_literal_done_emit_remainder_encodeBetterBlockAsm16K
 
 memmove_long_emit_remainder_encodeBetterBlockAsm16K:
-	ADD   R5, R1, R2
+	ADD   R5, R0, R2
 	MOVWU R5, R3
 
 	// genMemMoveLong
-	MOVD    R0, R7
-	MOVD    R1, R8
+	MOVD    R1, R7
+	MOVD    R0, R8
 	MOVD    R3, R9
 	PCALIGN $0x10
 
@@ -26189,65 +25994,54 @@ emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm16Klarge_big_loop_back:
 	SUB  $0x10, R9, R9
 	CMP  $0x10, R9
 	BHS  emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm16Klarge_big_loop_back
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
-	MOVD R2, R1
+	MOVD R2, R0
 
 emit_literal_done_emit_remainder_encodeBetterBlockAsm16K:
-	MOVD dst_base+0(FP), R0
-	SUB  R0, R1, R1
-	MOVD R1, ret+56(FP)
+	MOVD dst_base+0(FP), R1
+	SUB  R1, R0, R0
+	MOVD R0, ret+72(FP)
 	RET
 
-// func encodeBetterBlockAsm4K(dst []byte, src []byte, tmp *[10240]byte) int
-// Requires: BMI, CMOV, SSE2
-TEXT ·encodeBetterBlockAsm4K(SB), $40-64
-	MOVD tmp+48(FP), R0
-	MOVD dst_base+0(FP), R1
-	MOVD $0x00000050, R2
-	VEOR V0.B16, V0.B16, V0.B16
-
-zero_loop_encodeBetterBlockAsm4K:
-	FMOVQ   F0, (R0)
-	FMOVQ   F0, 16(R0)
-	FMOVQ   F0, 32(R0)
-	FMOVQ   F0, 48(R0)
-	FMOVQ   F0, 64(R0)
-	FMOVQ   F0, 80(R0)
-	FMOVQ   F0, 96(R0)
-	FMOVQ   F0, 112(R0)
-	ADD     $0x80, R0, R0
-	SUBS    $1, R2, R2
-	BNE     zero_loop_encodeBetterBlockAsm4K
-	MOVD    $0x00000000, R19
-	MOVD    src_len+32(FP), R0
-	SUB     $11, R0, R23
-	SUB     $8, R0, R21
-	LSR     $0x05, R0, R0
-	SUBW    R0, R23, R23
-	ADD     R23, R1, R23
-	MOVD    $0x00000001, R0
-	MOVD    R0, R20
+// func encodeBetterBlockAsm4K(dst []byte, src []byte, tmp *[10240]byte, s0 int, r0 int) int
+// Requires: BMI, CMOV
+TEXT ·encodeBetterBlockAsm4K(SB), $40-80
+	MOVD    tmp+48(FP), R0
+	MOVD    dst_base+0(FP), R0
+	MOVD    s0+56(FP), R19
+	MOVD    src_len+32(FP), R2
+	SUB     $8, R2, R21
+	SUB     R19, R2, R2
+	SUB     $11, R2, R23
+	LSR     $0x05, R2, R2
+	SUBW    R2, R23, R23
+	ADD     R23, R0, R23
+	MOVD    r0+64(FP), R20
+	MOVD    s0+56(FP), R1
+	MOVD    $0x00000001, R2
+	TSTW    R1, R1
+	CSELW   EQ, R2, R1, R1
 	MOVD    src_base+24(FP), R2
 	PCALIGN $0x10
 
 search_loop_encodeBetterBlockAsm4K:
 	MOVD  tmp+48(FP), R3
-	MOVWU R0, R22
+	MOVWU R1, R22
 	SUB   R19, R22, R22
 	LSRW  $0x05, R22, R22
-	ADD   R22, R0, R22
+	ADD   R22, R1, R22
 	ADD   $1, R22, R22
 	MOVWU R22, R22
 	CMP   R21, R22
 	BHS   emit_remainder_encodeBetterBlockAsm4K
-	MOVD  (R2)(R0), R6
+	MOVD  (R2)(R1), R6
 	MOVD  $0x0000cf1bbcdcbf9b, R8
 	MOVD  $0x9e3779b1, R5
 	LSL   $0x10, R6, R9
@@ -26259,22 +26053,22 @@ search_loop_encodeBetterBlockAsm4K:
 	MOVHU (R3)(R9<<1), R5
 	ADD   R10<<1, R3, R15
 	MOVHU 8192(R15), R7
-	MOVH  R0, (R3)(R9<<1)
+	MOVH  R1, (R3)(R9<<1)
 	ADD   R10<<1, R3, R15
-	MOVH  R0, 8192(R15)
+	MOVH  R1, 8192(R15)
 	MOVD  (R2)(R5), R9
 	CMP   R6, R9
 	BEQ   candidate_match_encodeBetterBlockAsm4K
 	MOVD  (R2)(R7), R10
 	CMP   R6, R10
-	MOVWU R0, R11
+	MOVWU R1, R11
 	SUB   R20, R11, R11
 	MOVD  (R2)(R11), R11
 	MOVD  $0x000000ffffffff00, R12
 	EOR   R6, R11, R11
 	TST   R11, R12
 	BNE   no_repeat_found_encodeBetterBlockAsm4K
-	ADD   $1, R0, R3
+	ADD   $1, R1, R3
 	MOVWU R3, R3
 	MOVWU R3, R6
 	SUBS  R20, R6, R6
@@ -26301,12 +26095,12 @@ repeat_extend_back_loop_encodeBetterBlockAsm4K:
 repeat_extend_back_end_encodeBetterBlockAsm4K:
 	MOVWU R3, R5
 	SUB   R19, R5, R5
-	ADD   R5, R1, R5
+	ADD   R5, R0, R5
 	ADD   $3, R5, R5
 	CMP   R23, R5
 	BLO   repeat_dst_size_check_encodeBetterBlockAsm4K
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 repeat_dst_size_check_encodeBetterBlockAsm4K:
@@ -26328,18 +26122,18 @@ repeat_dst_size_check_encodeBetterBlockAsm4K:
 	CMPW  $0x00000100, R5
 	BLO   two_bytes_repeat_emit_encodeBetterBlockAsm4K
 	MOVD  $0xf0, R16
-	MOVB  R16, (R1)
-	MOVH  R5, 1(R1)
-	ADD   $0x03, R1, R1
+	MOVB  R16, (R0)
+	MOVH  R5, 1(R0)
+	ADD   $0x03, R0, R0
 	ADDW  $0x1d, R5, R5
 	JMP   memmove_long_repeat_emit_encodeBetterBlockAsm4K
 
 two_bytes_repeat_emit_encodeBetterBlockAsm4K:
 	MOVD $0xe8, R16
-	MOVB R16, (R1)
-	MOVB R5, 1(R1)
+	MOVB R16, (R0)
+	MOVB R5, 1(R0)
 	ADDW $0x1d, R5, R5
-	ADD  $0x02, R1, R1
+	ADD  $0x02, R0, R0
 	CMPW $0x40, R5
 	BLO  memmove_midrepeat_emit_encodeBetterBlockAsm4K
 	JMP  memmove_long_repeat_emit_encodeBetterBlockAsm4K
@@ -26347,9 +26141,9 @@ two_bytes_repeat_emit_encodeBetterBlockAsm4K:
 one_byte_repeat_emit_encodeBetterBlockAsm4K:
 	LSLW $0x03, R5, R16
 	BFI  $0, R16, $8, R5
-	MOVB R5, (R1)
-	ADD  $0x01, R1, R1
-	ADD  R6, R1, R5
+	MOVB R5, (R0)
+	ADD  $0x01, R0, R0
+	ADD  R6, R0, R5
 
 	// genMemMoveShort
 	// margin: 8, min move: 1
@@ -26363,7 +26157,7 @@ one_byte_repeat_emit_encodeBetterBlockAsm4K:
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm4K_memmove_move_8:
 	MOVD (R7), R8
-	MOVD R8, (R1)
+	MOVD R8, (R0)
 	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockAsm4K
 	PCALIGN $0x10
 
@@ -26371,58 +26165,58 @@ emit_lit_memmove_repeat_emit_encodeBetterBlockAsm4K_memmove_move_8through16:
 	MOVD (R7), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	MOVD R8, (R1)
-	ADD  R6, R1, R15
+	MOVD R8, (R0)
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockAsm4K
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm4K_memmove_move_17through32:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	ADD  R6, R7, R15
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockAsm4K
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm4K_memmove_move_33through64:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	MOVD 16(R7), R8
 	MOVD 24(R7), R9
-	MOVD R8, 16(R1)
-	MOVD R9, 24(R1)
+	MOVD R8, 16(R0)
+	MOVD R9, 24(R0)
 	ADD  R6, R7, R15
 	MOVD -32(R15), R8
 	ADD  R6, R7, R15
 	MOVD -24(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -32(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -24(R15)
 	ADD  R6, R7, R15
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 
 memmove_end_copy_repeat_emit_encodeBetterBlockAsm4K:
-	MOVD R5, R1
+	MOVD R5, R0
 	JMP  emit_literal_done_repeat_emit_encodeBetterBlockAsm4K
 
 memmove_midrepeat_emit_encodeBetterBlockAsm4K:
-	ADD R6, R1, R5
+	ADD R6, R0, R5
 
 	// genMemMoveShort
 	// margin: 8, min move: 30
@@ -26433,54 +26227,54 @@ memmove_midrepeat_emit_encodeBetterBlockAsm4K:
 emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm4K_memmove_move_17through32:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	ADD  R6, R7, R15
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 	JMP  memmove_mid_end_copy_repeat_emit_encodeBetterBlockAsm4K
 
 emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm4K_memmove_move_33through64:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	MOVD 16(R7), R8
 	MOVD 24(R7), R9
-	MOVD R8, 16(R1)
-	MOVD R9, 24(R1)
+	MOVD R8, 16(R0)
+	MOVD R9, 24(R0)
 	ADD  R6, R7, R15
 	MOVD -32(R15), R8
 	ADD  R6, R7, R15
 	MOVD -24(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -32(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -24(R15)
 	ADD  R6, R7, R15
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 
 memmove_mid_end_copy_repeat_emit_encodeBetterBlockAsm4K:
-	MOVD R5, R1
+	MOVD R5, R0
 	JMP  emit_literal_done_repeat_emit_encodeBetterBlockAsm4K
 
 memmove_long_repeat_emit_encodeBetterBlockAsm4K:
-	ADD R6, R1, R5
+	ADD R6, R0, R5
 
 	// genMemMoveLong
 	MOVD    R7, R10
-	MOVD    R1, R11
+	MOVD    R0, R11
 	MOVD    R6, R12
 	PCALIGN $0x10
 
@@ -26498,19 +26292,19 @@ emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm4Klarge_big_loop_back:
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
-	MOVD R5, R1
+	MOVD R5, R0
 
 emit_literal_done_repeat_emit_encodeBetterBlockAsm4K:
-	ADDW  $0x05, R0, R0
-	MOVWU R0, R5
+	ADDW  $0x05, R1, R1
+	MOVWU R1, R5
 	SUB   R20, R5, R5
 	MOVD  src_len+32(FP), R6
-	SUBW  R0, R6, R6
-	ADD   R0, R2, R7
+	SUBW  R1, R6, R6
+	ADD   R1, R2, R7
 	ADD   R5, R2, R5
 
 	// matchLen
@@ -26614,8 +26408,8 @@ matchlen_match1_repeat_extend_encodeBetterBlockAsm4K:
 	PCALIGN $0x10
 
 repeat_extend_forward_end_encodeBetterBlockAsm4K:
-	ADDW  R9, R0, R0
-	MOVWU R0, R5
+	ADDW  R9, R1, R1
+	MOVWU R1, R5
 	SUBW  R3, R5, R5
 
 	// emitRepeat
@@ -26628,23 +26422,23 @@ repeat_extend_forward_end_encodeBetterBlockAsm4K:
 	CMPW  $0x0001001e, R5
 	BLO   repeat_three_match_repeat_encodeBetterBlockAsm4K
 	MOVD  $0xfc, R16
-	MOVB  R16, (R1)
-	MOVW  R6, 1(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVW  R6, 1(R0)
+	ADD   $0x04, R0, R0
 	JMP   repeat_end_emit_encodeBetterBlockAsm4K
 
 repeat_three_match_repeat_encodeBetterBlockAsm4K:
 	MOVD $0xf4, R16
-	MOVB R16, (R1)
-	MOVH R6, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R6, 1(R0)
+	ADD  $0x03, R0, R0
 	JMP  repeat_end_emit_encodeBetterBlockAsm4K
 
 repeat_two_match_repeat_encodeBetterBlockAsm4K:
 	MOVD $0xec, R16
-	MOVB R16, (R1)
-	MOVB R6, 1(R1)
-	ADD  $0x02, R1, R1
+	MOVB R16, (R0)
+	MOVB R6, 1(R0)
+	ADD  $0x02, R0, R0
 	JMP  repeat_end_emit_encodeBetterBlockAsm4K
 
 repeat_one_match_repeat_encodeBetterBlockAsm4K:
@@ -26652,18 +26446,18 @@ repeat_one_match_repeat_encodeBetterBlockAsm4K:
 	ADD   R5<<3, R6, R6
 	SUB   $4, R6, R6
 	MOVWU R6, R6
-	MOVB  R6, (R1)
-	ADD   $0x01, R1, R1
+	MOVB  R6, (R0)
+	ADD   $0x01, R0, R0
 
 repeat_end_emit_encodeBetterBlockAsm4K:
-	MOVD R0, R19
-	CMP  R21, R0
+	MOVD R1, R19
+	CMP  R21, R1
 	BHS  emit_remainder_encodeBetterBlockAsm4K
 	MOVD tmp+48(FP), R5
 	MOVD $0x0000cf1bbcdcbf9b, R6
 	MOVD $0x9e3779b1, R7
 	ADD  $1, R3, R3
-	SUB  $2, R0, R8
+	SUB  $2, R1, R8
 
 repeat_index_loop_encodeBetterBlockAsm4K:
 	CMP  R8, R3
@@ -26704,7 +26498,7 @@ no_repeat_found_encodeBetterBlockAsm4K:
 	BEQ  candidate_match_encodeBetterBlockAsm4K
 	CMPW R6, R10
 	BEQ  candidateS_match_encodeBetterBlockAsm4K
-	MOVD R22, R0
+	MOVD R22, R1
 	JMP  search_loop_encodeBetterBlockAsm4K
 
 candidateS_match_encodeBetterBlockAsm4K:
@@ -26713,12 +26507,12 @@ candidateS_match_encodeBetterBlockAsm4K:
 	MUL     R8, R9, R9
 	LSR     $0x34, R9, R9
 	MOVHU   (R3)(R9<<1), R5
-	ADDW    $1, R0, R0
-	MOVH    R0, (R3)(R9<<1)
+	ADDW    $1, R1, R1
+	MOVH    R1, (R3)(R9<<1)
 	MOVWU   (R2)(R5), R16
 	CMPW    R6, R16
 	BEQ     candidate_match_encodeBetterBlockAsm4K
-	SUBW    $1, R0, R0
+	SUBW    $1, R1, R1
 	MOVWU   R7, R5
 	PCALIGN $0x10
 
@@ -26727,42 +26521,42 @@ candidate_match_encodeBetterBlockAsm4K:
 	BEQ  match_extend_back_end_encodeBetterBlockAsm4K
 
 match_extend_back_loop_encodeBetterBlockAsm4K:
-	CMPW  R19, R0
+	CMPW  R19, R1
 	BLS   match_extend_back_end_encodeBetterBlockAsm4K
 	ADD   R5, R2, R15
 	MOVBU -1(R15), R16
 	BFI   $0, R16, $8, R6
-	ADD   R0, R2, R15
+	ADD   R1, R2, R15
 	MOVBU -1(R15), R16
 	BFI   $0, R16, $8, R7
 	AND   $0xff, R7, R16
 	AND   $0xff, R6, R15
 	CMP   R16, R15
 	BNE   match_extend_back_end_encodeBetterBlockAsm4K
-	SUB   $1, R0, R0
-	MOVWU R0, R0
+	SUB   $1, R1, R1
+	MOVWU R1, R1
 	SUBSW $1, R5, R5
 	BEQ   match_extend_back_end_encodeBetterBlockAsm4K
 	JMP   match_extend_back_loop_encodeBetterBlockAsm4K
 
 match_extend_back_end_encodeBetterBlockAsm4K:
-	MOVWU R0, R3
+	MOVWU R1, R3
 	SUB   R19, R3, R3
-	ADD   R3, R1, R3
+	ADD   R3, R0, R3
 	ADD   $3, R3, R3
 	CMP   R23, R3
 	BLO   match_dst_size_check_encodeBetterBlockAsm4K
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 match_dst_size_check_encodeBetterBlockAsm4K:
-	MOVWU R0, R3
-	ADDW  $0x04, R0, R0
+	MOVWU R1, R3
+	ADDW  $0x04, R1, R1
 	ADDW  $0x04, R5, R5
 	MOVD  src_len+32(FP), R6
-	SUBW  R0, R6, R6
-	ADD   R0, R2, R7
+	SUBW  R1, R6, R6
+	ADD   R1, R2, R7
 	ADD   R5, R2, R8
 
 	// matchLen
@@ -26866,7 +26660,7 @@ matchlen_match1_match_nolit_encodeBetterBlockAsm4K:
 	PCALIGN $0x10
 
 match_nolit_end_encodeBetterBlockAsm4K:
-	MOVWU R0, R6
+	MOVWU R1, R6
 	SUBW  R5, R6, R6
 	MOVD  R6, R20
 
@@ -26880,9 +26674,9 @@ match_nolit_end_encodeBetterBlockAsm4K:
 	CMPW  $0x04, R5
 	BHI   match_emit_lits_encodeBetterBlockAsm4K
 	MOVWU (R2)(R7), R7
-	ADDW  R10, R0, R0
+	ADDW  R10, R1, R1
 	ADDW  $0x04, R10, R10
-	MOVD  R0, R19
+	MOVD  R1, R19
 
 	// emitCopy2WithLits
 	MOVD  $0, R8
@@ -26891,7 +26685,7 @@ match_nolit_end_encodeBetterBlockAsm4K:
 	MOVWU R9, R9
 	SUB   $4, R10, R10
 	MOVWU R10, R10
-	MOVH  R6, 1(R1)
+	MOVH  R6, 1(R0)
 	CMPW  $0x07, R10
 	CSELW GE, R9, R8, R8
 	MOVD  $0x00000007, R6
@@ -26902,10 +26696,10 @@ match_nolit_end_encodeBetterBlockAsm4K:
 	MOVD  $0x00000003, R9
 	ADD   R6<<3, R9, R6
 	MOVWU R6, R6
-	MOVB  R6, (R1)
-	ADD   $0x03, R1, R1
-	MOVW  R7, (R1)
-	ADD   R5, R1, R1
+	MOVB  R6, (R0)
+	ADD   $0x03, R0, R0
+	MOVW  R7, (R0)
+	ADD   R5, R0, R0
 	TSTW  R8, R8
 	BEQ   match_nolit_emitcopy_end_encodeBetterBlockAsm4K
 
@@ -26919,23 +26713,23 @@ match_nolit_end_encodeBetterBlockAsm4K:
 	CMPW  $0x0001001e, R8
 	BLO   repeat_three_match_emit_repeat_copy2_encodeBetterBlockAsm4K
 	MOVD  $0xfc, R16
-	MOVB  R16, (R1)
-	MOVW  R5, 1(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVW  R5, 1(R0)
+	ADD   $0x04, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm4K
 
 repeat_three_match_emit_repeat_copy2_encodeBetterBlockAsm4K:
 	MOVD $0xf4, R16
-	MOVB R16, (R1)
-	MOVH R5, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R5, 1(R0)
+	ADD  $0x03, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm4K
 
 repeat_two_match_emit_repeat_copy2_encodeBetterBlockAsm4K:
 	MOVD $0xec, R16
-	MOVB R16, (R1)
-	MOVB R5, 1(R1)
-	ADD  $0x02, R1, R1
+	MOVB R16, (R0)
+	MOVB R5, 1(R0)
+	ADD  $0x02, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm4K
 
 repeat_one_match_emit_repeat_copy2_encodeBetterBlockAsm4K:
@@ -26943,8 +26737,8 @@ repeat_one_match_emit_repeat_copy2_encodeBetterBlockAsm4K:
 	ADD   R8<<3, R5, R5
 	SUB   $4, R5, R5
 	MOVWU R5, R5
-	MOVB  R5, (R1)
-	ADD   $0x01, R1, R1
+	MOVB  R5, (R0)
+	ADD   $0x01, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm4K
 
 match_emit_lits_encodeBetterBlockAsm4K:
@@ -26959,18 +26753,18 @@ match_emit_lits_encodeBetterBlockAsm4K:
 	CMPW  $0x00000100, R8
 	BLO   two_bytes_match_emit_encodeBetterBlockAsm4K
 	MOVD  $0xf0, R16
-	MOVB  R16, (R1)
-	MOVH  R8, 1(R1)
-	ADD   $0x03, R1, R1
+	MOVB  R16, (R0)
+	MOVH  R8, 1(R0)
+	ADD   $0x03, R0, R0
 	ADDW  $0x1d, R8, R8
 	JMP   memmove_long_match_emit_encodeBetterBlockAsm4K
 
 two_bytes_match_emit_encodeBetterBlockAsm4K:
 	MOVD $0xe8, R16
-	MOVB R16, (R1)
-	MOVB R8, 1(R1)
+	MOVB R16, (R0)
+	MOVB R8, 1(R0)
 	ADDW $0x1d, R8, R8
-	ADD  $0x02, R1, R1
+	ADD  $0x02, R0, R0
 	CMPW $0x40, R8
 	BLO  memmove_midmatch_emit_encodeBetterBlockAsm4K
 	JMP  memmove_long_match_emit_encodeBetterBlockAsm4K
@@ -26978,9 +26772,9 @@ two_bytes_match_emit_encodeBetterBlockAsm4K:
 one_byte_match_emit_encodeBetterBlockAsm4K:
 	LSLW $0x03, R8, R16
 	BFI  $0, R16, $8, R8
-	MOVB R8, (R1)
-	ADD  $0x01, R1, R1
-	ADD  R5, R1, R8
+	MOVB R8, (R0)
+	ADD  $0x01, R0, R0
+	ADD  R5, R0, R8
 
 	// genMemMoveShort
 	// margin: 8, min move: 1
@@ -26994,7 +26788,7 @@ one_byte_match_emit_encodeBetterBlockAsm4K:
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm4K_memmove_move_8:
 	MOVD (R7), R9
-	MOVD R9, (R1)
+	MOVD R9, (R0)
 	JMP  memmove_end_copy_match_emit_encodeBetterBlockAsm4K
 	PCALIGN $0x10
 
@@ -27002,58 +26796,58 @@ emit_lit_memmove_match_emit_encodeBetterBlockAsm4K_memmove_move_8through16:
 	MOVD (R7), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	MOVD R9, (R1)
-	ADD  R5, R1, R15
+	MOVD R9, (R0)
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 	JMP  memmove_end_copy_match_emit_encodeBetterBlockAsm4K
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm4K_memmove_move_17through32:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	ADD  R5, R7, R15
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 	JMP  memmove_end_copy_match_emit_encodeBetterBlockAsm4K
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm4K_memmove_move_33through64:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	MOVD 16(R7), R9
 	MOVD 24(R7), R11
-	MOVD R9, 16(R1)
-	MOVD R11, 24(R1)
+	MOVD R9, 16(R0)
+	MOVD R11, 24(R0)
 	ADD  R5, R7, R15
 	MOVD -32(R15), R9
 	ADD  R5, R7, R15
 	MOVD -24(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -32(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -24(R15)
 	ADD  R5, R7, R15
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 
 memmove_end_copy_match_emit_encodeBetterBlockAsm4K:
-	MOVD R8, R1
+	MOVD R8, R0
 	JMP  match_emit_nolits_encodeBetterBlockAsm4K
 
 memmove_midmatch_emit_encodeBetterBlockAsm4K:
-	ADD R5, R1, R8
+	ADD R5, R0, R8
 
 	// genMemMoveShort
 	// margin: 8, min move: 30
@@ -27064,54 +26858,54 @@ memmove_midmatch_emit_encodeBetterBlockAsm4K:
 emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm4K_memmove_move_17through32:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	ADD  R5, R7, R15
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 	JMP  memmove_mid_end_copy_match_emit_encodeBetterBlockAsm4K
 
 emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm4K_memmove_move_33through64:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	MOVD 16(R7), R9
 	MOVD 24(R7), R11
-	MOVD R9, 16(R1)
-	MOVD R11, 24(R1)
+	MOVD R9, 16(R0)
+	MOVD R11, 24(R0)
 	ADD  R5, R7, R15
 	MOVD -32(R15), R9
 	ADD  R5, R7, R15
 	MOVD -24(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -32(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -24(R15)
 	ADD  R5, R7, R15
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 
 memmove_mid_end_copy_match_emit_encodeBetterBlockAsm4K:
-	MOVD R8, R1
+	MOVD R8, R0
 	JMP  match_emit_nolits_encodeBetterBlockAsm4K
 
 memmove_long_match_emit_encodeBetterBlockAsm4K:
-	ADD R5, R1, R8
+	ADD R5, R0, R8
 
 	// genMemMoveLong
 	MOVD    R7, R12
-	MOVD    R1, R13
+	MOVD    R0, R13
 	MOVD    R5, R14
 	PCALIGN $0x10
 
@@ -27129,16 +26923,16 @@ emit_lit_memmove_long_match_emit_encodeBetterBlockAsm4Klarge_big_loop_back:
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
-	MOVD R8, R1
+	MOVD R8, R0
 
 match_emit_nolits_encodeBetterBlockAsm4K:
-	ADDW R10, R0, R0
+	ADDW R10, R1, R1
 	ADDW $0x04, R10, R10
-	MOVD R0, R19
+	MOVD R1, R19
 
 	// emitCopy
 	CMPW  $0x00000400, R6
@@ -27151,8 +26945,8 @@ match_emit_nolits_encodeBetterBlockAsm4K:
 	ADD   R10<<2, R5, R5
 	SUB   $15, R5, R5
 	MOVWU R5, R5
-	MOVH  R5, (R1)
-	ADD   $0x02, R1, R1
+	MOVH  R5, (R0)
+	ADD   $0x02, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm4K
 
 emit_one_longer_match_nolit_encodeBetterBlockAsm4K:
@@ -27163,11 +26957,11 @@ emit_one_longer_match_nolit_encodeBetterBlockAsm4K:
 	LSLW  $0x06, R5, R5
 	ADD   $61, R5, R5
 	MOVWU R5, R5
-	MOVH  R5, (R1)
+	MOVH  R5, (R0)
 	SUB   $18, R10, R5
 	MOVWU R5, R5
-	MOVB  R5, 2(R1)
-	ADD   $0x03, R1, R1
+	MOVB  R5, 2(R0)
+	ADD   $0x03, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm4K
 
 emit_copy1_repeat_match_nolit_encodeBetterBlockAsm4K:
@@ -27176,8 +26970,8 @@ emit_copy1_repeat_match_nolit_encodeBetterBlockAsm4K:
 	LSLW  $0x06, R5, R5
 	ADD   $57, R5, R5
 	MOVWU R5, R5
-	MOVH  R5, (R1)
-	ADD   $0x02, R1, R1
+	MOVH  R5, (R0)
+	ADD   $0x02, R0, R0
 	SUBW  $0x12, R10, R10
 	SUB   $30, R10, R5
 	MOVWU R5, R5
@@ -27186,23 +26980,23 @@ emit_copy1_repeat_match_nolit_encodeBetterBlockAsm4K:
 	CMPW  $0x0001001e, R10
 	BLO   repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm4K
 	MOVD  $0xfc, R16
-	MOVB  R16, (R1)
-	MOVW  R5, 1(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVW  R5, 1(R0)
+	ADD   $0x04, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm4K
 
 repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm4K:
 	MOVD $0xf4, R16
-	MOVB R16, (R1)
-	MOVH R5, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R5, 1(R0)
+	ADD  $0x03, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm4K
 
 repeat_two_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm4K:
 	MOVD $0xec, R16
-	MOVB R16, (R1)
-	MOVB R5, 1(R1)
-	ADD  $0x02, R1, R1
+	MOVB R16, (R0)
+	MOVB R5, 1(R0)
+	ADD  $0x02, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm4K
 
 two_byte_match_nolit_encodeBetterBlockAsm4K:
@@ -27211,7 +27005,7 @@ two_byte_match_nolit_encodeBetterBlockAsm4K:
 	MOVWU R6, R6
 	SUB   $4, R10, R10
 	MOVWU R10, R10
-	MOVH  R6, 1(R1)
+	MOVH  R6, 1(R0)
 	CMPW  $0x3c, R10
 	BLS   emit_copy2_0_match_nolit_encodeBetterBlockAsm4K_emit2
 	SUB   $60, R10, R5
@@ -27221,39 +27015,39 @@ two_byte_match_nolit_encodeBetterBlockAsm4K:
 	CMPW  $0x0001003c, R10
 	BLO   emit_copy2_2_match_nolit_encodeBetterBlockAsm4K_emit2
 	MOVD  $0xfe, R16
-	MOVB  R16, (R1)
-	MOVW  R5, 3(R1)
-	ADD   $0x06, R1, R1
+	MOVB  R16, (R0)
+	MOVW  R5, 3(R0)
+	ADD   $0x06, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm4K
 
 emit_copy2_2_match_nolit_encodeBetterBlockAsm4K_emit2:
 	MOVD $0xfa, R16
-	MOVB R16, (R1)
-	MOVH R5, 3(R1)
-	ADD  $0x05, R1, R1
+	MOVB R16, (R0)
+	MOVH R5, 3(R0)
+	ADD  $0x05, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm4K
 
 emit_copy2_1_match_nolit_encodeBetterBlockAsm4K_emit2:
 	MOVD $0xf6, R16
-	MOVB R16, (R1)
-	MOVB R5, 3(R1)
-	ADD  $0x04, R1, R1
+	MOVB R16, (R0)
+	MOVB R5, 3(R0)
+	ADD  $0x04, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm4K
 
 emit_copy2_0_match_nolit_encodeBetterBlockAsm4K_emit2:
 	MOVD  $0x00000002, R5
 	ADD   R10<<2, R5, R5
 	MOVWU R5, R5
-	MOVB  R5, (R1)
-	ADD   $0x03, R1, R1
+	MOVB  R5, (R0)
+	ADD   $0x03, R0, R0
 
 match_nolit_emitcopy_end_encodeBetterBlockAsm4K:
-	CMP  R21, R0
+	CMP  R21, R1
 	BHS  emit_remainder_encodeBetterBlockAsm4K
-	CMP  R23, R1
+	CMP  R23, R0
 	BLO  match_nolit_dst_ok_encodeBetterBlockAsm4K
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeBetterBlockAsm4K:
@@ -27261,7 +27055,7 @@ match_nolit_dst_ok_encodeBetterBlockAsm4K:
 	MOVD $0x0000cf1bbcdcbf9b, R6
 	MOVD $0x9e3779b1, R7
 	ADD  $1, R3, R3
-	SUB  $2, R0, R8
+	SUB  $2, R1, R8
 	MOVD (R2)(R3), R9
 	ADD  R3, R2, R15
 	MOVD 1(R15), R10
@@ -27312,26 +27106,26 @@ index_loop_encodeBetterBlockAsm4K:
 	JMP  index_loop_encodeBetterBlockAsm4K
 
 emit_remainder_encodeBetterBlockAsm4K:
-	MOVD src_len+32(FP), R0
-	SUB  R19, R0, R0
-	ADD  R0, R1, R0
-	ADD  $3, R0, R0
-	CMP  R23, R0
+	MOVD src_len+32(FP), R1
+	SUB  R19, R1, R1
+	ADD  R1, R0, R1
+	ADD  $3, R1, R1
+	CMP  R23, R1
 	BLO  emit_remainder_ok_encodeBetterBlockAsm4K
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 emit_remainder_ok_encodeBetterBlockAsm4K:
-	MOVD src_len+32(FP), R0
+	MOVD src_len+32(FP), R1
 
 	// emitLiteralsDstP
 	MOVD  R19, R3
-	CMPW  R0, R3
+	CMPW  R1, R3
 	BEQ   emit_literal_done_emit_remainder_encodeBetterBlockAsm4K
-	MOVWU R0, R5
-	MOVD  R0, R19
-	ADD   R3, R2, R0
+	MOVWU R1, R5
+	MOVD  R1, R19
+	ADD   R3, R2, R1
 	SUBW  R3, R5, R5
 
 	// emitLiteral
@@ -27343,18 +27137,18 @@ emit_remainder_ok_encodeBetterBlockAsm4K:
 	CMPW  $0x00000100, R2
 	BLO   two_bytes_emit_remainder_encodeBetterBlockAsm4K
 	MOVD  $0xf0, R16
-	MOVB  R16, (R1)
-	MOVH  R2, 1(R1)
-	ADD   $0x03, R1, R1
+	MOVB  R16, (R0)
+	MOVH  R2, 1(R0)
+	ADD   $0x03, R0, R0
 	ADDW  $0x1d, R2, R2
 	JMP   memmove_long_emit_remainder_encodeBetterBlockAsm4K
 
 two_bytes_emit_remainder_encodeBetterBlockAsm4K:
 	MOVD $0xe8, R16
-	MOVB R16, (R1)
-	MOVB R2, 1(R1)
+	MOVB R16, (R0)
+	MOVB R2, 1(R0)
 	ADDW $0x1d, R2, R2
-	ADD  $0x02, R1, R1
+	ADD  $0x02, R0, R0
 	CMPW $0x40, R2
 	BLO  memmove_midemit_remainder_encodeBetterBlockAsm4K
 	JMP  memmove_long_emit_remainder_encodeBetterBlockAsm4K
@@ -27362,9 +27156,9 @@ two_bytes_emit_remainder_encodeBetterBlockAsm4K:
 one_byte_emit_remainder_encodeBetterBlockAsm4K:
 	LSLW  $0x03, R2, R16
 	BFI   $0, R16, $8, R2
-	MOVB  R2, (R1)
-	ADD   $0x01, R1, R1
-	ADD   R5, R1, R2
+	MOVB  R2, (R0)
+	ADD   $0x01, R0, R0
+	ADD   R5, R0, R2
 	MOVWU R5, R3
 
 	// genMemMoveShort
@@ -27381,91 +27175,91 @@ one_byte_emit_remainder_encodeBetterBlockAsm4K:
 	JMP emit_lit_memmove_emit_remainder_encodeBetterBlockAsm4K_memmove_move_33through64
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm4K_memmove_move_1or2:
-	MOVBU (R0), R16
+	MOVBU (R1), R16
 	BFI   $0, R16, $8, R5
-	ADD   R3, R0, R15
+	ADD   R3, R1, R15
 	MOVBU -1(R15), R16
 	BFI   $0, R16, $8, R6
-	MOVB  R5, (R1)
-	ADD   R3, R1, R15
+	MOVB  R5, (R0)
+	ADD   R3, R0, R15
 	MOVB  R6, -1(R15)
 	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockAsm4K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm4K_memmove_move_3:
-	MOVHU (R0), R16
+	MOVHU (R1), R16
 	BFI   $0, R16, $16, R5
-	MOVBU 2(R0), R16
+	MOVBU 2(R1), R16
 	BFI   $0, R16, $8, R6
-	MOVH  R5, (R1)
-	MOVB  R6, 2(R1)
+	MOVH  R5, (R0)
+	MOVB  R6, 2(R0)
 	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockAsm4K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm4K_memmove_move_4through8:
-	MOVWU (R0), R5
-	ADD   R3, R0, R15
-	MOVWU -4(R15), R6
-	MOVW  R5, (R1)
+	MOVWU (R1), R5
 	ADD   R3, R1, R15
+	MOVWU -4(R15), R6
+	MOVW  R5, (R0)
+	ADD   R3, R0, R15
 	MOVW  R6, -4(R15)
 	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockAsm4K
 	PCALIGN $0x10
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm4K_memmove_move_8through16:
-	MOVD (R0), R5
-	ADD  R3, R0, R15
-	MOVD -8(R15), R6
-	MOVD R5, (R1)
+	MOVD (R1), R5
 	ADD  R3, R1, R15
+	MOVD -8(R15), R6
+	MOVD R5, (R0)
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm4K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm4K_memmove_move_17through32:
-	MOVD (R0), R5
-	MOVD 8(R0), R6
-	MOVD R5, (R1)
-	MOVD R6, 8(R1)
-	ADD  R3, R0, R15
+	MOVD (R1), R5
+	MOVD 8(R1), R6
+	MOVD R5, (R0)
+	MOVD R6, 8(R0)
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm4K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm4K_memmove_move_33through64:
-	MOVD (R0), R5
-	MOVD 8(R0), R6
-	MOVD R5, (R1)
-	MOVD R6, 8(R1)
-	MOVD 16(R0), R5
-	MOVD 24(R0), R6
-	MOVD R5, 16(R1)
-	MOVD R6, 24(R1)
-	ADD  R3, R0, R15
+	MOVD (R1), R5
+	MOVD 8(R1), R6
+	MOVD R5, (R0)
+	MOVD R6, 8(R0)
+	MOVD 16(R1), R5
+	MOVD 24(R1), R6
+	MOVD R5, 16(R0)
+	MOVD R6, 24(R0)
+	ADD  R3, R1, R15
 	MOVD -32(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -24(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -32(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -24(R15)
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 
 memmove_end_copy_emit_remainder_encodeBetterBlockAsm4K:
-	MOVD R2, R1
+	MOVD R2, R0
 	JMP  emit_literal_done_emit_remainder_encodeBetterBlockAsm4K
 
 memmove_midemit_remainder_encodeBetterBlockAsm4K:
-	ADD   R5, R1, R2
+	ADD   R5, R0, R2
 	MOVWU R5, R3
 
 	// genMemMoveShort
@@ -27475,57 +27269,57 @@ memmove_midemit_remainder_encodeBetterBlockAsm4K:
 	JMP emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm4K_memmove_move_33through64
 
 emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm4K_memmove_move_17through32:
-	MOVD (R0), R5
-	MOVD 8(R0), R6
-	MOVD R5, (R1)
-	MOVD R6, 8(R1)
-	ADD  R3, R0, R15
+	MOVD (R1), R5
+	MOVD 8(R1), R6
+	MOVD R5, (R0)
+	MOVD R6, 8(R0)
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 	JMP  memmove_mid_end_copy_emit_remainder_encodeBetterBlockAsm4K
 
 emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm4K_memmove_move_33through64:
-	MOVD (R0), R5
-	MOVD 8(R0), R6
-	MOVD R5, (R1)
-	MOVD R6, 8(R1)
-	MOVD 16(R0), R5
-	MOVD 24(R0), R6
-	MOVD R5, 16(R1)
-	MOVD R6, 24(R1)
-	ADD  R3, R0, R15
+	MOVD (R1), R5
+	MOVD 8(R1), R6
+	MOVD R5, (R0)
+	MOVD R6, 8(R0)
+	MOVD 16(R1), R5
+	MOVD 24(R1), R6
+	MOVD R5, 16(R0)
+	MOVD R6, 24(R0)
+	ADD  R3, R1, R15
 	MOVD -32(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -24(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -32(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -24(R15)
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 
 memmove_mid_end_copy_emit_remainder_encodeBetterBlockAsm4K:
-	MOVD R2, R1
+	MOVD R2, R0
 	JMP  emit_literal_done_emit_remainder_encodeBetterBlockAsm4K
 
 memmove_long_emit_remainder_encodeBetterBlockAsm4K:
-	ADD   R5, R1, R2
+	ADD   R5, R0, R2
 	MOVWU R5, R3
 
 	// genMemMoveLong
-	MOVD    R0, R7
-	MOVD    R1, R8
+	MOVD    R1, R7
+	MOVD    R0, R8
 	MOVD    R3, R9
 	PCALIGN $0x10
 
@@ -27539,65 +27333,54 @@ emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm4Klarge_big_loop_back:
 	SUB  $0x10, R9, R9
 	CMP  $0x10, R9
 	BHS  emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm4Klarge_big_loop_back
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
-	MOVD R2, R1
+	MOVD R2, R0
 
 emit_literal_done_emit_remainder_encodeBetterBlockAsm4K:
-	MOVD dst_base+0(FP), R0
-	SUB  R0, R1, R1
-	MOVD R1, ret+56(FP)
+	MOVD dst_base+0(FP), R1
+	SUB  R1, R0, R0
+	MOVD R0, ret+72(FP)
 	RET
 
-// func encodeBetterBlockAsm1K(dst []byte, src []byte, tmp *[4608]byte) int
-// Requires: BMI, CMOV, SSE2
-TEXT ·encodeBetterBlockAsm1K(SB), $40-64
-	MOVD tmp+48(FP), R0
-	MOVD dst_base+0(FP), R1
-	MOVD $0x00000024, R2
-	VEOR V0.B16, V0.B16, V0.B16
-
-zero_loop_encodeBetterBlockAsm1K:
-	FMOVQ   F0, (R0)
-	FMOVQ   F0, 16(R0)
-	FMOVQ   F0, 32(R0)
-	FMOVQ   F0, 48(R0)
-	FMOVQ   F0, 64(R0)
-	FMOVQ   F0, 80(R0)
-	FMOVQ   F0, 96(R0)
-	FMOVQ   F0, 112(R0)
-	ADD     $0x80, R0, R0
-	SUBS    $1, R2, R2
-	BNE     zero_loop_encodeBetterBlockAsm1K
-	MOVD    $0x00000000, R19
-	MOVD    src_len+32(FP), R0
-	SUB     $11, R0, R23
-	SUB     $8, R0, R21
-	LSR     $0x05, R0, R0
-	SUBW    R0, R23, R23
-	ADD     R23, R1, R23
-	MOVD    $0x00000001, R0
-	MOVD    R0, R20
+// func encodeBetterBlockAsm1K(dst []byte, src []byte, tmp *[4608]byte, s0 int, r0 int) int
+// Requires: BMI, CMOV
+TEXT ·encodeBetterBlockAsm1K(SB), $40-80
+	MOVD    tmp+48(FP), R0
+	MOVD    dst_base+0(FP), R0
+	MOVD    s0+56(FP), R19
+	MOVD    src_len+32(FP), R2
+	SUB     $8, R2, R21
+	SUB     R19, R2, R2
+	SUB     $11, R2, R23
+	LSR     $0x05, R2, R2
+	SUBW    R2, R23, R23
+	ADD     R23, R0, R23
+	MOVD    r0+64(FP), R20
+	MOVD    s0+56(FP), R1
+	MOVD    $0x00000001, R2
+	TSTW    R1, R1
+	CSELW   EQ, R2, R1, R1
 	MOVD    src_base+24(FP), R2
 	PCALIGN $0x10
 
 search_loop_encodeBetterBlockAsm1K:
 	MOVD  tmp+48(FP), R3
-	MOVWU R0, R22
+	MOVWU R1, R22
 	SUB   R19, R22, R22
 	LSRW  $0x04, R22, R22
-	ADD   R22, R0, R22
+	ADD   R22, R1, R22
 	ADD   $1, R22, R22
 	MOVWU R22, R22
 	CMP   R21, R22
 	BHS   emit_remainder_encodeBetterBlockAsm1K
-	MOVD  (R2)(R0), R6
+	MOVD  (R2)(R1), R6
 	MOVD  $0x0000cf1bbcdcbf9b, R8
 	MOVD  $0x9e3779b1, R5
 	LSL   $0x10, R6, R9
@@ -27609,22 +27392,22 @@ search_loop_encodeBetterBlockAsm1K:
 	MOVHU (R3)(R9<<1), R5
 	ADD   R10<<1, R3, R15
 	MOVHU 4096(R15), R7
-	MOVH  R0, (R3)(R9<<1)
+	MOVH  R1, (R3)(R9<<1)
 	ADD   R10<<1, R3, R15
-	MOVH  R0, 4096(R15)
+	MOVH  R1, 4096(R15)
 	MOVD  (R2)(R5), R9
 	CMP   R6, R9
 	BEQ   candidate_match_encodeBetterBlockAsm1K
 	MOVD  (R2)(R7), R10
 	CMP   R6, R10
-	MOVWU R0, R11
+	MOVWU R1, R11
 	SUB   R20, R11, R11
 	MOVD  (R2)(R11), R11
 	MOVD  $0x000000ffffffff00, R12
 	EOR   R6, R11, R11
 	TST   R11, R12
 	BNE   no_repeat_found_encodeBetterBlockAsm1K
-	ADD   $1, R0, R3
+	ADD   $1, R1, R3
 	MOVWU R3, R3
 	MOVWU R3, R6
 	SUBS  R20, R6, R6
@@ -27651,12 +27434,12 @@ repeat_extend_back_loop_encodeBetterBlockAsm1K:
 repeat_extend_back_end_encodeBetterBlockAsm1K:
 	MOVWU R3, R5
 	SUB   R19, R5, R5
-	ADD   R5, R1, R5
+	ADD   R5, R0, R5
 	ADD   $3, R5, R5
 	CMP   R23, R5
 	BLO   repeat_dst_size_check_encodeBetterBlockAsm1K
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 repeat_dst_size_check_encodeBetterBlockAsm1K:
@@ -27678,18 +27461,18 @@ repeat_dst_size_check_encodeBetterBlockAsm1K:
 	CMPW  $0x00000100, R5
 	BLO   two_bytes_repeat_emit_encodeBetterBlockAsm1K
 	MOVD  $0xf0, R16
-	MOVB  R16, (R1)
-	MOVH  R5, 1(R1)
-	ADD   $0x03, R1, R1
+	MOVB  R16, (R0)
+	MOVH  R5, 1(R0)
+	ADD   $0x03, R0, R0
 	ADDW  $0x1d, R5, R5
 	JMP   memmove_long_repeat_emit_encodeBetterBlockAsm1K
 
 two_bytes_repeat_emit_encodeBetterBlockAsm1K:
 	MOVD $0xe8, R16
-	MOVB R16, (R1)
-	MOVB R5, 1(R1)
+	MOVB R16, (R0)
+	MOVB R5, 1(R0)
 	ADDW $0x1d, R5, R5
-	ADD  $0x02, R1, R1
+	ADD  $0x02, R0, R0
 	CMPW $0x40, R5
 	BLO  memmove_midrepeat_emit_encodeBetterBlockAsm1K
 	JMP  memmove_long_repeat_emit_encodeBetterBlockAsm1K
@@ -27697,9 +27480,9 @@ two_bytes_repeat_emit_encodeBetterBlockAsm1K:
 one_byte_repeat_emit_encodeBetterBlockAsm1K:
 	LSLW $0x03, R5, R16
 	BFI  $0, R16, $8, R5
-	MOVB R5, (R1)
-	ADD  $0x01, R1, R1
-	ADD  R6, R1, R5
+	MOVB R5, (R0)
+	ADD  $0x01, R0, R0
+	ADD  R6, R0, R5
 
 	// genMemMoveShort
 	// margin: 8, min move: 1
@@ -27713,7 +27496,7 @@ one_byte_repeat_emit_encodeBetterBlockAsm1K:
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm1K_memmove_move_8:
 	MOVD (R7), R8
-	MOVD R8, (R1)
+	MOVD R8, (R0)
 	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockAsm1K
 	PCALIGN $0x10
 
@@ -27721,58 +27504,58 @@ emit_lit_memmove_repeat_emit_encodeBetterBlockAsm1K_memmove_move_8through16:
 	MOVD (R7), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	MOVD R8, (R1)
-	ADD  R6, R1, R15
+	MOVD R8, (R0)
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockAsm1K
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm1K_memmove_move_17through32:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	ADD  R6, R7, R15
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockAsm1K
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm1K_memmove_move_33through64:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	MOVD 16(R7), R8
 	MOVD 24(R7), R9
-	MOVD R8, 16(R1)
-	MOVD R9, 24(R1)
+	MOVD R8, 16(R0)
+	MOVD R9, 24(R0)
 	ADD  R6, R7, R15
 	MOVD -32(R15), R8
 	ADD  R6, R7, R15
 	MOVD -24(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -32(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -24(R15)
 	ADD  R6, R7, R15
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 
 memmove_end_copy_repeat_emit_encodeBetterBlockAsm1K:
-	MOVD R5, R1
+	MOVD R5, R0
 	JMP  emit_literal_done_repeat_emit_encodeBetterBlockAsm1K
 
 memmove_midrepeat_emit_encodeBetterBlockAsm1K:
-	ADD R6, R1, R5
+	ADD R6, R0, R5
 
 	// genMemMoveShort
 	// margin: 8, min move: 30
@@ -27783,54 +27566,54 @@ memmove_midrepeat_emit_encodeBetterBlockAsm1K:
 emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm1K_memmove_move_17through32:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	ADD  R6, R7, R15
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 	JMP  memmove_mid_end_copy_repeat_emit_encodeBetterBlockAsm1K
 
 emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm1K_memmove_move_33through64:
 	MOVD (R7), R8
 	MOVD 8(R7), R9
-	MOVD R8, (R1)
-	MOVD R9, 8(R1)
+	MOVD R8, (R0)
+	MOVD R9, 8(R0)
 	MOVD 16(R7), R8
 	MOVD 24(R7), R9
-	MOVD R8, 16(R1)
-	MOVD R9, 24(R1)
+	MOVD R8, 16(R0)
+	MOVD R9, 24(R0)
 	ADD  R6, R7, R15
 	MOVD -32(R15), R8
 	ADD  R6, R7, R15
 	MOVD -24(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -32(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -24(R15)
 	ADD  R6, R7, R15
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
 
 memmove_mid_end_copy_repeat_emit_encodeBetterBlockAsm1K:
-	MOVD R5, R1
+	MOVD R5, R0
 	JMP  emit_literal_done_repeat_emit_encodeBetterBlockAsm1K
 
 memmove_long_repeat_emit_encodeBetterBlockAsm1K:
-	ADD R6, R1, R5
+	ADD R6, R0, R5
 
 	// genMemMoveLong
 	MOVD    R7, R10
-	MOVD    R1, R11
+	MOVD    R0, R11
 	MOVD    R6, R12
 	PCALIGN $0x10
 
@@ -27848,19 +27631,19 @@ emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm1Klarge_big_loop_back:
 	MOVD -16(R15), R8
 	ADD  R6, R7, R15
 	MOVD -8(R15), R9
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R8, -16(R15)
-	ADD  R6, R1, R15
+	ADD  R6, R0, R15
 	MOVD R9, -8(R15)
-	MOVD R5, R1
+	MOVD R5, R0
 
 emit_literal_done_repeat_emit_encodeBetterBlockAsm1K:
-	ADDW  $0x05, R0, R0
-	MOVWU R0, R5
+	ADDW  $0x05, R1, R1
+	MOVWU R1, R5
 	SUB   R20, R5, R5
 	MOVD  src_len+32(FP), R6
-	SUBW  R0, R6, R6
-	ADD   R0, R2, R7
+	SUBW  R1, R6, R6
+	ADD   R1, R2, R7
 	ADD   R5, R2, R5
 
 	// matchLen
@@ -27964,8 +27747,8 @@ matchlen_match1_repeat_extend_encodeBetterBlockAsm1K:
 	PCALIGN $0x10
 
 repeat_extend_forward_end_encodeBetterBlockAsm1K:
-	ADDW  R9, R0, R0
-	MOVWU R0, R5
+	ADDW  R9, R1, R1
+	MOVWU R1, R5
 	SUBW  R3, R5, R5
 
 	// emitRepeat
@@ -27978,23 +27761,23 @@ repeat_extend_forward_end_encodeBetterBlockAsm1K:
 	CMPW  $0x0001001e, R5
 	BLO   repeat_three_match_repeat_encodeBetterBlockAsm1K
 	MOVD  $0xfc, R16
-	MOVB  R16, (R1)
-	MOVW  R6, 1(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVW  R6, 1(R0)
+	ADD   $0x04, R0, R0
 	JMP   repeat_end_emit_encodeBetterBlockAsm1K
 
 repeat_three_match_repeat_encodeBetterBlockAsm1K:
 	MOVD $0xf4, R16
-	MOVB R16, (R1)
-	MOVH R6, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R6, 1(R0)
+	ADD  $0x03, R0, R0
 	JMP  repeat_end_emit_encodeBetterBlockAsm1K
 
 repeat_two_match_repeat_encodeBetterBlockAsm1K:
 	MOVD $0xec, R16
-	MOVB R16, (R1)
-	MOVB R6, 1(R1)
-	ADD  $0x02, R1, R1
+	MOVB R16, (R0)
+	MOVB R6, 1(R0)
+	ADD  $0x02, R0, R0
 	JMP  repeat_end_emit_encodeBetterBlockAsm1K
 
 repeat_one_match_repeat_encodeBetterBlockAsm1K:
@@ -28002,18 +27785,18 @@ repeat_one_match_repeat_encodeBetterBlockAsm1K:
 	ADD   R5<<3, R6, R6
 	SUB   $4, R6, R6
 	MOVWU R6, R6
-	MOVB  R6, (R1)
-	ADD   $0x01, R1, R1
+	MOVB  R6, (R0)
+	ADD   $0x01, R0, R0
 
 repeat_end_emit_encodeBetterBlockAsm1K:
-	MOVD R0, R19
-	CMP  R21, R0
+	MOVD R1, R19
+	CMP  R21, R1
 	BHS  emit_remainder_encodeBetterBlockAsm1K
 	MOVD tmp+48(FP), R5
 	MOVD $0x0000cf1bbcdcbf9b, R6
 	MOVD $0x9e3779b1, R7
 	ADD  $1, R3, R3
-	SUB  $2, R0, R8
+	SUB  $2, R1, R8
 
 repeat_index_loop_encodeBetterBlockAsm1K:
 	CMP  R8, R3
@@ -28054,7 +27837,7 @@ no_repeat_found_encodeBetterBlockAsm1K:
 	BEQ  candidate_match_encodeBetterBlockAsm1K
 	CMPW R6, R10
 	BEQ  candidateS_match_encodeBetterBlockAsm1K
-	MOVD R22, R0
+	MOVD R22, R1
 	JMP  search_loop_encodeBetterBlockAsm1K
 
 candidateS_match_encodeBetterBlockAsm1K:
@@ -28063,12 +27846,12 @@ candidateS_match_encodeBetterBlockAsm1K:
 	MUL     R8, R9, R9
 	LSR     $0x35, R9, R9
 	MOVHU   (R3)(R9<<1), R5
-	ADDW    $1, R0, R0
-	MOVH    R0, (R3)(R9<<1)
+	ADDW    $1, R1, R1
+	MOVH    R1, (R3)(R9<<1)
 	MOVWU   (R2)(R5), R16
 	CMPW    R6, R16
 	BEQ     candidate_match_encodeBetterBlockAsm1K
-	SUBW    $1, R0, R0
+	SUBW    $1, R1, R1
 	MOVWU   R7, R5
 	PCALIGN $0x10
 
@@ -28077,42 +27860,42 @@ candidate_match_encodeBetterBlockAsm1K:
 	BEQ  match_extend_back_end_encodeBetterBlockAsm1K
 
 match_extend_back_loop_encodeBetterBlockAsm1K:
-	CMPW  R19, R0
+	CMPW  R19, R1
 	BLS   match_extend_back_end_encodeBetterBlockAsm1K
 	ADD   R5, R2, R15
 	MOVBU -1(R15), R16
 	BFI   $0, R16, $8, R6
-	ADD   R0, R2, R15
+	ADD   R1, R2, R15
 	MOVBU -1(R15), R16
 	BFI   $0, R16, $8, R7
 	AND   $0xff, R7, R16
 	AND   $0xff, R6, R15
 	CMP   R16, R15
 	BNE   match_extend_back_end_encodeBetterBlockAsm1K
-	SUB   $1, R0, R0
-	MOVWU R0, R0
+	SUB   $1, R1, R1
+	MOVWU R1, R1
 	SUBSW $1, R5, R5
 	BEQ   match_extend_back_end_encodeBetterBlockAsm1K
 	JMP   match_extend_back_loop_encodeBetterBlockAsm1K
 
 match_extend_back_end_encodeBetterBlockAsm1K:
-	MOVWU R0, R3
+	MOVWU R1, R3
 	SUB   R19, R3, R3
-	ADD   R3, R1, R3
+	ADD   R3, R0, R3
 	ADD   $3, R3, R3
 	CMP   R23, R3
 	BLO   match_dst_size_check_encodeBetterBlockAsm1K
 	MOVD  $0x00000000, R16
-	MOVD  R16, ret+56(FP)
+	MOVD  R16, ret+72(FP)
 	RET
 
 match_dst_size_check_encodeBetterBlockAsm1K:
-	MOVWU R0, R3
-	ADDW  $0x04, R0, R0
+	MOVWU R1, R3
+	ADDW  $0x04, R1, R1
 	ADDW  $0x04, R5, R5
 	MOVD  src_len+32(FP), R6
-	SUBW  R0, R6, R6
-	ADD   R0, R2, R7
+	SUBW  R1, R6, R6
+	ADD   R1, R2, R7
 	ADD   R5, R2, R8
 
 	// matchLen
@@ -28216,7 +27999,7 @@ matchlen_match1_match_nolit_encodeBetterBlockAsm1K:
 	PCALIGN $0x10
 
 match_nolit_end_encodeBetterBlockAsm1K:
-	MOVWU R0, R6
+	MOVWU R1, R6
 	SUBW  R5, R6, R6
 	MOVD  R6, R20
 
@@ -28230,9 +28013,9 @@ match_nolit_end_encodeBetterBlockAsm1K:
 	CMPW  $0x04, R5
 	BHI   match_emit_lits_encodeBetterBlockAsm1K
 	MOVWU (R2)(R7), R7
-	ADDW  R10, R0, R0
+	ADDW  R10, R1, R1
 	ADDW  $0x04, R10, R10
-	MOVD  R0, R19
+	MOVD  R1, R19
 
 	// emitCopy2WithLits
 	MOVD  $0, R8
@@ -28241,7 +28024,7 @@ match_nolit_end_encodeBetterBlockAsm1K:
 	MOVWU R9, R9
 	SUB   $4, R10, R10
 	MOVWU R10, R10
-	MOVH  R6, 1(R1)
+	MOVH  R6, 1(R0)
 	CMPW  $0x07, R10
 	CSELW GE, R9, R8, R8
 	MOVD  $0x00000007, R6
@@ -28252,10 +28035,10 @@ match_nolit_end_encodeBetterBlockAsm1K:
 	MOVD  $0x00000003, R9
 	ADD   R6<<3, R9, R6
 	MOVWU R6, R6
-	MOVB  R6, (R1)
-	ADD   $0x03, R1, R1
-	MOVW  R7, (R1)
-	ADD   R5, R1, R1
+	MOVB  R6, (R0)
+	ADD   $0x03, R0, R0
+	MOVW  R7, (R0)
+	ADD   R5, R0, R0
 	TSTW  R8, R8
 	BEQ   match_nolit_emitcopy_end_encodeBetterBlockAsm1K
 
@@ -28269,23 +28052,23 @@ match_nolit_end_encodeBetterBlockAsm1K:
 	CMPW  $0x0001001e, R8
 	BLO   repeat_three_match_emit_repeat_copy2_encodeBetterBlockAsm1K
 	MOVD  $0xfc, R16
-	MOVB  R16, (R1)
-	MOVW  R5, 1(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVW  R5, 1(R0)
+	ADD   $0x04, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm1K
 
 repeat_three_match_emit_repeat_copy2_encodeBetterBlockAsm1K:
 	MOVD $0xf4, R16
-	MOVB R16, (R1)
-	MOVH R5, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R5, 1(R0)
+	ADD  $0x03, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm1K
 
 repeat_two_match_emit_repeat_copy2_encodeBetterBlockAsm1K:
 	MOVD $0xec, R16
-	MOVB R16, (R1)
-	MOVB R5, 1(R1)
-	ADD  $0x02, R1, R1
+	MOVB R16, (R0)
+	MOVB R5, 1(R0)
+	ADD  $0x02, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm1K
 
 repeat_one_match_emit_repeat_copy2_encodeBetterBlockAsm1K:
@@ -28293,8 +28076,8 @@ repeat_one_match_emit_repeat_copy2_encodeBetterBlockAsm1K:
 	ADD   R8<<3, R5, R5
 	SUB   $4, R5, R5
 	MOVWU R5, R5
-	MOVB  R5, (R1)
-	ADD   $0x01, R1, R1
+	MOVB  R5, (R0)
+	ADD   $0x01, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm1K
 
 match_emit_lits_encodeBetterBlockAsm1K:
@@ -28309,18 +28092,18 @@ match_emit_lits_encodeBetterBlockAsm1K:
 	CMPW  $0x00000100, R8
 	BLO   two_bytes_match_emit_encodeBetterBlockAsm1K
 	MOVD  $0xf0, R16
-	MOVB  R16, (R1)
-	MOVH  R8, 1(R1)
-	ADD   $0x03, R1, R1
+	MOVB  R16, (R0)
+	MOVH  R8, 1(R0)
+	ADD   $0x03, R0, R0
 	ADDW  $0x1d, R8, R8
 	JMP   memmove_long_match_emit_encodeBetterBlockAsm1K
 
 two_bytes_match_emit_encodeBetterBlockAsm1K:
 	MOVD $0xe8, R16
-	MOVB R16, (R1)
-	MOVB R8, 1(R1)
+	MOVB R16, (R0)
+	MOVB R8, 1(R0)
 	ADDW $0x1d, R8, R8
-	ADD  $0x02, R1, R1
+	ADD  $0x02, R0, R0
 	CMPW $0x40, R8
 	BLO  memmove_midmatch_emit_encodeBetterBlockAsm1K
 	JMP  memmove_long_match_emit_encodeBetterBlockAsm1K
@@ -28328,9 +28111,9 @@ two_bytes_match_emit_encodeBetterBlockAsm1K:
 one_byte_match_emit_encodeBetterBlockAsm1K:
 	LSLW $0x03, R8, R16
 	BFI  $0, R16, $8, R8
-	MOVB R8, (R1)
-	ADD  $0x01, R1, R1
-	ADD  R5, R1, R8
+	MOVB R8, (R0)
+	ADD  $0x01, R0, R0
+	ADD  R5, R0, R8
 
 	// genMemMoveShort
 	// margin: 8, min move: 1
@@ -28344,7 +28127,7 @@ one_byte_match_emit_encodeBetterBlockAsm1K:
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm1K_memmove_move_8:
 	MOVD (R7), R9
-	MOVD R9, (R1)
+	MOVD R9, (R0)
 	JMP  memmove_end_copy_match_emit_encodeBetterBlockAsm1K
 	PCALIGN $0x10
 
@@ -28352,58 +28135,58 @@ emit_lit_memmove_match_emit_encodeBetterBlockAsm1K_memmove_move_8through16:
 	MOVD (R7), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	MOVD R9, (R1)
-	ADD  R5, R1, R15
+	MOVD R9, (R0)
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 	JMP  memmove_end_copy_match_emit_encodeBetterBlockAsm1K
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm1K_memmove_move_17through32:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	ADD  R5, R7, R15
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 	JMP  memmove_end_copy_match_emit_encodeBetterBlockAsm1K
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm1K_memmove_move_33through64:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	MOVD 16(R7), R9
 	MOVD 24(R7), R11
-	MOVD R9, 16(R1)
-	MOVD R11, 24(R1)
+	MOVD R9, 16(R0)
+	MOVD R11, 24(R0)
 	ADD  R5, R7, R15
 	MOVD -32(R15), R9
 	ADD  R5, R7, R15
 	MOVD -24(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -32(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -24(R15)
 	ADD  R5, R7, R15
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 
 memmove_end_copy_match_emit_encodeBetterBlockAsm1K:
-	MOVD R8, R1
+	MOVD R8, R0
 	JMP  match_emit_nolits_encodeBetterBlockAsm1K
 
 memmove_midmatch_emit_encodeBetterBlockAsm1K:
-	ADD R5, R1, R8
+	ADD R5, R0, R8
 
 	// genMemMoveShort
 	// margin: 8, min move: 30
@@ -28414,54 +28197,54 @@ memmove_midmatch_emit_encodeBetterBlockAsm1K:
 emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm1K_memmove_move_17through32:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	ADD  R5, R7, R15
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 	JMP  memmove_mid_end_copy_match_emit_encodeBetterBlockAsm1K
 
 emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm1K_memmove_move_33through64:
 	MOVD (R7), R9
 	MOVD 8(R7), R11
-	MOVD R9, (R1)
-	MOVD R11, 8(R1)
+	MOVD R9, (R0)
+	MOVD R11, 8(R0)
 	MOVD 16(R7), R9
 	MOVD 24(R7), R11
-	MOVD R9, 16(R1)
-	MOVD R11, 24(R1)
+	MOVD R9, 16(R0)
+	MOVD R11, 24(R0)
 	ADD  R5, R7, R15
 	MOVD -32(R15), R9
 	ADD  R5, R7, R15
 	MOVD -24(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -32(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -24(R15)
 	ADD  R5, R7, R15
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
 
 memmove_mid_end_copy_match_emit_encodeBetterBlockAsm1K:
-	MOVD R8, R1
+	MOVD R8, R0
 	JMP  match_emit_nolits_encodeBetterBlockAsm1K
 
 memmove_long_match_emit_encodeBetterBlockAsm1K:
-	ADD R5, R1, R8
+	ADD R5, R0, R8
 
 	// genMemMoveLong
 	MOVD    R7, R12
-	MOVD    R1, R13
+	MOVD    R0, R13
 	MOVD    R5, R14
 	PCALIGN $0x10
 
@@ -28479,16 +28262,16 @@ emit_lit_memmove_long_match_emit_encodeBetterBlockAsm1Klarge_big_loop_back:
 	MOVD -16(R15), R9
 	ADD  R5, R7, R15
 	MOVD -8(R15), R11
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R9, -16(R15)
-	ADD  R5, R1, R15
+	ADD  R5, R0, R15
 	MOVD R11, -8(R15)
-	MOVD R8, R1
+	MOVD R8, R0
 
 match_emit_nolits_encodeBetterBlockAsm1K:
-	ADDW R10, R0, R0
+	ADDW R10, R1, R1
 	ADDW $0x04, R10, R10
-	MOVD R0, R19
+	MOVD R1, R19
 
 	// emitCopy
 	CMPW  $0x00000400, R6
@@ -28501,8 +28284,8 @@ match_emit_nolits_encodeBetterBlockAsm1K:
 	ADD   R10<<2, R5, R5
 	SUB   $15, R5, R5
 	MOVWU R5, R5
-	MOVH  R5, (R1)
-	ADD   $0x02, R1, R1
+	MOVH  R5, (R0)
+	ADD   $0x02, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm1K
 
 emit_one_longer_match_nolit_encodeBetterBlockAsm1K:
@@ -28513,11 +28296,11 @@ emit_one_longer_match_nolit_encodeBetterBlockAsm1K:
 	LSLW  $0x06, R5, R5
 	ADD   $61, R5, R5
 	MOVWU R5, R5
-	MOVH  R5, (R1)
+	MOVH  R5, (R0)
 	SUB   $18, R10, R5
 	MOVWU R5, R5
-	MOVB  R5, 2(R1)
-	ADD   $0x03, R1, R1
+	MOVB  R5, 2(R0)
+	ADD   $0x03, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm1K
 
 emit_copy1_repeat_match_nolit_encodeBetterBlockAsm1K:
@@ -28526,8 +28309,8 @@ emit_copy1_repeat_match_nolit_encodeBetterBlockAsm1K:
 	LSLW  $0x06, R5, R5
 	ADD   $57, R5, R5
 	MOVWU R5, R5
-	MOVH  R5, (R1)
-	ADD   $0x02, R1, R1
+	MOVH  R5, (R0)
+	ADD   $0x02, R0, R0
 	SUBW  $0x12, R10, R10
 	SUB   $30, R10, R5
 	MOVWU R5, R5
@@ -28536,23 +28319,23 @@ emit_copy1_repeat_match_nolit_encodeBetterBlockAsm1K:
 	CMPW  $0x0001001e, R10
 	BLO   repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm1K
 	MOVD  $0xfc, R16
-	MOVB  R16, (R1)
-	MOVW  R5, 1(R1)
-	ADD   $0x04, R1, R1
+	MOVB  R16, (R0)
+	MOVW  R5, 1(R0)
+	ADD   $0x04, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm1K
 
 repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm1K:
 	MOVD $0xf4, R16
-	MOVB R16, (R1)
-	MOVH R5, 1(R1)
-	ADD  $0x03, R1, R1
+	MOVB R16, (R0)
+	MOVH R5, 1(R0)
+	ADD  $0x03, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm1K
 
 repeat_two_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm1K:
 	MOVD $0xec, R16
-	MOVB R16, (R1)
-	MOVB R5, 1(R1)
-	ADD  $0x02, R1, R1
+	MOVB R16, (R0)
+	MOVB R5, 1(R0)
+	ADD  $0x02, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm1K
 
 two_byte_match_nolit_encodeBetterBlockAsm1K:
@@ -28561,7 +28344,7 @@ two_byte_match_nolit_encodeBetterBlockAsm1K:
 	MOVWU R6, R6
 	SUB   $4, R10, R10
 	MOVWU R10, R10
-	MOVH  R6, 1(R1)
+	MOVH  R6, 1(R0)
 	CMPW  $0x3c, R10
 	BLS   emit_copy2_0_match_nolit_encodeBetterBlockAsm1K_emit2
 	SUB   $60, R10, R5
@@ -28571,39 +28354,39 @@ two_byte_match_nolit_encodeBetterBlockAsm1K:
 	CMPW  $0x0001003c, R10
 	BLO   emit_copy2_2_match_nolit_encodeBetterBlockAsm1K_emit2
 	MOVD  $0xfe, R16
-	MOVB  R16, (R1)
-	MOVW  R5, 3(R1)
-	ADD   $0x06, R1, R1
+	MOVB  R16, (R0)
+	MOVW  R5, 3(R0)
+	ADD   $0x06, R0, R0
 	JMP   match_nolit_emitcopy_end_encodeBetterBlockAsm1K
 
 emit_copy2_2_match_nolit_encodeBetterBlockAsm1K_emit2:
 	MOVD $0xfa, R16
-	MOVB R16, (R1)
-	MOVH R5, 3(R1)
-	ADD  $0x05, R1, R1
+	MOVB R16, (R0)
+	MOVH R5, 3(R0)
+	ADD  $0x05, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm1K
 
 emit_copy2_1_match_nolit_encodeBetterBlockAsm1K_emit2:
 	MOVD $0xf6, R16
-	MOVB R16, (R1)
-	MOVB R5, 3(R1)
-	ADD  $0x04, R1, R1
+	MOVB R16, (R0)
+	MOVB R5, 3(R0)
+	ADD  $0x04, R0, R0
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm1K
 
 emit_copy2_0_match_nolit_encodeBetterBlockAsm1K_emit2:
 	MOVD  $0x00000002, R5
 	ADD   R10<<2, R5, R5
 	MOVWU R5, R5
-	MOVB  R5, (R1)
-	ADD   $0x03, R1, R1
+	MOVB  R5, (R0)
+	ADD   $0x03, R0, R0
 
 match_nolit_emitcopy_end_encodeBetterBlockAsm1K:
-	CMP  R21, R0
+	CMP  R21, R1
 	BHS  emit_remainder_encodeBetterBlockAsm1K
-	CMP  R23, R1
+	CMP  R23, R0
 	BLO  match_nolit_dst_ok_encodeBetterBlockAsm1K
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeBetterBlockAsm1K:
@@ -28611,7 +28394,7 @@ match_nolit_dst_ok_encodeBetterBlockAsm1K:
 	MOVD $0x0000cf1bbcdcbf9b, R6
 	MOVD $0x9e3779b1, R7
 	ADD  $1, R3, R3
-	SUB  $2, R0, R8
+	SUB  $2, R1, R8
 	MOVD (R2)(R3), R9
 	ADD  R3, R2, R15
 	MOVD 1(R15), R10
@@ -28662,26 +28445,26 @@ index_loop_encodeBetterBlockAsm1K:
 	JMP  index_loop_encodeBetterBlockAsm1K
 
 emit_remainder_encodeBetterBlockAsm1K:
-	MOVD src_len+32(FP), R0
-	SUB  R19, R0, R0
-	ADD  R0, R1, R0
-	ADD  $3, R0, R0
-	CMP  R23, R0
+	MOVD src_len+32(FP), R1
+	SUB  R19, R1, R1
+	ADD  R1, R0, R1
+	ADD  $3, R1, R1
+	CMP  R23, R1
 	BLO  emit_remainder_ok_encodeBetterBlockAsm1K
 	MOVD $0x00000000, R16
-	MOVD R16, ret+56(FP)
+	MOVD R16, ret+72(FP)
 	RET
 
 emit_remainder_ok_encodeBetterBlockAsm1K:
-	MOVD src_len+32(FP), R0
+	MOVD src_len+32(FP), R1
 
 	// emitLiteralsDstP
 	MOVD  R19, R3
-	CMPW  R0, R3
+	CMPW  R1, R3
 	BEQ   emit_literal_done_emit_remainder_encodeBetterBlockAsm1K
-	MOVWU R0, R5
-	MOVD  R0, R19
-	ADD   R3, R2, R0
+	MOVWU R1, R5
+	MOVD  R1, R19
+	ADD   R3, R2, R1
 	SUBW  R3, R5, R5
 
 	// emitLiteral
@@ -28693,18 +28476,18 @@ emit_remainder_ok_encodeBetterBlockAsm1K:
 	CMPW  $0x00000100, R2
 	BLO   two_bytes_emit_remainder_encodeBetterBlockAsm1K
 	MOVD  $0xf0, R16
-	MOVB  R16, (R1)
-	MOVH  R2, 1(R1)
-	ADD   $0x03, R1, R1
+	MOVB  R16, (R0)
+	MOVH  R2, 1(R0)
+	ADD   $0x03, R0, R0
 	ADDW  $0x1d, R2, R2
 	JMP   memmove_long_emit_remainder_encodeBetterBlockAsm1K
 
 two_bytes_emit_remainder_encodeBetterBlockAsm1K:
 	MOVD $0xe8, R16
-	MOVB R16, (R1)
-	MOVB R2, 1(R1)
+	MOVB R16, (R0)
+	MOVB R2, 1(R0)
 	ADDW $0x1d, R2, R2
-	ADD  $0x02, R1, R1
+	ADD  $0x02, R0, R0
 	CMPW $0x40, R2
 	BLO  memmove_midemit_remainder_encodeBetterBlockAsm1K
 	JMP  memmove_long_emit_remainder_encodeBetterBlockAsm1K
@@ -28712,9 +28495,9 @@ two_bytes_emit_remainder_encodeBetterBlockAsm1K:
 one_byte_emit_remainder_encodeBetterBlockAsm1K:
 	LSLW  $0x03, R2, R16
 	BFI   $0, R16, $8, R2
-	MOVB  R2, (R1)
-	ADD   $0x01, R1, R1
-	ADD   R5, R1, R2
+	MOVB  R2, (R0)
+	ADD   $0x01, R0, R0
+	ADD   R5, R0, R2
 	MOVWU R5, R3
 
 	// genMemMoveShort
@@ -28731,91 +28514,91 @@ one_byte_emit_remainder_encodeBetterBlockAsm1K:
 	JMP emit_lit_memmove_emit_remainder_encodeBetterBlockAsm1K_memmove_move_33through64
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm1K_memmove_move_1or2:
-	MOVBU (R0), R16
+	MOVBU (R1), R16
 	BFI   $0, R16, $8, R5
-	ADD   R3, R0, R15
+	ADD   R3, R1, R15
 	MOVBU -1(R15), R16
 	BFI   $0, R16, $8, R6
-	MOVB  R5, (R1)
-	ADD   R3, R1, R15
+	MOVB  R5, (R0)
+	ADD   R3, R0, R15
 	MOVB  R6, -1(R15)
 	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockAsm1K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm1K_memmove_move_3:
-	MOVHU (R0), R16
+	MOVHU (R1), R16
 	BFI   $0, R16, $16, R5
-	MOVBU 2(R0), R16
+	MOVBU 2(R1), R16
 	BFI   $0, R16, $8, R6
-	MOVH  R5, (R1)
-	MOVB  R6, 2(R1)
+	MOVH  R5, (R0)
+	MOVB  R6, 2(R0)
 	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockAsm1K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm1K_memmove_move_4through8:
-	MOVWU (R0), R5
-	ADD   R3, R0, R15
-	MOVWU -4(R15), R6
-	MOVW  R5, (R1)
+	MOVWU (R1), R5
 	ADD   R3, R1, R15
+	MOVWU -4(R15), R6
+	MOVW  R5, (R0)
+	ADD   R3, R0, R15
 	MOVW  R6, -4(R15)
 	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockAsm1K
 	PCALIGN $0x10
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm1K_memmove_move_8through16:
-	MOVD (R0), R5
-	ADD  R3, R0, R15
-	MOVD -8(R15), R6
-	MOVD R5, (R1)
+	MOVD (R1), R5
 	ADD  R3, R1, R15
+	MOVD -8(R15), R6
+	MOVD R5, (R0)
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm1K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm1K_memmove_move_17through32:
-	MOVD (R0), R5
-	MOVD 8(R0), R6
-	MOVD R5, (R1)
-	MOVD R6, 8(R1)
-	ADD  R3, R0, R15
+	MOVD (R1), R5
+	MOVD 8(R1), R6
+	MOVD R5, (R0)
+	MOVD R6, 8(R0)
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm1K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm1K_memmove_move_33through64:
-	MOVD (R0), R5
-	MOVD 8(R0), R6
-	MOVD R5, (R1)
-	MOVD R6, 8(R1)
-	MOVD 16(R0), R5
-	MOVD 24(R0), R6
-	MOVD R5, 16(R1)
-	MOVD R6, 24(R1)
-	ADD  R3, R0, R15
+	MOVD (R1), R5
+	MOVD 8(R1), R6
+	MOVD R5, (R0)
+	MOVD R6, 8(R0)
+	MOVD 16(R1), R5
+	MOVD 24(R1), R6
+	MOVD R5, 16(R0)
+	MOVD R6, 24(R0)
+	ADD  R3, R1, R15
 	MOVD -32(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -24(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -32(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -24(R15)
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 
 memmove_end_copy_emit_remainder_encodeBetterBlockAsm1K:
-	MOVD R2, R1
+	MOVD R2, R0
 	JMP  emit_literal_done_emit_remainder_encodeBetterBlockAsm1K
 
 memmove_midemit_remainder_encodeBetterBlockAsm1K:
-	ADD   R5, R1, R2
+	ADD   R5, R0, R2
 	MOVWU R5, R3
 
 	// genMemMoveShort
@@ -28825,57 +28608,57 @@ memmove_midemit_remainder_encodeBetterBlockAsm1K:
 	JMP emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm1K_memmove_move_33through64
 
 emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm1K_memmove_move_17through32:
-	MOVD (R0), R5
-	MOVD 8(R0), R6
-	MOVD R5, (R1)
-	MOVD R6, 8(R1)
-	ADD  R3, R0, R15
+	MOVD (R1), R5
+	MOVD 8(R1), R6
+	MOVD R5, (R0)
+	MOVD R6, 8(R0)
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 	JMP  memmove_mid_end_copy_emit_remainder_encodeBetterBlockAsm1K
 
 emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm1K_memmove_move_33through64:
-	MOVD (R0), R5
-	MOVD 8(R0), R6
-	MOVD R5, (R1)
-	MOVD R6, 8(R1)
-	MOVD 16(R0), R5
-	MOVD 24(R0), R6
-	MOVD R5, 16(R1)
-	MOVD R6, 24(R1)
-	ADD  R3, R0, R15
+	MOVD (R1), R5
+	MOVD 8(R1), R6
+	MOVD R5, (R0)
+	MOVD R6, 8(R0)
+	MOVD 16(R1), R5
+	MOVD 24(R1), R6
+	MOVD R5, 16(R0)
+	MOVD R6, 24(R0)
+	ADD  R3, R1, R15
 	MOVD -32(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -24(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -32(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -24(R15)
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
 
 memmove_mid_end_copy_emit_remainder_encodeBetterBlockAsm1K:
-	MOVD R2, R1
+	MOVD R2, R0
 	JMP  emit_literal_done_emit_remainder_encodeBetterBlockAsm1K
 
 memmove_long_emit_remainder_encodeBetterBlockAsm1K:
-	ADD   R5, R1, R2
+	ADD   R5, R0, R2
 	MOVWU R5, R3
 
 	// genMemMoveLong
-	MOVD    R0, R7
-	MOVD    R1, R8
+	MOVD    R1, R7
+	MOVD    R0, R8
 	MOVD    R3, R9
 	PCALIGN $0x10
 
@@ -28889,20 +28672,20 @@ emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm1Klarge_big_loop_back:
 	SUB  $0x10, R9, R9
 	CMP  $0x10, R9
 	BHS  emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm1Klarge_big_loop_back
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -16(R15), R5
-	ADD  R3, R0, R15
+	ADD  R3, R1, R15
 	MOVD -8(R15), R6
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R5, -16(R15)
-	ADD  R3, R1, R15
+	ADD  R3, R0, R15
 	MOVD R6, -8(R15)
-	MOVD R2, R1
+	MOVD R2, R0
 
 emit_literal_done_emit_remainder_encodeBetterBlockAsm1K:
-	MOVD dst_base+0(FP), R0
-	SUB  R0, R1, R1
-	MOVD R1, ret+56(FP)
+	MOVD dst_base+0(FP), R1
+	SUB  R1, R0, R0
+	MOVD R0, ret+72(FP)
 	RET
 
 // func decodeBlockAsm(dst []byte, src []byte) int

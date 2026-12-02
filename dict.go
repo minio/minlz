@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"sync"
 
 	"github.com/zeebo/xxh3"
 )
@@ -57,6 +58,9 @@ type Dict struct {
 	tables []byte
 	// phrases is the decoded phrase book, or nil without one.
 	phrases *dictPhrases
+
+	encOnce sync.Once
+	enc     *dictEnc
 }
 
 // dictPhrases is a decoded phrase book (SPEC_DICT.md 1.4).

@@ -92,24 +92,24 @@ func encodeGo(dst, src []byte, level int) []byte {
 	switch level {
 	case LevelSuperFast:
 		if len(src) <= 64<<10 {
-			n = encodeFastBlockGo64K(dst[d:], src)
+			n = encodeFastBlockGo64K(dst[d:], src, nil, 0, 1)
 		} else {
-			n = encodeFastBlockGo(dst[d:], src)
+			n = encodeFastBlockGo(dst[d:], src, nil, 0, 1)
 		}
 	case LevelFastest:
 		if len(src) <= 64<<10 {
-			n = encodeBlockGo64K(dst[d:], src)
+			n = encodeBlockGo64K(dst[d:], src, nil, 0, 1)
 		} else {
-			n = encodeBlockGo(dst[d:], src)
+			n = encodeBlockGo(dst[d:], src, nil, 0, 1)
 		}
 	case LevelBalanced:
 		if len(src) <= 64<<10 {
-			n = encodeBlockBetterGo64K(dst[d:], src)
+			n = encodeBlockBetterGo64K(dst[d:], src, nil, nil, 0, 1)
 		} else {
-			n = encodeBlockBetterGo(dst[d:], src)
+			n = encodeBlockBetterGo(dst[d:], src, nil, nil, 0, 1)
 		}
 	case LevelSmallest:
-		n = encodeBlockBest(dst[d:], src)
+		n = encodeBlockBest(dst[d:], src, nil, nil, 0, 1)
 	case LevelUltra:
 		n = encodeBlockUltra(dst[d:], src)
 	case LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD,

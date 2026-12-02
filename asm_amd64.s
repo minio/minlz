@@ -4,39 +4,29 @@
 
 #include "textflag.h"
 
-// func encodeBlockAsm(dst []byte, src []byte, tmp *[131072]byte) int
+// func encodeBlockAsm(dst []byte, src []byte, tmp *[131072]byte, s0 int, r0 int) int
 // Requires: BMI, CMOV, SSE2
-TEXT ·encodeBlockAsm(SB), $40-64
-	MOVQ tmp+48(FP), AX
-	MOVQ dst_base+0(FP), CX
-	MOVQ $0x00000400, DX
-	MOVQ AX, BX
-	PXOR X0, X0
-
-zero_loop_encodeBlockAsm:
-	MOVOU X0, (BX)
-	MOVOU X0, 16(BX)
-	MOVOU X0, 32(BX)
-	MOVOU X0, 48(BX)
-	MOVOU X0, 64(BX)
-	MOVOU X0, 80(BX)
-	MOVOU X0, 96(BX)
-	MOVOU X0, 112(BX)
-	ADDQ  $0x80, BX
-	DECQ  DX
-	JNZ   zero_loop_encodeBlockAsm
-	MOVQ  $0x00000000, 16(SP)
-	MOVQ  src_len+32(FP), DX
-	LEAQ  -17(DX), BX
-	LEAQ  -17(DX), SI
-	MOVQ  SI, 8(SP)
-	SHRQ  $0x05, DX
-	SUBL  DX, BX
-	LEAQ  (CX)(BX*1), BX
-	MOVQ  BX, (SP)
-	MOVL  $0x00000001, DX
-	MOVQ  DX, 24(SP)
-	MOVQ  src_base+24(FP), BX
+TEXT ·encodeBlockAsm(SB), $40-80
+	MOVQ    tmp+48(FP), AX
+	MOVQ    dst_base+0(FP), CX
+	MOVQ    s0+56(FP), DX
+	MOVQ    DX, 16(SP)
+	MOVQ    src_len+32(FP), BX
+	LEAQ    -17(BX), SI
+	MOVQ    SI, 8(SP)
+	SUBQ    DX, BX
+	LEAQ    -17(BX), DX
+	SHRQ    $0x05, BX
+	SUBL    BX, DX
+	LEAQ    (CX)(DX*1), DX
+	MOVQ    DX, (SP)
+	MOVQ    r0+64(FP), DX
+	MOVQ    DX, 24(SP)
+	MOVQ    s0+56(FP), DX
+	MOVL    $0x00000001, BX
+	TESTL   DX, DX
+	CMOVLEQ BX, DX
+	MOVQ    src_base+24(FP), BX
 
 search_loop_encodeBlockAsm:
 	MOVL  DX, SI
@@ -99,11 +89,13 @@ repeat_extend_back_end_encodeBlockAsm:
 	LEAQ 4(CX)(SI*1), R9
 	CMPQ R9, (SP)
 	JB   dst_size_check_ok_1
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_1:
-	LEAQ (BX)(R8*1), R8
+	TESTL SI, SI
+	JZ    repeat_emit_lits_end_encodeBlockAsm
+	LEAQ  (BX)(R8*1), R8
 
 	// emitLiteral
 	LEAL -1(SI), R9
@@ -426,7 +418,7 @@ match_extend_back_loop_encodeBlockAsm:
 match_extend_back_end_encodeBlockAsm:
 	CMPQ CX, (SP)
 	JB   dst_size_check_ok_2
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_2:
@@ -629,7 +621,7 @@ match_emit_lits_copy_encodeBlockAsm:
 	LEAQ 4(CX)(R8*1), R9
 	CMPQ R9, (SP)
 	JB   dst_size_check_ok_3
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_3:
@@ -922,7 +914,7 @@ match_nolit_emitcopy_end_encodeBlockAsm:
 	MOVQ -2(BX)(DX*1), DI
 	CMPQ CX, (SP)
 	JB   match_nolit_dst_ok_encodeBlockAsm
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeBlockAsm:
@@ -955,7 +947,7 @@ match_nolit_len_okencodeBlockAsm:
 	MOVQ DI, 24(SP)
 	CMPQ CX, (SP)
 	JB   dst_size_check_ok_4
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_4:
@@ -1053,7 +1045,7 @@ emit_remainder_encodeBlockAsm:
 	LEAQ 4(CX)(AX*1), BX
 	CMPQ BX, (SP)
 	JB   dst_size_check_ok_5
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_5:
@@ -1238,42 +1230,32 @@ emit_lit_memmove_long_emit_remainder_encodeBlockAsmlarge_forward_sse_loop_32:
 emit_remainder_end_encodeBlockAsm:
 	MOVQ dst_base+0(FP), AX
 	SUBQ AX, CX
-	MOVQ CX, ret+56(FP)
+	MOVQ CX, ret+72(FP)
 	RET
 
-// func encodeBlockAsm2MB(dst []byte, src []byte, tmp *[131072]byte) int
+// func encodeBlockAsm2MB(dst []byte, src []byte, tmp *[131072]byte, s0 int, r0 int) int
 // Requires: BMI, CMOV, SSE2
-TEXT ·encodeBlockAsm2MB(SB), $40-64
-	MOVQ tmp+48(FP), AX
-	MOVQ dst_base+0(FP), CX
-	MOVQ $0x00000400, DX
-	MOVQ AX, BX
-	PXOR X0, X0
-
-zero_loop_encodeBlockAsm2MB:
-	MOVOU X0, (BX)
-	MOVOU X0, 16(BX)
-	MOVOU X0, 32(BX)
-	MOVOU X0, 48(BX)
-	MOVOU X0, 64(BX)
-	MOVOU X0, 80(BX)
-	MOVOU X0, 96(BX)
-	MOVOU X0, 112(BX)
-	ADDQ  $0x80, BX
-	DECQ  DX
-	JNZ   zero_loop_encodeBlockAsm2MB
-	MOVQ  $0x00000000, 16(SP)
-	MOVQ  src_len+32(FP), DX
-	LEAQ  -17(DX), BX
-	LEAQ  -17(DX), SI
-	MOVQ  SI, 8(SP)
-	SHRQ  $0x05, DX
-	SUBL  DX, BX
-	LEAQ  (CX)(BX*1), BX
-	MOVQ  BX, (SP)
-	MOVL  $0x00000001, DX
-	MOVQ  DX, 24(SP)
-	MOVQ  src_base+24(FP), BX
+TEXT ·encodeBlockAsm2MB(SB), $40-80
+	MOVQ    tmp+48(FP), AX
+	MOVQ    dst_base+0(FP), CX
+	MOVQ    s0+56(FP), DX
+	MOVQ    DX, 16(SP)
+	MOVQ    src_len+32(FP), BX
+	LEAQ    -17(BX), SI
+	MOVQ    SI, 8(SP)
+	SUBQ    DX, BX
+	LEAQ    -17(BX), DX
+	SHRQ    $0x05, BX
+	SUBL    BX, DX
+	LEAQ    (CX)(DX*1), DX
+	MOVQ    DX, (SP)
+	MOVQ    r0+64(FP), DX
+	MOVQ    DX, 24(SP)
+	MOVQ    s0+56(FP), DX
+	MOVL    $0x00000001, BX
+	TESTL   DX, DX
+	CMOVLEQ BX, DX
+	MOVQ    src_base+24(FP), BX
 
 search_loop_encodeBlockAsm2MB:
 	MOVL  DX, SI
@@ -1335,11 +1317,13 @@ repeat_extend_back_end_encodeBlockAsm2MB:
 	LEAQ 4(CX)(SI*1), R9
 	CMPQ R9, (SP)
 	JB   dst_size_check_ok_1
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_1:
-	LEAQ (BX)(R8*1), R8
+	TESTL SI, SI
+	JZ    repeat_emit_lits_end_encodeBlockAsm2MB
+	LEAQ  (BX)(R8*1), R8
 
 	// emitLiteral
 	LEAL -1(SI), R9
@@ -1656,7 +1640,7 @@ match_extend_back_loop_encodeBlockAsm2MB:
 match_extend_back_end_encodeBlockAsm2MB:
 	CMPQ CX, (SP)
 	JB   dst_size_check_ok_2
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_2:
@@ -1859,7 +1843,7 @@ match_emit_lits_copy_encodeBlockAsm2MB:
 	LEAQ 4(CX)(R8*1), R9
 	CMPQ R9, (SP)
 	JB   dst_size_check_ok_3
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_3:
@@ -2152,7 +2136,7 @@ match_nolit_emitcopy_end_encodeBlockAsm2MB:
 	MOVQ -2(BX)(DX*1), DI
 	CMPQ CX, (SP)
 	JB   match_nolit_dst_ok_encodeBlockAsm2MB
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeBlockAsm2MB:
@@ -2179,7 +2163,7 @@ match_nolit_dst_ok_encodeBlockAsm2MB:
 	MOVQ  DI, 24(SP)
 	CMPQ  CX, (SP)
 	JB    dst_size_check_ok_4
-	MOVQ  $0x00000000, ret+56(FP)
+	MOVQ  $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_4:
@@ -2277,7 +2261,7 @@ emit_remainder_encodeBlockAsm2MB:
 	LEAQ 4(CX)(AX*1), BX
 	CMPQ BX, (SP)
 	JB   dst_size_check_ok_5
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_5:
@@ -2462,42 +2446,32 @@ emit_lit_memmove_long_emit_remainder_encodeBlockAsm2MBlarge_forward_sse_loop_32:
 emit_remainder_end_encodeBlockAsm2MB:
 	MOVQ dst_base+0(FP), AX
 	SUBQ AX, CX
-	MOVQ CX, ret+56(FP)
+	MOVQ CX, ret+72(FP)
 	RET
 
-// func encodeBlockAsm512K(dst []byte, src []byte, tmp *[65536]byte) int
+// func encodeBlockAsm512K(dst []byte, src []byte, tmp *[65536]byte, s0 int, r0 int) int
 // Requires: BMI, CMOV, SSE2
-TEXT ·encodeBlockAsm512K(SB), $40-64
-	MOVQ tmp+48(FP), AX
-	MOVQ dst_base+0(FP), CX
-	MOVQ $0x00000200, DX
-	MOVQ AX, BX
-	PXOR X0, X0
-
-zero_loop_encodeBlockAsm512K:
-	MOVOU X0, (BX)
-	MOVOU X0, 16(BX)
-	MOVOU X0, 32(BX)
-	MOVOU X0, 48(BX)
-	MOVOU X0, 64(BX)
-	MOVOU X0, 80(BX)
-	MOVOU X0, 96(BX)
-	MOVOU X0, 112(BX)
-	ADDQ  $0x80, BX
-	DECQ  DX
-	JNZ   zero_loop_encodeBlockAsm512K
-	MOVQ  $0x00000000, 16(SP)
-	MOVQ  src_len+32(FP), DX
-	LEAQ  -17(DX), BX
-	LEAQ  -17(DX), SI
-	MOVQ  SI, 8(SP)
-	SHRQ  $0x05, DX
-	SUBL  DX, BX
-	LEAQ  (CX)(BX*1), BX
-	MOVQ  BX, (SP)
-	MOVL  $0x00000001, DX
-	MOVQ  DX, 24(SP)
-	MOVQ  src_base+24(FP), BX
+TEXT ·encodeBlockAsm512K(SB), $40-80
+	MOVQ    tmp+48(FP), AX
+	MOVQ    dst_base+0(FP), CX
+	MOVQ    s0+56(FP), DX
+	MOVQ    DX, 16(SP)
+	MOVQ    src_len+32(FP), BX
+	LEAQ    -17(BX), SI
+	MOVQ    SI, 8(SP)
+	SUBQ    DX, BX
+	LEAQ    -17(BX), DX
+	SHRQ    $0x05, BX
+	SUBL    BX, DX
+	LEAQ    (CX)(DX*1), DX
+	MOVQ    DX, (SP)
+	MOVQ    r0+64(FP), DX
+	MOVQ    DX, 24(SP)
+	MOVQ    s0+56(FP), DX
+	MOVL    $0x00000001, BX
+	TESTL   DX, DX
+	CMOVLEQ BX, DX
+	MOVQ    src_base+24(FP), BX
 
 search_loop_encodeBlockAsm512K:
 	MOVL  DX, SI
@@ -2559,11 +2533,13 @@ repeat_extend_back_end_encodeBlockAsm512K:
 	LEAQ 4(CX)(SI*1), R9
 	CMPQ R9, (SP)
 	JB   dst_size_check_ok_1
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_1:
-	LEAQ (BX)(R8*1), R8
+	TESTL SI, SI
+	JZ    repeat_emit_lits_end_encodeBlockAsm512K
+	LEAQ  (BX)(R8*1), R8
 
 	// emitLiteral
 	LEAL -1(SI), R9
@@ -2880,7 +2856,7 @@ match_extend_back_loop_encodeBlockAsm512K:
 match_extend_back_end_encodeBlockAsm512K:
 	CMPQ CX, (SP)
 	JB   dst_size_check_ok_2
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_2:
@@ -3083,7 +3059,7 @@ match_emit_lits_copy_encodeBlockAsm512K:
 	LEAQ 4(CX)(R8*1), R9
 	CMPQ R9, (SP)
 	JB   dst_size_check_ok_3
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_3:
@@ -3376,7 +3352,7 @@ match_nolit_emitcopy_end_encodeBlockAsm512K:
 	MOVQ -2(BX)(DX*1), DI
 	CMPQ CX, (SP)
 	JB   match_nolit_dst_ok_encodeBlockAsm512K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeBlockAsm512K:
@@ -3403,7 +3379,7 @@ match_nolit_dst_ok_encodeBlockAsm512K:
 	MOVQ  DI, 24(SP)
 	CMPQ  CX, (SP)
 	JB    dst_size_check_ok_4
-	MOVQ  $0x00000000, ret+56(FP)
+	MOVQ  $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_4:
@@ -3501,7 +3477,7 @@ emit_remainder_encodeBlockAsm512K:
 	LEAQ 4(CX)(AX*1), BX
 	CMPQ BX, (SP)
 	JB   dst_size_check_ok_5
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_5:
@@ -3686,42 +3662,32 @@ emit_lit_memmove_long_emit_remainder_encodeBlockAsm512Klarge_forward_sse_loop_32
 emit_remainder_end_encodeBlockAsm512K:
 	MOVQ dst_base+0(FP), AX
 	SUBQ AX, CX
-	MOVQ CX, ret+56(FP)
+	MOVQ CX, ret+72(FP)
 	RET
 
-// func encodeBlockAsm64K(dst []byte, src []byte, tmp *[16384]byte) int
+// func encodeBlockAsm64K(dst []byte, src []byte, tmp *[16384]byte, s0 int, r0 int) int
 // Requires: BMI, CMOV, SSE2
-TEXT ·encodeBlockAsm64K(SB), $40-64
-	MOVQ tmp+48(FP), AX
-	MOVQ dst_base+0(FP), CX
-	MOVQ $0x00000080, DX
-	MOVQ AX, BX
-	PXOR X0, X0
-
-zero_loop_encodeBlockAsm64K:
-	MOVOU X0, (BX)
-	MOVOU X0, 16(BX)
-	MOVOU X0, 32(BX)
-	MOVOU X0, 48(BX)
-	MOVOU X0, 64(BX)
-	MOVOU X0, 80(BX)
-	MOVOU X0, 96(BX)
-	MOVOU X0, 112(BX)
-	ADDQ  $0x80, BX
-	DECQ  DX
-	JNZ   zero_loop_encodeBlockAsm64K
-	MOVQ  $0x00000000, 16(SP)
-	MOVQ  src_len+32(FP), DX
-	LEAQ  -17(DX), BX
-	LEAQ  -17(DX), SI
-	MOVQ  SI, 8(SP)
-	SHRQ  $0x05, DX
-	SUBL  DX, BX
-	LEAQ  (CX)(BX*1), BX
-	MOVQ  BX, (SP)
-	MOVL  $0x00000001, DX
-	MOVQ  DX, 24(SP)
-	MOVQ  src_base+24(FP), BX
+TEXT ·encodeBlockAsm64K(SB), $40-80
+	MOVQ    tmp+48(FP), AX
+	MOVQ    dst_base+0(FP), CX
+	MOVQ    s0+56(FP), DX
+	MOVQ    DX, 16(SP)
+	MOVQ    src_len+32(FP), BX
+	LEAQ    -17(BX), SI
+	MOVQ    SI, 8(SP)
+	SUBQ    DX, BX
+	LEAQ    -17(BX), DX
+	SHRQ    $0x05, BX
+	SUBL    BX, DX
+	LEAQ    (CX)(DX*1), DX
+	MOVQ    DX, (SP)
+	MOVQ    r0+64(FP), DX
+	MOVQ    DX, 24(SP)
+	MOVQ    s0+56(FP), DX
+	MOVL    $0x00000001, BX
+	TESTL   DX, DX
+	CMOVLEQ BX, DX
+	MOVQ    src_base+24(FP), BX
 
 search_loop_encodeBlockAsm64K:
 	MOVL    DX, SI
@@ -3783,11 +3749,13 @@ repeat_extend_back_end_encodeBlockAsm64K:
 	LEAQ 3(CX)(SI*1), R9
 	CMPQ R9, (SP)
 	JB   dst_size_check_ok_1
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_1:
-	LEAQ (BX)(R8*1), R8
+	TESTL SI, SI
+	JZ    repeat_emit_lits_end_encodeBlockAsm64K
+	LEAQ  (BX)(R8*1), R8
 
 	// emitLiteral
 	LEAL -1(SI), R9
@@ -4092,7 +4060,7 @@ match_extend_back_loop_encodeBlockAsm64K:
 match_extend_back_end_encodeBlockAsm64K:
 	CMPQ CX, (SP)
 	JB   dst_size_check_ok_2
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_2:
@@ -4249,7 +4217,7 @@ match_emit_lits_copy_encodeBlockAsm64K:
 	LEAQ 3(CX)(R8*1), R9
 	CMPQ R9, (SP)
 	JB   dst_size_check_ok_3
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_3:
@@ -4487,7 +4455,7 @@ match_nolit_emitcopy_end_encodeBlockAsm64K:
 	MOVQ -2(BX)(DX*1), DI
 	CMPQ CX, (SP)
 	JB   match_nolit_dst_ok_encodeBlockAsm64K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeBlockAsm64K:
@@ -4514,7 +4482,7 @@ match_nolit_dst_ok_encodeBlockAsm64K:
 	MOVQ    DI, 24(SP)
 	CMPQ    CX, (SP)
 	JB      dst_size_check_ok_4
-	MOVQ    $0x00000000, ret+56(FP)
+	MOVQ    $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_4:
@@ -4612,7 +4580,7 @@ emit_remainder_encodeBlockAsm64K:
 	LEAQ 3(CX)(AX*1), BX
 	CMPQ BX, (SP)
 	JB   dst_size_check_ok_5
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_5:
@@ -4785,42 +4753,32 @@ emit_lit_memmove_long_emit_remainder_encodeBlockAsm64Klarge_forward_sse_loop_32:
 emit_remainder_end_encodeBlockAsm64K:
 	MOVQ dst_base+0(FP), AX
 	SUBQ AX, CX
-	MOVQ CX, ret+56(FP)
+	MOVQ CX, ret+72(FP)
 	RET
 
-// func encodeBlockAsm16K(dst []byte, src []byte, tmp *[8192]byte) int
+// func encodeBlockAsm16K(dst []byte, src []byte, tmp *[8192]byte, s0 int, r0 int) int
 // Requires: BMI, CMOV, SSE2
-TEXT ·encodeBlockAsm16K(SB), $40-64
-	MOVQ tmp+48(FP), AX
-	MOVQ dst_base+0(FP), CX
-	MOVQ $0x00000040, DX
-	MOVQ AX, BX
-	PXOR X0, X0
-
-zero_loop_encodeBlockAsm16K:
-	MOVOU X0, (BX)
-	MOVOU X0, 16(BX)
-	MOVOU X0, 32(BX)
-	MOVOU X0, 48(BX)
-	MOVOU X0, 64(BX)
-	MOVOU X0, 80(BX)
-	MOVOU X0, 96(BX)
-	MOVOU X0, 112(BX)
-	ADDQ  $0x80, BX
-	DECQ  DX
-	JNZ   zero_loop_encodeBlockAsm16K
-	MOVQ  $0x00000000, 16(SP)
-	MOVQ  src_len+32(FP), DX
-	LEAQ  -17(DX), BX
-	LEAQ  -17(DX), SI
-	MOVQ  SI, 8(SP)
-	SHRQ  $0x05, DX
-	SUBL  DX, BX
-	LEAQ  (CX)(BX*1), BX
-	MOVQ  BX, (SP)
-	MOVL  $0x00000001, DX
-	MOVQ  DX, 24(SP)
-	MOVQ  src_base+24(FP), BX
+TEXT ·encodeBlockAsm16K(SB), $40-80
+	MOVQ    tmp+48(FP), AX
+	MOVQ    dst_base+0(FP), CX
+	MOVQ    s0+56(FP), DX
+	MOVQ    DX, 16(SP)
+	MOVQ    src_len+32(FP), BX
+	LEAQ    -17(BX), SI
+	MOVQ    SI, 8(SP)
+	SUBQ    DX, BX
+	LEAQ    -17(BX), DX
+	SHRQ    $0x05, BX
+	SUBL    BX, DX
+	LEAQ    (CX)(DX*1), DX
+	MOVQ    DX, (SP)
+	MOVQ    r0+64(FP), DX
+	MOVQ    DX, 24(SP)
+	MOVQ    s0+56(FP), DX
+	MOVL    $0x00000001, BX
+	TESTL   DX, DX
+	CMOVLEQ BX, DX
+	MOVQ    src_base+24(FP), BX
 
 search_loop_encodeBlockAsm16K:
 	MOVL    DX, SI
@@ -4882,11 +4840,13 @@ repeat_extend_back_end_encodeBlockAsm16K:
 	LEAQ 3(CX)(SI*1), R9
 	CMPQ R9, (SP)
 	JB   dst_size_check_ok_1
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_1:
-	LEAQ (BX)(R8*1), R8
+	TESTL SI, SI
+	JZ    repeat_emit_lits_end_encodeBlockAsm16K
+	LEAQ  (BX)(R8*1), R8
 
 	// emitLiteral
 	LEAL -1(SI), R9
@@ -5191,7 +5151,7 @@ match_extend_back_loop_encodeBlockAsm16K:
 match_extend_back_end_encodeBlockAsm16K:
 	CMPQ CX, (SP)
 	JB   dst_size_check_ok_2
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_2:
@@ -5348,7 +5308,7 @@ match_emit_lits_copy_encodeBlockAsm16K:
 	LEAQ 3(CX)(R8*1), R9
 	CMPQ R9, (SP)
 	JB   dst_size_check_ok_3
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_3:
@@ -5586,7 +5546,7 @@ match_nolit_emitcopy_end_encodeBlockAsm16K:
 	MOVQ -2(BX)(DX*1), DI
 	CMPQ CX, (SP)
 	JB   match_nolit_dst_ok_encodeBlockAsm16K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeBlockAsm16K:
@@ -5613,7 +5573,7 @@ match_nolit_dst_ok_encodeBlockAsm16K:
 	MOVQ    DI, 24(SP)
 	CMPQ    CX, (SP)
 	JB      dst_size_check_ok_4
-	MOVQ    $0x00000000, ret+56(FP)
+	MOVQ    $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_4:
@@ -5711,7 +5671,7 @@ emit_remainder_encodeBlockAsm16K:
 	LEAQ 3(CX)(AX*1), BX
 	CMPQ BX, (SP)
 	JB   dst_size_check_ok_5
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_5:
@@ -5884,42 +5844,32 @@ emit_lit_memmove_long_emit_remainder_encodeBlockAsm16Klarge_forward_sse_loop_32:
 emit_remainder_end_encodeBlockAsm16K:
 	MOVQ dst_base+0(FP), AX
 	SUBQ AX, CX
-	MOVQ CX, ret+56(FP)
+	MOVQ CX, ret+72(FP)
 	RET
 
-// func encodeBlockAsm4K(dst []byte, src []byte, tmp *[2048]byte) int
+// func encodeBlockAsm4K(dst []byte, src []byte, tmp *[2048]byte, s0 int, r0 int) int
 // Requires: BMI, CMOV, SSE2
-TEXT ·encodeBlockAsm4K(SB), $40-64
-	MOVQ tmp+48(FP), AX
-	MOVQ dst_base+0(FP), CX
-	MOVQ $0x00000010, DX
-	MOVQ AX, BX
-	PXOR X0, X0
-
-zero_loop_encodeBlockAsm4K:
-	MOVOU X0, (BX)
-	MOVOU X0, 16(BX)
-	MOVOU X0, 32(BX)
-	MOVOU X0, 48(BX)
-	MOVOU X0, 64(BX)
-	MOVOU X0, 80(BX)
-	MOVOU X0, 96(BX)
-	MOVOU X0, 112(BX)
-	ADDQ  $0x80, BX
-	DECQ  DX
-	JNZ   zero_loop_encodeBlockAsm4K
-	MOVQ  $0x00000000, 16(SP)
-	MOVQ  src_len+32(FP), DX
-	LEAQ  -17(DX), BX
-	LEAQ  -17(DX), SI
-	MOVQ  SI, 8(SP)
-	SHRQ  $0x05, DX
-	SUBL  DX, BX
-	LEAQ  (CX)(BX*1), BX
-	MOVQ  BX, (SP)
-	MOVL  $0x00000001, DX
-	MOVQ  DX, 24(SP)
-	MOVQ  src_base+24(FP), BX
+TEXT ·encodeBlockAsm4K(SB), $40-80
+	MOVQ    tmp+48(FP), AX
+	MOVQ    dst_base+0(FP), CX
+	MOVQ    s0+56(FP), DX
+	MOVQ    DX, 16(SP)
+	MOVQ    src_len+32(FP), BX
+	LEAQ    -17(BX), SI
+	MOVQ    SI, 8(SP)
+	SUBQ    DX, BX
+	LEAQ    -17(BX), DX
+	SHRQ    $0x05, BX
+	SUBL    BX, DX
+	LEAQ    (CX)(DX*1), DX
+	MOVQ    DX, (SP)
+	MOVQ    r0+64(FP), DX
+	MOVQ    DX, 24(SP)
+	MOVQ    s0+56(FP), DX
+	MOVL    $0x00000001, BX
+	TESTL   DX, DX
+	CMOVLEQ BX, DX
+	MOVQ    src_base+24(FP), BX
 
 search_loop_encodeBlockAsm4K:
 	MOVL    DX, SI
@@ -5981,11 +5931,13 @@ repeat_extend_back_end_encodeBlockAsm4K:
 	LEAQ 3(CX)(SI*1), R9
 	CMPQ R9, (SP)
 	JB   dst_size_check_ok_1
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_1:
-	LEAQ (BX)(R8*1), R8
+	TESTL SI, SI
+	JZ    repeat_emit_lits_end_encodeBlockAsm4K
+	LEAQ  (BX)(R8*1), R8
 
 	// emitLiteral
 	LEAL -1(SI), R9
@@ -6290,7 +6242,7 @@ match_extend_back_loop_encodeBlockAsm4K:
 match_extend_back_end_encodeBlockAsm4K:
 	CMPQ CX, (SP)
 	JB   dst_size_check_ok_2
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_2:
@@ -6447,7 +6399,7 @@ match_emit_lits_copy_encodeBlockAsm4K:
 	LEAQ 3(CX)(R8*1), R9
 	CMPQ R9, (SP)
 	JB   dst_size_check_ok_3
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_3:
@@ -6685,7 +6637,7 @@ match_nolit_emitcopy_end_encodeBlockAsm4K:
 	MOVQ -2(BX)(DX*1), DI
 	CMPQ CX, (SP)
 	JB   match_nolit_dst_ok_encodeBlockAsm4K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeBlockAsm4K:
@@ -6712,7 +6664,7 @@ match_nolit_dst_ok_encodeBlockAsm4K:
 	MOVQ    DI, 24(SP)
 	CMPQ    CX, (SP)
 	JB      dst_size_check_ok_4
-	MOVQ    $0x00000000, ret+56(FP)
+	MOVQ    $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_4:
@@ -6810,7 +6762,7 @@ emit_remainder_encodeBlockAsm4K:
 	LEAQ 3(CX)(AX*1), BX
 	CMPQ BX, (SP)
 	JB   dst_size_check_ok_5
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_5:
@@ -6983,42 +6935,32 @@ emit_lit_memmove_long_emit_remainder_encodeBlockAsm4Klarge_forward_sse_loop_32:
 emit_remainder_end_encodeBlockAsm4K:
 	MOVQ dst_base+0(FP), AX
 	SUBQ AX, CX
-	MOVQ CX, ret+56(FP)
+	MOVQ CX, ret+72(FP)
 	RET
 
-// func encodeBlockAsm1K(dst []byte, src []byte, tmp *[1024]byte) int
+// func encodeBlockAsm1K(dst []byte, src []byte, tmp *[1024]byte, s0 int, r0 int) int
 // Requires: BMI, CMOV, SSE2
-TEXT ·encodeBlockAsm1K(SB), $40-64
-	MOVQ tmp+48(FP), AX
-	MOVQ dst_base+0(FP), CX
-	MOVQ $0x00000008, DX
-	MOVQ AX, BX
-	PXOR X0, X0
-
-zero_loop_encodeBlockAsm1K:
-	MOVOU X0, (BX)
-	MOVOU X0, 16(BX)
-	MOVOU X0, 32(BX)
-	MOVOU X0, 48(BX)
-	MOVOU X0, 64(BX)
-	MOVOU X0, 80(BX)
-	MOVOU X0, 96(BX)
-	MOVOU X0, 112(BX)
-	ADDQ  $0x80, BX
-	DECQ  DX
-	JNZ   zero_loop_encodeBlockAsm1K
-	MOVQ  $0x00000000, 16(SP)
-	MOVQ  src_len+32(FP), DX
-	LEAQ  -17(DX), BX
-	LEAQ  -17(DX), SI
-	MOVQ  SI, 8(SP)
-	SHRQ  $0x05, DX
-	SUBL  DX, BX
-	LEAQ  (CX)(BX*1), BX
-	MOVQ  BX, (SP)
-	MOVL  $0x00000001, DX
-	MOVQ  DX, 24(SP)
-	MOVQ  src_base+24(FP), BX
+TEXT ·encodeBlockAsm1K(SB), $40-80
+	MOVQ    tmp+48(FP), AX
+	MOVQ    dst_base+0(FP), CX
+	MOVQ    s0+56(FP), DX
+	MOVQ    DX, 16(SP)
+	MOVQ    src_len+32(FP), BX
+	LEAQ    -17(BX), SI
+	MOVQ    SI, 8(SP)
+	SUBQ    DX, BX
+	LEAQ    -17(BX), DX
+	SHRQ    $0x05, BX
+	SUBL    BX, DX
+	LEAQ    (CX)(DX*1), DX
+	MOVQ    DX, (SP)
+	MOVQ    r0+64(FP), DX
+	MOVQ    DX, 24(SP)
+	MOVQ    s0+56(FP), DX
+	MOVL    $0x00000001, BX
+	TESTL   DX, DX
+	CMOVLEQ BX, DX
+	MOVQ    src_base+24(FP), BX
 
 search_loop_encodeBlockAsm1K:
 	MOVL    DX, SI
@@ -7080,11 +7022,13 @@ repeat_extend_back_end_encodeBlockAsm1K:
 	LEAQ 3(CX)(SI*1), R9
 	CMPQ R9, (SP)
 	JB   dst_size_check_ok_1
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_1:
-	LEAQ (BX)(R8*1), R8
+	TESTL SI, SI
+	JZ    repeat_emit_lits_end_encodeBlockAsm1K
+	LEAQ  (BX)(R8*1), R8
 
 	// emitLiteral
 	LEAL -1(SI), R9
@@ -7389,7 +7333,7 @@ match_extend_back_loop_encodeBlockAsm1K:
 match_extend_back_end_encodeBlockAsm1K:
 	CMPQ CX, (SP)
 	JB   dst_size_check_ok_2
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_2:
@@ -7546,7 +7490,7 @@ match_emit_lits_copy_encodeBlockAsm1K:
 	LEAQ 3(CX)(R8*1), R9
 	CMPQ R9, (SP)
 	JB   dst_size_check_ok_3
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_3:
@@ -7784,7 +7728,7 @@ match_nolit_emitcopy_end_encodeBlockAsm1K:
 	MOVQ -2(BX)(DX*1), DI
 	CMPQ CX, (SP)
 	JB   match_nolit_dst_ok_encodeBlockAsm1K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeBlockAsm1K:
@@ -7811,7 +7755,7 @@ match_nolit_dst_ok_encodeBlockAsm1K:
 	MOVQ    DI, 24(SP)
 	CMPQ    CX, (SP)
 	JB      dst_size_check_ok_4
-	MOVQ    $0x00000000, ret+56(FP)
+	MOVQ    $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_4:
@@ -7909,7 +7853,7 @@ emit_remainder_encodeBlockAsm1K:
 	LEAQ 3(CX)(AX*1), BX
 	CMPQ BX, (SP)
 	JB   dst_size_check_ok_5
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_5:
@@ -8082,42 +8026,32 @@ emit_lit_memmove_long_emit_remainder_encodeBlockAsm1Klarge_forward_sse_loop_32:
 emit_remainder_end_encodeBlockAsm1K:
 	MOVQ dst_base+0(FP), AX
 	SUBQ AX, CX
-	MOVQ CX, ret+56(FP)
+	MOVQ CX, ret+72(FP)
 	RET
 
-// func encodeFastBlockAsm(dst []byte, src []byte, tmp *[65536]byte) int
+// func encodeFastBlockAsm(dst []byte, src []byte, tmp *[65536]byte, s0 int, r0 int) int
 // Requires: BMI, CMOV, SSE2
-TEXT ·encodeFastBlockAsm(SB), $40-64
-	MOVQ tmp+48(FP), AX
-	MOVQ dst_base+0(FP), CX
-	MOVQ $0x00000200, DX
-	MOVQ AX, BX
-	PXOR X0, X0
-
-zero_loop_encodeFastBlockAsm:
-	MOVOU X0, (BX)
-	MOVOU X0, 16(BX)
-	MOVOU X0, 32(BX)
-	MOVOU X0, 48(BX)
-	MOVOU X0, 64(BX)
-	MOVOU X0, 80(BX)
-	MOVOU X0, 96(BX)
-	MOVOU X0, 112(BX)
-	ADDQ  $0x80, BX
-	DECQ  DX
-	JNZ   zero_loop_encodeFastBlockAsm
-	MOVQ  $0x00000000, 16(SP)
-	MOVQ  src_len+32(FP), DX
-	LEAQ  -17(DX), BX
-	LEAQ  -17(DX), SI
-	MOVQ  SI, 8(SP)
-	SHRQ  $0x03, DX
-	SUBL  DX, BX
-	LEAQ  (CX)(BX*1), BX
-	MOVQ  BX, (SP)
-	MOVL  $0x00000001, DX
-	MOVQ  DX, 24(SP)
-	MOVQ  src_base+24(FP), BX
+TEXT ·encodeFastBlockAsm(SB), $40-80
+	MOVQ    tmp+48(FP), AX
+	MOVQ    dst_base+0(FP), CX
+	MOVQ    s0+56(FP), DX
+	MOVQ    DX, 16(SP)
+	MOVQ    src_len+32(FP), BX
+	LEAQ    -17(BX), SI
+	MOVQ    SI, 8(SP)
+	SUBQ    DX, BX
+	LEAQ    -17(BX), DX
+	SHRQ    $0x03, BX
+	SUBL    BX, DX
+	LEAQ    (CX)(DX*1), DX
+	MOVQ    DX, (SP)
+	MOVQ    r0+64(FP), DX
+	MOVQ    DX, 24(SP)
+	MOVQ    s0+56(FP), DX
+	MOVL    $0x00000001, BX
+	TESTL   DX, DX
+	CMOVLEQ BX, DX
+	MOVQ    src_base+24(FP), BX
 
 search_loop_encodeFastBlockAsm:
 	MOVL  DX, SI
@@ -8159,11 +8093,13 @@ search_loop_encodeFastBlockAsm:
 	LEAQ  4(CX)(SI*1), R9
 	CMPQ  R9, (SP)
 	JB    dst_size_check_ok_1
-	MOVQ  $0x00000000, ret+56(FP)
+	MOVQ  $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_1:
-	LEAQ (BX)(R8*1), R8
+	TESTL SI, SI
+	JZ    repeat_emit_lits_end_encodeFastBlockAsm
+	LEAQ  (BX)(R8*1), R8
 
 	// emitLiteral
 	LEAL -1(SI), R9
@@ -8469,7 +8405,7 @@ candidate2_match_encodeFastBlockAsm:
 candidate_match_encodeFastBlockAsm:
 	CMPQ CX, (SP)
 	JB   dst_size_check_ok_2
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_2:
@@ -8567,7 +8503,7 @@ match_nolit_end_encodeFastBlockAsm:
 	LEAQ 4(CX)(R8*1), R9
 	CMPQ R9, (SP)
 	JB   dst_size_check_ok_3
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_3:
@@ -8860,7 +8796,7 @@ match_nolit_emitcopy_end_encodeFastBlockAsm:
 	MOVQ -2(BX)(DX*1), DI
 	CMPQ CX, (SP)
 	JB   match_nolit_dst_ok_encodeFastBlockAsm
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeFastBlockAsm:
@@ -8891,7 +8827,7 @@ match_nolit_len_okencodeFastBlockAsm:
 	MOVQ DI, 24(SP)
 	CMPQ CX, (SP)
 	JB   dst_size_check_ok_4
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_4:
@@ -8989,7 +8925,7 @@ emit_remainder_encodeFastBlockAsm:
 	LEAQ 4(CX)(AX*1), BX
 	CMPQ BX, (SP)
 	JB   dst_size_check_ok_5
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_5:
@@ -9174,42 +9110,32 @@ emit_lit_memmove_long_emit_remainder_encodeFastBlockAsmlarge_forward_sse_loop_32
 emit_remainder_end_encodeFastBlockAsm:
 	MOVQ dst_base+0(FP), AX
 	SUBQ AX, CX
-	MOVQ CX, ret+56(FP)
+	MOVQ CX, ret+72(FP)
 	RET
 
-// func encodeFastBlockAsm2MB(dst []byte, src []byte, tmp *[32768]byte) int
-// Requires: BMI, SSE2
-TEXT ·encodeFastBlockAsm2MB(SB), $40-64
-	MOVQ tmp+48(FP), AX
-	MOVQ dst_base+0(FP), CX
-	MOVQ $0x00000100, DX
-	MOVQ AX, BX
-	PXOR X0, X0
-
-zero_loop_encodeFastBlockAsm2MB:
-	MOVOU X0, (BX)
-	MOVOU X0, 16(BX)
-	MOVOU X0, 32(BX)
-	MOVOU X0, 48(BX)
-	MOVOU X0, 64(BX)
-	MOVOU X0, 80(BX)
-	MOVOU X0, 96(BX)
-	MOVOU X0, 112(BX)
-	ADDQ  $0x80, BX
-	DECQ  DX
-	JNZ   zero_loop_encodeFastBlockAsm2MB
-	MOVQ  $0x00000000, 16(SP)
-	MOVQ  src_len+32(FP), DX
-	LEAQ  -17(DX), BX
-	LEAQ  -17(DX), SI
-	MOVQ  SI, 8(SP)
-	SHRQ  $0x03, DX
-	SUBL  DX, BX
-	LEAQ  (CX)(BX*1), BX
-	MOVQ  BX, (SP)
-	MOVL  $0x00000001, DX
-	MOVQ  DX, 24(SP)
-	MOVQ  src_base+24(FP), BX
+// func encodeFastBlockAsm2MB(dst []byte, src []byte, tmp *[32768]byte, s0 int, r0 int) int
+// Requires: BMI, CMOV, SSE2
+TEXT ·encodeFastBlockAsm2MB(SB), $40-80
+	MOVQ    tmp+48(FP), AX
+	MOVQ    dst_base+0(FP), CX
+	MOVQ    s0+56(FP), DX
+	MOVQ    DX, 16(SP)
+	MOVQ    src_len+32(FP), BX
+	LEAQ    -17(BX), SI
+	MOVQ    SI, 8(SP)
+	SUBQ    DX, BX
+	LEAQ    -17(BX), DX
+	SHRQ    $0x03, BX
+	SUBL    BX, DX
+	LEAQ    (CX)(DX*1), DX
+	MOVQ    DX, (SP)
+	MOVQ    r0+64(FP), DX
+	MOVQ    DX, 24(SP)
+	MOVQ    s0+56(FP), DX
+	MOVL    $0x00000001, BX
+	TESTL   DX, DX
+	CMOVLEQ BX, DX
+	MOVQ    src_base+24(FP), BX
 
 search_loop_encodeFastBlockAsm2MB:
 	MOVL  DX, SI
@@ -9250,11 +9176,13 @@ search_loop_encodeFastBlockAsm2MB:
 	LEAQ  4(CX)(SI*1), R9
 	CMPQ  R9, (SP)
 	JB    dst_size_check_ok_1
-	MOVQ  $0x00000000, ret+56(FP)
+	MOVQ  $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_1:
-	LEAQ (BX)(R8*1), R8
+	TESTL SI, SI
+	JZ    repeat_emit_lits_end_encodeFastBlockAsm2MB
+	LEAQ  (BX)(R8*1), R8
 
 	// emitLiteral
 	LEAL -1(SI), R9
@@ -9554,7 +9482,7 @@ candidate2_match_encodeFastBlockAsm2MB:
 candidate_match_encodeFastBlockAsm2MB:
 	CMPQ CX, (SP)
 	JB   dst_size_check_ok_2
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_2:
@@ -9652,7 +9580,7 @@ match_nolit_end_encodeFastBlockAsm2MB:
 	LEAQ 4(CX)(R8*1), R9
 	CMPQ R9, (SP)
 	JB   dst_size_check_ok_3
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_3:
@@ -9945,7 +9873,7 @@ match_nolit_emitcopy_end_encodeFastBlockAsm2MB:
 	MOVQ -2(BX)(DX*1), DI
 	CMPQ CX, (SP)
 	JB   match_nolit_dst_ok_encodeFastBlockAsm2MB
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeFastBlockAsm2MB:
@@ -9970,7 +9898,7 @@ match_nolit_dst_ok_encodeFastBlockAsm2MB:
 	MOVQ  DI, 24(SP)
 	CMPQ  CX, (SP)
 	JB    dst_size_check_ok_4
-	MOVQ  $0x00000000, ret+56(FP)
+	MOVQ  $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_4:
@@ -10068,7 +9996,7 @@ emit_remainder_encodeFastBlockAsm2MB:
 	LEAQ 4(CX)(AX*1), BX
 	CMPQ BX, (SP)
 	JB   dst_size_check_ok_5
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_5:
@@ -10253,42 +10181,32 @@ emit_lit_memmove_long_emit_remainder_encodeFastBlockAsm2MBlarge_forward_sse_loop
 emit_remainder_end_encodeFastBlockAsm2MB:
 	MOVQ dst_base+0(FP), AX
 	SUBQ AX, CX
-	MOVQ CX, ret+56(FP)
+	MOVQ CX, ret+72(FP)
 	RET
 
-// func encodeFastBlockAsm512K(dst []byte, src []byte, tmp *[32768]byte) int
-// Requires: BMI, SSE2
-TEXT ·encodeFastBlockAsm512K(SB), $40-64
-	MOVQ tmp+48(FP), AX
-	MOVQ dst_base+0(FP), CX
-	MOVQ $0x00000100, DX
-	MOVQ AX, BX
-	PXOR X0, X0
-
-zero_loop_encodeFastBlockAsm512K:
-	MOVOU X0, (BX)
-	MOVOU X0, 16(BX)
-	MOVOU X0, 32(BX)
-	MOVOU X0, 48(BX)
-	MOVOU X0, 64(BX)
-	MOVOU X0, 80(BX)
-	MOVOU X0, 96(BX)
-	MOVOU X0, 112(BX)
-	ADDQ  $0x80, BX
-	DECQ  DX
-	JNZ   zero_loop_encodeFastBlockAsm512K
-	MOVQ  $0x00000000, 16(SP)
-	MOVQ  src_len+32(FP), DX
-	LEAQ  -17(DX), BX
-	LEAQ  -17(DX), SI
-	MOVQ  SI, 8(SP)
-	SHRQ  $0x03, DX
-	SUBL  DX, BX
-	LEAQ  (CX)(BX*1), BX
-	MOVQ  BX, (SP)
-	MOVL  $0x00000001, DX
-	MOVQ  DX, 24(SP)
-	MOVQ  src_base+24(FP), BX
+// func encodeFastBlockAsm512K(dst []byte, src []byte, tmp *[32768]byte, s0 int, r0 int) int
+// Requires: BMI, CMOV, SSE2
+TEXT ·encodeFastBlockAsm512K(SB), $40-80
+	MOVQ    tmp+48(FP), AX
+	MOVQ    dst_base+0(FP), CX
+	MOVQ    s0+56(FP), DX
+	MOVQ    DX, 16(SP)
+	MOVQ    src_len+32(FP), BX
+	LEAQ    -17(BX), SI
+	MOVQ    SI, 8(SP)
+	SUBQ    DX, BX
+	LEAQ    -17(BX), DX
+	SHRQ    $0x03, BX
+	SUBL    BX, DX
+	LEAQ    (CX)(DX*1), DX
+	MOVQ    DX, (SP)
+	MOVQ    r0+64(FP), DX
+	MOVQ    DX, 24(SP)
+	MOVQ    s0+56(FP), DX
+	MOVL    $0x00000001, BX
+	TESTL   DX, DX
+	CMOVLEQ BX, DX
+	MOVQ    src_base+24(FP), BX
 
 search_loop_encodeFastBlockAsm512K:
 	MOVL  DX, SI
@@ -10329,11 +10247,13 @@ search_loop_encodeFastBlockAsm512K:
 	LEAQ  4(CX)(SI*1), R9
 	CMPQ  R9, (SP)
 	JB    dst_size_check_ok_1
-	MOVQ  $0x00000000, ret+56(FP)
+	MOVQ  $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_1:
-	LEAQ (BX)(R8*1), R8
+	TESTL SI, SI
+	JZ    repeat_emit_lits_end_encodeFastBlockAsm512K
+	LEAQ  (BX)(R8*1), R8
 
 	// emitLiteral
 	LEAL -1(SI), R9
@@ -10633,7 +10553,7 @@ candidate2_match_encodeFastBlockAsm512K:
 candidate_match_encodeFastBlockAsm512K:
 	CMPQ CX, (SP)
 	JB   dst_size_check_ok_2
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_2:
@@ -10731,7 +10651,7 @@ match_nolit_end_encodeFastBlockAsm512K:
 	LEAQ 4(CX)(R8*1), R9
 	CMPQ R9, (SP)
 	JB   dst_size_check_ok_3
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_3:
@@ -11024,7 +10944,7 @@ match_nolit_emitcopy_end_encodeFastBlockAsm512K:
 	MOVQ -2(BX)(DX*1), DI
 	CMPQ CX, (SP)
 	JB   match_nolit_dst_ok_encodeFastBlockAsm512K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeFastBlockAsm512K:
@@ -11049,7 +10969,7 @@ match_nolit_dst_ok_encodeFastBlockAsm512K:
 	MOVQ  DI, 24(SP)
 	CMPQ  CX, (SP)
 	JB    dst_size_check_ok_4
-	MOVQ  $0x00000000, ret+56(FP)
+	MOVQ  $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_4:
@@ -11147,7 +11067,7 @@ emit_remainder_encodeFastBlockAsm512K:
 	LEAQ 4(CX)(AX*1), BX
 	CMPQ BX, (SP)
 	JB   dst_size_check_ok_5
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_5:
@@ -11332,42 +11252,32 @@ emit_lit_memmove_long_emit_remainder_encodeFastBlockAsm512Klarge_forward_sse_loo
 emit_remainder_end_encodeFastBlockAsm512K:
 	MOVQ dst_base+0(FP), AX
 	SUBQ AX, CX
-	MOVQ CX, ret+56(FP)
+	MOVQ CX, ret+72(FP)
 	RET
 
-// func encodeFastBlockAsm64K(dst []byte, src []byte, tmp *[8192]byte) int
-// Requires: BMI, SSE2
-TEXT ·encodeFastBlockAsm64K(SB), $40-64
-	MOVQ tmp+48(FP), AX
-	MOVQ dst_base+0(FP), CX
-	MOVQ $0x00000040, DX
-	MOVQ AX, BX
-	PXOR X0, X0
-
-zero_loop_encodeFastBlockAsm64K:
-	MOVOU X0, (BX)
-	MOVOU X0, 16(BX)
-	MOVOU X0, 32(BX)
-	MOVOU X0, 48(BX)
-	MOVOU X0, 64(BX)
-	MOVOU X0, 80(BX)
-	MOVOU X0, 96(BX)
-	MOVOU X0, 112(BX)
-	ADDQ  $0x80, BX
-	DECQ  DX
-	JNZ   zero_loop_encodeFastBlockAsm64K
-	MOVQ  $0x00000000, 16(SP)
-	MOVQ  src_len+32(FP), DX
-	LEAQ  -17(DX), BX
-	LEAQ  -17(DX), SI
-	MOVQ  SI, 8(SP)
-	SHRQ  $0x03, DX
-	SUBL  DX, BX
-	LEAQ  (CX)(BX*1), BX
-	MOVQ  BX, (SP)
-	MOVL  $0x00000001, DX
-	MOVQ  DX, 24(SP)
-	MOVQ  src_base+24(FP), BX
+// func encodeFastBlockAsm64K(dst []byte, src []byte, tmp *[8192]byte, s0 int, r0 int) int
+// Requires: BMI, CMOV, SSE2
+TEXT ·encodeFastBlockAsm64K(SB), $40-80
+	MOVQ    tmp+48(FP), AX
+	MOVQ    dst_base+0(FP), CX
+	MOVQ    s0+56(FP), DX
+	MOVQ    DX, 16(SP)
+	MOVQ    src_len+32(FP), BX
+	LEAQ    -17(BX), SI
+	MOVQ    SI, 8(SP)
+	SUBQ    DX, BX
+	LEAQ    -17(BX), DX
+	SHRQ    $0x03, BX
+	SUBL    BX, DX
+	LEAQ    (CX)(DX*1), DX
+	MOVQ    DX, (SP)
+	MOVQ    r0+64(FP), DX
+	MOVQ    DX, 24(SP)
+	MOVQ    s0+56(FP), DX
+	MOVL    $0x00000001, BX
+	TESTL   DX, DX
+	CMOVLEQ BX, DX
+	MOVQ    src_base+24(FP), BX
 
 search_loop_encodeFastBlockAsm64K:
 	MOVL    DX, SI
@@ -11408,11 +11318,13 @@ search_loop_encodeFastBlockAsm64K:
 	LEAQ    3(CX)(SI*1), R9
 	CMPQ    R9, (SP)
 	JB      dst_size_check_ok_1
-	MOVQ    $0x00000000, ret+56(FP)
+	MOVQ    $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_1:
-	LEAQ (BX)(R8*1), R8
+	TESTL SI, SI
+	JZ    repeat_emit_lits_end_encodeFastBlockAsm64K
+	LEAQ  (BX)(R8*1), R8
 
 	// emitLiteral
 	LEAL -1(SI), R9
@@ -11700,7 +11612,7 @@ candidate2_match_encodeFastBlockAsm64K:
 candidate_match_encodeFastBlockAsm64K:
 	CMPQ CX, (SP)
 	JB   dst_size_check_ok_2
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_2:
@@ -11798,7 +11710,7 @@ match_nolit_end_encodeFastBlockAsm64K:
 	LEAQ 3(CX)(R8*1), R9
 	CMPQ R9, (SP)
 	JB   dst_size_check_ok_3
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_3:
@@ -12036,7 +11948,7 @@ match_nolit_emitcopy_end_encodeFastBlockAsm64K:
 	MOVQ -2(BX)(DX*1), DI
 	CMPQ CX, (SP)
 	JB   match_nolit_dst_ok_encodeFastBlockAsm64K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeFastBlockAsm64K:
@@ -12061,7 +11973,7 @@ match_nolit_dst_ok_encodeFastBlockAsm64K:
 	MOVQ    DI, 24(SP)
 	CMPQ    CX, (SP)
 	JB      dst_size_check_ok_4
-	MOVQ    $0x00000000, ret+56(FP)
+	MOVQ    $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_4:
@@ -12159,7 +12071,7 @@ emit_remainder_encodeFastBlockAsm64K:
 	LEAQ 3(CX)(AX*1), BX
 	CMPQ BX, (SP)
 	JB   dst_size_check_ok_5
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_5:
@@ -12332,42 +12244,32 @@ emit_lit_memmove_long_emit_remainder_encodeFastBlockAsm64Klarge_forward_sse_loop
 emit_remainder_end_encodeFastBlockAsm64K:
 	MOVQ dst_base+0(FP), AX
 	SUBQ AX, CX
-	MOVQ CX, ret+56(FP)
+	MOVQ CX, ret+72(FP)
 	RET
 
-// func encodeFastBlockAsm16K(dst []byte, src []byte, tmp *[4096]byte) int
-// Requires: BMI, SSE2
-TEXT ·encodeFastBlockAsm16K(SB), $40-64
-	MOVQ tmp+48(FP), AX
-	MOVQ dst_base+0(FP), CX
-	MOVQ $0x00000020, DX
-	MOVQ AX, BX
-	PXOR X0, X0
-
-zero_loop_encodeFastBlockAsm16K:
-	MOVOU X0, (BX)
-	MOVOU X0, 16(BX)
-	MOVOU X0, 32(BX)
-	MOVOU X0, 48(BX)
-	MOVOU X0, 64(BX)
-	MOVOU X0, 80(BX)
-	MOVOU X0, 96(BX)
-	MOVOU X0, 112(BX)
-	ADDQ  $0x80, BX
-	DECQ  DX
-	JNZ   zero_loop_encodeFastBlockAsm16K
-	MOVQ  $0x00000000, 16(SP)
-	MOVQ  src_len+32(FP), DX
-	LEAQ  -17(DX), BX
-	LEAQ  -17(DX), SI
-	MOVQ  SI, 8(SP)
-	SHRQ  $0x03, DX
-	SUBL  DX, BX
-	LEAQ  (CX)(BX*1), BX
-	MOVQ  BX, (SP)
-	MOVL  $0x00000001, DX
-	MOVQ  DX, 24(SP)
-	MOVQ  src_base+24(FP), BX
+// func encodeFastBlockAsm16K(dst []byte, src []byte, tmp *[4096]byte, s0 int, r0 int) int
+// Requires: BMI, CMOV, SSE2
+TEXT ·encodeFastBlockAsm16K(SB), $40-80
+	MOVQ    tmp+48(FP), AX
+	MOVQ    dst_base+0(FP), CX
+	MOVQ    s0+56(FP), DX
+	MOVQ    DX, 16(SP)
+	MOVQ    src_len+32(FP), BX
+	LEAQ    -17(BX), SI
+	MOVQ    SI, 8(SP)
+	SUBQ    DX, BX
+	LEAQ    -17(BX), DX
+	SHRQ    $0x03, BX
+	SUBL    BX, DX
+	LEAQ    (CX)(DX*1), DX
+	MOVQ    DX, (SP)
+	MOVQ    r0+64(FP), DX
+	MOVQ    DX, 24(SP)
+	MOVQ    s0+56(FP), DX
+	MOVL    $0x00000001, BX
+	TESTL   DX, DX
+	CMOVLEQ BX, DX
+	MOVQ    src_base+24(FP), BX
 
 search_loop_encodeFastBlockAsm16K:
 	MOVL    DX, SI
@@ -12408,11 +12310,13 @@ search_loop_encodeFastBlockAsm16K:
 	LEAQ    3(CX)(SI*1), R9
 	CMPQ    R9, (SP)
 	JB      dst_size_check_ok_1
-	MOVQ    $0x00000000, ret+56(FP)
+	MOVQ    $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_1:
-	LEAQ (BX)(R8*1), R8
+	TESTL SI, SI
+	JZ    repeat_emit_lits_end_encodeFastBlockAsm16K
+	LEAQ  (BX)(R8*1), R8
 
 	// emitLiteral
 	LEAL -1(SI), R9
@@ -12700,7 +12604,7 @@ candidate2_match_encodeFastBlockAsm16K:
 candidate_match_encodeFastBlockAsm16K:
 	CMPQ CX, (SP)
 	JB   dst_size_check_ok_2
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_2:
@@ -12798,7 +12702,7 @@ match_nolit_end_encodeFastBlockAsm16K:
 	LEAQ 3(CX)(R8*1), R9
 	CMPQ R9, (SP)
 	JB   dst_size_check_ok_3
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_3:
@@ -13036,7 +12940,7 @@ match_nolit_emitcopy_end_encodeFastBlockAsm16K:
 	MOVQ -2(BX)(DX*1), DI
 	CMPQ CX, (SP)
 	JB   match_nolit_dst_ok_encodeFastBlockAsm16K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeFastBlockAsm16K:
@@ -13061,7 +12965,7 @@ match_nolit_dst_ok_encodeFastBlockAsm16K:
 	MOVQ    DI, 24(SP)
 	CMPQ    CX, (SP)
 	JB      dst_size_check_ok_4
-	MOVQ    $0x00000000, ret+56(FP)
+	MOVQ    $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_4:
@@ -13159,7 +13063,7 @@ emit_remainder_encodeFastBlockAsm16K:
 	LEAQ 3(CX)(AX*1), BX
 	CMPQ BX, (SP)
 	JB   dst_size_check_ok_5
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_5:
@@ -13332,42 +13236,32 @@ emit_lit_memmove_long_emit_remainder_encodeFastBlockAsm16Klarge_forward_sse_loop
 emit_remainder_end_encodeFastBlockAsm16K:
 	MOVQ dst_base+0(FP), AX
 	SUBQ AX, CX
-	MOVQ CX, ret+56(FP)
+	MOVQ CX, ret+72(FP)
 	RET
 
-// func encodeFastBlockAsm4K(dst []byte, src []byte, tmp *[2048]byte) int
-// Requires: BMI, SSE2
-TEXT ·encodeFastBlockAsm4K(SB), $40-64
-	MOVQ tmp+48(FP), AX
-	MOVQ dst_base+0(FP), CX
-	MOVQ $0x00000010, DX
-	MOVQ AX, BX
-	PXOR X0, X0
-
-zero_loop_encodeFastBlockAsm4K:
-	MOVOU X0, (BX)
-	MOVOU X0, 16(BX)
-	MOVOU X0, 32(BX)
-	MOVOU X0, 48(BX)
-	MOVOU X0, 64(BX)
-	MOVOU X0, 80(BX)
-	MOVOU X0, 96(BX)
-	MOVOU X0, 112(BX)
-	ADDQ  $0x80, BX
-	DECQ  DX
-	JNZ   zero_loop_encodeFastBlockAsm4K
-	MOVQ  $0x00000000, 16(SP)
-	MOVQ  src_len+32(FP), DX
-	LEAQ  -17(DX), BX
-	LEAQ  -17(DX), SI
-	MOVQ  SI, 8(SP)
-	SHRQ  $0x03, DX
-	SUBL  DX, BX
-	LEAQ  (CX)(BX*1), BX
-	MOVQ  BX, (SP)
-	MOVL  $0x00000001, DX
-	MOVQ  DX, 24(SP)
-	MOVQ  src_base+24(FP), BX
+// func encodeFastBlockAsm4K(dst []byte, src []byte, tmp *[2048]byte, s0 int, r0 int) int
+// Requires: BMI, CMOV, SSE2
+TEXT ·encodeFastBlockAsm4K(SB), $40-80
+	MOVQ    tmp+48(FP), AX
+	MOVQ    dst_base+0(FP), CX
+	MOVQ    s0+56(FP), DX
+	MOVQ    DX, 16(SP)
+	MOVQ    src_len+32(FP), BX
+	LEAQ    -17(BX), SI
+	MOVQ    SI, 8(SP)
+	SUBQ    DX, BX
+	LEAQ    -17(BX), DX
+	SHRQ    $0x03, BX
+	SUBL    BX, DX
+	LEAQ    (CX)(DX*1), DX
+	MOVQ    DX, (SP)
+	MOVQ    r0+64(FP), DX
+	MOVQ    DX, 24(SP)
+	MOVQ    s0+56(FP), DX
+	MOVL    $0x00000001, BX
+	TESTL   DX, DX
+	CMOVLEQ BX, DX
+	MOVQ    src_base+24(FP), BX
 
 search_loop_encodeFastBlockAsm4K:
 	MOVL    DX, SI
@@ -13408,11 +13302,13 @@ search_loop_encodeFastBlockAsm4K:
 	LEAQ    3(CX)(SI*1), R9
 	CMPQ    R9, (SP)
 	JB      dst_size_check_ok_1
-	MOVQ    $0x00000000, ret+56(FP)
+	MOVQ    $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_1:
-	LEAQ (BX)(R8*1), R8
+	TESTL SI, SI
+	JZ    repeat_emit_lits_end_encodeFastBlockAsm4K
+	LEAQ  (BX)(R8*1), R8
 
 	// emitLiteral
 	LEAL -1(SI), R9
@@ -13700,7 +13596,7 @@ candidate2_match_encodeFastBlockAsm4K:
 candidate_match_encodeFastBlockAsm4K:
 	CMPQ CX, (SP)
 	JB   dst_size_check_ok_2
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_2:
@@ -13798,7 +13694,7 @@ match_nolit_end_encodeFastBlockAsm4K:
 	LEAQ 3(CX)(R8*1), R9
 	CMPQ R9, (SP)
 	JB   dst_size_check_ok_3
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_3:
@@ -14036,7 +13932,7 @@ match_nolit_emitcopy_end_encodeFastBlockAsm4K:
 	MOVQ -2(BX)(DX*1), DI
 	CMPQ CX, (SP)
 	JB   match_nolit_dst_ok_encodeFastBlockAsm4K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeFastBlockAsm4K:
@@ -14061,7 +13957,7 @@ match_nolit_dst_ok_encodeFastBlockAsm4K:
 	MOVQ    DI, 24(SP)
 	CMPQ    CX, (SP)
 	JB      dst_size_check_ok_4
-	MOVQ    $0x00000000, ret+56(FP)
+	MOVQ    $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_4:
@@ -14159,7 +14055,7 @@ emit_remainder_encodeFastBlockAsm4K:
 	LEAQ 3(CX)(AX*1), BX
 	CMPQ BX, (SP)
 	JB   dst_size_check_ok_5
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_5:
@@ -14332,42 +14228,32 @@ emit_lit_memmove_long_emit_remainder_encodeFastBlockAsm4Klarge_forward_sse_loop_
 emit_remainder_end_encodeFastBlockAsm4K:
 	MOVQ dst_base+0(FP), AX
 	SUBQ AX, CX
-	MOVQ CX, ret+56(FP)
+	MOVQ CX, ret+72(FP)
 	RET
 
-// func encodeFastBlockAsm1K(dst []byte, src []byte, tmp *[1024]byte) int
-// Requires: BMI, SSE2
-TEXT ·encodeFastBlockAsm1K(SB), $40-64
-	MOVQ tmp+48(FP), AX
-	MOVQ dst_base+0(FP), CX
-	MOVQ $0x00000008, DX
-	MOVQ AX, BX
-	PXOR X0, X0
-
-zero_loop_encodeFastBlockAsm1K:
-	MOVOU X0, (BX)
-	MOVOU X0, 16(BX)
-	MOVOU X0, 32(BX)
-	MOVOU X0, 48(BX)
-	MOVOU X0, 64(BX)
-	MOVOU X0, 80(BX)
-	MOVOU X0, 96(BX)
-	MOVOU X0, 112(BX)
-	ADDQ  $0x80, BX
-	DECQ  DX
-	JNZ   zero_loop_encodeFastBlockAsm1K
-	MOVQ  $0x00000000, 16(SP)
-	MOVQ  src_len+32(FP), DX
-	LEAQ  -17(DX), BX
-	LEAQ  -17(DX), SI
-	MOVQ  SI, 8(SP)
-	SHRQ  $0x03, DX
-	SUBL  DX, BX
-	LEAQ  (CX)(BX*1), BX
-	MOVQ  BX, (SP)
-	MOVL  $0x00000001, DX
-	MOVQ  DX, 24(SP)
-	MOVQ  src_base+24(FP), BX
+// func encodeFastBlockAsm1K(dst []byte, src []byte, tmp *[1024]byte, s0 int, r0 int) int
+// Requires: BMI, CMOV, SSE2
+TEXT ·encodeFastBlockAsm1K(SB), $40-80
+	MOVQ    tmp+48(FP), AX
+	MOVQ    dst_base+0(FP), CX
+	MOVQ    s0+56(FP), DX
+	MOVQ    DX, 16(SP)
+	MOVQ    src_len+32(FP), BX
+	LEAQ    -17(BX), SI
+	MOVQ    SI, 8(SP)
+	SUBQ    DX, BX
+	LEAQ    -17(BX), DX
+	SHRQ    $0x03, BX
+	SUBL    BX, DX
+	LEAQ    (CX)(DX*1), DX
+	MOVQ    DX, (SP)
+	MOVQ    r0+64(FP), DX
+	MOVQ    DX, 24(SP)
+	MOVQ    s0+56(FP), DX
+	MOVL    $0x00000001, BX
+	TESTL   DX, DX
+	CMOVLEQ BX, DX
+	MOVQ    src_base+24(FP), BX
 
 search_loop_encodeFastBlockAsm1K:
 	MOVL    DX, SI
@@ -14408,11 +14294,13 @@ search_loop_encodeFastBlockAsm1K:
 	LEAQ    3(CX)(SI*1), R9
 	CMPQ    R9, (SP)
 	JB      dst_size_check_ok_1
-	MOVQ    $0x00000000, ret+56(FP)
+	MOVQ    $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_1:
-	LEAQ (BX)(R8*1), R8
+	TESTL SI, SI
+	JZ    repeat_emit_lits_end_encodeFastBlockAsm1K
+	LEAQ  (BX)(R8*1), R8
 
 	// emitLiteral
 	LEAL -1(SI), R9
@@ -14700,7 +14588,7 @@ candidate2_match_encodeFastBlockAsm1K:
 candidate_match_encodeFastBlockAsm1K:
 	CMPQ CX, (SP)
 	JB   dst_size_check_ok_2
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_2:
@@ -14798,7 +14686,7 @@ match_nolit_end_encodeFastBlockAsm1K:
 	LEAQ 3(CX)(R8*1), R9
 	CMPQ R9, (SP)
 	JB   dst_size_check_ok_3
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_3:
@@ -15036,7 +14924,7 @@ match_nolit_emitcopy_end_encodeFastBlockAsm1K:
 	MOVQ -2(BX)(DX*1), DI
 	CMPQ CX, (SP)
 	JB   match_nolit_dst_ok_encodeFastBlockAsm1K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeFastBlockAsm1K:
@@ -15061,7 +14949,7 @@ match_nolit_dst_ok_encodeFastBlockAsm1K:
 	MOVQ    DI, 24(SP)
 	CMPQ    CX, (SP)
 	JB      dst_size_check_ok_4
-	MOVQ    $0x00000000, ret+56(FP)
+	MOVQ    $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_4:
@@ -15159,7 +15047,7 @@ emit_remainder_encodeFastBlockAsm1K:
 	LEAQ 3(CX)(AX*1), BX
 	CMPQ BX, (SP)
 	JB   dst_size_check_ok_5
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 dst_size_check_ok_5:
@@ -15332,60 +15220,51 @@ emit_lit_memmove_long_emit_remainder_encodeFastBlockAsm1Klarge_forward_sse_loop_
 emit_remainder_end_encodeFastBlockAsm1K:
 	MOVQ dst_base+0(FP), AX
 	SUBQ AX, CX
-	MOVQ CX, ret+56(FP)
+	MOVQ CX, ret+72(FP)
 	RET
 
-// func encodeBetterBlockAsm(dst []byte, src []byte, tmp *[589824]byte) int
+// func encodeBetterBlockAsm(dst []byte, src []byte, tmp *[589824]byte, s0 int, r0 int) int
 // Requires: BMI, CMOV, SSE2
-TEXT ·encodeBetterBlockAsm(SB), $40-64
-	MOVQ tmp+48(FP), AX
-	MOVQ dst_base+0(FP), CX
-	MOVQ $0x00001200, DX
-	PXOR X0, X0
-
-zero_loop_encodeBetterBlockAsm:
-	MOVOU   X0, (AX)
-	MOVOU   X0, 16(AX)
-	MOVOU   X0, 32(AX)
-	MOVOU   X0, 48(AX)
-	MOVOU   X0, 64(AX)
-	MOVOU   X0, 80(AX)
-	MOVOU   X0, 96(AX)
-	MOVOU   X0, 112(AX)
-	ADDQ    $0x80, AX
-	DECQ    DX
-	JNZ     zero_loop_encodeBetterBlockAsm
-	MOVQ    $0x00000000, 16(SP)
-	MOVQ    src_len+32(FP), AX
-	LEAQ    -17(AX), DX
-	LEAQ    -17(AX), BX
+TEXT ·encodeBetterBlockAsm(SB), $40-80
+	MOVQ    tmp+48(FP), AX
+	MOVQ    dst_base+0(FP), AX
+	MOVQ    s0+56(FP), CX
+	MOVQ    CX, 16(SP)
+	MOVQ    src_len+32(FP), DX
+	LEAQ    -17(DX), BX
 	MOVQ    BX, 8(SP)
-	SHRQ    $0x05, AX
-	SUBL    AX, DX
-	LEAQ    (CX)(DX*1), DX
-	MOVQ    DX, (SP)
-	MOVL    $0x00000001, AX
-	MOVQ    AX, 24(SP)
+	SUBQ    CX, DX
+	LEAQ    -17(DX), CX
+	SHRQ    $0x05, DX
+	SUBL    DX, CX
+	LEAQ    (AX)(CX*1), CX
+	MOVQ    CX, (SP)
+	MOVQ    r0+64(FP), CX
+	MOVQ    CX, 24(SP)
+	MOVQ    s0+56(FP), CX
+	MOVL    $0x00000001, DX
+	TESTL   CX, CX
+	CMOVLEQ DX, CX
 	MOVQ    src_base+24(FP), DX
 	PCALIGN $0x10
 
 search_loop_encodeBetterBlockAsm:
 	MOVQ tmp+48(FP), BX
-	MOVL AX, SI
+	MOVL CX, SI
 	SUBQ 16(SP), SI
 	SHRL $0x08, SI
 	CMPL SI, $0x63
 	JBE  check_maxskip_ok_encodeBetterBlockAsm
-	LEAL 100(AX), SI
+	LEAL 100(CX), SI
 	JMP  check_maxskip_cont_encodeBetterBlockAsm
 
 check_maxskip_ok_encodeBetterBlockAsm:
-	LEAL 1(AX)(SI*1), SI
+	LEAL 1(CX)(SI*1), SI
 
 check_maxskip_cont_encodeBetterBlockAsm:
 	CMPQ    SI, 8(SP)
 	JAE     emit_remainder_encodeBetterBlockAsm
-	MOVQ    (DX)(AX*1), DI
+	MOVQ    (DX)(CX*1), DI
 	MOVQ    SI, 32(SP)
 	MOVQ    $0x00cf1bbcdcbfa563, R9
 	MOVQ    $0x9e3779b1, SI
@@ -15399,9 +15278,9 @@ check_maxskip_cont_encodeBetterBlockAsm:
 	SHRQ    $0x32, R11
 	MOVL    (BX)(R10*4), SI
 	MOVL    524288(BX)(R11*4), R8
-	MOVL    AX, (BX)(R10*4)
-	MOVL    AX, 524288(BX)(R11*4)
-	LEAL    -2162685(AX), R10
+	MOVL    CX, (BX)(R10*4)
+	MOVL    CX, 524288(BX)(R11*4)
+	LEAL    -2162685(CX), R10
 	CMPL    SI, R10
 	CMOVLLE R10, SI
 	MOVQ    (DX)(SI*1), R11
@@ -15411,14 +15290,14 @@ check_maxskip_cont_encodeBetterBlockAsm:
 	CMOVLLE R10, R8
 	MOVQ    (DX)(R8*1), R12
 	CMPQ    R12, DI
-	MOVL    AX, R13
+	MOVL    CX, R13
 	SUBQ    24(SP), R13
 	MOVQ    (DX)(R13*1), R13
 	MOVQ    $0x000000ffffffff00, R14
 	XORQ    DI, R13
 	TESTQ   R14, R13
 	JNE     no_repeat_found_encodeBetterBlockAsm
-	LEAL    1(AX), BX
+	LEAL    1(CX), BX
 	MOVQ    16(SP), SI
 	MOVL    BX, DI
 	SUBQ    24(SP), DI
@@ -15438,10 +15317,10 @@ repeat_extend_back_loop_encodeBetterBlockAsm:
 repeat_extend_back_end_encodeBetterBlockAsm:
 	MOVL BX, SI
 	SUBQ 16(SP), SI
-	LEAQ 4(CX)(SI*1), SI
+	LEAQ 4(AX)(SI*1), SI
 	CMPQ SI, (SP)
 	JB   repeat_dst_size_check_encodeBetterBlockAsm
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 repeat_dst_size_check_encodeBetterBlockAsm:
@@ -15465,34 +15344,34 @@ repeat_dst_size_check_encodeBetterBlockAsm:
 	JB   three_bytes_repeat_emit_encodeBetterBlockAsm
 	MOVL SI, R9
 	SHRL $0x10, R9
-	MOVB $0xf8, (CX)
-	MOVW SI, 1(CX)
-	MOVB R9, 3(CX)
-	ADDQ $0x04, CX
+	MOVB $0xf8, (AX)
+	MOVW SI, 1(AX)
+	MOVB R9, 3(AX)
+	ADDQ $0x04, AX
 	ADDL $0x1d, SI
 	JMP  memmove_long_repeat_emit_encodeBetterBlockAsm
 
 three_bytes_repeat_emit_encodeBetterBlockAsm:
-	MOVB $0xf0, (CX)
-	MOVW SI, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf0, (AX)
+	MOVW SI, 1(AX)
+	ADDQ $0x03, AX
 	ADDL $0x1d, SI
 	JMP  memmove_long_repeat_emit_encodeBetterBlockAsm
 
 two_bytes_repeat_emit_encodeBetterBlockAsm:
-	MOVB $0xe8, (CX)
-	MOVB SI, 1(CX)
+	MOVB $0xe8, (AX)
+	MOVB SI, 1(AX)
 	ADDL $0x1d, SI
-	ADDQ $0x02, CX
+	ADDQ $0x02, AX
 	CMPL SI, $0x40
 	JB   memmove_midrepeat_emit_encodeBetterBlockAsm
 	JMP  memmove_long_repeat_emit_encodeBetterBlockAsm
 
 one_byte_repeat_emit_encodeBetterBlockAsm:
 	SHLB $0x03, SI
-	MOVB SI, (CX)
-	ADDQ $0x01, CX
-	LEAQ (CX)(DI*1), SI
+	MOVB SI, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(DI*1), SI
 
 	// genMemMoveShort
 	// margin: 16, min move: 1
@@ -15505,14 +15384,14 @@ one_byte_repeat_emit_encodeBetterBlockAsm:
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm_memmove_move_8through16:
 	MOVOU (R8), X0
-	MOVOU X0, (CX)
+	MOVOU X0, (AX)
 	JMP   memmove_end_copy_repeat_emit_encodeBetterBlockAsm
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm_memmove_move_17through32:
 	MOVOU (R8), X0
 	MOVOU -16(R8)(DI*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(DI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(DI*1)
 	JMP   memmove_end_copy_repeat_emit_encodeBetterBlockAsm
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm_memmove_move_33through64:
@@ -15520,17 +15399,17 @@ emit_lit_memmove_repeat_emit_encodeBetterBlockAsm_memmove_move_33through64:
 	MOVOU 16(R8), X1
 	MOVOU -32(R8)(DI*1), X2
 	MOVOU -16(R8)(DI*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(DI*1)
-	MOVOU X3, -16(CX)(DI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
 
 memmove_end_copy_repeat_emit_encodeBetterBlockAsm:
-	MOVQ SI, CX
+	MOVQ SI, AX
 	JMP  emit_literal_done_repeat_emit_encodeBetterBlockAsm
 
 memmove_midrepeat_emit_encodeBetterBlockAsm:
-	LEAQ (CX)(DI*1), SI
+	LEAQ (AX)(DI*1), SI
 
 	// genMemMoveShort
 	// margin: 15, min move: 30
@@ -15541,8 +15420,8 @@ memmove_midrepeat_emit_encodeBetterBlockAsm:
 emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm_memmove_move_17through32:
 	MOVOU (R8), X0
 	MOVOU -16(R8)(DI*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(DI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(DI*1)
 	JMP   memmove_mid_end_copy_repeat_emit_encodeBetterBlockAsm
 
 emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm_memmove_move_33through64:
@@ -15550,17 +15429,17 @@ emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm_memmove_move_33through64:
 	MOVOU 16(R8), X1
 	MOVOU -32(R8)(DI*1), X2
 	MOVOU -16(R8)(DI*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(DI*1)
-	MOVOU X3, -16(CX)(DI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
 
 memmove_mid_end_copy_repeat_emit_encodeBetterBlockAsm:
-	MOVQ SI, CX
+	MOVQ SI, AX
 	JMP  emit_literal_done_repeat_emit_encodeBetterBlockAsm
 
 memmove_long_repeat_emit_encodeBetterBlockAsm:
-	LEAQ (CX)(DI*1), SI
+	LEAQ (AX)(DI*1), SI
 
 	// genMemMoveLong
 	MOVOU   (R8), X0
@@ -15569,14 +15448,14 @@ memmove_long_repeat_emit_encodeBetterBlockAsm:
 	MOVOU   -16(R8)(DI*1), X3
 	MOVQ    DI, R10
 	SHRQ    $0x05, R10
-	MOVQ    CX, R9
+	MOVQ    AX, R9
 	ANDL    $0x0000001f, R9
 	MOVQ    $0x00000040, R11
 	SUBQ    R9, R11
 	DECQ    R10
 	JA      emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsmlarge_forward_sse_loop_32
 	LEAQ    -32(R8)(R11*1), R9
-	LEAQ    -32(CX)(R11*1), R12
+	LEAQ    -32(AX)(R11*1), R12
 	PCALIGN $0x10
 
 emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsmlarge_big_loop_back:
@@ -15593,24 +15472,24 @@ emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsmlarge_big_loop_back:
 emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsmlarge_forward_sse_loop_32:
 	MOVOU -32(R8)(R11*1), X4
 	MOVOU -16(R8)(R11*1), X5
-	MOVOA X4, -32(CX)(R11*1)
-	MOVOA X5, -16(CX)(R11*1)
+	MOVOA X4, -32(AX)(R11*1)
+	MOVOA X5, -16(AX)(R11*1)
 	ADDQ  $0x20, R11
 	CMPQ  DI, R11
 	JAE   emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsmlarge_forward_sse_loop_32
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(DI*1)
-	MOVOU X3, -16(CX)(DI*1)
-	MOVQ  SI, CX
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
+	MOVQ  SI, AX
 
 emit_literal_done_repeat_emit_encodeBetterBlockAsm:
-	ADDL $0x05, AX
-	MOVL AX, SI
+	ADDL $0x05, CX
+	MOVL CX, SI
 	SUBQ 24(SP), SI
 	MOVQ src_len+32(FP), DI
-	SUBL AX, DI
-	LEAQ (DX)(AX*1), R8
+	SUBL CX, DI
+	LEAQ (DX)(CX*1), R8
 	LEAQ (DX)(SI*1), SI
 
 	// matchLen
@@ -15685,8 +15564,8 @@ matchlen_match1_repeat_extend_encodeBetterBlockAsm:
 	PCALIGN $0x10
 
 repeat_extend_forward_end_encodeBetterBlockAsm:
-	ADDL R10, AX
-	MOVL AX, SI
+	ADDL R10, CX
+	MOVL CX, SI
 	SUBL BX, SI
 	MOVQ 24(SP), DI
 
@@ -15698,38 +15577,38 @@ repeat_extend_forward_end_encodeBetterBlockAsm:
 	JB   repeat_two_match_repeat_encodeBetterBlockAsm
 	CMPL SI, $0x0001001e
 	JB   repeat_three_match_repeat_encodeBetterBlockAsm
-	MOVB $0xfc, (CX)
-	MOVL DI, 1(CX)
-	ADDQ $0x04, CX
+	MOVB $0xfc, (AX)
+	MOVL DI, 1(AX)
+	ADDQ $0x04, AX
 	JMP  repeat_end_emit_encodeBetterBlockAsm
 
 repeat_three_match_repeat_encodeBetterBlockAsm:
-	MOVB $0xf4, (CX)
-	MOVW DI, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf4, (AX)
+	MOVW DI, 1(AX)
+	ADDQ $0x03, AX
 	JMP  repeat_end_emit_encodeBetterBlockAsm
 
 repeat_two_match_repeat_encodeBetterBlockAsm:
-	MOVB $0xec, (CX)
-	MOVB DI, 1(CX)
-	ADDQ $0x02, CX
+	MOVB $0xec, (AX)
+	MOVB DI, 1(AX)
+	ADDQ $0x02, AX
 	JMP  repeat_end_emit_encodeBetterBlockAsm
 
 repeat_one_match_repeat_encodeBetterBlockAsm:
 	XORL DI, DI
 	LEAL -4(DI)(SI*8), DI
-	MOVB DI, (CX)
-	ADDQ $0x01, CX
+	MOVB DI, (AX)
+	ADDQ $0x01, AX
 
 repeat_end_emit_encodeBetterBlockAsm:
-	MOVQ AX, 16(SP)
-	CMPQ AX, 8(SP)
+	MOVQ CX, 16(SP)
+	CMPQ CX, 8(SP)
 	JAE  emit_remainder_encodeBetterBlockAsm
 	MOVQ tmp+48(FP), SI
 	MOVQ $0x00cf1bbcdcbfa563, DI
 	MOVQ $0x9e3779b1, R8
 	LEAQ 1(BX), BX
-	LEAQ -2(AX), R9
+	LEAQ -2(CX), R9
 
 repeat_index_loop_encodeBetterBlockAsm:
 	CMPQ  BX, R9
@@ -15770,7 +15649,7 @@ no_repeat_found_encodeBetterBlockAsm:
 	CMOVLLE R10, R8
 	CMPL    R12, DI
 	JEQ     candidateS_match_encodeBetterBlockAsm
-	MOVQ    32(SP), AX
+	MOVQ    32(SP), CX
 	JMP     search_loop_encodeBetterBlockAsm
 
 candidateS_match_encodeBetterBlockAsm:
@@ -15780,13 +15659,13 @@ candidateS_match_encodeBetterBlockAsm:
 	IMULQ   R9, R11
 	SHRQ    $0x2f, R11
 	MOVL    (BX)(R11*4), SI
-	INCL    AX
-	MOVL    AX, (BX)(R11*4)
+	INCL    CX
+	MOVL    CX, (BX)(R11*4)
 	CMPL    SI, R10
 	CMOVLLE R10, SI
 	CMPL    (DX)(SI*1), DI
 	JEQ     candidate_match_encodeBetterBlockAsm
-	DECL    AX
+	DECL    CX
 	MOVL    R8, SI
 	PCALIGN $0x10
 
@@ -15796,33 +15675,33 @@ candidate_match_encodeBetterBlockAsm:
 	JZ    match_extend_back_end_encodeBetterBlockAsm
 
 match_extend_back_loop_encodeBetterBlockAsm:
-	CMPL AX, BX
+	CMPL CX, BX
 	JBE  match_extend_back_end_encodeBetterBlockAsm
 	MOVB -1(DX)(SI*1), DI
-	MOVB -1(DX)(AX*1), R8
+	MOVB -1(DX)(CX*1), R8
 	CMPB DI, R8
 	JNE  match_extend_back_end_encodeBetterBlockAsm
-	LEAL -1(AX), AX
+	LEAL -1(CX), CX
 	DECL SI
 	JZ   match_extend_back_end_encodeBetterBlockAsm
 	JMP  match_extend_back_loop_encodeBetterBlockAsm
 
 match_extend_back_end_encodeBetterBlockAsm:
-	MOVL AX, BX
+	MOVL CX, BX
 	SUBQ 16(SP), BX
-	LEAQ 4(CX)(BX*1), BX
+	LEAQ 4(AX)(BX*1), BX
 	CMPQ BX, (SP)
 	JB   match_dst_size_check_encodeBetterBlockAsm
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 match_dst_size_check_encodeBetterBlockAsm:
-	MOVL AX, BX
-	ADDL $0x04, AX
+	MOVL CX, BX
+	ADDL $0x04, CX
 	ADDL $0x04, SI
 	MOVQ src_len+32(FP), DI
-	SUBL AX, DI
-	LEAQ (DX)(AX*1), R8
+	SUBL CX, DI
+	LEAQ (DX)(CX*1), R8
 	LEAQ (DX)(SI*1), R9
 
 	// matchLen
@@ -15897,7 +15776,7 @@ matchlen_match1_match_nolit_encodeBetterBlockAsm:
 	PCALIGN $0x10
 
 match_nolit_end_encodeBetterBlockAsm:
-	MOVL AX, DI
+	MOVL CX, DI
 	SUBL SI, DI
 	CMPL R11, $0x00
 	JA   match_length_ok_encodeBetterBlockAsm
@@ -15905,8 +15784,8 @@ match_nolit_end_encodeBetterBlockAsm:
 	JBE  match_length_ok_encodeBetterBlockAsm
 	CMPQ DI, 24(SP)
 	JE   match_length_ok_encodeBetterBlockAsm
-	MOVQ 32(SP), AX
-	INCL AX
+	MOVQ 32(SP), CX
+	INCL CX
 	JMP  search_loop_encodeBetterBlockAsm
 
 match_length_ok_encodeBetterBlockAsm:
@@ -15924,16 +15803,16 @@ match_length_ok_encodeBetterBlockAsm:
 	CMPL SI, $0x04
 	JA   match_emit_lits_encodeBetterBlockAsm
 	MOVL (DX)(R8*1), R8
-	ADDL R11, AX
+	ADDL R11, CX
 	ADDL $0x04, R11
-	MOVQ AX, 16(SP)
+	MOVQ CX, 16(SP)
 
 	// emitCopy2WithLits
 	XORQ    R9, R9
 	SUBL    $0x40, DI
 	LEAL    -11(R11), R10
 	LEAL    -4(R11), R11
-	MOVW    DI, 1(CX)
+	MOVW    DI, 1(AX)
 	CMPL    R11, $0x07
 	CMOVLGE R10, R9
 	MOVQ    $0x00000007, DI
@@ -15941,10 +15820,10 @@ match_length_ok_encodeBetterBlockAsm:
 	LEAL    -1(SI)(DI*4), DI
 	MOVL    $0x00000003, R10
 	LEAL    (R10)(DI*8), DI
-	MOVB    DI, (CX)
-	ADDQ    $0x03, CX
-	MOVL    R8, (CX)
-	ADDQ    SI, CX
+	MOVB    DI, (AX)
+	ADDQ    $0x03, AX
+	MOVL    R8, (AX)
+	ADDQ    SI, AX
 	TESTL   R9, R9
 	JZ      match_nolit_emitcopy_end_encodeBetterBlockAsm
 
@@ -15956,28 +15835,28 @@ match_length_ok_encodeBetterBlockAsm:
 	JB   repeat_two_match_emit_repeat_copy2_encodeBetterBlockAsm
 	CMPL R9, $0x0001001e
 	JB   repeat_three_match_emit_repeat_copy2_encodeBetterBlockAsm
-	MOVB $0xfc, (CX)
-	MOVL SI, 1(CX)
-	ADDQ $0x04, CX
+	MOVB $0xfc, (AX)
+	MOVL SI, 1(AX)
+	ADDQ $0x04, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 repeat_three_match_emit_repeat_copy2_encodeBetterBlockAsm:
-	MOVB $0xf4, (CX)
-	MOVW SI, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf4, (AX)
+	MOVW SI, 1(AX)
+	ADDQ $0x03, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 repeat_two_match_emit_repeat_copy2_encodeBetterBlockAsm:
-	MOVB $0xec, (CX)
-	MOVB SI, 1(CX)
-	ADDQ $0x02, CX
+	MOVB $0xec, (AX)
+	MOVB SI, 1(AX)
+	ADDQ $0x02, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 repeat_one_match_emit_repeat_copy2_encodeBetterBlockAsm:
 	XORL SI, SI
 	LEAL -4(SI)(R9*8), SI
-	MOVB SI, (CX)
-	ADDQ $0x01, CX
+	MOVB SI, (AX)
+	ADDQ $0x01, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 match_emit_copy3_encodeBetterBlockAsm:
@@ -15985,9 +15864,9 @@ match_emit_copy3_encodeBetterBlockAsm:
 	JA   match_emit_lits_encodeBetterBlockAsm
 	MOVQ 16(SP), R8
 	MOVL (DX)(R8*1), R8
-	ADDL R11, AX
+	ADDL R11, CX
 	ADDL $0x04, R11
-	MOVQ AX, 16(SP)
+	MOVQ CX, 16(SP)
 
 	// emitCopy3
 	LEAL -4(R11), R11
@@ -16002,34 +15881,34 @@ match_emit_copy3_encodeBetterBlockAsm:
 	CMPL R11, $0x0001003c
 	JB   emit_copy3_2_match_emit_lits_encodeBetterBlockAsm
 	ADDL $0x000007e0, DI
-	MOVL DI, (CX)
-	MOVL R9, 4(CX)
-	ADDQ $0x07, CX
+	MOVL DI, (AX)
+	MOVL R9, 4(AX)
+	ADDQ $0x07, AX
 	JMP  match_emit_copy_litsencodeBetterBlockAsm
 
 emit_copy3_2_match_emit_lits_encodeBetterBlockAsm:
 	ADDL $0x000007c0, DI
-	MOVL DI, (CX)
-	MOVW R9, 4(CX)
-	ADDQ $0x06, CX
+	MOVL DI, (AX)
+	MOVW R9, 4(AX)
+	ADDQ $0x06, AX
 	JMP  match_emit_copy_litsencodeBetterBlockAsm
 
 emit_copy3_1_match_emit_lits_encodeBetterBlockAsm:
 	ADDL $0x000007a0, DI
-	MOVL DI, (CX)
-	MOVB R9, 4(CX)
-	ADDQ $0x05, CX
+	MOVL DI, (AX)
+	MOVB R9, 4(AX)
+	ADDQ $0x05, AX
 	JMP  match_emit_copy_litsencodeBetterBlockAsm
 
 emit_copy3_0_match_emit_lits_encodeBetterBlockAsm:
 	SHLL $0x05, R11
 	ORL  R11, DI
-	MOVL DI, (CX)
-	ADDQ $0x04, CX
+	MOVL DI, (AX)
+	ADDQ $0x04, AX
 
 match_emit_copy_litsencodeBetterBlockAsm:
-	MOVL R8, (CX)
-	ADDQ SI, CX
+	MOVL R8, (AX)
+	ADDQ SI, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 match_emit_lits_encodeBetterBlockAsm:
@@ -16046,34 +15925,34 @@ match_emit_lits_encodeBetterBlockAsm:
 	JB   three_bytes_match_emit_encodeBetterBlockAsm
 	MOVL R9, R10
 	SHRL $0x10, R10
-	MOVB $0xf8, (CX)
-	MOVW R9, 1(CX)
-	MOVB R10, 3(CX)
-	ADDQ $0x04, CX
+	MOVB $0xf8, (AX)
+	MOVW R9, 1(AX)
+	MOVB R10, 3(AX)
+	ADDQ $0x04, AX
 	ADDL $0x1d, R9
 	JMP  memmove_long_match_emit_encodeBetterBlockAsm
 
 three_bytes_match_emit_encodeBetterBlockAsm:
-	MOVB $0xf0, (CX)
-	MOVW R9, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf0, (AX)
+	MOVW R9, 1(AX)
+	ADDQ $0x03, AX
 	ADDL $0x1d, R9
 	JMP  memmove_long_match_emit_encodeBetterBlockAsm
 
 two_bytes_match_emit_encodeBetterBlockAsm:
-	MOVB $0xe8, (CX)
-	MOVB R9, 1(CX)
+	MOVB $0xe8, (AX)
+	MOVB R9, 1(AX)
 	ADDL $0x1d, R9
-	ADDQ $0x02, CX
+	ADDQ $0x02, AX
 	CMPL R9, $0x40
 	JB   memmove_midmatch_emit_encodeBetterBlockAsm
 	JMP  memmove_long_match_emit_encodeBetterBlockAsm
 
 one_byte_match_emit_encodeBetterBlockAsm:
 	SHLB $0x03, R9
-	MOVB R9, (CX)
-	ADDQ $0x01, CX
-	LEAQ (CX)(SI*1), R9
+	MOVB R9, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(SI*1), R9
 
 	// genMemMoveShort
 	// margin: 16, min move: 1
@@ -16086,14 +15965,14 @@ one_byte_match_emit_encodeBetterBlockAsm:
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm_memmove_move_8through16:
 	MOVOU (R8), X0
-	MOVOU X0, (CX)
+	MOVOU X0, (AX)
 	JMP   memmove_end_copy_match_emit_encodeBetterBlockAsm
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm_memmove_move_17through32:
 	MOVOU (R8), X0
 	MOVOU -16(R8)(SI*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(SI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(SI*1)
 	JMP   memmove_end_copy_match_emit_encodeBetterBlockAsm
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm_memmove_move_33through64:
@@ -16101,17 +15980,17 @@ emit_lit_memmove_match_emit_encodeBetterBlockAsm_memmove_move_33through64:
 	MOVOU 16(R8), X1
 	MOVOU -32(R8)(SI*1), X2
 	MOVOU -16(R8)(SI*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(SI*1)
-	MOVOU X3, -16(CX)(SI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(SI*1)
+	MOVOU X3, -16(AX)(SI*1)
 
 memmove_end_copy_match_emit_encodeBetterBlockAsm:
-	MOVQ R9, CX
+	MOVQ R9, AX
 	JMP  match_emit_nolits_encodeBetterBlockAsm
 
 memmove_midmatch_emit_encodeBetterBlockAsm:
-	LEAQ (CX)(SI*1), R9
+	LEAQ (AX)(SI*1), R9
 
 	// genMemMoveShort
 	// margin: 15, min move: 30
@@ -16122,8 +16001,8 @@ memmove_midmatch_emit_encodeBetterBlockAsm:
 emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm_memmove_move_17through32:
 	MOVOU (R8), X0
 	MOVOU -16(R8)(SI*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(SI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(SI*1)
 	JMP   memmove_mid_end_copy_match_emit_encodeBetterBlockAsm
 
 emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm_memmove_move_33through64:
@@ -16131,17 +16010,17 @@ emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm_memmove_move_33through64:
 	MOVOU 16(R8), X1
 	MOVOU -32(R8)(SI*1), X2
 	MOVOU -16(R8)(SI*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(SI*1)
-	MOVOU X3, -16(CX)(SI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(SI*1)
+	MOVOU X3, -16(AX)(SI*1)
 
 memmove_mid_end_copy_match_emit_encodeBetterBlockAsm:
-	MOVQ R9, CX
+	MOVQ R9, AX
 	JMP  match_emit_nolits_encodeBetterBlockAsm
 
 memmove_long_match_emit_encodeBetterBlockAsm:
-	LEAQ (CX)(SI*1), R9
+	LEAQ (AX)(SI*1), R9
 
 	// genMemMoveLong
 	MOVOU   (R8), X0
@@ -16150,14 +16029,14 @@ memmove_long_match_emit_encodeBetterBlockAsm:
 	MOVOU   -16(R8)(SI*1), X3
 	MOVQ    SI, R12
 	SHRQ    $0x05, R12
-	MOVQ    CX, R10
+	MOVQ    AX, R10
 	ANDL    $0x0000001f, R10
 	MOVQ    $0x00000040, R13
 	SUBQ    R10, R13
 	DECQ    R12
 	JA      emit_lit_memmove_long_match_emit_encodeBetterBlockAsmlarge_forward_sse_loop_32
 	LEAQ    -32(R8)(R13*1), R10
-	LEAQ    -32(CX)(R13*1), R14
+	LEAQ    -32(AX)(R13*1), R14
 	PCALIGN $0x10
 
 emit_lit_memmove_long_match_emit_encodeBetterBlockAsmlarge_big_loop_back:
@@ -16174,21 +16053,21 @@ emit_lit_memmove_long_match_emit_encodeBetterBlockAsmlarge_big_loop_back:
 emit_lit_memmove_long_match_emit_encodeBetterBlockAsmlarge_forward_sse_loop_32:
 	MOVOU -32(R8)(R13*1), X4
 	MOVOU -16(R8)(R13*1), X5
-	MOVOA X4, -32(CX)(R13*1)
-	MOVOA X5, -16(CX)(R13*1)
+	MOVOA X4, -32(AX)(R13*1)
+	MOVOA X5, -16(AX)(R13*1)
 	ADDQ  $0x20, R13
 	CMPQ  SI, R13
 	JAE   emit_lit_memmove_long_match_emit_encodeBetterBlockAsmlarge_forward_sse_loop_32
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(SI*1)
-	MOVOU X3, -16(CX)(SI*1)
-	MOVQ  R9, CX
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(SI*1)
+	MOVOU X3, -16(AX)(SI*1)
+	MOVQ  R9, AX
 
 match_emit_nolits_encodeBetterBlockAsm:
-	ADDL R11, AX
+	ADDL R11, CX
 	ADDL $0x04, R11
-	MOVQ AX, 16(SP)
+	MOVQ CX, 16(SP)
 
 	// emitCopy
 	CMPL DI, $0x0001003f
@@ -16207,30 +16086,30 @@ match_emit_nolits_encodeBetterBlockAsm:
 	CMPL R11, $0x0001003c
 	JB   emit_copy3_2_match_nolit_encodeBetterBlockAsm_emit3
 	ADDL $0x000007e0, SI
-	MOVL SI, (CX)
-	MOVL DI, 4(CX)
-	ADDQ $0x07, CX
+	MOVL SI, (AX)
+	MOVL DI, 4(AX)
+	ADDQ $0x07, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 emit_copy3_2_match_nolit_encodeBetterBlockAsm_emit3:
 	ADDL $0x000007c0, SI
-	MOVL SI, (CX)
-	MOVW DI, 4(CX)
-	ADDQ $0x06, CX
+	MOVL SI, (AX)
+	MOVW DI, 4(AX)
+	ADDQ $0x06, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 emit_copy3_1_match_nolit_encodeBetterBlockAsm_emit3:
 	ADDL $0x000007a0, SI
-	MOVL SI, (CX)
-	MOVB DI, 4(CX)
-	ADDQ $0x05, CX
+	MOVL SI, (AX)
+	MOVB DI, 4(AX)
+	ADDQ $0x05, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 emit_copy3_0_match_nolit_encodeBetterBlockAsm_emit3:
 	SHLL $0x05, R11
 	ORL  R11, SI
-	MOVL SI, (CX)
-	ADDQ $0x04, CX
+	MOVL SI, (AX)
+	ADDQ $0x04, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 two_byte_offset_match_nolit_encodeBetterBlockAsm:
@@ -16241,8 +16120,8 @@ two_byte_offset_match_nolit_encodeBetterBlockAsm:
 	LEAL -1(DI), SI
 	SHLL $0x06, SI
 	LEAL -15(SI)(R11*4), SI
-	MOVW SI, (CX)
-	ADDQ $0x02, CX
+	MOVW SI, (AX)
+	ADDQ $0x02, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 emit_one_longer_match_nolit_encodeBetterBlockAsm:
@@ -16251,46 +16130,46 @@ emit_one_longer_match_nolit_encodeBetterBlockAsm:
 	LEAL -1(DI), SI
 	SHLL $0x06, SI
 	LEAL 61(SI), SI
-	MOVW SI, (CX)
+	MOVW SI, (AX)
 	LEAL -18(R11), SI
-	MOVB SI, 2(CX)
-	ADDQ $0x03, CX
+	MOVB SI, 2(AX)
+	ADDQ $0x03, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 emit_copy1_repeat_match_nolit_encodeBetterBlockAsm:
 	LEAL -1(DI), SI
 	SHLL $0x06, SI
 	LEAL 57(SI), SI
-	MOVW SI, (CX)
-	ADDQ $0x02, CX
+	MOVW SI, (AX)
+	ADDQ $0x02, AX
 	SUBL $0x12, R11
 	LEAL -30(R11), SI
 	CMPL R11, $0x0000011e
 	JB   repeat_two_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm
 	CMPL R11, $0x0001001e
 	JB   repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm
-	MOVB $0xfc, (CX)
-	MOVL SI, 1(CX)
-	ADDQ $0x04, CX
+	MOVB $0xfc, (AX)
+	MOVL SI, 1(AX)
+	ADDQ $0x04, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm:
-	MOVB $0xf4, (CX)
-	MOVW SI, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf4, (AX)
+	MOVW SI, 1(AX)
+	ADDQ $0x03, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 repeat_two_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm:
-	MOVB $0xec, (CX)
-	MOVB SI, 1(CX)
-	ADDQ $0x02, CX
+	MOVB $0xec, (AX)
+	MOVB SI, 1(AX)
+	ADDQ $0x02, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 two_byte_match_nolit_encodeBetterBlockAsm:
 	// emitCopy2
 	LEAL -64(DI), DI
 	LEAL -4(R11), R11
-	MOVW DI, 1(CX)
+	MOVW DI, 1(AX)
 	CMPL R11, $0x3c
 	JBE  emit_copy2_0_match_nolit_encodeBetterBlockAsm_emit2
 	LEAL -60(R11), SI
@@ -16298,35 +16177,35 @@ two_byte_match_nolit_encodeBetterBlockAsm:
 	JB   emit_copy2_1_match_nolit_encodeBetterBlockAsm_emit2
 	CMPL R11, $0x0001003c
 	JB   emit_copy2_2_match_nolit_encodeBetterBlockAsm_emit2
-	MOVB $0xfe, (CX)
-	MOVL SI, 3(CX)
-	ADDQ $0x06, CX
+	MOVB $0xfe, (AX)
+	MOVL SI, 3(AX)
+	ADDQ $0x06, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 emit_copy2_2_match_nolit_encodeBetterBlockAsm_emit2:
-	MOVB $0xfa, (CX)
-	MOVW SI, 3(CX)
-	ADDQ $0x05, CX
+	MOVB $0xfa, (AX)
+	MOVW SI, 3(AX)
+	ADDQ $0x05, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 emit_copy2_1_match_nolit_encodeBetterBlockAsm_emit2:
-	MOVB $0xf6, (CX)
-	MOVB SI, 3(CX)
-	ADDQ $0x04, CX
+	MOVB $0xf6, (AX)
+	MOVB SI, 3(AX)
+	ADDQ $0x04, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm
 
 emit_copy2_0_match_nolit_encodeBetterBlockAsm_emit2:
 	MOVL $0x00000002, SI
 	LEAL (SI)(R11*4), SI
-	MOVB SI, (CX)
-	ADDQ $0x03, CX
+	MOVB SI, (AX)
+	ADDQ $0x03, AX
 
 match_nolit_emitcopy_end_encodeBetterBlockAsm:
-	CMPQ AX, 8(SP)
+	CMPQ CX, 8(SP)
 	JAE  emit_remainder_encodeBetterBlockAsm
-	CMPQ CX, (SP)
+	CMPQ AX, (SP)
 	JB   match_nolit_dst_ok_encodeBetterBlockAsm
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeBetterBlockAsm:
@@ -16334,7 +16213,7 @@ match_nolit_dst_ok_encodeBetterBlockAsm:
 	MOVQ  $0x00cf1bbcdcbfa563, DI
 	MOVQ  $0x9e3779b1, R8
 	LEAQ  1(BX), BX
-	LEAQ  -2(AX), R9
+	LEAQ  -2(CX), R9
 	MOVQ  (DX)(BX*1), R10
 	MOVQ  1(DX)(BX*1), R11
 	MOVQ  (DX)(R9*1), R12
@@ -16380,24 +16259,24 @@ index_loop_encodeBetterBlockAsm:
 	JMP   index_loop_encodeBetterBlockAsm
 
 emit_remainder_encodeBetterBlockAsm:
-	MOVQ src_len+32(FP), AX
-	SUBQ 16(SP), AX
-	LEAQ 4(CX)(AX*1), AX
-	CMPQ AX, (SP)
+	MOVQ src_len+32(FP), CX
+	SUBQ 16(SP), CX
+	LEAQ 4(AX)(CX*1), CX
+	CMPQ CX, (SP)
 	JB   emit_remainder_ok_encodeBetterBlockAsm
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 emit_remainder_ok_encodeBetterBlockAsm:
-	MOVQ src_len+32(FP), AX
+	MOVQ src_len+32(FP), CX
 
 	// emitLiteralsDstP
 	MOVQ 16(SP), BX
-	CMPL BX, AX
+	CMPL BX, CX
 	JEQ  emit_literal_done_emit_remainder_encodeBetterBlockAsm
-	MOVL AX, SI
-	MOVQ AX, 16(SP)
-	LEAQ (DX)(BX*1), AX
+	MOVL CX, SI
+	MOVQ CX, 16(SP)
+	LEAQ (DX)(BX*1), CX
 	SUBL BX, SI
 
 	// emitLiteral
@@ -16411,34 +16290,34 @@ emit_remainder_ok_encodeBetterBlockAsm:
 	JB   three_bytes_emit_remainder_encodeBetterBlockAsm
 	MOVL DX, BX
 	SHRL $0x10, BX
-	MOVB $0xf8, (CX)
-	MOVW DX, 1(CX)
-	MOVB BL, 3(CX)
-	ADDQ $0x04, CX
+	MOVB $0xf8, (AX)
+	MOVW DX, 1(AX)
+	MOVB BL, 3(AX)
+	ADDQ $0x04, AX
 	ADDL $0x1d, DX
 	JMP  memmove_long_emit_remainder_encodeBetterBlockAsm
 
 three_bytes_emit_remainder_encodeBetterBlockAsm:
-	MOVB $0xf0, (CX)
-	MOVW DX, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf0, (AX)
+	MOVW DX, 1(AX)
+	ADDQ $0x03, AX
 	ADDL $0x1d, DX
 	JMP  memmove_long_emit_remainder_encodeBetterBlockAsm
 
 two_bytes_emit_remainder_encodeBetterBlockAsm:
-	MOVB $0xe8, (CX)
-	MOVB DL, 1(CX)
+	MOVB $0xe8, (AX)
+	MOVB DL, 1(AX)
 	ADDL $0x1d, DX
-	ADDQ $0x02, CX
+	ADDQ $0x02, AX
 	CMPL DX, $0x40
 	JB   memmove_midemit_remainder_encodeBetterBlockAsm
 	JMP  memmove_long_emit_remainder_encodeBetterBlockAsm
 
 one_byte_emit_remainder_encodeBetterBlockAsm:
 	SHLB $0x03, DL
-	MOVB DL, (CX)
-	ADDQ $0x01, CX
-	LEAQ (CX)(SI*1), DX
+	MOVB DL, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(SI*1), DX
 	MOVL SI, BX
 
 	// genMemMoveShort
@@ -16455,57 +16334,57 @@ one_byte_emit_remainder_encodeBetterBlockAsm:
 	JMP  emit_lit_memmove_emit_remainder_encodeBetterBlockAsm_memmove_move_33through64
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm_memmove_move_1or2:
-	MOVB (AX), SI
-	MOVB -1(AX)(BX*1), AL
-	MOVB SI, (CX)
-	MOVB AL, -1(CX)(BX*1)
+	MOVB (CX), SI
+	MOVB -1(CX)(BX*1), CL
+	MOVB SI, (AX)
+	MOVB CL, -1(AX)(BX*1)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm_memmove_move_3:
-	MOVW (AX), SI
-	MOVB 2(AX), AL
-	MOVW SI, (CX)
-	MOVB AL, 2(CX)
+	MOVW (CX), SI
+	MOVB 2(CX), CL
+	MOVW SI, (AX)
+	MOVB CL, 2(AX)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm_memmove_move_4through8:
-	MOVL (AX), SI
-	MOVL -4(AX)(BX*1), AX
-	MOVL SI, (CX)
-	MOVL AX, -4(CX)(BX*1)
+	MOVL (CX), SI
+	MOVL -4(CX)(BX*1), CX
+	MOVL SI, (AX)
+	MOVL CX, -4(AX)(BX*1)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm
 	PCALIGN $0x10
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm_memmove_move_8through16:
-	MOVQ (AX), SI
-	MOVQ -8(AX)(BX*1), AX
-	MOVQ SI, (CX)
-	MOVQ AX, -8(CX)(BX*1)
+	MOVQ (CX), SI
+	MOVQ -8(CX)(BX*1), CX
+	MOVQ SI, (AX)
+	MOVQ CX, -8(AX)(BX*1)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm_memmove_move_17through32:
-	MOVOU (AX), X0
-	MOVOU -16(AX)(BX*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(BX*1)
+	MOVOU (CX), X0
+	MOVOU -16(CX)(BX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(BX*1)
 	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockAsm
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm_memmove_move_33through64:
-	MOVOU (AX), X0
-	MOVOU 16(AX), X1
-	MOVOU -32(AX)(BX*1), X2
-	MOVOU -16(AX)(BX*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(BX*1)
-	MOVOU X3, -16(CX)(BX*1)
+	MOVOU (CX), X0
+	MOVOU 16(CX), X1
+	MOVOU -32(CX)(BX*1), X2
+	MOVOU -16(CX)(BX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
 
 memmove_end_copy_emit_remainder_encodeBetterBlockAsm:
-	MOVQ DX, CX
+	MOVQ DX, AX
 	JMP  emit_literal_done_emit_remainder_encodeBetterBlockAsm
 
 memmove_midemit_remainder_encodeBetterBlockAsm:
-	LEAQ (CX)(SI*1), DX
+	LEAQ (AX)(SI*1), DX
 	MOVL SI, BX
 
 	// genMemMoveShort
@@ -16515,45 +16394,45 @@ memmove_midemit_remainder_encodeBetterBlockAsm:
 	JMP  emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm_memmove_move_33through64
 
 emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm_memmove_move_17through32:
-	MOVOU (AX), X0
-	MOVOU -16(AX)(BX*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(BX*1)
+	MOVOU (CX), X0
+	MOVOU -16(CX)(BX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(BX*1)
 	JMP   memmove_mid_end_copy_emit_remainder_encodeBetterBlockAsm
 
 emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm_memmove_move_33through64:
-	MOVOU (AX), X0
-	MOVOU 16(AX), X1
-	MOVOU -32(AX)(BX*1), X2
-	MOVOU -16(AX)(BX*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(BX*1)
-	MOVOU X3, -16(CX)(BX*1)
+	MOVOU (CX), X0
+	MOVOU 16(CX), X1
+	MOVOU -32(CX)(BX*1), X2
+	MOVOU -16(CX)(BX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
 
 memmove_mid_end_copy_emit_remainder_encodeBetterBlockAsm:
-	MOVQ DX, CX
+	MOVQ DX, AX
 	JMP  emit_literal_done_emit_remainder_encodeBetterBlockAsm
 
 memmove_long_emit_remainder_encodeBetterBlockAsm:
-	LEAQ (CX)(SI*1), DX
+	LEAQ (AX)(SI*1), DX
 	MOVL SI, BX
 
 	// genMemMoveLong
-	MOVOU   (AX), X0
-	MOVOU   16(AX), X1
-	MOVOU   -32(AX)(BX*1), X2
-	MOVOU   -16(AX)(BX*1), X3
+	MOVOU   (CX), X0
+	MOVOU   16(CX), X1
+	MOVOU   -32(CX)(BX*1), X2
+	MOVOU   -16(CX)(BX*1), X3
 	MOVQ    BX, DI
 	SHRQ    $0x05, DI
-	MOVQ    CX, SI
+	MOVQ    AX, SI
 	ANDL    $0x0000001f, SI
 	MOVQ    $0x00000040, R8
 	SUBQ    SI, R8
 	DECQ    DI
 	JA      emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsmlarge_forward_sse_loop_32
-	LEAQ    -32(AX)(R8*1), SI
-	LEAQ    -32(CX)(R8*1), R9
+	LEAQ    -32(CX)(R8*1), SI
+	LEAQ    -32(AX)(R8*1), R9
 	PCALIGN $0x10
 
 emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsmlarge_big_loop_back:
@@ -16568,76 +16447,67 @@ emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsmlarge_big_loop_back:
 	JNA   emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsmlarge_big_loop_back
 
 emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsmlarge_forward_sse_loop_32:
-	MOVOU -32(AX)(R8*1), X4
-	MOVOU -16(AX)(R8*1), X5
-	MOVOA X4, -32(CX)(R8*1)
-	MOVOA X5, -16(CX)(R8*1)
+	MOVOU -32(CX)(R8*1), X4
+	MOVOU -16(CX)(R8*1), X5
+	MOVOA X4, -32(AX)(R8*1)
+	MOVOA X5, -16(AX)(R8*1)
 	ADDQ  $0x20, R8
 	CMPQ  BX, R8
 	JAE   emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsmlarge_forward_sse_loop_32
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(BX*1)
-	MOVOU X3, -16(CX)(BX*1)
-	MOVQ  DX, CX
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
+	MOVQ  DX, AX
 
 emit_literal_done_emit_remainder_encodeBetterBlockAsm:
-	MOVQ dst_base+0(FP), AX
-	SUBQ AX, CX
-	MOVQ CX, ret+56(FP)
+	MOVQ dst_base+0(FP), CX
+	SUBQ CX, AX
+	MOVQ AX, ret+72(FP)
 	RET
 
-// func encodeBetterBlockAsm2MB(dst []byte, src []byte, tmp *[589824]byte) int
+// func encodeBetterBlockAsm2MB(dst []byte, src []byte, tmp *[589824]byte, s0 int, r0 int) int
 // Requires: BMI, CMOV, SSE2
-TEXT ·encodeBetterBlockAsm2MB(SB), $40-64
-	MOVQ tmp+48(FP), AX
-	MOVQ dst_base+0(FP), CX
-	MOVQ $0x00001200, DX
-	PXOR X0, X0
-
-zero_loop_encodeBetterBlockAsm2MB:
-	MOVOU   X0, (AX)
-	MOVOU   X0, 16(AX)
-	MOVOU   X0, 32(AX)
-	MOVOU   X0, 48(AX)
-	MOVOU   X0, 64(AX)
-	MOVOU   X0, 80(AX)
-	MOVOU   X0, 96(AX)
-	MOVOU   X0, 112(AX)
-	ADDQ    $0x80, AX
-	DECQ    DX
-	JNZ     zero_loop_encodeBetterBlockAsm2MB
-	MOVQ    $0x00000000, 16(SP)
-	MOVQ    src_len+32(FP), AX
-	LEAQ    -17(AX), DX
-	LEAQ    -17(AX), BX
+TEXT ·encodeBetterBlockAsm2MB(SB), $40-80
+	MOVQ    tmp+48(FP), AX
+	MOVQ    dst_base+0(FP), AX
+	MOVQ    s0+56(FP), CX
+	MOVQ    CX, 16(SP)
+	MOVQ    src_len+32(FP), DX
+	LEAQ    -17(DX), BX
 	MOVQ    BX, 8(SP)
-	SHRQ    $0x05, AX
-	SUBL    AX, DX
-	LEAQ    (CX)(DX*1), DX
-	MOVQ    DX, (SP)
-	MOVL    $0x00000001, AX
-	MOVQ    AX, 24(SP)
+	SUBQ    CX, DX
+	LEAQ    -17(DX), CX
+	SHRQ    $0x05, DX
+	SUBL    DX, CX
+	LEAQ    (AX)(CX*1), CX
+	MOVQ    CX, (SP)
+	MOVQ    r0+64(FP), CX
+	MOVQ    CX, 24(SP)
+	MOVQ    s0+56(FP), CX
+	MOVL    $0x00000001, DX
+	TESTL   CX, CX
+	CMOVLEQ DX, CX
 	MOVQ    src_base+24(FP), DX
 	PCALIGN $0x10
 
 search_loop_encodeBetterBlockAsm2MB:
 	MOVQ tmp+48(FP), BX
-	MOVL AX, SI
+	MOVL CX, SI
 	SUBQ 16(SP), SI
 	SHRL $0x07, SI
 	CMPL SI, $0x63
 	JBE  check_maxskip_ok_encodeBetterBlockAsm2MB
-	LEAL 100(AX), SI
+	LEAL 100(CX), SI
 	JMP  check_maxskip_cont_encodeBetterBlockAsm2MB
 
 check_maxskip_ok_encodeBetterBlockAsm2MB:
-	LEAL 1(AX)(SI*1), SI
+	LEAL 1(CX)(SI*1), SI
 
 check_maxskip_cont_encodeBetterBlockAsm2MB:
 	CMPQ  SI, 8(SP)
 	JAE   emit_remainder_encodeBetterBlockAsm2MB
-	MOVQ  (DX)(AX*1), DI
+	MOVQ  (DX)(CX*1), DI
 	MOVQ  SI, 32(SP)
 	MOVQ  $0x00cf1bbcdcbfa563, R9
 	MOVQ  $0x9e3779b1, SI
@@ -16651,21 +16521,21 @@ check_maxskip_cont_encodeBetterBlockAsm2MB:
 	SHRQ  $0x32, R11
 	MOVL  (BX)(R10*4), SI
 	MOVL  524288(BX)(R11*4), R8
-	MOVL  AX, (BX)(R10*4)
-	MOVL  AX, 524288(BX)(R11*4)
+	MOVL  CX, (BX)(R10*4)
+	MOVL  CX, 524288(BX)(R11*4)
 	MOVQ  (DX)(SI*1), R10
 	CMPQ  R10, DI
 	JEQ   candidate_match_encodeBetterBlockAsm2MB
 	MOVQ  (DX)(R8*1), R11
 	CMPQ  R11, DI
-	MOVL  AX, R12
+	MOVL  CX, R12
 	SUBQ  24(SP), R12
 	MOVQ  (DX)(R12*1), R12
 	MOVQ  $0x000000ffffffff00, R13
 	XORQ  DI, R12
 	TESTQ R13, R12
 	JNE   no_repeat_found_encodeBetterBlockAsm2MB
-	LEAL  1(AX), BX
+	LEAL  1(CX), BX
 	MOVQ  16(SP), SI
 	MOVL  BX, DI
 	SUBQ  24(SP), DI
@@ -16685,10 +16555,10 @@ repeat_extend_back_loop_encodeBetterBlockAsm2MB:
 repeat_extend_back_end_encodeBetterBlockAsm2MB:
 	MOVL BX, SI
 	SUBQ 16(SP), SI
-	LEAQ 4(CX)(SI*1), SI
+	LEAQ 4(AX)(SI*1), SI
 	CMPQ SI, (SP)
 	JB   repeat_dst_size_check_encodeBetterBlockAsm2MB
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 repeat_dst_size_check_encodeBetterBlockAsm2MB:
@@ -16712,34 +16582,34 @@ repeat_dst_size_check_encodeBetterBlockAsm2MB:
 	JB   three_bytes_repeat_emit_encodeBetterBlockAsm2MB
 	MOVL SI, R9
 	SHRL $0x10, R9
-	MOVB $0xf8, (CX)
-	MOVW SI, 1(CX)
-	MOVB R9, 3(CX)
-	ADDQ $0x04, CX
+	MOVB $0xf8, (AX)
+	MOVW SI, 1(AX)
+	MOVB R9, 3(AX)
+	ADDQ $0x04, AX
 	ADDL $0x1d, SI
 	JMP  memmove_long_repeat_emit_encodeBetterBlockAsm2MB
 
 three_bytes_repeat_emit_encodeBetterBlockAsm2MB:
-	MOVB $0xf0, (CX)
-	MOVW SI, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf0, (AX)
+	MOVW SI, 1(AX)
+	ADDQ $0x03, AX
 	ADDL $0x1d, SI
 	JMP  memmove_long_repeat_emit_encodeBetterBlockAsm2MB
 
 two_bytes_repeat_emit_encodeBetterBlockAsm2MB:
-	MOVB $0xe8, (CX)
-	MOVB SI, 1(CX)
+	MOVB $0xe8, (AX)
+	MOVB SI, 1(AX)
 	ADDL $0x1d, SI
-	ADDQ $0x02, CX
+	ADDQ $0x02, AX
 	CMPL SI, $0x40
 	JB   memmove_midrepeat_emit_encodeBetterBlockAsm2MB
 	JMP  memmove_long_repeat_emit_encodeBetterBlockAsm2MB
 
 one_byte_repeat_emit_encodeBetterBlockAsm2MB:
 	SHLB $0x03, SI
-	MOVB SI, (CX)
-	ADDQ $0x01, CX
-	LEAQ (CX)(DI*1), SI
+	MOVB SI, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(DI*1), SI
 
 	// genMemMoveShort
 	// margin: 16, min move: 1
@@ -16752,14 +16622,14 @@ one_byte_repeat_emit_encodeBetterBlockAsm2MB:
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm2MB_memmove_move_8through16:
 	MOVOU (R8), X0
-	MOVOU X0, (CX)
+	MOVOU X0, (AX)
 	JMP   memmove_end_copy_repeat_emit_encodeBetterBlockAsm2MB
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm2MB_memmove_move_17through32:
 	MOVOU (R8), X0
 	MOVOU -16(R8)(DI*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(DI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(DI*1)
 	JMP   memmove_end_copy_repeat_emit_encodeBetterBlockAsm2MB
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm2MB_memmove_move_33through64:
@@ -16767,17 +16637,17 @@ emit_lit_memmove_repeat_emit_encodeBetterBlockAsm2MB_memmove_move_33through64:
 	MOVOU 16(R8), X1
 	MOVOU -32(R8)(DI*1), X2
 	MOVOU -16(R8)(DI*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(DI*1)
-	MOVOU X3, -16(CX)(DI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
 
 memmove_end_copy_repeat_emit_encodeBetterBlockAsm2MB:
-	MOVQ SI, CX
+	MOVQ SI, AX
 	JMP  emit_literal_done_repeat_emit_encodeBetterBlockAsm2MB
 
 memmove_midrepeat_emit_encodeBetterBlockAsm2MB:
-	LEAQ (CX)(DI*1), SI
+	LEAQ (AX)(DI*1), SI
 
 	// genMemMoveShort
 	// margin: 15, min move: 30
@@ -16788,8 +16658,8 @@ memmove_midrepeat_emit_encodeBetterBlockAsm2MB:
 emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm2MB_memmove_move_17through32:
 	MOVOU (R8), X0
 	MOVOU -16(R8)(DI*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(DI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(DI*1)
 	JMP   memmove_mid_end_copy_repeat_emit_encodeBetterBlockAsm2MB
 
 emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm2MB_memmove_move_33through64:
@@ -16797,17 +16667,17 @@ emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm2MB_memmove_move_33through6
 	MOVOU 16(R8), X1
 	MOVOU -32(R8)(DI*1), X2
 	MOVOU -16(R8)(DI*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(DI*1)
-	MOVOU X3, -16(CX)(DI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
 
 memmove_mid_end_copy_repeat_emit_encodeBetterBlockAsm2MB:
-	MOVQ SI, CX
+	MOVQ SI, AX
 	JMP  emit_literal_done_repeat_emit_encodeBetterBlockAsm2MB
 
 memmove_long_repeat_emit_encodeBetterBlockAsm2MB:
-	LEAQ (CX)(DI*1), SI
+	LEAQ (AX)(DI*1), SI
 
 	// genMemMoveLong
 	MOVOU   (R8), X0
@@ -16816,14 +16686,14 @@ memmove_long_repeat_emit_encodeBetterBlockAsm2MB:
 	MOVOU   -16(R8)(DI*1), X3
 	MOVQ    DI, R10
 	SHRQ    $0x05, R10
-	MOVQ    CX, R9
+	MOVQ    AX, R9
 	ANDL    $0x0000001f, R9
 	MOVQ    $0x00000040, R11
 	SUBQ    R9, R11
 	DECQ    R10
 	JA      emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm2MBlarge_forward_sse_loop_32
 	LEAQ    -32(R8)(R11*1), R9
-	LEAQ    -32(CX)(R11*1), R12
+	LEAQ    -32(AX)(R11*1), R12
 	PCALIGN $0x10
 
 emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm2MBlarge_big_loop_back:
@@ -16840,24 +16710,24 @@ emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm2MBlarge_big_loop_back:
 emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm2MBlarge_forward_sse_loop_32:
 	MOVOU -32(R8)(R11*1), X4
 	MOVOU -16(R8)(R11*1), X5
-	MOVOA X4, -32(CX)(R11*1)
-	MOVOA X5, -16(CX)(R11*1)
+	MOVOA X4, -32(AX)(R11*1)
+	MOVOA X5, -16(AX)(R11*1)
 	ADDQ  $0x20, R11
 	CMPQ  DI, R11
 	JAE   emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm2MBlarge_forward_sse_loop_32
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(DI*1)
-	MOVOU X3, -16(CX)(DI*1)
-	MOVQ  SI, CX
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
+	MOVQ  SI, AX
 
 emit_literal_done_repeat_emit_encodeBetterBlockAsm2MB:
-	ADDL $0x05, AX
-	MOVL AX, SI
+	ADDL $0x05, CX
+	MOVL CX, SI
 	SUBQ 24(SP), SI
 	MOVQ src_len+32(FP), DI
-	SUBL AX, DI
-	LEAQ (DX)(AX*1), R8
+	SUBL CX, DI
+	LEAQ (DX)(CX*1), R8
 	LEAQ (DX)(SI*1), SI
 
 	// matchLen
@@ -16932,8 +16802,8 @@ matchlen_match1_repeat_extend_encodeBetterBlockAsm2MB:
 	PCALIGN $0x10
 
 repeat_extend_forward_end_encodeBetterBlockAsm2MB:
-	ADDL R10, AX
-	MOVL AX, SI
+	ADDL R10, CX
+	MOVL CX, SI
 	SUBL BX, SI
 	MOVQ 24(SP), DI
 
@@ -16945,38 +16815,38 @@ repeat_extend_forward_end_encodeBetterBlockAsm2MB:
 	JB   repeat_two_match_repeat_encodeBetterBlockAsm2MB
 	CMPL SI, $0x0001001e
 	JB   repeat_three_match_repeat_encodeBetterBlockAsm2MB
-	MOVB $0xfc, (CX)
-	MOVL DI, 1(CX)
-	ADDQ $0x04, CX
+	MOVB $0xfc, (AX)
+	MOVL DI, 1(AX)
+	ADDQ $0x04, AX
 	JMP  repeat_end_emit_encodeBetterBlockAsm2MB
 
 repeat_three_match_repeat_encodeBetterBlockAsm2MB:
-	MOVB $0xf4, (CX)
-	MOVW DI, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf4, (AX)
+	MOVW DI, 1(AX)
+	ADDQ $0x03, AX
 	JMP  repeat_end_emit_encodeBetterBlockAsm2MB
 
 repeat_two_match_repeat_encodeBetterBlockAsm2MB:
-	MOVB $0xec, (CX)
-	MOVB DI, 1(CX)
-	ADDQ $0x02, CX
+	MOVB $0xec, (AX)
+	MOVB DI, 1(AX)
+	ADDQ $0x02, AX
 	JMP  repeat_end_emit_encodeBetterBlockAsm2MB
 
 repeat_one_match_repeat_encodeBetterBlockAsm2MB:
 	XORL DI, DI
 	LEAL -4(DI)(SI*8), DI
-	MOVB DI, (CX)
-	ADDQ $0x01, CX
+	MOVB DI, (AX)
+	ADDQ $0x01, AX
 
 repeat_end_emit_encodeBetterBlockAsm2MB:
-	MOVQ AX, 16(SP)
-	CMPQ AX, 8(SP)
+	MOVQ CX, 16(SP)
+	CMPQ CX, 8(SP)
 	JAE  emit_remainder_encodeBetterBlockAsm2MB
 	MOVQ tmp+48(FP), SI
 	MOVQ $0x00cf1bbcdcbfa563, DI
 	MOVQ $0x9e3779b1, R8
 	LEAQ 1(BX), BX
-	LEAQ -2(AX), R9
+	LEAQ -2(CX), R9
 
 repeat_index_loop_encodeBetterBlockAsm2MB:
 	CMPQ  BX, R9
@@ -17013,7 +16883,7 @@ no_repeat_found_encodeBetterBlockAsm2MB:
 	JEQ  candidate_match_encodeBetterBlockAsm2MB
 	CMPL R11, DI
 	JEQ  candidateS_match_encodeBetterBlockAsm2MB
-	MOVQ 32(SP), AX
+	MOVQ 32(SP), CX
 	JMP  search_loop_encodeBetterBlockAsm2MB
 
 candidateS_match_encodeBetterBlockAsm2MB:
@@ -17023,11 +16893,11 @@ candidateS_match_encodeBetterBlockAsm2MB:
 	IMULQ   R9, R10
 	SHRQ    $0x2f, R10
 	MOVL    (BX)(R10*4), SI
-	INCL    AX
-	MOVL    AX, (BX)(R10*4)
+	INCL    CX
+	MOVL    CX, (BX)(R10*4)
 	CMPL    (DX)(SI*1), DI
 	JEQ     candidate_match_encodeBetterBlockAsm2MB
-	DECL    AX
+	DECL    CX
 	MOVL    R8, SI
 	PCALIGN $0x10
 
@@ -17037,33 +16907,33 @@ candidate_match_encodeBetterBlockAsm2MB:
 	JZ    match_extend_back_end_encodeBetterBlockAsm2MB
 
 match_extend_back_loop_encodeBetterBlockAsm2MB:
-	CMPL AX, BX
+	CMPL CX, BX
 	JBE  match_extend_back_end_encodeBetterBlockAsm2MB
 	MOVB -1(DX)(SI*1), DI
-	MOVB -1(DX)(AX*1), R8
+	MOVB -1(DX)(CX*1), R8
 	CMPB DI, R8
 	JNE  match_extend_back_end_encodeBetterBlockAsm2MB
-	LEAL -1(AX), AX
+	LEAL -1(CX), CX
 	DECL SI
 	JZ   match_extend_back_end_encodeBetterBlockAsm2MB
 	JMP  match_extend_back_loop_encodeBetterBlockAsm2MB
 
 match_extend_back_end_encodeBetterBlockAsm2MB:
-	MOVL AX, BX
+	MOVL CX, BX
 	SUBQ 16(SP), BX
-	LEAQ 4(CX)(BX*1), BX
+	LEAQ 4(AX)(BX*1), BX
 	CMPQ BX, (SP)
 	JB   match_dst_size_check_encodeBetterBlockAsm2MB
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 match_dst_size_check_encodeBetterBlockAsm2MB:
-	MOVL AX, BX
-	ADDL $0x04, AX
+	MOVL CX, BX
+	ADDL $0x04, CX
 	ADDL $0x04, SI
 	MOVQ src_len+32(FP), DI
-	SUBL AX, DI
-	LEAQ (DX)(AX*1), R8
+	SUBL CX, DI
+	LEAQ (DX)(CX*1), R8
 	LEAQ (DX)(SI*1), R9
 
 	// matchLen
@@ -17138,7 +17008,7 @@ matchlen_match1_match_nolit_encodeBetterBlockAsm2MB:
 	PCALIGN $0x10
 
 match_nolit_end_encodeBetterBlockAsm2MB:
-	MOVL AX, DI
+	MOVL CX, DI
 	SUBL SI, DI
 	CMPL R11, $0x00
 	JA   match_length_ok_encodeBetterBlockAsm2MB
@@ -17146,8 +17016,8 @@ match_nolit_end_encodeBetterBlockAsm2MB:
 	JBE  match_length_ok_encodeBetterBlockAsm2MB
 	CMPQ DI, 24(SP)
 	JE   match_length_ok_encodeBetterBlockAsm2MB
-	MOVQ 32(SP), AX
-	INCL AX
+	MOVQ 32(SP), CX
+	INCL CX
 	JMP  search_loop_encodeBetterBlockAsm2MB
 
 match_length_ok_encodeBetterBlockAsm2MB:
@@ -17165,16 +17035,16 @@ match_length_ok_encodeBetterBlockAsm2MB:
 	CMPL SI, $0x04
 	JA   match_emit_lits_encodeBetterBlockAsm2MB
 	MOVL (DX)(R8*1), R8
-	ADDL R11, AX
+	ADDL R11, CX
 	ADDL $0x04, R11
-	MOVQ AX, 16(SP)
+	MOVQ CX, 16(SP)
 
 	// emitCopy2WithLits
 	XORQ    R9, R9
 	SUBL    $0x40, DI
 	LEAL    -11(R11), R10
 	LEAL    -4(R11), R11
-	MOVW    DI, 1(CX)
+	MOVW    DI, 1(AX)
 	CMPL    R11, $0x07
 	CMOVLGE R10, R9
 	MOVQ    $0x00000007, DI
@@ -17182,10 +17052,10 @@ match_length_ok_encodeBetterBlockAsm2MB:
 	LEAL    -1(SI)(DI*4), DI
 	MOVL    $0x00000003, R10
 	LEAL    (R10)(DI*8), DI
-	MOVB    DI, (CX)
-	ADDQ    $0x03, CX
-	MOVL    R8, (CX)
-	ADDQ    SI, CX
+	MOVB    DI, (AX)
+	ADDQ    $0x03, AX
+	MOVL    R8, (AX)
+	ADDQ    SI, AX
 	TESTL   R9, R9
 	JZ      match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
@@ -17197,28 +17067,28 @@ match_length_ok_encodeBetterBlockAsm2MB:
 	JB   repeat_two_match_emit_repeat_copy2_encodeBetterBlockAsm2MB
 	CMPL R9, $0x0001001e
 	JB   repeat_three_match_emit_repeat_copy2_encodeBetterBlockAsm2MB
-	MOVB $0xfc, (CX)
-	MOVL SI, 1(CX)
-	ADDQ $0x04, CX
+	MOVB $0xfc, (AX)
+	MOVL SI, 1(AX)
+	ADDQ $0x04, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 repeat_three_match_emit_repeat_copy2_encodeBetterBlockAsm2MB:
-	MOVB $0xf4, (CX)
-	MOVW SI, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf4, (AX)
+	MOVW SI, 1(AX)
+	ADDQ $0x03, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 repeat_two_match_emit_repeat_copy2_encodeBetterBlockAsm2MB:
-	MOVB $0xec, (CX)
-	MOVB SI, 1(CX)
-	ADDQ $0x02, CX
+	MOVB $0xec, (AX)
+	MOVB SI, 1(AX)
+	ADDQ $0x02, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 repeat_one_match_emit_repeat_copy2_encodeBetterBlockAsm2MB:
 	XORL SI, SI
 	LEAL -4(SI)(R9*8), SI
-	MOVB SI, (CX)
-	ADDQ $0x01, CX
+	MOVB SI, (AX)
+	ADDQ $0x01, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 match_emit_copy3_encodeBetterBlockAsm2MB:
@@ -17226,9 +17096,9 @@ match_emit_copy3_encodeBetterBlockAsm2MB:
 	JA   match_emit_lits_encodeBetterBlockAsm2MB
 	MOVQ 16(SP), R8
 	MOVL (DX)(R8*1), R8
-	ADDL R11, AX
+	ADDL R11, CX
 	ADDL $0x04, R11
-	MOVQ AX, 16(SP)
+	MOVQ CX, 16(SP)
 
 	// emitCopy3
 	LEAL -4(R11), R11
@@ -17243,34 +17113,34 @@ match_emit_copy3_encodeBetterBlockAsm2MB:
 	CMPL R11, $0x0001003c
 	JB   emit_copy3_2_match_emit_lits_encodeBetterBlockAsm2MB
 	ADDL $0x000007e0, DI
-	MOVL DI, (CX)
-	MOVL R9, 4(CX)
-	ADDQ $0x07, CX
+	MOVL DI, (AX)
+	MOVL R9, 4(AX)
+	ADDQ $0x07, AX
 	JMP  match_emit_copy_litsencodeBetterBlockAsm2MB
 
 emit_copy3_2_match_emit_lits_encodeBetterBlockAsm2MB:
 	ADDL $0x000007c0, DI
-	MOVL DI, (CX)
-	MOVW R9, 4(CX)
-	ADDQ $0x06, CX
+	MOVL DI, (AX)
+	MOVW R9, 4(AX)
+	ADDQ $0x06, AX
 	JMP  match_emit_copy_litsencodeBetterBlockAsm2MB
 
 emit_copy3_1_match_emit_lits_encodeBetterBlockAsm2MB:
 	ADDL $0x000007a0, DI
-	MOVL DI, (CX)
-	MOVB R9, 4(CX)
-	ADDQ $0x05, CX
+	MOVL DI, (AX)
+	MOVB R9, 4(AX)
+	ADDQ $0x05, AX
 	JMP  match_emit_copy_litsencodeBetterBlockAsm2MB
 
 emit_copy3_0_match_emit_lits_encodeBetterBlockAsm2MB:
 	SHLL $0x05, R11
 	ORL  R11, DI
-	MOVL DI, (CX)
-	ADDQ $0x04, CX
+	MOVL DI, (AX)
+	ADDQ $0x04, AX
 
 match_emit_copy_litsencodeBetterBlockAsm2MB:
-	MOVL R8, (CX)
-	ADDQ SI, CX
+	MOVL R8, (AX)
+	ADDQ SI, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 match_emit_lits_encodeBetterBlockAsm2MB:
@@ -17287,34 +17157,34 @@ match_emit_lits_encodeBetterBlockAsm2MB:
 	JB   three_bytes_match_emit_encodeBetterBlockAsm2MB
 	MOVL R9, R10
 	SHRL $0x10, R10
-	MOVB $0xf8, (CX)
-	MOVW R9, 1(CX)
-	MOVB R10, 3(CX)
-	ADDQ $0x04, CX
+	MOVB $0xf8, (AX)
+	MOVW R9, 1(AX)
+	MOVB R10, 3(AX)
+	ADDQ $0x04, AX
 	ADDL $0x1d, R9
 	JMP  memmove_long_match_emit_encodeBetterBlockAsm2MB
 
 three_bytes_match_emit_encodeBetterBlockAsm2MB:
-	MOVB $0xf0, (CX)
-	MOVW R9, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf0, (AX)
+	MOVW R9, 1(AX)
+	ADDQ $0x03, AX
 	ADDL $0x1d, R9
 	JMP  memmove_long_match_emit_encodeBetterBlockAsm2MB
 
 two_bytes_match_emit_encodeBetterBlockAsm2MB:
-	MOVB $0xe8, (CX)
-	MOVB R9, 1(CX)
+	MOVB $0xe8, (AX)
+	MOVB R9, 1(AX)
 	ADDL $0x1d, R9
-	ADDQ $0x02, CX
+	ADDQ $0x02, AX
 	CMPL R9, $0x40
 	JB   memmove_midmatch_emit_encodeBetterBlockAsm2MB
 	JMP  memmove_long_match_emit_encodeBetterBlockAsm2MB
 
 one_byte_match_emit_encodeBetterBlockAsm2MB:
 	SHLB $0x03, R9
-	MOVB R9, (CX)
-	ADDQ $0x01, CX
-	LEAQ (CX)(SI*1), R9
+	MOVB R9, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(SI*1), R9
 
 	// genMemMoveShort
 	// margin: 16, min move: 1
@@ -17327,14 +17197,14 @@ one_byte_match_emit_encodeBetterBlockAsm2MB:
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm2MB_memmove_move_8through16:
 	MOVOU (R8), X0
-	MOVOU X0, (CX)
+	MOVOU X0, (AX)
 	JMP   memmove_end_copy_match_emit_encodeBetterBlockAsm2MB
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm2MB_memmove_move_17through32:
 	MOVOU (R8), X0
 	MOVOU -16(R8)(SI*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(SI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(SI*1)
 	JMP   memmove_end_copy_match_emit_encodeBetterBlockAsm2MB
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm2MB_memmove_move_33through64:
@@ -17342,17 +17212,17 @@ emit_lit_memmove_match_emit_encodeBetterBlockAsm2MB_memmove_move_33through64:
 	MOVOU 16(R8), X1
 	MOVOU -32(R8)(SI*1), X2
 	MOVOU -16(R8)(SI*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(SI*1)
-	MOVOU X3, -16(CX)(SI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(SI*1)
+	MOVOU X3, -16(AX)(SI*1)
 
 memmove_end_copy_match_emit_encodeBetterBlockAsm2MB:
-	MOVQ R9, CX
+	MOVQ R9, AX
 	JMP  match_emit_nolits_encodeBetterBlockAsm2MB
 
 memmove_midmatch_emit_encodeBetterBlockAsm2MB:
-	LEAQ (CX)(SI*1), R9
+	LEAQ (AX)(SI*1), R9
 
 	// genMemMoveShort
 	// margin: 15, min move: 30
@@ -17363,8 +17233,8 @@ memmove_midmatch_emit_encodeBetterBlockAsm2MB:
 emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm2MB_memmove_move_17through32:
 	MOVOU (R8), X0
 	MOVOU -16(R8)(SI*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(SI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(SI*1)
 	JMP   memmove_mid_end_copy_match_emit_encodeBetterBlockAsm2MB
 
 emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm2MB_memmove_move_33through64:
@@ -17372,17 +17242,17 @@ emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm2MB_memmove_move_33through64
 	MOVOU 16(R8), X1
 	MOVOU -32(R8)(SI*1), X2
 	MOVOU -16(R8)(SI*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(SI*1)
-	MOVOU X3, -16(CX)(SI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(SI*1)
+	MOVOU X3, -16(AX)(SI*1)
 
 memmove_mid_end_copy_match_emit_encodeBetterBlockAsm2MB:
-	MOVQ R9, CX
+	MOVQ R9, AX
 	JMP  match_emit_nolits_encodeBetterBlockAsm2MB
 
 memmove_long_match_emit_encodeBetterBlockAsm2MB:
-	LEAQ (CX)(SI*1), R9
+	LEAQ (AX)(SI*1), R9
 
 	// genMemMoveLong
 	MOVOU   (R8), X0
@@ -17391,14 +17261,14 @@ memmove_long_match_emit_encodeBetterBlockAsm2MB:
 	MOVOU   -16(R8)(SI*1), X3
 	MOVQ    SI, R12
 	SHRQ    $0x05, R12
-	MOVQ    CX, R10
+	MOVQ    AX, R10
 	ANDL    $0x0000001f, R10
 	MOVQ    $0x00000040, R13
 	SUBQ    R10, R13
 	DECQ    R12
 	JA      emit_lit_memmove_long_match_emit_encodeBetterBlockAsm2MBlarge_forward_sse_loop_32
 	LEAQ    -32(R8)(R13*1), R10
-	LEAQ    -32(CX)(R13*1), R14
+	LEAQ    -32(AX)(R13*1), R14
 	PCALIGN $0x10
 
 emit_lit_memmove_long_match_emit_encodeBetterBlockAsm2MBlarge_big_loop_back:
@@ -17415,21 +17285,21 @@ emit_lit_memmove_long_match_emit_encodeBetterBlockAsm2MBlarge_big_loop_back:
 emit_lit_memmove_long_match_emit_encodeBetterBlockAsm2MBlarge_forward_sse_loop_32:
 	MOVOU -32(R8)(R13*1), X4
 	MOVOU -16(R8)(R13*1), X5
-	MOVOA X4, -32(CX)(R13*1)
-	MOVOA X5, -16(CX)(R13*1)
+	MOVOA X4, -32(AX)(R13*1)
+	MOVOA X5, -16(AX)(R13*1)
 	ADDQ  $0x20, R13
 	CMPQ  SI, R13
 	JAE   emit_lit_memmove_long_match_emit_encodeBetterBlockAsm2MBlarge_forward_sse_loop_32
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(SI*1)
-	MOVOU X3, -16(CX)(SI*1)
-	MOVQ  R9, CX
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(SI*1)
+	MOVOU X3, -16(AX)(SI*1)
+	MOVQ  R9, AX
 
 match_emit_nolits_encodeBetterBlockAsm2MB:
-	ADDL R11, AX
+	ADDL R11, CX
 	ADDL $0x04, R11
-	MOVQ AX, 16(SP)
+	MOVQ CX, 16(SP)
 
 	// emitCopy
 	CMPL DI, $0x0001003f
@@ -17448,30 +17318,30 @@ match_emit_nolits_encodeBetterBlockAsm2MB:
 	CMPL R11, $0x0001003c
 	JB   emit_copy3_2_match_nolit_encodeBetterBlockAsm2MB_emit3
 	ADDL $0x000007e0, SI
-	MOVL SI, (CX)
-	MOVL DI, 4(CX)
-	ADDQ $0x07, CX
+	MOVL SI, (AX)
+	MOVL DI, 4(AX)
+	ADDQ $0x07, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 emit_copy3_2_match_nolit_encodeBetterBlockAsm2MB_emit3:
 	ADDL $0x000007c0, SI
-	MOVL SI, (CX)
-	MOVW DI, 4(CX)
-	ADDQ $0x06, CX
+	MOVL SI, (AX)
+	MOVW DI, 4(AX)
+	ADDQ $0x06, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 emit_copy3_1_match_nolit_encodeBetterBlockAsm2MB_emit3:
 	ADDL $0x000007a0, SI
-	MOVL SI, (CX)
-	MOVB DI, 4(CX)
-	ADDQ $0x05, CX
+	MOVL SI, (AX)
+	MOVB DI, 4(AX)
+	ADDQ $0x05, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 emit_copy3_0_match_nolit_encodeBetterBlockAsm2MB_emit3:
 	SHLL $0x05, R11
 	ORL  R11, SI
-	MOVL SI, (CX)
-	ADDQ $0x04, CX
+	MOVL SI, (AX)
+	ADDQ $0x04, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 two_byte_offset_match_nolit_encodeBetterBlockAsm2MB:
@@ -17482,8 +17352,8 @@ two_byte_offset_match_nolit_encodeBetterBlockAsm2MB:
 	LEAL -1(DI), SI
 	SHLL $0x06, SI
 	LEAL -15(SI)(R11*4), SI
-	MOVW SI, (CX)
-	ADDQ $0x02, CX
+	MOVW SI, (AX)
+	ADDQ $0x02, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 emit_one_longer_match_nolit_encodeBetterBlockAsm2MB:
@@ -17492,46 +17362,46 @@ emit_one_longer_match_nolit_encodeBetterBlockAsm2MB:
 	LEAL -1(DI), SI
 	SHLL $0x06, SI
 	LEAL 61(SI), SI
-	MOVW SI, (CX)
+	MOVW SI, (AX)
 	LEAL -18(R11), SI
-	MOVB SI, 2(CX)
-	ADDQ $0x03, CX
+	MOVB SI, 2(AX)
+	ADDQ $0x03, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 emit_copy1_repeat_match_nolit_encodeBetterBlockAsm2MB:
 	LEAL -1(DI), SI
 	SHLL $0x06, SI
 	LEAL 57(SI), SI
-	MOVW SI, (CX)
-	ADDQ $0x02, CX
+	MOVW SI, (AX)
+	ADDQ $0x02, AX
 	SUBL $0x12, R11
 	LEAL -30(R11), SI
 	CMPL R11, $0x0000011e
 	JB   repeat_two_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm2MB
 	CMPL R11, $0x0001001e
 	JB   repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm2MB
-	MOVB $0xfc, (CX)
-	MOVL SI, 1(CX)
-	ADDQ $0x04, CX
+	MOVB $0xfc, (AX)
+	MOVL SI, 1(AX)
+	ADDQ $0x04, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm2MB:
-	MOVB $0xf4, (CX)
-	MOVW SI, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf4, (AX)
+	MOVW SI, 1(AX)
+	ADDQ $0x03, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 repeat_two_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm2MB:
-	MOVB $0xec, (CX)
-	MOVB SI, 1(CX)
-	ADDQ $0x02, CX
+	MOVB $0xec, (AX)
+	MOVB SI, 1(AX)
+	ADDQ $0x02, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 two_byte_match_nolit_encodeBetterBlockAsm2MB:
 	// emitCopy2
 	LEAL -64(DI), DI
 	LEAL -4(R11), R11
-	MOVW DI, 1(CX)
+	MOVW DI, 1(AX)
 	CMPL R11, $0x3c
 	JBE  emit_copy2_0_match_nolit_encodeBetterBlockAsm2MB_emit2
 	LEAL -60(R11), SI
@@ -17539,35 +17409,35 @@ two_byte_match_nolit_encodeBetterBlockAsm2MB:
 	JB   emit_copy2_1_match_nolit_encodeBetterBlockAsm2MB_emit2
 	CMPL R11, $0x0001003c
 	JB   emit_copy2_2_match_nolit_encodeBetterBlockAsm2MB_emit2
-	MOVB $0xfe, (CX)
-	MOVL SI, 3(CX)
-	ADDQ $0x06, CX
+	MOVB $0xfe, (AX)
+	MOVL SI, 3(AX)
+	ADDQ $0x06, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 emit_copy2_2_match_nolit_encodeBetterBlockAsm2MB_emit2:
-	MOVB $0xfa, (CX)
-	MOVW SI, 3(CX)
-	ADDQ $0x05, CX
+	MOVB $0xfa, (AX)
+	MOVW SI, 3(AX)
+	ADDQ $0x05, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 emit_copy2_1_match_nolit_encodeBetterBlockAsm2MB_emit2:
-	MOVB $0xf6, (CX)
-	MOVB SI, 3(CX)
-	ADDQ $0x04, CX
+	MOVB $0xf6, (AX)
+	MOVB SI, 3(AX)
+	ADDQ $0x04, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm2MB
 
 emit_copy2_0_match_nolit_encodeBetterBlockAsm2MB_emit2:
 	MOVL $0x00000002, SI
 	LEAL (SI)(R11*4), SI
-	MOVB SI, (CX)
-	ADDQ $0x03, CX
+	MOVB SI, (AX)
+	ADDQ $0x03, AX
 
 match_nolit_emitcopy_end_encodeBetterBlockAsm2MB:
-	CMPQ AX, 8(SP)
+	CMPQ CX, 8(SP)
 	JAE  emit_remainder_encodeBetterBlockAsm2MB
-	CMPQ CX, (SP)
+	CMPQ AX, (SP)
 	JB   match_nolit_dst_ok_encodeBetterBlockAsm2MB
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeBetterBlockAsm2MB:
@@ -17575,7 +17445,7 @@ match_nolit_dst_ok_encodeBetterBlockAsm2MB:
 	MOVQ  $0x00cf1bbcdcbfa563, DI
 	MOVQ  $0x9e3779b1, R8
 	LEAQ  1(BX), BX
-	LEAQ  -2(AX), R9
+	LEAQ  -2(CX), R9
 	MOVQ  (DX)(BX*1), R10
 	MOVQ  1(DX)(BX*1), R11
 	MOVQ  (DX)(R9*1), R12
@@ -17621,24 +17491,24 @@ index_loop_encodeBetterBlockAsm2MB:
 	JMP   index_loop_encodeBetterBlockAsm2MB
 
 emit_remainder_encodeBetterBlockAsm2MB:
-	MOVQ src_len+32(FP), AX
-	SUBQ 16(SP), AX
-	LEAQ 4(CX)(AX*1), AX
-	CMPQ AX, (SP)
+	MOVQ src_len+32(FP), CX
+	SUBQ 16(SP), CX
+	LEAQ 4(AX)(CX*1), CX
+	CMPQ CX, (SP)
 	JB   emit_remainder_ok_encodeBetterBlockAsm2MB
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 emit_remainder_ok_encodeBetterBlockAsm2MB:
-	MOVQ src_len+32(FP), AX
+	MOVQ src_len+32(FP), CX
 
 	// emitLiteralsDstP
 	MOVQ 16(SP), BX
-	CMPL BX, AX
+	CMPL BX, CX
 	JEQ  emit_literal_done_emit_remainder_encodeBetterBlockAsm2MB
-	MOVL AX, SI
-	MOVQ AX, 16(SP)
-	LEAQ (DX)(BX*1), AX
+	MOVL CX, SI
+	MOVQ CX, 16(SP)
+	LEAQ (DX)(BX*1), CX
 	SUBL BX, SI
 
 	// emitLiteral
@@ -17652,34 +17522,34 @@ emit_remainder_ok_encodeBetterBlockAsm2MB:
 	JB   three_bytes_emit_remainder_encodeBetterBlockAsm2MB
 	MOVL DX, BX
 	SHRL $0x10, BX
-	MOVB $0xf8, (CX)
-	MOVW DX, 1(CX)
-	MOVB BL, 3(CX)
-	ADDQ $0x04, CX
+	MOVB $0xf8, (AX)
+	MOVW DX, 1(AX)
+	MOVB BL, 3(AX)
+	ADDQ $0x04, AX
 	ADDL $0x1d, DX
 	JMP  memmove_long_emit_remainder_encodeBetterBlockAsm2MB
 
 three_bytes_emit_remainder_encodeBetterBlockAsm2MB:
-	MOVB $0xf0, (CX)
-	MOVW DX, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf0, (AX)
+	MOVW DX, 1(AX)
+	ADDQ $0x03, AX
 	ADDL $0x1d, DX
 	JMP  memmove_long_emit_remainder_encodeBetterBlockAsm2MB
 
 two_bytes_emit_remainder_encodeBetterBlockAsm2MB:
-	MOVB $0xe8, (CX)
-	MOVB DL, 1(CX)
+	MOVB $0xe8, (AX)
+	MOVB DL, 1(AX)
 	ADDL $0x1d, DX
-	ADDQ $0x02, CX
+	ADDQ $0x02, AX
 	CMPL DX, $0x40
 	JB   memmove_midemit_remainder_encodeBetterBlockAsm2MB
 	JMP  memmove_long_emit_remainder_encodeBetterBlockAsm2MB
 
 one_byte_emit_remainder_encodeBetterBlockAsm2MB:
 	SHLB $0x03, DL
-	MOVB DL, (CX)
-	ADDQ $0x01, CX
-	LEAQ (CX)(SI*1), DX
+	MOVB DL, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(SI*1), DX
 	MOVL SI, BX
 
 	// genMemMoveShort
@@ -17696,57 +17566,57 @@ one_byte_emit_remainder_encodeBetterBlockAsm2MB:
 	JMP  emit_lit_memmove_emit_remainder_encodeBetterBlockAsm2MB_memmove_move_33through64
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm2MB_memmove_move_1or2:
-	MOVB (AX), SI
-	MOVB -1(AX)(BX*1), AL
-	MOVB SI, (CX)
-	MOVB AL, -1(CX)(BX*1)
+	MOVB (CX), SI
+	MOVB -1(CX)(BX*1), CL
+	MOVB SI, (AX)
+	MOVB CL, -1(AX)(BX*1)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm2MB
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm2MB_memmove_move_3:
-	MOVW (AX), SI
-	MOVB 2(AX), AL
-	MOVW SI, (CX)
-	MOVB AL, 2(CX)
+	MOVW (CX), SI
+	MOVB 2(CX), CL
+	MOVW SI, (AX)
+	MOVB CL, 2(AX)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm2MB
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm2MB_memmove_move_4through8:
-	MOVL (AX), SI
-	MOVL -4(AX)(BX*1), AX
-	MOVL SI, (CX)
-	MOVL AX, -4(CX)(BX*1)
+	MOVL (CX), SI
+	MOVL -4(CX)(BX*1), CX
+	MOVL SI, (AX)
+	MOVL CX, -4(AX)(BX*1)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm2MB
 	PCALIGN $0x10
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm2MB_memmove_move_8through16:
-	MOVQ (AX), SI
-	MOVQ -8(AX)(BX*1), AX
-	MOVQ SI, (CX)
-	MOVQ AX, -8(CX)(BX*1)
+	MOVQ (CX), SI
+	MOVQ -8(CX)(BX*1), CX
+	MOVQ SI, (AX)
+	MOVQ CX, -8(AX)(BX*1)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm2MB
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm2MB_memmove_move_17through32:
-	MOVOU (AX), X0
-	MOVOU -16(AX)(BX*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(BX*1)
+	MOVOU (CX), X0
+	MOVOU -16(CX)(BX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(BX*1)
 	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockAsm2MB
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm2MB_memmove_move_33through64:
-	MOVOU (AX), X0
-	MOVOU 16(AX), X1
-	MOVOU -32(AX)(BX*1), X2
-	MOVOU -16(AX)(BX*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(BX*1)
-	MOVOU X3, -16(CX)(BX*1)
+	MOVOU (CX), X0
+	MOVOU 16(CX), X1
+	MOVOU -32(CX)(BX*1), X2
+	MOVOU -16(CX)(BX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
 
 memmove_end_copy_emit_remainder_encodeBetterBlockAsm2MB:
-	MOVQ DX, CX
+	MOVQ DX, AX
 	JMP  emit_literal_done_emit_remainder_encodeBetterBlockAsm2MB
 
 memmove_midemit_remainder_encodeBetterBlockAsm2MB:
-	LEAQ (CX)(SI*1), DX
+	LEAQ (AX)(SI*1), DX
 	MOVL SI, BX
 
 	// genMemMoveShort
@@ -17756,45 +17626,45 @@ memmove_midemit_remainder_encodeBetterBlockAsm2MB:
 	JMP  emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm2MB_memmove_move_33through64
 
 emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm2MB_memmove_move_17through32:
-	MOVOU (AX), X0
-	MOVOU -16(AX)(BX*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(BX*1)
+	MOVOU (CX), X0
+	MOVOU -16(CX)(BX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(BX*1)
 	JMP   memmove_mid_end_copy_emit_remainder_encodeBetterBlockAsm2MB
 
 emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm2MB_memmove_move_33through64:
-	MOVOU (AX), X0
-	MOVOU 16(AX), X1
-	MOVOU -32(AX)(BX*1), X2
-	MOVOU -16(AX)(BX*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(BX*1)
-	MOVOU X3, -16(CX)(BX*1)
+	MOVOU (CX), X0
+	MOVOU 16(CX), X1
+	MOVOU -32(CX)(BX*1), X2
+	MOVOU -16(CX)(BX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
 
 memmove_mid_end_copy_emit_remainder_encodeBetterBlockAsm2MB:
-	MOVQ DX, CX
+	MOVQ DX, AX
 	JMP  emit_literal_done_emit_remainder_encodeBetterBlockAsm2MB
 
 memmove_long_emit_remainder_encodeBetterBlockAsm2MB:
-	LEAQ (CX)(SI*1), DX
+	LEAQ (AX)(SI*1), DX
 	MOVL SI, BX
 
 	// genMemMoveLong
-	MOVOU   (AX), X0
-	MOVOU   16(AX), X1
-	MOVOU   -32(AX)(BX*1), X2
-	MOVOU   -16(AX)(BX*1), X3
+	MOVOU   (CX), X0
+	MOVOU   16(CX), X1
+	MOVOU   -32(CX)(BX*1), X2
+	MOVOU   -16(CX)(BX*1), X3
 	MOVQ    BX, DI
 	SHRQ    $0x05, DI
-	MOVQ    CX, SI
+	MOVQ    AX, SI
 	ANDL    $0x0000001f, SI
 	MOVQ    $0x00000040, R8
 	SUBQ    SI, R8
 	DECQ    DI
 	JA      emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm2MBlarge_forward_sse_loop_32
-	LEAQ    -32(AX)(R8*1), SI
-	LEAQ    -32(CX)(R8*1), R9
+	LEAQ    -32(CX)(R8*1), SI
+	LEAQ    -32(AX)(R8*1), R9
 	PCALIGN $0x10
 
 emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm2MBlarge_big_loop_back:
@@ -17809,76 +17679,67 @@ emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm2MBlarge_big_loop_back:
 	JNA   emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm2MBlarge_big_loop_back
 
 emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm2MBlarge_forward_sse_loop_32:
-	MOVOU -32(AX)(R8*1), X4
-	MOVOU -16(AX)(R8*1), X5
-	MOVOA X4, -32(CX)(R8*1)
-	MOVOA X5, -16(CX)(R8*1)
+	MOVOU -32(CX)(R8*1), X4
+	MOVOU -16(CX)(R8*1), X5
+	MOVOA X4, -32(AX)(R8*1)
+	MOVOA X5, -16(AX)(R8*1)
 	ADDQ  $0x20, R8
 	CMPQ  BX, R8
 	JAE   emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm2MBlarge_forward_sse_loop_32
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(BX*1)
-	MOVOU X3, -16(CX)(BX*1)
-	MOVQ  DX, CX
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
+	MOVQ  DX, AX
 
 emit_literal_done_emit_remainder_encodeBetterBlockAsm2MB:
-	MOVQ dst_base+0(FP), AX
-	SUBQ AX, CX
-	MOVQ CX, ret+56(FP)
+	MOVQ dst_base+0(FP), CX
+	SUBQ CX, AX
+	MOVQ AX, ret+72(FP)
 	RET
 
-// func encodeBetterBlockAsm512K(dst []byte, src []byte, tmp *[294912]byte) int
+// func encodeBetterBlockAsm512K(dst []byte, src []byte, tmp *[294912]byte, s0 int, r0 int) int
 // Requires: BMI, CMOV, SSE2
-TEXT ·encodeBetterBlockAsm512K(SB), $40-64
-	MOVQ tmp+48(FP), AX
-	MOVQ dst_base+0(FP), CX
-	MOVQ $0x00000900, DX
-	PXOR X0, X0
-
-zero_loop_encodeBetterBlockAsm512K:
-	MOVOU   X0, (AX)
-	MOVOU   X0, 16(AX)
-	MOVOU   X0, 32(AX)
-	MOVOU   X0, 48(AX)
-	MOVOU   X0, 64(AX)
-	MOVOU   X0, 80(AX)
-	MOVOU   X0, 96(AX)
-	MOVOU   X0, 112(AX)
-	ADDQ    $0x80, AX
-	DECQ    DX
-	JNZ     zero_loop_encodeBetterBlockAsm512K
-	MOVQ    $0x00000000, 16(SP)
-	MOVQ    src_len+32(FP), AX
-	LEAQ    -11(AX), DX
-	LEAQ    -8(AX), BX
+TEXT ·encodeBetterBlockAsm512K(SB), $40-80
+	MOVQ    tmp+48(FP), AX
+	MOVQ    dst_base+0(FP), AX
+	MOVQ    s0+56(FP), CX
+	MOVQ    CX, 16(SP)
+	MOVQ    src_len+32(FP), DX
+	LEAQ    -8(DX), BX
 	MOVQ    BX, 8(SP)
-	SHRQ    $0x05, AX
-	SUBL    AX, DX
-	LEAQ    (CX)(DX*1), DX
-	MOVQ    DX, (SP)
-	MOVL    $0x00000001, AX
-	MOVQ    AX, 24(SP)
+	SUBQ    CX, DX
+	LEAQ    -11(DX), CX
+	SHRQ    $0x05, DX
+	SUBL    DX, CX
+	LEAQ    (AX)(CX*1), CX
+	MOVQ    CX, (SP)
+	MOVQ    r0+64(FP), CX
+	MOVQ    CX, 24(SP)
+	MOVQ    s0+56(FP), CX
+	MOVL    $0x00000001, DX
+	TESTL   CX, CX
+	CMOVLEQ DX, CX
 	MOVQ    src_base+24(FP), DX
 	PCALIGN $0x10
 
 search_loop_encodeBetterBlockAsm512K:
 	MOVQ tmp+48(FP), BX
-	MOVL AX, SI
+	MOVL CX, SI
 	SUBQ 16(SP), SI
 	SHRL $0x07, SI
 	CMPL SI, $0x63
 	JBE  check_maxskip_ok_encodeBetterBlockAsm512K
-	LEAL 100(AX), SI
+	LEAL 100(CX), SI
 	JMP  check_maxskip_cont_encodeBetterBlockAsm512K
 
 check_maxskip_ok_encodeBetterBlockAsm512K:
-	LEAL 1(AX)(SI*1), SI
+	LEAL 1(CX)(SI*1), SI
 
 check_maxskip_cont_encodeBetterBlockAsm512K:
 	CMPQ  SI, 8(SP)
 	JAE   emit_remainder_encodeBetterBlockAsm512K
-	MOVQ  (DX)(AX*1), DI
+	MOVQ  (DX)(CX*1), DI
 	MOVQ  SI, 32(SP)
 	MOVQ  $0x00cf1bbcdcbfa563, R9
 	MOVQ  $0x9e3779b1, SI
@@ -17892,21 +17753,21 @@ check_maxskip_cont_encodeBetterBlockAsm512K:
 	SHRQ  $0x33, R11
 	MOVL  (BX)(R10*4), SI
 	MOVL  262144(BX)(R11*4), R8
-	MOVL  AX, (BX)(R10*4)
-	MOVL  AX, 262144(BX)(R11*4)
+	MOVL  CX, (BX)(R10*4)
+	MOVL  CX, 262144(BX)(R11*4)
 	MOVQ  (DX)(SI*1), R10
 	CMPQ  R10, DI
 	JEQ   candidate_match_encodeBetterBlockAsm512K
 	MOVQ  (DX)(R8*1), R11
 	CMPQ  R11, DI
-	MOVL  AX, R12
+	MOVL  CX, R12
 	SUBQ  24(SP), R12
 	MOVQ  (DX)(R12*1), R12
 	MOVQ  $0x000000ffffffff00, R13
 	XORQ  DI, R12
 	TESTQ R13, R12
 	JNE   no_repeat_found_encodeBetterBlockAsm512K
-	LEAL  1(AX), BX
+	LEAL  1(CX), BX
 	MOVQ  16(SP), SI
 	MOVL  BX, DI
 	SUBQ  24(SP), DI
@@ -17926,10 +17787,10 @@ repeat_extend_back_loop_encodeBetterBlockAsm512K:
 repeat_extend_back_end_encodeBetterBlockAsm512K:
 	MOVL BX, SI
 	SUBQ 16(SP), SI
-	LEAQ 4(CX)(SI*1), SI
+	LEAQ 4(AX)(SI*1), SI
 	CMPQ SI, (SP)
 	JB   repeat_dst_size_check_encodeBetterBlockAsm512K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 repeat_dst_size_check_encodeBetterBlockAsm512K:
@@ -17953,34 +17814,34 @@ repeat_dst_size_check_encodeBetterBlockAsm512K:
 	JB   three_bytes_repeat_emit_encodeBetterBlockAsm512K
 	MOVL SI, R9
 	SHRL $0x10, R9
-	MOVB $0xf8, (CX)
-	MOVW SI, 1(CX)
-	MOVB R9, 3(CX)
-	ADDQ $0x04, CX
+	MOVB $0xf8, (AX)
+	MOVW SI, 1(AX)
+	MOVB R9, 3(AX)
+	ADDQ $0x04, AX
 	ADDL $0x1d, SI
 	JMP  memmove_long_repeat_emit_encodeBetterBlockAsm512K
 
 three_bytes_repeat_emit_encodeBetterBlockAsm512K:
-	MOVB $0xf0, (CX)
-	MOVW SI, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf0, (AX)
+	MOVW SI, 1(AX)
+	ADDQ $0x03, AX
 	ADDL $0x1d, SI
 	JMP  memmove_long_repeat_emit_encodeBetterBlockAsm512K
 
 two_bytes_repeat_emit_encodeBetterBlockAsm512K:
-	MOVB $0xe8, (CX)
-	MOVB SI, 1(CX)
+	MOVB $0xe8, (AX)
+	MOVB SI, 1(AX)
 	ADDL $0x1d, SI
-	ADDQ $0x02, CX
+	ADDQ $0x02, AX
 	CMPL SI, $0x40
 	JB   memmove_midrepeat_emit_encodeBetterBlockAsm512K
 	JMP  memmove_long_repeat_emit_encodeBetterBlockAsm512K
 
 one_byte_repeat_emit_encodeBetterBlockAsm512K:
 	SHLB $0x03, SI
-	MOVB SI, (CX)
-	ADDQ $0x01, CX
-	LEAQ (CX)(DI*1), SI
+	MOVB SI, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(DI*1), SI
 
 	// genMemMoveShort
 	// margin: 8, min move: 1
@@ -17994,22 +17855,22 @@ one_byte_repeat_emit_encodeBetterBlockAsm512K:
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm512K_memmove_move_8:
 	MOVQ (R8), R9
-	MOVQ R9, (CX)
+	MOVQ R9, (AX)
 	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockAsm512K
 	PCALIGN $0x10
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm512K_memmove_move_8through16:
 	MOVQ (R8), R9
 	MOVQ -8(R8)(DI*1), R8
-	MOVQ R9, (CX)
-	MOVQ R8, -8(CX)(DI*1)
+	MOVQ R9, (AX)
+	MOVQ R8, -8(AX)(DI*1)
 	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockAsm512K
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm512K_memmove_move_17through32:
 	MOVOU (R8), X0
 	MOVOU -16(R8)(DI*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(DI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(DI*1)
 	JMP   memmove_end_copy_repeat_emit_encodeBetterBlockAsm512K
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm512K_memmove_move_33through64:
@@ -18017,17 +17878,17 @@ emit_lit_memmove_repeat_emit_encodeBetterBlockAsm512K_memmove_move_33through64:
 	MOVOU 16(R8), X1
 	MOVOU -32(R8)(DI*1), X2
 	MOVOU -16(R8)(DI*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(DI*1)
-	MOVOU X3, -16(CX)(DI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
 
 memmove_end_copy_repeat_emit_encodeBetterBlockAsm512K:
-	MOVQ SI, CX
+	MOVQ SI, AX
 	JMP  emit_literal_done_repeat_emit_encodeBetterBlockAsm512K
 
 memmove_midrepeat_emit_encodeBetterBlockAsm512K:
-	LEAQ (CX)(DI*1), SI
+	LEAQ (AX)(DI*1), SI
 
 	// genMemMoveShort
 	// margin: 8, min move: 30
@@ -18038,8 +17899,8 @@ memmove_midrepeat_emit_encodeBetterBlockAsm512K:
 emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm512K_memmove_move_17through32:
 	MOVOU (R8), X0
 	MOVOU -16(R8)(DI*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(DI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(DI*1)
 	JMP   memmove_mid_end_copy_repeat_emit_encodeBetterBlockAsm512K
 
 emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm512K_memmove_move_33through64:
@@ -18047,17 +17908,17 @@ emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm512K_memmove_move_33through
 	MOVOU 16(R8), X1
 	MOVOU -32(R8)(DI*1), X2
 	MOVOU -16(R8)(DI*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(DI*1)
-	MOVOU X3, -16(CX)(DI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
 
 memmove_mid_end_copy_repeat_emit_encodeBetterBlockAsm512K:
-	MOVQ SI, CX
+	MOVQ SI, AX
 	JMP  emit_literal_done_repeat_emit_encodeBetterBlockAsm512K
 
 memmove_long_repeat_emit_encodeBetterBlockAsm512K:
-	LEAQ (CX)(DI*1), SI
+	LEAQ (AX)(DI*1), SI
 
 	// genMemMoveLong
 	MOVOU   (R8), X0
@@ -18066,14 +17927,14 @@ memmove_long_repeat_emit_encodeBetterBlockAsm512K:
 	MOVOU   -16(R8)(DI*1), X3
 	MOVQ    DI, R10
 	SHRQ    $0x05, R10
-	MOVQ    CX, R9
+	MOVQ    AX, R9
 	ANDL    $0x0000001f, R9
 	MOVQ    $0x00000040, R11
 	SUBQ    R9, R11
 	DECQ    R10
 	JA      emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm512Klarge_forward_sse_loop_32
 	LEAQ    -32(R8)(R11*1), R9
-	LEAQ    -32(CX)(R11*1), R12
+	LEAQ    -32(AX)(R11*1), R12
 	PCALIGN $0x10
 
 emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm512Klarge_big_loop_back:
@@ -18090,24 +17951,24 @@ emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm512Klarge_big_loop_back:
 emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm512Klarge_forward_sse_loop_32:
 	MOVOU -32(R8)(R11*1), X4
 	MOVOU -16(R8)(R11*1), X5
-	MOVOA X4, -32(CX)(R11*1)
-	MOVOA X5, -16(CX)(R11*1)
+	MOVOA X4, -32(AX)(R11*1)
+	MOVOA X5, -16(AX)(R11*1)
 	ADDQ  $0x20, R11
 	CMPQ  DI, R11
 	JAE   emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm512Klarge_forward_sse_loop_32
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(DI*1)
-	MOVOU X3, -16(CX)(DI*1)
-	MOVQ  SI, CX
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
+	MOVQ  SI, AX
 
 emit_literal_done_repeat_emit_encodeBetterBlockAsm512K:
-	ADDL $0x05, AX
-	MOVL AX, SI
+	ADDL $0x05, CX
+	MOVL CX, SI
 	SUBQ 24(SP), SI
 	MOVQ src_len+32(FP), DI
-	SUBL AX, DI
-	LEAQ (DX)(AX*1), R8
+	SUBL CX, DI
+	LEAQ (DX)(CX*1), R8
 	LEAQ (DX)(SI*1), SI
 
 	// matchLen
@@ -18182,8 +18043,8 @@ matchlen_match1_repeat_extend_encodeBetterBlockAsm512K:
 	PCALIGN $0x10
 
 repeat_extend_forward_end_encodeBetterBlockAsm512K:
-	ADDL R10, AX
-	MOVL AX, SI
+	ADDL R10, CX
+	MOVL CX, SI
 	SUBL BX, SI
 	MOVQ 24(SP), DI
 
@@ -18195,38 +18056,38 @@ repeat_extend_forward_end_encodeBetterBlockAsm512K:
 	JB   repeat_two_match_repeat_encodeBetterBlockAsm512K
 	CMPL SI, $0x0001001e
 	JB   repeat_three_match_repeat_encodeBetterBlockAsm512K
-	MOVB $0xfc, (CX)
-	MOVL DI, 1(CX)
-	ADDQ $0x04, CX
+	MOVB $0xfc, (AX)
+	MOVL DI, 1(AX)
+	ADDQ $0x04, AX
 	JMP  repeat_end_emit_encodeBetterBlockAsm512K
 
 repeat_three_match_repeat_encodeBetterBlockAsm512K:
-	MOVB $0xf4, (CX)
-	MOVW DI, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf4, (AX)
+	MOVW DI, 1(AX)
+	ADDQ $0x03, AX
 	JMP  repeat_end_emit_encodeBetterBlockAsm512K
 
 repeat_two_match_repeat_encodeBetterBlockAsm512K:
-	MOVB $0xec, (CX)
-	MOVB DI, 1(CX)
-	ADDQ $0x02, CX
+	MOVB $0xec, (AX)
+	MOVB DI, 1(AX)
+	ADDQ $0x02, AX
 	JMP  repeat_end_emit_encodeBetterBlockAsm512K
 
 repeat_one_match_repeat_encodeBetterBlockAsm512K:
 	XORL DI, DI
 	LEAL -4(DI)(SI*8), DI
-	MOVB DI, (CX)
-	ADDQ $0x01, CX
+	MOVB DI, (AX)
+	ADDQ $0x01, AX
 
 repeat_end_emit_encodeBetterBlockAsm512K:
-	MOVQ AX, 16(SP)
-	CMPQ AX, 8(SP)
+	MOVQ CX, 16(SP)
+	CMPQ CX, 8(SP)
 	JAE  emit_remainder_encodeBetterBlockAsm512K
 	MOVQ tmp+48(FP), SI
 	MOVQ $0x00cf1bbcdcbfa563, DI
 	MOVQ $0x9e3779b1, R8
 	LEAQ 1(BX), BX
-	LEAQ -2(AX), R9
+	LEAQ -2(CX), R9
 
 repeat_index_loop_encodeBetterBlockAsm512K:
 	CMPQ  BX, R9
@@ -18263,7 +18124,7 @@ no_repeat_found_encodeBetterBlockAsm512K:
 	JEQ  candidate_match_encodeBetterBlockAsm512K
 	CMPL R11, DI
 	JEQ  candidateS_match_encodeBetterBlockAsm512K
-	MOVQ 32(SP), AX
+	MOVQ 32(SP), CX
 	JMP  search_loop_encodeBetterBlockAsm512K
 
 candidateS_match_encodeBetterBlockAsm512K:
@@ -18273,11 +18134,11 @@ candidateS_match_encodeBetterBlockAsm512K:
 	IMULQ   R9, R10
 	SHRQ    $0x30, R10
 	MOVL    (BX)(R10*4), SI
-	INCL    AX
-	MOVL    AX, (BX)(R10*4)
+	INCL    CX
+	MOVL    CX, (BX)(R10*4)
 	CMPL    (DX)(SI*1), DI
 	JEQ     candidate_match_encodeBetterBlockAsm512K
-	DECL    AX
+	DECL    CX
 	MOVL    R8, SI
 	PCALIGN $0x10
 
@@ -18287,33 +18148,33 @@ candidate_match_encodeBetterBlockAsm512K:
 	JZ    match_extend_back_end_encodeBetterBlockAsm512K
 
 match_extend_back_loop_encodeBetterBlockAsm512K:
-	CMPL AX, BX
+	CMPL CX, BX
 	JBE  match_extend_back_end_encodeBetterBlockAsm512K
 	MOVB -1(DX)(SI*1), DI
-	MOVB -1(DX)(AX*1), R8
+	MOVB -1(DX)(CX*1), R8
 	CMPB DI, R8
 	JNE  match_extend_back_end_encodeBetterBlockAsm512K
-	LEAL -1(AX), AX
+	LEAL -1(CX), CX
 	DECL SI
 	JZ   match_extend_back_end_encodeBetterBlockAsm512K
 	JMP  match_extend_back_loop_encodeBetterBlockAsm512K
 
 match_extend_back_end_encodeBetterBlockAsm512K:
-	MOVL AX, BX
+	MOVL CX, BX
 	SUBQ 16(SP), BX
-	LEAQ 4(CX)(BX*1), BX
+	LEAQ 4(AX)(BX*1), BX
 	CMPQ BX, (SP)
 	JB   match_dst_size_check_encodeBetterBlockAsm512K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 match_dst_size_check_encodeBetterBlockAsm512K:
-	MOVL AX, BX
-	ADDL $0x04, AX
+	MOVL CX, BX
+	ADDL $0x04, CX
 	ADDL $0x04, SI
 	MOVQ src_len+32(FP), DI
-	SUBL AX, DI
-	LEAQ (DX)(AX*1), R8
+	SUBL CX, DI
+	LEAQ (DX)(CX*1), R8
 	LEAQ (DX)(SI*1), R9
 
 	// matchLen
@@ -18388,7 +18249,7 @@ matchlen_match1_match_nolit_encodeBetterBlockAsm512K:
 	PCALIGN $0x10
 
 match_nolit_end_encodeBetterBlockAsm512K:
-	MOVL AX, DI
+	MOVL CX, DI
 	SUBL SI, DI
 	CMPL R11, $0x00
 	JA   match_length_ok_encodeBetterBlockAsm512K
@@ -18396,8 +18257,8 @@ match_nolit_end_encodeBetterBlockAsm512K:
 	JBE  match_length_ok_encodeBetterBlockAsm512K
 	CMPQ DI, 24(SP)
 	JE   match_length_ok_encodeBetterBlockAsm512K
-	MOVQ 32(SP), AX
-	INCL AX
+	MOVQ 32(SP), CX
+	INCL CX
 	JMP  search_loop_encodeBetterBlockAsm512K
 
 match_length_ok_encodeBetterBlockAsm512K:
@@ -18415,16 +18276,16 @@ match_length_ok_encodeBetterBlockAsm512K:
 	CMPL SI, $0x04
 	JA   match_emit_lits_encodeBetterBlockAsm512K
 	MOVL (DX)(R8*1), R8
-	ADDL R11, AX
+	ADDL R11, CX
 	ADDL $0x04, R11
-	MOVQ AX, 16(SP)
+	MOVQ CX, 16(SP)
 
 	// emitCopy2WithLits
 	XORQ    R9, R9
 	SUBL    $0x40, DI
 	LEAL    -11(R11), R10
 	LEAL    -4(R11), R11
-	MOVW    DI, 1(CX)
+	MOVW    DI, 1(AX)
 	CMPL    R11, $0x07
 	CMOVLGE R10, R9
 	MOVQ    $0x00000007, DI
@@ -18432,10 +18293,10 @@ match_length_ok_encodeBetterBlockAsm512K:
 	LEAL    -1(SI)(DI*4), DI
 	MOVL    $0x00000003, R10
 	LEAL    (R10)(DI*8), DI
-	MOVB    DI, (CX)
-	ADDQ    $0x03, CX
-	MOVL    R8, (CX)
-	ADDQ    SI, CX
+	MOVB    DI, (AX)
+	ADDQ    $0x03, AX
+	MOVL    R8, (AX)
+	ADDQ    SI, AX
 	TESTL   R9, R9
 	JZ      match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
@@ -18447,28 +18308,28 @@ match_length_ok_encodeBetterBlockAsm512K:
 	JB   repeat_two_match_emit_repeat_copy2_encodeBetterBlockAsm512K
 	CMPL R9, $0x0001001e
 	JB   repeat_three_match_emit_repeat_copy2_encodeBetterBlockAsm512K
-	MOVB $0xfc, (CX)
-	MOVL SI, 1(CX)
-	ADDQ $0x04, CX
+	MOVB $0xfc, (AX)
+	MOVL SI, 1(AX)
+	ADDQ $0x04, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 repeat_three_match_emit_repeat_copy2_encodeBetterBlockAsm512K:
-	MOVB $0xf4, (CX)
-	MOVW SI, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf4, (AX)
+	MOVW SI, 1(AX)
+	ADDQ $0x03, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 repeat_two_match_emit_repeat_copy2_encodeBetterBlockAsm512K:
-	MOVB $0xec, (CX)
-	MOVB SI, 1(CX)
-	ADDQ $0x02, CX
+	MOVB $0xec, (AX)
+	MOVB SI, 1(AX)
+	ADDQ $0x02, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 repeat_one_match_emit_repeat_copy2_encodeBetterBlockAsm512K:
 	XORL SI, SI
 	LEAL -4(SI)(R9*8), SI
-	MOVB SI, (CX)
-	ADDQ $0x01, CX
+	MOVB SI, (AX)
+	ADDQ $0x01, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 match_emit_copy3_encodeBetterBlockAsm512K:
@@ -18476,9 +18337,9 @@ match_emit_copy3_encodeBetterBlockAsm512K:
 	JA   match_emit_lits_encodeBetterBlockAsm512K
 	MOVQ 16(SP), R8
 	MOVL (DX)(R8*1), R8
-	ADDL R11, AX
+	ADDL R11, CX
 	ADDL $0x04, R11
-	MOVQ AX, 16(SP)
+	MOVQ CX, 16(SP)
 
 	// emitCopy3
 	LEAL -4(R11), R11
@@ -18493,34 +18354,34 @@ match_emit_copy3_encodeBetterBlockAsm512K:
 	CMPL R11, $0x0001003c
 	JB   emit_copy3_2_match_emit_lits_encodeBetterBlockAsm512K
 	ADDL $0x000007e0, DI
-	MOVL DI, (CX)
-	MOVL R9, 4(CX)
-	ADDQ $0x07, CX
+	MOVL DI, (AX)
+	MOVL R9, 4(AX)
+	ADDQ $0x07, AX
 	JMP  match_emit_copy_litsencodeBetterBlockAsm512K
 
 emit_copy3_2_match_emit_lits_encodeBetterBlockAsm512K:
 	ADDL $0x000007c0, DI
-	MOVL DI, (CX)
-	MOVW R9, 4(CX)
-	ADDQ $0x06, CX
+	MOVL DI, (AX)
+	MOVW R9, 4(AX)
+	ADDQ $0x06, AX
 	JMP  match_emit_copy_litsencodeBetterBlockAsm512K
 
 emit_copy3_1_match_emit_lits_encodeBetterBlockAsm512K:
 	ADDL $0x000007a0, DI
-	MOVL DI, (CX)
-	MOVB R9, 4(CX)
-	ADDQ $0x05, CX
+	MOVL DI, (AX)
+	MOVB R9, 4(AX)
+	ADDQ $0x05, AX
 	JMP  match_emit_copy_litsencodeBetterBlockAsm512K
 
 emit_copy3_0_match_emit_lits_encodeBetterBlockAsm512K:
 	SHLL $0x05, R11
 	ORL  R11, DI
-	MOVL DI, (CX)
-	ADDQ $0x04, CX
+	MOVL DI, (AX)
+	ADDQ $0x04, AX
 
 match_emit_copy_litsencodeBetterBlockAsm512K:
-	MOVL R8, (CX)
-	ADDQ SI, CX
+	MOVL R8, (AX)
+	ADDQ SI, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 match_emit_lits_encodeBetterBlockAsm512K:
@@ -18537,34 +18398,34 @@ match_emit_lits_encodeBetterBlockAsm512K:
 	JB   three_bytes_match_emit_encodeBetterBlockAsm512K
 	MOVL R9, R10
 	SHRL $0x10, R10
-	MOVB $0xf8, (CX)
-	MOVW R9, 1(CX)
-	MOVB R10, 3(CX)
-	ADDQ $0x04, CX
+	MOVB $0xf8, (AX)
+	MOVW R9, 1(AX)
+	MOVB R10, 3(AX)
+	ADDQ $0x04, AX
 	ADDL $0x1d, R9
 	JMP  memmove_long_match_emit_encodeBetterBlockAsm512K
 
 three_bytes_match_emit_encodeBetterBlockAsm512K:
-	MOVB $0xf0, (CX)
-	MOVW R9, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf0, (AX)
+	MOVW R9, 1(AX)
+	ADDQ $0x03, AX
 	ADDL $0x1d, R9
 	JMP  memmove_long_match_emit_encodeBetterBlockAsm512K
 
 two_bytes_match_emit_encodeBetterBlockAsm512K:
-	MOVB $0xe8, (CX)
-	MOVB R9, 1(CX)
+	MOVB $0xe8, (AX)
+	MOVB R9, 1(AX)
 	ADDL $0x1d, R9
-	ADDQ $0x02, CX
+	ADDQ $0x02, AX
 	CMPL R9, $0x40
 	JB   memmove_midmatch_emit_encodeBetterBlockAsm512K
 	JMP  memmove_long_match_emit_encodeBetterBlockAsm512K
 
 one_byte_match_emit_encodeBetterBlockAsm512K:
 	SHLB $0x03, R9
-	MOVB R9, (CX)
-	ADDQ $0x01, CX
-	LEAQ (CX)(SI*1), R9
+	MOVB R9, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(SI*1), R9
 
 	// genMemMoveShort
 	// margin: 8, min move: 1
@@ -18578,22 +18439,22 @@ one_byte_match_emit_encodeBetterBlockAsm512K:
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm512K_memmove_move_8:
 	MOVQ (R8), R10
-	MOVQ R10, (CX)
+	MOVQ R10, (AX)
 	JMP  memmove_end_copy_match_emit_encodeBetterBlockAsm512K
 	PCALIGN $0x10
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm512K_memmove_move_8through16:
 	MOVQ (R8), R10
 	MOVQ -8(R8)(SI*1), R8
-	MOVQ R10, (CX)
-	MOVQ R8, -8(CX)(SI*1)
+	MOVQ R10, (AX)
+	MOVQ R8, -8(AX)(SI*1)
 	JMP  memmove_end_copy_match_emit_encodeBetterBlockAsm512K
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm512K_memmove_move_17through32:
 	MOVOU (R8), X0
 	MOVOU -16(R8)(SI*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(SI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(SI*1)
 	JMP   memmove_end_copy_match_emit_encodeBetterBlockAsm512K
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm512K_memmove_move_33through64:
@@ -18601,17 +18462,17 @@ emit_lit_memmove_match_emit_encodeBetterBlockAsm512K_memmove_move_33through64:
 	MOVOU 16(R8), X1
 	MOVOU -32(R8)(SI*1), X2
 	MOVOU -16(R8)(SI*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(SI*1)
-	MOVOU X3, -16(CX)(SI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(SI*1)
+	MOVOU X3, -16(AX)(SI*1)
 
 memmove_end_copy_match_emit_encodeBetterBlockAsm512K:
-	MOVQ R9, CX
+	MOVQ R9, AX
 	JMP  match_emit_nolits_encodeBetterBlockAsm512K
 
 memmove_midmatch_emit_encodeBetterBlockAsm512K:
-	LEAQ (CX)(SI*1), R9
+	LEAQ (AX)(SI*1), R9
 
 	// genMemMoveShort
 	// margin: 8, min move: 30
@@ -18622,8 +18483,8 @@ memmove_midmatch_emit_encodeBetterBlockAsm512K:
 emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm512K_memmove_move_17through32:
 	MOVOU (R8), X0
 	MOVOU -16(R8)(SI*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(SI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(SI*1)
 	JMP   memmove_mid_end_copy_match_emit_encodeBetterBlockAsm512K
 
 emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm512K_memmove_move_33through64:
@@ -18631,17 +18492,17 @@ emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm512K_memmove_move_33through6
 	MOVOU 16(R8), X1
 	MOVOU -32(R8)(SI*1), X2
 	MOVOU -16(R8)(SI*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(SI*1)
-	MOVOU X3, -16(CX)(SI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(SI*1)
+	MOVOU X3, -16(AX)(SI*1)
 
 memmove_mid_end_copy_match_emit_encodeBetterBlockAsm512K:
-	MOVQ R9, CX
+	MOVQ R9, AX
 	JMP  match_emit_nolits_encodeBetterBlockAsm512K
 
 memmove_long_match_emit_encodeBetterBlockAsm512K:
-	LEAQ (CX)(SI*1), R9
+	LEAQ (AX)(SI*1), R9
 
 	// genMemMoveLong
 	MOVOU   (R8), X0
@@ -18650,14 +18511,14 @@ memmove_long_match_emit_encodeBetterBlockAsm512K:
 	MOVOU   -16(R8)(SI*1), X3
 	MOVQ    SI, R12
 	SHRQ    $0x05, R12
-	MOVQ    CX, R10
+	MOVQ    AX, R10
 	ANDL    $0x0000001f, R10
 	MOVQ    $0x00000040, R13
 	SUBQ    R10, R13
 	DECQ    R12
 	JA      emit_lit_memmove_long_match_emit_encodeBetterBlockAsm512Klarge_forward_sse_loop_32
 	LEAQ    -32(R8)(R13*1), R10
-	LEAQ    -32(CX)(R13*1), R14
+	LEAQ    -32(AX)(R13*1), R14
 	PCALIGN $0x10
 
 emit_lit_memmove_long_match_emit_encodeBetterBlockAsm512Klarge_big_loop_back:
@@ -18674,21 +18535,21 @@ emit_lit_memmove_long_match_emit_encodeBetterBlockAsm512Klarge_big_loop_back:
 emit_lit_memmove_long_match_emit_encodeBetterBlockAsm512Klarge_forward_sse_loop_32:
 	MOVOU -32(R8)(R13*1), X4
 	MOVOU -16(R8)(R13*1), X5
-	MOVOA X4, -32(CX)(R13*1)
-	MOVOA X5, -16(CX)(R13*1)
+	MOVOA X4, -32(AX)(R13*1)
+	MOVOA X5, -16(AX)(R13*1)
 	ADDQ  $0x20, R13
 	CMPQ  SI, R13
 	JAE   emit_lit_memmove_long_match_emit_encodeBetterBlockAsm512Klarge_forward_sse_loop_32
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(SI*1)
-	MOVOU X3, -16(CX)(SI*1)
-	MOVQ  R9, CX
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(SI*1)
+	MOVOU X3, -16(AX)(SI*1)
+	MOVQ  R9, AX
 
 match_emit_nolits_encodeBetterBlockAsm512K:
-	ADDL R11, AX
+	ADDL R11, CX
 	ADDL $0x04, R11
-	MOVQ AX, 16(SP)
+	MOVQ CX, 16(SP)
 
 	// emitCopy
 	CMPL DI, $0x0001003f
@@ -18707,30 +18568,30 @@ match_emit_nolits_encodeBetterBlockAsm512K:
 	CMPL R11, $0x0001003c
 	JB   emit_copy3_2_match_nolit_encodeBetterBlockAsm512K_emit3
 	ADDL $0x000007e0, SI
-	MOVL SI, (CX)
-	MOVL DI, 4(CX)
-	ADDQ $0x07, CX
+	MOVL SI, (AX)
+	MOVL DI, 4(AX)
+	ADDQ $0x07, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 emit_copy3_2_match_nolit_encodeBetterBlockAsm512K_emit3:
 	ADDL $0x000007c0, SI
-	MOVL SI, (CX)
-	MOVW DI, 4(CX)
-	ADDQ $0x06, CX
+	MOVL SI, (AX)
+	MOVW DI, 4(AX)
+	ADDQ $0x06, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 emit_copy3_1_match_nolit_encodeBetterBlockAsm512K_emit3:
 	ADDL $0x000007a0, SI
-	MOVL SI, (CX)
-	MOVB DI, 4(CX)
-	ADDQ $0x05, CX
+	MOVL SI, (AX)
+	MOVB DI, 4(AX)
+	ADDQ $0x05, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 emit_copy3_0_match_nolit_encodeBetterBlockAsm512K_emit3:
 	SHLL $0x05, R11
 	ORL  R11, SI
-	MOVL SI, (CX)
-	ADDQ $0x04, CX
+	MOVL SI, (AX)
+	ADDQ $0x04, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 two_byte_offset_match_nolit_encodeBetterBlockAsm512K:
@@ -18741,8 +18602,8 @@ two_byte_offset_match_nolit_encodeBetterBlockAsm512K:
 	LEAL -1(DI), SI
 	SHLL $0x06, SI
 	LEAL -15(SI)(R11*4), SI
-	MOVW SI, (CX)
-	ADDQ $0x02, CX
+	MOVW SI, (AX)
+	ADDQ $0x02, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 emit_one_longer_match_nolit_encodeBetterBlockAsm512K:
@@ -18751,46 +18612,46 @@ emit_one_longer_match_nolit_encodeBetterBlockAsm512K:
 	LEAL -1(DI), SI
 	SHLL $0x06, SI
 	LEAL 61(SI), SI
-	MOVW SI, (CX)
+	MOVW SI, (AX)
 	LEAL -18(R11), SI
-	MOVB SI, 2(CX)
-	ADDQ $0x03, CX
+	MOVB SI, 2(AX)
+	ADDQ $0x03, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 emit_copy1_repeat_match_nolit_encodeBetterBlockAsm512K:
 	LEAL -1(DI), SI
 	SHLL $0x06, SI
 	LEAL 57(SI), SI
-	MOVW SI, (CX)
-	ADDQ $0x02, CX
+	MOVW SI, (AX)
+	ADDQ $0x02, AX
 	SUBL $0x12, R11
 	LEAL -30(R11), SI
 	CMPL R11, $0x0000011e
 	JB   repeat_two_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm512K
 	CMPL R11, $0x0001001e
 	JB   repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm512K
-	MOVB $0xfc, (CX)
-	MOVL SI, 1(CX)
-	ADDQ $0x04, CX
+	MOVB $0xfc, (AX)
+	MOVL SI, 1(AX)
+	ADDQ $0x04, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm512K:
-	MOVB $0xf4, (CX)
-	MOVW SI, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf4, (AX)
+	MOVW SI, 1(AX)
+	ADDQ $0x03, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 repeat_two_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm512K:
-	MOVB $0xec, (CX)
-	MOVB SI, 1(CX)
-	ADDQ $0x02, CX
+	MOVB $0xec, (AX)
+	MOVB SI, 1(AX)
+	ADDQ $0x02, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 two_byte_match_nolit_encodeBetterBlockAsm512K:
 	// emitCopy2
 	LEAL -64(DI), DI
 	LEAL -4(R11), R11
-	MOVW DI, 1(CX)
+	MOVW DI, 1(AX)
 	CMPL R11, $0x3c
 	JBE  emit_copy2_0_match_nolit_encodeBetterBlockAsm512K_emit2
 	LEAL -60(R11), SI
@@ -18798,35 +18659,35 @@ two_byte_match_nolit_encodeBetterBlockAsm512K:
 	JB   emit_copy2_1_match_nolit_encodeBetterBlockAsm512K_emit2
 	CMPL R11, $0x0001003c
 	JB   emit_copy2_2_match_nolit_encodeBetterBlockAsm512K_emit2
-	MOVB $0xfe, (CX)
-	MOVL SI, 3(CX)
-	ADDQ $0x06, CX
+	MOVB $0xfe, (AX)
+	MOVL SI, 3(AX)
+	ADDQ $0x06, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 emit_copy2_2_match_nolit_encodeBetterBlockAsm512K_emit2:
-	MOVB $0xfa, (CX)
-	MOVW SI, 3(CX)
-	ADDQ $0x05, CX
+	MOVB $0xfa, (AX)
+	MOVW SI, 3(AX)
+	ADDQ $0x05, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 emit_copy2_1_match_nolit_encodeBetterBlockAsm512K_emit2:
-	MOVB $0xf6, (CX)
-	MOVB SI, 3(CX)
-	ADDQ $0x04, CX
+	MOVB $0xf6, (AX)
+	MOVB SI, 3(AX)
+	ADDQ $0x04, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm512K
 
 emit_copy2_0_match_nolit_encodeBetterBlockAsm512K_emit2:
 	MOVL $0x00000002, SI
 	LEAL (SI)(R11*4), SI
-	MOVB SI, (CX)
-	ADDQ $0x03, CX
+	MOVB SI, (AX)
+	ADDQ $0x03, AX
 
 match_nolit_emitcopy_end_encodeBetterBlockAsm512K:
-	CMPQ AX, 8(SP)
+	CMPQ CX, 8(SP)
 	JAE  emit_remainder_encodeBetterBlockAsm512K
-	CMPQ CX, (SP)
+	CMPQ AX, (SP)
 	JB   match_nolit_dst_ok_encodeBetterBlockAsm512K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeBetterBlockAsm512K:
@@ -18834,7 +18695,7 @@ match_nolit_dst_ok_encodeBetterBlockAsm512K:
 	MOVQ  $0x00cf1bbcdcbfa563, DI
 	MOVQ  $0x9e3779b1, R8
 	LEAQ  1(BX), BX
-	LEAQ  -2(AX), R9
+	LEAQ  -2(CX), R9
 	MOVQ  (DX)(BX*1), R10
 	MOVQ  1(DX)(BX*1), R11
 	MOVQ  (DX)(R9*1), R12
@@ -18880,24 +18741,24 @@ index_loop_encodeBetterBlockAsm512K:
 	JMP   index_loop_encodeBetterBlockAsm512K
 
 emit_remainder_encodeBetterBlockAsm512K:
-	MOVQ src_len+32(FP), AX
-	SUBQ 16(SP), AX
-	LEAQ 4(CX)(AX*1), AX
-	CMPQ AX, (SP)
+	MOVQ src_len+32(FP), CX
+	SUBQ 16(SP), CX
+	LEAQ 4(AX)(CX*1), CX
+	CMPQ CX, (SP)
 	JB   emit_remainder_ok_encodeBetterBlockAsm512K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 emit_remainder_ok_encodeBetterBlockAsm512K:
-	MOVQ src_len+32(FP), AX
+	MOVQ src_len+32(FP), CX
 
 	// emitLiteralsDstP
 	MOVQ 16(SP), BX
-	CMPL BX, AX
+	CMPL BX, CX
 	JEQ  emit_literal_done_emit_remainder_encodeBetterBlockAsm512K
-	MOVL AX, SI
-	MOVQ AX, 16(SP)
-	LEAQ (DX)(BX*1), AX
+	MOVL CX, SI
+	MOVQ CX, 16(SP)
+	LEAQ (DX)(BX*1), CX
 	SUBL BX, SI
 
 	// emitLiteral
@@ -18911,34 +18772,34 @@ emit_remainder_ok_encodeBetterBlockAsm512K:
 	JB   three_bytes_emit_remainder_encodeBetterBlockAsm512K
 	MOVL DX, BX
 	SHRL $0x10, BX
-	MOVB $0xf8, (CX)
-	MOVW DX, 1(CX)
-	MOVB BL, 3(CX)
-	ADDQ $0x04, CX
+	MOVB $0xf8, (AX)
+	MOVW DX, 1(AX)
+	MOVB BL, 3(AX)
+	ADDQ $0x04, AX
 	ADDL $0x1d, DX
 	JMP  memmove_long_emit_remainder_encodeBetterBlockAsm512K
 
 three_bytes_emit_remainder_encodeBetterBlockAsm512K:
-	MOVB $0xf0, (CX)
-	MOVW DX, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf0, (AX)
+	MOVW DX, 1(AX)
+	ADDQ $0x03, AX
 	ADDL $0x1d, DX
 	JMP  memmove_long_emit_remainder_encodeBetterBlockAsm512K
 
 two_bytes_emit_remainder_encodeBetterBlockAsm512K:
-	MOVB $0xe8, (CX)
-	MOVB DL, 1(CX)
+	MOVB $0xe8, (AX)
+	MOVB DL, 1(AX)
 	ADDL $0x1d, DX
-	ADDQ $0x02, CX
+	ADDQ $0x02, AX
 	CMPL DX, $0x40
 	JB   memmove_midemit_remainder_encodeBetterBlockAsm512K
 	JMP  memmove_long_emit_remainder_encodeBetterBlockAsm512K
 
 one_byte_emit_remainder_encodeBetterBlockAsm512K:
 	SHLB $0x03, DL
-	MOVB DL, (CX)
-	ADDQ $0x01, CX
-	LEAQ (CX)(SI*1), DX
+	MOVB DL, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(SI*1), DX
 	MOVL SI, BX
 
 	// genMemMoveShort
@@ -18955,57 +18816,57 @@ one_byte_emit_remainder_encodeBetterBlockAsm512K:
 	JMP  emit_lit_memmove_emit_remainder_encodeBetterBlockAsm512K_memmove_move_33through64
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm512K_memmove_move_1or2:
-	MOVB (AX), SI
-	MOVB -1(AX)(BX*1), AL
-	MOVB SI, (CX)
-	MOVB AL, -1(CX)(BX*1)
+	MOVB (CX), SI
+	MOVB -1(CX)(BX*1), CL
+	MOVB SI, (AX)
+	MOVB CL, -1(AX)(BX*1)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm512K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm512K_memmove_move_3:
-	MOVW (AX), SI
-	MOVB 2(AX), AL
-	MOVW SI, (CX)
-	MOVB AL, 2(CX)
+	MOVW (CX), SI
+	MOVB 2(CX), CL
+	MOVW SI, (AX)
+	MOVB CL, 2(AX)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm512K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm512K_memmove_move_4through8:
-	MOVL (AX), SI
-	MOVL -4(AX)(BX*1), AX
-	MOVL SI, (CX)
-	MOVL AX, -4(CX)(BX*1)
+	MOVL (CX), SI
+	MOVL -4(CX)(BX*1), CX
+	MOVL SI, (AX)
+	MOVL CX, -4(AX)(BX*1)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm512K
 	PCALIGN $0x10
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm512K_memmove_move_8through16:
-	MOVQ (AX), SI
-	MOVQ -8(AX)(BX*1), AX
-	MOVQ SI, (CX)
-	MOVQ AX, -8(CX)(BX*1)
+	MOVQ (CX), SI
+	MOVQ -8(CX)(BX*1), CX
+	MOVQ SI, (AX)
+	MOVQ CX, -8(AX)(BX*1)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm512K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm512K_memmove_move_17through32:
-	MOVOU (AX), X0
-	MOVOU -16(AX)(BX*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(BX*1)
+	MOVOU (CX), X0
+	MOVOU -16(CX)(BX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(BX*1)
 	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockAsm512K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm512K_memmove_move_33through64:
-	MOVOU (AX), X0
-	MOVOU 16(AX), X1
-	MOVOU -32(AX)(BX*1), X2
-	MOVOU -16(AX)(BX*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(BX*1)
-	MOVOU X3, -16(CX)(BX*1)
+	MOVOU (CX), X0
+	MOVOU 16(CX), X1
+	MOVOU -32(CX)(BX*1), X2
+	MOVOU -16(CX)(BX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
 
 memmove_end_copy_emit_remainder_encodeBetterBlockAsm512K:
-	MOVQ DX, CX
+	MOVQ DX, AX
 	JMP  emit_literal_done_emit_remainder_encodeBetterBlockAsm512K
 
 memmove_midemit_remainder_encodeBetterBlockAsm512K:
-	LEAQ (CX)(SI*1), DX
+	LEAQ (AX)(SI*1), DX
 	MOVL SI, BX
 
 	// genMemMoveShort
@@ -19015,45 +18876,45 @@ memmove_midemit_remainder_encodeBetterBlockAsm512K:
 	JMP  emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm512K_memmove_move_33through64
 
 emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm512K_memmove_move_17through32:
-	MOVOU (AX), X0
-	MOVOU -16(AX)(BX*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(BX*1)
+	MOVOU (CX), X0
+	MOVOU -16(CX)(BX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(BX*1)
 	JMP   memmove_mid_end_copy_emit_remainder_encodeBetterBlockAsm512K
 
 emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm512K_memmove_move_33through64:
-	MOVOU (AX), X0
-	MOVOU 16(AX), X1
-	MOVOU -32(AX)(BX*1), X2
-	MOVOU -16(AX)(BX*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(BX*1)
-	MOVOU X3, -16(CX)(BX*1)
+	MOVOU (CX), X0
+	MOVOU 16(CX), X1
+	MOVOU -32(CX)(BX*1), X2
+	MOVOU -16(CX)(BX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
 
 memmove_mid_end_copy_emit_remainder_encodeBetterBlockAsm512K:
-	MOVQ DX, CX
+	MOVQ DX, AX
 	JMP  emit_literal_done_emit_remainder_encodeBetterBlockAsm512K
 
 memmove_long_emit_remainder_encodeBetterBlockAsm512K:
-	LEAQ (CX)(SI*1), DX
+	LEAQ (AX)(SI*1), DX
 	MOVL SI, BX
 
 	// genMemMoveLong
-	MOVOU   (AX), X0
-	MOVOU   16(AX), X1
-	MOVOU   -32(AX)(BX*1), X2
-	MOVOU   -16(AX)(BX*1), X3
+	MOVOU   (CX), X0
+	MOVOU   16(CX), X1
+	MOVOU   -32(CX)(BX*1), X2
+	MOVOU   -16(CX)(BX*1), X3
 	MOVQ    BX, DI
 	SHRQ    $0x05, DI
-	MOVQ    CX, SI
+	MOVQ    AX, SI
 	ANDL    $0x0000001f, SI
 	MOVQ    $0x00000040, R8
 	SUBQ    SI, R8
 	DECQ    DI
 	JA      emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm512Klarge_forward_sse_loop_32
-	LEAQ    -32(AX)(R8*1), SI
-	LEAQ    -32(CX)(R8*1), R9
+	LEAQ    -32(CX)(R8*1), SI
+	LEAQ    -32(AX)(R8*1), R9
 	PCALIGN $0x10
 
 emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm512Klarge_big_loop_back:
@@ -19068,68 +18929,59 @@ emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm512Klarge_big_loop_back
 	JNA   emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm512Klarge_big_loop_back
 
 emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm512Klarge_forward_sse_loop_32:
-	MOVOU -32(AX)(R8*1), X4
-	MOVOU -16(AX)(R8*1), X5
-	MOVOA X4, -32(CX)(R8*1)
-	MOVOA X5, -16(CX)(R8*1)
+	MOVOU -32(CX)(R8*1), X4
+	MOVOU -16(CX)(R8*1), X5
+	MOVOA X4, -32(AX)(R8*1)
+	MOVOA X5, -16(AX)(R8*1)
 	ADDQ  $0x20, R8
 	CMPQ  BX, R8
 	JAE   emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm512Klarge_forward_sse_loop_32
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(BX*1)
-	MOVOU X3, -16(CX)(BX*1)
-	MOVQ  DX, CX
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
+	MOVQ  DX, AX
 
 emit_literal_done_emit_remainder_encodeBetterBlockAsm512K:
-	MOVQ dst_base+0(FP), AX
-	SUBQ AX, CX
-	MOVQ CX, ret+56(FP)
+	MOVQ dst_base+0(FP), CX
+	SUBQ CX, AX
+	MOVQ AX, ret+72(FP)
 	RET
 
-// func encodeBetterBlockAsm64K(dst []byte, src []byte, tmp *[73728]byte) int
+// func encodeBetterBlockAsm64K(dst []byte, src []byte, tmp *[73728]byte, s0 int, r0 int) int
 // Requires: BMI, CMOV, SSE2
-TEXT ·encodeBetterBlockAsm64K(SB), $40-64
-	MOVQ tmp+48(FP), AX
-	MOVQ dst_base+0(FP), CX
-	MOVQ $0x00000240, DX
-	PXOR X0, X0
-
-zero_loop_encodeBetterBlockAsm64K:
-	MOVOU   X0, (AX)
-	MOVOU   X0, 16(AX)
-	MOVOU   X0, 32(AX)
-	MOVOU   X0, 48(AX)
-	MOVOU   X0, 64(AX)
-	MOVOU   X0, 80(AX)
-	MOVOU   X0, 96(AX)
-	MOVOU   X0, 112(AX)
-	ADDQ    $0x80, AX
-	DECQ    DX
-	JNZ     zero_loop_encodeBetterBlockAsm64K
-	MOVQ    $0x00000000, 16(SP)
-	MOVQ    src_len+32(FP), AX
-	LEAQ    -11(AX), DX
-	LEAQ    -8(AX), BX
+TEXT ·encodeBetterBlockAsm64K(SB), $40-80
+	MOVQ    tmp+48(FP), AX
+	MOVQ    dst_base+0(FP), AX
+	MOVQ    s0+56(FP), CX
+	MOVQ    CX, 16(SP)
+	MOVQ    src_len+32(FP), DX
+	LEAQ    -8(DX), BX
 	MOVQ    BX, 8(SP)
-	SHRQ    $0x05, AX
-	SUBL    AX, DX
-	LEAQ    (CX)(DX*1), DX
-	MOVQ    DX, (SP)
-	MOVL    $0x00000001, AX
-	MOVQ    AX, 24(SP)
+	SUBQ    CX, DX
+	LEAQ    -11(DX), CX
+	SHRQ    $0x05, DX
+	SUBL    DX, CX
+	LEAQ    (AX)(CX*1), CX
+	MOVQ    CX, (SP)
+	MOVQ    r0+64(FP), CX
+	MOVQ    CX, 24(SP)
+	MOVQ    s0+56(FP), CX
+	MOVL    $0x00000001, DX
+	TESTL   CX, CX
+	CMOVLEQ DX, CX
 	MOVQ    src_base+24(FP), DX
 	PCALIGN $0x10
 
 search_loop_encodeBetterBlockAsm64K:
 	MOVQ    tmp+48(FP), BX
-	MOVL    AX, SI
+	MOVL    CX, SI
 	SUBQ    16(SP), SI
 	SHRL    $0x06, SI
-	LEAL    1(AX)(SI*1), SI
+	LEAL    1(CX)(SI*1), SI
 	CMPQ    SI, 8(SP)
 	JAE     emit_remainder_encodeBetterBlockAsm64K
-	MOVQ    (DX)(AX*1), DI
+	MOVQ    (DX)(CX*1), DI
 	MOVQ    SI, 32(SP)
 	MOVQ    $0x0000cf1bbcdcbf9b, R9
 	MOVQ    $0x9e3779b1, SI
@@ -19143,21 +18995,21 @@ search_loop_encodeBetterBlockAsm64K:
 	SHRQ    $0x34, R11
 	MOVWLZX (BX)(R10*2), SI
 	MOVWLZX 65536(BX)(R11*2), R8
-	MOVW    AX, (BX)(R10*2)
-	MOVW    AX, 65536(BX)(R11*2)
+	MOVW    CX, (BX)(R10*2)
+	MOVW    CX, 65536(BX)(R11*2)
 	MOVQ    (DX)(SI*1), R10
 	CMPQ    R10, DI
 	JEQ     candidate_match_encodeBetterBlockAsm64K
 	MOVQ    (DX)(R8*1), R11
 	CMPQ    R11, DI
-	MOVL    AX, R12
+	MOVL    CX, R12
 	SUBQ    24(SP), R12
 	MOVQ    (DX)(R12*1), R12
 	MOVQ    $0x000000ffffffff00, R13
 	XORQ    DI, R12
 	TESTQ   R13, R12
 	JNE     no_repeat_found_encodeBetterBlockAsm64K
-	LEAL    1(AX), BX
+	LEAL    1(CX), BX
 	MOVQ    16(SP), SI
 	MOVL    BX, DI
 	SUBQ    24(SP), DI
@@ -19177,10 +19029,10 @@ repeat_extend_back_loop_encodeBetterBlockAsm64K:
 repeat_extend_back_end_encodeBetterBlockAsm64K:
 	MOVL BX, SI
 	SUBQ 16(SP), SI
-	LEAQ 3(CX)(SI*1), SI
+	LEAQ 3(AX)(SI*1), SI
 	CMPQ SI, (SP)
 	JB   repeat_dst_size_check_encodeBetterBlockAsm64K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 repeat_dst_size_check_encodeBetterBlockAsm64K:
@@ -19200,26 +19052,26 @@ repeat_dst_size_check_encodeBetterBlockAsm64K:
 	SUBL $0x1d, SI
 	CMPL SI, $0x00000100
 	JB   two_bytes_repeat_emit_encodeBetterBlockAsm64K
-	MOVB $0xf0, (CX)
-	MOVW SI, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf0, (AX)
+	MOVW SI, 1(AX)
+	ADDQ $0x03, AX
 	ADDL $0x1d, SI
 	JMP  memmove_long_repeat_emit_encodeBetterBlockAsm64K
 
 two_bytes_repeat_emit_encodeBetterBlockAsm64K:
-	MOVB $0xe8, (CX)
-	MOVB SI, 1(CX)
+	MOVB $0xe8, (AX)
+	MOVB SI, 1(AX)
 	ADDL $0x1d, SI
-	ADDQ $0x02, CX
+	ADDQ $0x02, AX
 	CMPL SI, $0x40
 	JB   memmove_midrepeat_emit_encodeBetterBlockAsm64K
 	JMP  memmove_long_repeat_emit_encodeBetterBlockAsm64K
 
 one_byte_repeat_emit_encodeBetterBlockAsm64K:
 	SHLB $0x03, SI
-	MOVB SI, (CX)
-	ADDQ $0x01, CX
-	LEAQ (CX)(DI*1), SI
+	MOVB SI, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(DI*1), SI
 
 	// genMemMoveShort
 	// margin: 8, min move: 1
@@ -19233,22 +19085,22 @@ one_byte_repeat_emit_encodeBetterBlockAsm64K:
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm64K_memmove_move_8:
 	MOVQ (R8), R9
-	MOVQ R9, (CX)
+	MOVQ R9, (AX)
 	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockAsm64K
 	PCALIGN $0x10
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm64K_memmove_move_8through16:
 	MOVQ (R8), R9
 	MOVQ -8(R8)(DI*1), R8
-	MOVQ R9, (CX)
-	MOVQ R8, -8(CX)(DI*1)
+	MOVQ R9, (AX)
+	MOVQ R8, -8(AX)(DI*1)
 	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockAsm64K
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm64K_memmove_move_17through32:
 	MOVOU (R8), X0
 	MOVOU -16(R8)(DI*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(DI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(DI*1)
 	JMP   memmove_end_copy_repeat_emit_encodeBetterBlockAsm64K
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm64K_memmove_move_33through64:
@@ -19256,17 +19108,17 @@ emit_lit_memmove_repeat_emit_encodeBetterBlockAsm64K_memmove_move_33through64:
 	MOVOU 16(R8), X1
 	MOVOU -32(R8)(DI*1), X2
 	MOVOU -16(R8)(DI*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(DI*1)
-	MOVOU X3, -16(CX)(DI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
 
 memmove_end_copy_repeat_emit_encodeBetterBlockAsm64K:
-	MOVQ SI, CX
+	MOVQ SI, AX
 	JMP  emit_literal_done_repeat_emit_encodeBetterBlockAsm64K
 
 memmove_midrepeat_emit_encodeBetterBlockAsm64K:
-	LEAQ (CX)(DI*1), SI
+	LEAQ (AX)(DI*1), SI
 
 	// genMemMoveShort
 	// margin: 8, min move: 30
@@ -19277,8 +19129,8 @@ memmove_midrepeat_emit_encodeBetterBlockAsm64K:
 emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm64K_memmove_move_17through32:
 	MOVOU (R8), X0
 	MOVOU -16(R8)(DI*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(DI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(DI*1)
 	JMP   memmove_mid_end_copy_repeat_emit_encodeBetterBlockAsm64K
 
 emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm64K_memmove_move_33through64:
@@ -19286,17 +19138,17 @@ emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm64K_memmove_move_33through6
 	MOVOU 16(R8), X1
 	MOVOU -32(R8)(DI*1), X2
 	MOVOU -16(R8)(DI*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(DI*1)
-	MOVOU X3, -16(CX)(DI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
 
 memmove_mid_end_copy_repeat_emit_encodeBetterBlockAsm64K:
-	MOVQ SI, CX
+	MOVQ SI, AX
 	JMP  emit_literal_done_repeat_emit_encodeBetterBlockAsm64K
 
 memmove_long_repeat_emit_encodeBetterBlockAsm64K:
-	LEAQ (CX)(DI*1), SI
+	LEAQ (AX)(DI*1), SI
 
 	// genMemMoveLong
 	MOVOU   (R8), X0
@@ -19305,14 +19157,14 @@ memmove_long_repeat_emit_encodeBetterBlockAsm64K:
 	MOVOU   -16(R8)(DI*1), X3
 	MOVQ    DI, R10
 	SHRQ    $0x05, R10
-	MOVQ    CX, R9
+	MOVQ    AX, R9
 	ANDL    $0x0000001f, R9
 	MOVQ    $0x00000040, R11
 	SUBQ    R9, R11
 	DECQ    R10
 	JA      emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm64Klarge_forward_sse_loop_32
 	LEAQ    -32(R8)(R11*1), R9
-	LEAQ    -32(CX)(R11*1), R12
+	LEAQ    -32(AX)(R11*1), R12
 	PCALIGN $0x10
 
 emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm64Klarge_big_loop_back:
@@ -19329,24 +19181,24 @@ emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm64Klarge_big_loop_back:
 emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm64Klarge_forward_sse_loop_32:
 	MOVOU -32(R8)(R11*1), X4
 	MOVOU -16(R8)(R11*1), X5
-	MOVOA X4, -32(CX)(R11*1)
-	MOVOA X5, -16(CX)(R11*1)
+	MOVOA X4, -32(AX)(R11*1)
+	MOVOA X5, -16(AX)(R11*1)
 	ADDQ  $0x20, R11
 	CMPQ  DI, R11
 	JAE   emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm64Klarge_forward_sse_loop_32
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(DI*1)
-	MOVOU X3, -16(CX)(DI*1)
-	MOVQ  SI, CX
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
+	MOVQ  SI, AX
 
 emit_literal_done_repeat_emit_encodeBetterBlockAsm64K:
-	ADDL $0x05, AX
-	MOVL AX, SI
+	ADDL $0x05, CX
+	MOVL CX, SI
 	SUBQ 24(SP), SI
 	MOVQ src_len+32(FP), DI
-	SUBL AX, DI
-	LEAQ (DX)(AX*1), R8
+	SUBL CX, DI
+	LEAQ (DX)(CX*1), R8
 	LEAQ (DX)(SI*1), SI
 
 	// matchLen
@@ -19421,8 +19273,8 @@ matchlen_match1_repeat_extend_encodeBetterBlockAsm64K:
 	PCALIGN $0x10
 
 repeat_extend_forward_end_encodeBetterBlockAsm64K:
-	ADDL R10, AX
-	MOVL AX, SI
+	ADDL R10, CX
+	MOVL CX, SI
 	SUBL BX, SI
 	MOVQ 24(SP), DI
 
@@ -19434,38 +19286,38 @@ repeat_extend_forward_end_encodeBetterBlockAsm64K:
 	JB   repeat_two_match_repeat_encodeBetterBlockAsm64K
 	CMPL SI, $0x0001001e
 	JB   repeat_three_match_repeat_encodeBetterBlockAsm64K
-	MOVB $0xfc, (CX)
-	MOVL DI, 1(CX)
-	ADDQ $0x04, CX
+	MOVB $0xfc, (AX)
+	MOVL DI, 1(AX)
+	ADDQ $0x04, AX
 	JMP  repeat_end_emit_encodeBetterBlockAsm64K
 
 repeat_three_match_repeat_encodeBetterBlockAsm64K:
-	MOVB $0xf4, (CX)
-	MOVW DI, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf4, (AX)
+	MOVW DI, 1(AX)
+	ADDQ $0x03, AX
 	JMP  repeat_end_emit_encodeBetterBlockAsm64K
 
 repeat_two_match_repeat_encodeBetterBlockAsm64K:
-	MOVB $0xec, (CX)
-	MOVB DI, 1(CX)
-	ADDQ $0x02, CX
+	MOVB $0xec, (AX)
+	MOVB DI, 1(AX)
+	ADDQ $0x02, AX
 	JMP  repeat_end_emit_encodeBetterBlockAsm64K
 
 repeat_one_match_repeat_encodeBetterBlockAsm64K:
 	XORL DI, DI
 	LEAL -4(DI)(SI*8), DI
-	MOVB DI, (CX)
-	ADDQ $0x01, CX
+	MOVB DI, (AX)
+	ADDQ $0x01, AX
 
 repeat_end_emit_encodeBetterBlockAsm64K:
-	MOVQ AX, 16(SP)
-	CMPQ AX, 8(SP)
+	MOVQ CX, 16(SP)
+	CMPQ CX, 8(SP)
 	JAE  emit_remainder_encodeBetterBlockAsm64K
 	MOVQ tmp+48(FP), SI
 	MOVQ $0x0000cf1bbcdcbf9b, DI
 	MOVQ $0x9e3779b1, R8
 	LEAQ 1(BX), BX
-	LEAQ -2(AX), R9
+	LEAQ -2(CX), R9
 
 repeat_index_loop_encodeBetterBlockAsm64K:
 	CMPQ  BX, R9
@@ -19502,7 +19354,7 @@ no_repeat_found_encodeBetterBlockAsm64K:
 	JEQ  candidate_match_encodeBetterBlockAsm64K
 	CMPL R11, DI
 	JEQ  candidateS_match_encodeBetterBlockAsm64K
-	MOVQ 32(SP), AX
+	MOVQ 32(SP), CX
 	JMP  search_loop_encodeBetterBlockAsm64K
 
 candidateS_match_encodeBetterBlockAsm64K:
@@ -19512,11 +19364,11 @@ candidateS_match_encodeBetterBlockAsm64K:
 	IMULQ   R9, R10
 	SHRQ    $0x31, R10
 	MOVWLZX (BX)(R10*2), SI
-	INCL    AX
-	MOVW    AX, (BX)(R10*2)
+	INCL    CX
+	MOVW    CX, (BX)(R10*2)
 	CMPL    (DX)(SI*1), DI
 	JEQ     candidate_match_encodeBetterBlockAsm64K
-	DECL    AX
+	DECL    CX
 	MOVL    R8, SI
 	PCALIGN $0x10
 
@@ -19526,33 +19378,33 @@ candidate_match_encodeBetterBlockAsm64K:
 	JZ    match_extend_back_end_encodeBetterBlockAsm64K
 
 match_extend_back_loop_encodeBetterBlockAsm64K:
-	CMPL AX, BX
+	CMPL CX, BX
 	JBE  match_extend_back_end_encodeBetterBlockAsm64K
 	MOVB -1(DX)(SI*1), DI
-	MOVB -1(DX)(AX*1), R8
+	MOVB -1(DX)(CX*1), R8
 	CMPB DI, R8
 	JNE  match_extend_back_end_encodeBetterBlockAsm64K
-	LEAL -1(AX), AX
+	LEAL -1(CX), CX
 	DECL SI
 	JZ   match_extend_back_end_encodeBetterBlockAsm64K
 	JMP  match_extend_back_loop_encodeBetterBlockAsm64K
 
 match_extend_back_end_encodeBetterBlockAsm64K:
-	MOVL AX, BX
+	MOVL CX, BX
 	SUBQ 16(SP), BX
-	LEAQ 3(CX)(BX*1), BX
+	LEAQ 3(AX)(BX*1), BX
 	CMPQ BX, (SP)
 	JB   match_dst_size_check_encodeBetterBlockAsm64K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 match_dst_size_check_encodeBetterBlockAsm64K:
-	MOVL AX, BX
-	ADDL $0x04, AX
+	MOVL CX, BX
+	ADDL $0x04, CX
 	ADDL $0x04, SI
 	MOVQ src_len+32(FP), DI
-	SUBL AX, DI
-	LEAQ (DX)(AX*1), R8
+	SUBL CX, DI
+	LEAQ (DX)(CX*1), R8
 	LEAQ (DX)(SI*1), R9
 
 	// matchLen
@@ -19627,7 +19479,7 @@ matchlen_match1_match_nolit_encodeBetterBlockAsm64K:
 	PCALIGN $0x10
 
 match_nolit_end_encodeBetterBlockAsm64K:
-	MOVL AX, DI
+	MOVL CX, DI
 	SUBL SI, DI
 	MOVQ DI, 24(SP)
 
@@ -19641,16 +19493,16 @@ match_nolit_end_encodeBetterBlockAsm64K:
 	CMPL SI, $0x04
 	JA   match_emit_lits_encodeBetterBlockAsm64K
 	MOVL (DX)(R8*1), R8
-	ADDL R11, AX
+	ADDL R11, CX
 	ADDL $0x04, R11
-	MOVQ AX, 16(SP)
+	MOVQ CX, 16(SP)
 
 	// emitCopy2WithLits
 	XORQ    R9, R9
 	SUBL    $0x40, DI
 	LEAL    -11(R11), R10
 	LEAL    -4(R11), R11
-	MOVW    DI, 1(CX)
+	MOVW    DI, 1(AX)
 	CMPL    R11, $0x07
 	CMOVLGE R10, R9
 	MOVQ    $0x00000007, DI
@@ -19658,10 +19510,10 @@ match_nolit_end_encodeBetterBlockAsm64K:
 	LEAL    -1(SI)(DI*4), DI
 	MOVL    $0x00000003, R10
 	LEAL    (R10)(DI*8), DI
-	MOVB    DI, (CX)
-	ADDQ    $0x03, CX
-	MOVL    R8, (CX)
-	ADDQ    SI, CX
+	MOVB    DI, (AX)
+	ADDQ    $0x03, AX
+	MOVL    R8, (AX)
+	ADDQ    SI, AX
 	TESTL   R9, R9
 	JZ      match_nolit_emitcopy_end_encodeBetterBlockAsm64K
 
@@ -19673,28 +19525,28 @@ match_nolit_end_encodeBetterBlockAsm64K:
 	JB   repeat_two_match_emit_repeat_copy2_encodeBetterBlockAsm64K
 	CMPL R9, $0x0001001e
 	JB   repeat_three_match_emit_repeat_copy2_encodeBetterBlockAsm64K
-	MOVB $0xfc, (CX)
-	MOVL SI, 1(CX)
-	ADDQ $0x04, CX
+	MOVB $0xfc, (AX)
+	MOVL SI, 1(AX)
+	ADDQ $0x04, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm64K
 
 repeat_three_match_emit_repeat_copy2_encodeBetterBlockAsm64K:
-	MOVB $0xf4, (CX)
-	MOVW SI, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf4, (AX)
+	MOVW SI, 1(AX)
+	ADDQ $0x03, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm64K
 
 repeat_two_match_emit_repeat_copy2_encodeBetterBlockAsm64K:
-	MOVB $0xec, (CX)
-	MOVB SI, 1(CX)
-	ADDQ $0x02, CX
+	MOVB $0xec, (AX)
+	MOVB SI, 1(AX)
+	ADDQ $0x02, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm64K
 
 repeat_one_match_emit_repeat_copy2_encodeBetterBlockAsm64K:
 	XORL SI, SI
 	LEAL -4(SI)(R9*8), SI
-	MOVB SI, (CX)
-	ADDQ $0x01, CX
+	MOVB SI, (AX)
+	ADDQ $0x01, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm64K
 
 match_emit_lits_encodeBetterBlockAsm64K:
@@ -19707,26 +19559,26 @@ match_emit_lits_encodeBetterBlockAsm64K:
 	SUBL $0x1d, R9
 	CMPL R9, $0x00000100
 	JB   two_bytes_match_emit_encodeBetterBlockAsm64K
-	MOVB $0xf0, (CX)
-	MOVW R9, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf0, (AX)
+	MOVW R9, 1(AX)
+	ADDQ $0x03, AX
 	ADDL $0x1d, R9
 	JMP  memmove_long_match_emit_encodeBetterBlockAsm64K
 
 two_bytes_match_emit_encodeBetterBlockAsm64K:
-	MOVB $0xe8, (CX)
-	MOVB R9, 1(CX)
+	MOVB $0xe8, (AX)
+	MOVB R9, 1(AX)
 	ADDL $0x1d, R9
-	ADDQ $0x02, CX
+	ADDQ $0x02, AX
 	CMPL R9, $0x40
 	JB   memmove_midmatch_emit_encodeBetterBlockAsm64K
 	JMP  memmove_long_match_emit_encodeBetterBlockAsm64K
 
 one_byte_match_emit_encodeBetterBlockAsm64K:
 	SHLB $0x03, R9
-	MOVB R9, (CX)
-	ADDQ $0x01, CX
-	LEAQ (CX)(SI*1), R9
+	MOVB R9, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(SI*1), R9
 
 	// genMemMoveShort
 	// margin: 8, min move: 1
@@ -19740,22 +19592,22 @@ one_byte_match_emit_encodeBetterBlockAsm64K:
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm64K_memmove_move_8:
 	MOVQ (R8), R10
-	MOVQ R10, (CX)
+	MOVQ R10, (AX)
 	JMP  memmove_end_copy_match_emit_encodeBetterBlockAsm64K
 	PCALIGN $0x10
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm64K_memmove_move_8through16:
 	MOVQ (R8), R10
 	MOVQ -8(R8)(SI*1), R8
-	MOVQ R10, (CX)
-	MOVQ R8, -8(CX)(SI*1)
+	MOVQ R10, (AX)
+	MOVQ R8, -8(AX)(SI*1)
 	JMP  memmove_end_copy_match_emit_encodeBetterBlockAsm64K
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm64K_memmove_move_17through32:
 	MOVOU (R8), X0
 	MOVOU -16(R8)(SI*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(SI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(SI*1)
 	JMP   memmove_end_copy_match_emit_encodeBetterBlockAsm64K
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm64K_memmove_move_33through64:
@@ -19763,17 +19615,17 @@ emit_lit_memmove_match_emit_encodeBetterBlockAsm64K_memmove_move_33through64:
 	MOVOU 16(R8), X1
 	MOVOU -32(R8)(SI*1), X2
 	MOVOU -16(R8)(SI*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(SI*1)
-	MOVOU X3, -16(CX)(SI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(SI*1)
+	MOVOU X3, -16(AX)(SI*1)
 
 memmove_end_copy_match_emit_encodeBetterBlockAsm64K:
-	MOVQ R9, CX
+	MOVQ R9, AX
 	JMP  match_emit_nolits_encodeBetterBlockAsm64K
 
 memmove_midmatch_emit_encodeBetterBlockAsm64K:
-	LEAQ (CX)(SI*1), R9
+	LEAQ (AX)(SI*1), R9
 
 	// genMemMoveShort
 	// margin: 8, min move: 30
@@ -19784,8 +19636,8 @@ memmove_midmatch_emit_encodeBetterBlockAsm64K:
 emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm64K_memmove_move_17through32:
 	MOVOU (R8), X0
 	MOVOU -16(R8)(SI*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(SI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(SI*1)
 	JMP   memmove_mid_end_copy_match_emit_encodeBetterBlockAsm64K
 
 emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm64K_memmove_move_33through64:
@@ -19793,17 +19645,17 @@ emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm64K_memmove_move_33through64
 	MOVOU 16(R8), X1
 	MOVOU -32(R8)(SI*1), X2
 	MOVOU -16(R8)(SI*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(SI*1)
-	MOVOU X3, -16(CX)(SI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(SI*1)
+	MOVOU X3, -16(AX)(SI*1)
 
 memmove_mid_end_copy_match_emit_encodeBetterBlockAsm64K:
-	MOVQ R9, CX
+	MOVQ R9, AX
 	JMP  match_emit_nolits_encodeBetterBlockAsm64K
 
 memmove_long_match_emit_encodeBetterBlockAsm64K:
-	LEAQ (CX)(SI*1), R9
+	LEAQ (AX)(SI*1), R9
 
 	// genMemMoveLong
 	MOVOU   (R8), X0
@@ -19812,14 +19664,14 @@ memmove_long_match_emit_encodeBetterBlockAsm64K:
 	MOVOU   -16(R8)(SI*1), X3
 	MOVQ    SI, R12
 	SHRQ    $0x05, R12
-	MOVQ    CX, R10
+	MOVQ    AX, R10
 	ANDL    $0x0000001f, R10
 	MOVQ    $0x00000040, R13
 	SUBQ    R10, R13
 	DECQ    R12
 	JA      emit_lit_memmove_long_match_emit_encodeBetterBlockAsm64Klarge_forward_sse_loop_32
 	LEAQ    -32(R8)(R13*1), R10
-	LEAQ    -32(CX)(R13*1), R14
+	LEAQ    -32(AX)(R13*1), R14
 	PCALIGN $0x10
 
 emit_lit_memmove_long_match_emit_encodeBetterBlockAsm64Klarge_big_loop_back:
@@ -19836,21 +19688,21 @@ emit_lit_memmove_long_match_emit_encodeBetterBlockAsm64Klarge_big_loop_back:
 emit_lit_memmove_long_match_emit_encodeBetterBlockAsm64Klarge_forward_sse_loop_32:
 	MOVOU -32(R8)(R13*1), X4
 	MOVOU -16(R8)(R13*1), X5
-	MOVOA X4, -32(CX)(R13*1)
-	MOVOA X5, -16(CX)(R13*1)
+	MOVOA X4, -32(AX)(R13*1)
+	MOVOA X5, -16(AX)(R13*1)
 	ADDQ  $0x20, R13
 	CMPQ  SI, R13
 	JAE   emit_lit_memmove_long_match_emit_encodeBetterBlockAsm64Klarge_forward_sse_loop_32
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(SI*1)
-	MOVOU X3, -16(CX)(SI*1)
-	MOVQ  R9, CX
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(SI*1)
+	MOVOU X3, -16(AX)(SI*1)
+	MOVQ  R9, AX
 
 match_emit_nolits_encodeBetterBlockAsm64K:
-	ADDL R11, AX
+	ADDL R11, CX
 	ADDL $0x04, R11
-	MOVQ AX, 16(SP)
+	MOVQ CX, 16(SP)
 
 	// emitCopy
 	CMPL DI, $0x00000400
@@ -19860,8 +19712,8 @@ match_emit_nolits_encodeBetterBlockAsm64K:
 	LEAL -1(DI), SI
 	SHLL $0x06, SI
 	LEAL -15(SI)(R11*4), SI
-	MOVW SI, (CX)
-	ADDQ $0x02, CX
+	MOVW SI, (AX)
+	ADDQ $0x02, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm64K
 
 emit_one_longer_match_nolit_encodeBetterBlockAsm64K:
@@ -19870,46 +19722,46 @@ emit_one_longer_match_nolit_encodeBetterBlockAsm64K:
 	LEAL -1(DI), SI
 	SHLL $0x06, SI
 	LEAL 61(SI), SI
-	MOVW SI, (CX)
+	MOVW SI, (AX)
 	LEAL -18(R11), SI
-	MOVB SI, 2(CX)
-	ADDQ $0x03, CX
+	MOVB SI, 2(AX)
+	ADDQ $0x03, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm64K
 
 emit_copy1_repeat_match_nolit_encodeBetterBlockAsm64K:
 	LEAL -1(DI), SI
 	SHLL $0x06, SI
 	LEAL 57(SI), SI
-	MOVW SI, (CX)
-	ADDQ $0x02, CX
+	MOVW SI, (AX)
+	ADDQ $0x02, AX
 	SUBL $0x12, R11
 	LEAL -30(R11), SI
 	CMPL R11, $0x0000011e
 	JB   repeat_two_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm64K
 	CMPL R11, $0x0001001e
 	JB   repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm64K
-	MOVB $0xfc, (CX)
-	MOVL SI, 1(CX)
-	ADDQ $0x04, CX
+	MOVB $0xfc, (AX)
+	MOVL SI, 1(AX)
+	ADDQ $0x04, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm64K
 
 repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm64K:
-	MOVB $0xf4, (CX)
-	MOVW SI, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf4, (AX)
+	MOVW SI, 1(AX)
+	ADDQ $0x03, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm64K
 
 repeat_two_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm64K:
-	MOVB $0xec, (CX)
-	MOVB SI, 1(CX)
-	ADDQ $0x02, CX
+	MOVB $0xec, (AX)
+	MOVB SI, 1(AX)
+	ADDQ $0x02, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm64K
 
 two_byte_match_nolit_encodeBetterBlockAsm64K:
 	// emitCopy2
 	LEAL -64(DI), DI
 	LEAL -4(R11), R11
-	MOVW DI, 1(CX)
+	MOVW DI, 1(AX)
 	CMPL R11, $0x3c
 	JBE  emit_copy2_0_match_nolit_encodeBetterBlockAsm64K_emit2
 	LEAL -60(R11), SI
@@ -19917,35 +19769,35 @@ two_byte_match_nolit_encodeBetterBlockAsm64K:
 	JB   emit_copy2_1_match_nolit_encodeBetterBlockAsm64K_emit2
 	CMPL R11, $0x0001003c
 	JB   emit_copy2_2_match_nolit_encodeBetterBlockAsm64K_emit2
-	MOVB $0xfe, (CX)
-	MOVL SI, 3(CX)
-	ADDQ $0x06, CX
+	MOVB $0xfe, (AX)
+	MOVL SI, 3(AX)
+	ADDQ $0x06, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm64K
 
 emit_copy2_2_match_nolit_encodeBetterBlockAsm64K_emit2:
-	MOVB $0xfa, (CX)
-	MOVW SI, 3(CX)
-	ADDQ $0x05, CX
+	MOVB $0xfa, (AX)
+	MOVW SI, 3(AX)
+	ADDQ $0x05, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm64K
 
 emit_copy2_1_match_nolit_encodeBetterBlockAsm64K_emit2:
-	MOVB $0xf6, (CX)
-	MOVB SI, 3(CX)
-	ADDQ $0x04, CX
+	MOVB $0xf6, (AX)
+	MOVB SI, 3(AX)
+	ADDQ $0x04, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm64K
 
 emit_copy2_0_match_nolit_encodeBetterBlockAsm64K_emit2:
 	MOVL $0x00000002, SI
 	LEAL (SI)(R11*4), SI
-	MOVB SI, (CX)
-	ADDQ $0x03, CX
+	MOVB SI, (AX)
+	ADDQ $0x03, AX
 
 match_nolit_emitcopy_end_encodeBetterBlockAsm64K:
-	CMPQ AX, 8(SP)
+	CMPQ CX, 8(SP)
 	JAE  emit_remainder_encodeBetterBlockAsm64K
-	CMPQ CX, (SP)
+	CMPQ AX, (SP)
 	JB   match_nolit_dst_ok_encodeBetterBlockAsm64K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeBetterBlockAsm64K:
@@ -19953,7 +19805,7 @@ match_nolit_dst_ok_encodeBetterBlockAsm64K:
 	MOVQ  $0x0000cf1bbcdcbf9b, DI
 	MOVQ  $0x9e3779b1, R8
 	LEAQ  1(BX), BX
-	LEAQ  -2(AX), R9
+	LEAQ  -2(CX), R9
 	MOVQ  (DX)(BX*1), R10
 	MOVQ  1(DX)(BX*1), R11
 	MOVQ  (DX)(R9*1), R12
@@ -19999,24 +19851,24 @@ index_loop_encodeBetterBlockAsm64K:
 	JMP   index_loop_encodeBetterBlockAsm64K
 
 emit_remainder_encodeBetterBlockAsm64K:
-	MOVQ src_len+32(FP), AX
-	SUBQ 16(SP), AX
-	LEAQ 3(CX)(AX*1), AX
-	CMPQ AX, (SP)
+	MOVQ src_len+32(FP), CX
+	SUBQ 16(SP), CX
+	LEAQ 3(AX)(CX*1), CX
+	CMPQ CX, (SP)
 	JB   emit_remainder_ok_encodeBetterBlockAsm64K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 emit_remainder_ok_encodeBetterBlockAsm64K:
-	MOVQ src_len+32(FP), AX
+	MOVQ src_len+32(FP), CX
 
 	// emitLiteralsDstP
 	MOVQ 16(SP), BX
-	CMPL BX, AX
+	CMPL BX, CX
 	JEQ  emit_literal_done_emit_remainder_encodeBetterBlockAsm64K
-	MOVL AX, SI
-	MOVQ AX, 16(SP)
-	LEAQ (DX)(BX*1), AX
+	MOVL CX, SI
+	MOVQ CX, 16(SP)
+	LEAQ (DX)(BX*1), CX
 	SUBL BX, SI
 
 	// emitLiteral
@@ -20026,26 +19878,26 @@ emit_remainder_ok_encodeBetterBlockAsm64K:
 	SUBL $0x1d, DX
 	CMPL DX, $0x00000100
 	JB   two_bytes_emit_remainder_encodeBetterBlockAsm64K
-	MOVB $0xf0, (CX)
-	MOVW DX, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf0, (AX)
+	MOVW DX, 1(AX)
+	ADDQ $0x03, AX
 	ADDL $0x1d, DX
 	JMP  memmove_long_emit_remainder_encodeBetterBlockAsm64K
 
 two_bytes_emit_remainder_encodeBetterBlockAsm64K:
-	MOVB $0xe8, (CX)
-	MOVB DL, 1(CX)
+	MOVB $0xe8, (AX)
+	MOVB DL, 1(AX)
 	ADDL $0x1d, DX
-	ADDQ $0x02, CX
+	ADDQ $0x02, AX
 	CMPL DX, $0x40
 	JB   memmove_midemit_remainder_encodeBetterBlockAsm64K
 	JMP  memmove_long_emit_remainder_encodeBetterBlockAsm64K
 
 one_byte_emit_remainder_encodeBetterBlockAsm64K:
 	SHLB $0x03, DL
-	MOVB DL, (CX)
-	ADDQ $0x01, CX
-	LEAQ (CX)(SI*1), DX
+	MOVB DL, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(SI*1), DX
 	MOVL SI, BX
 
 	// genMemMoveShort
@@ -20062,57 +19914,57 @@ one_byte_emit_remainder_encodeBetterBlockAsm64K:
 	JMP  emit_lit_memmove_emit_remainder_encodeBetterBlockAsm64K_memmove_move_33through64
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm64K_memmove_move_1or2:
-	MOVB (AX), SI
-	MOVB -1(AX)(BX*1), AL
-	MOVB SI, (CX)
-	MOVB AL, -1(CX)(BX*1)
+	MOVB (CX), SI
+	MOVB -1(CX)(BX*1), CL
+	MOVB SI, (AX)
+	MOVB CL, -1(AX)(BX*1)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm64K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm64K_memmove_move_3:
-	MOVW (AX), SI
-	MOVB 2(AX), AL
-	MOVW SI, (CX)
-	MOVB AL, 2(CX)
+	MOVW (CX), SI
+	MOVB 2(CX), CL
+	MOVW SI, (AX)
+	MOVB CL, 2(AX)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm64K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm64K_memmove_move_4through8:
-	MOVL (AX), SI
-	MOVL -4(AX)(BX*1), AX
-	MOVL SI, (CX)
-	MOVL AX, -4(CX)(BX*1)
+	MOVL (CX), SI
+	MOVL -4(CX)(BX*1), CX
+	MOVL SI, (AX)
+	MOVL CX, -4(AX)(BX*1)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm64K
 	PCALIGN $0x10
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm64K_memmove_move_8through16:
-	MOVQ (AX), SI
-	MOVQ -8(AX)(BX*1), AX
-	MOVQ SI, (CX)
-	MOVQ AX, -8(CX)(BX*1)
+	MOVQ (CX), SI
+	MOVQ -8(CX)(BX*1), CX
+	MOVQ SI, (AX)
+	MOVQ CX, -8(AX)(BX*1)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm64K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm64K_memmove_move_17through32:
-	MOVOU (AX), X0
-	MOVOU -16(AX)(BX*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(BX*1)
+	MOVOU (CX), X0
+	MOVOU -16(CX)(BX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(BX*1)
 	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockAsm64K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm64K_memmove_move_33through64:
-	MOVOU (AX), X0
-	MOVOU 16(AX), X1
-	MOVOU -32(AX)(BX*1), X2
-	MOVOU -16(AX)(BX*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(BX*1)
-	MOVOU X3, -16(CX)(BX*1)
+	MOVOU (CX), X0
+	MOVOU 16(CX), X1
+	MOVOU -32(CX)(BX*1), X2
+	MOVOU -16(CX)(BX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
 
 memmove_end_copy_emit_remainder_encodeBetterBlockAsm64K:
-	MOVQ DX, CX
+	MOVQ DX, AX
 	JMP  emit_literal_done_emit_remainder_encodeBetterBlockAsm64K
 
 memmove_midemit_remainder_encodeBetterBlockAsm64K:
-	LEAQ (CX)(SI*1), DX
+	LEAQ (AX)(SI*1), DX
 	MOVL SI, BX
 
 	// genMemMoveShort
@@ -20122,45 +19974,45 @@ memmove_midemit_remainder_encodeBetterBlockAsm64K:
 	JMP  emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm64K_memmove_move_33through64
 
 emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm64K_memmove_move_17through32:
-	MOVOU (AX), X0
-	MOVOU -16(AX)(BX*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(BX*1)
+	MOVOU (CX), X0
+	MOVOU -16(CX)(BX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(BX*1)
 	JMP   memmove_mid_end_copy_emit_remainder_encodeBetterBlockAsm64K
 
 emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm64K_memmove_move_33through64:
-	MOVOU (AX), X0
-	MOVOU 16(AX), X1
-	MOVOU -32(AX)(BX*1), X2
-	MOVOU -16(AX)(BX*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(BX*1)
-	MOVOU X3, -16(CX)(BX*1)
+	MOVOU (CX), X0
+	MOVOU 16(CX), X1
+	MOVOU -32(CX)(BX*1), X2
+	MOVOU -16(CX)(BX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
 
 memmove_mid_end_copy_emit_remainder_encodeBetterBlockAsm64K:
-	MOVQ DX, CX
+	MOVQ DX, AX
 	JMP  emit_literal_done_emit_remainder_encodeBetterBlockAsm64K
 
 memmove_long_emit_remainder_encodeBetterBlockAsm64K:
-	LEAQ (CX)(SI*1), DX
+	LEAQ (AX)(SI*1), DX
 	MOVL SI, BX
 
 	// genMemMoveLong
-	MOVOU   (AX), X0
-	MOVOU   16(AX), X1
-	MOVOU   -32(AX)(BX*1), X2
-	MOVOU   -16(AX)(BX*1), X3
+	MOVOU   (CX), X0
+	MOVOU   16(CX), X1
+	MOVOU   -32(CX)(BX*1), X2
+	MOVOU   -16(CX)(BX*1), X3
 	MOVQ    BX, DI
 	SHRQ    $0x05, DI
-	MOVQ    CX, SI
+	MOVQ    AX, SI
 	ANDL    $0x0000001f, SI
 	MOVQ    $0x00000040, R8
 	SUBQ    SI, R8
 	DECQ    DI
 	JA      emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm64Klarge_forward_sse_loop_32
-	LEAQ    -32(AX)(R8*1), SI
-	LEAQ    -32(CX)(R8*1), R9
+	LEAQ    -32(CX)(R8*1), SI
+	LEAQ    -32(AX)(R8*1), R9
 	PCALIGN $0x10
 
 emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm64Klarge_big_loop_back:
@@ -20175,68 +20027,59 @@ emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm64Klarge_big_loop_back:
 	JNA   emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm64Klarge_big_loop_back
 
 emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm64Klarge_forward_sse_loop_32:
-	MOVOU -32(AX)(R8*1), X4
-	MOVOU -16(AX)(R8*1), X5
-	MOVOA X4, -32(CX)(R8*1)
-	MOVOA X5, -16(CX)(R8*1)
+	MOVOU -32(CX)(R8*1), X4
+	MOVOU -16(CX)(R8*1), X5
+	MOVOA X4, -32(AX)(R8*1)
+	MOVOA X5, -16(AX)(R8*1)
 	ADDQ  $0x20, R8
 	CMPQ  BX, R8
 	JAE   emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm64Klarge_forward_sse_loop_32
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(BX*1)
-	MOVOU X3, -16(CX)(BX*1)
-	MOVQ  DX, CX
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
+	MOVQ  DX, AX
 
 emit_literal_done_emit_remainder_encodeBetterBlockAsm64K:
-	MOVQ dst_base+0(FP), AX
-	SUBQ AX, CX
-	MOVQ CX, ret+56(FP)
+	MOVQ dst_base+0(FP), CX
+	SUBQ CX, AX
+	MOVQ AX, ret+72(FP)
 	RET
 
-// func encodeBetterBlockAsm16K(dst []byte, src []byte, tmp *[36864]byte) int
+// func encodeBetterBlockAsm16K(dst []byte, src []byte, tmp *[36864]byte, s0 int, r0 int) int
 // Requires: BMI, CMOV, SSE2
-TEXT ·encodeBetterBlockAsm16K(SB), $40-64
-	MOVQ tmp+48(FP), AX
-	MOVQ dst_base+0(FP), CX
-	MOVQ $0x00000120, DX
-	PXOR X0, X0
-
-zero_loop_encodeBetterBlockAsm16K:
-	MOVOU   X0, (AX)
-	MOVOU   X0, 16(AX)
-	MOVOU   X0, 32(AX)
-	MOVOU   X0, 48(AX)
-	MOVOU   X0, 64(AX)
-	MOVOU   X0, 80(AX)
-	MOVOU   X0, 96(AX)
-	MOVOU   X0, 112(AX)
-	ADDQ    $0x80, AX
-	DECQ    DX
-	JNZ     zero_loop_encodeBetterBlockAsm16K
-	MOVQ    $0x00000000, 16(SP)
-	MOVQ    src_len+32(FP), AX
-	LEAQ    -11(AX), DX
-	LEAQ    -8(AX), BX
+TEXT ·encodeBetterBlockAsm16K(SB), $40-80
+	MOVQ    tmp+48(FP), AX
+	MOVQ    dst_base+0(FP), AX
+	MOVQ    s0+56(FP), CX
+	MOVQ    CX, 16(SP)
+	MOVQ    src_len+32(FP), DX
+	LEAQ    -8(DX), BX
 	MOVQ    BX, 8(SP)
-	SHRQ    $0x05, AX
-	SUBL    AX, DX
-	LEAQ    (CX)(DX*1), DX
-	MOVQ    DX, (SP)
-	MOVL    $0x00000001, AX
-	MOVQ    AX, 24(SP)
+	SUBQ    CX, DX
+	LEAQ    -11(DX), CX
+	SHRQ    $0x05, DX
+	SUBL    DX, CX
+	LEAQ    (AX)(CX*1), CX
+	MOVQ    CX, (SP)
+	MOVQ    r0+64(FP), CX
+	MOVQ    CX, 24(SP)
+	MOVQ    s0+56(FP), CX
+	MOVL    $0x00000001, DX
+	TESTL   CX, CX
+	CMOVLEQ DX, CX
 	MOVQ    src_base+24(FP), DX
 	PCALIGN $0x10
 
 search_loop_encodeBetterBlockAsm16K:
 	MOVQ    tmp+48(FP), BX
-	MOVL    AX, SI
+	MOVL    CX, SI
 	SUBQ    16(SP), SI
 	SHRL    $0x06, SI
-	LEAL    1(AX)(SI*1), SI
+	LEAL    1(CX)(SI*1), SI
 	CMPQ    SI, 8(SP)
 	JAE     emit_remainder_encodeBetterBlockAsm16K
-	MOVQ    (DX)(AX*1), DI
+	MOVQ    (DX)(CX*1), DI
 	MOVQ    SI, 32(SP)
 	MOVQ    $0x0000cf1bbcdcbf9b, R9
 	MOVQ    $0x9e3779b1, SI
@@ -20250,21 +20093,21 @@ search_loop_encodeBetterBlockAsm16K:
 	SHRQ    $0x35, R11
 	MOVWLZX (BX)(R10*2), SI
 	MOVWLZX 32768(BX)(R11*2), R8
-	MOVW    AX, (BX)(R10*2)
-	MOVW    AX, 32768(BX)(R11*2)
+	MOVW    CX, (BX)(R10*2)
+	MOVW    CX, 32768(BX)(R11*2)
 	MOVQ    (DX)(SI*1), R10
 	CMPQ    R10, DI
 	JEQ     candidate_match_encodeBetterBlockAsm16K
 	MOVQ    (DX)(R8*1), R11
 	CMPQ    R11, DI
-	MOVL    AX, R12
+	MOVL    CX, R12
 	SUBQ    24(SP), R12
 	MOVQ    (DX)(R12*1), R12
 	MOVQ    $0x000000ffffffff00, R13
 	XORQ    DI, R12
 	TESTQ   R13, R12
 	JNE     no_repeat_found_encodeBetterBlockAsm16K
-	LEAL    1(AX), BX
+	LEAL    1(CX), BX
 	MOVQ    16(SP), SI
 	MOVL    BX, DI
 	SUBQ    24(SP), DI
@@ -20284,10 +20127,10 @@ repeat_extend_back_loop_encodeBetterBlockAsm16K:
 repeat_extend_back_end_encodeBetterBlockAsm16K:
 	MOVL BX, SI
 	SUBQ 16(SP), SI
-	LEAQ 3(CX)(SI*1), SI
+	LEAQ 3(AX)(SI*1), SI
 	CMPQ SI, (SP)
 	JB   repeat_dst_size_check_encodeBetterBlockAsm16K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 repeat_dst_size_check_encodeBetterBlockAsm16K:
@@ -20307,26 +20150,26 @@ repeat_dst_size_check_encodeBetterBlockAsm16K:
 	SUBL $0x1d, SI
 	CMPL SI, $0x00000100
 	JB   two_bytes_repeat_emit_encodeBetterBlockAsm16K
-	MOVB $0xf0, (CX)
-	MOVW SI, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf0, (AX)
+	MOVW SI, 1(AX)
+	ADDQ $0x03, AX
 	ADDL $0x1d, SI
 	JMP  memmove_long_repeat_emit_encodeBetterBlockAsm16K
 
 two_bytes_repeat_emit_encodeBetterBlockAsm16K:
-	MOVB $0xe8, (CX)
-	MOVB SI, 1(CX)
+	MOVB $0xe8, (AX)
+	MOVB SI, 1(AX)
 	ADDL $0x1d, SI
-	ADDQ $0x02, CX
+	ADDQ $0x02, AX
 	CMPL SI, $0x40
 	JB   memmove_midrepeat_emit_encodeBetterBlockAsm16K
 	JMP  memmove_long_repeat_emit_encodeBetterBlockAsm16K
 
 one_byte_repeat_emit_encodeBetterBlockAsm16K:
 	SHLB $0x03, SI
-	MOVB SI, (CX)
-	ADDQ $0x01, CX
-	LEAQ (CX)(DI*1), SI
+	MOVB SI, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(DI*1), SI
 
 	// genMemMoveShort
 	// margin: 8, min move: 1
@@ -20340,22 +20183,22 @@ one_byte_repeat_emit_encodeBetterBlockAsm16K:
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm16K_memmove_move_8:
 	MOVQ (R8), R9
-	MOVQ R9, (CX)
+	MOVQ R9, (AX)
 	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockAsm16K
 	PCALIGN $0x10
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm16K_memmove_move_8through16:
 	MOVQ (R8), R9
 	MOVQ -8(R8)(DI*1), R8
-	MOVQ R9, (CX)
-	MOVQ R8, -8(CX)(DI*1)
+	MOVQ R9, (AX)
+	MOVQ R8, -8(AX)(DI*1)
 	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockAsm16K
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm16K_memmove_move_17through32:
 	MOVOU (R8), X0
 	MOVOU -16(R8)(DI*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(DI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(DI*1)
 	JMP   memmove_end_copy_repeat_emit_encodeBetterBlockAsm16K
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm16K_memmove_move_33through64:
@@ -20363,17 +20206,17 @@ emit_lit_memmove_repeat_emit_encodeBetterBlockAsm16K_memmove_move_33through64:
 	MOVOU 16(R8), X1
 	MOVOU -32(R8)(DI*1), X2
 	MOVOU -16(R8)(DI*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(DI*1)
-	MOVOU X3, -16(CX)(DI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
 
 memmove_end_copy_repeat_emit_encodeBetterBlockAsm16K:
-	MOVQ SI, CX
+	MOVQ SI, AX
 	JMP  emit_literal_done_repeat_emit_encodeBetterBlockAsm16K
 
 memmove_midrepeat_emit_encodeBetterBlockAsm16K:
-	LEAQ (CX)(DI*1), SI
+	LEAQ (AX)(DI*1), SI
 
 	// genMemMoveShort
 	// margin: 8, min move: 30
@@ -20384,8 +20227,8 @@ memmove_midrepeat_emit_encodeBetterBlockAsm16K:
 emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm16K_memmove_move_17through32:
 	MOVOU (R8), X0
 	MOVOU -16(R8)(DI*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(DI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(DI*1)
 	JMP   memmove_mid_end_copy_repeat_emit_encodeBetterBlockAsm16K
 
 emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm16K_memmove_move_33through64:
@@ -20393,17 +20236,17 @@ emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm16K_memmove_move_33through6
 	MOVOU 16(R8), X1
 	MOVOU -32(R8)(DI*1), X2
 	MOVOU -16(R8)(DI*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(DI*1)
-	MOVOU X3, -16(CX)(DI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
 
 memmove_mid_end_copy_repeat_emit_encodeBetterBlockAsm16K:
-	MOVQ SI, CX
+	MOVQ SI, AX
 	JMP  emit_literal_done_repeat_emit_encodeBetterBlockAsm16K
 
 memmove_long_repeat_emit_encodeBetterBlockAsm16K:
-	LEAQ (CX)(DI*1), SI
+	LEAQ (AX)(DI*1), SI
 
 	// genMemMoveLong
 	MOVOU   (R8), X0
@@ -20412,14 +20255,14 @@ memmove_long_repeat_emit_encodeBetterBlockAsm16K:
 	MOVOU   -16(R8)(DI*1), X3
 	MOVQ    DI, R10
 	SHRQ    $0x05, R10
-	MOVQ    CX, R9
+	MOVQ    AX, R9
 	ANDL    $0x0000001f, R9
 	MOVQ    $0x00000040, R11
 	SUBQ    R9, R11
 	DECQ    R10
 	JA      emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm16Klarge_forward_sse_loop_32
 	LEAQ    -32(R8)(R11*1), R9
-	LEAQ    -32(CX)(R11*1), R12
+	LEAQ    -32(AX)(R11*1), R12
 	PCALIGN $0x10
 
 emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm16Klarge_big_loop_back:
@@ -20436,24 +20279,24 @@ emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm16Klarge_big_loop_back:
 emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm16Klarge_forward_sse_loop_32:
 	MOVOU -32(R8)(R11*1), X4
 	MOVOU -16(R8)(R11*1), X5
-	MOVOA X4, -32(CX)(R11*1)
-	MOVOA X5, -16(CX)(R11*1)
+	MOVOA X4, -32(AX)(R11*1)
+	MOVOA X5, -16(AX)(R11*1)
 	ADDQ  $0x20, R11
 	CMPQ  DI, R11
 	JAE   emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm16Klarge_forward_sse_loop_32
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(DI*1)
-	MOVOU X3, -16(CX)(DI*1)
-	MOVQ  SI, CX
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
+	MOVQ  SI, AX
 
 emit_literal_done_repeat_emit_encodeBetterBlockAsm16K:
-	ADDL $0x05, AX
-	MOVL AX, SI
+	ADDL $0x05, CX
+	MOVL CX, SI
 	SUBQ 24(SP), SI
 	MOVQ src_len+32(FP), DI
-	SUBL AX, DI
-	LEAQ (DX)(AX*1), R8
+	SUBL CX, DI
+	LEAQ (DX)(CX*1), R8
 	LEAQ (DX)(SI*1), SI
 
 	// matchLen
@@ -20528,8 +20371,8 @@ matchlen_match1_repeat_extend_encodeBetterBlockAsm16K:
 	PCALIGN $0x10
 
 repeat_extend_forward_end_encodeBetterBlockAsm16K:
-	ADDL R10, AX
-	MOVL AX, SI
+	ADDL R10, CX
+	MOVL CX, SI
 	SUBL BX, SI
 	MOVQ 24(SP), DI
 
@@ -20541,38 +20384,38 @@ repeat_extend_forward_end_encodeBetterBlockAsm16K:
 	JB   repeat_two_match_repeat_encodeBetterBlockAsm16K
 	CMPL SI, $0x0001001e
 	JB   repeat_three_match_repeat_encodeBetterBlockAsm16K
-	MOVB $0xfc, (CX)
-	MOVL DI, 1(CX)
-	ADDQ $0x04, CX
+	MOVB $0xfc, (AX)
+	MOVL DI, 1(AX)
+	ADDQ $0x04, AX
 	JMP  repeat_end_emit_encodeBetterBlockAsm16K
 
 repeat_three_match_repeat_encodeBetterBlockAsm16K:
-	MOVB $0xf4, (CX)
-	MOVW DI, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf4, (AX)
+	MOVW DI, 1(AX)
+	ADDQ $0x03, AX
 	JMP  repeat_end_emit_encodeBetterBlockAsm16K
 
 repeat_two_match_repeat_encodeBetterBlockAsm16K:
-	MOVB $0xec, (CX)
-	MOVB DI, 1(CX)
-	ADDQ $0x02, CX
+	MOVB $0xec, (AX)
+	MOVB DI, 1(AX)
+	ADDQ $0x02, AX
 	JMP  repeat_end_emit_encodeBetterBlockAsm16K
 
 repeat_one_match_repeat_encodeBetterBlockAsm16K:
 	XORL DI, DI
 	LEAL -4(DI)(SI*8), DI
-	MOVB DI, (CX)
-	ADDQ $0x01, CX
+	MOVB DI, (AX)
+	ADDQ $0x01, AX
 
 repeat_end_emit_encodeBetterBlockAsm16K:
-	MOVQ AX, 16(SP)
-	CMPQ AX, 8(SP)
+	MOVQ CX, 16(SP)
+	CMPQ CX, 8(SP)
 	JAE  emit_remainder_encodeBetterBlockAsm16K
 	MOVQ tmp+48(FP), SI
 	MOVQ $0x0000cf1bbcdcbf9b, DI
 	MOVQ $0x9e3779b1, R8
 	LEAQ 1(BX), BX
-	LEAQ -2(AX), R9
+	LEAQ -2(CX), R9
 
 repeat_index_loop_encodeBetterBlockAsm16K:
 	CMPQ  BX, R9
@@ -20609,7 +20452,7 @@ no_repeat_found_encodeBetterBlockAsm16K:
 	JEQ  candidate_match_encodeBetterBlockAsm16K
 	CMPL R11, DI
 	JEQ  candidateS_match_encodeBetterBlockAsm16K
-	MOVQ 32(SP), AX
+	MOVQ 32(SP), CX
 	JMP  search_loop_encodeBetterBlockAsm16K
 
 candidateS_match_encodeBetterBlockAsm16K:
@@ -20619,11 +20462,11 @@ candidateS_match_encodeBetterBlockAsm16K:
 	IMULQ   R9, R10
 	SHRQ    $0x32, R10
 	MOVWLZX (BX)(R10*2), SI
-	INCL    AX
-	MOVW    AX, (BX)(R10*2)
+	INCL    CX
+	MOVW    CX, (BX)(R10*2)
 	CMPL    (DX)(SI*1), DI
 	JEQ     candidate_match_encodeBetterBlockAsm16K
-	DECL    AX
+	DECL    CX
 	MOVL    R8, SI
 	PCALIGN $0x10
 
@@ -20633,33 +20476,33 @@ candidate_match_encodeBetterBlockAsm16K:
 	JZ    match_extend_back_end_encodeBetterBlockAsm16K
 
 match_extend_back_loop_encodeBetterBlockAsm16K:
-	CMPL AX, BX
+	CMPL CX, BX
 	JBE  match_extend_back_end_encodeBetterBlockAsm16K
 	MOVB -1(DX)(SI*1), DI
-	MOVB -1(DX)(AX*1), R8
+	MOVB -1(DX)(CX*1), R8
 	CMPB DI, R8
 	JNE  match_extend_back_end_encodeBetterBlockAsm16K
-	LEAL -1(AX), AX
+	LEAL -1(CX), CX
 	DECL SI
 	JZ   match_extend_back_end_encodeBetterBlockAsm16K
 	JMP  match_extend_back_loop_encodeBetterBlockAsm16K
 
 match_extend_back_end_encodeBetterBlockAsm16K:
-	MOVL AX, BX
+	MOVL CX, BX
 	SUBQ 16(SP), BX
-	LEAQ 3(CX)(BX*1), BX
+	LEAQ 3(AX)(BX*1), BX
 	CMPQ BX, (SP)
 	JB   match_dst_size_check_encodeBetterBlockAsm16K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 match_dst_size_check_encodeBetterBlockAsm16K:
-	MOVL AX, BX
-	ADDL $0x04, AX
+	MOVL CX, BX
+	ADDL $0x04, CX
 	ADDL $0x04, SI
 	MOVQ src_len+32(FP), DI
-	SUBL AX, DI
-	LEAQ (DX)(AX*1), R8
+	SUBL CX, DI
+	LEAQ (DX)(CX*1), R8
 	LEAQ (DX)(SI*1), R9
 
 	// matchLen
@@ -20734,7 +20577,7 @@ matchlen_match1_match_nolit_encodeBetterBlockAsm16K:
 	PCALIGN $0x10
 
 match_nolit_end_encodeBetterBlockAsm16K:
-	MOVL AX, DI
+	MOVL CX, DI
 	SUBL SI, DI
 	MOVQ DI, 24(SP)
 
@@ -20748,16 +20591,16 @@ match_nolit_end_encodeBetterBlockAsm16K:
 	CMPL SI, $0x04
 	JA   match_emit_lits_encodeBetterBlockAsm16K
 	MOVL (DX)(R8*1), R8
-	ADDL R11, AX
+	ADDL R11, CX
 	ADDL $0x04, R11
-	MOVQ AX, 16(SP)
+	MOVQ CX, 16(SP)
 
 	// emitCopy2WithLits
 	XORQ    R9, R9
 	SUBL    $0x40, DI
 	LEAL    -11(R11), R10
 	LEAL    -4(R11), R11
-	MOVW    DI, 1(CX)
+	MOVW    DI, 1(AX)
 	CMPL    R11, $0x07
 	CMOVLGE R10, R9
 	MOVQ    $0x00000007, DI
@@ -20765,10 +20608,10 @@ match_nolit_end_encodeBetterBlockAsm16K:
 	LEAL    -1(SI)(DI*4), DI
 	MOVL    $0x00000003, R10
 	LEAL    (R10)(DI*8), DI
-	MOVB    DI, (CX)
-	ADDQ    $0x03, CX
-	MOVL    R8, (CX)
-	ADDQ    SI, CX
+	MOVB    DI, (AX)
+	ADDQ    $0x03, AX
+	MOVL    R8, (AX)
+	ADDQ    SI, AX
 	TESTL   R9, R9
 	JZ      match_nolit_emitcopy_end_encodeBetterBlockAsm16K
 
@@ -20780,28 +20623,28 @@ match_nolit_end_encodeBetterBlockAsm16K:
 	JB   repeat_two_match_emit_repeat_copy2_encodeBetterBlockAsm16K
 	CMPL R9, $0x0001001e
 	JB   repeat_three_match_emit_repeat_copy2_encodeBetterBlockAsm16K
-	MOVB $0xfc, (CX)
-	MOVL SI, 1(CX)
-	ADDQ $0x04, CX
+	MOVB $0xfc, (AX)
+	MOVL SI, 1(AX)
+	ADDQ $0x04, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm16K
 
 repeat_three_match_emit_repeat_copy2_encodeBetterBlockAsm16K:
-	MOVB $0xf4, (CX)
-	MOVW SI, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf4, (AX)
+	MOVW SI, 1(AX)
+	ADDQ $0x03, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm16K
 
 repeat_two_match_emit_repeat_copy2_encodeBetterBlockAsm16K:
-	MOVB $0xec, (CX)
-	MOVB SI, 1(CX)
-	ADDQ $0x02, CX
+	MOVB $0xec, (AX)
+	MOVB SI, 1(AX)
+	ADDQ $0x02, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm16K
 
 repeat_one_match_emit_repeat_copy2_encodeBetterBlockAsm16K:
 	XORL SI, SI
 	LEAL -4(SI)(R9*8), SI
-	MOVB SI, (CX)
-	ADDQ $0x01, CX
+	MOVB SI, (AX)
+	ADDQ $0x01, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm16K
 
 match_emit_lits_encodeBetterBlockAsm16K:
@@ -20814,26 +20657,26 @@ match_emit_lits_encodeBetterBlockAsm16K:
 	SUBL $0x1d, R9
 	CMPL R9, $0x00000100
 	JB   two_bytes_match_emit_encodeBetterBlockAsm16K
-	MOVB $0xf0, (CX)
-	MOVW R9, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf0, (AX)
+	MOVW R9, 1(AX)
+	ADDQ $0x03, AX
 	ADDL $0x1d, R9
 	JMP  memmove_long_match_emit_encodeBetterBlockAsm16K
 
 two_bytes_match_emit_encodeBetterBlockAsm16K:
-	MOVB $0xe8, (CX)
-	MOVB R9, 1(CX)
+	MOVB $0xe8, (AX)
+	MOVB R9, 1(AX)
 	ADDL $0x1d, R9
-	ADDQ $0x02, CX
+	ADDQ $0x02, AX
 	CMPL R9, $0x40
 	JB   memmove_midmatch_emit_encodeBetterBlockAsm16K
 	JMP  memmove_long_match_emit_encodeBetterBlockAsm16K
 
 one_byte_match_emit_encodeBetterBlockAsm16K:
 	SHLB $0x03, R9
-	MOVB R9, (CX)
-	ADDQ $0x01, CX
-	LEAQ (CX)(SI*1), R9
+	MOVB R9, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(SI*1), R9
 
 	// genMemMoveShort
 	// margin: 8, min move: 1
@@ -20847,22 +20690,22 @@ one_byte_match_emit_encodeBetterBlockAsm16K:
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm16K_memmove_move_8:
 	MOVQ (R8), R10
-	MOVQ R10, (CX)
+	MOVQ R10, (AX)
 	JMP  memmove_end_copy_match_emit_encodeBetterBlockAsm16K
 	PCALIGN $0x10
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm16K_memmove_move_8through16:
 	MOVQ (R8), R10
 	MOVQ -8(R8)(SI*1), R8
-	MOVQ R10, (CX)
-	MOVQ R8, -8(CX)(SI*1)
+	MOVQ R10, (AX)
+	MOVQ R8, -8(AX)(SI*1)
 	JMP  memmove_end_copy_match_emit_encodeBetterBlockAsm16K
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm16K_memmove_move_17through32:
 	MOVOU (R8), X0
 	MOVOU -16(R8)(SI*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(SI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(SI*1)
 	JMP   memmove_end_copy_match_emit_encodeBetterBlockAsm16K
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm16K_memmove_move_33through64:
@@ -20870,17 +20713,17 @@ emit_lit_memmove_match_emit_encodeBetterBlockAsm16K_memmove_move_33through64:
 	MOVOU 16(R8), X1
 	MOVOU -32(R8)(SI*1), X2
 	MOVOU -16(R8)(SI*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(SI*1)
-	MOVOU X3, -16(CX)(SI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(SI*1)
+	MOVOU X3, -16(AX)(SI*1)
 
 memmove_end_copy_match_emit_encodeBetterBlockAsm16K:
-	MOVQ R9, CX
+	MOVQ R9, AX
 	JMP  match_emit_nolits_encodeBetterBlockAsm16K
 
 memmove_midmatch_emit_encodeBetterBlockAsm16K:
-	LEAQ (CX)(SI*1), R9
+	LEAQ (AX)(SI*1), R9
 
 	// genMemMoveShort
 	// margin: 8, min move: 30
@@ -20891,8 +20734,8 @@ memmove_midmatch_emit_encodeBetterBlockAsm16K:
 emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm16K_memmove_move_17through32:
 	MOVOU (R8), X0
 	MOVOU -16(R8)(SI*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(SI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(SI*1)
 	JMP   memmove_mid_end_copy_match_emit_encodeBetterBlockAsm16K
 
 emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm16K_memmove_move_33through64:
@@ -20900,17 +20743,17 @@ emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm16K_memmove_move_33through64
 	MOVOU 16(R8), X1
 	MOVOU -32(R8)(SI*1), X2
 	MOVOU -16(R8)(SI*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(SI*1)
-	MOVOU X3, -16(CX)(SI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(SI*1)
+	MOVOU X3, -16(AX)(SI*1)
 
 memmove_mid_end_copy_match_emit_encodeBetterBlockAsm16K:
-	MOVQ R9, CX
+	MOVQ R9, AX
 	JMP  match_emit_nolits_encodeBetterBlockAsm16K
 
 memmove_long_match_emit_encodeBetterBlockAsm16K:
-	LEAQ (CX)(SI*1), R9
+	LEAQ (AX)(SI*1), R9
 
 	// genMemMoveLong
 	MOVOU   (R8), X0
@@ -20919,14 +20762,14 @@ memmove_long_match_emit_encodeBetterBlockAsm16K:
 	MOVOU   -16(R8)(SI*1), X3
 	MOVQ    SI, R12
 	SHRQ    $0x05, R12
-	MOVQ    CX, R10
+	MOVQ    AX, R10
 	ANDL    $0x0000001f, R10
 	MOVQ    $0x00000040, R13
 	SUBQ    R10, R13
 	DECQ    R12
 	JA      emit_lit_memmove_long_match_emit_encodeBetterBlockAsm16Klarge_forward_sse_loop_32
 	LEAQ    -32(R8)(R13*1), R10
-	LEAQ    -32(CX)(R13*1), R14
+	LEAQ    -32(AX)(R13*1), R14
 	PCALIGN $0x10
 
 emit_lit_memmove_long_match_emit_encodeBetterBlockAsm16Klarge_big_loop_back:
@@ -20943,21 +20786,21 @@ emit_lit_memmove_long_match_emit_encodeBetterBlockAsm16Klarge_big_loop_back:
 emit_lit_memmove_long_match_emit_encodeBetterBlockAsm16Klarge_forward_sse_loop_32:
 	MOVOU -32(R8)(R13*1), X4
 	MOVOU -16(R8)(R13*1), X5
-	MOVOA X4, -32(CX)(R13*1)
-	MOVOA X5, -16(CX)(R13*1)
+	MOVOA X4, -32(AX)(R13*1)
+	MOVOA X5, -16(AX)(R13*1)
 	ADDQ  $0x20, R13
 	CMPQ  SI, R13
 	JAE   emit_lit_memmove_long_match_emit_encodeBetterBlockAsm16Klarge_forward_sse_loop_32
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(SI*1)
-	MOVOU X3, -16(CX)(SI*1)
-	MOVQ  R9, CX
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(SI*1)
+	MOVOU X3, -16(AX)(SI*1)
+	MOVQ  R9, AX
 
 match_emit_nolits_encodeBetterBlockAsm16K:
-	ADDL R11, AX
+	ADDL R11, CX
 	ADDL $0x04, R11
-	MOVQ AX, 16(SP)
+	MOVQ CX, 16(SP)
 
 	// emitCopy
 	CMPL DI, $0x00000400
@@ -20967,8 +20810,8 @@ match_emit_nolits_encodeBetterBlockAsm16K:
 	LEAL -1(DI), SI
 	SHLL $0x06, SI
 	LEAL -15(SI)(R11*4), SI
-	MOVW SI, (CX)
-	ADDQ $0x02, CX
+	MOVW SI, (AX)
+	ADDQ $0x02, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm16K
 
 emit_one_longer_match_nolit_encodeBetterBlockAsm16K:
@@ -20977,46 +20820,46 @@ emit_one_longer_match_nolit_encodeBetterBlockAsm16K:
 	LEAL -1(DI), SI
 	SHLL $0x06, SI
 	LEAL 61(SI), SI
-	MOVW SI, (CX)
+	MOVW SI, (AX)
 	LEAL -18(R11), SI
-	MOVB SI, 2(CX)
-	ADDQ $0x03, CX
+	MOVB SI, 2(AX)
+	ADDQ $0x03, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm16K
 
 emit_copy1_repeat_match_nolit_encodeBetterBlockAsm16K:
 	LEAL -1(DI), SI
 	SHLL $0x06, SI
 	LEAL 57(SI), SI
-	MOVW SI, (CX)
-	ADDQ $0x02, CX
+	MOVW SI, (AX)
+	ADDQ $0x02, AX
 	SUBL $0x12, R11
 	LEAL -30(R11), SI
 	CMPL R11, $0x0000011e
 	JB   repeat_two_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm16K
 	CMPL R11, $0x0001001e
 	JB   repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm16K
-	MOVB $0xfc, (CX)
-	MOVL SI, 1(CX)
-	ADDQ $0x04, CX
+	MOVB $0xfc, (AX)
+	MOVL SI, 1(AX)
+	ADDQ $0x04, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm16K
 
 repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm16K:
-	MOVB $0xf4, (CX)
-	MOVW SI, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf4, (AX)
+	MOVW SI, 1(AX)
+	ADDQ $0x03, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm16K
 
 repeat_two_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm16K:
-	MOVB $0xec, (CX)
-	MOVB SI, 1(CX)
-	ADDQ $0x02, CX
+	MOVB $0xec, (AX)
+	MOVB SI, 1(AX)
+	ADDQ $0x02, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm16K
 
 two_byte_match_nolit_encodeBetterBlockAsm16K:
 	// emitCopy2
 	LEAL -64(DI), DI
 	LEAL -4(R11), R11
-	MOVW DI, 1(CX)
+	MOVW DI, 1(AX)
 	CMPL R11, $0x3c
 	JBE  emit_copy2_0_match_nolit_encodeBetterBlockAsm16K_emit2
 	LEAL -60(R11), SI
@@ -21024,35 +20867,35 @@ two_byte_match_nolit_encodeBetterBlockAsm16K:
 	JB   emit_copy2_1_match_nolit_encodeBetterBlockAsm16K_emit2
 	CMPL R11, $0x0001003c
 	JB   emit_copy2_2_match_nolit_encodeBetterBlockAsm16K_emit2
-	MOVB $0xfe, (CX)
-	MOVL SI, 3(CX)
-	ADDQ $0x06, CX
+	MOVB $0xfe, (AX)
+	MOVL SI, 3(AX)
+	ADDQ $0x06, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm16K
 
 emit_copy2_2_match_nolit_encodeBetterBlockAsm16K_emit2:
-	MOVB $0xfa, (CX)
-	MOVW SI, 3(CX)
-	ADDQ $0x05, CX
+	MOVB $0xfa, (AX)
+	MOVW SI, 3(AX)
+	ADDQ $0x05, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm16K
 
 emit_copy2_1_match_nolit_encodeBetterBlockAsm16K_emit2:
-	MOVB $0xf6, (CX)
-	MOVB SI, 3(CX)
-	ADDQ $0x04, CX
+	MOVB $0xf6, (AX)
+	MOVB SI, 3(AX)
+	ADDQ $0x04, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm16K
 
 emit_copy2_0_match_nolit_encodeBetterBlockAsm16K_emit2:
 	MOVL $0x00000002, SI
 	LEAL (SI)(R11*4), SI
-	MOVB SI, (CX)
-	ADDQ $0x03, CX
+	MOVB SI, (AX)
+	ADDQ $0x03, AX
 
 match_nolit_emitcopy_end_encodeBetterBlockAsm16K:
-	CMPQ AX, 8(SP)
+	CMPQ CX, 8(SP)
 	JAE  emit_remainder_encodeBetterBlockAsm16K
-	CMPQ CX, (SP)
+	CMPQ AX, (SP)
 	JB   match_nolit_dst_ok_encodeBetterBlockAsm16K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeBetterBlockAsm16K:
@@ -21060,7 +20903,7 @@ match_nolit_dst_ok_encodeBetterBlockAsm16K:
 	MOVQ  $0x0000cf1bbcdcbf9b, DI
 	MOVQ  $0x9e3779b1, R8
 	LEAQ  1(BX), BX
-	LEAQ  -2(AX), R9
+	LEAQ  -2(CX), R9
 	MOVQ  (DX)(BX*1), R10
 	MOVQ  1(DX)(BX*1), R11
 	MOVQ  (DX)(R9*1), R12
@@ -21106,24 +20949,24 @@ index_loop_encodeBetterBlockAsm16K:
 	JMP   index_loop_encodeBetterBlockAsm16K
 
 emit_remainder_encodeBetterBlockAsm16K:
-	MOVQ src_len+32(FP), AX
-	SUBQ 16(SP), AX
-	LEAQ 3(CX)(AX*1), AX
-	CMPQ AX, (SP)
+	MOVQ src_len+32(FP), CX
+	SUBQ 16(SP), CX
+	LEAQ 3(AX)(CX*1), CX
+	CMPQ CX, (SP)
 	JB   emit_remainder_ok_encodeBetterBlockAsm16K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 emit_remainder_ok_encodeBetterBlockAsm16K:
-	MOVQ src_len+32(FP), AX
+	MOVQ src_len+32(FP), CX
 
 	// emitLiteralsDstP
 	MOVQ 16(SP), BX
-	CMPL BX, AX
+	CMPL BX, CX
 	JEQ  emit_literal_done_emit_remainder_encodeBetterBlockAsm16K
-	MOVL AX, SI
-	MOVQ AX, 16(SP)
-	LEAQ (DX)(BX*1), AX
+	MOVL CX, SI
+	MOVQ CX, 16(SP)
+	LEAQ (DX)(BX*1), CX
 	SUBL BX, SI
 
 	// emitLiteral
@@ -21133,26 +20976,26 @@ emit_remainder_ok_encodeBetterBlockAsm16K:
 	SUBL $0x1d, DX
 	CMPL DX, $0x00000100
 	JB   two_bytes_emit_remainder_encodeBetterBlockAsm16K
-	MOVB $0xf0, (CX)
-	MOVW DX, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf0, (AX)
+	MOVW DX, 1(AX)
+	ADDQ $0x03, AX
 	ADDL $0x1d, DX
 	JMP  memmove_long_emit_remainder_encodeBetterBlockAsm16K
 
 two_bytes_emit_remainder_encodeBetterBlockAsm16K:
-	MOVB $0xe8, (CX)
-	MOVB DL, 1(CX)
+	MOVB $0xe8, (AX)
+	MOVB DL, 1(AX)
 	ADDL $0x1d, DX
-	ADDQ $0x02, CX
+	ADDQ $0x02, AX
 	CMPL DX, $0x40
 	JB   memmove_midemit_remainder_encodeBetterBlockAsm16K
 	JMP  memmove_long_emit_remainder_encodeBetterBlockAsm16K
 
 one_byte_emit_remainder_encodeBetterBlockAsm16K:
 	SHLB $0x03, DL
-	MOVB DL, (CX)
-	ADDQ $0x01, CX
-	LEAQ (CX)(SI*1), DX
+	MOVB DL, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(SI*1), DX
 	MOVL SI, BX
 
 	// genMemMoveShort
@@ -21169,57 +21012,57 @@ one_byte_emit_remainder_encodeBetterBlockAsm16K:
 	JMP  emit_lit_memmove_emit_remainder_encodeBetterBlockAsm16K_memmove_move_33through64
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm16K_memmove_move_1or2:
-	MOVB (AX), SI
-	MOVB -1(AX)(BX*1), AL
-	MOVB SI, (CX)
-	MOVB AL, -1(CX)(BX*1)
+	MOVB (CX), SI
+	MOVB -1(CX)(BX*1), CL
+	MOVB SI, (AX)
+	MOVB CL, -1(AX)(BX*1)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm16K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm16K_memmove_move_3:
-	MOVW (AX), SI
-	MOVB 2(AX), AL
-	MOVW SI, (CX)
-	MOVB AL, 2(CX)
+	MOVW (CX), SI
+	MOVB 2(CX), CL
+	MOVW SI, (AX)
+	MOVB CL, 2(AX)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm16K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm16K_memmove_move_4through8:
-	MOVL (AX), SI
-	MOVL -4(AX)(BX*1), AX
-	MOVL SI, (CX)
-	MOVL AX, -4(CX)(BX*1)
+	MOVL (CX), SI
+	MOVL -4(CX)(BX*1), CX
+	MOVL SI, (AX)
+	MOVL CX, -4(AX)(BX*1)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm16K
 	PCALIGN $0x10
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm16K_memmove_move_8through16:
-	MOVQ (AX), SI
-	MOVQ -8(AX)(BX*1), AX
-	MOVQ SI, (CX)
-	MOVQ AX, -8(CX)(BX*1)
+	MOVQ (CX), SI
+	MOVQ -8(CX)(BX*1), CX
+	MOVQ SI, (AX)
+	MOVQ CX, -8(AX)(BX*1)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm16K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm16K_memmove_move_17through32:
-	MOVOU (AX), X0
-	MOVOU -16(AX)(BX*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(BX*1)
+	MOVOU (CX), X0
+	MOVOU -16(CX)(BX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(BX*1)
 	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockAsm16K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm16K_memmove_move_33through64:
-	MOVOU (AX), X0
-	MOVOU 16(AX), X1
-	MOVOU -32(AX)(BX*1), X2
-	MOVOU -16(AX)(BX*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(BX*1)
-	MOVOU X3, -16(CX)(BX*1)
+	MOVOU (CX), X0
+	MOVOU 16(CX), X1
+	MOVOU -32(CX)(BX*1), X2
+	MOVOU -16(CX)(BX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
 
 memmove_end_copy_emit_remainder_encodeBetterBlockAsm16K:
-	MOVQ DX, CX
+	MOVQ DX, AX
 	JMP  emit_literal_done_emit_remainder_encodeBetterBlockAsm16K
 
 memmove_midemit_remainder_encodeBetterBlockAsm16K:
-	LEAQ (CX)(SI*1), DX
+	LEAQ (AX)(SI*1), DX
 	MOVL SI, BX
 
 	// genMemMoveShort
@@ -21229,45 +21072,45 @@ memmove_midemit_remainder_encodeBetterBlockAsm16K:
 	JMP  emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm16K_memmove_move_33through64
 
 emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm16K_memmove_move_17through32:
-	MOVOU (AX), X0
-	MOVOU -16(AX)(BX*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(BX*1)
+	MOVOU (CX), X0
+	MOVOU -16(CX)(BX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(BX*1)
 	JMP   memmove_mid_end_copy_emit_remainder_encodeBetterBlockAsm16K
 
 emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm16K_memmove_move_33through64:
-	MOVOU (AX), X0
-	MOVOU 16(AX), X1
-	MOVOU -32(AX)(BX*1), X2
-	MOVOU -16(AX)(BX*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(BX*1)
-	MOVOU X3, -16(CX)(BX*1)
+	MOVOU (CX), X0
+	MOVOU 16(CX), X1
+	MOVOU -32(CX)(BX*1), X2
+	MOVOU -16(CX)(BX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
 
 memmove_mid_end_copy_emit_remainder_encodeBetterBlockAsm16K:
-	MOVQ DX, CX
+	MOVQ DX, AX
 	JMP  emit_literal_done_emit_remainder_encodeBetterBlockAsm16K
 
 memmove_long_emit_remainder_encodeBetterBlockAsm16K:
-	LEAQ (CX)(SI*1), DX
+	LEAQ (AX)(SI*1), DX
 	MOVL SI, BX
 
 	// genMemMoveLong
-	MOVOU   (AX), X0
-	MOVOU   16(AX), X1
-	MOVOU   -32(AX)(BX*1), X2
-	MOVOU   -16(AX)(BX*1), X3
+	MOVOU   (CX), X0
+	MOVOU   16(CX), X1
+	MOVOU   -32(CX)(BX*1), X2
+	MOVOU   -16(CX)(BX*1), X3
 	MOVQ    BX, DI
 	SHRQ    $0x05, DI
-	MOVQ    CX, SI
+	MOVQ    AX, SI
 	ANDL    $0x0000001f, SI
 	MOVQ    $0x00000040, R8
 	SUBQ    SI, R8
 	DECQ    DI
 	JA      emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm16Klarge_forward_sse_loop_32
-	LEAQ    -32(AX)(R8*1), SI
-	LEAQ    -32(CX)(R8*1), R9
+	LEAQ    -32(CX)(R8*1), SI
+	LEAQ    -32(AX)(R8*1), R9
 	PCALIGN $0x10
 
 emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm16Klarge_big_loop_back:
@@ -21282,68 +21125,59 @@ emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm16Klarge_big_loop_back:
 	JNA   emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm16Klarge_big_loop_back
 
 emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm16Klarge_forward_sse_loop_32:
-	MOVOU -32(AX)(R8*1), X4
-	MOVOU -16(AX)(R8*1), X5
-	MOVOA X4, -32(CX)(R8*1)
-	MOVOA X5, -16(CX)(R8*1)
+	MOVOU -32(CX)(R8*1), X4
+	MOVOU -16(CX)(R8*1), X5
+	MOVOA X4, -32(AX)(R8*1)
+	MOVOA X5, -16(AX)(R8*1)
 	ADDQ  $0x20, R8
 	CMPQ  BX, R8
 	JAE   emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm16Klarge_forward_sse_loop_32
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(BX*1)
-	MOVOU X3, -16(CX)(BX*1)
-	MOVQ  DX, CX
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
+	MOVQ  DX, AX
 
 emit_literal_done_emit_remainder_encodeBetterBlockAsm16K:
-	MOVQ dst_base+0(FP), AX
-	SUBQ AX, CX
-	MOVQ CX, ret+56(FP)
+	MOVQ dst_base+0(FP), CX
+	SUBQ CX, AX
+	MOVQ AX, ret+72(FP)
 	RET
 
-// func encodeBetterBlockAsm4K(dst []byte, src []byte, tmp *[10240]byte) int
+// func encodeBetterBlockAsm4K(dst []byte, src []byte, tmp *[10240]byte, s0 int, r0 int) int
 // Requires: BMI, CMOV, SSE2
-TEXT ·encodeBetterBlockAsm4K(SB), $40-64
-	MOVQ tmp+48(FP), AX
-	MOVQ dst_base+0(FP), CX
-	MOVQ $0x00000050, DX
-	PXOR X0, X0
-
-zero_loop_encodeBetterBlockAsm4K:
-	MOVOU   X0, (AX)
-	MOVOU   X0, 16(AX)
-	MOVOU   X0, 32(AX)
-	MOVOU   X0, 48(AX)
-	MOVOU   X0, 64(AX)
-	MOVOU   X0, 80(AX)
-	MOVOU   X0, 96(AX)
-	MOVOU   X0, 112(AX)
-	ADDQ    $0x80, AX
-	DECQ    DX
-	JNZ     zero_loop_encodeBetterBlockAsm4K
-	MOVQ    $0x00000000, 16(SP)
-	MOVQ    src_len+32(FP), AX
-	LEAQ    -11(AX), DX
-	LEAQ    -8(AX), BX
+TEXT ·encodeBetterBlockAsm4K(SB), $40-80
+	MOVQ    tmp+48(FP), AX
+	MOVQ    dst_base+0(FP), AX
+	MOVQ    s0+56(FP), CX
+	MOVQ    CX, 16(SP)
+	MOVQ    src_len+32(FP), DX
+	LEAQ    -8(DX), BX
 	MOVQ    BX, 8(SP)
-	SHRQ    $0x05, AX
-	SUBL    AX, DX
-	LEAQ    (CX)(DX*1), DX
-	MOVQ    DX, (SP)
-	MOVL    $0x00000001, AX
-	MOVQ    AX, 24(SP)
+	SUBQ    CX, DX
+	LEAQ    -11(DX), CX
+	SHRQ    $0x05, DX
+	SUBL    DX, CX
+	LEAQ    (AX)(CX*1), CX
+	MOVQ    CX, (SP)
+	MOVQ    r0+64(FP), CX
+	MOVQ    CX, 24(SP)
+	MOVQ    s0+56(FP), CX
+	MOVL    $0x00000001, DX
+	TESTL   CX, CX
+	CMOVLEQ DX, CX
 	MOVQ    src_base+24(FP), DX
 	PCALIGN $0x10
 
 search_loop_encodeBetterBlockAsm4K:
 	MOVQ    tmp+48(FP), BX
-	MOVL    AX, SI
+	MOVL    CX, SI
 	SUBQ    16(SP), SI
 	SHRL    $0x05, SI
-	LEAL    1(AX)(SI*1), SI
+	LEAL    1(CX)(SI*1), SI
 	CMPQ    SI, 8(SP)
 	JAE     emit_remainder_encodeBetterBlockAsm4K
-	MOVQ    (DX)(AX*1), DI
+	MOVQ    (DX)(CX*1), DI
 	MOVQ    SI, 32(SP)
 	MOVQ    $0x0000cf1bbcdcbf9b, R9
 	MOVQ    $0x9e3779b1, SI
@@ -21357,21 +21191,21 @@ search_loop_encodeBetterBlockAsm4K:
 	SHRQ    $0x36, R11
 	MOVWLZX (BX)(R10*2), SI
 	MOVWLZX 8192(BX)(R11*2), R8
-	MOVW    AX, (BX)(R10*2)
-	MOVW    AX, 8192(BX)(R11*2)
+	MOVW    CX, (BX)(R10*2)
+	MOVW    CX, 8192(BX)(R11*2)
 	MOVQ    (DX)(SI*1), R10
 	CMPQ    R10, DI
 	JEQ     candidate_match_encodeBetterBlockAsm4K
 	MOVQ    (DX)(R8*1), R11
 	CMPQ    R11, DI
-	MOVL    AX, R12
+	MOVL    CX, R12
 	SUBQ    24(SP), R12
 	MOVQ    (DX)(R12*1), R12
 	MOVQ    $0x000000ffffffff00, R13
 	XORQ    DI, R12
 	TESTQ   R13, R12
 	JNE     no_repeat_found_encodeBetterBlockAsm4K
-	LEAL    1(AX), BX
+	LEAL    1(CX), BX
 	MOVQ    16(SP), SI
 	MOVL    BX, DI
 	SUBQ    24(SP), DI
@@ -21391,10 +21225,10 @@ repeat_extend_back_loop_encodeBetterBlockAsm4K:
 repeat_extend_back_end_encodeBetterBlockAsm4K:
 	MOVL BX, SI
 	SUBQ 16(SP), SI
-	LEAQ 3(CX)(SI*1), SI
+	LEAQ 3(AX)(SI*1), SI
 	CMPQ SI, (SP)
 	JB   repeat_dst_size_check_encodeBetterBlockAsm4K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 repeat_dst_size_check_encodeBetterBlockAsm4K:
@@ -21414,26 +21248,26 @@ repeat_dst_size_check_encodeBetterBlockAsm4K:
 	SUBL $0x1d, SI
 	CMPL SI, $0x00000100
 	JB   two_bytes_repeat_emit_encodeBetterBlockAsm4K
-	MOVB $0xf0, (CX)
-	MOVW SI, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf0, (AX)
+	MOVW SI, 1(AX)
+	ADDQ $0x03, AX
 	ADDL $0x1d, SI
 	JMP  memmove_long_repeat_emit_encodeBetterBlockAsm4K
 
 two_bytes_repeat_emit_encodeBetterBlockAsm4K:
-	MOVB $0xe8, (CX)
-	MOVB SI, 1(CX)
+	MOVB $0xe8, (AX)
+	MOVB SI, 1(AX)
 	ADDL $0x1d, SI
-	ADDQ $0x02, CX
+	ADDQ $0x02, AX
 	CMPL SI, $0x40
 	JB   memmove_midrepeat_emit_encodeBetterBlockAsm4K
 	JMP  memmove_long_repeat_emit_encodeBetterBlockAsm4K
 
 one_byte_repeat_emit_encodeBetterBlockAsm4K:
 	SHLB $0x03, SI
-	MOVB SI, (CX)
-	ADDQ $0x01, CX
-	LEAQ (CX)(DI*1), SI
+	MOVB SI, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(DI*1), SI
 
 	// genMemMoveShort
 	// margin: 8, min move: 1
@@ -21447,22 +21281,22 @@ one_byte_repeat_emit_encodeBetterBlockAsm4K:
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm4K_memmove_move_8:
 	MOVQ (R8), R9
-	MOVQ R9, (CX)
+	MOVQ R9, (AX)
 	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockAsm4K
 	PCALIGN $0x10
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm4K_memmove_move_8through16:
 	MOVQ (R8), R9
 	MOVQ -8(R8)(DI*1), R8
-	MOVQ R9, (CX)
-	MOVQ R8, -8(CX)(DI*1)
+	MOVQ R9, (AX)
+	MOVQ R8, -8(AX)(DI*1)
 	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockAsm4K
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm4K_memmove_move_17through32:
 	MOVOU (R8), X0
 	MOVOU -16(R8)(DI*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(DI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(DI*1)
 	JMP   memmove_end_copy_repeat_emit_encodeBetterBlockAsm4K
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm4K_memmove_move_33through64:
@@ -21470,17 +21304,17 @@ emit_lit_memmove_repeat_emit_encodeBetterBlockAsm4K_memmove_move_33through64:
 	MOVOU 16(R8), X1
 	MOVOU -32(R8)(DI*1), X2
 	MOVOU -16(R8)(DI*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(DI*1)
-	MOVOU X3, -16(CX)(DI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
 
 memmove_end_copy_repeat_emit_encodeBetterBlockAsm4K:
-	MOVQ SI, CX
+	MOVQ SI, AX
 	JMP  emit_literal_done_repeat_emit_encodeBetterBlockAsm4K
 
 memmove_midrepeat_emit_encodeBetterBlockAsm4K:
-	LEAQ (CX)(DI*1), SI
+	LEAQ (AX)(DI*1), SI
 
 	// genMemMoveShort
 	// margin: 8, min move: 30
@@ -21491,8 +21325,8 @@ memmove_midrepeat_emit_encodeBetterBlockAsm4K:
 emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm4K_memmove_move_17through32:
 	MOVOU (R8), X0
 	MOVOU -16(R8)(DI*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(DI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(DI*1)
 	JMP   memmove_mid_end_copy_repeat_emit_encodeBetterBlockAsm4K
 
 emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm4K_memmove_move_33through64:
@@ -21500,17 +21334,17 @@ emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm4K_memmove_move_33through64
 	MOVOU 16(R8), X1
 	MOVOU -32(R8)(DI*1), X2
 	MOVOU -16(R8)(DI*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(DI*1)
-	MOVOU X3, -16(CX)(DI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
 
 memmove_mid_end_copy_repeat_emit_encodeBetterBlockAsm4K:
-	MOVQ SI, CX
+	MOVQ SI, AX
 	JMP  emit_literal_done_repeat_emit_encodeBetterBlockAsm4K
 
 memmove_long_repeat_emit_encodeBetterBlockAsm4K:
-	LEAQ (CX)(DI*1), SI
+	LEAQ (AX)(DI*1), SI
 
 	// genMemMoveLong
 	MOVOU   (R8), X0
@@ -21519,14 +21353,14 @@ memmove_long_repeat_emit_encodeBetterBlockAsm4K:
 	MOVOU   -16(R8)(DI*1), X3
 	MOVQ    DI, R10
 	SHRQ    $0x05, R10
-	MOVQ    CX, R9
+	MOVQ    AX, R9
 	ANDL    $0x0000001f, R9
 	MOVQ    $0x00000040, R11
 	SUBQ    R9, R11
 	DECQ    R10
 	JA      emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm4Klarge_forward_sse_loop_32
 	LEAQ    -32(R8)(R11*1), R9
-	LEAQ    -32(CX)(R11*1), R12
+	LEAQ    -32(AX)(R11*1), R12
 	PCALIGN $0x10
 
 emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm4Klarge_big_loop_back:
@@ -21543,24 +21377,24 @@ emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm4Klarge_big_loop_back:
 emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm4Klarge_forward_sse_loop_32:
 	MOVOU -32(R8)(R11*1), X4
 	MOVOU -16(R8)(R11*1), X5
-	MOVOA X4, -32(CX)(R11*1)
-	MOVOA X5, -16(CX)(R11*1)
+	MOVOA X4, -32(AX)(R11*1)
+	MOVOA X5, -16(AX)(R11*1)
 	ADDQ  $0x20, R11
 	CMPQ  DI, R11
 	JAE   emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm4Klarge_forward_sse_loop_32
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(DI*1)
-	MOVOU X3, -16(CX)(DI*1)
-	MOVQ  SI, CX
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
+	MOVQ  SI, AX
 
 emit_literal_done_repeat_emit_encodeBetterBlockAsm4K:
-	ADDL $0x05, AX
-	MOVL AX, SI
+	ADDL $0x05, CX
+	MOVL CX, SI
 	SUBQ 24(SP), SI
 	MOVQ src_len+32(FP), DI
-	SUBL AX, DI
-	LEAQ (DX)(AX*1), R8
+	SUBL CX, DI
+	LEAQ (DX)(CX*1), R8
 	LEAQ (DX)(SI*1), SI
 
 	// matchLen
@@ -21635,8 +21469,8 @@ matchlen_match1_repeat_extend_encodeBetterBlockAsm4K:
 	PCALIGN $0x10
 
 repeat_extend_forward_end_encodeBetterBlockAsm4K:
-	ADDL R10, AX
-	MOVL AX, SI
+	ADDL R10, CX
+	MOVL CX, SI
 	SUBL BX, SI
 	MOVQ 24(SP), DI
 
@@ -21648,38 +21482,38 @@ repeat_extend_forward_end_encodeBetterBlockAsm4K:
 	JB   repeat_two_match_repeat_encodeBetterBlockAsm4K
 	CMPL SI, $0x0001001e
 	JB   repeat_three_match_repeat_encodeBetterBlockAsm4K
-	MOVB $0xfc, (CX)
-	MOVL DI, 1(CX)
-	ADDQ $0x04, CX
+	MOVB $0xfc, (AX)
+	MOVL DI, 1(AX)
+	ADDQ $0x04, AX
 	JMP  repeat_end_emit_encodeBetterBlockAsm4K
 
 repeat_three_match_repeat_encodeBetterBlockAsm4K:
-	MOVB $0xf4, (CX)
-	MOVW DI, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf4, (AX)
+	MOVW DI, 1(AX)
+	ADDQ $0x03, AX
 	JMP  repeat_end_emit_encodeBetterBlockAsm4K
 
 repeat_two_match_repeat_encodeBetterBlockAsm4K:
-	MOVB $0xec, (CX)
-	MOVB DI, 1(CX)
-	ADDQ $0x02, CX
+	MOVB $0xec, (AX)
+	MOVB DI, 1(AX)
+	ADDQ $0x02, AX
 	JMP  repeat_end_emit_encodeBetterBlockAsm4K
 
 repeat_one_match_repeat_encodeBetterBlockAsm4K:
 	XORL DI, DI
 	LEAL -4(DI)(SI*8), DI
-	MOVB DI, (CX)
-	ADDQ $0x01, CX
+	MOVB DI, (AX)
+	ADDQ $0x01, AX
 
 repeat_end_emit_encodeBetterBlockAsm4K:
-	MOVQ AX, 16(SP)
-	CMPQ AX, 8(SP)
+	MOVQ CX, 16(SP)
+	CMPQ CX, 8(SP)
 	JAE  emit_remainder_encodeBetterBlockAsm4K
 	MOVQ tmp+48(FP), SI
 	MOVQ $0x0000cf1bbcdcbf9b, DI
 	MOVQ $0x9e3779b1, R8
 	LEAQ 1(BX), BX
-	LEAQ -2(AX), R9
+	LEAQ -2(CX), R9
 
 repeat_index_loop_encodeBetterBlockAsm4K:
 	CMPQ  BX, R9
@@ -21716,7 +21550,7 @@ no_repeat_found_encodeBetterBlockAsm4K:
 	JEQ  candidate_match_encodeBetterBlockAsm4K
 	CMPL R11, DI
 	JEQ  candidateS_match_encodeBetterBlockAsm4K
-	MOVQ 32(SP), AX
+	MOVQ 32(SP), CX
 	JMP  search_loop_encodeBetterBlockAsm4K
 
 candidateS_match_encodeBetterBlockAsm4K:
@@ -21726,11 +21560,11 @@ candidateS_match_encodeBetterBlockAsm4K:
 	IMULQ   R9, R10
 	SHRQ    $0x34, R10
 	MOVWLZX (BX)(R10*2), SI
-	INCL    AX
-	MOVW    AX, (BX)(R10*2)
+	INCL    CX
+	MOVW    CX, (BX)(R10*2)
 	CMPL    (DX)(SI*1), DI
 	JEQ     candidate_match_encodeBetterBlockAsm4K
-	DECL    AX
+	DECL    CX
 	MOVL    R8, SI
 	PCALIGN $0x10
 
@@ -21740,33 +21574,33 @@ candidate_match_encodeBetterBlockAsm4K:
 	JZ    match_extend_back_end_encodeBetterBlockAsm4K
 
 match_extend_back_loop_encodeBetterBlockAsm4K:
-	CMPL AX, BX
+	CMPL CX, BX
 	JBE  match_extend_back_end_encodeBetterBlockAsm4K
 	MOVB -1(DX)(SI*1), DI
-	MOVB -1(DX)(AX*1), R8
+	MOVB -1(DX)(CX*1), R8
 	CMPB DI, R8
 	JNE  match_extend_back_end_encodeBetterBlockAsm4K
-	LEAL -1(AX), AX
+	LEAL -1(CX), CX
 	DECL SI
 	JZ   match_extend_back_end_encodeBetterBlockAsm4K
 	JMP  match_extend_back_loop_encodeBetterBlockAsm4K
 
 match_extend_back_end_encodeBetterBlockAsm4K:
-	MOVL AX, BX
+	MOVL CX, BX
 	SUBQ 16(SP), BX
-	LEAQ 3(CX)(BX*1), BX
+	LEAQ 3(AX)(BX*1), BX
 	CMPQ BX, (SP)
 	JB   match_dst_size_check_encodeBetterBlockAsm4K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 match_dst_size_check_encodeBetterBlockAsm4K:
-	MOVL AX, BX
-	ADDL $0x04, AX
+	MOVL CX, BX
+	ADDL $0x04, CX
 	ADDL $0x04, SI
 	MOVQ src_len+32(FP), DI
-	SUBL AX, DI
-	LEAQ (DX)(AX*1), R8
+	SUBL CX, DI
+	LEAQ (DX)(CX*1), R8
 	LEAQ (DX)(SI*1), R9
 
 	// matchLen
@@ -21841,7 +21675,7 @@ matchlen_match1_match_nolit_encodeBetterBlockAsm4K:
 	PCALIGN $0x10
 
 match_nolit_end_encodeBetterBlockAsm4K:
-	MOVL AX, DI
+	MOVL CX, DI
 	SUBL SI, DI
 	MOVQ DI, 24(SP)
 
@@ -21855,16 +21689,16 @@ match_nolit_end_encodeBetterBlockAsm4K:
 	CMPL SI, $0x04
 	JA   match_emit_lits_encodeBetterBlockAsm4K
 	MOVL (DX)(R8*1), R8
-	ADDL R11, AX
+	ADDL R11, CX
 	ADDL $0x04, R11
-	MOVQ AX, 16(SP)
+	MOVQ CX, 16(SP)
 
 	// emitCopy2WithLits
 	XORQ    R9, R9
 	SUBL    $0x40, DI
 	LEAL    -11(R11), R10
 	LEAL    -4(R11), R11
-	MOVW    DI, 1(CX)
+	MOVW    DI, 1(AX)
 	CMPL    R11, $0x07
 	CMOVLGE R10, R9
 	MOVQ    $0x00000007, DI
@@ -21872,10 +21706,10 @@ match_nolit_end_encodeBetterBlockAsm4K:
 	LEAL    -1(SI)(DI*4), DI
 	MOVL    $0x00000003, R10
 	LEAL    (R10)(DI*8), DI
-	MOVB    DI, (CX)
-	ADDQ    $0x03, CX
-	MOVL    R8, (CX)
-	ADDQ    SI, CX
+	MOVB    DI, (AX)
+	ADDQ    $0x03, AX
+	MOVL    R8, (AX)
+	ADDQ    SI, AX
 	TESTL   R9, R9
 	JZ      match_nolit_emitcopy_end_encodeBetterBlockAsm4K
 
@@ -21887,28 +21721,28 @@ match_nolit_end_encodeBetterBlockAsm4K:
 	JB   repeat_two_match_emit_repeat_copy2_encodeBetterBlockAsm4K
 	CMPL R9, $0x0001001e
 	JB   repeat_three_match_emit_repeat_copy2_encodeBetterBlockAsm4K
-	MOVB $0xfc, (CX)
-	MOVL SI, 1(CX)
-	ADDQ $0x04, CX
+	MOVB $0xfc, (AX)
+	MOVL SI, 1(AX)
+	ADDQ $0x04, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm4K
 
 repeat_three_match_emit_repeat_copy2_encodeBetterBlockAsm4K:
-	MOVB $0xf4, (CX)
-	MOVW SI, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf4, (AX)
+	MOVW SI, 1(AX)
+	ADDQ $0x03, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm4K
 
 repeat_two_match_emit_repeat_copy2_encodeBetterBlockAsm4K:
-	MOVB $0xec, (CX)
-	MOVB SI, 1(CX)
-	ADDQ $0x02, CX
+	MOVB $0xec, (AX)
+	MOVB SI, 1(AX)
+	ADDQ $0x02, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm4K
 
 repeat_one_match_emit_repeat_copy2_encodeBetterBlockAsm4K:
 	XORL SI, SI
 	LEAL -4(SI)(R9*8), SI
-	MOVB SI, (CX)
-	ADDQ $0x01, CX
+	MOVB SI, (AX)
+	ADDQ $0x01, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm4K
 
 match_emit_lits_encodeBetterBlockAsm4K:
@@ -21921,26 +21755,26 @@ match_emit_lits_encodeBetterBlockAsm4K:
 	SUBL $0x1d, R9
 	CMPL R9, $0x00000100
 	JB   two_bytes_match_emit_encodeBetterBlockAsm4K
-	MOVB $0xf0, (CX)
-	MOVW R9, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf0, (AX)
+	MOVW R9, 1(AX)
+	ADDQ $0x03, AX
 	ADDL $0x1d, R9
 	JMP  memmove_long_match_emit_encodeBetterBlockAsm4K
 
 two_bytes_match_emit_encodeBetterBlockAsm4K:
-	MOVB $0xe8, (CX)
-	MOVB R9, 1(CX)
+	MOVB $0xe8, (AX)
+	MOVB R9, 1(AX)
 	ADDL $0x1d, R9
-	ADDQ $0x02, CX
+	ADDQ $0x02, AX
 	CMPL R9, $0x40
 	JB   memmove_midmatch_emit_encodeBetterBlockAsm4K
 	JMP  memmove_long_match_emit_encodeBetterBlockAsm4K
 
 one_byte_match_emit_encodeBetterBlockAsm4K:
 	SHLB $0x03, R9
-	MOVB R9, (CX)
-	ADDQ $0x01, CX
-	LEAQ (CX)(SI*1), R9
+	MOVB R9, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(SI*1), R9
 
 	// genMemMoveShort
 	// margin: 8, min move: 1
@@ -21954,22 +21788,22 @@ one_byte_match_emit_encodeBetterBlockAsm4K:
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm4K_memmove_move_8:
 	MOVQ (R8), R10
-	MOVQ R10, (CX)
+	MOVQ R10, (AX)
 	JMP  memmove_end_copy_match_emit_encodeBetterBlockAsm4K
 	PCALIGN $0x10
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm4K_memmove_move_8through16:
 	MOVQ (R8), R10
 	MOVQ -8(R8)(SI*1), R8
-	MOVQ R10, (CX)
-	MOVQ R8, -8(CX)(SI*1)
+	MOVQ R10, (AX)
+	MOVQ R8, -8(AX)(SI*1)
 	JMP  memmove_end_copy_match_emit_encodeBetterBlockAsm4K
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm4K_memmove_move_17through32:
 	MOVOU (R8), X0
 	MOVOU -16(R8)(SI*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(SI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(SI*1)
 	JMP   memmove_end_copy_match_emit_encodeBetterBlockAsm4K
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm4K_memmove_move_33through64:
@@ -21977,17 +21811,17 @@ emit_lit_memmove_match_emit_encodeBetterBlockAsm4K_memmove_move_33through64:
 	MOVOU 16(R8), X1
 	MOVOU -32(R8)(SI*1), X2
 	MOVOU -16(R8)(SI*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(SI*1)
-	MOVOU X3, -16(CX)(SI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(SI*1)
+	MOVOU X3, -16(AX)(SI*1)
 
 memmove_end_copy_match_emit_encodeBetterBlockAsm4K:
-	MOVQ R9, CX
+	MOVQ R9, AX
 	JMP  match_emit_nolits_encodeBetterBlockAsm4K
 
 memmove_midmatch_emit_encodeBetterBlockAsm4K:
-	LEAQ (CX)(SI*1), R9
+	LEAQ (AX)(SI*1), R9
 
 	// genMemMoveShort
 	// margin: 8, min move: 30
@@ -21998,8 +21832,8 @@ memmove_midmatch_emit_encodeBetterBlockAsm4K:
 emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm4K_memmove_move_17through32:
 	MOVOU (R8), X0
 	MOVOU -16(R8)(SI*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(SI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(SI*1)
 	JMP   memmove_mid_end_copy_match_emit_encodeBetterBlockAsm4K
 
 emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm4K_memmove_move_33through64:
@@ -22007,17 +21841,17 @@ emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm4K_memmove_move_33through64:
 	MOVOU 16(R8), X1
 	MOVOU -32(R8)(SI*1), X2
 	MOVOU -16(R8)(SI*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(SI*1)
-	MOVOU X3, -16(CX)(SI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(SI*1)
+	MOVOU X3, -16(AX)(SI*1)
 
 memmove_mid_end_copy_match_emit_encodeBetterBlockAsm4K:
-	MOVQ R9, CX
+	MOVQ R9, AX
 	JMP  match_emit_nolits_encodeBetterBlockAsm4K
 
 memmove_long_match_emit_encodeBetterBlockAsm4K:
-	LEAQ (CX)(SI*1), R9
+	LEAQ (AX)(SI*1), R9
 
 	// genMemMoveLong
 	MOVOU   (R8), X0
@@ -22026,14 +21860,14 @@ memmove_long_match_emit_encodeBetterBlockAsm4K:
 	MOVOU   -16(R8)(SI*1), X3
 	MOVQ    SI, R12
 	SHRQ    $0x05, R12
-	MOVQ    CX, R10
+	MOVQ    AX, R10
 	ANDL    $0x0000001f, R10
 	MOVQ    $0x00000040, R13
 	SUBQ    R10, R13
 	DECQ    R12
 	JA      emit_lit_memmove_long_match_emit_encodeBetterBlockAsm4Klarge_forward_sse_loop_32
 	LEAQ    -32(R8)(R13*1), R10
-	LEAQ    -32(CX)(R13*1), R14
+	LEAQ    -32(AX)(R13*1), R14
 	PCALIGN $0x10
 
 emit_lit_memmove_long_match_emit_encodeBetterBlockAsm4Klarge_big_loop_back:
@@ -22050,21 +21884,21 @@ emit_lit_memmove_long_match_emit_encodeBetterBlockAsm4Klarge_big_loop_back:
 emit_lit_memmove_long_match_emit_encodeBetterBlockAsm4Klarge_forward_sse_loop_32:
 	MOVOU -32(R8)(R13*1), X4
 	MOVOU -16(R8)(R13*1), X5
-	MOVOA X4, -32(CX)(R13*1)
-	MOVOA X5, -16(CX)(R13*1)
+	MOVOA X4, -32(AX)(R13*1)
+	MOVOA X5, -16(AX)(R13*1)
 	ADDQ  $0x20, R13
 	CMPQ  SI, R13
 	JAE   emit_lit_memmove_long_match_emit_encodeBetterBlockAsm4Klarge_forward_sse_loop_32
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(SI*1)
-	MOVOU X3, -16(CX)(SI*1)
-	MOVQ  R9, CX
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(SI*1)
+	MOVOU X3, -16(AX)(SI*1)
+	MOVQ  R9, AX
 
 match_emit_nolits_encodeBetterBlockAsm4K:
-	ADDL R11, AX
+	ADDL R11, CX
 	ADDL $0x04, R11
-	MOVQ AX, 16(SP)
+	MOVQ CX, 16(SP)
 
 	// emitCopy
 	CMPL DI, $0x00000400
@@ -22074,8 +21908,8 @@ match_emit_nolits_encodeBetterBlockAsm4K:
 	LEAL -1(DI), SI
 	SHLL $0x06, SI
 	LEAL -15(SI)(R11*4), SI
-	MOVW SI, (CX)
-	ADDQ $0x02, CX
+	MOVW SI, (AX)
+	ADDQ $0x02, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm4K
 
 emit_one_longer_match_nolit_encodeBetterBlockAsm4K:
@@ -22084,46 +21918,46 @@ emit_one_longer_match_nolit_encodeBetterBlockAsm4K:
 	LEAL -1(DI), SI
 	SHLL $0x06, SI
 	LEAL 61(SI), SI
-	MOVW SI, (CX)
+	MOVW SI, (AX)
 	LEAL -18(R11), SI
-	MOVB SI, 2(CX)
-	ADDQ $0x03, CX
+	MOVB SI, 2(AX)
+	ADDQ $0x03, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm4K
 
 emit_copy1_repeat_match_nolit_encodeBetterBlockAsm4K:
 	LEAL -1(DI), SI
 	SHLL $0x06, SI
 	LEAL 57(SI), SI
-	MOVW SI, (CX)
-	ADDQ $0x02, CX
+	MOVW SI, (AX)
+	ADDQ $0x02, AX
 	SUBL $0x12, R11
 	LEAL -30(R11), SI
 	CMPL R11, $0x0000011e
 	JB   repeat_two_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm4K
 	CMPL R11, $0x0001001e
 	JB   repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm4K
-	MOVB $0xfc, (CX)
-	MOVL SI, 1(CX)
-	ADDQ $0x04, CX
+	MOVB $0xfc, (AX)
+	MOVL SI, 1(AX)
+	ADDQ $0x04, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm4K
 
 repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm4K:
-	MOVB $0xf4, (CX)
-	MOVW SI, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf4, (AX)
+	MOVW SI, 1(AX)
+	ADDQ $0x03, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm4K
 
 repeat_two_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm4K:
-	MOVB $0xec, (CX)
-	MOVB SI, 1(CX)
-	ADDQ $0x02, CX
+	MOVB $0xec, (AX)
+	MOVB SI, 1(AX)
+	ADDQ $0x02, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm4K
 
 two_byte_match_nolit_encodeBetterBlockAsm4K:
 	// emitCopy2
 	LEAL -64(DI), DI
 	LEAL -4(R11), R11
-	MOVW DI, 1(CX)
+	MOVW DI, 1(AX)
 	CMPL R11, $0x3c
 	JBE  emit_copy2_0_match_nolit_encodeBetterBlockAsm4K_emit2
 	LEAL -60(R11), SI
@@ -22131,35 +21965,35 @@ two_byte_match_nolit_encodeBetterBlockAsm4K:
 	JB   emit_copy2_1_match_nolit_encodeBetterBlockAsm4K_emit2
 	CMPL R11, $0x0001003c
 	JB   emit_copy2_2_match_nolit_encodeBetterBlockAsm4K_emit2
-	MOVB $0xfe, (CX)
-	MOVL SI, 3(CX)
-	ADDQ $0x06, CX
+	MOVB $0xfe, (AX)
+	MOVL SI, 3(AX)
+	ADDQ $0x06, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm4K
 
 emit_copy2_2_match_nolit_encodeBetterBlockAsm4K_emit2:
-	MOVB $0xfa, (CX)
-	MOVW SI, 3(CX)
-	ADDQ $0x05, CX
+	MOVB $0xfa, (AX)
+	MOVW SI, 3(AX)
+	ADDQ $0x05, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm4K
 
 emit_copy2_1_match_nolit_encodeBetterBlockAsm4K_emit2:
-	MOVB $0xf6, (CX)
-	MOVB SI, 3(CX)
-	ADDQ $0x04, CX
+	MOVB $0xf6, (AX)
+	MOVB SI, 3(AX)
+	ADDQ $0x04, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm4K
 
 emit_copy2_0_match_nolit_encodeBetterBlockAsm4K_emit2:
 	MOVL $0x00000002, SI
 	LEAL (SI)(R11*4), SI
-	MOVB SI, (CX)
-	ADDQ $0x03, CX
+	MOVB SI, (AX)
+	ADDQ $0x03, AX
 
 match_nolit_emitcopy_end_encodeBetterBlockAsm4K:
-	CMPQ AX, 8(SP)
+	CMPQ CX, 8(SP)
 	JAE  emit_remainder_encodeBetterBlockAsm4K
-	CMPQ CX, (SP)
+	CMPQ AX, (SP)
 	JB   match_nolit_dst_ok_encodeBetterBlockAsm4K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeBetterBlockAsm4K:
@@ -22167,7 +22001,7 @@ match_nolit_dst_ok_encodeBetterBlockAsm4K:
 	MOVQ  $0x0000cf1bbcdcbf9b, DI
 	MOVQ  $0x9e3779b1, R8
 	LEAQ  1(BX), BX
-	LEAQ  -2(AX), R9
+	LEAQ  -2(CX), R9
 	MOVQ  (DX)(BX*1), R10
 	MOVQ  1(DX)(BX*1), R11
 	MOVQ  (DX)(R9*1), R12
@@ -22213,24 +22047,24 @@ index_loop_encodeBetterBlockAsm4K:
 	JMP   index_loop_encodeBetterBlockAsm4K
 
 emit_remainder_encodeBetterBlockAsm4K:
-	MOVQ src_len+32(FP), AX
-	SUBQ 16(SP), AX
-	LEAQ 3(CX)(AX*1), AX
-	CMPQ AX, (SP)
+	MOVQ src_len+32(FP), CX
+	SUBQ 16(SP), CX
+	LEAQ 3(AX)(CX*1), CX
+	CMPQ CX, (SP)
 	JB   emit_remainder_ok_encodeBetterBlockAsm4K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 emit_remainder_ok_encodeBetterBlockAsm4K:
-	MOVQ src_len+32(FP), AX
+	MOVQ src_len+32(FP), CX
 
 	// emitLiteralsDstP
 	MOVQ 16(SP), BX
-	CMPL BX, AX
+	CMPL BX, CX
 	JEQ  emit_literal_done_emit_remainder_encodeBetterBlockAsm4K
-	MOVL AX, SI
-	MOVQ AX, 16(SP)
-	LEAQ (DX)(BX*1), AX
+	MOVL CX, SI
+	MOVQ CX, 16(SP)
+	LEAQ (DX)(BX*1), CX
 	SUBL BX, SI
 
 	// emitLiteral
@@ -22240,26 +22074,26 @@ emit_remainder_ok_encodeBetterBlockAsm4K:
 	SUBL $0x1d, DX
 	CMPL DX, $0x00000100
 	JB   two_bytes_emit_remainder_encodeBetterBlockAsm4K
-	MOVB $0xf0, (CX)
-	MOVW DX, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf0, (AX)
+	MOVW DX, 1(AX)
+	ADDQ $0x03, AX
 	ADDL $0x1d, DX
 	JMP  memmove_long_emit_remainder_encodeBetterBlockAsm4K
 
 two_bytes_emit_remainder_encodeBetterBlockAsm4K:
-	MOVB $0xe8, (CX)
-	MOVB DL, 1(CX)
+	MOVB $0xe8, (AX)
+	MOVB DL, 1(AX)
 	ADDL $0x1d, DX
-	ADDQ $0x02, CX
+	ADDQ $0x02, AX
 	CMPL DX, $0x40
 	JB   memmove_midemit_remainder_encodeBetterBlockAsm4K
 	JMP  memmove_long_emit_remainder_encodeBetterBlockAsm4K
 
 one_byte_emit_remainder_encodeBetterBlockAsm4K:
 	SHLB $0x03, DL
-	MOVB DL, (CX)
-	ADDQ $0x01, CX
-	LEAQ (CX)(SI*1), DX
+	MOVB DL, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(SI*1), DX
 	MOVL SI, BX
 
 	// genMemMoveShort
@@ -22276,57 +22110,57 @@ one_byte_emit_remainder_encodeBetterBlockAsm4K:
 	JMP  emit_lit_memmove_emit_remainder_encodeBetterBlockAsm4K_memmove_move_33through64
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm4K_memmove_move_1or2:
-	MOVB (AX), SI
-	MOVB -1(AX)(BX*1), AL
-	MOVB SI, (CX)
-	MOVB AL, -1(CX)(BX*1)
+	MOVB (CX), SI
+	MOVB -1(CX)(BX*1), CL
+	MOVB SI, (AX)
+	MOVB CL, -1(AX)(BX*1)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm4K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm4K_memmove_move_3:
-	MOVW (AX), SI
-	MOVB 2(AX), AL
-	MOVW SI, (CX)
-	MOVB AL, 2(CX)
+	MOVW (CX), SI
+	MOVB 2(CX), CL
+	MOVW SI, (AX)
+	MOVB CL, 2(AX)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm4K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm4K_memmove_move_4through8:
-	MOVL (AX), SI
-	MOVL -4(AX)(BX*1), AX
-	MOVL SI, (CX)
-	MOVL AX, -4(CX)(BX*1)
+	MOVL (CX), SI
+	MOVL -4(CX)(BX*1), CX
+	MOVL SI, (AX)
+	MOVL CX, -4(AX)(BX*1)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm4K
 	PCALIGN $0x10
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm4K_memmove_move_8through16:
-	MOVQ (AX), SI
-	MOVQ -8(AX)(BX*1), AX
-	MOVQ SI, (CX)
-	MOVQ AX, -8(CX)(BX*1)
+	MOVQ (CX), SI
+	MOVQ -8(CX)(BX*1), CX
+	MOVQ SI, (AX)
+	MOVQ CX, -8(AX)(BX*1)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm4K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm4K_memmove_move_17through32:
-	MOVOU (AX), X0
-	MOVOU -16(AX)(BX*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(BX*1)
+	MOVOU (CX), X0
+	MOVOU -16(CX)(BX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(BX*1)
 	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockAsm4K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm4K_memmove_move_33through64:
-	MOVOU (AX), X0
-	MOVOU 16(AX), X1
-	MOVOU -32(AX)(BX*1), X2
-	MOVOU -16(AX)(BX*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(BX*1)
-	MOVOU X3, -16(CX)(BX*1)
+	MOVOU (CX), X0
+	MOVOU 16(CX), X1
+	MOVOU -32(CX)(BX*1), X2
+	MOVOU -16(CX)(BX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
 
 memmove_end_copy_emit_remainder_encodeBetterBlockAsm4K:
-	MOVQ DX, CX
+	MOVQ DX, AX
 	JMP  emit_literal_done_emit_remainder_encodeBetterBlockAsm4K
 
 memmove_midemit_remainder_encodeBetterBlockAsm4K:
-	LEAQ (CX)(SI*1), DX
+	LEAQ (AX)(SI*1), DX
 	MOVL SI, BX
 
 	// genMemMoveShort
@@ -22336,45 +22170,45 @@ memmove_midemit_remainder_encodeBetterBlockAsm4K:
 	JMP  emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm4K_memmove_move_33through64
 
 emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm4K_memmove_move_17through32:
-	MOVOU (AX), X0
-	MOVOU -16(AX)(BX*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(BX*1)
+	MOVOU (CX), X0
+	MOVOU -16(CX)(BX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(BX*1)
 	JMP   memmove_mid_end_copy_emit_remainder_encodeBetterBlockAsm4K
 
 emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm4K_memmove_move_33through64:
-	MOVOU (AX), X0
-	MOVOU 16(AX), X1
-	MOVOU -32(AX)(BX*1), X2
-	MOVOU -16(AX)(BX*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(BX*1)
-	MOVOU X3, -16(CX)(BX*1)
+	MOVOU (CX), X0
+	MOVOU 16(CX), X1
+	MOVOU -32(CX)(BX*1), X2
+	MOVOU -16(CX)(BX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
 
 memmove_mid_end_copy_emit_remainder_encodeBetterBlockAsm4K:
-	MOVQ DX, CX
+	MOVQ DX, AX
 	JMP  emit_literal_done_emit_remainder_encodeBetterBlockAsm4K
 
 memmove_long_emit_remainder_encodeBetterBlockAsm4K:
-	LEAQ (CX)(SI*1), DX
+	LEAQ (AX)(SI*1), DX
 	MOVL SI, BX
 
 	// genMemMoveLong
-	MOVOU   (AX), X0
-	MOVOU   16(AX), X1
-	MOVOU   -32(AX)(BX*1), X2
-	MOVOU   -16(AX)(BX*1), X3
+	MOVOU   (CX), X0
+	MOVOU   16(CX), X1
+	MOVOU   -32(CX)(BX*1), X2
+	MOVOU   -16(CX)(BX*1), X3
 	MOVQ    BX, DI
 	SHRQ    $0x05, DI
-	MOVQ    CX, SI
+	MOVQ    AX, SI
 	ANDL    $0x0000001f, SI
 	MOVQ    $0x00000040, R8
 	SUBQ    SI, R8
 	DECQ    DI
 	JA      emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm4Klarge_forward_sse_loop_32
-	LEAQ    -32(AX)(R8*1), SI
-	LEAQ    -32(CX)(R8*1), R9
+	LEAQ    -32(CX)(R8*1), SI
+	LEAQ    -32(AX)(R8*1), R9
 	PCALIGN $0x10
 
 emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm4Klarge_big_loop_back:
@@ -22389,68 +22223,59 @@ emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm4Klarge_big_loop_back:
 	JNA   emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm4Klarge_big_loop_back
 
 emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm4Klarge_forward_sse_loop_32:
-	MOVOU -32(AX)(R8*1), X4
-	MOVOU -16(AX)(R8*1), X5
-	MOVOA X4, -32(CX)(R8*1)
-	MOVOA X5, -16(CX)(R8*1)
+	MOVOU -32(CX)(R8*1), X4
+	MOVOU -16(CX)(R8*1), X5
+	MOVOA X4, -32(AX)(R8*1)
+	MOVOA X5, -16(AX)(R8*1)
 	ADDQ  $0x20, R8
 	CMPQ  BX, R8
 	JAE   emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm4Klarge_forward_sse_loop_32
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(BX*1)
-	MOVOU X3, -16(CX)(BX*1)
-	MOVQ  DX, CX
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
+	MOVQ  DX, AX
 
 emit_literal_done_emit_remainder_encodeBetterBlockAsm4K:
-	MOVQ dst_base+0(FP), AX
-	SUBQ AX, CX
-	MOVQ CX, ret+56(FP)
+	MOVQ dst_base+0(FP), CX
+	SUBQ CX, AX
+	MOVQ AX, ret+72(FP)
 	RET
 
-// func encodeBetterBlockAsm1K(dst []byte, src []byte, tmp *[4608]byte) int
+// func encodeBetterBlockAsm1K(dst []byte, src []byte, tmp *[4608]byte, s0 int, r0 int) int
 // Requires: BMI, CMOV, SSE2
-TEXT ·encodeBetterBlockAsm1K(SB), $40-64
-	MOVQ tmp+48(FP), AX
-	MOVQ dst_base+0(FP), CX
-	MOVQ $0x00000024, DX
-	PXOR X0, X0
-
-zero_loop_encodeBetterBlockAsm1K:
-	MOVOU   X0, (AX)
-	MOVOU   X0, 16(AX)
-	MOVOU   X0, 32(AX)
-	MOVOU   X0, 48(AX)
-	MOVOU   X0, 64(AX)
-	MOVOU   X0, 80(AX)
-	MOVOU   X0, 96(AX)
-	MOVOU   X0, 112(AX)
-	ADDQ    $0x80, AX
-	DECQ    DX
-	JNZ     zero_loop_encodeBetterBlockAsm1K
-	MOVQ    $0x00000000, 16(SP)
-	MOVQ    src_len+32(FP), AX
-	LEAQ    -11(AX), DX
-	LEAQ    -8(AX), BX
+TEXT ·encodeBetterBlockAsm1K(SB), $40-80
+	MOVQ    tmp+48(FP), AX
+	MOVQ    dst_base+0(FP), AX
+	MOVQ    s0+56(FP), CX
+	MOVQ    CX, 16(SP)
+	MOVQ    src_len+32(FP), DX
+	LEAQ    -8(DX), BX
 	MOVQ    BX, 8(SP)
-	SHRQ    $0x05, AX
-	SUBL    AX, DX
-	LEAQ    (CX)(DX*1), DX
-	MOVQ    DX, (SP)
-	MOVL    $0x00000001, AX
-	MOVQ    AX, 24(SP)
+	SUBQ    CX, DX
+	LEAQ    -11(DX), CX
+	SHRQ    $0x05, DX
+	SUBL    DX, CX
+	LEAQ    (AX)(CX*1), CX
+	MOVQ    CX, (SP)
+	MOVQ    r0+64(FP), CX
+	MOVQ    CX, 24(SP)
+	MOVQ    s0+56(FP), CX
+	MOVL    $0x00000001, DX
+	TESTL   CX, CX
+	CMOVLEQ DX, CX
 	MOVQ    src_base+24(FP), DX
 	PCALIGN $0x10
 
 search_loop_encodeBetterBlockAsm1K:
 	MOVQ    tmp+48(FP), BX
-	MOVL    AX, SI
+	MOVL    CX, SI
 	SUBQ    16(SP), SI
 	SHRL    $0x04, SI
-	LEAL    1(AX)(SI*1), SI
+	LEAL    1(CX)(SI*1), SI
 	CMPQ    SI, 8(SP)
 	JAE     emit_remainder_encodeBetterBlockAsm1K
-	MOVQ    (DX)(AX*1), DI
+	MOVQ    (DX)(CX*1), DI
 	MOVQ    SI, 32(SP)
 	MOVQ    $0x0000cf1bbcdcbf9b, R9
 	MOVQ    $0x9e3779b1, SI
@@ -22464,21 +22289,21 @@ search_loop_encodeBetterBlockAsm1K:
 	SHRQ    $0x38, R11
 	MOVWLZX (BX)(R10*2), SI
 	MOVWLZX 4096(BX)(R11*2), R8
-	MOVW    AX, (BX)(R10*2)
-	MOVW    AX, 4096(BX)(R11*2)
+	MOVW    CX, (BX)(R10*2)
+	MOVW    CX, 4096(BX)(R11*2)
 	MOVQ    (DX)(SI*1), R10
 	CMPQ    R10, DI
 	JEQ     candidate_match_encodeBetterBlockAsm1K
 	MOVQ    (DX)(R8*1), R11
 	CMPQ    R11, DI
-	MOVL    AX, R12
+	MOVL    CX, R12
 	SUBQ    24(SP), R12
 	MOVQ    (DX)(R12*1), R12
 	MOVQ    $0x000000ffffffff00, R13
 	XORQ    DI, R12
 	TESTQ   R13, R12
 	JNE     no_repeat_found_encodeBetterBlockAsm1K
-	LEAL    1(AX), BX
+	LEAL    1(CX), BX
 	MOVQ    16(SP), SI
 	MOVL    BX, DI
 	SUBQ    24(SP), DI
@@ -22498,10 +22323,10 @@ repeat_extend_back_loop_encodeBetterBlockAsm1K:
 repeat_extend_back_end_encodeBetterBlockAsm1K:
 	MOVL BX, SI
 	SUBQ 16(SP), SI
-	LEAQ 3(CX)(SI*1), SI
+	LEAQ 3(AX)(SI*1), SI
 	CMPQ SI, (SP)
 	JB   repeat_dst_size_check_encodeBetterBlockAsm1K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 repeat_dst_size_check_encodeBetterBlockAsm1K:
@@ -22521,26 +22346,26 @@ repeat_dst_size_check_encodeBetterBlockAsm1K:
 	SUBL $0x1d, SI
 	CMPL SI, $0x00000100
 	JB   two_bytes_repeat_emit_encodeBetterBlockAsm1K
-	MOVB $0xf0, (CX)
-	MOVW SI, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf0, (AX)
+	MOVW SI, 1(AX)
+	ADDQ $0x03, AX
 	ADDL $0x1d, SI
 	JMP  memmove_long_repeat_emit_encodeBetterBlockAsm1K
 
 two_bytes_repeat_emit_encodeBetterBlockAsm1K:
-	MOVB $0xe8, (CX)
-	MOVB SI, 1(CX)
+	MOVB $0xe8, (AX)
+	MOVB SI, 1(AX)
 	ADDL $0x1d, SI
-	ADDQ $0x02, CX
+	ADDQ $0x02, AX
 	CMPL SI, $0x40
 	JB   memmove_midrepeat_emit_encodeBetterBlockAsm1K
 	JMP  memmove_long_repeat_emit_encodeBetterBlockAsm1K
 
 one_byte_repeat_emit_encodeBetterBlockAsm1K:
 	SHLB $0x03, SI
-	MOVB SI, (CX)
-	ADDQ $0x01, CX
-	LEAQ (CX)(DI*1), SI
+	MOVB SI, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(DI*1), SI
 
 	// genMemMoveShort
 	// margin: 8, min move: 1
@@ -22554,22 +22379,22 @@ one_byte_repeat_emit_encodeBetterBlockAsm1K:
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm1K_memmove_move_8:
 	MOVQ (R8), R9
-	MOVQ R9, (CX)
+	MOVQ R9, (AX)
 	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockAsm1K
 	PCALIGN $0x10
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm1K_memmove_move_8through16:
 	MOVQ (R8), R9
 	MOVQ -8(R8)(DI*1), R8
-	MOVQ R9, (CX)
-	MOVQ R8, -8(CX)(DI*1)
+	MOVQ R9, (AX)
+	MOVQ R8, -8(AX)(DI*1)
 	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockAsm1K
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm1K_memmove_move_17through32:
 	MOVOU (R8), X0
 	MOVOU -16(R8)(DI*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(DI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(DI*1)
 	JMP   memmove_end_copy_repeat_emit_encodeBetterBlockAsm1K
 
 emit_lit_memmove_repeat_emit_encodeBetterBlockAsm1K_memmove_move_33through64:
@@ -22577,17 +22402,17 @@ emit_lit_memmove_repeat_emit_encodeBetterBlockAsm1K_memmove_move_33through64:
 	MOVOU 16(R8), X1
 	MOVOU -32(R8)(DI*1), X2
 	MOVOU -16(R8)(DI*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(DI*1)
-	MOVOU X3, -16(CX)(DI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
 
 memmove_end_copy_repeat_emit_encodeBetterBlockAsm1K:
-	MOVQ SI, CX
+	MOVQ SI, AX
 	JMP  emit_literal_done_repeat_emit_encodeBetterBlockAsm1K
 
 memmove_midrepeat_emit_encodeBetterBlockAsm1K:
-	LEAQ (CX)(DI*1), SI
+	LEAQ (AX)(DI*1), SI
 
 	// genMemMoveShort
 	// margin: 8, min move: 30
@@ -22598,8 +22423,8 @@ memmove_midrepeat_emit_encodeBetterBlockAsm1K:
 emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm1K_memmove_move_17through32:
 	MOVOU (R8), X0
 	MOVOU -16(R8)(DI*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(DI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(DI*1)
 	JMP   memmove_mid_end_copy_repeat_emit_encodeBetterBlockAsm1K
 
 emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm1K_memmove_move_33through64:
@@ -22607,17 +22432,17 @@ emit_lit_memmove_mid_repeat_emit_encodeBetterBlockAsm1K_memmove_move_33through64
 	MOVOU 16(R8), X1
 	MOVOU -32(R8)(DI*1), X2
 	MOVOU -16(R8)(DI*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(DI*1)
-	MOVOU X3, -16(CX)(DI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
 
 memmove_mid_end_copy_repeat_emit_encodeBetterBlockAsm1K:
-	MOVQ SI, CX
+	MOVQ SI, AX
 	JMP  emit_literal_done_repeat_emit_encodeBetterBlockAsm1K
 
 memmove_long_repeat_emit_encodeBetterBlockAsm1K:
-	LEAQ (CX)(DI*1), SI
+	LEAQ (AX)(DI*1), SI
 
 	// genMemMoveLong
 	MOVOU   (R8), X0
@@ -22626,14 +22451,14 @@ memmove_long_repeat_emit_encodeBetterBlockAsm1K:
 	MOVOU   -16(R8)(DI*1), X3
 	MOVQ    DI, R10
 	SHRQ    $0x05, R10
-	MOVQ    CX, R9
+	MOVQ    AX, R9
 	ANDL    $0x0000001f, R9
 	MOVQ    $0x00000040, R11
 	SUBQ    R9, R11
 	DECQ    R10
 	JA      emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm1Klarge_forward_sse_loop_32
 	LEAQ    -32(R8)(R11*1), R9
-	LEAQ    -32(CX)(R11*1), R12
+	LEAQ    -32(AX)(R11*1), R12
 	PCALIGN $0x10
 
 emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm1Klarge_big_loop_back:
@@ -22650,24 +22475,24 @@ emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm1Klarge_big_loop_back:
 emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm1Klarge_forward_sse_loop_32:
 	MOVOU -32(R8)(R11*1), X4
 	MOVOU -16(R8)(R11*1), X5
-	MOVOA X4, -32(CX)(R11*1)
-	MOVOA X5, -16(CX)(R11*1)
+	MOVOA X4, -32(AX)(R11*1)
+	MOVOA X5, -16(AX)(R11*1)
 	ADDQ  $0x20, R11
 	CMPQ  DI, R11
 	JAE   emit_lit_memmove_long_repeat_emit_encodeBetterBlockAsm1Klarge_forward_sse_loop_32
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(DI*1)
-	MOVOU X3, -16(CX)(DI*1)
-	MOVQ  SI, CX
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
+	MOVQ  SI, AX
 
 emit_literal_done_repeat_emit_encodeBetterBlockAsm1K:
-	ADDL $0x05, AX
-	MOVL AX, SI
+	ADDL $0x05, CX
+	MOVL CX, SI
 	SUBQ 24(SP), SI
 	MOVQ src_len+32(FP), DI
-	SUBL AX, DI
-	LEAQ (DX)(AX*1), R8
+	SUBL CX, DI
+	LEAQ (DX)(CX*1), R8
 	LEAQ (DX)(SI*1), SI
 
 	// matchLen
@@ -22742,8 +22567,8 @@ matchlen_match1_repeat_extend_encodeBetterBlockAsm1K:
 	PCALIGN $0x10
 
 repeat_extend_forward_end_encodeBetterBlockAsm1K:
-	ADDL R10, AX
-	MOVL AX, SI
+	ADDL R10, CX
+	MOVL CX, SI
 	SUBL BX, SI
 	MOVQ 24(SP), DI
 
@@ -22755,38 +22580,38 @@ repeat_extend_forward_end_encodeBetterBlockAsm1K:
 	JB   repeat_two_match_repeat_encodeBetterBlockAsm1K
 	CMPL SI, $0x0001001e
 	JB   repeat_three_match_repeat_encodeBetterBlockAsm1K
-	MOVB $0xfc, (CX)
-	MOVL DI, 1(CX)
-	ADDQ $0x04, CX
+	MOVB $0xfc, (AX)
+	MOVL DI, 1(AX)
+	ADDQ $0x04, AX
 	JMP  repeat_end_emit_encodeBetterBlockAsm1K
 
 repeat_three_match_repeat_encodeBetterBlockAsm1K:
-	MOVB $0xf4, (CX)
-	MOVW DI, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf4, (AX)
+	MOVW DI, 1(AX)
+	ADDQ $0x03, AX
 	JMP  repeat_end_emit_encodeBetterBlockAsm1K
 
 repeat_two_match_repeat_encodeBetterBlockAsm1K:
-	MOVB $0xec, (CX)
-	MOVB DI, 1(CX)
-	ADDQ $0x02, CX
+	MOVB $0xec, (AX)
+	MOVB DI, 1(AX)
+	ADDQ $0x02, AX
 	JMP  repeat_end_emit_encodeBetterBlockAsm1K
 
 repeat_one_match_repeat_encodeBetterBlockAsm1K:
 	XORL DI, DI
 	LEAL -4(DI)(SI*8), DI
-	MOVB DI, (CX)
-	ADDQ $0x01, CX
+	MOVB DI, (AX)
+	ADDQ $0x01, AX
 
 repeat_end_emit_encodeBetterBlockAsm1K:
-	MOVQ AX, 16(SP)
-	CMPQ AX, 8(SP)
+	MOVQ CX, 16(SP)
+	CMPQ CX, 8(SP)
 	JAE  emit_remainder_encodeBetterBlockAsm1K
 	MOVQ tmp+48(FP), SI
 	MOVQ $0x0000cf1bbcdcbf9b, DI
 	MOVQ $0x9e3779b1, R8
 	LEAQ 1(BX), BX
-	LEAQ -2(AX), R9
+	LEAQ -2(CX), R9
 
 repeat_index_loop_encodeBetterBlockAsm1K:
 	CMPQ  BX, R9
@@ -22823,7 +22648,7 @@ no_repeat_found_encodeBetterBlockAsm1K:
 	JEQ  candidate_match_encodeBetterBlockAsm1K
 	CMPL R11, DI
 	JEQ  candidateS_match_encodeBetterBlockAsm1K
-	MOVQ 32(SP), AX
+	MOVQ 32(SP), CX
 	JMP  search_loop_encodeBetterBlockAsm1K
 
 candidateS_match_encodeBetterBlockAsm1K:
@@ -22833,11 +22658,11 @@ candidateS_match_encodeBetterBlockAsm1K:
 	IMULQ   R9, R10
 	SHRQ    $0x35, R10
 	MOVWLZX (BX)(R10*2), SI
-	INCL    AX
-	MOVW    AX, (BX)(R10*2)
+	INCL    CX
+	MOVW    CX, (BX)(R10*2)
 	CMPL    (DX)(SI*1), DI
 	JEQ     candidate_match_encodeBetterBlockAsm1K
-	DECL    AX
+	DECL    CX
 	MOVL    R8, SI
 	PCALIGN $0x10
 
@@ -22847,33 +22672,33 @@ candidate_match_encodeBetterBlockAsm1K:
 	JZ    match_extend_back_end_encodeBetterBlockAsm1K
 
 match_extend_back_loop_encodeBetterBlockAsm1K:
-	CMPL AX, BX
+	CMPL CX, BX
 	JBE  match_extend_back_end_encodeBetterBlockAsm1K
 	MOVB -1(DX)(SI*1), DI
-	MOVB -1(DX)(AX*1), R8
+	MOVB -1(DX)(CX*1), R8
 	CMPB DI, R8
 	JNE  match_extend_back_end_encodeBetterBlockAsm1K
-	LEAL -1(AX), AX
+	LEAL -1(CX), CX
 	DECL SI
 	JZ   match_extend_back_end_encodeBetterBlockAsm1K
 	JMP  match_extend_back_loop_encodeBetterBlockAsm1K
 
 match_extend_back_end_encodeBetterBlockAsm1K:
-	MOVL AX, BX
+	MOVL CX, BX
 	SUBQ 16(SP), BX
-	LEAQ 3(CX)(BX*1), BX
+	LEAQ 3(AX)(BX*1), BX
 	CMPQ BX, (SP)
 	JB   match_dst_size_check_encodeBetterBlockAsm1K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 match_dst_size_check_encodeBetterBlockAsm1K:
-	MOVL AX, BX
-	ADDL $0x04, AX
+	MOVL CX, BX
+	ADDL $0x04, CX
 	ADDL $0x04, SI
 	MOVQ src_len+32(FP), DI
-	SUBL AX, DI
-	LEAQ (DX)(AX*1), R8
+	SUBL CX, DI
+	LEAQ (DX)(CX*1), R8
 	LEAQ (DX)(SI*1), R9
 
 	// matchLen
@@ -22948,7 +22773,7 @@ matchlen_match1_match_nolit_encodeBetterBlockAsm1K:
 	PCALIGN $0x10
 
 match_nolit_end_encodeBetterBlockAsm1K:
-	MOVL AX, DI
+	MOVL CX, DI
 	SUBL SI, DI
 	MOVQ DI, 24(SP)
 
@@ -22962,16 +22787,16 @@ match_nolit_end_encodeBetterBlockAsm1K:
 	CMPL SI, $0x04
 	JA   match_emit_lits_encodeBetterBlockAsm1K
 	MOVL (DX)(R8*1), R8
-	ADDL R11, AX
+	ADDL R11, CX
 	ADDL $0x04, R11
-	MOVQ AX, 16(SP)
+	MOVQ CX, 16(SP)
 
 	// emitCopy2WithLits
 	XORQ    R9, R9
 	SUBL    $0x40, DI
 	LEAL    -11(R11), R10
 	LEAL    -4(R11), R11
-	MOVW    DI, 1(CX)
+	MOVW    DI, 1(AX)
 	CMPL    R11, $0x07
 	CMOVLGE R10, R9
 	MOVQ    $0x00000007, DI
@@ -22979,10 +22804,10 @@ match_nolit_end_encodeBetterBlockAsm1K:
 	LEAL    -1(SI)(DI*4), DI
 	MOVL    $0x00000003, R10
 	LEAL    (R10)(DI*8), DI
-	MOVB    DI, (CX)
-	ADDQ    $0x03, CX
-	MOVL    R8, (CX)
-	ADDQ    SI, CX
+	MOVB    DI, (AX)
+	ADDQ    $0x03, AX
+	MOVL    R8, (AX)
+	ADDQ    SI, AX
 	TESTL   R9, R9
 	JZ      match_nolit_emitcopy_end_encodeBetterBlockAsm1K
 
@@ -22994,28 +22819,28 @@ match_nolit_end_encodeBetterBlockAsm1K:
 	JB   repeat_two_match_emit_repeat_copy2_encodeBetterBlockAsm1K
 	CMPL R9, $0x0001001e
 	JB   repeat_three_match_emit_repeat_copy2_encodeBetterBlockAsm1K
-	MOVB $0xfc, (CX)
-	MOVL SI, 1(CX)
-	ADDQ $0x04, CX
+	MOVB $0xfc, (AX)
+	MOVL SI, 1(AX)
+	ADDQ $0x04, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm1K
 
 repeat_three_match_emit_repeat_copy2_encodeBetterBlockAsm1K:
-	MOVB $0xf4, (CX)
-	MOVW SI, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf4, (AX)
+	MOVW SI, 1(AX)
+	ADDQ $0x03, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm1K
 
 repeat_two_match_emit_repeat_copy2_encodeBetterBlockAsm1K:
-	MOVB $0xec, (CX)
-	MOVB SI, 1(CX)
-	ADDQ $0x02, CX
+	MOVB $0xec, (AX)
+	MOVB SI, 1(AX)
+	ADDQ $0x02, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm1K
 
 repeat_one_match_emit_repeat_copy2_encodeBetterBlockAsm1K:
 	XORL SI, SI
 	LEAL -4(SI)(R9*8), SI
-	MOVB SI, (CX)
-	ADDQ $0x01, CX
+	MOVB SI, (AX)
+	ADDQ $0x01, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm1K
 
 match_emit_lits_encodeBetterBlockAsm1K:
@@ -23028,26 +22853,26 @@ match_emit_lits_encodeBetterBlockAsm1K:
 	SUBL $0x1d, R9
 	CMPL R9, $0x00000100
 	JB   two_bytes_match_emit_encodeBetterBlockAsm1K
-	MOVB $0xf0, (CX)
-	MOVW R9, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf0, (AX)
+	MOVW R9, 1(AX)
+	ADDQ $0x03, AX
 	ADDL $0x1d, R9
 	JMP  memmove_long_match_emit_encodeBetterBlockAsm1K
 
 two_bytes_match_emit_encodeBetterBlockAsm1K:
-	MOVB $0xe8, (CX)
-	MOVB R9, 1(CX)
+	MOVB $0xe8, (AX)
+	MOVB R9, 1(AX)
 	ADDL $0x1d, R9
-	ADDQ $0x02, CX
+	ADDQ $0x02, AX
 	CMPL R9, $0x40
 	JB   memmove_midmatch_emit_encodeBetterBlockAsm1K
 	JMP  memmove_long_match_emit_encodeBetterBlockAsm1K
 
 one_byte_match_emit_encodeBetterBlockAsm1K:
 	SHLB $0x03, R9
-	MOVB R9, (CX)
-	ADDQ $0x01, CX
-	LEAQ (CX)(SI*1), R9
+	MOVB R9, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(SI*1), R9
 
 	// genMemMoveShort
 	// margin: 8, min move: 1
@@ -23061,22 +22886,22 @@ one_byte_match_emit_encodeBetterBlockAsm1K:
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm1K_memmove_move_8:
 	MOVQ (R8), R10
-	MOVQ R10, (CX)
+	MOVQ R10, (AX)
 	JMP  memmove_end_copy_match_emit_encodeBetterBlockAsm1K
 	PCALIGN $0x10
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm1K_memmove_move_8through16:
 	MOVQ (R8), R10
 	MOVQ -8(R8)(SI*1), R8
-	MOVQ R10, (CX)
-	MOVQ R8, -8(CX)(SI*1)
+	MOVQ R10, (AX)
+	MOVQ R8, -8(AX)(SI*1)
 	JMP  memmove_end_copy_match_emit_encodeBetterBlockAsm1K
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm1K_memmove_move_17through32:
 	MOVOU (R8), X0
 	MOVOU -16(R8)(SI*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(SI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(SI*1)
 	JMP   memmove_end_copy_match_emit_encodeBetterBlockAsm1K
 
 emit_lit_memmove_match_emit_encodeBetterBlockAsm1K_memmove_move_33through64:
@@ -23084,17 +22909,17 @@ emit_lit_memmove_match_emit_encodeBetterBlockAsm1K_memmove_move_33through64:
 	MOVOU 16(R8), X1
 	MOVOU -32(R8)(SI*1), X2
 	MOVOU -16(R8)(SI*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(SI*1)
-	MOVOU X3, -16(CX)(SI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(SI*1)
+	MOVOU X3, -16(AX)(SI*1)
 
 memmove_end_copy_match_emit_encodeBetterBlockAsm1K:
-	MOVQ R9, CX
+	MOVQ R9, AX
 	JMP  match_emit_nolits_encodeBetterBlockAsm1K
 
 memmove_midmatch_emit_encodeBetterBlockAsm1K:
-	LEAQ (CX)(SI*1), R9
+	LEAQ (AX)(SI*1), R9
 
 	// genMemMoveShort
 	// margin: 8, min move: 30
@@ -23105,8 +22930,8 @@ memmove_midmatch_emit_encodeBetterBlockAsm1K:
 emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm1K_memmove_move_17through32:
 	MOVOU (R8), X0
 	MOVOU -16(R8)(SI*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(SI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(SI*1)
 	JMP   memmove_mid_end_copy_match_emit_encodeBetterBlockAsm1K
 
 emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm1K_memmove_move_33through64:
@@ -23114,17 +22939,17 @@ emit_lit_memmove_mid_match_emit_encodeBetterBlockAsm1K_memmove_move_33through64:
 	MOVOU 16(R8), X1
 	MOVOU -32(R8)(SI*1), X2
 	MOVOU -16(R8)(SI*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(SI*1)
-	MOVOU X3, -16(CX)(SI*1)
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(SI*1)
+	MOVOU X3, -16(AX)(SI*1)
 
 memmove_mid_end_copy_match_emit_encodeBetterBlockAsm1K:
-	MOVQ R9, CX
+	MOVQ R9, AX
 	JMP  match_emit_nolits_encodeBetterBlockAsm1K
 
 memmove_long_match_emit_encodeBetterBlockAsm1K:
-	LEAQ (CX)(SI*1), R9
+	LEAQ (AX)(SI*1), R9
 
 	// genMemMoveLong
 	MOVOU   (R8), X0
@@ -23133,14 +22958,14 @@ memmove_long_match_emit_encodeBetterBlockAsm1K:
 	MOVOU   -16(R8)(SI*1), X3
 	MOVQ    SI, R12
 	SHRQ    $0x05, R12
-	MOVQ    CX, R10
+	MOVQ    AX, R10
 	ANDL    $0x0000001f, R10
 	MOVQ    $0x00000040, R13
 	SUBQ    R10, R13
 	DECQ    R12
 	JA      emit_lit_memmove_long_match_emit_encodeBetterBlockAsm1Klarge_forward_sse_loop_32
 	LEAQ    -32(R8)(R13*1), R10
-	LEAQ    -32(CX)(R13*1), R14
+	LEAQ    -32(AX)(R13*1), R14
 	PCALIGN $0x10
 
 emit_lit_memmove_long_match_emit_encodeBetterBlockAsm1Klarge_big_loop_back:
@@ -23157,21 +22982,21 @@ emit_lit_memmove_long_match_emit_encodeBetterBlockAsm1Klarge_big_loop_back:
 emit_lit_memmove_long_match_emit_encodeBetterBlockAsm1Klarge_forward_sse_loop_32:
 	MOVOU -32(R8)(R13*1), X4
 	MOVOU -16(R8)(R13*1), X5
-	MOVOA X4, -32(CX)(R13*1)
-	MOVOA X5, -16(CX)(R13*1)
+	MOVOA X4, -32(AX)(R13*1)
+	MOVOA X5, -16(AX)(R13*1)
 	ADDQ  $0x20, R13
 	CMPQ  SI, R13
 	JAE   emit_lit_memmove_long_match_emit_encodeBetterBlockAsm1Klarge_forward_sse_loop_32
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(SI*1)
-	MOVOU X3, -16(CX)(SI*1)
-	MOVQ  R9, CX
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(SI*1)
+	MOVOU X3, -16(AX)(SI*1)
+	MOVQ  R9, AX
 
 match_emit_nolits_encodeBetterBlockAsm1K:
-	ADDL R11, AX
+	ADDL R11, CX
 	ADDL $0x04, R11
-	MOVQ AX, 16(SP)
+	MOVQ CX, 16(SP)
 
 	// emitCopy
 	CMPL DI, $0x00000400
@@ -23181,8 +23006,8 @@ match_emit_nolits_encodeBetterBlockAsm1K:
 	LEAL -1(DI), SI
 	SHLL $0x06, SI
 	LEAL -15(SI)(R11*4), SI
-	MOVW SI, (CX)
-	ADDQ $0x02, CX
+	MOVW SI, (AX)
+	ADDQ $0x02, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm1K
 
 emit_one_longer_match_nolit_encodeBetterBlockAsm1K:
@@ -23191,46 +23016,46 @@ emit_one_longer_match_nolit_encodeBetterBlockAsm1K:
 	LEAL -1(DI), SI
 	SHLL $0x06, SI
 	LEAL 61(SI), SI
-	MOVW SI, (CX)
+	MOVW SI, (AX)
 	LEAL -18(R11), SI
-	MOVB SI, 2(CX)
-	ADDQ $0x03, CX
+	MOVB SI, 2(AX)
+	ADDQ $0x03, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm1K
 
 emit_copy1_repeat_match_nolit_encodeBetterBlockAsm1K:
 	LEAL -1(DI), SI
 	SHLL $0x06, SI
 	LEAL 57(SI), SI
-	MOVW SI, (CX)
-	ADDQ $0x02, CX
+	MOVW SI, (AX)
+	ADDQ $0x02, AX
 	SUBL $0x12, R11
 	LEAL -30(R11), SI
 	CMPL R11, $0x0000011e
 	JB   repeat_two_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm1K
 	CMPL R11, $0x0001001e
 	JB   repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm1K
-	MOVB $0xfc, (CX)
-	MOVL SI, 1(CX)
-	ADDQ $0x04, CX
+	MOVB $0xfc, (AX)
+	MOVL SI, 1(AX)
+	ADDQ $0x04, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm1K
 
 repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm1K:
-	MOVB $0xf4, (CX)
-	MOVW SI, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf4, (AX)
+	MOVW SI, 1(AX)
+	ADDQ $0x03, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm1K
 
 repeat_two_emit_copy1_do_repeat_match_nolit_encodeBetterBlockAsm1K:
-	MOVB $0xec, (CX)
-	MOVB SI, 1(CX)
-	ADDQ $0x02, CX
+	MOVB $0xec, (AX)
+	MOVB SI, 1(AX)
+	ADDQ $0x02, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm1K
 
 two_byte_match_nolit_encodeBetterBlockAsm1K:
 	// emitCopy2
 	LEAL -64(DI), DI
 	LEAL -4(R11), R11
-	MOVW DI, 1(CX)
+	MOVW DI, 1(AX)
 	CMPL R11, $0x3c
 	JBE  emit_copy2_0_match_nolit_encodeBetterBlockAsm1K_emit2
 	LEAL -60(R11), SI
@@ -23238,35 +23063,35 @@ two_byte_match_nolit_encodeBetterBlockAsm1K:
 	JB   emit_copy2_1_match_nolit_encodeBetterBlockAsm1K_emit2
 	CMPL R11, $0x0001003c
 	JB   emit_copy2_2_match_nolit_encodeBetterBlockAsm1K_emit2
-	MOVB $0xfe, (CX)
-	MOVL SI, 3(CX)
-	ADDQ $0x06, CX
+	MOVB $0xfe, (AX)
+	MOVL SI, 3(AX)
+	ADDQ $0x06, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm1K
 
 emit_copy2_2_match_nolit_encodeBetterBlockAsm1K_emit2:
-	MOVB $0xfa, (CX)
-	MOVW SI, 3(CX)
-	ADDQ $0x05, CX
+	MOVB $0xfa, (AX)
+	MOVW SI, 3(AX)
+	ADDQ $0x05, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm1K
 
 emit_copy2_1_match_nolit_encodeBetterBlockAsm1K_emit2:
-	MOVB $0xf6, (CX)
-	MOVB SI, 3(CX)
-	ADDQ $0x04, CX
+	MOVB $0xf6, (AX)
+	MOVB SI, 3(AX)
+	ADDQ $0x04, AX
 	JMP  match_nolit_emitcopy_end_encodeBetterBlockAsm1K
 
 emit_copy2_0_match_nolit_encodeBetterBlockAsm1K_emit2:
 	MOVL $0x00000002, SI
 	LEAL (SI)(R11*4), SI
-	MOVB SI, (CX)
-	ADDQ $0x03, CX
+	MOVB SI, (AX)
+	ADDQ $0x03, AX
 
 match_nolit_emitcopy_end_encodeBetterBlockAsm1K:
-	CMPQ AX, 8(SP)
+	CMPQ CX, 8(SP)
 	JAE  emit_remainder_encodeBetterBlockAsm1K
-	CMPQ CX, (SP)
+	CMPQ AX, (SP)
 	JB   match_nolit_dst_ok_encodeBetterBlockAsm1K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 match_nolit_dst_ok_encodeBetterBlockAsm1K:
@@ -23274,7 +23099,7 @@ match_nolit_dst_ok_encodeBetterBlockAsm1K:
 	MOVQ  $0x0000cf1bbcdcbf9b, DI
 	MOVQ  $0x9e3779b1, R8
 	LEAQ  1(BX), BX
-	LEAQ  -2(AX), R9
+	LEAQ  -2(CX), R9
 	MOVQ  (DX)(BX*1), R10
 	MOVQ  1(DX)(BX*1), R11
 	MOVQ  (DX)(R9*1), R12
@@ -23320,24 +23145,24 @@ index_loop_encodeBetterBlockAsm1K:
 	JMP   index_loop_encodeBetterBlockAsm1K
 
 emit_remainder_encodeBetterBlockAsm1K:
-	MOVQ src_len+32(FP), AX
-	SUBQ 16(SP), AX
-	LEAQ 3(CX)(AX*1), AX
-	CMPQ AX, (SP)
+	MOVQ src_len+32(FP), CX
+	SUBQ 16(SP), CX
+	LEAQ 3(AX)(CX*1), CX
+	CMPQ CX, (SP)
 	JB   emit_remainder_ok_encodeBetterBlockAsm1K
-	MOVQ $0x00000000, ret+56(FP)
+	MOVQ $0x00000000, ret+72(FP)
 	RET
 
 emit_remainder_ok_encodeBetterBlockAsm1K:
-	MOVQ src_len+32(FP), AX
+	MOVQ src_len+32(FP), CX
 
 	// emitLiteralsDstP
 	MOVQ 16(SP), BX
-	CMPL BX, AX
+	CMPL BX, CX
 	JEQ  emit_literal_done_emit_remainder_encodeBetterBlockAsm1K
-	MOVL AX, SI
-	MOVQ AX, 16(SP)
-	LEAQ (DX)(BX*1), AX
+	MOVL CX, SI
+	MOVQ CX, 16(SP)
+	LEAQ (DX)(BX*1), CX
 	SUBL BX, SI
 
 	// emitLiteral
@@ -23347,26 +23172,26 @@ emit_remainder_ok_encodeBetterBlockAsm1K:
 	SUBL $0x1d, DX
 	CMPL DX, $0x00000100
 	JB   two_bytes_emit_remainder_encodeBetterBlockAsm1K
-	MOVB $0xf0, (CX)
-	MOVW DX, 1(CX)
-	ADDQ $0x03, CX
+	MOVB $0xf0, (AX)
+	MOVW DX, 1(AX)
+	ADDQ $0x03, AX
 	ADDL $0x1d, DX
 	JMP  memmove_long_emit_remainder_encodeBetterBlockAsm1K
 
 two_bytes_emit_remainder_encodeBetterBlockAsm1K:
-	MOVB $0xe8, (CX)
-	MOVB DL, 1(CX)
+	MOVB $0xe8, (AX)
+	MOVB DL, 1(AX)
 	ADDL $0x1d, DX
-	ADDQ $0x02, CX
+	ADDQ $0x02, AX
 	CMPL DX, $0x40
 	JB   memmove_midemit_remainder_encodeBetterBlockAsm1K
 	JMP  memmove_long_emit_remainder_encodeBetterBlockAsm1K
 
 one_byte_emit_remainder_encodeBetterBlockAsm1K:
 	SHLB $0x03, DL
-	MOVB DL, (CX)
-	ADDQ $0x01, CX
-	LEAQ (CX)(SI*1), DX
+	MOVB DL, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(SI*1), DX
 	MOVL SI, BX
 
 	// genMemMoveShort
@@ -23383,57 +23208,57 @@ one_byte_emit_remainder_encodeBetterBlockAsm1K:
 	JMP  emit_lit_memmove_emit_remainder_encodeBetterBlockAsm1K_memmove_move_33through64
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm1K_memmove_move_1or2:
-	MOVB (AX), SI
-	MOVB -1(AX)(BX*1), AL
-	MOVB SI, (CX)
-	MOVB AL, -1(CX)(BX*1)
+	MOVB (CX), SI
+	MOVB -1(CX)(BX*1), CL
+	MOVB SI, (AX)
+	MOVB CL, -1(AX)(BX*1)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm1K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm1K_memmove_move_3:
-	MOVW (AX), SI
-	MOVB 2(AX), AL
-	MOVW SI, (CX)
-	MOVB AL, 2(CX)
+	MOVW (CX), SI
+	MOVB 2(CX), CL
+	MOVW SI, (AX)
+	MOVB CL, 2(AX)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm1K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm1K_memmove_move_4through8:
-	MOVL (AX), SI
-	MOVL -4(AX)(BX*1), AX
-	MOVL SI, (CX)
-	MOVL AX, -4(CX)(BX*1)
+	MOVL (CX), SI
+	MOVL -4(CX)(BX*1), CX
+	MOVL SI, (AX)
+	MOVL CX, -4(AX)(BX*1)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm1K
 	PCALIGN $0x10
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm1K_memmove_move_8through16:
-	MOVQ (AX), SI
-	MOVQ -8(AX)(BX*1), AX
-	MOVQ SI, (CX)
-	MOVQ AX, -8(CX)(BX*1)
+	MOVQ (CX), SI
+	MOVQ -8(CX)(BX*1), CX
+	MOVQ SI, (AX)
+	MOVQ CX, -8(AX)(BX*1)
 	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockAsm1K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm1K_memmove_move_17through32:
-	MOVOU (AX), X0
-	MOVOU -16(AX)(BX*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(BX*1)
+	MOVOU (CX), X0
+	MOVOU -16(CX)(BX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(BX*1)
 	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockAsm1K
 
 emit_lit_memmove_emit_remainder_encodeBetterBlockAsm1K_memmove_move_33through64:
-	MOVOU (AX), X0
-	MOVOU 16(AX), X1
-	MOVOU -32(AX)(BX*1), X2
-	MOVOU -16(AX)(BX*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(BX*1)
-	MOVOU X3, -16(CX)(BX*1)
+	MOVOU (CX), X0
+	MOVOU 16(CX), X1
+	MOVOU -32(CX)(BX*1), X2
+	MOVOU -16(CX)(BX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
 
 memmove_end_copy_emit_remainder_encodeBetterBlockAsm1K:
-	MOVQ DX, CX
+	MOVQ DX, AX
 	JMP  emit_literal_done_emit_remainder_encodeBetterBlockAsm1K
 
 memmove_midemit_remainder_encodeBetterBlockAsm1K:
-	LEAQ (CX)(SI*1), DX
+	LEAQ (AX)(SI*1), DX
 	MOVL SI, BX
 
 	// genMemMoveShort
@@ -23443,45 +23268,45 @@ memmove_midemit_remainder_encodeBetterBlockAsm1K:
 	JMP  emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm1K_memmove_move_33through64
 
 emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm1K_memmove_move_17through32:
-	MOVOU (AX), X0
-	MOVOU -16(AX)(BX*1), X1
-	MOVOU X0, (CX)
-	MOVOU X1, -16(CX)(BX*1)
+	MOVOU (CX), X0
+	MOVOU -16(CX)(BX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(BX*1)
 	JMP   memmove_mid_end_copy_emit_remainder_encodeBetterBlockAsm1K
 
 emit_lit_memmove_mid_emit_remainder_encodeBetterBlockAsm1K_memmove_move_33through64:
-	MOVOU (AX), X0
-	MOVOU 16(AX), X1
-	MOVOU -32(AX)(BX*1), X2
-	MOVOU -16(AX)(BX*1), X3
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(BX*1)
-	MOVOU X3, -16(CX)(BX*1)
+	MOVOU (CX), X0
+	MOVOU 16(CX), X1
+	MOVOU -32(CX)(BX*1), X2
+	MOVOU -16(CX)(BX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
 
 memmove_mid_end_copy_emit_remainder_encodeBetterBlockAsm1K:
-	MOVQ DX, CX
+	MOVQ DX, AX
 	JMP  emit_literal_done_emit_remainder_encodeBetterBlockAsm1K
 
 memmove_long_emit_remainder_encodeBetterBlockAsm1K:
-	LEAQ (CX)(SI*1), DX
+	LEAQ (AX)(SI*1), DX
 	MOVL SI, BX
 
 	// genMemMoveLong
-	MOVOU   (AX), X0
-	MOVOU   16(AX), X1
-	MOVOU   -32(AX)(BX*1), X2
-	MOVOU   -16(AX)(BX*1), X3
+	MOVOU   (CX), X0
+	MOVOU   16(CX), X1
+	MOVOU   -32(CX)(BX*1), X2
+	MOVOU   -16(CX)(BX*1), X3
 	MOVQ    BX, DI
 	SHRQ    $0x05, DI
-	MOVQ    CX, SI
+	MOVQ    AX, SI
 	ANDL    $0x0000001f, SI
 	MOVQ    $0x00000040, R8
 	SUBQ    SI, R8
 	DECQ    DI
 	JA      emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm1Klarge_forward_sse_loop_32
-	LEAQ    -32(AX)(R8*1), SI
-	LEAQ    -32(CX)(R8*1), R9
+	LEAQ    -32(CX)(R8*1), SI
+	LEAQ    -32(AX)(R8*1), R9
 	PCALIGN $0x10
 
 emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm1Klarge_big_loop_back:
@@ -23496,23 +23321,23 @@ emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm1Klarge_big_loop_back:
 	JNA   emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm1Klarge_big_loop_back
 
 emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm1Klarge_forward_sse_loop_32:
-	MOVOU -32(AX)(R8*1), X4
-	MOVOU -16(AX)(R8*1), X5
-	MOVOA X4, -32(CX)(R8*1)
-	MOVOA X5, -16(CX)(R8*1)
+	MOVOU -32(CX)(R8*1), X4
+	MOVOU -16(CX)(R8*1), X5
+	MOVOA X4, -32(AX)(R8*1)
+	MOVOA X5, -16(AX)(R8*1)
 	ADDQ  $0x20, R8
 	CMPQ  BX, R8
 	JAE   emit_lit_memmove_long_emit_remainder_encodeBetterBlockAsm1Klarge_forward_sse_loop_32
-	MOVOU X0, (CX)
-	MOVOU X1, 16(CX)
-	MOVOU X2, -32(CX)(BX*1)
-	MOVOU X3, -16(CX)(BX*1)
-	MOVQ  DX, CX
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
+	MOVQ  DX, AX
 
 emit_literal_done_emit_remainder_encodeBetterBlockAsm1K:
-	MOVQ dst_base+0(FP), AX
-	SUBQ AX, CX
-	MOVQ CX, ret+56(FP)
+	MOVQ dst_base+0(FP), CX
+	SUBQ CX, AX
+	MOVQ AX, ret+72(FP)
 	RET
 
 // func emitLiteral(dst []byte, lit []byte) int

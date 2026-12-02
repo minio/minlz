@@ -50,15 +50,32 @@ func hash8(u uint64, h uint8) uint32 {
 
 var encLPool sync.Pool
 
+// encodeBetterGo encodes the block after the content in buf with the Go encoders of LevelBalanced.
+func (d *Dict) encodeBetterGo(dst, buf []byte) int {
+	s0, r0 := len(d.content), d.repeat
+	setup := dictSetupFor(LevelBalanced, len(buf)-s0)
+	if len(buf) <= 64<<10 {
+		return d.dictRun(dictBetterGo64K, setup, buf, s0, func(w *dictWork) int {
+			return encodeBlockBetterGo64K(dst, buf, (*[1 << 15]uint16)(w.u16[0]), (*[1 << 12]uint16)(w.u16[1]), s0, r0)
+		})
+	}
+	return d.dictRun(dictBetterGo, setup, buf, s0, func(w *dictWork) int {
+		return encodeBlockBetterGo(dst, buf, (*[1 << 17]uint32)(w.u32[0]), (*[1 << 14]uint32)(w.u32[1]), s0, r0)
+	})
+}
+
 // encodeBlockBetter encodes a non-empty src to a guaranteed-large-enough dst. It
 // assumes that the varint-encoded length of the decompressed bytes has already
 // been written.
+//
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// The tables hold positions of the content; nil tables take zeroed ones, for s0 = 0.
 //
 // It also assumes that:
 //
 //	len(dst) >= MaxEncodedLen(len(src)) &&
 //	minNonLiteralBlockSize <= len(src) && len(src) <= maxBlockSize
-func encodeBlockBetterGo(dst, src []byte) (d int) {
+func encodeBlockBetterGo(dst, src []byte, lTable *[1 << 17]uint32, sTable *[1 << 14]uint32, s0, r0 int) (d int) {
 	// sLimit is when to stop looking for offset/length copies. The inputMargin
 	// lets us use a fast path for emitLiteral in the main loop, while we are
 	// looking for copies.
@@ -78,30 +95,31 @@ func encodeBlockBetterGo(dst, src []byte) (d int) {
 		maxSTableSize = 1 << sTableBits
 	)
 
-	var lTable *[maxLTableSize]uint32
-	if t := encLPool.Get(); t != nil {
-		lTable = t.(*[maxLTableSize]uint32)
-		*lTable = [maxLTableSize]uint32{}
-	} else {
-		lTable = new([maxLTableSize]uint32)
+	if lTable == nil {
+		if t := encLPool.Get(); t != nil {
+			lTable = t.(*[maxLTableSize]uint32)
+			*lTable = [maxLTableSize]uint32{}
+		} else {
+			lTable = new([maxLTableSize]uint32)
+		}
+		defer encLPool.Put(lTable)
+		sTable = u32Tables14.get()
+		defer u32Tables14.Put(sTable)
 	}
-	defer encLPool.Put(lTable)
-	sTable := u32Tables14.get()
-	defer u32Tables14.Put(sTable)
 
 	// Bail if we can't compress to at least this.
-	dstLimit := len(src) - len(src)>>5 - 6
+	n := len(src) - s0
+	dstLimit := n - n>>5 - 6
 
 	// nextEmit is where in src the next emitLiteral should start from.
-	nextEmit := 0
+	nextEmit := s0
 
-	// The encoded form must start with a literal, as there are no previous
+	// Without a dictionary the encoded form must start with a literal, as there are no previous
 	// bytes to copy, so we start looking for hash matches at s == 1.
-	s := 1
+	s := max(s0, 1)
 	cv := load64(src, s)
 
-	// We initialize repeat to 0, so we never match on first attempt
-	repeat := 1
+	repeat := r0
 
 	if debugEncode {
 		fmt.Println("encodeBlockBetterGo: Starting encode")
@@ -716,8 +734,8 @@ func putBetterLTable64K(t *[1 << 15]uint16, src []byte) {
 	encLPool64K.Put(t)
 }
 
-// encodeBlockBetterGo64K is a specialized version that handles inputs <= 64KB
-func encodeBlockBetterGo64K(dst, src []byte) (d int) {
+// encodeBlockBetterGo64K is encodeBlockBetterGo for src of at most 64 KB.
+func encodeBlockBetterGo64K(dst, src []byte, lTable *[1 << 15]uint16, sTable *[1 << 12]uint16, s0, r0 int) (d int) {
 	// sLimit is when to stop looking for offset/length copies. The inputMargin
 	// lets us use a fast path for emitLiteral in the main loop, while we are
 	// looking for copies.
@@ -734,27 +752,29 @@ func encodeBlockBetterGo64K(dst, src []byte) (d int) {
 		maxSTableSize = 1 << sTableBits
 	)
 
-	lTable, _ := encLPool64K.Get().(*[maxLTableSize]uint16)
 	if lTable == nil {
-		lTable = new([maxLTableSize]uint16)
+		lTable, _ = encLPool64K.Get().(*[maxLTableSize]uint16)
+		if lTable == nil {
+			lTable = new([maxLTableSize]uint16)
+		}
+		defer putBetterLTable64K(lTable, src)
+		sTable = u16Tables12.get()
+		defer u16Tables12.Put(sTable)
 	}
-	defer putBetterLTable64K(lTable, src)
-	sTable := u16Tables12.get()
-	defer u16Tables12.Put(sTable)
 
 	// Bail if we can't compress to at least this.
-	dstLimit := len(src) - len(src)>>5 - 6
+	n := len(src) - s0
+	dstLimit := n - n>>5 - 6
 
 	// nextEmit is where in src the next emitLiteral should start from.
-	nextEmit := 0
+	nextEmit := s0
 
-	// The encoded form must start with a literal, as there are no previous
+	// Without a dictionary the encoded form must start with a literal, as there are no previous
 	// bytes to copy, so we start looking for hash matches at s == 1.
-	s := 1
+	s := max(s0, 1)
 	cv := load64(src, s)
 
-	// We initialize repeat to 0, so we never match on first attempt
-	repeat := 1
+	repeat := r0
 
 	if debugEncode {
 		fmt.Println("encodeBlockBetterGo64K: Starting encode")

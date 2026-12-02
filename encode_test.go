@@ -2245,7 +2245,7 @@ func TestEncodeBetterLTableClean(t *testing.T) {
 				tab = new([1 << 15]uint16)
 			}
 			encLPool64K.Put(tab)
-			encodeBlockBetterGo64K(dst, text[len(text)-n:])
+			encodeBlockBetterGo64K(dst, text[len(text)-n:], nil, nil, 0, 1)
 			got, _ := encLPool64K.Get().(*[1 << 15]uint16)
 			if checked = got == tab; checked && slices.ContainsFunc(tab[:], func(v uint16) bool { return v != 0 }) {
 				t.Errorf("size %d: long table not clean", n)
@@ -2654,7 +2654,7 @@ func TestUltraStreamCounts(t *testing.T) {
 	u.simd, u.minRep, u.maxOff = true, 2, len(src)-1
 	u.st.init(src)
 	first := u.st
-	seqs := u.parse(src)
+	seqs := u.parse(src, 0, 1)
 	block := make([]byte, MaxEncodedLen(len(src)))
 	e := simdEncoder{out: block[1:1:len(block)]}
 	e.reset(src, 0, 0)

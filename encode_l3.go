@@ -67,15 +67,34 @@ func putBestTables(l *[1 << bestLTableBits]uint64, s *[1 << bestSTableBits]uint6
 	encBestSPool.Put(s)
 }
 
+// encodeBlockBest encodes the block after the content in buf with encodeBlockBest.
+func (d *Dict) encodeBlockBest(dst, buf []byte) int {
+	s0, r0 := len(d.content), d.repeat
+	setup := dictSetupFor(LevelSmallest, len(buf)-s0)
+	if setup == dictSetupF {
+		return d.dictRun(dictBest, setup, buf, s0, func(w *dictWork) int {
+			return encodeBlockBest(dst, buf, (*[1 << bestLTableBits]uint64)(w.u64[0]), (*[1 << bestSTableBits]uint64)(w.u64[1]), s0, r0)
+		})
+	}
+	// The clean tables of the level hold 10 MiB, which putBestTables cleans after the block, content included.
+	l, s := getBestTables()
+	d.dictPrepare(dictBest, setup, &dictWork{u64: [2][]uint64{l[:], s[:]}}, true, buf, s0)
+	defer putBestTables(l, s, buf)
+	return encodeBlockBest(dst, buf, l, s, s0, r0)
+}
+
 // encodeBlockBest encodes a non-empty src to a guaranteed-large-enough dst. It
 // assumes that the varint-encoded length of the decompressed bytes has already
 // been written.
+//
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// The tables hold positions of the content; nil tables take clean ones, for s0 = 0.
 //
 // It also assumes that:
 //
 //	len(dst) >= MaxEncodedLen(len(src)) &&
 //	minNonLiteralBlockSize <= len(src) && len(src) <= maxBlockSize
-func encodeBlockBest(dst, src []byte) (d int) {
+func encodeBlockBest(dst, src []byte, lTable *[1 << bestLTableBits]uint64, sTable *[1 << bestSTableBits]uint64, s0, r0 int) (d int) {
 	// Initialize the hash tables.
 	const (
 		// Long hash matches.
@@ -93,26 +112,27 @@ func encodeBlockBest(dst, src []byte) (d int) {
 	// lets us use a fast path for emitLiteral in the main loop, while we are
 	// looking for copies.
 	sLimit := len(src) - inputMargin
-	if len(src) < minNonLiteralBlockSize {
+	if len(src)-s0 < minNonLiteralBlockSize {
 		return 0
 	}
 
-	lTable, sTable := getBestTables()
-	defer putBestTables(lTable, sTable, src)
+	if lTable == nil {
+		lTable, sTable = getBestTables()
+		defer putBestTables(lTable, sTable, src)
+	}
 
 	// Bail if we can't compress to at least this.
-	dstLimit := len(src) - 5
+	dstLimit := len(src) - s0 - 5
 
 	// nextEmit is where in src the next emitLiteral should start from.
-	nextEmit := 0
+	nextEmit := s0
 
-	// The encoded form must start with a literal, as there are no previous
+	// Without a dictionary the encoded form must start with a literal, as there are no previous
 	// bytes to copy, so we start looking for hash matches at s == 1.
-	s := 1
-	repeat := 1
+	s := max(s0, 1)
+	repeat := r0
 	cv := load64(src, s)
 
-	// We search for a repeat at -1, but don't output repeats when nextEmit == 0
 	const lowbitMask = 0xffffffff
 	getCur := func(x uint64) int {
 		return int(x & lowbitMask)

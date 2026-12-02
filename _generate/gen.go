@@ -294,6 +294,21 @@ type fastOpts struct {
 	minSizeLog int
 }
 
+// genStart sets repeatL to the parameter r0, and returns s = max(s0, 1): without a dictionary
+// the first byte can't be a match.
+func (o options) genStart(repeatL Mem) reg.GPVirtual {
+	r0 := Load(Param("r0"), GP64())
+	MOVQ(r0, repeatL)
+	s, one := GP32(), GP32()
+	s0 := GP64()
+	Load(Param("s0"), s0)
+	MOVL(s0.As32(), s)
+	MOVL(U32(1), one)
+	TESTL(s, s)
+	CMOVLEQ(one, s)
+	return s
+}
+
 func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, maxLen int) {
 	dstTxt := "dst, "
 	if o.skipOutput {
@@ -306,16 +321,14 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 	}
 
 	tableSize := int(offsetBytes) * (1 << tableBits)
-	// Memzero needs at least 128 bytes.
-	if tableSize < 128 {
-		panic("tableSize must be at least 128 bytes")
-	}
 
 	arrPtr := fmt.Sprintf(",tmp *[%d]byte", tableSize)
-	TEXT(name, 0, "func("+dstTxt+"src []byte"+arrPtr+") int")
+	TEXT(name, 0, "func("+dstTxt+"src []byte"+arrPtr+", s0, r0 int) int")
 	Doc(name+" encodes a non-empty src to a guaranteed-large-enough dst.",
 		fmt.Sprintf("Maximum input %d bytes.", maxLen),
-		"It assumes that the varint-encoded length of the decompressed bytes has already been written.", "")
+		"It assumes that the varint-encoded length of the decompressed bytes has already been written.",
+		"It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.",
+		"tmp holds positions of the content, or zeros for s0 = 0.", "")
 	Pragma("noescape")
 
 	o.maxLen = maxLen
@@ -374,24 +387,6 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 	}
 	srcBaseQ := srcBaseBasic.Addr
 
-	// Zero table
-	{
-		iReg := GP64()
-		MOVQ(U32(tableSize/8/16), iReg)
-		tablePtr := GP64()
-		MOVQ(table.r, tablePtr)
-		zeroXmm := XMM()
-		PXOR(zeroXmm, zeroXmm)
-
-		Label("zero_loop_" + name)
-		for i := 0; i < 8; i++ {
-			MOVOU(zeroXmm, Mem{Base: tablePtr, Disp: i * 16})
-		}
-		ADDQ(U8(16*8), tablePtr)
-		DECQ(iReg)
-		JNZ(LabelRef("zero_loop_" + name))
-	}
-
 	match8 := o.match8
 	fuselits := o.fuselits
 	checkRepeats := o.checkRepeats
@@ -400,13 +395,13 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 
 	{
 		// nextEmit is offset n src where the next emitLiteral should start from.
-		MOVQ(U32(0), nextEmitL)
+		s0 := Load(Param("s0"), GP64())
+		MOVQ(s0, nextEmitL)
 		if o.inputMargin < 8 {
 			panic(fmt.Sprintf("input marging must be at least 8, was %d", o.inputMargin))
 		}
 		tmp, tmp2, tmp3 := GP64(), GP64(), GP64()
 		MOVQ(lenSrcQ, tmp)
-		LEAQ(Mem{Base: tmp, Disp: -o.outputMargin}, tmp2)
 		// sLimitL := len(src) - inputMargin
 		LEAQ(Mem{Base: tmp, Disp: -o.inputMargin}, tmp3)
 
@@ -417,7 +412,10 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 
 		MOVQ(q(tmp3.As32()), sLimitL)
 
-		// dstLimit := (len(src) - outputMargin ) - len(src)>>minSizeLog
+		// The size limit is of the block after s0.
+		SUBQ(s0, tmp)
+		LEAQ(Mem{Base: tmp, Disp: -o.outputMargin}, tmp2)
+		// dstLimit := (n - outputMargin ) - n>>minSizeLog
 		SHRQ(U8(o.minSizeLog), tmp)
 		SUBL(tmp.As32(), tmp2.As32()) // tmp2 = tmp2 - tmp
 
@@ -461,11 +459,7 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 			fn(c.As32(), ok)
 		})
 	}
-	// s = 1
-	s := GP32()
-	MOVL(U32(1), s)
-	// repeatL = 1
-	MOVQ(q(s), repeatL)
+	s := o.genStart(repeatL)
 
 	src := GP64()
 	Load(Param("src").Base(), src)
@@ -651,6 +645,10 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 			MOVQ(nextEmitL, q(nextEmit.As32()))
 			SUBL(nextEmit.As32(), litLen.As32())
 			checkDst(0, litLen)
+			// After a match, the repeat can't extend back to nextEmit, as the match would have been longer.
+			// A block after the content of a dictionary can start with the repeat.
+			TESTL(litLen.As32(), litLen.As32())
+			JZ(LabelRef("repeat_emit_lits_end_" + name))
 
 			// Base is now at start. Emit until base.
 			// d += emitLiteral(dst[d:], src[nextEmit:base])
@@ -1219,16 +1217,14 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 	sTableSize := int(offsetBytes) * (1 << sTableBits)
 	tableSize := lTableSize + sTableSize
 
-	// Memzero needs at least 128 bytes.
-	if tableSize < 128 {
-		panic("tableSize must be at least 128 bytes")
-	}
 	arrPtr := fmt.Sprintf(", tmp *[%d]byte", tableSize)
 
-	TEXT(name, 0, "func(dst, src []byte"+arrPtr+") int")
+	TEXT(name, 0, "func(dst, src []byte"+arrPtr+", s0, r0 int) int")
 	Doc(name+" encodes a non-empty src to a guaranteed-large-enough dst.",
 		fmt.Sprintf("Maximum input %d bytes.", maxLen),
-		"It assumes that the varint-encoded length of the decompressed bytes has already been written.", "")
+		"It assumes that the varint-encoded length of the decompressed bytes has already been written.",
+		"It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.",
+		"tmp holds positions of the content, or zeros for s0 = 0.", "")
 	Pragma("noescape")
 
 	if lHashBytes > 7 || lHashBytes <= 4 {
@@ -1288,34 +1284,16 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 	}
 	srcBaseQ := srcBaseBasic.Addr
 
-	// Zero table
-	{
-		iReg := GP64()
-		MOVQ(U32((sTableSize+lTableSize)/8/16), iReg)
-		tablePtr := GP64()
-		MOVQ(table, tablePtr)
-		zeroXmm := XMM()
-		PXOR(zeroXmm, zeroXmm)
-
-		Label("zero_loop_" + name)
-		for i := 0; i < 8; i++ {
-			MOVOU(zeroXmm, Mem{Base: tablePtr, Disp: i * 16})
-		}
-		ADDQ(U8(16*8), tablePtr)
-		DECQ(iReg)
-		JNZ(LabelRef("zero_loop_" + name))
-	}
-
 	{
 		// nextEmit is offset n src where the next emitLiteral should start from.
-		MOVQ(U32(0), nextEmitL)
+		s0 := Load(Param("s0"), GP64())
+		MOVQ(s0, nextEmitL)
 		if o.inputMargin < 8 {
 			panic(fmt.Sprintf("input margin must be at least 8, was %d", o.inputMargin))
 		}
 
 		tmp, tmp2, tmp3 := GP64(), GP64(), GP64()
 		MOVQ(lenSrcQ, tmp)
-		LEAQ(Mem{Base: tmp, Disp: -o.outputMargin}, tmp2)
 		// sLimitL := len(src) - inputMargin
 		LEAQ(Mem{Base: tmp, Disp: -o.inputMargin}, tmp3)
 
@@ -1326,7 +1304,10 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 
 		MOVQ(q(tmp3.As32()), sLimitL)
 
-		// dstLimit := (len(src) - 5 ) - len(src)>>5
+		// The size limit is of the block after s0.
+		SUBQ(s0, tmp)
+		LEAQ(Mem{Base: tmp, Disp: -o.outputMargin}, tmp2)
+		// dstLimit := (n - outputMargin) - n>>5
 		SHRQ(U8(5), tmp)
 		SUBL(tmp.As32(), tmp2.As32()) // tmp2 = tmp2 - tmp
 
@@ -1340,11 +1321,7 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 		MOVQ(tmp2, dstLimitPtrQ)
 	}
 
-	// s = 1
-	s := GP32()
-	MOVL(U32(1), s)
-	// repeatL = 1
-	MOVQ(q(s), repeatL)
+	s := o.genStart(repeatL)
 
 	src := GP64()
 	Load(Param("src").Base(), src)

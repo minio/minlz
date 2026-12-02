@@ -48,63 +48,70 @@ func encodeBlockFast(dst, src []byte) (d int) {
 		if !ok {
 			tmp = &[sz]byte{}
 		}
+		clear(tmp[:])
 		race.WriteSlice(tmp[:])
 		defer encFastPools[pool].Put(tmp)
-		return encodeFastBlockAsm(dst, src, tmp)
+		return encodeFastBlockAsm(dst, src, tmp, 0, 1)
 	case len(src) > 512<<10:
 		const sz, pool = 32768, 0
 		tmp, ok := encFastPools[pool].Get().(*[sz]byte)
 		if !ok {
 			tmp = &[sz]byte{}
 		}
+		clear(tmp[:])
 		race.WriteSlice(tmp[:])
 		defer encFastPools[pool].Put(tmp)
-		return encodeFastBlockAsm2MB(dst, src, tmp)
+		return encodeFastBlockAsm2MB(dst, src, tmp, 0, 1)
 	case len(src) > 64<<10:
 		const sz, pool = 32768, 0
 		tmp, ok := encFastPools[pool].Get().(*[sz]byte)
 		if !ok {
 			tmp = &[sz]byte{}
 		}
+		clear(tmp[:])
 		race.WriteSlice(tmp[:])
 		defer encFastPools[pool].Put(tmp)
-		return encodeFastBlockAsm512K(dst, src, tmp)
+		return encodeFastBlockAsm512K(dst, src, tmp, 0, 1)
 	case len(src) > 16<<10:
 		const sz, pool = 8192, 1
 		tmp, ok := encFastPools[pool].Get().(*[sz]byte)
 		if !ok {
 			tmp = &[sz]byte{}
 		}
+		clear(tmp[:])
 		race.WriteSlice(tmp[:])
 		defer encFastPools[pool].Put(tmp)
-		return encodeFastBlockAsm64K(dst, src, tmp)
+		return encodeFastBlockAsm64K(dst, src, tmp, 0, 1)
 	case len(src) > 4<<10:
 		const sz, pool = 4096, 2
 		tmp, ok := encFastPools[pool].Get().(*[sz]byte)
 		if !ok {
 			tmp = &[sz]byte{}
 		}
+		clear(tmp[:])
 		race.WriteSlice(tmp[:])
 		defer encFastPools[pool].Put(tmp)
-		return encodeFastBlockAsm16K(dst, src, tmp)
+		return encodeFastBlockAsm16K(dst, src, tmp, 0, 1)
 	case len(src) > 1<<10:
 		const sz, pool = 2048, 3
 		tmp, ok := encFastPools[pool].Get().(*[sz]byte)
 		if !ok {
 			tmp = &[sz]byte{}
 		}
+		clear(tmp[:])
 		race.WriteSlice(tmp[:])
 		defer encFastPools[pool].Put(tmp)
-		return encodeFastBlockAsm4K(dst, src, tmp)
+		return encodeFastBlockAsm4K(dst, src, tmp, 0, 1)
 	case len(src) > 32:
 		const sz, pool = 1024, 4
 		tmp, ok := encFastPools[pool].Get().(*[sz]byte)
 		if !ok {
 			tmp = &[sz]byte{}
 		}
+		clear(tmp[:])
 		race.WriteSlice(tmp[:])
 		defer encFastPools[pool].Put(tmp)
-		return encodeFastBlockAsm1K(dst, src, tmp)
+		return encodeFastBlockAsm1K(dst, src, tmp, 0, 1)
 	}
 	return 0
 }
@@ -128,63 +135,70 @@ func encodeBlock(dst, src []byte) (d int) {
 		if !ok {
 			tmp = &[sz]byte{}
 		}
+		clear(tmp[:])
 		race.WriteSlice(tmp[:])
 		defer encPools[pool].Put(tmp)
-		return encodeBlockAsm(dst, src, tmp)
+		return encodeBlockAsm(dst, src, tmp, 0, 1)
 	case len(src) > 512<<10:
 		const sz, pool = 131072, 0
 		tmp, ok := encPools[pool].Get().(*[sz]byte)
 		if !ok {
 			tmp = &[sz]byte{}
 		}
+		clear(tmp[:])
 		race.WriteSlice(tmp[:])
 		defer encPools[pool].Put(tmp)
-		return encodeBlockAsm2MB(dst, src, tmp)
+		return encodeBlockAsm2MB(dst, src, tmp, 0, 1)
 	case len(src) > 64<<10:
 		const sz, pool = 65536, 2
 		tmp, ok := encPools[pool].Get().(*[sz]byte)
 		if !ok {
 			tmp = &[sz]byte{}
 		}
+		clear(tmp[:])
 		race.WriteSlice(tmp[:])
 		defer encPools[pool].Put(tmp)
-		return encodeBlockAsm512K(dst, src, tmp)
+		return encodeBlockAsm512K(dst, src, tmp, 0, 1)
 	case len(src) > 16<<10:
 		const sz, pool = 16384, 3
 		tmp, ok := encPools[pool].Get().(*[sz]byte)
 		if !ok {
 			tmp = &[sz]byte{}
 		}
+		clear(tmp[:])
 		race.WriteSlice(tmp[:])
 		defer encPools[pool].Put(tmp)
-		return encodeBlockAsm64K(dst, src, tmp)
+		return encodeBlockAsm64K(dst, src, tmp, 0, 1)
 	case len(src) > 4<<10:
 		const sz, pool = 8192, 4
 		tmp, ok := encPools[pool].Get().(*[sz]byte)
 		if !ok {
 			tmp = &[sz]byte{}
 		}
+		clear(tmp[:])
 		race.WriteSlice(tmp[:])
 		defer encPools[pool].Put(tmp)
-		return encodeBlockAsm16K(dst, src, tmp)
+		return encodeBlockAsm16K(dst, src, tmp, 0, 1)
 	case len(src) > 1<<10:
 		const sz, pool = 2048, 5
 		tmp, ok := encPools[pool].Get().(*[sz]byte)
 		if !ok {
 			tmp = &[sz]byte{}
 		}
+		clear(tmp[:])
 		race.WriteSlice(tmp[:])
 		defer encPools[pool].Put(tmp)
-		return encodeBlockAsm4K(dst, src, tmp)
+		return encodeBlockAsm4K(dst, src, tmp, 0, 1)
 	case len(src) > minNonLiteralBlockSize:
 		const sz, pool = 1024, 6
 		tmp, ok := encPools[pool].Get().(*[sz]byte)
 		if !ok {
 			tmp = &[sz]byte{}
 		}
+		clear(tmp[:])
 		race.WriteSlice(tmp[:])
 		defer encPools[pool].Put(tmp)
-		return encodeBlockAsm1K(dst, src, tmp)
+		return encodeBlockAsm1K(dst, src, tmp, 0, 1)
 	}
 	return 0
 }
@@ -208,65 +222,157 @@ func encodeBlockBetter(dst, src []byte) (d int) {
 		if !ok {
 			tmp = &[sz]byte{}
 		}
+		clear(tmp[:])
 		race.WriteSlice(tmp[:])
 		defer encBetterPools[pool].Put(tmp)
-		return encodeBetterBlockAsm(dst, src, tmp)
+		return encodeBetterBlockAsm(dst, src, tmp, 0, 1)
 	case len(src) > 512<<10:
 		const sz, pool = 589824, 0
 		tmp, ok := encBetterPools[pool].Get().(*[sz]byte)
 		if !ok {
 			tmp = &[sz]byte{}
 		}
+		clear(tmp[:])
 		race.WriteSlice(tmp[:])
 		defer encBetterPools[pool].Put(tmp)
-		return encodeBetterBlockAsm2MB(dst, src, tmp)
+		return encodeBetterBlockAsm2MB(dst, src, tmp, 0, 1)
 	case len(src) > 64<<10:
 		const sz, pool = 294912, 1
 		tmp, ok := encBetterPools[pool].Get().(*[sz]byte)
 		if !ok {
 			tmp = &[sz]byte{}
 		}
+		clear(tmp[:])
 		race.WriteSlice(tmp[:])
 		defer encBetterPools[pool].Put(tmp)
-		return encodeBetterBlockAsm512K(dst, src, tmp)
+		return encodeBetterBlockAsm512K(dst, src, tmp, 0, 1)
 	case len(src) > 16<<10:
 		const sz, pool = 73728, 2
 		tmp, ok := encBetterPools[pool].Get().(*[sz]byte)
 		if !ok {
 			tmp = &[sz]byte{}
 		}
+		clear(tmp[:])
 		race.WriteSlice(tmp[:])
 		defer encBetterPools[pool].Put(tmp)
-		return encodeBetterBlockAsm64K(dst, src, tmp)
+		return encodeBetterBlockAsm64K(dst, src, tmp, 0, 1)
 	case len(src) > 4<<10:
 		const sz, pool = 36864, 3
 		tmp, ok := encBetterPools[pool].Get().(*[sz]byte)
 		if !ok {
 			tmp = &[sz]byte{}
 		}
+		clear(tmp[:])
 		race.WriteSlice(tmp[:])
 		defer encBetterPools[pool].Put(tmp)
-		return encodeBetterBlockAsm16K(dst, src, tmp)
+		return encodeBetterBlockAsm16K(dst, src, tmp, 0, 1)
 	case len(src) > 1<<10:
 		const sz, pool = 10240, 4
 		tmp, ok := encBetterPools[pool].Get().(*[sz]byte)
 		if !ok {
 			tmp = &[sz]byte{}
 		}
+		clear(tmp[:])
 		race.WriteSlice(tmp[:])
 		defer encBetterPools[pool].Put(tmp)
-		return encodeBetterBlockAsm4K(dst, src, tmp)
+		return encodeBetterBlockAsm4K(dst, src, tmp, 0, 1)
 	case len(src) > minNonLiteralBlockSize:
 		const sz, pool = 4608, 5
 		tmp, ok := encBetterPools[pool].Get().(*[sz]byte)
 		if !ok {
 			tmp = &[sz]byte{}
 		}
+		clear(tmp[:])
 		race.WriteSlice(tmp[:])
 		defer encBetterPools[pool].Put(tmp)
-		return encodeBetterBlockAsm1K(dst, src, tmp)
+		return encodeBetterBlockAsm1K(dst, src, tmp, 0, 1)
 	}
 	return 0
+}
+
+// encodeBlockFast encodes the block after the content in buf with encodeBlockFast.
+// The size class follows buf. The smallest block is that of encodeBlockFast.
+func (d *Dict) encodeBlockFast(dst, buf []byte) int {
+	s0, r0 := len(d.content), d.repeat
+	if len(buf)-s0 <= 32 {
+		return 0
+	}
+	race.ReadSlice(buf)
+	race.WriteSlice(dst)
+	run := func(c int, enc func(t []byte) int) int {
+		return d.dictRun(dictFastAsm+c, dictSetupFor(LevelSuperFast, len(buf)-s0), buf, s0, func(w *dictWork) int { return enc(w.b) })
+	}
+	switch {
+	case len(buf) > 2<<20:
+		return run(0, func(t []byte) int { return encodeFastBlockAsm(dst, buf, (*[65536]byte)(t), s0, r0) })
+	case len(buf) > 512<<10:
+		return run(1, func(t []byte) int { return encodeFastBlockAsm2MB(dst, buf, (*[32768]byte)(t), s0, r0) })
+	case len(buf) > 64<<10:
+		return run(2, func(t []byte) int { return encodeFastBlockAsm512K(dst, buf, (*[32768]byte)(t), s0, r0) })
+	case len(buf) > 16<<10:
+		return run(3, func(t []byte) int { return encodeFastBlockAsm64K(dst, buf, (*[8192]byte)(t), s0, r0) })
+	case len(buf) > 4<<10:
+		return run(4, func(t []byte) int { return encodeFastBlockAsm16K(dst, buf, (*[4096]byte)(t), s0, r0) })
+	case len(buf) > 1<<10:
+		return run(5, func(t []byte) int { return encodeFastBlockAsm4K(dst, buf, (*[2048]byte)(t), s0, r0) })
+	}
+	return run(6, func(t []byte) int { return encodeFastBlockAsm1K(dst, buf, (*[1024]byte)(t), s0, r0) })
+}
+
+// encodeBlock encodes the block after the content in buf with encodeBlock.
+func (d *Dict) encodeBlock(dst, buf []byte) int {
+	s0, r0 := len(d.content), d.repeat
+	if len(buf)-s0 <= minNonLiteralBlockSize {
+		return 0
+	}
+	race.ReadSlice(buf)
+	race.WriteSlice(dst)
+	run := func(c int, enc func(t []byte) int) int {
+		return d.dictRun(dictBlockAsm+c, dictSetupFor(LevelFastest, len(buf)-s0), buf, s0, func(w *dictWork) int { return enc(w.b) })
+	}
+	switch {
+	case len(buf) > 2<<20:
+		return run(0, func(t []byte) int { return encodeBlockAsm(dst, buf, (*[131072]byte)(t), s0, r0) })
+	case len(buf) > 512<<10:
+		return run(1, func(t []byte) int { return encodeBlockAsm2MB(dst, buf, (*[131072]byte)(t), s0, r0) })
+	case len(buf) > 64<<10:
+		return run(2, func(t []byte) int { return encodeBlockAsm512K(dst, buf, (*[65536]byte)(t), s0, r0) })
+	case len(buf) > 16<<10:
+		return run(3, func(t []byte) int { return encodeBlockAsm64K(dst, buf, (*[16384]byte)(t), s0, r0) })
+	case len(buf) > 4<<10:
+		return run(4, func(t []byte) int { return encodeBlockAsm16K(dst, buf, (*[8192]byte)(t), s0, r0) })
+	case len(buf) > 1<<10:
+		return run(5, func(t []byte) int { return encodeBlockAsm4K(dst, buf, (*[2048]byte)(t), s0, r0) })
+	}
+	return run(6, func(t []byte) int { return encodeBlockAsm1K(dst, buf, (*[1024]byte)(t), s0, r0) })
+}
+
+// encodeBlockBetter encodes the block after the content in buf with encodeBlockBetter.
+func (d *Dict) encodeBlockBetter(dst, buf []byte) int {
+	s0, r0 := len(d.content), d.repeat
+	if len(buf)-s0 <= minNonLiteralBlockSize {
+		return 0
+	}
+	race.ReadSlice(buf)
+	race.WriteSlice(dst)
+	run := func(c int, enc func(t []byte) int) int {
+		return d.dictRun(dictBetterAsm+c, dictSetupFor(LevelBalanced, len(buf)-s0), buf, s0, func(w *dictWork) int { return enc(w.b) })
+	}
+	switch {
+	case len(buf) > 2<<20:
+		return run(0, func(t []byte) int { return encodeBetterBlockAsm(dst, buf, (*[589824]byte)(t), s0, r0) })
+	case len(buf) > 512<<10:
+		return run(1, func(t []byte) int { return encodeBetterBlockAsm2MB(dst, buf, (*[589824]byte)(t), s0, r0) })
+	case len(buf) > 64<<10:
+		return run(2, func(t []byte) int { return encodeBetterBlockAsm512K(dst, buf, (*[294912]byte)(t), s0, r0) })
+	case len(buf) > 16<<10:
+		return run(3, func(t []byte) int { return encodeBetterBlockAsm64K(dst, buf, (*[73728]byte)(t), s0, r0) })
+	case len(buf) > 4<<10:
+		return run(4, func(t []byte) int { return encodeBetterBlockAsm16K(dst, buf, (*[36864]byte)(t), s0, r0) })
+	case len(buf) > 1<<10:
+		return run(5, func(t []byte) int { return encodeBetterBlockAsm4K(dst, buf, (*[10240]byte)(t), s0, r0) })
+	}
+	return run(6, func(t []byte) int { return encodeBetterBlockAsm1K(dst, buf, (*[4608]byte)(t), s0, r0) })
 }
 
 // The return codes of the assembly parsers.

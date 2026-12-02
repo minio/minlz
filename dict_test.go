@@ -19,8 +19,15 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"math/rand"
+	"runtime"
+	"runtime/debug"
+	"slices"
+	"strings"
+	"sync"
 	"testing"
 
+	"github.com/minio/minlz/internal/race"
 	"github.com/minio/minlz/internal/reference"
 	"github.com/zeebo/xxh3"
 )
@@ -472,6 +479,288 @@ func TestDictDecodeMinLZOps(t *testing.T) {
 func testSetBlockType(b []byte, typ int) []byte {
 	v, n := binary.Uvarint(b[1:])
 	return append(binary.AppendUvarint([]byte{0}, uint64(typ)<<24|v&(1<<24-1)), b[1+n:]...)
+}
+
+// testDictRecords returns n bytes of text records made from seed. Records of any seed share their
+// structure and words, like the data that dictionaries are made for.
+func testDictRecords(seed int64, n int) []byte {
+	rng := rand.New(rand.NewSource(seed))
+	words := strings.Fields("alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega")
+	w := func() string { return words[rng.Intn(len(words))] }
+	b := make([]byte, 0, n+256)
+	for len(b) < n {
+		b = fmt.Appendf(b, "{\"id\":%d,\"user\":\"%s_%s\",\"tags\":[\"%s\",\"%s\"],\"score\":%d,\"key\":\"%x\"}\n",
+			rng.Intn(1e6), w(), w(), w(), w(), rng.Intn(1000), rng.Uint32())
+	}
+	return b[:n]
+}
+
+// testDictLevels are the levels that Dict.Encode writes MinLZ blocks with.
+var testDictLevels = []int{LevelSuperFast, LevelFastest, LevelBalanced, LevelSmallest, LevelUltra}
+
+// testDictCheck checks that block, which d encoded from src, is of type 3 or stored, and decodes to src.
+func testDictCheck(t testing.TB, d *Dict, src, block []byte) {
+	t.Helper()
+	if len(block) > MaxEncodedLen(len(src)) {
+		t.Fatalf("%d bytes encoded to %d", len(src), len(block))
+	}
+	if typ, _, _, err := d.blockHeader(block); err != nil || typ != 0 && typ != minLZDictBlockType {
+		t.Fatalf("block type %d: %v", typ, err)
+	}
+	got, err := d.Decode(nil, block)
+	if err != nil || !bytes.Equal(got, src) {
+		t.Fatalf("round trip of %d bytes: %v, mismatch at %d", len(src), err, matchLen(got, src))
+	}
+	if got, err := reference.DecodeBlockDict(testRefDict(t, d), block); err != nil || !bytes.Equal(got, src) {
+		t.Fatalf("reference: %v", err)
+	}
+}
+
+// testRefDict returns the reference form of d. It isn't cached: fuzzers make a dictionary per input.
+func testRefDict(t testing.TB, d *Dict) *reference.Dict {
+	rd, err := reference.ParseDict(d.Bytes())
+	if err != nil {
+		t.Fatal("reference:", err)
+	}
+	return rd
+}
+
+// testDictEncodeGo encodes src as a block of type 3 with the Go encoders of levels -1 to 2,
+// which builds with assembly only use here.
+func testDictEncodeGo(d *Dict, src []byte, level int) []byte {
+	s0 := len(d.content)
+	buf := append(append(make([]byte, 0, s0+len(src)+dictPad), d.content...), src...)
+	dst := make([]byte, len(src)+dictSmallBlock)
+	var m int
+	switch level {
+	case LevelSuperFast:
+		m = d.encodeFastGo(dst[5:], buf)
+	case LevelFastest:
+		m = d.encodeBlockGo(dst[5:], buf)
+	case LevelBalanced:
+		m = d.encodeBetterGo(dst[5:], buf)
+	}
+	if m == 0 {
+		return encodeUncompressed(nil, src)
+	}
+	dst[0] = 0
+	binary.PutUvarint(dst[1:], minLZDictBlockType<<24|uint64(len(src)))
+	return dst[:5+m]
+}
+
+// TestDictEncode checks that blocks encoded with dictionaries decode, and that the table setups
+// encode them alike, as each starts the block from the same tables.
+func TestDictEncode(t *testing.T) {
+	defer func(s int) { dictSetup = s }(dictSetup)
+	content := testDictRecords(1, MaxDictContentSize)
+	newDict := func(content []byte, repeat int) *Dict {
+		d, err := NewDict(content, repeat)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	dicts := []struct {
+		name string
+		d    *Dict
+	}{
+		{"empty", newDict(nil, -1)},
+		{"small", newDict(content[:300], 280)},
+		{"128K", newDict(content, -1)},
+		{"128K-repeat", newDict(content, MaxDictContentSize-100)},
+	}
+	recs := testDictRecords(2, MaxBlockSize)
+	maxSize := func(level int) int {
+		switch {
+		case level == LevelUltra && (testing.Short() || race.Enabled):
+			return 64 << 10
+		case level == LevelUltra:
+			return 1 << 20
+		case race.Enabled || testing.Short() && level == LevelSmallest:
+			return 1 << 20
+		}
+		return MaxBlockSize
+	}
+	for _, dc := range dicts {
+		d, cl := dc.d, len(dc.d.content)
+		sizes := []int{1, 15, 16, 17, 100, 1 << 10, 4 << 10, 16 << 10, 64 << 10}
+		if cl < 64<<10 {
+			// The largest block of the classes with 16 bit entries.
+			sizes = append(sizes, 64<<10-cl)
+		}
+		// One dictionary takes the large blocks, which reach the largest size classes.
+		if dc.name == "128K-repeat" {
+			sizes = append(sizes, 1<<20, MaxBlockSize-cl)
+		}
+		for _, n := range sizes {
+			// Blocks start at the repeat position, or with the last byte of the content.
+			src := append(bytes.Clone(d.content[cl-min(cl, d.repeat):]), recs[:n]...)[:n]
+			for _, level := range testDictLevels {
+				if n > maxSize(level) {
+					continue
+				}
+				setups := []int{dictSetupDefault, dictSetupC, dictSetupA, dictSetupF}
+				if level == LevelUltra {
+					// The snapshot of the tree must give what inserting the content gives.
+					setups = []int{dictSetupC, dictSetupA}
+				}
+				var first, firstGo []byte
+				for _, setup := range setups {
+					dictSetup = setup
+					name := fmt.Sprintf("%s, %d bytes, level %d, setup %d:", dc.name, n, level, setup)
+					b, err := d.Encode(nil, src, level)
+					if err != nil {
+						t.Fatal(name, err)
+					}
+					testDictCheck(t, d, src, b)
+					if first == nil {
+						first = b
+					} else if !bytes.Equal(b, first) {
+						t.Error(name, "differs from the first setup")
+					}
+					if level > LevelBalanced || cl == 0 || n < minNonLiteralBlockSize {
+						continue
+					}
+					b = testDictEncodeGo(d, src, level)
+					testDictCheck(t, d, src, b)
+					if firstGo == nil {
+						firstGo = b
+					} else if !bytes.Equal(b, firstGo) {
+						t.Error(name, "differs from the first setup in Go")
+					}
+				}
+				if cl == MaxDictContentSize && n == 1<<10 {
+					plain, _ := Encode(nil, src, level)
+					if len(first) >= len(plain) {
+						t.Errorf("%s, level %d: %d bytes with the dictionary, %d without", dc.name, level, len(first), len(plain))
+					}
+				}
+			}
+		}
+	}
+}
+
+// TestDictEncodeRepeat checks that blocks that start at the repeat position start with a repeat,
+// at the levels that look for repeats first and extend them back.
+func TestDictEncodeRepeat(t *testing.T) {
+	content := testDictRecords(1, 100<<10)
+	d, err := NewDict(content, 50<<10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// After the bytes at the repeat position, nothing matches.
+	src := append(bytes.Clone(content[50<<10:][:400]), make([]byte, 600)...)
+	rand.New(rand.NewSource(1)).Read(src[400:])
+	for _, level := range []int{LevelFastest, LevelSmallest, LevelUltra} {
+		b, err := d.Encode(nil, src, level)
+		if err != nil {
+			t.Fatal(err)
+		}
+		testDictCheck(t, d, src, b)
+		if len(b) < 6 || b[5]&7 != tagRepeat {
+			t.Errorf("level %d: no repeat first", level)
+		}
+	}
+}
+
+// TestDictEncodeConcurrent checks that goroutines that share a dictionary encode as one does.
+func TestDictEncodeConcurrent(t *testing.T) {
+	content := testDictRecords(1, 32<<10)
+	d, err := NewDict(content, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recs := testDictRecords(2, 64<<10)
+	srcs := [][]byte{recs[:100], recs[100:5000], recs[5000:]}
+	levels := []int{LevelSuperFast, LevelFastest, LevelBalanced, LevelSmallest}
+	want := make([][]byte, len(levels)*len(srcs))
+	for i := range want {
+		want[i], _ = d.Encode(nil, srcs[i%len(srcs)], levels[i/len(srcs)])
+	}
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			for i := range want {
+				if got, _ := d.Encode(nil, srcs[i%len(srcs)], levels[i/len(srcs)]); !bytes.Equal(got, want[i]) {
+					t.Errorf("level %d, block %d differs", levels[i/len(srcs)], i%len(srcs))
+				}
+			}
+		})
+	}
+	wg.Wait()
+}
+
+// testDictTablesEqual reports whether the tables a and b hold the same entries.
+func testDictTablesEqual(a, b *dictWork) bool {
+	for i := range 2 {
+		if !slices.Equal(a.u16[i], b.u16[i]) || !slices.Equal(a.u32[i], b.u32[i]) || !slices.Equal(a.u64[i], b.u64[i]) {
+			return false
+		}
+	}
+	return bytes.Equal(a.b, b.b)
+}
+
+// TestDictEncodeHistory checks that a block encodes the same after other blocks as first, with every setup.
+// With setup F, a slot that the restore misses keeps a position of an earlier block, which can point past
+// the end of the next one. On one P with the GC off, the pools return the tables they were given,
+// which F leaves in the state of the masters.
+func TestDictEncodeHistory(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	defer debug.SetGCPercent(debug.SetGCPercent(-1))
+	defer func(s int) { dictSetup = s }(dictSetup)
+	content := testDictRecords(1, 100<<10)
+	recs := testDictRecords(2, 6<<20)
+	sizes := []int{100, 5000, 70 << 10, 600 << 10}
+	if testing.Short() || race.Enabled {
+		sizes = sizes[:3]
+	}
+	checked := 0
+	for _, setup := range []int{dictSetupC, dictSetupA, dictSetupF} {
+		dictSetup = setup
+		for _, level := range testDictLevels {
+			if level == LevelUltra && setup == dictSetupF {
+				continue
+			}
+			for _, n := range sizes {
+				if level == LevelUltra && n > 64<<10 {
+					continue
+				}
+				// The GC is off: free the dictionaries and their tables of the last size.
+				runtime.GC()
+				b := recs[:n]
+				fresh, _ := NewDict(content, 1000)
+				want, _ := fresh.Encode(nil, b, level)
+				d, _ := NewDict(content, 1000)
+				// Blocks of other sizes write other slots.
+				for i, m := range []int{n, 3 * n, n / 3, n} {
+					if _, err := d.Encode(nil, recs[(i+1)<<20:][:m], level); err != nil {
+						t.Fatal(err)
+					}
+				}
+				got, _ := d.Encode(nil, b, level)
+				if !bytes.Equal(got, want) {
+					t.Errorf("setup %d, level %d, %d bytes: the block differs after others", setup, level, n)
+				}
+				if setup != dictSetupF {
+					continue
+				}
+				for c := range dictClasses {
+					tabs := &d.encoder().tabs[c]
+					if w, _ := tabs.clean.Get().(*dictWork); w != nil {
+						if !testDictTablesEqual(w, d.dictMaster(c)) {
+							t.Errorf("level %d, %d bytes, class %d: tables differ from the masters", level, n, c)
+						}
+						tabs.clean.Put(w)
+						checked++
+					}
+				}
+			}
+		}
+	}
+	// The race detector drops some Puts.
+	if checked == 0 && !race.Enabled {
+		t.Error("no tables of setup F came back")
+	}
 }
 
 // TestDictReferenceMinLZ decodes the reference encoder's type 3 and 5 blocks, which use every entry form,
