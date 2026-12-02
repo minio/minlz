@@ -395,7 +395,9 @@ func (d *Dict) encodeFastAsmB(dst, buf []byte) int {
 	race.WriteSlice(dst)
 	c := dictBClassOf(len(buf) - s0)
 	dt := d.dictBContent(dictBLong)
+	race.ReadSlice(dt)
 	return dictBRun(dictBSuperFast, c, func(t []uint32) int {
+		race.WriteSlice(t)
 		switch c {
 		case 0:
 			return encodeFastBlockDictBAsm1K(dst, buf, (*[1 << 9]uint32)(t), dt, s0, r0)
@@ -415,7 +417,9 @@ func (d *Dict) encodeBlockAsmB(dst, buf []byte) int {
 	race.WriteSlice(dst)
 	c := dictBClassOf(len(buf) - s0)
 	dt := d.dictBContent(dictBLong)
+	race.ReadSlice(dt)
 	return dictBRun(dictBFastest, c, func(t []uint32) int {
+		race.WriteSlice(t)
 		switch c {
 		case 0:
 			return encodeBlockDictBAsm1K(dst, buf, (*[1 << 9]uint32)(t), dt, s0, r0)
@@ -435,7 +439,10 @@ func (d *Dict) encodeBetterAsmB(dst, buf []byte) int {
 	race.WriteSlice(dst)
 	c := dictBClassOf(len(buf) - s0)
 	dt, dts := d.dictBContent(dictBLong), d.dictBContent(dictBShort)
+	race.ReadSlice(dt)
+	race.ReadSlice(dts)
 	return dictBRun(dictBBalanced, c, func(t []uint32) int {
+		race.WriteSlice(t)
 		switch c {
 		case 0:
 			return encodeBetterBlockDictBAsm1K(dst, buf, (*[1<<11 + 1<<8]uint32)(t), dt, dts, s0, r0)
@@ -553,6 +560,8 @@ func (e *simdEncoder) runAsm(src []byte, k int, tab []byte) {
 func (e *simdEncoder) runAsmB(src []byte, c int, t, dt, dts []uint32) {
 	race.ReadSlice(src)
 	race.WriteSlice(t)
+	race.ReadSlice(dt)
+	race.ReadSlice(dts)
 	e.asmSite = 0
 	maxOff := simdBetterMaxOff(len(src) - e.pos)
 	for {

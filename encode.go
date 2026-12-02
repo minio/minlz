@@ -676,7 +676,7 @@ func (d *Dict) dictBContent(hash uint8) []uint32 {
 }
 
 // dictBBits returns the bits of the content tables of setup B for content of n bytes:
-// a slot for each position, from 2^8 to 2^16 slots.
+// a slot for each position, but at least 2^8 and at most 2^16 slots.
 func dictBBits(n int) uint8 {
 	return uint8(min(16, max(8, bits.Len(uint(max(n, 2)-1)))))
 }
