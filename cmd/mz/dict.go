@@ -22,11 +22,13 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"math/bits"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/klauspost/compress/s2"
@@ -34,6 +36,7 @@ import (
 	"github.com/minio/minlz"
 	"github.com/minio/minlz/cmd/internal/filepathx"
 	"github.com/minio/minlz/internal/cover"
+	"github.com/minio/minlz/internal/dictbuild"
 	"github.com/zeebo/xxh3"
 )
 
@@ -111,6 +114,11 @@ func mainDictBuild(args []string) {
 		cpu     = fs.Int("cpu", runtime.GOMAXPROCS(0), "Maximum number of threads to use")
 		quiet   = fs.Bool("q", false, "Don't write any output to terminal, except errors")
 		help    = fs.Bool("help", false, "Display help")
+
+		phrases     = fs.Int("phrases", 65535, "Most phrases in the phrase book, at most 65535. 0 builds none")
+		phrasesMin  = fs.String("phrases.min", "", "Leave out the phrases with less than this share of all uses of phrases in the held-out samples, such as 0.1%")
+		phrasesSize = fs.String("phrases.size", "", "Keep the phrases most used for their size that fit in this many bytes of the dictionary, such as 256K")
+		effort      = fs.Int("effort", 2, "Effort on the phrase book: 1, 2 or 3. More takes longer, uses up to 4M, 16M or 64M of the samples, and may compress better")
 	)
 	fs.Usage = func() {
 		w := fs.Output()
@@ -125,9 +133,15 @@ With several input files, each file is a sample, or with -bs, each piece of that
 of the files. Samples should be like the files or blocks that the dictionary will
 compress. The dictionary is built from 3/4 of the samples, and tested on the rest.
 
-A dictionary holds up to -size bytes of content. Phrase books and dictionary tables
-are not built yet. Each level of -level gets the dictionary that suits it best,
-written as <id>.mzd, so levels that get the same dictionary share the file.
+A dictionary holds up to -size bytes of content, and a phrase book: up to 65535
+phrases of up to 64 bytes from the samples, which compressed data copies by number.
+Phrase books are built for the levels that use them: 1, 2, 3 and ultra with -classic.
+A phrase book keeps the phrases that compress the held-out samples best, or fewer with
+-phrases, -phrases.min and -phrases.size, which make dictionaries smaller to include
+in streams. Dictionary tables are not built yet.
+
+Each level of -level gets the dictionary that suits it best, written as <id>.mzd,
+so levels that get the same dictionary share the file.
 
 Wildcards are accepted: testdir/*.json uses all files in testdir ending with .json
 
@@ -158,6 +172,22 @@ Options:`)
 	if *out != "" && len(levels) > 1 {
 		exitErr(errors.New("-o takes one level: with several, the dictionaries are written as <id>" + minlzDictExt))
 	}
+	pbOpts := dictbuild.Options{Entries: *phrases, Effort: *effort, Workers: *cpu}
+	if *phrasesMin != "" {
+		pbOpts.MinShare, err = toShare(*phrasesMin)
+		exitErr(err)
+	}
+	maxBook, err := toSize(*phrasesSize)
+	exitErr(err)
+	switch {
+	case *phrases < 0 || *phrases > 65535:
+		exitErr(errors.New("-phrases out of range: must be 0..65535"))
+	case *effort < 1 || *effort > 3:
+		exitErr(errors.New("-effort must be 1, 2 or 3"))
+	case maxBook > math.MaxInt32:
+		exitErr(errors.New("-phrases.size out of range: must be at most 2G"))
+	}
+	pbOpts.MaxSize = int(maxBook)
 
 	files := globFiles(fs.Args())
 	stream := len(files) == 1
@@ -212,11 +242,14 @@ Options:`)
 			fmt.Printf("Samples:     %d, %d bytes. Held out to test: %d, %d bytes\n", len(samples), samplesSize(samples), len(test), samplesSize(test))
 		}
 	}
+	pb, err := dictbuild.New(samples[:len(samples)-len(test)], test, pbOpts)
+	exitErr(err)
 	// first holds the first level that got each dictionary.
 	first := map[uint64]int{}
 	for l, lvl := range levels {
-		d, err := minlz.NewDict(contents[l], -1)
+		r, err := pb.Build(contents[l], lvl)
 		exitErr(err)
+		d := r.Dict
 		name := cmp.Or(*out, dictFileName(d.ID()))
 		f, ok := first[d.ID()]
 		if !ok {
@@ -230,19 +263,37 @@ Options:`)
 		if ok {
 			fmt.Printf("%sdictionary %s, the same as for level %s -> %s\n", label, dictIDString(d.ID()), names[f], name)
 		} else {
-			fmt.Printf("%sdictionary %s, content %d bytes -> %s\n", label, dictIDString(d.ID()), d.ContentSize(), name)
+			fmt.Printf("%sdictionary %s, %d bytes, with content of %d bytes in %d -> %s\n",
+				label, dictIDString(d.ID()), len(d.Bytes()), d.ContentSize(), r.ContentSize, name)
 		}
-		without, with := encodedSize(minlz.Encode, test, lvl), encodedSize(d.Encode, test, lvl)
+		without, with := r.Without, r.Size
 		fmt.Printf("  held out:  compressed to %d bytes without the dictionary, %d bytes with it (%+.1f%%",
 			without, with, float64(with-without)*100/float64(without))
 		if stream {
 			fmt.Printf(", %+d bytes per block", (with-without)/int64(len(test)))
 		}
 		fmt.Println(")")
+		switch {
+		case r.Entries > 0:
+			fmt.Printf("  phrases:   %d phrases take %d bytes, and save %.1f%% against %d bytes with the content alone\n",
+				r.Entries, r.BookSize, float64(r.Content-with)*100/float64(r.Content), r.Content)
+		case *phrases > 0:
+			fmt.Println("  phrases:   none")
+		}
 		if stream {
 			fmt.Printf("  in stream: the dictionary takes %d bytes in a stream that includes it (mz c -dict)\n", 4+len(d.Bytes()))
 		}
 	}
+}
+
+// toShare returns the percentage s of -phrases.min, such as 0.1%, in millionths.
+func toShare(s string) (int, error) {
+	v, ok := strings.CutSuffix(strings.TrimSpace(s), "%")
+	f, err := strconv.ParseFloat(v, 64)
+	if share := math.Round(f * 1e4); ok && err == nil && share >= 1 && share <= 1e6 {
+		return int(share), nil
+	}
+	return 0, fmt.Errorf("-phrases.min %q: must be a percentage from 0.0001%% to 100%%, such as 0.1%%", s)
 }
 
 // dictLevels returns the levels of a comma-separated list of 'mz c' level options, without repeats, and their names.
