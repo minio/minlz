@@ -1778,7 +1778,7 @@ func TestSIMDEntropyBits(t *testing.T) {
 		if float64(low) > h {
 			t.Fatalf("%s layout %d: bound %d above entropy %.3f", name, layout, low, h)
 		}
-		e.tmp[0].setCode(k, &e.hist)
+		e.tmp[0].setCode(&e.hist, syms)
 		e.tmp[1].setClass(layout, &e.hist, syms)
 		for i, size := range []int{simdCodeBytes[k], simdClassBytes[layout]} {
 			c, ok := e.tmp[i].cost(&e.hist, syms)
@@ -2663,7 +2663,7 @@ func TestUltraStreamCounts(t *testing.T) {
 	src := simdTestParseInput(rand.New(rand.NewSource(1)))[:64<<10]
 	u := new(ultraParser)
 	u.simd, u.minRep, u.maxOff = true, 2, len(src)-1
-	u.st.init(src)
+	u.st.init(src, 136)
 	first := u.st
 	seqs := u.parse(src, 0, 1)
 	block := make([]byte, MaxEncodedLen(len(src)))

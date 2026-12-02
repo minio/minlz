@@ -70,15 +70,17 @@ type ultraOpt struct{ price, off, mlen, litlen, rep int32 }
 // ultraStats is zstd's optState_t for the SIMD streams: frequencies, and prices in 1/256 bits.
 type ultraStats struct {
 	lit                                   [256]uint32
-	tok                                   [136]uint32
+	tok                                   [simdEntToks]uint32
 	ll                                    [34]uint32
 	off                                   [176]uint32
 	esc                                   [256]uint32
 	litSum, tokSum, llSum, offSum, escSum uint32
+	// toks is the number of token values: 136, or simdEntToks in a block of type 4, whose entry tokens follow.
+	toks int
 	// stored has a bit for each operation stream that is stored, at 8 bits a value, by its simdTok to simdEsc.
 	stored uint8
 	litP   [256]int32
-	tokP   [136]int32
+	tokP   [simdEntToks]int32
 	llP    [34]int32
 	offP   [176]int32
 	escP   [256]int32
@@ -103,7 +105,7 @@ type ultraParser struct {
 	maxOff   int
 	// snap, if set, is the tree of the content of a dictionary, which parse copies instead of inserting the content.
 	snap *ultraSnap
-	// ph, if set, is the index of a phrase book, whose entries a classic block of type 5 copies.
+	// ph, if set, is the index of a phrase book, whose entries a classic block of type 5 or a SIMD block of type 4 copies.
 	ph *phraseChains
 	es []ultraEnt
 	// hash3 has the last position+1 of each hash of 3 bytes, of the positions before next3.
@@ -200,7 +202,7 @@ func ultraHashBits(n int) uint {
 func (e *simdEncoder) encodeBlockUltra(src []byte) {
 	u := getUltra()
 	defer putUltra(u)
-	u.s0, u.r0 = e.pos, e.rep
+	u.s0, u.r0, u.ph = e.pos, e.rep, e.chains
 	if e.pos > 0 {
 		u.snap = e.dict.ultraSnap(LevelUltraSIMD, src)
 	}
@@ -216,7 +218,11 @@ func (u *ultraParser) parseSIMD(src []byte, short bool) []ultraSeq {
 	if short {
 		u.minRep, u.opCost = 1, ultraOpCost
 	}
-	u.st.init(src[u.s0:])
+	toks := 136
+	if u.ph != nil {
+		toks = simdEntToks
+	}
+	u.st.init(src[u.s0:], toks)
 	if n := len(src) - u.s0; n > ultraStoredMax && n <= ultraTwoPassMax {
 		// Streams of few values are stored, which the statistics don't know. A first parse finds them,
 		// and its statistics start the second, as zstd's first block.
@@ -496,8 +502,8 @@ func ultraSum(t []uint32) (n uint32) {
 	return n
 }
 
-// init starts the statistics of the block src, as the first block of ZSTD_rescaleFreqs.
-func (s *ultraStats) init(src []byte) {
+// init starts the statistics of the block src with toks token values, as the first block of ZSTD_rescaleFreqs.
+func (s *ultraStats) init(src []byte, toks int) {
 	var h [256]uint32
 	for _, b := range src {
 		h[b]++
@@ -505,8 +511,9 @@ func (s *ultraStats) init(src []byte) {
 	for i, c := range h {
 		s.lit[i] = c>>8 + min(c, 1)
 	}
+	s.toks = toks
 	for i := range s.tok {
-		s.tok[i] = 1
+		s.tok[i] = uint32(min(max(toks-i, 0), 1))
 	}
 	for i := range s.ll {
 		s.ll[i] = min(uint32(i), 1)
@@ -551,7 +558,7 @@ func (s *ultraStats) setPrices() {
 func ultraStoredStreams(cur, first *ultraStats) (stored uint8) {
 	var h [256]uint64
 	var t simdTable
-	for k, f := range [...][2][]uint32{{cur.tok[:], first.tok[:]}, {cur.ll[:], first.ll[:]}, {cur.off[:], first.off[:]}, {cur.esc[:], first.esc[:]}} {
+	for k, f := range [...][2][]uint32{{cur.tok[:cur.toks], first.tok[:]}, {cur.ll[:], first.ll[:]}, {cur.off[:], first.off[:]}, {cur.esc[:], first.esc[:]}} {
 		clear(h[:])
 		n := 0
 		for i, v := range f[0] {
@@ -561,7 +568,7 @@ func ultraStoredStreams(cur, first *ultraStats) (stored uint8) {
 		coded := false
 		if n > simdBlockBits/7 {
 			syms := len(f[0])
-			t.setCode(k, &h)
+			t.setCode(&h, syms)
 			c, ok := t.cost(&h, syms)
 			coded = ok && c+8*t.n+simdBlockBits < 8*n
 			if !coded {
@@ -589,7 +596,7 @@ func (s *ultraStats) rescale() {
 		return ultraSum(t)
 	}
 	s.litSum = sc(s.lit[:], 12)
-	s.tokSum = sc(s.tok[:], 11)
+	s.tokSum = sc(s.tok[:s.toks], 11)
 	s.llSum = sc(s.ll[:], 11)
 	s.offSum = sc(s.off[:], 11)
 	s.escSum = sc(s.esc[:], 11)
@@ -616,6 +623,11 @@ func (s *ultraStats) update(src []byte, q ultraSeq, rep int) {
 		} else {
 			s.addLL(ll)
 		}
+	}
+	if off < 0 {
+		// Entry -off-1, whose number has bits.Len(-off)-1 raw bits.
+		s.addTok((simdEntCode+bits.Len(uint(-off))-1)<<2 | t)
+		return
 	}
 	if off == rep {
 		t |= 1
@@ -836,13 +848,21 @@ func (u *ultraParser) relaxEnts(cur, lastPos int, es []ultraEnt) int {
 	opt := &u.opt
 	st := opt[cur]
 	ll := int(st.litlen)
+	// A SIMD entry is a token with the literal bit, and the raw bits of its number (SPEC_DICT.md 2.4).
+	t := min(ll, 1) << 1
 	for _, e := range es {
 		pos := cur + int(e.len)
 		if pos >= ultraOptNum {
 			continue
 		}
-		// The price of opt[cur] has the header of the literals, which fused literals don't take.
-		price := int(st.price) + (entryCost(ll, int(e.idx))-ultraHdr(ll))*ultraByte
+		var price int
+		if u.simd {
+			b := bits.Len(uint(e.idx+1)) - 1
+			price = int(st.price) + 51 + u.opCost + int(u.st.tokP[(simdEntCode+b)<<2|t]) + b<<8
+		} else {
+			// The price of opt[cur] has the header of the literals, which fused literals don't take.
+			price = int(st.price) + (entryCost(ll, int(e.idx))-ultraHdr(ll))*ultraByte
+		}
 		if pos > lastPos || price < int(opt[pos].price) {
 			for lastPos < pos {
 				lastPos++
@@ -1064,6 +1084,11 @@ func ultraEmitSIMD(e *simdEncoder, src []byte, seqs []ultraSeq) {
 	for _, q := range seqs {
 		ml, off := int(q.ml), int(q.off)
 		lits := src[anchor : anchor+int(q.ll)]
+		if off < 0 {
+			e.emitEntryLits(lits, -off-1, ml)
+			anchor += len(lits) + ml
+			continue
+		}
 		n := ml
 		if off < simdMaxLen && n > 2*simdMaxLen {
 			n = simdMaxLen

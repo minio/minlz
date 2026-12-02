@@ -717,15 +717,15 @@ func testDictAsmLevel(level int) bool {
 	return level >= LevelSuperFastSIMD && level <= LevelBalancedSIMD
 }
 
-// testDictCheck checks that block, which d encoded from src at level, is of type 2 at SIMD levels, of type 3
-// or 5 (with a phrase book) at the others, or doesn't use d, and decodes to src.
+// testDictCheck checks that block, which d encoded from src at level, is of type 2 or 4 (with a phrase book)
+// at SIMD levels, of type 3 or 5 (with a phrase book) at the others, or doesn't use d, and decodes to src.
 func testDictCheck(t testing.TB, d *Dict, src, block []byte, level int) {
 	t.Helper()
 	if len(block) > MaxEncodedLen(len(src)) {
 		t.Fatalf("%d bytes encoded to %d", len(src), len(block))
 	}
 	typ, _, _, err := d.blockHeader(block)
-	ok := typ == 0 || typ == simdDictBlockType
+	ok := typ == 0 || typ == simdDictBlockType || typ == simdPhraseBlockType && d.phrases != nil
 	if !isSIMDLevel(level) {
 		ok = typ == 0 || typ == minLZDictBlockType || typ == minLZPhraseBlockType && d.phrases != nil
 	}
@@ -744,11 +744,18 @@ func testDictCheck(t testing.TB, d *Dict, src, block []byte, level int) {
 
 // testPhraseCheck checks block, which d encoded from src at level, as testDictCheck does. If the level takes entries
 // of the phrase book of d, a block of type 5 must have entries, and one of type 3 none, and decode as type 5 too.
+// At SIMD levels, a block of type 4 must have entries, and one of type 2 none.
 func testPhraseCheck(t testing.TB, d *Dict, src, block []byte, level int) {
 	t.Helper()
 	testDictCheck(t, d, src, block, level)
 	typ, _, body, _ := d.blockHeader(block)
 	if typ == 0 || !d.usesPhrases(level) {
+		return
+	}
+	if isSIMDLevel(level) {
+		if n := testSIMDEntries(t, d, block); (n > 0) != (typ == simdPhraseBlockType) {
+			t.Fatalf("block of type %d with %d entries", typ, n)
+		}
 		return
 	}
 	if st := testT5Ops(body); (st.entries() > 0) != (typ == minLZPhraseBlockType) {
@@ -853,6 +860,15 @@ func testT5Ops(b []byte) (st testT5Stats) {
 		prev = o
 	}
 	return st
+}
+
+// testSIMDEntries returns the number of entry operations of block, a block of d, which the reference decoder walks.
+func testSIMDEntries(t testing.TB, d *Dict, block []byte) (n int) {
+	t.Helper()
+	if _, err := reference.WalkBlockDict(testRefDict(t, d), block, &reference.DictWalker{Entry: func(_, _ int) { n++ }}); err != nil {
+		t.Fatal("reference:", err)
+	}
+	return n
 }
 
 // testRefDict returns the reference form of d. It isn't cached: fuzzers make a dictionary per input.
@@ -1301,6 +1317,9 @@ func testRandBytes(rng *rand.Rand, n int) []byte {
 	return b
 }
 
+// testDictPhraseLevels are the levels that take entries of phrase books by default.
+var testDictPhraseLevels = []int{LevelFastest, LevelBalanced, LevelSmallest, LevelUltra, LevelSmallestSIMD, LevelUltraSIMD}
+
 // TestDictEncodePhrases checks blocks of dictionaries with a phrase book at every level, with every set of probes
 // at the fast levels and every table setup: they decode as testDictCheck checks, and the setups encode alike.
 func TestDictEncodePhrases(t *testing.T) {
@@ -1320,12 +1339,12 @@ func TestDictEncodePhrases(t *testing.T) {
 	if !testing.Short() && !race.Enabled {
 		sizes = append(sizes, 1<<20)
 	}
-	type5 := map[int]int{}
+	ents := map[int]int{}
 	for _, dc := range dicts {
 		d := dc.d
 		for _, n := range sizes {
 			src := recs[:n]
-			for _, level := range testDictLevels {
+			for _, level := range testDictAllLevels {
 				probes := []uint8{0}
 				if level <= LevelBalanced {
 					probes = []uint8{probeSearch, probePost, probeMatch, probeSearch | probePost | probeMatch}
@@ -1336,7 +1355,7 @@ func TestDictEncodePhrases(t *testing.T) {
 							dictProbes[level+1] = p
 						}
 						setups := []int{dictSetupC, dictSetupA, dictSetupF}
-						if level == LevelUltra {
+						if level == LevelUltra || level == LevelUltraSIMD {
 							setups = setups[:2]
 						}
 						var first []byte
@@ -1349,8 +1368,8 @@ func TestDictEncodePhrases(t *testing.T) {
 							testPhraseCheck(t, d, src, b, level)
 							if first == nil {
 								first = b
-								if typ, _, _, _ := d.blockHeader(b); typ == minLZPhraseBlockType {
-									type5[level]++
+								if typ, _, _, _ := d.blockHeader(b); typ >= simdPhraseBlockType {
+									ents[level]++
 								}
 							} else if !bytes.Equal(b, first) {
 								t.Errorf("setup %d differs from the first", setup)
@@ -1361,9 +1380,9 @@ func TestDictEncodePhrases(t *testing.T) {
 			}
 		}
 	}
-	for _, level := range testDictLevels {
-		if type5[level] == 0 {
-			t.Errorf("level %d wrote no blocks of type 5", level)
+	for _, level := range testDictPhraseLevels {
+		if ents[level] == 0 {
+			t.Errorf("level %d wrote no blocks with entries", level)
 		}
 	}
 }
