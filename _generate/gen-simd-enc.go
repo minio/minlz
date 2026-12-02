@@ -90,15 +90,34 @@ func genSIMDEnc() {
 	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBAsm16K", 15, 12, 4, true, false)
 	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBAsm4K", 13, 11, 4, true, false)
 	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBAsm1K", 12, 9, 4, true, false)
-	// Blocks of type 4, which take entries of the phrase book: with the tables of blocks over 64 KiB at every size,
-	// as the Go parsers, and with setup B.
-	block.phrases = true
-	genSIMDEncodeBlockAsm("encodeBlockSIMDPhrasesAsm", 15, 4, block)
+	// Blocks of type 4, which take entries of the phrase book, with the tables of the parsers without entries.
+	phrases := block
+	phrases.phrases = true
+	genSIMDEncodeBlockAsm("encodeBlockSIMDPhrasesAsm", 15, 4, phrases)
 	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDPhrasesAsm", 17, 14, 4, false, true)
 	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBPhrasesAsm64K", 16, 13, 4, true, true)
 	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBPhrasesAsm16K", 15, 12, 4, true, true)
 	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBPhrasesAsm4K", 13, 11, 4, true, true)
 	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBPhrasesAsm1K", 12, 9, 4, true, true)
+	// Setup B of Fastest, with the tables and hashes of dictBClasses, without and with entries.
+	classes := []struct {
+		name            string
+		bits, hashBytes int
+	}{{"64K", 13, 6}, {"16K", 12, 5}, {"4K", 10, 4}, {"1K", 9, 4}}
+	for _, ph := range []bool{false, true} {
+		for _, c := range classes {
+			b := block
+			b.dictB, b.phrases, b.hashBytes = true, ph, c.hashBytes
+			name := "encodeBlockSIMDDictBAsm"
+			if ph {
+				name = "encodeBlockSIMDDictBPhrasesAsm"
+			}
+			genSIMDEncodeBlockAsm(name+c.name, c.bits, 4, b)
+		}
+	}
+	// With entries, for up to 64 KiB of content and block.
+	genSIMDEncodeBlockAsm("encodeBlockSIMDPhrasesAsm64K", 14, 2, phrases)
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDPhrasesAsm64K", 16, 13, 2, false, true)
 }
 
 func init() {
@@ -793,12 +812,18 @@ type simdBlockParams struct {
 	noOverlap        bool // as simdEncoder.noOverlap
 	// phrases takes entries of the phrase book pb in book, as encodeBlockGoPhrases does with probeSearch|probeMatch.
 	phrases bool
+	// dictB parses with setup B of dictionaries, as encodeBlockGoB: tab holds 32 bit positions of the block,
+	// and dt, the long table of the content, is probed where tab finds no match.
+	dictB bool
 }
 
 // genSIMDEncodeBlockAsm generates name, the parser of encodeFastBlockGo or encodeBlockGo, or of their 64K versions,
 // with 1<<tableBits table entries of entryBytes.
 func genSIMDEncodeBlockAsm(name string, tableBits, entryBytes int, p simdBlockParams) {
 	sig := fmt.Sprintf("func(st *simdStreams, src []byte, tab *[%d]byte", entryBytes<<tableBits)
+	if p.dictB {
+		sig = fmt.Sprintf("func(st *simdStreams, src []byte, tab *[%d]uint32, dt []uint32", 1<<tableBits)
+	}
 	if p.phrases {
 		sig += ", pb []uint64, book []byte"
 	}
@@ -813,6 +838,9 @@ func genSIMDEncodeBlockAsm(name string, tableBits, entryBytes int, p simdBlockPa
 		e.phrases()
 	}
 	src, s := e.load()
+	if p.dictB {
+		dictBStart()
+	}
 	table := regTable{r: GP64(), scale: uint8(entryBytes)}
 	Load(Param("tab"), table.r)
 	// The probes of the phrase book load the table again.
@@ -905,12 +933,29 @@ func genSIMDEncodeBlockAsm(name string, tableBits, entryBytes int, p simdBlockPa
 		before(cand, s1)
 		cmp(cand, cv2)
 		JEQ(LabelRef("match2_" + name))
+		if p.dictB {
+			// The content at s and s+1.
+			dictBProbe("dt", cv, dictBLong, cand)
+			cmp(cand, cv)
+			JEQ(LabelRef("match_" + name))
+			x := GP64()
+			MOVQ(Mem{Base: src, Index: s, Scale: 1, Disp: 1}, x)
+			dictBProbe("dt", x, dictBLong, cand)
+			cmp(cand, x)
+			JEQ(LabelRef("dict_match1_" + name))
+		}
 		if e.pb != nil {
 			e.probe(src, s, s, false, nil, entry, reload)
 		}
 		MOVQ(Mem{Base: src, Index: nextS, Scale: 1}, cv)
 		MOVQ(nextS, s)
 		JMP(search)
+
+		if p.dictB {
+			Label("dict_match1_" + name)
+			INCQ(s)
+			JMP(LabelRef("match_" + name))
+		}
 
 		Label("match1_" + name)
 		LEAQ(Mem{Base: s, Disp: 2}, s1)
@@ -962,7 +1007,17 @@ func genSIMDEncodeBlockAsm(name string, tableBits, entryBytes int, p simdBlockPa
 		table.SaveIdx(s, h)
 		before(cand, s)
 		cmp(cand, x)
-		JNE(LabelRef("post_none_" + name))
+		if p.dictB {
+			// The content at s.
+			found := e.label("post_found")
+			JEQ(found)
+			dictBProbe("dt", x, dictBLong, cand)
+			cmp(cand, x)
+			JNE(LabelRef("post_none_" + name))
+			Label(string(found))
+		} else {
+			JNE(LabelRef("post_none_" + name))
+		}
 		base, off := GP64(), GP64()
 		MOVQ(s, base)
 		MOVQ(s, off)

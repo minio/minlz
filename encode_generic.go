@@ -88,6 +88,6 @@ func (d *Dict) encodeBetterB5(dst, buf []byte, sink *dictSink) (int, bool) {
 }
 
 // parseAsm, runAsm and runAsmB are not called, as simdEncAsm is false.
-func (e *simdEncoder) parseAsm(src []byte, k int)                     {}
-func (e *simdEncoder) runAsm(src []byte, k int, tab []byte)           {}
-func (e *simdEncoder) runAsmB(src []byte, c int, t, dt, dts []uint32) {}
+func (e *simdEncoder) parseAsm(src []byte, k int)                        {}
+func (e *simdEncoder) runAsm(src []byte, k int, tab []byte)              {}
+func (e *simdEncoder) runAsmB(src []byte, k, c int, t, dt, dts []uint32) {}

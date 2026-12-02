@@ -532,7 +532,8 @@ const (
 	dictSetupF
 	// dictSetupB keeps the positions of the content in read-only tables of the dictionary, which the encoder probes
 	// next to tables of the block, cleared and sized as without a dictionary, so a block costs no table setup.
-	// LevelSuperFast, LevelFastest, LevelBalanced and LevelBalancedSIMD have it for blocks of up to dictBLimit bytes.
+	// LevelSuperFast, LevelFastest, LevelBalanced, LevelFastestSIMD and LevelBalancedSIMD have it for blocks of up to
+	// dictBLimit bytes.
 	dictSetupB
 )
 
@@ -548,6 +549,7 @@ var (
 	dictBMaxSuperFast    = 16 << 10
 	dictBMaxFastest      = 16 << 10
 	dictBMaxBalanced     = 16 << 10
+	dictBMaxFastestSIMD  = 16 << 10
 	dictBMaxBalancedSIMD = 16 << 10
 )
 
@@ -560,6 +562,8 @@ func dictBMaxFor(level int) int {
 		return dictBMaxFastest
 	case LevelBalanced:
 		return dictBMaxBalanced
+	case LevelFastestSIMD, LevelFastestSIMD | LevelSIMDDelta:
+		return dictBMaxFastestSIMD
 	case LevelBalancedSIMD, LevelBalancedSIMD | LevelSIMDDelta:
 		return dictBMaxBalancedSIMD
 	}
@@ -602,15 +606,18 @@ const (
 	dictBSuperFast = iota
 	dictBFastest
 	dictBBalanced
+	dictBFastestSIMD
 	dictBBalancedSIMD
 )
 
 // dictBClasses has the size classes of setup B by level and class. _generate/gen.go and gen-simd-enc.go mirror them.
-var dictBClasses = [4][4]dictBClass{
+var dictBClasses = [5][4]dictBClass{
 	dictBSuperFast: {{[2]uint8{9}, 8, 3, 4}, {[2]uint8{10}, 8, 4, 4}, {[2]uint8{11}, 8, 4, 4}, {[2]uint8{12}, 8, 4, 4}},
 	dictBFastest:   {{[2]uint8{9}, 4, 4, 3}, {[2]uint8{10}, 4, 5, 3}, {[2]uint8{12}, 5, 5, 3}, {[2]uint8{13}, 6, 5, 3}},
 	dictBBalanced:  {{[2]uint8{11, 8}, 6, 4, 1}, {[2]uint8{12, 10}, 6, 5, 1}, {[2]uint8{14, 11}, 6, 6, 1}, {[2]uint8{15, 12}, 6, 6, 1}},
-	// The SIMD parser steps as for larger blocks.
+	// The SIMD parsers step as for larger blocks. FastestSIMD has the tables of Fastest: the hashes of fewer bytes
+	// in smaller blocks gain more than larger tables.
+	dictBFastestSIMD:  {{[2]uint8{9}, 4, 6, 4}, {[2]uint8{10}, 4, 6, 4}, {[2]uint8{12}, 5, 6, 4}, {[2]uint8{13}, 6, 6, 4}},
 	dictBBalancedSIMD: {{[2]uint8{12, 9}, 7, 7, 1}, {[2]uint8{13, 11}, 7, 7, 1}, {[2]uint8{15, 12}, 7, 7, 1}, {[2]uint8{16, 13}, 7, 7, 1}},
 }
 
@@ -628,7 +635,7 @@ func dictBClassOf(n int) int {
 }
 
 // dictBTables pools the tables of blocks of setup B, as *dictBWork, by level and size class.
-var dictBTables [4][4]sync.Pool
+var dictBTables [len(dictBClasses)][4]sync.Pool
 
 // dictBWork holds the tables of a block of setup B: the table, or the long table followed by the short one.
 type dictBWork struct {

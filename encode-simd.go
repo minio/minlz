@@ -366,8 +366,8 @@ func (e *simdEncoder) parse(src []byte, level int) {
 // parseDict parses src, which starts with the content of e.dict, with parser k of parseAsm, or its version for 64 KB,
 // in assembly if asm. The tables hold the content as the setup of level says.
 func (e *simdEncoder) parseDict(src []byte, level, k int, asm bool) {
-	if k == simdAsmBetter && dictSetupFor(level, len(src)-e.pos) == dictSetupB {
-		e.parseDictB(src, asm)
+	if dictSetupFor(level, len(src)-e.pos) == dictSetupB {
+		e.parseDictB(src, k, asm, 0)
 		return
 	}
 	if len(src) <= 64<<10 {
@@ -398,18 +398,28 @@ func (e *simdEncoder) parseDict(src []byte, level, k int, asm bool) {
 	})
 }
 
-// parseDictB parses src, which starts with the content of e.dict, at LevelBalancedSIMD with setup B,
-// in assembly if asm.
-func (e *simdEncoder) parseDictB(src []byte, asm bool) {
+// parseDictB parses src, which starts with the content of e.dict, with setup B at LevelFastestSIMD or LevelBalancedSIMD,
+// k simdAsmBlock or simdAsmBetter, in assembly if asm. With e.buckets, the parsers take entries, where probes says.
+func (e *simdEncoder) parseDictB(src []byte, k int, asm bool, probes uint8) {
 	c := dictBClassOf(len(src) - e.pos)
-	dt, dts := e.dict.dictBContent(dictBLong), e.dict.dictBContent(dictBShort)
-	dictBRun(dictBBalancedSIMD, c, func(t []uint32) int {
-		if asm {
-			e.runAsmB(src, c, t, dt, dts)
-		} else {
-			cl := &dictBClasses[dictBBalancedSIMD][c]
-			l := 1 << cl.bits[0]
-			e.encodeBlockBetterGoB(src, t[:l], t[l:], dt, dts, cl)
+	l, dt, dts := dictBFastestSIMD, e.dict.dictBContent(dictBLong), []uint32(nil)
+	if k == simdAsmBetter {
+		l, dts = dictBBalancedSIMD, e.dict.dictBContent(dictBShort)
+	}
+	dictBRun(l, c, func(t []uint32) int {
+		cl := &dictBClasses[l][c]
+		n := 1 << cl.bits[0]
+		switch {
+		case asm:
+			e.runAsmB(src, k, c, t, dt, dts)
+		case k == simdAsmBlock && e.buckets != nil:
+			e.encodeBlockGoBPhrases(src, t, dt, cl, e.buckets, probes)
+		case k == simdAsmBlock:
+			e.encodeBlockGoB(src, t, dt, cl)
+		case e.buckets != nil:
+			e.encodeBlockBetterGoBPhrases(src, t[:n], t[n:], dt, dts, cl, e.buckets, probes)
+		default:
+			e.encodeBlockBetterGoB(src, t[:n], t[n:], dt, dts, cl)
 		}
 		return 0
 	})

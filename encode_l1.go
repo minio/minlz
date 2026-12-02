@@ -1007,3 +1007,164 @@ emitRemainder:
 	}
 	return d
 }
+
+// encodeBlockGoB parses the block after the content in src at e.pos like encodeBlockGo, with setup B,
+// and exactly as encodeBlockSIMDDictBAsm1K to 64K. table holds the positions of the block, as size class c says,
+// and dt those of the content, probed as encodeBlockDictB does: at s and s+1 in the search, and after an operation.
+func (e *simdEncoder) encodeBlockGoB(src []byte, table, dt []uint32, c *dictBClass) {
+	th, ch := newDictHasher(c.hash, c.bits[0]), dictBHasher(dt, dictBLong)
+	skipLog, inc := c.skipLog&63, int(c.inc)
+	sLimit := len(src) - inputMargin
+	nextEmit, s, repeat := e.pos, max(e.pos, 1), e.rep
+	cv := load64(src, s)
+	for {
+		candidate := 0
+		for {
+			nextS := s + (s-nextEmit)>>skipLog + inc
+			if nextS > sLimit {
+				goto emitRemainder
+			}
+			hash0 := th.hash(cv)
+			hash1 := th.hash(cv >> 8)
+			candidate = int(table[hash0])
+			candidate2 := int(table[hash1])
+			table[hash0] = uint32(s)
+			table[hash1] = uint32(s + 1)
+			hash2 := th.hash(cv >> 16)
+
+			const checkRep = 1
+			if uint32(cv>>(checkRep*8)) == load32(src, s-repeat+checkRep) {
+				base := s + checkRep
+				for i := base - repeat; base > nextEmit && i > 0 && load8(src, i-1) == load8(src, base-1); {
+					i--
+					base--
+				}
+				candidate := s - repeat + 4 + checkRep
+				s += 4 + checkRep
+				for s <= sLimit {
+					if diff := load64(src, s) ^ load64(src, candidate); diff != 0 {
+						s += bits.TrailingZeros64(diff) >> 3
+						break
+					}
+					s += 8
+					candidate += 8
+				}
+				if e.fast(src, nextEmit, base, s, repeat) {
+					e.putLits(src, nextEmit, base-nextEmit)
+					if e.putMatch(1|e.putLL(base-nextEmit), repeat, s-base) {
+						e.endChunk()
+					}
+				} else {
+					e.emitRepeatLits(src[nextEmit:base], s-base)
+					repeat = e.rep
+				}
+				nextEmit = s
+				if s >= sLimit {
+					goto emitRemainder
+				}
+				cv = load64(src, s)
+				continue
+			}
+
+			if uint32(cv) == load32(src, candidate) {
+				break
+			}
+			candidate = int(table[hash2])
+			if uint32(cv>>8) == load32(src, candidate2) {
+				table[hash2] = uint32(s + 2)
+				candidate = candidate2
+				s++
+				break
+			}
+			table[hash2] = uint32(s + 2)
+			if uint32(cv>>16) == load32(src, candidate) {
+				s += 2
+				break
+			}
+			if candidate = int(dt[ch.hash(cv)]); uint32(cv) == load32(src, candidate) {
+				break
+			}
+			x := load64(src, s+1)
+			if candidate = int(dt[ch.hash(x)]); uint32(x) == load32(src, candidate) {
+				s++
+				break
+			}
+			cv = load64(src, nextS)
+			s = nextS
+		}
+
+		for candidate > 0 && s > nextEmit && load8(src, candidate-1) == load8(src, s-1) {
+			candidate--
+			s--
+		}
+		base := s
+		repeat = base - candidate
+		s += 4
+		candidate += 4
+		for s <= len(src)-8 {
+			if diff := load64(src, s) ^ load64(src, candidate); diff != 0 {
+				s += bits.TrailingZeros64(diff) >> 3
+				break
+			}
+			s += 8
+			candidate += 8
+		}
+		if e.fast(src, nextEmit, base, s, repeat) {
+			e.putBits(e.putOffset(repeat))
+			e.putLits(src, nextEmit, base-nextEmit)
+			if e.putMatch(e.putLL(base-nextEmit), repeat, s-base) {
+				e.endChunk()
+			}
+		} else {
+			e.emitCopyLits(src[nextEmit:base], repeat, s-base)
+			repeat = e.rep
+		}
+
+		for {
+			nextEmit = s
+			if s >= sLimit {
+				goto emitRemainder
+			}
+			x := load64(src, s-2)
+			m2Hash := th.hash(x)
+			x = x >> 16
+			currHash := th.hash(x)
+			candidate = int(table[currHash])
+			table[m2Hash] = uint32(s - 2)
+			table[currHash] = uint32(s)
+			if uint32(x) != load32(src, candidate) {
+				if candidate = int(dt[ch.at(src, s)]); uint32(x) != load32(src, candidate) {
+					cv = load64(src, s+1)
+					s++
+					break
+				}
+			}
+			repeat = s - candidate
+			base = s
+			s += 4
+			candidate += 4
+			for s <= len(src)-8 {
+				if diff := load64(src, s) ^ load64(src, candidate); diff != 0 {
+					s += bits.TrailingZeros64(diff) >> 3
+					break
+				}
+				s += 8
+				candidate += 8
+			}
+			if e.oneOp(repeat, s-base) {
+				e.putBits(e.putOffset(repeat))
+				if e.putMatch(0, repeat, s-base) {
+					e.endChunk()
+				}
+			} else {
+				e.emitCopy(repeat, s-base)
+				repeat = e.rep
+			}
+		}
+	}
+
+emitRemainder:
+	if nextEmit < len(src) {
+		e.emitLiterals(src[nextEmit:])
+	}
+}
