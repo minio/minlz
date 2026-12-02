@@ -32,7 +32,7 @@ import (
 type dictShow struct {
 	content, phrases, tables bool
 	hex                      bool
-	lines                    int    // the most lines of content and entries, 0 for all
+	lines                    int    // the most lines of content and phrases, 0 for all
 	save                     string // the directory to save the parts in, or none
 	safe                     bool   // saving doesn't overwrite files
 }
@@ -75,14 +75,14 @@ func (s dictShow) run(w io.Writer, b []byte, sum string) error {
 		s.showContent(bw, content, d.RepeatPosition())
 	}
 	if s.phrases && len(entries) > 0 {
-		fmt.Fprintln(bw, "\n  Phrase book, entries in their order:")
-		fmt.Fprintf(bw, "    %6s %6s  %s\n", "Entry", "Length", "Text")
+		fmt.Fprintln(bw, "\n  Phrase book, phrases in their order:")
+		fmt.Fprintf(bw, "    %6s %6s  %s\n", "Phrase", "Length", "Text")
 		n := s.limit(len(entries))
 		for i, e := range entries[:n] {
 			fmt.Fprintf(bw, "    %6d %6d  %s\n", i, len(e), strconv.Quote(string(e)))
 		}
 		if n < len(entries) {
-			fmt.Fprintf(bw, "    ... %s\n", plural(len(entries)-n, "more entry", "more entries"))
+			fmt.Fprintf(bw, "    ... %s\n", plural(len(entries)-n, "more phrase", "more phrases"))
 		}
 	}
 	if s.tables && hasTables {
