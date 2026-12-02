@@ -66,25 +66,37 @@ func testPlanted(seed uint64, n int, phrases [][]byte, reps []int) [][]byte {
 
 // testEntries returns the entries of the phrase book of the dictionary d, or nil without one.
 func testEntries(t *testing.T, d *minlz.Dict) [][]byte {
+	ents, _ := testParts(t, d)
+	return ents
+}
+
+// testParts returns the entries of the phrase book of the dictionary d, or nil without one, and its content.
+func testParts(t *testing.T, d *minlz.Dict) (ents [][]byte, content []byte) {
 	t.Helper()
 	b := d.Bytes()
-	if b[8]&4 == 0 {
-		return nil
-	}
-	if b[8] != 4 {
+	if b[8] != 0 && b[8] != 4 {
 		t.Fatalf("flags %#x", b[8])
 	}
-	n, k := binary.Uvarint(b[9:])
-	book, err := minlz.Decode(nil, b[9+k:9+k+int(n)])
+	b = b[9:]
+	if d.Bytes()[8] == 4 {
+		n, k := binary.Uvarint(b)
+		book, err := minlz.Decode(nil, b[k:k+int(n)])
+		if err != nil {
+			t.Fatal(err)
+		}
+		b = b[k+int(n):]
+		count := int(binary.LittleEndian.Uint16(book))
+		ents = make([][]byte, count)
+		data := book[2+count:]
+		for i, l := range book[2 : 2+count] {
+			ents[i], data = data[:l], data[l:]
+		}
+	}
+	content, err := minlz.Decode(nil, b)
 	if err != nil {
 		t.Fatal(err)
 	}
-	count := int(binary.LittleEndian.Uint16(book))
-	ents, data := make([][]byte, count), book[2+count:]
-	for i, l := range book[2 : 2+count] {
-		ents[i], data = data[:l], data[l:]
-	}
-	return ents
+	return ents, content
 }
 
 // testBlockTypes returns the number of blocks of each type of blocks encoded at level with d.
@@ -293,9 +305,14 @@ func testBuild(t *testing.T, samples [][]byte, o Options) (*Builder, [][]byte) {
 
 // TestBuild builds dictionaries of records at every level, and checks that they round-trip with both decoders,
 // that the levels that take entries get a phrase book and write blocks of type 5, and that the phrase book gains.
+// Dictionaries of content alone are stored smaller than minlz.NewDict stores them.
 func TestBuild(t *testing.T) {
 	recs := testRecords(5, 1200)
 	content := bytes.Join(recs[:40], nil)
+	canonical, err := minlz.NewDict(content, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
 	b, test := testBuild(t, recs, Options{Entries: maxEntries, Workers: 4})
 	levels := []int{minlz.LevelSuperFast, minlz.LevelFastest, minlz.LevelBalanced, minlz.LevelSmallest, minlz.LevelUltra,
 		minlz.LevelSuperFastSIMD, minlz.LevelFastestSIMD, minlz.LevelBalancedSIMD, minlz.LevelSmallestSIMD, minlz.LevelUltraSIMD}
@@ -305,7 +322,7 @@ func TestBuild(t *testing.T) {
 			t.Fatal(err)
 		}
 		uses, _ := usesEntries(level)
-		ents := testEntries(t, r.Dict)
+		ents, stored := testParts(t, r.Dict)
 		rd, err := reference.ParseDict(r.Dict.Bytes())
 		if err != nil {
 			t.Fatal(err)
@@ -327,17 +344,19 @@ func TestBuild(t *testing.T) {
 			}
 		}
 		types := testBlockTypes(t, r.Dict, test, level)
-		t.Logf("level %d: %d candidates, %d entries in %d bytes; held out %d, content %d, dictionary %d bytes; block types %v",
-			level, r.Candidates, r.Entries, r.BookSize, r.Without, r.Content, r.Size, types)
+		t.Logf("level %d: %d candidates, %d entries in %d bytes, content in %d; held out %d, content %d, dictionary %d bytes; block types %v",
+			level, r.Candidates, r.Entries, r.BookSize, r.ContentSize, r.Without, r.Content, r.Size, types)
 		switch {
 		case size != r.Size || r.Content >= r.Without:
 			t.Errorf("level %d: sizes %d, %d, %d, encoded %d", level, r.Without, r.Content, r.Size, size)
-		case !uses && (ents != nil || r.Entries != 0):
+		case !bytes.Equal(stored, content) || len(r.Dict.Bytes()) != 9+r.ContentSize+r.BookSize || r.ContentSize >= len(content):
+			t.Errorf("level %d: content of %d bytes in %d, book in %d, dictionary of %d", level, len(content), r.ContentSize, r.BookSize, len(r.Dict.Bytes()))
+		case !uses && (ents != nil || r.Entries != 0 || r.BookSize != 0):
 			t.Errorf("level %d: %d entries", level, len(ents))
+		case !uses && (len(r.Dict.Bytes()) >= len(canonical.Bytes()) || r.Dict.ID() == canonical.ID()):
+			t.Errorf("level %d: %d bytes, as minlz.NewDict %d", level, len(r.Dict.Bytes()), len(canonical.Bytes()))
 		case uses && (len(ents) != r.Entries || r.Entries == 0 || types[5] == 0 || r.Size >= r.Content):
 			t.Errorf("level %d: %d entries, %d in the phrase book, types %v, size %d with content %d", level, r.Entries, len(ents), types, r.Size, r.Content)
-		case uses && len(r.Dict.Bytes())-len(dictionary(content, nil, smallest)) != r.BookSize:
-			t.Errorf("level %d: book of %d bytes, dictionary of %d", level, r.BookSize, len(r.Dict.Bytes()))
 		}
 	}
 }

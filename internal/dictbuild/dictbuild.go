@@ -115,8 +115,9 @@ type Result struct {
 	Without, Content, Size int64
 	// Candidates is the number of candidate entries, and Entries the number of entries of the phrase book of Dict.
 	Candidates, Entries int
-	// BookSize is the number of bytes that the phrase book takes in Dict, with the varint of its size. 0 without one.
-	BookSize int
+	// ContentSize is the number of bytes that the content takes in Dict, and BookSize those that the phrase book takes,
+	// with the varint of its size, or 0 without one.
+	ContentSize, BookSize int
 }
 
 // New returns a Builder of phrase books fitted to the training blocks train, which tests its choices on the held-out blocks test.
@@ -162,49 +163,37 @@ func spread(bs [][]byte, budget int64) [][]byte {
 }
 
 // Build returns a dictionary of content with a phrase book fitted to the blocks of level, or of content alone if
-// the options or the level want no phrase book, or no entry is kept.
+// the options or the level want no phrase book, or no entry is kept. Its content and phrase book are each stored
+// in the smallest block of several (SPEC_DICT.md 1.6), so unlike minlz.NewDict, the same content can get another ID.
 func (b *Builder) Build(content []byte, level int) (*Result, error) {
 	d, err := minlz.NewDict(content, -1)
 	if err != nil {
 		return nil, err
 	}
-	r := &Result{Dict: d}
+	r := &Result{}
 	if r.Without, err = b.encode(b.test, level, nil, nil); err != nil {
 		return nil, err
 	}
 	if r.Content, err = b.encode(b.test, level, d, nil); err != nil {
 		return nil, err
 	}
-	r.Size = r.Content
-	if b.o.Entries == 0 {
-		return r, nil
+	var ents [][]byte
+	if b.o.Entries > 0 {
+		if ents, r.Candidates, err = b.phrases(content, level, r.Content); err != nil {
+			return nil, err
+		}
 	}
-	if ok, err := usesEntries(level); err != nil {
-		return nil, err
-	} else if !ok {
-		return r, nil
+	var book []byte
+	if len(ents) > 0 {
+		ents = layout(ents, level)
+		book = section(ents, smallest)
 	}
-	cands, err := b.candidates()
-	if err != nil {
-		return nil, err
-	}
-	r.Candidates = len(cands)
-	ents, uses, err := b.refine(content, cands, level)
-	if err != nil {
-		return nil, err
-	}
-	if ents, err = b.trim(content, ents, uses, level, r.Content); err != nil {
-		return nil, err
-	} else if len(ents) == 0 {
-		return r, nil
-	}
-	ents = layout(ents, level)
-	book := section(ents, smallest)
-	raw := dictionary(content, book, smallest)
-	if d, err = minlz.ParseDict(raw); err != nil {
+	stored := smallest(content)
+	dict := dictionary(stored, book)
+	if d, err = minlz.ParseDict(dict); err != nil {
 		return nil, fmt.Errorf("dictbuild: built dictionary: %w", err)
 	}
-	rd, err := reference.ParseDict(raw)
+	rd, err := reference.ParseDict(dict)
 	if err != nil {
 		return nil, fmt.Errorf("dictbuild: built dictionary, reference: %w", err)
 	}
@@ -222,8 +211,27 @@ func (b *Builder) Build(content []byte, level int) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	r.Dict, r.Size, r.Entries, r.BookSize = d, size, len(ents), len(book)
+	r.Dict, r.Size, r.Entries, r.ContentSize, r.BookSize = d, size, len(ents), len(stored), len(book)
 	return r, nil
+}
+
+// phrases returns the entries of a phrase book for content at level, in the order of their training uses,
+// none if the blocks of level don't copy entries, and the number of candidates.
+// contentSize is the size of the held-out blocks with content alone.
+func (b *Builder) phrases(content []byte, level int, contentSize int64) ([][]byte, int, error) {
+	if ok, err := usesEntries(level); err != nil || !ok {
+		return nil, 0, err
+	}
+	cands, err := b.candidates()
+	if err != nil {
+		return nil, 0, err
+	}
+	ents, uses, err := b.refine(content, cands, level)
+	if err != nil {
+		return nil, 0, err
+	}
+	ents, err = b.trim(content, ents, uses, level, contentSize)
+	return ents, len(cands), err
 }
 
 // usesEntries reports whether blocks of level copy entries of a phrase book: whether a block of 256 entries of random bytes,
@@ -234,7 +242,7 @@ func usesEntries(level int) (bool, error) {
 	for i := range ents {
 		ents[i] = binary.LittleEndian.AppendUint64(binary.LittleEndian.AppendUint64(nil, rng.Uint64()), rng.Uint64())
 	}
-	d, err := minlz.ParseDict(dictionary(nil, section(ents, raw), raw))
+	d, err := minlz.ParseDict(dictionary(raw(nil), section(ents, raw)))
 	if err != nil {
 		return false, err
 	}
@@ -303,12 +311,12 @@ func (b *Builder) encode(blocks [][]byte, level int, d *minlz.Dict, walk func(w,
 // uses encodes blocks at level with a dictionary of content and a phrase book of ents,
 // and returns the uses of each entry and the size of the blocks.
 func (b *Builder) uses(blocks [][]byte, level int, content []byte, ents [][]byte) ([]int64, int64, error) {
-	raw := dictionary(content, section(ents, raw), raw)
-	d, err := minlz.ParseDict(raw)
+	dict := dictionary(raw(content), section(ents, raw))
+	d, err := minlz.ParseDict(dict)
 	if err != nil {
 		return nil, 0, err
 	}
-	rd, err := reference.ParseDict(raw)
+	rd, err := reference.ParseDict(dict)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -415,7 +423,8 @@ func (b *Builder) trim(content []byte, ents [][]byte, uses []int64, level int, c
 		ents, uses = pick(ents, keep), pick(uses, keep)
 	}
 	if b.o.MaxSize > 0 {
-		keep := bySize(ents, uses, b.o.MaxSize, func(ents [][]byte) int { return len(section(layout(ents, level), smallest)) })
+		// Stored by smallest, the phrase book is no larger than stored by small.
+		keep := bySize(ents, uses, b.o.MaxSize, func(ents [][]byte) int { return len(section(layout(ents, level), small)) })
 		ents = pick(ents, keep)
 	}
 	return ents, nil
@@ -423,7 +432,7 @@ func (b *Builder) trim(content []byte, ents [][]byte, uses []int64, level int, c
 
 // temp returns a dictionary of content and a phrase book of ents, which it stores as they are.
 func temp(content []byte, ents [][]byte) (*minlz.Dict, error) {
-	return minlz.ParseDict(dictionary(content, section(ents, raw), raw))
+	return minlz.ParseDict(dictionary(raw(content), section(ents, raw)))
 }
 
 // pick returns the values of v at the indexes idx.
@@ -531,32 +540,43 @@ func section(ents [][]byte, store func([]byte) []byte) []byte {
 	return append(binary.AppendUvarint(nil, uint64(len(blk))), blk...)
 }
 
-// dictionary returns a dictionary (SPEC_DICT.md 1) of content, with its block from store,
+// dictionary returns a dictionary (SPEC_DICT.md 1) of the stored content block content,
 // and the phrase book section book, unless it is nil.
-func dictionary(content, book []byte, store func([]byte) []byte) []byte {
-	b := make([]byte, 9, 9+len(book)+len(content)+2)
+func dictionary(content, book []byte) []byte {
+	b := make([]byte, 9, 9+len(book)+len(content))
 	if book != nil {
 		b[8] = 4
 		b = append(b, book...)
 	}
-	b = append(b, store(content)...)
+	b = append(b, content...)
 	binary.LittleEndian.PutUint64(b, xxh3.Hash(b[8:]))
 	return b
 }
 
 // raw stores b in a MinLZ block that holds it as it is.
 func raw(b []byte) []byte {
-	blk, _ := minlz.Encode(nil, b, minlz.LevelUncompressed)
-	return blk
+	return storeAt(b, minlz.LevelUncompressed)
 }
 
-// smallest stores b in the smaller of a MinLZ and a SIMD block (SPEC_DICT.md 1.6).
-// The blocks of a phrase book and a content are within the limits of Encode.
+// smallest stores b in the smallest of a stored, a MinLZ and a SIMD block at the levels that compress most
+// (SPEC_DICT.md 1.6). A dictionary decodes them once, so their size is what counts.
 func smallest(b []byte) []byte {
-	m, _ := minlz.Encode(nil, b, minlz.LevelSmallest)
-	s, _ := minlz.Encode(nil, b, minlz.LevelSmallestSIMD)
-	if len(s) < len(m) {
-		return s
+	return storeAt(b, minlz.LevelUncompressed, minlz.LevelSmallest, minlz.LevelUltra, minlz.LevelSmallestSIMD, minlz.LevelUltraSIMD)
+}
+
+// small is smallest without the Ultra levels, for bySize, which stores a phrase book many times.
+func small(b []byte) []byte {
+	return storeAt(b, minlz.LevelSmallest, minlz.LevelSmallestSIMD)
+}
+
+// storeAt returns the smallest block of b encoded at levels, the first of equal size.
+// The blocks of a phrase book and a content are within the limits of Encode.
+func storeAt(b []byte, levels ...int) []byte {
+	var best []byte
+	for _, l := range levels {
+		if blk, _ := minlz.Encode(nil, b, l); best == nil || len(blk) < len(best) {
+			best = blk
+		}
 	}
-	return m
+	return best
 }
