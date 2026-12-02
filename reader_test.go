@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"math/rand"
+	"slices"
 	"testing"
 
 	"github.com/klauspost/compress/s2"
@@ -462,5 +463,62 @@ func TestReaderOversizedUncompressedChunk(t *testing.T) {
 	}
 	if err := NewReader(bytes.NewReader(stream)).Skip(1); !errors.Is(err, ErrCorrupt) {
 		t.Errorf("Skip: got %v, want %v", err, ErrCorrupt)
+	}
+}
+
+// TestReaderDecodedBufferReuse checks that r.decoded is lazily sized, reused across Reset and
+// concatenated streams, not allocated by DecodeConcurrent, and bounded by maxBlock in Skip.
+func TestReaderDecodedBufferReuse(t *testing.T) {
+	const blockSize = 64 << 10
+	small := bytes.Repeat([]byte("reused decoded buffer "), 400)
+	var buf bytes.Buffer
+	w := NewWriter(&buf, WriterBlockSize(blockSize), WriterConcurrency(1))
+	if _, err := w.Write(small); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	stream := buf.Bytes()
+	concat, want := slices.Concat(stream, stream), slices.Concat(small, small)
+	dst := make([]byte, len(want))
+
+	r := NewReader(bytes.NewReader(stream))
+	if _, err := r.DecodeConcurrent(io.Discard, 2); err != nil {
+		t.Fatal(err)
+	}
+	if r.decoded != nil {
+		t.Fatalf("DecodeConcurrent allocated r.decoded: cap=%d", cap(r.decoded))
+	}
+
+	br := bytes.NewReader(stream)
+	readStream := func(in, expected []byte) {
+		br.Reset(in)
+		r.Reset(br)
+		if _, err := io.ReadFull(r, dst[:len(expected)]); err != nil {
+			t.Fatal(err)
+		}
+		if n, err := r.Read(dst[:1]); n != 0 || err != io.EOF {
+			t.Fatalf("trailing Read: %d, %v", n, err)
+		}
+		if !bytes.Equal(dst[:len(expected)], expected) {
+			t.Fatal("decoded mismatch")
+		}
+	}
+	readStream(stream, small)
+	if cap(r.decoded) >= blockSize {
+		t.Fatalf("small stream over-allocated r.decoded: cap=%d, want < %d", cap(r.decoded), blockSize)
+	}
+	if allocs := testing.AllocsPerRun(5, func() { readStream(concat, want) }); allocs != 0 {
+		t.Fatalf("Reset + Read allocated %.1f times/run, want 0", allocs)
+	}
+
+	n2 := 4<<10 + 1
+	chunkLen := n2 + checksumSize
+	oversized := append([]byte(magicChunk), 12-10, chunkTypeUncompressedData, byte(chunkLen), byte(chunkLen>>8), byte(chunkLen>>16))
+	oversized = append(oversized, make([]byte, chunkLen)...)
+	r.Reset(bytes.NewReader(oversized))
+	if err := r.Skip(int64(n2)); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("Skip: got %v, want %v", err, ErrCorrupt)
 	}
 }
