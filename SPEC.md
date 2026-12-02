@@ -463,7 +463,7 @@ An [xxhash3](https://github.com/Cyan4973/xxHash#xxhash---extremely-fast-hash-alg
 The stream identifier *must* have bit 6 set (see 4.1).
 Otherwise, the decoder should reject the stream.
 The bit applies until the next stream identifier.
-A decoder that starts at an index entry (see 4.12) has not read the stream identifier, and may accept SIMD blocks until it reads one.
+A decoder that starts at an entry of a 0x40 index (see 4.12) has not read the stream identifier, and may accept SIMD blocks until it reads one.
 Encoders may set it in streams that end up without SIMD blocks.
 
 See [SPEC_SIMD.md](SPEC_SIMD.md) for details on SIMD blocks.
@@ -485,6 +485,7 @@ An EOF chunk directly after another EOF chunk, with no Stream identifier between
 
 If there are multiple Stream identifier (chunk type 0xff) chunks in the stream,
 each must have a corresponding EOF chunk and the count resets to 0 at each Stream identifier.
+Blocks (chunk types 0x00-0x03 and 0x10) and dictionary chunks ([SPEC_DICT.md](SPEC_DICT.md) 3.2) must not follow an EOF chunk before the next stream identifier.
 A decoder that starts at an index entry cannot check the size exactly (see 4.12).
 
 ### 4.7. Padding (chunk type 0xfe)
@@ -535,7 +536,7 @@ Future versions of this specification will not define meanings for these chunks.
 ### 4.12 Index (chunk type 0x40) — OPTIONAL
 
 Each block is structured as a skippable block, with the chunk ID 0x40.
-An index that covers a stream with a dictionary uses chunk 0x41 instead ([SPEC_DICT.md](SPEC_DICT.md) 3.4).
+An index with a stored entry in a stream with a dictionary uses chunk 0x41 instead ([SPEC_DICT.md](SPEC_DICT.md) 3.4).
 
 Decoders are free to skip this block.
 
@@ -575,6 +576,7 @@ In fact there is a maximum of 65536 block entries in an index.
 
 The writer can use any method to reduce the number of entries.
 An implicit block start at 0,0 can be assumed.
+Compressed offset 0 is the start of the stream, where that implicit entry points.
 
 ### Decoding entries:
 
@@ -628,10 +630,11 @@ To decode from any given uncompressed offset `(wantOffset)`:
 * Start decoding from `entry[n-1].CompressedOffset`.
 * Discard `wantOffset - entry[n-1].UncompressedOffset` bytes from the decoded stream.
 
-A decoder that starts at an index entry has not read the stream identifier of the stream the entry is in,
+A decoder that starts at an index entry can't always check the size in the EOF chunk (see 4.6) exactly, since the size counts from the identifier.
+With a 0x40 index, it has also not read the stream identifier of the stream the entry is in,
 which may not be the first one when streams are concatenated.
-Until it reads a stream identifier, it should accept blocks up to its own maximum block size (see 4.1.1) and SIMD blocks (see 4.5B),
-and it cannot check the size in the EOF chunk (see 4.6) exactly, since the size counts from the identifier.
+Until it reads a stream identifier, it should accept blocks up to its own maximum block size (see 4.1.1) and SIMD blocks (see 4.5B).
+A 0x41 index gives the stream identifier ([SPEC_DICT.md](SPEC_DICT.md) 3.4).
 
 This is similar to S2, except the ID is 0x40 instead of 0x99.
 

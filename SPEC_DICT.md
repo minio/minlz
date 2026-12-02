@@ -302,7 +302,6 @@ Both are non-skippable. A dictionary chunk directly follows a stream identifier 
 Other chunks that [SPEC_SEARCH.md](SPEC_SEARCH.md) 2.0 places after the identifier, such as 0x44, follow the dictionary chunk.
 
 The dictionary applies to the blocks of the stream, up to its EOF chunk.
-Blocks after the EOF chunk and before the next stream identifier have no dictionary.
 A stream identifier after the EOF chunk starts a new stream, with its own dictionary or none.
 Dictionary chunks output nothing, and the size in the EOF chunk ([SPEC.md](SPEC.md) 4.6) does not count the content.
 
@@ -338,34 +337,66 @@ The maximum block size does not limit the phrase book, nor the dictionary chunk.
 
 ## 3.4 Index (chunk type 0x41)
 
-An index ([SPEC.md](SPEC.md) 4.12) that covers a stream with a dictionary is stored in chunk 0x41, which is skippable and adds
-the dictionary of each entry. Other indexes stay 0x40. A 0x40 index must not cover a stream with a dictionary.
+An index ([SPEC.md](SPEC.md) 4.12) with a stored entry in a stream with a dictionary is stored in chunk 0x41, which is skippable.
+A 0x40 index must not have such an entry. Other indexes may also be stored in 0x41, but writers should store them in 0x40,
+which older readers understand. The implicit entry 0,0 is not a stored entry.
+It adds the streams of the entries, with their identifiers and dictionaries, so that a decoder can start at an entry
+as at the start of its stream.
 
-| Content                                        | Format                                                                                     |
-|------------------------------------------------|--------------------------------------------------------------------------------------------|
-| ID, `[1]byte`                                  | Always 0x41                                                                                |
-| Data Length, `[3]byte`                         | As in 0x40                                                                                 |
-| Header `[6]byte`                               | "mZIDx\x00"                                                                                |
-| UncompressedSize ... CompressedOffsets         | As in 0x40                                                                                 |
-| Dictionaries, Varint                           | The number of dictionaries, 0-65535: every dictionary that a stream before the index uses   |
-| Per dictionary: ID `[8]byte`, Position Varint  | Its ID (1.1), and the compressed offset of the first byte of a 0x21 chunk that holds it, counted as the compressed offsets of the entries are, or 0 if none does |
-| DictionaryNumbers, `[Entries]Varint`           | For each entry, the dictionary of the stream that holds the first block at or after it: 0 for none, or n (1-Dictionaries) for the n-th dictionary of the list |
-| Block Size, `[4]byte`                          | As in 0x40                                                                                 |
-| Trailer `[6]byte`                              | "\x00xDIZm"                                                                                |
+| Content                                   | Format                                                                                  |
+|-------------------------------------------|-----------------------------------------------------------------------------------------|
+| ID, `[1]byte`                             | Always 0x41                                                                             |
+| Data Length, `[3]byte`                    | As in 0x40                                                                              |
+| Header `[6]byte`                          | "mZIDx\x00"                                                                             |
+| UncompressedSize ... CompressedOffsets    | As in 0x40                                                                              |
+| Streams, Varint                           | The number of streams listed, 0-131072                                                  |
+| Per stream: Position Varint, Identifier, and with the dictionary flag ID `[8]byte` and Size Varint | The compressed offset of the stream identifier; the stream info byte and the extension bytes of the identifier ([SPEC.md](SPEC.md) 4.1); the ID (1.1) of the stream's dictionary; and the size of its dictionary chunk, the 4-byte chunk header included, if that is a 0x21 chunk, or 0 if it is a 0x22 chunk |
+| Block Size, `[4]byte`                     | As in 0x40                                                                              |
+| Trailer `[6]byte`                         | "\x00xDIZm"                                                                             |
 
-Varints are signed zigzag varints, as in 0x40 ([SPEC.md](SPEC.md) 4.12): a count of 1 dictionary is stored as `02`.
-None of the new values is negative.
-An entry has the dictionary of its stream also when the first block at or after it is of type 0 or 1.
-Entries point to blocks as in 0x40, never to a dictionary chunk.
+The fields of each stream follow each other, and the streams follow each other: Position, Identifier, ID, Size, then the next stream.
+Varints are signed zigzag varints, as in 0x40 ([SPEC.md](SPEC.md) 4.12): a count of 1 stream is stored as `02`.
+None of the new values is negative. Positions count from compressed offset 0, as the compressed offsets of entries do,
+and are stored as they are, not as differences.
+The identifier of a listed stream is its info byte and as many extension bytes as it announces ([SPEC.md](SPEC.md) 4.1.2).
+A stream identifier chunk is 10 bytes plus one byte per extension byte, its 4-byte chunk header included,
+and the dictionary chunk directly follows it (3.2).
 
-To decode from an entry, a decoder reads the 0x21 chunk at the position of the entry's dictionary, if it has one,
-and checks that it holds a dictionary with that ID; otherwise it takes the dictionary with that ID from the application.
-If neither has it, the decoder reports the dictionary as missing, and does not decode from the entry.
-It then decodes as [SPEC.md](SPEC.md) 4.12 says. When it reads a stream identifier, the dictionary chunk after it applies from there on.
+The streams are listed in the order of their positions, which strictly increase.
+The list must hold every stream that holds a stored entry, and may hold others.
+The stream of an entry is the listed stream with the largest position at or below the entry's compressed offset.
 
-It keeps the list of 3.2 for the 0x21 chunks it reads, starting empty at the entry.
-A 0x22 chunk resolves to the dictionary in the list, then to the dictionary of the index with a position, then to the application's.
-Such a decoder can't check the writer rule of 3.2 for dictionaries embedded before the entry.
+For each dictionary that a 0x22 chunk names, a writer should also list the first stream that embeds that dictionary
+in a 0x21 chunk before the 0x22 chunk, if there is one, so that a decoder can read the dictionary from the file.
+A writer may leave such streams out, for instance to stay within the limit of streams.
+They never change the output, only whether a decoder needs the dictionary from the application.
+
+An entry must lie in its stream: at its stream identifier, or after its dictionary chunk, or after its identifier if it has
+no dictionary; and before its EOF chunk. So an entry never points into an identifier, to or into a dictionary chunk,
+to an EOF chunk, or between an EOF chunk and the next stream identifier.
+A stored entry at 0,0 is no exception: its stream is listed.
+The implicit entry 0,0 needs no listed stream: a decoder that starts there reads the stream from its start.
+
+To decode from an entry, a decoder first reads the start of the entry's stream at its position: the stream identifier,
+and with the dictionary flag the dictionary chunk after it, which is Size bytes for a 0x21 chunk and 12 bytes for a 0x22 chunk.
+It checks that they are what the index lists, the identifier byte for byte (A.3),
+and then decodes from the entry as if it had read the stream from its start.
+Two things differ from a decoder that starts at the beginning of the file:
+the list of 3.2 starts empty at the stream identifier, and the size in the EOF chunk can't be checked exactly ([SPEC.md](SPEC.md) 4.6).
+When it reads a stream identifier, that identifier and the dictionary chunk after it apply from there on.
+
+The decoder resolves a 0x22 chunk, of the entry's stream or of a later one, to a dictionary with its ID from any of these, in any order:
+
+* the list of 3.2;
+* the 0x21 chunk of a listed stream with that ID, which does not enter the list;
+* a dictionary with that ID that the decoder read and checked before, for instance when it started at another entry;
+* the application.
+
+Dictionaries with the same ID are the same (1.1), so the order only changes which chunks the decoder reads.
+If none of them has the dictionary, it is missing (3.2). A decoder that misses the dictionary of the entry's stream
+reports it before it decodes from the entry.
+Such a decoder can't check the writer rule of 3.2 for dictionaries embedded before the entry's stream.
+A decoder that reads the file from its start may ignore the index.
 
 A decoder that starts at an entry of a 0x40 index has no dictionary until it reads a stream identifier, so it rejects blocks of type 2-5 before that.
 
@@ -448,9 +479,19 @@ These checks of [SPEC_SIMD.md](SPEC_SIMD.md) Appendix B change in types 2 and 4:
 * A block of type 2-5 in a stream without a dictionary, a block of type 2 or 4 in a chunk other than 0x10,
   or a block of type 3 or 5 in a chunk other than 0x02 or 0x03.
 * The content plus the decoded size of a block of type 2-5 above the maximum block size of the stream identifier.
-* In a 0x41 index: a wrong header or trailer, more than 65535 dictionaries, a negative value in the fields that 0x41 adds,
-  or a dictionary number above the number of dictionaries.
-  When a decoder uses a position: no 0x21 chunk there, or one whose dictionary has another ID.
+* In a 0x41 index:
+  * a wrong header or trailer, more than 131072 streams, or a negative value in the fields that 0x41 adds;
+  * positions that don't strictly increase, or a position at or above CompressedSize when that is known;
+  * a listed stream whose identifier and dictionary chunk extend past the position of the next listed stream;
+  * an identifier that a stream identifier can't have ([SPEC.md](SPEC.md) 4.1);
+  * a Size of 1-13 or above 16777219, which no 0x21 chunk can have (1), or two listed streams with the same ID
+    and different Sizes above 0;
+  * a stored entry with no listed stream at or below it, or an entry inside the identifier or the dictionary chunk
+    of its stream, other than at the first byte of the identifier.
+* When a decoder reads the identifier or the dictionary chunk of a listed stream (3.4): no stream identifier at its position,
+  an identifier other than the listed one, or a dictionary chunk of another type or size, or with another ID.
+* When a decoder that started at an entry reads a stream identifier that the index doesn't list:
+  a stored entry after that identifier and before the next listed position.
 * In a sidecar with the dictionary flag: a first 0x47 chunk that doesn't start with the reference to the dictionary chunk,
   or a chunk other than 0x44 before it.
 
