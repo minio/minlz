@@ -3098,7 +3098,11 @@ func TestDictTableSink(t *testing.T) {
 // TestDictTablesBound checks that a pivco block takes at least the bits of its codes, which dtUnit.cost relies on.
 func TestDictTablesBound(t *testing.T) {
 	rng := rand.New(rand.NewSource(1))
-	for i := range 3000 {
+	n := 3000
+	if testing.Short() {
+		n = 300
+	}
+	for i := range n {
 		var h, w [256]uint64
 		vals := 1 + rng.Intn(256)
 		if i%10 == 0 {
@@ -3299,6 +3303,67 @@ func TestDictTablesBuild(t *testing.T) {
 		}
 		if picked == 0 {
 			t.Errorf("level %d: no block takes a dictionary table: %v", level, modes)
+		}
+	}
+}
+
+// TestDictTablesModel checks that the builder's model of put gives the sizes that put gives the streams of blocks
+// with dictionary tables, for streams that no current table can code.
+func TestDictTablesModel(t *testing.T) {
+	d, err := NewDict(testDictRecords(1, 32<<10), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var train, test [][]byte
+	for i := range 40 {
+		train = append(train, testDictRecords(int64(100+i), 16<<10))
+	}
+	for i := range 4 {
+		test = append(test, testDictRecords(int64(200+i), 16<<10<<(2*i)))
+	}
+	sc := new([256]uint64)
+	for _, level := range []int{LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelFastestSIMD | LevelSIMDDelta} {
+		section, _, err := buildDictTables(d, train[:32], train[32:], dictTablesOpts{level: level, workers: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		dt, err := d.withTables(section)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The tables of the dictionary, as the builder holds them.
+		var tabs [simdLits + 1][]*dtTable
+		for k := range tabs {
+			for i := range dt.tabs.n[k] {
+				tab := &dt.tabs.tab[k][i]
+				tabs[k] = append(tabs[k], &dtTable{lens: tab.lens, t: tab.t})
+			}
+		}
+		checked, dicts := 0, 0
+		for _, src := range test {
+			var s dictTableSink
+			if _, err := dt.encodeSIMDSink(nil, src, level, &s); err != nil {
+				t.Fatal(err)
+			}
+			var have [simdLits + 1]bool
+			for _, e := range s.ents {
+				k := min(e.layout, simdLits)
+				if !have[k] {
+					cost, _, _, _ := dtCosts(k, []*dtUnit{newDTUnit(k, &e)}, tabs[k], true, sc)
+					if cost[0] != e.size {
+						t.Fatalf("level %d stream %d: put gave %d bytes in mode %d, the model %d", level, e.layout, e.size, e.mode, cost[0])
+					}
+					checked++
+				}
+				// A new table becomes the current one.
+				have[k] = have[k] || e.mode >= simdCodeLens && dtPicked(k, e.mode) < 0
+				if dtPicked(k, e.mode) >= 0 {
+					dicts++
+				}
+			}
+		}
+		if checked == 0 || dicts == 0 {
+			t.Fatalf("level %d: %d streams checked, %d took dictionary tables", level, checked, dicts)
 		}
 	}
 }

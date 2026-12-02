@@ -134,7 +134,6 @@ func buildDictTables(d *Dict, train, test [][]byte, o dictTablesOpts) ([]byte, d
 	if slices.IndexFunc(tabs[:], func(ts []*dtTable) bool { return len(ts) > 0 }) < 0 {
 		return nil, st, nil
 	}
-
 	// Keep the tables of a stream only if they make its held-out units smaller, and only the tables they take.
 	held := func(d *Dict, picks *[simdLits + 1][4]int) (total int64, stream [simdLits + 1]int64, err error) {
 		total, err = dtEncode(d, test, o, func(ents []dictTableEnt) {
