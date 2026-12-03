@@ -287,12 +287,13 @@ func encodeBlockBest(dst, src []byte, lTable *[1 << bestLTableBits]uint64, sTabl
 	// number in its chain, or a shorter one that costs less. An entry starts at p and doesn't extend back.
 	entAt := func(p int) {
 		cv, ll := load64(src, p), p-nextEmit
+		least := p + entryCost(ll, 0)
 		ch := ph.chain(cv)
 		for i := range ch {
 			e := &ch[i]
 			idx, n := int(e.idx), int(e.n)
 			// The chain goes on with entries of n bytes or fewer.
-			if best.length != 0 && n-p-entryCost(ll, 0) <= best.score {
+			if best.length != 0 && n-least <= best.score {
 				return
 			}
 			if p+n > len(src) || !e.starts(cv) || n > 8 && !phraseEq(src, p, ph.buf, int(e.off), n) {
