@@ -24,6 +24,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 )
 
@@ -71,6 +72,36 @@ func FastCover(samples [][]byte, size int, p Params) ([]byte, error) {
 	}
 	t := newTrainer(samples, data, p)
 	return t.build(make([]byte, size), p.K, t.freqs, make([]uint16, len(t.freqs))), nil
+}
+
+// Refill returns for each i up to sizes[i] bytes of content that FastCover selects from samples with ps[i],
+// from the d-mers that keeps[i] doesn't have: content to add to keeps[i]. The ps must have the same F, Accel
+// and PerSample. Each size of d-mers is counted once.
+func Refill(samples [][]byte, keeps [][]byte, sizes []int, ps []Params) ([][]byte, error) {
+	data := joined(samples)
+	if len(data) < 8 {
+		return nil, errSamples
+	}
+	var ts [2]*trainer
+	out := make([][]byte, len(keeps))
+	for i, keep := range keeps {
+		p := ps[i].withDefaults()
+		p.K = min(p.K, sizes[i])
+		if err := p.check(sizes[i]); err != nil {
+			return nil, err
+		}
+		t := ts[p.D/8]
+		if t == nil {
+			t = newTrainer(samples, data, p)
+			ts[p.D/8] = t
+		}
+		freqs := slices.Clone(t.freqs)
+		for j := 0; j+8 <= len(keep); j++ {
+			freqs[t.hash(keep[j:])] = 0
+		}
+		out[i] = t.build(make([]byte, sizes[i]), p.K, freqs, make([]uint16, len(freqs)))
+	}
+	return out, nil
 }
 
 // OptimizeParams select the candidates Optimize tries, as in zstd's

@@ -339,7 +339,7 @@ func (e *simdEncoder) ultraFallback(dst, src []byte, n int) int {
 	// A sink keeps what the parse that the block takes did.
 	sink := e.sink
 	if sink != nil {
-		e.sink = &dictSink{tables: sink.tables}
+		e.sink = &dictSink{content: sink.content, tables: sink.tables}
 	}
 	e.parse(src, LevelSmallestSIMD)
 	m := e.finish()
@@ -347,6 +347,7 @@ func (e *simdEncoder) ultraFallback(dst, src []byte, n int) int {
 	if sink != nil {
 		if won {
 			sink.ents, sink.streams = append(sink.ents[:0], e.sink.ents...), append(sink.streams[:0], e.sink.streams...)
+			sink.spans = append(sink.spans[:0], e.sink.spans...)
 		}
 		e.sink = sink
 	}
@@ -1196,6 +1197,7 @@ func ultraEmitClassic(dst, src []byte, seqs []ultraSeq, s0, r0 int, t5 bool, sin
 			dst, d = full, fullD+d
 		}
 		if off > 0 {
+			sink.copy(anchor+nl-s0, ml, off, off == rep)
 			rep = off
 		} else {
 			ents = true
