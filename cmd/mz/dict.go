@@ -117,7 +117,7 @@ func mainDictBuild(args []string) {
 		phrases     = fs.Int("phrases", 65535, "Most phrases in the phrase book, at most 65535. 0 builds none")
 		phrasesMin  = fs.String("phrases.min", "", "Leave out the phrases with less than this share of all uses of phrases in the test samples, such as 0.1%")
 		phrasesSize = fs.String("phrases.size", "", "Keep the phrases most used for their size that fit in this many bytes of the dictionary, such as 256K")
-		effort      = fs.Int("effort", 2, "Effort: 1 builds from the samples alone. 2 takes phrases from more of the samples, then compresses the whole input once at each level to improve the dictionaries, which takes longer. 3 takes phrases from all samples, which needs about twice -train more memory")
+		effort      = fs.Int("effort", 3, "Effort: 1 builds from the samples alone. 2 takes phrases from 64M of the samples, 3 from all of them, and both then compress the whole input once at each level to improve the dictionaries, which takes longer. With one input file and the default -train, a build for one level needs about 0.8, 1.1 or 1.6 GB of memory")
 		tables      = fs.Int("tables", 4, "Most tables for each kind of data in SIMD blocks, at most 4. 0 builds none")
 	)
 	fs.Usage = func() {
@@ -129,7 +129,8 @@ compresses it with blocks of -bs. Its samples are the first 1 MiB of blocks spre
 the file, where a dictionary helps most, and it is tested on the starts of other blocks,
 the test samples, which it is not built from.
 A larger -train samples more blocks, which gains more on large files, but the build
-takes longer and needs about as much memory as -train, plus about 300 MB.
+takes longer and needs more memory. With the default -train and -effort, a build for
+one level needs about 1.6 GB, and for several levels up to 2 GB; -effort 1 about half.
 The file needs at least 2 blocks, and 4 or more for a reliable result.
 
 With several input files, each file is a sample, or with -bs, each piece of that size
@@ -137,11 +138,12 @@ of the files. Samples should be like the files or blocks that the dictionary wil
 compress. The dictionary is built from 3/4 of the samples, and tested on the rest,
 the test samples.
 
-By default, the build then compresses all of the input but the test samples once at
-each level with the dictionaries: the whole file, or with several, all samples within
--train. It improves them with what that uses: the most used phrases get the shortest
-numbers, and phrases and content used rarely are left out or replaced, where the test
-samples compress better. -effort 1 skips that, for a faster build.
+By default, phrases come from all samples, and the build then compresses all of the
+input but the test samples once at each level with the dictionaries: the whole file,
+or with several, all samples within -train. It improves them with what that uses: the
+most used phrases get the shortest numbers, and phrases and content used rarely are
+left out or replaced, where the test samples compress better. -effort 1 skips that,
+for a faster build that needs less memory.
 
 A dictionary holds up to -size bytes of content, and a phrase book: up to 65535
 phrases of up to 64 bytes from the samples, which compressed data copies by number.

@@ -4865,8 +4865,8 @@ func testDictBuildsSame(t *testing.T, a, b []DictBuild) {
 	}
 }
 
-// TestDictBuildDicts builds dictionaries of blocks of records with BuildDicts at efforts 1 and 2, checks them with
-// testDictBuilds, and that any concurrency builds the same, and that the memory spreads the samples.
+// TestDictBuildDicts builds dictionaries of blocks of records with BuildDicts at efforts 3, the default, and 1, checks
+// them with testDictBuilds, and that any concurrency builds the same, and that the memory spreads the samples.
 func TestDictBuildDicts(t *testing.T) {
 	n, levels := 64, []int{LevelFastest, LevelSmallest, LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD}
 	if testing.Short() {
@@ -4876,7 +4876,7 @@ func TestDictBuildDicts(t *testing.T) {
 	for i := range n {
 		samples = append(samples, testDictRecords(int64(100+i), 16<<10))
 	}
-	for _, effort := range []int{2, 1} {
+	for _, effort := range []int{3, 1} {
 		opts := []DictBuildOption{DictBuildContentSize(4 << 10), DictBuildEffort(effort)}
 		builds, err := BuildDicts(samples, levels, append(opts, DictBuildConcurrency(4))...)
 		if err != nil {
@@ -4926,9 +4926,10 @@ func (r *testReaderAt) ReadAt(p []byte, off int64) (int, error) {
 	return n, nil
 }
 
-// TestDictBuildStream builds dictionaries for a stream with BuildStreamDicts at efforts 2 and 1, which reads the samples
-// once, at effort 2 every block but those of the test samples for pass 2, and the whole blocks of the training samples
-// again for the tables of each SIMD level, and checks them with testDictBuilds, and that any concurrency builds the same.
+// TestDictBuildStream builds dictionaries for a stream with BuildStreamDicts at efforts 3, the default, and 1, which reads
+// the samples once, at effort 3 every block but those of the test samples for pass 2, and the whole blocks of the training
+// samples again for the tables of each SIMD level, and checks them with testDictBuilds, and that any concurrency builds
+// the same.
 // Within less memory, it reads fewer samples, and pass 2 still every block.
 func TestDictBuildStream(t *testing.T) {
 	// 32 blocks after 4 KiB of content, sampled whole.
@@ -4958,7 +4959,7 @@ func TestDictBuildStream(t *testing.T) {
 		}
 		return int64(size) - test
 	}
-	for _, effort := range []int{2, 1} {
+	for _, effort := range []int{3, 1} {
 		opts := []DictBuildOption{DictBuildContentSize(content), DictBuildEffort(effort)}
 		r := &testReaderAt{b: data}
 		builds, err := BuildStreamDicts(r, int64(size), block+content, levels, append(opts, DictBuildConcurrency(4))...)

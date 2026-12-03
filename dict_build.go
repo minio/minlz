@@ -149,15 +149,18 @@ func DictBuildTables(max int) DictBuildOption {
 	}
 }
 
-// DictBuildEffort sets the effort of a build: 1, 2 or 3. The default is 2.
+// DictBuildEffort sets the effort of a build: 1, 2 or 3. The default is 3.
 //
 // Effort 1 builds the dictionaries from the samples alone, and takes phrases from up to 16 MiB of them.
-// Effort 2 takes phrases from up to 64 MiB of the samples, then compresses all the input that is not test samples
-// once at each level with what it built, and improves the dictionaries with what that uses: the phrases used most
-// get the numbers that cost least, and phrases and content used rarely are left out or replaced, where the test
-// samples compress better. BuildStreamDicts reads the stream once more for that, every block but those of the test
-// samples, and BuildDicts takes every training sample. That takes about as long as compressing the input once at each
-// level without assembly. Effort 3 takes phrases from all the samples, which needs about twice their size more memory.
+// Effort 2 takes phrases from up to 64 MiB of the samples, and effort 3 from all of them. Both then compress all the
+// input that is not test samples once at each level with what they built, and improve the dictionaries with what that
+// uses: the phrases used most get the numbers that cost least, and phrases and content used rarely are left out or
+// replaced, where the test samples compress better. BuildStreamDicts reads the stream once more for that, every block
+// but those of the test samples, and BuildDicts takes every training sample. That takes about as long as compressing
+// the input once at each level without assembly.
+//
+// Memory grows with the effort. With the default memory of 256 MiB (DictBuildMemory), a build for one level needs
+// about 1.6 GB at effort 3, 1.1 GB at effort 2 and 0.8 GB at effort 1, and a build for 4 levels up to 2 GB.
 func DictBuildEffort(n int) DictBuildOption {
 	return func(o *dictBuildOpts) error {
 		if n < 1 || n > len(phraseEfforts) {
@@ -170,7 +173,7 @@ func DictBuildEffort(n int) DictBuildOption {
 
 // DictBuildMemory sets the most bytes of samples that a build holds in memory, spread evenly over the input:
 // BuildStreamDicts reads that much of the stream, and BuildDicts uses that much of the samples. The default is 256 MiB.
-// A build needs about that much memory, plus about 300 MB, and at effort 2 about 200 MB more (see DictBuildEffort).
+// A build needs a few times that much memory, most at the default effort (see DictBuildEffort).
 func DictBuildMemory(n int64) DictBuildOption {
 	return func(o *dictBuildOpts) error {
 		if n < 1 {
@@ -225,7 +228,7 @@ func BuildDicts(samples [][]byte, levels []int, opts ...DictBuildOption) ([]Dict
 // A quarter of them, spread evenly too, is kept apart to test the dictionaries, and is not used to build them.
 // The stream needs at least 2 blocks, and 4 or more for a reliable result.
 //
-// From effort 2 (DictBuildEffort), the build then reads every block of the stream but those of the test samples.
+// Unless DictBuildEffort is 1, the build then reads every block of the stream but those of the test samples.
 // For the tables of each SIMD level, the build reads up to 256 MiB of whole blocks spread evenly over the stream,
 // other than those the test samples start, which it reads whole if they are larger than the samples.
 // It holds at most 64 MiB of the blocks it reads at a time.
@@ -245,14 +248,13 @@ func BuildStreamDicts(r io.ReaderAt, size int64, blockSize int, levels []int, op
 	if err != nil {
 		return nil, err
 	}
-	o.trace(-1, "samples", 0)
 	o.stream = &dictStream{r: r, size: size, block: block, test: pieces[len(pieces)*3/4:]}
 	return o.build(samples, true)
 }
 
 // newDictBuildOpts returns the options of a build for levels.
 func newDictBuildOpts(levels []int, opts []DictBuildOption) (*dictBuildOpts, error) {
-	o := &dictBuildOpts{content: dictBuildContent, phrases: dictMaxEntries, tables: 4, effort: 2,
+	o := &dictBuildOpts{content: dictBuildContent, phrases: dictMaxEntries, tables: 4, effort: 3,
 		memory: dictBuildMemory, workers: runtime.GOMAXPROCS(0)}
 	for _, opt := range opts {
 		if err := opt(o); err != nil {
@@ -290,7 +292,6 @@ func (o *dictBuildOpts) build(samples [][]byte, stream bool) ([]DictBuild, error
 	if err != nil {
 		return nil, err
 	}
-	o.trace(-1, "contents", 0)
 	pb := newPhraseBuilder(train, test, o)
 	builds := make([]DictBuild, len(o.levels))
 	trainBytes, testBytes := dictBytes(train), dictBytes(test)
@@ -301,7 +302,6 @@ func (o *dictBuildOpts) build(samples [][]byte, stream bool) ([]DictBuild, error
 		if books[l], uses[l], err = pb.start(contents[l], level, r); err != nil {
 			return nil, err
 		}
-		o.trace(level, "start", r.Content)
 	}
 	// scale is how many times more bytes pass 2 counted than the phrase books were refined on.
 	scale := int64(1)
@@ -310,7 +310,6 @@ func (o *dictBuildOpts) build(samples [][]byte, stream bool) ([]DictBuild, error
 		if err != nil {
 			return nil, err
 		}
-		o.trace(-1, "pass 2", 0)
 		scale = max(n/max(dictBytes(pb.train), 1), 1)
 		for l := range o.levels {
 			books[l], uses[l] = entriesByUses(books[l], counts[l].uses)
@@ -353,19 +352,8 @@ func (o *dictBuildOpts) build(samples [][]byte, stream bool) ([]DictBuild, error
 			r.Phrases = r.Size
 		}
 		r.Dict = d
-		o.trace(level, "done", r.Size)
 	}
 	return builds, nil
-}
-
-// dictTrace, if set, gets each step of a build when it ends, for measurements: the level, or -1 for all levels,
-// the name of the step, and the size of the test samples after it, if it measured one.
-var dictTrace func(level int, step string, size int64)
-
-func (o *dictBuildOpts) trace(level int, step string, size int64) {
-	if dictTrace != nil {
-		dictTrace(level, step, size)
-	}
 }
 
 // contents returns the content of each level, selected from samples by cover.Optimize, which tests on their last quarter,
@@ -531,7 +519,6 @@ func (o *dictBuildOpts) refill(pb *phraseBuilder, train [][]byte, contents [][]b
 			}
 			keep, i = append(keep, content[i:j]...), j
 		}
-		o.trace(o.levels[l], "unread", int64(len(content)-len(keep)))
 		if free := len(content) - len(keep); free >= params[l].D {
 			ls, keeps, sizes, ps = append(ls, l), append(keeps, keep), append(sizes, free), append(ps, params[l])
 		}
@@ -555,8 +542,6 @@ func (o *dictBuildOpts) refill(pb *phraseBuilder, train [][]byte, contents [][]b
 				return err
 			}
 		}
-		o.trace(level, "renumbered", size[0])
-		o.trace(level, "refilled", size[1])
 		if size[1] >= size[0] {
 			continue
 		}
