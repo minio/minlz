@@ -1260,6 +1260,38 @@ func TestExtractSidecar_EmptyChunks(t *testing.T) {
 	}
 }
 
+// The tables kept for one block are bounded. Tables are optional, so the
+// search finds the same matches.
+func TestExtractSidecar_ManyTables(t *testing.T) {
+	const bs = 32 << 10
+	cfg := NewSearchTableConfig().WithMatchLen(6)
+	data, src := needleStream(t, bs, WriterSearchTable(cfg))
+	// Tables that rule out nothing, past the limit, before the first block.
+	cfg.baseTableSize = autoTableSize(bs)
+	cfg.resolveDefaults()
+	all := appendSearchTableChunk(nil, &cfg, 0, bytes.Repeat([]byte{0xff}, 1<<(cfg.baseTableSize-3)))
+	stream := slices.Clone(src[:magicChunk1Len()])
+	for len(stream) <= magicChunk1Len()+maxExtractTables {
+		stream = append(stream, all...)
+	}
+	stream = append(stream, src[magicChunk1Len():]...)
+
+	var base, side bytes.Buffer
+	if err := ExtractSidecar(&base, nil, bytes.NewReader(src)); err != nil {
+		t.Fatal("ExtractSidecar:", err)
+	}
+	if err := ExtractSidecar(&side, nil, bytes.NewReader(stream)); err != nil {
+		t.Fatal("ExtractSidecar:", err)
+	}
+	if side.Len() > maxExtractTables+base.Len() {
+		t.Fatalf("sidecar is %d bytes, want at most %d", side.Len(), maxExtractTables+base.Len())
+	}
+	pat := []byte("UNIQUE-NEEDLE")
+	if got, want := sidecarMatches(t, stream, side.Bytes(), pat), countOccurrences(data, pat); got != want {
+		t.Fatalf("got %d matches, want %d", got, want)
+	}
+}
+
 func TestExtractSidecar_ConcatenatedStreams(t *testing.T) {
 	d1 := makeTestData(80 << 10)
 	d2 := makeTestData(80 << 10)

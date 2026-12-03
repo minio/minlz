@@ -589,9 +589,13 @@ func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err erro
 	}
 }
 
+// maxExtractTables bounds the tables ExtractSidecar holds for one block.
+// Tables are optional, so it drops the ones past it.
+const maxExtractTables = 16 << 20
+
 // ExtractSidecar reads a MinLZ stream from src that already contains search
 // tables (0x44/0x45/0x46) and writes a sidecar to sidecarDst. The tables are
-// preserved verbatim (no rebuilding).
+// preserved verbatim (no rebuilding), up to 16 MiB of them per block.
 //
 // If newStreamDst is non-nil, src is also re-emitted to it WITHOUT the
 // search-table chunks; sidecar offsets reference the new layout. The seek
@@ -666,7 +670,9 @@ func ExtractSidecar(sidecarDst, newStreamDst io.Writer, src io.Reader, opts ...S
 			}
 			hdr := []byte{chunkType, uint8(chunkLen), uint8(chunkLen >> 8), uint8(chunkLen >> 16)}
 			if chunkType != chunkTypeSearchInfo {
-				tables = append(append(tables, hdr...), payload...)
+				if len(tables)+len(hdr)+len(payload) <= maxExtractTables {
+					tables = append(append(tables, hdr...), payload...)
+				}
 				break
 			}
 			if _, err := sidecarDst.Write(hdr); err != nil {
