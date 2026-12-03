@@ -4367,6 +4367,45 @@ func TestDictBuildRefineKeyed(t *testing.T) {
 	}
 }
 
+// TestDictBuildPhrasesAnyLevel checks that DictBuildPhrasesAnyLevel adds the entries that LevelSmallest uses, short ones
+// too, to the phrase book of a level with phrase tables, which keeps all its own, and that builds with it work.
+func TestDictBuildPhrasesAnyLevel(t *testing.T) {
+	recs := testBuildRecords(10, 1200)
+	content := bytes.Join(recs[:20], nil)
+	short := func(ents [][]byte) bool {
+		return slices.ContainsFunc(ents, func(e []byte) bool { return len(e) < phraseKeyMin })
+	}
+	for _, level := range []int{LevelBalanced, LevelFastestSIMD} {
+		b, _ := testPhraseBuilder(t, recs, DictBuildConcurrency(4))
+		own, _ := testBuildParts(t, testPhraseBuild(t, b, content, level).Dict)
+		b, _ = testPhraseBuilder(t, recs, DictBuildConcurrency(4), DictBuildPhrasesAnyLevel(true))
+		all, _ := testBuildParts(t, testPhraseBuild(t, b, content, level).Dict)
+		if len(own) == 0 || len(all) <= len(own) || short(own) || !short(all) {
+			t.Errorf("level %d: %d entries, short %v; with the others %d, short %v", level, len(own), short(own), len(all), short(all))
+		}
+		// The books are laid out by cost class, so compare sets.
+		in := map[string]bool{}
+		for _, e := range all {
+			in[string(e)] = true
+		}
+		for _, e := range own {
+			if !in[string(e)] {
+				t.Fatalf("level %d: entry %q of the level left out", level, e)
+			}
+		}
+	}
+	var samples [][]byte
+	for i := range 32 {
+		samples = append(samples, testDictRecords(int64(200+i), 8<<10))
+	}
+	levels := []int{LevelBalanced, LevelBalancedSIMD}
+	builds, err := BuildDicts(samples, levels, DictBuildContentSize(2<<10), DictBuildPhrasesAnyLevel(true), DictBuildConcurrency(4))
+	if err != nil {
+		t.Fatal(err)
+	}
+	testDictBuilds(t, builds, levels, samples[len(samples)*3/4:])
+}
+
 func TestDictBuildByShare(t *testing.T) {
 	for _, tc := range []struct {
 		uses  []int64

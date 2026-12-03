@@ -103,6 +103,8 @@ type phraseBuilder struct {
 	train, test [][]byte
 	// block is the size of the largest blocks, which refineKeyed fits the phrase tables to.
 	block int
+	// anyLevel adds the entries that LevelSmallest uses to the phrase books of the levels with phrase tables.
+	anyLevel bool
 
 	// cands are the candidates, collected at the first build that needs them.
 	cands    [][]byte
@@ -114,7 +116,7 @@ type phraseBuilder struct {
 func newPhraseBuilder(train, test [][]byte, o *dictBuildOpts) *phraseBuilder {
 	e := phraseEfforts[o.effort-1]
 	b := &phraseBuilder{entries: o.phrases, share: o.phraseShare, size: o.phraseSize, workers: o.workers,
-		collectors: e.collectors, rounds: e.rounds, train: dictSpread(train, e.budget), test: test}
+		collectors: e.collectors, rounds: e.rounds, train: dictSpread(train, e.budget), test: test, anyLevel: o.phrasesAny}
 	if o.stream != nil {
 		b.block = int(o.stream.block)
 	}
@@ -148,7 +150,27 @@ func (b *phraseBuilder) start(content []byte, level int, r *DictBuild) ([][]byte
 	if err != nil {
 		return nil, nil, err
 	}
-	return b.refineLevel(content, cands, level)
+	ents, uses, err := b.refineLevel(content, cands, level)
+	if err != nil || !b.anyLevel || phraseKeyOf(level, b.block, len(content)).hash == 0 {
+		return ents, uses, err
+	}
+	// The entries that LevelSmallest uses follow, unused at level.
+	all, err := b.uses(b.train, LevelSmallest, content, cands)
+	if err != nil {
+		return nil, nil, err
+	}
+	have := make(map[string]bool, len(ents))
+	for _, e := range ents {
+		have[string(e)] = true
+	}
+	ents, uses = slices.Clone(ents), slices.Clone(uses)
+	rest, _ := entriesByUses(cands, all)
+	for _, e := range rest {
+		if !have[string(e)] {
+			ents, uses = append(ents, e), append(uses, 0)
+		}
+	}
+	return ents, uses, nil
 }
 
 // finish returns a dictionary of content with a phrase book of the entries of ents, ordered by their uses,
@@ -451,6 +473,17 @@ func (b *phraseBuilder) refineKeyed(content []byte, ents [][]byte, level int, k 
 	return best, bestUses, nil
 }
 
+// entriesByUsesKeep is entriesByUses, followed by the entries without uses in their order.
+func entriesByUsesKeep(ents [][]byte, uses []int64) ([][]byte, []int64) {
+	out, ou := entriesByUses(ents, uses)
+	for i, u := range uses {
+		if u == 0 {
+			out, ou = append(out, ents[i]), append(ou, 0)
+		}
+	}
+	return out, ou
+}
+
 // entriesByUses returns the entries of ents that have uses, most first and then by bytes, and their uses.
 func entriesByUses(ents [][]byte, uses []int64) ([][]byte, []int64) {
 	var idx []int
@@ -503,6 +536,12 @@ func (b *phraseBuilder) trim(content []byte, ents [][]byte, uses []int64, level 
 		least, tol := slices.Min(sizes), phraseTolerance(level)
 		for i, s := range sizes {
 			if s*1000 <= least*(1000+tol) {
+				if b.anyLevel {
+					// The entries without uses at level are for the other levels.
+					if t := slices.Index(uses, 0); t >= 0 {
+						return slices.Concat(ents[:ks[i]], ents[t:]), nil
+					}
+				}
 				return ents[:ks[i]], nil
 			}
 		}
