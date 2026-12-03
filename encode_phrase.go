@@ -58,16 +58,24 @@ var dictProbes = [LevelBalanced + 2]uint8{
 
 // phraseChains is the index of Smallest and Ultra (P2): the entries in chains, one for each hash of their first 4 bytes,
 // longest first, then lowest number first, so the first entry that matches is the longest and the cheapest of its length.
+// A chain is a run of ents, which walks read in order. Most entries that don't match differ in their first 8 bytes,
+// which ents holds, so walks seldom read the phrase book.
 type phraseChains struct {
-	// buf is the phrase book with its padding, and dir its directory, as in dictPhrases.
+	// buf is the phrase book with its padding, as in dictPhrases.
 	buf  []byte
-	dir  *[65536]uint32
 	bits uint8
-	// head has the number + 1 of the first entry of each chain, 0 for none.
-	head []uint16
-	// link has for each entry its first 4 bytes, the number + 1 of the next entry of its chain in bits 32-47,
-	// and its length in bits 48-55.
-	link []uint64
+	// start has the index in ents of the first entry of each chain, and then len(ents), at most 65535.
+	start []uint16
+	ents  []phraseLink
+}
+
+// phraseLink is an entry in phraseChains: its first 8 bytes, or as many as it has, its offset in buf, its number,
+// its length, and the shift that drops the bytes past the entry from a compare of 8.
+type phraseLink struct {
+	b8     uint64
+	off    uint32
+	idx    uint16
+	n, shl uint8
 }
 
 func newPhraseChains(p *dictPhrases) *phraseChains {
@@ -78,34 +86,53 @@ func newPhraseChains(p *dictPhrases) *phraseChains {
 		}
 	}
 	b := uint8(min(16, max(8, bits.Len(uint(len(order)))+1)))
-	c := &phraseChains{buf: p.buf[:cap(p.buf)], dir: p.dir, bits: b, head: make([]uint16, 1<<b), link: make([]uint64, p.count)}
-	// Pushed shortest first, then highest number first.
+	c := &phraseChains{buf: p.buf[:cap(p.buf)], bits: b, start: make([]uint16, 1<<b+1), ents: make([]phraseLink, len(order))}
+	hash := func(i uint16) uint32 { return hash4(load64(c.buf, int(p.dir[i]&(1<<24-1))), b) }
 	slices.SortFunc(order, func(x, y uint16) int {
-		if lx, ly := p.dir[x]>>24, p.dir[y]>>24; lx != ly {
-			return int(lx) - int(ly)
+		if hx, hy := hash(x), hash(y); hx != hy {
+			return int(hx) - int(hy)
 		}
-		return int(y) - int(x)
+		if lx, ly := p.dir[x]>>24, p.dir[y]>>24; lx != ly {
+			return int(ly) - int(lx)
+		}
+		return int(x) - int(y)
 	})
-	for _, i := range order {
+	for k, i := range order {
 		e := p.dir[i]
-		first := load32(c.buf, int(e&(1<<24-1)))
-		h := hash4(uint64(first), b)
-		c.link[i] = uint64(first) | uint64(c.head[h])<<32 | uint64(e>>24)<<48
-		c.head[h] = i + 1
+		off, n := e&(1<<24-1), e>>24
+		shl := 64 - 8*min(n, 8)
+		c.ents[k] = phraseLink{b8: load64(c.buf, int(off)) << shl >> shl, off: off, idx: i, n: uint8(n), shl: uint8(shl)}
+		c.start[hash(i)+1]++
+	}
+	for h := range 1 << b {
+		c.start[h+1] += c.start[h]
 	}
 	return c
+}
+
+// chain returns the entries that a walk from the 4 bytes in the low bits of cv looks at.
+func (c *phraseChains) chain(cv uint64) []phraseLink {
+	h := hash4(cv, c.bits)
+	from := int(c.start[h])
+	return c.ents[from:min(int(c.start[h+1]), from+phraseChainMax)]
+}
+
+// starts reports whether the first 8 bytes of e, or as many as it has, are those in cv.
+// Entries of more than 8 bytes then compare the rest with phraseEq.
+func (e *phraseLink) starts(cv uint64) bool {
+	return (cv^e.b8)<<(e.shl&63) == 0
 }
 
 // longest returns the number and length of the longest entry at src[p:], of the lowest number of its length,
 // or a length of 0. src has 8 bytes to read at p.
 func (c *phraseChains) longest(src []byte, p int) (idx, n int) {
-	first := load32(src, p)
-	for i, k := c.head[hash4(uint64(first), c.bits)], 0; i != 0 && k < phraseChainMax; k++ {
-		l := c.link[i-1]
-		idx, n := int(i-1), int(l>>48)
-		i = uint16(l >> 32)
-		if uint32(l) == first && p+n <= len(src) && phraseEq(src, p, c.buf, int(c.dir[idx]&(1<<24-1)), n) {
-			return idx, n
+	cv := load64(src, p)
+	ch := c.chain(cv)
+	for i := range ch {
+		e := &ch[i]
+		n = int(e.n)
+		if p+n <= len(src) && e.starts(cv) && (n <= 8 || phraseEq(src, p, c.buf, int(e.off), n)) {
+			return int(e.idx), n
 		}
 	}
 	return 0, 0
@@ -119,11 +146,20 @@ type phraseBuckets struct {
 	// b has the buckets, of phraseSlots slots of 2 words, which the assembly encoders read too:
 	// the first 8 bytes of the entry, or as many as it has, then its dir (as in dictPhrases.dir, 0 for an empty slot),
 	// its number in bits 32-47, and in bits 48-55 the shift that drops the bytes past the entry from a compare of 8.
+	// The filter f follows the buckets.
 	b []uint64
+	// f has a bit for each hash of 4 bytes of phraseFilterBits more bits than the buckets, set if an entry in the bucket
+	// has that hash. Many probes find no entry, and a clear bit spares them the bucket, which is rarely in the L1 cache.
+	f []uint64
 }
 
-// phraseSlots is the number of slots of a bucket of phraseBuckets.
-const phraseSlots = 4
+const (
+	// phraseSlots is the number of slots of a bucket of phraseBuckets.
+	phraseSlots = 4
+	// phraseFilterBits is the number of bits that the filter of phraseBuckets hashes more than its buckets.
+	// It takes 1/32 of their size.
+	phraseFilterBits = 4
+)
 
 func newPhraseBuckets(p *dictPhrases) *phraseBuckets {
 	n := 0
@@ -133,7 +169,9 @@ func newPhraseBuckets(p *dictPhrases) *phraseBuckets {
 		}
 	}
 	b := uint8(min(phraseBucketBits, max(4, bits.Len(uint(n))-1)))
-	x := &phraseBuckets{buf: p.buf[:cap(p.buf)], bits: b, b: make([]uint64, 2*phraseSlots<<b)}
+	nb := 2 * phraseSlots << b
+	x := &phraseBuckets{buf: p.buf[:cap(p.buf)], bits: b, b: make([]uint64, nb+1<<(b+phraseFilterBits)/64)}
+	x.f = x.b[nb:]
 	for i := range p.count {
 		e := p.dir[i]
 		l := int(e >> 24)
@@ -142,10 +180,12 @@ func newPhraseBuckets(p *dictPhrases) *phraseBuckets {
 		}
 		sh := uint64(64 - 8*min(l, 8))
 		first := load64(x.buf, int(e&(1<<24-1))) << sh >> sh
-		bk := x.b[2*phraseSlots*int(hash4(first, b)):][:2*phraseSlots]
+		h := hash4(first, b+phraseFilterBits)
+		bk := x.b[2*phraseSlots*int(h>>phraseFilterBits):][:2*phraseSlots]
 		for j := 0; j < len(bk); j += 2 {
 			if bk[j+1] == 0 {
 				bk[j], bk[j+1] = first, uint64(e)|uint64(i)<<32|sh<<48
+				x.f[h>>6] |= 1 << (h & 63)
 				break
 			}
 		}
@@ -156,16 +196,21 @@ func newPhraseBuckets(p *dictPhrases) *phraseBuckets {
 // find returns the number and length of the entry at src[s:] that gains the most after ll literals, or a length of 0.
 // cv has the 8 bytes at s.
 func (x *phraseBuckets) find(src []byte, s int, cv uint64, ll int) (idx, n int) {
+	h := hash4(cv, x.bits+phraseFilterBits)
+	if x.f[h>>6]>>(h&63)&1 == 0 {
+		return 0, 0
+	}
+	bk := (*[2 * phraseSlots]uint64)(x.b[2*phraseSlots*int(h>>phraseFilterBits):])
+	// The slots whose first bytes match, without a branch for each, as which match is hard to predict.
+	// An empty slot matches only 8 zero bytes, as an entry of no bytes, which gains nothing.
+	var match uint64
+	for i := range phraseSlots {
+		d := (cv ^ bk[2*i]) << (bk[2*i+1] >> 48 & 63)
+		match |= ((d|-d)>>63 ^ 1) << i
+	}
 	gain := 0
-	bk := x.b[2*phraseSlots*int(hash4(cv, x.bits)):][:2*phraseSlots]
-	for i := 0; i < len(bk); i += 2 {
-		m := bk[i+1]
-		if m == 0 {
-			break
-		}
-		if (cv^bk[i])<<(m>>48&63) != 0 {
-			continue
-		}
+	for ; match != 0; match &= match - 1 {
+		m := bk[2*bits.TrailingZeros64(match)+1]
 		l := int(m >> 24 & 0xff)
 		if l > 8 && (s+l > len(src) || !phraseEq(src, s, x.buf, int(m&(1<<24-1)), l)) {
 			continue
@@ -177,13 +222,10 @@ func (x *phraseBuckets) find(src []byte, s int, cv uint64, ll int) (idx, n int) 
 	return idx, n
 }
 
-// phraseEq reports whether the n >= 4 bytes at src[s:] are those at buf[off:].
-// Both have 8 bytes to read there, also when n is less.
+// phraseEq reports whether the n > 8 bytes at src[s:] are those at buf[off:], whose first 8 are known to be equal:
+// the indexes compare them first. It inlines, where a loop from the start didn't.
 func phraseEq(src []byte, s int, buf []byte, off, n int) bool {
-	if n < 8 {
-		return (load64(src, s)^load64(buf, off))<<(64-8*n) == 0
-	}
-	for k := 0; k < n-8; k += 8 {
+	for k := 8; k < n-8; k += 8 {
 		if load64(src, s+k) != load64(buf, off+k) {
 			return false
 		}
@@ -985,6 +1027,11 @@ emitRemainder:
 // as dictProbes for the MinLZ levels. A level without places takes no entries. It is a variable for measurements.
 var simdProbes = [2]uint8{probeSearch | probeMatch, probeSearch | probeMatch}
 
+// simdEntryMatchMax is the longest match that an entry can replace (simdEntryWins): an entry of dictMaxEntry bytes
+// against a match at an offset of 23 bits, as blocks have. probeMatch passes longer matches, which are many in data
+// that repeats much, and doesn't count them in the gate. _generate/gen-simd-enc.go has it too.
+const simdEntryMatchMax = 68
+
 // simdEntryWins reports whether entry idx of n bytes saves more than a match of length bytes at offset in a SIMD block,
 // or at the repeat offset if rep. Both take a token. An entry takes the raw bits of its number, and a new offset
 // a symbol of about 7 bits and its raw bits. A match over 32 bytes takes an escape of about 8 bits.
@@ -1185,7 +1232,7 @@ func (e *simdEncoder) encodeBlockGoPhrases(src []byte, table *[1 << 15]uint32, p
 				s += 8
 				candidate += 8
 			}
-			if probes&probeMatch != 0 && g.open() {
+			if probes&probeMatch != 0 && s-base <= simdEntryMatchMax && g.open() {
 				if i, l := g.find(pb, src, base, load64(src, base), base-nextEmit); l > 0 && simdEntryWins(i, l, offset, s-base, false) {
 					ent, eLen, s = i, l, base
 				}
@@ -1245,7 +1292,7 @@ func (e *simdEncoder) encodeBlockGoPhrases(src []byte, table *[1 << 15]uint32, p
 				s += 8
 				candidate += 8
 			}
-			if probes&probeMatch != 0 && g.open() {
+			if probes&probeMatch != 0 && s-base <= simdEntryMatchMax && g.open() {
 				if i, l := g.find(pb, src, base, load64(src, base), 0); l > 0 && simdEntryWins(i, l, offset, s-base, false) {
 					e.putEntryLits(src, base, base, i, l)
 					s = base + l
@@ -1365,7 +1412,7 @@ func (e *simdEncoder) encodeBlockBetterGoPhrases(src []byte, lTable *[1 << 17]ui
 			offset = base - candidateL
 			length = matchAt(src, base, candidateL)
 		}
-		if eLen == 0 && probes&probeMatch != 0 && g.open() {
+		if eLen == 0 && probes&probeMatch != 0 && length <= simdEntryMatchMax && g.open() {
 			if i, l := g.find(pb, src, base, load64(src, base), base-nextEmit); l > 0 && simdEntryWins(i, l, offset, length, rep) {
 				ent, eLen = i, l
 			}
@@ -1541,7 +1588,7 @@ func (e *simdEncoder) encodeBlockBetterGoBPhrases(src []byte, lTable, sTable, dt
 			offset = base - candidateL
 			length = matchAt(src, base, candidateL)
 		}
-		if eLen == 0 && probes&probeMatch != 0 && g.open() {
+		if eLen == 0 && probes&probeMatch != 0 && length <= simdEntryMatchMax && g.open() {
 			if i, l := g.find(pb, src, base, load64(src, base), base-nextEmit); l > 0 && simdEntryWins(i, l, offset, length, rep) {
 				ent, eLen = i, l
 			}
@@ -1736,7 +1783,7 @@ func (e *simdEncoder) encodeBlockGo64KPhrases(src []byte, table *[1 << 14]uint16
 				s += 8
 				candidate += 8
 			}
-			if probes&probeMatch != 0 && g.open() {
+			if probes&probeMatch != 0 && s-base <= simdEntryMatchMax && g.open() {
 				if i, l := g.find(pb, src, base, load64(src, base), base-nextEmit); l > 0 && simdEntryWins(i, l, offset, s-base, false) {
 					ent, eLen, s = i, l, base
 				}
@@ -1796,7 +1843,7 @@ func (e *simdEncoder) encodeBlockGo64KPhrases(src []byte, table *[1 << 14]uint16
 				s += 8
 				candidate += 8
 			}
-			if probes&probeMatch != 0 && g.open() {
+			if probes&probeMatch != 0 && s-base <= simdEntryMatchMax && g.open() {
 				if i, l := g.find(pb, src, base, load64(src, base), 0); l > 0 && simdEntryWins(i, l, offset, s-base, false) {
 					e.putEntryLits(src, base, base, i, l)
 					s = base + l
@@ -1916,7 +1963,7 @@ func (e *simdEncoder) encodeBlockBetterGo64KPhrases(src []byte, lTable *[1 << 16
 			offset = base - candidateL
 			length = matchAt(src, base, candidateL)
 		}
-		if eLen == 0 && probes&probeMatch != 0 && g.open() {
+		if eLen == 0 && probes&probeMatch != 0 && length <= simdEntryMatchMax && g.open() {
 			if i, l := g.find(pb, src, base, load64(src, base), base-nextEmit); l > 0 && simdEntryWins(i, l, offset, length, rep) {
 				ent, eLen = i, l
 			}
@@ -2114,7 +2161,7 @@ func (e *simdEncoder) encodeBlockGoBPhrases(src []byte, table, dt []uint32, c *d
 				s += 8
 				candidate += 8
 			}
-			if probes&probeMatch != 0 && g.open() {
+			if probes&probeMatch != 0 && s-base <= simdEntryMatchMax && g.open() {
 				if i, l := g.find(pb, src, base, load64(src, base), base-nextEmit); l > 0 && simdEntryWins(i, l, offset, s-base, false) {
 					ent, eLen, s = i, l, base
 				}
@@ -2176,7 +2223,7 @@ func (e *simdEncoder) encodeBlockGoBPhrases(src []byte, table, dt []uint32, c *d
 				s += 8
 				candidate += 8
 			}
-			if probes&probeMatch != 0 && g.open() {
+			if probes&probeMatch != 0 && s-base <= simdEntryMatchMax && g.open() {
 				if i, l := g.find(pb, src, base, load64(src, base), 0); l > 0 && simdEntryWins(i, l, offset, s-base, false) {
 					e.putEntryLits(src, base, base, i, l)
 					s = base + l

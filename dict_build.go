@@ -63,7 +63,9 @@ type dictBuildOpts struct {
 	phrases, phraseShare, phraseSize int
 	tables, effort, workers          int
 	memory                           int64
-	levels                           []int
+	// stream is the stream of BuildStreamDicts, or nil.
+	stream *dictStream
+	levels []int
 }
 
 const (
@@ -134,8 +136,9 @@ func DictBuildPhraseMaxSize(n int) DictBuildOption {
 
 // DictBuildTables sets the most dictionary tables of each stream of SIMD blocks (SPEC_DICT.md 1.3), up to 4,
 // which is the default, and the literals take at most 3. 0 builds none. Blocks take a table of the dictionary
-// instead of coding their own, which helps small blocks most. Tables are built for the SIMD levels except
-// LevelUltraSIMD, as many for each stream as make the test samples smallest, or none.
+// instead of coding their own, which helps small blocks most, and saves decoders building a table for each block.
+// Tables are built for the SIMD levels. Each stream keeps the tables that leave the test samples the fewest tables
+// to build, of those that don't make them larger, or none.
 func DictBuildTables(max int) DictBuildOption {
 	return func(o *dictBuildOpts) error {
 		if max < 0 || max > 4 {
@@ -214,6 +217,10 @@ func BuildDicts(samples [][]byte, levels []int, opts ...DictBuildOption) ([]Dict
 // The samples are the first MiB of blocks spread evenly over the stream, where dictionaries help most.
 // A quarter of them, spread evenly too, is kept apart to test the dictionaries, and is not used to build them.
 // The stream needs at least 2 blocks, and 4 or more for a reliable result.
+//
+// For the tables of each SIMD level, the build reads up to 256 MiB of whole blocks spread evenly over the stream,
+// other than those the test samples start, which it reads whole if they are larger than the samples.
+// It holds at most 64 MiB of them at a time.
 func BuildStreamDicts(r io.ReaderAt, size int64, blockSize int, levels []int, opts ...DictBuildOption) ([]DictBuild, error) {
 	o, err := newDictBuildOpts(levels, opts)
 	if err != nil {
@@ -226,10 +233,11 @@ func BuildStreamDicts(r io.ReaderAt, size int64, blockSize int, levels []int, op
 	if size <= block {
 		return nil, fmt.Errorf("minlz: stream of %d bytes too small for 2 blocks of %d bytes", size, block)
 	}
-	samples, err := dictStreamSamples(r, size, block, o.memory)
+	samples, pieces, err := dictStreamSamples(r, size, block, o.memory)
 	if err != nil {
 		return nil, err
 	}
+	o.stream = &dictStream{r: r, size: size, block: block, test: pieces[len(pieces)*3/4:]}
 	return o.build(samples, true)
 }
 
@@ -283,14 +291,20 @@ func (o *dictBuildOpts) build(samples [][]byte, stream bool) ([]DictBuild, error
 		if err != nil {
 			return nil, err
 		}
-		tables := o.tables > 0 && isSIMDLevel(level) && level != LevelUltraSIMD
+		tables := o.tables > 0 && isSIMDLevel(level)
 		if tables {
 			// The tables come last, as they fit the blocks that the content and the phrase book leave.
-			section, st, err := buildDictTables(d, pb.train, test, dictTablesOpts{level: level, max: o.tables, workers: o.workers})
+			section, st, err := buildDictTables(d, o.tableTrain(train), o.tableTest(test), dictTablesOpts{level: level, max: o.tables, workers: o.workers})
 			if err != nil {
 				return nil, err
 			}
 			r.Phrases = st.test[0]
+			if o.stream != nil && o.stream.block > dictBlockStart {
+				// The tables were tested on the whole blocks that the test samples start.
+				if r.Phrases, err = pb.encode(test, level, d, nil); err != nil {
+					return nil, err
+				}
+			}
 			if section != nil {
 				if d, err = d.withTables(section); err != nil {
 					return nil, err
@@ -369,14 +383,15 @@ type dictPiece struct {
 // dictStreamSamples reads the samples of the stream of size bytes in r with blocks of block bytes: the first
 // dictBlockStart bytes of blocks spread evenly over it, at most budget bytes, with the test samples, a quarter, at the end.
 // They are read into one buffer, in order, so cover.Optimize uses the training samples, which come first, without a copy.
-func dictStreamSamples(r io.ReaderAt, size, block, budget int64) ([][]byte, error) {
+// It also returns where the samples are.
+func dictStreamSamples(r io.ReaderAt, size, block, budget int64) ([][]byte, []dictPiece, error) {
 	pieces := dictTestLast(dictPieces(size, block, min(dictBlockStart, block), budget))
 	var total int64
 	for _, p := range pieces {
 		total += p.n
 	}
 	if total > math.MaxInt {
-		return nil, errors.New("minlz: samples too large for this platform")
+		return nil, nil, errors.New("minlz: samples too large for this platform")
 	}
 	buf := make([]byte, total)
 	samples := make([][]byte, len(pieces))
@@ -386,10 +401,97 @@ func dictStreamSamples(r io.ReaderAt, size, block, budget int64) ([][]byte, erro
 			if err == io.EOF {
 				err = io.ErrUnexpectedEOF
 			}
-			return nil, err
+			return nil, nil, err
 		}
 	}
-	return samples, nil
+	return samples, pieces, nil
+}
+
+// dictStream is the stream of a build of BuildStreamDicts, which the tables step reads whole blocks of:
+// it needs more chunks than the samples of large blocks have, and whole blocks, which have the chunks that blocks have.
+type dictStream struct {
+	r           io.ReaderAt
+	size, block int64
+	// test has where the test samples are.
+	test []dictPiece
+}
+
+// The settings of the experiments.
+var (
+	// dictTableBytes is the most bytes of the blocks of a stream that the tables step encodes for training.
+	dictTableBytes int64 = 256 << 20
+)
+
+// dictReadBatch is the most bytes of blocks that the tables step reads at once, unless a block is larger.
+const dictReadBatch = 64 << 20
+
+// tableTrain returns the blocks that the tables step trains on: the samples, or for a stream whole blocks
+// spread evenly over it, at most dictTableBytes, but not those of the test samples.
+func (o *dictBuildOpts) tableTrain(train [][]byte) dtBlocks {
+	s := o.stream
+	if s == nil {
+		return dtMem(train)
+	}
+	test := make(map[int64]bool, len(s.test))
+	for _, p := range s.test {
+		test[p.off] = true
+	}
+	var pieces []dictPiece
+	for _, p := range dictPieces(s.size, s.block, s.block, dictTableBytes) {
+		if !test[p.off] {
+			pieces = append(pieces, p)
+		}
+	}
+	return dictRead(s.r, pieces)
+}
+
+// tableTest returns the blocks that the tables step tests on: the test samples, or for a stream the whole blocks
+// that they start.
+func (o *dictBuildOpts) tableTest(test [][]byte) dtBlocks {
+	s := o.stream
+	if s == nil || s.block <= dictBlockStart {
+		return dtMem(test)
+	}
+	pieces := make([]dictPiece, len(s.test))
+	for i, p := range s.test {
+		pieces[i] = dictPiece{p.off, min(s.block, s.size-p.off)}
+	}
+	return dictRead(s.r, pieces)
+}
+
+// dictRead returns the pieces of r as blocks, read up to dictReadBatch bytes of them at a time.
+func dictRead(r io.ReaderAt, pieces []dictPiece) dtBlocks {
+	return func(f func([][]byte) error) error {
+		var buf []byte
+		var blocks [][]byte
+		for ps := pieces; len(ps) > 0; {
+			n, size := 1, ps[0].n
+			for n < len(ps) && size+ps[n].n <= dictReadBatch {
+				size, n = size+ps[n].n, n+1
+			}
+			if int64(cap(buf)) < size {
+				buf = make([]byte, size)
+			}
+			b := buf[:size]
+			blocks = blocks[:0]
+			for _, p := range ps[:n] {
+				blk := b[:p.n]
+				b = b[p.n:]
+				if m, err := r.ReadAt(blk, p.off); m < len(blk) {
+					if err == io.EOF {
+						err = io.ErrUnexpectedEOF
+					}
+					return err
+				}
+				blocks = append(blocks, blk)
+			}
+			if err := f(blocks); err != nil {
+				return err
+			}
+			ps = ps[n:]
+		}
+		return nil
+	}
 }
 
 // dictPieces returns the samples of a stream of size bytes: the first n bytes of each block of step bytes, n <= step.

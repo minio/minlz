@@ -38,6 +38,8 @@ const (
 	simdMaxLong  = simdMaxLen + 1 + 255
 	// simdEntCode is the match length code of entry numbers without raw bits (SPEC_DICT.md 2.4).
 	simdEntCode = simdMaxLen + 2
+	// simdEntryMatchMax is the longest match that an entry can replace, as in encode_phrase.go.
+	simdEntryMatchMax = 68
 
 	// The return codes, see parseAsm.
 	simdAsmDone   = 0
@@ -200,7 +202,7 @@ func (e *simdEmit) phrases() {
 	b := allocDictB5(e.name)
 	z := GP32()
 	XORL(z, z)
-	for _, m := range []Mem{b.pbShift, b.lookups, b.hits, b.ents, b.idx, b.n, b.gain, b.offset, b.rem, b.ll, b.sp} {
+	for _, m := range []Mem{b.pbShift, b.pf, b.match, b.lookups, b.hits, b.ents, b.idx, b.n, b.gain, b.offset, b.rem, b.ll, b.sp} {
 		MOVL(z, m)
 	}
 	e.pb = b
@@ -615,10 +617,18 @@ func (e *simdEmit) putMatch(t, offset, ml, s reg.GPVirtual, full LabelRef) {
 // probe goes to entry, with s at pos and the entry in idx and n of pb, if the gate is open and the phrase book has
 // an entry at pos that gains after the literals from nextEmit, as phraseGate.find, and with match, saves more than
 // the match from pos to s at offset, or at the repeat offset if offset is nil (see wins). Else it goes on.
+// A match longer than simdEntryMatchMax isn't probed.
 // The find needs most registers, so few others may stay live across it: offset waits in a slot, pos is set again
 // from the address that the find probed, and reload must set the caller's tables again where it goes on.
 func (e *simdEmit) probe(src, s, pos reg.GPVirtual, match bool, offset reg.GPVirtual, entry LabelRef, reload func()) {
 	closed, lose := e.label("probe_closed"), e.label("probe_lose")
+	if match {
+		n := GP64()
+		MOVQ(s, n)
+		SUBQ(pos, n)
+		CMPQ(n, U8(simdEntryMatchMax))
+		JA(closed)
+	}
 	e.pb.open(closed)
 	if offset != nil {
 		MOVQ(offset, e.pb.offset)
