@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"math/big"
 	"math/rand"
 	"path/filepath"
 	"reflect"
@@ -1739,6 +1740,24 @@ func TestSIMDEncodeDelta(t *testing.T) {
 	perRun := (simdChunkOps*6 + pivco.MaxBlockSize - 1) / pivco.MaxBlockSize
 	if want := []int{0, 2}; e.switches[0] != want[0] || flags[0] != want[1] || litBlocks != 3*perRun {
 		t.Errorf("switches %v, %d delta chunks, %d literal blocks; want delta, plain, delta in %d literal blocks", e.switches, flags[0], litBlocks, 3*perRun)
+	}
+}
+
+// TestSIMDLog2Tables checks the literal log2 tables exactly, with powers in integers instead of float logarithms.
+func TestSIMDLog2Tables(t *testing.T) {
+	pow := func(x, e int) *big.Int { return new(big.Int).Exp(big.NewInt(int64(x)), big.NewInt(int64(e)), nil) }
+	for k, n := range simdCodeBytes {
+		// ceil(256*log2(2n)) is the bit length of (2n)^256 - 1.
+		if want := new(big.Int).Sub(pow(2*n, 256), big.NewInt(1)).BitLen(); simdMaxEntropy[k] != want {
+			t.Errorf("simdMaxEntropy[%d] = %d, want %d", k, simdMaxEntropy[k], want)
+		}
+	}
+	for i, got := range simdLog2Frac {
+		// round(256*log2(1+i/256)) = floor((512*log2(256+i) - 4095) / 2), which only depends on
+		// floor(512*log2(256+i)): the bit length of (256+i)^512, minus 1.
+		if want := (pow(256+i, 512).BitLen() - 4096) >> 1; int(got) != want {
+			t.Errorf("simdLog2Frac[%d] = %d, want %d", i, got, want)
+		}
 	}
 }
 
