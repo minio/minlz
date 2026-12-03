@@ -1559,16 +1559,6 @@ func decodeMinLZBlock(dst []byte, cl int, block []byte, typ int, d *Dict) bool {
 	return minLZDecodeDict(dst, block, cl, d.repeat, nil, ph) == 0
 }
 
-// minLZChunkLen returns the decoded size and the header length of the block of a MinLZ chunk (0x02, 0x03)
-// of a stream without a dictionary.
-func minLZChunkLen(block []byte) (blockLen, headerLen int, err error) {
-	blockLen, headerLen, typ, err := minLZChunkHeader(block)
-	if err == nil && typ != 0 {
-		err = ErrCorrupt
-	}
-	return blockLen, headerLen, err
-}
-
 // minLZChunkHeader returns the decoded size, the header length and the type of the block of a MinLZ chunk (0x02, 0x03).
 // The chunk type fixes the block type to 0, 3 or 5, so other types are corrupt, not unsupported as for the block API.
 func minLZChunkHeader(block []byte) (blockLen, headerLen, typ int, err error) {
@@ -1577,15 +1567,6 @@ func minLZChunkHeader(block []byte) (blockLen, headerLen, typ int, err error) {
 		return 0, 0, 0, ErrCorrupt
 	}
 	return int(v & (1<<24 - 1)), n, int(v >> 24), nil
-}
-
-// simdChunkHeader returns the decoded size and the SIMD block of the payload of a SIMD chunk of a stream without a dictionary.
-func simdChunkHeader(payload []byte, maxBlock int) (int, []byte, error) {
-	n, typ, block, err := simdChunkBlock(payload, maxBlock)
-	if err == nil && typ != simdBlockType {
-		err = ErrCorrupt
-	}
-	return n, block, err
 }
 
 // simdChunkBlock returns the decoded size, the type and the SIMD block of the payload of a SIMD chunk.
@@ -1604,14 +1585,10 @@ func simdChunkBlock(payload []byte, maxBlock int) (n, typ int, block []byte, err
 	return n, typ, block, err
 }
 
-// decodeSIMDChunk decodes block, the SIMD block of payload, to dst, which must have the decoded size.
+// decodeSIMDChunkDict decodes block, the SIMD block of payload, to dst, which must have the decoded size.
 // Unless ignoreHash is set, the decoded data must match the hash of payload.
-func decodeSIMDChunk(dst, payload, block []byte, ignoreHash bool) error {
-	return decodeSIMDChunkDict(dst, payload, block, nil, false, ignoreHash)
-}
-
-// decodeSIMDChunkDict is decodeSIMDChunk for a block that may use dictionary d: a block of type 2, or 4 with ent.
-// Then dst starts with the content of d, and the hash is of the output after it.
+// A block of type 2, or 4 with ent, uses dictionary d: then dst starts with the content of d, and the hash is of
+// the output after it.
 func decodeSIMDChunkDict(dst, payload, block []byte, d *Dict, ent, ignoreHash bool) error {
 	h, err := decodeSIMDDict(dst, block, d, ent, false, !ignoreHash)
 	if err == nil && !ignoreHash && h != binary.LittleEndian.Uint64(payload) {
