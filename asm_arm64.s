@@ -80916,6 +80916,10 @@ ext_check_7_encodeBlockSIMDPhrasesAsm:
 	ADD  R1, R3, R3
 
 ext_end_8_encodeBlockSIMDPhrasesAsm:
+	MOVD R3, R1
+	SUB  R7, R1, R1
+	CMP  $0x44, R1
+	BHI  probe_closed_9_encodeBlockSIMDPhrasesAsm
 	MOVD 120(RSP), R1
 	LSR  $0x07, R1, R1
 	MOVD 128(RSP), R16
@@ -81267,6 +81271,10 @@ ext_check_21_encodeBlockSIMDPhrasesAsm:
 	ADD  R1, R3, R3
 
 ext_end_22_encodeBlockSIMDPhrasesAsm:
+	MOVD R3, R1
+	SUB  R7, R1, R1
+	CMP  $0x44, R1
+	BHI  probe_closed_23_encodeBlockSIMDPhrasesAsm
 	MOVD 120(RSP), R1
 	LSR  $0x07, R1, R1
 	MOVD 128(RSP), R16
@@ -82699,6 +82707,10 @@ ext_check_7_encodeBetterBlockSIMDPhrasesAsm:
 	ADD  R12, R3, R3
 
 ext_end_8_encodeBetterBlockSIMDPhrasesAsm:
+	MOVD R3, R1
+	SUB  R10, R1, R1
+	CMP  $0x44, R1
+	BHI  probe_closed_10_encodeBetterBlockSIMDPhrasesAsm
 	MOVD 120(RSP), R1
 	LSR  $0x07, R1, R1
 	MOVD 128(RSP), R16
@@ -83122,6 +83134,10 @@ ext_check_30_encodeBetterBlockSIMDPhrasesAsm:
 	ADD  R11, R3, R3
 
 ext_end_31_encodeBetterBlockSIMDPhrasesAsm:
+	MOVD R3, R1
+	SUB  R9, R1, R1
+	CMP  $0x44, R1
+	BHI  probe_closed_33_encodeBetterBlockSIMDPhrasesAsm
 	MOVD 120(RSP), R1
 	LSR  $0x07, R1, R1
 	MOVD 128(RSP), R16
@@ -84337,6 +84353,10 @@ ext_check_7_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	ADD  R12, R3, R3
 
 ext_end_8_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVD R3, R1
+	SUB  R9, R1, R1
+	CMP  $0x44, R1
+	BHI  probe_closed_10_encodeBetterBlockSIMDDictBPhrasesAsm64K
 	MOVD 120(RSP), R1
 	LSR  $0x07, R1, R1
 	MOVD 128(RSP), R16
@@ -84760,6 +84780,10 @@ ext_check_30_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	ADD  R11, R3, R3
 
 ext_end_31_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVD R3, R1
+	SUB  R9, R1, R1
+	CMP  $0x44, R1
+	BHI  probe_closed_33_encodeBetterBlockSIMDDictBPhrasesAsm64K
 	MOVD 120(RSP), R1
 	LSR  $0x07, R1, R1
 	MOVD 128(RSP), R16
@@ -85975,6 +85999,10 @@ ext_check_7_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	ADD  R12, R3, R3
 
 ext_end_8_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVD R3, R1
+	SUB  R9, R1, R1
+	CMP  $0x44, R1
+	BHI  probe_closed_10_encodeBetterBlockSIMDDictBPhrasesAsm16K
 	MOVD 120(RSP), R1
 	LSR  $0x07, R1, R1
 	MOVD 128(RSP), R16
@@ -86398,6 +86426,10 @@ ext_check_30_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	ADD  R11, R3, R3
 
 ext_end_31_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVD R3, R1
+	SUB  R9, R1, R1
+	CMP  $0x44, R1
+	BHI  probe_closed_33_encodeBetterBlockSIMDDictBPhrasesAsm16K
 	MOVD 120(RSP), R1
 	LSR  $0x07, R1, R1
 	MOVD 128(RSP), R16
@@ -87613,6 +87645,10 @@ ext_check_7_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	ADD  R12, R3, R3
 
 ext_end_8_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVD R3, R1
+	SUB  R9, R1, R1
+	CMP  $0x44, R1
+	BHI  probe_closed_10_encodeBetterBlockSIMDDictBPhrasesAsm4K
 	MOVD 120(RSP), R1
 	LSR  $0x07, R1, R1
 	MOVD 128(RSP), R16
@@ -88036,6 +88072,10 @@ ext_check_30_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	ADD  R11, R3, R3
 
 ext_end_31_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVD R3, R1
+	SUB  R9, R1, R1
+	CMP  $0x44, R1
+	BHI  probe_closed_33_encodeBetterBlockSIMDDictBPhrasesAsm4K
 	MOVD 120(RSP), R1
 	LSR  $0x07, R1, R1
 	MOVD 128(RSP), R16
@@ -89251,6 +89291,10 @@ ext_check_7_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	ADD  R12, R3, R3
 
 ext_end_8_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVD R3, R1
+	SUB  R9, R1, R1
+	CMP  $0x44, R1
+	BHI  probe_closed_10_encodeBetterBlockSIMDDictBPhrasesAsm1K
 	MOVD 120(RSP), R1
 	LSR  $0x07, R1, R1
 	MOVD 128(RSP), R16
@@ -89674,6 +89718,10 @@ ext_check_30_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	ADD  R11, R3, R3
 
 ext_end_31_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVD R3, R1
+	SUB  R9, R1, R1
+	CMP  $0x44, R1
+	BHI  probe_closed_33_encodeBetterBlockSIMDDictBPhrasesAsm1K
 	MOVD 120(RSP), R1
 	LSR  $0x07, R1, R1
 	MOVD 128(RSP), R16
@@ -94216,6 +94264,10 @@ ext_check_7_encodeBlockSIMDDictBPhrasesAsm64K:
 	ADD  R9, R3, R3
 
 ext_end_8_encodeBlockSIMDDictBPhrasesAsm64K:
+	MOVD R3, R1
+	SUB  R7, R1, R1
+	CMP  $0x44, R1
+	BHI  probe_closed_9_encodeBlockSIMDDictBPhrasesAsm64K
 	MOVD 120(RSP), R1
 	LSR  $0x07, R1, R1
 	MOVD 128(RSP), R16
@@ -94579,6 +94631,10 @@ ext_check_22_encodeBlockSIMDDictBPhrasesAsm64K:
 	ADD  R9, R3, R3
 
 ext_end_23_encodeBlockSIMDDictBPhrasesAsm64K:
+	MOVD R3, R1
+	SUB  R7, R1, R1
+	CMP  $0x44, R1
+	BHI  probe_closed_24_encodeBlockSIMDDictBPhrasesAsm64K
 	MOVD 120(RSP), R1
 	LSR  $0x07, R1, R1
 	MOVD 128(RSP), R16
@@ -96045,6 +96101,10 @@ ext_check_7_encodeBlockSIMDDictBPhrasesAsm16K:
 	ADD  R9, R3, R3
 
 ext_end_8_encodeBlockSIMDDictBPhrasesAsm16K:
+	MOVD R3, R1
+	SUB  R7, R1, R1
+	CMP  $0x44, R1
+	BHI  probe_closed_9_encodeBlockSIMDDictBPhrasesAsm16K
 	MOVD 120(RSP), R1
 	LSR  $0x07, R1, R1
 	MOVD 128(RSP), R16
@@ -96408,6 +96468,10 @@ ext_check_22_encodeBlockSIMDDictBPhrasesAsm16K:
 	ADD  R9, R3, R3
 
 ext_end_23_encodeBlockSIMDDictBPhrasesAsm16K:
+	MOVD R3, R1
+	SUB  R7, R1, R1
+	CMP  $0x44, R1
+	BHI  probe_closed_24_encodeBlockSIMDDictBPhrasesAsm16K
 	MOVD 120(RSP), R1
 	LSR  $0x07, R1, R1
 	MOVD 128(RSP), R16
@@ -97874,6 +97938,10 @@ ext_check_7_encodeBlockSIMDDictBPhrasesAsm4K:
 	ADD  R9, R3, R3
 
 ext_end_8_encodeBlockSIMDDictBPhrasesAsm4K:
+	MOVD R3, R1
+	SUB  R7, R1, R1
+	CMP  $0x44, R1
+	BHI  probe_closed_9_encodeBlockSIMDDictBPhrasesAsm4K
 	MOVD 120(RSP), R1
 	LSR  $0x07, R1, R1
 	MOVD 128(RSP), R16
@@ -98237,6 +98305,10 @@ ext_check_22_encodeBlockSIMDDictBPhrasesAsm4K:
 	ADD  R9, R3, R3
 
 ext_end_23_encodeBlockSIMDDictBPhrasesAsm4K:
+	MOVD R3, R1
+	SUB  R7, R1, R1
+	CMP  $0x44, R1
+	BHI  probe_closed_24_encodeBlockSIMDDictBPhrasesAsm4K
 	MOVD 120(RSP), R1
 	LSR  $0x07, R1, R1
 	MOVD 128(RSP), R16
@@ -99703,6 +99775,10 @@ ext_check_7_encodeBlockSIMDDictBPhrasesAsm1K:
 	ADD  R9, R3, R3
 
 ext_end_8_encodeBlockSIMDDictBPhrasesAsm1K:
+	MOVD R3, R1
+	SUB  R7, R1, R1
+	CMP  $0x44, R1
+	BHI  probe_closed_9_encodeBlockSIMDDictBPhrasesAsm1K
 	MOVD 120(RSP), R1
 	LSR  $0x07, R1, R1
 	MOVD 128(RSP), R16
@@ -100066,6 +100142,10 @@ ext_check_22_encodeBlockSIMDDictBPhrasesAsm1K:
 	ADD  R9, R3, R3
 
 ext_end_23_encodeBlockSIMDDictBPhrasesAsm1K:
+	MOVD R3, R1
+	SUB  R7, R1, R1
+	CMP  $0x44, R1
+	BHI  probe_closed_24_encodeBlockSIMDDictBPhrasesAsm1K
 	MOVD 120(RSP), R1
 	LSR  $0x07, R1, R1
 	MOVD 128(RSP), R16
@@ -101499,6 +101579,10 @@ ext_check_7_encodeBlockSIMDPhrasesAsm64K:
 	ADD  R1, R3, R3
 
 ext_end_8_encodeBlockSIMDPhrasesAsm64K:
+	MOVD R3, R1
+	SUB  R7, R1, R1
+	CMP  $0x44, R1
+	BHI  probe_closed_9_encodeBlockSIMDPhrasesAsm64K
 	MOVD 120(RSP), R1
 	LSR  $0x07, R1, R1
 	MOVD 128(RSP), R16
@@ -101850,6 +101934,10 @@ ext_check_21_encodeBlockSIMDPhrasesAsm64K:
 	ADD  R1, R3, R3
 
 ext_end_22_encodeBlockSIMDPhrasesAsm64K:
+	MOVD R3, R1
+	SUB  R7, R1, R1
+	CMP  $0x44, R1
+	BHI  probe_closed_23_encodeBlockSIMDPhrasesAsm64K
 	MOVD 120(RSP), R1
 	LSR  $0x07, R1, R1
 	MOVD 128(RSP), R16
@@ -103282,6 +103370,10 @@ ext_check_7_encodeBetterBlockSIMDPhrasesAsm64K:
 	ADD  R12, R3, R3
 
 ext_end_8_encodeBetterBlockSIMDPhrasesAsm64K:
+	MOVD R3, R1
+	SUB  R10, R1, R1
+	CMP  $0x44, R1
+	BHI  probe_closed_10_encodeBetterBlockSIMDPhrasesAsm64K
 	MOVD 120(RSP), R1
 	LSR  $0x07, R1, R1
 	MOVD 128(RSP), R16
@@ -103705,6 +103797,10 @@ ext_check_30_encodeBetterBlockSIMDPhrasesAsm64K:
 	ADD  R11, R3, R3
 
 ext_end_31_encodeBetterBlockSIMDPhrasesAsm64K:
+	MOVD R3, R1
+	SUB  R9, R1, R1
+	CMP  $0x44, R1
+	BHI  probe_closed_33_encodeBetterBlockSIMDPhrasesAsm64K
 	MOVD 120(RSP), R1
 	LSR  $0x07, R1, R1
 	MOVD 128(RSP), R16

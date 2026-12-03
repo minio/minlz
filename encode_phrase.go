@@ -1451,6 +1451,11 @@ emitRemainder:
 // as dictProbes for the MinLZ levels. A level without places takes no entries. It is a variable for measurements.
 var simdProbes = [2]uint8{probeSearch | probeMatch, probeSearch | probeMatch}
 
+// simdEntryMatchMax is the longest match that an entry can replace (simdEntryWins): an entry of dictMaxEntry bytes
+// against a match at an offset of 23 bits, as blocks have. probeMatch passes longer matches, which are many in data
+// that repeats much, and doesn't count them in the gate. _generate/gen-simd-enc.go has it too.
+const simdEntryMatchMax = 68
+
 // simdEntryWins reports whether entry idx of n bytes saves more than a match of length bytes at offset in a SIMD block,
 // or at the repeat offset if rep. Both take a token. An entry takes the raw bits of its number, and a new offset
 // a symbol of about 7 bits and its raw bits. A match over 32 bytes takes an escape of about 8 bits.
@@ -1651,7 +1656,7 @@ func (e *simdEncoder) encodeBlockGoPhrases(src []byte, table *[1 << 15]uint32, p
 				s += 8
 				candidate += 8
 			}
-			if probes&probeMatch != 0 && g.open() {
+			if probes&probeMatch != 0 && s-base <= simdEntryMatchMax && g.open() {
 				if i, l := g.find(pb, src, base, load64(src, base), base-nextEmit); l > 0 && simdEntryWins(i, l, offset, s-base, false) {
 					ent, eLen, s = i, l, base
 				}
@@ -1711,7 +1716,7 @@ func (e *simdEncoder) encodeBlockGoPhrases(src []byte, table *[1 << 15]uint32, p
 				s += 8
 				candidate += 8
 			}
-			if probes&probeMatch != 0 && g.open() {
+			if probes&probeMatch != 0 && s-base <= simdEntryMatchMax && g.open() {
 				if i, l := g.find(pb, src, base, load64(src, base), 0); l > 0 && simdEntryWins(i, l, offset, s-base, false) {
 					e.putEntryLits(src, base, base, i, l)
 					s = base + l
@@ -1831,7 +1836,7 @@ func (e *simdEncoder) encodeBlockBetterGoPhrases(src []byte, lTable *[1 << 17]ui
 			offset = base - candidateL
 			length = matchAt(src, base, candidateL)
 		}
-		if eLen == 0 && probes&probeMatch != 0 && g.open() {
+		if eLen == 0 && probes&probeMatch != 0 && length <= simdEntryMatchMax && g.open() {
 			if i, l := g.find(pb, src, base, load64(src, base), base-nextEmit); l > 0 && simdEntryWins(i, l, offset, length, rep) {
 				ent, eLen = i, l
 			}
@@ -2007,7 +2012,7 @@ func (e *simdEncoder) encodeBlockBetterGoBPhrases(src []byte, lTable, sTable, dt
 			offset = base - candidateL
 			length = matchAt(src, base, candidateL)
 		}
-		if eLen == 0 && probes&probeMatch != 0 && g.open() {
+		if eLen == 0 && probes&probeMatch != 0 && length <= simdEntryMatchMax && g.open() {
 			if i, l := g.find(pb, src, base, load64(src, base), base-nextEmit); l > 0 && simdEntryWins(i, l, offset, length, rep) {
 				ent, eLen = i, l
 			}
@@ -2202,7 +2207,7 @@ func (e *simdEncoder) encodeBlockGo64KPhrases(src []byte, table *[1 << 14]uint16
 				s += 8
 				candidate += 8
 			}
-			if probes&probeMatch != 0 && g.open() {
+			if probes&probeMatch != 0 && s-base <= simdEntryMatchMax && g.open() {
 				if i, l := g.find(pb, src, base, load64(src, base), base-nextEmit); l > 0 && simdEntryWins(i, l, offset, s-base, false) {
 					ent, eLen, s = i, l, base
 				}
@@ -2262,7 +2267,7 @@ func (e *simdEncoder) encodeBlockGo64KPhrases(src []byte, table *[1 << 14]uint16
 				s += 8
 				candidate += 8
 			}
-			if probes&probeMatch != 0 && g.open() {
+			if probes&probeMatch != 0 && s-base <= simdEntryMatchMax && g.open() {
 				if i, l := g.find(pb, src, base, load64(src, base), 0); l > 0 && simdEntryWins(i, l, offset, s-base, false) {
 					e.putEntryLits(src, base, base, i, l)
 					s = base + l
@@ -2382,7 +2387,7 @@ func (e *simdEncoder) encodeBlockBetterGo64KPhrases(src []byte, lTable *[1 << 16
 			offset = base - candidateL
 			length = matchAt(src, base, candidateL)
 		}
-		if eLen == 0 && probes&probeMatch != 0 && g.open() {
+		if eLen == 0 && probes&probeMatch != 0 && length <= simdEntryMatchMax && g.open() {
 			if i, l := g.find(pb, src, base, load64(src, base), base-nextEmit); l > 0 && simdEntryWins(i, l, offset, length, rep) {
 				ent, eLen = i, l
 			}
@@ -2580,7 +2585,7 @@ func (e *simdEncoder) encodeBlockGoBPhrases(src []byte, table, dt []uint32, c *d
 				s += 8
 				candidate += 8
 			}
-			if probes&probeMatch != 0 && g.open() {
+			if probes&probeMatch != 0 && s-base <= simdEntryMatchMax && g.open() {
 				if i, l := g.find(pb, src, base, load64(src, base), base-nextEmit); l > 0 && simdEntryWins(i, l, offset, s-base, false) {
 					ent, eLen, s = i, l, base
 				}
@@ -2642,7 +2647,7 @@ func (e *simdEncoder) encodeBlockGoBPhrases(src []byte, table, dt []uint32, c *d
 				s += 8
 				candidate += 8
 			}
-			if probes&probeMatch != 0 && g.open() {
+			if probes&probeMatch != 0 && s-base <= simdEntryMatchMax && g.open() {
 				if i, l := g.find(pb, src, base, load64(src, base), 0); l > 0 && simdEntryWins(i, l, offset, s-base, false) {
 					e.putEntryLits(src, base, base, i, l)
 					s = base + l

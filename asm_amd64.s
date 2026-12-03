@@ -83964,6 +83964,10 @@ ext_check_7_encodeBlockSIMDPhrasesAsm:
 	ADDQ   CX, BX
 
 ext_end_8_encodeBlockSIMDPhrasesAsm:
+	MOVQ  BX, CX
+	SUBQ  R8, CX
+	CMPQ  CX, $0x44
+	JA    probe_closed_9_encodeBlockSIMDPhrasesAsm
 	MOVQ  112(SP), CX
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
@@ -84303,6 +84307,10 @@ ext_check_21_encodeBlockSIMDPhrasesAsm:
 	ADDQ   CX, BX
 
 ext_end_22_encodeBlockSIMDPhrasesAsm:
+	MOVQ  BX, CX
+	SUBQ  R8, CX
+	CMPQ  CX, $0x44
+	JA    probe_closed_23_encodeBlockSIMDPhrasesAsm
 	MOVQ  112(SP), CX
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
@@ -85688,6 +85696,10 @@ ext_check_7_encodeBetterBlockSIMDPhrasesAsm:
 	ADDQ   R13, BX
 
 ext_end_8_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ  BX, CX
+	SUBQ  R11, CX
+	CMPQ  CX, $0x44
+	JA    probe_closed_10_encodeBetterBlockSIMDPhrasesAsm
 	MOVQ  112(SP), CX
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
@@ -86095,6 +86107,10 @@ ext_check_30_encodeBetterBlockSIMDPhrasesAsm:
 	ADDQ   R12, BX
 
 ext_end_31_encodeBetterBlockSIMDPhrasesAsm:
+	MOVQ  BX, CX
+	SUBQ  R10, CX
+	CMPQ  CX, $0x44
+	JA    probe_closed_33_encodeBetterBlockSIMDPhrasesAsm
 	MOVQ  112(SP), CX
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
@@ -87272,6 +87288,10 @@ ext_check_7_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	ADDQ   R13, BX
 
 ext_end_8_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ  BX, CX
+	SUBQ  R10, CX
+	CMPQ  CX, $0x44
+	JA    probe_closed_10_encodeBetterBlockSIMDDictBPhrasesAsm64K
 	MOVQ  112(SP), CX
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
@@ -87679,6 +87699,10 @@ ext_check_30_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	ADDQ   R12, BX
 
 ext_end_31_encodeBetterBlockSIMDDictBPhrasesAsm64K:
+	MOVQ  BX, CX
+	SUBQ  R10, CX
+	CMPQ  CX, $0x44
+	JA    probe_closed_33_encodeBetterBlockSIMDDictBPhrasesAsm64K
 	MOVQ  112(SP), CX
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
@@ -88856,6 +88880,10 @@ ext_check_7_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	ADDQ   R13, BX
 
 ext_end_8_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ  BX, CX
+	SUBQ  R10, CX
+	CMPQ  CX, $0x44
+	JA    probe_closed_10_encodeBetterBlockSIMDDictBPhrasesAsm16K
 	MOVQ  112(SP), CX
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
@@ -89263,6 +89291,10 @@ ext_check_30_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	ADDQ   R12, BX
 
 ext_end_31_encodeBetterBlockSIMDDictBPhrasesAsm16K:
+	MOVQ  BX, CX
+	SUBQ  R10, CX
+	CMPQ  CX, $0x44
+	JA    probe_closed_33_encodeBetterBlockSIMDDictBPhrasesAsm16K
 	MOVQ  112(SP), CX
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
@@ -90440,6 +90472,10 @@ ext_check_7_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	ADDQ   R13, BX
 
 ext_end_8_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ  BX, CX
+	SUBQ  R10, CX
+	CMPQ  CX, $0x44
+	JA    probe_closed_10_encodeBetterBlockSIMDDictBPhrasesAsm4K
 	MOVQ  112(SP), CX
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
@@ -90847,6 +90883,10 @@ ext_check_30_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	ADDQ   R12, BX
 
 ext_end_31_encodeBetterBlockSIMDDictBPhrasesAsm4K:
+	MOVQ  BX, CX
+	SUBQ  R10, CX
+	CMPQ  CX, $0x44
+	JA    probe_closed_33_encodeBetterBlockSIMDDictBPhrasesAsm4K
 	MOVQ  112(SP), CX
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
@@ -92024,6 +92064,10 @@ ext_check_7_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	ADDQ   R13, BX
 
 ext_end_8_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ  BX, CX
+	SUBQ  R10, CX
+	CMPQ  CX, $0x44
+	JA    probe_closed_10_encodeBetterBlockSIMDDictBPhrasesAsm1K
 	MOVQ  112(SP), CX
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
@@ -92431,6 +92475,10 @@ ext_check_30_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	ADDQ   R12, BX
 
 ext_end_31_encodeBetterBlockSIMDDictBPhrasesAsm1K:
+	MOVQ  BX, CX
+	SUBQ  R10, CX
+	CMPQ  CX, $0x44
+	JA    probe_closed_33_encodeBetterBlockSIMDDictBPhrasesAsm1K
 	MOVQ  112(SP), CX
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
@@ -96920,6 +96968,10 @@ ext_check_7_encodeBlockSIMDDictBPhrasesAsm64K:
 	ADDQ   R10, BX
 
 ext_end_8_encodeBlockSIMDDictBPhrasesAsm64K:
+	MOVQ  BX, CX
+	SUBQ  R8, CX
+	CMPQ  CX, $0x44
+	JA    probe_closed_9_encodeBlockSIMDDictBPhrasesAsm64K
 	MOVQ  112(SP), CX
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
@@ -97270,6 +97322,10 @@ ext_check_22_encodeBlockSIMDDictBPhrasesAsm64K:
 	ADDQ   R10, BX
 
 ext_end_23_encodeBlockSIMDDictBPhrasesAsm64K:
+	MOVQ  BX, CX
+	SUBQ  R8, CX
+	CMPQ  CX, $0x44
+	JA    probe_closed_24_encodeBlockSIMDDictBPhrasesAsm64K
 	MOVQ  112(SP), CX
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
@@ -98683,6 +98739,10 @@ ext_check_7_encodeBlockSIMDDictBPhrasesAsm16K:
 	ADDQ   R10, BX
 
 ext_end_8_encodeBlockSIMDDictBPhrasesAsm16K:
+	MOVQ  BX, CX
+	SUBQ  R8, CX
+	CMPQ  CX, $0x44
+	JA    probe_closed_9_encodeBlockSIMDDictBPhrasesAsm16K
 	MOVQ  112(SP), CX
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
@@ -99033,6 +99093,10 @@ ext_check_22_encodeBlockSIMDDictBPhrasesAsm16K:
 	ADDQ   R10, BX
 
 ext_end_23_encodeBlockSIMDDictBPhrasesAsm16K:
+	MOVQ  BX, CX
+	SUBQ  R8, CX
+	CMPQ  CX, $0x44
+	JA    probe_closed_24_encodeBlockSIMDDictBPhrasesAsm16K
 	MOVQ  112(SP), CX
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
@@ -100446,6 +100510,10 @@ ext_check_7_encodeBlockSIMDDictBPhrasesAsm4K:
 	ADDQ   R10, BX
 
 ext_end_8_encodeBlockSIMDDictBPhrasesAsm4K:
+	MOVQ  BX, CX
+	SUBQ  R8, CX
+	CMPQ  CX, $0x44
+	JA    probe_closed_9_encodeBlockSIMDDictBPhrasesAsm4K
 	MOVQ  112(SP), CX
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
@@ -100796,6 +100864,10 @@ ext_check_22_encodeBlockSIMDDictBPhrasesAsm4K:
 	ADDQ   R10, BX
 
 ext_end_23_encodeBlockSIMDDictBPhrasesAsm4K:
+	MOVQ  BX, CX
+	SUBQ  R8, CX
+	CMPQ  CX, $0x44
+	JA    probe_closed_24_encodeBlockSIMDDictBPhrasesAsm4K
 	MOVQ  112(SP), CX
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
@@ -102209,6 +102281,10 @@ ext_check_7_encodeBlockSIMDDictBPhrasesAsm1K:
 	ADDQ   R10, BX
 
 ext_end_8_encodeBlockSIMDDictBPhrasesAsm1K:
+	MOVQ  BX, CX
+	SUBQ  R8, CX
+	CMPQ  CX, $0x44
+	JA    probe_closed_9_encodeBlockSIMDDictBPhrasesAsm1K
 	MOVQ  112(SP), CX
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
@@ -102559,6 +102635,10 @@ ext_check_22_encodeBlockSIMDDictBPhrasesAsm1K:
 	ADDQ   R10, BX
 
 ext_end_23_encodeBlockSIMDDictBPhrasesAsm1K:
+	MOVQ  BX, CX
+	SUBQ  R8, CX
+	CMPQ  CX, $0x44
+	JA    probe_closed_24_encodeBlockSIMDDictBPhrasesAsm1K
 	MOVQ  112(SP), CX
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
@@ -103944,6 +104024,10 @@ ext_check_7_encodeBlockSIMDPhrasesAsm64K:
 	ADDQ   CX, BX
 
 ext_end_8_encodeBlockSIMDPhrasesAsm64K:
+	MOVQ  BX, CX
+	SUBQ  R8, CX
+	CMPQ  CX, $0x44
+	JA    probe_closed_9_encodeBlockSIMDPhrasesAsm64K
 	MOVQ  112(SP), CX
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
@@ -104283,6 +104367,10 @@ ext_check_21_encodeBlockSIMDPhrasesAsm64K:
 	ADDQ   CX, BX
 
 ext_end_22_encodeBlockSIMDPhrasesAsm64K:
+	MOVQ  BX, CX
+	SUBQ  R8, CX
+	CMPQ  CX, $0x44
+	JA    probe_closed_23_encodeBlockSIMDPhrasesAsm64K
 	MOVQ  112(SP), CX
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
@@ -105668,6 +105756,10 @@ ext_check_7_encodeBetterBlockSIMDPhrasesAsm64K:
 	ADDQ   R13, BX
 
 ext_end_8_encodeBetterBlockSIMDPhrasesAsm64K:
+	MOVQ  BX, CX
+	SUBQ  R11, CX
+	CMPQ  CX, $0x44
+	JA    probe_closed_10_encodeBetterBlockSIMDPhrasesAsm64K
 	MOVQ  112(SP), CX
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
@@ -106075,6 +106167,10 @@ ext_check_30_encodeBetterBlockSIMDPhrasesAsm64K:
 	ADDQ   R12, BX
 
 ext_end_31_encodeBetterBlockSIMDPhrasesAsm64K:
+	MOVQ  BX, CX
+	SUBQ  R10, CX
+	CMPQ  CX, $0x44
+	JA    probe_closed_33_encodeBetterBlockSIMDPhrasesAsm64K
 	MOVQ  112(SP), CX
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX

@@ -2691,6 +2691,21 @@ func TestDictEncodeSIMDPhrases(t *testing.T) {
 	}
 }
 
+// TestSIMDEntryMatchMax checks that no entry can replace a match longer than simdEntryMatchMax at any offset of a block,
+// which the parsers don't probe, and that one can replace a match of that length.
+func TestSIMDEntryMatchMax(t *testing.T) {
+	for _, rep := range []bool{false, true} {
+		for off := 1; off < MaxBlockSize; off = 2*off + 1 {
+			if simdEntryWins(0, dictMaxEntry, off, simdEntryMatchMax+1, rep) {
+				t.Errorf("offset %d, repeat %t: an entry replaces a match of %d bytes", off, rep, simdEntryMatchMax+1)
+			}
+		}
+	}
+	if !simdEntryWins(0, dictMaxEntry, MaxBlockSize-1, simdEntryMatchMax, false) {
+		t.Errorf("no entry replaces a match of %d bytes", simdEntryMatchMax)
+	}
+}
+
 // TestDictPhraseIndexes checks the indexes of the phrase book against plain searches of the entries:
 // phraseChains.longest against the first phraseChainMax entries of the chain of the first 4 bytes, longest first,
 // then lowest number first, and phraseBuckets.find against the slots of the bucket in number order,
