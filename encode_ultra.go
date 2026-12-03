@@ -475,15 +475,15 @@ type ultraEnt struct{ idx, len int32 }
 // lowest number, which costs least, longest first.
 func (u *ultraParser) entAll(cur, end int) []ultraEnt {
 	out, c := u.es[:0], u.ph
-	first, last := load32(u.src, cur), 0
-	for i, k := c.head[hash4(uint64(first), c.bits)], 0; i != 0 && k < phraseChainMax; k++ {
-		l := c.link[i-1]
-		idx, n := int(i-1), int(l>>48)
-		i = uint16(l >> 32)
-		if n == last || uint32(l) != first || cur+n > end || !phraseEq(u.src, cur, c.buf, int(c.dir[idx]&(1<<24-1)), n) {
+	cv, last := load64(u.src, cur), 0
+	ch := c.chain(cv)
+	for k := 0; k < len(ch); k += 2 {
+		m := ch[k+1]
+		n := int(m >> 24 & 0xff)
+		if n == last || cur+n > end || !c.at(u.src, cur, cv, ch[k], m) {
 			continue
 		}
-		out = append(out, ultraEnt{int32(idx), int32(n)})
+		out = append(out, ultraEnt{int32(m >> 32 & 0xffff), int32(n)})
 		last = n
 	}
 	u.es = out

@@ -58,54 +58,90 @@ var dictProbes = [LevelBalanced + 2]uint8{
 
 // phraseChains is the index of Smallest and Ultra (P2): the entries in chains, one for each hash of their first 4 bytes,
 // longest first, then lowest number first, so the first entry that matches is the longest and the cheapest of its length.
+// A chain is a run of ents, which holds the first bytes of its entries: most entries are rejected without the book.
 type phraseChains struct {
-	// buf is the phrase book with its padding, and dir its directory, as in dictPhrases.
+	// buf is the phrase book with its padding, as in dictPhrases.
 	buf  []byte
-	dir  *[65536]uint32
 	bits uint8
-	// head has the number + 1 of the first entry of each chain, 0 for none.
+	// The chain of hash h is ents[2*head[h] : 2*head[h+1]]. Entries number at most 65535.
 	head []uint16
-	// link has for each entry its first 4 bytes, the number + 1 of the next entry of its chain in bits 32-47,
-	// and its length in bits 48-55.
-	link []uint64
+	// ents has 2 words for each entry of the chains: the first 8 bytes of the entry, or as many as it has, then its offset
+	// in buf, its length in bits 24-31, its number in bits 32-47, in bits 48-55 the shift that drops the bytes past
+	// the entry from a compare of 8, as phraseBuckets, and bit 63 set if it has more than 8 bytes.
+	ents []uint64
 }
 
 func newPhraseChains(p *dictPhrases) *phraseChains {
-	var order []uint16
+	type ent struct {
+		h uint32
+		i uint16
+		l uint8
+	}
+	var order []ent
+	buf := p.buf[:cap(p.buf)]
 	for i := range p.count {
-		if p.dir[i]>>24 >= phraseMinEntry {
-			order = append(order, uint16(i))
+		if e := p.dir[i]; e>>24 >= phraseMinEntry {
+			order = append(order, ent{h: load32(buf, int(e&(1<<24-1))), i: uint16(i), l: uint8(e >> 24)})
 		}
 	}
 	b := uint8(min(16, max(8, bits.Len(uint(len(order)))+1)))
-	c := &phraseChains{buf: p.buf[:cap(p.buf)], dir: p.dir, bits: b, head: make([]uint16, 1<<b), link: make([]uint64, p.count)}
-	// Pushed shortest first, then highest number first.
-	slices.SortFunc(order, func(x, y uint16) int {
-		if lx, ly := p.dir[x]>>24, p.dir[y]>>24; lx != ly {
-			return int(lx) - int(ly)
+	for k := range order {
+		order[k].h = hash4(uint64(order[k].h), b)
+	}
+	slices.SortFunc(order, func(x, y ent) int {
+		switch {
+		case x.h != y.h:
+			return int(x.h) - int(y.h)
+		case x.l != y.l:
+			return int(y.l) - int(x.l)
 		}
-		return int(y) - int(x)
+		return int(x.i) - int(y.i)
 	})
-	for _, i := range order {
-		e := p.dir[i]
-		first := load32(c.buf, int(e&(1<<24-1)))
-		h := hash4(uint64(first), b)
-		c.link[i] = uint64(first) | uint64(c.head[h])<<32 | uint64(e>>24)<<48
-		c.head[h] = i + 1
+	c := &phraseChains{buf: buf, bits: b, head: make([]uint16, 1<<b+1), ents: make([]uint64, 0, 2*len(order))}
+	for k, o := range order {
+		e := p.dir[o.i]
+		sh := uint64(64 - 8*min(o.l, 8))
+		m := uint64(e) | uint64(o.i)<<32 | sh<<48
+		if o.l > 8 {
+			m |= 1 << 63
+		}
+		c.ents = append(c.ents, load64(buf, int(e&(1<<24-1)))<<sh>>sh, m)
+		c.head[o.h+1] = uint16(k + 1)
+	}
+	// Hashes without entries start where the chain before them ends.
+	for h := range len(c.head) - 1 {
+		c.head[h+1] = max(c.head[h+1], c.head[h])
 	}
 	return c
+}
+
+// chain returns the chain of the entries whose first 4 bytes are those of cv, at most phraseChainMax of them.
+func (c *phraseChains) chain(cv uint64) []uint64 {
+	h := hash4(cv, c.bits)
+	from := int(c.head[h])
+	return c.ents[2*from : 2*min(int(c.head[h+1]), from+phraseChainMax)]
+}
+
+// at reports whether entry m of a chain, with first bytes first, is at src[p:], whose 8 bytes are cv.
+// src has 8 bytes to read at p.
+func (c *phraseChains) at(src []byte, p int, cv, first, m uint64) bool {
+	return (cv^first)<<(m>>48&63) == 0 && (int64(m) >= 0 || c.rest(src, p, m))
+}
+
+// rest reports whether the bytes after the first 8 of entry m of a chain, of more than 8, are at src[p+8:].
+func (c *phraseChains) rest(src []byte, p int, m uint64) bool {
+	n := int(m >> 24 & 0xff)
+	return p+n <= len(src) && phraseEq8(src, p, c.buf, int(m&(1<<24-1)), n)
 }
 
 // longest returns the number and length of the longest entry at src[p:], of the lowest number of its length,
 // or a length of 0. src has 8 bytes to read at p.
 func (c *phraseChains) longest(src []byte, p int) (idx, n int) {
-	first := load32(src, p)
-	for i, k := c.head[hash4(uint64(first), c.bits)], 0; i != 0 && k < phraseChainMax; k++ {
-		l := c.link[i-1]
-		idx, n := int(i-1), int(l>>48)
-		i = uint16(l >> 32)
-		if uint32(l) == first && p+n <= len(src) && phraseEq(src, p, c.buf, int(c.dir[idx]&(1<<24-1)), n) {
-			return idx, n
+	cv := load64(src, p)
+	ch := c.chain(cv)
+	for k := 0; k < len(ch); k += 2 {
+		if m := ch[k+1]; c.at(src, p, cv, ch[k], m) {
+			return int(m >> 32 & 0xffff), int(m >> 24 & 0xff)
 		}
 	}
 	return 0, 0

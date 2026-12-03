@@ -286,18 +286,19 @@ func encodeBlockBest(dst, src []byte, lTable *[1 << bestLTableBits]uint64, sTabl
 	// entAt makes the entry of the phrase book at p the best match, if it scores better: the longest one of the lowest
 	// number in its chain, or a shorter one that costs less. An entry starts at p and doesn't extend back.
 	entAt := func(p int) {
-		first, ll := load32(src, p), p-nextEmit
-		for i, k := ph.head[hash4(uint64(first), ph.bits)], 0; i != 0 && k < phraseChainMax; k++ {
-			l := ph.link[i-1]
-			idx, n := int(i-1), int(l>>48)
-			i = uint16(l >> 32)
+		cv, ll := load64(src, p), p-nextEmit
+		ch := ph.chain(cv)
+		for k := 0; k < len(ch); k += 2 {
+			m := ch[k+1]
+			n := int(m >> 24 & 0xff)
 			// The chain goes on with entries of n bytes or fewer.
 			if best.length != 0 && n-p-entryCost(ll, 0) <= best.score {
 				return
 			}
-			if uint32(l) != first || p+n > len(src) || !phraseEq(src, p, ph.buf, int(ph.dir[idx]&(1<<24-1)), n) {
+			if !ph.at(src, p, cv, ch[k], m) {
 				continue
 			}
+			idx := int(m >> 32 & 0xffff)
 			if score := n - p - entryCost(ll, idx); score > -p && (best.length == 0 || score > best.score) {
 				best.offset, best.s, best.length, best.score, best.rep, best.nextrep, best.ent = p, p, n, score, false, false, idx+1
 			}
@@ -772,24 +773,25 @@ func (e *simdEncoder) encodeBlockBest(src []byte, lTable *[1 << bestLTableBits]u
 	// number in its chain, or a shorter one that costs less. An entry costs a token and the raw bits of its number,
 	// and doesn't extend back.
 	entAt := func(p int) {
-		first, base := load32(src, p), -litBits*p-tokenBits
+		cv, base := load64(src, p), -litBits*p-tokenBits
 		if p-nextEmit > simdMaxLen {
 			base -= escapeBits
 		}
 		if p > nextEmit {
 			base -= llBits
 		}
-		for i, k := ph.head[hash4(uint64(first), ph.bits)], 0; i != 0 && k < phraseChainMax; k++ {
-			l := ph.link[i-1]
-			idx, n := int(i-1), int(l>>48)
-			i = uint16(l >> 32)
+		ch := ph.chain(cv)
+		for k := 0; k < len(ch); k += 2 {
+			m := ch[k+1]
+			n := int(m >> 24 & 0xff)
 			// The chain goes on with entries of n bytes or fewer.
 			if best.length != 0 && base+litBits*n <= best.score {
 				return
 			}
-			if uint32(l) != first || p+n > len(src) || !phraseEq(src, p, ph.buf, int(ph.dir[idx]&(1<<24-1)), n) {
+			if !ph.at(src, p, cv, ch[k], m) {
 				continue
 			}
+			idx := int(m >> 32 & 0xffff)
 			if score := base + litBits*n - 16*(bits.Len(uint(idx+1))-1); score > -litBits*p && (best.length == 0 || score > best.score) {
 				best.offset, best.s, best.length, best.score, best.rep, best.nextrep, best.ent = p, p, n, score, false, false, idx+1
 			}
