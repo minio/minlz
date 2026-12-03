@@ -359,9 +359,10 @@ func dictBProbe(param string, val reg.GPVirtual, hashBytes int, cand reg.GPVirtu
 type dictB5 struct {
 	name   string
 	labels int
-	// pbShift holds the shift of the hashes of the buckets. lookups and hits are those of phraseGate,
+	// pbShift holds the shift of the hashes of the filter, and pf its address. lookups and hits are those of phraseGate,
 	// ents is set when the block has an entry, and idx, n and gain hold the entry of the last probe.
-	pbShift, lookups, hits, ents, idx, n, gain Mem
+	// match has the slots of the bucket of the last probe that are left to check.
+	pbShift, pf, lookups, hits, ents, idx, n, gain, match Mem
 	// offset holds the offset of a match until an entry may replace it.
 	offset Mem
 	// rem holds the bytes from the position of the probe to the end of src, ll the literals before it,
@@ -391,21 +392,31 @@ func newDictB5(name string) *dictB5 {
 // allocDictB5 returns a dictB5 with its slots, which the caller sets up: lookups, hits and ents, then bucketShift.
 func allocDictB5(name string) *dictB5 {
 	b := &dictB5{name: name}
-	for _, m := range []*Mem{&b.pbShift, &b.lookups, &b.hits, &b.ents, &b.idx, &b.n, &b.gain, &b.offset, &b.rem, &b.ll, &b.sp} {
+	for _, m := range []*Mem{&b.pbShift, &b.pf, &b.match, &b.lookups, &b.hits, &b.ents, &b.idx, &b.n, &b.gain, &b.offset, &b.rem, &b.ll, &b.sp} {
 		*m = AllocLocal(8)
 	}
 	return b
 }
 
-// bucketShift sets pbShift from the length of pb.
+// phraseFilterBits is the number of bits that the filter of the buckets hashes more than the buckets,
+// as in encode_phrase.go.
+const phraseFilterBits = 4
+
+// bucketShift sets pbShift and pf from pb.
 func (b *dictB5) bucketShift() {
-	// pb has 8 words for each of 1<<bits buckets.
-	n, shift := GP64(), GP64()
+	// pb has 8 words for each of 1<<bits buckets, then the filter of 1<<(bits+phraseFilterBits) bits,
+	// which is less than the buckets.
+	n, shift, f := GP64(), GP64(), GP64()
 	Load(Param("pb").Len(), n)
 	BSRQ(n, n)
-	MOVQ(U32(64+3), shift)
+	MOVQ(U32(64+3-phraseFilterBits), shift)
 	SUBQ(n, shift)
 	MOVQ(shift, b.pbShift)
+	MOVQ(n, reg.RCX)
+	MOVQ(U32(8), f)
+	SHLQ(reg.CL, f)
+	ADDQ(Load(Param("pb").Base(), GP64()), f)
+	MOVQ(f, b.pf)
 }
 
 func (b *dictB5) label(what string) LabelRef {
@@ -439,7 +450,7 @@ func (b *dictB5) find(src reg.GPVirtual, pos, ll reg.Register, lenSrc Mem, none 
 		MOVQ(z, b.n)
 		MOVQ(z, b.gain)
 	}
-	// The bucket of the hash of 4 bytes.
+	// The hash of 4 bytes, of phraseFilterBits more bits than the buckets: its bit of the filter, then its bucket.
 	bk, h, p := GP64(), GP64(), GP64()
 	MOVQ(b.sp, h)
 	MOVQ(Mem{Base: h}, h)
@@ -448,98 +459,130 @@ func (b *dictB5) find(src reg.GPVirtual, pos, ll reg.Register, lenSrc Mem, none 
 	IMULQ(p, h)
 	MOVQ(b.pbShift, reg.RCX)
 	SHRQ(reg.CL, h)
+	{
+		w := GP64()
+		MOVQ(h, w)
+		SHRQ(U8(6), w)
+		MOVQ(b.pf, p)
+		MOVQ(Mem{Base: p, Index: w, Scale: 8}, w)
+		MOVQ(h, reg.RCX)
+		SHRQ(reg.CL, w)
+		TESTQ(U32(1), w)
+		JZ(none)
+	}
+	SHRQ(U8(phraseFilterBits), h)
 	SHLQ(U8(6), h)
 	Load(Param("pb").Base(), bk)
 	ADDQ(h, bk)
-	done := b.label("find_done")
+	// The slots whose first bytes, up to 8, match, in the bits of match, without a branch for each, as which match
+	// is hard to predict. An empty slot matches only 8 zero bytes, as an entry of no bytes, which gains nothing.
+	match, cv := GP64(), GP64()
+	MOVQ(b.sp, cv)
+	MOVQ(Mem{Base: cv}, cv)
+	XORL(match.As32(), match.As32())
 	for i := range 4 {
-		next := b.label("find_next")
-		m, t := GP64(), GP64()
-		MOVQ(Mem{Base: bk, Disp: 16*i + 8}, m)
-		TESTQ(m, m)
-		JZ(done)
-		// The first bytes, up to 8, must match.
+		t, u := GP64(), GP64()
 		MOVQ(Mem{Base: bk, Disp: 16 * i}, t)
-		sp := GP64()
-		MOVQ(b.sp, sp)
-		XORQ(Mem{Base: sp}, t)
-		MOVQ(m, reg.RCX)
+		XORQ(cv, t)
+		MOVQ(Mem{Base: bk, Disp: 16*i + 8}, reg.RCX)
 		SHRQ(U8(48), reg.RCX)
-		// A shift by 0 leaves the flags as they were.
 		SHLQ(reg.CL, t)
-		TESTQ(t, t)
-		JNZ(next)
-		l := GP64()
-		MOVQ(m, l)
-		SHRQ(U8(24), l)
-		MOVBQZX(l.As8(), l)
-		{
-			// Longer entries must fit src, and match from the start in 8 bytes steps, then in their last 8 bytes.
-			eq := b.label("find_eq")
-			CMPQ(l, U8(8))
-			JBE(eq)
-			CMPQ(l, b.rem)
-			JA(next)
-			bp, k, last := GP64(), GP64(), GP64()
-			MOVL(m.As32(), bp.As32())
-			ANDL(U32(1<<24-1), bp.As32())
-			Load(Param("book").Base(), t)
-			ADDQ(t, bp)
-			XORQ(k, k)
-			LEAQ(Mem{Base: l, Disp: -8}, last)
-			loop, tail := b.label("find_eq_loop"), b.label("find_eq_tail")
-			Label(string(loop))
-			CMPQ(k, last)
-			JAE(tail)
-			MOVQ(Mem{Base: sp, Index: k, Scale: 1}, t)
-			CMPQ(t, Mem{Base: bp, Index: k, Scale: 1})
-			JNE(next)
-			ADDQ(U8(8), k)
-			JMP(loop)
-			Label(string(tail))
-			MOVQ(Mem{Base: sp, Index: l, Scale: 1, Disp: -8}, t)
-			CMPQ(t, Mem{Base: bp, Index: l, Scale: 1, Disp: -8})
-			JNE(next)
-			Label(string(eq))
+		// 1 if t is 0: the top bit of t | -t is set unless it is.
+		MOVQ(t, u)
+		NEGQ(u)
+		ORQ(t, u)
+		SHRQ(U8(63), u)
+		XORQ(U8(1), u)
+		if i > 0 {
+			SHLQ(U8(i), u)
 		}
-		// gain = l - entryCost(ll, idx)
-		e, c, ll := GP64(), GP64(), GP64()
-		MOVQ(m, e)
-		SHRQ(U8(32), e)
-		MOVWQZX(e.As16(), e)
-		MOVQ(b.ll, ll)
-		{
-			unfused, cost := b.label("find_unfused"), b.label("find_cost")
-			LEAQ(Mem{Base: ll, Disp: -1}, t)
-			CMPQ(t, U8(3))
-			JA(unfused)
-			CMPL(e.As32(), U32(1<<14))
-			JAE(unfused)
-			MOVL(U32(2), c.As32())
-			CMPL(e.As32(), U8(64))
-			JB(cost)
-			MOVL(U32(3), c.As32())
-			JMP(cost)
-			Label(string(unfused))
-			MOVL(U32(2), c.As32())
-			CMPL(e.As32(), U32(256))
-			JB(LabelRef(string(unfused) + "_lits"))
-			INCL(c.As32())
-			Label(string(unfused) + "_lits")
-			b.litSize(ll, c, cost)
-			Label(string(cost))
-		}
-		SUBQ(c, l)
-		CMPQ(l, b.gain)
-		JLE(next)
-		MOVQ(l, b.gain)
-		MOVQ(e, b.idx)
-		ADDQ(c, l)
-		MOVQ(l, b.n)
-		Label(string(next))
+		ORQ(u, match)
 	}
-	Label(string(done))
-	t := GP64()
+	slot, next := b.label("find_slot"), b.label("find_next")
+	MOVQ(match, b.match)
+	TESTQ(match, match)
+	JZ(none)
+	Label(string(slot))
+	m, l, t := GP64(), GP64(), GP64()
+	MOVQ(b.match, t)
+	TZCNTQ(t, t)
+	SHLQ(U8(4), t)
+	MOVQ(Mem{Base: bk, Index: t, Scale: 1, Disp: 8}, m)
+	MOVQ(m, l)
+	SHRQ(U8(24), l)
+	MOVBQZX(l.As8(), l)
+	{
+		// Longer entries must fit src, and match after their first 8 bytes in 8 bytes steps, then in their last 8 bytes.
+		eq := b.label("find_eq")
+		CMPQ(l, U8(8))
+		JBE(eq)
+		CMPQ(l, b.rem)
+		JA(next)
+		sp, bp, k, last := GP64(), GP64(), GP64(), GP64()
+		MOVQ(b.sp, sp)
+		MOVL(m.As32(), bp.As32())
+		ANDL(U32(1<<24-1), bp.As32())
+		Load(Param("book").Base(), t)
+		ADDQ(t, bp)
+		MOVL(U32(8), k.As32())
+		LEAQ(Mem{Base: l, Disp: -8}, last)
+		loop, tail := b.label("find_eq_loop"), b.label("find_eq_tail")
+		Label(string(loop))
+		CMPQ(k, last)
+		JAE(tail)
+		MOVQ(Mem{Base: sp, Index: k, Scale: 1}, t)
+		CMPQ(t, Mem{Base: bp, Index: k, Scale: 1})
+		JNE(next)
+		ADDQ(U8(8), k)
+		JMP(loop)
+		Label(string(tail))
+		MOVQ(Mem{Base: sp, Index: l, Scale: 1, Disp: -8}, t)
+		CMPQ(t, Mem{Base: bp, Index: l, Scale: 1, Disp: -8})
+		JNE(next)
+		Label(string(eq))
+	}
+	// gain = l - entryCost(ll, idx)
+	e, c, lr := GP64(), GP64(), GP64()
+	MOVQ(m, e)
+	SHRQ(U8(32), e)
+	MOVWQZX(e.As16(), e)
+	MOVQ(b.ll, lr)
+	{
+		unfused, cost := b.label("find_unfused"), b.label("find_cost")
+		LEAQ(Mem{Base: lr, Disp: -1}, t)
+		CMPQ(t, U8(3))
+		JA(unfused)
+		CMPL(e.As32(), U32(1<<14))
+		JAE(unfused)
+		MOVL(U32(2), c.As32())
+		CMPL(e.As32(), U8(64))
+		JB(cost)
+		MOVL(U32(3), c.As32())
+		JMP(cost)
+		Label(string(unfused))
+		MOVL(U32(2), c.As32())
+		CMPL(e.As32(), U32(256))
+		JB(LabelRef(string(unfused) + "_lits"))
+		INCL(c.As32())
+		Label(string(unfused) + "_lits")
+		b.litSize(lr, c, cost)
+		Label(string(cost))
+	}
+	SUBQ(c, l)
+	CMPQ(l, b.gain)
+	JLE(next)
+	MOVQ(l, b.gain)
+	MOVQ(e, b.idx)
+	ADDQ(c, l)
+	MOVQ(l, b.n)
+	Label(string(next))
+	// The next slot that matches.
+	MOVQ(b.match, m)
+	LEAQ(Mem{Base: m, Disp: -1}, t)
+	ANDQ(t, m)
+	MOVQ(m, b.match)
+	TESTQ(m, m)
+	JNZ(slot)
 	MOVQ(b.n, t)
 	TESTQ(t, t)
 	JZ(none)

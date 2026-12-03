@@ -200,7 +200,7 @@ func (e *simdEmit) phrases() {
 	b := allocDictB5(e.name)
 	z := GP32()
 	XORL(z, z)
-	for _, m := range []Mem{b.pbShift, b.lookups, b.hits, b.ents, b.idx, b.n, b.gain, b.offset, b.rem, b.ll, b.sp} {
+	for _, m := range []Mem{b.pbShift, b.pf, b.match, b.lookups, b.hits, b.ents, b.idx, b.n, b.gain, b.offset, b.rem, b.ll, b.sp} {
 		MOVL(z, m)
 	}
 	e.pb = b

@@ -119,11 +119,20 @@ type phraseBuckets struct {
 	// b has the buckets, of phraseSlots slots of 2 words, which the assembly encoders read too:
 	// the first 8 bytes of the entry, or as many as it has, then its dir (as in dictPhrases.dir, 0 for an empty slot),
 	// its number in bits 32-47, and in bits 48-55 the shift that drops the bytes past the entry from a compare of 8.
+	// The filter f follows the buckets.
 	b []uint64
+	// f has a bit for each hash of 4 bytes of phraseFilterBits more bits than the buckets, set if an entry in the bucket
+	// has that hash. Many probes find no entry, and a clear bit spares them the bucket, which is rarely in the L1 cache.
+	f []uint64
 }
 
-// phraseSlots is the number of slots of a bucket of phraseBuckets.
-const phraseSlots = 4
+const (
+	// phraseSlots is the number of slots of a bucket of phraseBuckets.
+	phraseSlots = 4
+	// phraseFilterBits is the number of bits that the filter of phraseBuckets hashes more than its buckets.
+	// It takes 1/32 of their size.
+	phraseFilterBits = 4
+)
 
 func newPhraseBuckets(p *dictPhrases) *phraseBuckets {
 	n := 0
@@ -133,7 +142,9 @@ func newPhraseBuckets(p *dictPhrases) *phraseBuckets {
 		}
 	}
 	b := uint8(min(phraseBucketBits, max(4, bits.Len(uint(n))-1)))
-	x := &phraseBuckets{buf: p.buf[:cap(p.buf)], bits: b, b: make([]uint64, 2*phraseSlots<<b)}
+	nb := 2 * phraseSlots << b
+	x := &phraseBuckets{buf: p.buf[:cap(p.buf)], bits: b, b: make([]uint64, nb+1<<(b+phraseFilterBits)/64)}
+	x.f = x.b[nb:]
 	for i := range p.count {
 		e := p.dir[i]
 		l := int(e >> 24)
@@ -142,10 +153,12 @@ func newPhraseBuckets(p *dictPhrases) *phraseBuckets {
 		}
 		sh := uint64(64 - 8*min(l, 8))
 		first := load64(x.buf, int(e&(1<<24-1))) << sh >> sh
-		bk := x.b[2*phraseSlots*int(hash4(first, b)):][:2*phraseSlots]
+		h := hash4(first, b+phraseFilterBits)
+		bk := x.b[2*phraseSlots*int(h>>phraseFilterBits):][:2*phraseSlots]
 		for j := 0; j < len(bk); j += 2 {
 			if bk[j+1] == 0 {
 				bk[j], bk[j+1] = first, uint64(e)|uint64(i)<<32|sh<<48
+				x.f[h>>6] |= 1 << (h & 63)
 				break
 			}
 		}
@@ -156,18 +169,23 @@ func newPhraseBuckets(p *dictPhrases) *phraseBuckets {
 // find returns the number and length of the entry at src[s:] that gains the most after ll literals, or a length of 0.
 // cv has the 8 bytes at s.
 func (x *phraseBuckets) find(src []byte, s int, cv uint64, ll int) (idx, n int) {
+	h := hash4(cv, x.bits+phraseFilterBits)
+	if x.f[h>>6]>>(h&63)&1 == 0 {
+		return 0, 0
+	}
+	bk := (*[2 * phraseSlots]uint64)(x.b[2*phraseSlots*int(h>>phraseFilterBits):])
+	// The slots whose first bytes match, without a branch for each, as which match is hard to predict.
+	// An empty slot matches only 8 zero bytes, as an entry of no bytes, which gains nothing.
+	var match uint64
+	for i := range phraseSlots {
+		d := (cv ^ bk[2*i]) << (bk[2*i+1] >> 48 & 63)
+		match |= ((d|-d)>>63 ^ 1) << i
+	}
 	gain := 0
-	bk := x.b[2*phraseSlots*int(hash4(cv, x.bits)):][:2*phraseSlots]
-	for i := 0; i < len(bk); i += 2 {
-		m := bk[i+1]
-		if m == 0 {
-			break
-		}
-		if (cv^bk[i])<<(m>>48&63) != 0 {
-			continue
-		}
+	for ; match != 0; match &= match - 1 {
+		m := bk[2*bits.TrailingZeros64(match)+1]
 		l := int(m >> 24 & 0xff)
-		if l > 8 && (s+l > len(src) || !phraseEq(src, s, x.buf, int(m&(1<<24-1)), l)) {
+		if l > 8 && (s+l > len(src) || !phraseEq8(src, s, x.buf, int(m&(1<<24-1)), l)) {
 			continue
 		}
 		if g := l - entryCost(ll, int(m>>32&0xffff)); g > gain {
@@ -184,6 +202,16 @@ func phraseEq(src []byte, s int, buf []byte, off, n int) bool {
 		return (load64(src, s)^load64(buf, off))<<(64-8*n) == 0
 	}
 	for k := 0; k < n-8; k += 8 {
+		if load64(src, s+k) != load64(buf, off+k) {
+			return false
+		}
+	}
+	return load64(src, s+n-8) == load64(buf, off+n-8)
+}
+
+// phraseEq8 is phraseEq for n > 8 bytes whose first 8 are known to be equal.
+func phraseEq8(src []byte, s int, buf []byte, off, n int) bool {
+	for k := 8; k < n-8; k += 8 {
 		if load64(src, s+k) != load64(buf, off+k) {
 			return false
 		}
