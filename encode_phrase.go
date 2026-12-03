@@ -1112,6 +1112,10 @@ func (e *simdEncoder) parsePhrases(src []byte, level, k int, asm bool) {
 		e.parseDictB(src, k, asm)
 		return
 	}
+	if e.pos == 0 {
+		// Without content, src has no padding, which setup F reads past it to restore the tables. Setup A clears them.
+		setup = dictSetupA
+	}
 	if len(src) <= 64<<10 {
 		k += simdAsmFast64K
 	}

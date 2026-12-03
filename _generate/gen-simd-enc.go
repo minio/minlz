@@ -193,7 +193,7 @@ func (e *simdEmit) fields() []simdField {
 // phrases makes the parser take entries of the phrase book in book where keys says. The count of entries
 // of the block is in st, as the parser returns to Go and resumes. It must come before load.
 //
-// arm64 keeps the slots with the most references in registers, and the probes of the phrase book, which reference
+// arm64 keeps the slots with the most references in registers, and the checks of the phrase slots, which reference
 // their slots the most, would take them from the slots of the emitters. A store of 32 bits, which a slot in a
 // register can't stand in for, keeps the slots of the probes in memory, as on amd64.
 func (e *simdEmit) phrases(keys uint8) {
@@ -866,7 +866,7 @@ func genSIMDEncodeBlockAsm(name string, tableBits, entryBytes int, p simdBlockPa
 	}
 	table := regTable{r: GP64(), scale: uint8(entryBytes)}
 	Load(Param("tab"), table.r)
-	// The probes of the phrase book load the table again.
+	// The checks of the phrase slots load the table again.
 	reload := func() { Load(Param("tab"), table.r) }
 	hasher := hashN(options{}, p.hashBytes, tableBits)
 	done := e.exit(simdAsmDone, 0, nil, nil, nil)

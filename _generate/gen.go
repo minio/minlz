@@ -616,8 +616,8 @@ func (b *dictB5) litSize(ll, c reg.GPVirtual, end LabelRef) {
 	JMP(end)
 }
 
-// better goes to copy unless the entry of the last find gains more than a copy of length bytes at offset
-// after the literals of the find, as phraseCopyCost counts. A copy of more than 80 bytes always gains more,
+// better goes to copy unless the entry of the last check gains more than a copy of length bytes at offset
+// after the literals of the check, as phraseCopyCost counts. A copy of more than 80 bytes always gains more,
 // as an entry has at most 64.
 func (b *dictB5) better(offset, length reg.Register, copy LabelRef) {
 	CMPQ(length, U8(80))
@@ -683,7 +683,7 @@ func (b *dictB5) better(offset, length reg.Register, copy LabelRef) {
 	JLE(copy)
 }
 
-// emitEntry emits the literals src[nextEmit:s] and the entry of the last find, as emitEntry does,
+// emitEntry emits the literals src[nextEmit:s] and the entry of the last check, as emitEntry does,
 // adds the length of the entry to s, and sets ents.
 func (b *dictB5) emitEntry(o options, src, dst, s reg.GPVirtual, nextEmitL Mem) {
 	ll, idx, t := GP64(), GP64(), GP64()
