@@ -836,6 +836,7 @@ const (
 // The size classes of the encoders, which have masters of their own.
 // The assembly encoders have 7 classes each, for blocks of up to 8MB, 2MB, 512K, 64K, 16K, 4K and 1K.
 // The SIMD parsers have the tables of the MinLZ encoders, but for 64K: 3 classes in Go, and 3 in assembly.
+// The Go encoders of blocks of type 5 with setup A have the tables of the first 4 assembly classes, in 32 bit entries.
 const (
 	dictFastGo64K = iota
 	dictFastGo
@@ -849,7 +850,9 @@ const (
 	dictBetterAsm  = dictBlockAsm + 7
 	dictSIMDGo64K  = dictBetterAsm + 7
 	dictSIMDAsm64K = dictSIMDGo64K + 3
-	dictClassCount = dictSIMDAsm64K + 3
+	dictBlock5Go   = dictSIMDAsm64K + 3
+	dictBetter5Go  = dictBlock5Go + 4
+	dictClassCount = dictBetter5Go + 4
 )
 
 // dictSIMDClasses has the classes of the SIMD parsers of parseAsm, in Go and in assembly.
@@ -895,6 +898,11 @@ var dictClasses = func() (cs [dictClassCount]dictClass) {
 		set(c, kind, 13, 8)
 		set(c+1, kind, 14, 6)
 		set(c+2, kind, 16, 7, 13, 4)
+	}
+	for i := range 4 {
+		f, b := cs[dictBlockAsm+i].tabs, cs[dictBetterAsm+i].tabs
+		set(dictBlock5Go+i, dictU32, f[0].bits, f[0].hash)
+		set(dictBetter5Go+i, dictU32, b[0].bits, b[0].hash, b[1].bits, b[1].hash)
 	}
 	return cs
 }()

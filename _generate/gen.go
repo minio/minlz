@@ -132,6 +132,24 @@ func main() {
 	b.genEncodeBetterBlockAsm("encodeBetterBlockDictB5Asm16K", 14, 11, 6, 6, 16<<10)
 	b.genEncodeBetterBlockAsm("encodeBetterBlockDictB5Asm4K", 12, 10, 5, 6, 4<<10)
 	b.genEncodeBetterBlockAsm("encodeBetterBlockDictB5Asm1K", 11, 8, 4, 6, 1<<10)
+	// Blocks of type 5 with setup A: the classes of encodeBlockAsm and encodeBetterBlockAsm from 64K,
+	// as dict5Classes in encode_phrase.go.
+	a := b
+	a.dictB = false
+	a.outputMargin, a.inputMargin = 17, 17
+	a.fastOpts = fastOpts{match8: false, fuselits: true, checkRepeats: true, checkBack: true, skipOne: false, incLoop: 4, minSizeLog: 5}
+	a.genEncodeBlockAsm("encodeBlockDictA5Asm", 15, 6, 6, 8<<20)
+	a.genEncodeBlockAsm("encodeBlockDictA5Asm2MB", 15, 6, 6, 2<<20)
+	a.genEncodeBlockAsm("encodeBlockDictA5Asm512K", 14, 6, 6, 512<<10)
+	a.fastOpts.incLoop = 3
+	a.genEncodeBlockAsm("encodeBlockDictA5Asm64K", 13, 5, 6, 64<<10)
+	a.maxSkip = 100
+	a.genEncodeBetterBlockAsm("encodeBetterBlockDictA5Asm", 17, 14, 8, 7, 8<<20)
+	a.genEncodeBetterBlockAsm("encodeBetterBlockDictA5Asm2MB", 17, 14, 7, 7, 2<<20)
+	a.outputMargin, a.inputMargin = 11, 8
+	a.genEncodeBetterBlockAsm("encodeBetterBlockDictA5Asm512K", 16, 13, 7, 7, 512<<10)
+	a.maxSkip = 0
+	a.genEncodeBetterBlockAsm("encodeBetterBlockDictA5Asm64K", 15, 12, 6, 6, 64<<10)
 
 	o.maxLen = 8 << 20
 	o.maxOffset = 8<<20 - 1
@@ -353,12 +371,14 @@ func dictBProbe(param string, val reg.GPVirtual, hashBytes int, cand reg.GPVirtu
 	MOVL(Mem{Base: tab, Index: h, Scale: 4}, cand.As32())
 }
 
-// dictB5 generates the parts of the encoders of setup B for blocks of type 5 (dictB5 in options): probes of
+// dictB5 generates the parts of the encoders for blocks of type 5 (dictB5 in options): probes of
 // the phrase book pb, as phraseBuckets.find with phraseGate, the choice between an entry and a copy, and the emitter
-// of entries, as encodeBlockDictB5 and encodeBetterBlockDictB5 do with probeSearch|probeMatch.
+// of entries, as encodeBlockDict5 and encodeBetterBlockDict5 do with probeSearch|probeMatch.
 type dictB5 struct {
 	name   string
 	labels int
+	// lits4 tells that a literal header can take 4 bytes, in blocks of more than 64 KiB.
+	lits4 bool
 	// pbShift holds the shift of the hashes of the buckets. lookups and hits are those of phraseGate,
 	// ents is set when the block has an entry, and idx, n and gain hold the entry of the last probe.
 	pbShift, lookups, hits, ents, idx, n, gain Mem
@@ -377,8 +397,9 @@ const (
 	entry2      = 28<<3 | tagRepeat
 )
 
-func newDictB5(name string) *dictB5 {
+func newDictB5(name string, maxLen int) *dictB5 {
 	b := allocDictB5(name)
+	b.lits4 = maxLitOverheadFor(maxLen) > 3
 	z := GP64()
 	XORQ(z, z)
 	MOVQ(z, b.lookups)
@@ -547,7 +568,6 @@ func (b *dictB5) find(src reg.GPVirtual, pos, ll reg.Register, lenSrc Mem, none 
 }
 
 // litSize adds the size of the header of ll literals, as emitLiteralSizeN, to c, and goes to end.
-// Blocks of up to 64 KiB have at most 3.
 func (b *dictB5) litSize(ll, c reg.GPVirtual, end LabelRef) {
 	TESTQ(ll, ll)
 	JZ(end)
@@ -558,6 +578,11 @@ func (b *dictB5) litSize(ll, c reg.GPVirtual, end LabelRef) {
 	CMPQ(ll, U32(29+256))
 	JBE(end)
 	INCL(c.As32())
+	if b.lits4 {
+		CMPQ(ll, U32(29+65536))
+		JBE(end)
+		INCL(c.As32())
+	}
 	JMP(end)
 }
 
@@ -925,7 +950,7 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 	}
 	var b5 *dictB5
 	if o.dictB5 {
-		b5 = newDictB5(name)
+		b5 = newDictB5(name, maxLen)
 	}
 
 	src := GP64()
@@ -1917,7 +1942,7 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 	}
 	var b5 *dictB5
 	if o.dictB5 {
-		b5 = newDictB5(name)
+		b5 = newDictB5(name, maxLen)
 	}
 
 	src := GP64()

@@ -915,8 +915,8 @@ func FuzzEncodeDictPhrases(f *testing.F) {
 			testPhraseCheck(t, d, src, b, level)
 			testDictAsmSame(t, d, src, b, level)
 			if level == LevelFastest || level == LevelBalanced {
-				if g, a, ge, ae := testDictB5Blocks(d, src, level); ge != ae || !bytes.Equal(g, a) {
-					t.Fatalf("level %d: %d bytes with the Go encoder of setup B, %d with the assembly encoder", level, len(g), len(a))
+				if g, a, ge, ae := testDict5Blocks(d, src, level); ge != ae || !bytes.Equal(g, a) {
+					t.Fatalf("level %d: %d bytes with the Go encoder, %d with the assembly encoder", level, len(g), len(a))
 				}
 			}
 		}

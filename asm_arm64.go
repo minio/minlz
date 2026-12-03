@@ -373,6 +373,78 @@ func encodeBetterBlockDictB5Asm4K(dst []byte, src []byte, tmp *[5120]uint32, dt 
 //go:noescape
 func encodeBetterBlockDictB5Asm1K(dst []byte, src []byte, tmp *[2304]uint32, dt []uint32, dts []uint32, pb []uint64, book []byte, s0 int, r0 int) int
 
+// encodeBlockDictA5Asm encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 8388608 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0. It writes a block of type 5 with entries of the phrase book in book, indexed by pb, and returns its size | 1<<32 if it has entries.
+//
+//go:noescape
+func encodeBlockDictA5Asm(dst []byte, src []byte, tmp *[131072]byte, pb []uint64, book []byte, s0 int, r0 int) int
+
+// encodeBlockDictA5Asm2MB encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 2097152 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0. It writes a block of type 5 with entries of the phrase book in book, indexed by pb, and returns its size | 1<<32 if it has entries.
+//
+//go:noescape
+func encodeBlockDictA5Asm2MB(dst []byte, src []byte, tmp *[131072]byte, pb []uint64, book []byte, s0 int, r0 int) int
+
+// encodeBlockDictA5Asm512K encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 524288 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0. It writes a block of type 5 with entries of the phrase book in book, indexed by pb, and returns its size | 1<<32 if it has entries.
+//
+//go:noescape
+func encodeBlockDictA5Asm512K(dst []byte, src []byte, tmp *[65536]byte, pb []uint64, book []byte, s0 int, r0 int) int
+
+// encodeBlockDictA5Asm64K encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 65536 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0. It writes a block of type 5 with entries of the phrase book in book, indexed by pb, and returns its size | 1<<32 if it has entries.
+//
+//go:noescape
+func encodeBlockDictA5Asm64K(dst []byte, src []byte, tmp *[16384]byte, pb []uint64, book []byte, s0 int, r0 int) int
+
+// encodeBetterBlockDictA5Asm encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 8388608 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0. It writes a block of type 5 with entries of the phrase book in book, indexed by pb, and returns its size | 1<<32 if it has entries.
+//
+//go:noescape
+func encodeBetterBlockDictA5Asm(dst []byte, src []byte, tmp *[589824]byte, pb []uint64, book []byte, s0 int, r0 int) int
+
+// encodeBetterBlockDictA5Asm2MB encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 2097152 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0. It writes a block of type 5 with entries of the phrase book in book, indexed by pb, and returns its size | 1<<32 if it has entries.
+//
+//go:noescape
+func encodeBetterBlockDictA5Asm2MB(dst []byte, src []byte, tmp *[589824]byte, pb []uint64, book []byte, s0 int, r0 int) int
+
+// encodeBetterBlockDictA5Asm512K encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 524288 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0. It writes a block of type 5 with entries of the phrase book in book, indexed by pb, and returns its size | 1<<32 if it has entries.
+//
+//go:noescape
+func encodeBetterBlockDictA5Asm512K(dst []byte, src []byte, tmp *[294912]byte, pb []uint64, book []byte, s0 int, r0 int) int
+
+// encodeBetterBlockDictA5Asm64K encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 65536 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0. It writes a block of type 5 with entries of the phrase book in book, indexed by pb, and returns its size | 1<<32 if it has entries.
+//
+//go:noescape
+func encodeBetterBlockDictA5Asm64K(dst []byte, src []byte, tmp *[73728]byte, pb []uint64, book []byte, s0 int, r0 int) int
+
 // decodeBlockAsm decodes a non-empty src to a guaranteed-large-enough dst.
 // It assumes that the varint-encoded length of the decompressed bytes has already been read.
 //
