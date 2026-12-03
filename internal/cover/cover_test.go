@@ -227,6 +227,49 @@ func TestPerSample(t *testing.T) {
 	}
 }
 
+// TestRefill checks that Refill selects fewer strings of the content it is given to keep than FastCover does,
+// for both sizes of d-mers at once, and with nothing to keep selects as FastCover.
+func TestRefill(t *testing.T) {
+	samples := records(800)
+	const size = 8 << 10
+	for _, perSample := range []bool{false, true} {
+		want, wp, err := Optimize(samples, size, OptimizeParams{Steps: 4, PerSample: perSample}, uncovered)
+		if err != nil {
+			t.Fatal(err)
+		}
+		other := wp[0]
+		other.D = 14 - other.D
+		ps := []Params{wp[0], other, wp[0]}
+		keep := want[0][len(want[0])/2:]
+		rs, err := Refill(samples[:600], [][]byte{keep, keep, nil}, []int{size / 2, size / 2, size}, ps)
+		if err != nil {
+			t.Fatal(err)
+		}
+		kept := make(map[uint64]bool)
+		for i := 0; i+8 <= len(keep); i++ {
+			kept[binary.LittleEndian.Uint64(keep[i:])] = true
+		}
+		// Segments can hold d-mers without counts, and these records share most strings, so compare with FastCover.
+		inKeep := func(c []byte) (n int) {
+			for i := 0; i+8 <= len(c); i++ {
+				if kept[binary.LittleEndian.Uint64(c[i:])] {
+					n++
+				}
+			}
+			return n
+		}
+		for i, p := range ps[:2] {
+			c, _ := FastCover(samples[:600], size/2, p)
+			if r := rs[i]; len(r) == 0 || len(r) > size/2 || inKeep(r) >= inKeep(c) {
+				t.Errorf("PerSample %v, %+v: refill of %d bytes has %d strings of the content kept, FastCover %d", perSample, p, len(r), inKeep(r), inKeep(c))
+			}
+		}
+		if !bytes.Equal(rs[2], want[0]) {
+			t.Errorf("PerSample %v: refill of no content differs from FastCover", perSample)
+		}
+	}
+}
+
 // zstdShuffle is DiB_shuffle of zstd v1.5.7 programs/dibio.c, which orders the sample files.
 func zstdShuffle(s []int) {
 	seed := uint32(0xFD2FB528)
