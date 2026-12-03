@@ -536,17 +536,27 @@ func dictTestLast[T any](samples []T) []T {
 type dictSink struct {
 	// ents gets the number of each entry of the phrase book that the block copies, in block order.
 	ents []uint16
-	// copies, if set, gets each copy and repeat of the blocks of LevelBalanced with a phrase book, and of LevelSmallest,
-	// in block order: its position in the block, before 0 for a copy from the content, its length, its offset,
-	// and whether it repeats the offset of the operation before. A copy that the block writes in parts comes as one.
+	// copies, if set, gets each copy and repeat of the blocks of the levels that report them (dictCopiesKnown),
+	// in block order: its position in the block, its length, its offset, and whether it repeats the offset of the
+	// operation before. It copies from the content where its position minus its offset is below 0.
+	// A copy that a MinLZ block writes in parts comes as one; a SIMD block may give its parts. At LevelUltraSIMD,
+	// copies gets those of its first parse, which the block may not take, but spans holds those of the parse it takes.
 	copies func(pos, n, off int, repeat bool)
+	// content, if above 0, is the size of the content, and makes spans get the bytes of it that copies and repeats read.
+	content int
+	spans   []dictSpan
 	// tables makes streams get the streams of SIMD blocks that put can code, for the table builder (see add).
 	tables  bool
 	streams []dictTableEnt
 }
 
+// dictSpan is the n bytes of the content from pos that a copy or repeat reads.
+type dictSpan struct {
+	pos, n int32
+}
+
 func (s *dictSink) reset() {
-	s.ents, s.streams = s.ents[:0], s.streams[:0]
+	s.ents, s.spans, s.streams = s.ents[:0], s.spans[:0], s.streams[:0]
 }
 
 // entry adds entry idx to s, if set.
@@ -556,11 +566,26 @@ func (s *dictSink) entry(idx int) {
 	}
 }
 
-// copy gives the copy or repeat to s.copies, if s and it are set.
+// copy gives s, if set, the copy or repeat of n bytes at off that starts at pos in the block.
 func (s *dictSink) copy(pos, n, off int, repeat bool) {
-	if s != nil && s.copies != nil {
+	if s != nil {
+		s.addCopy(pos, n, off, repeat)
+	}
+}
+
+func (s *dictSink) addCopy(pos, n, off int, repeat bool) {
+	if s.copies != nil {
 		s.copies(pos, n, off, repeat)
 	}
+	if from := s.content + pos - off; s.content > 0 && from < s.content {
+		s.spans = append(s.spans, dictSpan{int32(from), int32(min(n, s.content-from))})
+	}
+}
+
+// dictCopiesKnown reports whether the Go encoders of level give a sink their copies: those of LevelSmallest,
+// LevelUltra and the SIMD levels, and of LevelBalanced in blocks with a phrase book.
+func dictCopiesKnown(level int, phrases bool) bool {
+	return level == LevelSmallest || level == LevelUltra || isSIMDLevel(level) || level == LevelBalanced && phrases
 }
 
 // dictEncodeGo is d.Encode, or Encode if d is nil, with the Go encoders, as builds without assembly encode.

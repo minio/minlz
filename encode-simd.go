@@ -135,6 +135,8 @@ type simdEncoder struct {
 	tokTabs []int
 	// sink, when set, gets what the encoder does, for the dictionary builder (see dictSink).
 	sink *dictSink
+	// copies makes the emitters take every match, as the sink wants them.
+	copies bool
 	// litSave, when set, makes put store a literal block unless coding it saves more than 1/(1<<litSave)
 	// of its size, on top of the cost of its table. Literals that hardly compress take the longest to decode
 	// for the least gain, and stored literals are read in place.
@@ -274,6 +276,7 @@ func (e *simdEncoder) parse(src []byte, level int) {
 	}
 	// The assembly parsers don't report to a sink.
 	asmOK := simdEncAsm && e.sink == nil
+	e.copies = e.sink != nil && (e.sink.content > 0 || e.sink.copies != nil)
 	asm := asmOK && delta == 0 && !simdNoOverlap && !simdLongRuns
 	e.splitLits = level == LevelSmallestSIMD || level == LevelUltraSIMD
 	e.chains, e.buckets = nil, nil
@@ -480,8 +483,9 @@ func (e *simdEncoder) fast(src []byte, from, base, s, offset int) bool {
 }
 
 // oneOp reports whether putMatch can add a match of length bytes at offset.
+// With copies, the emitters take every match, as they report it.
 func (e *simdEncoder) oneOp(offset, length int) bool {
-	return length <= simdMaxLen && (offset >= length || !e.noOverlap) || length <= simdMaxLong && offset >= simdMaxLen
+	return !e.copies && (length <= simdMaxLen && (offset >= length || !e.noOverlap) || length <= simdMaxLong && offset >= simdMaxLen)
 }
 
 // matchAt returns how many bytes match at src[a:] and src[b:], with b < a, like matchLen.
@@ -603,6 +607,7 @@ func (e *simdEncoder) emitCopyLits(lits []byte, offset, length int) {
 		e.emitLong(lits[:simdMaxLong], e.rep, 1, 0)
 		lits = lits[simdMaxLong:]
 	}
+	e.copied(e.pos+len(lits), offset, length, false)
 	prev := e.rep
 	e.rep = offset
 	e.putBits(e.putOffset(offset))
@@ -637,6 +642,7 @@ func (e *simdEncoder) emitRepeatLits(lits []byte, length int) {
 		e.emitLong(lits[:simdMaxLong], e.rep, 1, 0)
 		lits = lits[simdMaxLong:]
 	}
+	e.copied(e.pos+len(lits), e.rep, length, true)
 	if len(lits) > simdMaxLen || length > simdMaxLen || e.noOverlap && e.rep < length {
 		e.emitLong(lits, e.rep, 1, length)
 		return
@@ -667,9 +673,20 @@ func (e *simdEncoder) emitCopy(offset, length int) {
 	if debugEncode && e.pos == 0 {
 		panic("first operation without literals")
 	}
+	e.copied(e.pos, offset, length, false)
 	e.rep = offset
 	e.putBits(e.putOffset(offset))
 	e.emitLong(nil, 0, 0, length)
+}
+
+// copied gives the sink, if set, the match of length bytes at offset that starts at pos of the content and the block.
+func (e *simdEncoder) copied(pos, offset, length int, repeat bool) {
+	if e.sink != nil {
+		if e.dict != nil {
+			pos -= len(e.dict.content)
+		}
+		e.sink.addCopy(pos, length, offset, repeat)
+	}
 }
 
 // emitLong adds an operation with lits, at most simdMaxLong of them, and a match of length bytes at e.rep,

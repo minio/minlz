@@ -3651,7 +3651,8 @@ func testWalkOps(t testing.TB, d *Dict, block []byte) (copies [][4]int, ents []u
 
 // TestDictSink checks what the encoders give a sink against the operations that the reference decoder walks in
 // the blocks they write: the entries at every level, in blocks of every setup, and the copies at the levels that give
-// them, LevelBalanced with a phrase book and LevelSmallest, with and without content. With a sink, the encoders take Go,
+// them, LevelBalanced with a phrase book and LevelSmallest, with and without content, and the bytes of the content that
+// the levels of dictCopiesKnown read. With a sink, the encoders take Go,
 // so blocks with and without a dictionary decode, and are those of Dict.Encode and Encode in builds without assembly.
 func TestDictSink(t *testing.T) {
 	content := testDictRecords(1, 16<<10)
@@ -3671,7 +3672,7 @@ func TestDictSink(t *testing.T) {
 		sizes = sizes[:4]
 	}
 	levels := append(slices.Clone(testDictLevels), simdLevels...)
-	var ents, copies int
+	var ents, copies, spans int
 	for i, d := range dicts {
 		for _, n := range sizes {
 			for _, level := range levels {
@@ -3682,6 +3683,9 @@ func TestDictSink(t *testing.T) {
 				src := recs[len(recs)-n:]
 				var got [][4]int
 				s := dictSink{copies: func(pos, n, off int, repeat bool) { got = testJoinCopy(got, pos, n, off, repeat) }}
+				if d != nil {
+					s.content = len(d.content)
+				}
 				b, err := dictEncodeGo(d, nil, src, level, &s)
 				if err != nil {
 					t.Fatal(name, err)
@@ -3710,11 +3714,28 @@ func TestDictSink(t *testing.T) {
 					}
 					copies += len(got)
 				}
+				if dictCopiesKnown(level, d.phrases != nil) {
+					want, read := make([]bool, len(d.content)), make([]bool, len(d.content))
+					for _, c := range walked {
+						for p := len(d.content) + c[0] - c[2]; p < min(len(d.content), len(d.content)+c[0]-c[2]+c[1]); p++ {
+							want[p] = true
+						}
+					}
+					for _, sp := range s.spans {
+						for p := sp.pos; p < sp.pos+sp.n; p++ {
+							read[p] = true
+						}
+					}
+					if !slices.Equal(read, want) {
+						t.Fatalf("%s %d spans of the content read, not as the block", name, len(s.spans))
+					}
+					spans += len(s.spans)
+				}
 			}
 		}
 	}
-	if ents == 0 || copies == 0 {
-		t.Fatalf("%d entries, %d copies", ents, copies)
+	if ents == 0 || copies == 0 || spans == 0 {
+		t.Fatalf("%d entries, %d copies, %d spans", ents, copies, spans)
 	}
 }
 
