@@ -101,6 +101,8 @@ type phraseBuilder struct {
 	rounds               int
 	// train are the training blocks spread evenly up to the budget of the effort, and test are the test blocks.
 	train, test [][]byte
+	// block is the size of the largest blocks, which refineKeyed fits the phrase tables to.
+	block int
 
 	// cands are the candidates, collected at the first build that needs them.
 	cands    [][]byte
@@ -111,8 +113,15 @@ type phraseBuilder struct {
 // on the blocks test, with the options of o.
 func newPhraseBuilder(train, test [][]byte, o *dictBuildOpts) *phraseBuilder {
 	e := phraseEfforts[o.effort-1]
-	return &phraseBuilder{entries: o.phrases, share: o.phraseShare, size: o.phraseSize, workers: o.workers,
+	b := &phraseBuilder{entries: o.phrases, share: o.phraseShare, size: o.phraseSize, workers: o.workers,
 		collectors: e.collectors, rounds: e.rounds, train: dictSpread(train, e.budget), test: test}
+	if o.stream != nil {
+		b.block = int(o.stream.block)
+	}
+	for _, t := range train {
+		b.block = max(b.block, len(t))
+	}
+	return b
 }
 
 // start starts the phrase book of content at level. It sets the sizes of the test blocks without a dictionary
@@ -139,7 +148,7 @@ func (b *phraseBuilder) start(content []byte, level int, r *DictBuild) ([][]byte
 	if err != nil {
 		return nil, nil, err
 	}
-	return b.refine(content, cands, level)
+	return b.refineLevel(content, cands, level)
 }
 
 // finish returns a dictionary of content with a phrase book of the entries of ents, ordered by their uses,
@@ -283,6 +292,163 @@ func (b *phraseBuilder) refine(content []byte, ents [][]byte, level int) ([][]by
 		}
 	}
 	return ents, uses, nil
+}
+
+// phraseKey has the phrase tables of a parser (phraseTab): the bytes and bits of the hash of its table,
+// and the bits of its short table of 4 bytes, or 0. A table holds entries of max(phraseKeyMin, hash) bytes or more.
+type phraseKey struct {
+	hash, bits, short uint8
+}
+
+// phraseKeyOf returns the phrase tables that the parser of level checks in blocks of n bytes after c bytes of content,
+// as dict5Run, parsePhrases and parseDictB choose them, or none if level doesn't check phrase tables.
+func phraseKeyOf(level, n, c int) phraseKey {
+	b := dictSetupFor(level, n) == dictSetupB
+	var cl dictBClass
+	switch level {
+	case LevelSuperFastSIMD:
+		return phraseKey{hash: 8, bits: 13}
+	case LevelFastest, LevelBalanced:
+		cl = dict5Classes[level][4+dictClassA5(c+n)].dictBClass
+		if b {
+			cl = dict5Classes[level][dictBClassOf(n)].dictBClass
+		}
+	case LevelFastestSIMD:
+		cl = simdBlockA
+		switch {
+		case b && c > 0:
+			cl = dictBClasses[dictBFastestSIMD][dictBClassOf(n)]
+		case c+n <= 64<<10:
+			cl = simdBlockA64K
+		}
+	case LevelBalancedSIMD:
+		cl = simdBetterA
+		switch {
+		case b && c > 0:
+			cl = dictBClasses[dictBBalancedSIMD][dictBClassOf(n)]
+		case c+n <= 64<<10:
+			cl = simdBetterA64K
+		}
+	default:
+		return phraseKey{}
+	}
+	return phraseKey{hash: cl.hash, bits: cl.bits[0], short: cl.bits[1]}
+}
+
+// refineLevel is refineKeyed at the levels that check phrase tables in the largest blocks, else refine.
+func (b *phraseBuilder) refineLevel(content []byte, ents [][]byte, level int) ([][]byte, []int64, error) {
+	if k := phraseKeyOf(level, b.block, len(content)); k.hash > 0 {
+		return b.refineKeyed(content, ents, level, k)
+	}
+	return b.refine(content, ents, level)
+}
+
+// phraseSlotRounds is the most entries of each slot of a phrase table that refineKeyed tries.
+const phraseSlotRounds = 3
+
+// refineKeyed is refine for a level whose parser checks the phrase tables k. A slot holds the entry with the lowest number
+// of those whose first bytes hash there, so the parser never takes the others, and refine would drop them, also where
+// one of them gains more. So refineKeyed leaves out the entries that the tables can't hold, and gives each entry of a slot,
+// up to phraseSlotRounds of them, the lowest number of the slot in turn. It then orders the entries of each slot by their
+// uses there, and by the bytes those copied, refines both orders, and keeps the one that compresses the test blocks best:
+// long entries gained more on JSON, frequent ones on logs. A slot is of the long table, or of the short one for entries
+// shorter than its hash.
+func (b *phraseBuilder) refineKeyed(content []byte, ents [][]byte, level int, k phraseKey) ([][]byte, []int64, error) {
+	least := max(phraseKeyMin, int(k.hash))
+	if k.short > 0 {
+		least = phraseKeyMin
+	}
+	ents = slices.DeleteFunc(slices.Clone(ents), func(e []byte) bool { return len(e) < least })
+	long, short := newDictHasher(k.hash, k.bits), newDictHasher(4, max(k.short, 8))
+	// slots has the entries of each slot, in order, and the slots are in the order of their first entries.
+	var slots [][]int
+	at := map[int]int{}
+	for i, e := range ents {
+		var first [8]byte
+		copy(first[:], e)
+		v := binary.LittleEndian.Uint64(first[:])
+		key := long.hash(v)
+		if len(e) < int(k.hash) {
+			key = 1<<k.bits + short.hash(v)
+		}
+		j, ok := at[key]
+		if !ok {
+			j, at[key] = len(slots), len(slots)
+			slots = append(slots, nil)
+		}
+		slots[j] = append(slots[j], i)
+	}
+	// slotUses has the uses of each entry while it was first in its slot, or -1 if it never was.
+	slotUses := make([]int64, len(ents))
+	for i := range slotUses {
+		slotUses[i] = -1
+	}
+	for r := range phraseSlotRounds {
+		// Entry r of each slot takes the number of its first.
+		order, more := make([]int, len(ents)), false
+		for i := range order {
+			order[i] = i
+		}
+		for _, s := range slots {
+			if len(s) > r {
+				order[s[0]], order[s[r]] = s[r], s[0]
+			}
+			more = more || len(s) > r+1
+		}
+		uses, err := b.uses(b.train, level, content, pickAt(ents, order))
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, s := range slots {
+			if len(s) > r {
+				slotUses[s[r]] = uses[s[0]]
+			}
+		}
+		if !more {
+			break
+		}
+	}
+	var best [][]byte
+	var bestUses []int64
+	var bestSize int64
+	var last []int
+	for _, copied := range []bool{false, true} {
+		// The entries of each slot take its numbers in the order of their gain.
+		gain := func(i int) int64 {
+			if copied && slotUses[i] > 0 {
+				return slotUses[i] * int64(len(ents[i]))
+			}
+			return slotUses[i]
+		}
+		order := make([]int, len(ents))
+		for _, s := range slots {
+			by := slices.Clone(s)
+			slices.SortStableFunc(by, func(x, y int) int { return gocmp.Compare(gain(y), gain(x)) })
+			for i, j := range s {
+				order[j] = by[i]
+			}
+		}
+		if slices.Equal(order, last) {
+			break
+		}
+		last = order
+		refined, uses, err := b.refine(content, pickAt(ents, order), level)
+		if err != nil {
+			return nil, nil, err
+		}
+		d, err := phraseTemp(content, refined)
+		if err != nil {
+			return nil, nil, err
+		}
+		size, err := b.encode(b.test, level, d, nil)
+		if err != nil {
+			return nil, nil, err
+		}
+		if best == nil || size < bestSize {
+			best, bestUses, bestSize = refined, uses, size
+		}
+	}
+	return best, bestUses, nil
 }
 
 // entriesByUses returns the entries of ents that have uses, most first and then by bytes, and their uses.

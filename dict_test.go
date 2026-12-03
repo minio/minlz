@@ -4264,6 +4264,109 @@ func TestDictBuildRefine(t *testing.T) {
 	}
 }
 
+// testPhraseCollision returns two entries of 16 random bytes whose first k.hash bytes differ, and share a slot of a table
+// of their hash of bits bits, but not of bits+1. With a short table, they share their first 4 bytes, and so its slot.
+func testPhraseCollision(rng *rand.Rand, k phraseKey, bits uint8) (a, b []byte) {
+	h, h1, prefix := newDictHasher(k.hash, bits), newDictHasher(k.hash, bits+1), testRandBytes(rng, 4)
+	seen := map[int][][]byte{}
+	for {
+		e := testRandBytes(rng, 16)
+		if k.short > 0 {
+			copy(e, prefix)
+		}
+		v := binary.LittleEndian.Uint64(e)
+		s := h.hash(v)
+		for _, o := range seen[s] {
+			if u := binary.LittleEndian.Uint64(o); !bytes.Equal(o[:k.hash], e[:k.hash]) && h1.hash(u) != h1.hash(v) {
+				return o, e
+			}
+		}
+		seen[s] = append(seen[s], e)
+	}
+}
+
+// testPhraseUses returns the uses of the entries ents in src at level, with content.
+func testPhraseUses(t *testing.T, content, src []byte, level int, ents ...[]byte) []int {
+	t.Helper()
+	strs := make([]string, len(ents))
+	for i, e := range ents {
+		strs[i] = string(e)
+	}
+	var s dictSink
+	if _, err := dictEncodeGo(testPhraseDict(t, content, -1, strs), nil, src, level, &s); err != nil {
+		t.Fatal(err)
+	}
+	uses := make([]int, len(ents))
+	for _, e := range s.ents {
+		uses[e]++
+	}
+	return uses
+}
+
+// TestDictBuildPhraseKey checks phraseKeyOf against the encoders of the levels with phrase tables, in each setup and
+// class: of two entries that share the slot it gives, but not that of one more bit, they never take the second, and take it
+// alone; of two that share a slot of one bit less only, they take the second.
+func TestDictBuildPhraseKey(t *testing.T) {
+	rng := rand.New(rand.NewSource(1))
+	content, filler := testDictRecords(1, 4<<10), testDictRecords(2, 1<<20)
+	for _, level := range []int{LevelFastest, LevelBalanced, LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD} {
+		for _, n := range []int{1 << 10, 4 << 10, 16 << 10, 30 << 10, 50 << 10, 100 << 10, 1 << 20} {
+			k := phraseKeyOf(level, n, len(content))
+			a, b := testPhraseCollision(rng, k, k.bits)
+			c, d := testPhraseCollision(rng, k, k.bits-1)
+			src := make([]byte, 0, n+len(b))
+			for p := 0; len(src) < n; p += 150 {
+				src = append(append(src, filler[p:p+150]...), b...)
+			}
+			src = src[:n]
+			if u := testPhraseUses(t, content, src, level, b); u[0] == 0 {
+				t.Errorf("level %d, %d bytes: the entry alone not taken", level, n)
+			}
+			if u := testPhraseUses(t, content, src, level, a, b); u[1] != 0 {
+				t.Errorf("level %d, %d bytes, %+v: the entry that shares the slot of another taken %d times", level, n, k, u[1])
+			}
+			if u := testPhraseUses(t, content, bytes.ReplaceAll(src, b, d), level, c, d); u[1] == 0 {
+				t.Errorf("level %d, %d bytes, %+v: the entry that shares the slot of one bit less with another not taken", level, n, k)
+			}
+		}
+	}
+	for _, level := range []int{LevelSuperFast, LevelSmallest, LevelUltra, LevelSmallestSIMD, LevelUltraSIMD} {
+		if k := phraseKeyOf(level, 1<<20, len(content)); k != (phraseKey{}) {
+			t.Errorf("level %d: tables %+v", level, k)
+		}
+	}
+}
+
+// TestDictBuildRefineKeyed checks that refineKeyed keeps an entry that the training blocks use behind one that shares
+// its slot and that they don't use, which refine drops, and leaves out entries the tables can't hold.
+func TestDictBuildRefineKeyed(t *testing.T) {
+	rng := rand.New(rand.NewSource(2))
+	content, filler := testDictRecords(1, 4<<10), testDictRecords(3, 1<<20)
+	for _, level := range []int{LevelFastest, LevelBalanced, LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD} {
+		var train [][]byte
+		b := newPhraseBuilder(nil, nil, &dictBuildOpts{phrases: dictMaxEntries, effort: 1, workers: 2})
+		b.block = 64 << 10
+		k := phraseKeyOf(level, b.block, len(content))
+		junk, used := testPhraseCollision(rng, k, k.bits)
+		for i := range 8 {
+			var blk []byte
+			for p := i << 16; len(blk) < b.block; p += 200 {
+				blk = append(append(blk, filler[p:p+200]...), used...)
+			}
+			train = append(train, blk[:b.block])
+		}
+		b.train = train
+		cands := [][]byte{junk, used, []byte("short")}
+		if ents, _, err := b.refine(content, cands, level); err != nil || len(ents) != 0 {
+			t.Fatalf("level %d: refine kept %q (%v)", level, ents, err)
+		}
+		ents, uses, err := b.refineLevel(content, cands, level)
+		if err != nil || len(ents) != 1 || !bytes.Equal(ents[0], used) || uses[0] == 0 {
+			t.Errorf("level %d: refineKeyed kept %q, uses %v (%v)", level, ents, uses, err)
+		}
+	}
+}
+
 func TestDictBuildByShare(t *testing.T) {
 	for _, tc := range []struct {
 		uses  []int64
@@ -4510,7 +4613,7 @@ func TestDictBuildDefaultTrim(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		refined, uses, err := b.refine(content, cands, level)
+		refined, uses, err := b.refineLevel(content, cands, level)
 		if err != nil {
 			t.Fatal(err)
 		}

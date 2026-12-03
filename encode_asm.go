@@ -708,7 +708,7 @@ func (d *Dict) encodeBlock5(dst, buf []byte, sink *dictSink) (int, bool) {
 	race.WriteSlice(dst)
 	var r int
 	if setup := dictSetupFor(LevelFastest, len(buf)-s0); setup != dictSetupB {
-		c := dictClassA5(buf)
+		c := dictClassA5(len(buf))
 		cl := &dict5Classes[1][4+c]
 		pt := d.phrases.keyTab(cl.hash, cl.bits[0])
 		asmPhrases(pt, nil)
@@ -760,7 +760,7 @@ func (d *Dict) encodeBetter5(dst, buf []byte, sink *dictSink) (int, bool) {
 	race.WriteSlice(dst)
 	var r int
 	if setup := dictSetupFor(LevelBalanced, len(buf)-s0); setup != dictSetupB {
-		c := dictClassA5(buf)
+		c := dictClassA5(len(buf))
 		cl := &dict5Classes[2][4+c]
 		pt, pts := d.phrases.keyTab(cl.hash, cl.bits[0]), d.phrases.keyTab(4, cl.bits[1])
 		asmPhrases(pt, pts)

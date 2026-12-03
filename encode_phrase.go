@@ -369,10 +369,10 @@ var dict5Classes = [3][8]dict5Class{
 	},
 }
 
-// dictClassA5 returns the class of setup A of blocks of type 5 for buf, the content and the block:
+// dictClassA5 returns the class of setup A of blocks of type 5 for n bytes of content and block:
 // 0-3 for up to 8M, 2M, 512K and 64K.
-func dictClassA5(buf []byte) int {
-	switch n := len(buf); {
+func dictClassA5(n int) int {
+	switch {
 	case n > 2<<20:
 		return 0
 	case n > 512<<10:
@@ -393,7 +393,7 @@ func (d *Dict) dict5Run(level int, buf []byte, enc func(t []uint32, t2 []uint32,
 	}
 	l := max(level, 0)
 	if setup := dictSetupFor(level, n); setup != dictSetupB {
-		c := dictClassA5(buf)
+		c := dictClassA5(len(buf))
 		return d.dictRun(dictFast5Go+4*l+c, setup, buf, s0, func(w *dictWork) int {
 			return enc(w.u32[0], w.u32[1], &dict5Classes[l][4+c], nil, nil)
 		})

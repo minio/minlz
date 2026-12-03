@@ -94,10 +94,11 @@ func DictBuildContentSize(n int) DictBuildOption {
 
 // DictBuildPhrases sets the most entries of a phrase book, up to 65535, which is the default. 0 builds none.
 // A phrase book holds strings of 4-64 bytes of the samples, which blocks copy by number.
-// Phrase books are built for the levels that copy entries: LevelFastest, LevelBalanced, LevelSmallest, LevelUltra
-// and their SIMD levels. Each keeps the entries that compress its test samples best: by default the entries used most,
-// cut at one of a few numbers of uses, or none, whichever is smallest. LevelFastest and LevelBalanced and their SIMD
-// levels take the fewest entries within 0.5% of that, as each entry costs them time.
+// Phrase books are built for the levels that copy entries: LevelFastest, LevelBalanced, LevelSmallest, LevelUltra,
+// their SIMD levels, and LevelSuperFastSIMD. Each keeps the entries that compress its test samples best: by default
+// the entries used most, cut at one of a few numbers of uses, or none, whichever is smallest. LevelSuperFastSIMD,
+// LevelFastest and LevelBalanced and their SIMD levels take the fewest entries within 0.5% of that, as each entry
+// costs them time.
 func DictBuildPhrases(max int) DictBuildOption {
 	return func(o *dictBuildOpts) error {
 		if max < 0 || max > dictMaxEntries {
