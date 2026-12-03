@@ -983,8 +983,8 @@ func TestDictEncode(t *testing.T) {
 				}
 				setups := []int{dictSetupDefault, dictSetupC, dictSetupA, dictSetupF, dictSetupB}
 				if level == LevelUltra || level == LevelUltraSIMD {
-					// The snapshot of the tree must give what inserting the content gives.
-					setups = []int{dictSetupC, dictSetupA}
+					// The snapshot of the tree, copied or restored, must give what inserting the content gives.
+					setups = []int{dictSetupC, dictSetupA, dictSetupF}
 				}
 				// Setup B encodes unlike the others, so blocks compare with the first of the setups that take it or not.
 				var first, firstGo [2][]byte
@@ -1231,9 +1231,6 @@ func TestDictEncodeHistory(t *testing.T) {
 		dictSetup = setup
 		for _, level := range testDictAllLevels {
 			ultra := level == LevelUltra || level == LevelUltraSIMD
-			if ultra && setup == dictSetupF {
-				continue
-			}
 			// Small content keeps small blocks in the small size classes.
 			for _, content := range [][]byte{testDictRecords(1, 2<<10), testDictRecords(1, 100<<10)} {
 				for _, n := range sizes {
@@ -1589,7 +1586,7 @@ func TestDictEmitT5(t *testing.T) {
 }
 
 // testDictHistory checks that a block of n bytes encodes the same after other blocks as first.
-// With setup F, it also checks the tables in the pools, and counts them in checked.
+// With setup F, it also checks the tables and the heads of the trees in the pools, and counts them in checked.
 func testDictHistory(t *testing.T, content, recs []byte, n, level int, checked *int) {
 	t.Helper()
 	b := recs[:n]
@@ -1617,6 +1614,16 @@ func testDictHistory(t *testing.T, content, recs []byte, n, level int, checked *
 				t.Errorf("%s class %d: tables differ from the masters", name, c)
 			}
 			tabs.clean.Put(w)
+			*checked++
+		}
+	}
+	for i := range d.encoder().ultra {
+		s := &d.encoder().ultra[i]
+		if h, _ := s.heads.Get().(*[]uint32); h != nil {
+			if !slices.Equal(*h, s.hash) {
+				t.Errorf("%s heads of %d bits: differ from the snapshot", name, i)
+			}
+			s.heads.Put(h)
 			*checked++
 		}
 	}
