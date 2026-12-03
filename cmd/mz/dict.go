@@ -105,7 +105,7 @@ func mainDictBuild(args []string) {
 		fs = flag.NewFlagSet("dict build", flag.ExitOnError)
 
 		size    = fs.String("size", "64K", "Content size, at most 128K")
-		bs      = fs.String("bs", "", "With one input file, the block size of its stream, as with 'mz c': 8M by default. With several, cut them into samples of this size, or each file is one")
+		bs      = fs.String("bs", "", "With one input file, the block size of its stream, as with 'mz c': 8M by default. With several, cut them into samples of this size, or each file is one, cut into 8M blocks if larger")
 		train   = fs.String("train", "", "Use at most this much of the samples, spread evenly over the input. They are held in memory. Default: "+dictStreamTrain+" for one input file, else 16M")
 		level   = fs.String("level", "2", "Compression levels to build dictionaries for: xfast, 1, 2, 3 or ultra as the options of 'mz c', comma-separated")
 		classic = fs.Bool("classic", false, "Fit the dictionaries to classic MinLZ blocks (mz c -classic) instead of SIMD blocks")
@@ -133,10 +133,10 @@ takes longer and needs more memory. With the default -train and -effort, a build
 one level needs about 1.7 GB, and for several levels about 2 GB; -effort 1 about half.
 The file needs at least 2 blocks, and 4 or more for a reliable result.
 
-With several input files, each file is a sample, or with -bs, each piece of that size
-of the files. Samples should be like the files or blocks that the dictionary will
-compress. The dictionary is built from 3/4 of the samples, and tested on the rest,
-the test samples.
+With several input files, each file is a sample, cut into blocks of 8M if larger,
+or with -bs, each piece of that size of the files. Samples should be like the files
+or blocks that the dictionary will compress. The dictionary is built from 3/4 of the
+samples, and tested on the rest, the test samples.
 
 By default, phrases come from all samples, and the build then compresses all of the
 input but the test samples once at each level with the dictionaries: the whole file,
@@ -383,20 +383,17 @@ type samplePiece struct {
 	off, n int64
 }
 
-// dictPieces returns the samples of files: each piece of step bytes of them, or each file with step = 0.
-// If they hold more than budget bytes, pieces spread evenly over the input are taken.
-// Whole files may hold at most maxFile bytes.
+// dictPieces returns the samples of files: each piece of step bytes of them, or with step = 0 each file,
+// cut into pieces of maxFile bytes if larger. If they hold more than budget bytes, pieces spread evenly over
+// the input are taken.
 func dictPieces(files []string, step, budget, maxFile int64) []samplePiece {
 	sizes := make([]int64, len(files))
 	var total int64
 	for i, name := range files {
 		st, err := os.Stat(name)
 		exitErr(err)
-		switch {
-		case !st.Mode().IsRegular():
+		if !st.Mode().IsRegular() {
 			exitErr(fmt.Errorf("%s is not a regular file", name))
-		case step == 0 && st.Size() > maxFile:
-			exitErr(fmt.Errorf("%s holds more than %d bytes, the largest sample: cut the files into samples with -bs", name, maxFile))
 		}
 		sizes[i] = st.Size()
 		total += sizes[i]
@@ -404,7 +401,7 @@ func dictPieces(files []string, step, budget, maxFile int64) []samplePiece {
 	var pieces []samplePiece
 	var seen, taken int64
 	for i := range files {
-		s := cmp.Or(step, sizes[i])
+		s := cmp.Or(step, min(sizes[i], maxFile))
 		for off := int64(0); off < sizes[i]; off += s {
 			l := min(s, sizes[i]-off)
 			seen += l

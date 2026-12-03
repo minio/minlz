@@ -781,6 +781,11 @@ func TestDictSamples(t *testing.T) {
 	if samples := readSamples(files, dictPieces(files, 0, 3000, 1<<20)); len(samples) != 1 || !bytes.Equal(samples[0], file[:3000]) {
 		t.Errorf("%d whole files", len(samples))
 	}
+	// Without a piece size, files larger than the largest sample are cut into pieces of it.
+	samples = readSamples(files, dictPieces(files, 0, 1<<20, 4000))
+	if len(samples) != 4 || !bytes.Equal(samples[0], file[:4000]) || !bytes.Equal(samples[2], file[8000:]) || !bytes.Equal(samples[3], file[:3000]) {
+		t.Errorf("%d samples of files cut at the largest sample", len(samples))
+	}
 }
 
 func TestDictBuildTables(t *testing.T) {
