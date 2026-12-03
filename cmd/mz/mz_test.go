@@ -628,7 +628,7 @@ func TestDictBuild(t *testing.T) {
 
 	mzFail(t, dir, "at least 2", "dict", "build", "-train", "3K", "s00.json", "s01.json")
 	mzFail(t, dir, "-size", "dict", "build", "-size", "200K", "s*.json")
-	mzFail(t, dir, "-level", "dict", "build", "-level", "2,4", "s*.json")
+	mzFail(t, dir, "-level", "dict", "build", "-level", "2,5", "s*.json")
 	mzFail(t, dir, "-o takes one level", "dict", "build", "-level", "1,2", "-o", "c.mzd", "s*.json")
 }
 
@@ -1139,6 +1139,24 @@ func TestDictStreams(t *testing.T) {
 	mzFail(t, dir, "give one -dict", "d", "-dict", "d.mzd,d.mzd", "-o", "y", "x.mzb")
 }
 
+func TestDictBench(t *testing.T) {
+	d, err := minlz.NewDict(testDictRecords(100000, 80), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	testWriteFiles(t, dir, map[string][]byte{"x": testDictRecords(0, 1000), "d.mzd": d.Bytes()})
+	// -bench compresses with and without the dictionary, and -verify decodes with it, also streams that only name it.
+	for _, args := range [][]string{{"-bench", "2", "-bs", "16K"}, {"-bench", "1", "-verify", "-dict.id", "-bs", "16K"}, {"-bench", "1", "-verify", "-block", "-cpu", "1"}} {
+		out := mzOK(t, dir, append(append([]string{"c", "-dict", "d.mzd"}, args...), "x")...)
+		for _, want := range []string{"without dictionary", "with dictionary", "Dictionary: "} {
+			if !bytes.Contains(out, []byte(want)) {
+				t.Errorf("%v: want %q in:\n%s", args, want, out)
+			}
+		}
+	}
+}
+
 func TestDictExtract(t *testing.T) {
 	t.Setenv("MZ_DICT_PATH", "")
 	data := testDictRecords(0, 300)
@@ -1181,4 +1199,18 @@ func TestDictExtract(t *testing.T) {
 	mzFail(t, dir, "is not a MinLZ stream", "dict", "extract", "y")
 	mzFail(t, dir, "cut1.mz: unexpected EOF", "dict", "extract", "-o", "out", "cut1.mz")
 	mzFail(t, dir, "cut2.mz: unexpected EOF", "dict", "extract", "-o", "out", "cut2.mz")
+}
+
+func TestDictLevelAliases(t *testing.T) {
+	for _, c := range []struct {
+		name, same string
+	}{{"-1", "xfast"}, {"4", "ultra"}} {
+		for _, classic := range []bool{false, true} {
+			got, err := dictLevel(c.name, classic)
+			want, _ := dictLevel(c.same, classic)
+			if err != nil || got != want {
+				t.Errorf("-level %s, classic %v: level %d, %v, want %d", c.name, classic, got, err, want)
+			}
+		}
+	}
 }
