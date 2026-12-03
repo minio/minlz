@@ -37886,33 +37886,32 @@ no_repeat_found_encodeBlockDictB5Asm64K:
 	SHRQ  $0x07, CX
 	CMPQ  80(SP), CX
 	JB    dict_search_none_encodeBlockDictB5Asm64K
-	MOVL  BX, CX
-	SUBQ  16(SP), CX
+	MOVL  BX, DI
+	SUBQ  16(SP), DI
 	ADDQ  $0x01, 72(SP)
-	LEAQ  (SI)(BX*1), DI
-	MOVQ  DI, 144(SP)
-	MOVQ  src_len+32(FP), DI
-	SUBQ  BX, DI
-	MOVQ  DI, 128(SP)
-	MOVQ  CX, 136(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 104(SP)
-	MOVQ  CX, 112(SP)
-	MOVQ  144(SP), R8
-	MOVQ  (R8), R8
+	LEAQ  (SI)(BX*1), CX
+	MOVQ  CX, 144(SP)
+	MOVQ  (CX), R8
 	SHLQ  $0x20, R8
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, R8
 	MOVQ  48(SP), CX
 	SHRQ  CL, R8
-	MOVQ  R8, DI
-	SHRQ  $0x06, DI
+	MOVQ  R8, R9
+	SHRQ  $0x06, R9
 	MOVQ  56(SP), CX
-	MOVQ  (CX)(DI*8), DI
+	MOVQ  (CX)(R9*8), R9
 	MOVQ  R8, CX
-	SHRQ  CL, DI
-	TESTQ $0x00000001, DI
+	SHRQ  CL, R9
+	TESTQ $0x00000001, R9
 	JZ    dict_search_none_encodeBlockDictB5Asm64K
+	MOVQ  src_len+32(FP), CX
+	SUBQ  BX, CX
+	MOVQ  CX, 128(SP)
+	MOVQ  DI, 136(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 104(SP)
+	MOVQ  CX, 112(SP)
 	SHRQ  $0x04, R8
 	SHLQ  $0x06, R8
 	MOVQ  pb_base+80(FP), DI
@@ -38192,33 +38191,32 @@ match_nolit_end_encodeBlockDictB5Asm64K:
 	SHRQ  $0x07, CX
 	CMPQ  80(SP), CX
 	JB    dict_match_copy_encodeBlockDictB5Asm64K
-	MOVL  R8, CX
-	SUBQ  16(SP), CX
+	MOVL  R8, DI
+	SUBQ  16(SP), DI
 	ADDQ  $0x01, 72(SP)
-	LEAQ  (SI)(R8*1), DI
-	MOVQ  DI, 144(SP)
-	MOVQ  src_len+32(FP), DI
-	SUBQ  R8, DI
-	MOVQ  DI, 128(SP)
-	MOVQ  CX, 136(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 104(SP)
-	MOVQ  CX, 112(SP)
-	MOVQ  144(SP), R9
-	MOVQ  (R9), R9
+	LEAQ  (SI)(R8*1), CX
+	MOVQ  CX, 144(SP)
+	MOVQ  (CX), R9
 	SHLQ  $0x20, R9
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, R9
 	MOVQ  48(SP), CX
 	SHRQ  CL, R9
-	MOVQ  R9, DI
-	SHRQ  $0x06, DI
+	MOVQ  R9, R11
+	SHRQ  $0x06, R11
 	MOVQ  56(SP), CX
-	MOVQ  (CX)(DI*8), DI
+	MOVQ  (CX)(R11*8), R11
 	MOVQ  R9, CX
-	SHRQ  CL, DI
-	TESTQ $0x00000001, DI
+	SHRQ  CL, R11
+	TESTQ $0x00000001, R11
 	JZ    dict_match_copy_encodeBlockDictB5Asm64K
+	MOVQ  src_len+32(FP), CX
+	SUBQ  R8, CX
+	MOVQ  CX, 128(SP)
+	MOVQ  DI, 136(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 104(SP)
+	MOVQ  CX, 112(SP)
 	SHRQ  $0x04, R9
 	SHLQ  $0x06, R9
 	MOVQ  pb_base+80(FP), DI
@@ -38979,32 +38977,31 @@ match_nolit2_end_encodeBlockDictB5Asm64K:
 	SHRQ  $0x07, CX
 	CMPQ  80(SP), CX
 	JB    dict_post_copy_encodeBlockDictB5Asm64K
-	XORQ  CX, CX
+	XORQ  DI, DI
 	ADDQ  $0x01, 72(SP)
-	LEAQ  (SI)(R8*1), DI
-	MOVQ  DI, 144(SP)
-	MOVQ  src_len+32(FP), DI
-	SUBQ  R8, DI
-	MOVQ  DI, 128(SP)
-	MOVQ  CX, 136(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 104(SP)
-	MOVQ  CX, 112(SP)
-	MOVQ  144(SP), R9
-	MOVQ  (R9), R9
+	LEAQ  (SI)(R8*1), CX
+	MOVQ  CX, 144(SP)
+	MOVQ  (CX), R9
 	SHLQ  $0x20, R9
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, R9
 	MOVQ  48(SP), CX
 	SHRQ  CL, R9
-	MOVQ  R9, DI
-	SHRQ  $0x06, DI
+	MOVQ  R9, R11
+	SHRQ  $0x06, R11
 	MOVQ  56(SP), CX
-	MOVQ  (CX)(DI*8), DI
+	MOVQ  (CX)(R11*8), R11
 	MOVQ  R9, CX
-	SHRQ  CL, DI
-	TESTQ $0x00000001, DI
+	SHRQ  CL, R11
+	TESTQ $0x00000001, R11
 	JZ    dict_post_copy_encodeBlockDictB5Asm64K
+	MOVQ  src_len+32(FP), CX
+	SUBQ  R8, CX
+	MOVQ  CX, 128(SP)
+	MOVQ  DI, 136(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 104(SP)
+	MOVQ  CX, 112(SP)
 	SHRQ  $0x04, R9
 	SHLQ  $0x06, R9
 	MOVQ  pb_base+80(FP), DI
@@ -40045,33 +40042,32 @@ no_repeat_found_encodeBlockDictB5Asm16K:
 	SHRQ  $0x07, CX
 	CMPQ  80(SP), CX
 	JB    dict_search_none_encodeBlockDictB5Asm16K
-	MOVL  BX, CX
-	SUBQ  16(SP), CX
+	MOVL  BX, DI
+	SUBQ  16(SP), DI
 	ADDQ  $0x01, 72(SP)
-	LEAQ  (SI)(BX*1), DI
-	MOVQ  DI, 144(SP)
-	MOVQ  src_len+32(FP), DI
-	SUBQ  BX, DI
-	MOVQ  DI, 128(SP)
-	MOVQ  CX, 136(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 104(SP)
-	MOVQ  CX, 112(SP)
-	MOVQ  144(SP), R8
-	MOVQ  (R8), R8
+	LEAQ  (SI)(BX*1), CX
+	MOVQ  CX, 144(SP)
+	MOVQ  (CX), R8
 	SHLQ  $0x20, R8
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, R8
 	MOVQ  48(SP), CX
 	SHRQ  CL, R8
-	MOVQ  R8, DI
-	SHRQ  $0x06, DI
+	MOVQ  R8, R9
+	SHRQ  $0x06, R9
 	MOVQ  56(SP), CX
-	MOVQ  (CX)(DI*8), DI
+	MOVQ  (CX)(R9*8), R9
 	MOVQ  R8, CX
-	SHRQ  CL, DI
-	TESTQ $0x00000001, DI
+	SHRQ  CL, R9
+	TESTQ $0x00000001, R9
 	JZ    dict_search_none_encodeBlockDictB5Asm16K
+	MOVQ  src_len+32(FP), CX
+	SUBQ  BX, CX
+	MOVQ  CX, 128(SP)
+	MOVQ  DI, 136(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 104(SP)
+	MOVQ  CX, 112(SP)
 	SHRQ  $0x04, R8
 	SHLQ  $0x06, R8
 	MOVQ  pb_base+80(FP), DI
@@ -40351,33 +40347,32 @@ match_nolit_end_encodeBlockDictB5Asm16K:
 	SHRQ  $0x07, CX
 	CMPQ  80(SP), CX
 	JB    dict_match_copy_encodeBlockDictB5Asm16K
-	MOVL  R8, CX
-	SUBQ  16(SP), CX
+	MOVL  R8, DI
+	SUBQ  16(SP), DI
 	ADDQ  $0x01, 72(SP)
-	LEAQ  (SI)(R8*1), DI
-	MOVQ  DI, 144(SP)
-	MOVQ  src_len+32(FP), DI
-	SUBQ  R8, DI
-	MOVQ  DI, 128(SP)
-	MOVQ  CX, 136(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 104(SP)
-	MOVQ  CX, 112(SP)
-	MOVQ  144(SP), R9
-	MOVQ  (R9), R9
+	LEAQ  (SI)(R8*1), CX
+	MOVQ  CX, 144(SP)
+	MOVQ  (CX), R9
 	SHLQ  $0x20, R9
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, R9
 	MOVQ  48(SP), CX
 	SHRQ  CL, R9
-	MOVQ  R9, DI
-	SHRQ  $0x06, DI
+	MOVQ  R9, R11
+	SHRQ  $0x06, R11
 	MOVQ  56(SP), CX
-	MOVQ  (CX)(DI*8), DI
+	MOVQ  (CX)(R11*8), R11
 	MOVQ  R9, CX
-	SHRQ  CL, DI
-	TESTQ $0x00000001, DI
+	SHRQ  CL, R11
+	TESTQ $0x00000001, R11
 	JZ    dict_match_copy_encodeBlockDictB5Asm16K
+	MOVQ  src_len+32(FP), CX
+	SUBQ  R8, CX
+	MOVQ  CX, 128(SP)
+	MOVQ  DI, 136(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 104(SP)
+	MOVQ  CX, 112(SP)
 	SHRQ  $0x04, R9
 	SHLQ  $0x06, R9
 	MOVQ  pb_base+80(FP), DI
@@ -41138,32 +41133,31 @@ match_nolit2_end_encodeBlockDictB5Asm16K:
 	SHRQ  $0x07, CX
 	CMPQ  80(SP), CX
 	JB    dict_post_copy_encodeBlockDictB5Asm16K
-	XORQ  CX, CX
+	XORQ  DI, DI
 	ADDQ  $0x01, 72(SP)
-	LEAQ  (SI)(R8*1), DI
-	MOVQ  DI, 144(SP)
-	MOVQ  src_len+32(FP), DI
-	SUBQ  R8, DI
-	MOVQ  DI, 128(SP)
-	MOVQ  CX, 136(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 104(SP)
-	MOVQ  CX, 112(SP)
-	MOVQ  144(SP), R9
-	MOVQ  (R9), R9
+	LEAQ  (SI)(R8*1), CX
+	MOVQ  CX, 144(SP)
+	MOVQ  (CX), R9
 	SHLQ  $0x20, R9
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, R9
 	MOVQ  48(SP), CX
 	SHRQ  CL, R9
-	MOVQ  R9, DI
-	SHRQ  $0x06, DI
+	MOVQ  R9, R11
+	SHRQ  $0x06, R11
 	MOVQ  56(SP), CX
-	MOVQ  (CX)(DI*8), DI
+	MOVQ  (CX)(R11*8), R11
 	MOVQ  R9, CX
-	SHRQ  CL, DI
-	TESTQ $0x00000001, DI
+	SHRQ  CL, R11
+	TESTQ $0x00000001, R11
 	JZ    dict_post_copy_encodeBlockDictB5Asm16K
+	MOVQ  src_len+32(FP), CX
+	SUBQ  R8, CX
+	MOVQ  CX, 128(SP)
+	MOVQ  DI, 136(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 104(SP)
+	MOVQ  CX, 112(SP)
 	SHRQ  $0x04, R9
 	SHLQ  $0x06, R9
 	MOVQ  pb_base+80(FP), DI
@@ -42204,33 +42198,32 @@ no_repeat_found_encodeBlockDictB5Asm4K:
 	SHRQ  $0x07, CX
 	CMPQ  80(SP), CX
 	JB    dict_search_none_encodeBlockDictB5Asm4K
-	MOVL  BX, CX
-	SUBQ  16(SP), CX
+	MOVL  BX, DI
+	SUBQ  16(SP), DI
 	ADDQ  $0x01, 72(SP)
-	LEAQ  (SI)(BX*1), DI
-	MOVQ  DI, 144(SP)
-	MOVQ  src_len+32(FP), DI
-	SUBQ  BX, DI
-	MOVQ  DI, 128(SP)
-	MOVQ  CX, 136(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 104(SP)
-	MOVQ  CX, 112(SP)
-	MOVQ  144(SP), R8
-	MOVQ  (R8), R8
+	LEAQ  (SI)(BX*1), CX
+	MOVQ  CX, 144(SP)
+	MOVQ  (CX), R8
 	SHLQ  $0x20, R8
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, R8
 	MOVQ  48(SP), CX
 	SHRQ  CL, R8
-	MOVQ  R8, DI
-	SHRQ  $0x06, DI
+	MOVQ  R8, R9
+	SHRQ  $0x06, R9
 	MOVQ  56(SP), CX
-	MOVQ  (CX)(DI*8), DI
+	MOVQ  (CX)(R9*8), R9
 	MOVQ  R8, CX
-	SHRQ  CL, DI
-	TESTQ $0x00000001, DI
+	SHRQ  CL, R9
+	TESTQ $0x00000001, R9
 	JZ    dict_search_none_encodeBlockDictB5Asm4K
+	MOVQ  src_len+32(FP), CX
+	SUBQ  BX, CX
+	MOVQ  CX, 128(SP)
+	MOVQ  DI, 136(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 104(SP)
+	MOVQ  CX, 112(SP)
 	SHRQ  $0x04, R8
 	SHLQ  $0x06, R8
 	MOVQ  pb_base+80(FP), DI
@@ -42510,33 +42503,32 @@ match_nolit_end_encodeBlockDictB5Asm4K:
 	SHRQ  $0x07, CX
 	CMPQ  80(SP), CX
 	JB    dict_match_copy_encodeBlockDictB5Asm4K
-	MOVL  R8, CX
-	SUBQ  16(SP), CX
+	MOVL  R8, DI
+	SUBQ  16(SP), DI
 	ADDQ  $0x01, 72(SP)
-	LEAQ  (SI)(R8*1), DI
-	MOVQ  DI, 144(SP)
-	MOVQ  src_len+32(FP), DI
-	SUBQ  R8, DI
-	MOVQ  DI, 128(SP)
-	MOVQ  CX, 136(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 104(SP)
-	MOVQ  CX, 112(SP)
-	MOVQ  144(SP), R9
-	MOVQ  (R9), R9
+	LEAQ  (SI)(R8*1), CX
+	MOVQ  CX, 144(SP)
+	MOVQ  (CX), R9
 	SHLQ  $0x20, R9
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, R9
 	MOVQ  48(SP), CX
 	SHRQ  CL, R9
-	MOVQ  R9, DI
-	SHRQ  $0x06, DI
+	MOVQ  R9, R11
+	SHRQ  $0x06, R11
 	MOVQ  56(SP), CX
-	MOVQ  (CX)(DI*8), DI
+	MOVQ  (CX)(R11*8), R11
 	MOVQ  R9, CX
-	SHRQ  CL, DI
-	TESTQ $0x00000001, DI
+	SHRQ  CL, R11
+	TESTQ $0x00000001, R11
 	JZ    dict_match_copy_encodeBlockDictB5Asm4K
+	MOVQ  src_len+32(FP), CX
+	SUBQ  R8, CX
+	MOVQ  CX, 128(SP)
+	MOVQ  DI, 136(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 104(SP)
+	MOVQ  CX, 112(SP)
 	SHRQ  $0x04, R9
 	SHLQ  $0x06, R9
 	MOVQ  pb_base+80(FP), DI
@@ -43297,32 +43289,31 @@ match_nolit2_end_encodeBlockDictB5Asm4K:
 	SHRQ  $0x07, CX
 	CMPQ  80(SP), CX
 	JB    dict_post_copy_encodeBlockDictB5Asm4K
-	XORQ  CX, CX
+	XORQ  DI, DI
 	ADDQ  $0x01, 72(SP)
-	LEAQ  (SI)(R8*1), DI
-	MOVQ  DI, 144(SP)
-	MOVQ  src_len+32(FP), DI
-	SUBQ  R8, DI
-	MOVQ  DI, 128(SP)
-	MOVQ  CX, 136(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 104(SP)
-	MOVQ  CX, 112(SP)
-	MOVQ  144(SP), R9
-	MOVQ  (R9), R9
+	LEAQ  (SI)(R8*1), CX
+	MOVQ  CX, 144(SP)
+	MOVQ  (CX), R9
 	SHLQ  $0x20, R9
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, R9
 	MOVQ  48(SP), CX
 	SHRQ  CL, R9
-	MOVQ  R9, DI
-	SHRQ  $0x06, DI
+	MOVQ  R9, R11
+	SHRQ  $0x06, R11
 	MOVQ  56(SP), CX
-	MOVQ  (CX)(DI*8), DI
+	MOVQ  (CX)(R11*8), R11
 	MOVQ  R9, CX
-	SHRQ  CL, DI
-	TESTQ $0x00000001, DI
+	SHRQ  CL, R11
+	TESTQ $0x00000001, R11
 	JZ    dict_post_copy_encodeBlockDictB5Asm4K
+	MOVQ  src_len+32(FP), CX
+	SUBQ  R8, CX
+	MOVQ  CX, 128(SP)
+	MOVQ  DI, 136(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 104(SP)
+	MOVQ  CX, 112(SP)
 	SHRQ  $0x04, R9
 	SHLQ  $0x06, R9
 	MOVQ  pb_base+80(FP), DI
@@ -44363,33 +44354,32 @@ no_repeat_found_encodeBlockDictB5Asm1K:
 	SHRQ  $0x07, CX
 	CMPQ  80(SP), CX
 	JB    dict_search_none_encodeBlockDictB5Asm1K
-	MOVL  BX, CX
-	SUBQ  16(SP), CX
+	MOVL  BX, DI
+	SUBQ  16(SP), DI
 	ADDQ  $0x01, 72(SP)
-	LEAQ  (SI)(BX*1), DI
-	MOVQ  DI, 144(SP)
-	MOVQ  src_len+32(FP), DI
-	SUBQ  BX, DI
-	MOVQ  DI, 128(SP)
-	MOVQ  CX, 136(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 104(SP)
-	MOVQ  CX, 112(SP)
-	MOVQ  144(SP), R8
-	MOVQ  (R8), R8
+	LEAQ  (SI)(BX*1), CX
+	MOVQ  CX, 144(SP)
+	MOVQ  (CX), R8
 	SHLQ  $0x20, R8
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, R8
 	MOVQ  48(SP), CX
 	SHRQ  CL, R8
-	MOVQ  R8, DI
-	SHRQ  $0x06, DI
+	MOVQ  R8, R9
+	SHRQ  $0x06, R9
 	MOVQ  56(SP), CX
-	MOVQ  (CX)(DI*8), DI
+	MOVQ  (CX)(R9*8), R9
 	MOVQ  R8, CX
-	SHRQ  CL, DI
-	TESTQ $0x00000001, DI
+	SHRQ  CL, R9
+	TESTQ $0x00000001, R9
 	JZ    dict_search_none_encodeBlockDictB5Asm1K
+	MOVQ  src_len+32(FP), CX
+	SUBQ  BX, CX
+	MOVQ  CX, 128(SP)
+	MOVQ  DI, 136(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 104(SP)
+	MOVQ  CX, 112(SP)
 	SHRQ  $0x04, R8
 	SHLQ  $0x06, R8
 	MOVQ  pb_base+80(FP), DI
@@ -44669,33 +44659,32 @@ match_nolit_end_encodeBlockDictB5Asm1K:
 	SHRQ  $0x07, CX
 	CMPQ  80(SP), CX
 	JB    dict_match_copy_encodeBlockDictB5Asm1K
-	MOVL  R8, CX
-	SUBQ  16(SP), CX
+	MOVL  R8, DI
+	SUBQ  16(SP), DI
 	ADDQ  $0x01, 72(SP)
-	LEAQ  (SI)(R8*1), DI
-	MOVQ  DI, 144(SP)
-	MOVQ  src_len+32(FP), DI
-	SUBQ  R8, DI
-	MOVQ  DI, 128(SP)
-	MOVQ  CX, 136(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 104(SP)
-	MOVQ  CX, 112(SP)
-	MOVQ  144(SP), R9
-	MOVQ  (R9), R9
+	LEAQ  (SI)(R8*1), CX
+	MOVQ  CX, 144(SP)
+	MOVQ  (CX), R9
 	SHLQ  $0x20, R9
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, R9
 	MOVQ  48(SP), CX
 	SHRQ  CL, R9
-	MOVQ  R9, DI
-	SHRQ  $0x06, DI
+	MOVQ  R9, R11
+	SHRQ  $0x06, R11
 	MOVQ  56(SP), CX
-	MOVQ  (CX)(DI*8), DI
+	MOVQ  (CX)(R11*8), R11
 	MOVQ  R9, CX
-	SHRQ  CL, DI
-	TESTQ $0x00000001, DI
+	SHRQ  CL, R11
+	TESTQ $0x00000001, R11
 	JZ    dict_match_copy_encodeBlockDictB5Asm1K
+	MOVQ  src_len+32(FP), CX
+	SUBQ  R8, CX
+	MOVQ  CX, 128(SP)
+	MOVQ  DI, 136(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 104(SP)
+	MOVQ  CX, 112(SP)
 	SHRQ  $0x04, R9
 	SHLQ  $0x06, R9
 	MOVQ  pb_base+80(FP), DI
@@ -45456,32 +45445,31 @@ match_nolit2_end_encodeBlockDictB5Asm1K:
 	SHRQ  $0x07, CX
 	CMPQ  80(SP), CX
 	JB    dict_post_copy_encodeBlockDictB5Asm1K
-	XORQ  CX, CX
+	XORQ  DI, DI
 	ADDQ  $0x01, 72(SP)
-	LEAQ  (SI)(R8*1), DI
-	MOVQ  DI, 144(SP)
-	MOVQ  src_len+32(FP), DI
-	SUBQ  R8, DI
-	MOVQ  DI, 128(SP)
-	MOVQ  CX, 136(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 104(SP)
-	MOVQ  CX, 112(SP)
-	MOVQ  144(SP), R9
-	MOVQ  (R9), R9
+	LEAQ  (SI)(R8*1), CX
+	MOVQ  CX, 144(SP)
+	MOVQ  (CX), R9
 	SHLQ  $0x20, R9
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, R9
 	MOVQ  48(SP), CX
 	SHRQ  CL, R9
-	MOVQ  R9, DI
-	SHRQ  $0x06, DI
+	MOVQ  R9, R11
+	SHRQ  $0x06, R11
 	MOVQ  56(SP), CX
-	MOVQ  (CX)(DI*8), DI
+	MOVQ  (CX)(R11*8), R11
 	MOVQ  R9, CX
-	SHRQ  CL, DI
-	TESTQ $0x00000001, DI
+	SHRQ  CL, R11
+	TESTQ $0x00000001, R11
 	JZ    dict_post_copy_encodeBlockDictB5Asm1K
+	MOVQ  src_len+32(FP), CX
+	SUBQ  R8, CX
+	MOVQ  CX, 128(SP)
+	MOVQ  DI, 136(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 104(SP)
+	MOVQ  CX, 112(SP)
 	SHRQ  $0x04, R9
 	SHLQ  $0x06, R9
 	MOVQ  pb_base+80(FP), DI
@@ -46564,33 +46552,32 @@ no_repeat_found_encodeBetterBlockDictB5Asm64K:
 	SHRQ  $0x07, CX
 	CMPQ  80(SP), CX
 	JB    dict_search_none_encodeBetterBlockDictB5Asm64K
-	MOVL  DX, CX
-	SUBQ  16(SP), CX
+	MOVL  DX, SI
+	SUBQ  16(SP), SI
 	ADDQ  $0x01, 72(SP)
-	LEAQ  (BX)(DX*1), SI
-	MOVQ  SI, 144(SP)
-	MOVQ  src_len+32(FP), SI
-	SUBQ  DX, SI
-	MOVQ  SI, 128(SP)
-	MOVQ  CX, 136(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 104(SP)
-	MOVQ  CX, 112(SP)
-	MOVQ  144(SP), DI
-	MOVQ  (DI), DI
+	LEAQ  (BX)(DX*1), CX
+	MOVQ  CX, 144(SP)
+	MOVQ  (CX), DI
 	SHLQ  $0x20, DI
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, DI
 	MOVQ  48(SP), CX
 	SHRQ  CL, DI
-	MOVQ  DI, SI
-	SHRQ  $0x06, SI
+	MOVQ  DI, R8
+	SHRQ  $0x06, R8
 	MOVQ  56(SP), CX
-	MOVQ  (CX)(SI*8), SI
+	MOVQ  (CX)(R8*8), R8
 	MOVQ  DI, CX
-	SHRQ  CL, SI
-	TESTQ $0x00000001, SI
+	SHRQ  CL, R8
+	TESTQ $0x00000001, R8
 	JZ    dict_search_none_encodeBetterBlockDictB5Asm64K
+	MOVQ  src_len+32(FP), CX
+	SUBQ  DX, CX
+	MOVQ  CX, 128(SP)
+	MOVQ  SI, 136(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 104(SP)
+	MOVQ  CX, 112(SP)
 	SHRQ  $0x04, DI
 	SHLQ  $0x06, DI
 	MOVQ  pb_base+104(FP), SI
@@ -46883,33 +46870,32 @@ match_length_ok_encodeBetterBlockDictB5Asm64K:
 	SHRQ  $0x07, CX
 	CMPQ  80(SP), CX
 	JB    dict_match_copy_encodeBetterBlockDictB5Asm64K
-	MOVL  SI, CX
-	SUBQ  16(SP), CX
+	MOVL  SI, R8
+	SUBQ  16(SP), R8
 	ADDQ  $0x01, 72(SP)
-	LEAQ  (BX)(SI*1), R8
-	MOVQ  R8, 144(SP)
-	MOVQ  src_len+32(FP), R8
-	SUBQ  SI, R8
-	MOVQ  R8, 128(SP)
-	MOVQ  CX, 136(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 104(SP)
-	MOVQ  CX, 112(SP)
-	MOVQ  144(SP), R9
-	MOVQ  (R9), R9
+	LEAQ  (BX)(SI*1), CX
+	MOVQ  CX, 144(SP)
+	MOVQ  (CX), R9
 	SHLQ  $0x20, R9
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, R9
 	MOVQ  48(SP), CX
 	SHRQ  CL, R9
-	MOVQ  R9, R8
-	SHRQ  $0x06, R8
+	MOVQ  R9, R10
+	SHRQ  $0x06, R10
 	MOVQ  56(SP), CX
-	MOVQ  (CX)(R8*8), R8
+	MOVQ  (CX)(R10*8), R10
 	MOVQ  R9, CX
-	SHRQ  CL, R8
-	TESTQ $0x00000001, R8
+	SHRQ  CL, R10
+	TESTQ $0x00000001, R10
 	JZ    dict_match_copy_encodeBetterBlockDictB5Asm64K
+	MOVQ  src_len+32(FP), CX
+	SUBQ  SI, CX
+	MOVQ  CX, 128(SP)
+	MOVQ  R8, 136(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 104(SP)
+	MOVQ  CX, 112(SP)
 	SHRQ  $0x04, R9
 	SHLQ  $0x06, R9
 	MOVQ  pb_base+104(FP), R8
@@ -48483,33 +48469,32 @@ no_repeat_found_encodeBetterBlockDictB5Asm16K:
 	SHRQ  $0x07, CX
 	CMPQ  80(SP), CX
 	JB    dict_search_none_encodeBetterBlockDictB5Asm16K
-	MOVL  DX, CX
-	SUBQ  16(SP), CX
+	MOVL  DX, SI
+	SUBQ  16(SP), SI
 	ADDQ  $0x01, 72(SP)
-	LEAQ  (BX)(DX*1), SI
-	MOVQ  SI, 144(SP)
-	MOVQ  src_len+32(FP), SI
-	SUBQ  DX, SI
-	MOVQ  SI, 128(SP)
-	MOVQ  CX, 136(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 104(SP)
-	MOVQ  CX, 112(SP)
-	MOVQ  144(SP), DI
-	MOVQ  (DI), DI
+	LEAQ  (BX)(DX*1), CX
+	MOVQ  CX, 144(SP)
+	MOVQ  (CX), DI
 	SHLQ  $0x20, DI
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, DI
 	MOVQ  48(SP), CX
 	SHRQ  CL, DI
-	MOVQ  DI, SI
-	SHRQ  $0x06, SI
+	MOVQ  DI, R8
+	SHRQ  $0x06, R8
 	MOVQ  56(SP), CX
-	MOVQ  (CX)(SI*8), SI
+	MOVQ  (CX)(R8*8), R8
 	MOVQ  DI, CX
-	SHRQ  CL, SI
-	TESTQ $0x00000001, SI
+	SHRQ  CL, R8
+	TESTQ $0x00000001, R8
 	JZ    dict_search_none_encodeBetterBlockDictB5Asm16K
+	MOVQ  src_len+32(FP), CX
+	SUBQ  DX, CX
+	MOVQ  CX, 128(SP)
+	MOVQ  SI, 136(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 104(SP)
+	MOVQ  CX, 112(SP)
 	SHRQ  $0x04, DI
 	SHLQ  $0x06, DI
 	MOVQ  pb_base+104(FP), SI
@@ -48802,33 +48787,32 @@ match_length_ok_encodeBetterBlockDictB5Asm16K:
 	SHRQ  $0x07, CX
 	CMPQ  80(SP), CX
 	JB    dict_match_copy_encodeBetterBlockDictB5Asm16K
-	MOVL  SI, CX
-	SUBQ  16(SP), CX
+	MOVL  SI, R8
+	SUBQ  16(SP), R8
 	ADDQ  $0x01, 72(SP)
-	LEAQ  (BX)(SI*1), R8
-	MOVQ  R8, 144(SP)
-	MOVQ  src_len+32(FP), R8
-	SUBQ  SI, R8
-	MOVQ  R8, 128(SP)
-	MOVQ  CX, 136(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 104(SP)
-	MOVQ  CX, 112(SP)
-	MOVQ  144(SP), R9
-	MOVQ  (R9), R9
+	LEAQ  (BX)(SI*1), CX
+	MOVQ  CX, 144(SP)
+	MOVQ  (CX), R9
 	SHLQ  $0x20, R9
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, R9
 	MOVQ  48(SP), CX
 	SHRQ  CL, R9
-	MOVQ  R9, R8
-	SHRQ  $0x06, R8
+	MOVQ  R9, R10
+	SHRQ  $0x06, R10
 	MOVQ  56(SP), CX
-	MOVQ  (CX)(R8*8), R8
+	MOVQ  (CX)(R10*8), R10
 	MOVQ  R9, CX
-	SHRQ  CL, R8
-	TESTQ $0x00000001, R8
+	SHRQ  CL, R10
+	TESTQ $0x00000001, R10
 	JZ    dict_match_copy_encodeBetterBlockDictB5Asm16K
+	MOVQ  src_len+32(FP), CX
+	SUBQ  SI, CX
+	MOVQ  CX, 128(SP)
+	MOVQ  R8, 136(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 104(SP)
+	MOVQ  CX, 112(SP)
 	SHRQ  $0x04, R9
 	SHLQ  $0x06, R9
 	MOVQ  pb_base+104(FP), R8
@@ -50402,33 +50386,32 @@ no_repeat_found_encodeBetterBlockDictB5Asm4K:
 	SHRQ  $0x07, CX
 	CMPQ  80(SP), CX
 	JB    dict_search_none_encodeBetterBlockDictB5Asm4K
-	MOVL  DX, CX
-	SUBQ  16(SP), CX
+	MOVL  DX, SI
+	SUBQ  16(SP), SI
 	ADDQ  $0x01, 72(SP)
-	LEAQ  (BX)(DX*1), SI
-	MOVQ  SI, 144(SP)
-	MOVQ  src_len+32(FP), SI
-	SUBQ  DX, SI
-	MOVQ  SI, 128(SP)
-	MOVQ  CX, 136(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 104(SP)
-	MOVQ  CX, 112(SP)
-	MOVQ  144(SP), DI
-	MOVQ  (DI), DI
+	LEAQ  (BX)(DX*1), CX
+	MOVQ  CX, 144(SP)
+	MOVQ  (CX), DI
 	SHLQ  $0x20, DI
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, DI
 	MOVQ  48(SP), CX
 	SHRQ  CL, DI
-	MOVQ  DI, SI
-	SHRQ  $0x06, SI
+	MOVQ  DI, R8
+	SHRQ  $0x06, R8
 	MOVQ  56(SP), CX
-	MOVQ  (CX)(SI*8), SI
+	MOVQ  (CX)(R8*8), R8
 	MOVQ  DI, CX
-	SHRQ  CL, SI
-	TESTQ $0x00000001, SI
+	SHRQ  CL, R8
+	TESTQ $0x00000001, R8
 	JZ    dict_search_none_encodeBetterBlockDictB5Asm4K
+	MOVQ  src_len+32(FP), CX
+	SUBQ  DX, CX
+	MOVQ  CX, 128(SP)
+	MOVQ  SI, 136(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 104(SP)
+	MOVQ  CX, 112(SP)
 	SHRQ  $0x04, DI
 	SHLQ  $0x06, DI
 	MOVQ  pb_base+104(FP), SI
@@ -50721,33 +50704,32 @@ match_length_ok_encodeBetterBlockDictB5Asm4K:
 	SHRQ  $0x07, CX
 	CMPQ  80(SP), CX
 	JB    dict_match_copy_encodeBetterBlockDictB5Asm4K
-	MOVL  SI, CX
-	SUBQ  16(SP), CX
+	MOVL  SI, R8
+	SUBQ  16(SP), R8
 	ADDQ  $0x01, 72(SP)
-	LEAQ  (BX)(SI*1), R8
-	MOVQ  R8, 144(SP)
-	MOVQ  src_len+32(FP), R8
-	SUBQ  SI, R8
-	MOVQ  R8, 128(SP)
-	MOVQ  CX, 136(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 104(SP)
-	MOVQ  CX, 112(SP)
-	MOVQ  144(SP), R9
-	MOVQ  (R9), R9
+	LEAQ  (BX)(SI*1), CX
+	MOVQ  CX, 144(SP)
+	MOVQ  (CX), R9
 	SHLQ  $0x20, R9
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, R9
 	MOVQ  48(SP), CX
 	SHRQ  CL, R9
-	MOVQ  R9, R8
-	SHRQ  $0x06, R8
+	MOVQ  R9, R10
+	SHRQ  $0x06, R10
 	MOVQ  56(SP), CX
-	MOVQ  (CX)(R8*8), R8
+	MOVQ  (CX)(R10*8), R10
 	MOVQ  R9, CX
-	SHRQ  CL, R8
-	TESTQ $0x00000001, R8
+	SHRQ  CL, R10
+	TESTQ $0x00000001, R10
 	JZ    dict_match_copy_encodeBetterBlockDictB5Asm4K
+	MOVQ  src_len+32(FP), CX
+	SUBQ  SI, CX
+	MOVQ  CX, 128(SP)
+	MOVQ  R8, 136(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 104(SP)
+	MOVQ  CX, 112(SP)
 	SHRQ  $0x04, R9
 	SHLQ  $0x06, R9
 	MOVQ  pb_base+104(FP), R8
@@ -52321,33 +52303,32 @@ no_repeat_found_encodeBetterBlockDictB5Asm1K:
 	SHRQ  $0x07, CX
 	CMPQ  80(SP), CX
 	JB    dict_search_none_encodeBetterBlockDictB5Asm1K
-	MOVL  DX, CX
-	SUBQ  16(SP), CX
+	MOVL  DX, SI
+	SUBQ  16(SP), SI
 	ADDQ  $0x01, 72(SP)
-	LEAQ  (BX)(DX*1), SI
-	MOVQ  SI, 144(SP)
-	MOVQ  src_len+32(FP), SI
-	SUBQ  DX, SI
-	MOVQ  SI, 128(SP)
-	MOVQ  CX, 136(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 104(SP)
-	MOVQ  CX, 112(SP)
-	MOVQ  144(SP), DI
-	MOVQ  (DI), DI
+	LEAQ  (BX)(DX*1), CX
+	MOVQ  CX, 144(SP)
+	MOVQ  (CX), DI
 	SHLQ  $0x20, DI
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, DI
 	MOVQ  48(SP), CX
 	SHRQ  CL, DI
-	MOVQ  DI, SI
-	SHRQ  $0x06, SI
+	MOVQ  DI, R8
+	SHRQ  $0x06, R8
 	MOVQ  56(SP), CX
-	MOVQ  (CX)(SI*8), SI
+	MOVQ  (CX)(R8*8), R8
 	MOVQ  DI, CX
-	SHRQ  CL, SI
-	TESTQ $0x00000001, SI
+	SHRQ  CL, R8
+	TESTQ $0x00000001, R8
 	JZ    dict_search_none_encodeBetterBlockDictB5Asm1K
+	MOVQ  src_len+32(FP), CX
+	SUBQ  DX, CX
+	MOVQ  CX, 128(SP)
+	MOVQ  SI, 136(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 104(SP)
+	MOVQ  CX, 112(SP)
 	SHRQ  $0x04, DI
 	SHLQ  $0x06, DI
 	MOVQ  pb_base+104(FP), SI
@@ -52640,33 +52621,32 @@ match_length_ok_encodeBetterBlockDictB5Asm1K:
 	SHRQ  $0x07, CX
 	CMPQ  80(SP), CX
 	JB    dict_match_copy_encodeBetterBlockDictB5Asm1K
-	MOVL  SI, CX
-	SUBQ  16(SP), CX
+	MOVL  SI, R8
+	SUBQ  16(SP), R8
 	ADDQ  $0x01, 72(SP)
-	LEAQ  (BX)(SI*1), R8
-	MOVQ  R8, 144(SP)
-	MOVQ  src_len+32(FP), R8
-	SUBQ  SI, R8
-	MOVQ  R8, 128(SP)
-	MOVQ  CX, 136(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 104(SP)
-	MOVQ  CX, 112(SP)
-	MOVQ  144(SP), R9
-	MOVQ  (R9), R9
+	LEAQ  (BX)(SI*1), CX
+	MOVQ  CX, 144(SP)
+	MOVQ  (CX), R9
 	SHLQ  $0x20, R9
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, R9
 	MOVQ  48(SP), CX
 	SHRQ  CL, R9
-	MOVQ  R9, R8
-	SHRQ  $0x06, R8
+	MOVQ  R9, R10
+	SHRQ  $0x06, R10
 	MOVQ  56(SP), CX
-	MOVQ  (CX)(R8*8), R8
+	MOVQ  (CX)(R10*8), R10
 	MOVQ  R9, CX
-	SHRQ  CL, R8
-	TESTQ $0x00000001, R8
+	SHRQ  CL, R10
+	TESTQ $0x00000001, R10
 	JZ    dict_match_copy_encodeBetterBlockDictB5Asm1K
+	MOVQ  src_len+32(FP), CX
+	SUBQ  SI, CX
+	MOVQ  CX, 128(SP)
+	MOVQ  R8, 136(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 104(SP)
+	MOVQ  CX, 112(SP)
 	SHRQ  $0x04, R9
 	SHLQ  $0x06, R9
 	MOVQ  pb_base+104(FP), R8
@@ -83747,37 +83727,36 @@ search_encodeBlockSIMDPhrasesAsm:
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
 	JB    probe_closed_2_encodeBlockSIMDPhrasesAsm
-	MOVQ  BX, CX
-	SUBQ  8(SP), CX
+	MOVQ  BX, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(BX*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  BX, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
+	LEAQ  (AX)(BX*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), R9
+	SHLQ  $0x20, R9
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, R9
+	MOVQ  88(SP), CX
+	SHRQ  CL, R9
+	MOVQ  R9, R10
+	SHRQ  $0x06, R10
+	MOVQ  96(SP), CX
+	MOVQ  (CX)(R10*8), R10
+	MOVQ  R9, CX
+	SHRQ  CL, R10
+	TESTQ $0x00000001, R10
+	JZ    probe_lose_3_encodeBlockSIMDPhrasesAsm
+	MOVQ  src_len+16(FP), CX
+	SUBQ  BX, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
 	XORQ  CX, CX
 	MOVQ  CX, 144(SP)
 	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), SI
-	MOVQ  (SI), SI
-	SHLQ  $0x20, SI
-	MOVQ  $0x9e3779b1, CX
-	IMULQ CX, SI
-	MOVQ  88(SP), CX
-	SHRQ  CL, SI
-	MOVQ  SI, BX
-	SHRQ  $0x06, BX
-	MOVQ  96(SP), CX
-	MOVQ  (CX)(BX*8), BX
-	MOVQ  SI, CX
-	SHRQ  CL, BX
-	TESTQ $0x00000001, BX
-	JZ    probe_lose_3_encodeBlockSIMDPhrasesAsm
-	SHRQ  $0x04, SI
-	SHLQ  $0x06, SI
+	SHRQ  $0x04, R9
+	SHLQ  $0x06, R9
 	MOVQ  pb_base+40(FP), BX
-	ADDQ  SI, BX
+	ADDQ  R9, BX
 	MOVQ  184(SP), R9
 	MOVQ  (R9), R9
 	XORL  SI, SI
@@ -83962,9 +83941,9 @@ match_back_4_encodeBlockSIMDPhrasesAsm:
 	JMP     match_back_4_encodeBlockSIMDPhrasesAsm
 
 match_back_end_5_encodeBlockSIMDPhrasesAsm:
-	MOVQ BX, CX
 	MOVQ BX, R8
-	SUBQ R9, R8
+	MOVQ BX, R10
+	SUBQ R9, R10
 	ADDQ $0x04, BX
 	ADDQ $0x04, R9
 	JMP  ext_check_7_encodeBlockSIMDPhrasesAsm
@@ -83977,50 +83956,49 @@ ext_loop_6_encodeBlockSIMDPhrasesAsm:
 ext_check_7_encodeBlockSIMDPhrasesAsm:
 	CMPQ   BX, DX
 	JG     ext_end_8_encodeBlockSIMDPhrasesAsm
-	MOVQ   (AX)(BX*1), R10
-	SUBQ   (AX)(R9*1), R10
+	MOVQ   (AX)(BX*1), CX
+	SUBQ   (AX)(R9*1), CX
 	JZ     ext_loop_6_encodeBlockSIMDPhrasesAsm
-	TZCNTQ R10, R10
-	SHRQ   $0x03, R10
-	ADDQ   R10, BX
+	TZCNTQ CX, CX
+	SHRQ   $0x03, CX
+	ADDQ   CX, BX
 
 ext_end_8_encodeBlockSIMDPhrasesAsm:
-	MOVQ  112(SP), R9
-	SHRQ  $0x07, R9
-	CMPQ  120(SP), R9
+	MOVQ  112(SP), CX
+	SHRQ  $0x07, CX
+	CMPQ  120(SP), CX
 	JB    probe_closed_9_encodeBlockSIMDPhrasesAsm
-	MOVQ  R8, 160(SP)
-	MOVQ  CX, SI
+	MOVQ  R10, 160(SP)
+	MOVQ  R8, SI
 	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(CX*1), R8
-	MOVQ  R8, 184(SP)
-	MOVQ  src_len+16(FP), R8
-	SUBQ  CX, R8
-	MOVQ  R8, 168(SP)
+	LEAQ  (AX)(R8*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), R9
+	SHLQ  $0x20, R9
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, R9
+	MOVQ  88(SP), CX
+	SHRQ  CL, R9
+	MOVQ  R9, R10
+	SHRQ  $0x06, R10
+	MOVQ  96(SP), CX
+	MOVQ  (CX)(R10*8), R10
+	MOVQ  R9, CX
+	SHRQ  CL, R10
+	TESTQ $0x00000001, R10
+	JZ    probe_lose_10_encodeBlockSIMDPhrasesAsm
+	MOVQ  src_len+16(FP), CX
+	SUBQ  R8, CX
+	MOVQ  CX, 168(SP)
 	MOVQ  SI, 176(SP)
 	XORQ  CX, CX
 	MOVQ  CX, 144(SP)
 	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), R8
-	MOVQ  (R8), R8
-	SHLQ  $0x20, R8
-	MOVQ  $0x9e3779b1, CX
-	IMULQ CX, R8
-	MOVQ  88(SP), CX
-	SHRQ  CL, R8
-	MOVQ  R8, SI
-	SHRQ  $0x06, SI
-	MOVQ  96(SP), CX
-	MOVQ  (CX)(SI*8), SI
-	MOVQ  R8, CX
-	SHRQ  CL, SI
-	TESTQ $0x00000001, SI
-	JZ    probe_lose_10_encodeBlockSIMDPhrasesAsm
-	SHRQ  $0x04, R8
-	SHLQ  $0x06, R8
+	SHRQ  $0x04, R9
+	SHLQ  $0x06, R9
 	MOVQ  pb_base+40(FP), SI
-	ADDQ  R8, SI
+	ADDQ  R9, SI
 	MOVQ  184(SP), R9
 	MOVQ  (R9), R9
 	XORL  R8, R8
@@ -84190,71 +84168,71 @@ entry_short_11_encodeBlockSIMDPhrasesAsm:
 	JMP  entry_encodeBlockSIMDPhrasesAsm
 
 probe_lose_10_encodeBlockSIMDPhrasesAsm:
-	MOVQ 184(SP), CX
-	SUBQ AX, CX
+	MOVQ 184(SP), R8
+	SUBQ AX, R8
 	MOVQ tab+32(FP), SI
-	MOVQ 160(SP), R8
+	MOVQ 160(SP), R10
 
 probe_closed_9_encodeBlockSIMDPhrasesAsm:
-	MOVQ CX, R9
+	MOVQ R8, R9
 	SUBQ 8(SP), R9
 	CMPQ R9, $0x00000120
 	JA   exit2_1_12_encodeBlockSIMDPhrasesAsm
-	MOVQ 8(SP), R10
-	CMPQ R10, (SP)
+	MOVQ 8(SP), CX
+	CMPQ CX, (SP)
 	JG   exit2_1_12_encodeBlockSIMDPhrasesAsm
-	MOVQ BX, R10
-	SUBQ CX, R10
-	CMPQ R10, $0x20
+	MOVQ BX, R11
+	SUBQ R8, R11
+	CMPQ R11, $0x20
 	JBE  one_op_13_encodeBlockSIMDPhrasesAsm
-	CMPQ R10, $0x00000120
+	CMPQ R11, $0x00000120
 	JA   split_14_encodeBlockSIMDPhrasesAsm
-	CMPQ R8, $0x20
+	CMPQ R10, $0x20
 	JB   split_14_encodeBlockSIMDPhrasesAsm
 
 one_op_13_encodeBlockSIMDPhrasesAsm:
-	MOVQ    R8, CX
+	MOVQ    R10, CX
 	SHRQ    $0x03, CX
 	ORQ     $0x01, CX
 	BSRQ    CX, CX
-	MOVQ    R8, R11
-	SHRQ    CL, R11
-	LEAQ    (R11)(CX*8), R12
+	MOVQ    R10, R8
+	SHRQ    CL, R8
+	LEAQ    (R8)(CX*8), R12
 	MOVQ    40(SP), R13
 	MOVB    R12, (R13)
 	INCQ    40(SP)
-	SHLQ    CL, R11
-	MOVQ    R8, R12
-	SUBQ    R11, R12
-	MOVQ    64(SP), R11
-	ADDQ    CX, R11
+	SHLQ    CL, R8
+	MOVQ    R10, R12
+	SUBQ    R8, R12
+	MOVQ    64(SP), R8
+	ADDQ    CX, R8
 	MOVQ    64(SP), CX
 	SHLQ    CL, R12
 	ORQ     80(SP), R12
 	MOVQ    48(SP), CX
 	MOVL    R12, (CX)
-	MOVQ    R11, CX
+	MOVQ    R8, CX
 	ANDQ    $0x20, CX
 	SHRQ    CL, R12
 	MOVQ    R12, 80(SP)
 	SHRQ    $0x03, CX
 	ADDQ    CX, 48(SP)
-	ANDQ    $0x1f, R11
-	MOVQ    R11, 64(SP)
+	ANDQ    $0x1f, R8
+	MOVQ    R8, 64(SP)
 	MOVQ    $0x00000021, CX
 	CMPQ    R9, CX
 	CMOVQCS R9, CX
-	MOVQ    32(SP), R11
-	MOVB    CL, (R11)
+	MOVQ    32(SP), R8
+	MOVB    CL, (R8)
 	XORL    CX, CX
 	TESTQ   R9, R9
 	SETNE   CL
 	ADDQ    CX, 32(SP)
-	MOVQ    8(SP), R11
-	ADDQ    AX, R11
+	MOVQ    8(SP), R8
+	ADDQ    AX, R8
 	MOVQ    56(SP), R12
-	MOVOU   (R11), X0
-	MOVOU   16(R11), X1
+	MOVOU   (R8), X0
+	MOVOU   16(R8), X1
 	MOVOU   X0, (R12)
 	MOVOU   X1, 16(R12)
 	CMPQ    R9, $0x20
@@ -84263,16 +84241,16 @@ one_op_13_encodeBlockSIMDPhrasesAsm:
 lits_done_16_encodeBlockSIMDPhrasesAsm:
 	ADDQ  R9, 56(SP)
 	ADDQ  CX, CX
-	LEAQ  1(AX), R9
-	SUBQ  R8, R9
-	MOVQ  R9, 16(SP)
-	CMPQ  R10, $0x20
+	LEAQ  1(AX), R8
+	SUBQ  R10, R8
+	MOVQ  R8, 16(SP)
+	CMPQ  R11, $0x20
 	JA    match_long_18_encodeBlockSIMDPhrasesAsm
-	LEAQ  (CX)(R10*4), CX
-	XORL  R9, R9
-	CMPQ  R8, R10
-	SETCS R9
-	ORQ   R9, 72(SP)
+	LEAQ  (CX)(R11*4), CX
+	XORL  R8, R8
+	CMPQ  R10, R11
+	SETCS R8
+	ORQ   R8, 72(SP)
 
 match_tok_19_encodeBlockSIMDPhrasesAsm:
 	MOVQ st+0(FP), R8
@@ -84302,9 +84280,9 @@ post_encodeBlockSIMDPhrasesAsm:
 	MOVL  BX, (SI)(R11*4)
 	CMPL  (AX)(R9*1), R10
 	JNE   post_none_encodeBlockSIMDPhrasesAsm
-	MOVQ  BX, CX
 	MOVQ  BX, R8
-	SUBQ  R9, R8
+	MOVQ  BX, R10
+	SUBQ  R9, R10
 	ADDQ  $0x04, BX
 	ADDQ  $0x04, R9
 	JMP   ext_check_21_encodeBlockSIMDPhrasesAsm
@@ -84317,50 +84295,49 @@ ext_loop_20_encodeBlockSIMDPhrasesAsm:
 ext_check_21_encodeBlockSIMDPhrasesAsm:
 	CMPQ   BX, DX
 	JG     ext_end_22_encodeBlockSIMDPhrasesAsm
-	MOVQ   (AX)(BX*1), R10
-	SUBQ   (AX)(R9*1), R10
+	MOVQ   (AX)(BX*1), CX
+	SUBQ   (AX)(R9*1), CX
 	JZ     ext_loop_20_encodeBlockSIMDPhrasesAsm
-	TZCNTQ R10, R10
-	SHRQ   $0x03, R10
-	ADDQ   R10, BX
+	TZCNTQ CX, CX
+	SHRQ   $0x03, CX
+	ADDQ   CX, BX
 
 ext_end_22_encodeBlockSIMDPhrasesAsm:
-	MOVQ  112(SP), R9
-	SHRQ  $0x07, R9
-	CMPQ  120(SP), R9
+	MOVQ  112(SP), CX
+	SHRQ  $0x07, CX
+	CMPQ  120(SP), CX
 	JB    probe_closed_23_encodeBlockSIMDPhrasesAsm
-	MOVQ  R8, 160(SP)
-	MOVQ  CX, SI
+	MOVQ  R10, 160(SP)
+	MOVQ  R8, SI
 	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(CX*1), R8
-	MOVQ  R8, 184(SP)
-	MOVQ  src_len+16(FP), R8
-	SUBQ  CX, R8
-	MOVQ  R8, 168(SP)
+	LEAQ  (AX)(R8*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), R9
+	SHLQ  $0x20, R9
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, R9
+	MOVQ  88(SP), CX
+	SHRQ  CL, R9
+	MOVQ  R9, R10
+	SHRQ  $0x06, R10
+	MOVQ  96(SP), CX
+	MOVQ  (CX)(R10*8), R10
+	MOVQ  R9, CX
+	SHRQ  CL, R10
+	TESTQ $0x00000001, R10
+	JZ    probe_lose_24_encodeBlockSIMDPhrasesAsm
+	MOVQ  src_len+16(FP), CX
+	SUBQ  R8, CX
+	MOVQ  CX, 168(SP)
 	MOVQ  SI, 176(SP)
 	XORQ  CX, CX
 	MOVQ  CX, 144(SP)
 	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), R8
-	MOVQ  (R8), R8
-	SHLQ  $0x20, R8
-	MOVQ  $0x9e3779b1, CX
-	IMULQ CX, R8
-	MOVQ  88(SP), CX
-	SHRQ  CL, R8
-	MOVQ  R8, SI
-	SHRQ  $0x06, SI
-	MOVQ  96(SP), CX
-	MOVQ  (CX)(SI*8), SI
-	MOVQ  R8, CX
-	SHRQ  CL, SI
-	TESTQ $0x00000001, SI
-	JZ    probe_lose_24_encodeBlockSIMDPhrasesAsm
-	SHRQ  $0x04, R8
-	SHLQ  $0x06, R8
+	SHRQ  $0x04, R9
+	SHLQ  $0x06, R9
 	MOVQ  pb_base+40(FP), SI
-	ADDQ  R8, SI
+	ADDQ  R9, SI
 	MOVQ  184(SP), R9
 	MOVQ  (R9), R9
 	XORL  R8, R8
@@ -84530,61 +84507,61 @@ entry_short_25_encodeBlockSIMDPhrasesAsm:
 	JMP  entry_encodeBlockSIMDPhrasesAsm
 
 probe_lose_24_encodeBlockSIMDPhrasesAsm:
-	MOVQ 184(SP), CX
-	SUBQ AX, CX
+	MOVQ 184(SP), R8
+	SUBQ AX, R8
 	MOVQ tab+32(FP), SI
-	MOVQ 160(SP), R8
+	MOVQ 160(SP), R10
 
 probe_closed_23_encodeBlockSIMDPhrasesAsm:
 	MOVQ BX, R9
-	SUBQ CX, R9
+	SUBQ R8, R9
 	CMPQ R9, $0x20
 	JBE  one_op_27_encodeBlockSIMDPhrasesAsm
 	CMPQ R9, $0x00000120
 	JA   split_28_encodeBlockSIMDPhrasesAsm
-	CMPQ R8, $0x20
+	CMPQ R10, $0x20
 	JB   split_28_encodeBlockSIMDPhrasesAsm
 
 one_op_27_encodeBlockSIMDPhrasesAsm:
-	MOVQ  R8, CX
+	MOVQ  R10, CX
 	SHRQ  $0x03, CX
 	ORQ   $0x01, CX
 	BSRQ  CX, CX
-	MOVQ  R8, R10
-	SHRQ  CL, R10
-	LEAQ  (R10)(CX*8), R11
+	MOVQ  R10, R8
+	SHRQ  CL, R8
+	LEAQ  (R8)(CX*8), R11
 	MOVQ  40(SP), R12
 	MOVB  R11, (R12)
 	INCQ  40(SP)
-	SHLQ  CL, R10
-	MOVQ  R8, R11
-	SUBQ  R10, R11
-	MOVQ  64(SP), R10
-	ADDQ  CX, R10
+	SHLQ  CL, R8
+	MOVQ  R10, R11
+	SUBQ  R8, R11
+	MOVQ  64(SP), R8
+	ADDQ  CX, R8
 	MOVQ  64(SP), CX
 	SHLQ  CL, R11
 	ORQ   80(SP), R11
 	MOVQ  48(SP), CX
 	MOVL  R11, (CX)
-	MOVQ  R10, CX
+	MOVQ  R8, CX
 	ANDQ  $0x20, CX
 	SHRQ  CL, R11
 	MOVQ  R11, 80(SP)
 	SHRQ  $0x03, CX
 	ADDQ  CX, 48(SP)
-	ANDQ  $0x1f, R10
-	MOVQ  R10, 64(SP)
+	ANDQ  $0x1f, R8
+	MOVQ  R8, 64(SP)
 	XORL  CX, CX
-	LEAQ  1(AX), R10
-	SUBQ  R8, R10
-	MOVQ  R10, 16(SP)
+	LEAQ  1(AX), R8
+	SUBQ  R10, R8
+	MOVQ  R8, 16(SP)
 	CMPQ  R9, $0x20
 	JA    match_long_29_encodeBlockSIMDPhrasesAsm
 	LEAQ  (CX)(R9*4), CX
-	XORL  R10, R10
-	CMPQ  R8, R9
-	SETCS R10
-	ORQ   R10, 72(SP)
+	XORL  R8, R8
+	CMPQ  R10, R9
+	SETCS R8
+	ORQ   R8, 72(SP)
 
 match_tok_30_encodeBlockSIMDPhrasesAsm:
 	MOVQ st+0(FP), R8
@@ -84602,37 +84579,36 @@ post_none_encodeBlockSIMDPhrasesAsm:
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
 	JB    probe_closed_31_encodeBlockSIMDPhrasesAsm
-	MOVQ  BX, CX
-	SUBQ  8(SP), CX
+	MOVQ  BX, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(BX*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  BX, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
+	LEAQ  (AX)(BX*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), R8
+	SHLQ  $0x20, R8
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, R8
+	MOVQ  88(SP), CX
+	SHRQ  CL, R8
+	MOVQ  R8, R9
+	SHRQ  $0x06, R9
+	MOVQ  96(SP), CX
+	MOVQ  (CX)(R9*8), R9
+	MOVQ  R8, CX
+	SHRQ  CL, R9
+	TESTQ $0x00000001, R9
+	JZ    probe_lose_32_encodeBlockSIMDPhrasesAsm
+	MOVQ  src_len+16(FP), CX
+	SUBQ  BX, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
 	XORQ  CX, CX
 	MOVQ  CX, 144(SP)
 	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), SI
-	MOVQ  (SI), SI
-	SHLQ  $0x20, SI
-	MOVQ  $0x9e3779b1, CX
-	IMULQ CX, SI
-	MOVQ  88(SP), CX
-	SHRQ  CL, SI
-	MOVQ  SI, BX
-	SHRQ  $0x06, BX
-	MOVQ  96(SP), CX
-	MOVQ  (CX)(BX*8), BX
-	MOVQ  SI, CX
-	SHRQ  CL, BX
-	TESTQ $0x00000001, BX
-	JZ    probe_lose_32_encodeBlockSIMDPhrasesAsm
-	SHRQ  $0x04, SI
-	SHLQ  $0x06, SI
+	SHRQ  $0x04, R8
+	SHLQ  $0x06, R8
 	MOVQ  pb_base+40(FP), BX
-	ADDQ  SI, BX
+	ADDQ  R8, BX
 	MOVQ  184(SP), R8
 	MOVQ  (R8), R8
 	XORL  SI, SI
@@ -84968,24 +84944,24 @@ exit0_0_1_encodeBlockSIMDPhrasesAsm:
 
 exit2_1_12_encodeBlockSIMDPhrasesAsm:
 	MOVQ st+0(FP), AX
-	MOVQ CX, 295032(AX)
-	SUBQ CX, BX
+	MOVQ R8, 295032(AX)
+	SUBQ R8, BX
 	MOVQ BX, 295040(AX)
-	MOVQ R8, 295048(AX)
+	MOVQ R10, 295048(AX)
 	MOVQ $0x00000001, 295024(AX)
 	MOVQ $0x00000002, ret+88(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm
 
 split_14_encodeBlockSIMDPhrasesAsm:
-	MOVQ $0x00008000, R11
-	SUBQ 24(SP), R11
-	CMPQ R8, $0x20
+	MOVQ $0x00008000, CX
+	SUBQ 24(SP), CX
+	CMPQ R10, $0x20
 	JB   split_short_49_encodeBlockSIMDPhrasesAsm
-	LEAQ (R11)(R11*8), R11
+	LEAQ (CX)(CX*8), CX
 
 split_short_49_encodeBlockSIMDPhrasesAsm:
-	SHLQ $0x05, R11
-	CMPQ R10, R11
+	SHLQ $0x05, CX
+	CMPQ R11, CX
 	JA   exit2_1_12_encodeBlockSIMDPhrasesAsm
 	JMP  one_op_13_encodeBlockSIMDPhrasesAsm
 
@@ -84999,22 +84975,22 @@ lits_long_15_encodeBlockSIMDPhrasesAsm:
 	LEAQ -32(R9), R13
 
 lits_loop_50_encodeBlockSIMDPhrasesAsm:
-	ADDQ  $0x20, R11
+	ADDQ  $0x20, R8
 	ADDQ  $0x20, R12
 	CMPQ  R13, $0x20
 	JBE   lits_last_51_encodeBlockSIMDPhrasesAsm
-	MOVOU (R11), X0
-	MOVOU 16(R11), X1
+	MOVOU (R8), X0
+	MOVOU 16(R8), X1
 	MOVOU X0, (R12)
 	MOVOU X1, 16(R12)
 	SUBQ  $0x20, R13
 	JMP   lits_loop_50_encodeBlockSIMDPhrasesAsm
 
 lits_last_51_encodeBlockSIMDPhrasesAsm:
-	LEAQ  -32(R11)(R13*1), R11
+	LEAQ  -32(R8)(R13*1), R8
 	LEAQ  -32(R12)(R13*1), R12
-	MOVOU (R11), X0
-	MOVOU 16(R11), X1
+	MOVOU (R8), X0
+	MOVOU 16(R8), X1
 	MOVOU X0, (R12)
 	MOVOU X1, 16(R12)
 	JMP   lits_done_16_encodeBlockSIMDPhrasesAsm
@@ -85026,13 +85002,13 @@ exit1_1_17_encodeBlockSIMDPhrasesAsm:
 	JMP  return_encodeBlockSIMDPhrasesAsm
 
 match_long_18_encodeBlockSIMDPhrasesAsm:
-	CMPQ R8, $0x20
+	CMPQ R10, $0x20
 	JB   match_short_53_encodeBlockSIMDPhrasesAsm
-	CMPQ R10, $0x00000120
+	CMPQ R11, $0x00000120
 	JA   match_big_54_encodeBlockSIMDPhrasesAsm
 
 match_esc_52_encodeBlockSIMDPhrasesAsm:
-	LEAQ -33(R10), R8
+	LEAQ -33(R11), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
 	MOVB R8, 98409(R9)(R10*1)
@@ -85044,10 +85020,10 @@ match_esc_52_encodeBlockSIMDPhrasesAsm:
 match_big_54_encodeBlockSIMDPhrasesAsm:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R9
-	MOVQ 24(R9), R11
-	MOVB R8, 98409(R9)(R11*1)
-	INCQ R11
-	MOVQ R11, 24(R9)
+	MOVQ 24(R9), R10
+	MOVB R8, 98409(R9)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
 	MOVQ st+0(FP), R8
 	MOVQ 24(SP), R9
@@ -85055,10 +85031,10 @@ match_big_54_encodeBlockSIMDPhrasesAsm:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ $0x00000001, CX
-	SUBQ $0x00000120, R10
-	CMPQ R10, $0x00000120
+	SUBQ $0x00000120, R11
+	CMPQ R11, $0x00000120
 	JA   match_big_54_encodeBlockSIMDPhrasesAsm
-	CMPQ R10, $0x20
+	CMPQ R11, $0x20
 	JA   match_esc_52_encodeBlockSIMDPhrasesAsm
 	JMP  match_rest_55_encodeBlockSIMDPhrasesAsm
 
@@ -85073,39 +85049,39 @@ match_short_loop_56_encodeBlockSIMDPhrasesAsm:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ $0x00000001, CX
-	SUBQ $0x20, R10
-	CMPQ R10, $0x20
+	SUBQ $0x20, R11
+	CMPQ R11, $0x20
 	JA   match_short_loop_56_encodeBlockSIMDPhrasesAsm
 
 match_rest_55_encodeBlockSIMDPhrasesAsm:
-	LEAQ (CX)(R10*4), CX
+	LEAQ (CX)(R11*4), CX
 	JMP  match_tok_19_encodeBlockSIMDPhrasesAsm
 
 exit2_1_26_encodeBlockSIMDPhrasesAsm:
 	MOVQ st+0(FP), AX
-	MOVQ CX, 295032(AX)
-	SUBQ CX, BX
+	MOVQ R8, 295032(AX)
+	SUBQ R8, BX
 	MOVQ BX, 295040(AX)
-	MOVQ R8, 295048(AX)
+	MOVQ R10, 295048(AX)
 	MOVQ $0x00000001, 295024(AX)
 	MOVQ $0x00000002, ret+88(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm
 
 split_28_encodeBlockSIMDPhrasesAsm:
-	MOVQ $0x00008000, R10
-	SUBQ 24(SP), R10
-	CMPQ R8, $0x20
+	MOVQ $0x00008000, CX
+	SUBQ 24(SP), CX
+	CMPQ R10, $0x20
 	JB   split_short_57_encodeBlockSIMDPhrasesAsm
-	LEAQ (R10)(R10*8), R10
+	LEAQ (CX)(CX*8), CX
 
 split_short_57_encodeBlockSIMDPhrasesAsm:
-	SHLQ $0x05, R10
-	CMPQ R9, R10
+	SHLQ $0x05, CX
+	CMPQ R9, CX
 	JA   exit2_1_26_encodeBlockSIMDPhrasesAsm
 	JMP  one_op_27_encodeBlockSIMDPhrasesAsm
 
 match_long_29_encodeBlockSIMDPhrasesAsm:
-	CMPQ R8, $0x20
+	CMPQ R10, $0x20
 	JB   match_short_59_encodeBlockSIMDPhrasesAsm
 	CMPQ R9, $0x00000120
 	JA   match_big_60_encodeBlockSIMDPhrasesAsm
@@ -85468,37 +85444,36 @@ search_encodeBetterBlockSIMDPhrasesAsm:
 	SHRQ    $0x07, CX
 	CMPQ    120(SP), CX
 	JB      probe_closed_2_encodeBetterBlockSIMDPhrasesAsm
-	MOVQ    BX, CX
-	SUBQ    8(SP), CX
+	MOVQ    BX, SI
+	SUBQ    8(SP), SI
 	ADDQ    $0x01, 112(SP)
-	LEAQ    (AX)(BX*1), SI
-	MOVQ    SI, 184(SP)
-	MOVQ    src_len+16(FP), SI
-	SUBQ    BX, SI
-	MOVQ    SI, 168(SP)
-	MOVQ    CX, 176(SP)
+	LEAQ    (AX)(BX*1), CX
+	MOVQ    CX, 184(SP)
+	MOVQ    (CX), DI
+	SHLQ    $0x20, DI
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, DI
+	MOVQ    88(SP), CX
+	SHRQ    CL, DI
+	MOVQ    DI, R11
+	SHRQ    $0x06, R11
+	MOVQ    96(SP), CX
+	MOVQ    (CX)(R11*8), R11
+	MOVQ    DI, CX
+	SHRQ    CL, R11
+	TESTQ   $0x00000001, R11
+	JZ      probe_lose_3_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ    src_len+16(FP), CX
+	SUBQ    BX, CX
+	MOVQ    CX, 168(SP)
+	MOVQ    SI, 176(SP)
 	XORQ    CX, CX
 	MOVQ    CX, 144(SP)
 	MOVQ    CX, 152(SP)
-	MOVQ    184(SP), SI
-	MOVQ    (SI), SI
-	SHLQ    $0x20, SI
-	MOVQ    $0x9e3779b1, CX
-	IMULQ   CX, SI
-	MOVQ    88(SP), CX
-	SHRQ    CL, SI
-	MOVQ    SI, BX
-	SHRQ    $0x06, BX
-	MOVQ    96(SP), CX
-	MOVQ    (CX)(BX*8), BX
-	MOVQ    SI, CX
-	SHRQ    CL, BX
-	TESTQ   $0x00000001, BX
-	JZ      probe_lose_3_encodeBetterBlockSIMDPhrasesAsm
-	SHRQ    $0x04, SI
-	SHLQ    $0x06, SI
+	SHRQ    $0x04, DI
+	SHLQ    $0x06, DI
 	MOVQ    pb_base+56(FP), BX
-	ADDQ    SI, BX
+	ADDQ    DI, BX
 	MOVQ    184(SP), DI
 	MOVQ    (DI), DI
 	XORL    SI, SI
@@ -85690,9 +85665,9 @@ match_back_4_encodeBetterBlockSIMDPhrasesAsm:
 	JMP     match_back_4_encodeBetterBlockSIMDPhrasesAsm
 
 match_back_end_5_encodeBetterBlockSIMDPhrasesAsm:
-	MOVQ BX, R12
 	MOVQ BX, R11
-	SUBQ CX, R11
+	MOVQ BX, R12
+	SUBQ CX, R12
 	ADDQ $0x04, BX
 	ADDQ $0x04, CX
 	JMP  ext_check_7_encodeBetterBlockSIMDPhrasesAsm
@@ -85717,34 +85692,33 @@ ext_end_8_encodeBetterBlockSIMDPhrasesAsm:
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
 	JB    probe_closed_10_encodeBetterBlockSIMDPhrasesAsm
-	MOVQ  R11, 160(SP)
-	MOVQ  R12, CX
-	SUBQ  8(SP), CX
+	MOVQ  R12, 160(SP)
+	MOVQ  R11, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(R12*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  R12, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 144(SP)
-	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), DI
-	MOVQ  (DI), DI
+	LEAQ  (AX)(R11*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), DI
 	SHLQ  $0x20, DI
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, DI
 	MOVQ  88(SP), CX
 	SHRQ  CL, DI
-	MOVQ  DI, SI
-	SHRQ  $0x06, SI
+	MOVQ  DI, R12
+	SHRQ  $0x06, R12
 	MOVQ  96(SP), CX
-	MOVQ  (CX)(SI*8), SI
+	MOVQ  (CX)(R12*8), R12
 	MOVQ  DI, CX
-	SHRQ  CL, SI
-	TESTQ $0x00000001, SI
+	SHRQ  CL, R12
+	TESTQ $0x00000001, R12
 	JZ    probe_lose_11_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ  src_len+16(FP), CX
+	SUBQ  R11, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 144(SP)
+	MOVQ  CX, 152(SP)
 	SHRQ  $0x04, DI
 	SHLQ  $0x06, DI
 	MOVQ  pb_base+56(FP), SI
@@ -85918,26 +85892,26 @@ entry_short_12_encodeBetterBlockSIMDPhrasesAsm:
 	JMP  entry_encodeBetterBlockSIMDPhrasesAsm
 
 probe_lose_11_encodeBetterBlockSIMDPhrasesAsm:
-	MOVQ 184(SP), R12
-	SUBQ AX, R12
+	MOVQ 184(SP), R11
+	SUBQ AX, R11
 	MOVQ tab+32(FP), SI
 	LEAQ 524288(SI), DI
-	MOVQ 160(SP), R11
+	MOVQ 160(SP), R12
 
 probe_closed_10_encodeBetterBlockSIMDPhrasesAsm:
-	LEAQ 5(R12), CX
+	LEAQ 5(R11), CX
 	CMPQ BX, CX
 	JBE  short_13_encodeBetterBlockSIMDPhrasesAsm
 
 near_14_encodeBetterBlockSIMDPhrasesAsm:
-	LEAQ 33(R12), CX
+	LEAQ 33(R11), CX
 	CMPQ BX, CX
 	JEQ  cut_15_encodeBetterBlockSIMDPhrasesAsm
 
 cut_back_16_encodeBetterBlockSIMDPhrasesAsm:
 	CMPQ  BX, DX
 	JGE   indexed_17_encodeBetterBlockSIMDPhrasesAsm
-	LEAQ  1(R12), CX
+	LEAQ  1(R11), CX
 	LEAQ  -2(BX), R10
 	MOVQ  (AX)(CX*1), R13
 	SHLQ  $0x08, R13
@@ -85984,7 +85958,7 @@ index_loop_18_encodeBetterBlockSIMDPhrasesAsm:
 	JMP   index_loop_18_encodeBetterBlockSIMDPhrasesAsm
 
 indexed_17_encodeBetterBlockSIMDPhrasesAsm:
-	MOVQ R12, SI
+	MOVQ R11, SI
 	SUBQ 8(SP), SI
 	CMPQ SI, $0x00000120
 	JA   exit2_0_19_encodeBetterBlockSIMDPhrasesAsm
@@ -85992,39 +85966,39 @@ indexed_17_encodeBetterBlockSIMDPhrasesAsm:
 	CMPQ CX, (SP)
 	JG   exit2_0_19_encodeBetterBlockSIMDPhrasesAsm
 	MOVQ BX, DI
-	SUBQ R12, DI
+	SUBQ R11, DI
 	CMPQ DI, $0x20
 	JBE  one_op_20_encodeBetterBlockSIMDPhrasesAsm
 	CMPQ DI, $0x00000120
 	JA   split_21_encodeBetterBlockSIMDPhrasesAsm
-	CMPQ R11, $0x20
+	CMPQ R12, $0x20
 	JB   split_21_encodeBetterBlockSIMDPhrasesAsm
 
 one_op_20_encodeBetterBlockSIMDPhrasesAsm:
-	MOVQ    R11, CX
+	MOVQ    R12, CX
 	SHRQ    $0x03, CX
 	ORQ     $0x01, CX
 	BSRQ    CX, CX
-	MOVQ    R11, R10
+	MOVQ    R12, R10
 	SHRQ    CL, R10
-	LEAQ    (R10)(CX*8), R12
+	LEAQ    (R10)(CX*8), R11
 	MOVQ    40(SP), R13
-	MOVB    R12, (R13)
+	MOVB    R11, (R13)
 	INCQ    40(SP)
 	SHLQ    CL, R10
-	MOVQ    R11, R12
-	SUBQ    R10, R12
+	MOVQ    R12, R11
+	SUBQ    R10, R11
 	MOVQ    64(SP), R10
 	ADDQ    CX, R10
 	MOVQ    64(SP), CX
-	SHLQ    CL, R12
-	ORQ     80(SP), R12
+	SHLQ    CL, R11
+	ORQ     80(SP), R11
 	MOVQ    48(SP), CX
-	MOVL    R12, (CX)
+	MOVL    R11, (CX)
 	MOVQ    R10, CX
 	ANDQ    $0x20, CX
-	SHRQ    CL, R12
-	MOVQ    R12, 80(SP)
+	SHRQ    CL, R11
+	MOVQ    R11, 80(SP)
 	SHRQ    $0x03, CX
 	ADDQ    CX, 48(SP)
 	ANDQ    $0x1f, R10
@@ -86040,11 +86014,11 @@ one_op_20_encodeBetterBlockSIMDPhrasesAsm:
 	ADDQ    CX, 32(SP)
 	MOVQ    8(SP), R10
 	ADDQ    AX, R10
-	MOVQ    56(SP), R12
+	MOVQ    56(SP), R11
 	MOVOU   (R10), X0
 	MOVOU   16(R10), X1
-	MOVOU   X0, (R12)
-	MOVOU   X1, 16(R12)
+	MOVOU   X0, (R11)
+	MOVOU   X1, 16(R11)
 	CMPQ    SI, $0x20
 	JA      lits_long_22_encodeBetterBlockSIMDPhrasesAsm
 
@@ -86052,13 +86026,13 @@ lits_done_23_encodeBetterBlockSIMDPhrasesAsm:
 	ADDQ  SI, 56(SP)
 	ADDQ  CX, CX
 	LEAQ  1(AX), SI
-	SUBQ  R11, SI
+	SUBQ  R12, SI
 	MOVQ  SI, 16(SP)
 	CMPQ  DI, $0x20
 	JA    match_long_25_encodeBetterBlockSIMDPhrasesAsm
 	LEAQ  (CX)(DI*4), CX
 	XORL  SI, SI
-	CMPQ  R11, DI
+	CMPQ  R12, DI
 	SETCS SI
 	ORQ   SI, 72(SP)
 
@@ -86125,33 +86099,32 @@ ext_end_31_encodeBetterBlockSIMDPhrasesAsm:
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
 	JB    probe_closed_33_encodeBetterBlockSIMDPhrasesAsm
-	MOVQ  R10, CX
-	SUBQ  8(SP), CX
+	MOVQ  R10, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(R10*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  R10, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 144(SP)
-	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), DI
-	MOVQ  (DI), DI
+	LEAQ  (AX)(R10*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), DI
 	SHLQ  $0x20, DI
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, DI
 	MOVQ  88(SP), CX
 	SHRQ  CL, DI
-	MOVQ  DI, SI
-	SHRQ  $0x06, SI
+	MOVQ  DI, R12
+	SHRQ  $0x06, R12
 	MOVQ  96(SP), CX
-	MOVQ  (CX)(SI*8), SI
+	MOVQ  (CX)(R12*8), R12
 	MOVQ  DI, CX
-	SHRQ  CL, SI
-	TESTQ $0x00000001, SI
+	SHRQ  CL, R12
+	TESTQ $0x00000001, R12
 	JZ    probe_lose_34_encodeBetterBlockSIMDPhrasesAsm
+	MOVQ  src_len+16(FP), CX
+	SUBQ  R10, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 144(SP)
+	MOVQ  CX, 152(SP)
 	SHRQ  $0x04, DI
 	SHLQ  $0x06, DI
 	MOVQ  pb_base+56(FP), SI
@@ -86578,11 +86551,11 @@ short_13_encodeBetterBlockSIMDPhrasesAsm:
 	MOVQ maxOff4+40(FP), R13
 
 five_53_encodeBetterBlockSIMDPhrasesAsm:
-	CMPQ R11, R13
+	CMPQ R12, R13
 	JBE  near_14_encodeBetterBlockSIMDPhrasesAsm
 	LEAQ 1(AX), CX
 	SUBQ 16(SP), CX
-	CMPQ CX, R11
+	CMPQ CX, R12
 	JEQ  near_14_encodeBetterBlockSIMDPhrasesAsm
 	LEAQ 1(R10), BX
 	CMPQ BX, DX
@@ -86598,10 +86571,10 @@ cut_15_encodeBetterBlockSIMDPhrasesAsm:
 
 exit2_0_19_encodeBetterBlockSIMDPhrasesAsm:
 	MOVQ st+0(FP), AX
-	MOVQ R12, 295032(AX)
-	SUBQ R12, BX
+	MOVQ R11, 295032(AX)
+	SUBQ R11, BX
 	MOVQ BX, 295040(AX)
-	MOVQ R11, 295048(AX)
+	MOVQ R12, 295048(AX)
 	MOVQ $0x00000000, 295024(AX)
 	MOVQ $0x00000002, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDPhrasesAsm
@@ -86609,7 +86582,7 @@ exit2_0_19_encodeBetterBlockSIMDPhrasesAsm:
 split_21_encodeBetterBlockSIMDPhrasesAsm:
 	MOVQ $0x00008000, CX
 	SUBQ 24(SP), CX
-	CMPQ R11, $0x20
+	CMPQ R12, $0x20
 	JB   split_short_54_encodeBetterBlockSIMDPhrasesAsm
 	LEAQ (CX)(CX*8), CX
 
@@ -86630,23 +86603,23 @@ lits_long_22_encodeBetterBlockSIMDPhrasesAsm:
 
 lits_loop_55_encodeBetterBlockSIMDPhrasesAsm:
 	ADDQ  $0x20, R10
-	ADDQ  $0x20, R12
+	ADDQ  $0x20, R11
 	CMPQ  R13, $0x20
 	JBE   lits_last_56_encodeBetterBlockSIMDPhrasesAsm
 	MOVOU (R10), X0
 	MOVOU 16(R10), X1
-	MOVOU X0, (R12)
-	MOVOU X1, 16(R12)
+	MOVOU X0, (R11)
+	MOVOU X1, 16(R11)
 	SUBQ  $0x20, R13
 	JMP   lits_loop_55_encodeBetterBlockSIMDPhrasesAsm
 
 lits_last_56_encodeBetterBlockSIMDPhrasesAsm:
 	LEAQ  -32(R10)(R13*1), R10
-	LEAQ  -32(R12)(R13*1), R12
+	LEAQ  -32(R11)(R13*1), R11
 	MOVOU (R10), X0
 	MOVOU 16(R10), X1
-	MOVOU X0, (R12)
-	MOVOU X1, 16(R12)
+	MOVOU X0, (R11)
+	MOVOU X1, 16(R11)
 	JMP   lits_done_23_encodeBetterBlockSIMDPhrasesAsm
 
 exit1_0_24_encodeBetterBlockSIMDPhrasesAsm:
@@ -86656,7 +86629,7 @@ exit1_0_24_encodeBetterBlockSIMDPhrasesAsm:
 	JMP  return_encodeBetterBlockSIMDPhrasesAsm
 
 match_long_25_encodeBetterBlockSIMDPhrasesAsm:
-	CMPQ R11, $0x20
+	CMPQ R12, $0x20
 	JB   match_short_58_encodeBetterBlockSIMDPhrasesAsm
 	CMPQ DI, $0x00000120
 	JA   match_big_59_encodeBetterBlockSIMDPhrasesAsm
@@ -87055,37 +87028,36 @@ search_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	SHRQ    $0x07, CX
 	CMPQ    120(SP), CX
 	JB      probe_closed_2_encodeBetterBlockSIMDDictBPhrasesAsm64K
-	MOVQ    BX, CX
-	SUBQ    8(SP), CX
+	MOVQ    BX, SI
+	SUBQ    8(SP), SI
 	ADDQ    $0x01, 112(SP)
-	LEAQ    (AX)(BX*1), SI
-	MOVQ    SI, 184(SP)
-	MOVQ    src_len+16(FP), SI
-	SUBQ    BX, SI
-	MOVQ    SI, 168(SP)
-	MOVQ    CX, 176(SP)
+	LEAQ    (AX)(BX*1), CX
+	MOVQ    CX, 184(SP)
+	MOVQ    (CX), DI
+	SHLQ    $0x20, DI
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, DI
+	MOVQ    88(SP), CX
+	SHRQ    CL, DI
+	MOVQ    DI, R10
+	SHRQ    $0x06, R10
+	MOVQ    96(SP), CX
+	MOVQ    (CX)(R10*8), R10
+	MOVQ    DI, CX
+	SHRQ    CL, R10
+	TESTQ   $0x00000001, R10
+	JZ      probe_lose_3_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ    src_len+16(FP), CX
+	SUBQ    BX, CX
+	MOVQ    CX, 168(SP)
+	MOVQ    SI, 176(SP)
 	XORQ    CX, CX
 	MOVQ    CX, 144(SP)
 	MOVQ    CX, 152(SP)
-	MOVQ    184(SP), SI
-	MOVQ    (SI), SI
-	SHLQ    $0x20, SI
-	MOVQ    $0x9e3779b1, CX
-	IMULQ   CX, SI
-	MOVQ    88(SP), CX
-	SHRQ    CL, SI
-	MOVQ    SI, BX
-	SHRQ    $0x06, BX
-	MOVQ    96(SP), CX
-	MOVQ    (CX)(BX*8), BX
-	MOVQ    SI, CX
-	SHRQ    CL, BX
-	TESTQ   $0x00000001, BX
-	JZ      probe_lose_3_encodeBetterBlockSIMDDictBPhrasesAsm64K
-	SHRQ    $0x04, SI
-	SHLQ    $0x06, SI
+	SHRQ    $0x04, DI
+	SHLQ    $0x06, DI
 	MOVQ    pb_base+104(FP), BX
-	ADDQ    SI, BX
+	ADDQ    DI, BX
 	MOVQ    184(SP), DI
 	MOVQ    (DI), DI
 	XORL    SI, SI
@@ -87305,33 +87277,32 @@ ext_end_8_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	CMPQ  120(SP), CX
 	JB    probe_closed_10_encodeBetterBlockSIMDDictBPhrasesAsm64K
 	MOVQ  R12, 160(SP)
-	MOVQ  R10, CX
-	SUBQ  8(SP), CX
+	MOVQ  R10, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(R10*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  R10, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 144(SP)
-	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), DI
-	MOVQ  (DI), DI
+	LEAQ  (AX)(R10*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), DI
 	SHLQ  $0x20, DI
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, DI
 	MOVQ  88(SP), CX
 	SHRQ  CL, DI
-	MOVQ  DI, SI
-	SHRQ  $0x06, SI
+	MOVQ  DI, R12
+	SHRQ  $0x06, R12
 	MOVQ  96(SP), CX
-	MOVQ  (CX)(SI*8), SI
+	MOVQ  (CX)(R12*8), R12
 	MOVQ  DI, CX
-	SHRQ  CL, SI
-	TESTQ $0x00000001, SI
+	SHRQ  CL, R12
+	TESTQ $0x00000001, R12
 	JZ    probe_lose_11_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ  src_len+16(FP), CX
+	SUBQ  R10, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 144(SP)
+	MOVQ  CX, 152(SP)
 	SHRQ  $0x04, DI
 	SHLQ  $0x06, DI
 	MOVQ  pb_base+104(FP), SI
@@ -87712,33 +87683,32 @@ ext_end_31_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
 	JB    probe_closed_33_encodeBetterBlockSIMDDictBPhrasesAsm64K
-	MOVQ  R10, CX
-	SUBQ  8(SP), CX
+	MOVQ  R10, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(R10*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  R10, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 144(SP)
-	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), DI
-	MOVQ  (DI), DI
+	LEAQ  (AX)(R10*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), DI
 	SHLQ  $0x20, DI
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, DI
 	MOVQ  88(SP), CX
 	SHRQ  CL, DI
-	MOVQ  DI, SI
-	SHRQ  $0x06, SI
+	MOVQ  DI, R12
+	SHRQ  $0x06, R12
 	MOVQ  96(SP), CX
-	MOVQ  (CX)(SI*8), SI
+	MOVQ  (CX)(R12*8), R12
 	MOVQ  DI, CX
-	SHRQ  CL, SI
-	TESTQ $0x00000001, SI
+	SHRQ  CL, R12
+	TESTQ $0x00000001, R12
 	JZ    probe_lose_34_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	MOVQ  src_len+16(FP), CX
+	SUBQ  R10, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 144(SP)
+	MOVQ  CX, 152(SP)
 	SHRQ  $0x04, DI
 	SHLQ  $0x06, DI
 	MOVQ  pb_base+104(FP), SI
@@ -88642,37 +88612,36 @@ search_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	SHRQ    $0x07, CX
 	CMPQ    120(SP), CX
 	JB      probe_closed_2_encodeBetterBlockSIMDDictBPhrasesAsm16K
-	MOVQ    BX, CX
-	SUBQ    8(SP), CX
+	MOVQ    BX, SI
+	SUBQ    8(SP), SI
 	ADDQ    $0x01, 112(SP)
-	LEAQ    (AX)(BX*1), SI
-	MOVQ    SI, 184(SP)
-	MOVQ    src_len+16(FP), SI
-	SUBQ    BX, SI
-	MOVQ    SI, 168(SP)
-	MOVQ    CX, 176(SP)
+	LEAQ    (AX)(BX*1), CX
+	MOVQ    CX, 184(SP)
+	MOVQ    (CX), DI
+	SHLQ    $0x20, DI
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, DI
+	MOVQ    88(SP), CX
+	SHRQ    CL, DI
+	MOVQ    DI, R10
+	SHRQ    $0x06, R10
+	MOVQ    96(SP), CX
+	MOVQ    (CX)(R10*8), R10
+	MOVQ    DI, CX
+	SHRQ    CL, R10
+	TESTQ   $0x00000001, R10
+	JZ      probe_lose_3_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ    src_len+16(FP), CX
+	SUBQ    BX, CX
+	MOVQ    CX, 168(SP)
+	MOVQ    SI, 176(SP)
 	XORQ    CX, CX
 	MOVQ    CX, 144(SP)
 	MOVQ    CX, 152(SP)
-	MOVQ    184(SP), SI
-	MOVQ    (SI), SI
-	SHLQ    $0x20, SI
-	MOVQ    $0x9e3779b1, CX
-	IMULQ   CX, SI
-	MOVQ    88(SP), CX
-	SHRQ    CL, SI
-	MOVQ    SI, BX
-	SHRQ    $0x06, BX
-	MOVQ    96(SP), CX
-	MOVQ    (CX)(BX*8), BX
-	MOVQ    SI, CX
-	SHRQ    CL, BX
-	TESTQ   $0x00000001, BX
-	JZ      probe_lose_3_encodeBetterBlockSIMDDictBPhrasesAsm16K
-	SHRQ    $0x04, SI
-	SHLQ    $0x06, SI
+	SHRQ    $0x04, DI
+	SHLQ    $0x06, DI
 	MOVQ    pb_base+104(FP), BX
-	ADDQ    SI, BX
+	ADDQ    DI, BX
 	MOVQ    184(SP), DI
 	MOVQ    (DI), DI
 	XORL    SI, SI
@@ -88892,33 +88861,32 @@ ext_end_8_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	CMPQ  120(SP), CX
 	JB    probe_closed_10_encodeBetterBlockSIMDDictBPhrasesAsm16K
 	MOVQ  R12, 160(SP)
-	MOVQ  R10, CX
-	SUBQ  8(SP), CX
+	MOVQ  R10, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(R10*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  R10, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 144(SP)
-	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), DI
-	MOVQ  (DI), DI
+	LEAQ  (AX)(R10*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), DI
 	SHLQ  $0x20, DI
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, DI
 	MOVQ  88(SP), CX
 	SHRQ  CL, DI
-	MOVQ  DI, SI
-	SHRQ  $0x06, SI
+	MOVQ  DI, R12
+	SHRQ  $0x06, R12
 	MOVQ  96(SP), CX
-	MOVQ  (CX)(SI*8), SI
+	MOVQ  (CX)(R12*8), R12
 	MOVQ  DI, CX
-	SHRQ  CL, SI
-	TESTQ $0x00000001, SI
+	SHRQ  CL, R12
+	TESTQ $0x00000001, R12
 	JZ    probe_lose_11_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ  src_len+16(FP), CX
+	SUBQ  R10, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 144(SP)
+	MOVQ  CX, 152(SP)
 	SHRQ  $0x04, DI
 	SHLQ  $0x06, DI
 	MOVQ  pb_base+104(FP), SI
@@ -89299,33 +89267,32 @@ ext_end_31_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
 	JB    probe_closed_33_encodeBetterBlockSIMDDictBPhrasesAsm16K
-	MOVQ  R10, CX
-	SUBQ  8(SP), CX
+	MOVQ  R10, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(R10*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  R10, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 144(SP)
-	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), DI
-	MOVQ  (DI), DI
+	LEAQ  (AX)(R10*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), DI
 	SHLQ  $0x20, DI
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, DI
 	MOVQ  88(SP), CX
 	SHRQ  CL, DI
-	MOVQ  DI, SI
-	SHRQ  $0x06, SI
+	MOVQ  DI, R12
+	SHRQ  $0x06, R12
 	MOVQ  96(SP), CX
-	MOVQ  (CX)(SI*8), SI
+	MOVQ  (CX)(R12*8), R12
 	MOVQ  DI, CX
-	SHRQ  CL, SI
-	TESTQ $0x00000001, SI
+	SHRQ  CL, R12
+	TESTQ $0x00000001, R12
 	JZ    probe_lose_34_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	MOVQ  src_len+16(FP), CX
+	SUBQ  R10, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 144(SP)
+	MOVQ  CX, 152(SP)
 	SHRQ  $0x04, DI
 	SHLQ  $0x06, DI
 	MOVQ  pb_base+104(FP), SI
@@ -90229,37 +90196,36 @@ search_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	SHRQ    $0x07, CX
 	CMPQ    120(SP), CX
 	JB      probe_closed_2_encodeBetterBlockSIMDDictBPhrasesAsm4K
-	MOVQ    BX, CX
-	SUBQ    8(SP), CX
+	MOVQ    BX, SI
+	SUBQ    8(SP), SI
 	ADDQ    $0x01, 112(SP)
-	LEAQ    (AX)(BX*1), SI
-	MOVQ    SI, 184(SP)
-	MOVQ    src_len+16(FP), SI
-	SUBQ    BX, SI
-	MOVQ    SI, 168(SP)
-	MOVQ    CX, 176(SP)
+	LEAQ    (AX)(BX*1), CX
+	MOVQ    CX, 184(SP)
+	MOVQ    (CX), DI
+	SHLQ    $0x20, DI
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, DI
+	MOVQ    88(SP), CX
+	SHRQ    CL, DI
+	MOVQ    DI, R10
+	SHRQ    $0x06, R10
+	MOVQ    96(SP), CX
+	MOVQ    (CX)(R10*8), R10
+	MOVQ    DI, CX
+	SHRQ    CL, R10
+	TESTQ   $0x00000001, R10
+	JZ      probe_lose_3_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ    src_len+16(FP), CX
+	SUBQ    BX, CX
+	MOVQ    CX, 168(SP)
+	MOVQ    SI, 176(SP)
 	XORQ    CX, CX
 	MOVQ    CX, 144(SP)
 	MOVQ    CX, 152(SP)
-	MOVQ    184(SP), SI
-	MOVQ    (SI), SI
-	SHLQ    $0x20, SI
-	MOVQ    $0x9e3779b1, CX
-	IMULQ   CX, SI
-	MOVQ    88(SP), CX
-	SHRQ    CL, SI
-	MOVQ    SI, BX
-	SHRQ    $0x06, BX
-	MOVQ    96(SP), CX
-	MOVQ    (CX)(BX*8), BX
-	MOVQ    SI, CX
-	SHRQ    CL, BX
-	TESTQ   $0x00000001, BX
-	JZ      probe_lose_3_encodeBetterBlockSIMDDictBPhrasesAsm4K
-	SHRQ    $0x04, SI
-	SHLQ    $0x06, SI
+	SHRQ    $0x04, DI
+	SHLQ    $0x06, DI
 	MOVQ    pb_base+104(FP), BX
-	ADDQ    SI, BX
+	ADDQ    DI, BX
 	MOVQ    184(SP), DI
 	MOVQ    (DI), DI
 	XORL    SI, SI
@@ -90479,33 +90445,32 @@ ext_end_8_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	CMPQ  120(SP), CX
 	JB    probe_closed_10_encodeBetterBlockSIMDDictBPhrasesAsm4K
 	MOVQ  R12, 160(SP)
-	MOVQ  R10, CX
-	SUBQ  8(SP), CX
+	MOVQ  R10, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(R10*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  R10, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 144(SP)
-	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), DI
-	MOVQ  (DI), DI
+	LEAQ  (AX)(R10*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), DI
 	SHLQ  $0x20, DI
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, DI
 	MOVQ  88(SP), CX
 	SHRQ  CL, DI
-	MOVQ  DI, SI
-	SHRQ  $0x06, SI
+	MOVQ  DI, R12
+	SHRQ  $0x06, R12
 	MOVQ  96(SP), CX
-	MOVQ  (CX)(SI*8), SI
+	MOVQ  (CX)(R12*8), R12
 	MOVQ  DI, CX
-	SHRQ  CL, SI
-	TESTQ $0x00000001, SI
+	SHRQ  CL, R12
+	TESTQ $0x00000001, R12
 	JZ    probe_lose_11_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ  src_len+16(FP), CX
+	SUBQ  R10, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 144(SP)
+	MOVQ  CX, 152(SP)
 	SHRQ  $0x04, DI
 	SHLQ  $0x06, DI
 	MOVQ  pb_base+104(FP), SI
@@ -90886,33 +90851,32 @@ ext_end_31_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
 	JB    probe_closed_33_encodeBetterBlockSIMDDictBPhrasesAsm4K
-	MOVQ  R10, CX
-	SUBQ  8(SP), CX
+	MOVQ  R10, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(R10*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  R10, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 144(SP)
-	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), DI
-	MOVQ  (DI), DI
+	LEAQ  (AX)(R10*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), DI
 	SHLQ  $0x20, DI
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, DI
 	MOVQ  88(SP), CX
 	SHRQ  CL, DI
-	MOVQ  DI, SI
-	SHRQ  $0x06, SI
+	MOVQ  DI, R12
+	SHRQ  $0x06, R12
 	MOVQ  96(SP), CX
-	MOVQ  (CX)(SI*8), SI
+	MOVQ  (CX)(R12*8), R12
 	MOVQ  DI, CX
-	SHRQ  CL, SI
-	TESTQ $0x00000001, SI
+	SHRQ  CL, R12
+	TESTQ $0x00000001, R12
 	JZ    probe_lose_34_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	MOVQ  src_len+16(FP), CX
+	SUBQ  R10, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 144(SP)
+	MOVQ  CX, 152(SP)
 	SHRQ  $0x04, DI
 	SHLQ  $0x06, DI
 	MOVQ  pb_base+104(FP), SI
@@ -91816,37 +91780,36 @@ search_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	SHRQ    $0x07, CX
 	CMPQ    120(SP), CX
 	JB      probe_closed_2_encodeBetterBlockSIMDDictBPhrasesAsm1K
-	MOVQ    BX, CX
-	SUBQ    8(SP), CX
+	MOVQ    BX, SI
+	SUBQ    8(SP), SI
 	ADDQ    $0x01, 112(SP)
-	LEAQ    (AX)(BX*1), SI
-	MOVQ    SI, 184(SP)
-	MOVQ    src_len+16(FP), SI
-	SUBQ    BX, SI
-	MOVQ    SI, 168(SP)
-	MOVQ    CX, 176(SP)
+	LEAQ    (AX)(BX*1), CX
+	MOVQ    CX, 184(SP)
+	MOVQ    (CX), DI
+	SHLQ    $0x20, DI
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, DI
+	MOVQ    88(SP), CX
+	SHRQ    CL, DI
+	MOVQ    DI, R10
+	SHRQ    $0x06, R10
+	MOVQ    96(SP), CX
+	MOVQ    (CX)(R10*8), R10
+	MOVQ    DI, CX
+	SHRQ    CL, R10
+	TESTQ   $0x00000001, R10
+	JZ      probe_lose_3_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ    src_len+16(FP), CX
+	SUBQ    BX, CX
+	MOVQ    CX, 168(SP)
+	MOVQ    SI, 176(SP)
 	XORQ    CX, CX
 	MOVQ    CX, 144(SP)
 	MOVQ    CX, 152(SP)
-	MOVQ    184(SP), SI
-	MOVQ    (SI), SI
-	SHLQ    $0x20, SI
-	MOVQ    $0x9e3779b1, CX
-	IMULQ   CX, SI
-	MOVQ    88(SP), CX
-	SHRQ    CL, SI
-	MOVQ    SI, BX
-	SHRQ    $0x06, BX
-	MOVQ    96(SP), CX
-	MOVQ    (CX)(BX*8), BX
-	MOVQ    SI, CX
-	SHRQ    CL, BX
-	TESTQ   $0x00000001, BX
-	JZ      probe_lose_3_encodeBetterBlockSIMDDictBPhrasesAsm1K
-	SHRQ    $0x04, SI
-	SHLQ    $0x06, SI
+	SHRQ    $0x04, DI
+	SHLQ    $0x06, DI
 	MOVQ    pb_base+104(FP), BX
-	ADDQ    SI, BX
+	ADDQ    DI, BX
 	MOVQ    184(SP), DI
 	MOVQ    (DI), DI
 	XORL    SI, SI
@@ -92066,33 +92029,32 @@ ext_end_8_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	CMPQ  120(SP), CX
 	JB    probe_closed_10_encodeBetterBlockSIMDDictBPhrasesAsm1K
 	MOVQ  R12, 160(SP)
-	MOVQ  R10, CX
-	SUBQ  8(SP), CX
+	MOVQ  R10, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(R10*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  R10, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 144(SP)
-	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), DI
-	MOVQ  (DI), DI
+	LEAQ  (AX)(R10*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), DI
 	SHLQ  $0x20, DI
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, DI
 	MOVQ  88(SP), CX
 	SHRQ  CL, DI
-	MOVQ  DI, SI
-	SHRQ  $0x06, SI
+	MOVQ  DI, R12
+	SHRQ  $0x06, R12
 	MOVQ  96(SP), CX
-	MOVQ  (CX)(SI*8), SI
+	MOVQ  (CX)(R12*8), R12
 	MOVQ  DI, CX
-	SHRQ  CL, SI
-	TESTQ $0x00000001, SI
+	SHRQ  CL, R12
+	TESTQ $0x00000001, R12
 	JZ    probe_lose_11_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ  src_len+16(FP), CX
+	SUBQ  R10, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 144(SP)
+	MOVQ  CX, 152(SP)
 	SHRQ  $0x04, DI
 	SHLQ  $0x06, DI
 	MOVQ  pb_base+104(FP), SI
@@ -92473,33 +92435,32 @@ ext_end_31_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
 	JB    probe_closed_33_encodeBetterBlockSIMDDictBPhrasesAsm1K
-	MOVQ  R10, CX
-	SUBQ  8(SP), CX
+	MOVQ  R10, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(R10*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  R10, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 144(SP)
-	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), DI
-	MOVQ  (DI), DI
+	LEAQ  (AX)(R10*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), DI
 	SHLQ  $0x20, DI
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, DI
 	MOVQ  88(SP), CX
 	SHRQ  CL, DI
-	MOVQ  DI, SI
-	SHRQ  $0x06, SI
+	MOVQ  DI, R12
+	SHRQ  $0x06, R12
 	MOVQ  96(SP), CX
-	MOVQ  (CX)(SI*8), SI
+	MOVQ  (CX)(R12*8), R12
 	MOVQ  DI, CX
-	SHRQ  CL, SI
-	TESTQ $0x00000001, SI
+	SHRQ  CL, R12
+	TESTQ $0x00000001, R12
 	JZ    probe_lose_34_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	MOVQ  src_len+16(FP), CX
+	SUBQ  R10, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 144(SP)
+	MOVQ  CX, 152(SP)
 	SHRQ  $0x04, DI
 	SHLQ  $0x06, DI
 	MOVQ  pb_base+104(FP), SI
@@ -96718,37 +96679,36 @@ search_encodeBlockSIMDDictBPhrasesAsm64K:
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
 	JB    probe_closed_2_encodeBlockSIMDDictBPhrasesAsm64K
-	MOVQ  BX, CX
-	SUBQ  8(SP), CX
+	MOVQ  BX, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(BX*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  BX, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
+	LEAQ  (AX)(BX*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), R8
+	SHLQ  $0x20, R8
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, R8
+	MOVQ  88(SP), CX
+	SHRQ  CL, R8
+	MOVQ  R8, R10
+	SHRQ  $0x06, R10
+	MOVQ  96(SP), CX
+	MOVQ  (CX)(R10*8), R10
+	MOVQ  R8, CX
+	SHRQ  CL, R10
+	TESTQ $0x00000001, R10
+	JZ    probe_lose_3_encodeBlockSIMDDictBPhrasesAsm64K
+	MOVQ  src_len+16(FP), CX
+	SUBQ  BX, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
 	XORQ  CX, CX
 	MOVQ  CX, 144(SP)
 	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), SI
-	MOVQ  (SI), SI
-	SHLQ  $0x20, SI
-	MOVQ  $0x9e3779b1, CX
-	IMULQ CX, SI
-	MOVQ  88(SP), CX
-	SHRQ  CL, SI
-	MOVQ  SI, BX
-	SHRQ  $0x06, BX
-	MOVQ  96(SP), CX
-	MOVQ  (CX)(BX*8), BX
-	MOVQ  SI, CX
-	SHRQ  CL, BX
-	TESTQ $0x00000001, BX
-	JZ    probe_lose_3_encodeBlockSIMDDictBPhrasesAsm64K
-	SHRQ  $0x04, SI
-	SHLQ  $0x06, SI
+	SHRQ  $0x04, R8
+	SHLQ  $0x06, R8
 	MOVQ  pb_base+64(FP), BX
-	ADDQ  SI, BX
+	ADDQ  R8, BX
 	MOVQ  184(SP), R8
 	MOVQ  (R8), R8
 	XORL  SI, SI
@@ -96965,37 +96925,36 @@ ext_end_8_encodeBlockSIMDDictBPhrasesAsm64K:
 	CMPQ  120(SP), CX
 	JB    probe_closed_9_encodeBlockSIMDDictBPhrasesAsm64K
 	MOVQ  R9, 160(SP)
-	MOVQ  R8, CX
-	SUBQ  8(SP), CX
+	MOVQ  R8, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(R8*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  R8, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
+	LEAQ  (AX)(R8*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), R9
+	SHLQ  $0x20, R9
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, R9
+	MOVQ  88(SP), CX
+	SHRQ  CL, R9
+	MOVQ  R9, R10
+	SHRQ  $0x06, R10
+	MOVQ  96(SP), CX
+	MOVQ  (CX)(R10*8), R10
+	MOVQ  R9, CX
+	SHRQ  CL, R10
+	TESTQ $0x00000001, R10
+	JZ    probe_lose_10_encodeBlockSIMDDictBPhrasesAsm64K
+	MOVQ  src_len+16(FP), CX
+	SUBQ  R8, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
 	XORQ  CX, CX
 	MOVQ  CX, 144(SP)
 	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), R8
-	MOVQ  (R8), R8
-	SHLQ  $0x20, R8
-	MOVQ  $0x9e3779b1, CX
-	IMULQ CX, R8
-	MOVQ  88(SP), CX
-	SHRQ  CL, R8
-	MOVQ  R8, SI
-	SHRQ  $0x06, SI
-	MOVQ  96(SP), CX
-	MOVQ  (CX)(SI*8), SI
-	MOVQ  R8, CX
-	SHRQ  CL, SI
-	TESTQ $0x00000001, SI
-	JZ    probe_lose_10_encodeBlockSIMDDictBPhrasesAsm64K
-	SHRQ  $0x04, R8
-	SHLQ  $0x06, R8
+	SHRQ  $0x04, R9
+	SHLQ  $0x06, R9
 	MOVQ  pb_base+64(FP), SI
-	ADDQ  R8, SI
+	ADDQ  R9, SI
 	MOVQ  184(SP), R9
 	MOVQ  (R9), R9
 	XORL  R8, R8
@@ -97316,37 +97275,36 @@ ext_end_23_encodeBlockSIMDDictBPhrasesAsm64K:
 	CMPQ  120(SP), CX
 	JB    probe_closed_24_encodeBlockSIMDDictBPhrasesAsm64K
 	MOVQ  R9, 160(SP)
-	MOVQ  R8, CX
-	SUBQ  8(SP), CX
+	MOVQ  R8, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(R8*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  R8, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
+	LEAQ  (AX)(R8*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), R9
+	SHLQ  $0x20, R9
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, R9
+	MOVQ  88(SP), CX
+	SHRQ  CL, R9
+	MOVQ  R9, R10
+	SHRQ  $0x06, R10
+	MOVQ  96(SP), CX
+	MOVQ  (CX)(R10*8), R10
+	MOVQ  R9, CX
+	SHRQ  CL, R10
+	TESTQ $0x00000001, R10
+	JZ    probe_lose_25_encodeBlockSIMDDictBPhrasesAsm64K
+	MOVQ  src_len+16(FP), CX
+	SUBQ  R8, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
 	XORQ  CX, CX
 	MOVQ  CX, 144(SP)
 	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), R8
-	MOVQ  (R8), R8
-	SHLQ  $0x20, R8
-	MOVQ  $0x9e3779b1, CX
-	IMULQ CX, R8
-	MOVQ  88(SP), CX
-	SHRQ  CL, R8
-	MOVQ  R8, SI
-	SHRQ  $0x06, SI
-	MOVQ  96(SP), CX
-	MOVQ  (CX)(SI*8), SI
-	MOVQ  R8, CX
-	SHRQ  CL, SI
-	TESTQ $0x00000001, SI
-	JZ    probe_lose_25_encodeBlockSIMDDictBPhrasesAsm64K
-	SHRQ  $0x04, R8
-	SHLQ  $0x06, R8
+	SHRQ  $0x04, R9
+	SHLQ  $0x06, R9
 	MOVQ  pb_base+64(FP), SI
-	ADDQ  R8, SI
+	ADDQ  R9, SI
 	MOVQ  184(SP), R9
 	MOVQ  (R9), R9
 	XORL  R8, R8
@@ -97588,37 +97546,36 @@ post_none_encodeBlockSIMDDictBPhrasesAsm64K:
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
 	JB    probe_closed_32_encodeBlockSIMDDictBPhrasesAsm64K
-	MOVQ  BX, CX
-	SUBQ  8(SP), CX
+	MOVQ  BX, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(BX*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  BX, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
+	LEAQ  (AX)(BX*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), R8
+	SHLQ  $0x20, R8
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, R8
+	MOVQ  88(SP), CX
+	SHRQ  CL, R8
+	MOVQ  R8, R9
+	SHRQ  $0x06, R9
+	MOVQ  96(SP), CX
+	MOVQ  (CX)(R9*8), R9
+	MOVQ  R8, CX
+	SHRQ  CL, R9
+	TESTQ $0x00000001, R9
+	JZ    probe_lose_33_encodeBlockSIMDDictBPhrasesAsm64K
+	MOVQ  src_len+16(FP), CX
+	SUBQ  BX, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
 	XORQ  CX, CX
 	MOVQ  CX, 144(SP)
 	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), SI
-	MOVQ  (SI), SI
-	SHLQ  $0x20, SI
-	MOVQ  $0x9e3779b1, CX
-	IMULQ CX, SI
-	MOVQ  88(SP), CX
-	SHRQ  CL, SI
-	MOVQ  SI, BX
-	SHRQ  $0x06, BX
-	MOVQ  96(SP), CX
-	MOVQ  (CX)(BX*8), BX
-	MOVQ  SI, CX
-	SHRQ  CL, BX
-	TESTQ $0x00000001, BX
-	JZ    probe_lose_33_encodeBlockSIMDDictBPhrasesAsm64K
-	SHRQ  $0x04, SI
-	SHLQ  $0x06, SI
+	SHRQ  $0x04, R8
+	SHLQ  $0x06, R8
 	MOVQ  pb_base+64(FP), BX
-	ADDQ  SI, BX
+	ADDQ  R8, BX
 	MOVQ  184(SP), R8
 	MOVQ  (R8), R8
 	XORL  SI, SI
@@ -98485,37 +98442,36 @@ search_encodeBlockSIMDDictBPhrasesAsm16K:
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
 	JB    probe_closed_2_encodeBlockSIMDDictBPhrasesAsm16K
-	MOVQ  BX, CX
-	SUBQ  8(SP), CX
+	MOVQ  BX, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(BX*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  BX, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
+	LEAQ  (AX)(BX*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), R8
+	SHLQ  $0x20, R8
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, R8
+	MOVQ  88(SP), CX
+	SHRQ  CL, R8
+	MOVQ  R8, R10
+	SHRQ  $0x06, R10
+	MOVQ  96(SP), CX
+	MOVQ  (CX)(R10*8), R10
+	MOVQ  R8, CX
+	SHRQ  CL, R10
+	TESTQ $0x00000001, R10
+	JZ    probe_lose_3_encodeBlockSIMDDictBPhrasesAsm16K
+	MOVQ  src_len+16(FP), CX
+	SUBQ  BX, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
 	XORQ  CX, CX
 	MOVQ  CX, 144(SP)
 	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), SI
-	MOVQ  (SI), SI
-	SHLQ  $0x20, SI
-	MOVQ  $0x9e3779b1, CX
-	IMULQ CX, SI
-	MOVQ  88(SP), CX
-	SHRQ  CL, SI
-	MOVQ  SI, BX
-	SHRQ  $0x06, BX
-	MOVQ  96(SP), CX
-	MOVQ  (CX)(BX*8), BX
-	MOVQ  SI, CX
-	SHRQ  CL, BX
-	TESTQ $0x00000001, BX
-	JZ    probe_lose_3_encodeBlockSIMDDictBPhrasesAsm16K
-	SHRQ  $0x04, SI
-	SHLQ  $0x06, SI
+	SHRQ  $0x04, R8
+	SHLQ  $0x06, R8
 	MOVQ  pb_base+64(FP), BX
-	ADDQ  SI, BX
+	ADDQ  R8, BX
 	MOVQ  184(SP), R8
 	MOVQ  (R8), R8
 	XORL  SI, SI
@@ -98732,37 +98688,36 @@ ext_end_8_encodeBlockSIMDDictBPhrasesAsm16K:
 	CMPQ  120(SP), CX
 	JB    probe_closed_9_encodeBlockSIMDDictBPhrasesAsm16K
 	MOVQ  R9, 160(SP)
-	MOVQ  R8, CX
-	SUBQ  8(SP), CX
+	MOVQ  R8, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(R8*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  R8, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
+	LEAQ  (AX)(R8*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), R9
+	SHLQ  $0x20, R9
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, R9
+	MOVQ  88(SP), CX
+	SHRQ  CL, R9
+	MOVQ  R9, R10
+	SHRQ  $0x06, R10
+	MOVQ  96(SP), CX
+	MOVQ  (CX)(R10*8), R10
+	MOVQ  R9, CX
+	SHRQ  CL, R10
+	TESTQ $0x00000001, R10
+	JZ    probe_lose_10_encodeBlockSIMDDictBPhrasesAsm16K
+	MOVQ  src_len+16(FP), CX
+	SUBQ  R8, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
 	XORQ  CX, CX
 	MOVQ  CX, 144(SP)
 	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), R8
-	MOVQ  (R8), R8
-	SHLQ  $0x20, R8
-	MOVQ  $0x9e3779b1, CX
-	IMULQ CX, R8
-	MOVQ  88(SP), CX
-	SHRQ  CL, R8
-	MOVQ  R8, SI
-	SHRQ  $0x06, SI
-	MOVQ  96(SP), CX
-	MOVQ  (CX)(SI*8), SI
-	MOVQ  R8, CX
-	SHRQ  CL, SI
-	TESTQ $0x00000001, SI
-	JZ    probe_lose_10_encodeBlockSIMDDictBPhrasesAsm16K
-	SHRQ  $0x04, R8
-	SHLQ  $0x06, R8
+	SHRQ  $0x04, R9
+	SHLQ  $0x06, R9
 	MOVQ  pb_base+64(FP), SI
-	ADDQ  R8, SI
+	ADDQ  R9, SI
 	MOVQ  184(SP), R9
 	MOVQ  (R9), R9
 	XORL  R8, R8
@@ -99083,37 +99038,36 @@ ext_end_23_encodeBlockSIMDDictBPhrasesAsm16K:
 	CMPQ  120(SP), CX
 	JB    probe_closed_24_encodeBlockSIMDDictBPhrasesAsm16K
 	MOVQ  R9, 160(SP)
-	MOVQ  R8, CX
-	SUBQ  8(SP), CX
+	MOVQ  R8, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(R8*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  R8, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
+	LEAQ  (AX)(R8*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), R9
+	SHLQ  $0x20, R9
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, R9
+	MOVQ  88(SP), CX
+	SHRQ  CL, R9
+	MOVQ  R9, R10
+	SHRQ  $0x06, R10
+	MOVQ  96(SP), CX
+	MOVQ  (CX)(R10*8), R10
+	MOVQ  R9, CX
+	SHRQ  CL, R10
+	TESTQ $0x00000001, R10
+	JZ    probe_lose_25_encodeBlockSIMDDictBPhrasesAsm16K
+	MOVQ  src_len+16(FP), CX
+	SUBQ  R8, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
 	XORQ  CX, CX
 	MOVQ  CX, 144(SP)
 	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), R8
-	MOVQ  (R8), R8
-	SHLQ  $0x20, R8
-	MOVQ  $0x9e3779b1, CX
-	IMULQ CX, R8
-	MOVQ  88(SP), CX
-	SHRQ  CL, R8
-	MOVQ  R8, SI
-	SHRQ  $0x06, SI
-	MOVQ  96(SP), CX
-	MOVQ  (CX)(SI*8), SI
-	MOVQ  R8, CX
-	SHRQ  CL, SI
-	TESTQ $0x00000001, SI
-	JZ    probe_lose_25_encodeBlockSIMDDictBPhrasesAsm16K
-	SHRQ  $0x04, R8
-	SHLQ  $0x06, R8
+	SHRQ  $0x04, R9
+	SHLQ  $0x06, R9
 	MOVQ  pb_base+64(FP), SI
-	ADDQ  R8, SI
+	ADDQ  R9, SI
 	MOVQ  184(SP), R9
 	MOVQ  (R9), R9
 	XORL  R8, R8
@@ -99355,37 +99309,36 @@ post_none_encodeBlockSIMDDictBPhrasesAsm16K:
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
 	JB    probe_closed_32_encodeBlockSIMDDictBPhrasesAsm16K
-	MOVQ  BX, CX
-	SUBQ  8(SP), CX
+	MOVQ  BX, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(BX*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  BX, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
+	LEAQ  (AX)(BX*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), R8
+	SHLQ  $0x20, R8
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, R8
+	MOVQ  88(SP), CX
+	SHRQ  CL, R8
+	MOVQ  R8, R9
+	SHRQ  $0x06, R9
+	MOVQ  96(SP), CX
+	MOVQ  (CX)(R9*8), R9
+	MOVQ  R8, CX
+	SHRQ  CL, R9
+	TESTQ $0x00000001, R9
+	JZ    probe_lose_33_encodeBlockSIMDDictBPhrasesAsm16K
+	MOVQ  src_len+16(FP), CX
+	SUBQ  BX, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
 	XORQ  CX, CX
 	MOVQ  CX, 144(SP)
 	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), SI
-	MOVQ  (SI), SI
-	SHLQ  $0x20, SI
-	MOVQ  $0x9e3779b1, CX
-	IMULQ CX, SI
-	MOVQ  88(SP), CX
-	SHRQ  CL, SI
-	MOVQ  SI, BX
-	SHRQ  $0x06, BX
-	MOVQ  96(SP), CX
-	MOVQ  (CX)(BX*8), BX
-	MOVQ  SI, CX
-	SHRQ  CL, BX
-	TESTQ $0x00000001, BX
-	JZ    probe_lose_33_encodeBlockSIMDDictBPhrasesAsm16K
-	SHRQ  $0x04, SI
-	SHLQ  $0x06, SI
+	SHRQ  $0x04, R8
+	SHLQ  $0x06, R8
 	MOVQ  pb_base+64(FP), BX
-	ADDQ  SI, BX
+	ADDQ  R8, BX
 	MOVQ  184(SP), R8
 	MOVQ  (R8), R8
 	XORL  SI, SI
@@ -100252,37 +100205,36 @@ search_encodeBlockSIMDDictBPhrasesAsm4K:
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
 	JB    probe_closed_2_encodeBlockSIMDDictBPhrasesAsm4K
-	MOVQ  BX, CX
-	SUBQ  8(SP), CX
+	MOVQ  BX, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(BX*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  BX, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
+	LEAQ  (AX)(BX*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), R8
+	SHLQ  $0x20, R8
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, R8
+	MOVQ  88(SP), CX
+	SHRQ  CL, R8
+	MOVQ  R8, R10
+	SHRQ  $0x06, R10
+	MOVQ  96(SP), CX
+	MOVQ  (CX)(R10*8), R10
+	MOVQ  R8, CX
+	SHRQ  CL, R10
+	TESTQ $0x00000001, R10
+	JZ    probe_lose_3_encodeBlockSIMDDictBPhrasesAsm4K
+	MOVQ  src_len+16(FP), CX
+	SUBQ  BX, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
 	XORQ  CX, CX
 	MOVQ  CX, 144(SP)
 	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), SI
-	MOVQ  (SI), SI
-	SHLQ  $0x20, SI
-	MOVQ  $0x9e3779b1, CX
-	IMULQ CX, SI
-	MOVQ  88(SP), CX
-	SHRQ  CL, SI
-	MOVQ  SI, BX
-	SHRQ  $0x06, BX
-	MOVQ  96(SP), CX
-	MOVQ  (CX)(BX*8), BX
-	MOVQ  SI, CX
-	SHRQ  CL, BX
-	TESTQ $0x00000001, BX
-	JZ    probe_lose_3_encodeBlockSIMDDictBPhrasesAsm4K
-	SHRQ  $0x04, SI
-	SHLQ  $0x06, SI
+	SHRQ  $0x04, R8
+	SHLQ  $0x06, R8
 	MOVQ  pb_base+64(FP), BX
-	ADDQ  SI, BX
+	ADDQ  R8, BX
 	MOVQ  184(SP), R8
 	MOVQ  (R8), R8
 	XORL  SI, SI
@@ -100499,37 +100451,36 @@ ext_end_8_encodeBlockSIMDDictBPhrasesAsm4K:
 	CMPQ  120(SP), CX
 	JB    probe_closed_9_encodeBlockSIMDDictBPhrasesAsm4K
 	MOVQ  R9, 160(SP)
-	MOVQ  R8, CX
-	SUBQ  8(SP), CX
+	MOVQ  R8, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(R8*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  R8, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
+	LEAQ  (AX)(R8*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), R9
+	SHLQ  $0x20, R9
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, R9
+	MOVQ  88(SP), CX
+	SHRQ  CL, R9
+	MOVQ  R9, R10
+	SHRQ  $0x06, R10
+	MOVQ  96(SP), CX
+	MOVQ  (CX)(R10*8), R10
+	MOVQ  R9, CX
+	SHRQ  CL, R10
+	TESTQ $0x00000001, R10
+	JZ    probe_lose_10_encodeBlockSIMDDictBPhrasesAsm4K
+	MOVQ  src_len+16(FP), CX
+	SUBQ  R8, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
 	XORQ  CX, CX
 	MOVQ  CX, 144(SP)
 	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), R8
-	MOVQ  (R8), R8
-	SHLQ  $0x20, R8
-	MOVQ  $0x9e3779b1, CX
-	IMULQ CX, R8
-	MOVQ  88(SP), CX
-	SHRQ  CL, R8
-	MOVQ  R8, SI
-	SHRQ  $0x06, SI
-	MOVQ  96(SP), CX
-	MOVQ  (CX)(SI*8), SI
-	MOVQ  R8, CX
-	SHRQ  CL, SI
-	TESTQ $0x00000001, SI
-	JZ    probe_lose_10_encodeBlockSIMDDictBPhrasesAsm4K
-	SHRQ  $0x04, R8
-	SHLQ  $0x06, R8
+	SHRQ  $0x04, R9
+	SHLQ  $0x06, R9
 	MOVQ  pb_base+64(FP), SI
-	ADDQ  R8, SI
+	ADDQ  R9, SI
 	MOVQ  184(SP), R9
 	MOVQ  (R9), R9
 	XORL  R8, R8
@@ -100850,37 +100801,36 @@ ext_end_23_encodeBlockSIMDDictBPhrasesAsm4K:
 	CMPQ  120(SP), CX
 	JB    probe_closed_24_encodeBlockSIMDDictBPhrasesAsm4K
 	MOVQ  R9, 160(SP)
-	MOVQ  R8, CX
-	SUBQ  8(SP), CX
+	MOVQ  R8, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(R8*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  R8, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
+	LEAQ  (AX)(R8*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), R9
+	SHLQ  $0x20, R9
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, R9
+	MOVQ  88(SP), CX
+	SHRQ  CL, R9
+	MOVQ  R9, R10
+	SHRQ  $0x06, R10
+	MOVQ  96(SP), CX
+	MOVQ  (CX)(R10*8), R10
+	MOVQ  R9, CX
+	SHRQ  CL, R10
+	TESTQ $0x00000001, R10
+	JZ    probe_lose_25_encodeBlockSIMDDictBPhrasesAsm4K
+	MOVQ  src_len+16(FP), CX
+	SUBQ  R8, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
 	XORQ  CX, CX
 	MOVQ  CX, 144(SP)
 	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), R8
-	MOVQ  (R8), R8
-	SHLQ  $0x20, R8
-	MOVQ  $0x9e3779b1, CX
-	IMULQ CX, R8
-	MOVQ  88(SP), CX
-	SHRQ  CL, R8
-	MOVQ  R8, SI
-	SHRQ  $0x06, SI
-	MOVQ  96(SP), CX
-	MOVQ  (CX)(SI*8), SI
-	MOVQ  R8, CX
-	SHRQ  CL, SI
-	TESTQ $0x00000001, SI
-	JZ    probe_lose_25_encodeBlockSIMDDictBPhrasesAsm4K
-	SHRQ  $0x04, R8
-	SHLQ  $0x06, R8
+	SHRQ  $0x04, R9
+	SHLQ  $0x06, R9
 	MOVQ  pb_base+64(FP), SI
-	ADDQ  R8, SI
+	ADDQ  R9, SI
 	MOVQ  184(SP), R9
 	MOVQ  (R9), R9
 	XORL  R8, R8
@@ -101122,37 +101072,36 @@ post_none_encodeBlockSIMDDictBPhrasesAsm4K:
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
 	JB    probe_closed_32_encodeBlockSIMDDictBPhrasesAsm4K
-	MOVQ  BX, CX
-	SUBQ  8(SP), CX
+	MOVQ  BX, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(BX*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  BX, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
+	LEAQ  (AX)(BX*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), R8
+	SHLQ  $0x20, R8
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, R8
+	MOVQ  88(SP), CX
+	SHRQ  CL, R8
+	MOVQ  R8, R9
+	SHRQ  $0x06, R9
+	MOVQ  96(SP), CX
+	MOVQ  (CX)(R9*8), R9
+	MOVQ  R8, CX
+	SHRQ  CL, R9
+	TESTQ $0x00000001, R9
+	JZ    probe_lose_33_encodeBlockSIMDDictBPhrasesAsm4K
+	MOVQ  src_len+16(FP), CX
+	SUBQ  BX, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
 	XORQ  CX, CX
 	MOVQ  CX, 144(SP)
 	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), SI
-	MOVQ  (SI), SI
-	SHLQ  $0x20, SI
-	MOVQ  $0x9e3779b1, CX
-	IMULQ CX, SI
-	MOVQ  88(SP), CX
-	SHRQ  CL, SI
-	MOVQ  SI, BX
-	SHRQ  $0x06, BX
-	MOVQ  96(SP), CX
-	MOVQ  (CX)(BX*8), BX
-	MOVQ  SI, CX
-	SHRQ  CL, BX
-	TESTQ $0x00000001, BX
-	JZ    probe_lose_33_encodeBlockSIMDDictBPhrasesAsm4K
-	SHRQ  $0x04, SI
-	SHLQ  $0x06, SI
+	SHRQ  $0x04, R8
+	SHLQ  $0x06, R8
 	MOVQ  pb_base+64(FP), BX
-	ADDQ  SI, BX
+	ADDQ  R8, BX
 	MOVQ  184(SP), R8
 	MOVQ  (R8), R8
 	XORL  SI, SI
@@ -102019,37 +101968,36 @@ search_encodeBlockSIMDDictBPhrasesAsm1K:
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
 	JB    probe_closed_2_encodeBlockSIMDDictBPhrasesAsm1K
-	MOVQ  BX, CX
-	SUBQ  8(SP), CX
+	MOVQ  BX, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(BX*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  BX, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
+	LEAQ  (AX)(BX*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), R8
+	SHLQ  $0x20, R8
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, R8
+	MOVQ  88(SP), CX
+	SHRQ  CL, R8
+	MOVQ  R8, R10
+	SHRQ  $0x06, R10
+	MOVQ  96(SP), CX
+	MOVQ  (CX)(R10*8), R10
+	MOVQ  R8, CX
+	SHRQ  CL, R10
+	TESTQ $0x00000001, R10
+	JZ    probe_lose_3_encodeBlockSIMDDictBPhrasesAsm1K
+	MOVQ  src_len+16(FP), CX
+	SUBQ  BX, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
 	XORQ  CX, CX
 	MOVQ  CX, 144(SP)
 	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), SI
-	MOVQ  (SI), SI
-	SHLQ  $0x20, SI
-	MOVQ  $0x9e3779b1, CX
-	IMULQ CX, SI
-	MOVQ  88(SP), CX
-	SHRQ  CL, SI
-	MOVQ  SI, BX
-	SHRQ  $0x06, BX
-	MOVQ  96(SP), CX
-	MOVQ  (CX)(BX*8), BX
-	MOVQ  SI, CX
-	SHRQ  CL, BX
-	TESTQ $0x00000001, BX
-	JZ    probe_lose_3_encodeBlockSIMDDictBPhrasesAsm1K
-	SHRQ  $0x04, SI
-	SHLQ  $0x06, SI
+	SHRQ  $0x04, R8
+	SHLQ  $0x06, R8
 	MOVQ  pb_base+64(FP), BX
-	ADDQ  SI, BX
+	ADDQ  R8, BX
 	MOVQ  184(SP), R8
 	MOVQ  (R8), R8
 	XORL  SI, SI
@@ -102266,37 +102214,36 @@ ext_end_8_encodeBlockSIMDDictBPhrasesAsm1K:
 	CMPQ  120(SP), CX
 	JB    probe_closed_9_encodeBlockSIMDDictBPhrasesAsm1K
 	MOVQ  R9, 160(SP)
-	MOVQ  R8, CX
-	SUBQ  8(SP), CX
+	MOVQ  R8, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(R8*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  R8, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
+	LEAQ  (AX)(R8*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), R9
+	SHLQ  $0x20, R9
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, R9
+	MOVQ  88(SP), CX
+	SHRQ  CL, R9
+	MOVQ  R9, R10
+	SHRQ  $0x06, R10
+	MOVQ  96(SP), CX
+	MOVQ  (CX)(R10*8), R10
+	MOVQ  R9, CX
+	SHRQ  CL, R10
+	TESTQ $0x00000001, R10
+	JZ    probe_lose_10_encodeBlockSIMDDictBPhrasesAsm1K
+	MOVQ  src_len+16(FP), CX
+	SUBQ  R8, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
 	XORQ  CX, CX
 	MOVQ  CX, 144(SP)
 	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), R8
-	MOVQ  (R8), R8
-	SHLQ  $0x20, R8
-	MOVQ  $0x9e3779b1, CX
-	IMULQ CX, R8
-	MOVQ  88(SP), CX
-	SHRQ  CL, R8
-	MOVQ  R8, SI
-	SHRQ  $0x06, SI
-	MOVQ  96(SP), CX
-	MOVQ  (CX)(SI*8), SI
-	MOVQ  R8, CX
-	SHRQ  CL, SI
-	TESTQ $0x00000001, SI
-	JZ    probe_lose_10_encodeBlockSIMDDictBPhrasesAsm1K
-	SHRQ  $0x04, R8
-	SHLQ  $0x06, R8
+	SHRQ  $0x04, R9
+	SHLQ  $0x06, R9
 	MOVQ  pb_base+64(FP), SI
-	ADDQ  R8, SI
+	ADDQ  R9, SI
 	MOVQ  184(SP), R9
 	MOVQ  (R9), R9
 	XORL  R8, R8
@@ -102617,37 +102564,36 @@ ext_end_23_encodeBlockSIMDDictBPhrasesAsm1K:
 	CMPQ  120(SP), CX
 	JB    probe_closed_24_encodeBlockSIMDDictBPhrasesAsm1K
 	MOVQ  R9, 160(SP)
-	MOVQ  R8, CX
-	SUBQ  8(SP), CX
+	MOVQ  R8, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(R8*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  R8, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
+	LEAQ  (AX)(R8*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), R9
+	SHLQ  $0x20, R9
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, R9
+	MOVQ  88(SP), CX
+	SHRQ  CL, R9
+	MOVQ  R9, R10
+	SHRQ  $0x06, R10
+	MOVQ  96(SP), CX
+	MOVQ  (CX)(R10*8), R10
+	MOVQ  R9, CX
+	SHRQ  CL, R10
+	TESTQ $0x00000001, R10
+	JZ    probe_lose_25_encodeBlockSIMDDictBPhrasesAsm1K
+	MOVQ  src_len+16(FP), CX
+	SUBQ  R8, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
 	XORQ  CX, CX
 	MOVQ  CX, 144(SP)
 	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), R8
-	MOVQ  (R8), R8
-	SHLQ  $0x20, R8
-	MOVQ  $0x9e3779b1, CX
-	IMULQ CX, R8
-	MOVQ  88(SP), CX
-	SHRQ  CL, R8
-	MOVQ  R8, SI
-	SHRQ  $0x06, SI
-	MOVQ  96(SP), CX
-	MOVQ  (CX)(SI*8), SI
-	MOVQ  R8, CX
-	SHRQ  CL, SI
-	TESTQ $0x00000001, SI
-	JZ    probe_lose_25_encodeBlockSIMDDictBPhrasesAsm1K
-	SHRQ  $0x04, R8
-	SHLQ  $0x06, R8
+	SHRQ  $0x04, R9
+	SHLQ  $0x06, R9
 	MOVQ  pb_base+64(FP), SI
-	ADDQ  R8, SI
+	ADDQ  R9, SI
 	MOVQ  184(SP), R9
 	MOVQ  (R9), R9
 	XORL  R8, R8
@@ -102889,37 +102835,36 @@ post_none_encodeBlockSIMDDictBPhrasesAsm1K:
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
 	JB    probe_closed_32_encodeBlockSIMDDictBPhrasesAsm1K
-	MOVQ  BX, CX
-	SUBQ  8(SP), CX
+	MOVQ  BX, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(BX*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  BX, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
+	LEAQ  (AX)(BX*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), R8
+	SHLQ  $0x20, R8
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, R8
+	MOVQ  88(SP), CX
+	SHRQ  CL, R8
+	MOVQ  R8, R9
+	SHRQ  $0x06, R9
+	MOVQ  96(SP), CX
+	MOVQ  (CX)(R9*8), R9
+	MOVQ  R8, CX
+	SHRQ  CL, R9
+	TESTQ $0x00000001, R9
+	JZ    probe_lose_33_encodeBlockSIMDDictBPhrasesAsm1K
+	MOVQ  src_len+16(FP), CX
+	SUBQ  BX, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
 	XORQ  CX, CX
 	MOVQ  CX, 144(SP)
 	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), SI
-	MOVQ  (SI), SI
-	SHLQ  $0x20, SI
-	MOVQ  $0x9e3779b1, CX
-	IMULQ CX, SI
-	MOVQ  88(SP), CX
-	SHRQ  CL, SI
-	MOVQ  SI, BX
-	SHRQ  $0x06, BX
-	MOVQ  96(SP), CX
-	MOVQ  (CX)(BX*8), BX
-	MOVQ  SI, CX
-	SHRQ  CL, BX
-	TESTQ $0x00000001, BX
-	JZ    probe_lose_33_encodeBlockSIMDDictBPhrasesAsm1K
-	SHRQ  $0x04, SI
-	SHLQ  $0x06, SI
+	SHRQ  $0x04, R8
+	SHLQ  $0x06, R8
 	MOVQ  pb_base+64(FP), BX
-	ADDQ  SI, BX
+	ADDQ  R8, BX
 	MOVQ  184(SP), R8
 	MOVQ  (R8), R8
 	XORL  SI, SI
@@ -103762,37 +103707,36 @@ search_encodeBlockSIMDPhrasesAsm64K:
 	SHRQ    $0x07, CX
 	CMPQ    120(SP), CX
 	JB      probe_closed_2_encodeBlockSIMDPhrasesAsm64K
-	MOVQ    BX, CX
-	SUBQ    8(SP), CX
+	MOVQ    BX, SI
+	SUBQ    8(SP), SI
 	ADDQ    $0x01, 112(SP)
-	LEAQ    (AX)(BX*1), SI
-	MOVQ    SI, 184(SP)
-	MOVQ    src_len+16(FP), SI
-	SUBQ    BX, SI
-	MOVQ    SI, 168(SP)
-	MOVQ    CX, 176(SP)
+	LEAQ    (AX)(BX*1), CX
+	MOVQ    CX, 184(SP)
+	MOVQ    (CX), R9
+	SHLQ    $0x20, R9
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, R9
+	MOVQ    88(SP), CX
+	SHRQ    CL, R9
+	MOVQ    R9, R10
+	SHRQ    $0x06, R10
+	MOVQ    96(SP), CX
+	MOVQ    (CX)(R10*8), R10
+	MOVQ    R9, CX
+	SHRQ    CL, R10
+	TESTQ   $0x00000001, R10
+	JZ      probe_lose_3_encodeBlockSIMDPhrasesAsm64K
+	MOVQ    src_len+16(FP), CX
+	SUBQ    BX, CX
+	MOVQ    CX, 168(SP)
+	MOVQ    SI, 176(SP)
 	XORQ    CX, CX
 	MOVQ    CX, 144(SP)
 	MOVQ    CX, 152(SP)
-	MOVQ    184(SP), SI
-	MOVQ    (SI), SI
-	SHLQ    $0x20, SI
-	MOVQ    $0x9e3779b1, CX
-	IMULQ   CX, SI
-	MOVQ    88(SP), CX
-	SHRQ    CL, SI
-	MOVQ    SI, BX
-	SHRQ    $0x06, BX
-	MOVQ    96(SP), CX
-	MOVQ    (CX)(BX*8), BX
-	MOVQ    SI, CX
-	SHRQ    CL, BX
-	TESTQ   $0x00000001, BX
-	JZ      probe_lose_3_encodeBlockSIMDPhrasesAsm64K
-	SHRQ    $0x04, SI
-	SHLQ    $0x06, SI
+	SHRQ    $0x04, R9
+	SHLQ    $0x06, R9
 	MOVQ    pb_base+40(FP), BX
-	ADDQ    SI, BX
+	ADDQ    R9, BX
 	MOVQ    184(SP), R9
 	MOVQ    (R9), R9
 	XORL    SI, SI
@@ -103977,9 +103921,9 @@ match_back_4_encodeBlockSIMDPhrasesAsm64K:
 	JMP     match_back_4_encodeBlockSIMDPhrasesAsm64K
 
 match_back_end_5_encodeBlockSIMDPhrasesAsm64K:
-	MOVQ BX, CX
 	MOVQ BX, R8
-	SUBQ R9, R8
+	MOVQ BX, R10
+	SUBQ R9, R10
 	ADDQ $0x04, BX
 	ADDQ $0x04, R9
 	JMP  ext_check_7_encodeBlockSIMDPhrasesAsm64K
@@ -103992,50 +103936,49 @@ ext_loop_6_encodeBlockSIMDPhrasesAsm64K:
 ext_check_7_encodeBlockSIMDPhrasesAsm64K:
 	CMPQ   BX, DX
 	JG     ext_end_8_encodeBlockSIMDPhrasesAsm64K
-	MOVQ   (AX)(BX*1), R10
-	SUBQ   (AX)(R9*1), R10
+	MOVQ   (AX)(BX*1), CX
+	SUBQ   (AX)(R9*1), CX
 	JZ     ext_loop_6_encodeBlockSIMDPhrasesAsm64K
-	TZCNTQ R10, R10
-	SHRQ   $0x03, R10
-	ADDQ   R10, BX
+	TZCNTQ CX, CX
+	SHRQ   $0x03, CX
+	ADDQ   CX, BX
 
 ext_end_8_encodeBlockSIMDPhrasesAsm64K:
-	MOVQ  112(SP), R9
-	SHRQ  $0x07, R9
-	CMPQ  120(SP), R9
+	MOVQ  112(SP), CX
+	SHRQ  $0x07, CX
+	CMPQ  120(SP), CX
 	JB    probe_closed_9_encodeBlockSIMDPhrasesAsm64K
-	MOVQ  R8, 160(SP)
-	MOVQ  CX, SI
+	MOVQ  R10, 160(SP)
+	MOVQ  R8, SI
 	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(CX*1), R8
-	MOVQ  R8, 184(SP)
-	MOVQ  src_len+16(FP), R8
-	SUBQ  CX, R8
-	MOVQ  R8, 168(SP)
+	LEAQ  (AX)(R8*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), R9
+	SHLQ  $0x20, R9
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, R9
+	MOVQ  88(SP), CX
+	SHRQ  CL, R9
+	MOVQ  R9, R10
+	SHRQ  $0x06, R10
+	MOVQ  96(SP), CX
+	MOVQ  (CX)(R10*8), R10
+	MOVQ  R9, CX
+	SHRQ  CL, R10
+	TESTQ $0x00000001, R10
+	JZ    probe_lose_10_encodeBlockSIMDPhrasesAsm64K
+	MOVQ  src_len+16(FP), CX
+	SUBQ  R8, CX
+	MOVQ  CX, 168(SP)
 	MOVQ  SI, 176(SP)
 	XORQ  CX, CX
 	MOVQ  CX, 144(SP)
 	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), R8
-	MOVQ  (R8), R8
-	SHLQ  $0x20, R8
-	MOVQ  $0x9e3779b1, CX
-	IMULQ CX, R8
-	MOVQ  88(SP), CX
-	SHRQ  CL, R8
-	MOVQ  R8, SI
-	SHRQ  $0x06, SI
-	MOVQ  96(SP), CX
-	MOVQ  (CX)(SI*8), SI
-	MOVQ  R8, CX
-	SHRQ  CL, SI
-	TESTQ $0x00000001, SI
-	JZ    probe_lose_10_encodeBlockSIMDPhrasesAsm64K
-	SHRQ  $0x04, R8
-	SHLQ  $0x06, R8
+	SHRQ  $0x04, R9
+	SHLQ  $0x06, R9
 	MOVQ  pb_base+40(FP), SI
-	ADDQ  R8, SI
+	ADDQ  R9, SI
 	MOVQ  184(SP), R9
 	MOVQ  (R9), R9
 	XORL  R8, R8
@@ -104205,71 +104148,71 @@ entry_short_11_encodeBlockSIMDPhrasesAsm64K:
 	JMP  entry_encodeBlockSIMDPhrasesAsm64K
 
 probe_lose_10_encodeBlockSIMDPhrasesAsm64K:
-	MOVQ 184(SP), CX
-	SUBQ AX, CX
+	MOVQ 184(SP), R8
+	SUBQ AX, R8
 	MOVQ tab+32(FP), SI
-	MOVQ 160(SP), R8
+	MOVQ 160(SP), R10
 
 probe_closed_9_encodeBlockSIMDPhrasesAsm64K:
-	MOVQ CX, R9
+	MOVQ R8, R9
 	SUBQ 8(SP), R9
 	CMPQ R9, $0x00000120
 	JA   exit2_1_12_encodeBlockSIMDPhrasesAsm64K
-	MOVQ 8(SP), R10
-	CMPQ R10, (SP)
+	MOVQ 8(SP), CX
+	CMPQ CX, (SP)
 	JG   exit2_1_12_encodeBlockSIMDPhrasesAsm64K
-	MOVQ BX, R10
-	SUBQ CX, R10
-	CMPQ R10, $0x20
+	MOVQ BX, R11
+	SUBQ R8, R11
+	CMPQ R11, $0x20
 	JBE  one_op_13_encodeBlockSIMDPhrasesAsm64K
-	CMPQ R10, $0x00000120
+	CMPQ R11, $0x00000120
 	JA   split_14_encodeBlockSIMDPhrasesAsm64K
-	CMPQ R8, $0x20
+	CMPQ R10, $0x20
 	JB   split_14_encodeBlockSIMDPhrasesAsm64K
 
 one_op_13_encodeBlockSIMDPhrasesAsm64K:
-	MOVQ    R8, CX
+	MOVQ    R10, CX
 	SHRQ    $0x03, CX
 	ORQ     $0x01, CX
 	BSRQ    CX, CX
-	MOVQ    R8, R11
-	SHRQ    CL, R11
-	LEAQ    (R11)(CX*8), R12
+	MOVQ    R10, R8
+	SHRQ    CL, R8
+	LEAQ    (R8)(CX*8), R12
 	MOVQ    40(SP), R13
 	MOVB    R12, (R13)
 	INCQ    40(SP)
-	SHLQ    CL, R11
-	MOVQ    R8, R12
-	SUBQ    R11, R12
-	MOVQ    64(SP), R11
-	ADDQ    CX, R11
+	SHLQ    CL, R8
+	MOVQ    R10, R12
+	SUBQ    R8, R12
+	MOVQ    64(SP), R8
+	ADDQ    CX, R8
 	MOVQ    64(SP), CX
 	SHLQ    CL, R12
 	ORQ     80(SP), R12
 	MOVQ    48(SP), CX
 	MOVL    R12, (CX)
-	MOVQ    R11, CX
+	MOVQ    R8, CX
 	ANDQ    $0x20, CX
 	SHRQ    CL, R12
 	MOVQ    R12, 80(SP)
 	SHRQ    $0x03, CX
 	ADDQ    CX, 48(SP)
-	ANDQ    $0x1f, R11
-	MOVQ    R11, 64(SP)
+	ANDQ    $0x1f, R8
+	MOVQ    R8, 64(SP)
 	MOVQ    $0x00000021, CX
 	CMPQ    R9, CX
 	CMOVQCS R9, CX
-	MOVQ    32(SP), R11
-	MOVB    CL, (R11)
+	MOVQ    32(SP), R8
+	MOVB    CL, (R8)
 	XORL    CX, CX
 	TESTQ   R9, R9
 	SETNE   CL
 	ADDQ    CX, 32(SP)
-	MOVQ    8(SP), R11
-	ADDQ    AX, R11
+	MOVQ    8(SP), R8
+	ADDQ    AX, R8
 	MOVQ    56(SP), R12
-	MOVOU   (R11), X0
-	MOVOU   16(R11), X1
+	MOVOU   (R8), X0
+	MOVOU   16(R8), X1
 	MOVOU   X0, (R12)
 	MOVOU   X1, 16(R12)
 	CMPQ    R9, $0x20
@@ -104278,16 +104221,16 @@ one_op_13_encodeBlockSIMDPhrasesAsm64K:
 lits_done_16_encodeBlockSIMDPhrasesAsm64K:
 	ADDQ  R9, 56(SP)
 	ADDQ  CX, CX
-	LEAQ  1(AX), R9
-	SUBQ  R8, R9
-	MOVQ  R9, 16(SP)
-	CMPQ  R10, $0x20
+	LEAQ  1(AX), R8
+	SUBQ  R10, R8
+	MOVQ  R8, 16(SP)
+	CMPQ  R11, $0x20
 	JA    match_long_18_encodeBlockSIMDPhrasesAsm64K
-	LEAQ  (CX)(R10*4), CX
-	XORL  R9, R9
-	CMPQ  R8, R10
-	SETCS R9
-	ORQ   R9, 72(SP)
+	LEAQ  (CX)(R11*4), CX
+	XORL  R8, R8
+	CMPQ  R10, R11
+	SETCS R8
+	ORQ   R8, 72(SP)
 
 match_tok_19_encodeBlockSIMDPhrasesAsm64K:
 	MOVQ st+0(FP), R8
@@ -104317,9 +104260,9 @@ post_encodeBlockSIMDPhrasesAsm64K:
 	MOVW    BX, (SI)(R11*2)
 	CMPL    (AX)(R9*1), R10
 	JNE     post_none_encodeBlockSIMDPhrasesAsm64K
-	MOVQ    BX, CX
 	MOVQ    BX, R8
-	SUBQ    R9, R8
+	MOVQ    BX, R10
+	SUBQ    R9, R10
 	ADDQ    $0x04, BX
 	ADDQ    $0x04, R9
 	JMP     ext_check_21_encodeBlockSIMDPhrasesAsm64K
@@ -104332,50 +104275,49 @@ ext_loop_20_encodeBlockSIMDPhrasesAsm64K:
 ext_check_21_encodeBlockSIMDPhrasesAsm64K:
 	CMPQ   BX, DX
 	JG     ext_end_22_encodeBlockSIMDPhrasesAsm64K
-	MOVQ   (AX)(BX*1), R10
-	SUBQ   (AX)(R9*1), R10
+	MOVQ   (AX)(BX*1), CX
+	SUBQ   (AX)(R9*1), CX
 	JZ     ext_loop_20_encodeBlockSIMDPhrasesAsm64K
-	TZCNTQ R10, R10
-	SHRQ   $0x03, R10
-	ADDQ   R10, BX
+	TZCNTQ CX, CX
+	SHRQ   $0x03, CX
+	ADDQ   CX, BX
 
 ext_end_22_encodeBlockSIMDPhrasesAsm64K:
-	MOVQ  112(SP), R9
-	SHRQ  $0x07, R9
-	CMPQ  120(SP), R9
+	MOVQ  112(SP), CX
+	SHRQ  $0x07, CX
+	CMPQ  120(SP), CX
 	JB    probe_closed_23_encodeBlockSIMDPhrasesAsm64K
-	MOVQ  R8, 160(SP)
-	MOVQ  CX, SI
+	MOVQ  R10, 160(SP)
+	MOVQ  R8, SI
 	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(CX*1), R8
-	MOVQ  R8, 184(SP)
-	MOVQ  src_len+16(FP), R8
-	SUBQ  CX, R8
-	MOVQ  R8, 168(SP)
+	LEAQ  (AX)(R8*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), R9
+	SHLQ  $0x20, R9
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, R9
+	MOVQ  88(SP), CX
+	SHRQ  CL, R9
+	MOVQ  R9, R10
+	SHRQ  $0x06, R10
+	MOVQ  96(SP), CX
+	MOVQ  (CX)(R10*8), R10
+	MOVQ  R9, CX
+	SHRQ  CL, R10
+	TESTQ $0x00000001, R10
+	JZ    probe_lose_24_encodeBlockSIMDPhrasesAsm64K
+	MOVQ  src_len+16(FP), CX
+	SUBQ  R8, CX
+	MOVQ  CX, 168(SP)
 	MOVQ  SI, 176(SP)
 	XORQ  CX, CX
 	MOVQ  CX, 144(SP)
 	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), R8
-	MOVQ  (R8), R8
-	SHLQ  $0x20, R8
-	MOVQ  $0x9e3779b1, CX
-	IMULQ CX, R8
-	MOVQ  88(SP), CX
-	SHRQ  CL, R8
-	MOVQ  R8, SI
-	SHRQ  $0x06, SI
-	MOVQ  96(SP), CX
-	MOVQ  (CX)(SI*8), SI
-	MOVQ  R8, CX
-	SHRQ  CL, SI
-	TESTQ $0x00000001, SI
-	JZ    probe_lose_24_encodeBlockSIMDPhrasesAsm64K
-	SHRQ  $0x04, R8
-	SHLQ  $0x06, R8
+	SHRQ  $0x04, R9
+	SHLQ  $0x06, R9
 	MOVQ  pb_base+40(FP), SI
-	ADDQ  R8, SI
+	ADDQ  R9, SI
 	MOVQ  184(SP), R9
 	MOVQ  (R9), R9
 	XORL  R8, R8
@@ -104545,61 +104487,61 @@ entry_short_25_encodeBlockSIMDPhrasesAsm64K:
 	JMP  entry_encodeBlockSIMDPhrasesAsm64K
 
 probe_lose_24_encodeBlockSIMDPhrasesAsm64K:
-	MOVQ 184(SP), CX
-	SUBQ AX, CX
+	MOVQ 184(SP), R8
+	SUBQ AX, R8
 	MOVQ tab+32(FP), SI
-	MOVQ 160(SP), R8
+	MOVQ 160(SP), R10
 
 probe_closed_23_encodeBlockSIMDPhrasesAsm64K:
 	MOVQ BX, R9
-	SUBQ CX, R9
+	SUBQ R8, R9
 	CMPQ R9, $0x20
 	JBE  one_op_27_encodeBlockSIMDPhrasesAsm64K
 	CMPQ R9, $0x00000120
 	JA   split_28_encodeBlockSIMDPhrasesAsm64K
-	CMPQ R8, $0x20
+	CMPQ R10, $0x20
 	JB   split_28_encodeBlockSIMDPhrasesAsm64K
 
 one_op_27_encodeBlockSIMDPhrasesAsm64K:
-	MOVQ  R8, CX
+	MOVQ  R10, CX
 	SHRQ  $0x03, CX
 	ORQ   $0x01, CX
 	BSRQ  CX, CX
-	MOVQ  R8, R10
-	SHRQ  CL, R10
-	LEAQ  (R10)(CX*8), R11
+	MOVQ  R10, R8
+	SHRQ  CL, R8
+	LEAQ  (R8)(CX*8), R11
 	MOVQ  40(SP), R12
 	MOVB  R11, (R12)
 	INCQ  40(SP)
-	SHLQ  CL, R10
-	MOVQ  R8, R11
-	SUBQ  R10, R11
-	MOVQ  64(SP), R10
-	ADDQ  CX, R10
+	SHLQ  CL, R8
+	MOVQ  R10, R11
+	SUBQ  R8, R11
+	MOVQ  64(SP), R8
+	ADDQ  CX, R8
 	MOVQ  64(SP), CX
 	SHLQ  CL, R11
 	ORQ   80(SP), R11
 	MOVQ  48(SP), CX
 	MOVL  R11, (CX)
-	MOVQ  R10, CX
+	MOVQ  R8, CX
 	ANDQ  $0x20, CX
 	SHRQ  CL, R11
 	MOVQ  R11, 80(SP)
 	SHRQ  $0x03, CX
 	ADDQ  CX, 48(SP)
-	ANDQ  $0x1f, R10
-	MOVQ  R10, 64(SP)
+	ANDQ  $0x1f, R8
+	MOVQ  R8, 64(SP)
 	XORL  CX, CX
-	LEAQ  1(AX), R10
-	SUBQ  R8, R10
-	MOVQ  R10, 16(SP)
+	LEAQ  1(AX), R8
+	SUBQ  R10, R8
+	MOVQ  R8, 16(SP)
 	CMPQ  R9, $0x20
 	JA    match_long_29_encodeBlockSIMDPhrasesAsm64K
 	LEAQ  (CX)(R9*4), CX
-	XORL  R10, R10
-	CMPQ  R8, R9
-	SETCS R10
-	ORQ   R10, 72(SP)
+	XORL  R8, R8
+	CMPQ  R10, R9
+	SETCS R8
+	ORQ   R8, 72(SP)
 
 match_tok_30_encodeBlockSIMDPhrasesAsm64K:
 	MOVQ st+0(FP), R8
@@ -104617,37 +104559,36 @@ post_none_encodeBlockSIMDPhrasesAsm64K:
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
 	JB    probe_closed_31_encodeBlockSIMDPhrasesAsm64K
-	MOVQ  BX, CX
-	SUBQ  8(SP), CX
+	MOVQ  BX, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(BX*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  BX, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
+	LEAQ  (AX)(BX*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), R8
+	SHLQ  $0x20, R8
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, R8
+	MOVQ  88(SP), CX
+	SHRQ  CL, R8
+	MOVQ  R8, R9
+	SHRQ  $0x06, R9
+	MOVQ  96(SP), CX
+	MOVQ  (CX)(R9*8), R9
+	MOVQ  R8, CX
+	SHRQ  CL, R9
+	TESTQ $0x00000001, R9
+	JZ    probe_lose_32_encodeBlockSIMDPhrasesAsm64K
+	MOVQ  src_len+16(FP), CX
+	SUBQ  BX, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
 	XORQ  CX, CX
 	MOVQ  CX, 144(SP)
 	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), SI
-	MOVQ  (SI), SI
-	SHLQ  $0x20, SI
-	MOVQ  $0x9e3779b1, CX
-	IMULQ CX, SI
-	MOVQ  88(SP), CX
-	SHRQ  CL, SI
-	MOVQ  SI, BX
-	SHRQ  $0x06, BX
-	MOVQ  96(SP), CX
-	MOVQ  (CX)(BX*8), BX
-	MOVQ  SI, CX
-	SHRQ  CL, BX
-	TESTQ $0x00000001, BX
-	JZ    probe_lose_32_encodeBlockSIMDPhrasesAsm64K
-	SHRQ  $0x04, SI
-	SHLQ  $0x06, SI
+	SHRQ  $0x04, R8
+	SHLQ  $0x06, R8
 	MOVQ  pb_base+40(FP), BX
-	ADDQ  SI, BX
+	ADDQ  R8, BX
 	MOVQ  184(SP), R8
 	MOVQ  (R8), R8
 	XORL  SI, SI
@@ -104983,24 +104924,24 @@ exit0_0_1_encodeBlockSIMDPhrasesAsm64K:
 
 exit2_1_12_encodeBlockSIMDPhrasesAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ CX, 295032(AX)
-	SUBQ CX, BX
+	MOVQ R8, 295032(AX)
+	SUBQ R8, BX
 	MOVQ BX, 295040(AX)
-	MOVQ R8, 295048(AX)
+	MOVQ R10, 295048(AX)
 	MOVQ $0x00000001, 295024(AX)
 	MOVQ $0x00000002, ret+88(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm64K
 
 split_14_encodeBlockSIMDPhrasesAsm64K:
-	MOVQ $0x00008000, R11
-	SUBQ 24(SP), R11
-	CMPQ R8, $0x20
+	MOVQ $0x00008000, CX
+	SUBQ 24(SP), CX
+	CMPQ R10, $0x20
 	JB   split_short_49_encodeBlockSIMDPhrasesAsm64K
-	LEAQ (R11)(R11*8), R11
+	LEAQ (CX)(CX*8), CX
 
 split_short_49_encodeBlockSIMDPhrasesAsm64K:
-	SHLQ $0x05, R11
-	CMPQ R10, R11
+	SHLQ $0x05, CX
+	CMPQ R11, CX
 	JA   exit2_1_12_encodeBlockSIMDPhrasesAsm64K
 	JMP  one_op_13_encodeBlockSIMDPhrasesAsm64K
 
@@ -105014,22 +104955,22 @@ lits_long_15_encodeBlockSIMDPhrasesAsm64K:
 	LEAQ -32(R9), R13
 
 lits_loop_50_encodeBlockSIMDPhrasesAsm64K:
-	ADDQ  $0x20, R11
+	ADDQ  $0x20, R8
 	ADDQ  $0x20, R12
 	CMPQ  R13, $0x20
 	JBE   lits_last_51_encodeBlockSIMDPhrasesAsm64K
-	MOVOU (R11), X0
-	MOVOU 16(R11), X1
+	MOVOU (R8), X0
+	MOVOU 16(R8), X1
 	MOVOU X0, (R12)
 	MOVOU X1, 16(R12)
 	SUBQ  $0x20, R13
 	JMP   lits_loop_50_encodeBlockSIMDPhrasesAsm64K
 
 lits_last_51_encodeBlockSIMDPhrasesAsm64K:
-	LEAQ  -32(R11)(R13*1), R11
+	LEAQ  -32(R8)(R13*1), R8
 	LEAQ  -32(R12)(R13*1), R12
-	MOVOU (R11), X0
-	MOVOU 16(R11), X1
+	MOVOU (R8), X0
+	MOVOU 16(R8), X1
 	MOVOU X0, (R12)
 	MOVOU X1, 16(R12)
 	JMP   lits_done_16_encodeBlockSIMDPhrasesAsm64K
@@ -105041,13 +104982,13 @@ exit1_1_17_encodeBlockSIMDPhrasesAsm64K:
 	JMP  return_encodeBlockSIMDPhrasesAsm64K
 
 match_long_18_encodeBlockSIMDPhrasesAsm64K:
-	CMPQ R8, $0x20
+	CMPQ R10, $0x20
 	JB   match_short_53_encodeBlockSIMDPhrasesAsm64K
-	CMPQ R10, $0x00000120
+	CMPQ R11, $0x00000120
 	JA   match_big_54_encodeBlockSIMDPhrasesAsm64K
 
 match_esc_52_encodeBlockSIMDPhrasesAsm64K:
-	LEAQ -33(R10), R8
+	LEAQ -33(R11), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
 	MOVB R8, 98409(R9)(R10*1)
@@ -105059,10 +105000,10 @@ match_esc_52_encodeBlockSIMDPhrasesAsm64K:
 match_big_54_encodeBlockSIMDPhrasesAsm64K:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R9
-	MOVQ 24(R9), R11
-	MOVB R8, 98409(R9)(R11*1)
-	INCQ R11
-	MOVQ R11, 24(R9)
+	MOVQ 24(R9), R10
+	MOVB R8, 98409(R9)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
 	MOVQ st+0(FP), R8
 	MOVQ 24(SP), R9
@@ -105070,10 +105011,10 @@ match_big_54_encodeBlockSIMDPhrasesAsm64K:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ $0x00000001, CX
-	SUBQ $0x00000120, R10
-	CMPQ R10, $0x00000120
+	SUBQ $0x00000120, R11
+	CMPQ R11, $0x00000120
 	JA   match_big_54_encodeBlockSIMDPhrasesAsm64K
-	CMPQ R10, $0x20
+	CMPQ R11, $0x20
 	JA   match_esc_52_encodeBlockSIMDPhrasesAsm64K
 	JMP  match_rest_55_encodeBlockSIMDPhrasesAsm64K
 
@@ -105088,39 +105029,39 @@ match_short_loop_56_encodeBlockSIMDPhrasesAsm64K:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ $0x00000001, CX
-	SUBQ $0x20, R10
-	CMPQ R10, $0x20
+	SUBQ $0x20, R11
+	CMPQ R11, $0x20
 	JA   match_short_loop_56_encodeBlockSIMDPhrasesAsm64K
 
 match_rest_55_encodeBlockSIMDPhrasesAsm64K:
-	LEAQ (CX)(R10*4), CX
+	LEAQ (CX)(R11*4), CX
 	JMP  match_tok_19_encodeBlockSIMDPhrasesAsm64K
 
 exit2_1_26_encodeBlockSIMDPhrasesAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ CX, 295032(AX)
-	SUBQ CX, BX
+	MOVQ R8, 295032(AX)
+	SUBQ R8, BX
 	MOVQ BX, 295040(AX)
-	MOVQ R8, 295048(AX)
+	MOVQ R10, 295048(AX)
 	MOVQ $0x00000001, 295024(AX)
 	MOVQ $0x00000002, ret+88(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm64K
 
 split_28_encodeBlockSIMDPhrasesAsm64K:
-	MOVQ $0x00008000, R10
-	SUBQ 24(SP), R10
-	CMPQ R8, $0x20
+	MOVQ $0x00008000, CX
+	SUBQ 24(SP), CX
+	CMPQ R10, $0x20
 	JB   split_short_57_encodeBlockSIMDPhrasesAsm64K
-	LEAQ (R10)(R10*8), R10
+	LEAQ (CX)(CX*8), CX
 
 split_short_57_encodeBlockSIMDPhrasesAsm64K:
-	SHLQ $0x05, R10
-	CMPQ R9, R10
+	SHLQ $0x05, CX
+	CMPQ R9, CX
 	JA   exit2_1_26_encodeBlockSIMDPhrasesAsm64K
 	JMP  one_op_27_encodeBlockSIMDPhrasesAsm64K
 
 match_long_29_encodeBlockSIMDPhrasesAsm64K:
-	CMPQ R8, $0x20
+	CMPQ R10, $0x20
 	JB   match_short_59_encodeBlockSIMDPhrasesAsm64K
 	CMPQ R9, $0x00000120
 	JA   match_big_60_encodeBlockSIMDPhrasesAsm64K
@@ -105483,37 +105424,36 @@ search_encodeBetterBlockSIMDPhrasesAsm64K:
 	SHRQ    $0x07, CX
 	CMPQ    120(SP), CX
 	JB      probe_closed_2_encodeBetterBlockSIMDPhrasesAsm64K
-	MOVQ    BX, CX
-	SUBQ    8(SP), CX
+	MOVQ    BX, SI
+	SUBQ    8(SP), SI
 	ADDQ    $0x01, 112(SP)
-	LEAQ    (AX)(BX*1), SI
-	MOVQ    SI, 184(SP)
-	MOVQ    src_len+16(FP), SI
-	SUBQ    BX, SI
-	MOVQ    SI, 168(SP)
-	MOVQ    CX, 176(SP)
+	LEAQ    (AX)(BX*1), CX
+	MOVQ    CX, 184(SP)
+	MOVQ    (CX), DI
+	SHLQ    $0x20, DI
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, DI
+	MOVQ    88(SP), CX
+	SHRQ    CL, DI
+	MOVQ    DI, R11
+	SHRQ    $0x06, R11
+	MOVQ    96(SP), CX
+	MOVQ    (CX)(R11*8), R11
+	MOVQ    DI, CX
+	SHRQ    CL, R11
+	TESTQ   $0x00000001, R11
+	JZ      probe_lose_3_encodeBetterBlockSIMDPhrasesAsm64K
+	MOVQ    src_len+16(FP), CX
+	SUBQ    BX, CX
+	MOVQ    CX, 168(SP)
+	MOVQ    SI, 176(SP)
 	XORQ    CX, CX
 	MOVQ    CX, 144(SP)
 	MOVQ    CX, 152(SP)
-	MOVQ    184(SP), SI
-	MOVQ    (SI), SI
-	SHLQ    $0x20, SI
-	MOVQ    $0x9e3779b1, CX
-	IMULQ   CX, SI
-	MOVQ    88(SP), CX
-	SHRQ    CL, SI
-	MOVQ    SI, BX
-	SHRQ    $0x06, BX
-	MOVQ    96(SP), CX
-	MOVQ    (CX)(BX*8), BX
-	MOVQ    SI, CX
-	SHRQ    CL, BX
-	TESTQ   $0x00000001, BX
-	JZ      probe_lose_3_encodeBetterBlockSIMDPhrasesAsm64K
-	SHRQ    $0x04, SI
-	SHLQ    $0x06, SI
+	SHRQ    $0x04, DI
+	SHLQ    $0x06, DI
 	MOVQ    pb_base+56(FP), BX
-	ADDQ    SI, BX
+	ADDQ    DI, BX
 	MOVQ    184(SP), DI
 	MOVQ    (DI), DI
 	XORL    SI, SI
@@ -105705,9 +105645,9 @@ match_back_4_encodeBetterBlockSIMDPhrasesAsm64K:
 	JMP     match_back_4_encodeBetterBlockSIMDPhrasesAsm64K
 
 match_back_end_5_encodeBetterBlockSIMDPhrasesAsm64K:
-	MOVQ BX, R12
 	MOVQ BX, R11
-	SUBQ CX, R11
+	MOVQ BX, R12
+	SUBQ CX, R12
 	ADDQ $0x04, BX
 	ADDQ $0x04, CX
 	JMP  ext_check_7_encodeBetterBlockSIMDPhrasesAsm64K
@@ -105732,34 +105672,33 @@ ext_end_8_encodeBetterBlockSIMDPhrasesAsm64K:
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
 	JB    probe_closed_10_encodeBetterBlockSIMDPhrasesAsm64K
-	MOVQ  R11, 160(SP)
-	MOVQ  R12, CX
-	SUBQ  8(SP), CX
+	MOVQ  R12, 160(SP)
+	MOVQ  R11, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(R12*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  R12, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 144(SP)
-	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), DI
-	MOVQ  (DI), DI
+	LEAQ  (AX)(R11*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), DI
 	SHLQ  $0x20, DI
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, DI
 	MOVQ  88(SP), CX
 	SHRQ  CL, DI
-	MOVQ  DI, SI
-	SHRQ  $0x06, SI
+	MOVQ  DI, R12
+	SHRQ  $0x06, R12
 	MOVQ  96(SP), CX
-	MOVQ  (CX)(SI*8), SI
+	MOVQ  (CX)(R12*8), R12
 	MOVQ  DI, CX
-	SHRQ  CL, SI
-	TESTQ $0x00000001, SI
+	SHRQ  CL, R12
+	TESTQ $0x00000001, R12
 	JZ    probe_lose_11_encodeBetterBlockSIMDPhrasesAsm64K
+	MOVQ  src_len+16(FP), CX
+	SUBQ  R11, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 144(SP)
+	MOVQ  CX, 152(SP)
 	SHRQ  $0x04, DI
 	SHLQ  $0x06, DI
 	MOVQ  pb_base+56(FP), SI
@@ -105933,26 +105872,26 @@ entry_short_12_encodeBetterBlockSIMDPhrasesAsm64K:
 	JMP  entry_encodeBetterBlockSIMDPhrasesAsm64K
 
 probe_lose_11_encodeBetterBlockSIMDPhrasesAsm64K:
-	MOVQ 184(SP), R12
-	SUBQ AX, R12
+	MOVQ 184(SP), R11
+	SUBQ AX, R11
 	MOVQ tab+32(FP), SI
 	LEAQ 131072(SI), DI
-	MOVQ 160(SP), R11
+	MOVQ 160(SP), R12
 
 probe_closed_10_encodeBetterBlockSIMDPhrasesAsm64K:
-	LEAQ 5(R12), CX
+	LEAQ 5(R11), CX
 	CMPQ BX, CX
 	JBE  short_13_encodeBetterBlockSIMDPhrasesAsm64K
 
 near_14_encodeBetterBlockSIMDPhrasesAsm64K:
-	LEAQ 33(R12), CX
+	LEAQ 33(R11), CX
 	CMPQ BX, CX
 	JEQ  cut_15_encodeBetterBlockSIMDPhrasesAsm64K
 
 cut_back_16_encodeBetterBlockSIMDPhrasesAsm64K:
 	CMPQ  BX, DX
 	JGE   indexed_17_encodeBetterBlockSIMDPhrasesAsm64K
-	LEAQ  1(R12), CX
+	LEAQ  1(R11), CX
 	LEAQ  -2(BX), R10
 	MOVQ  (AX)(CX*1), R13
 	SHLQ  $0x08, R13
@@ -105999,7 +105938,7 @@ index_loop_18_encodeBetterBlockSIMDPhrasesAsm64K:
 	JMP   index_loop_18_encodeBetterBlockSIMDPhrasesAsm64K
 
 indexed_17_encodeBetterBlockSIMDPhrasesAsm64K:
-	MOVQ R12, SI
+	MOVQ R11, SI
 	SUBQ 8(SP), SI
 	CMPQ SI, $0x00000120
 	JA   exit2_0_19_encodeBetterBlockSIMDPhrasesAsm64K
@@ -106007,39 +105946,39 @@ indexed_17_encodeBetterBlockSIMDPhrasesAsm64K:
 	CMPQ CX, (SP)
 	JG   exit2_0_19_encodeBetterBlockSIMDPhrasesAsm64K
 	MOVQ BX, DI
-	SUBQ R12, DI
+	SUBQ R11, DI
 	CMPQ DI, $0x20
 	JBE  one_op_20_encodeBetterBlockSIMDPhrasesAsm64K
 	CMPQ DI, $0x00000120
 	JA   split_21_encodeBetterBlockSIMDPhrasesAsm64K
-	CMPQ R11, $0x20
+	CMPQ R12, $0x20
 	JB   split_21_encodeBetterBlockSIMDPhrasesAsm64K
 
 one_op_20_encodeBetterBlockSIMDPhrasesAsm64K:
-	MOVQ    R11, CX
+	MOVQ    R12, CX
 	SHRQ    $0x03, CX
 	ORQ     $0x01, CX
 	BSRQ    CX, CX
-	MOVQ    R11, R10
+	MOVQ    R12, R10
 	SHRQ    CL, R10
-	LEAQ    (R10)(CX*8), R12
+	LEAQ    (R10)(CX*8), R11
 	MOVQ    40(SP), R13
-	MOVB    R12, (R13)
+	MOVB    R11, (R13)
 	INCQ    40(SP)
 	SHLQ    CL, R10
-	MOVQ    R11, R12
-	SUBQ    R10, R12
+	MOVQ    R12, R11
+	SUBQ    R10, R11
 	MOVQ    64(SP), R10
 	ADDQ    CX, R10
 	MOVQ    64(SP), CX
-	SHLQ    CL, R12
-	ORQ     80(SP), R12
+	SHLQ    CL, R11
+	ORQ     80(SP), R11
 	MOVQ    48(SP), CX
-	MOVL    R12, (CX)
+	MOVL    R11, (CX)
 	MOVQ    R10, CX
 	ANDQ    $0x20, CX
-	SHRQ    CL, R12
-	MOVQ    R12, 80(SP)
+	SHRQ    CL, R11
+	MOVQ    R11, 80(SP)
 	SHRQ    $0x03, CX
 	ADDQ    CX, 48(SP)
 	ANDQ    $0x1f, R10
@@ -106055,11 +105994,11 @@ one_op_20_encodeBetterBlockSIMDPhrasesAsm64K:
 	ADDQ    CX, 32(SP)
 	MOVQ    8(SP), R10
 	ADDQ    AX, R10
-	MOVQ    56(SP), R12
+	MOVQ    56(SP), R11
 	MOVOU   (R10), X0
 	MOVOU   16(R10), X1
-	MOVOU   X0, (R12)
-	MOVOU   X1, 16(R12)
+	MOVOU   X0, (R11)
+	MOVOU   X1, 16(R11)
 	CMPQ    SI, $0x20
 	JA      lits_long_22_encodeBetterBlockSIMDPhrasesAsm64K
 
@@ -106067,13 +106006,13 @@ lits_done_23_encodeBetterBlockSIMDPhrasesAsm64K:
 	ADDQ  SI, 56(SP)
 	ADDQ  CX, CX
 	LEAQ  1(AX), SI
-	SUBQ  R11, SI
+	SUBQ  R12, SI
 	MOVQ  SI, 16(SP)
 	CMPQ  DI, $0x20
 	JA    match_long_25_encodeBetterBlockSIMDPhrasesAsm64K
 	LEAQ  (CX)(DI*4), CX
 	XORL  SI, SI
-	CMPQ  R11, DI
+	CMPQ  R12, DI
 	SETCS SI
 	ORQ   SI, 72(SP)
 
@@ -106140,33 +106079,32 @@ ext_end_31_encodeBetterBlockSIMDPhrasesAsm64K:
 	SHRQ  $0x07, CX
 	CMPQ  120(SP), CX
 	JB    probe_closed_33_encodeBetterBlockSIMDPhrasesAsm64K
-	MOVQ  R10, CX
-	SUBQ  8(SP), CX
+	MOVQ  R10, SI
+	SUBQ  8(SP), SI
 	ADDQ  $0x01, 112(SP)
-	LEAQ  (AX)(R10*1), SI
-	MOVQ  SI, 184(SP)
-	MOVQ  src_len+16(FP), SI
-	SUBQ  R10, SI
-	MOVQ  SI, 168(SP)
-	MOVQ  CX, 176(SP)
-	XORQ  CX, CX
-	MOVQ  CX, 144(SP)
-	MOVQ  CX, 152(SP)
-	MOVQ  184(SP), DI
-	MOVQ  (DI), DI
+	LEAQ  (AX)(R10*1), CX
+	MOVQ  CX, 184(SP)
+	MOVQ  (CX), DI
 	SHLQ  $0x20, DI
 	MOVQ  $0x9e3779b1, CX
 	IMULQ CX, DI
 	MOVQ  88(SP), CX
 	SHRQ  CL, DI
-	MOVQ  DI, SI
-	SHRQ  $0x06, SI
+	MOVQ  DI, R12
+	SHRQ  $0x06, R12
 	MOVQ  96(SP), CX
-	MOVQ  (CX)(SI*8), SI
+	MOVQ  (CX)(R12*8), R12
 	MOVQ  DI, CX
-	SHRQ  CL, SI
-	TESTQ $0x00000001, SI
+	SHRQ  CL, R12
+	TESTQ $0x00000001, R12
 	JZ    probe_lose_34_encodeBetterBlockSIMDPhrasesAsm64K
+	MOVQ  src_len+16(FP), CX
+	SUBQ  R10, CX
+	MOVQ  CX, 168(SP)
+	MOVQ  SI, 176(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 144(SP)
+	MOVQ  CX, 152(SP)
 	SHRQ  $0x04, DI
 	SHLQ  $0x06, DI
 	MOVQ  pb_base+56(FP), SI
@@ -106593,11 +106531,11 @@ short_13_encodeBetterBlockSIMDPhrasesAsm64K:
 	MOVQ maxOff4+40(FP), R13
 
 five_53_encodeBetterBlockSIMDPhrasesAsm64K:
-	CMPQ R11, R13
+	CMPQ R12, R13
 	JBE  near_14_encodeBetterBlockSIMDPhrasesAsm64K
 	LEAQ 1(AX), CX
 	SUBQ 16(SP), CX
-	CMPQ CX, R11
+	CMPQ CX, R12
 	JEQ  near_14_encodeBetterBlockSIMDPhrasesAsm64K
 	LEAQ 1(R10), BX
 	CMPQ BX, DX
@@ -106613,10 +106551,10 @@ cut_15_encodeBetterBlockSIMDPhrasesAsm64K:
 
 exit2_0_19_encodeBetterBlockSIMDPhrasesAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ R12, 295032(AX)
-	SUBQ R12, BX
+	MOVQ R11, 295032(AX)
+	SUBQ R11, BX
 	MOVQ BX, 295040(AX)
-	MOVQ R11, 295048(AX)
+	MOVQ R12, 295048(AX)
 	MOVQ $0x00000000, 295024(AX)
 	MOVQ $0x00000002, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDPhrasesAsm64K
@@ -106624,7 +106562,7 @@ exit2_0_19_encodeBetterBlockSIMDPhrasesAsm64K:
 split_21_encodeBetterBlockSIMDPhrasesAsm64K:
 	MOVQ $0x00008000, CX
 	SUBQ 24(SP), CX
-	CMPQ R11, $0x20
+	CMPQ R12, $0x20
 	JB   split_short_54_encodeBetterBlockSIMDPhrasesAsm64K
 	LEAQ (CX)(CX*8), CX
 
@@ -106645,23 +106583,23 @@ lits_long_22_encodeBetterBlockSIMDPhrasesAsm64K:
 
 lits_loop_55_encodeBetterBlockSIMDPhrasesAsm64K:
 	ADDQ  $0x20, R10
-	ADDQ  $0x20, R12
+	ADDQ  $0x20, R11
 	CMPQ  R13, $0x20
 	JBE   lits_last_56_encodeBetterBlockSIMDPhrasesAsm64K
 	MOVOU (R10), X0
 	MOVOU 16(R10), X1
-	MOVOU X0, (R12)
-	MOVOU X1, 16(R12)
+	MOVOU X0, (R11)
+	MOVOU X1, 16(R11)
 	SUBQ  $0x20, R13
 	JMP   lits_loop_55_encodeBetterBlockSIMDPhrasesAsm64K
 
 lits_last_56_encodeBetterBlockSIMDPhrasesAsm64K:
 	LEAQ  -32(R10)(R13*1), R10
-	LEAQ  -32(R12)(R13*1), R12
+	LEAQ  -32(R11)(R13*1), R11
 	MOVOU (R10), X0
 	MOVOU 16(R10), X1
-	MOVOU X0, (R12)
-	MOVOU X1, 16(R12)
+	MOVOU X0, (R11)
+	MOVOU X1, 16(R11)
 	JMP   lits_done_23_encodeBetterBlockSIMDPhrasesAsm64K
 
 exit1_0_24_encodeBetterBlockSIMDPhrasesAsm64K:
@@ -106671,7 +106609,7 @@ exit1_0_24_encodeBetterBlockSIMDPhrasesAsm64K:
 	JMP  return_encodeBetterBlockSIMDPhrasesAsm64K
 
 match_long_25_encodeBetterBlockSIMDPhrasesAsm64K:
-	CMPQ R11, $0x20
+	CMPQ R12, $0x20
 	JB   match_short_58_encodeBetterBlockSIMDPhrasesAsm64K
 	CMPQ DI, $0x00000120
 	JA   match_big_59_encodeBetterBlockSIMDPhrasesAsm64K

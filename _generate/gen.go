@@ -437,23 +437,15 @@ func (b *dictB5) open(closed LabelRef) {
 // does, and counts the probe and a hit. It leaves the entry in idx, n and gain, and goes to none without one.
 func (b *dictB5) find(src reg.GPVirtual, pos, ll reg.Register, lenSrc Mem, none LabelRef) {
 	ADDQ(U8(1), b.lookups)
+	// The hash of 4 bytes, of phraseFilterBits more bits than the buckets: its bit of the filter, which most probes
+	// stop at, then its bucket.
+	bk, h, p := GP64(), GP64(), GP64()
 	{
-		sp, rem := GP64(), GP64()
+		sp := GP64()
 		LEAQ(Mem{Base: src, Index: pos, Scale: 1}, sp)
 		MOVQ(sp, b.sp)
-		MOVQ(lenSrc, rem)
-		SUBQ(pos, rem)
-		MOVQ(rem, b.rem)
-		MOVQ(ll, b.ll)
-		z := GP64()
-		XORQ(z, z)
-		MOVQ(z, b.n)
-		MOVQ(z, b.gain)
+		MOVQ(Mem{Base: sp}, h)
 	}
-	// The hash of 4 bytes, of phraseFilterBits more bits than the buckets: its bit of the filter, then its bucket.
-	bk, h, p := GP64(), GP64(), GP64()
-	MOVQ(b.sp, h)
-	MOVQ(Mem{Base: h}, h)
 	SHLQ(U8(32), h)
 	MOVQ(Imm(hashPrime(4)), p)
 	IMULQ(p, h)
@@ -469,6 +461,17 @@ func (b *dictB5) find(src reg.GPVirtual, pos, ll reg.Register, lenSrc Mem, none 
 		SHRQ(reg.CL, w)
 		TESTQ(U32(1), w)
 		JZ(none)
+	}
+	{
+		rem := GP64()
+		MOVQ(lenSrc, rem)
+		SUBQ(pos, rem)
+		MOVQ(rem, b.rem)
+		MOVQ(ll, b.ll)
+		z := GP64()
+		XORQ(z, z)
+		MOVQ(z, b.n)
+		MOVQ(z, b.gain)
 	}
 	SHRQ(U8(phraseFilterBits), h)
 	SHLQ(U8(6), h)
