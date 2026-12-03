@@ -603,7 +603,7 @@ func TestDictBuild(t *testing.T) {
 
 	mzFail(t, dir, "at least 2", "dict", "build", "-train", "3K", "s00.json", "s01.json")
 	mzFail(t, dir, "-size", "dict", "build", "-size", "200K", "s*.json")
-	mzFail(t, dir, "-level", "dict", "build", "-level", "2,4", "s*.json")
+	mzFail(t, dir, "-level", "dict", "build", "-level", "2,5", "s*.json")
 	mzFail(t, dir, "-o takes one level", "dict", "build", "-level", "1,2", "-o", "c.mzd", "s*.json")
 }
 
@@ -1052,4 +1052,18 @@ func TestDictExtract(t *testing.T) {
 	mzFail(t, dir, "is not a MinLZ stream", "dict", "extract", "y")
 	mzFail(t, dir, "cut1.mz: unexpected EOF", "dict", "extract", "-o", "out", "cut1.mz")
 	mzFail(t, dir, "cut2.mz: unexpected EOF", "dict", "extract", "-o", "out", "cut2.mz")
+}
+
+func TestDictLevelAliases(t *testing.T) {
+	for _, c := range []struct {
+		name, same string
+	}{{"-1", "xfast"}, {"4", "ultra"}} {
+		for _, classic := range []bool{false, true} {
+			got, err := dictLevel(c.name, classic)
+			want, _ := dictLevel(c.same, classic)
+			if err != nil || got != want {
+				t.Errorf("-level %s, classic %v: level %d, %v, want %d", c.name, classic, got, err, want)
+			}
+		}
+	}
 }

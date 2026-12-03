@@ -369,6 +369,9 @@ func dictLevel(name string, classic bool) (int, error) {
 		"2":     {minlz.LevelBalancedSIMD, minlz.LevelBalanced},
 		"3":     {minlz.LevelSmallestSIMD, minlz.LevelSmallest},
 		"ultra": {minlz.LevelUltraSIMD, minlz.LevelUltra},
+		// Undocumented aliases, by the numbers of the levels.
+		"-1": {minlz.LevelSuperFastSIMD, minlz.LevelSuperFast},
+		"4":  {minlz.LevelUltraSIMD, minlz.LevelUltra},
 	}
 	l, ok := levels[name]
 	if !ok {
