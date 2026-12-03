@@ -64,8 +64,8 @@ type phraseChains struct {
 	// buf is the phrase book with its padding, as in dictPhrases.
 	buf  []byte
 	bits uint8
-	// start has the index in ents of the first entry of each chain, and then len(ents).
-	start []uint32
+	// start has the index in ents of the first entry of each chain, and then len(ents), at most 65535.
+	start []uint16
 	ents  []phraseLink
 }
 
@@ -86,7 +86,7 @@ func newPhraseChains(p *dictPhrases) *phraseChains {
 		}
 	}
 	b := uint8(min(16, max(8, bits.Len(uint(len(order)))+1)))
-	c := &phraseChains{buf: p.buf[:cap(p.buf)], bits: b, start: make([]uint32, 1<<b+1), ents: make([]phraseLink, len(order))}
+	c := &phraseChains{buf: p.buf[:cap(p.buf)], bits: b, start: make([]uint16, 1<<b+1), ents: make([]phraseLink, len(order))}
 	hash := func(i uint16) uint32 { return hash4(load64(c.buf, int(p.dir[i]&(1<<24-1))), b) }
 	slices.SortFunc(order, func(x, y uint16) int {
 		if hx, hy := hash(x), hash(y); hx != hy {
@@ -113,8 +113,8 @@ func newPhraseChains(p *dictPhrases) *phraseChains {
 // chain returns the entries that a walk from the 4 bytes in the low bits of cv looks at.
 func (c *phraseChains) chain(cv uint64) []phraseLink {
 	h := hash4(cv, c.bits)
-	from := c.start[h]
-	return c.ents[from:min(c.start[h+1], from+phraseChainMax)]
+	from := int(c.start[h])
+	return c.ents[from:min(int(c.start[h+1]), from+phraseChainMax)]
 }
 
 // starts reports whether the first 8 bytes of e, or as many as it has, are those in cv.
@@ -130,8 +130,9 @@ func (c *phraseChains) longest(src []byte, p int) (idx, n int) {
 	ch := c.chain(cv)
 	for i := range ch {
 		e := &ch[i]
-		if n := int(e.n); p+n <= len(src) && e.starts(cv) && (n <= 8 || phraseEq(src, p, c.buf, int(e.off), n)) {
-			return int(e.idx), int(e.n)
+		n = int(e.n)
+		if p+n <= len(src) && e.starts(cv) && (n <= 8 || phraseEq(src, p, c.buf, int(e.off), n)) {
+			return int(e.idx), n
 		}
 	}
 	return 0, 0
