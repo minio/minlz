@@ -11,6 +11,7 @@ A dictionary is data that blocks start from:
 * A *repeat position*: the position in the content that the repeat offset of blocks starts at.
 
 The content, the tables and the phrase book may be empty, and all but the content may be absent.
+A dictionary may also have a *comment*, text that blocks don't use (1.7).
 
 Blocks that use a dictionary have block types of their own (2).
 A stream embeds its dictionary, or names it by its ID, right after the stream identifier (3.1, 3.2).
@@ -19,8 +20,9 @@ A stream embeds its dictionary, or names it by its ID, right after the stream id
 
 ## 1 Layout
 
-    dictionary:   | ID | flags | repeat | tables | phrase book | content |
+    dictionary:   | ID | flags | comment | repeat | tables | phrase book | content |
 
+    comment:      | uvarint size | block |                           if flags bit 3 is set
     repeat:       | uvarint position |                               if flags bit 0 is set
     tables:       | uvarint size | counts | table | table | ... |    if flags bit 1 is set
     phrase book:  | uvarint size | block |                           if flags bit 2 is set
@@ -31,30 +33,36 @@ A stream embeds its dictionary, or names it by its ID, right after the stream id
 | 0          | A repeat position follows (1.2) |
 | 1          | Dictionary tables follow (1.3)  |
 | 2          | A phrase book follows (1.4)     |
-| 3-7        | Reserved, must be 0             |
+| 3          | A comment follows (1.7)         |
+| 4-7        | Reserved, must be 0             |
 
 The ID is 8 bytes, and the flags 1 byte.
-The size before the tables and before the phrase book is the number of bytes of the section after the uvarint.
+The size before the comment, the tables and the phrase book is the number of bytes of the section after the uvarint.
 Uvarints are as in [SPEC_SIMD.md](SPEC_SIMD.md) 2.1: at most 10 bytes, and not necessarily minimal.
 The data of a section must end exactly at its size.
 
 The content is the rest of the dictionary, and is always present (1.5).
 So the smallest dictionary is 10 bytes: the ID, a flags byte of 0, and an empty content block.
 
-The tables, the phrase book and the content are the sections of the dictionary.
+The comment, the tables, the phrase book and the content are the sections of the dictionary.
 A dictionary is valid only if its repeat position and all its sections are (A.1).
 A block of type 2-5 uses the content, a block of type 4 or 5 the phrase book, and a block that selects a dictionary table (2.3) the tables.
+No block uses the comment.
 
 A decoder may decode a section when a block first uses it: it must report an invalid section before a block uses it,
-and may leave a section that no block uses unchecked. A reader can skip the tables and the phrase book by their size, without decoding them.
+and may leave a section that no block uses unchecked. A reader can skip the comment, the tables and the phrase book by their size,
+without decoding them.
 
 ### 1.1 ID
 
-The ID is the XXH3 64-bit hash (seed 0) of everything after it, as stored, in 8 bytes little endian.
-A reader checks it before it decodes anything else of the dictionary.
+The ID is the XXH3 64-bit hash (seed 0) of the dictionary as stored after the ID, but without its comment,
+in 8 bytes little endian. The hashed bytes are the flags byte with bit 3 cleared, followed by everything after the comment.
+Without a comment, they are everything after the ID.
+A reader checks the ID before it decodes any section of the dictionary.
 
-The ID names the dictionary in streams (3.2). Dictionaries with the same ID are taken to be the same dictionary.
-As it hashes the stored bytes, the same dictionary stored differently has another ID.
+The ID names the dictionary in streams (3.2). Dictionaries with the same ID are taken to be the same dictionary, whatever their comments.
+As it hashes the stored bytes, the same dictionary stored differently has another ID,
+but adding, changing or removing its comment doesn't change the ID.
 
 ### 1.2 Repeat Position
 
@@ -112,11 +120,20 @@ An empty content is a block that decodes to nothing, such as the single byte 0, 
 
 ### 1.6 Stored Blocks
 
-The phrase book and the content are each stored as a MinLZ block (type 0, [SPEC.md](SPEC.md)) or a SIMD block (type 1, [SPEC_SIMD.md](SPEC_SIMD.md)),
+The comment, the phrase book and the content are each stored as a MinLZ block (type 0, [SPEC.md](SPEC.md)) or a SIMD block (type 1, [SPEC_SIMD.md](SPEC_SIMD.md)),
 starting with its indicator byte, which must be 0. They must not use a dictionary.
 The SIMD flag of the stream identifier ([SPEC.md](SPEC.md) 4.1) does not apply to them.
 
 A MinLZ block with decoded size 0 holds its bytes as they are ([SPEC.md](SPEC.md) 1.1).
+
+### 1.7 Comment
+
+    comment:  | uvarint size | block |
+
+The block decodes to the comment: text of at most 16384 bytes, which must be valid UTF-8 ([RFC 3629](https://www.rfc-editor.org/rfc/rfc3629)).
+A dictionary with flags bit 3 set has a comment, also an empty one.
+
+The ID does not hash the comment (1.1).
 
 # BLOCKS WITH A DICTIONARY
 
@@ -424,16 +441,17 @@ A decoder checks the ID, the flags, the repeat position and the section sizes wh
 and each section at the latest before a block uses it (1).
 
 * A dictionary that ends before its content block.
-* An ID that is not the hash of the rest of the dictionary (1.1).
+* An ID that is not the hash of the dictionary without its comment (1.1).
 * Reserved flag bits that are set.
 * A repeat position longer than 10 bytes, or not less than the size of the content (1.2).
 * A section size longer than 10 bytes, above 64 bits, or past the end of the dictionary, or a section whose data does not end exactly at its size.
 * A count above 4, or above 3 for the literals.
 * A table mode other than 2 or 3, or 2-4 for the literals.
 * A table that breaks the table rules of [SPEC_SIMD.md](SPEC_SIMD.md) B.3, with the token layout of 2.4.
-* A phrase book or content that is not a valid block of type 0 or 1 (1.6).
+* A comment, phrase book or content that is not a valid block of type 0 or 1 (1.6).
 * A phrase book that doesn't decode to exactly its count, lengths and bytes, or with a length above 64.
 * A content that decodes to more than 128 KiB.
+* A comment that decodes to more than 16384 bytes, or to bytes that are not valid UTF-8 (1.7).
 
 ## A.2 Blocks
 
@@ -484,8 +502,7 @@ These checks of [SPEC_SIMD.md](SPEC_SIMD.md) Appendix B change in types 2 and 4:
   * positions that don't strictly increase, or a position at or above CompressedSize when that is known;
   * a listed stream whose identifier and dictionary chunk extend past the position of the next listed stream;
   * an identifier that a stream identifier can't have ([SPEC.md](SPEC.md) 4.1);
-  * a Size of 1-13 or above 16777219, which no 0x21 chunk can have (1), or two listed streams with the same ID
-    and different Sizes above 0;
+  * a Size of 1-13 or above 16777219, which no 0x21 chunk can have (1);
   * a stored entry with no listed stream at or below it, or an entry inside the identifier or the dictionary chunk
     of its stream, other than at the first byte of the identifier.
 * When a decoder reads the identifier or the dictionary chunk of a listed stream (3.4): no stream identifier at its position,

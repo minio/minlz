@@ -384,7 +384,7 @@ func TestReadStreamDictErrors(t *testing.T) {
 		{"dictionary chunk first", slices.Concat(ea, dictID), "outside a stream"},
 		// Dictionary chunks (A.1, A.3).
 		{"0x21 with a wrong ID", slices.Concat(dictID, embed(badID)), "is not the hash"},
-		{"0x21 with a reserved flag", slices.Concat(dictID, embed(withID([]byte{8, 0}))), "reserved flags"},
+		{"0x21 with a reserved flag", slices.Concat(dictID, embed(withID([]byte{0x10, 0}))), "reserved flags"},
 		{"0x21 of only an ID", slices.Concat(dictID, embed(le64(xxh3.Hash(nil)))), "ends before its content block"},
 		{"empty 0x21", slices.Concat(dictID, embed(nil)), "ends before its content block"},
 		{"0x22 of 7 bytes", slices.Concat(dictID, mkChunk(ChunkDictID, make([]byte, 7))), "of 7 bytes, want 8"},
@@ -723,6 +723,8 @@ func TestLoadIndexDict(t *testing.T) {
 		{"0x40", indexChunk(ChunkIndex, -1, es, nil), ""},
 		{"one ID in a 0x21 and a 0x22 chunk", index(with(2, func(s *IndexStream) { s.ID = ss[0].ID }), 61, 923), ""},
 		{"one ID in two 0x21 chunks", index(with(2, func(s *IndexStream) { s.ID, s.Size = ss[0].ID, 50 }), 61, 961), ""},
+		// A dictionary with a comment has the ID of the one without.
+		{"one ID with two sizes", index(with(2, func(s *IndexStream) { s.ID, s.Size = ss[0].ID, 51 }), 61, 962), ""},
 		{"size 14", index(with(0, func(s *IndexStream) { s.Size = 14 }), 25), ""},
 		{"the largest size", index([]IndexStream{{0, []byte{0x86, 1}, 7, 4 + 16777215}}), ""},
 		{"a start that ends at the next stream", index(with(0, func(s *IndexStream) { s.Size = 189 }), 0, 200), ""},
@@ -754,7 +756,6 @@ func TestLoadIndexDict(t *testing.T) {
 		{"size 1", index(with(0, func(s *IndexStream) { s.Size = 1 })), "invalid size 1"},
 		{"negative size", index(with(0, func(s *IndexStream) { s.Size = -1 })), "invalid size -1"},
 		{"size above the chunk limit", index([]IndexStream{{0, []byte{0x86, 1}, 7, 4 + 16777216}}), "invalid size 16777220"},
-		{"one ID with two sizes", index(with(2, func(s *IndexStream) { s.ID, s.Size = ss[0].ID, 51 })), "with sizes 50 and 51"},
 		{"entry before the first stream", index(with(0, func(s *IndexStream) { s.Position = 10 }), 5), "no listed stream at or below it"},
 		{"stored entry at 0 without a stream there", index(ss[1:], 0), "no listed stream at or below it"},
 		{"entry in an identifier", index(ss, 1), "inside the identifier"},

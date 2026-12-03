@@ -56,6 +56,26 @@ func testSection(b []byte) []byte {
 	return append(binary.AppendUvarint(nil, uint64(len(b))), b...)
 }
 
+// testDictID returns the ID that the dictionary b should have: the hash of its bytes after the ID,
+// without the comment section if it has one (SPEC_DICT.md 1.1).
+func testDictID(b []byte) uint64 {
+	body := b[dictIDSize:]
+	if len(body) > 0 && body[0]&dictFlagComment != 0 {
+		if v, n := binary.Uvarint(body[1:]); n > 0 && v <= uint64(len(body)-1-n) {
+			body = slices.Concat([]byte{body[0] &^ dictFlagComment}, body[1+n+int(v):])
+		}
+	}
+	return xxh3.Hash(body)
+}
+
+// testWithComment returns the dictionary b with the comment section of the block blk after its flags, and the ID of b.
+func testWithComment(b, blk []byte) []byte {
+	return slices.Concat(b[:dictIDSize], []byte{b[dictIDSize] | dictFlagComment}, testSection(blk), b[dictIDSize+1:])
+}
+
+// testComment is the comment of the dictionaries of testPhraseDict and testSIMDDict, which streams don't embed.
+const testComment = "a test dictionary, é\nline 2"
+
 // testPhraseBook returns the decoded form of a phrase book with entries.
 func testPhraseBook(entries ...string) []byte {
 	b := binary.LittleEndian.AppendUint16(nil, uint16(len(entries)))
@@ -132,7 +152,7 @@ func TestDictInfo(t *testing.T) {
 	none := DictInfo{ContentSize: len(content), RepeatPosition: -1, PhraseEntries: -1, PhraseBytes: -1}
 	last := none
 	last.RepeatPosition = len(content) - 1
-	full := DictInfo{ContentSize: len(content), RepeatPosition: 5, PhraseEntries: 3, PhraseBytes: 5, Tables: [5]int{4, 4, 4, 4, 3}}
+	full := DictInfo{ContentSize: len(content), RepeatPosition: 5, PhraseEntries: 3, PhraseBytes: 5, Tables: [5]int{4, 4, 4, 4, 3}, CommentSize: 20 * len(testComment)}
 	empty := DictInfo{RepeatPosition: -1}
 	d0, err := NewDict(content, -1)
 	if err != nil {
@@ -158,6 +178,67 @@ func TestDictInfo(t *testing.T) {
 	}
 	if got, want := (DictMissingError{d0.ID()}).Error(), "minlz: dictionary 3680-7aae-2472-a609 missing"; got != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// TestDictComment checks that the ID doesn't hash the comment (SPEC_DICT.md 1.1): a dictionary without one keeps its ID,
+// and adding, changing or removing it keeps the ID too. The reference parses the comments alike.
+func TestDictComment(t *testing.T) {
+	content := []byte("a dictionary of content alone")
+	d, err := NewDict(content, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	phrases := testPhraseDict(t, content, 3, []string{"ab", "cde"})
+	simd, _ := testSIMDDict(t, content, 5, testFullTables(), []string{"ab", "", "cde"})
+	v, n := binary.Uvarint(simd.stored[dictIDSize+1:])
+	if _, _, isSIMD, _, _, _ := isMinLZ(simd.stored[dictIDSize+1+n:][:v]); !isSIMD {
+		t.Fatal("the comment is not in a SIMD block")
+	}
+	// 16384 bytes.
+	long := strings.Repeat("ü", dictMaxComment/2)
+	for i, base := range []*Dict{d, phrases, simd} {
+		bare, err := base.WithComment("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bare.ID() != base.ID() || bare.Comment() != "" || !bytes.Equal(bare.Bytes(), base.bare) || bare.Bytes()[dictIDSize]&dictFlagComment != 0 {
+			t.Fatalf("dictionary %d: without its comment: ID %x, %x", i, bare.ID(), bare.Bytes()[:dictIDSize+1])
+		}
+		for _, text := range []string{"", "x", testComment + "\n", long} {
+			c, err := base.WithComment(text)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := bare.Bytes()
+			if text != "" {
+				want = testWithComment(want, encodeUncompressed(nil, []byte(text)))
+			}
+			info, binfo := c.Info(), base.Info()
+			info.CommentSize, binfo.CommentSize = 0, 0
+			switch {
+			case c.ID() != base.ID() || c.Comment() != text || c.Info().CommentSize != len(text) || info != binfo:
+				t.Fatalf("dictionary %d, comment %.20q: ID %x, comment %.20q, %+v", i, text, c.ID(), c.Comment(), c.Info())
+			case !bytes.Equal(c.Bytes(), want) || !bytes.Equal(c.bare, bare.Bytes()):
+				t.Fatalf("dictionary %d, comment %.20q: %x", i, text, c.Bytes()[:min(len(c.Bytes()), 40)])
+			}
+			p, err := ParseDict(c.Bytes())
+			if err != nil || p.ID() != base.ID() || p.Comment() != text {
+				t.Fatalf("dictionary %d, comment %.20q: parsed: %v", i, text, err)
+			}
+			if rd := testRefDict(t, c); rd.ID() != base.ID() || rd.Comment() != text {
+				t.Fatalf("dictionary %d, comment %.20q: reference ID %x, comment %.20q", i, text, rd.ID(), rd.Comment())
+			}
+		}
+	}
+	// The ID of content alone stays the same with a comment.
+	if c, err := d.WithComment("comment"); err != nil || c.ID() != 0x36807aae2472a609 {
+		t.Errorf("with a comment: %v", err)
+	}
+	for _, text := range []string{long + "a", "\xff", "a\xc3", "\xed\xa0\x80"} {
+		if _, err := d.WithComment(text); err != errDictComment {
+			t.Errorf("comment %.20q: %v", text, err)
+		}
 	}
 }
 
@@ -224,16 +305,32 @@ func TestParseDictInvalid(t *testing.T) {
 	dictBlock = append(dictBlock, content[2:]...)
 	badID := bytes.Clone(valid)
 	badID[0]++
+	comment := func(blk []byte) []byte { return testWithComment(valid, blk) }
+	if _, err := ParseDict(comment(encodeUncompressed(nil, []byte("text")))); err != nil {
+		t.Fatal(err)
+	}
 
 	for _, tc := range []struct {
 		name string
 		b    []byte
 		err  error
 	}{
+		{"comment-past-end", testDictBytes(dictFlagComment, []byte{100}, content), ErrCorrupt},
+		{"comment-empty-section", comment(nil), ErrCorrupt},
+		// The ID must not hash the comment.
+		{"comment-id", testDictBytes(dictFlagComment, testSection(encodeUncompressed(nil, []byte("text"))), content), ErrCorrupt},
+		{"comment-not-utf8", comment(encodeUncompressed(nil, []byte("text\xff"))), ErrCorrupt},
+		{"comment-surrogate", comment(encodeUncompressed(nil, []byte("\xed\xa0\x80"))), ErrCorrupt},
+		{"comment-too-large", comment(encodeUncompressed(nil, make([]byte, dictMaxComment+1))), ErrCorrupt},
+		{"comment-header-too-large", comment(slices.Concat([]byte{0}, binary.AppendUvarint(nil, dictMaxComment+1), []byte{0, 'a'})), ErrCorrupt},
+		{"comment-corrupt", comment([]byte{0, 5, 0, 'a'}), ErrCorrupt},
+		{"comment-snappy", comment([]byte{1, 'a'}), ErrCorrupt},
+		{"comment-dict-block", comment(dictBlock), ErrCorrupt},
+		{"comment-reserved-flag", testWithComment(testDictBytes(1<<4, content), []byte{0}), ErrUnsupported},
 		{"short", valid[:9], ErrCorrupt},
 		{"no-content", testDictBytes(0), ErrCorrupt},
 		{"id", badID, ErrCorrupt},
-		{"reserved-flag", testDictBytes(1<<3, content), ErrUnsupported},
+		{"reserved-flag", testDictBytes(1<<4, content), ErrUnsupported},
 		{"repeat-at-end", testDictBytes(dictFlagRepeat, []byte{7}, content), ErrCorrupt},
 		{"repeat-empty-content", testDictBytes(dictFlagRepeat, []byte{0, 0}), ErrCorrupt},
 		{"repeat-11-bytes", testDictBytes(dictFlagRepeat, bytes.Repeat([]byte{0x80}, 10), []byte{0}, content), ErrCorrupt},
@@ -253,6 +350,9 @@ func TestParseDictInvalid(t *testing.T) {
 	} {
 		if _, err := ParseDict(tc.b); !errors.Is(err, tc.err) {
 			t.Errorf("%s: got %v, want %v", tc.name, err, tc.err)
+		}
+		if _, err := reference.ParseDict(tc.b); err == nil {
+			t.Errorf("%s: the reference parses it", tc.name)
 		}
 	}
 }
@@ -1301,7 +1401,7 @@ func testPhraseDict(t testing.TB, content []byte, rep int, entries []string) *Di
 		parts = append(parts, binary.AppendUvarint(nil, uint64(rep)))
 	}
 	parts = append(parts, testSection(encodeUncompressed(nil, testPhraseBook(entries...))), encodeUncompressed(nil, content))
-	d, err := ParseDict(testDictBytes(flags, parts...))
+	d, err := ParseDict(testWithComment(testDictBytes(flags, parts...), encodeUncompressed(nil, []byte(testComment))))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1850,7 +1950,12 @@ func testSIMDDict(t testing.TB, content []byte, rep int, tabs *[simdLits + 1][]t
 		flags |= dictFlagPhrases
 		parts = append(parts, testSection(encodeUncompressed(nil, testPhraseBook(entries...))))
 	}
-	d, err := ParseDict(testDictBytes(flags, append(parts, encodeUncompressed(nil, content))...))
+	// A SIMD block stores the comment.
+	comment, err := Encode(nil, []byte(strings.Repeat(testComment, 20)), LevelBalancedSIMD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := ParseDict(testWithComment(testDictBytes(flags, append(parts, encodeUncompressed(nil, content))...), comment))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1916,7 +2021,7 @@ func testDictDecode(t testing.TB, d *Dict, block, want []byte) {
 // testDictAt returns d with its content in cont and its phrase book in book, which both need dictPad bytes of
 // capacity after them. They must hold what d holds.
 func testDictAt(d *Dict, cont, book []byte) *Dict {
-	c := &Dict{stored: d.stored, id: d.id, content: cont, repeat: d.repeat, tables: d.tables, tabs: d.tabs}
+	c := &Dict{stored: d.stored, bare: d.bare, id: d.id, comment: d.comment, content: cont, repeat: d.repeat, tables: d.tables, tabs: d.tabs}
 	if p := d.phrases; p != nil {
 		c.phrases = &dictPhrases{buf: book, dir: p.dir, count: p.count}
 	}
@@ -3886,7 +3991,7 @@ func TestDictTablesSample(t *testing.T) {
 	}
 }
 
-// TestDictWithTables puts a tables section into a dictionary with the other sections, and takes it out.
+// TestDictWithTables puts a tables section into a dictionary with the other sections, and takes it out. The comment goes.
 func TestDictWithTables(t *testing.T) {
 	content, entries := testDictRecords(1, 4<<10), []string{"alpha", "beta"}
 	d, _ := testSIMDDict(t, content, 10, nil, entries)
@@ -3895,10 +4000,10 @@ func TestDictWithTables(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(dt.Bytes(), want.Bytes()) {
+	if !bytes.Equal(dt.Bytes(), want.bare) {
 		t.Fatal("dictionary with tables differs")
 	}
-	if back, err := dt.withTables(nil); err != nil || !bytes.Equal(back.Bytes(), d.Bytes()) {
+	if back, err := dt.withTables(nil); err != nil || !bytes.Equal(back.Bytes(), d.bare) {
 		t.Fatal("dictionary without tables differs:", err)
 	}
 	testRefDict(t, dt)

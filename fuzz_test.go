@@ -28,6 +28,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/klauspost/compress/s2"
 	"github.com/minio/minlz/internal/fuzz"
@@ -391,7 +392,7 @@ func FuzzDecodeSIMDDict(f *testing.F) {
 	f.Fuzz(func(t *testing.T, dict []byte, typ uint8, extra uint32, body []byte) {
 		// Mutations would almost never pass the ID check, which TestParseDictInvalid covers.
 		if len(dict) >= dictIDSize {
-			binary.LittleEndian.PutUint64(dict, xxh3.Hash(dict[dictIDSize:]))
+			binary.LittleEndian.PutUint64(dict, testDictID(dict))
 		}
 		n := len(body) + 4 + simdMinSaving + int(extra)
 		if len(body) == 0 || n > maxN {
@@ -733,21 +734,38 @@ func FuzzParseDict(f *testing.F) {
 		f.Fatal(err)
 	}
 	book := testSection(encodeUncompressed(nil, testPhraseBook("one", "", "three")))
+	comment, err := Encode(nil, bytes.Repeat([]byte("a comment, é\n"), 20), LevelBalanced)
+	if err != nil {
+		f.Fatal(err)
+	}
 	f.Add(testDictBytes(0, []byte{0}))
 	f.Add(testDictBytes(dictFlagRepeat, []byte{3}, encodeUncompressed(nil, content)))
 	f.Add(testDictBytes(dictFlagRepeat|dictFlagPhrases, []byte{9}, book, compressed))
 	f.Add(testDictBytes(dictFlagPhrases, book, []byte{0}))
+	f.Add(testWithComment(testDictBytes(0, []byte{0}), []byte{0}))
+	f.Add(testWithComment(testDictBytes(dictFlagRepeat, []byte{3}, encodeUncompressed(nil, content)), encodeUncompressed(nil, []byte("comment"))))
+	f.Add(testWithComment(testDictBytes(dictFlagRepeat|dictFlagPhrases, []byte{9}, book, compressed), comment))
 	f.Fuzz(func(t *testing.T, b []byte) {
 		// Mutations would almost never pass the ID check, which TestParseDictInvalid covers.
 		if len(b) >= dictIDSize {
-			binary.LittleEndian.PutUint64(b, xxh3.Hash(b[dictIDSize:]))
+			binary.LittleEndian.PutUint64(b, testDictID(b))
 		}
 		d, err := ParseDict(b)
+		rd, rerr := reference.ParseDict(b)
+		if (err == nil) != (rerr == nil) {
+			t.Fatalf("%v, reference: %v", err, rerr)
+		}
 		if err != nil {
 			return
 		}
-		if d.ID() != binary.LittleEndian.Uint64(b) || !bytes.Equal(d.Bytes(), b) {
+		if d.ID() != binary.LittleEndian.Uint64(b) || !bytes.Equal(d.Bytes(), b) || rd.ID() != d.ID() {
 			t.Fatal("ID or bytes mismatch")
+		}
+		if c := d.Comment(); c != rd.Comment() || len(c) > dictMaxComment || !utf8.ValidString(c) {
+			t.Fatalf("comment %q, reference %q", c, rd.Comment())
+		}
+		if bare, err := d.WithComment(""); err != nil || bare.ID() != d.ID() || !bytes.Equal(bare.Bytes(), d.bare) {
+			t.Fatal("without the comment:", err)
 		}
 		if len(d.content) > MaxDictContentSize || cap(d.content) < len(d.content)+dictPad {
 			t.Fatal("content size", len(d.content), cap(d.content))

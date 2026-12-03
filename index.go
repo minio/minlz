@@ -582,8 +582,6 @@ func (i *Index) loadStreams(b []byte) ([]byte, error) {
 	}
 	b = b[l:]
 	i.Streams = slices.Grow(i.Streams, int(n))
-	// sizes has the DictSize of each dictionary that a listed 0x21 chunk embeds, which its stored bytes fix.
-	var sizes map[uint64]int
 	for range n {
 		off, l := binary.Varint(b)
 		switch {
@@ -619,15 +617,6 @@ func (i *Index) loadStreams(b []byte) ([]byte, error) {
 			}
 			s.DictID, s.DictSize = binary.LittleEndian.Uint64(b), int(size)
 			b = b[dictIDSize+l:]
-			if size > 0 {
-				if sz, ok := sizes[s.DictID]; ok && sz != s.DictSize {
-					return b, ErrCorrupt
-				}
-				if sizes == nil {
-					sizes = make(map[uint64]int)
-				}
-				sizes[s.DictID] = s.DictSize
-			}
 		}
 		i.Streams = append(i.Streams, s)
 	}

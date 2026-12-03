@@ -336,7 +336,7 @@ func (s *streamDicts) read(r io.Reader, typ byte, n int) (*Dict, error) {
 // A dictionary with the same bytes in the list or the application's is the same, and keeps decode buffers that hold its content.
 func (s *streamDicts) embedded(b []byte) (*Dict, error) {
 	id := binary.LittleEndian.Uint64(b)
-	same := func(d *Dict) bool { return d != nil && d.ID() == id && bytes.Equal(d.Bytes(), b) }
+	same := func(d *Dict) bool { return d != nil && d.ID() == id && bytes.Equal(d.bare, b) }
 	d := s.list.find(id)
 	if !same(d) {
 		d = nil
@@ -1461,7 +1461,7 @@ func (r *Reader) embeddedDict(n int) (*Dict, error) {
 func (r *Reader) dictOf(b []byte) (*Dict, error) {
 	// The same bytes are the same dictionary, so the decode buffers keep its content.
 	id := binary.LittleEndian.Uint64(b)
-	same := func(d *Dict) bool { return d != nil && d.ID() == id && bytes.Equal(d.Bytes(), b) }
+	same := func(d *Dict) bool { return d != nil && d.ID() == id && bytes.Equal(d.bare, b) }
 	if d := r.list.find(id); same(d) {
 		return d, nil
 	}

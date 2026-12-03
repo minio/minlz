@@ -305,7 +305,6 @@ func (i *Index) loadStreams(b []byte) ([]byte, error) {
 
 // checkStreams checks the listed streams and the entries of a 0x41 index (SPEC_DICT.md A.3).
 func (i *Index) checkStreams() error {
-	sizes := make(map[uint64]int64)
 	for j, s := range i.Streams {
 		if j > 0 {
 			prev := i.Streams[j-1]
@@ -318,13 +317,6 @@ func (i *Index) checkStreams() error {
 		}
 		if i.TotalCompressed >= 0 && s.Position >= i.TotalCompressed {
 			return fmt.Errorf("position %d of stream %d at or above the compressed size %d", s.Position, j, i.TotalCompressed)
-		}
-		// The ID hashes the stored dictionary, so a 0x21 chunk with the ID has its size.
-		if s.Size > 0 {
-			if size, ok := sizes[s.ID]; ok && size != s.Size {
-				return fmt.Errorf("dictionary %016x listed with sizes %d and %d", s.ID, size, s.Size)
-			}
-			sizes[s.ID] = s.Size
 		}
 	}
 	for j, e := range i.Blocks {

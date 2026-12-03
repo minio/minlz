@@ -19,7 +19,9 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/zeebo/xxh3"
 )
@@ -40,10 +42,14 @@ const (
 	dictFlagRepeat  = 1 << 0
 	dictFlagTables  = 1 << 1
 	dictFlagPhrases = 1 << 2
+	dictFlagComment = 1 << 3
 
-	// dictMaxSize bounds the size of a dictionary: the ID, the flags, the repeat position, 19 tables of at most
-	// 129 bytes, and the blocks of the phrase book and the content, with every varint in 10 bytes.
-	dictMaxSize = dictIDSize + 1 + 10 + (10 + 5 + 19*129) + (10 + 11 + dictMaxPhraseBook) + (11 + MaxDictContentSize)
+	// dictMaxComment is the size of the largest comment.
+	dictMaxComment = 16 << 10
+
+	// dictMaxSize bounds the size of a dictionary: the ID, the flags, the comment, the repeat position, 19 tables
+	// of at most 129 bytes, and the blocks of the phrase book and the content, with every varint in 10 bytes.
+	dictMaxSize = dictIDSize + 1 + (10 + 11 + dictMaxComment) + 10 + (10 + 5 + 19*129) + (10 + 11 + dictMaxPhraseBook) + (11 + MaxDictContentSize)
 )
 
 // ErrDictMissing reports that a block or stream needs a dictionary that wasn't given.
@@ -72,9 +78,11 @@ func (e DictMissingError) Is(err error) bool {
 // Dict is a dictionary (SPEC_DICT.md).
 // It is immutable, so it can be shared by any number of encoders and decoders.
 type Dict struct {
-	// stored is the dictionary as parsed or created. Its ID hashes these bytes.
-	stored []byte
-	id     uint64
+	// stored is the dictionary as parsed or created, and bare is stored without its comment, which streams embed.
+	// The ID hashes bare after the ID.
+	stored, bare []byte
+	id           uint64
+	comment      string
 	// content is the decoded content, with dictPad zero bytes of capacity after it.
 	content []byte
 	// repeat is the repeat offset that blocks start with.
@@ -135,24 +143,7 @@ func parseDict(b []byte) (*Dict, error) {
 	if len(b) < dictIDSize+2 {
 		return nil, ErrCorrupt
 	}
-	id := binary.LittleEndian.Uint64(b)
-	if xxh3.Hash(b[dictIDSize:]) != id {
-		return nil, ErrCorrupt
-	}
-	flags := b[dictIDSize]
-	if flags&^(dictFlagRepeat|dictFlagTables|dictFlagPhrases) != 0 {
-		return nil, ErrUnsupported
-	}
-	d := Dict{stored: b, id: id, repeat: 1}
-	rest := b[dictIDSize+1:]
-	pos := -1
-	if flags&dictFlagRepeat != 0 {
-		v, n := binary.Uvarint(rest)
-		if n <= 0 || v >= MaxDictContentSize {
-			return nil, ErrCorrupt
-		}
-		pos, rest = int(v), rest[n:]
-	}
+	flags, rest := b[dictIDSize], b[dictIDSize+1:]
 	section := func() ([]byte, bool) {
 		v, n := binary.Uvarint(rest)
 		if n <= 0 || v > uint64(len(rest)-n) {
@@ -162,7 +153,30 @@ func parseDict(b []byte) (*Dict, error) {
 		rest = rest[n+int(v):]
 		return s, true
 	}
+	d := Dict{stored: b, bare: b, id: binary.LittleEndian.Uint64(b), repeat: 1}
 	var ok bool
+	var comment []byte
+	if flags&dictFlagComment != 0 {
+		if comment, ok = section(); !ok {
+			return nil, ErrCorrupt
+		}
+		flags &^= dictFlagComment
+		d.bare = slices.Concat(b[:dictIDSize], []byte{flags}, rest)
+	}
+	if xxh3.Hash(d.bare[dictIDSize:]) != d.id {
+		return nil, ErrCorrupt
+	}
+	if flags&^(dictFlagRepeat|dictFlagTables|dictFlagPhrases) != 0 {
+		return nil, ErrUnsupported
+	}
+	pos := -1
+	if flags&dictFlagRepeat != 0 {
+		v, n := binary.Uvarint(rest)
+		if n <= 0 || v >= MaxDictContentSize {
+			return nil, ErrCorrupt
+		}
+		pos, rest = int(v), rest[n:]
+	}
 	var phrases []byte
 	if flags&dictFlagTables != 0 {
 		if d.tables, ok = section(); !ok {
@@ -194,6 +208,16 @@ func parseDict(b []byte) (*Dict, error) {
 			return nil, err
 		}
 	}
+	if comment != nil {
+		c, err := dictSectionBlock(comment, dictMaxComment)
+		if err != nil {
+			return nil, err
+		}
+		if !utf8.Valid(c) {
+			return nil, ErrCorrupt
+		}
+		d.comment = string(c)
+	}
 	return &d, nil
 }
 
@@ -218,7 +242,10 @@ func NewDict(content []byte, repeat int) (*Dict, error) {
 	return parseDict(b)
 }
 
-var errDictRepeat = errors.New("minlz: repeat position is not in the content")
+var (
+	errDictRepeat  = errors.New("minlz: repeat position is not in the content")
+	errDictComment = errors.New("minlz: a dictionary comment must be valid UTF-8 of at most 16384 bytes")
+)
 
 // ContentSize returns the size of the content of the dictionary.
 // In streams, blocks hold the block size minus this (WriterBlockSize).
@@ -236,11 +263,13 @@ type DictInfo struct {
 	PhraseEntries, PhraseBytes int
 	// Tables are the numbers of dictionary tables of the tokens, literal lengths, offset symbols, escapes and literals.
 	Tables [5]int
+	// CommentSize is the size of the comment in bytes, 0 without one.
+	CommentSize int
 }
 
 // Info describes the sections of the dictionary.
 func (d *Dict) Info() DictInfo {
-	i := DictInfo{ContentSize: len(d.content), RepeatPosition: -1, PhraseEntries: -1, PhraseBytes: -1}
+	i := DictInfo{ContentSize: len(d.content), RepeatPosition: -1, PhraseEntries: -1, PhraseBytes: -1, CommentSize: len(d.comment)}
 	// Only the flag tells a repeat position at the last byte from none: both give repeat offset 1.
 	if d.stored[dictIDSize]&dictFlagRepeat != 0 {
 		i.RepeatPosition = len(d.content) - d.repeat
@@ -254,7 +283,8 @@ func (d *Dict) Info() DictInfo {
 	return i
 }
 
-// ID returns the ID of the dictionary: the XXH3 hash of its bytes after the ID (SPEC_DICT.md 1.1).
+// ID returns the ID of the dictionary: the XXH3 hash of its bytes after the ID, without the comment (SPEC_DICT.md 1.1).
+// Dictionaries that differ only in their comments have the same ID.
 //
 // IDs have 64 bits, so they are not globally unique: among n different dictionaries, two share an ID
 // with a probability of about n²/2^65. Don't mix more dictionaries in one context, such as those given to
@@ -264,10 +294,30 @@ func (d *Dict) ID() uint64 {
 	return d.id
 }
 
-// Bytes returns the serialized dictionary, which ParseDict reads.
+// Bytes returns the serialized dictionary, with its comment, which ParseDict reads.
 // The bytes must not be modified.
 func (d *Dict) Bytes() []byte {
 	return d.stored
+}
+
+// Comment returns the comment of the dictionary, or "" if it has none.
+func (d *Dict) Comment() string {
+	return d.comment
+}
+
+// WithComment returns a copy of d with the comment text instead of its own, or without a comment if text is empty.
+// The copy has the ID of d. A comment must be valid UTF-8 of at most 16384 bytes.
+func (d *Dict) WithComment(text string) (*Dict, error) {
+	if len(text) > dictMaxComment || !utf8.ValidString(text) {
+		return nil, errDictComment
+	}
+	if text == "" {
+		return parseDict(d.bare)
+	}
+	// Stored as it is, the comment can be read in the file.
+	blk := encodeUncompressed(nil, []byte(text))
+	return parseDict(slices.Concat(d.bare[:dictIDSize], []byte{d.bare[dictIDSize] | dictFlagComment},
+		binary.AppendUvarint(nil, uint64(len(blk))), blk, d.bare[dictIDSize+1:]))
 }
 
 // Encode returns the encoded form of src, a block that may use the dictionary (SPEC_DICT.md 2).

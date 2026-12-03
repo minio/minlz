@@ -557,6 +557,8 @@ func TestIndexStreams(t *testing.T) {
 		{"no streams and no entries", testIndexBytes(-1, nil), nil},
 		{"one ID in a 0x21 and a 0x22 chunk", testIndexBytes(-1, with(2, func(s *StreamInfo) { s.DictID = ss[0].DictID }), 61, 923), nil},
 		{"one ID in two 0x21 chunks", testIndexBytes(-1, with(2, func(s *StreamInfo) { s.DictID, s.DictSize = ss[0].DictID, 50 }), 61, 961), nil},
+		// A dictionary with a comment has the ID of the one without.
+		{"one ID with two sizes", testIndexBytes(-1, with(2, func(s *StreamInfo) { s.DictID, s.DictSize = ss[0].DictID, 51 }), 61, 962), nil},
 		{"size 14", testIndexBytes(-1, with(0, func(s *StreamInfo) { s.DictSize = 14 }), 25), nil},
 		{"the largest size", testIndexBytes(-1, oneDict), nil},
 		{"a start that ends at the next stream", testIndexBytes(-1, with(0, func(s *StreamInfo) { s.DictSize = 189 }), 0, 200), nil},
@@ -589,7 +591,6 @@ func TestIndexStreams(t *testing.T) {
 		{"size 1", testIndexBytes(-1, with(0, func(s *StreamInfo) { s.DictSize = 1 })), ErrCorrupt},
 		{"negative size", testIndexBytes(-1, with(0, func(s *StreamInfo) { s.DictSize = -1 })), ErrCorrupt},
 		{"size above the chunk limit", testIndexBytes(-1, []StreamInfo{testStreamInfo(0, "\x86\x01", 7, 4+MaxUserChunkSize+1)}), ErrCorrupt},
-		{"one ID with two sizes", testIndexBytes(-1, with(2, func(s *StreamInfo) { s.DictID, s.DictSize = ss[0].DictID, 51 })), ErrCorrupt},
 		{"entry before the first stream", testIndexBytes(-1, with(0, func(s *StreamInfo) { s.Offset = 10 }), 5), ErrCorrupt},
 		{"stored entry at 0 without a stream there", testIndexBytes(-1, ss[1:], 0), ErrCorrupt},
 		{"entry in an identifier", testIndexBytes(-1, ss, 1), ErrCorrupt},
@@ -1474,4 +1475,53 @@ func TestWriterDictOptions(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestWriterDictComment checks that streams embed dictionaries without their comments, and that their indexes list
+// the size of the chunk written. Readers take embedded dictionaries with a comment too, with the same ID (SPEC_DICT.md 1.1).
+func TestWriterDictComment(t *testing.T) {
+	d := testPhraseDict(t, testDictRecords(1, 16<<10), 100, testDictRecordEntries())
+	bare, err := d.WithComment("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := testDictRecords(2, 300<<10)
+	stream := testDictStream(t, data, 1, WriterDict(d), WriterBlockSize(32<<10), WriterAddIndex(true))
+	at, n := chunkHeaderSize+int(stream[1]), len(bare.Bytes())
+	if !bytes.Equal(stream[at:at+chunkHeaderSize+n], slices.Concat([]byte{chunkTypeDict}, le24(n), bare.Bytes())) {
+		t.Fatal("the stream doesn't embed the dictionary without its comment")
+	}
+	var wi Index
+	if err := wi.LoadStream(bytes.NewReader(stream)); err != nil || len(wi.Streams) != 1 || wi.Streams[0].DictSize != chunkHeaderSize+n {
+		t.Fatalf("index of the writer: %v, %+v", err, wi.Streams)
+	}
+	testDictRead(t, stream, data)
+	testDictRead(t, stream, data, d)
+	byID := testDictStream(t, data, 1, WriterDictID(d), WriterBlockSize(32<<10))
+	testDictRead(t, byID, data, d)
+	testDictRead(t, byID, data, bare)
+
+	// A stream that embeds the dictionary with its comment.
+	plain := testDictStream(t, data, 1, WriterDict(d), WriterBlockSize(32<<10))
+	commented := slices.Concat(plain[:at], []byte{chunkTypeDict}, le24(len(d.Bytes())), d.Bytes(), plain[at+chunkHeaderSize+n:])
+	testDictRead(t, commented, data)
+	testDictRead(t, commented, data, bare)
+	// An index of both lists the dictionary with two sizes.
+	file, want := slices.Concat(plain, commented), slices.Concat(data, data)
+	idx, err := IndexStream(bytes.NewReader(file))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ix Index
+	if _, err := ix.Load(idx); err != nil {
+		t.Fatal(err)
+	}
+	if s := ix.Streams; len(s) != 2 || s[0].DictID != d.ID() || s[1].DictID != d.ID() || s[0].DictSize != chunkHeaderSize+n || s[1].DictSize != chunkHeaderSize+len(d.Bytes()) {
+		t.Fatalf("streams %+v", s)
+	}
+	var offs []int64
+	for _, e := range ix.Offsets {
+		offs = append(offs, e.UncompressedOffset+100)
+	}
+	testIndexDecode(t, "comment", file, idx, want, offs)
 }
