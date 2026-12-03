@@ -104,7 +104,9 @@ type ultraParser struct {
 	next     int
 	maxOff   int
 	// snap, if set, is the tree of the content of a dictionary, which parse copies instead of inserting the content.
-	snap *ultraSnap
+	// With restore, parse borrows its heads from the pool of snap instead of copying them (see ultraSnap.lend).
+	snap    *ultraSnap
+	restore bool
 	// ph, if set, is the index of a phrase book, whose entries a classic block of type 5 or a SIMD block of type 4 copies.
 	ph *phraseChains
 	es []ultraEnt
@@ -131,36 +133,39 @@ func getUltra() *ultraParser {
 
 // putUltra returns u to the pool, without keeping the input alive.
 func putUltra(u *ultraParser) {
-	u.src, u.snap, u.ph = nil, nil, nil
+	u.src, u.snap, u.ph, u.restore = nil, nil, nil, false
 	ultraPool.Put(u)
 }
 
 // encodeBlockUltra encodes src like encodeBlockBest, and shares its assumptions.
 func encodeBlockUltra(dst, src []byte) int {
-	n, _ := ultraClassic(dst, src, 0, 1, nil, nil, nil)
+	n, _ := ultraClassic(dst, src, nil, nil)
 	return n
 }
 
 // encodeBlockUltra encodes the block after the content in buf with encodeBlockUltra,
 // as a block of type 5 if d has a phrase book, and reports whether it has entries. sink, if set, gets its entries.
 func (d *Dict) encodeBlockUltra(dst, buf []byte, sink *dictSink) (int, bool) {
-	var ph *phraseChains
-	if d.phrases != nil {
-		ph = d.phrases.chainIndex()
-	}
-	return ultraClassic(dst, buf, len(d.content), d.repeat, d.ultraSnap(LevelUltra, buf), ph, sink)
+	return ultraClassic(dst, buf, d, sink)
 }
 
-// ultraClassic encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
-// snap is the tree of the content, or nil. With the index ph of a phrase book, it encodes a block of type 5,
-// and reports whether it has entries.
-func ultraClassic(dst, src []byte, s0, r0 int, snap *ultraSnap, ph *phraseChains, sink *dictSink) (int, bool) {
+// ultraClassic encodes src, or with a dictionary d the block after its content in src.
+// With a phrase book, it encodes a block of type 5, and reports whether it has entries.
+func ultraClassic(dst, src []byte, d *Dict, sink *dictSink) (int, bool) {
 	u := getUltra()
 	defer putUltra(u)
 	// Offsets are below len(src), which sizes the tree.
 	u.simd, u.minRep, u.maxOff = false, 3, min(len(src)-1, maxCopy3Offset)
-	u.short, u.opCost, u.snap, u.ph = false, 0, snap, ph
-	return ultraEmitClassic(dst, src, u.parse(src, s0, r0), s0, r0, ph != nil, sink)
+	u.short, u.opCost = false, 0
+	s0, r0 := 0, 1
+	if d != nil {
+		s0, r0 = len(d.content), d.repeat
+		u.snap, u.restore = d.ultraSnap(LevelUltra, src)
+		if d.phrases != nil {
+			u.ph = d.phrases.chainIndex()
+		}
+	}
+	return ultraEmitClassic(dst, src, u.parse(src, s0, r0), s0, r0, u.ph != nil, sink)
 }
 
 // ultraSnap is the tree of the content of a dictionary as parse inserts it, with heads of some bits.
@@ -168,14 +173,20 @@ type ultraSnap struct {
 	once     sync.Once
 	hash, bt []uint32
 	next     int
+	// heads pools *[]uint32, copies of hash.
+	heads sync.Pool
 }
 
 // ultraSnap returns the tree of the content for a block after it in buf at level, or nil with setup C,
 // which inserts the content into the tree for each block. The last 3 positions of the content hash bytes of
 // the block, so each block inserts them.
-func (d *Dict) ultraSnap(level int, buf []byte) *ultraSnap {
-	if dictSetupFor(level, len(buf)-len(d.content)) == dictSetupC {
-		return nil
+// It also reports whether the block borrows the heads instead of copying them: with setup F, when restoring the heads
+// of its positions costs less than copying all, which a block of n positions does up to about 1/64 of the heads.
+func (d *Dict) ultraSnap(level int, buf []byte) (*ultraSnap, bool) {
+	n := len(buf) - len(d.content)
+	setup := dictSetupFor(level, n)
+	if setup == dictSetupC {
+		return nil, false
 	}
 	hashBits := ultraHashBits(len(buf))
 	s := &d.encoder().ultra[hashBits]
@@ -188,7 +199,30 @@ func (d *Dict) ultraSnap(level int, buf []byte) *ultraSnap {
 		}
 		s.hash, s.bt, s.next = u.hash, u.bt[:2*u.next], u.next
 	})
-	return s
+	return s, setup == dictSetupF && n <= 1<<hashBits>>6
+}
+
+// lend makes u work in a copy of the heads of s from its pool, and returns the heads of u in a holder for give.
+// The nodes of the tree are still copied: a block rewrites the children of the nodes it passes.
+func (s *ultraSnap) lend(u *ultraParser) *[]uint32 {
+	h, _ := s.heads.Get().(*[]uint32)
+	if h == nil {
+		h = new([]uint32)
+		*h = slices.Clone(s.hash)
+	}
+	u.hash, *h = *h, u.hash
+	return h
+}
+
+// give restores the heads that u worked in to those of s at the positions from the end of s up to end,
+// the only ones it inserted, and returns them to the pool, giving u its own heads back from h.
+func (s *ultraSnap) give(u *ultraParser, h *[]uint32, end int) {
+	for p := s.next; p < end; p++ {
+		x := u.h4(p)
+		u.hash[x] = s.hash[x]
+	}
+	u.hash, *h = *h, u.hash
+	s.heads.Put(h)
 }
 
 // ultraHashBits returns the bits of the tree heads for a block of n bytes.
@@ -204,7 +238,7 @@ func (e *simdEncoder) encodeBlockUltra(src []byte) {
 	defer putUltra(u)
 	u.s0, u.r0, u.ph = e.pos, e.rep, e.chains
 	if e.pos > 0 {
-		u.snap = e.dict.ultraSnap(LevelUltraSIMD, src)
+		u.snap, u.restore = e.dict.ultraSnap(LevelUltraSIMD, src)
 	}
 	ultraEmitSIMD(e, src, u.parseSIMD(src, !e.ultraLong))
 }
@@ -476,17 +510,15 @@ type ultraEnt struct{ idx, len int32 }
 func (u *ultraParser) entAll(cur, end int) []ultraEnt {
 	out, c := u.es[:0], u.ph
 	cv, last := load64(u.src, cur), 0
-	long, short := c.chains(cv)
-	for _, ch := range [2][]uint64{long, short} {
-		for k := 0; k < len(ch); k += 2 {
-			m := ch[k+1]
-			n := int(m >> 24 & 0xff)
-			if n == last || cur+n > end || !c.at(u.src, cur, cv, ch[k], m) {
-				continue
-			}
-			out = append(out, ultraEnt{int32(m >> 32 & 0xffff), int32(n)})
-			last = n
+	ch := c.chain(cv)
+	for i := range ch {
+		e := &ch[i]
+		n := int(e.n)
+		if n == last || cur+n > end || !e.starts(cv) || n > 8 && !phraseEq(u.src, cur, c.buf, int(e.off), n) {
+			continue
 		}
+		out = append(out, ultraEnt{int32(e.idx), int32(n)})
+		last = n
 	}
 	u.es = out
 	return out
@@ -914,7 +946,10 @@ func (u *ultraParser) parse(src []byte, s0, r0 int) []ultraSeq {
 	n := len(src)
 	u.seqs = u.seqs[:0]
 	u.hashBits = ultraHashBits(n)
-	if size := 1 << u.hashBits; cap(u.hash) < size {
+	var heads *[]uint32
+	if u.restore {
+		heads = u.snap.lend(u)
+	} else if size := 1 << u.hashBits; cap(u.hash) < size {
 		u.hash = make([]uint32, size)
 	} else {
 		u.hash = u.hash[:size]
@@ -931,7 +966,9 @@ func (u *ultraParser) parse(src []byte, s0, r0 int) []ultraSeq {
 	}
 	u.next = 0
 	if s := u.snap; s != nil {
-		copy(u.hash, s.hash)
+		if heads == nil {
+			copy(u.hash, s.hash)
+		}
 		copy(u.bt, s.bt)
 		u.next = s.next
 	}
@@ -1080,6 +1117,10 @@ func (u *ultraParser) parse(src []byte, s0, r0 int) []ultraSeq {
 			u.st.setPrices()
 		}
 		ip = anchor
+	}
+	if heads != nil {
+		// Positions from ilimit on are not inserted.
+		u.snap.give(u, heads, ilimit)
 	}
 	return u.seqs
 }

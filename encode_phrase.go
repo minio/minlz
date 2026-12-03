@@ -58,123 +58,81 @@ var dictProbes = [LevelBalanced + 2]uint8{
 
 // phraseChains is the index of Smallest and Ultra (P2): the entries in chains, one for each hash of their first 4 bytes,
 // longest first, then lowest number first, so the first entry that matches is the longest and the cheapest of its length.
-// A walk looks at the first phraseChainMax entries of a chain, which the index keeps.
-//
-// The index holds a chain in two runs of ents, which have the first bytes of their entries: its entries of 8 bytes
-// or more by a hash of their first 8 bytes, then its shorter ones. A walk rejects entries without the book, and passes
-// over most entries with other first 8 bytes, which make chains long, without a look.
+// A chain is a run of ents, which walks read in order. Most entries that don't match differ in their first 8 bytes,
+// which ents holds, so walks seldom read the phrase book.
 type phraseChains struct {
 	// buf is the phrase book with its padding, as in dictPhrases.
-	buf []byte
-	// bits are those of the hashes of 4 bytes, and bits8 those of the hashes of 8.
-	bits, bits8 uint8
-	// The entries of 4-7 bytes of the chain of hash h are ents[2*short[h] : 2*short[h+1]], and those of 8 bytes or more
-	// whose first 8 hash to h ents[2*long[h] : 2*long[h+1]]. Entries number at most 65535.
-	short, long []uint16
-	// ents has 2 words for each entry: its first 8 bytes, or as many as it has, then its offset in buf, its length
-	// in bits 24-31, its number in bits 32-47, in bits 48-55 the shift that drops the bytes past the entry from a compare
-	// of 8, as phraseBuckets, and bit 63 set if it has more than 8 bytes.
-	ents []uint64
+	buf  []byte
+	bits uint8
+	// start has the index in ents of the first entry of each chain, and then len(ents), at most 65535.
+	start []uint16
+	ents  []phraseLink
+}
+
+// phraseLink is an entry in phraseChains: its first 8 bytes, or as many as it has, its offset in buf, its number,
+// its length, and the shift that drops the bytes past the entry from a compare of 8.
+type phraseLink struct {
+	b8     uint64
+	off    uint32
+	idx    uint16
+	n, shl uint8
 }
 
 func newPhraseChains(p *dictPhrases) *phraseChains {
-	type ent struct {
-		h     uint32
-		i     uint16
-		l     uint8
-		first uint64
-	}
-	var order []ent
-	buf := p.buf[:cap(p.buf)]
+	var order []uint16
 	for i := range p.count {
-		if e := p.dir[i]; e>>24 >= phraseMinEntry {
-			l := uint8(e >> 24)
-			sh := 64 - 8*min(l, 8)
-			order = append(order, ent{i: uint16(i), l: l, first: load64(buf, int(e&(1<<24-1))) << sh >> sh})
+		if p.dir[i]>>24 >= phraseMinEntry {
+			order = append(order, uint16(i))
 		}
-	}
-	byHash := func(x, y ent) int {
-		switch {
-		case x.h != y.h:
-			return int(x.h) - int(y.h)
-		case x.l != y.l:
-			return int(y.l) - int(x.l)
-		}
-		return int(x.i) - int(y.i)
 	}
 	b := uint8(min(16, max(8, bits.Len(uint(len(order)))+1)))
-	for k := range order {
-		order[k].h = hash4(order[k].first, b)
-	}
-	slices.SortFunc(order, byHash)
-	var short, long []ent
-	for k, o := range order {
-		switch {
-		case k >= phraseChainMax && order[k-phraseChainMax].h == o.h:
-			// No walk gets this far into its chain.
-		case o.l < 8:
-			short = append(short, o)
-		default:
-			long = append(long, o)
+	c := &phraseChains{buf: p.buf[:cap(p.buf)], bits: b, start: make([]uint16, 1<<b+1), ents: make([]phraseLink, len(order))}
+	hash := func(i uint16) uint32 { return hash4(load64(c.buf, int(p.dir[i]&(1<<24-1))), b) }
+	slices.SortFunc(order, func(x, y uint16) int {
+		if hx, hy := hash(x), hash(y); hx != hy {
+			return int(hx) - int(hy)
 		}
-	}
-	bl := uint8(min(16, max(8, bits.Len(uint(len(long)))+1)))
-	for k := range long {
-		long[k].h = hash8(long[k].first, bl)
-	}
-	slices.SortFunc(long, byHash)
-	c := &phraseChains{buf: buf, bits: b, bits8: bl, short: make([]uint16, 1<<b+1), long: make([]uint16, 1<<bl+1),
-		ents: make([]uint64, 0, 2*(len(short)+len(long)))}
-	for _, r := range [2]struct {
-		head []uint16
-		ents []ent
-	}{{c.long, long}, {c.short, short}} {
-		r.head[0] = uint16(len(c.ents) / 2)
-		for _, o := range r.ents {
-			e := p.dir[o.i]
-			m := uint64(e) | uint64(o.i)<<32 | uint64(64-8*min(o.l, 8))<<48
-			if o.l > 8 {
-				m |= 1 << 63
-			}
-			c.ents = append(c.ents, o.first, m)
-			r.head[o.h+1] = uint16(len(c.ents) / 2)
+		if lx, ly := p.dir[x]>>24, p.dir[y]>>24; lx != ly {
+			return int(ly) - int(lx)
 		}
-		// Hashes without entries start where the run before them ends.
-		for h := range len(r.head) - 1 {
-			r.head[h+1] = max(r.head[h+1], r.head[h])
-		}
+		return int(x) - int(y)
+	})
+	for k, i := range order {
+		e := p.dir[i]
+		off, n := e&(1<<24-1), e>>24
+		shl := 64 - 8*min(n, 8)
+		c.ents[k] = phraseLink{b8: load64(c.buf, int(off)) << shl >> shl, off: off, idx: i, n: uint8(n), shl: uint8(shl)}
+		c.start[hash(i)+1]++
+	}
+	for h := range 1 << b {
+		c.start[h+1] += c.start[h]
 	}
 	return c
 }
 
-// chains returns the runs of the chain of the entries that may be at the 8 bytes cv: the long entries, then the short.
-func (c *phraseChains) chains(cv uint64) (long, short []uint64) {
-	h, s := hash8(cv, c.bits8), hash4(cv, c.bits)
-	return c.ents[2*int(c.long[h]) : 2*int(c.long[h+1])], c.ents[2*int(c.short[s]) : 2*int(c.short[s+1])]
+// chain returns the entries that a walk from the 4 bytes in the low bits of cv looks at.
+func (c *phraseChains) chain(cv uint64) []phraseLink {
+	h := hash4(cv, c.bits)
+	from := int(c.start[h])
+	return c.ents[from:min(int(c.start[h+1]), from+phraseChainMax)]
 }
 
-// at reports whether entry m of a chain, with first bytes first, is at src[p:], whose 8 bytes are cv.
-// src has 8 bytes to read at p.
-func (c *phraseChains) at(src []byte, p int, cv, first, m uint64) bool {
-	return (cv^first)<<(m>>48&63) == 0 && (int64(m) >= 0 || c.rest(src, p, m))
-}
-
-// rest reports whether the bytes after the first 8 of entry m of a chain, of more than 8, are at src[p+8:].
-func (c *phraseChains) rest(src []byte, p int, m uint64) bool {
-	n := int(m >> 24 & 0xff)
-	return p+n <= len(src) && phraseEq8(src, p, c.buf, int(m&(1<<24-1)), n)
+// starts reports whether the first 8 bytes of e, or as many as it has, are those in cv.
+// Entries of more than 8 bytes then compare the rest with phraseEq.
+func (e *phraseLink) starts(cv uint64) bool {
+	return (cv^e.b8)<<(e.shl&63) == 0
 }
 
 // longest returns the number and length of the longest entry at src[p:], of the lowest number of its length,
 // or a length of 0. src has 8 bytes to read at p.
 func (c *phraseChains) longest(src []byte, p int) (idx, n int) {
 	cv := load64(src, p)
-	long, short := c.chains(cv)
-	for _, ch := range [2][]uint64{long, short} {
-		for k := 0; k < len(ch); k += 2 {
-			if m := ch[k+1]; c.at(src, p, cv, ch[k], m) {
-				return int(m >> 32 & 0xffff), int(m >> 24 & 0xff)
-			}
+	ch := c.chain(cv)
+	for i := range ch {
+		e := &ch[i]
+		n = int(e.n)
+		if p+n <= len(src) && e.starts(cv) && (n <= 8 || phraseEq(src, p, c.buf, int(e.off), n)) {
+			return int(e.idx), n
 		}
 	}
 	return 0, 0
@@ -254,7 +212,7 @@ func (x *phraseBuckets) find(src []byte, s int, cv uint64, ll int) (idx, n int) 
 	for ; match != 0; match &= match - 1 {
 		m := bk[2*bits.TrailingZeros64(match)+1]
 		l := int(m >> 24 & 0xff)
-		if l > 8 && (s+l > len(src) || !phraseEq8(src, s, x.buf, int(m&(1<<24-1)), l)) {
+		if l > 8 && (s+l > len(src) || !phraseEq(src, s, x.buf, int(m&(1<<24-1)), l)) {
 			continue
 		}
 		if g := l - entryCost(ll, int(m>>32&0xffff)); g > gain {
@@ -264,22 +222,9 @@ func (x *phraseBuckets) find(src []byte, s int, cv uint64, ll int) (idx, n int) 
 	return idx, n
 }
 
-// phraseEq reports whether the n >= 4 bytes at src[s:] are those at buf[off:].
-// Both have 8 bytes to read there, also when n is less.
+// phraseEq reports whether the n > 8 bytes at src[s:] are those at buf[off:], whose first 8 are known to be equal:
+// the indexes compare them first. It inlines, where a loop from the start didn't.
 func phraseEq(src []byte, s int, buf []byte, off, n int) bool {
-	if n < 8 {
-		return (load64(src, s)^load64(buf, off))<<(64-8*n) == 0
-	}
-	for k := 0; k < n-8; k += 8 {
-		if load64(src, s+k) != load64(buf, off+k) {
-			return false
-		}
-	}
-	return load64(src, s+n-8) == load64(buf, off+n-8)
-}
-
-// phraseEq8 is phraseEq for n > 8 bytes whose first 8 are known to be equal.
-func phraseEq8(src []byte, s int, buf []byte, off, n int) bool {
 	for k := 8; k < n-8; k += 8 {
 		if load64(src, s+k) != load64(buf, off+k) {
 			return false

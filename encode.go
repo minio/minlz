@@ -525,10 +525,11 @@ const (
 	// dictSetupC inserts the content into cleared tables for each block.
 	dictSetupC
 	// dictSetupA copies master tables, which the dictionary builds at first use.
-	// The Ultra levels copy the tree of the content, also with dictSetupF, which can't restore a tree.
+	// The Ultra levels copy the tree of the content.
 	dictSetupA
 	// dictSetupF keeps tables in the state of the masters: after a block, it restores the slots
 	// of the positions the block could have written, or copies the masters when that is cheaper.
+	// The Ultra levels copy the nodes of the tree of the content, and restore its heads after small blocks.
 	dictSetupF
 	// dictSetupB keeps the positions of the content in read-only tables of the dictionary, which the encoder probes
 	// next to tables of the block, cleared and sized as without a dictionary, so a block costs no table setup.
@@ -581,6 +582,8 @@ func dictSetupFor(level, n int) int {
 		return dictSetup
 	case hasB && n <= bMax:
 		return dictSetupB
+	case level == LevelUltra || level == LevelUltraSIMD:
+		return dictSetupF
 	case level != LevelSmallest && level != LevelSmallestSIMD:
 		return dictSetupA
 	case n <= bestRehashMax:

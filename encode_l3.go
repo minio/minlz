@@ -287,22 +287,20 @@ func encodeBlockBest(dst, src []byte, lTable *[1 << bestLTableBits]uint64, sTabl
 	// number in its chain, or a shorter one that costs less. An entry starts at p and doesn't extend back.
 	entAt := func(p int) {
 		cv, ll := load64(src, p), p-nextEmit
-		long, short := ph.chains(cv)
-		for _, ch := range [2][]uint64{long, short} {
-			for k := 0; k < len(ch); k += 2 {
-				m := ch[k+1]
-				n := int(m >> 24 & 0xff)
-				// The chain goes on with entries of n bytes or fewer.
-				if best.length != 0 && n-p-entryCost(ll, 0) <= best.score {
-					return
-				}
-				if !ph.at(src, p, cv, ch[k], m) {
-					continue
-				}
-				idx := int(m >> 32 & 0xffff)
-				if score := n - p - entryCost(ll, idx); score > -p && (best.length == 0 || score > best.score) {
-					best.offset, best.s, best.length, best.score, best.rep, best.nextrep, best.ent = p, p, n, score, false, false, idx+1
-				}
+		least := p + entryCost(ll, 0)
+		ch := ph.chain(cv)
+		for i := range ch {
+			e := &ch[i]
+			idx, n := int(e.idx), int(e.n)
+			// The chain goes on with entries of n bytes or fewer.
+			if best.length != 0 && n-least <= best.score {
+				return
+			}
+			if p+n > len(src) || !e.starts(cv) || n > 8 && !phraseEq(src, p, ph.buf, int(e.off), n) {
+				continue
+			}
+			if score := n - p - entryCost(ll, idx); score > -p && (best.length == 0 || score > best.score) {
+				best.offset, best.s, best.length, best.score, best.rep, best.nextrep, best.ent = p, p, n, score, false, false, idx+1
 			}
 		}
 	}
@@ -782,22 +780,19 @@ func (e *simdEncoder) encodeBlockBest(src []byte, lTable *[1 << bestLTableBits]u
 		if p > nextEmit {
 			base -= llBits
 		}
-		long, short := ph.chains(cv)
-		for _, ch := range [2][]uint64{long, short} {
-			for k := 0; k < len(ch); k += 2 {
-				m := ch[k+1]
-				n := int(m >> 24 & 0xff)
-				// The chain goes on with entries of n bytes or fewer.
-				if best.length != 0 && base+litBits*n <= best.score {
-					return
-				}
-				if !ph.at(src, p, cv, ch[k], m) {
-					continue
-				}
-				idx := int(m >> 32 & 0xffff)
-				if score := base + litBits*n - 16*(bits.Len(uint(idx+1))-1); score > -litBits*p && (best.length == 0 || score > best.score) {
-					best.offset, best.s, best.length, best.score, best.rep, best.nextrep, best.ent = p, p, n, score, false, false, idx+1
-				}
+		ch := ph.chain(cv)
+		for i := range ch {
+			e := &ch[i]
+			idx, n := int(e.idx), int(e.n)
+			// The chain goes on with entries of n bytes or fewer.
+			if best.length != 0 && base+litBits*n <= best.score {
+				return
+			}
+			if p+n > len(src) || !e.starts(cv) || n > 8 && !phraseEq(src, p, ph.buf, int(e.off), n) {
+				continue
+			}
+			if score := base + litBits*n - 16*(bits.Len(uint(idx+1))-1); score > -litBits*p && (best.length == 0 || score > best.score) {
+				best.offset, best.s, best.length, best.score, best.rep, best.nextrep, best.ent = p, p, n, score, false, false, idx+1
 			}
 		}
 	}

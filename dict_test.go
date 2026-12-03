@@ -983,8 +983,8 @@ func TestDictEncode(t *testing.T) {
 				}
 				setups := []int{dictSetupDefault, dictSetupC, dictSetupA, dictSetupF, dictSetupB}
 				if level == LevelUltra || level == LevelUltraSIMD {
-					// The snapshot of the tree must give what inserting the content gives.
-					setups = []int{dictSetupC, dictSetupA}
+					// The snapshot of the tree, copied or restored, must give what inserting the content gives.
+					setups = []int{dictSetupC, dictSetupA, dictSetupF}
 				}
 				// Setup B encodes unlike the others, so blocks compare with the first of the setups that take it or not.
 				var first, firstGo [2][]byte
@@ -1071,8 +1071,8 @@ func TestDictEncodeConcurrent(t *testing.T) {
 	}
 	recs := testDictRecords(2, 64<<10)
 	srcs := [][]byte{recs[:100], recs[100:5000], recs[5000:]}
-	levels := []int{LevelSuperFast, LevelFastest, LevelBalanced, LevelSmallest, LevelSuperFastSIMD, LevelFastestSIMD,
-		LevelBalancedSIMD, LevelSmallestSIMD, LevelFastestSIMD | LevelSIMDDelta}
+	levels := []int{LevelSuperFast, LevelFastest, LevelBalanced, LevelSmallest, LevelUltra, LevelSuperFastSIMD, LevelFastestSIMD,
+		LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD, LevelFastestSIMD | LevelSIMDDelta}
 	want := make([][]byte, len(levels)*len(srcs))
 	for i := range want {
 		want[i], _ = d.Encode(nil, srcs[i%len(srcs)], levels[i/len(srcs)])
@@ -1231,9 +1231,6 @@ func TestDictEncodeHistory(t *testing.T) {
 		dictSetup = setup
 		for _, level := range testDictAllLevels {
 			ultra := level == LevelUltra || level == LevelUltraSIMD
-			if ultra && setup == dictSetupF {
-				continue
-			}
 			// Small content keeps small blocks in the small size classes.
 			for _, content := range [][]byte{testDictRecords(1, 2<<10), testDictRecords(1, 100<<10)} {
 				for _, n := range sizes {
@@ -1376,9 +1373,6 @@ func TestDictEncodePhrases(t *testing.T) {
 							simdProbes[l-LevelFastestSIMD] = p
 						}
 						setups := []int{dictSetupC, dictSetupA, dictSetupF}
-						if level == LevelUltra || level == LevelUltraSIMD {
-							setups = setups[:2]
-						}
 						var first []byte
 						for _, setup := range setups {
 							dictSetup = setup
@@ -1421,6 +1415,61 @@ func TestDictEncodePhrases(t *testing.T) {
 	for _, level := range testDictPhraseLevels {
 		if ents[level] == 0 {
 			t.Errorf("level %d wrote no blocks with entries", level)
+		}
+	}
+}
+
+// TestDictPhraseChains checks the index of Smallest and Ultra against the entries: a walk looks at the first phraseChainMax
+// entries of the hash of 4 bytes, longest first, then lowest number first, and longest returns the first that is there.
+// The book has a chain longer than phraseChainMax, entries of every length, and first bytes that share hashes.
+func TestDictPhraseChains(t *testing.T) {
+	rng := rand.New(rand.NewSource(1))
+	ents := testDictEntries(rng, 2000)
+	for i := range 100 {
+		ents = append(ents, "abcd"+string(testDictContent(rng, i%61)))
+	}
+	d := testPhraseDict(t, nil, -1, ents)
+	c, p := d.phrases.chainIndex(), d.phrases
+	// chains has the entries of each hash, longest first, then by number.
+	chains := map[uint32][]int{}
+	for i := range p.count {
+		if p.dir[i]>>24 >= phraseMinEntry {
+			h := hash4(load64(p.buf, int(p.dir[i]&(1<<24-1))), c.bits)
+			chains[h] = append(chains[h], i)
+		}
+	}
+	for _, w := range chains {
+		slices.SortStableFunc(w, func(x, y int) int { return int(p.dir[y]>>24) - int(p.dir[x]>>24) })
+	}
+	want := func(cv uint64) []int {
+		w := chains[hash4(cv, c.bits)]
+		return w[:min(len(w), phraseChainMax)]
+	}
+	var src []byte
+	for range 3000 {
+		if e := ents[rng.Intn(len(ents))]; rng.Intn(4) > 0 {
+			src = append(src, e[:rng.Intn(len(e)+1)]...)
+		} else {
+			src = append(src, testDictContent(rng, rng.Intn(10))...)
+		}
+	}
+	for at := 0; at+8 <= len(src); at++ {
+		cv := load64(src, at)
+		w, ch := want(cv), c.chain(cv)
+		if len(w) != len(ch) {
+			t.Fatalf("position %d: walk of %d entries, want %d", at, len(ch), len(w))
+		}
+		idx, n := 0, 0
+		for k, i := range w {
+			if e := &ch[k]; int(e.idx) != i || int(e.n) != int(p.dir[i]>>24) || e.off != p.dir[i]&(1<<24-1) {
+				t.Fatalf("position %d: entry %d of the walk is %d, want %d", at, k, e.idx, i)
+			}
+			if l := int(p.dir[i] >> 24); n == 0 && at+l <= len(src) && bytes.HasPrefix(src[at:], p.buf[p.dir[i]&(1<<24-1):][:l]) {
+				idx, n = i, l
+			}
+		}
+		if gi, gn := c.longest(src, at); gi != idx || gn != n {
+			t.Fatalf("position %d: longest is entry %d of %d bytes, want %d of %d", at, gi, gn, idx, n)
 		}
 	}
 }
@@ -1589,7 +1638,7 @@ func TestDictEmitT5(t *testing.T) {
 }
 
 // testDictHistory checks that a block of n bytes encodes the same after other blocks as first.
-// With setup F, it also checks the tables in the pools, and counts them in checked.
+// With setup F, it also checks the tables and the heads of the trees in the pools, and counts them in checked.
 func testDictHistory(t *testing.T, content, recs []byte, n, level int, checked *int) {
 	t.Helper()
 	b := recs[:n]
@@ -1617,6 +1666,16 @@ func testDictHistory(t *testing.T, content, recs []byte, n, level int, checked *
 				t.Errorf("%s class %d: tables differ from the masters", name, c)
 			}
 			tabs.clean.Put(w)
+			*checked++
+		}
+	}
+	for i := range d.encoder().ultra {
+		s := &d.encoder().ultra[i]
+		if h, _ := s.heads.Get().(*[]uint32); h != nil {
+			if !slices.Equal(*h, s.hash) {
+				t.Errorf("%s heads of %d bits: differ from the snapshot", name, i)
+			}
+			s.heads.Put(h)
 			*checked++
 		}
 	}
@@ -2706,11 +2765,9 @@ func TestSIMDEntryMatchMax(t *testing.T) {
 	}
 }
 
-// TestDictPhraseIndexes checks the indexes of the phrase book against plain searches of the entries:
-// phraseChains.longest against the first phraseChainMax entries of the chain of the first 4 bytes, longest first,
-// then lowest number first, and phraseBuckets.find against the slots of the bucket in number order,
-// with books of many entries that share their first 4 or 8 bytes, and short ones.
-func TestDictPhraseIndexes(t *testing.T) {
+// TestDictPhraseBuckets checks phraseBuckets.find, with its filter, against a plain search of the slots of the bucket
+// in number order, with books of many entries that share their first 4 or 8 bytes, so buckets are full, and short ones.
+func TestDictPhraseBuckets(t *testing.T) {
 	rng := rand.New(rand.NewSource(3))
 	alpha := "ab-\"0"
 	word := func(n int) string {
@@ -2723,50 +2780,34 @@ func TestDictPhraseIndexes(t *testing.T) {
 	for _, count := range []int{40, 3000, 30000} {
 		var entries []string
 		for range count {
-			// Few first bytes, so chains are long and buckets full.
+			// Few first bytes, so buckets are full.
 			entries = append(entries, word(4)+word(rng.Intn(4))+word(rng.Intn(3)*rng.Intn(28)))
 		}
 		d, _ := testSIMDDict(t, nil, -1, nil, entries)
 		p := d.phrases
-		c, x := p.chainIndex(), p.bucketIndex()
+		x := p.bucketIndex()
 		var src []byte
 		for len(src) < 1<<16 {
-			if rng.Intn(3) == 0 {
+			switch e := []byte(entries[rng.Intn(len(entries))]); rng.Intn(3) {
+			case 0:
 				src = append(src, word(rng.Intn(10))...)
-			} else {
-				src = append(src, entries[rng.Intn(len(entries))]...)
+			case 1:
+				// All but one byte of an entry.
+				e[rng.Intn(len(e))] ^= 1
+				src = append(src, e...)
+			default:
+				src = append(src, e...)
 			}
-		}
-		chains := map[uint32][]int{}
-		for i := range p.count {
-			if int(p.dir[i]>>24) >= phraseMinEntry {
-				h := hash4(uint64(load32(p.buf, int(p.dir[i]&(1<<24-1)))), c.bits)
-				chains[h] = append(chains[h], i)
-			}
-		}
-		for _, ch := range chains {
-			slices.SortStableFunc(ch, func(a, b int) int { return int(p.dir[b]>>24) - int(p.dir[a]>>24) })
 		}
 		for pos := 0; pos+8 <= len(src); pos++ {
 			first := uint64(load32(src, pos))
-			chain := chains[hash4(first, c.bits)]
-			wi, wn := 0, 0
-			for _, i := range chain[:min(len(chain), phraseChainMax)] {
-				if n := int(p.dir[i] >> 24); pos+n <= len(src) && phraseEq(src, pos, p.buf, int(p.dir[i]&(1<<24-1)), n) {
-					wi, wn = i, n
-					break
-				}
-			}
-			if i, n := c.longest(src, pos); i != wi || n != wn {
-				t.Fatalf("%d entries, position %d: longest %d of %d bytes, want %d of %d", count, pos, i, n, wi, wn)
-			}
 			ll := rng.Intn(40)
 			wi, wn, gain := 0, 0, 0
 			bk := x.b[2*phraseSlots*int(hash4(first, x.bits)):][:2*phraseSlots]
 			for k := 0; k < len(bk) && bk[k+1] != 0; k += 2 {
 				i := int(bk[k+1] >> 32 & 0xffff)
 				n := int(p.dir[i] >> 24)
-				if g := n - entryCost(ll, i); pos+n <= len(src) && phraseEq(src, pos, p.buf, int(p.dir[i]&(1<<24-1)), n) && g > gain {
+				if g := n - entryCost(ll, i); bytes.HasPrefix(src[pos:], p.buf[p.dir[i]&(1<<24-1):][:n]) && g > gain {
 					wi, wn, gain = i, n, g
 				}
 			}
@@ -3448,9 +3489,6 @@ func TestDictTableSink(t *testing.T) {
 	srcs := [][]byte{text, testDictRecords(2, 64<<10), testDictRecords(3, 400<<10)}
 	for _, d := range []*Dict{plain, tabs, phrases} {
 		for _, level := range simdLevels {
-			if level == LevelUltraSIMD {
-				continue
-			}
 			// The fewest values that put codes, as blockBits in put.
 			least := simdBlockBits/7 + 1
 			if level&^LevelSIMDDelta <= LevelFastestSIMD {
@@ -3490,7 +3528,7 @@ func TestDictTableSink(t *testing.T) {
 							level, i, e.layout, e.mode, e.size, w.k, w.mode, len(w.data), w.table)
 					}
 					// Delta literals take literal blocks of their own, which are all there are at the delta levels.
-					if e.layout == simdDelta && level&LevelSIMDDelta == 0 && level != LevelSmallestSIMD ||
+					if e.layout == simdDelta && level&LevelSIMDDelta == 0 && level != LevelSmallestSIMD && level != LevelUltraSIMD ||
 						e.layout == simdLits && level&LevelSIMDDelta != 0 {
 						t.Fatalf("level %d entry %d: layout %d", level, i, e.layout)
 					}
@@ -3513,7 +3551,8 @@ func TestDictTableSink(t *testing.T) {
 					}
 				}
 			}
-			if d == tabs && dicts == 0 {
+			// LevelUltraSIMD counts new tables at their size alone, so these tables, which give every value a code, can't win.
+			if d == tabs && dicts == 0 && level != LevelUltraSIMD {
 				t.Errorf("level %d: no dictionary table taken", level)
 			}
 			if d == phrases && level&^LevelSIMDDelta != LevelSuperFastSIMD && ents == 0 {
@@ -3714,7 +3753,7 @@ func TestDictTablesCluster(t *testing.T) {
 			of[i] = -1
 		}
 		for i, u := range us {
-			best, j := u.base, -1
+			best, j := u.start(false), -1
 			for k, tab := range tabs {
 				if s := u.cost(simdLits, tab, best, sc); s >= 0 {
 					best, j = s, k
@@ -3789,22 +3828,26 @@ func TestDictTablesBuild(t *testing.T) {
 		return bs
 	}
 	train, test, more := blocks(100, 48), blocks(200, 12), blocks(300, 4)
-	levels := []int{LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelBalancedSIMD | LevelSIMDDelta}
+	levels := []int{LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD, LevelBalancedSIMD | LevelSIMDDelta}
 	if testing.Short() {
 		levels = []int{LevelFastestSIMD, LevelSmallestSIMD}
 	}
-	if _, _, err := buildDictTables(d, train, test, dictTablesOpts{level: LevelUltraSIMD}); err != ErrInvalidLevel {
-		t.Error("LevelUltraSIMD:", err)
+	if _, _, err := buildDictTables(d, dtMem(train), dtMem(test), dictTablesOpts{level: LevelSmallest}); err != ErrInvalidLevel {
+		t.Error("LevelSmallest:", err)
 	}
 	for _, level := range levels {
-		section, st, err := buildDictTables(d, train, test, dictTablesOpts{level: level, max: 8, workers: 3})
+		section, st, err := buildDictTables(d, dtMem(train), dtMem(test), dictTablesOpts{level: level, max: 8, workers: 3})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if section == nil || st.test[1] >= st.test[0] {
-			t.Fatalf("level %d: tables %d, test sizes %v", level, len(section), st.test)
+		var builds [2]int
+		for k := range st.builds[0] {
+			builds[0], builds[1] = builds[0]+st.builds[0][k], builds[1]+st.builds[1][k]
 		}
-		if again, _, _ := buildDictTables(d, train, test, dictTablesOpts{level: level, max: 8}); !bytes.Equal(again, section) {
+		if section == nil || st.test[1] > st.test[0] || builds[1] >= builds[0] {
+			t.Fatalf("level %d: tables %d, test sizes %v, builds %v", level, len(section), st.test, st.builds)
+		}
+		if again, _, _ := buildDictTables(d, dtMem(train), dtMem(test), dictTablesOpts{level: level, max: 8}); !bytes.Equal(again, section) {
 			t.Fatalf("level %d: tables differ with 1 worker", level)
 		}
 		// The counts, and the modes of the tables.
@@ -3879,8 +3922,8 @@ func TestDictTablesModel(t *testing.T) {
 		test = append(test, testDictRecords(int64(200+i), 16<<10<<(2*i)))
 	}
 	sc := new([256]uint64)
-	for _, level := range []int{LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelFastestSIMD | LevelSIMDDelta} {
-		section, _, err := buildDictTables(d, train[:32], train[32:], dictTablesOpts{level: level, workers: 2})
+	for _, level := range []int{LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD, LevelFastestSIMD | LevelSIMDDelta} {
+		section, _, err := buildDictTables(d, dtMem(train[:32]), dtMem(train[32:]), dictTablesOpts{level: level, workers: 2})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -3906,9 +3949,19 @@ func TestDictTablesModel(t *testing.T) {
 			for _, e := range s.streams {
 				k := min(e.layout, simdLits)
 				if !have[k] {
-					cost, _, _, _ := dtCosts(k, []*dtUnit{newDTUnit(k, &e)}, tabs[k], true, sc)
-					if cost[0] != e.size {
-						t.Fatalf("level %d stream %d: put gave %d bytes in mode %d, the model %d", level, e.layout, e.size, e.mode, cost[0])
+					// put takes the first dictionary table with the least estimate, or another choice.
+					u, est, best := newDTUnit(k, &e), -1, (*dtTable)(nil)
+					for _, tab := range tabs[k] {
+						if x := u.est(tab); x >= 0 && (est < 0 || x < est) {
+							est, best = x, tab
+						}
+					}
+					p, dict := u.pick(est), 0
+					if p == dtDict {
+						dict = u.coded(k, best, sc)
+					}
+					if size := u.size(p, dict); size != e.size {
+						t.Fatalf("level %d stream %d: put gave %d bytes in mode %d, the model %d", level, e.layout, e.size, e.mode, size)
 					}
 					checked++
 				}
@@ -4610,7 +4663,8 @@ func (r *testReaderAt) ReadAt(p []byte, off int64) (int, error) {
 	return n, nil
 }
 
-// TestDictBuildStream builds dictionaries for a stream with BuildStreamDicts, which reads the samples once, and
+// TestDictBuildStream builds dictionaries for a stream with BuildStreamDicts, which reads the samples once, and the whole
+// blocks of the training samples again for the tables of each SIMD level, and
 // checks them with testDictBuilds, and that any concurrency builds the same. Within less memory, it reads fewer samples.
 func TestDictBuildStream(t *testing.T) {
 	// 32 blocks after 4 KiB of content, sampled whole.
@@ -4633,7 +4687,13 @@ func TestDictBuildStream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b := builds[0]; r.read != int64(size) || b.TrainSamples+b.TestSamples != 32 || b.TrainBytes+b.TestBytes != int64(size) {
+	simd := 0
+	for _, l := range levels {
+		if isSIMDLevel(l) {
+			simd++
+		}
+	}
+	if b := builds[0]; r.read != int64(size)+int64(simd)*b.TrainBytes || b.TrainSamples+b.TestSamples != 32 || b.TrainBytes+b.TestBytes != int64(size) {
 		t.Errorf("read %d bytes, %d samples of %d bytes", r.read, b.TrainSamples+b.TestSamples, b.TrainBytes+b.TestBytes)
 	}
 	testDictBuilds(t, builds, levels, testOf(dictBuildMemory))
@@ -4662,6 +4722,76 @@ func TestDictBuildStream(t *testing.T) {
 	}
 }
 
+// TestDictTableBlocks checks the blocks of the tables step of a stream: for training, whole blocks spread evenly over it,
+// in order, within dictTableBytes, but not those of the test samples, and for testing those whole. dictRead reads at most
+// dictReadBatch bytes of them at a time, or one block.
+func TestDictTableBlocks(t *testing.T) {
+	defer func(n int64) { dictTableBytes = n }(dictTableBytes)
+	// 3 MiB blocks: the samples are their first MiB, and the last block is short.
+	const block = 3 << 20
+	size := int64(9*block + 1000)
+	// Each 4-byte word holds its offset, so a block shows where it starts.
+	data := make([]byte, size)
+	for i := 0; i+4 <= len(data); i += 4 {
+		binary.LittleEndian.PutUint32(data[i:], uint32(i))
+	}
+	_, pieces, err := dictStreamSamples(&testReaderAt{b: data}, size, block, 1<<30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := &dictBuildOpts{stream: &dictStream{r: &testReaderAt{b: data}, size: size, block: block, test: pieces[len(pieces)*3/4:]}}
+	isTest := map[int64]bool{}
+	for _, p := range o.stream.test {
+		isTest[p.off] = true
+	}
+	// collect returns the blocks of b, and checks each is a whole block and each batch within dictReadBatch, or one block.
+	collect := func(b dtBlocks) (offs []int64) {
+		err := b(func(blocks [][]byte) error {
+			n := 0
+			for _, blk := range blocks {
+				n += len(blk)
+				off := int64(binary.LittleEndian.Uint32(blk))
+				if off%block != 0 || len(blk) != int(min(block, size-off)) || !bytes.Equal(blk, data[off:off+int64(len(blk))]) {
+					t.Fatalf("block of %d bytes at %d", len(blk), off)
+				}
+				offs = append(offs, off)
+			}
+			if n > dictReadBatch && len(blocks) > 1 {
+				t.Fatalf("%d blocks of %d bytes at once", len(blocks), n)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return offs
+	}
+	for _, budget := range []int64{1 << 30, 4 * block} {
+		dictTableBytes = budget
+		offs := collect(o.tableTrain(nil))
+		var n int64
+		for _, off := range offs {
+			n += min(block, size-off)
+			if isTest[off] {
+				t.Errorf("budget %d: test block at %d", budget, off)
+			}
+		}
+		if !slices.IsSorted(offs) || n > budget || len(offs)+len(o.stream.test) < int(min(10, budget/block)) {
+			t.Errorf("budget %d: blocks at %v", budget, offs)
+		}
+	}
+	if offs := collect(o.tableTest(nil)); len(offs) != len(o.stream.test) {
+		t.Errorf("test blocks at %v", offs)
+	}
+	// Without a stream, the steps take the samples.
+	samples := [][]byte{data[:100], data[100:300]}
+	var got [][]byte
+	(&dictBuildOpts{}).tableTrain(samples)(func(b [][]byte) error { got = append(got, b...); return nil })
+	if len(got) != 2 || &got[1][0] != &samples[1][0] {
+		t.Error("samples not given as they are")
+	}
+}
+
 // TestDictStreamSamples checks the samples of streams: the first bytes of blocks, spread evenly within the memory,
 // a quarter of them the test samples, at the centres of equal spans, read after one another into one buffer.
 func TestDictStreamSamples(t *testing.T) {
@@ -4682,7 +4812,7 @@ func TestDictStreamSamples(t *testing.T) {
 		}
 	}
 	// Blocks shorter than dictBlockStart are samples as a whole: here the 6th and the last, which is a test sample.
-	samples, err := dictStreamSamples(&testReaderAt{b: file}, int64(len(file)), 1000, 2000)
+	samples, _, err := dictStreamSamples(&testReaderAt{b: file}, int64(len(file)), 1000, 2000)
 	if err != nil {
 		t.Fatal(err)
 	}

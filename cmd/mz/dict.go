@@ -147,8 +147,8 @@ include dictionaries in streams.
 
 Dictionaries for SIMD blocks also get tables, which blocks use to compress their
 data instead of including tables of their own, so they help small blocks most.
-Up to -tables tables are built for each kind of data, except for -level ultra,
-and kept where they compress the test samples better.
+Up to -tables tables are built for each kind of data, and kept where the test
+samples use them and don't get larger, which saves decoders building tables.
 
 Each level of -level gets the dictionary that suits it best, written as <id>.mzd,
 so levels that get the same dictionary share the file.
