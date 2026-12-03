@@ -63,15 +63,10 @@ const (
 	dtWidenScale = 1024
 )
 
-// The settings of the experiments.
-var (
-	// dtBuildCost is the bytes that the builder counts for each table that a block builds, which a dictionary table,
-	// built once per dictionary, saves the time of.
-	dtBuildCost = 0
-	// dtKeepTol is the most, in millionths of the size of the test blocks, that the tables of all streams together
-	// may make them larger.
-	dtKeepTol = 0
-)
+// dtBuildCost is the bytes that the builder counts for each table that a block builds, which a dictionary table,
+// built once per dictionary, saves the time of. On streams of 1 and 4 MiB blocks, 8 made the test blocks both smaller
+// and quicker to decode than 0; 64 saved a few more table builds for a little size.
+var dtBuildCost = 8
 
 // dictTablesMax is the most dictionary tables of each stream (SPEC_DICT.md 1.3).
 var dictTablesMax = [simdLits + 1]int{4, 4, 4, 4, 3}
@@ -151,8 +146,8 @@ type dtTestRun struct {
 
 // build returns the tables section for the units of s, which the training blocks gave with base, a dictionary without tables,
 // as buildDictTables does. With test, it builds tables for at most 1, 2 and o.max tables per stream, and each stream keeps
-// the set that leaves its units of the test blocks the fewest tables to build, of those that make them at most a share
-// of the tolerance larger (dtKeepTol), then the one that makes them smallest, then the one with the fewest tables.
+// the set that leaves its units of the test blocks the fewest tables to build, of those that don't make them larger,
+// then the one that makes them smallest, then the one with the fewest tables.
 // Of that set, it keeps the tables that the units take.
 func (s *dtSample) build(base *Dict, test dtBlocks, o dictTablesOpts) ([]byte, dictTablesStats, error) {
 	var st dictTablesStats
@@ -206,8 +201,6 @@ func (s *dtSample) build(base *Dict, test dtBlocks, o dictTablesOpts) ([]byte, d
 		return nil, st, err
 	}
 	st.test[0], st.testStream[0], st.builds[0] = none.total, none.size, none.builds
-	// The tolerance of each stream.
-	tol := none.total * int64(dtKeepTol) / (1e6 * (simdLits + 1))
 	var tabs [simdLits + 1][]*dtTable
 	best := none
 	for i := range sets {
@@ -224,7 +217,7 @@ func (s *dtSample) build(base *Dict, test dtBlocks, o dictTablesOpts) ([]byte, d
 		}
 		for k, ts := range sets[i] {
 			switch {
-			case r.size[k] > none.size[k]+tol,
+			case r.size[k] > none.size[k],
 				r.builds[k] > best.builds[k],
 				r.builds[k] == best.builds[k] && r.size[k] >= best.size[k]:
 				continue

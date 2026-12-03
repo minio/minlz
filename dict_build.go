@@ -416,11 +416,9 @@ type dictStream struct {
 	test []dictPiece
 }
 
-// The settings of the experiments.
-var (
-	// dictTableBytes is the most bytes of the blocks of a stream that the tables step encodes for training.
-	dictTableBytes int64 = 256 << 20
-)
+// dictTableBytes is the most bytes of the blocks of a stream that the tables step encodes for training.
+// 1 GiB compressed streams of 1 and 4 MiB blocks only 0.02% better than 256 MiB, for 4 times the time.
+var dictTableBytes int64 = 256 << 20
 
 // dictReadBatch is the most bytes of blocks that the tables step reads at once, unless a block is larger.
 const dictReadBatch = 64 << 20
