@@ -418,6 +418,8 @@ const (
 	betterKeys     = keyS0 | keyLong | keyMiss
 	simdFastKeys   = keyS0 | keyS1 | keyS2 | keyMiss | keyPostMiss
 	simdBetterKeys = keyS0 | keyLong | keyMiss
+	// simdSuperFastKeys are those of LevelSuperFastSIMD.
+	simdSuperFastKeys = keyS0 | keyMiss | keyPostMiss
 )
 
 // The values of the entry operations of blocks of type 5 (SPEC_DICT.md 2.5).

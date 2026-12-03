@@ -518,7 +518,7 @@ func simdAsmTable[T any](p *sync.Pool) *T {
 }
 
 // runAsm runs assembly parser k on src from e.pos, with its table tab, which holds the positions before e.pos.
-// With e.keys, the parsers of Fastest and Balanced take entries of the phrase book.
+// With e.keys, the parsers take entries of the phrase book.
 func (e *simdEncoder) runAsm(src []byte, k int, tab []byte) {
 	race.ReadSlice(src)
 	race.WriteSlice(tab)
@@ -527,6 +527,8 @@ func (e *simdEncoder) runAsm(src []byte, k int, tab []byte) {
 	if e.keys != 0 {
 		p := e.dict.phrases
 		switch k {
+		case simdAsmFast, simdAsmFast64K:
+			pb = p.keyTab(8, 13)
 		case simdAsmBlock:
 			pb = p.keyTab(6, 15)
 		case simdAsmBlock64K:
@@ -543,7 +545,11 @@ func (e *simdEncoder) runAsm(src []byte, k int, tab []byte) {
 		var r int
 		switch k {
 		case simdAsmFast:
-			r = encodeFastBlockSIMDAsm(&e.simdStreams, src, (*[32 << 10]byte)(tab))
+			if pb != nil {
+				r = encodeFastBlockSIMDPhrasesAsm(&e.simdStreams, src, (*[32 << 10]byte)(tab), pb.t, pb.dir, pb.buf)
+			} else {
+				r = encodeFastBlockSIMDAsm(&e.simdStreams, src, (*[32 << 10]byte)(tab))
+			}
 		case simdAsmBlock:
 			if pb != nil {
 				r = encodeBlockSIMDPhrasesAsm(&e.simdStreams, src, (*[128 << 10]byte)(tab), pb.t, pb.dir, pb.buf)
@@ -557,7 +563,11 @@ func (e *simdEncoder) runAsm(src []byte, k int, tab []byte) {
 				r = encodeBetterBlockSIMDAsm(&e.simdStreams, src, (*[576 << 10]byte)(tab), maxOff[0], maxOff[1])
 			}
 		case simdAsmFast64K:
-			r = encodeFastBlockSIMDAsm64K(&e.simdStreams, src, (*[16 << 10]byte)(tab))
+			if pb != nil {
+				r = encodeFastBlockSIMDPhrasesAsm64K(&e.simdStreams, src, (*[16 << 10]byte)(tab), pb.t, pb.dir, pb.buf)
+			} else {
+				r = encodeFastBlockSIMDAsm64K(&e.simdStreams, src, (*[16 << 10]byte)(tab))
+			}
 		case simdAsmBlock64K:
 			if pb != nil {
 				r = encodeBlockSIMDPhrasesAsm64K(&e.simdStreams, src, (*[32 << 10]byte)(tab), pb.t, pb.dir, pb.buf)

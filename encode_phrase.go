@@ -53,23 +53,26 @@ const (
 	keyPostMiss
 )
 
-// The places of the assembly encoders and parsers of LevelFastest, LevelBalanced, LevelFastestSIMD and
-// LevelBalancedSIMD, the defaults of phraseKeys. _generate/gen.go has them too.
+// The places of the assembly encoders and parsers of LevelFastest, LevelBalanced, LevelFastestSIMD,
+// LevelBalancedSIMD and LevelSuperFastSIMD, the defaults of phraseKeys. _generate/gen.go has them too.
 const (
 	fastKeys       = keyS0 | keyS1 | keyS2 | keyMiss | keyPostMiss
 	betterKeys     = keyS0 | keyLong | keyMiss
 	simdFastKeys   = keyS0 | keyS1 | keyS2 | keyMiss | keyPostMiss
 	simdBetterKeys = keyS0 | keyLong | keyMiss
+	// simdSuperFastKeys are those of LevelSuperFastSIMD.
+	simdSuperFastKeys = keyS0 | keyMiss | keyPostMiss
 )
 
 // phraseKeys has where the levels from LevelSuperFast to LevelBalancedSIMD look for entries, by level+1.
 // A level without places takes none. The assembly encoders and parsers take only the defaults:
 // other places take Go. It is a variable for measurements.
 var phraseKeys = [LevelBalancedSIMD + 2]uint8{
-	LevelFastest + 1:      fastKeys,
-	LevelBalanced + 1:     betterKeys,
-	LevelFastestSIMD + 1:  simdFastKeys,
-	LevelBalancedSIMD + 1: simdBetterKeys,
+	LevelFastest + 1:       fastKeys,
+	LevelBalanced + 1:      betterKeys,
+	LevelSuperFastSIMD + 1: simdSuperFastKeys,
+	LevelFastestSIMD + 1:   simdFastKeys,
+	LevelBalancedSIMD + 1:  simdBetterKeys,
 }
 
 // phraseChains is the index of Smallest and Ultra (P2): the entries in chains, one for each hash of their first 4 bytes,
@@ -1106,7 +1109,8 @@ func (e *simdEncoder) putEntryLits(src []byte, from, base, idx, n int) {
 // The parsers have the tables of those that parse and parseDict take without a phrase book, and parse as those where
 // they find no entries: setup B, the classes of up to 64 KiB of content and block, or those of larger blocks.
 func (e *simdEncoder) parsePhrases(src []byte, level, k int, asm bool) {
-	asm = asm && (k == simdAsmBlock && e.keys == simdFastKeys || k == simdAsmBetter && e.keys == simdBetterKeys)
+	asm = asm && (k == simdAsmFast && e.keys == simdSuperFastKeys || k == simdAsmBlock && e.keys == simdFastKeys ||
+		k == simdAsmBetter && e.keys == simdBetterKeys)
 	setup := dictSetupFor(level, len(src)-e.pos)
 	if e.pos > 0 && setup == dictSetupB {
 		e.parseDictB(src, k, asm)

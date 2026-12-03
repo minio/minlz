@@ -118986,6 +118986,2706 @@ return_encodeBlockSIMDPhrasesAsm64K:
 	MOVB CL, 104(AX)
 	RET
 
+// func encodeFastBlockSIMDPhrasesAsm(st *simdStreams, src []byte, tab *[32768]byte, pt []uint64, dir *[65536]uint32, book []byte) int
+// Requires: BMI, CMOV, SSE2
+TEXT ·encodeFastBlockSIMDPhrasesAsm(SB), $192-104
+	XORL    AX, AX
+	MOVL    AX, 88(SP)
+	MOVL    AX, 96(SP)
+	MOVL    AX, 104(SP)
+	MOVL    AX, 112(SP)
+	MOVL    AX, 168(SP)
+	MOVL    AX, 120(SP)
+	MOVL    AX, 128(SP)
+	MOVL    AX, 136(SP)
+	MOVL    AX, 144(SP)
+	MOVL    AX, 152(SP)
+	MOVL    AX, 160(SP)
+	MOVL    AX, 176(SP)
+	MOVL    AX, 184(SP)
+	MOVQ    st+0(FP), AX
+	MOVQ    src_base+8(FP), DX
+	MOVQ    (AX), BX
+	MOVQ    BX, 24(SP)
+	MOVQ    8(AX), BX
+	LEAQ    32873(AX)(BX*1), BX
+	MOVQ    BX, 32(SP)
+	MOVQ    16(AX), BX
+	LEAQ    65641(AX)(BX*1), BX
+	MOVQ    BX, 40(SP)
+	MOVQ    32(AX), BX
+	LEAQ    163945(AX)(BX*1), BX
+	MOVQ    BX, 48(SP)
+	MOVQ    56(AX), BX
+	MOVQ    BX, 80(SP)
+	MOVQ    48(AX), BX
+	MOVQ    BX, 64(SP)
+	MOVQ    64(AX), BX
+	MOVQ    BX, 8(SP)
+	MOVQ    295056(AX), BX
+	MOVQ    BX, 88(SP)
+	LEAQ    1(DX), BX
+	SUBQ    72(AX), BX
+	MOVQ    BX, 16(SP)
+	MOVQ    40(AX), BX
+	ADDQ    80(AX), BX
+	MOVQ    BX, 56(SP)
+	MOVBQZX 104(AX), BX
+	MOVQ    BX, 72(SP)
+	MOVQ    src_len+16(FP), BX
+	LEAQ    -8(BX), SI
+	LEAQ    -32(BX), BX
+	MOVQ    BX, (SP)
+	MOVQ    64(AX), AX
+	MOVQ    tab+32(FP), BX
+	MOVQ    $0xcf1bbcdcb7a56463, DI
+	MOVQ    st+0(FP), R8
+	CMPQ    295024(R8), $0x01
+	JEQ     post_encodeFastBlockSIMDPhrasesAsm
+	MOVQ    $0x00000001, R8
+	CMPQ    AX, R8
+	CMOVQLT R8, AX
+	CMPQ    AX, SI
+	JGE     exit0_0_1_encodeFastBlockSIMDPhrasesAsm
+	MOVQ    (DX)(AX*1), R8
+	PCALIGN $0x40
+
+search_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ  AX, R10
+	SUBQ  8(SP), R10
+	SHRQ  $0x05, R10
+	LEAQ  5(AX)(R10*1), R10
+	CMPQ  R10, SI
+	JG    exit0_0_1_encodeFastBlockSIMDPhrasesAsm
+	MOVQ  R8, R11
+	IMULQ DI, R11
+	SHRQ  $0x33, R11
+	MOVQ  1(DX)(AX*1), R12
+	MOVQ  R12, R13
+	IMULQ DI, R13
+	SHRQ  $0x33, R13
+	MOVL  (BX)(R11*4), R9
+	MOVQ  pt_base+40(FP), R14
+	MOVQ  (R14)(R11*8), R15
+	MOVL  (BX)(R13*4), R14
+	MOVL  AX, (BX)(R11*4)
+	LEAQ  1(AX), R11
+	MOVL  R11, (BX)(R13*4)
+	MOVQ  2(DX)(AX*1), R13
+	MOVQ  R13, BP
+	IMULQ DI, BP
+	SHRQ  $0x33, BP
+	MOVQ  16(SP), R11
+	CMPL  (R11)(AX*1), R12
+	JEQ   repeat_encodeFastBlockSIMDPhrasesAsm
+	CMPQ  (DX)(R9*1), R8
+	JEQ   match_at_s_encodeFastBlockSIMDPhrasesAsm
+	MOVL  (BX)(BP*4), R9
+	CMPQ  (DX)(R14*1), R12
+	JEQ   match1_encodeFastBlockSIMDPhrasesAsm
+	LEAQ  2(AX), R11
+	MOVL  R11, (BX)(BP*4)
+	CMPQ  (DX)(R9*1), R13
+	JEQ   match2_encodeFastBlockSIMDPhrasesAsm
+	MOVQ  AX, 176(SP)
+	MOVQ  AX, BX
+	SUBQ  8(SP), BX
+	MOVQ  $0x00000000, 104(SP)
+	MOVQ  R15, R8
+	XORQ  (DX)(AX*1), R8
+	SHLQ  $0x10, R8
+	TESTQ R8, R8
+	JNZ   probe_next_4_encodeFastBlockSIMDPhrasesAsm
+	MOVQ  R15, R9
+	SHRQ  $0x30, R9
+	XORL  $0x0000ffff, R9
+	MOVQ  R9, 184(SP)
+	MOVQ  dir+64(FP), R8
+	MOVL  (R8)(R9*4), R9
+	MOVL  R9, R11
+	SHRL  $0x18, R11
+	CMPL  R11, $0x06
+	JB    probe_next_4_encodeFastBlockSIMDPhrasesAsm
+	ANDL  $0x00ffffff, R9
+	MOVQ  book_base+72(FP), R8
+	ADDQ  R8, R9
+	CMPL  R11, $0x08
+	JA    dictb5_check_long_1_encodeFastBlockSIMDPhrasesAsm
+	MOVL  R11, CX
+	SHLL  $0x03, CX
+	NEGL  CX
+	ADDL  $0x40, CX
+	MOVQ  (R9), R8
+	XORQ  (DX)(AX*1), R8
+	SHLQ  CL, R8
+	TESTQ R8, R8
+	JNZ   probe_next_4_encodeFastBlockSIMDPhrasesAsm
+	JMP   dictb5_check_eq_2_encodeFastBlockSIMDPhrasesAsm
+
+dictb5_check_long_1_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ src_len+16(FP), R8
+	SUBQ AX, R8
+	CMPQ R11, R8
+	JA   probe_next_4_encodeFastBlockSIMDPhrasesAsm
+	LEAQ (DX)(AX*1), AX
+	XORL R12, R12
+
+dictb5_check_loop_3_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ (AX)(R12*1), R8
+	CMPQ R8, (R9)(R12*1)
+	JNE  probe_next_4_encodeFastBlockSIMDPhrasesAsm
+	ADDQ $0x08, R12
+	LEAQ 8(R12), R8
+	CMPQ R8, R11
+	JB   dictb5_check_loop_3_encodeFastBlockSIMDPhrasesAsm
+	MOVQ -8(AX)(R11*1), R8
+	CMPQ R8, -8(R9)(R11*1)
+	JNE  probe_next_4_encodeFastBlockSIMDPhrasesAsm
+
+dictb5_check_eq_2_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ 184(SP), AX
+	MOVQ BX, R8
+	LEAQ -1(R8), R9
+	CMPQ R9, $0x03
+	JA   dictb5_cost_unfused_5_encodeFastBlockSIMDPhrasesAsm
+	CMPL AX, $0x00004000
+	JAE  dictb5_cost_unfused_5_encodeFastBlockSIMDPhrasesAsm
+	MOVL $0x00000002, R9
+	CMPL AX, $0x40
+	JB   dictb5_cost_6_encodeFastBlockSIMDPhrasesAsm
+	MOVL $0x00000003, R9
+	JMP  dictb5_cost_6_encodeFastBlockSIMDPhrasesAsm
+
+dictb5_cost_unfused_5_encodeFastBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, R9
+	CMPL AX, $0x00000100
+	JB   dictb5_cost_lits_7_encodeFastBlockSIMDPhrasesAsm
+	INCL R9
+
+dictb5_cost_lits_7_encodeFastBlockSIMDPhrasesAsm:
+	TESTQ R8, R8
+	JZ    dictb5_cost_6_encodeFastBlockSIMDPhrasesAsm
+	INCL  R9
+	CMPQ  R8, $0x1d
+	JBE   dictb5_cost_6_encodeFastBlockSIMDPhrasesAsm
+	INCL  R9
+	CMPQ  R8, $0x0000011d
+	JBE   dictb5_cost_6_encodeFastBlockSIMDPhrasesAsm
+	INCL  R9
+	CMPQ  R8, $0x0001001d
+	JBE   dictb5_cost_6_encodeFastBlockSIMDPhrasesAsm
+	INCL  R9
+
+dictb5_cost_6_encodeFastBlockSIMDPhrasesAsm:
+	NEGQ R9
+	ADDQ R11, R9
+	LEAQ 1(AX), R8
+	BSRQ R8, R8
+	MOVQ R11, R12
+	SHLQ $0x03, R12
+	SUBQ R8, R12
+	DECQ R12
+	MOVQ AX, 96(SP)
+	MOVQ R11, 104(SP)
+	MOVQ R9, 112(SP)
+	MOVQ R12, 168(SP)
+	MOVQ BX, R8
+	MOVQ R8, 128(SP)
+
+probe_next_4_encodeFastBlockSIMDPhrasesAsm:
+	CMPQ 104(SP), $0x00
+	JEQ  probe_lose_3_encodeFastBlockSIMDPhrasesAsm
+	CMPQ 112(SP), $0x00
+	JLE  probe_lose_3_encodeFastBlockSIMDPhrasesAsm
+	MOVQ 176(SP), AX
+	JMP  entry_encodeFastBlockSIMDPhrasesAsm
+
+probe_lose_3_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ 176(SP), AX
+	MOVQ tab+32(FP), BX
+	MOVQ (DX)(R10*1), R8
+	MOVQ R10, AX
+	JMP  search_encodeFastBlockSIMDPhrasesAsm
+
+match_at_s_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ R15, 136(SP)
+	MOVQ AX, 144(SP)
+	JMP  match_encodeFastBlockSIMDPhrasesAsm
+
+match1_encodeFastBlockSIMDPhrasesAsm:
+	LEAQ 2(AX), R11
+	MOVL R11, (BX)(BP*4)
+	MOVQ R14, R9
+	INCQ AX
+	MOVQ $-1, 144(SP)
+	JMP  match_encodeFastBlockSIMDPhrasesAsm
+
+match2_encodeFastBlockSIMDPhrasesAsm:
+	ADDQ $0x02, AX
+	MOVQ $-1, 144(SP)
+
+match_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ AX, R8
+	MOVQ AX, R10
+	SUBQ R9, R10
+	ADDQ $0x08, AX
+	ADDQ $0x08, R9
+	JMP  ext_check_6_encodeFastBlockSIMDPhrasesAsm
+	PCALIGN $0x20
+
+ext_loop_5_encodeFastBlockSIMDPhrasesAsm:
+	ADDQ $0x08, AX
+	ADDQ $0x08, R9
+
+ext_check_6_encodeFastBlockSIMDPhrasesAsm:
+	CMPQ   AX, SI
+	JG     ext_end_7_encodeFastBlockSIMDPhrasesAsm
+	MOVQ   (DX)(AX*1), R11
+	SUBQ   (DX)(R9*1), R11
+	JZ     ext_loop_5_encodeFastBlockSIMDPhrasesAsm
+	TZCNTQ R11, R11
+	SHRQ   $0x03, R11
+	ADDQ   R11, AX
+
+ext_end_7_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ  AX, R9
+	SUBQ  R8, R9
+	CMPQ  R9, $0x44
+	JA    probe_closed_8_encodeFastBlockSIMDPhrasesAsm
+	MOVQ  R10, 120(SP)
+	MOVQ  R8, 176(SP)
+	MOVQ  R8, BX
+	SUBQ  8(SP), BX
+	MOVQ  $0x00000000, 104(SP)
+	CMPQ  144(SP), R8
+	JNE   probe_next_10_encodeFastBlockSIMDPhrasesAsm
+	MOVQ  136(SP), R9
+	XORQ  (DX)(R8*1), R9
+	SHLQ  $0x10, R9
+	TESTQ R9, R9
+	JNZ   probe_next_10_encodeFastBlockSIMDPhrasesAsm
+	MOVQ  136(SP), R10
+	SHRQ  $0x30, R10
+	XORL  $0x0000ffff, R10
+	MOVQ  R10, 184(SP)
+	MOVQ  dir+64(FP), R9
+	MOVL  (R9)(R10*4), R10
+	MOVL  R10, R11
+	SHRL  $0x18, R11
+	CMPL  R11, $0x06
+	JB    probe_next_10_encodeFastBlockSIMDPhrasesAsm
+	ANDL  $0x00ffffff, R10
+	MOVQ  book_base+72(FP), R9
+	ADDQ  R9, R10
+	CMPL  R11, $0x08
+	JA    dictb5_check_long_8_encodeFastBlockSIMDPhrasesAsm
+	MOVL  R11, CX
+	SHLL  $0x03, CX
+	NEGL  CX
+	ADDL  $0x40, CX
+	MOVQ  (R10), R9
+	XORQ  (DX)(R8*1), R9
+	SHLQ  CL, R9
+	TESTQ R9, R9
+	JNZ   probe_next_10_encodeFastBlockSIMDPhrasesAsm
+	JMP   dictb5_check_eq_9_encodeFastBlockSIMDPhrasesAsm
+
+dictb5_check_long_8_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ src_len+16(FP), R9
+	SUBQ R8, R9
+	CMPQ R11, R9
+	JA   probe_next_10_encodeFastBlockSIMDPhrasesAsm
+	LEAQ (DX)(R8*1), R8
+	XORL R12, R12
+
+dictb5_check_loop_10_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ (R8)(R12*1), R9
+	CMPQ R9, (R10)(R12*1)
+	JNE  probe_next_10_encodeFastBlockSIMDPhrasesAsm
+	ADDQ $0x08, R12
+	LEAQ 8(R12), R9
+	CMPQ R9, R11
+	JB   dictb5_check_loop_10_encodeFastBlockSIMDPhrasesAsm
+	MOVQ -8(R8)(R11*1), R9
+	CMPQ R9, -8(R10)(R11*1)
+	JNE  probe_next_10_encodeFastBlockSIMDPhrasesAsm
+
+dictb5_check_eq_9_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ 184(SP), R8
+	MOVQ BX, R9
+	LEAQ -1(R9), R10
+	CMPQ R10, $0x03
+	JA   dictb5_cost_unfused_12_encodeFastBlockSIMDPhrasesAsm
+	CMPL R8, $0x00004000
+	JAE  dictb5_cost_unfused_12_encodeFastBlockSIMDPhrasesAsm
+	MOVL $0x00000002, R10
+	CMPL R8, $0x40
+	JB   dictb5_cost_13_encodeFastBlockSIMDPhrasesAsm
+	MOVL $0x00000003, R10
+	JMP  dictb5_cost_13_encodeFastBlockSIMDPhrasesAsm
+
+dictb5_cost_unfused_12_encodeFastBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, R10
+	CMPL R8, $0x00000100
+	JB   dictb5_cost_lits_14_encodeFastBlockSIMDPhrasesAsm
+	INCL R10
+
+dictb5_cost_lits_14_encodeFastBlockSIMDPhrasesAsm:
+	TESTQ R9, R9
+	JZ    dictb5_cost_13_encodeFastBlockSIMDPhrasesAsm
+	INCL  R10
+	CMPQ  R9, $0x1d
+	JBE   dictb5_cost_13_encodeFastBlockSIMDPhrasesAsm
+	INCL  R10
+	CMPQ  R9, $0x0000011d
+	JBE   dictb5_cost_13_encodeFastBlockSIMDPhrasesAsm
+	INCL  R10
+	CMPQ  R9, $0x0001001d
+	JBE   dictb5_cost_13_encodeFastBlockSIMDPhrasesAsm
+	INCL  R10
+
+dictb5_cost_13_encodeFastBlockSIMDPhrasesAsm:
+	NEGQ R10
+	ADDQ R11, R10
+	LEAQ 1(R8), R9
+	BSRQ R9, R9
+	MOVQ R11, R12
+	SHLQ $0x03, R12
+	SUBQ R9, R12
+	DECQ R12
+	MOVQ R8, 96(SP)
+	MOVQ R11, 104(SP)
+	MOVQ R10, 112(SP)
+	MOVQ R12, 168(SP)
+	MOVQ BX, R9
+	MOVQ R9, 128(SP)
+
+probe_next_10_encodeFastBlockSIMDPhrasesAsm:
+	CMPQ 104(SP), $0x00
+	JEQ  probe_lose_9_encodeFastBlockSIMDPhrasesAsm
+	MOVQ 104(SP), BX
+	SHLQ $0x03, BX
+	MOVQ 96(SP), R8
+	INCQ R8
+	BSRQ R8, R8
+	SUBQ R8, BX
+	MOVQ 120(SP), R8
+	ORQ  $0x08, R8
+	BSRQ R8, R8
+	LEAQ 4(BX)(R8*1), BX
+	MOVQ AX, R8
+	SUBQ 176(SP), R8
+	CMPQ R8, $0x20
+	JBE  entry_short_11_encodeFastBlockSIMDPhrasesAsm
+	ADDQ $0x08, BX
+
+entry_short_11_encodeFastBlockSIMDPhrasesAsm:
+	SHLQ $0x03, R8
+	CMPQ BX, R8
+	JLE  probe_lose_9_encodeFastBlockSIMDPhrasesAsm
+	MOVQ 176(SP), AX
+	JMP  entry_encodeFastBlockSIMDPhrasesAsm
+
+probe_lose_9_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ 176(SP), R8
+	MOVQ tab+32(FP), BX
+	MOVQ 120(SP), R10
+
+probe_closed_8_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ R8, R9
+	SUBQ 8(SP), R9
+	CMPQ R9, $0x00000120
+	JA   exit2_1_12_encodeFastBlockSIMDPhrasesAsm
+	MOVQ 8(SP), CX
+	CMPQ CX, (SP)
+	JG   exit2_1_12_encodeFastBlockSIMDPhrasesAsm
+	MOVQ AX, R11
+	SUBQ R8, R11
+	CMPQ R11, $0x20
+	JA   long_15_encodeFastBlockSIMDPhrasesAsm
+	CMPQ R10, R11
+	JB   exit2_1_12_encodeFastBlockSIMDPhrasesAsm
+
+one_op_13_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ    R10, CX
+	SHRQ    $0x03, CX
+	ORQ     $0x01, CX
+	BSRQ    CX, CX
+	MOVQ    R10, R8
+	SHRQ    CL, R8
+	LEAQ    (R8)(CX*8), R12
+	MOVQ    40(SP), R13
+	MOVB    R12, (R13)
+	INCQ    40(SP)
+	SHLQ    CL, R8
+	MOVQ    R10, R12
+	SUBQ    R8, R12
+	MOVQ    64(SP), R8
+	ADDQ    CX, R8
+	MOVQ    64(SP), CX
+	SHLQ    CL, R12
+	ORQ     80(SP), R12
+	MOVQ    48(SP), CX
+	MOVL    R12, (CX)
+	MOVQ    R8, CX
+	ANDQ    $0x20, CX
+	SHRQ    CL, R12
+	MOVQ    R12, 80(SP)
+	SHRQ    $0x03, CX
+	ADDQ    CX, 48(SP)
+	ANDQ    $0x1f, R8
+	MOVQ    R8, 64(SP)
+	MOVQ    $0x00000021, R8
+	CMPQ    R9, R8
+	CMOVQCS R9, R8
+	MOVQ    32(SP), R12
+	MOVB    R8, (R12)
+	XORL    R8, R8
+	TESTQ   R9, R9
+	SETNE   R8
+	ADDQ    R8, 32(SP)
+	MOVQ    8(SP), R12
+	ADDQ    DX, R12
+	MOVQ    56(SP), R13
+	MOVOU   (R12), X0
+	MOVOU   16(R12), X1
+	MOVOU   X0, (R13)
+	MOVOU   X1, 16(R13)
+	CMPQ    R9, $0x20
+	JA      lits_long_16_encodeFastBlockSIMDPhrasesAsm
+
+lits_done_17_encodeFastBlockSIMDPhrasesAsm:
+	ADDQ R9, 56(SP)
+	ADDQ R8, R8
+	LEAQ 1(DX), R9
+	SUBQ R10, R9
+	MOVQ R9, 16(SP)
+	CMPQ R11, $0x20
+	JA   match_long_19_encodeFastBlockSIMDPhrasesAsm
+	LEAQ (R8)(R11*4), R8
+
+match_tok_20_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), R9
+	MOVQ 24(SP), R10
+	MOVB R8, 105(R9)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ AX, 8(SP)
+	CMPQ R10, $0x00008000
+	JEQ  exit1_1_18_encodeFastBlockSIMDPhrasesAsm
+
+post_encodeFastBlockSIMDPhrasesAsm:
+	CMPQ  AX, SI
+	JGE   exit0_0_1_encodeFastBlockSIMDPhrasesAsm
+	LEAQ  -2(AX), R8
+	MOVQ  (DX)(R8*1), R10
+	IMULQ DI, R10
+	SHRQ  $0x33, R10
+	MOVQ  (DX)(AX*1), R11
+	MOVQ  R11, R12
+	IMULQ DI, R12
+	SHRQ  $0x33, R12
+	MOVL  (BX)(R12*4), R9
+	MOVQ  pt_base+40(FP), R13
+	MOVQ  (R13)(R12*8), R13
+	MOVL  R8, (BX)(R10*4)
+	MOVL  AX, (BX)(R12*4)
+	CMPQ  (DX)(R9*1), R11
+	JNE   post_none_encodeFastBlockSIMDPhrasesAsm
+	MOVQ  R13, 136(SP)
+	MOVQ  AX, R8
+	MOVQ  AX, R10
+	SUBQ  R9, R10
+	ADDQ  $0x08, AX
+	ADDQ  $0x08, R9
+	JMP   ext_check_22_encodeFastBlockSIMDPhrasesAsm
+	PCALIGN $0x20
+
+ext_loop_21_encodeFastBlockSIMDPhrasesAsm:
+	ADDQ $0x08, AX
+	ADDQ $0x08, R9
+
+ext_check_22_encodeFastBlockSIMDPhrasesAsm:
+	CMPQ   AX, SI
+	JG     ext_end_23_encodeFastBlockSIMDPhrasesAsm
+	MOVQ   (DX)(AX*1), R11
+	SUBQ   (DX)(R9*1), R11
+	JZ     ext_loop_21_encodeFastBlockSIMDPhrasesAsm
+	TZCNTQ R11, R11
+	SHRQ   $0x03, R11
+	ADDQ   R11, AX
+
+ext_end_23_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ  AX, R9
+	SUBQ  R8, R9
+	CMPQ  R9, $0x44
+	JA    probe_closed_24_encodeFastBlockSIMDPhrasesAsm
+	MOVQ  R10, 120(SP)
+	MOVQ  R8, 176(SP)
+	MOVQ  R8, BX
+	SUBQ  8(SP), BX
+	MOVQ  $0x00000000, 104(SP)
+	MOVQ  136(SP), R9
+	XORQ  (DX)(R8*1), R9
+	SHLQ  $0x10, R9
+	TESTQ R9, R9
+	JNZ   probe_next_26_encodeFastBlockSIMDPhrasesAsm
+	MOVQ  136(SP), R10
+	SHRQ  $0x30, R10
+	XORL  $0x0000ffff, R10
+	MOVQ  R10, 184(SP)
+	MOVQ  dir+64(FP), R9
+	MOVL  (R9)(R10*4), R10
+	MOVL  R10, R11
+	SHRL  $0x18, R11
+	CMPL  R11, $0x06
+	JB    probe_next_26_encodeFastBlockSIMDPhrasesAsm
+	ANDL  $0x00ffffff, R10
+	MOVQ  book_base+72(FP), R9
+	ADDQ  R9, R10
+	CMPL  R11, $0x08
+	JA    dictb5_check_long_15_encodeFastBlockSIMDPhrasesAsm
+	MOVL  R11, CX
+	SHLL  $0x03, CX
+	NEGL  CX
+	ADDL  $0x40, CX
+	MOVQ  (R10), R9
+	XORQ  (DX)(R8*1), R9
+	SHLQ  CL, R9
+	TESTQ R9, R9
+	JNZ   probe_next_26_encodeFastBlockSIMDPhrasesAsm
+	JMP   dictb5_check_eq_16_encodeFastBlockSIMDPhrasesAsm
+
+dictb5_check_long_15_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ src_len+16(FP), R9
+	SUBQ R8, R9
+	CMPQ R11, R9
+	JA   probe_next_26_encodeFastBlockSIMDPhrasesAsm
+	LEAQ (DX)(R8*1), R8
+	XORL R12, R12
+
+dictb5_check_loop_17_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ (R8)(R12*1), R9
+	CMPQ R9, (R10)(R12*1)
+	JNE  probe_next_26_encodeFastBlockSIMDPhrasesAsm
+	ADDQ $0x08, R12
+	LEAQ 8(R12), R9
+	CMPQ R9, R11
+	JB   dictb5_check_loop_17_encodeFastBlockSIMDPhrasesAsm
+	MOVQ -8(R8)(R11*1), R9
+	CMPQ R9, -8(R10)(R11*1)
+	JNE  probe_next_26_encodeFastBlockSIMDPhrasesAsm
+
+dictb5_check_eq_16_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ 184(SP), R8
+	MOVQ BX, R9
+	LEAQ -1(R9), R10
+	CMPQ R10, $0x03
+	JA   dictb5_cost_unfused_19_encodeFastBlockSIMDPhrasesAsm
+	CMPL R8, $0x00004000
+	JAE  dictb5_cost_unfused_19_encodeFastBlockSIMDPhrasesAsm
+	MOVL $0x00000002, R10
+	CMPL R8, $0x40
+	JB   dictb5_cost_20_encodeFastBlockSIMDPhrasesAsm
+	MOVL $0x00000003, R10
+	JMP  dictb5_cost_20_encodeFastBlockSIMDPhrasesAsm
+
+dictb5_cost_unfused_19_encodeFastBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, R10
+	CMPL R8, $0x00000100
+	JB   dictb5_cost_lits_21_encodeFastBlockSIMDPhrasesAsm
+	INCL R10
+
+dictb5_cost_lits_21_encodeFastBlockSIMDPhrasesAsm:
+	TESTQ R9, R9
+	JZ    dictb5_cost_20_encodeFastBlockSIMDPhrasesAsm
+	INCL  R10
+	CMPQ  R9, $0x1d
+	JBE   dictb5_cost_20_encodeFastBlockSIMDPhrasesAsm
+	INCL  R10
+	CMPQ  R9, $0x0000011d
+	JBE   dictb5_cost_20_encodeFastBlockSIMDPhrasesAsm
+	INCL  R10
+	CMPQ  R9, $0x0001001d
+	JBE   dictb5_cost_20_encodeFastBlockSIMDPhrasesAsm
+	INCL  R10
+
+dictb5_cost_20_encodeFastBlockSIMDPhrasesAsm:
+	NEGQ R10
+	ADDQ R11, R10
+	LEAQ 1(R8), R9
+	BSRQ R9, R9
+	MOVQ R11, R12
+	SHLQ $0x03, R12
+	SUBQ R9, R12
+	DECQ R12
+	MOVQ R8, 96(SP)
+	MOVQ R11, 104(SP)
+	MOVQ R10, 112(SP)
+	MOVQ R12, 168(SP)
+	MOVQ BX, R9
+	MOVQ R9, 128(SP)
+
+probe_next_26_encodeFastBlockSIMDPhrasesAsm:
+	CMPQ 104(SP), $0x00
+	JEQ  probe_lose_25_encodeFastBlockSIMDPhrasesAsm
+	MOVQ 104(SP), BX
+	SHLQ $0x03, BX
+	MOVQ 96(SP), R8
+	INCQ R8
+	BSRQ R8, R8
+	SUBQ R8, BX
+	MOVQ 120(SP), R8
+	ORQ  $0x08, R8
+	BSRQ R8, R8
+	LEAQ 4(BX)(R8*1), BX
+	MOVQ AX, R8
+	SUBQ 176(SP), R8
+	CMPQ R8, $0x20
+	JBE  entry_short_27_encodeFastBlockSIMDPhrasesAsm
+	ADDQ $0x08, BX
+
+entry_short_27_encodeFastBlockSIMDPhrasesAsm:
+	SHLQ $0x03, R8
+	CMPQ BX, R8
+	JLE  probe_lose_25_encodeFastBlockSIMDPhrasesAsm
+	MOVQ 176(SP), AX
+	JMP  entry_encodeFastBlockSIMDPhrasesAsm
+
+probe_lose_25_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ 176(SP), R8
+	MOVQ tab+32(FP), BX
+	MOVQ 120(SP), R10
+
+probe_closed_24_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ AX, R9
+	SUBQ R8, R9
+	CMPQ R9, $0x20
+	JA   long_31_encodeFastBlockSIMDPhrasesAsm
+	CMPQ R10, R9
+	JB   exit2_1_28_encodeFastBlockSIMDPhrasesAsm
+
+one_op_29_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ R10, CX
+	SHRQ $0x03, CX
+	ORQ  $0x01, CX
+	BSRQ CX, CX
+	MOVQ R10, R8
+	SHRQ CL, R8
+	LEAQ (R8)(CX*8), R11
+	MOVQ 40(SP), R12
+	MOVB R11, (R12)
+	INCQ 40(SP)
+	SHLQ CL, R8
+	MOVQ R10, R11
+	SUBQ R8, R11
+	MOVQ 64(SP), R8
+	ADDQ CX, R8
+	MOVQ 64(SP), CX
+	SHLQ CL, R11
+	ORQ  80(SP), R11
+	MOVQ 48(SP), CX
+	MOVL R11, (CX)
+	MOVQ R8, CX
+	ANDQ $0x20, CX
+	SHRQ CL, R11
+	MOVQ R11, 80(SP)
+	SHRQ $0x03, CX
+	ADDQ CX, 48(SP)
+	ANDQ $0x1f, R8
+	MOVQ R8, 64(SP)
+	XORL R8, R8
+	LEAQ 1(DX), R11
+	SUBQ R10, R11
+	MOVQ R11, 16(SP)
+	CMPQ R9, $0x20
+	JA   match_long_32_encodeFastBlockSIMDPhrasesAsm
+	LEAQ (R8)(R9*4), R8
+
+match_tok_33_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), R9
+	MOVQ 24(SP), R10
+	MOVB R8, 105(R9)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ AX, 8(SP)
+	CMPQ R10, $0x00008000
+	JEQ  exit1_1_18_encodeFastBlockSIMDPhrasesAsm
+	JMP  post_encodeFastBlockSIMDPhrasesAsm
+
+post_none_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ  AX, 176(SP)
+	MOVQ  AX, BX
+	SUBQ  8(SP), BX
+	MOVQ  $0x00000000, 104(SP)
+	MOVQ  R13, R8
+	XORQ  (DX)(AX*1), R8
+	SHLQ  $0x10, R8
+	TESTQ R8, R8
+	JNZ   probe_next_36_encodeFastBlockSIMDPhrasesAsm
+	MOVQ  R13, R9
+	SHRQ  $0x30, R9
+	XORL  $0x0000ffff, R9
+	MOVQ  R9, 184(SP)
+	MOVQ  dir+64(FP), R8
+	MOVL  (R8)(R9*4), R9
+	MOVL  R9, R10
+	SHRL  $0x18, R10
+	CMPL  R10, $0x06
+	JB    probe_next_36_encodeFastBlockSIMDPhrasesAsm
+	ANDL  $0x00ffffff, R9
+	MOVQ  book_base+72(FP), R8
+	ADDQ  R8, R9
+	CMPL  R10, $0x08
+	JA    dictb5_check_long_22_encodeFastBlockSIMDPhrasesAsm
+	MOVL  R10, CX
+	SHLL  $0x03, CX
+	NEGL  CX
+	ADDL  $0x40, CX
+	MOVQ  (R9), R8
+	XORQ  (DX)(AX*1), R8
+	SHLQ  CL, R8
+	TESTQ R8, R8
+	JNZ   probe_next_36_encodeFastBlockSIMDPhrasesAsm
+	JMP   dictb5_check_eq_23_encodeFastBlockSIMDPhrasesAsm
+
+dictb5_check_long_22_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ src_len+16(FP), R8
+	SUBQ AX, R8
+	CMPQ R10, R8
+	JA   probe_next_36_encodeFastBlockSIMDPhrasesAsm
+	LEAQ (DX)(AX*1), AX
+	XORL R11, R11
+
+dictb5_check_loop_24_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ (AX)(R11*1), R8
+	CMPQ R8, (R9)(R11*1)
+	JNE  probe_next_36_encodeFastBlockSIMDPhrasesAsm
+	ADDQ $0x08, R11
+	LEAQ 8(R11), R8
+	CMPQ R8, R10
+	JB   dictb5_check_loop_24_encodeFastBlockSIMDPhrasesAsm
+	MOVQ -8(AX)(R10*1), R8
+	CMPQ R8, -8(R9)(R10*1)
+	JNE  probe_next_36_encodeFastBlockSIMDPhrasesAsm
+
+dictb5_check_eq_23_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ 184(SP), AX
+	MOVQ BX, R8
+	LEAQ -1(R8), R9
+	CMPQ R9, $0x03
+	JA   dictb5_cost_unfused_26_encodeFastBlockSIMDPhrasesAsm
+	CMPL AX, $0x00004000
+	JAE  dictb5_cost_unfused_26_encodeFastBlockSIMDPhrasesAsm
+	MOVL $0x00000002, R9
+	CMPL AX, $0x40
+	JB   dictb5_cost_27_encodeFastBlockSIMDPhrasesAsm
+	MOVL $0x00000003, R9
+	JMP  dictb5_cost_27_encodeFastBlockSIMDPhrasesAsm
+
+dictb5_cost_unfused_26_encodeFastBlockSIMDPhrasesAsm:
+	MOVL $0x00000002, R9
+	CMPL AX, $0x00000100
+	JB   dictb5_cost_lits_28_encodeFastBlockSIMDPhrasesAsm
+	INCL R9
+
+dictb5_cost_lits_28_encodeFastBlockSIMDPhrasesAsm:
+	TESTQ R8, R8
+	JZ    dictb5_cost_27_encodeFastBlockSIMDPhrasesAsm
+	INCL  R9
+	CMPQ  R8, $0x1d
+	JBE   dictb5_cost_27_encodeFastBlockSIMDPhrasesAsm
+	INCL  R9
+	CMPQ  R8, $0x0000011d
+	JBE   dictb5_cost_27_encodeFastBlockSIMDPhrasesAsm
+	INCL  R9
+	CMPQ  R8, $0x0001001d
+	JBE   dictb5_cost_27_encodeFastBlockSIMDPhrasesAsm
+	INCL  R9
+
+dictb5_cost_27_encodeFastBlockSIMDPhrasesAsm:
+	NEGQ R9
+	ADDQ R10, R9
+	LEAQ 1(AX), R8
+	BSRQ R8, R8
+	MOVQ R10, R11
+	SHLQ $0x03, R11
+	SUBQ R8, R11
+	DECQ R11
+	MOVQ AX, 96(SP)
+	MOVQ R10, 104(SP)
+	MOVQ R9, 112(SP)
+	MOVQ R11, 168(SP)
+	MOVQ BX, R8
+	MOVQ R8, 128(SP)
+
+probe_next_36_encodeFastBlockSIMDPhrasesAsm:
+	CMPQ 104(SP), $0x00
+	JEQ  probe_lose_35_encodeFastBlockSIMDPhrasesAsm
+	CMPQ 112(SP), $0x00
+	JLE  probe_lose_35_encodeFastBlockSIMDPhrasesAsm
+	MOVQ 176(SP), AX
+	JMP  entry_encodeFastBlockSIMDPhrasesAsm
+
+probe_lose_35_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ 176(SP), AX
+	MOVQ tab+32(FP), BX
+	INCQ AX
+	MOVQ (DX)(AX*1), R8
+	JMP  search_encodeFastBlockSIMDPhrasesAsm
+
+entry_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ    tab+32(FP), BX
+	MOVQ    AX, R8
+	ADDQ    104(SP), AX
+	MOVQ    96(SP), R9
+	MOVQ    R8, R10
+	SUBQ    8(SP), R10
+	CMPQ    R10, $0x00000120
+	JA      exit4_1_37_encodeFastBlockSIMDPhrasesAsm
+	MOVQ    8(SP), R11
+	CMPQ    R11, (SP)
+	JG      exit4_1_37_encodeFastBlockSIMDPhrasesAsm
+	MOVQ    $0x00000021, R8
+	CMPQ    R10, R8
+	CMOVQCS R10, R8
+	MOVQ    32(SP), R11
+	MOVB    R8, (R11)
+	XORL    R8, R8
+	TESTQ   R10, R10
+	SETNE   R8
+	ADDQ    R8, 32(SP)
+	MOVQ    8(SP), R11
+	ADDQ    DX, R11
+	MOVQ    56(SP), R12
+	MOVOU   (R11), X0
+	MOVOU   16(R11), X1
+	MOVOU   X0, (R12)
+	MOVOU   X1, 16(R12)
+	CMPQ    R10, $0x20
+	JA      lits_long_38_encodeFastBlockSIMDPhrasesAsm
+
+lits_done_39_encodeFastBlockSIMDPhrasesAsm:
+	ADDQ R10, 56(SP)
+	LEAQ 1(R9), R9
+	BSRQ R9, CX
+	ADDQ R8, R8
+	LEAQ 136(R8)(CX*4), R8
+	MOVL $0x00000001, R10
+	SHLQ CL, R10
+	XORQ R10, R9
+	MOVQ 64(SP), R10
+	ADDQ CX, R10
+	MOVQ 64(SP), CX
+	SHLQ CL, R9
+	ORQ  80(SP), R9
+	MOVQ 48(SP), CX
+	MOVL R9, (CX)
+	MOVQ R10, CX
+	ANDQ $0x20, CX
+	SHRQ CL, R9
+	MOVQ R9, 80(SP)
+	SHRQ $0x03, CX
+	ADDQ CX, 48(SP)
+	ANDQ $0x1f, R10
+	MOVQ R10, 64(SP)
+	MOVQ st+0(FP), R9
+	MOVQ 24(SP), R10
+	MOVB R8, 105(R9)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ AX, 8(SP)
+	INCQ 88(SP)
+	CMPQ R10, $0x00008000
+	JEQ  exit1_1_18_encodeFastBlockSIMDPhrasesAsm
+	JMP  post_encodeFastBlockSIMDPhrasesAsm
+
+repeat_encodeFastBlockSIMDPhrasesAsm:
+	LEAQ 1(AX), R8
+	LEAQ 1(DX), R10
+	SUBQ 16(SP), R10
+	MOVQ 8(SP), R9
+	MOVQ R8, R11
+	SUBQ R10, R11
+
+rep_back_40_encodeFastBlockSIMDPhrasesAsm:
+	CMPQ    R8, R9
+	JLE     rep_back_end_41_encodeFastBlockSIMDPhrasesAsm
+	TESTQ   R11, R11
+	JLE     rep_back_end_41_encodeFastBlockSIMDPhrasesAsm
+	MOVBQZX -1(DX)(R11*1), R12
+	MOVBQZX -1(DX)(R8*1), R13
+	CMPQ    R12, R13
+	JNE     rep_back_end_41_encodeFastBlockSIMDPhrasesAsm
+	DECQ    R11
+	DECQ    R8
+	JMP     rep_back_40_encodeFastBlockSIMDPhrasesAsm
+
+rep_back_end_41_encodeFastBlockSIMDPhrasesAsm:
+	ADDQ $0x05, AX
+	MOVQ AX, R9
+	SUBQ R10, R9
+	JMP  ext_check_43_encodeFastBlockSIMDPhrasesAsm
+	PCALIGN $0x20
+
+ext_loop_42_encodeFastBlockSIMDPhrasesAsm:
+	ADDQ $0x08, AX
+	ADDQ $0x08, R9
+
+ext_check_43_encodeFastBlockSIMDPhrasesAsm:
+	CMPQ   AX, SI
+	JG     ext_end_44_encodeFastBlockSIMDPhrasesAsm
+	MOVQ   (DX)(AX*1), R11
+	SUBQ   (DX)(R9*1), R11
+	JZ     ext_loop_42_encodeFastBlockSIMDPhrasesAsm
+	TZCNTQ R11, R11
+	SHRQ   $0x03, R11
+	ADDQ   R11, AX
+
+ext_end_44_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ R8, R9
+	SUBQ 8(SP), R9
+	CMPQ R9, $0x00000120
+	JA   exit3_0_45_encodeFastBlockSIMDPhrasesAsm
+	MOVQ 8(SP), R11
+	CMPQ R11, (SP)
+	JG   exit3_0_45_encodeFastBlockSIMDPhrasesAsm
+	MOVQ AX, R11
+	SUBQ R8, R11
+	CMPQ R11, $0x20
+	JA   long_48_encodeFastBlockSIMDPhrasesAsm
+	CMPQ R10, R11
+	JB   exit3_0_45_encodeFastBlockSIMDPhrasesAsm
+
+one_op_46_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ    $0x00000021, R8
+	CMPQ    R9, R8
+	CMOVQCS R9, R8
+	MOVQ    32(SP), R10
+	MOVB    R8, (R10)
+	XORL    R8, R8
+	TESTQ   R9, R9
+	SETNE   R8
+	ADDQ    R8, 32(SP)
+	MOVQ    8(SP), R10
+	ADDQ    DX, R10
+	MOVQ    56(SP), R12
+	MOVOU   (R10), X0
+	MOVOU   16(R10), X1
+	MOVOU   X0, (R12)
+	MOVOU   X1, 16(R12)
+	CMPQ    R9, $0x20
+	JA      lits_long_49_encodeFastBlockSIMDPhrasesAsm
+
+lits_done_50_encodeFastBlockSIMDPhrasesAsm:
+	ADDQ R9, 56(SP)
+	LEAQ 1(R8)(R8*1), R8
+	CMPQ R11, $0x20
+	JA   match_long_52_encodeFastBlockSIMDPhrasesAsm
+	LEAQ (R8)(R11*4), R8
+
+match_tok_53_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), R9
+	MOVQ 24(SP), R10
+	MOVB R8, 105(R9)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ AX, 8(SP)
+	CMPQ R10, $0x00008000
+	JEQ  exit1_0_51_encodeFastBlockSIMDPhrasesAsm
+	CMPQ AX, SI
+	JGE  exit0_0_1_encodeFastBlockSIMDPhrasesAsm
+	MOVQ (DX)(AX*1), R8
+	JMP  search_encodeFastBlockSIMDPhrasesAsm
+
+exit0_0_1_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), AX
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, ret+96(FP)
+	JMP  return_encodeFastBlockSIMDPhrasesAsm
+
+exit2_1_12_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), CX
+	MOVQ R8, 295032(CX)
+	SUBQ R8, AX
+	MOVQ AX, 295040(CX)
+	MOVQ R10, 295048(CX)
+	MOVQ $0x00000001, 295024(CX)
+	MOVQ $0x00000002, ret+96(FP)
+	JMP  return_encodeFastBlockSIMDPhrasesAsm
+
+long_15_encodeFastBlockSIMDPhrasesAsm:
+	CMPQ R10, $0x20
+	JB   exit2_1_12_encodeFastBlockSIMDPhrasesAsm
+	CMPQ R11, $0x00000120
+	JA   split_14_encodeFastBlockSIMDPhrasesAsm
+	JMP  one_op_13_encodeFastBlockSIMDPhrasesAsm
+
+split_14_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ $0x00008000, CX
+	SUBQ 24(SP), CX
+	LEAQ (CX)(CX*8), CX
+	SHLQ $0x05, CX
+	CMPQ R11, CX
+	JA   exit2_1_12_encodeFastBlockSIMDPhrasesAsm
+	JMP  one_op_13_encodeFastBlockSIMDPhrasesAsm
+
+lits_long_16_encodeFastBlockSIMDPhrasesAsm:
+	LEAQ -33(R9), R14
+	MOVQ st+0(FP), R15
+	MOVQ 24(R15), BP
+	MOVB R14, 98409(R15)(BP*1)
+	INCQ BP
+	MOVQ BP, 24(R15)
+	LEAQ -32(R9), R14
+
+lits_loop_55_encodeFastBlockSIMDPhrasesAsm:
+	ADDQ  $0x20, R12
+	ADDQ  $0x20, R13
+	CMPQ  R14, $0x20
+	JBE   lits_last_56_encodeFastBlockSIMDPhrasesAsm
+	MOVOU (R12), X0
+	MOVOU 16(R12), X1
+	MOVOU X0, (R13)
+	MOVOU X1, 16(R13)
+	SUBQ  $0x20, R14
+	JMP   lits_loop_55_encodeFastBlockSIMDPhrasesAsm
+
+lits_last_56_encodeFastBlockSIMDPhrasesAsm:
+	LEAQ  -32(R12)(R14*1), R12
+	LEAQ  -32(R13)(R14*1), R13
+	MOVOU (R12), X0
+	MOVOU 16(R12), X1
+	MOVOU X0, (R13)
+	MOVOU X1, 16(R13)
+	JMP   lits_done_17_encodeFastBlockSIMDPhrasesAsm
+
+exit1_1_18_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), AX
+	MOVQ $0x00000001, 295024(AX)
+	MOVQ $0x00000001, ret+96(FP)
+	JMP  return_encodeFastBlockSIMDPhrasesAsm
+
+match_long_19_encodeFastBlockSIMDPhrasesAsm:
+	CMPQ R11, $0x00000120
+	JA   match_big_59_encodeFastBlockSIMDPhrasesAsm
+
+match_esc_57_encodeFastBlockSIMDPhrasesAsm:
+	LEAQ -33(R11), R9
+	MOVQ st+0(FP), R10
+	MOVQ 24(R10), R11
+	MOVB R9, 98409(R10)(R11*1)
+	INCQ R11
+	MOVQ R11, 24(R10)
+	ORQ  $0x00000084, R8
+	JMP  match_tok_20_encodeFastBlockSIMDPhrasesAsm
+
+match_big_59_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ $0x000000ff, R9
+	MOVQ st+0(FP), R10
+	MOVQ 24(R10), R12
+	MOVB R9, 98409(R10)(R12*1)
+	INCQ R12
+	MOVQ R12, 24(R10)
+	ORQ  $0x00000084, R8
+	MOVQ st+0(FP), R9
+	MOVQ 24(SP), R10
+	MOVB R8, 105(R9)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ $0x00000001, R8
+	SUBQ $0x00000120, R11
+	CMPQ R11, $0x00000120
+	JA   match_big_59_encodeFastBlockSIMDPhrasesAsm
+	CMPQ R11, $0x20
+	JA   match_esc_57_encodeFastBlockSIMDPhrasesAsm
+	LEAQ (R8)(R11*4), R8
+	JMP  match_tok_20_encodeFastBlockSIMDPhrasesAsm
+
+exit2_1_28_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), CX
+	MOVQ R8, 295032(CX)
+	SUBQ R8, AX
+	MOVQ AX, 295040(CX)
+	MOVQ R10, 295048(CX)
+	MOVQ $0x00000001, 295024(CX)
+	MOVQ $0x00000002, ret+96(FP)
+	JMP  return_encodeFastBlockSIMDPhrasesAsm
+
+long_31_encodeFastBlockSIMDPhrasesAsm:
+	CMPQ R10, $0x20
+	JB   exit2_1_28_encodeFastBlockSIMDPhrasesAsm
+	CMPQ R9, $0x00000120
+	JA   split_30_encodeFastBlockSIMDPhrasesAsm
+	JMP  one_op_29_encodeFastBlockSIMDPhrasesAsm
+
+split_30_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ $0x00008000, CX
+	SUBQ 24(SP), CX
+	LEAQ (CX)(CX*8), CX
+	SHLQ $0x05, CX
+	CMPQ R9, CX
+	JA   exit2_1_28_encodeFastBlockSIMDPhrasesAsm
+	JMP  one_op_29_encodeFastBlockSIMDPhrasesAsm
+
+match_long_32_encodeFastBlockSIMDPhrasesAsm:
+	CMPQ R9, $0x00000120
+	JA   match_big_64_encodeFastBlockSIMDPhrasesAsm
+
+match_esc_62_encodeFastBlockSIMDPhrasesAsm:
+	LEAQ -33(R9), R9
+	MOVQ st+0(FP), R10
+	MOVQ 24(R10), R11
+	MOVB R9, 98409(R10)(R11*1)
+	INCQ R11
+	MOVQ R11, 24(R10)
+	ORQ  $0x00000084, R8
+	JMP  match_tok_33_encodeFastBlockSIMDPhrasesAsm
+
+match_big_64_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ $0x000000ff, R10
+	MOVQ st+0(FP), R11
+	MOVQ 24(R11), R12
+	MOVB R10, 98409(R11)(R12*1)
+	INCQ R12
+	MOVQ R12, 24(R11)
+	ORQ  $0x00000084, R8
+	MOVQ st+0(FP), R10
+	MOVQ 24(SP), R11
+	MOVB R8, 105(R10)(R11*1)
+	INCQ R11
+	MOVQ R11, 24(SP)
+	MOVQ $0x00000001, R8
+	SUBQ $0x00000120, R9
+	CMPQ R9, $0x00000120
+	JA   match_big_64_encodeFastBlockSIMDPhrasesAsm
+	CMPQ R9, $0x20
+	JA   match_esc_62_encodeFastBlockSIMDPhrasesAsm
+	LEAQ (R8)(R9*4), R8
+	JMP  match_tok_33_encodeFastBlockSIMDPhrasesAsm
+
+exit4_1_37_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), CX
+	MOVQ R8, 295032(CX)
+	SUBQ R8, AX
+	MOVQ AX, 295040(CX)
+	MOVQ R9, 295048(CX)
+	MOVQ $0x00000001, 295024(CX)
+	MOVQ $0x00000004, ret+96(FP)
+	JMP  return_encodeFastBlockSIMDPhrasesAsm
+
+lits_long_38_encodeFastBlockSIMDPhrasesAsm:
+	LEAQ -33(R10), R13
+	MOVQ st+0(FP), R14
+	MOVQ 24(R14), R15
+	MOVB R13, 98409(R14)(R15*1)
+	INCQ R15
+	MOVQ R15, 24(R14)
+	LEAQ -32(R10), R13
+
+lits_loop_66_encodeFastBlockSIMDPhrasesAsm:
+	ADDQ  $0x20, R11
+	ADDQ  $0x20, R12
+	CMPQ  R13, $0x20
+	JBE   lits_last_67_encodeFastBlockSIMDPhrasesAsm
+	MOVOU (R11), X0
+	MOVOU 16(R11), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	SUBQ  $0x20, R13
+	JMP   lits_loop_66_encodeFastBlockSIMDPhrasesAsm
+
+lits_last_67_encodeFastBlockSIMDPhrasesAsm:
+	LEAQ  -32(R11)(R13*1), R11
+	LEAQ  -32(R12)(R13*1), R12
+	MOVOU (R11), X0
+	MOVOU 16(R11), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	JMP   lits_done_39_encodeFastBlockSIMDPhrasesAsm
+
+exit3_0_45_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), CX
+	MOVQ R8, 295032(CX)
+	SUBQ R8, AX
+	MOVQ AX, 295040(CX)
+	MOVQ $0x00000000, 295024(CX)
+	MOVQ $0x00000003, ret+96(FP)
+	JMP  return_encodeFastBlockSIMDPhrasesAsm
+
+long_48_encodeFastBlockSIMDPhrasesAsm:
+	CMPQ R10, $0x20
+	JB   exit3_0_45_encodeFastBlockSIMDPhrasesAsm
+	CMPQ R11, $0x00000120
+	JA   split_47_encodeFastBlockSIMDPhrasesAsm
+	JMP  one_op_46_encodeFastBlockSIMDPhrasesAsm
+
+split_47_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ $0x00008000, R10
+	SUBQ 24(SP), R10
+	LEAQ (R10)(R10*8), R10
+	SHLQ $0x05, R10
+	CMPQ R11, R10
+	JA   exit3_0_45_encodeFastBlockSIMDPhrasesAsm
+	JMP  one_op_46_encodeFastBlockSIMDPhrasesAsm
+
+lits_long_49_encodeFastBlockSIMDPhrasesAsm:
+	LEAQ -33(R9), R13
+	MOVQ st+0(FP), R14
+	MOVQ 24(R14), R15
+	MOVB R13, 98409(R14)(R15*1)
+	INCQ R15
+	MOVQ R15, 24(R14)
+	LEAQ -32(R9), R13
+
+lits_loop_69_encodeFastBlockSIMDPhrasesAsm:
+	ADDQ  $0x20, R10
+	ADDQ  $0x20, R12
+	CMPQ  R13, $0x20
+	JBE   lits_last_70_encodeFastBlockSIMDPhrasesAsm
+	MOVOU (R10), X0
+	MOVOU 16(R10), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	SUBQ  $0x20, R13
+	JMP   lits_loop_69_encodeFastBlockSIMDPhrasesAsm
+
+lits_last_70_encodeFastBlockSIMDPhrasesAsm:
+	LEAQ  -32(R10)(R13*1), R10
+	LEAQ  -32(R12)(R13*1), R12
+	MOVOU (R10), X0
+	MOVOU 16(R10), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	JMP   lits_done_50_encodeFastBlockSIMDPhrasesAsm
+
+exit1_0_51_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), AX
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000001, ret+96(FP)
+	JMP  return_encodeFastBlockSIMDPhrasesAsm
+
+match_long_52_encodeFastBlockSIMDPhrasesAsm:
+	CMPQ R11, $0x00000120
+	JA   match_big_73_encodeFastBlockSIMDPhrasesAsm
+
+match_esc_71_encodeFastBlockSIMDPhrasesAsm:
+	LEAQ -33(R11), R9
+	MOVQ st+0(FP), R10
+	MOVQ 24(R10), R11
+	MOVB R9, 98409(R10)(R11*1)
+	INCQ R11
+	MOVQ R11, 24(R10)
+	ORQ  $0x00000084, R8
+	JMP  match_tok_53_encodeFastBlockSIMDPhrasesAsm
+
+match_big_73_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ $0x000000ff, R9
+	MOVQ st+0(FP), R10
+	MOVQ 24(R10), R12
+	MOVB R9, 98409(R10)(R12*1)
+	INCQ R12
+	MOVQ R12, 24(R10)
+	ORQ  $0x00000084, R8
+	MOVQ st+0(FP), R9
+	MOVQ 24(SP), R10
+	MOVB R8, 105(R9)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ $0x00000001, R8
+	SUBQ $0x00000120, R11
+	CMPQ R11, $0x00000120
+	JA   match_big_73_encodeFastBlockSIMDPhrasesAsm
+	CMPQ R11, $0x20
+	JA   match_esc_71_encodeFastBlockSIMDPhrasesAsm
+	LEAQ (R8)(R11*4), R8
+	JMP  match_tok_53_encodeFastBlockSIMDPhrasesAsm
+
+return_encodeFastBlockSIMDPhrasesAsm:
+	MOVQ st+0(FP), AX
+	MOVQ 24(SP), CX
+	MOVQ CX, (AX)
+	MOVQ 32(SP), CX
+	SUBQ AX, CX
+	SUBQ $0x00008069, CX
+	MOVQ CX, 8(AX)
+	MOVQ 40(SP), CX
+	SUBQ AX, CX
+	SUBQ $0x00010069, CX
+	MOVQ CX, 16(AX)
+	MOVQ 48(SP), CX
+	SUBQ AX, CX
+	SUBQ $0x00028069, CX
+	MOVQ CX, 32(AX)
+	MOVQ 80(SP), CX
+	MOVQ CX, 56(AX)
+	MOVQ 64(SP), CX
+	MOVQ CX, 48(AX)
+	MOVQ 8(SP), CX
+	MOVQ CX, 64(AX)
+	MOVQ 88(SP), CX
+	MOVQ CX, 295056(AX)
+	MOVQ src_base+8(FP), CX
+	INCQ CX
+	SUBQ 16(SP), CX
+	MOVQ CX, 72(AX)
+	MOVQ 56(SP), CX
+	SUBQ 80(AX), CX
+	MOVQ CX, 40(AX)
+	MOVQ 72(SP), CX
+	MOVB CL, 104(AX)
+	RET
+
+// func encodeFastBlockSIMDPhrasesAsm64K(st *simdStreams, src []byte, tab *[16384]byte, pt []uint64, dir *[65536]uint32, book []byte) int
+// Requires: BMI, CMOV, SSE2
+TEXT ·encodeFastBlockSIMDPhrasesAsm64K(SB), $192-104
+	XORL    AX, AX
+	MOVL    AX, 88(SP)
+	MOVL    AX, 96(SP)
+	MOVL    AX, 104(SP)
+	MOVL    AX, 112(SP)
+	MOVL    AX, 168(SP)
+	MOVL    AX, 120(SP)
+	MOVL    AX, 128(SP)
+	MOVL    AX, 136(SP)
+	MOVL    AX, 144(SP)
+	MOVL    AX, 152(SP)
+	MOVL    AX, 160(SP)
+	MOVL    AX, 176(SP)
+	MOVL    AX, 184(SP)
+	MOVQ    st+0(FP), AX
+	MOVQ    src_base+8(FP), DX
+	MOVQ    (AX), BX
+	MOVQ    BX, 24(SP)
+	MOVQ    8(AX), BX
+	LEAQ    32873(AX)(BX*1), BX
+	MOVQ    BX, 32(SP)
+	MOVQ    16(AX), BX
+	LEAQ    65641(AX)(BX*1), BX
+	MOVQ    BX, 40(SP)
+	MOVQ    32(AX), BX
+	LEAQ    163945(AX)(BX*1), BX
+	MOVQ    BX, 48(SP)
+	MOVQ    56(AX), BX
+	MOVQ    BX, 80(SP)
+	MOVQ    48(AX), BX
+	MOVQ    BX, 64(SP)
+	MOVQ    64(AX), BX
+	MOVQ    BX, 8(SP)
+	MOVQ    295056(AX), BX
+	MOVQ    BX, 88(SP)
+	LEAQ    1(DX), BX
+	SUBQ    72(AX), BX
+	MOVQ    BX, 16(SP)
+	MOVQ    40(AX), BX
+	ADDQ    80(AX), BX
+	MOVQ    BX, 56(SP)
+	MOVBQZX 104(AX), BX
+	MOVQ    BX, 72(SP)
+	MOVQ    src_len+16(FP), BX
+	LEAQ    -8(BX), SI
+	LEAQ    -32(BX), BX
+	MOVQ    BX, (SP)
+	MOVQ    64(AX), AX
+	MOVQ    tab+32(FP), BX
+	MOVQ    $0xcf1bbcdcb7a56463, DI
+	MOVQ    st+0(FP), R8
+	CMPQ    295024(R8), $0x01
+	JEQ     post_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ    $0x00000001, R8
+	CMPQ    AX, R8
+	CMOVQLT R8, AX
+	CMPQ    AX, SI
+	JGE     exit0_0_1_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ    (DX)(AX*1), R8
+	PCALIGN $0x40
+
+search_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ    AX, R10
+	SUBQ    8(SP), R10
+	SHRQ    $0x05, R10
+	LEAQ    5(AX)(R10*1), R10
+	CMPQ    R10, SI
+	JG      exit0_0_1_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ    R8, R11
+	IMULQ   DI, R11
+	SHRQ    $0x33, R11
+	MOVQ    1(DX)(AX*1), R12
+	MOVQ    R12, R13
+	IMULQ   DI, R13
+	SHRQ    $0x33, R13
+	MOVWLZX (BX)(R11*2), R9
+	MOVQ    pt_base+40(FP), R14
+	MOVQ    (R14)(R11*8), R15
+	MOVWLZX (BX)(R13*2), R14
+	MOVW    AX, (BX)(R11*2)
+	LEAQ    1(AX), R11
+	MOVW    R11, (BX)(R13*2)
+	MOVQ    2(DX)(AX*1), R13
+	MOVQ    R13, BP
+	IMULQ   DI, BP
+	SHRQ    $0x33, BP
+	MOVQ    16(SP), R11
+	CMPL    (R11)(AX*1), R12
+	JEQ     repeat_encodeFastBlockSIMDPhrasesAsm64K
+	CMPQ    (DX)(R9*1), R8
+	JEQ     match_at_s_encodeFastBlockSIMDPhrasesAsm64K
+	MOVWLZX (BX)(BP*2), R9
+	CMPQ    (DX)(R14*1), R12
+	JEQ     match1_encodeFastBlockSIMDPhrasesAsm64K
+	LEAQ    2(AX), R11
+	MOVW    R11, (BX)(BP*2)
+	CMPQ    (DX)(R9*1), R13
+	JEQ     match2_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ    AX, 176(SP)
+	MOVQ    AX, BX
+	SUBQ    8(SP), BX
+	MOVQ    $0x00000000, 104(SP)
+	MOVQ    R15, R8
+	XORQ    (DX)(AX*1), R8
+	SHLQ    $0x10, R8
+	TESTQ   R8, R8
+	JNZ     probe_next_4_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ    R15, R9
+	SHRQ    $0x30, R9
+	XORL    $0x0000ffff, R9
+	MOVQ    R9, 184(SP)
+	MOVQ    dir+64(FP), R8
+	MOVL    (R8)(R9*4), R9
+	MOVL    R9, R11
+	SHRL    $0x18, R11
+	CMPL    R11, $0x06
+	JB      probe_next_4_encodeFastBlockSIMDPhrasesAsm64K
+	ANDL    $0x00ffffff, R9
+	MOVQ    book_base+72(FP), R8
+	ADDQ    R8, R9
+	CMPL    R11, $0x08
+	JA      dictb5_check_long_1_encodeFastBlockSIMDPhrasesAsm64K
+	MOVL    R11, CX
+	SHLL    $0x03, CX
+	NEGL    CX
+	ADDL    $0x40, CX
+	MOVQ    (R9), R8
+	XORQ    (DX)(AX*1), R8
+	SHLQ    CL, R8
+	TESTQ   R8, R8
+	JNZ     probe_next_4_encodeFastBlockSIMDPhrasesAsm64K
+	JMP     dictb5_check_eq_2_encodeFastBlockSIMDPhrasesAsm64K
+
+dictb5_check_long_1_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ src_len+16(FP), R8
+	SUBQ AX, R8
+	CMPQ R11, R8
+	JA   probe_next_4_encodeFastBlockSIMDPhrasesAsm64K
+	LEAQ (DX)(AX*1), AX
+	XORL R12, R12
+
+dictb5_check_loop_3_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ (AX)(R12*1), R8
+	CMPQ R8, (R9)(R12*1)
+	JNE  probe_next_4_encodeFastBlockSIMDPhrasesAsm64K
+	ADDQ $0x08, R12
+	LEAQ 8(R12), R8
+	CMPQ R8, R11
+	JB   dictb5_check_loop_3_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ -8(AX)(R11*1), R8
+	CMPQ R8, -8(R9)(R11*1)
+	JNE  probe_next_4_encodeFastBlockSIMDPhrasesAsm64K
+
+dictb5_check_eq_2_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ 184(SP), AX
+	MOVQ BX, R8
+	LEAQ -1(R8), R9
+	CMPQ R9, $0x03
+	JA   dictb5_cost_unfused_5_encodeFastBlockSIMDPhrasesAsm64K
+	CMPL AX, $0x00004000
+	JAE  dictb5_cost_unfused_5_encodeFastBlockSIMDPhrasesAsm64K
+	MOVL $0x00000002, R9
+	CMPL AX, $0x40
+	JB   dictb5_cost_6_encodeFastBlockSIMDPhrasesAsm64K
+	MOVL $0x00000003, R9
+	JMP  dictb5_cost_6_encodeFastBlockSIMDPhrasesAsm64K
+
+dictb5_cost_unfused_5_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVL $0x00000002, R9
+	CMPL AX, $0x00000100
+	JB   dictb5_cost_lits_7_encodeFastBlockSIMDPhrasesAsm64K
+	INCL R9
+
+dictb5_cost_lits_7_encodeFastBlockSIMDPhrasesAsm64K:
+	TESTQ R8, R8
+	JZ    dictb5_cost_6_encodeFastBlockSIMDPhrasesAsm64K
+	INCL  R9
+	CMPQ  R8, $0x1d
+	JBE   dictb5_cost_6_encodeFastBlockSIMDPhrasesAsm64K
+	INCL  R9
+	CMPQ  R8, $0x0000011d
+	JBE   dictb5_cost_6_encodeFastBlockSIMDPhrasesAsm64K
+	INCL  R9
+	CMPQ  R8, $0x0001001d
+	JBE   dictb5_cost_6_encodeFastBlockSIMDPhrasesAsm64K
+	INCL  R9
+
+dictb5_cost_6_encodeFastBlockSIMDPhrasesAsm64K:
+	NEGQ R9
+	ADDQ R11, R9
+	LEAQ 1(AX), R8
+	BSRQ R8, R8
+	MOVQ R11, R12
+	SHLQ $0x03, R12
+	SUBQ R8, R12
+	DECQ R12
+	MOVQ AX, 96(SP)
+	MOVQ R11, 104(SP)
+	MOVQ R9, 112(SP)
+	MOVQ R12, 168(SP)
+	MOVQ BX, R8
+	MOVQ R8, 128(SP)
+
+probe_next_4_encodeFastBlockSIMDPhrasesAsm64K:
+	CMPQ 104(SP), $0x00
+	JEQ  probe_lose_3_encodeFastBlockSIMDPhrasesAsm64K
+	CMPQ 112(SP), $0x00
+	JLE  probe_lose_3_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ 176(SP), AX
+	JMP  entry_encodeFastBlockSIMDPhrasesAsm64K
+
+probe_lose_3_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ 176(SP), AX
+	MOVQ tab+32(FP), BX
+	MOVQ (DX)(R10*1), R8
+	MOVQ R10, AX
+	JMP  search_encodeFastBlockSIMDPhrasesAsm64K
+
+match_at_s_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ R15, 136(SP)
+	MOVQ AX, 144(SP)
+	JMP  match_encodeFastBlockSIMDPhrasesAsm64K
+
+match1_encodeFastBlockSIMDPhrasesAsm64K:
+	LEAQ 2(AX), R11
+	MOVW R11, (BX)(BP*2)
+	MOVQ R14, R9
+	INCQ AX
+	MOVQ $-1, 144(SP)
+	JMP  match_encodeFastBlockSIMDPhrasesAsm64K
+
+match2_encodeFastBlockSIMDPhrasesAsm64K:
+	ADDQ $0x02, AX
+	MOVQ $-1, 144(SP)
+
+match_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ AX, R8
+	MOVQ AX, R10
+	SUBQ R9, R10
+	ADDQ $0x08, AX
+	ADDQ $0x08, R9
+	JMP  ext_check_6_encodeFastBlockSIMDPhrasesAsm64K
+	PCALIGN $0x20
+
+ext_loop_5_encodeFastBlockSIMDPhrasesAsm64K:
+	ADDQ $0x08, AX
+	ADDQ $0x08, R9
+
+ext_check_6_encodeFastBlockSIMDPhrasesAsm64K:
+	CMPQ   AX, SI
+	JG     ext_end_7_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ   (DX)(AX*1), R11
+	SUBQ   (DX)(R9*1), R11
+	JZ     ext_loop_5_encodeFastBlockSIMDPhrasesAsm64K
+	TZCNTQ R11, R11
+	SHRQ   $0x03, R11
+	ADDQ   R11, AX
+
+ext_end_7_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ  AX, R9
+	SUBQ  R8, R9
+	CMPQ  R9, $0x44
+	JA    probe_closed_8_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ  R10, 120(SP)
+	MOVQ  R8, 176(SP)
+	MOVQ  R8, BX
+	SUBQ  8(SP), BX
+	MOVQ  $0x00000000, 104(SP)
+	CMPQ  144(SP), R8
+	JNE   probe_next_10_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ  136(SP), R9
+	XORQ  (DX)(R8*1), R9
+	SHLQ  $0x10, R9
+	TESTQ R9, R9
+	JNZ   probe_next_10_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ  136(SP), R10
+	SHRQ  $0x30, R10
+	XORL  $0x0000ffff, R10
+	MOVQ  R10, 184(SP)
+	MOVQ  dir+64(FP), R9
+	MOVL  (R9)(R10*4), R10
+	MOVL  R10, R11
+	SHRL  $0x18, R11
+	CMPL  R11, $0x06
+	JB    probe_next_10_encodeFastBlockSIMDPhrasesAsm64K
+	ANDL  $0x00ffffff, R10
+	MOVQ  book_base+72(FP), R9
+	ADDQ  R9, R10
+	CMPL  R11, $0x08
+	JA    dictb5_check_long_8_encodeFastBlockSIMDPhrasesAsm64K
+	MOVL  R11, CX
+	SHLL  $0x03, CX
+	NEGL  CX
+	ADDL  $0x40, CX
+	MOVQ  (R10), R9
+	XORQ  (DX)(R8*1), R9
+	SHLQ  CL, R9
+	TESTQ R9, R9
+	JNZ   probe_next_10_encodeFastBlockSIMDPhrasesAsm64K
+	JMP   dictb5_check_eq_9_encodeFastBlockSIMDPhrasesAsm64K
+
+dictb5_check_long_8_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ src_len+16(FP), R9
+	SUBQ R8, R9
+	CMPQ R11, R9
+	JA   probe_next_10_encodeFastBlockSIMDPhrasesAsm64K
+	LEAQ (DX)(R8*1), R8
+	XORL R12, R12
+
+dictb5_check_loop_10_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ (R8)(R12*1), R9
+	CMPQ R9, (R10)(R12*1)
+	JNE  probe_next_10_encodeFastBlockSIMDPhrasesAsm64K
+	ADDQ $0x08, R12
+	LEAQ 8(R12), R9
+	CMPQ R9, R11
+	JB   dictb5_check_loop_10_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ -8(R8)(R11*1), R9
+	CMPQ R9, -8(R10)(R11*1)
+	JNE  probe_next_10_encodeFastBlockSIMDPhrasesAsm64K
+
+dictb5_check_eq_9_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ 184(SP), R8
+	MOVQ BX, R9
+	LEAQ -1(R9), R10
+	CMPQ R10, $0x03
+	JA   dictb5_cost_unfused_12_encodeFastBlockSIMDPhrasesAsm64K
+	CMPL R8, $0x00004000
+	JAE  dictb5_cost_unfused_12_encodeFastBlockSIMDPhrasesAsm64K
+	MOVL $0x00000002, R10
+	CMPL R8, $0x40
+	JB   dictb5_cost_13_encodeFastBlockSIMDPhrasesAsm64K
+	MOVL $0x00000003, R10
+	JMP  dictb5_cost_13_encodeFastBlockSIMDPhrasesAsm64K
+
+dictb5_cost_unfused_12_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVL $0x00000002, R10
+	CMPL R8, $0x00000100
+	JB   dictb5_cost_lits_14_encodeFastBlockSIMDPhrasesAsm64K
+	INCL R10
+
+dictb5_cost_lits_14_encodeFastBlockSIMDPhrasesAsm64K:
+	TESTQ R9, R9
+	JZ    dictb5_cost_13_encodeFastBlockSIMDPhrasesAsm64K
+	INCL  R10
+	CMPQ  R9, $0x1d
+	JBE   dictb5_cost_13_encodeFastBlockSIMDPhrasesAsm64K
+	INCL  R10
+	CMPQ  R9, $0x0000011d
+	JBE   dictb5_cost_13_encodeFastBlockSIMDPhrasesAsm64K
+	INCL  R10
+	CMPQ  R9, $0x0001001d
+	JBE   dictb5_cost_13_encodeFastBlockSIMDPhrasesAsm64K
+	INCL  R10
+
+dictb5_cost_13_encodeFastBlockSIMDPhrasesAsm64K:
+	NEGQ R10
+	ADDQ R11, R10
+	LEAQ 1(R8), R9
+	BSRQ R9, R9
+	MOVQ R11, R12
+	SHLQ $0x03, R12
+	SUBQ R9, R12
+	DECQ R12
+	MOVQ R8, 96(SP)
+	MOVQ R11, 104(SP)
+	MOVQ R10, 112(SP)
+	MOVQ R12, 168(SP)
+	MOVQ BX, R9
+	MOVQ R9, 128(SP)
+
+probe_next_10_encodeFastBlockSIMDPhrasesAsm64K:
+	CMPQ 104(SP), $0x00
+	JEQ  probe_lose_9_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ 104(SP), BX
+	SHLQ $0x03, BX
+	MOVQ 96(SP), R8
+	INCQ R8
+	BSRQ R8, R8
+	SUBQ R8, BX
+	MOVQ 120(SP), R8
+	ORQ  $0x08, R8
+	BSRQ R8, R8
+	LEAQ 4(BX)(R8*1), BX
+	MOVQ AX, R8
+	SUBQ 176(SP), R8
+	CMPQ R8, $0x20
+	JBE  entry_short_11_encodeFastBlockSIMDPhrasesAsm64K
+	ADDQ $0x08, BX
+
+entry_short_11_encodeFastBlockSIMDPhrasesAsm64K:
+	SHLQ $0x03, R8
+	CMPQ BX, R8
+	JLE  probe_lose_9_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ 176(SP), AX
+	JMP  entry_encodeFastBlockSIMDPhrasesAsm64K
+
+probe_lose_9_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ 176(SP), R8
+	MOVQ tab+32(FP), BX
+	MOVQ 120(SP), R10
+
+probe_closed_8_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ R8, R9
+	SUBQ 8(SP), R9
+	CMPQ R9, $0x00000120
+	JA   exit2_1_12_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ 8(SP), CX
+	CMPQ CX, (SP)
+	JG   exit2_1_12_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ AX, R11
+	SUBQ R8, R11
+	CMPQ R11, $0x20
+	JA   long_15_encodeFastBlockSIMDPhrasesAsm64K
+	CMPQ R10, R11
+	JB   exit2_1_12_encodeFastBlockSIMDPhrasesAsm64K
+
+one_op_13_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ    R10, CX
+	SHRQ    $0x03, CX
+	ORQ     $0x01, CX
+	BSRQ    CX, CX
+	MOVQ    R10, R8
+	SHRQ    CL, R8
+	LEAQ    (R8)(CX*8), R12
+	MOVQ    40(SP), R13
+	MOVB    R12, (R13)
+	INCQ    40(SP)
+	SHLQ    CL, R8
+	MOVQ    R10, R12
+	SUBQ    R8, R12
+	MOVQ    64(SP), R8
+	ADDQ    CX, R8
+	MOVQ    64(SP), CX
+	SHLQ    CL, R12
+	ORQ     80(SP), R12
+	MOVQ    48(SP), CX
+	MOVL    R12, (CX)
+	MOVQ    R8, CX
+	ANDQ    $0x20, CX
+	SHRQ    CL, R12
+	MOVQ    R12, 80(SP)
+	SHRQ    $0x03, CX
+	ADDQ    CX, 48(SP)
+	ANDQ    $0x1f, R8
+	MOVQ    R8, 64(SP)
+	MOVQ    $0x00000021, R8
+	CMPQ    R9, R8
+	CMOVQCS R9, R8
+	MOVQ    32(SP), R12
+	MOVB    R8, (R12)
+	XORL    R8, R8
+	TESTQ   R9, R9
+	SETNE   R8
+	ADDQ    R8, 32(SP)
+	MOVQ    8(SP), R12
+	ADDQ    DX, R12
+	MOVQ    56(SP), R13
+	MOVOU   (R12), X0
+	MOVOU   16(R12), X1
+	MOVOU   X0, (R13)
+	MOVOU   X1, 16(R13)
+	CMPQ    R9, $0x20
+	JA      lits_long_16_encodeFastBlockSIMDPhrasesAsm64K
+
+lits_done_17_encodeFastBlockSIMDPhrasesAsm64K:
+	ADDQ R9, 56(SP)
+	ADDQ R8, R8
+	LEAQ 1(DX), R9
+	SUBQ R10, R9
+	MOVQ R9, 16(SP)
+	CMPQ R11, $0x20
+	JA   match_long_19_encodeFastBlockSIMDPhrasesAsm64K
+	LEAQ (R8)(R11*4), R8
+
+match_tok_20_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ st+0(FP), R9
+	MOVQ 24(SP), R10
+	MOVB R8, 105(R9)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ AX, 8(SP)
+	CMPQ R10, $0x00008000
+	JEQ  exit1_1_18_encodeFastBlockSIMDPhrasesAsm64K
+
+post_encodeFastBlockSIMDPhrasesAsm64K:
+	CMPQ    AX, SI
+	JGE     exit0_0_1_encodeFastBlockSIMDPhrasesAsm64K
+	LEAQ    -2(AX), R8
+	MOVQ    (DX)(R8*1), R10
+	IMULQ   DI, R10
+	SHRQ    $0x33, R10
+	MOVQ    (DX)(AX*1), R11
+	MOVQ    R11, R12
+	IMULQ   DI, R12
+	SHRQ    $0x33, R12
+	MOVWLZX (BX)(R12*2), R9
+	MOVQ    pt_base+40(FP), R13
+	MOVQ    (R13)(R12*8), R13
+	MOVW    R8, (BX)(R10*2)
+	MOVW    AX, (BX)(R12*2)
+	CMPQ    (DX)(R9*1), R11
+	JNE     post_none_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ    R13, 136(SP)
+	MOVQ    AX, R8
+	MOVQ    AX, R10
+	SUBQ    R9, R10
+	ADDQ    $0x08, AX
+	ADDQ    $0x08, R9
+	JMP     ext_check_22_encodeFastBlockSIMDPhrasesAsm64K
+	PCALIGN $0x20
+
+ext_loop_21_encodeFastBlockSIMDPhrasesAsm64K:
+	ADDQ $0x08, AX
+	ADDQ $0x08, R9
+
+ext_check_22_encodeFastBlockSIMDPhrasesAsm64K:
+	CMPQ   AX, SI
+	JG     ext_end_23_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ   (DX)(AX*1), R11
+	SUBQ   (DX)(R9*1), R11
+	JZ     ext_loop_21_encodeFastBlockSIMDPhrasesAsm64K
+	TZCNTQ R11, R11
+	SHRQ   $0x03, R11
+	ADDQ   R11, AX
+
+ext_end_23_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ  AX, R9
+	SUBQ  R8, R9
+	CMPQ  R9, $0x44
+	JA    probe_closed_24_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ  R10, 120(SP)
+	MOVQ  R8, 176(SP)
+	MOVQ  R8, BX
+	SUBQ  8(SP), BX
+	MOVQ  $0x00000000, 104(SP)
+	MOVQ  136(SP), R9
+	XORQ  (DX)(R8*1), R9
+	SHLQ  $0x10, R9
+	TESTQ R9, R9
+	JNZ   probe_next_26_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ  136(SP), R10
+	SHRQ  $0x30, R10
+	XORL  $0x0000ffff, R10
+	MOVQ  R10, 184(SP)
+	MOVQ  dir+64(FP), R9
+	MOVL  (R9)(R10*4), R10
+	MOVL  R10, R11
+	SHRL  $0x18, R11
+	CMPL  R11, $0x06
+	JB    probe_next_26_encodeFastBlockSIMDPhrasesAsm64K
+	ANDL  $0x00ffffff, R10
+	MOVQ  book_base+72(FP), R9
+	ADDQ  R9, R10
+	CMPL  R11, $0x08
+	JA    dictb5_check_long_15_encodeFastBlockSIMDPhrasesAsm64K
+	MOVL  R11, CX
+	SHLL  $0x03, CX
+	NEGL  CX
+	ADDL  $0x40, CX
+	MOVQ  (R10), R9
+	XORQ  (DX)(R8*1), R9
+	SHLQ  CL, R9
+	TESTQ R9, R9
+	JNZ   probe_next_26_encodeFastBlockSIMDPhrasesAsm64K
+	JMP   dictb5_check_eq_16_encodeFastBlockSIMDPhrasesAsm64K
+
+dictb5_check_long_15_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ src_len+16(FP), R9
+	SUBQ R8, R9
+	CMPQ R11, R9
+	JA   probe_next_26_encodeFastBlockSIMDPhrasesAsm64K
+	LEAQ (DX)(R8*1), R8
+	XORL R12, R12
+
+dictb5_check_loop_17_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ (R8)(R12*1), R9
+	CMPQ R9, (R10)(R12*1)
+	JNE  probe_next_26_encodeFastBlockSIMDPhrasesAsm64K
+	ADDQ $0x08, R12
+	LEAQ 8(R12), R9
+	CMPQ R9, R11
+	JB   dictb5_check_loop_17_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ -8(R8)(R11*1), R9
+	CMPQ R9, -8(R10)(R11*1)
+	JNE  probe_next_26_encodeFastBlockSIMDPhrasesAsm64K
+
+dictb5_check_eq_16_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ 184(SP), R8
+	MOVQ BX, R9
+	LEAQ -1(R9), R10
+	CMPQ R10, $0x03
+	JA   dictb5_cost_unfused_19_encodeFastBlockSIMDPhrasesAsm64K
+	CMPL R8, $0x00004000
+	JAE  dictb5_cost_unfused_19_encodeFastBlockSIMDPhrasesAsm64K
+	MOVL $0x00000002, R10
+	CMPL R8, $0x40
+	JB   dictb5_cost_20_encodeFastBlockSIMDPhrasesAsm64K
+	MOVL $0x00000003, R10
+	JMP  dictb5_cost_20_encodeFastBlockSIMDPhrasesAsm64K
+
+dictb5_cost_unfused_19_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVL $0x00000002, R10
+	CMPL R8, $0x00000100
+	JB   dictb5_cost_lits_21_encodeFastBlockSIMDPhrasesAsm64K
+	INCL R10
+
+dictb5_cost_lits_21_encodeFastBlockSIMDPhrasesAsm64K:
+	TESTQ R9, R9
+	JZ    dictb5_cost_20_encodeFastBlockSIMDPhrasesAsm64K
+	INCL  R10
+	CMPQ  R9, $0x1d
+	JBE   dictb5_cost_20_encodeFastBlockSIMDPhrasesAsm64K
+	INCL  R10
+	CMPQ  R9, $0x0000011d
+	JBE   dictb5_cost_20_encodeFastBlockSIMDPhrasesAsm64K
+	INCL  R10
+	CMPQ  R9, $0x0001001d
+	JBE   dictb5_cost_20_encodeFastBlockSIMDPhrasesAsm64K
+	INCL  R10
+
+dictb5_cost_20_encodeFastBlockSIMDPhrasesAsm64K:
+	NEGQ R10
+	ADDQ R11, R10
+	LEAQ 1(R8), R9
+	BSRQ R9, R9
+	MOVQ R11, R12
+	SHLQ $0x03, R12
+	SUBQ R9, R12
+	DECQ R12
+	MOVQ R8, 96(SP)
+	MOVQ R11, 104(SP)
+	MOVQ R10, 112(SP)
+	MOVQ R12, 168(SP)
+	MOVQ BX, R9
+	MOVQ R9, 128(SP)
+
+probe_next_26_encodeFastBlockSIMDPhrasesAsm64K:
+	CMPQ 104(SP), $0x00
+	JEQ  probe_lose_25_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ 104(SP), BX
+	SHLQ $0x03, BX
+	MOVQ 96(SP), R8
+	INCQ R8
+	BSRQ R8, R8
+	SUBQ R8, BX
+	MOVQ 120(SP), R8
+	ORQ  $0x08, R8
+	BSRQ R8, R8
+	LEAQ 4(BX)(R8*1), BX
+	MOVQ AX, R8
+	SUBQ 176(SP), R8
+	CMPQ R8, $0x20
+	JBE  entry_short_27_encodeFastBlockSIMDPhrasesAsm64K
+	ADDQ $0x08, BX
+
+entry_short_27_encodeFastBlockSIMDPhrasesAsm64K:
+	SHLQ $0x03, R8
+	CMPQ BX, R8
+	JLE  probe_lose_25_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ 176(SP), AX
+	JMP  entry_encodeFastBlockSIMDPhrasesAsm64K
+
+probe_lose_25_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ 176(SP), R8
+	MOVQ tab+32(FP), BX
+	MOVQ 120(SP), R10
+
+probe_closed_24_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ AX, R9
+	SUBQ R8, R9
+	CMPQ R9, $0x20
+	JA   long_31_encodeFastBlockSIMDPhrasesAsm64K
+	CMPQ R10, R9
+	JB   exit2_1_28_encodeFastBlockSIMDPhrasesAsm64K
+
+one_op_29_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ R10, CX
+	SHRQ $0x03, CX
+	ORQ  $0x01, CX
+	BSRQ CX, CX
+	MOVQ R10, R8
+	SHRQ CL, R8
+	LEAQ (R8)(CX*8), R11
+	MOVQ 40(SP), R12
+	MOVB R11, (R12)
+	INCQ 40(SP)
+	SHLQ CL, R8
+	MOVQ R10, R11
+	SUBQ R8, R11
+	MOVQ 64(SP), R8
+	ADDQ CX, R8
+	MOVQ 64(SP), CX
+	SHLQ CL, R11
+	ORQ  80(SP), R11
+	MOVQ 48(SP), CX
+	MOVL R11, (CX)
+	MOVQ R8, CX
+	ANDQ $0x20, CX
+	SHRQ CL, R11
+	MOVQ R11, 80(SP)
+	SHRQ $0x03, CX
+	ADDQ CX, 48(SP)
+	ANDQ $0x1f, R8
+	MOVQ R8, 64(SP)
+	XORL R8, R8
+	LEAQ 1(DX), R11
+	SUBQ R10, R11
+	MOVQ R11, 16(SP)
+	CMPQ R9, $0x20
+	JA   match_long_32_encodeFastBlockSIMDPhrasesAsm64K
+	LEAQ (R8)(R9*4), R8
+
+match_tok_33_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ st+0(FP), R9
+	MOVQ 24(SP), R10
+	MOVB R8, 105(R9)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ AX, 8(SP)
+	CMPQ R10, $0x00008000
+	JEQ  exit1_1_18_encodeFastBlockSIMDPhrasesAsm64K
+	JMP  post_encodeFastBlockSIMDPhrasesAsm64K
+
+post_none_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ  AX, 176(SP)
+	MOVQ  AX, BX
+	SUBQ  8(SP), BX
+	MOVQ  $0x00000000, 104(SP)
+	MOVQ  R13, R8
+	XORQ  (DX)(AX*1), R8
+	SHLQ  $0x10, R8
+	TESTQ R8, R8
+	JNZ   probe_next_36_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ  R13, R9
+	SHRQ  $0x30, R9
+	XORL  $0x0000ffff, R9
+	MOVQ  R9, 184(SP)
+	MOVQ  dir+64(FP), R8
+	MOVL  (R8)(R9*4), R9
+	MOVL  R9, R10
+	SHRL  $0x18, R10
+	CMPL  R10, $0x06
+	JB    probe_next_36_encodeFastBlockSIMDPhrasesAsm64K
+	ANDL  $0x00ffffff, R9
+	MOVQ  book_base+72(FP), R8
+	ADDQ  R8, R9
+	CMPL  R10, $0x08
+	JA    dictb5_check_long_22_encodeFastBlockSIMDPhrasesAsm64K
+	MOVL  R10, CX
+	SHLL  $0x03, CX
+	NEGL  CX
+	ADDL  $0x40, CX
+	MOVQ  (R9), R8
+	XORQ  (DX)(AX*1), R8
+	SHLQ  CL, R8
+	TESTQ R8, R8
+	JNZ   probe_next_36_encodeFastBlockSIMDPhrasesAsm64K
+	JMP   dictb5_check_eq_23_encodeFastBlockSIMDPhrasesAsm64K
+
+dictb5_check_long_22_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ src_len+16(FP), R8
+	SUBQ AX, R8
+	CMPQ R10, R8
+	JA   probe_next_36_encodeFastBlockSIMDPhrasesAsm64K
+	LEAQ (DX)(AX*1), AX
+	XORL R11, R11
+
+dictb5_check_loop_24_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ (AX)(R11*1), R8
+	CMPQ R8, (R9)(R11*1)
+	JNE  probe_next_36_encodeFastBlockSIMDPhrasesAsm64K
+	ADDQ $0x08, R11
+	LEAQ 8(R11), R8
+	CMPQ R8, R10
+	JB   dictb5_check_loop_24_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ -8(AX)(R10*1), R8
+	CMPQ R8, -8(R9)(R10*1)
+	JNE  probe_next_36_encodeFastBlockSIMDPhrasesAsm64K
+
+dictb5_check_eq_23_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ 184(SP), AX
+	MOVQ BX, R8
+	LEAQ -1(R8), R9
+	CMPQ R9, $0x03
+	JA   dictb5_cost_unfused_26_encodeFastBlockSIMDPhrasesAsm64K
+	CMPL AX, $0x00004000
+	JAE  dictb5_cost_unfused_26_encodeFastBlockSIMDPhrasesAsm64K
+	MOVL $0x00000002, R9
+	CMPL AX, $0x40
+	JB   dictb5_cost_27_encodeFastBlockSIMDPhrasesAsm64K
+	MOVL $0x00000003, R9
+	JMP  dictb5_cost_27_encodeFastBlockSIMDPhrasesAsm64K
+
+dictb5_cost_unfused_26_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVL $0x00000002, R9
+	CMPL AX, $0x00000100
+	JB   dictb5_cost_lits_28_encodeFastBlockSIMDPhrasesAsm64K
+	INCL R9
+
+dictb5_cost_lits_28_encodeFastBlockSIMDPhrasesAsm64K:
+	TESTQ R8, R8
+	JZ    dictb5_cost_27_encodeFastBlockSIMDPhrasesAsm64K
+	INCL  R9
+	CMPQ  R8, $0x1d
+	JBE   dictb5_cost_27_encodeFastBlockSIMDPhrasesAsm64K
+	INCL  R9
+	CMPQ  R8, $0x0000011d
+	JBE   dictb5_cost_27_encodeFastBlockSIMDPhrasesAsm64K
+	INCL  R9
+	CMPQ  R8, $0x0001001d
+	JBE   dictb5_cost_27_encodeFastBlockSIMDPhrasesAsm64K
+	INCL  R9
+
+dictb5_cost_27_encodeFastBlockSIMDPhrasesAsm64K:
+	NEGQ R9
+	ADDQ R10, R9
+	LEAQ 1(AX), R8
+	BSRQ R8, R8
+	MOVQ R10, R11
+	SHLQ $0x03, R11
+	SUBQ R8, R11
+	DECQ R11
+	MOVQ AX, 96(SP)
+	MOVQ R10, 104(SP)
+	MOVQ R9, 112(SP)
+	MOVQ R11, 168(SP)
+	MOVQ BX, R8
+	MOVQ R8, 128(SP)
+
+probe_next_36_encodeFastBlockSIMDPhrasesAsm64K:
+	CMPQ 104(SP), $0x00
+	JEQ  probe_lose_35_encodeFastBlockSIMDPhrasesAsm64K
+	CMPQ 112(SP), $0x00
+	JLE  probe_lose_35_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ 176(SP), AX
+	JMP  entry_encodeFastBlockSIMDPhrasesAsm64K
+
+probe_lose_35_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ 176(SP), AX
+	MOVQ tab+32(FP), BX
+	INCQ AX
+	MOVQ (DX)(AX*1), R8
+	JMP  search_encodeFastBlockSIMDPhrasesAsm64K
+
+entry_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ    tab+32(FP), BX
+	MOVQ    AX, R8
+	ADDQ    104(SP), AX
+	MOVQ    96(SP), R9
+	MOVQ    R8, R10
+	SUBQ    8(SP), R10
+	CMPQ    R10, $0x00000120
+	JA      exit4_1_37_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ    8(SP), R11
+	CMPQ    R11, (SP)
+	JG      exit4_1_37_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ    $0x00000021, R8
+	CMPQ    R10, R8
+	CMOVQCS R10, R8
+	MOVQ    32(SP), R11
+	MOVB    R8, (R11)
+	XORL    R8, R8
+	TESTQ   R10, R10
+	SETNE   R8
+	ADDQ    R8, 32(SP)
+	MOVQ    8(SP), R11
+	ADDQ    DX, R11
+	MOVQ    56(SP), R12
+	MOVOU   (R11), X0
+	MOVOU   16(R11), X1
+	MOVOU   X0, (R12)
+	MOVOU   X1, 16(R12)
+	CMPQ    R10, $0x20
+	JA      lits_long_38_encodeFastBlockSIMDPhrasesAsm64K
+
+lits_done_39_encodeFastBlockSIMDPhrasesAsm64K:
+	ADDQ R10, 56(SP)
+	LEAQ 1(R9), R9
+	BSRQ R9, CX
+	ADDQ R8, R8
+	LEAQ 136(R8)(CX*4), R8
+	MOVL $0x00000001, R10
+	SHLQ CL, R10
+	XORQ R10, R9
+	MOVQ 64(SP), R10
+	ADDQ CX, R10
+	MOVQ 64(SP), CX
+	SHLQ CL, R9
+	ORQ  80(SP), R9
+	MOVQ 48(SP), CX
+	MOVL R9, (CX)
+	MOVQ R10, CX
+	ANDQ $0x20, CX
+	SHRQ CL, R9
+	MOVQ R9, 80(SP)
+	SHRQ $0x03, CX
+	ADDQ CX, 48(SP)
+	ANDQ $0x1f, R10
+	MOVQ R10, 64(SP)
+	MOVQ st+0(FP), R9
+	MOVQ 24(SP), R10
+	MOVB R8, 105(R9)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ AX, 8(SP)
+	INCQ 88(SP)
+	CMPQ R10, $0x00008000
+	JEQ  exit1_1_18_encodeFastBlockSIMDPhrasesAsm64K
+	JMP  post_encodeFastBlockSIMDPhrasesAsm64K
+
+repeat_encodeFastBlockSIMDPhrasesAsm64K:
+	LEAQ 1(AX), R8
+	LEAQ 1(DX), R10
+	SUBQ 16(SP), R10
+	MOVQ 8(SP), R9
+	MOVQ R8, R11
+	SUBQ R10, R11
+
+rep_back_40_encodeFastBlockSIMDPhrasesAsm64K:
+	CMPQ    R8, R9
+	JLE     rep_back_end_41_encodeFastBlockSIMDPhrasesAsm64K
+	TESTQ   R11, R11
+	JLE     rep_back_end_41_encodeFastBlockSIMDPhrasesAsm64K
+	MOVBQZX -1(DX)(R11*1), R12
+	MOVBQZX -1(DX)(R8*1), R13
+	CMPQ    R12, R13
+	JNE     rep_back_end_41_encodeFastBlockSIMDPhrasesAsm64K
+	DECQ    R11
+	DECQ    R8
+	JMP     rep_back_40_encodeFastBlockSIMDPhrasesAsm64K
+
+rep_back_end_41_encodeFastBlockSIMDPhrasesAsm64K:
+	ADDQ $0x05, AX
+	MOVQ AX, R9
+	SUBQ R10, R9
+	JMP  ext_check_43_encodeFastBlockSIMDPhrasesAsm64K
+	PCALIGN $0x20
+
+ext_loop_42_encodeFastBlockSIMDPhrasesAsm64K:
+	ADDQ $0x08, AX
+	ADDQ $0x08, R9
+
+ext_check_43_encodeFastBlockSIMDPhrasesAsm64K:
+	CMPQ   AX, SI
+	JG     ext_end_44_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ   (DX)(AX*1), R11
+	SUBQ   (DX)(R9*1), R11
+	JZ     ext_loop_42_encodeFastBlockSIMDPhrasesAsm64K
+	TZCNTQ R11, R11
+	SHRQ   $0x03, R11
+	ADDQ   R11, AX
+
+ext_end_44_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ R8, R9
+	SUBQ 8(SP), R9
+	CMPQ R9, $0x00000120
+	JA   exit3_0_45_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ 8(SP), R11
+	CMPQ R11, (SP)
+	JG   exit3_0_45_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ AX, R11
+	SUBQ R8, R11
+	CMPQ R11, $0x20
+	JA   long_48_encodeFastBlockSIMDPhrasesAsm64K
+	CMPQ R10, R11
+	JB   exit3_0_45_encodeFastBlockSIMDPhrasesAsm64K
+
+one_op_46_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ    $0x00000021, R8
+	CMPQ    R9, R8
+	CMOVQCS R9, R8
+	MOVQ    32(SP), R10
+	MOVB    R8, (R10)
+	XORL    R8, R8
+	TESTQ   R9, R9
+	SETNE   R8
+	ADDQ    R8, 32(SP)
+	MOVQ    8(SP), R10
+	ADDQ    DX, R10
+	MOVQ    56(SP), R12
+	MOVOU   (R10), X0
+	MOVOU   16(R10), X1
+	MOVOU   X0, (R12)
+	MOVOU   X1, 16(R12)
+	CMPQ    R9, $0x20
+	JA      lits_long_49_encodeFastBlockSIMDPhrasesAsm64K
+
+lits_done_50_encodeFastBlockSIMDPhrasesAsm64K:
+	ADDQ R9, 56(SP)
+	LEAQ 1(R8)(R8*1), R8
+	CMPQ R11, $0x20
+	JA   match_long_52_encodeFastBlockSIMDPhrasesAsm64K
+	LEAQ (R8)(R11*4), R8
+
+match_tok_53_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ st+0(FP), R9
+	MOVQ 24(SP), R10
+	MOVB R8, 105(R9)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ AX, 8(SP)
+	CMPQ R10, $0x00008000
+	JEQ  exit1_0_51_encodeFastBlockSIMDPhrasesAsm64K
+	CMPQ AX, SI
+	JGE  exit0_0_1_encodeFastBlockSIMDPhrasesAsm64K
+	MOVQ (DX)(AX*1), R8
+	JMP  search_encodeFastBlockSIMDPhrasesAsm64K
+
+exit0_0_1_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ st+0(FP), AX
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, ret+96(FP)
+	JMP  return_encodeFastBlockSIMDPhrasesAsm64K
+
+exit2_1_12_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ st+0(FP), CX
+	MOVQ R8, 295032(CX)
+	SUBQ R8, AX
+	MOVQ AX, 295040(CX)
+	MOVQ R10, 295048(CX)
+	MOVQ $0x00000001, 295024(CX)
+	MOVQ $0x00000002, ret+96(FP)
+	JMP  return_encodeFastBlockSIMDPhrasesAsm64K
+
+long_15_encodeFastBlockSIMDPhrasesAsm64K:
+	CMPQ R10, $0x20
+	JB   exit2_1_12_encodeFastBlockSIMDPhrasesAsm64K
+	CMPQ R11, $0x00000120
+	JA   split_14_encodeFastBlockSIMDPhrasesAsm64K
+	JMP  one_op_13_encodeFastBlockSIMDPhrasesAsm64K
+
+split_14_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ $0x00008000, CX
+	SUBQ 24(SP), CX
+	LEAQ (CX)(CX*8), CX
+	SHLQ $0x05, CX
+	CMPQ R11, CX
+	JA   exit2_1_12_encodeFastBlockSIMDPhrasesAsm64K
+	JMP  one_op_13_encodeFastBlockSIMDPhrasesAsm64K
+
+lits_long_16_encodeFastBlockSIMDPhrasesAsm64K:
+	LEAQ -33(R9), R14
+	MOVQ st+0(FP), R15
+	MOVQ 24(R15), BP
+	MOVB R14, 98409(R15)(BP*1)
+	INCQ BP
+	MOVQ BP, 24(R15)
+	LEAQ -32(R9), R14
+
+lits_loop_55_encodeFastBlockSIMDPhrasesAsm64K:
+	ADDQ  $0x20, R12
+	ADDQ  $0x20, R13
+	CMPQ  R14, $0x20
+	JBE   lits_last_56_encodeFastBlockSIMDPhrasesAsm64K
+	MOVOU (R12), X0
+	MOVOU 16(R12), X1
+	MOVOU X0, (R13)
+	MOVOU X1, 16(R13)
+	SUBQ  $0x20, R14
+	JMP   lits_loop_55_encodeFastBlockSIMDPhrasesAsm64K
+
+lits_last_56_encodeFastBlockSIMDPhrasesAsm64K:
+	LEAQ  -32(R12)(R14*1), R12
+	LEAQ  -32(R13)(R14*1), R13
+	MOVOU (R12), X0
+	MOVOU 16(R12), X1
+	MOVOU X0, (R13)
+	MOVOU X1, 16(R13)
+	JMP   lits_done_17_encodeFastBlockSIMDPhrasesAsm64K
+
+exit1_1_18_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ st+0(FP), AX
+	MOVQ $0x00000001, 295024(AX)
+	MOVQ $0x00000001, ret+96(FP)
+	JMP  return_encodeFastBlockSIMDPhrasesAsm64K
+
+match_long_19_encodeFastBlockSIMDPhrasesAsm64K:
+	CMPQ R11, $0x00000120
+	JA   match_big_59_encodeFastBlockSIMDPhrasesAsm64K
+
+match_esc_57_encodeFastBlockSIMDPhrasesAsm64K:
+	LEAQ -33(R11), R9
+	MOVQ st+0(FP), R10
+	MOVQ 24(R10), R11
+	MOVB R9, 98409(R10)(R11*1)
+	INCQ R11
+	MOVQ R11, 24(R10)
+	ORQ  $0x00000084, R8
+	JMP  match_tok_20_encodeFastBlockSIMDPhrasesAsm64K
+
+match_big_59_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ $0x000000ff, R9
+	MOVQ st+0(FP), R10
+	MOVQ 24(R10), R12
+	MOVB R9, 98409(R10)(R12*1)
+	INCQ R12
+	MOVQ R12, 24(R10)
+	ORQ  $0x00000084, R8
+	MOVQ st+0(FP), R9
+	MOVQ 24(SP), R10
+	MOVB R8, 105(R9)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ $0x00000001, R8
+	SUBQ $0x00000120, R11
+	CMPQ R11, $0x00000120
+	JA   match_big_59_encodeFastBlockSIMDPhrasesAsm64K
+	CMPQ R11, $0x20
+	JA   match_esc_57_encodeFastBlockSIMDPhrasesAsm64K
+	LEAQ (R8)(R11*4), R8
+	JMP  match_tok_20_encodeFastBlockSIMDPhrasesAsm64K
+
+exit2_1_28_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ st+0(FP), CX
+	MOVQ R8, 295032(CX)
+	SUBQ R8, AX
+	MOVQ AX, 295040(CX)
+	MOVQ R10, 295048(CX)
+	MOVQ $0x00000001, 295024(CX)
+	MOVQ $0x00000002, ret+96(FP)
+	JMP  return_encodeFastBlockSIMDPhrasesAsm64K
+
+long_31_encodeFastBlockSIMDPhrasesAsm64K:
+	CMPQ R10, $0x20
+	JB   exit2_1_28_encodeFastBlockSIMDPhrasesAsm64K
+	CMPQ R9, $0x00000120
+	JA   split_30_encodeFastBlockSIMDPhrasesAsm64K
+	JMP  one_op_29_encodeFastBlockSIMDPhrasesAsm64K
+
+split_30_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ $0x00008000, CX
+	SUBQ 24(SP), CX
+	LEAQ (CX)(CX*8), CX
+	SHLQ $0x05, CX
+	CMPQ R9, CX
+	JA   exit2_1_28_encodeFastBlockSIMDPhrasesAsm64K
+	JMP  one_op_29_encodeFastBlockSIMDPhrasesAsm64K
+
+match_long_32_encodeFastBlockSIMDPhrasesAsm64K:
+	CMPQ R9, $0x00000120
+	JA   match_big_64_encodeFastBlockSIMDPhrasesAsm64K
+
+match_esc_62_encodeFastBlockSIMDPhrasesAsm64K:
+	LEAQ -33(R9), R9
+	MOVQ st+0(FP), R10
+	MOVQ 24(R10), R11
+	MOVB R9, 98409(R10)(R11*1)
+	INCQ R11
+	MOVQ R11, 24(R10)
+	ORQ  $0x00000084, R8
+	JMP  match_tok_33_encodeFastBlockSIMDPhrasesAsm64K
+
+match_big_64_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ $0x000000ff, R10
+	MOVQ st+0(FP), R11
+	MOVQ 24(R11), R12
+	MOVB R10, 98409(R11)(R12*1)
+	INCQ R12
+	MOVQ R12, 24(R11)
+	ORQ  $0x00000084, R8
+	MOVQ st+0(FP), R10
+	MOVQ 24(SP), R11
+	MOVB R8, 105(R10)(R11*1)
+	INCQ R11
+	MOVQ R11, 24(SP)
+	MOVQ $0x00000001, R8
+	SUBQ $0x00000120, R9
+	CMPQ R9, $0x00000120
+	JA   match_big_64_encodeFastBlockSIMDPhrasesAsm64K
+	CMPQ R9, $0x20
+	JA   match_esc_62_encodeFastBlockSIMDPhrasesAsm64K
+	LEAQ (R8)(R9*4), R8
+	JMP  match_tok_33_encodeFastBlockSIMDPhrasesAsm64K
+
+exit4_1_37_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ st+0(FP), CX
+	MOVQ R8, 295032(CX)
+	SUBQ R8, AX
+	MOVQ AX, 295040(CX)
+	MOVQ R9, 295048(CX)
+	MOVQ $0x00000001, 295024(CX)
+	MOVQ $0x00000004, ret+96(FP)
+	JMP  return_encodeFastBlockSIMDPhrasesAsm64K
+
+lits_long_38_encodeFastBlockSIMDPhrasesAsm64K:
+	LEAQ -33(R10), R13
+	MOVQ st+0(FP), R14
+	MOVQ 24(R14), R15
+	MOVB R13, 98409(R14)(R15*1)
+	INCQ R15
+	MOVQ R15, 24(R14)
+	LEAQ -32(R10), R13
+
+lits_loop_66_encodeFastBlockSIMDPhrasesAsm64K:
+	ADDQ  $0x20, R11
+	ADDQ  $0x20, R12
+	CMPQ  R13, $0x20
+	JBE   lits_last_67_encodeFastBlockSIMDPhrasesAsm64K
+	MOVOU (R11), X0
+	MOVOU 16(R11), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	SUBQ  $0x20, R13
+	JMP   lits_loop_66_encodeFastBlockSIMDPhrasesAsm64K
+
+lits_last_67_encodeFastBlockSIMDPhrasesAsm64K:
+	LEAQ  -32(R11)(R13*1), R11
+	LEAQ  -32(R12)(R13*1), R12
+	MOVOU (R11), X0
+	MOVOU 16(R11), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	JMP   lits_done_39_encodeFastBlockSIMDPhrasesAsm64K
+
+exit3_0_45_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ st+0(FP), CX
+	MOVQ R8, 295032(CX)
+	SUBQ R8, AX
+	MOVQ AX, 295040(CX)
+	MOVQ $0x00000000, 295024(CX)
+	MOVQ $0x00000003, ret+96(FP)
+	JMP  return_encodeFastBlockSIMDPhrasesAsm64K
+
+long_48_encodeFastBlockSIMDPhrasesAsm64K:
+	CMPQ R10, $0x20
+	JB   exit3_0_45_encodeFastBlockSIMDPhrasesAsm64K
+	CMPQ R11, $0x00000120
+	JA   split_47_encodeFastBlockSIMDPhrasesAsm64K
+	JMP  one_op_46_encodeFastBlockSIMDPhrasesAsm64K
+
+split_47_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ $0x00008000, R10
+	SUBQ 24(SP), R10
+	LEAQ (R10)(R10*8), R10
+	SHLQ $0x05, R10
+	CMPQ R11, R10
+	JA   exit3_0_45_encodeFastBlockSIMDPhrasesAsm64K
+	JMP  one_op_46_encodeFastBlockSIMDPhrasesAsm64K
+
+lits_long_49_encodeFastBlockSIMDPhrasesAsm64K:
+	LEAQ -33(R9), R13
+	MOVQ st+0(FP), R14
+	MOVQ 24(R14), R15
+	MOVB R13, 98409(R14)(R15*1)
+	INCQ R15
+	MOVQ R15, 24(R14)
+	LEAQ -32(R9), R13
+
+lits_loop_69_encodeFastBlockSIMDPhrasesAsm64K:
+	ADDQ  $0x20, R10
+	ADDQ  $0x20, R12
+	CMPQ  R13, $0x20
+	JBE   lits_last_70_encodeFastBlockSIMDPhrasesAsm64K
+	MOVOU (R10), X0
+	MOVOU 16(R10), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	SUBQ  $0x20, R13
+	JMP   lits_loop_69_encodeFastBlockSIMDPhrasesAsm64K
+
+lits_last_70_encodeFastBlockSIMDPhrasesAsm64K:
+	LEAQ  -32(R10)(R13*1), R10
+	LEAQ  -32(R12)(R13*1), R12
+	MOVOU (R10), X0
+	MOVOU 16(R10), X1
+	MOVOU X0, (R12)
+	MOVOU X1, 16(R12)
+	JMP   lits_done_50_encodeFastBlockSIMDPhrasesAsm64K
+
+exit1_0_51_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ st+0(FP), AX
+	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000001, ret+96(FP)
+	JMP  return_encodeFastBlockSIMDPhrasesAsm64K
+
+match_long_52_encodeFastBlockSIMDPhrasesAsm64K:
+	CMPQ R11, $0x00000120
+	JA   match_big_73_encodeFastBlockSIMDPhrasesAsm64K
+
+match_esc_71_encodeFastBlockSIMDPhrasesAsm64K:
+	LEAQ -33(R11), R9
+	MOVQ st+0(FP), R10
+	MOVQ 24(R10), R11
+	MOVB R9, 98409(R10)(R11*1)
+	INCQ R11
+	MOVQ R11, 24(R10)
+	ORQ  $0x00000084, R8
+	JMP  match_tok_53_encodeFastBlockSIMDPhrasesAsm64K
+
+match_big_73_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ $0x000000ff, R9
+	MOVQ st+0(FP), R10
+	MOVQ 24(R10), R12
+	MOVB R9, 98409(R10)(R12*1)
+	INCQ R12
+	MOVQ R12, 24(R10)
+	ORQ  $0x00000084, R8
+	MOVQ st+0(FP), R9
+	MOVQ 24(SP), R10
+	MOVB R8, 105(R9)(R10*1)
+	INCQ R10
+	MOVQ R10, 24(SP)
+	MOVQ $0x00000001, R8
+	SUBQ $0x00000120, R11
+	CMPQ R11, $0x00000120
+	JA   match_big_73_encodeFastBlockSIMDPhrasesAsm64K
+	CMPQ R11, $0x20
+	JA   match_esc_71_encodeFastBlockSIMDPhrasesAsm64K
+	LEAQ (R8)(R11*4), R8
+	JMP  match_tok_53_encodeFastBlockSIMDPhrasesAsm64K
+
+return_encodeFastBlockSIMDPhrasesAsm64K:
+	MOVQ st+0(FP), AX
+	MOVQ 24(SP), CX
+	MOVQ CX, (AX)
+	MOVQ 32(SP), CX
+	SUBQ AX, CX
+	SUBQ $0x00008069, CX
+	MOVQ CX, 8(AX)
+	MOVQ 40(SP), CX
+	SUBQ AX, CX
+	SUBQ $0x00010069, CX
+	MOVQ CX, 16(AX)
+	MOVQ 48(SP), CX
+	SUBQ AX, CX
+	SUBQ $0x00028069, CX
+	MOVQ CX, 32(AX)
+	MOVQ 80(SP), CX
+	MOVQ CX, 56(AX)
+	MOVQ 64(SP), CX
+	MOVQ CX, 48(AX)
+	MOVQ 8(SP), CX
+	MOVQ CX, 64(AX)
+	MOVQ 88(SP), CX
+	MOVQ CX, 295056(AX)
+	MOVQ src_base+8(FP), CX
+	INCQ CX
+	SUBQ 16(SP), CX
+	MOVQ CX, 72(AX)
+	MOVQ 56(SP), CX
+	SUBQ 80(AX), CX
+	MOVQ CX, 40(AX)
+	MOVQ 72(SP), CX
+	MOVB CL, 104(AX)
+	RET
+
 // func encodeBetterBlockSIMDPhrasesAsm64K(st *simdStreams, src []byte, tab *[147456]byte, maxOff4 int, maxOff5 int, pt []uint64, pts []uint64, dir *[65536]uint32, book []byte) int
 // Requires: BMI, CMOV, SSE2
 TEXT ·encodeBetterBlockSIMDPhrasesAsm64K(SB), $192-144

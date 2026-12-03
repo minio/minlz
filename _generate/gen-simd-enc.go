@@ -117,6 +117,11 @@ func genSIMDEnc() {
 	}
 	// With entries, for up to 64 KiB of content and block.
 	genSIMDEncodeBlockAsm("encodeBlockSIMDPhrasesAsm64K", 14, 2, phrases)
+	// SuperFast with entries.
+	fastPhrases := fast
+	fastPhrases.keys = simdSuperFastKeys
+	genSIMDEncodeBlockAsm("encodeFastBlockSIMDPhrasesAsm", 13, 4, fastPhrases)
+	genSIMDEncodeBlockAsm("encodeFastBlockSIMDPhrasesAsm64K", 13, 2, fastPhrases)
 	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDPhrasesAsm64K", 16, 13, 2, false, simdBetterKeys)
 }
 

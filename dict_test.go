@@ -1331,7 +1331,7 @@ func testRandBytes(rng *rand.Rand, n int) []byte {
 }
 
 // testDictPhraseLevels are the levels that take entries of phrase books by default.
-var testDictPhraseLevels = []int{LevelFastest, LevelBalanced, LevelSmallest, LevelUltra, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD}
+var testDictPhraseLevels = []int{LevelFastest, LevelBalanced, LevelSmallest, LevelUltra, LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD}
 
 // testPhraseKeys are the sets of phraseKeys that the tests take at the fast levels.
 var testPhraseKeys = []uint8{keyS0, keyS0 | keyS1 | keyS2, keyS0 | keyStart, keyLong, keyS0 | keyLong | keyStart}
@@ -4343,7 +4343,7 @@ func TestDictBuildUsesEntries(t *testing.T) {
 			t.Fatal(err)
 		}
 		// The levels from Fastest up write blocks of type 5, or of type 4 at the SIMD levels.
-		want := level >= LevelFastest && level != LevelSuperFastSIMD
+		want := level >= LevelFastest
 		if got != want {
 			t.Errorf("level %d: uses entries %v, want %v", level, got, want)
 		}

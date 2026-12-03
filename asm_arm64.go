@@ -608,6 +608,16 @@ func encodeBlockSIMDDictBPhrasesAsm1K(st *simdStreams, src []byte, tab *[512]uin
 //go:noescape
 func encodeBlockSIMDPhrasesAsm64K(st *simdStreams, src []byte, tab *[32768]byte, pt []uint64, dir *[65536]uint32, book []byte) int
 
+// encodeFastBlockSIMDPhrasesAsm parses src into st until it returns to Go, see parseAsm.
+//
+//go:noescape
+func encodeFastBlockSIMDPhrasesAsm(st *simdStreams, src []byte, tab *[32768]byte, pt []uint64, dir *[65536]uint32, book []byte) int
+
+// encodeFastBlockSIMDPhrasesAsm64K parses src into st until it returns to Go, see parseAsm.
+//
+//go:noescape
+func encodeFastBlockSIMDPhrasesAsm64K(st *simdStreams, src []byte, tab *[16384]byte, pt []uint64, dir *[65536]uint32, book []byte) int
+
 // encodeBetterBlockSIMDPhrasesAsm64K parses src into st until it returns to Go, see parseAsm.
 //
 //go:noescape
