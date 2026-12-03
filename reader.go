@@ -293,6 +293,32 @@ func (r *Reader) skippable(tmp []byte, n int, allowEOF bool, id uint8) (ok bool)
 	return true
 }
 
+// blockDst returns where Read decodes a block of n bytes: into p when p holds all of it,
+// which saves copying it from r.decoded, and otherwise into r.decoded.
+func (r *Reader) blockDst(p []byte, n int) []byte {
+	if n > 0 && len(p) >= n {
+		return p[:n]
+	}
+	if n > len(r.decoded) {
+		r.decoded = make([]byte, n)
+	}
+	return r.decoded[:n]
+}
+
+// blockDone records a block that Read decoded into dst, from blockDst, and reports whether dst
+// is the caller's buffer, so Read returns it as it is. A block in the caller's buffer is passed
+// on whole: r.decoded doesn't hold it, so it is counted in blockStart rather than in r.j, and
+// a seek inside it goes through the index.
+func (r *Reader) blockDone(dst []byte) bool {
+	if len(dst) == 0 || len(r.decoded) > 0 && &dst[0] == &r.decoded[0] {
+		r.i, r.j = 0, len(dst)
+		return false
+	}
+	r.blockStart += int64(len(dst))
+	r.i, r.j = 0, 0
+	return true
+}
+
 // Read satisfies the io.Reader interface.
 func (r *Reader) Read(p []byte) (int, error) {
 	if r.err != nil {
@@ -369,9 +395,6 @@ func (r *Reader) Read(p []byte) (int, error) {
 				r.err = ErrTooLarge
 				return 0, r.err
 			}
-			if n > len(r.decoded) {
-				r.decoded = make([]byte, n)
-			}
 			buf = buf[hdrLen:]
 			if n == 0 || n < len(buf) {
 				if debug {
@@ -380,14 +403,15 @@ func (r *Reader) Read(p []byte) (int, error) {
 				r.err = ErrCorrupt
 				return 0, r.err
 			}
-			if ret := minLZDecode(r.decoded[:n], buf); ret != 0 {
+			dst := r.blockDst(p, n)
+			if ret := minLZDecode(dst, buf); ret != 0 {
 				if debug {
 					fmt.Println("ERR: Decoder returned error code:", ret)
 				}
 				r.err = ErrCorrupt
 				return 0, r.err
 			}
-			toCRC := r.decoded[:n]
+			toCRC := dst
 			if chunkType == chunkTypeMinLZCompressedDataCompCRC {
 				toCRC = buf
 			}
@@ -398,7 +422,9 @@ func (r *Reader) Read(p []byte) (int, error) {
 				r.err = ErrCRC
 				return 0, r.err
 			}
-			r.i, r.j = 0, n
+			if r.blockDone(dst) {
+				return n, nil
+			}
 			continue
 
 		case chunkTypeMinLZSIMD:
@@ -425,14 +451,14 @@ func (r *Reader) Read(p []byte) (int, error) {
 				r.err = err
 				return 0, r.err
 			}
-			if n > len(r.decoded) {
-				r.decoded = make([]byte, n)
-			}
-			if err := decodeSIMDChunk(r.decoded[:n], buf, block, r.ignoreCRC); err != nil {
+			dst := r.blockDst(p, n)
+			if err := decodeSIMDChunk(dst, buf, block, r.ignoreCRC); err != nil {
 				r.err = err
 				return 0, r.err
 			}
-			r.i, r.j = 0, n
+			if r.blockDone(dst) {
+				return n, nil
+			}
 			continue
 
 		case chunkTypeLegacyCompressedData:
@@ -527,10 +553,8 @@ func (r *Reader) Read(p []byte) (int, error) {
 				r.err = ErrTooLarge
 				return 0, r.err
 			}
-			if n > len(r.decoded) {
-				r.decoded = make([]byte, n)
-			}
-			c, ok := r.readFullCRC(r.decoded[:n])
+			dst := r.blockDst(p, n)
+			c, ok := r.readFullCRC(dst)
 			if !ok {
 				if debug {
 					fmt.Println("Readfull2 failed", r.err)
@@ -541,8 +565,9 @@ func (r *Reader) Read(p []byte) (int, error) {
 				r.err = ErrCRC
 				return 0, r.err
 			}
-
-			r.i, r.j = 0, n
+			if r.blockDone(dst) {
+				return n, nil
+			}
 			continue
 		case chunkTypeEOF:
 			if debug {
