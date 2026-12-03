@@ -147,9 +147,9 @@ for a faster build that needs less memory.
 
 A dictionary holds up to -size bytes of content, and a phrase book: up to 65535
 phrases of up to 64 bytes from the samples, which compressed data copies by number.
-Phrase books are built for the levels that use them: 1, 2, 3 and ultra.
+Phrase books are built for the levels that use them: xfast (not -classic), 1, 2, 3 and ultra.
 Each level gets the phrases that compress the test samples best at that level;
-levels 1 and 2 leave out phrases that gain little, as each phrase costs them time.
+levels xfast, 1 and 2 leave out phrases that gain little, as each phrase costs them time.
 -phrases, -phrases.min and -phrases.size make phrase books smaller, for example to
 include dictionaries in streams.
 
