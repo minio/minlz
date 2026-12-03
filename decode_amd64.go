@@ -161,6 +161,23 @@ func simdOffStatsAsm(offc []byte) (bits, n int, ok bool) {
 	return sum - n + zeros, n, ok
 }
 
+// simdEntStatsAsm returns the statistics of a prefix of tok, the tokens of a chunk of a block of type 4,
+// and its length. See simdEntStats.
+func simdEntStatsAsm(tok []byte) (out, nLit, nOff, nEsc, nEnt, bits, n int, ok bool) {
+	var codes, lit, rep, entc int
+	switch {
+	case cpu.AVX512 && len(tok) > 0:
+		n = len(tok)
+		codes, lit, rep, nEsc, nEnt, entc, ok = simdEntStatsAVX512(&tok[0], n)
+	case cpu.AVX2 && len(tok) >= 32:
+		n = len(tok) &^ 31
+		codes, lit, rep, nEsc, nEnt, entc, ok = simdEntStatsAVX2(&tok[0], n)
+	default:
+		return 0, 0, 0, 0, 0, 0, 0, true
+	}
+	return codes - entc, lit >> 1, n - rep - nEnt, nEsc, nEnt, entc - 34*nEnt, n, ok
+}
+
 // simdEntAsm runs operations k to n of c, from stream positions cur, with the loops for chunks with entries of book,
 // or with the content cont in place, and returns where they stopped: before an operation that could write at
 // position end or later. It runs none without AVX2. See simdExecEnt.

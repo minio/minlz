@@ -2375,7 +2375,9 @@ func testSIMDStatsTail(t *testing.T) {
 
 // TestSIMDEntStats checks simdEntStats, whose sums of 64 tokens share a word, against a plain count of the tokens:
 // random ones, and runs of the tokens with the largest sums, around multiples of 64.
-func TestSIMDEntStats(t *testing.T) {
+func TestSIMDEntStats(t *testing.T) { simdTiers(t, testSIMDEntStats) }
+
+func testSIMDEntStats(t *testing.T) {
 	rng := rand.New(rand.NewSource(12))
 	type stats struct{ out, nLit, nOff, nEsc, nEnt, bits int }
 	want := func(tok []byte) (s stats, ok bool) {
@@ -2398,7 +2400,8 @@ func TestSIMDEntStats(t *testing.T) {
 		return s, ok
 	}
 	var cases [][]byte
-	for _, n := range []int{0, 1, 63, 64, 65, 128, 300} {
+	// The assembly takes multiples of 16 or 32 tokens, and NEON adds up its lanes every 2016 tokens.
+	for _, n := range []int{0, 1, 15, 16, 31, 32, 33, 63, 64, 65, 128, 300, 2016, 2017, 4100} {
 		// Escaped matches with literals and new offsets, entries of 15 bits with literals, and the largest token.
 		for _, v := range []byte{33<<2 | 2, 49<<2 | 2, 199} {
 			cases = append(cases, bytes.Repeat([]byte{v}, n))

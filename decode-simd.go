@@ -20,6 +20,7 @@ import (
 	"math/bits"
 	"sync"
 
+	"github.com/minio/minlz/internal/cpu"
 	"github.com/minio/minlz/internal/pivco"
 	"github.com/minio/minlz/internal/race"
 	"github.com/zeebo/xxh3"
@@ -473,11 +474,12 @@ func (s *simdDecoder) ops(dst, body []byte, end, limit, size int, st *[4]int, lr
 			return false
 		}
 		c.tok = tok[:nTok]
-		out, nLit, nOff, nEsc, ok := simdTokStats(c.tok)
-		nEnt, entBits := 0, 0
-		if !ok && s.ent != nil {
+		var out, nLit, nOff, nEsc, nEnt, entBits int
+		if s.ent != nil {
 			// Tokens above 135 copy entries, which only blocks of type 4 have.
 			out, nLit, nOff, nEsc, nEnt, entBits, ok = simdEntStats(c.tok)
+		} else {
+			out, nLit, nOff, nEsc, ok = simdTokStats(c.tok)
 		}
 		// Only blocks with a dictionary may start with an operation without literals (SPEC_DICT.md 2.1).
 		// Without content, the kernels' stores past such operations at position 0 could overwrite the 0 there
@@ -822,8 +824,12 @@ func simdOffStats(offc []byte) (n int, ok bool) {
 // copy entries (SPEC_DICT.md 2.4). It also returns the number of entries, and the raw bits of their numbers.
 // out doesn't count the entries. ok is false for tokens above 199, and for entries with bit 0 set.
 func simdEntStats(tok []byte) (out, nLit, nOff, nEsc, nEnt, bits int, ok bool) {
+	out, nLit, nOff, nEsc, nEnt, bits, i, ok := simdEntStatsAsm(tok)
 	bad := 0
-	for len(tok) > 0 {
+	if !ok {
+		bad = 1
+	}
+	for tok = tok[i:]; len(tok) > 0; {
 		// The fields of 64 tokens don't carry into each other.
 		var acc uint64
 		n := min(len(tok), 64)
@@ -1334,7 +1340,9 @@ func (c *simdChunk) runEnt(dst, cont, lits []byte, book *dictPhrases, out, nEnt 
 				lim = simdUnlimited
 			}
 			if kk := simdEntAsm(dst, cont, lits, c, book, k, n, cur, lim, st); kk > k {
-				cur = c.advance(k, kk, cur)
+				if kk < n {
+					cur = c.advance(k, kk, cur)
+				}
 				k = kk
 			}
 		}
@@ -1361,9 +1369,15 @@ func (d *Dict) decodeSIMD(dst, block []byte, size int, phrases bool) ([]byte, er
 	if n <= 0 || n >= len(block) || len(block)+simdMinSaving > size || block[n]&0xe0 != 0 || block[n]&7 > 6 {
 		return nil, ErrCorrupt
 	}
-	// Copies cost more when the content stays in place, so large blocks copy it in front, as decodeMinLZ does.
+	// Operations cost more when the content stays in place, so large blocks copy it in front, as decodeMinLZ does.
+	// With AVX-512 they also lose its loops: there are none for the content in place. Measured on records and on sets
+	// with built dictionaries, copying wins from about cl/4 on with AVX-512, and from cl/2 on with AVX2.
 	cl := len(d.content)
-	inPlace := size < cl/2 || cap(dst) < cl+size
+	lim := cl / 2
+	if cpu.AVX512 {
+		lim = cl / 4
+	}
+	inPlace := size < lim || cap(dst) < cl+size
 	if dictDecodePlace != 0 {
 		inPlace = dictDecodePlace == 1
 	}

@@ -48,6 +48,10 @@ func simdEntAsm(dst, cont, lits []byte, c *simdChunk, book *dictPhrases, k, n in
 
 func simdTokStatsAsm(tok []byte) (out, nLit, nRep, nEsc, n int, ok bool) { return 0, 0, 0, 0, 0, true }
 
+func simdEntStatsAsm(tok []byte) (out, nLit, nOff, nEsc, nEnt, bits, n int, ok bool) {
+	return 0, 0, 0, 0, 0, 0, 0, true
+}
+
 func simdLLStatsAsm(ll []byte) (sum, nEsc, n int, ok bool) { return 0, 0, 0, true }
 
 func simdOffStatsAsm(offc []byte) (bits, n int, ok bool) { return 0, 0, true }
