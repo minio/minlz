@@ -983,8 +983,8 @@ func TestDictEncode(t *testing.T) {
 				}
 				setups := []int{dictSetupDefault, dictSetupC, dictSetupA, dictSetupF, dictSetupB}
 				if level == LevelUltra || level == LevelUltraSIMD {
-					// The snapshot of the tree must give what inserting the content gives.
-					setups = []int{dictSetupC, dictSetupA}
+					// The snapshot of the tree, copied or restored, must give what inserting the content gives.
+					setups = []int{dictSetupC, dictSetupA, dictSetupF}
 				}
 				// Setup B encodes unlike the others, so blocks compare with the first of the setups that take it or not.
 				var first, firstGo [2][]byte
@@ -1071,8 +1071,8 @@ func TestDictEncodeConcurrent(t *testing.T) {
 	}
 	recs := testDictRecords(2, 64<<10)
 	srcs := [][]byte{recs[:100], recs[100:5000], recs[5000:]}
-	levels := []int{LevelSuperFast, LevelFastest, LevelBalanced, LevelSmallest, LevelSuperFastSIMD, LevelFastestSIMD,
-		LevelBalancedSIMD, LevelSmallestSIMD, LevelFastestSIMD | LevelSIMDDelta}
+	levels := []int{LevelSuperFast, LevelFastest, LevelBalanced, LevelSmallest, LevelUltra, LevelSuperFastSIMD, LevelFastestSIMD,
+		LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD, LevelFastestSIMD | LevelSIMDDelta}
 	want := make([][]byte, len(levels)*len(srcs))
 	for i := range want {
 		want[i], _ = d.Encode(nil, srcs[i%len(srcs)], levels[i/len(srcs)])
@@ -1231,9 +1231,6 @@ func TestDictEncodeHistory(t *testing.T) {
 		dictSetup = setup
 		for _, level := range testDictAllLevels {
 			ultra := level == LevelUltra || level == LevelUltraSIMD
-			if ultra && setup == dictSetupF {
-				continue
-			}
 			// Small content keeps small blocks in the small size classes.
 			for _, content := range [][]byte{testDictRecords(1, 2<<10), testDictRecords(1, 100<<10)} {
 				for _, n := range sizes {
@@ -1376,9 +1373,6 @@ func TestDictEncodePhrases(t *testing.T) {
 							simdProbes[l-LevelFastestSIMD] = p
 						}
 						setups := []int{dictSetupC, dictSetupA, dictSetupF}
-						if level == LevelUltra || level == LevelUltraSIMD {
-							setups = setups[:2]
-						}
 						var first []byte
 						for _, setup := range setups {
 							dictSetup = setup
@@ -1421,6 +1415,61 @@ func TestDictEncodePhrases(t *testing.T) {
 	for _, level := range testDictPhraseLevels {
 		if ents[level] == 0 {
 			t.Errorf("level %d wrote no blocks with entries", level)
+		}
+	}
+}
+
+// TestDictPhraseChains checks the index of Smallest and Ultra against the entries: a walk looks at the first phraseChainMax
+// entries of the hash of 4 bytes, longest first, then lowest number first, and longest returns the first that is there.
+// The book has a chain longer than phraseChainMax, entries of every length, and first bytes that share hashes.
+func TestDictPhraseChains(t *testing.T) {
+	rng := rand.New(rand.NewSource(1))
+	ents := testDictEntries(rng, 2000)
+	for i := range 100 {
+		ents = append(ents, "abcd"+string(testDictContent(rng, i%61)))
+	}
+	d := testPhraseDict(t, nil, -1, ents)
+	c, p := d.phrases.chainIndex(), d.phrases
+	// chains has the entries of each hash, longest first, then by number.
+	chains := map[uint32][]int{}
+	for i := range p.count {
+		if p.dir[i]>>24 >= phraseMinEntry {
+			h := hash4(load64(p.buf, int(p.dir[i]&(1<<24-1))), c.bits)
+			chains[h] = append(chains[h], i)
+		}
+	}
+	for _, w := range chains {
+		slices.SortStableFunc(w, func(x, y int) int { return int(p.dir[y]>>24) - int(p.dir[x]>>24) })
+	}
+	want := func(cv uint64) []int {
+		w := chains[hash4(cv, c.bits)]
+		return w[:min(len(w), phraseChainMax)]
+	}
+	var src []byte
+	for range 3000 {
+		if e := ents[rng.Intn(len(ents))]; rng.Intn(4) > 0 {
+			src = append(src, e[:rng.Intn(len(e)+1)]...)
+		} else {
+			src = append(src, testDictContent(rng, rng.Intn(10))...)
+		}
+	}
+	for at := 0; at+8 <= len(src); at++ {
+		cv := load64(src, at)
+		w, ch := want(cv), c.chain(cv)
+		if len(w) != len(ch) {
+			t.Fatalf("position %d: walk of %d entries, want %d", at, len(ch), len(w))
+		}
+		idx, n := 0, 0
+		for k, i := range w {
+			if e := &ch[k]; int(e.idx) != i || int(e.n) != int(p.dir[i]>>24) || e.off != p.dir[i]&(1<<24-1) {
+				t.Fatalf("position %d: entry %d of the walk is %d, want %d", at, k, e.idx, i)
+			}
+			if l := int(p.dir[i] >> 24); n == 0 && at+l <= len(src) && bytes.HasPrefix(src[at:], p.buf[p.dir[i]&(1<<24-1):][:l]) {
+				idx, n = i, l
+			}
+		}
+		if gi, gn := c.longest(src, at); gi != idx || gn != n {
+			t.Fatalf("position %d: longest is entry %d of %d bytes, want %d of %d", at, gi, gn, idx, n)
 		}
 	}
 }
@@ -1589,7 +1638,7 @@ func TestDictEmitT5(t *testing.T) {
 }
 
 // testDictHistory checks that a block of n bytes encodes the same after other blocks as first.
-// With setup F, it also checks the tables in the pools, and counts them in checked.
+// With setup F, it also checks the tables and the heads of the trees in the pools, and counts them in checked.
 func testDictHistory(t *testing.T, content, recs []byte, n, level int, checked *int) {
 	t.Helper()
 	b := recs[:n]
@@ -1617,6 +1666,16 @@ func testDictHistory(t *testing.T, content, recs []byte, n, level int, checked *
 				t.Errorf("%s class %d: tables differ from the masters", name, c)
 			}
 			tabs.clean.Put(w)
+			*checked++
+		}
+	}
+	for i := range d.encoder().ultra {
+		s := &d.encoder().ultra[i]
+		if h, _ := s.heads.Get().(*[]uint32); h != nil {
+			if !slices.Equal(*h, s.hash) {
+				t.Errorf("%s heads of %d bits: differ from the snapshot", name, i)
+			}
+			s.heads.Put(h)
 			*checked++
 		}
 	}
