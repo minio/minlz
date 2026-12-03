@@ -29,11 +29,11 @@ import (
 )
 
 // The builder of dictionaries. For each level, it selects the content from the samples with cover.Optimize (contents),
-// fits a phrase book to the content (phraseBuilder.build, dict_build_phrases.go), and at the SIMD levels adds dictionary
-// tables (buildDictTables, dict_build_tables.go). Each step is tested on the test samples, which no step builds from.
-//
-// Every step works on the samples in memory. Of the phrase book, the candidates (phraseBuilder.collect) and the refinement
-// (phraseBuilder.refine) are the passes over the training data that a build of a whole stream in two passes takes over.
+// starts a phrase book for the content (phraseBuilder.start, dict_build_phrases.go), and from effort 2 encodes all
+// the training input with both (count, pass 2), which numbers the entries by their uses there and replaces content
+// that it read rarely (refill). It then trims the phrase book (phraseBuilder.finish), and at the SIMD levels adds
+// dictionary tables (buildDictTables, dict_build_tables.go). Each step is tested on the test samples, which no step
+// builds from. Pass 2 reads a stream in batches; every other step works on the samples in memory.
 
 // DictBuild is a dictionary that BuildDicts or BuildStreamDicts built for a level, and how it did on the test samples:
 // the samples that were not used for building, to test the dictionary.
@@ -95,8 +95,8 @@ func DictBuildContentSize(n int) DictBuildOption {
 // DictBuildPhrases sets the most entries of a phrase book, up to 65535, which is the default. 0 builds none.
 // A phrase book holds strings of 4-64 bytes of the samples, which blocks copy by number.
 // Phrase books are built for the levels that copy entries: LevelFastest, LevelBalanced, LevelSmallest, LevelUltra
-// and their SIMD levels. Each keeps the entries that compress its test samples best: by default those that its training
-// samples use at least 1, 2 or 4 times, or none, whichever is smallest. LevelFastest and LevelBalanced and their SIMD
+// and their SIMD levels. Each keeps the entries that compress its test samples best: by default the entries used most,
+// cut at one of a few numbers of uses, or none, whichever is smallest. LevelFastest and LevelBalanced and their SIMD
 // levels take the fewest entries within 0.5% of that, as each entry costs them time.
 func DictBuildPhrases(max int) DictBuildOption {
 	return func(o *dictBuildOpts) error {
@@ -149,8 +149,15 @@ func DictBuildTables(max int) DictBuildOption {
 	}
 }
 
-// DictBuildEffort sets the effort on phrase books: 1, 2 or 3. More takes longer, uses up to 4, 16 or 64 MiB
-// of the training samples, and may compress better. The default is 2.
+// DictBuildEffort sets the effort of a build: 1, 2 or 3. The default is 2.
+//
+// Effort 1 builds the dictionaries from the samples alone, and takes phrases from up to 16 MiB of them.
+// Effort 2 takes phrases from up to 64 MiB of the samples, then compresses all the input that is not test samples
+// once at each level with what it built, and improves the dictionaries with what that uses: the phrases used most
+// get the numbers that cost least, and phrases and content used rarely are left out or replaced, where the test
+// samples compress better. BuildStreamDicts reads the stream once more for that, every block but those of the test
+// samples, and BuildDicts takes every training sample. That takes about as long as compressing the input once at each
+// level without assembly. Effort 3 takes phrases from all the samples, which needs about twice their size more memory.
 func DictBuildEffort(n int) DictBuildOption {
 	return func(o *dictBuildOpts) error {
 		if n < 1 || n > len(phraseEfforts) {
@@ -163,7 +170,7 @@ func DictBuildEffort(n int) DictBuildOption {
 
 // DictBuildMemory sets the most bytes of samples that a build holds in memory, spread evenly over the input:
 // BuildStreamDicts reads that much of the stream, and BuildDicts uses that much of the samples. The default is 256 MiB.
-// A build needs about that much memory, plus about 300 MB.
+// A build needs about that much memory, plus about 300 MB, and at effort 2 about 200 MB more (see DictBuildEffort).
 func DictBuildMemory(n int64) DictBuildOption {
 	return func(o *dictBuildOpts) error {
 		if n < 1 {
@@ -218,9 +225,10 @@ func BuildDicts(samples [][]byte, levels []int, opts ...DictBuildOption) ([]Dict
 // A quarter of them, spread evenly too, is kept apart to test the dictionaries, and is not used to build them.
 // The stream needs at least 2 blocks, and 4 or more for a reliable result.
 //
+// From effort 2 (DictBuildEffort), the build then reads every block of the stream but those of the test samples.
 // For the tables of each SIMD level, the build reads up to 256 MiB of whole blocks spread evenly over the stream,
 // other than those the test samples start, which it reads whole if they are larger than the samples.
-// It holds at most 64 MiB of them at a time.
+// It holds at most 64 MiB of the blocks it reads at a time.
 func BuildStreamDicts(r io.ReaderAt, size int64, blockSize int, levels []int, opts ...DictBuildOption) ([]DictBuild, error) {
 	o, err := newDictBuildOpts(levels, opts)
 	if err != nil {
@@ -237,6 +245,7 @@ func BuildStreamDicts(r io.ReaderAt, size int64, blockSize int, levels []int, op
 	if err != nil {
 		return nil, err
 	}
+	o.trace(-1, "samples", 0)
 	o.stream = &dictStream{r: r, size: size, block: block, test: pieces[len(pieces)*3/4:]}
 	return o.build(samples, true)
 }
@@ -275,19 +284,44 @@ func (o *dictBuildOpts) build(samples [][]byte, stream bool) ([]DictBuild, error
 	if len(samples) < 2 {
 		return nil, fmt.Errorf("minlz: %d samples, but at least 2 are needed", len(samples))
 	}
-	contents, err := o.contents(samples, stream)
+	test := samples[len(samples)*3/4:]
+	train := samples[:len(samples)-len(test)]
+	contents, params, err := o.contents(samples, stream)
 	if err != nil {
 		return nil, err
 	}
-	test := samples[len(samples)*3/4:]
-	train := samples[:len(samples)-len(test)]
+	o.trace(-1, "contents", 0)
 	pb := newPhraseBuilder(train, test, o)
 	builds := make([]DictBuild, len(o.levels))
 	trainBytes, testBytes := dictBytes(train), dictBytes(test)
+	books, uses := make([][][]byte, len(o.levels)), make([][]int64, len(o.levels))
 	for l, level := range o.levels {
 		r := &builds[l]
 		r.Level, r.TrainSamples, r.TestSamples, r.TrainBytes, r.TestBytes = level, len(train), len(test), trainBytes, testBytes
-		d, err := pb.build(contents[l], level, r)
+		if books[l], uses[l], err = pb.start(contents[l], level, r); err != nil {
+			return nil, err
+		}
+		o.trace(level, "start", r.Content)
+	}
+	// scale is how many times more bytes pass 2 counted than the phrase books were refined on.
+	scale := int64(1)
+	if o.effort >= 2 {
+		counts, n, err := o.count(pb, o.trainBlocks(train), contents, books)
+		if err != nil {
+			return nil, err
+		}
+		o.trace(-1, "pass 2", 0)
+		scale = max(n/max(dictBytes(pb.train), 1), 1)
+		for l := range o.levels {
+			books[l], uses[l] = entriesByUses(books[l], counts[l].uses)
+		}
+		if err := o.refill(pb, train, contents, params, counts, n, books, builds); err != nil {
+			return nil, err
+		}
+	}
+	for l, level := range o.levels {
+		r := &builds[l]
+		d, err := pb.finish(contents[l], books[l], uses[l], level, scale, r)
 		if err != nil {
 			return nil, err
 		}
@@ -319,13 +353,25 @@ func (o *dictBuildOpts) build(samples [][]byte, stream bool) ([]DictBuild, error
 			r.Phrases = r.Size
 		}
 		r.Dict = d
+		o.trace(level, "done", r.Size)
 	}
 	return builds, nil
 }
 
-// contents returns the content of each level, selected from samples by cover.Optimize, which tests on their last quarter.
-func (o *dictBuildOpts) contents(samples [][]byte, stream bool) ([][]byte, error) {
-	contents, _, err := cover.Optimize(samples, o.content, cover.OptimizeParams{PerSample: stream, Levels: len(o.levels), Workers: o.workers},
+// dictTrace, if set, gets each step of a build when it ends, for measurements: the level, or -1 for all levels,
+// the name of the step, and the size of the test samples after it, if it measured one.
+var dictTrace func(level int, step string, size int64)
+
+func (o *dictBuildOpts) trace(level int, step string, size int64) {
+	if dictTrace != nil {
+		dictTrace(level, step, size)
+	}
+}
+
+// contents returns the content of each level, selected from samples by cover.Optimize, which tests on their last quarter,
+// and the parameters it selected them with.
+func (o *dictBuildOpts) contents(samples [][]byte, stream bool) ([][]byte, []cover.Params, error) {
+	return cover.Optimize(samples, o.content, cover.OptimizeParams{PerSample: stream, Levels: len(o.levels), Workers: o.workers},
 		func(content []byte, test [][]byte, l int) (n int64) {
 			// The content, the samples and the levels are within the limits of NewDict and Encode.
 			d, _ := NewDict(content, -1)
@@ -337,7 +383,193 @@ func (o *dictBuildOpts) contents(samples [][]byte, stream bool) ([][]byte, error
 			}
 			return n
 		})
-	return contents, err
+}
+
+// dictCount is what pass 2 counted at a level: the uses of each entry of the phrase book, and where the encoders of the
+// level report copies (dictCopiesKnown), the copies and repeats that read each byte of the content.
+type dictCount struct {
+	uses, reads []int64
+}
+
+// count is pass 2: it encodes blocks at each level with its content and phrase book, and returns what the blocks used,
+// and their size. Stored blocks use nothing. Levels without a phrase book or copies to count are left out.
+//
+// Memory: for each worker and level, a count of each entry and each byte of the content, and an encoded block.
+func (o *dictBuildOpts) count(pb *phraseBuilder, blocks dtBlocks, contents [][]byte, books [][][]byte) ([]dictCount, int64, error) {
+	var ls []int
+	ds, counts := make([]*Dict, len(o.levels)), make([]dictCount, len(o.levels))
+	for l, level := range o.levels {
+		reads := len(contents[l]) > 0 && dictCopiesKnown(level, len(books[l]) > 0)
+		if len(books[l]) == 0 && !reads {
+			continue
+		}
+		d, err := phraseTemp(contents[l], books[l])
+		if err != nil {
+			return nil, 0, err
+		}
+		ls, ds[l] = append(ls, l), d
+		counts[l].uses = make([]int64, len(books[l]))
+		if reads {
+			// Each span adds 1 at its start and takes it off after its end, so the sums from the start count the reads.
+			counts[l].reads = make([]int64, len(contents[l])+1)
+		}
+	}
+	type worker struct {
+		sinks  []dictSink
+		counts []dictCount
+		dst    []byte
+	}
+	ws := make([]worker, o.workers)
+	var n int64
+	err := blocks(func(bs [][]byte) error {
+		n += dictBytes(bs)
+		if len(ls) == 0 {
+			return nil
+		}
+		return pb.parallel(len(bs)*len(ls), func(w, i int) error {
+			wk := &ws[w]
+			if wk.sinks == nil {
+				wk.sinks, wk.counts = make([]dictSink, len(o.levels)), make([]dictCount, len(o.levels))
+				for _, l := range ls {
+					c := &wk.counts[l]
+					c.uses = make([]int64, len(counts[l].uses))
+					if counts[l].reads != nil {
+						c.reads, wk.sinks[l].content = make([]int64, len(counts[l].reads)), len(contents[l])
+					}
+				}
+			}
+			l := ls[i%len(ls)]
+			s := &wk.sinks[l]
+			blk, err := dictEncodeGo(ds[l], wk.dst, bs[i/len(ls)], o.levels[l], s)
+			if err != nil {
+				return err
+			}
+			wk.dst = blk
+			if dictStored(blk) {
+				return nil
+			}
+			c := &wk.counts[l]
+			for _, e := range s.ents {
+				c.uses[e]++
+			}
+			for _, sp := range s.spans {
+				c.reads[sp.pos]++
+				c.reads[sp.pos+sp.n]--
+			}
+			return nil
+		})
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	for _, wk := range ws {
+		if wk.counts == nil {
+			continue
+		}
+		for _, l := range ls {
+			for i, u := range wk.counts[l].uses {
+				counts[l].uses[i] += u
+			}
+			for i, r := range wk.counts[l].reads {
+				counts[l].reads[i] += r
+			}
+		}
+	}
+	for _, l := range ls {
+		if r := counts[l].reads; r != nil {
+			for i := 1; i < len(r); i++ {
+				r[i] += r[i-1]
+			}
+			counts[l].reads = r[:len(r)-1]
+		}
+	}
+	return counts, n, nil
+}
+
+// trainBlocks returns the blocks of pass 2: the training samples, or for a stream every whole block but those of
+// the test samples.
+func (o *dictBuildOpts) trainBlocks(train [][]byte) dtBlocks {
+	if o.stream == nil {
+		return dtMem(train)
+	}
+	return dictRead(o.stream.r, o.stream.blocks(o.stream.size))
+}
+
+// dictRefillRun is the fewest bytes in a row of the content that pass 2 read too rarely, which refill replaces.
+var dictRefillRun = 32
+
+// dictRefillPer is the bytes of pass 2 for each read that a byte of the content needs to be kept, which is at least 1 read.
+// On the 10 GB cockroach log at 1 MiB blocks, keeping bytes read 100 times made the test samples 0.03-0.05% smaller,
+// against 0.01% for bytes read once; at 1000 times, half the content was replaced, and tested larger.
+var dictRefillPer int64 = 64 << 20
+
+// refill replaces the bytes of the content of each level that copies and repeats read less than once per dictRefillPer
+// of the n bytes of pass 2, in runs of at least dictRefillRun, by content that cover selects with the parameters of the
+// level from the d-mers that the rest lacks, in front of the rest. Each level takes the new content if that makes its
+// test samples smaller with its phrase book, and then sets r.Content again.
+func (o *dictBuildOpts) refill(pb *phraseBuilder, train [][]byte, contents [][]byte, params []cover.Params, counts []dictCount, n int64, books [][][]byte, builds []DictBuild) error {
+	below := max(n/dictRefillPer, 1)
+	var ls []int
+	var keeps [][]byte
+	var sizes []int
+	var ps []cover.Params
+	for l, c := range counts {
+		if c.reads == nil {
+			continue
+		}
+		content, keep := contents[l], make([]byte, 0, len(contents[l]))
+		for i := 0; i < len(content); {
+			j := i + 1
+			if c.reads[i] < below {
+				for j < len(content) && c.reads[j] < below {
+					j++
+				}
+				if j-i >= dictRefillRun {
+					i = j
+					continue
+				}
+			}
+			keep, i = append(keep, content[i:j]...), j
+		}
+		o.trace(o.levels[l], "unread", int64(len(content)-len(keep)))
+		if free := len(content) - len(keep); free >= params[l].D {
+			ls, keeps, sizes, ps = append(ls, l), append(keeps, keep), append(sizes, free), append(ps, params[l])
+		}
+	}
+	if len(ls) == 0 {
+		return nil
+	}
+	adds, err := cover.Refill(train, keeps, sizes, ps)
+	if err != nil {
+		return err
+	}
+	for i, l := range ls {
+		level, next := o.levels[l], append(adds[i], keeps[i]...)
+		var size [2]int64
+		for j, c := range [][]byte{contents[l], next} {
+			d, err := phraseTemp(c, books[l])
+			if err != nil {
+				return err
+			}
+			if size[j], err = pb.encode(pb.test, level, d, nil); err != nil {
+				return err
+			}
+		}
+		o.trace(level, "renumbered", size[0])
+		o.trace(level, "refilled", size[1])
+		if size[1] >= size[0] {
+			continue
+		}
+		d, err := NewDict(next, -1)
+		if err != nil {
+			return err
+		}
+		contents[l] = next
+		if builds[l].Content, err = pb.encode(pb.test, level, d, nil); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // dictBytes returns the size of samples.
@@ -407,8 +639,7 @@ func dictStreamSamples(r io.ReaderAt, size, block, budget int64) ([][]byte, []di
 	return samples, pieces, nil
 }
 
-// dictStream is the stream of a build of BuildStreamDicts, which the tables step reads whole blocks of:
-// it needs more chunks than the samples of large blocks have, and whole blocks, which have the chunks that blocks have.
+// dictStream is the stream of a build of BuildStreamDicts, which pass 2 and the tables step read whole blocks of.
 type dictStream struct {
 	r           io.ReaderAt
 	size, block int64
@@ -416,11 +647,26 @@ type dictStream struct {
 	test []dictPiece
 }
 
+// blocks returns the whole blocks of s spread evenly over it, at most budget bytes, but not those of the test samples.
+func (s *dictStream) blocks(budget int64) []dictPiece {
+	test := make(map[int64]bool, len(s.test))
+	for _, p := range s.test {
+		test[p.off] = true
+	}
+	var pieces []dictPiece
+	for _, p := range dictPieces(s.size, s.block, s.block, budget) {
+		if !test[p.off] {
+			pieces = append(pieces, p)
+		}
+	}
+	return pieces
+}
+
 // dictTableBytes is the most bytes of the blocks of a stream that the tables step encodes for training.
 // 1 GiB compressed streams of 1 and 4 MiB blocks only 0.02% better than 256 MiB, for 4 times the time.
 var dictTableBytes int64 = 256 << 20
 
-// dictReadBatch is the most bytes of blocks that the tables step reads at once, unless a block is larger.
+// dictReadBatch is the most bytes of blocks that dictRead reads at once, unless a block is larger.
 const dictReadBatch = 64 << 20
 
 // tableTrain returns the blocks that the tables step trains on: the samples, or for a stream whole blocks
@@ -430,17 +676,7 @@ func (o *dictBuildOpts) tableTrain(train [][]byte) dtBlocks {
 	if s == nil {
 		return dtMem(train)
 	}
-	test := make(map[int64]bool, len(s.test))
-	for _, p := range s.test {
-		test[p.off] = true
-	}
-	var pieces []dictPiece
-	for _, p := range dictPieces(s.size, s.block, s.block, dictTableBytes) {
-		if !test[p.off] {
-			pieces = append(pieces, p)
-		}
-	}
-	return dictRead(s.r, pieces)
+	return dictRead(s.r, s.blocks(dictTableBytes))
 }
 
 // tableTest returns the blocks that the tables step tests on: the test samples, or for a stream the whole blocks

@@ -117,7 +117,7 @@ func mainDictBuild(args []string) {
 		phrases     = fs.Int("phrases", 65535, "Most phrases in the phrase book, at most 65535. 0 builds none")
 		phrasesMin  = fs.String("phrases.min", "", "Leave out the phrases with less than this share of all uses of phrases in the test samples, such as 0.1%")
 		phrasesSize = fs.String("phrases.size", "", "Keep the phrases most used for their size that fit in this many bytes of the dictionary, such as 256K")
-		effort      = fs.Int("effort", 2, "Effort on the phrase book: 1, 2 or 3. More takes longer, uses up to 4M, 16M or 64M of the samples, and may compress better")
+		effort      = fs.Int("effort", 2, "Effort: 1 builds from the samples alone. 2 takes phrases from more of the samples, then compresses the whole input once at each level to improve the dictionaries, which takes longer. 3 takes phrases from all samples, which needs about twice -train more memory")
 		tables      = fs.Int("tables", 4, "Most tables for each kind of data in SIMD blocks, at most 4. 0 builds none")
 	)
 	fs.Usage = func() {
@@ -136,6 +136,12 @@ With several input files, each file is a sample, or with -bs, each piece of that
 of the files. Samples should be like the files or blocks that the dictionary will
 compress. The dictionary is built from 3/4 of the samples, and tested on the rest,
 the test samples.
+
+By default, the build then compresses all of the input but the test samples once at
+each level with the dictionaries: the whole file, or with several, all samples within
+-train. It improves them with what that uses: the most used phrases get the shortest
+numbers, and phrases and content used rarely are left out or replaced, where the test
+samples compress better. -effort 1 skips that, for a faster build.
 
 A dictionary holds up to -size bytes of content, and a phrase book: up to 65535
 phrases of up to 64 bytes from the samples, which compressed data copies by number.
