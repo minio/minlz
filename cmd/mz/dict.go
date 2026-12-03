@@ -30,6 +30,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/klauspost/compress/s2"
 	"github.com/klauspost/compress/zstd"
@@ -64,6 +67,8 @@ func mainDict(args []string) {
 		mainDictConvert(args[1:])
 	case "info":
 		mainDictInfo(args[1:])
+	case "comment":
+		mainDictComment(args[1:])
 	case "extract":
 		mainDictExtract(args[1:])
 	case "help", "-h", "--help":
@@ -84,6 +89,7 @@ Subcommands:
   build    Build a dictionary from sample files.
   convert  Convert a zstd, S2 or raw dictionary to a MinLZ dictionary.
   info     Show the details of dictionaries.
+  comment  Show or change the comment of a dictionary.
   extract  Write the dictionaries that compressed streams include to files.
 
 Dictionary files are named <id>`+minlzDictExt+` by default, where <id> is the ID of the dictionary,
@@ -91,7 +97,7 @@ such as 3680-7aae-2472-a609. 'mz c -dict file' compresses with a dictionary.
 Streams compressed with -dict.id only name their dictionary, so decompressing them
 needs it: 'mz d -dict file' gives it, or mz finds <id>`+minlzDictExt+` next to the input,
 in the current directory, in -dict.dir or in the directories of MZ_DICT_PATH.`)
-	fmt.Fprintf(w, "\nUsage: %v dict <build|convert|info|extract> [options] <input...>\n", os.Args[0])
+	fmt.Fprintf(w, "\nUsage: %v dict <build|convert|info|comment|extract> [options] <input...>\n", os.Args[0])
 }
 
 const (
@@ -119,6 +125,7 @@ func mainDictBuild(args []string) {
 		phrasesSize = fs.String("phrases.size", "", "Keep the phrases most used for their size that fit in this many bytes of the dictionary, such as 256K")
 		effort      = fs.Int("effort", 3, "Effort: 1 builds from the samples alone. 2 takes phrases from 64M of the samples, 3 from all of them, and both then compress the whole input once at each level to improve the dictionaries, which takes longer. With one input file and the default -train, a build for one level needs about 0.8, 1.1 or 1.7 GB of memory")
 		tables      = fs.Int("tables", 4, "Most tables for each kind of data in SIMD blocks, at most 4. 0 builds none")
+		comment     = fs.String("comment", "", "Text to add to the comment of the dictionaries")
 	)
 	fs.Usage = func() {
 		w := fs.Output()
@@ -160,6 +167,10 @@ samples use them and don't get larger, which saves decoders building tables.
 
 Each level of -level gets the dictionary that suits it best, written as <id>.mzd,
 so levels that get the same dictionary share the file.
+
+Each dictionary gets a comment that says how it was made: the version of mz, the
+date, the options, the input, the samples and the test result. -comment adds text
+to it. 'mz dict comment' shows and changes comments.
 
 Wildcards are accepted: testdir/*.json uses all files in testdir ending with .json
 
@@ -203,6 +214,7 @@ Options:`)
 	case *tables < 0 || *tables > 4:
 		exitErr(errors.New("-tables out of range: must be 0..4"))
 	}
+	checkComment(*comment)
 
 	files := globFiles(fs.Args())
 	stream := len(files) == 1
@@ -227,6 +239,7 @@ Options:`)
 	}
 	var builds []minlz.DictBuild
 	var blocks, block int64
+	input := fmt.Sprintf("Input: %d files: %s", len(files), cutString(strings.Join(fs.Args(), " "), 200))
 	if stream {
 		bsz, err := toSize(cmp.Or(*bs, "8M"))
 		exitErr(err)
@@ -240,6 +253,7 @@ Options:`)
 		if !st.Mode().IsRegular() {
 			exitErr(fmt.Errorf("%s is not a regular file", files[0]))
 		}
+		input = fmt.Sprintf("Input: %s, %d bytes", files[0], st.Size())
 		// Blocks hold the block size minus the content (WriterBlockSize).
 		block = bsz - contentSize
 		blocks = (st.Size() + block - 1) / block
@@ -279,15 +293,31 @@ Options:`)
 				b.TrainSamples+b.TestSamples, b.TrainBytes+b.TestBytes, b.TestSamples, b.TestBytes)
 		}
 	}
-	// first holds the first level that got each dictionary.
-	first := map[uint64]int{}
+	// levelsOf holds the levels that got each dictionary, and first the first of them.
+	levelsOf, first := map[uint64][]int{}, map[uint64]int{}
+	for l, r := range builds {
+		levelsOf[r.Dict.ID()] = append(levelsOf[r.Dict.ID()], l)
+	}
+	b := builds[0]
+	samples := fmt.Sprintf("Samples: %d (%d bytes), %d of them test samples, not used for building",
+		b.TrainSamples+b.TestSamples, b.TrainBytes+b.TestBytes, b.TestSamples)
 	for l, r := range builds {
 		d := r.Dict
 		name := cmp.Or(*out, dictFileName(d.ID()))
 		f, ok := first[d.ID()]
+		size := 0
 		if !ok {
 			first[d.ID()] = l
-			writeDict(d, name, false)
+			var levels, tests []string
+			for _, k := range levelsOf[d.ID()] {
+				levels = append(levels, names[k])
+				tests = append(tests, fmt.Sprintf("Level %s: the test samples compress to %d bytes, %+.1f%% against %d without the dictionary",
+					names[k], builds[k].Size, float64(builds[k].Size-builds[k].Without)*100/float64(builds[k].Without), builds[k].Without))
+			}
+			cmd := strings.TrimSpace("mz dict build -level=" + strings.Join(levels, ",") + " " + dictFlags(fs))
+			cd := withComment(d, slices.Concat([]string{cmd, input, samples}, tests), *comment)
+			writeDict(cd, name, false)
+			size = len(cd.Bytes())
 		}
 		if *quiet {
 			continue
@@ -296,7 +326,7 @@ Options:`)
 		if ok {
 			fmt.Printf("%sdictionary %s, the same as for level %s\n", label, dictIDString(d.ID()), names[f])
 		} else {
-			fmt.Printf("%sdictionary %s, %d bytes\n", label, dictIDString(d.ID()), len(d.Bytes()))
+			fmt.Printf("%sdictionary %s, %d bytes\n", label, dictIDString(d.ID()), size)
 			fmt.Printf("  content:   %d bytes, stored in %d bytes\n", d.ContentSize(), r.StoredContent)
 		}
 		fmt.Printf("  test:      compressed to %d bytes without the dictionary, %d bytes with it (%+.1f%%",
@@ -332,6 +362,57 @@ Options:`)
 		}
 		fmt.Printf("-> %s\n", name)
 	}
+}
+
+// dictFlags returns the options of fs given that shape a dictionary, other than -level, as -name=value.
+func dictFlags(fs *flag.FlagSet) string {
+	var opts []string
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "size", "bs", "train", "effort", "phrases", "phrases.min", "phrases.size", "tables", "classic", "from":
+			opts = append(opts, "-"+f.Name+"="+f.Value.String())
+		}
+	})
+	return strings.Join(opts, " ")
+}
+
+// withComment returns d with the comment of mz: the version and the date, the lines that say how d was made,
+// then the user's text, unless that is empty.
+func withComment(d *minlz.Dict, lines []string, user string) *minlz.Dict {
+	lines = append([]string{fmt.Sprintf("Made by mz v%s on %s", version, time.Now().UTC().Format("2006-01-02 15:04 UTC"))}, lines...)
+	if user != "" {
+		lines = append(lines, user)
+	}
+	d, err := d.WithComment(strings.Join(lines, "\n"))
+	exitErr(err)
+	return d
+}
+
+// addLine returns the comment c with the line text after it.
+func addLine(c, text string) string {
+	if c != "" && !strings.HasSuffix(c, "\n") {
+		c += "\n"
+	}
+	return c + text
+}
+
+// checkComment exits unless text can be a comment, before anything takes long.
+func checkComment(text string) {
+	d, err := minlz.NewDict(nil, -1)
+	exitErr(err)
+	_, err = d.WithComment(text)
+	exitErr(err)
+}
+
+// cutString returns s, cut to at most n bytes followed by "...", at a character.
+func cutString(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n] + "..."
 }
 
 // toShare returns the percentage s of -phrases.min, such as 0.1%, in millionths.
@@ -455,10 +536,11 @@ func mainDictConvert(args []string) {
 	var (
 		fs = flag.NewFlagSet("dict convert", flag.ExitOnError)
 
-		from  = fs.String("from", "auto", "Input format: auto, zstd, s2 or raw")
-		out   = fs.String("o", "", "Output file. Default: <id>"+minlzDictExt+" in the current directory")
-		quiet = fs.Bool("q", false, "Don't write any output to terminal, except errors")
-		help  = fs.Bool("help", false, "Display help")
+		from    = fs.String("from", "auto", "Input format: auto, zstd, s2 or raw")
+		out     = fs.String("o", "", "Output file. Default: <id>"+minlzDictExt+" in the current directory")
+		comment = fs.String("comment", "", "Text to add to the comment of the dictionary")
+		quiet   = fs.Bool("q", false, "Don't write any output to terminal, except errors")
+		help    = fs.Bool("help", false, "Display help")
 	)
 	fs.Usage = func() {
 		w := fs.Output()
@@ -469,6 +551,10 @@ zstd and S2 dictionaries if it points into those bytes. Tables are not converted
 -from auto takes MinLZ dictionaries as they are, detects zstd dictionaries,
 and takes anything else as raw content. S2 dictionaries can't be detected,
 so they need -from s2.
+
+The dictionary gets a comment that says how it was made: the version of mz, the
+date, the options and the input. A MinLZ dictionary keeps its comment.
+-comment adds text to the comment. 'mz dict comment' shows and changes comments.
 
 Options:`)
 		fs.PrintDefaults()
@@ -482,13 +568,16 @@ Options:`)
 		}
 		os.Exit(1)
 	}
+	checkComment(*comment)
 	in := fs.Arg(0)
 	b, err := readFileMax(in, maxConvertFile)
 	exitErr(err)
 	format := *from
 	if format == "auto" {
+		_, err := minlz.ParseDict(b)
 		switch {
-		case len(b) >= 8 && xxh3.Hash(b[8:]) == binary.LittleEndian.Uint64(b):
+		// The ID of a dictionary with a comment doesn't hash all of it.
+		case err == nil, len(b) >= 8 && xxh3.Hash(b[8:]) == binary.LittleEndian.Uint64(b):
 			format = "minlz"
 		case bytes.HasPrefix(b, zstdDictMagic):
 			format = "zstd"
@@ -537,6 +626,11 @@ Options:`)
 		}
 		d, err = minlz.NewDict(content, max(pos, -1))
 		exitErr(err)
+		cmd := strings.TrimSpace("mz dict convert " + dictFlags(fs))
+		d = withComment(d, []string{cmd, fmt.Sprintf("Input: %s, %d bytes: %s", in, len(b), what)}, *comment)
+	} else if *comment != "" {
+		d, err = d.WithComment(addLine(d.Comment(), *comment))
+		exitErr(err)
 	}
 	name := cmp.Or(*out, dictFileName(d.ID()))
 	if samePath(in, name) {
@@ -557,6 +651,91 @@ func repeatString(pos int) string {
 	return fmt.Sprint(pos)
 }
 
+// commentLines returns the comment c as mz dict info shows it: its lines aligned after the first,
+// those with characters that aren't printable quoted, or "none".
+func commentLines(c string) string {
+	if c == "" {
+		return "none"
+	}
+	lines := strings.Split(strings.TrimSuffix(c, "\n"), "\n")
+	for i, l := range lines {
+		if strings.ContainsFunc(l, func(r rune) bool { return !unicode.IsPrint(r) && r != '\t' }) {
+			lines[i] = strconv.Quote(l)
+		}
+	}
+	return strings.Join(lines, "\n                ")
+}
+
+func mainDictComment(args []string) {
+	var (
+		fs = flag.NewFlagSet("dict comment", flag.ExitOnError)
+
+		set  = fs.String("set", "", "Replace the comment with this text")
+		add  = fs.String("add", "", "Add this text to the comment, as a line of its own")
+		drop = fs.Bool("clear", false, "Remove the comment")
+		help = fs.Bool("help", false, "Display help")
+	)
+	fs.Usage = func() {
+		w := fs.Output()
+		_, _ = fmt.Fprintln(w, `Shows the comment of a dictionary, or changes it.
+
+A comment is text about the dictionary, up to 16384 bytes of UTF-8.
+'mz dict build' and 'mz dict convert' write how they made the dictionary.
+Changing the comment writes the file again under the same name: the ID of
+the dictionary stays the same, so compressed data still finds it as <id>`+minlzDictExt+`.
+Streams that include the dictionary leave its comment out.
+
+Options:`)
+		fs.PrintDefaults()
+		fmt.Fprintf(w, "\nUsage: %v dict comment [options] <file>\n", os.Args[0])
+	}
+	fs.Parse(args)
+	if *help || fs.NArg() != 1 {
+		fs.Usage()
+		if *help {
+			os.Exit(0)
+		}
+		os.Exit(1)
+	}
+	var changes []string
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name != "help" && (f.Name != "clear" || *drop) {
+			changes = append(changes, f.Name)
+		}
+	})
+	if len(changes) > 1 {
+		exitErr(errors.New("give one of -set, -add and -clear"))
+	}
+	name := fs.Arg(0)
+	d := loadDict(name)
+	text := d.Comment()
+	if len(changes) == 0 {
+		if text != "" {
+			fmt.Println(strings.TrimSuffix(text, "\n"))
+		}
+		return
+	}
+	switch changes[0] {
+	case "set":
+		text = *set
+	case "add":
+		text = addLine(text, *add)
+	case "clear":
+		text = ""
+	}
+	d, err := d.WithComment(text)
+	exitErr(err)
+	// As mz c does in place: a file beside it, renamed over it.
+	st, err := os.Stat(name)
+	exitErr(err)
+	f := createTemp(name, minlzDictExt, st.Mode())
+	_, err = f.Write(d.Bytes())
+	exitErr(err)
+	closeOutput(nil, f, true)
+	exitErr(replaceFile(f.Name(), name, st.Mode()))
+	outputs = nil
+}
+
 func mainDictInfo(args []string) {
 	var (
 		fs     = flag.NewFlagSet("dict info", flag.ExitOnError)
@@ -569,8 +748,9 @@ func mainDictInfo(args []string) {
 	)
 	fs.Usage = func() {
 		w := fs.Output()
-		_, _ = fmt.Fprintln(w, `Shows the ID, size and parts of dictionaries, and whether they are valid.
-The exit code is 2 if any is not.
+		_, _ = fmt.Fprintln(w, `Shows the ID, size, parts and comment of dictionaries, and whether they are valid.
+The exit code is 2 if any is not. Lines of the comment with characters that
+aren't printable are shown quoted, as in Go.
 
 With -show, it also shows the parts themselves:
   content  The content that compressed data copies from: as text, 64 bytes per
@@ -590,6 +770,7 @@ or to use elsewhere. Parts that a dictionary doesn't have get no file:
   <id>.phrases.txt  The phrases of the phrase book in their order, one per line,
                     quoted as in Go, so strconv.Unquote reads them back.
   <id>.tables.txt   The tables, as -show tables shows them.
+  <id>.comment.txt  The comment as it is.
 mz has no command that makes a dictionary of the parts.
 
 Options:`)
@@ -636,6 +817,7 @@ Options:`)
 		fmt.Fprintf(&sum, "  Repeat:       %s\n", repeatString(i.RepeatPosition))
 		fmt.Fprintf(&sum, "  Tables:       %s\n", tables)
 		fmt.Fprintf(&sum, "  Phrase book:  %s\n", phrases)
+		fmt.Fprintf(&sum, "  Comment:      %s\n", commentLines(d.Comment()))
 		fmt.Fprintf(&sum, "  Valid:        yes\n")
 		fmt.Print(sum.String())
 		if parts.some() {

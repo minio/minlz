@@ -23,6 +23,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -522,6 +523,33 @@ func mzFail(t *testing.T, dir, want string, args ...string) {
 	}
 }
 
+// testCommentDate matches the first line of the comments of mz dict build and convert.
+const testCommentDate = `^Made by mz v\S+ on \d{4}-\d\d-\d\d \d\d:\d\d UTC\n`
+
+// testDictFile returns the dictionary in the file name in dir.
+func testDictFile(t *testing.T, dir, name string) *minlz.Dict {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := minlz.ParseDict(b)
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	return d
+}
+
+// testBare returns d without its comment, as streams include it.
+func testBare(t *testing.T, d *minlz.Dict) []byte {
+	t.Helper()
+	bare, err := d.WithComment("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return bare.Bytes()
+}
+
 // testDictBuilt returns the dictionaries that the output of mz dict build reports for levels,
 // which must be in dir as <id>.mzd.
 func testDictBuilt(t *testing.T, dir string, out []byte, levels ...string) []*minlz.Dict {
@@ -584,13 +612,10 @@ func TestDictBuild(t *testing.T) {
 	// Pieces of the files are spread over them within the budget, and any concurrency builds the same dictionary.
 	out = mzOK(t, dir, "dict", "build", "-bs", "512", "-train", "16K", "-size", "4K", "-cpu", "1", "-o", "a.mzd", "s*.json")
 	mzOK(t, dir, "dict", "build", "-q", "-bs", "512", "-train", "16K", "-size", "4K", "-cpu", "4", "-o", "b.mzd", "s*.json")
-	a, err := os.ReadFile(filepath.Join(dir, "a.mzd"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	testFileIs(t, dir, "b.mzd", a)
-	if d, err := minlz.ParseDict(a); err != nil || d.ContentSize() == 0 || d.ContentSize() > 4096 {
-		t.Fatalf("a.mzd: %v", err)
+	// The comments may differ in the time.
+	a := testDictFile(t, dir, "a.mzd")
+	if !bytes.Equal(testBare(t, a), testBare(t, testDictFile(t, dir, "b.mzd"))) || a.ContentSize() == 0 || a.ContentSize() > 4096 {
+		t.Fatalf("a.mzd: content of %d bytes, or b.mzd differs", a.ContentSize())
 	}
 	var n, size int
 	if _, err := fmt.Sscanf(string(out), "Samples: %d, %d bytes.", &n, &size); err != nil || n < 30 || size > 16<<10 {
@@ -653,7 +678,7 @@ func TestDictBuildPhrases(t *testing.T) {
 		t.Errorf("output:\n%s", out)
 	}
 	_, d4 := build("-classic", "-level", "2", "-cpu", "4")
-	if !bytes.Equal(d4.Bytes(), d.Bytes()) {
+	if !bytes.Equal(testBare(t, d4), testBare(t, d)) {
 		t.Error("-cpu 4 builds another dictionary than -cpu 1")
 	}
 	// A lower share keeps at least the phrases of a higher one.
@@ -675,7 +700,7 @@ func TestDictBuildPhrases(t *testing.T) {
 		if reported {
 			k, _ = phrases(out)
 		}
-		if d.Info().PhraseEntries != -1 || len(d.Bytes()) >= 9+2+d.ContentSize() || k != 0 || reported == (args[len(args)-1] == "0") {
+		if d.Info().PhraseEntries != -1 || len(testBare(t, d)) >= 9+2+d.ContentSize() || k != 0 || reported == (args[len(args)-1] == "0") {
 			t.Errorf("%v: dictionary of %d bytes, %+v, in:\n%s", args, len(d.Bytes()), d.Info(), out)
 		}
 	}
@@ -718,7 +743,7 @@ func TestDictBuildStream(t *testing.T) {
 		}
 	}
 	for _, d := range testDictBuilt(t, dir, out, "1", "2") {
-		want := fmt.Sprintf("in stream: the dictionary takes %d bytes in a stream that includes it", 4+len(d.Bytes()))
+		want := fmt.Sprintf("in stream: the dictionary takes %d bytes in a stream that includes it", 4+len(testBare(t, d)))
 		if d.ContentSize() == 0 || d.ContentSize() > 4096 || !bytes.Contains(out, []byte(want)) {
 			t.Errorf("content of %d bytes, want %q in:\n%s", d.ContentSize(), want, out)
 		}
@@ -834,13 +859,19 @@ func TestDictInfo(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	testWriteFiles(t, dir, map[string][]byte{"p.mzd": phrased, "c.mzd": plain.Bytes(), "bad.mzd": append(slices.Clone(phrased), 0)})
+	// A line of the comment with a control character shows quoted.
+	commented, err := plain.WithComment("first line\nsecond\x1b[31mline\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	testWriteFiles(t, dir, map[string][]byte{"p.mzd": phrased, "c.mzd": commented.Bytes(), "bad.mzd": append(slices.Clone(phrased), 0)})
 	out := mzOK(t, dir, "dict", "info", "p.mzd", "c.mzd")
 	for _, want := range []string{
 		fmt.Sprintf("p.mzd:\n  ID:           %s\n  Size:         %d bytes\n  Content:      17 bytes\n  Repeat:       3\n"+
-			"  Tables:       none\n  Phrase book:  2 phrases, 5 bytes\n  Valid:        yes\n", dictIDString(binary.LittleEndian.Uint64(phrased)), len(phrased)),
+			"  Tables:       none\n  Phrase book:  2 phrases, 5 bytes\n  Comment:      none\n  Valid:        yes\n", dictIDString(binary.LittleEndian.Uint64(phrased)), len(phrased)),
 		fmt.Sprintf("c.mzd:\n  ID:           %s\n  Size:         %d bytes\n  Content:      17 bytes\n  Repeat:       none\n"+
-			"  Tables:       none\n  Phrase book:  none\n  Valid:        yes\n", dictIDString(plain.ID()), len(plain.Bytes())),
+			"  Tables:       none\n  Phrase book:  none\n  Comment:      first line\n"+`                "second\x1b[31mline"`+"\n  Valid:        yes\n",
+			dictIDString(plain.ID()), len(commented.Bytes())),
 	} {
 		if !bytes.Contains(out, []byte(want)) {
 			t.Errorf("want:\n%s\nin:\n%s", want, out)
@@ -848,6 +879,79 @@ func TestDictInfo(t *testing.T) {
 	}
 	mzFail(t, dir, fmt.Sprintf("bad.mzd:\n  ID:           %s\n  Size:         %d bytes\n  Valid:        no, minlz: corrupt input",
 		dictIDString(binary.LittleEndian.Uint64(phrased)), len(phrased)+1), "dict", "info", "c.mzd", "bad.mzd")
+}
+
+// TestDictComment checks the comment that mz dict build writes, and mz dict comment, which shows and changes
+// comments in place without changing the ID, also in a read-only file.
+func TestDictComment(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string][]byte{"x": testDictRecords(1000, 50), "ex/f": nil, "parts/f": nil}
+	for i := range 20 {
+		files[fmt.Sprintf("s%02d.json", i)] = testDictRecords(i*30, 30)
+	}
+	testWriteFiles(t, dir, files)
+	mzFail(t, dir, "at most 16384 bytes", "dict", "build", "-comment", strings.Repeat("x", 16385), "s*.json")
+	out := mzOK(t, dir, "dict", "build", "-size", "1K", "-level", "2", "-phrases", "100", "-cpu", "2", "-comment", "for the tests", "s*.json")
+	d := testDictBuilt(t, dir, out, "2")[0]
+	var without, with int
+	if i := bytes.Index(out, []byte("  test:      ")); i < 0 {
+		t.Fatalf("no test in:\n%s", out)
+	} else if _, err := fmt.Sscanf(string(out[i:]), "  test:      compressed to %d bytes without the dictionary, %d bytes with it", &without, &with); err != nil {
+		t.Fatal(err)
+	}
+	want := regexp.MustCompile(testCommentDate + regexp.QuoteMeta("mz dict build -level=2 -phrases=100 -size=1K\nInput: 20 files: s*.json\nSamples: 20 (") +
+		`\d+ bytes\), \d+ of them test samples, not used for building\n` +
+		regexp.QuoteMeta(fmt.Sprintf("Level 2: the test samples compress to %d bytes, ", with)) + `[-+]\d+\.\d% ` +
+		regexp.QuoteMeta(fmt.Sprintf("against %d without the dictionary\nfor the tests", without)) + "$")
+	if !want.MatchString(d.Comment()) {
+		t.Fatalf("comment:\n%s", d.Comment())
+	}
+
+	name := dictFileName(d.ID())
+	if out := mzOK(t, dir, "dict", "comment", name); string(out) != d.Comment()+"\n" {
+		t.Fatalf("shows:\n%s", out)
+	}
+	check := func(want string) {
+		t.Helper()
+		c := testDictFile(t, dir, name)
+		if c.ID() != d.ID() || c.Comment() != want || !bytes.Equal(testBare(t, c), testBare(t, d)) {
+			t.Fatalf("comment %q, want %q", c.Comment(), want)
+		}
+	}
+	mzOK(t, dir, "dict", "comment", "-add", "line", name)
+	check(d.Comment() + "\nline")
+	mzOK(t, dir, "dict", "comment", "-set", "only é", name)
+	check("only é")
+	if out := mzOK(t, dir, "dict", "info", "-save", "parts", name); !bytes.Contains(out, []byte("  Comment:      only é\n")) {
+		t.Errorf("info:\n%s", out)
+	}
+	testFileIs(t, dir, filepath.Join("parts", dictIDString(d.ID())+".comment.txt"), []byte("only é"))
+	p := filepath.Join(dir, name)
+	if err := os.Chmod(p, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	mzOK(t, dir, "dict", "comment", "-clear", name)
+	check("")
+	if st, err := os.Stat(p); err != nil || st.Mode().Perm()&0o200 != 0 {
+		t.Errorf("mode %v: %v", st.Mode(), err)
+	}
+	if err := os.Chmod(p, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out := mzOK(t, dir, "dict", "comment", name); len(out) != 0 {
+		t.Errorf("shows %q without a comment", out)
+	}
+	if tmp, _ := filepath.Glob(filepath.Join(dir, ".tmp-*")); tmp != nil {
+		t.Errorf("left %v", tmp)
+	}
+	mzFail(t, dir, "give one of", "dict", "comment", "-set", "x", "-clear", name)
+	mzFail(t, dir, "at most 16384 bytes", "dict", "comment", "-set", strings.Repeat("x", 16385), name)
+
+	// Streams include the dictionary without its comment.
+	mzOK(t, dir, "dict", "comment", "-set", "again", name)
+	mzOK(t, dir, "c", "-q", "-dict", name, "-o", "x.mz", "x")
+	mzOK(t, dir, "dict", "extract", "-q", "-o", "ex", "x.mz")
+	testFileIs(t, dir, filepath.Join("ex", name), testBare(t, d))
 }
 
 // testZstdRepeat returns the zstd dictionary zd, whose content has size bytes, with the first repeat offset r.
@@ -901,13 +1005,38 @@ func TestDictConvert(t *testing.T) {
 			dir := t.TempDir()
 			testWriteFiles(t, dir, map[string][]byte{"in": tc.in})
 			mzOK(t, dir, slices.Concat([]string{"dict", "convert"}, tc.args, []string{"in"})...)
-			testFileIs(t, dir, dictFileName(tc.want.ID()), tc.want.Bytes())
 			mzOK(t, dir, slices.Concat([]string{"dict", "convert", "-q", "-o", "out"}, tc.args, []string{"in"})...)
-			testFileIs(t, dir, "out", tc.want.Bytes())
+			// A MinLZ dictionary is kept as it is, the others get a comment of how they were made.
+			cmd := "mz dict convert"
+			if tc.args != nil {
+				cmd += " " + tc.args[0] + "=" + tc.args[1]
+			}
+			comment := regexp.MustCompile(testCommentDate + regexp.QuoteMeta(fmt.Sprintf("%s\nInput: in, %d bytes: ", cmd, len(tc.in))) + `[^\n]+$`)
+			for _, name := range []string{dictFileName(tc.want.ID()), "out"} {
+				d := testDictFile(t, dir, name)
+				if !bytes.Equal(testBare(t, d), tc.want.Bytes()) || (tc.name == "minlz") != (d.Comment() == "") || d.Comment() != "" && !comment.MatchString(d.Comment()) {
+					t.Fatalf("%s: comment %q", name, d.Comment())
+				}
+			}
 		})
 	}
 
+	// -comment adds a line, also to the comment of a MinLZ dictionary.
 	dir := t.TempDir()
+	mine, err := newDict(content, 5).WithComment("mine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	testWriteFiles(t, dir, map[string][]byte{"raw": content, "mine.mzd": mine.Bytes()})
+	mzOK(t, dir, "dict", "convert", "-q", "-o", "a.mzd", "-comment", "added", "raw")
+	mzOK(t, dir, "dict", "convert", "-q", "-o", "b.mzd", "-comment", "added", "mine.mzd")
+	if d := testDictFile(t, dir, "a.mzd"); !strings.HasSuffix(d.Comment(), "raw content\nadded") {
+		t.Errorf("a.mzd: comment %q", d.Comment())
+	}
+	if d := testDictFile(t, dir, "b.mzd"); d.Comment() != "mine\nadded" || d.ID() != mine.ID() {
+		t.Errorf("b.mzd: comment %q", d.Comment())
+	}
+	mzFail(t, dir, "at most 16384 bytes", "dict", "convert", "-o", "c.mzd", "-comment", strings.Repeat("x", 16385), "raw")
 	testWriteFiles(t, dir, map[string][]byte{"z": append(slices.Clone(zstdDictMagic), make([]byte, 100)...), "s": s2Dict(1)[:10]})
 	mzFail(t, dir, "zstd dictionary", "dict", "convert", "z")
 	mzFail(t, dir, "not an S2 dictionary", "dict", "convert", "-from", "s2", "s")
