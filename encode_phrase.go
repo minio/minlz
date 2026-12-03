@@ -58,16 +58,24 @@ var dictProbes = [LevelBalanced + 2]uint8{
 
 // phraseChains is the index of Smallest and Ultra (P2): the entries in chains, one for each hash of their first 4 bytes,
 // longest first, then lowest number first, so the first entry that matches is the longest and the cheapest of its length.
+// A chain is a run of ents, which walks read in order. Most entries that don't match differ in their first 8 bytes,
+// which ents holds, so walks seldom read the phrase book.
 type phraseChains struct {
-	// buf is the phrase book with its padding, and dir its directory, as in dictPhrases.
+	// buf is the phrase book with its padding, as in dictPhrases.
 	buf  []byte
-	dir  *[65536]uint32
 	bits uint8
-	// head has the number + 1 of the first entry of each chain, 0 for none.
-	head []uint16
-	// link has for each entry its first 4 bytes, the number + 1 of the next entry of its chain in bits 32-47,
-	// and its length in bits 48-55.
-	link []uint64
+	// start has the index in ents of the first entry of each chain, and then len(ents).
+	start []uint32
+	ents  []phraseLink
+}
+
+// phraseLink is an entry in phraseChains: its first 8 bytes, or as many as it has, its offset in buf, its number,
+// its length, and the shift that drops the bytes past the entry from a compare of 8.
+type phraseLink struct {
+	b8     uint64
+	off    uint32
+	idx    uint16
+	n, shl uint8
 }
 
 func newPhraseChains(p *dictPhrases) *phraseChains {
@@ -78,34 +86,52 @@ func newPhraseChains(p *dictPhrases) *phraseChains {
 		}
 	}
 	b := uint8(min(16, max(8, bits.Len(uint(len(order)))+1)))
-	c := &phraseChains{buf: p.buf[:cap(p.buf)], dir: p.dir, bits: b, head: make([]uint16, 1<<b), link: make([]uint64, p.count)}
-	// Pushed shortest first, then highest number first.
+	c := &phraseChains{buf: p.buf[:cap(p.buf)], bits: b, start: make([]uint32, 1<<b+1), ents: make([]phraseLink, len(order))}
+	hash := func(i uint16) uint32 { return hash4(load64(c.buf, int(p.dir[i]&(1<<24-1))), b) }
 	slices.SortFunc(order, func(x, y uint16) int {
-		if lx, ly := p.dir[x]>>24, p.dir[y]>>24; lx != ly {
-			return int(lx) - int(ly)
+		if hx, hy := hash(x), hash(y); hx != hy {
+			return int(hx) - int(hy)
 		}
-		return int(y) - int(x)
+		if lx, ly := p.dir[x]>>24, p.dir[y]>>24; lx != ly {
+			return int(ly) - int(lx)
+		}
+		return int(x) - int(y)
 	})
-	for _, i := range order {
+	for k, i := range order {
 		e := p.dir[i]
-		first := load32(c.buf, int(e&(1<<24-1)))
-		h := hash4(uint64(first), b)
-		c.link[i] = uint64(first) | uint64(c.head[h])<<32 | uint64(e>>24)<<48
-		c.head[h] = i + 1
+		off, n := e&(1<<24-1), e>>24
+		shl := 64 - 8*min(n, 8)
+		c.ents[k] = phraseLink{b8: load64(c.buf, int(off)) << shl >> shl, off: off, idx: i, n: uint8(n), shl: uint8(shl)}
+		c.start[hash(i)+1]++
+	}
+	for h := range 1 << b {
+		c.start[h+1] += c.start[h]
 	}
 	return c
+}
+
+// chain returns the entries that a walk from the 4 bytes in the low bits of cv looks at.
+func (c *phraseChains) chain(cv uint64) []phraseLink {
+	h := hash4(cv, c.bits)
+	from := c.start[h]
+	return c.ents[from:min(c.start[h+1], from+phraseChainMax)]
+}
+
+// starts reports whether the first 8 bytes of e, or as many as it has, are those in cv.
+// Entries of more than 8 bytes then compare the rest with phraseEq.
+func (e *phraseLink) starts(cv uint64) bool {
+	return (cv^e.b8)<<(e.shl&63) == 0
 }
 
 // longest returns the number and length of the longest entry at src[p:], of the lowest number of its length,
 // or a length of 0. src has 8 bytes to read at p.
 func (c *phraseChains) longest(src []byte, p int) (idx, n int) {
-	first := load32(src, p)
-	for i, k := c.head[hash4(uint64(first), c.bits)], 0; i != 0 && k < phraseChainMax; k++ {
-		l := c.link[i-1]
-		idx, n := int(i-1), int(l>>48)
-		i = uint16(l >> 32)
-		if uint32(l) == first && p+n <= len(src) && phraseEq(src, p, c.buf, int(c.dir[idx]&(1<<24-1)), n) {
-			return idx, n
+	cv := load64(src, p)
+	ch := c.chain(cv)
+	for i := range ch {
+		e := &ch[i]
+		if n := int(e.n); p+n <= len(src) && e.starts(cv) && (n <= 8 || phraseEq(src, p, c.buf, int(e.off), n)) {
+			return int(e.idx), int(e.n)
 		}
 	}
 	return 0, 0

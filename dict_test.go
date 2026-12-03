@@ -1373,9 +1373,6 @@ func TestDictEncodePhrases(t *testing.T) {
 							simdProbes[l-LevelFastestSIMD] = p
 						}
 						setups := []int{dictSetupC, dictSetupA, dictSetupF}
-						if level == LevelUltra || level == LevelUltraSIMD {
-							setups = setups[:2]
-						}
 						var first []byte
 						for _, setup := range setups {
 							dictSetup = setup
@@ -1418,6 +1415,61 @@ func TestDictEncodePhrases(t *testing.T) {
 	for _, level := range testDictPhraseLevels {
 		if ents[level] == 0 {
 			t.Errorf("level %d wrote no blocks with entries", level)
+		}
+	}
+}
+
+// TestDictPhraseChains checks the index of Smallest and Ultra against the entries: a walk looks at the first phraseChainMax
+// entries of the hash of 4 bytes, longest first, then lowest number first, and longest returns the first that is there.
+// The book has a chain longer than phraseChainMax, entries of every length, and first bytes that share hashes.
+func TestDictPhraseChains(t *testing.T) {
+	rng := rand.New(rand.NewSource(1))
+	ents := testDictEntries(rng, 2000)
+	for i := range 100 {
+		ents = append(ents, "abcd"+string(testDictContent(rng, i%61)))
+	}
+	d := testPhraseDict(t, nil, -1, ents)
+	c, p := d.phrases.chainIndex(), d.phrases
+	// chains has the entries of each hash, longest first, then by number.
+	chains := map[uint32][]int{}
+	for i := range p.count {
+		if p.dir[i]>>24 >= phraseMinEntry {
+			h := hash4(load64(p.buf, int(p.dir[i]&(1<<24-1))), c.bits)
+			chains[h] = append(chains[h], i)
+		}
+	}
+	for _, w := range chains {
+		slices.SortStableFunc(w, func(x, y int) int { return int(p.dir[y]>>24) - int(p.dir[x]>>24) })
+	}
+	want := func(cv uint64) []int {
+		w := chains[hash4(cv, c.bits)]
+		return w[:min(len(w), phraseChainMax)]
+	}
+	var src []byte
+	for range 3000 {
+		if e := ents[rng.Intn(len(ents))]; rng.Intn(4) > 0 {
+			src = append(src, e[:rng.Intn(len(e)+1)]...)
+		} else {
+			src = append(src, testDictContent(rng, rng.Intn(10))...)
+		}
+	}
+	for at := 0; at+8 <= len(src); at++ {
+		cv := load64(src, at)
+		w, ch := want(cv), c.chain(cv)
+		if len(w) != len(ch) {
+			t.Fatalf("position %d: walk of %d entries, want %d", at, len(ch), len(w))
+		}
+		idx, n := 0, 0
+		for k, i := range w {
+			if e := &ch[k]; int(e.idx) != i || int(e.n) != int(p.dir[i]>>24) || e.off != p.dir[i]&(1<<24-1) {
+				t.Fatalf("position %d: entry %d of the walk is %d, want %d", at, k, e.idx, i)
+			}
+			if l := int(p.dir[i] >> 24); n == 0 && at+l <= len(src) && bytes.HasPrefix(src[at:], p.buf[p.dir[i]&(1<<24-1):][:l]) {
+				idx, n = i, l
+			}
+		}
+		if gi, gn := c.longest(src, at); gi != idx || gn != n {
+			t.Fatalf("position %d: longest is entry %d of %d bytes, want %d of %d", at, gi, gn, idx, n)
 		}
 	}
 }
