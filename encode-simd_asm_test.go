@@ -48,12 +48,11 @@ func TestSIMDAsmLayout(t *testing.T) {
 		unsafe.Offsetof(s.nTok), unsafe.Offsetof(s.nLL), unsafe.Offsetof(s.nOffc), unsafe.Offsetof(s.nEsc), unsafe.Offsetof(s.nRaw),
 		unsafe.Offsetof(s.nLits), unsafe.Offsetof(s.nacc), unsafe.Offsetof(s.acc), unsafe.Offsetof(s.pos), unsafe.Offsetof(s.rep),
 		unsafe.Offsetof(s.asmSite), unsafe.Offsetof(s.asmBase), unsafe.Offsetof(s.asmLen), unsafe.Offsetof(s.asmOff),
-		unsafe.Offsetof(s.gate) + unsafe.Offsetof(s.gate.lookups), unsafe.Offsetof(s.gate) + unsafe.Offsetof(s.gate.hits),
 		unsafe.Offsetof(s.ents), unsafe.Offsetof(s.lits), unsafe.Offsetof(s.overlap),
 	}
 	const n, a = simdChunkOps, 105
 	const c = a + 5*n + simdRawSize + 7
-	want := []uintptr{a, a + n, a + 2*n, a + 3*n, a + 5*n, 0, 8, 16, 24, 32, 40, 48, 56, 64, 72, c, c + 8, c + 16, c + 24, c + 32, c + 40, c + 48, 80, 104}
+	want := []uintptr{a, a + n, a + 2*n, a + 3*n, a + 5*n, 0, 8, 16, 24, 32, 40, 48, 56, 64, 72, c, c + 8, c + 16, c + 24, c + 32, 80, 104}
 	if !slices.Equal(got, want) {
 		t.Errorf("simdStreams offsets %v, want %v; update _generate/gen-simd-enc.go", got, want)
 	}
@@ -612,6 +611,27 @@ func TestDictSIMDParseAsm(t *testing.T) {
 			}
 		}
 	}
+	// Blocks of entries back to back, after random content: most operations are entries, so chunks end in them.
+	rng := rand.New(rand.NewSource(5))
+	entries := make([]string, 3000)
+	for i := range entries {
+		entries[i] = string(testRandBytes(rng, 8+rng.Intn(9)))
+	}
+	content := testRandBytes(rng, 16<<10)
+	d := testPhraseDict(t, content, -1, entries)
+	eg.dict, ea.dict = d, d
+	buf := slices.Clone(content)
+	for len(buf) < len(content)+700<<10 {
+		buf = append(buf, entries[rng.Intn(len(entries))]...)
+	}
+	for _, p := range []simdAsmParser{simdAsmParsers[simdAsmBlock], simdAsmParsers[simdAsmBetter]} {
+		cov.cur = p.k
+		g := simdParseRun(eg, buf, p, false)
+		if diff := simdParseDiff(g, simdParseRun(ea, buf, p, true)); diff != "" {
+			t.Errorf("%s, entries back to back: %s", p.name, diff)
+		}
+		cov.block(g)
+	}
 	eg.dict, ea.dict = nil, nil
 	t.Logf("%d blocks", blocks)
 	// Only blocks over 64 KiB fill chunks.
@@ -695,7 +715,7 @@ func simdEntryCoverage(t *testing.T) *simdEntries {
 	c := &simdEntries{}
 	simdAsmHook = func(e *simdEncoder, r int) {
 		c.returns++
-		if e.buckets == nil {
+		if e.keys == 0 {
 			return
 		}
 		switch {

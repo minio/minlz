@@ -101,9 +101,13 @@ type dictPhrases struct {
 	count int
 
 	// The indexes of the encoders, built at first use.
-	chainOnce, bucketOnce sync.Once
-	chains                *phraseChains
-	buckets               *phraseBuckets
+	chainOnce sync.Once
+	chains    *phraseChains
+	// keyed has the tables of the fast levels by the bytes and bits of their hash, from 4 and 8.
+	keyed [5][10]struct {
+		once sync.Once
+		t    phraseTab
+	}
 }
 
 // chainIndex returns the index of Smallest and Ultra.
@@ -112,10 +116,11 @@ func (p *dictPhrases) chainIndex() *phraseChains {
 	return p.chains
 }
 
-// bucketIndex returns the index of the fast levels.
-func (p *dictPhrases) bucketIndex() *phraseBuckets {
-	p.bucketOnce.Do(func() { p.buckets = newPhraseBuckets(p) })
-	return p.buckets
+// keyTab returns the table of the parsers whose match table hashes hash bytes to bits bits.
+func (p *dictPhrases) keyTab(hash, bits uint8) *phraseTab {
+	k := &p.keyed[hash-4][bits-8]
+	k.once.Do(func() { k.t = newPhraseTab(p, hash, bits) })
+	return &k.t
 }
 
 // ParseDict parses a serialized dictionary, and checks all of it.

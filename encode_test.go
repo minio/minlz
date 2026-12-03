@@ -1959,10 +1959,14 @@ func simdParseRun(e *simdEncoder, src []byte, p simdAsmParser, asm bool) (r simd
 	e.splitLits, e.fastCode, e.noOverlap, e.budget = false, p.fastCode, p.noOverlap, p.budget
 	e.reset(src, 0, 0)
 	e.limit = math.MaxInt / 2
-	e.buckets = nil
+	e.keys = 0
 	switch {
 	case e.dict != nil && e.dict.phrases != nil && p.k%simdAsmFast64K != simdAsmFast:
-		e.buckets = e.dict.phrases.bucketIndex()
+		// The keys of the level of the parser.
+		e.keys = phraseKeys[LevelFastestSIMD+1]
+		if p.k%simdAsmFast64K == simdAsmBetter {
+			e.keys = phraseKeys[LevelBalancedSIMD+1]
+		}
 		e.parsePhrases(src, simdParseLevel, p.k%simdAsmFast64K, asm)
 	case e.dict != nil:
 		// The fast levels share their setup.

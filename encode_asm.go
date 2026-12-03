@@ -518,12 +518,26 @@ func simdAsmTable[T any](p *sync.Pool) *T {
 }
 
 // runAsm runs assembly parser k on src from e.pos, with its table tab, which holds the positions before e.pos.
-// With e.buckets, the parsers of Fastest and Balanced take entries of the phrase book.
+// With e.keys, the parsers of Fastest and Balanced take entries of the phrase book.
 func (e *simdEncoder) runAsm(src []byte, k int, tab []byte) {
 	race.ReadSlice(src)
 	race.WriteSlice(tab)
 	e.asmSite = 0
-	pb := e.asmBook()
+	var pb, pbs *phraseTab
+	if e.keys != 0 {
+		p := e.dict.phrases
+		switch k {
+		case simdAsmBlock:
+			pb = p.keyTab(6, 15)
+		case simdAsmBlock64K:
+			pb = p.keyTab(6, 14)
+		case simdAsmBetter:
+			pb, pbs = p.keyTab(7, 17), p.keyTab(4, 14)
+		case simdAsmBetter64K:
+			pb, pbs = p.keyTab(7, 16), p.keyTab(4, 13)
+		}
+		asmPhrases(pb, pbs)
+	}
 	maxOff := simdBetterMaxOff(len(src) - e.pos)
 	for {
 		var r int
@@ -532,13 +546,13 @@ func (e *simdEncoder) runAsm(src []byte, k int, tab []byte) {
 			r = encodeFastBlockSIMDAsm(&e.simdStreams, src, (*[32 << 10]byte)(tab))
 		case simdAsmBlock:
 			if pb != nil {
-				r = encodeBlockSIMDPhrasesAsm(&e.simdStreams, src, (*[128 << 10]byte)(tab), pb.b, pb.buf)
+				r = encodeBlockSIMDPhrasesAsm(&e.simdStreams, src, (*[128 << 10]byte)(tab), pb.t, pb.dir, pb.buf)
 			} else {
 				r = encodeBlockSIMDAsm(&e.simdStreams, src, (*[128 << 10]byte)(tab))
 			}
 		case simdAsmBetter:
 			if pb != nil {
-				r = encodeBetterBlockSIMDPhrasesAsm(&e.simdStreams, src, (*[576 << 10]byte)(tab), maxOff[0], maxOff[1], pb.b, pb.buf)
+				r = encodeBetterBlockSIMDPhrasesAsm(&e.simdStreams, src, (*[576 << 10]byte)(tab), maxOff[0], maxOff[1], pb.t, pbs.t, pb.dir, pb.buf)
 			} else {
 				r = encodeBetterBlockSIMDAsm(&e.simdStreams, src, (*[576 << 10]byte)(tab), maxOff[0], maxOff[1])
 			}
@@ -546,13 +560,13 @@ func (e *simdEncoder) runAsm(src []byte, k int, tab []byte) {
 			r = encodeFastBlockSIMDAsm64K(&e.simdStreams, src, (*[16 << 10]byte)(tab))
 		case simdAsmBlock64K:
 			if pb != nil {
-				r = encodeBlockSIMDPhrasesAsm64K(&e.simdStreams, src, (*[32 << 10]byte)(tab), pb.b, pb.buf)
+				r = encodeBlockSIMDPhrasesAsm64K(&e.simdStreams, src, (*[32 << 10]byte)(tab), pb.t, pb.dir, pb.buf)
 			} else {
 				r = encodeBlockSIMDAsm64K(&e.simdStreams, src, (*[32 << 10]byte)(tab))
 			}
 		case simdAsmBetter64K:
 			if pb != nil {
-				r = encodeBetterBlockSIMDPhrasesAsm64K(&e.simdStreams, src, (*[144 << 10]byte)(tab), maxOff[0], maxOff[1], pb.b, pb.buf)
+				r = encodeBetterBlockSIMDPhrasesAsm64K(&e.simdStreams, src, (*[144 << 10]byte)(tab), maxOff[0], maxOff[1], pb.t, pbs.t, pb.dir, pb.buf)
 			} else {
 				r = encodeBetterBlockSIMDAsm64K(&e.simdStreams, src, (*[144 << 10]byte)(tab), maxOff[0], maxOff[1])
 			}
@@ -576,40 +590,39 @@ func (e *simdEncoder) runAsm(src []byte, k int, tab []byte) {
 	}
 }
 
-// asmBook returns e.buckets, the phrase book of the assembly parsers that take entries, or nil,
-// and starts the gate of their block.
-func (e *simdEncoder) asmBook() *phraseBuckets {
-	pb := e.buckets
-	if pb != nil {
-		race.ReadSlice(pb.b)
-		race.ReadSlice(pb.buf)
-	}
-	e.gate = phraseGate{}
-	return pb
-}
-
 // runAsmB runs the assembly parser of setup B of LevelFastestSIMD or LevelBalancedSIMD, k simdAsmBlock or simdAsmBetter,
 // of size class c on src from e.pos, as runAsm does, with the tables t of the block, and dt and dts of the content.
-// With e.buckets, it takes entries of the phrase book.
+// With e.keys, it takes entries of the phrase book.
 func (e *simdEncoder) runAsmB(src []byte, k, c int, t, dt, dts []uint32) {
 	race.ReadSlice(src)
 	race.WriteSlice(t)
 	race.ReadSlice(dt)
 	race.ReadSlice(dts)
 	e.asmSite = 0
-	pb := e.asmBook()
+	var pb, pbs *phraseTab
+	if e.keys != 0 {
+		p := e.dict.phrases
+		if k == simdAsmBlock {
+			cl := &dictBClasses[dictBFastestSIMD][c]
+			pb = p.keyTab(cl.hash, cl.bits[0])
+		} else {
+			cl := &dictBClasses[dictBBalancedSIMD][c]
+			pb, pbs = p.keyTab(cl.hash, cl.bits[0]), p.keyTab(4, cl.bits[1])
+		}
+		asmPhrases(pb, pbs)
+	}
 	maxOff := simdBetterMaxOff(len(src) - e.pos)
 	for {
 		var r int
 		switch {
 		case k == simdAsmBlock && pb != nil && c == 0:
-			r = encodeBlockSIMDDictBPhrasesAsm1K(&e.simdStreams, src, (*[1 << 9]uint32)(t), dt, pb.b, pb.buf)
+			r = encodeBlockSIMDDictBPhrasesAsm1K(&e.simdStreams, src, (*[1 << 9]uint32)(t), dt, pb.t, pb.dir, pb.buf)
 		case k == simdAsmBlock && pb != nil && c == 1:
-			r = encodeBlockSIMDDictBPhrasesAsm4K(&e.simdStreams, src, (*[1 << 10]uint32)(t), dt, pb.b, pb.buf)
+			r = encodeBlockSIMDDictBPhrasesAsm4K(&e.simdStreams, src, (*[1 << 10]uint32)(t), dt, pb.t, pb.dir, pb.buf)
 		case k == simdAsmBlock && pb != nil && c == 2:
-			r = encodeBlockSIMDDictBPhrasesAsm16K(&e.simdStreams, src, (*[1 << 12]uint32)(t), dt, pb.b, pb.buf)
+			r = encodeBlockSIMDDictBPhrasesAsm16K(&e.simdStreams, src, (*[1 << 12]uint32)(t), dt, pb.t, pb.dir, pb.buf)
 		case k == simdAsmBlock && pb != nil:
-			r = encodeBlockSIMDDictBPhrasesAsm64K(&e.simdStreams, src, (*[1 << 13]uint32)(t), dt, pb.b, pb.buf)
+			r = encodeBlockSIMDDictBPhrasesAsm64K(&e.simdStreams, src, (*[1 << 13]uint32)(t), dt, pb.t, pb.dir, pb.buf)
 		case k == simdAsmBlock && c == 0:
 			r = encodeBlockSIMDDictBAsm1K(&e.simdStreams, src, (*[1 << 9]uint32)(t), dt)
 		case k == simdAsmBlock && c == 1:
@@ -619,13 +632,13 @@ func (e *simdEncoder) runAsmB(src []byte, k, c int, t, dt, dts []uint32) {
 		case k == simdAsmBlock:
 			r = encodeBlockSIMDDictBAsm64K(&e.simdStreams, src, (*[1 << 13]uint32)(t), dt)
 		case pb != nil && c == 0:
-			r = encodeBetterBlockSIMDDictBPhrasesAsm1K(&e.simdStreams, src, (*[1<<12 + 1<<9]uint32)(t), maxOff[0], maxOff[1], dt, dts, pb.b, pb.buf)
+			r = encodeBetterBlockSIMDDictBPhrasesAsm1K(&e.simdStreams, src, (*[1<<12 + 1<<9]uint32)(t), maxOff[0], maxOff[1], dt, dts, pb.t, pbs.t, pb.dir, pb.buf)
 		case pb != nil && c == 1:
-			r = encodeBetterBlockSIMDDictBPhrasesAsm4K(&e.simdStreams, src, (*[1<<13 + 1<<11]uint32)(t), maxOff[0], maxOff[1], dt, dts, pb.b, pb.buf)
+			r = encodeBetterBlockSIMDDictBPhrasesAsm4K(&e.simdStreams, src, (*[1<<13 + 1<<11]uint32)(t), maxOff[0], maxOff[1], dt, dts, pb.t, pbs.t, pb.dir, pb.buf)
 		case pb != nil && c == 2:
-			r = encodeBetterBlockSIMDDictBPhrasesAsm16K(&e.simdStreams, src, (*[1<<15 + 1<<12]uint32)(t), maxOff[0], maxOff[1], dt, dts, pb.b, pb.buf)
+			r = encodeBetterBlockSIMDDictBPhrasesAsm16K(&e.simdStreams, src, (*[1<<15 + 1<<12]uint32)(t), maxOff[0], maxOff[1], dt, dts, pb.t, pbs.t, pb.dir, pb.buf)
 		case pb != nil:
-			r = encodeBetterBlockSIMDDictBPhrasesAsm64K(&e.simdStreams, src, (*[1<<16 + 1<<13]uint32)(t), maxOff[0], maxOff[1], dt, dts, pb.b, pb.buf)
+			r = encodeBetterBlockSIMDDictBPhrasesAsm64K(&e.simdStreams, src, (*[1<<16 + 1<<13]uint32)(t), maxOff[0], maxOff[1], dt, dts, pb.t, pbs.t, pb.dir, pb.buf)
 		case c == 0:
 			r = encodeBetterBlockSIMDDictBAsm1K(&e.simdStreams, src, (*[1<<12 + 1<<9]uint32)(t), maxOff[0], maxOff[1], dt, dts)
 		case c == 1:
@@ -654,82 +667,123 @@ func (e *simdEncoder) runAsmB(src []byte, k, c int, t, dt, dts []uint32) {
 	}
 }
 
-// encodeBlockB5 encodes the block after the content in buf at LevelFastest with setup B as a block of type 5,
-// and reports whether it has entries. The assembly encoders probe as the default dictProbes, other probes take Go,
-// as does a sink, which they don't report to.
-func (d *Dict) encodeBlockB5(dst, buf []byte, sink *dictSink) (int, bool) {
-	s0, r0 := len(d.content), d.repeat
-	if len(buf)-s0 <= minNonLiteralBlockSize {
-		return 0, false
+// asmPhrases tells the race detector that the assembly reads the phrase tables, and the phrase book they index.
+func asmPhrases(pb, pbs *phraseTab) {
+	race.ReadSlice(pb.t)
+	race.ReadSlice(pb.dir[:])
+	race.ReadSlice(pb.buf)
+	if pbs != nil {
+		race.ReadSlice(pbs.t)
 	}
-	if dictProbes[LevelFastest+1] != probeSearch|probeMatch || sink != nil {
-		return d.encodeBlockGoB5(dst, buf, sink)
-	}
-	race.ReadSlice(buf)
-	race.WriteSlice(dst)
-	c := dictBClassOf(len(buf) - s0)
-	dt, ph := d.dictBContent(dictBLong), d.phrases.bucketIndex()
-	race.ReadSlice(dt)
-	race.ReadSlice(ph.b)
-	race.ReadSlice(ph.buf)
-	r := dictBRun(dictBFastest, c, func(t []uint32) int {
-		race.WriteSlice(t)
-		switch c {
-		case 0:
-			return encodeBlockDictB5Asm1K(dst, buf, (*[1 << 9]uint32)(t), dt, ph.b, ph.buf, s0, r0)
-		case 1:
-			return encodeBlockDictB5Asm4K(dst, buf, (*[1 << 10]uint32)(t), dt, ph.b, ph.buf, s0, r0)
-		case 2:
-			return encodeBlockDictB5Asm16K(dst, buf, (*[1 << 12]uint32)(t), dt, ph.b, ph.buf, s0, r0)
-		}
-		return encodeBlockDictB5Asm64K(dst, buf, (*[1 << 13]uint32)(t), dt, ph.b, ph.buf, s0, r0)
-	})
-	return r & (1<<32 - 1), r>>32 != 0
 }
 
-// encodeBetter5 encodes the block after the content in buf at LevelBalanced as a block of type 5, with setup B
-// or the setup of dictSetupFor, and reports whether it has entries. The assembly encoders probe as the default
-// dictProbes, other probes take Go, as does a sink, which they don't report to.
-func (d *Dict) encodeBetter5(dst, buf []byte, sink *dictSink) (int, bool) {
-	s0, r0 := len(d.content), d.repeat
-	if dictProbes[LevelBalanced+1] != probeSearch|probeMatch || sink != nil || len(buf)-s0 <= minNonLiteralBlockSize {
-		return d.encodeBetterGo5(dst, buf, sink)
+// encodeFast5 encodes the block after the content in buf at LevelSuperFast as a block of type 5, in Go,
+// and reports whether it has entries.
+func (d *Dict) encodeFast5(dst, buf []byte, sink *dictSink) (int, bool) {
+	return d.encodeFastGo5(dst, buf, sink)
+}
+
+// encodeBlock5 encodes the block after the content in buf at LevelFastest as a block of type 5, and reports
+// whether it has entries. The assembly encoders look for entries where fastKeys says: other keys take Go,
+// as does a sink, which they don't report to.
+func (d *Dict) encodeBlock5(dst, buf []byte, sink *dictSink) (int, bool) {
+	if len(buf)-len(d.content) <= minNonLiteralBlockSize {
+		return 0, false
 	}
+	if phraseKeys[LevelFastest+1] != fastKeys || sink != nil {
+		return d.encodeBlockGo5(dst, buf, sink)
+	}
+	s0, r0 := len(d.content), d.repeat
 	race.ReadSlice(buf)
 	race.WriteSlice(dst)
-	ph := d.phrases.bucketIndex()
-	race.ReadSlice(ph.b)
-	race.ReadSlice(ph.buf)
 	var r int
-	if setup := dictSetupFor(LevelBalanced, len(buf)-s0); setup != dictSetupB {
+	if setup := dictSetupFor(LevelFastest, len(buf)-s0); setup != dictSetupB {
 		c := dictClassA5(buf)
-		r = d.dictRun(dictBetterAsm+c, setup, buf, s0, func(w *dictWork) int {
+		cl := &dict5Classes[1][4+c]
+		pt := d.phrases.keyTab(cl.hash, cl.bits[0])
+		asmPhrases(pt, nil)
+		r = d.dictRun(dictBlockAsm+c, setup, buf, s0, func(w *dictWork) int {
 			switch c {
 			case 0:
-				return encodeBetterBlockDictA5Asm(dst, buf, (*[589824]byte)(w.b), ph.b, ph.buf, s0, r0)
+				return encodeBlockDictA5Asm(dst, buf, (*[131072]byte)(w.b), pt.t, pt.dir, pt.buf, s0, r0)
 			case 1:
-				return encodeBetterBlockDictA5Asm2MB(dst, buf, (*[589824]byte)(w.b), ph.b, ph.buf, s0, r0)
+				return encodeBlockDictA5Asm2MB(dst, buf, (*[131072]byte)(w.b), pt.t, pt.dir, pt.buf, s0, r0)
 			case 2:
-				return encodeBetterBlockDictA5Asm512K(dst, buf, (*[294912]byte)(w.b), ph.b, ph.buf, s0, r0)
+				return encodeBlockDictA5Asm512K(dst, buf, (*[65536]byte)(w.b), pt.t, pt.dir, pt.buf, s0, r0)
 			}
-			return encodeBetterBlockDictA5Asm64K(dst, buf, (*[73728]byte)(w.b), ph.b, ph.buf, s0, r0)
+			return encodeBlockDictA5Asm64K(dst, buf, (*[16384]byte)(w.b), pt.t, pt.dir, pt.buf, s0, r0)
 		})
 	} else {
 		c := dictBClassOf(len(buf) - s0)
+		cl := &dict5Classes[1][c]
+		dt, pt := d.dictBContent(dictBLong), d.phrases.keyTab(cl.hash, cl.bits[0])
+		race.ReadSlice(dt)
+		asmPhrases(pt, nil)
+		r = dictBRun(dictBFastest, c, func(t []uint32) int {
+			race.WriteSlice(t)
+			switch c {
+			case 0:
+				return encodeBlockDictB5Asm1K(dst, buf, (*[1 << 9]uint32)(t), dt, pt.t, pt.dir, pt.buf, s0, r0)
+			case 1:
+				return encodeBlockDictB5Asm4K(dst, buf, (*[1 << 10]uint32)(t), dt, pt.t, pt.dir, pt.buf, s0, r0)
+			case 2:
+				return encodeBlockDictB5Asm16K(dst, buf, (*[1 << 12]uint32)(t), dt, pt.t, pt.dir, pt.buf, s0, r0)
+			}
+			return encodeBlockDictB5Asm64K(dst, buf, (*[1 << 13]uint32)(t), dt, pt.t, pt.dir, pt.buf, s0, r0)
+		})
+	}
+	return r & (1<<32 - 1), r>>32 != 0
+}
+
+// encodeBetter5 encodes the block after the content in buf at LevelBalanced as a block of type 5, and reports
+// whether it has entries. The assembly encoders look for entries where betterKeys says: other keys take Go,
+// as does a sink, which they don't report to.
+func (d *Dict) encodeBetter5(dst, buf []byte, sink *dictSink) (int, bool) {
+	if len(buf)-len(d.content) <= minNonLiteralBlockSize {
+		return 0, false
+	}
+	if phraseKeys[LevelBalanced+1] != betterKeys || sink != nil {
+		return d.encodeBetterGo5(dst, buf, sink)
+	}
+	s0, r0 := len(d.content), d.repeat
+	race.ReadSlice(buf)
+	race.WriteSlice(dst)
+	var r int
+	if setup := dictSetupFor(LevelBalanced, len(buf)-s0); setup != dictSetupB {
+		c := dictClassA5(buf)
+		cl := &dict5Classes[2][4+c]
+		pt, pts := d.phrases.keyTab(cl.hash, cl.bits[0]), d.phrases.keyTab(4, cl.bits[1])
+		asmPhrases(pt, pts)
+		r = d.dictRun(dictBetterAsm+c, setup, buf, s0, func(w *dictWork) int {
+			switch c {
+			case 0:
+				return encodeBetterBlockDictA5Asm(dst, buf, (*[589824]byte)(w.b), pt.t, pts.t, pt.dir, pt.buf, s0, r0)
+			case 1:
+				return encodeBetterBlockDictA5Asm2MB(dst, buf, (*[589824]byte)(w.b), pt.t, pts.t, pt.dir, pt.buf, s0, r0)
+			case 2:
+				return encodeBetterBlockDictA5Asm512K(dst, buf, (*[294912]byte)(w.b), pt.t, pts.t, pt.dir, pt.buf, s0, r0)
+			}
+			return encodeBetterBlockDictA5Asm64K(dst, buf, (*[73728]byte)(w.b), pt.t, pts.t, pt.dir, pt.buf, s0, r0)
+		})
+	} else {
+		c := dictBClassOf(len(buf) - s0)
+		cl := &dict5Classes[2][c]
 		dt, dts := d.dictBContent(dictBLong), d.dictBContent(dictBShort)
+		pt, pts := d.phrases.keyTab(cl.hash, cl.bits[0]), d.phrases.keyTab(4, cl.bits[1])
 		race.ReadSlice(dt)
 		race.ReadSlice(dts)
+		asmPhrases(pt, pts)
 		r = dictBRun(dictBBalanced, c, func(t []uint32) int {
 			race.WriteSlice(t)
 			switch c {
 			case 0:
-				return encodeBetterBlockDictB5Asm1K(dst, buf, (*[1<<11 + 1<<8]uint32)(t), dt, dts, ph.b, ph.buf, s0, r0)
+				return encodeBetterBlockDictB5Asm1K(dst, buf, (*[1<<11 + 1<<8]uint32)(t), dt, dts, pt.t, pts.t, pt.dir, pt.buf, s0, r0)
 			case 1:
-				return encodeBetterBlockDictB5Asm4K(dst, buf, (*[1<<12 + 1<<10]uint32)(t), dt, dts, ph.b, ph.buf, s0, r0)
+				return encodeBetterBlockDictB5Asm4K(dst, buf, (*[1<<12 + 1<<10]uint32)(t), dt, dts, pt.t, pts.t, pt.dir, pt.buf, s0, r0)
 			case 2:
-				return encodeBetterBlockDictB5Asm16K(dst, buf, (*[1<<14 + 1<<11]uint32)(t), dt, dts, ph.b, ph.buf, s0, r0)
+				return encodeBetterBlockDictB5Asm16K(dst, buf, (*[1<<14 + 1<<11]uint32)(t), dt, dts, pt.t, pts.t, pt.dir, pt.buf, s0, r0)
 			}
-			return encodeBetterBlockDictB5Asm64K(dst, buf, (*[1<<15 + 1<<12]uint32)(t), dt, dts, ph.b, ph.buf, s0, r0)
+			return encodeBetterBlockDictB5Asm64K(dst, buf, (*[1<<15 + 1<<12]uint32)(t), dt, dts, pt.t, pts.t, pt.dir, pt.buf, s0, r0)
 		})
 	}
 	return r & (1<<32 - 1), r>>32 != 0
