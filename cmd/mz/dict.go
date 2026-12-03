@@ -294,10 +294,10 @@ Options:`)
 		}
 		label := fmt.Sprintf("%-13s", "Level "+names[l]+":")
 		if ok {
-			fmt.Printf("%sdictionary %s, the same as for level %s -> %s\n", label, dictIDString(d.ID()), names[f], name)
+			fmt.Printf("%sdictionary %s, the same as for level %s\n", label, dictIDString(d.ID()), names[f])
 		} else {
-			fmt.Printf("%sdictionary %s, %d bytes, with content of %d bytes in %d -> %s\n",
-				label, dictIDString(d.ID()), len(d.Bytes()), d.ContentSize(), r.StoredContent, name)
+			fmt.Printf("%sdictionary %s, %d bytes\n", label, dictIDString(d.ID()), len(d.Bytes()))
+			fmt.Printf("  content:   %d bytes, stored in %d bytes\n", d.ContentSize(), r.StoredContent)
 		}
 		fmt.Printf("  test:      compressed to %d bytes without the dictionary, %d bytes with it (%+.1f%%",
 			r.Without, r.Size, float64(r.Size-r.Without)*100/float64(r.Without))
@@ -330,6 +330,7 @@ Options:`)
 		if stream {
 			fmt.Printf("  in stream: the dictionary takes %d bytes in a stream that includes it (mz c -dict)\n", 4+len(d.Bytes()))
 		}
+		fmt.Printf("-> %s\n", name)
 	}
 }
 
