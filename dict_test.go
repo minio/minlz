@@ -1071,8 +1071,8 @@ func TestDictEncodeConcurrent(t *testing.T) {
 	}
 	recs := testDictRecords(2, 64<<10)
 	srcs := [][]byte{recs[:100], recs[100:5000], recs[5000:]}
-	levels := []int{LevelSuperFast, LevelFastest, LevelBalanced, LevelSmallest, LevelSuperFastSIMD, LevelFastestSIMD,
-		LevelBalancedSIMD, LevelSmallestSIMD, LevelFastestSIMD | LevelSIMDDelta}
+	levels := []int{LevelSuperFast, LevelFastest, LevelBalanced, LevelSmallest, LevelUltra, LevelSuperFastSIMD, LevelFastestSIMD,
+		LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD, LevelFastestSIMD | LevelSIMDDelta}
 	want := make([][]byte, len(levels)*len(srcs))
 	for i := range want {
 		want[i], _ = d.Encode(nil, srcs[i%len(srcs)], levels[i/len(srcs)])
