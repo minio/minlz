@@ -66,11 +66,11 @@ var dictProbes = [LevelBalanced + 2]uint8{
 type phraseChains struct {
 	// buf is the phrase book with its padding, as in dictPhrases.
 	buf []byte
-	// bits are those of the hashes of 4 bytes, and long those of the hashes of 8.
-	bits, long uint8
+	// bits are those of the hashes of 4 bytes, and bits8 those of the hashes of 8.
+	bits, bits8 uint8
 	// The entries of 4-7 bytes of the chain of hash h are ents[2*short[h] : 2*short[h+1]], and those of 8 bytes or more
-	// whose first 8 hash to h ents[2*heads[h] : 2*heads[h+1]]. Entries number at most 65535.
-	short, heads []uint16
+	// whose first 8 hash to h ents[2*long[h] : 2*long[h+1]]. Entries number at most 65535.
+	short, long []uint16
 	// ents has 2 words for each entry: its first 8 bytes, or as many as it has, then its offset in buf, its length
 	// in bits 24-31, its number in bits 32-47, in bits 48-55 the shift that drops the bytes past the entry from a compare
 	// of 8, as phraseBuckets, and bit 63 set if it has more than 8 bytes.
@@ -123,12 +123,12 @@ func newPhraseChains(p *dictPhrases) *phraseChains {
 		long[k].h = hash8(long[k].first, bl)
 	}
 	slices.SortFunc(long, byHash)
-	c := &phraseChains{buf: buf, bits: b, long: bl, short: make([]uint16, 1<<b+1), heads: make([]uint16, 1<<bl+1),
+	c := &phraseChains{buf: buf, bits: b, bits8: bl, short: make([]uint16, 1<<b+1), long: make([]uint16, 1<<bl+1),
 		ents: make([]uint64, 0, 2*(len(short)+len(long)))}
 	for _, r := range [2]struct {
 		head []uint16
 		ents []ent
-	}{{c.heads, long}, {c.short, short}} {
+	}{{c.long, long}, {c.short, short}} {
 		r.head[0] = uint16(len(c.ents) / 2)
 		for _, o := range r.ents {
 			e := p.dir[o.i]
@@ -149,8 +149,8 @@ func newPhraseChains(p *dictPhrases) *phraseChains {
 
 // chains returns the runs of the chain of the entries that may be at the 8 bytes cv: the long entries, then the short.
 func (c *phraseChains) chains(cv uint64) (long, short []uint64) {
-	h, s := hash8(cv, c.long), hash4(cv, c.bits)
-	return c.ents[2*int(c.heads[h]) : 2*int(c.heads[h+1])], c.ents[2*int(c.short[s]) : 2*int(c.short[s+1])]
+	h, s := hash8(cv, c.bits8), hash4(cv, c.bits)
+	return c.ents[2*int(c.long[h]) : 2*int(c.long[h+1])], c.ents[2*int(c.short[s]) : 2*int(c.short[s+1])]
 }
 
 // at reports whether entry m of a chain, with first bytes first, is at src[p:], whose 8 bytes are cv.
