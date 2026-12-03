@@ -57,6 +57,10 @@ func decodeBlock(src []byte, w *DictWalker) (dst []byte, err error) {
 			return nil, errors.New("unable to read length")
 		}
 		v := src[0]
+		if i == 63 && v > 1 {
+			// The value doesn't fit in 64 bits: the shift would drop its bits.
+			return nil, fmt.Errorf("invalid destination size")
+		}
 		wantSize |= int(v&0x7f) << i
 		if wantSize > maxBlockSize {
 			return nil, fmt.Errorf("invalid destination size")
@@ -73,8 +77,12 @@ func decodeBlock(src []byte, w *DictWalker) (dst []byte, err error) {
 		return nil, fmt.Errorf("invalid destination size %d", wantSize)
 	}
 
-	// If the size is 0, return the remaining bytes as literals
+	// If the size is 0, return the remaining bytes as literals.
+	// There must be at least one: the empty block is the single 0 byte above.
 	if wantSize == 0 {
+		if len(src) == 0 {
+			return nil, errors.New("size 0 without literals")
+		}
 		w.literals(0, len(src))
 		return src, nil
 	}

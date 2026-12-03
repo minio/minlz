@@ -124,7 +124,7 @@ The comment, the phrase book and the content are each stored as a MinLZ block (t
 starting with its indicator byte, which must be 0. They must not use a dictionary.
 The SIMD flag of the stream identifier ([SPEC.md](SPEC.md) 4.1) does not apply to them.
 
-A MinLZ block with decoded size 0 holds its bytes as they are ([SPEC.md](SPEC.md) 1.1).
+A MinLZ block with decoded size 0 holds its bytes as they are, at least one ([SPEC.md](SPEC.md) 1.1). An empty section is the block `00`.
 
 ### 1.7 Comment
 

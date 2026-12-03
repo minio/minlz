@@ -33,7 +33,7 @@ The basic structure is similar to Snappy, but most encodings have been adjusted.
 
 An initial byte of value 0 indicates that this is MinLZ encoded block.
 
-A 0-byte block is allowed, and is encoded as a single byte with a 0 value.
+A 0-byte block is allowed, and is encoded as a single byte with a 0 value. This is its only encoding.
 
 If the first byte is not 0, this can be used to handle seamless 
 fallback to Snappy.
@@ -48,7 +48,8 @@ or 3 and 5 with a dictionary ([SPEC_DICT.md](SPEC_DICT.md) 2).
 
 Maximum uncompressed block size is 8 MiB = 8,388,608 bytes.
 
-If this value is 0, the rest of the block should be emitted as literals.
+If this value is 0, the rest of the block should be emitted as literals. At least one byte must follow:
+a value of 0 with nothing after it is invalid, as a 0-byte block is a single 0 byte (1.0).
 
 A compressed block may not be bigger than the decompressed block after reading the header.
 

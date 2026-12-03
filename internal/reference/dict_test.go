@@ -1478,11 +1478,18 @@ func TestDecodeBlockDictTypes01(t *testing.T) {
 			}
 		}
 	}
-	for _, blk := range [][]byte{{0}, {0, 0}, {0, 0, 'a'}} {
+	for _, blk := range [][]byte{{0}, {0, 0, 'a'}} {
 		got, err := DecodeBlockDict(d, blk)
 		if want, werr := DecodeBlock(blk); err != nil || werr != nil || !bytes.Equal(got, want) {
 			t.Errorf("%x: %q, %v", blk, got, err)
 		}
+	}
+	// The empty block is only 00: decoded size 0 needs bytes after it (SPEC.md 1.1).
+	if _, err := DecodeBlockDict(d, []byte{0, 0}); err == nil {
+		t.Error("00 00 decodes")
+	}
+	if _, err := DecodeBlock([]byte{0, 0}); err == nil {
+		t.Error("00 00 decodes without a dictionary")
 	}
 }
 

@@ -319,6 +319,11 @@ func TestDecode(t *testing.T) {
 		"",
 		nil,
 	}, {
+		`MinLZ block, decodedLen=0 without literals; the empty block is only "\x00"`,
+		"\x00\x00",
+		"",
+		ErrCorrupt,
+	}, {
 		`decodedLen=3; tagLiteral, 0-byte length; length=3; valid input`,
 		"\x03" + "\x08\xff\xff\xff",
 		"\xff\xff\xff",
