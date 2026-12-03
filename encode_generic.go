@@ -83,8 +83,8 @@ func (d *Dict) encodeBlockBetter(dst, buf []byte) int { return d.encodeBetterGo(
 func (d *Dict) encodeBlockB5(dst, buf []byte, sink *dictSink) (int, bool) {
 	return d.encodeBlockGoB5(dst, buf, sink)
 }
-func (d *Dict) encodeBetterB5(dst, buf []byte, sink *dictSink) (int, bool) {
-	return d.encodeBetterGoB5(dst, buf, sink)
+func (d *Dict) encodeBetter5(dst, buf []byte, sink *dictSink) (int, bool) {
+	return d.encodeBetterGo5(dst, buf, sink)
 }
 
 // parseAsm, runAsm and runAsmB are not called, as simdEncAsm is false.

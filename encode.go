@@ -420,7 +420,7 @@ func (d *Dict) encodeMinLZ(dst, src []byte, level int, sink *dictSink) ([]byte, 
 	if s0+n > MaxBlockSize {
 		return nil, ErrTooLarge
 	}
-	phrases := d.usesPhrases(level)
+	phrases := d.usesPhrases(level, n)
 	// Without content or entries, a block of type 3 would decode as one of type 0.
 	if s0 == 0 && !phrases || n < minNonLiteralBlockSize {
 		if sink != nil {
@@ -462,7 +462,7 @@ func (d *Dict) encodeMinLZBlock(dst, buf []byte, level int, sink *dictSink) int 
 	var m int
 	ents := false
 	switch {
-	case d.usesPhrases(level) && level <= LevelBalanced:
+	case d.usesPhrases(level, n) && level <= LevelBalanced:
 		m, ents = d.encodePhrases(dst[4:], buf, level, sink)
 	// A sink takes the Go encoders, as builds without assembly do.
 	case level == LevelSuperFast && sink != nil:
@@ -548,7 +548,7 @@ const dictBLimit = 64 << 10
 // The largest blocks that the levels with setup B encode with it by default. Larger blocks take setup A.
 var (
 	dictBMaxSuperFast    = 16 << 10
-	dictBMaxFastest      = 16 << 10
+	dictBMaxFastest      = 32 << 10
 	dictBMaxBalanced     = 16 << 10
 	dictBMaxFastestSIMD  = 16 << 10
 	dictBMaxBalancedSIMD = 16 << 10
@@ -839,6 +839,8 @@ const (
 // The size classes of the encoders, which have masters of their own.
 // The assembly encoders have 7 classes each, for blocks of up to 8MB, 2MB, 512K, 64K, 16K, 4K and 1K.
 // The SIMD parsers have the tables of the MinLZ encoders, but for 64K: 3 classes in Go, and 3 in assembly.
+// The Go encoder of blocks of type 5 with setup A at LevelBalanced has the tables of the first 4 assembly classes,
+// in 32 bit entries.
 const (
 	dictFastGo64K = iota
 	dictFastGo
@@ -852,7 +854,8 @@ const (
 	dictBetterAsm  = dictBlockAsm + 7
 	dictSIMDGo64K  = dictBetterAsm + 7
 	dictSIMDAsm64K = dictSIMDGo64K + 3
-	dictClassCount = dictSIMDAsm64K + 3
+	dictBetter5Go  = dictSIMDAsm64K + 3
+	dictClassCount = dictBetter5Go + 4
 )
 
 // dictSIMDClasses has the classes of the SIMD parsers of parseAsm, in Go and in assembly.
@@ -898,6 +901,10 @@ var dictClasses = func() (cs [dictClassCount]dictClass) {
 		set(c, kind, 13, 8)
 		set(c+1, kind, 14, 6)
 		set(c+2, kind, 16, 7, 13, 4)
+	}
+	for i := range 4 {
+		b := cs[dictBetterAsm+i].tabs
+		set(dictBetter5Go+i, dictU32, b[0].bits, b[0].hash, b[1].bits, b[1].hash)
 	}
 	return cs
 }()

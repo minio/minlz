@@ -765,7 +765,7 @@ func testPhraseCheck(t testing.TB, d *Dict, src, block []byte, level int) {
 	t.Helper()
 	testDictCheck(t, d, src, block, level)
 	typ, _, body, _ := d.blockHeader(block)
-	if typ == 0 || !d.usesPhrases(level) {
+	if typ == 0 || !d.usesPhrases(level, len(src)) {
 		return
 	}
 	if isSIMDLevel(level) {
@@ -1382,6 +1382,12 @@ func TestDictEncodePhrases(t *testing.T) {
 							}
 							testPhraseCheck(t, d, src, b, level)
 							testDictAsmSame(t, d, src, b, level)
+							// LevelFastest takes entries only with setup B.
+							if level == LevelBalanced {
+								if g, a, ge, ae := testDict5Blocks(d, src, level); ge != ae || !bytes.Equal(g, a) {
+									t.Errorf("setup %d: %d bytes in Go, %d in assembly, entries %v %v", setup, len(g), len(a), ge, ae)
+								}
+							}
 							if first == nil {
 								first = b
 								if typ, _, _, _ := d.blockHeader(b); typ >= simdPhraseBlockType {
@@ -1400,10 +1406,14 @@ func TestDictEncodePhrases(t *testing.T) {
 							}
 							testPhraseCheck(t, d, src, b, level)
 							testDictAsmSame(t, d, src, b, level)
+							// LevelFastest takes entries only here.
+							if typ, _, _, _ := d.blockHeader(b); level == LevelFastest && typ == minLZPhraseBlockType {
+								ents[level]++
+							}
 							if level > LevelBalanced {
 								return
 							}
-							if g, a, ge, ae := testDictB5Blocks(d, src, level); ge != ae || !bytes.Equal(g, a) {
+							if g, a, ge, ae := testDict5Blocks(d, src, level); ge != ae || !bytes.Equal(g, a) {
 								t.Errorf("setup B: %d bytes in Go, %d in assembly, entries %v %v", len(g), len(a), ge, ae)
 							}
 						}
@@ -1415,6 +1425,54 @@ func TestDictEncodePhrases(t *testing.T) {
 	for _, level := range testDictPhraseLevels {
 		if ents[level] == 0 {
 			t.Errorf("level %d wrote no blocks with entries", level)
+		}
+	}
+}
+
+// TestDictEncodePhrasesLarge checks blocks of type 5 at LevelBalanced in the classes of setup A for up to 512K, 2M and 8M:
+// they decode, and the assembly encoders write the blocks of the Go ones. LevelFastest takes no entries there.
+// After more than 64 KiB of literals, whose header takes 4 bytes, entries of 7 bytes save nothing and those of 8 bytes
+// save a byte. Records at the start keep the gate open. The largest block repeats its start further back than a copy reaches.
+func TestDictEncodePhrasesLarge(t *testing.T) {
+	rng := rand.New(rand.NewSource(1))
+	// Entries 0-255 don't occur, so the others take 3 bytes after the literals.
+	entries := make([]string, 256)
+	for i := range entries {
+		entries[i] = string(testRandBytes(rng, 8))
+	}
+	entries = append(entries, testDictRecordEntries()...)
+	src := testDictRecords(3, 64<<10)
+	var ends []int
+	for i := range 30 {
+		// The search steps less than 1200 bytes at a time here, so it probes the entries of w.
+		r, w, n := testRandBytes(rng, 70000), testRandBytes(rng, 1200), 7+i%2
+		for j := 0; j+n <= len(w); j++ {
+			entries = append(entries, string(w[j:j+n]))
+		}
+		src = append(append(append(src, r...), w...), r[:8<<10]...)
+		ends = append(ends, len(src))
+	}
+	src = append(src, src[:64<<10]...)
+	blocks := [][]byte{src[:ends[3]], src[:ends[7]]}
+	if !testing.Short() && !race.Enabled {
+		blocks = append(blocks, src)
+	}
+	d := testPhraseDict(t, testDictRecords(1, 32<<10), -1, entries)
+	for _, src := range blocks {
+		b, err := d.Encode(nil, src, LevelBalanced)
+		if err != nil {
+			t.Fatal(err)
+		}
+		testPhraseCheck(t, d, src, b, LevelBalanced)
+		if g, a, ge, ae := testDict5Blocks(d, src, LevelBalanced); ge != ae || !bytes.Equal(g, a) {
+			t.Errorf("%d bytes: %d bytes in Go, %d in assembly, first difference at %d, entries %v %v",
+				len(src), len(g), len(a), matchLen(g[:min(len(g), len(a))], a), ge, ae)
+		}
+		if b, err = d.Encode(nil, src, LevelFastest); err != nil {
+			t.Fatal(err)
+		}
+		if typ, _, _, _ := d.blockHeader(b); typ == minLZPhraseBlockType {
+			t.Errorf("%d bytes: LevelFastest wrote entries", len(src))
 		}
 	}
 }
@@ -1528,7 +1586,7 @@ func TestDictEncodeEntryForms(t *testing.T) {
 		}
 		// The fast levels take setup B, in Go and assembly alike.
 		if level <= LevelBalanced {
-			if g, a, ge, ae := testDictB5Blocks(d, src, level); ge != ae || !bytes.Equal(g, a) {
+			if g, a, ge, ae := testDict5Blocks(d, src, level); ge != ae || !bytes.Equal(g, a) {
 				t.Errorf("level %d: %d bytes in Go, %d in assembly, entries %v %v", level, len(g), len(a), ge, ae)
 			}
 		}
@@ -3302,9 +3360,10 @@ func testDictBBlocks(d *Dict, src []byte, level int) (g, a []byte) {
 	return g[:gn], a[:an]
 }
 
-// testDictB5Blocks is testDictBBlocks for blocks of type 5 at LevelFastest and LevelBalanced: d has a phrase book.
-// It also returns whether the blocks have entries.
-func testDictB5Blocks(d *Dict, src []byte, level int) (g, a []byte, ge, ae bool) {
+// testDict5Blocks returns what the Go encoder of blocks of type 5, and the encoder that Dict.Encode takes, in assembly
+// where there is any, write after the block header for src after the content of d: at LevelFastest with setup B,
+// at LevelBalanced with the setup of dictSetupFor. d has a phrase book. It also returns whether the blocks have entries.
+func testDict5Blocks(d *Dict, src []byte, level int) (g, a []byte, ge, ae bool) {
 	buf := append(append(make([]byte, 0, len(d.content)+len(src)+dictPad), d.content...), src...)
 	g, a = make([]byte, len(src)+dictSmallBlock), make([]byte, len(src)+dictSmallBlock)
 	var gn, an int
@@ -3312,8 +3371,8 @@ func testDictB5Blocks(d *Dict, src []byte, level int) (g, a []byte, ge, ae bool)
 		gn, ge = d.encodeBlockGoB5(g, buf, nil)
 		an, ae = d.encodeBlockB5(a, buf, nil)
 	} else {
-		gn, ge = d.encodeBetterGoB5(g, buf, nil)
-		an, ae = d.encodeBetterB5(a, buf, nil)
+		gn, ge = d.encodeBetterGo5(g, buf, nil)
+		an, ae = d.encodeBetter5(a, buf, nil)
 	}
 	return g[:gn], a[:an], ge, ae
 }
@@ -3371,7 +3430,7 @@ func TestDictEncodeSetupB(t *testing.T) {
 								t.Errorf("%s %d bytes in Go, %d in assembly, first difference at %d", name, len(g), len(a), matchLen(g[:min(len(g), len(a))], a))
 							}
 							if d.phrases != nil && level != LevelSuperFast {
-								if g, a, ge, ae := testDictB5Blocks(d, src, level); ge != ae || !bytes.Equal(g, a) {
+								if g, a, ge, ae := testDict5Blocks(d, src, level); ge != ae || !bytes.Equal(g, a) {
 									t.Errorf("%s type 5: %d bytes in Go, %d in assembly, entries %v %v", name, len(g), len(a), ge, ae)
 								}
 							}

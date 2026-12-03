@@ -53760,6 +53760,7595 @@ emit_literal_done_emit_remainder_encodeBetterBlockDictB5Asm1K:
 	MOVQ AX, ret+168(FP)
 	RET
 
+// func encodeBetterBlockDictA5Asm(dst []byte, src []byte, tmp *[589824]byte, pb []uint64, book []byte, s0 int, r0 int) int
+// Requires: BMI, CMOV, SSE2
+TEXT ·encodeBetterBlockDictA5Asm(SB), $144-128
+	MOVQ    tmp+48(FP), AX
+	MOVQ    dst_base+0(FP), AX
+	MOVQ    s0+104(FP), CX
+	MOVQ    CX, 16(SP)
+	MOVQ    src_len+32(FP), DX
+	LEAQ    -17(DX), BX
+	MOVQ    BX, 8(SP)
+	SUBQ    CX, DX
+	LEAQ    -17(DX), CX
+	SHRQ    $0x05, DX
+	SUBL    DX, CX
+	LEAQ    (AX)(CX*1), CX
+	MOVQ    CX, (SP)
+	MOVQ    r0+112(FP), CX
+	MOVQ    CX, 24(SP)
+	MOVQ    s0+104(FP), CX
+	MOVL    CX, DX
+	MOVL    $0x00000001, CX
+	TESTL   DX, DX
+	CMOVLEQ CX, DX
+	XORQ    CX, CX
+	MOVQ    CX, 64(SP)
+	MOVQ    CX, 72(SP)
+	MOVQ    CX, 80(SP)
+	MOVQ    pb_len+64(FP), CX
+	BSRQ    CX, CX
+	MOVQ    $0x0000003f, BX
+	SUBQ    CX, BX
+	MOVQ    BX, 40(SP)
+	MOVQ    $0x00000008, BX
+	SHLQ    CL, BX
+	MOVQ    pb_base+56(FP), CX
+	ADDQ    CX, BX
+	MOVQ    BX, 48(SP)
+	MOVQ    src_base+24(FP), BX
+	PCALIGN $0x10
+
+search_loop_encodeBetterBlockDictA5Asm:
+	MOVQ tmp+48(FP), SI
+	MOVL DX, CX
+	SUBQ 16(SP), CX
+	SHRL $0x08, CX
+	CMPL CX, $0x63
+	JBE  check_maxskip_ok_encodeBetterBlockDictA5Asm
+	LEAL 100(DX), CX
+	JMP  check_maxskip_cont_encodeBetterBlockDictA5Asm
+
+check_maxskip_ok_encodeBetterBlockDictA5Asm:
+	LEAL 1(DX)(CX*1), CX
+
+check_maxskip_cont_encodeBetterBlockDictA5Asm:
+	CMPQ    CX, 8(SP)
+	JAE     emit_remainder_encodeBetterBlockDictA5Asm
+	MOVQ    (BX)(DX*1), DI
+	MOVQ    CX, 32(SP)
+	MOVQ    $0x00cf1bbcdcbfa563, R9
+	MOVQ    $0x9e3779b1, CX
+	MOVQ    DI, R10
+	MOVQ    DI, R11
+	SHLQ    $0x08, R10
+	IMULQ   R9, R10
+	SHRQ    $0x2f, R10
+	SHLQ    $0x20, R11
+	IMULQ   CX, R11
+	SHRQ    $0x32, R11
+	MOVL    (SI)(R10*4), CX
+	MOVL    524288(SI)(R11*4), R8
+	MOVL    DX, (SI)(R10*4)
+	MOVL    DX, 524288(SI)(R11*4)
+	LEAL    -2162685(DX), R10
+	CMPL    CX, R10
+	CMOVLLE R10, CX
+	MOVQ    (BX)(CX*1), R11
+	CMPQ    R11, DI
+	JEQ     candidate_match_encodeBetterBlockDictA5Asm
+	CMPL    R8, R10
+	CMOVLLE R10, R8
+	MOVQ    (BX)(R8*1), R12
+	CMPQ    R12, DI
+	MOVL    DX, R13
+	SUBQ    24(SP), R13
+	MOVQ    (BX)(R13*1), R13
+	MOVQ    $0x000000ffffffff00, R14
+	XORQ    DI, R13
+	TESTQ   R14, R13
+	JNE     no_repeat_found_encodeBetterBlockDictA5Asm
+	LEAL    1(DX), SI
+	MOVQ    16(SP), CX
+	MOVL    SI, DI
+	SUBQ    24(SP), DI
+	JZ      repeat_extend_back_end_encodeBetterBlockDictA5Asm
+
+repeat_extend_back_loop_encodeBetterBlockDictA5Asm:
+	CMPL SI, CX
+	JBE  repeat_extend_back_end_encodeBetterBlockDictA5Asm
+	MOVB -1(BX)(DI*1), R8
+	MOVB -1(BX)(SI*1), R9
+	CMPB R8, R9
+	JNE  repeat_extend_back_end_encodeBetterBlockDictA5Asm
+	LEAL -1(SI), SI
+	DECL DI
+	JNZ  repeat_extend_back_loop_encodeBetterBlockDictA5Asm
+
+repeat_extend_back_end_encodeBetterBlockDictA5Asm:
+	MOVL SI, CX
+	SUBQ 16(SP), CX
+	LEAQ 4(AX)(CX*1), CX
+	CMPQ CX, (SP)
+	JB   repeat_dst_size_check_encodeBetterBlockDictA5Asm
+	MOVQ $0x00000000, ret+120(FP)
+	RET
+
+repeat_dst_size_check_encodeBetterBlockDictA5Asm:
+	// emitLiteralsDstP
+	MOVQ 16(SP), CX
+	CMPL CX, SI
+	JEQ  emit_literal_done_repeat_emit_encodeBetterBlockDictA5Asm
+	MOVL SI, DI
+	MOVQ SI, 16(SP)
+	LEAQ (BX)(CX*1), R8
+	SUBL CX, DI
+
+	// emitLiteral
+	LEAL -1(DI), CX
+	CMPL CX, $0x1d
+	JB   one_byte_repeat_emit_encodeBetterBlockDictA5Asm
+	SUBL $0x1d, CX
+	CMPL CX, $0x00000100
+	JB   two_bytes_repeat_emit_encodeBetterBlockDictA5Asm
+	CMPL CX, $0x00010000
+	JB   three_bytes_repeat_emit_encodeBetterBlockDictA5Asm
+	MOVL CX, R9
+	SHRL $0x10, R9
+	MOVB $0xf8, (AX)
+	MOVW CX, 1(AX)
+	MOVB R9, 3(AX)
+	ADDQ $0x04, AX
+	ADDL $0x1d, CX
+	JMP  memmove_long_repeat_emit_encodeBetterBlockDictA5Asm
+
+three_bytes_repeat_emit_encodeBetterBlockDictA5Asm:
+	MOVB $0xf0, (AX)
+	MOVW CX, 1(AX)
+	ADDQ $0x03, AX
+	ADDL $0x1d, CX
+	JMP  memmove_long_repeat_emit_encodeBetterBlockDictA5Asm
+
+two_bytes_repeat_emit_encodeBetterBlockDictA5Asm:
+	MOVB $0xe8, (AX)
+	MOVB CL, 1(AX)
+	ADDL $0x1d, CX
+	ADDQ $0x02, AX
+	CMPL CX, $0x40
+	JB   memmove_midrepeat_emit_encodeBetterBlockDictA5Asm
+	JMP  memmove_long_repeat_emit_encodeBetterBlockDictA5Asm
+
+one_byte_repeat_emit_encodeBetterBlockDictA5Asm:
+	SHLB $0x03, CL
+	MOVB CL, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(DI*1), CX
+
+	// genMemMoveShort
+	// margin: 16, min move: 1
+	CMPQ DI, $0x10
+	JBE  emit_lit_memmove_repeat_emit_encodeBetterBlockDictA5Asm_memmove_move_8through16
+	CMPQ DI, $0x20
+	JBE  emit_lit_memmove_repeat_emit_encodeBetterBlockDictA5Asm_memmove_move_17through32
+	JMP  emit_lit_memmove_repeat_emit_encodeBetterBlockDictA5Asm_memmove_move_33through64
+	PCALIGN $0x10
+
+emit_lit_memmove_repeat_emit_encodeBetterBlockDictA5Asm_memmove_move_8through16:
+	MOVOU (R8), X0
+	MOVOU X0, (AX)
+	JMP   memmove_end_copy_repeat_emit_encodeBetterBlockDictA5Asm
+
+emit_lit_memmove_repeat_emit_encodeBetterBlockDictA5Asm_memmove_move_17through32:
+	MOVOU (R8), X0
+	MOVOU -16(R8)(DI*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(DI*1)
+	JMP   memmove_end_copy_repeat_emit_encodeBetterBlockDictA5Asm
+
+emit_lit_memmove_repeat_emit_encodeBetterBlockDictA5Asm_memmove_move_33through64:
+	MOVOU (R8), X0
+	MOVOU 16(R8), X1
+	MOVOU -32(R8)(DI*1), X2
+	MOVOU -16(R8)(DI*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
+
+memmove_end_copy_repeat_emit_encodeBetterBlockDictA5Asm:
+	MOVQ CX, AX
+	JMP  emit_literal_done_repeat_emit_encodeBetterBlockDictA5Asm
+
+memmove_midrepeat_emit_encodeBetterBlockDictA5Asm:
+	LEAQ (AX)(DI*1), CX
+
+	// genMemMoveShort
+	// margin: 15, min move: 30
+	CMPQ DI, $0x20
+	JBE  emit_lit_memmove_mid_repeat_emit_encodeBetterBlockDictA5Asm_memmove_move_17through32
+	JMP  emit_lit_memmove_mid_repeat_emit_encodeBetterBlockDictA5Asm_memmove_move_33through64
+
+emit_lit_memmove_mid_repeat_emit_encodeBetterBlockDictA5Asm_memmove_move_17through32:
+	MOVOU (R8), X0
+	MOVOU -16(R8)(DI*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(DI*1)
+	JMP   memmove_mid_end_copy_repeat_emit_encodeBetterBlockDictA5Asm
+
+emit_lit_memmove_mid_repeat_emit_encodeBetterBlockDictA5Asm_memmove_move_33through64:
+	MOVOU (R8), X0
+	MOVOU 16(R8), X1
+	MOVOU -32(R8)(DI*1), X2
+	MOVOU -16(R8)(DI*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
+
+memmove_mid_end_copy_repeat_emit_encodeBetterBlockDictA5Asm:
+	MOVQ CX, AX
+	JMP  emit_literal_done_repeat_emit_encodeBetterBlockDictA5Asm
+
+memmove_long_repeat_emit_encodeBetterBlockDictA5Asm:
+	LEAQ (AX)(DI*1), CX
+
+	// genMemMoveLong
+	MOVOU   (R8), X0
+	MOVOU   16(R8), X1
+	MOVOU   -32(R8)(DI*1), X2
+	MOVOU   -16(R8)(DI*1), X3
+	MOVQ    DI, R10
+	SHRQ    $0x05, R10
+	MOVQ    AX, R9
+	ANDL    $0x0000001f, R9
+	MOVQ    $0x00000040, R11
+	SUBQ    R9, R11
+	DECQ    R10
+	JA      emit_lit_memmove_long_repeat_emit_encodeBetterBlockDictA5Asmlarge_forward_sse_loop_32
+	LEAQ    -32(R8)(R11*1), R9
+	LEAQ    -32(AX)(R11*1), R12
+	PCALIGN $0x10
+
+emit_lit_memmove_long_repeat_emit_encodeBetterBlockDictA5Asmlarge_big_loop_back:
+	MOVOU (R9), X4
+	MOVOU 16(R9), X5
+	MOVOA X4, (R12)
+	MOVOA X5, 16(R12)
+	ADDQ  $0x20, R12
+	ADDQ  $0x20, R9
+	ADDQ  $0x20, R11
+	DECQ  R10
+	JNA   emit_lit_memmove_long_repeat_emit_encodeBetterBlockDictA5Asmlarge_big_loop_back
+
+emit_lit_memmove_long_repeat_emit_encodeBetterBlockDictA5Asmlarge_forward_sse_loop_32:
+	MOVOU -32(R8)(R11*1), X4
+	MOVOU -16(R8)(R11*1), X5
+	MOVOA X4, -32(AX)(R11*1)
+	MOVOA X5, -16(AX)(R11*1)
+	ADDQ  $0x20, R11
+	CMPQ  DI, R11
+	JAE   emit_lit_memmove_long_repeat_emit_encodeBetterBlockDictA5Asmlarge_forward_sse_loop_32
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
+	MOVQ  CX, AX
+
+emit_literal_done_repeat_emit_encodeBetterBlockDictA5Asm:
+	ADDL $0x05, DX
+	MOVL DX, CX
+	SUBQ 24(SP), CX
+	MOVQ src_len+32(FP), DI
+	SUBL DX, DI
+	LEAQ (BX)(DX*1), R8
+	LEAQ (BX)(CX*1), CX
+
+	// matchLen
+	XORL R10, R10
+	JMP  matchlen_loop_16_entry_repeat_extend_encodeBetterBlockDictA5Asm
+	PCALIGN $0x10
+
+matchlen_loopback_16_repeat_extend_encodeBetterBlockDictA5Asm:
+	MOVQ (R8)(R10*1), R9
+	MOVQ 8(R8)(R10*1), R11
+	XORQ (CX)(R10*1), R9
+	JNZ  matchlen_bsf_8_repeat_extend_encodeBetterBlockDictA5Asm
+	XORQ 8(CX)(R10*1), R11
+	JNZ  matchlen_bsf_16repeat_extend_encodeBetterBlockDictA5Asm
+	LEAL -16(DI), DI
+	LEAL 16(R10), R10
+
+matchlen_loop_16_entry_repeat_extend_encodeBetterBlockDictA5Asm:
+	CMPL DI, $0x10
+	JAE  matchlen_loopback_16_repeat_extend_encodeBetterBlockDictA5Asm
+	JMP  matchlen_match8_repeat_extend_encodeBetterBlockDictA5Asm
+	PCALIGN $0x10
+
+matchlen_bsf_16repeat_extend_encodeBetterBlockDictA5Asm:
+	TZCNTQ R11, R11
+	SARQ   $0x03, R11
+	LEAL   8(R10)(R11*1), R10
+	JMP    repeat_extend_forward_end_encodeBetterBlockDictA5Asm
+
+matchlen_match8_repeat_extend_encodeBetterBlockDictA5Asm:
+	CMPL DI, $0x08
+	JB   matchlen_match4_repeat_extend_encodeBetterBlockDictA5Asm
+	MOVQ (R8)(R10*1), R9
+	XORQ (CX)(R10*1), R9
+	JNZ  matchlen_bsf_8_repeat_extend_encodeBetterBlockDictA5Asm
+	LEAL -8(DI), DI
+	LEAL 8(R10), R10
+	JMP  matchlen_match4_repeat_extend_encodeBetterBlockDictA5Asm
+	PCALIGN $0x10
+
+matchlen_bsf_8_repeat_extend_encodeBetterBlockDictA5Asm:
+	TZCNTQ R9, R9
+	SARQ   $0x03, R9
+	ADDL   R9, R10
+	JMP    repeat_extend_forward_end_encodeBetterBlockDictA5Asm
+
+matchlen_match4_repeat_extend_encodeBetterBlockDictA5Asm:
+	CMPL DI, $0x04
+	JB   matchlen_match2_repeat_extend_encodeBetterBlockDictA5Asm
+	MOVL (R8)(R10*1), R9
+	CMPL (CX)(R10*1), R9
+	JNE  matchlen_match2_repeat_extend_encodeBetterBlockDictA5Asm
+	LEAL -4(DI), DI
+	LEAL 4(R10), R10
+
+matchlen_match2_repeat_extend_encodeBetterBlockDictA5Asm:
+	CMPL DI, $0x01
+	JE   matchlen_match1_repeat_extend_encodeBetterBlockDictA5Asm
+	JB   repeat_extend_forward_end_encodeBetterBlockDictA5Asm
+	MOVW (R8)(R10*1), R9
+	CMPW (CX)(R10*1), R9
+	JNE  matchlen_match1_repeat_extend_encodeBetterBlockDictA5Asm
+	LEAL 2(R10), R10
+	SUBL $0x02, DI
+	JZ   repeat_extend_forward_end_encodeBetterBlockDictA5Asm
+
+matchlen_match1_repeat_extend_encodeBetterBlockDictA5Asm:
+	MOVB    (R8)(R10*1), R9
+	CMPB    (CX)(R10*1), R9
+	JNE     repeat_extend_forward_end_encodeBetterBlockDictA5Asm
+	LEAL    1(R10), R10
+	PCALIGN $0x10
+
+repeat_extend_forward_end_encodeBetterBlockDictA5Asm:
+	ADDL R10, DX
+	MOVL DX, CX
+	SUBL SI, CX
+	MOVQ 24(SP), DI
+	LEAL -26(CX), DI
+	CMPL DI, $0x03
+	JA   repeat_t5_match_repeat_encodeBetterBlockDictA5Asm
+	MOVB $0xac, (AX)
+	LEAL -23(CX), DI
+	SHLL $0x03, DI
+	ORL  $0x04, DI
+	MOVB DI, 1(AX)
+	ADDQ $0x02, AX
+	JMP  repeat_end_emit_encodeBetterBlockDictA5Asm
+
+repeat_t5_match_repeat_encodeBetterBlockDictA5Asm:
+	// emitRepeat
+	CMPL CX, $0x1d
+	JBE  repeat_one_match_repeat_encodeBetterBlockDictA5Asm
+	LEAL -30(CX), DI
+	CMPL CX, $0x0000011e
+	JB   repeat_two_match_repeat_encodeBetterBlockDictA5Asm
+	CMPL CX, $0x0001001e
+	JB   repeat_three_match_repeat_encodeBetterBlockDictA5Asm
+	MOVB $0xfc, (AX)
+	MOVL DI, 1(AX)
+	ADDQ $0x04, AX
+	JMP  repeat_end_emit_encodeBetterBlockDictA5Asm
+
+repeat_three_match_repeat_encodeBetterBlockDictA5Asm:
+	MOVB $0xf4, (AX)
+	MOVW DI, 1(AX)
+	ADDQ $0x03, AX
+	JMP  repeat_end_emit_encodeBetterBlockDictA5Asm
+
+repeat_two_match_repeat_encodeBetterBlockDictA5Asm:
+	MOVB $0xec, (AX)
+	MOVB DI, 1(AX)
+	ADDQ $0x02, AX
+	JMP  repeat_end_emit_encodeBetterBlockDictA5Asm
+
+repeat_one_match_repeat_encodeBetterBlockDictA5Asm:
+	XORL DI, DI
+	LEAL -4(DI)(CX*8), DI
+	MOVB DI, (AX)
+	ADDQ $0x01, AX
+
+repeat_end_emit_encodeBetterBlockDictA5Asm:
+	MOVQ DX, 16(SP)
+	CMPQ DX, 8(SP)
+	JAE  emit_remainder_encodeBetterBlockDictA5Asm
+	MOVQ tmp+48(FP), CX
+	MOVQ $0x00cf1bbcdcbfa563, DI
+	MOVQ $0x9e3779b1, R8
+	LEAQ 1(SI), SI
+	LEAQ -2(DX), R9
+
+repeat_index_loop_encodeBetterBlockDictA5Asm:
+	CMPQ  SI, R9
+	JAE   search_loop_encodeBetterBlockDictA5Asm
+	MOVQ  (BX)(SI*1), R10
+	MOVQ  1(BX)(SI*1), R11
+	MOVQ  (BX)(R9*1), R12
+	MOVQ  1(BX)(R9*1), R13
+	SHLQ  $0x08, R10
+	IMULQ DI, R10
+	SHRQ  $0x2f, R10
+	SHLQ  $0x20, R11
+	IMULQ R8, R11
+	SHRQ  $0x32, R11
+	SHLQ  $0x08, R12
+	IMULQ DI, R12
+	SHRQ  $0x2f, R12
+	SHLQ  $0x20, R13
+	IMULQ R8, R13
+	SHRQ  $0x32, R13
+	LEAQ  1(SI), R14
+	LEAQ  1(R9), R15
+	MOVL  SI, (CX)(R10*4)
+	MOVL  R14, 524288(CX)(R11*4)
+	MOVL  R9, (CX)(R12*4)
+	MOVL  R15, 524288(CX)(R13*4)
+	ADDQ  $0x02, SI
+	SUBQ  $0x02, R9
+	JMP   repeat_index_loop_encodeBetterBlockDictA5Asm
+	PCALIGN $0x10
+
+no_repeat_found_encodeBetterBlockDictA5Asm:
+	CMPL    CX, R10
+	CMOVLLE R10, CX
+	CMPL    R11, DI
+	JEQ     candidate_match_encodeBetterBlockDictA5Asm
+	CMPL    R8, R10
+	CMOVLLE R10, R8
+	CMPL    R12, DI
+	JEQ     candidateS_match_encodeBetterBlockDictA5Asm
+	MOVQ    64(SP), CX
+	SHRQ    $0x07, CX
+	CMPQ    72(SP), CX
+	JB      dict_search_none_encodeBetterBlockDictA5Asm
+	MOVL    DX, SI
+	SUBQ    16(SP), SI
+	ADDQ    $0x01, 64(SP)
+	LEAQ    (BX)(DX*1), CX
+	MOVQ    CX, 136(SP)
+	MOVQ    (CX), DI
+	SHLQ    $0x20, DI
+	MOVQ    $0x9e3779b1, CX
+	IMULQ   CX, DI
+	MOVQ    40(SP), CX
+	SHRQ    CL, DI
+	MOVQ    DI, R8
+	SHRQ    $0x06, R8
+	MOVQ    48(SP), CX
+	MOVQ    (CX)(R8*8), R8
+	MOVQ    DI, CX
+	SHRQ    CL, R8
+	TESTQ   $0x00000001, R8
+	JZ      dict_search_none_encodeBetterBlockDictA5Asm
+	MOVQ    src_len+32(FP), CX
+	SUBQ    DX, CX
+	MOVQ    CX, 120(SP)
+	MOVQ    SI, 128(SP)
+	XORQ    CX, CX
+	MOVQ    CX, 96(SP)
+	MOVQ    CX, 104(SP)
+	SHRQ    $0x04, DI
+	SHLQ    $0x06, DI
+	MOVQ    pb_base+56(FP), SI
+	ADDQ    DI, SI
+	MOVQ    136(SP), R8
+	MOVQ    (R8), R8
+	XORL    DI, DI
+	MOVQ    (SI), R9
+	XORQ    R8, R9
+	MOVQ    8(SI), CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R9
+	MOVQ    R9, CX
+	NEGQ    CX
+	ORQ     R9, CX
+	SHRQ    $0x3f, CX
+	XORQ    $0x01, CX
+	ORQ     CX, DI
+	MOVQ    16(SI), R9
+	XORQ    R8, R9
+	MOVQ    24(SI), CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R9
+	MOVQ    R9, CX
+	NEGQ    CX
+	ORQ     R9, CX
+	SHRQ    $0x3f, CX
+	XORQ    $0x01, CX
+	SHLQ    $0x01, CX
+	ORQ     CX, DI
+	MOVQ    32(SI), R9
+	XORQ    R8, R9
+	MOVQ    40(SI), CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R9
+	MOVQ    R9, CX
+	NEGQ    CX
+	ORQ     R9, CX
+	SHRQ    $0x3f, CX
+	XORQ    $0x01, CX
+	SHLQ    $0x02, CX
+	ORQ     CX, DI
+	MOVQ    48(SI), R9
+	XORQ    R8, R9
+	MOVQ    56(SI), CX
+	SHRQ    $0x30, CX
+	SHLQ    CL, R9
+	MOVQ    R9, CX
+	NEGQ    CX
+	ORQ     R9, CX
+	SHRQ    $0x3f, CX
+	XORQ    $0x01, CX
+	SHLQ    $0x03, CX
+	ORQ     CX, DI
+	MOVQ    DI, 56(SP)
+	TESTQ   DI, DI
+	JZ      dict_search_none_encodeBetterBlockDictA5Asm
+
+dictb5_find_slot_1_encodeBetterBlockDictA5Asm:
+	MOVQ    56(SP), R8
+	TZCNTQ  R8, R8
+	SHLQ    $0x04, R8
+	MOVQ    8(SI)(R8*1), CX
+	MOVQ    CX, DI
+	SHRQ    $0x18, DI
+	MOVBQZX DI, DI
+	CMPQ    DI, $0x08
+	JBE     dictb5_find_eq_3_encodeBetterBlockDictA5Asm
+	CMPQ    DI, 120(SP)
+	JA      dictb5_find_next_2_encodeBetterBlockDictA5Asm
+	MOVQ    136(SP), R9
+	MOVL    CX, R10
+	ANDL    $0x00ffffff, R10
+	MOVQ    book_base+80(FP), R8
+	ADDQ    R8, R10
+	MOVL    $0x00000008, R11
+	LEAQ    -8(DI), R12
+
+dictb5_find_eq_loop_4_encodeBetterBlockDictA5Asm:
+	CMPQ R11, R12
+	JAE  dictb5_find_eq_tail_5_encodeBetterBlockDictA5Asm
+	MOVQ (R9)(R11*1), R8
+	CMPQ R8, (R10)(R11*1)
+	JNE  dictb5_find_next_2_encodeBetterBlockDictA5Asm
+	ADDQ $0x08, R11
+	JMP  dictb5_find_eq_loop_4_encodeBetterBlockDictA5Asm
+
+dictb5_find_eq_tail_5_encodeBetterBlockDictA5Asm:
+	MOVQ -8(R9)(DI*1), R8
+	CMPQ R8, -8(R10)(DI*1)
+	JNE  dictb5_find_next_2_encodeBetterBlockDictA5Asm
+
+dictb5_find_eq_3_encodeBetterBlockDictA5Asm:
+	SHRQ    $0x20, CX
+	MOVWQZX CX, CX
+	MOVQ    128(SP), R9
+	LEAQ    -1(R9), R8
+	CMPQ    R8, $0x03
+	JA      dictb5_find_unfused_6_encodeBetterBlockDictA5Asm
+	CMPL    CX, $0x00004000
+	JAE     dictb5_find_unfused_6_encodeBetterBlockDictA5Asm
+	MOVL    $0x00000002, R8
+	CMPL    CX, $0x40
+	JB      dictb5_find_cost_7_encodeBetterBlockDictA5Asm
+	MOVL    $0x00000003, R8
+	JMP     dictb5_find_cost_7_encodeBetterBlockDictA5Asm
+
+dictb5_find_unfused_6_encodeBetterBlockDictA5Asm:
+	MOVL $0x00000002, R8
+	CMPL CX, $0x00000100
+	JB   dictb5_find_unfused_6_encodeBetterBlockDictA5Asm_lits
+	INCL R8
+
+dictb5_find_unfused_6_encodeBetterBlockDictA5Asm_lits:
+	TESTQ R9, R9
+	JZ    dictb5_find_cost_7_encodeBetterBlockDictA5Asm
+	INCL  R8
+	CMPQ  R9, $0x1d
+	JBE   dictb5_find_cost_7_encodeBetterBlockDictA5Asm
+	INCL  R8
+	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_7_encodeBetterBlockDictA5Asm
+	INCL  R8
+	CMPQ  R9, $0x0001001d
+	JBE   dictb5_find_cost_7_encodeBetterBlockDictA5Asm
+	INCL  R8
+
+dictb5_find_cost_7_encodeBetterBlockDictA5Asm:
+	SUBQ R8, DI
+	CMPQ DI, 104(SP)
+	JLE  dictb5_find_next_2_encodeBetterBlockDictA5Asm
+	MOVQ DI, 104(SP)
+	MOVQ CX, 88(SP)
+	ADDQ R8, DI
+	MOVQ DI, 96(SP)
+
+dictb5_find_next_2_encodeBetterBlockDictA5Asm:
+	MOVQ  56(SP), CX
+	LEAQ  -1(CX), R8
+	ANDQ  R8, CX
+	MOVQ  CX, 56(SP)
+	TESTQ CX, CX
+	JNZ   dictb5_find_slot_1_encodeBetterBlockDictA5Asm
+	MOVQ  96(SP), R8
+	TESTQ R8, R8
+	JZ    dict_search_none_encodeBetterBlockDictA5Asm
+	ADDQ  $0x01, 72(SP)
+	JMP   dict_entry_encodeBetterBlockDictA5Asm
+
+dict_search_none_encodeBetterBlockDictA5Asm:
+	MOVQ 32(SP), DX
+	JMP  search_loop_encodeBetterBlockDictA5Asm
+
+candidateS_match_encodeBetterBlockDictA5Asm:
+	SHRQ    $0x08, DI
+	MOVQ    DI, R11
+	SHLQ    $0x08, R11
+	IMULQ   R9, R11
+	SHRQ    $0x2f, R11
+	MOVL    (SI)(R11*4), CX
+	INCL    DX
+	MOVL    DX, (SI)(R11*4)
+	CMPL    CX, R10
+	CMOVLLE R10, CX
+	CMPL    (BX)(CX*1), DI
+	JEQ     candidate_match_encodeBetterBlockDictA5Asm
+	DECL    DX
+	MOVL    R8, CX
+	PCALIGN $0x10
+
+candidate_match_encodeBetterBlockDictA5Asm:
+	MOVQ  16(SP), SI
+	TESTL CX, CX
+	JZ    match_extend_back_end_encodeBetterBlockDictA5Asm
+
+match_extend_back_loop_encodeBetterBlockDictA5Asm:
+	CMPL DX, SI
+	JBE  match_extend_back_end_encodeBetterBlockDictA5Asm
+	MOVB -1(BX)(CX*1), DI
+	MOVB -1(BX)(DX*1), R8
+	CMPB DI, R8
+	JNE  match_extend_back_end_encodeBetterBlockDictA5Asm
+	LEAL -1(DX), DX
+	DECL CX
+	JZ   match_extend_back_end_encodeBetterBlockDictA5Asm
+	JMP  match_extend_back_loop_encodeBetterBlockDictA5Asm
+
+match_extend_back_end_encodeBetterBlockDictA5Asm:
+	MOVL DX, SI
+	SUBQ 16(SP), SI
+	LEAQ 4(AX)(SI*1), SI
+	CMPQ SI, (SP)
+	JB   match_dst_size_check_encodeBetterBlockDictA5Asm
+	MOVQ $0x00000000, ret+120(FP)
+	RET
+
+match_dst_size_check_encodeBetterBlockDictA5Asm:
+	MOVL DX, SI
+	ADDL $0x04, DX
+	ADDL $0x04, CX
+	MOVQ src_len+32(FP), R8
+	SUBL DX, R8
+	LEAQ (BX)(DX*1), R9
+	LEAQ (BX)(CX*1), R10
+
+	// matchLen
+	XORL DI, DI
+	JMP  matchlen_loop_16_entry_match_nolit_encodeBetterBlockDictA5Asm
+	PCALIGN $0x10
+
+matchlen_loopback_16_match_nolit_encodeBetterBlockDictA5Asm:
+	MOVQ (R9)(DI*1), R11
+	MOVQ 8(R9)(DI*1), R12
+	XORQ (R10)(DI*1), R11
+	JNZ  matchlen_bsf_8_match_nolit_encodeBetterBlockDictA5Asm
+	XORQ 8(R10)(DI*1), R12
+	JNZ  matchlen_bsf_16match_nolit_encodeBetterBlockDictA5Asm
+	LEAL -16(R8), R8
+	LEAL 16(DI), DI
+
+matchlen_loop_16_entry_match_nolit_encodeBetterBlockDictA5Asm:
+	CMPL R8, $0x10
+	JAE  matchlen_loopback_16_match_nolit_encodeBetterBlockDictA5Asm
+	JMP  matchlen_match8_match_nolit_encodeBetterBlockDictA5Asm
+	PCALIGN $0x10
+
+matchlen_bsf_16match_nolit_encodeBetterBlockDictA5Asm:
+	TZCNTQ R12, R12
+	SARQ   $0x03, R12
+	LEAL   8(DI)(R12*1), DI
+	JMP    match_nolit_end_encodeBetterBlockDictA5Asm
+
+matchlen_match8_match_nolit_encodeBetterBlockDictA5Asm:
+	CMPL R8, $0x08
+	JB   matchlen_match4_match_nolit_encodeBetterBlockDictA5Asm
+	MOVQ (R9)(DI*1), R11
+	XORQ (R10)(DI*1), R11
+	JNZ  matchlen_bsf_8_match_nolit_encodeBetterBlockDictA5Asm
+	LEAL -8(R8), R8
+	LEAL 8(DI), DI
+	JMP  matchlen_match4_match_nolit_encodeBetterBlockDictA5Asm
+	PCALIGN $0x10
+
+matchlen_bsf_8_match_nolit_encodeBetterBlockDictA5Asm:
+	TZCNTQ R11, R11
+	SARQ   $0x03, R11
+	ADDL   R11, DI
+	JMP    match_nolit_end_encodeBetterBlockDictA5Asm
+
+matchlen_match4_match_nolit_encodeBetterBlockDictA5Asm:
+	CMPL R8, $0x04
+	JB   matchlen_match2_match_nolit_encodeBetterBlockDictA5Asm
+	MOVL (R9)(DI*1), R11
+	CMPL (R10)(DI*1), R11
+	JNE  matchlen_match2_match_nolit_encodeBetterBlockDictA5Asm
+	LEAL -4(R8), R8
+	LEAL 4(DI), DI
+
+matchlen_match2_match_nolit_encodeBetterBlockDictA5Asm:
+	CMPL R8, $0x01
+	JE   matchlen_match1_match_nolit_encodeBetterBlockDictA5Asm
+	JB   match_nolit_end_encodeBetterBlockDictA5Asm
+	MOVW (R9)(DI*1), R11
+	CMPW (R10)(DI*1), R11
+	JNE  matchlen_match1_match_nolit_encodeBetterBlockDictA5Asm
+	LEAL 2(DI), DI
+	SUBL $0x02, R8
+	JZ   match_nolit_end_encodeBetterBlockDictA5Asm
+
+matchlen_match1_match_nolit_encodeBetterBlockDictA5Asm:
+	MOVB    (R9)(DI*1), R11
+	CMPB    (R10)(DI*1), R11
+	JNE     match_nolit_end_encodeBetterBlockDictA5Asm
+	LEAL    1(DI), DI
+	PCALIGN $0x10
+
+match_nolit_end_encodeBetterBlockDictA5Asm:
+	MOVL DX, R8
+	SUBL CX, R8
+	CMPL DI, $0x00
+	JA   match_length_ok_encodeBetterBlockDictA5Asm
+	CMPL R8, $0x0001003f
+	JBE  match_length_ok_encodeBetterBlockDictA5Asm
+	CMPQ R8, 24(SP)
+	JE   match_length_ok_encodeBetterBlockDictA5Asm
+	MOVQ 32(SP), DX
+	INCL DX
+	JMP  search_loop_encodeBetterBlockDictA5Asm
+
+match_length_ok_encodeBetterBlockDictA5Asm:
+	MOVQ  64(SP), CX
+	SHRQ  $0x07, CX
+	CMPQ  72(SP), CX
+	JB    dict_match_copy_encodeBetterBlockDictA5Asm
+	MOVL  SI, R9
+	SUBQ  16(SP), R9
+	ADDQ  $0x01, 64(SP)
+	LEAQ  (BX)(SI*1), CX
+	MOVQ  CX, 136(SP)
+	MOVQ  (CX), R10
+	SHLQ  $0x20, R10
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, R10
+	MOVQ  40(SP), CX
+	SHRQ  CL, R10
+	MOVQ  R10, R11
+	SHRQ  $0x06, R11
+	MOVQ  48(SP), CX
+	MOVQ  (CX)(R11*8), R11
+	MOVQ  R10, CX
+	SHRQ  CL, R11
+	TESTQ $0x00000001, R11
+	JZ    dict_match_copy_encodeBetterBlockDictA5Asm
+	MOVQ  src_len+32(FP), CX
+	SUBQ  SI, CX
+	MOVQ  CX, 120(SP)
+	MOVQ  R9, 128(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 96(SP)
+	MOVQ  CX, 104(SP)
+	SHRQ  $0x04, R10
+	SHLQ  $0x06, R10
+	MOVQ  pb_base+56(FP), R9
+	ADDQ  R10, R9
+	MOVQ  136(SP), R11
+	MOVQ  (R11), R11
+	XORL  R10, R10
+	MOVQ  (R9), R12
+	XORQ  R11, R12
+	MOVQ  8(R9), CX
+	SHRQ  $0x30, CX
+	SHLQ  CL, R12
+	MOVQ  R12, CX
+	NEGQ  CX
+	ORQ   R12, CX
+	SHRQ  $0x3f, CX
+	XORQ  $0x01, CX
+	ORQ   CX, R10
+	MOVQ  16(R9), R12
+	XORQ  R11, R12
+	MOVQ  24(R9), CX
+	SHRQ  $0x30, CX
+	SHLQ  CL, R12
+	MOVQ  R12, CX
+	NEGQ  CX
+	ORQ   R12, CX
+	SHRQ  $0x3f, CX
+	XORQ  $0x01, CX
+	SHLQ  $0x01, CX
+	ORQ   CX, R10
+	MOVQ  32(R9), R12
+	XORQ  R11, R12
+	MOVQ  40(R9), CX
+	SHRQ  $0x30, CX
+	SHLQ  CL, R12
+	MOVQ  R12, CX
+	NEGQ  CX
+	ORQ   R12, CX
+	SHRQ  $0x3f, CX
+	XORQ  $0x01, CX
+	SHLQ  $0x02, CX
+	ORQ   CX, R10
+	MOVQ  48(R9), R12
+	XORQ  R11, R12
+	MOVQ  56(R9), CX
+	SHRQ  $0x30, CX
+	SHLQ  CL, R12
+	MOVQ  R12, CX
+	NEGQ  CX
+	ORQ   R12, CX
+	SHRQ  $0x3f, CX
+	XORQ  $0x01, CX
+	SHLQ  $0x03, CX
+	ORQ   CX, R10
+	MOVQ  R10, 56(SP)
+	TESTQ R10, R10
+	JZ    dict_match_copy_encodeBetterBlockDictA5Asm
+
+dictb5_find_slot_8_encodeBetterBlockDictA5Asm:
+	MOVQ    56(SP), R11
+	TZCNTQ  R11, R11
+	SHLQ    $0x04, R11
+	MOVQ    8(R9)(R11*1), CX
+	MOVQ    CX, R10
+	SHRQ    $0x18, R10
+	MOVBQZX R10, R10
+	CMPQ    R10, $0x08
+	JBE     dictb5_find_eq_10_encodeBetterBlockDictA5Asm
+	CMPQ    R10, 120(SP)
+	JA      dictb5_find_next_9_encodeBetterBlockDictA5Asm
+	MOVQ    136(SP), R12
+	MOVL    CX, R13
+	ANDL    $0x00ffffff, R13
+	MOVQ    book_base+80(FP), R11
+	ADDQ    R11, R13
+	MOVL    $0x00000008, R14
+	LEAQ    -8(R10), R15
+
+dictb5_find_eq_loop_11_encodeBetterBlockDictA5Asm:
+	CMPQ R14, R15
+	JAE  dictb5_find_eq_tail_12_encodeBetterBlockDictA5Asm
+	MOVQ (R12)(R14*1), R11
+	CMPQ R11, (R13)(R14*1)
+	JNE  dictb5_find_next_9_encodeBetterBlockDictA5Asm
+	ADDQ $0x08, R14
+	JMP  dictb5_find_eq_loop_11_encodeBetterBlockDictA5Asm
+
+dictb5_find_eq_tail_12_encodeBetterBlockDictA5Asm:
+	MOVQ -8(R12)(R10*1), R11
+	CMPQ R11, -8(R13)(R10*1)
+	JNE  dictb5_find_next_9_encodeBetterBlockDictA5Asm
+
+dictb5_find_eq_10_encodeBetterBlockDictA5Asm:
+	SHRQ    $0x20, CX
+	MOVWQZX CX, CX
+	MOVQ    128(SP), R12
+	LEAQ    -1(R12), R11
+	CMPQ    R11, $0x03
+	JA      dictb5_find_unfused_13_encodeBetterBlockDictA5Asm
+	CMPL    CX, $0x00004000
+	JAE     dictb5_find_unfused_13_encodeBetterBlockDictA5Asm
+	MOVL    $0x00000002, R11
+	CMPL    CX, $0x40
+	JB      dictb5_find_cost_14_encodeBetterBlockDictA5Asm
+	MOVL    $0x00000003, R11
+	JMP     dictb5_find_cost_14_encodeBetterBlockDictA5Asm
+
+dictb5_find_unfused_13_encodeBetterBlockDictA5Asm:
+	MOVL $0x00000002, R11
+	CMPL CX, $0x00000100
+	JB   dictb5_find_unfused_13_encodeBetterBlockDictA5Asm_lits
+	INCL R11
+
+dictb5_find_unfused_13_encodeBetterBlockDictA5Asm_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_14_encodeBetterBlockDictA5Asm
+	INCL  R11
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_14_encodeBetterBlockDictA5Asm
+	INCL  R11
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_14_encodeBetterBlockDictA5Asm
+	INCL  R11
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_14_encodeBetterBlockDictA5Asm
+	INCL  R11
+
+dictb5_find_cost_14_encodeBetterBlockDictA5Asm:
+	SUBQ R11, R10
+	CMPQ R10, 104(SP)
+	JLE  dictb5_find_next_9_encodeBetterBlockDictA5Asm
+	MOVQ R10, 104(SP)
+	MOVQ CX, 88(SP)
+	ADDQ R11, R10
+	MOVQ R10, 96(SP)
+
+dictb5_find_next_9_encodeBetterBlockDictA5Asm:
+	MOVQ  56(SP), CX
+	LEAQ  -1(CX), R11
+	ANDQ  R11, CX
+	MOVQ  CX, 56(SP)
+	TESTQ CX, CX
+	JNZ   dictb5_find_slot_8_encodeBetterBlockDictA5Asm
+	MOVQ  96(SP), R11
+	TESTQ R11, R11
+	JZ    dict_match_copy_encodeBetterBlockDictA5Asm
+	ADDQ  $0x01, 72(SP)
+	LEAQ  4(DI), CX
+	CMPQ  CX, $0x50
+	JA    dict_match_copy_encodeBetterBlockDictA5Asm
+	MOVQ  128(SP), R10
+	TESTQ R10, R10
+	JZ    dictb5_copy_size_15_encodeBetterBlockDictA5Asm
+	CMPQ  R10, $0x04
+	JA    dictb5_copy_lits_17_encodeBetterBlockDictA5Asm
+	CMPQ  R8, $0x40
+	JB    dictb5_copy_lits_17_encodeBetterBlockDictA5Asm
+	CMPQ  R8, $0x0001003f
+	JA    dictb5_copy_lits_17_encodeBetterBlockDictA5Asm_copy3
+	MOVL  $0x00000003, R9
+	CMPQ  CX, $0x0b
+	JBE   dictb5_copy_sized_16_encodeBetterBlockDictA5Asm
+	INCL  R9
+	CMPQ  CX, $0x24
+	JBE   dictb5_copy_sized_16_encodeBetterBlockDictA5Asm
+	INCL  R9
+	JMP   dictb5_copy_sized_16_encodeBetterBlockDictA5Asm
+
+dictb5_copy_lits_17_encodeBetterBlockDictA5Asm_copy3:
+	CMPQ R10, $0x03
+	JBE  dictb5_copy_size_15_encodeBetterBlockDictA5Asm
+
+dictb5_copy_lits_17_encodeBetterBlockDictA5Asm:
+	XORL  R9, R9
+	TESTQ R10, R10
+	JZ    dictb5_copy_size_15_encodeBetterBlockDictA5Asm_add
+	INCL  R9
+	CMPQ  R10, $0x1d
+	JBE   dictb5_copy_size_15_encodeBetterBlockDictA5Asm_add
+	INCL  R9
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_copy_size_15_encodeBetterBlockDictA5Asm_add
+	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_copy_size_15_encodeBetterBlockDictA5Asm_add
+	INCL  R9
+	JMP   dictb5_copy_size_15_encodeBetterBlockDictA5Asm_add
+
+dictb5_copy_size_15_encodeBetterBlockDictA5Asm:
+	XORL R9, R9
+
+dictb5_copy_size_15_encodeBetterBlockDictA5Asm_add:
+	CMPQ R8, $0x0001003f
+	JBE  dictb5_copy_near_18_encodeBetterBlockDictA5Asm
+	ADDL $0x04, R9
+	CMPQ CX, $0x40
+	JBE  dictb5_copy_sized_16_encodeBetterBlockDictA5Asm
+	INCL R9
+	JMP  dictb5_copy_sized_16_encodeBetterBlockDictA5Asm
+
+dictb5_copy_near_18_encodeBetterBlockDictA5Asm:
+	CMPQ R8, $0x00000400
+	JA   dictb5_copy_two_19_encodeBetterBlockDictA5Asm
+	ADDL $0x02, R9
+	CMPQ CX, $0x12
+	JBE  dictb5_copy_sized_16_encodeBetterBlockDictA5Asm
+	INCL R9
+	JMP  dictb5_copy_sized_16_encodeBetterBlockDictA5Asm
+
+dictb5_copy_two_19_encodeBetterBlockDictA5Asm:
+	ADDL $0x03, R9
+	CMPQ CX, $0x40
+	JBE  dictb5_copy_sized_16_encodeBetterBlockDictA5Asm
+	INCL R9
+
+dictb5_copy_sized_16_encodeBetterBlockDictA5Asm:
+	NEGQ R9
+	ADDQ CX, R9
+	CMPQ 104(SP), R9
+	JLE  dict_match_copy_encodeBetterBlockDictA5Asm
+	MOVL SI, DX
+	JMP  dict_entry_encodeBetterBlockDictA5Asm
+
+dict_match_copy_encodeBetterBlockDictA5Asm:
+	MOVQ R8, 24(SP)
+
+	// Check if we can combine lit+copy
+	MOVQ 16(SP), R9
+	MOVL SI, CX
+	SUBL R9, CX
+	JZ   match_emit_nolits_encodeBetterBlockDictA5Asm
+	CMPL R8, $0x00000040
+	JL   match_emit_lits_encodeBetterBlockDictA5Asm
+	CMPL R8, $0x0001003f
+	JA   match_emit_copy3_encodeBetterBlockDictA5Asm
+	CMPL CX, $0x04
+	JA   match_emit_lits_encodeBetterBlockDictA5Asm
+	MOVL (BX)(R9*1), R9
+	ADDL DI, DX
+	ADDL $0x04, DI
+	MOVQ DX, 16(SP)
+
+	// emitCopy2WithLits
+	XORQ    R10, R10
+	SUBL    $0x40, R8
+	LEAL    -11(DI), R11
+	LEAL    -4(DI), DI
+	MOVW    R8, 1(AX)
+	CMPL    DI, $0x07
+	CMOVLGE R11, R10
+	MOVQ    $0x00000007, R8
+	CMOVLLT DI, R8
+	LEAL    -1(CX)(R8*4), R8
+	MOVL    $0x00000003, DI
+	LEAL    (DI)(R8*8), R8
+	MOVB    R8, (AX)
+	ADDQ    $0x03, AX
+	MOVL    R9, (AX)
+	ADDQ    CX, AX
+	TESTL   R10, R10
+	JZ      match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm
+	LEAL    -26(R10), CX
+	CMPL    CX, $0x03
+	JA      repeat_t5_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm
+	MOVB    $0xac, (AX)
+	LEAL    -23(R10), CX
+	SHLL    $0x03, CX
+	ORL     $0x04, CX
+	MOVB    CL, 1(AX)
+	ADDQ    $0x02, AX
+	JMP     match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm
+
+repeat_t5_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm:
+	// emitRepeat
+	CMPL R10, $0x1d
+	JBE  repeat_one_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm
+	LEAL -30(R10), CX
+	CMPL R10, $0x0000011e
+	JB   repeat_two_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm
+	CMPL R10, $0x0001001e
+	JB   repeat_three_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm
+	MOVB $0xfc, (AX)
+	MOVL CX, 1(AX)
+	ADDQ $0x04, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm
+
+repeat_three_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm:
+	MOVB $0xf4, (AX)
+	MOVW CX, 1(AX)
+	ADDQ $0x03, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm
+
+repeat_two_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm:
+	MOVB $0xec, (AX)
+	MOVB CL, 1(AX)
+	ADDQ $0x02, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm
+
+repeat_one_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm:
+	XORL CX, CX
+	LEAL -4(CX)(R10*8), CX
+	MOVB CL, (AX)
+	ADDQ $0x01, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm
+
+match_emit_copy3_encodeBetterBlockDictA5Asm:
+	CMPL CX, $0x03
+	JA   match_emit_lits_encodeBetterBlockDictA5Asm
+	MOVQ 16(SP), R9
+	MOVL (BX)(R9*1), R9
+	ADDL DI, DX
+	ADDL $0x04, DI
+	MOVQ DX, 16(SP)
+
+	// emitCopy3
+	LEAL -4(DI), DI
+	LEAL -65536(R8), R8
+	SHLL $0x0b, R8
+	LEAL 7(R8)(CX*8), R8
+	CMPL DI, $0x3c
+	JBE  emit_copy3_0_match_emit_lits_encodeBetterBlockDictA5Asm
+	LEAL -60(DI), R10
+	CMPL DI, $0x0000013c
+	JB   emit_copy3_1_match_emit_lits_encodeBetterBlockDictA5Asm
+	CMPL DI, $0x0001003c
+	JB   emit_copy3_2_match_emit_lits_encodeBetterBlockDictA5Asm
+	ADDL $0x000007e0, R8
+	MOVL R8, (AX)
+	MOVL R10, 4(AX)
+	ADDQ $0x07, AX
+	JMP  match_emit_copy_litsencodeBetterBlockDictA5Asm
+
+emit_copy3_2_match_emit_lits_encodeBetterBlockDictA5Asm:
+	ADDL $0x000007c0, R8
+	MOVL R8, (AX)
+	MOVW R10, 4(AX)
+	ADDQ $0x06, AX
+	JMP  match_emit_copy_litsencodeBetterBlockDictA5Asm
+
+emit_copy3_1_match_emit_lits_encodeBetterBlockDictA5Asm:
+	ADDL $0x000007a0, R8
+	MOVL R8, (AX)
+	MOVB R10, 4(AX)
+	ADDQ $0x05, AX
+	JMP  match_emit_copy_litsencodeBetterBlockDictA5Asm
+
+emit_copy3_0_match_emit_lits_encodeBetterBlockDictA5Asm:
+	SHLL $0x05, DI
+	ORL  DI, R8
+	MOVL R8, (AX)
+	ADDQ $0x04, AX
+
+match_emit_copy_litsencodeBetterBlockDictA5Asm:
+	MOVL R9, (AX)
+	ADDQ CX, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm
+
+match_emit_lits_encodeBetterBlockDictA5Asm:
+	LEAQ (BX)(R9*1), R9
+
+	// emitLiteral
+	LEAL -1(CX), R10
+	CMPL R10, $0x1d
+	JB   one_byte_match_emit_encodeBetterBlockDictA5Asm
+	SUBL $0x1d, R10
+	CMPL R10, $0x00000100
+	JB   two_bytes_match_emit_encodeBetterBlockDictA5Asm
+	CMPL R10, $0x00010000
+	JB   three_bytes_match_emit_encodeBetterBlockDictA5Asm
+	MOVL R10, R11
+	SHRL $0x10, R11
+	MOVB $0xf8, (AX)
+	MOVW R10, 1(AX)
+	MOVB R11, 3(AX)
+	ADDQ $0x04, AX
+	ADDL $0x1d, R10
+	JMP  memmove_long_match_emit_encodeBetterBlockDictA5Asm
+
+three_bytes_match_emit_encodeBetterBlockDictA5Asm:
+	MOVB $0xf0, (AX)
+	MOVW R10, 1(AX)
+	ADDQ $0x03, AX
+	ADDL $0x1d, R10
+	JMP  memmove_long_match_emit_encodeBetterBlockDictA5Asm
+
+two_bytes_match_emit_encodeBetterBlockDictA5Asm:
+	MOVB $0xe8, (AX)
+	MOVB R10, 1(AX)
+	ADDL $0x1d, R10
+	ADDQ $0x02, AX
+	CMPL R10, $0x40
+	JB   memmove_midmatch_emit_encodeBetterBlockDictA5Asm
+	JMP  memmove_long_match_emit_encodeBetterBlockDictA5Asm
+
+one_byte_match_emit_encodeBetterBlockDictA5Asm:
+	SHLB $0x03, R10
+	MOVB R10, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(CX*1), R10
+
+	// genMemMoveShort
+	// margin: 16, min move: 1
+	CMPQ CX, $0x10
+	JBE  emit_lit_memmove_match_emit_encodeBetterBlockDictA5Asm_memmove_move_8through16
+	CMPQ CX, $0x20
+	JBE  emit_lit_memmove_match_emit_encodeBetterBlockDictA5Asm_memmove_move_17through32
+	JMP  emit_lit_memmove_match_emit_encodeBetterBlockDictA5Asm_memmove_move_33through64
+	PCALIGN $0x10
+
+emit_lit_memmove_match_emit_encodeBetterBlockDictA5Asm_memmove_move_8through16:
+	MOVOU (R9), X0
+	MOVOU X0, (AX)
+	JMP   memmove_end_copy_match_emit_encodeBetterBlockDictA5Asm
+
+emit_lit_memmove_match_emit_encodeBetterBlockDictA5Asm_memmove_move_17through32:
+	MOVOU (R9), X0
+	MOVOU -16(R9)(CX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(CX*1)
+	JMP   memmove_end_copy_match_emit_encodeBetterBlockDictA5Asm
+
+emit_lit_memmove_match_emit_encodeBetterBlockDictA5Asm_memmove_move_33through64:
+	MOVOU (R9), X0
+	MOVOU 16(R9), X1
+	MOVOU -32(R9)(CX*1), X2
+	MOVOU -16(R9)(CX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(CX*1)
+	MOVOU X3, -16(AX)(CX*1)
+
+memmove_end_copy_match_emit_encodeBetterBlockDictA5Asm:
+	MOVQ R10, AX
+	JMP  match_emit_nolits_encodeBetterBlockDictA5Asm
+
+memmove_midmatch_emit_encodeBetterBlockDictA5Asm:
+	LEAQ (AX)(CX*1), R10
+
+	// genMemMoveShort
+	// margin: 15, min move: 30
+	CMPQ CX, $0x20
+	JBE  emit_lit_memmove_mid_match_emit_encodeBetterBlockDictA5Asm_memmove_move_17through32
+	JMP  emit_lit_memmove_mid_match_emit_encodeBetterBlockDictA5Asm_memmove_move_33through64
+
+emit_lit_memmove_mid_match_emit_encodeBetterBlockDictA5Asm_memmove_move_17through32:
+	MOVOU (R9), X0
+	MOVOU -16(R9)(CX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(CX*1)
+	JMP   memmove_mid_end_copy_match_emit_encodeBetterBlockDictA5Asm
+
+emit_lit_memmove_mid_match_emit_encodeBetterBlockDictA5Asm_memmove_move_33through64:
+	MOVOU (R9), X0
+	MOVOU 16(R9), X1
+	MOVOU -32(R9)(CX*1), X2
+	MOVOU -16(R9)(CX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(CX*1)
+	MOVOU X3, -16(AX)(CX*1)
+
+memmove_mid_end_copy_match_emit_encodeBetterBlockDictA5Asm:
+	MOVQ R10, AX
+	JMP  match_emit_nolits_encodeBetterBlockDictA5Asm
+
+memmove_long_match_emit_encodeBetterBlockDictA5Asm:
+	LEAQ (AX)(CX*1), R10
+
+	// genMemMoveLong
+	MOVOU   (R9), X0
+	MOVOU   16(R9), X1
+	MOVOU   -32(R9)(CX*1), X2
+	MOVOU   -16(R9)(CX*1), X3
+	MOVQ    CX, R12
+	SHRQ    $0x05, R12
+	MOVQ    AX, R11
+	ANDL    $0x0000001f, R11
+	MOVQ    $0x00000040, R13
+	SUBQ    R11, R13
+	DECQ    R12
+	JA      emit_lit_memmove_long_match_emit_encodeBetterBlockDictA5Asmlarge_forward_sse_loop_32
+	LEAQ    -32(R9)(R13*1), R11
+	LEAQ    -32(AX)(R13*1), R14
+	PCALIGN $0x10
+
+emit_lit_memmove_long_match_emit_encodeBetterBlockDictA5Asmlarge_big_loop_back:
+	MOVOU (R11), X4
+	MOVOU 16(R11), X5
+	MOVOA X4, (R14)
+	MOVOA X5, 16(R14)
+	ADDQ  $0x20, R14
+	ADDQ  $0x20, R11
+	ADDQ  $0x20, R13
+	DECQ  R12
+	JNA   emit_lit_memmove_long_match_emit_encodeBetterBlockDictA5Asmlarge_big_loop_back
+
+emit_lit_memmove_long_match_emit_encodeBetterBlockDictA5Asmlarge_forward_sse_loop_32:
+	MOVOU -32(R9)(R13*1), X4
+	MOVOU -16(R9)(R13*1), X5
+	MOVOA X4, -32(AX)(R13*1)
+	MOVOA X5, -16(AX)(R13*1)
+	ADDQ  $0x20, R13
+	CMPQ  CX, R13
+	JAE   emit_lit_memmove_long_match_emit_encodeBetterBlockDictA5Asmlarge_forward_sse_loop_32
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(CX*1)
+	MOVOU X3, -16(AX)(CX*1)
+	MOVQ  R10, AX
+
+match_emit_nolits_encodeBetterBlockDictA5Asm:
+	ADDL DI, DX
+	ADDL $0x04, DI
+	MOVQ DX, 16(SP)
+
+	// emitCopy
+	CMPL R8, $0x0001003f
+	JBE  two_byte_offset_match_nolit_encodeBetterBlockDictA5Asm
+
+	// emitCopy3
+	LEAL -4(DI), DI
+	LEAL -65536(R8), CX
+	SHLL $0x0b, CX
+	ADDL $0x07, CX
+	CMPL DI, $0x3c
+	JBE  emit_copy3_0_match_nolit_encodeBetterBlockDictA5Asm_emit3
+	LEAL -60(DI), R8
+	CMPL DI, $0x0000013c
+	JB   emit_copy3_1_match_nolit_encodeBetterBlockDictA5Asm_emit3
+	CMPL DI, $0x0001003c
+	JB   emit_copy3_2_match_nolit_encodeBetterBlockDictA5Asm_emit3
+	ADDL $0x000007e0, CX
+	MOVL CX, (AX)
+	MOVL R8, 4(AX)
+	ADDQ $0x07, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm
+
+emit_copy3_2_match_nolit_encodeBetterBlockDictA5Asm_emit3:
+	ADDL $0x000007c0, CX
+	MOVL CX, (AX)
+	MOVW R8, 4(AX)
+	ADDQ $0x06, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm
+
+emit_copy3_1_match_nolit_encodeBetterBlockDictA5Asm_emit3:
+	ADDL $0x000007a0, CX
+	MOVL CX, (AX)
+	MOVB R8, 4(AX)
+	ADDQ $0x05, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm
+
+emit_copy3_0_match_nolit_encodeBetterBlockDictA5Asm_emit3:
+	SHLL $0x05, DI
+	ORL  DI, CX
+	MOVL CX, (AX)
+	ADDQ $0x04, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm
+
+two_byte_offset_match_nolit_encodeBetterBlockDictA5Asm:
+	CMPL R8, $0x00000400
+	JA   two_byte_match_nolit_encodeBetterBlockDictA5Asm
+	CMPL DI, $0x00000013
+	JAE  emit_one_longer_match_nolit_encodeBetterBlockDictA5Asm
+	LEAL -1(R8), CX
+	SHLL $0x06, CX
+	LEAL -15(CX)(DI*4), CX
+	MOVW CX, (AX)
+	ADDQ $0x02, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm
+
+emit_one_longer_match_nolit_encodeBetterBlockDictA5Asm:
+	CMPL DI, $0x00000112
+	JAE  emit_copy1_repeat_match_nolit_encodeBetterBlockDictA5Asm
+	LEAL -1(R8), CX
+	SHLL $0x06, CX
+	LEAL 61(CX), CX
+	MOVW CX, (AX)
+	LEAL -18(DI), CX
+	MOVB CL, 2(AX)
+	ADDQ $0x03, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm
+
+emit_copy1_repeat_match_nolit_encodeBetterBlockDictA5Asm:
+	LEAL -1(R8), CX
+	SHLL $0x06, CX
+	LEAL 57(CX), CX
+	MOVW CX, (AX)
+	ADDQ $0x02, AX
+	SUBL $0x12, DI
+	LEAL -30(DI), CX
+	CMPL DI, $0x0000011e
+	JB   repeat_two_emit_copy1_do_repeat_match_nolit_encodeBetterBlockDictA5Asm
+	CMPL DI, $0x0001001e
+	JB   repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockDictA5Asm
+	MOVB $0xfc, (AX)
+	MOVL CX, 1(AX)
+	ADDQ $0x04, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm
+
+repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockDictA5Asm:
+	MOVB $0xf4, (AX)
+	MOVW CX, 1(AX)
+	ADDQ $0x03, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm
+
+repeat_two_emit_copy1_do_repeat_match_nolit_encodeBetterBlockDictA5Asm:
+	MOVB $0xec, (AX)
+	MOVB CL, 1(AX)
+	ADDQ $0x02, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm
+
+two_byte_match_nolit_encodeBetterBlockDictA5Asm:
+	// emitCopy2
+	LEAL -64(R8), R8
+	LEAL -4(DI), DI
+	MOVW R8, 1(AX)
+	CMPL DI, $0x3c
+	JBE  emit_copy2_0_match_nolit_encodeBetterBlockDictA5Asm_emit2
+	LEAL -60(DI), CX
+	CMPL DI, $0x0000013c
+	JB   emit_copy2_1_match_nolit_encodeBetterBlockDictA5Asm_emit2
+	CMPL DI, $0x0001003c
+	JB   emit_copy2_2_match_nolit_encodeBetterBlockDictA5Asm_emit2
+	MOVB $0xfe, (AX)
+	MOVL CX, 3(AX)
+	ADDQ $0x06, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm
+
+emit_copy2_2_match_nolit_encodeBetterBlockDictA5Asm_emit2:
+	MOVB $0xfa, (AX)
+	MOVW CX, 3(AX)
+	ADDQ $0x05, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm
+
+emit_copy2_1_match_nolit_encodeBetterBlockDictA5Asm_emit2:
+	MOVB $0xf6, (AX)
+	MOVB CL, 3(AX)
+	ADDQ $0x04, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm
+
+emit_copy2_0_match_nolit_encodeBetterBlockDictA5Asm_emit2:
+	MOVL $0x00000002, CX
+	LEAL (CX)(DI*4), CX
+	MOVB CL, (AX)
+	ADDQ $0x03, AX
+
+match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm:
+	CMPQ DX, 8(SP)
+	JAE  emit_remainder_encodeBetterBlockDictA5Asm
+	CMPQ AX, (SP)
+	JB   match_nolit_dst_ok_encodeBetterBlockDictA5Asm
+	MOVQ $0x00000000, ret+120(FP)
+	RET
+
+match_nolit_dst_ok_encodeBetterBlockDictA5Asm:
+	MOVQ  tmp+48(FP), CX
+	MOVQ  $0x00cf1bbcdcbfa563, DI
+	MOVQ  $0x9e3779b1, R8
+	LEAQ  1(SI), SI
+	LEAQ  -2(DX), R9
+	MOVQ  (BX)(SI*1), R10
+	MOVQ  1(BX)(SI*1), R11
+	MOVQ  (BX)(R9*1), R12
+	MOVQ  1(BX)(R9*1), R13
+	SHLQ  $0x08, R10
+	IMULQ DI, R10
+	SHRQ  $0x2f, R10
+	SHLQ  $0x20, R11
+	IMULQ R8, R11
+	SHRQ  $0x32, R11
+	SHLQ  $0x08, R12
+	IMULQ DI, R12
+	SHRQ  $0x2f, R12
+	SHLQ  $0x20, R13
+	IMULQ R8, R13
+	SHRQ  $0x32, R13
+	LEAQ  1(SI), R8
+	LEAQ  1(R9), R14
+	MOVL  SI, (CX)(R10*4)
+	MOVL  R9, (CX)(R12*4)
+	LEAQ  1(R9)(SI*1), R10
+	SHRQ  $0x01, R10
+	ADDQ  $0x01, SI
+	SUBQ  $0x01, R9
+	MOVL  R8, 524288(CX)(R11*4)
+	MOVL  R14, 524288(CX)(R13*4)
+
+index_loop_encodeBetterBlockDictA5Asm:
+	CMPQ  R10, R9
+	JAE   search_loop_encodeBetterBlockDictA5Asm
+	MOVQ  (BX)(SI*1), R8
+	MOVQ  (BX)(R10*1), R11
+	SHLQ  $0x08, R8
+	IMULQ DI, R8
+	SHRQ  $0x2f, R8
+	SHLQ  $0x08, R11
+	IMULQ DI, R11
+	SHRQ  $0x2f, R11
+	MOVL  SI, (CX)(R8*4)
+	MOVL  R10, (CX)(R11*4)
+	ADDQ  $0x02, SI
+	ADDQ  $0x02, R10
+	JMP   index_loop_encodeBetterBlockDictA5Asm
+
+dict_entry_encodeBetterBlockDictA5Asm:
+	MOVL DX, CX
+	SUBQ 16(SP), CX
+	LEAQ 4(AX)(CX*1), CX
+	CMPQ CX, (SP)
+	JB   dict_entry_ok_encodeBetterBlockDictA5Asm
+	MOVQ $0x00000000, ret+120(FP)
+	RET
+
+dict_entry_ok_encodeBetterBlockDictA5Asm:
+	MOVL DX, SI
+	MOVL DX, CX
+	SUBQ 16(SP), CX
+	MOVQ 88(SP), DI
+	LEAQ -1(CX), R8
+	CMPQ R8, $0x03
+	JA   dictb5_entry_unfused_20_encodeBetterBlockDictA5Asm
+	CMPL DI, $0x00004000
+	JAE  dictb5_entry_unfused_20_encodeBetterBlockDictA5Asm
+	MOVQ 16(SP), R9
+	MOVL (BX)(R9*1), R9
+	CMPL DI, $0x40
+	JAE  dictb5_entry_fused2_23_encodeBetterBlockDictA5Asm
+	MOVB $0xcc, (AX)
+	SHLL $0x06, R8
+	ORL  DI, R8
+	MOVB R8, 1(AX)
+	MOVL R9, 2(AX)
+	LEAQ 2(AX)(CX*1), AX
+	JMP  dictb5_entry_done_22_encodeBetterBlockDictA5Asm
+
+dictb5_entry_fused2_23_encodeBetterBlockDictA5Asm:
+	MOVB $0xdc, (AX)
+	SHLL $0x0e, R8
+	ORL  DI, R8
+	MOVW R8, 1(AX)
+	MOVL R9, 3(AX)
+	LEAQ 3(AX)(CX*1), AX
+	JMP  dictb5_entry_done_22_encodeBetterBlockDictA5Asm
+
+dictb5_entry_unfused_20_encodeBetterBlockDictA5Asm:
+	TESTQ CX, CX
+	JZ    dictb5_entry_op_21_encodeBetterBlockDictA5Asm
+	MOVQ  16(SP), DI
+	ADDQ  BX, DI
+
+	// emitLiteral
+	LEAL -1(CX), R8
+	CMPL R8, $0x1d
+	JB   one_byte_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_lits
+	SUBL $0x1d, R8
+	CMPL R8, $0x00000100
+	JB   two_bytes_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_lits
+	CMPL R8, $0x00010000
+	JB   three_bytes_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_lits
+	MOVL R8, R9
+	SHRL $0x10, R9
+	MOVB $0xf8, (AX)
+	MOVW R8, 1(AX)
+	MOVB R9, 3(AX)
+	ADDQ $0x04, AX
+	ADDL $0x1d, R8
+	JMP  memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_lits
+
+three_bytes_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_lits:
+	MOVB $0xf0, (AX)
+	MOVW R8, 1(AX)
+	ADDQ $0x03, AX
+	ADDL $0x1d, R8
+	JMP  memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_lits
+
+two_bytes_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_lits:
+	MOVB $0xe8, (AX)
+	MOVB R8, 1(AX)
+	ADDL $0x1d, R8
+	ADDQ $0x02, AX
+	CMPL R8, $0x40
+	JB   memmove_middictb5_entry_op_21_encodeBetterBlockDictA5Asm_lits
+	JMP  memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_lits
+
+one_byte_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_lits:
+	SHLB $0x03, R8
+	MOVB R8, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(CX*1), R8
+
+	// genMemMoveShort
+	// margin: 16, min move: 1
+	CMPQ CX, $0x10
+	JBE  emit_lit_memmove_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_lits_memmove_move_8through16
+	CMPQ CX, $0x20
+	JBE  emit_lit_memmove_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_lits_memmove_move_17through32
+	JMP  emit_lit_memmove_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_lits_memmove_move_33through64
+	PCALIGN $0x10
+
+emit_lit_memmove_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_lits_memmove_move_8through16:
+	MOVOU (DI), X0
+	MOVOU X0, (AX)
+	JMP   memmove_end_copy_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_lits
+
+emit_lit_memmove_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_lits_memmove_move_17through32:
+	MOVOU (DI), X0
+	MOVOU -16(DI)(CX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(CX*1)
+	JMP   memmove_end_copy_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_lits
+
+emit_lit_memmove_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_lits_memmove_move_33through64:
+	MOVOU (DI), X0
+	MOVOU 16(DI), X1
+	MOVOU -32(DI)(CX*1), X2
+	MOVOU -16(DI)(CX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(CX*1)
+	MOVOU X3, -16(AX)(CX*1)
+
+memmove_end_copy_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_lits:
+	MOVQ R8, AX
+	JMP  dictb5_entry_op_21_encodeBetterBlockDictA5Asm
+
+memmove_middictb5_entry_op_21_encodeBetterBlockDictA5Asm_lits:
+	LEAQ (AX)(CX*1), R8
+
+	// genMemMoveShort
+	// margin: 15, min move: 30
+	CMPQ CX, $0x20
+	JBE  emit_lit_memmove_mid_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_lits_memmove_move_17through32
+	JMP  emit_lit_memmove_mid_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_lits_memmove_move_33through64
+
+emit_lit_memmove_mid_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_lits_memmove_move_17through32:
+	MOVOU (DI), X0
+	MOVOU -16(DI)(CX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(CX*1)
+	JMP   memmove_mid_end_copy_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_lits
+
+emit_lit_memmove_mid_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_lits_memmove_move_33through64:
+	MOVOU (DI), X0
+	MOVOU 16(DI), X1
+	MOVOU -32(DI)(CX*1), X2
+	MOVOU -16(DI)(CX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(CX*1)
+	MOVOU X3, -16(AX)(CX*1)
+
+memmove_mid_end_copy_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_lits:
+	MOVQ R8, AX
+	JMP  dictb5_entry_op_21_encodeBetterBlockDictA5Asm
+
+memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_lits:
+	LEAQ (AX)(CX*1), R8
+
+	// genMemMoveLong
+	MOVOU   (DI), X0
+	MOVOU   16(DI), X1
+	MOVOU   -32(DI)(CX*1), X2
+	MOVOU   -16(DI)(CX*1), X3
+	MOVQ    CX, R10
+	SHRQ    $0x05, R10
+	MOVQ    AX, R9
+	ANDL    $0x0000001f, R9
+	MOVQ    $0x00000040, R11
+	SUBQ    R9, R11
+	DECQ    R10
+	JA      emit_lit_memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_litslarge_forward_sse_loop_32
+	LEAQ    -32(DI)(R11*1), R9
+	LEAQ    -32(AX)(R11*1), R12
+	PCALIGN $0x10
+
+emit_lit_memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_litslarge_big_loop_back:
+	MOVOU (R9), X4
+	MOVOU 16(R9), X5
+	MOVOA X4, (R12)
+	MOVOA X5, 16(R12)
+	ADDQ  $0x20, R12
+	ADDQ  $0x20, R9
+	ADDQ  $0x20, R11
+	DECQ  R10
+	JNA   emit_lit_memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_litslarge_big_loop_back
+
+emit_lit_memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_litslarge_forward_sse_loop_32:
+	MOVOU -32(DI)(R11*1), X4
+	MOVOU -16(DI)(R11*1), X5
+	MOVOA X4, -32(AX)(R11*1)
+	MOVOA X5, -16(AX)(R11*1)
+	ADDQ  $0x20, R11
+	CMPQ  CX, R11
+	JAE   emit_lit_memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm_litslarge_forward_sse_loop_32
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(CX*1)
+	MOVOU X3, -16(AX)(CX*1)
+	MOVQ  R8, AX
+
+dictb5_entry_op_21_encodeBetterBlockDictA5Asm:
+	MOVQ 88(SP), DI
+	CMPL DI, $0x00000100
+	JAE  dictb5_entry_op2_24_encodeBetterBlockDictA5Asm
+	MOVB $0xd4, (AX)
+	MOVB DI, 1(AX)
+	ADDQ $0x02, AX
+	JMP  dictb5_entry_done_22_encodeBetterBlockDictA5Asm
+
+dictb5_entry_op2_24_encodeBetterBlockDictA5Asm:
+	MOVB $0xe4, (AX)
+	MOVW DI, 1(AX)
+	ADDQ $0x03, AX
+
+dictb5_entry_done_22_encodeBetterBlockDictA5Asm:
+	ADDL 96(SP), DX
+	MOVQ $0x00000001, 80(SP)
+	MOVQ DX, 16(SP)
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm
+
+emit_remainder_encodeBetterBlockDictA5Asm:
+	MOVQ src_len+32(FP), CX
+	SUBQ 16(SP), CX
+	LEAQ 4(AX)(CX*1), CX
+	CMPQ CX, (SP)
+	JB   emit_remainder_ok_encodeBetterBlockDictA5Asm
+	MOVQ $0x00000000, ret+120(FP)
+	RET
+
+emit_remainder_ok_encodeBetterBlockDictA5Asm:
+	MOVQ src_len+32(FP), CX
+
+	// emitLiteralsDstP
+	MOVQ 16(SP), DX
+	CMPL DX, CX
+	JEQ  emit_literal_done_emit_remainder_encodeBetterBlockDictA5Asm
+	MOVL CX, SI
+	MOVQ CX, 16(SP)
+	LEAQ (BX)(DX*1), CX
+	SUBL DX, SI
+
+	// emitLiteral
+	LEAL -1(SI), DX
+	CMPL DX, $0x1d
+	JB   one_byte_emit_remainder_encodeBetterBlockDictA5Asm
+	SUBL $0x1d, DX
+	CMPL DX, $0x00000100
+	JB   two_bytes_emit_remainder_encodeBetterBlockDictA5Asm
+	CMPL DX, $0x00010000
+	JB   three_bytes_emit_remainder_encodeBetterBlockDictA5Asm
+	MOVL DX, BX
+	SHRL $0x10, BX
+	MOVB $0xf8, (AX)
+	MOVW DX, 1(AX)
+	MOVB BL, 3(AX)
+	ADDQ $0x04, AX
+	ADDL $0x1d, DX
+	JMP  memmove_long_emit_remainder_encodeBetterBlockDictA5Asm
+
+three_bytes_emit_remainder_encodeBetterBlockDictA5Asm:
+	MOVB $0xf0, (AX)
+	MOVW DX, 1(AX)
+	ADDQ $0x03, AX
+	ADDL $0x1d, DX
+	JMP  memmove_long_emit_remainder_encodeBetterBlockDictA5Asm
+
+two_bytes_emit_remainder_encodeBetterBlockDictA5Asm:
+	MOVB $0xe8, (AX)
+	MOVB DL, 1(AX)
+	ADDL $0x1d, DX
+	ADDQ $0x02, AX
+	CMPL DX, $0x40
+	JB   memmove_midemit_remainder_encodeBetterBlockDictA5Asm
+	JMP  memmove_long_emit_remainder_encodeBetterBlockDictA5Asm
+
+one_byte_emit_remainder_encodeBetterBlockDictA5Asm:
+	SHLB $0x03, DL
+	MOVB DL, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(SI*1), DX
+	MOVL SI, BX
+
+	// genMemMoveShort
+	// margin: -1, min move: 1
+	CMPQ BX, $0x03
+	JB   emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm_memmove_move_1or2
+	JE   emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm_memmove_move_3
+	CMPQ BX, $0x08
+	JBE  emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm_memmove_move_4through8
+	CMPQ BX, $0x10
+	JBE  emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm_memmove_move_8through16
+	CMPQ BX, $0x20
+	JBE  emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm_memmove_move_17through32
+	JMP  emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm_memmove_move_33through64
+
+emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm_memmove_move_1or2:
+	MOVB (CX), SI
+	MOVB -1(CX)(BX*1), CL
+	MOVB SI, (AX)
+	MOVB CL, -1(AX)(BX*1)
+	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockDictA5Asm
+
+emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm_memmove_move_3:
+	MOVW (CX), SI
+	MOVB 2(CX), CL
+	MOVW SI, (AX)
+	MOVB CL, 2(AX)
+	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockDictA5Asm
+
+emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm_memmove_move_4through8:
+	MOVL (CX), SI
+	MOVL -4(CX)(BX*1), CX
+	MOVL SI, (AX)
+	MOVL CX, -4(AX)(BX*1)
+	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockDictA5Asm
+	PCALIGN $0x10
+
+emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm_memmove_move_8through16:
+	MOVQ (CX), SI
+	MOVQ -8(CX)(BX*1), CX
+	MOVQ SI, (AX)
+	MOVQ CX, -8(AX)(BX*1)
+	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockDictA5Asm
+
+emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm_memmove_move_17through32:
+	MOVOU (CX), X0
+	MOVOU -16(CX)(BX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(BX*1)
+	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockDictA5Asm
+
+emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm_memmove_move_33through64:
+	MOVOU (CX), X0
+	MOVOU 16(CX), X1
+	MOVOU -32(CX)(BX*1), X2
+	MOVOU -16(CX)(BX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
+
+memmove_end_copy_emit_remainder_encodeBetterBlockDictA5Asm:
+	MOVQ DX, AX
+	JMP  emit_literal_done_emit_remainder_encodeBetterBlockDictA5Asm
+
+memmove_midemit_remainder_encodeBetterBlockDictA5Asm:
+	LEAQ (AX)(SI*1), DX
+	MOVL SI, BX
+
+	// genMemMoveShort
+	// margin: -2, min move: 30
+	CMPQ BX, $0x20
+	JBE  emit_lit_memmove_mid_emit_remainder_encodeBetterBlockDictA5Asm_memmove_move_17through32
+	JMP  emit_lit_memmove_mid_emit_remainder_encodeBetterBlockDictA5Asm_memmove_move_33through64
+
+emit_lit_memmove_mid_emit_remainder_encodeBetterBlockDictA5Asm_memmove_move_17through32:
+	MOVOU (CX), X0
+	MOVOU -16(CX)(BX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(BX*1)
+	JMP   memmove_mid_end_copy_emit_remainder_encodeBetterBlockDictA5Asm
+
+emit_lit_memmove_mid_emit_remainder_encodeBetterBlockDictA5Asm_memmove_move_33through64:
+	MOVOU (CX), X0
+	MOVOU 16(CX), X1
+	MOVOU -32(CX)(BX*1), X2
+	MOVOU -16(CX)(BX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
+
+memmove_mid_end_copy_emit_remainder_encodeBetterBlockDictA5Asm:
+	MOVQ DX, AX
+	JMP  emit_literal_done_emit_remainder_encodeBetterBlockDictA5Asm
+
+memmove_long_emit_remainder_encodeBetterBlockDictA5Asm:
+	LEAQ (AX)(SI*1), DX
+	MOVL SI, BX
+
+	// genMemMoveLong
+	MOVOU   (CX), X0
+	MOVOU   16(CX), X1
+	MOVOU   -32(CX)(BX*1), X2
+	MOVOU   -16(CX)(BX*1), X3
+	MOVQ    BX, DI
+	SHRQ    $0x05, DI
+	MOVQ    AX, SI
+	ANDL    $0x0000001f, SI
+	MOVQ    $0x00000040, R8
+	SUBQ    SI, R8
+	DECQ    DI
+	JA      emit_lit_memmove_long_emit_remainder_encodeBetterBlockDictA5Asmlarge_forward_sse_loop_32
+	LEAQ    -32(CX)(R8*1), SI
+	LEAQ    -32(AX)(R8*1), R9
+	PCALIGN $0x10
+
+emit_lit_memmove_long_emit_remainder_encodeBetterBlockDictA5Asmlarge_big_loop_back:
+	MOVOU (SI), X4
+	MOVOU 16(SI), X5
+	MOVOA X4, (R9)
+	MOVOA X5, 16(R9)
+	ADDQ  $0x20, R9
+	ADDQ  $0x20, SI
+	ADDQ  $0x20, R8
+	DECQ  DI
+	JNA   emit_lit_memmove_long_emit_remainder_encodeBetterBlockDictA5Asmlarge_big_loop_back
+
+emit_lit_memmove_long_emit_remainder_encodeBetterBlockDictA5Asmlarge_forward_sse_loop_32:
+	MOVOU -32(CX)(R8*1), X4
+	MOVOU -16(CX)(R8*1), X5
+	MOVOA X4, -32(AX)(R8*1)
+	MOVOA X5, -16(AX)(R8*1)
+	ADDQ  $0x20, R8
+	CMPQ  BX, R8
+	JAE   emit_lit_memmove_long_emit_remainder_encodeBetterBlockDictA5Asmlarge_forward_sse_loop_32
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
+	MOVQ  DX, AX
+
+emit_literal_done_emit_remainder_encodeBetterBlockDictA5Asm:
+	MOVQ dst_base+0(FP), CX
+	SUBQ CX, AX
+	MOVQ 80(SP), CX
+	SHLQ $0x20, CX
+	ORQ  CX, AX
+	MOVQ AX, ret+120(FP)
+	RET
+
+// func encodeBetterBlockDictA5Asm2MB(dst []byte, src []byte, tmp *[589824]byte, pb []uint64, book []byte, s0 int, r0 int) int
+// Requires: BMI, CMOV, SSE2
+TEXT ·encodeBetterBlockDictA5Asm2MB(SB), $144-128
+	MOVQ    tmp+48(FP), AX
+	MOVQ    dst_base+0(FP), AX
+	MOVQ    s0+104(FP), CX
+	MOVQ    CX, 16(SP)
+	MOVQ    src_len+32(FP), DX
+	LEAQ    -17(DX), BX
+	MOVQ    BX, 8(SP)
+	SUBQ    CX, DX
+	LEAQ    -17(DX), CX
+	SHRQ    $0x05, DX
+	SUBL    DX, CX
+	LEAQ    (AX)(CX*1), CX
+	MOVQ    CX, (SP)
+	MOVQ    r0+112(FP), CX
+	MOVQ    CX, 24(SP)
+	MOVQ    s0+104(FP), CX
+	MOVL    CX, DX
+	MOVL    $0x00000001, CX
+	TESTL   DX, DX
+	CMOVLEQ CX, DX
+	XORQ    CX, CX
+	MOVQ    CX, 64(SP)
+	MOVQ    CX, 72(SP)
+	MOVQ    CX, 80(SP)
+	MOVQ    pb_len+64(FP), CX
+	BSRQ    CX, CX
+	MOVQ    $0x0000003f, BX
+	SUBQ    CX, BX
+	MOVQ    BX, 40(SP)
+	MOVQ    $0x00000008, BX
+	SHLQ    CL, BX
+	MOVQ    pb_base+56(FP), CX
+	ADDQ    CX, BX
+	MOVQ    BX, 48(SP)
+	MOVQ    src_base+24(FP), BX
+	PCALIGN $0x10
+
+search_loop_encodeBetterBlockDictA5Asm2MB:
+	MOVQ tmp+48(FP), SI
+	MOVL DX, CX
+	SUBQ 16(SP), CX
+	SHRL $0x07, CX
+	CMPL CX, $0x63
+	JBE  check_maxskip_ok_encodeBetterBlockDictA5Asm2MB
+	LEAL 100(DX), CX
+	JMP  check_maxskip_cont_encodeBetterBlockDictA5Asm2MB
+
+check_maxskip_ok_encodeBetterBlockDictA5Asm2MB:
+	LEAL 1(DX)(CX*1), CX
+
+check_maxskip_cont_encodeBetterBlockDictA5Asm2MB:
+	CMPQ  CX, 8(SP)
+	JAE   emit_remainder_encodeBetterBlockDictA5Asm2MB
+	MOVQ  (BX)(DX*1), DI
+	MOVQ  CX, 32(SP)
+	MOVQ  $0x00cf1bbcdcbfa563, R9
+	MOVQ  $0x9e3779b1, CX
+	MOVQ  DI, R10
+	MOVQ  DI, R11
+	SHLQ  $0x08, R10
+	IMULQ R9, R10
+	SHRQ  $0x2f, R10
+	SHLQ  $0x20, R11
+	IMULQ CX, R11
+	SHRQ  $0x32, R11
+	MOVL  (SI)(R10*4), CX
+	MOVL  524288(SI)(R11*4), R8
+	MOVL  DX, (SI)(R10*4)
+	MOVL  DX, 524288(SI)(R11*4)
+	MOVQ  (BX)(CX*1), R10
+	CMPQ  R10, DI
+	JEQ   candidate_match_encodeBetterBlockDictA5Asm2MB
+	MOVQ  (BX)(R8*1), R11
+	CMPQ  R11, DI
+	MOVL  DX, R12
+	SUBQ  24(SP), R12
+	MOVQ  (BX)(R12*1), R12
+	MOVQ  $0x000000ffffffff00, R13
+	XORQ  DI, R12
+	TESTQ R13, R12
+	JNE   no_repeat_found_encodeBetterBlockDictA5Asm2MB
+	LEAL  1(DX), SI
+	MOVQ  16(SP), CX
+	MOVL  SI, DI
+	SUBQ  24(SP), DI
+	JZ    repeat_extend_back_end_encodeBetterBlockDictA5Asm2MB
+
+repeat_extend_back_loop_encodeBetterBlockDictA5Asm2MB:
+	CMPL SI, CX
+	JBE  repeat_extend_back_end_encodeBetterBlockDictA5Asm2MB
+	MOVB -1(BX)(DI*1), R8
+	MOVB -1(BX)(SI*1), R9
+	CMPB R8, R9
+	JNE  repeat_extend_back_end_encodeBetterBlockDictA5Asm2MB
+	LEAL -1(SI), SI
+	DECL DI
+	JNZ  repeat_extend_back_loop_encodeBetterBlockDictA5Asm2MB
+
+repeat_extend_back_end_encodeBetterBlockDictA5Asm2MB:
+	MOVL SI, CX
+	SUBQ 16(SP), CX
+	LEAQ 4(AX)(CX*1), CX
+	CMPQ CX, (SP)
+	JB   repeat_dst_size_check_encodeBetterBlockDictA5Asm2MB
+	MOVQ $0x00000000, ret+120(FP)
+	RET
+
+repeat_dst_size_check_encodeBetterBlockDictA5Asm2MB:
+	// emitLiteralsDstP
+	MOVQ 16(SP), CX
+	CMPL CX, SI
+	JEQ  emit_literal_done_repeat_emit_encodeBetterBlockDictA5Asm2MB
+	MOVL SI, DI
+	MOVQ SI, 16(SP)
+	LEAQ (BX)(CX*1), R8
+	SUBL CX, DI
+
+	// emitLiteral
+	LEAL -1(DI), CX
+	CMPL CX, $0x1d
+	JB   one_byte_repeat_emit_encodeBetterBlockDictA5Asm2MB
+	SUBL $0x1d, CX
+	CMPL CX, $0x00000100
+	JB   two_bytes_repeat_emit_encodeBetterBlockDictA5Asm2MB
+	CMPL CX, $0x00010000
+	JB   three_bytes_repeat_emit_encodeBetterBlockDictA5Asm2MB
+	MOVL CX, R9
+	SHRL $0x10, R9
+	MOVB $0xf8, (AX)
+	MOVW CX, 1(AX)
+	MOVB R9, 3(AX)
+	ADDQ $0x04, AX
+	ADDL $0x1d, CX
+	JMP  memmove_long_repeat_emit_encodeBetterBlockDictA5Asm2MB
+
+three_bytes_repeat_emit_encodeBetterBlockDictA5Asm2MB:
+	MOVB $0xf0, (AX)
+	MOVW CX, 1(AX)
+	ADDQ $0x03, AX
+	ADDL $0x1d, CX
+	JMP  memmove_long_repeat_emit_encodeBetterBlockDictA5Asm2MB
+
+two_bytes_repeat_emit_encodeBetterBlockDictA5Asm2MB:
+	MOVB $0xe8, (AX)
+	MOVB CL, 1(AX)
+	ADDL $0x1d, CX
+	ADDQ $0x02, AX
+	CMPL CX, $0x40
+	JB   memmove_midrepeat_emit_encodeBetterBlockDictA5Asm2MB
+	JMP  memmove_long_repeat_emit_encodeBetterBlockDictA5Asm2MB
+
+one_byte_repeat_emit_encodeBetterBlockDictA5Asm2MB:
+	SHLB $0x03, CL
+	MOVB CL, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(DI*1), CX
+
+	// genMemMoveShort
+	// margin: 16, min move: 1
+	CMPQ DI, $0x10
+	JBE  emit_lit_memmove_repeat_emit_encodeBetterBlockDictA5Asm2MB_memmove_move_8through16
+	CMPQ DI, $0x20
+	JBE  emit_lit_memmove_repeat_emit_encodeBetterBlockDictA5Asm2MB_memmove_move_17through32
+	JMP  emit_lit_memmove_repeat_emit_encodeBetterBlockDictA5Asm2MB_memmove_move_33through64
+	PCALIGN $0x10
+
+emit_lit_memmove_repeat_emit_encodeBetterBlockDictA5Asm2MB_memmove_move_8through16:
+	MOVOU (R8), X0
+	MOVOU X0, (AX)
+	JMP   memmove_end_copy_repeat_emit_encodeBetterBlockDictA5Asm2MB
+
+emit_lit_memmove_repeat_emit_encodeBetterBlockDictA5Asm2MB_memmove_move_17through32:
+	MOVOU (R8), X0
+	MOVOU -16(R8)(DI*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(DI*1)
+	JMP   memmove_end_copy_repeat_emit_encodeBetterBlockDictA5Asm2MB
+
+emit_lit_memmove_repeat_emit_encodeBetterBlockDictA5Asm2MB_memmove_move_33through64:
+	MOVOU (R8), X0
+	MOVOU 16(R8), X1
+	MOVOU -32(R8)(DI*1), X2
+	MOVOU -16(R8)(DI*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
+
+memmove_end_copy_repeat_emit_encodeBetterBlockDictA5Asm2MB:
+	MOVQ CX, AX
+	JMP  emit_literal_done_repeat_emit_encodeBetterBlockDictA5Asm2MB
+
+memmove_midrepeat_emit_encodeBetterBlockDictA5Asm2MB:
+	LEAQ (AX)(DI*1), CX
+
+	// genMemMoveShort
+	// margin: 15, min move: 30
+	CMPQ DI, $0x20
+	JBE  emit_lit_memmove_mid_repeat_emit_encodeBetterBlockDictA5Asm2MB_memmove_move_17through32
+	JMP  emit_lit_memmove_mid_repeat_emit_encodeBetterBlockDictA5Asm2MB_memmove_move_33through64
+
+emit_lit_memmove_mid_repeat_emit_encodeBetterBlockDictA5Asm2MB_memmove_move_17through32:
+	MOVOU (R8), X0
+	MOVOU -16(R8)(DI*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(DI*1)
+	JMP   memmove_mid_end_copy_repeat_emit_encodeBetterBlockDictA5Asm2MB
+
+emit_lit_memmove_mid_repeat_emit_encodeBetterBlockDictA5Asm2MB_memmove_move_33through64:
+	MOVOU (R8), X0
+	MOVOU 16(R8), X1
+	MOVOU -32(R8)(DI*1), X2
+	MOVOU -16(R8)(DI*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
+
+memmove_mid_end_copy_repeat_emit_encodeBetterBlockDictA5Asm2MB:
+	MOVQ CX, AX
+	JMP  emit_literal_done_repeat_emit_encodeBetterBlockDictA5Asm2MB
+
+memmove_long_repeat_emit_encodeBetterBlockDictA5Asm2MB:
+	LEAQ (AX)(DI*1), CX
+
+	// genMemMoveLong
+	MOVOU   (R8), X0
+	MOVOU   16(R8), X1
+	MOVOU   -32(R8)(DI*1), X2
+	MOVOU   -16(R8)(DI*1), X3
+	MOVQ    DI, R10
+	SHRQ    $0x05, R10
+	MOVQ    AX, R9
+	ANDL    $0x0000001f, R9
+	MOVQ    $0x00000040, R11
+	SUBQ    R9, R11
+	DECQ    R10
+	JA      emit_lit_memmove_long_repeat_emit_encodeBetterBlockDictA5Asm2MBlarge_forward_sse_loop_32
+	LEAQ    -32(R8)(R11*1), R9
+	LEAQ    -32(AX)(R11*1), R12
+	PCALIGN $0x10
+
+emit_lit_memmove_long_repeat_emit_encodeBetterBlockDictA5Asm2MBlarge_big_loop_back:
+	MOVOU (R9), X4
+	MOVOU 16(R9), X5
+	MOVOA X4, (R12)
+	MOVOA X5, 16(R12)
+	ADDQ  $0x20, R12
+	ADDQ  $0x20, R9
+	ADDQ  $0x20, R11
+	DECQ  R10
+	JNA   emit_lit_memmove_long_repeat_emit_encodeBetterBlockDictA5Asm2MBlarge_big_loop_back
+
+emit_lit_memmove_long_repeat_emit_encodeBetterBlockDictA5Asm2MBlarge_forward_sse_loop_32:
+	MOVOU -32(R8)(R11*1), X4
+	MOVOU -16(R8)(R11*1), X5
+	MOVOA X4, -32(AX)(R11*1)
+	MOVOA X5, -16(AX)(R11*1)
+	ADDQ  $0x20, R11
+	CMPQ  DI, R11
+	JAE   emit_lit_memmove_long_repeat_emit_encodeBetterBlockDictA5Asm2MBlarge_forward_sse_loop_32
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
+	MOVQ  CX, AX
+
+emit_literal_done_repeat_emit_encodeBetterBlockDictA5Asm2MB:
+	ADDL $0x05, DX
+	MOVL DX, CX
+	SUBQ 24(SP), CX
+	MOVQ src_len+32(FP), DI
+	SUBL DX, DI
+	LEAQ (BX)(DX*1), R8
+	LEAQ (BX)(CX*1), CX
+
+	// matchLen
+	XORL R10, R10
+	JMP  matchlen_loop_16_entry_repeat_extend_encodeBetterBlockDictA5Asm2MB
+	PCALIGN $0x10
+
+matchlen_loopback_16_repeat_extend_encodeBetterBlockDictA5Asm2MB:
+	MOVQ (R8)(R10*1), R9
+	MOVQ 8(R8)(R10*1), R11
+	XORQ (CX)(R10*1), R9
+	JNZ  matchlen_bsf_8_repeat_extend_encodeBetterBlockDictA5Asm2MB
+	XORQ 8(CX)(R10*1), R11
+	JNZ  matchlen_bsf_16repeat_extend_encodeBetterBlockDictA5Asm2MB
+	LEAL -16(DI), DI
+	LEAL 16(R10), R10
+
+matchlen_loop_16_entry_repeat_extend_encodeBetterBlockDictA5Asm2MB:
+	CMPL DI, $0x10
+	JAE  matchlen_loopback_16_repeat_extend_encodeBetterBlockDictA5Asm2MB
+	JMP  matchlen_match8_repeat_extend_encodeBetterBlockDictA5Asm2MB
+	PCALIGN $0x10
+
+matchlen_bsf_16repeat_extend_encodeBetterBlockDictA5Asm2MB:
+	TZCNTQ R11, R11
+	SARQ   $0x03, R11
+	LEAL   8(R10)(R11*1), R10
+	JMP    repeat_extend_forward_end_encodeBetterBlockDictA5Asm2MB
+
+matchlen_match8_repeat_extend_encodeBetterBlockDictA5Asm2MB:
+	CMPL DI, $0x08
+	JB   matchlen_match4_repeat_extend_encodeBetterBlockDictA5Asm2MB
+	MOVQ (R8)(R10*1), R9
+	XORQ (CX)(R10*1), R9
+	JNZ  matchlen_bsf_8_repeat_extend_encodeBetterBlockDictA5Asm2MB
+	LEAL -8(DI), DI
+	LEAL 8(R10), R10
+	JMP  matchlen_match4_repeat_extend_encodeBetterBlockDictA5Asm2MB
+	PCALIGN $0x10
+
+matchlen_bsf_8_repeat_extend_encodeBetterBlockDictA5Asm2MB:
+	TZCNTQ R9, R9
+	SARQ   $0x03, R9
+	ADDL   R9, R10
+	JMP    repeat_extend_forward_end_encodeBetterBlockDictA5Asm2MB
+
+matchlen_match4_repeat_extend_encodeBetterBlockDictA5Asm2MB:
+	CMPL DI, $0x04
+	JB   matchlen_match2_repeat_extend_encodeBetterBlockDictA5Asm2MB
+	MOVL (R8)(R10*1), R9
+	CMPL (CX)(R10*1), R9
+	JNE  matchlen_match2_repeat_extend_encodeBetterBlockDictA5Asm2MB
+	LEAL -4(DI), DI
+	LEAL 4(R10), R10
+
+matchlen_match2_repeat_extend_encodeBetterBlockDictA5Asm2MB:
+	CMPL DI, $0x01
+	JE   matchlen_match1_repeat_extend_encodeBetterBlockDictA5Asm2MB
+	JB   repeat_extend_forward_end_encodeBetterBlockDictA5Asm2MB
+	MOVW (R8)(R10*1), R9
+	CMPW (CX)(R10*1), R9
+	JNE  matchlen_match1_repeat_extend_encodeBetterBlockDictA5Asm2MB
+	LEAL 2(R10), R10
+	SUBL $0x02, DI
+	JZ   repeat_extend_forward_end_encodeBetterBlockDictA5Asm2MB
+
+matchlen_match1_repeat_extend_encodeBetterBlockDictA5Asm2MB:
+	MOVB    (R8)(R10*1), R9
+	CMPB    (CX)(R10*1), R9
+	JNE     repeat_extend_forward_end_encodeBetterBlockDictA5Asm2MB
+	LEAL    1(R10), R10
+	PCALIGN $0x10
+
+repeat_extend_forward_end_encodeBetterBlockDictA5Asm2MB:
+	ADDL R10, DX
+	MOVL DX, CX
+	SUBL SI, CX
+	MOVQ 24(SP), DI
+	LEAL -26(CX), DI
+	CMPL DI, $0x03
+	JA   repeat_t5_match_repeat_encodeBetterBlockDictA5Asm2MB
+	MOVB $0xac, (AX)
+	LEAL -23(CX), DI
+	SHLL $0x03, DI
+	ORL  $0x04, DI
+	MOVB DI, 1(AX)
+	ADDQ $0x02, AX
+	JMP  repeat_end_emit_encodeBetterBlockDictA5Asm2MB
+
+repeat_t5_match_repeat_encodeBetterBlockDictA5Asm2MB:
+	// emitRepeat
+	CMPL CX, $0x1d
+	JBE  repeat_one_match_repeat_encodeBetterBlockDictA5Asm2MB
+	LEAL -30(CX), DI
+	CMPL CX, $0x0000011e
+	JB   repeat_two_match_repeat_encodeBetterBlockDictA5Asm2MB
+	CMPL CX, $0x0001001e
+	JB   repeat_three_match_repeat_encodeBetterBlockDictA5Asm2MB
+	MOVB $0xfc, (AX)
+	MOVL DI, 1(AX)
+	ADDQ $0x04, AX
+	JMP  repeat_end_emit_encodeBetterBlockDictA5Asm2MB
+
+repeat_three_match_repeat_encodeBetterBlockDictA5Asm2MB:
+	MOVB $0xf4, (AX)
+	MOVW DI, 1(AX)
+	ADDQ $0x03, AX
+	JMP  repeat_end_emit_encodeBetterBlockDictA5Asm2MB
+
+repeat_two_match_repeat_encodeBetterBlockDictA5Asm2MB:
+	MOVB $0xec, (AX)
+	MOVB DI, 1(AX)
+	ADDQ $0x02, AX
+	JMP  repeat_end_emit_encodeBetterBlockDictA5Asm2MB
+
+repeat_one_match_repeat_encodeBetterBlockDictA5Asm2MB:
+	XORL DI, DI
+	LEAL -4(DI)(CX*8), DI
+	MOVB DI, (AX)
+	ADDQ $0x01, AX
+
+repeat_end_emit_encodeBetterBlockDictA5Asm2MB:
+	MOVQ DX, 16(SP)
+	CMPQ DX, 8(SP)
+	JAE  emit_remainder_encodeBetterBlockDictA5Asm2MB
+	MOVQ tmp+48(FP), CX
+	MOVQ $0x00cf1bbcdcbfa563, DI
+	MOVQ $0x9e3779b1, R8
+	LEAQ 1(SI), SI
+	LEAQ -2(DX), R9
+
+repeat_index_loop_encodeBetterBlockDictA5Asm2MB:
+	CMPQ  SI, R9
+	JAE   search_loop_encodeBetterBlockDictA5Asm2MB
+	MOVQ  (BX)(SI*1), R10
+	MOVQ  1(BX)(SI*1), R11
+	MOVQ  (BX)(R9*1), R12
+	MOVQ  1(BX)(R9*1), R13
+	SHLQ  $0x08, R10
+	IMULQ DI, R10
+	SHRQ  $0x2f, R10
+	SHLQ  $0x20, R11
+	IMULQ R8, R11
+	SHRQ  $0x32, R11
+	SHLQ  $0x08, R12
+	IMULQ DI, R12
+	SHRQ  $0x2f, R12
+	SHLQ  $0x20, R13
+	IMULQ R8, R13
+	SHRQ  $0x32, R13
+	LEAQ  1(SI), R14
+	LEAQ  1(R9), R15
+	MOVL  SI, (CX)(R10*4)
+	MOVL  R14, 524288(CX)(R11*4)
+	MOVL  R9, (CX)(R12*4)
+	MOVL  R15, 524288(CX)(R13*4)
+	ADDQ  $0x02, SI
+	SUBQ  $0x02, R9
+	JMP   repeat_index_loop_encodeBetterBlockDictA5Asm2MB
+	PCALIGN $0x10
+
+no_repeat_found_encodeBetterBlockDictA5Asm2MB:
+	CMPL  R10, DI
+	JEQ   candidate_match_encodeBetterBlockDictA5Asm2MB
+	CMPL  R11, DI
+	JEQ   candidateS_match_encodeBetterBlockDictA5Asm2MB
+	MOVQ  64(SP), CX
+	SHRQ  $0x07, CX
+	CMPQ  72(SP), CX
+	JB    dict_search_none_encodeBetterBlockDictA5Asm2MB
+	MOVL  DX, SI
+	SUBQ  16(SP), SI
+	ADDQ  $0x01, 64(SP)
+	LEAQ  (BX)(DX*1), CX
+	MOVQ  CX, 136(SP)
+	MOVQ  (CX), DI
+	SHLQ  $0x20, DI
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, DI
+	MOVQ  40(SP), CX
+	SHRQ  CL, DI
+	MOVQ  DI, R8
+	SHRQ  $0x06, R8
+	MOVQ  48(SP), CX
+	MOVQ  (CX)(R8*8), R8
+	MOVQ  DI, CX
+	SHRQ  CL, R8
+	TESTQ $0x00000001, R8
+	JZ    dict_search_none_encodeBetterBlockDictA5Asm2MB
+	MOVQ  src_len+32(FP), CX
+	SUBQ  DX, CX
+	MOVQ  CX, 120(SP)
+	MOVQ  SI, 128(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 96(SP)
+	MOVQ  CX, 104(SP)
+	SHRQ  $0x04, DI
+	SHLQ  $0x06, DI
+	MOVQ  pb_base+56(FP), SI
+	ADDQ  DI, SI
+	MOVQ  136(SP), R8
+	MOVQ  (R8), R8
+	XORL  DI, DI
+	MOVQ  (SI), R9
+	XORQ  R8, R9
+	MOVQ  8(SI), CX
+	SHRQ  $0x30, CX
+	SHLQ  CL, R9
+	MOVQ  R9, CX
+	NEGQ  CX
+	ORQ   R9, CX
+	SHRQ  $0x3f, CX
+	XORQ  $0x01, CX
+	ORQ   CX, DI
+	MOVQ  16(SI), R9
+	XORQ  R8, R9
+	MOVQ  24(SI), CX
+	SHRQ  $0x30, CX
+	SHLQ  CL, R9
+	MOVQ  R9, CX
+	NEGQ  CX
+	ORQ   R9, CX
+	SHRQ  $0x3f, CX
+	XORQ  $0x01, CX
+	SHLQ  $0x01, CX
+	ORQ   CX, DI
+	MOVQ  32(SI), R9
+	XORQ  R8, R9
+	MOVQ  40(SI), CX
+	SHRQ  $0x30, CX
+	SHLQ  CL, R9
+	MOVQ  R9, CX
+	NEGQ  CX
+	ORQ   R9, CX
+	SHRQ  $0x3f, CX
+	XORQ  $0x01, CX
+	SHLQ  $0x02, CX
+	ORQ   CX, DI
+	MOVQ  48(SI), R9
+	XORQ  R8, R9
+	MOVQ  56(SI), CX
+	SHRQ  $0x30, CX
+	SHLQ  CL, R9
+	MOVQ  R9, CX
+	NEGQ  CX
+	ORQ   R9, CX
+	SHRQ  $0x3f, CX
+	XORQ  $0x01, CX
+	SHLQ  $0x03, CX
+	ORQ   CX, DI
+	MOVQ  DI, 56(SP)
+	TESTQ DI, DI
+	JZ    dict_search_none_encodeBetterBlockDictA5Asm2MB
+
+dictb5_find_slot_1_encodeBetterBlockDictA5Asm2MB:
+	MOVQ    56(SP), R8
+	TZCNTQ  R8, R8
+	SHLQ    $0x04, R8
+	MOVQ    8(SI)(R8*1), CX
+	MOVQ    CX, DI
+	SHRQ    $0x18, DI
+	MOVBQZX DI, DI
+	CMPQ    DI, $0x08
+	JBE     dictb5_find_eq_3_encodeBetterBlockDictA5Asm2MB
+	CMPQ    DI, 120(SP)
+	JA      dictb5_find_next_2_encodeBetterBlockDictA5Asm2MB
+	MOVQ    136(SP), R9
+	MOVL    CX, R10
+	ANDL    $0x00ffffff, R10
+	MOVQ    book_base+80(FP), R8
+	ADDQ    R8, R10
+	MOVL    $0x00000008, R11
+	LEAQ    -8(DI), R12
+
+dictb5_find_eq_loop_4_encodeBetterBlockDictA5Asm2MB:
+	CMPQ R11, R12
+	JAE  dictb5_find_eq_tail_5_encodeBetterBlockDictA5Asm2MB
+	MOVQ (R9)(R11*1), R8
+	CMPQ R8, (R10)(R11*1)
+	JNE  dictb5_find_next_2_encodeBetterBlockDictA5Asm2MB
+	ADDQ $0x08, R11
+	JMP  dictb5_find_eq_loop_4_encodeBetterBlockDictA5Asm2MB
+
+dictb5_find_eq_tail_5_encodeBetterBlockDictA5Asm2MB:
+	MOVQ -8(R9)(DI*1), R8
+	CMPQ R8, -8(R10)(DI*1)
+	JNE  dictb5_find_next_2_encodeBetterBlockDictA5Asm2MB
+
+dictb5_find_eq_3_encodeBetterBlockDictA5Asm2MB:
+	SHRQ    $0x20, CX
+	MOVWQZX CX, CX
+	MOVQ    128(SP), R9
+	LEAQ    -1(R9), R8
+	CMPQ    R8, $0x03
+	JA      dictb5_find_unfused_6_encodeBetterBlockDictA5Asm2MB
+	CMPL    CX, $0x00004000
+	JAE     dictb5_find_unfused_6_encodeBetterBlockDictA5Asm2MB
+	MOVL    $0x00000002, R8
+	CMPL    CX, $0x40
+	JB      dictb5_find_cost_7_encodeBetterBlockDictA5Asm2MB
+	MOVL    $0x00000003, R8
+	JMP     dictb5_find_cost_7_encodeBetterBlockDictA5Asm2MB
+
+dictb5_find_unfused_6_encodeBetterBlockDictA5Asm2MB:
+	MOVL $0x00000002, R8
+	CMPL CX, $0x00000100
+	JB   dictb5_find_unfused_6_encodeBetterBlockDictA5Asm2MB_lits
+	INCL R8
+
+dictb5_find_unfused_6_encodeBetterBlockDictA5Asm2MB_lits:
+	TESTQ R9, R9
+	JZ    dictb5_find_cost_7_encodeBetterBlockDictA5Asm2MB
+	INCL  R8
+	CMPQ  R9, $0x1d
+	JBE   dictb5_find_cost_7_encodeBetterBlockDictA5Asm2MB
+	INCL  R8
+	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_7_encodeBetterBlockDictA5Asm2MB
+	INCL  R8
+	CMPQ  R9, $0x0001001d
+	JBE   dictb5_find_cost_7_encodeBetterBlockDictA5Asm2MB
+	INCL  R8
+
+dictb5_find_cost_7_encodeBetterBlockDictA5Asm2MB:
+	SUBQ R8, DI
+	CMPQ DI, 104(SP)
+	JLE  dictb5_find_next_2_encodeBetterBlockDictA5Asm2MB
+	MOVQ DI, 104(SP)
+	MOVQ CX, 88(SP)
+	ADDQ R8, DI
+	MOVQ DI, 96(SP)
+
+dictb5_find_next_2_encodeBetterBlockDictA5Asm2MB:
+	MOVQ  56(SP), CX
+	LEAQ  -1(CX), R8
+	ANDQ  R8, CX
+	MOVQ  CX, 56(SP)
+	TESTQ CX, CX
+	JNZ   dictb5_find_slot_1_encodeBetterBlockDictA5Asm2MB
+	MOVQ  96(SP), R8
+	TESTQ R8, R8
+	JZ    dict_search_none_encodeBetterBlockDictA5Asm2MB
+	ADDQ  $0x01, 72(SP)
+	JMP   dict_entry_encodeBetterBlockDictA5Asm2MB
+
+dict_search_none_encodeBetterBlockDictA5Asm2MB:
+	MOVQ 32(SP), DX
+	JMP  search_loop_encodeBetterBlockDictA5Asm2MB
+
+candidateS_match_encodeBetterBlockDictA5Asm2MB:
+	SHRQ    $0x08, DI
+	MOVQ    DI, R10
+	SHLQ    $0x08, R10
+	IMULQ   R9, R10
+	SHRQ    $0x2f, R10
+	MOVL    (SI)(R10*4), CX
+	INCL    DX
+	MOVL    DX, (SI)(R10*4)
+	CMPL    (BX)(CX*1), DI
+	JEQ     candidate_match_encodeBetterBlockDictA5Asm2MB
+	DECL    DX
+	MOVL    R8, CX
+	PCALIGN $0x10
+
+candidate_match_encodeBetterBlockDictA5Asm2MB:
+	MOVQ  16(SP), SI
+	TESTL CX, CX
+	JZ    match_extend_back_end_encodeBetterBlockDictA5Asm2MB
+
+match_extend_back_loop_encodeBetterBlockDictA5Asm2MB:
+	CMPL DX, SI
+	JBE  match_extend_back_end_encodeBetterBlockDictA5Asm2MB
+	MOVB -1(BX)(CX*1), DI
+	MOVB -1(BX)(DX*1), R8
+	CMPB DI, R8
+	JNE  match_extend_back_end_encodeBetterBlockDictA5Asm2MB
+	LEAL -1(DX), DX
+	DECL CX
+	JZ   match_extend_back_end_encodeBetterBlockDictA5Asm2MB
+	JMP  match_extend_back_loop_encodeBetterBlockDictA5Asm2MB
+
+match_extend_back_end_encodeBetterBlockDictA5Asm2MB:
+	MOVL DX, SI
+	SUBQ 16(SP), SI
+	LEAQ 4(AX)(SI*1), SI
+	CMPQ SI, (SP)
+	JB   match_dst_size_check_encodeBetterBlockDictA5Asm2MB
+	MOVQ $0x00000000, ret+120(FP)
+	RET
+
+match_dst_size_check_encodeBetterBlockDictA5Asm2MB:
+	MOVL DX, SI
+	ADDL $0x04, DX
+	ADDL $0x04, CX
+	MOVQ src_len+32(FP), R8
+	SUBL DX, R8
+	LEAQ (BX)(DX*1), R9
+	LEAQ (BX)(CX*1), R10
+
+	// matchLen
+	XORL DI, DI
+	JMP  matchlen_loop_16_entry_match_nolit_encodeBetterBlockDictA5Asm2MB
+	PCALIGN $0x10
+
+matchlen_loopback_16_match_nolit_encodeBetterBlockDictA5Asm2MB:
+	MOVQ (R9)(DI*1), R11
+	MOVQ 8(R9)(DI*1), R12
+	XORQ (R10)(DI*1), R11
+	JNZ  matchlen_bsf_8_match_nolit_encodeBetterBlockDictA5Asm2MB
+	XORQ 8(R10)(DI*1), R12
+	JNZ  matchlen_bsf_16match_nolit_encodeBetterBlockDictA5Asm2MB
+	LEAL -16(R8), R8
+	LEAL 16(DI), DI
+
+matchlen_loop_16_entry_match_nolit_encodeBetterBlockDictA5Asm2MB:
+	CMPL R8, $0x10
+	JAE  matchlen_loopback_16_match_nolit_encodeBetterBlockDictA5Asm2MB
+	JMP  matchlen_match8_match_nolit_encodeBetterBlockDictA5Asm2MB
+	PCALIGN $0x10
+
+matchlen_bsf_16match_nolit_encodeBetterBlockDictA5Asm2MB:
+	TZCNTQ R12, R12
+	SARQ   $0x03, R12
+	LEAL   8(DI)(R12*1), DI
+	JMP    match_nolit_end_encodeBetterBlockDictA5Asm2MB
+
+matchlen_match8_match_nolit_encodeBetterBlockDictA5Asm2MB:
+	CMPL R8, $0x08
+	JB   matchlen_match4_match_nolit_encodeBetterBlockDictA5Asm2MB
+	MOVQ (R9)(DI*1), R11
+	XORQ (R10)(DI*1), R11
+	JNZ  matchlen_bsf_8_match_nolit_encodeBetterBlockDictA5Asm2MB
+	LEAL -8(R8), R8
+	LEAL 8(DI), DI
+	JMP  matchlen_match4_match_nolit_encodeBetterBlockDictA5Asm2MB
+	PCALIGN $0x10
+
+matchlen_bsf_8_match_nolit_encodeBetterBlockDictA5Asm2MB:
+	TZCNTQ R11, R11
+	SARQ   $0x03, R11
+	ADDL   R11, DI
+	JMP    match_nolit_end_encodeBetterBlockDictA5Asm2MB
+
+matchlen_match4_match_nolit_encodeBetterBlockDictA5Asm2MB:
+	CMPL R8, $0x04
+	JB   matchlen_match2_match_nolit_encodeBetterBlockDictA5Asm2MB
+	MOVL (R9)(DI*1), R11
+	CMPL (R10)(DI*1), R11
+	JNE  matchlen_match2_match_nolit_encodeBetterBlockDictA5Asm2MB
+	LEAL -4(R8), R8
+	LEAL 4(DI), DI
+
+matchlen_match2_match_nolit_encodeBetterBlockDictA5Asm2MB:
+	CMPL R8, $0x01
+	JE   matchlen_match1_match_nolit_encodeBetterBlockDictA5Asm2MB
+	JB   match_nolit_end_encodeBetterBlockDictA5Asm2MB
+	MOVW (R9)(DI*1), R11
+	CMPW (R10)(DI*1), R11
+	JNE  matchlen_match1_match_nolit_encodeBetterBlockDictA5Asm2MB
+	LEAL 2(DI), DI
+	SUBL $0x02, R8
+	JZ   match_nolit_end_encodeBetterBlockDictA5Asm2MB
+
+matchlen_match1_match_nolit_encodeBetterBlockDictA5Asm2MB:
+	MOVB    (R9)(DI*1), R11
+	CMPB    (R10)(DI*1), R11
+	JNE     match_nolit_end_encodeBetterBlockDictA5Asm2MB
+	LEAL    1(DI), DI
+	PCALIGN $0x10
+
+match_nolit_end_encodeBetterBlockDictA5Asm2MB:
+	MOVL DX, R8
+	SUBL CX, R8
+	CMPL DI, $0x00
+	JA   match_length_ok_encodeBetterBlockDictA5Asm2MB
+	CMPL R8, $0x0001003f
+	JBE  match_length_ok_encodeBetterBlockDictA5Asm2MB
+	CMPQ R8, 24(SP)
+	JE   match_length_ok_encodeBetterBlockDictA5Asm2MB
+	MOVQ 32(SP), DX
+	INCL DX
+	JMP  search_loop_encodeBetterBlockDictA5Asm2MB
+
+match_length_ok_encodeBetterBlockDictA5Asm2MB:
+	MOVQ  64(SP), CX
+	SHRQ  $0x07, CX
+	CMPQ  72(SP), CX
+	JB    dict_match_copy_encodeBetterBlockDictA5Asm2MB
+	MOVL  SI, R9
+	SUBQ  16(SP), R9
+	ADDQ  $0x01, 64(SP)
+	LEAQ  (BX)(SI*1), CX
+	MOVQ  CX, 136(SP)
+	MOVQ  (CX), R10
+	SHLQ  $0x20, R10
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, R10
+	MOVQ  40(SP), CX
+	SHRQ  CL, R10
+	MOVQ  R10, R11
+	SHRQ  $0x06, R11
+	MOVQ  48(SP), CX
+	MOVQ  (CX)(R11*8), R11
+	MOVQ  R10, CX
+	SHRQ  CL, R11
+	TESTQ $0x00000001, R11
+	JZ    dict_match_copy_encodeBetterBlockDictA5Asm2MB
+	MOVQ  src_len+32(FP), CX
+	SUBQ  SI, CX
+	MOVQ  CX, 120(SP)
+	MOVQ  R9, 128(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 96(SP)
+	MOVQ  CX, 104(SP)
+	SHRQ  $0x04, R10
+	SHLQ  $0x06, R10
+	MOVQ  pb_base+56(FP), R9
+	ADDQ  R10, R9
+	MOVQ  136(SP), R11
+	MOVQ  (R11), R11
+	XORL  R10, R10
+	MOVQ  (R9), R12
+	XORQ  R11, R12
+	MOVQ  8(R9), CX
+	SHRQ  $0x30, CX
+	SHLQ  CL, R12
+	MOVQ  R12, CX
+	NEGQ  CX
+	ORQ   R12, CX
+	SHRQ  $0x3f, CX
+	XORQ  $0x01, CX
+	ORQ   CX, R10
+	MOVQ  16(R9), R12
+	XORQ  R11, R12
+	MOVQ  24(R9), CX
+	SHRQ  $0x30, CX
+	SHLQ  CL, R12
+	MOVQ  R12, CX
+	NEGQ  CX
+	ORQ   R12, CX
+	SHRQ  $0x3f, CX
+	XORQ  $0x01, CX
+	SHLQ  $0x01, CX
+	ORQ   CX, R10
+	MOVQ  32(R9), R12
+	XORQ  R11, R12
+	MOVQ  40(R9), CX
+	SHRQ  $0x30, CX
+	SHLQ  CL, R12
+	MOVQ  R12, CX
+	NEGQ  CX
+	ORQ   R12, CX
+	SHRQ  $0x3f, CX
+	XORQ  $0x01, CX
+	SHLQ  $0x02, CX
+	ORQ   CX, R10
+	MOVQ  48(R9), R12
+	XORQ  R11, R12
+	MOVQ  56(R9), CX
+	SHRQ  $0x30, CX
+	SHLQ  CL, R12
+	MOVQ  R12, CX
+	NEGQ  CX
+	ORQ   R12, CX
+	SHRQ  $0x3f, CX
+	XORQ  $0x01, CX
+	SHLQ  $0x03, CX
+	ORQ   CX, R10
+	MOVQ  R10, 56(SP)
+	TESTQ R10, R10
+	JZ    dict_match_copy_encodeBetterBlockDictA5Asm2MB
+
+dictb5_find_slot_8_encodeBetterBlockDictA5Asm2MB:
+	MOVQ    56(SP), R11
+	TZCNTQ  R11, R11
+	SHLQ    $0x04, R11
+	MOVQ    8(R9)(R11*1), CX
+	MOVQ    CX, R10
+	SHRQ    $0x18, R10
+	MOVBQZX R10, R10
+	CMPQ    R10, $0x08
+	JBE     dictb5_find_eq_10_encodeBetterBlockDictA5Asm2MB
+	CMPQ    R10, 120(SP)
+	JA      dictb5_find_next_9_encodeBetterBlockDictA5Asm2MB
+	MOVQ    136(SP), R12
+	MOVL    CX, R13
+	ANDL    $0x00ffffff, R13
+	MOVQ    book_base+80(FP), R11
+	ADDQ    R11, R13
+	MOVL    $0x00000008, R14
+	LEAQ    -8(R10), R15
+
+dictb5_find_eq_loop_11_encodeBetterBlockDictA5Asm2MB:
+	CMPQ R14, R15
+	JAE  dictb5_find_eq_tail_12_encodeBetterBlockDictA5Asm2MB
+	MOVQ (R12)(R14*1), R11
+	CMPQ R11, (R13)(R14*1)
+	JNE  dictb5_find_next_9_encodeBetterBlockDictA5Asm2MB
+	ADDQ $0x08, R14
+	JMP  dictb5_find_eq_loop_11_encodeBetterBlockDictA5Asm2MB
+
+dictb5_find_eq_tail_12_encodeBetterBlockDictA5Asm2MB:
+	MOVQ -8(R12)(R10*1), R11
+	CMPQ R11, -8(R13)(R10*1)
+	JNE  dictb5_find_next_9_encodeBetterBlockDictA5Asm2MB
+
+dictb5_find_eq_10_encodeBetterBlockDictA5Asm2MB:
+	SHRQ    $0x20, CX
+	MOVWQZX CX, CX
+	MOVQ    128(SP), R12
+	LEAQ    -1(R12), R11
+	CMPQ    R11, $0x03
+	JA      dictb5_find_unfused_13_encodeBetterBlockDictA5Asm2MB
+	CMPL    CX, $0x00004000
+	JAE     dictb5_find_unfused_13_encodeBetterBlockDictA5Asm2MB
+	MOVL    $0x00000002, R11
+	CMPL    CX, $0x40
+	JB      dictb5_find_cost_14_encodeBetterBlockDictA5Asm2MB
+	MOVL    $0x00000003, R11
+	JMP     dictb5_find_cost_14_encodeBetterBlockDictA5Asm2MB
+
+dictb5_find_unfused_13_encodeBetterBlockDictA5Asm2MB:
+	MOVL $0x00000002, R11
+	CMPL CX, $0x00000100
+	JB   dictb5_find_unfused_13_encodeBetterBlockDictA5Asm2MB_lits
+	INCL R11
+
+dictb5_find_unfused_13_encodeBetterBlockDictA5Asm2MB_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_14_encodeBetterBlockDictA5Asm2MB
+	INCL  R11
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_14_encodeBetterBlockDictA5Asm2MB
+	INCL  R11
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_14_encodeBetterBlockDictA5Asm2MB
+	INCL  R11
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_14_encodeBetterBlockDictA5Asm2MB
+	INCL  R11
+
+dictb5_find_cost_14_encodeBetterBlockDictA5Asm2MB:
+	SUBQ R11, R10
+	CMPQ R10, 104(SP)
+	JLE  dictb5_find_next_9_encodeBetterBlockDictA5Asm2MB
+	MOVQ R10, 104(SP)
+	MOVQ CX, 88(SP)
+	ADDQ R11, R10
+	MOVQ R10, 96(SP)
+
+dictb5_find_next_9_encodeBetterBlockDictA5Asm2MB:
+	MOVQ  56(SP), CX
+	LEAQ  -1(CX), R11
+	ANDQ  R11, CX
+	MOVQ  CX, 56(SP)
+	TESTQ CX, CX
+	JNZ   dictb5_find_slot_8_encodeBetterBlockDictA5Asm2MB
+	MOVQ  96(SP), R11
+	TESTQ R11, R11
+	JZ    dict_match_copy_encodeBetterBlockDictA5Asm2MB
+	ADDQ  $0x01, 72(SP)
+	LEAQ  4(DI), CX
+	CMPQ  CX, $0x50
+	JA    dict_match_copy_encodeBetterBlockDictA5Asm2MB
+	MOVQ  128(SP), R10
+	TESTQ R10, R10
+	JZ    dictb5_copy_size_15_encodeBetterBlockDictA5Asm2MB
+	CMPQ  R10, $0x04
+	JA    dictb5_copy_lits_17_encodeBetterBlockDictA5Asm2MB
+	CMPQ  R8, $0x40
+	JB    dictb5_copy_lits_17_encodeBetterBlockDictA5Asm2MB
+	CMPQ  R8, $0x0001003f
+	JA    dictb5_copy_lits_17_encodeBetterBlockDictA5Asm2MB_copy3
+	MOVL  $0x00000003, R9
+	CMPQ  CX, $0x0b
+	JBE   dictb5_copy_sized_16_encodeBetterBlockDictA5Asm2MB
+	INCL  R9
+	CMPQ  CX, $0x24
+	JBE   dictb5_copy_sized_16_encodeBetterBlockDictA5Asm2MB
+	INCL  R9
+	JMP   dictb5_copy_sized_16_encodeBetterBlockDictA5Asm2MB
+
+dictb5_copy_lits_17_encodeBetterBlockDictA5Asm2MB_copy3:
+	CMPQ R10, $0x03
+	JBE  dictb5_copy_size_15_encodeBetterBlockDictA5Asm2MB
+
+dictb5_copy_lits_17_encodeBetterBlockDictA5Asm2MB:
+	XORL  R9, R9
+	TESTQ R10, R10
+	JZ    dictb5_copy_size_15_encodeBetterBlockDictA5Asm2MB_add
+	INCL  R9
+	CMPQ  R10, $0x1d
+	JBE   dictb5_copy_size_15_encodeBetterBlockDictA5Asm2MB_add
+	INCL  R9
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_copy_size_15_encodeBetterBlockDictA5Asm2MB_add
+	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_copy_size_15_encodeBetterBlockDictA5Asm2MB_add
+	INCL  R9
+	JMP   dictb5_copy_size_15_encodeBetterBlockDictA5Asm2MB_add
+
+dictb5_copy_size_15_encodeBetterBlockDictA5Asm2MB:
+	XORL R9, R9
+
+dictb5_copy_size_15_encodeBetterBlockDictA5Asm2MB_add:
+	CMPQ R8, $0x0001003f
+	JBE  dictb5_copy_near_18_encodeBetterBlockDictA5Asm2MB
+	ADDL $0x04, R9
+	CMPQ CX, $0x40
+	JBE  dictb5_copy_sized_16_encodeBetterBlockDictA5Asm2MB
+	INCL R9
+	JMP  dictb5_copy_sized_16_encodeBetterBlockDictA5Asm2MB
+
+dictb5_copy_near_18_encodeBetterBlockDictA5Asm2MB:
+	CMPQ R8, $0x00000400
+	JA   dictb5_copy_two_19_encodeBetterBlockDictA5Asm2MB
+	ADDL $0x02, R9
+	CMPQ CX, $0x12
+	JBE  dictb5_copy_sized_16_encodeBetterBlockDictA5Asm2MB
+	INCL R9
+	JMP  dictb5_copy_sized_16_encodeBetterBlockDictA5Asm2MB
+
+dictb5_copy_two_19_encodeBetterBlockDictA5Asm2MB:
+	ADDL $0x03, R9
+	CMPQ CX, $0x40
+	JBE  dictb5_copy_sized_16_encodeBetterBlockDictA5Asm2MB
+	INCL R9
+
+dictb5_copy_sized_16_encodeBetterBlockDictA5Asm2MB:
+	NEGQ R9
+	ADDQ CX, R9
+	CMPQ 104(SP), R9
+	JLE  dict_match_copy_encodeBetterBlockDictA5Asm2MB
+	MOVL SI, DX
+	JMP  dict_entry_encodeBetterBlockDictA5Asm2MB
+
+dict_match_copy_encodeBetterBlockDictA5Asm2MB:
+	MOVQ R8, 24(SP)
+
+	// Check if we can combine lit+copy
+	MOVQ 16(SP), R9
+	MOVL SI, CX
+	SUBL R9, CX
+	JZ   match_emit_nolits_encodeBetterBlockDictA5Asm2MB
+	CMPL R8, $0x00000040
+	JL   match_emit_lits_encodeBetterBlockDictA5Asm2MB
+	CMPL R8, $0x0001003f
+	JA   match_emit_copy3_encodeBetterBlockDictA5Asm2MB
+	CMPL CX, $0x04
+	JA   match_emit_lits_encodeBetterBlockDictA5Asm2MB
+	MOVL (BX)(R9*1), R9
+	ADDL DI, DX
+	ADDL $0x04, DI
+	MOVQ DX, 16(SP)
+
+	// emitCopy2WithLits
+	XORQ    R10, R10
+	SUBL    $0x40, R8
+	LEAL    -11(DI), R11
+	LEAL    -4(DI), DI
+	MOVW    R8, 1(AX)
+	CMPL    DI, $0x07
+	CMOVLGE R11, R10
+	MOVQ    $0x00000007, R8
+	CMOVLLT DI, R8
+	LEAL    -1(CX)(R8*4), R8
+	MOVL    $0x00000003, DI
+	LEAL    (DI)(R8*8), R8
+	MOVB    R8, (AX)
+	ADDQ    $0x03, AX
+	MOVL    R9, (AX)
+	ADDQ    CX, AX
+	TESTL   R10, R10
+	JZ      match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm2MB
+	LEAL    -26(R10), CX
+	CMPL    CX, $0x03
+	JA      repeat_t5_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm2MB
+	MOVB    $0xac, (AX)
+	LEAL    -23(R10), CX
+	SHLL    $0x03, CX
+	ORL     $0x04, CX
+	MOVB    CL, 1(AX)
+	ADDQ    $0x02, AX
+	JMP     match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm2MB
+
+repeat_t5_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm2MB:
+	// emitRepeat
+	CMPL R10, $0x1d
+	JBE  repeat_one_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm2MB
+	LEAL -30(R10), CX
+	CMPL R10, $0x0000011e
+	JB   repeat_two_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm2MB
+	CMPL R10, $0x0001001e
+	JB   repeat_three_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm2MB
+	MOVB $0xfc, (AX)
+	MOVL CX, 1(AX)
+	ADDQ $0x04, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm2MB
+
+repeat_three_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm2MB:
+	MOVB $0xf4, (AX)
+	MOVW CX, 1(AX)
+	ADDQ $0x03, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm2MB
+
+repeat_two_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm2MB:
+	MOVB $0xec, (AX)
+	MOVB CL, 1(AX)
+	ADDQ $0x02, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm2MB
+
+repeat_one_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm2MB:
+	XORL CX, CX
+	LEAL -4(CX)(R10*8), CX
+	MOVB CL, (AX)
+	ADDQ $0x01, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm2MB
+
+match_emit_copy3_encodeBetterBlockDictA5Asm2MB:
+	CMPL CX, $0x03
+	JA   match_emit_lits_encodeBetterBlockDictA5Asm2MB
+	MOVQ 16(SP), R9
+	MOVL (BX)(R9*1), R9
+	ADDL DI, DX
+	ADDL $0x04, DI
+	MOVQ DX, 16(SP)
+
+	// emitCopy3
+	LEAL -4(DI), DI
+	LEAL -65536(R8), R8
+	SHLL $0x0b, R8
+	LEAL 7(R8)(CX*8), R8
+	CMPL DI, $0x3c
+	JBE  emit_copy3_0_match_emit_lits_encodeBetterBlockDictA5Asm2MB
+	LEAL -60(DI), R10
+	CMPL DI, $0x0000013c
+	JB   emit_copy3_1_match_emit_lits_encodeBetterBlockDictA5Asm2MB
+	CMPL DI, $0x0001003c
+	JB   emit_copy3_2_match_emit_lits_encodeBetterBlockDictA5Asm2MB
+	ADDL $0x000007e0, R8
+	MOVL R8, (AX)
+	MOVL R10, 4(AX)
+	ADDQ $0x07, AX
+	JMP  match_emit_copy_litsencodeBetterBlockDictA5Asm2MB
+
+emit_copy3_2_match_emit_lits_encodeBetterBlockDictA5Asm2MB:
+	ADDL $0x000007c0, R8
+	MOVL R8, (AX)
+	MOVW R10, 4(AX)
+	ADDQ $0x06, AX
+	JMP  match_emit_copy_litsencodeBetterBlockDictA5Asm2MB
+
+emit_copy3_1_match_emit_lits_encodeBetterBlockDictA5Asm2MB:
+	ADDL $0x000007a0, R8
+	MOVL R8, (AX)
+	MOVB R10, 4(AX)
+	ADDQ $0x05, AX
+	JMP  match_emit_copy_litsencodeBetterBlockDictA5Asm2MB
+
+emit_copy3_0_match_emit_lits_encodeBetterBlockDictA5Asm2MB:
+	SHLL $0x05, DI
+	ORL  DI, R8
+	MOVL R8, (AX)
+	ADDQ $0x04, AX
+
+match_emit_copy_litsencodeBetterBlockDictA5Asm2MB:
+	MOVL R9, (AX)
+	ADDQ CX, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm2MB
+
+match_emit_lits_encodeBetterBlockDictA5Asm2MB:
+	LEAQ (BX)(R9*1), R9
+
+	// emitLiteral
+	LEAL -1(CX), R10
+	CMPL R10, $0x1d
+	JB   one_byte_match_emit_encodeBetterBlockDictA5Asm2MB
+	SUBL $0x1d, R10
+	CMPL R10, $0x00000100
+	JB   two_bytes_match_emit_encodeBetterBlockDictA5Asm2MB
+	CMPL R10, $0x00010000
+	JB   three_bytes_match_emit_encodeBetterBlockDictA5Asm2MB
+	MOVL R10, R11
+	SHRL $0x10, R11
+	MOVB $0xf8, (AX)
+	MOVW R10, 1(AX)
+	MOVB R11, 3(AX)
+	ADDQ $0x04, AX
+	ADDL $0x1d, R10
+	JMP  memmove_long_match_emit_encodeBetterBlockDictA5Asm2MB
+
+three_bytes_match_emit_encodeBetterBlockDictA5Asm2MB:
+	MOVB $0xf0, (AX)
+	MOVW R10, 1(AX)
+	ADDQ $0x03, AX
+	ADDL $0x1d, R10
+	JMP  memmove_long_match_emit_encodeBetterBlockDictA5Asm2MB
+
+two_bytes_match_emit_encodeBetterBlockDictA5Asm2MB:
+	MOVB $0xe8, (AX)
+	MOVB R10, 1(AX)
+	ADDL $0x1d, R10
+	ADDQ $0x02, AX
+	CMPL R10, $0x40
+	JB   memmove_midmatch_emit_encodeBetterBlockDictA5Asm2MB
+	JMP  memmove_long_match_emit_encodeBetterBlockDictA5Asm2MB
+
+one_byte_match_emit_encodeBetterBlockDictA5Asm2MB:
+	SHLB $0x03, R10
+	MOVB R10, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(CX*1), R10
+
+	// genMemMoveShort
+	// margin: 16, min move: 1
+	CMPQ CX, $0x10
+	JBE  emit_lit_memmove_match_emit_encodeBetterBlockDictA5Asm2MB_memmove_move_8through16
+	CMPQ CX, $0x20
+	JBE  emit_lit_memmove_match_emit_encodeBetterBlockDictA5Asm2MB_memmove_move_17through32
+	JMP  emit_lit_memmove_match_emit_encodeBetterBlockDictA5Asm2MB_memmove_move_33through64
+	PCALIGN $0x10
+
+emit_lit_memmove_match_emit_encodeBetterBlockDictA5Asm2MB_memmove_move_8through16:
+	MOVOU (R9), X0
+	MOVOU X0, (AX)
+	JMP   memmove_end_copy_match_emit_encodeBetterBlockDictA5Asm2MB
+
+emit_lit_memmove_match_emit_encodeBetterBlockDictA5Asm2MB_memmove_move_17through32:
+	MOVOU (R9), X0
+	MOVOU -16(R9)(CX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(CX*1)
+	JMP   memmove_end_copy_match_emit_encodeBetterBlockDictA5Asm2MB
+
+emit_lit_memmove_match_emit_encodeBetterBlockDictA5Asm2MB_memmove_move_33through64:
+	MOVOU (R9), X0
+	MOVOU 16(R9), X1
+	MOVOU -32(R9)(CX*1), X2
+	MOVOU -16(R9)(CX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(CX*1)
+	MOVOU X3, -16(AX)(CX*1)
+
+memmove_end_copy_match_emit_encodeBetterBlockDictA5Asm2MB:
+	MOVQ R10, AX
+	JMP  match_emit_nolits_encodeBetterBlockDictA5Asm2MB
+
+memmove_midmatch_emit_encodeBetterBlockDictA5Asm2MB:
+	LEAQ (AX)(CX*1), R10
+
+	// genMemMoveShort
+	// margin: 15, min move: 30
+	CMPQ CX, $0x20
+	JBE  emit_lit_memmove_mid_match_emit_encodeBetterBlockDictA5Asm2MB_memmove_move_17through32
+	JMP  emit_lit_memmove_mid_match_emit_encodeBetterBlockDictA5Asm2MB_memmove_move_33through64
+
+emit_lit_memmove_mid_match_emit_encodeBetterBlockDictA5Asm2MB_memmove_move_17through32:
+	MOVOU (R9), X0
+	MOVOU -16(R9)(CX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(CX*1)
+	JMP   memmove_mid_end_copy_match_emit_encodeBetterBlockDictA5Asm2MB
+
+emit_lit_memmove_mid_match_emit_encodeBetterBlockDictA5Asm2MB_memmove_move_33through64:
+	MOVOU (R9), X0
+	MOVOU 16(R9), X1
+	MOVOU -32(R9)(CX*1), X2
+	MOVOU -16(R9)(CX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(CX*1)
+	MOVOU X3, -16(AX)(CX*1)
+
+memmove_mid_end_copy_match_emit_encodeBetterBlockDictA5Asm2MB:
+	MOVQ R10, AX
+	JMP  match_emit_nolits_encodeBetterBlockDictA5Asm2MB
+
+memmove_long_match_emit_encodeBetterBlockDictA5Asm2MB:
+	LEAQ (AX)(CX*1), R10
+
+	// genMemMoveLong
+	MOVOU   (R9), X0
+	MOVOU   16(R9), X1
+	MOVOU   -32(R9)(CX*1), X2
+	MOVOU   -16(R9)(CX*1), X3
+	MOVQ    CX, R12
+	SHRQ    $0x05, R12
+	MOVQ    AX, R11
+	ANDL    $0x0000001f, R11
+	MOVQ    $0x00000040, R13
+	SUBQ    R11, R13
+	DECQ    R12
+	JA      emit_lit_memmove_long_match_emit_encodeBetterBlockDictA5Asm2MBlarge_forward_sse_loop_32
+	LEAQ    -32(R9)(R13*1), R11
+	LEAQ    -32(AX)(R13*1), R14
+	PCALIGN $0x10
+
+emit_lit_memmove_long_match_emit_encodeBetterBlockDictA5Asm2MBlarge_big_loop_back:
+	MOVOU (R11), X4
+	MOVOU 16(R11), X5
+	MOVOA X4, (R14)
+	MOVOA X5, 16(R14)
+	ADDQ  $0x20, R14
+	ADDQ  $0x20, R11
+	ADDQ  $0x20, R13
+	DECQ  R12
+	JNA   emit_lit_memmove_long_match_emit_encodeBetterBlockDictA5Asm2MBlarge_big_loop_back
+
+emit_lit_memmove_long_match_emit_encodeBetterBlockDictA5Asm2MBlarge_forward_sse_loop_32:
+	MOVOU -32(R9)(R13*1), X4
+	MOVOU -16(R9)(R13*1), X5
+	MOVOA X4, -32(AX)(R13*1)
+	MOVOA X5, -16(AX)(R13*1)
+	ADDQ  $0x20, R13
+	CMPQ  CX, R13
+	JAE   emit_lit_memmove_long_match_emit_encodeBetterBlockDictA5Asm2MBlarge_forward_sse_loop_32
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(CX*1)
+	MOVOU X3, -16(AX)(CX*1)
+	MOVQ  R10, AX
+
+match_emit_nolits_encodeBetterBlockDictA5Asm2MB:
+	ADDL DI, DX
+	ADDL $0x04, DI
+	MOVQ DX, 16(SP)
+
+	// emitCopy
+	CMPL R8, $0x0001003f
+	JBE  two_byte_offset_match_nolit_encodeBetterBlockDictA5Asm2MB
+
+	// emitCopy3
+	LEAL -4(DI), DI
+	LEAL -65536(R8), CX
+	SHLL $0x0b, CX
+	ADDL $0x07, CX
+	CMPL DI, $0x3c
+	JBE  emit_copy3_0_match_nolit_encodeBetterBlockDictA5Asm2MB_emit3
+	LEAL -60(DI), R8
+	CMPL DI, $0x0000013c
+	JB   emit_copy3_1_match_nolit_encodeBetterBlockDictA5Asm2MB_emit3
+	CMPL DI, $0x0001003c
+	JB   emit_copy3_2_match_nolit_encodeBetterBlockDictA5Asm2MB_emit3
+	ADDL $0x000007e0, CX
+	MOVL CX, (AX)
+	MOVL R8, 4(AX)
+	ADDQ $0x07, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm2MB
+
+emit_copy3_2_match_nolit_encodeBetterBlockDictA5Asm2MB_emit3:
+	ADDL $0x000007c0, CX
+	MOVL CX, (AX)
+	MOVW R8, 4(AX)
+	ADDQ $0x06, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm2MB
+
+emit_copy3_1_match_nolit_encodeBetterBlockDictA5Asm2MB_emit3:
+	ADDL $0x000007a0, CX
+	MOVL CX, (AX)
+	MOVB R8, 4(AX)
+	ADDQ $0x05, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm2MB
+
+emit_copy3_0_match_nolit_encodeBetterBlockDictA5Asm2MB_emit3:
+	SHLL $0x05, DI
+	ORL  DI, CX
+	MOVL CX, (AX)
+	ADDQ $0x04, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm2MB
+
+two_byte_offset_match_nolit_encodeBetterBlockDictA5Asm2MB:
+	CMPL R8, $0x00000400
+	JA   two_byte_match_nolit_encodeBetterBlockDictA5Asm2MB
+	CMPL DI, $0x00000013
+	JAE  emit_one_longer_match_nolit_encodeBetterBlockDictA5Asm2MB
+	LEAL -1(R8), CX
+	SHLL $0x06, CX
+	LEAL -15(CX)(DI*4), CX
+	MOVW CX, (AX)
+	ADDQ $0x02, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm2MB
+
+emit_one_longer_match_nolit_encodeBetterBlockDictA5Asm2MB:
+	CMPL DI, $0x00000112
+	JAE  emit_copy1_repeat_match_nolit_encodeBetterBlockDictA5Asm2MB
+	LEAL -1(R8), CX
+	SHLL $0x06, CX
+	LEAL 61(CX), CX
+	MOVW CX, (AX)
+	LEAL -18(DI), CX
+	MOVB CL, 2(AX)
+	ADDQ $0x03, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm2MB
+
+emit_copy1_repeat_match_nolit_encodeBetterBlockDictA5Asm2MB:
+	LEAL -1(R8), CX
+	SHLL $0x06, CX
+	LEAL 57(CX), CX
+	MOVW CX, (AX)
+	ADDQ $0x02, AX
+	SUBL $0x12, DI
+	LEAL -30(DI), CX
+	CMPL DI, $0x0000011e
+	JB   repeat_two_emit_copy1_do_repeat_match_nolit_encodeBetterBlockDictA5Asm2MB
+	CMPL DI, $0x0001001e
+	JB   repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockDictA5Asm2MB
+	MOVB $0xfc, (AX)
+	MOVL CX, 1(AX)
+	ADDQ $0x04, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm2MB
+
+repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockDictA5Asm2MB:
+	MOVB $0xf4, (AX)
+	MOVW CX, 1(AX)
+	ADDQ $0x03, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm2MB
+
+repeat_two_emit_copy1_do_repeat_match_nolit_encodeBetterBlockDictA5Asm2MB:
+	MOVB $0xec, (AX)
+	MOVB CL, 1(AX)
+	ADDQ $0x02, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm2MB
+
+two_byte_match_nolit_encodeBetterBlockDictA5Asm2MB:
+	// emitCopy2
+	LEAL -64(R8), R8
+	LEAL -4(DI), DI
+	MOVW R8, 1(AX)
+	CMPL DI, $0x3c
+	JBE  emit_copy2_0_match_nolit_encodeBetterBlockDictA5Asm2MB_emit2
+	LEAL -60(DI), CX
+	CMPL DI, $0x0000013c
+	JB   emit_copy2_1_match_nolit_encodeBetterBlockDictA5Asm2MB_emit2
+	CMPL DI, $0x0001003c
+	JB   emit_copy2_2_match_nolit_encodeBetterBlockDictA5Asm2MB_emit2
+	MOVB $0xfe, (AX)
+	MOVL CX, 3(AX)
+	ADDQ $0x06, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm2MB
+
+emit_copy2_2_match_nolit_encodeBetterBlockDictA5Asm2MB_emit2:
+	MOVB $0xfa, (AX)
+	MOVW CX, 3(AX)
+	ADDQ $0x05, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm2MB
+
+emit_copy2_1_match_nolit_encodeBetterBlockDictA5Asm2MB_emit2:
+	MOVB $0xf6, (AX)
+	MOVB CL, 3(AX)
+	ADDQ $0x04, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm2MB
+
+emit_copy2_0_match_nolit_encodeBetterBlockDictA5Asm2MB_emit2:
+	MOVL $0x00000002, CX
+	LEAL (CX)(DI*4), CX
+	MOVB CL, (AX)
+	ADDQ $0x03, AX
+
+match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm2MB:
+	CMPQ DX, 8(SP)
+	JAE  emit_remainder_encodeBetterBlockDictA5Asm2MB
+	CMPQ AX, (SP)
+	JB   match_nolit_dst_ok_encodeBetterBlockDictA5Asm2MB
+	MOVQ $0x00000000, ret+120(FP)
+	RET
+
+match_nolit_dst_ok_encodeBetterBlockDictA5Asm2MB:
+	MOVQ  tmp+48(FP), CX
+	MOVQ  $0x00cf1bbcdcbfa563, DI
+	MOVQ  $0x9e3779b1, R8
+	LEAQ  1(SI), SI
+	LEAQ  -2(DX), R9
+	MOVQ  (BX)(SI*1), R10
+	MOVQ  1(BX)(SI*1), R11
+	MOVQ  (BX)(R9*1), R12
+	MOVQ  1(BX)(R9*1), R13
+	SHLQ  $0x08, R10
+	IMULQ DI, R10
+	SHRQ  $0x2f, R10
+	SHLQ  $0x20, R11
+	IMULQ R8, R11
+	SHRQ  $0x32, R11
+	SHLQ  $0x08, R12
+	IMULQ DI, R12
+	SHRQ  $0x2f, R12
+	SHLQ  $0x20, R13
+	IMULQ R8, R13
+	SHRQ  $0x32, R13
+	LEAQ  1(SI), R8
+	LEAQ  1(R9), R14
+	MOVL  SI, (CX)(R10*4)
+	MOVL  R9, (CX)(R12*4)
+	LEAQ  1(R9)(SI*1), R10
+	SHRQ  $0x01, R10
+	ADDQ  $0x01, SI
+	SUBQ  $0x01, R9
+	MOVL  R8, 524288(CX)(R11*4)
+	MOVL  R14, 524288(CX)(R13*4)
+
+index_loop_encodeBetterBlockDictA5Asm2MB:
+	CMPQ  R10, R9
+	JAE   search_loop_encodeBetterBlockDictA5Asm2MB
+	MOVQ  (BX)(SI*1), R8
+	MOVQ  (BX)(R10*1), R11
+	SHLQ  $0x08, R8
+	IMULQ DI, R8
+	SHRQ  $0x2f, R8
+	SHLQ  $0x08, R11
+	IMULQ DI, R11
+	SHRQ  $0x2f, R11
+	MOVL  SI, (CX)(R8*4)
+	MOVL  R10, (CX)(R11*4)
+	ADDQ  $0x02, SI
+	ADDQ  $0x02, R10
+	JMP   index_loop_encodeBetterBlockDictA5Asm2MB
+
+dict_entry_encodeBetterBlockDictA5Asm2MB:
+	MOVL DX, CX
+	SUBQ 16(SP), CX
+	LEAQ 4(AX)(CX*1), CX
+	CMPQ CX, (SP)
+	JB   dict_entry_ok_encodeBetterBlockDictA5Asm2MB
+	MOVQ $0x00000000, ret+120(FP)
+	RET
+
+dict_entry_ok_encodeBetterBlockDictA5Asm2MB:
+	MOVL DX, SI
+	MOVL DX, CX
+	SUBQ 16(SP), CX
+	MOVQ 88(SP), DI
+	LEAQ -1(CX), R8
+	CMPQ R8, $0x03
+	JA   dictb5_entry_unfused_20_encodeBetterBlockDictA5Asm2MB
+	CMPL DI, $0x00004000
+	JAE  dictb5_entry_unfused_20_encodeBetterBlockDictA5Asm2MB
+	MOVQ 16(SP), R9
+	MOVL (BX)(R9*1), R9
+	CMPL DI, $0x40
+	JAE  dictb5_entry_fused2_23_encodeBetterBlockDictA5Asm2MB
+	MOVB $0xcc, (AX)
+	SHLL $0x06, R8
+	ORL  DI, R8
+	MOVB R8, 1(AX)
+	MOVL R9, 2(AX)
+	LEAQ 2(AX)(CX*1), AX
+	JMP  dictb5_entry_done_22_encodeBetterBlockDictA5Asm2MB
+
+dictb5_entry_fused2_23_encodeBetterBlockDictA5Asm2MB:
+	MOVB $0xdc, (AX)
+	SHLL $0x0e, R8
+	ORL  DI, R8
+	MOVW R8, 1(AX)
+	MOVL R9, 3(AX)
+	LEAQ 3(AX)(CX*1), AX
+	JMP  dictb5_entry_done_22_encodeBetterBlockDictA5Asm2MB
+
+dictb5_entry_unfused_20_encodeBetterBlockDictA5Asm2MB:
+	TESTQ CX, CX
+	JZ    dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB
+	MOVQ  16(SP), DI
+	ADDQ  BX, DI
+
+	// emitLiteral
+	LEAL -1(CX), R8
+	CMPL R8, $0x1d
+	JB   one_byte_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_lits
+	SUBL $0x1d, R8
+	CMPL R8, $0x00000100
+	JB   two_bytes_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_lits
+	CMPL R8, $0x00010000
+	JB   three_bytes_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_lits
+	MOVL R8, R9
+	SHRL $0x10, R9
+	MOVB $0xf8, (AX)
+	MOVW R8, 1(AX)
+	MOVB R9, 3(AX)
+	ADDQ $0x04, AX
+	ADDL $0x1d, R8
+	JMP  memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_lits
+
+three_bytes_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_lits:
+	MOVB $0xf0, (AX)
+	MOVW R8, 1(AX)
+	ADDQ $0x03, AX
+	ADDL $0x1d, R8
+	JMP  memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_lits
+
+two_bytes_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_lits:
+	MOVB $0xe8, (AX)
+	MOVB R8, 1(AX)
+	ADDL $0x1d, R8
+	ADDQ $0x02, AX
+	CMPL R8, $0x40
+	JB   memmove_middictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_lits
+	JMP  memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_lits
+
+one_byte_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_lits:
+	SHLB $0x03, R8
+	MOVB R8, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(CX*1), R8
+
+	// genMemMoveShort
+	// margin: 16, min move: 1
+	CMPQ CX, $0x10
+	JBE  emit_lit_memmove_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_lits_memmove_move_8through16
+	CMPQ CX, $0x20
+	JBE  emit_lit_memmove_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_lits_memmove_move_17through32
+	JMP  emit_lit_memmove_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_lits_memmove_move_33through64
+	PCALIGN $0x10
+
+emit_lit_memmove_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_lits_memmove_move_8through16:
+	MOVOU (DI), X0
+	MOVOU X0, (AX)
+	JMP   memmove_end_copy_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_lits
+
+emit_lit_memmove_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_lits_memmove_move_17through32:
+	MOVOU (DI), X0
+	MOVOU -16(DI)(CX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(CX*1)
+	JMP   memmove_end_copy_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_lits
+
+emit_lit_memmove_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_lits_memmove_move_33through64:
+	MOVOU (DI), X0
+	MOVOU 16(DI), X1
+	MOVOU -32(DI)(CX*1), X2
+	MOVOU -16(DI)(CX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(CX*1)
+	MOVOU X3, -16(AX)(CX*1)
+
+memmove_end_copy_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_lits:
+	MOVQ R8, AX
+	JMP  dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB
+
+memmove_middictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_lits:
+	LEAQ (AX)(CX*1), R8
+
+	// genMemMoveShort
+	// margin: 15, min move: 30
+	CMPQ CX, $0x20
+	JBE  emit_lit_memmove_mid_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_lits_memmove_move_17through32
+	JMP  emit_lit_memmove_mid_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_lits_memmove_move_33through64
+
+emit_lit_memmove_mid_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_lits_memmove_move_17through32:
+	MOVOU (DI), X0
+	MOVOU -16(DI)(CX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(CX*1)
+	JMP   memmove_mid_end_copy_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_lits
+
+emit_lit_memmove_mid_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_lits_memmove_move_33through64:
+	MOVOU (DI), X0
+	MOVOU 16(DI), X1
+	MOVOU -32(DI)(CX*1), X2
+	MOVOU -16(DI)(CX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(CX*1)
+	MOVOU X3, -16(AX)(CX*1)
+
+memmove_mid_end_copy_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_lits:
+	MOVQ R8, AX
+	JMP  dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB
+
+memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_lits:
+	LEAQ (AX)(CX*1), R8
+
+	// genMemMoveLong
+	MOVOU   (DI), X0
+	MOVOU   16(DI), X1
+	MOVOU   -32(DI)(CX*1), X2
+	MOVOU   -16(DI)(CX*1), X3
+	MOVQ    CX, R10
+	SHRQ    $0x05, R10
+	MOVQ    AX, R9
+	ANDL    $0x0000001f, R9
+	MOVQ    $0x00000040, R11
+	SUBQ    R9, R11
+	DECQ    R10
+	JA      emit_lit_memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_litslarge_forward_sse_loop_32
+	LEAQ    -32(DI)(R11*1), R9
+	LEAQ    -32(AX)(R11*1), R12
+	PCALIGN $0x10
+
+emit_lit_memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_litslarge_big_loop_back:
+	MOVOU (R9), X4
+	MOVOU 16(R9), X5
+	MOVOA X4, (R12)
+	MOVOA X5, 16(R12)
+	ADDQ  $0x20, R12
+	ADDQ  $0x20, R9
+	ADDQ  $0x20, R11
+	DECQ  R10
+	JNA   emit_lit_memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_litslarge_big_loop_back
+
+emit_lit_memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_litslarge_forward_sse_loop_32:
+	MOVOU -32(DI)(R11*1), X4
+	MOVOU -16(DI)(R11*1), X5
+	MOVOA X4, -32(AX)(R11*1)
+	MOVOA X5, -16(AX)(R11*1)
+	ADDQ  $0x20, R11
+	CMPQ  CX, R11
+	JAE   emit_lit_memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB_litslarge_forward_sse_loop_32
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(CX*1)
+	MOVOU X3, -16(AX)(CX*1)
+	MOVQ  R8, AX
+
+dictb5_entry_op_21_encodeBetterBlockDictA5Asm2MB:
+	MOVQ 88(SP), DI
+	CMPL DI, $0x00000100
+	JAE  dictb5_entry_op2_24_encodeBetterBlockDictA5Asm2MB
+	MOVB $0xd4, (AX)
+	MOVB DI, 1(AX)
+	ADDQ $0x02, AX
+	JMP  dictb5_entry_done_22_encodeBetterBlockDictA5Asm2MB
+
+dictb5_entry_op2_24_encodeBetterBlockDictA5Asm2MB:
+	MOVB $0xe4, (AX)
+	MOVW DI, 1(AX)
+	ADDQ $0x03, AX
+
+dictb5_entry_done_22_encodeBetterBlockDictA5Asm2MB:
+	ADDL 96(SP), DX
+	MOVQ $0x00000001, 80(SP)
+	MOVQ DX, 16(SP)
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm2MB
+
+emit_remainder_encodeBetterBlockDictA5Asm2MB:
+	MOVQ src_len+32(FP), CX
+	SUBQ 16(SP), CX
+	LEAQ 4(AX)(CX*1), CX
+	CMPQ CX, (SP)
+	JB   emit_remainder_ok_encodeBetterBlockDictA5Asm2MB
+	MOVQ $0x00000000, ret+120(FP)
+	RET
+
+emit_remainder_ok_encodeBetterBlockDictA5Asm2MB:
+	MOVQ src_len+32(FP), CX
+
+	// emitLiteralsDstP
+	MOVQ 16(SP), DX
+	CMPL DX, CX
+	JEQ  emit_literal_done_emit_remainder_encodeBetterBlockDictA5Asm2MB
+	MOVL CX, SI
+	MOVQ CX, 16(SP)
+	LEAQ (BX)(DX*1), CX
+	SUBL DX, SI
+
+	// emitLiteral
+	LEAL -1(SI), DX
+	CMPL DX, $0x1d
+	JB   one_byte_emit_remainder_encodeBetterBlockDictA5Asm2MB
+	SUBL $0x1d, DX
+	CMPL DX, $0x00000100
+	JB   two_bytes_emit_remainder_encodeBetterBlockDictA5Asm2MB
+	CMPL DX, $0x00010000
+	JB   three_bytes_emit_remainder_encodeBetterBlockDictA5Asm2MB
+	MOVL DX, BX
+	SHRL $0x10, BX
+	MOVB $0xf8, (AX)
+	MOVW DX, 1(AX)
+	MOVB BL, 3(AX)
+	ADDQ $0x04, AX
+	ADDL $0x1d, DX
+	JMP  memmove_long_emit_remainder_encodeBetterBlockDictA5Asm2MB
+
+three_bytes_emit_remainder_encodeBetterBlockDictA5Asm2MB:
+	MOVB $0xf0, (AX)
+	MOVW DX, 1(AX)
+	ADDQ $0x03, AX
+	ADDL $0x1d, DX
+	JMP  memmove_long_emit_remainder_encodeBetterBlockDictA5Asm2MB
+
+two_bytes_emit_remainder_encodeBetterBlockDictA5Asm2MB:
+	MOVB $0xe8, (AX)
+	MOVB DL, 1(AX)
+	ADDL $0x1d, DX
+	ADDQ $0x02, AX
+	CMPL DX, $0x40
+	JB   memmove_midemit_remainder_encodeBetterBlockDictA5Asm2MB
+	JMP  memmove_long_emit_remainder_encodeBetterBlockDictA5Asm2MB
+
+one_byte_emit_remainder_encodeBetterBlockDictA5Asm2MB:
+	SHLB $0x03, DL
+	MOVB DL, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(SI*1), DX
+	MOVL SI, BX
+
+	// genMemMoveShort
+	// margin: -1, min move: 1
+	CMPQ BX, $0x03
+	JB   emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm2MB_memmove_move_1or2
+	JE   emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm2MB_memmove_move_3
+	CMPQ BX, $0x08
+	JBE  emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm2MB_memmove_move_4through8
+	CMPQ BX, $0x10
+	JBE  emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm2MB_memmove_move_8through16
+	CMPQ BX, $0x20
+	JBE  emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm2MB_memmove_move_17through32
+	JMP  emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm2MB_memmove_move_33through64
+
+emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm2MB_memmove_move_1or2:
+	MOVB (CX), SI
+	MOVB -1(CX)(BX*1), CL
+	MOVB SI, (AX)
+	MOVB CL, -1(AX)(BX*1)
+	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockDictA5Asm2MB
+
+emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm2MB_memmove_move_3:
+	MOVW (CX), SI
+	MOVB 2(CX), CL
+	MOVW SI, (AX)
+	MOVB CL, 2(AX)
+	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockDictA5Asm2MB
+
+emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm2MB_memmove_move_4through8:
+	MOVL (CX), SI
+	MOVL -4(CX)(BX*1), CX
+	MOVL SI, (AX)
+	MOVL CX, -4(AX)(BX*1)
+	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockDictA5Asm2MB
+	PCALIGN $0x10
+
+emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm2MB_memmove_move_8through16:
+	MOVQ (CX), SI
+	MOVQ -8(CX)(BX*1), CX
+	MOVQ SI, (AX)
+	MOVQ CX, -8(AX)(BX*1)
+	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockDictA5Asm2MB
+
+emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm2MB_memmove_move_17through32:
+	MOVOU (CX), X0
+	MOVOU -16(CX)(BX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(BX*1)
+	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockDictA5Asm2MB
+
+emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm2MB_memmove_move_33through64:
+	MOVOU (CX), X0
+	MOVOU 16(CX), X1
+	MOVOU -32(CX)(BX*1), X2
+	MOVOU -16(CX)(BX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
+
+memmove_end_copy_emit_remainder_encodeBetterBlockDictA5Asm2MB:
+	MOVQ DX, AX
+	JMP  emit_literal_done_emit_remainder_encodeBetterBlockDictA5Asm2MB
+
+memmove_midemit_remainder_encodeBetterBlockDictA5Asm2MB:
+	LEAQ (AX)(SI*1), DX
+	MOVL SI, BX
+
+	// genMemMoveShort
+	// margin: -2, min move: 30
+	CMPQ BX, $0x20
+	JBE  emit_lit_memmove_mid_emit_remainder_encodeBetterBlockDictA5Asm2MB_memmove_move_17through32
+	JMP  emit_lit_memmove_mid_emit_remainder_encodeBetterBlockDictA5Asm2MB_memmove_move_33through64
+
+emit_lit_memmove_mid_emit_remainder_encodeBetterBlockDictA5Asm2MB_memmove_move_17through32:
+	MOVOU (CX), X0
+	MOVOU -16(CX)(BX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(BX*1)
+	JMP   memmove_mid_end_copy_emit_remainder_encodeBetterBlockDictA5Asm2MB
+
+emit_lit_memmove_mid_emit_remainder_encodeBetterBlockDictA5Asm2MB_memmove_move_33through64:
+	MOVOU (CX), X0
+	MOVOU 16(CX), X1
+	MOVOU -32(CX)(BX*1), X2
+	MOVOU -16(CX)(BX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
+
+memmove_mid_end_copy_emit_remainder_encodeBetterBlockDictA5Asm2MB:
+	MOVQ DX, AX
+	JMP  emit_literal_done_emit_remainder_encodeBetterBlockDictA5Asm2MB
+
+memmove_long_emit_remainder_encodeBetterBlockDictA5Asm2MB:
+	LEAQ (AX)(SI*1), DX
+	MOVL SI, BX
+
+	// genMemMoveLong
+	MOVOU   (CX), X0
+	MOVOU   16(CX), X1
+	MOVOU   -32(CX)(BX*1), X2
+	MOVOU   -16(CX)(BX*1), X3
+	MOVQ    BX, DI
+	SHRQ    $0x05, DI
+	MOVQ    AX, SI
+	ANDL    $0x0000001f, SI
+	MOVQ    $0x00000040, R8
+	SUBQ    SI, R8
+	DECQ    DI
+	JA      emit_lit_memmove_long_emit_remainder_encodeBetterBlockDictA5Asm2MBlarge_forward_sse_loop_32
+	LEAQ    -32(CX)(R8*1), SI
+	LEAQ    -32(AX)(R8*1), R9
+	PCALIGN $0x10
+
+emit_lit_memmove_long_emit_remainder_encodeBetterBlockDictA5Asm2MBlarge_big_loop_back:
+	MOVOU (SI), X4
+	MOVOU 16(SI), X5
+	MOVOA X4, (R9)
+	MOVOA X5, 16(R9)
+	ADDQ  $0x20, R9
+	ADDQ  $0x20, SI
+	ADDQ  $0x20, R8
+	DECQ  DI
+	JNA   emit_lit_memmove_long_emit_remainder_encodeBetterBlockDictA5Asm2MBlarge_big_loop_back
+
+emit_lit_memmove_long_emit_remainder_encodeBetterBlockDictA5Asm2MBlarge_forward_sse_loop_32:
+	MOVOU -32(CX)(R8*1), X4
+	MOVOU -16(CX)(R8*1), X5
+	MOVOA X4, -32(AX)(R8*1)
+	MOVOA X5, -16(AX)(R8*1)
+	ADDQ  $0x20, R8
+	CMPQ  BX, R8
+	JAE   emit_lit_memmove_long_emit_remainder_encodeBetterBlockDictA5Asm2MBlarge_forward_sse_loop_32
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
+	MOVQ  DX, AX
+
+emit_literal_done_emit_remainder_encodeBetterBlockDictA5Asm2MB:
+	MOVQ dst_base+0(FP), CX
+	SUBQ CX, AX
+	MOVQ 80(SP), CX
+	SHLQ $0x20, CX
+	ORQ  CX, AX
+	MOVQ AX, ret+120(FP)
+	RET
+
+// func encodeBetterBlockDictA5Asm512K(dst []byte, src []byte, tmp *[294912]byte, pb []uint64, book []byte, s0 int, r0 int) int
+// Requires: BMI, CMOV, SSE2
+TEXT ·encodeBetterBlockDictA5Asm512K(SB), $144-128
+	MOVQ    tmp+48(FP), AX
+	MOVQ    dst_base+0(FP), AX
+	MOVQ    s0+104(FP), CX
+	MOVQ    CX, 16(SP)
+	MOVQ    src_len+32(FP), DX
+	LEAQ    -8(DX), BX
+	MOVQ    BX, 8(SP)
+	SUBQ    CX, DX
+	LEAQ    -11(DX), CX
+	SHRQ    $0x05, DX
+	SUBL    DX, CX
+	LEAQ    (AX)(CX*1), CX
+	MOVQ    CX, (SP)
+	MOVQ    r0+112(FP), CX
+	MOVQ    CX, 24(SP)
+	MOVQ    s0+104(FP), CX
+	MOVL    CX, DX
+	MOVL    $0x00000001, CX
+	TESTL   DX, DX
+	CMOVLEQ CX, DX
+	XORQ    CX, CX
+	MOVQ    CX, 64(SP)
+	MOVQ    CX, 72(SP)
+	MOVQ    CX, 80(SP)
+	MOVQ    pb_len+64(FP), CX
+	BSRQ    CX, CX
+	MOVQ    $0x0000003f, BX
+	SUBQ    CX, BX
+	MOVQ    BX, 40(SP)
+	MOVQ    $0x00000008, BX
+	SHLQ    CL, BX
+	MOVQ    pb_base+56(FP), CX
+	ADDQ    CX, BX
+	MOVQ    BX, 48(SP)
+	MOVQ    src_base+24(FP), BX
+	PCALIGN $0x10
+
+search_loop_encodeBetterBlockDictA5Asm512K:
+	MOVQ tmp+48(FP), SI
+	MOVL DX, CX
+	SUBQ 16(SP), CX
+	SHRL $0x07, CX
+	CMPL CX, $0x63
+	JBE  check_maxskip_ok_encodeBetterBlockDictA5Asm512K
+	LEAL 100(DX), CX
+	JMP  check_maxskip_cont_encodeBetterBlockDictA5Asm512K
+
+check_maxskip_ok_encodeBetterBlockDictA5Asm512K:
+	LEAL 1(DX)(CX*1), CX
+
+check_maxskip_cont_encodeBetterBlockDictA5Asm512K:
+	CMPQ  CX, 8(SP)
+	JAE   emit_remainder_encodeBetterBlockDictA5Asm512K
+	MOVQ  (BX)(DX*1), DI
+	MOVQ  CX, 32(SP)
+	MOVQ  $0x00cf1bbcdcbfa563, R9
+	MOVQ  $0x9e3779b1, CX
+	MOVQ  DI, R10
+	MOVQ  DI, R11
+	SHLQ  $0x08, R10
+	IMULQ R9, R10
+	SHRQ  $0x30, R10
+	SHLQ  $0x20, R11
+	IMULQ CX, R11
+	SHRQ  $0x33, R11
+	MOVL  (SI)(R10*4), CX
+	MOVL  262144(SI)(R11*4), R8
+	MOVL  DX, (SI)(R10*4)
+	MOVL  DX, 262144(SI)(R11*4)
+	MOVQ  (BX)(CX*1), R10
+	CMPQ  R10, DI
+	JEQ   candidate_match_encodeBetterBlockDictA5Asm512K
+	MOVQ  (BX)(R8*1), R11
+	CMPQ  R11, DI
+	MOVL  DX, R12
+	SUBQ  24(SP), R12
+	MOVQ  (BX)(R12*1), R12
+	MOVQ  $0x000000ffffffff00, R13
+	XORQ  DI, R12
+	TESTQ R13, R12
+	JNE   no_repeat_found_encodeBetterBlockDictA5Asm512K
+	LEAL  1(DX), SI
+	MOVQ  16(SP), CX
+	MOVL  SI, DI
+	SUBQ  24(SP), DI
+	JZ    repeat_extend_back_end_encodeBetterBlockDictA5Asm512K
+
+repeat_extend_back_loop_encodeBetterBlockDictA5Asm512K:
+	CMPL SI, CX
+	JBE  repeat_extend_back_end_encodeBetterBlockDictA5Asm512K
+	MOVB -1(BX)(DI*1), R8
+	MOVB -1(BX)(SI*1), R9
+	CMPB R8, R9
+	JNE  repeat_extend_back_end_encodeBetterBlockDictA5Asm512K
+	LEAL -1(SI), SI
+	DECL DI
+	JNZ  repeat_extend_back_loop_encodeBetterBlockDictA5Asm512K
+
+repeat_extend_back_end_encodeBetterBlockDictA5Asm512K:
+	MOVL SI, CX
+	SUBQ 16(SP), CX
+	LEAQ 4(AX)(CX*1), CX
+	CMPQ CX, (SP)
+	JB   repeat_dst_size_check_encodeBetterBlockDictA5Asm512K
+	MOVQ $0x00000000, ret+120(FP)
+	RET
+
+repeat_dst_size_check_encodeBetterBlockDictA5Asm512K:
+	// emitLiteralsDstP
+	MOVQ 16(SP), CX
+	CMPL CX, SI
+	JEQ  emit_literal_done_repeat_emit_encodeBetterBlockDictA5Asm512K
+	MOVL SI, DI
+	MOVQ SI, 16(SP)
+	LEAQ (BX)(CX*1), R8
+	SUBL CX, DI
+
+	// emitLiteral
+	LEAL -1(DI), CX
+	CMPL CX, $0x1d
+	JB   one_byte_repeat_emit_encodeBetterBlockDictA5Asm512K
+	SUBL $0x1d, CX
+	CMPL CX, $0x00000100
+	JB   two_bytes_repeat_emit_encodeBetterBlockDictA5Asm512K
+	CMPL CX, $0x00010000
+	JB   three_bytes_repeat_emit_encodeBetterBlockDictA5Asm512K
+	MOVL CX, R9
+	SHRL $0x10, R9
+	MOVB $0xf8, (AX)
+	MOVW CX, 1(AX)
+	MOVB R9, 3(AX)
+	ADDQ $0x04, AX
+	ADDL $0x1d, CX
+	JMP  memmove_long_repeat_emit_encodeBetterBlockDictA5Asm512K
+
+three_bytes_repeat_emit_encodeBetterBlockDictA5Asm512K:
+	MOVB $0xf0, (AX)
+	MOVW CX, 1(AX)
+	ADDQ $0x03, AX
+	ADDL $0x1d, CX
+	JMP  memmove_long_repeat_emit_encodeBetterBlockDictA5Asm512K
+
+two_bytes_repeat_emit_encodeBetterBlockDictA5Asm512K:
+	MOVB $0xe8, (AX)
+	MOVB CL, 1(AX)
+	ADDL $0x1d, CX
+	ADDQ $0x02, AX
+	CMPL CX, $0x40
+	JB   memmove_midrepeat_emit_encodeBetterBlockDictA5Asm512K
+	JMP  memmove_long_repeat_emit_encodeBetterBlockDictA5Asm512K
+
+one_byte_repeat_emit_encodeBetterBlockDictA5Asm512K:
+	SHLB $0x03, CL
+	MOVB CL, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(DI*1), CX
+
+	// genMemMoveShort
+	// margin: 8, min move: 1
+	CMPQ DI, $0x08
+	JBE  emit_lit_memmove_repeat_emit_encodeBetterBlockDictA5Asm512K_memmove_move_8
+	CMPQ DI, $0x10
+	JBE  emit_lit_memmove_repeat_emit_encodeBetterBlockDictA5Asm512K_memmove_move_8through16
+	CMPQ DI, $0x20
+	JBE  emit_lit_memmove_repeat_emit_encodeBetterBlockDictA5Asm512K_memmove_move_17through32
+	JMP  emit_lit_memmove_repeat_emit_encodeBetterBlockDictA5Asm512K_memmove_move_33through64
+
+emit_lit_memmove_repeat_emit_encodeBetterBlockDictA5Asm512K_memmove_move_8:
+	MOVQ (R8), R9
+	MOVQ R9, (AX)
+	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockDictA5Asm512K
+	PCALIGN $0x10
+
+emit_lit_memmove_repeat_emit_encodeBetterBlockDictA5Asm512K_memmove_move_8through16:
+	MOVQ (R8), R9
+	MOVQ -8(R8)(DI*1), R8
+	MOVQ R9, (AX)
+	MOVQ R8, -8(AX)(DI*1)
+	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockDictA5Asm512K
+
+emit_lit_memmove_repeat_emit_encodeBetterBlockDictA5Asm512K_memmove_move_17through32:
+	MOVOU (R8), X0
+	MOVOU -16(R8)(DI*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(DI*1)
+	JMP   memmove_end_copy_repeat_emit_encodeBetterBlockDictA5Asm512K
+
+emit_lit_memmove_repeat_emit_encodeBetterBlockDictA5Asm512K_memmove_move_33through64:
+	MOVOU (R8), X0
+	MOVOU 16(R8), X1
+	MOVOU -32(R8)(DI*1), X2
+	MOVOU -16(R8)(DI*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
+
+memmove_end_copy_repeat_emit_encodeBetterBlockDictA5Asm512K:
+	MOVQ CX, AX
+	JMP  emit_literal_done_repeat_emit_encodeBetterBlockDictA5Asm512K
+
+memmove_midrepeat_emit_encodeBetterBlockDictA5Asm512K:
+	LEAQ (AX)(DI*1), CX
+
+	// genMemMoveShort
+	// margin: 8, min move: 30
+	CMPQ DI, $0x20
+	JBE  emit_lit_memmove_mid_repeat_emit_encodeBetterBlockDictA5Asm512K_memmove_move_17through32
+	JMP  emit_lit_memmove_mid_repeat_emit_encodeBetterBlockDictA5Asm512K_memmove_move_33through64
+
+emit_lit_memmove_mid_repeat_emit_encodeBetterBlockDictA5Asm512K_memmove_move_17through32:
+	MOVOU (R8), X0
+	MOVOU -16(R8)(DI*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(DI*1)
+	JMP   memmove_mid_end_copy_repeat_emit_encodeBetterBlockDictA5Asm512K
+
+emit_lit_memmove_mid_repeat_emit_encodeBetterBlockDictA5Asm512K_memmove_move_33through64:
+	MOVOU (R8), X0
+	MOVOU 16(R8), X1
+	MOVOU -32(R8)(DI*1), X2
+	MOVOU -16(R8)(DI*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
+
+memmove_mid_end_copy_repeat_emit_encodeBetterBlockDictA5Asm512K:
+	MOVQ CX, AX
+	JMP  emit_literal_done_repeat_emit_encodeBetterBlockDictA5Asm512K
+
+memmove_long_repeat_emit_encodeBetterBlockDictA5Asm512K:
+	LEAQ (AX)(DI*1), CX
+
+	// genMemMoveLong
+	MOVOU   (R8), X0
+	MOVOU   16(R8), X1
+	MOVOU   -32(R8)(DI*1), X2
+	MOVOU   -16(R8)(DI*1), X3
+	MOVQ    DI, R10
+	SHRQ    $0x05, R10
+	MOVQ    AX, R9
+	ANDL    $0x0000001f, R9
+	MOVQ    $0x00000040, R11
+	SUBQ    R9, R11
+	DECQ    R10
+	JA      emit_lit_memmove_long_repeat_emit_encodeBetterBlockDictA5Asm512Klarge_forward_sse_loop_32
+	LEAQ    -32(R8)(R11*1), R9
+	LEAQ    -32(AX)(R11*1), R12
+	PCALIGN $0x10
+
+emit_lit_memmove_long_repeat_emit_encodeBetterBlockDictA5Asm512Klarge_big_loop_back:
+	MOVOU (R9), X4
+	MOVOU 16(R9), X5
+	MOVOA X4, (R12)
+	MOVOA X5, 16(R12)
+	ADDQ  $0x20, R12
+	ADDQ  $0x20, R9
+	ADDQ  $0x20, R11
+	DECQ  R10
+	JNA   emit_lit_memmove_long_repeat_emit_encodeBetterBlockDictA5Asm512Klarge_big_loop_back
+
+emit_lit_memmove_long_repeat_emit_encodeBetterBlockDictA5Asm512Klarge_forward_sse_loop_32:
+	MOVOU -32(R8)(R11*1), X4
+	MOVOU -16(R8)(R11*1), X5
+	MOVOA X4, -32(AX)(R11*1)
+	MOVOA X5, -16(AX)(R11*1)
+	ADDQ  $0x20, R11
+	CMPQ  DI, R11
+	JAE   emit_lit_memmove_long_repeat_emit_encodeBetterBlockDictA5Asm512Klarge_forward_sse_loop_32
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
+	MOVQ  CX, AX
+
+emit_literal_done_repeat_emit_encodeBetterBlockDictA5Asm512K:
+	ADDL $0x05, DX
+	MOVL DX, CX
+	SUBQ 24(SP), CX
+	MOVQ src_len+32(FP), DI
+	SUBL DX, DI
+	LEAQ (BX)(DX*1), R8
+	LEAQ (BX)(CX*1), CX
+
+	// matchLen
+	XORL R10, R10
+	JMP  matchlen_loop_16_entry_repeat_extend_encodeBetterBlockDictA5Asm512K
+	PCALIGN $0x10
+
+matchlen_loopback_16_repeat_extend_encodeBetterBlockDictA5Asm512K:
+	MOVQ (R8)(R10*1), R9
+	MOVQ 8(R8)(R10*1), R11
+	XORQ (CX)(R10*1), R9
+	JNZ  matchlen_bsf_8_repeat_extend_encodeBetterBlockDictA5Asm512K
+	XORQ 8(CX)(R10*1), R11
+	JNZ  matchlen_bsf_16repeat_extend_encodeBetterBlockDictA5Asm512K
+	LEAL -16(DI), DI
+	LEAL 16(R10), R10
+
+matchlen_loop_16_entry_repeat_extend_encodeBetterBlockDictA5Asm512K:
+	CMPL DI, $0x10
+	JAE  matchlen_loopback_16_repeat_extend_encodeBetterBlockDictA5Asm512K
+	JMP  matchlen_match8_repeat_extend_encodeBetterBlockDictA5Asm512K
+	PCALIGN $0x10
+
+matchlen_bsf_16repeat_extend_encodeBetterBlockDictA5Asm512K:
+	TZCNTQ R11, R11
+	SARQ   $0x03, R11
+	LEAL   8(R10)(R11*1), R10
+	JMP    repeat_extend_forward_end_encodeBetterBlockDictA5Asm512K
+
+matchlen_match8_repeat_extend_encodeBetterBlockDictA5Asm512K:
+	CMPL DI, $0x08
+	JB   matchlen_match4_repeat_extend_encodeBetterBlockDictA5Asm512K
+	MOVQ (R8)(R10*1), R9
+	XORQ (CX)(R10*1), R9
+	JNZ  matchlen_bsf_8_repeat_extend_encodeBetterBlockDictA5Asm512K
+	LEAL -8(DI), DI
+	LEAL 8(R10), R10
+	JMP  matchlen_match4_repeat_extend_encodeBetterBlockDictA5Asm512K
+	PCALIGN $0x10
+
+matchlen_bsf_8_repeat_extend_encodeBetterBlockDictA5Asm512K:
+	TZCNTQ R9, R9
+	SARQ   $0x03, R9
+	ADDL   R9, R10
+	JMP    repeat_extend_forward_end_encodeBetterBlockDictA5Asm512K
+
+matchlen_match4_repeat_extend_encodeBetterBlockDictA5Asm512K:
+	CMPL DI, $0x04
+	JB   matchlen_match2_repeat_extend_encodeBetterBlockDictA5Asm512K
+	MOVL (R8)(R10*1), R9
+	CMPL (CX)(R10*1), R9
+	JNE  matchlen_match2_repeat_extend_encodeBetterBlockDictA5Asm512K
+	LEAL -4(DI), DI
+	LEAL 4(R10), R10
+
+matchlen_match2_repeat_extend_encodeBetterBlockDictA5Asm512K:
+	CMPL DI, $0x01
+	JE   matchlen_match1_repeat_extend_encodeBetterBlockDictA5Asm512K
+	JB   repeat_extend_forward_end_encodeBetterBlockDictA5Asm512K
+	MOVW (R8)(R10*1), R9
+	CMPW (CX)(R10*1), R9
+	JNE  matchlen_match1_repeat_extend_encodeBetterBlockDictA5Asm512K
+	LEAL 2(R10), R10
+	SUBL $0x02, DI
+	JZ   repeat_extend_forward_end_encodeBetterBlockDictA5Asm512K
+
+matchlen_match1_repeat_extend_encodeBetterBlockDictA5Asm512K:
+	MOVB    (R8)(R10*1), R9
+	CMPB    (CX)(R10*1), R9
+	JNE     repeat_extend_forward_end_encodeBetterBlockDictA5Asm512K
+	LEAL    1(R10), R10
+	PCALIGN $0x10
+
+repeat_extend_forward_end_encodeBetterBlockDictA5Asm512K:
+	ADDL R10, DX
+	MOVL DX, CX
+	SUBL SI, CX
+	MOVQ 24(SP), DI
+	LEAL -26(CX), DI
+	CMPL DI, $0x03
+	JA   repeat_t5_match_repeat_encodeBetterBlockDictA5Asm512K
+	MOVB $0xac, (AX)
+	LEAL -23(CX), DI
+	SHLL $0x03, DI
+	ORL  $0x04, DI
+	MOVB DI, 1(AX)
+	ADDQ $0x02, AX
+	JMP  repeat_end_emit_encodeBetterBlockDictA5Asm512K
+
+repeat_t5_match_repeat_encodeBetterBlockDictA5Asm512K:
+	// emitRepeat
+	CMPL CX, $0x1d
+	JBE  repeat_one_match_repeat_encodeBetterBlockDictA5Asm512K
+	LEAL -30(CX), DI
+	CMPL CX, $0x0000011e
+	JB   repeat_two_match_repeat_encodeBetterBlockDictA5Asm512K
+	CMPL CX, $0x0001001e
+	JB   repeat_three_match_repeat_encodeBetterBlockDictA5Asm512K
+	MOVB $0xfc, (AX)
+	MOVL DI, 1(AX)
+	ADDQ $0x04, AX
+	JMP  repeat_end_emit_encodeBetterBlockDictA5Asm512K
+
+repeat_three_match_repeat_encodeBetterBlockDictA5Asm512K:
+	MOVB $0xf4, (AX)
+	MOVW DI, 1(AX)
+	ADDQ $0x03, AX
+	JMP  repeat_end_emit_encodeBetterBlockDictA5Asm512K
+
+repeat_two_match_repeat_encodeBetterBlockDictA5Asm512K:
+	MOVB $0xec, (AX)
+	MOVB DI, 1(AX)
+	ADDQ $0x02, AX
+	JMP  repeat_end_emit_encodeBetterBlockDictA5Asm512K
+
+repeat_one_match_repeat_encodeBetterBlockDictA5Asm512K:
+	XORL DI, DI
+	LEAL -4(DI)(CX*8), DI
+	MOVB DI, (AX)
+	ADDQ $0x01, AX
+
+repeat_end_emit_encodeBetterBlockDictA5Asm512K:
+	MOVQ DX, 16(SP)
+	CMPQ DX, 8(SP)
+	JAE  emit_remainder_encodeBetterBlockDictA5Asm512K
+	MOVQ tmp+48(FP), CX
+	MOVQ $0x00cf1bbcdcbfa563, DI
+	MOVQ $0x9e3779b1, R8
+	LEAQ 1(SI), SI
+	LEAQ -2(DX), R9
+
+repeat_index_loop_encodeBetterBlockDictA5Asm512K:
+	CMPQ  SI, R9
+	JAE   search_loop_encodeBetterBlockDictA5Asm512K
+	MOVQ  (BX)(SI*1), R10
+	MOVQ  1(BX)(SI*1), R11
+	MOVQ  (BX)(R9*1), R12
+	MOVQ  1(BX)(R9*1), R13
+	SHLQ  $0x08, R10
+	IMULQ DI, R10
+	SHRQ  $0x30, R10
+	SHLQ  $0x20, R11
+	IMULQ R8, R11
+	SHRQ  $0x33, R11
+	SHLQ  $0x08, R12
+	IMULQ DI, R12
+	SHRQ  $0x30, R12
+	SHLQ  $0x20, R13
+	IMULQ R8, R13
+	SHRQ  $0x33, R13
+	LEAQ  1(SI), R14
+	LEAQ  1(R9), R15
+	MOVL  SI, (CX)(R10*4)
+	MOVL  R14, 262144(CX)(R11*4)
+	MOVL  R9, (CX)(R12*4)
+	MOVL  R15, 262144(CX)(R13*4)
+	ADDQ  $0x02, SI
+	SUBQ  $0x02, R9
+	JMP   repeat_index_loop_encodeBetterBlockDictA5Asm512K
+	PCALIGN $0x10
+
+no_repeat_found_encodeBetterBlockDictA5Asm512K:
+	CMPL  R10, DI
+	JEQ   candidate_match_encodeBetterBlockDictA5Asm512K
+	CMPL  R11, DI
+	JEQ   candidateS_match_encodeBetterBlockDictA5Asm512K
+	MOVQ  64(SP), CX
+	SHRQ  $0x07, CX
+	CMPQ  72(SP), CX
+	JB    dict_search_none_encodeBetterBlockDictA5Asm512K
+	MOVL  DX, SI
+	SUBQ  16(SP), SI
+	ADDQ  $0x01, 64(SP)
+	LEAQ  (BX)(DX*1), CX
+	MOVQ  CX, 136(SP)
+	MOVQ  (CX), DI
+	SHLQ  $0x20, DI
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, DI
+	MOVQ  40(SP), CX
+	SHRQ  CL, DI
+	MOVQ  DI, R8
+	SHRQ  $0x06, R8
+	MOVQ  48(SP), CX
+	MOVQ  (CX)(R8*8), R8
+	MOVQ  DI, CX
+	SHRQ  CL, R8
+	TESTQ $0x00000001, R8
+	JZ    dict_search_none_encodeBetterBlockDictA5Asm512K
+	MOVQ  src_len+32(FP), CX
+	SUBQ  DX, CX
+	MOVQ  CX, 120(SP)
+	MOVQ  SI, 128(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 96(SP)
+	MOVQ  CX, 104(SP)
+	SHRQ  $0x04, DI
+	SHLQ  $0x06, DI
+	MOVQ  pb_base+56(FP), SI
+	ADDQ  DI, SI
+	MOVQ  136(SP), R8
+	MOVQ  (R8), R8
+	XORL  DI, DI
+	MOVQ  (SI), R9
+	XORQ  R8, R9
+	MOVQ  8(SI), CX
+	SHRQ  $0x30, CX
+	SHLQ  CL, R9
+	MOVQ  R9, CX
+	NEGQ  CX
+	ORQ   R9, CX
+	SHRQ  $0x3f, CX
+	XORQ  $0x01, CX
+	ORQ   CX, DI
+	MOVQ  16(SI), R9
+	XORQ  R8, R9
+	MOVQ  24(SI), CX
+	SHRQ  $0x30, CX
+	SHLQ  CL, R9
+	MOVQ  R9, CX
+	NEGQ  CX
+	ORQ   R9, CX
+	SHRQ  $0x3f, CX
+	XORQ  $0x01, CX
+	SHLQ  $0x01, CX
+	ORQ   CX, DI
+	MOVQ  32(SI), R9
+	XORQ  R8, R9
+	MOVQ  40(SI), CX
+	SHRQ  $0x30, CX
+	SHLQ  CL, R9
+	MOVQ  R9, CX
+	NEGQ  CX
+	ORQ   R9, CX
+	SHRQ  $0x3f, CX
+	XORQ  $0x01, CX
+	SHLQ  $0x02, CX
+	ORQ   CX, DI
+	MOVQ  48(SI), R9
+	XORQ  R8, R9
+	MOVQ  56(SI), CX
+	SHRQ  $0x30, CX
+	SHLQ  CL, R9
+	MOVQ  R9, CX
+	NEGQ  CX
+	ORQ   R9, CX
+	SHRQ  $0x3f, CX
+	XORQ  $0x01, CX
+	SHLQ  $0x03, CX
+	ORQ   CX, DI
+	MOVQ  DI, 56(SP)
+	TESTQ DI, DI
+	JZ    dict_search_none_encodeBetterBlockDictA5Asm512K
+
+dictb5_find_slot_1_encodeBetterBlockDictA5Asm512K:
+	MOVQ    56(SP), R8
+	TZCNTQ  R8, R8
+	SHLQ    $0x04, R8
+	MOVQ    8(SI)(R8*1), CX
+	MOVQ    CX, DI
+	SHRQ    $0x18, DI
+	MOVBQZX DI, DI
+	CMPQ    DI, $0x08
+	JBE     dictb5_find_eq_3_encodeBetterBlockDictA5Asm512K
+	CMPQ    DI, 120(SP)
+	JA      dictb5_find_next_2_encodeBetterBlockDictA5Asm512K
+	MOVQ    136(SP), R9
+	MOVL    CX, R10
+	ANDL    $0x00ffffff, R10
+	MOVQ    book_base+80(FP), R8
+	ADDQ    R8, R10
+	MOVL    $0x00000008, R11
+	LEAQ    -8(DI), R12
+
+dictb5_find_eq_loop_4_encodeBetterBlockDictA5Asm512K:
+	CMPQ R11, R12
+	JAE  dictb5_find_eq_tail_5_encodeBetterBlockDictA5Asm512K
+	MOVQ (R9)(R11*1), R8
+	CMPQ R8, (R10)(R11*1)
+	JNE  dictb5_find_next_2_encodeBetterBlockDictA5Asm512K
+	ADDQ $0x08, R11
+	JMP  dictb5_find_eq_loop_4_encodeBetterBlockDictA5Asm512K
+
+dictb5_find_eq_tail_5_encodeBetterBlockDictA5Asm512K:
+	MOVQ -8(R9)(DI*1), R8
+	CMPQ R8, -8(R10)(DI*1)
+	JNE  dictb5_find_next_2_encodeBetterBlockDictA5Asm512K
+
+dictb5_find_eq_3_encodeBetterBlockDictA5Asm512K:
+	SHRQ    $0x20, CX
+	MOVWQZX CX, CX
+	MOVQ    128(SP), R9
+	LEAQ    -1(R9), R8
+	CMPQ    R8, $0x03
+	JA      dictb5_find_unfused_6_encodeBetterBlockDictA5Asm512K
+	CMPL    CX, $0x00004000
+	JAE     dictb5_find_unfused_6_encodeBetterBlockDictA5Asm512K
+	MOVL    $0x00000002, R8
+	CMPL    CX, $0x40
+	JB      dictb5_find_cost_7_encodeBetterBlockDictA5Asm512K
+	MOVL    $0x00000003, R8
+	JMP     dictb5_find_cost_7_encodeBetterBlockDictA5Asm512K
+
+dictb5_find_unfused_6_encodeBetterBlockDictA5Asm512K:
+	MOVL $0x00000002, R8
+	CMPL CX, $0x00000100
+	JB   dictb5_find_unfused_6_encodeBetterBlockDictA5Asm512K_lits
+	INCL R8
+
+dictb5_find_unfused_6_encodeBetterBlockDictA5Asm512K_lits:
+	TESTQ R9, R9
+	JZ    dictb5_find_cost_7_encodeBetterBlockDictA5Asm512K
+	INCL  R8
+	CMPQ  R9, $0x1d
+	JBE   dictb5_find_cost_7_encodeBetterBlockDictA5Asm512K
+	INCL  R8
+	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_7_encodeBetterBlockDictA5Asm512K
+	INCL  R8
+	CMPQ  R9, $0x0001001d
+	JBE   dictb5_find_cost_7_encodeBetterBlockDictA5Asm512K
+	INCL  R8
+
+dictb5_find_cost_7_encodeBetterBlockDictA5Asm512K:
+	SUBQ R8, DI
+	CMPQ DI, 104(SP)
+	JLE  dictb5_find_next_2_encodeBetterBlockDictA5Asm512K
+	MOVQ DI, 104(SP)
+	MOVQ CX, 88(SP)
+	ADDQ R8, DI
+	MOVQ DI, 96(SP)
+
+dictb5_find_next_2_encodeBetterBlockDictA5Asm512K:
+	MOVQ  56(SP), CX
+	LEAQ  -1(CX), R8
+	ANDQ  R8, CX
+	MOVQ  CX, 56(SP)
+	TESTQ CX, CX
+	JNZ   dictb5_find_slot_1_encodeBetterBlockDictA5Asm512K
+	MOVQ  96(SP), R8
+	TESTQ R8, R8
+	JZ    dict_search_none_encodeBetterBlockDictA5Asm512K
+	ADDQ  $0x01, 72(SP)
+	JMP   dict_entry_encodeBetterBlockDictA5Asm512K
+
+dict_search_none_encodeBetterBlockDictA5Asm512K:
+	MOVQ 32(SP), DX
+	JMP  search_loop_encodeBetterBlockDictA5Asm512K
+
+candidateS_match_encodeBetterBlockDictA5Asm512K:
+	SHRQ    $0x08, DI
+	MOVQ    DI, R10
+	SHLQ    $0x08, R10
+	IMULQ   R9, R10
+	SHRQ    $0x30, R10
+	MOVL    (SI)(R10*4), CX
+	INCL    DX
+	MOVL    DX, (SI)(R10*4)
+	CMPL    (BX)(CX*1), DI
+	JEQ     candidate_match_encodeBetterBlockDictA5Asm512K
+	DECL    DX
+	MOVL    R8, CX
+	PCALIGN $0x10
+
+candidate_match_encodeBetterBlockDictA5Asm512K:
+	MOVQ  16(SP), SI
+	TESTL CX, CX
+	JZ    match_extend_back_end_encodeBetterBlockDictA5Asm512K
+
+match_extend_back_loop_encodeBetterBlockDictA5Asm512K:
+	CMPL DX, SI
+	JBE  match_extend_back_end_encodeBetterBlockDictA5Asm512K
+	MOVB -1(BX)(CX*1), DI
+	MOVB -1(BX)(DX*1), R8
+	CMPB DI, R8
+	JNE  match_extend_back_end_encodeBetterBlockDictA5Asm512K
+	LEAL -1(DX), DX
+	DECL CX
+	JZ   match_extend_back_end_encodeBetterBlockDictA5Asm512K
+	JMP  match_extend_back_loop_encodeBetterBlockDictA5Asm512K
+
+match_extend_back_end_encodeBetterBlockDictA5Asm512K:
+	MOVL DX, SI
+	SUBQ 16(SP), SI
+	LEAQ 4(AX)(SI*1), SI
+	CMPQ SI, (SP)
+	JB   match_dst_size_check_encodeBetterBlockDictA5Asm512K
+	MOVQ $0x00000000, ret+120(FP)
+	RET
+
+match_dst_size_check_encodeBetterBlockDictA5Asm512K:
+	MOVL DX, SI
+	ADDL $0x04, DX
+	ADDL $0x04, CX
+	MOVQ src_len+32(FP), R8
+	SUBL DX, R8
+	LEAQ (BX)(DX*1), R9
+	LEAQ (BX)(CX*1), R10
+
+	// matchLen
+	XORL DI, DI
+	JMP  matchlen_loop_16_entry_match_nolit_encodeBetterBlockDictA5Asm512K
+	PCALIGN $0x10
+
+matchlen_loopback_16_match_nolit_encodeBetterBlockDictA5Asm512K:
+	MOVQ (R9)(DI*1), R11
+	MOVQ 8(R9)(DI*1), R12
+	XORQ (R10)(DI*1), R11
+	JNZ  matchlen_bsf_8_match_nolit_encodeBetterBlockDictA5Asm512K
+	XORQ 8(R10)(DI*1), R12
+	JNZ  matchlen_bsf_16match_nolit_encodeBetterBlockDictA5Asm512K
+	LEAL -16(R8), R8
+	LEAL 16(DI), DI
+
+matchlen_loop_16_entry_match_nolit_encodeBetterBlockDictA5Asm512K:
+	CMPL R8, $0x10
+	JAE  matchlen_loopback_16_match_nolit_encodeBetterBlockDictA5Asm512K
+	JMP  matchlen_match8_match_nolit_encodeBetterBlockDictA5Asm512K
+	PCALIGN $0x10
+
+matchlen_bsf_16match_nolit_encodeBetterBlockDictA5Asm512K:
+	TZCNTQ R12, R12
+	SARQ   $0x03, R12
+	LEAL   8(DI)(R12*1), DI
+	JMP    match_nolit_end_encodeBetterBlockDictA5Asm512K
+
+matchlen_match8_match_nolit_encodeBetterBlockDictA5Asm512K:
+	CMPL R8, $0x08
+	JB   matchlen_match4_match_nolit_encodeBetterBlockDictA5Asm512K
+	MOVQ (R9)(DI*1), R11
+	XORQ (R10)(DI*1), R11
+	JNZ  matchlen_bsf_8_match_nolit_encodeBetterBlockDictA5Asm512K
+	LEAL -8(R8), R8
+	LEAL 8(DI), DI
+	JMP  matchlen_match4_match_nolit_encodeBetterBlockDictA5Asm512K
+	PCALIGN $0x10
+
+matchlen_bsf_8_match_nolit_encodeBetterBlockDictA5Asm512K:
+	TZCNTQ R11, R11
+	SARQ   $0x03, R11
+	ADDL   R11, DI
+	JMP    match_nolit_end_encodeBetterBlockDictA5Asm512K
+
+matchlen_match4_match_nolit_encodeBetterBlockDictA5Asm512K:
+	CMPL R8, $0x04
+	JB   matchlen_match2_match_nolit_encodeBetterBlockDictA5Asm512K
+	MOVL (R9)(DI*1), R11
+	CMPL (R10)(DI*1), R11
+	JNE  matchlen_match2_match_nolit_encodeBetterBlockDictA5Asm512K
+	LEAL -4(R8), R8
+	LEAL 4(DI), DI
+
+matchlen_match2_match_nolit_encodeBetterBlockDictA5Asm512K:
+	CMPL R8, $0x01
+	JE   matchlen_match1_match_nolit_encodeBetterBlockDictA5Asm512K
+	JB   match_nolit_end_encodeBetterBlockDictA5Asm512K
+	MOVW (R9)(DI*1), R11
+	CMPW (R10)(DI*1), R11
+	JNE  matchlen_match1_match_nolit_encodeBetterBlockDictA5Asm512K
+	LEAL 2(DI), DI
+	SUBL $0x02, R8
+	JZ   match_nolit_end_encodeBetterBlockDictA5Asm512K
+
+matchlen_match1_match_nolit_encodeBetterBlockDictA5Asm512K:
+	MOVB    (R9)(DI*1), R11
+	CMPB    (R10)(DI*1), R11
+	JNE     match_nolit_end_encodeBetterBlockDictA5Asm512K
+	LEAL    1(DI), DI
+	PCALIGN $0x10
+
+match_nolit_end_encodeBetterBlockDictA5Asm512K:
+	MOVL DX, R8
+	SUBL CX, R8
+	CMPL DI, $0x00
+	JA   match_length_ok_encodeBetterBlockDictA5Asm512K
+	CMPL R8, $0x0001003f
+	JBE  match_length_ok_encodeBetterBlockDictA5Asm512K
+	CMPQ R8, 24(SP)
+	JE   match_length_ok_encodeBetterBlockDictA5Asm512K
+	MOVQ 32(SP), DX
+	INCL DX
+	JMP  search_loop_encodeBetterBlockDictA5Asm512K
+
+match_length_ok_encodeBetterBlockDictA5Asm512K:
+	MOVQ  64(SP), CX
+	SHRQ  $0x07, CX
+	CMPQ  72(SP), CX
+	JB    dict_match_copy_encodeBetterBlockDictA5Asm512K
+	MOVL  SI, R9
+	SUBQ  16(SP), R9
+	ADDQ  $0x01, 64(SP)
+	LEAQ  (BX)(SI*1), CX
+	MOVQ  CX, 136(SP)
+	MOVQ  (CX), R10
+	SHLQ  $0x20, R10
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, R10
+	MOVQ  40(SP), CX
+	SHRQ  CL, R10
+	MOVQ  R10, R11
+	SHRQ  $0x06, R11
+	MOVQ  48(SP), CX
+	MOVQ  (CX)(R11*8), R11
+	MOVQ  R10, CX
+	SHRQ  CL, R11
+	TESTQ $0x00000001, R11
+	JZ    dict_match_copy_encodeBetterBlockDictA5Asm512K
+	MOVQ  src_len+32(FP), CX
+	SUBQ  SI, CX
+	MOVQ  CX, 120(SP)
+	MOVQ  R9, 128(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 96(SP)
+	MOVQ  CX, 104(SP)
+	SHRQ  $0x04, R10
+	SHLQ  $0x06, R10
+	MOVQ  pb_base+56(FP), R9
+	ADDQ  R10, R9
+	MOVQ  136(SP), R11
+	MOVQ  (R11), R11
+	XORL  R10, R10
+	MOVQ  (R9), R12
+	XORQ  R11, R12
+	MOVQ  8(R9), CX
+	SHRQ  $0x30, CX
+	SHLQ  CL, R12
+	MOVQ  R12, CX
+	NEGQ  CX
+	ORQ   R12, CX
+	SHRQ  $0x3f, CX
+	XORQ  $0x01, CX
+	ORQ   CX, R10
+	MOVQ  16(R9), R12
+	XORQ  R11, R12
+	MOVQ  24(R9), CX
+	SHRQ  $0x30, CX
+	SHLQ  CL, R12
+	MOVQ  R12, CX
+	NEGQ  CX
+	ORQ   R12, CX
+	SHRQ  $0x3f, CX
+	XORQ  $0x01, CX
+	SHLQ  $0x01, CX
+	ORQ   CX, R10
+	MOVQ  32(R9), R12
+	XORQ  R11, R12
+	MOVQ  40(R9), CX
+	SHRQ  $0x30, CX
+	SHLQ  CL, R12
+	MOVQ  R12, CX
+	NEGQ  CX
+	ORQ   R12, CX
+	SHRQ  $0x3f, CX
+	XORQ  $0x01, CX
+	SHLQ  $0x02, CX
+	ORQ   CX, R10
+	MOVQ  48(R9), R12
+	XORQ  R11, R12
+	MOVQ  56(R9), CX
+	SHRQ  $0x30, CX
+	SHLQ  CL, R12
+	MOVQ  R12, CX
+	NEGQ  CX
+	ORQ   R12, CX
+	SHRQ  $0x3f, CX
+	XORQ  $0x01, CX
+	SHLQ  $0x03, CX
+	ORQ   CX, R10
+	MOVQ  R10, 56(SP)
+	TESTQ R10, R10
+	JZ    dict_match_copy_encodeBetterBlockDictA5Asm512K
+
+dictb5_find_slot_8_encodeBetterBlockDictA5Asm512K:
+	MOVQ    56(SP), R11
+	TZCNTQ  R11, R11
+	SHLQ    $0x04, R11
+	MOVQ    8(R9)(R11*1), CX
+	MOVQ    CX, R10
+	SHRQ    $0x18, R10
+	MOVBQZX R10, R10
+	CMPQ    R10, $0x08
+	JBE     dictb5_find_eq_10_encodeBetterBlockDictA5Asm512K
+	CMPQ    R10, 120(SP)
+	JA      dictb5_find_next_9_encodeBetterBlockDictA5Asm512K
+	MOVQ    136(SP), R12
+	MOVL    CX, R13
+	ANDL    $0x00ffffff, R13
+	MOVQ    book_base+80(FP), R11
+	ADDQ    R11, R13
+	MOVL    $0x00000008, R14
+	LEAQ    -8(R10), R15
+
+dictb5_find_eq_loop_11_encodeBetterBlockDictA5Asm512K:
+	CMPQ R14, R15
+	JAE  dictb5_find_eq_tail_12_encodeBetterBlockDictA5Asm512K
+	MOVQ (R12)(R14*1), R11
+	CMPQ R11, (R13)(R14*1)
+	JNE  dictb5_find_next_9_encodeBetterBlockDictA5Asm512K
+	ADDQ $0x08, R14
+	JMP  dictb5_find_eq_loop_11_encodeBetterBlockDictA5Asm512K
+
+dictb5_find_eq_tail_12_encodeBetterBlockDictA5Asm512K:
+	MOVQ -8(R12)(R10*1), R11
+	CMPQ R11, -8(R13)(R10*1)
+	JNE  dictb5_find_next_9_encodeBetterBlockDictA5Asm512K
+
+dictb5_find_eq_10_encodeBetterBlockDictA5Asm512K:
+	SHRQ    $0x20, CX
+	MOVWQZX CX, CX
+	MOVQ    128(SP), R12
+	LEAQ    -1(R12), R11
+	CMPQ    R11, $0x03
+	JA      dictb5_find_unfused_13_encodeBetterBlockDictA5Asm512K
+	CMPL    CX, $0x00004000
+	JAE     dictb5_find_unfused_13_encodeBetterBlockDictA5Asm512K
+	MOVL    $0x00000002, R11
+	CMPL    CX, $0x40
+	JB      dictb5_find_cost_14_encodeBetterBlockDictA5Asm512K
+	MOVL    $0x00000003, R11
+	JMP     dictb5_find_cost_14_encodeBetterBlockDictA5Asm512K
+
+dictb5_find_unfused_13_encodeBetterBlockDictA5Asm512K:
+	MOVL $0x00000002, R11
+	CMPL CX, $0x00000100
+	JB   dictb5_find_unfused_13_encodeBetterBlockDictA5Asm512K_lits
+	INCL R11
+
+dictb5_find_unfused_13_encodeBetterBlockDictA5Asm512K_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_14_encodeBetterBlockDictA5Asm512K
+	INCL  R11
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_14_encodeBetterBlockDictA5Asm512K
+	INCL  R11
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_14_encodeBetterBlockDictA5Asm512K
+	INCL  R11
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_14_encodeBetterBlockDictA5Asm512K
+	INCL  R11
+
+dictb5_find_cost_14_encodeBetterBlockDictA5Asm512K:
+	SUBQ R11, R10
+	CMPQ R10, 104(SP)
+	JLE  dictb5_find_next_9_encodeBetterBlockDictA5Asm512K
+	MOVQ R10, 104(SP)
+	MOVQ CX, 88(SP)
+	ADDQ R11, R10
+	MOVQ R10, 96(SP)
+
+dictb5_find_next_9_encodeBetterBlockDictA5Asm512K:
+	MOVQ  56(SP), CX
+	LEAQ  -1(CX), R11
+	ANDQ  R11, CX
+	MOVQ  CX, 56(SP)
+	TESTQ CX, CX
+	JNZ   dictb5_find_slot_8_encodeBetterBlockDictA5Asm512K
+	MOVQ  96(SP), R11
+	TESTQ R11, R11
+	JZ    dict_match_copy_encodeBetterBlockDictA5Asm512K
+	ADDQ  $0x01, 72(SP)
+	LEAQ  4(DI), CX
+	CMPQ  CX, $0x50
+	JA    dict_match_copy_encodeBetterBlockDictA5Asm512K
+	MOVQ  128(SP), R10
+	TESTQ R10, R10
+	JZ    dictb5_copy_size_15_encodeBetterBlockDictA5Asm512K
+	CMPQ  R10, $0x04
+	JA    dictb5_copy_lits_17_encodeBetterBlockDictA5Asm512K
+	CMPQ  R8, $0x40
+	JB    dictb5_copy_lits_17_encodeBetterBlockDictA5Asm512K
+	CMPQ  R8, $0x0001003f
+	JA    dictb5_copy_lits_17_encodeBetterBlockDictA5Asm512K_copy3
+	MOVL  $0x00000003, R9
+	CMPQ  CX, $0x0b
+	JBE   dictb5_copy_sized_16_encodeBetterBlockDictA5Asm512K
+	INCL  R9
+	CMPQ  CX, $0x24
+	JBE   dictb5_copy_sized_16_encodeBetterBlockDictA5Asm512K
+	INCL  R9
+	JMP   dictb5_copy_sized_16_encodeBetterBlockDictA5Asm512K
+
+dictb5_copy_lits_17_encodeBetterBlockDictA5Asm512K_copy3:
+	CMPQ R10, $0x03
+	JBE  dictb5_copy_size_15_encodeBetterBlockDictA5Asm512K
+
+dictb5_copy_lits_17_encodeBetterBlockDictA5Asm512K:
+	XORL  R9, R9
+	TESTQ R10, R10
+	JZ    dictb5_copy_size_15_encodeBetterBlockDictA5Asm512K_add
+	INCL  R9
+	CMPQ  R10, $0x1d
+	JBE   dictb5_copy_size_15_encodeBetterBlockDictA5Asm512K_add
+	INCL  R9
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_copy_size_15_encodeBetterBlockDictA5Asm512K_add
+	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_copy_size_15_encodeBetterBlockDictA5Asm512K_add
+	INCL  R9
+	JMP   dictb5_copy_size_15_encodeBetterBlockDictA5Asm512K_add
+
+dictb5_copy_size_15_encodeBetterBlockDictA5Asm512K:
+	XORL R9, R9
+
+dictb5_copy_size_15_encodeBetterBlockDictA5Asm512K_add:
+	CMPQ R8, $0x0001003f
+	JBE  dictb5_copy_near_18_encodeBetterBlockDictA5Asm512K
+	ADDL $0x04, R9
+	CMPQ CX, $0x40
+	JBE  dictb5_copy_sized_16_encodeBetterBlockDictA5Asm512K
+	INCL R9
+	JMP  dictb5_copy_sized_16_encodeBetterBlockDictA5Asm512K
+
+dictb5_copy_near_18_encodeBetterBlockDictA5Asm512K:
+	CMPQ R8, $0x00000400
+	JA   dictb5_copy_two_19_encodeBetterBlockDictA5Asm512K
+	ADDL $0x02, R9
+	CMPQ CX, $0x12
+	JBE  dictb5_copy_sized_16_encodeBetterBlockDictA5Asm512K
+	INCL R9
+	JMP  dictb5_copy_sized_16_encodeBetterBlockDictA5Asm512K
+
+dictb5_copy_two_19_encodeBetterBlockDictA5Asm512K:
+	ADDL $0x03, R9
+	CMPQ CX, $0x40
+	JBE  dictb5_copy_sized_16_encodeBetterBlockDictA5Asm512K
+	INCL R9
+
+dictb5_copy_sized_16_encodeBetterBlockDictA5Asm512K:
+	NEGQ R9
+	ADDQ CX, R9
+	CMPQ 104(SP), R9
+	JLE  dict_match_copy_encodeBetterBlockDictA5Asm512K
+	MOVL SI, DX
+	JMP  dict_entry_encodeBetterBlockDictA5Asm512K
+
+dict_match_copy_encodeBetterBlockDictA5Asm512K:
+	MOVQ R8, 24(SP)
+
+	// Check if we can combine lit+copy
+	MOVQ 16(SP), R9
+	MOVL SI, CX
+	SUBL R9, CX
+	JZ   match_emit_nolits_encodeBetterBlockDictA5Asm512K
+	CMPL R8, $0x00000040
+	JL   match_emit_lits_encodeBetterBlockDictA5Asm512K
+	CMPL R8, $0x0001003f
+	JA   match_emit_copy3_encodeBetterBlockDictA5Asm512K
+	CMPL CX, $0x04
+	JA   match_emit_lits_encodeBetterBlockDictA5Asm512K
+	MOVL (BX)(R9*1), R9
+	ADDL DI, DX
+	ADDL $0x04, DI
+	MOVQ DX, 16(SP)
+
+	// emitCopy2WithLits
+	XORQ    R10, R10
+	SUBL    $0x40, R8
+	LEAL    -11(DI), R11
+	LEAL    -4(DI), DI
+	MOVW    R8, 1(AX)
+	CMPL    DI, $0x07
+	CMOVLGE R11, R10
+	MOVQ    $0x00000007, R8
+	CMOVLLT DI, R8
+	LEAL    -1(CX)(R8*4), R8
+	MOVL    $0x00000003, DI
+	LEAL    (DI)(R8*8), R8
+	MOVB    R8, (AX)
+	ADDQ    $0x03, AX
+	MOVL    R9, (AX)
+	ADDQ    CX, AX
+	TESTL   R10, R10
+	JZ      match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm512K
+	LEAL    -26(R10), CX
+	CMPL    CX, $0x03
+	JA      repeat_t5_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm512K
+	MOVB    $0xac, (AX)
+	LEAL    -23(R10), CX
+	SHLL    $0x03, CX
+	ORL     $0x04, CX
+	MOVB    CL, 1(AX)
+	ADDQ    $0x02, AX
+	JMP     match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm512K
+
+repeat_t5_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm512K:
+	// emitRepeat
+	CMPL R10, $0x1d
+	JBE  repeat_one_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm512K
+	LEAL -30(R10), CX
+	CMPL R10, $0x0000011e
+	JB   repeat_two_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm512K
+	CMPL R10, $0x0001001e
+	JB   repeat_three_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm512K
+	MOVB $0xfc, (AX)
+	MOVL CX, 1(AX)
+	ADDQ $0x04, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm512K
+
+repeat_three_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm512K:
+	MOVB $0xf4, (AX)
+	MOVW CX, 1(AX)
+	ADDQ $0x03, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm512K
+
+repeat_two_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm512K:
+	MOVB $0xec, (AX)
+	MOVB CL, 1(AX)
+	ADDQ $0x02, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm512K
+
+repeat_one_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm512K:
+	XORL CX, CX
+	LEAL -4(CX)(R10*8), CX
+	MOVB CL, (AX)
+	ADDQ $0x01, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm512K
+
+match_emit_copy3_encodeBetterBlockDictA5Asm512K:
+	CMPL CX, $0x03
+	JA   match_emit_lits_encodeBetterBlockDictA5Asm512K
+	MOVQ 16(SP), R9
+	MOVL (BX)(R9*1), R9
+	ADDL DI, DX
+	ADDL $0x04, DI
+	MOVQ DX, 16(SP)
+
+	// emitCopy3
+	LEAL -4(DI), DI
+	LEAL -65536(R8), R8
+	SHLL $0x0b, R8
+	LEAL 7(R8)(CX*8), R8
+	CMPL DI, $0x3c
+	JBE  emit_copy3_0_match_emit_lits_encodeBetterBlockDictA5Asm512K
+	LEAL -60(DI), R10
+	CMPL DI, $0x0000013c
+	JB   emit_copy3_1_match_emit_lits_encodeBetterBlockDictA5Asm512K
+	CMPL DI, $0x0001003c
+	JB   emit_copy3_2_match_emit_lits_encodeBetterBlockDictA5Asm512K
+	ADDL $0x000007e0, R8
+	MOVL R8, (AX)
+	MOVL R10, 4(AX)
+	ADDQ $0x07, AX
+	JMP  match_emit_copy_litsencodeBetterBlockDictA5Asm512K
+
+emit_copy3_2_match_emit_lits_encodeBetterBlockDictA5Asm512K:
+	ADDL $0x000007c0, R8
+	MOVL R8, (AX)
+	MOVW R10, 4(AX)
+	ADDQ $0x06, AX
+	JMP  match_emit_copy_litsencodeBetterBlockDictA5Asm512K
+
+emit_copy3_1_match_emit_lits_encodeBetterBlockDictA5Asm512K:
+	ADDL $0x000007a0, R8
+	MOVL R8, (AX)
+	MOVB R10, 4(AX)
+	ADDQ $0x05, AX
+	JMP  match_emit_copy_litsencodeBetterBlockDictA5Asm512K
+
+emit_copy3_0_match_emit_lits_encodeBetterBlockDictA5Asm512K:
+	SHLL $0x05, DI
+	ORL  DI, R8
+	MOVL R8, (AX)
+	ADDQ $0x04, AX
+
+match_emit_copy_litsencodeBetterBlockDictA5Asm512K:
+	MOVL R9, (AX)
+	ADDQ CX, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm512K
+
+match_emit_lits_encodeBetterBlockDictA5Asm512K:
+	LEAQ (BX)(R9*1), R9
+
+	// emitLiteral
+	LEAL -1(CX), R10
+	CMPL R10, $0x1d
+	JB   one_byte_match_emit_encodeBetterBlockDictA5Asm512K
+	SUBL $0x1d, R10
+	CMPL R10, $0x00000100
+	JB   two_bytes_match_emit_encodeBetterBlockDictA5Asm512K
+	CMPL R10, $0x00010000
+	JB   three_bytes_match_emit_encodeBetterBlockDictA5Asm512K
+	MOVL R10, R11
+	SHRL $0x10, R11
+	MOVB $0xf8, (AX)
+	MOVW R10, 1(AX)
+	MOVB R11, 3(AX)
+	ADDQ $0x04, AX
+	ADDL $0x1d, R10
+	JMP  memmove_long_match_emit_encodeBetterBlockDictA5Asm512K
+
+three_bytes_match_emit_encodeBetterBlockDictA5Asm512K:
+	MOVB $0xf0, (AX)
+	MOVW R10, 1(AX)
+	ADDQ $0x03, AX
+	ADDL $0x1d, R10
+	JMP  memmove_long_match_emit_encodeBetterBlockDictA5Asm512K
+
+two_bytes_match_emit_encodeBetterBlockDictA5Asm512K:
+	MOVB $0xe8, (AX)
+	MOVB R10, 1(AX)
+	ADDL $0x1d, R10
+	ADDQ $0x02, AX
+	CMPL R10, $0x40
+	JB   memmove_midmatch_emit_encodeBetterBlockDictA5Asm512K
+	JMP  memmove_long_match_emit_encodeBetterBlockDictA5Asm512K
+
+one_byte_match_emit_encodeBetterBlockDictA5Asm512K:
+	SHLB $0x03, R10
+	MOVB R10, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(CX*1), R10
+
+	// genMemMoveShort
+	// margin: 8, min move: 1
+	CMPQ CX, $0x08
+	JBE  emit_lit_memmove_match_emit_encodeBetterBlockDictA5Asm512K_memmove_move_8
+	CMPQ CX, $0x10
+	JBE  emit_lit_memmove_match_emit_encodeBetterBlockDictA5Asm512K_memmove_move_8through16
+	CMPQ CX, $0x20
+	JBE  emit_lit_memmove_match_emit_encodeBetterBlockDictA5Asm512K_memmove_move_17through32
+	JMP  emit_lit_memmove_match_emit_encodeBetterBlockDictA5Asm512K_memmove_move_33through64
+
+emit_lit_memmove_match_emit_encodeBetterBlockDictA5Asm512K_memmove_move_8:
+	MOVQ (R9), R11
+	MOVQ R11, (AX)
+	JMP  memmove_end_copy_match_emit_encodeBetterBlockDictA5Asm512K
+	PCALIGN $0x10
+
+emit_lit_memmove_match_emit_encodeBetterBlockDictA5Asm512K_memmove_move_8through16:
+	MOVQ (R9), R11
+	MOVQ -8(R9)(CX*1), R9
+	MOVQ R11, (AX)
+	MOVQ R9, -8(AX)(CX*1)
+	JMP  memmove_end_copy_match_emit_encodeBetterBlockDictA5Asm512K
+
+emit_lit_memmove_match_emit_encodeBetterBlockDictA5Asm512K_memmove_move_17through32:
+	MOVOU (R9), X0
+	MOVOU -16(R9)(CX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(CX*1)
+	JMP   memmove_end_copy_match_emit_encodeBetterBlockDictA5Asm512K
+
+emit_lit_memmove_match_emit_encodeBetterBlockDictA5Asm512K_memmove_move_33through64:
+	MOVOU (R9), X0
+	MOVOU 16(R9), X1
+	MOVOU -32(R9)(CX*1), X2
+	MOVOU -16(R9)(CX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(CX*1)
+	MOVOU X3, -16(AX)(CX*1)
+
+memmove_end_copy_match_emit_encodeBetterBlockDictA5Asm512K:
+	MOVQ R10, AX
+	JMP  match_emit_nolits_encodeBetterBlockDictA5Asm512K
+
+memmove_midmatch_emit_encodeBetterBlockDictA5Asm512K:
+	LEAQ (AX)(CX*1), R10
+
+	// genMemMoveShort
+	// margin: 8, min move: 30
+	CMPQ CX, $0x20
+	JBE  emit_lit_memmove_mid_match_emit_encodeBetterBlockDictA5Asm512K_memmove_move_17through32
+	JMP  emit_lit_memmove_mid_match_emit_encodeBetterBlockDictA5Asm512K_memmove_move_33through64
+
+emit_lit_memmove_mid_match_emit_encodeBetterBlockDictA5Asm512K_memmove_move_17through32:
+	MOVOU (R9), X0
+	MOVOU -16(R9)(CX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(CX*1)
+	JMP   memmove_mid_end_copy_match_emit_encodeBetterBlockDictA5Asm512K
+
+emit_lit_memmove_mid_match_emit_encodeBetterBlockDictA5Asm512K_memmove_move_33through64:
+	MOVOU (R9), X0
+	MOVOU 16(R9), X1
+	MOVOU -32(R9)(CX*1), X2
+	MOVOU -16(R9)(CX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(CX*1)
+	MOVOU X3, -16(AX)(CX*1)
+
+memmove_mid_end_copy_match_emit_encodeBetterBlockDictA5Asm512K:
+	MOVQ R10, AX
+	JMP  match_emit_nolits_encodeBetterBlockDictA5Asm512K
+
+memmove_long_match_emit_encodeBetterBlockDictA5Asm512K:
+	LEAQ (AX)(CX*1), R10
+
+	// genMemMoveLong
+	MOVOU   (R9), X0
+	MOVOU   16(R9), X1
+	MOVOU   -32(R9)(CX*1), X2
+	MOVOU   -16(R9)(CX*1), X3
+	MOVQ    CX, R12
+	SHRQ    $0x05, R12
+	MOVQ    AX, R11
+	ANDL    $0x0000001f, R11
+	MOVQ    $0x00000040, R13
+	SUBQ    R11, R13
+	DECQ    R12
+	JA      emit_lit_memmove_long_match_emit_encodeBetterBlockDictA5Asm512Klarge_forward_sse_loop_32
+	LEAQ    -32(R9)(R13*1), R11
+	LEAQ    -32(AX)(R13*1), R14
+	PCALIGN $0x10
+
+emit_lit_memmove_long_match_emit_encodeBetterBlockDictA5Asm512Klarge_big_loop_back:
+	MOVOU (R11), X4
+	MOVOU 16(R11), X5
+	MOVOA X4, (R14)
+	MOVOA X5, 16(R14)
+	ADDQ  $0x20, R14
+	ADDQ  $0x20, R11
+	ADDQ  $0x20, R13
+	DECQ  R12
+	JNA   emit_lit_memmove_long_match_emit_encodeBetterBlockDictA5Asm512Klarge_big_loop_back
+
+emit_lit_memmove_long_match_emit_encodeBetterBlockDictA5Asm512Klarge_forward_sse_loop_32:
+	MOVOU -32(R9)(R13*1), X4
+	MOVOU -16(R9)(R13*1), X5
+	MOVOA X4, -32(AX)(R13*1)
+	MOVOA X5, -16(AX)(R13*1)
+	ADDQ  $0x20, R13
+	CMPQ  CX, R13
+	JAE   emit_lit_memmove_long_match_emit_encodeBetterBlockDictA5Asm512Klarge_forward_sse_loop_32
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(CX*1)
+	MOVOU X3, -16(AX)(CX*1)
+	MOVQ  R10, AX
+
+match_emit_nolits_encodeBetterBlockDictA5Asm512K:
+	ADDL DI, DX
+	ADDL $0x04, DI
+	MOVQ DX, 16(SP)
+
+	// emitCopy
+	CMPL R8, $0x0001003f
+	JBE  two_byte_offset_match_nolit_encodeBetterBlockDictA5Asm512K
+
+	// emitCopy3
+	LEAL -4(DI), DI
+	LEAL -65536(R8), CX
+	SHLL $0x0b, CX
+	ADDL $0x07, CX
+	CMPL DI, $0x3c
+	JBE  emit_copy3_0_match_nolit_encodeBetterBlockDictA5Asm512K_emit3
+	LEAL -60(DI), R8
+	CMPL DI, $0x0000013c
+	JB   emit_copy3_1_match_nolit_encodeBetterBlockDictA5Asm512K_emit3
+	CMPL DI, $0x0001003c
+	JB   emit_copy3_2_match_nolit_encodeBetterBlockDictA5Asm512K_emit3
+	ADDL $0x000007e0, CX
+	MOVL CX, (AX)
+	MOVL R8, 4(AX)
+	ADDQ $0x07, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm512K
+
+emit_copy3_2_match_nolit_encodeBetterBlockDictA5Asm512K_emit3:
+	ADDL $0x000007c0, CX
+	MOVL CX, (AX)
+	MOVW R8, 4(AX)
+	ADDQ $0x06, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm512K
+
+emit_copy3_1_match_nolit_encodeBetterBlockDictA5Asm512K_emit3:
+	ADDL $0x000007a0, CX
+	MOVL CX, (AX)
+	MOVB R8, 4(AX)
+	ADDQ $0x05, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm512K
+
+emit_copy3_0_match_nolit_encodeBetterBlockDictA5Asm512K_emit3:
+	SHLL $0x05, DI
+	ORL  DI, CX
+	MOVL CX, (AX)
+	ADDQ $0x04, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm512K
+
+two_byte_offset_match_nolit_encodeBetterBlockDictA5Asm512K:
+	CMPL R8, $0x00000400
+	JA   two_byte_match_nolit_encodeBetterBlockDictA5Asm512K
+	CMPL DI, $0x00000013
+	JAE  emit_one_longer_match_nolit_encodeBetterBlockDictA5Asm512K
+	LEAL -1(R8), CX
+	SHLL $0x06, CX
+	LEAL -15(CX)(DI*4), CX
+	MOVW CX, (AX)
+	ADDQ $0x02, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm512K
+
+emit_one_longer_match_nolit_encodeBetterBlockDictA5Asm512K:
+	CMPL DI, $0x00000112
+	JAE  emit_copy1_repeat_match_nolit_encodeBetterBlockDictA5Asm512K
+	LEAL -1(R8), CX
+	SHLL $0x06, CX
+	LEAL 61(CX), CX
+	MOVW CX, (AX)
+	LEAL -18(DI), CX
+	MOVB CL, 2(AX)
+	ADDQ $0x03, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm512K
+
+emit_copy1_repeat_match_nolit_encodeBetterBlockDictA5Asm512K:
+	LEAL -1(R8), CX
+	SHLL $0x06, CX
+	LEAL 57(CX), CX
+	MOVW CX, (AX)
+	ADDQ $0x02, AX
+	SUBL $0x12, DI
+	LEAL -30(DI), CX
+	CMPL DI, $0x0000011e
+	JB   repeat_two_emit_copy1_do_repeat_match_nolit_encodeBetterBlockDictA5Asm512K
+	CMPL DI, $0x0001001e
+	JB   repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockDictA5Asm512K
+	MOVB $0xfc, (AX)
+	MOVL CX, 1(AX)
+	ADDQ $0x04, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm512K
+
+repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockDictA5Asm512K:
+	MOVB $0xf4, (AX)
+	MOVW CX, 1(AX)
+	ADDQ $0x03, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm512K
+
+repeat_two_emit_copy1_do_repeat_match_nolit_encodeBetterBlockDictA5Asm512K:
+	MOVB $0xec, (AX)
+	MOVB CL, 1(AX)
+	ADDQ $0x02, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm512K
+
+two_byte_match_nolit_encodeBetterBlockDictA5Asm512K:
+	// emitCopy2
+	LEAL -64(R8), R8
+	LEAL -4(DI), DI
+	MOVW R8, 1(AX)
+	CMPL DI, $0x3c
+	JBE  emit_copy2_0_match_nolit_encodeBetterBlockDictA5Asm512K_emit2
+	LEAL -60(DI), CX
+	CMPL DI, $0x0000013c
+	JB   emit_copy2_1_match_nolit_encodeBetterBlockDictA5Asm512K_emit2
+	CMPL DI, $0x0001003c
+	JB   emit_copy2_2_match_nolit_encodeBetterBlockDictA5Asm512K_emit2
+	MOVB $0xfe, (AX)
+	MOVL CX, 3(AX)
+	ADDQ $0x06, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm512K
+
+emit_copy2_2_match_nolit_encodeBetterBlockDictA5Asm512K_emit2:
+	MOVB $0xfa, (AX)
+	MOVW CX, 3(AX)
+	ADDQ $0x05, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm512K
+
+emit_copy2_1_match_nolit_encodeBetterBlockDictA5Asm512K_emit2:
+	MOVB $0xf6, (AX)
+	MOVB CL, 3(AX)
+	ADDQ $0x04, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm512K
+
+emit_copy2_0_match_nolit_encodeBetterBlockDictA5Asm512K_emit2:
+	MOVL $0x00000002, CX
+	LEAL (CX)(DI*4), CX
+	MOVB CL, (AX)
+	ADDQ $0x03, AX
+
+match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm512K:
+	CMPQ DX, 8(SP)
+	JAE  emit_remainder_encodeBetterBlockDictA5Asm512K
+	CMPQ AX, (SP)
+	JB   match_nolit_dst_ok_encodeBetterBlockDictA5Asm512K
+	MOVQ $0x00000000, ret+120(FP)
+	RET
+
+match_nolit_dst_ok_encodeBetterBlockDictA5Asm512K:
+	MOVQ  tmp+48(FP), CX
+	MOVQ  $0x00cf1bbcdcbfa563, DI
+	MOVQ  $0x9e3779b1, R8
+	LEAQ  1(SI), SI
+	LEAQ  -2(DX), R9
+	MOVQ  (BX)(SI*1), R10
+	MOVQ  1(BX)(SI*1), R11
+	MOVQ  (BX)(R9*1), R12
+	MOVQ  1(BX)(R9*1), R13
+	SHLQ  $0x08, R10
+	IMULQ DI, R10
+	SHRQ  $0x30, R10
+	SHLQ  $0x20, R11
+	IMULQ R8, R11
+	SHRQ  $0x33, R11
+	SHLQ  $0x08, R12
+	IMULQ DI, R12
+	SHRQ  $0x30, R12
+	SHLQ  $0x20, R13
+	IMULQ R8, R13
+	SHRQ  $0x33, R13
+	LEAQ  1(SI), R8
+	LEAQ  1(R9), R14
+	MOVL  SI, (CX)(R10*4)
+	MOVL  R9, (CX)(R12*4)
+	LEAQ  1(R9)(SI*1), R10
+	SHRQ  $0x01, R10
+	ADDQ  $0x01, SI
+	SUBQ  $0x01, R9
+	MOVL  R8, 262144(CX)(R11*4)
+	MOVL  R14, 262144(CX)(R13*4)
+
+index_loop_encodeBetterBlockDictA5Asm512K:
+	CMPQ  R10, R9
+	JAE   search_loop_encodeBetterBlockDictA5Asm512K
+	MOVQ  (BX)(SI*1), R8
+	MOVQ  (BX)(R10*1), R11
+	SHLQ  $0x08, R8
+	IMULQ DI, R8
+	SHRQ  $0x30, R8
+	SHLQ  $0x08, R11
+	IMULQ DI, R11
+	SHRQ  $0x30, R11
+	MOVL  SI, (CX)(R8*4)
+	MOVL  R10, (CX)(R11*4)
+	ADDQ  $0x02, SI
+	ADDQ  $0x02, R10
+	JMP   index_loop_encodeBetterBlockDictA5Asm512K
+
+dict_entry_encodeBetterBlockDictA5Asm512K:
+	MOVL DX, CX
+	SUBQ 16(SP), CX
+	LEAQ 4(AX)(CX*1), CX
+	CMPQ CX, (SP)
+	JB   dict_entry_ok_encodeBetterBlockDictA5Asm512K
+	MOVQ $0x00000000, ret+120(FP)
+	RET
+
+dict_entry_ok_encodeBetterBlockDictA5Asm512K:
+	MOVL DX, SI
+	MOVL DX, CX
+	SUBQ 16(SP), CX
+	MOVQ 88(SP), DI
+	LEAQ -1(CX), R8
+	CMPQ R8, $0x03
+	JA   dictb5_entry_unfused_20_encodeBetterBlockDictA5Asm512K
+	CMPL DI, $0x00004000
+	JAE  dictb5_entry_unfused_20_encodeBetterBlockDictA5Asm512K
+	MOVQ 16(SP), R9
+	MOVL (BX)(R9*1), R9
+	CMPL DI, $0x40
+	JAE  dictb5_entry_fused2_23_encodeBetterBlockDictA5Asm512K
+	MOVB $0xcc, (AX)
+	SHLL $0x06, R8
+	ORL  DI, R8
+	MOVB R8, 1(AX)
+	MOVL R9, 2(AX)
+	LEAQ 2(AX)(CX*1), AX
+	JMP  dictb5_entry_done_22_encodeBetterBlockDictA5Asm512K
+
+dictb5_entry_fused2_23_encodeBetterBlockDictA5Asm512K:
+	MOVB $0xdc, (AX)
+	SHLL $0x0e, R8
+	ORL  DI, R8
+	MOVW R8, 1(AX)
+	MOVL R9, 3(AX)
+	LEAQ 3(AX)(CX*1), AX
+	JMP  dictb5_entry_done_22_encodeBetterBlockDictA5Asm512K
+
+dictb5_entry_unfused_20_encodeBetterBlockDictA5Asm512K:
+	TESTQ CX, CX
+	JZ    dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K
+	MOVQ  16(SP), DI
+	ADDQ  BX, DI
+
+	// emitLiteral
+	LEAL -1(CX), R8
+	CMPL R8, $0x1d
+	JB   one_byte_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits
+	SUBL $0x1d, R8
+	CMPL R8, $0x00000100
+	JB   two_bytes_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits
+	CMPL R8, $0x00010000
+	JB   three_bytes_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits
+	MOVL R8, R9
+	SHRL $0x10, R9
+	MOVB $0xf8, (AX)
+	MOVW R8, 1(AX)
+	MOVB R9, 3(AX)
+	ADDQ $0x04, AX
+	ADDL $0x1d, R8
+	JMP  memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits
+
+three_bytes_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits:
+	MOVB $0xf0, (AX)
+	MOVW R8, 1(AX)
+	ADDQ $0x03, AX
+	ADDL $0x1d, R8
+	JMP  memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits
+
+two_bytes_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits:
+	MOVB $0xe8, (AX)
+	MOVB R8, 1(AX)
+	ADDL $0x1d, R8
+	ADDQ $0x02, AX
+	CMPL R8, $0x40
+	JB   memmove_middictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits
+	JMP  memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits
+
+one_byte_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits:
+	SHLB $0x03, R8
+	MOVB R8, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(CX*1), R8
+
+	// genMemMoveShort
+	// margin: 8, min move: 1
+	CMPQ CX, $0x08
+	JBE  emit_lit_memmove_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits_memmove_move_8
+	CMPQ CX, $0x10
+	JBE  emit_lit_memmove_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits_memmove_move_8through16
+	CMPQ CX, $0x20
+	JBE  emit_lit_memmove_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits_memmove_move_17through32
+	JMP  emit_lit_memmove_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits_memmove_move_33through64
+
+emit_lit_memmove_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits_memmove_move_8:
+	MOVQ (DI), R9
+	MOVQ R9, (AX)
+	JMP  memmove_end_copy_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits
+	PCALIGN $0x10
+
+emit_lit_memmove_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits_memmove_move_8through16:
+	MOVQ (DI), R9
+	MOVQ -8(DI)(CX*1), DI
+	MOVQ R9, (AX)
+	MOVQ DI, -8(AX)(CX*1)
+	JMP  memmove_end_copy_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits
+
+emit_lit_memmove_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits_memmove_move_17through32:
+	MOVOU (DI), X0
+	MOVOU -16(DI)(CX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(CX*1)
+	JMP   memmove_end_copy_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits
+
+emit_lit_memmove_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits_memmove_move_33through64:
+	MOVOU (DI), X0
+	MOVOU 16(DI), X1
+	MOVOU -32(DI)(CX*1), X2
+	MOVOU -16(DI)(CX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(CX*1)
+	MOVOU X3, -16(AX)(CX*1)
+
+memmove_end_copy_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits:
+	MOVQ R8, AX
+	JMP  dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K
+
+memmove_middictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits:
+	LEAQ (AX)(CX*1), R8
+
+	// genMemMoveShort
+	// margin: 8, min move: 30
+	CMPQ CX, $0x20
+	JBE  emit_lit_memmove_mid_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits_memmove_move_17through32
+	JMP  emit_lit_memmove_mid_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits_memmove_move_33through64
+
+emit_lit_memmove_mid_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits_memmove_move_17through32:
+	MOVOU (DI), X0
+	MOVOU -16(DI)(CX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(CX*1)
+	JMP   memmove_mid_end_copy_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits
+
+emit_lit_memmove_mid_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits_memmove_move_33through64:
+	MOVOU (DI), X0
+	MOVOU 16(DI), X1
+	MOVOU -32(DI)(CX*1), X2
+	MOVOU -16(DI)(CX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(CX*1)
+	MOVOU X3, -16(AX)(CX*1)
+
+memmove_mid_end_copy_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits:
+	MOVQ R8, AX
+	JMP  dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K
+
+memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_lits:
+	LEAQ (AX)(CX*1), R8
+
+	// genMemMoveLong
+	MOVOU   (DI), X0
+	MOVOU   16(DI), X1
+	MOVOU   -32(DI)(CX*1), X2
+	MOVOU   -16(DI)(CX*1), X3
+	MOVQ    CX, R10
+	SHRQ    $0x05, R10
+	MOVQ    AX, R9
+	ANDL    $0x0000001f, R9
+	MOVQ    $0x00000040, R11
+	SUBQ    R9, R11
+	DECQ    R10
+	JA      emit_lit_memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_litslarge_forward_sse_loop_32
+	LEAQ    -32(DI)(R11*1), R9
+	LEAQ    -32(AX)(R11*1), R12
+	PCALIGN $0x10
+
+emit_lit_memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_litslarge_big_loop_back:
+	MOVOU (R9), X4
+	MOVOU 16(R9), X5
+	MOVOA X4, (R12)
+	MOVOA X5, 16(R12)
+	ADDQ  $0x20, R12
+	ADDQ  $0x20, R9
+	ADDQ  $0x20, R11
+	DECQ  R10
+	JNA   emit_lit_memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_litslarge_big_loop_back
+
+emit_lit_memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_litslarge_forward_sse_loop_32:
+	MOVOU -32(DI)(R11*1), X4
+	MOVOU -16(DI)(R11*1), X5
+	MOVOA X4, -32(AX)(R11*1)
+	MOVOA X5, -16(AX)(R11*1)
+	ADDQ  $0x20, R11
+	CMPQ  CX, R11
+	JAE   emit_lit_memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K_litslarge_forward_sse_loop_32
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(CX*1)
+	MOVOU X3, -16(AX)(CX*1)
+	MOVQ  R8, AX
+
+dictb5_entry_op_21_encodeBetterBlockDictA5Asm512K:
+	MOVQ 88(SP), DI
+	CMPL DI, $0x00000100
+	JAE  dictb5_entry_op2_24_encodeBetterBlockDictA5Asm512K
+	MOVB $0xd4, (AX)
+	MOVB DI, 1(AX)
+	ADDQ $0x02, AX
+	JMP  dictb5_entry_done_22_encodeBetterBlockDictA5Asm512K
+
+dictb5_entry_op2_24_encodeBetterBlockDictA5Asm512K:
+	MOVB $0xe4, (AX)
+	MOVW DI, 1(AX)
+	ADDQ $0x03, AX
+
+dictb5_entry_done_22_encodeBetterBlockDictA5Asm512K:
+	ADDL 96(SP), DX
+	MOVQ $0x00000001, 80(SP)
+	MOVQ DX, 16(SP)
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm512K
+
+emit_remainder_encodeBetterBlockDictA5Asm512K:
+	MOVQ src_len+32(FP), CX
+	SUBQ 16(SP), CX
+	LEAQ 4(AX)(CX*1), CX
+	CMPQ CX, (SP)
+	JB   emit_remainder_ok_encodeBetterBlockDictA5Asm512K
+	MOVQ $0x00000000, ret+120(FP)
+	RET
+
+emit_remainder_ok_encodeBetterBlockDictA5Asm512K:
+	MOVQ src_len+32(FP), CX
+
+	// emitLiteralsDstP
+	MOVQ 16(SP), DX
+	CMPL DX, CX
+	JEQ  emit_literal_done_emit_remainder_encodeBetterBlockDictA5Asm512K
+	MOVL CX, SI
+	MOVQ CX, 16(SP)
+	LEAQ (BX)(DX*1), CX
+	SUBL DX, SI
+
+	// emitLiteral
+	LEAL -1(SI), DX
+	CMPL DX, $0x1d
+	JB   one_byte_emit_remainder_encodeBetterBlockDictA5Asm512K
+	SUBL $0x1d, DX
+	CMPL DX, $0x00000100
+	JB   two_bytes_emit_remainder_encodeBetterBlockDictA5Asm512K
+	CMPL DX, $0x00010000
+	JB   three_bytes_emit_remainder_encodeBetterBlockDictA5Asm512K
+	MOVL DX, BX
+	SHRL $0x10, BX
+	MOVB $0xf8, (AX)
+	MOVW DX, 1(AX)
+	MOVB BL, 3(AX)
+	ADDQ $0x04, AX
+	ADDL $0x1d, DX
+	JMP  memmove_long_emit_remainder_encodeBetterBlockDictA5Asm512K
+
+three_bytes_emit_remainder_encodeBetterBlockDictA5Asm512K:
+	MOVB $0xf0, (AX)
+	MOVW DX, 1(AX)
+	ADDQ $0x03, AX
+	ADDL $0x1d, DX
+	JMP  memmove_long_emit_remainder_encodeBetterBlockDictA5Asm512K
+
+two_bytes_emit_remainder_encodeBetterBlockDictA5Asm512K:
+	MOVB $0xe8, (AX)
+	MOVB DL, 1(AX)
+	ADDL $0x1d, DX
+	ADDQ $0x02, AX
+	CMPL DX, $0x40
+	JB   memmove_midemit_remainder_encodeBetterBlockDictA5Asm512K
+	JMP  memmove_long_emit_remainder_encodeBetterBlockDictA5Asm512K
+
+one_byte_emit_remainder_encodeBetterBlockDictA5Asm512K:
+	SHLB $0x03, DL
+	MOVB DL, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(SI*1), DX
+	MOVL SI, BX
+
+	// genMemMoveShort
+	// margin: -1, min move: 1
+	CMPQ BX, $0x03
+	JB   emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm512K_memmove_move_1or2
+	JE   emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm512K_memmove_move_3
+	CMPQ BX, $0x08
+	JBE  emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm512K_memmove_move_4through8
+	CMPQ BX, $0x10
+	JBE  emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm512K_memmove_move_8through16
+	CMPQ BX, $0x20
+	JBE  emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm512K_memmove_move_17through32
+	JMP  emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm512K_memmove_move_33through64
+
+emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm512K_memmove_move_1or2:
+	MOVB (CX), SI
+	MOVB -1(CX)(BX*1), CL
+	MOVB SI, (AX)
+	MOVB CL, -1(AX)(BX*1)
+	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockDictA5Asm512K
+
+emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm512K_memmove_move_3:
+	MOVW (CX), SI
+	MOVB 2(CX), CL
+	MOVW SI, (AX)
+	MOVB CL, 2(AX)
+	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockDictA5Asm512K
+
+emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm512K_memmove_move_4through8:
+	MOVL (CX), SI
+	MOVL -4(CX)(BX*1), CX
+	MOVL SI, (AX)
+	MOVL CX, -4(AX)(BX*1)
+	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockDictA5Asm512K
+	PCALIGN $0x10
+
+emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm512K_memmove_move_8through16:
+	MOVQ (CX), SI
+	MOVQ -8(CX)(BX*1), CX
+	MOVQ SI, (AX)
+	MOVQ CX, -8(AX)(BX*1)
+	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockDictA5Asm512K
+
+emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm512K_memmove_move_17through32:
+	MOVOU (CX), X0
+	MOVOU -16(CX)(BX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(BX*1)
+	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockDictA5Asm512K
+
+emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm512K_memmove_move_33through64:
+	MOVOU (CX), X0
+	MOVOU 16(CX), X1
+	MOVOU -32(CX)(BX*1), X2
+	MOVOU -16(CX)(BX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
+
+memmove_end_copy_emit_remainder_encodeBetterBlockDictA5Asm512K:
+	MOVQ DX, AX
+	JMP  emit_literal_done_emit_remainder_encodeBetterBlockDictA5Asm512K
+
+memmove_midemit_remainder_encodeBetterBlockDictA5Asm512K:
+	LEAQ (AX)(SI*1), DX
+	MOVL SI, BX
+
+	// genMemMoveShort
+	// margin: -2, min move: 30
+	CMPQ BX, $0x20
+	JBE  emit_lit_memmove_mid_emit_remainder_encodeBetterBlockDictA5Asm512K_memmove_move_17through32
+	JMP  emit_lit_memmove_mid_emit_remainder_encodeBetterBlockDictA5Asm512K_memmove_move_33through64
+
+emit_lit_memmove_mid_emit_remainder_encodeBetterBlockDictA5Asm512K_memmove_move_17through32:
+	MOVOU (CX), X0
+	MOVOU -16(CX)(BX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(BX*1)
+	JMP   memmove_mid_end_copy_emit_remainder_encodeBetterBlockDictA5Asm512K
+
+emit_lit_memmove_mid_emit_remainder_encodeBetterBlockDictA5Asm512K_memmove_move_33through64:
+	MOVOU (CX), X0
+	MOVOU 16(CX), X1
+	MOVOU -32(CX)(BX*1), X2
+	MOVOU -16(CX)(BX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
+
+memmove_mid_end_copy_emit_remainder_encodeBetterBlockDictA5Asm512K:
+	MOVQ DX, AX
+	JMP  emit_literal_done_emit_remainder_encodeBetterBlockDictA5Asm512K
+
+memmove_long_emit_remainder_encodeBetterBlockDictA5Asm512K:
+	LEAQ (AX)(SI*1), DX
+	MOVL SI, BX
+
+	// genMemMoveLong
+	MOVOU   (CX), X0
+	MOVOU   16(CX), X1
+	MOVOU   -32(CX)(BX*1), X2
+	MOVOU   -16(CX)(BX*1), X3
+	MOVQ    BX, DI
+	SHRQ    $0x05, DI
+	MOVQ    AX, SI
+	ANDL    $0x0000001f, SI
+	MOVQ    $0x00000040, R8
+	SUBQ    SI, R8
+	DECQ    DI
+	JA      emit_lit_memmove_long_emit_remainder_encodeBetterBlockDictA5Asm512Klarge_forward_sse_loop_32
+	LEAQ    -32(CX)(R8*1), SI
+	LEAQ    -32(AX)(R8*1), R9
+	PCALIGN $0x10
+
+emit_lit_memmove_long_emit_remainder_encodeBetterBlockDictA5Asm512Klarge_big_loop_back:
+	MOVOU (SI), X4
+	MOVOU 16(SI), X5
+	MOVOA X4, (R9)
+	MOVOA X5, 16(R9)
+	ADDQ  $0x20, R9
+	ADDQ  $0x20, SI
+	ADDQ  $0x20, R8
+	DECQ  DI
+	JNA   emit_lit_memmove_long_emit_remainder_encodeBetterBlockDictA5Asm512Klarge_big_loop_back
+
+emit_lit_memmove_long_emit_remainder_encodeBetterBlockDictA5Asm512Klarge_forward_sse_loop_32:
+	MOVOU -32(CX)(R8*1), X4
+	MOVOU -16(CX)(R8*1), X5
+	MOVOA X4, -32(AX)(R8*1)
+	MOVOA X5, -16(AX)(R8*1)
+	ADDQ  $0x20, R8
+	CMPQ  BX, R8
+	JAE   emit_lit_memmove_long_emit_remainder_encodeBetterBlockDictA5Asm512Klarge_forward_sse_loop_32
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
+	MOVQ  DX, AX
+
+emit_literal_done_emit_remainder_encodeBetterBlockDictA5Asm512K:
+	MOVQ dst_base+0(FP), CX
+	SUBQ CX, AX
+	MOVQ 80(SP), CX
+	SHLQ $0x20, CX
+	ORQ  CX, AX
+	MOVQ AX, ret+120(FP)
+	RET
+
+// func encodeBetterBlockDictA5Asm64K(dst []byte, src []byte, tmp *[73728]byte, pb []uint64, book []byte, s0 int, r0 int) int
+// Requires: BMI, CMOV, SSE2
+TEXT ·encodeBetterBlockDictA5Asm64K(SB), $144-128
+	MOVQ    tmp+48(FP), AX
+	MOVQ    dst_base+0(FP), AX
+	MOVQ    s0+104(FP), CX
+	MOVQ    CX, 16(SP)
+	MOVQ    src_len+32(FP), DX
+	LEAQ    -8(DX), BX
+	MOVQ    BX, 8(SP)
+	SUBQ    CX, DX
+	LEAQ    -11(DX), CX
+	SHRQ    $0x05, DX
+	SUBL    DX, CX
+	LEAQ    (AX)(CX*1), CX
+	MOVQ    CX, (SP)
+	MOVQ    r0+112(FP), CX
+	MOVQ    CX, 24(SP)
+	MOVQ    s0+104(FP), CX
+	MOVL    CX, DX
+	MOVL    $0x00000001, CX
+	TESTL   DX, DX
+	CMOVLEQ CX, DX
+	XORQ    CX, CX
+	MOVQ    CX, 64(SP)
+	MOVQ    CX, 72(SP)
+	MOVQ    CX, 80(SP)
+	MOVQ    pb_len+64(FP), CX
+	BSRQ    CX, CX
+	MOVQ    $0x0000003f, BX
+	SUBQ    CX, BX
+	MOVQ    BX, 40(SP)
+	MOVQ    $0x00000008, BX
+	SHLQ    CL, BX
+	MOVQ    pb_base+56(FP), CX
+	ADDQ    CX, BX
+	MOVQ    BX, 48(SP)
+	MOVQ    src_base+24(FP), BX
+	PCALIGN $0x10
+
+search_loop_encodeBetterBlockDictA5Asm64K:
+	MOVQ    tmp+48(FP), SI
+	MOVL    DX, CX
+	SUBQ    16(SP), CX
+	SHRL    $0x06, CX
+	LEAL    1(DX)(CX*1), CX
+	CMPQ    CX, 8(SP)
+	JAE     emit_remainder_encodeBetterBlockDictA5Asm64K
+	MOVQ    (BX)(DX*1), DI
+	MOVQ    CX, 32(SP)
+	MOVQ    $0x0000cf1bbcdcbf9b, R9
+	MOVQ    $0x9e3779b1, CX
+	MOVQ    DI, R10
+	MOVQ    DI, R11
+	SHLQ    $0x10, R10
+	IMULQ   R9, R10
+	SHRQ    $0x31, R10
+	SHLQ    $0x20, R11
+	IMULQ   CX, R11
+	SHRQ    $0x34, R11
+	MOVWLZX (SI)(R10*2), CX
+	MOVWLZX 65536(SI)(R11*2), R8
+	MOVW    DX, (SI)(R10*2)
+	MOVW    DX, 65536(SI)(R11*2)
+	MOVQ    (BX)(CX*1), R10
+	CMPQ    R10, DI
+	JEQ     candidate_match_encodeBetterBlockDictA5Asm64K
+	MOVQ    (BX)(R8*1), R11
+	CMPQ    R11, DI
+	MOVL    DX, R12
+	SUBQ    24(SP), R12
+	MOVQ    (BX)(R12*1), R12
+	MOVQ    $0x000000ffffffff00, R13
+	XORQ    DI, R12
+	TESTQ   R13, R12
+	JNE     no_repeat_found_encodeBetterBlockDictA5Asm64K
+	LEAL    1(DX), SI
+	MOVQ    16(SP), CX
+	MOVL    SI, DI
+	SUBQ    24(SP), DI
+	JZ      repeat_extend_back_end_encodeBetterBlockDictA5Asm64K
+
+repeat_extend_back_loop_encodeBetterBlockDictA5Asm64K:
+	CMPL SI, CX
+	JBE  repeat_extend_back_end_encodeBetterBlockDictA5Asm64K
+	MOVB -1(BX)(DI*1), R8
+	MOVB -1(BX)(SI*1), R9
+	CMPB R8, R9
+	JNE  repeat_extend_back_end_encodeBetterBlockDictA5Asm64K
+	LEAL -1(SI), SI
+	DECL DI
+	JNZ  repeat_extend_back_loop_encodeBetterBlockDictA5Asm64K
+
+repeat_extend_back_end_encodeBetterBlockDictA5Asm64K:
+	MOVL SI, CX
+	SUBQ 16(SP), CX
+	LEAQ 3(AX)(CX*1), CX
+	CMPQ CX, (SP)
+	JB   repeat_dst_size_check_encodeBetterBlockDictA5Asm64K
+	MOVQ $0x00000000, ret+120(FP)
+	RET
+
+repeat_dst_size_check_encodeBetterBlockDictA5Asm64K:
+	// emitLiteralsDstP
+	MOVQ 16(SP), CX
+	CMPL CX, SI
+	JEQ  emit_literal_done_repeat_emit_encodeBetterBlockDictA5Asm64K
+	MOVL SI, DI
+	MOVQ SI, 16(SP)
+	LEAQ (BX)(CX*1), R8
+	SUBL CX, DI
+
+	// emitLiteral
+	LEAL -1(DI), CX
+	CMPL CX, $0x1d
+	JB   one_byte_repeat_emit_encodeBetterBlockDictA5Asm64K
+	SUBL $0x1d, CX
+	CMPL CX, $0x00000100
+	JB   two_bytes_repeat_emit_encodeBetterBlockDictA5Asm64K
+	MOVB $0xf0, (AX)
+	MOVW CX, 1(AX)
+	ADDQ $0x03, AX
+	ADDL $0x1d, CX
+	JMP  memmove_long_repeat_emit_encodeBetterBlockDictA5Asm64K
+
+two_bytes_repeat_emit_encodeBetterBlockDictA5Asm64K:
+	MOVB $0xe8, (AX)
+	MOVB CL, 1(AX)
+	ADDL $0x1d, CX
+	ADDQ $0x02, AX
+	CMPL CX, $0x40
+	JB   memmove_midrepeat_emit_encodeBetterBlockDictA5Asm64K
+	JMP  memmove_long_repeat_emit_encodeBetterBlockDictA5Asm64K
+
+one_byte_repeat_emit_encodeBetterBlockDictA5Asm64K:
+	SHLB $0x03, CL
+	MOVB CL, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(DI*1), CX
+
+	// genMemMoveShort
+	// margin: 8, min move: 1
+	CMPQ DI, $0x08
+	JBE  emit_lit_memmove_repeat_emit_encodeBetterBlockDictA5Asm64K_memmove_move_8
+	CMPQ DI, $0x10
+	JBE  emit_lit_memmove_repeat_emit_encodeBetterBlockDictA5Asm64K_memmove_move_8through16
+	CMPQ DI, $0x20
+	JBE  emit_lit_memmove_repeat_emit_encodeBetterBlockDictA5Asm64K_memmove_move_17through32
+	JMP  emit_lit_memmove_repeat_emit_encodeBetterBlockDictA5Asm64K_memmove_move_33through64
+
+emit_lit_memmove_repeat_emit_encodeBetterBlockDictA5Asm64K_memmove_move_8:
+	MOVQ (R8), R9
+	MOVQ R9, (AX)
+	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockDictA5Asm64K
+	PCALIGN $0x10
+
+emit_lit_memmove_repeat_emit_encodeBetterBlockDictA5Asm64K_memmove_move_8through16:
+	MOVQ (R8), R9
+	MOVQ -8(R8)(DI*1), R8
+	MOVQ R9, (AX)
+	MOVQ R8, -8(AX)(DI*1)
+	JMP  memmove_end_copy_repeat_emit_encodeBetterBlockDictA5Asm64K
+
+emit_lit_memmove_repeat_emit_encodeBetterBlockDictA5Asm64K_memmove_move_17through32:
+	MOVOU (R8), X0
+	MOVOU -16(R8)(DI*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(DI*1)
+	JMP   memmove_end_copy_repeat_emit_encodeBetterBlockDictA5Asm64K
+
+emit_lit_memmove_repeat_emit_encodeBetterBlockDictA5Asm64K_memmove_move_33through64:
+	MOVOU (R8), X0
+	MOVOU 16(R8), X1
+	MOVOU -32(R8)(DI*1), X2
+	MOVOU -16(R8)(DI*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
+
+memmove_end_copy_repeat_emit_encodeBetterBlockDictA5Asm64K:
+	MOVQ CX, AX
+	JMP  emit_literal_done_repeat_emit_encodeBetterBlockDictA5Asm64K
+
+memmove_midrepeat_emit_encodeBetterBlockDictA5Asm64K:
+	LEAQ (AX)(DI*1), CX
+
+	// genMemMoveShort
+	// margin: 8, min move: 30
+	CMPQ DI, $0x20
+	JBE  emit_lit_memmove_mid_repeat_emit_encodeBetterBlockDictA5Asm64K_memmove_move_17through32
+	JMP  emit_lit_memmove_mid_repeat_emit_encodeBetterBlockDictA5Asm64K_memmove_move_33through64
+
+emit_lit_memmove_mid_repeat_emit_encodeBetterBlockDictA5Asm64K_memmove_move_17through32:
+	MOVOU (R8), X0
+	MOVOU -16(R8)(DI*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(DI*1)
+	JMP   memmove_mid_end_copy_repeat_emit_encodeBetterBlockDictA5Asm64K
+
+emit_lit_memmove_mid_repeat_emit_encodeBetterBlockDictA5Asm64K_memmove_move_33through64:
+	MOVOU (R8), X0
+	MOVOU 16(R8), X1
+	MOVOU -32(R8)(DI*1), X2
+	MOVOU -16(R8)(DI*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
+
+memmove_mid_end_copy_repeat_emit_encodeBetterBlockDictA5Asm64K:
+	MOVQ CX, AX
+	JMP  emit_literal_done_repeat_emit_encodeBetterBlockDictA5Asm64K
+
+memmove_long_repeat_emit_encodeBetterBlockDictA5Asm64K:
+	LEAQ (AX)(DI*1), CX
+
+	// genMemMoveLong
+	MOVOU   (R8), X0
+	MOVOU   16(R8), X1
+	MOVOU   -32(R8)(DI*1), X2
+	MOVOU   -16(R8)(DI*1), X3
+	MOVQ    DI, R10
+	SHRQ    $0x05, R10
+	MOVQ    AX, R9
+	ANDL    $0x0000001f, R9
+	MOVQ    $0x00000040, R11
+	SUBQ    R9, R11
+	DECQ    R10
+	JA      emit_lit_memmove_long_repeat_emit_encodeBetterBlockDictA5Asm64Klarge_forward_sse_loop_32
+	LEAQ    -32(R8)(R11*1), R9
+	LEAQ    -32(AX)(R11*1), R12
+	PCALIGN $0x10
+
+emit_lit_memmove_long_repeat_emit_encodeBetterBlockDictA5Asm64Klarge_big_loop_back:
+	MOVOU (R9), X4
+	MOVOU 16(R9), X5
+	MOVOA X4, (R12)
+	MOVOA X5, 16(R12)
+	ADDQ  $0x20, R12
+	ADDQ  $0x20, R9
+	ADDQ  $0x20, R11
+	DECQ  R10
+	JNA   emit_lit_memmove_long_repeat_emit_encodeBetterBlockDictA5Asm64Klarge_big_loop_back
+
+emit_lit_memmove_long_repeat_emit_encodeBetterBlockDictA5Asm64Klarge_forward_sse_loop_32:
+	MOVOU -32(R8)(R11*1), X4
+	MOVOU -16(R8)(R11*1), X5
+	MOVOA X4, -32(AX)(R11*1)
+	MOVOA X5, -16(AX)(R11*1)
+	ADDQ  $0x20, R11
+	CMPQ  DI, R11
+	JAE   emit_lit_memmove_long_repeat_emit_encodeBetterBlockDictA5Asm64Klarge_forward_sse_loop_32
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(DI*1)
+	MOVOU X3, -16(AX)(DI*1)
+	MOVQ  CX, AX
+
+emit_literal_done_repeat_emit_encodeBetterBlockDictA5Asm64K:
+	ADDL $0x05, DX
+	MOVL DX, CX
+	SUBQ 24(SP), CX
+	MOVQ src_len+32(FP), DI
+	SUBL DX, DI
+	LEAQ (BX)(DX*1), R8
+	LEAQ (BX)(CX*1), CX
+
+	// matchLen
+	XORL R10, R10
+	JMP  matchlen_loop_16_entry_repeat_extend_encodeBetterBlockDictA5Asm64K
+	PCALIGN $0x10
+
+matchlen_loopback_16_repeat_extend_encodeBetterBlockDictA5Asm64K:
+	MOVQ (R8)(R10*1), R9
+	MOVQ 8(R8)(R10*1), R11
+	XORQ (CX)(R10*1), R9
+	JNZ  matchlen_bsf_8_repeat_extend_encodeBetterBlockDictA5Asm64K
+	XORQ 8(CX)(R10*1), R11
+	JNZ  matchlen_bsf_16repeat_extend_encodeBetterBlockDictA5Asm64K
+	LEAL -16(DI), DI
+	LEAL 16(R10), R10
+
+matchlen_loop_16_entry_repeat_extend_encodeBetterBlockDictA5Asm64K:
+	CMPL DI, $0x10
+	JAE  matchlen_loopback_16_repeat_extend_encodeBetterBlockDictA5Asm64K
+	JMP  matchlen_match8_repeat_extend_encodeBetterBlockDictA5Asm64K
+	PCALIGN $0x10
+
+matchlen_bsf_16repeat_extend_encodeBetterBlockDictA5Asm64K:
+	TZCNTQ R11, R11
+	SARQ   $0x03, R11
+	LEAL   8(R10)(R11*1), R10
+	JMP    repeat_extend_forward_end_encodeBetterBlockDictA5Asm64K
+
+matchlen_match8_repeat_extend_encodeBetterBlockDictA5Asm64K:
+	CMPL DI, $0x08
+	JB   matchlen_match4_repeat_extend_encodeBetterBlockDictA5Asm64K
+	MOVQ (R8)(R10*1), R9
+	XORQ (CX)(R10*1), R9
+	JNZ  matchlen_bsf_8_repeat_extend_encodeBetterBlockDictA5Asm64K
+	LEAL -8(DI), DI
+	LEAL 8(R10), R10
+	JMP  matchlen_match4_repeat_extend_encodeBetterBlockDictA5Asm64K
+	PCALIGN $0x10
+
+matchlen_bsf_8_repeat_extend_encodeBetterBlockDictA5Asm64K:
+	TZCNTQ R9, R9
+	SARQ   $0x03, R9
+	ADDL   R9, R10
+	JMP    repeat_extend_forward_end_encodeBetterBlockDictA5Asm64K
+
+matchlen_match4_repeat_extend_encodeBetterBlockDictA5Asm64K:
+	CMPL DI, $0x04
+	JB   matchlen_match2_repeat_extend_encodeBetterBlockDictA5Asm64K
+	MOVL (R8)(R10*1), R9
+	CMPL (CX)(R10*1), R9
+	JNE  matchlen_match2_repeat_extend_encodeBetterBlockDictA5Asm64K
+	LEAL -4(DI), DI
+	LEAL 4(R10), R10
+
+matchlen_match2_repeat_extend_encodeBetterBlockDictA5Asm64K:
+	CMPL DI, $0x01
+	JE   matchlen_match1_repeat_extend_encodeBetterBlockDictA5Asm64K
+	JB   repeat_extend_forward_end_encodeBetterBlockDictA5Asm64K
+	MOVW (R8)(R10*1), R9
+	CMPW (CX)(R10*1), R9
+	JNE  matchlen_match1_repeat_extend_encodeBetterBlockDictA5Asm64K
+	LEAL 2(R10), R10
+	SUBL $0x02, DI
+	JZ   repeat_extend_forward_end_encodeBetterBlockDictA5Asm64K
+
+matchlen_match1_repeat_extend_encodeBetterBlockDictA5Asm64K:
+	MOVB    (R8)(R10*1), R9
+	CMPB    (CX)(R10*1), R9
+	JNE     repeat_extend_forward_end_encodeBetterBlockDictA5Asm64K
+	LEAL    1(R10), R10
+	PCALIGN $0x10
+
+repeat_extend_forward_end_encodeBetterBlockDictA5Asm64K:
+	ADDL R10, DX
+	MOVL DX, CX
+	SUBL SI, CX
+	MOVQ 24(SP), DI
+	LEAL -26(CX), DI
+	CMPL DI, $0x03
+	JA   repeat_t5_match_repeat_encodeBetterBlockDictA5Asm64K
+	MOVB $0xac, (AX)
+	LEAL -23(CX), DI
+	SHLL $0x03, DI
+	ORL  $0x04, DI
+	MOVB DI, 1(AX)
+	ADDQ $0x02, AX
+	JMP  repeat_end_emit_encodeBetterBlockDictA5Asm64K
+
+repeat_t5_match_repeat_encodeBetterBlockDictA5Asm64K:
+	// emitRepeat
+	CMPL CX, $0x1d
+	JBE  repeat_one_match_repeat_encodeBetterBlockDictA5Asm64K
+	LEAL -30(CX), DI
+	CMPL CX, $0x0000011e
+	JB   repeat_two_match_repeat_encodeBetterBlockDictA5Asm64K
+	CMPL CX, $0x0001001e
+	JB   repeat_three_match_repeat_encodeBetterBlockDictA5Asm64K
+	MOVB $0xfc, (AX)
+	MOVL DI, 1(AX)
+	ADDQ $0x04, AX
+	JMP  repeat_end_emit_encodeBetterBlockDictA5Asm64K
+
+repeat_three_match_repeat_encodeBetterBlockDictA5Asm64K:
+	MOVB $0xf4, (AX)
+	MOVW DI, 1(AX)
+	ADDQ $0x03, AX
+	JMP  repeat_end_emit_encodeBetterBlockDictA5Asm64K
+
+repeat_two_match_repeat_encodeBetterBlockDictA5Asm64K:
+	MOVB $0xec, (AX)
+	MOVB DI, 1(AX)
+	ADDQ $0x02, AX
+	JMP  repeat_end_emit_encodeBetterBlockDictA5Asm64K
+
+repeat_one_match_repeat_encodeBetterBlockDictA5Asm64K:
+	XORL DI, DI
+	LEAL -4(DI)(CX*8), DI
+	MOVB DI, (AX)
+	ADDQ $0x01, AX
+
+repeat_end_emit_encodeBetterBlockDictA5Asm64K:
+	MOVQ DX, 16(SP)
+	CMPQ DX, 8(SP)
+	JAE  emit_remainder_encodeBetterBlockDictA5Asm64K
+	MOVQ tmp+48(FP), CX
+	MOVQ $0x0000cf1bbcdcbf9b, DI
+	MOVQ $0x9e3779b1, R8
+	LEAQ 1(SI), SI
+	LEAQ -2(DX), R9
+
+repeat_index_loop_encodeBetterBlockDictA5Asm64K:
+	CMPQ  SI, R9
+	JAE   search_loop_encodeBetterBlockDictA5Asm64K
+	MOVQ  (BX)(SI*1), R10
+	MOVQ  1(BX)(SI*1), R11
+	MOVQ  (BX)(R9*1), R12
+	MOVQ  1(BX)(R9*1), R13
+	SHLQ  $0x10, R10
+	IMULQ DI, R10
+	SHRQ  $0x31, R10
+	SHLQ  $0x20, R11
+	IMULQ R8, R11
+	SHRQ  $0x34, R11
+	SHLQ  $0x10, R12
+	IMULQ DI, R12
+	SHRQ  $0x31, R12
+	SHLQ  $0x20, R13
+	IMULQ R8, R13
+	SHRQ  $0x34, R13
+	LEAQ  1(SI), R14
+	LEAQ  1(R9), R15
+	MOVW  SI, (CX)(R10*2)
+	MOVW  R14, 65536(CX)(R11*2)
+	MOVW  R9, (CX)(R12*2)
+	MOVW  R15, 65536(CX)(R13*2)
+	ADDQ  $0x02, SI
+	SUBQ  $0x02, R9
+	JMP   repeat_index_loop_encodeBetterBlockDictA5Asm64K
+	PCALIGN $0x10
+
+no_repeat_found_encodeBetterBlockDictA5Asm64K:
+	CMPL  R10, DI
+	JEQ   candidate_match_encodeBetterBlockDictA5Asm64K
+	CMPL  R11, DI
+	JEQ   candidateS_match_encodeBetterBlockDictA5Asm64K
+	MOVQ  64(SP), CX
+	SHRQ  $0x07, CX
+	CMPQ  72(SP), CX
+	JB    dict_search_none_encodeBetterBlockDictA5Asm64K
+	MOVL  DX, SI
+	SUBQ  16(SP), SI
+	ADDQ  $0x01, 64(SP)
+	LEAQ  (BX)(DX*1), CX
+	MOVQ  CX, 136(SP)
+	MOVQ  (CX), DI
+	SHLQ  $0x20, DI
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, DI
+	MOVQ  40(SP), CX
+	SHRQ  CL, DI
+	MOVQ  DI, R8
+	SHRQ  $0x06, R8
+	MOVQ  48(SP), CX
+	MOVQ  (CX)(R8*8), R8
+	MOVQ  DI, CX
+	SHRQ  CL, R8
+	TESTQ $0x00000001, R8
+	JZ    dict_search_none_encodeBetterBlockDictA5Asm64K
+	MOVQ  src_len+32(FP), CX
+	SUBQ  DX, CX
+	MOVQ  CX, 120(SP)
+	MOVQ  SI, 128(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 96(SP)
+	MOVQ  CX, 104(SP)
+	SHRQ  $0x04, DI
+	SHLQ  $0x06, DI
+	MOVQ  pb_base+56(FP), SI
+	ADDQ  DI, SI
+	MOVQ  136(SP), R8
+	MOVQ  (R8), R8
+	XORL  DI, DI
+	MOVQ  (SI), R9
+	XORQ  R8, R9
+	MOVQ  8(SI), CX
+	SHRQ  $0x30, CX
+	SHLQ  CL, R9
+	MOVQ  R9, CX
+	NEGQ  CX
+	ORQ   R9, CX
+	SHRQ  $0x3f, CX
+	XORQ  $0x01, CX
+	ORQ   CX, DI
+	MOVQ  16(SI), R9
+	XORQ  R8, R9
+	MOVQ  24(SI), CX
+	SHRQ  $0x30, CX
+	SHLQ  CL, R9
+	MOVQ  R9, CX
+	NEGQ  CX
+	ORQ   R9, CX
+	SHRQ  $0x3f, CX
+	XORQ  $0x01, CX
+	SHLQ  $0x01, CX
+	ORQ   CX, DI
+	MOVQ  32(SI), R9
+	XORQ  R8, R9
+	MOVQ  40(SI), CX
+	SHRQ  $0x30, CX
+	SHLQ  CL, R9
+	MOVQ  R9, CX
+	NEGQ  CX
+	ORQ   R9, CX
+	SHRQ  $0x3f, CX
+	XORQ  $0x01, CX
+	SHLQ  $0x02, CX
+	ORQ   CX, DI
+	MOVQ  48(SI), R9
+	XORQ  R8, R9
+	MOVQ  56(SI), CX
+	SHRQ  $0x30, CX
+	SHLQ  CL, R9
+	MOVQ  R9, CX
+	NEGQ  CX
+	ORQ   R9, CX
+	SHRQ  $0x3f, CX
+	XORQ  $0x01, CX
+	SHLQ  $0x03, CX
+	ORQ   CX, DI
+	MOVQ  DI, 56(SP)
+	TESTQ DI, DI
+	JZ    dict_search_none_encodeBetterBlockDictA5Asm64K
+
+dictb5_find_slot_1_encodeBetterBlockDictA5Asm64K:
+	MOVQ    56(SP), R8
+	TZCNTQ  R8, R8
+	SHLQ    $0x04, R8
+	MOVQ    8(SI)(R8*1), CX
+	MOVQ    CX, DI
+	SHRQ    $0x18, DI
+	MOVBQZX DI, DI
+	CMPQ    DI, $0x08
+	JBE     dictb5_find_eq_3_encodeBetterBlockDictA5Asm64K
+	CMPQ    DI, 120(SP)
+	JA      dictb5_find_next_2_encodeBetterBlockDictA5Asm64K
+	MOVQ    136(SP), R9
+	MOVL    CX, R10
+	ANDL    $0x00ffffff, R10
+	MOVQ    book_base+80(FP), R8
+	ADDQ    R8, R10
+	MOVL    $0x00000008, R11
+	LEAQ    -8(DI), R12
+
+dictb5_find_eq_loop_4_encodeBetterBlockDictA5Asm64K:
+	CMPQ R11, R12
+	JAE  dictb5_find_eq_tail_5_encodeBetterBlockDictA5Asm64K
+	MOVQ (R9)(R11*1), R8
+	CMPQ R8, (R10)(R11*1)
+	JNE  dictb5_find_next_2_encodeBetterBlockDictA5Asm64K
+	ADDQ $0x08, R11
+	JMP  dictb5_find_eq_loop_4_encodeBetterBlockDictA5Asm64K
+
+dictb5_find_eq_tail_5_encodeBetterBlockDictA5Asm64K:
+	MOVQ -8(R9)(DI*1), R8
+	CMPQ R8, -8(R10)(DI*1)
+	JNE  dictb5_find_next_2_encodeBetterBlockDictA5Asm64K
+
+dictb5_find_eq_3_encodeBetterBlockDictA5Asm64K:
+	SHRQ    $0x20, CX
+	MOVWQZX CX, CX
+	MOVQ    128(SP), R9
+	LEAQ    -1(R9), R8
+	CMPQ    R8, $0x03
+	JA      dictb5_find_unfused_6_encodeBetterBlockDictA5Asm64K
+	CMPL    CX, $0x00004000
+	JAE     dictb5_find_unfused_6_encodeBetterBlockDictA5Asm64K
+	MOVL    $0x00000002, R8
+	CMPL    CX, $0x40
+	JB      dictb5_find_cost_7_encodeBetterBlockDictA5Asm64K
+	MOVL    $0x00000003, R8
+	JMP     dictb5_find_cost_7_encodeBetterBlockDictA5Asm64K
+
+dictb5_find_unfused_6_encodeBetterBlockDictA5Asm64K:
+	MOVL $0x00000002, R8
+	CMPL CX, $0x00000100
+	JB   dictb5_find_unfused_6_encodeBetterBlockDictA5Asm64K_lits
+	INCL R8
+
+dictb5_find_unfused_6_encodeBetterBlockDictA5Asm64K_lits:
+	TESTQ R9, R9
+	JZ    dictb5_find_cost_7_encodeBetterBlockDictA5Asm64K
+	INCL  R8
+	CMPQ  R9, $0x1d
+	JBE   dictb5_find_cost_7_encodeBetterBlockDictA5Asm64K
+	INCL  R8
+	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_7_encodeBetterBlockDictA5Asm64K
+	INCL  R8
+	CMPQ  R9, $0x0001001d
+	JBE   dictb5_find_cost_7_encodeBetterBlockDictA5Asm64K
+	INCL  R8
+
+dictb5_find_cost_7_encodeBetterBlockDictA5Asm64K:
+	SUBQ R8, DI
+	CMPQ DI, 104(SP)
+	JLE  dictb5_find_next_2_encodeBetterBlockDictA5Asm64K
+	MOVQ DI, 104(SP)
+	MOVQ CX, 88(SP)
+	ADDQ R8, DI
+	MOVQ DI, 96(SP)
+
+dictb5_find_next_2_encodeBetterBlockDictA5Asm64K:
+	MOVQ  56(SP), CX
+	LEAQ  -1(CX), R8
+	ANDQ  R8, CX
+	MOVQ  CX, 56(SP)
+	TESTQ CX, CX
+	JNZ   dictb5_find_slot_1_encodeBetterBlockDictA5Asm64K
+	MOVQ  96(SP), R8
+	TESTQ R8, R8
+	JZ    dict_search_none_encodeBetterBlockDictA5Asm64K
+	ADDQ  $0x01, 72(SP)
+	JMP   dict_entry_encodeBetterBlockDictA5Asm64K
+
+dict_search_none_encodeBetterBlockDictA5Asm64K:
+	MOVQ 32(SP), DX
+	JMP  search_loop_encodeBetterBlockDictA5Asm64K
+
+candidateS_match_encodeBetterBlockDictA5Asm64K:
+	SHRQ    $0x08, DI
+	MOVQ    DI, R10
+	SHLQ    $0x10, R10
+	IMULQ   R9, R10
+	SHRQ    $0x31, R10
+	MOVWLZX (SI)(R10*2), CX
+	INCL    DX
+	MOVW    DX, (SI)(R10*2)
+	CMPL    (BX)(CX*1), DI
+	JEQ     candidate_match_encodeBetterBlockDictA5Asm64K
+	DECL    DX
+	MOVL    R8, CX
+	PCALIGN $0x10
+
+candidate_match_encodeBetterBlockDictA5Asm64K:
+	MOVQ  16(SP), SI
+	TESTL CX, CX
+	JZ    match_extend_back_end_encodeBetterBlockDictA5Asm64K
+
+match_extend_back_loop_encodeBetterBlockDictA5Asm64K:
+	CMPL DX, SI
+	JBE  match_extend_back_end_encodeBetterBlockDictA5Asm64K
+	MOVB -1(BX)(CX*1), DI
+	MOVB -1(BX)(DX*1), R8
+	CMPB DI, R8
+	JNE  match_extend_back_end_encodeBetterBlockDictA5Asm64K
+	LEAL -1(DX), DX
+	DECL CX
+	JZ   match_extend_back_end_encodeBetterBlockDictA5Asm64K
+	JMP  match_extend_back_loop_encodeBetterBlockDictA5Asm64K
+
+match_extend_back_end_encodeBetterBlockDictA5Asm64K:
+	MOVL DX, SI
+	SUBQ 16(SP), SI
+	LEAQ 3(AX)(SI*1), SI
+	CMPQ SI, (SP)
+	JB   match_dst_size_check_encodeBetterBlockDictA5Asm64K
+	MOVQ $0x00000000, ret+120(FP)
+	RET
+
+match_dst_size_check_encodeBetterBlockDictA5Asm64K:
+	MOVL DX, SI
+	ADDL $0x04, DX
+	ADDL $0x04, CX
+	MOVQ src_len+32(FP), R8
+	SUBL DX, R8
+	LEAQ (BX)(DX*1), R9
+	LEAQ (BX)(CX*1), R10
+
+	// matchLen
+	XORL DI, DI
+	JMP  matchlen_loop_16_entry_match_nolit_encodeBetterBlockDictA5Asm64K
+	PCALIGN $0x10
+
+matchlen_loopback_16_match_nolit_encodeBetterBlockDictA5Asm64K:
+	MOVQ (R9)(DI*1), R11
+	MOVQ 8(R9)(DI*1), R12
+	XORQ (R10)(DI*1), R11
+	JNZ  matchlen_bsf_8_match_nolit_encodeBetterBlockDictA5Asm64K
+	XORQ 8(R10)(DI*1), R12
+	JNZ  matchlen_bsf_16match_nolit_encodeBetterBlockDictA5Asm64K
+	LEAL -16(R8), R8
+	LEAL 16(DI), DI
+
+matchlen_loop_16_entry_match_nolit_encodeBetterBlockDictA5Asm64K:
+	CMPL R8, $0x10
+	JAE  matchlen_loopback_16_match_nolit_encodeBetterBlockDictA5Asm64K
+	JMP  matchlen_match8_match_nolit_encodeBetterBlockDictA5Asm64K
+	PCALIGN $0x10
+
+matchlen_bsf_16match_nolit_encodeBetterBlockDictA5Asm64K:
+	TZCNTQ R12, R12
+	SARQ   $0x03, R12
+	LEAL   8(DI)(R12*1), DI
+	JMP    match_nolit_end_encodeBetterBlockDictA5Asm64K
+
+matchlen_match8_match_nolit_encodeBetterBlockDictA5Asm64K:
+	CMPL R8, $0x08
+	JB   matchlen_match4_match_nolit_encodeBetterBlockDictA5Asm64K
+	MOVQ (R9)(DI*1), R11
+	XORQ (R10)(DI*1), R11
+	JNZ  matchlen_bsf_8_match_nolit_encodeBetterBlockDictA5Asm64K
+	LEAL -8(R8), R8
+	LEAL 8(DI), DI
+	JMP  matchlen_match4_match_nolit_encodeBetterBlockDictA5Asm64K
+	PCALIGN $0x10
+
+matchlen_bsf_8_match_nolit_encodeBetterBlockDictA5Asm64K:
+	TZCNTQ R11, R11
+	SARQ   $0x03, R11
+	ADDL   R11, DI
+	JMP    match_nolit_end_encodeBetterBlockDictA5Asm64K
+
+matchlen_match4_match_nolit_encodeBetterBlockDictA5Asm64K:
+	CMPL R8, $0x04
+	JB   matchlen_match2_match_nolit_encodeBetterBlockDictA5Asm64K
+	MOVL (R9)(DI*1), R11
+	CMPL (R10)(DI*1), R11
+	JNE  matchlen_match2_match_nolit_encodeBetterBlockDictA5Asm64K
+	LEAL -4(R8), R8
+	LEAL 4(DI), DI
+
+matchlen_match2_match_nolit_encodeBetterBlockDictA5Asm64K:
+	CMPL R8, $0x01
+	JE   matchlen_match1_match_nolit_encodeBetterBlockDictA5Asm64K
+	JB   match_nolit_end_encodeBetterBlockDictA5Asm64K
+	MOVW (R9)(DI*1), R11
+	CMPW (R10)(DI*1), R11
+	JNE  matchlen_match1_match_nolit_encodeBetterBlockDictA5Asm64K
+	LEAL 2(DI), DI
+	SUBL $0x02, R8
+	JZ   match_nolit_end_encodeBetterBlockDictA5Asm64K
+
+matchlen_match1_match_nolit_encodeBetterBlockDictA5Asm64K:
+	MOVB    (R9)(DI*1), R11
+	CMPB    (R10)(DI*1), R11
+	JNE     match_nolit_end_encodeBetterBlockDictA5Asm64K
+	LEAL    1(DI), DI
+	PCALIGN $0x10
+
+match_nolit_end_encodeBetterBlockDictA5Asm64K:
+	MOVL  DX, R8
+	SUBL  CX, R8
+	MOVQ  64(SP), CX
+	SHRQ  $0x07, CX
+	CMPQ  72(SP), CX
+	JB    dict_match_copy_encodeBetterBlockDictA5Asm64K
+	MOVL  SI, R9
+	SUBQ  16(SP), R9
+	ADDQ  $0x01, 64(SP)
+	LEAQ  (BX)(SI*1), CX
+	MOVQ  CX, 136(SP)
+	MOVQ  (CX), R10
+	SHLQ  $0x20, R10
+	MOVQ  $0x9e3779b1, CX
+	IMULQ CX, R10
+	MOVQ  40(SP), CX
+	SHRQ  CL, R10
+	MOVQ  R10, R11
+	SHRQ  $0x06, R11
+	MOVQ  48(SP), CX
+	MOVQ  (CX)(R11*8), R11
+	MOVQ  R10, CX
+	SHRQ  CL, R11
+	TESTQ $0x00000001, R11
+	JZ    dict_match_copy_encodeBetterBlockDictA5Asm64K
+	MOVQ  src_len+32(FP), CX
+	SUBQ  SI, CX
+	MOVQ  CX, 120(SP)
+	MOVQ  R9, 128(SP)
+	XORQ  CX, CX
+	MOVQ  CX, 96(SP)
+	MOVQ  CX, 104(SP)
+	SHRQ  $0x04, R10
+	SHLQ  $0x06, R10
+	MOVQ  pb_base+56(FP), R9
+	ADDQ  R10, R9
+	MOVQ  136(SP), R11
+	MOVQ  (R11), R11
+	XORL  R10, R10
+	MOVQ  (R9), R12
+	XORQ  R11, R12
+	MOVQ  8(R9), CX
+	SHRQ  $0x30, CX
+	SHLQ  CL, R12
+	MOVQ  R12, CX
+	NEGQ  CX
+	ORQ   R12, CX
+	SHRQ  $0x3f, CX
+	XORQ  $0x01, CX
+	ORQ   CX, R10
+	MOVQ  16(R9), R12
+	XORQ  R11, R12
+	MOVQ  24(R9), CX
+	SHRQ  $0x30, CX
+	SHLQ  CL, R12
+	MOVQ  R12, CX
+	NEGQ  CX
+	ORQ   R12, CX
+	SHRQ  $0x3f, CX
+	XORQ  $0x01, CX
+	SHLQ  $0x01, CX
+	ORQ   CX, R10
+	MOVQ  32(R9), R12
+	XORQ  R11, R12
+	MOVQ  40(R9), CX
+	SHRQ  $0x30, CX
+	SHLQ  CL, R12
+	MOVQ  R12, CX
+	NEGQ  CX
+	ORQ   R12, CX
+	SHRQ  $0x3f, CX
+	XORQ  $0x01, CX
+	SHLQ  $0x02, CX
+	ORQ   CX, R10
+	MOVQ  48(R9), R12
+	XORQ  R11, R12
+	MOVQ  56(R9), CX
+	SHRQ  $0x30, CX
+	SHLQ  CL, R12
+	MOVQ  R12, CX
+	NEGQ  CX
+	ORQ   R12, CX
+	SHRQ  $0x3f, CX
+	XORQ  $0x01, CX
+	SHLQ  $0x03, CX
+	ORQ   CX, R10
+	MOVQ  R10, 56(SP)
+	TESTQ R10, R10
+	JZ    dict_match_copy_encodeBetterBlockDictA5Asm64K
+
+dictb5_find_slot_8_encodeBetterBlockDictA5Asm64K:
+	MOVQ    56(SP), R11
+	TZCNTQ  R11, R11
+	SHLQ    $0x04, R11
+	MOVQ    8(R9)(R11*1), CX
+	MOVQ    CX, R10
+	SHRQ    $0x18, R10
+	MOVBQZX R10, R10
+	CMPQ    R10, $0x08
+	JBE     dictb5_find_eq_10_encodeBetterBlockDictA5Asm64K
+	CMPQ    R10, 120(SP)
+	JA      dictb5_find_next_9_encodeBetterBlockDictA5Asm64K
+	MOVQ    136(SP), R12
+	MOVL    CX, R13
+	ANDL    $0x00ffffff, R13
+	MOVQ    book_base+80(FP), R11
+	ADDQ    R11, R13
+	MOVL    $0x00000008, R14
+	LEAQ    -8(R10), R15
+
+dictb5_find_eq_loop_11_encodeBetterBlockDictA5Asm64K:
+	CMPQ R14, R15
+	JAE  dictb5_find_eq_tail_12_encodeBetterBlockDictA5Asm64K
+	MOVQ (R12)(R14*1), R11
+	CMPQ R11, (R13)(R14*1)
+	JNE  dictb5_find_next_9_encodeBetterBlockDictA5Asm64K
+	ADDQ $0x08, R14
+	JMP  dictb5_find_eq_loop_11_encodeBetterBlockDictA5Asm64K
+
+dictb5_find_eq_tail_12_encodeBetterBlockDictA5Asm64K:
+	MOVQ -8(R12)(R10*1), R11
+	CMPQ R11, -8(R13)(R10*1)
+	JNE  dictb5_find_next_9_encodeBetterBlockDictA5Asm64K
+
+dictb5_find_eq_10_encodeBetterBlockDictA5Asm64K:
+	SHRQ    $0x20, CX
+	MOVWQZX CX, CX
+	MOVQ    128(SP), R12
+	LEAQ    -1(R12), R11
+	CMPQ    R11, $0x03
+	JA      dictb5_find_unfused_13_encodeBetterBlockDictA5Asm64K
+	CMPL    CX, $0x00004000
+	JAE     dictb5_find_unfused_13_encodeBetterBlockDictA5Asm64K
+	MOVL    $0x00000002, R11
+	CMPL    CX, $0x40
+	JB      dictb5_find_cost_14_encodeBetterBlockDictA5Asm64K
+	MOVL    $0x00000003, R11
+	JMP     dictb5_find_cost_14_encodeBetterBlockDictA5Asm64K
+
+dictb5_find_unfused_13_encodeBetterBlockDictA5Asm64K:
+	MOVL $0x00000002, R11
+	CMPL CX, $0x00000100
+	JB   dictb5_find_unfused_13_encodeBetterBlockDictA5Asm64K_lits
+	INCL R11
+
+dictb5_find_unfused_13_encodeBetterBlockDictA5Asm64K_lits:
+	TESTQ R12, R12
+	JZ    dictb5_find_cost_14_encodeBetterBlockDictA5Asm64K
+	INCL  R11
+	CMPQ  R12, $0x1d
+	JBE   dictb5_find_cost_14_encodeBetterBlockDictA5Asm64K
+	INCL  R11
+	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_14_encodeBetterBlockDictA5Asm64K
+	INCL  R11
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_14_encodeBetterBlockDictA5Asm64K
+	INCL  R11
+
+dictb5_find_cost_14_encodeBetterBlockDictA5Asm64K:
+	SUBQ R11, R10
+	CMPQ R10, 104(SP)
+	JLE  dictb5_find_next_9_encodeBetterBlockDictA5Asm64K
+	MOVQ R10, 104(SP)
+	MOVQ CX, 88(SP)
+	ADDQ R11, R10
+	MOVQ R10, 96(SP)
+
+dictb5_find_next_9_encodeBetterBlockDictA5Asm64K:
+	MOVQ  56(SP), CX
+	LEAQ  -1(CX), R11
+	ANDQ  R11, CX
+	MOVQ  CX, 56(SP)
+	TESTQ CX, CX
+	JNZ   dictb5_find_slot_8_encodeBetterBlockDictA5Asm64K
+	MOVQ  96(SP), R11
+	TESTQ R11, R11
+	JZ    dict_match_copy_encodeBetterBlockDictA5Asm64K
+	ADDQ  $0x01, 72(SP)
+	LEAQ  4(DI), CX
+	CMPQ  CX, $0x50
+	JA    dict_match_copy_encodeBetterBlockDictA5Asm64K
+	MOVQ  128(SP), R10
+	TESTQ R10, R10
+	JZ    dictb5_copy_size_15_encodeBetterBlockDictA5Asm64K
+	CMPQ  R10, $0x04
+	JA    dictb5_copy_lits_17_encodeBetterBlockDictA5Asm64K
+	CMPQ  R8, $0x40
+	JB    dictb5_copy_lits_17_encodeBetterBlockDictA5Asm64K
+	CMPQ  R8, $0x0001003f
+	JA    dictb5_copy_lits_17_encodeBetterBlockDictA5Asm64K_copy3
+	MOVL  $0x00000003, R9
+	CMPQ  CX, $0x0b
+	JBE   dictb5_copy_sized_16_encodeBetterBlockDictA5Asm64K
+	INCL  R9
+	CMPQ  CX, $0x24
+	JBE   dictb5_copy_sized_16_encodeBetterBlockDictA5Asm64K
+	INCL  R9
+	JMP   dictb5_copy_sized_16_encodeBetterBlockDictA5Asm64K
+
+dictb5_copy_lits_17_encodeBetterBlockDictA5Asm64K_copy3:
+	CMPQ R10, $0x03
+	JBE  dictb5_copy_size_15_encodeBetterBlockDictA5Asm64K
+
+dictb5_copy_lits_17_encodeBetterBlockDictA5Asm64K:
+	XORL  R9, R9
+	TESTQ R10, R10
+	JZ    dictb5_copy_size_15_encodeBetterBlockDictA5Asm64K_add
+	INCL  R9
+	CMPQ  R10, $0x1d
+	JBE   dictb5_copy_size_15_encodeBetterBlockDictA5Asm64K_add
+	INCL  R9
+	CMPQ  R10, $0x0000011d
+	JBE   dictb5_copy_size_15_encodeBetterBlockDictA5Asm64K_add
+	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_copy_size_15_encodeBetterBlockDictA5Asm64K_add
+	INCL  R9
+	JMP   dictb5_copy_size_15_encodeBetterBlockDictA5Asm64K_add
+
+dictb5_copy_size_15_encodeBetterBlockDictA5Asm64K:
+	XORL R9, R9
+
+dictb5_copy_size_15_encodeBetterBlockDictA5Asm64K_add:
+	CMPQ R8, $0x0001003f
+	JBE  dictb5_copy_near_18_encodeBetterBlockDictA5Asm64K
+	ADDL $0x04, R9
+	CMPQ CX, $0x40
+	JBE  dictb5_copy_sized_16_encodeBetterBlockDictA5Asm64K
+	INCL R9
+	JMP  dictb5_copy_sized_16_encodeBetterBlockDictA5Asm64K
+
+dictb5_copy_near_18_encodeBetterBlockDictA5Asm64K:
+	CMPQ R8, $0x00000400
+	JA   dictb5_copy_two_19_encodeBetterBlockDictA5Asm64K
+	ADDL $0x02, R9
+	CMPQ CX, $0x12
+	JBE  dictb5_copy_sized_16_encodeBetterBlockDictA5Asm64K
+	INCL R9
+	JMP  dictb5_copy_sized_16_encodeBetterBlockDictA5Asm64K
+
+dictb5_copy_two_19_encodeBetterBlockDictA5Asm64K:
+	ADDL $0x03, R9
+	CMPQ CX, $0x40
+	JBE  dictb5_copy_sized_16_encodeBetterBlockDictA5Asm64K
+	INCL R9
+
+dictb5_copy_sized_16_encodeBetterBlockDictA5Asm64K:
+	NEGQ R9
+	ADDQ CX, R9
+	CMPQ 104(SP), R9
+	JLE  dict_match_copy_encodeBetterBlockDictA5Asm64K
+	MOVL SI, DX
+	JMP  dict_entry_encodeBetterBlockDictA5Asm64K
+
+dict_match_copy_encodeBetterBlockDictA5Asm64K:
+	MOVQ R8, 24(SP)
+
+	// Check if we can combine lit+copy
+	MOVQ 16(SP), R9
+	MOVL SI, CX
+	SUBL R9, CX
+	JZ   match_emit_nolits_encodeBetterBlockDictA5Asm64K
+	CMPL R8, $0x00000040
+	JL   match_emit_lits_encodeBetterBlockDictA5Asm64K
+	CMPL CX, $0x04
+	JA   match_emit_lits_encodeBetterBlockDictA5Asm64K
+	MOVL (BX)(R9*1), R9
+	ADDL DI, DX
+	ADDL $0x04, DI
+	MOVQ DX, 16(SP)
+
+	// emitCopy2WithLits
+	XORQ    R10, R10
+	SUBL    $0x40, R8
+	LEAL    -11(DI), R11
+	LEAL    -4(DI), DI
+	MOVW    R8, 1(AX)
+	CMPL    DI, $0x07
+	CMOVLGE R11, R10
+	MOVQ    $0x00000007, R8
+	CMOVLLT DI, R8
+	LEAL    -1(CX)(R8*4), R8
+	MOVL    $0x00000003, DI
+	LEAL    (DI)(R8*8), R8
+	MOVB    R8, (AX)
+	ADDQ    $0x03, AX
+	MOVL    R9, (AX)
+	ADDQ    CX, AX
+	TESTL   R10, R10
+	JZ      match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm64K
+	LEAL    -26(R10), CX
+	CMPL    CX, $0x03
+	JA      repeat_t5_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm64K
+	MOVB    $0xac, (AX)
+	LEAL    -23(R10), CX
+	SHLL    $0x03, CX
+	ORL     $0x04, CX
+	MOVB    CL, 1(AX)
+	ADDQ    $0x02, AX
+	JMP     match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm64K
+
+repeat_t5_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm64K:
+	// emitRepeat
+	CMPL R10, $0x1d
+	JBE  repeat_one_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm64K
+	LEAL -30(R10), CX
+	CMPL R10, $0x0000011e
+	JB   repeat_two_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm64K
+	CMPL R10, $0x0001001e
+	JB   repeat_three_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm64K
+	MOVB $0xfc, (AX)
+	MOVL CX, 1(AX)
+	ADDQ $0x04, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm64K
+
+repeat_three_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm64K:
+	MOVB $0xf4, (AX)
+	MOVW CX, 1(AX)
+	ADDQ $0x03, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm64K
+
+repeat_two_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm64K:
+	MOVB $0xec, (AX)
+	MOVB CL, 1(AX)
+	ADDQ $0x02, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm64K
+
+repeat_one_match_emit_repeat_copy2_encodeBetterBlockDictA5Asm64K:
+	XORL CX, CX
+	LEAL -4(CX)(R10*8), CX
+	MOVB CL, (AX)
+	ADDQ $0x01, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm64K
+
+match_emit_lits_encodeBetterBlockDictA5Asm64K:
+	LEAQ (BX)(R9*1), R9
+
+	// emitLiteral
+	LEAL -1(CX), R10
+	CMPL R10, $0x1d
+	JB   one_byte_match_emit_encodeBetterBlockDictA5Asm64K
+	SUBL $0x1d, R10
+	CMPL R10, $0x00000100
+	JB   two_bytes_match_emit_encodeBetterBlockDictA5Asm64K
+	MOVB $0xf0, (AX)
+	MOVW R10, 1(AX)
+	ADDQ $0x03, AX
+	ADDL $0x1d, R10
+	JMP  memmove_long_match_emit_encodeBetterBlockDictA5Asm64K
+
+two_bytes_match_emit_encodeBetterBlockDictA5Asm64K:
+	MOVB $0xe8, (AX)
+	MOVB R10, 1(AX)
+	ADDL $0x1d, R10
+	ADDQ $0x02, AX
+	CMPL R10, $0x40
+	JB   memmove_midmatch_emit_encodeBetterBlockDictA5Asm64K
+	JMP  memmove_long_match_emit_encodeBetterBlockDictA5Asm64K
+
+one_byte_match_emit_encodeBetterBlockDictA5Asm64K:
+	SHLB $0x03, R10
+	MOVB R10, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(CX*1), R10
+
+	// genMemMoveShort
+	// margin: 8, min move: 1
+	CMPQ CX, $0x08
+	JBE  emit_lit_memmove_match_emit_encodeBetterBlockDictA5Asm64K_memmove_move_8
+	CMPQ CX, $0x10
+	JBE  emit_lit_memmove_match_emit_encodeBetterBlockDictA5Asm64K_memmove_move_8through16
+	CMPQ CX, $0x20
+	JBE  emit_lit_memmove_match_emit_encodeBetterBlockDictA5Asm64K_memmove_move_17through32
+	JMP  emit_lit_memmove_match_emit_encodeBetterBlockDictA5Asm64K_memmove_move_33through64
+
+emit_lit_memmove_match_emit_encodeBetterBlockDictA5Asm64K_memmove_move_8:
+	MOVQ (R9), R11
+	MOVQ R11, (AX)
+	JMP  memmove_end_copy_match_emit_encodeBetterBlockDictA5Asm64K
+	PCALIGN $0x10
+
+emit_lit_memmove_match_emit_encodeBetterBlockDictA5Asm64K_memmove_move_8through16:
+	MOVQ (R9), R11
+	MOVQ -8(R9)(CX*1), R9
+	MOVQ R11, (AX)
+	MOVQ R9, -8(AX)(CX*1)
+	JMP  memmove_end_copy_match_emit_encodeBetterBlockDictA5Asm64K
+
+emit_lit_memmove_match_emit_encodeBetterBlockDictA5Asm64K_memmove_move_17through32:
+	MOVOU (R9), X0
+	MOVOU -16(R9)(CX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(CX*1)
+	JMP   memmove_end_copy_match_emit_encodeBetterBlockDictA5Asm64K
+
+emit_lit_memmove_match_emit_encodeBetterBlockDictA5Asm64K_memmove_move_33through64:
+	MOVOU (R9), X0
+	MOVOU 16(R9), X1
+	MOVOU -32(R9)(CX*1), X2
+	MOVOU -16(R9)(CX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(CX*1)
+	MOVOU X3, -16(AX)(CX*1)
+
+memmove_end_copy_match_emit_encodeBetterBlockDictA5Asm64K:
+	MOVQ R10, AX
+	JMP  match_emit_nolits_encodeBetterBlockDictA5Asm64K
+
+memmove_midmatch_emit_encodeBetterBlockDictA5Asm64K:
+	LEAQ (AX)(CX*1), R10
+
+	// genMemMoveShort
+	// margin: 8, min move: 30
+	CMPQ CX, $0x20
+	JBE  emit_lit_memmove_mid_match_emit_encodeBetterBlockDictA5Asm64K_memmove_move_17through32
+	JMP  emit_lit_memmove_mid_match_emit_encodeBetterBlockDictA5Asm64K_memmove_move_33through64
+
+emit_lit_memmove_mid_match_emit_encodeBetterBlockDictA5Asm64K_memmove_move_17through32:
+	MOVOU (R9), X0
+	MOVOU -16(R9)(CX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(CX*1)
+	JMP   memmove_mid_end_copy_match_emit_encodeBetterBlockDictA5Asm64K
+
+emit_lit_memmove_mid_match_emit_encodeBetterBlockDictA5Asm64K_memmove_move_33through64:
+	MOVOU (R9), X0
+	MOVOU 16(R9), X1
+	MOVOU -32(R9)(CX*1), X2
+	MOVOU -16(R9)(CX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(CX*1)
+	MOVOU X3, -16(AX)(CX*1)
+
+memmove_mid_end_copy_match_emit_encodeBetterBlockDictA5Asm64K:
+	MOVQ R10, AX
+	JMP  match_emit_nolits_encodeBetterBlockDictA5Asm64K
+
+memmove_long_match_emit_encodeBetterBlockDictA5Asm64K:
+	LEAQ (AX)(CX*1), R10
+
+	// genMemMoveLong
+	MOVOU   (R9), X0
+	MOVOU   16(R9), X1
+	MOVOU   -32(R9)(CX*1), X2
+	MOVOU   -16(R9)(CX*1), X3
+	MOVQ    CX, R12
+	SHRQ    $0x05, R12
+	MOVQ    AX, R11
+	ANDL    $0x0000001f, R11
+	MOVQ    $0x00000040, R13
+	SUBQ    R11, R13
+	DECQ    R12
+	JA      emit_lit_memmove_long_match_emit_encodeBetterBlockDictA5Asm64Klarge_forward_sse_loop_32
+	LEAQ    -32(R9)(R13*1), R11
+	LEAQ    -32(AX)(R13*1), R14
+	PCALIGN $0x10
+
+emit_lit_memmove_long_match_emit_encodeBetterBlockDictA5Asm64Klarge_big_loop_back:
+	MOVOU (R11), X4
+	MOVOU 16(R11), X5
+	MOVOA X4, (R14)
+	MOVOA X5, 16(R14)
+	ADDQ  $0x20, R14
+	ADDQ  $0x20, R11
+	ADDQ  $0x20, R13
+	DECQ  R12
+	JNA   emit_lit_memmove_long_match_emit_encodeBetterBlockDictA5Asm64Klarge_big_loop_back
+
+emit_lit_memmove_long_match_emit_encodeBetterBlockDictA5Asm64Klarge_forward_sse_loop_32:
+	MOVOU -32(R9)(R13*1), X4
+	MOVOU -16(R9)(R13*1), X5
+	MOVOA X4, -32(AX)(R13*1)
+	MOVOA X5, -16(AX)(R13*1)
+	ADDQ  $0x20, R13
+	CMPQ  CX, R13
+	JAE   emit_lit_memmove_long_match_emit_encodeBetterBlockDictA5Asm64Klarge_forward_sse_loop_32
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(CX*1)
+	MOVOU X3, -16(AX)(CX*1)
+	MOVQ  R10, AX
+
+match_emit_nolits_encodeBetterBlockDictA5Asm64K:
+	ADDL DI, DX
+	ADDL $0x04, DI
+	MOVQ DX, 16(SP)
+
+	// emitCopy
+	CMPL R8, $0x00000400
+	JA   two_byte_match_nolit_encodeBetterBlockDictA5Asm64K
+	CMPL DI, $0x00000013
+	JAE  emit_one_longer_match_nolit_encodeBetterBlockDictA5Asm64K
+	LEAL -1(R8), CX
+	SHLL $0x06, CX
+	LEAL -15(CX)(DI*4), CX
+	MOVW CX, (AX)
+	ADDQ $0x02, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm64K
+
+emit_one_longer_match_nolit_encodeBetterBlockDictA5Asm64K:
+	CMPL DI, $0x00000112
+	JAE  emit_copy1_repeat_match_nolit_encodeBetterBlockDictA5Asm64K
+	LEAL -1(R8), CX
+	SHLL $0x06, CX
+	LEAL 61(CX), CX
+	MOVW CX, (AX)
+	LEAL -18(DI), CX
+	MOVB CL, 2(AX)
+	ADDQ $0x03, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm64K
+
+emit_copy1_repeat_match_nolit_encodeBetterBlockDictA5Asm64K:
+	LEAL -1(R8), CX
+	SHLL $0x06, CX
+	LEAL 57(CX), CX
+	MOVW CX, (AX)
+	ADDQ $0x02, AX
+	SUBL $0x12, DI
+	LEAL -30(DI), CX
+	CMPL DI, $0x0000011e
+	JB   repeat_two_emit_copy1_do_repeat_match_nolit_encodeBetterBlockDictA5Asm64K
+	CMPL DI, $0x0001001e
+	JB   repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockDictA5Asm64K
+	MOVB $0xfc, (AX)
+	MOVL CX, 1(AX)
+	ADDQ $0x04, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm64K
+
+repeat_three_emit_copy1_do_repeat_match_nolit_encodeBetterBlockDictA5Asm64K:
+	MOVB $0xf4, (AX)
+	MOVW CX, 1(AX)
+	ADDQ $0x03, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm64K
+
+repeat_two_emit_copy1_do_repeat_match_nolit_encodeBetterBlockDictA5Asm64K:
+	MOVB $0xec, (AX)
+	MOVB CL, 1(AX)
+	ADDQ $0x02, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm64K
+
+two_byte_match_nolit_encodeBetterBlockDictA5Asm64K:
+	// emitCopy2
+	LEAL -64(R8), R8
+	LEAL -4(DI), DI
+	MOVW R8, 1(AX)
+	CMPL DI, $0x3c
+	JBE  emit_copy2_0_match_nolit_encodeBetterBlockDictA5Asm64K_emit2
+	LEAL -60(DI), CX
+	CMPL DI, $0x0000013c
+	JB   emit_copy2_1_match_nolit_encodeBetterBlockDictA5Asm64K_emit2
+	CMPL DI, $0x0001003c
+	JB   emit_copy2_2_match_nolit_encodeBetterBlockDictA5Asm64K_emit2
+	MOVB $0xfe, (AX)
+	MOVL CX, 3(AX)
+	ADDQ $0x06, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm64K
+
+emit_copy2_2_match_nolit_encodeBetterBlockDictA5Asm64K_emit2:
+	MOVB $0xfa, (AX)
+	MOVW CX, 3(AX)
+	ADDQ $0x05, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm64K
+
+emit_copy2_1_match_nolit_encodeBetterBlockDictA5Asm64K_emit2:
+	MOVB $0xf6, (AX)
+	MOVB CL, 3(AX)
+	ADDQ $0x04, AX
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm64K
+
+emit_copy2_0_match_nolit_encodeBetterBlockDictA5Asm64K_emit2:
+	MOVL $0x00000002, CX
+	LEAL (CX)(DI*4), CX
+	MOVB CL, (AX)
+	ADDQ $0x03, AX
+
+match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm64K:
+	CMPQ DX, 8(SP)
+	JAE  emit_remainder_encodeBetterBlockDictA5Asm64K
+	CMPQ AX, (SP)
+	JB   match_nolit_dst_ok_encodeBetterBlockDictA5Asm64K
+	MOVQ $0x00000000, ret+120(FP)
+	RET
+
+match_nolit_dst_ok_encodeBetterBlockDictA5Asm64K:
+	MOVQ  tmp+48(FP), CX
+	MOVQ  $0x0000cf1bbcdcbf9b, DI
+	MOVQ  $0x9e3779b1, R8
+	LEAQ  1(SI), SI
+	LEAQ  -2(DX), R9
+	MOVQ  (BX)(SI*1), R10
+	MOVQ  1(BX)(SI*1), R11
+	MOVQ  (BX)(R9*1), R12
+	MOVQ  1(BX)(R9*1), R13
+	SHLQ  $0x10, R10
+	IMULQ DI, R10
+	SHRQ  $0x31, R10
+	SHLQ  $0x20, R11
+	IMULQ R8, R11
+	SHRQ  $0x34, R11
+	SHLQ  $0x10, R12
+	IMULQ DI, R12
+	SHRQ  $0x31, R12
+	SHLQ  $0x20, R13
+	IMULQ R8, R13
+	SHRQ  $0x34, R13
+	LEAQ  1(SI), R8
+	LEAQ  1(R9), R14
+	MOVW  SI, (CX)(R10*2)
+	MOVW  R9, (CX)(R12*2)
+	LEAQ  1(R9)(SI*1), R10
+	SHRQ  $0x01, R10
+	ADDQ  $0x01, SI
+	SUBQ  $0x01, R9
+	MOVW  R8, 65536(CX)(R11*2)
+	MOVW  R14, 65536(CX)(R13*2)
+
+index_loop_encodeBetterBlockDictA5Asm64K:
+	CMPQ  R10, R9
+	JAE   search_loop_encodeBetterBlockDictA5Asm64K
+	MOVQ  (BX)(SI*1), R8
+	MOVQ  (BX)(R10*1), R11
+	SHLQ  $0x10, R8
+	IMULQ DI, R8
+	SHRQ  $0x31, R8
+	SHLQ  $0x10, R11
+	IMULQ DI, R11
+	SHRQ  $0x31, R11
+	MOVW  SI, (CX)(R8*2)
+	MOVW  R10, (CX)(R11*2)
+	ADDQ  $0x02, SI
+	ADDQ  $0x02, R10
+	JMP   index_loop_encodeBetterBlockDictA5Asm64K
+
+dict_entry_encodeBetterBlockDictA5Asm64K:
+	MOVL DX, CX
+	SUBQ 16(SP), CX
+	LEAQ 3(AX)(CX*1), CX
+	CMPQ CX, (SP)
+	JB   dict_entry_ok_encodeBetterBlockDictA5Asm64K
+	MOVQ $0x00000000, ret+120(FP)
+	RET
+
+dict_entry_ok_encodeBetterBlockDictA5Asm64K:
+	MOVL DX, SI
+	MOVL DX, CX
+	SUBQ 16(SP), CX
+	MOVQ 88(SP), DI
+	LEAQ -1(CX), R8
+	CMPQ R8, $0x03
+	JA   dictb5_entry_unfused_20_encodeBetterBlockDictA5Asm64K
+	CMPL DI, $0x00004000
+	JAE  dictb5_entry_unfused_20_encodeBetterBlockDictA5Asm64K
+	MOVQ 16(SP), R9
+	MOVL (BX)(R9*1), R9
+	CMPL DI, $0x40
+	JAE  dictb5_entry_fused2_23_encodeBetterBlockDictA5Asm64K
+	MOVB $0xcc, (AX)
+	SHLL $0x06, R8
+	ORL  DI, R8
+	MOVB R8, 1(AX)
+	MOVL R9, 2(AX)
+	LEAQ 2(AX)(CX*1), AX
+	JMP  dictb5_entry_done_22_encodeBetterBlockDictA5Asm64K
+
+dictb5_entry_fused2_23_encodeBetterBlockDictA5Asm64K:
+	MOVB $0xdc, (AX)
+	SHLL $0x0e, R8
+	ORL  DI, R8
+	MOVW R8, 1(AX)
+	MOVL R9, 3(AX)
+	LEAQ 3(AX)(CX*1), AX
+	JMP  dictb5_entry_done_22_encodeBetterBlockDictA5Asm64K
+
+dictb5_entry_unfused_20_encodeBetterBlockDictA5Asm64K:
+	TESTQ CX, CX
+	JZ    dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K
+	MOVQ  16(SP), DI
+	ADDQ  BX, DI
+
+	// emitLiteral
+	LEAL -1(CX), R8
+	CMPL R8, $0x1d
+	JB   one_byte_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_lits
+	SUBL $0x1d, R8
+	CMPL R8, $0x00000100
+	JB   two_bytes_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_lits
+	MOVB $0xf0, (AX)
+	MOVW R8, 1(AX)
+	ADDQ $0x03, AX
+	ADDL $0x1d, R8
+	JMP  memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_lits
+
+two_bytes_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_lits:
+	MOVB $0xe8, (AX)
+	MOVB R8, 1(AX)
+	ADDL $0x1d, R8
+	ADDQ $0x02, AX
+	CMPL R8, $0x40
+	JB   memmove_middictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_lits
+	JMP  memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_lits
+
+one_byte_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_lits:
+	SHLB $0x03, R8
+	MOVB R8, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(CX*1), R8
+
+	// genMemMoveShort
+	// margin: 8, min move: 1
+	CMPQ CX, $0x08
+	JBE  emit_lit_memmove_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_lits_memmove_move_8
+	CMPQ CX, $0x10
+	JBE  emit_lit_memmove_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_lits_memmove_move_8through16
+	CMPQ CX, $0x20
+	JBE  emit_lit_memmove_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_lits_memmove_move_17through32
+	JMP  emit_lit_memmove_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_lits_memmove_move_33through64
+
+emit_lit_memmove_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_lits_memmove_move_8:
+	MOVQ (DI), R9
+	MOVQ R9, (AX)
+	JMP  memmove_end_copy_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_lits
+	PCALIGN $0x10
+
+emit_lit_memmove_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_lits_memmove_move_8through16:
+	MOVQ (DI), R9
+	MOVQ -8(DI)(CX*1), DI
+	MOVQ R9, (AX)
+	MOVQ DI, -8(AX)(CX*1)
+	JMP  memmove_end_copy_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_lits
+
+emit_lit_memmove_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_lits_memmove_move_17through32:
+	MOVOU (DI), X0
+	MOVOU -16(DI)(CX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(CX*1)
+	JMP   memmove_end_copy_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_lits
+
+emit_lit_memmove_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_lits_memmove_move_33through64:
+	MOVOU (DI), X0
+	MOVOU 16(DI), X1
+	MOVOU -32(DI)(CX*1), X2
+	MOVOU -16(DI)(CX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(CX*1)
+	MOVOU X3, -16(AX)(CX*1)
+
+memmove_end_copy_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_lits:
+	MOVQ R8, AX
+	JMP  dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K
+
+memmove_middictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_lits:
+	LEAQ (AX)(CX*1), R8
+
+	// genMemMoveShort
+	// margin: 8, min move: 30
+	CMPQ CX, $0x20
+	JBE  emit_lit_memmove_mid_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_lits_memmove_move_17through32
+	JMP  emit_lit_memmove_mid_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_lits_memmove_move_33through64
+
+emit_lit_memmove_mid_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_lits_memmove_move_17through32:
+	MOVOU (DI), X0
+	MOVOU -16(DI)(CX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(CX*1)
+	JMP   memmove_mid_end_copy_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_lits
+
+emit_lit_memmove_mid_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_lits_memmove_move_33through64:
+	MOVOU (DI), X0
+	MOVOU 16(DI), X1
+	MOVOU -32(DI)(CX*1), X2
+	MOVOU -16(DI)(CX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(CX*1)
+	MOVOU X3, -16(AX)(CX*1)
+
+memmove_mid_end_copy_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_lits:
+	MOVQ R8, AX
+	JMP  dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K
+
+memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_lits:
+	LEAQ (AX)(CX*1), R8
+
+	// genMemMoveLong
+	MOVOU   (DI), X0
+	MOVOU   16(DI), X1
+	MOVOU   -32(DI)(CX*1), X2
+	MOVOU   -16(DI)(CX*1), X3
+	MOVQ    CX, R10
+	SHRQ    $0x05, R10
+	MOVQ    AX, R9
+	ANDL    $0x0000001f, R9
+	MOVQ    $0x00000040, R11
+	SUBQ    R9, R11
+	DECQ    R10
+	JA      emit_lit_memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_litslarge_forward_sse_loop_32
+	LEAQ    -32(DI)(R11*1), R9
+	LEAQ    -32(AX)(R11*1), R12
+	PCALIGN $0x10
+
+emit_lit_memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_litslarge_big_loop_back:
+	MOVOU (R9), X4
+	MOVOU 16(R9), X5
+	MOVOA X4, (R12)
+	MOVOA X5, 16(R12)
+	ADDQ  $0x20, R12
+	ADDQ  $0x20, R9
+	ADDQ  $0x20, R11
+	DECQ  R10
+	JNA   emit_lit_memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_litslarge_big_loop_back
+
+emit_lit_memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_litslarge_forward_sse_loop_32:
+	MOVOU -32(DI)(R11*1), X4
+	MOVOU -16(DI)(R11*1), X5
+	MOVOA X4, -32(AX)(R11*1)
+	MOVOA X5, -16(AX)(R11*1)
+	ADDQ  $0x20, R11
+	CMPQ  CX, R11
+	JAE   emit_lit_memmove_long_dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K_litslarge_forward_sse_loop_32
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(CX*1)
+	MOVOU X3, -16(AX)(CX*1)
+	MOVQ  R8, AX
+
+dictb5_entry_op_21_encodeBetterBlockDictA5Asm64K:
+	MOVQ 88(SP), DI
+	CMPL DI, $0x00000100
+	JAE  dictb5_entry_op2_24_encodeBetterBlockDictA5Asm64K
+	MOVB $0xd4, (AX)
+	MOVB DI, 1(AX)
+	ADDQ $0x02, AX
+	JMP  dictb5_entry_done_22_encodeBetterBlockDictA5Asm64K
+
+dictb5_entry_op2_24_encodeBetterBlockDictA5Asm64K:
+	MOVB $0xe4, (AX)
+	MOVW DI, 1(AX)
+	ADDQ $0x03, AX
+
+dictb5_entry_done_22_encodeBetterBlockDictA5Asm64K:
+	ADDL 96(SP), DX
+	MOVQ $0x00000001, 80(SP)
+	MOVQ DX, 16(SP)
+	JMP  match_nolit_emitcopy_end_encodeBetterBlockDictA5Asm64K
+
+emit_remainder_encodeBetterBlockDictA5Asm64K:
+	MOVQ src_len+32(FP), CX
+	SUBQ 16(SP), CX
+	LEAQ 3(AX)(CX*1), CX
+	CMPQ CX, (SP)
+	JB   emit_remainder_ok_encodeBetterBlockDictA5Asm64K
+	MOVQ $0x00000000, ret+120(FP)
+	RET
+
+emit_remainder_ok_encodeBetterBlockDictA5Asm64K:
+	MOVQ src_len+32(FP), CX
+
+	// emitLiteralsDstP
+	MOVQ 16(SP), DX
+	CMPL DX, CX
+	JEQ  emit_literal_done_emit_remainder_encodeBetterBlockDictA5Asm64K
+	MOVL CX, SI
+	MOVQ CX, 16(SP)
+	LEAQ (BX)(DX*1), CX
+	SUBL DX, SI
+
+	// emitLiteral
+	LEAL -1(SI), DX
+	CMPL DX, $0x1d
+	JB   one_byte_emit_remainder_encodeBetterBlockDictA5Asm64K
+	SUBL $0x1d, DX
+	CMPL DX, $0x00000100
+	JB   two_bytes_emit_remainder_encodeBetterBlockDictA5Asm64K
+	MOVB $0xf0, (AX)
+	MOVW DX, 1(AX)
+	ADDQ $0x03, AX
+	ADDL $0x1d, DX
+	JMP  memmove_long_emit_remainder_encodeBetterBlockDictA5Asm64K
+
+two_bytes_emit_remainder_encodeBetterBlockDictA5Asm64K:
+	MOVB $0xe8, (AX)
+	MOVB DL, 1(AX)
+	ADDL $0x1d, DX
+	ADDQ $0x02, AX
+	CMPL DX, $0x40
+	JB   memmove_midemit_remainder_encodeBetterBlockDictA5Asm64K
+	JMP  memmove_long_emit_remainder_encodeBetterBlockDictA5Asm64K
+
+one_byte_emit_remainder_encodeBetterBlockDictA5Asm64K:
+	SHLB $0x03, DL
+	MOVB DL, (AX)
+	ADDQ $0x01, AX
+	LEAQ (AX)(SI*1), DX
+	MOVL SI, BX
+
+	// genMemMoveShort
+	// margin: -1, min move: 1
+	CMPQ BX, $0x03
+	JB   emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm64K_memmove_move_1or2
+	JE   emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm64K_memmove_move_3
+	CMPQ BX, $0x08
+	JBE  emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm64K_memmove_move_4through8
+	CMPQ BX, $0x10
+	JBE  emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm64K_memmove_move_8through16
+	CMPQ BX, $0x20
+	JBE  emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm64K_memmove_move_17through32
+	JMP  emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm64K_memmove_move_33through64
+
+emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm64K_memmove_move_1or2:
+	MOVB (CX), SI
+	MOVB -1(CX)(BX*1), CL
+	MOVB SI, (AX)
+	MOVB CL, -1(AX)(BX*1)
+	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockDictA5Asm64K
+
+emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm64K_memmove_move_3:
+	MOVW (CX), SI
+	MOVB 2(CX), CL
+	MOVW SI, (AX)
+	MOVB CL, 2(AX)
+	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockDictA5Asm64K
+
+emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm64K_memmove_move_4through8:
+	MOVL (CX), SI
+	MOVL -4(CX)(BX*1), CX
+	MOVL SI, (AX)
+	MOVL CX, -4(AX)(BX*1)
+	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockDictA5Asm64K
+	PCALIGN $0x10
+
+emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm64K_memmove_move_8through16:
+	MOVQ (CX), SI
+	MOVQ -8(CX)(BX*1), CX
+	MOVQ SI, (AX)
+	MOVQ CX, -8(AX)(BX*1)
+	JMP  memmove_end_copy_emit_remainder_encodeBetterBlockDictA5Asm64K
+
+emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm64K_memmove_move_17through32:
+	MOVOU (CX), X0
+	MOVOU -16(CX)(BX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(BX*1)
+	JMP   memmove_end_copy_emit_remainder_encodeBetterBlockDictA5Asm64K
+
+emit_lit_memmove_emit_remainder_encodeBetterBlockDictA5Asm64K_memmove_move_33through64:
+	MOVOU (CX), X0
+	MOVOU 16(CX), X1
+	MOVOU -32(CX)(BX*1), X2
+	MOVOU -16(CX)(BX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
+
+memmove_end_copy_emit_remainder_encodeBetterBlockDictA5Asm64K:
+	MOVQ DX, AX
+	JMP  emit_literal_done_emit_remainder_encodeBetterBlockDictA5Asm64K
+
+memmove_midemit_remainder_encodeBetterBlockDictA5Asm64K:
+	LEAQ (AX)(SI*1), DX
+	MOVL SI, BX
+
+	// genMemMoveShort
+	// margin: -2, min move: 30
+	CMPQ BX, $0x20
+	JBE  emit_lit_memmove_mid_emit_remainder_encodeBetterBlockDictA5Asm64K_memmove_move_17through32
+	JMP  emit_lit_memmove_mid_emit_remainder_encodeBetterBlockDictA5Asm64K_memmove_move_33through64
+
+emit_lit_memmove_mid_emit_remainder_encodeBetterBlockDictA5Asm64K_memmove_move_17through32:
+	MOVOU (CX), X0
+	MOVOU -16(CX)(BX*1), X1
+	MOVOU X0, (AX)
+	MOVOU X1, -16(AX)(BX*1)
+	JMP   memmove_mid_end_copy_emit_remainder_encodeBetterBlockDictA5Asm64K
+
+emit_lit_memmove_mid_emit_remainder_encodeBetterBlockDictA5Asm64K_memmove_move_33through64:
+	MOVOU (CX), X0
+	MOVOU 16(CX), X1
+	MOVOU -32(CX)(BX*1), X2
+	MOVOU -16(CX)(BX*1), X3
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
+
+memmove_mid_end_copy_emit_remainder_encodeBetterBlockDictA5Asm64K:
+	MOVQ DX, AX
+	JMP  emit_literal_done_emit_remainder_encodeBetterBlockDictA5Asm64K
+
+memmove_long_emit_remainder_encodeBetterBlockDictA5Asm64K:
+	LEAQ (AX)(SI*1), DX
+	MOVL SI, BX
+
+	// genMemMoveLong
+	MOVOU   (CX), X0
+	MOVOU   16(CX), X1
+	MOVOU   -32(CX)(BX*1), X2
+	MOVOU   -16(CX)(BX*1), X3
+	MOVQ    BX, DI
+	SHRQ    $0x05, DI
+	MOVQ    AX, SI
+	ANDL    $0x0000001f, SI
+	MOVQ    $0x00000040, R8
+	SUBQ    SI, R8
+	DECQ    DI
+	JA      emit_lit_memmove_long_emit_remainder_encodeBetterBlockDictA5Asm64Klarge_forward_sse_loop_32
+	LEAQ    -32(CX)(R8*1), SI
+	LEAQ    -32(AX)(R8*1), R9
+	PCALIGN $0x10
+
+emit_lit_memmove_long_emit_remainder_encodeBetterBlockDictA5Asm64Klarge_big_loop_back:
+	MOVOU (SI), X4
+	MOVOU 16(SI), X5
+	MOVOA X4, (R9)
+	MOVOA X5, 16(R9)
+	ADDQ  $0x20, R9
+	ADDQ  $0x20, SI
+	ADDQ  $0x20, R8
+	DECQ  DI
+	JNA   emit_lit_memmove_long_emit_remainder_encodeBetterBlockDictA5Asm64Klarge_big_loop_back
+
+emit_lit_memmove_long_emit_remainder_encodeBetterBlockDictA5Asm64Klarge_forward_sse_loop_32:
+	MOVOU -32(CX)(R8*1), X4
+	MOVOU -16(CX)(R8*1), X5
+	MOVOA X4, -32(AX)(R8*1)
+	MOVOA X5, -16(AX)(R8*1)
+	ADDQ  $0x20, R8
+	CMPQ  BX, R8
+	JAE   emit_lit_memmove_long_emit_remainder_encodeBetterBlockDictA5Asm64Klarge_forward_sse_loop_32
+	MOVOU X0, (AX)
+	MOVOU X1, 16(AX)
+	MOVOU X2, -32(AX)(BX*1)
+	MOVOU X3, -16(AX)(BX*1)
+	MOVQ  DX, AX
+
+emit_literal_done_emit_remainder_encodeBetterBlockDictA5Asm64K:
+	MOVQ dst_base+0(FP), CX
+	SUBQ CX, AX
+	MOVQ 80(SP), CX
+	SHLQ $0x20, CX
+	ORQ  CX, AX
+	MOVQ AX, ret+120(FP)
+	RET
+
 // func emitLiteral(dst []byte, lit []byte) int
 // Requires: SSE2
 TEXT ·emitLiteral(SB), NOSPLIT, $0-56
