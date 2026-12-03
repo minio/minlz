@@ -698,7 +698,7 @@ func (w *Writer) encodeBlock(dst, src []byte) int {
 	if w.customEnc != nil {
 		n = w.customEnc(obuf, uncompressed)
 	}
-	if n < 0 && d != nil && w.level != LevelUncompressed && !isSIMDLevel(w.level) && (len(d.content) > 0 || d.usesPhrases(w.level)) {
+	if n < 0 && d != nil && w.level != LevelUncompressed && !isSIMDLevel(w.level) && (len(d.content) > 0 || d.usesPhrases(w.level, len(uncompressed))) {
 		// The block type sets the header.
 		h, n = 0, d.encodeMinLZBlock(dst[obufHeaderLen:], src, w.level, nil)
 	}

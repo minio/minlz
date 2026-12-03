@@ -80,8 +80,8 @@ func encodeBlockBetter(dst, src []byte) (d int) {
 func (d *Dict) encodeBlockFast(dst, buf []byte) int   { return d.encodeFastGo(dst, buf) }
 func (d *Dict) encodeBlock(dst, buf []byte) int       { return d.encodeBlockGo(dst, buf) }
 func (d *Dict) encodeBlockBetter(dst, buf []byte) int { return d.encodeBetterGo(dst, buf) }
-func (d *Dict) encodeBlock5(dst, buf []byte, sink *dictSink) (int, bool) {
-	return d.encodeBlockGo5(dst, buf, sink)
+func (d *Dict) encodeBlockB5(dst, buf []byte, sink *dictSink) (int, bool) {
+	return d.encodeBlockGoB5(dst, buf, sink)
 }
 func (d *Dict) encodeBetter5(dst, buf []byte, sink *dictSink) (int, bool) {
 	return d.encodeBetterGo5(dst, buf, sink)

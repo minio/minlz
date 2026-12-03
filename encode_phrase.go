@@ -336,9 +336,11 @@ func phraseCopyCost(ll, offset, length int) int {
 	return emitLiteralSizeN(ll) + emitCopySize(offset, length)
 }
 
-// usesPhrases reports whether blocks of level look for entries of the phrase book of d.
-func (d *Dict) usesPhrases(level int) bool {
-	return d.phrases != nil && (level > LevelBalanced || dictProbes[level+1] != 0)
+// usesPhrases reports whether blocks of n bytes at level look for entries of the phrase book of d.
+// LevelFastest takes entries only in blocks of setup B: larger blocks with entries lose to LevelBalanced with content alone.
+func (d *Dict) usesPhrases(level, n int) bool {
+	return d.phrases != nil && (level > LevelBalanced || dictProbes[level+1] != 0) &&
+		(level != LevelFastest || dictSetupFor(level, n) == dictSetupB)
 }
 
 // encodePhrases encodes the block after the content in buf at LevelSuperFast, LevelFastest or LevelBalanced
@@ -346,7 +348,7 @@ func (d *Dict) usesPhrases(level int) bool {
 func (d *Dict) encodePhrases(dst, buf []byte, level int, sink *dictSink) (int, bool) {
 	switch level {
 	case LevelFastest:
-		return d.encodeBlock5(dst, buf, sink)
+		return d.encodeBlockB5(dst, buf, sink)
 	case LevelBalanced:
 		return d.encodeBetter5(dst, buf, sink)
 	}
@@ -565,87 +567,33 @@ emitRemainder:
 	return d, ents
 }
 
-// dict5Class is a class of the encoders of blocks of type 5 at LevelFastest and LevelBalanced, which _generate/gen.go
-// mirrors: the tables and the search of dictBClass, the margins of the input and of the output, the largest literal
-// header, and at LevelBalanced the longest step of the search, or 0 for no limit.
-type dict5Class struct {
-	dictBClass
-	in, out, lits, maxSkip uint8
-}
-
-// dict5Classes has the classes of the encoders of blocks of type 5 by level, LevelFastest then LevelBalanced:
-// setup B for blocks of up to 1K, 4K, 16K and 64K, then setup A for content and block of up to 8M, 2M, 512K and 64K,
-// with the tables of the assembly encoders without a dictionary (dictBlockAsm and dictBetterAsm).
-var dict5Classes = [2][8]dict5Class{{
-	{dictBClasses[dictBFastest][0], 17, 17, 3, 0},
-	{dictBClasses[dictBFastest][1], 17, 17, 3, 0},
-	{dictBClasses[dictBFastest][2], 17, 17, 3, 0},
-	{dictBClasses[dictBFastest][3], 17, 17, 3, 0},
-	{dictBClass{[2]uint8{15}, 6, 6, 4}, 17, 17, 4, 0},
-	{dictBClass{[2]uint8{15}, 6, 6, 4}, 17, 17, 4, 0},
-	{dictBClass{[2]uint8{14}, 6, 6, 4}, 17, 17, 4, 0},
-	{dictBClass{[2]uint8{13}, 6, 5, 3}, 17, 17, 3, 0},
-}, {
-	{dictBClasses[dictBBalanced][0], 8, 11, 3, 0},
-	{dictBClasses[dictBBalanced][1], 8, 11, 3, 0},
-	{dictBClasses[dictBBalanced][2], 8, 11, 3, 0},
-	{dictBClasses[dictBBalanced][3], 8, 11, 3, 0},
-	{dictBClass{[2]uint8{17, 14}, 7, 8, 1}, 17, 17, 4, 100},
-	{dictBClass{[2]uint8{17, 14}, 7, 7, 1}, 17, 17, 4, 100},
-	{dictBClass{[2]uint8{16, 13}, 7, 7, 1}, 8, 11, 4, 100},
-	{dictBClass{[2]uint8{15, 12}, 6, 6, 1}, 8, 11, 3, 0},
-}}
-
-// dictClassA5 returns the class of setup A of blocks of type 5 for buf, the content and the block:
-// 0-3 for up to 8M, 2M, 512K and 64K.
-func dictClassA5(buf []byte) int {
-	switch n := len(buf); {
-	case n > 2<<20:
-		return 0
-	case n > 512<<10:
-		return 1
-	case n > 64<<10:
-		return 2
-	}
-	return 3
-}
-
-// encodeBlockGo5 encodes the block after the content in buf at LevelFastest as a block of type 5 with the Go encoder,
-// with setup B or the setup of dictSetupFor, and reports whether it has entries. sink, if set, gets its entries.
-func (d *Dict) encodeBlockGo5(dst, buf []byte, sink *dictSink) (m int, ents bool) {
-	s0, n := len(d.content), len(buf)-len(d.content)
-	if n <= minNonLiteralBlockSize {
-		return 0, false
-	}
-	ph, probes := d.phrases.bucketIndex(), dictProbes[LevelFastest+1]
-	if setup := dictSetupFor(LevelFastest, n); setup != dictSetupB {
-		c := dictClassA5(buf)
-		m = d.dictRun(dictBlock5Go+c, setup, buf, s0, func(w *dictWork) (r int) {
-			r, ents = encodeBlockDict5(dst, buf, w.u32[0], nil, &dict5Classes[0][4+c], s0, d.repeat, ph, probes, sink)
-			return r
-		})
-		return m, ents
-	}
-	c := dictBClassOf(n)
-	dt := d.dictBContent(dictBLong)
-	m = dictBRun(dictBFastest, c, func(t []uint32) (r int) {
-		r, ents = encodeBlockDict5(dst, buf, t, dt, &dict5Classes[0][c], s0, d.repeat, ph, probes, sink)
-		return r
+// encodeBlockGoB5 encodes the block after the content in buf at LevelFastest with setup B as a block of type 5, in Go.
+// sink, if set, gets its entries.
+func (d *Dict) encodeBlockGoB5(dst, buf []byte, sink *dictSink) (m int, ents bool) {
+	s0 := len(d.content)
+	c := dictBClassOf(len(buf) - s0)
+	dt, ph := d.dictBContent(dictBLong), d.phrases.bucketIndex()
+	m = dictBRun(dictBFastest, c, func(t []uint32) (n int) {
+		n, ents = encodeBlockDictB5(dst, buf, t, dt, &dictBClasses[dictBFastest][c], s0, d.repeat, ph, dictProbes[LevelFastest+1], sink)
+		return n
 	})
 	return m, ents
 }
 
-// encodeBlockDict5 encodes a block of type 5 at LevelFastest with class c: with setup B, table is cleared and dt holds
-// the positions of the content, with setup A, table holds them and dt is nil. It takes entries of ph where probes says,
+// encodeBlockDictB5 is encodeBlockDictB for blocks of type 5: it also takes entries of ph where probes says,
 // gated by phraseGate. An entry replaces a match where it gains more, as phraseCopyCost counts.
-// With probeSearch|probeMatch, it encodes exactly as encodeBlockDictB5Asm1K to 64K and encodeBlockDictA5Asm64K to 8M.
-// It reports whether the block has entries, which sink, if set, gets.
-func encodeBlockDict5(dst, src []byte, table, dt []uint32, c *dict5Class, s0, r0 int, ph *phraseBuckets, probes uint8, sink *dictSink) (d int, ents bool) {
+// It encodes exactly as encodeBlockDictB5Asm1K to 64K with probeSearch|probeMatch, and reports whether the block has entries,
+// which sink, if set, gets.
+func encodeBlockDictB5(dst, src []byte, table, dt []uint32, c *dictBClass, s0, r0 int, ph *phraseBuckets, probes uint8, sink *dictSink) (d int, ents bool) {
+	const (
+		margin = 17 // of the input and the output
+		litMax = 3  // the largest literal header in blocks of up to 64 KiB
+	)
 	th, ch := newDictHasher(c.hash, c.bits[0]), dictBHasher(dt, dictBLong)
-	skipLog, inc, litMax := c.skipLog&31, int(c.inc), int(c.lits)
-	sLimit := len(src) - int(c.in)
+	skipLog, inc := c.skipLog&31, int(c.inc)
+	sLimit := len(src) - margin
 	n := len(src) - s0
-	dstLimit := n - int(c.out) - n>>5
+	dstLimit := n - margin - n>>5
 	nextEmit, s, repeat := s0, max(s0, 1), r0
 	var g phraseGate
 	for {
@@ -655,12 +603,10 @@ func encodeBlockDict5(dst, src []byte, table, dt []uint32, c *dict5Class, s0, r0
 			if nextS >= sLimit {
 				goto emitRemainder
 			}
-			// The assembly of blocks over 2 MiB replaces candidates that a copy can't reach by the furthest it can.
-			minPos := s - maxCopy3Offset + 2
 			cv := load64(src, s)
 			h0, h1 := th.hash(cv), th.hash(cv>>8)
-			candidate = max(int(table[h0]), minPos)
-			candidate2 := max(int(table[h1]), minPos)
+			candidate = int(table[h0])
+			candidate2 := int(table[h1])
 			table[h0], table[h1] = uint32(s), uint32(s+1)
 			h2 := th.hash(cv >> 16)
 			if uint32(cv>>8) == load32(src, s-repeat+1) {
@@ -681,7 +627,7 @@ func encodeBlockDict5(dst, src []byte, table, dt []uint32, c *dict5Class, s0, r0
 			if uint32(cv) == load32(src, candidate) {
 				break
 			}
-			candidate = max(int(table[h2]), minPos)
+			candidate = int(table[h2])
 			if uint32(cv>>8) == load32(src, candidate2) {
 				table[h2] = uint32(s + 2)
 				candidate = candidate2
@@ -693,15 +639,13 @@ func encodeBlockDict5(dst, src []byte, table, dt []uint32, c *dict5Class, s0, r0
 				s += 2
 				break
 			}
-			if dt != nil {
-				if candidate = int(dt[ch.hash(cv)]); uint32(cv) == load32(src, candidate) {
-					break
-				}
-				cv1 := load64(src, s+1)
-				if candidate = int(dt[ch.hash(cv1)]); uint32(cv1) == load32(src, candidate) {
-					s++
-					break
-				}
+			if candidate = int(dt[ch.hash(cv)]); uint32(cv) == load32(src, candidate) {
+				break
+			}
+			cv1 := load64(src, s+1)
+			if candidate = int(dt[ch.hash(cv1)]); uint32(cv1) == load32(src, candidate) {
+				s++
+				break
 			}
 			if g.wants(probes, s == nextEmit) {
 				if ent, eLen = g.find(ph, src, s, cv, s-nextEmit); eLen > 0 {
@@ -774,26 +718,23 @@ func encodeBlockDict5(dst, src []byte, table, dt []uint32, c *dict5Class, s0, r0
 			table[h1] = uint32(s)
 			base := s
 			s++
-			hit := candidate > base-maxCopy3Offset && uint32(cv) == load32(src, candidate)
-			if !hit && dt != nil {
-				candidate = int(dt[ch.hash(cv)])
-				hit = uint32(cv) == load32(src, candidate)
-			}
-			if !hit {
-				if probes&probePost != 0 && g.open() {
-					if e, l := g.find(ph, src, base, cv, 0); l > 0 {
-						if d+litMax >= dstLimit {
-							return 0, false
+			if uint32(cv) != load32(src, candidate) {
+				if candidate = int(dt[ch.hash(cv)]); uint32(cv) != load32(src, candidate) {
+					if probes&probePost != 0 && g.open() {
+						if e, l := g.find(ph, src, base, cv, 0); l > 0 {
+							if d+litMax >= dstLimit {
+								return 0, false
+							}
+							d += emitEntry(dst[d:], nil, e)
+							s = base + l
+							ents = true
+							sink.entry(e)
+							nextEmit = s
+							continue
 						}
-						d += emitEntry(dst[d:], nil, e)
-						s = base + l
-						ents = true
-						sink.entry(e)
-						nextEmit = s
-						continue
 					}
+					break
 				}
-				break
 			}
 			offset := base - candidate
 			s = base + 4 + matchAt(src, base+4, candidate+4)
@@ -826,8 +767,44 @@ emitRemainder:
 	return d, ents
 }
 
-// encodeBetterGo5 encodes the block after the content in buf at LevelBalanced as encodeBlockGo5 does at LevelFastest.
-// sink, if set, gets its entries and copies.
+// dict5Class is a class of the encoders of blocks of type 5 at LevelBalanced, which _generate/gen.go mirrors:
+// the tables and the search of dictBClass, the margins of the input and of the output, the largest literal header,
+// and the longest step of the search, or 0 for no limit.
+type dict5Class struct {
+	dictBClass
+	in, out, lits, maxSkip uint8
+}
+
+// dict5Classes has the classes of the encoders of blocks of type 5 at LevelBalanced: setup B for blocks of up to 1K,
+// 4K, 16K and 64K, then setup A for content and block of up to 8M, 2M, 512K and 64K, with the tables of the assembly
+// encoders without a dictionary (dictBetterAsm).
+var dict5Classes = [8]dict5Class{
+	{dictBClasses[dictBBalanced][0], 8, 11, 3, 0},
+	{dictBClasses[dictBBalanced][1], 8, 11, 3, 0},
+	{dictBClasses[dictBBalanced][2], 8, 11, 3, 0},
+	{dictBClasses[dictBBalanced][3], 8, 11, 3, 0},
+	{dictBClass{[2]uint8{17, 14}, 7, 8, 1}, 17, 17, 4, 100},
+	{dictBClass{[2]uint8{17, 14}, 7, 7, 1}, 17, 17, 4, 100},
+	{dictBClass{[2]uint8{16, 13}, 7, 7, 1}, 8, 11, 4, 100},
+	{dictBClass{[2]uint8{15, 12}, 6, 6, 1}, 8, 11, 3, 0},
+}
+
+// dictClassA5 returns the class of setup A of blocks of type 5 at LevelBalanced for buf, the content and the block:
+// 0-3 for up to 8M, 2M, 512K and 64K.
+func dictClassA5(buf []byte) int {
+	switch n := len(buf); {
+	case n > 2<<20:
+		return 0
+	case n > 512<<10:
+		return 1
+	case n > 64<<10:
+		return 2
+	}
+	return 3
+}
+
+// encodeBetterGo5 encodes the block after the content in buf at LevelBalanced as a block of type 5 with the Go encoder,
+// with setup B or the setup of dictSetupFor, and reports whether it has entries. sink, if set, gets its entries and copies.
 func (d *Dict) encodeBetterGo5(dst, buf []byte, sink *dictSink) (m int, ents bool) {
 	s0, n := len(d.content), len(buf)-len(d.content)
 	if n <= minNonLiteralBlockSize {
@@ -837,7 +814,7 @@ func (d *Dict) encodeBetterGo5(dst, buf []byte, sink *dictSink) (m int, ents boo
 	if setup := dictSetupFor(LevelBalanced, n); setup != dictSetupB {
 		c := dictClassA5(buf)
 		m = d.dictRun(dictBetter5Go+c, setup, buf, s0, func(w *dictWork) (r int) {
-			r, ents = encodeBetterBlockDict5(dst, buf, w.u32[0], w.u32[1], nil, nil, &dict5Classes[1][4+c], s0, d.repeat, ph, probes, sink)
+			r, ents = encodeBetterBlockDict5(dst, buf, w.u32[0], w.u32[1], nil, nil, &dict5Classes[4+c], s0, d.repeat, ph, probes, sink)
 			return r
 		})
 		return m, ents
@@ -846,16 +823,18 @@ func (d *Dict) encodeBetterGo5(dst, buf []byte, sink *dictSink) (m int, ents boo
 	dt, dts := d.dictBContent(dictBLong), d.dictBContent(dictBShort)
 	m = dictBRun(dictBBalanced, c, func(t []uint32) (r int) {
 		l := 1 << dictBClasses[dictBBalanced][c].bits[0]
-		r, ents = encodeBetterBlockDict5(dst, buf, t[:l], t[l:], dt, dts, &dict5Classes[1][c], s0, d.repeat, ph, probes, sink)
+		r, ents = encodeBetterBlockDict5(dst, buf, t[:l], t[l:], dt, dts, &dict5Classes[c], s0, d.repeat, ph, probes, sink)
 		return r
 	})
 	return m, ents
 }
 
-// encodeBetterBlockDict5 encodes a block of type 5 at LevelBalanced as encodeBlockDict5 does at LevelFastest,
-// with the long and short tables of the block, and with setup B dt and dts of the content.
-// With probeSearch|probeMatch, it encodes exactly as encodeBetterBlockDictB5Asm1K to 64K and encodeBetterBlockDictA5Asm64K
-// to 8M. It reports whether the block has entries. sink, if set, gets its entries and copies.
+// encodeBetterBlockDict5 encodes a block of type 5 at LevelBalanced with class c and the long and short tables
+// of the block: with setup B, they are cleared and dt and dts hold the positions of the content, with setup A,
+// they hold them and dt and dts are nil. It takes entries of ph where probes says, gated by phraseGate.
+// An entry replaces a match where it gains more, as phraseCopyCost counts. With probeSearch|probeMatch, it encodes
+// exactly as encodeBetterBlockDictB5Asm1K to 64K and encodeBetterBlockDictA5Asm64K to 8M.
+// It reports whether the block has entries. sink, if set, gets its entries and copies.
 func encodeBetterBlockDict5(dst, src []byte, lTable, sTable, dt, dts []uint32, c *dict5Class, s0, r0 int, ph *phraseBuckets, probes uint8, sink *dictSink) (d int, ents bool) {
 	// The repeat is checked at s+1, for 4 bytes.
 	const repeatMask = 0xffffffff << 8

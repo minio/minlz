@@ -132,17 +132,11 @@ func main() {
 	b.genEncodeBetterBlockAsm("encodeBetterBlockDictB5Asm16K", 14, 11, 6, 6, 16<<10)
 	b.genEncodeBetterBlockAsm("encodeBetterBlockDictB5Asm4K", 12, 10, 5, 6, 4<<10)
 	b.genEncodeBetterBlockAsm("encodeBetterBlockDictB5Asm1K", 11, 8, 4, 6, 1<<10)
-	// Blocks of type 5 with setup A: the classes of encodeBlockAsm and encodeBetterBlockAsm from 64K,
+	// Blocks of type 5 with setup A at Balanced: the classes of encodeBetterBlockAsm from 64K,
 	// as dict5Classes in encode_phrase.go.
 	a := b
 	a.dictB = false
 	a.outputMargin, a.inputMargin = 17, 17
-	a.fastOpts = fastOpts{match8: false, fuselits: true, checkRepeats: true, checkBack: true, skipOne: false, incLoop: 4, minSizeLog: 5}
-	a.genEncodeBlockAsm("encodeBlockDictA5Asm", 15, 6, 6, 8<<20)
-	a.genEncodeBlockAsm("encodeBlockDictA5Asm2MB", 15, 6, 6, 2<<20)
-	a.genEncodeBlockAsm("encodeBlockDictA5Asm512K", 14, 6, 6, 512<<10)
-	a.fastOpts.incLoop = 3
-	a.genEncodeBlockAsm("encodeBlockDictA5Asm64K", 13, 5, 6, 64<<10)
 	a.maxSkip = 100
 	a.genEncodeBetterBlockAsm("encodeBetterBlockDictA5Asm", 17, 14, 8, 7, 8<<20)
 	a.genEncodeBetterBlockAsm("encodeBetterBlockDictA5Asm2MB", 17, 14, 7, 7, 2<<20)
@@ -373,7 +367,7 @@ func dictBProbe(param string, val reg.GPVirtual, hashBytes int, cand reg.GPVirtu
 
 // dictB5 generates the parts of the encoders for blocks of type 5 (dictB5 in options): probes of
 // the phrase book pb, as phraseBuckets.find with phraseGate, the choice between an entry and a copy, and the emitter
-// of entries, as encodeBlockDict5 and encodeBetterBlockDict5 do with probeSearch|probeMatch.
+// of entries, as encodeBlockDictB5 and encodeBetterBlockDict5 do with probeSearch|probeMatch.
 type dictB5 struct {
 	name   string
 	labels int
