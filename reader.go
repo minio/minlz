@@ -293,6 +293,33 @@ func (r *Reader) skippable(tmp []byte, n int, allowEOF bool, id uint8) (ok bool)
 	return true
 }
 
+// blockDst returns where Read decodes a block of n bytes: into p when p holds all of it,
+// which saves copying it from r.decoded, and otherwise into r.decoded.
+// direct reports whether dst is p.
+func (r *Reader) blockDst(p []byte, n int) (dst []byte, direct bool) {
+	if n > 0 && len(p) >= n {
+		return p[:n], true
+	}
+	if n > len(r.decoded) {
+		r.decoded = make([]byte, n)
+	}
+	return r.decoded[:n], false
+}
+
+// blockDone records a block of n bytes that Read decoded where blockDst said, and returns direct,
+// so Read returns a block in the caller's buffer as it is. Such a block is passed on whole:
+// r.decoded doesn't hold it, so it is counted in blockStart rather than in r.j, and a seek
+// inside it goes through the index.
+func (r *Reader) blockDone(n int, direct bool) bool {
+	if direct {
+		r.blockStart += int64(n)
+		r.i, r.j = 0, 0
+	} else {
+		r.i, r.j = 0, n
+	}
+	return direct
+}
+
 // Read satisfies the io.Reader interface.
 func (r *Reader) Read(p []byte) (int, error) {
 	if r.err != nil {
@@ -369,9 +396,6 @@ func (r *Reader) Read(p []byte) (int, error) {
 				r.err = ErrTooLarge
 				return 0, r.err
 			}
-			if n > len(r.decoded) {
-				r.decoded = make([]byte, n)
-			}
 			buf = buf[hdrLen:]
 			if n == 0 || n < len(buf) {
 				if debug {
@@ -380,14 +404,15 @@ func (r *Reader) Read(p []byte) (int, error) {
 				r.err = ErrCorrupt
 				return 0, r.err
 			}
-			if ret := minLZDecode(r.decoded[:n], buf); ret != 0 {
+			dst, direct := r.blockDst(p, n)
+			if ret := minLZDecode(dst, buf); ret != 0 {
 				if debug {
 					fmt.Println("ERR: Decoder returned error code:", ret)
 				}
 				r.err = ErrCorrupt
 				return 0, r.err
 			}
-			toCRC := r.decoded[:n]
+			toCRC := dst
 			if chunkType == chunkTypeMinLZCompressedDataCompCRC {
 				toCRC = buf
 			}
@@ -398,7 +423,9 @@ func (r *Reader) Read(p []byte) (int, error) {
 				r.err = ErrCRC
 				return 0, r.err
 			}
-			r.i, r.j = 0, n
+			if r.blockDone(n, direct) {
+				return n, nil
+			}
 			continue
 
 		case chunkTypeMinLZSIMD:
@@ -425,14 +452,14 @@ func (r *Reader) Read(p []byte) (int, error) {
 				r.err = err
 				return 0, r.err
 			}
-			if n > len(r.decoded) {
-				r.decoded = make([]byte, n)
-			}
-			if err := decodeSIMDChunk(r.decoded[:n], buf, block, r.ignoreCRC); err != nil {
+			dst, direct := r.blockDst(p, n)
+			if err := decodeSIMDChunk(dst, buf, block, r.ignoreCRC); err != nil {
 				r.err = err
 				return 0, r.err
 			}
-			r.i, r.j = 0, n
+			if r.blockDone(n, direct) {
+				return n, nil
+			}
 			continue
 
 		case chunkTypeLegacyCompressedData:
@@ -527,10 +554,8 @@ func (r *Reader) Read(p []byte) (int, error) {
 				r.err = ErrTooLarge
 				return 0, r.err
 			}
-			if n > len(r.decoded) {
-				r.decoded = make([]byte, n)
-			}
-			c, ok := r.readFullCRC(r.decoded[:n])
+			dst, direct := r.blockDst(p, n)
+			c, ok := r.readFullCRC(dst)
 			if !ok {
 				if debug {
 					fmt.Println("Readfull2 failed", r.err)
@@ -541,8 +566,9 @@ func (r *Reader) Read(p []byte) (int, error) {
 				r.err = ErrCRC
 				return 0, r.err
 			}
-
-			r.i, r.j = 0, n
+			if r.blockDone(n, direct) {
+				return n, nil
+			}
 			continue
 		case chunkTypeEOF:
 			if debug {
@@ -660,7 +686,8 @@ func (r *Reader) WriteTo(w io.Writer) (n int64, err error) {
 // On success the number of bytes decompressed nil and is returned.
 // This is mainly intended for bigger streams, since it will cause more allocations.
 func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, err error) {
-	if r.i > 0 || r.j > 0 {
+	// A block that has been read to its end is counted in blockStart by the chunk loop.
+	if r.i < r.j {
 		return 0, errors.New("DecodeConcurrent called after Read")
 	}
 	if concurrent <= 0 {
@@ -1554,6 +1581,8 @@ type ReadSeeker struct {
 // When using a custom index, it will not be read from the input stream.
 // After a seek through the index, SIMD chunks and blocks up to ReaderMaxBlockSize are accepted
 // until a stream identifier is read, and the size in the next EOF chunk is only checked against a range.
+// Read decodes a block straight into p when p holds all of it, and that block is not kept,
+// so seeking back into it goes through the index: the block is read and decoded again.
 // The ReadAt position will affect regular reads and the current position of Seek.
 // So using Read after ReadAt will continue from where the ReadAt stopped.
 // No functions should be used concurrently.

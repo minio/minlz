@@ -526,3 +526,150 @@ func TestReaderDecodedBufferReuse(t *testing.T) {
 		t.Fatalf("Reset + Read allocated %.1f times/run, want 0", allocs)
 	}
 }
+
+// TestReaderReadWholeBlocks checks that Read decodes a block straight into p when p holds
+// all of it, for compressed, SIMD and uncompressed chunks, mixed with reads that don't
+// hold a block, and that seeks back into such a block still find its bytes.
+func TestReaderReadWholeBlocks(t *testing.T) {
+	const bs = 16 << 10
+	const blocks = 12
+	rng := rand.New(rand.NewSource(1))
+	input := make([]byte, blocks*bs+1000)
+	for i := range input {
+		input[i] = byte(i / 97 % 13)
+	}
+	// Every third block is random, so it is stored as an uncompressed chunk.
+	for b := 0; b < blocks; b += 3 {
+		rng.Read(input[b*bs : (b+1)*bs])
+	}
+	for _, level := range []int{LevelFastest, LevelBalanced, LevelSuperFastSIMD, LevelBalancedSIMD} {
+		var stream bytes.Buffer
+		w := NewWriter(&stream, WriterBlockSize(bs), WriterConcurrency(1), WriterLevel(level), WriterAddIndex(true))
+		if _, err := w.Write(input); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		tests := []struct {
+			name   string
+			sizes  []int
+			direct int // reads decoded straight into p
+		}{
+			{"block", []int{bs}, blocks},
+			{"larger", []int{3 * bs}, blocks},
+			{"smaller", []int{bs - 1}, 0},
+			{"mixed", []int{bs, 100, 3 * bs, bs - 1, 7, bs + 1}, 4},
+		}
+		for _, tc := range tests {
+			t.Run(fmt.Sprintf("level-%d/%s", level, tc.name), func(t *testing.T) {
+				r := NewReader(bytes.NewReader(stream.Bytes()))
+				var got []byte
+				direct := 0
+				for i := 0; ; i++ {
+					p := make([]byte, tc.sizes[i%len(tc.sizes)])
+					pending := r.i < r.j
+					n, err := r.Read(p)
+					got = append(got, p[:n]...)
+					if n == bs && !pending && r.j == 0 {
+						direct++
+					}
+					if err == io.EOF {
+						break
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+				if !bytes.Equal(got, input) {
+					t.Fatalf("got %d bytes, want %d, or different", len(got), len(input))
+				}
+				if direct < tc.direct {
+					t.Errorf("%d reads decoded into p, want at least %d", direct, tc.direct)
+				}
+			})
+		}
+		t.Run(fmt.Sprintf("level-%d/seek", level), func(t *testing.T) {
+			rs, err := NewReader(bytes.NewReader(stream.Bytes())).ReadSeeker(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p := make([]byte, 2*bs)
+			tmp := make([]byte, 20)
+			for b := range blocks {
+				n, err := rs.Read(p)
+				if err != nil || n != bs || !bytes.Equal(p[:n], input[b*bs:(b+1)*bs]) {
+					t.Fatalf("block %d: read %d, %v", b, n, err)
+				}
+				if rs.j != 0 {
+					t.Fatalf("block %d: decoded into r.decoded, want into p", b)
+				}
+				// Seek back into the block that went into p and read up to its end.
+				pos, err := rs.Seek(-20, io.SeekCurrent)
+				if want := int64((b+1)*bs - 20); err != nil || pos != want {
+					t.Fatalf("block %d: seek to %d, %v; want %d", b, pos, err, want)
+				}
+				if _, err := io.ReadFull(rs, tmp); err != nil || !bytes.Equal(tmp, input[pos:pos+20]) {
+					t.Fatalf("block %d: read after seek: %v", b, err)
+				}
+			}
+		})
+	}
+}
+
+// TestReaderDecodeConcurrentAfterRead checks that DecodeConcurrent carries on after Read has
+// returned every byte of the blocks it decoded, whether they went into p or into r.decoded,
+// and fails while r.decoded holds unread bytes.
+func TestReaderDecodeConcurrentAfterRead(t *testing.T) {
+	const bs = 16 << 10
+	input := make([]byte, 5*bs)
+	for i := range input {
+		input[i] = byte(i / 97 % 13)
+	}
+	var stream bytes.Buffer
+	w := NewWriter(&stream, WriterBlockSize(bs), WriterConcurrency(1))
+	if _, err := w.Write(input); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name    string
+		sizes   []int
+		wantErr bool
+	}{
+		{"none", nil, false},
+		{"into p", []int{bs}, false},
+		{"r.decoded to block end", []int{bs / 2, bs / 2}, false},
+		{"into p then r.decoded to block end", []int{2 * bs, bs - 1, 1}, false},
+		{"unread bytes in r.decoded", []int{bs - 1}, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r := NewReader(bytes.NewReader(stream.Bytes()))
+			var got bytes.Buffer
+			for _, size := range tc.sizes {
+				p := make([]byte, size)
+				n, err := r.Read(p)
+				if err != nil || n != min(size, bs) {
+					t.Fatalf("read %d into %d: %v", n, size, err)
+				}
+				got.Write(p[:n])
+			}
+			_, err := r.DecodeConcurrent(&got, 2)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatal("DecodeConcurrent succeeded, want an error")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(got.Bytes(), input) {
+				t.Fatalf("got %d bytes, want %d, or different", got.Len(), len(input))
+			}
+		})
+	}
+}
