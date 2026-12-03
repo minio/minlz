@@ -547,7 +547,7 @@ func (b *dictB5) find(src reg.GPVirtual, pos, ll reg.Register, lenSrc Mem, none 
 }
 
 // litSize adds the size of the header of ll literals, as emitLiteralSizeN, to c, and goes to end.
-// Blocks of up to 64 KiB have at most 3.
+// Blocks of up to 64 KiB have at most 3, but the SIMD parsers find entries in larger blocks.
 func (b *dictB5) litSize(ll, c reg.GPVirtual, end LabelRef) {
 	TESTQ(ll, ll)
 	JZ(end)
@@ -556,6 +556,9 @@ func (b *dictB5) litSize(ll, c reg.GPVirtual, end LabelRef) {
 	JBE(end)
 	INCL(c.As32())
 	CMPQ(ll, U32(29+256))
+	JBE(end)
+	INCL(c.As32())
+	CMPQ(ll, U32(29+65536))
 	JBE(end)
 	INCL(c.As32())
 	JMP(end)

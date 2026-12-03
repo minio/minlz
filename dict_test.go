@@ -2691,6 +2691,40 @@ func TestDictEncodeSIMDPhrases(t *testing.T) {
 	}
 }
 
+// TestDictEncodeSIMDPhrasesLongLits checks that the parsers price an entry after more than 29+65536 literals,
+// whose header takes 4 bytes (entryCost), alike in Go and assembly: an entry of 6 bytes then gains nothing.
+func TestDictEncodeSIMDPhrasesLongLits(t *testing.T) {
+	// Every position of a run of a period starts an entry. The entries of the first period, apart, keep the gate open
+	// over the random bytes. The run of the second follows them, where neither a match nor the repeat offset is.
+	periods := []string{"QZXJVK", "WMPRTY"}
+	var entries []string
+	for _, p := range periods {
+		for i := range p {
+			entries = append(entries, p[i:]+p[:i])
+		}
+	}
+	d, _ := testSIMDDict(t, nil, -1, nil, entries)
+	rng := rand.New(rand.NewSource(1))
+	for _, lits := range []int{29 + 1<<16 - 100, 29 + 1<<16 + 1000} {
+		var src []byte
+		for range 2000 {
+			src = append(src, periods[0]...)
+			src = append(src, byte(rng.Intn(256)), byte(rng.Intn(256)))
+		}
+		src = append(src, make([]byte, lits)...)
+		rng.Read(src[len(src)-lits:])
+		src = append(src, strings.Repeat(periods[1], 500)...)
+		for _, level := range []int{LevelFastestSIMD, LevelBalancedSIMD} {
+			b, err := d.Encode(nil, src, level)
+			if err != nil {
+				t.Fatal(err)
+			}
+			testPhraseCheck(t, d, src, b, level)
+			testDictAsmSame(t, d, src, b, level)
+		}
+	}
+}
+
 // TestDictTokenTables checks the token tables that the encoder builds for blocks with entries (SPEC_DICT.md 2.4):
 // code and class lengths of 200 tokens never give the entry flags 1 and 3 a code, also when the entries have one flag
 // or there are none, and decoders read them as built. The tables that blocks have while they have no entries,

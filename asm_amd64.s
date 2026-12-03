@@ -37973,6 +37973,9 @@ dictb5_find_unfused_6_encodeBlockDictB5Asm64K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_7_encodeBlockDictB5Asm64K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_7_encodeBlockDictB5Asm64K
+	INCL  R9
 
 dictb5_find_cost_7_encodeBlockDictB5Asm64K:
 	SUBQ R9, CX
@@ -38052,6 +38055,9 @@ dictb5_find_unfused_12_encodeBlockDictB5Asm64K_lits:
 	JBE   dictb5_find_cost_13_encodeBlockDictB5Asm64K
 	INCL  R9
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_13_encodeBlockDictB5Asm64K
+	INCL  R9
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_13_encodeBlockDictB5Asm64K
 	INCL  R9
 
@@ -38135,6 +38141,9 @@ dictb5_find_unfused_18_encodeBlockDictB5Asm64K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_19_encodeBlockDictB5Asm64K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_19_encodeBlockDictB5Asm64K
+	INCL  R9
 
 dictb5_find_cost_19_encodeBlockDictB5Asm64K:
 	SUBQ R9, CX
@@ -38214,6 +38223,9 @@ dictb5_find_unfused_24_encodeBlockDictB5Asm64K_lits:
 	JBE   dictb5_find_cost_25_encodeBlockDictB5Asm64K
 	INCL  DI
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_25_encodeBlockDictB5Asm64K
+	INCL  DI
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_find_cost_25_encodeBlockDictB5Asm64K
 	INCL  DI
 
@@ -38456,6 +38468,9 @@ dictb5_find_unfused_31_encodeBlockDictB5Asm64K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_32_encodeBlockDictB5Asm64K
 	INCL  R11
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_32_encodeBlockDictB5Asm64K
+	INCL  R11
 
 dictb5_find_cost_32_encodeBlockDictB5Asm64K:
 	SUBQ R11, CX
@@ -38535,6 +38550,9 @@ dictb5_find_unfused_37_encodeBlockDictB5Asm64K_lits:
 	JBE   dictb5_find_cost_38_encodeBlockDictB5Asm64K
 	INCL  R11
 	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_38_encodeBlockDictB5Asm64K
+	INCL  R11
+	CMPQ  R12, $0x0001001d
 	JBE   dictb5_find_cost_38_encodeBlockDictB5Asm64K
 	INCL  R11
 
@@ -38618,6 +38636,9 @@ dictb5_find_unfused_43_encodeBlockDictB5Asm64K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_44_encodeBlockDictB5Asm64K
 	INCL  R11
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_44_encodeBlockDictB5Asm64K
+	INCL  R11
 
 dictb5_find_cost_44_encodeBlockDictB5Asm64K:
 	SUBQ R11, CX
@@ -38699,6 +38720,9 @@ dictb5_find_unfused_49_encodeBlockDictB5Asm64K_lits:
 	CMPQ  R11, $0x0000011d
 	JBE   dictb5_find_cost_50_encodeBlockDictB5Asm64K
 	INCL  DI
+	CMPQ  R11, $0x0001001d
+	JBE   dictb5_find_cost_50_encodeBlockDictB5Asm64K
+	INCL  DI
 
 dictb5_find_cost_50_encodeBlockDictB5Asm64K:
 	SUBQ DI, CX
@@ -38749,6 +38773,9 @@ dictb5_copy_lits_53_encodeBlockDictB5Asm64K:
 	JBE   dictb5_copy_size_51_encodeBlockDictB5Asm64K_add
 	INCL  DI
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_copy_size_51_encodeBlockDictB5Asm64K_add
+	INCL  DI
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_copy_size_51_encodeBlockDictB5Asm64K_add
 	INCL  DI
 	JMP   dictb5_copy_size_51_encodeBlockDictB5Asm64K_add
@@ -39416,6 +39443,9 @@ dictb5_find_unfused_61_encodeBlockDictB5Asm64K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_62_encodeBlockDictB5Asm64K
 	INCL  R11
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_62_encodeBlockDictB5Asm64K
+	INCL  R11
 
 dictb5_find_cost_62_encodeBlockDictB5Asm64K:
 	SUBQ R11, CX
@@ -39495,6 +39525,9 @@ dictb5_find_unfused_67_encodeBlockDictB5Asm64K_lits:
 	JBE   dictb5_find_cost_68_encodeBlockDictB5Asm64K
 	INCL  R11
 	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_68_encodeBlockDictB5Asm64K
+	INCL  R11
+	CMPQ  R12, $0x0001001d
 	JBE   dictb5_find_cost_68_encodeBlockDictB5Asm64K
 	INCL  R11
 
@@ -39578,6 +39611,9 @@ dictb5_find_unfused_73_encodeBlockDictB5Asm64K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_74_encodeBlockDictB5Asm64K
 	INCL  R11
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_74_encodeBlockDictB5Asm64K
+	INCL  R11
 
 dictb5_find_cost_74_encodeBlockDictB5Asm64K:
 	SUBQ R11, CX
@@ -39659,6 +39695,9 @@ dictb5_find_unfused_79_encodeBlockDictB5Asm64K_lits:
 	CMPQ  R11, $0x0000011d
 	JBE   dictb5_find_cost_80_encodeBlockDictB5Asm64K
 	INCL  DI
+	CMPQ  R11, $0x0001001d
+	JBE   dictb5_find_cost_80_encodeBlockDictB5Asm64K
+	INCL  DI
 
 dictb5_find_cost_80_encodeBlockDictB5Asm64K:
 	SUBQ DI, CX
@@ -39709,6 +39748,9 @@ dictb5_copy_lits_83_encodeBlockDictB5Asm64K:
 	JBE   dictb5_copy_size_81_encodeBlockDictB5Asm64K_add
 	INCL  DI
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_copy_size_81_encodeBlockDictB5Asm64K_add
+	INCL  DI
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_copy_size_81_encodeBlockDictB5Asm64K_add
 	INCL  DI
 	JMP   dictb5_copy_size_81_encodeBlockDictB5Asm64K_add
@@ -40652,6 +40694,9 @@ dictb5_find_unfused_6_encodeBlockDictB5Asm16K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_7_encodeBlockDictB5Asm16K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_7_encodeBlockDictB5Asm16K
+	INCL  R9
 
 dictb5_find_cost_7_encodeBlockDictB5Asm16K:
 	SUBQ R9, CX
@@ -40731,6 +40776,9 @@ dictb5_find_unfused_12_encodeBlockDictB5Asm16K_lits:
 	JBE   dictb5_find_cost_13_encodeBlockDictB5Asm16K
 	INCL  R9
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_13_encodeBlockDictB5Asm16K
+	INCL  R9
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_13_encodeBlockDictB5Asm16K
 	INCL  R9
 
@@ -40814,6 +40862,9 @@ dictb5_find_unfused_18_encodeBlockDictB5Asm16K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_19_encodeBlockDictB5Asm16K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_19_encodeBlockDictB5Asm16K
+	INCL  R9
 
 dictb5_find_cost_19_encodeBlockDictB5Asm16K:
 	SUBQ R9, CX
@@ -40893,6 +40944,9 @@ dictb5_find_unfused_24_encodeBlockDictB5Asm16K_lits:
 	JBE   dictb5_find_cost_25_encodeBlockDictB5Asm16K
 	INCL  DI
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_25_encodeBlockDictB5Asm16K
+	INCL  DI
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_find_cost_25_encodeBlockDictB5Asm16K
 	INCL  DI
 
@@ -41135,6 +41189,9 @@ dictb5_find_unfused_31_encodeBlockDictB5Asm16K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_32_encodeBlockDictB5Asm16K
 	INCL  R11
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_32_encodeBlockDictB5Asm16K
+	INCL  R11
 
 dictb5_find_cost_32_encodeBlockDictB5Asm16K:
 	SUBQ R11, CX
@@ -41214,6 +41271,9 @@ dictb5_find_unfused_37_encodeBlockDictB5Asm16K_lits:
 	JBE   dictb5_find_cost_38_encodeBlockDictB5Asm16K
 	INCL  R11
 	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_38_encodeBlockDictB5Asm16K
+	INCL  R11
+	CMPQ  R12, $0x0001001d
 	JBE   dictb5_find_cost_38_encodeBlockDictB5Asm16K
 	INCL  R11
 
@@ -41297,6 +41357,9 @@ dictb5_find_unfused_43_encodeBlockDictB5Asm16K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_44_encodeBlockDictB5Asm16K
 	INCL  R11
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_44_encodeBlockDictB5Asm16K
+	INCL  R11
 
 dictb5_find_cost_44_encodeBlockDictB5Asm16K:
 	SUBQ R11, CX
@@ -41378,6 +41441,9 @@ dictb5_find_unfused_49_encodeBlockDictB5Asm16K_lits:
 	CMPQ  R11, $0x0000011d
 	JBE   dictb5_find_cost_50_encodeBlockDictB5Asm16K
 	INCL  DI
+	CMPQ  R11, $0x0001001d
+	JBE   dictb5_find_cost_50_encodeBlockDictB5Asm16K
+	INCL  DI
 
 dictb5_find_cost_50_encodeBlockDictB5Asm16K:
 	SUBQ DI, CX
@@ -41428,6 +41494,9 @@ dictb5_copy_lits_53_encodeBlockDictB5Asm16K:
 	JBE   dictb5_copy_size_51_encodeBlockDictB5Asm16K_add
 	INCL  DI
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_copy_size_51_encodeBlockDictB5Asm16K_add
+	INCL  DI
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_copy_size_51_encodeBlockDictB5Asm16K_add
 	INCL  DI
 	JMP   dictb5_copy_size_51_encodeBlockDictB5Asm16K_add
@@ -42095,6 +42164,9 @@ dictb5_find_unfused_61_encodeBlockDictB5Asm16K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_62_encodeBlockDictB5Asm16K
 	INCL  R11
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_62_encodeBlockDictB5Asm16K
+	INCL  R11
 
 dictb5_find_cost_62_encodeBlockDictB5Asm16K:
 	SUBQ R11, CX
@@ -42174,6 +42246,9 @@ dictb5_find_unfused_67_encodeBlockDictB5Asm16K_lits:
 	JBE   dictb5_find_cost_68_encodeBlockDictB5Asm16K
 	INCL  R11
 	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_68_encodeBlockDictB5Asm16K
+	INCL  R11
+	CMPQ  R12, $0x0001001d
 	JBE   dictb5_find_cost_68_encodeBlockDictB5Asm16K
 	INCL  R11
 
@@ -42257,6 +42332,9 @@ dictb5_find_unfused_73_encodeBlockDictB5Asm16K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_74_encodeBlockDictB5Asm16K
 	INCL  R11
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_74_encodeBlockDictB5Asm16K
+	INCL  R11
 
 dictb5_find_cost_74_encodeBlockDictB5Asm16K:
 	SUBQ R11, CX
@@ -42338,6 +42416,9 @@ dictb5_find_unfused_79_encodeBlockDictB5Asm16K_lits:
 	CMPQ  R11, $0x0000011d
 	JBE   dictb5_find_cost_80_encodeBlockDictB5Asm16K
 	INCL  DI
+	CMPQ  R11, $0x0001001d
+	JBE   dictb5_find_cost_80_encodeBlockDictB5Asm16K
+	INCL  DI
 
 dictb5_find_cost_80_encodeBlockDictB5Asm16K:
 	SUBQ DI, CX
@@ -42388,6 +42469,9 @@ dictb5_copy_lits_83_encodeBlockDictB5Asm16K:
 	JBE   dictb5_copy_size_81_encodeBlockDictB5Asm16K_add
 	INCL  DI
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_copy_size_81_encodeBlockDictB5Asm16K_add
+	INCL  DI
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_copy_size_81_encodeBlockDictB5Asm16K_add
 	INCL  DI
 	JMP   dictb5_copy_size_81_encodeBlockDictB5Asm16K_add
@@ -43331,6 +43415,9 @@ dictb5_find_unfused_6_encodeBlockDictB5Asm4K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_7_encodeBlockDictB5Asm4K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_7_encodeBlockDictB5Asm4K
+	INCL  R9
 
 dictb5_find_cost_7_encodeBlockDictB5Asm4K:
 	SUBQ R9, CX
@@ -43410,6 +43497,9 @@ dictb5_find_unfused_12_encodeBlockDictB5Asm4K_lits:
 	JBE   dictb5_find_cost_13_encodeBlockDictB5Asm4K
 	INCL  R9
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_13_encodeBlockDictB5Asm4K
+	INCL  R9
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_13_encodeBlockDictB5Asm4K
 	INCL  R9
 
@@ -43493,6 +43583,9 @@ dictb5_find_unfused_18_encodeBlockDictB5Asm4K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_19_encodeBlockDictB5Asm4K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_19_encodeBlockDictB5Asm4K
+	INCL  R9
 
 dictb5_find_cost_19_encodeBlockDictB5Asm4K:
 	SUBQ R9, CX
@@ -43572,6 +43665,9 @@ dictb5_find_unfused_24_encodeBlockDictB5Asm4K_lits:
 	JBE   dictb5_find_cost_25_encodeBlockDictB5Asm4K
 	INCL  DI
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_25_encodeBlockDictB5Asm4K
+	INCL  DI
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_find_cost_25_encodeBlockDictB5Asm4K
 	INCL  DI
 
@@ -43814,6 +43910,9 @@ dictb5_find_unfused_31_encodeBlockDictB5Asm4K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_32_encodeBlockDictB5Asm4K
 	INCL  R11
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_32_encodeBlockDictB5Asm4K
+	INCL  R11
 
 dictb5_find_cost_32_encodeBlockDictB5Asm4K:
 	SUBQ R11, CX
@@ -43893,6 +43992,9 @@ dictb5_find_unfused_37_encodeBlockDictB5Asm4K_lits:
 	JBE   dictb5_find_cost_38_encodeBlockDictB5Asm4K
 	INCL  R11
 	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_38_encodeBlockDictB5Asm4K
+	INCL  R11
+	CMPQ  R12, $0x0001001d
 	JBE   dictb5_find_cost_38_encodeBlockDictB5Asm4K
 	INCL  R11
 
@@ -43976,6 +44078,9 @@ dictb5_find_unfused_43_encodeBlockDictB5Asm4K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_44_encodeBlockDictB5Asm4K
 	INCL  R11
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_44_encodeBlockDictB5Asm4K
+	INCL  R11
 
 dictb5_find_cost_44_encodeBlockDictB5Asm4K:
 	SUBQ R11, CX
@@ -44057,6 +44162,9 @@ dictb5_find_unfused_49_encodeBlockDictB5Asm4K_lits:
 	CMPQ  R11, $0x0000011d
 	JBE   dictb5_find_cost_50_encodeBlockDictB5Asm4K
 	INCL  DI
+	CMPQ  R11, $0x0001001d
+	JBE   dictb5_find_cost_50_encodeBlockDictB5Asm4K
+	INCL  DI
 
 dictb5_find_cost_50_encodeBlockDictB5Asm4K:
 	SUBQ DI, CX
@@ -44107,6 +44215,9 @@ dictb5_copy_lits_53_encodeBlockDictB5Asm4K:
 	JBE   dictb5_copy_size_51_encodeBlockDictB5Asm4K_add
 	INCL  DI
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_copy_size_51_encodeBlockDictB5Asm4K_add
+	INCL  DI
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_copy_size_51_encodeBlockDictB5Asm4K_add
 	INCL  DI
 	JMP   dictb5_copy_size_51_encodeBlockDictB5Asm4K_add
@@ -44774,6 +44885,9 @@ dictb5_find_unfused_61_encodeBlockDictB5Asm4K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_62_encodeBlockDictB5Asm4K
 	INCL  R11
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_62_encodeBlockDictB5Asm4K
+	INCL  R11
 
 dictb5_find_cost_62_encodeBlockDictB5Asm4K:
 	SUBQ R11, CX
@@ -44853,6 +44967,9 @@ dictb5_find_unfused_67_encodeBlockDictB5Asm4K_lits:
 	JBE   dictb5_find_cost_68_encodeBlockDictB5Asm4K
 	INCL  R11
 	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_68_encodeBlockDictB5Asm4K
+	INCL  R11
+	CMPQ  R12, $0x0001001d
 	JBE   dictb5_find_cost_68_encodeBlockDictB5Asm4K
 	INCL  R11
 
@@ -44936,6 +45053,9 @@ dictb5_find_unfused_73_encodeBlockDictB5Asm4K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_74_encodeBlockDictB5Asm4K
 	INCL  R11
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_74_encodeBlockDictB5Asm4K
+	INCL  R11
 
 dictb5_find_cost_74_encodeBlockDictB5Asm4K:
 	SUBQ R11, CX
@@ -45017,6 +45137,9 @@ dictb5_find_unfused_79_encodeBlockDictB5Asm4K_lits:
 	CMPQ  R11, $0x0000011d
 	JBE   dictb5_find_cost_80_encodeBlockDictB5Asm4K
 	INCL  DI
+	CMPQ  R11, $0x0001001d
+	JBE   dictb5_find_cost_80_encodeBlockDictB5Asm4K
+	INCL  DI
 
 dictb5_find_cost_80_encodeBlockDictB5Asm4K:
 	SUBQ DI, CX
@@ -45067,6 +45190,9 @@ dictb5_copy_lits_83_encodeBlockDictB5Asm4K:
 	JBE   dictb5_copy_size_81_encodeBlockDictB5Asm4K_add
 	INCL  DI
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_copy_size_81_encodeBlockDictB5Asm4K_add
+	INCL  DI
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_copy_size_81_encodeBlockDictB5Asm4K_add
 	INCL  DI
 	JMP   dictb5_copy_size_81_encodeBlockDictB5Asm4K_add
@@ -46010,6 +46136,9 @@ dictb5_find_unfused_6_encodeBlockDictB5Asm1K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_7_encodeBlockDictB5Asm1K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_7_encodeBlockDictB5Asm1K
+	INCL  R9
 
 dictb5_find_cost_7_encodeBlockDictB5Asm1K:
 	SUBQ R9, CX
@@ -46089,6 +46218,9 @@ dictb5_find_unfused_12_encodeBlockDictB5Asm1K_lits:
 	JBE   dictb5_find_cost_13_encodeBlockDictB5Asm1K
 	INCL  R9
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_13_encodeBlockDictB5Asm1K
+	INCL  R9
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_13_encodeBlockDictB5Asm1K
 	INCL  R9
 
@@ -46172,6 +46304,9 @@ dictb5_find_unfused_18_encodeBlockDictB5Asm1K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_19_encodeBlockDictB5Asm1K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_19_encodeBlockDictB5Asm1K
+	INCL  R9
 
 dictb5_find_cost_19_encodeBlockDictB5Asm1K:
 	SUBQ R9, CX
@@ -46251,6 +46386,9 @@ dictb5_find_unfused_24_encodeBlockDictB5Asm1K_lits:
 	JBE   dictb5_find_cost_25_encodeBlockDictB5Asm1K
 	INCL  DI
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_25_encodeBlockDictB5Asm1K
+	INCL  DI
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_find_cost_25_encodeBlockDictB5Asm1K
 	INCL  DI
 
@@ -46493,6 +46631,9 @@ dictb5_find_unfused_31_encodeBlockDictB5Asm1K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_32_encodeBlockDictB5Asm1K
 	INCL  R11
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_32_encodeBlockDictB5Asm1K
+	INCL  R11
 
 dictb5_find_cost_32_encodeBlockDictB5Asm1K:
 	SUBQ R11, CX
@@ -46572,6 +46713,9 @@ dictb5_find_unfused_37_encodeBlockDictB5Asm1K_lits:
 	JBE   dictb5_find_cost_38_encodeBlockDictB5Asm1K
 	INCL  R11
 	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_38_encodeBlockDictB5Asm1K
+	INCL  R11
+	CMPQ  R12, $0x0001001d
 	JBE   dictb5_find_cost_38_encodeBlockDictB5Asm1K
 	INCL  R11
 
@@ -46655,6 +46799,9 @@ dictb5_find_unfused_43_encodeBlockDictB5Asm1K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_44_encodeBlockDictB5Asm1K
 	INCL  R11
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_44_encodeBlockDictB5Asm1K
+	INCL  R11
 
 dictb5_find_cost_44_encodeBlockDictB5Asm1K:
 	SUBQ R11, CX
@@ -46736,6 +46883,9 @@ dictb5_find_unfused_49_encodeBlockDictB5Asm1K_lits:
 	CMPQ  R11, $0x0000011d
 	JBE   dictb5_find_cost_50_encodeBlockDictB5Asm1K
 	INCL  DI
+	CMPQ  R11, $0x0001001d
+	JBE   dictb5_find_cost_50_encodeBlockDictB5Asm1K
+	INCL  DI
 
 dictb5_find_cost_50_encodeBlockDictB5Asm1K:
 	SUBQ DI, CX
@@ -46786,6 +46936,9 @@ dictb5_copy_lits_53_encodeBlockDictB5Asm1K:
 	JBE   dictb5_copy_size_51_encodeBlockDictB5Asm1K_add
 	INCL  DI
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_copy_size_51_encodeBlockDictB5Asm1K_add
+	INCL  DI
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_copy_size_51_encodeBlockDictB5Asm1K_add
 	INCL  DI
 	JMP   dictb5_copy_size_51_encodeBlockDictB5Asm1K_add
@@ -47453,6 +47606,9 @@ dictb5_find_unfused_61_encodeBlockDictB5Asm1K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_62_encodeBlockDictB5Asm1K
 	INCL  R11
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_62_encodeBlockDictB5Asm1K
+	INCL  R11
 
 dictb5_find_cost_62_encodeBlockDictB5Asm1K:
 	SUBQ R11, CX
@@ -47532,6 +47688,9 @@ dictb5_find_unfused_67_encodeBlockDictB5Asm1K_lits:
 	JBE   dictb5_find_cost_68_encodeBlockDictB5Asm1K
 	INCL  R11
 	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_68_encodeBlockDictB5Asm1K
+	INCL  R11
+	CMPQ  R12, $0x0001001d
 	JBE   dictb5_find_cost_68_encodeBlockDictB5Asm1K
 	INCL  R11
 
@@ -47615,6 +47774,9 @@ dictb5_find_unfused_73_encodeBlockDictB5Asm1K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_74_encodeBlockDictB5Asm1K
 	INCL  R11
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_74_encodeBlockDictB5Asm1K
+	INCL  R11
 
 dictb5_find_cost_74_encodeBlockDictB5Asm1K:
 	SUBQ R11, CX
@@ -47696,6 +47858,9 @@ dictb5_find_unfused_79_encodeBlockDictB5Asm1K_lits:
 	CMPQ  R11, $0x0000011d
 	JBE   dictb5_find_cost_80_encodeBlockDictB5Asm1K
 	INCL  DI
+	CMPQ  R11, $0x0001001d
+	JBE   dictb5_find_cost_80_encodeBlockDictB5Asm1K
+	INCL  DI
 
 dictb5_find_cost_80_encodeBlockDictB5Asm1K:
 	SUBQ DI, CX
@@ -47746,6 +47911,9 @@ dictb5_copy_lits_83_encodeBlockDictB5Asm1K:
 	JBE   dictb5_copy_size_81_encodeBlockDictB5Asm1K_add
 	INCL  DI
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_copy_size_81_encodeBlockDictB5Asm1K_add
+	INCL  DI
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_copy_size_81_encodeBlockDictB5Asm1K_add
 	INCL  DI
 	JMP   dictb5_copy_size_81_encodeBlockDictB5Asm1K_add
@@ -48731,6 +48899,9 @@ dictb5_find_unfused_6_encodeBetterBlockDictB5Asm64K_lits:
 	CMPQ  R9, $0x0000011d
 	JBE   dictb5_find_cost_7_encodeBetterBlockDictB5Asm64K
 	INCL  R8
+	CMPQ  R9, $0x0001001d
+	JBE   dictb5_find_cost_7_encodeBetterBlockDictB5Asm64K
+	INCL  R8
 
 dictb5_find_cost_7_encodeBetterBlockDictB5Asm64K:
 	SUBQ R8, CX
@@ -48810,6 +48981,9 @@ dictb5_find_unfused_12_encodeBetterBlockDictB5Asm64K_lits:
 	JBE   dictb5_find_cost_13_encodeBetterBlockDictB5Asm64K
 	INCL  R8
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_13_encodeBetterBlockDictB5Asm64K
+	INCL  R8
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_find_cost_13_encodeBetterBlockDictB5Asm64K
 	INCL  R8
 
@@ -48893,6 +49067,9 @@ dictb5_find_unfused_18_encodeBetterBlockDictB5Asm64K_lits:
 	CMPQ  R9, $0x0000011d
 	JBE   dictb5_find_cost_19_encodeBetterBlockDictB5Asm64K
 	INCL  R8
+	CMPQ  R9, $0x0001001d
+	JBE   dictb5_find_cost_19_encodeBetterBlockDictB5Asm64K
+	INCL  R8
 
 dictb5_find_cost_19_encodeBetterBlockDictB5Asm64K:
 	SUBQ R8, CX
@@ -48972,6 +49149,9 @@ dictb5_find_unfused_24_encodeBetterBlockDictB5Asm64K_lits:
 	JBE   dictb5_find_cost_25_encodeBetterBlockDictB5Asm64K
 	INCL  SI
 	CMPQ  R8, $0x0000011d
+	JBE   dictb5_find_cost_25_encodeBetterBlockDictB5Asm64K
+	INCL  SI
+	CMPQ  R8, $0x0001001d
 	JBE   dictb5_find_cost_25_encodeBetterBlockDictB5Asm64K
 	INCL  SI
 
@@ -49227,6 +49407,9 @@ dictb5_find_unfused_31_encodeBetterBlockDictB5Asm64K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_32_encodeBetterBlockDictB5Asm64K
 	INCL  R10
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_32_encodeBetterBlockDictB5Asm64K
+	INCL  R10
 
 dictb5_find_cost_32_encodeBetterBlockDictB5Asm64K:
 	SUBQ R10, CX
@@ -49306,6 +49489,9 @@ dictb5_find_unfused_37_encodeBetterBlockDictB5Asm64K_lits:
 	JBE   dictb5_find_cost_38_encodeBetterBlockDictB5Asm64K
 	INCL  R10
 	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_38_encodeBetterBlockDictB5Asm64K
+	INCL  R10
+	CMPQ  R12, $0x0001001d
 	JBE   dictb5_find_cost_38_encodeBetterBlockDictB5Asm64K
 	INCL  R10
 
@@ -49389,6 +49575,9 @@ dictb5_find_unfused_43_encodeBetterBlockDictB5Asm64K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_44_encodeBetterBlockDictB5Asm64K
 	INCL  R10
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_44_encodeBetterBlockDictB5Asm64K
+	INCL  R10
 
 dictb5_find_cost_44_encodeBetterBlockDictB5Asm64K:
 	SUBQ R10, CX
@@ -49470,6 +49659,9 @@ dictb5_find_unfused_49_encodeBetterBlockDictB5Asm64K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_50_encodeBetterBlockDictB5Asm64K
 	INCL  R8
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_50_encodeBetterBlockDictB5Asm64K
+	INCL  R8
 
 dictb5_find_cost_50_encodeBetterBlockDictB5Asm64K:
 	SUBQ R8, CX
@@ -49520,6 +49712,9 @@ dictb5_copy_lits_53_encodeBetterBlockDictB5Asm64K:
 	JBE   dictb5_copy_size_51_encodeBetterBlockDictB5Asm64K_add
 	INCL  R8
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_copy_size_51_encodeBetterBlockDictB5Asm64K_add
+	INCL  R8
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_copy_size_51_encodeBetterBlockDictB5Asm64K_add
 	INCL  R8
 	JMP   dictb5_copy_size_51_encodeBetterBlockDictB5Asm64K_add
@@ -50996,6 +51191,9 @@ dictb5_find_unfused_6_encodeBetterBlockDictB5Asm16K_lits:
 	CMPQ  R9, $0x0000011d
 	JBE   dictb5_find_cost_7_encodeBetterBlockDictB5Asm16K
 	INCL  R8
+	CMPQ  R9, $0x0001001d
+	JBE   dictb5_find_cost_7_encodeBetterBlockDictB5Asm16K
+	INCL  R8
 
 dictb5_find_cost_7_encodeBetterBlockDictB5Asm16K:
 	SUBQ R8, CX
@@ -51075,6 +51273,9 @@ dictb5_find_unfused_12_encodeBetterBlockDictB5Asm16K_lits:
 	JBE   dictb5_find_cost_13_encodeBetterBlockDictB5Asm16K
 	INCL  R8
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_13_encodeBetterBlockDictB5Asm16K
+	INCL  R8
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_find_cost_13_encodeBetterBlockDictB5Asm16K
 	INCL  R8
 
@@ -51158,6 +51359,9 @@ dictb5_find_unfused_18_encodeBetterBlockDictB5Asm16K_lits:
 	CMPQ  R9, $0x0000011d
 	JBE   dictb5_find_cost_19_encodeBetterBlockDictB5Asm16K
 	INCL  R8
+	CMPQ  R9, $0x0001001d
+	JBE   dictb5_find_cost_19_encodeBetterBlockDictB5Asm16K
+	INCL  R8
 
 dictb5_find_cost_19_encodeBetterBlockDictB5Asm16K:
 	SUBQ R8, CX
@@ -51237,6 +51441,9 @@ dictb5_find_unfused_24_encodeBetterBlockDictB5Asm16K_lits:
 	JBE   dictb5_find_cost_25_encodeBetterBlockDictB5Asm16K
 	INCL  SI
 	CMPQ  R8, $0x0000011d
+	JBE   dictb5_find_cost_25_encodeBetterBlockDictB5Asm16K
+	INCL  SI
+	CMPQ  R8, $0x0001001d
 	JBE   dictb5_find_cost_25_encodeBetterBlockDictB5Asm16K
 	INCL  SI
 
@@ -51492,6 +51699,9 @@ dictb5_find_unfused_31_encodeBetterBlockDictB5Asm16K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_32_encodeBetterBlockDictB5Asm16K
 	INCL  R10
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_32_encodeBetterBlockDictB5Asm16K
+	INCL  R10
 
 dictb5_find_cost_32_encodeBetterBlockDictB5Asm16K:
 	SUBQ R10, CX
@@ -51571,6 +51781,9 @@ dictb5_find_unfused_37_encodeBetterBlockDictB5Asm16K_lits:
 	JBE   dictb5_find_cost_38_encodeBetterBlockDictB5Asm16K
 	INCL  R10
 	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_38_encodeBetterBlockDictB5Asm16K
+	INCL  R10
+	CMPQ  R12, $0x0001001d
 	JBE   dictb5_find_cost_38_encodeBetterBlockDictB5Asm16K
 	INCL  R10
 
@@ -51654,6 +51867,9 @@ dictb5_find_unfused_43_encodeBetterBlockDictB5Asm16K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_44_encodeBetterBlockDictB5Asm16K
 	INCL  R10
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_44_encodeBetterBlockDictB5Asm16K
+	INCL  R10
 
 dictb5_find_cost_44_encodeBetterBlockDictB5Asm16K:
 	SUBQ R10, CX
@@ -51735,6 +51951,9 @@ dictb5_find_unfused_49_encodeBetterBlockDictB5Asm16K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_50_encodeBetterBlockDictB5Asm16K
 	INCL  R8
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_50_encodeBetterBlockDictB5Asm16K
+	INCL  R8
 
 dictb5_find_cost_50_encodeBetterBlockDictB5Asm16K:
 	SUBQ R8, CX
@@ -51785,6 +52004,9 @@ dictb5_copy_lits_53_encodeBetterBlockDictB5Asm16K:
 	JBE   dictb5_copy_size_51_encodeBetterBlockDictB5Asm16K_add
 	INCL  R8
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_copy_size_51_encodeBetterBlockDictB5Asm16K_add
+	INCL  R8
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_copy_size_51_encodeBetterBlockDictB5Asm16K_add
 	INCL  R8
 	JMP   dictb5_copy_size_51_encodeBetterBlockDictB5Asm16K_add
@@ -53261,6 +53483,9 @@ dictb5_find_unfused_6_encodeBetterBlockDictB5Asm4K_lits:
 	CMPQ  R9, $0x0000011d
 	JBE   dictb5_find_cost_7_encodeBetterBlockDictB5Asm4K
 	INCL  R8
+	CMPQ  R9, $0x0001001d
+	JBE   dictb5_find_cost_7_encodeBetterBlockDictB5Asm4K
+	INCL  R8
 
 dictb5_find_cost_7_encodeBetterBlockDictB5Asm4K:
 	SUBQ R8, CX
@@ -53340,6 +53565,9 @@ dictb5_find_unfused_12_encodeBetterBlockDictB5Asm4K_lits:
 	JBE   dictb5_find_cost_13_encodeBetterBlockDictB5Asm4K
 	INCL  R8
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_13_encodeBetterBlockDictB5Asm4K
+	INCL  R8
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_find_cost_13_encodeBetterBlockDictB5Asm4K
 	INCL  R8
 
@@ -53423,6 +53651,9 @@ dictb5_find_unfused_18_encodeBetterBlockDictB5Asm4K_lits:
 	CMPQ  R9, $0x0000011d
 	JBE   dictb5_find_cost_19_encodeBetterBlockDictB5Asm4K
 	INCL  R8
+	CMPQ  R9, $0x0001001d
+	JBE   dictb5_find_cost_19_encodeBetterBlockDictB5Asm4K
+	INCL  R8
 
 dictb5_find_cost_19_encodeBetterBlockDictB5Asm4K:
 	SUBQ R8, CX
@@ -53502,6 +53733,9 @@ dictb5_find_unfused_24_encodeBetterBlockDictB5Asm4K_lits:
 	JBE   dictb5_find_cost_25_encodeBetterBlockDictB5Asm4K
 	INCL  SI
 	CMPQ  R8, $0x0000011d
+	JBE   dictb5_find_cost_25_encodeBetterBlockDictB5Asm4K
+	INCL  SI
+	CMPQ  R8, $0x0001001d
 	JBE   dictb5_find_cost_25_encodeBetterBlockDictB5Asm4K
 	INCL  SI
 
@@ -53757,6 +53991,9 @@ dictb5_find_unfused_31_encodeBetterBlockDictB5Asm4K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_32_encodeBetterBlockDictB5Asm4K
 	INCL  R10
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_32_encodeBetterBlockDictB5Asm4K
+	INCL  R10
 
 dictb5_find_cost_32_encodeBetterBlockDictB5Asm4K:
 	SUBQ R10, CX
@@ -53836,6 +54073,9 @@ dictb5_find_unfused_37_encodeBetterBlockDictB5Asm4K_lits:
 	JBE   dictb5_find_cost_38_encodeBetterBlockDictB5Asm4K
 	INCL  R10
 	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_38_encodeBetterBlockDictB5Asm4K
+	INCL  R10
+	CMPQ  R12, $0x0001001d
 	JBE   dictb5_find_cost_38_encodeBetterBlockDictB5Asm4K
 	INCL  R10
 
@@ -53919,6 +54159,9 @@ dictb5_find_unfused_43_encodeBetterBlockDictB5Asm4K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_44_encodeBetterBlockDictB5Asm4K
 	INCL  R10
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_44_encodeBetterBlockDictB5Asm4K
+	INCL  R10
 
 dictb5_find_cost_44_encodeBetterBlockDictB5Asm4K:
 	SUBQ R10, CX
@@ -54000,6 +54243,9 @@ dictb5_find_unfused_49_encodeBetterBlockDictB5Asm4K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_50_encodeBetterBlockDictB5Asm4K
 	INCL  R8
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_50_encodeBetterBlockDictB5Asm4K
+	INCL  R8
 
 dictb5_find_cost_50_encodeBetterBlockDictB5Asm4K:
 	SUBQ R8, CX
@@ -54050,6 +54296,9 @@ dictb5_copy_lits_53_encodeBetterBlockDictB5Asm4K:
 	JBE   dictb5_copy_size_51_encodeBetterBlockDictB5Asm4K_add
 	INCL  R8
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_copy_size_51_encodeBetterBlockDictB5Asm4K_add
+	INCL  R8
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_copy_size_51_encodeBetterBlockDictB5Asm4K_add
 	INCL  R8
 	JMP   dictb5_copy_size_51_encodeBetterBlockDictB5Asm4K_add
@@ -55526,6 +55775,9 @@ dictb5_find_unfused_6_encodeBetterBlockDictB5Asm1K_lits:
 	CMPQ  R9, $0x0000011d
 	JBE   dictb5_find_cost_7_encodeBetterBlockDictB5Asm1K
 	INCL  R8
+	CMPQ  R9, $0x0001001d
+	JBE   dictb5_find_cost_7_encodeBetterBlockDictB5Asm1K
+	INCL  R8
 
 dictb5_find_cost_7_encodeBetterBlockDictB5Asm1K:
 	SUBQ R8, CX
@@ -55605,6 +55857,9 @@ dictb5_find_unfused_12_encodeBetterBlockDictB5Asm1K_lits:
 	JBE   dictb5_find_cost_13_encodeBetterBlockDictB5Asm1K
 	INCL  R8
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_13_encodeBetterBlockDictB5Asm1K
+	INCL  R8
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_find_cost_13_encodeBetterBlockDictB5Asm1K
 	INCL  R8
 
@@ -55688,6 +55943,9 @@ dictb5_find_unfused_18_encodeBetterBlockDictB5Asm1K_lits:
 	CMPQ  R9, $0x0000011d
 	JBE   dictb5_find_cost_19_encodeBetterBlockDictB5Asm1K
 	INCL  R8
+	CMPQ  R9, $0x0001001d
+	JBE   dictb5_find_cost_19_encodeBetterBlockDictB5Asm1K
+	INCL  R8
 
 dictb5_find_cost_19_encodeBetterBlockDictB5Asm1K:
 	SUBQ R8, CX
@@ -55767,6 +56025,9 @@ dictb5_find_unfused_24_encodeBetterBlockDictB5Asm1K_lits:
 	JBE   dictb5_find_cost_25_encodeBetterBlockDictB5Asm1K
 	INCL  SI
 	CMPQ  R8, $0x0000011d
+	JBE   dictb5_find_cost_25_encodeBetterBlockDictB5Asm1K
+	INCL  SI
+	CMPQ  R8, $0x0001001d
 	JBE   dictb5_find_cost_25_encodeBetterBlockDictB5Asm1K
 	INCL  SI
 
@@ -56022,6 +56283,9 @@ dictb5_find_unfused_31_encodeBetterBlockDictB5Asm1K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_32_encodeBetterBlockDictB5Asm1K
 	INCL  R10
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_32_encodeBetterBlockDictB5Asm1K
+	INCL  R10
 
 dictb5_find_cost_32_encodeBetterBlockDictB5Asm1K:
 	SUBQ R10, CX
@@ -56101,6 +56365,9 @@ dictb5_find_unfused_37_encodeBetterBlockDictB5Asm1K_lits:
 	JBE   dictb5_find_cost_38_encodeBetterBlockDictB5Asm1K
 	INCL  R10
 	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_38_encodeBetterBlockDictB5Asm1K
+	INCL  R10
+	CMPQ  R12, $0x0001001d
 	JBE   dictb5_find_cost_38_encodeBetterBlockDictB5Asm1K
 	INCL  R10
 
@@ -56184,6 +56451,9 @@ dictb5_find_unfused_43_encodeBetterBlockDictB5Asm1K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_44_encodeBetterBlockDictB5Asm1K
 	INCL  R10
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_44_encodeBetterBlockDictB5Asm1K
+	INCL  R10
 
 dictb5_find_cost_44_encodeBetterBlockDictB5Asm1K:
 	SUBQ R10, CX
@@ -56265,6 +56535,9 @@ dictb5_find_unfused_49_encodeBetterBlockDictB5Asm1K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_50_encodeBetterBlockDictB5Asm1K
 	INCL  R8
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_50_encodeBetterBlockDictB5Asm1K
+	INCL  R8
 
 dictb5_find_cost_50_encodeBetterBlockDictB5Asm1K:
 	SUBQ R8, CX
@@ -56315,6 +56588,9 @@ dictb5_copy_lits_53_encodeBetterBlockDictB5Asm1K:
 	JBE   dictb5_copy_size_51_encodeBetterBlockDictB5Asm1K_add
 	INCL  R8
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_copy_size_51_encodeBetterBlockDictB5Asm1K_add
+	INCL  R8
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_copy_size_51_encodeBetterBlockDictB5Asm1K_add
 	INCL  R8
 	JMP   dictb5_copy_size_51_encodeBetterBlockDictB5Asm1K_add
@@ -87296,6 +87572,9 @@ dictb5_find_unfused_6_encodeBlockSIMDPhrasesAsm_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_7_encodeBlockSIMDPhrasesAsm
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_7_encodeBlockSIMDPhrasesAsm
+	INCL  R9
 
 dictb5_find_cost_7_encodeBlockSIMDPhrasesAsm:
 	SUBQ R9, R11
@@ -87375,6 +87654,9 @@ dictb5_find_unfused_12_encodeBlockSIMDPhrasesAsm_lits:
 	JBE   dictb5_find_cost_13_encodeBlockSIMDPhrasesAsm
 	INCL  R9
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_13_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_13_encodeBlockSIMDPhrasesAsm
 	INCL  R9
 
@@ -87458,6 +87740,9 @@ dictb5_find_unfused_18_encodeBlockSIMDPhrasesAsm_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_19_encodeBlockSIMDPhrasesAsm
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_19_encodeBlockSIMDPhrasesAsm
+	INCL  R9
 
 dictb5_find_cost_19_encodeBlockSIMDPhrasesAsm:
 	SUBQ R9, R11
@@ -87537,6 +87822,9 @@ dictb5_find_unfused_24_encodeBlockSIMDPhrasesAsm_lits:
 	JBE   dictb5_find_cost_25_encodeBlockSIMDPhrasesAsm
 	INCL  BX
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_25_encodeBlockSIMDPhrasesAsm
+	INCL  BX
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_find_cost_25_encodeBlockSIMDPhrasesAsm
 	INCL  BX
 
@@ -87716,6 +88004,9 @@ dictb5_find_unfused_31_encodeBlockSIMDPhrasesAsm_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_32_encodeBlockSIMDPhrasesAsm
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_32_encodeBlockSIMDPhrasesAsm
+	INCL  R9
 
 dictb5_find_cost_32_encodeBlockSIMDPhrasesAsm:
 	SUBQ R9, R11
@@ -87795,6 +88086,9 @@ dictb5_find_unfused_37_encodeBlockSIMDPhrasesAsm_lits:
 	JBE   dictb5_find_cost_38_encodeBlockSIMDPhrasesAsm
 	INCL  R9
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_38_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_38_encodeBlockSIMDPhrasesAsm
 	INCL  R9
 
@@ -87878,6 +88172,9 @@ dictb5_find_unfused_43_encodeBlockSIMDPhrasesAsm_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_44_encodeBlockSIMDPhrasesAsm
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_44_encodeBlockSIMDPhrasesAsm
+	INCL  R9
 
 dictb5_find_cost_44_encodeBlockSIMDPhrasesAsm:
 	SUBQ R9, R11
@@ -87957,6 +88254,9 @@ dictb5_find_unfused_49_encodeBlockSIMDPhrasesAsm_lits:
 	JBE   dictb5_find_cost_50_encodeBlockSIMDPhrasesAsm
 	INCL  SI
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_50_encodeBlockSIMDPhrasesAsm
+	INCL  SI
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_find_cost_50_encodeBlockSIMDPhrasesAsm
 	INCL  SI
 
@@ -88233,6 +88533,9 @@ dictb5_find_unfused_56_encodeBlockSIMDPhrasesAsm_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_57_encodeBlockSIMDPhrasesAsm
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_57_encodeBlockSIMDPhrasesAsm
+	INCL  R9
 
 dictb5_find_cost_57_encodeBlockSIMDPhrasesAsm:
 	SUBQ R9, R11
@@ -88312,6 +88615,9 @@ dictb5_find_unfused_62_encodeBlockSIMDPhrasesAsm_lits:
 	JBE   dictb5_find_cost_63_encodeBlockSIMDPhrasesAsm
 	INCL  R9
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_63_encodeBlockSIMDPhrasesAsm
+	INCL  R9
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_63_encodeBlockSIMDPhrasesAsm
 	INCL  R9
 
@@ -88395,6 +88701,9 @@ dictb5_find_unfused_68_encodeBlockSIMDPhrasesAsm_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_69_encodeBlockSIMDPhrasesAsm
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_69_encodeBlockSIMDPhrasesAsm
+	INCL  R9
 
 dictb5_find_cost_69_encodeBlockSIMDPhrasesAsm:
 	SUBQ R9, R11
@@ -88474,6 +88783,9 @@ dictb5_find_unfused_74_encodeBlockSIMDPhrasesAsm_lits:
 	JBE   dictb5_find_cost_75_encodeBlockSIMDPhrasesAsm
 	INCL  SI
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_75_encodeBlockSIMDPhrasesAsm
+	INCL  SI
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_find_cost_75_encodeBlockSIMDPhrasesAsm
 	INCL  SI
 
@@ -88682,6 +88994,9 @@ dictb5_find_unfused_81_encodeBlockSIMDPhrasesAsm_lits:
 	CMPQ  R9, $0x0000011d
 	JBE   dictb5_find_cost_82_encodeBlockSIMDPhrasesAsm
 	INCL  R8
+	CMPQ  R9, $0x0001001d
+	JBE   dictb5_find_cost_82_encodeBlockSIMDPhrasesAsm
+	INCL  R8
 
 dictb5_find_cost_82_encodeBlockSIMDPhrasesAsm:
 	SUBQ R8, R10
@@ -88761,6 +89076,9 @@ dictb5_find_unfused_87_encodeBlockSIMDPhrasesAsm_lits:
 	JBE   dictb5_find_cost_88_encodeBlockSIMDPhrasesAsm
 	INCL  R8
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_88_encodeBlockSIMDPhrasesAsm
+	INCL  R8
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_find_cost_88_encodeBlockSIMDPhrasesAsm
 	INCL  R8
 
@@ -88844,6 +89162,9 @@ dictb5_find_unfused_93_encodeBlockSIMDPhrasesAsm_lits:
 	CMPQ  R9, $0x0000011d
 	JBE   dictb5_find_cost_94_encodeBlockSIMDPhrasesAsm
 	INCL  R8
+	CMPQ  R9, $0x0001001d
+	JBE   dictb5_find_cost_94_encodeBlockSIMDPhrasesAsm
+	INCL  R8
 
 dictb5_find_cost_94_encodeBlockSIMDPhrasesAsm:
 	SUBQ R8, R10
@@ -88923,6 +89244,9 @@ dictb5_find_unfused_99_encodeBlockSIMDPhrasesAsm_lits:
 	JBE   dictb5_find_cost_100_encodeBlockSIMDPhrasesAsm
 	INCL  BX
 	CMPQ  R8, $0x0000011d
+	JBE   dictb5_find_cost_100_encodeBlockSIMDPhrasesAsm
+	INCL  BX
+	CMPQ  R8, $0x0001001d
 	JBE   dictb5_find_cost_100_encodeBlockSIMDPhrasesAsm
 	INCL  BX
 
@@ -89718,6 +90042,9 @@ dictb5_find_unfused_6_encodeBetterBlockSIMDPhrasesAsm_lits:
 	CMPQ  R11, $0x0000011d
 	JBE   dictb5_find_cost_7_encodeBetterBlockSIMDPhrasesAsm
 	INCL  DI
+	CMPQ  R11, $0x0001001d
+	JBE   dictb5_find_cost_7_encodeBetterBlockSIMDPhrasesAsm
+	INCL  DI
 
 dictb5_find_cost_7_encodeBetterBlockSIMDPhrasesAsm:
 	SUBQ DI, R12
@@ -89797,6 +90124,9 @@ dictb5_find_unfused_12_encodeBetterBlockSIMDPhrasesAsm_lits:
 	JBE   dictb5_find_cost_13_encodeBetterBlockSIMDPhrasesAsm
 	INCL  DI
 	CMPQ  R11, $0x0000011d
+	JBE   dictb5_find_cost_13_encodeBetterBlockSIMDPhrasesAsm
+	INCL  DI
+	CMPQ  R11, $0x0001001d
 	JBE   dictb5_find_cost_13_encodeBetterBlockSIMDPhrasesAsm
 	INCL  DI
 
@@ -89880,6 +90210,9 @@ dictb5_find_unfused_18_encodeBetterBlockSIMDPhrasesAsm_lits:
 	CMPQ  R11, $0x0000011d
 	JBE   dictb5_find_cost_19_encodeBetterBlockSIMDPhrasesAsm
 	INCL  DI
+	CMPQ  R11, $0x0001001d
+	JBE   dictb5_find_cost_19_encodeBetterBlockSIMDPhrasesAsm
+	INCL  DI
 
 dictb5_find_cost_19_encodeBetterBlockSIMDPhrasesAsm:
 	SUBQ DI, R12
@@ -89959,6 +90292,9 @@ dictb5_find_unfused_24_encodeBetterBlockSIMDPhrasesAsm_lits:
 	JBE   dictb5_find_cost_25_encodeBetterBlockSIMDPhrasesAsm
 	INCL  BX
 	CMPQ  DI, $0x0000011d
+	JBE   dictb5_find_cost_25_encodeBetterBlockSIMDPhrasesAsm
+	INCL  BX
+	CMPQ  DI, $0x0001001d
 	JBE   dictb5_find_cost_25_encodeBetterBlockSIMDPhrasesAsm
 	INCL  BX
 
@@ -90145,6 +90481,9 @@ dictb5_find_unfused_31_encodeBetterBlockSIMDPhrasesAsm_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_32_encodeBetterBlockSIMDPhrasesAsm
 	INCL  R11
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_32_encodeBetterBlockSIMDPhrasesAsm
+	INCL  R11
 
 dictb5_find_cost_32_encodeBetterBlockSIMDPhrasesAsm:
 	SUBQ R11, R13
@@ -90224,6 +90563,9 @@ dictb5_find_unfused_37_encodeBetterBlockSIMDPhrasesAsm_lits:
 	JBE   dictb5_find_cost_38_encodeBetterBlockSIMDPhrasesAsm
 	INCL  R11
 	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_38_encodeBetterBlockSIMDPhrasesAsm
+	INCL  R11
+	CMPQ  R12, $0x0001001d
 	JBE   dictb5_find_cost_38_encodeBetterBlockSIMDPhrasesAsm
 	INCL  R11
 
@@ -90307,6 +90649,9 @@ dictb5_find_unfused_43_encodeBetterBlockSIMDPhrasesAsm_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_44_encodeBetterBlockSIMDPhrasesAsm
 	INCL  R11
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_44_encodeBetterBlockSIMDPhrasesAsm
+	INCL  R11
 
 dictb5_find_cost_44_encodeBetterBlockSIMDPhrasesAsm:
 	SUBQ R11, R13
@@ -90386,6 +90731,9 @@ dictb5_find_unfused_49_encodeBetterBlockSIMDPhrasesAsm_lits:
 	JBE   dictb5_find_cost_50_encodeBetterBlockSIMDPhrasesAsm
 	INCL  SI
 	CMPQ  R11, $0x0000011d
+	JBE   dictb5_find_cost_50_encodeBetterBlockSIMDPhrasesAsm
+	INCL  SI
+	CMPQ  R11, $0x0001001d
 	JBE   dictb5_find_cost_50_encodeBetterBlockSIMDPhrasesAsm
 	INCL  SI
 
@@ -90729,6 +91077,9 @@ dictb5_find_unfused_56_encodeBetterBlockSIMDPhrasesAsm_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_57_encodeBetterBlockSIMDPhrasesAsm
 	INCL  R10
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_57_encodeBetterBlockSIMDPhrasesAsm
+	INCL  R10
 
 dictb5_find_cost_57_encodeBetterBlockSIMDPhrasesAsm:
 	SUBQ R10, R13
@@ -90808,6 +91159,9 @@ dictb5_find_unfused_62_encodeBetterBlockSIMDPhrasesAsm_lits:
 	JBE   dictb5_find_cost_63_encodeBetterBlockSIMDPhrasesAsm
 	INCL  R10
 	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_63_encodeBetterBlockSIMDPhrasesAsm
+	INCL  R10
+	CMPQ  R12, $0x0001001d
 	JBE   dictb5_find_cost_63_encodeBetterBlockSIMDPhrasesAsm
 	INCL  R10
 
@@ -90891,6 +91245,9 @@ dictb5_find_unfused_68_encodeBetterBlockSIMDPhrasesAsm_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_69_encodeBetterBlockSIMDPhrasesAsm
 	INCL  R10
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_69_encodeBetterBlockSIMDPhrasesAsm
+	INCL  R10
 
 dictb5_find_cost_69_encodeBetterBlockSIMDPhrasesAsm:
 	SUBQ R10, R13
@@ -90970,6 +91327,9 @@ dictb5_find_unfused_74_encodeBetterBlockSIMDPhrasesAsm_lits:
 	JBE   dictb5_find_cost_75_encodeBetterBlockSIMDPhrasesAsm
 	INCL  SI
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_75_encodeBetterBlockSIMDPhrasesAsm
+	INCL  SI
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_75_encodeBetterBlockSIMDPhrasesAsm
 	INCL  SI
 
@@ -91829,6 +92189,9 @@ dictb5_find_unfused_6_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm64K
 	INCL  DI
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  DI
 
 dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	SUBQ DI, R12
@@ -91908,6 +92271,9 @@ dictb5_find_unfused_12_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits:
 	JBE   dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm64K
 	INCL  DI
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  DI
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm64K
 	INCL  DI
 
@@ -91991,6 +92357,9 @@ dictb5_find_unfused_18_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm64K
 	INCL  DI
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  DI
 
 dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	SUBQ DI, R12
@@ -92070,6 +92439,9 @@ dictb5_find_unfused_24_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits:
 	JBE   dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm64K
 	INCL  BX
 	CMPQ  DI, $0x0000011d
+	JBE   dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  BX
+	CMPQ  DI, $0x0001001d
 	JBE   dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm64K
 	INCL  BX
 
@@ -92256,6 +92628,9 @@ dictb5_find_unfused_31_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm64K
 	INCL  R10
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  R10
 
 dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	SUBQ R10, R13
@@ -92335,6 +92710,9 @@ dictb5_find_unfused_37_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits:
 	JBE   dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm64K
 	INCL  R10
 	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  R10
+	CMPQ  R12, $0x0001001d
 	JBE   dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm64K
 	INCL  R10
 
@@ -92418,6 +92796,9 @@ dictb5_find_unfused_43_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm64K
 	INCL  R10
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  R10
 
 dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	SUBQ R10, R13
@@ -92497,6 +92878,9 @@ dictb5_find_unfused_49_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits:
 	JBE   dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm64K
 	INCL  SI
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  SI
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm64K
 	INCL  SI
 
@@ -92840,6 +93224,9 @@ dictb5_find_unfused_56_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm64K
 	INCL  R10
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  R10
 
 dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	SUBQ R10, R13
@@ -92919,6 +93306,9 @@ dictb5_find_unfused_62_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits:
 	JBE   dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm64K
 	INCL  R10
 	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  R10
+	CMPQ  R12, $0x0001001d
 	JBE   dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm64K
 	INCL  R10
 
@@ -93002,6 +93392,9 @@ dictb5_find_unfused_68_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm64K
 	INCL  R10
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  R10
 
 dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	SUBQ R10, R13
@@ -93081,6 +93474,9 @@ dictb5_find_unfused_74_encodeBetterBlockSIMDDictBPhrasesAsm64K_lits:
 	JBE   dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm64K
 	INCL  SI
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm64K
+	INCL  SI
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm64K
 	INCL  SI
 
@@ -93940,6 +94336,9 @@ dictb5_find_unfused_6_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm16K
 	INCL  DI
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  DI
 
 dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	SUBQ DI, R12
@@ -94019,6 +94418,9 @@ dictb5_find_unfused_12_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits:
 	JBE   dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm16K
 	INCL  DI
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  DI
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm16K
 	INCL  DI
 
@@ -94102,6 +94504,9 @@ dictb5_find_unfused_18_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm16K
 	INCL  DI
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  DI
 
 dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	SUBQ DI, R12
@@ -94181,6 +94586,9 @@ dictb5_find_unfused_24_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits:
 	JBE   dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm16K
 	INCL  BX
 	CMPQ  DI, $0x0000011d
+	JBE   dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  BX
+	CMPQ  DI, $0x0001001d
 	JBE   dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm16K
 	INCL  BX
 
@@ -94367,6 +94775,9 @@ dictb5_find_unfused_31_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm16K
 	INCL  R10
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  R10
 
 dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	SUBQ R10, R13
@@ -94446,6 +94857,9 @@ dictb5_find_unfused_37_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits:
 	JBE   dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm16K
 	INCL  R10
 	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  R10
+	CMPQ  R12, $0x0001001d
 	JBE   dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm16K
 	INCL  R10
 
@@ -94529,6 +94943,9 @@ dictb5_find_unfused_43_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm16K
 	INCL  R10
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  R10
 
 dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	SUBQ R10, R13
@@ -94608,6 +95025,9 @@ dictb5_find_unfused_49_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits:
 	JBE   dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm16K
 	INCL  SI
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  SI
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm16K
 	INCL  SI
 
@@ -94951,6 +95371,9 @@ dictb5_find_unfused_56_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm16K
 	INCL  R10
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  R10
 
 dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	SUBQ R10, R13
@@ -95030,6 +95453,9 @@ dictb5_find_unfused_62_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits:
 	JBE   dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm16K
 	INCL  R10
 	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  R10
+	CMPQ  R12, $0x0001001d
 	JBE   dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm16K
 	INCL  R10
 
@@ -95113,6 +95539,9 @@ dictb5_find_unfused_68_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm16K
 	INCL  R10
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  R10
 
 dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	SUBQ R10, R13
@@ -95192,6 +95621,9 @@ dictb5_find_unfused_74_encodeBetterBlockSIMDDictBPhrasesAsm16K_lits:
 	JBE   dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm16K
 	INCL  SI
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm16K
+	INCL  SI
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm16K
 	INCL  SI
 
@@ -96051,6 +96483,9 @@ dictb5_find_unfused_6_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm4K
 	INCL  DI
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  DI
 
 dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	SUBQ DI, R12
@@ -96130,6 +96565,9 @@ dictb5_find_unfused_12_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits:
 	JBE   dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm4K
 	INCL  DI
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  DI
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm4K
 	INCL  DI
 
@@ -96213,6 +96651,9 @@ dictb5_find_unfused_18_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm4K
 	INCL  DI
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  DI
 
 dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	SUBQ DI, R12
@@ -96292,6 +96733,9 @@ dictb5_find_unfused_24_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits:
 	JBE   dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm4K
 	INCL  BX
 	CMPQ  DI, $0x0000011d
+	JBE   dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  BX
+	CMPQ  DI, $0x0001001d
 	JBE   dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm4K
 	INCL  BX
 
@@ -96478,6 +96922,9 @@ dictb5_find_unfused_31_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm4K
 	INCL  R10
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  R10
 
 dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	SUBQ R10, R13
@@ -96557,6 +97004,9 @@ dictb5_find_unfused_37_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits:
 	JBE   dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm4K
 	INCL  R10
 	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  R10
+	CMPQ  R12, $0x0001001d
 	JBE   dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm4K
 	INCL  R10
 
@@ -96640,6 +97090,9 @@ dictb5_find_unfused_43_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm4K
 	INCL  R10
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  R10
 
 dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	SUBQ R10, R13
@@ -96719,6 +97172,9 @@ dictb5_find_unfused_49_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits:
 	JBE   dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm4K
 	INCL  SI
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  SI
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm4K
 	INCL  SI
 
@@ -97062,6 +97518,9 @@ dictb5_find_unfused_56_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm4K
 	INCL  R10
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  R10
 
 dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	SUBQ R10, R13
@@ -97141,6 +97600,9 @@ dictb5_find_unfused_62_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits:
 	JBE   dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm4K
 	INCL  R10
 	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  R10
+	CMPQ  R12, $0x0001001d
 	JBE   dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm4K
 	INCL  R10
 
@@ -97224,6 +97686,9 @@ dictb5_find_unfused_68_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm4K
 	INCL  R10
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  R10
 
 dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	SUBQ R10, R13
@@ -97303,6 +97768,9 @@ dictb5_find_unfused_74_encodeBetterBlockSIMDDictBPhrasesAsm4K_lits:
 	JBE   dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm4K
 	INCL  SI
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm4K
+	INCL  SI
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm4K
 	INCL  SI
 
@@ -98162,6 +98630,9 @@ dictb5_find_unfused_6_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm1K
 	INCL  DI
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  DI
 
 dictb5_find_cost_7_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	SUBQ DI, R12
@@ -98241,6 +98712,9 @@ dictb5_find_unfused_12_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits:
 	JBE   dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm1K
 	INCL  DI
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  DI
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_13_encodeBetterBlockSIMDDictBPhrasesAsm1K
 	INCL  DI
 
@@ -98324,6 +98798,9 @@ dictb5_find_unfused_18_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm1K
 	INCL  DI
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  DI
 
 dictb5_find_cost_19_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	SUBQ DI, R12
@@ -98403,6 +98880,9 @@ dictb5_find_unfused_24_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits:
 	JBE   dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm1K
 	INCL  BX
 	CMPQ  DI, $0x0000011d
+	JBE   dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  BX
+	CMPQ  DI, $0x0001001d
 	JBE   dictb5_find_cost_25_encodeBetterBlockSIMDDictBPhrasesAsm1K
 	INCL  BX
 
@@ -98589,6 +99069,9 @@ dictb5_find_unfused_31_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm1K
 	INCL  R10
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  R10
 
 dictb5_find_cost_32_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	SUBQ R10, R13
@@ -98668,6 +99151,9 @@ dictb5_find_unfused_37_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits:
 	JBE   dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm1K
 	INCL  R10
 	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  R10
+	CMPQ  R12, $0x0001001d
 	JBE   dictb5_find_cost_38_encodeBetterBlockSIMDDictBPhrasesAsm1K
 	INCL  R10
 
@@ -98751,6 +99237,9 @@ dictb5_find_unfused_43_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm1K
 	INCL  R10
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  R10
 
 dictb5_find_cost_44_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	SUBQ R10, R13
@@ -98830,6 +99319,9 @@ dictb5_find_unfused_49_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits:
 	JBE   dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm1K
 	INCL  SI
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  SI
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_50_encodeBetterBlockSIMDDictBPhrasesAsm1K
 	INCL  SI
 
@@ -99173,6 +99665,9 @@ dictb5_find_unfused_56_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm1K
 	INCL  R10
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  R10
 
 dictb5_find_cost_57_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	SUBQ R10, R13
@@ -99252,6 +99747,9 @@ dictb5_find_unfused_62_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits:
 	JBE   dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm1K
 	INCL  R10
 	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  R10
+	CMPQ  R12, $0x0001001d
 	JBE   dictb5_find_cost_63_encodeBetterBlockSIMDDictBPhrasesAsm1K
 	INCL  R10
 
@@ -99335,6 +99833,9 @@ dictb5_find_unfused_68_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm1K
 	INCL  R10
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  R10
 
 dictb5_find_cost_69_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	SUBQ R10, R13
@@ -99414,6 +99915,9 @@ dictb5_find_unfused_74_encodeBetterBlockSIMDDictBPhrasesAsm1K_lits:
 	JBE   dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm1K
 	INCL  SI
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm1K
+	INCL  SI
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_75_encodeBetterBlockSIMDDictBPhrasesAsm1K
 	INCL  SI
 
@@ -103588,6 +104092,9 @@ dictb5_find_unfused_6_encodeBlockSIMDDictBPhrasesAsm64K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_7_encodeBlockSIMDDictBPhrasesAsm64K
 	INCL  R8
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_7_encodeBlockSIMDDictBPhrasesAsm64K
+	INCL  R8
 
 dictb5_find_cost_7_encodeBlockSIMDDictBPhrasesAsm64K:
 	SUBQ R8, R11
@@ -103667,6 +104174,9 @@ dictb5_find_unfused_12_encodeBlockSIMDDictBPhrasesAsm64K_lits:
 	JBE   dictb5_find_cost_13_encodeBlockSIMDDictBPhrasesAsm64K
 	INCL  R8
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_13_encodeBlockSIMDDictBPhrasesAsm64K
+	INCL  R8
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_13_encodeBlockSIMDDictBPhrasesAsm64K
 	INCL  R8
 
@@ -103750,6 +104260,9 @@ dictb5_find_unfused_18_encodeBlockSIMDDictBPhrasesAsm64K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_19_encodeBlockSIMDDictBPhrasesAsm64K
 	INCL  R8
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_19_encodeBlockSIMDDictBPhrasesAsm64K
+	INCL  R8
 
 dictb5_find_cost_19_encodeBlockSIMDDictBPhrasesAsm64K:
 	SUBQ R8, R11
@@ -103829,6 +104342,9 @@ dictb5_find_unfused_24_encodeBlockSIMDDictBPhrasesAsm64K_lits:
 	JBE   dictb5_find_cost_25_encodeBlockSIMDDictBPhrasesAsm64K
 	INCL  BX
 	CMPQ  R8, $0x0000011d
+	JBE   dictb5_find_cost_25_encodeBlockSIMDDictBPhrasesAsm64K
+	INCL  BX
+	CMPQ  R8, $0x0001001d
 	JBE   dictb5_find_cost_25_encodeBlockSIMDDictBPhrasesAsm64K
 	INCL  BX
 
@@ -104012,6 +104528,9 @@ dictb5_find_unfused_31_encodeBlockSIMDDictBPhrasesAsm64K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_32_encodeBlockSIMDDictBPhrasesAsm64K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_32_encodeBlockSIMDDictBPhrasesAsm64K
+	INCL  R9
 
 dictb5_find_cost_32_encodeBlockSIMDDictBPhrasesAsm64K:
 	SUBQ R9, R11
@@ -104091,6 +104610,9 @@ dictb5_find_unfused_37_encodeBlockSIMDDictBPhrasesAsm64K_lits:
 	JBE   dictb5_find_cost_38_encodeBlockSIMDDictBPhrasesAsm64K
 	INCL  R9
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_38_encodeBlockSIMDDictBPhrasesAsm64K
+	INCL  R9
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_38_encodeBlockSIMDDictBPhrasesAsm64K
 	INCL  R9
 
@@ -104174,6 +104696,9 @@ dictb5_find_unfused_43_encodeBlockSIMDDictBPhrasesAsm64K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_44_encodeBlockSIMDDictBPhrasesAsm64K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_44_encodeBlockSIMDDictBPhrasesAsm64K
+	INCL  R9
 
 dictb5_find_cost_44_encodeBlockSIMDDictBPhrasesAsm64K:
 	SUBQ R9, R11
@@ -104253,6 +104778,9 @@ dictb5_find_unfused_49_encodeBlockSIMDDictBPhrasesAsm64K_lits:
 	JBE   dictb5_find_cost_50_encodeBlockSIMDDictBPhrasesAsm64K
 	INCL  SI
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_50_encodeBlockSIMDDictBPhrasesAsm64K
+	INCL  SI
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_find_cost_50_encodeBlockSIMDDictBPhrasesAsm64K
 	INCL  SI
 
@@ -104540,6 +105068,9 @@ dictb5_find_unfused_56_encodeBlockSIMDDictBPhrasesAsm64K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_57_encodeBlockSIMDDictBPhrasesAsm64K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_57_encodeBlockSIMDDictBPhrasesAsm64K
+	INCL  R9
 
 dictb5_find_cost_57_encodeBlockSIMDDictBPhrasesAsm64K:
 	SUBQ R9, R11
@@ -104619,6 +105150,9 @@ dictb5_find_unfused_62_encodeBlockSIMDDictBPhrasesAsm64K_lits:
 	JBE   dictb5_find_cost_63_encodeBlockSIMDDictBPhrasesAsm64K
 	INCL  R9
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_63_encodeBlockSIMDDictBPhrasesAsm64K
+	INCL  R9
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_63_encodeBlockSIMDDictBPhrasesAsm64K
 	INCL  R9
 
@@ -104702,6 +105236,9 @@ dictb5_find_unfused_68_encodeBlockSIMDDictBPhrasesAsm64K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_69_encodeBlockSIMDDictBPhrasesAsm64K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_69_encodeBlockSIMDDictBPhrasesAsm64K
+	INCL  R9
 
 dictb5_find_cost_69_encodeBlockSIMDDictBPhrasesAsm64K:
 	SUBQ R9, R11
@@ -104781,6 +105318,9 @@ dictb5_find_unfused_74_encodeBlockSIMDDictBPhrasesAsm64K_lits:
 	JBE   dictb5_find_cost_75_encodeBlockSIMDDictBPhrasesAsm64K
 	INCL  SI
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_75_encodeBlockSIMDDictBPhrasesAsm64K
+	INCL  SI
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_find_cost_75_encodeBlockSIMDDictBPhrasesAsm64K
 	INCL  SI
 
@@ -104989,6 +105529,9 @@ dictb5_find_unfused_81_encodeBlockSIMDDictBPhrasesAsm64K_lits:
 	CMPQ  R9, $0x0000011d
 	JBE   dictb5_find_cost_82_encodeBlockSIMDDictBPhrasesAsm64K
 	INCL  R8
+	CMPQ  R9, $0x0001001d
+	JBE   dictb5_find_cost_82_encodeBlockSIMDDictBPhrasesAsm64K
+	INCL  R8
 
 dictb5_find_cost_82_encodeBlockSIMDDictBPhrasesAsm64K:
 	SUBQ R8, R10
@@ -105068,6 +105611,9 @@ dictb5_find_unfused_87_encodeBlockSIMDDictBPhrasesAsm64K_lits:
 	JBE   dictb5_find_cost_88_encodeBlockSIMDDictBPhrasesAsm64K
 	INCL  R8
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_88_encodeBlockSIMDDictBPhrasesAsm64K
+	INCL  R8
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_find_cost_88_encodeBlockSIMDDictBPhrasesAsm64K
 	INCL  R8
 
@@ -105151,6 +105697,9 @@ dictb5_find_unfused_93_encodeBlockSIMDDictBPhrasesAsm64K_lits:
 	CMPQ  R9, $0x0000011d
 	JBE   dictb5_find_cost_94_encodeBlockSIMDDictBPhrasesAsm64K
 	INCL  R8
+	CMPQ  R9, $0x0001001d
+	JBE   dictb5_find_cost_94_encodeBlockSIMDDictBPhrasesAsm64K
+	INCL  R8
 
 dictb5_find_cost_94_encodeBlockSIMDDictBPhrasesAsm64K:
 	SUBQ R8, R10
@@ -105230,6 +105779,9 @@ dictb5_find_unfused_99_encodeBlockSIMDDictBPhrasesAsm64K_lits:
 	JBE   dictb5_find_cost_100_encodeBlockSIMDDictBPhrasesAsm64K
 	INCL  BX
 	CMPQ  R8, $0x0000011d
+	JBE   dictb5_find_cost_100_encodeBlockSIMDDictBPhrasesAsm64K
+	INCL  BX
+	CMPQ  R8, $0x0001001d
 	JBE   dictb5_find_cost_100_encodeBlockSIMDDictBPhrasesAsm64K
 	INCL  BX
 
@@ -106056,6 +106608,9 @@ dictb5_find_unfused_6_encodeBlockSIMDDictBPhrasesAsm16K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_7_encodeBlockSIMDDictBPhrasesAsm16K
 	INCL  R8
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_7_encodeBlockSIMDDictBPhrasesAsm16K
+	INCL  R8
 
 dictb5_find_cost_7_encodeBlockSIMDDictBPhrasesAsm16K:
 	SUBQ R8, R11
@@ -106135,6 +106690,9 @@ dictb5_find_unfused_12_encodeBlockSIMDDictBPhrasesAsm16K_lits:
 	JBE   dictb5_find_cost_13_encodeBlockSIMDDictBPhrasesAsm16K
 	INCL  R8
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_13_encodeBlockSIMDDictBPhrasesAsm16K
+	INCL  R8
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_13_encodeBlockSIMDDictBPhrasesAsm16K
 	INCL  R8
 
@@ -106218,6 +106776,9 @@ dictb5_find_unfused_18_encodeBlockSIMDDictBPhrasesAsm16K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_19_encodeBlockSIMDDictBPhrasesAsm16K
 	INCL  R8
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_19_encodeBlockSIMDDictBPhrasesAsm16K
+	INCL  R8
 
 dictb5_find_cost_19_encodeBlockSIMDDictBPhrasesAsm16K:
 	SUBQ R8, R11
@@ -106297,6 +106858,9 @@ dictb5_find_unfused_24_encodeBlockSIMDDictBPhrasesAsm16K_lits:
 	JBE   dictb5_find_cost_25_encodeBlockSIMDDictBPhrasesAsm16K
 	INCL  BX
 	CMPQ  R8, $0x0000011d
+	JBE   dictb5_find_cost_25_encodeBlockSIMDDictBPhrasesAsm16K
+	INCL  BX
+	CMPQ  R8, $0x0001001d
 	JBE   dictb5_find_cost_25_encodeBlockSIMDDictBPhrasesAsm16K
 	INCL  BX
 
@@ -106480,6 +107044,9 @@ dictb5_find_unfused_31_encodeBlockSIMDDictBPhrasesAsm16K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_32_encodeBlockSIMDDictBPhrasesAsm16K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_32_encodeBlockSIMDDictBPhrasesAsm16K
+	INCL  R9
 
 dictb5_find_cost_32_encodeBlockSIMDDictBPhrasesAsm16K:
 	SUBQ R9, R11
@@ -106559,6 +107126,9 @@ dictb5_find_unfused_37_encodeBlockSIMDDictBPhrasesAsm16K_lits:
 	JBE   dictb5_find_cost_38_encodeBlockSIMDDictBPhrasesAsm16K
 	INCL  R9
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_38_encodeBlockSIMDDictBPhrasesAsm16K
+	INCL  R9
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_38_encodeBlockSIMDDictBPhrasesAsm16K
 	INCL  R9
 
@@ -106642,6 +107212,9 @@ dictb5_find_unfused_43_encodeBlockSIMDDictBPhrasesAsm16K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_44_encodeBlockSIMDDictBPhrasesAsm16K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_44_encodeBlockSIMDDictBPhrasesAsm16K
+	INCL  R9
 
 dictb5_find_cost_44_encodeBlockSIMDDictBPhrasesAsm16K:
 	SUBQ R9, R11
@@ -106721,6 +107294,9 @@ dictb5_find_unfused_49_encodeBlockSIMDDictBPhrasesAsm16K_lits:
 	JBE   dictb5_find_cost_50_encodeBlockSIMDDictBPhrasesAsm16K
 	INCL  SI
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_50_encodeBlockSIMDDictBPhrasesAsm16K
+	INCL  SI
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_find_cost_50_encodeBlockSIMDDictBPhrasesAsm16K
 	INCL  SI
 
@@ -107008,6 +107584,9 @@ dictb5_find_unfused_56_encodeBlockSIMDDictBPhrasesAsm16K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_57_encodeBlockSIMDDictBPhrasesAsm16K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_57_encodeBlockSIMDDictBPhrasesAsm16K
+	INCL  R9
 
 dictb5_find_cost_57_encodeBlockSIMDDictBPhrasesAsm16K:
 	SUBQ R9, R11
@@ -107087,6 +107666,9 @@ dictb5_find_unfused_62_encodeBlockSIMDDictBPhrasesAsm16K_lits:
 	JBE   dictb5_find_cost_63_encodeBlockSIMDDictBPhrasesAsm16K
 	INCL  R9
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_63_encodeBlockSIMDDictBPhrasesAsm16K
+	INCL  R9
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_63_encodeBlockSIMDDictBPhrasesAsm16K
 	INCL  R9
 
@@ -107170,6 +107752,9 @@ dictb5_find_unfused_68_encodeBlockSIMDDictBPhrasesAsm16K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_69_encodeBlockSIMDDictBPhrasesAsm16K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_69_encodeBlockSIMDDictBPhrasesAsm16K
+	INCL  R9
 
 dictb5_find_cost_69_encodeBlockSIMDDictBPhrasesAsm16K:
 	SUBQ R9, R11
@@ -107249,6 +107834,9 @@ dictb5_find_unfused_74_encodeBlockSIMDDictBPhrasesAsm16K_lits:
 	JBE   dictb5_find_cost_75_encodeBlockSIMDDictBPhrasesAsm16K
 	INCL  SI
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_75_encodeBlockSIMDDictBPhrasesAsm16K
+	INCL  SI
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_find_cost_75_encodeBlockSIMDDictBPhrasesAsm16K
 	INCL  SI
 
@@ -107457,6 +108045,9 @@ dictb5_find_unfused_81_encodeBlockSIMDDictBPhrasesAsm16K_lits:
 	CMPQ  R9, $0x0000011d
 	JBE   dictb5_find_cost_82_encodeBlockSIMDDictBPhrasesAsm16K
 	INCL  R8
+	CMPQ  R9, $0x0001001d
+	JBE   dictb5_find_cost_82_encodeBlockSIMDDictBPhrasesAsm16K
+	INCL  R8
 
 dictb5_find_cost_82_encodeBlockSIMDDictBPhrasesAsm16K:
 	SUBQ R8, R10
@@ -107536,6 +108127,9 @@ dictb5_find_unfused_87_encodeBlockSIMDDictBPhrasesAsm16K_lits:
 	JBE   dictb5_find_cost_88_encodeBlockSIMDDictBPhrasesAsm16K
 	INCL  R8
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_88_encodeBlockSIMDDictBPhrasesAsm16K
+	INCL  R8
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_find_cost_88_encodeBlockSIMDDictBPhrasesAsm16K
 	INCL  R8
 
@@ -107619,6 +108213,9 @@ dictb5_find_unfused_93_encodeBlockSIMDDictBPhrasesAsm16K_lits:
 	CMPQ  R9, $0x0000011d
 	JBE   dictb5_find_cost_94_encodeBlockSIMDDictBPhrasesAsm16K
 	INCL  R8
+	CMPQ  R9, $0x0001001d
+	JBE   dictb5_find_cost_94_encodeBlockSIMDDictBPhrasesAsm16K
+	INCL  R8
 
 dictb5_find_cost_94_encodeBlockSIMDDictBPhrasesAsm16K:
 	SUBQ R8, R10
@@ -107698,6 +108295,9 @@ dictb5_find_unfused_99_encodeBlockSIMDDictBPhrasesAsm16K_lits:
 	JBE   dictb5_find_cost_100_encodeBlockSIMDDictBPhrasesAsm16K
 	INCL  BX
 	CMPQ  R8, $0x0000011d
+	JBE   dictb5_find_cost_100_encodeBlockSIMDDictBPhrasesAsm16K
+	INCL  BX
+	CMPQ  R8, $0x0001001d
 	JBE   dictb5_find_cost_100_encodeBlockSIMDDictBPhrasesAsm16K
 	INCL  BX
 
@@ -108524,6 +109124,9 @@ dictb5_find_unfused_6_encodeBlockSIMDDictBPhrasesAsm4K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_7_encodeBlockSIMDDictBPhrasesAsm4K
 	INCL  R8
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_7_encodeBlockSIMDDictBPhrasesAsm4K
+	INCL  R8
 
 dictb5_find_cost_7_encodeBlockSIMDDictBPhrasesAsm4K:
 	SUBQ R8, R11
@@ -108603,6 +109206,9 @@ dictb5_find_unfused_12_encodeBlockSIMDDictBPhrasesAsm4K_lits:
 	JBE   dictb5_find_cost_13_encodeBlockSIMDDictBPhrasesAsm4K
 	INCL  R8
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_13_encodeBlockSIMDDictBPhrasesAsm4K
+	INCL  R8
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_13_encodeBlockSIMDDictBPhrasesAsm4K
 	INCL  R8
 
@@ -108686,6 +109292,9 @@ dictb5_find_unfused_18_encodeBlockSIMDDictBPhrasesAsm4K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_19_encodeBlockSIMDDictBPhrasesAsm4K
 	INCL  R8
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_19_encodeBlockSIMDDictBPhrasesAsm4K
+	INCL  R8
 
 dictb5_find_cost_19_encodeBlockSIMDDictBPhrasesAsm4K:
 	SUBQ R8, R11
@@ -108765,6 +109374,9 @@ dictb5_find_unfused_24_encodeBlockSIMDDictBPhrasesAsm4K_lits:
 	JBE   dictb5_find_cost_25_encodeBlockSIMDDictBPhrasesAsm4K
 	INCL  BX
 	CMPQ  R8, $0x0000011d
+	JBE   dictb5_find_cost_25_encodeBlockSIMDDictBPhrasesAsm4K
+	INCL  BX
+	CMPQ  R8, $0x0001001d
 	JBE   dictb5_find_cost_25_encodeBlockSIMDDictBPhrasesAsm4K
 	INCL  BX
 
@@ -108948,6 +109560,9 @@ dictb5_find_unfused_31_encodeBlockSIMDDictBPhrasesAsm4K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_32_encodeBlockSIMDDictBPhrasesAsm4K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_32_encodeBlockSIMDDictBPhrasesAsm4K
+	INCL  R9
 
 dictb5_find_cost_32_encodeBlockSIMDDictBPhrasesAsm4K:
 	SUBQ R9, R11
@@ -109027,6 +109642,9 @@ dictb5_find_unfused_37_encodeBlockSIMDDictBPhrasesAsm4K_lits:
 	JBE   dictb5_find_cost_38_encodeBlockSIMDDictBPhrasesAsm4K
 	INCL  R9
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_38_encodeBlockSIMDDictBPhrasesAsm4K
+	INCL  R9
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_38_encodeBlockSIMDDictBPhrasesAsm4K
 	INCL  R9
 
@@ -109110,6 +109728,9 @@ dictb5_find_unfused_43_encodeBlockSIMDDictBPhrasesAsm4K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_44_encodeBlockSIMDDictBPhrasesAsm4K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_44_encodeBlockSIMDDictBPhrasesAsm4K
+	INCL  R9
 
 dictb5_find_cost_44_encodeBlockSIMDDictBPhrasesAsm4K:
 	SUBQ R9, R11
@@ -109189,6 +109810,9 @@ dictb5_find_unfused_49_encodeBlockSIMDDictBPhrasesAsm4K_lits:
 	JBE   dictb5_find_cost_50_encodeBlockSIMDDictBPhrasesAsm4K
 	INCL  SI
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_50_encodeBlockSIMDDictBPhrasesAsm4K
+	INCL  SI
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_find_cost_50_encodeBlockSIMDDictBPhrasesAsm4K
 	INCL  SI
 
@@ -109476,6 +110100,9 @@ dictb5_find_unfused_56_encodeBlockSIMDDictBPhrasesAsm4K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_57_encodeBlockSIMDDictBPhrasesAsm4K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_57_encodeBlockSIMDDictBPhrasesAsm4K
+	INCL  R9
 
 dictb5_find_cost_57_encodeBlockSIMDDictBPhrasesAsm4K:
 	SUBQ R9, R11
@@ -109555,6 +110182,9 @@ dictb5_find_unfused_62_encodeBlockSIMDDictBPhrasesAsm4K_lits:
 	JBE   dictb5_find_cost_63_encodeBlockSIMDDictBPhrasesAsm4K
 	INCL  R9
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_63_encodeBlockSIMDDictBPhrasesAsm4K
+	INCL  R9
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_63_encodeBlockSIMDDictBPhrasesAsm4K
 	INCL  R9
 
@@ -109638,6 +110268,9 @@ dictb5_find_unfused_68_encodeBlockSIMDDictBPhrasesAsm4K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_69_encodeBlockSIMDDictBPhrasesAsm4K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_69_encodeBlockSIMDDictBPhrasesAsm4K
+	INCL  R9
 
 dictb5_find_cost_69_encodeBlockSIMDDictBPhrasesAsm4K:
 	SUBQ R9, R11
@@ -109717,6 +110350,9 @@ dictb5_find_unfused_74_encodeBlockSIMDDictBPhrasesAsm4K_lits:
 	JBE   dictb5_find_cost_75_encodeBlockSIMDDictBPhrasesAsm4K
 	INCL  SI
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_75_encodeBlockSIMDDictBPhrasesAsm4K
+	INCL  SI
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_find_cost_75_encodeBlockSIMDDictBPhrasesAsm4K
 	INCL  SI
 
@@ -109925,6 +110561,9 @@ dictb5_find_unfused_81_encodeBlockSIMDDictBPhrasesAsm4K_lits:
 	CMPQ  R9, $0x0000011d
 	JBE   dictb5_find_cost_82_encodeBlockSIMDDictBPhrasesAsm4K
 	INCL  R8
+	CMPQ  R9, $0x0001001d
+	JBE   dictb5_find_cost_82_encodeBlockSIMDDictBPhrasesAsm4K
+	INCL  R8
 
 dictb5_find_cost_82_encodeBlockSIMDDictBPhrasesAsm4K:
 	SUBQ R8, R10
@@ -110004,6 +110643,9 @@ dictb5_find_unfused_87_encodeBlockSIMDDictBPhrasesAsm4K_lits:
 	JBE   dictb5_find_cost_88_encodeBlockSIMDDictBPhrasesAsm4K
 	INCL  R8
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_88_encodeBlockSIMDDictBPhrasesAsm4K
+	INCL  R8
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_find_cost_88_encodeBlockSIMDDictBPhrasesAsm4K
 	INCL  R8
 
@@ -110087,6 +110729,9 @@ dictb5_find_unfused_93_encodeBlockSIMDDictBPhrasesAsm4K_lits:
 	CMPQ  R9, $0x0000011d
 	JBE   dictb5_find_cost_94_encodeBlockSIMDDictBPhrasesAsm4K
 	INCL  R8
+	CMPQ  R9, $0x0001001d
+	JBE   dictb5_find_cost_94_encodeBlockSIMDDictBPhrasesAsm4K
+	INCL  R8
 
 dictb5_find_cost_94_encodeBlockSIMDDictBPhrasesAsm4K:
 	SUBQ R8, R10
@@ -110166,6 +110811,9 @@ dictb5_find_unfused_99_encodeBlockSIMDDictBPhrasesAsm4K_lits:
 	JBE   dictb5_find_cost_100_encodeBlockSIMDDictBPhrasesAsm4K
 	INCL  BX
 	CMPQ  R8, $0x0000011d
+	JBE   dictb5_find_cost_100_encodeBlockSIMDDictBPhrasesAsm4K
+	INCL  BX
+	CMPQ  R8, $0x0001001d
 	JBE   dictb5_find_cost_100_encodeBlockSIMDDictBPhrasesAsm4K
 	INCL  BX
 
@@ -110992,6 +111640,9 @@ dictb5_find_unfused_6_encodeBlockSIMDDictBPhrasesAsm1K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_7_encodeBlockSIMDDictBPhrasesAsm1K
 	INCL  R8
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_7_encodeBlockSIMDDictBPhrasesAsm1K
+	INCL  R8
 
 dictb5_find_cost_7_encodeBlockSIMDDictBPhrasesAsm1K:
 	SUBQ R8, R11
@@ -111071,6 +111722,9 @@ dictb5_find_unfused_12_encodeBlockSIMDDictBPhrasesAsm1K_lits:
 	JBE   dictb5_find_cost_13_encodeBlockSIMDDictBPhrasesAsm1K
 	INCL  R8
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_13_encodeBlockSIMDDictBPhrasesAsm1K
+	INCL  R8
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_13_encodeBlockSIMDDictBPhrasesAsm1K
 	INCL  R8
 
@@ -111154,6 +111808,9 @@ dictb5_find_unfused_18_encodeBlockSIMDDictBPhrasesAsm1K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_19_encodeBlockSIMDDictBPhrasesAsm1K
 	INCL  R8
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_19_encodeBlockSIMDDictBPhrasesAsm1K
+	INCL  R8
 
 dictb5_find_cost_19_encodeBlockSIMDDictBPhrasesAsm1K:
 	SUBQ R8, R11
@@ -111233,6 +111890,9 @@ dictb5_find_unfused_24_encodeBlockSIMDDictBPhrasesAsm1K_lits:
 	JBE   dictb5_find_cost_25_encodeBlockSIMDDictBPhrasesAsm1K
 	INCL  BX
 	CMPQ  R8, $0x0000011d
+	JBE   dictb5_find_cost_25_encodeBlockSIMDDictBPhrasesAsm1K
+	INCL  BX
+	CMPQ  R8, $0x0001001d
 	JBE   dictb5_find_cost_25_encodeBlockSIMDDictBPhrasesAsm1K
 	INCL  BX
 
@@ -111416,6 +112076,9 @@ dictb5_find_unfused_31_encodeBlockSIMDDictBPhrasesAsm1K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_32_encodeBlockSIMDDictBPhrasesAsm1K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_32_encodeBlockSIMDDictBPhrasesAsm1K
+	INCL  R9
 
 dictb5_find_cost_32_encodeBlockSIMDDictBPhrasesAsm1K:
 	SUBQ R9, R11
@@ -111495,6 +112158,9 @@ dictb5_find_unfused_37_encodeBlockSIMDDictBPhrasesAsm1K_lits:
 	JBE   dictb5_find_cost_38_encodeBlockSIMDDictBPhrasesAsm1K
 	INCL  R9
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_38_encodeBlockSIMDDictBPhrasesAsm1K
+	INCL  R9
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_38_encodeBlockSIMDDictBPhrasesAsm1K
 	INCL  R9
 
@@ -111578,6 +112244,9 @@ dictb5_find_unfused_43_encodeBlockSIMDDictBPhrasesAsm1K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_44_encodeBlockSIMDDictBPhrasesAsm1K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_44_encodeBlockSIMDDictBPhrasesAsm1K
+	INCL  R9
 
 dictb5_find_cost_44_encodeBlockSIMDDictBPhrasesAsm1K:
 	SUBQ R9, R11
@@ -111657,6 +112326,9 @@ dictb5_find_unfused_49_encodeBlockSIMDDictBPhrasesAsm1K_lits:
 	JBE   dictb5_find_cost_50_encodeBlockSIMDDictBPhrasesAsm1K
 	INCL  SI
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_50_encodeBlockSIMDDictBPhrasesAsm1K
+	INCL  SI
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_find_cost_50_encodeBlockSIMDDictBPhrasesAsm1K
 	INCL  SI
 
@@ -111944,6 +112616,9 @@ dictb5_find_unfused_56_encodeBlockSIMDDictBPhrasesAsm1K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_57_encodeBlockSIMDDictBPhrasesAsm1K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_57_encodeBlockSIMDDictBPhrasesAsm1K
+	INCL  R9
 
 dictb5_find_cost_57_encodeBlockSIMDDictBPhrasesAsm1K:
 	SUBQ R9, R11
@@ -112023,6 +112698,9 @@ dictb5_find_unfused_62_encodeBlockSIMDDictBPhrasesAsm1K_lits:
 	JBE   dictb5_find_cost_63_encodeBlockSIMDDictBPhrasesAsm1K
 	INCL  R9
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_63_encodeBlockSIMDDictBPhrasesAsm1K
+	INCL  R9
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_63_encodeBlockSIMDDictBPhrasesAsm1K
 	INCL  R9
 
@@ -112106,6 +112784,9 @@ dictb5_find_unfused_68_encodeBlockSIMDDictBPhrasesAsm1K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_69_encodeBlockSIMDDictBPhrasesAsm1K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_69_encodeBlockSIMDDictBPhrasesAsm1K
+	INCL  R9
 
 dictb5_find_cost_69_encodeBlockSIMDDictBPhrasesAsm1K:
 	SUBQ R9, R11
@@ -112185,6 +112866,9 @@ dictb5_find_unfused_74_encodeBlockSIMDDictBPhrasesAsm1K_lits:
 	JBE   dictb5_find_cost_75_encodeBlockSIMDDictBPhrasesAsm1K
 	INCL  SI
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_75_encodeBlockSIMDDictBPhrasesAsm1K
+	INCL  SI
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_find_cost_75_encodeBlockSIMDDictBPhrasesAsm1K
 	INCL  SI
 
@@ -112393,6 +113077,9 @@ dictb5_find_unfused_81_encodeBlockSIMDDictBPhrasesAsm1K_lits:
 	CMPQ  R9, $0x0000011d
 	JBE   dictb5_find_cost_82_encodeBlockSIMDDictBPhrasesAsm1K
 	INCL  R8
+	CMPQ  R9, $0x0001001d
+	JBE   dictb5_find_cost_82_encodeBlockSIMDDictBPhrasesAsm1K
+	INCL  R8
 
 dictb5_find_cost_82_encodeBlockSIMDDictBPhrasesAsm1K:
 	SUBQ R8, R10
@@ -112472,6 +113159,9 @@ dictb5_find_unfused_87_encodeBlockSIMDDictBPhrasesAsm1K_lits:
 	JBE   dictb5_find_cost_88_encodeBlockSIMDDictBPhrasesAsm1K
 	INCL  R8
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_88_encodeBlockSIMDDictBPhrasesAsm1K
+	INCL  R8
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_find_cost_88_encodeBlockSIMDDictBPhrasesAsm1K
 	INCL  R8
 
@@ -112555,6 +113245,9 @@ dictb5_find_unfused_93_encodeBlockSIMDDictBPhrasesAsm1K_lits:
 	CMPQ  R9, $0x0000011d
 	JBE   dictb5_find_cost_94_encodeBlockSIMDDictBPhrasesAsm1K
 	INCL  R8
+	CMPQ  R9, $0x0001001d
+	JBE   dictb5_find_cost_94_encodeBlockSIMDDictBPhrasesAsm1K
+	INCL  R8
 
 dictb5_find_cost_94_encodeBlockSIMDDictBPhrasesAsm1K:
 	SUBQ R8, R10
@@ -112634,6 +113327,9 @@ dictb5_find_unfused_99_encodeBlockSIMDDictBPhrasesAsm1K_lits:
 	JBE   dictb5_find_cost_100_encodeBlockSIMDDictBPhrasesAsm1K
 	INCL  BX
 	CMPQ  R8, $0x0000011d
+	JBE   dictb5_find_cost_100_encodeBlockSIMDDictBPhrasesAsm1K
+	INCL  BX
+	CMPQ  R8, $0x0001001d
 	JBE   dictb5_find_cost_100_encodeBlockSIMDDictBPhrasesAsm1K
 	INCL  BX
 
@@ -113436,6 +114132,9 @@ dictb5_find_unfused_6_encodeBlockSIMDPhrasesAsm64K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_7_encodeBlockSIMDPhrasesAsm64K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_7_encodeBlockSIMDPhrasesAsm64K
+	INCL  R9
 
 dictb5_find_cost_7_encodeBlockSIMDPhrasesAsm64K:
 	SUBQ R9, R11
@@ -113515,6 +114214,9 @@ dictb5_find_unfused_12_encodeBlockSIMDPhrasesAsm64K_lits:
 	JBE   dictb5_find_cost_13_encodeBlockSIMDPhrasesAsm64K
 	INCL  R9
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_13_encodeBlockSIMDPhrasesAsm64K
+	INCL  R9
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_13_encodeBlockSIMDPhrasesAsm64K
 	INCL  R9
 
@@ -113598,6 +114300,9 @@ dictb5_find_unfused_18_encodeBlockSIMDPhrasesAsm64K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_19_encodeBlockSIMDPhrasesAsm64K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_19_encodeBlockSIMDPhrasesAsm64K
+	INCL  R9
 
 dictb5_find_cost_19_encodeBlockSIMDPhrasesAsm64K:
 	SUBQ R9, R11
@@ -113677,6 +114382,9 @@ dictb5_find_unfused_24_encodeBlockSIMDPhrasesAsm64K_lits:
 	JBE   dictb5_find_cost_25_encodeBlockSIMDPhrasesAsm64K
 	INCL  BX
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_25_encodeBlockSIMDPhrasesAsm64K
+	INCL  BX
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_find_cost_25_encodeBlockSIMDPhrasesAsm64K
 	INCL  BX
 
@@ -113856,6 +114564,9 @@ dictb5_find_unfused_31_encodeBlockSIMDPhrasesAsm64K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_32_encodeBlockSIMDPhrasesAsm64K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_32_encodeBlockSIMDPhrasesAsm64K
+	INCL  R9
 
 dictb5_find_cost_32_encodeBlockSIMDPhrasesAsm64K:
 	SUBQ R9, R11
@@ -113935,6 +114646,9 @@ dictb5_find_unfused_37_encodeBlockSIMDPhrasesAsm64K_lits:
 	JBE   dictb5_find_cost_38_encodeBlockSIMDPhrasesAsm64K
 	INCL  R9
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_38_encodeBlockSIMDPhrasesAsm64K
+	INCL  R9
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_38_encodeBlockSIMDPhrasesAsm64K
 	INCL  R9
 
@@ -114018,6 +114732,9 @@ dictb5_find_unfused_43_encodeBlockSIMDPhrasesAsm64K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_44_encodeBlockSIMDPhrasesAsm64K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_44_encodeBlockSIMDPhrasesAsm64K
+	INCL  R9
 
 dictb5_find_cost_44_encodeBlockSIMDPhrasesAsm64K:
 	SUBQ R9, R11
@@ -114097,6 +114814,9 @@ dictb5_find_unfused_49_encodeBlockSIMDPhrasesAsm64K_lits:
 	JBE   dictb5_find_cost_50_encodeBlockSIMDPhrasesAsm64K
 	INCL  SI
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_50_encodeBlockSIMDPhrasesAsm64K
+	INCL  SI
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_find_cost_50_encodeBlockSIMDPhrasesAsm64K
 	INCL  SI
 
@@ -114373,6 +115093,9 @@ dictb5_find_unfused_56_encodeBlockSIMDPhrasesAsm64K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_57_encodeBlockSIMDPhrasesAsm64K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_57_encodeBlockSIMDPhrasesAsm64K
+	INCL  R9
 
 dictb5_find_cost_57_encodeBlockSIMDPhrasesAsm64K:
 	SUBQ R9, R11
@@ -114452,6 +115175,9 @@ dictb5_find_unfused_62_encodeBlockSIMDPhrasesAsm64K_lits:
 	JBE   dictb5_find_cost_63_encodeBlockSIMDPhrasesAsm64K
 	INCL  R9
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_63_encodeBlockSIMDPhrasesAsm64K
+	INCL  R9
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_63_encodeBlockSIMDPhrasesAsm64K
 	INCL  R9
 
@@ -114535,6 +115261,9 @@ dictb5_find_unfused_68_encodeBlockSIMDPhrasesAsm64K_lits:
 	CMPQ  R10, $0x0000011d
 	JBE   dictb5_find_cost_69_encodeBlockSIMDPhrasesAsm64K
 	INCL  R9
+	CMPQ  R10, $0x0001001d
+	JBE   dictb5_find_cost_69_encodeBlockSIMDPhrasesAsm64K
+	INCL  R9
 
 dictb5_find_cost_69_encodeBlockSIMDPhrasesAsm64K:
 	SUBQ R9, R11
@@ -114614,6 +115343,9 @@ dictb5_find_unfused_74_encodeBlockSIMDPhrasesAsm64K_lits:
 	JBE   dictb5_find_cost_75_encodeBlockSIMDPhrasesAsm64K
 	INCL  SI
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_75_encodeBlockSIMDPhrasesAsm64K
+	INCL  SI
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_find_cost_75_encodeBlockSIMDPhrasesAsm64K
 	INCL  SI
 
@@ -114822,6 +115554,9 @@ dictb5_find_unfused_81_encodeBlockSIMDPhrasesAsm64K_lits:
 	CMPQ  R9, $0x0000011d
 	JBE   dictb5_find_cost_82_encodeBlockSIMDPhrasesAsm64K
 	INCL  R8
+	CMPQ  R9, $0x0001001d
+	JBE   dictb5_find_cost_82_encodeBlockSIMDPhrasesAsm64K
+	INCL  R8
 
 dictb5_find_cost_82_encodeBlockSIMDPhrasesAsm64K:
 	SUBQ R8, R10
@@ -114901,6 +115636,9 @@ dictb5_find_unfused_87_encodeBlockSIMDPhrasesAsm64K_lits:
 	JBE   dictb5_find_cost_88_encodeBlockSIMDPhrasesAsm64K
 	INCL  R8
 	CMPQ  R9, $0x0000011d
+	JBE   dictb5_find_cost_88_encodeBlockSIMDPhrasesAsm64K
+	INCL  R8
+	CMPQ  R9, $0x0001001d
 	JBE   dictb5_find_cost_88_encodeBlockSIMDPhrasesAsm64K
 	INCL  R8
 
@@ -114984,6 +115722,9 @@ dictb5_find_unfused_93_encodeBlockSIMDPhrasesAsm64K_lits:
 	CMPQ  R9, $0x0000011d
 	JBE   dictb5_find_cost_94_encodeBlockSIMDPhrasesAsm64K
 	INCL  R8
+	CMPQ  R9, $0x0001001d
+	JBE   dictb5_find_cost_94_encodeBlockSIMDPhrasesAsm64K
+	INCL  R8
 
 dictb5_find_cost_94_encodeBlockSIMDPhrasesAsm64K:
 	SUBQ R8, R10
@@ -115063,6 +115804,9 @@ dictb5_find_unfused_99_encodeBlockSIMDPhrasesAsm64K_lits:
 	JBE   dictb5_find_cost_100_encodeBlockSIMDPhrasesAsm64K
 	INCL  BX
 	CMPQ  R8, $0x0000011d
+	JBE   dictb5_find_cost_100_encodeBlockSIMDPhrasesAsm64K
+	INCL  BX
+	CMPQ  R8, $0x0001001d
 	JBE   dictb5_find_cost_100_encodeBlockSIMDPhrasesAsm64K
 	INCL  BX
 
@@ -115858,6 +116602,9 @@ dictb5_find_unfused_6_encodeBetterBlockSIMDPhrasesAsm64K_lits:
 	CMPQ  R11, $0x0000011d
 	JBE   dictb5_find_cost_7_encodeBetterBlockSIMDPhrasesAsm64K
 	INCL  DI
+	CMPQ  R11, $0x0001001d
+	JBE   dictb5_find_cost_7_encodeBetterBlockSIMDPhrasesAsm64K
+	INCL  DI
 
 dictb5_find_cost_7_encodeBetterBlockSIMDPhrasesAsm64K:
 	SUBQ DI, R12
@@ -115937,6 +116684,9 @@ dictb5_find_unfused_12_encodeBetterBlockSIMDPhrasesAsm64K_lits:
 	JBE   dictb5_find_cost_13_encodeBetterBlockSIMDPhrasesAsm64K
 	INCL  DI
 	CMPQ  R11, $0x0000011d
+	JBE   dictb5_find_cost_13_encodeBetterBlockSIMDPhrasesAsm64K
+	INCL  DI
+	CMPQ  R11, $0x0001001d
 	JBE   dictb5_find_cost_13_encodeBetterBlockSIMDPhrasesAsm64K
 	INCL  DI
 
@@ -116020,6 +116770,9 @@ dictb5_find_unfused_18_encodeBetterBlockSIMDPhrasesAsm64K_lits:
 	CMPQ  R11, $0x0000011d
 	JBE   dictb5_find_cost_19_encodeBetterBlockSIMDPhrasesAsm64K
 	INCL  DI
+	CMPQ  R11, $0x0001001d
+	JBE   dictb5_find_cost_19_encodeBetterBlockSIMDPhrasesAsm64K
+	INCL  DI
 
 dictb5_find_cost_19_encodeBetterBlockSIMDPhrasesAsm64K:
 	SUBQ DI, R12
@@ -116099,6 +116852,9 @@ dictb5_find_unfused_24_encodeBetterBlockSIMDPhrasesAsm64K_lits:
 	JBE   dictb5_find_cost_25_encodeBetterBlockSIMDPhrasesAsm64K
 	INCL  BX
 	CMPQ  DI, $0x0000011d
+	JBE   dictb5_find_cost_25_encodeBetterBlockSIMDPhrasesAsm64K
+	INCL  BX
+	CMPQ  DI, $0x0001001d
 	JBE   dictb5_find_cost_25_encodeBetterBlockSIMDPhrasesAsm64K
 	INCL  BX
 
@@ -116285,6 +117041,9 @@ dictb5_find_unfused_31_encodeBetterBlockSIMDPhrasesAsm64K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_32_encodeBetterBlockSIMDPhrasesAsm64K
 	INCL  R11
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_32_encodeBetterBlockSIMDPhrasesAsm64K
+	INCL  R11
 
 dictb5_find_cost_32_encodeBetterBlockSIMDPhrasesAsm64K:
 	SUBQ R11, R13
@@ -116364,6 +117123,9 @@ dictb5_find_unfused_37_encodeBetterBlockSIMDPhrasesAsm64K_lits:
 	JBE   dictb5_find_cost_38_encodeBetterBlockSIMDPhrasesAsm64K
 	INCL  R11
 	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_38_encodeBetterBlockSIMDPhrasesAsm64K
+	INCL  R11
+	CMPQ  R12, $0x0001001d
 	JBE   dictb5_find_cost_38_encodeBetterBlockSIMDPhrasesAsm64K
 	INCL  R11
 
@@ -116447,6 +117209,9 @@ dictb5_find_unfused_43_encodeBetterBlockSIMDPhrasesAsm64K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_44_encodeBetterBlockSIMDPhrasesAsm64K
 	INCL  R11
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_44_encodeBetterBlockSIMDPhrasesAsm64K
+	INCL  R11
 
 dictb5_find_cost_44_encodeBetterBlockSIMDPhrasesAsm64K:
 	SUBQ R11, R13
@@ -116526,6 +117291,9 @@ dictb5_find_unfused_49_encodeBetterBlockSIMDPhrasesAsm64K_lits:
 	JBE   dictb5_find_cost_50_encodeBetterBlockSIMDPhrasesAsm64K
 	INCL  SI
 	CMPQ  R11, $0x0000011d
+	JBE   dictb5_find_cost_50_encodeBetterBlockSIMDPhrasesAsm64K
+	INCL  SI
+	CMPQ  R11, $0x0001001d
 	JBE   dictb5_find_cost_50_encodeBetterBlockSIMDPhrasesAsm64K
 	INCL  SI
 
@@ -116869,6 +117637,9 @@ dictb5_find_unfused_56_encodeBetterBlockSIMDPhrasesAsm64K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_57_encodeBetterBlockSIMDPhrasesAsm64K
 	INCL  R10
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_57_encodeBetterBlockSIMDPhrasesAsm64K
+	INCL  R10
 
 dictb5_find_cost_57_encodeBetterBlockSIMDPhrasesAsm64K:
 	SUBQ R10, R13
@@ -116948,6 +117719,9 @@ dictb5_find_unfused_62_encodeBetterBlockSIMDPhrasesAsm64K_lits:
 	JBE   dictb5_find_cost_63_encodeBetterBlockSIMDPhrasesAsm64K
 	INCL  R10
 	CMPQ  R12, $0x0000011d
+	JBE   dictb5_find_cost_63_encodeBetterBlockSIMDPhrasesAsm64K
+	INCL  R10
+	CMPQ  R12, $0x0001001d
 	JBE   dictb5_find_cost_63_encodeBetterBlockSIMDPhrasesAsm64K
 	INCL  R10
 
@@ -117031,6 +117805,9 @@ dictb5_find_unfused_68_encodeBetterBlockSIMDPhrasesAsm64K_lits:
 	CMPQ  R12, $0x0000011d
 	JBE   dictb5_find_cost_69_encodeBetterBlockSIMDPhrasesAsm64K
 	INCL  R10
+	CMPQ  R12, $0x0001001d
+	JBE   dictb5_find_cost_69_encodeBetterBlockSIMDPhrasesAsm64K
+	INCL  R10
 
 dictb5_find_cost_69_encodeBetterBlockSIMDPhrasesAsm64K:
 	SUBQ R10, R13
@@ -117110,6 +117887,9 @@ dictb5_find_unfused_74_encodeBetterBlockSIMDPhrasesAsm64K_lits:
 	JBE   dictb5_find_cost_75_encodeBetterBlockSIMDPhrasesAsm64K
 	INCL  SI
 	CMPQ  R10, $0x0000011d
+	JBE   dictb5_find_cost_75_encodeBetterBlockSIMDPhrasesAsm64K
+	INCL  SI
+	CMPQ  R10, $0x0001001d
 	JBE   dictb5_find_cost_75_encodeBetterBlockSIMDPhrasesAsm64K
 	INCL  SI
 
