@@ -371,7 +371,7 @@ func dictFlags(fs *flag.FlagSet) string {
 	var opts []string
 	fs.Visit(func(f *flag.Flag) {
 		switch f.Name {
-		case "size", "bs", "train", "effort", "phrases", "phrases.min", "phrases.size", "tables", "classic", "from":
+		case "size", "bs", "train", "effort", "phrases", "phrases.min", "phrases.size", "phrases.anylevel", "tables", "classic", "from":
 			opts = append(opts, "-"+f.Name+"="+f.Value.String())
 		}
 	})
@@ -380,14 +380,24 @@ func dictFlags(fs *flag.FlagSet) string {
 
 // withComment returns d with the comment of mz: the version and the date, the lines that say how d was made,
 // then the user's text, unless that is empty.
+// The user's text was checked before (checkComment), so if what mz adds makes the comment too long, d gets the
+// user's text alone, rather than failing after a long build.
 func withComment(d *minlz.Dict, lines []string, user string) *minlz.Dict {
 	lines = append([]string{fmt.Sprintf("Made by mz v%s on %s", version, time.Now().UTC().Format("2006-01-02 15:04 UTC"))}, lines...)
+	for i, l := range lines {
+		// File names need not be UTF-8.
+		lines[i] = strings.ToValidUTF8(l, "�")
+	}
 	if user != "" {
 		lines = append(lines, user)
 	}
-	d, err := d.WithComment(strings.Join(lines, "\n"))
+	cd, err := d.WithComment(strings.Join(lines, "\n"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "The comment holds only the text of -comment: with how mz made the dictionary, it is too long")
+		cd, err = d.WithComment(user)
+	}
 	exitErr(err)
-	return d
+	return cd
 }
 
 // addLine returns the comment c with the line text after it.
@@ -662,13 +672,19 @@ func commentLines(c string) string {
 	if c == "" {
 		return "none"
 	}
+	return strings.Join(printableLines(c), "\n                ")
+}
+
+// printableLines returns the lines of the comment c, those with characters that aren't printable quoted,
+// so a comment can't send control sequences to a terminal.
+func printableLines(c string) []string {
 	lines := strings.Split(strings.TrimSuffix(c, "\n"), "\n")
 	for i, l := range lines {
 		if strings.ContainsFunc(l, func(r rune) bool { return !unicode.IsPrint(r) && r != '\t' }) {
 			lines[i] = strconv.Quote(l)
 		}
 	}
-	return strings.Join(lines, "\n                ")
+	return lines
 }
 
 func mainDictComment(args []string) {
@@ -689,6 +705,8 @@ A comment is text about the dictionary, up to 16384 bytes of UTF-8.
 Changing the comment writes the file again under the same name: the ID of
 the dictionary stays the same, so compressed data still finds it as <id>`+minlzDictExt+`.
 Streams that include the dictionary leave its comment out.
+Lines with characters that aren't printable are shown quoted, as in Go;
+'mz dict info -save' writes the comment as it is.
 
 Options:`)
 		fs.PrintDefaults()
@@ -716,7 +734,7 @@ Options:`)
 	text := d.Comment()
 	if len(changes) == 0 {
 		if text != "" {
-			fmt.Println(strings.TrimSuffix(text, "\n"))
+			fmt.Println(strings.Join(printableLines(text), "\n"))
 		}
 		return
 	}
@@ -846,7 +864,9 @@ func mainDictExtract(args []string) {
 	fs.Usage = func() {
 		w := fs.Output()
 		_, _ = fmt.Fprintln(w, `Writes the dictionaries that compressed streams include to files named <id>`+minlzDictExt+`.
-Dictionaries that streams only name are listed on stderr.
+A file that already holds the dictionary is kept, with its comment, as streams
+include dictionaries without comments. Dictionaries that streams only name are
+listed on stderr.
 
 Options:`)
 		fs.PrintDefaults()
@@ -926,6 +946,12 @@ func extractDicts(name, dir string, safe, quiet bool, seen map[uint64]bool) {
 			}
 			seen[d.ID()] = true
 			file := filepath.Join(dir, dictFileName(d.ID()))
+			if sameDict(file, d) {
+				if !quiet {
+					fmt.Printf("%s: holds the dictionary from %s at offset %d already, kept\n", file, name, off)
+				}
+				continue
+			}
 			writeDict(d, file, safe)
 			if !quiet {
 				fmt.Printf("%s: %d bytes from %s at offset %d\n", file, n, name, off)
@@ -973,6 +999,16 @@ func writeDict(d *minlz.Dict, name string, safe bool) {
 	exitErr(err)
 	closeOutput(nil, f, false)
 	outputs = nil
+}
+
+// sameDict reports whether the file name holds d, maybe with another comment.
+func sameDict(name string, d *minlz.Dict) bool {
+	b, err := readFileMax(name, maxDictFile)
+	if err != nil {
+		return false
+	}
+	have, err := minlz.ParseDict(b)
+	return err == nil && have.ID() == d.ID()
 }
 
 // readFileMax returns the content of the file name, which may hold at most limit bytes.

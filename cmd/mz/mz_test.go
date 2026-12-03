@@ -946,12 +946,34 @@ func TestDictComment(t *testing.T) {
 	}
 	mzFail(t, dir, "give one of", "dict", "comment", "-set", "x", "-clear", name)
 	mzFail(t, dir, "at most 16384 bytes", "dict", "comment", "-set", strings.Repeat("x", 16385), name)
+	// Lines with control characters are shown quoted.
+	mzOK(t, dir, "dict", "comment", "-set", "a\x1b]0;title\a\nok", name)
+	if out := mzOK(t, dir, "dict", "comment", name); string(out) != `"a\x1b]0;title\a"`+"\nok\n" {
+		t.Errorf("shows %q", out)
+	}
 
-	// Streams include the dictionary without its comment.
+	// Streams include the dictionary without its comment, and extracting keeps a file that holds it.
 	mzOK(t, dir, "dict", "comment", "-set", "again", name)
 	mzOK(t, dir, "c", "-q", "-dict", name, "-o", "x.mz", "x")
 	mzOK(t, dir, "dict", "extract", "-q", "-o", "ex", "x.mz")
 	testFileIs(t, dir, filepath.Join("ex", name), testBare(t, d))
+	mzOK(t, dir, "dict", "extract", "-q", "x.mz")
+	check("again")
+
+	// -phrases.anylevel shapes the dictionary, so the comment records it. When what mz adds makes the comment
+	// too long, the comment holds the text of -comment alone.
+	build := []string{"dict", "build", "-size", "1K", "-level", "2", "-phrases", "100", "-cpu", "2", "-phrases.anylevel", "-o", "a.mzd"}
+	mzOK(t, dir, append(build, "s*.json")...)
+	if c := testDictFile(t, dir, "a.mzd").Comment(); !strings.Contains(c, "mz dict build -level=2 -phrases=100 -phrases.anylevel=true -size=1K\n") {
+		t.Errorf("comment:\n%s", c)
+	}
+	long := strings.Repeat("x", 16300)
+	if out := mzOK(t, dir, append(build, "-comment", long, "s*.json")...); !bytes.Contains(out, []byte("holds only the text of -comment")) {
+		t.Errorf("output:\n%s", out)
+	}
+	if c := testDictFile(t, dir, "a.mzd").Comment(); c != long {
+		t.Errorf("comment of %d bytes, want the %d of -comment", len(c), len(long))
+	}
 }
 
 // testZstdRepeat returns the zstd dictionary zd, whose content has size bytes, with the first repeat offset r.
@@ -1192,6 +1214,11 @@ func TestDictExtract(t *testing.T) {
 	mzOK(t, dir, "d", "-q", "-o", "y", "id.mz")
 	testFileIs(t, dir, "y", data)
 
+	// A file that holds the dictionary is kept, also with -safe, which refuses to overwrite another.
+	if out := mzOK(t, dir, "dict", "extract", "-safe", "cat.mz"); bytes.Count(out, []byte("already, kept")) != 2 {
+		t.Errorf("output:\n%s", out)
+	}
+	testWriteFiles(t, dir, map[string][]byte{dictFileName(dicts[0].ID()): []byte("other")})
 	mzFail(t, dir, "exists", "dict", "extract", "-safe", "cat.mz")
 	testWriteFiles(t, dir, map[string][]byte{"out/f": nil})
 	mzOK(t, dir, "dict", "extract", "-q", "-o", "out", "cat.mz")
