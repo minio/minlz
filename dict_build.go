@@ -63,6 +63,8 @@ type dictBuildOpts struct {
 	phrases, phraseShare, phraseSize int
 	tables, effort, workers          int
 	memory                           int64
+	// phrasesAny keeps the entries that LevelSmallest uses in the phrase books of the levels that find fewer.
+	phrasesAny bool
 	// stream is the stream of BuildStreamDicts, or nil.
 	stream *dictStream
 	levels []int
@@ -131,6 +133,18 @@ func DictBuildPhraseMaxSize(n int) DictBuildOption {
 			return fmt.Errorf("minlz: phrase book size %d out of range: must be at least 0", n)
 		}
 		o.phraseSize = n
+		return nil
+	}
+}
+
+// DictBuildPhrasesAnyLevel keeps phrase books usable at every level. By default, the phrase book of a level holds
+// only the entries that the level finds, and LevelSuperFastSIMD, LevelFastest, LevelBalanced and their SIMD levels
+// find fewer than LevelSmallest and LevelUltra: none shorter than 6 bytes, 8 at LevelSuperFastSIMD, and one of those
+// that start alike. With on, their phrase books also hold the entries that LevelSmallest uses, after their own,
+// which makes them larger. The phrase limits apply to all entries.
+func DictBuildPhrasesAnyLevel(on bool) DictBuildOption {
+	return func(o *dictBuildOpts) error {
+		o.phrasesAny = on
 		return nil
 	}
 }
@@ -313,7 +327,11 @@ func (o *dictBuildOpts) build(samples [][]byte, stream bool) ([]DictBuild, error
 		}
 		scale = max(n/max(dictBytes(pb.train), 1), 1)
 		for l := range o.levels {
-			books[l], uses[l] = entriesByUses(books[l], counts[l].uses)
+			if o.phrasesAny {
+				books[l], uses[l] = entriesByUsesKeep(books[l], counts[l].uses)
+			} else {
+				books[l], uses[l] = entriesByUses(books[l], counts[l].uses)
+			}
 		}
 		if err := o.refill(pb, train, contents, params, counts, n, books, builds); err != nil {
 			return nil, err
