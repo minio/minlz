@@ -19,6 +19,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"unicode/utf8"
 
 	"github.com/zeebo/xxh3"
 )
@@ -30,11 +31,14 @@ const (
 	maxEntry = 64
 	// maxPhraseBook is the largest decoded phrase book: the count, and 65535 lengths and entries.
 	maxPhraseBook = 2 + 65535 + 65535*maxEntry
+	// maxComment is the largest comment (SPEC_DICT.md 1.7).
+	maxComment = 16384
 )
 
 // Dict is a dictionary, as specified in SPEC_DICT.md.
 type Dict struct {
 	id      uint64
+	comment string
 	content []byte
 	// repeat is the repeat offset that blocks start with (2.1), from the repeat position pos, or -1 without one.
 	repeat, pos int
@@ -60,25 +64,11 @@ func ParseDict(b []byte) (*Dict, error) {
 	}
 	d := Dict{id: binary.LittleEndian.Uint64(b), repeat: 1, pos: -1}
 	b = b[8:]
-	if xxh3.Hash(b) != d.id {
-		return nil, fmt.Errorf("ID %016x is not the hash of the dictionary", d.id)
-	}
 	if len(b) == 0 {
 		return nil, errors.New("dictionary ends before its content block")
 	}
 	flags := b[0]
 	b = b[1:]
-	if flags>>3 != 0 {
-		return nil, fmt.Errorf("reserved flags set: %#x", flags)
-	}
-	var pos uint64
-	if flags&1 != 0 {
-		var n int
-		if pos, n = binary.Uvarint(b); n <= 0 {
-			return nil, errors.New("invalid repeat position")
-		}
-		b = b[n:]
-	}
 	// section returns the next section, which follows its size.
 	section := func(name string) ([]byte, error) {
 		size, n := binary.Uvarint(b)
@@ -92,8 +82,29 @@ func ParseDict(b []byte) (*Dict, error) {
 		b = b[n+int(size):]
 		return s, nil
 	}
-	var tables, phrases []byte
+	var comment []byte
 	var err error
+	if flags&8 != 0 {
+		if comment, err = section("comment"); err != nil {
+			return nil, err
+		}
+	}
+	// The ID hashes the dictionary without its comment (1.1).
+	if xxh3.Hash(append([]byte{flags &^ 8}, b...)) != d.id {
+		return nil, fmt.Errorf("ID %016x is not the hash of the dictionary", d.id)
+	}
+	if flags>>4 != 0 {
+		return nil, fmt.Errorf("reserved flags set: %#x", flags)
+	}
+	var pos uint64
+	if flags&1 != 0 {
+		var n int
+		if pos, n = binary.Uvarint(b); n <= 0 {
+			return nil, errors.New("invalid repeat position")
+		}
+		b = b[n:]
+	}
+	var tables, phrases []byte
 	if flags&2 != 0 {
 		if tables, err = section("tables"); err != nil {
 			return nil, err
@@ -127,12 +138,27 @@ func ParseDict(b []byte) (*Dict, error) {
 		}
 		d.phrases = true
 	}
+	if flags&8 != 0 {
+		c, err := sectionBlock(comment, maxComment)
+		switch {
+		case err != nil:
+			return nil, fmt.Errorf("comment: %w", err)
+		case !utf8.Valid(c):
+			return nil, errors.New("comment is not valid UTF-8")
+		}
+		d.comment = string(c)
+	}
 	return &d, nil
 }
 
 // ID returns the ID of the dictionary (SPEC_DICT.md 1.1).
 func (d *Dict) ID() uint64 {
 	return d.id
+}
+
+// Comment returns the comment, or "" without one (SPEC_DICT.md 1.7).
+func (d *Dict) Comment() string {
+	return d.comment
 }
 
 // Entries returns the entries of the phrase book, which must not be modified, or nil without one (SPEC_DICT.md 1.4).

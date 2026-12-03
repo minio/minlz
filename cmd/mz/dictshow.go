@@ -111,6 +111,9 @@ func (s dictShow) run(w io.Writer, b []byte, sum string) error {
 		writeTables(&t, tables)
 		s.saveFile(name+".tables.txt", t.Bytes())
 	}
+	if c := d.Comment(); c != "" {
+		s.saveFile(name+".comment.txt", []byte(c))
+	}
 	return nil
 }
 

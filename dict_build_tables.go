@@ -846,10 +846,10 @@ func dtSection(tabs *[simdLits + 1][]*dtTable) []byte {
 }
 
 // withTables returns d with the tables section b, after its size (SPEC_DICT.md 1.3), in place of the tables it has,
-// or without tables if b is nil.
+// or without tables if b is nil, and without a comment.
 func (d *Dict) withTables(b []byte) (*Dict, error) {
-	flags, rest := d.stored[dictIDSize], d.stored[dictIDSize+1:]
-	out := make([]byte, dictIDSize+1, len(d.stored)+binary.MaxVarintLen64+len(b))
+	flags, rest := d.bare[dictIDSize], d.bare[dictIDSize+1:]
+	out := make([]byte, dictIDSize+1, len(d.bare)+binary.MaxVarintLen64+len(b))
 	// d was parsed, so its varints are valid.
 	if flags&dictFlagRepeat != 0 {
 		_, n := binary.Uvarint(rest)

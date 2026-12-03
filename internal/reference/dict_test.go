@@ -26,16 +26,24 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/minio/minlz"
 	"github.com/minio/minlz/internal/pivco"
 	"github.com/zeebo/xxh3"
 )
 
-// withID returns the dictionary whose bytes after the ID are parts.
+// withID returns the dictionary whose bytes after the ID are parts, with the ID of SPEC_DICT.md 1.1:
+// the hash of the flags without bit 3, and of the bytes after the comment section if bit 3 is set.
 func withID(parts ...[]byte) []byte {
 	b := slices.Concat(parts...)
-	return append(binary.LittleEndian.AppendUint64(nil, xxh3.Hash(b)), b...)
+	h := b
+	if len(b) > 0 && b[0]&8 != 0 {
+		if size, n := binary.Uvarint(b[1:]); n > 0 && size <= uint64(len(b)-1-n) {
+			h = append([]byte{b[0] &^ 8}, b[1+n+int(size):]...)
+		}
+	}
+	return append(binary.LittleEndian.AppendUint64(nil, xxh3.Hash(h)), b...)
 }
 
 func uv(v uint64) []byte {
@@ -69,6 +77,7 @@ func phraseBook(entries ...[]byte) []byte {
 
 // testDict holds the parts of a dictionary.
 type testDict struct {
+	comment []byte   // the text of the comment, or nil for none
 	repeat  []byte   // the repeat position varint, or nil for none
 	tables  []byte   // the tables section after its size, or nil for none
 	entries [][]byte // the entries of the phrase book, or nil for none
@@ -78,6 +87,10 @@ type testDict struct {
 func (p testDict) bytes() []byte {
 	flags := []byte{0}
 	var b []byte
+	if p.comment != nil {
+		flags[0] |= 8
+		b = append(b, sized(stored(p.comment))...)
+	}
 	if p.repeat != nil {
 		flags[0] |= 1
 		b = append(b, p.repeat...)
@@ -577,6 +590,17 @@ func TestParseDict(t *testing.T) {
 		t.Fatal(err)
 	}
 	full := fullTables()
+	minlzComment, err := EncodeBlock([]byte(strings.Repeat("a comment, é\n", 20)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	simdComment, err := minlz.Encode(nil, []byte(strings.Repeat("a comment, é\n", 20)), minlz.LevelSmallestSIMD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if typ, _, _, _ := blockHeader(simdComment); typ != 1 {
+		t.Fatalf("comment block of type %d", typ)
+	}
 	tests := []struct {
 		name    string
 		dict    []byte
@@ -584,7 +608,14 @@ func TestParseDict(t *testing.T) {
 		repeat  int
 		entries [][]byte
 		tables  [5]int
+		comment string
 	}{
+		{name: "empty comment", dict: withID([]byte{8}, sized([]byte{0}), []byte{0}), repeat: 1},
+		{name: "stored comment", dict: withID([]byte{9}, sized(stored([]byte("comment"))), uv(2), stored(content)), content: content, repeat: len(content) - 2, comment: "comment"},
+		{name: "MinLZ comment", dict: withID([]byte{8}, sized(minlzComment), []byte{0}), repeat: 1, comment: strings.Repeat("a comment, é\n", 20)},
+		{name: "SIMD comment", dict: withID([]byte{8}, sized(simdComment), []byte{0}), repeat: 1, comment: strings.Repeat("a comment, é\n", 20)},
+		{name: "comment of 16384 bytes", dict: testDict{comment: bytes.Repeat([]byte("ü"), 8192)}.bytes(), repeat: 1, comment: strings.Repeat("ü", 8192)},
+		{name: "comment and all sections", dict: testDict{comment: []byte("c"), tables: tablesSection(full), entries: entries, content: content, repeat: uv(7)}.bytes(), content: content, repeat: len(content) - 7, entries: entries, tables: [5]int{4, 4, 4, 4, 3}, comment: "c"},
 		{name: "smallest", dict: withID([]byte{0, 0}), repeat: 1},
 		{name: "stored content", dict: withID([]byte{0}, stored(content)), content: content, repeat: 1},
 		{name: "repeat position 0", dict: withID([]byte{1, 0}, stored(content)), content: content, repeat: len(content)},
@@ -605,8 +636,8 @@ func TestParseDict(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if d.ID() != binary.LittleEndian.Uint64(tc.dict) {
-				t.Errorf("ID %x", d.ID())
+			if d.ID() != binary.LittleEndian.Uint64(tc.dict) || d.Comment() != tc.comment {
+				t.Errorf("ID %x, comment %.20q", d.ID(), d.Comment())
 			}
 			if !bytes.Equal(d.content, tc.content) || d.repeat != tc.repeat {
 				t.Errorf("content %q, repeat %d", d.content, d.repeat)
@@ -669,6 +700,9 @@ func TestParseDictErrors(t *testing.T) {
 	}
 	okLitLens := litLens(0, 1, 1)
 	valid := withID([]byte{0}, content)
+	// The ID of a dictionary with a comment doesn't hash the comment (1.1).
+	hashedComment := slices.Concat([]byte{8}, sized(stored([]byte("c"))), content)
+	hashedComment = append(binary.LittleEndian.AppendUint64(nil, xxh3.Hash(hashedComment)), hashedComment...)
 	badID := bytes.Clone(valid)
 	badID[3] ^= 4
 	tokCodes := func(lens *[256]uint8) []byte {
@@ -691,7 +725,18 @@ func TestParseDictErrors(t *testing.T) {
 		{"only an ID", withID(), "ends before its content block"},
 		{"no content block", withID([]byte{0}), "ends before its content block"},
 		{"wrong ID", badID, "is not the hash"},
-		{"reserved flag 3", withID([]byte{8}, content), "reserved flags"},
+		{"reserved flag 4", withID([]byte{0x10}, content), "reserved flags"},
+		{"reserved flag 4 with a comment", withID([]byte{0x18}, sized([]byte{0}), content), "reserved flags"},
+		{"comment size of 11 bytes", withID([]byte{8}, bytes.Repeat([]byte{0x80}, 10), []byte{0}, content), "invalid comment size"},
+		{"comment size past the end", withID([]byte{8, 100}, content), "comment size 100 past the end"},
+		{"ID that hashes the comment", hashedComment, "is not the hash"},
+		{"empty comment section", withID([]byte{8, 0}, content), "src length is zero"},
+		{"comment not UTF-8", withID([]byte{8}, sized(stored([]byte("a\xff"))), content), "not valid UTF-8"},
+		{"comment with a surrogate", withID([]byte{8}, sized(stored([]byte("\xed\xa0\x80"))), content), "not valid UTF-8"},
+		{"comment of 16385 bytes", withID([]byte{8}, sized(stored(make([]byte, maxComment+1))), content), "above 16384"},
+		{"comment header above 16384", withID([]byte{8}, sized(slices.Concat([]byte{0}, uv(maxComment+1), []byte{0, 'a'})), content), "above 16384"},
+		{"corrupt comment", withID([]byte{8}, sized([]byte{0, 5, 0x00, 'a'}), content), "mismatching output size"},
+		{"comment of type 3", withID([]byte{8}, sized([]byte{0, 0x84, 0x80, 0x80, 0x18, 0x0c, 0, 0, 1, 1}), content), "block of type 3"},
 		{"reserved flag 7", withID([]byte{0x80}, content), "reserved flags"},
 		{"repeat position of 11 bytes", withID([]byte{1}, bytes.Repeat([]byte{0x80}, 10), []byte{0}, content), "invalid repeat position"},
 		{"repeat position above 64 bits", withID([]byte{1}, bytes.Repeat([]byte{0xff}, 9), []byte{2}, content), "invalid repeat position"},
@@ -764,6 +809,7 @@ func TestParseDictErrors(t *testing.T) {
 		tables([5]byte{0: 1}, tokCodes(uniformLens(streamValues(streamTokens, true)))),
 		book(stored(phraseBook(make([]byte, 64)))),
 		withID([]byte{0}, stored(make([]byte, maxDictContent))),
+		withID([]byte{8}, sized(stored(make([]byte, maxComment))), content),
 	} {
 		if _, err := ParseDict(dict); err != nil {
 			t.Errorf("valid %x: %v", dict[8:min(len(dict), 40)], err)
@@ -1709,6 +1755,8 @@ func FuzzParseDict(f *testing.F) {
 		{content: []byte("content"), repeat: uv(3)},
 		{content: []byte("content"), entries: testEntries(20), tables: tablesSection(fullTables())},
 		{entries: [][]byte{}, tables: make([]byte, 5)},
+		{comment: []byte{}},
+		{comment: []byte("a comment"), content: []byte("content"), repeat: uv(3), entries: testEntries(5)},
 	} {
 		f.Add(p.bytes()[8:])
 	}
@@ -1724,6 +1772,8 @@ func FuzzParseDict(f *testing.F) {
 			t.Fatalf("repeat %d with a content of %d bytes", d.repeat, len(d.content))
 		case len(d.entries) > 65535:
 			t.Fatalf("%d entries", len(d.entries))
+		case len(d.comment) > maxComment || !utf8.ValidString(d.comment):
+			t.Fatalf("comment %q", d.comment)
 		}
 		for _, e := range d.entries {
 			if len(e) > maxEntry {

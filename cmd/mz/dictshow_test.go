@@ -15,6 +15,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -60,7 +61,7 @@ func TestDictInfoShow(t *testing.T) {
 
 	summary := fmt.Sprintf("d.mzd:\n  ID:           %s\n  Size:         %d bytes\n  Content:      81 bytes\n  Repeat:       68\n"+
 		"  Tables:       1 tokens, 1 literal lengths, 0 offset symbols, 0 escapes, 2 literals\n"+
-		"  Phrase book:  5 phrases, 14 bytes\n  Valid:        yes\n", dictIDString(d.ID()), len(d.Bytes()))
+		"  Phrase book:  5 phrases, 14 bytes\n  Comment:      none\n  Valid:        yes\n", dictIDString(d.ID()), len(d.Bytes()))
 	contentLines := []string{
 		"",
 		"  Content, 64 bytes per line:",
@@ -150,7 +151,9 @@ func TestDictInfoShow(t *testing.T) {
 		t.Errorf("entries %q, want %q", got, entries)
 	}
 	mzOK(t, dir, "dict", "convert", "-q", "-from", "raw", "-o", "back.mzd", id+".content")
-	testFileIs(t, dir, "back.mzd", plain.Bytes())
+	if back := testDictFile(t, dir, "back.mzd"); !bytes.Equal(testBare(t, back), plain.Bytes()) {
+		t.Error("back.mzd differs")
+	}
 
 	// A dictionary of content alone has no phrase book or tables to save.
 	mzOK(t, dir, "dict", "info", "-save", "parts", "c.mzd")

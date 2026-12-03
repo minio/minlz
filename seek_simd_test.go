@@ -491,7 +491,8 @@ func TestReadSeekerDict(t *testing.T) {
 	for k, s := range ix.Streams {
 		d, size := []*Dict{dA, nil, dB, dA, dB}[k], 0
 		if k == 0 || k == 4 {
-			size = chunkHeaderSize + len(d.Bytes())
+			// Without the comment of dB.
+			size = chunkHeaderSize + len(d.bare)
 		}
 		if s.HasDict != (d != nil) || d != nil && (s.DictID != d.ID() || s.DictSize != size) || s.SIMD != (k == 2 || k == 4) {
 			t.Fatalf("stream %d: %+v", k, s)
@@ -532,7 +533,7 @@ func TestReadSeekerDict(t *testing.T) {
 		t.Fatal(err)
 	}
 	e0, e1 := ix.Offsets[1].UncompressedOffset, ix.Offsets[len(ix.Offsets)-1].UncompressedOffset
-	for i, c := range []struct{ off, min int64 }{{e0, int64(len(dA.Bytes()))}, {e1, int64(len(dB.Bytes()))}, {e0, 0}} {
+	for i, c := range []struct{ off, min int64 }{{e0, int64(len(dA.bare))}, {e1, int64(len(dB.bare))}, {e0, 0}} {
 		n := counted.n
 		if _, err := rs.Seek(c.off, io.SeekStart); err != nil {
 			t.Fatal(err)
@@ -676,12 +677,16 @@ func TestReadSeekerDict(t *testing.T) {
 	testIndexDecode(t, "entries at identifiers", stream, at.appendTo(nil, at.TotalUncompressed, at.TotalCompressed), want,
 		[]int64{0, 5, int64(len(aWant)) - 100<<10, int64(len(want)) - 10})
 
-	// The index of the writer lists its stream.
+	// The index of the writer lists its stream, with the size of the dictionary chunk it wrote, without the comment.
 	data := testDictRecords(30, 3<<20)
+	dAc, err := dA.WithComment(testComment)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, byID := range []bool{false, true} {
-		opt, size, dicts := WriterDict(dA), chunkHeaderSize+len(dA.Bytes()), []*Dict(nil)
+		opt, size, dicts := WriterDict(dAc), chunkHeaderSize+len(dA.Bytes()), []*Dict(nil)
 		if byID {
-			opt, size, dicts = WriterDictID(dA), 0, []*Dict{dA}
+			opt, size, dicts = WriterDictID(dAc), 0, []*Dict{dAc}
 		}
 		stream := testDictStream(t, data, 2, opt, WriterAddIndex(true), WriterBlockSize(32<<10), WriterConcurrency(4))
 		rs := newRS(stream, nil, ReaderDicts(dicts...))

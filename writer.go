@@ -242,7 +242,7 @@ func (w *Writer) Reset(writer io.Writer) {
 		s, _ := newStreamInfo(0, w.header()[chunkHeaderSize+len(magicBody):])
 		s.DictID = w.dict.ID()
 		if !w.dictID {
-			s.DictSize = chunkHeaderSize + len(w.dict.Bytes())
+			s.DictSize = chunkHeaderSize + len(w.dict.bare)
 		}
 		w.index.Streams, w.index.listStreams = append(w.index.Streams, s), true
 	}
@@ -1403,7 +1403,8 @@ func WriterBlockSize(n int) WriterOption {
 	}
 }
 
-// WriterDict makes the writer encode blocks with the dictionary d, at every level, and embed d in the stream.
+// WriterDict makes the writer encode blocks with the dictionary d, at every level, and embed d in the stream,
+// without its comment.
 // Readers then need nothing else to decode the stream.
 // Blocks get smaller, as described at WriterBlockSize.
 func WriterDict(d *Dict) WriterOption {
@@ -1749,8 +1750,8 @@ func (w *Writer) startStream(sync bool) error {
 	if d := w.dict; d != nil && w.dictID {
 		parts = append(parts, binary.LittleEndian.AppendUint64([]byte{chunkTypeDictID, dictIDSize, 0, 0}, d.ID()))
 	} else if d != nil {
-		n := len(d.Bytes())
-		parts = append(parts, []byte{chunkTypeDict, byte(n), byte(n >> 8), byte(n >> 16)}, d.Bytes())
+		n := len(d.bare)
+		parts = append(parts, []byte{chunkTypeDict, byte(n), byte(n >> 8), byte(n >> 16)}, d.bare)
 	}
 	if w.sidecar == nil && w.searchCfg != nil {
 		parts = append(parts, w.searchCfg.marshalSearchInfoChunk())
