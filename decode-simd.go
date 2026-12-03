@@ -20,6 +20,7 @@ import (
 	"math/bits"
 	"sync"
 
+	"github.com/minio/minlz/internal/cpu"
 	"github.com/minio/minlz/internal/pivco"
 	"github.com/minio/minlz/internal/race"
 	"github.com/zeebo/xxh3"
@@ -1368,9 +1369,15 @@ func (d *Dict) decodeSIMD(dst, block []byte, size int, phrases bool) ([]byte, er
 	if n <= 0 || n >= len(block) || len(block)+simdMinSaving > size || block[n]&0xe0 != 0 || block[n]&7 > 6 {
 		return nil, ErrCorrupt
 	}
-	// Copies cost more when the content stays in place, so large blocks copy it in front, as decodeMinLZ does.
+	// Operations cost more when the content stays in place, so large blocks copy it in front, as decodeMinLZ does.
+	// With AVX-512 they also lose its loops: there are none for the content in place. Measured on records and on sets
+	// with built dictionaries, copying wins from about cl/4 on with AVX-512, and from cl/2 on with AVX2.
 	cl := len(d.content)
-	inPlace := size < cl/2 || cap(dst) < cl+size
+	lim := cl / 2
+	if cpu.AVX512 {
+		lim = cl / 4
+	}
+	inPlace := size < lim || cap(dst) < cl+size
 	if dictDecodePlace != 0 {
 		inPlace = dictDecodePlace == 1
 	}

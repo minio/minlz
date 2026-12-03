@@ -323,8 +323,9 @@ func BenchmarkRandomDecodeBlock1MB(b *testing.B) {
 }
 
 // BenchmarkDictDecodeSIMD decodes SIMD blocks of type 2 and 4 (with entries of a phrase book), of records of about 1 KB
-// and of 4 KB, 64 KB and 1 MB, with 64 KB of content in place (inplace), copied in front of the output (copy),
+// and of 4 KB to 1 MB, with 64 KB of content in place (inplace), copied in front of the output (copy),
 // or as Dict.Decode chooses (auto). A run cycles through up to 64 distinct blocks, as one block in cache hides costs.
+// The sizes from 4 KB to 32 KB bracket where in place stops being faster (see Dict.decodeSIMD).
 func BenchmarkDictDecodeSIMD(b *testing.B) {
 	defer func(p int) { dictDecodePlace = p }(dictDecodePlace)
 	content := testDictRecords(1, 64<<10)
@@ -333,7 +334,7 @@ func BenchmarkDictDecodeSIMD(b *testing.B) {
 		b.Fatal(err)
 	}
 	type4 := testPhraseDict(b, content, -1, testDictRecordEntries())
-	for _, size := range []int{1000, 4 << 10, 64 << 10, 1 << 20} {
+	for _, size := range []int{1000, 4 << 10, 8 << 10, 16 << 10, 32 << 10, 64 << 10, 1 << 20} {
 		srcs := make([][]byte, max(1, min(64, (4<<20)/size)))
 		for i := range srcs {
 			srcs[i] = testDictRecords(int64(2+i), size)
