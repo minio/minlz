@@ -524,6 +524,74 @@ Prefix filtering can reduce table size by only indexing positions after specific
 (e.g. `"` and `:` for JSON). See [SEARCH.md](SEARCH.md) for parameter tuning, prefix
 configuration, API details, and CLI usage.
 
+## Dictionaries
+
+A dictionary holds data that blocks refer to, so they compress better, most of all small ones.
+It holds content that blocks copy from as if it came just before them,
+and it can hold a phrase book of strings that blocks copy by number,
+and for SIMD levels, tables that blocks can use instead of including their own.
+
+Build dictionaries from samples of the data they will compress.
+A dictionary works at every level, but compresses best at the level it was built for,
+so `BuildDicts` builds one for each level you ask for:
+
+```Go
+	// samples are records like those the dictionary will compress.
+	builds, err := minlz.BuildDicts(samples, []int{minlz.LevelBalanced})
+	if err != nil {
+		return err
+	}
+	b := builds[0]
+	fmt.Printf("Test samples: %d bytes without the dictionary, %d with it\n", b.Without, b.Size)
+	dict := b.Dict
+
+	// Save the dictionary, and load it again later.
+	err = os.WriteFile("records.mzd", dict.Bytes(), 0o644)
+	...
+	dict, err = minlz.ParseDict(data)
+```
+
+The last quarter of the samples tests the dictionaries and is not used to build them,
+so the result shows what to expect on new data.
+`BuildStreamDicts` builds dictionaries for a stream, cut into blocks as the Writer will cut it.
+`NewDict` makes a dictionary of content only, for example the content of a zstd or S2 dictionary.
+
+A dictionary can be used by any number of goroutines at once.
+
+### Blocks with a Dictionary
+
+```Go
+	compressed, err := dict.Encode(nil, record, minlz.LevelBalanced)
+	...
+	record, err = dict.Decode(nil, compressed)
+```
+
+Decoding needs the dictionary that the block was encoded with.
+Use the slice that `Decode` returns: it may not start at `dst[0]`.
+
+### Streams with a Dictionary
+
+`WriterDict` includes the dictionary in the stream, so readers need nothing else.
+`WriterDictID` only names the dictionary by its ID, so readers must be given it:
+
+```Go
+	w := minlz.NewWriter(output, minlz.WriterDictID(dict))
+	...
+	r := minlz.NewReader(input, minlz.ReaderDicts(dict))
+```
+
+`ReaderDictResolver` can look up dictionaries by ID instead.
+A reader without a dictionary that a stream needs returns a `DictMissingError` with its ID.
+With a dictionary, blocks hold the block size minus the content size of the dictionary.
+
+### Dictionary IDs
+
+A dictionary is identified by a 64 bit hash of it.
+IDs are not globally unique: among n different dictionaries, two share an ID with
+a probability of about n²/2⁶⁵. So don't mix more dictionaries than needed in one context,
+such as those given to one reader.
+The hash is not cryptographic either, so an ID doesn't prove where a dictionary came from.
+
 ## Build Tags
 
 The following build tags can be used to control which speed improvements are used:
@@ -1063,6 +1131,35 @@ $ mz c -search=4 -search.prefixes="," data.csv
 ```
 
 Without search tables, the search command falls back to decompressing every block.
+
+## Dictionaries
+
+`mz dict build` builds dictionaries from sample files, one for each level of `-level`:
+
+```
+λ mz dict build -level 1,2 samples/*.json
+```
+
+With one input file, it builds them for a stream of that file, with blocks of `-bs`:
+
+```
+λ mz dict build -level 2 -bs 1M server.log
+```
+
+Dictionaries are written as `<id>.mzd`, where `<id>` is the ID of the dictionary,
+such as `3680-7aae-2472-a609.mzd`.
+
+`mz c -dict <file>` compresses with a dictionary, which streams include.
+With `-dict.id`, streams only name it, and decompressing them needs the dictionary file:
+mz looks for `<id>.mzd` next to the input, in the current directory, in `-dict.dir`
+and in the directories of `MZ_DICT_PATH`, or takes it from `mz d -dict <file>`.
+Blocks (`mz c -block`) always need `-dict` to decompress.
+
+Other commands:
+- `mz dict convert` converts a zstd, S2 or raw dictionary to a MinLZ dictionary.
+- `mz dict info` shows what dictionaries hold. `-show` prints their parts, and `-save` writes them to files.
+- `mz dict extract` writes the dictionaries that compressed streams include to files.
+- `mz stats` shows what the blocks of streams take from their dictionaries.
 
 # Snappy/S2 Compatibility
 
