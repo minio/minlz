@@ -476,15 +476,17 @@ type ultraEnt struct{ idx, len int32 }
 func (u *ultraParser) entAll(cur, end int) []ultraEnt {
 	out, c := u.es[:0], u.ph
 	cv, last := load64(u.src, cur), 0
-	ch := c.chain(cv)
-	for k := 0; k < len(ch); k += 2 {
-		m := ch[k+1]
-		n := int(m >> 24 & 0xff)
-		if n == last || cur+n > end || !c.at(u.src, cur, cv, ch[k], m) {
-			continue
+	long, short := c.chains(cv)
+	for _, ch := range [2][]uint64{long, short} {
+		for k := 0; k < len(ch); k += 2 {
+			m := ch[k+1]
+			n := int(m >> 24 & 0xff)
+			if n == last || cur+n > end || !c.at(u.src, cur, cv, ch[k], m) {
+				continue
+			}
+			out = append(out, ultraEnt{int32(m >> 32 & 0xffff), int32(n)})
+			last = n
 		}
-		out = append(out, ultraEnt{int32(m >> 32 & 0xffff), int32(n)})
-		last = n
 	}
 	u.es = out
 	return out

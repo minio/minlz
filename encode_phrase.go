@@ -58,37 +58,42 @@ var dictProbes = [LevelBalanced + 2]uint8{
 
 // phraseChains is the index of Smallest and Ultra (P2): the entries in chains, one for each hash of their first 4 bytes,
 // longest first, then lowest number first, so the first entry that matches is the longest and the cheapest of its length.
-// A chain is a run of ents, which holds the first bytes of its entries: most entries are rejected without the book.
+// A walk looks at the first phraseChainMax entries of a chain, which the index keeps.
+//
+// The index holds a chain in two runs of ents, which have the first bytes of their entries: its entries of 8 bytes
+// or more by a hash of their first 8 bytes, then its shorter ones. A walk rejects entries without the book, and passes
+// over most entries with other first 8 bytes, which make chains long, without a look.
 type phraseChains struct {
 	// buf is the phrase book with its padding, as in dictPhrases.
-	buf  []byte
-	bits uint8
-	// The chain of hash h is ents[2*head[h] : 2*head[h+1]]. Entries number at most 65535.
-	head []uint16
-	// ents has 2 words for each entry of the chains: the first 8 bytes of the entry, or as many as it has, then its offset
-	// in buf, its length in bits 24-31, its number in bits 32-47, in bits 48-55 the shift that drops the bytes past
-	// the entry from a compare of 8, as phraseBuckets, and bit 63 set if it has more than 8 bytes.
+	buf []byte
+	// bits are those of the hashes of 4 bytes, and long those of the hashes of 8.
+	bits, long uint8
+	// The entries of 4-7 bytes of the chain of hash h are ents[2*short[h] : 2*short[h+1]], and those of 8 bytes or more
+	// whose first 8 hash to h ents[2*heads[h] : 2*heads[h+1]]. Entries number at most 65535.
+	short, heads []uint16
+	// ents has 2 words for each entry: its first 8 bytes, or as many as it has, then its offset in buf, its length
+	// in bits 24-31, its number in bits 32-47, in bits 48-55 the shift that drops the bytes past the entry from a compare
+	// of 8, as phraseBuckets, and bit 63 set if it has more than 8 bytes.
 	ents []uint64
 }
 
 func newPhraseChains(p *dictPhrases) *phraseChains {
 	type ent struct {
-		h uint32
-		i uint16
-		l uint8
+		h     uint32
+		i     uint16
+		l     uint8
+		first uint64
 	}
 	var order []ent
 	buf := p.buf[:cap(p.buf)]
 	for i := range p.count {
 		if e := p.dir[i]; e>>24 >= phraseMinEntry {
-			order = append(order, ent{h: load32(buf, int(e&(1<<24-1))), i: uint16(i), l: uint8(e >> 24)})
+			l := uint8(e >> 24)
+			sh := 64 - 8*min(l, 8)
+			order = append(order, ent{i: uint16(i), l: l, first: load64(buf, int(e&(1<<24-1))) << sh >> sh})
 		}
 	}
-	b := uint8(min(16, max(8, bits.Len(uint(len(order)))+1)))
-	for k := range order {
-		order[k].h = hash4(uint64(order[k].h), b)
-	}
-	slices.SortFunc(order, func(x, y ent) int {
+	byHash := func(x, y ent) int {
 		switch {
 		case x.h != y.h:
 			return int(x.h) - int(y.h)
@@ -96,30 +101,56 @@ func newPhraseChains(p *dictPhrases) *phraseChains {
 			return int(y.l) - int(x.l)
 		}
 		return int(x.i) - int(y.i)
-	})
-	c := &phraseChains{buf: buf, bits: b, head: make([]uint16, 1<<b+1), ents: make([]uint64, 0, 2*len(order))}
-	for k, o := range order {
-		e := p.dir[o.i]
-		sh := uint64(64 - 8*min(o.l, 8))
-		m := uint64(e) | uint64(o.i)<<32 | sh<<48
-		if o.l > 8 {
-			m |= 1 << 63
-		}
-		c.ents = append(c.ents, load64(buf, int(e&(1<<24-1)))<<sh>>sh, m)
-		c.head[o.h+1] = uint16(k + 1)
 	}
-	// Hashes without entries start where the chain before them ends.
-	for h := range len(c.head) - 1 {
-		c.head[h+1] = max(c.head[h+1], c.head[h])
+	b := uint8(min(16, max(8, bits.Len(uint(len(order)))+1)))
+	for k := range order {
+		order[k].h = hash4(order[k].first, b)
+	}
+	slices.SortFunc(order, byHash)
+	var short, long []ent
+	for k, o := range order {
+		switch {
+		case k >= phraseChainMax && order[k-phraseChainMax].h == o.h:
+			// No walk gets this far into its chain.
+		case o.l < 8:
+			short = append(short, o)
+		default:
+			long = append(long, o)
+		}
+	}
+	bl := uint8(min(16, max(8, bits.Len(uint(len(long)))+1)))
+	for k := range long {
+		long[k].h = hash8(long[k].first, bl)
+	}
+	slices.SortFunc(long, byHash)
+	c := &phraseChains{buf: buf, bits: b, long: bl, short: make([]uint16, 1<<b+1), heads: make([]uint16, 1<<bl+1),
+		ents: make([]uint64, 0, 2*(len(short)+len(long)))}
+	for _, r := range [2]struct {
+		head []uint16
+		ents []ent
+	}{{c.heads, long}, {c.short, short}} {
+		r.head[0] = uint16(len(c.ents) / 2)
+		for _, o := range r.ents {
+			e := p.dir[o.i]
+			m := uint64(e) | uint64(o.i)<<32 | uint64(64-8*min(o.l, 8))<<48
+			if o.l > 8 {
+				m |= 1 << 63
+			}
+			c.ents = append(c.ents, o.first, m)
+			r.head[o.h+1] = uint16(len(c.ents) / 2)
+		}
+		// Hashes without entries start where the run before them ends.
+		for h := range len(r.head) - 1 {
+			r.head[h+1] = max(r.head[h+1], r.head[h])
+		}
 	}
 	return c
 }
 
-// chain returns the chain of the entries whose first 4 bytes are those of cv, at most phraseChainMax of them.
-func (c *phraseChains) chain(cv uint64) []uint64 {
-	h := hash4(cv, c.bits)
-	from := int(c.head[h])
-	return c.ents[2*from : 2*min(int(c.head[h+1]), from+phraseChainMax)]
+// chains returns the runs of the chain of the entries that may be at the 8 bytes cv: the long entries, then the short.
+func (c *phraseChains) chains(cv uint64) (long, short []uint64) {
+	h, s := hash8(cv, c.long), hash4(cv, c.bits)
+	return c.ents[2*int(c.heads[h]) : 2*int(c.heads[h+1])], c.ents[2*int(c.short[s]) : 2*int(c.short[s+1])]
 }
 
 // at reports whether entry m of a chain, with first bytes first, is at src[p:], whose 8 bytes are cv.
@@ -138,10 +169,12 @@ func (c *phraseChains) rest(src []byte, p int, m uint64) bool {
 // or a length of 0. src has 8 bytes to read at p.
 func (c *phraseChains) longest(src []byte, p int) (idx, n int) {
 	cv := load64(src, p)
-	ch := c.chain(cv)
-	for k := 0; k < len(ch); k += 2 {
-		if m := ch[k+1]; c.at(src, p, cv, ch[k], m) {
-			return int(m >> 32 & 0xffff), int(m >> 24 & 0xff)
+	long, short := c.chains(cv)
+	for _, ch := range [2][]uint64{long, short} {
+		for k := 0; k < len(ch); k += 2 {
+			if m := ch[k+1]; c.at(src, p, cv, ch[k], m) {
+				return int(m >> 32 & 0xffff), int(m >> 24 & 0xff)
+			}
 		}
 	}
 	return 0, 0

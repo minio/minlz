@@ -2691,6 +2691,77 @@ func TestDictEncodeSIMDPhrases(t *testing.T) {
 	}
 }
 
+// TestDictPhraseIndexes checks the indexes of the phrase book against plain searches of the entries:
+// phraseChains.longest against the first phraseChainMax entries of the chain of the first 4 bytes, longest first,
+// then lowest number first, and phraseBuckets.find against the slots of the bucket in number order,
+// with books of many entries that share their first 4 or 8 bytes, and short ones.
+func TestDictPhraseIndexes(t *testing.T) {
+	rng := rand.New(rand.NewSource(3))
+	alpha := "ab-\"0"
+	word := func(n int) string {
+		b := make([]byte, n)
+		for i := range b {
+			b[i] = alpha[rng.Intn(len(alpha))]
+		}
+		return string(b)
+	}
+	for _, count := range []int{40, 3000, 30000} {
+		var entries []string
+		for range count {
+			// Few first bytes, so chains are long and buckets full.
+			entries = append(entries, word(4)+word(rng.Intn(4))+word(rng.Intn(3)*rng.Intn(28)))
+		}
+		d, _ := testSIMDDict(t, nil, -1, nil, entries)
+		p := d.phrases
+		c, x := p.chainIndex(), p.bucketIndex()
+		var src []byte
+		for len(src) < 1<<16 {
+			if rng.Intn(3) == 0 {
+				src = append(src, word(rng.Intn(10))...)
+			} else {
+				src = append(src, entries[rng.Intn(len(entries))]...)
+			}
+		}
+		chains := map[uint32][]int{}
+		for i := range p.count {
+			if int(p.dir[i]>>24) >= phraseMinEntry {
+				h := hash4(uint64(load32(p.buf, int(p.dir[i]&(1<<24-1)))), c.bits)
+				chains[h] = append(chains[h], i)
+			}
+		}
+		for _, ch := range chains {
+			slices.SortStableFunc(ch, func(a, b int) int { return int(p.dir[b]>>24) - int(p.dir[a]>>24) })
+		}
+		for pos := 0; pos+8 <= len(src); pos++ {
+			first := uint64(load32(src, pos))
+			chain := chains[hash4(first, c.bits)]
+			wi, wn := 0, 0
+			for _, i := range chain[:min(len(chain), phraseChainMax)] {
+				if n := int(p.dir[i] >> 24); pos+n <= len(src) && phraseEq(src, pos, p.buf, int(p.dir[i]&(1<<24-1)), n) {
+					wi, wn = i, n
+					break
+				}
+			}
+			if i, n := c.longest(src, pos); i != wi || n != wn {
+				t.Fatalf("%d entries, position %d: longest %d of %d bytes, want %d of %d", count, pos, i, n, wi, wn)
+			}
+			ll := rng.Intn(40)
+			wi, wn, gain := 0, 0, 0
+			bk := x.b[2*phraseSlots*int(hash4(first, x.bits)):][:2*phraseSlots]
+			for k := 0; k < len(bk) && bk[k+1] != 0; k += 2 {
+				i := int(bk[k+1] >> 32 & 0xffff)
+				n := int(p.dir[i] >> 24)
+				if g := n - entryCost(ll, i); pos+n <= len(src) && phraseEq(src, pos, p.buf, int(p.dir[i]&(1<<24-1)), n) && g > gain {
+					wi, wn, gain = i, n, g
+				}
+			}
+			if i, n := x.find(src, pos, load64(src, pos), ll); i != wi || n != wn {
+				t.Fatalf("%d entries, position %d, %d literals: find %d of %d bytes, want %d of %d", count, pos, ll, i, n, wi, wn)
+			}
+		}
+	}
+}
+
 // TestDictEncodeSIMDPhrasesLongLits checks that the parsers price an entry after more than 29+65536 literals,
 // whose header takes 4 bytes (entryCost), alike in Go and assembly: an entry of 6 bytes then gains nothing.
 func TestDictEncodeSIMDPhrasesLongLits(t *testing.T) {
