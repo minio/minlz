@@ -828,21 +828,29 @@ func simdEntropyBits(h []uint64, n int) int {
 	return max(e, 0) >> 8
 }
 
-// simdMaxEntropy is log2 of the alphabet size of each stream, in 1/256 bits, rounded up.
-var simdMaxEntropy = func() (m [simdLits + 1]int) {
-	for k, n := range simdCodeBytes {
-		m[k] = int(math.Ceil(256 * math.Log2(float64(2*n))))
-	}
-	return m
-}()
+// simdMaxEntropy is log2 of the alphabet size 2*simdCodeBytes[k] of each stream, in 1/256 bits, rounded up.
+// The log2 tables are literals, so the float math of a platform can't change the output. TestSIMDLog2Tables checks them.
+var simdMaxEntropy = [simdLits + 1]int{simdTok: 1815, simdLL: 1303, simdOffc: 1910, simdEsc: 2048, simdLits: 2048}
 
-// simdLog2Frac holds log2(1+i/256) in 1/256 units.
-var simdLog2Frac = func() (t [256]uint8) {
-	for i := range t {
-		t[i] = uint8(math.Round(256 * math.Log2(1+float64(i)/256)))
-	}
-	return t
-}()
+// simdLog2Frac holds log2(1+i/256) in 1/256 units, rounded.
+var simdLog2Frac = [256]uint8{
+	0, 1, 3, 4, 6, 7, 9, 10, 11, 13, 14, 16, 17, 18, 20, 21,
+	22, 24, 25, 26, 28, 29, 30, 32, 33, 34, 36, 37, 38, 40, 41, 42,
+	44, 45, 46, 47, 49, 50, 51, 52, 54, 55, 56, 57, 59, 60, 61, 62,
+	63, 65, 66, 67, 68, 69, 71, 72, 73, 74, 75, 77, 78, 79, 80, 81,
+	82, 84, 85, 86, 87, 88, 89, 90, 92, 93, 94, 95, 96, 97, 98, 99,
+	100, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 116, 117,
+	118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133,
+	134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149,
+	150, 151, 152, 153, 154, 155, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164,
+	165, 166, 167, 168, 169, 169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 178,
+	179, 180, 181, 182, 183, 184, 185, 185, 186, 187, 188, 189, 190, 191, 192, 192,
+	193, 194, 195, 196, 197, 198, 198, 199, 200, 201, 202, 203, 203, 204, 205, 206,
+	207, 208, 208, 209, 210, 211, 212, 212, 213, 214, 215, 216, 216, 217, 218, 219,
+	220, 220, 221, 222, 223, 224, 224, 225, 226, 227, 228, 228, 229, 230, 231, 231,
+	232, 233, 234, 234, 235, 236, 237, 238, 238, 239, 240, 241, 241, 242, 243, 244,
+	244, 245, 246, 247, 247, 248, 249, 249, 250, 251, 252, 252, 253, 254, 255, 255,
+}
 
 // simdLog2 returns log2(x) for x > 0 in 1/256 units, from the 9 top bits of x.
 func simdLog2(x uint64) int {
