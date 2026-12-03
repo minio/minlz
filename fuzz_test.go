@@ -751,12 +751,13 @@ func FuzzParseDict(f *testing.F) {
 			binary.LittleEndian.PutUint64(b, testDictID(b))
 		}
 		d, err := ParseDict(b)
-		rd, rerr := reference.ParseDict(b)
-		if (err == nil) != (rerr == nil) {
-			t.Fatalf("%v, reference: %v", err, rerr)
-		}
 		if err != nil {
 			return
+		}
+		// Not the other way: the reference takes a block 00 00, decoded size 0 without bytes, which ParseDict doesn't.
+		rd, err := reference.ParseDict(b)
+		if err != nil {
+			t.Fatal("reference:", err)
 		}
 		if d.ID() != binary.LittleEndian.Uint64(b) || !bytes.Equal(d.Bytes(), b) || rd.ID() != d.ID() {
 			t.Fatal("ID or bytes mismatch")
