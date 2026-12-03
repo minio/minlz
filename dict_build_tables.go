@@ -63,6 +63,16 @@ const (
 	dtWidenScale = 1024
 )
 
+// The settings of the experiments.
+var (
+	// dtBuildCost is the bytes that the builder counts for each table that a block builds, which a dictionary table,
+	// built once per dictionary, saves the time of.
+	dtBuildCost = 0
+	// dtKeepTol is the most, in millionths of the size of the test blocks, that the tables of all streams together
+	// may make them larger.
+	dtKeepTol = 0
+)
+
 // dictTablesMax is the most dictionary tables of each stream (SPEC_DICT.md 1.3).
 var dictTablesMax = [simdLits + 1]int{4, 4, 4, 4, 3}
 
@@ -88,23 +98,35 @@ type dictTablesStats struct {
 	// and testStream that of the units of each stream.
 	test       [2]int64
 	testStream [2][simdLits + 1]int64
-	// picked is the number of units of the test blocks that took a dictionary table.
+	// builds is the number of tables that the test blocks build of each stream without and with the tables,
+	// and picked the number of their units that took a dictionary table.
+	builds [2][simdLits + 1]int
 	picked [simdLits + 1]int
 }
 
+// dtBlocks gives blocks to f, in order, some at a time. f must not keep them after it returns.
+type dtBlocks func(f func(blocks [][]byte) error) error
+
+// dtMem returns blocks as dtBlocks.
+func dtMem(blocks [][]byte) dtBlocks {
+	return func(f func([][]byte) error) error {
+		if len(blocks) == 0 {
+			return nil
+		}
+		return f(blocks)
+	}
+}
+
 // buildDictTables returns the dictionary tables section of d, after its size (SPEC_DICT.md 1.3), for blocks like train and test
-// at a SIMD level: the tables are made from train, and those of a stream are kept only if they make test smaller,
-// unless test is empty. It returns nil if no table is kept. Tables d has are not used.
+// at a SIMD level. The tables are made from train, and each stream keeps those that test blocks take, if they don't
+// make test larger (see build), or all tables if test is nil. It returns nil if no table is kept. Tables d has are not used.
 //
-// For input that doesn't fit in memory, give each piece of the training blocks to dtEncode with d.withTables(nil)
-// and the add of one dtSample, then call its build.
-func buildDictTables(d *Dict, train, test [][]byte, o dictTablesOpts) ([]byte, dictTablesStats, error) {
+// For input that doesn't fit in memory, give train as blocks that it reads.
+func buildDictTables(d *Dict, train, test dtBlocks, o dictTablesOpts) ([]byte, dictTablesStats, error) {
 	switch o.level {
-	case LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD,
+	case LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD,
 		LevelSuperFastSIMD | LevelSIMDDelta, LevelFastestSIMD | LevelSIMDDelta, LevelBalancedSIMD | LevelSIMDDelta:
 	default:
-		// LevelUltraSIMD can parse a block twice. The sink keeps the streams of the parse that the block takes,
-		// but tables built from them are untested.
 		return nil, dictTablesStats{}, ErrInvalidLevel
 	}
 	base, err := d.withTables(nil)
@@ -118,11 +140,21 @@ func buildDictTables(d *Dict, train, test [][]byte, o dictTablesOpts) ([]byte, d
 	return s.build(base, test, o)
 }
 
+// dtTestRun is what the test blocks give with some tables: their size, and of each stream the size of their units,
+// the tables they build, and the units that take each dictionary table.
+type dtTestRun struct {
+	total  int64
+	size   [simdLits + 1]int64
+	builds [simdLits + 1]int
+	picks  [simdLits + 1][4]int
+}
+
 // build returns the tables section for the units of s, which the training blocks gave with base, a dictionary without tables,
 // as buildDictTables does. With test, it builds tables for at most 1, 2 and o.max tables per stream, and each stream keeps
-// the tables that make its units of the test blocks the smallest, if any make them smaller, and of those only the ones
-// they take.
-func (s *dtSample) build(base *Dict, test [][]byte, o dictTablesOpts) ([]byte, dictTablesStats, error) {
+// the set that leaves its units of the test blocks the fewest tables to build, of those that make them at most a share
+// of the tolerance larger (dtKeepTol), then the one that makes them smallest, then the one with the fewest tables.
+// Of that set, it keeps the tables that the units take.
+func (s *dtSample) build(base *Dict, test dtBlocks, o dictTablesOpts) ([]byte, dictTablesStats, error) {
 	var st dictTablesStats
 	for k := range st.units {
 		st.units[k] = len(s.stream[k].units)
@@ -132,7 +164,7 @@ func (s *dtSample) build(base *Dict, test [][]byte, o dictTablesOpts) ([]byte, d
 		most = min(most, o.max)
 	}
 	sizes := []int{most}
-	if len(test) > 0 {
+	if test != nil {
 		sizes = slices.Compact([]int{1, min(2, most), most})
 	}
 	// sets[i] has the tables of each stream when it may have sizes[i].
@@ -149,30 +181,35 @@ func (s *dtSample) build(base *Dict, test [][]byte, o dictTablesOpts) ([]byte, d
 		}
 	}
 	wg.Wait()
-	if len(test) == 0 {
+	if test == nil {
 		if dtCount(&sets[0]) == 0 {
 			return nil, st, nil
 		}
 		return dtSection(&sets[0]), st, nil
 	}
-	testSize := func(d *Dict, picks *[simdLits + 1][4]int) (total int64, stream [simdLits + 1]int64, err error) {
-		total, err = dtEncode(d, test, o, func(ents []dictTableEnt) {
+	run := func(d *Dict) (r dtTestRun, err error) {
+		r.total, err = dtEncode(d, test, o, func(ents []dictTableEnt) {
 			for _, e := range ents {
 				k := min(e.layout, simdLits)
-				stream[k] += int64(e.size)
-				if i := dtPicked(k, e.mode); picks != nil && i >= 0 {
-					picks[k][i]++
+				r.size[k] += int64(e.size)
+				if i := dtPicked(k, e.mode); i >= 0 {
+					r.picks[k][i]++
+				} else if e.mode >= simdCodeLens {
+					r.builds[k]++
 				}
 			}
 		})
-		return total, stream, err
+		return r, err
 	}
-	var err error
-	if st.test[0], st.testStream[0], err = testSize(base, nil); err != nil {
+	none, err := run(base)
+	if err != nil {
 		return nil, st, err
 	}
+	st.test[0], st.testStream[0], st.builds[0] = none.total, none.size, none.builds
+	// The tolerance of each stream.
+	tol := none.total * int64(dtKeepTol) / (1e6 * (simdLits + 1))
 	var tabs [simdLits + 1][]*dtTable
-	best := st.testStream[0]
+	best := none
 	for i := range sets {
 		if dtCount(&sets[i]) == 0 {
 			continue
@@ -181,24 +218,27 @@ func (s *dtSample) build(base *Dict, test [][]byte, o dictTablesOpts) ([]byte, d
 		if err != nil {
 			return nil, st, err
 		}
-		var picks [simdLits + 1][4]int
-		_, with, err := testSize(dt, &picks)
+		r, err := run(dt)
 		if err != nil {
 			return nil, st, err
 		}
 		for k, ts := range sets[i] {
-			if with[k] < best[k] {
-				best[k], tabs[k] = with[k], nil
-				for j, t := range ts {
-					if picks[k][j] > 0 {
-						tabs[k] = append(tabs[k], t)
-					}
+			switch {
+			case r.size[k] > none.size[k]+tol,
+				r.builds[k] > best.builds[k],
+				r.builds[k] == best.builds[k] && r.size[k] >= best.size[k]:
+				continue
+			}
+			best.size[k], best.builds[k], tabs[k] = r.size[k], r.builds[k], nil
+			for j, t := range ts {
+				if r.picks[k][j] > 0 {
+					tabs[k] = append(tabs[k], t)
 				}
 			}
 		}
 	}
 	if dtCount(&tabs) == 0 {
-		st.test[1], st.testStream[1] = st.test[0], st.testStream[0]
+		st.test[1], st.testStream[1], st.builds[1] = st.test[0], st.testStream[0], st.builds[0]
 		return nil, st, nil
 	}
 	section := dtSection(&tabs)
@@ -206,13 +246,14 @@ func (s *dtSample) build(base *Dict, test [][]byte, o dictTablesOpts) ([]byte, d
 	if err != nil {
 		return nil, st, err
 	}
-	var picks [simdLits + 1][4]int
-	if st.test[1], st.testStream[1], err = testSize(dt, &picks); err != nil {
+	r, err := run(dt)
+	if err != nil {
 		return nil, st, err
 	}
+	st.test[1], st.testStream[1], st.builds[1] = r.total, r.size, r.builds
 	for k, ts := range tabs {
 		st.tables[k] = len(ts)
-		for _, n := range picks[k] {
+		for _, n := range r.picks[k] {
 			st.picked[k] += n
 		}
 	}
@@ -241,8 +282,8 @@ func dtPicked(k, mode int) int {
 }
 
 // dtEncode encodes blocks with d at o.level, o.workers at a time, and gives f the streams that the encoder could code
-// in each block that is a block of type 2, in block order. It returns the size of the encoded blocks.
-func dtEncode(d *Dict, blocks [][]byte, o dictTablesOpts, f func(ents []dictTableEnt)) (int64, error) {
+// in each block that is a block of type 2 or 4, in block order. It returns the size of the encoded blocks.
+func dtEncode(d *Dict, blocks dtBlocks, o dictTablesOpts, f func(ents []dictTableEnt)) (int64, error) {
 	workers := max(o.workers, 1)
 	type result struct {
 		sink dictSink
@@ -252,39 +293,42 @@ func dtEncode(d *Dict, blocks [][]byte, o dictTablesOpts, f func(ents []dictTabl
 	res := make([]result, 4*workers)
 	dsts := make([][]byte, workers)
 	var total int64
-	for len(blocks) > 0 {
-		batch := blocks[:min(len(blocks), len(res))]
-		blocks = blocks[len(batch):]
-		var wg sync.WaitGroup
-		for w := range workers {
-			wg.Go(func() {
-				for i := w; i < len(batch); i += workers {
-					r := &res[i]
-					r.sink.reset()
-					r.sink.tables = true
-					b, err := d.encodeSIMDSink(dsts[w], batch[i], o.level, &r.sink)
-					if r.err = err; err != nil {
-						continue
-					}
-					dsts[w], r.size = b[:0], len(b)
-					// A stored block was not coded, whatever the encoder tried.
-					if v, n := binary.Uvarint(b[1:]); n <= 0 || v>>24 != simdDictBlockType && v>>24 != simdPhraseBlockType {
+	err := blocks(func(blocks [][]byte) error {
+		for len(blocks) > 0 {
+			batch := blocks[:min(len(blocks), len(res))]
+			blocks = blocks[len(batch):]
+			var wg sync.WaitGroup
+			for w := range workers {
+				wg.Go(func() {
+					for i := w; i < len(batch); i += workers {
+						r := &res[i]
 						r.sink.reset()
+						r.sink.tables = true
+						b, err := d.encodeSIMDSink(dsts[w], batch[i], o.level, &r.sink)
+						if r.err = err; err != nil {
+							continue
+						}
+						dsts[w], r.size = b[:0], len(b)
+						// A stored block was not coded, whatever the encoder tried.
+						if v, n := binary.Uvarint(b[1:]); n <= 0 || v>>24 != simdDictBlockType && v>>24 != simdPhraseBlockType {
+							r.sink.reset()
+						}
 					}
-				}
-			})
-		}
-		wg.Wait()
-		for i := range batch {
-			r := &res[i]
-			if r.err != nil {
-				return 0, r.err
+				})
 			}
-			total += int64(r.size)
-			f(r.sink.streams)
+			wg.Wait()
+			for i := range batch {
+				r := &res[i]
+				if r.err != nil {
+					return r.err
+				}
+				total += int64(r.size)
+				f(r.sink.streams)
+			}
 		}
-	}
-	return total, nil
+		return nil
+	})
+	return total, err
 }
 
 // dtUnit is a unit of the builder: the stream of a chunk, or a literal block, that the encoder can code.
@@ -292,9 +336,8 @@ type dtUnit struct {
 	// vals are the values that the unit has, ascending, and cnts their counts.
 	vals []uint8
 	cnts []uint32
-	// n is the number of values, and base the size of the unit without dictionary tables: the least of storing it,
-	// and coding it with a new table of its own, code or class lengths, with the table's bytes.
-	n, base int
+	// n is the number of values.
+	n int
 	// What put needs to choose for the unit: its code must take fewer bytes than limit, blockBits estimates the overhead
 	// of a pivco block, and with fast, a table that beats storing stops new tables. own holds the new tables it tries,
 	// code and class lengths: the bits of their codes and of their bytes, as put estimates them (-1: not tried),
@@ -314,7 +357,7 @@ func newDTUnit(k int, e *dictTableEnt) *dtUnit {
 			h[v], u.n = c, u.n+int(c)
 		}
 	}
-	u.base, u.limit, u.blockBits, u.fast = u.n, u.n, simdBlockBits, e.fastCode != 0
+	u.limit, u.blockBits, u.fast = u.n, simdBlockBits, e.fastCode != 0
 	if k == simdLits && e.litSave > 0 {
 		u.limit -= u.n >> e.litSave
 	}
@@ -335,7 +378,6 @@ func newDTUnit(k int, e *dictTableEnt) *dtUnit {
 			continue
 		}
 		o.size = dtHdr(k) + t.t.BlockSize(h[:]) + t.n
-		u.base = min(u.base, o.size)
 		if i == 0 && u.n >= e.fastCode || i == 1 && (e.fastCode == 0 || u.n < e.fastCode) {
 			bits, _ := t.cost(&h, len(h))
 			o.est = bits + e.tableBits + 8*t.n
@@ -458,12 +500,28 @@ func (u *dtUnit) size(p, dict int) int {
 	return s
 }
 
-// start returns what u costs without dictionary tables: the least of its exact sizes, or with real, what put makes it.
+// price returns what u costs when put takes p: its size, and dtBuildCost if that builds a table.
+func (u *dtUnit) price(p, dict int) int {
+	s := u.size(p, dict)
+	if (p == dtOwnCode || p == dtOwnClass) && s < u.n {
+		s += dtBuildCost
+	}
+	return s
+}
+
+// start returns what u costs without dictionary tables: the least of storing it and coding it with a new table of its own,
+// code or class lengths, with the table's bytes and dtBuildCost, or with real, what put makes it.
 func (u *dtUnit) start(real bool) int {
 	if !real {
-		return u.base
+		c := u.n
+		for _, o := range u.own {
+			if o.size >= 0 {
+				c = min(c, o.size+dtBuildCost)
+			}
+		}
+		return c
 	}
-	return u.size(u.pick(-1), 0)
+	return u.price(u.pick(-1), 0)
 }
 
 // with returns what u costs if the encoder also has table t, given what it costs with the tables before t, cost,
@@ -482,9 +540,9 @@ func (u *dtUnit) with(k int, t *dtTable, cost, est int, real bool, sc *[256]uint
 		return cost, est, false
 	}
 	if p := u.pick(e); p != dtDict {
-		return u.size(p, 0), e, false
+		return u.price(p, 0), e, false
 	}
-	return u.size(dtDict, u.coded(k, t, sc)), e, true
+	return u.price(dtDict, u.coded(k, t, sc)), e, true
 }
 
 // dtSum returns the counts of the units us that sel selects, or of all of them if sel is nil.
