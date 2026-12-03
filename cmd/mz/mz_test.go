@@ -1010,6 +1010,24 @@ func TestDictStreams(t *testing.T) {
 	mzFail(t, dir, "give one -dict", "d", "-dict", "d.mzd,d.mzd", "-o", "y", "x.mzb")
 }
 
+func TestDictBench(t *testing.T) {
+	d, err := minlz.NewDict(testDictRecords(100000, 80), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	testWriteFiles(t, dir, map[string][]byte{"x": testDictRecords(0, 1000), "d.mzd": d.Bytes()})
+	// -bench compresses with and without the dictionary, and -verify decodes with it, also streams that only name it.
+	for _, args := range [][]string{{"-bench", "2", "-bs", "16K"}, {"-bench", "1", "-verify", "-dict.id", "-bs", "16K"}, {"-bench", "1", "-verify", "-block", "-cpu", "1"}} {
+		out := mzOK(t, dir, append(append([]string{"c", "-dict", "d.mzd"}, args...), "x")...)
+		for _, want := range []string{"without dictionary", "with dictionary", "Dictionary: "} {
+			if !bytes.Contains(out, []byte(want)) {
+				t.Errorf("%v: want %q in:\n%s", args, want, out)
+			}
+		}
+	}
+}
+
 func TestDictExtract(t *testing.T) {
 	t.Setenv("MZ_DICT_PATH", "")
 	data := testDictRecords(0, 300)
