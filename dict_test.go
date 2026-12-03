@@ -2750,6 +2750,108 @@ func TestDictEncodeSIMDPhrases(t *testing.T) {
 	}
 }
 
+// TestSIMDEntryMatchMax checks that no entry can replace a match longer than simdEntryMatchMax at any offset of a block,
+// which the parsers don't probe, and that one can replace a match of that length.
+func TestSIMDEntryMatchMax(t *testing.T) {
+	for _, rep := range []bool{false, true} {
+		for off := 1; off < MaxBlockSize; off = 2*off + 1 {
+			if simdEntryWins(0, dictMaxEntry, off, simdEntryMatchMax+1, rep) {
+				t.Errorf("offset %d, repeat %t: an entry replaces a match of %d bytes", off, rep, simdEntryMatchMax+1)
+			}
+		}
+	}
+	if !simdEntryWins(0, dictMaxEntry, MaxBlockSize-1, simdEntryMatchMax, false) {
+		t.Errorf("no entry replaces a match of %d bytes", simdEntryMatchMax)
+	}
+}
+
+// TestDictPhraseBuckets checks phraseBuckets.find, with its filter, against a plain search of the slots of the bucket
+// in number order, with books of many entries that share their first 4 or 8 bytes, so buckets are full, and short ones.
+func TestDictPhraseBuckets(t *testing.T) {
+	rng := rand.New(rand.NewSource(3))
+	alpha := "ab-\"0"
+	word := func(n int) string {
+		b := make([]byte, n)
+		for i := range b {
+			b[i] = alpha[rng.Intn(len(alpha))]
+		}
+		return string(b)
+	}
+	for _, count := range []int{40, 3000, 30000} {
+		var entries []string
+		for range count {
+			// Few first bytes, so buckets are full.
+			entries = append(entries, word(4)+word(rng.Intn(4))+word(rng.Intn(3)*rng.Intn(28)))
+		}
+		d, _ := testSIMDDict(t, nil, -1, nil, entries)
+		p := d.phrases
+		x := p.bucketIndex()
+		var src []byte
+		for len(src) < 1<<16 {
+			switch e := []byte(entries[rng.Intn(len(entries))]); rng.Intn(3) {
+			case 0:
+				src = append(src, word(rng.Intn(10))...)
+			case 1:
+				// All but one byte of an entry.
+				e[rng.Intn(len(e))] ^= 1
+				src = append(src, e...)
+			default:
+				src = append(src, e...)
+			}
+		}
+		for pos := 0; pos+8 <= len(src); pos++ {
+			first := uint64(load32(src, pos))
+			ll := rng.Intn(40)
+			wi, wn, gain := 0, 0, 0
+			bk := x.b[2*phraseSlots*int(hash4(first, x.bits)):][:2*phraseSlots]
+			for k := 0; k < len(bk) && bk[k+1] != 0; k += 2 {
+				i := int(bk[k+1] >> 32 & 0xffff)
+				n := int(p.dir[i] >> 24)
+				if g := n - entryCost(ll, i); bytes.HasPrefix(src[pos:], p.buf[p.dir[i]&(1<<24-1):][:n]) && g > gain {
+					wi, wn, gain = i, n, g
+				}
+			}
+			if i, n := x.find(src, pos, load64(src, pos), ll); i != wi || n != wn {
+				t.Fatalf("%d entries, position %d, %d literals: find %d of %d bytes, want %d of %d", count, pos, ll, i, n, wi, wn)
+			}
+		}
+	}
+}
+
+// TestDictEncodeSIMDPhrasesLongLits checks that the parsers price an entry after more than 29+65536 literals,
+// whose header takes 4 bytes (entryCost), alike in Go and assembly: an entry of 6 bytes then gains nothing.
+func TestDictEncodeSIMDPhrasesLongLits(t *testing.T) {
+	// Every position of a run of a period starts an entry. The entries of the first period, apart, keep the gate open
+	// over the random bytes. The run of the second follows them, where neither a match nor the repeat offset is.
+	periods := []string{"QZXJVK", "WMPRTY"}
+	var entries []string
+	for _, p := range periods {
+		for i := range p {
+			entries = append(entries, p[i:]+p[:i])
+		}
+	}
+	d, _ := testSIMDDict(t, nil, -1, nil, entries)
+	rng := rand.New(rand.NewSource(1))
+	for _, lits := range []int{29 + 1<<16 - 100, 29 + 1<<16 + 1000} {
+		var src []byte
+		for range 2000 {
+			src = append(src, periods[0]...)
+			src = append(src, byte(rng.Intn(256)), byte(rng.Intn(256)))
+		}
+		src = append(src, make([]byte, lits)...)
+		rng.Read(src[len(src)-lits:])
+		src = append(src, strings.Repeat(periods[1], 500)...)
+		for _, level := range []int{LevelFastestSIMD, LevelBalancedSIMD} {
+			b, err := d.Encode(nil, src, level)
+			if err != nil {
+				t.Fatal(err)
+			}
+			testPhraseCheck(t, d, src, b, level)
+			testDictAsmSame(t, d, src, b, level)
+		}
+	}
+}
+
 // TestDictTokenTables checks the token tables that the encoder builds for blocks with entries (SPEC_DICT.md 2.4):
 // code and class lengths of 200 tokens never give the entry flags 1 and 3 a code, also when the entries have one flag
 // or there are none, and decoders read them as built. The tables that blocks have while they have no entries,
