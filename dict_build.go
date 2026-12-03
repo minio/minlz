@@ -160,7 +160,7 @@ func DictBuildTables(max int) DictBuildOption {
 // the input once at each level without assembly.
 //
 // Memory grows with the effort. With the default memory of 256 MiB (DictBuildMemory), a build for one level needs
-// about 1.6 GB at effort 3, 1.1 GB at effort 2 and 0.8 GB at effort 1, and a build for 4 levels up to 2 GB.
+// about 1.7 GB at effort 3, 1.1 GB at effort 2 and 0.8 GB at effort 1, and a build for 4 levels about 2 GB.
 func DictBuildEffort(n int) DictBuildOption {
 	return func(o *dictBuildOpts) error {
 		if n < 1 || n > len(phraseEfforts) {
