@@ -79471,6 +79471,225 @@ simdExecEntFlatDeltaAVX512_c_slowlooplast:
 	VMOVDQU64 Y13, (CX)(R14*1)
 	JMP       simdExecEntFlatDeltaAVX512_c_next
 
+DATA simdEntStatsTab<>+0(SB)/8, $0x3f3f3f3f3f3f3f3f
+DATA simdEntStatsTab<>+8(SB)/8, $0x3f3f3f3f3f3f3f3f
+DATA simdEntStatsTab<>+16(SB)/8, $0x3f3f3f3f3f3f3f3f
+DATA simdEntStatsTab<>+24(SB)/8, $0x3f3f3f3f3f3f3f3f
+DATA simdEntStatsTab<>+32(SB)/8, $0x0202020202020202
+DATA simdEntStatsTab<>+40(SB)/8, $0x0202020202020202
+DATA simdEntStatsTab<>+48(SB)/8, $0x0202020202020202
+DATA simdEntStatsTab<>+56(SB)/8, $0x0202020202020202
+DATA simdEntStatsTab<>+64(SB)/8, $0x0101010101010101
+DATA simdEntStatsTab<>+72(SB)/8, $0x0101010101010101
+DATA simdEntStatsTab<>+80(SB)/8, $0x0101010101010101
+DATA simdEntStatsTab<>+88(SB)/8, $0x0101010101010101
+DATA simdEntStatsTab<>+96(SB)/8, $0x2121212121212121
+DATA simdEntStatsTab<>+104(SB)/8, $0x2121212121212121
+DATA simdEntStatsTab<>+112(SB)/8, $0x2121212121212121
+DATA simdEntStatsTab<>+120(SB)/8, $0x2121212121212121
+DATA simdEntStatsTab<>+128(SB)/8, $0x8888888888888888
+DATA simdEntStatsTab<>+136(SB)/8, $0x8888888888888888
+DATA simdEntStatsTab<>+144(SB)/8, $0x8888888888888888
+DATA simdEntStatsTab<>+152(SB)/8, $0x8888888888888888
+DATA simdEntStatsTab<>+160(SB)/8, $0xc7c7c7c7c7c7c7c7
+DATA simdEntStatsTab<>+168(SB)/8, $0xc7c7c7c7c7c7c7c7
+DATA simdEntStatsTab<>+176(SB)/8, $0xc7c7c7c7c7c7c7c7
+DATA simdEntStatsTab<>+184(SB)/8, $0xc7c7c7c7c7c7c7c7
+GLOBL simdEntStatsTab<>(SB), RODATA|NOPTR, $192
+
+// func simdEntStatsAVX2(b *byte, n int) (codes int, lit int, rep int, esc int, ent int, entc int, ok bool)
+// Requires: AVX, AVX2, SSE2
+TEXT ·simdEntStatsAVX2(SB), NOSPLIT, $0-65
+	MOVQ     b+0(FP), AX
+	MOVQ     n+8(FP), CX
+	ADDQ     AX, CX
+	VPXOR    Y0, Y0, Y0
+	VPCMPEQB Y1, Y1, Y1
+	VPXOR    Y2, Y2, Y2
+	VPXOR    Y3, Y3, Y3
+	VPXOR    Y4, Y4, Y4
+	VPXOR    Y5, Y5, Y5
+	VPXOR    Y6, Y6, Y6
+	VPXOR    Y7, Y7, Y7
+
+simdEntStatsAVX2_loop:
+	VMOVDQU      (AX), Y8
+	VPMINUB      simdEntStatsTab<>+160(SB), Y8, Y9
+	VPCMPEQB     Y8, Y9, Y9
+	VPAND        Y9, Y1, Y1
+	VPMAXUB      simdEntStatsTab<>+128(SB), Y8, Y10
+	VPCMPEQB     Y8, Y10, Y10
+	VPAND        simdEntStatsTab<>+64(SB), Y8, Y9
+	VPAND        Y10, Y9, Y11
+	VPCMPEQB     Y0, Y11, Y11
+	VPAND        Y11, Y1, Y1
+	VPSADBW      Y0, Y9, Y9
+	VPADDQ       Y9, Y4, Y4
+	VPAND        simdEntStatsTab<>+32(SB), Y8, Y9
+	VPSADBW      Y0, Y9, Y9
+	VPADDQ       Y9, Y3, Y3
+	VPAND        simdEntStatsTab<>+64(SB), Y10, Y9
+	VPSADBW      Y0, Y9, Y9
+	VPADDQ       Y9, Y6, Y6
+	VPSRLW       $0x02, Y8, Y9
+	VPAND        simdEntStatsTab<>+0(SB), Y9, Y9
+	VPAND        Y9, Y10, Y11
+	VPSADBW      Y0, Y11, Y11
+	VPADDQ       Y11, Y7, Y7
+	VPCMPEQB     simdEntStatsTab<>+96(SB), Y9, Y11
+	VPAND        simdEntStatsTab<>+64(SB), Y11, Y11
+	VPSADBW      Y0, Y11, Y11
+	VPADDQ       Y11, Y5, Y5
+	VPSADBW      Y0, Y9, Y9
+	VPADDQ       Y9, Y2, Y2
+	ADDQ         $0x20, AX
+	CMPQ         AX, CX
+	JB           simdEntStatsAVX2_loop
+	VPMOVMSKB    Y1, AX
+	CMPL         AX, $0xffffffff
+	SETEQ        AL
+	MOVB         AL, ok+64(FP)
+	VEXTRACTI128 $0x01, Y2, X0
+	VPADDQ       X0, X2, X0
+	VPSHUFD      $0x4e, X0, X1
+	VPADDQ       X1, X0, X0
+	MOVQ         X0, AX
+	MOVQ         AX, codes+16(FP)
+	VEXTRACTI128 $0x01, Y3, X0
+	VPADDQ       X0, X3, X0
+	VPSHUFD      $0x4e, X0, X1
+	VPADDQ       X1, X0, X0
+	MOVQ         X0, AX
+	MOVQ         AX, lit+24(FP)
+	VEXTRACTI128 $0x01, Y4, X0
+	VPADDQ       X0, X4, X0
+	VPSHUFD      $0x4e, X0, X1
+	VPADDQ       X1, X0, X0
+	MOVQ         X0, AX
+	MOVQ         AX, rep+32(FP)
+	VEXTRACTI128 $0x01, Y5, X0
+	VPADDQ       X0, X5, X0
+	VPSHUFD      $0x4e, X0, X1
+	VPADDQ       X1, X0, X0
+	MOVQ         X0, AX
+	MOVQ         AX, esc+40(FP)
+	VEXTRACTI128 $0x01, Y6, X0
+	VPADDQ       X0, X6, X0
+	VPSHUFD      $0x4e, X0, X1
+	VPADDQ       X1, X0, X0
+	MOVQ         X0, AX
+	MOVQ         AX, ent+48(FP)
+	VEXTRACTI128 $0x01, Y7, X0
+	VPADDQ       X0, X7, X0
+	VPSHUFD      $0x4e, X0, X1
+	VPADDQ       X1, X0, X0
+	MOVQ         X0, AX
+	MOVQ         AX, entc+56(FP)
+	VZEROUPPER
+	RET
+
+// func simdEntStatsAVX512(b *byte, n int) (codes int, lit int, rep int, esc int, ent int, entc int, ok bool)
+// Requires: AVX, AVX2, AVX512BW, AVX512F, AVX512VL, BMI2, CMOV, POPCNT
+TEXT ·simdEntStatsAVX512(SB), NOSPLIT, $0-65
+	MOVQ         b+0(FP), AX
+	MOVQ         n+8(FP), CX
+	VPXORD       Z0, Z0, Z0
+	KXORQ        K1, K1, K1
+	VPXORD       Z1, Z1, Z1
+	VPXORD       Z2, Z2, Z2
+	VPXORD       Z3, Z3, Z3
+	VPXORD       Z4, Z4, Z4
+	XORQ         DX, DX
+	XORQ         BX, BX
+	MOVL         $0x3f3f3f3f, SI
+	VPBROADCASTD SI, Z5
+	MOVL         $0x02020202, SI
+	VPBROADCASTD SI, Z6
+	MOVL         $0x01010101, SI
+	VPBROADCASTD SI, Z7
+	MOVL         $0x21212121, SI
+	VPBROADCASTD SI, Z8
+	MOVL         $0x88888888, SI
+	VPBROADCASTD SI, Z9
+	MOVL         $0xc7c7c7c7, SI
+	VPBROADCASTD SI, Z10
+
+simdEntStatsAVX512_loop:
+	MOVL          $0x00000040, SI
+	CMPQ          CX, SI
+	CMOVQLT       CX, SI
+	MOVQ          $-1, DI
+	BZHIQ         SI, DI, DI
+	KMOVQ         DI, K2
+	VMOVDQU8.Z    (AX), K2, Z11
+	VPCMPUB       $0x06, Z10, Z11, K2
+	KORQ          K2, K1, K1
+	VPCMPUB       $0x05, Z9, Z11, K3
+	VPTESTMB      Z7, Z11, K3, K2
+	KORQ          K2, K1, K1
+	KMOVQ         K3, SI
+	POPCNTQ       SI, SI
+	ADDQ          SI, BX
+	VPSRLW        $0x02, Z11, Z12
+	VPANDD        Z5, Z12, Z12
+	VPCMPEQB      Z8, Z12, K2
+	KMOVQ         K2, SI
+	POPCNTQ       SI, SI
+	ADDQ          SI, DX
+	VMOVDQU8.Z    Z12, K3, Z13
+	VPSADBW       Z0, Z13, Z13
+	VPADDQ        Z13, Z4, Z4
+	VPSADBW       Z0, Z12, Z12
+	VPADDQ        Z12, Z1, Z1
+	VPANDD        Z6, Z11, Z12
+	VPSADBW       Z0, Z12, Z12
+	VPADDQ        Z12, Z2, Z2
+	VPANDD        Z7, Z11, Z12
+	VPSADBW       Z0, Z12, Z12
+	VPADDQ        Z12, Z3, Z3
+	ADDQ          $0x40, AX
+	SUBQ          $0x40, CX
+	JG            simdEntStatsAVX512_loop
+	MOVQ          DX, esc+40(FP)
+	MOVQ          BX, ent+48(FP)
+	KORTESTQ      K1, K1
+	SETEQ         AL
+	MOVB          AL, ok+64(FP)
+	VEXTRACTI64X4 $0x01, Z1, Y0
+	VPADDQ        Y0, Y1, Y0
+	VEXTRACTI32X4 $0x01, Y0, X1
+	VPADDQ        X1, X0, X1
+	VPSHUFD       $0x4e, X1, X0
+	VPADDQ        X0, X1, X1
+	VMOVQ         X1, AX
+	MOVQ          AX, codes+16(FP)
+	VEXTRACTI64X4 $0x01, Z2, Y0
+	VPADDQ        Y0, Y2, Y0
+	VEXTRACTI32X4 $0x01, Y0, X1
+	VPADDQ        X1, X0, X1
+	VPSHUFD       $0x4e, X1, X0
+	VPADDQ        X0, X1, X1
+	VMOVQ         X1, AX
+	MOVQ          AX, lit+24(FP)
+	VEXTRACTI64X4 $0x01, Z3, Y0
+	VPADDQ        Y0, Y3, Y0
+	VEXTRACTI32X4 $0x01, Y0, X1
+	VPADDQ        X1, X0, X1
+	VPSHUFD       $0x4e, X1, X0
+	VPADDQ        X0, X1, X1
+	VMOVQ         X1, AX
+	MOVQ          AX, rep+32(FP)
+	VEXTRACTI64X4 $0x01, Z4, Y0
+	VPADDQ        Y0, Y4, Y0
+	VEXTRACTI32X4 $0x01, Y0, X1
+	VPADDQ        X1, X0, X1
+	VPSHUFD       $0x4e, X1, X0
+	VPADDQ        X0, X1, X1
+	VMOVQ         X1, AX
+	MOVQ          AX, entc+56(FP)
+	VZEROUPPER
+	RET
+
 // func encodeFastBlockSIMDAsm(st *simdStreams, src []byte, tab *[32768]byte) int
 // Requires: BMI, CMOV, SSE2
 TEXT ·encodeFastBlockSIMDAsm(SB), $88-48

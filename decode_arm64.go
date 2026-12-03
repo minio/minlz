@@ -192,6 +192,24 @@ func simdLLStatsNEON(b *byte, n int) (sum, esc int, ok bool)
 //go:noescape
 func simdOffStatsNEON(b *byte, n int) (bits int, ok bool)
 
+// simdEntStatsAsm returns the statistics of a prefix of tok, the tokens of a chunk of a block of type 4,
+// and its length. See simdEntStats.
+func simdEntStatsAsm(tok []byte) (out, nLit, nOff, nEsc, nEnt, bits, n int, ok bool) {
+	if n = len(tok) &^ 15; !cpu.NEON || n == 0 {
+		return 0, 0, 0, 0, 0, 0, 0, true
+	}
+	codes, lit, rep, nEsc, nEnt, entc, ok := simdEntStatsNEON(&tok[0], n)
+	return codes - entc, lit >> 1, n - rep - nEnt, nEsc, nEnt, entc - 34*nEnt, n, ok
+}
+
+// simdEntStatsNEON returns the statistics of n tokens, a multiple of 16 above 0, of a block of type 4:
+// the sum of the match length codes, how many tokens have the literal bit (counted 2 times) and the repeat bit,
+// how many have code 33 and entry codes, and the sum of the entry codes. ok is false for tokens above 199,
+// and for entry tokens with bit 0 set.
+//
+//go:noescape
+func simdEntStatsNEON(b *byte, n int) (codes, lit, rep, esc, ent, entc int, ok bool)
+
 // simdEntAsm runs operations k to n of c, from stream positions cur, with the loops for chunks with entries of book,
 // or with the content cont in place, and returns where they stopped: before an operation that could write at
 // position end or later. It runs none without NEON. See simdExecEnt.

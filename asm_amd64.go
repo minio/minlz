@@ -712,6 +712,18 @@ func simdExecRelocFlatDeltaAVX2(dst *byte, lits *byte, tok *byte, ll *byte, offc
 //go:noescape
 func simdExecEntFlatDeltaAVX512(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, nraw int, esc *byte, n int, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int) int
 
+// simdEntStatsAVX2 returns the statistics of n tokens, a multiple of 32, of a block of type 4:
+// the sum of the match length codes, how many tokens have the literal bit (counted 2 times) and the repeat bit, how many have code 33 and entry codes, and the sum of the entry codes. ok is false for tokens above 199, and for entry tokens with bit 0 set.
+//
+//go:noescape
+func simdEntStatsAVX2(b *byte, n int) (codes int, lit int, rep int, esc int, ent int, entc int, ok bool)
+
+// simdEntStatsAVX512 returns the statistics of n tokens, n > 0, of a block of type 4:
+// the sum of the match length codes, how many tokens have the literal bit (counted 2 times) and the repeat bit, how many have code 33 and entry codes, and the sum of the entry codes. ok is false for tokens above 199, and for entry tokens with bit 0 set.
+//
+//go:noescape
+func simdEntStatsAVX512(b *byte, n int) (codes int, lit int, rep int, esc int, ent int, entc int, ok bool)
+
 // encodeFastBlockSIMDAsm parses src into st until it returns to Go, see parseAsm.
 //
 //go:noescape
