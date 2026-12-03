@@ -305,109 +305,145 @@ func encodeBetterBlockDictBAsm1K(dst []byte, src []byte, tmp *[2304]uint32, dt [
 // Maximum input 65536 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
 // It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
-// With setup B, tmp is cleared, and dt holds positions of the content: it is probed where tmp has no match. It writes a block of type 5 with entries of the phrase book in book, indexed by pb, and returns its size | 1<<32 if it has entries.
+// With setup B, tmp is cleared, and dt holds positions of the content: it is probed where tmp has no match. It writes a block of type 5 with entries of the phrase book in book, whose entries dir has, found in the phrase table pt, and returns its size | 1<<32 if it has entries.
 //
 //go:noescape
-func encodeBlockDictB5Asm64K(dst []byte, src []byte, tmp *[8192]uint32, dt []uint32, pb []uint64, book []byte, s0 int, r0 int) int
+func encodeBlockDictB5Asm64K(dst []byte, src []byte, tmp *[8192]uint32, dt []uint32, pt []uint64, dir *[65536]uint32, book []byte, s0 int, r0 int) int
 
 // encodeBlockDictB5Asm16K encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 16384 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
 // It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
-// With setup B, tmp is cleared, and dt holds positions of the content: it is probed where tmp has no match. It writes a block of type 5 with entries of the phrase book in book, indexed by pb, and returns its size | 1<<32 if it has entries.
+// With setup B, tmp is cleared, and dt holds positions of the content: it is probed where tmp has no match. It writes a block of type 5 with entries of the phrase book in book, whose entries dir has, found in the phrase table pt, and returns its size | 1<<32 if it has entries.
 //
 //go:noescape
-func encodeBlockDictB5Asm16K(dst []byte, src []byte, tmp *[4096]uint32, dt []uint32, pb []uint64, book []byte, s0 int, r0 int) int
+func encodeBlockDictB5Asm16K(dst []byte, src []byte, tmp *[4096]uint32, dt []uint32, pt []uint64, dir *[65536]uint32, book []byte, s0 int, r0 int) int
 
 // encodeBlockDictB5Asm4K encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 4096 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
 // It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
-// With setup B, tmp is cleared, and dt holds positions of the content: it is probed where tmp has no match. It writes a block of type 5 with entries of the phrase book in book, indexed by pb, and returns its size | 1<<32 if it has entries.
+// With setup B, tmp is cleared, and dt holds positions of the content: it is probed where tmp has no match. It writes a block of type 5 with entries of the phrase book in book, whose entries dir has, found in the phrase table pt, and returns its size | 1<<32 if it has entries.
 //
 //go:noescape
-func encodeBlockDictB5Asm4K(dst []byte, src []byte, tmp *[1024]uint32, dt []uint32, pb []uint64, book []byte, s0 int, r0 int) int
+func encodeBlockDictB5Asm4K(dst []byte, src []byte, tmp *[1024]uint32, dt []uint32, pt []uint64, dir *[65536]uint32, book []byte, s0 int, r0 int) int
 
 // encodeBlockDictB5Asm1K encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 1024 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
 // It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
-// With setup B, tmp is cleared, and dt holds positions of the content: it is probed where tmp has no match. It writes a block of type 5 with entries of the phrase book in book, indexed by pb, and returns its size | 1<<32 if it has entries.
+// With setup B, tmp is cleared, and dt holds positions of the content: it is probed where tmp has no match. It writes a block of type 5 with entries of the phrase book in book, whose entries dir has, found in the phrase table pt, and returns its size | 1<<32 if it has entries.
 //
 //go:noescape
-func encodeBlockDictB5Asm1K(dst []byte, src []byte, tmp *[512]uint32, dt []uint32, pb []uint64, book []byte, s0 int, r0 int) int
+func encodeBlockDictB5Asm1K(dst []byte, src []byte, tmp *[512]uint32, dt []uint32, pt []uint64, dir *[65536]uint32, book []byte, s0 int, r0 int) int
 
 // encodeBetterBlockDictB5Asm64K encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 65536 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
 // It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
-// With setup B, tmp is cleared, and dt and dts hold positions of the content, hashed as its long and short table. It writes a block of type 5 with entries of the phrase book in book, indexed by pb, and returns its size | 1<<32 if it has entries.
+// With setup B, tmp is cleared, and dt and dts hold positions of the content, hashed as its long and short table. It writes a block of type 5 with entries of the phrase book in book, whose entries dir has, found in the phrase tables pt and pts, keyed as the long and the short table, and returns its size | 1<<32 if it has entries.
 //
 //go:noescape
-func encodeBetterBlockDictB5Asm64K(dst []byte, src []byte, tmp *[36864]uint32, dt []uint32, dts []uint32, pb []uint64, book []byte, s0 int, r0 int) int
+func encodeBetterBlockDictB5Asm64K(dst []byte, src []byte, tmp *[36864]uint32, dt []uint32, dts []uint32, pt []uint64, pts []uint64, dir *[65536]uint32, book []byte, s0 int, r0 int) int
 
 // encodeBetterBlockDictB5Asm16K encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 16384 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
 // It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
-// With setup B, tmp is cleared, and dt and dts hold positions of the content, hashed as its long and short table. It writes a block of type 5 with entries of the phrase book in book, indexed by pb, and returns its size | 1<<32 if it has entries.
+// With setup B, tmp is cleared, and dt and dts hold positions of the content, hashed as its long and short table. It writes a block of type 5 with entries of the phrase book in book, whose entries dir has, found in the phrase tables pt and pts, keyed as the long and the short table, and returns its size | 1<<32 if it has entries.
 //
 //go:noescape
-func encodeBetterBlockDictB5Asm16K(dst []byte, src []byte, tmp *[18432]uint32, dt []uint32, dts []uint32, pb []uint64, book []byte, s0 int, r0 int) int
+func encodeBetterBlockDictB5Asm16K(dst []byte, src []byte, tmp *[18432]uint32, dt []uint32, dts []uint32, pt []uint64, pts []uint64, dir *[65536]uint32, book []byte, s0 int, r0 int) int
 
 // encodeBetterBlockDictB5Asm4K encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 4096 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
 // It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
-// With setup B, tmp is cleared, and dt and dts hold positions of the content, hashed as its long and short table. It writes a block of type 5 with entries of the phrase book in book, indexed by pb, and returns its size | 1<<32 if it has entries.
+// With setup B, tmp is cleared, and dt and dts hold positions of the content, hashed as its long and short table. It writes a block of type 5 with entries of the phrase book in book, whose entries dir has, found in the phrase tables pt and pts, keyed as the long and the short table, and returns its size | 1<<32 if it has entries.
 //
 //go:noescape
-func encodeBetterBlockDictB5Asm4K(dst []byte, src []byte, tmp *[5120]uint32, dt []uint32, dts []uint32, pb []uint64, book []byte, s0 int, r0 int) int
+func encodeBetterBlockDictB5Asm4K(dst []byte, src []byte, tmp *[5120]uint32, dt []uint32, dts []uint32, pt []uint64, pts []uint64, dir *[65536]uint32, book []byte, s0 int, r0 int) int
 
 // encodeBetterBlockDictB5Asm1K encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 1024 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
 // It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
-// With setup B, tmp is cleared, and dt and dts hold positions of the content, hashed as its long and short table. It writes a block of type 5 with entries of the phrase book in book, indexed by pb, and returns its size | 1<<32 if it has entries.
+// With setup B, tmp is cleared, and dt and dts hold positions of the content, hashed as its long and short table. It writes a block of type 5 with entries of the phrase book in book, whose entries dir has, found in the phrase tables pt and pts, keyed as the long and the short table, and returns its size | 1<<32 if it has entries.
 //
 //go:noescape
-func encodeBetterBlockDictB5Asm1K(dst []byte, src []byte, tmp *[2304]uint32, dt []uint32, dts []uint32, pb []uint64, book []byte, s0 int, r0 int) int
+func encodeBetterBlockDictB5Asm1K(dst []byte, src []byte, tmp *[2304]uint32, dt []uint32, dts []uint32, pt []uint64, pts []uint64, dir *[65536]uint32, book []byte, s0 int, r0 int) int
+
+// encodeBlockDictA5Asm encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 8388608 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0. It writes a block of type 5 with entries of the phrase book in book, whose entries dir has, found in the phrase table pt, and returns its size | 1<<32 if it has entries.
+//
+//go:noescape
+func encodeBlockDictA5Asm(dst []byte, src []byte, tmp *[131072]byte, pt []uint64, dir *[65536]uint32, book []byte, s0 int, r0 int) int
+
+// encodeBlockDictA5Asm2MB encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 2097152 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0. It writes a block of type 5 with entries of the phrase book in book, whose entries dir has, found in the phrase table pt, and returns its size | 1<<32 if it has entries.
+//
+//go:noescape
+func encodeBlockDictA5Asm2MB(dst []byte, src []byte, tmp *[131072]byte, pt []uint64, dir *[65536]uint32, book []byte, s0 int, r0 int) int
+
+// encodeBlockDictA5Asm512K encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 524288 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0. It writes a block of type 5 with entries of the phrase book in book, whose entries dir has, found in the phrase table pt, and returns its size | 1<<32 if it has entries.
+//
+//go:noescape
+func encodeBlockDictA5Asm512K(dst []byte, src []byte, tmp *[65536]byte, pt []uint64, dir *[65536]uint32, book []byte, s0 int, r0 int) int
+
+// encodeBlockDictA5Asm64K encodes a non-empty src to a guaranteed-large-enough dst.
+// Maximum input 65536 bytes.
+// It assumes that the varint-encoded length of the decompressed bytes has already been written.
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// tmp holds positions of the content, or zeros for s0 = 0. It writes a block of type 5 with entries of the phrase book in book, whose entries dir has, found in the phrase table pt, and returns its size | 1<<32 if it has entries.
+//
+//go:noescape
+func encodeBlockDictA5Asm64K(dst []byte, src []byte, tmp *[16384]byte, pt []uint64, dir *[65536]uint32, book []byte, s0 int, r0 int) int
 
 // encodeBetterBlockDictA5Asm encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 8388608 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
 // It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
-// tmp holds positions of the content, or zeros for s0 = 0. It writes a block of type 5 with entries of the phrase book in book, indexed by pb, and returns its size | 1<<32 if it has entries.
+// tmp holds positions of the content, or zeros for s0 = 0. It writes a block of type 5 with entries of the phrase book in book, whose entries dir has, found in the phrase tables pt and pts, keyed as the long and the short table, and returns its size | 1<<32 if it has entries.
 //
 //go:noescape
-func encodeBetterBlockDictA5Asm(dst []byte, src []byte, tmp *[589824]byte, pb []uint64, book []byte, s0 int, r0 int) int
+func encodeBetterBlockDictA5Asm(dst []byte, src []byte, tmp *[589824]byte, pt []uint64, pts []uint64, dir *[65536]uint32, book []byte, s0 int, r0 int) int
 
 // encodeBetterBlockDictA5Asm2MB encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 2097152 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
 // It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
-// tmp holds positions of the content, or zeros for s0 = 0. It writes a block of type 5 with entries of the phrase book in book, indexed by pb, and returns its size | 1<<32 if it has entries.
+// tmp holds positions of the content, or zeros for s0 = 0. It writes a block of type 5 with entries of the phrase book in book, whose entries dir has, found in the phrase tables pt and pts, keyed as the long and the short table, and returns its size | 1<<32 if it has entries.
 //
 //go:noescape
-func encodeBetterBlockDictA5Asm2MB(dst []byte, src []byte, tmp *[589824]byte, pb []uint64, book []byte, s0 int, r0 int) int
+func encodeBetterBlockDictA5Asm2MB(dst []byte, src []byte, tmp *[589824]byte, pt []uint64, pts []uint64, dir *[65536]uint32, book []byte, s0 int, r0 int) int
 
 // encodeBetterBlockDictA5Asm512K encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 524288 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
 // It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
-// tmp holds positions of the content, or zeros for s0 = 0. It writes a block of type 5 with entries of the phrase book in book, indexed by pb, and returns its size | 1<<32 if it has entries.
+// tmp holds positions of the content, or zeros for s0 = 0. It writes a block of type 5 with entries of the phrase book in book, whose entries dir has, found in the phrase tables pt and pts, keyed as the long and the short table, and returns its size | 1<<32 if it has entries.
 //
 //go:noescape
-func encodeBetterBlockDictA5Asm512K(dst []byte, src []byte, tmp *[294912]byte, pb []uint64, book []byte, s0 int, r0 int) int
+func encodeBetterBlockDictA5Asm512K(dst []byte, src []byte, tmp *[294912]byte, pt []uint64, pts []uint64, dir *[65536]uint32, book []byte, s0 int, r0 int) int
 
 // encodeBetterBlockDictA5Asm64K encodes a non-empty src to a guaranteed-large-enough dst.
 // Maximum input 65536 bytes.
 // It assumes that the varint-encoded length of the decompressed bytes has already been written.
 // It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
-// tmp holds positions of the content, or zeros for s0 = 0. It writes a block of type 5 with entries of the phrase book in book, indexed by pb, and returns its size | 1<<32 if it has entries.
+// tmp holds positions of the content, or zeros for s0 = 0. It writes a block of type 5 with entries of the phrase book in book, whose entries dir has, found in the phrase tables pt and pts, keyed as the long and the short table, and returns its size | 1<<32 if it has entries.
 //
 //go:noescape
-func encodeBetterBlockDictA5Asm64K(dst []byte, src []byte, tmp *[73728]byte, pb []uint64, book []byte, s0 int, r0 int) int
+func encodeBetterBlockDictA5Asm64K(dst []byte, src []byte, tmp *[73728]byte, pt []uint64, pts []uint64, dir *[65536]uint32, book []byte, s0 int, r0 int) int
 
 // emitLiteral writes a literal chunk and returns the number of bytes written.
 //
@@ -813,32 +849,32 @@ func encodeBetterBlockSIMDDictBAsm1K(st *simdStreams, src []byte, tab *[4608]uin
 // encodeBlockSIMDPhrasesAsm parses src into st until it returns to Go, see parseAsm.
 //
 //go:noescape
-func encodeBlockSIMDPhrasesAsm(st *simdStreams, src []byte, tab *[131072]byte, pb []uint64, book []byte) int
+func encodeBlockSIMDPhrasesAsm(st *simdStreams, src []byte, tab *[131072]byte, pt []uint64, dir *[65536]uint32, book []byte) int
 
 // encodeBetterBlockSIMDPhrasesAsm parses src into st until it returns to Go, see parseAsm.
 //
 //go:noescape
-func encodeBetterBlockSIMDPhrasesAsm(st *simdStreams, src []byte, tab *[589824]byte, maxOff4 int, maxOff5 int, pb []uint64, book []byte) int
+func encodeBetterBlockSIMDPhrasesAsm(st *simdStreams, src []byte, tab *[589824]byte, maxOff4 int, maxOff5 int, pt []uint64, pts []uint64, dir *[65536]uint32, book []byte) int
 
 // encodeBetterBlockSIMDDictBPhrasesAsm64K parses src into st until it returns to Go, see parseAsm.
 //
 //go:noescape
-func encodeBetterBlockSIMDDictBPhrasesAsm64K(st *simdStreams, src []byte, tab *[73728]uint32, maxOff4 int, maxOff5 int, dt []uint32, dts []uint32, pb []uint64, book []byte) int
+func encodeBetterBlockSIMDDictBPhrasesAsm64K(st *simdStreams, src []byte, tab *[73728]uint32, maxOff4 int, maxOff5 int, dt []uint32, dts []uint32, pt []uint64, pts []uint64, dir *[65536]uint32, book []byte) int
 
 // encodeBetterBlockSIMDDictBPhrasesAsm16K parses src into st until it returns to Go, see parseAsm.
 //
 //go:noescape
-func encodeBetterBlockSIMDDictBPhrasesAsm16K(st *simdStreams, src []byte, tab *[36864]uint32, maxOff4 int, maxOff5 int, dt []uint32, dts []uint32, pb []uint64, book []byte) int
+func encodeBetterBlockSIMDDictBPhrasesAsm16K(st *simdStreams, src []byte, tab *[36864]uint32, maxOff4 int, maxOff5 int, dt []uint32, dts []uint32, pt []uint64, pts []uint64, dir *[65536]uint32, book []byte) int
 
 // encodeBetterBlockSIMDDictBPhrasesAsm4K parses src into st until it returns to Go, see parseAsm.
 //
 //go:noescape
-func encodeBetterBlockSIMDDictBPhrasesAsm4K(st *simdStreams, src []byte, tab *[10240]uint32, maxOff4 int, maxOff5 int, dt []uint32, dts []uint32, pb []uint64, book []byte) int
+func encodeBetterBlockSIMDDictBPhrasesAsm4K(st *simdStreams, src []byte, tab *[10240]uint32, maxOff4 int, maxOff5 int, dt []uint32, dts []uint32, pt []uint64, pts []uint64, dir *[65536]uint32, book []byte) int
 
 // encodeBetterBlockSIMDDictBPhrasesAsm1K parses src into st until it returns to Go, see parseAsm.
 //
 //go:noescape
-func encodeBetterBlockSIMDDictBPhrasesAsm1K(st *simdStreams, src []byte, tab *[4608]uint32, maxOff4 int, maxOff5 int, dt []uint32, dts []uint32, pb []uint64, book []byte) int
+func encodeBetterBlockSIMDDictBPhrasesAsm1K(st *simdStreams, src []byte, tab *[4608]uint32, maxOff4 int, maxOff5 int, dt []uint32, dts []uint32, pt []uint64, pts []uint64, dir *[65536]uint32, book []byte) int
 
 // encodeBlockSIMDDictBAsm64K parses src into st until it returns to Go, see parseAsm.
 //
@@ -863,29 +899,39 @@ func encodeBlockSIMDDictBAsm1K(st *simdStreams, src []byte, tab *[512]uint32, dt
 // encodeBlockSIMDDictBPhrasesAsm64K parses src into st until it returns to Go, see parseAsm.
 //
 //go:noescape
-func encodeBlockSIMDDictBPhrasesAsm64K(st *simdStreams, src []byte, tab *[8192]uint32, dt []uint32, pb []uint64, book []byte) int
+func encodeBlockSIMDDictBPhrasesAsm64K(st *simdStreams, src []byte, tab *[8192]uint32, dt []uint32, pt []uint64, dir *[65536]uint32, book []byte) int
 
 // encodeBlockSIMDDictBPhrasesAsm16K parses src into st until it returns to Go, see parseAsm.
 //
 //go:noescape
-func encodeBlockSIMDDictBPhrasesAsm16K(st *simdStreams, src []byte, tab *[4096]uint32, dt []uint32, pb []uint64, book []byte) int
+func encodeBlockSIMDDictBPhrasesAsm16K(st *simdStreams, src []byte, tab *[4096]uint32, dt []uint32, pt []uint64, dir *[65536]uint32, book []byte) int
 
 // encodeBlockSIMDDictBPhrasesAsm4K parses src into st until it returns to Go, see parseAsm.
 //
 //go:noescape
-func encodeBlockSIMDDictBPhrasesAsm4K(st *simdStreams, src []byte, tab *[1024]uint32, dt []uint32, pb []uint64, book []byte) int
+func encodeBlockSIMDDictBPhrasesAsm4K(st *simdStreams, src []byte, tab *[1024]uint32, dt []uint32, pt []uint64, dir *[65536]uint32, book []byte) int
 
 // encodeBlockSIMDDictBPhrasesAsm1K parses src into st until it returns to Go, see parseAsm.
 //
 //go:noescape
-func encodeBlockSIMDDictBPhrasesAsm1K(st *simdStreams, src []byte, tab *[512]uint32, dt []uint32, pb []uint64, book []byte) int
+func encodeBlockSIMDDictBPhrasesAsm1K(st *simdStreams, src []byte, tab *[512]uint32, dt []uint32, pt []uint64, dir *[65536]uint32, book []byte) int
 
 // encodeBlockSIMDPhrasesAsm64K parses src into st until it returns to Go, see parseAsm.
 //
 //go:noescape
-func encodeBlockSIMDPhrasesAsm64K(st *simdStreams, src []byte, tab *[32768]byte, pb []uint64, book []byte) int
+func encodeBlockSIMDPhrasesAsm64K(st *simdStreams, src []byte, tab *[32768]byte, pt []uint64, dir *[65536]uint32, book []byte) int
+
+// encodeFastBlockSIMDPhrasesAsm parses src into st until it returns to Go, see parseAsm.
+//
+//go:noescape
+func encodeFastBlockSIMDPhrasesAsm(st *simdStreams, src []byte, tab *[32768]byte, pt []uint64, dir *[65536]uint32, book []byte) int
+
+// encodeFastBlockSIMDPhrasesAsm64K parses src into st until it returns to Go, see parseAsm.
+//
+//go:noescape
+func encodeFastBlockSIMDPhrasesAsm64K(st *simdStreams, src []byte, tab *[16384]byte, pt []uint64, dir *[65536]uint32, book []byte) int
 
 // encodeBetterBlockSIMDPhrasesAsm64K parses src into st until it returns to Go, see parseAsm.
 //
 //go:noescape
-func encodeBetterBlockSIMDPhrasesAsm64K(st *simdStreams, src []byte, tab *[147456]byte, maxOff4 int, maxOff5 int, pb []uint64, book []byte) int
+func encodeBetterBlockSIMDPhrasesAsm64K(st *simdStreams, src []byte, tab *[147456]byte, maxOff4 int, maxOff5 int, pt []uint64, pts []uint64, dir *[65536]uint32, book []byte) int

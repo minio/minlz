@@ -87,9 +87,7 @@ type simdStreams struct {
 	// An assembly parser resumes at asmSite. It leaves operations to Go as the literals src[pos:asmBase],
 	// then a match of asmLen bytes at offset asmOff, or at the repeat offset, or entry asmOff of asmLen bytes.
 	asmSite, asmBase, asmLen, asmOff int
-	// gate is that of the assembly parsers that take entries of the phrase book, kept while they return to Go.
 	// ents counts the entries of the block, which make it of type 4.
-	gate phraseGate
 	ents int
 }
 
@@ -126,9 +124,10 @@ type simdEncoder struct {
 	// dict is the dictionary of a block of type 2 or 4, or nil. src then starts with its content,
 	// and the block, at e.pos when it starts, follows it (SPEC_DICT.md 2.1).
 	dict *Dict
-	// chains or buckets is the index of the phrase book of dict that the parser takes entries from, or nil.
-	chains  *phraseChains
-	buckets *phraseBuckets
+	// chains is the index of the phrase book of dict that Smallest and Ultra take entries from, or nil.
+	chains *phraseChains
+	// keys has where the fast levels look for entries of the phrase book of dict (phraseKeys), or 0.
+	keys uint8
 	// tokTabs has the offsets in chunkRecs of the token tables that the block set while it had no entries,
 	// shifted left by one, with bit 0 set for class lengths. They have the form of blocks without entries,
 	// which the first chunk with entries expands (see endChunk).
@@ -199,7 +198,7 @@ func encodeBlockSIMDDict(dst, src []byte, level int, d *Dict, sink *dictSink) in
 		e.ultraLong = false
 	}
 	// Don't keep the buffers or the dictionary alive in the pool.
-	e.src, e.tail, e.out, e.dict, e.chains, e.buckets, e.sink = nil, nil, nil, nil, nil, nil, nil
+	e.src, e.tail, e.out, e.dict, e.chains, e.keys, e.sink = nil, nil, nil, nil, nil, 0, nil
 	simdEncoders.Put(e)
 	return n
 }
@@ -279,13 +278,13 @@ func (e *simdEncoder) parse(src []byte, level int) {
 	e.copies = e.sink != nil && (e.sink.content > 0 || e.sink.copies != nil)
 	asm := asmOK && delta == 0 && !simdNoOverlap && !simdLongRuns
 	e.splitLits = level == LevelSmallestSIMD || level == LevelUltraSIMD
-	e.chains, e.buckets = nil, nil
+	e.chains, e.keys = nil, 0
 	if e.dict != nil && e.dict.phrases != nil {
 		switch l := level &^ LevelSIMDDelta; {
 		case e.splitLits:
 			e.chains = e.dict.phrases.chainIndex()
-		case (l == LevelFastestSIMD || l == LevelBalancedSIMD) && simdProbes[l-LevelFastestSIMD] != 0:
-			e.buckets = e.dict.phrases.bucketIndex()
+		case l <= LevelBalancedSIMD:
+			e.keys = phraseKeys[l+1]
 		}
 	}
 	e.fastCode, e.litSave = 0, 0
@@ -300,6 +299,8 @@ func (e *simdEncoder) parse(src []byte, level int) {
 		}
 		e.reset(src, delta, n>>3)
 		switch {
+		case e.keys != 0:
+			e.parsePhrases(src, level, simdAsmFast, asm)
 		case e.pos > 0:
 			e.parseDict(src, level, simdAsmFast, asm)
 		case asm && len(src) <= 64<<10:
@@ -315,7 +316,7 @@ func (e *simdEncoder) parse(src []byte, level int) {
 		e.fastCode, e.litSave = 4096, 5
 		e.reset(src, delta, n>>5)
 		switch {
-		case e.buckets != nil:
+		case e.keys != 0:
 			e.parsePhrases(src, level, simdAsmBlock, asm)
 		case e.pos > 0:
 			e.parseDict(src, level, simdAsmBlock, asm)
@@ -331,7 +332,7 @@ func (e *simdEncoder) parse(src []byte, level int) {
 	case LevelBalancedSIMD:
 		e.reset(src, delta, n>>5)
 		switch {
-		case e.buckets != nil:
+		case e.keys != 0:
 			e.parsePhrases(src, level, simdAsmBetter, asm)
 		case e.pos > 0:
 			e.parseDict(src, level, simdAsmBetter, asm)
@@ -370,7 +371,7 @@ func (e *simdEncoder) parse(src []byte, level int) {
 // in assembly if asm. The tables hold the content as the setup of level says.
 func (e *simdEncoder) parseDict(src []byte, level, k int, asm bool) {
 	if dictSetupFor(level, len(src)-e.pos) == dictSetupB {
-		e.parseDictB(src, k, asm, 0)
+		e.parseDictB(src, k, asm)
 		return
 	}
 	if len(src) <= 64<<10 {
@@ -402,8 +403,8 @@ func (e *simdEncoder) parseDict(src []byte, level, k int, asm bool) {
 }
 
 // parseDictB parses src, which starts with the content of e.dict, with setup B at LevelFastestSIMD or LevelBalancedSIMD,
-// k simdAsmBlock or simdAsmBetter, in assembly if asm. With e.buckets, the parsers take entries, where probes says.
-func (e *simdEncoder) parseDictB(src []byte, k int, asm bool, probes uint8) {
+// k simdAsmBlock or simdAsmBetter, in assembly if asm. With e.keys, the parsers take entries where they say.
+func (e *simdEncoder) parseDictB(src []byte, k int, asm bool) {
 	c := dictBClassOf(len(src) - e.pos)
 	l, dt, dts := dictBFastestSIMD, e.dict.dictBContent(dictBLong), []uint32(nil)
 	if k == simdAsmBetter {
@@ -415,12 +416,13 @@ func (e *simdEncoder) parseDictB(src []byte, k int, asm bool, probes uint8) {
 		switch {
 		case asm:
 			e.runAsmB(src, k, c, t, dt, dts)
-		case k == simdAsmBlock && e.buckets != nil:
-			e.encodeBlockGoBPhrases(src, t, dt, cl, e.buckets, probes)
+		case k == simdAsmBlock && e.keys != 0:
+			simdBlockPhrases(e, src, t, dt, cl, e.dict.phrases.keyTab(cl.hash, cl.bits[0]))
 		case k == simdAsmBlock:
 			e.encodeBlockGoB(src, t, dt, cl)
-		case e.buckets != nil:
-			e.encodeBlockBetterGoBPhrases(src, t[:n], t[n:], dt, dts, cl, e.buckets, probes)
+		case e.keys != 0:
+			p := e.dict.phrases
+			simdBetterPhrases(e, src, t[:n], t[n:], dt, dts, cl, p.keyTab(cl.hash, cl.bits[0]), p.keyTab(4, cl.bits[1]))
 		default:
 			e.encodeBlockBetterGoB(src, t[:n], t[n:], dt, dts, cl)
 		}
@@ -1239,7 +1241,7 @@ func (e *simdEncoder) put(recs []byte, k int, v []byte) []byte {
 				recs = binary.AppendUvarint(recs, uint64(size)<<3|uint64(mode))
 				e.out = e.out[:len(e.out)+size]
 				if n > 0 {
-					if k == simdTok && e.ents == 0 && (e.chains != nil || e.buckets != nil) {
+					if k == simdTok && e.ents == 0 && (e.chains != nil || e.keys != 0) {
 						e.tokTabs = append(e.tokTabs, len(recs)<<1|(mode-simdCodeLens))
 					}
 					recs = append(recs, best.b[:n]...)

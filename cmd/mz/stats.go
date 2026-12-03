@@ -2675,7 +2675,7 @@ func renderSources(bw *bufio.Writer, lits, matches, content, entries uint64) {
 	for _, s := range []struct {
 		name string
 		n    uint64
-	}{{"Literals", lits}, {"Matches within the output", matches - content}, {"Matches from the content", content}, {"Phrases", entries}} {
+	}{{"Literals", lits}, {"Matches within the output", matches - content}, {"Dictionary content", content}, {"Phrases", entries}} {
 		if s.n > 0 || s.name != "Phrases" {
 			fmt.Fprintf(bw, "  %-27s %12s  %5.1f%%\n", s.name+":", humanSize(int64(s.n)), float64(s.n)*100/total)
 		}

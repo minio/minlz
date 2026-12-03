@@ -1951,7 +1951,7 @@ var simdParseLevel = LevelFastestSIMD
 
 // simdParseRun parses src with the Go parser of p, or its assembly version, as parse does but without the size limit.
 // With e.dict, src starts with its content, and its size must be in the size class of p. With a phrase book,
-// the parsers of Fastest and Balanced take entries, with the tables of blocks over 64 KiB at every size, as parse does.
+// the parsers take entries, with the tables of blocks over 64 KiB at every size, as parse does.
 func simdParseRun(e *simdEncoder, src []byte, p simdAsmParser, asm bool) (r simdParseResult) {
 	if n := 2*len(src) + 1<<16; cap(e.out) < n {
 		e.out = make([]byte, 0, n)
@@ -1959,11 +1959,16 @@ func simdParseRun(e *simdEncoder, src []byte, p simdAsmParser, asm bool) (r simd
 	e.splitLits, e.fastCode, e.noOverlap, e.budget = false, p.fastCode, p.noOverlap, p.budget
 	e.reset(src, 0, 0)
 	e.limit = math.MaxInt / 2
-	e.buckets = nil
+	e.keys = 0
 	switch {
-	case e.dict != nil && e.dict.phrases != nil && p.k%simdAsmFast64K != simdAsmFast:
-		e.buckets = e.dict.phrases.bucketIndex()
-		e.parsePhrases(src, simdParseLevel, p.k%simdAsmFast64K, asm)
+	case e.dict != nil && e.dict.phrases != nil:
+		// The keys of the level of the parser. SuperFast has no setup B.
+		level := []int{simdAsmFast: LevelSuperFastSIMD, simdAsmBlock: LevelFastestSIMD, simdAsmBetter: LevelBalancedSIMD}[p.k%simdAsmFast64K]
+		e.keys = phraseKeys[level+1]
+		if level != LevelSuperFastSIMD {
+			level = simdParseLevel
+		}
+		e.parsePhrases(src, level, p.k%simdAsmFast64K, asm)
 	case e.dict != nil:
 		// The fast levels share their setup.
 		e.parseDict(src, simdParseLevel, p.k%simdAsmFast64K, asm)

@@ -72,9 +72,7 @@ const (
 	ssAsmBase = ssAsmSite + 8
 	ssAsmLen  = ssAsmSite + 16
 	ssAsmOff  = ssAsmSite + 24
-	ssLookups = ssAsmSite + 32 // gate.lookups
-	ssHits    = ssAsmSite + 40 // gate.hits
-	ssEnts    = ssAsmSite + 48
+	ssEnts    = ssAsmSite + 32
 )
 
 // genSIMDEnc generates the SIMD block parsers.
@@ -83,35 +81,35 @@ func genSIMDEnc() {
 	block := simdBlockParams{hashBytes: 6, minMatch: 4, skipLog: 6, skipAdd: 4, backMatch: true}
 	genSIMDEncodeBlockAsm("encodeFastBlockSIMDAsm", 13, 4, fast)
 	genSIMDEncodeBlockAsm("encodeBlockSIMDAsm", 15, 4, block)
-	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDAsm", 17, 14, 4, false, false)
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDAsm", 17, 14, 4, false, 0)
 	genSIMDEncodeBlockAsm("encodeFastBlockSIMDAsm64K", 13, 2, fast)
 	genSIMDEncodeBlockAsm("encodeBlockSIMDAsm64K", 14, 2, block)
-	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDAsm64K", 16, 13, 2, false, false)
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDAsm64K", 16, 13, 2, false, 0)
 	// Setup B of dictionaries, as dictBClasses in encode.go.
-	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBAsm64K", 16, 13, 4, true, false)
-	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBAsm16K", 15, 12, 4, true, false)
-	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBAsm4K", 13, 11, 4, true, false)
-	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBAsm1K", 12, 9, 4, true, false)
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBAsm64K", 16, 13, 4, true, 0)
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBAsm16K", 15, 12, 4, true, 0)
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBAsm4K", 13, 11, 4, true, 0)
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBAsm1K", 12, 9, 4, true, 0)
 	// Blocks of type 4, which take entries of the phrase book, with the tables of the parsers without entries.
 	phrases := block
-	phrases.phrases = true
+	phrases.keys = simdFastKeys
 	genSIMDEncodeBlockAsm("encodeBlockSIMDPhrasesAsm", 15, 4, phrases)
-	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDPhrasesAsm", 17, 14, 4, false, true)
-	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBPhrasesAsm64K", 16, 13, 4, true, true)
-	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBPhrasesAsm16K", 15, 12, 4, true, true)
-	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBPhrasesAsm4K", 13, 11, 4, true, true)
-	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBPhrasesAsm1K", 12, 9, 4, true, true)
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDPhrasesAsm", 17, 14, 4, false, simdBetterKeys)
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBPhrasesAsm64K", 16, 13, 4, true, simdBetterKeys)
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBPhrasesAsm16K", 15, 12, 4, true, simdBetterKeys)
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBPhrasesAsm4K", 13, 11, 4, true, simdBetterKeys)
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDDictBPhrasesAsm1K", 12, 9, 4, true, simdBetterKeys)
 	// Setup B of Fastest, with the tables and hashes of dictBClasses, without and with entries.
 	classes := []struct {
 		name            string
 		bits, hashBytes int
 	}{{"64K", 13, 6}, {"16K", 12, 5}, {"4K", 10, 4}, {"1K", 9, 4}}
-	for _, ph := range []bool{false, true} {
+	for _, keys := range []uint8{0, simdFastKeys} {
 		for _, c := range classes {
 			b := block
-			b.dictB, b.phrases, b.hashBytes = true, ph, c.hashBytes
+			b.dictB, b.keys, b.hashBytes = true, keys, c.hashBytes
 			name := "encodeBlockSIMDDictBAsm"
-			if ph {
+			if keys != 0 {
 				name = "encodeBlockSIMDDictBPhrasesAsm"
 			}
 			genSIMDEncodeBlockAsm(name+c.name, c.bits, 4, b)
@@ -119,7 +117,12 @@ func genSIMDEnc() {
 	}
 	// With entries, for up to 64 KiB of content and block.
 	genSIMDEncodeBlockAsm("encodeBlockSIMDPhrasesAsm64K", 14, 2, phrases)
-	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDPhrasesAsm64K", 16, 13, 2, false, true)
+	// SuperFast with entries.
+	fastPhrases := fast
+	fastPhrases.keys = simdSuperFastKeys
+	genSIMDEncodeBlockAsm("encodeFastBlockSIMDPhrasesAsm", 13, 4, fastPhrases)
+	genSIMDEncodeBlockAsm("encodeFastBlockSIMDPhrasesAsm64K", 13, 2, fastPhrases)
+	genSIMDEncodeBetterBlockAsm("encodeBetterBlockSIMDPhrasesAsm64K", 16, 13, 2, false, simdBetterKeys)
 }
 
 func init() {
@@ -158,7 +161,7 @@ type simdEmit struct {
 	exits                                    map[[2]int]LabelRef
 	later                                    []func()
 	noOverlap                                bool // as simdEncoder.noOverlap
-	// pb, when set, probes the phrase book for entries, with the gate and the count of entries of st (see phrases).
+	// pb, when set, checks the slots of the phrase tables for entries, with the count of entries of st (see phrases).
 	pb *dictB5
 }
 
@@ -187,24 +190,25 @@ func (e *simdEmit) fields() []simdField {
 	f := []simdField{{e.nTok, ssNTok, -1}, {e.ll, ssNLL, ssLL}, {e.offc, ssNOffc, ssOffc},
 		{e.raw, ssNRaw, ssRaw}, {e.acc, ssAcc, -1}, {e.nacc, ssNacc, -1}, {e.nextEmit, ssPos, -1}}
 	if e.pb != nil {
-		f = append(f, simdField{e.pb.lookups, ssLookups, -1}, simdField{e.pb.hits, ssHits, -1}, simdField{e.pb.ents, ssEnts, -1})
+		f = append(f, simdField{e.pb.ents, ssEnts, -1})
 	}
 	return f
 }
 
-// phrases makes the parser take entries of the phrase book pb in book. The gate and the count of entries
-// of the block are in st, as the parser returns to Go and resumes. It must come before load.
+// phrases makes the parser take entries of the phrase book in book where keys says. The count of entries
+// of the block is in st, as the parser returns to Go and resumes. It must come before load.
 //
-// arm64 keeps the slots with the most references in registers, and the probes of the phrase book, which reference
+// arm64 keeps the slots with the most references in registers, and the checks of the phrase slots, which reference
 // their slots the most, would take them from the slots of the emitters. A store of 32 bits, which a slot in a
 // register can't stand in for, keeps the slots of the probes in memory, as on amd64.
-func (e *simdEmit) phrases() {
-	b := allocDictB5(e.name)
+func (e *simdEmit) phrases(keys uint8) {
+	b := allocDictB5(e.name, keys)
 	z := GP32()
 	XORL(z, z)
-	for _, m := range []Mem{b.pbShift, b.pf, b.match, b.lookups, b.hits, b.ents, b.idx, b.n, b.gain, b.offset, b.rem, b.ll, b.sp} {
+	for _, m := range []Mem{b.ents, b.idx, b.n, b.gain, b.val, b.offset, b.ll, b.slot, b.at, b.slotS, b.atS, b.pos, b.cidx} {
 		MOVL(z, m)
 	}
+	b.simd = true
 	e.pb = b
 }
 
@@ -239,9 +243,6 @@ func (e *simdEmit) load() (src, s reg.GPVirtual) {
 	MOVQ(n, e.litLimit)
 	s = GP64()
 	MOVQ(Mem{Base: st, Disp: ssPos}, s)
-	if e.pb != nil {
-		e.pb.bucketShift()
-	}
 	return src, s
 }
 
@@ -614,13 +615,19 @@ func (e *simdEmit) putMatch(t, offset, ml, s reg.GPVirtual, full LabelRef) {
 	})
 }
 
-// probe goes to entry, with s at pos and the entry in idx and n of pb, if the gate is open and the phrase book has
-// an entry at pos that gains after the literals from nextEmit, as phraseGate.find, and with match, saves more than
+// simdSlot is a phrase slot that probe checks: v, a register or a slot in memory, and if at is set, the position
+// it is of, which must be that of the probe.
+type simdSlot struct {
+	v, at Op
+}
+
+// probe goes to entry, with s at pos and the entry in idx and n of pb, if the slots have an entry at pos, the one that
+// saves the most, the first on a tie, which gains after the literals from nextEmit, or with match, saves more than
 // the match from pos to s at offset, or at the repeat offset if offset is nil (see wins). Else it goes on.
-// A match longer than simdEntryMatchMax isn't probed.
-// The find needs most registers, so few others may stay live across it: offset waits in a slot, pos is set again
-// from the address that the find probed, and reload must set the caller's tables again where it goes on.
-func (e *simdEmit) probe(src, s, pos reg.GPVirtual, match bool, offset reg.GPVirtual, entry LabelRef, reload func()) {
+// With match, a match longer than simdEntryMatchMax isn't checked.
+// The checks need most registers, so few others stay live across them: offset and pos wait in slots,
+// and reload must set the caller's tables again where it goes on.
+func (e *simdEmit) probe(src, s, pos reg.GPVirtual, slots []simdSlot, match bool, offset reg.GPVirtual, entry LabelRef, reload func()) {
 	closed, lose := e.label("probe_closed"), e.label("probe_lose")
 	if match {
 		n := GP64()
@@ -629,31 +636,42 @@ func (e *simdEmit) probe(src, s, pos reg.GPVirtual, match bool, offset reg.GPVir
 		CMPQ(n, U8(simdEntryMatchMax))
 		JA(closed)
 	}
-	e.pb.open(closed)
 	if offset != nil {
 		MOVQ(offset, e.pb.offset)
 	}
-	ll := GP64()
-	MOVQ(pos, ll)
-	SUBQ(e.nextEmit, ll)
+	MOVQ(pos, e.pb.pos)
 	lenSrc, err := Param("src").Len().Resolve()
 	if err != nil {
 		panic(err)
 	}
-	e.pb.find(src, pos, ll, lenSrc.Addr, lose)
+	ll := GP64()
+	MOVQ(pos, ll)
+	SUBQ(e.nextEmit, ll)
+	MOVQ(U32(0), e.pb.n)
+	for i, sl := range slots {
+		next := e.label("probe_next")
+		if sl.at != nil {
+			CMPQ(sl.at, pos)
+			JNE(next)
+		}
+		e.pb.check(src, pos, ll, sl.v, lenSrc.Addr, i > 0, next)
+		Label(string(next))
+	}
+	CMPQ(e.pb.n, U8(0))
+	JEQ(lose)
 	if match {
 		var off Op
 		if offset != nil {
 			off = e.pb.offset
 		}
-		e.wins(src, s, off, lose)
+		e.wins(s, off, lose)
+	} else {
+		e.pb.gains(lose)
 	}
-	MOVQ(e.pb.sp, s)
-	SUBQ(src, s)
+	MOVQ(e.pb.pos, s)
 	JMP(entry)
 	Label(string(lose))
-	MOVQ(e.pb.sp, pos)
-	SUBQ(src, pos)
+	MOVQ(e.pb.pos, pos)
 	reload()
 	if offset != nil {
 		MOVQ(e.pb.offset, offset)
@@ -661,10 +679,10 @@ func (e *simdEmit) probe(src, s, pos reg.GPVirtual, match bool, offset reg.GPVir
 	Label(string(closed))
 }
 
-// wins goes to lose unless the entry of the last probe saves more than the match from its position to s at offset,
+// wins goes to lose unless the entry of the last check saves more than the match from pos to s at offset,
 // or at the repeat offset if offset is nil, as simdEntryWins: with m = 7 + max(bits.Len(offset)-4, 0) = 4 + BSR(offset|8)
 // for an offset, and 8 more for an escape, the entry wins if 8n - BSR(idx+1) + m > 8*length.
-func (e *simdEmit) wins(src, s reg.GPVirtual, offset Op, lose LabelRef) {
+func (e *simdEmit) wins(s reg.GPVirtual, offset Op, lose LabelRef) {
 	t, x := GP64(), GP64()
 	MOVQ(e.pb.n, t)
 	SHLQ(U8(3), t)
@@ -678,11 +696,10 @@ func (e *simdEmit) wins(src, s reg.GPVirtual, offset Op, lose LabelRef) {
 		BSRQ(x, x)
 		LEAQ(Mem{Base: t, Index: x, Scale: 1, Disp: 4}, t)
 	}
-	// The length: s - (sp - src).
+	// The length: s - pos.
 	short := e.label("entry_short")
 	MOVQ(s, x)
-	ADDQ(src, x)
-	SUBQ(e.pb.sp, x)
+	SUBQ(e.pb.pos, x)
 	CMPQ(x, U8(simdMaxLen))
 	JBE(short)
 	ADDQ(U8(8), t)
@@ -820,8 +837,9 @@ type simdBlockParams struct {
 	skipLog, skipAdd int  // the search steps to s + (s-nextEmit)>>skipLog + skipAdd
 	backMatch        bool // matches are extended back
 	noOverlap        bool // as simdEncoder.noOverlap
-	// phrases takes entries of the phrase book pb in book, as encodeBlockGoPhrases does with probeSearch|probeMatch.
-	phrases bool
+	// keys, if set, takes entries of the phrase book in book, which it looks for in the slots of the phrase table pt
+	// where keys says, as simdFastPhrases and simdBlockPhrases do.
+	keys uint8
 	// dictB parses with setup B of dictionaries, as encodeBlockGoB: tab holds 32 bit positions of the block,
 	// and dt, the long table of the content, is probed where tab finds no match.
 	dictB bool
@@ -834,8 +852,8 @@ func genSIMDEncodeBlockAsm(name string, tableBits, entryBytes int, p simdBlockPa
 	if p.dictB {
 		sig = fmt.Sprintf("func(st *simdStreams, src []byte, tab *[%d]uint32, dt []uint32", 1<<tableBits)
 	}
-	if p.phrases {
-		sig += ", pb []uint64, book []byte"
+	if p.keys != 0 {
+		sig += ", pt []uint64, dir *[65536]uint32, book []byte"
 	}
 	TEXT(name, 0, sig+") int")
 	Doc(name+" parses src into st until it returns to Go, see parseAsm.", "")
@@ -844,8 +862,8 @@ func genSIMDEncodeBlockAsm(name string, tableBits, entryBytes int, p simdBlockPa
 	e := newSIMDEmit(name)
 	e.noOverlap = p.noOverlap
 	search, post, entry := LabelRef("search_"+name), LabelRef("post_"+name), LabelRef("entry_"+name)
-	if p.phrases {
-		e.phrases()
+	if p.keys != 0 {
+		e.phrases(p.keys)
 	}
 	src, s := e.load()
 	if p.dictB {
@@ -853,7 +871,7 @@ func genSIMDEncodeBlockAsm(name string, tableBits, entryBytes int, p simdBlockPa
 	}
 	table := regTable{r: GP64(), scale: uint8(entryBytes)}
 	Load(Param("tab"), table.r)
-	// The probes of the phrase book load the table again.
+	// The checks of the phrase slots load the table again.
 	reload := func() { Load(Param("tab"), table.r) }
 	hasher := hashN(options{}, p.hashBytes, tableBits)
 	done := e.exit(simdAsmDone, 0, nil, nil, nil)
@@ -918,6 +936,15 @@ func genSIMDEncodeBlockAsm(name string, tableBits, entryBytes int, p simdBlockPa
 		h1 := hash(cv1)
 		cand2, s1 := GP64(), GP64()
 		table.LoadIdx(h0, cand)
+		var slot reg.GPVirtual
+		if p.keys&(keyS0|keyMiss) != 0 {
+			slot = loadSlot("pt", h0)
+		}
+		// atS is where a match found at s goes: it hands the phrase slot of s to the check of the match.
+		atS := LabelRef("match_" + name)
+		if e.pb != nil {
+			atS = LabelRef("match_at_s_" + name)
+		}
 		table.LoadIdx(h1, cand2)
 		table.SaveIdx(s, h0)
 		LEAQ(Mem{Base: s, Disp: 1}, s1)
@@ -933,7 +960,7 @@ func genSIMDEncodeBlockAsm(name string, tableBits, entryBytes int, p simdBlockPa
 
 		before(cand, s)
 		cmp(cand, cv)
-		JEQ(LabelRef("match_" + name))
+		JEQ(atS)
 		table.LoadIdx(h2, cand)
 		before(cand2, s1)
 		cmp(cand2, cv1)
@@ -947,23 +974,51 @@ func genSIMDEncodeBlockAsm(name string, tableBits, entryBytes int, p simdBlockPa
 			// The content at s and s+1.
 			dictBProbe("dt", cv, dictBLong, cand)
 			cmp(cand, cv)
-			JEQ(LabelRef("match_" + name))
+			JEQ(atS)
 			x := GP64()
 			MOVQ(Mem{Base: src, Index: s, Scale: 1, Disp: 1}, x)
 			dictBProbe("dt", x, dictBLong, cand)
 			cmp(cand, x)
 			JEQ(LabelRef("dict_match1_" + name))
 		}
-		if e.pb != nil {
-			e.probe(src, s, s, false, nil, entry, reload)
+		if p.keys&keyMiss != 0 {
+			e.probe(src, s, s, []simdSlot{{v: slot}}, false, nil, entry, reload)
 		}
 		MOVQ(Mem{Base: src, Index: nextS, Scale: 1}, cv)
 		MOVQ(nextS, s)
 		JMP(search)
 
+		if e.pb != nil {
+			// A match found at s takes its slot, and other matches the slot of their start, or none.
+			Label(string(atS))
+			if slot != nil {
+				MOVQ(slot, e.pb.slot)
+				MOVQ(s, e.pb.at)
+			} else {
+				MOVQ(I32(-1), e.pb.at)
+			}
+			JMP(LabelRef("match_" + name))
+		}
+		// at sets the slot of a match found at s, as keys says.
+		at := func(key uint8) {
+			if e.pb == nil {
+				return
+			}
+			if p.keys&key == 0 {
+				MOVQ(I32(-1), e.pb.at)
+				return
+			}
+			h := GP64()
+			MOVQ(Mem{Base: src, Index: s, Scale: 1}, h)
+			hasher.hash(h)
+			MOVQ(loadSlot("pt", h), e.pb.slot)
+			MOVQ(s, e.pb.at)
+		}
+
 		if p.dictB {
 			Label("dict_match1_" + name)
 			INCQ(s)
+			at(keyS1)
 			JMP(LabelRef("match_" + name))
 		}
 
@@ -972,9 +1027,11 @@ func genSIMDEncodeBlockAsm(name string, tableBits, entryBytes int, p simdBlockPa
 		table.SaveIdx(s1, h2)
 		MOVQ(cand2, cand)
 		INCQ(s)
+		at(keyS1)
 		JMP(LabelRef("match_" + name))
 		Label("match2_" + name)
 		ADDQ(U8(2), s)
+		at(keyS2)
 		JMP(LabelRef("match_" + name))
 	}
 
@@ -991,7 +1048,7 @@ func genSIMDEncodeBlockAsm(name string, tableBits, entryBytes int, p simdBlockPa
 		ADDQ(U8(p.minMatch), cand)
 		e.extend(src, s, cand, false)
 		if e.pb != nil {
-			e.probe(src, s, base, true, off, entry, reload)
+			e.probe(src, s, base, []simdSlot{{e.pb.slot, e.pb.at}}, true, off, entry, reload)
 		}
 		ll, ml := e.fast(base, s, off, e.exit(simdAsmCopy, 1, base, s, off))
 		e.putOffset(off)
@@ -1013,6 +1070,10 @@ func genSIMDEncodeBlockAsm(name string, tableBits, entryBytes int, p simdBlockPa
 		MOVQ(Mem{Base: src, Index: s, Scale: 1}, x)
 		h := hash(x)
 		table.LoadIdx(h, cand)
+		var slot reg.GPVirtual
+		if p.keys&(keyS0|keyPostMiss) != 0 {
+			slot = loadSlot("pt", h)
+		}
 		table.SaveIdx(sm2, x0)
 		table.SaveIdx(s, h)
 		before(cand, s)
@@ -1028,6 +1089,9 @@ func genSIMDEncodeBlockAsm(name string, tableBits, entryBytes int, p simdBlockPa
 		} else {
 			JNE(LabelRef("post_none_" + name))
 		}
+		if p.keys&keyS0 != 0 {
+			MOVQ(slot, e.pb.slot)
+		}
 		base, off := GP64(), GP64()
 		MOVQ(s, base)
 		MOVQ(s, off)
@@ -1035,8 +1099,8 @@ func genSIMDEncodeBlockAsm(name string, tableBits, entryBytes int, p simdBlockPa
 		ADDQ(U8(p.minMatch), s)
 		ADDQ(U8(p.minMatch), cand)
 		e.extend(src, s, cand, false)
-		if e.pb != nil {
-			e.probe(src, s, base, true, off, entry, reload)
+		if p.keys&keyS0 != 0 {
+			e.probe(src, s, base, []simdSlot{{v: e.pb.slot}}, true, off, entry, reload)
 		}
 		ml := e.fits(base, s, off, e.exit(simdAsmCopy, 1, base, s, off))
 		e.putOffset(off)
@@ -1047,8 +1111,8 @@ func genSIMDEncodeBlockAsm(name string, tableBits, entryBytes int, p simdBlockPa
 		JMP(post)
 
 		Label("post_none_" + name)
-		if e.pb != nil {
-			e.probe(src, s, s, false, nil, entry, reload)
+		if p.keys&keyPostMiss != 0 {
+			e.probe(src, s, s, []simdSlot{{v: slot}}, false, nil, entry, reload)
 		}
 		INCQ(s)
 		MOVQ(Mem{Base: src, Index: s, Scale: 1}, cv)
@@ -1097,16 +1161,16 @@ func genSIMDEncodeBlockAsm(name string, tableBits, entryBytes int, p simdBlockPa
 //
 // With dictB, it parses with setup B of dictionaries: tab holds 32 bit positions of the block, and dt and dts,
 // the long and short tables of the content, are probed as encodeBlockBetterGoB does.
-// With phrases, it takes entries of the phrase book pb in book, as encodeBlockBetterGoPhrases and
-// encodeBlockBetterGoBPhrases do with probeSearch|probeMatch.
-func genSIMDEncodeBetterBlockAsm(name string, lTableBits, sTableBits, entryBytes int, dictB, phrases bool) {
+// With keys, it takes entries of the phrase book in book, which it looks for in the slots of the phrase tables pt and pts,
+// keyed as the long and the short table, where keys says, as simdBetterPhrases does.
+func genSIMDEncodeBetterBlockAsm(name string, lTableBits, sTableBits, entryBytes int, dictB bool, keys uint8) {
 	lSize := entryBytes << lTableBits
 	sig := fmt.Sprintf("func(st *simdStreams, src []byte, tab *[%d]byte, maxOff4, maxOff5 int", lSize+entryBytes<<sTableBits)
 	if dictB {
 		sig = fmt.Sprintf("func(st *simdStreams, src []byte, tab *[%d]uint32, maxOff4, maxOff5 int, dt, dts []uint32", 1<<lTableBits+1<<sTableBits)
 	}
-	if phrases {
-		sig += ", pb []uint64, book []byte"
+	if keys != 0 {
+		sig += ", pt, pts []uint64, dir *[65536]uint32, book []byte"
 	}
 	TEXT(name, 0, sig+") int")
 	Doc(name+" parses src into st until it returns to Go, see parseAsm.", "")
@@ -1114,8 +1178,8 @@ func genSIMDEncodeBetterBlockAsm(name string, lTableBits, sTableBits, entryBytes
 
 	e := newSIMDEmit(name)
 	search, match, repeat, entry := LabelRef("search_"+name), LabelRef("match_"+name), LabelRef("repeat_"+name), LabelRef("entry_"+name)
-	if phrases {
-		e.phrases()
+	if keys != 0 {
+		e.phrases(keys)
 	}
 	src, s := e.load()
 	if dictB {
@@ -1236,6 +1300,19 @@ func genSIMDEncodeBetterBlockAsm(name string, lTableBits, sTableBits, entryBytes
 		sHash.hash(hs)
 		lTab.LoadIdx(hl, cand)
 		sTab.LoadIdx(hs, cs)
+		// The phrase slots of s, next to the candidates. They wait in slots of the frame: registers are few here.
+		hasL, hasS := keys&keyLong != 0, keys&(keyS0|keyMiss) != 0
+		if hasL {
+			MOVQ(loadSlot("pt", hl), e.pb.slot)
+		}
+		if hasS {
+			MOVQ(loadSlot("pts", hs), e.pb.slotS)
+		}
+		// atS is where a match found at s goes: it hands the phrase slots of s to the check of the match.
+		atS := match
+		if e.pb != nil {
+			atS = LabelRef("match_at_s_" + name)
+		}
 		lTab.SaveIdx(s, hl)
 		sTab.SaveIdx(s, hs)
 		before(cand, s)
@@ -1243,7 +1320,7 @@ func genSIMDEncodeBetterBlockAsm(name string, lTableBits, sTableBits, entryBytes
 		vl := GP64()
 		MOVQ(Mem{Base: src, Index: cand, Scale: 1}, vl)
 		CMPQ(vl, cv)
-		JEQ(match)
+		JEQ(atS)
 		// The repeat at s+1.
 		cv1, r := GP64(), GP64()
 		MOVQ(cv, cv1)
@@ -1252,22 +1329,26 @@ func genSIMDEncodeBetterBlockAsm(name string, lTableBits, sTableBits, entryBytes
 		CMPL(Mem{Base: r, Index: s, Scale: 1}, cv1.As32())
 		JEQ(repeat)
 		CMPL(vl.As32(), cv.As32())
-		JEQ(match)
+		JEQ(atS)
 		if dictB {
 			// The long content table goes before the short table of the block.
 			dictBProbe("dt", cv, dictBLong, cand)
 			CMPL(Mem{Base: src, Index: cand, Scale: 1}, cv.As32())
-			JEQ(match)
+			JEQ(atS)
 		}
 		CMPL(Mem{Base: src, Index: cs, Scale: 1}, cv.As32())
 		JEQ(LabelRef("short_" + name))
 		if dictB {
 			dictBProbe("dts", cv, dictBShort, cand)
 			CMPL(Mem{Base: src, Index: cand, Scale: 1}, cv.As32())
-			JEQ(match)
+			JEQ(atS)
 		}
-		if e.pb != nil {
-			e.probe(src, s, s, false, nil, entry, tables)
+		if keys&keyMiss != 0 {
+			var slots []simdSlot
+			if hasL {
+				slots = append(slots, simdSlot{v: e.pb.slot})
+			}
+			e.probe(src, s, s, append(slots, simdSlot{v: e.pb.slotS}), false, nil, entry, tables)
 		}
 		MOVQ(Mem{Base: src, Index: nextS, Scale: 1}, cv)
 		MOVQ(nextS, s)
@@ -1279,15 +1360,43 @@ func genSIMDEncodeBetterBlockAsm(name string, lTableBits, sTableBits, entryBytes
 		MOVQ(cv1, h)
 		lHash.hash(h)
 		lTab.LoadIdx(h, cand)
+		var slot1 reg.GPVirtual
+		if keys&keyLong != 0 {
+			slot1 = loadSlot("pt", h)
+		}
 		LEAQ(Mem{Base: s, Disp: 1}, s1)
 		lTab.SaveIdx(s1, h)
 		before(cand, s1)
 		CMPL(Mem{Base: src, Index: cand, Scale: 1}, cv1.As32())
 		JNE(LabelRef("short_only_" + name))
 		MOVQ(s1, s)
+		if e.pb != nil {
+			// A long match at s+1 takes the long slot of s+1.
+			if slot1 != nil {
+				MOVQ(slot1, e.pb.slot)
+				MOVQ(s, e.pb.at)
+			} else {
+				MOVQ(I32(-1), e.pb.at)
+			}
+			MOVQ(I32(-1), e.pb.atS)
+		}
 		JMP(match)
 		Label("short_only_" + name)
 		MOVQ(cs, cand)
+		if e.pb != nil {
+			// A match found at s takes the slots of s.
+			Label(string(atS))
+			for _, v := range []struct {
+				has bool
+				at  Mem
+			}{{hasL, e.pb.at}, {hasS, e.pb.atS}} {
+				if v.has {
+					MOVQ(s, v.at)
+				} else {
+					MOVQ(I32(-1), v.at)
+				}
+			}
+		}
 	}
 
 	Label(string(match))
@@ -1301,7 +1410,7 @@ func genSIMDEncodeBetterBlockAsm(name string, lTableBits, sTableBits, entryBytes
 		ADDQ(U8(4), cand)
 		e.extend(src, s, cand, true)
 		if e.pb != nil {
-			e.probe(src, s, base, true, off, entry, tables)
+			e.probe(src, s, base, []simdSlot{{e.pb.slot, e.pb.at}, {e.pb.slotS, e.pb.atS}}, true, off, entry, tables)
 		}
 		// A match of 4 or 5 bytes at an offset over maxOff4 or maxOff5, other than the repeat offset, is passed over:
 		// the search goes on at nextS+1. The length goes first, as most matches are longer.
@@ -1346,9 +1455,6 @@ func genSIMDEncodeBetterBlockAsm(name string, lTableBits, sTableBits, entryBytes
 		MOVQ(s, cand)
 		SUBQ(rep, cand)
 		e.extend(src, s, cand, true)
-		if e.pb != nil {
-			e.probe(src, s, base, true, nil, entry, tables)
-		}
 		cut(base, s)
 		indexed := e.label("indexed")
 		CMPQ(s, e.sLimit)
