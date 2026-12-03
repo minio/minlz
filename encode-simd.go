@@ -142,6 +142,9 @@ var simdEncoders sync.Pool
 // encodeBlockSIMD encodes src to dst as a SIMD block without its indicator byte, and returns its size.
 // It returns 0 if the block would not save the level's minimum, and at least simdMinSaving bytes.
 func encodeBlockSIMD(dst, src []byte, level int) int {
+	if len(src) <= simdMinSaving {
+		return 0
+	}
 	e, _ := simdEncoders.Get().(*simdEncoder)
 	if e == nil {
 		e = new(simdEncoder)
