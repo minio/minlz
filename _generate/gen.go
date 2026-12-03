@@ -119,24 +119,34 @@ func main() {
 	b.genEncodeBetterBlockAsm("encodeBetterBlockDictBAsm16K", 14, 11, 6, 6, 16<<10)
 	b.genEncodeBetterBlockAsm("encodeBetterBlockDictBAsm4K", 12, 10, 5, 6, 4<<10)
 	b.genEncodeBetterBlockAsm("encodeBetterBlockDictBAsm1K", 11, 8, 4, 6, 1<<10)
-	// The same for blocks of type 5 at Fastest and Balanced.
+	// The same for blocks of type 5 at Fastest and Balanced, which look for entries where fastKeys and betterKeys say.
 	b.dictB5 = true
+	b.keys = fastKeys
 	b.outputMargin, b.inputMargin = 17, 17
 	b.fastOpts = fastOpts{match8: false, fuselits: true, checkRepeats: true, checkBack: true, skipOne: false, incLoop: 3, minSizeLog: 5}
 	b.genEncodeBlockAsm("encodeBlockDictB5Asm64K", 13, 5, 6, 64<<10)
 	b.genEncodeBlockAsm("encodeBlockDictB5Asm16K", 12, 5, 5, 16<<10)
 	b.genEncodeBlockAsm("encodeBlockDictB5Asm4K", 10, 5, 4, 4<<10)
 	b.genEncodeBlockAsm("encodeBlockDictB5Asm1K", 9, 4, 4, 1<<10)
+	b.keys = betterKeys
 	b.outputMargin, b.inputMargin = 11, 8
 	b.genEncodeBetterBlockAsm("encodeBetterBlockDictB5Asm64K", 15, 12, 6, 6, 64<<10)
 	b.genEncodeBetterBlockAsm("encodeBetterBlockDictB5Asm16K", 14, 11, 6, 6, 16<<10)
 	b.genEncodeBetterBlockAsm("encodeBetterBlockDictB5Asm4K", 12, 10, 5, 6, 4<<10)
 	b.genEncodeBetterBlockAsm("encodeBetterBlockDictB5Asm1K", 11, 8, 4, 6, 1<<10)
-	// Blocks of type 5 with setup A at Balanced: the classes of encodeBetterBlockAsm from 64K,
+	// Blocks of type 5 with setup A: the classes of encodeBlockAsm and encodeBetterBlockAsm from 64K,
 	// as dict5Classes in encode_phrase.go.
 	a := b
 	a.dictB = false
+	a.keys = fastKeys
 	a.outputMargin, a.inputMargin = 17, 17
+	a.fastOpts = fastOpts{match8: false, fuselits: true, checkRepeats: true, checkBack: true, skipOne: false, incLoop: 4, minSizeLog: 5}
+	a.genEncodeBlockAsm("encodeBlockDictA5Asm", 15, 6, 6, 8<<20)
+	a.genEncodeBlockAsm("encodeBlockDictA5Asm2MB", 15, 6, 6, 2<<20)
+	a.genEncodeBlockAsm("encodeBlockDictA5Asm512K", 14, 6, 6, 512<<10)
+	a.fastOpts.incLoop = 3
+	a.genEncodeBlockAsm("encodeBlockDictA5Asm64K", 13, 5, 6, 64<<10)
+	a.keys = betterKeys
 	a.maxSkip = 100
 	a.genEncodeBetterBlockAsm("encodeBetterBlockDictA5Asm", 17, 14, 8, 7, 8<<20)
 	a.genEncodeBetterBlockAsm("encodeBetterBlockDictA5Asm2MB", 17, 14, 7, 7, 2<<20)
@@ -321,8 +331,10 @@ type options struct {
 	// dictB generates the encoders of setup B of dictionaries (dictBClasses in encode.go): their tables hold
 	// 32 bit positions of the block, and read-only tables of the content, dt and dts, are probed next to them.
 	dictB bool
-	// dictB5 makes the encoders of setup B write blocks of type 5, with entries of the phrase book pb in book.
+	// dictB5 makes the encoders write blocks of type 5, with entries of the phrase book (dir and book), which they look for
+	// in the phrase table pt where keys says, and for the Balanced levels in pts, keyed as their short table.
 	dictB5 bool
+	keys   uint8
 	fastOpts
 }
 
@@ -365,22 +377,50 @@ func dictBProbe(param string, val reg.GPVirtual, hashBytes int, cand reg.GPVirtu
 	MOVL(Mem{Base: tab, Index: h, Scale: 4}, cand.As32())
 }
 
-// dictB5 generates the parts of the encoders for blocks of type 5 (dictB5 in options): probes of
-// the phrase book pb, as phraseBuckets.find with phraseGate, the choice between an entry and a copy, and the emitter
-// of entries, as encodeBlockDictB5 and encodeBetterBlockDict5 do with probeSearch|probeMatch.
+// dictB5 generates the parts of the encoders for blocks of type 5 (dictB5 in options), and of the SIMD parsers that take
+// entries: checks of the entries of the phrase book in the slots of the phrase tables (phraseTab, of 8 byte slots),
+// the choice between an entry and a copy, and the emitter of entries, as encodeFastBlockDict5, encodeBlockDict5
+// and encodeBetterBlockDict5 do with keys.
 type dictB5 struct {
 	name   string
 	labels int
-	// pbShift holds the shift of the hashes of the filter, and pf its address. lookups and hits are those of phraseGate,
-	// ents is set when the block has an entry, and idx, n and gain hold the entry of the last probe.
-	// match has the slots of the bucket of the last probe that are left to check.
-	pbShift, pf, lookups, hits, ents, idx, n, gain, match Mem
-	// offset holds the offset of a match until an entry may replace it.
-	offset Mem
-	// rem holds the bytes from the position of the probe to the end of src, ll the literals before it,
-	// and sp its address.
-	rem, ll, sp Mem
+	keys   uint8
+	// ents is set when the block has an entry, and idx, n and gain hold the entry of the last check, n 0 for none.
+	ents, idx, n, gain Mem
+	// offset holds the offset of a match until an entry may replace it, and ll the literals before the last check.
+	offset, ll Mem
+	// slot holds the slot that a match the search found is checked against, and at its position, or -1.
+	// slotS and atS are those of the short table of the Balanced levels, where slot is that of the long one.
+	slot, at, slotS, atS Mem
+	// With simd, the SIMD parsers check: val holds what the entry of the last check saves, 8n - bits.Len(idx+1),
+	// which a check with keep compares, and pos the position of the check.
+	simd     bool
+	val, pos Mem
+	// cidx holds the number of the entry of a check while it compares.
+	cidx Mem
 }
+
+// Where the parsers look for entries, as phraseKeys in encode_phrase.go.
+const (
+	keyS0 = 1 << iota
+	keyS1
+	keyS2
+	keyLong
+	keyStart
+	keyMiss
+	keyPostMiss
+)
+
+// The keys of the assembly encoders and parsers, the defaults of phraseKeys: MinLZ Fastest and Balanced,
+// FastestSIMD and BalancedSIMD.
+const (
+	fastKeys       = keyS0 | keyS1 | keyS2 | keyMiss | keyPostMiss
+	betterKeys     = keyS0 | keyLong | keyMiss
+	simdFastKeys   = keyS0 | keyS1 | keyS2 | keyMiss | keyPostMiss
+	simdBetterKeys = keyS0 | keyLong | keyMiss
+	// simdSuperFastKeys are those of LevelSuperFastSIMD.
+	simdSuperFastKeys = keyS0 | keyMiss | keyPostMiss
+)
 
 // The values of the entry operations of blocks of type 5 (SPEC_DICT.md 2.5).
 const (
@@ -390,45 +430,22 @@ const (
 	entry2      = 28<<3 | tagRepeat
 )
 
-func newDictB5(name string) *dictB5 {
-	b := allocDictB5(name)
+// newDictB5 returns a dictB5 with keys, and a block without entries.
+func newDictB5(name string, keys uint8) *dictB5 {
+	b := allocDictB5(name, keys)
 	z := GP64()
 	XORQ(z, z)
-	MOVQ(z, b.lookups)
-	MOVQ(z, b.hits)
 	MOVQ(z, b.ents)
-	b.bucketShift()
 	return b
 }
 
-// allocDictB5 returns a dictB5 with its slots, which the caller sets up: lookups, hits and ents, then bucketShift.
-func allocDictB5(name string) *dictB5 {
-	b := &dictB5{name: name}
-	for _, m := range []*Mem{&b.pbShift, &b.pf, &b.match, &b.lookups, &b.hits, &b.ents, &b.idx, &b.n, &b.gain, &b.offset, &b.rem, &b.ll, &b.sp} {
+// allocDictB5 returns a dictB5 with its slots, which the caller sets up.
+func allocDictB5(name string, keys uint8) *dictB5 {
+	b := &dictB5{name: name, keys: keys}
+	for _, m := range []*Mem{&b.ents, &b.idx, &b.n, &b.gain, &b.offset, &b.ll, &b.slot, &b.at, &b.slotS, &b.atS, &b.val, &b.pos, &b.cidx} {
 		*m = AllocLocal(8)
 	}
 	return b
-}
-
-// phraseFilterBits is the number of bits that the filter of the buckets hashes more than the buckets,
-// as in encode_phrase.go.
-const phraseFilterBits = 4
-
-// bucketShift sets pbShift and pf from pb.
-func (b *dictB5) bucketShift() {
-	// pb has 8 words for each of 1<<bits buckets, then the filter of 1<<(bits+phraseFilterBits) bits,
-	// which is less than the buckets.
-	n, shift, f := GP64(), GP64(), GP64()
-	Load(Param("pb").Len(), n)
-	BSRQ(n, n)
-	MOVQ(U32(64+3-phraseFilterBits), shift)
-	SUBQ(n, shift)
-	MOVQ(shift, b.pbShift)
-	MOVQ(n, reg.RCX)
-	MOVQ(U32(8), f)
-	SHLQ(reg.CL, f)
-	ADDQ(Load(Param("pb").Base(), GP64()), f)
-	MOVQ(f, b.pf)
 }
 
 func (b *dictB5) label(what string) LabelRef {
@@ -436,172 +453,151 @@ func (b *dictB5) label(what string) LabelRef {
 	return LabelRef(fmt.Sprintf("dictb5_%s_%d_%s", what, b.labels, b.name))
 }
 
-// open goes to closed unless the gate is open: hits >= lookups>>phraseGateShift.
-func (b *dictB5) open(closed LabelRef) {
-	t := GP64()
-	MOVQ(b.lookups, t)
-	SHRQ(U8(7), t)
-	CMPQ(b.hits, t)
-	JB(closed)
+// loadSlot returns slot h of the phrase table param.
+func loadSlot(param string, h reg.GPVirtual) reg.GPVirtual {
+	p, v := GP64(), GP64()
+	Load(Param(param).Base(), p)
+	MOVQ(Mem{Base: p, Index: h, Scale: 8}, v)
+	return v
 }
 
-// find probes the phrase book for the entry at src[pos:] that gains the most after ll literals, as phraseBuckets.find
-// does, and counts the probe and a hit. It leaves the entry in idx, n and gain, and goes to none without one.
-func (b *dictB5) find(src reg.GPVirtual, pos, ll reg.Register, lenSrc Mem, none LabelRef) {
-	ADDQ(U8(1), b.lookups)
-	// The hash of 4 bytes, of phraseFilterBits more bits than the buckets: its bit of the filter, which most probes
-	// stop at, then its bucket.
-	bk, h, p := GP64(), GP64(), GP64()
-	{
-		sp := GP64()
-		LEAQ(Mem{Base: src, Index: pos, Scale: 1}, sp)
-		MOVQ(sp, b.sp)
-		MOVQ(Mem{Base: sp}, h)
-	}
-	SHLQ(U8(32), h)
-	MOVQ(Imm(hashPrime(4)), p)
-	IMULQ(p, h)
-	MOVQ(b.pbShift, reg.RCX)
-	SHRQ(reg.CL, h)
-	{
-		w := GP64()
-		MOVQ(h, w)
-		SHRQ(U8(6), w)
-		MOVQ(b.pf, p)
-		MOVQ(Mem{Base: p, Index: w, Scale: 8}, w)
-		MOVQ(h, reg.RCX)
-		SHRQ(reg.CL, w)
-		TESTQ(U32(1), w)
-		JZ(none)
-	}
-	{
-		rem := GP64()
-		MOVQ(lenSrc, rem)
-		SUBQ(pos, rem)
-		MOVQ(rem, b.rem)
-		MOVQ(ll, b.ll)
-		z := GP64()
-		XORQ(z, z)
-		MOVQ(z, b.n)
-		MOVQ(z, b.gain)
-	}
-	SHRQ(U8(phraseFilterBits), h)
-	SHLQ(U8(6), h)
-	Load(Param("pb").Base(), bk)
-	ADDQ(h, bk)
-	// The slots whose first bytes, up to 8, match, in the bits of match, without a branch for each, as which match
-	// is hard to predict. An empty slot matches only 8 zero bytes, as an entry of no bytes, which gains nothing.
-	match, cv := GP64(), GP64()
-	MOVQ(b.sp, cv)
-	MOVQ(Mem{Base: cv}, cv)
-	XORL(match.As32(), match.As32())
-	for i := range 4 {
-		t, u := GP64(), GP64()
-		MOVQ(Mem{Base: bk, Disp: 16 * i}, t)
-		XORQ(cv, t)
-		MOVQ(Mem{Base: bk, Disp: 16*i + 8}, reg.RCX)
-		SHRQ(U8(48), reg.RCX)
-		SHLQ(reg.CL, t)
-		// 1 if t is 0: the top bit of t | -t is set unless it is.
-		MOVQ(t, u)
-		NEGQ(u)
-		ORQ(t, u)
-		SHRQ(U8(63), u)
-		XORQ(U8(1), u)
-		if i > 0 {
-			SHLQ(U8(i), u)
-		}
-		ORQ(u, match)
-	}
-	slot, next := b.label("find_slot"), b.label("find_next")
-	MOVQ(match, b.match)
-	TESTQ(match, match)
-	JZ(none)
-	Label(string(slot))
-	m, l, t := GP64(), GP64(), GP64()
-	MOVQ(b.match, t)
-	TZCNTQ(t, t)
-	SHLQ(U8(4), t)
-	MOVQ(Mem{Base: bk, Index: t, Scale: 1, Disp: 8}, m)
-	MOVQ(m, l)
-	SHRQ(U8(24), l)
-	MOVBQZX(l.As8(), l)
-	{
-		// Longer entries must fit src, and match after their first 8 bytes in 8 bytes steps, then in their last 8 bytes.
-		eq := b.label("find_eq")
-		CMPQ(l, U8(8))
-		JBE(eq)
-		CMPQ(l, b.rem)
-		JA(next)
-		sp, bp, k, last := GP64(), GP64(), GP64(), GP64()
-		MOVQ(b.sp, sp)
-		MOVL(m.As32(), bp.As32())
-		ANDL(U32(1<<24-1), bp.As32())
-		Load(Param("book").Base(), t)
-		ADDQ(t, bp)
-		MOVL(U32(8), k.As32())
-		LEAQ(Mem{Base: l, Disp: -8}, last)
-		loop, tail := b.label("find_eq_loop"), b.label("find_eq_tail")
-		Label(string(loop))
-		CMPQ(k, last)
-		JAE(tail)
-		MOVQ(Mem{Base: sp, Index: k, Scale: 1}, t)
-		CMPQ(t, Mem{Base: bp, Index: k, Scale: 1})
-		JNE(next)
-		ADDQ(U8(8), k)
-		JMP(loop)
-		Label(string(tail))
-		MOVQ(Mem{Base: sp, Index: l, Scale: 1, Disp: -8}, t)
-		CMPQ(t, Mem{Base: bp, Index: l, Scale: 1, Disp: -8})
-		JNE(next)
-		Label(string(eq))
-	}
-	// gain = l - entryCost(ll, idx)
-	e, c, lr := GP64(), GP64(), GP64()
-	MOVQ(m, e)
-	SHRQ(U8(32), e)
-	MOVWQZX(e.As16(), e)
-	MOVQ(b.ll, lr)
-	{
-		unfused, cost := b.label("find_unfused"), b.label("find_cost")
-		LEAQ(Mem{Base: lr, Disp: -1}, t)
-		CMPQ(t, U8(3))
-		JA(unfused)
-		CMPL(e.As32(), U32(1<<14))
-		JAE(unfused)
-		MOVL(U32(2), c.As32())
-		CMPL(e.As32(), U8(64))
-		JB(cost)
-		MOVL(U32(3), c.As32())
-		JMP(cost)
-		Label(string(unfused))
-		MOVL(U32(2), c.As32())
-		CMPL(e.As32(), U32(256))
-		JB(LabelRef(string(unfused) + "_lits"))
-		INCL(c.As32())
-		Label(string(unfused) + "_lits")
-		b.litSize(lr, c, cost)
-		Label(string(cost))
-	}
-	SUBQ(c, l)
-	CMPQ(l, b.gain)
-	JLE(next)
-	MOVQ(l, b.gain)
-	MOVQ(e, b.idx)
-	ADDQ(c, l)
-	MOVQ(l, b.n)
-	Label(string(next))
-	// The next slot that matches.
-	MOVQ(b.match, m)
-	LEAQ(Mem{Base: m, Disp: -1}, t)
-	ANDQ(t, m)
-	MOVQ(m, b.match)
-	TESTQ(m, m)
-	JNZ(slot)
-	MOVQ(b.n, t)
+// check goes to none unless the entry of slot v, a register or a slot in memory, is at src[pos:], as phraseTab.at,
+// and with keep, gains more after ll literals than the entry of the last check, if n has one. It leaves the entry
+// in idx, n and gain = n - entryCost(ll, idx), and ll in b.ll. It holds few registers at a time:
+// the callers have many live.
+func (b *dictB5) check(src reg.GPVirtual, pos reg.Register, ll Op, v Op, lenSrc Mem, keep bool, none LabelRef) {
+	t := GP64()
+	MOVQ(v, t)
+	XORQ(Mem{Base: src, Index: pos, Scale: 1}, t)
+	SHLQ(U8(16), t)
 	TESTQ(t, t)
-	JZ(none)
-	ADDQ(U8(1), b.hits)
+	JNZ(none)
+	// The number is 0xffff less the top 16 bits, and dir has the offset and length of the entry.
+	// An empty slot has number 0xffff, whose length is 0.
+	e, n := GP64(), GP64()
+	{
+		idx := GP64()
+		MOVQ(v, idx)
+		SHRQ(U8(48), idx)
+		XORL(U32(0xffff), idx.As32())
+		MOVQ(idx, b.cidx)
+		Load(Param("dir"), t)
+		MOVL(Mem{Base: t, Index: idx, Scale: 4}, e.As32())
+	}
+	MOVL(e.As32(), n.As32())
+	SHRL(U8(24), n.As32())
+	CMPL(n.As32(), U8(6))
+	JB(none)
+	ANDL(U32(1<<24-1), e.As32())
+	Load(Param("book").Base(), t)
+	ADDQ(t, e)
+	long, eq := b.label("check_long"), b.label("check_eq")
+	CMPL(n.As32(), U8(8))
+	JA(long)
+	// The bytes of the entry: (the bytes at pos ^ its first 8) << (64 - 8n) is 0.
+	MOVL(n.As32(), reg.ECX)
+	SHLL(U8(3), reg.ECX)
+	NEGL(reg.ECX)
+	ADDL(U8(64), reg.ECX)
+	MOVQ(Mem{Base: e}, t)
+	XORQ(Mem{Base: src, Index: pos, Scale: 1}, t)
+	SHLQ(reg.CL, t)
+	TESTQ(t, t)
+	JNZ(none)
+	JMP(eq)
+	Label(string(long))
+	{
+		// Longer entries must fit src, and match in their first 8 bytes, then in steps of 8, then in their last 8 bytes.
+		MOVQ(lenSrc, t)
+		SUBQ(pos, t)
+		CMPQ(n, t)
+		JA(none)
+		sp, k := GP64(), GP64()
+		LEAQ(Mem{Base: src, Index: pos, Scale: 1}, sp)
+		XORL(k.As32(), k.As32())
+		loop, tail := b.label("check_loop"), b.label("check_tail")
+		Label(string(loop))
+		MOVQ(Mem{Base: sp, Index: k, Scale: 1}, t)
+		CMPQ(t, Mem{Base: e, Index: k, Scale: 1})
+		JNE(none)
+		ADDQ(U8(8), k)
+		LEAQ(Mem{Base: k, Disp: 8}, t)
+		CMPQ(t, n)
+		JB(loop)
+		Label(string(tail))
+		MOVQ(Mem{Base: sp, Index: n, Scale: 1, Disp: -8}, t)
+		CMPQ(t, Mem{Base: e, Index: n, Scale: 1, Disp: -8})
+		JNE(none)
+	}
+	Label(string(eq))
+	idx := GP64()
+	MOVQ(b.cidx, idx)
+	g := b.cost(ll, idx)
+	NEGQ(g)
+	ADDQ(n, g)
+	// keep compares the gains, or at the SIMD parsers what the entries save: 8n - bits.Len(idx+1).
+	val := g
+	if b.simd {
+		val = GP64()
+		LEAQ(Mem{Base: idx, Disp: 1}, t)
+		BSRQ(t, t)
+		MOVQ(n, val)
+		SHLQ(U8(3), val)
+		SUBQ(t, val)
+		DECQ(val)
+	}
+	if keep {
+		take := b.label("check_take")
+		CMPQ(b.n, U8(0))
+		JEQ(take)
+		if b.simd {
+			CMPQ(val, b.val)
+		} else {
+			CMPQ(val, b.gain)
+		}
+		JLE(none)
+		Label(string(take))
+	}
+	MOVQ(idx, b.idx)
+	MOVQ(n, b.n)
+	MOVQ(g, b.gain)
+	if b.simd {
+		MOVQ(val, b.val)
+	}
+	MOVQ(ll, t)
+	MOVQ(t, b.ll)
+}
+
+// cost returns entryCost(ll, idx).
+func (b *dictB5) cost(ll Op, idx reg.GPVirtual) reg.GPVirtual {
+	l, c := GP64(), GP64()
+	MOVQ(ll, l)
+	unfused, cost, lits := b.label("cost_unfused"), b.label("cost"), b.label("cost_lits")
+	LEAQ(Mem{Base: l, Disp: -1}, c)
+	CMPQ(c, U8(3))
+	JA(unfused)
+	CMPL(idx.As32(), U32(1<<14))
+	JAE(unfused)
+	MOVL(U32(2), c.As32())
+	CMPL(idx.As32(), U8(64))
+	JB(cost)
+	MOVL(U32(3), c.As32())
+	JMP(cost)
+	Label(string(unfused))
+	MOVL(U32(2), c.As32())
+	CMPL(idx.As32(), U32(256))
+	JB(lits)
+	INCL(c.As32())
+	Label(string(lits))
+	b.litSize(l, c, cost)
+	Label(string(cost))
+	return c
+}
+
+// gains goes to none unless the entry of the last check gains: gain > 0.
+func (b *dictB5) gains(none LabelRef) {
+	CMPQ(b.gain, U8(0))
+	JLE(none)
 }
 
 // litSize adds the size of the header of ll literals, as emitLiteralSizeN, to c, and goes to end.
@@ -622,8 +618,8 @@ func (b *dictB5) litSize(ll, c reg.GPVirtual, end LabelRef) {
 	JMP(end)
 }
 
-// better goes to copy unless the entry of the last find gains more than a copy of length bytes at offset
-// after the literals of the find, as phraseCopyCost counts. A copy of more than 80 bytes always gains more,
+// better goes to copy unless the entry of the last check gains more than a copy of length bytes at offset
+// after the literals of the check, as phraseCopyCost counts. A copy of more than 80 bytes always gains more,
 // as an entry has at most 64.
 func (b *dictB5) better(offset, length reg.Register, copy LabelRef) {
 	CMPQ(length, U8(80))
@@ -689,7 +685,7 @@ func (b *dictB5) better(offset, length reg.Register, copy LabelRef) {
 	JLE(copy)
 }
 
-// emitEntry emits the literals src[nextEmit:s] and the entry of the last find, as emitEntry does,
+// emitEntry emits the literals src[nextEmit:s] and the entry of the last check, as emitEntry does,
 // adds the length of the entry to s, and sets ents.
 func (b *dictB5) emitEntry(o options, src, dst, s reg.GPVirtual, nextEmitL Mem) {
 	ll, idx, t := GP64(), GP64(), GP64()
@@ -836,9 +832,9 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 		tmpDoc = "With setup B, tmp is cleared, and dt holds positions of the content: it is probed where tmp has no match."
 	}
 	if o.dictB5 {
-		arrPtr += ", pb []uint64, book []byte"
-		tmpDoc += " It writes a block of type 5 with entries of the phrase book in book, indexed by pb," +
-			" and returns its size | 1<<32 if it has entries."
+		arrPtr += ", pt []uint64, dir *[65536]uint32, book []byte"
+		tmpDoc += " It writes a block of type 5 with entries of the phrase book in book, whose entries dir has," +
+			" found in the phrase table pt, and returns its size | 1<<32 if it has entries."
 	}
 	TEXT(name, 0, "func("+dstTxt+"src []byte"+arrPtr+", s0, r0 int) int")
 	Doc(name+" encodes a non-empty src to a guaranteed-large-enough dst.",
@@ -986,7 +982,7 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 	}
 	var b5 *dictB5
 	if o.dictB5 {
-		b5 = newDictB5(name)
+		b5 = newDictB5(name, o.keys)
 	}
 
 	src := GP64()
@@ -1062,6 +1058,12 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 
 		candidate2 := GP32()
 		hasher := hashN(o, hashBytes, tableBits)
+		var slot reg.GPVirtual
+		// atS is where a match found at s goes: it hands the phrase slot of s to the check of the match.
+		atS := LabelRef("candidate_match_")
+		if o.dictB5 {
+			atS = "candidate_match_at_s_"
+		}
 		{
 			hash0, hash1 := GP64(), GP64()
 			MOVQ(cv, hash0)
@@ -1084,6 +1086,10 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 				CMPQ(hash0, U32(tableSize))
 				JB(ok)
 			})
+			if o.dictB5 && o.keys&(keyS0|keyMiss) != 0 {
+				// The phrase slot of s, next to the candidate.
+				slot = loadSlot("pt", hash0)
+			}
 
 			// Read both candidates before storing either, matching
 			// encodeBlockGo/encodeFastBlockGo. Storing hash0 first creates a
@@ -1276,7 +1282,7 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 				} else {
 					CMPL(Mem{Base: src, Index: candidate, Scale: 1}, cv.As32()) // <<-- Hot
 				}
-				JEQ(LabelRef("candidate_match_" + name))
+				JEQ(atS + LabelRef(name))
 			})
 
 			tmp := GP32()
@@ -1346,7 +1352,7 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 			if o.dictB {
 				// The content at s and s+1.
 				x := GP64()
-				for i, l := range []string{"candidate_match_", "dict_candidate2_match_"} {
+				for i, l := range []LabelRef{atS, "dict_candidate2_match_"} {
 					MOVQ(Mem{Base: src, Index: s, Scale: 1, Disp: i}, x)
 					dictBProbe("dt", x, dictBLong, candidate)
 					if match8 {
@@ -1354,17 +1360,17 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 					} else {
 						CMPL(Mem{Base: src, Index: candidate, Scale: 1}, x.As32())
 					}
-					JEQ(LabelRef(l + name))
+					JEQ(l + LabelRef(name))
 				}
 			}
-			if o.dictB5 {
-				// An entry at s.
+			if o.dictB5 && o.keys&keyMiss != 0 {
+				// The entry of the slot of s, if it gains.
 				none := LabelRef("dict_search_none_" + name)
-				b5.open(none)
 				ll := GP64()
 				MOVL(s, ll.As32())
 				SUBQ(nextEmitL, ll)
-				b5.find(src, q(s), ll, lenSrcQ, none)
+				b5.check(src, q(s), ll, slot, lenSrcQ, false, none)
+				b5.gains(none)
 				JMP(LabelRef("dict_entry_" + name))
 				Label(string(none))
 			}
@@ -1374,14 +1380,43 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 			MOVQ(nextSTempL, q(s))
 			JMP(LabelRef("search_loop_" + name))
 
+			if o.dictB5 {
+				// A match found at s takes its slot, and other matches the slot of their start, or none.
+				Label("candidate_match_at_s_" + name)
+				if slot != nil {
+					MOVQ(slot, b5.slot)
+					MOVQ(q(s), b5.at)
+				} else {
+					MOVQ(I32(-1), b5.at)
+				}
+				JMP(LabelRef("candidate_match_" + name))
+			}
+			// at sets the slot of a match found at s, as keys says.
+			at := func(key uint8) {
+				if !o.dictB5 {
+					return
+				}
+				if o.keys&key == 0 {
+					MOVQ(I32(-1), b5.at)
+					return
+				}
+				h := GP64()
+				MOVQ(Mem{Base: src, Index: s, Scale: 1}, h)
+				hasher.hash(h)
+				MOVQ(loadSlot("pt", h), b5.slot)
+				MOVQ(q(s), b5.at)
+			}
+
 			// Matches candidate at s + 2 (3rd check)
 			Label("candidate3_match_" + name)
 			ADDL(U8(2), s)
+			at(keyS2)
 			JMP(LabelRef("candidate_match_" + name))
 
 			if o.dictB {
 				Label("dict_candidate2_match_" + name)
 				INCL(s)
+				at(keyS1)
 				JMP(LabelRef("candidate_match_" + name))
 			}
 
@@ -1392,6 +1427,7 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 			// s++
 			INCL(s)
 			MOVL(candidate2, candidate)
+			at(keyS1)
 		}
 	}
 
@@ -1494,13 +1530,14 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 			ADDL(U8(4), length.As32()) // length += 4
 		}
 		if o.dictB5 {
-			// An entry at base that gains more replaces the match.
+			// The entry of the slot of the match, if it starts where the search found it, replaces the match where it gains more.
 			copy := LabelRef("dict_match_copy_" + name)
-			b5.open(copy)
+			CMPQ(b5.at, q(base))
+			JNE(copy)
 			ll := GP64()
 			MOVL(base, ll.As32())
 			SUBQ(nextEmitL, ll)
-			b5.find(src, q(base), ll, lenSrcQ, copy)
+			b5.check(src, q(base), ll, b5.slot, lenSrcQ, false, copy)
 			off := GP64()
 			MOVQ(b5.offset, off)
 			b5.better(off, q(length), copy)
@@ -1622,6 +1659,15 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 		})
 
 		table.LoadIdx(hash1, candidate)
+		var slot2 reg.GPVirtual
+		if o.dictB5 && o.keys&(keyS0|keyPostMiss) != 0 {
+			slot2 = loadSlot("pt", hash1)
+		}
+		// postMiss is where the loop goes without a match.
+		postMiss := LabelRef("search_loop_" + name)
+		if o.dictB5 && o.keys&keyPostMiss != 0 {
+			postMiss = LabelRef("dict_post_miss_" + name)
+		}
 		table.SaveIdx(sm2, hash0)
 		table.SaveIdx(s, hash1)
 		MOVL(s, base.As32())
@@ -1638,7 +1684,7 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 			LEAL(Mem{Base: base, Disp: -maxOffset}, minPos.As32())
 			CMPL(candidate.As32(), minPos.As32())
 			JG(LabelRef("match_nolit_len_ok" + name))
-			JMP(LabelRef("search_loop_" + name))
+			JMP(postMiss)
 			Label("match_nolit_len_ok" + name)
 		}
 		if match8 {
@@ -1657,10 +1703,13 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 			} else {
 				CMPL(Mem{Base: src, Index: candidate, Scale: 1}, x.As32())
 			}
-			JNE(LabelRef("search_loop_" + name))
+			JNE(postMiss)
 			Label("match_nolit_found_" + name)
 		} else {
-			JNE(LabelRef("search_loop_" + name)) // << -- Hot
+			JNE(postMiss) // << -- Hot
+		}
+		if o.dictB5 && o.keys&keyS0 != 0 {
+			MOVQ(slot2, b5.slot)
 		}
 		// Prepare for emit
 		// Update repeat
@@ -1725,19 +1774,21 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 				ADDL(U8(4), length.As32()) // length += 4
 			}
 			if o.dictB5 {
-				// An entry at base that gains more replaces the match. No literals precede it.
-				copy := LabelRef("dict_post_copy_" + name)
-				b5.open(copy)
-				ll := GP64()
-				XORQ(ll, ll)
-				b5.find(src, q(base), ll, lenSrcQ, copy)
+				if o.keys&keyS0 != 0 {
+					// The entry of the slot of base replaces the match where it gains more. No literals precede it.
+					copy := LabelRef("dict_post_copy_" + name)
+					ll := GP64()
+					XORQ(ll, ll)
+					b5.check(src, q(base), ll, b5.slot, lenSrcQ, false, copy)
+					off := GP64()
+					MOVQ(b5.offset, off)
+					b5.better(off, q(length), copy)
+					MOVL(base, s)
+					JMP(LabelRef("dict_entry_" + name))
+					Label(string(copy))
+				}
+				// The match is the copy: its offset is the repeat.
 				off := GP64()
-				MOVQ(b5.offset, off)
-				b5.better(off, q(length), copy)
-				MOVL(base, s)
-				JMP(LabelRef("dict_entry_" + name))
-				Label(string(copy))
-				off = GP64()
 				MOVQ(b5.offset, off)
 				MOVQ(off, repeatL)
 			}
@@ -1746,6 +1797,17 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 		// Load offset from repeat value.
 		MOVQ(repeatL, q(offset.As32()))
 		JMP(LabelRef("match_nolits_copy_" + name))
+
+		if o.dictB5 && o.keys&keyPostMiss != 0 {
+			// The entry of the slot of base, if it gains.
+			Label(string(postMiss))
+			ll := GP64()
+			XORQ(ll, ll)
+			b5.check(src, q(base), ll, slot2, lenSrcQ, false, LabelRef("search_loop_"+name))
+			b5.gains(LabelRef("search_loop_" + name))
+			MOVL(base, s)
+			JMP(LabelRef("dict_entry_" + name))
+		}
 	}
 
 	if o.dictB5 {
@@ -1861,8 +1923,9 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 		tmpDoc = "With setup B, tmp is cleared, and dt and dts hold positions of the content, hashed as its long and short table."
 	}
 	if o.dictB5 {
-		arrPtr += ", pb []uint64, book []byte"
-		tmpDoc += " It writes a block of type 5 with entries of the phrase book in book, indexed by pb," +
+		arrPtr += ", pt, pts []uint64, dir *[65536]uint32, book []byte"
+		tmpDoc += " It writes a block of type 5 with entries of the phrase book in book, whose entries dir has," +
+			" found in the phrase tables pt and pts, keyed as the long and the short table," +
 			" and returns its size | 1<<32 if it has entries."
 	}
 
@@ -1978,7 +2041,7 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 	}
 	var b5 *dictB5
 	if o.dictB5 {
-		b5 = newDictB5(name)
+		b5 = newDictB5(name, o.keys)
 	}
 
 	src := GP64()
@@ -2047,6 +2110,7 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 
 		candidateS := GP32()
 		lHasher := hashN(o, lHashBytes, lTableBits)
+		var slotL, slotS reg.GPVirtual
 		{
 			sHasher := hashN(o, sHashBytes, sTableBits)
 			hash0, hash1 := GP64(), GP64()
@@ -2056,6 +2120,13 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 			sHasher.hash(hash1)
 			lTab.LoadIdx(hash0, candidate)
 			sTab.LoadIdx(hash1, candidateS)
+			// The phrase slots of s, next to the candidates.
+			if o.dictB5 && o.keys&keyLong != 0 {
+				slotL = loadSlot("pt", hash0)
+			}
+			if o.dictB5 && o.keys&(keyS0|keyMiss) != 0 {
+				slotS = loadSlot("pts", hash1)
+			}
 			assert(func(ok LabelRef) {
 				CMPQ(hash0, U32(lTableSize))
 				JB(ok)
@@ -2097,12 +2168,17 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 		}
 		longVal := GP64()
 		shortVal := GP64()
+		// atS is where a match found at s goes: it hands the phrase slots of s to the check of the match.
+		atS := LabelRef("candidate_match_" + name)
+		if o.dictB5 {
+			atS = LabelRef("candidate_match_at_s_" + name)
+		}
 
 		// If we have at least 8 bytes match, choose that first.
 		checkCandidate(candidate, func() {
 			MOVQ(Mem{Base: src, Index: candidate, Scale: 1}, longVal)
 			CMPQ(longVal, cv.As64())
-			JEQ(LabelRef("candidate_match_" + name))
+			JEQ(atS)
 		})
 
 		// Load short early...
@@ -2319,13 +2395,13 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 
 			checkCandidate(candidate, func() {
 				CMPL(longVal.As32(), cv.As32())
-				JEQ(LabelRef("candidate_match_" + name))
+				JEQ(atS)
 			})
 			if o.dictB {
 				// The long content table goes before the short table of the block.
 				dictBProbe("dt", cv, dictBLong, candidate)
 				CMPL(Mem{Base: src, Index: candidate, Scale: 1}, cv.As32())
-				JEQ(LabelRef("candidate_match_" + name))
+				JEQ(atS)
 			}
 
 			// if uint32(cv) == load32(src, candidateS)
@@ -2336,16 +2412,25 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 			if o.dictB {
 				dictBProbe("dts", cv, dictBShort, candidate)
 				CMPL(Mem{Base: src, Index: candidate, Scale: 1}, cv.As32())
-				JEQ(LabelRef("candidate_match_" + name))
+				JEQ(atS)
 			}
-			if o.dictB5 {
-				// An entry at s.
-				none := LabelRef("dict_search_none_" + name)
-				b5.open(none)
+			if o.dictB5 && o.keys&keyMiss != 0 {
+				// The entry of the slots of s that gains the most, the long one on a tie, if it gains.
+				none, best := LabelRef("dict_search_none_"+name), LabelRef("dict_search_best_"+name)
 				ll := GP64()
 				MOVL(s, ll.As32())
 				SUBQ(nextEmitL, ll)
-				b5.find(src, q(s), ll, lenSrcQ, none)
+				MOVQ(U32(0), b5.n)
+				if slotL != nil {
+					short := LabelRef("dict_search_short_" + name)
+					b5.check(src, q(s), ll, slotL, lenSrcQ, false, short)
+					Label(string(short))
+				}
+				b5.check(src, q(s), ll, slotS, lenSrcQ, true, best)
+				Label(string(best))
+				CMPQ(b5.n, U8(0))
+				JEQ(none)
+				b5.gains(none)
 				JMP(LabelRef("dict_entry_" + name))
 				Label(string(none))
 			}
@@ -2357,12 +2442,16 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 
 			// Short match at s, try a long candidate at s+1
 			Label("candidateS_match_" + name)
+			var slot1 reg.GPVirtual
 			if true {
 				hash0 := GP64()
 				SHRQ(U8(8), cv)
 				MOVQ(cv, hash0)
 				lHasher.hash(hash0)
 				lTab.LoadIdx(hash0, candidate)
+				if o.dictB5 && o.keys&keyLong != 0 {
+					slot1 = loadSlot("pt", hash0)
+				}
 				INCL(s)
 				assert(func(ok LabelRef) {
 					CMPQ(hash0, U32(lTableSize))
@@ -2371,12 +2460,40 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 				lTab.SaveIdx(s, hash0)
 				checkCandidate(candidate, func() {
 					CMPL(Mem{Base: src, Index: candidate, Scale: 1}, cv.As32())
-					JEQ(LabelRef("candidate_match_" + name))
+					if o.dictB5 {
+						JEQ(LabelRef("candidate_match_at_s1_" + name))
+					} else {
+						JEQ(LabelRef("candidate_match_" + name))
+					}
 				})
 				// No match, decrement s again and use short match at s...
 				DECL(s)
 			}
 			MOVL(candidateS, candidate)
+			if o.dictB5 {
+				// A match found at s takes the slots of s, a long match at s+1 the long slot of s+1.
+				Label(string(atS))
+				for _, v := range []struct {
+					slot    reg.GPVirtual
+					dst, at Mem
+				}{{slotL, b5.slot, b5.at}, {slotS, b5.slotS, b5.atS}} {
+					if v.slot != nil {
+						MOVQ(v.slot, v.dst)
+						MOVQ(q(s), v.at)
+					} else {
+						MOVQ(I32(-1), v.at)
+					}
+				}
+				JMP(LabelRef("candidate_match_" + name))
+				Label("candidate_match_at_s1_" + name)
+				if slot1 != nil {
+					MOVQ(slot1, b5.slot)
+					MOVQ(q(s), b5.at)
+				} else {
+					MOVQ(I32(-1), b5.at)
+				}
+				MOVQ(I32(-1), b5.atS)
+			}
 		}
 	}
 
@@ -2498,13 +2615,23 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 					Label("match_length_ok_" + name)
 				}
 				if o.dictB5 {
-					// An entry at base that gains more replaces the match.
-					copy := LabelRef("dict_match_copy_" + name)
-					b5.open(copy)
+					// The entry of the slots of the match, if it starts where the search found it, that gains the most,
+					// the long one on a tie, replaces the match where it gains more.
+					copy, short, best := LabelRef("dict_match_copy_"+name), LabelRef("dict_match_short_"+name), LabelRef("dict_match_best_"+name)
 					ll := GP64()
 					MOVL(base, ll.As32())
 					SUBQ(nextEmitL, ll)
-					b5.find(src, q(base), ll, lenSrcQ, copy)
+					MOVQ(U32(0), b5.n)
+					CMPQ(b5.at, q(base))
+					JNE(short)
+					b5.check(src, q(base), ll, b5.slot, lenSrcQ, false, short)
+					Label(string(short))
+					CMPQ(b5.atS, q(base))
+					JNE(best)
+					b5.check(src, q(base), ll, b5.slotS, lenSrcQ, true, best)
+					Label(string(best))
+					CMPQ(b5.n, U8(0))
+					JEQ(copy)
 					total := GP64()
 					LEAQ(Mem{Base: q(length), Disp: 4}, total)
 					b5.better(offset, total, copy)

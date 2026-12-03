@@ -765,7 +765,7 @@ func testPhraseCheck(t testing.TB, d *Dict, src, block []byte, level int) {
 	t.Helper()
 	testDictCheck(t, d, src, block, level)
 	typ, _, body, _ := d.blockHeader(block)
-	if typ == 0 || !d.usesPhrases(level, len(src)) {
+	if typ == 0 || !d.usesPhrases(level) {
 		return
 	}
 	if isSIMDLevel(level) {
@@ -1331,13 +1331,16 @@ func testRandBytes(rng *rand.Rand, n int) []byte {
 }
 
 // testDictPhraseLevels are the levels that take entries of phrase books by default.
-var testDictPhraseLevels = []int{LevelFastest, LevelBalanced, LevelSmallest, LevelUltra, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD}
+var testDictPhraseLevels = []int{LevelFastest, LevelBalanced, LevelSmallest, LevelUltra, LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD}
 
-// TestDictEncodePhrases checks blocks of dictionaries with a phrase book at every level, with every set of probes
+// testPhraseKeys are the sets of phraseKeys that the tests take at the fast levels.
+var testPhraseKeys = []uint8{keyS0, keyS0 | keyS1 | keyS2, keyS0 | keyStart, keyLong, keyS0 | keyLong | keyStart}
+
+// TestDictEncodePhrases checks blocks of dictionaries with a phrase book at every level, with sets of phraseKeys
 // at the fast levels and every table setup: they decode as testDictCheck checks, the setups encode alike,
 // and the assembly encoders and parsers as the Go ones.
 func TestDictEncodePhrases(t *testing.T) {
-	defer func(s int, p [LevelBalanced + 2]uint8, sp [2]uint8) { dictSetup, dictProbes, simdProbes = s, p, sp }(dictSetup, dictProbes, simdProbes)
+	defer func(s int, k [LevelBalancedSIMD + 2]uint8) { dictSetup, phraseKeys = s, k }(dictSetup, phraseKeys)
 	content := testDictRecords(1, 32<<10)
 	dicts := []struct {
 		name string
@@ -1359,18 +1362,19 @@ func TestDictEncodePhrases(t *testing.T) {
 		for _, n := range sizes {
 			src := recs[:n]
 			for _, level := range testDictAllLevels {
-				probes, l := []uint8{0}, level&^LevelSIMDDelta
-				fastSIMD := l == LevelFastestSIMD || l == LevelBalancedSIMD
-				if level <= LevelBalanced || fastSIMD {
-					probes = []uint8{probeSearch, probePost, probeMatch, probeSearch | probeMatch, probeSearch | probePost | probeMatch}
+				keys, l := []uint8{0}, level
+				if l > 0 {
+					l &^= LevelSIMDDelta
 				}
-				for _, p := range probes {
-					t.Run(fmt.Sprintf("%s/%d/level%d/probes%d", dc.name, n, level, p), func(t *testing.T) {
-						switch {
-						case level <= LevelBalanced:
-							dictProbes[level+1] = p
-						case fastSIMD:
-							simdProbes[l-LevelFastestSIMD] = p
+				fastSIMD := l == LevelSuperFastSIMD || l == LevelFastestSIMD || l == LevelBalancedSIMD
+				if level <= LevelBalanced || fastSIMD {
+					// The defaults first, which the assembly takes.
+					keys = append([]uint8{phraseKeys[l+1]}, testPhraseKeys...)
+				}
+				for _, p := range keys {
+					t.Run(fmt.Sprintf("%s/%d/level%d/keys%d", dc.name, n, level, p), func(t *testing.T) {
+						if level <= LevelBalanced || fastSIMD {
+							phraseKeys[l+1] = p
 						}
 						setups := []int{dictSetupC, dictSetupA, dictSetupF}
 						var first []byte
@@ -1382,8 +1386,7 @@ func TestDictEncodePhrases(t *testing.T) {
 							}
 							testPhraseCheck(t, d, src, b, level)
 							testDictAsmSame(t, d, src, b, level)
-							// LevelFastest takes entries only with setup B.
-							if level == LevelBalanced {
+							if level <= LevelBalanced {
 								if g, a, ge, ae := testDict5Blocks(d, src, level); ge != ae || !bytes.Equal(g, a) {
 									t.Errorf("setup %d: %d bytes in Go, %d in assembly, entries %v %v", setup, len(g), len(a), ge, ae)
 								}
@@ -1398,7 +1401,7 @@ func TestDictEncodePhrases(t *testing.T) {
 							}
 						}
 						// Setup B, which encodes unlike the others, in Go and assembly alike.
-						if (level == LevelFastest || level == LevelBalanced || fastSIMD) && n <= dictBLimit {
+						if dictBMaxFor(level) >= 0 && n <= dictBLimit {
 							dictSetup = dictSetupB
 							b, err := d.Encode(nil, src, level)
 							if err != nil {
@@ -1406,10 +1409,6 @@ func TestDictEncodePhrases(t *testing.T) {
 							}
 							testPhraseCheck(t, d, src, b, level)
 							testDictAsmSame(t, d, src, b, level)
-							// LevelFastest takes entries only here.
-							if typ, _, _, _ := d.blockHeader(b); level == LevelFastest && typ == minLZPhraseBlockType {
-								ents[level]++
-							}
 							if level > LevelBalanced {
 								return
 							}
@@ -1429,10 +1428,10 @@ func TestDictEncodePhrases(t *testing.T) {
 	}
 }
 
-// TestDictEncodePhrasesLarge checks blocks of type 5 at LevelBalanced in the classes of setup A for up to 512K, 2M and 8M:
-// they decode, and the assembly encoders write the blocks of the Go ones. LevelFastest takes no entries there.
+// TestDictEncodePhrasesLarge checks blocks of type 5 at the MinLZ levels in the classes of setup A for up to 512K, 2M and 8M:
+// they decode, and the assembly encoders write the blocks of the Go ones.
 // After more than 64 KiB of literals, whose header takes 4 bytes, entries of 7 bytes save nothing and those of 8 bytes
-// save a byte. Records at the start keep the gate open. The largest block repeats its start further back than a copy reaches.
+// save a byte. The largest block repeats its start further back than a copy reaches.
 func TestDictEncodePhrasesLarge(t *testing.T) {
 	rng := rand.New(rand.NewSource(1))
 	// Entries 0-255 don't occur, so the others take 3 bytes after the literals.
@@ -1459,20 +1458,16 @@ func TestDictEncodePhrasesLarge(t *testing.T) {
 	}
 	d := testPhraseDict(t, testDictRecords(1, 32<<10), -1, entries)
 	for _, src := range blocks {
-		b, err := d.Encode(nil, src, LevelBalanced)
-		if err != nil {
-			t.Fatal(err)
-		}
-		testPhraseCheck(t, d, src, b, LevelBalanced)
-		if g, a, ge, ae := testDict5Blocks(d, src, LevelBalanced); ge != ae || !bytes.Equal(g, a) {
-			t.Errorf("%d bytes: %d bytes in Go, %d in assembly, first difference at %d, entries %v %v",
-				len(src), len(g), len(a), matchLen(g[:min(len(g), len(a))], a), ge, ae)
-		}
-		if b, err = d.Encode(nil, src, LevelFastest); err != nil {
-			t.Fatal(err)
-		}
-		if typ, _, _, _ := d.blockHeader(b); typ == minLZPhraseBlockType {
-			t.Errorf("%d bytes: LevelFastest wrote entries", len(src))
+		for _, level := range []int{LevelSuperFast, LevelFastest, LevelBalanced} {
+			b, err := d.Encode(nil, src, level)
+			if err != nil {
+				t.Fatal(err)
+			}
+			testPhraseCheck(t, d, src, b, level)
+			if g, a, ge, ae := testDict5Blocks(d, src, level); ge != ae || !bytes.Equal(g, a) {
+				t.Errorf("level %d, %d bytes: %d bytes in Go, %d in assembly, first difference at %d, entries %v %v",
+					level, len(src), len(g), len(a), matchLen(g[:min(len(g), len(a))], a), ge, ae)
+			}
 		}
 	}
 }
@@ -2823,9 +2818,11 @@ func TestSIMDEntryMatchMax(t *testing.T) {
 	}
 }
 
-// TestDictPhraseBuckets checks phraseBuckets.find, with its filter, against a plain search of the slots of the bucket
-// in number order, with books of many entries that share their first 4 or 8 bytes, so buckets are full, and short ones.
-func TestDictPhraseBuckets(t *testing.T) {
+// TestDictPhraseTab checks the slots of phraseTab against the entries: the slot of a hash holds the entry of
+// phraseKeyMin bytes or more, and as many as the hash reads, with the lowest number among those whose first bytes
+// have the hash, and at finds it where it is. The books have entries of every length that share their first bytes,
+// and tables of few bits, so slots collide.
+func TestDictPhraseTab(t *testing.T) {
 	rng := rand.New(rand.NewSource(3))
 	alpha := "ab-\"0"
 	word := func(n int) string {
@@ -2838,14 +2835,12 @@ func TestDictPhraseBuckets(t *testing.T) {
 	for _, count := range []int{40, 3000, 30000} {
 		var entries []string
 		for range count {
-			// Few first bytes, so buckets are full.
 			entries = append(entries, word(4)+word(rng.Intn(4))+word(rng.Intn(3)*rng.Intn(28)))
 		}
 		d, _ := testSIMDDict(t, nil, -1, nil, entries)
 		p := d.phrases
-		x := p.bucketIndex()
 		var src []byte
-		for len(src) < 1<<16 {
+		for len(src) < 1<<15 {
 			switch e := []byte(entries[rng.Intn(len(entries))]); rng.Intn(3) {
 			case 0:
 				src = append(src, word(rng.Intn(10))...)
@@ -2857,20 +2852,32 @@ func TestDictPhraseBuckets(t *testing.T) {
 				src = append(src, e...)
 			}
 		}
-		for pos := 0; pos+8 <= len(src); pos++ {
-			first := uint64(load32(src, pos))
-			ll := rng.Intn(40)
-			wi, wn, gain := 0, 0, 0
-			bk := x.b[2*phraseSlots*int(hash4(first, x.bits)):][:2*phraseSlots]
-			for k := 0; k < len(bk) && bk[k+1] != 0; k += 2 {
-				i := int(bk[k+1] >> 32 & 0xffff)
-				n := int(p.dir[i] >> 24)
-				if g := n - entryCost(ll, i); bytes.HasPrefix(src[pos:], p.buf[p.dir[i]&(1<<24-1):][:n]) && g > gain {
-					wi, wn, gain = i, n, g
+		for hash := uint8(4); hash <= 8; hash++ {
+			for _, b := range []uint8{8, 13} {
+				x, h := p.keyTab(hash, b), newDictHasher(hash, b)
+				// The entry of each slot, as a number + 1.
+				slot := make([]int, 1<<b)
+				for i := range p.count {
+					e := p.dir[i]
+					if n := int(e >> 24); n >= max(phraseKeyMin, int(hash)) {
+						if k := h.at(p.buf[:cap(p.buf)], int(e&(1<<24-1))); slot[k] == 0 {
+							slot[k] = i + 1
+						}
+					}
 				}
-			}
-			if i, n := x.find(src, pos, load64(src, pos), ll); i != wi || n != wn {
-				t.Fatalf("%d entries, position %d, %d literals: find %d of %d bytes, want %d of %d", count, pos, ll, i, n, wi, wn)
+				for pos := 0; pos+8 <= len(src); pos++ {
+					k := h.at(src, pos)
+					wi, wn := 0, 0
+					if i := slot[k] - 1; i >= 0 {
+						e := p.dir[i]
+						if n := int(e >> 24); bytes.HasPrefix(src[pos:], p.buf[e&(1<<24-1):][:n]) {
+							wi, wn = i, n
+						}
+					}
+					if i, n := x.at(src, pos, load64(src, pos), x.t[k]); i != wi || n != wn {
+						t.Fatalf("%d entries, hash %d, %d bits, position %d: %d of %d bytes, want %d of %d", count, hash, b, pos, i, n, wi, wn)
+					}
+				}
 			}
 		}
 	}
@@ -2879,8 +2886,8 @@ func TestDictPhraseBuckets(t *testing.T) {
 // TestDictEncodeSIMDPhrasesLongLits checks that the parsers price an entry after more than 29+65536 literals,
 // whose header takes 4 bytes (entryCost), alike in Go and assembly: an entry of 6 bytes then gains nothing.
 func TestDictEncodeSIMDPhrasesLongLits(t *testing.T) {
-	// Every position of a run of a period starts an entry. The entries of the first period, apart, keep the gate open
-	// over the random bytes. The run of the second follows them, where neither a match nor the repeat offset is.
+	// Every position of a run of a period starts an entry. The entries of the first period are apart, over the random bytes.
+	// The run of the second follows them, where neither a match nor the repeat offset is.
 	periods := []string{"QZXJVK", "WMPRTY"}
 	var entries []string
 	for _, p := range periods {
@@ -3227,7 +3234,7 @@ func testDictEncodeAll(t testing.TB, d *Dict, blocks [][]byte, level int) (sz te
 }
 
 // TestDictPhraseSizes reports the size of blocks with a phrase book (type 5) and of blocks with the same content alone
-// (type 3) at each level and set of probes, for the sets in DICTPHRASE, separated as in PATH.
+// (type 3) at each level and set of phraseKeys, for the sets in DICTPHRASE, separated as in PATH.
 // A .tar file holds records, a block per file: even files train and odd files test, with 16 KiB of content.
 // Other files train on their first 4 MiB, with 128 KiB of content, and test blocks of 4 and 64 KiB of the next 2 MiB.
 // The content comes from cover.Optimize, and the phrase book from testPhraseCands and testPhraseBookFor.
@@ -3236,7 +3243,7 @@ func TestDictPhraseSizes(t *testing.T) {
 	if sets == "" {
 		t.Skip("DICTPHRASE not set")
 	}
-	defer func(p [LevelBalanced + 2]uint8) { dictProbes = p }(dictProbes)
+	defer func(k [LevelBalancedSIMD + 2]uint8) { phraseKeys = k }(phraseKeys)
 	split := func(b []byte, n int) (bs [][]byte) {
 		for ; len(b) > 0; b = b[min(n, len(b)):] {
 			bs = append(bs, b[:min(n, len(b))])
@@ -3316,21 +3323,21 @@ func TestDictPhraseSizes(t *testing.T) {
 			for _, level := range testDictLevels {
 				none := testDictEncodeAll(t, nil, c.test, level).bytes
 				t3 := testDictEncodeAll(t, d3, c.test, level).bytes
-				probes := []uint8{0}
+				keys := []uint8{0}
 				if level <= LevelBalanced {
-					// The Go encoders of type 5 without probes write blocks of type 3. They are the base of the probes:
+					// The Go encoders of type 5 that look for no entries write blocks of type 3. They are the base of the keys:
 					// type 3 comes from other encoders in builds with assembly.
-					dictProbes[level+1] = 1 << 7
+					phraseKeys[level+1] = keyBare
 					go3 := testDictEncodeAll(t, d5, c.test, level).bytes
 					t.Logf("level %2d: type 3 of the Go encoders of type 5 %d (%+.2f%%)", level, go3, 100*(float64(go3)/float64(t3)-1))
-					probes = []uint8{probePost, probeSearch, probeMatch, probeSearch | probeMatch, probePost | probeMatch}
+					keys = testPhraseKeys
 				}
-				for _, pr := range probes {
+				for _, pr := range keys {
 					if level <= LevelBalanced {
-						dictProbes[level+1] = pr
+						phraseKeys[level+1] = pr
 					}
 					s5 := testDictEncodeAll(t, d5, c.test, level)
-					t.Logf("level %2d probes %d: none %d, type 3 %d, type 5 %d (%+.2f%%); %d blocks of type 5, %d entries (values 25-28: %v)",
+					t.Logf("level %2d keys %d: none %d, type 3 %d, type 5 %d (%+.2f%%); %d blocks of type 5, %d entries (values 25-28: %v)",
 						level, pr, none, t3, s5.bytes, 100*(float64(s5.bytes)/float64(t3)-1), s5.type5, s5.entries(), s5.vals)
 				}
 			}
@@ -3361,16 +3368,20 @@ func testDictBBlocks(d *Dict, src []byte, level int) (g, a []byte) {
 }
 
 // testDict5Blocks returns what the Go encoder of blocks of type 5, and the encoder that Dict.Encode takes, in assembly
-// where there is any, write after the block header for src after the content of d: at LevelFastest with setup B,
-// at LevelBalanced with the setup of dictSetupFor. d has a phrase book. It also returns whether the blocks have entries.
+// where there is any, write after the block header for src after the content of d at a MinLZ level, with the setup
+// of dictSetupFor. d has a phrase book. It also returns whether the blocks have entries.
 func testDict5Blocks(d *Dict, src []byte, level int) (g, a []byte, ge, ae bool) {
 	buf := append(append(make([]byte, 0, len(d.content)+len(src)+dictPad), d.content...), src...)
 	g, a = make([]byte, len(src)+dictSmallBlock), make([]byte, len(src)+dictSmallBlock)
 	var gn, an int
-	if level == LevelFastest {
-		gn, ge = d.encodeBlockGoB5(g, buf, nil)
-		an, ae = d.encodeBlockB5(a, buf, nil)
-	} else {
+	switch level {
+	case LevelSuperFast:
+		gn, ge = d.encodeFastGo5(g, buf, nil)
+		an, ae = d.encodeFast5(a, buf, nil)
+	case LevelFastest:
+		gn, ge = d.encodeBlockGo5(g, buf, nil)
+		an, ae = d.encodeBlock5(a, buf, nil)
+	default:
 		gn, ge = d.encodeBetterGo5(g, buf, nil)
 		an, ae = d.encodeBetter5(a, buf, nil)
 	}
@@ -3429,7 +3440,7 @@ func TestDictEncodeSetupB(t *testing.T) {
 							if g, a := testDictBBlocks(d, src, level); !bytes.Equal(g, a) {
 								t.Errorf("%s %d bytes in Go, %d in assembly, first difference at %d", name, len(g), len(a), matchLen(g[:min(len(g), len(a))], a))
 							}
-							if d.phrases != nil && level != LevelSuperFast {
+							if d.phrases != nil {
 								if g, a, ge, ae := testDict5Blocks(d, src, level); ge != ae || !bytes.Equal(g, a) {
 									t.Errorf("%s type 5: %d bytes in Go, %d in assembly, entries %v %v", name, len(g), len(a), ge, ae)
 								}
@@ -4213,7 +4224,8 @@ func TestDictBuildCandidates(t *testing.T) {
 
 func TestDictBuildRefine(t *testing.T) {
 	used := [][]byte{[]byte("an entry the blocks use"), []byte("another entry that they use")}
-	junk := [][]byte{[]byte("an entry the blocks don't use"), []byte("nor this one")}
+	// The fast levels find one entry for the first 6 bytes they hash, so the junk doesn't share them with the entries used.
+	junk := [][]byte{[]byte("an unused entry of the blocks"), []byte("nor this one")}
 	train := testBuildPlanted(2, 60, used, []int{60, 20})
 	for _, level := range []int{LevelFastest, LevelBalanced, LevelSmallest, LevelUltra, LevelFastestSIMD, LevelSmallestSIMD} {
 		b := newPhraseBuilder(train, nil, &dictBuildOpts{phrases: dictMaxEntries, effort: 3, workers: 2})
@@ -4331,7 +4343,7 @@ func TestDictBuildUsesEntries(t *testing.T) {
 			t.Fatal(err)
 		}
 		// The levels from Fastest up write blocks of type 5, or of type 4 at the SIMD levels.
-		want := level >= LevelFastest && level != LevelSuperFastSIMD
+		want := level >= LevelFastest
 		if got != want {
 			t.Errorf("level %d: uses entries %v, want %v", level, got, want)
 		}

@@ -838,17 +838,19 @@ func FuzzDecodeMinLZDict(f *testing.F) {
 }
 
 // FuzzEncodeDictPhrases encodes blocks with dictionaries that have a phrase book, at every level with any table setup
-// and probes, and decodes them. The entries are book cut at its zero bytes. The assembly encoders of setup B,
+// and phraseKeys, 0 for the defaults, which the assembly takes, and decodes them. The entries are book cut at its zero bytes. The assembly encoders of setup B,
 // and the assembly SIMD parsers, must encode as the Go ones.
 func FuzzEncodeDictPhrases(f *testing.F) {
 	content := testDictRecords(1, 4<<10)
 	book := []byte(strings.Join(testDictRecordEntries(), "\x00"))
-	f.Add(content, book, testDictRecords(2, 2<<10), 3000, uint8(0), uint8(probeSearch|probeMatch))
-	f.Add([]byte{}, book, testDictRecords(3, 1<<10), 0, uint8(1), uint8(probePost))
+	f.Add(content, book, testDictRecords(2, 2<<10), 3000, uint8(0), uint8(keyS0|keyLong))
+	f.Add([]byte{}, book, testDictRecords(3, 1<<10), 0, uint8(1), uint8(keyS0|keyS1|keyS2))
 	f.Add(content[:20], []byte("abab\x00ab\x00ba\x00\x00b"), bytes.Repeat([]byte("ab"), 100), 19, uint8(3), uint8(7))
-	f.Add(content, []byte{}, content[1000:3000], -1, uint8(2), uint8(probeMatch))
-	// Setup B with the probes of the assembly encoders.
-	f.Add(content, book, testDictRecords(5, 6<<10), 1000, uint8(dictSetupB), uint8(probeSearch|probeMatch))
+	f.Add(content, []byte{}, content[1000:3000], -1, uint8(2), uint8(keyStart))
+	// Setup B with the keys of the assembly encoders.
+	f.Add(content, book, testDictRecords(5, 6<<10), 1000, uint8(dictSetupB), uint8(0))
+	// Setup F without content: the SIMD parsers that take entries read no padding past the block.
+	f.Add([]byte{}, book, bytes.Clone(testDictRecords(8, 1<<10)), 0, uint8(dictSetupF), uint8(0))
 	// SIMD blocks of entries without literals, whose token class lengths have the flag code of entries
 	// of flag 0 alone (SPEC_DICT.md 2.4), and of entries that all have literals.
 	rng := rand.New(rand.NewSource(10))
@@ -864,7 +866,7 @@ func FuzzEncodeDictPhrases(f *testing.F) {
 	}
 	f.Add(content[:100], bytes.Join(ents, []byte{0}), noLits, 0, uint8(0), uint8(0))
 	f.Add([]byte{}, bytes.Join(ents, []byte{0}), lits, 0, uint8(0), uint8(0))
-	// The assembly parsers of Fastest and Balanced, which take entries with the default probes: entries after more
+	// The assembly parsers of Fastest and Balanced, which take entries with the default keys: entries after more
 	// literals than simdMaxLong, and the last within simdMaxLen bytes of the end, which they leave to Go,
 	// after content that holds them too, or without content, and blocks of records with setups C and F.
 	far, end := slices.Clone(noLits[:100]), []byte("the end of it")
@@ -876,14 +878,14 @@ func FuzzEncodeDictPhrases(f *testing.F) {
 	}
 	far = append(far, end...)
 	farBook := bytes.Join(append(ents[:50:50], end), []byte{0})
-	f.Add(bytes.Join(ents[:50], []byte(" ")), farBook, far, 100, uint8(0), uint8(probeSearch|probeMatch))
-	f.Add([]byte{}, farBook, far, 0, uint8(dictSetupA), uint8(probeSearch|probeMatch))
-	f.Add(content, book, testDictRecords(6, 20<<10), 2000, uint8(dictSetupC), uint8(probeSearch|probeMatch))
-	f.Add(content, book, testDictRecords(7, 30<<10), 100, uint8(dictSetupF), uint8(probeSearch|probeMatch))
+	f.Add(bytes.Join(ents[:50], []byte(" ")), farBook, far, 100, uint8(0), uint8(0))
+	f.Add([]byte{}, farBook, far, 0, uint8(dictSetupA), uint8(0))
+	f.Add(content, book, testDictRecords(6, 20<<10), 2000, uint8(dictSetupC), uint8(0))
+	f.Add(content, book, testDictRecords(7, 30<<10), 100, uint8(dictSetupF), uint8(0))
 
 	const maxSize = 64 << 10
 	dstG := fuzzGuard(f, MaxEncodedLen(maxSize))
-	f.Fuzz(func(t *testing.T, content, book, src []byte, repeat int, setup, probes uint8) {
+	f.Fuzz(func(t *testing.T, content, book, src []byte, repeat int, setup, keys uint8) {
 		if len(content) > MaxDictContentSize || len(src) > maxSize || len(book) > 1<<20 {
 			return
 		}
@@ -896,12 +898,13 @@ func FuzzEncodeDictPhrases(f *testing.F) {
 		}
 		// Negative positions are none.
 		d := testPhraseDict(t, content, repeat%(len(content)+1)-1, entries)
-		defer func(s int, p [LevelBalanced + 2]uint8, sp [2]uint8) { dictSetup, dictProbes, simdProbes = s, p, sp }(dictSetup, dictProbes, simdProbes)
+		defer func(s int, k [LevelBalancedSIMD + 2]uint8) { dictSetup, phraseKeys = s, k }(dictSetup, phraseKeys)
 		dictSetup = int(setup % 5)
-		for i := range dictProbes {
-			dictProbes[i] = probes & (probeSearch | probePost | probeMatch)
+		if keys != 0 {
+			for i := range phraseKeys {
+				phraseKeys[i] = keys & (keyS0 | keyS1 | keyS2 | keyLong | keyStart | keyMiss | keyPostMiss)
+			}
 		}
-		simdProbes = [2]uint8{dictProbes[0], dictProbes[0]}
 		for _, level := range testDictAllLevels {
 			// With -race, Ultra pools drop their tables.
 			if (level == LevelUltra || level == LevelUltraSIMD) && race.Enabled {
@@ -914,7 +917,7 @@ func FuzzEncodeDictPhrases(f *testing.F) {
 			}
 			testPhraseCheck(t, d, src, b, level)
 			testDictAsmSame(t, d, src, b, level)
-			if level == LevelFastest || level == LevelBalanced {
+			if level <= LevelBalanced && level != LevelUncompressed {
 				if g, a, ge, ae := testDict5Blocks(d, src, level); ge != ae || !bytes.Equal(g, a) {
 					t.Fatalf("level %d: %d bytes with the Go encoder, %d with the assembly encoder", level, len(g), len(a))
 				}
