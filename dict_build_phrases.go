@@ -73,7 +73,8 @@ var phraseEfforts = [3]struct {
 }{
 	{16 << 20, []int{LevelBalanced, LevelSmallest}, 2},
 	{64 << 20, []int{LevelBalanced, LevelSmallest}, 2},
-	{math.MaxInt64, []int{LevelBalanced, LevelSmallest}, 2},
+	// phraseOcc keeps positions in 32 bits.
+	{math.MaxUint32, []int{LevelBalanced, LevelSmallest}, 2},
 }
 
 // phraseBuilder builds phrase books for dictionaries of training blocks, and tests its choices on test blocks,
@@ -85,7 +86,7 @@ var phraseEfforts = [3]struct {
 // The fast levels, SuperFast, Fastest and Balanced, take the fewest entries within 0.5% of the best, and none unless
 // the best saves 0.3-3% against the content alone (see phraseTolerance).
 //
-// Each effort collects candidates for all levels from up to 16 MiB, 64 MiB or all of the training blocks, which costs
+// Each effort collects candidates for all levels from up to 16 MiB, 64 MiB or 4 GiB of the training blocks, which costs
 // an encode of those, a dictionary for each 4 MiB of them, at LevelBalanced and LevelSmallest, whose candidates are added:
 // on records, logs and JSON their union gave each MinLZ level 0.3-4.6% smaller test blocks than the candidates of
 // the level itself. For each level, refinement then encodes the same training blocks at the level up to 2 times.
@@ -328,7 +329,7 @@ type phraseKey struct {
 func phraseKeyOf(level, n, c int) phraseKey {
 	b := dictSetupFor(level, n) == dictSetupB
 	var cl dictBClass
-	switch level {
+	switch level &^ LevelSIMDDelta {
 	case LevelSuperFastSIMD:
 		return phraseKey{hash: 8, bits: 13}
 	case LevelFastest, LevelBalanced:

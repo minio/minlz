@@ -83,12 +83,12 @@ const (
 	dictBlockStart = 1 << 20
 )
 
-// DictBuildContentSize sets the most bytes of content of the dictionaries, from 1 to MaxDictContentSize.
+// DictBuildContentSize sets the most bytes of content of the dictionaries, from 64 to MaxDictContentSize.
 // The default is 64 KiB. Blocks of streams hold the block size minus the content.
 func DictBuildContentSize(n int) DictBuildOption {
 	return func(o *dictBuildOpts) error {
-		if n < 1 || n > MaxDictContentSize {
-			return fmt.Errorf("minlz: content size %d out of range: must be 1-%d", n, MaxDictContentSize)
+		if n < 64 || n > MaxDictContentSize {
+			return fmt.Errorf("minlz: content size %d out of range: must be 64-%d", n, MaxDictContentSize)
 		}
 		o.content = n
 		return nil
@@ -170,7 +170,7 @@ func DictBuildTables(max int) DictBuildOption {
 // DictBuildEffort sets the effort of a build: 1, 2 or 3. The default is 3.
 //
 // Effort 1 builds the dictionaries from the samples alone, and takes phrases from up to 16 MiB of them.
-// Effort 2 takes phrases from up to 64 MiB of the samples, and effort 3 from all of them. Both then compress all the
+// Effort 2 takes phrases from up to 64 MiB of the samples, and effort 3 from up to 4 GiB of them. Both then compress all the
 // input that is not test samples once at each level with what they built, and improve the dictionaries with what that
 // uses: the phrases used most get the numbers that cost least, and phrases and content used rarely are left out or
 // replaced, where the test samples compress better. BuildStreamDicts reads the stream once more for that, every block
@@ -220,9 +220,9 @@ func DictBuildConcurrency(n int) DictBuildOption {
 // a phrase book of strings that blocks copy by number, and for SIMD blocks tables that code their streams (SPEC_DICT.md).
 //
 // A quarter of the samples, rounded up, is kept apart to test the dictionaries, and is not used to build them.
-// A generator with a fixed seed picks them, so the order of the samples doesn't matter, and the same samples give
-// the same dictionaries. Samples should be like the blocks that the dictionaries will compress. At least 2 are needed,
-// of at most MaxBlockSize minus the content size each.
+// A generator with a fixed seed picks them, so samples in any order test fairly, and the same samples in the same order
+// give the same dictionaries. Samples should be like the blocks that the dictionaries will compress. At least 2 are
+// needed, of at most MaxBlockSize minus the content size each.
 //
 // The same samples and options give the same dictionaries, whatever the concurrency, and with or without assembly:
 // the builder encodes with the Go encoders, as builds of the package without assembly do.
@@ -304,7 +304,7 @@ func newDictBuildOpts(levels []int, opts []DictBuildOption) (*dictBuildOpts, err
 // stream counts a string once per sample.
 func (o *dictBuildOpts) build(samples [][]byte, stream bool) ([]DictBuild, error) {
 	if len(samples) < 2 {
-		return nil, fmt.Errorf("minlz: %d samples, but at least 2 are needed", len(samples))
+		return nil, fmt.Errorf("minlz: %d samples within the memory of the build, but at least 2 are needed", len(samples))
 	}
 	test := samples[len(samples)*3/4:]
 	train := samples[:len(samples)-len(test)]
@@ -662,13 +662,7 @@ func (s *dictStream) blocks(budget int64) []dictPiece {
 	for _, p := range s.test {
 		test[p.off] = true
 	}
-	var pieces []dictPiece
-	for _, p := range dictPieces(s.size, s.block, s.block, budget) {
-		if !test[p.off] {
-			pieces = append(pieces, p)
-		}
-	}
-	return pieces
+	return slices.DeleteFunc(dictPieces(s.size, s.block, s.block, budget), func(p dictPiece) bool { return test[p.off] })
 }
 
 // dictTableBytes is the most bytes of the blocks of a stream that the tables step encodes for training.
@@ -756,7 +750,7 @@ func dictPieces(size, step, n, budget int64) []dictPiece {
 
 // dictTestLast moves a quarter of the samples, rounded up, to the end, where builds take them as the test samples,
 // keeping the order within each part. A generator with a fixed seed picks them, so samples in any order test fairly,
-// and the same samples give the same dictionaries. It shuffles with the PCG generator itself, as math/rand/v2 fixes
+// and the same samples in the same order give the same dictionaries. It shuffles with the PCG generator itself, as math/rand/v2 fixes
 // its algorithm, but not how its functions shuffle. Of 3 or more, the last sample stays for training: the last block
 // of a stream is often short. Of 2, it is the test sample, so that the other, whole block trains.
 func dictTestLast[T any](samples []T) []T {
@@ -922,8 +916,12 @@ func dictStored(b []byte) bool {
 // check encodes the test samples at level with d, checks that they decode, and returns their size.
 func (b *phraseBuilder) check(d *Dict, level int) (int64, error) {
 	return b.encode(b.test, level, d, func(_, i int, blk []byte) error {
-		if out, err := d.Decode(nil, blk); err != nil || !bytes.Equal(out, b.test[i]) {
-			return fmt.Errorf("minlz: test sample %d doesn't decode with its dictionary: %v", i, err)
+		out, err := d.Decode(nil, blk)
+		if err == nil && !bytes.Equal(out, b.test[i]) {
+			err = ErrCorrupt
+		}
+		if err != nil {
+			return fmt.Errorf("minlz: test sample %d doesn't decode with its dictionary: %w", i, err)
 		}
 		return nil
 	})

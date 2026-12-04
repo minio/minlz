@@ -134,6 +134,9 @@ func (p *dictPhrases) keyTab(hash, bits uint8) *phraseTab {
 // ParseDict parses a serialized dictionary, and checks all of it.
 // b is copied, so it can be reused after the call.
 func ParseDict(b []byte) (*Dict, error) {
+	if len(b) > dictMaxSize {
+		return nil, ErrCorrupt
+	}
 	return parseDict(bytes.Clone(b))
 }
 

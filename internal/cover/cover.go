@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 // Based on zstd v1.5.7 lib/dictBuilder/fastcover.c and cover.c,
-// Copyright (c) Meta Platforms, Inc. and affiliates, released under BSD License.
+// Copyright (c) Meta Platforms, Inc. and affiliates, released under BSD License, see LICENSE-zstd.
 
 // Package cover selects dictionary content from samples with a port of zstd's fastCover.
 package cover
@@ -96,8 +96,10 @@ func Refill(samples [][]byte, keeps [][]byte, sizes []int, ps []Params) ([][]byt
 			ts[p.D/8] = t
 		}
 		freqs := slices.Clone(t.freqs)
-		for j := 0; j+8 <= len(keep); j++ {
-			freqs[t.hash(keep[j:])] = 0
+		// The hash of a 6-byte d-mer loads 8 bytes and drops the last 2.
+		pad := append(slices.Clone(keep), 0, 0)
+		for j := 0; j+p.D <= len(keep); j++ {
+			freqs[t.hash(pad[j:])] = 0
 		}
 		out[i] = t.build(make([]byte, sizes[i]), p.K, freqs, make([]uint16, len(freqs)))
 	}

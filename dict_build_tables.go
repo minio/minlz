@@ -243,6 +243,11 @@ func (s *dtSample) build(base *Dict, test dtBlocks, o dictTablesOpts) ([]byte, d
 	if err != nil {
 		return nil, st, err
 	}
+	// A block that the tables make stored drops out of the sizes of the streams, but not of the total.
+	if r.total > none.total {
+		st.test[1], st.testStream[1], st.builds[1] = st.test[0], st.testStream[0], st.builds[0]
+		return nil, st, nil
+	}
 	st.test[1], st.testStream[1], st.builds[1] = r.total, r.size, r.builds
 	for k, ts := range tabs {
 		st.tables[k] = len(ts)
