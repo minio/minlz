@@ -816,6 +816,12 @@ func TestDictBuildDirs(t *testing.T) {
 		}
 	}
 	mzFail(t, dir, "no files in empty", "dict", "build", "empty")
+	// A dictionary isn't written over an input of the same name, here an empty one, which leaves the dictionary the same.
+	name := id + minlzDictExt
+	testWriteFiles(t, dir, map[string][]byte{name: nil})
+	mzFail(t, dir, fmt.Sprintf("output %q would overwrite an input", name), "dict", "build", "-level", "1", "-size", "4K", "s", name)
+	testFileIs(t, dir, name, nil)
+	mzFail(t, dir, "would overwrite an input", "dict", "build", "-o", filepath.Join("s", "4.txt"), "s")
 }
 
 func TestDictBuildStream(t *testing.T) {

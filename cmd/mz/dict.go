@@ -220,8 +220,8 @@ Options:`)
 	checkComment(*comment)
 
 	files := sampleFiles(fs.Args())
-	if *out != "" && slices.ContainsFunc(files, func(f string) bool { return samePath(f, *out) }) {
-		exitErr(fmt.Errorf("output %q would overwrite an input", *out))
+	if *out != "" {
+		refuseInput(files, *out)
 	}
 	// The dictionaries hold bytes of the samples: they get no read permission that a sample lacks.
 	mode := os.ModePerm
@@ -315,6 +315,9 @@ Options:`)
 	b := builds[0]
 	samples := fmt.Sprintf("Samples: %d (%d bytes), %d of them test samples, not used for building",
 		b.TrainSamples+b.TestSamples, b.TrainBytes+b.TestBytes, b.TestSamples)
+	for _, r := range builds {
+		refuseInput(files, cmp.Or(*out, dictFileName(r.Dict.ID())))
+	}
 	for l, r := range builds {
 		d := r.Dict
 		name := cmp.Or(*out, dictFileName(d.ID()))
@@ -375,6 +378,13 @@ Options:`)
 			fmt.Printf("  in stream: the dictionary takes %d bytes in a stream that includes it (mz c -dict)\n", 4+len(d.Bytes()))
 		}
 		fmt.Printf("-> %s\n", name)
+	}
+}
+
+// refuseInput exits if the output name is one of the input files, which writing it would truncate.
+func refuseInput(files []string, name string) {
+	if slices.ContainsFunc(files, func(f string) bool { return samePath(f, name) }) {
+		exitErr(fmt.Errorf("output %q would overwrite an input", name))
 	}
 }
 
