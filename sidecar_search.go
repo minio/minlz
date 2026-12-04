@@ -1317,6 +1317,10 @@ func decodeDataChunk(dst []byte, chunkType byte, payload []byte, uncompHint, max
 		if n > maxBlock {
 			return nil, ErrTooLarge
 		}
+		// Only uncompressed chunks may be empty (SPEC.md 4.4, 4.5).
+		if n == 0 {
+			return nil, ErrCorrupt
+		}
 		if uncompHint != 0 && n != uncompHint {
 			return nil, fmt.Errorf("%w: decompressed size %d != hint %d", ErrSidecarInvalid, n, uncompHint)
 		}

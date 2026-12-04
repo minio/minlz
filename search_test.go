@@ -3606,7 +3606,7 @@ func TestSearchReferenceRemoteRef0x47Bidirectional(t *testing.T) {
 	// produced by the reference; verify both parsers agree on offsets and sizes.
 	t.Run("prod→ref single ref", func(t *testing.T) {
 		chunk := appendRemoteBlockRef(nil, 12345, 42)
-		refs, err := reference.ParseRemoteBlockRefChunk(chunk[4:])
+		refs, err := reference.ParseRemoteBlockRefChunk(chunk[4:], maxBlockSize)
 		if err != nil {
 			t.Fatalf("reference parse: %v", err)
 		}
@@ -3636,6 +3636,15 @@ func TestSearchReferenceRemoteRef0x47Bidirectional(t *testing.T) {
 			if prodRefs[i].uncompSize != wantUncomp {
 				t.Errorf("ref[%d] uncompSize: prod=%d want=%d", i, prodRefs[i].uncompSize, wantUncomp)
 			}
+		}
+	})
+	t.Run("size 0 rejected", func(t *testing.T) {
+		chunk := appendRemoteBlockRef(nil, 12345, maxBlockSize)
+		if _, err := reference.ParseRemoteBlockRefChunk(chunk[4:], maxBlockSize); err == nil {
+			t.Error("reference accepted a block of size 0")
+		}
+		if _, err := parseRemoteBlockRef(chunk[4:], maxBlockSize); err == nil {
+			t.Error("production accepted a block of size 0")
 		}
 	})
 }

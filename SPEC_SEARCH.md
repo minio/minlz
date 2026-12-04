@@ -188,6 +188,13 @@ This means Chunk Size does also not include the 4-byte header.
 
 The uncompressed size is the [maximum block size](SPEC.md#411-max-block-size) as
 indicated by the header minus the actual block size.
+The actual block size must be at least 1, so this value is less than the maximum block size.
+Uncompressed data chunks without data (see [SPEC.md section 4.2](SPEC.md#42-uncompressed-data-chunk-type-0x01))
+have no reference.
+
+The Block Offset is the position of the data chunk, counted from the start of the referenced data.
+When the referenced data holds concatenated streams, offsets count from the start of the first stream,
+not from the start of the stream that holds the block.
 
 If more values are present, it indicates additional blocks without indexes between.
 These are stored as relative offsets from the current block.

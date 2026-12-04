@@ -271,8 +271,9 @@ func TestRemoteBlockRefRoundTrip(t *testing.T) {
 		{Offset: 4196, MaxMinusActualLen: 17},
 		{Offset: 9000000, MaxMinusActualLen: 1024},
 	}
+	const maxBlock = 64 << 10
 	chunk := AppendRemoteBlockRefChunk(nil, refs)
-	got, err := ParseRemoteBlockRefChunk(chunk[4:])
+	got, err := ParseRemoteBlockRefChunk(chunk[4:], maxBlock)
 	if err != nil {
 		t.Fatalf("ParseRemoteBlockRefChunk: %v", err)
 	}
@@ -293,8 +294,16 @@ func TestRemoteBlockRefRoundTrip(t *testing.T) {
 	bad = binary.AppendUvarint(bad, 0)
 	bad = binary.AppendUvarint(bad, 0) // second ref delta = 0 → non-ascending
 	bad = binary.AppendUvarint(bad, 0)
-	if _, err := ParseRemoteBlockRefChunk(bad); err == nil {
+	if _, err := ParseRemoteBlockRefChunk(bad, maxBlock); err == nil {
 		t.Fatal("expected ascending-offset error, got nil")
+	}
+
+	// Referenced blocks hold 1 to maxBlock bytes.
+	for _, miss := range []uint64{maxBlock, maxBlock + 1} {
+		chunk := AppendRemoteBlockRefChunk(nil, []RemoteBlockRef{{Offset: 100, MaxMinusActualLen: miss}})
+		if _, err := ParseRemoteBlockRefChunk(chunk[4:], maxBlock); err == nil {
+			t.Fatalf("max-actual %d: expected size error, got nil", miss)
+		}
 	}
 
 	// And: appender panics on bad input.

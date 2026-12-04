@@ -188,8 +188,8 @@ func ParseSearchTableCompressedChunk(payload []byte) (ParsedSearchTable, error) 
 // ParseRemoteBlockRefChunk parses a 0x47 chunk payload (the bytes after the
 // 4-byte chunk header). The first wire offset is absolute, subsequent ones
 // are positive deltas (SPEC_SEARCH.md section 2.3). Returned Offset values
-// are absolute.
-func ParseRemoteBlockRefChunk(payload []byte) ([]RemoteBlockRef, error) {
+// are absolute. maxBlockSize is the maximum block size of the sidecar stream.
+func ParseRemoteBlockRefChunk(payload []byte, maxBlockSize int) ([]RemoteBlockRef, error) {
 	if len(payload) == 0 {
 		return nil, fmt.Errorf("minlz: 0x47 empty payload")
 	}
@@ -205,6 +205,9 @@ func ParseRemoteBlockRefChunk(payload []byte) ([]RemoteBlockRef, error) {
 		miss, nm := binary.Uvarint(payload)
 		if nm <= 0 {
 			return nil, fmt.Errorf("minlz: 0x47 max-actual uvarint truncated")
+		}
+		if miss >= uint64(maxBlockSize) {
+			return nil, fmt.Errorf("minlz: 0x47 block size %d is not 1 to %d", int64(maxBlockSize)-int64(miss), maxBlockSize)
 		}
 		payload = payload[nm:]
 		var abs uint64
