@@ -26,6 +26,7 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -633,6 +634,9 @@ func TestDictBuild(t *testing.T) {
 }
 
 func TestDictBuildPhrases(t *testing.T) {
+	if strconv.IntSize == 32 {
+		t.Skip("builds at Smallest hold 10 MiB of tables per candidate dictionary and worker, too much for 32 bits")
+	}
 	dir := t.TempDir()
 	files := map[string][]byte{}
 	for i := range 40 {
