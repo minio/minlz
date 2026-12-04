@@ -846,8 +846,8 @@ func (s *dictSet) add(d *minlz.Dict) (*statsDict, error) {
 		sd.repeat = info.ContentSize - info.RepeatPosition
 	}
 	for _, r := range s.rep.Dicts {
-		// The same ID is the same dictionary (SPEC_DICT.md 1.1), but sizes must also fit the stats.
-		if r.ID == d.ID() && r.Size == len(d.Bytes()) && r.Info == info {
+		// The same ID is the same dictionary (SPEC_DICT.md 1.1), also with another comment.
+		if r.ID == d.ID() {
 			sd.rep = r
 			return sd, nil
 		}
@@ -857,7 +857,9 @@ func (s *dictSet) add(d *minlz.Dict) (*statsDict, error) {
 		s.rep.MoreDicts = len(s.more)
 		return sd, nil
 	}
-	sd.rep = &dictReport{ID: d.ID(), Info: info, Size: len(d.Bytes()), Covered: make([]uint64, (sd.base+63)/64), entries: sd.entries}
+	// The report has the dictionary without its comment, as streams carry it.
+	bare, _ := d.WithComment("")
+	sd.rep = &dictReport{ID: d.ID(), Info: bare.Info(), Size: len(bare.Bytes()), Covered: make([]uint64, (sd.base+63)/64), entries: sd.entries}
 	if sd.entries != nil {
 		sd.rep.Uses = make([]uint64, len(sd.entries))
 	}
@@ -2703,7 +2705,7 @@ func renderDict(bw *bufio.Writer, r *dictReport, opts statsOpts) {
 	fmt.Fprintf(bw, "Phrase book:      %s\n", phrases)
 	fmt.Fprintf(bw, "Tables:           %s\n", tables)
 	all, used := r.blocks()
-	fmt.Fprintf(bw, "Blocks using it:  %d of %d, %s output from %s\n", used.Blocks, all.Blocks, humanSize(int64(used.Out)), humanSize(int64(used.Comp)))
+	fmt.Fprintf(bw, "Blocks using it:  %d of %d compressed, %s output from %s\n", used.Blocks, all.Blocks, humanSize(int64(used.Out)), humanSize(int64(used.Comp)))
 	if used.Blocks == 0 {
 		return
 	}

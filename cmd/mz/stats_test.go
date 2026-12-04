@@ -750,8 +750,18 @@ func TestStatsDictCLI(t *testing.T) {
 	if out := mzOK(t, dir, "stats", "in/s.mz"); !bytes.Contains(out, []byte(header+"Streams:          1 (included in 0, named by ID in 1)\n")) {
 		t.Errorf("stream with its dictionary next to it:\n%s", out)
 	}
+	// A stream that takes the dictionary from a file with a comment, and one that includes it without: one dictionary.
+	dc, err := d.WithComment("for the tests")
+	if err != nil {
+		t.Fatal(err)
+	}
+	testWriteFiles(t, dir, map[string][]byte{filepath.Join("c", dictFileName(d.ID())): dc.Bytes(),
+		"c/s.mz": slices.Concat(testDictStream(t, data, minlz.WriterDictID(d)), testDictStream(t, data, minlz.WriterDict(d)))})
+	if out := mzOK(t, dir, "stats", "c/s.mz"); bytes.Count(out, []byte(header)) != 1 || !bytes.Contains(out, []byte(header+"Streams:          2 (included in 1, named by ID in 1)\n")) {
+		t.Errorf("dictionary with and without a comment:\n%s", out)
+	}
 	if out := mzOK(t, dir, "stats", "-dict", "d.mzd", "x.mzb"); !bytes.Contains(out, []byte(header+"Given:            with -dict\n")) ||
-		!bytes.Contains(out, []byte("Blocks using it:  1 of 1,")) {
+		!bytes.Contains(out, []byte("Blocks using it:  1 of 1 compressed,")) {
 		t.Errorf("block with -dict:\n%s", out)
 	}
 	if out := mzOK(t, dir, "stats", "-dict", "d.mzd,d.mzd", "x.mzb"); !bytes.Contains(out, []byte("x.mzb: blocks don't name their dictionary: give one -dict file")) {
