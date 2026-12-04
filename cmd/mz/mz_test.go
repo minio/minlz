@@ -1052,6 +1052,14 @@ func TestDictComment(t *testing.T) {
 	if out := mzOK(t, dir, "dict", "comment", name); len(out) != 0 {
 		t.Errorf("shows %q without a comment", out)
 	}
+	// Saving the parts without a comment removes the comment saved before, and fails if it can't.
+	saved := filepath.Join("parts", dictIDString(d.ID())+".comment.txt")
+	mzOK(t, dir, "dict", "info", "-save", "parts", name)
+	if _, err := os.Stat(filepath.Join(dir, saved)); !os.IsNotExist(err) {
+		t.Errorf("%s: %v", saved, err)
+	}
+	testWriteFiles(t, dir, map[string][]byte{filepath.Join(saved, "f"): nil})
+	mzFail(t, dir, "remove "+saved, "dict", "info", "-save", "parts", name)
 	if tmp, _ := filepath.Glob(filepath.Join(dir, ".tmp-*")); tmp != nil {
 		t.Errorf("left %v", tmp)
 	}

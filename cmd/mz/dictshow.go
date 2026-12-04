@@ -18,6 +18,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -118,7 +119,9 @@ func (s dictShow) run(w io.Writer, b []byte, sum string) error {
 		s.saveFile(name+".comment.txt", []byte(c))
 	case !s.safe:
 		// A comment saved before for the same ID would contradict the summary.
-		os.Remove(name + ".comment.txt")
+		if err := os.Remove(name + ".comment.txt"); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 	}
 	return nil
 }
