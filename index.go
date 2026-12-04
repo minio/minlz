@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -63,6 +64,29 @@ type Index struct {
 	estBlockUncomp int64
 	// listStreams is set if the index lists streams, which chunk 0x41 stores.
 	listStreams bool
+	// links are the indexes that LoadStream joined, by compressed offset, if one of them lists streams.
+	links []indexLink
+}
+
+// indexLink is the start of the data of an index that LoadStream joined, and whether that index lists no streams:
+// entries there decode as those of such indexes do.
+type indexLink struct {
+	c       int64
+	lenient bool
+}
+
+// lenient reports whether the compressed offset c is in the data of a joined index that lists no streams.
+func (i *Index) lenient(c int64) bool {
+	n := sort.Search(len(i.links), func(n int) bool { return i.links[n].c > c }) - 1
+	return n >= 0 && i.links[n].lenient
+}
+
+// nextLink returns the start of the data of the joined index after the one of compressed offset c, or math.MaxInt64.
+func (i *Index) nextLink(c int64) int64 {
+	if n := sort.Search(len(i.links), func(n int) bool { return i.links[n].c > c }); n < len(i.links) {
+		return i.links[n].c
+	}
+	return math.MaxInt64
 }
 
 type OffsetPair struct {
@@ -134,7 +158,7 @@ func (i *Index) reset(maxBlock int) {
 	if len(i.Offsets) > 0 {
 		i.Offsets = i.Offsets[:0]
 	}
-	i.Streams, i.listStreams = i.Streams[:0], false
+	i.Streams, i.listStreams, i.links = i.Streams[:0], false, nil
 }
 
 // allocInfos will allocate an empty slice of infos.
@@ -232,7 +256,7 @@ func (i *Index) FindEntry(offset int64) (IndexEntry, error) {
 		return IndexEntry{}, err
 	}
 	e := IndexEntry{CompressedOffset: i.Offsets[n].CompressedOffset, UncompressedOffset: i.Offsets[n].UncompressedOffset}
-	if len(i.Streams) > 0 {
+	if len(i.Streams) > 0 && !i.lenient(e.CompressedOffset) {
 		k := i.streamAt(e.CompressedOffset)
 		if k < 0 {
 			return IndexEntry{}, ErrCorrupt
@@ -426,6 +450,7 @@ func (i *Index) Load(b []byte) ([]byte, error) {
 	if len(b) <= 4+len(IndexHeader)+len(IndexTrailer) {
 		return b, io.ErrUnexpectedEOF
 	}
+	i.links = nil
 	header, trailer := IndexHeader, IndexTrailer
 	switch b[0] {
 	case chunkTypeIndex, legacyIndexChunk:
@@ -643,6 +668,10 @@ func (i *Index) loadStreams(b []byte) ([]byte, error) {
 }
 
 // LoadStream will load an index from the end of the supplied stream.
+// An index covers the data from its compressed offset 0 up to it (SPEC.md 4.12.1). Where that starts after the start
+// of rs, as for the last of concatenated streams, LoadStream follows the indexes before it back to the start, and joins
+// them into one, whose offsets count from the start of rs. If the data before such a start has no index of its own,
+// it returns an error: IndexStream indexes all of rs.
 // ErrUnsupported will be returned if the signature cannot be found.
 // ErrCorrupt will be returned if unexpected values are found.
 // io.ErrUnexpectedEOF is returned if there are too few bytes.
@@ -652,42 +681,135 @@ func (i *Index) LoadStream(rs io.ReadSeeker) error {
 	if err != nil {
 		return err
 	}
-	if size < 10 {
-		return ErrUnsupported
-	}
-	_, err = rs.Seek(-10, io.SeekEnd)
+	end, err := i.loadEnd(rs, size)
 	if err != nil {
 		return err
 	}
-	var tmp [10]byte
-	_, err = io.ReadFull(rs, tmp[:])
-	if err != nil {
+	base := end - i.TotalCompressed
+	if i.TotalCompressed < 0 || base <= 0 {
+		return nil
+	}
+	// Without a stream there, the offsets count from the start of rs, as those of an index stored elsewhere.
+	if ok, err := identifierAt(rs, base); !ok || err != nil {
 		return err
 	}
-	// Check trailer...
-	if t := string(tmp[4:]); t != IndexTrailer && t != IndexDictTrailer {
-		return ErrUnsupported
+	type link struct {
+		ix *Index
+		c  int64
 	}
-	sz := binary.LittleEndian.Uint32(tmp[:4])
-	if sz > MaxUserChunkSize+skippableFrameHeader {
-		return ErrCorrupt
-	}
-	if int64(sz) > size {
-		return io.ErrUnexpectedEOF
-	}
-	_, err = rs.Seek(-int64(sz), io.SeekEnd)
-	if err != nil {
-		return err
+	last := *i
+	links := []link{{&last, base}}
+	entries := len(last.Offsets)
+	for base > 0 {
+		var p Index
+		at, err := p.loadEnd(rs, base)
+		switch {
+		case err == ErrUnsupported, err == nil && p.TotalCompressed < 0:
+			return errors.New("minlz: the streams before an index have no index")
+		case err != nil:
+			return err
+		}
+		// Memory: 16 bytes for each entry, and the file has 2 or more bytes for each.
+		if entries += len(p.Offsets); len(links) >= maxIndexStreams || entries > 16*maxIndexEntries {
+			return errors.New("minlz: too many indexes to join")
+		}
+		if base = at - p.TotalCompressed; base < 0 {
+			return ErrCorrupt
+		}
+		if ok, err := identifierAt(rs, base); !ok {
+			if err == nil {
+				err = ErrCorrupt
+			}
+			return err
+		}
+		links = append(links, link{&p, base})
 	}
 
-	// Read index.
-	buf := make([]byte, sz)
-	_, err = io.ReadFull(rs, buf)
-	if err != nil {
-		return err
+	slices.Reverse(links)
+	listing := slices.ContainsFunc(links, func(l link) bool { return l.ix.listStreams })
+	j := Index{TotalCompressed: end, estBlockUncomp: last.estBlockUncomp, listStreams: listing}
+	j.Offsets = make([]OffsetPair, 0, entries+len(links))
+	add := func(c, u int64) {
+		// The entry of the next block at the same offset decodes less.
+		if n := len(j.Offsets); n > 0 && j.Offsets[n-1].UncompressedOffset == u {
+			j.Offsets = j.Offsets[:n-1]
+		}
+		j.Offsets = append(j.Offsets, OffsetPair{CompressedOffset: c, UncompressedOffset: u})
 	}
-	_, err = i.Load(buf)
-	return err
+	var u int64
+	for k, l := range links {
+		// An entry at each identifier, but where the index lists streams and not that one, as entries must be in listed streams.
+		if k > 0 && (!l.ix.listStreams || len(l.ix.Streams) > 0 && l.ix.Streams[0].Offset == 0) {
+			add(l.c, u)
+		}
+		for _, o := range l.ix.Offsets {
+			if o.CompressedOffset >= l.ix.TotalCompressed || o.UncompressedOffset > l.ix.TotalUncompressed {
+				return ErrCorrupt
+			}
+			add(l.c+o.CompressedOffset, u+o.UncompressedOffset)
+		}
+		for _, s := range l.ix.Streams {
+			s.Offset += l.c
+			j.Streams = append(j.Streams, s)
+		}
+		if listing {
+			j.links = append(j.links, indexLink{c: l.c, lenient: !l.ix.listStreams})
+		}
+		if u += l.ix.TotalUncompressed; u < 0 {
+			return ErrCorrupt
+		}
+	}
+	j.TotalUncompressed = u
+	*i = j
+	return nil
+}
+
+// loadEnd loads the index that ends at offset end of rs, and returns the offset of its chunk.
+func (i *Index) loadEnd(rs io.ReadSeeker, end int64) (int64, error) {
+	if end < 10 {
+		return 0, ErrUnsupported
+	}
+	if _, err := rs.Seek(end-10, io.SeekStart); err != nil {
+		return 0, err
+	}
+	var tmp [10]byte
+	if _, err := io.ReadFull(rs, tmp[:]); err != nil {
+		return 0, err
+	}
+	if t := string(tmp[4:]); t != IndexTrailer && t != IndexDictTrailer {
+		return 0, ErrUnsupported
+	}
+	sz := int64(binary.LittleEndian.Uint32(tmp[:4]))
+	if sz > MaxUserChunkSize+skippableFrameHeader {
+		return 0, ErrCorrupt
+	}
+	if sz > end {
+		return 0, io.ErrUnexpectedEOF
+	}
+	if _, err := rs.Seek(end-sz, io.SeekStart); err != nil {
+		return 0, err
+	}
+	buf := make([]byte, sz)
+	if _, err := io.ReadFull(rs, buf); err != nil {
+		return 0, err
+	}
+	_, err := i.Load(buf)
+	return end - sz, err
+}
+
+// identifierAt reports whether a MinLZ stream identifier starts at offset off of rs.
+func identifierAt(rs io.ReadSeeker, off int64) (bool, error) {
+	if _, err := rs.Seek(off, io.SeekStart); err != nil {
+		return false, err
+	}
+	var b [chunkHeaderSize + len(magicBody)]byte
+	if _, err := io.ReadFull(rs, b[:]); err != nil {
+		if err == io.EOF || err == io.ErrUnexpectedEOF {
+			err = nil
+		}
+		return false, err
+	}
+	return b[0] == ChunkTypeStreamIdentifier && string(b[chunkHeaderSize:]) == magicBody, nil
 }
 
 // IndexStream will return an index for a stream.

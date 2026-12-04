@@ -651,8 +651,9 @@ const maxExtractTables = 16 << 20
 //
 // If newStreamDst is non-nil, src is also re-emitted to it WITHOUT the
 // search-table chunks; sidecar offsets reference the new layout. The seek
-// index (chunk 0x40) in src is dropped and a fresh one is appended to
-// newStreamDst after the EOF chunk (mirroring Writer.closeIndex).
+// indexes in src are dropped, and each stream gets a fresh one at its end,
+// after the chunks that follow its EOF chunk, as a Writer writes it.
+// ReadSeeker seeks across all streams with them.
 //
 // If newStreamDst is nil, sidecar offsets reference src's original layout
 // and src must be the stream used for subsequent searches.
@@ -707,6 +708,23 @@ func ExtractSidecar(sidecarDst, newStreamDst io.Writer, src io.Reader, opts ...S
 	// tables holds the block tables before the next data chunk. They describe
 	// that chunk, so they are dropped with it when it is empty.
 	var tables []byte
+	// The index of a stream waits for the chunks after its EOF chunk, such as padding, so that it ends the file.
+	// It covers the data from the stream identifier up to it (SPEC.md 4.12.1).
+	indexPending := false
+	writeIndex := func() error {
+		if !indexPending {
+			return nil
+		}
+		indexPending = false
+		idx := newIdx.appendTo(nil, newUncompWritten, newStreamWritten-streamAt)
+		if _, err := newStreamDst.Write(idx); err != nil {
+			return err
+		}
+		newStreamWritten += int64(len(idx))
+		newIdx.reset(maxBlock)
+		newUncompWritten = 0
+		return nil
+	}
 
 	for {
 		chunkType, chunkLen, chunkOffset, err := cr.nextChunk()
@@ -715,7 +733,7 @@ func ExtractSidecar(sidecarDst, newStreamDst io.Writer, src io.Reader, opts ...S
 				if streamOpen {
 					return errors.New("minlz: ExtractSidecar: stream ended without EOF chunk")
 				}
-				return nil
+				return writeIndex()
 			}
 			return err
 		}
@@ -741,7 +759,7 @@ func ExtractSidecar(sidecarDst, newStreamDst io.Writer, src io.Reader, opts ...S
 				}
 				newStreamWritten += 4 + int64(chunkLen)
 				// The index lists the stream with its dictionary (SPEC_DICT.md 3.4).
-				s, err := newStreamInfo(streamAt, hdr[chunkHeaderSize+len(magicBody):])
+				s, err := newStreamInfo(0, hdr[chunkHeaderSize+len(magicBody):])
 				if err != nil {
 					return err
 				}
@@ -776,6 +794,10 @@ func ExtractSidecar(sidecarDst, newStreamDst io.Writer, src io.Reader, opts ...S
 			}
 
 		case isDataChunk(chunkType):
+			// No block follows an EOF chunk before the next stream identifier (SPEC.md 4.6).
+			if !streamOpen {
+				return ErrCorrupt
+			}
 			payload, err := cr.readChunkPayload(chunkLen)
 			if err != nil {
 				return err
@@ -802,7 +824,7 @@ func ExtractSidecar(sidecarDst, newStreamDst io.Writer, src io.Reader, opts ...S
 				if _, err := newStreamDst.Write(payload); err != nil {
 					return err
 				}
-				if err := newIdx.add(newStreamWritten, newUncompWritten); err != nil {
+				if err := newIdx.add(newStreamWritten-streamAt, newUncompWritten); err != nil {
 					return err
 				}
 				newStreamWritten += 4 + int64(chunkLen)
@@ -851,15 +873,7 @@ func ExtractSidecar(sidecarDst, newStreamDst io.Writer, src io.Reader, opts ...S
 					return err
 				}
 				newStreamWritten += int64(n)
-				// Append rebuilt seek index for the just-finished stream and
-				// reset the index in case another stream follows.
-				idx := newIdx.appendTo(nil, newUncompWritten, -1)
-				if _, err := newStreamDst.Write(idx); err != nil {
-					return err
-				}
-				newStreamWritten += int64(len(idx))
-				newIdx.reset(maxBlock)
-				newUncompWritten = 0
+				indexPending = true
 			}
 			streamOpen = false
 			// Continue — a concatenated stream may follow.
@@ -896,6 +910,9 @@ func ExtractSidecar(sidecarDst, newStreamDst io.Writer, src io.Reader, opts ...S
 				return err
 			}
 			if newStreamDst != nil {
+				if err := writeIndex(); err != nil {
+					return err
+				}
 				if _, err := newStreamDst.Write(hdr); err != nil {
 					return err
 				}

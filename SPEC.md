@@ -15,7 +15,7 @@ The spec versioning follows [semantic versioning](https://semver.org/).
 
 * v1.0: Initial release.
 * v1.1: Adds [SIMD Blocks](SPEC_SIMD.md).
-* v1.2: Adds [Dictionaries](SPEC_DICT.md).
+* v1.2: Adds [Dictionaries](SPEC_DICT.md), and the indexes of concatenated streams (4.12.1).
 
 # BLOCK FORMAT
 
@@ -553,7 +553,7 @@ with un-encoded value length of 64 bits, unless other limits are specified.
 | Data Length, `[3]byte`               | 3 byte little-endian length of the chunk in bytes, following this.                                                            |
 | Header `[6]byte`                     | Header, must be `[115, 50, 105, 100, 120, 0]` or in text: "s2idx\x00".                                                        |
 | UncompressedSize, Varint             | Total Uncompressed size.                                                                                                      |
-| CompressedSize, Varint               | Total Compressed size if known. Should be -1 if unknown.                                                                      |
+| CompressedSize, Varint               | Compressed size of the data the index covers (4.12.1) if known. Should be -1 if unknown.                                      |
 | EstBlockSize, Varint                 | Block Size, used for guessing uncompressed offsets. Must be >= 0.                                                             |
 | Entries, Varint                      | Number of Entries in index, must be <= 65536 and >=0.                                                                         |
 | HasUncompressedOffsets `byte`        | 0 if no uncompressed offsets are present, 1 if present. Other values are invalid.                                             |
@@ -577,7 +577,7 @@ In fact there is a maximum of 65536 block entries in an index.
 
 The writer can use any method to reduce the number of entries.
 An implicit block start at 0,0 can be assumed.
-Compressed offset 0 is the start of the stream, where that implicit entry points.
+Compressed offset 0 is the start of the data the index covers, a stream identifier, where that implicit entry points.
 
 ### Decoding entries:
 
@@ -638,6 +638,20 @@ Until it reads a stream identifier, it should accept blocks up to its own maximu
 A 0x41 index gives the stream identifier ([SPEC_DICT.md](SPEC_DICT.md) 3.4).
 
 This is similar to S2, except the ID is 0x40 instead of 0x99.
+
+#### 4.12.1 Indexes of Concatenated Streams
+
+The data an index covers is one stream, or concatenated streams, from compressed offset 0 up to the index chunk.
+That includes padding (4.7) and other skippable chunks after the last EOF chunk.
+Uncompressed offsets count from its start, and UncompressedSize is the size of all of it.
+So with a known CompressedSize, compressed offset 0 of an index chunk is CompressedSize bytes before that chunk.
+
+When that is after the start of the file, the data before it may end with an index of its own:
+its chunk then ends exactly there, and the 10 bytes before are its Block Size and trailer.
+A decoder can follow these indexes back from the index at the end of the file, until one covers the data from the start of the file.
+The offsets of each index then count from its compressed offset 0, and its uncompressed offsets add the UncompressedSize of the indexes before it.
+An index at the end of a file without CompressedSize is taken to cover the data from the start of the file.
+If the data before an index has no index of its own, a decoder must read that data to seek past it.
 
 ### 4.13 Block Search (chunk type 0x44 -> 0x47) — OPTIONAL
 

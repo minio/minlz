@@ -1244,12 +1244,28 @@ func (w *Writer) closeIndex(idx bool) ([]byte, error) {
 	if w.err(err) == nil && w.writer != nil {
 		// Create index. An empty stream has nothing to seek to.
 		if idx && w.uncompWritten > 0 {
-			compSize := int64(-1)
-			if w.pad <= 1 {
-				compSize = w.written
+			// The index covers the padding before it (SPEC.md 4.12.1), whose size depends on that of the index.
+			// Where that doesn't settle, at a varint length boundary, the size stays unknown.
+			compSize := w.written
+			for range 3 {
+				// The index is returned, so it must not share a buffer with later writes.
+				index = w.index.appendTo(nil, w.uncompWritten, compSize)
+				if w.pad <= 1 {
+					break
+				}
+				end := w.written
+				if w.appendIndex {
+					end += int64(len(index))
+				}
+				c := w.written + int64(calcSkippableFrame(end, int64(w.pad)))
+				if c == compSize {
+					break
+				}
+				compSize, index = c, nil
 			}
-			// The index is returned, so it must not share a buffer with later writes.
-			index = w.index.appendTo(nil, w.uncompWritten, compSize)
+			if index == nil {
+				index = w.index.appendTo(nil, w.uncompWritten, -1)
+			}
 			// Count as written for padding.
 			if w.appendIndex {
 				w.written += int64(len(index))

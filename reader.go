@@ -1986,6 +1986,7 @@ type ReadSeeker struct {
 // The original input must support the io.Seeker interface.
 // A custom index can be specified which will be used if supplied.
 // When using a custom index, it will not be read from the input stream.
+// Without one, the index at the end of the input is used, joined with those of the streams before it (Index.LoadStream).
 // Compressed offset 0 of the index is at offset 0 of the input.
 // A seek through an index that lists streams, as indexes of streams with dictionaries do, reads and checks
 // the identifier and the dictionary chunk of the stream it seeks into first, see Index.NewReader.
@@ -2325,6 +2326,9 @@ func (r *Reader) checkStreamID(b []byte) error {
 		return err
 	}
 	pos := end - chunkHeaderSize - int64(len(b))
+	if r.index.lenient(pos) {
+		return nil
+	}
 	ss, offs := r.index.Streams, r.index.Offsets
 	k := r.index.streamAt(pos)
 	if k >= 0 && ss[k].Offset == pos {
@@ -2336,9 +2340,10 @@ func (r *Reader) checkStreamID(b []byte) error {
 		}
 		return nil
 	}
-	next := int64(math.MaxInt64)
+	// The entries of the next joined index are those of its own streams.
+	next := r.index.nextLink(pos)
 	if k+1 < len(ss) {
-		next = ss[k+1].Offset
+		next = min(next, ss[k+1].Offset)
 	}
 	n := sort.Search(len(offs), func(n int) bool { return offs[n].CompressedOffset >= pos })
 	if n < len(offs) && offs[n].CompressedOffset < next {

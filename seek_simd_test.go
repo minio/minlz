@@ -50,6 +50,91 @@ func seekTestStream(t *testing.T, level int, b []byte) []byte {
 	return buf.Bytes()
 }
 
+// TestReadSeekerJoinIndexes seeks in concatenated streams through the indexes at their ends, which LoadStream joins.
+func TestReadSeekerJoinIndexes(t *testing.T) {
+	d, err := NewDict(testDictRecords(1, 16<<10), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type part struct {
+		n    int
+		opts []WriterOption
+	}
+	pad, simd := WriterPadding(4096), WriterLevel(LevelBalancedSIMD)
+	// Each part has other data, so that a read in the wrong stream finds other bytes.
+	seed := int64(1)
+	build := func(t *testing.T, parts []part) (stream, want []byte) {
+		for _, p := range parts {
+			seed++
+			data := testDictRecords(seed, p.n)
+			opts := append([]WriterOption{WriterAddIndex(true), WriterBlockSize(64 << 10), WriterConcurrency(1)}, p.opts...)
+			stream = append(stream, testDictStream(t, data, 1, opts...)...)
+			want = append(want, data...)
+		}
+		return stream, want
+	}
+	check := func(t *testing.T, stream, want []byte) {
+		rs, err := NewReader(bytes.NewReader(stream), ReaderDicts(d)).ReadSeeker(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := rs.Index().TotalUncompressed; n != int64(len(want)) {
+			t.Fatalf("index size %d, want %d", n, len(want))
+		}
+		offs := []int{0, 1, len(want) - 1}
+		for _, e := range rs.Index().Offsets {
+			u := int(e.UncompressedOffset)
+			offs = append(offs, u-1, u, u+1, u+70000)
+		}
+		got := make([]byte, 1000)
+		for _, off := range offs {
+			if off < 0 || off >= len(want) {
+				continue
+			}
+			n, err := rs.ReadAt(got, int64(off))
+			if n != min(len(got), len(want)-off) || err != nil && err != io.EOF || !bytes.Equal(got[:n], want[off:off+n]) {
+				t.Fatalf("ReadAt(%d): %d, %v", off, n, err)
+			}
+		}
+		if pos, err := rs.Seek(-10, io.SeekEnd); err != nil || pos != int64(len(want)-10) {
+			t.Fatalf("Seek from the end: %d, %v", pos, err)
+		}
+	}
+	for name, parts := range map[string][]part{
+		"plain":  {{2500 << 10, nil}, {300 << 10, nil}, {1500 << 10, []WriterOption{simd}}},
+		"padded": {{2500 << 10, []WriterOption{pad}}, {300 << 10, []WriterOption{pad, simd}}, {1500 << 10, []WriterOption{pad}}},
+		"dicts": {{1500 << 10, nil}, {2500 << 10, []WriterOption{WriterDict(d)}}, {200 << 10, []WriterOption{WriterDictID(d), simd}},
+			{1200 << 10, []WriterOption{WriterDictID(d), pad}}, {300 << 10, nil}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			stream, want := build(t, parts)
+			check(t, stream, want)
+		})
+	}
+	t.Run("indexed", func(t *testing.T) {
+		parts := []part{{1500 << 10, nil}, {300 << 10, []WriterOption{WriterAddIndex(false)}}}
+		stream, want := build(t, parts)
+		idx, err := IndexStream(bytes.NewReader(stream))
+		if err != nil {
+			t.Fatal(err)
+		}
+		last, data := build(t, []part{{1200 << 10, []WriterOption{WriterDict(d)}}})
+		check(t, slices.Concat(stream, idx, last), slices.Concat(want, data))
+	})
+	// Without the index of the streams before, the reader can't place the last one.
+	for name, parts := range map[string][]part{
+		"no index": {{1500 << 10, []WriterOption{WriterAddIndex(false)}}, {1500 << 10, nil}},
+		"empty":    {{1500 << 10, nil}, {0, nil}, {1500 << 10, nil}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			stream, _ := build(t, parts)
+			if _, err := NewReader(bytes.NewReader(stream)).ReadSeeker(nil); err == nil {
+				t.Fatal("no error")
+			}
+		})
+	}
+}
+
 // TestReadSeekerSIMDConcat seeks into concatenated streams with and without the SIMD flag.
 // Index jumps skip the identifier of the target stream.
 func TestReadSeekerSIMDConcat(t *testing.T) {

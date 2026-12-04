@@ -1355,6 +1355,30 @@ func TestExtractSidecar_ConcatenatedStreams(t *testing.T) {
 			t.Fatalf("got %d, want %d", matches, expected)
 		}
 	})
+
+	// The stripped streams have indexes that ReadSeeker joins, also after padding that the input had (issue #133).
+	for _, pad := range []int{1, 4096} {
+		t.Run(fmt.Sprint("seek-pad-", pad), func(t *testing.T) {
+			d2 := bytes.ReplaceAll(d2, []byte("INFO"), []byte("NOTE"))
+			src := makeConcatStream(t, d1, d2, WriterBlockSize(32<<10), WriterConcurrency(1), WriterSearchTable(cfg),
+				WriterAddIndex(true), WriterPadding(pad))
+			var side, stripped bytes.Buffer
+			if err := ExtractSidecar(&side, &stripped, bytes.NewReader(src)); err != nil {
+				t.Fatal(err)
+			}
+			rs, err := NewReader(bytes.NewReader(stripped.Bytes())).ReadSeeker(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := slices.Concat(d1, d2)
+			got := make([]byte, 100)
+			for _, off := range []int{1, len(d1) - 50, len(d1) + 1, len(want) - len(got)} {
+				if _, err := rs.ReadAt(got, int64(off)); err != nil || !bytes.Equal(got, want[off:off+len(got)]) {
+					t.Fatalf("ReadAt(%d): %v", off, err)
+				}
+			}
+		})
+	}
 }
 
 // TestSidecarSearcher_StatsFullyPopulated guards against two regressions:
