@@ -1,4 +1,3 @@
-	// Without room in dst, the content stays in place, as decodeMinLZ keeps it.
 // Copyright 2026 MinIO Inc.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -1374,6 +1373,7 @@ func (d *Dict) decodeSIMD(dst, block []byte, size int, phrases bool) ([]byte, er
 	// Operations cost more when the content stays in place, so large blocks copy it in front, as decodeMinLZ does.
 	// With AVX-512 they also lose its loops: there are none for the content in place. Measured on records and on sets
 	// with built dictionaries, copying wins from about cl/4 on with AVX-512, and from cl/2 on with AVX2.
+	// Without room in dst, the content stays in place, as decodeMinLZ keeps it.
 	cl := len(d.content)
 	lim := cl / 2
 	if cpu.AVX512 {
