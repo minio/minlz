@@ -82,7 +82,8 @@ var phraseEfforts = [3]struct {
 // The entries are trimmed after refinement, or pass 2. With a share or a size limit, as they say, and otherwise to those
 // that the training blocks use at least 1, 2 or 4 times, times how many more bytes pass 2 counted, and with more also 1,
 // or to none, whichever compresses the test blocks best.
-// The fast levels, SuperFast, Fastest and Balanced, take the fewest entries within 0.5% of the best (see phraseTolerance).
+// The fast levels, SuperFast, Fastest and Balanced, take the fewest entries within 0.5% of the best, and none unless
+// the best saves 0.3-3% against the content alone (see phraseTolerance).
 //
 // Each effort collects candidates for all levels from up to 16 MiB, 64 MiB or all of the training blocks, which costs
 // an encode of those, a dictionary for each 4 MiB of them, at LevelBalanced and LevelSmallest, whose candidates are added:
@@ -532,19 +533,14 @@ func (b *phraseBuilder) trim(content []byte, ents [][]byte, uses []int64, level 
 			}
 			ks, sizes = append(ks, k), append(sizes, size)
 		}
-		// The fewest entries within the tolerance of the level of the least size.
-		least, tol := slices.Min(sizes), phraseTolerance(level)
-		for i, s := range sizes {
-			if s*1000 <= least*(1000+tol) {
-				if b.anyLevel {
-					// The entries without uses at level are for the other levels.
-					if t := slices.Index(uses, 0); t >= 0 {
-						return slices.Concat(ents[:ks[i]], ents[t:]), nil
-					}
-				}
-				return ents[:ks[i]], nil
+		i := phraseChoice(sizes, level)
+		if b.anyLevel {
+			// The entries without uses at level are for the other levels.
+			if t := slices.Index(uses, 0); t >= 0 {
+				return slices.Concat(ents[:ks[i]], ents[t:]), nil
 			}
 		}
+		return ents[:ks[i]], nil
 	}
 	if b.share > 0 {
 		testUses, err := b.uses(b.test, level, content, ents)
@@ -562,15 +558,41 @@ func (b *phraseBuilder) trim(content []byte, ents [][]byte, uses []int64, level 
 	return ents, nil
 }
 
-// phraseTolerance returns how much larger, in permille, the default lets the test blocks of level be with fewer entries.
-// The fast levels pay for entries in encode time, with a budget of 1.5x at most, so they keep fewer entries for 0.5%.
-// Smallest and Ultra have 2x, and keep all that gain. The value is a guess, to tune with timings.
-func phraseTolerance(level int) int64 {
-	switch level &^ LevelSIMDDelta {
-	case LevelSmallest, LevelUltra, LevelSmallestSIMD, LevelUltraSIMD:
+// phraseChoice returns the index in sizes, the sizes of the test blocks with the content alone and then with more
+// entries each, that the default keeps at level: none unless the least size saves the minimum gain of the level
+// against the content alone, and otherwise the fewest entries within the tolerance of the level of the least size.
+func phraseChoice(sizes []int64, level int) int {
+	least := slices.Min(sizes)
+	tol, gain := phraseTolerance(level)
+	if least == sizes[0] || (sizes[0]-least)*1000 < sizes[0]*gain {
 		return 0
 	}
-	return 5
+	i := 1
+	for sizes[i]*1000 > least*(1000+tol) {
+		i++
+	}
+	return i
+}
+
+// phraseTolerance returns, in permille, how much larger the default lets the test blocks of level be with fewer entries,
+// and the least gain against the content alone for which it keeps entries at all.
+// The fast levels pay for entries in encode time, with a budget of 1.5x at most, so they keep fewer entries for 0.5%.
+// Their minimum gains are about half of what a phrase book needed to beat the next level without a dictionary,
+// size per time, on 8 data sets (_DICT_IMPL.md, 2026-12-03): that need varies with the data, and a dictionary is used
+// on other data than its test samples, so the minimum only drops phrase books that clearly don't pay.
+// Smallest and Ultra have 2x, and keep any gain.
+func phraseTolerance(level int) (tol, gain int64) {
+	switch level &^ LevelSIMDDelta {
+	case LevelSmallest, LevelUltra, LevelSmallestSIMD, LevelUltraSIMD:
+		return 0, 0
+	case LevelSuperFastSIMD:
+		return 5, 30
+	case LevelFastest:
+		return 5, 15
+	case LevelFastestSIMD:
+		return 5, 8
+	}
+	return 5, 3
 }
 
 // phraseTemp returns a dictionary of content and a phrase book of ents, which it stores as they are.

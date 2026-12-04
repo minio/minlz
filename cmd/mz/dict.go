@@ -343,7 +343,7 @@ Options:`)
 			fmt.Printf("  phrases:   %d phrases take %d bytes, and save %.1f%% against %d bytes with the content alone\n",
 				info.PhraseEntries, r.StoredPhrases, float64(r.Content-r.Phrases)*100/float64(r.Content), r.Content)
 		case *phrases > 0:
-			fmt.Println("  phrases:   none")
+			fmt.Println("  phrases:   none, as they saved too little at this level")
 		}
 		n, what := 0, "tables take"
 		for _, k := range info.Tables {

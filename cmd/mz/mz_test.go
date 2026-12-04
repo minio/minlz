@@ -659,7 +659,7 @@ func TestDictBuildPhrases(t *testing.T) {
 		if i < 0 {
 			t.Fatalf("no phrases in:\n%s", out)
 		}
-		if bytes.HasPrefix(out[i:], []byte("  phrases:   none\n")) {
+		if bytes.HasPrefix(out[i:], []byte("  phrases:   none,")) {
 			return 0, 0
 		}
 		if _, err := fmt.Sscanf(string(out[i:]), "  phrases:   %d phrases take %d bytes", &n, &size); err != nil {

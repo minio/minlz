@@ -100,7 +100,9 @@ func DictBuildContentSize(n int) DictBuildOption {
 // their SIMD levels, and LevelSuperFastSIMD. Each keeps the entries that compress its test samples best: by default
 // the entries used most, cut at one of a few numbers of uses, or none, whichever is smallest. LevelSuperFastSIMD,
 // LevelFastest and LevelBalanced and their SIMD levels take the fewest entries within 0.5% of that, as each entry
-// costs them time.
+// costs them time, and none unless the entries save at least 3% (LevelSuperFastSIMD), 1.5% (LevelFastest),
+// 0.8% (LevelFastestSIMD) or 0.3% (LevelBalanced and LevelBalancedSIMD) against the content alone.
+// DictBuildPhraseMinShare and DictBuildPhraseMaxSize replace this choice.
 func DictBuildPhrases(max int) DictBuildOption {
 	return func(o *dictBuildOpts) error {
 		if max < 0 || max > dictMaxEntries {

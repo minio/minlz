@@ -4743,7 +4743,8 @@ func TestDictBuildTrim(t *testing.T) {
 }
 
 // TestDictBuildDefaultTrim checks the default trimming at a fast level and at Smallest: the fewest entries, of none and
-// those used at least 4, 2 and 1 times in training, whose size on the test samples is within the tolerance of the level of the least.
+// those used at least 4, 2 and 1 times in training, whose size on the test samples is within the tolerance of the level of the least,
+// and none unless they save the minimum gain of the level.
 func TestDictBuildDefaultTrim(t *testing.T) {
 	recs := testBuildRecords(8, 1200)
 	content := bytes.Join(recs[:20], nil)
@@ -4782,12 +4783,7 @@ func TestDictBuildDefaultTrim(t *testing.T) {
 			}
 			ks, sizes = append(ks, k), append(sizes, size)
 		}
-		want, least := -1, slices.Min(sizes)
-		for i, s := range sizes {
-			if want < 0 && float64(s) <= float64(least)*(1+float64(phraseTolerance(level))/1000) {
-				want = ks[i]
-			}
-		}
+		want := ks[phraseChoice(sizes, level)]
 		r := testPhraseBuild(t, b, content, level)
 		n := testBuildEntries(r.Dict)
 		t.Logf("level %d: prefixes %v, sizes %v: %d entries", level, ks, sizes, n)
@@ -4795,8 +4791,28 @@ func TestDictBuildDefaultTrim(t *testing.T) {
 			t.Errorf("level %d: %d entries, want %d of prefixes %v with sizes %v", level, n, want, ks, sizes)
 		}
 	}
-	if phraseTolerance(LevelFastest) == 0 || phraseTolerance(LevelBalancedSIMD|LevelSIMDDelta) == 0 || phraseTolerance(LevelUltra) != 0 {
-		t.Error("tolerances")
+	// The sizes of the test blocks with the content alone, then with more entries each.
+	for _, c := range []struct {
+		level int
+		sizes []int64
+		want  int
+	}{
+		{LevelSuperFastSIMD, []int64{1000, 971}, 0},
+		{LevelSuperFastSIMD, []int64{1000, 970}, 1},
+		{LevelFastest, []int64{1000, 986}, 0},
+		{LevelFastest, []int64{1000, 985}, 1},
+		{LevelFastestSIMD | LevelSIMDDelta, []int64{1000, 993}, 0},
+		{LevelFastestSIMD | LevelSIMDDelta, []int64{1000, 992}, 1},
+		{LevelBalanced, []int64{1000, 998}, 0},
+		{LevelBalancedSIMD, []int64{1000, 997}, 1},
+		{LevelBalanced, []int64{1000, 905, 901, 900}, 2},
+		{LevelSmallest, []int64{1000, 1000}, 0},
+		{LevelSmallest, []int64{1000, 999, 998}, 2},
+		{LevelUltraSIMD, []int64{1000, 1001}, 0},
+	} {
+		if got := phraseChoice(c.sizes, c.level); got != c.want {
+			t.Errorf("level %d, sizes %v: %d, want %d", c.level, c.sizes, got, c.want)
+		}
 	}
 
 	// With uses counted on more bytes than the training blocks, the thresholds are times as many, and 1.
