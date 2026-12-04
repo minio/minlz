@@ -737,6 +737,7 @@ func (d *Dict) decodeMinLZ(dst, block []byte, size int, phrases bool) ([]byte, e
 		ph = d.phrases
 	}
 	// Copies cost more when the content stays in place, so large blocks copy it in front.
+	// Without room in dst, it stays in place: allocating it too would keep up to 128 KiB hidden in front of the output.
 	cl := len(d.content)
 	inPlace := size < cl/2 || cap(dst) < cl+size
 	if dictDecodePlace != 0 {

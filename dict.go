@@ -344,7 +344,8 @@ func (d *Dict) Encode(dst, src []byte, level int) ([]byte, error) {
 // Blocks of type 0 and 1 decode as with the package Decode.
 //
 // The output starts either at dst[0], or after a copy of the content in dst,
-// so use the returned slice. Room in dst for the content plus the block avoids allocations.
+// so use the returned slice. Room in dst for the content plus the block avoids allocations, and decodes
+// large blocks faster: with less room, the content stays in place, which costs more for each copy.
 // The dst and src must not overlap. It is valid to pass a nil dst.
 func (d *Dict) Decode(dst, src []byte) ([]byte, error) {
 	typ, size, block, err := d.blockHeader(src)

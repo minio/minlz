@@ -1,3 +1,4 @@
+	// Without room in dst, the content stays in place, as decodeMinLZ keeps it.
 // Copyright 2026 MinIO Inc.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
