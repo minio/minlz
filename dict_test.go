@@ -5289,6 +5289,36 @@ func TestDictBuildOptions(t *testing.T) {
 	if _, err := BuildStreamDicts(stream, size, int(size)+255, levels, small, DictBuildPhrases(0)); err != nil {
 		t.Error("BuildStreamDicts of 2 blocks:", err)
 	}
+	// The smallest content size builds dictionaries that blocks round-trip with. Content this small can cost more
+	// than it saves, so unlike testDictBuilds, this doesn't require it to gain.
+	var samples [][]byte
+	for i := range 16 {
+		samples = append(samples, testDictRecords(int64(100+i), 4<<10))
+	}
+	both := []int{LevelFastest, LevelFastestSIMD}
+	check := func(name string, builds []DictBuild, err error) {
+		t.Helper()
+		if err != nil || len(builds) != len(both) {
+			t.Fatalf("%s with content size 64: %d builds, %v", name, len(builds), err)
+		}
+		for _, r := range builds {
+			if c := r.Dict.ContentSize(); c == 0 || c > 64 {
+				t.Errorf("%s, level %d: content of %d bytes", name, r.Level, c)
+			}
+			testRefDict(t, r.Dict)
+			for _, src := range samples[:4] {
+				b, err := r.Dict.Encode(nil, src, r.Level)
+				if err != nil {
+					t.Fatal(err)
+				}
+				testDictCheck(t, r.Dict, src, b, r.Level)
+			}
+		}
+	}
+	builds, err := BuildDicts(samples, both, DictBuildContentSize(64))
+	check("BuildDicts", builds, err)
+	builds, err = BuildStreamDicts(stream, size, 1024, both, DictBuildContentSize(64))
+	check("BuildStreamDicts", builds, err)
 }
 
 // testDictBuilds checks builds, which BuildDicts or BuildStreamDicts built for levels, with test the test samples:

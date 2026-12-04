@@ -687,8 +687,18 @@ func TestDictBuild(t *testing.T) {
 
 	mzFail(t, dir, "at least 2", "dict", "build", "-train", "3K", "s00.json", "s01.json")
 	mzFail(t, dir, "-size", "dict", "build", "-size", "200K", "s*.json")
+	mzFail(t, dir, "-size out of range", "dict", "build", "-size", "63", "s*.json")
 	mzFail(t, dir, "-level", "dict", "build", "-level", "2,5", "s*.json")
 	mzFail(t, dir, "-o takes one level", "dict", "build", "-level", "1,2", "-o", "c.mzd", "s*.json")
+
+	// The smallest content size, and a stream with the dictionary.
+	mzOK(t, dir, "dict", "build", "-size", "64", "-level", "1", "-o", "s64.mzd", "s*.json")
+	if d := testDictFile(t, dir, "s64.mzd"); d.ContentSize() == 0 || d.ContentSize() > 64 {
+		t.Errorf("-size 64: content of %d bytes", d.ContentSize())
+	}
+	mzOK(t, dir, "c", "-q", "-dict", "s64.mzd", "-o", "s64.mz", "s00.json")
+	mzOK(t, dir, "d", "-q", "-o", "s64.out", "s64.mz")
+	testFileIs(t, dir, "s64.out", files["s00.json"])
 }
 
 func TestDictBuildPhrases(t *testing.T) {
