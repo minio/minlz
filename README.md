@@ -527,6 +527,7 @@ configuration, API details, and CLI usage.
 ## Dictionaries
 
 A dictionary holds data that blocks refer to, so they compress better, most of all small ones.
+See [DICTIONARIES.md](DICTIONARIES.md) for a guide: when dictionaries help, how to build good ones, and how to use them.
 It holds content that blocks copy from as if it came just before them,
 and it can hold a phrase book of strings that blocks copy by number,
 and for SIMD levels, tables that blocks can use instead of including their own.
@@ -996,7 +997,7 @@ Options:
   -2    Default compression speed (default true)
   -3    Compress more, but a lot slower
   -bench int
-        Run benchmark n times. No output will be written
+        Run benchmark n times. With -dict, also without the dictionary, to compare. No output will be written
   -block
         Use as a single block. Will load content into memory. Max 8MB.
   -bs string
@@ -1158,6 +1159,7 @@ Blocks (`mz c -block`) always need `-dict` to decompress.
 Other commands:
 - `mz dict convert` converts a zstd, S2 or raw dictionary to a MinLZ dictionary.
 - `mz dict info` shows what dictionaries hold. `-show` prints their parts, and `-save` writes them to files.
+- `mz dict comment` shows or changes the comment of a dictionary: text about it, which `mz dict build` and `convert` fill with how they made it.
 - `mz dict extract` writes the dictionaries that compressed streams include to files.
 - `mz stats` shows what the blocks of streams take from their dictionaries.
 
