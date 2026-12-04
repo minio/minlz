@@ -29,6 +29,7 @@ import (
 	"unsafe"
 
 	"github.com/minio/minlz/internal/fuzz"
+	"github.com/minio/minlz/internal/race"
 )
 
 func init() {
@@ -578,6 +579,9 @@ func TestSIMDParseAsmBounds(t *testing.T) {
 // with setup A: TestDictSIMDParseAsmB has setup B. The inputs of TestSIMDParseAsm are cut into the content and a block
 // that follows it, or that starts at the repeat position.
 func TestDictSIMDParseAsm(t *testing.T) {
+	if race.Enabled {
+		t.Skip("the parsers run on one goroutine, and the tests without the race detector compare them")
+	}
 	defer func(s int) { dictSetup = s }(dictSetup)
 	dictSetup = dictSetupA
 	names, srcs := simdParseAsmInputs(t)
@@ -643,6 +647,9 @@ func TestDictSIMDParseAsm(t *testing.T) {
 // as the Go parsers, in each size class, after the content of a dictionary or from its repeat position, also those
 // that take entries of a phrase book. The inputs are those of TestSIMDParseAsm, cut into the content and blocks.
 func TestDictSIMDParseAsmB(t *testing.T) {
+	if race.Enabled {
+		t.Skip("the parsers run on one goroutine, and the tests without the race detector compare them")
+	}
 	defer func(s int) { dictSetup, simdParseLevel = s, LevelFastestSIMD }(dictSetup)
 	dictSetup = dictSetupB
 	names, srcs := simdParseAsmInputs(t)

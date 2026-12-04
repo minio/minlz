@@ -1086,6 +1086,10 @@ func TestDictEncode(t *testing.T) {
 					// The snapshot of the tree, copied or restored, must give what inserting the content gives.
 					setups = []int{dictSetupC, dictSetupA, dictSetupF}
 				}
+				if race.Enabled {
+					// That the setups encode alike needs no race detector, and the tests without it check it.
+					setups = setups[:1]
+				}
 				// Setup B encodes unlike the others, so blocks compare with the first of the setups that take it or not.
 				var first, firstGo [2][]byte
 				var def []byte
@@ -1175,7 +1179,9 @@ func TestDictEncodeConcurrent(t *testing.T) {
 		LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD, LevelFastestSIMD | LevelSIMDDelta}
 	want := make([][]byte, len(levels)*len(srcs))
 	for i := range want {
-		want[i], _ = d.Encode(nil, srcs[i%len(srcs)], levels[i/len(srcs)])
+		if want[i], err = d.Encode(nil, srcs[i%len(srcs)], levels[i/len(srcs)]); err != nil {
+			t.Fatal(err)
+		}
 	}
 	var wg sync.WaitGroup
 	for range 4 {
@@ -1327,7 +1333,12 @@ func TestDictEncodeHistory(t *testing.T) {
 		sizes = sizes[:3]
 	}
 	checked := 0
-	for _, setup := range []int{dictSetupC, dictSetupA, dictSetupF, dictSetupB} {
+	setups := []int{dictSetupC, dictSetupA, dictSetupF, dictSetupB}
+	if race.Enabled {
+		// Restoring the tables after each block is the setup that a history of blocks tests most.
+		setups = []int{dictSetupF}
+	}
+	for _, setup := range setups {
 		dictSetup = setup
 		for _, level := range testDictAllLevels {
 			ultra := level == LevelUltra || level == LevelUltraSIMD
@@ -1441,6 +1452,7 @@ var testPhraseKeys = []uint8{keyS0, keyS0 | keyS1 | keyS2, keyS0 | keyStart, key
 // and the assembly encoders and parsers as the Go ones.
 func TestDictEncodePhrases(t *testing.T) {
 	defer func(s int, k [LevelBalancedSIMD + 2]uint8) { dictSetup, phraseKeys = s, k }(dictSetup, phraseKeys)
+	defaults := phraseKeys
 	content := testDictRecords(1, 32<<10)
 	dicts := []struct {
 		name string
@@ -1469,7 +1481,10 @@ func TestDictEncodePhrases(t *testing.T) {
 				fastSIMD := l == LevelSuperFastSIMD || l == LevelFastestSIMD || l == LevelBalancedSIMD
 				if level <= LevelBalanced || fastSIMD {
 					// The defaults first, which the assembly takes.
-					keys = append([]uint8{phraseKeys[l+1]}, testPhraseKeys...)
+					keys = append([]uint8{defaults[l+1]}, testPhraseKeys...)
+					if race.Enabled {
+						keys = keys[:1]
+					}
 				}
 				for _, p := range keys {
 					t.Run(fmt.Sprintf("%s/%d/level%d/keys%d", dc.name, n, level, p), func(t *testing.T) {
@@ -1477,6 +1492,9 @@ func TestDictEncodePhrases(t *testing.T) {
 							phraseKeys[l+1] = p
 						}
 						setups := []int{dictSetupC, dictSetupA, dictSetupF}
+						if race.Enabled {
+							setups = setups[:1]
+						}
 						var first []byte
 						for _, setup := range setups {
 							dictSetup = setup
@@ -1636,7 +1654,10 @@ func TestDictEncodePhrasesConcurrent(t *testing.T) {
 	d := testPhraseDict(t, content, 1000, testDictRecordEntries())
 	want := make([][]byte, len(testDictLevels)*len(srcs))
 	for i := range want {
-		want[i], _ = d.Encode(nil, srcs[i%len(srcs)], testDictLevels[i/len(srcs)])
+		var err error
+		if want[i], err = d.Encode(nil, srcs[i%len(srcs)], testDictLevels[i/len(srcs)]); err != nil {
+			t.Fatal(err)
+		}
 	}
 	d = testPhraseDict(t, content, 1000, testDictRecordEntries())
 	var wg sync.WaitGroup
@@ -3503,7 +3524,11 @@ func TestDictEncodeSetupB(t *testing.T) {
 	dictSetup = dictSetupB
 	recs := testDictRecords(2, 64<<10)
 	sizes := []int{1, 16, 17, 18, 19, 20, 32, 33, 100, 1 << 10, 1<<10 + 1, 4 << 10, 4<<10 + 1, 16 << 10, 16<<10 + 1, 64 << 10}
-	for _, cl := range []int{0, 1, 300, 4 << 10, 64 << 10, MaxDictContentSize} {
+	cls := []int{0, 1, 300, 4 << 10, 64 << 10, MaxDictContentSize}
+	if race.Enabled {
+		cls = []int{1, 4 << 10, MaxDictContentSize}
+	}
+	for _, cl := range cls {
 		content := testDictRecords(1, cl)
 		for _, rep := range []int{-1, cl / 2} {
 			if rep >= cl {
@@ -3786,6 +3811,9 @@ func TestDictSink(t *testing.T) {
 	sizes := []int{100, 4 << 10, 16 << 10, 64 << 10, 600 << 10}
 	if testing.Short() {
 		sizes = sizes[:4]
+	}
+	if race.Enabled {
+		sizes = sizes[:3]
 	}
 	levels := append(slices.Clone(testDictLevels), simdLevels...)
 	var ents, copies, spans int
@@ -4118,7 +4146,11 @@ func TestDictTablesModel(t *testing.T) {
 		test = append(test, testDictRecords(int64(200+i), 16<<10<<(2*i)))
 	}
 	sc := new([256]uint64)
-	for _, level := range []int{LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD, LevelFastestSIMD | LevelSIMDDelta} {
+	levels := []int{LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD, LevelFastestSIMD | LevelSIMDDelta}
+	if race.Enabled {
+		levels = []int{LevelFastestSIMD, LevelSmallestSIMD}
+	}
+	for _, level := range levels {
 		section, _, err := buildDictTables(d, dtMem(train[:32]), dtMem(train[32:]), dictTablesOpts{level: level, workers: 2})
 		if err != nil {
 			t.Fatal(err)
@@ -4447,7 +4479,7 @@ func TestDictBuildPhraseKey(t *testing.T) {
 func TestDictBuildRefineKeyed(t *testing.T) {
 	rng := rand.New(rand.NewSource(2))
 	content, filler := testDictRecords(1, 4<<10), testDictRecords(3, 1<<20)
-	for _, level := range []int{LevelFastest, LevelBalanced, LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD} {
+	for _, level := range []int{LevelFastest, LevelBalanced, LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelBalancedSIMD | LevelSIMDDelta} {
 		var train [][]byte
 		b := newPhraseBuilder(nil, nil, &dictBuildOpts{phrases: dictMaxEntries, effort: 1, workers: 2})
 		b.block = 64 << 10
@@ -4480,7 +4512,11 @@ func TestDictBuildPhrasesAnyLevel(t *testing.T) {
 	short := func(ents [][]byte) bool {
 		return slices.ContainsFunc(ents, func(e []byte) bool { return len(e) < phraseKeyMin })
 	}
-	for _, level := range []int{LevelBalanced, LevelFastestSIMD} {
+	levels := []int{LevelBalanced, LevelFastestSIMD}
+	if race.Enabled {
+		levels = levels[:1]
+	}
+	for _, level := range levels {
 		b, _ := testPhraseBuilder(t, recs, DictBuildConcurrency(4))
 		own, _ := testBuildParts(t, testPhraseBuild(t, b, content, level).Dict)
 		b, _ = testPhraseBuilder(t, recs, DictBuildConcurrency(4), DictBuildPhrasesAnyLevel(true))
@@ -4503,7 +4539,7 @@ func TestDictBuildPhrasesAnyLevel(t *testing.T) {
 	for i := range 32 {
 		samples = append(samples, testDictRecords(int64(200+i), 8<<10))
 	}
-	levels := []int{LevelBalanced, LevelBalancedSIMD}
+	levels = []int{LevelBalanced, LevelBalancedSIMD}
 	builds, err := BuildDicts(samples, levels, DictBuildContentSize(2<<10), DictBuildPhrasesAnyLevel(true), DictBuildConcurrency(4))
 	if err != nil {
 		t.Fatal(err)
@@ -4719,6 +4755,10 @@ func TestDictBuildTrim(t *testing.T) {
 	if testing.Short() {
 		limits = limits[1:2]
 	}
+	if race.Enabled {
+		// The builds above and below run the builder on several goroutines too.
+		limits = nil
+	}
 	for _, limit := range limits {
 		b, _ = testPhraseBuilder(t, recs, DictBuildPhraseMaxSize(limit), DictBuildConcurrency(2))
 		r := testPhraseBuild(t, b, content, level)
@@ -4815,6 +4855,9 @@ func TestDictBuildDefaultTrim(t *testing.T) {
 		}
 	}
 
+	if race.Enabled {
+		return
+	}
 	// With uses counted on more bytes than the training blocks, the thresholds are times as many, and 1.
 	b, test := testPhraseBuilder(t, recs, DictBuildConcurrency(4))
 	cands, err := b.candidates()
@@ -5003,7 +5046,7 @@ func TestDictBuildOptions(t *testing.T) {
 		ok  bool
 	}{
 		{DictBuildContentSize(0), false}, {DictBuildContentSize(MaxDictContentSize + 1), false},
-		{DictBuildContentSize(1), true}, {DictBuildContentSize(MaxDictContentSize), true},
+		{DictBuildContentSize(63), false}, {DictBuildContentSize(64), true}, {DictBuildContentSize(MaxDictContentSize), true},
 		{DictBuildPhrases(-1), false}, {DictBuildPhrases(65536), false}, {DictBuildPhrases(0), true}, {DictBuildPhrases(65535), true},
 		{DictBuildPhraseMinShare(-0.1), false}, {DictBuildPhraseMinShare(1.01), false}, {DictBuildPhraseMinShare(4e-7), false},
 		{DictBuildPhraseMinShare(math.NaN()), false}, {DictBuildPhraseMinShare(0), true}, {DictBuildPhraseMinShare(1e-6), true},
@@ -5151,18 +5194,25 @@ func TestDictBuildDicts(t *testing.T) {
 	for i := range n {
 		samples = append(samples, testDictRecords(int64(100+i), 16<<10))
 	}
-	for _, effort := range []int{3, 1} {
+	efforts := []int{3, 1}
+	if race.Enabled {
+		// The race detector needs the concurrent build of one effort: the tests without it compare efforts and concurrency.
+		efforts = efforts[:1]
+	}
+	for _, effort := range efforts {
 		opts := []DictBuildOption{DictBuildContentSize(4 << 10), DictBuildEffort(effort)}
 		builds, err := BuildDicts(samples, levels, append(opts, DictBuildConcurrency(4))...)
 		if err != nil {
 			t.Fatal(err)
 		}
 		testDictBuilds(t, builds, levels, dictTestLast(samples)[len(samples)*3/4:])
-		again, err := BuildDicts(samples, levels, append(opts, DictBuildConcurrency(1))...)
-		if err != nil {
-			t.Fatal(err)
+		if !race.Enabled {
+			again, err := BuildDicts(samples, levels, append(opts, DictBuildConcurrency(1))...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			testDictBuildsSame(t, builds, again)
 		}
-		testDictBuildsSame(t, builds, again)
 	}
 	opts := []DictBuildOption{DictBuildContentSize(4 << 10), DictBuildEffort(1)}
 
@@ -5234,7 +5284,12 @@ func TestDictBuildStream(t *testing.T) {
 		}
 		return int64(size) - test
 	}
-	for _, effort := range []int{3, 1} {
+	efforts := []int{3, 1}
+	if race.Enabled {
+		// The race detector needs the concurrent build of one effort: the tests without it compare efforts and concurrency.
+		efforts = efforts[:1]
+	}
+	for _, effort := range efforts {
 		opts := []DictBuildOption{DictBuildContentSize(content), DictBuildEffort(effort)}
 		r := &testReaderAt{b: data}
 		builds, err := BuildStreamDicts(r, int64(size), block+content, levels, append(opts, DictBuildConcurrency(4))...)
@@ -5245,11 +5300,13 @@ func TestDictBuildStream(t *testing.T) {
 			t.Errorf("effort %d: read %d bytes, %d samples of %d bytes", effort, r.read, b.TrainSamples+b.TestSamples, b.TrainBytes+b.TestBytes)
 		}
 		testDictBuilds(t, builds, levels, testOf(dictBuildMemory))
-		again, err := BuildStreamDicts(&testReaderAt{b: data}, int64(size), block+content, levels, append(opts, DictBuildConcurrency(1))...)
-		if err != nil {
-			t.Fatal(err)
+		if !race.Enabled {
+			again, err := BuildStreamDicts(&testReaderAt{b: data}, int64(size), block+content, levels, append(opts, DictBuildConcurrency(1))...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			testDictBuildsSame(t, builds, again)
 		}
-		testDictBuildsSame(t, builds, again)
 
 		r = &testReaderAt{b: data}
 		builds, err = BuildStreamDicts(r, int64(size), block+content, levels[:1], append(opts, DictBuildMemory(int64(size/2)))...)
