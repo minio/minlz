@@ -690,10 +690,10 @@ func TestDictBuildPhrases(t *testing.T) {
 	for _, args := range [][]string{{"-phrases.min", "0.0001%"}, {"-phrases.min", "1%"}, {"-phrases", "5"}, {"-phrases.size", "200"}, {"-effort", "1"}, {"-effort", "3"}} {
 		out, d := build(append([]string{"-classic", "-level", "3"}, args...)...)
 		k, s := phrases(out)
-		most = max(most, k)
 		if k == 0 || d.Info().PhraseEntries != k || args[1] == "1%" && k > most || args[0] == "-phrases" && k > 5 || args[0] == "-phrases.size" && s > 200 {
 			t.Errorf("%v: %d phrases in %d bytes, in:\n%s", args, k, s, out)
 		}
+		most = max(most, k)
 	}
 
 	// Without a phrase book, the content is stored compressed, unlike the dictionaries of mz dict convert,
@@ -1126,7 +1126,7 @@ func TestDictStreams(t *testing.T) {
 				t.Fatal(err)
 			}
 			got, err := io.ReadAll(minlz.NewReader(bytes.NewReader(stream)))
-			if byID != errors.Is(err, minlz.ErrDictMissing) || !byID && !bytes.Equal(got, data) {
+			if byID && !errors.Is(err, minlz.ErrDictMissing) || !byID && (err != nil || !bytes.Equal(got, data)) {
 				t.Fatalf("%v: decoding without the dictionary: %v", args, err)
 			}
 			mzOK(t, dir, "d", "-q", "-dict", "d.mzd", "-o", "y", "x.mz")

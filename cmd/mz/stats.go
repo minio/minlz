@@ -599,16 +599,16 @@ func analyzeRawBlock(data []byte, rep *fileReport, opts statsOpts) error {
 	if n <= 0 {
 		return errors.New("corrupt varint length in block")
 	}
-	typ, size := int(uncomp>>24), int(uncomp&(1<<24-1))
-	if typ >= len(blockTypeNames) {
-		return fmt.Errorf("reserved block type %d: %w", typ, minlz.ErrUnsupported)
+	if uncomp>>24 >= uint64(len(blockTypeNames)) {
+		return fmt.Errorf("reserved block type %d: %w", uncomp>>24, minlz.ErrUnsupported)
 	}
+	typ, size := int(uncomp>>24), int(uncomp&(1<<24-1))
 	hdr := 1 + n
 	body := data[hdr:]
 	j := blockJob{typ: typ, block: body, bs: blockStats{Index: 0, ChunkType: 0, CompSize: len(data), UncompSize: size}}
 	// As mz d: blocks don't name their dictionary.
 	switch {
-	case len(opts.dicts) > 1:
+	case len(opts.dicts) > 1 && typ >= 2:
 		return errors.New("blocks don't name their dictionary: give one -dict file")
 	case len(opts.dicts) == 1:
 		ds := newDictSet(rep, opts)
@@ -1028,10 +1028,10 @@ func streamChunks(br *bufio.Reader, rep *fileReport, opts statsOpts, submit func
 			if n <= 0 {
 				return errors.New("corrupt varint in compressed chunk")
 			}
-			typ, uncomp := int(v>>24), v&(1<<24-1)
-			if typ != 0 && typ != 3 && typ != 5 {
-				return fmt.Errorf("block type %d in MinLZ chunk: %w", typ, minlz.ErrCorrupt)
+			if t := v >> 24; t != 0 && t != 3 && t != 5 {
+				return fmt.Errorf("block type %d in MinLZ chunk: %w", t, minlz.ErrCorrupt)
 			}
+			typ, uncomp := int(v>>24), v&(1<<24-1)
 			if err := checkDictBlock(typ, int(uncomp), dict, rep.Stream.DeclaredMaxBlk); err != nil {
 				return err
 			}
@@ -1081,10 +1081,10 @@ func streamChunks(br *bufio.Reader, rep *fileReport, opts statsOpts, submit func
 			}
 			// Skip 8-byte hash.
 			v, n := binary.Uvarint(buf[8:])
-			typ, uncomp := int(v>>24), v&(1<<24-1)
-			if n <= 0 || typ != 1 && typ != 2 && typ != 4 {
+			if t := v >> 24; n <= 0 || t != 1 && t != 2 && t != 4 {
 				return fmt.Errorf("corrupt SIMD block header: %w", minlz.ErrCorrupt)
 			}
+			typ, uncomp := int(v>>24), v&(1<<24-1)
 			if err := checkDictBlock(typ, int(uncomp), dict, rep.Stream.DeclaredMaxBlk); err != nil {
 				return err
 			}

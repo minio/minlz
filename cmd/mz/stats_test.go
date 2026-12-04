@@ -728,7 +728,7 @@ func TestStatsDictCLI(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	testWriteFiles(t, dir, map[string][]byte{"x": data, "d.mzd": d.Bytes(), "in/s.mz": testDictStream(t, data, minlz.WriterDictID(d))})
+	testWriteFiles(t, dir, map[string][]byte{"x": data, "d.mzd": d.Bytes(), "in/s.mz": testDictStream(t, data, minlz.WriterDictID(d)), "plain.mz": testDictStream(t, data)})
 	mzOK(t, dir, "c", "-q", "-block", "-dict", "d.mzd", "-o", "x.mzb", "x")
 	for _, file := range []string{"in/s.mz", "x.mzb"} {
 		out, _ := runMZ(t, dir, "", "d", "-o", "y", file)
@@ -737,11 +737,15 @@ func TestStatsDictCLI(t *testing.T) {
 			t.Fatalf("mz d %s:\n%s", file, out)
 		}
 		// mz stats goes on with the next file.
-		if out := mzOK(t, dir, "stats", file); !strings.Contains(string(out), file+": "+msg+"\n") {
+		if out := mzOK(t, dir, "stats", file, "plain.mz"); !strings.Contains(string(out), file+": "+msg+"\n") || !strings.Contains(string(out), "========== plain.mz ==========") {
 			t.Errorf("mz stats %s: want %q in:\n%s", file, msg, out)
 		}
 	}
 	header := "--- Dictionary " + dictIDString(d.ID()) + " ---\n"
+	testWriteFiles(t, dir, map[string][]byte{filepath.Join("dd", dictFileName(d.ID())): d.Bytes()})
+	if out := mzOK(t, dir, "stats", "-csv", "-dict.dir", "dd", "in/s.mz"); !bytes.Contains(out, []byte("\n"+dictIDString(d.ID())+",0,1,false,")) {
+		t.Errorf("CSV:\n%s", out)
+	}
 	testWriteFiles(t, dir, map[string][]byte{filepath.Join("in", dictFileName(d.ID())): d.Bytes()})
 	if out := mzOK(t, dir, "stats", "in/s.mz"); !bytes.Contains(out, []byte(header+"Streams:          1 (included in 0, named by ID in 1)\n")) {
 		t.Errorf("stream with its dictionary next to it:\n%s", out)
@@ -757,9 +761,6 @@ func TestStatsDictCLI(t *testing.T) {
 	if err := json.Unmarshal(mzOK(t, dir, "stats", "-json", "-dict", "d.mzd", "-dict.phrases", "x.mzb"), &rep); err != nil ||
 		len(rep.Files) != 1 || len(rep.Files[0].Dictionaries) != 1 || !rep.Files[0].Dictionaries[0].Given {
 		t.Errorf("JSON: %v %+v", err, rep)
-	}
-	if out := mzOK(t, dir, "stats", "-csv", "-dict.dir", "in", "in/s.mz"); !bytes.Contains(out, []byte("\n"+dictIDString(d.ID())+",0,1,false,")) {
-		t.Errorf("CSV:\n%s", out)
 	}
 	mzFail(t, dir, "not a directory", "stats", "-dict.dir", "nodir", "in/s.mz")
 }

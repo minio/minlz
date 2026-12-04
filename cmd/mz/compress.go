@@ -47,7 +47,7 @@ func mainCompress(args []string) {
 		_                  = fs.Bool("2", true, "Default compression speed")
 		slower             = fs.Bool("3", false, "Compress more, but a lot slower")
 		ultra              = fs.Bool("ultra", false, "Compress the most, about 20 times slower than -3, up to 75 times on very compressible data. Needs about 180MB of memory per -cpu thread with 8MB blocks, 125MB with -classic")
-		classic            = fs.Bool("classic", false, "Write classic MinLZ blocks, which all MinLZ decoders can read. Without it, SIMD blocks are written, which need a decoder for MinLZ format specification v1.1")
+		classic            = fs.Bool("classic", false, "Write classic MinLZ blocks, which all MinLZ decoders can read. Without it, SIMD blocks are written, which need a decoder for MinLZ format specification v1.1. With -dict, both need v1.2")
 		simdDelta          = fs.Bool("simd.delta", false, "Store SIMD literals as deltas, mainly for binary data. Not with -classic, -0, -3 or -ultra, which decide themselves")
 		dictFile           = fs.String("dict", "", "Compress with the dictionary in this file. Streams include it, so they decompress without the file")
 		dictByID           = fs.Bool("dict.id", false, "With -dict, streams only name the dictionary, so decompressing them needs the dictionary file too")
@@ -255,6 +255,9 @@ Options:`)
 
 	// No args, use stdin/stdout
 	if len(args) == 1 && args[0] == "-" {
+		if *block {
+			exitErr(errors.New("-block cannot be used with stdin"))
+		}
 		// Catch interrupt, so we don't exit at once.
 		// os.Stdin will return EOF, so we should be able to get everything.
 		signal.Notify(make(chan os.Signal, 1), os.Interrupt)
@@ -407,7 +410,11 @@ func processStream(filename string, o streamCompressOpts) {
 		src = rc
 	}
 	if o.recomp {
-		dec := minlz.NewReader(src)
+		var ropts []minlz.ReaderOption
+		if o.dict != nil {
+			ropts = append(ropts, minlz.ReaderDicts(o.dict))
+		}
+		dec := minlz.NewReader(src, ropts...)
 		pr, pw := io.Pipe()
 		go func() {
 			_, err := dec.DecodeConcurrent(pw, o.cpu)
@@ -702,8 +709,12 @@ func runBenchStream(quiet *bool, filename string, err error, bench *int, verify 
 		label := "\nCompressing..."
 		if plain != nil {
 			label = "\nCompressing with dictionary...   "
-			n, elapsed := benchCompress(*quiet, "\nCompressing without dictionary...", plain, b, io.Discard)
+			// The same sink as with the dictionary, so both times include writing the output.
+			n, elapsed := benchCompress(*quiet, "\nCompressing without dictionary...", plain, b, w)
 			sizes[0], best[0] = n, min(best[0], elapsed)
+			if buf != nil {
+				buf.Reset()
+			}
 		}
 		csize, elapsed := benchCompress(*quiet, label, wr, b, w)
 		sizes[1], best[1] = csize, min(best[1], elapsed)
@@ -837,6 +848,7 @@ func runBenchBlock(quiet *bool, filename string, err error, bench *int, level in
 			for i := 0; i < *cpu; i++ {
 				go func(i int) {
 					compressed := dsts[i*mel : i*mel+mel : i*mel+mel]
+					var err error
 					defer wg.Done()
 					for time.Now().Before(end) {
 						compressed, err = enc.enc(compressed, b, level)
@@ -905,6 +917,7 @@ func runBenchBlock(quiet *bool, filename string, err error, bench *int, level in
 			for i := 0; i < *cpu; i++ {
 				go func(i int) {
 					decomp := dsts[i*len(b) : i*len(b)+len(b) : i*len(b)+len(b)]
+					var err error
 					defer wg.Done()
 					for time.Now().Before(end) {
 						decomp, err = decode(decomp, compressed)

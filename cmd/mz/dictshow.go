@@ -20,6 +20,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -111,8 +112,12 @@ func (s dictShow) run(w io.Writer, b []byte, sum string) error {
 		writeTables(&t, tables)
 		s.saveFile(name+".tables.txt", t.Bytes())
 	}
-	if c := d.Comment(); c != "" {
+	switch c := d.Comment(); {
+	case c != "":
 		s.saveFile(name+".comment.txt", []byte(c))
+	case !s.safe:
+		// A comment saved before for the same ID would contradict the summary.
+		os.Remove(name + ".comment.txt")
 	}
 	return nil
 }

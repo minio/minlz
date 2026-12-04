@@ -169,7 +169,11 @@ Options:`)
 		case 1:
 			return dicts[0].Decode(nil, b)
 		}
-		return nil, errors.New("blocks don't name their dictionary: give one -dict file")
+		out, err := minlz.Decode(nil, b)
+		if errors.Is(err, minlz.ErrDictMissing) {
+			err = errors.New("blocks don't name their dictionary: give one -dict file")
+		}
+		return out, err
 	}
 
 	if len(args) == 1 && args[0] == "-" {
@@ -713,7 +717,11 @@ func DecodeDebug(dst, src []byte) (ok bool) {
 	if len(src) > 1 && src[0] == 0 {
 		if v, n := binary.Uvarint(src[1:]); n > 0 && v>>24 != 0 {
 			if v>>24 != 1 {
-				fmt.Printf("Block type %d (reserved)\n", v>>24)
+				what := "reserved"
+				if v>>24 <= 5 {
+					what = "uses a dictionary, not traced"
+				}
+				fmt.Printf("Block type %d (%s)\n", v>>24, what)
 				return false
 			}
 			fmt.Printf("Block type %d (SIMD): %d -> %d bytes\n", v>>24, len(src), v&(1<<24-1))
