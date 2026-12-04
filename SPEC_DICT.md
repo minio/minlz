@@ -509,7 +509,7 @@ These checks of [SPEC_SIMD.md](SPEC_SIMD.md) Appendix B change in types 2 and 4:
 * When a decoder reads the identifier or the dictionary chunk of a listed stream (3.4): no stream identifier at its position,
   an identifier other than the listed one, or a dictionary chunk of another type or size, or with another ID.
 * When a decoder that started at an entry reads a stream identifier that the index doesn't list:
-  a stored entry after that identifier and before the next listed position.
+  a stored entry at or after that identifier and before the next listed position.
 * In a sidecar with the dictionary flag: a first 0x47 chunk that doesn't start with the reference to the dictionary chunk,
   or a chunk other than 0x44 before it.
 
