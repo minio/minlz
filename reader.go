@@ -454,7 +454,11 @@ func (r *Reader) streamSize() (lo, hi uint64) {
 // skippable will skip n bytes.
 // tmp is used as a temporary buffer for reading.
 // The supplied slice does not need to be the size of the read.
+// The 0x47 chunk where a dictionary chunk must be is read and checked by dictRef.
 func (r *Reader) skippable(tmp []byte, n int, allowEOF bool, id uint8) (ok bool) {
+	if id == chunkTypeRemoteBlockRef && r.wantDict {
+		return r.dictRef(n)
+	}
 	if len(tmp) < 4096 {
 		tmp = make([]byte, 4096)
 	}
@@ -1430,12 +1434,38 @@ func (r *Reader) minLzHeader(hdr []byte) (ok bool) {
 
 // dictChunk checks that chunks of type typ are dictionary chunks exactly where one must be:
 // directly after a stream identifier with the dictionary flag (SPEC_DICT.md 3.2).
+// A sidecar has a 0x47 chunk there instead, which references the dictionary chunk, and which only 0x44 chunks
+// may come before (SPEC_DICT.md 3.5, A.3). A sidecar holds no blocks: from the first of these chunks to the EOF chunk,
+// the stream is read as between streams, where blocks are corrupt. So no block decodes without its dictionary.
 func (r *Reader) dictChunk(typ byte) bool {
+	if r.wantDict && (typ == chunkTypeSearchInfo || typ == chunkTypeRemoteBlockRef) {
+		r.readHeader = false
+		return true
+	}
 	if (typ == chunkTypeDict || typ == chunkTypeDictID) != r.wantDict {
 		r.err = ErrCorrupt
 		return false
 	}
 	return true
+}
+
+// dictRef reads the 0x47 chunk of n bytes that a sidecar has where a dictionary chunk must be.
+// It must start with the reference to the dictionary chunk, whose size field is the maximum block size (SPEC_DICT.md 3.5).
+func (r *Reader) dictRef(n int) bool {
+	r.wantDict = false
+	// 0x47 chunks have no size limit. ReadAll grows the data as it reads, so a chunk cut short doesn't allocate its length.
+	b, err := io.ReadAll(io.LimitReader(r.r, int64(n)))
+	switch {
+	case err != nil:
+		r.err = err
+	case len(b) < n:
+		r.err = ErrCorrupt
+	default:
+		if _, err := parseRemoteBlockRef(b, r.maxBlock, true); err != nil {
+			r.err = ErrCorrupt
+		}
+	}
+	return r.err == nil
 }
 
 // readDict reads a dictionary chunk of type typ and n bytes, whose dictionary is the one of the stream.

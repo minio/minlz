@@ -2155,6 +2155,21 @@ func testSearchDictErrs(stream []byte, dicts ...*Dict) map[string]error {
 	return errs
 }
 
+// testSidecarAlone returns an error unless the sidecar side reads on its own as a stream without output,
+// with Read, DecodeConcurrent and Skip.
+func testSidecarAlone(side []byte) error {
+	if got, err := io.ReadAll(struct{ io.Reader }{NewReader(bytes.NewReader(side))}); err != nil || len(got) != 0 {
+		return fmt.Errorf("Read on its own: %d bytes, %v", len(got), err)
+	}
+	if n, err := NewReader(bytes.NewReader(side)).DecodeConcurrent(io.Discard, 2); err != nil || n != 0 {
+		return fmt.Errorf("DecodeConcurrent on its own: %d bytes, %v", n, err)
+	}
+	if err := NewReader(bytes.NewReader(side)).Skip(1); err != io.ErrUnexpectedEOF {
+		return fmt.Errorf("Skip on its own: %v", err)
+	}
+	return nil
+}
+
 // testDictSearch checks the searches of pattern in main, a stream of data: with the sidecar side at concurrency 1 and 4,
 // which must call alike, or with the tables of main if side is nil. They must find every match, with the data around it.
 func testDictSearch(t *testing.T, main, side, data, pattern []byte, opts ...BlockSearchOption) {
@@ -2361,6 +2376,9 @@ func TestSidecarDict(t *testing.T) {
 						}
 						if got, err := reference.DecodeSidecar(s.side, s.main, refDicts); err != nil || !bytes.Equal(got, data) {
 							t.Fatalf("%s: reference: %v, mismatch at %d of %d", s.name, err, matchLen(got, data), len(data))
+						}
+						if err := testSidecarAlone(s.side); err != nil {
+							t.Fatalf("%s: %v", s.name, err)
 						}
 						if testRefTables(t, s.side, data) == 0 {
 							t.Fatalf("%s: no tables", s.name)
@@ -2577,6 +2595,7 @@ func TestSidecarDictInvalid(t *testing.T) {
 	}
 	dictAt := int64(len(hdr))
 	noFlag := makeHeader(bs, false, false)
+	corrupt := map[string]bool{"no reference": true, "table before it": true, "padding before it": true, "EOF before it": true, "reference with a size": true}
 	for name, tc := range map[string]struct {
 		side []byte
 		err  error
@@ -2601,6 +2620,12 @@ func TestSidecarDictInvalid(t *testing.T) {
 		}
 		if _, rerr := reference.DecodeSidecar(tc.side, main, nil); (rerr == nil) != (tc.err == nil) {
 			t.Errorf("%s: reference: %v", name, rerr)
+		}
+		// Readers check the sidecar up to the reference to the dictionary chunk, but not what references point to.
+		if corrupt[name] {
+			testDictErr(t, name, tc.side, ErrCorrupt, nil)
+		} else if err := testSidecarAlone(tc.side); err != nil {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 

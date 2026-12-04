@@ -939,6 +939,10 @@ func TestReaderDictChunks(t *testing.T) {
 		return b
 	}
 	tooLong := testDictChunk(chunkTypeDict, nil, append([]byte{0}, testDictBytes(0, encodeUncompressed(nil, make([]byte, 40<<10)))...))
+	// What a sidecar has in place of the dictionary chunk, and a block that needs no dictionary.
+	cfg := NewSearchTableConfig()
+	info, ref := cfg.marshalSearchInfoChunk(), appendRemoteBlockRef(nil, int64(len(hdr)), 64<<10)
+	unc := slices.Concat([]byte{chunkTypeUncompressedData}, le24(checksumSize+len(src)), binary.LittleEndian.AppendUint32(nil, crc(src)), src)
 	cases := map[string]struct {
 		stream     []byte
 		want, idx  error
@@ -952,6 +956,10 @@ func TestReaderDictChunks(t *testing.T) {
 		"chunk before the id":    {slices.Concat(dictChunk, hdr, dictChunk, c3, eof), ErrCorrupt, ErrCorrupt, nil},
 		"flag then EOF":          {slices.Concat(hdr, testEOF(0)), ErrCorrupt, ErrCorrupt, nil},
 		"flag then end":          {hdr, ErrCorrupt, ErrCorrupt, nil},
+		"sidecar reference":      {slices.Concat(hdr, ref, unc, eof), ErrCorrupt, ErrCorrupt, nil},
+		"search info, a block":   {slices.Concat(hdr, info, unc, eof), ErrCorrupt, ErrCorrupt, nil},
+		"chunk after reference":  {slices.Concat(hdr, ref, dictChunk, c3, eof), ErrCorrupt, ErrCorrupt, nil},
+		"search info first":      {slices.Concat(hdr, info, dictChunk, c3, eof), ErrCorrupt, ErrCorrupt, nil},
 		"short ID":               {slices.Concat(hdr, testDictChunk(chunkTypeDictID, nil, make([]byte, 8)), c3, eof), ErrCorrupt, ErrCorrupt, nil},
 		"bad ID":                 {slices.Concat(hdr, bad(dictChunk, 4, dictChunk[4]^1), c3, eof), ErrCorrupt, ErrCorrupt, nil},
 		"too large":              {slices.Concat(hdr, tooLong, c3, eof), ErrTooLarge, nil, []ReaderOption{ReaderMaxDictSize(32 << 10)}},
