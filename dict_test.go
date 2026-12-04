@@ -5086,7 +5086,7 @@ func testDictBuilds(t *testing.T, builds []DictBuild, levels []int, test [][]byt
 			t.Errorf("level %d: dictionary of %d bytes", r.Level, len(r.Dict.Bytes()))
 		case (r.StoredPhrases > 0) != (info.PhraseEntries > 0) || (r.StoredTables > 0) != (n > 0):
 			t.Errorf("level %d: %d entries in %d bytes, %d tables in %d", r.Level, info.PhraseEntries, r.StoredPhrases, n, r.StoredTables)
-		case n > 0 && (!isSIMDLevel(r.Level) || r.Level == LevelUltraSIMD) || info.PhraseEntries > 0 && !entries:
+		case n > 0 && !isSIMDLevel(r.Level) || info.PhraseEntries > 0 && !entries:
 			t.Errorf("level %d: %d entries, %d tables", r.Level, info.PhraseEntries, n)
 		case r.Size > r.Phrases || r.Phrases > r.Content || r.Content >= r.Without || n == 0 && r.Size != r.Phrases:
 			t.Errorf("level %d: test samples without %d, content %d, phrases %d, size %d", r.Level, r.Without, r.Content, r.Phrases, r.Size)
@@ -5109,7 +5109,7 @@ func testDictBuilds(t *testing.T, builds []DictBuild, levels []int, test [][]byt
 			t.Errorf("level %d: the test samples encode to %d bytes, the build reports %d", r.Level, size, r.Size)
 		}
 	}
-	if tables == 0 && slices.ContainsFunc(levels, func(l int) bool { return isSIMDLevel(l) && l != LevelUltraSIMD }) {
+	if tables == 0 && slices.ContainsFunc(levels, isSIMDLevel) {
 		t.Error("no tables")
 	}
 }
