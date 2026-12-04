@@ -674,7 +674,7 @@ func TestDictBuildPhrases(t *testing.T) {
 	if i := d.Info(); n == 0 || i.PhraseEntries != n || size >= len(d.Bytes()) {
 		t.Fatalf("%d phrases in %d bytes, dictionary %+v, in:\n%s", n, size, i, out)
 	}
-	if !bytes.Contains(out, []byte(fmt.Sprintf("dictionary %s, %d bytes\n  content:   2048 bytes, stored in ", dictIDString(d.ID()), len(d.Bytes())))) {
+	if c := d.ContentSize(); c > 2048 || !bytes.Contains(out, []byte(fmt.Sprintf("dictionary %s, %d bytes\n  content:   %d bytes, stored in ", dictIDString(d.ID()), len(d.Bytes()), c))) {
 		t.Errorf("output:\n%s", out)
 	}
 	_, d4 := build("-classic", "-level", "2", "-cpu", "4")

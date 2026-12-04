@@ -4508,7 +4508,7 @@ func TestDictBuildPhrasesAnyLevel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	testDictBuilds(t, builds, levels, samples[len(samples)*3/4:])
+	testDictBuilds(t, builds, levels, dictTestLast(samples)[len(samples)*3/4:])
 }
 
 func TestDictBuildByShare(t *testing.T) {
@@ -5157,7 +5157,7 @@ func TestDictBuildDicts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		testDictBuilds(t, builds, levels, samples[len(samples)*3/4:])
+		testDictBuilds(t, builds, levels, dictTestLast(samples)[len(samples)*3/4:])
 		again, err := BuildDicts(samples, levels, append(opts, DictBuildConcurrency(1))...)
 		if err != nil {
 			t.Fatal(err)
@@ -5179,7 +5179,7 @@ func TestDictBuildDicts(t *testing.T) {
 	if r := builds[0]; r.TrainSamples+r.TestSamples != len(spread) || r.TrainBytes+r.TestBytes != dictBytes(spread) {
 		t.Errorf("%d samples of %d bytes, want %d of %d", r.TrainSamples+r.TestSamples, r.TrainBytes+r.TestBytes, len(spread), dictBytes(spread))
 	}
-	testDictBuilds(t, builds, levels[:1], spread[len(spread)*3/4:])
+	testDictBuilds(t, builds, levels[:1], dictTestLast(spread)[len(spread)*3/4:])
 }
 
 // testReaderAt is an io.ReaderAt of b that counts the bytes read, and fails reads that start past b.
@@ -5343,7 +5343,8 @@ func TestDictTableBlocks(t *testing.T) {
 }
 
 // TestDictStreamSamples checks the samples of streams: the first bytes of blocks, spread evenly within the memory,
-// a quarter of them the test samples, at the centres of equal spans, read after one another into one buffer.
+// a quarter of them the test samples, picked with a fixed seed, and not the last of 3 or more, read after one another
+// into one buffer.
 func TestDictStreamSamples(t *testing.T) {
 	// Each 4-byte word holds its offset, so a sample shows where it starts.
 	file := make([]byte, 10300)
@@ -5352,7 +5353,7 @@ func TestDictStreamSamples(t *testing.T) {
 	}
 	// The first 400 bytes of blocks of 1000, the last of 300, spread evenly within a budget of 2000 bytes.
 	pieces := dictTestLast(dictPieces(int64(len(file)), 1000, 400, 2000))
-	want := []int64{2000, 6000, 10000, 4000, 8000}
+	want := []int64{4000, 8000, 10000, 2000, 6000}
 	if len(pieces) != len(want) {
 		t.Fatalf("%d pieces, want %d", len(pieces), len(want))
 	}
@@ -5361,7 +5362,7 @@ func TestDictStreamSamples(t *testing.T) {
 			t.Errorf("piece %d: %d bytes at %d, want %d", i, p.n, p.off, want[i])
 		}
 	}
-	// Blocks shorter than dictBlockStart are samples as a whole: here the 6th and the last, which is a test sample.
+	// Blocks shorter than dictBlockStart are samples as a whole: here the 6th and the last, which of 2 is the test sample.
 	samples, _, err := dictStreamSamples(&testReaderAt{b: file}, int64(len(file)), 1000, 2000)
 	if err != nil {
 		t.Fatal(err)
@@ -5371,19 +5372,19 @@ func TestDictStreamSamples(t *testing.T) {
 		t.Fatalf("%d samples", len(samples))
 	}
 
-	// A quarter of the samples, rounded up, are the test samples: the samples at the centres of equal spans.
-	for _, tc := range []struct {
-		n    int
-		test []int
-	}{{2, []int{1}}, {3, []int{1}}, {4, []int{2}}, {5, []int{1, 3}}, {8, []int{2, 6}}, {12, []int{2, 6, 10}}} {
-		in := make([]int, tc.n)
+	// A quarter of the samples, rounded up, are the test samples, not the last of 3 or more, each part in its order.
+	// The same samples always pick the same: these are pinned.
+	pinned := map[int][]int{2: {1}, 5: {0, 2}, 12: {0, 3, 8}}
+	for n := 2; n <= 40; n++ {
+		in := make([]int, n)
 		for i := range in {
 			in[i] = i
 		}
 		got := dictTestLast(in)
-		train := slices.DeleteFunc(slices.Clone(got), func(i int) bool { return slices.Contains(tc.test, i) })
-		if !slices.Equal(got, append(train, tc.test...)) || len(train) != tc.n*3/4 || !slices.IsSorted(train) {
-			t.Errorf("%d samples: order %v, want %v to test", tc.n, got, tc.test)
+		train, test := got[:n*3/4], got[n*3/4:]
+		if !slices.IsSorted(train) || !slices.IsSorted(test) || n > 2 && slices.Contains(test, n-1) ||
+			!slices.Equal(slices.Sorted(slices.Values(got)), in) || pinned[n] != nil && !slices.Equal(test, pinned[n]) {
+			t.Errorf("%d samples: order %v", n, got)
 		}
 	}
 }

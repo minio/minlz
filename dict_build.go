@@ -22,6 +22,7 @@ import (
 	"io"
 	"math"
 	"math/bits"
+	"math/rand/v2"
 	"runtime"
 	"slices"
 
@@ -218,9 +219,10 @@ func DictBuildConcurrency(n int) DictBuildOption {
 // so levels can get different ones. A dictionary holds content that blocks copy from as if it came just before them,
 // a phrase book of strings that blocks copy by number, and for SIMD blocks tables that code their streams (SPEC_DICT.md).
 //
-// The last quarter of the samples, rounded up, is kept apart to test the dictionaries, and is not used to build them.
-// So samples should be like the blocks that the dictionaries will compress, in an order that makes the last quarter
-// a fair test. At least 2 are needed, of at most MaxBlockSize minus the content size each.
+// A quarter of the samples, rounded up, is kept apart to test the dictionaries, and is not used to build them.
+// A generator with a fixed seed picks them, so the order of the samples doesn't matter, and the same samples give
+// the same dictionaries. Samples should be like the blocks that the dictionaries will compress. At least 2 are needed,
+// of at most MaxBlockSize minus the content size each.
 //
 // The same samples and options give the same dictionaries, whatever the concurrency, and with or without assembly:
 // the builder encodes with the Go encoders, as builds of the package without assembly do.
@@ -234,7 +236,7 @@ func BuildDicts(samples [][]byte, levels []int, opts ...DictBuildOption) ([]Dict
 			return nil, fmt.Errorf("minlz: sample %d holds %d bytes, more than the %d that a block after the content can", i, len(s), MaxBlockSize-o.content)
 		}
 	}
-	return o.build(dictSpread(samples, o.memory), false)
+	return o.build(dictTestLast(dictSpread(samples, o.memory)), false)
 }
 
 // BuildStreamDicts builds a dictionary for each level of levels for the stream of size bytes in r, as BuildDicts does
@@ -242,7 +244,8 @@ func BuildDicts(samples [][]byte, levels []int, opts ...DictBuildOption) ([]Dict
 // writes: blocks of blockSize minus the content size.
 //
 // The samples are the first MiB of blocks spread evenly over the stream, where dictionaries help most.
-// A quarter of them, spread evenly too, is kept apart to test the dictionaries, and is not used to build them.
+// A quarter of them, picked as BuildDicts picks its test samples, is kept apart to test the dictionaries,
+// and is not used to build them.
 // The stream needs at least 2 blocks, and 4 or more for a reliable result.
 //
 // Unless DictBuildEffort is 1, the build then reads every block of the stream but those of the test samples.
@@ -751,15 +754,27 @@ func dictPieces(size, step, n, budget int64) []dictPiece {
 	return pieces
 }
 
-// dictTestLast moves an evenly spread quarter of the samples, rounded up, to the end, where builds take them as the test
-// samples. They are the samples at the centres of equal spans, which keeps the last, often short, block of a stream
-// for training.
+// dictTestLast moves a quarter of the samples, rounded up, to the end, where builds take them as the test samples,
+// keeping the order within each part. A generator with a fixed seed picks them, so samples in any order test fairly,
+// and the same samples give the same dictionaries. It shuffles with the PCG generator itself, as math/rand/v2 fixes
+// its algorithm, but not how its functions shuffle. Of 3 or more, the last sample stays for training: the last block
+// of a stream is often short. Of 2, it is the test sample, so that the other, whole block trains.
 func dictTestLast[T any](samples []T) []T {
 	n := len(samples)
 	t := n - n*3/4
+	idx := make([]int, max(n-1, 0))
+	for i := range idx {
+		idx[i] = i
+	}
+	if n == 2 {
+		idx[0] = 1
+	}
+	rng := rand.NewPCG(1, 2)
 	isTest := make([]bool, n)
-	for j := range t {
-		isTest[(2*j+1)*n/(2*t)] = true
+	for j := range min(t, len(idx)) {
+		k := j + int(rng.Uint64()%uint64(len(idx)-j))
+		idx[j], idx[k] = idx[k], idx[j]
+		isTest[idx[j]] = true
 	}
 	var train, test []T
 	for i, s := range samples {

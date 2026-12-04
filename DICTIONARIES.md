@@ -131,7 +131,7 @@ You can build for several levels at once. Each level gets the dictionary that su
 
 ### Read the report
 
-The builder keeps a quarter of the samples apart as test samples, and doesn't use them to build the dictionary. It compresses them with the new dictionary, so the report shows what to expect on data the dictionary hasn't seen:
+The builder keeps a quarter of the samples apart as test samples, and doesn't use them to build the dictionary. It picks them at random, but the same each time, so the same samples build the same dictionary. It compresses them with the new dictionary, so the report shows what to expect on data the dictionary hasn't seen:
 
 ```
 Samples:     8464, 16771750 bytes. Test samples: 2116, 4272649 bytes, not used for building
