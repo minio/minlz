@@ -726,6 +726,231 @@ func (s *splitHash) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// FuzzDictStreamRef decodes streams with dictionaries, embedded and named by ID, with Read, DecodeConcurrent and Skip,
+// and with the reference stream decoder, each with the application dictionaries that have selects.
+// They must decode alike: the same output, also up to an error, an error for the same inputs,
+// and a missing dictionary, with its ID, for the same ones. With fix, testRefPrep fixes the checksums
+// and the IDs of embedded dictionaries, so mutations get past them. edits move whole chunks (testEditChunks),
+// which mutations of bytes hardly do.
+func FuzzDictStreamRef(f *testing.F) {
+	plain, err := NewDict(testDictRecords(2, 4<<10), 100)
+	if err != nil {
+		f.Fatal(err)
+	}
+	// Streams only embed other.
+	other, err := NewDict(testDictRecords(3, 2<<10), -1)
+	if err != nil {
+		f.Fatal(err)
+	}
+	app := []*Dict{testPhraseDict(f, testDictRecords(1, 8<<10), 100, testDictRecordEntries()), plain}
+	var all []byte
+	for i, opts := range [][]WriterOption{
+		{WriterDict(app[0])},
+		{WriterDictID(app[0]), WriterLevel(LevelBalancedSIMD)},
+		{WriterDictID(plain), WriterAddIndex(true)},
+		{WriterDict(plain), WriterLevel(LevelFastestSIMD), WriterAddIndex(true)},
+		{WriterDict(other), WriterLevel(LevelSmallest)},
+		{WriterLevel(LevelSuperFastSIMD)},
+	} {
+		// The random bytes give stored blocks.
+		data := slices.Concat(testDictRecords(int64(10+i), 20<<10), testRandBytes(rand.New(rand.NewSource(int64(i))), 9000))
+		s := testDictStream(f, data, i%4, append([]WriterOption{WriterBlockSize(16 << 10), WriterConcurrency(1)}, opts...)...)
+		f.Add(s, uint8(i), i&1 == 0, []byte{})
+		all = append(all, s...)
+	}
+	// The first stream embeds the dictionary that the second names: without it from the application, that one stops.
+	f.Add(all, uint8(3), false, []byte{})
+	f.Add(all, uint8(2), true, []byte{})
+	f.Add(all, uint8(5), false, []byte{})
+	// A dictionary chunk copied in front of a block, and a block copied to a stream with another dictionary.
+	f.Add(all, uint8(3), true, []byte{1, 5})
+	f.Add(all, uint8(7), true, []byte{14, 3})
+	// With the index of all, which lists the streams (SPEC_DICT.md 3.4).
+	if idx, err := IndexStream(bytes.NewReader(all)); err == nil {
+		f.Add(append(slices.Clone(all), idx...), uint8(7), true, []byte{})
+	}
+
+	// readers[i] and refs[i] have the dictionaries of app that the bits of i select.
+	var readers [4]*Reader
+	var refs [4][]*reference.Dict
+	for i := range readers {
+		var ds []*Dict
+		for j, d := range app {
+			if i>>j&1 != 0 {
+				ds = append(ds, d)
+			}
+		}
+		readers[i], refs[i] = NewReader(nil, ReaderDicts(ds...)), testRefDicts(f, ds)
+	}
+	f.Fuzz(func(t *testing.T, data []byte, have uint8, fix bool, edits []byte) {
+		data, open, ok := testRefPrep(testEditChunks(data, edits), refs[3], fix)
+		if !ok {
+			return
+		}
+		dec := readers[have&3]
+		want, wantErr := reference.DecodeStream(bytes.NewReader(data), refs[have&3])
+		// The reference takes a stream without the EOF chunk at its end, which Reader rejects, as SPEC.md 4.6 allows.
+		if wantErr == nil && open {
+			wantErr = errors.New("no EOF chunk at the end")
+		}
+		check := func(name string, got []byte, err error) {
+			t.Helper()
+			var missing DictMissingError
+			var rmissing reference.DictMissingError
+			switch {
+			case (err == nil) != (wantErr == nil) || errors.As(err, &missing) != errors.As(wantErr, &rmissing) || missing.ID != rmissing.ID:
+				t.Fatalf("%s: %v, reference: %v", name, err, wantErr)
+			case !bytes.Equal(got, want):
+				t.Fatalf("%s: %d bytes, reference %d, first difference at %d", name, len(got), len(want), matchLen(got[:min(len(got), len(want))], want))
+			}
+		}
+		// Reads of less than a block decode it in the buffer of the reader, after the content.
+		var out bytes.Buffer
+		dec.Reset(bytes.NewReader(data))
+		_, err := io.CopyBuffer(struct{ io.Writer }{&out}, struct{ io.Reader }{dec}, make([]byte, []int{32 << 10, 1000}[have>>2&1]))
+		check("Read", out.Bytes(), err)
+		out.Reset()
+		dec.Reset(bytes.NewReader(data))
+		_, err = dec.DecodeConcurrent(&out, 2)
+		check("DecodeConcurrent", out.Bytes(), err)
+		if wantErr != nil {
+			return
+		}
+
+		// Skip doesn't decode the blocks it skips, so only valid streams must skip as they read. Sometimes past the end.
+		skip := len(data) % (len(want) + 2)
+		dec.Reset(bytes.NewReader(data))
+		err = dec.Skip(int64(skip))
+		if skip > len(want) {
+			if err == nil {
+				t.Fatal("Skip past the end:", skip, len(want))
+			}
+			return
+		}
+		out.Reset()
+		if err == nil {
+			_, err = io.Copy(struct{ io.Writer }{&out}, struct{ io.Reader }{dec})
+		}
+		if err != nil || !bytes.Equal(out.Bytes(), want[skip:]) {
+			t.Fatalf("Skip(%d): %v, then %d bytes of %d", skip, err, out.Len(), len(want)-skip)
+		}
+	})
+}
+
+// testEditChunks returns the stream b with its chunks edited by the pairs of bytes of edits:
+// chunk e[0] copied in front of chunk e[1], or removed if e[1] is 255, with indexes modulo the number of chunks.
+func testEditChunks(b, edits []byte) []byte {
+	var chunks [][]byte
+	for len(b) >= chunkHeaderSize {
+		n := min(chunkHeaderSize+(int(b[1])|int(b[2])<<8|int(b[3])<<16), len(b))
+		chunks, b = append(chunks, b[:n]), b[n:]
+	}
+	for ; len(edits) >= 2 && len(chunks) > 0; edits = edits[2:] {
+		i := int(edits[0]) % len(chunks)
+		if edits[1] == 255 {
+			chunks = slices.Delete(chunks, i, i+1)
+		} else {
+			chunks = slices.Insert(chunks, int(edits[1])%(len(chunks)+1), chunks[i])
+		}
+	}
+	return append(slices.Concat(chunks...), b...)
+}
+
+// testRefPrep changes the stream b in place for comparing Reader with the reference stream decoder, and returns it,
+// whether it ends inside a stream, and false if its blocks decode to more than 16 MiB, which the reference would hold.
+// It changes the chunks that Reader takes and the reference rejects, as SPEC.md and SPEC_DICT.md allow:
+//   - Reader skips index chunks without loading them (SPEC.md 4.12). Those that don't load become padding.
+//     FuzzStreamDecode checks that they load as in the reference.
+//   - Reader reads sidecars, where chunk 0x44 or 0x47 follows an identifier with the dictionary flag (SPEC_DICT.md 3.5),
+//     as having no blocks. The stream returned ends before such a chunk.
+//
+// With fix, it fixes the IDs of embedded dictionaries and the checksums of the chunks. Those of chunks 0x02 and 0x10
+// are of the output of the reference block decoder with the dictionary of the stream: embedded, or from dicts.
+// A decoder that outputs otherwise then fails the checksum.
+func testRefPrep(b []byte, dicts []*reference.Dict, fix bool) (out []byte, open, ok bool) {
+	var d *reference.Dict
+	dictNext, size := false, 0
+	for p := 0; p+chunkHeaderSize <= len(b); {
+		typ, n := b[p], int(b[p+1])|int(b[p+2])<<8|int(b[p+3])<<16
+		if p+chunkHeaderSize+n > len(b) {
+			break
+		}
+		chunk := b[p : p+chunkHeaderSize+n]
+		data := chunk[chunkHeaderSize:]
+		if dictNext && (typ == chunkTypeSearchInfo || typ == chunkTypeRemoteBlockRef) {
+			return b[:p], true, true
+		}
+		dictNext = false
+		sum := checksumSize
+		switch typ {
+		case ChunkTypeStreamIdentifier:
+			open, d = true, nil
+			if n >= magicBodyLen {
+				id, err := parseMinLZStreamID(data)
+				dictNext = err == nil && id.dict
+			}
+		case chunkTypeEOF:
+			open, d = false, nil
+		case chunkTypeIndex, chunkTypeIndexDict:
+			if _, err := reference.LoadIndex(chunk); err != nil {
+				chunk[0] = ChunkTypePadding
+			}
+		case chunkTypeDict:
+			d = nil
+			if fix && n >= dictIDSize {
+				binary.LittleEndian.PutUint64(data, testDictID(data))
+				d, _ = reference.ParseDict(data)
+			}
+		case chunkTypeDictID:
+			d = nil
+			for _, rd := range dicts {
+				if n == dictIDSize && rd.ID() == binary.LittleEndian.Uint64(data) {
+					d = rd
+				}
+			}
+		case chunkTypeUncompressedData:
+			if n < checksumSize {
+				break
+			}
+			size += n - checksumSize
+			if fix {
+				binary.LittleEndian.PutUint32(data, crc(data[checksumSize:]))
+			}
+		case chunkTypeMinLZSIMD:
+			sum = simdHashSize
+			fallthrough
+		case chunkTypeMinLZCompressedData, chunkTypeMinLZCompressedDataCompCRC:
+			if n <= sum {
+				break
+			}
+			blk := data[sum:]
+			v, k := binary.Uvarint(blk)
+			if size += int(v & (1<<24 - 1)); !fix || size > 16<<20 {
+				break
+			}
+			if typ == chunkTypeMinLZCompressedDataCompCRC {
+				if k > 0 {
+					binary.LittleEndian.PutUint32(data, crc(blk[k:]))
+				}
+				break
+			}
+			out, err := reference.DecodeBlockDict(d, append([]byte{0}, blk...))
+			switch {
+			case err != nil:
+			case typ == chunkTypeMinLZSIMD:
+				binary.LittleEndian.PutUint64(data, xxh3.Hash(out))
+			default:
+				binary.LittleEndian.PutUint32(data, crc(out))
+			}
+		}
+		if size > 16<<20 {
+			return nil, false, false
+		}
+		p += len(chunk)
+	}
+	return b, open, true
+}
+
 // fuzzGuard returns a guard.Buffer with room for size bytes, mapped once for all inputs of f.
 func fuzzGuard(f *testing.F, size int) *guard.Buffer {
 	g, err := guard.New(size)
