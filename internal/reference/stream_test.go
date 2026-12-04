@@ -291,7 +291,7 @@ func TestReadStreamDict(t *testing.T) {
 	rng := rand.New(rand.NewSource(1))
 	p := testDicts()
 	a, b, c := p[0].parse(t), p[1].parse(t), p[2].parse(t)
-	app := []*Dict{b}
+	app := []*Dict{a, b, c}
 	var all, allOut, firstOut []byte
 	for _, tc := range []struct {
 		name   string
@@ -301,10 +301,10 @@ func TestReadStreamDict(t *testing.T) {
 		{"A embedded", dictID, embed(p[0].bytes()), a},
 		{"B from the application", dictID, byID(b), b},
 		{"B embedded", dictID, embed(p[1].bytes()), b},
-		{"A from the list", dictID, byID(a), a},
+		{"A from the application, after a stream embeds it", dictID, byID(a), a},
 		{"C embedded, with an empty content", dictID, embed(p[2].bytes()), c},
 		{"no dictionary", plainID, nil, nil},
-		{"C from the list, bits 4-5 set", mkID(6|0x40|0x30|0x80, 1), byID(c), c},
+		{"C from the application, bits 4-5 set", mkID(6|0x40|0x30|0x80, 1), byID(c), c},
 	} {
 		bs := plainBlocks(t)
 		if tc.d != nil {
@@ -429,7 +429,7 @@ func TestReadStreamDictErrors(t *testing.T) {
 	for i, s := range [][]byte{
 		withA(b3.chunk(), b5.chunk(), b2.chunk(), b4.chunk(), p0.chunk(), p1.chunk(), eofOf(b3, b5, b2, b4, p0, p1)),
 		withA(testSearchInfo, mkChunk(ChunkPadding, []byte{0}), mkChunk(0x80), b3.chunk(), eofOf(b3)),
-		withA(eofOf(), dictID, byID(a), b3.chunk(), eofOf(b3)),
+		withA(eofOf(), dictID, ea, b3.chunk(), eofOf(b3)),
 		withA(eofOf(), plainID, p0.chunk(), eofOf(p0)),
 		withA(b3.chunk(), plainID, p0.chunk(), eofOf(p0)),
 		slices.Concat(mkID(6|0x80, 1), ea, b3.chunk(), b5.chunk(), eofOf(b3, b5)),
@@ -472,12 +472,13 @@ func TestReadStreamIdentifier(t *testing.T) {
 	}
 }
 
-// TestReadStreamDictList checks the list of 8 dictionaries that 0x21 chunks embed, carried across streams (SPEC_DICT.md 3.2).
-func TestReadStreamDictList(t *testing.T) {
+// TestReadStreamIndependent checks that a stream decodes the same whatever streams come before it (SPEC_DICT.md 3.2):
+// a 0x22 chunk resolves only to the application's dictionaries, also after streams that embed the dictionary.
+func TestReadStreamIndependent(t *testing.T) {
 	rng := rand.New(rand.NewSource(3))
 	var ds []*Dict
 	var raw [][]byte
-	for i := range 10 {
+	for i := range 9 {
 		p := testDict{content: fmt.Appendf(nil, "The content of dictionary %d: %s", i, strings.Repeat(string(rune('a'+i)), 40))}
 		ds, raw = append(ds, p.parse(t)), append(raw, p.bytes())
 	}
@@ -488,36 +489,30 @@ func TestReadStreamDictList(t *testing.T) {
 	}
 	emb := func(i int) []byte { return stream(embed(raw[i]), i) }
 	ref := func(i int) []byte { return stream(byID(ds[i]), i) }
-	embedAll := func(n int) []byte {
-		var b []byte
-		for i := range n {
-			b = append(b, emb(i)...)
-		}
-		return b
-	}
+	// File A embeds Z. File B embeds D0-D6, names Z, embeds D7 and names D0.
+	const z = 8
+	a := emb(z)
+	b := slices.Concat(emb(0), emb(1), emb(2), emb(3), emb(4), emb(5), emb(6), ref(z), emb(7), ref(0))
 	for _, tc := range []struct {
 		name    string
-		stream  []byte
 		app     []*Dict
 		missing int // the dictionary reported missing, or -1
 	}{
-		{"8 dictionaries", slices.Concat(embedAll(8), ref(0), ref(7), ref(3)), nil, -1},
-		{"the ninth drops the last", slices.Concat(embedAll(9), ref(1), ref(0)), nil, 0},
-		{"the application has the dropped one", slices.Concat(embedAll(9), ref(0)), ds[:1], -1},
-		{"0x22 moves first", slices.Concat(embedAll(8), ref(0), emb(8), ref(0), ref(1)), nil, 1},
-		{"0x21 moves first", slices.Concat(embedAll(8), emb(0), emb(8), ref(0), ref(1)), nil, 1},
-		{"0x21 of the first", slices.Concat(embedAll(8), emb(7), emb(8), ref(7), ref(0)), nil, 0},
-		{"application dictionaries stay out of the list", slices.Concat(embedAll(8), ref(9), ref(0)), ds[9:], -1},
-		{"the list starts empty", ref(0), nil, 0},
-		{"the list starts empty, the application has it", ref(0), ds[:1], -1},
+		{"Z and D0 given", []*Dict{ds[z], ds[0]}, -1},
+		{"Z missing", ds[:1], z},
+		{"D0 missing", ds[z:], 0},
 	} {
-		err := ReadStreamDicts(bytes.NewReader(tc.stream), nil, tc.app)
+		outA, errA := DecodeStream(bytes.NewReader(a), tc.app)
+		outB, errB := DecodeStream(bytes.NewReader(b), tc.app)
+		outAB, errAB := DecodeStream(bytes.NewReader(slices.Concat(a, b)), tc.app)
 		var missing DictMissingError
 		switch {
-		case tc.missing < 0 && err != nil:
-			t.Errorf("%s: %v", tc.name, err)
-		case tc.missing >= 0 && (!errors.As(err, &missing) || missing.ID != ds[tc.missing].ID()):
-			t.Errorf("%s: %v, want dictionary %d missing", tc.name, err, tc.missing)
+		case errA != nil || !bytes.Equal(outAB, slices.Concat(outA, outB)) || fmt.Sprint(errAB) != fmt.Sprint(errB):
+			t.Errorf("%s: A %v, B %v, A+B %v", tc.name, errA, errB, errAB)
+		case tc.missing < 0 && errB != nil:
+			t.Errorf("%s: %v", tc.name, errB)
+		case tc.missing >= 0 && (!errors.As(errB, &missing) || missing.ID != ds[tc.missing].ID()):
+			t.Errorf("%s: %v, want dictionary %d missing", tc.name, errB, tc.missing)
 		}
 	}
 }
@@ -902,7 +897,8 @@ func TestDecodeEntry(t *testing.T) {
 			}
 		}
 	}
-	if err := ReadStreamDicts(bytes.NewReader(f.b), nil, []*Dict{b}); err != nil {
+	all := []*Dict{a, b, c}
+	if err := ReadStreamDicts(bytes.NewReader(f.b), nil, all); err != nil {
 		t.Fatal(err)
 	}
 	// without returns the streams without stream k, and change returns them with stream k changed by fn.
@@ -912,25 +908,27 @@ func TestDecodeEntry(t *testing.T) {
 		fn(&s[k])
 		return s
 	}
-	check("all streams", ChunkIndexDict, streams, entries, []*Dict{b}, "", "", "", "", "", "")
-	// The streams of the entries only: stream 3 and 5 name A and C by ID, and the 0x21 chunk of A is listed.
-	check("the streams of the entries", ChunkIndexDict, without(3), entries, []*Dict{b}, "", "", "", "", "missing C", "")
-	check("C from the application", ChunkIndexDict, without(3), entries, []*Dict{b, c}, "", "", "", "", "", "")
-	check("B missing", ChunkIndexDict, streams, entries, nil, "missing B", "missing B", "missing B", "", "", "")
+	check("all streams", ChunkIndexDict, streams, entries, all, "", "", "", "", "", "")
+	// The streams of the entries only: stream 4, which embeds C, is left out.
+	check("the streams of the entries", ChunkIndexDict, without(3), entries, all, "", "", "", "", "", "")
+	// 0x22 chunks resolve to the application's dictionaries only, also when listed streams before them embed them (3.2).
+	check("A and C embedded before", ChunkIndexDict, streams, entries, []*Dict{b}, "missing A", "missing A", "missing A", "missing A", "missing C", "")
+	check("B missing", ChunkIndexDict, streams, entries, []*Dict{a, c}, "missing B", "missing B", "missing B", "", "", "")
 	// A listed stream must have its identifier and dictionary chunk at its position (A.3).
-	check("another ID", ChunkIndexDict, change(0, func(s *IndexStream) { s.ID = 7 }), entries, []*Dict{b},
-		"with the ID", "with the ID", "missing A", "missing A", "", "")
-	check("another size", ChunkIndexDict, change(0, func(s *IndexStream) { s.Size-- }), entries, []*Dict{b},
-		"no 0x21 chunk", "no 0x21 chunk", "no 0x21 chunk", "no 0x21 chunk", "", "")
-	check("a 0x22 chunk listed as 0x21", ChunkIndexDict, change(1, func(s *IndexStream) { s.Size = 14 }), entries, []*Dict{b},
+	check("another ID", ChunkIndexDict, change(0, func(s *IndexStream) { s.ID = 7 }), entries, all,
+		"with the ID", "with the ID", "", "", "", "")
+	check("another size", ChunkIndexDict, change(0, func(s *IndexStream) { s.Size-- }), entries, all,
+		"no 0x21 chunk", "no 0x21 chunk", "", "", "", "")
+	check("a 0x22 chunk listed as 0x21", ChunkIndexDict, change(1, func(s *IndexStream) { s.Size = 14 }), entries, all,
 		"dictionary chunk at", "dictionary chunk at", "no 0x21 chunk", "", "", "")
-	check("another identifier", ChunkIndexDict, change(1, func(s *IndexStream) { s.Identifier = []byte{6 | 0x10 | 0x40 | 0x80, 1} }), entries, []*Dict{b},
+	check("another identifier", ChunkIndexDict, change(1, func(s *IndexStream) { s.Identifier = []byte{6 | 0x10 | 0x40 | 0x80, 1} }), entries, all,
 		"stream identifier at", "stream identifier at", "no stream identifier", "", "", "")
-	check("another position", ChunkIndexDict, change(3, func(s *IndexStream) { s.Position++ }), entries, []*Dict{b},
-		"", "", "", "", "listed stream 3", "")
+	// Decoders that read on into the stream at the listed position see no listed stream with an entry.
+	check("another position", ChunkIndexDict, change(4, func(s *IndexStream) { s.Position-- }), entries, all,
+		"the index doesn't list", "the index doesn't list", "the index doesn't list", "the index doesn't list", "listed stream 4", "")
 	// Decoders that read on into a listed stream check its dictionary chunk too.
-	check("another ID, read on", ChunkIndexDict, change(3, func(s *IndexStream) { s.ID = 7 }), entries, []*Dict{b},
-		"dictionary chunk at", "dictionary chunk at", "dictionary chunk at", "dictionary chunk at", "missing C", "")
+	check("another ID, read on", ChunkIndexDict, change(3, func(s *IndexStream) { s.ID = 7 }), entries, all,
+		"dictionary chunk at", "dictionary chunk at", "dictionary chunk at", "dictionary chunk at", "", "")
 	// A listed stream whose identifier or 0x22 chunk in the file is another chunk with the same data.
 	for _, at := range []int64{starts[1].c, starts[1].c + int64(len(dictID))} {
 		file := slices.Concat(f.b, indexChunk(ChunkIndexDict, int64(len(f.b)), entries, indexStreams(streams...)))
@@ -945,14 +943,15 @@ func TestDecodeEntry(t *testing.T) {
 	}
 	// A decoder that reads the identifier of a stream with an entry that the index leaves out reports it (A.3).
 	// Decoders that start in the stream use the stream before.
-	check("the stream of an entry left out", ChunkIndexDict, without(1), entries, []*Dict{b},
+	check("the stream of an entry left out", ChunkIndexDict, without(1), entries, all,
 		"the index doesn't list", "the index doesn't list", "wrong", "", "", "")
 	// Entries at stream identifiers decode from there, and the size of the stream is known.
-	check("entries at identifiers", ChunkIndexDict, streams, starts, nil, "missing B", "missing B", "", "", "", "")
-	check("entries at identifiers, and the dictionaries", ChunkIndexDict, streams, starts, []*Dict{b, c}, "", "", "", "", "", "")
+	// From the identifier of stream 4, which embeds C, stream 5 still needs C from the application.
+	check("entries at identifiers", ChunkIndexDict, streams, starts, nil, "missing B", "missing B", "missing A", "missing C", "missing C", "")
+	check("entries at identifiers, and the dictionaries", ChunkIndexDict, streams, starts, all, "", "", "", "", "", "")
 	// From an entry of a 0x40 index, there is no dictionary until the next identifier.
 	const noDict = "in a stream without a dictionary"
-	check("0x40", ChunkIndex, nil, entries, []*Dict{a, b, c}, noDict, "", noDict, noDict, noDict, "")
+	check("0x40", ChunkIndex, nil, entries, all, noDict, "", noDict, noDict, noDict, "")
 
 	// An entry at a dictionary chunk is in the identifier and the dictionary chunk of its stream.
 	at := []indexEntry{{starts[1].c + int64(len(dictID)), starts[1].u}}
@@ -967,8 +966,10 @@ func FuzzDecodeStream(f *testing.F) {
 	file, d, streams, starts, entries := entryTestFile(f)
 	f.Add(slices.Concat(file.b, indexChunk(ChunkIndexDict, int64(len(file.b)), entries, indexStreams(streams...))), []byte{})
 	f.Add(slices.Concat(file.b, indexChunk(ChunkIndexDict, -1, starts[1:], indexStreams(streams[1:]...))), []byte{})
-	main, side, _, app := sidecarTestFiles(f)
+	main, side, _, _ := sidecarTestFiles(f)
 	f.Add(main, side)
+	// The application has every dictionary that the seeds name, so they decode to their end.
+	app := d[:]
 	p := testDicts()
 	s, _ := testStream(dictID, embed(p[2].bytes()), dictBlocks(f, rand.New(rand.NewSource(1)), d[2])[:3]...)
 	f.Add(slices.Concat(s, mkChunk(ChunkEOF)), []byte{})

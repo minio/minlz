@@ -628,7 +628,7 @@ func TestStatsDictStreams(t *testing.T) {
 	stream := func(opt func(*minlz.Dict) minlz.WriterOption, d *minlz.Dict, level int) []byte {
 		return testDictStream(t, data, opt(d), minlz.WriterLevel(level), minlz.WriterBlockSize(32<<10))
 	}
-	// The second stream of each dictionary names it, which resolves to the dictionary that the first included.
+	// The second stream of each dictionary names it, which the application gives, though the first includes it.
 	cat := slices.Concat(stream(minlz.WriterDict, dicts[0], minlz.LevelBalanced), stream(minlz.WriterDict, dicts[1], minlz.LevelBalancedSIMD),
 		stream(minlz.WriterDictID, dicts[0], minlz.LevelSmallestSIMD), stream(minlz.WriterDictID, dicts[1], minlz.LevelSmallest))
 	analyze := func(stream []byte, cpu int, opts statsOpts) (fileReport, error) {
@@ -637,11 +637,11 @@ func TestStatsDictStreams(t *testing.T) {
 		err := analyzeStream(bufio.NewReader(bytes.NewReader(stream)), &rep, opts)
 		return rep, err
 	}
-	want, err := analyze(cat, 1, statsOpts{})
+	want, err := analyze(cat, 1, statsOpts{dicts: dicts})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := analyze(cat, 8, statsOpts{}); err != nil || !reflect.DeepEqual(got, want) {
+	if got, err := analyze(cat, 8, statsOpts{dicts: dicts}); err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("concurrent stats differ from single-threaded: %v", err)
 	}
 	if len(want.Dicts) != 2 || want.TotalOut != 4*uint64(len(data)) {
@@ -680,29 +680,18 @@ func TestStatsDictStreams(t *testing.T) {
 		t.Errorf("named dictionary given: %v", err)
 	}
 
-	// Decoders keep the 8 dictionaries that streams included last, so a stream can name them by ID,
-	// but not one before them, which the application must give (SPEC_DICT.md 3.2).
-	small := make([]*minlz.Dict, 9)
-	var nine []byte
-	for i := range small {
-		if small[i], err = minlz.NewDict(testDictRecords(300000+i*1000, 20), -1); err != nil {
-			t.Fatal(err)
-		}
-		nine = append(nine, testDictStream(t, data[:2000], minlz.WriterDict(small[i]))...)
+	// A stream that names a dictionary that a stream before it includes needs it from the application too,
+	// as streams are independent (SPEC_DICT.md 3.2).
+	small, err := minlz.NewDict(testDictRecords(300000, 20), -1)
+	if err != nil {
+		t.Fatal(err)
 	}
-	nameFirst := append(slices.Clone(nine), testDictStream(t, data[:2000], minlz.WriterDictID(small[0]))...)
-	nameSecond := append(slices.Clone(nine), testDictStream(t, data[:2000], minlz.WriterDictID(small[1]))...)
-	if _, err := analyze(nameFirst, 2, statsOpts{}); !errors.Is(err, minlz.ErrDictMissing) {
-		t.Errorf("naming the 9th last included dictionary: %v", err)
+	both := slices.Concat(testDictStream(t, data[:2000], minlz.WriterDict(small)), testDictStream(t, data[:2000], minlz.WriterDictID(small)))
+	if _, err := analyze(both, 2, statsOpts{}); !errors.Is(err, minlz.ErrDictMissing) {
+		t.Errorf("naming an included dictionary: %v", err)
 	}
-	for i, tc := range []struct {
-		stream []byte
-		opts   statsOpts
-		named  int
-	}{{nameSecond, statsOpts{}, 1}, {nameFirst, statsOpts{dicts: small[:1]}, 0}} {
-		if rep, err := analyze(tc.stream, 2, tc.opts); err != nil || len(rep.Dicts) != 9 || rep.Dicts[tc.named].Named != 1 {
-			t.Errorf("%d: naming an included dictionary: %v", i, err)
-		}
+	if rep, err := analyze(both, 2, statsOpts{dicts: []*minlz.Dict{small}}); err != nil || len(rep.Dicts) != 1 || rep.Dicts[0].Included != 1 || rep.Dicts[0].Named != 1 {
+		t.Errorf("naming an included dictionary, given: %v", err)
 	}
 
 	// Stats are kept for at most maxStatsDicts dictionaries of a file.

@@ -450,8 +450,7 @@ func BlockSearchConcurrency(n int) BlockSearchOption {
 }
 
 // BlockSearchDicts gives the searcher dictionaries that streams name by their ID, as ReaderDicts does for a Reader.
-// A search returns a DictMissingError for a stream that names a dictionary that no earlier stream embeds
-// and that the searcher wasn't given.
+// A search returns a DictMissingError for a stream that names a dictionary that the searcher wasn't given.
 func BlockSearchDicts(dicts ...*Dict) BlockSearchOption {
 	return func(s *BlockSearcher) error {
 		if slices.ContainsFunc(dicts, notDict) {

@@ -315,8 +315,8 @@ func ParseSidecar(b []byte) ([]SidecarStream, error) {
 
 // DecodeSidecar decodes the chunks of the main stream main that the sidecar side references, and returns their output.
 // It reads each stream of the sidecar as ReadStreamDicts reads a stream, with the referenced chunks in place of the references:
-// the reference to the dictionary chunk must be to a 0x21 or 0x22 chunk, and a 0x22 chunk resolves to the dictionaries
-// of the 0x21 chunks referenced before it, or else to the application's dictionaries dicts (SPEC_DICT.md 3.5).
+// the reference to the dictionary chunk must be to a 0x21 or 0x22 chunk, and a 0x22 chunk resolves to the application's
+// dictionaries dicts (SPEC_DICT.md 3.2, 3.5).
 // The other references must be to blocks, whose output has the size that the reference gives.
 // On an error, it returns the output of the chunks before the error.
 func DecodeSidecar(side, main []byte, dicts []*Dict) ([]byte, error) {

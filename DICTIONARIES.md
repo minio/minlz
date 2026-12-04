@@ -190,7 +190,7 @@ A rebuilt dictionary gets a new ID. Keep the old dictionary for as long as you k
 
 By default every compressed file **includes** the dictionary. The file is then self-contained and decompresses anywhere, but it is larger by the size of the dictionary, as the "in stream" line of the build report shows. This is the right choice for a few large files.
 
-With **`-dict.id`**, the file only **names** the dictionary by its ID. This saves the size of the dictionary in every file, which matters for many small files, but you need the dictionary file to decompress.
+With **`-dict.id`**, the file only **names** the dictionary by its ID. This saves the size of the dictionary in every file, which matters for many small files, but you need the dictionary file to decompress, even when the file is concatenated after one that includes the dictionary.
 
 ### Where mz finds dictionaries
 

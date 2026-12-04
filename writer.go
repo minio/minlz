@@ -1438,9 +1438,7 @@ func WriterDict(d *Dict) WriterOption {
 }
 
 // WriterDictID is WriterDict, except that the stream only names the dictionary by its ID,
-// so readers must be given it, see ReaderDicts.
-// Readers also take it from a stream before in the same file that embedded it,
-// unless streams embedded or named 8 other dictionaries since.
+// so readers must be given it, see ReaderDicts, also when an earlier stream in the same file embeds it.
 func WriterDictID(d *Dict) WriterOption {
 	return func(w *Writer) error {
 		if notDict(d) {

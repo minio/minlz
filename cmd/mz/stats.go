@@ -734,7 +734,8 @@ func (t *typeStats) add(out, comp uint64) {
 type dictSet struct {
 	rep  *fileReport
 	opts statsOpts
-	// list holds the dictionaries of 0x21 chunks, most recently used first (SPEC_DICT.md 3.2).
+	// list holds the dictionaries of the last 0x21 chunks, most recently used first, so that a 0x21 chunk with
+	// the same bytes is parsed once. 0x22 chunks don't resolve to them: streams are independent (SPEC_DICT.md 3.2).
 	list [8]*statsDict
 	// app holds the dictionaries that 0x22 chunks found in -dict or with opts.resolve, by ID.
 	app map[uint64]*statsDict
@@ -765,12 +766,10 @@ func (s *dictSet) included(b []byte) (*statsDict, error) {
 	return sd, nil
 }
 
-// named returns the dictionary that a 0x22 chunk names by its ID: from the list, or else from the application.
+// named returns the dictionary that a 0x22 chunk names by its ID, from the application.
 func (s *dictSet) named(id uint64) (*statsDict, error) {
-	sd := s.find(id)
-	if sd != nil {
-		s.use(sd)
-	} else if sd = s.app[id]; sd == nil {
+	sd := s.app[id]
+	if sd == nil {
 		d, err := s.appDict(id)
 		if err != nil {
 			return nil, err

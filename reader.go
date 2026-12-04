@@ -159,8 +159,8 @@ func ReaderDictResolver(fn func(id uint64) (*Dict, error)) ReaderOption {
 // the size of Dict.Bytes without a comment. Larger ones give ErrTooLarge.
 // The default allows the largest dictionary, about 4.4 MB.
 // The content and the phrase book of a dictionary can be stored compressed, so whatever its stored size,
-// a dictionary that the reader keeps can take up to about 4.7 MB more memory. The reader keeps up to 8 dictionaries
-// of a file, and after ReadSeeker or Index.NewReader up to 8 more, that it read before a seek or at index entries.
+// a dictionary that the reader keeps can take up to about 4.7 MB more memory. A ReadSeeker keeps up to 8 of them
+// for later seeks.
 func ReaderMaxDictSize(n int) ReaderOption {
 	return func(r *Reader) error {
 		if n <= 0 {
@@ -207,8 +207,6 @@ type Reader struct {
 	// until the dictionary chunk.
 	dict     *Dict
 	wantDict bool
-	// list has the dictionaries of dictionary chunks (SPEC_DICT.md 3.2).
-	list dictList
 	// dicts and resolver have the caller's dictionaries.
 	dicts       []*Dict
 	resolver    func(id uint64) (*Dict, error)
@@ -217,7 +215,7 @@ type Reader struct {
 	// ix reads the file for starts at entries of index, after ReadSeeker and Index.NewReader, or is nil.
 	ix *indexReads
 	// listed is set after a start at an entry of an index that lists streams, until the next start:
-	// the reader then checks the streams it reads against the list, and resolves 0x22 chunks with it (SPEC_DICT.md 3.4).
+	// the reader then checks the streams it reads against those that the index lists (SPEC_DICT.md 3.4).
 	// listedAt is the listed stream whose identifier the reader read last, until its dictionary chunk.
 	listed   bool
 	listedAt *StreamInfo
@@ -229,11 +227,13 @@ type indexReads struct {
 	src io.ReadSeeker
 	// checked has the listed streams whose identifier and dictionary chunk were read and checked.
 	checked []bool
-	// loaded has dictionaries read from the file.
-	loaded dictList
-	// embeds has the first listed stream with a 0x21 chunk of each dictionary, once needed.
-	embeds map[uint64]int
+	// dicts has the dictionaries of the 0x21 chunks of up to maxSeekDicts checked streams, by stream,
+	// for later starts in them.
+	dicts map[int]*Dict
 }
+
+// maxSeekDicts is the most dictionaries that indexReads keeps.
+const maxSeekDicts = 8
 
 // readAt reads len(b) bytes at compressed offset off, and leaves src where it was.
 func (x *indexReads) readAt(b []byte, off int64) (err error) {
@@ -279,36 +279,31 @@ func (b *decBuf) room(n int, sd *Dict, limit, alloc int) ([]byte, int) {
 	return b.b[:cl+n], cl
 }
 
-// dictList holds dictionaries, most recently used first.
-type dictList [8]*Dict
-
-// use puts d first, and drops it from a later place, or the last one if it wasn't in the list.
-func (l *dictList) use(d *Dict) {
-	i := len(l) - 1
-	for j, e := range l {
-		if e == nil || e.ID() == d.ID() {
-			i = j
-			break
-		}
-	}
-	copy(l[1:i+1], l[:i])
-	l[0] = d
+// storedAs reports whether d is the dictionary stored as b, the data of a 0x21 chunk.
+// The same bytes are the same dictionary, so d can stand in for b parsed.
+func storedAs(d *Dict, b []byte) bool {
+	return d != nil && d.ID() == binary.LittleEndian.Uint64(b) && bytes.Equal(d.bare, b)
 }
 
-// find returns the dictionary with ID id, or nil.
-func (l *dictList) find(id uint64) *Dict {
-	for _, d := range l {
-		if d != nil && d.ID() == id {
-			return d
+// parseStored returns the dictionary stored as b, the data of a 0x21 chunk: one of dicts, or else b parsed, which it keeps.
+func parseStored(b []byte, dicts []*Dict) (*Dict, error) {
+	for _, d := range dicts {
+		if storedAs(d, b) {
+			return d, nil
 		}
 	}
-	return nil
+	d, err := parseDict(b)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid dictionary", err)
+	}
+	return d, nil
 }
 
-// streamDicts resolves the dictionary chunks of streams for the searchers and BuildSidecar, as a Reader does
-// from the start of a file: with the list of 0x21 chunks, then the application's dictionaries (SPEC_DICT.md 3.2).
+// streamDicts resolves the dictionary chunks of streams for the searchers and BuildSidecar, as a Reader does:
+// 0x22 chunks to the application's dictionaries (SPEC_DICT.md 3.2).
 type streamDicts struct {
-	list     dictList
+	// last is the dictionary of the last 0x21 chunk, which a 0x21 chunk with the same bytes reuses.
+	last     *Dict
 	dicts    []*Dict
 	resolver func(id uint64) (*Dict, error)
 }
@@ -323,7 +318,7 @@ func (s *streamDicts) read(r io.Reader, typ byte, n int) (*Dict, error) {
 		if err := readFullCorrupt(r, id[:]); err != nil {
 			return nil, err
 		}
-		return s.named(binary.LittleEndian.Uint64(id[:]))
+		return appDict(s.dicts, s.resolver, binary.LittleEndian.Uint64(id[:]))
 	}
 	if n < dictIDSize+2 || n > dictMaxSize {
 		return nil, ErrCorrupt
@@ -335,35 +330,17 @@ func (s *streamDicts) read(r io.Reader, typ byte, n int) (*Dict, error) {
 	return s.embedded(b)
 }
 
-// embedded returns the dictionary stored as b, the data of a 0x21 chunk, which it keeps, and puts it first in the list.
-// A dictionary with the same bytes in the list or the application's is the same, and keeps decode buffers that hold its content.
+// embedded returns the dictionary stored as b, the data of a 0x21 chunk.
+// The last one or one of the application's with the same bytes keeps decode buffers that hold its content.
 func (s *streamDicts) embedded(b []byte) (*Dict, error) {
-	id := binary.LittleEndian.Uint64(b)
-	same := func(d *Dict) bool { return d != nil && d.ID() == id && bytes.Equal(d.bare, b) }
-	d := s.list.find(id)
-	if !same(d) {
-		d = nil
-		if i := slices.IndexFunc(s.dicts, same); i >= 0 {
-			d = s.dicts[i]
-		}
+	if storedAs(s.last, b) {
+		return s.last, nil
 	}
-	if d == nil {
-		var err error
-		if d, err = parseDict(b); err != nil {
-			return nil, fmt.Errorf("%w: invalid dictionary", err)
-		}
+	d, err := parseStored(b, s.dicts)
+	if err == nil {
+		s.last = d
 	}
-	s.list.use(d)
-	return d, nil
-}
-
-// named returns the dictionary with ID id of a 0x22 chunk: from the list, which puts it first, else the application's.
-func (s *streamDicts) named(id uint64) (*Dict, error) {
-	if d := s.list.find(id); d != nil {
-		s.list.use(d)
-		return d, nil
-	}
-	return appDict(s.dicts, s.resolver, id)
+	return d, err
 }
 
 // GetBufferCapacity returns the capacity of the internal buffer.
@@ -408,7 +385,7 @@ func (r *Reader) Reset(reader io.Reader) {
 	r.snappyFrame = false
 	r.maxBlock = r.maxBlockOrg
 	r.maxBufSize = MaxEncodedLen(r.maxBlock) + checksumSize
-	r.dict, r.wantDict, r.list, r.dbuf.d = nil, false, dictList{}, nil
+	r.dict, r.wantDict, r.dbuf.d = nil, false, nil
 	r.ix, r.listed, r.listedAt = nil, false, nil
 }
 
@@ -1494,7 +1471,7 @@ func (r *Reader) readDict(typ byte, n int) bool {
 			r.err = ErrCorrupt
 			break
 		}
-		r.dict, r.err = r.findDict(id)
+		r.dict, r.err = r.callerDict(id)
 	}
 	if r.err == nil && at != nil && r.dict.ID() != at.DictID {
 		r.err = ErrCorrupt
@@ -1502,7 +1479,7 @@ func (r *Reader) readDict(typ byte, n int) bool {
 	return r.err == nil
 }
 
-// embeddedDict reads and returns the dictionary of a 0x21 chunk of n bytes, and puts it first in the list.
+// embeddedDict reads and returns the dictionary of a 0x21 chunk of n bytes.
 func (r *Reader) embeddedDict(n int) (*Dict, error) {
 	switch {
 	case n < dictIDSize+2 || n > dictMaxSize:
@@ -1514,53 +1491,27 @@ func (r *Reader) embeddedDict(n int) (*Dict, error) {
 	if !r.readFull(b, false) {
 		return nil, r.err
 	}
-	d, err := r.dictOf(b)
-	if err != nil {
-		return nil, err
-	}
-	r.list.use(d)
-	return d, nil
+	return r.dictOf(b)
 }
 
-// dictOf returns the dictionary stored as b: one the reader has with the same bytes, or else b parsed, which it keeps.
+// dictOf returns the dictionary stored as b, the data of a 0x21 chunk: one the reader has with the same bytes,
+// which keeps decode buffers that hold its content, or else b parsed, which it keeps.
 func (r *Reader) dictOf(b []byte) (*Dict, error) {
-	// The same bytes are the same dictionary, so the decode buffers keep its content.
-	id := binary.LittleEndian.Uint64(b)
-	same := func(d *Dict) bool { return d != nil && d.ID() == id && bytes.Equal(d.bare, b) }
-	if d := r.list.find(id); same(d) {
-		return d, nil
+	if storedAs(r.dbuf.d, b) {
+		return r.dbuf.d, nil
 	}
 	if r.ix != nil {
-		if d := r.ix.loaded.find(id); same(d) {
-			return d, nil
+		for _, d := range r.ix.dicts {
+			if storedAs(d, b) {
+				return d, nil
+			}
 		}
 	}
-	for _, d := range r.dicts {
-		if same(d) {
-			return d, nil
-		}
-	}
-	d, err := parseDict(b)
-	if err != nil {
-		return nil, fmt.Errorf("%w: invalid dictionary", err)
-	}
-	return d, nil
-}
-
-// findDict returns the dictionary with ID id of a 0x22 chunk: from the list, then after a start at an entry of
-// an index that lists streams from the file, then the caller's.
-func (r *Reader) findDict(id uint64) (*Dict, error) {
-	if d := r.list.find(id); d != nil {
-		r.list.use(d)
-		return d, nil
-	}
-	if r.listed {
-		return r.indexDict(id)
-	}
-	return r.callerDict(id)
+	return parseStored(b, r.dicts)
 }
 
 // callerDict returns the dictionary with ID id that the caller gave, or DictMissingError.
+// 0x22 chunks resolve to no other dictionary, as streams are independent (SPEC_DICT.md 3.2).
 func (r *Reader) callerDict(id uint64) (*Dict, error) {
 	return appDict(r.dicts, r.resolver, id)
 }
@@ -1995,8 +1946,8 @@ type ReadSeeker struct {
 // Compressed offset 0 of the index is at offset 0 of the input.
 // A seek through an index that lists streams, as indexes of streams with dictionaries do, reads and checks
 // the identifier and the dictionary chunk of the stream it seeks into first, see Index.NewReader.
-// The ReadSeeker keeps the dictionaries it read for later seeks.
-// If neither the stream, the index nor ReaderDicts or ReaderDictResolver has the dictionary of the stream,
+// The ReadSeeker keeps up to 8 dictionaries it read for later seeks into their streams.
+// If the stream names its dictionary by ID, and neither ReaderDicts nor ReaderDictResolver has it,
 // the seek returns a DictMissingError, and the reader stays where it was.
 // After a seek through other indexes, SIMD chunks and blocks up to ReaderMaxBlockSize are accepted
 // until a stream identifier is read, and the size in the next EOF chunk is only checked against a range.
@@ -2150,12 +2101,6 @@ func (r *Reader) startEntry(e IndexEntry) error {
 	if s.MaxBlockSize > r.maxBlockOrg {
 		return ErrTooLarge
 	}
-	// The dictionaries in the list stay at hand for 0x22 chunks.
-	for _, ld := range slices.Backward(r.list[:]) {
-		if ld != nil {
-			r.ix.loaded.use(ld)
-		}
-	}
 	d, err := r.streamDict(k)
 	if err != nil {
 		return err
@@ -2167,11 +2112,6 @@ func (r *Reader) startEntry(e IndexEntry) error {
 	}
 	if _, err := r.ix.src.Seek(c, io.SeekStart); err != nil {
 		return err
-	}
-	// The list starts empty at the identifier.
-	r.list = dictList{}
-	if s.DictSize > 0 {
-		r.list.use(d)
 	}
 	r.dict, r.wantDict, r.listed, r.listedAt = d, false, true, nil
 	r.maxBlock, r.simd, r.snappyFrame = s.MaxBlockSize, s.SIMD, false
@@ -2227,7 +2167,7 @@ func (r *Reader) startLenient(c, u int64) error {
 	r.streamStart = u
 	r.readHeader, r.wantDict = true, false
 	// Until the next stream identifier, there is no dictionary (SPEC_DICT.md 3.4).
-	r.dict, r.list = nil, dictList{}
+	r.dict = nil
 
 	// Drop the decoded block, or the in-block check of Seek would serve it for offsets before u.
 	r.i, r.j = 0, 0
@@ -2236,50 +2176,28 @@ func (r *Reader) startLenient(c, u int64) error {
 }
 
 // streamDict returns the dictionary of listed stream k, which a decoder that starts in the stream uses (SPEC_DICT.md 3.4):
-// that of its 0x21 chunk, or for a 0x22 chunk one that indexDict finds. Streams without one have nil.
+// that of its 0x21 chunk, or for a 0x22 chunk the caller's. Streams without one have nil.
 func (r *Reader) streamDict(k int) (*Dict, error) {
 	d, err := r.checkListed(k)
 	if s := &r.index.Streams[k]; err == nil && s.HasDict && s.DictSize == 0 {
-		return r.indexDict(s.DictID)
+		return r.callerDict(s.DictID)
 	}
 	return d, err
 }
 
-// indexDict returns the dictionary with ID id of a 0x22 chunk that the list doesn't have, after a start at an entry
-// of an index that lists streams: one read from the file, else that of the first listed 0x21 chunk with the ID,
-// else the caller's (SPEC_DICT.md 3.4).
-func (r *Reader) indexDict(id uint64) (*Dict, error) {
-	x := r.ix
-	if d := x.loaded.find(id); d != nil {
-		return d, nil
-	}
-	if x.embeds == nil {
-		x.embeds = make(map[uint64]int)
-		for k, s := range slices.Backward(r.index.Streams) {
-			if s.DictSize > 0 {
-				x.embeds[s.DictID] = k
-			}
-		}
-	}
-	if k, ok := x.embeds[id]; ok {
-		return r.checkListed(k)
-	}
-	return r.callerDict(id)
-}
-
 // checkListed reads the identifier and the dictionary chunk of listed stream k at its offset, and checks that they are
-// those that the index lists (SPEC_DICT.md A.3), unless it did before and has the dictionary of a 0x21 chunk at hand.
+// those that the index lists (SPEC_DICT.md A.3), unless it did before and keeps the dictionary of its 0x21 chunk.
 // It returns the dictionary of a 0x21 chunk, and else nil.
 func (r *Reader) checkListed(k int) (*Dict, error) {
 	s, x := &r.index.Streams[k], r.ix
 	if x.checked == nil {
-		x.checked = make([]bool, len(r.index.Streams))
+		x.checked, x.dicts = make([]bool, len(r.index.Streams)), make(map[int]*Dict)
 	}
 	if x.checked[k] {
 		if s.DictSize == 0 {
 			return nil, nil
 		}
-		if d := x.loaded.find(s.DictID); d != nil {
+		if d := x.dicts[k]; d != nil {
 			return d, nil
 		}
 	}
@@ -2314,7 +2232,10 @@ func (r *Reader) checkListed(k int) (*Dict, error) {
 			if d, err = r.dictOf(dc[chunkHeaderSize:]); err != nil {
 				return nil, err
 			}
-			x.loaded.use(d)
+			if len(x.dicts) == maxSeekDicts {
+				clear(x.dicts)
+			}
+			x.dicts[k] = d
 		}
 	}
 	x.checked[k] = true

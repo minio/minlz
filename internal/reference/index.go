@@ -342,9 +342,8 @@ func (i *Index) streamOf(c int64) int {
 //
 // From an entry of a 0x41 index, it first reads the identifier and the dictionary chunk of the entry's stream at its
 // position, and checks that they are what the index lists. It then decodes from the entry as if it had read them,
-// with the list of embedded dictionaries starting empty at the identifier, and checks the streams it reads against
-// the index. 0x22 chunks resolve to the list, then to the 0x21 chunk of the first listed stream with the ID,
-// then to the application's dictionaries (SPEC_DICT.md 3.4).
+// and checks the streams it reads against the index. 0x22 chunks resolve to the application's dictionaries,
+// as from the start of the file (SPEC_DICT.md 3.2, 3.4).
 //
 // From an entry of a 0x40 index, it has no dictionary until it reads a stream identifier, accepts blocks of up to
 // 8 MiB and SIMD blocks until then, and doesn't check the size in EOF chunks (SPEC.md 4.12).
@@ -364,16 +363,13 @@ func (i *Index) DecodeEntry(src []byte, n int, dicts []*Dict) ([]byte, error) {
 		s.idx, s.src = i, src
 		d, err := s.readListed(k)
 		if err == nil && st.dict() && st.Size == 0 {
-			d, err = s.resolve(st.ID)
+			d, err = appDict(s.dicts, st.ID)
 		}
 		if err != nil {
 			return nil, err
 		}
 		id, _ := parseStreamID(append([]byte("MinLz"), st.Identifier...))
 		s.maxBlock, s.simd, s.dict = id.maxBlock, id.simd, d
-		if st.Size > 0 {
-			s.use(d)
-		}
 		// From an entry at the identifier, decoding goes on after the dictionary chunk, with the size of the stream known.
 		if e.CompressedOffset == st.Position {
 			s.pos += st.startLen()

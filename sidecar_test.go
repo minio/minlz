@@ -2490,9 +2490,9 @@ func testConcatSearch(t *testing.T, name string, search func([]byte, func(Search
 	}
 }
 
-// TestSidecarDictConcat checks searches of concatenated streams with dictionaries: nine streams embed nine dictionaries,
-// so the list of 8 drops the first. Then streams name the second, which the list has, and the first, which only
-// the application has, and others have a phrase book, a dictionary that only the application has, or none.
+// TestSidecarDictConcat checks searches of concatenated streams with dictionaries: nine streams embed nine dictionaries.
+// Then streams name the second and the first, which they need from the application, as streams are independent
+// (SPEC_DICT.md 3.2), and others have a phrase book, a dictionary that only the application has, or none.
 func TestSidecarDictConcat(t *testing.T) {
 	const bs, needle = 32 << 10, "CONCAT-NEEDLE"
 	cfg := NewSearchTableConfig().WithMatchLen(6)
@@ -2529,7 +2529,7 @@ func TestSidecarDictConcat(t *testing.T) {
 		plain = append(plain, testDictStream(t, data, i%4, opts...)...)
 		tabled = append(tabled, testDictStream(t, data, i%4, append(opts, WriterSearchTable(cfg))...)...)
 	}
-	appDicts := []*Dict{dicts[0], app}
+	appDicts := []*Dict{dicts[1], dicts[0], app}
 	testDictRead(t, plain, all, appDicts...)
 
 	var side, ext, ext2, stripped bytes.Buffer
@@ -2560,25 +2560,23 @@ func TestSidecarDictConcat(t *testing.T) {
 	}
 	testConcatSearch(t, "BlockSearcher", NewBlockSearcher(bytes.NewReader(tabled), BlockSearchDicts(appDicts...)).Search, datas, []byte(needle))
 
-	// Without the first dictionary, which the list dropped, or without the other one of the application, it is missing.
+	// Without one of the application's dictionaries, it is missing, also one that an earlier stream embeds.
 	fn := func(SearchResult) error { return nil }
-	for _, d := range appDicts {
-		missingID := appDicts[0].ID()
-		if d == appDicts[0] {
-			missingID = app.ID()
-		}
+	for i, d := range appDicts {
+		given := slices.Delete(slices.Clone(appDicts), i, i+1)
 		var missing DictMissingError
+		var rmissing reference.DictMissingError
 		for name, err := range map[string]error{
-			"BuildSidecar":    BuildSidecar(io.Discard, bytes.NewReader(plain), SidecarSearchTable(cfg), SidecarDicts(d)),
-			"SidecarSearcher": NewSidecarSearcher(bytes.NewReader(plain), bytes.NewReader(side.Bytes()), BlockSearchDicts(d)).Search([]byte(needle), fn),
-			"BlockSearcher":   NewBlockSearcher(bytes.NewReader(tabled), BlockSearchDicts(d)).Search([]byte(needle), fn),
+			"BuildSidecar":    BuildSidecar(io.Discard, bytes.NewReader(plain), SidecarSearchTable(cfg), SidecarDicts(given...)),
+			"SidecarSearcher": NewSidecarSearcher(bytes.NewReader(plain), bytes.NewReader(side.Bytes()), BlockSearchDicts(given...)).Search([]byte(needle), fn),
+			"BlockSearcher":   NewBlockSearcher(bytes.NewReader(tabled), BlockSearchDicts(given...)).Search([]byte(needle), fn),
 		} {
-			if !errors.As(err, &missing) || missing.ID != missingID {
-				t.Errorf("%s with dictionary %s only: %v", name, dictIDString(d.ID()), err)
+			if !errors.As(err, &missing) || missing.ID != d.ID() {
+				t.Errorf("%s without dictionary %s: %v", name, dictIDString(d.ID()), err)
 			}
 		}
-		if _, err := reference.DecodeSidecar(side.Bytes(), plain, testRefDicts(t, []*Dict{d})); !errors.As(err, new(reference.DictMissingError)) {
-			t.Errorf("reference with dictionary %s only: %v", dictIDString(d.ID()), err)
+		if _, err := reference.DecodeSidecar(side.Bytes(), plain, testRefDicts(t, given)); !errors.As(err, &rmissing) || rmissing.ID != d.ID() {
+			t.Errorf("reference without dictionary %s: %v", dictIDString(d.ID()), err)
 		}
 	}
 }

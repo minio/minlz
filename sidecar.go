@@ -404,7 +404,7 @@ func emitEOFChunk(dst io.Writer, uncompSize uint64) (int, error) {
 //
 // The sidecar of a stream with a dictionary references its dictionary chunk.
 // Streams that name their dictionary by its ID need it from SidecarDicts or SidecarDictResolver,
-// unless an earlier stream of src embeds it, and BuildSidecar returns a DictMissingError without it.
+// and BuildSidecar returns a DictMissingError without it.
 func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err error) {
 	o := sidecarOpts{concurrency: runtime.GOMAXPROCS(0)}
 	for _, opt := range opts {

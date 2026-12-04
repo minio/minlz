@@ -444,7 +444,7 @@ func sidecarTestFiles(t testing.TB) (main, side, out []byte, app []*Dict) {
 		f.eof()
 		side = append(side, f.b[eof:]...)
 	}
-	return f.b, side, f.out, []*Dict{b}
+	return f.b, side, f.out, []*Dict{a, b}
 }
 
 // TestSidecarDict parses and decodes sidecars of streams with dictionaries (SPEC_DICT.md 3.5),
@@ -467,11 +467,13 @@ func TestSidecarDict(t *testing.T) {
 	if err != nil || !bytes.Equal(got, out) {
 		t.Fatalf("%d bytes, %v", len(got), err)
 	}
-	// The third stream names B, which only the application has.
-	got, err = DecodeSidecar(side, main, nil)
-	var missing DictMissingError
-	if !errors.As(err, &missing) || missing.ID != app[0].ID() || !bytes.HasPrefix(out, got) || len(got) == 0 {
-		t.Errorf("without the application's dictionary: %d bytes, %v", len(got), err)
+	// The second and third streams name A and B, which they need from the application, also A that the first embeds.
+	for i, d := range app {
+		got, err = DecodeSidecar(side, main, app[1-i:2-i])
+		var missing DictMissingError
+		if !errors.As(err, &missing) || missing.ID != d.ID() || !bytes.HasPrefix(out, got) || len(got) == 0 {
+			t.Errorf("without dictionary %d: %d bytes, %v", i, len(got), err)
+		}
 	}
 
 	// A main stream of one stream that embeds A, with one block.

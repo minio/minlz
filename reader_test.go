@@ -25,6 +25,7 @@ import (
 	"testing"
 
 	"github.com/klauspost/compress/s2"
+	"github.com/minio/minlz/internal/reference"
 	"github.com/zeebo/xxh3"
 )
 
@@ -785,11 +786,11 @@ func testEOF(n int) []byte {
 	return append([]byte{chunkTypeEOF, byte(len(size)), 0, 0}, size...)
 }
 
-// TestReaderDicts checks how readers find the dictionaries of streams: embedded, by ID from earlier streams
-// through the list of 8, and from the application.
+// TestReaderDicts checks how readers find the dictionaries of streams: embedded, or by ID from the application only,
+// also when an earlier stream embeds the dictionary (SPEC_DICT.md 3.2).
 func TestReaderDicts(t *testing.T) {
 	var dicts []*Dict
-	for i := range 10 {
+	for i := range 7 {
 		d, err := NewDict(testDictRecords(int64(10+i), 4<<10), -1)
 		if err != nil {
 			t.Fatal(err)
@@ -817,21 +818,13 @@ func TestReaderDicts(t *testing.T) {
 		return b, want
 	}
 
-	// Streams with other dictionaries and none, and one that names a dictionary that a stream before embedded.
+	// Streams with other dictionaries and none, and one that names a dictionary that a stream before embeds,
+	// which needs the application's.
 	s, want := concat([]bool{false, false, false, true}, dicts[0], nil, dicts[1], dicts[0])
-	testDictRead(t, s, want)
-
-	// Nine dictionaries embedded, then the first named by ID, which the list no longer has.
-	ds := append(slices.Clone(dicts[:9]), dicts[0])
-	s, want = concat([]bool{8: false, 9: true}, ds...)
-	testDictErr(t, "dropped from the list", s, DictMissingError{dicts[0].ID()}, nil)
+	testDictErr(t, "embedded before", s, DictMissingError{dicts[0].ID()}, nil)
 	testDictRead(t, s, want, dicts[0])
-	// A name moves a dictionary to the front of the list, so the next one embedded doesn't drop it.
-	ds = slices.Concat(dicts[:8], []*Dict{dicts[0], dicts[8], dicts[0]})
-	s, want = concat([]bool{8: true, 10: true}, ds...)
-	testDictRead(t, s, want)
 
-	// The application's dictionaries: the list, then the resolver.
+	// The application's dictionaries: ReaderDicts, then the resolver.
 	s, want = stream(5, dicts[3], true)
 	testDictErr(t, "missing", s, ErrDictMissing, nil)
 	var missing DictMissingError
@@ -884,13 +877,24 @@ func TestReaderDicts(t *testing.T) {
 	s2, _ := stream(7, dicts[6], false)
 	r := NewReader(bytes.NewReader(slices.Concat(s1, s1, s2)), ReaderDicts(dicts[6]))
 	// Reads smaller than a block, which decode in the buffers, after the content.
-	if _, err := io.CopyBuffer(struct{ io.Writer }{io.Discard}, struct{ io.Reader }{r}, make([]byte, 100)); err != nil {
-		t.Fatal(err)
+	var used []*Dict
+	for p := make([]byte, 100); ; {
+		_, err := r.Read(p)
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(used) == 0 || used[len(used)-1] != r.dict {
+			used = append(used, r.dict)
+		}
 	}
-	if r.list[0] != dicts[6] || r.list[1] == nil || r.list[1].ID() != dicts[5].ID() || r.list[2] != nil || r.dbuf.d != dicts[6] {
-		t.Errorf("list %v, buffer of %v", r.list, r.dbuf.d)
+	if len(used) != 2 || used[0].ID() != dicts[5].ID() || used[1] != dicts[6] || r.dbuf.d != dicts[6] {
+		t.Errorf("dictionaries %v, buffer of %v", used, r.dbuf.d)
 	}
-	// The list starts empty in each file: a reader reset to another one has none of the dictionaries before.
+	// A reader reset to another file decodes it as a new one: its stream that names the dictionary of the file before
+	// needs the application's.
 	s2, _ = stream(8, dicts[5], true)
 	r.Reset(bytes.NewReader(s2))
 	// Reset drops the dictionary of the decode buffer, and keeps the buffer.
@@ -899,6 +903,85 @@ func TestReaderDicts(t *testing.T) {
 	}
 	if _, err := io.ReadAll(struct{ io.Reader }{r}); !errors.Is(err, ErrDictMissing) {
 		t.Errorf("after Reset: got %v", err)
+	}
+}
+
+// TestReaderIndependentStreams checks that a stream decodes the same whatever streams come before it (SPEC_DICT.md 3.2).
+// File A embeds Z. File B has streams that embed D0-D6, name Z by ID, embed D7, and name D0 by ID.
+// A+B decodes as A, then B: read every way, from the entries of its index, and by the reference.
+func TestReaderIndependentStreams(t *testing.T) {
+	var ds []*Dict
+	for i := range 9 {
+		d, err := NewDict(testDictRecords(int64(40+i), 4<<10), -1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ds = append(ds, d)
+	}
+	z, d0 := ds[8], ds[0]
+	// file returns streams with the dictionaries dicts, by ID at the indexes byID, and their output.
+	file := func(seed int64, dicts []*Dict, byID ...int) (b, want []byte) {
+		for i, d := range dicts {
+			opt := WriterDict(d)
+			if slices.Contains(byID, i) {
+				opt = WriterDictID(d)
+			}
+			data := testDictRecords(seed+int64(i), 20<<10)
+			b, want = append(b, testDictStream(t, data, i%4, opt, WriterBlockSize(8<<10), WriterConcurrency(1))...), append(want, data...)
+		}
+		return b, want
+	}
+	a, aWant := file(60, []*Dict{z})
+	b, bWant := file(70, slices.Concat(ds[:7], []*Dict{z, ds[7], d0}), 7, 9)
+	ab, abWant := slices.Concat(a, b), slices.Concat(aWant, bWant)
+
+	// With Z and D0 from the application, B and A+B decode. Without D0, decoders from the entries of their indexes
+	// stop at the stream that names it as the reference does.
+	var abIdx []byte
+	for _, f := range []struct {
+		name       string
+		file, want []byte
+	}{{"B", b, bWant}, {"A+B", ab, abWant}} {
+		testDictRead(t, f.file, f.want, z, d0)
+		idx, err := IndexStream(bytes.NewReader(f.file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ix Index
+		if _, err := ix.Load(idx); err != nil || len(ix.Offsets) < 20 {
+			t.Fatalf("%s: %d entries, %v", f.name, len(ix.Offsets), err)
+		}
+		var offs []int64
+		for _, e := range ix.Offsets {
+			offs = append(offs, e.UncompressedOffset+777)
+		}
+		testIndexDecode(t, f.name, f.file, idx, f.want, offs, z, d0)
+		testIndexDecode(t, f.name+" without D0", f.file, idx, f.want, nil, z)
+		abIdx = idx
+	}
+	// Without Z or D0, A+B stops where B alone does, after the output of A, though A embeds Z and B embeds D0.
+	for _, missing := range []*Dict{z, d0} {
+		app := slices.DeleteFunc([]*Dict{z, d0}, func(d *Dict) bool { return d == missing })
+		want := DictMissingError{missing.ID()}
+		testDictErr(t, "A+B", ab, want, nil, ReaderDicts(app...))
+		gotB, errB := io.ReadAll(NewReader(bytes.NewReader(b), ReaderDicts(app...)))
+		gotAB, errAB := io.ReadAll(NewReader(bytes.NewReader(ab), ReaderDicts(app...)))
+		ref, refErr := reference.DecodeStream(bytes.NewReader(ab), testRefDicts(t, app))
+		if !errors.Is(errB, want) || !errors.Is(errAB, want) || !bytes.Equal(gotAB, slices.Concat(aWant, gotB)) || len(gotB) == 0 ||
+			!bytes.Equal(ref, gotAB) || !errors.Is(refErr, reference.DictMissingError{ID: missing.ID()}) {
+			t.Errorf("%x missing: B %d bytes, %v; A+B %d bytes, %v; reference %d bytes, %v", missing.ID(), len(gotB), errB, len(gotAB), errAB, len(ref), refErr)
+		}
+	}
+	// A ReadSeeker that read the stream that embeds D0 still needs D0 for the stream that names it.
+	rs, err := NewReader(bytes.NewReader(ab), ReaderDicts(z)).ReadSeeker(abIdx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rs.ReadAt(make([]byte, 100), int64(len(aWant))+1000); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rs.ReadAt(make([]byte, 100), int64(len(abWant))-1000); !errors.Is(err, DictMissingError{d0.ID()}) {
+		t.Errorf("seek into the stream that names D0: %v", err)
 	}
 }
 

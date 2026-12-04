@@ -44,13 +44,10 @@ const (
 	maxUserSkippableChunk    = 0xbf
 	minUserNonSkippableChunk = 0xc0
 	maxUserNonSkippableChunk = 0xfd
-
-	// maxListDicts is the number of dictionaries that the list of embedded dictionaries keeps (SPEC_DICT.md 3.2).
-	maxListDicts = 8
 )
 
 // DictMissingError reports a dictionary that a 0x22 chunk or an index entry names by its ID,
-// but that neither the stream nor the application has (SPEC_DICT.md 3.2, 3.4).
+// but that the application doesn't have (SPEC_DICT.md 3.2, 3.4).
 // It is not an error in the stream.
 type DictMissingError struct {
 	ID uint64
@@ -62,15 +59,15 @@ func (e DictMissingError) Error() string {
 
 // ReadStream is a reference reader of streams, as specified in SPEC.md, and of streams with dictionaries,
 // as specified in SPEC_DICT.md. It checks the stream r, and prints debug information to debugOut if it is not nil.
-// 0x22 chunks resolve only to dictionaries that 0x21 chunks embed.
+// It has no application dictionaries, so it stops at a 0x22 chunk with a DictMissingError.
 // This implementation is not optimized for speed, but for readability.
 func ReadStream(r io.Reader, debugOut io.Writer) error {
 	return ReadStreamDicts(r, debugOut, nil)
 }
 
 // ReadStreamDicts is ReadStream with the application's dictionaries dicts.
-// A 0x22 chunk resolves to the dictionary with its ID in the list of embedded dictionaries, or else in dicts.
-// If neither has it, ReadStreamDicts stops there with a DictMissingError (SPEC_DICT.md 3.2).
+// A 0x22 chunk resolves to the dictionary with its ID in dicts, also when another stream embeds a dictionary
+// with that ID. If dicts has none, ReadStreamDicts stops there with a DictMissingError (SPEC_DICT.md 3.2).
 func ReadStreamDicts(r io.Reader, debugOut io.Writer, dicts []*Dict) error {
 	s := streamReader{debugOut: debugOut, dicts: dicts}
 	return s.read(r)
@@ -95,8 +92,6 @@ type streamReader struct {
 	simd     bool // bit 6 of the stream identifier
 	wantDict bool // the identifier has the dictionary flag, and the dictionary chunk comes next
 	dict     *Dict
-	// list holds the dictionaries of 0x21 chunks, most recently used first (SPEC_DICT.md 3.2).
-	list []*Dict
 	// size is the output since the stream identifier. After starting at an index entry,
 	// it is unknown until the next identifier or EOF chunk (SPEC.md 4.12).
 	size        uint64
@@ -105,9 +100,8 @@ type streamReader struct {
 	// pos is the offset of the next chunk, and at that of the chunk being read.
 	pos, at int64
 
-	// After starting at an entry of the 0x41 index idx, 0x22 chunks also resolve to the 0x21 chunks of the streams
-	// of idx in src, and the streams read must agree with idx. listedAt is the listed stream whose identifier was read,
-	// until its dictionary chunk (SPEC_DICT.md 3.4, A.3).
+	// After starting at an entry of the 0x41 index idx of src, the streams read must agree with idx.
+	// listedAt is the listed stream whose identifier was read, until its dictionary chunk (SPEC_DICT.md 3.4, A.3).
 	idx      *Index
 	src      []byte
 	listedAt *IndexStream
@@ -264,7 +258,6 @@ func (s *streamReader) chunk(typ byte, data []byte) error {
 			return fmt.Errorf("dictionary chunk: %w", err)
 		}
 		s.println("Dictionary:", fmt.Sprintf("%016x", d.ID()), "content:", len(d.content))
-		s.use(d)
 		s.dict = d
 	case ChunkDictID:
 		if err := s.checkListedDict(typ, data); err != nil {
@@ -273,7 +266,7 @@ func (s *streamReader) chunk(typ byte, data []byte) error {
 		if len(data) != 8 {
 			return fmt.Errorf("dictionary ID chunk of %d bytes, want 8", len(data))
 		}
-		d, err := s.resolve(binary.LittleEndian.Uint64(data))
+		d, err := appDict(s.dicts, binary.LittleEndian.Uint64(data))
 		if err != nil {
 			return err
 		}
@@ -371,38 +364,6 @@ func (s *streamReader) output(b []byte) {
 	if s.out != nil {
 		s.out.Write(b)
 	}
-}
-
-// use puts d first in the list of embedded dictionaries, removes its ID from a later place,
-// and drops a ninth dictionary (SPEC_DICT.md 3.2).
-func (s *streamReader) use(d *Dict) {
-	list := []*Dict{d}
-	for _, e := range s.list {
-		if e.ID() != d.ID() && len(list) < maxListDicts {
-			list = append(list, e)
-		}
-	}
-	s.list = list
-}
-
-// resolve returns the dictionary of a 0x22 chunk with the ID id: the one in the list, which moves first,
-// else after starting at an entry of a 0x41 index that of the 0x21 chunk of the first listed stream with the ID,
-// which doesn't enter the list, else the application's (SPEC_DICT.md 3.2, 3.4).
-func (s *streamReader) resolve(id uint64) (*Dict, error) {
-	for _, d := range s.list {
-		if d.ID() == id {
-			s.use(d)
-			return d, nil
-		}
-	}
-	if s.idx != nil {
-		for k, st := range s.idx.Streams {
-			if st.Size > 0 && st.ID == id {
-				return s.readListed(k)
-			}
-		}
-	}
-	return appDict(s.dicts, id)
 }
 
 // checkIdentifier checks the stream identifier with the data at s.at, after starting at an entry of the 0x41 index

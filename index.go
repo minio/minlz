@@ -24,8 +24,6 @@ import (
 	"math"
 	"slices"
 	"sort"
-
-	"github.com/zeebo/xxh3"
 )
 
 const (
@@ -277,9 +275,8 @@ func (i *Index) streamAt(c int64) int {
 //
 // It decodes from the entry that FindEntry gives. If the index lists the stream of the entry,
 // NewReader first reads the identifier and the dictionary chunk of the stream, and returns ErrCorrupt
-// if they are not what the index lists. The dictionary of the stream comes from its 0x21 chunk,
-// a 0x21 chunk of another stream that the index lists, or ReaderDicts and ReaderDictResolver,
-// and if none has it, NewReader returns a DictMissingError.
+// if they are not what the index lists. A stream that names its dictionary by ID needs it from ReaderDicts
+// or ReaderDictResolver, and if neither has it, NewReader returns a DictMissingError.
 // Pass the dictionaries with ReaderDicts to spare readers parsing them again.
 // Entries of indexes that list no streams start as after a seek of a ReadSeeker.
 func (i *Index) NewReader(ra io.ReaderAt, offset int64, opts ...ReaderOption) (*Reader, error) {
@@ -816,8 +813,7 @@ func identifierAt(rs io.ReadSeeker, off int64) (bool, error) {
 // IndexStream will return an index for a stream.
 // The stream structure will be checked, but
 // data within blocks is not verified.
-// If a stream has a dictionary, the index lists streams: the stream of each entry, and the first stream
-// that embeds each dictionary that a later stream names by its ID. It then has no entries in S2 and Snappy streams.
+// If a stream has a dictionary, the index lists the stream of each entry. It then has no entries in S2 and Snappy streams.
 // The returned index can either be appended to the end of the stream
 // or stored separately.
 func IndexStream(r io.Reader) ([]byte, error) {
@@ -825,15 +821,12 @@ func IndexStream(r io.Reader) ([]byte, error) {
 	var buf [MaxUserChunkSize]byte
 	var readHeader, simd, wantDict, ended bool
 	maxBlock := maxBlockSize
-	// The dictionaries of dictionary chunks (0x21), up to maxIndexStreams of them: their content size, whether they have
-	// a phrase book, the first stream that embeds each, and whether a 0x22 chunk names it after that.
+	// The dictionary of a 0x21 chunk: its content size, and whether it has a phrase book.
 	type dictInfo struct {
-		content        int
-		phrases, named bool
-		first          StreamInfo
+		content int
+		phrases bool
 	}
-	embedded := make(map[uint64]*dictInfo)
-	// cur is the stream being read, without an identifier for S2 and Snappy, and info its dictionary, if it is known.
+	// cur is the stream being read, without an identifier for S2 and Snappy, and info the dictionary of its 0x21 chunk.
 	// held has the streams that held an entry when it was added, and dicts is set once a stream has a dictionary.
 	var cur StreamInfo
 	var info *dictInfo
@@ -860,13 +853,7 @@ func IndexStream(r io.Reader) ([]byte, error) {
 					return nil, ErrCorrupt
 				}
 				if dicts {
-					var extra []StreamInfo
-					for _, e := range embedded {
-						if e.named {
-							extra = append(extra, e.first)
-						}
-					}
-					i.listHeld(held, extra)
+					i.listHeld(held)
 				}
 				return i.appendTo(nil, i.TotalUncompressed, i.TotalCompressed), nil
 			}
@@ -995,30 +982,17 @@ func IndexStream(r io.Reader) ([]byte, error) {
 			if chunkLen < dictIDSize || chunkType == chunkTypeDictID && chunkLen != dictIDSize {
 				return nil, ErrCorrupt
 			}
-			id := binary.LittleEndian.Uint64(buf[:])
-			cur.DictID = id
-			info = embedded[id]
+			cur.DictID = binary.LittleEndian.Uint64(buf[:])
+			// The dictionary of a 0x22 chunk comes from the application, so its blocks are only checked when decoded.
 			if chunkType == chunkTypeDictID {
-				// The index lists the first stream that embeds a dictionary that a 0x22 chunk names (SPEC_DICT.md 3.4).
-				if info != nil {
-					info.named = true
-				}
 				continue
 			}
 			cur.DictSize = chunkHeaderSize + chunkLen
-			// A dictionary that was embedded before only needs its ID checked.
-			if info == nil || xxh3.Hash(buf[dictIDSize:chunkLen]) != id {
-				d, err := ParseDict(buf[:chunkLen])
-				if err != nil {
-					return nil, fmt.Errorf("%w: invalid dictionary", err)
-				}
-				// A later copy with a comment, whose bytes don't hash to the ID, keeps the first stream that embeds it.
-				first := info == nil
-				info = &dictInfo{content: len(d.content), phrases: d.phrases != nil, first: cur}
-				if first && len(embedded) < maxIndexStreams {
-					embedded[id] = info
-				}
+			d, err := ParseDict(buf[:chunkLen])
+			if err != nil {
+				return nil, fmt.Errorf("%w: invalid dictionary", err)
 			}
+			info = &dictInfo{content: len(d.content), phrases: d.phrases != nil}
 			continue
 		case chunkTypeEOF:
 			info, ended = nil, true
@@ -1051,9 +1025,9 @@ func entryStreams(held []StreamInfo, offs []OffsetPair) []StreamInfo {
 	return out
 }
 
-// listHeld makes i list the streams of its entries after reduction, which held has, and up to maxIndexStreams streams
-// in all, those of extra. Entries in streams that have no identifier to list, S2 and Snappy streams, are dropped.
-func (i *Index) listHeld(held, extra []StreamInfo) {
+// listHeld makes i list the streams of its entries after reduction, which held has, in offset order.
+// Entries in streams that have no identifier to list, S2 and Snappy streams, are dropped.
+func (i *Index) listHeld(held []StreamInfo) {
 	i.reduce()
 	held = entryStreams(held, i.Offsets)
 	n, k := 0, 0
@@ -1067,23 +1041,7 @@ func (i *Index) listHeld(held, extra []StreamInfo) {
 		}
 	}
 	i.Offsets = i.Offsets[:n]
-	held = slices.DeleteFunc(held, func(s StreamInfo) bool { return s.id == "" })
-	byOffset := func(a, b StreamInfo) int {
-		switch {
-		case a.Offset < b.Offset:
-			return -1
-		case a.Offset > b.Offset:
-			return 1
-		}
-		return 0
-	}
-	slices.SortFunc(extra, byOffset)
-	extra = slices.DeleteFunc(extra, func(s StreamInfo) bool {
-		_, found := slices.BinarySearchFunc(held, s, byOffset)
-		return found
-	})
-	i.Streams = append(held, extra[:min(len(extra), maxIndexStreams-len(held))]...)
-	slices.SortFunc(i.Streams, byOffset)
+	i.Streams = slices.DeleteFunc(held, func(s StreamInfo) bool { return s.id == "" })
 	i.listStreams = true
 }
 

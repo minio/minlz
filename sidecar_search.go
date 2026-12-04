@@ -242,7 +242,6 @@ func (s *SidecarSearcher) Search(pattern []byte, fn func(SearchResult) error) er
 	s.blockStart = 0
 	s.pending = s.pending[:0]
 	s.streamInfos = s.streamInfos[:0]
-	s.dicts.list = dictList{}
 
 	// Read sidecar stream header.
 	if _, err := s.readFull(s.tmp[:4]); err != nil {
@@ -1284,8 +1283,7 @@ func (s *SidecarSearcher) discard(n int) error {
 	return err
 }
 
-// readDict reads the dictionary chunk at offset off in the main stream, and returns its dictionary.
-// 0x21 chunks enter the list of embedded dictionaries that 0x22 chunks resolve with (SPEC_DICT.md 3.5).
+// readDict reads the dictionary chunk at offset off in the main stream, and returns its dictionary (SPEC_DICT.md 3.5).
 func (s *SidecarSearcher) readDict(off int64) (*Dict, error) {
 	var hdr [4]byte
 	if n, err := s.main.ReadAt(hdr[:], off); n < len(hdr) {
