@@ -775,6 +775,31 @@ func TestStatsDictCLI(t *testing.T) {
 	mzFail(t, dir, "not a directory", "stats", "-dict.dir", "nodir", "in/s.mz")
 }
 
+// TestStatsFiles checks that mz stats writes the text or CSV report of each file before it reads the next, so it
+// doesn't keep the phrase counters of all files, and that JSON has all files. A file that fails is left out.
+func TestStatsFiles(t *testing.T) {
+	d, err := minlz.NewDict(testDictRecords(100000, 80), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	testWriteFiles(t, dir, map[string][]byte{"a.mz": testDictStream(t, testDictRecords(0, 500), minlz.WriterDict(d)),
+		"b": []byte("not a stream"), "c.mz": testDictStream(t, testDictRecords(500, 500))})
+	fail := []byte("b: not a MinLZ stream or block (first byte 0x6e)\n")
+	for _, format := range []string{"-q", "-csv"} {
+		want := slices.Concat(mzOK(t, dir, "stats", format, "a.mz"), fail, mzOK(t, dir, "stats", format, "c.mz"))
+		if got := mzOK(t, dir, "stats", format, "a.mz", "b", "c.mz"); !bytes.Equal(got, want) {
+			t.Errorf("mz stats %s: got:\n%s\nwant:\n%s", format, got, want)
+		}
+	}
+	out, ok := bytes.CutPrefix(mzOK(t, dir, "stats", "-json", "a.mz", "b", "c.mz"), fail)
+	var rep jsonReport
+	if err := json.Unmarshal(out, &rep); !ok || err != nil || len(rep.Files) != 2 || rep.Files[0].Name != "a.mz" || rep.Files[1].Name != "c.mz" ||
+		len(rep.Files[0].Dictionaries) != 1 {
+		t.Errorf("JSON (%v):\n%s", err, out)
+	}
+}
+
 // TestStatsDictFraming checks the stream identifiers and dictionary chunks of streams with dictionaries,
 // and the blocks that may use them (SPEC.md 4.1.2, SPEC_DICT.md 3, A.3).
 func TestStatsDictFraming(t *testing.T) {

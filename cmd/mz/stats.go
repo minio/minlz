@@ -494,7 +494,8 @@ Options:`)
 		files = append(files, p)
 	}
 
-	reports := make([]fileReport, 0, len(files))
+	// Each report is rendered before the next file: with a phrase book, a report holds counters for all its phrases.
+	out := jsonReport{Files: make([]jsonFile, 0, len(files))}
 	for _, file := range files {
 		input = file
 		rep, err := statsFile(file, opts)
@@ -502,24 +503,19 @@ Options:`)
 			fmt.Fprintf(os.Stderr, "%s: %v\n", file, err)
 			continue
 		}
-		reports = append(reports, rep)
-	}
-
-	switch {
-	case opts.json:
-		out := jsonReport{Files: make([]jsonFile, 0, len(reports))}
-		for i := range reports {
-			out.Files = append(out.Files, buildJSONFile(&reports[i], opts))
+		switch {
+		case opts.json:
+			out.Files = append(out.Files, buildJSONFile(&rep, opts))
+		case opts.csv:
+			exitErr(renderCSV(os.Stdout, []fileReport{rep}, opts))
+		default:
+			renderText(os.Stdout, &rep, opts)
 		}
+	}
+	if opts.json {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		exitErr(enc.Encode(out))
-	case opts.csv:
-		exitErr(renderCSV(os.Stdout, reports, opts))
-	default:
-		for _, rep := range reports {
-			renderText(os.Stdout, &rep, opts)
-		}
 	}
 }
 
