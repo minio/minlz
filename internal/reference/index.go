@@ -110,6 +110,7 @@ func LoadIndexAfterHeader(b []byte) (*Index, error) {
 // A 0x41 index has its own header and trailer, and adds the streams (SPEC_DICT.md 3.4).
 func loadIndex(typ byte, b []byte) (*Index, error) {
 	var i Index
+	chunkLen := len(b)
 	header, trailer := IndexHeader, IndexTrailer
 	if typ == ChunkIndexDict {
 		header, trailer = IndexDictHeader, IndexDictTrailer
@@ -234,12 +235,15 @@ func loadIndex(typ byte, b []byte) (*Index, error) {
 	if len(b) < 4+len(trailer) {
 		return nil, io.ErrUnexpectedEOF
 	}
-
-	// Skip size...
-	b = b[4:]
-
-	// Check trailer...
-	if !bytes.Equal(b[:len(trailer)], []byte(trailer)) {
+	// The block size and the trailer end the chunk.
+	if len(b) > 4+len(trailer) {
+		return nil, fmt.Errorf("%d unexpected bytes in the index chunk", len(b)-4-len(trailer))
+	}
+	// The block size is the size of the whole chunk, with its header.
+	if size := binary.LittleEndian.Uint32(b); size != uint32(4+chunkLen) {
+		return nil, fmt.Errorf("invalid block size %d, want %d", size, 4+chunkLen)
+	}
+	if !bytes.Equal(b[4:], []byte(trailer)) {
 		return nil, errors.New("invalid index trailer")
 	}
 	return &i, nil

@@ -587,11 +587,8 @@ func (i *Index) Load(b []byte) ([]byte, error) {
 	if len(b) < 4+len(trailer) {
 		return b, io.ErrUnexpectedEOF
 	}
-	// Skip size...
-	b = b[4:]
-
-	// Check trailer...
-	if string(b[:len(trailer)]) != trailer {
+	// The block size, the size of the whole chunk, and the trailer end the chunk (SPEC.md 4.12).
+	if len(b) != 4+len(trailer) || binary.LittleEndian.Uint32(b) != uint32(skippableFrameHeader+chunkLen) || string(b[4:]) != trailer {
 		return b, ErrCorrupt
 	}
 	return next, nil
