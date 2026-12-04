@@ -103,7 +103,7 @@ Don't build one dictionary for very different kinds of data. Build one per kind 
 
 `mz dict build` works in two ways, depending on what you give it.
 
-**Several files:** each file is a sample, and files over 8 MB are cut into pieces of 8 MB. Use this for records and small files that you compress one by one. If your samples are in one large file, cut it into pieces with `-bs`:
+**Several files:** each file is a sample, and files over 8 MB are cut into pieces of 8 MB. A directory stands for all files below it, and `**` matches any number of directories, as in `logs/**/*.json`. Use this for records and small files that you compress one by one. If your samples are in one large file, cut it into pieces with `-bs`:
 
 ```
 λ mz dict build -level 2 records/*.json        each file is a sample

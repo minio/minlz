@@ -173,7 +173,9 @@ Each dictionary gets a comment that says how it was made: the version of mz, the
 date, the options, the input, the samples and the test result. -comment adds text
 to it. 'mz dict comment' shows and changes comments.
 
-Wildcards are accepted: testdir/*.json uses all files in testdir ending with .json
+Wildcards are accepted: testdir/*.json uses all files in testdir ending with .json.
+A directory stands for all files below it, and ** matches any number of directories:
+testdir/**/*.json uses all files below testdir ending with .json.
 
 Options:`)
 		fs.PrintDefaults()
@@ -217,7 +219,7 @@ Options:`)
 	}
 	checkComment(*comment)
 
-	files := globFiles(fs.Args())
+	files := sampleFiles(fs.Args())
 	stream := len(files) == 1
 	defTrain := "16M"
 	if stream {
@@ -978,6 +980,38 @@ func globFiles(patterns []string) []string {
 			exitErr(fmt.Errorf("unable to find file %v", pattern))
 		}
 		files = append(files, found...)
+	}
+	return files
+}
+
+// sampleFiles returns the files that the patterns match, with a directory standing for the regular files below it,
+// in lexical order, so the same input builds the same dictionary. Each file is in it once: ** matches directories
+// and the files in them.
+func sampleFiles(patterns []string) []string {
+	var files []string
+	seen := map[string]bool{}
+	add := func(name string) {
+		if !seen[name] {
+			seen[name] = true
+			files = append(files, name)
+		}
+	}
+	for _, name := range globFiles(patterns) {
+		st, err := os.Stat(name)
+		exitErr(err)
+		if !st.IsDir() {
+			add(name)
+			continue
+		}
+		exitErr(filepath.WalkDir(name, func(path string, d os.DirEntry, err error) error {
+			if err == nil && d.Type().IsRegular() {
+				add(path)
+			}
+			return err
+		}))
+	}
+	if len(files) == 0 {
+		exitErr(fmt.Errorf("no files in %s", strings.Join(patterns, " ")))
 	}
 	return files
 }

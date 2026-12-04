@@ -723,6 +723,39 @@ func TestDictBuildPhrases(t *testing.T) {
 	}
 }
 
+// TestDictBuildDirs checks that a directory stands for the files below it, in lexical order, so that it, its
+// entries and ** build the same dictionary, and that ** takes no file twice.
+func TestDictBuildDirs(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string][]byte{}
+	for i, name := range []string{"s/a/1.json", "s/a/b/2.json", "s/c/3.json", "s/4.txt"} {
+		files[name] = testDictRecords(1000*i, 40)
+	}
+	testWriteFiles(t, dir, files)
+	if err := os.Mkdir(filepath.Join(dir, "empty"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	re := regexp.MustCompile(`Level 1:\s+dictionary (\S+),`)
+	id := ""
+	for _, c := range []struct {
+		args    []string
+		samples int
+	}{{[]string{"s"}, 4}, {[]string{"s/*"}, 4}, {[]string{"s/**"}, 4}, {[]string{"s/a", "s/c"}, 3}, {[]string{"s/**/*.json"}, 3}} {
+		out := mzOK(t, dir, append([]string{"dict", "build", "-level", "1", "-size", "4K"}, c.args...)...)
+		m := re.FindSubmatch(out)
+		if !bytes.Contains(out, fmt.Appendf(nil, "Samples:     %d,", c.samples)) || m == nil {
+			t.Fatalf("%v: want %d samples in:\n%s", c.args, c.samples, out)
+		}
+		if c.samples == 4 && id != "" && string(m[1]) != id {
+			t.Errorf("%v: dictionary %s, want %s", c.args, m[1], id)
+		}
+		if c.samples == 4 {
+			id = string(m[1])
+		}
+	}
+	mzFail(t, dir, "no files in empty", "dict", "build", "empty")
+}
+
 func TestDictBuildStream(t *testing.T) {
 	dir := t.TempDir()
 	data := testDictRecords(0, 3000)
