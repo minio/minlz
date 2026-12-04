@@ -2319,6 +2319,20 @@ func TestSidecarDict(t *testing.T) {
 					if !bytes.Equal(built.Bytes(), side.Bytes()) {
 						t.Fatal("BuildSidecar differs from WriterSidecar")
 					}
+					// Kept across Reset, the sidecar references the dictionary chunk of the second stream.
+					var two, side2, built2 bytes.Buffer
+					w := NewWriter(&two, append(opts, WriterSidecar(&side2))...)
+					for i := range 2 {
+						if i > 0 {
+							w.Reset(&two)
+						}
+						if _, err := w.Write(data[:bs]); err != nil || w.Close() != nil {
+							t.Fatal("write:", err)
+						}
+					}
+					if err := BuildSidecar(&built2, bytes.NewReader(two.Bytes()), sideOpts...); err != nil || !bytes.Equal(built2.Bytes(), side2.Bytes()) {
+						t.Fatal("after Reset, BuildSidecar differs from WriterSidecar:", err)
+					}
 					if err := ExtractSidecar(&ext, nil, bytes.NewReader(inline)); err != nil {
 						t.Fatal("ExtractSidecar:", err)
 					}

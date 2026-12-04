@@ -858,6 +858,7 @@ func TestReaderDicts(t *testing.T) {
 		"none":     {func(uint64) (*Dict, error) { return nil, nil }, DictMissingError{dicts[3].ID()}},
 		"error":    {func(uint64) (*Dict, error) { return nil, errFail }, errFail},
 		"wrong ID": {func(uint64) (*Dict, error) { return dicts[4], nil }, nil},
+		"EOF":      {func(uint64) (*Dict, error) { return nil, io.EOF }, io.ErrUnexpectedEOF},
 	} {
 		_, err := io.ReadAll(NewReader(bytes.NewReader(s), ReaderDictResolver(c.fn)))
 		if err == nil || c.want != nil && !errors.Is(err, c.want) || c.want == nil && errors.Is(err, ErrDictMissing) {
@@ -946,7 +947,7 @@ func TestReaderDictChunks(t *testing.T) {
 		"chunk after a block":    {slices.Concat(hdr, dictChunk, c3, dictChunk, eof), ErrCorrupt, ErrCorrupt, nil},
 		"chunk before the id":    {slices.Concat(dictChunk, hdr, dictChunk, c3, eof), ErrCorrupt, ErrCorrupt, nil},
 		"flag then EOF":          {slices.Concat(hdr, testEOF(0)), ErrCorrupt, ErrCorrupt, nil},
-		"flag then end":          {hdr, ErrCorrupt, nil, nil},
+		"flag then end":          {hdr, ErrCorrupt, ErrCorrupt, nil},
 		"short ID":               {slices.Concat(hdr, testDictChunk(chunkTypeDictID, nil, make([]byte, 8)), c3, eof), ErrCorrupt, ErrCorrupt, nil},
 		"bad ID":                 {slices.Concat(hdr, bad(dictChunk, 4, dictChunk[4]^1), c3, eof), ErrCorrupt, ErrCorrupt, nil},
 		"too large":              {slices.Concat(hdr, tooLong, c3, eof), ErrTooLarge, nil, []ReaderOption{ReaderMaxDictSize(32 << 10)}},

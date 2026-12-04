@@ -1585,7 +1585,7 @@ func (w *Writer) writeSidecarStartIfNeeded() error {
 	parts := [][]byte{hdr, w.searchCfg.marshalSearchInfoChunk()}
 	switch {
 	case w.dict != nil && w.wroteStreamHeader:
-		parts = append(parts, appendRemoteBlockRef(nil, int64(len(hdr)), w.sidecarMaxBlock))
+		parts = append(parts, appendRemoteBlockRef(nil, w.sidecarBase+int64(len(hdr)), w.sidecarMaxBlock))
 	case w.dict != nil:
 		// A stream without data doesn't start, so it has no dictionary chunk to reference.
 		parts[0] = makeHeader(w.sidecarMaxBlock, isSIMDLevel(w.level), false)

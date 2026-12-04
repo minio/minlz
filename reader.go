@@ -1542,6 +1542,9 @@ func appDict(dicts []*Dict, resolver func(id uint64) (*Dict, error), id uint64) 
 	if resolver != nil {
 		d, err := resolver(id)
 		switch {
+		case err == io.EOF:
+			// Passed on, io.EOF would end the stream without an error.
+			return nil, io.ErrUnexpectedEOF
 		case err != nil:
 			return nil, err
 		case d != nil && d.ID() != id:
@@ -1972,10 +1975,12 @@ func (r *Reader) ReadSeeker(index []byte) (rrs *ReadSeeker, err error) {
 	// Read index if provided.
 	if len(index) != 0 {
 		// A new Index, as r.index may be the caller's (Index.NewReader).
-		r.index = &Index{}
-		if _, err := r.index.Load(index); err != nil {
+		// It replaces r.index once loaded, as reads go on with r.index after an error.
+		ix := &Index{}
+		if _, err := ix.Load(index); err != nil {
 			return nil, ErrCantSeek{Reason: "loading index returned: " + err.Error()}
 		}
+		r.index = ix
 	}
 
 	// Check if input is seekable
@@ -2020,7 +2025,7 @@ func (r *Reader) ReadSeeker(index []byte) (rrs *ReadSeeker, err error) {
 
 // Seek allows seeking in compressed data.
 func (r *ReadSeeker) Seek(offset int64, whence int) (int64, error) {
-	inBlock := true
+	inBlock, stopped := true, r.err
 	if r.err != nil {
 		// A missing dictionary only stops reads in its stream.
 		if !errors.Is(r.err, io.EOF) && !errors.Is(r.err, ErrDictMissing) {
@@ -2050,6 +2055,7 @@ func (r *ReadSeeker) Seek(offset int64, whence int) (int64, error) {
 	}
 
 	if absOffset < 0 {
+		r.err = stopped
 		return 0, errors.New("seek before start of file")
 	}
 
@@ -2062,10 +2068,14 @@ func (r *ReadSeeker) Seek(offset int64, whence int) (int64, error) {
 
 	// We can seek and we have an index.
 	e, err := r.index.FindEntry(absOffset)
-	if err != nil {
-		return r.blockStart + int64(r.i), err
+	if err == nil {
+		err = r.startEntry(e)
 	}
-	if err := r.startEntry(e); err != nil {
+	if err != nil {
+		// The reader stays where it was, also stopped at a missing dictionary.
+		if r.err == nil {
+			r.err = stopped
+		}
 		return r.blockStart + int64(r.i), err
 	}
 	u := e.UncompressedOffset

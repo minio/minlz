@@ -79,7 +79,8 @@ func parseRemoteBlockRef(payload []byte, maxBlockSize int, dictRef bool) ([]remo
 			abs = int64(off)
 		} else {
 			abs = prev + int64(off)
-			if int64(off) == 0 {
+			// A zero delta, or one that wraps, gives an offset at or before prev.
+			if abs <= prev {
 				return nil, fmt.Errorf("%w: non-ascending offset in 0x47", ErrSidecarInvalid)
 			}
 		}

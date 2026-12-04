@@ -431,6 +431,8 @@ func testIndexDecode(t *testing.T, name string, file, index, want []byte, offs [
 		switch {
 		case (err == nil) != (rerr == nil) || errors.As(err, &missing) != errors.As(rerr, &rmissing) || missing.ID != rmissing.ID:
 			t.Fatalf("%s, entry %d: %v, reference: %v", name, n, err, rerr)
+		case err != nil && !errors.Is(err, ErrDictMissing):
+			t.Fatalf("%s, entry %d: %v", name, n, err)
 		case !bytes.Equal(got, rgot):
 			t.Fatalf("%s, entry %d: %d bytes, reference %d bytes", name, n, len(got), len(rgot))
 		case err == nil && !bytes.Equal(got, want[e.UncompressedOffset:]):
@@ -581,6 +583,22 @@ func TestReadSeekerDict(t *testing.T) {
 			t.Fatalf("read on from %d, WriteTo %v: %v", off, writeTo, err)
 		}
 	}
+	// A ReadSeeker that fails to load an index leaves the index of Index.NewReader, which reads go on with.
+	r, err := ix.NewReader(bytes.NewReader(stream), off)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.ReadSeeker([]byte{chunkTypeIndexDict, 0, 0, 0}); err == nil {
+		t.Fatal("ReadSeeker loaded a bad index")
+	}
+	if got, err := io.ReadAll(struct{ io.Reader }{r}); err != nil || !bytes.Equal(got, want[off:]) {
+		t.Fatalf("read on after a failed ReadSeeker: %v", err)
+	}
+	// An index is read within its chunk.
+	short := slices.Concat(idx[:1], le24(len(idx)-chunkHeaderSize-1), idx[chunkHeaderSize:])
+	if _, err := new(Index).Load(short); err == nil {
+		t.Error("index read past its chunk")
+	}
 
 	// A second seek into a stream reads nothing of its start.
 	counted := &countReader{r: bytes.NewReader(stream)}
@@ -694,6 +712,13 @@ func TestReadSeekerDict(t *testing.T) {
 	if _, err := rs.Read(make([]byte, 10)); !errors.Is(err, ErrDictMissing) {
 		t.Fatalf("read after asking for the position: %v", err)
 	}
+	// A seek that fails leaves the reader stopped at the missing dictionary.
+	if _, err := rs.Seek(int64(len(want))+1, io.SeekStart); err == nil {
+		t.Fatal("seek past the end")
+	}
+	if _, err := rs.Read(make([]byte, 10)); !errors.Is(err, ErrDictMissing) {
+		t.Fatalf("read after a failed seek: %v", err)
+	}
 	testSeekRead(t, "after reading to a missing dictionary", rs, want, in3, in1)
 	// Without the application's dictionary, the reference agrees on the missing dictionary.
 	testIndexDecode(t, "C missing", stream, idx, want, []int64{in1, in3})
@@ -704,6 +729,14 @@ func TestReadSeekerDict(t *testing.T) {
 		part{dC, true, LevelSmallest, 0})
 	idx, ix, offs = index(stream, cstarts, 0, 1, 2)
 	testIndexDecode(t, "C embedded without an entry", stream, idx, want, offs)
+	// A later copy of C with a comment, whose bytes don't hash to the ID, leaves the stream that embeds C first listed.
+	dCc, err := dC.WithComment(testComment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cCopy := slices.Concat(makeHeader(32<<10+len(dC.content), false, true), []byte{chunkTypeDict}, le24(len(dCc.Bytes())), dCc.Bytes(),
+		[]byte{chunkTypeEOF, 1, 0, 0, 0})
+	index(slices.Concat(stream, cCopy), cstarts, 0, 1, 2)
 	// Without that stream listed, starts in the stream that names C need the application's,
 	// unless the ReadSeeker read C before.
 	ix.Streams = slices.Delete(ix.Streams, 1, 2)
@@ -795,8 +828,8 @@ func TestIndexStreamUnlisted(t *testing.T) {
 	if _, err := ix.Load(idx); err != nil {
 		t.Fatal(err)
 	}
-	if len(ix.Streams) != 1 || ix.Streams[0].Offset != int64(sa.Len()) || ix.Offsets[0].UncompressedOffset < int64(len(a)) {
-		t.Fatalf("streams %+v, first entry %+v", ix.Streams, ix.Offsets[0])
+	if len(ix.Streams) != 1 || ix.Streams[0].Offset != int64(sa.Len()) || len(ix.Offsets) == 0 || ix.Offsets[0].UncompressedOffset < int64(len(a)) {
+		t.Fatalf("streams %+v, first entry %+v", ix.Streams, ix.Offsets[:min(1, len(ix.Offsets))])
 	}
 	for _, off := range []int64{0, 100 << 10, int64(len(a)) - 10, int64(len(a)) + 100<<10, int64(len(want)) - 10} {
 		r, err := ix.NewReader(bytes.NewReader(stream), off, ReaderFallback(true))

@@ -2628,6 +2628,9 @@ func FuzzSearchRoundtrip(f *testing.F) {
 	}
 	copy(recs[len(recs)/3:], "co64")
 	copy(recs[len(recs)-4:], "co64")
+	// Matches for the prefixed seeds: the byte prefix `"` before `","tags":["`, and the long prefix `"s` before `"score":`.
+	copy(recs[5000:], `"","tags":["`)
+	copy(recs[9000:], `"s"score":`)
 	for _, s := range []struct {
 		mode, long, only, fwd, dict byte
 		pattern                     string
@@ -3724,6 +3727,13 @@ func TestSearchReferenceRemoteRef0x47Bidirectional(t *testing.T) {
 		}
 		if _, err := parseRemoteBlockRef(chunk[4:], maxBlockSize, false); err == nil {
 			t.Error("production accepted a block of size 0")
+		}
+	})
+	t.Run("wrapping delta rejected", func(t *testing.T) {
+		// From 100, a delta of 2^64-1 wraps to offset 99.
+		payload := binary.AppendUvarint(binary.AppendUvarint(binary.AppendUvarint(binary.AppendUvarint(nil, 100), 0), ^uint64(0)), 0)
+		if _, err := parseRemoteBlockRef(payload, maxBlockSize, false); err == nil {
+			t.Error("production accepted a wrapping delta")
 		}
 	})
 }

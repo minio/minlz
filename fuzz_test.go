@@ -391,13 +391,16 @@ func FuzzDictDecodeSIMD(f *testing.F) {
 	contG, bookG := fuzzGuard(f, MaxDictContentSize+dictPad), fuzzGuard(f, dictMaxPhraseBook+dictPad)
 	f.Fuzz(func(t *testing.T, dict []byte, typ uint8, extra uint32, body []byte) {
 		// Mutations would almost never pass the ID check, which TestParseDictInvalid covers.
+		// In a copy, as the engine mutates its input on, and replays the mutations without this change.
 		if len(dict) >= dictIDSize {
+			dict = bytes.Clone(dict)
 			binary.LittleEndian.PutUint64(dict, testDictID(dict))
 		}
-		n := len(body) + 4 + simdMinSaving + int(extra)
-		if len(body) == 0 || n > maxN {
+		// In uint64, as int(extra) can be negative on 32-bit platforms.
+		if len(body) == 0 || uint64(len(body))+4+simdMinSaving+uint64(extra) > maxN {
 			return
 		}
+		n := len(body) + 4 + simdMinSaving + int(extra)
 		d, err := ParseDict(dict)
 		if err != nil {
 			return
@@ -669,7 +672,7 @@ func FuzzStreamDecode(f *testing.F) {
 // with wrong output or a missing dictionary.
 func testFuzzIndex(t *testing.T, data []byte, d *Dict, rd *reference.Dict) {
 	indexes := 0
-	for b := data; len(b) >= chunkHeaderSize && indexes < 2; {
+	for b := data; len(b) >= chunkHeaderSize && indexes < 3; {
 		n := chunkHeaderSize + (int(b[1]) | int(b[2])<<8 | int(b[3])<<16)
 		if n > len(b) {
 			return
@@ -689,9 +692,15 @@ func testFuzzIndex(t *testing.T, data []byte, d *Dict, rd *reference.Dict) {
 			continue
 		}
 		indexes++
+		// The index that a Writer appends to a later stream counts from the start of that stream,
+		// TotalCompressed bytes before the index.
+		origin := data
+		if at := int64(len(data) - len(b) - n); ix.TotalCompressed >= 0 && ix.TotalCompressed <= at {
+			origin = data[at-ix.TotalCompressed:]
+		}
 		for e := range min(2, len(ix.Offsets)) {
-			got, err := testEntryRead(&ix, data, ix.Offsets[e].UncompressedOffset, d)
-			want, werr := ref.DecodeEntry(data, e, []*reference.Dict{rd})
+			got, err := testEntryRead(&ix, origin, ix.Offsets[e].UncompressedOffset, d)
+			want, werr := ref.DecodeEntry(origin, e, []*reference.Dict{rd})
 			switch {
 			case err == nil && werr == nil && !bytes.Equal(got, want):
 				t.Fatalf("entry %d: output differs from the reference", e)
@@ -750,7 +759,9 @@ func FuzzParseDict(f *testing.F) {
 	f.Add(testWithComment(testDictBytes(dictFlagRepeat|dictFlagPhrases, []byte{9}, book, compressed), comment))
 	f.Fuzz(func(t *testing.T, b []byte) {
 		// Mutations would almost never pass the ID check, which TestParseDictInvalid covers.
+		// In a copy, as the engine mutates its input on, and replays the mutations without this change.
 		if len(b) >= dictIDSize {
+			b = bytes.Clone(b)
 			binary.LittleEndian.PutUint64(b, testDictID(b))
 		}
 		d, err := ParseDict(b)

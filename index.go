@@ -441,7 +441,8 @@ func (i *Index) Load(b []byte) ([]byte, error) {
 	if len(b) < chunkLen {
 		return b, io.ErrUnexpectedEOF
 	}
-	if string(b[:len(header)]) != header {
+	b, next := b[:chunkLen], b[chunkLen:]
+	if !bytes.HasPrefix(b, []byte(header)) {
 		return b, ErrUnsupported
 	}
 	b = b[len(header):]
@@ -570,7 +571,7 @@ func (i *Index) Load(b []byte) ([]byte, error) {
 	if string(b[:len(trailer)]) != trailer {
 		return b, ErrCorrupt
 	}
-	return b[len(trailer):], nil
+	return next, nil
 }
 
 // loadStreams loads the streams that an index lists from b, and checks them and the entries as SPEC_DICT.md A.3 says.
@@ -731,6 +732,10 @@ func IndexStream(r io.Reader) ([]byte, error) {
 		_, err := io.ReadFull(r, buf[:4])
 		if err != nil {
 			if err == io.EOF {
+				// A dictionary chunk must follow an identifier with the flag (SPEC_DICT.md A.3).
+				if wantDict {
+					return nil, ErrCorrupt
+				}
 				if dicts {
 					var extra []StreamInfo
 					for _, e := range embedded {
@@ -884,8 +889,10 @@ func IndexStream(r io.Reader) ([]byte, error) {
 				if err != nil {
 					return nil, fmt.Errorf("%w: invalid dictionary", err)
 				}
+				// A later copy with a comment, whose bytes don't hash to the ID, keeps the first stream that embeds it.
+				first := info == nil
 				info = &dictInfo{content: len(d.content), phrases: d.phrases != nil, first: cur}
-				if len(embedded) < maxIndexStreams {
+				if first && len(embedded) < maxIndexStreams {
 					embedded[id] = info
 				}
 			}
