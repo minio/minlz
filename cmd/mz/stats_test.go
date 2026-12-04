@@ -787,7 +787,19 @@ func TestStatsFiles(t *testing.T) {
 		len(rep.Files[0].Dictionaries) != 1 {
 		t.Errorf("JSON (%v):\n%s", err, out)
 	}
+	// A failed write is an error, also for a report smaller than the buffers.
+	var small fileReport
+	if err := analyzeStream(bufio.NewReader(bytes.NewReader(testDictStream(t, testDictRecords(500, 500)))), &small, statsOpts{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := renderCSV(failWriter{}, []fileReport{small}, statsOpts{}); err == nil {
+		t.Error("renderCSV: no error from a failed write")
+	}
 }
+
+type failWriter struct{}
+
+func (failWriter) Write([]byte) (int, error) { return 0, errors.New("write failed") }
 
 // TestStatsDictFraming checks the stream identifiers and dictionary chunks of streams with dictionaries,
 // and the blocks that may use them (SPEC.md 4.1.2, SPEC_DICT.md 3, A.3).

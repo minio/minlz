@@ -2863,9 +2863,7 @@ func chunkTypeName(b byte) string {
 
 func renderCSV(out io.Writer, reps []fileReport, opts statsOpts) error {
 	bw := bufio.NewWriter(out)
-	defer bw.Flush()
 	w := csv.NewWriter(bw)
-	defer w.Flush()
 
 	for _, rep := range reps {
 		ops := rep.opTypes()
@@ -2999,7 +2997,12 @@ func renderCSV(out io.Writer, reps []fileReport, opts statsOpts) error {
 		}
 		w.Write([]string{}) // blank line between files
 	}
-	return w.Error()
+	// Small reports reach out only here.
+	w.Flush()
+	if err := w.Error(); err != nil {
+		return err
+	}
+	return bw.Flush()
 }
 
 // csvDicts writes the block types of rep and the stats of its dictionaries.
