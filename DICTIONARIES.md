@@ -165,7 +165,7 @@ The defaults suit most uses. These options change them:
   * 2 and 3 also compress all the input once at each level, and improve the dictionary with what they learn;
   * 3, the default, gives the best dictionaries.
 
-  With one input file, a build for one level needs about 0.8, 1.1 or 1.7 GB of memory at efforts 1, 2 and 3.
+  As a rough guide, a build for one level needs about 1-2 GB of memory on a few cores. Higher efforts, more levels and more cores need more: each core that works at the slowest levels adds a few hundred MB, so a build on a large machine can need several GB. `-cpu` limits that.
 * **`-train`** sets how much of the samples the builder holds in memory: 256 MB by default for one file, 16 MB for several.
 
 ### Keep dictionaries up to date

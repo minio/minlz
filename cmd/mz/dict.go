@@ -124,7 +124,7 @@ func mainDictBuild(args []string) {
 		phrasesMin  = fs.String("phrases.min", "", "Leave out the phrases with less than this share of all uses of phrases in the test samples, such as 0.1%")
 		phrasesSize = fs.String("phrases.size", "", "Keep the phrases most used for their size that fit in this many bytes of the dictionary, such as 256K")
 		phrasesAny  = fs.Bool("phrases.anylevel", false, "Keep phrase books usable at every level. By default, the phrase books of xfast, 1 and 2 hold only the phrases those levels find; this adds those that level 3 uses, which makes them larger")
-		effort      = fs.Int("effort", 3, "Effort: 1 builds from the samples alone. 2 takes phrases from 64M of the samples, 3 from up to 4G, and both then compress the whole input once at each level to improve the dictionaries, which takes longer. With one input file and the default -train, a build for one level needs about 0.8, 1.1 or 1.7 GB of memory")
+		effort      = fs.Int("effort", 3, "Effort: 1 builds from the samples alone. 2 takes phrases from 64M of the samples, 3 from up to 4G, and both then compress the whole input once at each level to improve the dictionaries, which takes longer. A build for one level needs roughly 1-2 GB of memory, more with more levels and -cpu")
 		tables      = fs.Int("tables", 4, "Most tables for each kind of data in SIMD blocks, at most 4. 0 builds none")
 		comment     = fs.String("comment", "", "Text to add to the comment of the dictionaries")
 	)
@@ -138,7 +138,7 @@ the file, where a dictionary helps most, and it is tested on the starts of other
 the test samples, which it is not built from.
 A larger -train samples more blocks, which gains more on large files, but the build
 takes longer and needs more memory. With the default -train and -effort, a build for
-one level needs about 1.7 GB, and for several levels about 2 GB; -effort 1 about half.
+one level needs roughly 1-2 GB, more with more levels and more -cpu.
 The file needs at least 2 blocks, and 4 or more for a reliable result.
 
 With several input files, each file is a sample, cut into blocks of 8M if larger,

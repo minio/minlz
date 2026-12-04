@@ -177,8 +177,9 @@ func DictBuildTables(max int) DictBuildOption {
 // but those of the test samples, and BuildDicts takes every training sample. That takes about as long as compressing
 // the input once at each level without assembly.
 //
-// Memory grows with the effort. With the default memory of 256 MiB (DictBuildMemory), a build for one level needs
-// about 1.7 GB at effort 3, 1.1 GB at effort 2 and 0.8 GB at effort 1, and a build for 4 levels about 2 GB.
+// Memory grows with the effort, the levels and the concurrency. As a rough guide, with the default memory of 256 MiB
+// (DictBuildMemory), a build for one level needs about 1-2 GB on a few cores, and each further encode at the slowest
+// levels adds a few hundred MB, so a build on many cores can need several GB. DictBuildConcurrency limits that.
 func DictBuildEffort(n int) DictBuildOption {
 	return func(o *dictBuildOpts) error {
 		if n < 1 || n > len(phraseEfforts) {
@@ -203,6 +204,7 @@ func DictBuildMemory(n int64) DictBuildOption {
 }
 
 // DictBuildConcurrency sets how many encodes a build runs at once, at least 1. The default is GOMAXPROCS.
+// Each encode has its own tables, which take up to a few hundred MB at the slowest levels.
 // Any concurrency builds the same dictionaries.
 func DictBuildConcurrency(n int) DictBuildOption {
 	return func(o *dictBuildOpts) error {
