@@ -231,10 +231,10 @@ Options:`)
 		exitErr(errors.New("-train must be at least 1B"))
 	}
 	opts := []minlz.DictBuildOption{
-		minlz.DictBuildContentSize(int(contentSize)),
+		minlz.DictBuildContentSize(intSize(contentSize)),
 		minlz.DictBuildPhrases(*phrases),
 		minlz.DictBuildPhraseMinShare(share),
-		minlz.DictBuildPhraseMaxSize(int(maxBook)),
+		minlz.DictBuildPhraseMaxSize(intSize(maxBook)),
 		minlz.DictBuildPhrasesAnyLevel(*phrasesAny),
 		minlz.DictBuildTables(*tables),
 		minlz.DictBuildEffort(*effort),
@@ -267,7 +267,7 @@ Options:`)
 		case blocks < 4 && !*quiet:
 			fmt.Fprintf(os.Stderr, "Warning: %s has only %d blocks of %d bytes, so the result is noisy\n", files[0], blocks, block)
 		}
-		builds, err = minlz.BuildStreamDicts(f, st.Size(), int(bsz), levels, opts...)
+		builds, err = minlz.BuildStreamDicts(f, st.Size(), intSize(bsz), levels, opts...)
 		f.Close()
 		exitErr(err)
 	} else {
@@ -982,6 +982,16 @@ func globFiles(patterns []string) []string {
 		files = append(files, found...)
 	}
 	return files
+}
+
+// intSize converts a size that the range check of its flag passed. The check here is for static analysis,
+// which doesn't see that exitErr ends mz.
+func intSize(v int64) int {
+	if v < 0 || v > math.MaxInt32 {
+		exitErr(fmt.Errorf("size %d out of range", v))
+		return 0
+	}
+	return int(v)
 }
 
 // sampleFiles returns the files that the patterns match, with a directory standing for the regular files below it,
