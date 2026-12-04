@@ -545,6 +545,8 @@ func encodeBlockDict(d *Dict, src []byte, entries bool) ([]byte, map[string]int,
 	switch {
 	case d == nil:
 		return nil, nil, errors.New("no dictionary")
+	case d.repeat == 0:
+		return nil, nil, errNotParsed
 	case entries && !d.phrases:
 		return nil, nil, errors.New("the dictionary has no phrase book")
 	case len(d.content)+len(src) > maxBlockSize:

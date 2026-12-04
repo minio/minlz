@@ -50,6 +50,9 @@ type Dict struct {
 	entries [][]byte
 }
 
+// errNotParsed reports a Dict that ParseDict didn't make, such as a zero Dict.
+var errNotParsed = errors.New("dictionary not made by ParseDict")
+
 // tableStreams are the streams of the dictionary tables, in their order (1.3).
 var tableStreams = [...]int{streamTokens, streamLitLens, streamOffsets, streamEscapes, streamLiterals}
 
@@ -365,6 +368,9 @@ func WalkBlockDict(d *Dict, src []byte, w *DictWalker) ([]byte, error) {
 		return nil, fmt.Errorf("reserved block type %d", typ)
 	case d == nil:
 		return nil, fmt.Errorf("block of type %d without a dictionary", typ)
+	case d.repeat == 0:
+		// ParseDict sets a repeat offset of at least 1.
+		return nil, errNotParsed
 	case typ >= 4 && !d.phrases:
 		return nil, fmt.Errorf("block of type %d with a dictionary that has no phrase book", typ)
 	case size == 0:

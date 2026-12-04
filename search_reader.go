@@ -454,8 +454,8 @@ func BlockSearchConcurrency(n int) BlockSearchOption {
 // and that the searcher wasn't given.
 func BlockSearchDicts(dicts ...*Dict) BlockSearchOption {
 	return func(s *BlockSearcher) error {
-		if slices.Contains(dicts, nil) {
-			return errors.New("minlz: BlockSearchDicts: nil dictionary")
+		if slices.ContainsFunc(dicts, notDict) {
+			return errors.New("minlz: BlockSearchDicts: nil or zero dictionary")
 		}
 		s.dicts.dicts = append(s.dicts.dicts, dicts...)
 		return nil

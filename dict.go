@@ -75,8 +75,10 @@ func (e DictMissingError) Is(err error) bool {
 	return err == ErrDictMissing
 }
 
-// Dict is a dictionary (SPEC_DICT.md).
+// Dict is a dictionary (SPEC_DICT.md), made by NewDict or ParseDict.
 // It is immutable, so it can be shared by any number of encoders and decoders.
+// A zero Dict is no dictionary: the methods that return an error reject it, the others describe an empty one with ID 0,
+// and the options of writers, readers and searchers reject it, as do readers and searchers from a resolver.
 type Dict struct {
 	// stored is the dictionary as parsed or created, and bare is stored without its comment, which streams embed.
 	// The ID hashes bare after the ID.
@@ -248,7 +250,14 @@ func NewDict(content []byte, repeat int) (*Dict, error) {
 var (
 	errDictRepeat  = errors.New("minlz: repeat position is not in the content")
 	errDictComment = errors.New("minlz: a dictionary comment must be valid UTF-8 of at most 16384 bytes")
+	errDictZero    = errors.New("minlz: dictionary not made by NewDict or ParseDict")
 )
+
+// notDict reports whether d is nil or a zero Dict. NewDict and ParseDict always set stored, and a repeat offset
+// of at least 1, which the decoders and encoders rely on.
+func notDict(d *Dict) bool {
+	return d == nil || d.stored == nil
+}
 
 // ContentSize returns the size of the content of the dictionary.
 // In streams, blocks hold the block size minus this (WriterBlockSize).
@@ -274,7 +283,7 @@ type DictInfo struct {
 func (d *Dict) Info() DictInfo {
 	i := DictInfo{ContentSize: len(d.content), RepeatPosition: -1, PhraseEntries: -1, PhraseBytes: -1, CommentSize: len(d.comment)}
 	// Only the flag tells a repeat position at the last byte from none: both give repeat offset 1.
-	if d.stored[dictIDSize]&dictFlagRepeat != 0 {
+	if d.stored != nil && d.stored[dictIDSize]&dictFlagRepeat != 0 {
 		i.RepeatPosition = len(d.content) - d.repeat
 	}
 	if p := d.phrases; p != nil {
@@ -311,7 +320,10 @@ func (d *Dict) Comment() string {
 // WithComment returns a copy of d with the comment text instead of its own, or without a comment if text is empty.
 // The copy has the ID of d. A comment must be valid UTF-8 of at most 16384 bytes.
 func (d *Dict) WithComment(text string) (*Dict, error) {
-	if len(text) > dictMaxComment || !utf8.ValidString(text) {
+	switch {
+	case d.stored == nil:
+		return nil, errDictZero
+	case len(text) > dictMaxComment || !utf8.ValidString(text):
 		return nil, errDictComment
 	}
 	if text == "" {
@@ -328,6 +340,9 @@ func (d *Dict) WithComment(text string) (*Dict, error) {
 // Otherwise, a newly allocated slice will be returned.
 // The dst and src must not overlap. It is valid to pass a nil dst.
 func (d *Dict) Encode(dst, src []byte, level int) ([]byte, error) {
+	if d.stored == nil {
+		return nil, errDictZero
+	}
 	switch level {
 	case LevelSuperFast, LevelFastest, LevelBalanced, LevelSmallest, LevelUltra:
 		return d.encodeMinLZ(dst, src, level, nil)
@@ -348,6 +363,9 @@ func (d *Dict) Encode(dst, src []byte, level int) ([]byte, error) {
 // large blocks faster: with less room, the content stays in place, which costs more for each copy.
 // The dst and src must not overlap. It is valid to pass a nil dst.
 func (d *Dict) Decode(dst, src []byte) ([]byte, error) {
+	if d.stored == nil {
+		return nil, errDictZero
+	}
 	typ, size, block, err := d.blockHeader(src)
 	switch {
 	case err != nil:

@@ -1429,7 +1429,7 @@ func WriterBlockSize(n int) WriterOption {
 // Blocks get smaller, as described at WriterBlockSize.
 func WriterDict(d *Dict) WriterOption {
 	return func(w *Writer) error {
-		if d == nil {
+		if notDict(d) {
 			return errors.New("minlz: WriterDict requires a dictionary")
 		}
 		w.dict, w.dictID = d, false
@@ -1443,7 +1443,7 @@ func WriterDict(d *Dict) WriterOption {
 // unless streams embedded or named 8 other dictionaries since.
 func WriterDictID(d *Dict) WriterOption {
 	return func(w *Writer) error {
-		if d == nil {
+		if notDict(d) {
 			return errors.New("minlz: WriterDictID requires a dictionary")
 		}
 		w.dict, w.dictID = d, true

@@ -181,6 +181,42 @@ func TestDictInfo(t *testing.T) {
 	}
 }
 
+// TestDictZero checks that a zero Dict is rejected. Before, Decode returned the bytes in dst for a block that starts
+// with a repeat (asm), Info and WithComment panicked, and Encode at SIMD levels didn't return.
+func TestDictZero(t *testing.T) {
+	var d Dict
+	// A type 3 block of 28 bytes: a repeat of 20, then the literals "abcdefgh".
+	block := append([]byte{0}, binary.AppendUvarint(nil, minLZDictBlockType<<24|28)...)
+	block = append(block, 19<<3|4, 7<<3, 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h')
+	if out, err := d.Decode(bytes.Repeat([]byte("SECRET!!"), 8), block); err != errDictZero || out != nil {
+		t.Errorf("Decode: %q, %v", out, err)
+	}
+	for _, level := range []int{LevelUncompressed, LevelBalanced, LevelSuperFastSIMD} {
+		if _, err := d.Encode(nil, testDictRecords(1, 1000), level); err != errDictZero {
+			t.Errorf("Encode at level %d: %v", level, err)
+		}
+	}
+	for _, text := range []string{"", "comment"} {
+		if _, err := d.WithComment(text); err != errDictZero {
+			t.Errorf("WithComment(%q): %v", text, err)
+		}
+	}
+	if got, want := d.Info(), (DictInfo{RepeatPosition: -1, PhraseEntries: -1, PhraseBytes: -1}); got != want {
+		t.Errorf("Info: got %+v, want %+v", got, want)
+	}
+	for name, err := range map[string]error{
+		"WriterDict":       WriterDict(&d)(&Writer{}),
+		"WriterDictID":     WriterDictID(&d)(&Writer{}),
+		"ReaderDicts":      ReaderDicts(&d)(&Reader{}),
+		"BlockSearchDicts": BlockSearchDicts(&d)(&BlockSearcher{}),
+		"SidecarDicts":     SidecarDicts(&d)(&sidecarOpts{}),
+	} {
+		if err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+}
+
 // TestDictComment checks that the ID doesn't hash the comment (SPEC_DICT.md 1.1): a dictionary without one keeps its ID,
 // and adding, changing or removing it keeps the ID too. The reference parses the comments alike.
 func TestDictComment(t *testing.T) {

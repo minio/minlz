@@ -900,6 +900,7 @@ func TestDecodeBlockDictMinLZ(t *testing.T) {
 	}{
 		{"type 3 without a dictionary", nil, minLZBlock(3, 4, rep(4)), "without a dictionary"},
 		{"type 5 without a dictionary", nil, minLZBlock(5, 4, rep(4)), "without a dictionary"},
+		{"type 3 with a zero Dict", &Dict{}, minLZBlock(3, 4, rep(4)), "not made by ParseDict"},
 		{"type 5 without a phrase book", noPhrases, minLZBlock(5, 4, rep(4)), "no phrase book"},
 		{"decoded size 0", d, minLZBlock(3, 0, lit("a")), "decoded size 0"},
 		{"content plus decoded size above 8 MiB", d128K, minLZBlock(3, maxBlockSize-maxDictContent+1, lit("a")), "above 8 MiB"},
@@ -1051,6 +1052,7 @@ func TestDecodeBlockDictSIMD(t *testing.T) {
 	}{
 		{"type 2 without a dictionary", nil, blk2, "without a dictionary"},
 		{"type 4 without a dictionary", nil, blk4, "without a dictionary"},
+		{"type 2 with a zero Dict", &Dict{}, blk2, "not made by ParseDict"},
 		{"type 4 without a phrase book", noPhrases, blk4, "no phrase book"},
 		{"decoded size 0", d, withHeader(blk2, 2, 0), "decoded size 0"},
 		{"content plus decoded size above 8 MiB", big, withHeader(small, 2, maxBlockSize-maxDictContent+1), "above 8 MiB"},
@@ -1422,6 +1424,9 @@ func TestEncodeBlockDict(t *testing.T) {
 	}
 	if _, err := EncodeBlockDict(nil, []byte("abc"), false); err == nil {
 		t.Error("no dictionary: no error")
+	}
+	if _, err := EncodeBlockDict(&Dict{}, []byte("abcdefgh"), false); err != errNotParsed {
+		t.Errorf("zero Dict: %v", err)
 	}
 	if _, err := EncodeBlockDict(d, make([]byte, maxBlockSize-len(d.content)+1), false); err == nil {
 		t.Error("too large: no error")

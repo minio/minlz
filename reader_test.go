@@ -865,6 +865,14 @@ func TestReaderDicts(t *testing.T) {
 			t.Errorf("resolver %s: got %v", name, err)
 		}
 	}
+	// A zero Dict has ID 0, so it would pass the ID check for a stream that names ID 0.
+	s0 := bytes.Clone(s)
+	at := bytes.Index(s0, binary.LittleEndian.AppendUint64([]byte{chunkTypeDictID, 8, 0, 0}, dicts[3].ID()))
+	clear(s0[at+4 : at+12])
+	zero := func(uint64) (*Dict, error) { return new(Dict), nil }
+	if _, err := io.ReadAll(NewReader(bytes.NewReader(s0), ReaderDictResolver(zero))); !errors.Is(err, errDictZero) {
+		t.Errorf("resolver zero Dict: got %v", err)
+	}
 	// ReaderDicts goes before the resolver.
 	failing := func(uint64) (*Dict, error) { return nil, errFail }
 	if got, err := io.ReadAll(NewReader(bytes.NewReader(s), ReaderDicts(dicts[3]), ReaderDictResolver(failing))); err != nil || !bytes.Equal(got, want) {

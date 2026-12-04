@@ -135,10 +135,8 @@ func ReaderFallback(b bool) ReaderOption {
 // Streams that embed their dictionary don't need them.
 func ReaderDicts(dicts ...*Dict) ReaderOption {
 	return func(r *Reader) error {
-		for _, d := range dicts {
-			if d == nil {
-				return errors.New("minlz: ReaderDicts: nil dictionary")
-			}
+		if slices.ContainsFunc(dicts, notDict) {
+			return errors.New("minlz: ReaderDicts: nil or zero dictionary")
 		}
 		r.dicts = append(r.dicts, dicts...)
 		return nil
@@ -1577,6 +1575,8 @@ func appDict(dicts []*Dict, resolver func(id uint64) (*Dict, error), id uint64) 
 			return nil, io.ErrUnexpectedEOF
 		case err != nil:
 			return nil, err
+		case d != nil && d.stored == nil:
+			return nil, errDictZero
 		case d != nil && d.ID() != id:
 			return nil, fmt.Errorf("minlz: dictionary resolver gave dictionary %s for %s", dictIDString(d.ID()), dictIDString(id))
 		case d != nil:

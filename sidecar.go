@@ -154,8 +154,8 @@ func SidecarConcurrency(n int) SidecarOption {
 // ExtractSidecar doesn't decode blocks, so it needs none.
 func SidecarDicts(dicts ...*Dict) SidecarOption {
 	return func(o *sidecarOpts) error {
-		if slices.Contains(dicts, nil) {
-			return errors.New("minlz: SidecarDicts: nil dictionary")
+		if slices.ContainsFunc(dicts, notDict) {
+			return errors.New("minlz: SidecarDicts: nil or zero dictionary")
 		}
 		o.dicts.dicts = append(o.dicts.dicts, dicts...)
 		return nil
