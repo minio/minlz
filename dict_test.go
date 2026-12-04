@@ -1901,9 +1901,16 @@ func testDictHistory(t *testing.T, content, recs []byte, n, level int, checked *
 	if !bytes.Equal(got, want) {
 		t.Error(name, "the block differs after others")
 	}
-	if dictSetup != dictSetupF {
-		return
+	if dictSetup == dictSetupF {
+		*checked += testDictMasters(t, d, name)
 	}
+}
+
+// testDictMasters checks that the tables of setup F in the pools of d are as the masters, and the heads of the
+// trees of the Ultra levels as the snapshots, and returns how many it checked. On one P with the GC off,
+// the pools return the tables of the last block.
+func testDictMasters(t *testing.T, d *Dict, name string) (checked int) {
+	t.Helper()
 	for c := range dictClasses {
 		tabs := &d.encoder().tabs[c]
 		if w, _ := tabs.clean.Get().(*dictWork); w != nil {
@@ -1911,7 +1918,7 @@ func testDictHistory(t *testing.T, content, recs []byte, n, level int, checked *
 				t.Errorf("%s class %d: tables differ from the masters", name, c)
 			}
 			tabs.clean.Put(w)
-			*checked++
+			checked++
 		}
 	}
 	for i := range d.encoder().ultra {
@@ -1921,8 +1928,67 @@ func testDictHistory(t *testing.T, content, recs []byte, n, level int, checked *
 				t.Errorf("%s heads of %d bits: differ from the snapshot", name, i)
 			}
 			s.heads.Put(h)
-			*checked++
+			checked++
 		}
+	}
+	return checked
+}
+
+// TestDictRestoreMasters checks that setup F leaves the tables as the masters after every block, at every level,
+// which covers every size class: blocks of up to replayMax bytes restore the slots of their positions,
+// and larger ones copy the masters. A slot that the restore misses keeps a position of the block, which only shows
+// as worse compression, or as a match past the end of a later block. The blocks have sizes just below, at and above
+// the replayMax of each class, up to 64 KiB with -short, and small ones, after content of sizes that take each class.
+// On one P with the GC off, the pools return the tables of the last block, so dictRun needs no hook for the test.
+func TestDictRestoreMasters(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	defer debug.SetGCPercent(debug.SetGCPercent(-1))
+	defer func(s int) { dictSetup = s }(dictSetup)
+	dictSetup = dictSetupF
+	sizes := []int{1, 9, 100}
+	for _, c := range dictClasses {
+		if c.replayMax <= 64<<10 || !testing.Short() {
+			sizes = append(sizes, c.replayMax-1, c.replayMax, c.replayMax+1)
+		}
+	}
+	slices.Sort(sizes)
+	sizes = slices.Compact(sizes)
+	recs := testDictRecords(2, 2<<20)
+	checked := 0
+	// The assembly encoders have classes for content and block of up to 1K, 4K, 16K, 64K and 512K,
+	// the Go encoders for up to 64K and more.
+	contents := []int{300, 2 << 10, 8 << 10, 32 << 10, 100 << 10}
+	if race.Enabled {
+		// The race detector slows the encoders and doesn't change what they write.
+		contents = contents[1:2]
+	}
+	for _, cl := range contents {
+		content := testDictRecords(1, cl)
+		plain, err := NewDict(content, cl/2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range []*Dict{plain, testPhraseDict(t, content, cl/2, testDictRecordEntries())} {
+			for _, level := range testDictAllLevels {
+				ultra := level == LevelUltra || level == LevelUltraSIMD
+				for i, n := range sizes {
+					// Ultra is slow on large blocks, for which it copies the heads instead of restoring them.
+					if ultra && n > 64<<10 {
+						continue
+					}
+					if _, err := d.Encode(nil, recs[i<<10:][:n], level); err != nil {
+						t.Fatal(err)
+					}
+					checked += testDictMasters(t, d, fmt.Sprintf("level %d, content %d, phrases %t, %d bytes:", level, cl, d.phrases != nil, n))
+				}
+				// The GC is off: free the outputs.
+				runtime.GC()
+			}
+		}
+	}
+	// The race detector drops some Puts.
+	if checked == 0 && !race.Enabled {
+		t.Error("no tables of setup F came back")
 	}
 }
 
