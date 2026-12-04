@@ -377,6 +377,49 @@ func TestReadSeekerSourceAtEnd(t *testing.T) {
 	}
 }
 
+// TestReadSeekerSkipDictMissing checks that a seek that skips from an entry into a later stream whose dictionary
+// is missing leaves the reader where it was.
+func TestReadSeekerSkipDictMissing(t *testing.T) {
+	d, err := NewDict(testDictRecords(1, 16<<10), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := testDictRecords(2, 100<<10), testDictRecords(3, 100<<10)
+	stream := slices.Concat(testDictStream(t, a, 1, WriterBlockSize(32<<10)), testDictStream(t, b, 1, WriterBlockSize(32<<10), WriterDictID(d)))
+	want := slices.Concat(a, b)
+	idx, err := IndexStream(bytes.NewReader(stream))
+	if err != nil {
+		t.Fatal(err)
+	}
+	off := int64(len(a) + 1000)
+	for _, dicts := range [][]*Dict{nil, {d}} {
+		rs, err := NewReader(bytes.NewReader(stream), ReaderDicts(dicts...)).ReadSeeker(idx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if e, err := rs.index.FindEntry(off); err != nil || e.UncompressedOffset >= int64(len(a)) {
+			t.Fatalf("entry %+v, %v: want one in the first stream", e, err)
+		}
+		if _, err := rs.Seek(7, io.SeekStart); err != nil {
+			t.Fatal(err)
+		}
+		_, err = rs.Seek(off, io.SeekStart)
+		at := int64(7)
+		if dicts != nil {
+			at = off
+		}
+		if dicts == nil && !errors.Is(err, ErrDictMissing) || dicts != nil && err != nil {
+			t.Fatalf("dicts %d: Seek(%d): %v", len(dicts), off, err)
+		}
+		if c, err := rs.ReadByte(); err != nil || c != want[at] {
+			t.Fatalf("dicts %d: ReadByte after the seek: %q, %v; want %q", len(dicts), c, err, want[at])
+		}
+		if pos, err := rs.Seek(0, io.SeekCurrent); err != nil || pos != at+1 {
+			t.Fatalf("dicts %d: position %d, %v; want %d", len(dicts), pos, err, at+1)
+		}
+	}
+}
+
 // TestReaderS2AfterMinLZ checks that an S2 stream with larger blocks than the MinLZ stream
 // before it is accepted, and that S2 blocks advance the offset when decoded concurrently.
 func TestReaderS2AfterMinLZ(t *testing.T) {

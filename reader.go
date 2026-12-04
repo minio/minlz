@@ -2067,26 +2067,38 @@ func (r *ReadSeeker) Seek(offset int64, whence int) (int64, error) {
 	}
 
 	// We can seek and we have an index.
-	e, err := r.index.FindEntry(absOffset)
-	if err == nil {
-		err = r.startEntry(e)
-	}
-	if err != nil {
-		// The reader stays where it was, also stopped at a missing dictionary.
+	pos := r.blockStart + int64(r.i)
+	if moved, err := r.seekIndex(absOffset); err != nil {
+		// The reader stays where it was, also stopped at a missing dictionary. A failed skip moved it,
+		// so it goes back, where it read before. If that fails too, it stays stopped with the error of the skip.
+		if moved {
+			r.err = nil
+			if _, err2 := r.seekIndex(pos); err2 != nil {
+				r.err = err
+			}
+		}
 		if r.err == nil {
 			r.err = stopped
 		}
 		return r.blockStart + int64(r.i), err
 	}
-	u := e.UncompressedOffset
-	if u < absOffset {
-		// Forward inside block
-		return absOffset, r.Skip(absOffset - u)
-	}
-	if u > absOffset {
-		return 0, fmt.Errorf("minlz seek: (internal error) u (%d) > absOffset (%d)", u, absOffset)
-	}
 	return absOffset, nil
+}
+
+// seekIndex moves r to the entry of r.index at or before uncompressed offset off, and skips forward to off.
+// moved reports whether r moved before an error.
+func (r *ReadSeeker) seekIndex(off int64) (moved bool, err error) {
+	e, err := r.index.FindEntry(off)
+	if err == nil && e.UncompressedOffset > off {
+		err = fmt.Errorf("minlz seek: (internal error) u (%d) > absOffset (%d)", e.UncompressedOffset, off)
+	}
+	if err == nil {
+		err = r.startEntry(e)
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, r.Skip(off - e.UncompressedOffset)
 }
 
 // startEntry makes r decode from the entry e of r.index, which it reads through r.ix.src.
