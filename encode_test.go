@@ -1097,7 +1097,8 @@ func simdTestCut(src []byte, level int) []byte {
 }
 
 var simdLevels = []int{LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD,
-	LevelSuperFastSIMD | LevelSIMDDelta, LevelFastestSIMD | LevelSIMDDelta, LevelBalancedSIMD | LevelSIMDDelta}
+	LevelSuperFastSIMD | LevelSIMDDelta, LevelFastestSIMD | LevelSIMDDelta, LevelBalancedSIMD | LevelSIMDDelta,
+	LevelBalancedSIMD | LevelSIMDDecodeSpeed, LevelSmallestSIMD | LevelSIMDDecodeSpeed}
 
 // simdTestStats adds the entry modes of the streams of SIMD block b to modes, with the literals as simdLits,
 // and how many chunks have each chunk flag to flags.
@@ -1252,7 +1253,7 @@ func testSIMDEncodeRoom(t *testing.T) {
 					t.Errorf("size %d p %.3f level %d: %d bytes with spare room, %d without", size, p, level, m, n)
 				}
 				save := simdMinSaving
-				switch level &^ LevelSIMDDelta {
+				switch level &^ (LevelSIMDDelta | LevelSIMDDecodeSpeed) {
 				case LevelSuperFastSIMD:
 					save = max(save, size/8)
 				case LevelFastestSIMD, LevelBalancedSIMD:

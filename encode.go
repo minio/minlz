@@ -89,6 +89,13 @@ const (
 	// Valid with LevelSuperFastSIMD, LevelFastestSIMD and LevelBalancedSIMD.
 	LevelSIMDDelta = 256
 
+	// LevelSIMDDecodeSpeed trades a little size for faster decoding of SIMD blocks.
+	// Use as a flag, ie LevelSIMDDecodeSpeed | LevelSmallestSIMD.
+	// Matches that start fewer than 64 bytes back are coded from an equal source further back
+	// when the decoder would otherwise wait for its own recent stores. Output is up to about 1% larger.
+	// Valid with LevelBalancedSIMD and LevelSmallestSIMD. LevelBalancedSIMD then parses in Go, which is slower.
+	LevelSIMDDecodeSpeed = 512
+
 	// Internal use only
 	copyLitBits = 2
 
@@ -156,7 +163,8 @@ func Encode(dst, src []byte, level int) ([]byte, error) {
 	case LevelUltra:
 		n = encodeBlockUltra(dst[d:], src)
 	case LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD,
-		LevelSuperFastSIMD | LevelSIMDDelta, LevelFastestSIMD | LevelSIMDDelta, LevelBalancedSIMD | LevelSIMDDelta:
+		LevelSuperFastSIMD | LevelSIMDDelta, LevelFastestSIMD | LevelSIMDDelta, LevelBalancedSIMD | LevelSIMDDelta,
+		LevelBalancedSIMD | LevelSIMDDecodeSpeed, LevelSmallestSIMD | LevelSIMDDecodeSpeed:
 		d = 1
 		n = encodeBlockSIMD(dst[d:], src, level)
 	default:
@@ -261,7 +269,8 @@ func TryEncode(dst, src []byte, level int) []byte {
 	case LevelUltra:
 		n = encodeBlockUltra(dst[d:], src)
 	case LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD,
-		LevelSuperFastSIMD | LevelSIMDDelta, LevelFastestSIMD | LevelSIMDDelta, LevelBalancedSIMD | LevelSIMDDelta:
+		LevelSuperFastSIMD | LevelSIMDDelta, LevelFastestSIMD | LevelSIMDDelta, LevelBalancedSIMD | LevelSIMDDelta,
+		LevelBalancedSIMD | LevelSIMDDecodeSpeed, LevelSmallestSIMD | LevelSIMDDecodeSpeed:
 		d = 1
 		n = encodeBlockSIMD(dst[d:], src, level)
 	default:

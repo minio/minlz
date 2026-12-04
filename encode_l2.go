@@ -454,6 +454,9 @@ func (e *simdEncoder) encodeBlockBetterGo(src []byte) {
 		if length == simdMaxLen+1 {
 			length--
 		}
+		if e.alignNear {
+			offset, rep = e.align.choose(src, nextEmit, base, offset, length, rep)
+		}
 		if !e.fast(src, nextEmit, base, base+length, offset) {
 			if rep {
 				e.emitRepeatLits(src[nextEmit:base], length)
@@ -473,6 +476,9 @@ func (e *simdEncoder) encodeBlockBetterGo(src []byte) {
 			}
 		}
 		repeat = e.rep
+		if e.alignNear {
+			e.align.add(base, length, offset)
+		}
 		s = base + length
 		nextEmit = s
 		if s >= sLimit {
@@ -626,6 +632,9 @@ func (e *simdEncoder) encodeBlockBetterGo64K(src []byte) {
 		if length == simdMaxLen+1 {
 			length--
 		}
+		if e.alignNear {
+			offset, rep = e.align.choose(src, nextEmit, base, offset, length, rep)
+		}
 		if !e.fast(src, nextEmit, base, base+length, offset) {
 			if rep {
 				e.emitRepeatLits(src[nextEmit:base], length)
@@ -645,6 +654,9 @@ func (e *simdEncoder) encodeBlockBetterGo64K(src []byte) {
 			}
 		}
 		repeat = e.rep
+		if e.alignNear {
+			e.align.add(base, length, offset)
+		}
 		s = base + length
 		nextEmit = s
 		if s >= sLimit {

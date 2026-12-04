@@ -1293,7 +1293,8 @@ func WriterLevel(n int) WriterOption {
 		switch n {
 		case LevelSuperFast, LevelUncompressed, LevelFastest, LevelBalanced, LevelSmallest, LevelUltra,
 			LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD,
-			LevelSuperFastSIMD | LevelSIMDDelta, LevelFastestSIMD | LevelSIMDDelta, LevelBalancedSIMD | LevelSIMDDelta:
+			LevelSuperFastSIMD | LevelSIMDDelta, LevelFastestSIMD | LevelSIMDDelta, LevelBalancedSIMD | LevelSIMDDelta,
+			LevelBalancedSIMD | LevelSIMDDecodeSpeed, LevelSmallestSIMD | LevelSIMDDecodeSpeed:
 			w.level = n
 			return nil
 		}

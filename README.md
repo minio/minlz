@@ -161,6 +161,13 @@ The first 32 literals of each operation are then stored as the difference to the
 This mainly helps binary data, like tables of numbers, but makes text larger and costs decompression speed.
 Levels 7 and 9 decide this themselves.
 
+`LevelSIMDDecodeSpeed` can be added to levels 6 and 7, for example `minlz.LevelSmallestSIMD | minlz.LevelSIMDDecodeSpeed`.
+A match that starts fewer than 64 bytes back makes the decoder load bytes it has just stored, and many CPUs
+wait for such stores to complete unless the load is aligned to them. With the flag, these matches are coded
+from an equal copy of the bytes 64 or more bytes back when the parser can find one.
+On text this decompresses up to 6% faster for up to 0.8% more output; data with few near matches is unchanged.
+Level 6 then parses in Go instead of assembly, which compresses about 20% slower.
+
 SIMD blocks can be used with `Encode`, `TryEncode`, `AppendEncoded`, the decoding functions and streams,
 see "Writer Compression Level" below.
 Older versions of this package cannot decode SIMD blocks, nor streams written with SIMD levels.
@@ -319,7 +326,7 @@ Typical speeds are `LevelFastest` is 2x the speed of `LevelBalanced`
 and `LevelSmallest` is at least an order of magnitude slower.
 
 The SIMD levels `LevelSuperFastSIMD`, `LevelFastestSIMD`, `LevelBalancedSIMD`, `LevelSmallestSIMD` and `LevelUltraSIMD`,
-the first three optionally with `LevelSIMDDelta`, write SIMD blocks. See "SIMD Blocks" above.
+the first three optionally with `LevelSIMDDelta`, and levels 6 and 7 optionally with `LevelSIMDDecodeSpeed`, write SIMD blocks. See "SIMD Blocks" above.
 Blocks that don't compress are stored uncompressed, as with the other levels.
 
 SIMD blocks are stored as chunk type 0x10. Instead of a CRC32C they are checked with
@@ -953,6 +960,8 @@ Options:
         Delete source file(s) after success
   -safe
         Do not overwrite output files
+  -simd.decodespeed
+        Decompress faster for slightly larger output, see LevelSIMDDecodeSpeed. Only with -2 or -3
   -simd.delta
         Store SIMD literals as deltas, mainly for binary data. Not with -classic, -0, -3 or -ultra, which decide themselves
   -ultra
