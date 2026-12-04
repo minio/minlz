@@ -618,6 +618,72 @@ func TestReaderReadWholeBlocks(t *testing.T) {
 	}
 }
 
+// TestReaderReadWholeBlocksDict checks that Read decodes MinLZ blocks that use the dictionary straight into p when
+// p holds them, with the content in place, and SIMD blocks that use it after the content (see blockDst),
+// and that seeks back into a block that went into p find its bytes.
+func TestReaderReadWholeBlocksDict(t *testing.T) {
+	const bs = 16 << 10
+	input := make([]byte, 12*bs)
+	for i := range input {
+		input[i] = byte(i / 97 % 13)
+	}
+	d, err := NewDict(input[:4<<10], -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := bs - d.ContentSize()
+	for _, level := range []int{LevelFastest, LevelBalanced, LevelSuperFastSIMD, LevelBalancedSIMD} {
+		var stream bytes.Buffer
+		w := NewWriter(&stream, WriterBlockSize(bs), WriterConcurrency(1), WriterLevel(level), WriterDict(d), WriterAddIndex(true))
+		if _, err := w.Write(input); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		rs, err := NewReader(bytes.NewReader(stream.Bytes())).ReadSeeker(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, tmp := make([]byte, bs), make([]byte, 20)
+		var got []byte
+		blocks, direct := 0, 0
+		for {
+			k, err := rs.Read(p)
+			got = append(got, p[:k]...)
+			if k == n {
+				blocks++
+				if rs.j == 0 {
+					direct++
+					pos, err := rs.Seek(-20, io.SeekCurrent)
+					if err != nil || pos != int64(len(got)-20) {
+						t.Fatalf("level %d: seek to %d, %v; want %d", level, pos, err, len(got)-20)
+					}
+					if _, err := io.ReadFull(rs, tmp); err != nil || !bytes.Equal(tmp, input[pos:pos+20]) {
+						t.Fatalf("level %d: read after seek: %v", level, err)
+					}
+				}
+			}
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		if !bytes.Equal(got, input) {
+			t.Fatalf("level %d: got %d bytes, want %d, or different", level, len(got), len(input))
+		}
+		want := blocks
+		if isSIMDLevel(level) {
+			want = 0
+		}
+		if blocks < len(input)/n || direct != want {
+			t.Errorf("level %d: %d of %d blocks decoded into p, want %d", level, direct, blocks, want)
+		}
+	}
+}
+
 // TestReaderDecodeConcurrentAfterRead checks that DecodeConcurrent carries on after Read has
 // returned every byte of the blocks it decoded, whether they went into p or into r.decoded,
 // and fails while r.decoded holds unread bytes.
@@ -808,7 +874,8 @@ func TestReaderDicts(t *testing.T) {
 	s1, _ := stream(6, dicts[5], false)
 	s2, _ := stream(7, dicts[6], false)
 	r := NewReader(bytes.NewReader(slices.Concat(s1, s1, s2)), ReaderDicts(dicts[6]))
-	if _, err := io.Copy(io.Discard, struct{ io.Reader }{r}); err != nil {
+	// Reads smaller than a block, which decode in the buffers, after the content.
+	if _, err := io.CopyBuffer(struct{ io.Writer }{io.Discard}, struct{ io.Reader }{r}, make([]byte, 100)); err != nil {
 		t.Fatal(err)
 	}
 	if r.list[0] != dicts[6] || r.list[1] == nil || r.list[1].ID() != dicts[5].ID() || r.list[2] != nil || r.dbuf.d != dicts[6] {

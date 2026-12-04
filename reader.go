@@ -500,12 +500,14 @@ func (r *Reader) skippable(tmp []byte, n int, allowEOF bool, id uint8) (ok bool)
 	return true
 }
 
-// blockDst returns where Read decodes a block of n bytes that uses d, or no dictionary if d is nil, and where
-// the block starts in it: into p when p holds all of it and d is nil, which saves copying it from r.decoded,
-// and otherwise into r.dbuf, after the content of the dictionary of the stream, which r.decoded then holds.
-// direct reports whether dst is p.
-func (r *Reader) blockDst(p []byte, n int, d *Dict) (dst []byte, cl int, direct bool) {
-	if d == nil && n > 0 && len(p) >= n {
+// blockDst returns where Read decodes a block of n bytes, and where the block starts in it: into p when allow
+// and p holds all of it, which saves copying it from r.decoded, and otherwise into r.dbuf, after the content of
+// the dictionary of the stream, which r.decoded then holds. direct reports whether dst is p.
+// MinLZ blocks may use the dictionary in place: that costs a few instructions per copy, and saves the copy to p
+// (on records and logs, Read was 0-11% faster). SIMD blocks may not: in place, every chunk takes the AVX2 loops
+// for entries, which made Read 13-36% slower (_DICT_IMPL.md, 2026-12-04).
+func (r *Reader) blockDst(p []byte, n int, allow bool) (dst []byte, cl int, direct bool) {
+	if allow && n > 0 && len(p) >= n {
 		return p[:n], 0, true
 	}
 	dst, cl = r.dbuf.room(n, r.dict, r.maxBlock, 0)
@@ -618,7 +620,7 @@ func (r *Reader) Read(p []byte) (int, error) {
 				r.err = ErrCorrupt
 				return 0, r.err
 			}
-			dst, cl, direct := r.blockDst(p, n, d)
+			dst, cl, direct := r.blockDst(p, n, true)
 			if !decodeMinLZBlock(dst, cl, buf, typ, d) {
 				if debug {
 					fmt.Println("ERR: Decoder failed")
@@ -670,7 +672,7 @@ func (r *Reader) Read(p []byte) (int, error) {
 			if !ok {
 				return 0, r.err
 			}
-			dst, cl, direct := r.blockDst(p, n, d)
+			dst, cl, direct := r.blockDst(p, n, d == nil)
 			if d == nil {
 				dst = dst[cl:]
 			}
@@ -774,7 +776,7 @@ func (r *Reader) Read(p []byte) (int, error) {
 				r.err = ErrTooLarge
 				return 0, r.err
 			}
-			dst, cl, direct := r.blockDst(p, n, nil)
+			dst, cl, direct := r.blockDst(p, n, true)
 			c, ok := r.readFullCRC(dst[cl:])
 			if !ok {
 				if debug {
@@ -1577,7 +1579,7 @@ func blockDictOf(d *Dict, typ, n, maxBlock int) (*Dict, error) {
 }
 
 // decodeMinLZBlock decodes block, a MinLZ block of type typ, to dst[cl:].
-// Blocks of type 3 and 5 use d, whose content dst starts with.
+// Blocks of type 3 and 5 use d, whose content dst starts with, or with cl 0 stays in place.
 func decodeMinLZBlock(dst []byte, cl int, block []byte, typ int, d *Dict) bool {
 	if d == nil {
 		return minLZDecode(dst[cl:], block) == 0
@@ -1586,7 +1588,11 @@ func decodeMinLZBlock(dst []byte, cl int, block []byte, typ int, d *Dict) bool {
 	if typ == minLZPhraseBlockType {
 		ph = d.phrases
 	}
-	return minLZDecodeDict(dst, block, cl, d.repeat, nil, ph) == 0
+	var cont []byte
+	if cl == 0 {
+		cont = d.content
+	}
+	return minLZDecodeDict(dst, block, cl, d.repeat, cont, ph) == 0
 }
 
 // minLZChunkHeader returns the decoded size, the header length and the type of the block of a MinLZ chunk (0x02, 0x03).
