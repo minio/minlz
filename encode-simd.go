@@ -223,7 +223,8 @@ func (d *Dict) encodeSIMDSink(dst, src []byte, level int, sink *dictSink) ([]byt
 		dst = make([]byte, n)
 	}
 	dst = dst[:n]
-	if len(src) < minNonLiteralBlockSize {
+	// No SIMD block saves enough of so few bytes (encodeBlockSIMD), so they don't build the tables of d.
+	if len(src) <= simdMinSaving {
 		return encodeUncompressed(dst[:0], src), nil
 	}
 	buf := src

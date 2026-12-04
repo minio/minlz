@@ -1319,6 +1319,31 @@ func TestDictEncodeAllocs(t *testing.T) {
 	}
 }
 
+// TestDictEncodeSmallFirst checks that a first block of up to simdMinSaving bytes, which no SIMD block saves
+// enough of, is stored without building the tables of a fresh dictionary.
+func TestDictEncodeSmallFirst(t *testing.T) {
+	content, src := testDictRecords(1, 64<<10), testDictRecords(2, simdMinSaving)
+	dst := make([]byte, MaxEncodedLen(simdMinSaving))
+	for _, level := range simdLevels {
+		for _, n := range []int{minNonLiteralBlockSize, 32, simdMinSaving} {
+			// AllocsPerRun warms up with the first dictionary, and counts the first use of the second.
+			ds := []*Dict{testPhraseDict(t, content, 0, testDictRecordEntries()), testPhraseDict(t, content, 0, testDictRecordEntries())}
+			var got []byte
+			var err error
+			a := testing.AllocsPerRun(1, func() {
+				got, err = ds[0].Encode(dst, src[:n], level)
+				ds = ds[1:]
+			})
+			if err != nil || !bytes.Equal(got, encodeUncompressed(nil, src[:n])) {
+				t.Fatalf("level %d, %d bytes: not stored (%v)", level, n, err)
+			}
+			if a != 0 {
+				t.Errorf("level %d, %d bytes: %v allocations", level, n, a)
+			}
+		}
+	}
+}
+
 // testDictTablesEqual reports whether the tables a and b hold the same entries.
 func testDictTablesEqual(a, b *dictWork) bool {
 	for i := range 2 {
