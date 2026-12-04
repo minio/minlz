@@ -349,6 +349,34 @@ func TestReadSeekerSeekBlockEnd(t *testing.T) {
 	}
 }
 
+// TestReadSeekerSourceAtEnd checks that the first ReadAt reads from the start of the file,
+// also when the source is at its end, as after writing the file.
+func TestReadSeekerSourceAtEnd(t *testing.T) {
+	data := testDictRecords(1, 200<<10)
+	d, err := NewDict(testDictRecords(2, 16<<10), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dict := range []bool{false, true} {
+		opts := []WriterOption{WriterAddIndex(true), WriterBlockSize(64 << 10)}
+		if dict {
+			opts = append(opts, WriterDict(d))
+		}
+		src := bytes.NewReader(testDictStream(t, data, 1, opts...))
+		if _, err := src.Seek(0, io.SeekEnd); err != nil {
+			t.Fatal(err)
+		}
+		rs, err := NewReader(src).ReadSeeker(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := make([]byte, 5)
+		if _, err := rs.ReadAt(got, 0); err != nil || !bytes.Equal(got, data[:5]) {
+			t.Fatalf("dict %v: ReadAt(0) = %q, %v; want %q", dict, got, err, data[:5])
+		}
+	}
+}
+
 // TestReaderS2AfterMinLZ checks that an S2 stream with larger blocks than the MinLZ stream
 // before it is accepted, and that S2 blocks advance the offset when decoded concurrently.
 func TestReaderS2AfterMinLZ(t *testing.T) {

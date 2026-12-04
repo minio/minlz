@@ -2060,8 +2060,8 @@ func (r *ReadSeeker) Seek(offset int64, whence int) (int64, error) {
 	}
 
 	// If we are inside current block, or at its end where the source already is, no need to seek.
-	// This includes no offset changes.
-	if inBlock && absOffset >= r.blockStart && absOffset <= r.blockStart+int64(r.j) {
+	// This includes no offset changes. Before the reader has read from the source, the source may be anywhere.
+	if inBlock && r.readHeader && absOffset >= r.blockStart && absOffset <= r.blockStart+int64(r.j) {
 		r.i = int(absOffset - r.blockStart)
 		return r.blockStart + int64(r.i), nil
 	}
