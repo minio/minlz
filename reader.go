@@ -266,7 +266,8 @@ func (b *decBuf) room(n int, sd *Dict, limit, alloc int) ([]byte, int) {
 	if sd != nil && len(sd.content)+n <= max(limit, cap(b.b)) {
 		cl = len(sd.content)
 	}
-	if cap(b.b) < cl+n {
+	// A buffer gets memory also for an empty block: DecodeConcurrent only takes back buffers that have it.
+	if b.b == nil || cap(b.b) < cl+n {
 		b.b, b.d = make([]byte, max(cl+n, alloc)), nil
 	}
 	switch {

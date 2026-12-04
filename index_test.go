@@ -320,7 +320,8 @@ func TestIndexFindNoZeroEntry(t *testing.T) {
 func TestIndexStreamEmptyChunks(t *testing.T) {
 	var buf bytes.Buffer
 	w := minlz.NewWriter(&buf, minlz.WriterBlockSize(64<<10))
-	w.Write(bytes.Repeat([]byte("abcdefgh"), 1<<14))
+	data := bytes.Repeat([]byte("abcdefgh"), 1<<14)
+	w.Write(data)
 	if err := w.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -356,6 +357,15 @@ func TestIndexStreamEmptyChunks(t *testing.T) {
 					t.Errorf("type %d, %d empty: entry %d = %+v, want %+v", empty[0], n, k, got.Offsets[k], o)
 				}
 			}
+		}
+	}
+	// Empty blocks before any that needs a buffer decode concurrently. The uncompressed chunk has the CRC of no bytes.
+	empty := []byte{1, 4, 0, 0, 0xd8, 0xea, 0x82, 0xa2}
+	for _, n := range []int{3, 70000} {
+		in := append(append(append([]byte{}, s[:10]...), bytes.Repeat(empty, n)...), s[10:]...)
+		var out bytes.Buffer
+		if _, err := minlz.NewReader(bytes.NewReader(in)).DecodeConcurrent(&out, 2); err != nil || !bytes.Equal(out.Bytes(), data) {
+			t.Fatalf("%d empty: DecodeConcurrent: %v", n, err)
 		}
 	}
 }
