@@ -1294,6 +1294,8 @@ func TestDictOutputModes(t *testing.T) {
 	}
 	dir := t.TempDir()
 	files := map[string][]byte{"raw": testDictRecords(0, 50), "d.mzd": d.Bytes(), "ex/f": nil, "parts/f": nil,
+		// Outputs that exist keep their mode, but lose the read permissions that the input lacks.
+		"b.mzd": []byte("old"), "c.mzd": []byte("old"),
 		"s.mz": testDictStream(t, testDictRecords(0, 300), minlz.WriterDict(d))}
 	for i := range 10 {
 		files[fmt.Sprintf("s%d.json", i)] = testDictRecords(i*30, 30)

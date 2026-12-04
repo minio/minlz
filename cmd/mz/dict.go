@@ -1059,7 +1059,7 @@ func dictFileName(id uint64) string {
 
 // writeDict writes d, made from input with mode in, to the file name.
 func writeDict(d *minlz.Dict, name string, safe bool, in os.FileMode) {
-	f := createOutput(name, dictMode(in), safe)
+	f := createDictOutput(name, safe, in)
 	_, err := f.Write(d.Bytes())
 	exitErr(err)
 	closeOutput(nil, f, false)
@@ -1071,6 +1071,19 @@ func writeDict(d *minlz.Dict, name string, safe bool, in os.FileMode) {
 // as the files of the Go module cache, can be written again.
 func dictMode(in os.FileMode) os.FileMode {
 	return 0o200 | in&0o444
+}
+
+// createDictOutput creates the file name for bytes of input with mode in. A file that exists keeps its mode,
+// so it first loses the read permissions that in lacks.
+func createDictOutput(name string, safe bool, in os.FileMode) *os.File {
+	mode := dictMode(in)
+	f := createOutput(name, mode, safe)
+	st, err := f.Stat()
+	exitErr(err)
+	if p := st.Mode().Perm(); st.Mode().IsRegular() && p&mode != p {
+		exitErr(f.Chmod(p & mode))
+	}
+	return f
 }
 
 // sameDict reports whether the file name holds d, maybe with another comment.

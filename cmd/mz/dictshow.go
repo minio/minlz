@@ -125,7 +125,7 @@ func (s dictShow) run(w io.Writer, b []byte, sum string) error {
 
 // saveFile writes b to the file name, which with s.safe must not exist.
 func (s dictShow) saveFile(name string, b []byte) {
-	f := createOutput(name, dictMode(s.mode), s.safe)
+	f := createDictOutput(name, s.safe, s.mode)
 	_, err := f.Write(b)
 	exitErr(err)
 	closeOutput(nil, f, false)
