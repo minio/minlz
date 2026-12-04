@@ -596,9 +596,11 @@ func testSeekRead(t *testing.T, name string, rs *ReadSeeker, want []byte, offs .
 	}
 }
 
-// testIndexDecode checks that the reference decodes file from each entry of index, a whole index chunk, as
-// Index.NewReader does, with the application's dictionaries app, and that seeks to offs in both directions with
-// ReadSeeker and Index.NewReader read want, the output of file.
+// testIndexDecode checks that Index.NewReader and the reference decode file from each entry of index, a whole index
+// chunk, with the application's dictionaries app: to the end of want, the output of file, unless a stream from the
+// entry's on that the index lists names a dictionary by ID that app lacks, where both stop with the same part of want
+// and report the first such dictionary missing. It also checks that seeks to offs in both directions with ReadSeeker
+// and Index.NewReader read want.
 func testIndexDecode(t *testing.T, name string, file, index, want []byte, offs []int64, app ...*Dict) {
 	t.Helper()
 	var ix Index
@@ -609,20 +611,35 @@ func testIndexDecode(t *testing.T, name string, file, index, want []byte, offs [
 	if err != nil {
 		t.Fatalf("%s: reference: %v", name, err)
 	}
+	have := map[uint64]bool{}
+	for _, d := range app {
+		have[d.ID()] = true
+	}
 	rds := testRefDicts(t, app)
 	for n, e := range ix.Offsets {
 		got, err := testEntryRead(&ix, file, e.UncompressedOffset, app...)
 		rgot, rerr := ref.DecodeEntry(file, n, rds)
+		// The entry is in the last stream listed at or before it.
+		k := 0
+		for k+1 < len(ix.Streams) && ix.Streams[k+1].Offset <= e.CompressedOffset {
+			k++
+		}
+		var stop *StreamInfo
+		for i := k; i < len(ix.Streams) && stop == nil; i++ {
+			if s := &ix.Streams[i]; s.HasDict && s.DictSize == 0 && !have[s.DictID] {
+				stop = s
+			}
+		}
 		var missing DictMissingError
 		var rmissing reference.DictMissingError
 		switch {
-		case (err == nil) != (rerr == nil) || errors.As(err, &missing) != errors.As(rerr, &rmissing) || missing.ID != rmissing.ID:
+		case stop == nil && (err != nil || rerr != nil):
 			t.Fatalf("%s, entry %d: %v, reference: %v", name, n, err, rerr)
-		case err != nil && !errors.Is(err, ErrDictMissing):
-			t.Fatalf("%s, entry %d: %v", name, n, err)
+		case stop != nil && (!errors.As(err, &missing) || !errors.As(rerr, &rmissing) || missing.ID != stop.DictID || rmissing.ID != stop.DictID):
+			t.Fatalf("%s, entry %d: %v, reference: %v, want dictionary %s missing", name, n, err, rerr, dictIDString(stop.DictID))
 		case !bytes.Equal(got, rgot):
 			t.Fatalf("%s, entry %d: %d bytes, reference %d bytes", name, n, len(got), len(rgot))
-		case err == nil && !bytes.Equal(got, want[e.UncompressedOffset:]):
+		case !bytes.HasPrefix(want[e.UncompressedOffset:], got) || stop == nil && int64(len(got)) != int64(len(want))-e.UncompressedOffset:
 			t.Fatalf("%s, entry %d: wrong output", name, n)
 		}
 	}
