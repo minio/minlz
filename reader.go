@@ -405,7 +405,7 @@ func (r *Reader) Reset(reader io.Reader) {
 	r.snappyFrame = false
 	r.maxBlock = r.maxBlockOrg
 	r.maxBufSize = MaxEncodedLen(r.maxBlock) + checksumSize
-	r.dict, r.wantDict, r.list = nil, false, dictList{}
+	r.dict, r.wantDict, r.list, r.dbuf.d = nil, false, dictList{}, nil
 	r.ix, r.listed, r.listedAt = nil, false, nil
 }
 

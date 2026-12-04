@@ -885,6 +885,10 @@ func TestReaderDicts(t *testing.T) {
 	// The list starts empty in each file: a reader reset to another one has none of the dictionaries before.
 	s2, _ = stream(8, dicts[5], true)
 	r.Reset(bytes.NewReader(s2))
+	// Reset drops the dictionary of the decode buffer, and keeps the buffer.
+	if r.dbuf.d != nil || r.dbuf.b == nil {
+		t.Errorf("after Reset: buffer keeps a dictionary %v, %d bytes", r.dbuf.d != nil, len(r.dbuf.b))
+	}
 	if _, err := io.ReadAll(struct{ io.Reader }{r}); !errors.Is(err, ErrDictMissing) {
 		t.Errorf("after Reset: got %v", err)
 	}
