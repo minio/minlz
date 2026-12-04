@@ -49,9 +49,9 @@ A dictionary is valid only if its repeat position and all its sections are (A.1)
 A block of type 2-5 uses the content, a block of type 4 or 5 the phrase book, and a block that selects a dictionary table (2.3) the tables.
 No block uses the comment.
 
-A decoder may decode a section when a block first uses it: it must report an invalid section before a block uses it,
-and may leave a section that no block uses unchecked. A reader can skip the comment, the tables and the phrase book by their size,
-without decoding them.
+A decoder checks every section when it reads a dictionary, also sections that no block uses,
+so that all decoders accept and reject the same dictionaries (A.1).
+The sizes still let a reader that only needs some sections, such as the ID or the comment, skip the others.
 
 ### 1.1 ID
 
@@ -434,11 +434,12 @@ Search tables (chunks 0x44-0x46) cover the output of a block, which doesn't incl
 # APPENDIX A: VALIDATION
 
 A decoder must report an error for each case listed below, in addition to those of [SPEC.md](SPEC.md) and [SPEC_SIMD.md](SPEC_SIMD.md) Appendix B.
+None of the checks is optional: decoders reject the same input.
 
 ## A.1 Dictionary
 
-A decoder checks the ID, the flags, the repeat position and the section sizes when it reads a dictionary,
-and each section at the latest before a block uses it (1).
+A decoder checks all of these when it reads a dictionary, before it decodes a block with it,
+whether or not a block uses the section (1).
 
 * A dictionary that ends before its content block.
 * An ID that is not the hash of the dictionary without its comment (1.1).
