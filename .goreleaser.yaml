@@ -45,6 +45,10 @@ archives:
     files:
       - README.md
       - LICENSE
+      # The licenses of code from other projects that the binaries hold.
+      - internal/cover/LICENSE-zstd
+      - internal/pivco/kernel/LICENSE-histogram
+      - cmd/internal/*/LICENSE
 checksum:
   name_template: 'checksums.txt'
 snapshot:
