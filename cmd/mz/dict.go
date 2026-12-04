@@ -762,7 +762,10 @@ Options:`)
 	}
 	d, err := d.WithComment(text)
 	exitErr(err)
-	// As mz c does in place: a file beside it, renamed over it.
+	// As mz c does in place: a file beside it, renamed over it. Renamed over a link, it would replace the link
+	// and leave the dictionary unchanged, so it goes beside the file that the link names.
+	name, err = filepath.EvalSymlinks(name)
+	exitErr(err)
 	st, err := os.Stat(name)
 	exitErr(err)
 	f := createTemp(name, minlzDictExt, st.Mode())

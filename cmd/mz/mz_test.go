@@ -988,6 +988,23 @@ func TestDictComment(t *testing.T) {
 	if out := mzOK(t, dir, "dict", "comment", name); string(out) != `"a\x1b]0;title\a"`+"\nok\n" {
 		t.Errorf("shows %q", out)
 	}
+	// Through a link, the file that it names gets the comment, and the link stays a link.
+	t.Run("symlink", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("symlinks need privileges on Windows")
+		}
+		link := filepath.Join(dir, "current.mzd")
+		if err := os.Symlink(name, link); err != nil {
+			t.Skip("symlinks not supported:", err)
+		}
+		mzOK(t, dir, "dict", "comment", "-set", "linked", "current.mzd")
+		if c := testDictFile(t, dir, name); c.ID() != d.ID() || c.Comment() != "linked" {
+			t.Errorf("comment %q", c.Comment())
+		}
+		if st, err := os.Lstat(link); err != nil || st.Mode()&os.ModeSymlink == 0 {
+			t.Errorf("%s is no longer a link: %v", link, err)
+		}
+	})
 
 	// Streams include the dictionary without its comment, and extracting keeps a file that holds it.
 	mzOK(t, dir, "dict", "comment", "-set", "again", name)
