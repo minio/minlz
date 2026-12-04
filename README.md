@@ -22,6 +22,7 @@ compression ratio while retaining a high decompression speed.
 * ARM64 encoder+decoder assembly
 * Adjustable Compression (4 levels)
 * SIMD blocks: Huffman coded blocks that decode with AVX2, AVX-512 or NEON
+* Dictionaries, which make small blocks of similar data compress much better
 * Concurrent stream Compression
 * Concurrent stream Decompression
 * Skip forward in compressed streams via independent blocks
@@ -35,9 +36,27 @@ compression ratio while retaining a high decompression speed.
 * Powerful commandline utility
 * Customizable Bloom Filter Stream Search 
 
-This package implements the MinLZ specification v1.1 in Go.
+This package implements the MinLZ specification v1.2 in Go.
 
-For format specification see the included [SPEC.md](SPEC.md) and [SPEC_SIMD.md](SPEC_SIMD.md).
+For format specification see the included [SPEC.md](SPEC.md), [SPEC_SIMD.md](SPEC_SIMD.md) and [SPEC_DICT.md](SPEC_DICT.md).
+
+# Dictionaries
+
+A small block compresses poorly on its own: there is little before it to copy from.
+A dictionary gives every block shared data to start from, built from samples of data like the blocks:
+content that blocks copy from as if it came just before them, a phrase book of strings that blocks copy by number,
+and for SIMD blocks, tables that they use instead of coding their own.
+Records, log lines, messages and other small blocks of similar data compress much better with one.
+Streams of uniform data can include the dictionary they were built with, and often still come out smaller.
+
+```
+λ mz dict build -level 3 samples/*.json
+λ mz c -dict 0631-b387-c66d-d1f4.mzd data.json
+```
+
+* [DICTIONARIES.md](DICTIONARIES.md) is a guide: when dictionaries help, how to build good ones, and how to use them.
+* [Dictionaries](#dictionaries-1) under Usage shows the Go API, and [Dictionaries](#dictionaries-2) under the commandline utility the `mz dict` commands.
+* [SPEC_DICT.md](SPEC_DICT.md) specifies dictionaries, and the blocks and streams that use them.
 
 # Changelog
 
@@ -552,7 +571,7 @@ so `BuildDicts` builds one for each level you ask for:
 	dict, err = minlz.ParseDict(data)
 ```
 
-The last quarter of the samples tests the dictionaries and is not used to build them,
+A quarter of the samples, picked at random but the same each time, tests the dictionaries and is not used to build them,
 so the result shows what to expect on new data.
 `BuildStreamDicts` builds dictionaries for a stream, cut into blocks as the Writer will cut it.
 `NewDict` makes a dictionary of content only, for example the content of a zstd or S2 dictionary.
