@@ -248,7 +248,8 @@ func BuildDicts(samples [][]byte, levels []int, opts ...DictBuildOption) ([]Dict
 // and is not used to build them.
 // The stream needs at least 2 blocks, and 4 or more for a reliable result.
 //
-// Unless DictBuildEffort is 1, the build then reads every block of the stream but those of the test samples.
+// Unless DictBuildEffort is 1, or the only level is LevelSuperFast, which has no phrase book, the build then reads
+// every block of the stream but those of the test samples.
 // For the tables of each SIMD level, the build reads up to 256 MiB of whole blocks spread evenly over the stream,
 // other than those the test samples start, which it reads whole if they are larger than the samples.
 // It holds at most 64 MiB of the blocks it reads at a time.
@@ -405,6 +406,7 @@ type dictCount struct {
 
 // count is pass 2: it encodes blocks at each level with its content and phrase book, and returns what the blocks used,
 // and their size. Stored blocks use nothing. Levels without a phrase book or copies to count are left out.
+// Without a level to count, it reads no blocks, and returns a size of 0: the size only scales what is counted.
 //
 // Memory: for each worker and level, a count of each entry and each byte of the content, and an encoded block.
 func (o *dictBuildOpts) count(pb *phraseBuilder, blocks dtBlocks, contents [][]byte, books [][][]byte) ([]dictCount, int64, error) {
@@ -426,6 +428,9 @@ func (o *dictBuildOpts) count(pb *phraseBuilder, blocks dtBlocks, contents [][]b
 			counts[l].reads = make([]int64, len(contents[l])+1)
 		}
 	}
+	if len(ls) == 0 {
+		return counts, 0, nil
+	}
 	type worker struct {
 		sinks  []dictSink
 		counts []dictCount
@@ -435,9 +440,6 @@ func (o *dictBuildOpts) count(pb *phraseBuilder, blocks dtBlocks, contents [][]b
 	var n int64
 	err := blocks(func(bs [][]byte) error {
 		n += dictBytes(bs)
-		if len(ls) == 0 {
-			return nil
-		}
 		return pb.parallel(len(bs)*len(ls), func(w, i int) error {
 			wk := &ws[w]
 			if wk.sinks == nil {

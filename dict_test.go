@@ -5324,6 +5324,7 @@ func TestDictBuildStream(t *testing.T) {
 		// The race detector needs the concurrent build of one effort: the tests without it compare efforts and concurrency.
 		efforts = efforts[:1]
 	}
+	var superFast []DictBuild
 	for _, effort := range efforts {
 		opts := []DictBuildOption{DictBuildContentSize(content), DictBuildEffort(effort)}
 		r := &testReaderAt{b: data}
@@ -5352,6 +5353,20 @@ func TestDictBuildStream(t *testing.T) {
 			t.Errorf("effort %d, half the memory: read %d bytes, %d samples of %d bytes", effort, r.read, b.TrainSamples+b.TestSamples, b.TrainBytes+b.TestBytes)
 		}
 		testDictBuilds(t, builds, levels[:1], testOf(int64(size/2)))
+
+		// LevelSuperFast has no phrase book or copies to count, so pass 2 reads nothing, and builds as effort 1.
+		r = &testReaderAt{b: data}
+		builds, err = BuildStreamDicts(r, int64(size), block+content, []int{LevelSuperFast}, opts...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.read != int64(size) {
+			t.Errorf("effort %d, LevelSuperFast: read %d bytes", effort, r.read)
+		}
+		if superFast != nil {
+			testDictBuildsSame(t, superFast, builds)
+		}
+		superFast = builds
 	}
 
 	// Streams shorter than their size fail the build, with io.ErrUnexpectedEOF where a read comes short.
