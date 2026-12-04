@@ -430,6 +430,9 @@ func processStream(filename string, o streamCompressOpts) {
 	case o.stdout:
 		out = os.Stdout
 	case inPlace:
+		// Renamed over a link, the output would replace the link and leave the file it names unchanged.
+		dstFilename, err = filepath.EvalSymlinks(dstFilename)
+		exitErr(err)
 		dstFile = createTemp(dstFilename, o.ext, mode)
 	default:
 		dstFile = createOutput(dstFilename, mode, o.safe)
@@ -572,6 +575,9 @@ func processBlock(recomp *bool, filename string, ext string, outFile *string, qu
 		case *stdout:
 			out = os.Stdout
 		case inPlace:
+			// As for streams: the output goes beside the file that a link names.
+			dstFilename, err = filepath.EvalSymlinks(dstFilename)
+			exitErr(err)
 			dstFile = createTemp(dstFilename, ext, mode)
 			out = dstFile
 		default:

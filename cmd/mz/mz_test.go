@@ -217,6 +217,64 @@ func TestReadOnlyInPlace(t *testing.T) {
 	}
 }
 
+// TestInPlaceSymlink checks that in-place output through a symlink replaces the file that the link names,
+// and the link stays a link.
+func TestInPlaceSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	data := bytes.Repeat([]byte("in place through a link\n"), 1<<12)
+	var buf bytes.Buffer
+	w := minlz.NewWriter(&buf, minlz.WriterUncompressed())
+	if _, err := w.Write(data); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	decStream := func(b []byte) ([]byte, error) {
+		return io.ReadAll(minlz.NewReader(bytes.NewReader(b)))
+	}
+	cases := []struct {
+		name, file, link string
+		in               []byte
+		args             []string
+		dec              func([]byte) ([]byte, error)
+	}{
+		{"recomp", "x.mz", "link.mz", buf.Bytes(), []string{"c", "-q", "-recomp", "link.mz"}, decStream},
+		{"stream", "x", "link", data, []string{"c", "-q", "-o", "link", "x"}, decStream},
+		{"block", "x", "link", data, []string{"c", "-q", "-block", "-o", "link", "x"}, func(b []byte) ([]byte, error) {
+			return minlz.Decode(nil, b)
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, tc.file)
+			if err := os.WriteFile(path, tc.in, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(tc.file, filepath.Join(dir, tc.link)); err != nil {
+				t.Skip("symlinks not supported:", err)
+			}
+			mzOK(t, dir, tc.args...)
+			b, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, err := tc.dec(b); err != nil || !bytes.Equal(got, data) || bytes.Equal(b, tc.in) {
+				t.Errorf("%s is not the output: %v", tc.file, err)
+			}
+			if st, err := os.Lstat(filepath.Join(dir, tc.link)); err != nil || st.Mode()&os.ModeSymlink == 0 {
+				t.Errorf("%s is no longer a link: %v", tc.link, err)
+			}
+			if entries, err := os.ReadDir(dir); err != nil || len(entries) != 2 {
+				t.Errorf("directory has %d entries (err %v), want 2", len(entries), err)
+			}
+		})
+	}
+}
+
 // TestOutputSafety checks -safe, -rm and the removal of partial outputs.
 func TestOutputSafety(t *testing.T) {
 	data := bytes.Repeat([]byte("output safety test\n"), 1<<16)
