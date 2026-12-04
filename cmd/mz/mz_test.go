@@ -727,8 +727,8 @@ func TestDictBuildPhrases(t *testing.T) {
 	}
 }
 
-// TestDictBuildDirs checks that a directory stands for the files below it, in lexical order, so that it, its
-// entries and ** build the same dictionary, and that ** takes no file twice.
+// TestDictBuildDirs checks that a directory stands for the files below it, and that the files are sorted, so that it,
+// its entries in any order and ** build the same dictionary, and that ** takes no file twice.
 func TestDictBuildDirs(t *testing.T) {
 	dir := t.TempDir()
 	files := map[string][]byte{}
@@ -744,7 +744,7 @@ func TestDictBuildDirs(t *testing.T) {
 	for _, c := range []struct {
 		args    []string
 		samples int
-	}{{[]string{"s"}, 4}, {[]string{"s/*"}, 4}, {[]string{"s/**"}, 4}, {[]string{"s/a", "s/c"}, 3}, {[]string{"s/**/*.json"}, 3}} {
+	}{{[]string{"s"}, 4}, {[]string{"s/*"}, 4}, {[]string{"s/**"}, 4}, {[]string{"s/c", "s/4.txt", "s/a"}, 4}, {[]string{"s/a", "s/c"}, 3}, {[]string{"s/**/*.json"}, 3}} {
 		out := mzOK(t, dir, append([]string{"dict", "build", "-level", "1", "-size", "4K"}, c.args...)...)
 		m := re.FindSubmatch(out)
 		if !bytes.Contains(out, fmt.Appendf(nil, "Samples:     %d,", c.samples)) || m == nil {

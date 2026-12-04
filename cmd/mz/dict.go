@@ -1012,9 +1012,8 @@ func intSize(v int64) int {
 	return int(v)
 }
 
-// sampleFiles returns the files that the patterns match, with a directory standing for the regular files below it:
-// in the order of the patterns, and the matches of each and the files below a directory in lexical order, so the same
-// arguments build the same dictionary. Each file is in it once: ** matches directories and the files in them.
+// sampleFiles returns the files that the patterns match, with a directory standing for the regular files below it,
+// each once, sorted by their bytes: the same files build the same dictionary, however the shell or the patterns order them.
 func sampleFiles(patterns []string) []string {
 	var files []string
 	seen := map[string]bool{}
@@ -1041,6 +1040,7 @@ func sampleFiles(patterns []string) []string {
 	if len(files) == 0 {
 		exitErr(fmt.Errorf("no files in %s", strings.Join(patterns, " ")))
 	}
+	slices.Sort(files)
 	return files
 }
 
