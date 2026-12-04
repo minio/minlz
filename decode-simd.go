@@ -1308,8 +1308,9 @@ func simdExecEnt(dst, cont, lits []byte, c *simdChunk, book *dictPhrases, k, n i
 	return k, [4]int{li, oi, gi, pos}
 }
 
-// simdUnlimited is the end that lets the assembly loops for entries run every operation.
-const simdUnlimited = 1 << 62
+// simdUnlimited is the end that lets the assembly loops for entries run every operation. It is far past any block,
+// and fits an int on 32-bit platforms.
+const simdUnlimited = 1 << (bits.UintSize - 2)
 
 // runEnt runs the operations of c, which output out bytes besides its nEnt entries of book, in a block of type 4,
 // or in a block whose content cont stays in place: then dst holds the output from position len(cont) on.
