@@ -1265,6 +1265,48 @@ func TestDictExtract(t *testing.T) {
 	mzFail(t, dir, "cut2.mz: unexpected EOF", "dict", "extract", "-o", "out", "cut2.mz")
 }
 
+// TestDictOutputModes checks that dictionaries and saved parts, which hold bytes of their input, get no read
+// permission that it lacks, but stay writable.
+func TestDictOutputModes(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no permission bits on Windows")
+	}
+	d, err := minlz.NewDict(testDictRecords(1000, 50), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	files := map[string][]byte{"raw": testDictRecords(0, 50), "d.mzd": d.Bytes(), "ex/f": nil, "parts/f": nil,
+		"s.mz": testDictStream(t, testDictRecords(0, 300), minlz.WriterDict(d))}
+	for i := range 10 {
+		files[fmt.Sprintf("s%d.json", i)] = testDictRecords(i*30, 30)
+	}
+	testWriteFiles(t, dir, files)
+	// One private sample is enough to make the built dictionary private.
+	for _, name := range []string{"raw", "d.mzd", "s.mz", "s3.json"} {
+		if err := os.Chmod(filepath.Join(dir, name), 0o500); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mzOK(t, dir, "dict", "build", "-q", "-effort", "1", "-size", "1K", "-o", "b.mzd", "s*.json")
+	mzOK(t, dir, "dict", "convert", "-q", "-o", "c.mzd", "raw")
+	mzOK(t, dir, "dict", "extract", "-q", "-o", "ex", "s.mz")
+	mzOK(t, dir, "dict", "info", "-save", "parts", "d.mzd")
+	parts, err := filepath.Glob(filepath.Join(dir, "parts", dictIDString(d.ID())+".*"))
+	if err != nil || len(parts) != 2 {
+		t.Fatalf("saved parts %v: %v", parts, err)
+	}
+	for _, name := range append(parts, filepath.Join(dir, "b.mzd"), filepath.Join(dir, "c.mzd"), filepath.Join(dir, "ex", dictFileName(d.ID()))) {
+		st, err := os.Stat(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.Mode().Perm() != 0o600 {
+			t.Errorf("%s: mode %v, want 0600", name, st.Mode())
+		}
+	}
+}
+
 func TestDictLevelAliases(t *testing.T) {
 	for _, c := range []struct {
 		name, same string

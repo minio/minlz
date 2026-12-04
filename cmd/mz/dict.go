@@ -223,6 +223,13 @@ Options:`)
 	if *out != "" && slices.ContainsFunc(files, func(f string) bool { return samePath(f, *out) }) {
 		exitErr(fmt.Errorf("output %q would overwrite an input", *out))
 	}
+	// The dictionaries hold bytes of the samples: they get no read permission that a sample lacks.
+	mode := os.ModePerm
+	for _, name := range files {
+		st, err := os.Stat(name)
+		exitErr(err)
+		mode &= st.Mode()
+	}
 	stream := len(files) == 1
 	defTrain := "16M"
 	if stream {
@@ -323,7 +330,7 @@ Options:`)
 			}
 			cmd := strings.TrimSpace("mz dict build -level=" + strings.Join(levels, ",") + " " + dictFlags(fs))
 			cd := withComment(d, slices.Concat([]string{cmd, input, samples}, tests), *comment)
-			writeDict(cd, name, false)
+			writeDict(cd, name, false, mode)
 			size = len(cd.Bytes())
 		}
 		if *quiet {
@@ -656,7 +663,9 @@ Options:`)
 	if samePath(in, name) {
 		exitErr(fmt.Errorf("output %q would overwrite the input", name))
 	}
-	writeDict(d, name, false)
+	st, err := os.Stat(in)
+	exitErr(err)
+	writeDict(d, name, false, st.Mode())
 	if !*quiet {
 		fmt.Printf("%s: %s\n", in, what)
 		fmt.Printf("Dictionary:  %s, content %d bytes, repeat position %s -> %s\n",
@@ -848,6 +857,11 @@ Options:`)
 		fmt.Fprintf(&sum, "  Comment:      %s\n", commentLines(d.Comment()))
 		fmt.Fprintf(&sum, "  Valid:        yes\n")
 		fmt.Print(sum.String())
+		if parts.save != "" {
+			st, err := os.Stat(name)
+			exitErr(err)
+			parts.mode = st.Mode()
+		}
 		if parts.some() {
 			exitErr(parts.run(os.Stdout, b, sum.String()))
 		}
@@ -895,7 +909,7 @@ Options:`)
 // extractDicts writes the dictionaries that the streams of the file name include to dir,
 // and lists the ones they only name, unless seen has them.
 func extractDicts(name, dir string, safe, quiet bool, seen map[uint64]bool) {
-	rc, size, _ := openFile(name, false)
+	rc, size, mode := openFile(name, false)
 	defer rc.Close()
 	seeker, _ := rc.(io.Seeker)
 	if seeker != nil {
@@ -958,7 +972,7 @@ func extractDicts(name, dir string, safe, quiet bool, seen map[uint64]bool) {
 				}
 				continue
 			}
-			writeDict(d, file, safe)
+			writeDict(d, file, safe, mode)
 			if !quiet {
 				fmt.Printf("%s: %d bytes from %s at offset %d\n", file, n, name, off)
 			}
@@ -1040,13 +1054,20 @@ func dictFileName(id uint64) string {
 	return dictIDString(id) + minlzDictExt
 }
 
-// writeDict writes d to the file name.
-func writeDict(d *minlz.Dict, name string, safe bool) {
-	f := createOutput(name, 0o644, safe)
+// writeDict writes d, made from input with mode in, to the file name.
+func writeDict(d *minlz.Dict, name string, safe bool, in os.FileMode) {
+	f := createOutput(name, dictMode(in), safe)
 	_, err := f.Write(d.Bytes())
 	exitErr(err)
 	closeOutput(nil, f, false)
 	outputs = nil
+}
+
+// dictMode is the mode of a file that holds bytes of input with mode in: 0644 without the read permissions in
+// lacks. Unlike mz c, write and execute bits don't carry over, so that a dictionary of read-only samples, such
+// as the files of the Go module cache, can be written again.
+func dictMode(in os.FileMode) os.FileMode {
+	return 0o200 | in&0o444
 }
 
 // sameDict reports whether the file name holds d, maybe with another comment.

@@ -33,9 +33,10 @@ import (
 type dictShow struct {
 	content, phrases, tables bool
 	hex                      bool
-	lines                    int    // the most lines of content and phrases, 0 for all
-	save                     string // the directory to save the parts in, or none
-	safe                     bool   // saving doesn't overwrite files
+	lines                    int         // the most lines of content and phrases, 0 for all
+	save                     string      // the directory to save the parts in, or none
+	safe                     bool        // saving doesn't overwrite files
+	mode                     os.FileMode // of the dictionary, as saved parts hold its bytes
 }
 
 // parseDictShow returns the parts of the comma-separated list of -show.
@@ -124,7 +125,7 @@ func (s dictShow) run(w io.Writer, b []byte, sum string) error {
 
 // saveFile writes b to the file name, which with s.safe must not exist.
 func (s dictShow) saveFile(name string, b []byte) {
-	f := createOutput(name, 0o644, s.safe)
+	f := createOutput(name, dictMode(s.mode), s.safe)
 	_, err := f.Write(b)
 	exitErr(err)
 	closeOutput(nil, f, false)
