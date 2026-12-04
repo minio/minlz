@@ -1285,7 +1285,7 @@ func testDictClassCheck(t *testing.T, c int, w *dictWork, buf []byte) {
 }
 
 // TestDictEncodeAllocs checks that encoding with a dictionary takes its buffers and tables from pools,
-// also for small blocks into a dst of MaxEncodedLen bytes.
+// also for small blocks into a dst of MaxEncodedLen bytes, and that a stored block takes only its output.
 func TestDictEncodeAllocs(t *testing.T) {
 	if race.Enabled {
 		t.Skip("sync.Pool drops items with -race")
@@ -1305,6 +1305,16 @@ func TestDictEncodeAllocs(t *testing.T) {
 			if a := testing.AllocsPerRun(5, func() { d.Encode(dst, recs[:n], level) }); a != 0 {
 				t.Errorf("size %d level %d: %v allocations", n, level, a)
 			}
+		}
+	}
+	// The stored block goes where the encoder tried, which a nil dst makes one allocation.
+	src := testRandBytes(rand.New(rand.NewSource(1)), 64<<10)
+	for _, level := range testDictAllLevels {
+		if b, err := d.Encode(nil, src, level); err != nil || !bytes.Equal(b, encodeUncompressed(nil, src)) {
+			t.Fatalf("level %d: not stored (%v)", level, err)
+		}
+		if a := testing.AllocsPerRun(5, func() { d.Encode(nil, src, level) }); a != 1 {
+			t.Errorf("stored, level %d: %v allocations", level, a)
 		}
 	}
 }

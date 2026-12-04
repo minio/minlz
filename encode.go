@@ -441,7 +441,11 @@ func (d *Dict) encodeMinLZ(dst, src []byte, level int, sink *dictSink) ([]byte, 
 	out = out[:min(cap(out), n+5)]
 	m := d.encodeMinLZBlock(out[1:], buf, level, sink)
 	if m == 0 || 1+m >= n+2 {
-		return encodeUncompressed(dst[:0], src), nil
+		// Other than the buffer of the pool, out has room for the stored block.
+		if small {
+			out = dst
+		}
+		return encodeUncompressed(out[:0], src), nil
 	}
 	out[0] = 0
 	if small {
