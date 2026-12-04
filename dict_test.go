@@ -5265,6 +5265,14 @@ func TestDictBuildOptions(t *testing.T) {
 			t.Errorf("BuildDicts, %s: no error", tc.name)
 		}
 	}
+	// Of samples of uneven sizes that the even spread takes fewer than 2 of, those that fit are taken in their order.
+	uneven := [][]byte{testDictRecords(1, 1<<10), testDictRecords(2, 1<<10), testDictRecords(3, 8<<10)}
+	if got := dictSpread(uneven, 2<<10); len(got) != 2 || &got[0][0] != &uneven[0][0] || &got[1][0] != &uneven[1][0] {
+		t.Errorf("spread of 1, 1 and 8 KiB in 2 KiB: %d samples", len(got))
+	}
+	if builds, err := BuildDicts(uneven, levels, small, DictBuildMemory(2<<10)); err != nil || builds[0].TrainSamples+builds[0].TestSamples != 2 {
+		t.Errorf("BuildDicts of 1, 1 and 8 KiB in 2 KiB: %v", err)
+	}
 	size := stream.Size()
 	for _, tc := range []struct {
 		size      int64

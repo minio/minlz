@@ -195,6 +195,7 @@ func DictBuildEffort(n int) DictBuildOption {
 
 // DictBuildMemory sets the most bytes of samples that a build holds in memory, spread evenly over the input:
 // BuildStreamDicts reads that much of the stream, and BuildDicts uses that much of the samples. The default is 256 MiB.
+// Where samples of uneven sizes spread evenly would be fewer than 2, BuildDicts takes those that fit, in their order.
 // A build needs a few times that much memory, most at the default effort (see DictBuildEffort).
 func DictBuildMemory(n int64) DictBuildOption {
 	return func(o *dictBuildOpts) error {
@@ -599,6 +600,7 @@ func dictBytes(samples [][]byte) (n int64) {
 }
 
 // dictSpread returns the samples spread evenly over ss that hold at most budget bytes, or ss if it holds no more.
+// Where that takes fewer than the 2 samples a build needs, it returns those that fit in their order.
 func dictSpread(ss [][]byte, budget int64) [][]byte {
 	total := dictBytes(ss)
 	if total <= budget {
@@ -609,6 +611,17 @@ func dictSpread(ss [][]byte, budget int64) [][]byte {
 	for _, s := range ss {
 		seen += int64(len(s))
 		if dictTake(seen, taken+int64(len(s)), budget, total) {
+			out = append(out, s)
+			taken += int64(len(s))
+		}
+	}
+	if len(out) >= 2 {
+		return out
+	}
+	// Samples of uneven sizes: small ones are passed before the budget's share allows them, and large ones don't fit.
+	out, taken = out[:0], 0
+	for _, s := range ss {
+		if taken+int64(len(s)) <= budget {
 			out = append(out, s)
 			taken += int64(len(s))
 		}
