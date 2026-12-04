@@ -118,7 +118,7 @@ It becomes the stream's current table, also for the following chunks or literal 
 Modes 0 and 1 do not change the current table.
 Each stream type has its own current table, and so do the literals. Mode 1 needs a current table.
 A block starts without current tables; they never carry over from another block.
-Mode 4 is only used for literals, in any literal block.
+Mode 4 is only used for literals, in any literal block. In chunk records of blocks with a dictionary, mode 4 selects a dictionary table instead ([SPEC_DICT.md](SPEC_DICT.md) 2.3).
 
 With modes 1-4, the stored data holds a pivco block ([SPEC_PIVCO.md 3](SPEC_PIVCO.md#3-block-layout)) that codes exactly the stream's values.
 A pivco block does not store how many values it holds.

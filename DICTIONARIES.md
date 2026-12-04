@@ -96,6 +96,7 @@ The dictionary learns from samples, so the samples decide how good it is.
 * **Use enough samples.** Hundreds to thousands of samples is a good start. More samples give a more reliable dictionary, up to the memory the builder may use.
 * **Cover the variety.** If you have several kinds of records, include all kinds, roughly in the proportions you expect.
 * **Use recent data.** If your data changes over time, build from recent samples, and rebuild now and then.
+* **Mind what the samples hold.** A dictionary holds bytes of its samples as they are, and a stream that includes it carries them. Don't build from data that readers of your compressed data mustn't see, or keep the dictionary, and the streams that include it, as private as the samples.
 
 Don't build one dictionary for very different kinds of data. Build one per kind instead: one for user records, one for orders, and so on.
 
@@ -131,7 +132,7 @@ You can build for several levels at once. Each level gets the dictionary that su
 
 ### Read the report
 
-The builder keeps a quarter of the samples apart as test samples, and doesn't use them to build the dictionary. It picks them at random, but the same each time, so the same samples build the same dictionary. It compresses them with the new dictionary, so the report shows what to expect on data the dictionary hasn't seen:
+The builder keeps a quarter of the samples apart as test samples, and doesn't use them to build the dictionary. It picks them at random, but the same each time, so the same samples in the same order build the same dictionary. It compresses them with the new dictionary, so the report estimates what to expect on data the dictionary hasn't seen. It is an estimate, as the builder also uses them to choose between options, such as how many phrases to keep. For a final number, compress data that wasn't among the samples with `mz c -bench -dict`:
 
 ```
 Samples:     8464, 16771750 bytes. Test samples: 2116, 4272649 bytes, not used for building

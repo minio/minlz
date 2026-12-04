@@ -50,8 +50,8 @@ Records, log lines, messages and other small blocks of similar data compress muc
 Streams of uniform data can include the dictionary they were built with, and often still come out smaller.
 
 ```
-λ mz dict build -level 3 samples/*.json
-λ mz c -dict 0631-b387-c66d-d1f4.mzd data.json
+λ mz dict build -level 3 -o records.mzd samples/*.json
+λ mz c -dict records.mzd data.json
 ```
 
 * [DICTIONARIES.md](DICTIONARIES.md) is a guide: when dictionaries help, how to build good ones, and how to use them.
@@ -572,7 +572,8 @@ so `BuildDicts` builds one for each level you ask for:
 ```
 
 A quarter of the samples, picked at random but the same each time, tests the dictionaries and is not used to build them,
-so the result shows what to expect on new data.
+so the result estimates what to expect on new data. The builder also uses them to choose between options,
+so for a final number, test on data that wasn't among the samples.
 `BuildStreamDicts` builds dictionaries for a stream, cut into blocks as the Writer will cut it.
 `NewDict` makes a dictionary of content only, for example the content of a zstd or S2 dictionary.
 
@@ -1023,7 +1024,7 @@ Options:
         Max block size. Examples: 64K, 256K, 1M, 8M. Must be power of two and <= 8MB (default "8M")
   -c    Write all output to stdout. Multiple input files will be concatenated
   -classic
-        Write classic MinLZ blocks, which all MinLZ decoders can read. Without it, SIMD blocks are written, which need a decoder for MinLZ format specification v1.1
+        Write classic MinLZ blocks, which all MinLZ decoders can read. Without it, SIMD blocks are written, which need a decoder for MinLZ format specification v1.1. With -dict, both need v1.2
   -cpu int
         Maximum number of threads to use (default 32)
   -help
