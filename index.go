@@ -679,23 +679,28 @@ func (i *Index) LoadStream(rs io.ReadSeeker) error {
 	if err != nil {
 		return err
 	}
-	end, err := i.loadEnd(rs, size)
+	// i changes only when all loads succeed.
+	var last Index
+	end, err := last.loadEnd(rs, size)
 	if err != nil {
 		return err
 	}
-	base := end - i.TotalCompressed
-	if i.TotalCompressed < 0 || base <= 0 {
+	base := end - last.TotalCompressed
+	if last.TotalCompressed < 0 || base <= 0 {
+		*i = last
 		return nil
 	}
 	// Without a stream there, the offsets count from the start of rs, as those of an index stored elsewhere.
 	if ok, err := identifierAt(rs, base); !ok || err != nil {
+		if err == nil {
+			*i = last
+		}
 		return err
 	}
 	type link struct {
 		ix *Index
 		c  int64
 	}
-	last := *i
 	links := []link{{&last, base}}
 	entries := len(last.Offsets)
 	for base > 0 {

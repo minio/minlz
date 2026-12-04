@@ -1982,8 +1982,8 @@ func (r *Reader) ReadSeeker(index []byte) (rrs *ReadSeeker, err error) {
 		return &ReadSeeker{Reader: r}, nil
 	}
 
-	// Load from stream.
-	r.index = &Index{}
+	// Load from stream. r.index is set only once that succeeds: a retry would use what it holds.
+	ix := &Index{}
 
 	// Read current position.
 	pos, err := rs.Seek(0, io.SeekCurrent)
@@ -1999,14 +1999,14 @@ func (r *Reader) ReadSeeker(index []byte) (rrs *ReadSeeker, err error) {
 		}
 	}()
 
-	err = r.index.LoadStream(rs)
+	err = ix.LoadStream(rs)
 	if err != nil {
 		if err == ErrUnsupported {
 			return nil, ErrCantSeek{Reason: "input stream does not contain an index"}
 		}
 		return nil, ErrCantSeek{Reason: "reading index returned: " + err.Error()}
 	}
-
+	r.index = ix
 	return &ReadSeeker{Reader: r}, nil
 }
 

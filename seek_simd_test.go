@@ -50,6 +50,21 @@ func seekTestStream(t *testing.T, level int, b []byte) []byte {
 	return buf.Bytes()
 }
 
+// failReadOnce fails the first read before offset below.
+type failReadOnce struct {
+	io.ReadSeeker
+	below  int64
+	failed bool
+}
+
+func (f *failReadOnce) Read(p []byte) (int, error) {
+	if pos, _ := f.Seek(0, io.SeekCurrent); !f.failed && pos < f.below {
+		f.failed = true
+		return 0, errors.New("transient")
+	}
+	return f.ReadSeeker.Read(p)
+}
+
 // TestReadSeekerJoinIndexes seeks in concatenated streams through the indexes at their ends, which LoadStream joins.
 func TestReadSeekerJoinIndexes(t *testing.T) {
 	d, err := NewDict(testDictRecords(1, 16<<10), -1)
@@ -120,6 +135,22 @@ func TestReadSeekerJoinIndexes(t *testing.T) {
 		}
 		last, data := build(t, []part{{1200 << 10, []WriterOption{WriterDict(d)}}})
 		check(t, slices.Concat(stream, idx, last), slices.Concat(want, data))
+	})
+	// A load that fails on the index of the first stream leaves no part of the index: a retry loads all of it.
+	t.Run("retry", func(t *testing.T) {
+		first, _ := build(t, []part{{1500 << 10, nil}})
+		second, want := build(t, []part{{1500 << 10, nil}})
+		r := NewReader(&failReadOnce{ReadSeeker: bytes.NewReader(slices.Concat(first, second)), below: int64(len(first))})
+		if _, err := r.ReadSeeker(nil); err == nil {
+			t.Fatal("no error from the failed read")
+		}
+		rs, err := r.ReadSeeker(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n, err := rs.Seek(0, io.SeekEnd); err != nil || n != int64(2*len(want)) {
+			t.Fatalf("size %d, %v; want %d", n, err, 2*len(want))
+		}
 	})
 	// Without the index of the streams before, the reader can't place the last one.
 	for name, parts := range map[string][]part{
