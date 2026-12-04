@@ -909,67 +909,74 @@ func makeConcatStream(t *testing.T, data1, data2 []byte, opts ...WriterOption) [
 
 func TestWriterSidecar_ConcatenatedStreams(t *testing.T) {
 	d1 := makeTestData(80 << 10)
-	d2 := makeTestData(80 << 10)
+	// d2 differs from d1, so references into the wrong stream find other bytes.
+	d2 := bytes.ReplaceAll(makeTestData(80<<10), []byte("INFO"), []byte("NOTE"))
 	cfg := NewSearchTableConfig().WithMatchLen(6)
 
-	var main, side bytes.Buffer
-	w := NewWriter(&main,
-		WriterBlockSize(32<<10),
-		WriterConcurrency(1),
-		WriterSearchTable(cfg),
-		WriterSidecar(&side),
-	)
-	if _, err := w.Write(d1); err != nil {
-		t.Fatal(err)
-	}
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
-	}
-	// Reset and write the second stream into the same main + sidecar.
-	w.Reset(&main)
-	if _, err := w.Write(d2); err != nil {
-		t.Fatal(err)
-	}
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
-	}
+	for _, conc := range []int{1, 4} {
+		t.Run(fmt.Sprint("conc-", conc), func(t *testing.T) {
+			var main, side bytes.Buffer
+			w := NewWriter(&main,
+				WriterBlockSize(32<<10),
+				WriterConcurrency(conc),
+				WriterSearchTable(cfg),
+				WriterSidecar(&side),
+			)
+			if _, err := w.Write(d1); err != nil {
+				t.Fatal(err)
+			}
+			if err := w.Close(); err != nil {
+				t.Fatal(err)
+			}
+			// Reset and write the second stream into the same main + sidecar.
+			w.Reset(&main)
+			if _, err := w.Write(d2); err != nil {
+				t.Fatal(err)
+			}
+			if err := w.Close(); err != nil {
+				t.Fatal(err)
+			}
 
-	// Sidecar must contain two valid streams — NewReader walks it without
-	// producing any user bytes.
-	rSide := NewReader(bytes.NewReader(side.Bytes()))
-	n, err := io.Copy(io.Discard, rSide)
-	if err != nil {
-		t.Fatalf("read concat sidecar: %v", err)
-	}
-	if n != 0 {
-		t.Fatalf("sidecar produced %d data bytes, want 0", n)
-	}
+			// Sidecar must contain two valid streams — NewReader walks it without
+			// producing any user bytes.
+			rSide := NewReader(bytes.NewReader(side.Bytes()))
+			n, err := io.Copy(io.Discard, rSide)
+			if err != nil {
+				t.Fatalf("read concat sidecar: %v", err)
+			}
+			if n != 0 {
+				t.Fatalf("sidecar produced %d data bytes, want 0", n)
+			}
 
-	// Main must decompress to d1 || d2.
-	r := NewReader(bytes.NewReader(main.Bytes()))
-	var got bytes.Buffer
-	if _, err := r.WriteTo(&got); err != nil {
-		t.Fatalf("decompress concat main: %v", err)
-	}
-	want := append(append([]byte{}, d1...), d2...)
-	if !bytes.Equal(got.Bytes(), want) {
-		t.Fatalf("decompressed concat main != d1||d2 (got %d bytes, want %d)", got.Len(), len(want))
-	}
+			// Main must decompress to d1 || d2.
+			r := NewReader(bytes.NewReader(main.Bytes()))
+			var got bytes.Buffer
+			if _, err := r.WriteTo(&got); err != nil {
+				t.Fatalf("decompress concat main: %v", err)
+			}
+			want := append(append([]byte{}, d1...), d2...)
+			if !bytes.Equal(got.Bytes(), want) {
+				t.Fatalf("decompressed concat main != d1||d2 (got %d bytes, want %d)", got.Len(), len(want))
+			}
 
-	// Sidecar searcher against concat main must return the right number of
-	// matches across both streams.
-	pat := []byte("needle in the haystack")
-	expected := countOccurrences(d1, pat) + countOccurrences(d2, pat)
-	matches := 0
-	ss := NewSidecarSearcher(bytes.NewReader(main.Bytes()), bytes.NewReader(side.Bytes()))
-	if err := ss.Search(pat, func(SearchResult) error {
-		matches++
-		return nil
-	}); err != nil {
-		t.Fatalf("search: %v", err)
-	}
-	if matches != expected {
-		t.Fatalf("got %d matches, want %d", matches, expected)
+			// Sidecar searcher against concat main must return the right number of
+			// matches across both streams.
+			for _, pat := range [][]byte{[]byte("needle in the haystack"), []byte(`"NOTE"`)} {
+				want := countOccurrences(d1, pat) + countOccurrences(d2, pat)
+				if got := sidecarMatches(t, main.Bytes(), side.Bytes(), pat); got != want {
+					t.Fatalf("search %q: got %d matches, want %d", pat, got, want)
+				}
+			}
+
+			// The references count from the start of main, as BuildSidecar's do.
+			var built bytes.Buffer
+			if err := BuildSidecar(&built, bytes.NewReader(main.Bytes()), SidecarSearchTable(cfg)); err != nil {
+				t.Fatal("BuildSidecar:", err)
+			}
+			if !bytes.Equal(built.Bytes(), side.Bytes()) {
+				t.Errorf("BuildSidecar output (%d bytes) differs from WriterSidecar (%d bytes)", built.Len(), side.Len())
+			}
+		})
 	}
 }
 
@@ -1126,6 +1133,164 @@ func TestBuildSidecar_OversizedUncompressed(t *testing.T) {
 	stream = append(stream, body...)
 	if err := BuildSidecar(io.Discard, bytes.NewReader(stream), SidecarSearchTable(NewSearchTableConfig())); !errors.Is(err, ErrTooLarge) {
 		t.Fatalf("got %v, want ErrTooLarge", err)
+	}
+}
+
+// emptyChunk is an uncompressed chunk without data.
+var emptyChunk = binary.LittleEndian.AppendUint32([]byte{chunkTypeUncompressedData, checksumSize, 0, 0}, crc(nil))
+
+// emptyCompressedChunk is a compressed chunk without data, which SPEC.md 4.4 forbids.
+var emptyCompressedChunk = append(binary.LittleEndian.AppendUint32([]byte{chunkTypeMinLZCompressedData, checksumSize + 1, 0, 0}, crc(nil)), 0)
+
+// needleStream returns data with a needle across each block boundary, and
+// its stream written with opts.
+func needleStream(t *testing.T, bs int, opts ...WriterOption) (data, stream []byte) {
+	t.Helper()
+	data = makeTestData(8 * bs)
+	for i := bs; i < len(data); i += bs {
+		copy(data[i-(i/bs)%12:], `"msg":"UNIQUE-NEEDLE"`)
+	}
+	var main bytes.Buffer
+	w := NewWriter(&main, append([]WriterOption{WriterBlockSize(bs), WriterConcurrency(1)}, opts...)...)
+	if _, err := w.Write(data); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return data, main.Bytes()
+}
+
+// withChunks returns stream with ins after its stream identifier and after each data chunk.
+func withChunks(stream, ins []byte) []byte {
+	out := append(slices.Clone(stream[:magicChunk1Len()]), ins...)
+	for b := stream[magicChunk1Len():]; len(b) > 0; {
+		n := 4 + (int(b[1]) | int(b[2])<<8 | int(b[3])<<16)
+		out = append(out, b[:n]...)
+		if isDataChunk(b[0]) {
+			out = append(out, ins...)
+		}
+		b = b[n:]
+	}
+	return out
+}
+
+// sidecarMatches returns the number of matches of pat found by searching main with side.
+func sidecarMatches(t *testing.T, main, side, pat []byte) int {
+	t.Helper()
+	n := 0
+	ss := NewSidecarSearcher(bytes.NewReader(main), bytes.NewReader(side))
+	if err := ss.Search(pat, func(SearchResult) error {
+		n++
+		return nil
+	}); err != nil {
+		t.Fatalf("search %q: %v", pat, err)
+	}
+	return n
+}
+
+// Uncompressed chunks without data get no reference, and the block before
+// them takes its overlap from the next block with data.
+func TestBuildSidecar_EmptyChunks(t *testing.T) {
+	data, src := needleStream(t, 32<<10)
+	stream := withChunks(src, append(slices.Clone(emptyChunk), emptyChunk...))
+	got, err := io.ReadAll(NewReader(bytes.NewReader(stream)))
+	if err != nil || !bytes.Equal(got, data) {
+		t.Fatalf("stream with empty chunks does not decode: %v", err)
+	}
+
+	cfg := SidecarSearchTable(NewSearchTableConfig().WithMatchLen(6))
+	var side bytes.Buffer
+	if err := BuildSidecar(&side, bytes.NewReader(stream), cfg); err != nil {
+		t.Fatal("BuildSidecar:", err)
+	}
+	pat := []byte("UNIQUE-NEEDLE")
+	if got, want := sidecarMatches(t, stream, side.Bytes(), pat), countOccurrences(data, pat); got != want {
+		t.Fatalf("got %d matches, want %d", got, want)
+	}
+
+	bad := withChunks(src, emptyCompressedChunk)
+	if err := BuildSidecar(io.Discard, bytes.NewReader(bad), cfg); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("empty compressed chunk: got %v, want ErrCorrupt", err)
+	}
+}
+
+// Uncompressed chunks without data get no reference, and the tables before
+// them are dropped, since they describe the empty chunk.
+func TestExtractSidecar_EmptyChunks(t *testing.T) {
+	const bs = 32 << 10
+	cfg := NewSearchTableConfig().WithMatchLen(6)
+	data, src := needleStream(t, bs, WriterSearchTable(cfg))
+	// A table of the empty chunk that rules out everything.
+	cfg.baseTableSize = autoTableSize(bs)
+	cfg.resolveDefaults()
+	none := appendSearchTableChunk(nil, &cfg, 0, make([]byte, 1<<(cfg.baseTableSize-3)))
+	stream := withChunks(src, append(none, emptyChunk...))
+	pat := []byte("UNIQUE-NEEDLE")
+	want := countOccurrences(data, pat)
+
+	var side bytes.Buffer
+	if err := ExtractSidecar(&side, nil, bytes.NewReader(stream)); err != nil {
+		t.Fatal("ExtractSidecar:", err)
+	}
+	if got := sidecarMatches(t, stream, side.Bytes(), pat); got != want {
+		t.Fatalf("got %d matches, want %d", got, want)
+	}
+
+	var stripped bytes.Buffer
+	side.Reset()
+	if err := ExtractSidecar(&side, &stripped, bytes.NewReader(stream)); err != nil {
+		t.Fatal("ExtractSidecar with new stream:", err)
+	}
+	got, err := io.ReadAll(NewReader(bytes.NewReader(stripped.Bytes())))
+	if err != nil || !bytes.Equal(got, data) {
+		t.Fatalf("new stream does not decode: %v", err)
+	}
+	if got := sidecarMatches(t, stripped.Bytes(), side.Bytes(), pat); got != want {
+		t.Fatalf("new stream: got %d matches, want %d", got, want)
+	}
+	var idx Index
+	if err := idx.LoadStream(bytes.NewReader(stripped.Bytes())); err != nil {
+		t.Fatal("new stream index:", err)
+	}
+	if idx.TotalUncompressed != int64(len(data)) {
+		t.Fatalf("new stream index: %d uncompressed bytes, want %d", idx.TotalUncompressed, len(data))
+	}
+
+	if err := ExtractSidecar(io.Discard, nil, bytes.NewReader(withChunks(src, emptyCompressedChunk))); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("empty compressed chunk: got %v, want ErrCorrupt", err)
+	}
+}
+
+// The tables kept for one block are bounded. Tables are optional, so the
+// search finds the same matches.
+func TestExtractSidecar_ManyTables(t *testing.T) {
+	const bs = 32 << 10
+	cfg := NewSearchTableConfig().WithMatchLen(6)
+	data, src := needleStream(t, bs, WriterSearchTable(cfg))
+	// Tables that rule out nothing, past the limit, before the first block.
+	cfg.baseTableSize = autoTableSize(bs)
+	cfg.resolveDefaults()
+	all := appendSearchTableChunk(nil, &cfg, 0, bytes.Repeat([]byte{0xff}, 1<<(cfg.baseTableSize-3)))
+	stream := slices.Clone(src[:magicChunk1Len()])
+	for len(stream) <= magicChunk1Len()+maxExtractTables {
+		stream = append(stream, all...)
+	}
+	stream = append(stream, src[magicChunk1Len():]...)
+
+	var base, side bytes.Buffer
+	if err := ExtractSidecar(&base, nil, bytes.NewReader(src)); err != nil {
+		t.Fatal("ExtractSidecar:", err)
+	}
+	if err := ExtractSidecar(&side, nil, bytes.NewReader(stream)); err != nil {
+		t.Fatal("ExtractSidecar:", err)
+	}
+	if side.Len() > maxExtractTables+base.Len() {
+		t.Fatalf("sidecar is %d bytes, want at most %d", side.Len(), maxExtractTables+base.Len())
+	}
+	pat := []byte("UNIQUE-NEEDLE")
+	if got, want := sidecarMatches(t, stream, side.Bytes(), pat), countOccurrences(data, pat); got != want {
+		t.Fatalf("got %d matches, want %d", got, want)
 	}
 }
 
@@ -2028,7 +2193,7 @@ func testDictSearch(t *testing.T, main, side, data, pattern []byte, opts ...Bloc
 func testRefTables(t *testing.T, stream, data []byte) (checked int) {
 	t.Helper()
 	var tables []reference.ParsedSearchTable
-	pos, maxBlock := 0, 0
+	pos, maxBlock, dictRef := 0, 0, false
 	block := func(size int) {
 		end := pos + size
 		if end > len(data) {
@@ -2054,6 +2219,7 @@ func testRefTables(t *testing.T, stream, data []byte) (checked int) {
 		switch typ := b[0]; {
 		case typ == ChunkTypeStreamIdentifier:
 			maxBlock = 1 << (payload[len(magicBody)]&15 + 10)
+			dictRef = payload[len(magicBody)]&streamFlagExt != 0 && payload[len(magicBody)+1]&streamFlagDict != 0
 		case typ == chunkTypeSearchTable || typ == chunkTypeSearchTableCompressed:
 			parse := reference.ParseSearchTableChunk
 			if typ == chunkTypeSearchTableCompressed {
@@ -2065,10 +2231,11 @@ func testRefTables(t *testing.T, stream, data []byte) (checked int) {
 			}
 			tables = append(tables, p)
 		case typ == chunkTypeRemoteBlockRef:
-			refs, err := reference.ParseRemoteBlockRefChunk(payload)
+			refs, err := reference.ParseRemoteBlockRefChunk(payload, maxBlock, dictRef)
 			if err != nil {
 				t.Fatal(err)
 			}
+			dictRef = false
 			for _, r := range refs {
 				// The reference to the dictionary chunk has no output.
 				if size := maxBlock - int(r.MaxMinusActualLen); size > 0 {

@@ -190,8 +190,10 @@ func ParseSearchTableCompressedChunk(payload []byte) (ParsedSearchTable, error) 
 // ParseRemoteBlockRefChunk parses a 0x47 chunk payload (the bytes after the
 // 4-byte chunk header). The first wire offset is absolute, subsequent ones
 // are positive deltas (SPEC_SEARCH.md section 2.3). Returned Offset values
-// are absolute.
-func ParseRemoteBlockRefChunk(payload []byte) ([]RemoteBlockRef, error) {
+// are absolute. maxBlockSize is the maximum block size of the sidecar stream.
+// With dictRef the first reference is to the dictionary chunk of the stream, whose size field is maxBlockSize
+// (SPEC_DICT.md 3.5). The others are to blocks of 1 to maxBlockSize bytes.
+func ParseRemoteBlockRefChunk(payload []byte, maxBlockSize int, dictRef bool) ([]RemoteBlockRef, error) {
 	if len(payload) == 0 {
 		return nil, fmt.Errorf("minlz: 0x47 empty payload")
 	}
@@ -207,6 +209,16 @@ func ParseRemoteBlockRefChunk(payload []byte) ([]RemoteBlockRef, error) {
 		miss, nm := binary.Uvarint(payload)
 		if nm <= 0 {
 			return nil, fmt.Errorf("minlz: 0x47 max-actual uvarint truncated")
+		}
+		switch {
+		case miss > uint64(maxBlockSize):
+			return nil, fmt.Errorf("minlz: 0x47 size field %d above the maximum block size %d", miss, maxBlockSize)
+		case first && dictRef:
+			if miss != uint64(maxBlockSize) {
+				return nil, fmt.Errorf("minlz: 0x47 chunk doesn't start with the reference to the dictionary chunk: size field %d, not %d", miss, maxBlockSize)
+			}
+		case miss == uint64(maxBlockSize):
+			return nil, fmt.Errorf("minlz: 0x47 block size 0 is not 1 to %d", maxBlockSize)
 		}
 		payload = payload[nm:]
 		var abs uint64
@@ -282,19 +294,11 @@ func ParseSidecar(b []byte) ([]SidecarStream, error) {
 			streams[cur].EOF = append([]byte{}, data...)
 			cur = -1
 		case typ == ChunkRemoteBlockRef:
-			refs, err := ParseRemoteBlockRefChunk(data)
+			refs, err := ParseRemoteBlockRefChunk(data, maxBlock, wantDictRef)
 			if err != nil {
 				return nil, err
 			}
-			for _, r := range refs {
-				if r.MaxMinusActualLen > uint64(maxBlock) {
-					return nil, fmt.Errorf("reference with size field %d above the maximum block size %d", r.MaxMinusActualLen, maxBlock)
-				}
-			}
 			if wantDictRef {
-				if refs[0].MaxMinusActualLen != uint64(maxBlock) {
-					return nil, fmt.Errorf("first 0x47 chunk doesn't start with the reference to the dictionary chunk: size field %d, not %d", refs[0].MaxMinusActualLen, maxBlock)
-				}
 				streams[cur].DictRef, refs, wantDictRef = refs[0].Offset, refs[1:], false
 			}
 			streams[cur].Blocks = append(streams[cur].Blocks, refs...)

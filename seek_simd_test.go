@@ -293,6 +293,62 @@ func TestReadSeekerJumpDropsBlock(t *testing.T) {
 	}
 }
 
+type countSeeks struct {
+	*bytes.Reader
+	n int
+}
+
+func (c *countSeeks) Seek(offset int64, whence int) (int64, error) {
+	c.n++
+	return c.Reader.Seek(offset, whence)
+}
+
+// TestReadSeekerSeekBlockEnd checks that a seek to the end of the decoded block, or to the
+// position after an index jump, doesn't seek the source, which is already there.
+// Back-to-back ReadAt calls would otherwise read again from the index entry before each.
+func TestReadSeekerSeekBlockEnd(t *testing.T) {
+	const bs = 64 << 10
+	data := seekTestData(1<<20, 2)
+	stream := seekTestStream(t, LevelBalanced, data)
+	idx, err := IndexStream(bytes.NewReader(stream))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := &countSeeks{Reader: bytes.NewReader(stream)}
+	rs, err := NewReader(src).ReadSeeker(idx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make([]byte, bs)
+	for off := 0; off < len(data); off += bs {
+		if off == bs {
+			// The first ReadAt seeks to the start to read the stream identifier.
+			src.n = 0
+		}
+		if _, err := rs.ReadAt(got, int64(off)); err != nil || !bytes.Equal(got, data[off:off+bs]) {
+			t.Fatalf("ReadAt(%d): %v", off, err)
+		}
+	}
+	if src.n != 0 {
+		t.Errorf("ReadAt at block ends sought the source %d times", src.n)
+	}
+
+	_, u, err := rs.index.Find(int64(len(data) / 2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rs.Seek(u, io.SeekStart); err != nil {
+		t.Fatal(err)
+	}
+	src.n = 0
+	if _, err := rs.ReadAt(got, u); err != nil || !bytes.Equal(got, data[u:u+bs]) {
+		t.Fatalf("ReadAt(%d) after Seek(%d): %v", u, u, err)
+	}
+	if src.n != 0 {
+		t.Errorf("ReadAt(%d) after Seek(%d) sought the source %d times", u, u, src.n)
+	}
+}
+
 // TestReaderS2AfterMinLZ checks that an S2 stream with larger blocks than the MinLZ stream
 // before it is accepted, and that S2 blocks advance the offset when decoded concurrently.
 func TestReaderS2AfterMinLZ(t *testing.T) {
@@ -630,6 +686,13 @@ func TestReadSeekerDict(t *testing.T) {
 	}
 	if got, err := io.ReadAll(struct{ io.Reader }{rs}); !errors.Is(err, ErrDictMissing) || !bytes.Equal(got, want[in1:starts[2]]) {
 		t.Fatalf("read into a stream with a missing dictionary: %v", err)
+	}
+	// Asking for the position at the end of the block before doesn't skip the dictionary: the next read reports it again.
+	if pos, err := rs.Seek(0, io.SeekCurrent); err != nil || pos != starts[2] {
+		t.Fatalf("position after a missing dictionary: %d, %v", pos, err)
+	}
+	if _, err := rs.Read(make([]byte, 10)); !errors.Is(err, ErrDictMissing) {
+		t.Fatalf("read after asking for the position: %v", err)
 	}
 	testSeekRead(t, "after reading to a missing dictionary", rs, want, in3, in1)
 	// Without the application's dictionary, the reference agrees on the missing dictionary.

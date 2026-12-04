@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"math/big"
 	"math/rand"
 	"path/filepath"
 	"reflect"
@@ -1751,6 +1752,27 @@ func TestSIMDEncodeDelta(t *testing.T) {
 	}
 }
 
+// TestSIMDLog2Tables checks the literal log2 tables exactly, with powers in integers instead of float logarithms.
+func TestSIMDLog2Tables(t *testing.T) {
+	pow := func(x, e int) *big.Int { return new(big.Int).Exp(big.NewInt(int64(x)), big.NewInt(int64(e)), nil) }
+	for k, n := range simdCodeBytes {
+		// ceil(256*log2(2n)) is the bit length of (2n)^256 - 1.
+		if want := new(big.Int).Sub(pow(2*n, 256), big.NewInt(1)).BitLen(); simdMaxEntropy[k] != want {
+			t.Errorf("simdMaxEntropy[%d] = %d, want %d", k, simdMaxEntropy[k], want)
+		}
+	}
+	if want := new(big.Int).Sub(pow(simdEntToks, 256), big.NewInt(1)).BitLen(); simdEntMaxEntropy != want {
+		t.Errorf("simdEntMaxEntropy = %d, want %d", simdEntMaxEntropy, want)
+	}
+	for i, got := range simdLog2Frac {
+		// round(256*log2(1+i/256)) = floor((512*log2(256+i) - 4095) / 2), which only depends on
+		// floor(512*log2(256+i)): the bit length of (256+i)^512, minus 1.
+		if want := (pow(256+i, 512).BitLen() - 4096) >> 1; int(got) != want {
+			t.Errorf("simdLog2Frac[%d] = %d, want %d", i, got, want)
+		}
+	}
+}
+
 // TestSIMDEntropyBits checks the bound that put skips new tables with: simdEntropyBits is at most the entropy,
 // which no table codes below, and the table sizes it adds are those of the tables.
 // It also checks that the values of each stream are below syms and that e.hist[:syms] holds their counts.
@@ -2710,5 +2732,33 @@ func TestUltraStreamCounts(t *testing.T) {
 	}
 	if e.nEsc == 0 || e.nOffc == 0 {
 		t.Errorf("no escapes (%d) or offsets (%d) to compare", e.nEsc, e.nOffc)
+	}
+}
+
+// TestSIMDEncodeMinSaving checks that blocks up to simdMinSaving bytes skip SIMD encoding
+// and return incompressible across all SIMD levels without touching encoder state.
+func TestSIMDEncodeMinSaving(t *testing.T) {
+	src := bytes.Repeat([]byte("a"), simdMinSaving)
+	dst := make([]byte, MaxEncodedLen(simdMinSaving))
+	for _, level := range simdLevels {
+		for _, size := range []int{minNonLiteralBlockSize, 32, simdMinSaving} {
+			in := src[:size]
+			if n := encodeBlockSIMD(nil, in, level); n != 0 {
+				t.Fatalf("level %d, %d bytes: got %d, want 0", level, size, n)
+			}
+			if allocs := testing.AllocsPerRun(5, func() { encodeBlockSIMD(nil, in, level) }); allocs != 0 {
+				t.Fatalf("level %d, %d bytes: allocated %.1f times/run, want 0", level, size, allocs)
+			}
+			if got := TryEncode(dst, in, level); got != nil {
+				t.Fatalf("TryEncode level %d, %d bytes: got %d bytes, want nil", level, size, len(got))
+			}
+			enc, err := Encode(dst, in, level)
+			if err != nil {
+				t.Fatalf("Encode level %d, %d bytes: %v", level, size, err)
+			}
+			if dec, err := Decode(nil, enc); err != nil || !bytes.Equal(dec, in) {
+				t.Fatalf("Decode level %d, %d bytes: %v", level, size, err)
+			}
+		}
 	}
 }

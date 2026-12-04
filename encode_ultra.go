@@ -16,7 +16,6 @@ package minlz
 
 import (
 	"fmt"
-	"math"
 	"math/bits"
 	"slices"
 	"sync"
@@ -311,13 +310,15 @@ func (e *simdEncoder) ultraTryFallback(src []byte, n int) bool {
 		return true
 	}
 	e.histogram(src, 256)
-	var h0 float64
+	// The order-0 entropy in 1/256 bits, in integers: float math may fuse into FMA on some platforms and flip the decision.
+	h0 := int64(len(src)) * int64(simdLog2(uint64(len(src))))
 	for _, c := range e.hist {
-		if c > 0 {
-			h0 += float64(c) * math.Log2(float64(len(src))/float64(c))
+		if c > 1 {
+			h0 -= int64(c) * int64(simdLog2(c))
 		}
 	}
-	return float64(8*n) > 0.9*h0
+	// 8n > 0.9·h0/256
+	return 80*256*int64(n) > 9*h0
 }
 
 // ultraFallback encodes src with the parse of LevelSmallestSIMD and the freeTables of LevelUltraSIMD,

@@ -158,6 +158,9 @@ type Writer struct {
 	// (blockSize rounded up to a power of two); used to compute the
 	// (max - actual) field encoded in 0x47 chunks.
 	sidecarMaxBlock int
+	// sidecarBase is the main offset of the current stream. A sidecar kept
+	// across Reset indexes the concatenated streams, as BuildSidecar does.
+	sidecarBase int64
 
 	// wroteStreamHeader is whether we have written the stream header.
 	wroteStreamHeader bool
@@ -232,6 +235,7 @@ func (w *Writer) Reset(writer io.Writer) {
 	w.errState = nil
 	w.ibuf = w.ibuf[:0]
 	w.wroteStreamHeader = false
+	w.sidecarBase += w.written
 	w.written = 0
 	w.writer = writer
 	w.uncompWritten = 0
@@ -1604,7 +1608,7 @@ func (w *Writer) writeSidecarStartIfNeeded() error {
 // block size. Must only be called while w.sidecar != nil.
 func (w *Writer) writeSidecarRemoteRef(mainOffset int64, uncompSize int) error {
 	var rb [4 + binary.MaxVarintLen64*2]byte
-	chunk := appendRemoteBlockRef(rb[:0], mainOffset, w.sidecarMaxBlock-uncompSize)
+	chunk := appendRemoteBlockRef(rb[:0], w.sidecarBase+mainOffset, w.sidecarMaxBlock-uncompSize)
 	n, err := w.sidecar.Write(chunk)
 	if err != nil {
 		return w.err(err)
@@ -1683,6 +1687,10 @@ func WriterSearchTable(cfg SearchTableConfig) WriterOption {
 // WriterSearchTable must also be supplied. Both the main stream and the
 // sidecar are valid MinLZ streams on their own; the sidecar can be searched
 // using NewSidecarSearcher with the main stream as the data source.
+//
+// The sidecar is kept across Reset and indexes all streams written since,
+// which must follow each other in one main output. Use SetSidecar after
+// Reset to index a stream in a new sidecar.
 func WriterSidecar(sidecar io.Writer) WriterOption {
 	return func(w *Writer) error {
 		if sidecar == nil {
@@ -1714,6 +1722,7 @@ func (w *Writer) SetSidecar(sidecar io.Writer) error {
 	}
 	w.sidecar = sidecar
 	w.sidecarHeaderWritten = false
+	w.sidecarBase = 0
 	return nil
 }
 

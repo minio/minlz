@@ -274,8 +274,9 @@ func TestRemoteBlockRefRoundTrip(t *testing.T) {
 		{Offset: 4196, MaxMinusActualLen: 17},
 		{Offset: 9000000, MaxMinusActualLen: 1024},
 	}
+	const maxBlock = 64 << 10
 	chunk := AppendRemoteBlockRefChunk(nil, refs)
-	got, err := ParseRemoteBlockRefChunk(chunk[4:])
+	got, err := ParseRemoteBlockRefChunk(chunk[4:], maxBlock, false)
 	if err != nil {
 		t.Fatalf("ParseRemoteBlockRefChunk: %v", err)
 	}
@@ -296,8 +297,16 @@ func TestRemoteBlockRefRoundTrip(t *testing.T) {
 	bad = binary.AppendUvarint(bad, 0)
 	bad = binary.AppendUvarint(bad, 0) // second ref delta = 0 → non-ascending
 	bad = binary.AppendUvarint(bad, 0)
-	if _, err := ParseRemoteBlockRefChunk(bad); err == nil {
+	if _, err := ParseRemoteBlockRefChunk(bad, maxBlock, false); err == nil {
 		t.Fatal("expected ascending-offset error, got nil")
+	}
+
+	// Referenced blocks hold 1 to maxBlock bytes.
+	for _, miss := range []uint64{maxBlock, maxBlock + 1} {
+		chunk := AppendRemoteBlockRefChunk(nil, []RemoteBlockRef{{Offset: 100, MaxMinusActualLen: miss}})
+		if _, err := ParseRemoteBlockRefChunk(chunk[4:], maxBlock, false); err == nil {
+			t.Fatalf("max-actual %d: expected size error, got nil", miss)
+		}
 	}
 
 	// And: appender panics on bad input.
@@ -500,7 +509,7 @@ func TestSidecarDict(t *testing.T) {
 		// References to chunks of other types.
 		{"dictionary reference to a block", slices.Concat(dictID, ref(RemoteBlockRef{uint64(c), m}), eof), "which is of type 0x2"},
 		{"block reference to the dictionary chunk", slices.Concat(dictID, ref(dref), ref(RemoteBlockRef{dictRef, m - 1}), eof), "which is a chunk of type 0x21"},
-		{"reference without the dictionary flag", slices.Concat(plainID, ref(dref), eof), "which is a chunk of type 0x21"},
+		{"reference without the dictionary flag", slices.Concat(plainID, ref(dref), eof), "block size 0 is not 1 to"},
 		{"reference past the end", slices.Concat(dictID, ref(dref), ref(RemoteBlockRef{uint64(len(main)), m - 1}), eof), "no chunk at offset"},
 		{"size field of another block size", slices.Concat(dictID, ref(dref), ref(RemoteBlockRef{uint64(c), uint64(m - len(b3.out) - 1)}), eof), "outputs"},
 		{"EOF size", slices.Concat(dictID, ref(dref), ref(bref), mkChunk(ChunkEOF, uv(uint64(len(b3.out)+1)))), "stream size mismatch"},

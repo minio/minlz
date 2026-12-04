@@ -984,10 +984,11 @@ func TestBlockSearcherBail(t *testing.T) {
 // TestBlockSearcherSkippedTooLarge checks that blocks the tables skip are still limited to the identifier's block size.
 func TestBlockSearcherSkippedTooLarge(t *testing.T) {
 	data := bytes.Repeat([]byte("Hello SIMD chunk, hello SIMD stream. "), 200)
-	pattern := []byte("0123456789")
-	for _, level := range []int{LevelBalanced, LevelBalancedSIMD} {
+	pattern := []byte(" 0123456789")
+	// A prefix also gives the uncompressed block a table.
+	for _, level := range []int{LevelUncompressed, LevelBalanced, LevelBalancedSIMD} {
 		var buf bytes.Buffer
-		w := NewWriter(&buf, WriterLevel(level), WriterSearchTable(NewSearchTableConfig()), WriterBlockSize(8<<10), WriterConcurrency(1))
+		w := NewWriter(&buf, WriterLevel(level), WriterSearchTable(NewSearchTableConfig().WithBytePrefix(' ')), WriterBlockSize(8<<10), WriterConcurrency(1))
 		if _, err := w.Write(data); err != nil {
 			t.Fatal(err)
 		}
@@ -1001,6 +1002,10 @@ func TestBlockSearcherSkippedTooLarge(t *testing.T) {
 		// The block is above this identifier's block size.
 		stream := bytes.Clone(buf.Bytes())
 		copy(stream, makeHeader(4<<10, level >= LevelSuperFastSIMD, false))
+		if level == LevelUncompressed {
+			// The chunk length gives the size of an uncompressed block, so the body isn't read.
+			stream = stream[:bytes.Index(stream, data)]
+		}
 		if err := NewBlockSearcher(bytes.NewReader(stream)).Search(pattern, func(SearchResult) error { return nil }); err != ErrTooLarge {
 			t.Errorf("level %d: got error %v, want %v", level, err, ErrTooLarge)
 		}
@@ -3680,7 +3685,7 @@ func TestSearchReferenceRemoteRef0x47Bidirectional(t *testing.T) {
 	// produced by the reference; verify both parsers agree on offsets and sizes.
 	t.Run("prod→ref single ref", func(t *testing.T) {
 		chunk := appendRemoteBlockRef(nil, 12345, 42)
-		refs, err := reference.ParseRemoteBlockRefChunk(chunk[4:])
+		refs, err := reference.ParseRemoteBlockRefChunk(chunk[4:], maxBlockSize, false)
 		if err != nil {
 			t.Fatalf("reference parse: %v", err)
 		}
@@ -3710,6 +3715,15 @@ func TestSearchReferenceRemoteRef0x47Bidirectional(t *testing.T) {
 			if prodRefs[i].uncompSize != wantUncomp {
 				t.Errorf("ref[%d] uncompSize: prod=%d want=%d", i, prodRefs[i].uncompSize, wantUncomp)
 			}
+		}
+	})
+	t.Run("size 0 rejected", func(t *testing.T) {
+		chunk := appendRemoteBlockRef(nil, 12345, maxBlockSize)
+		if _, err := reference.ParseRemoteBlockRefChunk(chunk[4:], maxBlockSize, false); err == nil {
+			t.Error("reference accepted a block of size 0")
+		}
+		if _, err := parseRemoteBlockRef(chunk[4:], maxBlockSize, false); err == nil {
+			t.Error("production accepted a block of size 0")
 		}
 	})
 }

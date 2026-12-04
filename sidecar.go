@@ -535,6 +535,16 @@ func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err erro
 			return ErrCorrupt
 		}
 		switch {
+		case chunkType == chunkTypeUncompressedData && chunkLen == checksumSize:
+			// A chunk without data gets no reference, and gives no overlap to the block before.
+			payload, err := cr.readChunkPayload(chunkLen)
+			if err != nil {
+				return err
+			}
+			if !o.ignoreCRC && binary.LittleEndian.Uint32(payload) != crc(nil) {
+				return ErrCRC
+			}
+
 		case isDataChunk(chunkType):
 			payload := bufs.get(chunkLen)
 			if _, err := io.ReadFull(cr.src, payload); err != nil {
@@ -630,9 +640,13 @@ func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err erro
 	}
 }
 
+// maxExtractTables bounds the tables ExtractSidecar holds for one block.
+// Tables are optional, so it drops the ones past it.
+const maxExtractTables = 16 << 20
+
 // ExtractSidecar reads a MinLZ stream from src that already contains search
 // tables (0x44/0x45/0x46) and writes a sidecar to sidecarDst. The tables are
-// preserved verbatim (no rebuilding).
+// preserved verbatim (no rebuilding), up to 16 MiB of them per block.
 //
 // If newStreamDst is non-nil, src is also re-emitted to it WITHOUT the
 // search-table chunks; sidecar offsets reference the new layout. The seek
@@ -689,6 +703,9 @@ func ExtractSidecar(sidecarDst, newStreamDst io.Writer, src io.Reader, opts ...S
 	// each stream boundary).
 	var newUncompWritten int64
 	streamOpen := true
+	// tables holds the block tables before the next data chunk. They describe
+	// that chunk, so they are dropped with it when it is empty.
+	var tables []byte
 
 	for {
 		chunkType, chunkLen, chunkOffset, err := cr.nextChunk()
@@ -744,6 +761,12 @@ func ExtractSidecar(sidecarDst, newStreamDst io.Writer, src io.Reader, opts ...S
 				return err
 			}
 			hdr := []byte{chunkType, uint8(chunkLen), uint8(chunkLen >> 8), uint8(chunkLen >> 16)}
+			if chunkType != chunkTypeSearchInfo {
+				if len(tables)+len(hdr)+len(payload) <= maxExtractTables {
+					tables = append(append(tables, hdr...), payload...)
+				}
+				break
+			}
 			if _, err := sidecarDst.Write(hdr); err != nil {
 				return err
 			}
@@ -762,7 +785,8 @@ func ExtractSidecar(sidecarDst, newStreamDst io.Writer, src io.Reader, opts ...S
 			if err != nil {
 				return err
 			}
-			if uncomp <= 0 || typ >= simdDictBlockType && !hasDict {
+			// Only uncompressed chunks may be empty (SPEC.md 4.4, 4.5), which chunkBlock checks.
+			if typ >= simdDictBlockType && !hasDict {
 				return ErrCorrupt
 			}
 			// Decide reference offset.
@@ -783,6 +807,17 @@ func ExtractSidecar(sidecarDst, newStreamDst io.Writer, src io.Reader, opts ...S
 				newStreamWritten += 4 + int64(chunkLen)
 				newUncompWritten += int64(uncomp)
 			}
+			// An empty chunk gets no reference.
+			if uncomp == 0 {
+				tables = tables[:0]
+				break
+			}
+			if len(tables) > 0 {
+				if _, err := sidecarDst.Write(tables); err != nil {
+					return err
+				}
+				tables = tables[:0]
+			}
 			// Emit 0x47 to sidecar.
 			var rb [4 + binary.MaxVarintLen64*2]byte
 			ref := appendRemoteBlockRef(rb[:0], refOffset, maxBlock-uncomp)
@@ -798,6 +833,7 @@ func ExtractSidecar(sidecarDst, newStreamDst io.Writer, src io.Reader, opts ...S
 			if err := cr.discardChunkPayload(chunkLen); err != nil {
 				return err
 			}
+			tables = tables[:0]
 			if !streamOpen {
 				// An EOF chunk after an EOF chunk is an empty stream (SPEC 4.6), which has no sidecar stream.
 				continue

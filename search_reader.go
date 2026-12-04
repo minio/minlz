@@ -1396,6 +1396,10 @@ func (s *BlockSearcher) rescueTail(pattern []byte, fn func(SearchResult) error) 
 
 // bufferSkippedBlock reads and buffers a compressed block's data for lazy PrevBlock().
 func (s *BlockSearcher) bufferSkippedBlock(chunkType byte, chunkLen int) (decompLen int, err error) {
+	// The chunk length gives the size of an uncompressed block: reject it before reading the body.
+	if chunkType == chunkTypeUncompressedData && chunkLen-checksumSize > s.maxBlock {
+		return 0, ErrTooLarge
+	}
 	s.ensureBuf(chunkLen)
 	if !s.readFull(s.buf[:chunkLen]) {
 		return 0, s.err

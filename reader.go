@@ -500,6 +500,33 @@ func (r *Reader) skippable(tmp []byte, n int, allowEOF bool, id uint8) (ok bool)
 	return true
 }
 
+// blockDst returns where Read decodes a block of n bytes that uses d, or no dictionary if d is nil, and where
+// the block starts in it: into p when p holds all of it and d is nil, which saves copying it from r.decoded,
+// and otherwise into r.dbuf, after the content of the dictionary of the stream, which r.decoded then holds.
+// direct reports whether dst is p.
+func (r *Reader) blockDst(p []byte, n int, d *Dict) (dst []byte, cl int, direct bool) {
+	if d == nil && n > 0 && len(p) >= n {
+		return p[:n], 0, true
+	}
+	dst, cl = r.dbuf.room(n, r.dict, r.maxBlock, 0)
+	r.decoded = dst[cl:]
+	return dst, cl, false
+}
+
+// blockDone records a block of n bytes that Read decoded where blockDst said, and returns direct,
+// so Read returns a block in the caller's buffer as it is. Such a block is passed on whole:
+// r.decoded doesn't hold it, so it is counted in blockStart rather than in r.j, and a seek
+// inside it goes through the index.
+func (r *Reader) blockDone(n int, direct bool) bool {
+	if direct {
+		r.blockStart += int64(n)
+		r.i, r.j = 0, 0
+	} else {
+		r.i, r.j = 0, n
+	}
+	return direct
+}
+
 // Read satisfies the io.Reader interface.
 func (r *Reader) Read(p []byte) (int, error) {
 	if r.err != nil {
@@ -591,8 +618,7 @@ func (r *Reader) Read(p []byte) (int, error) {
 				r.err = ErrCorrupt
 				return 0, r.err
 			}
-			dst, cl := r.dbuf.room(n, r.dict, r.maxBlock, 0)
-			r.decoded = dst[cl:]
+			dst, cl, direct := r.blockDst(p, n, d)
 			if !decodeMinLZBlock(dst, cl, buf, typ, d) {
 				if debug {
 					fmt.Println("ERR: Decoder failed")
@@ -600,7 +626,7 @@ func (r *Reader) Read(p []byte) (int, error) {
 				r.err = ErrCorrupt
 				return 0, r.err
 			}
-			toCRC := r.decoded[:n]
+			toCRC := dst[cl:]
 			if chunkType == chunkTypeMinLZCompressedDataCompCRC {
 				toCRC = buf
 			}
@@ -611,7 +637,9 @@ func (r *Reader) Read(p []byte) (int, error) {
 				r.err = ErrCRC
 				return 0, r.err
 			}
-			r.i, r.j = 0, n
+			if r.blockDone(n, direct) {
+				return n, nil
+			}
 			continue
 
 		case chunkTypeMinLZSIMD:
@@ -642,8 +670,7 @@ func (r *Reader) Read(p []byte) (int, error) {
 			if !ok {
 				return 0, r.err
 			}
-			dst, cl := r.dbuf.room(n, r.dict, r.maxBlock, 0)
-			r.decoded = dst[cl:]
+			dst, cl, direct := r.blockDst(p, n, d)
 			if d == nil {
 				dst = dst[cl:]
 			}
@@ -651,7 +678,9 @@ func (r *Reader) Read(p []byte) (int, error) {
 				r.err = err
 				return 0, r.err
 			}
-			r.i, r.j = 0, n
+			if r.blockDone(n, direct) {
+				return n, nil
+			}
 			continue
 
 		case chunkTypeLegacyCompressedData:
@@ -745,9 +774,8 @@ func (r *Reader) Read(p []byte) (int, error) {
 				r.err = ErrTooLarge
 				return 0, r.err
 			}
-			dst, cl := r.dbuf.room(n, r.dict, r.maxBlock, 0)
-			r.decoded = dst[cl:]
-			c, ok := r.readFullCRC(r.decoded)
+			dst, cl, direct := r.blockDst(p, n, nil)
+			c, ok := r.readFullCRC(dst[cl:])
 			if !ok {
 				if debug {
 					fmt.Println("Readfull2 failed", r.err)
@@ -758,8 +786,9 @@ func (r *Reader) Read(p []byte) (int, error) {
 				r.err = ErrCRC
 				return 0, r.err
 			}
-
-			r.i, r.j = 0, n
+			if r.blockDone(n, direct) {
+				return n, nil
+			}
 			continue
 		case chunkTypeEOF:
 			if debug {
@@ -856,7 +885,8 @@ func (r *Reader) WriteTo(w io.Writer) (n int64, err error) {
 // On success the number of bytes decompressed nil and is returned.
 // This is mainly intended for bigger streams, since it will cause more allocations.
 func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, err error) {
-	if r.i > 0 || r.j > 0 {
+	// A block that has been read to its end is counted in blockStart by the chunk loop.
+	if r.i < r.j {
 		return 0, errors.New("DecodeConcurrent called after Read")
 	}
 	if concurrent <= 0 {
@@ -1925,6 +1955,8 @@ type ReadSeeker struct {
 // the seek returns a DictMissingError, and the reader stays where it was.
 // After a seek through other indexes, SIMD chunks and blocks up to ReaderMaxBlockSize are accepted
 // until a stream identifier is read, and the size in the next EOF chunk is only checked against a range.
+// Read decodes a block straight into p when p holds all of it, and that block is not kept,
+// so seeking back into it goes through the index: the block is read and decoded again.
 // The ReadAt position will affect regular reads and the current position of Seek.
 // So using Read after ReadAt will continue from where the ReadAt stopped.
 // No functions should be used concurrently.
@@ -1982,11 +2014,14 @@ func (r *Reader) ReadSeeker(index []byte) (rrs *ReadSeeker, err error) {
 
 // Seek allows seeking in compressed data.
 func (r *ReadSeeker) Seek(offset int64, whence int) (int64, error) {
+	inBlock := true
 	if r.err != nil {
 		// A missing dictionary only stops reads in its stream.
 		if !errors.Is(r.err, io.EOF) && !errors.Is(r.err, ErrDictMissing) {
 			return 0, r.err
 		}
+		// After a missing dictionary, the source is past the chunk that names it, so only the index goes on.
+		inBlock = errors.Is(r.err, io.EOF)
 		// Reset on EOF
 		r.err = nil
 	}
@@ -2012,9 +2047,9 @@ func (r *ReadSeeker) Seek(offset int64, whence int) (int64, error) {
 		return 0, errors.New("seek before start of file")
 	}
 
-	// If we are inside current block no need to seek.
+	// If we are inside current block, or at its end where the source already is, no need to seek.
 	// This includes no offset changes.
-	if absOffset >= r.blockStart && absOffset < r.blockStart+int64(r.j) {
+	if inBlock && absOffset >= r.blockStart && absOffset <= r.blockStart+int64(r.j) {
 		r.i = int(absOffset - r.blockStart)
 		return r.blockStart + int64(r.i), nil
 	}
