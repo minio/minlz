@@ -330,12 +330,12 @@ func FuzzDecodeSIMD(f *testing.F) {
 	})
 }
 
-// FuzzDecodeSIMDDict decodes SIMD blocks of type 2, or of type 4 if typ is odd, with the dictionary dict, whose ID it sets.
+// FuzzDictDecodeSIMD decodes SIMD blocks of type 2, or of type 4 if typ is odd, with the dictionary dict, whose ID it sets.
 // body is the block from its flags byte. The decoded size is len(body) plus the 64 bytes the format requires, plus extra.
 // Every decoder must give the same result with the content in place and copied in front, whatever dst held before:
 // each decoder gets another fill. The content in place, and the phrase book, are against guard pages, and the bytes
 // after them that the decoders may read hold junk.
-func FuzzDecodeSIMDDict(f *testing.F) {
+func FuzzDictDecodeSIMD(f *testing.F) {
 	rng := rand.New(rand.NewSource(1))
 	b := newSIMDTestBuilder(f)
 	entries := testDictEntries(rng, 50)
@@ -790,10 +790,10 @@ func FuzzParseDict(f *testing.F) {
 	})
 }
 
-// FuzzDecodeMinLZDict decodes blocks with the dictionary dicts[which], whose contents differ in size. The assembly and
+// FuzzDictDecodeMinLZ decodes blocks with the dictionary dicts[which], whose contents differ in size. The assembly and
 // the Go decoders must decode alike with the content in front of the output and in place, with their buffers against
 // guard pages, and as the reference decoder.
-func FuzzDecodeMinLZDict(f *testing.F) {
+func FuzzDictDecodeMinLZ(f *testing.F) {
 	content := bytes.Repeat([]byte("Dictionary content with some words: alpha beta gamma delta. "), 20)
 	entries := []string{"alpha", "", "gamma delta", string(bytes.Repeat([]byte{'z'}, dictMaxEntry))}
 	var dicts []*Dict
@@ -858,10 +858,10 @@ func FuzzDecodeMinLZDict(f *testing.F) {
 	})
 }
 
-// FuzzEncodeDictPhrases encodes blocks with dictionaries that have a phrase book, at every level with any table setup
+// FuzzDictEncodePhrases encodes blocks with dictionaries that have a phrase book, at every level with any table setup
 // and phraseKeys, 0 for the defaults, which the assembly takes, and decodes them. The entries are book cut at its zero bytes. The assembly encoders of setup B,
 // and the assembly SIMD parsers, must encode as the Go ones.
-func FuzzEncodeDictPhrases(f *testing.F) {
+func FuzzDictEncodePhrases(f *testing.F) {
 	content := testDictRecords(1, 4<<10)
 	book := []byte(strings.Join(testDictRecordEntries(), "\x00"))
 	f.Add(content, book, testDictRecords(2, 2<<10), 3000, uint8(0), uint8(keyS0|keyLong))
@@ -947,10 +947,10 @@ func FuzzEncodeDictPhrases(f *testing.F) {
 	})
 }
 
-// FuzzEncodeDict encodes blocks after the content of dictionaries, at every level with any table setup,
+// FuzzDictEncodeContent encodes blocks after the content of dictionaries, at every level with any table setup,
 // and decodes them. The assembly SIMD parsers must encode as the Go parsers, and so must the assembly encoders
 // of setup B.
-func FuzzEncodeDict(f *testing.F) {
+func FuzzDictEncodeContent(f *testing.F) {
 	content := testDictRecords(1, 4<<10)
 	f.Add(content, testDictRecords(2, 2<<10), 100, uint8(0))
 	f.Add(content, content[1000:3000], -1, uint8(2))
