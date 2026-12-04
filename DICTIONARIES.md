@@ -145,7 +145,7 @@ Level 3:     dictionary 0631-b387-c66d-d1f4, 230797 bytes
 ```
 
 * **test** is the line that matters: how much smaller the test samples got. If the gain is small, the data may not suit dictionaries, or the samples may not be like the data.
-* **phrases** and **tables** show what those parts add, and how much room they take in the dictionary. Phrases make the faster levels slower, so their dictionaries leave the phrases out unless they save enough on the test samples: 3% at `xfast`, 0.8% at level 1 (1.5% with `-classic`) and 0.3% at level 2. The report then says `none`. `-phrases.size` and `-phrases.min` skip this check.
+* **phrases** and **tables** show what those parts add, and how much room they take in the dictionary. Phrases make the faster levels slower, so their dictionaries leave the phrases out unless they save enough on the test samples: 3% at `xfast`, 0.8% at level 1 (1.5% with `-classic`) and 0.3% at level 2. The report then says `none`. This holds with `-phrases.size` and `-phrases.min` too.
 * For a single file, **in stream** shows how many bytes the dictionary adds to a compressed file that includes it.
 
 ### Size and options

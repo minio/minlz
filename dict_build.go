@@ -103,7 +103,8 @@ func DictBuildContentSize(n int) DictBuildOption {
 // LevelFastest and LevelBalanced and their SIMD levels take the fewest entries within 0.5% of that, as each entry
 // costs them time, and none unless the entries save at least 3% (LevelSuperFastSIMD), 1.5% (LevelFastest),
 // 0.8% (LevelFastestSIMD) or 0.3% (LevelBalanced and LevelBalancedSIMD) against the content alone.
-// DictBuildPhraseMinShare and DictBuildPhraseMaxSize replace this choice.
+// With DictBuildPhraseMinShare or DictBuildPhraseMaxSize, a level keeps the entries that they leave instead of a cut,
+// or none, by the same rules.
 func DictBuildPhrases(max int) DictBuildOption {
 	return func(o *dictBuildOpts) error {
 		if max < 0 || max > dictMaxEntries {
@@ -117,6 +118,7 @@ func DictBuildPhrases(max int) DictBuildOption {
 // DictBuildPhraseMinShare leaves out the entries of phrase books that the test samples use less than share
 // of all their entry uses: 0.001 leaves out those below 0.1%. Shares below 0.000001 can't be set.
 // The default, 0, leaves out none. Smaller phrase books suit dictionaries that streams include.
+// A level keeps no phrase book if the entries left don't save enough, as DictBuildPhrases says.
 func DictBuildPhraseMinShare(share float64) DictBuildOption {
 	return func(o *dictBuildOpts) error {
 		ppm := math.Round(share * 1e6)
@@ -130,6 +132,7 @@ func DictBuildPhraseMinShare(share float64) DictBuildOption {
 
 // DictBuildPhraseMaxSize keeps the entries of phrase books that the training samples use most for their size,
 // that fit in n bytes of the dictionary. The default, 0, sets no limit.
+// A level keeps no phrase book if those entries don't save enough, as DictBuildPhrases says.
 func DictBuildPhraseMaxSize(n int) DictBuildOption {
 	return func(o *dictBuildOpts) error {
 		if n < 0 {

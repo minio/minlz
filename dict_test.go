@@ -4853,6 +4853,39 @@ func TestDictBuildTrim(t *testing.T) {
 	}
 }
 
+// TestDictBuildTrimNone checks that a share and a size limit keep no phrase book where the default keeps none:
+// samples of lines that the content holds, at LevelFastest. Before, both kept one, and the test samples got 4-5% larger.
+func TestDictBuildTrimNone(t *testing.T) {
+	const chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ,.:"
+	rng := rand.New(rand.NewSource(1))
+	lines := make([][]byte, 1200)
+	for i := range lines {
+		l := make([]byte, 60+rng.Intn(40))
+		for j := range l {
+			l[j] = chars[rng.Intn(len(chars))]
+		}
+		lines[i] = append(l, '\n')
+	}
+	samples := make([][]byte, 800)
+	for i := range samples {
+		for range 10 {
+			samples[i] = append(samples[i], lines[rng.Intn(len(lines))]...)
+		}
+	}
+	content := bytes.Join(lines, nil)
+	for name, opts := range map[string][]DictBuildOption{
+		"default": nil,
+		"size":    {DictBuildPhraseMaxSize(1 << 20)},
+		"share":   {DictBuildPhraseMinShare(1e-6)},
+	} {
+		b, _ := testPhraseBuilder(t, samples, append(opts, DictBuildConcurrency(4))...)
+		if r := testPhraseBuild(t, b, content, LevelFastest); r.StoredPhrases != 0 || r.Size != r.Content {
+			t.Errorf("%s: %d entries in %d bytes; test samples %d bytes, with the content alone %d",
+				name, testBuildEntries(r.Dict), r.StoredPhrases, r.Size, r.Content)
+		}
+	}
+}
+
 // TestDictBuildDefaultTrim checks the default trimming at a fast level and at Smallest: the fewest entries, of none and
 // those used at least 4, 2 and 1 times in training, whose size on the test samples is within the tolerance of the level of the least,
 // and none unless they save the minimum gain of the level.

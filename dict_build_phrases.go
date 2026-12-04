@@ -80,17 +80,17 @@ var phraseEfforts = [3]struct {
 // phraseBuilder builds phrase books for dictionaries of training blocks, and tests its choices on test blocks,
 // which it doesn't build from.
 //
-// The entries are trimmed after refinement, or pass 2. With a share or a size limit, as they say, and otherwise to those
-// that the training blocks use at least 1, 2 or 4 times, times how many more bytes pass 2 counted, and with more also 1,
-// or to none, whichever compresses the test blocks best.
+// The entries are trimmed after refinement, or pass 2: to those that a share or a size limit keeps, and otherwise to
+// those that the training blocks use at least 1, 2 or 4 times, times how many more bytes pass 2 counted, and with more
+// also 1, whichever compresses the test blocks best; or to none, the content alone, if that compresses them best.
 // The fast levels, SuperFast, Fastest and Balanced, take the fewest entries within 0.5% of the best, and none unless
-// the best saves 0.3-3% against the content alone (see phraseTolerance).
+// the entries save 0.3-3% against the content alone (see phraseTolerance).
 //
 // Each effort collects candidates for all levels from up to 16 MiB, 64 MiB or 4 GiB of the training blocks, which costs
 // an encode of those, a dictionary for each 4 MiB of them, at LevelBalanced and LevelSmallest, whose candidates are added:
 // on records, logs and JSON their union gave each MinLZ level 0.3-4.6% smaller test blocks than the candidates of
 // the level itself. For each level, refinement then encodes the same training blocks at the level up to 2 times.
-// Trimming encodes the test blocks up to 5 times, or once with a share,
+// Trimming encodes the test blocks up to 5 times, or twice with a share, or once with a size limit alone,
 // and the final check encodes and decodes them once. A size limit compresses the phrase book about 2 log2(entries) times.
 //
 // It is not safe for concurrent use.
@@ -554,7 +554,29 @@ func (b *phraseBuilder) trim(content []byte, ents [][]byte, uses []int64, level 
 	if b.size > 0 {
 		// Stored by storeSmallest, the phrase book is no larger than stored by storeSmall.
 		keep := entriesBySize(ents, uses, b.size, func(ents [][]byte) int { return len(phraseSection(phraseLayout(ents, level), storeSmall)) })
-		ents = pickAt(ents, keep)
+		ents, uses = pickAt(ents, keep), pickAt(uses, keep)
+	}
+	// As by default, the content alone stays a choice: the entries must save the minimum gain of the level against it.
+	// With anyLevel, the entries without uses at level, which are for the other levels, stay either way.
+	t := len(ents)
+	if b.anyLevel {
+		if i := slices.Index(uses, 0); i >= 0 {
+			t = i
+		}
+	}
+	if t == 0 {
+		return ents, nil
+	}
+	d, err := phraseTemp(content, phraseLayout(ents[:t], level))
+	if err != nil {
+		return nil, err
+	}
+	size, err := b.encode(b.test, level, d, nil)
+	if err != nil {
+		return nil, err
+	}
+	if phraseChoice([]int64{contentSize, size}, level) == 0 {
+		return ents[t:], nil
 	}
 	return ents, nil
 }
