@@ -211,6 +211,7 @@ func (i *Index) add(compressedOffset, uncompressedOffset int64) error {
 // where -1 represents the last byte.
 // If offset from the end of the file is requested, but size is unknown,
 // ErrUnsupported will be returned.
+// A Reader with ReaderIgnoreStreamIdentifier doesn't get the dictionary of a stream from compressedOff: use NewReader.
 func (i *Index) Find(offset int64) (compressedOff, uncompressedOff int64, err error) {
 	n, err := i.find(offset)
 	if err != nil || n < 0 {

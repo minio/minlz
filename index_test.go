@@ -87,6 +87,7 @@ func ExampleIndex_Load() {
 
 		// When creating the decoder we must specify that it should not
 		// expect a stream identifier at the beginning og the frame.
+		// Streams with a dictionary need Index.NewReader instead.
 		dec := minlz.NewReader(input, minlz.ReaderIgnoreStreamIdentifier())
 
 		// We now have a reader, but it will start outputting at uncompressedOffset,

@@ -90,6 +90,8 @@ func ReaderMaxBlockSize(blockSize int) ReaderOption {
 // This can be used when serving a stream that has been forwarded to a specific point.
 // Validation of EOF length is also disabled.
 // SIMD chunks are accepted until a stream identifier is read.
+// Started inside a stream with a dictionary, the reader doesn't have the dictionary, and blocks that use it give
+// ErrCorrupt: Index.NewReader starts at index entries of such streams.
 func ReaderIgnoreStreamIdentifier() ReaderOption {
 	return func(r *Reader) error {
 		r.ignoreStreamID = true
