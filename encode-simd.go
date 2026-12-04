@@ -88,9 +88,12 @@ type simdEncoder struct {
 	// First, so the parsers' fields have short offsets.
 	simdStreams
 
-	pv     pivco.Encoder
-	src    []byte
-	chunks int
+	pv pivco.Encoder
+	// align, when alignNear is set, moves near matches that stall the decoder, see nearAligner.
+	align     nearAligner
+	alignNear bool
+	src       []byte
+	chunks    int
 	// tail holds the literals after the last operation, which finish adds to lits once the block can fit.
 	tail []byte
 
@@ -200,7 +203,11 @@ func (e *simdEncoder) parse(src []byte, level int) {
 	if level&LevelSIMDDelta != 0 {
 		delta = -1
 	}
-	asm := simdEncAsm && delta == 0 && !simdNoOverlap && !simdLongRuns
+	// The assembly parsers don't move near matches.
+	e.alignNear = level&LevelSIMDDecodeSpeed != 0
+	e.align.reset()
+	asm := simdEncAsm && delta == 0 && !simdNoOverlap && !simdLongRuns && !e.alignNear
+	level &^= LevelSIMDDecodeSpeed
 	e.splitLits = level == LevelSmallestSIMD || level == LevelUltraSIMD
 	e.fastCode, e.litSave = 0, 0
 	e.noOverlap, e.budget = simdNoOverlap, false

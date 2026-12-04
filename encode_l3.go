@@ -793,16 +793,26 @@ func (e *simdEncoder) encodeBlockBest(src []byte) {
 		if offset < simdMaxLen && n > 2*simdMaxLen {
 			n = simdMaxLen
 		}
-		if best.rep {
+		isRep := best.rep
+		if e.alignNear {
+			offset, isRep = e.align.choose(src, nextEmit, base, offset, n, isRep)
+		}
+		if isRep {
 			e.emitRepeatLits(src[nextEmit:base], n)
 		} else {
 			e.emitCopyLits(src[nextEmit:base], offset, n)
+		}
+		if e.alignNear {
+			e.align.add(base, n, offset)
 		}
 		if n < best.length {
 			// Matches over 32 bytes need an offset of at least 32. A multiple of a shorter period is one,
 			// so the rest takes operations of up to 288 bytes instead of 32.
 			offset *= (simdMaxLen + offset - 1) / offset
 			e.emitCopy(offset, best.length-n)
+			if e.alignNear {
+				e.align.add(base+n, best.length-n, offset)
+			}
 		}
 		repeat = e.rep
 

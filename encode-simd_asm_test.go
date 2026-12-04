@@ -585,7 +585,7 @@ func TestSIMDEncodeAsm(t *testing.T) {
 		if level == LevelUltraSIMD {
 			continue
 		}
-		asm := level&LevelSIMDDelta == 0 && level != LevelSmallestSIMD
+		asm := level&(LevelSIMDDelta|LevelSIMDDecodeSpeed) == 0 && level != LevelSmallestSIMD
 		for _, n := range []int{4 << 10, 64 << 10, 64<<10 + 1, 1 << 20} {
 			for _, src := range [][]byte{parse[:n], text[:n]} {
 				simdEncAsm = false

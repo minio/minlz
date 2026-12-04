@@ -268,7 +268,7 @@ func FuzzDecodeBlock(f *testing.F) {
 // the format requires, plus extra.
 func FuzzDecodeSIMD(f *testing.F) {
 	add := func(b []byte) {
-		for _, l := range []int{LevelSuperFastSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD, LevelFastestSIMD | LevelSIMDDelta} {
+		for _, l := range []int{LevelSuperFastSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD, LevelFastestSIMD | LevelSIMDDelta, LevelSmallestSIMD | LevelSIMDDecodeSpeed} {
 			if l == LevelUltraSIMD && len(b) > 64<<10 {
 				continue
 			}

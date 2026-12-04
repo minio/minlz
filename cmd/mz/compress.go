@@ -48,6 +48,7 @@ func mainCompress(args []string) {
 		ultra              = fs.Bool("ultra", false, "Compress the most, about 20 times slower than -3, up to 75 times on very compressible data. Needs about 180MB of memory per -cpu thread with 8MB blocks, 125MB with -classic")
 		classic            = fs.Bool("classic", false, "Write classic MinLZ blocks, which all MinLZ decoders can read. Without it, SIMD blocks are written, which need a decoder for MinLZ format specification v1.1")
 		simdDelta          = fs.Bool("simd.delta", false, "Store SIMD literals as deltas, mainly for binary data. Not with -classic, -0, -3 or -ultra, which decide themselves")
+		simdDecodeSpeed    = fs.Bool("simd.decodespeed", false, "Decompress faster for slightly larger output, see LevelSIMDDecodeSpeed. Only with -2 or -3")
 		recomp             = fs.Bool("recomp", false, "Recompress MinLZ, Snappy or S2 input")
 		blockSize          = fs.String("bs", "8M", "Max block size. Examples: 64K, 256K, 1M, 8M. Must be power of two and <= 8MB")
 		index              = fs.Bool("index", true, "Add seek index")
@@ -138,6 +139,9 @@ Options:`)
 	if *simdDelta && (*classic || level == minlz.LevelUncompressed || level == minlz.LevelSmallest || level == minlz.LevelUltra) {
 		exitErr(errors.New("-simd.delta cannot be used with -classic, -0, -3 or -ultra"))
 	}
+	if *simdDecodeSpeed && (*classic || *simdDelta || level != minlz.LevelBalanced && level != minlz.LevelSmallest) {
+		exitErr(errors.New("-simd.decodespeed can only be used with -2 or -3, without -classic or -simd.delta"))
+	}
 	if !*classic {
 		switch level {
 		case minlz.LevelSuperFast:
@@ -153,6 +157,9 @@ Options:`)
 		}
 		if *simdDelta {
 			level |= minlz.LevelSIMDDelta
+		}
+		if *simdDecodeSpeed {
+			level |= minlz.LevelSIMDDecodeSpeed
 		}
 	}
 	opts := []minlz.WriterOption{minlz.WriterBlockSize(blockSizeInt), minlz.WriterConcurrency(*cpu), minlz.WriterPadding(padInt), minlz.WriterLevel(level), minlz.WriterAddIndex(*index)}
