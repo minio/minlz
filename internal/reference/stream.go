@@ -99,7 +99,7 @@ type streamReader struct {
 	list []*Dict
 	// size is the output since the stream identifier. After starting at an index entry,
 	// it is unknown until the next identifier or EOF chunk (SPEC.md 4.12).
-	size        int
+	size        uint64
 	sizeUnknown bool
 
 	// pos is the offset of the next chunk, and at that of the chunk being read.
@@ -248,7 +248,7 @@ func (s *streamReader) chunk(typ byte, data []byte) error {
 			if n != len(data) {
 				return fmt.Errorf("EOF chunk was not varint-encoded. got %d, want %d", n, len(data))
 			}
-			if !s.sizeUnknown && want != uint64(s.size) {
+			if !s.sizeUnknown && want != s.size {
 				return fmt.Errorf("stream size mismatch: got %d bytes, want %d", s.size, want)
 			}
 			s.println("Stream size verified")
@@ -367,7 +367,7 @@ func (s *streamReader) block(typ byte, blk []byte) ([]byte, error) {
 
 // output adds the output of a chunk.
 func (s *streamReader) output(b []byte) {
-	s.size += len(b)
+	s.size += uint64(len(b))
 	if s.out != nil {
 		s.out.Write(b)
 	}

@@ -98,7 +98,7 @@ func LoadIndex(b []byte) (*Index, error) {
 	}
 	// The above is the standard chunk header.
 	// Now parse the rest...
-	return loadIndex(typ, b)
+	return loadIndex(typ, b[:chunkLen])
 }
 
 // LoadIndexAfterHeader will load and parse a 0x40 index, after the stream header has been parsed.

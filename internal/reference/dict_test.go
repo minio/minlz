@@ -792,6 +792,7 @@ func TestParseDictErrors(t *testing.T) {
 		{"content of 128 KiB + 1", withID([]byte{0}, stored(make([]byte, maxDictContent+1))), "above 131072"},
 		{"content header above 128 KiB", withID([]byte{0}, []byte{0}, uv(maxDictContent+1), []byte{0, 'a'}), "above 131072"},
 		{"SIMD content header above 128 KiB", withID([]byte{0}, []byte{0}, uv(1<<24|maxDictContent+1), []byte{0, 'a'}), "above 131072"},
+		{"content header above 32 bits", withID([]byte{0}, []byte{0}, uv(1<<32), []byte{'a'}), "invalid destination size"},
 		{"phrase book header above its limit", book(slices.Concat([]byte{0}, uv(maxPhraseBook+1), []byte{0, 'a'})), "above 4259777"},
 	}
 	for _, tc := range tests {
@@ -998,12 +999,15 @@ func TestDecodeBlockDictSIMD(t *testing.T) {
 		}
 		checkDecode(t, tc.name, tc.d, blk, want)
 	}
-	// The first case has no literals, so its block has no literal blocks.
+	// The first case has no literals, so without the tail of buildSIMD its block has no literal blocks.
 	b := newSIMDBuilder(d)
 	tests[0].ops(b)
+	b.pad(10)
 	if len(b.lits) != 0 {
 		t.Fatal("test block has literals")
 	}
+	blk, want := b.block(2, "")
+	checkDecode(t, tests[0].name, d, blk, want)
 
 	block := func(d *Dict, typ int, ops func(b *simdBuilder)) []byte {
 		blk, _ := buildSIMD(d, typ, ops)
@@ -1241,7 +1245,7 @@ func TestDecodeBlockDictTables(t *testing.T) {
 	c.vals[streamOffsets] = nil
 	b.pad(4)
 	blk, _ = b.block(2, "end")
-	checkDecode(t, "type 2 entry token of a dictionary table", dt, blk, nil)
+	checkDecodeErr(t, "type 2 entry token of a dictionary table", dt, blk, "value 138 outside")
 
 	// Tables the dictionary doesn't have.
 	small := testDict{content: d.content, entries: testEntries(10),

@@ -226,10 +226,10 @@ func ParseRemoteBlockRefChunk(payload []byte, maxBlockSize int, dictRef bool) ([
 			abs = wireOff
 			first = false
 		} else {
-			if wireOff == 0 {
-				return nil, fmt.Errorf("minlz: 0x47 zero delta breaks ascending order")
+			// A delta that wraps around 64 bits also gives an offset at or below the one before.
+			if abs = prev + wireOff; abs <= prev {
+				return nil, fmt.Errorf("minlz: 0x47 delta %d breaks ascending order", wireOff)
 			}
-			abs = prev + wireOff
 		}
 		refs = append(refs, RemoteBlockRef{Offset: abs, MaxMinusActualLen: miss})
 		prev = abs
@@ -366,7 +366,9 @@ func (s *streamReader) sidecarStream(st SidecarStream, main []byte) error {
 		if err := s.chunk(typ, data); err != nil {
 			return err
 		}
-		if got, want := uint64(s.size-size), uint64(s.maxBlock)-ref.MaxMinusActualLen; got != want {
+		if got, want := s.size-size, uint64(s.maxBlock)-ref.MaxMinusActualLen; got != want {
+			// The output of the block is not the output of a chunk before the error.
+			s.out.Truncate(s.out.Len() - int(got))
 			return fmt.Errorf("block at %d outputs %d bytes, its reference %d", ref.Offset, got, want)
 		}
 	}

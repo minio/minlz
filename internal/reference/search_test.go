@@ -300,6 +300,10 @@ func TestRemoteBlockRefRoundTrip(t *testing.T) {
 	if _, err := ParseRemoteBlockRefChunk(bad, maxBlock, false); err == nil {
 		t.Fatal("expected ascending-offset error, got nil")
 	}
+	// A delta that wraps around 64 bits goes down, from 200 to 100.
+	if _, err := ParseRemoteBlockRefChunk(slices.Concat(uv(200), uv(0), uv(1<<64-100), uv(0)), maxBlock, false); err == nil {
+		t.Fatal("wrapping delta: no error")
+	}
 
 	// Referenced blocks hold 1 to maxBlock bytes.
 	for _, miss := range []uint64{maxBlock, maxBlock + 1} {
@@ -523,5 +527,9 @@ func TestSidecarDict(t *testing.T) {
 		case tc.err != "" && (err == nil || !strings.Contains(err.Error(), tc.err)):
 			t.Errorf("%s: %v, want %q", tc.name, err, tc.err)
 		}
+	}
+	// The output of a block of another size is not returned.
+	if got, _ := DecodeSidecar(slices.Concat(dictID, ref(dref), ref(RemoteBlockRef{uint64(c), uint64(m - len(b3.out) - 1)}), eof), main, nil); len(got) != 0 {
+		t.Errorf("block of another size: %d bytes", len(got))
 	}
 }

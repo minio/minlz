@@ -556,7 +556,7 @@ func encodeBlockDict(d *Dict, src []byte, entries bool) ([]byte, map[string]int,
 	e := dictEncoder{d: d, phrases: entries, used: map[string]int{}}
 	body := e.encode(src)
 	if len(body) > len(src) {
-		return encodeUncompressed(nil, src), e.used, nil
+		return encodeUncompressed(nil, src), nil, nil
 	}
 	typ := 3
 	if e.entries > 0 {

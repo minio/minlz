@@ -1,0 +1,17 @@
+Could you convert the following piece of compression code from Go to C?
+
+* All code should be in a single header file that can be included for use.
+* Prefix exported functions with minlz_
+* Prefix unexported functions with _minlz - where appropriate the compiler should be allows to inline there.
+* Prefix exported constants with MINLZ
+* Prefix unexported constants with _MINLZ
+* Focus on making the code lean and fast.
+
+
+I will attach 2 go files. EncodeMinLZBlock is for compressing a block of data, and MinLZDecodeBlock for decompressing it.
+
+I would like you to convert this to a Rust crate, exposing these 2 functions.
+
+Focus on lean and fast code that is easy to use.
+
+Please add tests an example for compressing and decompressing a block from disk.

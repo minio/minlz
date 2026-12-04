@@ -742,6 +742,7 @@ func TestLoadIndexDict(t *testing.T) {
 		{"ID cut short", cut(append(v(1, 0), 0x86, 1, 2, 3)), "unexpected EOF"},
 		{"size missing", cut(slices.Concat(v(1, 0), []byte{0x86, 1}, le64(7))), "unable to read the size of stream 0"},
 		{"trailer missing", cut(indexStreams(ss...)), "unexpected EOF"},
+		{"trailer after the chunk", append(mkChunk(ChunkIndexDict, valid[4:len(valid)-6]), IndexDictTrailer...), "unexpected EOF"},
 		{"negative position", index(with(0, func(s *IndexStream) { s.Position = -1 })), "negative position -1"},
 		{"equal positions", index(with(1, func(s *IndexStream) { s.Position = 900 })), "position 900 of stream 2 not above"},
 		{"positions down", index(with(2, func(s *IndexStream) { s.Position = 100 })), "position 100 of stream 2 not above"},

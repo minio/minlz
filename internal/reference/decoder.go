@@ -47,7 +47,8 @@ func decodeBlock(src []byte, w *DictWalker) (dst []byte, err error) {
 
 	// Read expected length of uncompressed data.
 	// This is uvarint (base 128) encoded.
-	var wantSize int
+	// The size accumulates in 64 bits: an int of 32 bits would drop the bits above them.
+	var size uint64
 	for i := uint(0); i < 100; i += 7 {
 		if i == 7*10 {
 			// Value exceeds 64 bits.
@@ -61,8 +62,8 @@ func decodeBlock(src []byte, w *DictWalker) (dst []byte, err error) {
 			// The value doesn't fit in 64 bits: the shift would drop its bits.
 			return nil, fmt.Errorf("invalid destination size")
 		}
-		wantSize |= int(v&0x7f) << i
-		if wantSize > maxBlockSize {
+		size |= uint64(v&0x7f) << i
+		if size > maxBlockSize {
 			return nil, fmt.Errorf("invalid destination size")
 		}
 		src = src[1:]
@@ -70,6 +71,7 @@ func decodeBlock(src []byte, w *DictWalker) (dst []byte, err error) {
 			break
 		}
 	}
+	wantSize := int(size)
 
 	// Check if the destination size is valid.
 	// Can be omitted when we control the uvarint reader as above.
