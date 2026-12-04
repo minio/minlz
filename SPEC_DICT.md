@@ -322,21 +322,13 @@ The dictionary applies to the blocks of the stream, up to its EOF chunk.
 A stream identifier after the EOF chunk starts a new stream, with its own dictionary or none.
 Dictionary chunks output nothing, and the size in the EOF chunk ([SPEC.md](SPEC.md) 4.6) does not count the content.
 
-A decoder keeps a list of up to 8 dictionaries embedded in 0x21 chunks, by ID, most recently used first.
-The list starts empty where the decoder starts reading, and carries over from one stream to the next:
+Streams are independent: a dictionary chunk applies to its own stream only, and nothing in a stream changes how a later stream decodes.
+A stream decodes the same, whatever streams come before it in the file.
 
-* A 0x21 chunk puts its dictionary's ID first, and removes it from a later place in the list.
-* A 0x22 chunk whose ID is in the list moves it to the first place.
-* When the list holds 9 IDs, the last one is removed.
-
-A 0x22 chunk resolves to the dictionary in the list with its ID, or, if the list has none, to the dictionary with that ID
-that the application gives the decoder.
-A writer must not name a dictionary in a 0x22 chunk that a 0x21 chunk embedded earlier in the file, but that is no longer in the list.
-
-If neither the list nor the application has the ID, the dictionary is missing: the decoder stops at the 0x22 chunk,
+A 0x22 chunk resolves to the dictionary with its ID that the application gives the decoder,
+also when another stream of the file embeds a dictionary with that ID.
+If the application has none, the dictionary is missing: the decoder stops at the 0x22 chunk,
 and reports the dictionary as missing, not the stream as corrupt.
-
-A decoder that starts at an index entry resolves 0x22 chunks as 3.4 says.
 
 ## 3.3 Blocks
 
@@ -383,11 +375,6 @@ The streams are listed in the order of their positions, which strictly increase.
 The list must hold every stream that holds a stored entry, and may hold others.
 The stream of an entry is the listed stream with the largest position at or below the entry's compressed offset.
 
-For each dictionary that a 0x22 chunk names, a writer should also list the first stream that embeds that dictionary
-in a 0x21 chunk before the 0x22 chunk, if there is one, so that a decoder can read the dictionary from the file.
-A writer may leave such streams out, for instance to stay within the limit of streams.
-They never change the output, only whether a decoder needs the dictionary from the application.
-
 An entry must lie in its stream: at its stream identifier, or after its dictionary chunk, or after its identifier if it has
 no dictionary; and before its EOF chunk. So an entry never points into an identifier, to or into a dictionary chunk,
 to an EOF chunk, or between an EOF chunk and the next stream identifier.
@@ -398,21 +385,11 @@ To decode from an entry, a decoder first reads the start of the entry's stream a
 and with the dictionary flag the dictionary chunk after it, which is Size bytes for a 0x21 chunk and 12 bytes for a 0x22 chunk.
 It checks that they are what the index lists, the identifier byte for byte (A.3),
 and then decodes from the entry as if it had read the stream from its start.
-Two things differ from a decoder that starts at the beginning of the file:
-the list of 3.2 starts empty at the stream identifier, and the size in the EOF chunk can't be checked exactly ([SPEC.md](SPEC.md) 4.6).
+Unlike a decoder that starts at the beginning of the file, it can't check the size in the EOF chunk exactly ([SPEC.md](SPEC.md) 4.6).
 When it reads a stream identifier, that identifier and the dictionary chunk after it apply from there on.
 
-The decoder resolves a 0x22 chunk, of the entry's stream or of a later one, to a dictionary with its ID from any of these, in any order:
-
-* the list of 3.2;
-* the 0x21 chunk of a listed stream with that ID, which does not enter the list;
-* a dictionary with that ID that the decoder read and checked before, for instance when it started at another entry;
-* the application.
-
-Dictionaries with the same ID are the same (1.1), so the order only changes which chunks the decoder reads.
-If none of them has the dictionary, it is missing (3.2). A decoder that misses the dictionary of the entry's stream
-reports it before it decodes from the entry.
-Such a decoder can't check the writer rule of 3.2 for dictionaries embedded before the entry's stream.
+The decoder resolves a 0x22 chunk, of the entry's stream or of a later one, as 3.2 says, to the application's dictionary.
+A decoder that misses the dictionary of the entry's stream reports it before it decodes from the entry.
 A decoder that reads the file from its start may ignore the index.
 
 A decoder that starts at an entry of a 0x40 index has no dictionary until it reads a stream identifier, so it rejects blocks of type 2-5 before that.
@@ -427,7 +404,7 @@ as it references blocks, with a Remote Block Reference (chunk 0x47, [SPEC_SEARCH
   The 0x47 chunk may go on with references to the blocks after the dictionary chunk.
 * A dictionary chunk outputs nothing, so the size field of its reference (the maximum block size minus the block size)
   is the maximum block size.
-* A searcher resolves a 0x22 chunk as a decoder does (3.2), with the 0x21 chunks that the sidecar references as the embedded dictionaries.
+* A searcher resolves a 0x22 chunk as a decoder does (3.2).
 
 Search tables (chunks 0x44-0x46) cover the output of a block, which doesn't include the content.
 
