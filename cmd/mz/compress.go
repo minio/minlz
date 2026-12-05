@@ -316,6 +316,13 @@ Options:`)
 	if *out != "" && len(files) > 1 {
 		exitErr(errors.New("-out parameter can only be used with one input"))
 	}
+	if *remove && *dictFile != "" && (*dictByID || *block) {
+		for _, f := range files {
+			if samePath(f, *dictFile) {
+				exitErr(fmt.Errorf("-rm would remove %s, which decompressing the output needs", f))
+			}
+		}
+	}
 	streamOpts := streamCompressOpts{
 		recomp:        *recomp,
 		ext:           ext,

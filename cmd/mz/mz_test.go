@@ -1354,6 +1354,28 @@ func TestDictStreams(t *testing.T) {
 		testFileIs(t, dir, "d.mzd", d.Bytes())
 		testFileIs(t, dir, "d.mzs", d.Bytes())
 	}
+
+	// Nor does -rm remove it, and it refuses before writing any output. Streams that include it don't need it.
+	os.Remove(filepath.Join(dir, "x.mz"))
+	os.Remove(filepath.Join(dir, "x.mzb"))
+	for _, args := range [][]string{
+		{"c", "-q", "-rm", "-dict", "d.mzd", "-dict.id", "x", "./d.mzd"},
+		{"c", "-q", "-rm", "-block", "-dict", "d.mzd", "x", "d.mzd"},
+	} {
+		mzFail(t, dir, "-rm would remove", args...)
+		testFileIs(t, dir, "x", data)
+		testFileIs(t, dir, "d.mzd", d.Bytes())
+		for _, out := range []string{"x.mz", "x.mzb"} {
+			if _, err := os.Stat(filepath.Join(dir, out)); err == nil {
+				t.Fatalf("%v wrote %s", args, out)
+			}
+		}
+	}
+	mzOK(t, dir, "c", "-q", "-rm", "-dict", "d.mzd", "-dict.id", "x")
+	mzOK(t, dir, "c", "-q", "-rm", "-dict", "d.mzd", "d.mzd")
+	mzOK(t, dir, "d", "-q", "d.mzd.mz")
+	mzOK(t, dir, "d", "-q", "-dict", "d.mzd", "-o", "y", "x.mz")
+	testFileIs(t, dir, "y", data)
 }
 
 func TestDictBench(t *testing.T) {
