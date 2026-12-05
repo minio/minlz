@@ -2769,10 +2769,10 @@ func FuzzSearchRoundtrip(f *testing.F) {
 		var buf bytes.Buffer
 		w := NewWriter(&buf, append(slices.Clone(wopts), WriterSearchTable(cfg), WriterBlockSize(minBlockSize), WriterConcurrency(cpu), WriterLevel(level))...)
 		if werr := writeMode(w); werr != nil {
-			return // some data may cause issues
+			t.Fatalf("write failed (mode %d): %v", (mode>>1)%7, werr)
 		}
 		if err := w.Close(); err != nil {
-			return
+			t.Fatalf("close failed: %v", err)
 		}
 
 		// Verify decodable.
