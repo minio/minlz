@@ -810,13 +810,18 @@ func TestDictDecodeMinLZRandom(t *testing.T) {
 		for range n {
 			b := newTestDictBlock(d)
 			b.randOps(rng, 1+rng.Intn(40))
-			testDictMinLZ(t, d, b.block(minLZPhraseBlockType), b.out[cl:], nil)
-			blk := b.block(minLZDictBlockType)
-			want, err := reference.DecodeBlockDict(rd, blk)
-			if err != nil {
-				want = nil
+			// The reference tells the invalid blocks, such as those of type 5 that output nothing.
+			for _, typ := range []int{minLZPhraseBlockType, minLZDictBlockType} {
+				blk := b.block(typ)
+				want, err := reference.DecodeBlockDict(rd, blk)
+				switch {
+				case err != nil:
+					want = nil
+				case typ == minLZPhraseBlockType && !bytes.Equal(want, b.out[cl:]):
+					t.Fatalf("content %d: reference %d bytes, want %d", cl, len(want), len(b.out)-cl)
+				}
+				testDictMinLZ(t, d, blk, want, nil)
 			}
-			testDictMinLZ(t, d, blk, want, nil)
 		}
 	}
 }
