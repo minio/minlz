@@ -161,6 +161,23 @@ func TestReadSeekerJoinIndexes(t *testing.T) {
 			check(t, slices.Concat(first, mid, idx, last), slices.Concat(want, data, data2))
 		}
 	})
+	// A listed stream whose identifier differs in a reserved bit is corrupt (SPEC_DICT.md A.3): to a start in it, and to a read
+	// on into it from a start in the data of an index that lists no streams, which skipped the identifier of its own stream.
+	t.Run("listed after a lenient start", func(t *testing.T) {
+		first, want := build(t, []part{{1500 << 10, nil}})
+		last, _ := build(t, []part{{300 << 10, []WriterOption{WriterDict(d)}}})
+		stream := slices.Concat(first, last)
+		stream[len(first)+chunkHeaderSize+len(magicBody)] ^= 0x10
+		for _, off := range []int64{int64(len(want)) - 1000, int64(len(want)) + 1000} {
+			rs, err := NewReader(bytes.NewReader(stream), ReaderDicts(d)).ReadSeeker(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := rs.ReadAt(make([]byte, 2000), off); !errors.Is(err, ErrCorrupt) {
+				t.Errorf("ReadAt(%d): got %v, want %v", off, err, ErrCorrupt)
+			}
+		}
+	})
 	// S2 and Snappy streams with indexes join too.
 	for name, opts := range map[string][]s2.WriterOption{"s2": nil, "snappy": {s2.WriterSnappyCompat()}} {
 		t.Run(name, func(t *testing.T) {

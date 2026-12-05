@@ -2186,6 +2186,8 @@ func (r *Reader) startLenient(c, u int64) error {
 	r.maxBufSize = MaxEncodedLen(r.maxBlock) + checksumSize
 	r.streamStart = u
 	r.readHeader, r.wantDict = true, false
+	// Only the skipped identifier goes unchecked: checkStreamID exempts the data of joined indexes that list no streams.
+	r.listed = len(r.index.Streams) > 0
 	// Until the next stream identifier, there is no dictionary (SPEC_DICT.md 3.4).
 	r.dict = nil
 
