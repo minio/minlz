@@ -1523,6 +1523,8 @@ func testSIMDValidation(t *testing.T) {
 		// change changes the block, and returns its output.
 		change func(e *simdTestEnc, want []byte) []byte
 		raw    func(b []byte) []byte
+		// err, if set, is the error Decode must return.
+		err error
 	}
 	stored, coded := []int{simdStored}, []int{simdCodeLens, simdCurrent, simdClassLens}
 	chunk := func(e *simdTestEnc, k int) *simdTestStream { return &e.chunks[0].s[k] }
@@ -1608,7 +1610,7 @@ func testSIMDValidation(t *testing.T) {
 		{name: "valid", ok: true},
 		{name: "valid coded", modes: coded, ok: true},
 		{name: "valid class", modes: []int{simdClassLens}, ok: true},
-		{name: "type 2", change: same(func(e *simdTestEnc) { e.typ = 2 })},
+		{name: "type 2", change: same(func(e *simdTestEnc) { e.typ = 2 }), err: ErrDictMissing},
 		{name: "type 255", change: same(func(e *simdTestEnc) { e.typ = 255 })},
 		{name: "size above 8MiB", change: same(func(e *simdTestEnc) { e.size = MaxBlockSize + 1 })},
 		{name: "size+1", change: same(func(e *simdTestEnc) { e.size++ })},
@@ -1823,7 +1825,7 @@ func testSIMDValidation(t *testing.T) {
 			if err == nil {
 				t.Fatal("no error")
 			}
-			if !errors.Is(err, ErrCorrupt) && !errors.Is(err, ErrUnsupported) && !errors.Is(err, ErrTooLarge) && !errors.Is(err, ErrDictMissing) {
+			if tc.err != nil && !errors.Is(err, tc.err) || tc.err == nil && !errors.Is(err, ErrCorrupt) && !errors.Is(err, ErrUnsupported) && !errors.Is(err, ErrTooLarge) {
 				t.Fatal(err)
 			}
 			for _, v := range dst[len(want):] {
