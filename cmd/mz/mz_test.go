@@ -1396,6 +1396,14 @@ func TestDictExtract(t *testing.T) {
 	mzFail(t, dir, "is not a MinLZ stream", "dict", "extract", "y")
 	mzFail(t, dir, "cut1.mz: unexpected EOF", "dict", "extract", "-o", "out", "cut1.mz")
 	mzFail(t, dir, "cut2.mz: unexpected EOF", "dict", "extract", "-o", "out", "cut2.mz")
+
+	// No dictionary is written over an input: a stream named as the dictionary it includes, or a later input.
+	self, two := dictFileName(dicts[2].ID()), testDictStream(t, data, minlz.WriterDict(dicts[2]))
+	testWriteFiles(t, dir, map[string][]byte{self: two, "two.mz": two})
+	mzFail(t, dir, "would overwrite an input", "dict", "extract", self)
+	testFileIs(t, dir, self, two)
+	mzFail(t, dir, "would overwrite an input", "dict", "extract", "two.mz", self)
+	testFileIs(t, dir, self, two)
 }
 
 // TestDictOutputModes checks that dictionaries and saved parts, which hold bytes of their input, get no read

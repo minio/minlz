@@ -929,14 +929,15 @@ Options:`)
 	}
 	// seen holds the IDs of dictionaries written (true) or only named (false).
 	seen := map[uint64]bool{}
-	for _, name := range globFiles(fs.Args()) {
-		extractDicts(name, *dir, *safe, *quiet, seen)
+	files := globFiles(fs.Args())
+	for _, name := range files {
+		extractDicts(name, *dir, *safe, *quiet, seen, files)
 	}
 }
 
 // extractDicts writes the dictionaries that the streams of the file name include to dir,
-// and lists the ones they only name, unless seen has them.
-func extractDicts(name, dir string, safe, quiet bool, seen map[uint64]bool) {
+// and lists the ones they only name, unless seen has them. It writes none over a file of inputs.
+func extractDicts(name, dir string, safe, quiet bool, seen map[uint64]bool, inputs []string) {
 	rc, size, mode := openFile(name, false)
 	defer rc.Close()
 	seeker, _ := rc.(io.Seeker)
@@ -1000,6 +1001,7 @@ func extractDicts(name, dir string, safe, quiet bool, seen map[uint64]bool) {
 				}
 				continue
 			}
+			refuseInput(inputs, file)
 			writeDict(d, file, safe, mode)
 			if !quiet {
 				fmt.Printf("%s: %d bytes from %s at offset %d\n", file, n, name, off)
