@@ -417,7 +417,8 @@ const dictSmallBlock = 256
 // Blocks are stored as type 0 when that isn't smaller. sink, if set, gets what the encoders do (see dictSink).
 func (d *Dict) encodeMinLZ(dst, src []byte, level int, sink *dictSink) ([]byte, error) {
 	n, s0 := len(src), len(d.content)
-	if s0+n > MaxBlockSize {
+	// s0+n could overflow an int on 32-bit platforms.
+	if n > MaxBlockSize-s0 {
 		return nil, ErrTooLarge
 	}
 	phrases := d.usesPhrases(level)

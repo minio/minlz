@@ -32,6 +32,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"unsafe"
 
 	"github.com/minio/minlz/internal/cover"
 	"github.com/minio/minlz/internal/guard"
@@ -1184,6 +1185,28 @@ func TestDictEncode(t *testing.T) {
 						t.Errorf("%s, level %d: %d bytes with the dictionary, %d without", dc.name, level, len(def), len(plain))
 					}
 				}
+			}
+		}
+	}
+}
+
+// TestDictEncodeTooLarge checks that blocks that don't fit after the content give ErrTooLarge at every kind of level,
+// also where the sizes add up to more than an int holds.
+func TestDictEncodeTooLarge(t *testing.T) {
+	d, err := NewDict(testDictRecords(1, 64<<10), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srcs := [][]byte{make([]byte, MaxBlockSize-len(d.content)+1)}
+	if math.MaxInt == math.MaxInt32 {
+		// Only the length is read, so it can be more than the memory.
+		b := make([]byte, 1)
+		srcs = append(srcs, unsafe.Slice(&b[0], math.MaxInt-len(d.content)/2))
+	}
+	for _, src := range srcs {
+		for _, level := range []int{LevelSuperFast, LevelBalanced, LevelFastestSIMD} {
+			if _, err := d.Encode(nil, src, level); err != ErrTooLarge {
+				t.Errorf("level %d, %d bytes: %v", level, len(src), err)
 			}
 		}
 	}
