@@ -872,6 +872,8 @@ func TestDictBuildStream(t *testing.T) {
 	// A stream needs 2 blocks, and 4 for a reliable result.
 	mzFail(t, dir, "too small for 2 blocks", "dict", "build", "x.json")
 	mzFail(t, dir, "-bs out of range", "dict", "build", "-bs", "4K", "-size", "4K", "x.json")
+	// Blocks smaller than mz c takes.
+	mzFail(t, dir, "-bs out of range", "dict", "build", "-bs", "2K", "-size", "64", "-effort", "1", "x.json")
 	out = mzOK(t, dir, "dict", "build", "-bs", "128K", "-size", "4K", "-o", "w.mzd", "x.json")
 	if !bytes.Contains(out, []byte("has only 3 blocks of 126976 bytes, so the result is noisy")) {
 		t.Errorf("no warning in:\n%s", out)

@@ -257,8 +257,9 @@ Options:`)
 	if stream {
 		bsz, err := toSize(cmp.Or(*bs, "8M"))
 		exitErr(err)
-		if bsz <= contentSize || bsz > minlz.MaxBlockSize {
-			exitErr(fmt.Errorf("-bs out of range: must be more than the %d bytes of -size, and at most %dB", contentSize, minlz.MaxBlockSize))
+		// mz c can't write streams of smaller blocks (WriterBlockSize).
+		if bsz < 4<<10 || bsz <= contentSize || bsz > minlz.MaxBlockSize {
+			exitErr(fmt.Errorf("-bs out of range: must be at least 4K, more than the %d bytes of -size, and at most %dB", contentSize, minlz.MaxBlockSize))
 		}
 		f, err := os.Open(files[0])
 		exitErr(err)
