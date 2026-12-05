@@ -632,6 +632,58 @@ func TestReadSeekerSeekBackFails(t *testing.T) {
 	}
 }
 
+// TestReadSeekerStoppedDictMissing checks that a reader stopped at a missing dictionary stays stopped there after a seek
+// that skips from an entry into a stream whose dictionary is missing too.
+func TestReadSeekerStoppedDictMissing(t *testing.T) {
+	var dicts []*Dict
+	for i := range 2 {
+		d, err := NewDict(testDictRecords(int64(1+i), 16<<10), -1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dicts = append(dicts, d)
+	}
+	var stream []byte
+	var sizes []int
+	for i, p := range []struct {
+		n   int
+		opt WriterOption
+	}{{96 << 10, nil}, {100 << 10, WriterDictID(dicts[0])}, {300 << 10, nil}, {1000, WriterDictID(dicts[1])}, {100 << 10, nil}} {
+		opts := []WriterOption{WriterBlockSize(32 << 10)}
+		if p.opt != nil {
+			opts = append(opts, p.opt)
+		}
+		stream, sizes = append(stream, testDictStream(t, testDictRecords(int64(10+i), p.n), 1, opts...)...), append(sizes, p.n)
+	}
+	idx, err := IndexStream(bytes.NewReader(stream))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rs, err := NewReader(bytes.NewReader(stream)).ReadSeeker(idx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var missing DictMissingError
+	if _, err := io.ReadAll(rs); !errors.As(err, &missing) || missing.ID != dicts[0].ID() {
+		t.Fatalf("read: %v", err)
+	}
+	// The first stream is whole blocks, so an entry starts the second, where the seek back fails.
+	if e, err := rs.index.FindEntry(int64(sizes[0])); err != nil || e.UncompressedOffset != int64(sizes[0]) {
+		t.Fatalf("entry %+v, %v: want one at the second stream", e, err)
+	}
+	// In the short stream, which the seek reaches from an entry before it.
+	off := int64(sizes[0] + sizes[1] + sizes[2] + 500)
+	if e, err := rs.index.FindEntry(off); err != nil || e.UncompressedOffset < int64(sizes[0]+sizes[1]) {
+		t.Fatalf("entry %+v, %v: want one in the stream before", e, err)
+	}
+	if pos, err := rs.Seek(off, io.SeekStart); !errors.As(err, &missing) || missing.ID != dicts[1].ID() || pos != int64(sizes[0]) {
+		t.Fatalf("Seek(%d): %d, %v; want %d", off, pos, err, sizes[0])
+	}
+	if _, err := rs.Read(make([]byte, 10)); !errors.As(err, &missing) || missing.ID != dicts[0].ID() {
+		t.Fatalf("read after the seek: %v", err)
+	}
+}
+
 // TestReaderS2AfterMinLZ checks that an S2 stream with larger blocks than the MinLZ stream
 // before it is accepted, and that S2 blocks advance the offset when decoded concurrently.
 func TestReaderS2AfterMinLZ(t *testing.T) {

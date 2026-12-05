@@ -2073,10 +2073,14 @@ func (r *ReadSeeker) Seek(offset int64, whence int) (int64, error) {
 	if moved, err := r.seekIndex(absOffset); err != nil {
 		// The reader stays where it was, also stopped at a missing dictionary. A failed skip moved it,
 		// so it goes back, where it read before. If that fails too, it stays stopped with the error of the skip.
+		// Stopped at a missing dictionary, it was at the start of that stream, where only seeks go on: it stays there.
 		if moved {
 			r.err = nil
 			if _, err2 := r.seekIndex(pos); err2 != nil {
 				r.err = err
+				if errors.Is(stopped, ErrDictMissing) {
+					r.err, r.blockStart, r.i, r.j = stopped, pos, 0, 0
+				}
 			}
 		}
 		if r.err == nil {
