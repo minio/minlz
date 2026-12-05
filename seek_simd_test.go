@@ -586,6 +586,52 @@ func TestReadSeekerSkipDictMissing(t *testing.T) {
 	}
 }
 
+// failSeekBack fails the first seek to offset at, which is -1 until set.
+type failSeekBack struct {
+	*bytes.Reader
+	at int64
+}
+
+func (f *failSeekBack) Seek(offset int64, whence int) (int64, error) {
+	if whence == io.SeekStart && offset == f.at {
+		f.at = -1
+		return 0, errors.New("seek failed")
+	}
+	return f.Reader.Seek(offset, whence)
+}
+
+// TestReadSeekerSeekBackFails checks that a reader whose source can't go back after a seek read the start of a listed
+// stream stays stopped, as it would read on from there.
+func TestReadSeekerSeekBackFails(t *testing.T) {
+	d, err := NewDict(testDictRecords(1, 16<<10), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := testDictRecords(2, 100<<10), testDictRecords(3, 100<<10)
+	opts := []WriterOption{WriterBlockSize(32 << 10), WriterDict(d)}
+	stream := slices.Concat(testDictStream(t, a, 1, opts...), testDictStream(t, b, 1, opts...))
+	idx, err := IndexStream(bytes.NewReader(stream))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := &failSeekBack{Reader: bytes.NewReader(stream), at: -1}
+	rs, err := NewReader(src).ReadSeeker(idx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make([]byte, 1000)
+	if _, err := io.ReadFull(rs, got); err != nil {
+		t.Fatal(err)
+	}
+	src.at, _ = src.Reader.Seek(0, io.SeekCurrent)
+	if _, err := rs.Seek(int64(len(a)+1000), io.SeekStart); err == nil {
+		t.Fatal("Seek: no error")
+	}
+	if n, err := io.ReadFull(rs, make([]byte, len(a))); err == nil {
+		t.Fatalf("read %d bytes after the failed seek", n)
+	}
+}
+
 // TestReaderS2AfterMinLZ checks that an S2 stream with larger blocks than the MinLZ stream
 // before it is accepted, and that S2 blocks advance the offset when decoded concurrently.
 func TestReaderS2AfterMinLZ(t *testing.T) {

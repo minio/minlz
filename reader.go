@@ -235,21 +235,26 @@ type indexReads struct {
 // maxSeekDicts is the most dictionaries that indexReads keeps.
 const maxSeekDicts = 8
 
-// readAt reads len(b) bytes at compressed offset off, and leaves src where it was.
-func (x *indexReads) readAt(b []byte, off int64) (err error) {
-	pos, err := x.src.Seek(0, io.SeekCurrent)
+// readAt reads len(b) bytes of r.ix.src at compressed offset off, and leaves src where it was.
+// If src can't go back, r stops, as it would read on from elsewhere.
+func (r *Reader) readAt(b []byte, off int64) (err error) {
+	src := r.ix.src
+	pos, err := src.Seek(0, io.SeekCurrent)
 	if err != nil {
 		return err
 	}
 	defer func() {
-		if _, err2 := x.src.Seek(pos, io.SeekStart); err == nil {
-			err = err2
+		if _, err2 := src.Seek(pos, io.SeekStart); err2 != nil {
+			r.err = err2
+			if err == nil {
+				err = err2
+			}
 		}
 	}()
-	if _, err := x.src.Seek(off, io.SeekStart); err != nil {
+	if _, err := src.Seek(off, io.SeekStart); err != nil {
 		return err
 	}
-	return readFullCorrupt(x.src, b)
+	return readFullCorrupt(src, b)
 }
 
 // decBuf is a buffer that blocks decode to. It starts with the content of d, unless d is nil.
@@ -2218,7 +2223,7 @@ func (r *Reader) checkListed(k int) (*Dict, error) {
 		return nil, ErrTooLarge
 	}
 	b := make([]byte, s.startLen())
-	if err := x.readAt(b, s.Offset); err != nil {
+	if err := r.readAt(b, s.Offset); err != nil {
 		return nil, err
 	}
 	idLen := chunkHeaderSize + len(magicBody) + len(s.id)
