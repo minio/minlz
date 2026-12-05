@@ -2294,6 +2294,10 @@ func (r *Reader) checkStreamID(b []byte) error {
 		next = min(next, ss[k+1].Offset)
 	}
 	n := sort.Search(len(offs), func(n int) bool { return offs[n].CompressedOffset >= pos })
+	// At the start of a joined index, the entry is its implicit one, which is not stored.
+	if n < len(offs) && offs[n].CompressedOffset == pos && r.index.linkStart(pos) {
+		n++
+	}
 	if n < len(offs) && offs[n].CompressedOffset < next {
 		return ErrCorrupt
 	}

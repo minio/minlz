@@ -178,6 +178,38 @@ func TestReadSeekerJoinIndexes(t *testing.T) {
 			}
 		}
 	})
+	// The data of an index that lists streams may start with a stream that it doesn't list. Reads there start at the
+	// implicit entry 0, 0 of that index, not at an entry before it, whose dictionary the reader doesn't have.
+	t.Run("unlisted first stream", func(t *testing.T) {
+		missing, err := NewDict(testDictRecords(9, 16<<10), -1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		first, _ := build(t, []part{{1500 << 10, []WriterOption{WriterDictID(missing)}}})
+		mid, want := build(t, []part{{300 << 10, []WriterOption{WriterAddIndex(false)}}, {1200 << 10, []WriterOption{WriterDict(d), WriterAddIndex(false)}}})
+		b, err := IndexStream(bytes.NewReader(mid))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ix Index
+		if _, err := ix.Load(b); err != nil || len(ix.Streams) != 2 {
+			t.Fatalf("%d streams listed, %v", len(ix.Streams), err)
+		}
+		ix.Streams = ix.Streams[1:]
+		ix.Offsets = slices.DeleteFunc(ix.Offsets, func(e OffsetPair) bool { return e.CompressedOffset < ix.Streams[0].Offset })
+		stream := slices.Concat(first, mid, ix.appendTo(nil, ix.TotalUncompressed, ix.TotalCompressed))
+		rs, err := NewReader(bytes.NewReader(stream), ReaderDicts(d)).ReadSeeker(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		base := rs.Index().TotalUncompressed - int64(len(want))
+		got := make([]byte, 1000)
+		for _, off := range []int64{0, 1000, 300<<10 - 500} {
+			if _, err := rs.ReadAt(got, base+off); err != nil || !bytes.Equal(got, want[off:off+1000]) {
+				t.Fatalf("ReadAt(%d): %v", base+off, err)
+			}
+		}
+	})
 	// S2 and Snappy streams with indexes join too.
 	for name, opts := range map[string][]s2.WriterOption{"s2": nil, "snappy": {s2.WriterSnappyCompat()}} {
 		t.Run(name, func(t *testing.T) {

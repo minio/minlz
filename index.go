@@ -79,6 +79,13 @@ func (i *Index) lenient(c int64) bool {
 	return n >= 0 && i.links[n].lenient
 }
 
+// linkStart reports whether the data of a joined index starts at compressed offset c.
+// An entry there is the implicit entry 0, 0 of that index, which needs no listed stream (SPEC_DICT.md 3.4).
+func (i *Index) linkStart(c int64) bool {
+	n := sort.Search(len(i.links), func(n int) bool { return i.links[n].c >= c })
+	return n < len(i.links) && i.links[n].c == c
+}
+
 // nextLink returns the start of the data of the joined index after the one of compressed offset c, or math.MaxInt64.
 func (i *Index) nextLink(c int64) int64 {
 	if n := sort.Search(len(i.links), func(n int) bool { return i.links[n].c > c }); n < len(i.links) {
@@ -139,7 +146,8 @@ func (s *StreamInfo) startLen() int64 {
 type IndexEntry struct {
 	CompressedOffset, UncompressedOffset int64
 	// Stream is the stream of the entry in Index.Streams, which decoding from the entry starts with.
-	// It is nil for indexes that list no streams, and for the implicit entry at 0, 0.
+	// It is nil for indexes that list no streams, and for the implicit entry at 0, 0,
+	// as for those of the indexes that LoadStream joins, at the start of their data.
 	Stream *StreamInfo
 }
 
@@ -257,10 +265,12 @@ func (i *Index) FindEntry(offset int64) (IndexEntry, error) {
 	e := IndexEntry{CompressedOffset: i.Offsets[n].CompressedOffset, UncompressedOffset: i.Offsets[n].UncompressedOffset}
 	if len(i.Streams) > 0 && !i.lenient(e.CompressedOffset) {
 		k := i.streamAt(e.CompressedOffset)
-		if k < 0 {
+		switch {
+		case k >= 0 && (i.Streams[k].Offset == e.CompressedOffset || !i.linkStart(e.CompressedOffset)):
+			e.Stream = &i.Streams[k]
+		case !i.linkStart(e.CompressedOffset):
 			return IndexEntry{}, ErrCorrupt
 		}
-		e.Stream = &i.Streams[k]
 	}
 	return e, nil
 }
@@ -740,8 +750,8 @@ func (i *Index) LoadStream(rs io.ReadSeeker) error {
 	}
 	var u int64
 	for k, l := range links {
-		// An entry at each identifier, but where the index lists streams and not that one, as entries must be in listed streams.
-		if k > 0 && (!l.ix.listStreams || len(l.ix.Streams) > 0 && l.ix.Streams[0].Offset == 0) {
+		// The implicit entry 0, 0 of each index, at the start of its data.
+		if k > 0 {
 			add(l.c, u)
 		}
 		for _, o := range l.ix.Offsets {
