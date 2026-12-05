@@ -1982,7 +1982,8 @@ func (r *Reader) ReadSeeker(index []byte) (rrs *ReadSeeker, err error) {
 		if _, err := ix.Load(index); err != nil {
 			return nil, ErrCantSeek{Reason: "loading index returned: " + err.Error()}
 		}
-		r.index = ix
+		// Reads go on from where r is, which no entry of ix started: until a seek, they check no streams against it.
+		r.index, r.listed, r.listedAt = ix, false, nil
 	}
 
 	// Check if input is seekable

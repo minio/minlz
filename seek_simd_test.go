@@ -981,6 +981,26 @@ func TestReadSeekerDict(t *testing.T) {
 	if got, err := io.ReadAll(struct{ io.Reader }{r}); err != nil || !bytes.Equal(got, want[off:]) {
 		t.Fatalf("read on after a failed ReadSeeker: %v", err)
 	}
+	// A ReadSeeker that loads another index reads on as from no entry of it: after a start in stream 0, a 0x40 index
+	// with entries in stream 1 doesn't make the read into stream 1 report a stream with entries that it doesn't list.
+	var plain Index
+	if _, err := plain.Load(idx); err != nil {
+		t.Fatal(err)
+	}
+	plain.Streams, plain.listStreams = nil, false
+	plain.Offsets = slices.DeleteFunc(plain.Offsets, func(e OffsetPair) bool {
+		return e.CompressedOffset < cstarts[1] || e.CompressedOffset >= cstarts[2]
+	})
+	other := newRS(stream, idx, ReaderDicts(dA, dB))
+	if _, err := other.Seek(starts[0]+5000, io.SeekStart); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := other.ReadSeeker(plain.appendTo(nil, plain.TotalUncompressed, plain.TotalCompressed)); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := io.ReadAll(struct{ io.Reader }{other}); err != nil || !bytes.Equal(got, want[starts[0]+5000:]) {
+		t.Fatalf("read on after another index: %v", err)
+	}
 	// An index is read within its chunk.
 	short := slices.Concat(idx[:1], le24(len(idx)-chunkHeaderSize-1), idx[chunkHeaderSize:])
 	if _, err := new(Index).Load(short); err == nil {
