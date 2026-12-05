@@ -904,6 +904,15 @@ func TestReaderDicts(t *testing.T) {
 	if _, err := io.ReadAll(struct{ io.Reader }{r}); !errors.Is(err, ErrDictMissing) {
 		t.Errorf("after Reset: got %v", err)
 	}
+	// An invalid option stops the reader, also for concurrent decodes, of an empty input too.
+	plain, _ := stream(9, nil, false)
+	for _, in := range [][]byte{nil, plain} {
+		for _, conc := range []int{1, 2} {
+			if _, err := NewReader(bytes.NewReader(in), ReaderDicts(nil)).DecodeConcurrent(io.Discard, conc); err == nil {
+				t.Errorf("DecodeConcurrent(%d) of %d bytes with an invalid option: no error", conc, len(in))
+			}
+		}
+	}
 }
 
 // TestReaderIndependentStreams checks that a stream decodes the same whatever streams come before it (SPEC_DICT.md 3.2).

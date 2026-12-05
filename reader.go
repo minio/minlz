@@ -872,6 +872,10 @@ func (r *Reader) WriteTo(w io.Writer) (n int64, err error) {
 // On success the number of bytes decompressed nil and is returned.
 // This is mainly intended for bigger streams, since it will cause more allocations.
 func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, err error) {
+	// The concurrent decode overwrites r.err, which can hold an option error.
+	if r.err != nil && r.err != io.EOF {
+		return 0, r.err
+	}
 	// A block that has been read to its end is counted in blockStart by the chunk loop.
 	if r.i < r.j {
 		return 0, errors.New("DecodeConcurrent called after Read")
