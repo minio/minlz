@@ -700,7 +700,7 @@ func TestDictDecodeMinLZOps(t *testing.T) {
 	b.lits("abc")
 	b.entry(27, 2, "de")
 	blk := b.block(minLZPhraseBlockType)
-	corrupt("missing entry", d, blk[:len(blk)-1])
+	corrupt("truncated entry number", d, blk[:len(blk)-3])
 	corrupt("missing literal", d, append(blk[:len(blk)-2:len(blk)-2], blk[len(blk)-1]))
 	short := append([]byte{0}, binary.AppendUvarint(nil, uint64(minLZPhraseBlockType<<24|len(b.out)-cl-1))...)
 	_, n := binary.Uvarint(blk[1:])
