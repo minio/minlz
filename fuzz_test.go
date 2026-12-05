@@ -850,17 +850,19 @@ func FuzzDictStreamRef(f *testing.F) {
 
 // testEditChunks returns the stream b with its chunks edited by the pairs of bytes of edits:
 // chunk e[0] copied in front of chunk e[1], or removed if e[1] is 255, with indexes modulo the number of chunks.
+// Copies past the first MiB of copies are left out: a few copies of a large chunk would take the memory of a worker.
 func testEditChunks(b, edits []byte) []byte {
 	var chunks [][]byte
 	for len(b) >= chunkHeaderSize {
 		n := min(chunkHeaderSize+(int(b[1])|int(b[2])<<8|int(b[3])<<16), len(b))
 		chunks, b = append(chunks, b[:n]), b[n:]
 	}
+	copied := 0
 	for ; len(edits) >= 2 && len(chunks) > 0; edits = edits[2:] {
 		i := int(edits[0]) % len(chunks)
 		if edits[1] == 255 {
 			chunks = slices.Delete(chunks, i, i+1)
-		} else {
+		} else if copied += len(chunks[i]); copied <= 1<<20 {
 			chunks = slices.Insert(chunks, int(edits[1])%(len(chunks)+1), chunks[i])
 		}
 	}
