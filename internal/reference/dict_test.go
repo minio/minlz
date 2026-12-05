@@ -159,8 +159,8 @@ func TestDictTokenLayoutSpec(t *testing.T) {
 	}
 	array := regexp.MustCompile(`(Class|In-class length), match length codes 0-49:\n([\d, \n]+)`)
 	found := array.FindAllStringSubmatch(strings.ReplaceAll(string(spec), "\r", ""), -1)
-	if len(found) != 2 {
-		t.Fatalf("found %d arrays", len(found))
+	if len(found) != 2 || found[0][1] == found[1][1] {
+		t.Fatalf("found %d arrays, want a Class and an In-class length array", len(found))
 	}
 	for _, m := range found {
 		want := specTokenClass
