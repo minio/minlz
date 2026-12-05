@@ -318,7 +318,8 @@ func ParseSidecar(b []byte) ([]SidecarStream, error) {
 // the reference to the dictionary chunk must be to a 0x21 or 0x22 chunk, and a 0x22 chunk resolves to the application's
 // dictionaries dicts (SPEC_DICT.md 3.2, 3.5).
 // The other references must be to blocks, whose output has the size that the reference gives.
-// On an error, it returns the output of the chunks before the error.
+// It parses all of side first, and returns no output if side doesn't parse (ParseSidecar).
+// On an error in reading the streams, it returns the output of the chunks before the error.
 func DecodeSidecar(side, main []byte, dicts []*Dict) ([]byte, error) {
 	streams, err := ParseSidecar(side)
 	if err != nil {
