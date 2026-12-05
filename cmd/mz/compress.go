@@ -382,10 +382,6 @@ func processStream(filename string, o streamCompressOpts) {
 		fmt.Print("Compressing ", filename, " -> ", dstFilename)
 	}
 
-	sideName := dstFilename + minlzSidecarExt
-	if !o.stdout && o.searchSidecar && samePath(filename, sideName) {
-		exitErr(errors.New("sidecar output would overwrite the input"))
-	}
 	inPlace := !o.stdout && samePath(filename, dstFilename)
 	if inPlace {
 		if o.remove {
@@ -394,6 +390,15 @@ func processStream(filename string, o streamCompressOpts) {
 		if o.safe {
 			exitErr(errors.New("destination file exists"))
 		}
+		// Renamed over a link, the output would replace the link and leave the file it names unchanged.
+		// The sidecar goes with that file too.
+		name, err := filepath.EvalSymlinks(dstFilename)
+		exitErr(err)
+		dstFilename = name
+	}
+	sideName := dstFilename + minlzSidecarExt
+	if !o.stdout && o.searchSidecar && samePath(filename, sideName) {
+		exitErr(errors.New("sidecar output would overwrite the input"))
 	}
 
 	// Input file.
@@ -430,9 +435,6 @@ func processStream(filename string, o streamCompressOpts) {
 	case o.stdout:
 		out = os.Stdout
 	case inPlace:
-		// Renamed over a link, the output would replace the link and leave the file it names unchanged.
-		dstFilename, err = filepath.EvalSymlinks(dstFilename)
-		exitErr(err)
 		refuseInput(dictFiles, dstFilename)
 		dstFile = createTemp(dstFilename, o.ext, mode)
 	default:

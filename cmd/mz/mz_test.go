@@ -242,6 +242,7 @@ func TestInPlaceSymlink(t *testing.T) {
 		dec              func([]byte) ([]byte, error)
 	}{
 		{"recomp", "x.mz", "link.mz", buf.Bytes(), []string{"c", "-q", "-recomp", "link.mz"}, decStream},
+		{"recomp-sidecar", "x.mz", "link.mz", buf.Bytes(), []string{"c", "-q", "-recomp", "-search", "-search.sidecar", "link.mz"}, decStream},
 		{"stream", "x", "link", data, []string{"c", "-q", "-o", "link", "x"}, decStream},
 		{"block", "x", "link", data, []string{"c", "-q", "-block", "-o", "link", "x"}, func(b []byte) ([]byte, error) {
 			return minlz.Decode(nil, b)
@@ -268,8 +269,16 @@ func TestInPlaceSymlink(t *testing.T) {
 			if st, err := os.Lstat(filepath.Join(dir, tc.link)); err != nil || st.Mode()&os.ModeSymlink == 0 {
 				t.Errorf("%s is no longer a link: %v", tc.link, err)
 			}
-			if entries, err := os.ReadDir(dir); err != nil || len(entries) != 2 {
-				t.Errorf("directory has %d entries (err %v), want 2", len(entries), err)
+			want := 2
+			if slices.Contains(tc.args, "-search.sidecar") {
+				// The sidecar goes with the file that the output replaces.
+				want = 3
+				if _, err := os.Stat(path + minlzSidecarExt); err != nil {
+					t.Error(err)
+				}
+			}
+			if entries, err := os.ReadDir(dir); err != nil || len(entries) != want {
+				t.Errorf("directory has %d entries (err %v), want %d", len(entries), err, want)
 			}
 		})
 	}
