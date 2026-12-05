@@ -1132,6 +1132,7 @@ func loadDict(name string) *minlz.Dict {
 	if err != nil {
 		exitErr(fmt.Errorf("dictionary %s: %w", name, err))
 	}
+	dictFiles = append(dictFiles, name)
 	return d
 }
 

@@ -1295,6 +1295,22 @@ func TestDictStreams(t *testing.T) {
 	testWriteFiles(t, dir, map[string][]byte{file: d.Bytes()})
 	mzFail(t, dir, "give the dictionary of the block with -dict", "d", "-o", "y", "x.mzb")
 	mzFail(t, dir, "give one -dict", "d", "-dict", "d.mzd,d.mzd", "-o", "y", "x.mzb")
+
+	// No output overwrites a -dict file, which streams that only name the dictionary need.
+	testWriteFiles(t, dir, map[string][]byte{"d.mzs": d.Bytes()})
+	for _, args := range [][]string{
+		{"c", "-dict", "d.mzd", "-dict.id", "-o", "d.mzd", "x"},
+		{"c", "-dict", "d.mzd", "-dict.id", "-o", "./d.mzd", "d.mzd"},
+		{"c", "-block", "-dict", "d.mzd", "-o", "./d.mzd", "d.mzd"},
+		{"c", "-block", "-dict", "d.mzd", "-o", "d.mzd", "x"},
+		{"c", "-dict", "d.mzs", "-search", "-search.sidecar", "-o", "d", "x"},
+		{"d", "-dict", "d.mzd", "-o", "d.mzd", "in/s.mz"},
+		{"sidecar", "build", "-dict", "d.mzd", "-o", "d.mzd", "in/s.mz"},
+	} {
+		mzFail(t, dir, "would overwrite an input", args...)
+		testFileIs(t, dir, "d.mzd", d.Bytes())
+		testFileIs(t, dir, "d.mzs", d.Bytes())
+	}
 }
 
 func TestDictBench(t *testing.T) {
