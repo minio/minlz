@@ -1332,7 +1332,8 @@ func testSIMDExecEntTail(t *testing.T) {
 	lits := make([]byte, 1<<16)
 	rng.Read(lits)
 	const cl = 5000
-	content := testDictContent(rng, cl)
+	// As in a Dict, the loops may read the dictPad bytes after the content in place.
+	content := slices.Grow(testDictContent(rng, cl), dictPad)
 	// Writes past the output fault.
 	g, err := guard.New(1 << 16)
 	if err != nil {
