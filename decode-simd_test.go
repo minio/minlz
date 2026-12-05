@@ -1393,8 +1393,8 @@ func testSIMDExecEntTail(t *testing.T) {
 					if e := sw[0] - cl + at; sw[3] == 0 && (sw != sg || !bytes.Equal(dst[:e], want[:e])) {
 						t.Fatalf("%s, size %d of %d: state %v, want %v", name, n, size, sg, sw)
 					}
-					if sw[3] == 0 && n < size {
-						t.Fatalf("%s: size %d of %d decoded", name, n, size)
+					if (sw[3] == 0) != (n >= size) {
+						t.Fatalf("%s: size %d of %d, error %d", name, n, size, sw[3])
 					}
 				}
 			}
