@@ -132,7 +132,7 @@ You can build for several levels at once. Each level gets the dictionary that su
 
 ### Read the report
 
-The builder keeps a quarter of the samples apart as test samples, and doesn't use them to build the dictionary. It picks them at random, but the same each time, so the same samples in the same order build the same dictionary. It compresses them with the new dictionary, so the report estimates what to expect on data the dictionary hasn't seen. It is an estimate, as the builder also uses them to choose between options, such as how many phrases to keep. For a final number, compress data that wasn't among the samples with `mz c -bench -dict`:
+The builder keeps a quarter of the samples apart as test samples, and doesn't use them to build the dictionary. It picks them at random, but the same each time, so the same samples in the same order build the same dictionary. It compresses them with the new dictionary, so the report estimates what to expect on data the dictionary hasn't seen. It is an estimate, as the builder also uses them to choose between options, such as how many phrases to keep. For a final number, compress data that wasn't among the samples with `mz c -bench 1 -dict <id>.mzd <file>`:
 
 ```
 Samples:     8464, 16771750 bytes. Test samples: 2116, 4272649 bytes, not used for building
