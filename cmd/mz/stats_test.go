@@ -850,6 +850,9 @@ func TestStatsDictFraming(t *testing.T) {
 			chunk(chunkMinLZ, make([]byte, 4), binary.AppendUvarint(nil, 3<<24|4), blkLits("abcd")), eof}, minlz.ErrCorrupt, ""},
 		{"type 0 block above its decoded size", [][]byte{chunk(chunkStreamID, []byte("MinLz\x8a\x01")), dict,
 			chunk(chunkMinLZ, make([]byte, 4), binary.AppendUvarint(nil, 4), blkLits("abcd")), eof}, minlz.ErrCorrupt, ""},
+		// Streams have no all-literals form.
+		{"block of decoded size 0", [][]byte{chunk(chunkStreamID, []byte("MinLz\x8a\x01")), dict,
+			chunk(chunkMinLZ, make([]byte, 4), []byte{0}, []byte("abcd")), chunk(chunkEOF, []byte{0})}, minlz.ErrCorrupt, ""},
 		// The content and the block must fit the maximum block size of 1 KiB. The walk finds this block too short.
 		{"block of the maximum size", [][]byte{chunk(chunkStreamID, []byte("MinLz\x80\x01")), dict, block(1004)}, nil, "block 0: block ended with d=4 want=1004"},
 		{"block above the maximum size", [][]byte{chunk(chunkStreamID, []byte("MinLz\x80\x01")), dict, block(1005), eof}, minlz.ErrTooLarge, ""},

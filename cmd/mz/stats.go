@@ -1032,25 +1032,16 @@ func streamChunks(br *bufio.Reader, rep *fileReport, opts statsOpts, submit func
 			if err := checkDictBlock(typ, int(uncomp), dict, rep.Stream.DeclaredMaxBlk); err != nil {
 				return err
 			}
+			if uncomp == 0 {
+				// Streams have no all-literals form (SPEC.md 4.4).
+				return fmt.Errorf("compressed chunk of decoded size 0: %w", minlz.ErrCorrupt)
+			}
 			j := &blockJob{block: payload[n:], typ: typ, dict: dict, bs: blockStats{
 				Index:      int(rep.Stream.MinlzBlocks + rep.Stream.SimdBlocks),
 				ChunkType:  ct,
 				CompSize:   clen, // chunk payload size (4 CRC + varint + ops)
 				UncompSize: int(uncomp),
 			}}
-			if uncomp == 0 {
-				// All-literals form: entire body is literal data.
-				bs := &j.bs
-				ll := uint32(len(j.block))
-				bs.Ops[opLiteral].Count = 1
-				bs.Ops[opLiteral].OutBytes = uint64(ll)
-				bs.Ops[opLiteral].HeaderBytes = uint64(4 + n) // CRC + varint
-				bs.Ops[opLiteral].SumLen = uint64(ll)
-				bs.Ops[opLiteral].MinLen = ll
-				bs.Ops[opLiteral].MaxLen = ll
-				bs.Ops[opLiteral].LenHist[bucket(ll)]++
-				bs.LongestLitRun = ll
-			}
 			rep.Stream.MinlzBlocks++
 			if ct == chunkMinLZ {
 				rep.Stream.CrcMode02++
