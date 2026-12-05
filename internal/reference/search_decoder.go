@@ -280,6 +280,10 @@ func ParseSidecar(b []byte) ([]SidecarStream, error) {
 		}
 		switch {
 		case typ == ChunkStreamID:
+			// Each stream of a concatenation has its EOF chunk (SPEC.md 4.6).
+			if cur >= 0 {
+				return nil, errors.New("stream identifier before the EOF chunk of the stream before")
+			}
 			id, err := parseStreamID(data)
 			if err != nil {
 				return nil, err
