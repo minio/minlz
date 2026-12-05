@@ -659,6 +659,9 @@ func TestDictSIMDParseAsmB(t *testing.T) {
 	eg, ea := new(simdEncoder), new(simdEncoder)
 	cov := simdEntryCoverage(t)
 	blocks := 0
+	sizes := []int{1 << 10, 4 << 10, 16 << 10, dictBLimit}
+	// ran counts the returns of the assembly parsers by parser and size, so that each size compares them with Go.
+	ran := map[[2]int]int{}
 	for i, src := range srcs {
 		cl := min(len(src)/2, MaxDictContentSize)
 		if cl == 0 {
@@ -668,7 +671,7 @@ func TestDictSIMDParseAsmB(t *testing.T) {
 			eg.dict, ea.dict = d, d
 			for _, p := range []simdAsmParser{simdAsmParsers[simdAsmBlock64K], simdAsmParsers[simdAsmBetter64K]} {
 				simdParseLevel = []int{simdAsmBlock64K: LevelFastestSIMD, simdAsmBetter64K: LevelBalancedSIMD}[p.k]
-				for _, n := range []int{1 << 10, 4 << 10, 16 << 10, dictBLimit} {
+				for _, n := range sizes {
 					for _, from := range []int{cl, cl / 2} {
 						end := min(len(src), from+n)
 						if end-from < minNonLiteralBlockSize {
@@ -679,7 +682,10 @@ func TestDictSIMDParseAsmB(t *testing.T) {
 						buf := append(append(make([]byte, 0, cl+len(block)+dictPad), src[:cl]...), block...)
 						cov.cur = p.k
 						g := simdParseRun(eg, buf, p, false)
-						if diff := simdParseDiff(g, simdParseRun(ea, buf, p, true)); diff != "" {
+						r := cov.returns
+						a := simdParseRun(ea, buf, p, true)
+						ran[[2]int{p.k, n}] += cov.returns - r
+						if diff := simdParseDiff(g, a); diff != "" {
 							t.Errorf("%s %s, content %d, block %d at %d, phrases %v: %s", p.name, names[i], cl, len(block), from, d.phrases != nil, diff)
 						}
 						cov.block(g)
@@ -691,6 +697,13 @@ func TestDictSIMDParseAsmB(t *testing.T) {
 	eg.dict, ea.dict = nil, nil
 	t.Logf("%d blocks, %d returns of the assembly parsers", blocks, cov.returns)
 	cov.check(t, []int{simdAsmBlock64K, simdAsmBetter64K}, false)
+	for _, k := range []int{simdAsmBlock64K, simdAsmBetter64K} {
+		for _, n := range sizes {
+			if ran[[2]int{k, n}] == 0 {
+				t.Errorf("%s: the assembly parser didn't run on blocks of %d bytes", simdAsmParsers[k].name, n)
+			}
+		}
+	}
 }
 
 // simdParseDicts returns the dictionaries that TestDictSIMDParseAsm parses src with: the content src[:cl] with
