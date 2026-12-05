@@ -4951,16 +4951,12 @@ func TestDictBuildTrim(t *testing.T) {
 		return
 	}
 
-	// A share is of the uses in all samples: those counted in training and those of the test samples.
 	const share = 2000
-	all, err := b.uses(test, level, content, refined)
+	testUses, err := b.uses(test, level, content, refined)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i := range all {
-		all[i] += uses[i]
-	}
-	want := pickAt(refined, entriesByShare(all, share))
+	want := pickAt(refined, entriesByShare(testUses, share))
 	b, _ = testPhraseBuilder(t, recs, DictBuildPhraseMinShare(0.002), DictBuildConcurrency(2))
 	r := testPhraseBuild(t, b, content, level)
 	if got, _ := testBuildParts(t, r.Dict); len(want) == len(refined) || !slices.EqualFunc(got, phraseLayout(want, level), bytes.Equal) {

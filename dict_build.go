@@ -115,8 +115,8 @@ func DictBuildPhrases(max int) DictBuildOption {
 	}
 }
 
-// DictBuildPhraseMinShare leaves out the entries of phrase books that the samples, the test samples too, use less
-// than share of all their entry uses: 0.001 leaves out those below 0.1%. Shares below 0.000001 can't be set.
+// DictBuildPhraseMinShare leaves out the entries of phrase books that the test samples use less than share
+// of all their entry uses: 0.001 leaves out those below 0.1%. Shares below 0.000001 can't be set.
 // The default, 0, leaves out none. Smaller phrase books suit dictionaries that streams include.
 // A level keeps no phrase book if the entries left don't save enough, as DictBuildPhrases says.
 func DictBuildPhraseMinShare(share float64) DictBuildOption {
@@ -227,10 +227,10 @@ func DictBuildConcurrency(n int) DictBuildOption {
 //
 // A quarter of the samples, rounded up, is kept apart to test the dictionaries. They give no content, phrases or tables,
 // but the builder chooses between options on them, such as how many phrases to keep, and DictBuildPhraseMinShare
-// counts their phrase uses with the others. So their sizes estimate what to expect on other data.
-// A generator with a fixed seed picks them, so samples in any order test fairly, and the same samples in the same
-// order give the same dictionaries. Samples should be like the blocks that the dictionaries will compress.
-// At least 2 are needed, of at most MaxBlockSize minus the content size each.
+// counts phrase uses on them. So their sizes estimate what to expect on other data. A generator with a fixed seed
+// picks them, so samples in any order test fairly, and the same samples in the same order give the same dictionaries.
+// Samples should be like the blocks that the dictionaries will compress. At least 2 are needed, of at most
+// MaxBlockSize minus the content size each.
 //
 // The same samples and options give the same dictionaries, whatever the concurrency, and with or without assembly:
 // the builder encodes with the Go encoders, as builds of the package without assembly do.
