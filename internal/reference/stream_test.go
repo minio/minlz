@@ -970,7 +970,7 @@ func FuzzDecodeStream(f *testing.F) {
 	file, d, streams, starts, entries := entryTestFile(f)
 	f.Add(slices.Concat(file.b, indexChunk(ChunkIndexDict, int64(len(file.b)), entries, indexStreams(streams...))), []byte{})
 	f.Add(slices.Concat(file.b, indexChunk(ChunkIndexDict, -1, starts[1:], indexStreams(streams[1:]...))), []byte{})
-	main, side, _, _ := sidecarTestFiles(f)
+	main, side, _, _, _ := sidecarTestFiles(f)
 	f.Add(main, side)
 	// The application has every dictionary that the seeds name, so they decode to their end.
 	app := d[:]

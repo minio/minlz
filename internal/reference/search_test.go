@@ -393,11 +393,12 @@ func TestSparseBitTableDecoder(t *testing.T) {
 	}
 }
 
-// sidecarTestFiles returns a main stream, its sidecar, its output, and the application's dictionaries it needs.
+// sidecarTestFiles returns a main stream, its sidecar, its output, where the output of each stream ends, and the application's
+// dictionaries it needs.
 // Its four streams embed dictionary A of testDicts, name A, name B, and have no dictionary. The sidecar references
 // the dictionary chunks in 0x47 chunks of their own, except in the third stream, whose only 0x47 chunk starts
 // with the reference to the dictionary chunk and goes on with the references to the blocks.
-func sidecarTestFiles(t testing.TB) (main, side, out []byte, app []*Dict) {
+func sidecarTestFiles(t testing.TB) (main, side, out []byte, ends []int, app []*Dict) {
 	rng := rand.New(rand.NewSource(5))
 	p := testDicts()
 	a, b := p[0].parse(t), p[1].parse(t)
@@ -443,14 +444,15 @@ func sidecarTestFiles(t testing.TB) (main, side, out []byte, app []*Dict) {
 		eof := len(f.b)
 		f.eof()
 		side = append(side, f.b[eof:]...)
+		ends = append(ends, len(f.out))
 	}
-	return f.b, side, f.out, []*Dict{a, b}
+	return f.b, side, f.out, ends, []*Dict{a, b}
 }
 
 // TestSidecarDict parses and decodes sidecars of streams with dictionaries (SPEC_DICT.md 3.5),
 // and checks that it rejects each case of SPEC_DICT.md A.3.
 func TestSidecarDict(t *testing.T) {
-	main, side, out, app := sidecarTestFiles(t)
+	main, side, out, ends, app := sidecarTestFiles(t)
 	streams, err := ParseSidecar(side)
 	if err != nil {
 		t.Fatal(err)
@@ -468,10 +470,11 @@ func TestSidecarDict(t *testing.T) {
 		t.Fatalf("%d bytes, %v", len(got), err)
 	}
 	// The second and third streams name A and B, which they need from the application, also A that the first embeds.
+	// The output stops at the start of the stream that needs the missing one.
 	for i, d := range app {
 		got, err = DecodeSidecar(side, main, app[1-i:2-i])
 		var missing DictMissingError
-		if !errors.As(err, &missing) || missing.ID != d.ID() || !bytes.HasPrefix(out, got) || len(got) == 0 {
+		if !errors.As(err, &missing) || missing.ID != d.ID() || !bytes.Equal(got, out[:ends[i]]) {
 			t.Errorf("without dictionary %d: %d bytes, %v", i, len(got), err)
 		}
 	}
