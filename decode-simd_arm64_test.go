@@ -21,6 +21,7 @@ import (
 
 	"github.com/minio/minlz/internal/cpu"
 	"github.com/minio/minlz/internal/pivco/kernel"
+	"github.com/minio/minlz/internal/race"
 )
 
 // simdTiers runs f as a subtest for each SIMD block tier, with that tier forced.
@@ -33,6 +34,10 @@ func simdTiers(t *testing.T, f func(t *testing.T)) {
 		neon, batch bool
 		pv          kernel.Tier
 	}{{"go", false, false, kernel.TierGeneric}, {"neon", true, false, kernel.TierNEON}, {"neon-batch", true, true, kernel.TierNEON}} {
+		// The tests run on one goroutine, so under race the Go code and the batched loops are enough.
+		if race.Enabled && tier.name == "neon" {
+			continue
+		}
 		cpu.NEON, simdBatchNEON = tier.neon, tier.batch
 		simdTier(t, tier.name, tier.pv, f)
 	}

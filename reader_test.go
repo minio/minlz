@@ -25,6 +25,8 @@ import (
 	"testing"
 
 	"github.com/klauspost/compress/s2"
+	"github.com/minio/minlz/internal/reference"
+	"github.com/zeebo/xxh3"
 )
 
 // crcTestChunk constructs a compressed chunk with the checksum coverage selected by kind.
@@ -617,6 +619,72 @@ func TestReaderReadWholeBlocks(t *testing.T) {
 	}
 }
 
+// TestReaderReadWholeBlocksDict checks that Read decodes MinLZ blocks that use the dictionary straight into p when
+// p holds them, with the content in place, and SIMD blocks that use it after the content (see blockDst),
+// and that seeks back into a block that went into p find its bytes.
+func TestReaderReadWholeBlocksDict(t *testing.T) {
+	const bs = 16 << 10
+	input := make([]byte, 12*bs)
+	for i := range input {
+		input[i] = byte(i / 97 % 13)
+	}
+	d, err := NewDict(input[:4<<10], -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := bs - d.ContentSize()
+	for _, level := range []int{LevelFastest, LevelBalanced, LevelSuperFastSIMD, LevelBalancedSIMD} {
+		var stream bytes.Buffer
+		w := NewWriter(&stream, WriterBlockSize(bs), WriterConcurrency(1), WriterLevel(level), WriterDict(d), WriterAddIndex(true))
+		if _, err := w.Write(input); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		rs, err := NewReader(bytes.NewReader(stream.Bytes())).ReadSeeker(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, tmp := make([]byte, bs), make([]byte, 20)
+		var got []byte
+		blocks, direct := 0, 0
+		for {
+			k, err := rs.Read(p)
+			got = append(got, p[:k]...)
+			if k == n {
+				blocks++
+				if rs.j == 0 {
+					direct++
+					pos, err := rs.Seek(-20, io.SeekCurrent)
+					if err != nil || pos != int64(len(got)-20) {
+						t.Fatalf("level %d: seek to %d, %v; want %d", level, pos, err, len(got)-20)
+					}
+					if _, err := io.ReadFull(rs, tmp); err != nil || !bytes.Equal(tmp, input[pos:pos+20]) {
+						t.Fatalf("level %d: read after seek: %v", level, err)
+					}
+				}
+			}
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		if !bytes.Equal(got, input) {
+			t.Fatalf("level %d: got %d bytes, want %d, or different", level, len(got), len(input))
+		}
+		want := blocks
+		if isSIMDLevel(level) {
+			want = 0
+		}
+		if blocks < len(input)/n || direct != want {
+			t.Errorf("level %d: %d of %d blocks decoded into p, want %d", level, direct, blocks, want)
+		}
+	}
+}
+
 // TestReaderDecodeConcurrentAfterRead checks that DecodeConcurrent carries on after Read has
 // returned every byte of the blocks it decoded, whether they went into p or into r.decoded,
 // and fails while r.decoded holds unread bytes.
@@ -672,4 +740,459 @@ func TestReaderDecodeConcurrentAfterRead(t *testing.T) {
 			}
 		})
 	}
+}
+
+// testDictErr checks that Read, DecodeConcurrent and Skip of stream fail with want, given opts,
+// and IndexStream with wantIndex unless it is nil.
+func testDictErr(t *testing.T, name string, stream []byte, want, wantIndex error, opts ...ReaderOption) {
+	t.Helper()
+	type readerOnly struct{ io.Reader }
+	errs := map[string]error{}
+	_, errs["Read"] = io.ReadAll(readerOnly{NewReader(bytes.NewReader(stream), opts...)})
+	_, errs["DecodeConcurrent"] = NewReader(bytes.NewReader(stream), opts...).DecodeConcurrent(io.Discard, 2)
+	// Skips don't decode the blocks they skip, but check the chunks.
+	errs["Skip"] = NewReader(bytes.NewReader(stream), opts...).Skip(1 << 40)
+	if wantIndex != nil {
+		_, errs["IndexStream"] = IndexStream(bytes.NewReader(stream))
+	}
+	for r, err := range errs {
+		w := want
+		if r == "IndexStream" {
+			w = wantIndex
+		}
+		if !errors.Is(err, w) {
+			t.Errorf("%s, %s: got %v, want %v", name, r, err, w)
+		}
+	}
+}
+
+// testDictChunk returns a chunk of type typ with the payload check, then block without its indicator byte.
+func testDictChunk(typ byte, check, block []byte) []byte {
+	n := len(check) + len(block) - 1
+	return slices.Concat([]byte{typ, byte(n), byte(n >> 8), byte(n >> 16)}, check, block[1:])
+}
+
+// testDictBlockChunk returns the chunk of block, the encoded form of src: 0x10 for SIMD blocks, else 0x02.
+func testDictBlockChunk(src, block []byte) []byte {
+	if v, _ := binary.Uvarint(block[1:]); v>>24 == simdBlockType || v>>24 == simdDictBlockType || v>>24 == simdPhraseBlockType {
+		return testDictChunk(chunkTypeMinLZSIMD, binary.LittleEndian.AppendUint64(nil, xxh3.Hash(src)), block)
+	}
+	return testDictChunk(chunkTypeMinLZCompressedData, binary.LittleEndian.AppendUint32(nil, crc(src)), block)
+}
+
+// testEOF returns an EOF chunk with the size n.
+func testEOF(n int) []byte {
+	size := binary.AppendUvarint(nil, uint64(n))
+	return append([]byte{chunkTypeEOF, byte(len(size)), 0, 0}, size...)
+}
+
+// TestReaderDicts checks how readers find the dictionaries of streams: embedded, or by ID from the application only,
+// also when an earlier stream embeds the dictionary (SPEC_DICT.md 3.2).
+func TestReaderDicts(t *testing.T) {
+	var dicts []*Dict
+	for i := range 7 {
+		d, err := NewDict(testDictRecords(int64(10+i), 4<<10), -1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dicts = append(dicts, d)
+	}
+	// stream returns a stream with data seeded by seed, and the dictionary d embedded or by ID, or none if d is nil.
+	stream := func(seed int64, d *Dict, byID bool) ([]byte, []byte) {
+		data := testDictRecords(seed, 20<<10)
+		opts := []WriterOption{WriterBlockSize(8 << 10), WriterConcurrency(1)}
+		switch {
+		case d != nil && byID:
+			opts = append(opts, WriterDictID(d))
+		case d != nil:
+			opts = append(opts, WriterDict(d))
+		}
+		return testDictStream(t, data, 0, opts...), data
+	}
+	// concat returns the concatenation of streams of dicts, in order, by ID where byID is set.
+	concat := func(byID []bool, ds ...*Dict) (b, want []byte) {
+		for i, d := range ds {
+			s, data := stream(int64(i), d, byID[i])
+			b, want = append(b, s...), append(want, data...)
+		}
+		return b, want
+	}
+
+	// Streams with other dictionaries and none, and one that names a dictionary that a stream before embeds,
+	// which needs the application's.
+	s, want := concat([]bool{false, false, false, true}, dicts[0], nil, dicts[1], dicts[0])
+	testDictErr(t, "embedded before", s, DictMissingError{dicts[0].ID()}, nil)
+	testDictRead(t, s, want, dicts[0])
+
+	// The application's dictionaries: ReaderDicts, then the resolver.
+	s, want = stream(5, dicts[3], true)
+	testDictErr(t, "missing", s, ErrDictMissing, nil)
+	var missing DictMissingError
+	if _, err := io.ReadAll(NewReader(bytes.NewReader(s))); !errors.As(err, &missing) || missing.ID != dicts[3].ID() {
+		t.Errorf("missing: got %v", err)
+	}
+	resolver := func(id uint64) (*Dict, error) {
+		for _, d := range dicts {
+			if d.ID() == id {
+				return d, nil
+			}
+		}
+		return nil, nil
+	}
+	got, err := io.ReadAll(NewReader(bytes.NewReader(s), ReaderDictResolver(resolver)))
+	if err != nil || !bytes.Equal(got, want) {
+		t.Errorf("resolver: %v", err)
+	}
+	errFail := errors.New("resolver failed")
+	for name, c := range map[string]struct {
+		fn   func(id uint64) (*Dict, error)
+		want error
+	}{
+		"none":     {func(uint64) (*Dict, error) { return nil, nil }, DictMissingError{dicts[3].ID()}},
+		"error":    {func(uint64) (*Dict, error) { return nil, errFail }, errFail},
+		"wrong ID": {func(uint64) (*Dict, error) { return dicts[4], nil }, nil},
+		"EOF":      {func(uint64) (*Dict, error) { return nil, io.EOF }, io.ErrUnexpectedEOF},
+	} {
+		_, err := io.ReadAll(NewReader(bytes.NewReader(s), ReaderDictResolver(c.fn)))
+		if err == nil || c.want != nil && !errors.Is(err, c.want) || c.want == nil && errors.Is(err, ErrDictMissing) {
+			t.Errorf("resolver %s: got %v", name, err)
+		}
+	}
+	// A zero Dict has ID 0, so it would pass the ID check for a stream that names ID 0.
+	s0 := bytes.Clone(s)
+	at := bytes.Index(s0, binary.LittleEndian.AppendUint64([]byte{chunkTypeDictID, 8, 0, 0}, dicts[3].ID()))
+	clear(s0[at+4 : at+12])
+	zero := func(uint64) (*Dict, error) { return new(Dict), nil }
+	if _, err := io.ReadAll(NewReader(bytes.NewReader(s0), ReaderDictResolver(zero))); !errors.Is(err, errDictZero) {
+		t.Errorf("resolver zero Dict: got %v", err)
+	}
+	// ReaderDicts goes before the resolver.
+	failing := func(uint64) (*Dict, error) { return nil, errFail }
+	if got, err := io.ReadAll(NewReader(bytes.NewReader(s), ReaderDicts(dicts[3]), ReaderDictResolver(failing))); err != nil || !bytes.Equal(got, want) {
+		t.Errorf("ReaderDicts before the resolver: %v", err)
+	}
+
+	// The same dictionary embedded again, or one the application has, is the same *Dict, so buffers keep its content.
+	s1, _ := stream(6, dicts[5], false)
+	s2, _ := stream(7, dicts[6], false)
+	r := NewReader(bytes.NewReader(slices.Concat(s1, s1, s2)), ReaderDicts(dicts[6]))
+	// Reads smaller than a block, which decode in the buffers, after the content.
+	var used []*Dict
+	for p := make([]byte, 100); ; {
+		_, err := r.Read(p)
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(used) == 0 || used[len(used)-1] != r.dict {
+			used = append(used, r.dict)
+		}
+	}
+	if len(used) != 2 || used[0].ID() != dicts[5].ID() || used[1] != dicts[6] || r.dbuf.d != dicts[6] {
+		t.Errorf("dictionaries %v, buffer of %v", used, r.dbuf.d)
+	}
+	// A reader reset to another file decodes it as a new one: its stream that names the dictionary of the file before
+	// needs the application's.
+	s2, _ = stream(8, dicts[5], true)
+	r.Reset(bytes.NewReader(s2))
+	// Reset drops the dictionary of the decode buffer, and keeps the buffer.
+	if r.dbuf.d != nil || r.dbuf.b == nil {
+		t.Errorf("after Reset: buffer keeps a dictionary %v, %d bytes", r.dbuf.d != nil, len(r.dbuf.b))
+	}
+	if _, err := io.ReadAll(struct{ io.Reader }{r}); !errors.Is(err, ErrDictMissing) {
+		t.Errorf("after Reset: got %v", err)
+	}
+	// An invalid option stops the reader, also for concurrent decodes, of an empty input too.
+	plain, _ := stream(9, nil, false)
+	for _, in := range [][]byte{nil, plain} {
+		for _, conc := range []int{1, 2} {
+			if _, err := NewReader(bytes.NewReader(in), ReaderDicts(nil)).DecodeConcurrent(io.Discard, conc); err == nil {
+				t.Errorf("DecodeConcurrent(%d) of %d bytes with an invalid option: no error", conc, len(in))
+			}
+		}
+	}
+}
+
+// TestReaderIndependentStreams checks that a stream decodes the same whatever streams come before it (SPEC_DICT.md 3.2).
+// File A embeds Z. File B has streams that embed D0-D6, name Z by ID, embed D7, and name D0 by ID.
+// A+B decodes as A, then B: read every way, from the entries of its index, and by the reference.
+func TestReaderIndependentStreams(t *testing.T) {
+	var ds []*Dict
+	for i := range 9 {
+		d, err := NewDict(testDictRecords(int64(40+i), 4<<10), -1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ds = append(ds, d)
+	}
+	z, d0 := ds[8], ds[0]
+	// file returns streams with the dictionaries dicts, by ID at the indexes byID, and their output.
+	file := func(seed int64, dicts []*Dict, byID ...int) (b, want []byte) {
+		for i, d := range dicts {
+			opt := WriterDict(d)
+			if slices.Contains(byID, i) {
+				opt = WriterDictID(d)
+			}
+			data := testDictRecords(seed+int64(i), 20<<10)
+			b, want = append(b, testDictStream(t, data, i%4, opt, WriterBlockSize(8<<10), WriterConcurrency(1))...), append(want, data...)
+		}
+		return b, want
+	}
+	a, aWant := file(60, []*Dict{z})
+	b, bWant := file(70, slices.Concat(ds[:7], []*Dict{z, ds[7], d0}), 7, 9)
+	ab, abWant := slices.Concat(a, b), slices.Concat(aWant, bWant)
+
+	// With Z and D0 from the application, B and A+B decode. Without D0, decoders from the entries of their indexes
+	// stop at the stream that names it as the reference does.
+	var abIdx []byte
+	for _, f := range []struct {
+		name       string
+		file, want []byte
+	}{{"B", b, bWant}, {"A+B", ab, abWant}} {
+		testDictRead(t, f.file, f.want, z, d0)
+		idx, err := IndexStream(bytes.NewReader(f.file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ix Index
+		if _, err := ix.Load(idx); err != nil || len(ix.Offsets) < 20 {
+			t.Fatalf("%s: %d entries, %v", f.name, len(ix.Offsets), err)
+		}
+		var offs []int64
+		for _, e := range ix.Offsets {
+			offs = append(offs, e.UncompressedOffset+777)
+		}
+		testIndexDecode(t, f.name, f.file, idx, f.want, offs, z, d0)
+		testIndexDecode(t, f.name+" without D0", f.file, idx, f.want, nil, z)
+		abIdx = idx
+	}
+	// Without Z or D0, A+B stops where B alone does, after the output of A, though A embeds Z and B embeds D0.
+	for _, missing := range []*Dict{z, d0} {
+		app := slices.DeleteFunc([]*Dict{z, d0}, func(d *Dict) bool { return d == missing })
+		want := DictMissingError{missing.ID()}
+		testDictErr(t, "A+B", ab, want, nil, ReaderDicts(app...))
+		gotB, errB := io.ReadAll(NewReader(bytes.NewReader(b), ReaderDicts(app...)))
+		gotAB, errAB := io.ReadAll(NewReader(bytes.NewReader(ab), ReaderDicts(app...)))
+		ref, refErr := reference.DecodeStream(bytes.NewReader(ab), testRefDicts(t, app))
+		if !errors.Is(errB, want) || !errors.Is(errAB, want) || !bytes.Equal(gotAB, slices.Concat(aWant, gotB)) || len(gotB) == 0 ||
+			!bytes.Equal(ref, gotAB) || !errors.Is(refErr, reference.DictMissingError{ID: missing.ID()}) {
+			t.Errorf("%x missing: B %d bytes, %v; A+B %d bytes, %v; reference %d bytes, %v", missing.ID(), len(gotB), errB, len(gotAB), errAB, len(ref), refErr)
+		}
+	}
+	// A ReadSeeker that read the stream that embeds D0 still needs D0 for the stream that names it.
+	rs, err := NewReader(bytes.NewReader(ab), ReaderDicts(z)).ReadSeeker(abIdx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rs.ReadAt(make([]byte, 100), int64(len(aWant))+1000); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rs.ReadAt(make([]byte, 100), int64(len(abWant))-1000); !errors.Is(err, DictMissingError{d0.ID()}) {
+		t.Errorf("seek into the stream that names D0: %v", err)
+	}
+}
+
+// TestReaderDictChunks checks that readers take dictionary chunks only right after an identifier with the dictionary flag,
+// and blocks of types 2-5 only in streams with a dictionary that they fit after, in chunks of their kind.
+func TestReaderDictChunks(t *testing.T) {
+	d, err := NewDict(testDictRecords(1, 8<<10), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pb := testPhraseDict(t, d.content, -1, testDictRecordEntries())
+	hdr := makeHeader(64<<10, true, true)
+	plain := makeHeader(64<<10, true, false)
+	dictChunk := testDictChunk(chunkTypeDict, nil, append([]byte{0}, d.Bytes()...))
+	idChunk := testDictChunk(chunkTypeDictID, nil, binary.LittleEndian.AppendUint64([]byte{0}, d.ID()))
+	src := testDictRecords(2, 20<<10)
+	t3, err := d.Encode(nil, src, LevelFastest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t2, err := d.Encode(nil, src, LevelFastestSIMD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t5, err := pb.Encode(nil, src, LevelSmallest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for b, want := range map[*[]byte]int{&t3: minLZDictBlockType, &t2: simdDictBlockType, &t5: minLZPhraseBlockType} {
+		if typ, _, _, _ := pb.blockHeader(*b); typ != want {
+			t.Fatalf("block of type %d, want %d", typ, want)
+		}
+	}
+	c3, c2 := testDictBlockChunk(src, t3), testDictBlockChunk(src, t2)
+	eof := testEOF(len(src))
+
+	// Valid with each dictionary chunk.
+	for _, dc := range [][]byte{dictChunk, idChunk} {
+		for _, c := range [][]byte{c3, c2} {
+			testDictRead(t, slices.Concat(hdr, dc, c, eof), src, d)
+		}
+	}
+	bad := func(b []byte, i int, v byte) []byte {
+		b = bytes.Clone(b)
+		b[i] = v
+		return b
+	}
+	tooLong := testDictChunk(chunkTypeDict, nil, append([]byte{0}, testDictBytes(0, encodeUncompressed(nil, make([]byte, 40<<10)))...))
+	// What a sidecar has in place of the dictionary chunk, and a block that needs no dictionary.
+	cfg := NewSearchTableConfig()
+	info, ref := cfg.marshalSearchInfoChunk(), appendRemoteBlockRef(nil, int64(len(hdr)), 64<<10)
+	unc := slices.Concat([]byte{chunkTypeUncompressedData}, le24(checksumSize+len(src)), binary.LittleEndian.AppendUint32(nil, crc(src)), src)
+	refs := testRefDicts(t, []*Dict{d})
+	cases := map[string]struct {
+		stream     []byte
+		want, idx  error
+		readerOpts []ReaderOption
+	}{
+		"flag without chunk":     {slices.Concat(hdr, c3, eof), ErrCorrupt, ErrCorrupt, nil},
+		"chunk without flag":     {slices.Concat(plain, dictChunk, c3, eof), ErrCorrupt, ErrCorrupt, nil},
+		"padding first":          {slices.Concat(hdr, []byte{ChunkTypePadding, 0, 0, 0}, dictChunk, c3, eof), ErrCorrupt, ErrCorrupt, nil},
+		"two chunks":             {slices.Concat(hdr, dictChunk, idChunk, c3, eof), ErrCorrupt, ErrCorrupt, nil},
+		"chunk after a block":    {slices.Concat(hdr, dictChunk, c3, dictChunk, eof), ErrCorrupt, ErrCorrupt, nil},
+		"chunk before the id":    {slices.Concat(dictChunk, hdr, dictChunk, c3, eof), ErrCorrupt, ErrCorrupt, nil},
+		"flag then EOF":          {slices.Concat(hdr, testEOF(0)), ErrCorrupt, ErrCorrupt, nil},
+		"flag then end":          {hdr, ErrCorrupt, ErrCorrupt, nil},
+		"sidecar reference":      {slices.Concat(hdr, ref, unc, eof), ErrCorrupt, ErrCorrupt, nil},
+		"search info, a block":   {slices.Concat(hdr, info, unc, eof), ErrCorrupt, ErrCorrupt, nil},
+		"chunk after reference":  {slices.Concat(hdr, ref, dictChunk, c3, eof), ErrCorrupt, ErrCorrupt, nil},
+		"search info first":      {slices.Concat(hdr, info, dictChunk, c3, eof), ErrCorrupt, ErrCorrupt, nil},
+		"reference to a block":   {slices.Concat(hdr, appendRemoteBlockRef(nil, int64(len(hdr)), 64<<10-1), testEOF(0)), ErrCorrupt, nil, nil},
+		"reference cut":          {slices.Concat(hdr, []byte{chunkTypeRemoteBlockRef, 2, 0, 0, 5, 0x80}, testEOF(0)), ErrCorrupt, nil, nil},
+		"search info, EOF":       {slices.Concat(hdr, info, testEOF(0)), ErrCorrupt, nil, nil},
+		"short ID":               {slices.Concat(hdr, testDictChunk(chunkTypeDictID, nil, make([]byte, 8)), c3, eof), ErrCorrupt, ErrCorrupt, nil},
+		"bad ID":                 {slices.Concat(hdr, bad(dictChunk, 4, dictChunk[4]^1), c3, eof), ErrCorrupt, ErrCorrupt, nil},
+		"too large":              {slices.Concat(hdr, tooLong, c3, eof), ErrTooLarge, nil, []ReaderOption{ReaderMaxDictSize(32 << 10)}},
+		"type 3 without dict":    {slices.Concat(plain, c3, eof), ErrCorrupt, ErrCorrupt, nil},
+		"type 2 without dict":    {slices.Concat(plain, c2, eof), ErrCorrupt, ErrCorrupt, nil},
+		"type 3 in 0x10":         {slices.Concat(hdr, dictChunk, testDictChunk(chunkTypeMinLZSIMD, make([]byte, 8), t3), eof), ErrCorrupt, ErrCorrupt, nil},
+		"type 2 in 0x02":         {slices.Concat(hdr, dictChunk, testDictChunk(chunkTypeMinLZCompressedData, make([]byte, 4), t2), eof), ErrCorrupt, ErrCorrupt, nil},
+		"type 5 without phrases": {slices.Concat(hdr, dictChunk, testDictBlockChunk(src, t5), eof), ErrCorrupt, ErrCorrupt, nil},
+	}
+	for name, c := range cases {
+		testDictErr(t, name, c.stream, c.want, c.idx, append(c.readerOpts, ReaderDicts(d))...)
+		if c.readerOpts != nil {
+			continue
+		}
+		if _, err := reference.DecodeStream(bytes.NewReader(c.stream), refs); err == nil {
+			t.Errorf("%s, reference: no error", name)
+		}
+		// The searchers check the chunks as readers do. ExtractSidecar neither reads dictionaries nor decodes blocks.
+		for s, err := range testSearchDictErrs(c.stream, d) {
+			if s == "ExtractSidecar" && (err == nil) != (name == "bad ID" || name == "type 5 without phrases") ||
+				s != "ExtractSidecar" && !errors.Is(err, c.want) {
+				t.Errorf("%s, %s: got %v, want %v", name, s, err, c.want)
+			}
+		}
+	}
+
+	// A listed stream has its dictionary chunk, not the reference of a sidecar (SPEC_DICT.md A.3).
+	// The second stream has no blocks, which would fail after a reference anyway. IndexStream lists only streams
+	// with blocks, so the index is of the stream with a block, without its entry.
+	s1 := slices.Concat(hdr, dictChunk, c3, eof)
+	idx, err := IndexStream(bytes.NewReader(slices.Concat(s1, hdr, idChunk, c3, eof)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ix Index
+	if _, err := ix.Load(idx); err != nil || len(ix.Streams) != 2 {
+		t.Fatalf("index of %d streams: %v", len(ix.Streams), err)
+	}
+	ix.Offsets = slices.DeleteFunc(ix.Offsets, func(o OffsetPair) bool { return o.CompressedOffset >= int64(len(s1)) })
+	idx = ix.appendTo(nil, int64(len(src)), int64(len(s1)+len(hdr)+len(idChunk)+len(testEOF(0))))
+	if _, err := ix.Load(idx); err != nil {
+		t.Fatal(err)
+	}
+	refIdx, err := reference.LoadIndex(idx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sideRef := slices.Concat([]byte{chunkTypeRemoteBlockRef}, le24(dictIDSize), []byte{0, 0x80, 0x80, 0x04, 0, 0, 0, 0})
+	for _, c := range [][]byte{idChunk, sideRef} {
+		file := slices.Concat(s1, hdr, c, testEOF(0))
+		_, err := testEntryRead(&ix, file, 0, d)
+		_, rerr := refIdx.DecodeEntry(file, 0, refs)
+		if wantErr := c[0] != chunkTypeDictID; !errors.Is(err, ErrCorrupt) && wantErr || err != nil && !wantErr || (rerr != nil) != wantErr {
+			t.Errorf("listed stream with chunk %#x: %v, reference: %v", c[0], err, rerr)
+		}
+	}
+
+	// Decoders check only the first reference of the 0x47 chunk: a zero delta after it is for searchers to reject.
+	refMore := append(slices.Clone(ref), 0, 0)
+	refMore[1] += 2
+	// Sidecars read on their own, with more 0x44 chunks, and 0x44 and 0x47 chunks after the reference.
+	for _, s := range [][]byte{slices.Concat(hdr, ref, testEOF(0)), slices.Concat(hdr, refMore, testEOF(0)), slices.Concat(hdr, info, info, ref, info, ref, testEOF(0))} {
+		if err := testSidecarAlone(s); err != nil {
+			t.Error(err)
+		}
+	}
+
+	// Searchers and sidecars take valid streams with dictionaries.
+	for _, dc := range [][]byte{dictChunk, idChunk} {
+		for s, err := range testSearchDictErrs(slices.Concat(hdr, dc, c3, c2, testEOF(2*len(src))), d) {
+			if err != nil {
+				t.Errorf("%s: %v", s, err)
+			}
+		}
+	}
+}
+
+// TestReaderDictBlockSize checks that a dictionary block whose content and output exceed the maximum block size is
+// rejected, and that blocks of types 0 and 1 and uncompressed chunks in a stream with a dictionary may have the size,
+// with the blocks that use the dictionary after them.
+func TestReaderDictBlockSize(t *testing.T) {
+	const maxBlock = 64 << 10
+	d, err := NewDict(testDictRecords(1, 8<<10), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hdr := makeHeader(maxBlock, true, true)
+	dictChunk := testDictChunk(chunkTypeDict, nil, append([]byte{0}, d.Bytes()...))
+	data := testDictRecords(2, 3*maxBlock)
+	var chunks, want []byte
+	add := func(src, block []byte) {
+		chunks, want = append(chunks, testDictBlockChunk(src, block)...), append(want, src...)
+	}
+	encode := func(src []byte, level int, dict bool) []byte {
+		b, err := Encode(nil, src, level)
+		if dict {
+			b, err = d.Encode(nil, src, level)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	// The largest block with the dictionary.
+	n := maxBlock - len(d.content)
+	full := data[:n]
+	add(full, encode(full, LevelFastest, true))
+	for _, level := range []int{LevelFastest, LevelFastestSIMD} {
+		// Blocks of the maximum block size can't follow the content, so the content must be copied back for the next.
+		add(data[n:n+maxBlock], encode(data[n:n+maxBlock], level, false))
+		add(data[:8000], encode(data[:8000], level, true))
+	}
+	stored := data[2*maxBlock : 3*maxBlock]
+	chunks = append(chunks, testDictChunk(chunkTypeUncompressedData, binary.LittleEndian.AppendUint32(nil, crc(stored)), append([]byte{0}, stored...))...)
+	want = append(want, stored...)
+	add(data[:3000], encode(data[:3000], LevelSmallestSIMD, true))
+	stream := slices.Concat(hdr, dictChunk, chunks, testEOF(len(want)))
+	if bt := testBlockTypes(stream); bt[0] != 1 || bt[1] != 1 || bt[2] != 2 || bt[3] != 2 {
+		t.Fatalf("block types %v", bt)
+	}
+	testDictRead(t, stream, want)
+	if _, err := IndexStream(bytes.NewReader(stream)); err != nil {
+		t.Fatal(err)
+	}
+
+	// One byte more for the block with the dictionary is too large.
+	over := data[:n+1]
+	stream = slices.Concat(hdr, dictChunk, testDictBlockChunk(over, encode(over, LevelFastest, true)), testEOF(len(over)))
+	testDictErr(t, "type 3", stream, ErrTooLarge, ErrTooLarge)
+	stream = slices.Concat(hdr, dictChunk, testDictBlockChunk(over, encode(over, LevelFastestSIMD, true)), testEOF(len(over)))
+	testDictErr(t, "type 2", stream, ErrTooLarge, ErrTooLarge)
 }

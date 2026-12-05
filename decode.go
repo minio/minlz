@@ -139,6 +139,9 @@ func isMinLZ(src []byte) (ok, literals, simd bool, block []byte, size int, err e
 	}
 	src = src[1:]
 	if v, n := binary.Uvarint(src); n > 0 && v >= 1<<24 {
+		if t := v >> 24; t >= simdDictBlockType && t <= minLZPhraseBlockType {
+			return false, false, false, nil, 0, ErrDictMissing
+		}
 		size, block, err = simdHeader(src)
 		return err == nil, false, err == nil, block, size, err
 	}
@@ -184,13 +187,24 @@ func decodedLen(src []byte) (blockLen, headerLen int, err error) {
 //
 // It returns 0 on success or a decodeErrCodeXxx error code on failure.
 func minLZDecodeGo(dst, src []byte) int {
+	return minLZDecodeDictGo(dst, src, 0, 1, nil, nil)
+}
+
+// minLZDecodeDictGo is minLZDecodeGo for blocks that may use a dictionary (SPEC_DICT.md 2.1, 2.5),
+// from the initial repeat offset. The output starts at d0 of dst, and the content is in one of two places:
+//   - in dst before d0, with a nil cont;
+//   - in cont, with d0 0. Copies that reach before the block then read cont, which saves copying it
+//     in front of small blocks.
+//
+// ph is the phrase book of a type 5 block, or nil for blocks of other types.
+func minLZDecodeDictGo(dst, src []byte, d0, offset int, cont []byte, ph *dictPhrases) int {
 	const debug = debugDecode
 	const debugErrors = false || debug
 	if debug {
 		fmt.Println("Starting decode, src:", len(src), "dst len:", len(dst))
 	}
-	var d, s, length int
-	offset := 1
+	var s, length int
+	d := d0
 
 	// As long as we can read at least 11 bytes... (longest code possible +4 lits)
 	for s < len(src)-11 {
@@ -220,6 +234,45 @@ func minLZDecodeGo(dst, src []byte) int {
 				s += 4
 			}
 			if v&4 != 0 {
+				if x-25 < 4 && ph != nil {
+					// An entry, with literals before it for values 25 and 27 (SPEC_DICT.md 2.5).
+					var e, lits int
+					switch x {
+					case 25:
+						b := load8(src, s)
+						e, lits = int(b&63), int(b>>6)+1
+						s++
+					case 26:
+						e = int(load8(src, s))
+						s++
+					case 27:
+						b := load16(src, s)
+						e, lits = int(b&(1<<14-1)), int(b>>14)+1
+						s += 2
+					default:
+						e = int(load16(src, s))
+						s += 2
+					}
+					if lits > len(dst)-d {
+						return decodeErrCodeCorrupt
+					}
+					// The entry can be shorter than the 4 bytes stored, so store them only where they fit.
+					if len(dst)-d >= 4 {
+						store32(dst, d, load32(src, s))
+					} else {
+						copy(dst[d:d+lits], src[s:])
+					}
+					d += lits
+					s += lits
+					en := ph.dir[e]
+					length = int(en >> 24)
+					if length > len(dst)-d {
+						return decodeErrCodeCorrupt
+					}
+					copy(dst[d:d+length], ph.buf[en&(1<<24-1):])
+					d += length
+					continue
+				}
 				// repeat
 				if debug {
 					fmt.Print(d, ": (repeat)")
@@ -332,10 +385,14 @@ func minLZDecodeGo(dst, src []byte) int {
 		}
 	docopy:
 		if d < offset || length > len(dst)-d {
-			if debugErrors {
-				fmt.Println("corrupt: match, length", length, "offset:", offset, "dst avail:", len(dst)-d, "dst pos:", d)
+			if d >= offset || !copyFromContent(dst, cont, d, offset, length) {
+				if debugErrors {
+					fmt.Println("corrupt: match, length", length, "offset:", offset, "dst avail:", len(dst)-d, "dst pos:", d)
+				}
+				return decodeErrCodeCorrupt
 			}
-			return decodeErrCodeCorrupt
+			d += length
+			continue
 		}
 
 		if debug {
@@ -410,6 +467,42 @@ func minLZDecodeGo(dst, src []byte) int {
 			}
 
 			if v&4 != 0 {
+				if x-25 < 4 && ph != nil {
+					var e, lits int
+					if x <= 26 {
+						if s >= len(src) {
+							return decodeErrCodeCorrupt
+						}
+						e = int(src[s])
+						s++
+						if x == 25 {
+							e, lits = e&63, e>>6+1
+						}
+					} else {
+						if s+2 > len(src) {
+							return decodeErrCodeCorrupt
+						}
+						e = int(src[s]) | int(src[s+1])<<8
+						s += 2
+						if x == 27 {
+							e, lits = e&(1<<14-1), e>>14+1
+						}
+					}
+					if lits > len(dst)-d || lits > len(src)-s {
+						return decodeErrCodeCorrupt
+					}
+					copy(dst[d:], src[s:s+lits])
+					d += lits
+					s += lits
+					en := ph.dir[e]
+					length = int(en >> 24)
+					if length > len(dst)-d {
+						return decodeErrCodeCorrupt
+					}
+					copy(dst[d:d+length], ph.buf[en&(1<<24-1):])
+					d += length
+					continue
+				}
 				// repeat
 				if debug {
 					fmt.Print(d, ": (repeat)")
@@ -584,10 +677,14 @@ func minLZDecodeGo(dst, src []byte) int {
 
 	doCopy2:
 		if offset <= 0 || d < offset || length > len(dst)-d {
-			if debugErrors {
-				fmt.Println("corrupt: match, length", length, "offset:", offset, "dst avail:", len(dst)-d, "dst pos:", d)
+			if offset <= 0 || d >= offset || !copyFromContent(dst, cont, d, offset, length) {
+				if debugErrors {
+					fmt.Println("corrupt: match, length", length, "offset:", offset, "dst avail:", len(dst)-d, "dst pos:", d)
+				}
+				return decodeErrCodeCorrupt
 			}
-			return decodeErrCodeCorrupt
+			d += length
+			continue
 		}
 
 		if debug {
@@ -627,4 +724,61 @@ func minLZDecodeGo(dst, src []byte) int {
 		return decodeErrCodeCorrupt
 	}
 	return 0
+}
+
+// decodeMinLZ decodes block, a MinLZ block with the dictionary (type 3, or 5 with phrases) of size bytes,
+// from after its header varint.
+func (d *Dict) decodeMinLZ(dst, block []byte, size int, phrases bool) ([]byte, error) {
+	if len(block) > size {
+		return nil, ErrCorrupt
+	}
+	var ph *dictPhrases
+	if phrases {
+		ph = d.phrases
+	}
+	// Copies cost more when the content stays in place, so large blocks copy it in front.
+	// Without room in dst, it stays in place: allocating it too would keep up to 128 KiB hidden in front of the output.
+	cl := len(d.content)
+	inPlace := size < cl/2 || cap(dst) < cl+size
+	if dictDecodePlace != 0 {
+		inPlace = dictDecodePlace == 1
+	}
+	if inPlace {
+		if cap(dst) < size {
+			dst = make([]byte, size)
+		}
+		dst = dst[:size]
+		if minLZDecodeDict(dst, block, 0, d.repeat, d.content, ph) != 0 {
+			return nil, ErrCorrupt
+		}
+		return dst, nil
+	}
+	if cap(dst) < cl+size {
+		dst = make([]byte, cl+size)
+	}
+	dst = dst[:cl+size]
+	copy(dst, d.content)
+	if minLZDecodeDict(dst, block, cl, d.repeat, nil, ph) != 0 {
+		return nil, ErrCorrupt
+	}
+	return dst[cl:], nil
+}
+
+// dictDecodePlace, when not 0, makes decodeMinLZ and decodeSIMD keep the content in place (1) or copy it in front (2).
+// It is for measurements and tests.
+var dictDecodePlace int
+
+// copyFromContent copies length bytes at offset to dst[d:], for an offset that reaches before the block into the
+// content cont, and reports whether the copy is valid. A copy that runs past the content continues at the start of
+// the block, forwards like any overlapping copy.
+func copyFromContent(dst, cont []byte, d, offset, length int) bool {
+	back := offset - d
+	if back > len(cont) || length > len(dst)-d {
+		return false
+	}
+	n := copy(dst[d:d+min(length, back)], cont[len(cont)-back:])
+	for i := n; i < length; i++ {
+		dst[d+i] = dst[i-back]
+	}
+	return true
 }

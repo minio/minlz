@@ -15,7 +15,9 @@
 package reference
 
 import (
+	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 
 	"github.com/klauspost/compress/huff0"
@@ -189,7 +191,9 @@ func ParseSearchTableCompressedChunk(payload []byte) (ParsedSearchTable, error) 
 // 4-byte chunk header). The first wire offset is absolute, subsequent ones
 // are positive deltas (SPEC_SEARCH.md section 2.3). Returned Offset values
 // are absolute. maxBlockSize is the maximum block size of the sidecar stream.
-func ParseRemoteBlockRefChunk(payload []byte, maxBlockSize int) ([]RemoteBlockRef, error) {
+// With dictRef the first reference is to the dictionary chunk of the stream, whose size field is maxBlockSize
+// (SPEC_DICT.md 3.5). The others are to blocks of 1 to maxBlockSize bytes.
+func ParseRemoteBlockRefChunk(payload []byte, maxBlockSize int, dictRef bool) ([]RemoteBlockRef, error) {
 	if len(payload) == 0 {
 		return nil, fmt.Errorf("minlz: 0x47 empty payload")
 	}
@@ -206,8 +210,15 @@ func ParseRemoteBlockRefChunk(payload []byte, maxBlockSize int) ([]RemoteBlockRe
 		if nm <= 0 {
 			return nil, fmt.Errorf("minlz: 0x47 max-actual uvarint truncated")
 		}
-		if miss >= uint64(maxBlockSize) {
-			return nil, fmt.Errorf("minlz: 0x47 block size %d is not 1 to %d", int64(maxBlockSize)-int64(miss), maxBlockSize)
+		switch {
+		case miss > uint64(maxBlockSize):
+			return nil, fmt.Errorf("minlz: 0x47 size field %d above the maximum block size %d", miss, maxBlockSize)
+		case first && dictRef:
+			if miss != uint64(maxBlockSize) {
+				return nil, fmt.Errorf("minlz: 0x47 chunk doesn't start with the reference to the dictionary chunk: size field %d, not %d", miss, maxBlockSize)
+			}
+		case miss == uint64(maxBlockSize):
+			return nil, fmt.Errorf("minlz: 0x47 block size 0 is not 1 to %d", maxBlockSize)
 		}
 		payload = payload[nm:]
 		var abs uint64
@@ -215,15 +226,166 @@ func ParseRemoteBlockRefChunk(payload []byte, maxBlockSize int) ([]RemoteBlockRe
 			abs = wireOff
 			first = false
 		} else {
-			if wireOff == 0 {
-				return nil, fmt.Errorf("minlz: 0x47 zero delta breaks ascending order")
+			// A delta that wraps around 64 bits also gives an offset at or below the one before.
+			if abs = prev + wireOff; abs <= prev {
+				return nil, fmt.Errorf("minlz: 0x47 delta %d breaks ascending order", wireOff)
 			}
-			abs = prev + wireOff
 		}
 		refs = append(refs, RemoteBlockRef{Offset: abs, MaxMinusActualLen: miss})
 		prev = abs
 	}
 	return refs, nil
+}
+
+// SidecarStream is a stream of a sidecar (SPEC_SEARCH.md 1.1).
+type SidecarStream struct {
+	// Identifier is the data of its stream identifier, which is that of its main stream.
+	// It is nil for an empty stream of only an EOF chunk.
+	Identifier []byte
+	// Dict is set if the identifier has the dictionary flag.
+	// DictRef is then the offset of the dictionary chunk in the main stream (SPEC_DICT.md 3.5).
+	Dict    bool
+	DictRef uint64
+	// Blocks are the references to the blocks of the main stream.
+	Blocks []RemoteBlockRef
+	// EOF is the data of its EOF chunk, or nil if it has none.
+	EOF []byte
+}
+
+// ParseSidecar parses the sidecar b and returns its streams. It doesn't parse their search tables.
+// After an identifier with the dictionary flag, only 0x44 chunks may come before the first 0x47 chunk,
+// which starts with the reference to the dictionary chunk. That chunk outputs nothing,
+// so the size field of the reference is the maximum block size (SPEC_DICT.md 3.5, A.3).
+func ParseSidecar(b []byte) ([]SidecarStream, error) {
+	var streams []SidecarStream
+	cur := -1            // the index of the stream after its identifier, up to its EOF chunk
+	maxBlock := 0        // of the identifier of the current stream
+	wantDictRef := false // the reference to the dictionary chunk is still to come
+	for len(b) > 0 {
+		if len(b) < 4 {
+			return nil, errors.New("sidecar ends in a chunk header")
+		}
+		typ, n := b[0], int(b[1])|int(b[2])<<8|int(b[3])<<16
+		if n > len(b)-4 {
+			return nil, fmt.Errorf("chunk type %#x of %d bytes past the end of the sidecar", typ, n)
+		}
+		data := b[4 : 4+n]
+		b = b[4+n:]
+		if wantDictRef && typ != ChunkSearchInfo && typ != ChunkRemoteBlockRef {
+			return nil, fmt.Errorf("chunk type %#x before the reference to the dictionary chunk", typ)
+		}
+		search := typ >= ChunkSearchInfo && typ <= ChunkRemoteBlockRef
+		if cur < 0 && (search || typ <= maxNonSkippableChunk && typ != ChunkStreamID && typ != ChunkEOF) {
+			return nil, fmt.Errorf("chunk type %#x outside a stream", typ)
+		}
+		switch {
+		case typ == ChunkStreamID:
+			// Each stream of a concatenation has its EOF chunk (SPEC.md 4.6).
+			if cur >= 0 {
+				return nil, errors.New("stream identifier before the EOF chunk of the stream before")
+			}
+			id, err := parseStreamID(data)
+			if err != nil {
+				return nil, err
+			}
+			streams = append(streams, SidecarStream{Identifier: bytes.Clone(data), Dict: id.dict})
+			cur, maxBlock, wantDictRef = len(streams)-1, id.maxBlock, id.dict
+		case typ == ChunkEOF:
+			if cur < 0 {
+				streams = append(streams, SidecarStream{})
+				cur = len(streams) - 1
+			}
+			streams[cur].EOF = append([]byte{}, data...)
+			cur = -1
+		case typ == ChunkRemoteBlockRef:
+			refs, err := ParseRemoteBlockRefChunk(data, maxBlock, wantDictRef)
+			if err != nil {
+				return nil, err
+			}
+			if wantDictRef {
+				streams[cur].DictRef, refs, wantDictRef = refs[0].Offset, refs[1:], false
+			}
+			streams[cur].Blocks = append(streams[cur].Blocks, refs...)
+		case search:
+		case typ <= maxNonSkippableChunk || typ >= minUserNonSkippableChunk && typ <= maxUserNonSkippableChunk:
+			return nil, fmt.Errorf("chunk type %#x in a sidecar", typ)
+		}
+	}
+	if wantDictRef {
+		return nil, errors.New("sidecar ends before the reference to the dictionary chunk")
+	}
+	return streams, nil
+}
+
+// DecodeSidecar decodes the chunks of the main stream main that the sidecar side references, and returns their output.
+// It reads each stream of the sidecar as ReadStreamDicts reads a stream, with the referenced chunks in place of the references:
+// the reference to the dictionary chunk must be to a 0x21 or 0x22 chunk, and a 0x22 chunk resolves to the application's
+// dictionaries dicts (SPEC_DICT.md 3.2, 3.5).
+// The other references must be to blocks, whose output has the size that the reference gives.
+// It parses all of side first, and returns no output if side doesn't parse (ParseSidecar).
+// On an error in reading the streams, it returns the output of the chunks before the error.
+func DecodeSidecar(side, main []byte, dicts []*Dict) ([]byte, error) {
+	streams, err := ParseSidecar(side)
+	if err != nil {
+		return nil, err
+	}
+	s := streamReader{out: &bytes.Buffer{}, dicts: dicts}
+	for _, st := range streams {
+		if err := s.sidecarStream(st, main); err != nil {
+			return s.out.Bytes(), err
+		}
+	}
+	return s.out.Bytes(), nil
+}
+
+// sidecarStream reads the stream st of a sidecar, with the chunks of main that it references.
+func (s *streamReader) sidecarStream(st SidecarStream, main []byte) error {
+	if st.Identifier != nil {
+		if err := s.chunk(ChunkStreamID, st.Identifier); err != nil {
+			return err
+		}
+	}
+	if st.Dict {
+		typ, data, err := chunkAt(main, st.DictRef)
+		if err != nil {
+			return err
+		}
+		if typ != ChunkDict && typ != ChunkDictID {
+			return fmt.Errorf("reference to the dictionary chunk at %d, which is of type %#x", st.DictRef, typ)
+		}
+		if err := s.chunk(typ, data); err != nil {
+			return err
+		}
+	}
+	for _, ref := range st.Blocks {
+		typ, data, err := chunkAt(main, ref.Offset)
+		if err != nil {
+			return err
+		}
+		switch typ {
+		case ChunkUncompressed, ChunkMinLZBlock, ChunkMinLZCompCRC, ChunkMinLZSIMD:
+		default:
+			return fmt.Errorf("reference to a block at %d, which is a chunk of type %#x", ref.Offset, typ)
+		}
+		size := s.size
+		if err := s.chunk(typ, data); err != nil {
+			return err
+		}
+		if got, want := s.size-size, uint64(s.maxBlock)-ref.MaxMinusActualLen; got != want {
+			// The output of the block is not the output of a chunk before the error.
+			s.out.Truncate(s.out.Len() - int(got))
+			return fmt.Errorf("block at %d outputs %d bytes, its reference %d", ref.Offset, got, want)
+		}
+	}
+	if st.EOF != nil {
+		// The size is the size of the output of the blocks, as in the EOF chunk of the main stream, or 0,
+		// the output of the sidecar itself, which only has skippable chunks after its identifiers. Writers give 0.
+		if v, n := binary.Uvarint(st.EOF); v == 0 && n == len(st.EOF) {
+			return s.chunk(ChunkEOF, nil)
+		}
+		return s.chunk(ChunkEOF, st.EOF)
+	}
+	return nil
 }
 
 // Contains reports whether the MatchLen-byte prefix of needle could be present

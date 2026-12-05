@@ -21,6 +21,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -46,8 +47,10 @@ func mainCompress(args []string) {
 		_                  = fs.Bool("2", true, "Default compression speed")
 		slower             = fs.Bool("3", false, "Compress more, but a lot slower")
 		ultra              = fs.Bool("ultra", false, "Compress the most, about 20 times slower than -3, up to 75 times on very compressible data. Needs about 180MB of memory per -cpu thread with 8MB blocks, 125MB with -classic")
-		classic            = fs.Bool("classic", false, "Write classic MinLZ blocks, which all MinLZ decoders can read. Without it, SIMD blocks are written, which need a decoder for MinLZ format specification v1.1")
+		classic            = fs.Bool("classic", false, "Write classic MinLZ blocks, which all MinLZ decoders can read. Without it, SIMD blocks are written, which need a decoder for MinLZ format specification v1.1. With -dict, both need v1.2")
 		simdDelta          = fs.Bool("simd.delta", false, "Store SIMD literals as deltas, mainly for binary data. Not with -classic, -0, -3 or -ultra, which decide themselves")
+		dictFile           = fs.String("dict", "", "Compress with the dictionary in this file. Streams include it, so they decompress without the file")
+		dictByID           = fs.Bool("dict.id", false, "With -dict, streams only name the dictionary, so decompressing them needs the dictionary file too")
 		recomp             = fs.Bool("recomp", false, "Recompress MinLZ, Snappy or S2 input")
 		blockSize          = fs.String("bs", "8M", "Max block size. Examples: 64K, 256K, 1M, 8M. Must be power of two and <= 8MB")
 		index              = fs.Bool("index", true, "Add seek index")
@@ -72,7 +75,7 @@ func mainCompress(args []string) {
 		out    = fs.String("o", "", "Write output to another file. Single input file only")
 		remove = fs.Bool("rm", false, "Delete source file(s) after success")
 		quiet  = fs.Bool("q", false, "Don't write any output to terminal, except errors")
-		bench  = fs.Int("bench", 0, "Run benchmark n times. No output will be written")
+		bench  = fs.Int("bench", 0, "Run benchmark n times. With -dict, also without the dictionary, to compare. No output will be written")
 		verify = fs.Bool("verify", false, "Verify files, but do not write output")
 		help   = fs.Bool("help", false, "Display help")
 	)
@@ -156,6 +159,17 @@ Options:`)
 		}
 	}
 	opts := []minlz.WriterOption{minlz.WriterBlockSize(blockSizeInt), minlz.WriterConcurrency(*cpu), minlz.WriterPadding(padInt), minlz.WriterLevel(level), minlz.WriterAddIndex(*index)}
+	var dict *minlz.Dict
+	var dictOpt minlz.WriterOption
+	if *dictFile != "" {
+		dict = loadDict(*dictFile)
+		dictOpt = minlz.WriterDict(dict)
+		if *dictByID {
+			dictOpt = minlz.WriterDictID(dict)
+		}
+	} else if *dictByID {
+		exitErr(errors.New("-dict.id requires -dict"))
+	}
 	if *searchTable {
 		pfx, err := searchPrefixBytes(*searchPfx, *searchPfxEsc)
 		exitErr(err)
@@ -229,10 +243,21 @@ Options:`)
 			exitErr(errors.New("-search.sidecar is incompatible with -bench"))
 		}
 	}
+	// plain compresses without the dictionary, which -bench compares with.
+	var plain *minlz.Writer
+	if dict != nil {
+		if *bench > 0 {
+			plain = minlz.NewWriter(nil, opts...)
+		}
+		opts = append(opts, dictOpt)
+	}
 	wr := minlz.NewWriter(nil, opts...)
 
 	// No args, use stdin/stdout
 	if len(args) == 1 && args[0] == "-" {
+		if *block {
+			exitErr(errors.New("-block cannot be used with stdin"))
+		}
 		// Catch interrupt, so we don't exit at once.
 		// os.Stdin will return EOF, so we should be able to get everything.
 		signal.Notify(make(chan os.Signal, 1), os.Interrupt)
@@ -281,7 +306,7 @@ Options:`)
 
 	*quiet = *quiet || *stdout
 	if *bench > 0 {
-		err = runBench(files, block, quiet, err, bench, level, cpu, verify, wr)
+		err = runBench(files, block, quiet, err, bench, level, cpu, verify, wr, plain, dict)
 		return
 	}
 	ext := minlzExt
@@ -290,6 +315,13 @@ Options:`)
 	}
 	if *out != "" && len(files) > 1 {
 		exitErr(errors.New("-out parameter can only be used with one input"))
+	}
+	if *remove && *dictFile != "" && (*dictByID || *block) {
+		for _, f := range files {
+			if samePath(f, *dictFile) {
+				exitErr(fmt.Errorf("-rm would remove %s, which decompressing the output needs", f))
+			}
+		}
 	}
 	streamOpts := streamCompressOpts{
 		recomp:        *recomp,
@@ -304,10 +336,11 @@ Options:`)
 		verify:        *verify,
 		searchSidecar: *searchSidecar,
 		wr:            wr,
+		dict:          dict,
 	}
 	for _, filename := range files {
 		if *block {
-			processBlock(recomp, filename, ext, out, quiet, err, stdout, safe, level, verify, remove)
+			processBlock(recomp, filename, ext, out, quiet, err, stdout, safe, level, verify, remove, dict)
 		} else {
 			processStream(filename, streamOpts)
 		}
@@ -330,6 +363,7 @@ type streamCompressOpts struct {
 	verify        bool
 	searchSidecar bool
 	wr            *minlz.Writer
+	dict          *minlz.Dict // The dictionary of wr, if any, which verifying needs.
 }
 
 func processStream(filename string, o streamCompressOpts) {
@@ -355,10 +389,6 @@ func processStream(filename string, o streamCompressOpts) {
 		fmt.Print("Compressing ", filename, " -> ", dstFilename)
 	}
 
-	sideName := dstFilename + minlzSidecarExt
-	if !o.stdout && o.searchSidecar && samePath(filename, sideName) {
-		exitErr(errors.New("sidecar output would overwrite the input"))
-	}
 	inPlace := !o.stdout && samePath(filename, dstFilename)
 	if inPlace {
 		if o.remove {
@@ -367,6 +397,15 @@ func processStream(filename string, o streamCompressOpts) {
 		if o.safe {
 			exitErr(errors.New("destination file exists"))
 		}
+		// Renamed over a link, the output would replace the link and leave the file it names unchanged.
+		// The sidecar goes with that file too.
+		name, err := filepath.EvalSymlinks(dstFilename)
+		exitErr(err)
+		dstFilename = name
+	}
+	sideName := dstFilename + minlzSidecarExt
+	if !o.stdout && o.searchSidecar && samePath(filename, sideName) {
+		exitErr(errors.New("sidecar output would overwrite the input"))
 	}
 
 	// Input file.
@@ -383,7 +422,11 @@ func processStream(filename string, o streamCompressOpts) {
 		src = rc
 	}
 	if o.recomp {
-		dec := minlz.NewReader(src)
+		ropts := []minlz.ReaderOption{minlz.ReaderDictResolver(dictResolver(&filename, ""))}
+		if o.dict != nil {
+			ropts = append(ropts, minlz.ReaderDicts(o.dict))
+		}
+		dec := minlz.NewReader(src, ropts...)
 		pr, pw := io.Pipe()
 		go func() {
 			_, err := dec.DecodeConcurrent(pw, o.cpu)
@@ -399,6 +442,7 @@ func processStream(filename string, o streamCompressOpts) {
 	case o.stdout:
 		out = os.Stdout
 	case inPlace:
+		refuseInput(dictFiles, dstFilename)
 		dstFile = createTemp(dstFilename, o.ext, mode)
 	default:
 		dstFile = createOutput(dstFilename, mode, o.safe)
@@ -407,7 +451,7 @@ func processStream(filename string, o streamCompressOpts) {
 		bw = bufio.NewWriterSize(dstFile, o.blockSize*2)
 		out = bw
 	}
-	out, errFn := verifyTo(out, o.verify, o.quiet, o.cpu)
+	out, errFn := verifyTo(out, o.verify, o.quiet, o.cpu, o.dict)
 	wc := wCounter{out: out}
 	start := time.Now()
 	o.wr.Reset(&wc)
@@ -498,7 +542,7 @@ func replaceFile(tmp, dst string, mode os.FileMode) error {
 	return err
 }
 
-func processBlock(recomp *bool, filename string, ext string, outFile *string, quiet *bool, err error, stdout *bool, safe *bool, level int, verify *bool, remove *bool) {
+func processBlock(recomp *bool, filename string, ext string, outFile *string, quiet *bool, err error, stdout *bool, safe *bool, level int, verify *bool, remove *bool, dict *minlz.Dict) {
 	if *recomp {
 		exitErr(errors.New("cannot recompress blocks (yet)"))
 	}
@@ -523,6 +567,13 @@ func processBlock(recomp *bool, filename string, ext string, outFile *string, qu
 		if size > minlz.MaxBlockSize {
 			exitErr(errors.New("maximum block size of 8MB exceeded"))
 		}
+		encode, decode := minlz.Encode, minlz.Decode
+		if dict != nil {
+			if size+int64(dict.ContentSize()) > minlz.MaxBlockSize {
+				exitErr(fmt.Errorf("maximum block size of 8MB minus the %d bytes of dictionary content exceeded", dict.ContentSize()))
+			}
+			encode, decode = dict.Encode, dict.Decode
+		}
 		exitErr(err)
 		defer closeOnce.Do(func() { file.Close() })
 		inBytes, err := io.ReadAll(file)
@@ -534,6 +585,10 @@ func processBlock(recomp *bool, filename string, ext string, outFile *string, qu
 		case *stdout:
 			out = os.Stdout
 		case inPlace:
+			// As for streams: the output goes beside the file that a link names.
+			dstFilename, err = filepath.EvalSymlinks(dstFilename)
+			exitErr(err)
+			refuseInput(dictFiles, dstFilename)
 			dstFile = createTemp(dstFilename, ext, mode)
 			out = dstFile
 		default:
@@ -541,7 +596,7 @@ func processBlock(recomp *bool, filename string, ext string, outFile *string, qu
 			out = dstFile
 		}
 		start := time.Now()
-		compressed, err := minlz.Encode(nil, inBytes, level)
+		compressed, err := encode(nil, inBytes, level)
 		exitErr(err)
 		_, err = out.Write(compressed)
 		exitErr(err)
@@ -554,7 +609,7 @@ func processBlock(recomp *bool, filename string, ext string, outFile *string, qu
 			fmt.Printf(" %d -> %d [%.02f%% %.03f:1]; %.01fMB/s\n", len(inBytes), len(compressed), pct, ratio, mbpersec)
 		}
 		if *verify {
-			got, err := minlz.Decode(make([]byte, 0, len(inBytes)), compressed)
+			got, err := decode(make([]byte, 0, len(inBytes)), compressed)
 			exitErr(err)
 			if !bytes.Equal(got, inBytes) {
 				exitErr(fmt.Errorf("decoded content mismatch"))
@@ -581,20 +636,54 @@ func processBlock(recomp *bool, filename string, ext string, outFile *string, qu
 	}()
 }
 
-func runBench(files []string, block *bool, quiet *bool, err error, bench *int, level int, cpu *int, verify *bool, wr *minlz.Writer) error {
+// runBench benchmarks wr, and with a dictionary also plain, which compresses without it.
+func runBench(files []string, block *bool, quiet *bool, err error, bench *int, level int, cpu *int, verify *bool, wr, plain *minlz.Writer, dict *minlz.Dict) error {
 	debug.SetGCPercent(10)
-	dec := minlz.NewReader(nil)
+	var ropts []minlz.ReaderOption
+	if dict != nil {
+		ropts = append(ropts, minlz.ReaderDicts(dict))
+	}
+	dec := minlz.NewReader(nil, ropts...)
 	for _, filename := range files {
 		if *block {
-			err = runBenchBlock(quiet, filename, err, bench, level, cpu, verify, wr)
+			err = runBenchBlock(quiet, filename, err, bench, level, cpu, verify, wr, dict)
 		} else {
-			err = runBenchStream(quiet, filename, err, bench, verify, wr, dec, cpu)
+			err = runBenchStream(quiet, filename, err, bench, verify, wr, plain, dec, cpu)
 		}
 	}
 	return err
 }
 
-func runBenchStream(quiet *bool, filename string, err error, bench *int, verify *bool, wr *minlz.Writer, dec *minlz.Reader, cpu *int) error {
+// benchCompress compresses b to w with wr, and returns the size of the output and the time it took,
+// which it prints after label.
+func benchCompress(quiet bool, label string, wr *minlz.Writer, b []byte, w io.Writer) (int, time.Duration) {
+	wc := wCounter{out: w}
+	if !quiet {
+		fmt.Print(label)
+	}
+	wr.Reset(&wc)
+	runtime.GC()
+	start := time.Now()
+	exitErr(wr.EncodeBuffer(b))
+	exitErr(wr.Close())
+	elapsed := time.Since(start)
+	if !quiet {
+		input := len(b)
+		mbpersec := (float64(input) / 1e6) / (float64(elapsed) / (float64(time.Second)))
+		pct := float64(wc.n) * 100 / float64(input)
+		ms := elapsed.Round(time.Millisecond)
+		ratio := float64(input) / float64(wc.n)
+		fmt.Printf(" %d -> %d [%.02f%% %.03f:1]; %v, %.01fMB/s", input, wc.n, pct, ratio, ms, mbpersec)
+	}
+	return wc.n, elapsed
+}
+
+// printDictBench prints the size and time with the dictionary against without it, timed as how says.
+func printDictBench(size, without int, timeRatio float64, how string) {
+	fmt.Printf("Dictionary: %+.2f%% size, %.3fx time (%s)\n", float64(size-without)*100/float64(without), timeRatio, how)
+}
+
+func runBenchStream(quiet *bool, filename string, err error, bench *int, verify *bool, wr, plain *minlz.Writer, dec *minlz.Reader, cpu *int) error {
 	if !*quiet {
 		fmt.Print("Reading ", filename, "...")
 	}
@@ -606,6 +695,9 @@ func runBenchStream(quiet *bool, filename string, err error, bench *int, verify 
 	exitErr(err)
 	file.Close()
 	var buf *bytes.Buffer
+	// The sizes and the fastest times without and with the dictionary.
+	var sizes [2]int
+	best := [2]time.Duration{math.MaxInt64, math.MaxInt64}
 	for i := 0; i < *bench; i++ {
 		w := io.Discard
 		// Verify with this buffer...
@@ -631,26 +723,18 @@ func runBenchStream(quiet *bool, filename string, err error, bench *int, verify 
 				fmt.Printf("Done - %v", time.Since(start).Round(time.Millisecond))
 			}
 		}
-		wc := wCounter{out: w}
-		if !*quiet {
-			fmt.Print("\nCompressing...")
+		label := "\nCompressing..."
+		if plain != nil {
+			label = "\nCompressing with dictionary...   "
+			// The same sink as with the dictionary, so both times include writing the output.
+			n, elapsed := benchCompress(*quiet, "\nCompressing without dictionary...", plain, b, w)
+			sizes[0], best[0] = n, min(best[0], elapsed)
+			if buf != nil {
+				buf.Reset()
+			}
 		}
-		wr.Reset(&wc)
-		runtime.GC()
-		start := time.Now()
-		err := wr.EncodeBuffer(b)
-		exitErr(err)
-		err = wr.Close()
-		exitErr(err)
-		if !*quiet {
-			input := len(b)
-			elapsed := time.Since(start)
-			mbpersec := (float64(input) / 1e6) / (float64(elapsed) / (float64(time.Second)))
-			pct := float64(wc.n) * 100 / float64(input)
-			ms := elapsed.Round(time.Millisecond)
-			ratio := float64(input) / float64(wc.n)
-			fmt.Printf(" %d -> %d [%.02f%% %.03f:1]; %v, %.01fMB/s", input, wc.n, pct, ratio, ms, mbpersec)
-		}
+		csize, elapsed := benchCompress(*quiet, label, wr, b, w)
+		sizes[1], best[1] = csize, min(best[1], elapsed)
 		if *verify {
 			runtime.GC()
 			var speedIdx int
@@ -670,10 +754,10 @@ func runBenchStream(quiet *bool, filename string, err error, bench *int, verify 
 			elapsed := time.Since(start)
 			mbpersecConc := (float64(input) / 1e6) / (float64(elapsed) / (float64(time.Second)))
 			if !*quiet {
-				pct := float64(input) * 100 / float64(wc.n)
-				ratio := float64(input) / float64(wc.n)
+				pct := float64(input) * 100 / float64(csize)
+				ratio := float64(input) / float64(csize)
 				ms := elapsed.Round(time.Millisecond)
-				str := fmt.Sprintf(" %d -> %d [%.02f%% 1:%.03f]; %v, %.01fMB/s", wc.n, n, pct, ratio, ms, mbpersecConc)
+				str := fmt.Sprintf(" %d -> %d [%.02f%% 1:%.03f]; %v, %.01fMB/s", csize, n, pct, ratio, ms, mbpersecConc)
 				fmt.Print(str)
 				speedIdx += strings.IndexByte(str, ';') + 1
 			}
@@ -704,12 +788,15 @@ func runBenchStream(quiet *bool, filename string, err error, bench *int, verify 
 	}
 	if !*quiet {
 		fmt.Println("")
+		if plain != nil {
+			printDictBench(sizes[1], sizes[0], float64(best[1])/float64(best[0]), "fastest of each")
+		}
 	}
 	wr.Close()
 	return err
 }
 
-func runBenchBlock(quiet *bool, filename string, err error, bench *int, level int, cpu *int, verify *bool, wr *minlz.Writer) error {
+func runBenchBlock(quiet *bool, filename string, err error, bench *int, level int, cpu *int, verify *bool, wr *minlz.Writer, dict *minlz.Dict) error {
 	if !*quiet {
 		fmt.Print("Reading ", filename, "...")
 	}
@@ -723,74 +810,88 @@ func runBenchBlock(quiet *bool, filename string, err error, bench *int, level in
 	exitErr(err)
 	file.Close()
 
-	if !*quiet {
-		fmt.Print("\n\nCompressing block (1 thread)...\n")
+	type benchEnc struct {
+		label string
+		enc   func(dst, src []byte, level int) ([]byte, error)
+	}
+	encs, decode := []benchEnc{{"", minlz.Encode}}, minlz.Decode
+	if dict != nil {
+		encs, decode = []benchEnc{{" without dictionary", minlz.Encode}, {" with dictionary", dict.Encode}}, dict.Decode
 	}
 	mel := minlz.MaxEncodedLen(len(b))
 	compressed := make([]byte, mel)
 	var singleSpeed float64
-	runtime.GC()
-
-	start := time.Now()
-	end := time.Now().Add(time.Duration(*bench) * time.Second)
-	lastUpdate := start
-	var n int
-	for time.Now().Before(end) {
-		compressed, err = minlz.Encode(compressed, b, level)
-		exitErr(err)
-
-		n++
-		if !*quiet && time.Since(lastUpdate) > time.Second/6 {
-			input := float64(len(b)) * float64(n)
-			output := float64(len(compressed)) * float64(n)
-			elapsed := time.Since(start)
-			singleSpeed = (input / 1e6) / (float64(elapsed) / (float64(time.Second)))
-			pct := output * 100 / input
-			ratio := input / output
-			ms := elapsed.Round(time.Millisecond)
-			fmt.Printf(" * %d -> %d bytes [%.02f%% %.03f:1]; %v, %.01fMB/s           \r", len(b), len(compressed), pct, ratio, ms, singleSpeed)
-			lastUpdate = time.Now()
-		}
-	}
-	runtime.GC()
-	if *cpu > 1 {
+	// The sizes and single thread speeds of encs.
+	sizes, speeds := make([]int, len(encs)), make([]float64, len(encs))
+	for e, enc := range encs {
 		if !*quiet {
-			fmt.Printf("\n\nCompressing block (%d threads)...\n", *cpu)
+			fmt.Printf("\n\nCompressing block%s (1 thread)...\n", enc.label)
 		}
-		var n atomic.Int64
-		var wg sync.WaitGroup
-		dsts := make([]byte, *cpu*mel)
+		runtime.GC()
+
 		start := time.Now()
 		end := time.Now().Add(time.Duration(*bench) * time.Second)
-		wg.Add(*cpu)
-		for i := 0; i < *cpu; i++ {
-			go func(i int) {
-				compressed := dsts[i*mel : i*mel+mel : i*mel+mel]
-				defer wg.Done()
-				for time.Now().Before(end) {
-					compressed, err = minlz.Encode(compressed, b, level)
-					exitErr(err)
-					n.Add(1)
-				}
-			}(i)
+		lastUpdate := start
+		var n int
+		for time.Now().Before(end) {
+			compressed, err = enc.enc(compressed, b, level)
+			exitErr(err)
+
+			n++
+			if !*quiet && time.Since(lastUpdate) > time.Second/6 {
+				input := float64(len(b)) * float64(n)
+				output := float64(len(compressed)) * float64(n)
+				elapsed := time.Since(start)
+				singleSpeed = (input / 1e6) / (float64(elapsed) / (float64(time.Second)))
+				pct := output * 100 / input
+				ratio := input / output
+				ms := elapsed.Round(time.Millisecond)
+				fmt.Printf(" * %d -> %d bytes [%.02f%% %.03f:1]; %v, %.01fMB/s           \r", len(b), len(compressed), pct, ratio, ms, singleSpeed)
+				lastUpdate = time.Now()
+			}
 		}
-		for !*quiet && time.Now().Before(end) {
-			input := float64(len(b)) * float64(n.Load())
-			output := float64(len(compressed)) * float64(n.Load())
-			elapsed := time.Since(start)
-			mbpersec := (input / 1e6) / (float64(elapsed) / (float64(time.Second)))
-			scale := mbpersec / singleSpeed
-			pct := output * 100 / input
-			ratio := input / output
-			ms := elapsed.Round(time.Millisecond)
-			fmt.Printf(" * %d -> %d bytes [%.02f%% %.03f:1]; %v, %.01fMB/s (%.1fx)          \r", len(b), len(compressed), pct, ratio, ms, mbpersec, scale)
-			time.Sleep(time.Second / 6)
-		}
-		wg.Wait()
+		sizes[e], speeds[e] = len(compressed), float64(len(b))*float64(n)/time.Since(start).Seconds()
 		runtime.GC()
+		if *cpu > 1 {
+			if !*quiet {
+				fmt.Printf("\n\nCompressing block%s (%d threads)...\n", enc.label, *cpu)
+			}
+			var n atomic.Int64
+			var wg sync.WaitGroup
+			dsts := make([]byte, *cpu*mel)
+			start := time.Now()
+			end := time.Now().Add(time.Duration(*bench) * time.Second)
+			wg.Add(*cpu)
+			for i := 0; i < *cpu; i++ {
+				go func(i int) {
+					compressed := dsts[i*mel : i*mel+mel : i*mel+mel]
+					var err error
+					defer wg.Done()
+					for time.Now().Before(end) {
+						compressed, err = enc.enc(compressed, b, level)
+						exitErr(err)
+						n.Add(1)
+					}
+				}(i)
+			}
+			for !*quiet && time.Now().Before(end) {
+				input := float64(len(b)) * float64(n.Load())
+				output := float64(len(compressed)) * float64(n.Load())
+				elapsed := time.Since(start)
+				mbpersec := (input / 1e6) / (float64(elapsed) / (float64(time.Second)))
+				scale := mbpersec / singleSpeed
+				pct := output * 100 / input
+				ratio := input / output
+				ms := elapsed.Round(time.Millisecond)
+				fmt.Printf(" * %d -> %d bytes [%.02f%% %.03f:1]; %v, %.01fMB/s (%.1fx)          \r", len(b), len(compressed), pct, ratio, ms, mbpersec, scale)
+				time.Sleep(time.Second / 6)
+			}
+			wg.Wait()
+			runtime.GC()
+		}
 	}
 	if *verify {
-		compressed, err := minlz.Encode(nil, b, level)
+		compressed, err := encs[len(encs)-1].enc(nil, b, level)
 		exitErr(err)
 		if !*quiet {
 			fmt.Print("\n\nDecompressing block (1 thread)...\n")
@@ -799,9 +900,9 @@ func runBenchBlock(quiet *bool, filename string, err error, bench *int, level in
 		end := time.Now().Add(time.Duration(*bench) * time.Second)
 		lastUpdate := start
 		decomp := make([]byte, 0, len(b))
-		n = 0
+		n := 0
 		for time.Now().Before(end) {
-			decomp, err = minlz.Decode(decomp, compressed)
+			decomp, err = decode(decomp, compressed)
 			exitErr(err)
 			if len(decomp) != len(b) {
 				exitErr(fmt.Errorf("unexpected size, want %d, got %d", len(b), len(decomp)))
@@ -833,9 +934,10 @@ func runBenchBlock(quiet *bool, filename string, err error, bench *int, level in
 			for i := 0; i < *cpu; i++ {
 				go func(i int) {
 					decomp := dsts[i*len(b) : i*len(b)+len(b) : i*len(b)+len(b)]
+					var err error
 					defer wg.Done()
 					for time.Now().Before(end) {
-						decomp, err = minlz.Decode(decomp, compressed)
+						decomp, err = decode(decomp, compressed)
 						exitErr(err)
 						if len(decomp) != len(b) {
 							exitErr(fmt.Errorf("unexpected size, want %d, got %d", len(b), len(decomp)))
@@ -862,12 +964,15 @@ func runBenchBlock(quiet *bool, filename string, err error, bench *int, level in
 	}
 	if !*quiet {
 		fmt.Println("")
+		if dict != nil {
+			printDictBench(sizes[1], sizes[0], speeds[0]/speeds[1], "1 thread")
+		}
 	}
 	wr.Close()
 	return err
 }
 
-func verifyTo(w io.Writer, verify, quiet bool, cpu int) (io.Writer, func() error) {
+func verifyTo(w io.Writer, verify, quiet bool, cpu int, dict *minlz.Dict) (io.Writer, func() error) {
 	if !verify {
 		return w, func() error {
 			return nil
@@ -878,7 +983,11 @@ func verifyTo(w io.Writer, verify, quiet bool, cpu int) (io.Writer, func() error
 	var wg sync.WaitGroup
 	var err error
 	wg.Go(func() {
-		r := minlz.NewReader(pr)
+		var opts []minlz.ReaderOption
+		if dict != nil {
+			opts = append(opts, minlz.ReaderDicts(dict))
+		}
+		r := minlz.NewReader(pr, opts...)
 		_, err = r.DecodeConcurrent(io.Discard, cpu)
 		pr.CloseWithError(fmt.Errorf("verify: %w", err))
 	})

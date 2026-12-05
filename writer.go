@@ -48,6 +48,18 @@ func NewWriter(w io.Writer, opts ...WriterOption) *Writer {
 			return &w2
 		}
 	}
+	cl := 0
+	if w2.dict != nil {
+		// The block size includes the content, which blocks are encoded after (SPEC_DICT.md 3.3).
+		cl = len(w2.dict.content)
+		if w2.blockSize <= cl {
+			w2.errState = fmt.Errorf("minlz: block size %d too small for a dictionary content of %d bytes", w2.blockSize, cl)
+			return &w2
+		}
+		w2.blockSize -= cl
+	}
+	// The maximum block size of the stream identifier, which the sizes in the sidecar count from.
+	w2.sidecarMaxBlock = 1 << bits.Len(uint(w2.blockSize+cl-1))
 	if w2.searchCfg != nil {
 		w2.searchCfg.baseTableSize = autoTableSize(w2.blockSize)
 		if w2.searchCfg.baseTableSize < searchTableMinLog2 {
@@ -57,14 +69,15 @@ func NewWriter(w io.Writer, opts ...WriterOption) *Writer {
 		}
 		w2.searchCfg.resolveDefaults()
 	}
-	if w2.sidecar != nil {
-		if w2.searchCfg == nil {
-			w2.errState = errors.New("minlz: WriterSidecar requires WriterSearchTable")
-			return &w2
-		}
-		w2.sidecarMaxBlock = 1 << bits.Len(uint(w2.blockSize-1))
+	if w2.sidecar != nil && w2.searchCfg == nil {
+		w2.errState = errors.New("minlz: WriterSidecar requires WriterSearchTable")
+		return &w2
 	}
 	w2.obufLen = obufHeaderLen + MaxEncodedLen(w2.blockSize)
+	if w2.dict != nil {
+		// The header of blocks with a dictionary is 4 bytes, and the encoders need room for the block after it.
+		w2.obufLen += 4
+	}
 	if w2.searchCfg != nil {
 		// 0x46 is only emitted when strictly smaller than the equivalent
 		// 0x45, so a single reservation of cfg.maxChunkSize() covers both
@@ -79,9 +92,19 @@ func NewWriter(w io.Writer, opts ...WriterOption) *Writer {
 	if w2.searchCfg != nil {
 		ibufCap += w2.searchCfg.overlapBytes()
 	}
-	w2.ibuf = make([]byte, 0, ibufCap)
 	w2.buffers.New = func() any {
 		return make([]byte, w2.obufLen)
+	}
+	if w2.dict == nil {
+		w2.ibuf = make([]byte, 0, ibufCap)
+	} else {
+		// Input buffers hold the content, so blocks can be encoded after it where they are.
+		// The encoders read 8 bytes past the block.
+		w2.dictBufs.New = func() any {
+			return append(make([]byte, 0, cl+ibufCap+8), w2.dict.content...)
+		}
+		w2.ibufDict = w2.dictBufs.Get().([]byte)
+		w2.ibuf = w2.ibufDict[cl : cl : cl+ibufCap]
 	}
 	w2.Reset(w)
 	return &w2
@@ -95,6 +118,15 @@ type Writer struct {
 	// ibuf is a buffer for the incoming (uncompressed) bytes.
 	ibuf []byte
 
+	// dict is the dictionary of the blocks, or nil. The stream names it by its ID with dictID, else it embeds it.
+	dict   *Dict
+	dictID bool
+	// dictBufs holds the input buffers of blocks with dict: its content, then room for a block.
+	// ibufDict is the one that ibuf follows the content in.
+	dictBufs sync.Pool
+	ibufDict []byte
+
+	// blockSize is the size of blocks. With dict, it doesn't count the content.
 	blockSize     int
 	obufLen       int
 	concurrency   int
@@ -111,7 +143,6 @@ type Writer struct {
 	customEnc func(dst, src []byte) int
 
 	searchCfg      *SearchTableConfig
-	searchInfoBuf  []byte // cached 0x44 chunk
 	searchHdrBuf   []byte // scratch 0x45 header (sync path)
 	searchMaxChunk int    // max 0x45 chunk size, 0 if no search
 
@@ -148,6 +179,9 @@ type result struct {
 	// results whose b is not pool-owned (stream headers, search-info
 	// chunk, flush sentinels).
 	pooled []byte
+	// data follows b in the output: the block of a stored chunk in dictBuf, an input buffer
+	// of blocks with a dictionary, which the writer goroutine returns to w.dictBufs.
+	data, dictBuf []byte
 	// Uncompressed start offset
 	startOffset int64
 	// indexAt is the offset of the data chunk in b, after its search table.
@@ -201,13 +235,21 @@ func (w *Writer) Reset(writer io.Writer) {
 	w.errState = nil
 	w.ibuf = w.ibuf[:0]
 	w.wroteStreamHeader = false
-	w.searchInfoBuf = nil
 	w.sidecarBase += w.written
 	w.written = 0
 	w.writer = writer
 	w.uncompWritten = 0
 	w.sidecarHeaderWritten = false
 	w.index.reset(w.blockSize)
+	if w.dict != nil && w.index != nil {
+		// The entries are in a stream with a dictionary, so the index lists it (SPEC_DICT.md 3.4).
+		s, _ := newStreamInfo(0, w.header()[chunkHeaderSize+len(magicBody):])
+		s.DictID = w.dict.ID()
+		if !w.dictID {
+			s.DictSize = chunkHeaderSize + len(w.dict.bare)
+		}
+		w.index.Streams, w.index.listStreams = append(w.index.Streams, s), true
+	}
 
 	// If we didn't get a writer, stop here.
 	if writer == nil {
@@ -248,6 +290,14 @@ func (w *Writer) Reset(writer io.Writer) {
 					w.written += int64(n)
 				}
 			}
+			if len(input.data) > 0 && w.err(nil) == nil {
+				n, err := writer.Write(input.data)
+				if err == nil && n != len(input.data) {
+					err = io.ErrShortWrite
+				}
+				_ = w.err(err)
+				w.written += int64(n)
+			}
 			// Sidecar emission for data blocks. uncompSize > 0 indicates the
 			// result represents a data block (not the stream header or a
 			// flush sentinel).
@@ -266,10 +316,12 @@ func (w *Writer) Reset(writer io.Writer) {
 					}
 				}
 			}
+			// Only buffers of the pools return to them: others, like the dictionary, must not be written to.
 			if input.pooled != nil {
 				w.buffers.Put(input.pooled)
-			} else if cap(in) >= w.obufLen {
-				w.buffers.Put(in)
+			}
+			if input.dictBuf != nil {
+				w.dictBufs.Put(input.dictBuf)
 			}
 			// close the incoming write request.
 			// This can be used for synchronizing flushes.
@@ -299,7 +351,7 @@ func (w *Writer) Write(p []byte) (nRet int, errRet error) {
 			w.ibuf = w.ibuf[:len(w.ibuf)+n]
 			consumed, _ := w.write(w.ibuf, nil, false, false)
 			// Slide the retained tail (held block + overlap) to the front.
-			w.ibuf = w.ibuf[:copy(w.ibuf, w.ibuf[consumed:])]
+			w.keepIbuf(consumed)
 		}
 		nRet += n
 		p = p[n:]
@@ -336,6 +388,9 @@ func (w *Writer) ReadFrom(r io.Reader) (n int64, err error) {
 		err := w.wait()
 		bb.Next(len(buf))
 		return int64(len(buf)), err
+	}
+	if w.dict != nil {
+		return w.readFromDict(r)
 	}
 	if len(w.ibuf) > 0 && w.searchCfg == nil {
 		err := w.AsyncFlush()
@@ -402,6 +457,52 @@ func (w *Writer) ReadFrom(r io.Reader) (n int64, err error) {
 	return n, w.err(nil)
 }
 
+// readFromDict is ReadFrom with a dictionary. It reads into ibuf, after the content, and emits blocks from it as Write does.
+func (w *Writer) readFromDict(r io.Reader) (n int64, err error) {
+	for w.err(nil) == nil {
+		n2, err := io.ReadFull(r, w.ibuf[len(w.ibuf):cap(w.ibuf)])
+		w.ibuf = w.ibuf[:len(w.ibuf)+n2]
+		n += int64(n2)
+		if len(w.ibuf) == cap(w.ibuf) {
+			consumed, _ := w.write(w.ibuf, nil, false, false)
+			w.keepIbuf(consumed)
+		}
+		if err == io.EOF || err == io.ErrUnexpectedEOF {
+			break
+		}
+		if err != nil {
+			return n, w.err(err)
+		}
+	}
+	if w.flushOnWrite {
+		return n, w.AsyncFlush()
+	}
+	return n, w.err(nil)
+}
+
+// keepIbuf keeps the bytes of ibuf from i on, at its start. With a dictionary, write may have given the buffer
+// of ibuf to an encoder, and replaced it.
+func (w *Writer) keepIbuf(i int) {
+	buf := w.ibuf
+	if w.dict != nil {
+		cl, n := len(w.dict.content), cap(w.ibuf)
+		buf = w.ibufDict[cl : cl+n : cl+n]
+	}
+	w.ibuf = buf[:copy(buf, w.ibuf[i:])]
+}
+
+// dictSrc returns the content of the dictionary followed by b, a block: in ibufDict if b starts ibuf,
+// else in a copy, in a buffer from dictBufs that it also returns.
+func (w *Writer) dictSrc(b []byte) (src, buf []byte) {
+	cl := len(w.dict.content)
+	if len(b) > 0 && cap(w.ibuf) > 0 && &b[0] == &w.ibuf[:1][0] {
+		return w.ibufDict[:cl+len(b)], nil
+	}
+	buf = w.dictBufs.Get().([]byte)
+	copy(buf[cl:cl+len(b)], b)
+	return buf[:cl+len(b)], buf
+}
+
 // AddUserChunk will add a (non)skippable chunk to the stream.
 // The ID must be in the range 0x80 -> 0xfe - inclusive.
 // The length of the block must be <= MaxUserChunkSize bytes.
@@ -433,11 +534,8 @@ func (w *Writer) AddUserChunk(id uint8, data []byte) (err error) {
 			w.written += int64(n)
 			return w.err(nil)
 		}
-		if !w.wroteStreamHeader {
-			w.wroteStreamHeader = true
-			if err := write(w.header()); err != nil {
-				return err
-			}
+		if err := w.startStream(true); err != nil {
+			return err
 		}
 		if w.uncompWritten > 0 {
 			if err = w.err(w.index.add(w.written, w.uncompWritten)); err != nil {
@@ -451,12 +549,7 @@ func (w *Writer) AddUserChunk(id uint8, data []byte) (err error) {
 	}
 
 	// Create output...
-	if !w.wroteStreamHeader {
-		w.wroteStreamHeader = true
-		hWriter := make(chan result)
-		w.output <- hWriter
-		hWriter <- result{startOffset: w.uncompWritten, b: w.header()}
-	}
+	w.startStream(false)
 
 	// Copy input.
 	inbuf := w.buffers.Get().([]byte)[:4]
@@ -466,7 +559,7 @@ func (w *Writer) AddUserChunk(id uint8, data []byte) (err error) {
 	output := make(chan result, 1)
 	// Queue output.
 	w.output <- output
-	output <- result{startOffset: w.uncompWritten, b: inbuf}
+	output <- result{startOffset: w.uncompWritten, b: inbuf, pooled: inbuf}
 
 	return nil
 }
@@ -503,9 +596,10 @@ func (w *Writer) EncodeBuffer(buf []byte) (err error) {
 	var held []byte
 	if w.searchCfg != nil && len(buf) > 0 {
 		keep := (len(buf)-1)%w.blockSize + 1
-		if keep < w.searchCfg.overlapBytes() {
-			// Too short to be the overlap of the block before it; hold both.
-			keep = min(len(buf), keep+w.blockSize)
+		if ov := w.searchCfg.overlapBytes(); keep < ov {
+			// Too short to be the overlap of the block before it; hold blocks before it until they cover it.
+			// Blocks after a dictionary's content can be shorter than the overlap.
+			keep = min(len(buf), keep+(ov-keep+w.blockSize-1)/w.blockSize*w.blockSize)
 		}
 		buf, held = buf[:len(buf)-keep], buf[len(buf)-keep:]
 		defer func() {
@@ -514,26 +608,14 @@ func (w *Writer) EncodeBuffer(buf []byte) (err error) {
 			}
 		}()
 	}
-	if w.concurrency == 1 {
-		_, err := w.writeSync(buf, held, true, false)
+	if w.concurrency == 1 || w.dict != nil {
+		// With a dictionary, write copies each block after the content.
+		_, err := w.write(buf, held, true, false)
 		return err
 	}
 
 	// Spawn goroutine and write block to output channel.
-	if !w.wroteStreamHeader {
-		w.wroteStreamHeader = true
-		hWriter := make(chan result)
-		w.output <- hWriter
-		hWriter <- result{startOffset: w.uncompWritten, b: w.header()}
-		// In sidecar mode, the 0x44 info chunk goes on the sidecar
-		// (emitted lazily on first block); skip the inline emit.
-		if w.sidecar == nil && w.searchCfg != nil && w.searchInfoBuf == nil {
-			w.searchInfoBuf = w.searchCfg.marshalSearchInfoChunk()
-			infoOut := make(chan result)
-			w.output <- infoOut
-			infoOut <- result{startOffset: w.uncompWritten, b: w.searchInfoBuf}
-		}
-	}
+	w.startStream(false)
 
 	for len(buf) > 0 {
 		// Cut input.
@@ -608,14 +690,22 @@ func (w *Writer) EncodeBuffer(buf []byte) (err error) {
 	return nil
 }
 
-// encodeBlock writes uncompressed as a compressed chunk to dst and returns the chunk size.
-// It returns 0 if uncompressed doesn't compress.
-func (w *Writer) encodeBlock(dst, uncompressed []byte) int {
+// encodeBlock writes a block as a compressed chunk to dst and returns the chunk size.
+// It returns 0 if the block doesn't compress. src is the block, or with a dictionary, its content followed by the block.
+func (w *Writer) encodeBlock(dst, src []byte) int {
+	uncompressed, d := src, w.dict
+	if d != nil {
+		uncompressed = src[len(d.content):]
+	}
 	h := binary.PutUvarint(dst[obufHeaderLen:], uint64(len(uncompressed)))
 	obuf := dst[obufHeaderLen+h:]
 	n := -1
 	if w.customEnc != nil {
 		n = w.customEnc(obuf, uncompressed)
+	}
+	if n < 0 && d != nil && w.level != LevelUncompressed && !isSIMDLevel(w.level) && (len(d.content) > 0 || d.usesPhrases(w.level)) {
+		// The block type sets the header.
+		h, n = 0, d.encodeMinLZBlock(dst[obufHeaderLen:], src, w.level, nil)
 	}
 	if n < 0 {
 		switch w.level {
@@ -628,7 +718,7 @@ func (w *Writer) encodeBlock(dst, uncompressed []byte) int {
 		case LevelBalanced:
 			n = encodeBlockBetter(obuf, uncompressed)
 		case LevelSmallest:
-			n = encodeBlockBest(obuf, uncompressed)
+			n, _ = encodeBlockBest(obuf, uncompressed, nil, nil, 0, 1, nil, nil)
 		case LevelUltra:
 			n = encodeBlockUltra(obuf, uncompressed)
 		default:
@@ -636,7 +726,7 @@ func (w *Writer) encodeBlock(dst, uncompressed []byte) int {
 			if len(uncompressed) <= simdMinSaving {
 				return 0
 			}
-			n = encodeBlockSIMD(dst[chunkHeaderSize+simdHashSize:], uncompressed, w.level)
+			n = encodeBlockSIMDDict(dst[chunkHeaderSize+simdHashSize:], src, w.level, d, nil)
 			if n == 0 {
 				return 0
 			}
@@ -645,7 +735,7 @@ func (w *Writer) encodeBlock(dst, uncompressed []byte) int {
 		}
 	}
 
-	if debugValidateBlocks && n > 0 {
+	if debugValidateBlocks && n > 0 && h > 0 {
 		fmt.Println("debugValidateBlocks:", len(uncompressed), "->", n)
 		// debug.PrintStack()
 		src := uncompressed
@@ -716,20 +806,7 @@ func (w *Writer) write(p, next []byte, final, omitTrailing bool) (nRet int, errR
 		if !final && w.searchCfg != nil && len(p) < w.blockSize+w.searchCfg.overlapBytes() {
 			break // retain a block + its overlap for the next call (deferred emission)
 		}
-		if !w.wroteStreamHeader {
-			w.wroteStreamHeader = true
-			hWriter := make(chan result)
-			w.output <- hWriter
-			hWriter <- result{startOffset: w.uncompWritten, b: w.header()}
-			// In sidecar mode, the 0x44 info chunk goes on the sidecar
-			// (emitted lazily on first block); skip the inline emit.
-			if w.sidecar == nil && w.searchCfg != nil && w.searchInfoBuf == nil {
-				w.searchInfoBuf = w.searchCfg.marshalSearchInfoChunk()
-				infoOut := make(chan result)
-				w.output <- infoOut
-				infoOut <- result{startOffset: w.uncompWritten, b: w.searchInfoBuf}
-			}
-		}
+		w.startStream(false)
 
 		var uncompressed []byte
 		if len(p) > w.blockSize {
@@ -744,16 +821,26 @@ func (w *Writer) write(p, next []byte, final, omitTrailing bool) (nRet int, errR
 			overlap = bytes.Clone(w.overlapOf(p, next))
 		}
 
-		// Copy the caller's input into a pool buffer (p must not be retained).
-		// Reserve smc bytes in front: if the block turns out incompressible its
-		// buffer becomes the output, and this headroom lets the search chunk be
-		// prepended in place — matching compressed blocks — instead of copying
-		// the whole block.
 		smc := w.searchMaxChunk
-		inbuf := w.buffers.Get().([]byte)[:smc+len(uncompressed)+obufHeaderLen]
+		var inbuf, src []byte
+		if w.dict != nil {
+			if src, inbuf = w.dictSrc(uncompressed); inbuf == nil {
+				// The block starts ibuf, whose buffer goes to the encoder.
+				inbuf, w.ibufDict = w.ibufDict, w.dictBufs.Get().([]byte)
+			}
+			uncompressed = src[len(w.dict.content):]
+		} else {
+			// Copy the caller's input into a pool buffer (p must not be retained).
+			// Reserve smc bytes in front: if the block turns out incompressible its
+			// buffer becomes the output, and this headroom lets the search chunk be
+			// prepended in place — matching compressed blocks — instead of copying
+			// the whole block.
+			inbuf = w.buffers.Get().([]byte)[:smc+len(uncompressed)+obufHeaderLen]
+			copy(inbuf[smc+obufHeaderLen:], uncompressed)
+			uncompressed = inbuf[smc+obufHeaderLen:]
+			src = uncompressed
+		}
 		obuf := w.buffers.Get().([]byte)[:w.obufLen]
-		copy(inbuf[smc+obufHeaderLen:], uncompressed)
-		uncompressed = inbuf[smc+obufHeaderLen:]
 
 		// A flushed/final block without full overlap omits its table (pass a nil
 		// config to the goroutine): a boundary-incomplete table could hide a
@@ -772,10 +859,17 @@ func (w *Writer) write(p, next []byte, final, omitTrailing bool) (nRet int, errR
 
 		go func(searchCfg *SearchTableConfig, overlap []byte) {
 			dbuf := obuf[smc:]
-			n2 := w.encodeBlock(dbuf, uncompressed)
-			if n2 > 0 {
+			n2 := w.encodeBlock(dbuf, src)
+			switch {
+			case n2 > 0:
 				dbuf = dbuf[:n2]
-			} else {
+			case w.dict != nil:
+				// The content is in front of the data, so the chunk is written in two parts,
+				// and the writer goroutine returns inbuf.
+				dbuf = dbuf[:obufHeaderLen]
+				putUncompressedHeader(dbuf, uncompressed)
+				res.data, res.dictBuf = uncompressed, inbuf
+			default:
 				// Incompressible: the raw data's buffer (inbuf, with smc headroom
 				// in front) becomes the output; the scratch obuf is freed.
 				obuf, inbuf = inbuf, obuf
@@ -817,9 +911,15 @@ func (w *Writer) write(p, next []byte, final, omitTrailing bool) (nRet int, errR
 				res.b = dbuf
 			}
 			res.pooled = obuf
+			stored := res.dictBuf != nil
 			output <- res
 
-			w.buffers.Put(inbuf)
+			switch {
+			case w.dict == nil:
+				w.buffers.Put(inbuf)
+			case !stored:
+				w.dictBufs.Put(inbuf)
+			}
 		}(gcfg, overlap)
 		nRet += len(uncompressed)
 	}
@@ -851,20 +951,7 @@ func (w *Writer) writeFull(inbuf, next []byte) (errRet error) {
 	}
 
 	// Spawn goroutine and write block to output channel.
-	if !w.wroteStreamHeader {
-		w.wroteStreamHeader = true
-		hWriter := make(chan result)
-		w.output <- hWriter
-		hWriter <- result{startOffset: w.uncompWritten, b: w.header()}
-		// In sidecar mode, the 0x44 info chunk goes on the sidecar
-		// (emitted lazily on first block); skip the inline emit.
-		if w.sidecar == nil && w.searchCfg != nil && w.searchInfoBuf == nil {
-			w.searchInfoBuf = w.searchCfg.marshalSearchInfoChunk()
-			infoOut := make(chan result)
-			w.output <- infoOut
-			infoOut <- result{startOffset: w.uncompWritten, b: w.searchInfoBuf}
-		}
-	}
+	w.startStream(false)
 
 	// Get an output buffer.
 	smc := w.searchMaxChunk
@@ -942,26 +1029,14 @@ func (w *Writer) writeSync(p, next []byte, final, omitTrailing bool) (nRet int, 
 	if err := w.err(nil); err != nil {
 		return 0, err
 	}
-	if !w.wroteStreamHeader {
-		w.wroteStreamHeader = true
-		var n int
-		var err error
-		n, err = w.writer.Write(w.header())
-		if err != nil {
-			return 0, w.err(err)
-		}
-		if n != len(magicChunk)+1 {
-			return 0, w.err(io.ErrShortWrite)
-		}
-		w.written += int64(n)
-		if err := w.writeSearchInfoSync(); err != nil {
-			return 0, err
-		}
-	}
 
 	for len(p) > 0 {
 		if !final && w.searchCfg != nil && len(p) < w.blockSize+w.searchCfg.overlapBytes() {
 			break // retain a block + its overlap for the next call (deferred emission)
+		}
+		// Only a block starts the stream: an empty one is the EOF chunk alone, without the dictionary.
+		if err := w.startStream(true); err != nil {
+			return 0, err
 		}
 		var uncompressed []byte
 		if len(p) > w.blockSize {
@@ -970,8 +1045,15 @@ func (w *Writer) writeSync(p, next []byte, final, omitTrailing bool) (nRet int, 
 			uncompressed, p = p, nil
 		}
 
+		src, dictBuf := uncompressed, []byte(nil)
+		if w.dict != nil {
+			src, dictBuf = w.dictSrc(uncompressed)
+		}
 		obuf := w.buffers.Get().([]byte)[:w.obufLen]
-		n2 := w.encodeBlock(obuf, uncompressed)
+		n2 := w.encodeBlock(obuf, src)
+		if dictBuf != nil {
+			w.dictBufs.Put(dictBuf)
+		}
 		if n2 > 0 {
 			obuf = obuf[:n2]
 		} else {
@@ -1064,7 +1146,7 @@ func (w *Writer) asyncFlush(next []byte, omitTrailing bool) error {
 			return w.err(err)
 		}
 		_, err := w.write(w.ibuf, next, true, omitTrailing)
-		w.ibuf = w.ibuf[:0]
+		w.keepIbuf(len(w.ibuf))
 		err = w.err(err)
 		if err != nil {
 			return err
@@ -1162,28 +1244,45 @@ func (w *Writer) closeIndex(idx bool) ([]byte, error) {
 	}
 	var index []byte
 	if w.err(err) == nil && w.writer != nil {
+		padding := 0
+		if w.pad > 1 {
+			padding = calcSkippableFrame(w.written, int64(w.pad))
+		}
 		// Create index. An empty stream has nothing to seek to.
 		if idx && w.uncompWritten > 0 {
-			compSize := int64(-1)
-			if w.pad <= 1 {
-				compSize = w.written
+			// The index covers the padding before it (SPEC.md 4.12.1), whose size depends on that of the index.
+			// Padding that makes the size, and so the index, longer is then for the longer index, with whole units
+			// more where less would make the index short again.
+			compSize := w.written
+			// The index is returned, so it must not share a buffer with later writes.
+			index = w.index.appendTo(nil, w.uncompWritten, compSize)
+			for n := 0; w.pad > 1 && len(index) != n; {
+				n = len(index)
+				end := w.written
+				if w.appendIndex {
+					end += int64(n)
+				}
+				compSize = w.written + int64(calcSkippableFrame(end, int64(w.pad)))
+				index = w.index.appendTo(nil, w.uncompWritten, compSize)
+				for len(index) < n {
+					// Whole units keep the alignment, and at least 4 bytes leave room for the header of a padding chunk.
+					compSize += int64(w.pad * ((skippableFrameHeader + w.pad - 1) / w.pad))
+					index = w.index.appendTo(nil, w.uncompWritten, compSize)
+				}
 			}
-			index = w.index.appendTo(w.ibuf[:0], w.uncompWritten, compSize)
-			// Count as written for padding.
+			padding = int(compSize - w.written)
+			// Written after the padding, the index is counted now.
 			if w.appendIndex {
 				w.written += int64(len(index))
 			}
 		}
-		// Add padding.
-		if w.pad > 1 {
-			tmp := w.ibuf[:0]
-			if len(index) > 0 {
-				// Allocate another buffer.
-				tmp = w.buffers.Get().([]byte)[:0]
-				defer w.buffers.Put(tmp)
+		// Add padding, in two chunks where one can't hold it.
+		for padding > 0 {
+			add := padding
+			if add >= maxBlockSize+skippableFrameHeader {
+				add /= 2
 			}
-			add := calcSkippableFrame(w.written, int64(w.pad))
-			frame, err := skippableFrame(tmp, add, w.randSrc)
+			frame, err := skippableFrame(w.ibuf[:0], add, w.randSrc)
 			if err = w.err(err); err != nil {
 				return nil, err
 			}
@@ -1192,7 +1291,10 @@ func (w *Writer) closeIndex(idx bool) ([]byte, error) {
 				err2 = io.ErrShortWrite
 			}
 			w.written += int64(n)
-			_ = w.err(err2)
+			if w.err(err2) != nil {
+				break
+			}
+			padding -= add
 		}
 		// Add index.
 		if len(index) > 0 && w.appendIndex {
@@ -1314,6 +1416,9 @@ func WriterUncompressed() WriterOption {
 // WriterBlockSize allows to override the default block size.
 // Blocks will be this size or smaller.
 // Minimum size is 4KB and the maximum size is 8MB.
+// With a dictionary, blocks hold this size minus the size of its content (Dict.ContentSize),
+// so decoders need the same memory as without one. The size must be larger than the content:
+// for blocks of 64KB after 128KB of content, the size is 192KB.
 //
 // Bigger blocks may give bigger throughput on systems with many cores,
 // and will increase compression slightly, but it will limit the possible
@@ -1325,6 +1430,32 @@ func WriterBlockSize(n int) WriterOption {
 			return fmt.Errorf("minlz: block size out of bounds. Must be <= %d and >= %d", maxBlockSize, minBlockSize)
 		}
 		w.blockSize = n
+		return nil
+	}
+}
+
+// WriterDict makes the writer encode blocks with the dictionary d, at every level, and embed d in the stream,
+// without its comment.
+// Readers then need nothing else to decode the stream.
+// Blocks get smaller, as described at WriterBlockSize.
+func WriterDict(d *Dict) WriterOption {
+	return func(w *Writer) error {
+		if notDict(d) {
+			return errors.New("minlz: WriterDict requires a dictionary")
+		}
+		w.dict, w.dictID = d, false
+		return nil
+	}
+}
+
+// WriterDictID is WriterDict, except that the stream only names the dictionary by its ID,
+// so readers must be given it, see ReaderDicts, also when an earlier stream in the same file embeds it.
+func WriterDictID(d *Dict) WriterOption {
+	return func(w *Writer) error {
+		if notDict(d) {
+			return errors.New("minlz: WriterDictID requires a dictionary")
+		}
+		w.dict, w.dictID = d, true
 		return nil
 	}
 }
@@ -1399,27 +1530,6 @@ func WriterCreateIndex(b bool) WriterOption {
 	}
 }
 
-func (w *Writer) writeSearchInfoSync() error {
-	if w.searchCfg == nil || w.searchInfoBuf != nil {
-		return nil
-	}
-	// In sidecar mode, the 0x44 info chunk lives on the sidecar instead
-	// of the main stream; it is emitted lazily via writeSidecarStartIfNeeded.
-	if w.sidecar != nil {
-		return nil
-	}
-	w.searchInfoBuf = w.searchCfg.marshalSearchInfoChunk()
-	n, err := w.writer.Write(w.searchInfoBuf)
-	if err != nil {
-		return w.err(err)
-	}
-	if n != len(w.searchInfoBuf) {
-		return w.err(io.ErrShortWrite)
-	}
-	w.written += int64(n)
-	return nil
-}
-
 // dstWriter selects the destination for the search-table chunk in sync mode.
 // In sidecar mode the chunk goes to the sidecar; otherwise it is inlined in
 // the main stream and counts towards w.written.
@@ -1489,26 +1599,30 @@ func (w *Writer) writeSearchTableSync(uncompressed, overlap []byte) error {
 }
 
 // writeSidecarStartIfNeeded writes the sidecar's stream header and 0x44 info
-// chunk on first use. Idempotent. Must only be called while w.sidecar != nil.
+// chunk on first use, and with a dictionary the reference to the dictionary chunk,
+// which follows the stream identifier (SPEC_DICT.md 3.5). Idempotent.
+// Must only be called while w.sidecar != nil.
 func (w *Writer) writeSidecarStartIfNeeded() error {
 	if w.sidecarHeaderWritten {
 		return nil
 	}
 	hdr := w.header()
-	n, err := w.sidecar.Write(hdr)
-	if err != nil {
-		return w.err(err)
+	parts := [][]byte{hdr, w.searchCfg.marshalSearchInfoChunk()}
+	switch {
+	case w.dict != nil && w.wroteStreamHeader:
+		parts = append(parts, appendRemoteBlockRef(nil, w.sidecarBase+int64(len(hdr)), w.sidecarMaxBlock))
+	case w.dict != nil:
+		// A stream without data doesn't start, so it has no dictionary chunk to reference.
+		parts[0] = makeHeader(w.sidecarMaxBlock, isSIMDLevel(w.level), false)
 	}
-	if n != len(hdr) {
-		return w.err(io.ErrShortWrite)
-	}
-	info := w.searchCfg.marshalSearchInfoChunk()
-	n, err = w.sidecar.Write(info)
-	if err != nil {
-		return w.err(err)
-	}
-	if n != len(info) {
-		return w.err(io.ErrShortWrite)
+	for _, b := range parts {
+		n, err := w.sidecar.Write(b)
+		if err != nil {
+			return w.err(err)
+		}
+		if n != len(b) {
+			return w.err(io.ErrShortWrite)
+		}
 	}
 	w.sidecarHeaderWritten = true
 	return nil
@@ -1622,7 +1736,8 @@ func WriterSidecar(sidecar io.Writer) WriterOption {
 // many files and want to direct each file's index to a separate sidecar.
 func (w *Writer) SetSidecar(sidecar io.Writer) error {
 	if !w.paramsOK {
-		return errClosed
+		// The error of the option that failed tells more than errClosed.
+		return w.err(errClosed)
 	}
 	if w.wroteStreamHeader {
 		return errors.New("minlz: SetSidecar must be called before the first write")
@@ -1633,24 +1748,63 @@ func (w *Writer) SetSidecar(sidecar io.Writer) error {
 	w.sidecar = sidecar
 	w.sidecarHeaderWritten = false
 	w.sidecarBase = 0
-	if sidecar != nil {
-		w.sidecarMaxBlock = 1 << bits.Len(uint(w.blockSize-1))
-	}
 	return nil
 }
 
-// makeHeader returns a stream identifier. simd sets the flag of streams with SIMD chunks.
-func makeHeader(blockSize int, simd bool) []byte {
-	hdr := append(make([]byte, 0, len(magicChunk)+1), magicChunk...)
+// makeHeader returns a stream identifier. simd sets the flag of streams with SIMD chunks,
+// and dict the flag of streams with a dictionary, in an extension byte.
+func makeHeader(blockSize int, simd, dict bool) []byte {
 	b := byte(bits.Len(uint(blockSize-1))) - 10
 	if simd {
 		b |= streamFlagSIMD
 	}
-	return append(hdr, b)
+	if dict {
+		return append([]byte("\xff\x07\x00\x00"+magicBody), b|streamFlagExt, streamFlagDict)
+	}
+	return append([]byte(magicChunk), b)
 }
 
 // header returns the stream identifier of w.
 // A sidecar gets the SIMD flag of its stream, so decoders without SIMD support reject it up front.
 func (w *Writer) header() []byte {
-	return makeHeader(w.blockSize, isSIMDLevel(w.level))
+	if w.dict != nil {
+		return makeHeader(w.blockSize+len(w.dict.content), isSIMDLevel(w.level), true)
+	}
+	return makeHeader(w.blockSize, isSIMDLevel(w.level), false)
+}
+
+// startStream writes the chunks that start the stream, if it hasn't started: the stream identifier, the dictionary chunk,
+// then the search info chunk, unless that goes to the sidecar. With sync they are written now, else queued.
+func (w *Writer) startStream(sync bool) error {
+	if w.wroteStreamHeader {
+		return nil
+	}
+	w.wroteStreamHeader = true
+	parts := [][]byte{w.header()}
+	if d := w.dict; d != nil && w.dictID {
+		parts = append(parts, binary.LittleEndian.AppendUint64([]byte{chunkTypeDictID, dictIDSize, 0, 0}, d.ID()))
+	} else if d != nil {
+		n := len(d.bare)
+		parts = append(parts, []byte{chunkTypeDict, byte(n), byte(n >> 8), byte(n >> 16)}, d.bare)
+	}
+	if w.sidecar == nil && w.searchCfg != nil {
+		parts = append(parts, w.searchCfg.marshalSearchInfoChunk())
+	}
+	for _, b := range parts {
+		if !sync {
+			res := make(chan result, 1)
+			w.output <- res
+			res <- result{startOffset: w.uncompWritten, b: b}
+			continue
+		}
+		n, err := w.writer.Write(b)
+		if err != nil {
+			return w.err(err)
+		}
+		if n != len(b) {
+			return w.err(io.ErrShortWrite)
+		}
+		w.written += int64(n)
+	}
+	return nil
 }

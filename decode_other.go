@@ -25,6 +25,11 @@ func minLZDecode(dst, src []byte) int {
 	return minLZDecodeGo(dst, src)
 }
 
+// minLZDecodeDict decodes a block that uses a dictionary. See minLZDecodeDictGo.
+func minLZDecodeDict(dst, src []byte, d0, offset int, cont []byte, ph *dictPhrases) int {
+	return minLZDecodeDictGo(dst, src, d0, offset, cont, ph)
+}
+
 // simdExec runs the first n operations of c. See simdExecGo.
 func simdExec(dst, lits []byte, c *simdChunk, n int, st *[4]int) {
 	simdExecGo(dst, lits, c, n, st)
@@ -36,7 +41,16 @@ func simdExecFlat(dst, lits []byte, c *simdChunk, k0, k int, cur [4]int, st *[4]
 	simdExecFlatGo(dst, lits, c, k0, k, cur, st)
 }
 
+// simdEntAsm runs no operations: simdExecEnt runs them all.
+func simdEntAsm(dst, cont, lits []byte, c *simdChunk, book *dictPhrases, k, n int, cur [4]int, end int, st *[4]int) int {
+	return k
+}
+
 func simdTokStatsAsm(tok []byte) (out, nLit, nRep, nEsc, n int, ok bool) { return 0, 0, 0, 0, 0, true }
+
+func simdEntStatsAsm(tok []byte) (out, nLit, nOff, nEsc, nEnt, bits, n int, ok bool) {
+	return 0, 0, 0, 0, 0, 0, 0, true
+}
 
 func simdLLStatsAsm(ll []byte) (sum, nEsc, n int, ok bool) { return 0, 0, 0, true }
 

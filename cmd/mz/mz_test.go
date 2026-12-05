@@ -16,15 +16,24 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
+	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
+	"github.com/klauspost/compress/zstd"
 	"github.com/minio/minlz"
+	"github.com/minio/minlz/internal/race"
+	"github.com/zeebo/xxh3"
 )
 
 // TestMain lets tests run the CLI in a child process, since exitErr exits.
@@ -204,6 +213,73 @@ func TestReadOnlyInPlace(t *testing.T) {
 			}
 			if entries, err := os.ReadDir(dir); err != nil || len(entries) != len(names) {
 				t.Errorf("directory has %d entries (err %v), want %v", len(entries), err, names)
+			}
+		})
+	}
+}
+
+// TestInPlaceSymlink checks that in-place output through a symlink replaces the file that the link names,
+// and the link stays a link.
+func TestInPlaceSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	data := bytes.Repeat([]byte("in place through a link\n"), 1<<12)
+	var buf bytes.Buffer
+	w := minlz.NewWriter(&buf, minlz.WriterUncompressed())
+	if _, err := w.Write(data); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	decStream := func(b []byte) ([]byte, error) {
+		return io.ReadAll(minlz.NewReader(bytes.NewReader(b)))
+	}
+	cases := []struct {
+		name, file, link string
+		in               []byte
+		args             []string
+		dec              func([]byte) ([]byte, error)
+	}{
+		{"recomp", "x.mz", "link.mz", buf.Bytes(), []string{"c", "-q", "-recomp", "link.mz"}, decStream},
+		{"recomp-sidecar", "x.mz", "link.mz", buf.Bytes(), []string{"c", "-q", "-recomp", "-search", "-search.sidecar", "link.mz"}, decStream},
+		{"stream", "x", "link", data, []string{"c", "-q", "-o", "link", "x"}, decStream},
+		{"block", "x", "link", data, []string{"c", "-q", "-block", "-o", "link", "x"}, func(b []byte) ([]byte, error) {
+			return minlz.Decode(nil, b)
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, tc.file)
+			if err := os.WriteFile(path, tc.in, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(tc.file, filepath.Join(dir, tc.link)); err != nil {
+				t.Skip("symlinks not supported:", err)
+			}
+			mzOK(t, dir, tc.args...)
+			b, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, err := tc.dec(b); err != nil || !bytes.Equal(got, data) || bytes.Equal(b, tc.in) {
+				t.Errorf("%s is not the output: %v", tc.file, err)
+			}
+			if st, err := os.Lstat(filepath.Join(dir, tc.link)); err != nil || st.Mode()&os.ModeSymlink == 0 {
+				t.Errorf("%s is no longer a link: %v", tc.link, err)
+			}
+			want := 2
+			if slices.Contains(tc.args, "-search.sidecar") {
+				// The sidecar goes with the file that the output replaces.
+				want = 3
+				if _, err := os.Stat(path + minlzSidecarExt); err != nil {
+					t.Error(err)
+				}
+			}
+			if entries, err := os.ReadDir(dir); err != nil || len(entries) != want {
+				t.Errorf("directory has %d entries (err %v), want %d", len(entries), err, want)
 			}
 		})
 	}
@@ -434,7 +510,9 @@ func runMZ(t *testing.T, dir, stdin string, args ...string) ([]byte, error) {
 	}
 	cmd := exec.Command(exe, args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "MZ_TEST_RUN_MAIN=1")
+	// Race builds sleep 1 s at exit to catch late races, which would take most of the time of these tests.
+	// Races while mz runs are still reported.
+	cmd.Env = append(os.Environ(), "MZ_TEST_RUN_MAIN=1", "GORACE="+os.Getenv("GORACE")+" atexit_sleep_ms=0")
 	if stdin != "" {
 		f, err := os.Open(filepath.Join(dir, stdin))
 		if err != nil {
@@ -448,4 +526,1008 @@ func runMZ(t *testing.T, dir, stdin string, args ...string) ([]byte, error) {
 		t.Fatal(err)
 	}
 	return output, err
+}
+
+// testDictRecords returns the JSON records seed to seed+n-1, which compress better with a dictionary of other records.
+func testDictRecords(seed, n int) []byte {
+	var b []byte
+	for v := seed; v < seed+n; v++ {
+		b = fmt.Appendf(b, `{"login":"user%d","id":%d,"type":"User","site_admin":%t,"name":"Some Name %d","bio":"text %d"}`+"\n",
+			v, v*7919, v%3 == 0, v%17, v%5)
+	}
+	return b
+}
+
+// testDictStream returns data compressed as a stream with opts.
+func testDictStream(t *testing.T, data []byte, opts ...minlz.WriterOption) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	w := minlz.NewWriter(&buf, opts...)
+	if _, err := w.Write(data); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// testWriteFiles writes files, by their names in dir, and the directories they are in.
+func testWriteFiles(t *testing.T, dir string, files map[string][]byte) {
+	t.Helper()
+	for name, b := range files {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// testFileIs fails unless the file name in dir holds want.
+func testFileIs(t *testing.T, dir, name string, want []byte) {
+	t.Helper()
+	if got, err := os.ReadFile(filepath.Join(dir, name)); err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("%s: got %d bytes (%v), want %d", name, len(got), err, len(want))
+	}
+}
+
+// mzOK runs mz in dir, which must succeed, and returns its output.
+func mzOK(t *testing.T, dir string, args ...string) []byte {
+	t.Helper()
+	out, err := runMZ(t, dir, "", args...)
+	if err != nil {
+		t.Fatalf("mz %v: %v\n%s", args, err, out)
+	}
+	return out
+}
+
+// mzFail runs mz in dir, which must exit with code 2, with want in its output.
+func mzFail(t *testing.T, dir, want string, args ...string) {
+	t.Helper()
+	out, err := runMZ(t, dir, "", args...)
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) || ee.ExitCode() != 2 || !bytes.Contains(out, []byte(want)) {
+		t.Fatalf("mz %v: got %v, want exit code 2 and %q in:\n%s", args, err, want, out)
+	}
+}
+
+// testCommentDate matches the first line of the comments of mz dict build and convert.
+const testCommentDate = `^Made by mz v\S+ on \d{4}-\d\d-\d\d \d\d:\d\d UTC\n`
+
+// testDictFile returns the dictionary in the file name in dir.
+func testDictFile(t *testing.T, dir, name string) *minlz.Dict {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := minlz.ParseDict(b)
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	return d
+}
+
+// testBare returns d without its comment, as streams include it.
+func testBare(t *testing.T, d *minlz.Dict) []byte {
+	t.Helper()
+	bare, err := d.WithComment("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return bare.Bytes()
+}
+
+// testDictBuilt returns the dictionaries that the output of mz dict build reports for levels,
+// which must be in dir as <id>.mzd.
+func testDictBuilt(t *testing.T, dir string, out []byte, levels ...string) []*minlz.Dict {
+	t.Helper()
+	var dicts []*minlz.Dict
+	for _, l := range levels {
+		label := fmt.Sprintf("%-13sdictionary ", "Level "+l+":")
+		i := bytes.Index(out, []byte(label))
+		if i < 0 || i+len(label)+19 > len(out) {
+			t.Fatalf("no level %s in:\n%s", l, out)
+		}
+		id := string(out[i+len(label):][:19])
+		b, err := os.ReadFile(filepath.Join(dir, id+minlzDictExt))
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := minlz.ParseDict(b)
+		if err != nil || dictIDString(d.ID()) != id {
+			t.Fatalf("level %s: dictionary %s: %v", l, id, err)
+		}
+		dicts = append(dicts, d)
+	}
+	return dicts
+}
+
+func TestDictBuild(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string][]byte{}
+	for i := range 20 {
+		files[fmt.Sprintf("s%02d.json", i)] = testDictRecords(i*30, 30)
+	}
+	testWriteFiles(t, dir, files)
+
+	// Each file is a sample, and each level gets the dictionary that suits it, named by its ID.
+	// Levels that get the same dictionary share its file, as some of these do now.
+	levels := []string{"xfast", "1", "ultra"}
+	out := mzOK(t, dir, "dict", "build", "-size", "1K", "-level", strings.Join(levels, ","), "s*.json")
+	dicts := testDictBuilt(t, dir, out, levels...)
+	ids := map[uint64]int{}
+	for i, d := range dicts {
+		f, ok := ids[d.ID()]
+		if !ok {
+			ids[d.ID()] = i
+		}
+		want := fmt.Sprintf("dictionary %s, %d bytes\n  content:   %d bytes, stored in ", dictIDString(d.ID()), len(d.Bytes()), d.ContentSize())
+		if ok {
+			want = fmt.Sprintf("dictionary %s, the same as for level %s", dictIDString(d.ID()), levels[f])
+		}
+		if !bytes.Contains(out, []byte(fmt.Sprintf("%-13s%s", "Level "+levels[i]+":", want))) || d.ContentSize() == 0 || d.ContentSize() > 1024 {
+			t.Errorf("level %s: want %q, content 1-1024 bytes, in:\n%s", levels[i], want, out)
+		}
+	}
+	if names, err := filepath.Glob(filepath.Join(dir, "*"+minlzDictExt)); err != nil || len(names) != len(ids) {
+		t.Errorf("%d dictionary files (%v), want %d", len(names), err, len(ids))
+	}
+	if !bytes.Contains(out, []byte("Samples:     20,")) || bytes.Contains(out, []byte("in stream:")) {
+		t.Errorf("output:\n%s", out)
+	}
+
+	// Pieces of the files are spread over them within the budget, and any concurrency builds the same dictionary.
+	out = mzOK(t, dir, "dict", "build", "-bs", "512", "-train", "16K", "-size", "4K", "-cpu", "1", "-o", "a.mzd", "s*.json")
+	mzOK(t, dir, "dict", "build", "-q", "-bs", "512", "-train", "16K", "-size", "4K", "-cpu", "4", "-o", "b.mzd", "s*.json")
+	// The comments may differ in the time.
+	a := testDictFile(t, dir, "a.mzd")
+	if !bytes.Equal(testBare(t, a), testBare(t, testDictFile(t, dir, "b.mzd"))) || a.ContentSize() == 0 || a.ContentSize() > 4096 {
+		t.Fatalf("a.mzd: content of %d bytes, or b.mzd differs", a.ContentSize())
+	}
+	var n, size int
+	if _, err := fmt.Sscanf(string(out), "Samples: %d, %d bytes.", &n, &size); err != nil || n < 30 || size > 16<<10 {
+		t.Errorf("%d samples of %d bytes (%v):\n%s", n, size, err, out)
+	}
+	// The test samples compress better with the dictionary.
+	if !bytes.Contains(out, []byte("with it (-")) {
+		t.Errorf("output:\n%s", out)
+	}
+
+	mzFail(t, dir, "at least 2", "dict", "build", "-train", "3K", "s00.json", "s01.json")
+	mzFail(t, dir, "-size", "dict", "build", "-size", "200K", "s*.json")
+	mzFail(t, dir, "-size out of range", "dict", "build", "-size", "63", "s*.json")
+	mzFail(t, dir, "-level", "dict", "build", "-level", "2,5", "s*.json")
+	mzFail(t, dir, "-o takes one level", "dict", "build", "-level", "1,2", "-o", "c.mzd", "s*.json")
+
+	// The smallest content size, and a stream with the dictionary.
+	mzOK(t, dir, "dict", "build", "-size", "64", "-level", "1", "-o", "s64.mzd", "s*.json")
+	if d := testDictFile(t, dir, "s64.mzd"); d.ContentSize() == 0 || d.ContentSize() > 64 {
+		t.Errorf("-size 64: content of %d bytes", d.ContentSize())
+	}
+	mzOK(t, dir, "c", "-q", "-dict", "s64.mzd", "-o", "s64.mz", "s00.json")
+	mzOK(t, dir, "d", "-q", "-o", "s64.out", "s64.mz")
+	testFileIs(t, dir, "s64.out", files["s00.json"])
+}
+
+func TestDictBuildPhrases(t *testing.T) {
+	if strconv.IntSize == 32 {
+		t.Skip("builds at Smallest hold 10 MiB of tables per candidate dictionary and worker, too much for 32 bits")
+	}
+	dir := t.TempDir()
+	files := map[string][]byte{}
+	for i := range 40 {
+		files[fmt.Sprintf("s%02d.json", i)] = testDictRecords(i*30, 30)
+	}
+	testWriteFiles(t, dir, files)
+	build := func(args ...string) ([]byte, *minlz.Dict) {
+		t.Helper()
+		out := mzOK(t, dir, append(append([]string{"dict", "build", "-size", "2K", "-o", "x.mzd"}, args...), "s*.json")...)
+		b, err := os.ReadFile(filepath.Join(dir, "x.mzd"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := minlz.ParseDict(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out, d
+	}
+	// phrases returns the number of phrases and their bytes in the dictionary that out reports.
+	phrases := func(out []byte) (n, size int) {
+		t.Helper()
+		i := bytes.Index(out, []byte("  phrases:   "))
+		if i < 0 {
+			t.Fatalf("no phrases in:\n%s", out)
+		}
+		if bytes.HasPrefix(out[i:], []byte("  phrases:   none,")) {
+			return 0, 0
+		}
+		if _, err := fmt.Sscanf(string(out[i:]), "  phrases:   %d phrases take %d bytes", &n, &size); err != nil {
+			t.Fatalf("%v in:\n%s", err, out)
+		}
+		return n, size
+	}
+
+	// The classic levels from 1 up get a phrase book, and any concurrency builds the same dictionary.
+	out, d := build("-classic", "-level", "2", "-cpu", "1")
+	n, size := phrases(out)
+	if i := d.Info(); n == 0 || i.PhraseEntries != n || size >= len(d.Bytes()) {
+		t.Fatalf("%d phrases in %d bytes, dictionary %+v, in:\n%s", n, size, i, out)
+	}
+	if c := d.ContentSize(); c > 2048 || !bytes.Contains(out, []byte(fmt.Sprintf("dictionary %s, %d bytes\n  content:   %d bytes, stored in ", dictIDString(d.ID()), len(d.Bytes()), c))) {
+		t.Errorf("output:\n%s", out)
+	}
+	_, d4 := build("-classic", "-level", "2", "-cpu", "4")
+	if !bytes.Equal(testBare(t, d4), testBare(t, d)) {
+		t.Error("-cpu 4 builds another dictionary than -cpu 1")
+	}
+	// A lower share keeps at least the phrases of a higher one.
+	var most int
+	trims := [][]string{{"-phrases.min", "0.0001%"}, {"-phrases.min", "1%"}, {"-phrases", "5"}, {"-phrases.size", "200"}, {"-effort", "1"}, {"-effort", "3"}}
+	if race.Enabled {
+		// Under race, the shares cover the workers; the other trims run without it.
+		trims = trims[:2]
+	}
+	for _, args := range trims {
+		out, d := build(append([]string{"-classic", "-level", "3"}, args...)...)
+		k, s := phrases(out)
+		if k == 0 || d.Info().PhraseEntries != k || args[1] == "1%" && k > most || args[0] == "-phrases" && k > 5 || args[0] == "-phrases.size" && s > 200 {
+			t.Errorf("%v: %d phrases in %d bytes, in:\n%s", args, k, s, out)
+		}
+		most = max(most, k)
+	}
+
+	// Without a phrase book, the content is stored compressed, unlike the dictionaries of mz dict convert,
+	// which have it as it is after 2 bytes.
+	for _, args := range [][]string{{"-classic", "-level", "xfast"}, {"-classic", "-level", "2", "-phrases", "0"}} {
+		out, d := build(args...)
+		k, reported := 0, bytes.Contains(out, []byte("phrases:"))
+		if reported {
+			k, _ = phrases(out)
+		}
+		if d.Info().PhraseEntries != -1 || len(testBare(t, d)) >= 9+2+d.ContentSize() || k != 0 || reported == (args[len(args)-1] == "0") {
+			t.Errorf("%v: dictionary of %d bytes, %+v, in:\n%s", args, len(d.Bytes()), d.Info(), out)
+		}
+	}
+	// SuperFastSIMD takes entries, unlike SuperFast.
+	if out, d := build("-level", "xfast"); d.Info().PhraseEntries <= 0 {
+		t.Errorf("-level xfast: no phrase book, in:\n%s", out)
+	}
+
+	for _, tc := range []struct{ arg, val, want string }{
+		{"-phrases", "65536", "-phrases out of range"},
+		{"-phrases", "-1", "-phrases out of range"},
+		{"-phrases.min", "0.1", "must be a percentage"},
+		{"-phrases.min", "0%", "must be a percentage"},
+		{"-phrases.min", "101%", "must be a percentage"},
+		{"-phrases.size", "1X", "unknown size suffix"},
+		{"-effort", "0", "-effort must be"},
+		{"-effort", "4", "-effort must be"},
+	} {
+		mzFail(t, dir, tc.want, "dict", "build", tc.arg, tc.val, "s*.json")
+	}
+}
+
+// TestDictBuildDirs checks that a directory stands for the files below it, and that the files are sorted, so that it,
+// its entries in any order and ** build the same dictionary, and that ** takes no file twice.
+func TestDictBuildDirs(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string][]byte{}
+	for i, name := range []string{"s/a/1.json", "s/a/b/2.json", "s/c/3.json", "s/4.txt"} {
+		files[name] = testDictRecords(1000*i, 40)
+	}
+	testWriteFiles(t, dir, files)
+	if err := os.Mkdir(filepath.Join(dir, "empty"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	re := regexp.MustCompile(`Level 1:\s+dictionary (\S+),`)
+	id := ""
+	for _, c := range []struct {
+		args    []string
+		samples int
+	}{{[]string{"s"}, 4}, {[]string{"s", "./s/4.txt"}, 4}, {[]string{"s/*"}, 4}, {[]string{"s/**"}, 4}, {[]string{"s/c", "s/4.txt", "s/a"}, 4}, {[]string{"s/a", "s/c"}, 3}, {[]string{"s/**/*.json"}, 3}} {
+		out := mzOK(t, dir, append([]string{"dict", "build", "-level", "1", "-size", "4K"}, c.args...)...)
+		m := re.FindSubmatch(out)
+		if !bytes.Contains(out, fmt.Appendf(nil, "Samples:     %d,", c.samples)) || m == nil {
+			t.Fatalf("%v: want %d samples in:\n%s", c.args, c.samples, out)
+		}
+		if c.samples == 4 && id != "" && string(m[1]) != id {
+			t.Errorf("%v: dictionary %s, want %s", c.args, m[1], id)
+		}
+		if c.samples == 4 {
+			id = string(m[1])
+		}
+	}
+	mzFail(t, dir, "no files in empty", "dict", "build", "empty")
+	// A dictionary isn't written over an input of the same name, here an empty one, which leaves the dictionary the same.
+	name := id + minlzDictExt
+	testWriteFiles(t, dir, map[string][]byte{name: nil})
+	mzFail(t, dir, fmt.Sprintf("output %q would overwrite an input", name), "dict", "build", "-level", "1", "-size", "4K", "s", name)
+	testFileIs(t, dir, name, nil)
+	mzFail(t, dir, "would overwrite an input", "dict", "build", "-o", filepath.Join("s", "4.txt"), "s")
+
+	// A link to a directory stands for the files below the directory.
+	if err := os.Symlink("s", filepath.Join(dir, "link")); err != nil {
+		t.Skip("symlinks not supported:", err)
+	}
+	out := mzOK(t, dir, "dict", "build", "-level", "1", "-size", "4K", "-o", "link.mzd", "link")
+	if m := re.FindSubmatch(out); !bytes.Contains(out, []byte("Samples:     4,")) || m == nil || string(m[1]) != id {
+		t.Errorf("want 4 samples and dictionary %s in:\n%s", id, out)
+	}
+}
+
+func TestDictBuildStream(t *testing.T) {
+	dir := t.TempDir()
+	data := testDictRecords(0, 3000)
+	testWriteFiles(t, dir, map[string][]byte{"x.json": data})
+	// One file is a stream with blocks of -bs minus the content. These are shorter than the samples of block starts,
+	// so the samples are whole blocks, and a quarter of them, spread over the file, are the test samples.
+	const block = 64<<10 - 4<<10
+	blocks := (len(data) + block - 1) / block
+	out := mzOK(t, dir, "dict", "build", "-bs", "64K", "-size", "4K", "-level", "1,2", "-cpu", "4", "x.json")
+	test := blocks - blocks*3/4
+	for _, want := range []string{
+		fmt.Sprintf("Stream:      %d blocks of %d bytes\n", blocks, block),
+		fmt.Sprintf("Samples:     the first %d bytes of %d blocks, %d bytes. Test samples: %d, %d bytes, not used for building\n",
+			block, blocks, len(data), test, test*block),
+	} {
+		if !bytes.Contains(out, []byte(want)) {
+			t.Errorf("want %q in:\n%s", want, out)
+		}
+	}
+	for _, d := range testDictBuilt(t, dir, out, "1", "2") {
+		want := fmt.Sprintf("in stream: the dictionary takes %d bytes in a stream that includes it", 4+len(testBare(t, d)))
+		if d.ContentSize() == 0 || d.ContentSize() > 4096 || !bytes.Contains(out, []byte(want)) {
+			t.Errorf("content of %d bytes, want %q in:\n%s", d.ContentSize(), want, out)
+		}
+	}
+
+	// A stream needs 2 blocks, and 4 for a reliable result.
+	mzFail(t, dir, "too small for 2 blocks", "dict", "build", "x.json")
+	mzFail(t, dir, "-bs out of range", "dict", "build", "-bs", "4K", "-size", "4K", "x.json")
+	// Blocks smaller than mz c takes.
+	mzFail(t, dir, "-bs out of range", "dict", "build", "-bs", "2K", "-size", "64", "-effort", "1", "x.json")
+	out = mzOK(t, dir, "dict", "build", "-bs", "128K", "-size", "4K", "-o", "w.mzd", "x.json")
+	if !bytes.Contains(out, []byte("has only 3 blocks of 126976 bytes, so the result is noisy")) {
+		t.Errorf("no warning in:\n%s", out)
+	}
+
+	// Samples are the first 1 MiB of blocks: of all 4 blocks by default, and of as many as -train holds.
+	const bigBlock = 2<<20 - 4<<10
+	big := testDictRecords(0, 60000)
+	if (len(big)+bigBlock-1)/bigBlock != 4 {
+		t.Fatalf("%d bytes are not 4 blocks", len(big))
+	}
+	testWriteFiles(t, dir, map[string][]byte{"big.json": big})
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{nil, "Samples:     the first 1048576 bytes of 4 blocks, "},
+		{[]string{"-train", "2M"}, "Samples:     the first 1048576 bytes of 2 blocks, "},
+	} {
+		// Under race, the build of 2 blocks covers the workers; the build of 4 runs without it.
+		if race.Enabled && tc.args == nil {
+			continue
+		}
+		out := mzOK(t, dir, slices.Concat([]string{"dict", "build", "-bs", "2M", "-size", "4K", "-cpu", "4", "-o", "b.mzd"}, tc.args, []string{"big.json"})...)
+		if !bytes.Contains(out, []byte(tc.want)) {
+			t.Errorf("%v: want %q in:\n%s", tc.args, tc.want, out)
+		}
+	}
+}
+
+func TestDictSamples(t *testing.T) {
+	// Each 4-byte word holds its offset, so a sample shows where it starts.
+	file := make([]byte, 10300)
+	for i := 0; i+4 <= len(file); i += 4 {
+		binary.LittleEndian.PutUint32(file[i:], uint32(i))
+	}
+	dir := t.TempDir()
+	testWriteFiles(t, dir, map[string][]byte{"f": file, "g": file[:3000]})
+	// Pieces of 1000 bytes of both files, the last of f of 300, spread evenly within a budget of 4000 bytes.
+	// They are read in the order of the pieces, after one another in one buffer.
+	files := []string{filepath.Join(dir, "f"), filepath.Join(dir, "g")}
+	samples := readSamples(files, dictPieces(files, 1000, 4000, 0))
+	want := []int{3000, 6000, 9000, 2000}
+	if len(samples) != len(want) {
+		t.Fatalf("%d samples, want %d", len(samples), len(want))
+	}
+	for i, s := range samples {
+		if off := want[i]; !bytes.Equal(s, file[off:off+1000]) {
+			t.Errorf("sample %d starts at %d with %d bytes, want %d", i, binary.LittleEndian.Uint32(s), len(s), off)
+		}
+		if i > 0 && &samples[i-1][:len(samples[i-1])+1][len(samples[i-1])] != &s[0] {
+			t.Errorf("sample %d doesn't follow sample %d in memory", i, i-1)
+		}
+	}
+	// Whole files are samples, spread evenly too.
+	if samples := readSamples(files, dictPieces(files, 0, 3000, 1<<20)); len(samples) != 1 || !bytes.Equal(samples[0], file[:3000]) {
+		t.Errorf("%d whole files", len(samples))
+	}
+	// Without a piece size, files larger than the largest sample are cut into pieces of it.
+	samples = readSamples(files, dictPieces(files, 0, 1<<20, 4000))
+	if len(samples) != 4 || !bytes.Equal(samples[0], file[:4000]) || !bytes.Equal(samples[2], file[8000:]) || !bytes.Equal(samples[3], file[:3000]) {
+		t.Errorf("%d samples of files cut at the largest sample", len(samples))
+	}
+	// Spread evenly, small files come before the budget's share allows them, and the large one doesn't fit,
+	// so the pieces that fit are taken, in their order.
+	testWriteFiles(t, dir, map[string][]byte{"a": file[:4096], "b": file[:4096], "c": make([]byte, 64<<10)})
+	uneven := []string{filepath.Join(dir, "a"), filepath.Join(dir, "b"), filepath.Join(dir, "c")}
+	if p := dictPieces(uneven, 0, 8192, 1<<20); !slices.Equal(p, []samplePiece{{0, 0, 4096}, {1, 0, 4096}}) {
+		t.Errorf("pieces of uneven files: %v", p)
+	}
+	// A file named twice, in two spellings, gets the same place whatever the order of the names.
+	t.Chdir(dir)
+	if x, y := sampleFiles([]string{uneven[1], "b", "a"}), sampleFiles([]string{"b", uneven[1], "a"}); !slices.Equal(x, y) {
+		t.Errorf("sample files depend on the order of the names: %v and %v", x, y)
+	}
+}
+
+func TestDictBuildTables(t *testing.T) {
+	dir := t.TempDir()
+	testWriteFiles(t, dir, map[string][]byte{"x.json": testDictRecords(0, 20000)})
+	build := func(args ...string) ([]byte, int) {
+		t.Helper()
+		out := mzOK(t, dir, slices.Concat([]string{"dict", "build", "-bs", "20K", "-size", "4K", "-cpu", "4", "-o", "x.mzd"}, args, []string{"x.json"})...)
+		b, err := os.ReadFile(filepath.Join(dir, "x.mzd"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := minlz.ParseDict(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, k := range d.Info().Tables {
+			n += k
+		}
+		return out, n
+	}
+	// SIMD blocks of 16 KiB take tables of the dictionary.
+	out, n := build("-level", "1")
+	if want := fmt.Sprintf("  tables:    %d tables take ", n); n < 2 || !bytes.Contains(out, []byte(want)) {
+		t.Errorf("%d tables, want %q in:\n%s", n, want, out)
+	}
+	if race.Enabled {
+		// The build above covers the workers; the builds without tables run without the race detector.
+		return
+	}
+	// None without -tables, and none at the classic levels, where the output says nothing of them.
+	for _, args := range [][]string{{"-level", "1", "-tables", "0"}, {"-level", "1", "-classic"}} {
+		if out, n := build(args...); n != 0 || bytes.Contains(out, []byte("tables:")) {
+			t.Errorf("%v: %d tables in:\n%s", args, n, out)
+		}
+	}
+	mzFail(t, dir, "-tables out of range", "dict", "build", "-tables", "5", "x.json")
+}
+
+func TestDictInfo(t *testing.T) {
+	content := []byte("info test content")
+	// Repeat position 3, and a phrase book of "ab" and "cde" stored as it is.
+	book := []byte{2, 0, 2, 3, 'a', 'b', 'c', 'd', 'e'}
+	body := append([]byte{1 | 4, 3, byte(2 + len(book)), 0, 0}, book...)
+	body = append(append(body, 0, 0), content...)
+	phrased := append(binary.LittleEndian.AppendUint64(nil, xxh3.Hash(body)), body...)
+	plain, err := minlz.NewDict(content, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	// A line of the comment with a control character shows quoted.
+	commented, err := plain.WithComment("first line\nsecond\x1b[31mline\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	testWriteFiles(t, dir, map[string][]byte{"p.mzd": phrased, "c.mzd": commented.Bytes(), "bad.mzd": append(slices.Clone(phrased), 0)})
+	out := mzOK(t, dir, "dict", "info", "p.mzd", "c.mzd")
+	for _, want := range []string{
+		fmt.Sprintf("p.mzd:\n  ID:           %s\n  Size:         %d bytes\n  Content:      17 bytes\n  Repeat:       3\n"+
+			"  Tables:       none\n  Phrase book:  2 phrases, 5 bytes\n  Comment:      none\n  Valid:        yes\n", dictIDString(binary.LittleEndian.Uint64(phrased)), len(phrased)),
+		fmt.Sprintf("c.mzd:\n  ID:           %s\n  Size:         %d bytes\n  Content:      17 bytes\n  Repeat:       none\n"+
+			"  Tables:       none\n  Phrase book:  none\n  Comment:      first line\n"+`                "second\x1b[31mline"`+"\n  Valid:        yes\n",
+			dictIDString(plain.ID()), len(commented.Bytes())),
+	} {
+		if !bytes.Contains(out, []byte(want)) {
+			t.Errorf("want:\n%s\nin:\n%s", want, out)
+		}
+	}
+	mzFail(t, dir, fmt.Sprintf("bad.mzd:\n  ID:           %s\n  Size:         %d bytes\n  Valid:        no, minlz: corrupt input",
+		dictIDString(binary.LittleEndian.Uint64(phrased)), len(phrased)+1), "dict", "info", "c.mzd", "bad.mzd")
+}
+
+// TestDictComment checks the comment that mz dict build writes, and mz dict comment, which shows and changes
+// comments in place without changing the ID, also in a read-only file.
+func TestDictComment(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string][]byte{"x": testDictRecords(1000, 50), "ex/f": nil, "parts/f": nil}
+	for i := range 20 {
+		files[fmt.Sprintf("s%02d.json", i)] = testDictRecords(i*30, 30)
+	}
+	testWriteFiles(t, dir, files)
+	mzFail(t, dir, "at most 16384 bytes", "dict", "build", "-comment", strings.Repeat("x", 16385), "s*.json")
+	out := mzOK(t, dir, "dict", "build", "-size", "1K", "-level", "2", "-phrases", "100", "-cpu", "2", "-comment", "for the tests", "s*.json")
+	d := testDictBuilt(t, dir, out, "2")[0]
+	var without, with int
+	if i := bytes.Index(out, []byte("  test:      ")); i < 0 {
+		t.Fatalf("no test in:\n%s", out)
+	} else if _, err := fmt.Sscanf(string(out[i:]), "  test:      compressed to %d bytes without the dictionary, %d bytes with it", &without, &with); err != nil {
+		t.Fatal(err)
+	}
+	want := regexp.MustCompile(testCommentDate + regexp.QuoteMeta("mz dict build -level=2 -phrases=100 -size=1K\nInput: 20 files: s*.json\nSamples: 20 (") +
+		`\d+ bytes\), \d+ of them test samples, not used for building\n` +
+		regexp.QuoteMeta(fmt.Sprintf("Level 2: the test samples compress to %d bytes, ", with)) + `[-+]\d+\.\d% ` +
+		regexp.QuoteMeta(fmt.Sprintf("against %d without the dictionary\nfor the tests", without)) + "$")
+	if !want.MatchString(d.Comment()) {
+		t.Fatalf("comment:\n%s", d.Comment())
+	}
+
+	name := dictFileName(d.ID())
+	if out := mzOK(t, dir, "dict", "comment", name); string(out) != d.Comment()+"\n" {
+		t.Fatalf("shows:\n%s", out)
+	}
+	check := func(want string) {
+		t.Helper()
+		c := testDictFile(t, dir, name)
+		if c.ID() != d.ID() || c.Comment() != want || !bytes.Equal(testBare(t, c), testBare(t, d)) {
+			t.Fatalf("comment %q, want %q", c.Comment(), want)
+		}
+	}
+	mzOK(t, dir, "dict", "comment", "-add", "line", name)
+	check(d.Comment() + "\nline")
+	mzOK(t, dir, "dict", "comment", "-set", "only é", name)
+	check("only é")
+	if out := mzOK(t, dir, "dict", "info", "-save", "parts", name); !bytes.Contains(out, []byte("  Comment:      only é\n")) {
+		t.Errorf("info:\n%s", out)
+	}
+	testFileIs(t, dir, filepath.Join("parts", dictIDString(d.ID())+".comment.txt"), []byte("only é"))
+	p := filepath.Join(dir, name)
+	if err := os.Chmod(p, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	mzOK(t, dir, "dict", "comment", "-clear", name)
+	check("")
+	if st, err := os.Stat(p); err != nil || st.Mode().Perm()&0o200 != 0 {
+		t.Errorf("mode %v: %v", st.Mode(), err)
+	}
+	if err := os.Chmod(p, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out := mzOK(t, dir, "dict", "comment", name); len(out) != 0 {
+		t.Errorf("shows %q without a comment", out)
+	}
+	// Saving the parts without a comment removes the comment saved before, and fails if it can't.
+	saved := filepath.Join("parts", dictIDString(d.ID())+".comment.txt")
+	mzOK(t, dir, "dict", "info", "-save", "parts", name)
+	if _, err := os.Stat(filepath.Join(dir, saved)); !os.IsNotExist(err) {
+		t.Errorf("%s: %v", saved, err)
+	}
+	testWriteFiles(t, dir, map[string][]byte{filepath.Join(saved, "f"): nil})
+	mzFail(t, dir, "remove "+saved, "dict", "info", "-save", "parts", name)
+	if tmp, _ := filepath.Glob(filepath.Join(dir, ".tmp-*")); tmp != nil {
+		t.Errorf("left %v", tmp)
+	}
+	mzFail(t, dir, "give one of", "dict", "comment", "-set", "x", "-clear", name)
+	mzFail(t, dir, "at most 16384 bytes", "dict", "comment", "-set", strings.Repeat("x", 16385), name)
+	// Lines with control characters are shown quoted.
+	mzOK(t, dir, "dict", "comment", "-set", "a\x1b]0;title\a\nok", name)
+	if out := mzOK(t, dir, "dict", "comment", name); string(out) != `"a\x1b]0;title\a"`+"\nok\n" {
+		t.Errorf("shows %q", out)
+	}
+	// Through a link, the file that it names gets the comment, and the link stays a link.
+	t.Run("symlink", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("symlinks need privileges on Windows")
+		}
+		link := filepath.Join(dir, "current.mzd")
+		if err := os.Symlink(name, link); err != nil {
+			t.Skip("symlinks not supported:", err)
+		}
+		mzOK(t, dir, "dict", "comment", "-set", "linked", "current.mzd")
+		if c := testDictFile(t, dir, name); c.ID() != d.ID() || c.Comment() != "linked" {
+			t.Errorf("comment %q", c.Comment())
+		}
+		if st, err := os.Lstat(link); err != nil || st.Mode()&os.ModeSymlink == 0 {
+			t.Errorf("%s is no longer a link: %v", link, err)
+		}
+	})
+
+	// Streams include the dictionary without its comment, and extracting keeps a file that holds it.
+	mzOK(t, dir, "dict", "comment", "-set", "again", name)
+	mzOK(t, dir, "c", "-q", "-dict", name, "-o", "x.mz", "x")
+	mzOK(t, dir, "dict", "extract", "-q", "-o", "ex", "x.mz")
+	testFileIs(t, dir, filepath.Join("ex", name), testBare(t, d))
+	mzOK(t, dir, "dict", "extract", "-q", "x.mz")
+	check("again")
+
+	// -phrases.anylevel shapes the dictionary, so the comment records it. When what mz adds makes the comment
+	// too long, the comment holds the text of -comment alone.
+	build := []string{"dict", "build", "-size", "1K", "-level", "2", "-phrases", "100", "-cpu", "2", "-phrases.anylevel", "-o", "a.mzd"}
+	mzOK(t, dir, append(build, "s*.json")...)
+	if c := testDictFile(t, dir, "a.mzd").Comment(); !strings.Contains(c, "mz dict build -level=2 -phrases=100 -phrases.anylevel=true -size=1K\n") {
+		t.Errorf("comment:\n%s", c)
+	}
+	long := strings.Repeat("x", 16300)
+	if out := mzOK(t, dir, append(build, "-comment", long, "s*.json")...); !bytes.Contains(out, []byte("holds only the text of -comment")) {
+		t.Errorf("output:\n%s", out)
+	}
+	if c := testDictFile(t, dir, "a.mzd").Comment(); c != long {
+		t.Errorf("comment of %d bytes, want the %d of -comment", len(c), len(long))
+	}
+}
+
+// testZstdRepeat returns the zstd dictionary zd, whose content has size bytes, with the first repeat offset r.
+func testZstdRepeat(zd []byte, size, r int) []byte {
+	zd = slices.Clone(zd)
+	binary.LittleEndian.PutUint32(zd[len(zd)-size-12:], uint32(r))
+	return zd
+}
+
+func TestDictConvert(t *testing.T) {
+	const maxContent = minlz.MaxDictContentSize
+	hist := testDictRecords(0, 1500)
+	tail := hist[len(hist)-maxContent:]
+	var samples [][]byte
+	for i := range 20 {
+		samples = append(samples, testDictRecords(2000+i*20, 20))
+	}
+	zd, err := zstd.BuildDict(zstd.BuildDictOptions{ID: 1234, Contents: samples, History: hist})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if z, err := zstd.InspectDictionary(zd); err != nil || !bytes.Equal(z.Content(), hist) {
+		t.Fatalf("zstd dictionary content: %v", err)
+	}
+	content := testDictRecords(5000, 10)
+	s2Dict := func(r int) []byte { return append(binary.AppendUvarint(nil, uint64(r)), content...) }
+	newDict := func(c []byte, pos int) *minlz.Dict {
+		d, err := minlz.NewDict(c, pos)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	for _, tc := range []struct {
+		name string
+		in   []byte
+		args []string
+		want *minlz.Dict
+	}{
+		{"zstd", testZstdRepeat(zd, len(hist), 1000), nil, newDict(tail, maxContent-1000)},
+		// Offset 1 is the offset blocks start with without a repeat position.
+		{"zstd-repeat-1", testZstdRepeat(zd, len(hist), 1), []string{"-from", "zstd"}, newDict(tail, -1)},
+		{"zstd-repeat-cut", testZstdRepeat(zd, len(hist), len(hist)), nil, newDict(tail, -1)},
+		{"s2", s2Dict(10), []string{"-from", "s2"}, newDict(content, 10)},
+		{"s2-repeat-size", s2Dict(len(content)), []string{"-from", "s2"}, newDict(content, -1)},
+		{"raw", hist, nil, newDict(tail, -1)},
+		{"raw-from", content, []string{"-from", "raw"}, newDict(content, -1)},
+		{"minlz", newDict(content, 5).Bytes(), nil, newDict(content, 5)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			testWriteFiles(t, dir, map[string][]byte{"in": tc.in})
+			mzOK(t, dir, slices.Concat([]string{"dict", "convert"}, tc.args, []string{"in"})...)
+			mzOK(t, dir, slices.Concat([]string{"dict", "convert", "-q", "-o", "out"}, tc.args, []string{"in"})...)
+			// A MinLZ dictionary is kept as it is, the others get a comment of how they were made.
+			cmd := "mz dict convert"
+			if tc.args != nil {
+				cmd += " " + tc.args[0] + "=" + tc.args[1]
+			}
+			comment := regexp.MustCompile(testCommentDate + regexp.QuoteMeta(fmt.Sprintf("%s\nInput: in, %d bytes: ", cmd, len(tc.in))) + `[^\n]+$`)
+			for _, name := range []string{dictFileName(tc.want.ID()), "out"} {
+				d := testDictFile(t, dir, name)
+				if !bytes.Equal(testBare(t, d), tc.want.Bytes()) || (tc.name == "minlz") != (d.Comment() == "") || d.Comment() != "" && !comment.MatchString(d.Comment()) {
+					t.Fatalf("%s: comment %q", name, d.Comment())
+				}
+			}
+		})
+	}
+
+	// -comment adds a line, also to the comment of a MinLZ dictionary.
+	dir := t.TempDir()
+	mine, err := newDict(content, 5).WithComment("mine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	testWriteFiles(t, dir, map[string][]byte{"raw": content, "mine.mzd": mine.Bytes()})
+	mzOK(t, dir, "dict", "convert", "-q", "-o", "a.mzd", "-comment", "added", "raw")
+	mzOK(t, dir, "dict", "convert", "-q", "-o", "b.mzd", "-comment", "added", "mine.mzd")
+	if d := testDictFile(t, dir, "a.mzd"); !strings.HasSuffix(d.Comment(), "raw content\nadded") {
+		t.Errorf("a.mzd: comment %q", d.Comment())
+	}
+	if d := testDictFile(t, dir, "b.mzd"); d.Comment() != "mine\nadded" || d.ID() != mine.ID() {
+		t.Errorf("b.mzd: comment %q", d.Comment())
+	}
+	mzFail(t, dir, "at most 16384 bytes", "dict", "convert", "-o", "c.mzd", "-comment", strings.Repeat("x", 16385), "raw")
+	testWriteFiles(t, dir, map[string][]byte{"z": append(slices.Clone(zstdDictMagic), make([]byte, 100)...), "s": s2Dict(1)[:10]})
+	mzFail(t, dir, "zstd dictionary", "dict", "convert", "z")
+	mzFail(t, dir, "not an S2 dictionary", "dict", "convert", "-from", "s2", "s")
+	mzFail(t, dir, "-from", "dict", "convert", "-from", "lz4", "s")
+}
+
+func TestDictStreams(t *testing.T) {
+	t.Setenv("MZ_DICT_PATH", "")
+	data := testDictRecords(0, 1000)
+	d, err := minlz.NewDict(testDictRecords(100000, 80), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, missing := dictFileName(d.ID()), "dictionary "+dictIDString(d.ID())+" missing"
+	dir := t.TempDir()
+	testWriteFiles(t, dir, map[string][]byte{"x": data, "d.mzd": d.Bytes()})
+
+	// Streams include the dictionary, or with -dict.id only name it, at every level.
+	for _, level := range [][]string{{}, {"-0"}, {"-xfast"}, {"-1"}, {"-3"}, {"-ultra"}, {"-classic"}, {"-classic", "-ultra"}, {"-simd.delta"}} {
+		for _, byID := range []bool{false, true} {
+			args := append([]string{"c", "-q", "-verify", "-dict", "d.mzd", "-o", "x.mz"}, level...)
+			if byID {
+				args = append(args, "-dict.id")
+			}
+			mzOK(t, dir, append(args, "x")...)
+			stream, err := os.ReadFile(filepath.Join(dir, "x.mz"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := io.ReadAll(minlz.NewReader(bytes.NewReader(stream)))
+			if byID && !errors.Is(err, minlz.ErrDictMissing) || !byID && (err != nil || !bytes.Equal(got, data)) {
+				t.Fatalf("%v: decoding without the dictionary: %v", args, err)
+			}
+			mzOK(t, dir, "d", "-q", "-dict", "d.mzd", "-o", "y", "x.mz")
+			testFileIs(t, dir, "y", data)
+		}
+	}
+
+	// A stream that only names its dictionary needs it, also to seek.
+	testWriteFiles(t, dir, map[string][]byte{"in/s.mz": testDictStream(t, data, minlz.WriterDictID(d), minlz.WriterBlockSize(32<<10), minlz.WriterAddIndex(true))})
+	mzFail(t, dir, missing, "d", "-o", "y", "in/s.mz")
+	mzFail(t, dir, missing, "d", "-offset", "50000", "-o", "y", "in/s.mz")
+	if out := mzOK(t, dir, "cat", "-dict", "d.mzd", "in/s.mz"); !bytes.Equal(out, data) {
+		t.Fatal("cat -dict: wrong output")
+	}
+	if out := mzOK(t, dir, "tail", "-dict", "d.mzd", "-tail", "1000", "in/s.mz"); !bytes.Equal(out, data[len(data)-1000:]) {
+		t.Fatal("tail -dict: wrong output")
+	}
+	mzFail(t, dir, "not a directory", "d", "-dict.dir", "nodir", "-o", "y", "in/s.mz")
+
+	// It is found as <id>.mzd next to the input, in the current directory, in -dict.dir or in MZ_DICT_PATH,
+	// in this order: the places after the one that has it hold another dictionary.
+	other, err := minlz.NewDict(testDictRecords(200000, 10), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MZ_DICT_PATH", filepath.Join(dir, "p1")+string(os.PathListSeparator)+filepath.Join(dir, "p2"))
+	places := []string{"in", ".", "dicts", "p2"}
+	for i, at := range places {
+		t.Run(at, func(t *testing.T) {
+			files := map[string][]byte{filepath.Join(at, file): d.Bytes()}
+			for _, p := range places[i+1:] {
+				files[filepath.Join(p, file)] = other.Bytes()
+			}
+			testWriteFiles(t, dir, files)
+			defer func() {
+				for name := range files {
+					os.Remove(filepath.Join(dir, name))
+				}
+			}()
+			mzOK(t, dir, "d", "-q", "-dict.dir", "dicts", "-o", "y", "in/s.mz")
+			testFileIs(t, dir, "y", data)
+			mzOK(t, dir, "d", "-q", "-dict.dir", "dicts", "-offset", "50000", "-o", "y", "in/s.mz")
+			testFileIs(t, dir, "y.part", data[50000:])
+		})
+	}
+	// -dict comes first.
+	testWriteFiles(t, dir, map[string][]byte{filepath.Join("in", file): other.Bytes()})
+	mzFail(t, dir, "has the ID "+dictIDString(other.ID()), "d", "-o", "y", "in/s.mz")
+	mzOK(t, dir, "d", "-q", "-dict", "d.mzd", "-o", "y", "in/s.mz")
+	testFileIs(t, dir, "y", data)
+	os.Remove(filepath.Join(dir, "in", file))
+
+	// Recompressing finds the dictionary of the input as mz d does, whatever the -dict of the output.
+	testWriteFiles(t, dir, map[string][]byte{filepath.Join("in", file): d.Bytes(), "o.mzd": other.Bytes()})
+	mzOK(t, dir, "c", "-q", "-recomp", "-verify", "-dict", "o.mzd", "-dict.id", "-o", "r.mz", "in/s.mz")
+	mzOK(t, dir, "d", "-q", "-dict", "o.mzd", "-o", "y", "r.mz")
+	testFileIs(t, dir, "y", data)
+	os.Remove(filepath.Join(dir, "in", file))
+
+	// Blocks are encoded with the dictionary, and need it given, as they don't name it.
+	mzOK(t, dir, "c", "-q", "-block", "-verify", "-dict", "d.mzd", "-o", "x.mzb", "x")
+	block, err := os.ReadFile(filepath.Join(dir, "x.mzb"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := d.Decode(nil, block); err != nil || !bytes.Equal(got, data) {
+		t.Fatalf("block: %v", err)
+	}
+	if _, err := minlz.Decode(nil, block); !errors.Is(err, minlz.ErrDictMissing) {
+		t.Fatalf("block decodes without the dictionary: %v", err)
+	}
+	mzOK(t, dir, "d", "-q", "-dict", "d.mzd", "-o", "y", "x.mzb")
+	testFileIs(t, dir, "y", data)
+	testWriteFiles(t, dir, map[string][]byte{file: d.Bytes()})
+	mzFail(t, dir, "give the dictionary of the block with -dict", "d", "-o", "y", "x.mzb")
+	mzFail(t, dir, "give one -dict", "d", "-dict", "d.mzd,d.mzd", "-o", "y", "x.mzb")
+
+	// No output overwrites a -dict file, which streams that only name the dictionary need.
+	testWriteFiles(t, dir, map[string][]byte{"d.mzs": d.Bytes()})
+	for _, args := range [][]string{
+		{"c", "-dict", "d.mzd", "-dict.id", "-o", "d.mzd", "x"},
+		{"c", "-dict", "d.mzd", "-dict.id", "-o", "./d.mzd", "d.mzd"},
+		{"c", "-block", "-dict", "d.mzd", "-o", "./d.mzd", "d.mzd"},
+		{"c", "-block", "-dict", "d.mzd", "-o", "d.mzd", "x"},
+		{"c", "-dict", "d.mzs", "-search", "-search.sidecar", "-o", "d", "x"},
+		{"d", "-dict", "d.mzd", "-o", "d.mzd", "in/s.mz"},
+		{"sidecar", "build", "-dict", "d.mzd", "-o", "d.mzd", "in/s.mz"},
+	} {
+		mzFail(t, dir, "would overwrite an input", args...)
+		testFileIs(t, dir, "d.mzd", d.Bytes())
+		testFileIs(t, dir, "d.mzs", d.Bytes())
+	}
+
+	// Nor does -rm remove it, and it refuses before writing any output. Streams that include it don't need it.
+	os.Remove(filepath.Join(dir, "x.mz"))
+	os.Remove(filepath.Join(dir, "x.mzb"))
+	for _, args := range [][]string{
+		{"c", "-q", "-rm", "-dict", "d.mzd", "-dict.id", "x", "./d.mzd"},
+		{"c", "-q", "-rm", "-block", "-dict", "d.mzd", "x", "d.mzd"},
+	} {
+		mzFail(t, dir, "-rm would remove", args...)
+		testFileIs(t, dir, "x", data)
+		testFileIs(t, dir, "d.mzd", d.Bytes())
+		for _, out := range []string{"x.mz", "x.mzb"} {
+			if _, err := os.Stat(filepath.Join(dir, out)); err == nil {
+				t.Fatalf("%v wrote %s", args, out)
+			}
+		}
+	}
+	mzOK(t, dir, "c", "-q", "-rm", "-dict", "d.mzd", "-dict.id", "x")
+	mzOK(t, dir, "c", "-q", "-rm", "-dict", "d.mzd", "d.mzd")
+	mzOK(t, dir, "d", "-q", "d.mzd.mz")
+	mzOK(t, dir, "d", "-q", "-dict", "d.mzd", "-o", "y", "x.mz")
+	testFileIs(t, dir, "y", data)
+}
+
+func TestDictBench(t *testing.T) {
+	d, err := minlz.NewDict(testDictRecords(100000, 80), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	testWriteFiles(t, dir, map[string][]byte{"x": testDictRecords(0, 1000), "d.mzd": d.Bytes()})
+	// -bench compresses with and without the dictionary, and -verify decodes with it, also streams that only name it.
+	for _, args := range [][]string{{"-bench", "2", "-bs", "16K"}, {"-bench", "1", "-verify", "-dict.id", "-bs", "16K"}, {"-bench", "1", "-verify", "-block", "-cpu", "1"}} {
+		out := mzOK(t, dir, append(append([]string{"c", "-dict", "d.mzd"}, args...), "x")...)
+		for _, want := range []string{"without dictionary", "with dictionary", "Dictionary: "} {
+			if !bytes.Contains(out, []byte(want)) {
+				t.Errorf("%v: want %q in:\n%s", args, want, out)
+			}
+		}
+	}
+}
+
+func TestDictExtract(t *testing.T) {
+	t.Setenv("MZ_DICT_PATH", "")
+	data := testDictRecords(0, 300)
+	var dicts [3]*minlz.Dict
+	for i := range dicts {
+		d, err := minlz.NewDict(testDictRecords(100000*(i+1), 50), -1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dicts[i] = d
+	}
+	// Streams that include dictionaries 0, 0 again and 1, and that only name 0 and 2.
+	first := testDictStream(t, data, minlz.WriterDict(dicts[0]))
+	cat := slices.Concat(first, first, testDictStream(t, data, minlz.WriterDictID(dicts[0])),
+		testDictStream(t, data, minlz.WriterDict(dicts[1])), testDictStream(t, data, minlz.WriterDictID(dicts[2])))
+	dir := t.TempDir()
+	testWriteFiles(t, dir, map[string][]byte{"cat.mz": cat, "id.mz": testDictStream(t, data, minlz.WriterDictID(dicts[1])),
+		"cut1.mz": cat[:100], "cut2.mz": cat[:len(first)-10]})
+	out := mzOK(t, dir, "dict", "extract", "cat.mz")
+	for _, d := range dicts[:2] {
+		testFileIs(t, dir, dictFileName(d.ID()), d.Bytes())
+	}
+	if _, err := os.Stat(filepath.Join(dir, dictFileName(dicts[2].ID()))); err == nil {
+		t.Error("a dictionary that is only named was written")
+	}
+	// One line per dictionary written, and one on stderr for the one only named.
+	want := fmt.Sprintf("%s: %d bytes from cat.mz at offset 11\n", dictFileName(dicts[0].ID()), len(dicts[0].Bytes()))
+	if bytes.Count(out, []byte(" bytes from cat.mz at offset ")) != 2 || !bytes.Contains(out, []byte(want)) ||
+		bytes.Count(out, []byte("is only named")) != 1 || !bytes.Contains(out, []byte(dictIDString(dicts[2].ID())+" at offset")) {
+		t.Errorf("output:\n%s", out)
+	}
+	// The extracted dictionary decodes a stream that only names it, found next to it.
+	mzOK(t, dir, "d", "-q", "-o", "y", "id.mz")
+	testFileIs(t, dir, "y", data)
+
+	// A file that holds the dictionary is kept, also with -safe, which refuses to overwrite another.
+	if out := mzOK(t, dir, "dict", "extract", "-safe", "cat.mz"); bytes.Count(out, []byte("already, kept")) != 2 {
+		t.Errorf("output:\n%s", out)
+	}
+	testWriteFiles(t, dir, map[string][]byte{dictFileName(dicts[0].ID()): []byte("other")})
+	mzFail(t, dir, "exists", "dict", "extract", "-safe", "cat.mz")
+	testWriteFiles(t, dir, map[string][]byte{"out/f": nil})
+	mzOK(t, dir, "dict", "extract", "-q", "-o", "out", "cat.mz")
+	testFileIs(t, dir, filepath.Join("out", dictFileName(dicts[1].ID())), dicts[1].Bytes())
+	mzFail(t, dir, "is not a MinLZ stream", "dict", "extract", "y")
+	mzFail(t, dir, "cut1.mz: unexpected EOF", "dict", "extract", "-o", "out", "cut1.mz")
+	mzFail(t, dir, "cut2.mz: unexpected EOF", "dict", "extract", "-o", "out", "cut2.mz")
+
+	// No dictionary is written over an input: a stream named as the dictionary it includes, or a later input.
+	self, two := dictFileName(dicts[2].ID()), testDictStream(t, data, minlz.WriterDict(dicts[2]))
+	testWriteFiles(t, dir, map[string][]byte{self: two, "two.mz": two})
+	mzFail(t, dir, "would overwrite an input", "dict", "extract", self)
+	testFileIs(t, dir, self, two)
+	mzFail(t, dir, "would overwrite an input", "dict", "extract", "two.mz", self)
+	testFileIs(t, dir, self, two)
+}
+
+// TestDictOutputModes checks that dictionaries and saved parts, which hold bytes of their input, get no read
+// permission that it lacks, but stay writable.
+func TestDictOutputModes(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no permission bits on Windows")
+	}
+	d, err := minlz.NewDict(testDictRecords(1000, 50), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	files := map[string][]byte{"raw": testDictRecords(0, 50), "d.mzd": d.Bytes(), "ex/f": nil, "parts/f": nil,
+		// Outputs that exist keep their mode, but lose the read permissions that the input lacks: only those.
+		"b.mzd": []byte("old"), "c.mzd": []byte("old"),
+		"s.mz": testDictStream(t, testDictRecords(0, 300), minlz.WriterDict(d))}
+	for i := range 10 {
+		files[fmt.Sprintf("s%d.json", i)] = testDictRecords(i*30, 30)
+	}
+	testWriteFiles(t, dir, files)
+	// One private sample is enough to make the built dictionary private.
+	for _, name := range []string{"raw", "d.mzd", "s.mz", "s3.json"} {
+		if err := os.Chmod(filepath.Join(dir, name), 0o500); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, mode := range map[string]os.FileMode{"b.mzd": 0o664, "c.mzd": 0o755} {
+		if err := os.Chmod(filepath.Join(dir, name), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mzOK(t, dir, "dict", "build", "-q", "-effort", "1", "-size", "1K", "-o", "b.mzd", "s*.json")
+	mzOK(t, dir, "dict", "convert", "-q", "-o", "c.mzd", "raw")
+	mzOK(t, dir, "dict", "extract", "-q", "-o", "ex", "s.mz")
+	mzOK(t, dir, "dict", "info", "-save", "parts", "d.mzd")
+	parts, err := filepath.Glob(filepath.Join(dir, "parts", dictIDString(d.ID())+".*"))
+	if err != nil || len(parts) != 2 {
+		t.Fatalf("saved parts %v: %v", parts, err)
+	}
+	want := map[string]os.FileMode{filepath.Join(dir, "b.mzd"): 0o620, filepath.Join(dir, "c.mzd"): 0o711, filepath.Join(dir, "ex", dictFileName(d.ID())): 0o600}
+	for _, name := range parts {
+		want[name] = 0o600
+	}
+	for name, mode := range want {
+		st, err := os.Stat(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.Mode().Perm() != mode {
+			t.Errorf("%s: mode %v, want %v", name, st.Mode(), mode)
+		}
+	}
+}
+
+func TestDictLevelAliases(t *testing.T) {
+	for _, c := range []struct {
+		name, same string
+	}{{"-1", "xfast"}, {"4", "ultra"}} {
+		for _, classic := range []bool{false, true} {
+			got, err := dictLevel(c.name, classic)
+			want, _ := dictLevel(c.same, classic)
+			if err != nil || got != want {
+				t.Errorf("-level %s, classic %v: level %d, %v, want %d", c.name, classic, got, err, want)
+			}
+		}
+	}
 }

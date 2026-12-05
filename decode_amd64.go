@@ -36,6 +36,21 @@ func minLZDecode(dst, src []byte) int {
 	return decodeBlockAsm(dst, src)
 }
 
+// minLZDecodeDict is minLZDecodeDictGo in assembly.
+func minLZDecodeDict(dst, src []byte, d0, offset int, cont []byte, ph *dictPhrases) int {
+	race.ReadSlice(src)
+	race.WriteSlice(dst)
+	switch {
+	case cont == nil && ph == nil:
+		return decodeBlockDictAsm(dst, src, d0, offset)
+	case cont == nil:
+		return decodeBlockDictBookAsm(dst, src, d0, offset, &ph.buf[0], ph.dir)
+	case ph == nil:
+		return decodeBlockRelocAsm(dst, src, cont, offset)
+	}
+	return decodeBlockRelocBookAsm(dst, src, cont, offset, &ph.buf[0], ph.dir)
+}
+
 // simdEscKernel overrides simdManyEsc in tests: 1 never, 2 always.
 var simdEscKernel int
 
@@ -144,4 +159,67 @@ func simdOffStatsAsm(offc []byte) (bits, n int, ok bool) {
 	}
 	sum, zeros, ok := simdOffStatsAVX2(&offc[0], n)
 	return sum - n + zeros, n, ok
+}
+
+// simdEntStatsAsm returns the statistics of a prefix of tok, the tokens of a chunk of a block of type 4,
+// and its length. See simdEntStats.
+func simdEntStatsAsm(tok []byte) (out, nLit, nOff, nEsc, nEnt, bits, n int, ok bool) {
+	var codes, lit, rep, entc int
+	switch {
+	case cpu.AVX512 && len(tok) > 0:
+		n = len(tok)
+		codes, lit, rep, nEsc, nEnt, entc, ok = simdEntStatsAVX512(&tok[0], n)
+	case cpu.AVX2 && len(tok) >= 32:
+		n = len(tok) &^ 31
+		codes, lit, rep, nEsc, nEnt, entc, ok = simdEntStatsAVX2(&tok[0], n)
+	default:
+		return 0, 0, 0, 0, 0, 0, 0, true
+	}
+	return codes - entc, lit >> 1, n - rep - nEnt, nEsc, nEnt, entc - 34*nEnt, n, ok
+}
+
+// simdEntAsm runs operations k to n of c, from stream positions cur, with the loops for chunks with entries of book,
+// or with the content cont in place, and returns where they stopped: before an operation that could write at
+// position end or later. It runs none without AVX2. See simdExecEnt.
+func simdEntAsm(dst, cont, lits []byte, c *simdChunk, book *dictPhrases, k, n int, cur [4]int, end int, st *[4]int) int {
+	if !cpu.AVX2 || k >= n {
+		return k
+	}
+	var bk, cp *byte
+	var dir *[65536]uint32
+	if book != nil {
+		bk, dir = &book.buf[0], book.dir
+	}
+	if len(cont) > 0 {
+		cp = &cont[0]
+	}
+	d, l, tok, ll, offc, raw, esc, m, pos, cl := &dst[0], &lits[0], &c.tok[k], &c.ll[cur[0]], &c.offc[cur[1]], &c.raw[0], &c.esc[cur[2]], n-k, cur[3], len(cont)
+	// Direct calls: through a func value, st would escape.
+	switch {
+	case cp == nil && cpu.AVX512 && c.flat && c.delta:
+		k += simdExecEntFlatDeltaAVX512(d, l, tok, ll, offc, raw, len(c.raw), esc, m, pos, st, bk, dir, end)
+	case cp == nil && cpu.AVX512 && c.flat:
+		k += simdExecEntFlatAVX512(d, l, tok, ll, offc, raw, len(c.raw), esc, m, pos, st, bk, dir, end)
+	case cp == nil && cpu.AVX512 && c.delta:
+		k += simdExecEntDeltaAVX512(d, l, tok, ll, offc, raw, len(c.raw), esc, m, pos, st, bk, dir, end)
+	case cp == nil && cpu.AVX512:
+		k += simdExecEntAVX512(d, l, tok, ll, offc, raw, len(c.raw), esc, m, pos, st, bk, dir, end)
+	case cp != nil && c.flat && c.delta:
+		k += simdExecRelocFlatDeltaAVX2(d, l, tok, ll, offc, raw, esc, m, pos, st, bk, dir, end, cp, cl)
+	case cp != nil && c.flat:
+		k += simdExecRelocFlatAVX2(d, l, tok, ll, offc, raw, esc, m, pos, st, bk, dir, end, cp, cl)
+	case cp != nil && c.delta:
+		k += simdExecRelocDeltaAVX2(d, l, tok, ll, offc, raw, esc, m, pos, st, bk, dir, end, cp, cl)
+	case cp != nil:
+		k += simdExecRelocAVX2(d, l, tok, ll, offc, raw, esc, m, pos, st, bk, dir, end, cp, cl)
+	case c.flat && c.delta:
+		k += simdExecEntFlatDeltaAVX2(d, l, tok, ll, offc, raw, esc, m, pos, st, bk, dir, end, cp, cl)
+	case c.flat:
+		k += simdExecEntFlatAVX2(d, l, tok, ll, offc, raw, esc, m, pos, st, bk, dir, end, cp, cl)
+	case c.delta:
+		k += simdExecEntDeltaAVX2(d, l, tok, ll, offc, raw, esc, m, pos, st, bk, dir, end, cp, cl)
+	default:
+		k += simdExecEntAVX2(d, l, tok, ll, offc, raw, esc, m, pos, st, bk, dir, end, cp, cl)
+	}
+	return k
 }

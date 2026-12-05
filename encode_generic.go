@@ -36,9 +36,9 @@ func encodeBlockFast(dst, src []byte) (d int) {
 	}
 	if len(src) <= 65536 {
 		// Only very maginally faster...
-		return encodeFastBlockGo64K(dst, src)
+		return encodeFastBlockGo64K(dst, src, nil, 0, 1)
 	}
-	return encodeFastBlockGo(dst, src)
+	return encodeFastBlockGo(dst, src, nil, 0, 1)
 }
 
 // encodeBlock encodes a non-empty src to a guaranteed-large-enough dst. It
@@ -53,9 +53,9 @@ func encodeBlock(dst, src []byte) (d int) {
 		return 0
 	}
 	if len(src) <= 65536 {
-		return encodeBlockGo64K(dst, src)
+		return encodeBlockGo64K(dst, src, nil, 0, 1)
 	}
-	return encodeBlockGo(dst, src)
+	return encodeBlockGo(dst, src, nil, 0, 1)
 }
 
 // encodeBlockBetter encodes a non-empty src to a guaranteed-large-enough dst. It
@@ -70,10 +70,27 @@ func encodeBlockBetter(dst, src []byte) (d int) {
 		return 0
 	}
 	if len(src) <= 64<<10 {
-		return encodeBlockBetterGo64K(dst, src)
+		return encodeBlockBetterGo64K(dst, src, nil, nil, 0, 1)
 	}
-	return encodeBlockBetterGo(dst, src)
+	return encodeBlockBetterGo(dst, src, nil, nil, 0, 1)
 }
 
-// parseAsm is not called, as simdEncAsm is false.
-func (e *simdEncoder) parseAsm(src []byte, k int) {}
+// The encoders of blocks after the content of a dictionary in buf.
+
+func (d *Dict) encodeBlockFast(dst, buf []byte) int   { return d.encodeFastGo(dst, buf) }
+func (d *Dict) encodeBlock(dst, buf []byte) int       { return d.encodeBlockGo(dst, buf) }
+func (d *Dict) encodeBlockBetter(dst, buf []byte) int { return d.encodeBetterGo(dst, buf) }
+func (d *Dict) encodeFast5(dst, buf []byte, sink *dictSink) (int, bool) {
+	return d.encodeFastGo5(dst, buf, sink)
+}
+func (d *Dict) encodeBlock5(dst, buf []byte, sink *dictSink) (int, bool) {
+	return d.encodeBlockGo5(dst, buf, sink)
+}
+func (d *Dict) encodeBetter5(dst, buf []byte, sink *dictSink) (int, bool) {
+	return d.encodeBetterGo5(dst, buf, sink)
+}
+
+// parseAsm, runAsm and runAsmB are not called, as simdEncAsm is false.
+func (e *simdEncoder) parseAsm(src []byte, k int)                        {}
+func (e *simdEncoder) runAsm(src []byte, k int, tab []byte)              {}
+func (e *simdEncoder) runAsmB(src []byte, k, c int, t, dt, dts []uint32) {}

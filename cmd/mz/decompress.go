@@ -62,6 +62,8 @@ func mainDecompress(args []string, cat, tail bool) {
 		help       = fs.Bool("help", false, "Display help")
 		verify     = fs.Bool("verify", false, "Verify files, but do not write output")
 		follow     = fs.Bool("follow", false, "Follow file like tail -f, reopening when EOF is reached")
+		dictFiles  = fs.String("dict", "", "Decompress with these dictionaries: comma-separated "+minlzDictExt+" files. Blocks need the one they were compressed with")
+		dictDir    = fs.String("dict.dir", "", "Look for the dictionaries that streams need in this directory too")
 	)
 
 	var offsetString *string
@@ -90,6 +92,11 @@ Directories can be wildcards as well. testdir/*/*.txt will match testdir/subdir/
 
 File names beginning with 'http://' and 'https://' will be downloaded and decompressed.
 Extensions on downloaded files are ignored. Only http response code 200 is accepted.
+
+Streams compressed with a dictionary that they don't include need it. It is given
+with -dict, or found as <id>`+minlzDictExt+` next to the input, in the current directory,
+in -dict.dir or in the directories of MZ_DICT_PATH, in this order.
+Blocks compressed with a dictionary need it given with -dict.
 
 Options:`)
 		fs.PrintDefaults()
@@ -134,9 +141,43 @@ Options:`)
 	}
 
 	*block = *block || *blockDebug
-	r := minlz.NewReader(nil, minlz.ReaderFallback(true))
+	var dicts []*minlz.Dict
+	for name := range strings.SplitSeq(*dictFiles, ",") {
+		if name != "" {
+			dicts = append(dicts, loadDict(name))
+		}
+	}
+	if *dictDir != "" {
+		if st, err := os.Stat(*dictDir); err != nil || !st.IsDir() {
+			exitErr(fmt.Errorf("-dict.dir %q is not a directory", *dictDir))
+		}
+	}
+	if *bench > 0 && (len(dicts) > 0 || *dictDir != "") {
+		exitErr(errors.New("-bench does not take dictionaries yet"))
+	}
+	// input is the input being decompressed, next to which dictionaries are looked for first.
+	var input string
+	r := minlz.NewReader(nil, minlz.ReaderFallback(true), minlz.ReaderDicts(dicts...), minlz.ReaderDictResolver(dictResolver(&input, *dictDir)))
+	decodeBlock := func(b []byte) ([]byte, error) {
+		switch len(dicts) {
+		case 0:
+			out, err := minlz.Decode(nil, b)
+			if errors.Is(err, minlz.ErrDictMissing) {
+				err = fmt.Errorf("%w: give the dictionary of the block with -dict", err)
+			}
+			return out, err
+		case 1:
+			return dicts[0].Decode(nil, b)
+		}
+		out, err := minlz.Decode(nil, b)
+		if errors.Is(err, minlz.ErrDictMissing) {
+			err = errors.New("blocks don't name their dictionary: give one -dict file")
+		}
+		return out, err
+	}
 
 	if len(args) == 1 && args[0] == "-" {
+		input = "-"
 		if limitBytes > 0 || offset > 0 || tailBytes > 0 {
 			exitErr(errors.New("--offset, --tail and --limit cannot be used with stdin"))
 		}
@@ -148,7 +189,7 @@ Options:`)
 				DecodeDebug(nil, all)
 				os.Exit(0)
 			}
-			b, err := minlz.Decode(nil, all)
+			b, err := decodeBlock(all)
 			exitErr(err)
 			_, err = os.Stdout.Write(b)
 			exitErr(err)
@@ -252,11 +293,13 @@ Options:`)
 		} else if !*stdout && samePath(filename, dstFilename) {
 			exitErr(fmt.Errorf("output %q would overwrite the input %q", dstFilename, filename))
 		}
+		input = filename
 		cfg := &decompressConfig{
 			quiet:       quiet,
 			filename:    filename,
 			dstFilename: dstFilename,
 			block:       block,
+			decodeBlock: decodeBlock,
 			tailBytes:   tailBytes,
 			offset:      offset,
 			safe:        safe,
@@ -280,6 +323,7 @@ type decompressConfig struct {
 	filename    string
 	dstFilename string
 	block       bool
+	decodeBlock func([]byte) ([]byte, error)
 	tailBytes   int64
 	offset      int64
 	safe        *bool
@@ -373,7 +417,7 @@ func (cfg *decompressConfig) decompressFile() {
 		if *cfg.blockDebug {
 			DecodeDebug(nil, all)
 		}
-		b, err := minlz.Decode(nil, all)
+		b, err := cfg.decodeBlock(all)
 		exitErr(err)
 		if cfg.offset > 0 {
 			b = b[min(cfg.offset, int64(len(b))):]
@@ -673,7 +717,11 @@ func DecodeDebug(dst, src []byte) (ok bool) {
 	if len(src) > 1 && src[0] == 0 {
 		if v, n := binary.Uvarint(src[1:]); n > 0 && v>>24 != 0 {
 			if v>>24 != 1 {
-				fmt.Printf("Block type %d (reserved)\n", v>>24)
+				what := "reserved"
+				if v>>24 <= 5 {
+					what = "uses a dictionary, not traced"
+				}
+				fmt.Printf("Block type %d (%s)\n", v>>24, what)
 				return false
 			}
 			fmt.Printf("Block type %d (SIMD): %d -> %d bytes\n", v>>24, len(src), v&(1<<24-1))

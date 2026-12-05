@@ -1,6 +1,6 @@
-# MINLZ FORMAT SPECIFICATION V1.1.0
+# MINLZ FORMAT SPECIFICATION V1.2.0
 
-All implementations are requested to state: "This implements the MinLZ specification v1.1"
+All implementations are requested to state: "This implements the MinLZ specification v1.2"
 
 Furthermore, if a subset of features is supported, it should state this clearly.
 
@@ -15,6 +15,7 @@ The spec versioning follows [semantic versioning](https://semver.org/).
 
 * v1.0: Initial release.
 * v1.1: Adds [SIMD Blocks](SPEC_SIMD.md).
+* v1.2: Adds [Dictionaries](SPEC_DICT.md), and the indexes of concatenated streams (4.12.1).
 
 # BLOCK FORMAT
 
@@ -32,7 +33,7 @@ The basic structure is similar to Snappy, but most encodings have been adjusted.
 
 An initial byte of value 0 indicates that this is MinLZ encoded block.
 
-A 0-byte block is allowed, and is encoded as a single byte with a 0 value.
+A 0-byte block is allowed, and is encoded as a single byte with a 0 value. This is its only encoding.
 
 If the first byte is not 0, this can be used to handle seamless 
 fallback to Snappy.
@@ -42,11 +43,13 @@ of the block if this value is non-zero.
 ## 1.1 Block Size 
 
 A block starts with the uncompressed length in bits 0-23 of an unsigned varint.
-Bits 24-31 of the varint are the block type ([SPEC_SIMD.md](SPEC_SIMD.md) 1.0); MinLZ blocks are type 0.
+Bits 24-31 of the varint are the block type ([SPEC_SIMD.md](SPEC_SIMD.md) 1.0); MinLZ blocks are type 0,
+or 3 and 5 with a dictionary ([SPEC_DICT.md](SPEC_DICT.md) 2).
 
 Maximum uncompressed block size is 8 MiB = 8,388,608 bytes.
 
-If this value is 0, the rest of the block should be emitted as literals.
+If this value is 0, the rest of the block should be emitted as literals. At least one byte must follow:
+a value of 0 with nothing after it is invalid, as a 0-byte block is a single 0 byte (1.0).
 
 A compressed block may not be bigger than the decompressed block after reading the header.
 
@@ -270,7 +273,7 @@ or a repeat can be set up for copy.
 
 ## 3 DICTIONARY FORMAT
 
-TBD.
+See [SPEC_DICT.md](SPEC_DICT.md).
 
 # STREAM FORMAT
 
@@ -338,9 +341,11 @@ be extended in the future.
 | 2, 3    | MinLZ Compressed Block        | 4.4, 4.5    |
 | 16      | MinLZ SIMD Block              | 4.5B        |
 | 32      | EOF                           | 4.6         |
+| 33, 34  | Dictionary                    | [SPEC_DICT.md](SPEC_DICT.md) 3.2 |
 | 0-63    | (reserved, non-skippable)     | 4.8         |
 | 64      | Stream Index                  | 4.12        |
-| 65-127  | (reserved, skippable)         | 4.9         |
+| 65      | Stream Index, dictionaries    | [SPEC_DICT.md](SPEC_DICT.md) 3.4 |
+| 66-127  | (reserved, skippable)         | 4.9         |
 | 128-191 | (user defined, skippable)     | 4.10        |
 | 192-253 | (user defined, non-skippable) | 4.11        |
 | 254     | Padding                       | 4.7         |
@@ -349,20 +354,21 @@ be extended in the future.
 ### 4.1. Stream identifier (chunk type 0xff)
 
 The stream identifier is always the first element in the stream.
-It is exactly six bytes long and starts with "MinLz" in ASCII. 
-This means that a valid MinLZ framed stream always starts with the bytes:
+It holds "MinLz" in ASCII, a stream info byte, and the extension bytes that the info byte announces (4.1.2):
+six bytes, plus one byte per extension byte.
+This means that a valid MinLZ framed stream without extension bytes always starts with the bytes:
 
     (type) (length)        M    i    n    L    z
     0xff   0x06 0x00 0x00  0x4d 0x69 0x6e 0x4c 0x7a <stream info>
 
-The final byte of the identifier is a block size indicator.
+The stream info byte:
 
 | Bits | Description                                                        |
 |------|--------------------------------------------------------------------|
 | 0-3  | Max block size indicator                                           |
 | 4-5  | Reserved, must be ignored                                          |
 | 6    | Stream may contain [SIMD Block(s)](SPEC_SIMD.md) (chunk type 0x10) |
-| 7    | Reserved, must be 0                                                |
+| 7    | An extension byte follows (4.1.2)                                  |
 
 #### 4.1.1 Max Block Size
 
@@ -377,6 +383,31 @@ Decoders may choose not to decode streams based on the maximum block size.
 Decoders *must* reject any value > 13.
 
 To allow concatenation, a stream identifier can follow an EOF chunk. 
+
+#### 4.1.2 Extension Bytes
+
+Extension bytes hold flags that readers must not ignore.
+Bit 7 of the stream info byte announces the first extension byte, and bit 7 of an extension byte announces the next one.
+They follow the info byte in order.
+
+| Bits | Description                     |
+|------|---------------------------------|
+| 0-6  | Flags                           |
+| 7    | Another extension byte follows  |
+
+| Extension byte | Bit | Flag       | See                                  |
+|----------------|-----|------------|--------------------------------------|
+| 1              | 0   | Dictionary | [SPEC_DICT.md](SPEC_DICT.md) 3.1     |
+
+All other flags are reserved, and must be 0.
+
+* The length of the identifier chunk is exactly 6 plus the number of extension bytes.
+* The last extension byte sets at least one flag.
+* Readers *must* reject an identifier that breaks either rule, or that sets a flag they do not support,
+  which includes every reserved flag.
+
+Hints that readers may ignore use the reserved bits 4-5 of the stream info byte instead.
+The flags of a stream identifier apply to the stream it starts.
 
 ### 4.2. Uncompressed data (chunk type 0x01)
 
@@ -399,7 +430,8 @@ Instead, use type 0x02, which indicates a MinLZ compressed block.
 ### 4.4. MinLZ Compressed data (chunk type 0x02)
 
 A MinLZ block *without* the MinLZ identifier (initial 0 byte).
-The block type (see 1.1 Block Size) must be 0. SIMD blocks are stored as chunk type 0x10.
+The block type (see 1.1 Block Size) must be 0, or 3 or 5 in a stream with a dictionary ([SPEC_DICT.md](SPEC_DICT.md) 3.3).
+SIMD blocks are stored as chunk type 0x10.
 
 A CRC32C (see section 3) checksum of the *uncompressed* 
 data is stored at the beginning of the block.
@@ -410,10 +442,11 @@ as well as blocks with decompressed size less than compressed size.
 ### 4.5. MinLZ Compressed data - Compressed CRC (chunk type 0x03).
 
 A MinLZ block *without* the MinLZ identifier (initial 0 byte).
-The block type (see 1.1 Block Size) must be 0.
+The block type (see 1.1 Block Size) must be 0, or 3 or 5 in a stream with a dictionary ([SPEC_DICT.md](SPEC_DICT.md) 3.3).
 
 A CRC32C (see section 3) checksum of the *compressed* 
 data is stored at the beginning of the block.
+It covers the block after its size (1.1), not the size.
 
 Chunks with 0 decompressed bytes are not allowed,
 as well as blocks with decompressed size less than compressed size.
@@ -423,7 +456,7 @@ If possible prefer type `0x02` over this.
 ### 4.5B. MinLZ SIMD Block (chunk type 0x10).
 
 A [SIMD block](SPEC_SIMD.md) *without* the MinLZ indicator (initial 0 byte).
-The block type (see 1.1 Block Size) must be 1.
+The block type (see 1.1 Block Size) must be 1, or 2 or 4 in a stream with a dictionary ([SPEC_DICT.md](SPEC_DICT.md) 3.3).
 
 An [xxhash3](https://github.com/Cyan4973/xxHash#xxhash---extremely-fast-hash-algorithm)
 (XXH3 64-bit, seed 0) of the *uncompressed* data is stored unmasked, as an 8-byte little endian value, at the start of the chunk data, before the block.
@@ -431,7 +464,7 @@ An [xxhash3](https://github.com/Cyan4973/xxHash#xxhash---extremely-fast-hash-alg
 The stream identifier *must* have bit 6 set (see 4.1).
 Otherwise, the decoder should reject the stream.
 The bit applies until the next stream identifier.
-A decoder that starts at an index entry (see 4.12) has not read the stream identifier, and may accept SIMD blocks until it reads one.
+A decoder that starts at an entry of a 0x40 index (see 4.12) has not read the stream identifier, and may accept SIMD blocks until it reads one.
 Encoders may set it in streams that end up without SIMD blocks.
 
 See [SPEC_SIMD.md](SPEC_SIMD.md) for details on SIMD blocks.
@@ -453,6 +486,7 @@ An EOF chunk directly after another EOF chunk, with no Stream identifier between
 
 If there are multiple Stream identifier (chunk type 0xff) chunks in the stream,
 each must have a corresponding EOF chunk and the count resets to 0 at each Stream identifier.
+Blocks (chunk types 0x00-0x03 and 0x10) and dictionary chunks ([SPEC_DICT.md](SPEC_DICT.md) 3.2) must not follow an EOF chunk before the next stream identifier.
 A decoder that starts at an index entry cannot check the size exactly (see 4.12).
 
 ### 4.7. Padding (chunk type 0xfe)
@@ -465,7 +499,7 @@ All bytes of the padding chunk, except the chunk byte itself and the length,
 should be zero, but decompressors must not try to interpret or verify the
 padding data in any way.
 
-### 4.8. Reserved unskippable chunks (chunk types 0x04-0x0f, 0x11-0x1f, 0x21-0x3f)
+### 4.8. Reserved unskippable chunks (chunk types 0x04-0x0f, 0x11-0x1f, 0x23-0x3f)
 
 These are reserved for future expansion. A decoder that sees such a chunk
 should immediately return an error, as it must assume it cannot decode the
@@ -503,6 +537,7 @@ Future versions of this specification will not define meanings for these chunks.
 ### 4.12 Index (chunk type 0x40) — OPTIONAL
 
 Each block is structured as a skippable block, with the chunk ID 0x40.
+An index with a stored entry in a stream with a dictionary uses chunk 0x41 instead ([SPEC_DICT.md](SPEC_DICT.md) 3.4).
 
 Decoders are free to skip this block.
 
@@ -518,7 +553,7 @@ with un-encoded value length of 64 bits, unless other limits are specified.
 | Data Length, `[3]byte`               | 3 byte little-endian length of the chunk in bytes, following this.                                                            |
 | Header `[6]byte`                     | Header, must be `[115, 50, 105, 100, 120, 0]` or in text: "s2idx\x00".                                                        |
 | UncompressedSize, Varint             | Total Uncompressed size.                                                                                                      |
-| CompressedSize, Varint               | Total Compressed size if known. Should be -1 if unknown.                                                                      |
+| CompressedSize, Varint               | Compressed size of the data the index covers (4.12.1) if known. Should be -1 if unknown.                                      |
 | EstBlockSize, Varint                 | Block Size, used for guessing uncompressed offsets. Must be >= 0.                                                             |
 | Entries, Varint                      | Number of Entries in index, must be <= 65536 and >=0.                                                                         |
 | HasUncompressedOffsets `byte`        | 0 if no uncompressed offsets are present, 1 if present. Other values are invalid.                                             |
@@ -542,6 +577,7 @@ In fact there is a maximum of 65536 block entries in an index.
 
 The writer can use any method to reduce the number of entries.
 An implicit block start at 0,0 can be assumed.
+Compressed offset 0 is the start of the data the index covers, a stream identifier, where that implicit entry points.
 
 ### Decoding entries:
 
@@ -595,12 +631,27 @@ To decode from any given uncompressed offset `(wantOffset)`:
 * Start decoding from `entry[n-1].CompressedOffset`.
 * Discard `wantOffset - entry[n-1].UncompressedOffset` bytes from the decoded stream.
 
-A decoder that starts at an index entry has not read the stream identifier of the stream the entry is in,
+A decoder that starts at an index entry can't always check the size in the EOF chunk (see 4.6) exactly, since the size counts from the identifier.
+With a 0x40 index, it has also not read the stream identifier of the stream the entry is in,
 which may not be the first one when streams are concatenated.
-Until it reads a stream identifier, it should accept blocks up to its own maximum block size (see 4.1.1) and SIMD blocks (see 4.5B),
-and it cannot check the size in the EOF chunk (see 4.6) exactly, since the size counts from the identifier.
+Until it reads a stream identifier, it should accept blocks up to its own maximum block size (see 4.1.1) and SIMD blocks (see 4.5B).
+A 0x41 index gives the stream identifier ([SPEC_DICT.md](SPEC_DICT.md) 3.4).
 
 This is similar to S2, except the ID is 0x40 instead of 0x99.
+
+#### 4.12.1 Indexes of Concatenated Streams
+
+The data an index covers is one stream, or concatenated streams, from compressed offset 0 up to the index chunk.
+That includes padding (4.7) and other skippable chunks after the last EOF chunk.
+Uncompressed offsets count from its start, and UncompressedSize is the size of all of it.
+So with a known CompressedSize, compressed offset 0 of an index chunk is CompressedSize bytes before that chunk.
+
+When that is after the start of the file, the data before it may end with an index of its own:
+its chunk then ends exactly there, and the 10 bytes before are its Block Size and trailer.
+A decoder can follow these indexes back from the index at the end of the file, until one covers the data from the start of the file.
+The offsets of each index then count from its compressed offset 0, and its uncompressed offsets add the UncompressedSize of the indexes before it.
+An index at the end of a file without CompressedSize is taken to cover the data from the start of the file.
+If the data before an index has no index of its own, a decoder must read that data to seek past it.
 
 ### 4.13 Block Search (chunk type 0x44 -> 0x47) — OPTIONAL
 
