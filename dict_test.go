@@ -3752,7 +3752,9 @@ func TestDictEncodeSetupB(t *testing.T) {
 								testPhraseCheck(t, d, src, b, level)
 							}
 							// Again, after a block of another size and data, with tables from the pools.
-							d.Encode(nil, recs[n/3:], level)
+							if _, err := d.Encode(nil, recs[n/3:], level); err != nil {
+								t.Fatal(name, err)
+							}
 							if b2, _ := d.Encode(nil, src, level); !bytes.Equal(b, b2) {
 								t.Fatal(name, "the block changed")
 							}
