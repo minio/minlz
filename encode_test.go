@@ -2558,7 +2558,7 @@ func TestUltraMatchToEnd(t *testing.T) {
 		clear(src[len(src)-run:])
 		for _, short := range []bool{false, true} {
 			n := 0
-			for _, q := range new(ultraParser).parseSIMD(src, short) {
+			for _, q := range (&ultraParser{r0: 1}).parseSIMD(src, short) {
 				n += int(q.ll + q.ml)
 			}
 			if n > len(src) {
@@ -2573,7 +2573,7 @@ func TestUltraMatchToEnd(t *testing.T) {
 func TestUltraShortRepeats(t *testing.T) {
 	src := make([]byte, 4096)
 	rand.New(rand.NewSource(1)).Read(src)
-	u := new(ultraParser)
+	u := &ultraParser{r0: 1}
 	u.parseSIMD(src, true)
 	const rep = 100
 	u.opt[0] = ultraOpt{rep: rep}
@@ -2709,7 +2709,7 @@ func TestUltraSIMDOps(t *testing.T) {
 	for b := split; len(b) > 0; b = b[min(len(b), 64<<10):] {
 		for _, short := range []bool{false, true} {
 			rep := 1
-			for _, q := range new(ultraParser).parseSIMD(b[:min(len(b), 64<<10)], short) {
+			for _, q := range (&ultraParser{r0: 1}).parseSIMD(b[:min(len(b), 64<<10)], short) {
 				off, ml := int(q.off), int(q.ml)
 				if q.ll == 0 && off == rep && ml < 4 {
 					t.Fatalf("short %v: repeat of %d bytes without literals", short, ml)
