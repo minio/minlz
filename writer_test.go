@@ -1362,9 +1362,7 @@ func testDictRead(t testing.TB, stream, want []byte, dicts ...*Dict) {
 	if race.Enabled {
 		return
 	}
-	if ref := testRefStream(t, stream, dicts...); ref != nil {
-		check("reference", ref, nil)
-	}
+	check("reference", testRefStream(t, stream, dicts...), nil)
 }
 
 // testBlockTypes returns the number of compressed blocks of each block type in the stream b.
