@@ -1147,7 +1147,8 @@ func randomOps(rng *rand.Rand, n int, entries bool) []sop {
 		}
 		switch r := rng.Intn(4); {
 		case entries && r == 0:
-			op.entry, op.num = true, rng.Intn(1<<rng.Intn(17))
+			// Entry numbers of type 4 go up to 65534 (SPEC_DICT.md 2.4).
+			op.entry, op.num = true, rng.Intn(min(1<<rng.Intn(17), 65535))
 		case r == 1:
 			op.ml = rng.Intn(33)
 		default:
