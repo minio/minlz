@@ -583,7 +583,8 @@ func (b *phraseBuilder) trim(content []byte, ents [][]byte, uses []int64, level 
 
 // phraseChoice returns the index in sizes, the sizes of the test blocks with the content alone and then with more
 // entries each, that the default keeps at level: none unless the least size saves the minimum gain of the level
-// against the content alone, and otherwise the fewest entries within the tolerance of the level of the least size.
+// against the content alone, and otherwise the fewest entries within the tolerance of the level of the least size
+// that save the minimum gain too.
 func phraseChoice(sizes []int64, level int) int {
 	least := slices.Min(sizes)
 	tol, gain := phraseTolerance(level)
@@ -591,7 +592,7 @@ func phraseChoice(sizes []int64, level int) int {
 		return 0
 	}
 	i := 1
-	for sizes[i]*1000 > least*(1000+tol) {
+	for sizes[i]*1000 > least*(1000+tol) || (sizes[0]-sizes[i])*1000 < sizes[0]*gain {
 		i++
 	}
 	return i

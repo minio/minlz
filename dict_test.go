@@ -5064,6 +5064,9 @@ func TestDictBuildDefaultTrim(t *testing.T) {
 		{LevelBalanced, []int64{1000, 998}, 0},
 		{LevelBalancedSIMD, []int64{1000, 997}, 1},
 		{LevelBalanced, []int64{1000, 905, 901, 900}, 2},
+		// Fewer entries within the tolerance must also save the minimum gain.
+		{LevelBalanced, []int64{1000, 1001, 997}, 2},
+		{LevelBalanced, []int64{1000, 999, 998, 996}, 3},
 		{LevelSmallest, []int64{1000, 1000}, 0},
 		{LevelSmallest, []int64{1000, 999, 998}, 2},
 		{LevelUltraSIMD, []int64{1000, 1001}, 0},
