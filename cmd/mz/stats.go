@@ -1192,6 +1192,10 @@ func streamInfo(b []byte) (info byte, dict bool, err error) {
 // A block of type 3 or 5 uses the dictionary sd, and with phrases, of type 5, its phrase book.
 // It updates bs.Ops, bs.RepeatPrev, bs.LongestCopy, bs.LongestLitRun, and db with what the block takes from sd.
 func walkBlock(src []byte, wantSize int, bs *blockStats, sd *statsDict, phrases bool, db *dictBlock) error {
+	if len(src) > wantSize {
+		// SPEC.md 1.1, also with a dictionary (SPEC_DICT.md 2.2).
+		return fmt.Errorf("block of %d bytes above its decoded size %d: %w", len(src), wantSize, minlz.ErrCorrupt)
+	}
 	var d, s int
 	// Copies may reach base bytes back, into the content (SPEC_DICT.md 2.1).
 	base, offset := 0, 1

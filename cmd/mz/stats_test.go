@@ -509,6 +509,16 @@ func TestStatsDictMinLZ(t *testing.T) {
 			t.Errorf("block with %d dictionaries: %v", len(dicts), err)
 		}
 	}
+	// Decoders reject a block bigger than its decoded size, as 4 literals and their tag are.
+	for _, typ := range []int{0, 3, 5} {
+		b := testBlock(typ, 4, blkLits("abcd"))
+		if _, err := d.Decode(nil, b); err == nil {
+			t.Fatalf("type %d: decoded", typ)
+		}
+		if err := analyzeRawBlock(b, &fileReport{}, statsOpts{dicts: []*minlz.Dict{d}}); !errors.Is(err, minlz.ErrCorrupt) {
+			t.Errorf("type %d block above its decoded size: %v", typ, err)
+		}
+	}
 
 	// A stream that includes the dictionary.
 	rep = testStatsStream(t, testDictStreamOf(t, d, false, blk5, blk3), "abcdabxcdeabcdfghiyzabcdefgend"+"567xyzj567567x", statsOpts{cpu: 2})
@@ -810,9 +820,9 @@ func TestStatsDictFraming(t *testing.T) {
 	}
 	d := testStatsDict(t, -1, nil, nil, "0123456789abcdefghij")
 	dict := chunk(chunkDict, d.Bytes())
-	// A type 3 block of 4 literals, in a 0x02 chunk, whose checksum stats doesn't check.
+	// A type 3 block that repeats the last byte of the content 4 times, in a 0x02 chunk, whose checksum stats doesn't check.
 	block := func(size int) []byte {
-		return chunk(chunkMinLZ, make([]byte, 4), binary.AppendUvarint(nil, uint64(3<<24|size)), blkLits("abcd"))
+		return chunk(chunkMinLZ, make([]byte, 4), binary.AppendUvarint(nil, uint64(3<<24|size)), blkRepeat(4))
 	}
 	eof := chunk(chunkEOF, []byte{4})
 	for _, tc := range []struct {
@@ -834,7 +844,12 @@ func TestStatsDictFraming(t *testing.T) {
 		{"short ID", [][]byte{chunk(chunkStreamID, []byte("MinLz\x8a\x01")), chunk(chunkDictID, make([]byte, 7)), block(4), eof}, minlz.ErrCorrupt, ""},
 		{"invalid dictionary", [][]byte{chunk(chunkStreamID, []byte("MinLz\x8a\x01")), chunk(chunkDict, d.Bytes()[:len(d.Bytes())-1]), block(4), eof}, minlz.ErrCorrupt, ""},
 		{"type 5 without a phrase book", [][]byte{chunk(chunkStreamID, []byte("MinLz\x8a\x01")), dict,
-			chunk(chunkMinLZ, make([]byte, 4), binary.AppendUvarint(nil, 5<<24|4), blkLits("abcd")), eof}, minlz.ErrCorrupt, ""},
+			chunk(chunkMinLZ, make([]byte, 4), binary.AppendUvarint(nil, 5<<24|4), blkRepeat(4)), eof}, minlz.ErrCorrupt, ""},
+		// Decoders reject a block bigger than its decoded size, as 4 literals and their tag are.
+		{"block above its decoded size", [][]byte{chunk(chunkStreamID, []byte("MinLz\x8a\x01")), dict,
+			chunk(chunkMinLZ, make([]byte, 4), binary.AppendUvarint(nil, 3<<24|4), blkLits("abcd")), eof}, minlz.ErrCorrupt, ""},
+		{"type 0 block above its decoded size", [][]byte{chunk(chunkStreamID, []byte("MinLz\x8a\x01")), dict,
+			chunk(chunkMinLZ, make([]byte, 4), binary.AppendUvarint(nil, 4), blkLits("abcd")), eof}, minlz.ErrCorrupt, ""},
 		// The content and the block must fit the maximum block size of 1 KiB. The walk finds this block too short.
 		{"block of the maximum size", [][]byte{chunk(chunkStreamID, []byte("MinLz\x80\x01")), dict, block(1004)}, nil, "block 0: block ended with d=4 want=1004"},
 		{"block above the maximum size", [][]byte{chunk(chunkStreamID, []byte("MinLz\x80\x01")), dict, block(1005), eof}, minlz.ErrTooLarge, ""},
