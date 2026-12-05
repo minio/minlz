@@ -55,7 +55,7 @@ type Index struct {
 	Offsets []OffsetPair
 
 	// Streams are the streams that an index of streams with dictionaries lists, by offset:
-	// the stream of each entry, and streams that embed a dictionary that a later stream names by its ID.
+	// the stream of each stored entry, and maybe others.
 	// Other indexes (chunk 0x40) list none.
 	Streams []StreamInfo
 
