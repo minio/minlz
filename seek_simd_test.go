@@ -89,7 +89,7 @@ func TestReadSeekerJoinIndexes(t *testing.T) {
 		return stream, want
 	}
 	check := func(t *testing.T, stream, want []byte) {
-		rs, err := NewReader(bytes.NewReader(stream), ReaderDicts(d)).ReadSeeker(nil)
+		rs, err := NewReader(bytes.NewReader(stream), ReaderDicts(d), ReaderFallback(true)).ReadSeeker(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -136,6 +136,23 @@ func TestReadSeekerJoinIndexes(t *testing.T) {
 		last, data := build(t, []part{{1200 << 10, []WriterOption{WriterDict(d)}}})
 		check(t, slices.Concat(stream, idx, last), slices.Concat(want, data))
 	})
+	// S2 and Snappy streams with indexes join too.
+	for name, opts := range map[string][]s2.WriterOption{"s2": nil, "snappy": {s2.WriterSnappyCompat()}} {
+		t.Run(name, func(t *testing.T) {
+			first := testDictRecords(20, 1500<<10)
+			var buf bytes.Buffer
+			w := s2.NewWriter(&buf, append(opts, s2.WriterConcurrency(1))...)
+			if _, err := w.Write(first); err != nil || w.Close() != nil {
+				t.Fatal(err)
+			}
+			idx, err := IndexStream(bytes.NewReader(buf.Bytes()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			last, data := build(t, []part{{1200 << 10, []WriterOption{WriterDict(d)}}})
+			check(t, slices.Concat(buf.Bytes(), idx, last), slices.Concat(first, data))
+		})
+	}
 	// A load that fails on the index of the first stream leaves no part of the index: a retry loads all of it.
 	t.Run("retry", func(t *testing.T) {
 		first, _ := build(t, []part{{1500 << 10, nil}})

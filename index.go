@@ -797,19 +797,20 @@ func (i *Index) loadEnd(rs io.ReadSeeker, end int64) (int64, error) {
 	return end - sz, err
 }
 
-// identifierAt reports whether a MinLZ stream identifier starts at offset off of rs.
+// identifierAt reports whether a MinLZ, S2 or Snappy stream identifier starts at offset off of rs.
 func identifierAt(rs io.ReadSeeker, off int64) (bool, error) {
 	if _, err := rs.Seek(off, io.SeekStart); err != nil {
 		return false, err
 	}
-	var b [chunkHeaderSize + len(magicBody)]byte
+	var b [chunkHeaderSize + magicBodyLen]byte
 	if _, err := io.ReadFull(rs, b[:]); err != nil {
 		if err == io.EOF || err == io.ErrUnexpectedEOF {
 			err = nil
 		}
 		return false, err
 	}
-	return b[0] == ChunkTypeStreamIdentifier && string(b[chunkHeaderSize:]) == magicBody, nil
+	body := string(b[chunkHeaderSize:])
+	return b[0] == ChunkTypeStreamIdentifier && (body[:len(magicBody)] == magicBody || body == magicBodyS2 || body == magicBodySnappy), nil
 }
 
 // IndexStream will return an index for a stream.
