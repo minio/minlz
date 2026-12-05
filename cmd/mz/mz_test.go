@@ -1321,6 +1321,13 @@ func TestDictStreams(t *testing.T) {
 	testFileIs(t, dir, "y", data)
 	os.Remove(filepath.Join(dir, "in", file))
 
+	// Recompressing finds the dictionary of the input as mz d does, whatever the -dict of the output.
+	testWriteFiles(t, dir, map[string][]byte{filepath.Join("in", file): d.Bytes(), "o.mzd": other.Bytes()})
+	mzOK(t, dir, "c", "-q", "-recomp", "-verify", "-dict", "o.mzd", "-dict.id", "-o", "r.mz", "in/s.mz")
+	mzOK(t, dir, "d", "-q", "-dict", "o.mzd", "-o", "y", "r.mz")
+	testFileIs(t, dir, "y", data)
+	os.Remove(filepath.Join(dir, "in", file))
+
 	// Blocks are encoded with the dictionary, and need it given, as they don't name it.
 	mzOK(t, dir, "c", "-q", "-block", "-verify", "-dict", "d.mzd", "-o", "x.mzb", "x")
 	block, err := os.ReadFile(filepath.Join(dir, "x.mzb"))

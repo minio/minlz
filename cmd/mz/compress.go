@@ -422,7 +422,7 @@ func processStream(filename string, o streamCompressOpts) {
 		src = rc
 	}
 	if o.recomp {
-		var ropts []minlz.ReaderOption
+		ropts := []minlz.ReaderOption{minlz.ReaderDictResolver(dictResolver(&filename, ""))}
 		if o.dict != nil {
 			ropts = append(ropts, minlz.ReaderDicts(o.dict))
 		}
