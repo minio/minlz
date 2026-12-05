@@ -699,6 +699,10 @@ func testFuzzIndex(t *testing.T, data []byte, d *Dict, rd *reference.Dict) {
 			origin = data[at-ix.TotalCompressed:]
 		}
 		for e := range min(2, len(ix.Offsets)) {
+			// Both decoders hold their output, which a few bytes of blocks after the entry can make huge.
+			if _, _, ok := testRefPrep(slices.Clone(origin[min(ix.Offsets[e].CompressedOffset, int64(len(origin))):]), nil, false); !ok {
+				continue
+			}
 			got, err := testEntryRead(&ix, origin, ix.Offsets[e].UncompressedOffset, d)
 			want, werr := ref.DecodeEntry(origin, e, []*reference.Dict{rd})
 			switch {
