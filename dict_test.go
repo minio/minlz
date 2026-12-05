@@ -5350,6 +5350,12 @@ func TestDictBuildOptions(t *testing.T) {
 			t.Errorf("BuildDicts, %s: no error", tc.name)
 		}
 	}
+	if math.MaxInt == math.MaxInt32 {
+		// The same 5 MiB 600 times: more bytes than a slice holds.
+		if _, err := BuildDicts(slices.Repeat([][]byte{make([]byte, 5<<20)}, 600), levels, small, DictBuildMemory(3<<30)); err == nil {
+			t.Error("BuildDicts of 3000 MiB on a 32-bit platform: no error")
+		}
+	}
 	// Of samples of uneven sizes that the even spread takes fewer than 2 of, those that fit are taken in their order.
 	uneven := [][]byte{testDictRecords(1, 1<<10), testDictRecords(2, 1<<10), testDictRecords(3, 8<<10)}
 	if got := dictSpread(uneven, 2<<10); len(got) != 2 || &got[0][0] != &uneven[0][0] || &got[1][0] != &uneven[1][0] {

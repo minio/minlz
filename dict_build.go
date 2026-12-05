@@ -244,7 +244,12 @@ func BuildDicts(samples [][]byte, levels []int, opts ...DictBuildOption) ([]Dict
 			return nil, fmt.Errorf("minlz: sample %d holds %d bytes, more than the %d that a block after the content can", i, len(s), MaxBlockSize-o.content)
 		}
 	}
-	return o.build(dictTestLast(dictSpread(samples, o.memory)), false)
+	samples = dictSpread(samples, o.memory)
+	// The build joins the training samples, which can be the same memory more than once.
+	if dictBytes(samples) > math.MaxInt {
+		return nil, errors.New("minlz: samples too large for this platform")
+	}
+	return o.build(dictTestLast(samples), false)
 }
 
 // BuildStreamDicts builds a dictionary for each level of levels for the stream of size bytes in r, as BuildDicts does
