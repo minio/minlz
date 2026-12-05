@@ -841,6 +841,15 @@ func TestDictBuildDirs(t *testing.T) {
 	mzFail(t, dir, fmt.Sprintf("output %q would overwrite an input", name), "dict", "build", "-level", "1", "-size", "4K", "s", name)
 	testFileIs(t, dir, name, nil)
 	mzFail(t, dir, "would overwrite an input", "dict", "build", "-o", filepath.Join("s", "4.txt"), "s")
+
+	// A link to a directory stands for the files below the directory.
+	if err := os.Symlink("s", filepath.Join(dir, "link")); err != nil {
+		t.Skip("symlinks not supported:", err)
+	}
+	out := mzOK(t, dir, "dict", "build", "-level", "1", "-size", "4K", "-o", "link.mzd", "link")
+	if m := re.FindSubmatch(out); !bytes.Contains(out, []byte("Samples:     4,")) || m == nil || string(m[1]) != id {
+		t.Errorf("want 4 samples and dictionary %s in:\n%s", id, out)
+	}
 }
 
 func TestDictBuildStream(t *testing.T) {

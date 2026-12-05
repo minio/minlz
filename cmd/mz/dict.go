@@ -1063,7 +1063,10 @@ func sampleFiles(patterns []string) []string {
 			add(name)
 			continue
 		}
-		exitErr(filepath.WalkDir(name, func(path string, d os.DirEntry, err error) error {
+		// WalkDir doesn't follow a link that it starts at.
+		dir, err := filepath.EvalSymlinks(name)
+		exitErr(err)
+		exitErr(filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
 			if err == nil && d.Type().IsRegular() {
 				add(path)
 			}
