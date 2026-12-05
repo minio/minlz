@@ -658,6 +658,8 @@ func TestReadSeekerSkipDictMissing(t *testing.T) {
 	}
 }
 
+var errSeekBack = errors.New("seek failed")
+
 // failSeekBack fails the first seek to offset at, which is -1 until set.
 type failSeekBack struct {
 	*bytes.Reader
@@ -667,7 +669,7 @@ type failSeekBack struct {
 func (f *failSeekBack) Seek(offset int64, whence int) (int64, error) {
 	if whence == io.SeekStart && offset == f.at {
 		f.at = -1
-		return 0, errors.New("seek failed")
+		return 0, errSeekBack
 	}
 	return f.Reader.Seek(offset, whence)
 }
@@ -699,8 +701,8 @@ func TestReadSeekerSeekBackFails(t *testing.T) {
 	if _, err := rs.Seek(int64(len(a)+1000), io.SeekStart); err == nil {
 		t.Fatal("Seek: no error")
 	}
-	if n, err := io.ReadFull(rs, make([]byte, len(a))); err == nil {
-		t.Fatalf("read %d bytes after the failed seek", n)
+	if n, err := io.ReadFull(rs, make([]byte, len(a))); n != 0 || !errors.Is(err, errSeekBack) {
+		t.Fatalf("read %d bytes after the failed seek: %v", n, err)
 	}
 }
 
