@@ -5385,6 +5385,17 @@ func TestDictBuildOptions(t *testing.T) {
 	if _, err := BuildStreamDicts(stream, size, int(size)+255, levels, small, DictBuildPhrases(0)); err != nil {
 		t.Error("BuildStreamDicts of 2 blocks:", err)
 	}
+	// 2 samples or blocks of n bytes train on n bytes, and need 8.
+	for _, n := range []int{7, 8} {
+		s := []byte("abcdefghabcdefgh")[:2*n]
+		_, err := BuildDicts([][]byte{s[:n], s[n:]}, levels, DictBuildContentSize(64))
+		_, errStream := BuildStreamDicts(bytes.NewReader(s), int64(len(s)), 64+n, levels, DictBuildContentSize(64))
+		for _, err := range []error{err, errStream} {
+			if (err == nil) != (n == 8) || err != nil && !strings.HasPrefix(err.Error(), "minlz: ") {
+				t.Errorf("build of 2 samples of %d bytes: %v", n, err)
+			}
+		}
+	}
 	// The smallest content size builds dictionaries that blocks round-trip with. Content this small can cost more
 	// than it saves, so unlike testDictBuilds, this doesn't require it to gain.
 	var samples [][]byte

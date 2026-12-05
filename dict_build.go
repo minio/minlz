@@ -230,7 +230,7 @@ func DictBuildConcurrency(n int) DictBuildOption {
 // counts phrase uses on them. So their sizes estimate what to expect on other data. A generator with a fixed seed
 // picks them, so samples in any order test fairly, and the same samples in the same order give the same dictionaries.
 // Samples should be like the blocks that the dictionaries will compress. At least 2 are needed, of at most
-// MaxBlockSize minus the content size each.
+// MaxBlockSize minus the content size each, and those not kept apart to test need 8 bytes or more in all.
 //
 // The same samples and options give the same dictionaries, whatever the concurrency, and with or without assembly:
 // the builder encodes with the Go encoders, as builds of the package without assembly do.
@@ -261,7 +261,8 @@ func BuildDicts(samples [][]byte, levels []int, opts ...DictBuildOption) ([]Dict
 // The samples are the first MiB of blocks spread evenly over the stream, where dictionaries help most.
 // A quarter of them, picked as BuildDicts picks its test samples, is kept apart to test the dictionaries,
 // and is not used to build them.
-// The stream needs at least 2 blocks, and 4 or more for a reliable result.
+// The stream needs at least 2 blocks, and 4 or more for a reliable result. The samples not kept apart to test need
+// 8 bytes or more in all.
 //
 // Unless DictBuildEffort is 1, or the only level is LevelSuperFast, which has no phrase book, the build then reads
 // every block of the stream but those of the test samples.
@@ -324,6 +325,9 @@ func (o *dictBuildOpts) build(samples [][]byte, stream bool) ([]DictBuild, error
 	}
 	test := samples[len(samples)*3/4:]
 	train := samples[:len(samples)-len(test)]
+	if n := dictBytes(train); n < 8 {
+		return nil, fmt.Errorf("minlz: %d bytes in the samples not kept apart to test, but at least 8 are needed", n)
+	}
 	contents, params, err := o.contents(samples, stream)
 	if err != nil {
 		return nil, err
