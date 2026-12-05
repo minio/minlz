@@ -747,7 +747,7 @@ func TestReadSeekerStoppedDictMissing(t *testing.T) {
 	}
 	// In the short stream, which the seek reaches from an entry before it.
 	off := int64(sizes[0] + sizes[1] + sizes[2] + 500)
-	if e, err := rs.index.FindEntry(off); err != nil || e.UncompressedOffset < int64(sizes[0]+sizes[1]) {
+	if e, err := rs.index.FindEntry(off); err != nil || e.UncompressedOffset < int64(sizes[0]+sizes[1]) || e.UncompressedOffset >= int64(sizes[0]+sizes[1]+sizes[2]) {
 		t.Fatalf("entry %+v, %v: want one in the stream before", e, err)
 	}
 	if pos, err := rs.Seek(off, io.SeekStart); !errors.As(err, &missing) || missing.ID != dicts[1].ID() || pos != int64(sizes[0]) {
