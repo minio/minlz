@@ -772,6 +772,10 @@ func TestSIMDEncodeAsm(t *testing.T) {
 		dicts = append(dicts, d)
 	}
 	dicts = append(dicts, simdParseDicts(t, text, 20<<10)[1])
+	if race.Enabled {
+		// The parsers run on the goroutine of the test, so the tests without the race detector take the dictionaries.
+		dicts = dicts[:1]
+	}
 	for _, level := range simdLevels {
 		// LevelUltraSIMD has no assembly parser either, and is slow.
 		if level == LevelUltraSIMD {

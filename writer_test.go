@@ -1283,6 +1283,10 @@ func testDictRead(t testing.TB, stream, want []byte, dicts ...*Dict) {
 		got, err := io.ReadAll(readerOnly{r})
 		check(fmt.Sprintf("Skip(%d)", off), append(want[:off:off], got...), err)
 	}
+	// The reference runs on the goroutine of the test, so the tests without the race detector check against it.
+	if race.Enabled {
+		return
+	}
 	if ref := testRefStream(t, stream, dicts...); ref != nil {
 		check("reference", ref, nil)
 	}

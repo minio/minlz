@@ -32,6 +32,7 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 	"github.com/minio/minlz"
+	"github.com/minio/minlz/internal/race"
 	"github.com/zeebo/xxh3"
 )
 
@@ -766,7 +767,12 @@ func TestDictBuildPhrases(t *testing.T) {
 	}
 	// A lower share keeps at least the phrases of a higher one.
 	var most int
-	for _, args := range [][]string{{"-phrases.min", "0.0001%"}, {"-phrases.min", "1%"}, {"-phrases", "5"}, {"-phrases.size", "200"}, {"-effort", "1"}, {"-effort", "3"}} {
+	trims := [][]string{{"-phrases.min", "0.0001%"}, {"-phrases.min", "1%"}, {"-phrases", "5"}, {"-phrases.size", "200"}, {"-effort", "1"}, {"-effort", "3"}}
+	if race.Enabled {
+		// Under race, the shares cover the workers; the other trims run without it.
+		trims = trims[:2]
+	}
+	for _, args := range trims {
 		out, d := build(append([]string{"-classic", "-level", "3"}, args...)...)
 		k, s := phrases(out)
 		if k == 0 || d.Info().PhraseEntries != k || args[1] == "1%" && k > most || args[0] == "-phrases" && k > 5 || args[0] == "-phrases.size" && s > 200 {
@@ -904,6 +910,10 @@ func TestDictBuildStream(t *testing.T) {
 		{nil, "Samples:     the first 1048576 bytes of 4 blocks, "},
 		{[]string{"-train", "2M"}, "Samples:     the first 1048576 bytes of 2 blocks, "},
 	} {
+		// Under race, the build of 2 blocks covers the workers; the build of 4 runs without it.
+		if race.Enabled && tc.args == nil {
+			continue
+		}
 		out := mzOK(t, dir, slices.Concat([]string{"dict", "build", "-bs", "2M", "-size", "4K", "-cpu", "4", "-o", "b.mzd"}, tc.args, []string{"big.json"})...)
 		if !bytes.Contains(out, []byte(tc.want)) {
 			t.Errorf("%v: want %q in:\n%s", tc.args, tc.want, out)
@@ -977,6 +987,10 @@ func TestDictBuildTables(t *testing.T) {
 	out, n := build("-level", "1")
 	if want := fmt.Sprintf("  tables:    %d tables take ", n); n < 2 || !bytes.Contains(out, []byte(want)) {
 		t.Errorf("%d tables, want %q in:\n%s", n, want, out)
+	}
+	if race.Enabled {
+		// The build above covers the workers; the builds without tables run without the race detector.
+		return
 	}
 	// None without -tables, and none at the classic levels, where the output says nothing of them.
 	for _, args := range [][]string{{"-level", "1", "-tables", "0"}, {"-level", "1", "-classic"}} {

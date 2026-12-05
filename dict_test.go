@@ -858,7 +858,8 @@ func testDictAsmLevel(level int) bool {
 // if the level has assembly parsers.
 func testDictAsmSame(t testing.TB, d *Dict, src, block []byte, level int) {
 	t.Helper()
-	if !hasAsm || !testDictAsmLevel(level) {
+	// The parsers run on the goroutine of the test, so the tests without the race detector compare them.
+	if !hasAsm || !testDictAsmLevel(level) || race.Enabled {
 		return
 	}
 	defer func(asm bool) { simdEncAsm = asm }(simdEncAsm)
@@ -888,6 +889,10 @@ func testDictCheck(t testing.TB, d *Dict, src, block []byte, level int) {
 	if err != nil || !bytes.Equal(got, src) {
 		t.Fatalf("round trip of %d bytes: %v, mismatch at %d", len(src), err, matchLen(got, src))
 	}
+	// The other decoders run on the goroutine of the test, so the tests without the race detector check them.
+	if race.Enabled {
+		return
+	}
 	if got, err := reference.DecodeBlockDict(testRefDict(t, d), block); err != nil || !bytes.Equal(got, src) {
 		t.Fatalf("reference: %v", err)
 	}
@@ -901,7 +906,8 @@ func testPhraseCheck(t testing.TB, d *Dict, src, block []byte, level int) {
 	t.Helper()
 	testDictCheck(t, d, src, block, level)
 	typ, _, body, _ := d.blockHeader(block)
-	if typ == 0 || !d.usesPhrases(level) {
+	// Like the other decoders, the entries are checked without the race detector.
+	if typ == 0 || !d.usesPhrases(level) || race.Enabled {
 		return
 	}
 	if isSIMDLevel(level) {
@@ -1083,6 +1089,10 @@ func TestDictEncode(t *testing.T) {
 		{"128K", newDict(content, -1)},
 		{"128K-repeat", newDict(content, MaxDictContentSize-100)},
 		{"128K-repeat-tables", withTables(content, 1000)},
+	}
+	if race.Enabled {
+		// The encoders run on the goroutine of the test, so the tests without the race detector take the other dictionaries.
+		dicts = dicts[len(dicts)-1:]
 	}
 	recs := testDictRecords(2, MaxBlockSize)
 	maxSize := func(level int) int {
@@ -1395,20 +1405,19 @@ func testDictTablesEqual(a, b *dictWork) bool {
 // the end of the next one. On one P with the GC off, the pools return the tables they were given,
 // which F leaves in the state of the masters, and setup B must clear.
 func TestDictEncodeHistory(t *testing.T) {
+	if race.Enabled {
+		t.Skip("one goroutine checks what the pools return, and sync.Pool drops items with -race")
+	}
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	defer debug.SetGCPercent(debug.SetGCPercent(-1))
 	defer func(s int) { dictSetup = s }(dictSetup)
 	recs := testDictRecords(2, 6<<20)
 	sizes := []int{100, 5000, 70 << 10, 600 << 10}
-	if testing.Short() || race.Enabled {
+	if testing.Short() {
 		sizes = sizes[:3]
 	}
 	checked := 0
 	setups := []int{dictSetupC, dictSetupA, dictSetupF, dictSetupB}
-	if race.Enabled {
-		// Restoring the tables after each block is the setup that a history of blocks tests most.
-		setups = []int{dictSetupF}
-	}
 	for _, setup := range setups {
 		dictSetup = setup
 		for _, level := range testDictAllLevels {
@@ -1426,8 +1435,7 @@ func TestDictEncodeHistory(t *testing.T) {
 			}
 		}
 	}
-	// The race detector drops some Puts.
-	if checked == 0 && !race.Enabled {
+	if checked == 0 {
 		t.Error("no tables of setup F came back")
 	}
 }
@@ -1575,7 +1583,8 @@ func TestDictEncodePhrases(t *testing.T) {
 							}
 							testPhraseCheck(t, d, src, b, level)
 							testDictAsmSame(t, d, src, b, level)
-							if level <= LevelBalanced {
+							// As testDictAsmSame, the comparisons of Go and assembly need no race detector.
+							if level <= LevelBalanced && !race.Enabled {
 								if g, a, ge, ae := testDict5Blocks(d, src, level); ge != ae || !bytes.Equal(g, a) {
 									t.Errorf("setup %d: %d bytes in Go, %d in assembly, entries %v %v", setup, len(g), len(a), ge, ae)
 								}
@@ -1598,7 +1607,7 @@ func TestDictEncodePhrases(t *testing.T) {
 							}
 							testPhraseCheck(t, d, src, b, level)
 							testDictAsmSame(t, d, src, b, level)
-							if level > LevelBalanced {
+							if level > LevelBalanced || race.Enabled {
 								return
 							}
 							if g, a, ge, ae := testDict5Blocks(d, src, level); ge != ae || !bytes.Equal(g, a) {
@@ -1947,6 +1956,9 @@ func testDictMasters(t *testing.T, d *Dict, name string) (checked int) {
 // the replayMax of each class, up to 64 KiB with -short, and small ones, after content of sizes that take each class.
 // On one P with the GC off, the pools return the tables of the last block, so dictRun needs no hook for the test.
 func TestDictRestoreMasters(t *testing.T) {
+	if race.Enabled {
+		t.Skip("one goroutine checks what the pools return, and sync.Pool drops items with -race")
+	}
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	defer debug.SetGCPercent(debug.SetGCPercent(-1))
 	defer func(s int) { dictSetup = s }(dictSetup)
@@ -1964,10 +1976,6 @@ func TestDictRestoreMasters(t *testing.T) {
 	// The assembly encoders have classes for content and block of up to 1K, 4K, 16K, 64K and 512K,
 	// the Go encoders for up to 64K and more.
 	contents := []int{300, 2 << 10, 8 << 10, 32 << 10, 100 << 10}
-	if race.Enabled {
-		// The race detector slows the encoders and doesn't change what they write.
-		contents = contents[1:2]
-	}
 	for _, cl := range contents {
 		content := testDictRecords(1, cl)
 		plain, err := NewDict(content, cl/2)
@@ -1992,8 +2000,7 @@ func TestDictRestoreMasters(t *testing.T) {
 			}
 		}
 	}
-	// The race detector drops some Puts.
-	if checked == 0 && !race.Enabled {
+	if checked == 0 {
 		t.Error("no tables of setup F came back")
 	}
 }
@@ -2285,6 +2292,10 @@ func testDictMinLZ(t testing.TB, d *Dict, block, want []byte, g *testDictGuards)
 // testDictReference checks block with the reference decoder: it decodes to want, or fails if want is nil.
 func testDictReference(t testing.TB, d *Dict, block, want []byte) {
 	t.Helper()
+	// The reference runs on the goroutine of the test, so the tests without the race detector check against it.
+	if race.Enabled {
+		return
+	}
 	got, err := reference.DecodeBlockDict(testRefDict(t, d), block)
 	if want == nil {
 		if err == nil {
@@ -2999,7 +3010,12 @@ func TestDictEncodeSIMDPhrases(t *testing.T) {
 	if !testing.Short() && !race.Enabled {
 		sizes = append(sizes, 1<<20)
 	}
-	for _, cl := range []int{0, 20 << 10, 64 << 10, MaxDictContentSize} {
+	cls := []int{0, 20 << 10, 64 << 10, MaxDictContentSize}
+	if race.Enabled {
+		// The encoders run on the goroutine of the test, so the tests without the race detector take the other contents.
+		cls = cls[3:]
+	}
+	for _, cl := range cls {
 		for _, rep := range []int{-1, cl / 2} {
 			for _, tabs := range []*[simdLits + 1][]testDictTab{nil, testFullTables()} {
 				if rep >= cl {
@@ -3041,11 +3057,15 @@ func TestDictEncodeSIMDPhrases(t *testing.T) {
 			}
 		}
 	}
+	// So does the block of two chunks.
+	if race.Enabled {
+		return
+	}
 	// The first chunk of operations holds no entries, the second does.
 	src := append(testDictContent(rand.New(rand.NewSource(9)), 512<<10), recs[:64<<10]...)
 	d, _ := testSIMDDict(t, content[:1000], -1, nil, entries)
 	levels := []int{LevelSmallestSIMD}
-	if !testing.Short() && !race.Enabled {
+	if !testing.Short() {
 		levels = append(levels, LevelUltraSIMD)
 	}
 	for _, level := range levels {
@@ -3704,6 +3724,10 @@ func TestDictEncodeSetupB(t *testing.T) {
 							if b2, _ := d.Encode(nil, src, level); !bytes.Equal(b, b2) {
 								t.Fatal(name, "the block changed")
 							}
+							// The encoders run on the goroutine of the test, so the tests without the race detector compare them.
+							if race.Enabled {
+								continue
+							}
 							if isSIMDLevel(level) {
 								simdEncAsm = false
 								g, _ := d.Encode(nil, src, level)
@@ -3833,6 +3857,10 @@ func TestDictTableSink(t *testing.T) {
 	phrases, _ := testSIMDDict(t, content, -1, testFullTables(), testDictRecordEntries())
 	// The last needs two chunks.
 	srcs := [][]byte{text, testDictRecords(2, 64<<10), testDictRecords(3, 400<<10)}
+	if race.Enabled {
+		// The encoders run on the goroutine of the test, so the tests without the race detector take the last.
+		srcs = srcs[:2]
+	}
 	for _, d := range []*Dict{plain, tabs, phrases} {
 		for _, level := range simdLevels {
 			// The fewest values that put codes, as blockBits in put.
@@ -4202,6 +4230,10 @@ func TestDictTablesBuild(t *testing.T) {
 	if testing.Short() {
 		levels = []int{LevelFastestSIMD, LevelSmallestSIMD}
 	}
+	if race.Enabled {
+		// Under race, the level with the Go parser covers the workers; the others run without it.
+		levels = []int{LevelSmallestSIMD}
+	}
 	if _, _, err := buildDictTables(d, dtMem(train), dtMem(test), dictTablesOpts{level: LevelSmallest}); err != ErrInvalidLevel {
 		t.Error("LevelSmallest:", err)
 	}
@@ -4217,8 +4249,10 @@ func TestDictTablesBuild(t *testing.T) {
 		if section == nil || st.test[1] > st.test[0] || builds[1] >= builds[0] {
 			t.Fatalf("level %d: tables %d, test sizes %v, builds %v", level, len(section), st.test, st.builds)
 		}
-		if again, _, _ := buildDictTables(d, dtMem(train), dtMem(test), dictTablesOpts{level: level, max: 8}); !bytes.Equal(again, section) {
-			t.Fatalf("level %d: tables differ with 1 worker", level)
+		if !race.Enabled {
+			if again, _, _ := buildDictTables(d, dtMem(train), dtMem(test), dictTablesOpts{level: level, max: 8}); !bytes.Equal(again, section) {
+				t.Fatalf("level %d: tables differ with 1 worker", level)
+			}
 		}
 		// The counts, and the modes of the tables.
 		counts := slices.Clone(section[:simdLits+1])
@@ -4253,6 +4287,10 @@ func TestDictTablesBuild(t *testing.T) {
 		var modes [simdLits + 1][8]int
 		var flags [2]int
 		for _, l := range simdLevels {
+			// The blocks encode on the goroutine of the test, so the tests without the race detector take the other levels.
+			if race.Enabled && l != level {
+				continue
+			}
 			for _, src := range more {
 				b, err := dt.Encode(nil, src, l)
 				if err != nil {
@@ -4660,7 +4698,8 @@ func TestDictBuildPhrasesAnyLevel(t *testing.T) {
 	}
 	levels := []int{LevelBalanced, LevelFastestSIMD}
 	if race.Enabled {
-		levels = levels[:1]
+		// BuildDicts below covers the builder with the entries of any level; the comparisons run without the race detector.
+		levels = nil
 	}
 	for _, level := range levels {
 		b, _ := testPhraseBuilder(t, recs, DictBuildConcurrency(4))
@@ -4884,6 +4923,10 @@ func TestDictBuildTrim(t *testing.T) {
 	}) {
 		t.Errorf("default kept %d of %d entries", len(n), len(refined))
 	}
+	if race.Enabled {
+		// The trims change what the builder keeps, not how its goroutines run: the tests without the race detector check them.
+		return
+	}
 
 	const share = 2000
 	testUses, err := b.uses(test, level, content, refined)
@@ -4900,10 +4943,6 @@ func TestDictBuildTrim(t *testing.T) {
 	limits := []int{100, 1000, r.StoredPhrases - 1}
 	if testing.Short() {
 		limits = limits[1:2]
-	}
-	if race.Enabled {
-		// The builds above and below run the builder on several goroutines too.
-		limits = nil
 	}
 	for _, limit := range limits {
 		b, _ = testPhraseBuilder(t, recs, DictBuildPhraseMaxSize(limit), DictBuildConcurrency(2))
@@ -5100,6 +5139,10 @@ func TestDictBuildCount(t *testing.T) {
 	if !testing.Short() {
 		levels = append(levels, LevelUltra, LevelSmallestSIMD, LevelUltraSIMD)
 	}
+	if race.Enabled {
+		// Under race, a level of each kind covers the workers; the others run without it.
+		levels = []int{LevelFastest, LevelBalanced, LevelBalancedSIMD}
+	}
 	b, test := testPhraseBuilder(t, recs, DictBuildConcurrency(4))
 	train := recs[:len(recs)-len(test)]
 	cands, err := b.candidates()
@@ -5119,13 +5162,16 @@ func TestDictBuildCount(t *testing.T) {
 	if err != nil || n != dictBytes(train) {
 		t.Fatalf("%d bytes counted of %d: %v", n, dictBytes(train), err)
 	}
-	b1 := *b
-	b1.workers = 1
-	o1 := *o
-	o1.workers = 1
-	again, _, err := o1.count(&b1, dtMem(train), contents, books)
-	if err != nil {
-		t.Fatal(err)
+	again := counts
+	if !race.Enabled {
+		// One worker counts as several, which needs no race detector.
+		b1 := *b
+		b1.workers = 1
+		o1 := *o
+		o1.workers = 1
+		if again, _, err = o1.count(&b1, dtMem(train), contents, books); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for l, level := range levels {
 		c := counts[l]
@@ -5144,6 +5190,10 @@ func TestDictBuildCount(t *testing.T) {
 		}
 		if !slices.Equal(c.uses, uses) || slices.Max(uses) == 0 {
 			t.Errorf("level %d: uses differ from the phrase builder's", level)
+		}
+		if race.Enabled {
+			// The walks of the reference run on the goroutine of the test: the tests without the race detector check the reads.
+			continue
 		}
 		d, err := phraseTemp(content, books[l])
 		if err != nil {
@@ -5431,6 +5481,10 @@ func TestDictBuildDicts(t *testing.T) {
 			testDictBuildsSame(t, builds, again)
 		}
 	}
+	if race.Enabled {
+		// The memory changes the samples, not how the build runs: the tests without the race detector check it.
+		return
+	}
 	opts := []DictBuildOption{DictBuildContentSize(4 << 10), DictBuildEffort(1)}
 
 	// Samples above the memory are spread evenly.
@@ -5518,13 +5572,15 @@ func TestDictBuildStream(t *testing.T) {
 			t.Errorf("effort %d: read %d bytes, %d samples of %d bytes", effort, r.read, b.TrainSamples+b.TestSamples, b.TrainBytes+b.TestBytes)
 		}
 		testDictBuilds(t, builds, levels, testOf(dictBuildMemory))
-		if !race.Enabled {
-			again, err := BuildStreamDicts(&testReaderAt{b: data}, int64(size), block+content, levels, append(opts, DictBuildConcurrency(1))...)
-			if err != nil {
-				t.Fatal(err)
-			}
-			testDictBuildsSame(t, builds, again)
+		if race.Enabled {
+			// Less memory and LevelSuperFast change what the build reads, which the tests without the race detector check.
+			continue
 		}
+		again, err := BuildStreamDicts(&testReaderAt{b: data}, int64(size), block+content, levels, append(opts, DictBuildConcurrency(1))...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		testDictBuildsSame(t, builds, again)
 
 		r = &testReaderAt{b: data}
 		builds, err = BuildStreamDicts(r, int64(size), block+content, levels[:1], append(opts, DictBuildMemory(int64(size/2)))...)

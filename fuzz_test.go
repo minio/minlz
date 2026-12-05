@@ -504,6 +504,10 @@ func FuzzStreamEncode(f *testing.F) {
 		var comp bytes.Buffer
 		var decomp bytes.Buffer
 		for i, enc := range encoders {
+			// Under race, each input takes one encoder, so each encoder some inputs; the tests without it take all.
+			if race.Enabled && (len(data)+i)%len(encoders) != 0 {
+				continue
+			}
 			comp.Reset()
 			enc.Reset(&comp)
 			var err error
