@@ -1888,7 +1888,10 @@ func testDictHistory(t *testing.T, content, recs []byte, n, level int, checked *
 	t.Helper()
 	b := recs[:n]
 	fresh, _ := NewDict(content, 1000)
-	want, _ := fresh.Encode(nil, b, level)
+	want, err := fresh.Encode(nil, b, level)
+	if err != nil {
+		t.Fatal(err)
+	}
 	d, _ := NewDict(content, 1000)
 	// Blocks of other sizes write other slots.
 	for i, m := range []int{n, 3 * n, n / 3, n} {
@@ -1896,7 +1899,10 @@ func testDictHistory(t *testing.T, content, recs []byte, n, level int, checked *
 			t.Fatal(err)
 		}
 	}
-	got, _ := d.Encode(nil, b, level)
+	got, err := d.Encode(nil, b, level)
+	if err != nil {
+		t.Fatal(err)
+	}
 	name := fmt.Sprintf("setup %d, level %d, content %d, %d bytes:", dictSetup, level, len(content), n)
 	if !bytes.Equal(got, want) {
 		t.Error(name, "the block differs after others")
