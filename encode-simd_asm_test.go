@@ -406,6 +406,9 @@ func simdOtherByte(rng *rand.Rand, not ...byte) byte {
 // TestSIMDParseAsm checks that the assembly parsers leave the encoder as the Go parsers do,
 // and that their returns to Go cover every kind and resume site.
 func TestSIMDParseAsm(t *testing.T) {
+	if race.Enabled {
+		t.Skip("one goroutine, comparing the Go and assembly parsers: runs without the race detector")
+	}
 	names, srcs := simdParseAsmInputs(t)
 	defer func() { simdAsmHook = nil }()
 	eg, ea := new(simdEncoder), new(simdEncoder)

@@ -1068,6 +1068,10 @@ func TestMaxOffsetBoundary(t *testing.T) {
 	if testing.Short() {
 		seeds = 3
 	}
+	// One goroutine: under race, one seed runs the code, and the others run without it.
+	if race.Enabled {
+		seeds = 1
+	}
 	for _, level := range []int{LevelFastest, LevelBalanced, LevelSmallest} {
 		for delta := range 4 {
 			for seed := range seeds {
@@ -1375,6 +1379,10 @@ func TestSIMDEncodeNoOverlap(t *testing.T) { simdEncTiers(t, testSIMDEncodeNoOve
 func testSIMDEncodeNoOverlapModes(t *testing.T) {
 	defer func(a, b bool) { simdNoOverlap, simdLongRuns = a, b }(simdNoOverlap, simdLongRuns)
 	for _, mode := range [][2]bool{{false, false}, {true, false}, {false, true}, {true, true}} {
+		// One goroutine: under race, one mode runs the code, and the others run without it.
+		if race.Enabled && mode != [2]bool{true, true} {
+			continue
+		}
 		simdNoOverlap, simdLongRuns = mode[0], mode[1]
 		testSIMDEncodeNoOverlap(t)
 	}

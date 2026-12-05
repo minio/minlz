@@ -1165,6 +1165,10 @@ func TestWriterSIMDChunks(t *testing.T) {
 	for _, level := range simdLevels {
 		// Concurrent EncodeBuffer gives the encoder the smallest output buffer.
 		for _, conc := range []int{1, 2} {
+			// Under race, one level encoded concurrently covers the goroutines, and the rest run without it.
+			if race.Enabled && (conc == 1 || level != LevelBalancedSIMD) {
+				continue
+			}
 			var buf bytes.Buffer
 			w := NewWriter(&buf, WriterLevel(level), WriterBlockSize(16<<10), WriterConcurrency(conc))
 			if err := w.EncodeBuffer(data); err != nil {

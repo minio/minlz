@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/minio/minlz/internal/race"
 	"github.com/minio/minlz/internal/reference"
 )
 
@@ -5086,6 +5087,10 @@ func TestSearchSIMD(t *testing.T) {
 	}
 	for _, level := range simdLevels {
 		for _, cpu := range []int{1, 4} {
+			// Under race, one level encoded concurrently covers the goroutines, and the rest run without it.
+			if race.Enabled && (cpu == 1 || level != LevelBalancedSIMD) {
+				continue
+			}
 			for ci, cfg := range cfgs {
 				var inline, main, side bytes.Buffer
 				opts := []WriterOption{WriterLevel(level), WriterSearchTable(cfg), WriterBlockSize(16 << 10), WriterConcurrency(cpu)}
