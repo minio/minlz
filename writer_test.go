@@ -1467,9 +1467,13 @@ func TestWriterDictOptions(t *testing.T) {
 			}
 		}
 	}
-	// An empty stream doesn't start.
-	if s := testDictStream(t, nil, 0, WriterDict(d)); len(s) > 6 || s[0] != chunkTypeEOF {
-		t.Errorf("empty stream: %x", s)
+	// An empty stream doesn't start, however it is written.
+	for method := range 4 {
+		for _, opts := range [][]WriterOption{{WriterConcurrency(1)}, {WriterConcurrency(4)}, {WriterConcurrency(1), WriterFlushOnWrite()}} {
+			if s := testDictStream(t, nil, method, append(opts, WriterDictID(d))...); len(s) > 6 || s[0] != chunkTypeEOF {
+				t.Errorf("empty stream, method %d, %d options: %x", method, len(opts), s)
+			}
+		}
 	}
 	// Search tables hold blocks back for the overlap of the next, and flushes on writes cut short blocks.
 	for method := range 4 {

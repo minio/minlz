@@ -1028,13 +1028,14 @@ func (w *Writer) writeSync(p, next []byte, final, omitTrailing bool) (nRet int, 
 	if err := w.err(nil); err != nil {
 		return 0, err
 	}
-	if err := w.startStream(true); err != nil {
-		return 0, err
-	}
 
 	for len(p) > 0 {
 		if !final && w.searchCfg != nil && len(p) < w.blockSize+w.searchCfg.overlapBytes() {
 			break // retain a block + its overlap for the next call (deferred emission)
+		}
+		// Only a block starts the stream: an empty one is the EOF chunk alone, without the dictionary.
+		if err := w.startStream(true); err != nil {
+			return 0, err
 		}
 		var uncompressed []byte
 		if len(p) > w.blockSize {
