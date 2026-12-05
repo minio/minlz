@@ -1767,10 +1767,14 @@ func FuzzDecodeBlockDict(f *testing.F) {
 
 // FuzzParseDict parses dictionaries, after their ID. It must not panic, and a dictionary it parses must hold to the limits.
 func FuzzParseDict(f *testing.F) {
+	// A fourth literal table is one above the limit.
+	lits4 := fullTables()
+	lits4[streamLiterals] = append(lits4[streamLiterals], lits4[streamLiterals][0])
 	for _, p := range []testDict{
 		{},
 		{content: []byte("content"), repeat: uv(3)},
 		{content: []byte("content"), entries: testEntries(20), tables: tablesSection(fullTables())},
+		{content: []byte("content"), tables: tablesSection(lits4)},
 		{entries: [][]byte{}, tables: make([]byte, 5)},
 		{comment: []byte{}},
 		{comment: []byte("a comment"), content: []byte("content"), repeat: uv(3), entries: testEntries(5)},
@@ -1798,8 +1802,8 @@ func FuzzParseDict(f *testing.F) {
 			}
 		}
 		for _, k := range tableStreams {
-			if len(d.tables[k]) > 4 {
-				t.Fatalf("%d tables", len(d.tables[k]))
+			if len(d.tables[k]) > 4 || k == streamLiterals && len(d.tables[k]) > 3 {
+				t.Fatalf("%d tables of stream %d", len(d.tables[k]), k)
 			}
 		}
 	})
