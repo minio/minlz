@@ -536,6 +536,10 @@ func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err erro
 		if isDictChunk(chunkType) != wantDict {
 			return ErrCorrupt
 		}
+		// No block follows an EOF chunk before the next stream identifier (SPEC.md 4.6).
+		if isDataChunk(chunkType) && !streamOpen {
+			return ErrCorrupt
+		}
 		switch {
 		case chunkType == chunkTypeUncompressedData && chunkLen == checksumSize:
 			// A chunk without data gets no reference, and gives no overlap to the block before.

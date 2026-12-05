@@ -1213,6 +1213,13 @@ func TestBuildSidecar_EmptyChunks(t *testing.T) {
 	if err := BuildSidecar(io.Discard, bytes.NewReader(bad), cfg); !errors.Is(err, ErrCorrupt) {
 		t.Fatalf("empty compressed chunk: got %v, want ErrCorrupt", err)
 	}
+	// Chunks with and without data after the EOF chunk belong to no stream.
+	stored := append(binary.LittleEndian.AppendUint32([]byte{chunkTypeUncompressedData, checksumSize + 1, 0, 0}, crc([]byte("x"))), 'x')
+	for name, after := range map[string][]byte{"block": stored, "empty chunk": emptyChunk} {
+		if err := BuildSidecar(io.Discard, bytes.NewReader(slices.Concat(src, after)), cfg); !errors.Is(err, ErrCorrupt) {
+			t.Errorf("%s after EOF: got %v, want ErrCorrupt", name, err)
+		}
+	}
 }
 
 // Uncompressed chunks without data get no reference, and the tables before
