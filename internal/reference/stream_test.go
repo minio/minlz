@@ -893,8 +893,16 @@ func TestDecodeEntry(t *testing.T) {
 					t.Errorf("%s, entry %d: the output", name, n)
 				}
 			case strings.HasPrefix(w, "missing "):
-				if !errors.As(err, &missing) || missing.ID != names[w[8:]].ID() || !bytes.HasPrefix(rest, got) {
-					t.Errorf("%s, entry %d: %v, want %s", name, n, err, w)
+				// The output stops at the first stream from the entry's on that names the dictionary by its ID.
+				id, stop := names[w[8:]].ID(), int64(len(f.out))
+				for k, s := range streams {
+					if s.Size == 0 && s.ID == id && (k+1 == len(starts) || starts[k+1].c > e.c) {
+						stop = max(starts[k].u, e.u)
+						break
+					}
+				}
+				if !errors.As(err, &missing) || missing.ID != id || !bytes.Equal(got, f.out[e.u:stop]) {
+					t.Errorf("%s, entry %d: %d bytes, %v, want %s after %d bytes", name, n, len(got), err, w, stop-e.u)
 				}
 			case err == nil || !strings.Contains(err.Error(), w) || errors.As(err, &missing) || !bytes.HasPrefix(rest, got):
 				t.Errorf("%s, entry %d: %v, want %q", name, n, err, w)
