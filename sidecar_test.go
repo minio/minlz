@@ -2584,6 +2584,50 @@ func TestSidecarDictConcat(t *testing.T) {
 	}
 }
 
+// TestSidecarStreamIDHint checks that sidecars, and streams that ExtractSidecar strips, have the stream identifiers
+// of their streams as they are, also with a hint in the reserved bits of the stream info byte (SPEC.md 4.1).
+func TestSidecarStreamIDHint(t *testing.T) {
+	d, err := NewDict(testDictRecords(1, 8<<10), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := NewSearchTableConfig().WithMatchLen(6)
+	var main, data []byte
+	for i, opt := range []WriterOption{WriterDict(d), WriterLevel(LevelBalancedSIMD)} {
+		b := testDictRecords(int64(2+i), 100<<10)
+		s := testDictStream(t, b, 1, opt, WriterBlockSize(32<<10), WriterSearchTable(cfg))
+		s[chunkHeaderSize+len(magicBody)] |= 1 << (4 + i)
+		main, data = append(main, s...), append(data, b...)
+	}
+	ids := func(b []byte) (out [][]byte) {
+		for _, c := range testSplitChunks(b) {
+			if c[0] == ChunkTypeStreamIdentifier {
+				out = append(out, c)
+			}
+		}
+		return out
+	}
+	var side, ext, stripped bytes.Buffer
+	if err := BuildSidecar(&side, bytes.NewReader(main), SidecarSearchTable(cfg)); err != nil {
+		t.Fatal("BuildSidecar:", err)
+	}
+	if err := ExtractSidecar(&ext, &stripped, bytes.NewReader(main)); err != nil {
+		t.Fatal("ExtractSidecar:", err)
+	}
+	want := ids(main)
+	for name, b := range map[string][]byte{"BuildSidecar": side.Bytes(), "ExtractSidecar": ext.Bytes(), "stripped": stripped.Bytes()} {
+		if got := ids(b); !slices.EqualFunc(got, want, bytes.Equal) {
+			t.Errorf("%s: identifiers %x, want %x", name, got, want)
+		}
+	}
+	// The index of the stripped stream lists the identifiers as they are.
+	rs, err := NewReader(bytes.NewReader(stripped.Bytes())).ReadSeeker(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testSeekRead(t, "stripped", rs, data, int64(len(data)*3/4))
+}
+
 // testSplitChunks returns the chunks of the stream b.
 func testSplitChunks(b []byte) (chunks [][]byte) {
 	for len(b) > 0 {

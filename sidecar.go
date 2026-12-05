@@ -303,30 +303,30 @@ func (b *sidecarBlock) index(next *sidecarBlock, concurrency int) sidecarOut {
 	return sidecarOut{b: appendRemoteBlockRef(out, b.chunkOffset, b.maxBlock-len(b.decoded))}
 }
 
-// readStreamHeader reads the stream identifier.
-func (cr *chunkReader) readStreamHeader() (streamID, error) {
+// readStreamHeader reads the stream identifier, and returns it and its chunk.
+func (cr *chunkReader) readStreamHeader() (streamID, []byte, error) {
 	var hdr [4]byte
 	if _, err := io.ReadFull(cr.src, hdr[:]); err != nil {
-		return streamID{}, fmt.Errorf("minlz: reading stream header: %w", err)
+		return streamID{}, nil, fmt.Errorf("minlz: reading stream header: %w", err)
 	}
 	if hdr[0] != ChunkTypeStreamIdentifier {
-		return streamID{}, ErrCorrupt
+		return streamID{}, nil, ErrCorrupt
 	}
 	chunkLen := int(hdr[1]) | int(hdr[2])<<8 | int(hdr[3])<<16
 	if chunkLen < magicBodyLen || chunkLen > maxStreamIDLen {
-		return streamID{}, errIdentifierLen(chunkLen)
+		return streamID{}, nil, errIdentifierLen(chunkLen)
 	}
 	var body [maxStreamIDLen]byte
 	if _, err := io.ReadFull(cr.src, body[:chunkLen]); err != nil {
-		return streamID{}, err
+		return streamID{}, nil, err
 	}
 	id, err := parseMinLZStreamID(body[:chunkLen])
 	if err != nil {
-		return streamID{}, err
+		return streamID{}, nil, err
 	}
 	cr.bytesConsumed = 4 + int64(chunkLen)
 	cr.simd = id.simd
-	return id, nil
+	return id, append(hdr[:], body[:chunkLen]...), nil
 }
 
 // nextChunk reads the next chunk's 4-byte header and returns metadata.
@@ -417,7 +417,7 @@ func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err erro
 	}
 
 	cr := &chunkReader{src: src}
-	id, err := cr.readStreamHeader()
+	id, hdr, err := cr.readStreamHeader()
 	if err != nil {
 		return err
 	}
@@ -455,7 +455,8 @@ func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err erro
 	}
 
 	// Write sidecar stream header + 0x44 info chunks (one per config).
-	if _, err := dst.Write(makeHeader(maxBlock, cr.simd, id.dict)); err != nil {
+	// The identifiers are those of the stream, with any hints (SPEC_SEARCH.md 1.1).
+	if _, err := dst.Write(hdr); err != nil {
 		return err
 	}
 	for i := range cfgs {
@@ -619,7 +620,7 @@ func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err erro
 			if cfgs, err = streamCfgs(newBs); err != nil {
 				return err
 			}
-			if _, err := q.Write(makeHeader(newBs, cr.simd, id.dict)); err != nil {
+			if _, err := q.Write(append(appendChunkHeader(nil, ChunkTypeStreamIdentifier, chunkLen), payload...)); err != nil {
 				return err
 			}
 			for i := range cfgs {
@@ -669,7 +670,7 @@ func ExtractSidecar(sidecarDst, newStreamDst io.Writer, src io.Reader, opts ...S
 	}
 
 	cr := &chunkReader{src: src}
-	id, err := cr.readStreamHeader()
+	id, hdr, err := cr.readStreamHeader()
 	if err != nil {
 		return err
 	}
@@ -678,7 +679,7 @@ func ExtractSidecar(sidecarDst, newStreamDst io.Writer, src io.Reader, opts ...S
 	hasDict, wantDict := id.dict, id.dict
 
 	// Write sidecar header (no 0x44 yet — we copy 0x44 from src if present).
-	hdr := makeHeader(maxBlock, cr.simd, id.dict)
+	// The identifiers are those of the stream, with any hints (SPEC_SEARCH.md 1.1).
 	if _, err := sidecarDst.Write(hdr); err != nil {
 		return err
 	}
@@ -905,7 +906,7 @@ func ExtractSidecar(sidecarDst, newStreamDst io.Writer, src io.Reader, opts ...S
 			maxBlock = newBs
 			cr.simd = id.simd
 			hasDict, wantDict = id.dict, id.dict
-			hdr = makeHeader(newBs, cr.simd, id.dict)
+			hdr = append(appendChunkHeader(nil, ChunkTypeStreamIdentifier, chunkLen), payload...)
 			if _, err := sidecarDst.Write(hdr); err != nil {
 				return err
 			}
