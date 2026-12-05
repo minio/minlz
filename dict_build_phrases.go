@@ -544,11 +544,15 @@ func (b *phraseBuilder) trim(content []byte, ents [][]byte, uses []int64, level 
 		return ents[:ks[i]], nil
 	}
 	if b.share > 0 {
-		testUses, err := b.uses(b.test, level, content, ents)
+		// The shares are of all samples. The test samples count too, as the entries are only of the training ones.
+		all, err := b.uses(b.test, level, content, ents)
 		if err != nil {
 			return nil, err
 		}
-		keep := entriesByShare(testUses, b.share)
+		for i := range all {
+			all[i] += uses[i]
+		}
+		keep := entriesByShare(all, b.share)
 		ents, uses = pickAt(ents, keep), pickAt(uses, keep)
 	}
 	if b.size > 0 {
