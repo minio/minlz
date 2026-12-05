@@ -793,7 +793,10 @@ func (i *Index) loadEnd(rs io.ReadSeeker, end int64) (int64, error) {
 	if _, err := io.ReadFull(rs, buf); err != nil {
 		return 0, err
 	}
-	_, err := i.Load(buf)
+	rest, err := i.Load(buf)
+	if err == nil && len(rest) > 0 {
+		err = ErrCorrupt
+	}
 	return end - sz, err
 }
 

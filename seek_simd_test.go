@@ -16,6 +16,7 @@ package minlz
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -181,6 +182,20 @@ func TestReadSeekerJoinIndexes(t *testing.T) {
 			}
 		})
 	}
+	// The index before a stream must end where it starts: a trailer after a shorter index doesn't make it end there.
+	t.Run("short index", func(t *testing.T) {
+		first, _ := build(t, []part{{1500 << 10, []WriterOption{WriterAddIndex(false)}}})
+		idx, err := IndexStream(bytes.NewReader(first))
+		if err != nil {
+			t.Fatal(err)
+		}
+		trailer := append(binary.LittleEndian.AppendUint32(nil, uint32(len(idx)+10)), IndexTrailer...)
+		last, _ := build(t, []part{{1500 << 10, nil}})
+		var ix Index
+		if err := ix.LoadStream(bytes.NewReader(slices.Concat(first, idx, trailer, last))); err != ErrCorrupt {
+			t.Fatalf("got %v, want %v", err, ErrCorrupt)
+		}
+	})
 }
 
 // TestReadSeekerSIMDConcat seeks into concatenated streams with and without the SIMD flag.
