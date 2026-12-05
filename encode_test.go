@@ -1992,8 +1992,12 @@ func simdParseRun(e *simdEncoder, src []byte, p simdAsmParser, asm bool) (r simd
 		}
 		e.parsePhrases(src, level, p.k%simdAsmFast64K, asm)
 	case e.dict != nil:
-		// The fast levels share their setup.
-		e.parseDict(src, simdParseLevel, p.k%simdAsmFast64K, asm)
+		// The fast levels share their setup, but SuperFast has no setup B.
+		level := simdParseLevel
+		if p.k%simdAsmFast64K == simdAsmFast {
+			level = LevelSuperFastSIMD
+		}
+		e.parseDict(src, level, p.k%simdAsmFast64K, asm)
 	case asm:
 		e.parseAsm(src, p.k)
 	default:
