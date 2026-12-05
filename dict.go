@@ -228,7 +228,8 @@ func parseDict(b []byte) (*Dict, error) {
 
 // NewDict returns a dictionary with only content, at most MaxDictContentSize bytes,
 // and the repeat position repeat in it, or none if repeat is negative.
-// It is stored in the form of SPEC_DICT.md Appendix B, so the same content always gets the same ID.
+// It is stored in the form of SPEC_DICT.md Appendix B, with the repeat position if any,
+// so the same content and repeat position always get the same ID. All negative repeat values give the same ID.
 // content is copied, so it can be reused after the call.
 func NewDict(content []byte, repeat int) (*Dict, error) {
 	if len(content) > MaxDictContentSize {
