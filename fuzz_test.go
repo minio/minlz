@@ -1107,6 +1107,8 @@ func FuzzDictEncodePhrases(f *testing.F) {
 	f.Add([]byte{}, book, testDictRecords(3, 1<<10), 0, uint8(1), uint8(keyS0|keyS1|keyS2))
 	f.Add(content[:20], []byte("abab\x00ab\x00ba\x00\x00b"), bytes.Repeat([]byte("ab"), 100), 19, uint8(3), uint8(7))
 	f.Add(content, []byte{}, content[1000:3000], -1, uint8(2), uint8(keyStart))
+	// The parsers that take entries, looking for none.
+	f.Add(content, book, testDictRecords(9, 2<<10), 100, uint8(0), uint8(keyBare))
 	// Setup B with the keys of the assembly encoders.
 	f.Add(content, book, testDictRecords(5, 6<<10), 1000, uint8(dictSetupB), uint8(0))
 	// Setup F without content: the SIMD parsers that take entries read no padding past the block.
@@ -1162,7 +1164,7 @@ func FuzzDictEncodePhrases(f *testing.F) {
 		dictSetup = int(setup % 5)
 		if keys != 0 {
 			for i := range phraseKeys {
-				phraseKeys[i] = keys & (keyS0 | keyS1 | keyS2 | keyLong | keyStart | keyMiss | keyPostMiss)
+				phraseKeys[i] = keys & (keyS0 | keyS1 | keyS2 | keyLong | keyStart | keyMiss | keyPostMiss | keyBare)
 			}
 		}
 		for _, level := range testDictAllLevels {
