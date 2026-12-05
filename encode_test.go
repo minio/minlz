@@ -2586,6 +2586,39 @@ func TestUltraShortRepeats(t *testing.T) {
 	}
 }
 
+// TestUltraShortRepeatCommit checks that a match the parse commits at the end of its window is not a repeat of
+// less than 4 bytes without literals either. Overlapping entries, which keep the repeat offset 1, carry the window
+// from position 1 to an entry that ends in 'z' 3 bytes before its end, and "zzz" follows.
+func TestUltraShortRepeatCommit(t *testing.T) {
+	src := make([]byte, ultraOptNum+64)
+	rand.New(rand.NewSource(1)).Read(src)
+	end := 1 + ultraOptNum - 3
+	copy(src[end-1:], "zzzz")
+	src[end+3] = 'y'
+	var ents [][]byte
+	for p := 1; p+13 <= end; p += 8 {
+		ents = append(ents, src[p:p+13])
+	}
+	// The window goes on past end.
+	ents = append(ents, src[end-3:end+2])
+	d, err := phraseTemp(nil, ents)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := new(ultraParser)
+	u.ph, u.r0 = d.phrases.chainIndex(), 1
+	rep := 1
+	for _, q := range u.parseSIMD(src, true) {
+		off, ml := int(q.off), int(q.ml)
+		if q.ll == 0 && off == rep && ml < 4 {
+			t.Fatalf("repeat of %d bytes without literals", ml)
+		}
+		if off > 0 {
+			rep = ultraRepAfter(off, ml)
+		}
+	}
+}
+
 // TestUltraShortMatches checks that LevelUltraSIMD takes short matches on a block of 16-bit samples, which
 // gain from them, and that it decodes.
 func TestUltraShortMatches(t *testing.T) {

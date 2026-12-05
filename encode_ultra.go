@@ -1068,7 +1068,10 @@ func (u *ultraParser) parse(src []byte, s0, r0 int) []ultraSeq {
 					continue
 				}
 				if len(ms) > 0 {
-					if L := ms[len(ms)-1]; L.len > ultraSufficient || cur+L.len >= ultraOptNum || inr+L.len >= n {
+					// As relax: a SIMD repeat without literals takes at least 4 bytes. After an entry, which keeps
+					// the repeat offset, the 3-byte hash can find a shorter one at the end of the window.
+					if L := ms[len(ms)-1]; (L.len > ultraSufficient || cur+L.len >= ultraOptNum || inr+L.len >= n) &&
+						(L.len >= 4 || !u.simd || st.litlen > 0 || L.off != srep) {
 						last, lastPos, immediate = ultraOpt{mlen: int32(L.len), off: int32(L.off)}, cur+L.len, true
 						break
 					}
