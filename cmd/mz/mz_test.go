@@ -509,7 +509,9 @@ func runMZ(t *testing.T, dir, stdin string, args ...string) ([]byte, error) {
 	}
 	cmd := exec.Command(exe, args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "MZ_TEST_RUN_MAIN=1")
+	// Race builds sleep 1 s at exit to catch late races, which would take most of the time of these tests.
+	// Races while mz runs are still reported.
+	cmd.Env = append(os.Environ(), "MZ_TEST_RUN_MAIN=1", "GORACE="+os.Getenv("GORACE")+" atexit_sleep_ms=0")
 	if stdin != "" {
 		f, err := os.Open(filepath.Join(dir, stdin))
 		if err != nil {
