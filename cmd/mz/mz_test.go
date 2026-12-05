@@ -961,6 +961,11 @@ func TestDictSamples(t *testing.T) {
 	if p := dictPieces(uneven, 0, 8192, 1<<20); !slices.Equal(p, []samplePiece{{0, 0, 4096}, {1, 0, 4096}}) {
 		t.Errorf("pieces of uneven files: %v", p)
 	}
+	// A file named twice, in two spellings, gets the same place whatever the order of the names.
+	t.Chdir(dir)
+	if x, y := sampleFiles([]string{uneven[1], "b", "a"}), sampleFiles([]string{"b", uneven[1], "a"}); !slices.Equal(x, y) {
+		t.Errorf("sample files depend on the order of the names: %v and %v", x, y)
+	}
 }
 
 func TestDictBuildTables(t *testing.T) {

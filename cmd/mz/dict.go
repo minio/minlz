@@ -1047,15 +1047,18 @@ func intSize(v int64) int {
 // each once, sorted by their bytes: the same files build the same dictionary, however the shell or the patterns order them.
 func sampleFiles(patterns []string) []string {
 	var files []string
-	seen := map[string]bool{}
+	seen := map[string]int{}
 	add := func(name string) {
 		// The same file can be named as s/f and, in a directory, as s.
 		key, err := filepath.Abs(name)
 		exitErr(err)
-		if !seen[key] {
-			seen[key] = true
-			files = append(files, name)
+		if i, ok := seen[key]; ok {
+			// The sort goes by the name, which must not depend on the order of the names.
+			files[i] = min(files[i], name)
+			return
 		}
+		seen[key] = len(files)
+		files = append(files, name)
 	}
 	for _, name := range globFiles(patterns) {
 		st, err := os.Stat(name)
