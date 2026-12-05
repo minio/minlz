@@ -5366,9 +5366,13 @@ func TestSearchDict(t *testing.T) {
 				testDictSearch(t, stream, nil, data, []byte(p), BlockSearchDicts(dicts...))
 			}
 			if named {
-				var missing DictMissingError
-				if err := NewBlockSearcher(bytes.NewReader(stream)).Search([]byte(needle), func(SearchResult) error { return nil }); !errors.As(err, &missing) || missing.ID != d.ID() {
-					t.Fatalf("level %d: without the dictionary: %v", level, err)
+				// The error stops the searcher: a second search doesn't read on without the dictionary.
+				s := NewBlockSearcher(bytes.NewReader(stream))
+				for i := range 2 {
+					var missing DictMissingError
+					if err := s.Search([]byte(needle), func(SearchResult) error { return nil }); !errors.As(err, &missing) || missing.ID != d.ID() {
+						t.Fatalf("level %d: search %d without the dictionary: %v", level, i, err)
+					}
 				}
 			}
 		}

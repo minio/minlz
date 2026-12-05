@@ -555,6 +555,8 @@ func (s *BlockSearcher) Search(pattern []byte, fn func(r SearchResult) error) er
 			s.wantDict = false
 			d, err := s.dicts.read(s.r, chunkType, chunkLen)
 			if err != nil {
+				// The chunk is read, so a later search would go on without the dictionary.
+				s.err = err
 				return err
 			}
 			s.dict = d
