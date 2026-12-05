@@ -138,6 +138,29 @@ func TestReadSeekerJoinIndexes(t *testing.T) {
 		last, data := build(t, []part{{1200 << 10, []WriterOption{WriterDict(d)}}})
 		check(t, slices.Concat(stream, idx, last), slices.Concat(want, data))
 	})
+	// The data of an index may start with an empty stream, which is only its EOF chunk, with or without size 0.
+	t.Run("empty stream first", func(t *testing.T) {
+		first, want := build(t, []part{{1500 << 10, nil}})
+		mid, data := build(t, []part{{300 << 10, []WriterOption{WriterAddIndex(false)}}})
+		last, data2 := build(t, []part{{1200 << 10, []WriterOption{WriterDict(d)}}})
+		for _, eof := range []string{"\x20\x00\x00\x00", "\x20\x01\x00\x00\x00", "\x20\x01\x00\x00\x05"} {
+			mid := append([]byte(eof), mid...)
+			idx, err := IndexStream(bytes.NewReader(mid))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if eof[4:] == "\x05" {
+				// An EOF chunk with another size starts no stream, so the index is one of all data before it.
+				var ix Index
+				if err := ix.LoadStream(bytes.NewReader(slices.Concat(first, mid, idx))); err != nil || ix.TotalUncompressed != int64(len(data)) {
+					t.Fatalf("EOF chunk with a size: %d bytes, %v", ix.TotalUncompressed, err)
+				}
+				continue
+			}
+			check(t, slices.Concat(first, mid, idx), slices.Concat(want, data))
+			check(t, slices.Concat(first, mid, idx, last), slices.Concat(want, data, data2))
+		}
+	})
 	// S2 and Snappy streams with indexes join too.
 	for name, opts := range map[string][]s2.WriterOption{"s2": nil, "snappy": {s2.WriterSnappyCompat()}} {
 		t.Run(name, func(t *testing.T) {

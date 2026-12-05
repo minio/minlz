@@ -688,7 +688,7 @@ func (i *Index) LoadStream(rs io.ReadSeeker) error {
 		return nil
 	}
 	// Without a stream there, the offsets count from the start of rs, as those of an index stored elsewhere.
-	if ok, err := identifierAt(rs, base); !ok || err != nil {
+	if ok, err := streamStartAt(rs, base); !ok || err != nil {
 		if err == nil {
 			*i = last
 		}
@@ -718,7 +718,7 @@ func (i *Index) LoadStream(rs io.ReadSeeker) error {
 		if base = at - p.TotalCompressed; base < 0 {
 			return ErrCorrupt
 		}
-		if ok, err := identifierAt(rs, base); !ok {
+		if ok, err := streamStartAt(rs, base); !ok {
 			if err == nil {
 				err = ErrCorrupt
 			}
@@ -802,19 +802,25 @@ func (i *Index) loadEnd(rs io.ReadSeeker, end int64) (int64, error) {
 	return end - sz, err
 }
 
-// identifierAt reports whether a MinLZ, S2 or Snappy stream identifier starts at offset off of rs.
-func identifierAt(rs io.ReadSeeker, off int64) (bool, error) {
+// streamStartAt reports whether a MinLZ, S2 or Snappy stream identifier, or the EOF chunk of an empty stream,
+// starts at offset off of rs.
+func streamStartAt(rs io.ReadSeeker, off int64) (bool, error) {
 	if _, err := rs.Seek(off, io.SeekStart); err != nil {
 		return false, err
 	}
-	var b [chunkHeaderSize + magicBodyLen]byte
+	var b [chunkHeaderSize + binary.MaxVarintLen64]byte
 	if _, err := io.ReadFull(rs, b[:]); err != nil {
 		if err == io.EOF || err == io.ErrUnexpectedEOF {
 			err = nil
 		}
 		return false, err
 	}
-	body := string(b[chunkHeaderSize:])
+	// A stream may be only its EOF chunk, whose size is then 0 if it has one (SPEC.md 4.6).
+	if n := int(b[1]) | int(b[2])<<8 | int(b[3])<<16; b[0] == chunkTypeEOF && n <= binary.MaxVarintLen64 {
+		size, k := binary.Uvarint(b[chunkHeaderSize : chunkHeaderSize+n])
+		return size == 0 && k == n, nil
+	}
+	body := string(b[chunkHeaderSize : chunkHeaderSize+magicBodyLen])
 	return b[0] == ChunkTypeStreamIdentifier && (body[:len(magicBody)] == magicBody || body == magicBodyS2 || body == magicBodySnappy), nil
 }
 
