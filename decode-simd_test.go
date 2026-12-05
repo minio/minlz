@@ -1331,6 +1331,7 @@ func testSIMDExecEntTail(t *testing.T) {
 	}
 	lits := make([]byte, 1<<16)
 	rng.Read(lits)
+	pad := func(b []byte) []byte { return append(b, make([]byte, simdPad)...) }
 	const cl = 5000
 	// As in a Dict, the loops may read the dictPad bytes after the content in place.
 	content := slices.Grow(testDictContent(rng, cl), dictPad)
@@ -1354,8 +1355,9 @@ func testSIMDExecEntTail(t *testing.T) {
 		}
 		ops = append(ops, end...)
 		v := simdTestValues(ops)
-		c := simdChunk{tok: v[simdTok], ll: append(v[simdLL], make([]byte, simdPad)...), offc: append(v[simdOffc], make([]byte, simdPad)...),
-			esc: append(v[simdEsc], make([]byte, simdPad)...), raw: append(v[4], make([]byte, 8)...)}
+		// As decoded streams, the tokens have simdPad readable bytes after them, which the arm64 loops read.
+		c := simdChunk{tok: pad(v[simdTok])[:len(v[simdTok])], ll: pad(v[simdLL]), offc: pad(v[simdOffc]), esc: pad(v[simdEsc]),
+			raw: append(v[4], make([]byte, 8)...)}
 		c.nLL, c.nOff, c.nEsc = len(v[simdLL]), len(v[simdOffc]), len(v[simdEsc])
 		c.bits, _ = simdOffStats(v[simdOffc])
 		out, nEnt, size := 0, 0, 0
