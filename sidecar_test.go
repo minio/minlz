@@ -2627,12 +2627,16 @@ func TestSidecarStreamIDHint(t *testing.T) {
 			t.Errorf("%s: identifiers %x, want %x", name, got, want)
 		}
 	}
-	// The index of the stripped stream lists the identifiers as they are.
+	// The index of the stripped stream lists the identifiers as they are: a seek into the first stream starts at its
+	// listed entry, and checks the identifier there. The second stream is in a joined index.
 	rs, err := NewReader(bytes.NewReader(stripped.Bytes())).ReadSeeker(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	testSeekRead(t, "stripped", rs, data, int64(len(data)*3/4))
+	if e, err := rs.index.FindEntry(int64(len(data) / 4)); err != nil || e.Stream == nil {
+		t.Fatalf("entry %+v, %v: want a listed one", e, err)
+	}
+	testSeekRead(t, "stripped", rs, data, int64(len(data)*3/4), int64(len(data)/4))
 }
 
 // testSplitChunks returns the chunks of the stream b.
