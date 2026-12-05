@@ -2191,6 +2191,9 @@ func testSidecarAlone(side []byte) error {
 	if err := NewReader(bytes.NewReader(side)).Skip(1); err != io.ErrUnexpectedEOF {
 		return fmt.Errorf("Skip on its own: %v", err)
 	}
+	if got, err := reference.DecodeStream(bytes.NewReader(side), nil); err != nil || len(got) != 0 {
+		return fmt.Errorf("reference on its own: %d bytes, %v", len(got), err)
+	}
 	return nil
 }
 

@@ -369,7 +369,8 @@ func TestReadStreamDictErrors(t *testing.T) {
 		// The dictionary chunk directly follows an identifier with the dictionary flag, and appears nowhere else (3.2).
 		{"block after the flag", slices.Concat(dictID, b3.chunk()), "directly after an identifier with the dictionary flag"},
 		{"padding after the flag", slices.Concat(dictID, mkChunk(ChunkPadding, []byte{0}), ea), "directly after an identifier"},
-		{"0x44 after the flag", slices.Concat(dictID, testSearchInfo, ea), "directly after an identifier"},
+		// 0x44 there starts a sidecar, which has no dictionary chunk (3.5).
+		{"0x44 after the flag", slices.Concat(dictID, testSearchInfo, ea), "outside a stream"},
 		{"user chunk after the flag", slices.Concat(dictID, mkChunk(0x80), ea), "directly after an identifier"},
 		{"EOF after the flag", slices.Concat(dictID, mkChunk(ChunkEOF)), "directly after an identifier"},
 		{"identifier after the flag", slices.Concat(dictID, dictID, ea), "directly after an identifier"},

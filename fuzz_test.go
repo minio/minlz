@@ -769,6 +769,13 @@ func FuzzDictStreamRef(f *testing.F) {
 	if idx, err := IndexStream(bytes.NewReader(all)); err == nil {
 		f.Add(append(slices.Clone(all), idx...), uint8(7), true, []byte{})
 	}
+	// The sidecar of all, whose streams with dictionaries reference the dictionary chunk (SPEC_DICT.md 3.5).
+	var side bytes.Buffer
+	if err := BuildSidecar(&side, bytes.NewReader(all), SidecarSearchTable(NewSearchTableConfig()), SidecarDicts(app...)); err != nil {
+		f.Fatal(err)
+	}
+	f.Add(side.Bytes(), uint8(0), false, []byte{})
+	f.Add(slices.Concat(side.Bytes(), all), uint8(0), false, []byte{})
 
 	// readers[i] and refs[i] have the dictionaries of app that the bits of i select.
 	var readers [4]*Reader
@@ -861,15 +868,13 @@ func testEditChunks(b, edits []byte) []byte {
 // It changes the chunks that Reader takes and the reference rejects, as SPEC.md and SPEC_DICT.md allow:
 //   - Reader skips index chunks without loading them (SPEC.md 4.12). Those that don't load become padding.
 //     FuzzStreamDecode checks that they load as in the reference.
-//   - Reader reads sidecars, where chunk 0x44 or 0x47 follows an identifier with the dictionary flag (SPEC_DICT.md 3.5),
-//     as having no blocks. The stream returned ends before such a chunk.
 //
 // With fix, it fixes the IDs of embedded dictionaries and the checksums of the chunks. Those of chunks 0x02 and 0x10
 // are of the output of the reference block decoder with the dictionary of the stream: embedded, or from dicts.
 // A decoder that outputs otherwise then fails the checksum.
 func testRefPrep(b []byte, dicts []*reference.Dict, fix bool) (out []byte, open, ok bool) {
 	var d *reference.Dict
-	dictNext, size := false, 0
+	size := 0
 	for p := 0; p+chunkHeaderSize <= len(b); {
 		typ, n := b[p], int(b[p+1])|int(b[p+2])<<8|int(b[p+3])<<16
 		if p+chunkHeaderSize+n > len(b) {
@@ -877,18 +882,10 @@ func testRefPrep(b []byte, dicts []*reference.Dict, fix bool) (out []byte, open,
 		}
 		chunk := b[p : p+chunkHeaderSize+n]
 		data := chunk[chunkHeaderSize:]
-		if dictNext && (typ == chunkTypeSearchInfo || typ == chunkTypeRemoteBlockRef) {
-			return b[:p], true, true
-		}
-		dictNext = false
 		sum := checksumSize
 		switch typ {
 		case ChunkTypeStreamIdentifier:
 			open, d = true, nil
-			if n >= magicBodyLen {
-				id, err := parseMinLZStreamID(data)
-				dictNext = err == nil && id.dict
-			}
 		case chunkTypeEOF:
 			open, d = false, nil
 		case chunkTypeIndex, chunkTypeIndexDict:

@@ -161,6 +161,25 @@ func (s *streamReader) chunk(typ byte, data []byte) error {
 	if !s.inStream && typ <= maxNonSkippableChunk && typ != ChunkEOF {
 		return fmt.Errorf("chunk type %d outside a stream", typ)
 	}
+	// A sidecar has 0x44 chunks and a 0x47 chunk there instead, and no blocks (SPEC_DICT.md 3.5, A.3).
+	if s.wantDict && (typ == ChunkSearchInfo || typ == ChunkRemoteBlockRef) {
+		if s.listedAt != nil {
+			return fmt.Errorf("chunk type %#x in place of the dictionary chunk of a listed stream", typ)
+		}
+		s.inStream = false
+		if typ == ChunkSearchInfo {
+			return nil
+		}
+		s.wantDict = false
+		_, k := binary.Uvarint(data)
+		if k <= 0 {
+			return errors.New("0x47 chunk of a sidecar: no block offset")
+		}
+		if size, m := binary.Uvarint(data[k:]); m <= 0 || size != uint64(s.maxBlock) {
+			return errors.New("0x47 chunk of a sidecar doesn't start with the reference to the dictionary chunk")
+		}
+		return nil
+	}
 	// A dictionary chunk directly follows an identifier with the dictionary flag, and appears nowhere else (SPEC_DICT.md 3.2).
 	if isDict := typ == ChunkDict || typ == ChunkDictID; isDict != s.wantDict {
 		if isDict {

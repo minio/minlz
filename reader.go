@@ -1419,7 +1419,8 @@ func (r *Reader) minLzHeader(hdr []byte) (ok bool) {
 // may come before (SPEC_DICT.md 3.5, A.3). A sidecar holds no blocks: from the first of these chunks to the EOF chunk,
 // the stream is read as between streams, where blocks are corrupt. So no block decodes without its dictionary.
 func (r *Reader) dictChunk(typ byte) bool {
-	if r.wantDict && (typ == chunkTypeSearchInfo || typ == chunkTypeRemoteBlockRef) {
+	// A listed stream has its dictionary chunk (SPEC_DICT.md A.3).
+	if r.wantDict && (typ == chunkTypeSearchInfo || typ == chunkTypeRemoteBlockRef) && r.listedAt == nil {
 		r.readHeader = false
 		return true
 	}
@@ -1432,6 +1433,7 @@ func (r *Reader) dictChunk(typ byte) bool {
 
 // dictRef reads the 0x47 chunk of n bytes that a sidecar has where a dictionary chunk must be.
 // It must start with the reference to the dictionary chunk, whose size field is the maximum block size (SPEC_DICT.md 3.5).
+// Decoders check only that reference (SPEC_DICT.md A.3): the others are for searchers.
 func (r *Reader) dictRef(n int) bool {
 	r.wantDict = false
 	// 0x47 chunks have no size limit. ReadAll grows the data as it reads, so a chunk cut short doesn't allocate its length.
@@ -1442,7 +1444,10 @@ func (r *Reader) dictRef(n int) bool {
 	case len(b) < n:
 		r.err = ErrCorrupt
 	default:
-		if _, err := parseRemoteBlockRef(b, r.maxBlock, true); err != nil {
+		_, k := binary.Uvarint(b)
+		if k <= 0 {
+			r.err = ErrCorrupt
+		} else if size, m := binary.Uvarint(b[k:]); m <= 0 || size != uint64(r.maxBlock) {
 			r.err = ErrCorrupt
 		}
 	}

@@ -1034,6 +1034,7 @@ func TestReaderDictChunks(t *testing.T) {
 	cfg := NewSearchTableConfig()
 	info, ref := cfg.marshalSearchInfoChunk(), appendRemoteBlockRef(nil, int64(len(hdr)), 64<<10)
 	unc := slices.Concat([]byte{chunkTypeUncompressedData}, le24(checksumSize+len(src)), binary.LittleEndian.AppendUint32(nil, crc(src)), src)
+	refs := testRefDicts(t, []*Dict{d})
 	cases := map[string]struct {
 		stream     []byte
 		want, idx  error
@@ -1051,6 +1052,9 @@ func TestReaderDictChunks(t *testing.T) {
 		"search info, a block":   {slices.Concat(hdr, info, unc, eof), ErrCorrupt, ErrCorrupt, nil},
 		"chunk after reference":  {slices.Concat(hdr, ref, dictChunk, c3, eof), ErrCorrupt, ErrCorrupt, nil},
 		"search info first":      {slices.Concat(hdr, info, dictChunk, c3, eof), ErrCorrupt, ErrCorrupt, nil},
+		"reference to a block":   {slices.Concat(hdr, appendRemoteBlockRef(nil, int64(len(hdr)), 64<<10-1), testEOF(0)), ErrCorrupt, nil, nil},
+		"reference cut":          {slices.Concat(hdr, []byte{chunkTypeRemoteBlockRef, 2, 0, 0, 5, 0x80}, testEOF(0)), ErrCorrupt, nil, nil},
+		"search info, EOF":       {slices.Concat(hdr, info, testEOF(0)), ErrCorrupt, nil, nil},
 		"short ID":               {slices.Concat(hdr, testDictChunk(chunkTypeDictID, nil, make([]byte, 8)), c3, eof), ErrCorrupt, ErrCorrupt, nil},
 		"bad ID":                 {slices.Concat(hdr, bad(dictChunk, 4, dictChunk[4]^1), c3, eof), ErrCorrupt, ErrCorrupt, nil},
 		"too large":              {slices.Concat(hdr, tooLong, c3, eof), ErrTooLarge, nil, []ReaderOption{ReaderMaxDictSize(32 << 10)}},
@@ -1065,12 +1069,56 @@ func TestReaderDictChunks(t *testing.T) {
 		if c.readerOpts != nil {
 			continue
 		}
+		if _, err := reference.DecodeStream(bytes.NewReader(c.stream), refs); err == nil {
+			t.Errorf("%s, reference: no error", name)
+		}
 		// The searchers check the chunks as readers do. ExtractSidecar neither reads dictionaries nor decodes blocks.
 		for s, err := range testSearchDictErrs(c.stream, d) {
 			if s == "ExtractSidecar" && (err == nil) != (name == "bad ID" || name == "type 5 without phrases") ||
 				s != "ExtractSidecar" && !errors.Is(err, c.want) {
 				t.Errorf("%s, %s: got %v, want %v", name, s, err, c.want)
 			}
+		}
+	}
+
+	// A listed stream has its dictionary chunk, not the reference of a sidecar (SPEC_DICT.md A.3).
+	// The second stream has no blocks, which would fail after a reference anyway. IndexStream lists only streams
+	// with blocks, so the index is of the stream with a block, without its entry.
+	s1 := slices.Concat(hdr, dictChunk, c3, eof)
+	idx, err := IndexStream(bytes.NewReader(slices.Concat(s1, hdr, idChunk, c3, eof)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ix Index
+	if _, err := ix.Load(idx); err != nil || len(ix.Streams) != 2 {
+		t.Fatalf("index of %d streams: %v", len(ix.Streams), err)
+	}
+	ix.Offsets = slices.DeleteFunc(ix.Offsets, func(o OffsetPair) bool { return o.CompressedOffset >= int64(len(s1)) })
+	idx = ix.appendTo(nil, int64(len(src)), int64(len(s1)+len(hdr)+len(idChunk)+len(testEOF(0))))
+	if _, err := ix.Load(idx); err != nil {
+		t.Fatal(err)
+	}
+	refIdx, err := reference.LoadIndex(idx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sideRef := slices.Concat([]byte{chunkTypeRemoteBlockRef}, le24(dictIDSize), []byte{0, 0x80, 0x80, 0x04, 0, 0, 0, 0})
+	for _, c := range [][]byte{idChunk, sideRef} {
+		file := slices.Concat(s1, hdr, c, testEOF(0))
+		_, err := testEntryRead(&ix, file, 0, d)
+		_, rerr := refIdx.DecodeEntry(file, 0, refs)
+		if wantErr := c[0] != chunkTypeDictID; !errors.Is(err, ErrCorrupt) && wantErr || err != nil && !wantErr || (rerr != nil) != wantErr {
+			t.Errorf("listed stream with chunk %#x: %v, reference: %v", c[0], err, rerr)
+		}
+	}
+
+	// Decoders check only the first reference of the 0x47 chunk: a zero delta after it is for searchers to reject.
+	refMore := append(slices.Clone(ref), 0, 0)
+	refMore[1] += 2
+	// Sidecars read on their own, with more 0x44 chunks, and 0x44 and 0x47 chunks after the reference.
+	for _, s := range [][]byte{slices.Concat(hdr, ref, testEOF(0)), slices.Concat(hdr, refMore, testEOF(0)), slices.Concat(hdr, info, info, ref, info, ref, testEOF(0))} {
+		if err := testSidecarAlone(s); err != nil {
+			t.Error(err)
 		}
 	}
 
