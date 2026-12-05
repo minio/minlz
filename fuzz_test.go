@@ -866,8 +866,11 @@ func testEditChunks(b, edits []byte) []byte {
 		i := int(edits[0]) % len(chunks)
 		if edits[1] == 255 {
 			chunks = slices.Delete(chunks, i, i+1)
-		} else if copied += len(chunks[i]); copied <= 1<<20 {
-			chunks = slices.Insert(chunks, int(edits[1])%(len(chunks)+1), chunks[i])
+		} else if copied <= 1<<20 {
+			// copied stops growing past the limit, so it can't wrap where int has 32 bits.
+			if copied += len(chunks[i]); copied <= 1<<20 {
+				chunks = slices.Insert(chunks, int(edits[1])%(len(chunks)+1), chunks[i])
+			}
 		}
 	}
 	return append(slices.Concat(chunks...), b...)
