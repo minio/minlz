@@ -628,6 +628,10 @@ func TestCloseIndexReuse(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		var ix Index
+		if _, err := ix.Load(index); err != nil || ix.TotalUncompressed != 300<<10 {
+			t.Fatalf("concurrency %d: index of %d bytes, %v", c, ix.TotalUncompressed, err)
+		}
 		want := bytes.Clone(index)
 		w.Reset(io.Discard)
 		if _, err := w.Write(bytes.Repeat([]byte{0xff}, 10<<10)); err != nil {
