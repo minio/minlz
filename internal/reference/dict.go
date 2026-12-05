@@ -40,7 +40,7 @@ type Dict struct {
 	id      uint64
 	comment string
 	content []byte
-	// repeat is the repeat offset that blocks start with (2.1), from the repeat position pos, or -1 without one.
+	// repeat is the repeat offset that blocks start with (2.1): 1, or from the repeat position pos, which is -1 without one.
 	repeat, pos int
 	// tables holds the dictionary tables of each stream, and modes their modes. The offset bits have none (1.3).
 	tables [streamLiterals + 1][]*pivcoTable
