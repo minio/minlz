@@ -666,7 +666,7 @@ func (i *Index) loadStreams(b []byte) ([]byte, error) {
 // An index covers the data from its compressed offset 0 up to it (SPEC.md 4.12.1). Where that starts after the start
 // of rs, as for the last of concatenated streams, LoadStream follows the indexes before it back to the start, and joins
 // them into one, whose offsets count from the start of rs. If the data before such a start has no index of its own,
-// it returns an error: IndexStream indexes all of rs.
+// or one without a compressed size, it returns an error: IndexStream indexes all of rs.
 // ErrUnsupported will be returned if the signature cannot be found.
 // ErrCorrupt will be returned if unexpected values are found.
 // io.ErrUnexpectedEOF is returned if there are too few bytes.
@@ -704,8 +704,10 @@ func (i *Index) LoadStream(rs io.ReadSeeker) error {
 		var p Index
 		at, err := p.loadEnd(rs, base)
 		switch {
-		case err == ErrUnsupported, err == nil && p.TotalCompressed < 0:
+		case err == ErrUnsupported:
 			return errors.New("minlz: the streams before an index have no index")
+		case err == nil && p.TotalCompressed < 0:
+			return errors.New("minlz: the index of the streams before an index has no compressed size")
 		case err != nil:
 			return err
 		}

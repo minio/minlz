@@ -23,6 +23,7 @@ import (
 	"math/rand"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/klauspost/compress/s2"
@@ -194,6 +195,23 @@ func TestReadSeekerJoinIndexes(t *testing.T) {
 		var ix Index
 		if err := ix.LoadStream(bytes.NewReader(slices.Concat(first, idx, trailer, last))); err != ErrCorrupt {
 			t.Fatalf("got %v, want %v", err, ErrCorrupt)
+		}
+	})
+	// Without a compressed size, the index before a stream doesn't say where its streams start, which the error says.
+	t.Run("unknown size", func(t *testing.T) {
+		first, _ := build(t, []part{{1500 << 10, []WriterOption{WriterAddIndex(false)}}})
+		idx, err := IndexStream(bytes.NewReader(first))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ix Index
+		if _, err := ix.Load(idx); err != nil {
+			t.Fatal(err)
+		}
+		last, _ := build(t, []part{{1500 << 10, nil}})
+		err = ix.LoadStream(bytes.NewReader(slices.Concat(first, ix.appendTo(nil, ix.TotalUncompressed, -1), last)))
+		if err == nil || !strings.Contains(err.Error(), "compressed size") {
+			t.Fatalf("got %v, want an error about the compressed size", err)
 		}
 	})
 }
