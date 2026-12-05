@@ -1031,8 +1031,11 @@ func sampleFiles(patterns []string) []string {
 	var files []string
 	seen := map[string]bool{}
 	add := func(name string) {
-		if !seen[name] {
-			seen[name] = true
+		// The same file can be named as s/f and, in a directory, as s.
+		key, err := filepath.Abs(name)
+		exitErr(err)
+		if !seen[key] {
+			seen[key] = true
 			files = append(files, name)
 		}
 	}

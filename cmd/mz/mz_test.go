@@ -812,7 +812,7 @@ func TestDictBuildDirs(t *testing.T) {
 	for _, c := range []struct {
 		args    []string
 		samples int
-	}{{[]string{"s"}, 4}, {[]string{"s/*"}, 4}, {[]string{"s/**"}, 4}, {[]string{"s/c", "s/4.txt", "s/a"}, 4}, {[]string{"s/a", "s/c"}, 3}, {[]string{"s/**/*.json"}, 3}} {
+	}{{[]string{"s"}, 4}, {[]string{"s", "./s/4.txt"}, 4}, {[]string{"s/*"}, 4}, {[]string{"s/**"}, 4}, {[]string{"s/c", "s/4.txt", "s/a"}, 4}, {[]string{"s/a", "s/c"}, 3}, {[]string{"s/**/*.json"}, 3}} {
 		out := mzOK(t, dir, append([]string{"dict", "build", "-level", "1", "-size", "4K"}, c.args...)...)
 		m := re.FindSubmatch(out)
 		if !bytes.Contains(out, fmt.Appendf(nil, "Samples:     %d,", c.samples)) || m == nil {
