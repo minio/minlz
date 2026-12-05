@@ -747,6 +747,10 @@ func TestDictDecodeMinLZCross(t *testing.T) {
 						if !valid {
 							want = nil
 						}
+						// testDictMinLZ skips blocks of other types.
+						if got, _, _, err := d.blockHeader(blk); got != typ || err != nil {
+							t.Fatalf("block of type %d: type %d, %v", typ, got, err)
+						}
 						testDictMinLZ(t, d, blk, want, nil)
 						testDictReference(t, d, blk, want)
 					}
