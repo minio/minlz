@@ -225,10 +225,12 @@ func DictBuildConcurrency(n int) DictBuildOption {
 // so levels can get different ones. A dictionary holds content that blocks copy from as if it came just before them,
 // a phrase book of strings that blocks copy by number, and for SIMD blocks tables that code their streams (SPEC_DICT.md).
 //
-// A quarter of the samples, rounded up, is kept apart to test the dictionaries, and is not used to build them.
-// A generator with a fixed seed picks them, so samples in any order test fairly, and the same samples in the same order
-// give the same dictionaries. Samples should be like the blocks that the dictionaries will compress. At least 2 are
-// needed, of at most MaxBlockSize minus the content size each.
+// A quarter of the samples, rounded up, is kept apart to test the dictionaries. They give no content, phrases or tables,
+// but the builder chooses between options on them, such as how many phrases to keep, and DictBuildPhraseMinShare
+// counts phrase uses on them. So their sizes estimate what to expect on other data. A generator with a fixed seed
+// picks them, so samples in any order test fairly, and the same samples in the same order give the same dictionaries.
+// Samples should be like the blocks that the dictionaries will compress. At least 2 are needed, of at most
+// MaxBlockSize minus the content size each.
 //
 // The same samples and options give the same dictionaries, whatever the concurrency, and with or without assembly:
 // the builder encodes with the Go encoders, as builds of the package without assembly do.
