@@ -104,14 +104,14 @@ Don't build one dictionary for very different kinds of data. Build one per kind 
 
 `mz dict build` works in two ways, depending on what you give it.
 
-**Several files:** each file is a sample, and files over 8 MB are cut into pieces of 8 MB. A directory stands for all files below it, and `**` matches any number of directories, as in `logs/**/*.json`. Use this for records and small files that you compress one by one. If your samples are in one large file, cut it into pieces with `-bs`:
+**Several files:** each file is a sample, and files over 8 MB are cut into pieces of 8 MB. A directory stands for all files below it, and `**` matches any number of directories, as in `logs/**/*.json`. Use this for records and small files that you compress one by one. If your samples are in large files, cut them into pieces with `-bs`. One file is always built for a stream, as below, so split a single file of samples into several files first:
 
 ```
 λ mz dict build -level 2 records/*.json        each file is a sample
 λ mz dict build -level 2 -bs 4K exports/*.ndjson   pieces of 4 KB are samples
 ```
 
-**One file:** the dictionary is built for compressing that file, or files like it, as a stream with blocks of `-bs` (8 MB by default, as `mz c`). Use the same `-bs` when you compress:
+**One file:** the dictionary is built for compressing that file, or files like it, as a stream with blocks of `-bs` (8 MB by default, as `mz c`), which must be at least 4 KB and larger than `-size`. Use the same `-bs` when you compress:
 
 ```
 λ mz dict build -level 2 -bs 1M server.log
