@@ -1381,8 +1381,13 @@ func TestEncodeBlockDict(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
+				typ, size, rest, _ := blockHeader(blk)
 				nEnt := 0
 				for k, v := range u {
+					// Only type 5 needs repeats of 26-29 bytes split, though type 3 blocks of a phrase book have them too.
+					if k == "repeat of 26-29 bytes as two" && typ != 5 {
+						continue
+					}
 					used[k] += v
 					if strings.HasPrefix(k, "entry") {
 						nEnt += v
@@ -1392,7 +1397,7 @@ func TestEncodeBlockDict(t *testing.T) {
 				if nEnt > 0 {
 					want = 5
 				}
-				switch typ, size, rest, _ := blockHeader(blk); {
+				switch {
 				case typ == 0 && !bytes.Equal(blk, stored(src)):
 					t.Errorf("type 0 block %x for %d bytes", blk[:min(len(blk), 10)], len(src))
 				case typ != 0 && (typ != want || size != len(src) || len(rest) > len(src)):
