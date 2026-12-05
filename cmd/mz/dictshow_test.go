@@ -167,4 +167,11 @@ func TestDictInfoShow(t *testing.T) {
 	// -safe doesn't overwrite.
 	mzFail(t, dir, "exists", "dict", "info", "-safe", "-save", "parts", "d.mzd")
 	mzOK(t, dir, "dict", "info", "-save", "parts", "d.mzd")
+
+	// No part is saved over an input, and no input is removed as a stale comment.
+	for name, b := range map[string][]byte{dictIDString(d.ID()) + ".txt": d.Bytes(), dictIDString(plain.ID()) + ".comment.txt": plain.Bytes()} {
+		testWriteFiles(t, dir, map[string][]byte{name: b})
+		mzFail(t, dir, "would overwrite an input", "dict", "info", "-save", ".", name)
+		testFileIs(t, dir, name, b)
+	}
 }

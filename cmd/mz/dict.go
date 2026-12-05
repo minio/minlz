@@ -853,8 +853,9 @@ Options:`)
 	parts, err := parseDictShow(*show)
 	exitErr(err)
 	parts.hex, parts.lines, parts.save, parts.safe = *asHex, *nLines, *save, *safe
+	parts.inputs = globFiles(fs.Args())
 	valid := true
-	for _, name := range globFiles(fs.Args()) {
+	for _, name := range parts.inputs {
 		b, err := readFileMax(name, maxDictFile)
 		exitErr(err)
 		// The summary, which -save also saves.

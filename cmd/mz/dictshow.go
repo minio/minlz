@@ -38,6 +38,7 @@ type dictShow struct {
 	save                     string      // the directory to save the parts in, or none
 	safe                     bool        // saving doesn't overwrite files
 	mode                     os.FileMode // of the dictionary, as saved parts hold its bytes
+	inputs                   []string    // the files of the dictionaries, which saving doesn't overwrite or remove
 }
 
 // parseDictShow returns the parts of the comma-separated list of -show.
@@ -119,6 +120,7 @@ func (s dictShow) run(w io.Writer, b []byte, sum string) error {
 		s.saveFile(name+".comment.txt", []byte(c))
 	case !s.safe:
 		// A comment saved before for the same ID would contradict the summary.
+		refuseInput(s.inputs, name+".comment.txt")
 		if err := os.Remove(name + ".comment.txt"); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
@@ -128,6 +130,7 @@ func (s dictShow) run(w io.Writer, b []byte, sum string) error {
 
 // saveFile writes b to the file name, which with s.safe must not exist.
 func (s dictShow) saveFile(name string, b []byte) {
+	refuseInput(s.inputs, name)
 	f := createDictOutput(name, s.safe, s.mode)
 	_, err := f.Write(b)
 	exitErr(err)
