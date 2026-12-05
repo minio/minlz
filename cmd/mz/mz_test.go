@@ -1376,7 +1376,7 @@ func TestDictOutputModes(t *testing.T) {
 	}
 	dir := t.TempDir()
 	files := map[string][]byte{"raw": testDictRecords(0, 50), "d.mzd": d.Bytes(), "ex/f": nil, "parts/f": nil,
-		// Outputs that exist keep their mode, but lose the read permissions that the input lacks.
+		// Outputs that exist keep their mode, but lose the read permissions that the input lacks: only those.
 		"b.mzd": []byte("old"), "c.mzd": []byte("old"),
 		"s.mz": testDictStream(t, testDictRecords(0, 300), minlz.WriterDict(d))}
 	for i := range 10 {
@@ -1389,6 +1389,11 @@ func TestDictOutputModes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	for name, mode := range map[string]os.FileMode{"b.mzd": 0o664, "c.mzd": 0o755} {
+		if err := os.Chmod(filepath.Join(dir, name), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
 	mzOK(t, dir, "dict", "build", "-q", "-effort", "1", "-size", "1K", "-o", "b.mzd", "s*.json")
 	mzOK(t, dir, "dict", "convert", "-q", "-o", "c.mzd", "raw")
 	mzOK(t, dir, "dict", "extract", "-q", "-o", "ex", "s.mz")
@@ -1397,13 +1402,17 @@ func TestDictOutputModes(t *testing.T) {
 	if err != nil || len(parts) != 2 {
 		t.Fatalf("saved parts %v: %v", parts, err)
 	}
-	for _, name := range append(parts, filepath.Join(dir, "b.mzd"), filepath.Join(dir, "c.mzd"), filepath.Join(dir, "ex", dictFileName(d.ID()))) {
+	want := map[string]os.FileMode{filepath.Join(dir, "b.mzd"): 0o620, filepath.Join(dir, "c.mzd"): 0o711, filepath.Join(dir, "ex", dictFileName(d.ID())): 0o600}
+	for _, name := range parts {
+		want[name] = 0o600
+	}
+	for name, mode := range want {
 		st, err := os.Stat(name)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if st.Mode().Perm() != 0o600 {
-			t.Errorf("%s: mode %v, want 0600", name, st.Mode())
+		if st.Mode().Perm() != mode {
+			t.Errorf("%s: mode %v, want %v", name, st.Mode(), mode)
 		}
 	}
 }

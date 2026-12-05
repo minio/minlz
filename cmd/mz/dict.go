@@ -1084,16 +1084,14 @@ func dictMode(in os.FileMode) os.FileMode {
 }
 
 // createDictOutput creates the file name for bytes of input with mode in. A file that exists keeps its mode,
-// so it first loses the read permissions that in lacks.
+// less the read permissions that in lacks. It loses them before it is truncated. If that fails, the file is left as it was.
 func createDictOutput(name string, safe bool, in os.FileMode) *os.File {
-	mode := dictMode(in)
-	f := createOutput(name, mode, safe)
-	st, err := f.Stat()
-	exitErr(err)
-	if p := st.Mode().Perm(); st.Mode().IsRegular() && p&mode != p {
-		exitErr(f.Chmod(p & mode))
+	if st, err := os.Stat(name); err == nil && !safe && st.Mode().IsRegular() {
+		if p := st.Mode().Perm(); p&^(0o444&^in) != p {
+			exitErr(os.Chmod(name, p&^(0o444&^in)))
+		}
 	}
-	return f
+	return createOutput(name, dictMode(in), safe)
 }
 
 // sameDict reports whether the file name holds d, maybe with another comment.
