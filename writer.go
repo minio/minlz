@@ -1243,38 +1243,44 @@ func (w *Writer) closeIndex(idx bool) ([]byte, error) {
 	}
 	var index []byte
 	if w.err(err) == nil && w.writer != nil {
+		padding := 0
+		if w.pad > 1 {
+			padding = calcSkippableFrame(w.written, int64(w.pad))
+		}
 		// Create index. An empty stream has nothing to seek to.
 		if idx && w.uncompWritten > 0 {
 			// The index covers the padding before it (SPEC.md 4.12.1), whose size depends on that of the index.
-			// Where that doesn't settle, at a varint length boundary, the size stays unknown.
+			// Padding that makes the size, and so the index, longer is then for the longer index, with whole units
+			// more where less would make the index short again.
 			compSize := w.written
-			for range 3 {
-				// The index is returned, so it must not share a buffer with later writes.
-				index = w.index.appendTo(nil, w.uncompWritten, compSize)
-				if w.pad <= 1 {
-					break
-				}
+			// The index is returned, so it must not share a buffer with later writes.
+			index = w.index.appendTo(nil, w.uncompWritten, compSize)
+			for n := 0; w.pad > 1 && len(index) != n; {
+				n = len(index)
 				end := w.written
 				if w.appendIndex {
-					end += int64(len(index))
+					end += int64(n)
 				}
-				c := w.written + int64(calcSkippableFrame(end, int64(w.pad)))
-				if c == compSize {
-					break
+				compSize = w.written + int64(calcSkippableFrame(end, int64(w.pad)))
+				index = w.index.appendTo(nil, w.uncompWritten, compSize)
+				for len(index) < n {
+					// Whole units keep the alignment, and at least 4 bytes leave room for the header of a padding chunk.
+					compSize += int64(w.pad * ((skippableFrameHeader + w.pad - 1) / w.pad))
+					index = w.index.appendTo(nil, w.uncompWritten, compSize)
 				}
-				compSize, index = c, nil
 			}
-			if index == nil {
-				index = w.index.appendTo(nil, w.uncompWritten, -1)
-			}
-			// Count as written for padding.
+			padding = int(compSize - w.written)
+			// Written after the padding, the index is counted now.
 			if w.appendIndex {
 				w.written += int64(len(index))
 			}
 		}
-		// Add padding.
-		if w.pad > 1 {
-			add := calcSkippableFrame(w.written, int64(w.pad))
+		// Add padding, in two chunks where one can't hold it.
+		for padding > 0 {
+			add := padding
+			if add >= maxBlockSize+skippableFrameHeader {
+				add /= 2
+			}
 			frame, err := skippableFrame(w.ibuf[:0], add, w.randSrc)
 			if err = w.err(err); err != nil {
 				return nil, err
@@ -1284,7 +1290,10 @@ func (w *Writer) closeIndex(idx bool) ([]byte, error) {
 				err2 = io.ErrShortWrite
 			}
 			w.written += int64(n)
-			_ = w.err(err2)
+			if w.err(err2) != nil {
+				break
+			}
+			padding -= add
 		}
 		// Add index.
 		if len(index) > 0 && w.appendIndex {

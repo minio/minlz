@@ -712,6 +712,73 @@ func TestWriterPadding(t *testing.T) {
 	}
 }
 
+// TestWriterPaddingIndexSize checks that an index after padding has the compressed size, also where the padding for it
+// makes the size, and so the index, longer: the padding is then for the longer index, and can need more than a chunk.
+func TestWriterPaddingIndexSize(t *testing.T) {
+	opts := []WriterOption{WriterBlockSize(8 << 10), WriterConcurrency(1), WriterAddIndex(true), WriterPaddingSrc(zeroReader{})}
+	// check writes n random bytes padded to pad, taking the stream before the padding as ending at offset at,
+	// if set. It checks that the stream is padded and that its index has the size, and returns the index and
+	// the number of padding chunks.
+	check := func(n, pad int, at int64) (ix Index, chunks int) {
+		data := make([]byte, n)
+		rand.New(rand.NewSource(int64(n))).Read(data)
+		end := len(testDictStream(t, data, 1, opts[:2]...))
+		var buf bytes.Buffer
+		w := NewWriter(&buf, append(opts, WriterPadding(pad))...)
+		if _, err := w.Write(data); err != nil || w.Flush() != nil {
+			t.Fatal(err)
+		}
+		skip := int64(0)
+		if at > 0 {
+			skip = at - int64(end)
+		}
+		w.written += skip
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		b := buf.Bytes()
+		m := int(binary.LittleEndian.Uint32(b[len(b)-10:]))
+		if _, err := ix.Load(b[len(b)-m:]); err != nil || ix.TotalCompressed != skip+int64(len(b)-m) || (skip+int64(len(b)))%int64(pad) != 0 {
+			t.Fatalf("padding %d: index of compressed size %d, %v; want %d, in %d bytes", pad, ix.TotalCompressed, err, skip+int64(len(b)-m), skip+int64(len(b)))
+		}
+		for _, c := range testSplitChunks(b[end : len(b)-m]) {
+			if c[0] != ChunkTypePadding {
+				t.Fatalf("padding %d: chunk %x before the index", pad, c[0])
+			}
+			chunks++
+		}
+		return ix, chunks
+	}
+	// The stream ends at 8191 bytes, where an index of 31 bytes ends at 8222, and a size of 8192 or more takes 32.
+	check(8167, 8223, 0)
+	// Units of less than 4 bytes, before a size of 1 MiB, which takes one more varint byte: padding for the longer
+	// index then takes as many units as a padding chunk needs.
+	for pad := 2; pad <= 3; pad++ {
+		for at := int64(1<<20 - 5); at < 1<<20; at++ {
+			check(8167, pad, at)
+		}
+	}
+	// Padding of more than a chunk holds, where it makes the size reach 128 MiB, which takes one more varint byte.
+	// The stream is taken as that large. The padding must divide 128 MiB plus the shorter index, so the data size
+	// is one whose index allows a padding of more than 4 MiB.
+	const at = 1 << 27
+	for n := 1000; n < 100<<10; n += 1000 {
+		ix, _ := check(n, 2, 0)
+		ls := int64(len(ix.appendTo(nil, ix.TotalUncompressed, at-1)))
+		for k := (at+ls)/maxBlockSize + 1; (at+ls)/k > 4<<20+5; k++ {
+			if (at+ls)%k == 0 {
+				// The padding for the shorter index ends the size at 128 MiB, and that for the longer one before it.
+				pad := int((at + ls) / k)
+				if _, chunks := check(n, pad, at-int64(pad)+5); chunks != 2 {
+					t.Fatalf("padding %d in %d chunks", pad, chunks)
+				}
+				return
+			}
+		}
+	}
+	t.Fatal("no data size for padding of more than 4 MiB")
+}
+
 func TestBigRegularWrites(t *testing.T) {
 	var buf [maxBlockSize * 2]byte
 	dst := bytes.NewBuffer(nil)
