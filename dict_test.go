@@ -2202,10 +2202,13 @@ type testDictGuards struct {
 // testDictMinLZ decodes block, a block of d of type 3 or 5, with minLZDecodeDict, in assembly where there is any, and
 // minLZDecodeDictGo, after a copy of the content and with the content in its own buffer. All four must output want,
 // or fail if want is nil. A block larger than its decoded size, which Dict.Decode rejects first, must only decode alike.
-// Blocks of other types are skipped. With g, the buffers are against guard pages.
+// Blocks of other types, and invalid headers if want is nil, are skipped. With g, the buffers are against guard pages.
 func testDictMinLZ(t testing.TB, d *Dict, block, want []byte, g *testDictGuards) {
 	t.Helper()
 	typ, size, body, err := d.blockHeader(block)
+	if err != nil && want != nil {
+		t.Fatal("block header:", err)
+	}
 	if err != nil || typ != minLZDictBlockType && typ != minLZPhraseBlockType {
 		return
 	}
