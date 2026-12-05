@@ -596,9 +596,10 @@ func (w *Writer) EncodeBuffer(buf []byte) (err error) {
 	var held []byte
 	if w.searchCfg != nil && len(buf) > 0 {
 		keep := (len(buf)-1)%w.blockSize + 1
-		if keep < w.searchCfg.overlapBytes() {
-			// Too short to be the overlap of the block before it; hold both.
-			keep = min(len(buf), keep+w.blockSize)
+		if ov := w.searchCfg.overlapBytes(); keep < ov {
+			// Too short to be the overlap of the block before it; hold blocks before it until they cover it.
+			// Blocks after a dictionary's content can be shorter than the overlap.
+			keep = min(len(buf), keep+(ov-keep+w.blockSize-1)/w.blockSize*w.blockSize)
 		}
 		buf, held = buf[:len(buf)-keep], buf[len(buf)-keep:]
 		defer func() {

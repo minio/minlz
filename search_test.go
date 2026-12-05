@@ -4491,6 +4491,36 @@ func TestSearchReadFromEncodeBufferStraddle(t *testing.T) {
 	}
 }
 
+// TestSearchDictEncodeBufferOverlap checks EncodeBuffer with blocks shorter than the overlap of the search tables:
+// with 4095 bytes of content in blocks of 4096, blocks hold 1 byte, and the long prefix "ABCDE" that starts in the
+// first block of "ABCD" ends in the next write. The tables of the blocks it writes must see the bytes after them.
+func TestSearchDictEncodeBufferOverlap(t *testing.T) {
+	d, err := NewDict(bytes.Repeat([]byte{'x'}, 4095), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := NewSearchTableConfig().WithMatchLen(1).WithLongPrefix([]byte("ABCDE"))
+	for _, cpu := range []int{1, 4} {
+		var buf bytes.Buffer
+		w := NewWriter(&buf, WriterDict(d), WriterBlockSize(4096), WriterSearchTable(cfg), WriterConcurrency(cpu))
+		for _, p := range []string{"ABCD", "EF"} {
+			if err := w.EncodeBuffer([]byte(p)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		found := 0
+		if err := NewBlockSearcher(bytes.NewReader(buf.Bytes())).Search([]byte("ABCDEF"), func(SearchResult) error { found++; return nil }); err != nil {
+			t.Fatal(err)
+		}
+		if found != 1 {
+			t.Errorf("cpu=%d: found %d, want 1", cpu, found)
+		}
+	}
+}
+
 // TestSearchStraddleShortInteriorBlock covers a match that spans three blocks
 // because a mid-stream Flush emits an interior block shorter than len(pattern)-1.
 // Regression for a boundary scan that only spanned prevBlock+current and lost
