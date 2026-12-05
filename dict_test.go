@@ -5688,6 +5688,14 @@ func TestDictTableBlocks(t *testing.T) {
 	if len(got) != 2 || &got[1][0] != &samples[1][0] {
 		t.Error("samples not given as they are")
 	}
+	// Pass 2 lists the blocks of a stream only when it reads them, which a build that counts no level doesn't.
+	if offs := collect(o.trainBlocks(nil)); len(offs)+len(o.stream.test) != 10 {
+		t.Errorf("pass 2 blocks at %v", offs)
+	}
+	large := &dictBuildOpts{stream: &dictStream{size: 1 << 30, block: 1 << 10}}
+	if n := testing.AllocsPerRun(1, func() { large.trainBlocks(nil) }); n > 2 {
+		t.Errorf("pass 2 of a stream of 1M blocks: %v allocations before reading them", n)
+	}
 }
 
 // TestDictStreamSamples checks the samples of streams: the first bytes of blocks, spread evenly within the memory,

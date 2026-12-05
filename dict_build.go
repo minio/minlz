@@ -516,7 +516,10 @@ func (o *dictBuildOpts) trainBlocks(train [][]byte) dtBlocks {
 	if o.stream == nil {
 		return dtMem(train)
 	}
-	return dictRead(o.stream.r, o.stream.blocks(o.stream.size))
+	// The blocks are listed when read, as pass 2 reads none without a level to count.
+	return func(f func([][]byte) error) error {
+		return dictRead(o.stream.r, o.stream.blocks(o.stream.size))(f)
+	}
 }
 
 // dictRefillRun is the fewest bytes in a row of the content that pass 2 read too rarely, which refill replaces.
