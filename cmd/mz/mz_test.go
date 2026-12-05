@@ -933,6 +933,13 @@ func TestDictSamples(t *testing.T) {
 	if len(samples) != 4 || !bytes.Equal(samples[0], file[:4000]) || !bytes.Equal(samples[2], file[8000:]) || !bytes.Equal(samples[3], file[:3000]) {
 		t.Errorf("%d samples of files cut at the largest sample", len(samples))
 	}
+	// Spread evenly, small files come before the budget's share allows them, and the large one doesn't fit,
+	// so the pieces that fit are taken, in their order.
+	testWriteFiles(t, dir, map[string][]byte{"a": file[:4096], "b": file[:4096], "c": make([]byte, 64<<10)})
+	uneven := []string{filepath.Join(dir, "a"), filepath.Join(dir, "b"), filepath.Join(dir, "c")}
+	if p := dictPieces(uneven, 0, 8192, 1<<20); !slices.Equal(p, []samplePiece{{0, 0, 4096}, {1, 0, 4096}}) {
+		t.Errorf("pieces of uneven files: %v", p)
+	}
 }
 
 func TestDictBuildTables(t *testing.T) {

@@ -505,7 +505,7 @@ type samplePiece struct {
 
 // dictPieces returns the samples of files: each piece of step bytes of them, or with step = 0 each file,
 // cut into pieces of maxFile bytes if larger. If they hold more than budget bytes, pieces spread evenly over
-// the input are taken.
+// the input are taken, or where that takes fewer than the 2 a build needs, the pieces that fit, in their order.
 func dictPieces(files []string, step, budget, maxFile int64) []samplePiece {
 	sizes := make([]int64, len(files))
 	var total int64
@@ -533,6 +533,20 @@ func dictPieces(files []string, step, budget, maxFile int64) []samplePiece {
 			}
 			pieces = append(pieces, samplePiece{i, off, l})
 			taken += l
+		}
+	}
+	if len(pieces) >= 2 {
+		return pieces
+	}
+	// Pieces of uneven sizes: small ones are passed before the budget's share allows them, and large ones don't fit.
+	pieces, taken = pieces[:0], 0
+	for i := range files {
+		s := cmp.Or(step, min(sizes[i], maxFile))
+		for off := int64(0); off < sizes[i]; off += s {
+			if l := min(s, sizes[i]-off); taken+l <= budget {
+				pieces = append(pieces, samplePiece{i, off, l})
+				taken += l
+			}
 		}
 	}
 	return pieces
