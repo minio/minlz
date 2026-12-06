@@ -265,7 +265,7 @@ Changing the comment keeps the ID, so compressed data still finds the dictionary
 
 Options such as `DictBuildContentSize`, `DictBuildEffort`, `DictBuildPhraseMaxSize`, `DictBuildMemory` and `DictBuildConcurrency` match the `mz dict build` options above.
 
-The same samples and options always give the same dictionary, on any platform.
+With one version of MinLZ, the same samples and options always give the same dictionary, on any platform. Other versions can give another dictionary: see [Changes between versions](#changes-between-versions).
 
 ### Load a dictionary
 
@@ -318,3 +318,12 @@ Indexes, seeking and searching work on streams with dictionaries as without.
 Every dictionary has an ID, a 64-bit hash of the dictionary, written like `3680-7aae-2472-a609`. Compressed data refers to its dictionary by this ID, and `mz` names dictionary files after it. The same dictionary always has the same ID, and a rebuilt or changed dictionary gets a new one. The comment is left out of the hash, so changing it keeps the ID.
 
 IDs are not guaranteed to be unique, but two different dictionaries rarely share one: among a million dictionaries, the chance is about one in 37 million. Still, don't put more dictionaries than you need in one place, such as one dictionary directory or one reader. The hash is not cryptographic either: anyone can make a dictionary with a given ID, so an ID doesn't prove where a dictionary came from. Only load dictionaries from sources you trust.
+
+## Changes between versions
+
+Dictionary builds and compressed output only stay the same within one version of MinLZ. New versions change the builder and the encoders, so expect other output from the same input:
+
+* **Building:** the same samples and options can give another dictionary, and so a new ID. Keep the dictionaries you use: don't count on building one again to get the same ID. The comment that `mz dict build` writes names the version of mz that built the dictionary.
+* **Compressing:** the same data and dictionary can compress to other bytes. Don't compare compressed data from different versions byte for byte.
+
+Dictionaries you already have keep their IDs, and data compressed with them still decodes with later versions.

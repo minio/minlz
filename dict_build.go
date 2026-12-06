@@ -232,8 +232,9 @@ func DictBuildConcurrency(n int) DictBuildOption {
 // Samples should be like the blocks that the dictionaries will compress. At least 2 are needed, of at most
 // MaxBlockSize minus the content size each, and those not kept apart to test need 8 bytes or more in all.
 //
-// The same samples and options give the same dictionaries, whatever the concurrency, and with or without assembly:
-// the builder encodes with the Go encoders, as builds of the package without assembly do.
+// Within one version of this package, the same samples and options give the same dictionaries, whatever the concurrency,
+// and with or without assembly: the builder encodes with the Go encoders, as builds of the package without assembly do.
+// Other versions can build other dictionaries, with other IDs, from the same samples.
 func BuildDicts(samples [][]byte, levels []int, opts ...DictBuildOption) ([]DictBuild, error) {
 	o, err := newDictBuildOpts(levels, opts)
 	if err != nil {
