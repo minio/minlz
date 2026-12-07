@@ -881,7 +881,10 @@ These runs use the Silesia corpus, a small and rather dated set of files
 that is not the most representative of real-world data.
 We encourage you to run your own benchmarks with your own data.
 
-Also we'd strongly recommend RISCV users to use the classic MinLZ blocks.
+MinLZ benchmarks are independent 8MB blocks, both compressed and decompressed
+single threaded. Most of the compared compressors are single block compressed.
+
+RISCV users should use the classic MinLZ blocks since RISCV currently uses scalar fallback.
 
 # Commandline utility
 
