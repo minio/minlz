@@ -870,6 +870,21 @@ rather than a stream, where data can be coming from memory.
 Even if data is streamed into cache, the "penalty" will still have to paid at some
 place in the chain. So streams will mostly appear slower in benchmarks.
 
+## TurboBench
+
+[TurboBench](https://github.com/powturbo/TurboBench) now includes MinLZ,
+and MinLZ is part of its daily benchmark runs.
+See the [Linux x86-64 ranking](https://github.com/powturbo/TurboBench/blob/master/turbobench_/bench_linux-x86-64/benchmark_Rank.md)
+for the latest results.
+
+These runs use the Silesia corpus, a small and rather dated set of files
+that is not the most representative of real-world data.
+We encourage you to run your own benchmarks with your own data.
+
+MinLZ benchmarks are independent 8MB blocks, both compressed and decompressed
+single threaded. Most of the compared compressors are single block compressed.
+
+RISCV users should use the classic MinLZ blocks since RISCV currently uses scalar fallback.
 
 # Commandline utility
 
