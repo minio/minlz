@@ -424,9 +424,17 @@ the `WriteTo` functionality.
 	fmt.Println("Wrote", n, "bytes. Error:", err)
 ```
 
-The `DecompressConcurrent` has similar functionality to `WriteTo`, but allows specifying the concurrency.
-By default `WriteTo` uses `runtime.NumCPU()` or at most 8 concurrent decompressors.
-Besides offering higher throughput using `DecompressConcurrent` will also make input reads async when used. 
+The `DecodeConcurrent` has similar functionality to `WriteTo`, but allows specifying the concurrency.
+`WriteTo` uses `runtime.NumCPU()` concurrent decompressors, and `DecodeConcurrent` with a concurrency of 0 or less
+uses `runtime.NumCPU()` or `runtime.GOMAXPROCS`, whichever is lower, and at most 8.
+Besides offering higher throughput using `DecodeConcurrent` will also make input reads async when used. 
+
+To decompress into memory, `(*Reader).AppendTo(dst []byte, max int64, concurrent int)` decodes the rest of a stream
+and appends it to `dst`, decoding blocks concurrently straight into `dst`.
+When the compressed stream is in memory, `AppendDecompressed(dst, src []byte, max int64, concurrent int, opts ...ReaderOption)`
+does the same without a `Reader`, and is the fastest way to decompress a stream.
+Both return `ErrTooLarge` if the output would be larger than `max` bytes; a negative `max` means no limit.
+On an error, `dst` holds every block before the one that failed.
 
 For memory-sensitive systems, the maximum block size can be set below 8MB. For this use the `ReaderMaxBlockSize(int)`
 option.

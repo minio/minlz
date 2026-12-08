@@ -456,6 +456,29 @@ func FuzzStreamDecode(f *testing.F) {
 		if rErr == nil && (rN != cN || read.all.Sum64() != conc.Sum64()) {
 			t.Error("output mismatch", rN, cN)
 		}
+		// AppendDecompressed and AppendTo return the blocks before an error, as Read does.
+		app, aErr := AppendDecompressed(nil, data, -1, 2, ReaderIgnoreCRC(), ReaderMaxBlockSize(1<<20))
+		dec.Reset(bytes.NewReader(data))
+		appTo, tErr := dec.AppendTo(nil, -1, 2)
+		for _, c := range []struct {
+			name string
+			b    []byte
+			err  error
+		}{{"AppendDecompressed", app, aErr}, {"AppendTo", appTo, tErr}} {
+			if (rErr == nil) != (c.err == nil) {
+				t.Error(c.name, "error mismatch", rErr, c.err)
+			}
+			if int64(len(c.b)) != rN || xxh3.Hash(c.b) != read.all.Sum64() {
+				t.Error(c.name, "output mismatch", rN, len(c.b))
+			}
+		}
+		// A limit below the output keeps the whole blocks that fit.
+		if rErr == nil && rN > 0 {
+			got, err := AppendDecompressed(nil, data, rN-1, 2, ReaderIgnoreCRC(), ReaderMaxBlockSize(1<<20))
+			if err != ErrTooLarge || !bytes.HasPrefix(app, got) {
+				t.Error("AppendDecompressed max", rN-1, err, len(got))
+			}
+		}
 
 		// Skip doesn't decode skipped blocks, so it only must match Read on valid streams.
 		if testing.Short() || rErr != nil {
