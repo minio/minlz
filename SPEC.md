@@ -16,6 +16,12 @@ The spec versioning follows [semantic versioning](https://semver.org/).
 * v1.0: Initial release.
 * v1.1: Adds [SIMD Blocks](SPEC_SIMD.md).
 * v1.2: Adds [Dictionaries](SPEC_DICT.md), and the indexes of concatenated streams (4.12.1).
+  It also clarifies these rules, which apply without dictionaries too:
+  * The single byte 0 is the only encoding of an empty block: a decoded size of 0 must be followed by at least one byte (1.0, 1.1).
+  * The checksum of chunk 0x03 covers the block after its size, not the size (4.5).
+  * No block may follow an EOF chunk before the next stream identifier (4.6).
+  * An index covers the data from its compressed offset 0, a stream identifier, up to the index chunk,
+    including padding and skippable chunks after the last EOF chunk. CompressedSize is the size of that data (4.12, 4.12.1).
 
 # BLOCK FORMAT
 
