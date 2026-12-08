@@ -712,10 +712,15 @@ func TestAppendDecompressed(t *testing.T) {
 
 	opts := []ReaderOption{ReaderFallback(true), ReaderMaxBlockSize(1 << 20)}
 	prefix := []byte("prefix")
+	// CI runs -short with -race on one CPU, where the full damage loop takes minutes.
+	positions, cpus := 150, []int{0, 1, 3, 8}
+	if testing.Short() {
+		positions, cpus = 20, []int{1, 3}
+	}
 	check := func(t *testing.T, stream []byte) {
 		want, wantErr := io.ReadAll(NewReader(bytes.NewReader(stream), opts...))
 		want = append(bytes.Clone(prefix), want...)
-		for _, c := range []int{0, 1, 3, 8} {
+		for _, c := range cpus {
 			got, err := AppendDecompressed(bytes.Clone(prefix), stream, -1, c, opts...)
 			if (err != nil) != (wantErr != nil) || !bytes.Equal(got, want) {
 				t.Fatalf("AppendDecompressed cpu%d: %d bytes, err %v; Read %d bytes, err %v", c, len(got), err, len(want), wantErr)
@@ -730,7 +735,7 @@ func TestAppendDecompressed(t *testing.T) {
 	for name, stream := range streams {
 		t.Run(name, func(t *testing.T) { check(t, stream) })
 		t.Run(name+"/damaged", func(t *testing.T) {
-			step := max(1, len(stream)/150)
+			step := max(1, len(stream)/positions)
 			for i := 0; i < len(stream); i += step {
 				check(t, stream[:i])
 				bad := bytes.Clone(stream)
@@ -774,12 +779,13 @@ func TestAppendDecompressed(t *testing.T) {
 	}
 }
 
-// failWriter fails or writes short at its failAt-th non-empty write, and records any write after that.
+// failWriter fails at its failAt-th non-empty write: with an error and nothing written, short (half written and no
+// error), or partly (half written and an error). It records any write after that.
 type failWriter struct {
 	buf    bytes.Buffer
 	calls  int
 	failAt int
-	short  bool
+	mode   string
 	after  bool
 }
 
@@ -793,8 +799,11 @@ func (w *failWriter) Write(p []byte) (int, error) {
 	switch {
 	case w.calls-1 > w.failAt:
 		w.after = true
-	case w.calls-1 == w.failAt && w.short:
+	case w.calls-1 == w.failAt && w.mode == "short":
 		return w.buf.Write(p[:len(p)/2])
+	case w.calls-1 == w.failAt && w.mode == "partial":
+		n, _ := w.buf.Write(p[:len(p)/2])
+		return n, errFailWriter
 	case w.calls-1 == w.failAt:
 		return 0, errFailWriter
 	}
@@ -812,8 +821,8 @@ func waitGoroutines(t *testing.T, n int) {
 	}
 }
 
-// TestDecodeConcurrentWriteError checks that a failed or short write ends DecodeConcurrent with its error, after the
-// blocks before it and with no write after it, at every block and with no goroutine left running.
+// TestDecodeConcurrentWriteError checks that a failed or short write ends DecodeConcurrent with its error, counting
+// every byte written and with no write after it, at every block and with no goroutine left running.
 func TestDecodeConcurrentWriteError(t *testing.T) {
 	const blockSize, blocks = 64 << 10, 12
 	data := seekTestData(blocks*blockSize, 1)
@@ -825,15 +834,18 @@ func TestDecodeConcurrentWriteError(t *testing.T) {
 	before := runtime.NumGoroutine()
 	for _, concurrent := range []int{2, 16} {
 		for fail := range blocks {
-			for _, short := range []bool{false, true} {
-				fw := &failWriter{failAt: fail, short: short}
+			for _, mode := range []string{"error", "short", "partial"} {
+				fw := &failWriter{failAt: fail, mode: mode}
 				n, err := NewReader(bytes.NewReader(stream)).DecodeConcurrent(fw, concurrent)
 				want, wantErr := fail*blockSize, errFailWriter
-				if short {
+				switch mode {
+				case "short":
 					want, wantErr = want+blockSize/2, io.ErrShortWrite
+				case "partial":
+					want += blockSize / 2
 				}
-				if err != wantErr || n != int64(fail*blockSize) || fw.after || !bytes.Equal(fw.buf.Bytes(), data[:want]) {
-					t.Fatalf("cpu%d, fail at %d, short %v: err %v, n %d, wrote %d, written after %v", concurrent, fail, short, err, n, fw.buf.Len(), fw.after)
+				if err != wantErr || n != int64(want) || fw.after || !bytes.Equal(fw.buf.Bytes(), data[:want]) {
+					t.Fatalf("cpu%d, fail at %d, %s: err %v, n %d, wrote %d, written after %v", concurrent, fail, mode, err, n, fw.buf.Len(), fw.after)
 				}
 			}
 		}
@@ -907,5 +919,71 @@ func TestDecodeConcurrentAfterWholeBlock(t *testing.T) {
 		if pos, err := rs.Seek(0, io.SeekCurrent); err != nil || pos != int64(len(data)) {
 			t.Errorf("%s: position %d, err %v; want %d", op.name, pos, err, len(data))
 		}
+	}
+}
+
+// TestAppendToEarlyErrors checks errors AppendTo and AppendDecompressed must report without decoding: a bad option,
+// a stored block over the limit (before its body is read), and an S2 block over the S2 framing limit.
+func TestAppendToEarlyErrors(t *testing.T) {
+	if _, err := NewReader(bytes.NewReader(nil), ReaderMaxBlockSize(-1)).AppendTo(nil, -1, 2); err == nil {
+		t.Error("AppendTo: no error for an invalid option")
+	}
+	if _, err := AppendDecompressed(nil, nil, -1, 2, ReaderMaxBlockSize(-1)); err == nil {
+		t.Error("AppendDecompressed: no error for an invalid option")
+	}
+
+	// A stored block cut after its checksum: the limit must stop it before the missing body is read.
+	var buf bytes.Buffer
+	w := NewWriter(&buf, WriterUncompressed(), WriterBlockSize(64<<10), WriterConcurrency(1))
+	w.Write(make([]byte, 64<<10))
+	w.Close()
+	stored := buf.Bytes()
+	cut := len(magicChunk) + 1 + chunkHeaderSize + checksumSize
+	if stored[len(magicChunk)+1] != chunkTypeUncompressedData {
+		t.Fatalf("chunk %#x, want an uncompressed chunk", stored[len(magicChunk)+1])
+	}
+	if _, err := NewReader(bytes.NewReader(stored[:cut])).AppendTo(nil, 0, 2); err != ErrTooLarge {
+		t.Errorf("AppendTo of a stored block over the limit: %v, want ErrTooLarge", err)
+	}
+
+	// S2 frames hold blocks of at most 4 MiB, as Read enforces.
+	data := make([]byte, maxS2BlockSize+1)
+	block := s2.Encode(nil, data)
+	chunk := []byte{chunkTypeLegacyCompressedData, 0, 0, 0}
+	n := checksumSize + len(block)
+	chunk[1], chunk[2], chunk[3] = byte(n), byte(n>>8), byte(n>>16)
+	chunk = binary.LittleEndian.AppendUint32(chunk, crc(data))
+	stream := append(append([]byte(magicChunkS2), chunk...), block...)
+	if _, err := io.ReadAll(NewReader(bytes.NewReader(stream), ReaderFallback(true))); err != ErrCorrupt {
+		t.Fatalf("Read: %v, want ErrCorrupt", err)
+	}
+	if _, err := NewReader(bytes.NewReader(stream), ReaderFallback(true)).AppendTo(nil, -1, 2); err != ErrCorrupt {
+		t.Errorf("AppendTo: %v, want ErrCorrupt", err)
+	}
+	if _, err := AppendDecompressed(nil, stream, -1, 2, ReaderFallback(true)); err != ErrCorrupt {
+		t.Errorf("AppendDecompressed: %v, want ErrCorrupt", err)
+	}
+}
+
+// TestAppendToKeptBuffers checks that AppendTo keeps at most keepBufMax bytes of buffers, counting the output
+// buffers DecodeConcurrent left on the Reader.
+func TestAppendToKeptBuffers(t *testing.T) {
+	var buf bytes.Buffer
+	w := NewWriter(&buf, WriterBlockSize(1<<20), WriterConcurrency(1))
+	w.Write(seekTestData(8<<20, 1))
+	w.Close()
+	r := NewReader(bytes.NewReader(buf.Bytes()))
+	for range keepBufMax / (8 << 20) {
+		r.dcOut = append(r.dcOut, make([]byte, 8<<20))
+	}
+	if _, err := r.AppendTo(nil, -1, 4); err != nil {
+		t.Fatal(err)
+	}
+	kept := 0
+	for _, b := range append(r.dcIn, r.dcOut...) {
+		kept += cap(b)
+	}
+	if kept > keepBufMax || len(r.dcIn) == 0 && len(r.dcOut) == 0 {
+		t.Errorf("kept %d bytes in %d+%d buffers, want at most %d", kept, len(r.dcIn), len(r.dcOut), keepBufMax)
 	}
 }

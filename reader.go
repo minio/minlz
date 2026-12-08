@@ -817,16 +817,12 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 			return
 		}
 		n, err := w.Write(buf)
-		if err != nil {
-			setErr(err)
-			return
-		}
-		want := len(buf)
-		if n != want {
-			setErr(io.ErrShortWrite)
-			return
-		}
+		// Bytes of a failed write that w accepted were written too.
 		aWritten += int64(n)
+		if err == nil && n != len(buf) {
+			err = io.ErrShortWrite
+		}
+		setErr(err)
 	}
 
 	// Seed writer

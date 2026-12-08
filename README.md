@@ -431,6 +431,7 @@ Besides offering higher throughput using `DecodeConcurrent` will also make input
 
 To decompress into memory, `(*Reader).AppendTo(dst []byte, max int64, concurrent int)` decodes the rest of a stream
 and appends it to `dst`, decoding blocks concurrently straight into `dst`.
+It cannot continue from a block that `Read` has returned only part of, so use it on a new or `Reset` Reader.
 When the compressed stream is in memory, `AppendDecompressed(dst, src []byte, max int64, concurrent int, opts ...ReaderOption)`
 does the same without a `Reader`, and is the fastest way to decompress a stream.
 Both return `ErrTooLarge` if the output would be larger than `max` bytes; a negative `max` means no limit.

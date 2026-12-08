@@ -28,6 +28,7 @@ import (
 	"testing"
 
 	"github.com/minio/minlz/internal/reference"
+	"github.com/zeebo/xxh3"
 )
 
 // testFiles' values are copied directly from
@@ -907,9 +908,10 @@ func (a *benchConcAppender) Write(p []byte) (int, error) {
 }
 
 var benchConc struct {
-	src     map[string][]byte
-	streams map[string][]byte
-	dst     []byte
+	src    map[string][]byte // by path
+	key    string            // the encoding in stream; earlier ones are released
+	stream []byte
+	dst    []byte
 }
 
 func benchConcList(env, def string) []string {
@@ -919,16 +921,18 @@ func benchConcList(env, def string) []string {
 	return strings.Split(def, ",")
 }
 
-// benchConcStream returns src encoded with blocks of bs at level lvl, cached in memory and in $MINLZ_BENCH_CACHE.
+// benchConcStream returns src encoded with blocks of bs at level lvl. It keeps the last encoding in memory, and
+// all of them in $MINLZ_BENCH_CACHE, by content.
 func benchConcStream(b *testing.B, name string, src []byte, bs int, lvl string) []byte {
-	key := fmt.Sprintf("%s.%d.%s.mz", name, bs, lvl)
-	if s, ok := benchConc.streams[key]; ok {
-		return s
+	key := fmt.Sprintf("%s.%016x.%d.%s.mz", name, xxh3.Hash(src), bs, lvl)
+	if benchConc.key == key {
+		return benchConc.stream
 	}
+	benchConc.key, benchConc.stream = "", nil
 	cache := os.Getenv("MINLZ_BENCH_CACHE")
 	if cache != "" {
 		if s, err := os.ReadFile(filepath.Join(cache, key)); err == nil {
-			benchConc.streams[key] = s
+			benchConc.key, benchConc.stream = key, s
 			return s
 		}
 	}
@@ -952,7 +956,7 @@ func benchConcStream(b *testing.B, name string, src []byte, bs int, lvl string) 
 		b.Fatal(err)
 	}
 	s := buf.Bytes()
-	benchConc.streams[key] = s
+	benchConc.key, benchConc.stream = key, s
 	if cache != "" {
 		if err := os.WriteFile(filepath.Join(cache, key), s, 0o644); err != nil {
 			b.Fatal(err)
@@ -970,12 +974,12 @@ func BenchmarkDecodeConcurrent(b *testing.B) {
 		b.Skip("MINLZ_BENCH_FILE not set")
 	}
 	if benchConc.src == nil {
-		benchConc.src, benchConc.streams = map[string][]byte{}, map[string][]byte{}
+		benchConc.src = map[string][]byte{}
 	}
 	threads := runtime.GOMAXPROCS(0)
 	for file := range strings.SplitSeq(files, ",") {
 		name := filepath.Base(file)
-		src, ok := benchConc.src[name]
+		src, ok := benchConc.src[file]
 		if !ok {
 			if file == "random" {
 				src = make([]byte, 1<<30)
@@ -986,7 +990,7 @@ func BenchmarkDecodeConcurrent(b *testing.B) {
 					b.Fatal(err)
 				}
 			}
-			benchConc.src[name] = src
+			benchConc.src[file] = src
 		}
 		if cap(benchConc.dst) < len(src) {
 			benchConc.dst = make([]byte, len(src)+64<<10)

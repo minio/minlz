@@ -472,11 +472,24 @@ func FuzzStreamDecode(f *testing.F) {
 				t.Error(c.name, "output mismatch", rN, len(c.b))
 			}
 		}
-		// A limit below the output keeps the whole blocks that fit.
+		// A limit one byte below the output keeps every block but the last.
 		if rErr == nil && rN > 0 {
+			// Read returns one whole block per call into a buffer that holds any block.
+			dec.Reset(bytes.NewReader(data))
+			p := make([]byte, 1<<20)
+			last := 0
+			for {
+				n, err := dec.Read(p)
+				if n > 0 {
+					last = n
+				}
+				if err != nil {
+					break
+				}
+			}
 			got, err := AppendDecompressed(nil, data, rN-1, 2, ReaderIgnoreCRC(), ReaderMaxBlockSize(1<<20))
-			if err != ErrTooLarge || !bytes.HasPrefix(app, got) {
-				t.Error("AppendDecompressed max", rN-1, err, len(got))
+			if err != ErrTooLarge || !bytes.Equal(got, app[:rN-int64(last)]) {
+				t.Error("AppendDecompressed max", rN-1, err, len(got), "want", rN-int64(last))
 			}
 		}
 

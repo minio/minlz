@@ -123,7 +123,7 @@ func (r *Reader) nextBlock(b *concBlock, in, stored func(n, hint int) []byte) bo
 				r.err = err
 				return false
 			}
-			if r.snappyFrame && n > maxSnappyBlockSize {
+			if r.snappyFrame && n > maxSnappyBlockSize || n > maxS2BlockSize {
 				r.err = ErrCorrupt
 				return false
 			}
@@ -372,6 +372,7 @@ var appendStates sync.Pool
 // If concurrent <= 0, min(runtime.NumCPU, runtime.GOMAXPROCS, 8) is used.
 // If the output would be larger than max bytes, ErrTooLarge is returned; a negative max means no limit.
 // On error, dst holds every block before the one that failed.
+// The dst and src must not overlap.
 func AppendDecompressed(dst, src []byte, max int64, concurrent int, opts ...ReaderOption) ([]byte, error) {
 	st, _ := appendStates.Get().(*appendState)
 	if st == nil {
@@ -391,6 +392,11 @@ func AppendDecompressed(dst, src []byte, max int64, concurrent int, opts ...Read
 	if r.err != nil {
 		return dst, r.err
 	}
+	// The most output dst can take: max, and what a slice can hold.
+	limit := int64(math.MaxInt - len(dst))
+	if max >= 0 && max < limit {
+		limit = max
+	}
 	total := 0
 	var walkErr error
 	for {
@@ -399,7 +405,7 @@ func AppendDecompressed(dst, src []byte, max int64, concurrent int, opts ...Read
 			walkErr = r.err
 			break
 		}
-		if max >= 0 && int64(total+b.n) > max {
+		if int64(total)+int64(b.n) > limit {
 			walkErr = ErrTooLarge
 			break
 		}
@@ -453,6 +459,9 @@ func AppendDecompressed(dst, src []byte, max int64, concurrent int, opts ...Read
 // On error, dst holds every block before the one that failed.
 // AppendTo should not be combined with reading, seeking or other operations.
 func (r *Reader) AppendTo(dst []byte, max int64, concurrent int) ([]byte, error) {
+	if r.err != nil && r.err != io.EOF {
+		return dst, r.err
+	}
 	if r.i < r.j {
 		return dst, errors.New("AppendTo called after Read")
 	}
@@ -504,7 +513,11 @@ func (r *Reader) AppendTo(dst []byte, max int64, concurrent int) ([]byte, error)
 	}
 
 	start, off := len(dst), 0
-	tooLarge := func(n int) bool { return max >= 0 && int64(off+n) > max }
+	limit := int64(math.MaxInt - start)
+	if max >= 0 && max < limit {
+		limit = max
+	}
+	tooLarge := func(n int) bool { return int64(off)+int64(n) > limit }
 	var cur []byte
 	room := func(n int) {
 		if start+off+n > cap(dst) {
@@ -526,7 +539,8 @@ func (r *Reader) AppendTo(dst []byte, max int64, concurrent int) ([]byte, error)
 	}
 	stored := func(n, _ int) []byte {
 		if tooLarge(n) {
-			return make([]byte, n)
+			// Nothing is read; the loop below stops at this block.
+			return nil
 		}
 		room(n)
 		return dst[start+off : start+off+n : start+off+n]
@@ -561,7 +575,7 @@ func (r *Reader) AppendTo(dst []byte, max int64, concurrent int) ([]byte, error)
 			ins = append(ins, b)
 		}
 	}
-	r.dcIn, _ = keepBufs(ins, nil)
+	r.dcIn, r.dcOut = keepBufs(ins, r.dcOut)
 	if failSeq != math.MaxInt {
 		return dst[:start+failOff], failErr
 	}
