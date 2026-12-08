@@ -1232,12 +1232,22 @@ If you are interested in porting MinLZ to another language, open a discussion to
 
 If you do a port, feel free to send in a PR for this table:
 
-| Language | Repository Link                                                                         | License      | Block Read | Block Write | Stream Read | Stream Write | Index | Search | Snappy Fallback | Dictionaries |
-|----------|-----------------------------------------------------------------------------------------|--------------|------------|-------------|-------------|--------------|-------|--------|-----------------|--------------|
-| Go       | [github.com/minio/minlz](https://github.com/minio/minlz)                                | Apache 2.0   | ✅          | ✅           | ✅           | ✅            | ✅     | ✅      | ✅               | ✅            |  
-| Rust     | [github.com/KarpelesLab/minlz-rs](https://github.com/KarpelesLab/minlz-rs)              | BSD-3-Clause | ✅          | ✅           | ✅           | ✅            | ✅     |        | ✅               |              |  
-| Rust     | [github.com/minio/minlz-rs](https://github.com/minio/minlz-rs)                          | Apache 2.0   | ✅          | ✅           | ✅           | ✅            | ✅     |        |                 |              |  
-| C        | [Experimental GIST](https://gist.github.com/klauspost/5796a5aa116a15eb7341ffa8427bbe7a) | CC0          | ✅          | ✅           |             |              |       |        |                 |              |
+| Feature         | [Go][port-go] | [Rust (KarpelesLab)][port-rs-kl] | [Rust (MinIO)][port-rs-minio] | [C (experimental)][port-c] |
+|-----------------|---------------|----------------------------------|-------------------------------|----------------------------|
+| License         | Apache 2.0    | BSD-3-Clause                     | Apache 2.0                    | CC0                        |
+| Block Read      | ✅            | ✅                               | ✅                            | ✅                         |
+| Block Write     | ✅            | ✅                               | ✅                            | ✅                         |
+| Stream Read     | ✅            | ✅                               | ✅                            |                            |
+| Stream Write    | ✅            | ✅                               | ✅                            |                            |
+| Index           | ✅            | ✅                               | ✅                            |                            |
+| Search          | ✅            |                                  |                               |                            |
+| Snappy Fallback | ✅            | ✅                               |                               |                            |
+| Dictionaries    | ✅            |                                  |                               |                            |
+
+[port-go]: https://github.com/minio/minlz
+[port-rs-kl]: https://github.com/KarpelesLab/minlz-rs
+[port-rs-minio]: https://github.com/minio/minlz-rs
+[port-c]: https://gist.github.com/klauspost/5796a5aa116a15eb7341ffa8427bbe7a
 
 
 Indicated features must support all parts of each feature as described in the specification.
