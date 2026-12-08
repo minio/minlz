@@ -1512,7 +1512,16 @@ func TestDictOutputModes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// A reader that has the old file open must not read the new one, which only the owner may read.
+	old, err := os.Open(filepath.Join(dir, "b.mzd"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer old.Close()
 	mzOK(t, dir, "dict", "build", "-q", "-effort", "1", "-size", "1K", "-o", "b.mzd", "s*.json")
+	if b, err := io.ReadAll(old); err != nil || string(b) != "old" {
+		t.Errorf("the open b.mzd reads %q (%v), want its old content", b, err)
+	}
 	mzOK(t, dir, "dict", "convert", "-q", "-o", "c.mzd", "raw")
 	mzOK(t, dir, "dict", "extract", "-q", "-o", "ex", "s.mz")
 	mzOK(t, dir, "dict", "info", "-save", "parts", "d.mzd")

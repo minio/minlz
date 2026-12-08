@@ -1111,14 +1111,30 @@ func dictMode(in os.FileMode) os.FileMode {
 }
 
 // createDictOutput creates the file name for bytes of input with mode in. A file that exists keeps its mode,
-// less the read permissions that in lacks. It loses them before it is truncated. If that fails, the file is left as it was.
+// less the read permissions that in lacks. A file that loses some is replaced by a new file, since readers that
+// have it open keep their access after a chmod. If removing it fails, the file is left as it was.
 func createDictOutput(name string, safe bool, in os.FileMode) *os.File {
-	if st, err := os.Stat(name); err == nil && !safe && st.Mode().IsRegular() {
-		if p := st.Mode().Perm(); p&^(0o444&^in) != p {
-			exitErr(os.Chmod(name, p&^(0o444&^in)))
-		}
+	st, err := os.Stat(name)
+	if err != nil || safe || !st.Mode().IsRegular() {
+		return createOutput(name, dictMode(in), safe)
 	}
-	return createOutput(name, dictMode(in), safe)
+	mode := st.Mode().Perm() &^ (0o444 &^ in)
+	if mode == st.Mode().Perm() {
+		return createOutput(name, mode, false)
+	}
+	// Through a link, the file it names is replaced, and the link kept.
+	target, err := filepath.EvalSymlinks(name)
+	exitErr(err)
+	refuseInput(dictFiles, target)
+	// A file that can't be overwritten isn't replaced either.
+	g, err := os.OpenFile(target, os.O_WRONLY, 0)
+	exitErr(err)
+	g.Close()
+	exitErr(os.Remove(target))
+	// Exclusive, so that no file made in the meantime gets the bytes.
+	f := createOutput(target, mode, true)
+	exitErr(f.Chmod(mode))
+	return f
 }
 
 // sameDict reports whether the file name holds d, maybe with another comment.
