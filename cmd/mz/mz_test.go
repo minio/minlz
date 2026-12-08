@@ -281,6 +281,23 @@ func TestInPlaceSymlink(t *testing.T) {
 			if entries, err := os.ReadDir(dir); err != nil || len(entries) != want {
 				t.Errorf("directory has %d entries (err %v), want %d", len(entries), err, want)
 			}
+			if want == 3 {
+				// Searches through the link find the sidecar beside the file, and beside the link,
+				// where versions before wrote it. mz sidecar build writes it beside the file too.
+				mzOK(t, dir, "search", "-bail", "through", tc.link)
+				side := filepath.Join(dir, tc.link+minlzSidecarExt)
+				if err := os.Rename(path+minlzSidecarExt, side); err != nil {
+					t.Fatal(err)
+				}
+				mzOK(t, dir, "search", "-bail", "through", tc.link)
+				if err := os.Remove(side); err != nil {
+					t.Fatal(err)
+				}
+				mzOK(t, dir, "sidecar", "build", tc.link)
+				if _, err := os.Stat(path + minlzSidecarExt); err != nil {
+					t.Error(err)
+				}
+			}
 		})
 	}
 }

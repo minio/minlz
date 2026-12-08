@@ -271,13 +271,13 @@ Options:`)
 		} else {
 			refuseStdin(*out)
 			if *searchSidecar {
-				refuseStdin(*out + minlzSidecarExt)
+				refuseStdin(sidecarName(*out))
 			}
 			dstFile = createOutput(*out, os.ModePerm, *safe)
 			bw = bufio.NewWriterSize(dstFile, blockSizeInt*2)
 			wr.Reset(bw)
 			if *searchSidecar {
-				sideFile = createOutput(*out+minlzSidecarExt, os.ModePerm, *safe)
+				sideFile = createOutput(sidecarName(*out), os.ModePerm, *safe)
 				sbw = bufio.NewWriterSize(sideFile, 64<<10)
 				exitErr(wr.SetSidecar(sbw))
 			}
@@ -398,12 +398,11 @@ func processStream(filename string, o streamCompressOpts) {
 			exitErr(errors.New("destination file exists"))
 		}
 		// Renamed over a link, the output would replace the link and leave the file it names unchanged.
-		// The sidecar goes with that file too.
 		name, err := filepath.EvalSymlinks(dstFilename)
 		exitErr(err)
 		dstFilename = name
 	}
-	sideName := dstFilename + minlzSidecarExt
+	sideName := sidecarName(dstFilename)
 	if !o.stdout && o.searchSidecar && samePath(filename, sideName) {
 		exitErr(errors.New("sidecar output would overwrite the input"))
 	}

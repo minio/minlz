@@ -156,13 +156,16 @@ type searchOpts struct {
 
 func searchFile(file string, pattern []byte, opts searchOpts) (found bool, stats minlz.SearchStats, err error) {
 	// Auto-detect a sidecar at <file>.mzs unless one was explicitly given
-	// or auto-detection was disabled.
+	// or auto-detection was disabled. For a link, mz writes it beside the file the link names,
+	// and versions before wrote it beside the link.
 	if opts.sidecar == "" && !opts.noSidecar && file != "-" {
-		candidate := file + minlzSidecarExt
-		if st, serr := os.Stat(candidate); serr == nil && !st.IsDir() {
-			opts.sidecar = candidate
-			if opts.verbose {
-				fmt.Fprintf(os.Stderr, "%s: using sidecar %s\n", file, candidate)
+		for _, candidate := range []string{sidecarName(file), file + minlzSidecarExt} {
+			if st, serr := os.Stat(candidate); serr == nil && !st.IsDir() {
+				opts.sidecar = candidate
+				if opts.verbose {
+					fmt.Fprintf(os.Stderr, "%s: using sidecar %s\n", file, candidate)
+				}
+				break
 			}
 		}
 	}

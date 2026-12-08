@@ -114,7 +114,7 @@ Options:`)
 	src := rest[0]
 	dst := *outFile
 	if dst == "" {
-		dst = src + minlzSidecarExt
+		dst = sidecarName(src)
 	}
 	if samePath(src, dst) {
 		exitErr(fmt.Errorf("sidecar destination %q would overwrite the input %q", dst, src))
@@ -252,7 +252,7 @@ Options:`)
 	src := rest[0]
 	dst := *outFile
 	if dst == "" {
-		dst = src + minlzSidecarExt
+		dst = sidecarName(src)
 	}
 	if samePath(src, dst) {
 		exitErr(fmt.Errorf("sidecar destination %q would overwrite the input %q", dst, src))
@@ -293,6 +293,17 @@ Options:`)
 	}
 	closeOutput(nil, sideOut, false)
 	closeOutput(nil, newOut, false)
+}
+
+// sidecarName is the default name of the sidecar of the stream in the file name. For a link it is beside
+// the file the link names, so that the sidecar goes with the stream, and every link to it finds it.
+func sidecarName(name string) string {
+	if st, err := os.Lstat(name); err == nil && st.Mode()&os.ModeSymlink != 0 {
+		if target, err := filepath.EvalSymlinks(name); err == nil {
+			name = target
+		}
+	}
+	return name + minlzSidecarExt
 }
 
 // samePath reports whether a and b name the same file. Used to refuse outputs
