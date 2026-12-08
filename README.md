@@ -1227,27 +1227,26 @@ Reference code is provided in the `internal/reference` folder.
 This provides simplified, but explicit versions of the block de/encoder;
 stream and index decoders with minimal dependencies.
 
-There are official Go and Rust ports, plus an experimental C port; see the table below. 
+There are official Go and Rust ports; see the table below. 
 If you are interested in porting MinLZ to another language, open a discussion topic.
 
 If you do a port, feel free to send in a PR for this table:
 
-| Feature         | [Go][port-go] | [Rust (KarpelesLab)][port-rs-kl] | [Rust (MinIO)][port-rs-minio] | [C (experimental)][port-c] |
-|-----------------|---------------|----------------------------------|-------------------------------|----------------------------|
-| License         | Apache 2.0    | BSD-3-Clause                     | Apache 2.0                    | CC0                        |
-| Block Read      | ✅            | ✅                               | ✅                            | ✅                         |
-| Block Write     | ✅            | ✅                               | ✅                            | ✅                         |
-| Stream Read     | ✅            | ✅                               | ✅                            |                            |
-| Stream Write    | ✅            | ✅                               | ✅                            |                            |
-| Index           | ✅            | ✅                               | ✅                            |                            |
-| Search          | ✅            |                                  |                               |                            |
-| Snappy Fallback | ✅            | ✅                               |                               |                            |
-| Dictionaries    | ✅            |                                  |                               |                            |
+| Feature         | [Go][port-go] | [Rust (KarpelesLab)][port-rs-kl] | [Rust (MinIO)][port-rs-minio] |
+|-----------------|---------------|----------------------------------|-------------------------------|
+| License         | Apache 2.0    | BSD-3-Clause                     | Apache 2.0                    |
+| Block Read      | ✅            | ✅                               | ✅                            |
+| Block Write     | ✅            | ✅                               | ✅                            |
+| Stream Read     | ✅            | ✅                               | ✅                            |
+| Stream Write    | ✅            | ✅                               | ✅                            |
+| Index           | ✅            | ✅                               | ✅                            |
+| Search          | ✅            |                                  |                               |
+| Snappy Fallback | ✅            | ✅                               |                               |
+| Dictionaries    | ✅            |                                  |                               |
 
 [port-go]: https://github.com/minio/minlz
 [port-rs-kl]: https://github.com/KarpelesLab/minlz-rs
 [port-rs-minio]: https://github.com/minio/minlz-rs
-[port-c]: https://gist.github.com/klauspost/5796a5aa116a15eb7341ffa8427bbe7a
 
 
 Indicated features must support all parts of each feature as described in the specification.
