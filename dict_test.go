@@ -4044,7 +4044,8 @@ func TestDictSink(t *testing.T) {
 				}
 				enc, dec := Encode, Decode
 				if d != nil {
-					enc, dec = d.Encode, d.Decode
+					enc = func(dst, src []byte, level int) ([]byte, error) { return d.Encode(dst, src, level) }
+					dec = d.Decode
 				}
 				if want, _ := enc(nil, src, level); !hasAsm && !bytes.Equal(b, want) {
 					t.Fatal(name, "the block differs from Encode's")

@@ -571,7 +571,8 @@ func processBlock(recomp *bool, filename string, ext string, outFile *string, qu
 			if size+int64(dict.ContentSize()) > minlz.MaxBlockSize {
 				exitErr(fmt.Errorf("maximum block size of 8MB minus the %d bytes of dictionary content exceeded", dict.ContentSize()))
 			}
-			encode, decode = dict.Encode, dict.Decode
+			encode = func(dst, src []byte, level int) ([]byte, error) { return dict.Encode(dst, src, level) }
+			decode = dict.Decode
 		}
 		exitErr(err)
 		defer closeOnce.Do(func() { file.Close() })
@@ -815,7 +816,8 @@ func runBenchBlock(quiet *bool, filename string, err error, bench *int, level in
 	}
 	encs, decode := []benchEnc{{"", minlz.Encode}}, minlz.Decode
 	if dict != nil {
-		encs, decode = []benchEnc{{" without dictionary", minlz.Encode}, {" with dictionary", dict.Encode}}, dict.Decode
+		withDict := func(dst, src []byte, level int) ([]byte, error) { return dict.Encode(dst, src, level) }
+		encs, decode = []benchEnc{{" without dictionary", minlz.Encode}, {" with dictionary", withDict}}, dict.Decode
 	}
 	mel := minlz.MaxEncodedLen(len(b))
 	compressed := make([]byte, mel)
