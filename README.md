@@ -1237,6 +1237,7 @@ If you do a port, feel free to send in a PR for this table:
 | License         | Apache 2.0    | BSD-3-Clause                     | Apache 2.0                    |
 | Block Read      | ✅            | ✅                               | ✅                            |
 | Block Write     | ✅            | ✅                               | ✅                            |
+| SIMD Blocks     | ✅            |                                  | ✅                            |
 | Stream Read     | ✅            | ✅                               | ✅                            |
 | Stream Write    | ✅            | ✅                               | ✅                            |
 | Index           | ✅            | ✅                               | ✅                            |
