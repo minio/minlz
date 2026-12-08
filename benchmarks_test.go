@@ -16,15 +16,19 @@ package minlz
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"math/rand"
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/minio/minlz/internal/reference"
+	"github.com/zeebo/xxh3"
 )
 
 // testFiles' values are copied directly from
@@ -864,5 +868,243 @@ func BenchmarkDecodeOverlapTail(b *testing.B) {
 				b.Fatal("decoded bytes changed")
 			}
 		})
+	}
+}
+
+// benchConcVariants are the decoders BenchmarkDecodeConcurrent compares, by name:
+// dc is DecodeConcurrent, f1 AppendDecompressed and f2 AppendTo.
+// Each decodes stream, also available through br and r, to w, or into dst when w is nil.
+var benchConcVariants = map[string]func(r *Reader, br *bytes.Reader, stream []byte, w io.Writer, dst []byte, threads int) ([]byte, int64, error){
+	"dc": func(r *Reader, br *bytes.Reader, _ []byte, w io.Writer, _ []byte, threads int) ([]byte, int64, error) {
+		br.Seek(0, io.SeekStart)
+		r.Reset(br)
+		n, err := r.DecodeConcurrent(w, threads)
+		return nil, n, err
+	},
+	"f1": func(_ *Reader, _ *bytes.Reader, stream []byte, w io.Writer, dst []byte, threads int) ([]byte, int64, error) {
+		if w != nil {
+			return nil, 0, errors.New("f1 decodes to memory only")
+		}
+		out, err := AppendDecompressed(dst, stream, -1, threads)
+		return out, 0, err
+	},
+	"f2": func(r *Reader, br *bytes.Reader, _ []byte, w io.Writer, dst []byte, threads int) ([]byte, int64, error) {
+		if w != nil {
+			return nil, 0, errors.New("f2 decodes to memory only")
+		}
+		br.Seek(0, io.SeekStart)
+		r.Reset(br)
+		out, err := r.AppendTo(dst, -1, threads)
+		return out, 0, err
+	},
+}
+
+// benchConcAppender is gocomp's sink: a Write appends to a buffer sized in advance.
+type benchConcAppender struct{ b []byte }
+
+func (a *benchConcAppender) Write(p []byte) (int, error) {
+	a.b = append(a.b, p...)
+	return len(p), nil
+}
+
+var benchConc struct {
+	src    map[string][]byte // by path
+	key    string            // the encoding in stream; earlier ones are released
+	stream []byte
+	dst    []byte
+}
+
+func benchConcList(env, def string) []string {
+	if v := os.Getenv(env); v != "" {
+		def = v
+	}
+	return strings.Split(def, ",")
+}
+
+// benchConcStream returns src encoded with blocks of bs at level lvl. It keeps the last encoding in memory, and
+// all of them in $MINLZ_BENCH_CACHE, by content.
+func benchConcStream(b *testing.B, name string, src []byte, bs int, lvl string) []byte {
+	key := fmt.Sprintf("%s.%016x.%d.%s.mz", name, xxh3.Hash(src), bs, lvl)
+	if benchConc.key == key {
+		return benchConc.stream
+	}
+	benchConc.key, benchConc.stream = "", nil
+	cache := os.Getenv("MINLZ_BENCH_CACHE")
+	if cache != "" {
+		if s, err := os.ReadFile(filepath.Join(cache, key)); err == nil {
+			benchConc.key, benchConc.stream = key, s
+			return s
+		}
+	}
+	opts := []WriterOption{WriterBlockSize(bs), WriterConcurrency(runtime.NumCPU())}
+	switch lvl {
+	case "stored":
+		opts = append(opts, WriterUncompressed())
+	case "balanced":
+		opts = append(opts, WriterLevel(LevelBalanced))
+	case "simd":
+		opts = append(opts, WriterLevel(LevelBalancedSIMD))
+	default:
+		b.Fatalf("unknown level %q", lvl)
+	}
+	var buf bytes.Buffer
+	w := NewWriter(&buf, opts...)
+	if err := w.EncodeBuffer(src); err != nil {
+		b.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		b.Fatal(err)
+	}
+	s := buf.Bytes()
+	benchConc.key, benchConc.stream = key, s
+	if cache != "" {
+		if err := os.WriteFile(filepath.Join(cache, key), s, 0o644); err != nil {
+			b.Fatal(err)
+		}
+	}
+	return s
+}
+
+// BenchmarkDecodeConcurrent decodes whole streams at GOMAXPROCS threads; run one process per thread count,
+// pinned (start /affinity). It is skipped unless MINLZ_BENCH_FILE lists input files ("random" is 1 GiB of random data).
+// MINLZ_BENCH_BLOCKS, _LEVELS, _SINKS and _VARIANTS select the rest of the matrix.
+func BenchmarkDecodeConcurrent(b *testing.B) {
+	files := os.Getenv("MINLZ_BENCH_FILE")
+	if files == "" {
+		b.Skip("MINLZ_BENCH_FILE not set")
+	}
+	if benchConc.src == nil {
+		benchConc.src = map[string][]byte{}
+	}
+	threads := runtime.GOMAXPROCS(0)
+	for file := range strings.SplitSeq(files, ",") {
+		name := filepath.Base(file)
+		src, ok := benchConc.src[file]
+		if !ok {
+			if file == "random" {
+				src = make([]byte, 1<<30)
+				rand.New(rand.NewSource(1)).Read(src)
+			} else {
+				var err error
+				if src, err = os.ReadFile(file); err != nil {
+					b.Fatal(err)
+				}
+			}
+			benchConc.src[file] = src
+		}
+		if cap(benchConc.dst) < len(src) {
+			benchConc.dst = make([]byte, len(src)+64<<10)
+		}
+		for _, bsName := range benchConcList("MINLZ_BENCH_BLOCKS", "512K,2M,8M") {
+			var bs int
+			switch bsName {
+			case "64K":
+				bs = 64 << 10
+			case "512K":
+				bs = 512 << 10
+			case "1M":
+				bs = 1 << 20
+			case "2M":
+				bs = 2 << 20
+			case "4M":
+				bs = 4 << 20
+			case "8M":
+				bs = 8 << 20
+			default:
+				b.Fatalf("unknown block size %q", bsName)
+			}
+			for _, lvl := range benchConcList("MINLZ_BENCH_LEVELS", "stored,balanced,simd") {
+				stream := benchConcStream(b, name, src, bs, lvl)
+				for _, sink := range benchConcList("MINLZ_BENCH_SINKS", "mem,discard") {
+					for _, v := range benchConcList("MINLZ_BENCH_VARIANTS", "dc,f2,f1") {
+						fn := benchConcVariants[v]
+						if fn == nil {
+							b.Fatalf("unknown variant %q", v)
+						}
+						inPlace := v == "f1" || v == "f2"
+						if inPlace && sink != "mem" {
+							continue
+						}
+						b.Run(fmt.Sprintf("%s/%s/%s/%s/%s", name, bsName, lvl, sink, v), func(b *testing.B) {
+							benchConcRun(b, fn, src, stream, sink, threads, inPlace)
+						})
+					}
+				}
+			}
+		}
+	}
+}
+
+func benchConcRun(b *testing.B, fn func(*Reader, *bytes.Reader, []byte, io.Writer, []byte, int) ([]byte, int64, error), src, stream []byte, sink string, threads int, inPlace bool) {
+	var (
+		w     io.Writer
+		app   benchConcAppender
+		buf   bytes.Buffer
+		reset = func() {}
+		check = func(out []byte, n int64) bool { return n == int64(len(src)) }
+	)
+	dst := benchConc.dst[:0]
+	switch sink {
+	case "mem":
+		w = &app
+		reset = func() { app.b = dst }
+		check = func(out []byte, n int64) bool {
+			if out == nil {
+				out = app.b
+			}
+			return n == int64(len(src)) && bytes.Equal(out, src)
+		}
+	case "buf":
+		buf.Grow(len(src))
+		w = &buf
+		reset = buf.Reset
+	case "discard":
+		w = io.Discard
+	case "file":
+		f, err := os.Create(filepath.Join(b.TempDir(), "out"))
+		if err != nil {
+			b.Fatal(err)
+		}
+		defer f.Close()
+		w = f
+		reset = func() { f.Seek(0, io.SeekStart) }
+	case "pipe":
+		pr, pw, err := os.Pipe()
+		if err != nil {
+			b.Fatal(err)
+		}
+		done := make(chan struct{})
+		go func() {
+			io.CopyBuffer(io.Discard, pr, make([]byte, 1<<20))
+			close(done)
+		}()
+		defer func() { pw.Close(); <-done; pr.Close() }()
+		w = pw
+	default:
+		b.Fatalf("unknown sink %q", sink)
+	}
+	if inPlace {
+		w = nil
+	}
+	r := NewReader(nil)
+	br := bytes.NewReader(stream)
+	once := func() ([]byte, int64) {
+		reset()
+		out, n, err := fn(r, br, stream, w, dst, threads)
+		if err != nil {
+			b.Fatal(err)
+		}
+		if out != nil {
+			n = int64(len(out))
+		}
+		return out, n
+	}
+	if out, n := once(); !check(out, n) {
+		b.Fatalf("wrong output: %d bytes, want %d", n, len(src))
+	}
+	b.SetBytes(int64(len(src)))
+	b.ResetTimer()
+	for b.Loop() {
+		once()
 	}
 }

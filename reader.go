@@ -41,15 +41,22 @@ func (e ErrCantSeek) Error() string {
 // format described at
 // https://github.com/google/snappy/blob/master/framing_format.txt with S2 changes.
 func NewReader(r io.Reader, opts ...ReaderOption) *Reader {
-	nr := Reader{
+	var nr Reader
+	nr.setup(r, opts)
+	return &nr
+}
+
+// setup makes nr a new Reader of r with opts.
+func (nr *Reader) setup(r io.Reader, opts []ReaderOption) {
+	*nr = Reader{
 		r:             r,
 		maxBlock:      maxBlockSize,
 		allowFallback: false,
 	}
 	for _, opt := range opts {
-		if err := opt(&nr); err != nil {
+		if err := opt(nr); err != nil {
 			nr.err = err
-			return &nr
+			return
 		}
 	}
 	nr.maxBufSize = MaxEncodedLen(nr.maxBlock) + checksumSize
@@ -57,7 +64,6 @@ func NewReader(r io.Reader, opts ...ReaderOption) *Reader {
 	nr.readHeader = nr.ignoreStreamID
 	nr.simd = nr.ignoreStreamID
 	nr.paramsOK = true
-	return &nr
 }
 
 // ReaderOption is an option for creating a decoder.
@@ -156,6 +162,9 @@ type Reader struct {
 	ignoreCRC      bool
 	allowFallback  bool
 	wantEOF        bool
+
+	// Input and output buffers of DecodeConcurrent and AppendTo, kept for the next call.
+	dcIn, dcOut [][]byte
 }
 
 // GetBufferCapacity returns the capacity of the internal buffer.
@@ -620,7 +629,7 @@ func (r *Reader) Read(p []byte) (int, error) {
 			r.i, r.j = 0, 0
 			r.streamStart, r.jumpBlock = r.blockStart, 0
 			if string(r.tmp[:len(magicBody)]) == magicBody {
-				if !r.minLzHeader(r.tmp[:magicBodyLen]) {
+				if !r.minLzHeader(r.tmp[:magicBodyLen], true) {
 					return 0, r.err
 				}
 				continue
@@ -715,6 +724,10 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 			}
 		}
 	}
+	// A block Read has passed on whole is counted in blockStart, as WriteTo does,
+	// so data chunks don't leave r.i past r.j.
+	r.blockStart += int64(r.j)
+	r.i, r.j = 0, 0
 
 	const debug = false
 	// Write to output
@@ -744,13 +757,36 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 	queue := make(chan chan io.Writer, concurrent)
 	reUse := make(chan chan io.Writer, concurrent)
 	for i := 0; i < concurrent; i++ {
-		toRead <- nil // We do not know max block size yet, so don't alloc yet
-		writtenBlocks <- nil
 		reUse <- make(chan io.Writer, 1)
 	}
-	// Add extra in+out block, so we can read ahead by one.
-	toRead <- nil
-	writtenBlocks <- nil
+	// One more in+out block than goroutines, so we can read ahead by one.
+	// Buffers are allocated when the block size is known, unless kept from an earlier call.
+	for i := 0; i <= concurrent; i++ {
+		var in, out []byte
+		if i < len(r.dcIn) {
+			in = r.dcIn[i]
+		}
+		if i < len(r.dcOut) {
+			out = r.dcOut[i]
+		}
+		toRead <- in
+		writtenBlocks <- out
+	}
+	// Runs after the cleanup below, when every buffer is back.
+	defer func() {
+		ins, outs := make([][]byte, 0, len(toRead)), make([][]byte, 0, len(writtenBlocks))
+		for len(toRead) > 0 {
+			if b := <-toRead; b != nil {
+				ins = append(ins, b)
+			}
+		}
+		for len(writtenBlocks) > 0 {
+			if b := <-writtenBlocks; b != nil {
+				outs = append(outs, b[:cap(b)])
+			}
+		}
+		r.dcIn, r.dcOut = keepBufs(ins, outs)
+	}()
 
 	// Writer.
 	// We let the goroutine that did the decompression do the writing.
@@ -781,16 +817,12 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 			return
 		}
 		n, err := w.Write(buf)
-		if err != nil {
-			setErr(err)
-			return
-		}
-		want := len(buf)
-		if n != want {
-			setErr(io.ErrShortWrite)
-			return
-		}
+		// Bytes of a failed write that w accepted were written too.
 		aWritten += int64(n)
+		if err == nil && n != len(buf) {
+			err = io.ErrShortWrite
+		}
+		setErr(err)
 	}
 
 	// Seed writer
@@ -1137,7 +1169,7 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 			r.i, r.j = 0, 0
 			r.streamStart, r.jumpBlock = r.blockStart, 0
 			if string(r.tmp[:len(magicBody)]) == magicBody {
-				if !r.minLzHeader(r.tmp[:magicBodyLen]) {
+				if !r.minLzHeader(r.tmp[:magicBodyLen], true) {
 					return 0, r.err
 				}
 				continue
@@ -1179,7 +1211,8 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 	return 0, r.err
 }
 
-func (r *Reader) minLzHeader(hdr []byte) (ok bool) {
+// minLzHeader reads the MinLZ stream identifier hdr. With alloc, it sizes the buffer Read decodes from.
+func (r *Reader) minLzHeader(hdr []byte, alloc bool) (ok bool) {
 	if len(hdr) < magicBodyLen {
 		r.err = ErrCorrupt
 		return false
@@ -1200,7 +1233,7 @@ func (r *Reader) minLzHeader(hdr []byte) (ok bool) {
 		r.err = ErrTooLarge
 		return false
 	}
-	if !r.ensureBufferSize(MaxEncodedLen(r.maxBlock) + checksumSize) {
+	if alloc && !r.ensureBufferSize(MaxEncodedLen(r.maxBlock)+checksumSize) {
 		if r.err == nil {
 			r.err = ErrTooLarge
 		}
@@ -1531,7 +1564,7 @@ func (r *Reader) Skip(n int64) error {
 			r.i, r.j = 0, 0
 			r.streamStart, r.jumpBlock = r.blockStart, 0
 			if string(r.tmp[:len(magicBody)]) == magicBody {
-				if !r.minLzHeader(r.tmp[:magicBodyLen]) {
+				if !r.minLzHeader(r.tmp[:magicBodyLen], true) {
 					return r.err
 				}
 				continue
