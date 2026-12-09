@@ -816,6 +816,39 @@ func TestWriterPaddingShortWrite(t *testing.T) {
 	}
 }
 
+// TestWriterWrittenWriteError checks that Written counts the bytes the destination took when a write to it fails,
+// with none or part of it written, at every write of a stream with a dictionary, a user chunk and search tables.
+func TestWriterWrittenWriteError(t *testing.T) {
+	d, err := NewDict(testDictRecords(1, 16<<10), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := testDictRecords(2, 100<<10)
+	for _, c := range []int{1, 2} {
+		opts := []WriterOption{WriterDict(d), WriterBlockSize(32 << 10), WriterConcurrency(c), WriterSearchTable(NewSearchTableConfig())}
+		write := func(dst io.Writer) (*Writer, error) {
+			w := NewWriter(dst, opts...)
+			w.Write(data[:50<<10])
+			w.AddUserChunk(MinUserSkippableChunk, []byte("chunk"))
+			w.Write(data[50<<10:])
+			return w, w.Close()
+		}
+		all := &failWriter{failAt: -1}
+		if _, err := write(all); err != nil {
+			t.Fatal(err)
+		}
+		for fail := range all.calls {
+			for _, mode := range []string{"error", "short", "partial"} {
+				fw := &failWriter{failAt: fail, mode: mode}
+				w, err := write(fw)
+				if _, out := w.Written(); err == nil || out != int64(fw.buf.Len()) {
+					t.Errorf("cpu%d, fail at write %d of %d, %s: %v, Written %d bytes, the destination took %d", c, fail, all.calls, mode, err, out, fw.buf.Len())
+				}
+			}
+		}
+	}
+}
+
 func TestBigRegularWrites(t *testing.T) {
 	var buf [maxBlockSize * 2]byte
 	dst := bytes.NewBuffer(nil)

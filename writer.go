@@ -526,13 +526,13 @@ func (w *Writer) AddUserChunk(id uint8, data []byte) (err error) {
 	if w.concurrency == 1 {
 		write := func(b []byte) error {
 			n, err := w.writer.Write(b)
+			w.written += int64(n)
 			if err = w.err(err); err != nil {
 				return err
 			}
 			if n != len(b) {
 				return w.err(io.ErrShortWrite)
 			}
-			w.written += int64(n)
 			return w.err(nil)
 		}
 		if err := w.startStream(true); err != nil {
@@ -1093,27 +1093,27 @@ func (w *Writer) writeSync(p, next []byte, final, omitTrailing bool) (nRet int, 
 			}
 		}
 
+		w.err(w.index.add(w.written, w.uncompWritten))
 		n, err := w.writer.Write(obuf)
+		w.written += int64(n)
 		if err != nil {
 			return 0, w.err(err)
 		}
 		if n != len(obuf) {
 			return 0, w.err(io.ErrShortWrite)
 		}
-		w.err(w.index.add(w.written, w.uncompWritten))
-		w.written += int64(n)
 		w.uncompWritten += int64(len(uncompressed))
 
 		if n2 == 0 {
 			// Write uncompressed data.
 			n, err := w.writer.Write(uncompressed)
+			w.written += int64(n)
 			if err != nil {
 				return 0, w.err(err)
 			}
 			if n != len(uncompressed) {
 				return 0, w.err(io.ErrShortWrite)
 			}
-			w.written += int64(n)
 		}
 		w.buffers.Put(obuf)
 		// Queue final output.
@@ -1234,9 +1234,12 @@ func (w *Writer) closeIndex(idx bool) ([]byte, error) {
 		n := binary.PutUvarint(tmp[4:], uint64(w.uncompWritten))
 		tmp[1] = uint8(n)
 		n += 4
-		_, err := w.writer.Write(tmp[:n])
+		n2, err := w.writer.Write(tmp[:n])
+		if err == nil && n2 != n {
+			err = io.ErrShortWrite
+		}
 		_ = w.err(err)
-		w.written += int64(n)
+		w.written += int64(n2)
 	}
 	// Write the sidecar EOF (also writes the sidecar stream header lazily
 	// if no blocks were ever emitted, so the sidecar is a valid empty stream).
@@ -1559,38 +1562,38 @@ func (w *Writer) writeSearchTableSync(uncompressed, overlap []byte) error {
 		if ok {
 			w.searchHdrBuf = out
 			n, err := dst.Write(out)
+			if countWritten {
+				w.written += int64(n)
+			}
 			if err != nil {
 				return w.err(err)
 			}
 			if n != len(out) {
 				return w.err(io.ErrShortWrite)
 			}
-			if countWritten {
-				w.written += int64(n)
-			}
 			return nil
 		}
 	}
 	w.searchHdrBuf = appendSearchTableHeader(w.searchHdrBuf[:0], w.searchCfg, reductions, table)
 	n, err := dst.Write(w.searchHdrBuf)
+	if countWritten {
+		w.written += int64(n)
+	}
 	if err != nil {
 		return w.err(err)
 	}
 	if n != len(w.searchHdrBuf) {
 		return w.err(io.ErrShortWrite)
 	}
+	n, err = dst.Write(table)
 	if countWritten {
 		w.written += int64(n)
 	}
-	n, err = dst.Write(table)
 	if err != nil {
 		return w.err(err)
 	}
 	if n != len(table) {
 		return w.err(io.ErrShortWrite)
-	}
-	if countWritten {
-		w.written += int64(n)
 	}
 	return nil
 }
@@ -1795,13 +1798,13 @@ func (w *Writer) startStream(sync bool) error {
 			continue
 		}
 		n, err := w.writer.Write(b)
+		w.written += int64(n)
 		if err != nil {
 			return w.err(err)
 		}
 		if n != len(b) {
 			return w.err(io.ErrShortWrite)
 		}
-		w.written += int64(n)
 	}
 	return nil
 }
