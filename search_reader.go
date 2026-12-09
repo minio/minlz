@@ -271,9 +271,10 @@ func (lb *lazyBlock) decode() []byte {
 // block's search table can confirm or deny a boundary match.
 type pendingBlock struct {
 	lazy         lazyBlock
-	blockStart   int64    // stream offset where this block's decompressed data starts
-	deferHashes  []uint32 // absent window hashes at full baseTableSize resolution
-	tableNoMatch bool     // table said no match (decoded only for boundary check)
+	blockStart   int64             // stream offset where this block's decompressed data starts
+	deferHashes  []uint32          // absent window hashes at full baseTableSize resolution
+	cfg          SearchTableConfig // of the table that gave deferHashes
+	tableNoMatch bool              // table said no match (decoded only for boundary check)
 }
 
 type deferredMatch struct {
@@ -811,6 +812,7 @@ func (s *BlockSearcher) Search(pattern []byte, fn func(r SearchResult) error) er
 							lazy:        *s.prevLazy,
 							blockStart:  s.blockStart,
 							deferHashes: dh,
+							cfg:         savedInfo,
 						}
 						s.prevLazy = nil
 						s.blockStart += int64(decompLen)
@@ -1288,7 +1290,9 @@ func (s *BlockSearcher) resolvePending(pattern []byte, fn func(SearchResult) err
 	skip := false
 	// A match can reach past a shorter next block, whose table then misses its later windows.
 	// A valid data chunk holds a block of its size less a checksum and the longest size varint at least.
-	if p.deferHashes != nil && s.blockTable != nil && nextLen-checksumSize-binary.MaxVarintLen64 >= len(pattern)-1 {
+	// A table of another layout doesn't answer the hashes.
+	if p.deferHashes != nil && s.blockTable != nil && sameSearchLayout(&p.cfg, &s.blockInfo) &&
+		nextLen-checksumSize-binary.MaxVarintLen64 >= len(pattern)-1 {
 		if !checkDeferredHashes(s.blockTable, s.blockReductions, s.blockInfo.baseTableSize, p.deferHashes) {
 			skip = true
 		}

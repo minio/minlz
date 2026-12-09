@@ -82,7 +82,7 @@ type SidecarSearcher struct {
 	// match to remain possible.
 	sideDeferred       *remoteRef
 	sideDeferredHashes []uint32
-	sideDeferredBase   uint8 // baseTableSize of the deferred block's table
+	sideDeferredCfg    SearchTableConfig // of the deferred block's table
 
 	// Search state.
 	prevBlock []byte // decoded previous block (nil if not yet decoded / skipped)
@@ -527,7 +527,7 @@ func (s *SidecarSearcher) Search(pattern []byte, fn func(SearchResult) error) er
 							refCopy := ref
 							s.sideDeferred = &refCopy
 							s.sideDeferredHashes = hashes
-							s.sideDeferredBase = t.cfg.baseTableSize
+							s.sideDeferredCfg = t.cfg
 							if s.collectStats {
 								s.stats.BlocksDeferred++
 							}
@@ -768,8 +768,9 @@ func (s *SidecarSearcher) resolveSideDeferred(nextTables []blockTableEntry, batc
 	}()
 
 	// Decide. Without a usable next-block table, decode conservatively.
+	// A table of another layout doesn't answer the hashes.
 	skip := false
-	if len(nextTables) > 0 && nextTables[0].table != nil {
+	if len(nextTables) > 0 && nextTables[0].table != nil && sameSearchLayout(&s.sideDeferredCfg, &nextTables[0].cfg) {
 		t := &nextTables[0]
 		// Per SPEC §B.4: ALL absent hashes must be present in the next
 		// block's table for the boundary match to remain possible.

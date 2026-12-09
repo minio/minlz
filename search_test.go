@@ -4703,6 +4703,54 @@ func TestSearchDeferLongSizeVarint(t *testing.T) {
 	}
 }
 
+// TestSearchDeferOtherLayout covers a deferred block before a block whose table has another layout,
+// which can't answer the windows that the deferred block lacks.
+func TestSearchDeferOtherLayout(t *testing.T) {
+	text := bytes.Repeat([]byte("the quick brown fox jumps over the lazy dog "), 200)
+	data := append(append(bytes.Clone(text[:minBlockSize-1]), 'A', 'B'), text[:500]...)
+	pat := []byte("AB")
+	cfg := NewSearchTableConfig().WithMatchLen(1)
+	var inline, main, side bytes.Buffer
+	for _, w := range []*Writer{
+		NewWriter(&inline, WriterBlockSize(minBlockSize), WriterSearchTable(cfg), WriterConcurrency(1), WriterAddIndex(false)),
+		NewWriter(&main, WriterBlockSize(minBlockSize), WriterSearchTable(cfg), WriterConcurrency(1), WriterSidecar(&side)),
+	} {
+		if _, err := w.Write(data); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The second block has no prefix "ZZ", so its table has no window "B".
+	other := NewSearchTableConfig().WithLongPrefix([]byte("ZZ"))
+	other.baseTableSize = autoTableSize(minBlockSize)
+	other.resolveDefaults()
+	table, red := other.buildSearchTable(data[minBlockSize:], nil, nil, false)
+	withOther := func(b []byte) (out []byte) {
+		tables := 0
+		for _, c := range testSplitChunks(b) {
+			if c[0] == chunkTypeSearchTable || c[0] == chunkTypeSearchTableCompressed {
+				if tables++; tables == 2 {
+					c = appendSearchTableChunk(nil, &other, red, table)
+				}
+			}
+			out = append(out, c...)
+		}
+		if tables != 2 {
+			t.Fatalf("%d tables", tables)
+		}
+		return out
+	}
+	found := 0
+	if err := NewBlockSearcher(bytes.NewReader(withOther(inline.Bytes()))).Search(pat, func(SearchResult) error { found++; return nil }); err != nil || found != 1 {
+		t.Errorf("found %d, want 1: %v", found, err)
+	}
+	if got := sidecarMatches(t, main.Bytes(), withOther(side.Bytes()), pat); got != 1 {
+		t.Errorf("sidecar: found %d, want 1", got)
+	}
+}
+
 // TestSearchEncodeMethodsNoFalseNegatives runs the same corpus through every
 // encode path (EncodeBuffer, streaming Write at several chunk sizes, ReadFrom)
 // at Concurrency 1 and 4, and verifies the searcher reports exactly the true
