@@ -67,7 +67,7 @@ func mainSidecarBuild(args []string) {
 	var (
 		fs = flag.NewFlagSet("sidecar build", flag.ExitOnError)
 
-		outFile            = fs.String("o", "", "Sidecar output filename (default: <input>"+minlzSidecarExt+")")
+		outFile            = fs.String("o", "", "Sidecar output filename (default: <input>"+minlzSidecarExt+"; for a link, <the file it names>"+minlzSidecarExt+")")
 		searchLens         = fs.String("search.lens", "6", "Comma-separated list of match lengths (1-8); one config per length")
 		searchPfx          = fs.String("search.prefixes", "", "Search prefix bytes (e.g. ':,\"')")
 		searchPfxEsc       = fs.String("search.prefixes.esc", "", prefixesEscUsage)
@@ -217,7 +217,7 @@ func mainSidecarExtract(args []string) {
 	var (
 		fs = flag.NewFlagSet("sidecar extract", flag.ExitOnError)
 
-		outFile   = fs.String("o", "", "Sidecar output filename (default: <input>"+minlzSidecarExt+")")
+		outFile   = fs.String("o", "", "Sidecar output filename (default: <input>"+minlzSidecarExt+"; for a link, <the file it names>"+minlzSidecarExt+")")
 		newStream = fs.String("newstream", "", "If set, also write a stripped main stream (without search indexes) here")
 		safe      = fs.Bool("safe", false, "Do not overwrite existing files")
 		quiet     = fs.Bool("q", false, "Quiet")
