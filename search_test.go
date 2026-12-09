@@ -4518,6 +4518,27 @@ func TestSearchDictEncodeBufferOverlap(t *testing.T) {
 		if found != 1 {
 			t.Errorf("cpu=%d: found %d, want 1", cpu, found)
 		}
+		// A block without a table is searched anyway, so check that the first block, "A", has a table that records
+		// the window "F" after the prefix that starts in it.
+		var first *reference.ParsedSearchTable
+		for b := buf.Bytes(); len(b) > 0 && !isDataChunk(b[0]); {
+			n := 4 + (int(b[1]) | int(b[2])<<8 | int(b[3])<<16)
+			if b[0] == chunkTypeSearchTable || b[0] == chunkTypeSearchTableCompressed {
+				parse := reference.ParseSearchTableChunk
+				if b[0] == chunkTypeSearchTableCompressed {
+					parse = reference.ParseSearchTableCompressedChunk
+				}
+				p, err := parse(b[4:n])
+				if err != nil {
+					t.Fatal(err)
+				}
+				first = &p
+			}
+			b = b[n:]
+		}
+		if first == nil || !first.Contains([]byte("F")) {
+			t.Errorf("cpu=%d: the first block has no table with the window \"F\"", cpu)
+		}
 	}
 }
 
