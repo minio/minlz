@@ -210,6 +210,23 @@ func TestReadSeekerJoinIndexes(t *testing.T) {
 			}
 		}
 	})
+	// The first stream may have larger blocks than the reader takes: a start in another stream doesn't read them.
+	t.Run("larger blocks first", func(t *testing.T) {
+		first, _ := build(t, []part{{1500 << 10, []WriterOption{WriterBlockSize(1 << 20)}}})
+		last, want := build(t, []part{{300 << 10, nil}})
+		rs, err := NewReader(bytes.NewReader(slices.Concat(first, last)), ReaderMaxBlockSize(64<<10)).ReadSeeker(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		base := rs.Index().TotalUncompressed - int64(len(want))
+		got := make([]byte, 1000)
+		if _, err := rs.ReadAt(got, base+1000); err != nil || !bytes.Equal(got, want[1000:2000]) {
+			t.Fatalf("ReadAt(%d): %v", base+1000, err)
+		}
+		if _, err := rs.ReadAt(got, 1000); err == nil {
+			t.Fatal("ReadAt(1000): no error for blocks larger than the reader takes")
+		}
+	})
 	// S2 and Snappy streams with indexes join too.
 	for name, opts := range map[string][]s2.WriterOption{"s2": nil, "snappy": {s2.WriterSnappyCompat()}} {
 		t.Run(name, func(t *testing.T) {

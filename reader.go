@@ -2184,23 +2184,27 @@ func (r *Reader) startEntry(e IndexEntry) error {
 func (r *Reader) startLenient(c, u int64) error {
 	src := r.ix.src
 	if !r.readHeader {
-		// Read the stream identifier at the start, for the block size of the buffers after a jump.
-		// Seek to start, since we may be at EOF. What follows it isn't read: a dictionary or block there
-		// that can't be decoded must not stop seeks into other streams.
+		// Read the block size of the stream identifier at the start, for the buffers after a jump.
+		// Seek to start, since we may be at EOF. The block size is only a hint: the stream there may be one
+		// that the reader can't decode, which must not stop seeks into other streams.
 		if _, r.err = src.Seek(0, io.SeekStart); r.err != nil {
 			return r.err
 		}
 		r.blockStart, r.i, r.j = 0, 0, 0
-		r.listed, r.listedAt = false, nil
+		r.listed, r.listedAt, r.jumpBlock = false, nil, r.maxBlockOrg
 		if !r.readFull(r.tmp[:4], true) {
 			return r.err
 		}
-		if r.tmp[0] == ChunkTypeStreamIdentifier {
-			if !r.readStreamID(int(r.tmp[1])|int(r.tmp[2])<<8|int(r.tmp[3])<<16, true) {
+		if n := int(r.tmp[1]) | int(r.tmp[2])<<8 | int(r.tmp[3])<<16; r.tmp[0] == ChunkTypeStreamIdentifier && n >= magicBodyLen && n <= len(r.tmp) {
+			if !r.readFull(r.tmp[:n], false) {
 				return r.err
 			}
-			r.readHeader = true
-		} else if _, r.err = src.Seek(0, io.SeekStart); r.err != nil {
+			if id, err := parseMinLZStreamID(r.tmp[:n]); err == nil && id.maxBlock <= r.maxBlockOrg {
+				r.jumpBlock = id.maxBlock
+			}
+		}
+		// If the seek to c fails, r reads from the start.
+		if _, r.err = src.Seek(0, io.SeekStart); r.err != nil {
 			return r.err
 		}
 	}
