@@ -2183,7 +2183,6 @@ func (r *Reader) startEntry(e IndexEntry) error {
 // before it: until it reads one, r accepts SIMD chunks and blocks up to ReaderMaxBlockSize (SPEC.md 4.12).
 func (r *Reader) startLenient(c, u int64) error {
 	src := r.ix.src
-	r.listed, r.listedAt = false, nil
 	if !r.readHeader {
 		// Read the stream identifier at the start, for the block size of the buffers after a jump.
 		// Seek to start, since we may be at EOF. What follows it isn't read: a dictionary or block there
@@ -2192,6 +2191,7 @@ func (r *Reader) startLenient(c, u int64) error {
 			return r.err
 		}
 		r.blockStart, r.i, r.j = 0, 0, 0
+		r.listed, r.listedAt = false, nil
 		if !r.readFull(r.tmp[:4], true) {
 			return r.err
 		}
@@ -2221,7 +2221,7 @@ func (r *Reader) startLenient(c, u int64) error {
 	r.streamStart = u
 	r.readHeader, r.wantDict = true, false
 	// Only the skipped identifier goes unchecked: checkStreamID exempts the data of joined indexes that list no streams.
-	r.listed = len(r.index.Streams) > 0
+	r.listed, r.listedAt = len(r.index.Streams) > 0, nil
 	// Until the next stream identifier, there is no dictionary (SPEC_DICT.md 3.4).
 	r.dict = nil
 

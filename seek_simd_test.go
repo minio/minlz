@@ -706,6 +706,49 @@ func TestReadSeekerSeekBackFails(t *testing.T) {
 	}
 }
 
+// TestReadSeekerLenientSeekFails checks that a reader that started at a listed entry still checks the listed streams
+// after a seek to an entry in the data of a joined index that lists none, which fails without moving the source.
+func TestReadSeekerLenientSeekFails(t *testing.T) {
+	d, err := NewDict(testDictRecords(1, 16<<10), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b, c := testDictRecords(2, 1500<<10), testDictRecords(3, 1500<<10), testDictRecords(4, 1500<<10)
+	opts := []WriterOption{WriterBlockSize(64 << 10), WriterDict(d)}
+	sa := testDictStream(t, a, 1, opts...)
+	listed := slices.Concat(sa, testDictStream(t, b, 1, opts...))
+	idx, err := IndexStream(bytes.NewReader(listed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The second listed stream has another identifier than the index lists (SPEC_DICT.md A.3).
+	listed[len(sa)+chunkHeaderSize+len(magicBody)] ^= 0x10
+	file := slices.Concat(listed, idx, testDictStream(t, c, 1, WriterBlockSize(64<<10), WriterAddIndex(true)))
+	src := &failSeekBack{Reader: bytes.NewReader(file), at: -1}
+	rs, err := NewReader(src).ReadSeeker(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(rs.Index().Streams); n != 2 {
+		t.Fatalf("%d streams listed, want 2", n)
+	}
+	if _, err := rs.Seek(1000, io.SeekStart); err != nil {
+		t.Fatal(err)
+	}
+	off := int64(len(a) + len(b) + 1000)
+	e, err := rs.Index().FindEntry(off)
+	if err != nil || e.Stream != nil {
+		t.Fatalf("entry %+v, %v: want one without a listed stream", e, err)
+	}
+	src.at = e.CompressedOffset
+	if pos, err := rs.Seek(off, io.SeekStart); !errors.Is(err, errSeekBack) || pos != 1000 {
+		t.Fatalf("Seek(%d): %d, %v", off, pos, err)
+	}
+	if _, err := io.ReadAll(rs); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("read on after the failed seek: %v, want %v", err, ErrCorrupt)
+	}
+}
+
 // TestReadSeekerStoppedDictMissing checks that a reader stopped at a missing dictionary stays stopped there after a seek
 // that skips from an entry into a stream whose dictionary is missing too.
 func TestReadSeekerStoppedDictMissing(t *testing.T) {
