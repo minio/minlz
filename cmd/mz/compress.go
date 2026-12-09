@@ -707,10 +707,13 @@ func runBenchStream(quiet *bool, filename string, err error, bench *int, verify 
 
 	// Input file.
 	file, size, _ := openFile(filename, false)
-	b := make([]byte, size)
-	_, err = io.ReadFull(file, b)
+	// A download may not declare its size, which is then -1.
+	var in bytes.Buffer
+	in.Grow(int(max(size, 0)))
+	_, err = in.ReadFrom(file)
 	exitErr(err)
 	file.Close()
+	b := in.Bytes()
 	var buf *bytes.Buffer
 	// The sizes and the fastest times without and with the dictionary.
 	var sizes [2]int

@@ -1412,6 +1412,8 @@ func TestDictStreams(t *testing.T) {
 	testWriteFiles(t, dir, map[string][]byte{"big.mzb": []byte("old")})
 	mzFail(t, dir, "maximum block size of 8MB minus", "c", "-block", "-dict", "d.mzd", "-o", "big.mzb", srv.URL)
 	testFileIs(t, dir, "big.mzb", []byte("old"))
+	// A stream benchmark reads a download of unknown size too.
+	mzOK(t, dir, "c", "-q", "-bench", "1", srv.URL)
 	mzOK(t, dir, "c", "-q", "-block", "-0", "-verify", "-dict", "d.mzd", "-o", "big.mzb", "big")
 	mzOK(t, dir, "d", "-q", "-dict", "d.mzd", "-o", "big", "big.mzb")
 	testFileIs(t, dir, "big", big)
