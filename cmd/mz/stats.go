@@ -2875,7 +2875,11 @@ func renderCSV(out io.Writer, reps []fileReport, opts statsOpts) error {
 
 	for _, rep := range reps {
 		ops := rep.opTypes()
-		w.Write([]string{"# file", rep.Name, "format", rep.Format, "inputSize", strconv.FormatInt(rep.InputSize, 10)})
+		file := []string{"# file", rep.Name, "format", rep.Format, "inputSize", strconv.FormatInt(rep.InputSize, 10)}
+		if rep.MoreDicts > 0 {
+			file = append(file, "moreDictionaries", strconv.Itoa(rep.MoreDicts))
+		}
+		w.Write(file)
 		w.Write([]string{"# section", "per-op"})
 		w.Write([]string{"type", "count", "outBytes", "headerBytes", "fusedLitBytes", "fusedOps", "minLen", "maxLen", "sumLen", "minOff", "maxOff", "sumOff"})
 		for i := range ops {

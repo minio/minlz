@@ -738,8 +738,13 @@ func TestStatsDictStreams(t *testing.T) {
 		}
 		many = append(many, testDictStream(t, data[:500], minlz.WriterDict(d))...)
 	}
-	if rep, err := analyze(many, 2, statsOpts{}); err != nil || len(rep.Dicts) != maxStatsDicts || rep.MoreDicts != 2 || rep.TotalOut != 500*(maxStatsDicts+2) {
+	rep, err = analyze(many, 2, statsOpts{})
+	if err != nil || len(rep.Dicts) != maxStatsDicts || rep.MoreDicts != 2 || rep.TotalOut != 500*(maxStatsDicts+2) {
 		t.Errorf("%d dictionaries and %d more: %v", len(rep.Dicts), rep.MoreDicts, err)
+	}
+	var buf bytes.Buffer
+	if err := renderCSV(&buf, []fileReport{rep}, statsOpts{}); err != nil || !strings.Contains(buf.String(), ",moreDictionaries,2\n") {
+		t.Errorf("CSV doesn't count the 2 more dictionaries (%v):\n%.300s", err, buf.String())
 	}
 }
 
