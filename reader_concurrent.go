@@ -374,9 +374,12 @@ var appendStates sync.Pool
 var appendBatchHook func(held int)
 
 // dictHeld estimates the memory of d as a reader parsed it: the Dict, the chunk it came in, its content and tables,
-// and its phrase book with the directory of all 65536 entry numbers.
+// its phrase book with the directory of all 65536 entry numbers, and with a comment, the comment and the copy without it.
 func dictHeld(d *Dict) int {
-	n := 512 + len(d.stored) + cap(d.content)
+	n := 512 + len(d.stored) + len(d.comment) + cap(d.content)
+	if len(d.bare) != len(d.stored) {
+		n += len(d.bare)
+	}
 	if d.tabs != nil {
 		n += 40 << 10
 	}

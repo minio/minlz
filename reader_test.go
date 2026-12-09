@@ -1325,6 +1325,27 @@ func TestAppendDecompressedDictBatches(t *testing.T) {
 	}
 }
 
+// TestDictHeldComment checks that the memory AppendDecompressed counts for a dictionary with a comment includes
+// the comment and the copy of the dictionary without it.
+func TestDictHeldComment(t *testing.T) {
+	d, err := NewDict(testDictRecords(1, 16<<10), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := ParseDict(d.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	comment := string(bytes.Repeat([]byte("a comment "), 1000))
+	dc, err := d.WithComment(comment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := dictHeld(dc)-dictHeld(plain), len(dc.Bytes())+len(comment); got < want {
+		t.Fatalf("the comment adds %d bytes, want at least %d", got, want)
+	}
+}
+
 // TestReaderDictChunks checks that readers take dictionary chunks only right after an identifier with the dictionary flag,
 // and blocks of types 2-5 only in streams with a dictionary that they fit after, in chunks of their kind.
 func TestReaderDictChunks(t *testing.T) {
