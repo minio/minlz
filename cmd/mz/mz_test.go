@@ -21,6 +21,8 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1401,6 +1403,15 @@ func TestDictStreams(t *testing.T) {
 	big := bytes.Repeat([]byte{'b'}, minlz.MaxBlockSize)
 	testWriteFiles(t, dir, map[string][]byte{"big": big})
 	mzFail(t, dir, "maximum block size of 8MB minus", "c", "-block", "-dict", "d.mzd", "-o", "big.mzb", "big")
+	// A download of unknown size too, before the output is replaced.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.(http.Flusher).Flush()
+		w.Write(big)
+	}))
+	defer srv.Close()
+	testWriteFiles(t, dir, map[string][]byte{"big.mzb": []byte("old")})
+	mzFail(t, dir, "maximum block size of 8MB minus", "c", "-block", "-dict", "d.mzd", "-o", "big.mzb", srv.URL)
+	testFileIs(t, dir, "big.mzb", []byte("old"))
 	mzOK(t, dir, "c", "-q", "-block", "-0", "-verify", "-dict", "d.mzd", "-o", "big.mzb", "big")
 	mzOK(t, dir, "d", "-q", "-dict", "d.mzd", "-o", "big", "big.mzb")
 	testFileIs(t, dir, "big", big)

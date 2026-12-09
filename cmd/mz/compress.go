@@ -565,22 +565,14 @@ func processBlock(recomp *bool, filename string, ext string, outFile *string, qu
 			fmt.Print("Compressing ", filename, " -> ", dstFilename)
 		}
 		// Input file.
-		file, size, mode := openFile(filename, false)
-		if size > minlz.MaxBlockSize {
-			exitErr(errors.New("maximum block size of 8MB exceeded"))
-		}
+		file, _, mode := openFile(filename, false)
+		defer closeOnce.Do(func() { file.Close() })
+		inBytes := readBlock(file, level, dict)
 		encode, decode := minlz.Encode, minlz.Decode
 		if dict != nil {
-			// Stored blocks don't use the dictionary.
-			if level != minlz.LevelUncompressed && size+int64(dict.ContentSize()) > minlz.MaxBlockSize {
-				exitErr(fmt.Errorf("maximum block size of 8MB minus the %d bytes of dictionary content exceeded", dict.ContentSize()))
-			}
 			encode = func(dst, src []byte, level int) ([]byte, error) { return dict.Encode(dst, src, level) }
 			decode = dict.Decode
 		}
-		exitErr(err)
-		defer closeOnce.Do(func() { file.Close() })
-		inBytes, err := io.ReadAll(file)
 		exitErr(err)
 
 		var out io.Writer
@@ -638,6 +630,21 @@ func processBlock(recomp *bool, filename string, ext string, outFile *string, qu
 			})
 		}
 	}()
+}
+
+// readBlock returns the bytes of r, which must fit in a block, beside the content of dict unless level stores the block.
+func readBlock(r io.Reader, level int, dict *minlz.Dict) []byte {
+	// The bytes read count, as a download may not declare its size.
+	b, err := io.ReadAll(io.LimitReader(r, minlz.MaxBlockSize+1))
+	exitErr(err)
+	if len(b) > minlz.MaxBlockSize {
+		exitErr(errors.New("maximum block size of 8MB exceeded"))
+	}
+	// Stored blocks don't use the dictionary.
+	if dict != nil && level != minlz.LevelUncompressed && len(b)+dict.ContentSize() > minlz.MaxBlockSize {
+		exitErr(fmt.Errorf("maximum block size of 8MB minus the %d bytes of dictionary content exceeded", dict.ContentSize()))
+	}
+	return b
 }
 
 // runBench benchmarks wr, and with a dictionary also plain, which compresses without it.
