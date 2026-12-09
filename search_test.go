@@ -4656,6 +4656,53 @@ func TestSearchDeferShortNextBlock(t *testing.T) {
 	}
 }
 
+// TestSearchDeferLongSizeVarint covers a deferred block before a block shorter than the pattern, whose chunk is longer
+// than its output: size varints need not be minimal, so a compressed block can follow 14 bytes of checksum and size.
+func TestSearchDeferLongSizeVarint(t *testing.T) {
+	text := bytes.Repeat([]byte("the quick brown fox jumps over the lazy dog "), 200)
+	lits := []byte("X0123456789KLMN")
+	mid := append(bytes.Clone(lits), lits[1:5]...)
+	first := slices.Concat(text[:minBlockSize-2], []byte("AB"), mid)
+	last := append([]byte("ABY"), text[:100]...)
+	pat := slices.Concat([]byte("AB"), mid, []byte("ABY"))
+	cfg := NewSearchTableConfig().WithMatchLen(1).WithLongPrefix([]byte("AB"))
+	var buf bytes.Buffer
+	w := NewWriter(&buf, WriterBlockSize(minBlockSize), WriterSearchTable(cfg), WriterConcurrency(1), WriterAddIndex(false))
+	for _, p := range [][]byte{first, last} {
+		if err := w.EncodeBuffer(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// The block of mid: its literals and a copy, after a size varint of 10 bytes.
+	var ops [32]byte
+	n := emitLiteral(ops[:], lits)
+	n += emitCopy(ops[n:], len(lits)-1, 4)
+	payload := slices.Concat(binary.LittleEndian.AppendUint32(nil, crc(mid)), []byte{0x80 | byte(len(mid)), 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0}, ops[:n])
+	var stream []byte
+	blocks := 0
+	for _, c := range testSplitChunks(buf.Bytes()) {
+		if isDataChunk(c[0]) {
+			if blocks++; blocks == 2 {
+				if size, _, _, err := chunkBlock(c[0], c[4:], maxBlockSize, false); err != nil || size != len(mid) {
+					t.Fatalf("second block of %d bytes, %v", size, err)
+				}
+				c = append(appendChunkHeader(nil, chunkTypeMinLZCompressedData, len(payload)), payload...)
+			}
+		}
+		stream = append(stream, c...)
+	}
+	if got, err := io.ReadAll(NewReader(bytes.NewReader(stream))); err != nil || !bytes.Equal(got, slices.Concat(first, last)) {
+		t.Fatal("decode:", err)
+	}
+	found := 0
+	if err := NewBlockSearcher(bytes.NewReader(stream)).Search(pat, func(SearchResult) error { found++; return nil }); err != nil || found != 1 {
+		t.Fatalf("found %d, want 1: %v", found, err)
+	}
+}
+
 // TestSearchEncodeMethodsNoFalseNegatives runs the same corpus through every
 // encode path (EncodeBuffer, streaming Write at several chunk sizes, ReadFrom)
 // at Concurrency 1 and 4, and verifies the searcher reports exactly the true

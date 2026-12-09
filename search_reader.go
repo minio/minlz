@@ -1287,8 +1287,8 @@ func (s *BlockSearcher) resolvePending(pattern []byte, fn func(SearchResult) err
 
 	skip := false
 	// A match can reach past a shorter next block, whose table then misses its later windows.
-	// A valid data chunk holds a block of its size less 9 bytes of checksum or hash and block size at least.
-	if p.deferHashes != nil && s.blockTable != nil && nextLen-9 >= len(pattern)-1 {
+	// A valid data chunk holds a block of its size less a checksum and the longest size varint at least.
+	if p.deferHashes != nil && s.blockTable != nil && nextLen-checksumSize-binary.MaxVarintLen64 >= len(pattern)-1 {
 		if !checkDeferredHashes(s.blockTable, s.blockReductions, s.blockInfo.baseTableSize, p.deferHashes) {
 			skip = true
 		}
