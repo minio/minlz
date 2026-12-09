@@ -841,8 +841,8 @@ func TestReadSeekerStoppedDictMissing(t *testing.T) {
 	if pos, err := rs.Seek(off, io.SeekStart); !errors.As(err, &missing) || missing.ID != dicts[1].ID() || pos != int64(sizes[0]) {
 		t.Fatalf("Seek(%d): %d, %v; want %d", off, pos, err, sizes[0])
 	}
-	if _, err := rs.Read(make([]byte, 10)); !errors.As(err, &missing) || missing.ID != dicts[0].ID() {
-		t.Fatalf("read after the seek: %v", err)
+	if n, err := rs.Read(make([]byte, 10)); n != 0 || !errors.As(err, &missing) || missing.ID != dicts[0].ID() {
+		t.Fatalf("read %d bytes after the seek: %v", n, err)
 	}
 }
 
