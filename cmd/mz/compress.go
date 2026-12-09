@@ -65,7 +65,7 @@ func mainCompress(args []string) {
 		searchLim          = fs.Int("search.lim", 25, "Stops reducing search tables when reduced population exceeds this percentage. Auto-tightened to 10 when a prefix is set, unless explicitly overridden.")
 		searchUncompressed = fs.Bool("search.uncompressed", false, "Disable per-block search-table compression (default emits 0x46 chunks)")
 		searchCompSkip     = fs.Float64("search.compress.skip", 10.0, "Skip search table compression when |popcount - 50%| < this percentage")
-		searchSidecar      = fs.Bool("search.sidecar", false, "Emit search index to a sidecar file (<output>"+minlzSidecarExt+") instead of inline in the main stream")
+		searchSidecar      = fs.Bool("search.sidecar", false, "Emit search index to a sidecar file (<output>"+minlzSidecarExt+", for a link beside the file it names) instead of inline in the main stream")
 
 		// Shared
 		block  = fs.Bool("block", false, "Use as a single block. Will load content into memory. Max 8MB.")
