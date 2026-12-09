@@ -1384,7 +1384,12 @@ func decodeDataChunk(b *decBuf, chunkType byte, payload []byte, uncompHint, maxB
 	if uncompHint != 0 && n != uncompHint {
 		return nil, fmt.Errorf("%w: decompressed size %d != hint %d", ErrSidecarInvalid, n, uncompHint)
 	}
-	dst, cl := b.room(n, d, maxBlock, 0)
+	sd := bd
+	if b.d != nil && b.d == d && len(d.content)+n <= cap(b.b) {
+		// Blocks without the dictionary keep its content where b holds it, for the blocks with it after them.
+		sd = d
+	}
+	dst, cl := b.room(n, sd, maxBlock, 0)
 	out := dst[cl:]
 	checksum := binary.LittleEndian.Uint32(payload)
 	switch chunkType {

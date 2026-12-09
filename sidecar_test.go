@@ -1268,6 +1268,31 @@ func TestBuildSidecar_ShortBlocks(t *testing.T) {
 	}
 }
 
+// TestDecodeDataChunkStored checks that a stored block in a stream with a dictionary gets no copy of its content,
+// which BuildSidecar would hold for each block that waits for its overlap. A buffer that holds the content keeps it.
+func TestDecodeDataChunkStored(t *testing.T) {
+	d, err := NewDict(testDictRecords(1, 64<<10), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := append(binary.LittleEndian.AppendUint32(nil, crc([]byte("x"))), 'x')
+	var b decBuf
+	if out, err := decodeDataChunk(&b, chunkTypeUncompressedData, payload, 0, 128<<10, false, false, d); err != nil || string(out) != "x" {
+		t.Fatalf("%q, %v", out, err)
+	}
+	if cap(b.b) >= len(d.content) {
+		t.Errorf("buffer of %d bytes for a block of 1", cap(b.b))
+	}
+	b = decBuf{}
+	b.room(1, d, 128<<10, 0)
+	if out, err := decodeDataChunk(&b, chunkTypeUncompressedData, payload, 0, 128<<10, false, false, d); err != nil || string(out) != "x" {
+		t.Fatalf("%q, %v", out, err)
+	}
+	if b.d != d || !bytes.Equal(b.b[:len(d.content)], d.content) {
+		t.Error("the content in the buffer is gone")
+	}
+}
+
 // Uncompressed chunks without data get no reference, and the tables before
 // them are dropped, since they describe the empty chunk.
 func TestExtractSidecar_EmptyChunks(t *testing.T) {
