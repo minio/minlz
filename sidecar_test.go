@@ -1222,6 +1222,52 @@ func TestBuildSidecar_EmptyChunks(t *testing.T) {
 	}
 }
 
+// The table of a block takes its overlap from as many blocks after it as it needs: a mid-stream Flush can write
+// a block of one byte, and a dictionary whose content nearly fills the block size makes blocks of two bytes.
+func TestBuildSidecar_ShortBlocks(t *testing.T) {
+	text := bytes.Repeat([]byte("the quick brown fox jumps over the lazy dog "), 200)
+	d, err := NewDict(bytes.Repeat([]byte{'x'}, 4094), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		writes [][]byte // flushed between
+		opt    WriterOption
+		cfg    SearchTableConfig
+		pat    string
+	}{
+		{"flush", [][]byte{append(bytes.Clone(text[:4093]), ",ab"...), []byte("c"), append([]byte("defg"), text...)}, WriterConcurrency(1),
+			NewSearchTableConfig().WithMatchLen(4).WithBytePrefix(','), ",abcd"},
+		{"dictionary", [][]byte{append([]byte("ABCDEF"), text[:100]...)}, WriterDict(d),
+			NewSearchTableConfig().WithMatchLen(3).WithLongPrefix([]byte("ABC")), "ABCDEF"},
+	} {
+		var main bytes.Buffer
+		w := NewWriter(&main, WriterBlockSize(4096), tc.opt)
+		for i, p := range tc.writes {
+			if _, err := w.Write(p); err != nil {
+				t.Fatal(err)
+			}
+			if i < len(tc.writes)-1 {
+				if err := w.Flush(); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		var side bytes.Buffer
+		if err := BuildSidecar(&side, bytes.NewReader(main.Bytes()), SidecarSearchTable(tc.cfg)); err != nil {
+			t.Fatal(tc.name, err)
+		}
+		data := slices.Concat(tc.writes...)
+		if got, want := sidecarMatches(t, main.Bytes(), side.Bytes(), []byte(tc.pat)), countOccurrences(data, []byte(tc.pat)); got != want {
+			t.Errorf("%s: got %d matches, want %d", tc.name, got, want)
+		}
+	}
+}
+
 // Uncompressed chunks without data get no reference, and the tables before
 // them are dropped, since they describe the empty chunk.
 func TestExtractSidecar_EmptyChunks(t *testing.T) {

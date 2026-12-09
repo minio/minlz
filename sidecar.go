@@ -239,7 +239,8 @@ func (p sidecarBufs) put(b []byte) {
 type sidecarBlock struct {
 	ready       chan struct{} // closed when decoded, head and err are set
 	decoded     []byte
-	head        []byte // overlap for the previous block
+	head        []byte // overlap for the blocks before
+	n           int    // the decoded size that the chunk gives
 	err         error
 	chunkOffset int64 // absolute offset of the chunk header in src
 	maxBlock    int
@@ -269,8 +270,8 @@ func (b *sidecarBlock) decode(chunkType byte, payload []byte, simd, ignoreCRC bo
 }
 
 // index returns the search table chunks and 0x47 reference of b.
-// next is the following block of the same stream, or nil.
-func (b *sidecarBlock) index(next *sidecarBlock, concurrency int) sidecarOut {
+// next holds the blocks after b in its stream that give its overlap.
+func (b *sidecarBlock) index(next []*sidecarBlock, concurrency int) sidecarOut {
 	<-b.ready
 	if b.err != nil {
 		return sidecarOut{err: b.err}
@@ -282,9 +283,9 @@ func (b *sidecarBlock) index(next *sidecarBlock, concurrency int) sidecarOut {
 		}
 	}()
 	var overlap []byte
-	if next != nil {
-		<-next.ready
-		overlap = next.head
+	for _, n := range next {
+		<-n.ready
+		overlap = append(overlap, n.head...)
 	}
 	b.slots <- struct{}{}
 	defer func() { <-b.slots }()
@@ -494,13 +495,21 @@ func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err erro
 		}
 	}()
 
-	// prev is indexed once the next block supplies its overlap.
-	var prev *sidecarBlock
-	emitPrev := func(next *sidecarBlock) {
-		blk := prev
-		c := make(chan sidecarOut, 1)
-		q <- c
-		go func() { c <- blk.index(next, o.concurrency) }()
+	// A block is indexed once the blocks after it supply its overlap, which short blocks may not do one by one.
+	// pend holds the blocks that wait, and follow is the size of all but the first.
+	var pend []*sidecarBlock
+	follow := 0
+	// emit indexes the waiting blocks that have their overlap, or all of them at the end of a stream.
+	emit := func(end bool) {
+		for len(pend) > 0 && (end || len(pend) > 1 && follow >= overlapLen) {
+			blk, next := pend[0], slices.Clone(pend[1:])
+			c := make(chan sidecarOut, 1)
+			q <- c
+			go func() { c <- blk.index(next, o.concurrency) }()
+			if pend = pend[1:]; len(pend) > 0 {
+				follow -= pend[0].n
+			}
+		}
 	}
 
 	// streamOpen tracks whether the current sidecar stream still needs an
@@ -521,11 +530,9 @@ func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err erro
 				}
 				if streamOpen {
 					// Source ended without an EOF chunk for the current
-					// stream. Flush any pending prev, then close the
+					// stream. Flush any waiting blocks, then close the
 					// sidecar's stream with our own EOF.
-					if prev != nil {
-						emitPrev(nil)
-					}
+					emit(true)
 					_, err := emitEOFChunk(q, 0)
 					return err
 				}
@@ -557,11 +564,17 @@ func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err erro
 				return err
 			}
 			curr := &sidecarBlock{ready: make(chan struct{}), chunkOffset: chunkOffset, maxBlock: maxBlock, dict: dict, cfgs: cfgs, bufs: bufs, decs: decs, slots: slots}
-			go curr.decode(chunkType, payload, cr.simd, o.ignoreCRC, overlapLen)
-			if prev != nil {
-				emitPrev(curr)
+			if n, _, _, err := chunkBlock(chunkType, payload, maxBlock, cr.simd); err == nil {
+				curr.n = n
+			} else {
+				// The decode reports the error. The blocks before don't wait for this one.
+				curr.n = overlapLen
 			}
-			prev = curr
+			go curr.decode(chunkType, payload, cr.simd, o.ignoreCRC, overlapLen)
+			if pend = append(pend, curr); len(pend) > 1 {
+				follow += curr.n
+			}
+			emit(false)
 
 		case isDictChunk(chunkType):
 			// The sidecar references the dictionary chunk, which outputs nothing (SPEC_DICT.md 3.5).
@@ -584,10 +597,7 @@ func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err erro
 				// An EOF chunk after an EOF chunk is an empty stream (SPEC 4.6), which has no sidecar stream.
 				continue
 			}
-			if prev != nil {
-				emitPrev(nil)
-				prev = nil
-			}
+			emit(true)
 			if _, err := emitEOFChunk(q, 0); err != nil {
 				return err
 			}
@@ -595,13 +605,10 @@ func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err erro
 			// Loop continues — another stream may follow (concatenation).
 
 		case chunkType == ChunkTypeStreamIdentifier:
-			// Concatenated stream starts here. Flush any pending prev
+			// Concatenated stream starts here. Flush any waiting blocks
 			// (no overlap across the stream boundary), then mirror the
 			// stream identifier + 0x44 chunks into the sidecar.
-			if prev != nil {
-				emitPrev(nil)
-				prev = nil
-			}
+			emit(true)
 			if streamOpen {
 				// Previous main stream lacked its EOF chunk. Be strict.
 				return ErrCorrupt
