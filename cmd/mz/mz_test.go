@@ -1562,19 +1562,30 @@ func TestDictOutputModes(t *testing.T) {
 		t.Errorf("the open b.mzd reads %q (%v), want its old content", b, err)
 	}
 	// A replacement that can't be written leaves the old file: here the file size limit stops it.
-	exe, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.Command("sh", "-c", `ulimit -f 0 && exec "$@"`, "sh", exe, "dict", "convert", "-q", "-o", "c.mzd", "raw")
-	cmd.Dir, cmd.Env = dir, append(os.Environ(), "MZ_TEST_RUN_MAIN=1", "GORACE="+os.Getenv("GORACE")+" atexit_sleep_ms=0")
-	if out, err := cmd.CombinedOutput(); err == nil {
-		t.Errorf("mz dict convert with a file size limit of 0: no error\n%s", out)
-	}
-	testFileIs(t, dir, "c.mzd", []byte("old"))
-	if left, err := filepath.Glob(filepath.Join(dir, ".c.mzd.*")); err != nil || len(left) > 0 {
-		t.Errorf("files left: %v (%v)", left, err)
-	}
+	t.Run("size-limit", func(t *testing.T) {
+		exe, err := os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Exit code 3 is a shell that can't set the limit.
+		cmd := exec.Command("sh", "-c", `ulimit -f 0 || exit 3; exec "$@"`, "sh", exe, "dict", "convert", "-q", "-o", "c.mzd", "raw")
+		cmd.Dir, cmd.Env = dir, append(os.Environ(), "MZ_TEST_RUN_MAIN=1", "GORACE="+os.Getenv("GORACE")+" atexit_sleep_ms=0")
+		out, err := cmd.CombinedOutput()
+		var ee *exec.ExitError
+		switch {
+		case err != nil && !errors.As(err, &ee):
+			t.Skip("no shell:", err)
+		case ee != nil && ee.ExitCode() == 3:
+			t.Skipf("no file size limit:\n%s", out)
+		// mz fails writing the file beside c.mzd that replaces it.
+		case ee == nil || ee.ExitCode() != 2 || !bytes.Contains(out, []byte("ERROR: write ")) || !bytes.Contains(out, []byte(".c.mzd.")):
+			t.Errorf("mz dict convert with a file size limit of 0: %v, want exit code 2 and the failed write in:\n%s", err, out)
+		}
+		testFileIs(t, dir, "c.mzd", []byte("old"))
+		if left, err := filepath.Glob(filepath.Join(dir, ".c.mzd.*")); err != nil || len(left) > 0 {
+			t.Errorf("files left: %v (%v)", left, err)
+		}
+	})
 	mzOK(t, dir, "dict", "convert", "-q", "-o", "c.mzd", "raw")
 	mzOK(t, dir, "dict", "extract", "-q", "-o", "ex", "s.mz")
 	mzOK(t, dir, "dict", "info", "-save", "parts", "d.mzd")
