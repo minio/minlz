@@ -744,7 +744,7 @@ func TestReaderDecodeConcurrentAfterRead(t *testing.T) {
 	}
 }
 
-// testDictErr checks that Read, DecodeConcurrent and Skip of stream fail with want, given opts,
+// testDictErr checks that Read, DecodeConcurrent, AppendTo, AppendDecompressed and Skip of stream fail with want, given opts,
 // and IndexStream with wantIndex unless it is nil.
 func testDictErr(t *testing.T, name string, stream []byte, want, wantIndex error, opts ...ReaderOption) {
 	t.Helper()
@@ -752,6 +752,8 @@ func testDictErr(t *testing.T, name string, stream []byte, want, wantIndex error
 	errs := map[string]error{}
 	_, errs["Read"] = io.ReadAll(readerOnly{NewReader(bytes.NewReader(stream), opts...)})
 	_, errs["DecodeConcurrent"] = NewReader(bytes.NewReader(stream), opts...).DecodeConcurrent(io.Discard, 2)
+	_, errs["AppendTo"] = NewReader(bytes.NewReader(stream), opts...).AppendTo(nil, -1, 2)
+	_, errs["AppendDecompressed"] = AppendDecompressed(nil, stream, -1, 2, opts...)
 	// Skips don't decode the blocks they skip, but check the chunks.
 	errs["Skip"] = NewReader(bytes.NewReader(stream), opts...).Skip(1 << 40)
 	if wantIndex != nil {

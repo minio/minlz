@@ -30,12 +30,14 @@ import (
 
 // concBlock is a data chunk read by nextBlock, for any goroutine to decode.
 type concBlock struct {
-	typ      uint8
+	typ      uint8 // the chunk type
+	btyp     uint8 // the block type, for MinLZ and SIMD chunks
 	checksum uint32
 	n        int    // decoded size
 	hint     int    // the block size the stream allows, to size output buffers
 	src      []byte // the encoded block; for a SIMD chunk the payload; for an uncompressed chunk the data
 	block    []byte // the SIMD block
+	d        *Dict  // the dictionary the block uses, or nil
 	off      int    // the offset of the output
 	err      error  // the decoding error
 }
@@ -99,6 +101,9 @@ func (r *Reader) nextBlock(b *concBlock, in, stored func(n, hint int) []byte) bo
 				return false
 			}
 		}
+		if !r.dictChunk(chunkType) {
+			return false
+		}
 
 		switch chunkType {
 		case chunkTypeLegacyCompressedData:
@@ -149,9 +154,6 @@ func (r *Reader) nextBlock(b *concBlock, in, stored func(n, hint int) []byte) bo
 			checksum := binary.LittleEndian.Uint32(buf)
 			buf = buf[checksumSize:]
 			n, hdrSize, typ, err := minLZChunkHeader(buf)
-			if err == nil && typ != 0 {
-				err = ErrCorrupt
-			}
 			if err != nil {
 				r.err = err
 				return false
@@ -160,13 +162,17 @@ func (r *Reader) nextBlock(b *concBlock, in, stored func(n, hint int) []byte) bo
 				r.err = ErrTooLarge
 				return false
 			}
+			d, ok := r.blockDict(typ, n)
+			if !ok {
+				return false
+			}
 			r.blockStart += int64(n)
 			buf = buf[hdrSize:]
 			if n == 0 || n < len(buf) {
 				r.err = ErrCorrupt
 				return false
 			}
-			*b = concBlock{typ: chunkType, checksum: checksum, n: n, hint: blockSize, src: buf}
+			*b = concBlock{typ: chunkType, btyp: uint8(typ), checksum: checksum, n: n, hint: blockSize, src: buf, d: d}
 			return true
 
 		case chunkTypeMinLZSIMD:
@@ -181,15 +187,16 @@ func (r *Reader) nextBlock(b *concBlock, in, stored func(n, hint int) []byte) bo
 				return false
 			}
 			n, typ, block, err := simdChunkBlock(buf, r.maxBlock)
-			if err == nil && typ != simdBlockType {
-				err = ErrCorrupt
-			}
 			if err != nil {
 				r.err = err
 				return false
 			}
+			d, ok := r.blockDict(typ, n)
+			if !ok {
+				return false
+			}
 			r.blockStart += int64(n)
-			*b = concBlock{typ: chunkType, n: n, hint: blockSize, src: buf, block: block}
+			*b = concBlock{typ: chunkType, btyp: uint8(typ), n: n, hint: blockSize, src: buf, block: block, d: d}
 			return true
 
 		case chunkTypeUncompressedData:
@@ -247,34 +254,15 @@ func (r *Reader) nextBlock(b *concBlock, in, stored func(n, hint int) []byte) bo
 			continue
 
 		case ChunkTypeStreamIdentifier:
-			if chunkLen != magicBodyLen {
-				r.err = errIdentifierLen(chunkLen)
+			if !r.readStreamID(chunkLen, false) {
 				return false
 			}
-			if !r.readFull(r.tmp[:magicBodyLen], false) {
+			continue
+
+		case chunkTypeDict, chunkTypeDictID:
+			if !r.readDict(chunkType, chunkLen) {
 				return false
 			}
-			r.blockStart += int64(r.j)
-			r.i, r.j = 0, 0
-			r.streamStart, r.jumpBlock = r.blockStart, 0
-			if string(r.tmp[:len(magicBody)]) == magicBody {
-				if !r.minLzHeader(r.tmp[:magicBodyLen], false) {
-					return false
-				}
-				continue
-			}
-			if !r.allowFallback {
-				r.err = ErrUnsupported
-				return false
-			}
-			r.maxBlock = r.maxBlockOrg
-			r.maxBufSize = MaxEncodedLen(r.maxBlock) + checksumSize
-			r.simd = false
-			if string(r.tmp[:magicBodyLen]) != magicBodyS2 && string(r.tmp[:magicBodyLen]) != magicBodySnappy {
-				r.err = ErrUnsupported
-				return false
-			}
-			r.snappyFrame = string(r.tmp[:magicBodyLen]) == magicBodySnappy
 			continue
 		}
 
@@ -289,7 +277,9 @@ func (r *Reader) nextBlock(b *concBlock, in, stored func(n, hint int) []byte) bo
 }
 
 // decode decodes b into dst, which has length b.n, and checks the checksum unless ignoreCRC is set.
-func (b *concBlock) decode(dst []byte, ignoreCRC bool) error {
+// A SIMD block with a dictionary decodes in db, after the content of the dictionary, and is copied to dst:
+// with the content in place, SIMD blocks decode slower (see blockDst).
+func (b *concBlock) decode(dst []byte, ignoreCRC bool, db *decBuf) error {
 	switch b.typ {
 	case chunkTypeLegacyCompressedData:
 		if _, err := s2.Decode(dst, b.src); err != nil {
@@ -299,7 +289,7 @@ func (b *concBlock) decode(dst []byte, ignoreCRC bool) error {
 			return ErrCRC
 		}
 	case chunkTypeMinLZCompressedData, chunkTypeMinLZCompressedDataCompCRC:
-		if minLZDecode(dst, b.src) != 0 {
+		if !decodeMinLZBlock(dst, 0, b.src, int(b.btyp), b.d) {
 			return ErrCorrupt
 		}
 		if !ignoreCRC {
@@ -312,7 +302,14 @@ func (b *concBlock) decode(dst []byte, ignoreCRC bool) error {
 			}
 		}
 	case chunkTypeMinLZSIMD:
-		return decodeSIMDChunkDict(dst, b.src, b.block, nil, false, ignoreCRC)
+		if b.d == nil {
+			return decodeSIMDChunkDict(dst, b.src, b.block, nil, false, ignoreCRC)
+		}
+		buf, cl := db.room(b.n, b.d, len(b.d.content)+b.n, b.hint)
+		if err := decodeSIMDChunkDict(buf, b.src, b.block, b.d, b.btyp == simdPhraseBlockType, ignoreCRC); err != nil {
+			return err
+		}
+		copy(dst, buf[cl:])
 	case chunkTypeUncompressedData:
 		if len(dst) > 0 && &dst[0] != &b.src[0] {
 			// From memory: copy in pieces and checksum each while it is in cache.
@@ -428,13 +425,14 @@ func AppendDecompressed(dst, src []byte, max int64, concurrent int, opts ...Read
 	var failed atomic.Int64
 	failed.Store(math.MaxInt64)
 	work := func() {
+		var db decBuf
 		for {
 			i := next.Add(1) - 1
 			if i >= int64(len(blocks)) || i > failed.Load() {
 				return
 			}
 			b := &blocks[i]
-			if b.err = b.decode(out[b.off:b.off+b.n:b.off+b.n], r.ignoreCRC); b.err != nil {
+			if b.err = b.decode(out[b.off:b.off+b.n:b.off+b.n], r.ignoreCRC, &db); b.err != nil {
 				for f := failed.Load(); i < f && !failed.CompareAndSwap(f, i); f = failed.Load() {
 				}
 			}
@@ -498,10 +496,16 @@ func (r *Reader) AppendTo(dst []byte, max int64, concurrent int) ([]byte, error)
 		failOff int
 		failErr error
 	)
-	for range concurrent {
+	// The buffers of SIMD blocks with a dictionary, one per goroutine, are the output buffers of DecodeConcurrent.
+	dbs := make([]decBuf, concurrent)
+	for i := range min(concurrent, len(r.dcOut)) {
+		dbs[i].b = r.dcOut[i]
+	}
+	for i := range concurrent {
+		db := &dbs[i]
 		wg.Go(func() {
 			for j := range jobs {
-				err := j.b.decode(j.out, r.ignoreCRC)
+				err := j.b.decode(j.out, r.ignoreCRC, db)
 				if j.in != nil {
 					free <- j.in
 				}
@@ -581,7 +585,14 @@ func (r *Reader) AppendTo(dst []byte, max int64, concurrent int) ([]byte, error)
 			ins = append(ins, b)
 		}
 	}
-	r.dcIn, r.dcOut = keepBufs(ins, r.dcOut)
+	outs := make([][]byte, 0, concurrent+len(r.dcOut))
+	for _, db := range dbs {
+		if db.b != nil {
+			outs = append(outs, db.b)
+		}
+	}
+	outs = append(outs, r.dcOut[min(concurrent, len(r.dcOut)):]...)
+	r.dcIn, r.dcOut = keepBufs(ins, outs)
 	if failSeq != math.MaxInt {
 		return dst[:start+failOff], failErr
 	}

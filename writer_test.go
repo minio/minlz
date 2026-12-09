@@ -1329,8 +1329,8 @@ func testDictStream(t testing.TB, data []byte, method int, opts ...WriterOption)
 	return buf.Bytes()
 }
 
-// testDictRead checks that stream decodes to want with Read, WriteTo, DecodeConcurrent, Skip and the reference decoder,
-// with the application dictionaries dicts.
+// testDictRead checks that stream decodes to want with Read, WriteTo, DecodeConcurrent, AppendTo, AppendDecompressed,
+// Skip and the reference decoder, with the application dictionaries dicts.
 func testDictRead(t testing.TB, stream, want []byte, dicts ...*Dict) {
 	t.Helper()
 	type readerOnly struct{ io.Reader }
@@ -1349,6 +1349,15 @@ func testDictRead(t testing.TB, stream, want []byte, dicts ...*Dict) {
 	out.Reset()
 	_, err = newReader().DecodeConcurrent(&out, 4)
 	check("DecodeConcurrent", out.Bytes(), err)
+	got, err = AppendDecompressed(nil, stream, -1, 4, ReaderDicts(dicts...))
+	check("AppendDecompressed", got, err)
+	// After Reset, AppendTo decodes SIMD blocks with a dictionary in the buffers it kept.
+	r := newReader()
+	got, err = r.AppendTo(nil, -1, 4)
+	check("AppendTo", got, err)
+	r.Reset(bytes.NewReader(stream))
+	got, err = r.AppendTo(nil, -1, 4)
+	check("AppendTo after Reset", got, err)
 	// Skips go past blocks without decoding them, then decode the block they end in.
 	for _, off := range []int{len(want) / 3, max(len(want)-1, 0)} {
 		r := newReader()

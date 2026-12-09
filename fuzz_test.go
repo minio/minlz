@@ -636,7 +636,7 @@ func FuzzStreamDecode(f *testing.F) {
 			t.Error("output mismatch", rN, cN)
 		}
 		// AppendDecompressed and AppendTo return the blocks before an error, as Read does.
-		app, aErr := AppendDecompressed(nil, data, -1, 2, ReaderIgnoreCRC(), ReaderMaxBlockSize(1<<20))
+		app, aErr := AppendDecompressed(nil, data, -1, 2, ReaderIgnoreCRC(), ReaderMaxBlockSize(1<<20), ReaderDicts(dict))
 		dec.Reset(bytes.NewReader(data))
 		appTo, tErr := dec.AppendTo(nil, -1, 2)
 		for _, c := range []struct {
@@ -666,7 +666,7 @@ func FuzzStreamDecode(f *testing.F) {
 					break
 				}
 			}
-			got, err := AppendDecompressed(nil, data, rN-1, 2, ReaderIgnoreCRC(), ReaderMaxBlockSize(1<<20))
+			got, err := AppendDecompressed(nil, data, rN-1, 2, ReaderIgnoreCRC(), ReaderMaxBlockSize(1<<20), ReaderDicts(dict))
 			if err != ErrTooLarge || !bytes.Equal(got, app[:rN-int64(last)]) {
 				t.Error("AppendDecompressed max", rN-1, err, len(got), "want", rN-int64(last))
 			}
