@@ -1417,7 +1417,12 @@ func TestDictStreams(t *testing.T) {
 	testFileIs(t, dir, "big", big)
 
 	// No output overwrites a -dict file, which streams that only name the dictionary need.
-	testWriteFiles(t, dir, map[string][]byte{"d.mzs": d.Bytes()})
+	// A sidecar is refused before the main output "d" is replaced.
+	testWriteFiles(t, dir, map[string][]byte{"d.mzs": d.Bytes(), "d": []byte("old")})
+	if out, err := runMZ(t, dir, "x", "c", "-dict", "d.mzs", "-search", "-search.sidecar", "-o", "d", "-"); err == nil || !bytes.Contains(out, []byte("would overwrite an input")) {
+		t.Fatalf("stdin, sidecar over -dict: %v\n%s", err, out)
+	}
+	testFileIs(t, dir, "d", []byte("old"))
 	for _, args := range [][]string{
 		{"c", "-dict", "d.mzd", "-dict.id", "-o", "d.mzd", "x"},
 		{"c", "-dict", "d.mzd", "-dict.id", "-o", "./d.mzd", "d.mzd"},
@@ -1430,6 +1435,7 @@ func TestDictStreams(t *testing.T) {
 		mzFail(t, dir, "would overwrite an input", args...)
 		testFileIs(t, dir, "d.mzd", d.Bytes())
 		testFileIs(t, dir, "d.mzs", d.Bytes())
+		testFileIs(t, dir, "d", []byte("old"))
 	}
 
 	// Nor does -rm remove it, and it refuses before writing any output. Streams that include it don't need it.

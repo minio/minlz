@@ -275,6 +275,8 @@ Options:`)
 			refuseStdin(*out)
 			if *searchSidecar {
 				refuseStdin(sidecarName(*out))
+				// createOutput refuses it too, but after creating the main output, which the failure removes.
+				refuseInput(dictFiles, sidecarName(*out))
 			}
 			dstFile = createOutput(*out, os.ModePerm, *safe)
 			bw = bufio.NewWriterSize(dstFile, blockSizeInt*2)
@@ -408,6 +410,10 @@ func processStream(filename string, o streamCompressOpts) {
 	sideName := sidecarName(dstFilename)
 	if !o.stdout && o.searchSidecar && samePath(filename, sideName) {
 		exitErr(errors.New("sidecar output would overwrite the input"))
+	}
+	if o.searchSidecar {
+		// createOutput refuses it too, but after creating the main output, which the failure removes.
+		refuseInput(dictFiles, sideName)
 	}
 
 	// Input file.
