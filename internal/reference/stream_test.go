@@ -729,6 +729,8 @@ func TestLoadIndexDict(t *testing.T) {
 		{"0x40 with the header of 0x41", append([]byte{ChunkIndex}, valid[1:]...), "invalid index header"},
 		{"0x41 with the trailer of 0x40", append(slices.Clone(valid[:len(valid)-6]), IndexTrailer...), "invalid index trailer"},
 		{"131073 streams", index(many(131073)), "invalid number of streams: 131073"},
+		// Each entry takes a byte at least, which the count is checked against before the entries are made.
+		{"more entries than bytes", mkChunk(ChunkIndexDict, []byte(IndexDictHeader), v(1<<30, -1, 0, 65536), []byte{0}), "invalid entry count: 65536"},
 		{"-1 streams", cut(v(-1)), "invalid number of streams: -1"},
 		{"number of streams above 64 bits", cut(append(bytes.Repeat([]byte{0xff}, 9), 2)), "unable to read the number of streams"},
 		{"no number of streams", cut(nil), "unable to read the number of streams"},

@@ -151,11 +151,12 @@ func loadIndex(typ byte, b []byte) (*Index, error) {
 	if v, n := binary.Varint(b); n <= 0 {
 		return nil, errors.New("unable to read entry count")
 	} else {
-		if v < 0 || v > MaxIndexEntries {
+		b = b[n:]
+		// Each entry takes a byte at least, so a short chunk doesn't make many entries.
+		if v < 0 || v > MaxIndexEntries || v > int64(len(b)) {
 			return nil, fmt.Errorf("invalid entry count: %d", v)
 		}
 		entries = int(v)
-		b = b[n:]
 	}
 	i.Blocks = make([]struct {
 		CompressedOffset   int64
