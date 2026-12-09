@@ -1436,7 +1436,11 @@ func TestDictBench(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	testWriteFiles(t, dir, map[string][]byte{"x": testDictRecords(0, 1000), "d.mzd": d.Bytes()})
+	testWriteFiles(t, dir, map[string][]byte{"x": testDictRecords(0, 1000), "d.mzd": d.Bytes(), "empty": nil})
+	// The time with the dictionary against without it is valid also for an empty block.
+	if out := mzOK(t, dir, "c", "-dict", "d.mzd", "-bench", "1", "-block", "-cpu", "1", "empty"); !regexp.MustCompile(`Dictionary: \S+ size, \d+\.\d+x time`).Match(out) {
+		t.Errorf("empty block:\n%s", out)
+	}
 	// -bench compresses with and without the dictionary, and -verify decodes with it, also streams that only name it.
 	for _, args := range [][]string{{"-bench", "2", "-bs", "16K"}, {"-bench", "1", "-verify", "-dict.id", "-bs", "16K"}, {"-bench", "1", "-verify", "-block", "-cpu", "1"}} {
 		out := mzOK(t, dir, append(append([]string{"c", "-dict", "d.mzd"}, args...), "x")...)

@@ -823,8 +823,8 @@ func runBenchBlock(quiet *bool, filename string, err error, bench *int, level in
 	mel := minlz.MaxEncodedLen(len(b))
 	compressed := make([]byte, mel)
 	var singleSpeed float64
-	// The sizes and single thread speeds of encs.
-	sizes, speeds := make([]int, len(encs)), make([]float64, len(encs))
+	// The sizes and single thread times per encode of encs.
+	sizes, times := make([]int, len(encs)), make([]float64, len(encs))
 	for e, enc := range encs {
 		if !*quiet {
 			fmt.Printf("\n\nCompressing block%s (1 thread)...\n", enc.label)
@@ -852,7 +852,7 @@ func runBenchBlock(quiet *bool, filename string, err error, bench *int, level in
 				lastUpdate = time.Now()
 			}
 		}
-		sizes[e], speeds[e] = len(compressed), float64(len(b))*float64(n)/time.Since(start).Seconds()
+		sizes[e], times[e] = len(compressed), time.Since(start).Seconds()/float64(n)
 		runtime.GC()
 		if *cpu > 1 {
 			if !*quiet {
@@ -967,7 +967,7 @@ func runBenchBlock(quiet *bool, filename string, err error, bench *int, level in
 	if !*quiet {
 		fmt.Println("")
 		if dict != nil {
-			printDictBench(sizes[1], sizes[0], speeds[0]/speeds[1], "1 thread")
+			printDictBench(sizes[1], sizes[0], times[1]/times[0], "1 thread")
 		}
 	}
 	wr.Close()
