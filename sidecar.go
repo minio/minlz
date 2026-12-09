@@ -778,6 +778,12 @@ func ExtractSidecar(sidecarDst, newStreamDst io.Writer, src io.Reader, opts ...S
 				return err
 			}
 
+		case !streamOpen && (chunkType == chunkTypeSearchInfo || chunkType == chunkTypeSearchTable || chunkType == chunkTypeSearchTableCompressed):
+			// No block of the stream follows them, and a sidecar has no search chunks after its EOF chunk.
+			if err := cr.discardChunkPayload(chunkLen); err != nil {
+				return err
+			}
+
 		case chunkType == chunkTypeSearchInfo, chunkType == chunkTypeSearchTable, chunkType == chunkTypeSearchTableCompressed:
 			// Copy verbatim to sidecar.
 			payload, err := cr.readChunkPayload(chunkLen)

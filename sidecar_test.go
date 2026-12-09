@@ -1388,6 +1388,50 @@ func TestExtractSidecar_ConcatenatedStreams(t *testing.T) {
 	}
 }
 
+// Search chunks between the EOF chunk of a stream and the next stream describe no block. The sidecar leaves them out:
+// SidecarSearcher rejects a 0x44 chunk after an EOF chunk, and a table there must not join those of the next block.
+func TestExtractSidecar_SearchChunksAfterEOF(t *testing.T) {
+	const bs = 32 << 10
+	cfg := NewSearchTableConfig().WithMatchLen(6)
+	data, src := needleStream(t, bs, WriterSearchTable(cfg))
+	var info []byte
+	for b := src; len(b) > 0 && info == nil; {
+		n := 4 + (int(b[1]) | int(b[2])<<8 | int(b[3])<<16)
+		if b[0] == chunkTypeSearchInfo {
+			info = b[:n]
+		}
+		b = b[n:]
+	}
+	cfg.baseTableSize = autoTableSize(bs)
+	cfg.resolveDefaults()
+	none := appendSearchTableChunk(nil, &cfg, 0, make([]byte, 1<<(cfg.baseTableSize-3)))
+	// The first block of the second stream has matches.
+	pat := data[100:120]
+	want := 2 * countOccurrences(data, pat)
+	for name, after := range map[string][]byte{"0x44": info, "0x45": none} {
+		stream := slices.Concat(src, after, src)
+		for _, strip := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/strip=%v", name, strip), func(t *testing.T) {
+				var side, stripped bytes.Buffer
+				var dst io.Writer
+				main := stream
+				if strip {
+					dst = &stripped
+				}
+				if err := ExtractSidecar(&side, dst, bytes.NewReader(stream)); err != nil {
+					t.Fatal(err)
+				}
+				if strip {
+					main = stripped.Bytes()
+				}
+				if got := sidecarMatches(t, main, side.Bytes(), pat); got != want {
+					t.Errorf("got %d matches, want %d", got, want)
+				}
+			})
+		}
+	}
+}
+
 // TestSidecarSearcher_StatsFullyPopulated guards against two regressions:
 //
 //	(1) SearchStats.UncompressedSize was zero because s.blockStart was reset
