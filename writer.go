@@ -1272,10 +1272,6 @@ func (w *Writer) closeIndex(idx bool) ([]byte, error) {
 				}
 			}
 			padding = int(compSize - w.written)
-			// Written after the padding, the index is counted now.
-			if w.appendIndex {
-				w.written += int64(len(index))
-			}
 		}
 		// Add padding, in two chunks where one can't hold it.
 		for padding > 0 {
@@ -1297,13 +1293,13 @@ func (w *Writer) closeIndex(idx bool) ([]byte, error) {
 			}
 			padding -= add
 		}
-		// Add index.
-		if len(index) > 0 && w.appendIndex {
+		// Add index. Its compressed size counts the padding, so it can't follow padding that wasn't written.
+		if len(index) > 0 && w.appendIndex && w.err(nil) == nil {
 			n, err2 := w.writer.Write(index)
 			if err2 == nil && n != len(index) {
 				err2 = io.ErrShortWrite
 			}
-			// (index already accounted for in w.written)
+			w.written += int64(n)
 			_ = w.err(err2)
 		}
 	}

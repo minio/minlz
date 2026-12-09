@@ -783,6 +783,39 @@ func TestWriterPaddingIndexSize(t *testing.T) {
 	t.Fatal("no data size for padding of more than 4 MiB")
 }
 
+// shortPadWriter takes half of the first write that is a padding chunk, and all other writes.
+type shortPadWriter struct {
+	bytes.Buffer
+	cut bool
+}
+
+func (s *shortPadWriter) Write(p []byte) (int, error) {
+	if !s.cut && len(p) > 0 && p[0] == ChunkTypePadding {
+		s.cut = true
+		return s.Buffer.Write(p[:len(p)/2])
+	}
+	return s.Buffer.Write(p)
+}
+
+// TestWriterPaddingShortWrite checks that no index follows padding that the destination took only part of,
+// whose size the index would count, and that Written counts only what the destination took.
+func TestWriterPaddingShortWrite(t *testing.T) {
+	var dst shortPadWriter
+	w := NewWriter(&dst, WriterConcurrency(1), WriterAddIndex(true), WriterPadding(1000))
+	if _, err := w.Write(testDictRecords(1, 10<<10)); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != io.ErrShortWrite || !dst.cut {
+		t.Fatalf("Close: %v, want %v", err, io.ErrShortWrite)
+	}
+	if bytes.HasSuffix(dst.Bytes(), []byte(IndexTrailer)) {
+		t.Fatal("index after the cut padding")
+	}
+	if _, out := w.Written(); out != int64(dst.Len()) {
+		t.Fatalf("Written: %d bytes, the destination took %d", out, dst.Len())
+	}
+}
+
 func TestBigRegularWrites(t *testing.T) {
 	var buf [maxBlockSize * 2]byte
 	dst := bytes.NewBuffer(nil)
