@@ -1245,7 +1245,9 @@ func testSIMDExecEntRandom(t *testing.T) {
 	book := &dictPhrases{buf: bk[:len(ph.buf)], dir: ph.dir, count: ph.count}
 	lits := make([]byte, 200*simdMaxLong+simdPad)
 	pad := func(b []byte) []byte { return append(b, make([]byte, simdPad)...) }
-	cases, ran := 6000, 0
+	// ran counts the chunks that the assembly loops run operations of, with the content copied and in place:
+	// on AVX-512, only the first take the AVX-512 loops.
+	cases, ran := 6000, [2]int{}
 	switch {
 	case race.Enabled:
 		// The race detector doesn't see the assembly loops.
@@ -1309,11 +1311,11 @@ func testSIMDExecEntRandom(t *testing.T) {
 		// Like runEnt, they only start at position 32 or later.
 		if st, room := st0, make([]byte, r.d-cl+at+2*simdSlack); cl >= simdMaxLen &&
 			simdEntAsm(room[:copy(room, want)], cont, lits, c, book, 0, len(c.tok), [4]int{}, simdUnlimited, &st) > 0 {
-			ran++
+			ran[i&1]++
 		}
 	}
-	if !strings.HasSuffix(t.Name(), "/go") && ran == 0 {
-		t.Fatal("the assembly loops ran no operations")
+	if !strings.HasSuffix(t.Name(), "/go") && (ran[0] == 0 || ran[1] == 0) {
+		t.Fatalf("the assembly loops ran operations of %d chunks with the content copied and %d in place", ran[0], ran[1])
 	}
 }
 
