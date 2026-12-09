@@ -505,6 +505,7 @@ func TestSidecarDict(t *testing.T) {
 		{"no 0x44 chunk", slices.Concat(dictID, ref(dref), ref(bref), eof), ""},
 		{"no EOF chunk", slices.Concat(dictID, info, ref(dref), ref(bref)), ""},
 		{"no EOF chunk before the next stream", slices.Concat(dictID, info, ref(dref), ref(bref), dictID, ref(dref), ref(bref), eof), "before the EOF chunk"},
+		{"no EOF chunk in the last stream", slices.Concat(dictID, info, ref(dref), ref(bref), eof, dictID, ref(dref), ref(bref)), "last stream of a concatenation"},
 		// The first 0x47 chunk starts with the reference to the dictionary chunk, after only 0x44 chunks (A.3).
 		{"first reference to a block", slices.Concat(dictID, info, ref(bref), eof), "doesn't start with the reference to the dictionary chunk"},
 		{"0x45 before it", slices.Concat(dictID, info, tab, ref(dref), ref(bref), eof), "before the reference to the dictionary chunk"},

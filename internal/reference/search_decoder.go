@@ -253,6 +253,7 @@ type SidecarStream struct {
 }
 
 // ParseSidecar parses the sidecar b and returns its streams. It doesn't parse their search tables.
+// Each stream of a concatenation, the last one too, ends with its EOF chunk (SPEC.md 4.6).
 // After an identifier with the dictionary flag, only 0x44 chunks may come before the first 0x47 chunk,
 // which starts with the reference to the dictionary chunk. That chunk outputs nothing,
 // so the size field of the reference is the maximum block size (SPEC_DICT.md 3.5, A.3).
@@ -313,6 +314,9 @@ func ParseSidecar(b []byte) ([]SidecarStream, error) {
 	}
 	if wantDictRef {
 		return nil, errors.New("sidecar ends before the reference to the dictionary chunk")
+	}
+	if cur > 0 {
+		return nil, errors.New("the last stream of a concatenation has no EOF chunk")
 	}
 	return streams, nil
 }
