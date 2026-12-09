@@ -227,6 +227,19 @@ func TestPerSample(t *testing.T) {
 	}
 }
 
+// TestSegmentLargeCounts checks that segment picks the window whose counts add up to the most, also where the sum
+// takes more than 32 bits, as in samples of 4 GiB or more.
+func TestSegmentLargeCounts(t *testing.T) {
+	data := []byte("abcdefghijklmnopqrstuvwxyz")
+	tr := &trainer{data: data, dmers: len(data) - 7, d: 8, f: 20, freqs: make([]uint32, 1<<20)}
+	// Windows of 2 d-mers: those at 0 and 1 count 2^32 together, more than the one at 10.
+	tr.freqs[tr.hash(data[0:])], tr.freqs[tr.hash(data[1:])], tr.freqs[tr.hash(data[10:])] = 1<<31, 1<<31, 1<<31+5
+	b, e, best := tr.segment(tr.freqs, make([]uint16, len(tr.freqs)), 0, tr.dmers, 9)
+	if b != 0 || e != 2 || best != 1<<32 {
+		t.Errorf("window [%d, %d) of count %d, want [0, 2) of %d", b, e, best, uint64(1)<<32)
+	}
+}
+
 // TestRefill checks that Refill selects fewer strings of the content it is given to keep than FastCover does,
 // for both sizes of d-mers at once, and with nothing to keep selects as FastCover.
 func TestRefill(t *testing.T) {

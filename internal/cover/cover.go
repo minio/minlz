@@ -24,6 +24,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"sync"
 )
@@ -233,7 +234,10 @@ func newTrainer(samples [][]byte, data []byte, p Params) *trainer {
 				}
 				last[h] = uint32(n + 1)
 			}
-			t.freqs[h]++
+			// zstd takes less than 4 GiB of samples, so its counts can't wrap. Larger trainings saturate them.
+			if t.freqs[h] != math.MaxUint32 {
+				t.freqs[h]++
+			}
 		}
 	}
 	return t
@@ -285,21 +289,22 @@ func (t *trainer) build(dict []byte, k int, freqs []uint32, seg []uint16) []byte
 // k bytes in [begin, end) with the highest summed count of its distinct d-mer
 // hashes, and zeroes those counts. seg counts the window's hashes; it is all
 // zero between calls. Its counts wrap, as zstd's U16 do.
-func (t *trainer) segment(freqs []uint32, seg []uint16, begin, end, k int) (b, e int, best uint32) {
+func (t *trainer) segment(freqs []uint32, seg []uint16, begin, end, k int) (b, e int, best uint64) {
 	dmers := k - t.d + 1
-	var score uint32
+	// The counts of a window can add up to more than a uint32 holds in samples of 4 GiB or more.
+	var score uint64
 	lo := begin
 	for hi := begin; hi < end; {
 		h := t.hash(t.data[hi:])
 		if seg[h] == 0 {
-			score += freqs[h]
+			score += uint64(freqs[h])
 		}
 		seg[h]++
 		hi++
 		if hi-lo > dmers {
 			h := t.hash(t.data[lo:])
 			if seg[h]--; seg[h] == 0 {
-				score -= freqs[h]
+				score -= uint64(freqs[h])
 			}
 			lo++
 		}
