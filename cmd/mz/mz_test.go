@@ -1141,6 +1141,14 @@ func TestDictComment(t *testing.T) {
 	}
 	testWriteFiles(t, dir, map[string][]byte{filepath.Join(saved, "f"): nil})
 	mzFail(t, dir, "remove "+saved, "dict", "info", "-save", "parts", name)
+	// Nor is an empty directory there removed.
+	if err := os.Remove(filepath.Join(dir, saved, "f")); err != nil {
+		t.Fatal(err)
+	}
+	mzFail(t, dir, "remove "+saved, "dict", "info", "-save", "parts", name)
+	if st, err := os.Stat(filepath.Join(dir, saved)); err != nil || !st.IsDir() {
+		t.Errorf("%s: %v", saved, err)
+	}
 	if tmp, _ := filepath.Glob(filepath.Join(dir, ".tmp-*")); tmp != nil {
 		t.Errorf("left %v", tmp)
 	}

@@ -121,6 +121,10 @@ func (s dictShow) run(w io.Writer, b []byte, sum string) error {
 	case !s.safe:
 		// A comment saved before for the same ID would contradict the summary.
 		refuseInput(s.inputs, name+".comment.txt")
+		// os.Remove would remove an empty directory.
+		if st, err := os.Lstat(name + ".comment.txt"); err == nil && st.IsDir() {
+			return fmt.Errorf("remove %s: is a directory", name+".comment.txt")
+		}
 		if err := os.Remove(name + ".comment.txt"); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
