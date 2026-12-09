@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -485,6 +486,21 @@ func TestSearchPrefixBytes(t *testing.T) {
 	for _, esc := range []string{"a,", "256", "0x100", "0x", "z-a", "é-ü", "-5", "ab", "nlx"} {
 		if got, err := searchPrefixBytes("", esc); err == nil {
 			t.Errorf("%q: got %q, want an error", esc, got)
+		}
+	}
+}
+
+func TestToSize(t *testing.T) {
+	for in, want := range map[string]int64{"": 0, "0": 0, "100": 100, "64K": 64 << 10, "8mb": 8 << 20, "2GiB": 2 << 30,
+		"8388607T": 8388607 << 40, "9223372036854775807B": math.MaxInt64} {
+		if got, err := toSize(in); err != nil || got != want {
+			t.Errorf("%q: got %d, %v; want %d", in, got, err, want)
+		}
+	}
+	// Sizes that the suffix takes beyond int64 must not wrap around.
+	for _, in := range []string{"8388608T", "9000000T", "16777216T", "9223372036854775807K", "-1", "1X"} {
+		if got, err := toSize(in); err == nil {
+			t.Errorf("%q: got %d, want an error", in, got)
 		}
 	}
 }

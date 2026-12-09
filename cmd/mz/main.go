@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"net/http"
 	"os"
 	"runtime/debug"
@@ -355,20 +356,24 @@ func toSize(size string) (int64, error) {
 	if sz < 0 {
 		return 0, errors.New("negative size given")
 	}
+	var shift uint
 	switch multiple {
 	case "T", "TB", "TIB":
-		return sz * 1 << 40, nil
+		shift = 40
 	case "G", "GB", "GIB":
-		return sz * 1 << 30, nil
+		shift = 30
 	case "M", "MB", "MIB":
-		return sz * 1 << 20, nil
+		shift = 20
 	case "K", "KB", "KIB":
-		return sz * 1 << 10, nil
+		shift = 10
 	case "B", "":
-		return sz, nil
 	default:
 		return 0, fmt.Errorf("unknown size suffix: %v", multiple)
 	}
+	if sz > math.MaxInt64>>shift {
+		return 0, fmt.Errorf("size %s is too large", size)
+	}
+	return sz << shift, nil
 }
 
 // prefixesEscUsage documents -search.prefixes.esc.
