@@ -225,6 +225,16 @@ func TestReadSeekerJoinIndexes(t *testing.T) {
 			}
 			last, data := build(t, []part{{1200 << 10, []WriterOption{WriterDict(d)}}})
 			check(t, slices.Concat(buf.Bytes(), idx, last), slices.Concat(first, data))
+			// After a MinLZ stream, the S2 or Snappy stream ends without an EOF chunk, also where a seek starts in it.
+			file, want := slices.Concat(last, buf.Bytes(), idx), slices.Concat(data, first)
+			check(t, file, want)
+			rs, err := NewReader(bytes.NewReader(file), ReaderFallback(true)).ReadSeeker(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n, err := rs.ReadAt(make([]byte, 100), int64(len(want)-10)); n != 10 || err != io.EOF {
+				t.Fatalf("ReadAt at the end, first: %d, %v", n, err)
+			}
 		})
 	}
 	// A load that fails on the index of the first stream leaves no part of the index: a retry loads all of it.

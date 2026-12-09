@@ -2220,6 +2220,8 @@ func (r *Reader) startLenient(c, u int64) error {
 	r.maxBufSize = MaxEncodedLen(r.maxBlock) + checksumSize
 	r.streamStart = u
 	r.readHeader, r.wantDict = true, false
+	// An S2 or Snappy stream has no EOF chunk.
+	r.wantEOF = !r.allowFallback
 	// Only the skipped identifier goes unchecked: checkStreamID exempts the data of joined indexes that list no streams.
 	r.listed, r.listedAt = len(r.index.Streams) > 0, nil
 	// Until the next stream identifier, there is no dictionary (SPEC_DICT.md 3.4).
