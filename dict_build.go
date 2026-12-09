@@ -121,11 +121,10 @@ func DictBuildPhrases(max int) DictBuildOption {
 // A level keeps no phrase book if the entries left don't save enough, as DictBuildPhrases says.
 func DictBuildPhraseMinShare(share float64) DictBuildOption {
 	return func(o *dictBuildOpts) error {
-		ppm := math.Round(share * 1e6)
-		if !(share >= 0 && share <= 1) || share > 0 && ppm < 1 {
+		if !(share >= 0 && share <= 1) || share > 0 && share < 1e-6 {
 			return fmt.Errorf("minlz: phrase share %v out of range: must be 0, or 0.000001-1", share)
 		}
-		o.phraseShare = int(ppm)
+		o.phraseShare = int(math.Round(share * 1e6))
 		return nil
 	}
 }

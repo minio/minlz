@@ -5316,6 +5316,7 @@ func TestDictBuildOptions(t *testing.T) {
 		{DictBuildContentSize(63), false}, {DictBuildContentSize(64), true}, {DictBuildContentSize(MaxDictContentSize), true},
 		{DictBuildPhrases(-1), false}, {DictBuildPhrases(65536), false}, {DictBuildPhrases(0), true}, {DictBuildPhrases(65535), true},
 		{DictBuildPhraseMinShare(-0.1), false}, {DictBuildPhraseMinShare(1.01), false}, {DictBuildPhraseMinShare(4e-7), false},
+		{DictBuildPhraseMinShare(7.5e-7), false}, {DictBuildPhraseMinShare(math.Nextafter(1e-6, 0)), false},
 		{DictBuildPhraseMinShare(math.NaN()), false}, {DictBuildPhraseMinShare(0), true}, {DictBuildPhraseMinShare(1e-6), true},
 		{DictBuildPhraseMinShare(1), true},
 		{DictBuildPhraseMaxSize(-1), false}, {DictBuildPhraseMaxSize(0), true},
