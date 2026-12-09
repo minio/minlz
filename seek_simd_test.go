@@ -846,6 +846,38 @@ func TestReadSeekerStoppedDictMissing(t *testing.T) {
 	}
 }
 
+// TestReadSeekerResolverEOF checks that an error of the dictionary resolver that wraps io.EOF stops a ReadSeeker
+// as other errors of the resolver do: a seek, also in the block read before it, returns it and reads nothing.
+func TestReadSeekerResolverEOF(t *testing.T) {
+	d, err := NewDict(testDictRecords(1, 16<<10), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := testDictRecords(2, 100<<10)
+	stream := slices.Concat(testDictStream(t, a, 1, WriterBlockSize(32<<10)),
+		testDictStream(t, testDictRecords(3, 100<<10), 1, WriterBlockSize(32<<10), WriterDictID(d)))
+	idx, err := IndexStream(bytes.NewReader(stream))
+	if err != nil {
+		t.Fatal(err)
+	}
+	errFetch := fmt.Errorf("fetching the dictionary: %w", io.EOF)
+	rs, err := NewReader(bytes.NewReader(stream), ReaderDictResolver(func(uint64) (*Dict, error) { return nil, errFetch })).ReadSeeker(idx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := io.ReadAll(rs); err != errFetch || !bytes.Equal(got, a) {
+		t.Fatalf("read %d bytes: %v; want %d, %v", len(got), err, len(a), errFetch)
+	}
+	for _, off := range []int64{-10, 0} {
+		if _, err := rs.Seek(off, io.SeekCurrent); err != errFetch {
+			t.Fatalf("Seek(%d): %v", off, err)
+		}
+		if n, err := rs.Read(make([]byte, 10)); n != 0 || err != errFetch {
+			t.Fatalf("read %d bytes after Seek(%d): %v", n, off, err)
+		}
+	}
+}
+
 // TestReaderS2AfterMinLZ checks that an S2 stream with larger blocks than the MinLZ stream
 // before it is accepted, and that S2 blocks advance the offset when decoded concurrently.
 func TestReaderS2AfterMinLZ(t *testing.T) {

@@ -2085,11 +2085,12 @@ func (r *ReadSeeker) Seek(offset int64, whence int) (int64, error) {
 	inBlock, stopped := true, r.err
 	if r.err != nil {
 		// A missing dictionary only stops reads in its stream.
-		if !errors.Is(r.err, io.EOF) && !errors.Is(r.err, ErrDictMissing) {
+		// Only the end of the input is io.EOF itself: errors that wrap it, as from a resolver, stop the reader.
+		if r.err != io.EOF && !errors.Is(r.err, ErrDictMissing) {
 			return 0, r.err
 		}
 		// After a missing dictionary, the source is past the chunk that names it, so only the index goes on.
-		inBlock = errors.Is(r.err, io.EOF)
+		inBlock = r.err == io.EOF
 		// Reset on EOF
 		r.err = nil
 	}
