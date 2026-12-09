@@ -424,7 +424,7 @@ func sidecarTestFiles(t testing.TB) (main, side, out []byte, ends []int, app []*
 		if s.d != nil {
 			bs = dictBlocks(t, rng, s.d)
 		}
-		for _, blk := range bs {
+		for j, blk := range bs {
 			c, _ := f.block(blk)
 			ref := RemoteBlockRef{Offset: uint64(c), MaxMinusActualLen: uint64(m - len(blk.out))}
 			if i == 2 {
@@ -434,7 +434,12 @@ func sidecarTestFiles(t testing.TB) (main, side, out []byte, ends []int, app []*
 			if refs != nil {
 				side, refs = AppendRemoteBlockRefChunk(side, refs), nil
 			}
-			table, reductions := BuildSearchTable(cfg, blk.out, nil)
+			// The table also holds the windows that end in the next block of the stream.
+			var next []byte
+			if j+1 < len(bs) {
+				next = bs[j+1].out[:min(len(bs[j+1].out), int(cfg.MatchLen)-1)]
+			}
+			table, reductions := BuildSearchTable(cfg, blk.out, next)
 			side = AppendSearchTableChunk(side, cfg, reductions, table)
 			side = AppendRemoteBlockRefChunk(side, []RemoteBlockRef{ref})
 		}
