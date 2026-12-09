@@ -5751,6 +5751,51 @@ func TestDictTableBlocks(t *testing.T) {
 	}
 }
 
+// TestDictPieces checks that dictPieces takes the same samples as a walk over every block, which the dictionaries
+// and their IDs depend on, on streams of many sizes, blocks, sample sizes and budgets, and that it skips the blocks
+// of a 1 TiB stream that a small budget leaves.
+func TestDictPieces(t *testing.T) {
+	walk := func(size, step, n, budget int64) []dictPiece {
+		total := size/step*n + min(n, size%step)
+		var pieces []dictPiece
+		var seen, taken int64
+		for off := int64(0); off < size; off += step {
+			l := min(n, size-off)
+			seen += l
+			if dictTake(seen, taken+l, budget, total) {
+				pieces = append(pieces, dictPiece{off, l})
+				taken += l
+			}
+		}
+		return pieces
+	}
+	rng := rand.New(rand.NewSource(1))
+	for i := range 20000 {
+		step := 1 + rng.Int63n(1000)
+		n := 1 + rng.Int63n(step)
+		if i%3 == 0 {
+			n = step
+		}
+		blocks := 1 + rng.Int63n(500)
+		if i%1000 == 0 {
+			step, n, blocks = 1<<20, 1<<20, 1+rng.Int63n(1<<20)
+		}
+		size := 1 + rng.Int63n(step*blocks)
+		total := size/step*n + min(n, size%step)
+		budget := 1 + rng.Int63n(2*total)
+		if i%4 == 0 {
+			budget = 1 + rng.Int63n(max(total/100, 1))
+		}
+		if got, want := dictPieces(size, step, n, budget), walk(size, step, n, budget); !slices.Equal(got, want) {
+			t.Fatalf("size %d, step %d, n %d, budget %d: %d pieces %v, want %d %v", size, step, n, budget, len(got), got, len(want), want)
+		}
+	}
+	p := dictPieces(1<<40, 256, 256, 1<<20)
+	if len(p) != 4096 || p[0].off != (1<<20-1)*256 || p[len(p)-1].off != 1<<40-256 {
+		t.Fatalf("1 TiB: %d pieces, first at %d, last at %d", len(p), p[0].off, p[len(p)-1].off)
+	}
+}
+
 // TestDictStreamSamples checks the samples of streams: the first bytes of blocks, spread evenly within the memory,
 // a quarter of them the test samples, picked with a fixed seed, and not the last of 3 or more, read after one another
 // into one buffer.

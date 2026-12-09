@@ -772,16 +772,34 @@ func dictRead(r io.ReaderAt, pieces []dictPiece) dtBlocks {
 // dictPieces returns the samples of a stream of size bytes: the first n bytes of each block of step bytes, n <= step.
 // If they hold more than budget bytes, pieces spread evenly over the stream are taken.
 func dictPieces(size, step, n, budget int64) []dictPiece {
-	total := size/step*n + min(n, size%step)
+	blocks, last := size/step, min(n, size%step)
+	total := blocks*n + last
 	var pieces []dictPiece
-	var seen, taken int64
-	for off := int64(0); off < size; off += step {
-		l := min(n, size-off)
-		seen += l
-		if dictTake(seen, taken+l, budget, total) {
-			pieces = append(pieces, dictPiece{off, l})
-			taken += l
+	var taken int64
+	// take reports whether block i of n bytes would be taken next. As the bytes seen only grow, it holds from the next
+	// block taken on, so a search finds that block, in steps that double and then halve: streams can have many more
+	// blocks than the budget takes, and with a budget that takes them all, the search takes one step for each.
+	take := func(i int64) bool { return dictTake((i+1)*n, taken+n, budget, total) }
+	for i := int64(0); ; i++ {
+		lo, hi := i, i
+		for d := int64(1); hi < blocks && !take(hi); d *= 2 {
+			lo, hi = hi+1, min(hi+d, blocks)
 		}
+		for lo < hi {
+			if m := lo + (hi-lo)/2; take(m) {
+				hi = m
+			} else {
+				lo = m + 1
+			}
+		}
+		if lo == blocks {
+			break
+		}
+		i, taken = lo, taken+n
+		pieces = append(pieces, dictPiece{i * step, n})
+	}
+	if last > 0 && dictTake(total, taken+last, budget, total) {
+		pieces = append(pieces, dictPiece{blocks * step, last})
 	}
 	return pieces
 }
