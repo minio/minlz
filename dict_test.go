@@ -5676,6 +5676,33 @@ func TestDictBuildStream(t *testing.T) {
 	if _, err := BuildStreamDicts(&testReaderAt{b: data[:size-10]}, int64(size), block+content, levels[:1], opts...); !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Error("stream 10 bytes short:", err)
 	}
+	// Reads that fill their buffer but fail fail the build, when reading the samples and in pass 2, which reads them again.
+	errRead := errors.New("read failed")
+	seen := map[int64]bool{}
+	for name, fail := range map[string]func(off int64) bool{
+		"samples": func(int64) bool { return true },
+		"pass 2":  func(off int64) bool { again := seen[off]; seen[off] = true; return again },
+	} {
+		r := &testFailReaderAt{&testReaderAt{b: data}, fail, errRead}
+		if _, err := BuildStreamDicts(r, int64(size), block+content, levels[:1], DictBuildContentSize(content)); !errors.Is(err, errRead) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// testFailReaderAt reads as r, but returns err after the reads at offsets that fail returns true for.
+type testFailReaderAt struct {
+	r    io.ReaderAt
+	fail func(off int64) bool
+	err  error
+}
+
+func (f *testFailReaderAt) ReadAt(p []byte, off int64) (int, error) {
+	n, err := f.r.ReadAt(p, off)
+	if f.fail(off) {
+		return n, f.err
+	}
+	return n, err
 }
 
 // TestDictTableBlocks checks the blocks of the tables step of a stream: for training, whole blocks spread evenly over it,

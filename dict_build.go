@@ -679,14 +679,24 @@ func dictStreamSamples(r io.ReaderAt, size, block, budget int64) ([][]byte, []di
 	samples := make([][]byte, len(pieces))
 	for i, p := range pieces {
 		samples[i], buf = buf[:p.n], buf[p.n:]
-		if n, err := r.ReadAt(samples[i], p.off); n < len(samples[i]) {
-			if err == io.EOF {
-				err = io.ErrUnexpectedEOF
-			}
+		if err := dictReadAt(r, samples[i], p.off); err != nil {
 			return nil, nil, err
 		}
 	}
 	return samples, pieces, nil
+}
+
+// dictReadAt fills b from r at off. A read that fills b may end in io.EOF; one that doesn't gives io.ErrUnexpectedEOF
+// unless r gives another error.
+func dictReadAt(r io.ReaderAt, b []byte, off int64) error {
+	n, err := r.ReadAt(b, off)
+	switch {
+	case err == io.EOF && n == len(b):
+		return nil
+	case (err == nil || err == io.EOF) && n < len(b):
+		return io.ErrUnexpectedEOF
+	}
+	return err
 }
 
 // dictStream is the stream of a build of BuildStreamDicts, which pass 2 and the tables step read whole blocks of.
@@ -755,10 +765,7 @@ func dictRead(r io.ReaderAt, pieces []dictPiece) dtBlocks {
 			for _, p := range ps[:n] {
 				blk := b[:p.n]
 				b = b[p.n:]
-				if m, err := r.ReadAt(blk, p.off); m < len(blk) {
-					if err == io.EOF {
-						err = io.ErrUnexpectedEOF
-					}
+				if err := dictReadAt(r, blk, p.off); err != nil {
 					return err
 				}
 				blocks = append(blocks, blk)
