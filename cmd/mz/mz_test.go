@@ -1466,6 +1466,10 @@ func TestDictBench(t *testing.T) {
 	if out := mzOK(t, dir, "c", "-dict", "d.mzd", "-bench", "1", "-block", "-cpu", "1", "empty"); !regexp.MustCompile(`Dictionary: \S+ size, \d+\.\d+x time`).Match(out) {
 		t.Errorf("empty block:\n%s", out)
 	}
+	// The block and the content must fit in a block before either is timed, unless the block is stored.
+	testWriteFiles(t, dir, map[string][]byte{"big": bytes.Repeat([]byte{'b'}, minlz.MaxBlockSize)})
+	mzFail(t, dir, "maximum block size of 8MB minus", "c", "-dict", "d.mzd", "-bench", "1", "-block", "-cpu", "1", "big")
+	mzOK(t, dir, "c", "-0", "-dict", "d.mzd", "-bench", "1", "-block", "-cpu", "1", "big")
 	// -bench compresses with and without the dictionary, and -verify decodes with it, also streams that only name it.
 	for _, args := range [][]string{{"-bench", "2", "-bs", "16K"}, {"-bench", "1", "-verify", "-dict.id", "-bs", "16K"}, {"-bench", "1", "-verify", "-block", "-cpu", "1"}} {
 		out := mzOK(t, dir, append(append([]string{"c", "-dict", "d.mzd"}, args...), "x")...)

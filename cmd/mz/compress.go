@@ -812,13 +812,8 @@ func runBenchBlock(quiet *bool, filename string, err error, bench *int, level in
 		fmt.Print("Reading ", filename, "...")
 	}
 	// Input file.
-	file, size, _ := openFile(filename, false)
-	if size > minlz.MaxBlockSize {
-		exitErr(errors.New("maximum block size of 8MB exceeded"))
-	}
-	b := make([]byte, size)
-	_, err = io.ReadFull(file, b)
-	exitErr(err)
+	file, _, _ := openFile(filename, false)
+	b := readBlock(file, level, dict)
 	file.Close()
 
 	type benchEnc struct {
