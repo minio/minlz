@@ -2187,8 +2187,14 @@ func testSearchDictErrs(stream []byte, dicts ...*Dict) map[string]error {
 }
 
 // testSidecarAlone returns an error unless the sidecar side reads on its own as a stream without output,
-// with Read, DecodeConcurrent, AppendTo, AppendDecompressed and Skip.
+// with Read, DecodeConcurrent, AppendTo, AppendDecompressed, Skip and the reference, and indexes as one with IndexStream.
 func testSidecarAlone(side []byte) error {
+	var ix Index
+	if b, err := IndexStream(bytes.NewReader(side)); err != nil {
+		return fmt.Errorf("IndexStream on its own: %v", err)
+	} else if _, err := ix.Load(b); err != nil || ix.TotalUncompressed != 0 || len(ix.Offsets) != 0 {
+		return fmt.Errorf("IndexStream on its own: %d bytes, %d entries, %v", ix.TotalUncompressed, len(ix.Offsets), err)
+	}
 	if got, err := io.ReadAll(struct{ io.Reader }{NewReader(bytes.NewReader(side))}); err != nil || len(got) != 0 {
 		return fmt.Errorf("Read on its own: %d bytes, %v", len(got), err)
 	}
@@ -2709,7 +2715,7 @@ func TestSidecarDictInvalid(t *testing.T) {
 		}
 		// Readers check the sidecar up to the reference to the dictionary chunk, but not what references point to.
 		if corrupt[name] {
-			testDictErr(t, name, tc.side, ErrCorrupt, nil)
+			testDictErr(t, name, tc.side, ErrCorrupt, ErrCorrupt)
 		} else if err := testSidecarAlone(tc.side); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}

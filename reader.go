@@ -1484,17 +1484,21 @@ func (r *Reader) dictRef(n int) bool {
 	switch {
 	case err != nil:
 		r.err = err
-	case len(b) < n:
+	case len(b) < n, !dictRefOK(b, r.maxBlock):
 		r.err = ErrCorrupt
-	default:
-		_, k := binary.Uvarint(b)
-		if k <= 0 {
-			r.err = ErrCorrupt
-		} else if size, m := binary.Uvarint(b[k:]); m <= 0 || size != uint64(r.maxBlock) {
-			r.err = ErrCorrupt
-		}
 	}
 	return r.err == nil
+}
+
+// dictRefOK reports whether the 0x47 chunk data b starts with a reference to a dictionary chunk in a stream with
+// the maximum block size maxBlock: two varints, the second of them maxBlock.
+func dictRefOK(b []byte, maxBlock int) bool {
+	_, k := binary.Uvarint(b)
+	if k <= 0 {
+		return false
+	}
+	size, m := binary.Uvarint(b[k:])
+	return m > 0 && size == uint64(maxBlock)
 }
 
 // readDict reads a dictionary chunk of type typ and n bytes, whose dictionary is the one of the stream.

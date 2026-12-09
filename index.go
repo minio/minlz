@@ -895,7 +895,9 @@ func IndexStream(r io.Reader) ([]byte, error) {
 			readHeader = true
 		}
 		// A dictionary chunk directly follows a stream identifier with the dictionary flag (SPEC_DICT.md 3.2).
-		if (chunkType == chunkTypeDict || chunkType == chunkTypeDictID) != wantDict {
+		// A sidecar has a 0x47 chunk there instead, which only 0x44 chunks may come before (SPEC_DICT.md 3.5, A.3).
+		sidecar := wantDict && (chunkType == chunkTypeSearchInfo || chunkType == chunkTypeRemoteBlockRef)
+		if !sidecar && ((chunkType == chunkTypeDict || chunkType == chunkTypeDictID) != wantDict || wantDict && ended) {
 			return nil, ErrCorrupt
 		}
 		chunkLen := int(buf[1]) | int(buf[2])<<8 | int(buf[3])<<16
@@ -904,6 +906,17 @@ func IndexStream(r io.Reader) ([]byte, error) {
 		_, err = io.ReadFull(r, buf[:chunkLen])
 		if err != nil {
 			return nil, io.ErrUnexpectedEOF
+		}
+		if sidecar {
+			// A sidecar holds no blocks: up to the next identifier, they are corrupt as after an EOF chunk.
+			ended = true
+			if chunkType == chunkTypeRemoteBlockRef {
+				if !dictRefOK(buf[:chunkLen], maxBlock) {
+					return nil, ErrCorrupt
+				}
+				wantDict = false
+			}
+			continue
 		}
 
 		switch chunkType {
