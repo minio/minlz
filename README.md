@@ -583,7 +583,8 @@ so `BuildDicts` builds one for each level you ask for:
 A quarter of the samples, picked at random but the same each time, tests the dictionaries and is not used to build them,
 so the result estimates what to expect on new data. The builder also uses them to choose between options,
 so for a final number, test on data that wasn't among the samples.
-`BuildStreamDicts` builds dictionaries for a stream, cut into blocks as the Writer will cut it.
+`BuildStreamDicts` builds dictionaries for a stream, cut into blocks as the Writer will cut it when the dictionary content
+takes the size that `DictBuildContentSize` allows. A smaller content, as on repetitive data, gives the Writer larger blocks.
 `NewDict` makes a dictionary of content only, for example the content of a zstd or S2 dictionary.
 
 A dictionary can be used by any number of goroutines at once.
