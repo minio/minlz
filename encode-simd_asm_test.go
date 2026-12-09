@@ -660,7 +660,8 @@ func TestDictSIMDParseAsmB(t *testing.T) {
 	cov := simdEntryCoverage(t)
 	blocks := 0
 	sizes := []int{1 << 10, 4 << 10, 16 << 10, dictBLimit}
-	// ran counts the returns of the assembly parsers by parser and size, so that each size compares them with Go.
+	// ran counts the returns of the assembly parsers by parser and size class, so that each class compares them with Go.
+	// Short inputs cut blocks below their size, so the class comes from the block.
 	ran := map[[2]int]int{}
 	for i, src := range srcs {
 		cl := min(len(src)/2, MaxDictContentSize)
@@ -684,7 +685,7 @@ func TestDictSIMDParseAsmB(t *testing.T) {
 						g := simdParseRun(eg, buf, p, false)
 						r := cov.returns
 						a := simdParseRun(ea, buf, p, true)
-						ran[[2]int{p.k, n}] += cov.returns - r
+						ran[[2]int{p.k, dictBClassOf(len(block))}] += cov.returns - r
 						if diff := simdParseDiff(g, a); diff != "" {
 							t.Errorf("%s %s, content %d, block %d at %d, phrases %v: %s", p.name, names[i], cl, len(block), from, d.phrases != nil, diff)
 						}
@@ -698,9 +699,9 @@ func TestDictSIMDParseAsmB(t *testing.T) {
 	t.Logf("%d blocks, %d returns of the assembly parsers", blocks, cov.returns)
 	cov.check(t, []int{simdAsmBlock64K, simdAsmBetter64K}, false)
 	for _, k := range []int{simdAsmBlock64K, simdAsmBetter64K} {
-		for _, n := range sizes {
-			if ran[[2]int{k, n}] == 0 {
-				t.Errorf("%s: the assembly parser didn't run on blocks of %d bytes", simdAsmParsers[k].name, n)
+		for c, n := range sizes {
+			if ran[[2]int{k, c}] == 0 {
+				t.Errorf("%s: the assembly parser didn't run on blocks of up to %d bytes", simdAsmParsers[k].name, n)
 			}
 		}
 	}
