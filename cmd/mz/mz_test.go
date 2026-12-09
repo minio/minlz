@@ -346,6 +346,8 @@ func TestOutputSafety(t *testing.T) {
 		{"d-stdin-same", map[string][]byte{"x.mz": stream}, "", "x.mz", []string{"d", "-q", "-o", "x.mz", "-"}, false, "", []string{"x.mz"}},
 		{"c-stdin-same", map[string][]byte{"x": data}, "", "x", []string{"c", "-q", "-o", "x", "-"}, false, "", []string{"x"}},
 		{"c-stdin-same-sidecar", map[string][]byte{"x.mzs": data}, "", "x.mzs", []string{"c", "-q", "-search", "-search.sidecar", "-o", "x", "-"}, false, "", []string{"x.mzs"}},
+		// Benchmarks write no output.
+		{"c-bench-stdin", map[string][]byte{"x": data, "y": old}, "", "x", []string{"c", "-q", "-bench", "1", "-o", "y", "-"}, false, "", []string{"x", "y"}},
 		{"d-rm-corrupt", map[string][]byte{"x.mz": stream[:len(stream)/2]}, "", "", []string{"d", "-q", "-rm", "x.mz"}, false, "", []string{"x.mz"}},
 		// Writes to /dev/full fail after the output is opened.
 		{"c-rm-full", map[string][]byte{"x": data}, "", "", []string{"c", "-q", "-rm", "-o", "/dev/full", "x"}, false, "", []string{"x"}},

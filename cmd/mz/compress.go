@@ -258,6 +258,9 @@ Options:`)
 		if *block {
 			exitErr(errors.New("-block cannot be used with stdin"))
 		}
+		if *bench > 0 {
+			exitErr(errors.New("-bench cannot be used with stdin"))
+		}
 		// Catch interrupt, so we don't exit at once.
 		// os.Stdin will return EOF, so we should be able to get everything.
 		signal.Notify(make(chan os.Signal, 1), os.Interrupt)
