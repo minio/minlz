@@ -4605,6 +4605,57 @@ func TestSearchStraddleShortInteriorBlock(t *testing.T) {
 	}
 }
 
+// TestSearchDeferShortNextBlock covers a deferred block before a block shorter than the pattern. A match can then
+// reach past the next block, whose table doesn't hold the windows of the match after it. Blocks of one byte come from
+// EncodeBuffer calls that end one byte into a block, and from a dictionary whose content nearly fills the block size.
+// The long prefix "AB" occurs twice in the pattern, and the second time starts in the block after the short one.
+func TestSearchDeferShortNextBlock(t *testing.T) {
+	text := bytes.Repeat([]byte("the quick brown fox jumps over the lazy dog "), 200)
+	first := append(bytes.Clone(text[:minBlockSize]), 'X')
+	copy(first[minBlockSize-2:], "AB")
+	d, err := NewDict(bytes.Repeat([]byte{'x'}, 4095), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pat := []byte("ABXABY")
+	for _, tc := range []struct {
+		name   string
+		writes [][]byte // with EncodeBuffer
+		opt    WriterOption
+	}{
+		{"EncodeBuffer", [][]byte{first, append([]byte("ABY"), text...)}, WriterConcurrency(1)},
+		{"dictionary", [][]byte{append([]byte("ABXABY"), text[:100]...)}, WriterDict(d)},
+	} {
+		data := slices.Concat(tc.writes...)
+		want := countOccurrences(data, pat)
+		var inline, main, side bytes.Buffer
+		cfg := NewSearchTableConfig().WithMatchLen(1).WithLongPrefix([]byte("AB"))
+		for _, w := range []*Writer{
+			NewWriter(&inline, WriterBlockSize(minBlockSize), WriterSearchTable(cfg), tc.opt),
+			NewWriter(&main, WriterBlockSize(minBlockSize), WriterSearchTable(cfg), tc.opt, WriterSidecar(&side)),
+		} {
+			for _, p := range tc.writes {
+				if err := w.EncodeBuffer(bytes.Clone(p)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := w.Close(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		found := 0
+		if err := NewBlockSearcher(bytes.NewReader(inline.Bytes())).Search(pat, func(SearchResult) error { found++; return nil }); err != nil {
+			t.Fatal(err)
+		}
+		if found != want {
+			t.Errorf("%s: found %d, want %d", tc.name, found, want)
+		}
+		if got := sidecarMatches(t, main.Bytes(), side.Bytes(), pat); got != want {
+			t.Errorf("%s, sidecar: found %d, want %d", tc.name, got, want)
+		}
+	}
+}
+
 // TestSearchEncodeMethodsNoFalseNegatives runs the same corpus through every
 // encode path (EncodeBuffer, streaming Write at several chunk sizes, ReadFrom)
 // at Concurrency 1 and 4, and verifies the searcher reports exactly the true

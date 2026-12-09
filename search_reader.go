@@ -521,7 +521,7 @@ func (s *BlockSearcher) Search(pattern []byte, fn func(r SearchResult) error) er
 			}
 			if s.err == io.EOF {
 				if s.pending != nil {
-					if err := s.resolvePending(pattern, fn); err != nil {
+					if err := s.resolvePending(pattern, fn, 0); err != nil {
 						return err
 					}
 				}
@@ -640,12 +640,6 @@ func (s *BlockSearcher) Search(pattern []byte, fn func(r SearchResult) error) er
 			s.blockReductions = reductions
 			s.blockTable = table
 			s.blockTableUnusable = false
-			// Resolve any pending block against this new table.
-			if s.pending != nil {
-				if err := s.resolvePending(pattern, fn); err != nil {
-					return err
-				}
-			}
 			if s.collectStats {
 				if !s.winInit {
 					s.winCfg = cfg
@@ -690,11 +684,6 @@ func (s *BlockSearcher) Search(pattern []byte, fn func(r SearchResult) error) er
 				s.blockReductions = headRed
 				s.blockTable = nil
 				s.blockTableUnusable = true
-				if s.pending != nil {
-					if err := s.resolvePending(pattern, fn); err != nil {
-						return err
-					}
-				}
 				if s.collectStats {
 					s.stats.TablesPresent++
 					s.stats.TablesBytes += int64(chunkLen + 4)
@@ -717,11 +706,6 @@ func (s *BlockSearcher) Search(pattern []byte, fn func(r SearchResult) error) er
 			s.blockReductions = reductions
 			s.blockTable = table
 			s.blockTableUnusable = false
-			if s.pending != nil {
-				if err := s.resolvePending(pattern, fn); err != nil {
-					return err
-				}
-			}
 			if s.collectStats {
 				if !s.winInit {
 					s.winCfg = cfg
@@ -767,9 +751,8 @@ func (s *BlockSearcher) Search(pattern []byte, fn func(r SearchResult) error) er
 			if chunkLen < checksumSize || chunkType == chunkTypeMinLZSIMD && !s.simd {
 				return ErrCorrupt
 			}
-			// Resolve any pending block that wasn't resolved at table arrival.
 			if s.pending != nil {
-				if err := s.resolvePending(pattern, fn); err != nil {
+				if err := s.resolvePending(pattern, fn, chunkLen); err != nil {
 					return err
 				}
 			}
@@ -909,7 +892,7 @@ func (s *BlockSearcher) Search(pattern []byte, fn func(r SearchResult) error) er
 				return ErrCorrupt
 			}
 			if s.pending != nil {
-				if err := s.resolvePending(pattern, fn); err != nil {
+				if err := s.resolvePending(pattern, fn, chunkLen); err != nil {
 					return err
 				}
 			}
@@ -1293,15 +1276,19 @@ func (s *BlockSearcher) decodePending(p *pendingBlock) ([]byte, error) {
 	return s.decodeChunk(p.lazy.chunkType, p.lazy.chunkData, p.lazy.dict)
 }
 
-// resolvePending decodes or skips the pending block. If the next block's
-// search table is available (s.blockTable != nil), the deferred hashes are
-// checked to decide. Otherwise the block is decoded (conservative).
-func (s *BlockSearcher) resolvePending(pattern []byte, fn func(SearchResult) error) error {
+// resolvePending decodes or skips the pending block, when the data chunk of
+// the next block arrives with nextLen bytes, or with nextLen 0 at the end.
+// If the next block's search table is available (s.blockTable != nil) and
+// the block is as long as the pattern, the deferred hashes are checked to
+// decide. Otherwise the block is decoded (conservative).
+func (s *BlockSearcher) resolvePending(pattern []byte, fn func(SearchResult) error, nextLen int) error {
 	p := s.pending
 	s.pending = nil
 
 	skip := false
-	if p.deferHashes != nil && s.blockTable != nil {
+	// A match can reach past a shorter next block, whose table then misses its later windows.
+	// A valid data chunk holds a block of its size less 9 bytes of checksum or hash and block size at least.
+	if p.deferHashes != nil && s.blockTable != nil && nextLen-9 >= len(pattern)-1 {
 		if !checkDeferredHashes(s.blockTable, s.blockReductions, s.blockInfo.baseTableSize, p.deferHashes) {
 			skip = true
 		}

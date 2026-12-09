@@ -445,7 +445,12 @@ func (s *SidecarSearcher) Search(pattern []byte, fn func(SearchResult) error) er
 			// If all absent hashes from the deferred block are present in
 			// the new table, decode the deferred; otherwise skip it.
 			if s.sideDeferred != nil {
-				if err := s.resolveSideDeferred(tablesForFirst, &batch, flushBatch, fn); err != nil {
+				next := tablesForFirst
+				if len(refs) == 0 || refs[0].uncompSize < len(pattern)-1 {
+					// A match can reach past a shorter next block, whose table then misses its later windows.
+					next = nil
+				}
+				if err := s.resolveSideDeferred(next, &batch, flushBatch, fn); err != nil {
 					return err
 				}
 			}
