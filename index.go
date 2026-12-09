@@ -709,7 +709,7 @@ func (i *Index) LoadStream(rs io.ReadSeeker) error {
 		c  int64
 	}
 	links := []link{{&last, base}}
-	entries := len(last.Offsets)
+	entries, streams := len(last.Offsets), len(last.Streams)
 	for base > 0 {
 		var p Index
 		at, err := p.loadEnd(rs, base)
@@ -721,8 +721,10 @@ func (i *Index) LoadStream(rs io.ReadSeeker) error {
 		case err != nil:
 			return err
 		}
-		// Memory: 16 bytes for each entry, and the file has 2 or more bytes for each.
-		if entries += len(p.Offsets); len(links) >= maxIndexStreams || entries > 16*maxIndexEntries {
+		// Memory: 16 bytes for each entry and 56 for each listed stream, and the file has 2 or more bytes for each.
+		// Streams without entries can be listed, so they count apart.
+		entries, streams = entries+len(p.Offsets), streams+len(p.Streams)
+		if len(links) >= maxIndexStreams || entries > 16*maxIndexEntries || streams > 16*maxIndexEntries {
 			return errors.New("minlz: too many indexes to join")
 		}
 		if base = at - p.TotalCompressed; base < 0 {

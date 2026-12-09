@@ -210,6 +210,24 @@ func TestReadSeekerJoinIndexes(t *testing.T) {
 			}
 		}
 	})
+	// Indexes may list streams without entries, which count to the limit of a join too.
+	t.Run("too many streams", func(t *testing.T) {
+		ss := make([]StreamInfo, maxIndexStreams)
+		for k := range ss {
+			ss[k] = testStreamInfo(int64(10*k), "\x00", 0, 0)
+		}
+		data := make([]byte, 10*len(ss))
+		copy(data, makeHeader(1<<10, false, false))
+		link := slices.Concat(data, testIndexBytes(int64(len(data)), ss))
+		var file []byte
+		for range 16*maxIndexEntries/len(ss) + 1 {
+			file = append(file, link...)
+		}
+		var ix Index
+		if err := ix.LoadStream(bytes.NewReader(file)); err == nil || !strings.Contains(err.Error(), "too many") {
+			t.Fatalf("LoadStream of %d streams: %v", len(ix.Streams), err)
+		}
+	})
 	// The first stream may have larger blocks than the reader takes: a start in another stream doesn't read them.
 	t.Run("larger blocks first", func(t *testing.T) {
 		first, _ := build(t, []part{{1500 << 10, []WriterOption{WriterBlockSize(1 << 20)}}})
