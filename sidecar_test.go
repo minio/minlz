@@ -1243,11 +1243,12 @@ func TestBuildSidecar_ShortBlocks(t *testing.T) {
 		opt    WriterOption
 		cfg    SearchTableConfig
 		pat    string
+		window string // after the prefix that starts in the first block
 	}{
 		{"flush", [][]byte{append(bytes.Clone(text[:4093]), ",ab"...), []byte("c"), append([]byte("defg"), text...)}, WriterConcurrency(1),
-			NewSearchTableConfig().WithMatchLen(4).WithBytePrefix(','), ",abcd"},
+			NewSearchTableConfig().WithMatchLen(4).WithBytePrefix(','), ",abcd", "abcd"},
 		{"dictionary", [][]byte{append([]byte("ABCDEF"), text[:100]...)}, WriterDict(d),
-			NewSearchTableConfig().WithMatchLen(3).WithLongPrefix([]byte("ABC")), "ABCDEF"},
+			NewSearchTableConfig().WithMatchLen(3).WithLongPrefix([]byte("ABC")), "ABCDEF", "DEF"},
 	} {
 		var main bytes.Buffer
 		w := NewWriter(&main, WriterBlockSize(4096), tc.opt)
@@ -1267,6 +1268,25 @@ func TestBuildSidecar_ShortBlocks(t *testing.T) {
 		var side bytes.Buffer
 		if err := BuildSidecar(&side, bytes.NewReader(main.Bytes()), SidecarSearchTable(tc.cfg)); err != nil {
 			t.Fatal(tc.name, err)
+		}
+		var first *reference.ParsedSearchTable
+		for _, c := range testSplitChunks(side.Bytes()) {
+			if first != nil || c[0] != chunkTypeSearchTable && c[0] != chunkTypeSearchTableCompressed {
+				continue
+			}
+			parse := reference.ParseSearchTableChunk
+			if c[0] == chunkTypeSearchTableCompressed {
+				parse = reference.ParseSearchTableCompressedChunk
+			}
+			p, err := parse(c[4:])
+			if err != nil {
+				t.Fatal(tc.name, err)
+			}
+			first = &p
+		}
+		// The searcher finds the match without tables too, by decoding the blocks.
+		if first == nil || !first.Contains([]byte(tc.window)) {
+			t.Errorf("%s: the first table lacks %q", tc.name, tc.window)
 		}
 		data := slices.Concat(tc.writes...)
 		if got, want := sidecarMatches(t, main.Bytes(), side.Bytes(), []byte(tc.pat)), countOccurrences(data, []byte(tc.pat)); got != want {
