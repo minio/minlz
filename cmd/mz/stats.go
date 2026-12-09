@@ -1777,6 +1777,7 @@ type jsonContent struct {
 
 type jsonPhraseBook struct {
 	Uses           uint64      `json:"uses"`
+	UsesBelowCount uint64      `json:"usesBelowCount"`
 	OutputBytes    uint64      `json:"outputBytes"`
 	EntriesUsed    int         `json:"phrasesUsed"`
 	EntriesUsedPct float64     `json:"phrasesUsedPct"`
@@ -1785,7 +1786,7 @@ type jsonPhraseBook struct {
 	Entries        []jsonEntry `json:"phrases,omitempty"`
 }
 
-// jsonCover is the number of most used phrases that make a share of the uses.
+// jsonCover is the number of most used phrases that make a share of the uses below the count.
 type jsonCover struct {
 	UsesPct uint64 `json:"usesPct"`
 	Entries int    `json:"phrases"`
@@ -2237,7 +2238,7 @@ func buildJSONDict(r *dictReport, opts statsOpts) jsonDict {
 	}
 	if r.Uses != nil {
 		p := r.phraseUse(opts.allEntries)
-		pb := &jsonPhraseBook{Uses: p.uses + r.Beyond, OutputBytes: p.bytes, EntriesUsed: p.used, BeyondCount: r.Beyond}
+		pb := &jsonPhraseBook{Uses: p.uses + r.Beyond, UsesBelowCount: p.uses, OutputBytes: p.bytes, EntriesUsed: p.used, BeyondCount: r.Beyond}
 		if len(r.Uses) > 0 {
 			pb.EntriesUsedPct = float64(p.used) * 100 / float64(len(r.Uses))
 		}
@@ -2732,8 +2733,8 @@ func renderDict(bw *bufio.Writer, r *dictReport, opts statsOpts) {
 		fmt.Fprintf(bw, "  Uses:             %d, %s output\n", p.uses+r.Beyond, humanSize(int64(p.bytes)))
 		fmt.Fprintf(bw, "  Phrases used:     %d of %d (%.1f%%)\n", p.used, len(r.Uses), float64(p.used)*100/float64(max(len(r.Uses), 1)))
 		if p.uses > 0 {
-			fmt.Fprintf(bw, "  Most used:        %d%% of the uses by the top %d, %d%% by the top %d, %d%% by the top %d\n",
-				coverPcts[0], p.cover[0], coverPcts[1], p.cover[1], coverPcts[2], p.cover[2])
+			fmt.Fprintf(bw, "  Most used:        %d%% of the %d uses below the count by the top %d, %d%% by the top %d, %d%% by the top %d\n",
+				coverPcts[0], p.uses, p.cover[0], coverPcts[1], p.cover[1], coverPcts[2], p.cover[2])
 		}
 		fmt.Fprintf(bw, "  Beyond the count: %d (uses of phrase numbers at or above the count, which copy nothing)\n", r.Beyond)
 		if len(p.list) > 0 {
