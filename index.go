@@ -940,7 +940,11 @@ func IndexStream(r io.Reader) ([]byte, error) {
 				dLen, err = DecodedLen(buf[checksumSize:chunkLen])
 			} else {
 				dLen, _, typ, err = minLZChunkHeader(buf[checksumSize:chunkLen])
-				if err == nil && dLen > maxBlock {
+				switch {
+				case err == nil && dLen == 0:
+					// Unlike legacy and uncompressed chunks, MinLZ chunks can't be empty (SPEC.md 4.4, 4.5).
+					err = ErrCorrupt
+				case err == nil && dLen > maxBlock:
 					err = ErrTooLarge
 				}
 			}
