@@ -236,7 +236,7 @@ Options:`)
 		if limitBytes > 0 || offset > 0 || tailBytes > 0 {
 			exitErr(errors.New("--offset, --tail and --limit cannot be used with benchmarks"))
 		}
-		benchDecompOnly(files, block, quiet, bench, cpu, r)
+		benchDecompOnly(files, block, quiet, bench, cpu, r, &input)
 		return
 	}
 
@@ -504,7 +504,8 @@ func (cfg *decompressConfig) decompressFile() {
 	}
 }
 
-func benchDecompOnly(files []string, block *bool, quiet *bool, bench *int, cpu *int, r *minlz.Reader) {
+// benchDecompOnly sets input to each file, which r looks for dictionaries beside.
+func benchDecompOnly(files []string, block *bool, quiet *bool, bench *int, cpu *int, r *minlz.Reader, input *string) {
 	debug.SetGCPercent(10)
 	for _, filename := range files {
 		block := *block
@@ -538,6 +539,7 @@ func benchDecompOnly(files []string, block *bool, quiet *bool, bench *int, cpu *
 			decompresBlockBench(quiet, bench, compressed, cpu)
 			continue
 		}
+		*input = filename
 
 		for i := 0; i < *bench; i++ {
 			if !*quiet {

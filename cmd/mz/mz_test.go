@@ -1350,6 +1350,10 @@ func TestDictStreams(t *testing.T) {
 			testFileIs(t, dir, "y", data)
 			mzOK(t, dir, "d", "-q", "-dict.dir", "dicts", "-offset", "50000", "-o", "y", "in/s.mz")
 			testFileIs(t, dir, "y.part", data[50000:])
+			if at == "in" {
+				// Benchmarks find it next to the input too.
+				mzOK(t, dir, "d", "-q", "-bench", "1", "in/s.mz")
+			}
 		})
 	}
 	// -dict comes first.
