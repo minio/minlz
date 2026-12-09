@@ -740,7 +740,7 @@ func testFuzzIndex(t *testing.T, data []byte, d *Dict, rd *reference.Dict) {
 		}
 		for e := range min(2, len(ix.Offsets)) {
 			// Both decoders hold their output, which a few bytes of blocks after the entry can make huge.
-			if _, _, ok := testRefPrep(slices.Clone(origin[min(ix.Offsets[e].CompressedOffset, int64(len(origin))):]), nil, false); !ok {
+			if _, _, _, ok := testRefPrep(slices.Clone(origin[min(ix.Offsets[e].CompressedOffset, int64(len(origin))):]), nil, false); !ok {
 				continue
 			}
 			got, err := testEntryRead(t, &ix, origin, ix.Offsets[e].UncompressedOffset, d)
@@ -809,6 +809,9 @@ func FuzzDictStreamRef(f *testing.F) {
 	// A dictionary chunk copied in front of a block, and a block copied to a stream with another dictionary.
 	f.Add(all, uint8(3), true, []byte{1, 5})
 	f.Add(all, uint8(7), true, []byte{14, 3})
+	// The first stream without its EOF chunk: Reader stops at the identifier after it, the reference reads on.
+	eof := slices.IndexFunc(testSplitChunks(all), func(c []byte) bool { return c[0] == chunkTypeEOF })
+	f.Add(all, uint8(3), false, []byte{byte(eof), 255})
 	// With the index of all, which lists the streams (SPEC_DICT.md 3.4).
 	if idx, err := IndexStream(bytes.NewReader(all)); err == nil {
 		f.Add(append(slices.Clone(all), idx...), uint8(7), true, []byte{})
@@ -834,15 +837,20 @@ func FuzzDictStreamRef(f *testing.F) {
 		readers[i], refs[i] = NewReader(nil, ReaderDicts(ds...)), testRefDicts(f, ds)
 	}
 	f.Fuzz(func(t *testing.T, data []byte, have uint8, fix bool, edits []byte) {
-		data, open, ok := testRefPrep(testEditChunks(data, edits), refs[3], fix)
+		data, open, cut, ok := testRefPrep(testEditChunks(data, edits), refs[3], fix)
 		if !ok {
 			return
 		}
 		dec := readers[have&3]
-		want, wantErr := reference.DecodeStream(bytes.NewReader(data), refs[have&3])
-		// The reference takes a stream without the EOF chunk at its end, which Reader rejects, as SPEC.md 4.6 allows.
+		// The reference takes a stream without the EOF chunk before the next identifier or at its end,
+		// which Reader rejects, as SPEC.md 4.6 allows: there the reference decodes up to the identifier.
+		ref := data
+		if cut >= 0 {
+			ref, open = data[:cut], true
+		}
+		want, wantErr := reference.DecodeStream(bytes.NewReader(ref), refs[have&3])
 		if wantErr == nil && open {
-			wantErr = errors.New("no EOF chunk at the end")
+			wantErr = errors.New("no EOF chunk")
 		}
 		check := func(name string, got []byte, err error) {
 			t.Helper()
@@ -916,7 +924,8 @@ func testEditChunks(b, edits []byte) []byte {
 }
 
 // testRefPrep changes the stream b in place for comparing Reader with the reference stream decoder, and returns it,
-// whether it ends inside a stream, and false if its blocks decode to more than 16 MiB, which the reference would hold.
+// whether it ends inside a stream, the offset of the first stream identifier inside a stream or -1,
+// and false if its blocks decode to more than 16 MiB, which the reference would hold.
 // It changes the chunks that Reader takes and the reference rejects, as SPEC.md and SPEC_DICT.md allow:
 //   - Reader skips index chunks without loading them (SPEC.md 4.12). Those that don't load become padding.
 //     FuzzStreamDecode checks that they load as in the reference.
@@ -924,9 +933,9 @@ func testEditChunks(b, edits []byte) []byte {
 // With fix, it fixes the IDs of embedded dictionaries and the checksums of the chunks. Those of chunks 0x02 and 0x10
 // are of the output of the reference block decoder with the dictionary of the stream: embedded, or from dicts.
 // A decoder that outputs otherwise then fails the checksum.
-func testRefPrep(b []byte, dicts []*reference.Dict, fix bool) (out []byte, open, ok bool) {
+func testRefPrep(b []byte, dicts []*reference.Dict, fix bool) (out []byte, open bool, cut int, ok bool) {
 	var d *reference.Dict
-	size := 0
+	size, cut := 0, -1
 	for p := 0; p+chunkHeaderSize <= len(b); {
 		typ, n := b[p], int(b[p+1])|int(b[p+2])<<8|int(b[p+3])<<16
 		if p+chunkHeaderSize+n > len(b) {
@@ -937,6 +946,9 @@ func testRefPrep(b []byte, dicts []*reference.Dict, fix bool) (out []byte, open,
 		sum := checksumSize
 		switch typ {
 		case ChunkTypeStreamIdentifier:
+			if open && cut < 0 {
+				cut = p
+			}
 			open, d = true, nil
 		case chunkTypeEOF:
 			open, d = false, nil
@@ -993,11 +1005,11 @@ func testRefPrep(b []byte, dicts []*reference.Dict, fix bool) (out []byte, open,
 			}
 		}
 		if size > 16<<20 {
-			return nil, false, false
+			return nil, false, -1, false
 		}
 		p += len(chunk)
 	}
-	return b, open, true
+	return b, open, cut, true
 }
 
 // fuzzGuard returns a guard.Buffer with room for size bytes, mapped once for all inputs of f.

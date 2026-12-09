@@ -1395,6 +1395,12 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 // readStreamID reads the body of a stream identifier chunk of n bytes, which starts a stream.
 // With alloc, it sizes the buffer Read decodes from.
 func (r *Reader) readStreamID(n int, alloc bool) bool {
+	// A MinLZ stream ends with its EOF chunk before the next stream, as before the end of the input (SPEC.md 4.6).
+	// A start at an index entry without a listed stream may be at the identifier, before any output of a stream.
+	if r.wantEOF && (r.jumpBlock == 0 || r.blockStart+int64(r.j) > r.streamStart) {
+		r.err = ErrCorrupt
+		return false
+	}
 	if n < magicBodyLen || n > len(r.tmp) {
 		r.err = errIdentifierLen(n)
 		return false

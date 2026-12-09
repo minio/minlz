@@ -845,7 +845,8 @@ func streamStartAt(rs io.ReadSeeker, off int64) (bool, error) {
 func IndexStream(r io.Reader) ([]byte, error) {
 	var i Index
 	var buf [MaxUserChunkSize]byte
-	var readHeader, simd, wantDict, ended bool
+	// wantEOF is set from a MinLZ stream identifier to its EOF chunk.
+	var readHeader, simd, wantDict, ended, wantEOF bool
 	maxBlock := maxBlockSize
 	// The dictionary of a 0x21 chunk: its content size, and whether it has a phrase book.
 	type dictInfo struct {
@@ -995,6 +996,10 @@ func IndexStream(r io.Reader) ([]byte, error) {
 			continue
 		case ChunkTypeStreamIdentifier:
 			// Section 4.1. Stream identifier (chunk type 0xff).
+			// A MinLZ stream ends with its EOF chunk before the next stream, as readers require (SPEC.md 4.6).
+			if wantEOF {
+				return nil, ErrCorrupt
+			}
 			if chunkLen < magicBodyLen || chunkLen > maxStreamIDLen {
 				return nil, errIdentifierLen(chunkLen)
 			}
@@ -1014,7 +1019,7 @@ func IndexStream(r io.Reader) ([]byte, error) {
 			if cur, err = newStreamInfo(startChunk, buf[len(magicBody):chunkLen]); err != nil {
 				return nil, err
 			}
-			maxBlock, simd, wantDict = cur.MaxBlockSize, cur.SIMD, cur.HasDict
+			maxBlock, simd, wantDict, wantEOF = cur.MaxBlockSize, cur.SIMD, cur.HasDict, true
 			continue
 		case chunkTypeDict, chunkTypeDictID:
 			wantDict, dicts = false, true
@@ -1034,7 +1039,7 @@ func IndexStream(r io.Reader) ([]byte, error) {
 			info = &dictInfo{content: len(d.content), phrases: d.phrases != nil}
 			continue
 		case chunkTypeEOF:
-			info, ended = nil, true
+			info, ended, wantEOF = nil, true, false
 			continue
 		}
 

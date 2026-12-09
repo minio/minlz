@@ -1529,6 +1529,69 @@ func TestReaderDictBlockSize(t *testing.T) {
 	testDictErr(t, "type 2", stream, ErrTooLarge, ErrTooLarge)
 }
 
+// TestReaderEOFBeforeIdentifier checks that readers and IndexStream reject a stream identifier where a MinLZ stream
+// lacks its EOF chunk, as readers do at the end of the input (SPEC.md 4.6). S2 and Snappy streams have none.
+func TestReaderEOFBeforeIdentifier(t *testing.T) {
+	d, err := NewDict(testDictRecords(1, 8<<10), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := testDictRecords(2, 50<<10), testDictRecords(3, 50<<10)
+	opts := []WriterOption{WriterBlockSize(16 << 10), WriterSearchTable(NewSearchTableConfig())}
+	var side bytes.Buffer
+	plain := testDictStream(t, a, 1, opts...)
+	withDict := testDictStream(t, a, 1, append(opts, WriterDict(d), WriterSidecar(&side))...)
+	next := testDictStream(t, b, 1, WriterDict(d))
+	var s2buf bytes.Buffer
+	w := s2.NewWriter(&s2buf, s2.WriterConcurrency(1))
+	if _, err := w.Write(b); err != nil || w.Close() != nil {
+		t.Fatal(err)
+	}
+	noEOF := func(s []byte) []byte {
+		chunks := testSplitChunks(s)
+		if last := chunks[len(chunks)-1]; last[0] == chunkTypeEOF {
+			return s[:len(s)-len(last)]
+		}
+		t.Fatal("no EOF chunk at the end")
+		return nil
+	}
+	for name, s := range map[string][]byte{
+		"MinLZ":          slices.Concat(noEOF(plain), next),
+		"dictionary":     slices.Concat(noEOF(withDict), next),
+		"S2 after MinLZ": slices.Concat(noEOF(plain), s2buf.Bytes()),
+		"sidecar":        slices.Concat(noEOF(side.Bytes()), next),
+	} {
+		testDictErr(t, name, s, ErrCorrupt, ErrCorrupt, ReaderFallback(true))
+	}
+	stream, want := slices.Concat(s2buf.Bytes(), plain, side.Bytes(), next), slices.Concat(b, a, b)
+	if got, err := AppendDecompressed(nil, stream, -1, 2, ReaderFallback(true)); err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("S2, MinLZ, sidecar, MinLZ: %d bytes, %v", len(got), err)
+	}
+	if _, err := IndexStream(bytes.NewReader(stream)); err != nil {
+		t.Fatalf("S2, MinLZ, sidecar, MinLZ: IndexStream: %v", err)
+	}
+	// Started at an index entry in a block of the stream, which skipped its identifier, and at the identifier.
+	big := testDictStream(t, testDictRecords(4, 1500<<10), 1, WriterBlockSize(64<<10))
+	idx, err := IndexStream(bytes.NewReader(big))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ix Index
+	if _, err := ix.Load(idx); err != nil || len(ix.Offsets) < 2 {
+		t.Fatalf("%d entries, %v", len(ix.Offsets), err)
+	}
+	file := slices.Concat(noEOF(big), next)
+	for _, off := range []int64{ix.Offsets[1].UncompressedOffset, 0} {
+		r, err := ix.NewReader(bytes.NewReader(file), off)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.ReadAll(struct{ io.Reader }{r}); err != ErrCorrupt {
+			t.Errorf("from %d: %v, want %v", off, err, ErrCorrupt)
+		}
+	}
+}
+
 // TestAppendToEarlyErrors checks errors AppendTo and AppendDecompressed must report without decoding: a bad option,
 // a stored block over the limit (before its body is read), and an S2 block over the S2 framing limit.
 func TestAppendToEarlyErrors(t *testing.T) {
