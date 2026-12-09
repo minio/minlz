@@ -256,9 +256,10 @@ func BuildDicts(samples [][]byte, levels []int, opts ...DictBuildOption) ([]Dict
 
 // BuildStreamDicts builds a dictionary for each level of levels for the stream of size bytes in r, as BuildDicts does
 // for samples. The dictionaries are fitted to the blocks that a Writer with WriterBlockSize(blockSize) and the dictionary
-// writes: blocks of blockSize minus the content size. The build cuts the stream as if the content takes the most bytes
-// that DictBuildContentSize allows. Where the samples hold too little to fill that, as on repetitive data, the content
-// is smaller, so the Writer writes larger blocks than those the build sampled and tested.
+// writes: blocks of blockSize minus the content size. WriterBlockSize takes 4 KiB or more; dictionaries built for
+// smaller blocks suit blocks of that size that Dict.Encode encodes. The build cuts the stream as if the content takes
+// the most bytes that DictBuildContentSize allows. Where the samples hold too little to fill that, as on repetitive
+// data, the content is smaller, so the Writer writes larger blocks than those the build sampled and tested.
 //
 // The samples are the first MiB of blocks spread evenly over the stream, where dictionaries help most.
 // A quarter of them, picked as BuildDicts picks its test samples, is kept apart to test the dictionaries: as there,
