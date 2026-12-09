@@ -635,6 +635,42 @@ func FuzzStreamDecode(f *testing.F) {
 		if rErr == nil && (rN != cN || read.all.Sum64() != conc.Sum64()) {
 			t.Error("output mismatch", rN, cN)
 		}
+		// AppendDecompressed and AppendTo return the blocks before an error, as Read does.
+		app, aErr := AppendDecompressed(nil, data, -1, 2, ReaderIgnoreCRC(), ReaderMaxBlockSize(1<<20))
+		dec.Reset(bytes.NewReader(data))
+		appTo, tErr := dec.AppendTo(nil, -1, 2)
+		for _, c := range []struct {
+			name string
+			b    []byte
+			err  error
+		}{{"AppendDecompressed", app, aErr}, {"AppendTo", appTo, tErr}} {
+			if (rErr == nil) != (c.err == nil) {
+				t.Error(c.name, "error mismatch", rErr, c.err)
+			}
+			if int64(len(c.b)) != rN || xxh3.Hash(c.b) != read.all.Sum64() {
+				t.Error(c.name, "output mismatch", rN, len(c.b))
+			}
+		}
+		// A limit one byte below the output keeps every block but the last.
+		if rErr == nil && rN > 0 {
+			// Read returns one whole block per call into a buffer that holds any block.
+			dec.Reset(bytes.NewReader(data))
+			p := make([]byte, 1<<20)
+			last := 0
+			for {
+				n, err := dec.Read(p)
+				if n > 0 {
+					last = n
+				}
+				if err != nil {
+					break
+				}
+			}
+			got, err := AppendDecompressed(nil, data, rN-1, 2, ReaderIgnoreCRC(), ReaderMaxBlockSize(1<<20))
+			if err != ErrTooLarge || !bytes.Equal(got, app[:rN-int64(last)]) {
+				t.Error("AppendDecompressed max", rN-1, err, len(got), "want", rN-int64(last))
+			}
+		}
 
 		// Skip doesn't decode skipped blocks, so it only must match Read on valid streams.
 		if testing.Short() || rErr != nil {

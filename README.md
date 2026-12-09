@@ -443,9 +443,18 @@ the `WriteTo` functionality.
 	fmt.Println("Wrote", n, "bytes. Error:", err)
 ```
 
-The `DecompressConcurrent` has similar functionality to `WriteTo`, but allows specifying the concurrency.
-By default `WriteTo` uses `runtime.NumCPU()` or at most 8 concurrent decompressors.
-Besides offering higher throughput using `DecompressConcurrent` will also make input reads async when used. 
+The `DecodeConcurrent` has similar functionality to `WriteTo`, but allows specifying the concurrency.
+`WriteTo` uses `runtime.NumCPU()` concurrent decompressors, and `DecodeConcurrent` with a concurrency of 0 or less
+uses `runtime.NumCPU()` or `runtime.GOMAXPROCS`, whichever is lower, and at most 8.
+Besides offering higher throughput using `DecodeConcurrent` will also make input reads async when used. 
+
+To decompress into memory, `(*Reader).AppendTo(dst []byte, max int64, concurrent int)` decodes the rest of a stream
+and appends it to `dst`, decoding blocks concurrently straight into `dst`.
+It cannot continue from a block that `Read` has returned only part of, so use it on a new or `Reset` Reader.
+When the compressed stream is in memory, `AppendDecompressed(dst, src []byte, max int64, concurrent int, opts ...ReaderOption)`
+does the same without a `Reader`, and is the fastest way to decompress a stream.
+Both return `ErrTooLarge` if the output would be larger than `max` bytes; a negative `max` means no limit.
+On an error, `dst` holds every block before the one that failed.
 
 For memory-sensitive systems, the maximum block size can be set below 8MB. For this use the `ReaderMaxBlockSize(int)`
 option.
@@ -959,6 +968,21 @@ rather than a stream, where data can be coming from memory.
 Even if data is streamed into cache, the "penalty" will still have to paid at some
 place in the chain. So streams will mostly appear slower in benchmarks.
 
+## TurboBench
+
+[TurboBench](https://github.com/powturbo/TurboBench) now includes MinLZ,
+and MinLZ is part of its daily benchmark runs.
+See the [Linux x86-64 ranking](https://github.com/powturbo/TurboBench/blob/master/turbobench_/bench_linux-x86-64/benchmark_Rank.md)
+for the latest results.
+
+These runs use the Silesia corpus, a small and rather dated set of files
+that is not the most representative of real-world data.
+We encourage you to run your own benchmarks with your own data.
+
+MinLZ benchmarks are independent 8MB blocks, both compressed and decompressed
+single threaded. Most of the compared compressors are single block compressed.
+
+RISCV users should use the classic MinLZ blocks since RISCV currently uses scalar fallback.
 
 # Commandline utility
 
