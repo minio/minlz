@@ -437,12 +437,13 @@ func decodeSIMD(src []byte, strict bool, w *SIMDWalker, dw *DictWalker, dict *Di
 		return nil, fmt.Errorf("LZ section size %d larger than the block", lzSize)
 	}
 	lz := int(lzSize)
-	d := simdDecoder{size: size, repeat: 1, out: make([]byte, 0, size), strict: strict, w: w, dw: dw}
+	d := simdDecoder{size: size, repeat: 1, strict: strict, w: w, dw: dw}
+	var content []byte
 	if dict != nil {
 		// The output follows the content, so positions count from its start (SPEC_DICT.md 2.1).
-		d.dict, d.base, d.entries, d.repeat = dict, len(dict.content), typ == 4, dict.repeat
-		d.out = append(make([]byte, 0, d.base+size), dict.content...)
+		d.dict, d.base, d.entries, d.repeat, content = dict, len(dict.content), typ == 4, dict.repeat, dict.content
 	}
+	d.out = append(make([]byte, 0, d.base+size), content...)
 	if err := d.literals(body[lz:]); err != nil {
 		return nil, err
 	}
