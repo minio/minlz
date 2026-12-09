@@ -1273,7 +1273,7 @@ func TestDecodeBlockDictTables(t *testing.T) {
 		}
 		b.pad(4)
 		blk, _ = b.block(4, "", lb)
-		checkDecode(t, "missing "+tc.name, small, blk, nil)
+		checkDecodeErr(t, "missing "+tc.name, small, blk, "which the dictionary doesn't have")
 		// With the table the dictionary has, the block decodes.
 		switch tc.k {
 		case streamLiterals:
