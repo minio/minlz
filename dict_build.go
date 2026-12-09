@@ -33,11 +33,13 @@ import (
 // starts a phrase book for the content (phraseBuilder.start, dict_build_phrases.go), and from effort 2 encodes all
 // the training input with both (count, pass 2), which numbers the entries by their uses there and replaces content
 // that it read rarely (refill). It then trims the phrase book (phraseBuilder.finish), and at the SIMD levels adds
-// dictionary tables (buildDictTables, dict_build_tables.go). Each step is tested on the test samples, which no step
-// builds from. Pass 2 reads a stream in batches; every other step works on the samples in memory.
+// dictionary tables (buildDictTables, dict_build_tables.go). Each step is tested on the test samples, which give no
+// content, phrases or tables, but choose between options, such as which phrases to keep. Pass 2 reads a stream
+// in batches; every other step works on the samples in memory.
 
 // DictBuild is a dictionary that BuildDicts or BuildStreamDicts built for a level, and how it did on the test samples:
-// the samples that were not used for building, to test the dictionary.
+// the samples kept apart to test the dictionaries. They give no content, phrases or tables, but choose between options,
+// such as which phrases to keep (see BuildDicts).
 type DictBuild struct {
 	Level int
 	Dict  *Dict
@@ -259,8 +261,8 @@ func BuildDicts(samples [][]byte, levels []int, opts ...DictBuildOption) ([]Dict
 // is smaller, so the Writer writes larger blocks than those the build sampled and tested.
 //
 // The samples are the first MiB of blocks spread evenly over the stream, where dictionaries help most.
-// A quarter of them, picked as BuildDicts picks its test samples, is kept apart to test the dictionaries,
-// and is not used to build them.
+// A quarter of them, picked as BuildDicts picks its test samples, is kept apart to test the dictionaries: as there,
+// they give no content, phrases or tables, but choose between options, such as which phrases to keep.
 // The stream needs at least 2 blocks, and 4 or more for a reliable result. The samples not kept apart to test need
 // 8 bytes or more in all.
 //
