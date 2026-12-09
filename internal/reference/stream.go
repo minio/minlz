@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"sort"
 
 	"github.com/zeebo/xxh3"
 )
@@ -390,26 +391,25 @@ func (s *streamReader) output(b []byte) {
 // stored entry, from its identifier up to the next listed position (SPEC_DICT.md A.3).
 func (s *streamReader) checkIdentifier(data []byte) error {
 	s.listedAt = nil
-	next := int64(math.MaxInt64)
-	for k, st := range s.idx.Streams {
-		if st.Position == s.at {
-			if !bytes.Equal(data, append([]byte("MinLz"), st.Identifier...)) {
-				return fmt.Errorf("stream identifier at %d is not the one the index lists", s.at)
-			}
-			if st.dict() {
-				s.listedAt = &s.idx.Streams[k]
-			}
-			return nil
+	// Positions and entries increase, so both are searched.
+	k := s.idx.streamOf(s.at)
+	if k >= 0 && s.idx.Streams[k].Position == s.at {
+		st := &s.idx.Streams[k]
+		if !bytes.Equal(data, append([]byte("MinLz"), st.Identifier...)) {
+			return fmt.Errorf("stream identifier at %d is not the one the index lists", s.at)
 		}
-		if st.Position > s.at {
-			next = st.Position
-			break
+		if st.dict() {
+			s.listedAt = st
 		}
+		return nil
 	}
-	for j, e := range s.idx.Blocks {
-		if e.CompressedOffset >= s.at && e.CompressedOffset < next {
-			return fmt.Errorf("entry %d at %d is in the stream at %d, which the index doesn't list", j, e.CompressedOffset, s.at)
-		}
+	next := int64(math.MaxInt64)
+	if k+1 < len(s.idx.Streams) {
+		next = s.idx.Streams[k+1].Position
+	}
+	j := sort.Search(len(s.idx.Blocks), func(j int) bool { return s.idx.Blocks[j].CompressedOffset >= s.at })
+	if j < len(s.idx.Blocks) && s.idx.Blocks[j].CompressedOffset < next {
+		return fmt.Errorf("entry %d at %d is in the stream at %d, which the index doesn't list", j, s.idx.Blocks[j].CompressedOffset, s.at)
 	}
 	return nil
 }
