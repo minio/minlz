@@ -369,9 +369,28 @@ type appendState struct {
 
 var appendStates sync.Pool
 
+// appendBatchHook, when tests set it, sees the estimated memory of the dictionaries of each batch of blocks
+// that AppendDecompressed decodes.
+var appendBatchHook func(held int)
+
+// dictHeld estimates the memory of d as a reader parsed it: the Dict, the chunk it came in, its content and tables,
+// and its phrase book with the directory of all 65536 entry numbers.
+func dictHeld(d *Dict) int {
+	n := 512 + len(d.stored) + cap(d.content)
+	if d.tabs != nil {
+		n += 40 << 10
+	}
+	if p := d.phrases; p != nil {
+		n += cap(p.buf) + 4*len(p.dir)
+	}
+	return n
+}
+
 // AppendDecompressed decodes the stream in src and appends the output to dst.
 // It reads the size of every block first and grows dst once to hold all of them,
 // then decodes the blocks concurrently straight into dst, by up to concurrent goroutines.
+// Blocks keep the dictionaries of their streams until they are decoded: where those of the blocks read would take
+// more than 64 MiB, these blocks are decoded before it reads on, and dst grows again for the blocks after them.
 // If concurrent <= 0, min(runtime.NumCPU, runtime.GOMAXPROCS, 8) is used.
 // If the output would be larger than max bytes, ErrTooLarge is returned; a negative max means no limit.
 // On error, dst holds every block before the one that failed.
@@ -400,8 +419,56 @@ func AppendDecompressed(dst, src []byte, max int64, concurrent int, opts ...Read
 	if max >= 0 && max < limit {
 		limit = max
 	}
-	total := 0
+	start, total := len(dst), 0
+	// decode decodes the blocks read since the last call, whose dictionaries take held bytes,
+	// after the output of the blocks before them. On an error, dst ends before the block that failed.
+	decode := func(held int) error {
+		if appendBatchHook != nil {
+			appendBatchHook(held)
+		}
+		dst = slices.Grow(dst, start+total-len(dst))[:start+total]
+		out := dst[start:]
+		blocks := st.blocks
+
+		var next atomic.Int64
+		var failed atomic.Int64
+		failed.Store(math.MaxInt64)
+		work := func() {
+			var db decBuf
+			for {
+				i := next.Add(1) - 1
+				if i >= int64(len(blocks)) || i > failed.Load() {
+					return
+				}
+				b := &blocks[i]
+				if b.err = b.decode(out[b.off:b.off+b.n:b.off+b.n], r.ignoreCRC, &db); b.err != nil {
+					for f := failed.Load(); i < f && !failed.CompareAndSwap(f, i); f = failed.Load() {
+					}
+				}
+			}
+		}
+		if workers := min(defaultConcurrency(concurrent), len(blocks)); workers > 1 {
+			var wg sync.WaitGroup
+			for range workers - 1 {
+				wg.Go(work)
+			}
+			work()
+			wg.Wait()
+		} else {
+			work()
+		}
+		if f := failed.Load(); f != math.MaxInt64 {
+			dst = dst[:start+blocks[f].off]
+			return blocks[f].err
+		}
+		clear(blocks)
+		st.blocks = blocks[:0]
+		return nil
+	}
 	var walkErr error
+	// dicts has the dictionaries of the blocks read since the last decode, which take held bytes.
+	var dicts map[*Dict]bool
+	held := 0
 	for {
 		var b concBlock
 		if !r.nextBlock(&b, nil, nil) {
@@ -412,44 +479,27 @@ func AppendDecompressed(dst, src []byte, max int64, concurrent int, opts ...Read
 			walkErr = ErrTooLarge
 			break
 		}
+		if d := b.d; d != nil && !dicts[d] {
+			// Many streams with dictionaries of their own would hold all of them until the blocks decode.
+			n := dictHeld(d)
+			if held+n > keepBufMax && len(st.blocks) > 0 {
+				if err := decode(held); err != nil {
+					return dst, err
+				}
+				clear(dicts)
+				held = 0
+			}
+			if dicts == nil {
+				dicts = make(map[*Dict]bool)
+			}
+			dicts[d], held = true, held+n
+		}
 		b.off = total
 		total += b.n
 		st.blocks = append(st.blocks, b)
 	}
-	start := len(dst)
-	dst = slices.Grow(dst, total)[:start+total]
-	out := dst[start:]
-	blocks := st.blocks
-
-	var next atomic.Int64
-	var failed atomic.Int64
-	failed.Store(math.MaxInt64)
-	work := func() {
-		var db decBuf
-		for {
-			i := next.Add(1) - 1
-			if i >= int64(len(blocks)) || i > failed.Load() {
-				return
-			}
-			b := &blocks[i]
-			if b.err = b.decode(out[b.off:b.off+b.n:b.off+b.n], r.ignoreCRC, &db); b.err != nil {
-				for f := failed.Load(); i < f && !failed.CompareAndSwap(f, i); f = failed.Load() {
-				}
-			}
-		}
-	}
-	if workers := min(defaultConcurrency(concurrent), len(blocks)); workers > 1 {
-		var wg sync.WaitGroup
-		for range workers - 1 {
-			wg.Go(work)
-		}
-		work()
-		wg.Wait()
-	} else {
-		work()
-	}
-	if f := failed.Load(); f != math.MaxInt64 {
-		return dst[:start+blocks[f].off], blocks[f].err
+	if err := decode(held); err != nil {
+		return dst, err
 	}
 	return dst, walkErr
 }

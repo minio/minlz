@@ -1277,6 +1277,54 @@ func TestReaderDictReuse(t *testing.T) {
 	}
 }
 
+// TestAppendDecompressedDictBatches checks that AppendDecompressed decodes the blocks it has read before their
+// dictionaries take more than keepBufMax, and reads on: many streams with phrase books of their own decode in batches,
+// where max and errors stop it as in one, with the output before them.
+func TestAppendDecompressedDictBatches(t *testing.T) {
+	const n = 300
+	src := []byte("abcdefgh abcdefgh abcdefgh")
+	var stream, want []byte
+	var starts []int
+	for i := range n {
+		d := testPhraseDict(t, fmt.Appendf(nil, "c%04d", i), -1, []string{"abcdefgh "})
+		starts = append(starts, len(stream))
+		stream = append(stream, testDictStream(t, src, 1, WriterDict(d), WriterLevel(LevelSmallest), WriterBlockSize(4<<10))...)
+		want = append(want, src...)
+	}
+	var held []int
+	appendBatchHook = func(n int) { held = append(held, n) }
+	defer func() { appendBatchHook = nil }()
+	for _, c := range []int{1, 4} {
+		held = held[:0]
+		if got, err := AppendDecompressed(nil, stream, -1, c); err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("cpu%d: %d bytes, %v; want %d", c, len(got), err, len(want))
+		}
+		if len(held) < 2 || slices.Max(held) > keepBufMax {
+			t.Fatalf("cpu%d: batches holding %v bytes of dictionaries, want 2 or more of at most %d", c, held, keepBufMax)
+		}
+		for _, k := range []int{100, n - 1} {
+			got, err := AppendDecompressed(nil, stream, int64(k*len(src)), c)
+			if err != ErrTooLarge || !bytes.Equal(got, want[:k*len(src)]) {
+				t.Fatalf("cpu%d, max %d: %d bytes, %v", c, k*len(src), len(got), err)
+			}
+		}
+		// A damaged block in the first batch, and in the last.
+		for _, k := range []int{10, n - 10} {
+			bad := bytes.Clone(stream)
+			chunks := testSplitChunks(bad[starts[k]:])
+			if chunks[2][0] != chunkTypeMinLZCompressedData {
+				t.Fatalf("stream %d: chunk %#x after the dictionary", k, chunks[2][0])
+			}
+			bad[starts[k]+len(chunks[0])+len(chunks[1])+len(chunks[2])-1] ^= 1
+			wantBad, wantErr := io.ReadAll(NewReader(bytes.NewReader(bad)))
+			got, err := AppendDecompressed(nil, bad, -1, c)
+			if err == nil || wantErr == nil || !bytes.Equal(got, wantBad) || len(got) != k*len(src) {
+				t.Fatalf("cpu%d, stream %d damaged: %d bytes, %v; Read %d bytes, %v", c, k, len(got), err, len(wantBad), wantErr)
+			}
+		}
+	}
+}
+
 // TestReaderDictChunks checks that readers take dictionary chunks only right after an identifier with the dictionary flag,
 // and blocks of types 2-5 only in streams with a dictionary that they fit after, in chunks of their kind.
 func TestReaderDictChunks(t *testing.T) {
