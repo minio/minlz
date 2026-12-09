@@ -17,11 +17,12 @@ The spec versioning follows [semantic versioning](https://semver.org/).
 * v1.1: Adds [SIMD Blocks](SPEC_SIMD.md).
 * v1.2: Adds [Dictionaries](SPEC_DICT.md), and the indexes of concatenated streams (4.12.1).
   It also clarifies these rules, which apply without dictionaries too:
-  * The single byte 0 is the only encoding of an empty block: a decoded size of 0 must be followed by at least one byte (1.0, 1.1).
+  * The single byte 0 is the only encoding of an empty block (1.0). In a block, a size of 0 after that byte means
+    the rest of the block is literals, and at least one byte must follow it (1.1). In chunks 0x02 and 0x03 the size must not be 0 (4.4, 4.5).
   * The checksum of chunk 0x03 covers the block after its size, not the size (4.5).
   * No block may follow an EOF chunk before the next stream identifier (4.6).
   * An index covers the data from its compressed offset 0, a stream identifier, up to the index chunk,
-    including padding and skippable chunks after the last EOF chunk. CompressedSize is the size of that data (4.12, 4.12.1).
+    including padding and skippable chunks after the last EOF chunk. CompressedSize is the size of that data if known, and -1 otherwise (4.12, 4.12.1).
 
 # BLOCK FORMAT
 
@@ -56,6 +57,7 @@ Maximum uncompressed block size is 8 MiB = 8,388,608 bytes.
 
 If this value is 0, the rest of the block should be emitted as literals. At least one byte must follow:
 a value of 0 with nothing after it is invalid, as a 0-byte block is a single 0 byte (1.0).
+This applies to blocks with the MinLZ indicator (1.0): in chunks 0x02 and 0x03 a value of 0 is invalid (4.4, 4.5).
 
 A compressed block may not be bigger than the decompressed block after reading the header.
 
@@ -442,7 +444,7 @@ SIMD blocks are stored as chunk type 0x10.
 A CRC32C (see section 3) checksum of the *uncompressed* 
 data is stored at the beginning of the block.
 
-Chunks with 0 decompressed bytes are not allowed, 
+Chunks with a size of 0 (1.1) are not allowed,
 as well as blocks with decompressed size less than compressed size.
 
 ### 4.5. MinLZ Compressed data - Compressed CRC (chunk type 0x03).
@@ -454,7 +456,7 @@ A CRC32C (see section 3) checksum of the *compressed*
 data is stored at the beginning of the block.
 It covers the block after its size (1.1), not the size.
 
-Chunks with 0 decompressed bytes are not allowed,
+Chunks with a size of 0 (1.1) are not allowed,
 as well as blocks with decompressed size less than compressed size.
 
 If possible prefer type `0x02` over this.

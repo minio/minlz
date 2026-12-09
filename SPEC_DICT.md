@@ -124,7 +124,7 @@ The comment, the phrase book and the content are each stored as a MinLZ block (t
 starting with its indicator byte, which must be 0. They must not use a dictionary.
 The SIMD flag of the stream identifier ([SPEC.md](SPEC.md) 4.1) does not apply to them.
 
-A MinLZ block with decoded size 0 holds its bytes as they are, at least one ([SPEC.md](SPEC.md) 1.1). An empty section is the block `00`.
+A MinLZ block with a size of 0 holds the bytes after it as they are, at least one ([SPEC.md](SPEC.md) 1.1). An empty section is the block `00`.
 
 ### 1.7 Comment
 
@@ -180,7 +180,7 @@ The output of the block is what follows the content.
 ### 2.2 Size Limits
 
 The decoded size in the header is the size of the block alone. It is at least 1:
-the form of [SPEC.md](SPEC.md) 1.1 with decoded size 0, which holds the bytes as they are, is only for type 0 blocks.
+the form of [SPEC.md](SPEC.md) 1.1 with a size of 0, which holds the bytes after it as they are, is only for type 0 blocks.
 The content plus the decoded size must not exceed 8 MiB.
 
 The other limits count only the block: the chunk and literal block limits ([SPEC_SIMD.md](SPEC_SIMD.md) 1.1),
@@ -503,7 +503,7 @@ A 0x22 chunk that resolves to no dictionary is reported as a missing dictionary 
 
 These notes are not part of the format.
 
-* A dictionary of content alone can be stored as its ID, a flags byte of 0, and the content as a MinLZ block with decoded size 0:
+* A dictionary of content alone can be stored as its ID, a flags byte of 0, and the content as a MinLZ block with a size of 0:
   `00 00` followed by the content, or the single byte 0 for an empty content.
   Implementations that store it this way give the same content the same ID (1.1).
 * A decoder can keep the content at the start of its output buffer, and decode each block after it.
