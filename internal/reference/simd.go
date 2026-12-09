@@ -452,11 +452,12 @@ func decodeSIMD(src []byte, strict bool, w *SIMDWalker, dw *DictWalker, dict *Di
 			return nil, err
 		}
 	}
+	// The literals left end the output, which they must fill before the walker gets them.
+	if n := len(d.out) - d.base + len(d.lits) - d.l; n != size {
+		return nil, fmt.Errorf("decoded %d bytes, want %d", n, size)
+	}
 	d.dw.literals(len(d.out)-d.base, len(d.lits)-d.l)
 	d.out = append(d.out, d.lits[d.l:]...)
-	if len(d.out)-d.base != size {
-		return nil, fmt.Errorf("decoded %d bytes, want %d", len(d.out)-d.base, size)
-	}
 	return d.out[d.base:], nil
 }
 

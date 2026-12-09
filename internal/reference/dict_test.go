@@ -1708,6 +1708,16 @@ func TestWalkBlockDictSIMD(t *testing.T) {
 	if _, err := WalkBlockDict(nil, plain, &DictWalker{SIMD: &SIMDWalker{Entry: func(int, int, int, int, int) { records++ }}}); err != nil || records == 0 {
 		t.Fatalf("type 1: %v, %d records", err, records)
 	}
+	// Trailing literals past the decoded size are not reported.
+	tail, tailOut := buildSIMD(d, 2, func(b *simdBuilder) { b.chunk(0, sop{lits: "a", off: 100, ml: 4}) })
+	size := len(tailOut) - 1
+	if _, err := WalkBlockDict(d, withHeader(tail, 2, size), &DictWalker{Literals: func(pos, n int) {
+		if pos+n > size {
+			t.Errorf("%d literals at %d, past the decoded size %d", n, pos, size)
+		}
+	}}); err == nil {
+		t.Error("trailing literals past the decoded size: no error")
+	}
 }
 
 // TestDictParts checks the content, repeat position and tables that Dict returns.
