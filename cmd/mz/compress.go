@@ -568,7 +568,8 @@ func processBlock(recomp *bool, filename string, ext string, outFile *string, qu
 		}
 		encode, decode := minlz.Encode, minlz.Decode
 		if dict != nil {
-			if size+int64(dict.ContentSize()) > minlz.MaxBlockSize {
+			// Stored blocks don't use the dictionary.
+			if level != minlz.LevelUncompressed && size+int64(dict.ContentSize()) > minlz.MaxBlockSize {
 				exitErr(fmt.Errorf("maximum block size of 8MB minus the %d bytes of dictionary content exceeded", dict.ContentSize()))
 			}
 			encode = func(dst, src []byte, level int) ([]byte, error) { return dict.Encode(dst, src, level) }

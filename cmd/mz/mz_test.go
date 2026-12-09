@@ -1383,6 +1383,13 @@ func TestDictStreams(t *testing.T) {
 	testWriteFiles(t, dir, map[string][]byte{file: d.Bytes()})
 	mzFail(t, dir, "give the dictionary of the block with -dict", "d", "-o", "y", "x.mzb")
 	mzFail(t, dir, "give one -dict", "d", "-dict", "d.mzd,d.mzd", "-o", "y", "x.mzb")
+	// Blocks hold the content and the block, but stored blocks don't use the dictionary.
+	big := bytes.Repeat([]byte{'b'}, minlz.MaxBlockSize)
+	testWriteFiles(t, dir, map[string][]byte{"big": big})
+	mzFail(t, dir, "maximum block size of 8MB minus", "c", "-block", "-dict", "d.mzd", "-o", "big.mzb", "big")
+	mzOK(t, dir, "c", "-q", "-block", "-0", "-verify", "-dict", "d.mzd", "-o", "big.mzb", "big")
+	mzOK(t, dir, "d", "-q", "-dict", "d.mzd", "-o", "big", "big.mzb")
+	testFileIs(t, dir, "big", big)
 
 	// No output overwrites a -dict file, which streams that only name the dictionary need.
 	testWriteFiles(t, dir, map[string][]byte{"d.mzs": d.Bytes()})
