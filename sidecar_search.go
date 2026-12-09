@@ -54,6 +54,8 @@ type pendingDecode struct {
 	// the previous block. In that case prevBlock is cleared after this
 	// block so a single false positive doesn't cascade into the next.
 	tableNoMatch bool
+	// lead is the lead of the skipped block before this one (SidecarSearcher.lead).
+	lead int
 }
 
 // SidecarSearcher searches a main MinLZ data stream (via io.ReaderAt) using
@@ -88,7 +90,12 @@ type SidecarSearcher struct {
 	// Search state.
 	prevBlock []byte // decoded previous block (nil if not yet decoded / skipped)
 	prevLazy  *lazyMainBlock
-	deferred  []deferredMatch // pending ErrSearchForward re-dispatches, in stream order
+	// lead is set while prevLazy holds a block skipped on its table: the number
+	// of pattern bytes before the first prefix of that table (patternLead). A
+	// match can start that many bytes before the end of the skipped block, so the
+	// next block decides whether it must be decoded after all (lookBack).
+	lead     int
+	deferred []deferredMatch // pending ErrSearchForward re-dispatches, in stream order
 	// tailBuf holds the last len(pattern)-1 bytes of the current contiguous run
 	// of decoded blocks (mirrors BlockSearcher.tailBuf). It lets the boundary
 	// scan and the skip/defer guards see a match that straddles 3+ blocks — e.g.
@@ -228,6 +235,7 @@ func (s *SidecarSearcher) Search(pattern []byte, fn func(SearchResult) error) er
 	s.deferred = nil
 	s.prevBlock = nil
 	s.prevLazy = nil
+	s.lead = 0
 	s.tailBuf = s.tailBuf[:0]
 	s.tailRescue = false
 	s.skippedOff = -1
@@ -438,7 +446,18 @@ func (s *SidecarSearcher) Search(pattern []byte, fn func(SearchResult) error) er
 				}
 				s.countSkipped(ref.offset)
 				s.tailRescue = false
-				skip, anyUsable, emptySkip := s.blockDecision(tables, pattern)
+				lead := s.lead
+				s.lead = 0
+				// A match from the skipped block before can pass a block shorter than the
+				// pattern, whose table then lacks it: decode the skipped block first, so
+				// the boundary checks below see its tail.
+				if lead > 0 && ref.uncompSize < len(pattern)-1 {
+					if err := s.lookBack(nil, pattern, lead, ref.offset); err != nil {
+						return err
+					}
+					lead = 0
+				}
+				skip, anyUsable, emptySkip, skipLead := s.blockDecision(tables, pattern)
 				if s.bail && !anyUsable {
 					return ErrSearchTablesUnusable
 				}
@@ -480,6 +499,7 @@ func (s *SidecarSearcher) Search(pattern []byte, fn func(SearchResult) error) er
 						}
 					}
 					s.blockStart += int64(ref.uncompSize)
+					s.lead = skipLead
 					continue
 				}
 				// Deferred-decode optimisation (SPEC §B.4): when the table
@@ -533,7 +553,7 @@ func (s *SidecarSearcher) Search(pattern []byte, fn func(SearchResult) error) er
 						return err
 					}
 				}
-				batch = append(batch, pendingDecode{ref: ref, tables: tables, tableNoMatch: skip})
+				batch = append(batch, pendingDecode{ref: ref, tables: tables, tableNoMatch: skip, lead: lead})
 			}
 
 		case chunkTypeEOF:
@@ -579,6 +599,7 @@ func (s *SidecarSearcher) Search(pattern []byte, fn func(SearchResult) error) er
 			s.pending = nil
 			s.prevBlock = nil
 			s.prevLazy = nil
+			s.lead = 0
 			s.tailBuf = s.tailBuf[:0]
 			s.streamInfos = s.streamInfos[:0]
 			streamOpen = false
@@ -631,6 +652,7 @@ func (s *SidecarSearcher) Search(pattern []byte, fn func(SearchResult) error) er
 			s.blockStart = 0
 			s.prevBlock = nil
 			s.prevLazy = nil
+			s.lead = 0
 			s.tailBuf = s.tailBuf[:0]
 
 		default:
@@ -787,12 +809,14 @@ func (s *SidecarSearcher) resolveSideDeferred(nextTables []blockTableEntry, batc
 //     be decoded.
 //   - If no tables are usable (or none are present at all), the caller falls
 //     back to decode (or bails).
-func (s *SidecarSearcher) blockDecision(tables []blockTableEntry, pattern []byte) (skip, anyUsable, emptySkip bool) {
+//
+// lead is the patternLead of the table that proves absence.
+func (s *SidecarSearcher) blockDecision(tables []blockTableEntry, pattern []byte) (skip, anyUsable, emptySkip bool, lead int) {
 	if len(tables) == 0 {
 		if s.collectStats {
 			s.stats.TablesMissing++
 		}
-		return false, false, false
+		return false, false, false, 0
 	}
 	for i := range tables {
 		t := &tables[i]
@@ -809,7 +833,7 @@ func (s *SidecarSearcher) blockDecision(tables []blockTableEntry, pattern []byte
 		if !mightMatch {
 			// emptySkip: an all-zero table can't prove absence in a no-overlap
 			// final block, so the caller must scan that block at end-of-stream.
-			return true, true, tableAllZero(t.table)
+			return true, true, tableAllZero(t.table), patternLead(&t.cfg, pattern)
 		}
 	}
 	if !anyUsable {
@@ -817,7 +841,7 @@ func (s *SidecarSearcher) blockDecision(tables []blockTableEntry, pattern []byte
 			s.stats.TablesUnusable++
 		}
 	}
-	return false, anyUsable, false
+	return false, anyUsable, false, 0
 }
 
 // decodeBatch issues one (or, in pathological cases, more) ReadAt(s) to fetch
@@ -1001,6 +1025,11 @@ func (s *SidecarSearcher) processBlock(r blockScan, pd pendingDecode, pattern []
 		s.stats.UncompBytesSearched += int64(len(decoded))
 	}
 	s.blockMatches = 0
+	if pd.lead > 0 {
+		if err := s.lookBack(decoded, pattern, pd.lead, pd.ref.offset); err != nil {
+			return err
+		}
+	}
 	blockOff := s.blockStart
 	s.blockStart += int64(len(decoded))
 	if len(s.deferred) > 0 {
@@ -1031,6 +1060,34 @@ func (s *SidecarSearcher) processBlock(r blockScan, pd pendingDecode, pattern []
 	if s.prevBlock == nil {
 		s.recycle(decoded)
 	}
+	return nil
+}
+
+// lookBack decodes the skipped block held in prevLazy for the boundary scan of
+// blk, the block of the reference at nextOff, when blk continues the pattern from
+// one of the last lead bytes of the skipped block: a match can start there without
+// a window in its table (see lead). With blk nil it decodes the skipped block
+// regardless. The block of blk starts at s.blockStart.
+func (s *SidecarSearcher) lookBack(blk, pattern []byte, lead int, nextOff int64) error {
+	lb := s.prevLazy
+	if lb == nil || blk != nil && !leadContinues(blk, pattern, min(lead, lb.uncompSize)) {
+		return nil
+	}
+	prev, err := readAndDecodeMainBlock(lb.main, lb.offset, lb.uncompSize, lb.maxBlock, lb.simd, lb.ignoreCRC)
+	if err != nil {
+		return err
+	}
+	if s.collectStats {
+		// Re-classify the block: decoded for the boundary scan, not skipped. countSkipped counted it already.
+		s.stats.BlocksSkipped--
+		s.stats.CompBytesSkipped -= nextOff - lb.offset - 4
+		s.stats.BlocksSearched++
+		s.stats.BlocksBoundaryScanned++
+		s.stats.UncompBytesSearched += int64(len(prev))
+	}
+	s.prevBlock = prev
+	s.prevLazy = nil
+	s.updateTail(prev, s.blockStart, len(pattern)-1)
 	return nil
 }
 

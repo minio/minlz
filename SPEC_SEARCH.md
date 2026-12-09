@@ -329,8 +329,9 @@ data is a valid prefix value. This means:
   starts — reading the remainder of the prefix and the value from the overlap.
   Block N+1 cannot index it (its prefix is only partly in block N+1's data).
 
-An empty prefix table (all zero bits) indicates that no prefix bytes exist
-in the block, allowing the searcher to skip it entirely.
+An empty prefix table (all zero bits) indicates that no prefix starts in the
+block. A pattern can still start in the last bytes of the block when its first
+prefix starts in the next block; see Appendix B.2.3.
 
 #### 3.3.2 Table Type 2
 
@@ -434,11 +435,13 @@ if checked == 0:
 This means the pattern does **not** need to start with a prefix byte.
 Any prefix byte found inside the pattern produces a checkable window.
 
-See Appendix B.2.2 for boundary handling when prefix windows are absent but the raw first window is present.
+See Appendix B.2.2 for boundary handling when prefix windows are absent but the raw first window is present,
+and B.2.3 for a match that starts in the block before its first prefix byte.
 
 For example, with prefix bytes `"` and `:` and matchLen 6, searching for `stamp":"1679909263`
 finds `"` at positions 5 and 7, and `:` at position 6. The windows `:"1679`, `"16799`,
-and `167990` are all checked. If any is absent, the block is skipped.
+and `167990` are all checked. If any is absent, the pattern can't start in the block,
+other than in its last 5 bytes (B.2.3).
 
 If the pattern contains no prefix bytes at all (e.g. `stamp`), the table cannot
 help and the searcher must fall back to decoding the block.
@@ -472,7 +475,8 @@ and the searcher falls back.
 
 For example, with prefix `":"`, matchLen 4, and extras 3, searching for
 `stamp":"1679909263` finds `":"` at position 5. The windows `1679`, `6799`, `7990`,
-`9909` are all checked.
+`9909` are all checked. As for types 2 and 3, a match can also start in the last 5
+bytes of the block, before the prefix (B.2.3).
 
 ### A.5 Fallback Behavior
 
@@ -579,10 +583,32 @@ else:
 This works because the overlap tail in the encoder indexes boundary positions
 where the preceding byte in the block data is a valid prefix byte. The hash of
 the first `matchLen` bytes of the pattern matches exactly what the overlap tail
-hashed for that boundary position.
+hashed for that boundary position. It only covers a match that a prefix byte comes
+right before; B.2.3 covers the others.
 
 If no prefix bytes appear in the pattern at all (`canUse=false`), the searcher
 falls back to full decode — all blocks are decoded and searched.
+
+#### B.2.3 Matches Before the First Prefix
+
+For a prefix table, let `j` be the number of pattern bytes before its first prefix:
+the position of the first prefix byte in the pattern (types 2 and 3), or of the first
+occurrence of the long prefix (type 4). A match can start in the last `j` bytes of
+block N. Its first prefix, and every prefix after it, then starts in block N+1, so
+block N's table holds no window of the match, and an empty table doesn't rule it out
+either. For types 2 and 3 the raw first window of B.2.2 is only set when a prefix byte
+comes right before the match.
+
+A searcher that skips block N on its table checks for such a match when block N+1 is
+decoded: if block N+1 starts with `pattern[k:]` for some `k` from 1 to `j`, or is a start
+of `pattern[k:]` when shorter, it decodes block N and includes its last bytes in the
+boundary check of block N+1 (B.3). Otherwise block N stays skipped.
+
+When block N+1 holds at least `len(pattern) - 1` bytes, such a match has all its windows
+in block N+1's table, so block N+1 is neither skipped nor deferred (B.4) while one is
+possible, and the check above sees it. A shorter block N+1 can be skipped or deferred
+while the match goes on in the blocks after it, so before deciding on such a block the
+searcher decodes block N, and the boundary checks of B.3 decide.
 
 ### B.3 Searcher: Previous Block Access
 
@@ -602,8 +628,11 @@ match can straddle three or more blocks; the tail must therefore span as many pr
 blocks as needed to cover `len(pattern)-1` bytes. The tail is reset whenever a block
 is skipped or deferred (its bytes are not decoded, breaking contiguity). The overlap
 indexing in B.1 ensures that if a pattern starts in block N, block N's table has
-the first window set (for type 1) or the raw first window set (for prefix types,
-via the overlap tail), so block N is decoded and contributes to the tail for block N+1.
+the first window set (for type 1). For prefix types it has the first prefix window
+set when that prefix starts in block N, or the raw first window set when a prefix byte
+comes right before the match (B.2.2), so block N is decoded and contributes to the tail
+for block N+1. A match that starts before its first prefix in the last bytes of block N
+is found as B.2.3 describes.
 
 A searcher should not skip a block if the boundary tail could start a match reaching
 into it. A boundary match is possible only when some suffix of that tail
@@ -672,7 +701,8 @@ block; see B.1). The encoder records, for every prefix occurrence that STARTS in
 block N — including one whose prefix byte is its last byte, or whose multi-byte
 prefix straddles into block N+1 — all `Extra Matches + 1` windows that follow it
 (section 3.3.1, B.1). So a tabled block holds every prefix-context window of every
-occurrence starting in it; there is no boundary "blind spot".
+prefix occurrence starting in it; there is no boundary "blind spot" for those. A match
+that starts in the block before its first prefix has no window there (B.2.3).
 
 When the overlap is unavailable — a mid-stream `Flush`, where the next block's
 bytes don't exist yet — the block is emitted with **no search table** (its `0x47`

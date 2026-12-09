@@ -735,6 +735,11 @@ func FuzzCompressedSearchRoundtrip(f *testing.F) {
 	f.Add([]byte("the quick brown fox jumps over the lazy dog. this string is repeated. the quick brown fox jumps over the lazy dog."), []byte("fox"), 4, false)
 	f.Add(bytes.Repeat([]byte("abcdefgh"), 1024), []byte("abcd"), 6, false)
 	f.Add([]byte("key1=value1&key2=value2&key3=value3"), []byte("value"), 4, true)
+	// Issue #138: data[0] makes ',' the prefix, so a match can start before it in the last bytes of block 0.
+	lead := bytes.Repeat([]byte("x"), 3*minBlockSize)
+	lead[0] = ','
+	copy(lead[minBlockSize-2:], "QQQ,wxyz")
+	f.Add(lead, []byte("QQQ,wxyz"), 4, true)
 	f.Fuzz(func(t *testing.T, data, pattern []byte, matchLen int, usePrefix bool) {
 		if len(data) < 64 || len(pattern) < 1 || len(pattern) > 100 {
 			return
@@ -743,8 +748,9 @@ func FuzzCompressedSearchRoundtrip(f *testing.F) {
 			return
 		}
 		cfg := NewSearchTableConfig().WithMatchLen(matchLen).WithCompression(CompressedSearchForce())
-		if usePrefix && pattern[0] != 0 {
-			cfg = cfg.WithBytePrefix(pattern[0])
+		// The prefix is the first byte of the pattern that equals data[0], or its first byte.
+		if at := max(bytes.IndexByte(pattern, data[0]), 0); usePrefix && pattern[at] != 0 {
+			cfg = cfg.WithBytePrefix(pattern[at])
 		}
 		var buf bytes.Buffer
 		w := NewWriter(&buf,
@@ -768,31 +774,15 @@ func FuzzCompressedSearchRoundtrip(f *testing.F) {
 			t.Fatalf("roundtrip mismatch len=%d want=%d", len(decoded), len(data))
 		}
 
-		// 2) Compute reference matches (every occurrence of pattern in data;
-		// for prefix tables, only occurrences preceded by the prefix byte).
+		// 2) Compute reference matches: every occurrence of pattern in data.
 		var expected []int64
-		if usePrefix {
-			pfx := pattern[0]
-			needle := append([]byte{pfx}, pattern...)
-			off := 0
-			for {
-				idx := bytes.Index(data[off:], needle)
-				if idx < 0 {
-					break
-				}
-				expected = append(expected, int64(off+idx+1))
-				off += idx + 1
+		for off := 0; ; {
+			idx := bytes.Index(data[off:], pattern)
+			if idx < 0 {
+				break
 			}
-		} else {
-			off := 0
-			for {
-				idx := bytes.Index(data[off:], pattern)
-				if idx < 0 {
-					break
-				}
-				expected = append(expected, int64(off+idx))
-				off += idx + 1
-			}
+			expected = append(expected, int64(off+idx))
+			off += idx + 1
 		}
 		if len(expected) == 0 {
 			return
