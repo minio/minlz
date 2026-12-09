@@ -161,8 +161,9 @@ func ReaderDictResolver(fn func(id uint64) (*Dict, error)) ReaderOption {
 	}
 }
 
-// ReaderMaxDictSize sets the size of the largest dictionary that a stream can embed, as stored in the stream:
-// the size of Dict.Bytes without a comment. Larger ones give ErrTooLarge.
+// ReaderMaxDictSize sets the size of the largest dictionary that a stream can embed, as stored in the stream,
+// with its comment if the stream stores one. Writer stores dictionaries without their comments: for its streams,
+// that is the size of Dict.Bytes without a comment. Larger ones give ErrTooLarge.
 // The default allows the largest dictionary, about 4.4 MB.
 // The content and the phrase book of a dictionary can be stored compressed, so whatever its stored size,
 // a dictionary that the reader keeps can take up to about 4.7 MB more memory. A ReadSeeker keeps up to 8 of them
