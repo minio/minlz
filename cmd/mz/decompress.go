@@ -96,7 +96,8 @@ Extensions on downloaded files are ignored. Only http response code 200 is accep
 Streams compressed with a dictionary that they don't include need it. It is given
 with -dict, or found as <id>`+minlzDictExt+` next to the input, in the current directory,
 in -dict.dir or in the directories of MZ_DICT_PATH, in this order.
-Blocks compressed with a dictionary need it given with -dict.
+Blocks compressed with a dictionary need it given with -dict. Blocks don't name their
+dictionary, so another dictionary may decode a block to wrong output, which -verify can't detect.
 
 Options:`)
 		fs.PrintDefaults()
