@@ -952,6 +952,9 @@ func streamChunks(br *bufio.Reader, rep *fileReport, opts statsOpts, submit func
 
 		switch ct {
 		case chunkStreamID:
+			if wantEOF {
+				return fmt.Errorf("stream identifier before the 0x20 EOF chunk of the stream: %w", minlz.ErrCorrupt)
+			}
 			body := make([]byte, clen)
 			if _, err := io.ReadFull(br, body); err != nil {
 				return err

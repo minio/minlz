@@ -880,6 +880,9 @@ func TestStatsDictFraming(t *testing.T) {
 		{"block after the stream", [][]byte{chunk(chunkStreamID, []byte("MinLz\x8a\x01")), dict, block(4), eof, block(4)}, nil, "before stream identifier"},
 		{"stream without a dictionary after one", [][]byte{chunk(chunkStreamID, []byte("MinLz\x8a\x01")), dict, block(4), eof,
 			chunk(chunkStreamID, []byte("MinLz\x0a")), block(4), eof}, minlz.ErrCorrupt, ""},
+		// As readers do, a stream must end with its EOF chunk before the next starts.
+		{"identifier before the EOF chunk", [][]byte{chunk(chunkStreamID, []byte("MinLz\x8a\x01")), dict, block(4),
+			chunk(chunkStreamID, []byte("MinLz\x8a\x01")), dict, block(4), eof}, minlz.ErrCorrupt, ""},
 	} {
 		err := analyzeStream(bufio.NewReader(bytes.NewReader(slices.Concat(tc.stream...))), &fileReport{}, statsOpts{cpu: 1})
 		switch {
