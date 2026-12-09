@@ -444,6 +444,14 @@ func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err erro
 	if err != nil {
 		return err
 	}
+	writeInfos := func(w io.Writer) error {
+		for i := range cfgs {
+			if _, err := w.Write(cfgs[i].marshalSearchInfoChunk()); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 
 	// Compute the largest overlap needed across configs. Type 4 with
 	// extras=E needs matchLen+E-1 bytes of overlap from the next block;
@@ -457,11 +465,12 @@ func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err erro
 
 	// Write sidecar stream header + 0x44 info chunks (one per config).
 	// The identifiers are those of the stream, with any hints (SPEC_SEARCH.md 1.1).
+	// With a dictionary, the info chunks wait for its content, which sizes the tables.
 	if _, err := dst.Write(hdr); err != nil {
 		return err
 	}
-	for i := range cfgs {
-		if _, err := dst.Write(cfgs[i].marshalSearchInfoChunk()); err != nil {
+	if !wantDict {
+		if err := writeInfos(dst); err != nil {
 			return err
 		}
 	}
@@ -582,6 +591,17 @@ func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err erro
 			if dict, err = o.dicts.read(cr.src, chunkType, chunkLen); err != nil {
 				return err
 			}
+			// Blocks with the dictionary output up to the block size less its content, which a Writer sizes its tables for.
+			bs := maxBlock
+			if cl := len(dict.content); cl < bs {
+				bs -= cl
+			}
+			if cfgs, err = streamCfgs(bs); err != nil {
+				return err
+			}
+			if err := writeInfos(q); err != nil {
+				return err
+			}
 			if _, err := q.Write(appendRemoteBlockRef(nil, chunkOffset, maxBlock)); err != nil {
 				return err
 			}
@@ -634,9 +654,8 @@ func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err erro
 			if _, err := q.Write(append(appendChunkHeader(nil, ChunkTypeStreamIdentifier, chunkLen), payload...)); err != nil {
 				return err
 			}
-			for i := range cfgs {
-				info := cfgs[i].marshalSearchInfoChunk()
-				if _, err := q.Write(info); err != nil {
+			if !wantDict {
+				if err := writeInfos(q); err != nil {
 					return err
 				}
 			}

@@ -1054,30 +1054,37 @@ func TestBuildSidecar_ConcatenatedBlockSizes(t *testing.T) {
 }
 
 // The Writer takes block overlap from its input, BuildSidecar from the next decoded block.
+// A dictionary whose content takes most of the block size makes smaller blocks, with smaller tables.
 func TestBuildSidecar_MatchesWriterSidecar(t *testing.T) {
 	const bs = 32 << 10
 	data := makeTestData(40 * bs)
 	for i := bs; i < len(data); i += bs {
 		copy(data[i-(i/bs)%12:], `"msg":"UNIQUE-NEEDLE"`)
 	}
-	for _, cfg := range []SearchTableConfig{
-		NewSearchTableConfig().WithMatchLen(6),
-		NewSearchTableConfig().WithMatchLen(4).WithBytePrefix('"'),
-		NewSearchTableConfig().WithMatchLen(4).WithLongPrefix([]byte(`"msg":"`)).WithExtras(8),
-	} {
-		var main, want, got bytes.Buffer
-		w := NewWriter(&main, WriterBlockSize(bs), WriterConcurrency(1), WriterSearchTable(cfg), WriterSidecar(&want))
-		if _, err := w.Write(data); err != nil {
-			t.Fatal(err)
-		}
-		if err := w.Close(); err != nil {
-			t.Fatal(err)
-		}
-		if err := BuildSidecar(&got, bytes.NewReader(main.Bytes()), SidecarSearchTable(cfg), SidecarConcurrency(8)); err != nil {
-			t.Fatal("BuildSidecar:", err)
-		}
-		if !bytes.Equal(got.Bytes(), want.Bytes()) {
-			t.Errorf("%v: BuildSidecar output (%d bytes) differs from WriterSidecar (%d bytes)", cfg, got.Len(), want.Len())
+	d, err := NewDict(testDictRecords(1, 24<<10), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, opt := range []WriterOption{WriterLevel(LevelBalanced), WriterDict(d)} {
+		for _, cfg := range []SearchTableConfig{
+			NewSearchTableConfig().WithMatchLen(6),
+			NewSearchTableConfig().WithMatchLen(4).WithBytePrefix('"'),
+			NewSearchTableConfig().WithMatchLen(4).WithLongPrefix([]byte(`"msg":"`)).WithExtras(8),
+		} {
+			var main, want, got bytes.Buffer
+			w := NewWriter(&main, WriterBlockSize(bs), WriterConcurrency(1), WriterSearchTable(cfg), WriterSidecar(&want), opt)
+			if _, err := w.Write(data); err != nil {
+				t.Fatal(err)
+			}
+			if err := w.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if err := BuildSidecar(&got, bytes.NewReader(main.Bytes()), SidecarSearchTable(cfg), SidecarConcurrency(8)); err != nil {
+				t.Fatal("BuildSidecar:", err)
+			}
+			if !bytes.Equal(got.Bytes(), want.Bytes()) {
+				t.Errorf("%v: BuildSidecar output (%d bytes) differs from WriterSidecar (%d bytes)", cfg, got.Len(), want.Len())
+			}
 		}
 	}
 }
