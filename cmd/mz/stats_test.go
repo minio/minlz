@@ -520,6 +520,17 @@ func TestStatsDictMinLZ(t *testing.T) {
 		}
 	}
 
+	// A phrase of no bytes doesn't end a run of literals: "abc", "", "de", "fg" and "" make one of 7 bytes.
+	run := testBlock(5, 45, blkLits("abc"), blkEntry(26, 0, ""), blkLits("de"), blkEntry(25, 0, "fg"), blkEntry(26, 1, ""),
+		blkCopy1(9, 18), blkCopy1(9, 18))
+	if out, err := d.Decode(nil, run); err != nil || !strings.HasPrefix(string(out), "abcdefgab") {
+		t.Fatalf("run block decodes to %q: %v", out, err)
+	}
+	rep = fileReport{}
+	if err := analyzeRawBlock(run, &rep, statsOpts{dicts: []*minlz.Dict{d}}); err != nil || rep.LongestLitRun != 7 {
+		t.Errorf("longest literal run %d (%v), want 7", rep.LongestLitRun, err)
+	}
+
 	// A stream that includes the dictionary.
 	rep = testStatsStream(t, testDictStreamOf(t, d, false, blk5, blk3), "abcdabxcdeabcdfghiyzabcdefgend"+"567xyzj567567x", statsOpts{cpu: 2})
 	check("stream", &rep, 2)
@@ -608,6 +619,16 @@ func TestStatsDictSIMD(t *testing.T) {
 		ops[opEntry].Count, ops[opEntry].OutBytes, ss.Operations, ss.NoMatch, ss.Streams[0].Modes[0], ss.Streams[0].Modes[modeDict], ss.Streams[5].Modes[modeDict]}
 	if want := []uint64{4, 8, 4, 48, 4, 100, 4, 9, 12, 0, 1, 1, 1}; !slices.Equal(got, want) {
 		t.Errorf("operations and modes %v, want %v", got, want)
+	}
+	// A phrase of no bytes doesn't end a run of literals: "ab", "" and "cd" make one of 4 bytes.
+	runWant := "abcd<1>" + strings.Repeat(" ", 129) + "end"
+	run := testSIMDBlock(t, 4, len(runWant), &tok, &lit, "end", []simdOp{
+		{lits: "ab", entry: true, num: 0},
+		{lits: "cd", entry: true, num: 1},
+		{lits: " ", off: 1, ml: 32},
+	}, []simdOp{{ml: 32}, {ml: 32}, {ml: 32}})
+	if runRep := testStatsStream(t, testDictStreamOf(t, d, false, run), runWant, statsOpts{cpu: 1}); runRep.LongestLitRun != 4 {
+		t.Errorf("longest literal run %d, want 4", runRep.LongestLitRun)
 	}
 	var buf bytes.Buffer
 	renderText(&buf, &rep, statsOpts{})

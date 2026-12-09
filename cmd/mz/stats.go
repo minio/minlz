@@ -1233,13 +1233,19 @@ func walkBlock(src []byte, wantSize int, bs *blockStats, sd *statsDict, phrases 
 				bs.LongestLitRun = litRun
 			}
 		case opCopy2F, opCopy3F, opEntryF:
-			if fusedLits > 0 {
-				lr := litRun + fusedLits
-				if lr > bs.LongestLitRun {
-					bs.LongestLitRun = lr
-				}
+			lr := litRun + fusedLits
+			if lr > bs.LongestLitRun {
+				bs.LongestLitRun = lr
 			}
 			litRun = 0
+			if length == 0 {
+				// A phrase of no bytes doesn't end the literals around it.
+				litRun = lr
+			}
+		case opEntry:
+			if length > 0 {
+				litRun = 0
+			}
 		case opFusedLit:
 			// Handled by the parent fused copy above; this pseudo-op tracks
 			// fused-lit stats without disturbing the litRun chain.
@@ -1495,7 +1501,10 @@ func walkSIMDBlock(block []byte, sd *statsDict, bs *blockStats, ss *simdStats, d
 			litRun += length
 			bs.LongestLitRun = max(bs.LongestLitRun, litRun)
 		case opEntry:
-			litRun = 0
+			// A phrase of no bytes doesn't end the literals around it.
+			if length > 0 {
+				litRun = 0
+			}
 		default:
 			st.addOff(off)
 			bs.LongestCopy = max(bs.LongestCopy, length)
