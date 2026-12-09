@@ -387,7 +387,11 @@ func TestZstd(t *testing.T) {
 	if bin == "" {
 		t.Skip("COVERZSTD not set")
 	}
-	if v, _ := exec.Command(bin, "-V").Output(); !bytes.Contains(v, []byte(" v1.5.")) {
+	v, err := exec.Command(bin, "-V").Output()
+	if err != nil {
+		t.Fatalf("COVERZSTD=%s: %v", bin, err)
+	}
+	if !bytes.Contains(v, []byte(" v1.5.")) {
 		t.Skipf("want zstd v1.5.x, have %q", v)
 	}
 	type tcase struct {
