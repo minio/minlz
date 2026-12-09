@@ -1522,6 +1522,20 @@ func TestDictOutputModes(t *testing.T) {
 	if b, err := io.ReadAll(old); err != nil || string(b) != "old" {
 		t.Errorf("the open b.mzd reads %q (%v), want its old content", b, err)
 	}
+	// A replacement that can't be written leaves the old file: here the file size limit stops it.
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("sh", "-c", `ulimit -f 0 && exec "$@"`, "sh", exe, "dict", "convert", "-q", "-o", "c.mzd", "raw")
+	cmd.Dir, cmd.Env = dir, append(os.Environ(), "MZ_TEST_RUN_MAIN=1", "GORACE="+os.Getenv("GORACE")+" atexit_sleep_ms=0")
+	if out, err := cmd.CombinedOutput(); err == nil {
+		t.Errorf("mz dict convert with a file size limit of 0: no error\n%s", out)
+	}
+	testFileIs(t, dir, "c.mzd", []byte("old"))
+	if left, err := filepath.Glob(filepath.Join(dir, ".c.mzd.*")); err != nil || len(left) > 0 {
+		t.Errorf("files left: %v (%v)", left, err)
+	}
 	mzOK(t, dir, "dict", "convert", "-q", "-o", "c.mzd", "raw")
 	mzOK(t, dir, "dict", "extract", "-q", "-o", "ex", "s.mz")
 	mzOK(t, dir, "dict", "info", "-save", "parts", "d.mzd")

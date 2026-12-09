@@ -1096,11 +1096,7 @@ func dictFileName(id uint64) string {
 
 // writeDict writes d, made from input with mode in, to the file name.
 func writeDict(d *minlz.Dict, name string, safe bool, in os.FileMode) {
-	f := createDictOutput(name, safe, in)
-	_, err := f.Write(d.Bytes())
-	exitErr(err)
-	closeOutput(nil, f, false)
-	outputs = nil
+	writeDictFile(name, safe, in, d.Bytes())
 }
 
 // dictMode is the mode of a file that holds bytes of input with mode in: 0644 without the read permissions in
@@ -1110,31 +1106,42 @@ func dictMode(in os.FileMode) os.FileMode {
 	return 0o200 | in&0o444
 }
 
-// createDictOutput creates the file name for bytes of input with mode in. A file that exists keeps its mode,
+// writeDictFile writes b, bytes of input with mode in, to the file name. A file that exists keeps its mode,
 // less the read permissions that in lacks. A file that loses some is replaced by a new file, since readers that
-// have it open keep their access after a chmod. If removing it fails, the file is left as it was.
-func createDictOutput(name string, safe bool, in os.FileMode) *os.File {
-	st, err := os.Stat(name)
-	if err != nil || safe || !st.Mode().IsRegular() {
-		return createOutput(name, dictMode(in), safe)
+// have it open keep their access after a chmod. The new file is written beside it and renamed over it,
+// so that the old file stays if writing fails.
+func writeDictFile(name string, safe bool, in os.FileMode, b []byte) {
+	mode, replace := dictMode(in), false
+	if st, err := os.Stat(name); err == nil && !safe && st.Mode().IsRegular() {
+		mode = st.Mode().Perm() &^ (0o444 &^ in)
+		replace = mode != st.Mode().Perm()
 	}
-	mode := st.Mode().Perm() &^ (0o444 &^ in)
-	if mode == st.Mode().Perm() {
-		return createOutput(name, mode, false)
+	var f *os.File
+	target := name
+	if replace {
+		// Through a link, the file it names is replaced, and the link kept.
+		var err error
+		target, err = filepath.EvalSymlinks(name)
+		exitErr(err)
+		refuseInput(dictFiles, target)
+		// A file that can't be overwritten isn't replaced either.
+		g, err := os.OpenFile(target, os.O_WRONLY, 0)
+		exitErr(err)
+		g.Close()
+		f, err = os.CreateTemp(filepath.Dir(target), "."+filepath.Base(target)+".*")
+		exitErr(err)
+		outputs = append(outputs, f)
+		exitErr(f.Chmod(mode))
+	} else {
+		f = createOutput(name, mode, safe)
 	}
-	// Through a link, the file it names is replaced, and the link kept.
-	target, err := filepath.EvalSymlinks(name)
+	_, err := f.Write(b)
 	exitErr(err)
-	refuseInput(dictFiles, target)
-	// A file that can't be overwritten isn't replaced either.
-	g, err := os.OpenFile(target, os.O_WRONLY, 0)
-	exitErr(err)
-	g.Close()
-	exitErr(os.Remove(target))
-	// Exclusive, so that no file made in the meantime gets the bytes.
-	f := createOutput(target, mode, true)
-	exitErr(f.Chmod(mode))
-	return f
+	closeOutput(nil, f, false)
+	if replace {
+		exitErr(os.Rename(f.Name(), target))
+	}
+	outputs = nil
 }
 
 // sameDict reports whether the file name holds d, maybe with another comment.
