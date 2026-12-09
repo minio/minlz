@@ -1435,7 +1435,8 @@ func FuzzSearchNoFalseNegatives(f *testing.F) {
 
 // testFuzzDictTables writes data in blocks of 4, 8 or 16 KiB, by tableSize, after a dictionary of up to 2 KiB of content,
 // and checks their search tables with testRefTables: they cover the output of the blocks, not the content.
-func testFuzzDictTables(t *testing.T, data []byte, matchLen, tableSize int, content []byte) {
+// It returns the number of tables.
+func testFuzzDictTables(t *testing.T, data []byte, matchLen, tableSize int, content []byte) (tables int) {
 	d, err := NewDict(content[:min(len(content), 2<<10)], -1)
 	if err != nil {
 		t.Fatal(err)
@@ -1451,7 +1452,20 @@ func testFuzzDictTables(t *testing.T, data []byte, matchLen, tableSize int, cont
 	if got, err := io.ReadAll(NewReader(bytes.NewReader(buf.Bytes()))); err != nil || !bytes.Equal(got, data) {
 		t.Fatal("decode:", err)
 	}
-	testRefTables(t, buf.Bytes(), data)
+	return testRefTables(t, buf.Bytes(), data)
+}
+
+// TestSearchDictTables checks that testFuzzDictTables sees tables: fuzz inputs may get none, but compressible blocks
+// after a small dictionary get them.
+func TestSearchDictTables(t *testing.T) {
+	data, content := testDictRecords(6, 40<<10), testDictRecords(7, 1<<10)
+	for matchLen := 1; matchLen <= 8; matchLen++ {
+		for tableSize := 8; tableSize <= 10; tableSize++ {
+			if testFuzzDictTables(t, data, matchLen, tableSize, content) == 0 {
+				t.Errorf("match length %d, table size %d: no tables", matchLen, tableSize)
+			}
+		}
+	}
 }
 
 func BenchmarkBuildTableNoPrefix(b *testing.B) {
