@@ -1364,7 +1364,7 @@ func TestReaderDictChunks(t *testing.T) {
 	sideRef := slices.Concat([]byte{chunkTypeRemoteBlockRef}, le24(dictIDSize), []byte{0, 0x80, 0x80, 0x04, 0, 0, 0, 0})
 	for _, c := range [][]byte{idChunk, sideRef} {
 		file := slices.Concat(s1, hdr, c, testEOF(0))
-		_, err := testEntryRead(&ix, file, 0, d)
+		_, err := testEntryRead(t, &ix, file, 0, d)
 		_, rerr := refIdx.DecodeEntry(file, 0, refs)
 		if wantErr := c[0] != chunkTypeDictID; !errors.Is(err, ErrCorrupt) && wantErr || err != nil && !wantErr || (rerr != nil) != wantErr {
 			t.Errorf("listed stream with chunk %#x: %v, reference: %v", c[0], err, rerr)

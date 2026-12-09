@@ -2187,13 +2187,19 @@ func testSearchDictErrs(stream []byte, dicts ...*Dict) map[string]error {
 }
 
 // testSidecarAlone returns an error unless the sidecar side reads on its own as a stream without output,
-// with Read, DecodeConcurrent and Skip.
+// with Read, DecodeConcurrent, AppendTo, AppendDecompressed and Skip.
 func testSidecarAlone(side []byte) error {
 	if got, err := io.ReadAll(struct{ io.Reader }{NewReader(bytes.NewReader(side))}); err != nil || len(got) != 0 {
 		return fmt.Errorf("Read on its own: %d bytes, %v", len(got), err)
 	}
 	if n, err := NewReader(bytes.NewReader(side)).DecodeConcurrent(io.Discard, 2); err != nil || n != 0 {
 		return fmt.Errorf("DecodeConcurrent on its own: %d bytes, %v", n, err)
+	}
+	if got, err := NewReader(bytes.NewReader(side)).AppendTo(nil, -1, 2); err != nil || len(got) != 0 {
+		return fmt.Errorf("AppendTo on its own: %d bytes, %v", len(got), err)
+	}
+	if got, err := AppendDecompressed(nil, side, -1, 2); err != nil || len(got) != 0 {
+		return fmt.Errorf("AppendDecompressed on its own: %d bytes, %v", len(got), err)
 	}
 	if err := NewReader(bytes.NewReader(side)).Skip(1); err != io.ErrUnexpectedEOF {
 		return fmt.Errorf("Skip on its own: %v", err)

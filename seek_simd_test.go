@@ -839,7 +839,7 @@ func testIndexDecode(t *testing.T, name string, file, index, want []byte, offs [
 	}
 	rds := testRefDicts(t, app)
 	for n, e := range ix.Offsets {
-		got, err := testEntryRead(&ix, file, e.UncompressedOffset, app...)
+		got, err := testEntryRead(t, &ix, file, e.UncompressedOffset, app...)
 		rgot, rerr := ref.DecodeEntry(file, n, rds)
 		// The entry is in the last stream listed at or before it.
 		k := 0
@@ -901,12 +901,25 @@ func testIndexDecode(t *testing.T, name string, file, index, want []byte, offs [
 }
 
 // testEntryRead returns the output of file read to its end with Index.NewReader from the offset.
-func testEntryRead(ix *Index, file []byte, off int64, dicts ...*Dict) ([]byte, error) {
-	r, err := ix.NewReader(bytes.NewReader(file), off, ReaderDicts(dicts...))
+// AppendTo from there must give the same, and fail or succeed alike, unless the offset is inside a block,
+// where it can't start.
+func testEntryRead(t testing.TB, ix *Index, file []byte, off int64, dicts ...*Dict) ([]byte, error) {
+	t.Helper()
+	newReader := func() (*Reader, error) { return ix.NewReader(bytes.NewReader(file), off, ReaderDicts(dicts...)) }
+	r, err := newReader()
 	if err != nil {
 		return nil, err
 	}
-	return io.ReadAll(struct{ io.Reader }{r})
+	whole := r.i == r.j
+	got, err := io.ReadAll(struct{ io.Reader }{r})
+	if whole {
+		r, _ := newReader()
+		app, aerr := r.AppendTo(nil, -1, 2)
+		if (aerr == nil) != (err == nil) || !bytes.Equal(app, got) {
+			t.Errorf("AppendTo from %d: %d bytes, %v; Read: %d bytes, %v", off, len(app), aerr, len(got), err)
+		}
+	}
+	return got, err
 }
 
 // TestReadSeekerDict seeks with ReadSeeker and Index.NewReader into concatenated streams with dictionaries,
@@ -1092,7 +1105,7 @@ func TestReadSeekerDict(t *testing.T) {
 				t.Errorf("%s: seek to %d: %v", name, off, err)
 			}
 		}
-		if _, err := testEntryRead(&bad, stream, off, dA, dB); !errors.Is(err, ErrCorrupt) {
+		if _, err := testEntryRead(t, &bad, stream, off, dA, dB); !errors.Is(err, ErrCorrupt) {
 			t.Errorf("%s: read from %d: %v", name, off, err)
 		}
 	}
@@ -1128,7 +1141,7 @@ func TestReadSeekerDict(t *testing.T) {
 	}{{cstarts[2], ChunkTypePadding}, {dc, ChunkTypePadding}, {dc + 1, dictIDSize + 1}} {
 		bad := bytes.Clone(stream)
 		bad[c.at] = c.b
-		if _, err := testEntryRead(&ix, bad, in(2)); !errors.Is(err, ErrCorrupt) {
+		if _, err := testEntryRead(t, &ix, bad, in(2)); !errors.Is(err, ErrCorrupt) {
 			t.Errorf("byte %d set to %#x: %v", c.at, c.b, err)
 		}
 		if _, err := ref.DecodeEntry(bad, n, nil); err == nil {

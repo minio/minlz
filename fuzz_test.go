@@ -743,7 +743,7 @@ func testFuzzIndex(t *testing.T, data []byte, d *Dict, rd *reference.Dict) {
 			if _, _, ok := testRefPrep(slices.Clone(origin[min(ix.Offsets[e].CompressedOffset, int64(len(origin))):]), nil, false); !ok {
 				continue
 			}
-			got, err := testEntryRead(&ix, origin, ix.Offsets[e].UncompressedOffset, d)
+			got, err := testEntryRead(t, &ix, origin, ix.Offsets[e].UncompressedOffset, d)
 			want, werr := ref.DecodeEntry(origin, e, []*reference.Dict{rd})
 			switch {
 			case err == nil && werr == nil && !bytes.Equal(got, want):
