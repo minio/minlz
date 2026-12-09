@@ -660,15 +660,16 @@ func TestDictSIMDParseAsmB(t *testing.T) {
 	cov := simdEntryCoverage(t)
 	blocks := 0
 	sizes := []int{1 << 10, 4 << 10, 16 << 10, dictBLimit}
-	// ran counts the returns of the assembly parsers by parser and size class, so that each class compares them with Go.
-	// Short inputs cut blocks below their size, so the class comes from the block.
-	ran := map[[2]int]int{}
+	// ran counts the returns of the assembly parsers by parser, size class and phrase book (the index of simdParseDicts:
+	// 1 with one), so that each parser of each class compares them with Go. Short inputs cut blocks below their size,
+	// so the class comes from the block.
+	ran := map[[3]int]int{}
 	for i, src := range srcs {
 		cl := min(len(src)/2, MaxDictContentSize)
 		if cl == 0 {
 			continue
 		}
-		for _, d := range simdParseDicts(t, src, cl) {
+		for ph, d := range simdParseDicts(t, src, cl) {
 			eg.dict, ea.dict = d, d
 			for _, p := range []simdAsmParser{simdAsmParsers[simdAsmBlock64K], simdAsmParsers[simdAsmBetter64K]} {
 				simdParseLevel = []int{simdAsmBlock64K: LevelFastestSIMD, simdAsmBetter64K: LevelBalancedSIMD}[p.k]
@@ -685,7 +686,7 @@ func TestDictSIMDParseAsmB(t *testing.T) {
 						g := simdParseRun(eg, buf, p, false)
 						r := cov.returns
 						a := simdParseRun(ea, buf, p, true)
-						ran[[2]int{p.k, dictBClassOf(len(block))}] += cov.returns - r
+						ran[[3]int{p.k, dictBClassOf(len(block)), ph}] += cov.returns - r
 						if diff := simdParseDiff(g, a); diff != "" {
 							t.Errorf("%s %s, content %d, block %d at %d, phrases %v: %s", p.name, names[i], cl, len(block), from, d.phrases != nil, diff)
 						}
@@ -700,8 +701,10 @@ func TestDictSIMDParseAsmB(t *testing.T) {
 	cov.check(t, []int{simdAsmBlock64K, simdAsmBetter64K}, false)
 	for _, k := range []int{simdAsmBlock64K, simdAsmBetter64K} {
 		for c, n := range sizes {
-			if ran[[2]int{k, c}] == 0 {
-				t.Errorf("%s: the assembly parser didn't run on blocks of up to %d bytes", simdAsmParsers[k].name, n)
+			for ph := range 2 {
+				if ran[[3]int{k, c, ph}] == 0 {
+					t.Errorf("%s: the assembly parser didn't run on blocks of up to %d bytes, phrases %v", simdAsmParsers[k].name, n, ph == 1)
+				}
 			}
 		}
 	}
