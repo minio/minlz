@@ -933,6 +933,10 @@ func runBenchBlock(quiet *bool, filename string, err error, bench *int, level in
 				lastUpdate = time.Now()
 			}
 		}
+		// Blocks have no checksum; compared once the timing is done.
+		if !bytes.Equal(decomp, b) {
+			exitErr(errors.New("decoded content mismatch"))
+		}
 		if *cpu > 1 {
 			if !*quiet {
 				fmt.Printf("\n\nDecompressing block (%d threads)...\n", *cpu)
