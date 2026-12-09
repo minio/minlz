@@ -516,7 +516,8 @@ func (s *BlockSearcher) Search(pattern []byte, fn func(r SearchResult) error) er
 	for {
 		if !s.readFull(s.tmp[:4]) {
 			if s.err == io.EOF && s.wantDict {
-				return ErrCorrupt
+				s.err = ErrCorrupt
+				return s.err
 			}
 			if s.err == io.EOF {
 				if s.pending != nil {
@@ -547,7 +548,9 @@ func (s *BlockSearcher) Search(pattern []byte, fn func(r SearchResult) error) er
 			}
 		}
 		if isDictChunk(chunkType) != s.wantDict {
-			return ErrCorrupt
+			// A later search would read on from inside the chunk, or past the dictionary.
+			s.err = ErrCorrupt
+			return s.err
 		}
 
 		switch chunkType {

@@ -5413,3 +5413,36 @@ func TestSearchDict(t *testing.T) {
 		}
 	}
 }
+
+// TestSearchDictFramingSticky checks that the framing errors of a stream with a dictionary stop the searcher,
+// as a failed read of the dictionary does: a second search must not read on.
+func TestSearchDictFramingSticky(t *testing.T) {
+	d, err := NewDict(testDictRecords(1, 1<<10), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	w := NewWriter(&buf, WriterDict(d), WriterSearchTable(NewSearchTableConfig()))
+	if _, err := w.Write(testDictRecords(2, 4<<10)); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	stream := buf.Bytes()
+	id := 4 + (int(stream[1]) | int(stream[2])<<8 | int(stream[3])<<16)
+	for _, tc := range []struct {
+		name   string
+		stream []byte
+	}{
+		{"end after the identifier", stream[:id]},
+		{"padding before the dictionary chunk", slices.Concat(stream[:id], []byte{ChunkTypePadding, 0, 0, 0}, stream[id:])},
+	} {
+		s := NewBlockSearcher(bytes.NewReader(tc.stream))
+		for i := range 2 {
+			if err := s.Search([]byte("x"), func(SearchResult) error { return nil }); !errors.Is(err, ErrCorrupt) {
+				t.Errorf("%s: search %d: %v, want %v", tc.name, i, err, ErrCorrupt)
+			}
+		}
+	}
+}
