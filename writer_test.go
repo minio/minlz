@@ -995,6 +995,34 @@ func TestWriterReadFromBuffer(t *testing.T) {
 	}
 }
 
+// TestWriterReadFromDictTail checks that ReadFrom with a dictionary and without search tables passes on its last
+// block before it returns, from a *bytes.Buffer or another reader alike: a user chunk added next follows it.
+func TestWriterReadFromDictTail(t *testing.T) {
+	d, err := NewDict(testDictRecords(1, 8<<10), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := testDictRecords(2, 100<<10)
+	for _, conc := range []int{1, 4} {
+		var want []byte
+		for _, r := range []io.Reader{bytes.NewBuffer(data), bytes.NewReader(data)} {
+			var buf bytes.Buffer
+			w := NewWriter(&buf, WriterDict(d), WriterConcurrency(conc), WriterBlockSize(64<<10))
+			if _, err := w.ReadFrom(r); err != nil {
+				t.Fatal(err)
+			}
+			if err := w.AddUserChunk(MinUserSkippableChunk, []byte("user")); err != nil || w.Close() != nil {
+				t.Fatal(err)
+			}
+			if want == nil {
+				want = buf.Bytes()
+			} else if !bytes.Equal(buf.Bytes(), want) {
+				t.Fatalf("concurrency %d: ReadFrom of a %T differs from that of a *bytes.Buffer", conc, r)
+			}
+		}
+	}
+}
+
 // simdTestData returns n bytes of text, with a random part that doesn't compress
 // and a table of numbers for delta literals.
 func simdTestData(n int) []byte {

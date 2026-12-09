@@ -458,6 +458,7 @@ func (w *Writer) ReadFrom(r io.Reader) (n int64, err error) {
 }
 
 // readFromDict is ReadFrom with a dictionary. It reads into ibuf, after the content, and emits blocks from it as Write does.
+// Without search tables it emits the last one too, as ReadFrom does without a dictionary.
 func (w *Writer) readFromDict(r io.Reader) (n int64, err error) {
 	for w.err(nil) == nil {
 		n2, err := io.ReadFull(r, w.ibuf[len(w.ibuf):cap(w.ibuf)])
@@ -474,7 +475,7 @@ func (w *Writer) readFromDict(r io.Reader) (n int64, err error) {
 			return n, w.err(err)
 		}
 	}
-	if w.flushOnWrite {
+	if w.flushOnWrite || w.searchCfg == nil {
 		return n, w.AsyncFlush()
 	}
 	return n, w.err(nil)
