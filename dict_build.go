@@ -457,10 +457,13 @@ func (o *dictBuildOpts) count(pb *phraseBuilder, blocks dtBlocks, contents [][]b
 		counts []dictCount
 		dst    []byte
 	}
-	ws := make([]worker, o.workers)
+	var ws []worker
 	var n int64
 	err := blocks(func(bs [][]byte) error {
 		n += dictBytes(bs)
+		if k := min(o.workers, len(bs)*len(ls)); len(ws) < k {
+			ws = append(ws, make([]worker, k-len(ws))...)
+		}
 		return pb.parallel(len(bs)*len(ls), func(w, i int) error {
 			wk := &ws[w]
 			if wk.sinks == nil {

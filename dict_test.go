@@ -5533,6 +5533,14 @@ func TestDictBuildDicts(t *testing.T) {
 			}
 			testDictBuildsSame(t, builds, again)
 		}
+		if effort == 3 && !race.Enabled {
+			// More workers than any step has jobs for.
+			again, err := BuildDicts(samples, levels, append(opts, DictBuildConcurrency(math.MaxInt))...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			testDictBuildsSame(t, builds, again)
+		}
 	}
 	if race.Enabled {
 		// The memory changes the samples, not how the build runs: the tests without the race detector check it.

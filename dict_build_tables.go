@@ -282,20 +282,25 @@ func dtPicked(k, mode int) int {
 // dtEncode encodes blocks with d at o.level, o.workers at a time, and gives f the streams that the encoder could code
 // in each block that is a block of type 2 or 4, in block order. It returns the size of the encoded blocks.
 func dtEncode(d *Dict, blocks dtBlocks, o dictTablesOpts, f func(ents []dictTableEnt)) (int64, error) {
-	workers := max(o.workers, 1)
 	type result struct {
 		sink dictSink
 		size int
 		err  error
 	}
-	res := make([]result, 4*workers)
-	dsts := make([][]byte, workers)
+	// A destination for each worker that has blocks, and a result for 4 blocks of each.
+	var res []result
+	var dsts [][]byte
 	var total int64
 	err := blocks(func(blocks [][]byte) error {
 		for len(blocks) > 0 {
+			if k := min(max(o.workers, 1), len(blocks)); len(dsts) < k {
+				dsts = append(dsts, make([][]byte, k-len(dsts))...)
+				res = append(res, make([]result, 4*k-len(res))...)
+			}
 			batch := blocks[:min(len(blocks), len(res))]
 			blocks = blocks[len(batch):]
 			var wg sync.WaitGroup
+			workers := len(dsts)
 			for w := range workers {
 				wg.Go(func() {
 					for i := w; i < len(batch); i += workers {

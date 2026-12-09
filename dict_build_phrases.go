@@ -215,7 +215,8 @@ func levelUsesEntries(level int) (bool, error) {
 	return typ>>24 >= simdPhraseBlockType, nil
 }
 
-// parallel calls f for each i below n on the workers, with the number of the worker, and returns an error of f, if any.
+// parallel calls f for each i below n on the workers, with the number of the worker, below min(b.workers, n),
+// and returns an error of f, if any.
 func (b *phraseBuilder) parallel(n int, f func(w, i int) error) error {
 	var next atomic.Int64
 	var mu sync.Mutex
@@ -245,7 +246,8 @@ func (b *phraseBuilder) parallel(n int, f func(w, i int) error) error {
 // encode encodes blocks at level, with d unless it is nil, and returns their total size.
 // f, if set, gets each encoded block with the number of the worker and of the block.
 func (b *phraseBuilder) encode(blocks [][]byte, level int, d *Dict, f func(w, i int, blk []byte) error) (int64, error) {
-	bufs, sizes, sinks := make([][]byte, b.workers), make([]int64, b.workers), make([]dictSink, b.workers)
+	n := min(b.workers, len(blocks))
+	bufs, sizes, sinks := make([][]byte, n), make([]int64, n), make([]dictSink, n)
 	err := b.parallel(len(blocks), func(w, i int) error {
 		blk, err := dictEncodeGo(d, bufs[w], blocks[i], level, &sinks[w])
 		if err != nil {
@@ -271,7 +273,8 @@ func (b *phraseBuilder) uses(blocks [][]byte, level int, content []byte, ents []
 	if err != nil {
 		return nil, err
 	}
-	counts, sinks, bufs := make([][]int64, b.workers), make([]dictSink, b.workers), make([][]byte, b.workers)
+	n := min(b.workers, len(blocks))
+	counts, sinks, bufs := make([][]int64, n), make([]dictSink, n), make([][]byte, n)
 	err = b.parallel(len(blocks), func(w, i int) error {
 		s := &sinks[w]
 		blk, err := dictEncodeGo(d, bufs[w], blocks[i], level, s)
@@ -830,9 +833,9 @@ func (b *phraseBuilder) collect(levels ...int) ([][]byte, error) {
 	}
 	groups = append(groups, n)
 
-	found := make([][]phraseOcc, b.workers)
 	// Each level encodes each group.
 	gn := len(groups) - 1
+	found := make([][]phraseOcc, min(b.workers, len(levels)*gn))
 	err := b.parallel(len(levels)*gn, func(w, i int) error {
 		level, g := levels[i/gn], i%gn
 		gs, ge := starts[groups[g]], starts[groups[g+1]]
