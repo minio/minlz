@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"math"
 	"math/bits"
 	"math/rand"
 	"os"
@@ -27,6 +28,7 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+	"unsafe"
 
 	"github.com/minio/minlz"
 	"github.com/minio/minlz/internal/pivco"
@@ -1436,6 +1438,16 @@ func TestEncodeBlockDict(t *testing.T) {
 	}
 	if _, err := EncodeBlockDict(d, make([]byte, maxBlockSize-len(d.content)+1), false); err == nil {
 		t.Error("too large: no error")
+	}
+	if _, err := EncodeBlockDict(d, make([]byte, maxBlockSize-len(d.content)), false); err != nil {
+		t.Error("8 MiB with the content:", err)
+	}
+	if math.MaxInt == math.MaxInt32 {
+		// The sizes add up to more than an int holds. Only the length is read before the size check.
+		b := make([]byte, 1)
+		if _, err := EncodeBlockDict(d, unsafe.Slice(&b[0], math.MaxInt-len(d.content)/2), false); err == nil {
+			t.Error("too large for an int: no error")
+		}
 	}
 }
 

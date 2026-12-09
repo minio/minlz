@@ -549,7 +549,7 @@ func encodeBlockDict(d *Dict, src []byte, entries bool) ([]byte, map[string]int,
 		return nil, nil, errNotParsed
 	case entries && !d.phrases:
 		return nil, nil, errors.New("the dictionary has no phrase book")
-	case len(d.content)+len(src) > maxBlockSize:
+	case len(src) > maxBlockSize-len(d.content):
 		return nil, nil, fmt.Errorf("content of %d bytes plus %d bytes above 8 MiB", len(d.content), len(src))
 	case len(src) == 0:
 		// Blocks of types 3 and 5 decode to at least 1 byte (SPEC_DICT.md 2.2).
