@@ -183,8 +183,17 @@ func (s dictShow) showContent(w io.Writer, c []byte, repeat int) {
 			text = fmt.Sprintf("%08x%s", off, strings.TrimSuffix(hex.Dump(line), "\n")[8:])
 			col = func(i int) int { return 10 + 3*i + i/8 }
 		} else {
-			text = fmt.Sprintf("%6d  %s", off, strconv.Quote(string(line)))
-			col = func(i int) int { return 7 + len(strconv.Quote(string(line[:i]))) }
+			// Each byte gets its own escape, so a byte's column is the length of the text before it, also within
+			// a character, where a terminal would show a character in fewer columns than its bytes.
+			var esc []byte
+			cols := make([]int, len(line))
+			for i, b := range line {
+				cols[i] = 9 + len(esc)
+				q := strconv.Quote(string([]byte{b}))
+				esc = append(esc, q[1:len(q)-1]...)
+			}
+			text = fmt.Sprintf("%6d  \"%s\"", off, esc)
+			col = func(i int) int { return cols[i] }
 		}
 		fmt.Fprintf(w, "    %s\n", text)
 		if i := repeat - off; i >= 0 && i < len(line) {

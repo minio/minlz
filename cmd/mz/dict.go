@@ -819,8 +819,8 @@ aren't printable are shown quoted, as in Go.
 
 With -show, it also shows the parts themselves:
   content  The content that compressed data copies from: as text, 64 bytes per
-           line, with the bytes that aren't printable escaped, or with -hex as
-           a hex dump. ^ marks the repeat position: a repeat at the start of a
+           line, with the bytes other than printable ASCII escaped, or with
+           -hex as a hex dump. ^ marks the repeat position: a repeat at the start of a
            block copies from there.
   phrases  The phrases of the phrase book, which compressed data copies by
            number. 'mz dict build' puts the most used first.

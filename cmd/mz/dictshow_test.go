@@ -66,7 +66,7 @@ func TestDictInfoShow(t *testing.T) {
 		"",
 		"  Content, 64 bytes per line:",
 		`         0  "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ+/"`,
-		`        64  "say \"hi\"\n\x00\xffé end"`,
+		`        64  "say \"hi\"\n\x00\xff\xc3\xa9 end"`,
 		`                 ^ repeat position 68`,
 	}
 	phraseLines := []string{
@@ -127,6 +127,15 @@ func TestDictInfoShow(t *testing.T) {
 		}
 	}
 	mzFail(t, dir, `unknown -show part "phrase"`, "dict", "info", "-show", "phrase", "d.mzd")
+	// The marker points at the escape of its byte, after a character of several bytes, and within one.
+	for repeat, spaces := range map[int]int{1: 13, 2: 17} {
+		var buf bytes.Buffer
+		dictShow{}.showContent(&buf, []byte("éX"), repeat)
+		want := fmt.Sprintf("\n  Content, 64 bytes per line:\n         0  %s\n    %s^ repeat position %d\n", `"\xc3\xa9X"`, strings.Repeat(" ", spaces), repeat)
+		if buf.String() != want {
+			t.Errorf("repeat %d:\n%s\nwant:\n%s", repeat, buf.String(), want)
+		}
+	}
 
 	// The files of the parts, named by the ID.
 	id := filepath.Join("parts", dictIDString(d.ID()))
