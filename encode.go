@@ -418,14 +418,19 @@ func emitLiteralSizeN(n int) int {
 // in small blocks only after a header of up to 2 bytes, and the header of a block of type 3 is 5 bytes.
 const dictSmallBlock = 256
 
+// dictBlockFits reports whether a block of n bytes fits in MaxBlockSize after content bytes of content.
+// content+n could overflow an int on 32-bit platforms.
+func dictBlockFits(content, n int) bool {
+	return n <= MaxBlockSize-content
+}
+
 // encodeMinLZ encodes src as a MinLZ block with the dictionary, at a MinLZ level.
 // Blocks are encoded after the content, as type 5 at levels that take entries of the phrase book,
 // otherwise as type 3. A block of type 5 without entries is one of type 3, and without content one of type 0.
 // Blocks are stored as type 0 when that isn't smaller. sink, if set, gets what the encoders do (see dictSink).
 func (d *Dict) encodeMinLZ(dst, src []byte, level int, sink *dictSink) ([]byte, error) {
 	n, s0 := len(src), len(d.content)
-	// s0+n could overflow an int on 32-bit platforms.
-	if n > MaxBlockSize-s0 {
+	if !dictBlockFits(s0, n) {
 		return nil, ErrTooLarge
 	}
 	phrases := d.usesPhrases(level)

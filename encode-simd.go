@@ -215,10 +215,10 @@ func (d *Dict) encodeSIMD(dst, src []byte, level int) ([]byte, error) {
 
 // encodeSIMDSink is encodeSIMD, which gives sink, if set, what the encoder does (see dictSink).
 func (d *Dict) encodeSIMDSink(dst, src []byte, level int, sink *dictSink) ([]byte, error) {
-	n := MaxEncodedLen(len(src))
-	if n < 0 || len(d.content)+len(src) > MaxBlockSize {
+	if !dictBlockFits(len(d.content), len(src)) {
 		return nil, ErrTooLarge
 	}
+	n := MaxEncodedLen(len(src))
 	if cap(dst) < n {
 		dst = make([]byte, n)
 	}

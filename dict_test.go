@@ -32,7 +32,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-	"unsafe"
 
 	"github.com/minio/minlz/internal/cover"
 	"github.com/minio/minlz/internal/guard"
@@ -1206,18 +1205,16 @@ func TestDictEncodeTooLarge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srcs := [][]byte{make([]byte, MaxBlockSize-len(d.content)+1)}
-	if math.MaxInt == math.MaxInt32 {
-		// Only the length is read, so it can be more than the memory.
-		b := make([]byte, 1)
-		srcs = append(srcs, unsafe.Slice(&b[0], math.MaxInt-len(d.content)/2))
-	}
-	for _, src := range srcs {
-		for _, level := range []int{LevelSuperFast, LevelBalanced, LevelFastestSIMD} {
-			if _, err := d.Encode(nil, src, level); err != ErrTooLarge {
-				t.Errorf("level %d, %d bytes: %v", level, len(src), err)
-			}
+	src := make([]byte, MaxBlockSize-len(d.content)+1)
+	for _, level := range []int{LevelSuperFast, LevelBalanced, LevelFastestSIMD} {
+		if _, err := d.Encode(nil, src, level); err != ErrTooLarge {
+			t.Errorf("level %d, %d bytes: %v", level, len(src), err)
 		}
+	}
+	// A slice that long, on a smaller allocation, fails pointer-checked builds (-d=checkptr).
+	c := len(d.content)
+	if dictBlockFits(c, math.MaxInt-c/2) || dictBlockFits(c, MaxBlockSize-c+1) || !dictBlockFits(c, MaxBlockSize-c) {
+		t.Error("dictBlockFits is wrong at the limits")
 	}
 }
 
