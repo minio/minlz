@@ -253,7 +253,7 @@ type SidecarStream struct {
 }
 
 // ParseSidecar parses the sidecar b and returns its streams. It doesn't parse their search tables.
-// Each stream of a concatenation, the last one too, ends with its EOF chunk (SPEC.md 4.6).
+// Each stream of a concatenation, the last one too, ends with its EOF chunk, which is empty or holds one varint (SPEC.md 4.6).
 // After an identifier with the dictionary flag, only 0x44 chunks may come before the first 0x47 chunk,
 // which starts with the reference to the dictionary chunk. That chunk outputs nothing,
 // so the size field of the reference is the maximum block size (SPEC_DICT.md 3.5, A.3).
@@ -292,6 +292,10 @@ func ParseSidecar(b []byte) ([]SidecarStream, error) {
 			streams = append(streams, SidecarStream{Identifier: bytes.Clone(data), Dict: id.dict})
 			cur, maxBlock, wantDictRef = len(streams)-1, id.maxBlock, id.dict
 		case typ == ChunkEOF:
+			// The size it holds is checked against the output where that is known (DecodeSidecar).
+			if _, k := binary.Uvarint(data); n > 0 && k != n {
+				return nil, fmt.Errorf("EOF chunk of %d bytes is not one varint", n)
+			}
 			if cur < 0 {
 				streams = append(streams, SidecarStream{})
 				cur = len(streams) - 1

@@ -539,4 +539,10 @@ func TestSidecarDict(t *testing.T) {
 	if got, _ := DecodeSidecar(slices.Concat(dictID, ref(dref), ref(RemoteBlockRef{uint64(c), uint64(m - len(b3.out) - 1)}), eof), main, nil); len(got) != 0 {
 		t.Errorf("block of another size: %d bytes", len(got))
 	}
+	// EOF chunks are empty or hold one varint (SPEC.md 4.6), which ParseSidecar checks without the size of the output.
+	for _, p := range [][]byte{{0x80}, {1, 2}, append(bytes.Repeat([]byte{0x80}, 9), 0, 0)} {
+		if _, err := ParseSidecar(slices.Concat(dictID, ref(dref), ref(bref), mkChunk(ChunkEOF, p))); err == nil {
+			t.Errorf("EOF chunk %x: no error", p)
+		}
+	}
 }
