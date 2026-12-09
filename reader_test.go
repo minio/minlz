@@ -1244,6 +1244,39 @@ func TestReaderIndependentStreams(t *testing.T) {
 	}
 }
 
+// TestReaderDictReuse checks that streams after one another that embed the same dictionary share one copy of it,
+// which the blocks that AppendDecompressed reads hold until it decodes them.
+func TestReaderDictReuse(t *testing.T) {
+	var stream []byte
+	for i := range 4 {
+		d, err := NewDict(testDictRecords(int64(1+i/2), 4<<10), -1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stream = append(stream, testDictStream(t, testDictRecords(5, 40<<10), 1, WriterDict(d), WriterBlockSize(16<<10))...)
+	}
+	r := NewReader(&memSource{b: stream})
+	seen := map[uint64]*Dict{}
+	blocks := 0
+	for {
+		var b concBlock
+		if !r.nextBlock(&b, nil, nil) {
+			break
+		}
+		if b.d == nil {
+			continue
+		}
+		if d := seen[b.d.ID()]; d != nil && d != b.d {
+			t.Fatalf("block %d: another copy of dictionary %s", blocks, dictIDString(b.d.ID()))
+		}
+		seen[b.d.ID()] = b.d
+		blocks++
+	}
+	if r.err != nil || len(seen) != 2 || blocks < 4 {
+		t.Fatalf("%d blocks with %d dictionaries, %v", blocks, len(seen), r.err)
+	}
+}
+
 // TestReaderDictChunks checks that readers take dictionary chunks only right after an identifier with the dictionary flag,
 // and blocks of types 2-5 only in streams with a dictionary that they fit after, in chunks of their kind.
 func TestReaderDictChunks(t *testing.T) {

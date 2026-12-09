@@ -213,6 +213,9 @@ type Reader struct {
 	// until the dictionary chunk.
 	dict     *Dict
 	wantDict bool
+	// lastDict is the dictionary the reader parsed last from a 0x21 chunk. Streams after one another that embed
+	// the same one share it, so the blocks that AppendDecompressed reads before it decodes them hold one copy.
+	lastDict *Dict
 	// dicts and resolver have the caller's dictionaries.
 	dicts       []*Dict
 	resolver    func(id uint64) (*Dict, error)
@@ -400,7 +403,7 @@ func (r *Reader) Reset(reader io.Reader) {
 	r.snappyFrame = false
 	r.maxBlock = r.maxBlockOrg
 	r.maxBufSize = MaxEncodedLen(r.maxBlock) + checksumSize
-	r.dict, r.wantDict, r.dbuf.d = nil, false, nil
+	r.dict, r.wantDict, r.dbuf.d, r.lastDict = nil, false, nil, nil
 	r.ix, r.listed, r.listedAt = nil, false, nil
 }
 
@@ -1553,6 +1556,9 @@ func (r *Reader) dictOf(b []byte) (*Dict, error) {
 	if storedAs(r.dbuf.d, b) {
 		return r.dbuf.d, nil
 	}
+	if storedAs(r.lastDict, b) {
+		return r.lastDict, nil
+	}
 	if r.ix != nil {
 		for _, d := range r.ix.dicts {
 			if storedAs(d, b) {
@@ -1560,7 +1566,11 @@ func (r *Reader) dictOf(b []byte) (*Dict, error) {
 			}
 		}
 	}
-	return parseStored(b, r.dicts)
+	d, err := parseStored(b, r.dicts)
+	if err == nil {
+		r.lastDict = d
+	}
+	return d, err
 }
 
 // callerDict returns the dictionary with ID id that the caller gave, or DictMissingError.
