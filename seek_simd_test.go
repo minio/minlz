@@ -971,8 +971,8 @@ func testIndexDecode(t *testing.T, name string, file, index, want []byte, offs [
 }
 
 // testEntryRead returns the output of file read to its end with Index.NewReader from the offset.
-// AppendTo from there must give the same, and fail or succeed alike, unless the offset is inside a block,
-// where it can't start.
+// AppendTo from there must give the same, and fail or succeed alike, with the same missing dictionary if one is,
+// unless the offset is inside a block, where it can't start.
 func testEntryRead(t testing.TB, ix *Index, file []byte, off int64, dicts ...*Dict) ([]byte, error) {
 	t.Helper()
 	newReader := func() (*Reader, error) { return ix.NewReader(bytes.NewReader(file), off, ReaderDicts(dicts...)) }
@@ -985,7 +985,9 @@ func testEntryRead(t testing.TB, ix *Index, file []byte, off int64, dicts ...*Di
 	if whole {
 		r, _ := newReader()
 		app, aerr := r.AppendTo(nil, -1, 2)
-		if (aerr == nil) != (err == nil) || !bytes.Equal(app, got) {
+		var missing, amissing DictMissingError
+		if (aerr == nil) != (err == nil) || !bytes.Equal(app, got) ||
+			errors.As(err, &missing) && (!errors.As(aerr, &amissing) || amissing.ID != missing.ID) {
 			t.Errorf("AppendTo from %d: %d bytes, %v; Read: %d bytes, %v", off, len(app), aerr, len(got), err)
 		}
 	}
