@@ -1081,6 +1081,15 @@ func TestWriterReadFromDictTail(t *testing.T) {
 			if err := w.AddUserChunk(MinUserSkippableChunk, []byte("user")); err != nil || w.Close() != nil {
 				t.Fatal(err)
 			}
+			user := false
+			for b := buf.Bytes(); len(b) >= chunkHeaderSize; b = b[chunkHeaderSize+(int(b[1])|int(b[2])<<8|int(b[3])<<16):] {
+				if user = user || b[0] == MinUserSkippableChunk; user && isDataChunk(b[0]) {
+					t.Fatalf("concurrency %d, %T: a data chunk after the user chunk", conc, r)
+				}
+			}
+			if !user {
+				t.Fatalf("concurrency %d, %T: no user chunk", conc, r)
+			}
 			if want == nil {
 				want = buf.Bytes()
 			} else if !bytes.Equal(buf.Bytes(), want) {
