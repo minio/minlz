@@ -176,9 +176,12 @@ func TestSearchDict(t *testing.T) {
 	mzOK(t, dir, "c", "-q", "-dict", "d.mzd", "-dict.id", "-bs", "64K", "-search", "-o", "in.mz", "x")
 	mzOK(t, dir, "c", "-q", "-dict", "d.mzd", "-dict.id", "-bs", "64K", "-search", "-search.sidecar", "-o", "side.mz", "x")
 	mzOK(t, dir, "c", "-q", "-dict", "d.mzd", "-dict.id", "-bs", "64K", "-o", "plain.mz", "x")
-	mzFail(t, dir, missing, "sidecar", "build", "-q", "plain.mz")
-	mzOK(t, dir, "sidecar", "build", "-q", "-dict", "d.mzd", "plain.mz")
-	for _, f := range []string{"in.mz", "side.mz", "plain.mz"} {
+	// plain.mz is searched without search tables, then with the sidecar built for it.
+	for i, f := range []string{"in.mz", "side.mz", "plain.mz", "plain.mz"} {
+		if i == 3 {
+			mzFail(t, dir, missing, "sidecar", "build", "-q", "plain.mz")
+			mzOK(t, dir, "sidecar", "build", "-q", "-dict", "d.mzd", "plain.mz")
+		}
 		mzFail(t, dir, missing, "search", "-c", pattern, f)
 		if out := mzOK(t, dir, "search", "-c", "-dict", "d.mzd", pattern, f); string(out) != want {
 			t.Fatalf("%s: count %q, want %q", f, out, want)
