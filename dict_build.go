@@ -83,6 +83,10 @@ const (
 	// They gain as much as whole blocks, and more than shorter starts of more blocks within the same memory.
 	// Gains grow with the memory and level off from 256 MiB; 1 GiB gains a few % more in 4x the time.
 	dictBlockStart = 1 << 20
+
+	// dictPieceMin is the least that a sample or block of a stream counts against a budget. Each also takes about
+	// 48 bytes to list and hold, so blocks of a few bytes would otherwise take many times the budget before any are read.
+	dictPieceMin = 64
 )
 
 // DictBuildContentSize sets the most bytes of content of the dictionaries, from 64 to MaxDictContentSize.
@@ -265,7 +269,8 @@ func BuildDicts(samples [][]byte, levels []int, opts ...DictBuildOption) ([]Dict
 // A quarter of them, picked as BuildDicts picks its test samples, is kept apart to test the dictionaries: as there,
 // they give no content, phrases or tables, but choose between options, such as which phrases to keep.
 // The stream needs at least 2 blocks, and 4 or more for a reliable result. The samples not kept apart to test need
-// 8 bytes or more in all.
+// 8 bytes or more in all. Blocks of fewer than 64 bytes count as 64 bytes against the memory (DictBuildMemory),
+// and against the 256 MiB of the tables below.
 //
 // Unless DictBuildEffort is 1, or the only level is LevelSuperFast, which has no phrase book, the build then reads
 // every block of the stream but those of the test samples.
@@ -664,11 +669,12 @@ type dictPiece struct {
 }
 
 // dictStreamSamples reads the samples of the stream of size bytes in r with blocks of block bytes: the first
-// dictBlockStart bytes of blocks spread evenly over it, at most budget bytes, with the test samples, a quarter, at the end.
-// They are read into one buffer, in order, so cover.Optimize uses the training samples, which come first, without a copy.
-// It also returns where the samples are.
+// dictBlockStart bytes of blocks spread evenly over it, at most budget bytes (see dictPieceBudget), with the test samples,
+// a quarter, at the end. They are read into one buffer, in order, so cover.Optimize uses the training samples, which come
+// first, without a copy. It also returns where the samples are.
 func dictStreamSamples(r io.ReaderAt, size, block, budget int64) ([][]byte, []dictPiece, error) {
-	pieces := dictTestLast(dictPieces(size, block, min(dictBlockStart, block), budget))
+	n := min(dictBlockStart, block)
+	pieces := dictTestLast(dictPieces(size, block, n, dictPieceBudget(budget, n)))
 	var total int64
 	for _, p := range pieces {
 		total += p.n
@@ -731,7 +737,7 @@ func (o *dictBuildOpts) tableTrain(train [][]byte) dtBlocks {
 	if s == nil {
 		return dtMem(train)
 	}
-	return dictRead(s.r, s.blocks(dictTableBytes))
+	return dictRead(s.r, s.blocks(dictPieceBudget(dictTableBytes, s.block)))
 }
 
 // tableTest returns the blocks that the tables step tests on: the test samples, or for a stream the whole blocks
@@ -814,6 +820,15 @@ func dictPieces(size, step, n, budget int64) []dictPiece {
 		pieces = append(pieces, dictPiece{blocks * step, last})
 	}
 	return pieces
+}
+
+// dictPieceBudget returns the budget of dictPieces that counts pieces of n bytes as dictPieceMin bytes if they are smaller.
+// Larger pieces keep budget, and so the same samples.
+func dictPieceBudget(budget, n int64) int64 {
+	if n >= dictPieceMin {
+		return budget
+	}
+	return budget / dictPieceMin * n
 }
 
 // dictTestLast moves a quarter of the samples, rounded up, to the end, where builds take them as the test samples,

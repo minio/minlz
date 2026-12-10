@@ -5788,6 +5788,14 @@ func TestDictTableBlocks(t *testing.T) {
 	if n := testing.AllocsPerRun(1, func() { large.trainBlocks(nil) }); n > 2 {
 		t.Errorf("pass 2 of a stream of 1M blocks: %v allocations before reading them", n)
 	}
+	// Blocks of a few bytes count as the samples do.
+	dictTableBytes = 1 << 16
+	tiny := &dictBuildOpts{stream: &dictStream{r: &testReaderAt{b: make([]byte, 1<<20)}, size: 1 << 20, block: 1}}
+	n := 0
+	tiny.tableTrain(nil)(func(b [][]byte) error { n += len(b); return nil })
+	if n != 1<<16/dictPieceMin {
+		t.Errorf("1-byte blocks: %d for the tables", n)
+	}
 }
 
 // TestDictPieces checks that dictPieces takes the same samples as a walk over every block, which the dictionaries
@@ -5868,6 +5876,11 @@ func TestDictStreamSamples(t *testing.T) {
 	if len(samples) != 2 || !bytes.Equal(samples[0], file[5000:6000]) || !bytes.Equal(samples[1], file[10000:]) ||
 		&samples[0][:len(samples[0])+1][len(samples[0])] != &samples[1][0] {
 		t.Fatalf("%d samples", len(samples))
+	}
+	// Samples of a few bytes count dictPieceMin bytes each against the budget, for what each takes besides its bytes.
+	tiny := make([]byte, 1<<20)
+	if samples, _, err := dictStreamSamples(&testReaderAt{b: tiny}, int64(len(tiny)), 1, 1<<16); err != nil || len(samples) != 1<<16/dictPieceMin {
+		t.Fatalf("1-byte blocks: %d samples, %v", len(samples), err)
 	}
 
 	// A quarter of the samples, rounded up, are the test samples, not the last of 3 or more, each part in its order.
