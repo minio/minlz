@@ -1107,15 +1107,11 @@ var simdLevels = []int{LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, 
 // and how many chunks have each chunk flag to flags. b may be of type 2 or 4, whose other modes select dictionary tables.
 func simdTestStats(t testing.TB, b []byte, modes *[simdLits + 1][8]int, flags *[2]int) {
 	t.Helper()
-	tok4 := false
-	if v, n := binary.Uvarint(b[1:]); v>>24 == simdDictBlockType || v>>24 == simdPhraseBlockType {
-		tok4 = v>>24 == simdPhraseBlockType
-		b = slices.Concat(b[:1], binary.AppendUvarint(nil, simdBlockType<<24|v&(1<<24-1)), b[1+n:])
-	}
-	_, body, err := simdHeader(b[1:])
+	_, typ, body, err := simdHeaderOf(b[1:], true)
 	if err != nil {
 		t.Fatal(err)
 	}
+	tok4 := typ == simdPhraseBlockType
 	body = body[1:]
 	entry := func(tab []byte, k int) []byte {
 		e, n := binary.Uvarint(tab)
