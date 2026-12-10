@@ -620,8 +620,10 @@ func TestStatsDictSIMD(t *testing.T) {
 	}
 	ops, ss := &rep.OpTotals, &rep.SIMD
 	got = []uint64{ops[opLiteral].Count, ops[opLiteral].OutBytes, ops[opMatch].Count, ops[opMatch].OutBytes, ops[opRepeat].Count, ops[opRepeat].OutBytes,
-		ops[opEntry].Count, ops[opEntry].OutBytes, ss.Operations, ss.NoMatch, ss.Streams[0].Modes[0], ss.Streams[0].Modes[modeDict], ss.Streams[5].Modes[modeDict]}
-	if want := []uint64{4, 8, 4, 48, 4, 100, 4, 9, 12, 0, 1, 1, 1}; !slices.Equal(got, want) {
+		ops[opEntry].Count, ops[opEntry].OutBytes, ss.Operations, ss.NoMatch, ss.Streams[0].Modes[0], ss.Streams[0].Modes[modeDict], ss.Streams[5].Modes[modeDict],
+		ss.Streams[4].Values}
+	// The values of the offset bits are those of the 4 offsets and of the 4 entry operations, which read bits there too.
+	if want := []uint64{4, 8, 4, 48, 4, 100, 4, 9, 12, 0, 1, 1, 1, 8}; !slices.Equal(got, want) {
 		t.Errorf("operations and modes %v, want %v", got, want)
 	}
 	// A phrase of no bytes doesn't end a run of literals: "ab", "" and "cd" make one of 4 bytes.

@@ -1548,7 +1548,7 @@ func walkSIMDBlock(block []byte, sd *statsDict, bs *blockStats, ss *simdStats, d
 		},
 		SIMD: &reference.SIMDWalker{
 			Entry: func(stream, mode, values, data, table int) {
-				// Offset bits count per offset, so bits per value includes the raw bits of all offsets.
+				// Offset bits count per offset, and per entry operation after the walk, so bits per value includes all their raw bits.
 				switch stream {
 				case 2:
 					offsets = values
@@ -1592,6 +1592,8 @@ func walkSIMDBlock(block []byte, sd *statsDict, bs *blockStats, ss *simdStats, d
 		return err
 	}
 	ss.NoMatch += uint64(ops - copies - entryOps)
+	// Entry operations of type 4 read their numbers from the offset bits (SPEC_DICT.md 2.4).
+	ss.Streams[4].Values += uint64(entryOps)
 	ss.Blocks++
 	ss.BlockBytes += uint64(len(block) - 1)
 	bs.SIMDSize = len(block) - 1
