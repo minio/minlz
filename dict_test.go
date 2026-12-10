@@ -5833,6 +5833,11 @@ func TestDictPieces(t *testing.T) {
 	if len(p) != 4096 || p[0].off != (1<<20-1)*256 || p[len(p)-1].off != 1<<40-256 {
 		t.Fatalf("1 TiB: %d pieces, first at %d, last at %d", len(p), p[0].off, p[len(p)-1].off)
 	}
+	// The steps of the search must not wrap past the last block of the largest stream.
+	p = dictPieces(math.MaxInt64, 1, 1, 3)
+	if len(p) != 3 || p[0].off != math.MaxInt64/3 || p[1].off != math.MaxInt64/3*2 || p[2].off != math.MaxInt64-1 {
+		t.Fatalf("%d bytes: pieces %v", int64(math.MaxInt64), p)
+	}
 }
 
 // TestDictStreamSamples checks the samples of streams: the first bytes of blocks, spread evenly within the memory,

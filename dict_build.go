@@ -794,7 +794,8 @@ func dictPieces(size, step, n, budget int64) []dictPiece {
 	for i := int64(0); ; i++ {
 		lo, hi := i, i
 		for d := int64(1); hi < blocks && !take(hi); d *= 2 {
-			lo, hi = hi+1, min(hi+d, blocks)
+			// Clamped before adding: hi+d can wrap.
+			lo, hi = hi+1, hi+min(d, blocks-hi)
 		}
 		for lo < hi {
 			if m := lo + (hi-lo)/2; take(m) {
