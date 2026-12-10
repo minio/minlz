@@ -27,6 +27,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/klauspost/compress/zip"
 	"github.com/minio/minlz/internal/race"
@@ -1085,6 +1086,31 @@ func TestWriterReadFromDictTail(t *testing.T) {
 			} else if !bytes.Equal(buf.Bytes(), want) {
 				t.Fatalf("concurrency %d: ReadFrom of a %T differs from that of a *bytes.Buffer", conc, r)
 			}
+		}
+	}
+}
+
+// TestWriterReadFromUnexpectedEOF checks that ReadFrom returns an io.ErrUnexpectedEOF of its source after a short
+// read, which io.ReadFull can't tell from the end of the source, and keeps it, so Close doesn't end the stream.
+func TestWriterReadFromUnexpectedEOF(t *testing.T) {
+	d, err := NewDict(testDictRecords(1, 8<<10), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := testDictRecords(2, 100<<10)
+	for name, opts := range map[string][]WriterOption{
+		"plain":  nil,
+		"search": {WriterSearchTable(NewSearchTableConfig())},
+		"dict":   {WriterDict(d)},
+	} {
+		var buf bytes.Buffer
+		w := NewWriter(&buf, append(opts, WriterBlockSize(64<<10))...)
+		src := io.MultiReader(bytes.NewReader(data), iotest.ErrReader(io.ErrUnexpectedEOF))
+		if _, err := w.ReadFrom(src); err != io.ErrUnexpectedEOF {
+			t.Errorf("%s: ReadFrom: %v", name, err)
+		}
+		if err := w.Close(); err != io.ErrUnexpectedEOF {
+			t.Errorf("%s: Close: %v", name, err)
 		}
 	}
 }

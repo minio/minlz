@@ -405,14 +405,9 @@ func (w *Writer) ReadFrom(r io.Reader) (n int64, err error) {
 	var cur []byte
 	for {
 		inbuf := w.buffers.Get().([]byte)[:smc+w.blockSize+obufHeaderLen]
-		n2, err := io.ReadFull(r, inbuf[smc+obufHeaderLen:])
-		if err != nil {
-			if err == io.ErrUnexpectedEOF {
-				err = io.EOF
-			}
-			if err != io.EOF {
-				return n, w.err(err)
-			}
+		n2, err := readFill(r, inbuf[smc+obufHeaderLen:])
+		if err != nil && err != io.EOF {
+			return n, w.err(err)
 		}
 		if n2 == 0 {
 			break
@@ -461,14 +456,14 @@ func (w *Writer) ReadFrom(r io.Reader) (n int64, err error) {
 // Without search tables it emits the last one too, as ReadFrom does without a dictionary.
 func (w *Writer) readFromDict(r io.Reader) (n int64, err error) {
 	for w.err(nil) == nil {
-		n2, err := io.ReadFull(r, w.ibuf[len(w.ibuf):cap(w.ibuf)])
+		n2, err := readFill(r, w.ibuf[len(w.ibuf):cap(w.ibuf)])
 		w.ibuf = w.ibuf[:len(w.ibuf)+n2]
 		n += int64(n2)
 		if len(w.ibuf) == cap(w.ibuf) {
 			consumed, _ := w.write(w.ibuf, nil, false, false)
 			w.keepIbuf(consumed)
 		}
-		if err == io.EOF || err == io.ErrUnexpectedEOF {
+		if err == io.EOF {
 			break
 		}
 		if err != nil {
@@ -479,6 +474,20 @@ func (w *Writer) readFromDict(r io.Reader) (n int64, err error) {
 		return n, w.AsyncFlush()
 	}
 	return n, w.err(nil)
+}
+
+// readFill reads into b as io.ReadFull, but returns the errors of r as they are: io.ReadFull also returns
+// io.ErrUnexpectedEOF for an io.EOF after a short read, so an io.ErrUnexpectedEOF of r would read as the end of r.
+func readFill(r io.Reader, b []byte) (n int, err error) {
+	for n < len(b) && err == nil {
+		var k int
+		k, err = r.Read(b[n:])
+		n += k
+	}
+	if n == len(b) {
+		err = nil
+	}
+	return n, err
 }
 
 // keepIbuf keeps the bytes of ibuf from i on, at its start. With a dictionary, write may have given the buffer
