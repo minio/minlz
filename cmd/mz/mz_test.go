@@ -1418,6 +1418,15 @@ func TestDictStreams(t *testing.T) {
 	mzOK(t, dir, "d", "-q", "-dict", "d.mzd", "-o", "big", "big.mzb")
 	testFileIs(t, dir, "big", big)
 
+	// A block size that leaves no room after the content is refused before the output is replaced.
+	const tooSmall = "too small for a dictionary content"
+	testWriteFiles(t, dir, map[string][]byte{"o": []byte("old")})
+	mzFail(t, dir, tooSmall, "c", "-dict", "d.mzd", "-bs", "8K", "-o", "o", "x")
+	if out, err := runMZ(t, dir, "x", "c", "-dict", "d.mzd", "-bs", "8K", "-o", "o", "-"); err == nil || !bytes.Contains(out, []byte(tooSmall)) {
+		t.Fatalf("stdin, -bs 8K: %v\n%s", err, out)
+	}
+	testFileIs(t, dir, "o", []byte("old"))
+
 	// No output overwrites a -dict file, which streams that only name the dictionary need.
 	// A sidecar is refused before the main output "d" is replaced.
 	testWriteFiles(t, dir, map[string][]byte{"d.mzs": d.Bytes(), "d": []byte("old")})

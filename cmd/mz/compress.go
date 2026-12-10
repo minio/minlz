@@ -252,6 +252,11 @@ Options:`)
 		opts = append(opts, dictOpt)
 	}
 	wr := minlz.NewWriter(nil, opts...)
+	if !*block {
+		// The writer keeps the error of an option it refused, such as a block size too small for the
+		// dictionary: report it before an output is created, which the failure would then remove.
+		exitErr(wr.SetSidecar(nil))
+	}
 
 	// No args, use stdin/stdout
 	if len(args) == 1 && args[0] == "-" {
