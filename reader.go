@@ -2109,8 +2109,8 @@ func (r *ReadSeeker) Seek(offset int64, whence int) (int64, error) {
 		}
 		absOffset = r.index.TotalUncompressed + offset
 	default:
-		r.err = ErrUnsupported
-		return 0, r.err
+		r.err = stopped
+		return 0, ErrUnsupported
 	}
 
 	if absOffset < 0 {

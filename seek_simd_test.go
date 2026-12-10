@@ -1312,6 +1312,13 @@ func TestReadSeekerDict(t *testing.T) {
 	if _, err := rs.Read(make([]byte, 10)); !errors.Is(err, ErrDictMissing) {
 		t.Fatalf("read after a failed seek: %v", err)
 	}
+	// So does a seek with an invalid whence.
+	if _, err := rs.Seek(0, 3); err != ErrUnsupported {
+		t.Fatalf("seek with whence 3: %v", err)
+	}
+	if _, err := rs.Read(make([]byte, 10)); !errors.Is(err, ErrDictMissing) {
+		t.Fatalf("read after a seek with an invalid whence: %v", err)
+	}
 	testSeekRead(t, "after reading to a missing dictionary", rs, want, in3, in1)
 	// Without the application's dictionary, the reference agrees on the missing dictionary.
 	testIndexDecode(t, "C missing", stream, idx, want, []int64{in1, in3}, dA)
