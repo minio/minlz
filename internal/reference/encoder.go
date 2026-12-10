@@ -533,7 +533,8 @@ func emitCopyLits2(dst, lits []byte, offset, length int) []byte {
 
 // EncodeBlockDict is a reference encoder of MinLZ blocks that use the dictionary d (SPEC_DICT.md 2):
 // of type 5 if entries is set and it copies an entry of the phrase book, otherwise of type 3.
-// It returns a type 0 block for an empty src, and one that stores src if a block of type 3 or 5 would be bigger than src.
+// It returns a type 0 block for an empty src, and one that stores src if a block of type 3 or 5 would be bigger than src
+// after its header, which SPEC.md 1.1 forbids. So a block of type 3 or 5 can be up to 3 bytes larger than storing src.
 // Like EncodeBlock, it is written for readability, not for speed nor size.
 func EncodeBlockDict(d *Dict, src []byte, entries bool) ([]byte, error) {
 	b, _, err := encodeBlockDict(d, src, entries)
