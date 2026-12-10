@@ -1495,13 +1495,22 @@ func TestReaderDictChunks(t *testing.T) {
 		}
 	}
 
-	// IndexStream checks the sizes of chunks as readers do (SPEC.md 4.4, 4.5).
+	// IndexStream checks the sizes of chunks as readers do (SPEC.md 4.4-4.6); searchers don't check EOF chunks.
 	s3 := slices.Concat(hdr, dictChunk, c3)
 	long := testDictChunk(chunkTypeMinLZCompressedData, make([]byte, 4), append(binary.AppendUvarint([]byte{0}, minLZDictBlockType<<24|1), 0, 0))
 	for name, s := range map[string][]byte{
 		"block larger than its output": slices.Concat(s3, long, testEOF(len(src)+1)),
+		"EOF size":                     slices.Concat(s3, testEOF(len(src)+1)),
+		"EOF size after EOF":           slices.Concat(s3, testEOF(len(src)), testEOF(len(src))),
+		"EOF size before a stream":     slices.Concat(testEOF(1), s3, testEOF(len(src))),
+		"EOF size of 11 bytes":         slices.Concat(s3, []byte{chunkTypeEOF, 11, 0, 0}, bytes.Repeat([]byte{0x80}, 10), []byte{0}),
 	} {
 		testDictErr(t, name, s, ErrCorrupt, ErrCorrupt, ReaderDicts(d))
+	}
+	for _, s := range [][]byte{slices.Concat(s3, testEOF(len(src)), testEOF(0)), slices.Concat(testEOF(0), s3, []byte{chunkTypeEOF, 0, 0, 0})} {
+		if _, err := IndexStream(bytes.NewReader(s)); err != nil {
+			t.Errorf("IndexStream of %d bytes: %v", len(s), err)
+		}
 	}
 }
 

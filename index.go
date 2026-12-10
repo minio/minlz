@@ -848,6 +848,8 @@ func IndexStream(r io.Reader) ([]byte, error) {
 	// wantEOF is set from a MinLZ stream identifier to its EOF chunk.
 	var readHeader, simd, wantDict, ended, wantEOF bool
 	maxBlock := maxBlockSize
+	// streamStart is the output up to the last stream identifier or EOF chunk, after which an EOF chunk counts its size.
+	var streamStart int64
 	// The dictionary of a 0x21 chunk: its content size, and whether it has a phrase book.
 	type dictInfo struct {
 		content int
@@ -1010,7 +1012,7 @@ func IndexStream(r io.Reader) ([]byte, error) {
 				return nil, errIdentifierLen(chunkLen)
 			}
 			maxBlock, simd, info, ended = maxBlockSize, false, nil, false
-			cur = StreamInfo{Offset: startChunk}
+			cur, streamStart = StreamInfo{Offset: startChunk}, i.TotalUncompressed
 			if string(buf[:len(magicBody)]) != magicBody {
 				if chunkLen != magicBodyLen {
 					return nil, errIdentifierLen(chunkLen)
@@ -1045,7 +1047,11 @@ func IndexStream(r io.Reader) ([]byte, error) {
 			info = &dictInfo{content: len(d.content), phrases: d.phrases != nil}
 			continue
 		case chunkTypeEOF:
-			info, ended, wantEOF = nil, true, false
+			// The size it may hold is that of the output since the identifier, or 0 after an EOF chunk (SPEC.md 4.6).
+			if size, n := binary.Uvarint(buf[:chunkLen]); chunkLen > 0 && (n != chunkLen || size != uint64(i.TotalUncompressed-streamStart)) {
+				return nil, ErrCorrupt
+			}
+			info, ended, wantEOF, streamStart = nil, true, false, i.TotalUncompressed
 			continue
 		}
 
