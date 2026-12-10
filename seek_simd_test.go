@@ -752,6 +752,30 @@ func TestReadSeekerSeekBackFails(t *testing.T) {
 	}
 }
 
+// TestReadSeekerLoadSeekBackFails checks that a reader whose source can't go back after ReadSeeker read the index at its
+// end stays stopped, also after a ReadSeeker that succeeds: it would read on from the end, and return no data.
+func TestReadSeekerLoadSeekBackFails(t *testing.T) {
+	var buf bytes.Buffer
+	w := NewWriter(&buf, WriterAddIndex(true), WriterBlockSize(32<<10))
+	if _, err := w.Write(testDictRecords(2, 100<<10)); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r := NewReader(&failSeekBack{Reader: bytes.NewReader(buf.Bytes()), at: 0})
+	if _, err := r.ReadSeeker(nil); err == nil {
+		t.Fatal("ReadSeeker: no error")
+	}
+	rs, err := r.ReadSeeker(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := io.ReadAll(struct{ io.Reader }{rs}); err == nil {
+		t.Fatalf("read %d bytes without an error", len(got))
+	}
+}
+
 // TestReadSeekerLenientSeekFails checks that a reader that started at a listed entry still checks the listed streams
 // after a seek to an entry in the data of a joined index that lists none, which fails without moving the source.
 func TestReadSeekerLenientSeekFails(t *testing.T) {

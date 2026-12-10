@@ -2062,15 +2062,12 @@ func (r *Reader) ReadSeeker(index []byte) (rrs *ReadSeeker, err error) {
 		return nil, ErrCantSeek{Reason: "seeking input returned: " + err.Error()}
 	}
 
-	defer func() {
-		// reset position.
-		_, err2 := rs.Seek(pos, io.SeekStart)
-		if err2 != nil && err == nil {
-			err = ErrCantSeek{Reason: "seeking input returned: " + err2.Error()}
-		}
-	}()
-
 	err = ix.LoadStream(rs)
+	// Reads go on from pos: a source that can't go back there stops the reader.
+	if _, err2 := rs.Seek(pos, io.SeekStart); err2 != nil {
+		r.err = ErrCantSeek{Reason: "seeking input returned: " + err2.Error()}
+		return nil, r.err
+	}
 	if err != nil {
 		if err == ErrUnsupported {
 			return nil, ErrCantSeek{Reason: "input stream does not contain an index"}
