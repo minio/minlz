@@ -82,8 +82,11 @@ func decodeBlock(src []byte, w *DictWalker) (dst []byte, err error) {
 	// If the size is 0, return the remaining bytes as literals.
 	// There must be at least one: the empty block is the single 0 byte above.
 	if wantSize == 0 {
-		if len(src) == 0 {
+		switch {
+		case len(src) == 0:
 			return nil, errors.New("size 0 without literals")
+		case len(src) > maxBlockSize:
+			return nil, fmt.Errorf("%d literals above 8 MiB", len(src))
 		}
 		w.literals(0, len(src))
 		return src, nil

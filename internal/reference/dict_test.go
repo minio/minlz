@@ -1514,6 +1514,18 @@ func TestDecodeBlockDictTypes01(t *testing.T) {
 	if _, err := DecodeBlock([]byte{0, 0}); err == nil {
 		t.Error("00 00 decodes without a dictionary")
 	}
+	// Stored blocks hold at most 8 MiB, like others (SPEC.md 1.1).
+	for _, n := range []int{maxBlockSize, maxBlockSize + 1} {
+		blk := stored(make([]byte, n))
+		_, err := DecodeBlock(blk)
+		_, errDict := DecodeBlockDict(d, blk)
+		_, errWalk := WalkBlockDict(d, blk, &DictWalker{})
+		for _, err := range []error{err, errDict, errWalk} {
+			if (err == nil) != (n == maxBlockSize) {
+				t.Errorf("stored block of %d bytes: %v", n, err)
+			}
+		}
+	}
 }
 
 // walkOp is an operation that WalkBlockDict reports: literals, a copy (off > 0) or an entry (num >= 0).
