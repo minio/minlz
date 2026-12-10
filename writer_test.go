@@ -1112,16 +1112,38 @@ func TestWriterReadFromUnexpectedEOF(t *testing.T) {
 		"search": {WriterSearchTable(NewSearchTableConfig())},
 		"dict":   {WriterDict(d)},
 	} {
-		var buf bytes.Buffer
-		w := NewWriter(&buf, append(opts, WriterBlockSize(64<<10))...)
-		src := io.MultiReader(bytes.NewReader(data), iotest.ErrReader(io.ErrUnexpectedEOF))
-		if _, err := w.ReadFrom(src); err != io.ErrUnexpectedEOF {
-			t.Errorf("%s: ReadFrom: %v", name, err)
-		}
-		if err := w.Close(); err != io.ErrUnexpectedEOF {
-			t.Errorf("%s: Close: %v", name, err)
+		// The error after the data, and with the read that fills the buffer, followed by io.EOF.
+		for i, src := range []io.Reader{
+			io.MultiReader(bytes.NewReader(data), iotest.ErrReader(io.ErrUnexpectedEOF)),
+			&fullErrReader{r: bytes.NewReader(data), err: io.ErrUnexpectedEOF},
+		} {
+			var buf bytes.Buffer
+			w := NewWriter(&buf, append(opts, WriterBlockSize(64<<10))...)
+			if _, err := w.ReadFrom(src); err != io.ErrUnexpectedEOF {
+				t.Errorf("%s/%d: ReadFrom: %v", name, i, err)
+			}
+			if err := w.Close(); err != io.ErrUnexpectedEOF {
+				t.Errorf("%s/%d: Close: %v", name, i, err)
+			}
 		}
 	}
+}
+
+// fullErrReader returns err with the first read that fills its buffer, and io.EOF after it.
+type fullErrReader struct {
+	r   io.Reader
+	err error
+}
+
+func (f *fullErrReader) Read(p []byte) (int, error) {
+	if f.err == nil {
+		return 0, io.EOF
+	}
+	n, err := f.r.Read(p)
+	if n == len(p) {
+		err, f.err = f.err, nil
+	}
+	return n, err
 }
 
 // simdTestData returns n bytes of text, with a random part that doesn't compress

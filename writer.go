@@ -476,16 +476,14 @@ func (w *Writer) readFromDict(r io.Reader) (n int64, err error) {
 	return n, w.err(nil)
 }
 
-// readFill reads into b as io.ReadFull, but returns the errors of r as they are: io.ReadFull also returns
-// io.ErrUnexpectedEOF for an io.EOF after a short read, so an io.ErrUnexpectedEOF of r would read as the end of r.
+// readFill reads into b as io.ReadFull, but returns the errors of r as they are, also with the read that fills b:
+// io.ReadFull also returns io.ErrUnexpectedEOF for an io.EOF after a short read, so an io.ErrUnexpectedEOF of r
+// would read as the end of r.
 func readFill(r io.Reader, b []byte) (n int, err error) {
 	for n < len(b) && err == nil {
 		var k int
 		k, err = r.Read(b[n:])
 		n += k
-	}
-	if n == len(b) {
-		err = nil
 	}
 	return n, err
 }
