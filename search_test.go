@@ -2659,9 +2659,27 @@ func FuzzSearchRoundtrip(f *testing.F) {
 		{0x00, 0, 1, 2, 0x80, "co64", 6, true},
 	} {
 		d := bytes.Clone(recs)
-		d[0], d[1], d[2], d[3], d[4] = s.mode, s.long, s.only, s.fwd, s.dict
+		// data[5] is the first byte of the pattern, where the prefix then starts.
+		d[0], d[1], d[2], d[3], d[4], d[5] = s.mode, s.long, s.only, s.fwd, s.dict, s.pattern[0]
 		f.Add(d, []byte(s.pattern), s.matchLen, s.usePrefix)
 	}
+	// Issue #138: data[5] makes ',' the first prefix, so a match can start before it in the last bytes of block 0,
+	// whose table then has no window of it. Selected by data[1] and data[2]: a byte prefix, a long prefix with a
+	// window after it, and a prefix-only pattern.
+	for _, s := range []struct {
+		long, only byte
+		pattern    string
+	}{{0, 0, "QQQ,wxyz"}, {1, 0, "QQQ,wxyzab"}, {0, 1, "QQ,w"}} {
+		lead := bytes.Repeat([]byte("x"), 3*minBlockSize)
+		lead[0], lead[1], lead[2], lead[3], lead[5] = 0, s.long, s.only, 0, ','
+		copy(lead[minBlockSize-2:], s.pattern)
+		f.Add(lead, []byte(s.pattern), 4, true)
+	}
+	// The final block "Q,w" is shorter than the window after the prefix of the prefix-only pattern, so its table
+	// doesn't rule out the match from block 0.
+	final := append(bytes.Repeat([]byte("x"), minBlockSize-1), "QQ,w"...)
+	final[0], final[1], final[2], final[3], final[5] = 0, 0, 1, 0, ','
+	f.Add(final, []byte("QQ,w"), 4, true)
 	f.Fuzz(func(t *testing.T, data, pattern []byte, matchLen int, usePrefix bool) {
 		// 64 blocks reach every multi-block path; larger dense inputs only add
 		// time toward the fuzz worker's 10 s per-input limit.
@@ -2674,24 +2692,23 @@ func FuzzSearchRoundtrip(f *testing.F) {
 		cfg := NewSearchTableConfig().WithMatchLen(matchLen)
 		// usePrefix picks a prefix table; a second input bit selects a long
 		// (multi-byte) prefix when the pattern is long enough, so the fuzzer
-		// exercises the long-prefix boundary-straddle path too.
-		useLong := false
-		prefixOnly := false
-		if usePrefix && len(pattern) > 0 {
+		// exercises the long-prefix boundary-straddle path too. The prefix starts at
+		// the first byte of the pattern that equals data[5], or at its start: the
+		// bytes before it can start a match in the last bytes of a block whose table
+		// holds no window of the match.
+		if usePrefix {
+			at := max(bytes.IndexByte(pattern, data[5]), 0)
 			switch {
-			case len(data) > 2 && data[2]&1 == 1:
-				// Prefix-only: the long prefix IS the whole search pattern, so the
+			case data[2]&1 == 1:
+				// Prefix-only: the long prefix is the rest of the pattern, so the
 				// pattern has no matchLen window after it. The searcher must rule
 				// out all-zero tables yet still find every occurrence — including
 				// one in the no-overlap final block (the EOF tail-rescue path).
-				cfg = cfg.WithLongPrefix(pattern)
-				useLong = true
-				prefixOnly = true
-			case len(data) > 1 && data[1]&1 == 1 && len(pattern) >= 2+matchLen:
-				cfg = cfg.WithLongPrefix(pattern[:2])
-				useLong = true
+				cfg = cfg.WithLongPrefix(pattern[at:])
+			case data[1]&1 == 1 && len(pattern) >= at+2+matchLen:
+				cfg = cfg.WithLongPrefix(pattern[at : at+2])
 			default:
-				cfg = cfg.WithBytePrefix(pattern[0])
+				cfg = cfg.WithBytePrefix(pattern[at])
 			}
 		}
 
@@ -2715,6 +2732,7 @@ func FuzzSearchRoundtrip(f *testing.F) {
 		var wopts []WriterOption
 		var ropts []ReaderOption
 		var sopts []BlockSearchOption
+		var bopts []SidecarOption
 		if dm := data[4]; dm&0x80 != 0 {
 			content := data[len(data)/2:][:min(len(data)/2, 2<<10)]
 			rep := int(dm>>2&31)*len(content)/32 - 1
@@ -2728,6 +2746,7 @@ func FuzzSearchRoundtrip(f *testing.F) {
 			wopts = []WriterOption{WriterDict(d)}
 			if dm&1 != 0 {
 				wopts, ropts, sopts = []WriterOption{WriterDictID(d)}, []ReaderOption{ReaderDicts(d)}, []BlockSearchOption{BlockSearchDicts(d)}
+				bopts = []SidecarOption{SidecarDicts(d)}
 			}
 		}
 		// writeMode replays the selected writer mode onto w. Shared so the same
@@ -2798,57 +2817,15 @@ func FuzzSearchRoundtrip(f *testing.F) {
 			t.Fatal("decoded data mismatch")
 		}
 
-		// Collect all expected match offsets from the original data.
+		// Every occurrence of the pattern must be found, whatever the table.
 		var expected []int64
-		if prefixOnly {
-			// pattern == long prefix: every occurrence of the pattern must be found.
-			off := 0
-			for {
-				idx := bytes.Index(data[off:], pattern)
-				if idx < 0 {
-					break
-				}
-				expected = append(expected, int64(off+idx))
-				off += idx + 1
+		for off := 0; ; {
+			idx := bytes.Index(data[off:], pattern)
+			if idx < 0 {
+				break
 			}
-		} else if useLong {
-			// Long prefix: count occurrences preceded by the long prefix
-			// (conservative subset that must always be found).
-			lp := pattern[:2]
-			needle := append(append([]byte{}, lp...), pattern...)
-			off := 0
-			for {
-				idx := bytes.Index(data[off:], needle)
-				if idx < 0 {
-					break
-				}
-				expected = append(expected, int64(off+idx+len(lp)))
-				off += idx + 1
-			}
-		} else if usePrefix {
-			// For prefix tables, only count occurrences preceded by the prefix byte.
-			pfx := pattern[0]
-			needle := append([]byte{pfx}, pattern...)
-			off := 0
-			for {
-				idx := bytes.Index(data[off:], needle)
-				if idx < 0 {
-					break
-				}
-				// The match of the pattern (not including prefix) starts 1 byte later.
-				expected = append(expected, int64(off+idx+1))
-				off += idx + 1
-			}
-		} else {
-			off := 0
-			for {
-				idx := bytes.Index(data[off:], pattern)
-				if idx < 0 {
-					break
-				}
-				expected = append(expected, int64(off+idx))
-				off += idx + 1
-			}
+			expected = append(expected, int64(off+idx))
+			off += idx + 1
 		}
 
 		// Matches request forward context: never, every 3rd, always, or twice.
@@ -2936,6 +2913,23 @@ func FuzzSearchRoundtrip(f *testing.F) {
 						t.Fatalf("sidecar found offsets not in order: [%d]=%d <= [%d]=%d",
 							i, found[i], i-1, found[i-1])
 					}
+				}
+			}
+			// With a second config the table of either can skip a block, and the bytes before
+			// their first prefixes differ.
+			if usePrefix {
+				var built bytes.Buffer
+				second := NewSearchTableConfig().WithMatchLen(matchLen).WithBytePrefix(pattern[0])
+				if err := BuildSidecar(&built, bytes.NewReader(main.Bytes()), append(bopts, SidecarSearchTable(cfg), SidecarSearchTable(second), SidecarConcurrency(1))...); err != nil {
+					t.Fatalf("BuildSidecar: %v", err)
+				}
+				ft := newForwardTester(t, data, pattern, fwd)
+				if err := NewSidecarSearcher(bytes.NewReader(main.Bytes()), bytes.NewReader(built.Bytes()), sopts...).Search(pattern, ft.callback); err != nil {
+					t.Fatalf("sidecar with 2 configs: search failed: %v", err)
+				}
+				ft.done()
+				if !slices.Equal(ft.found, expected) {
+					t.Fatalf("sidecar with 2 configs: found %v, want %v", ft.found, expected)
 				}
 			}
 		}
@@ -4435,6 +4429,228 @@ func TestSearchStreamingForwardStraddle(t *testing.T) {
 		if found != 1 {
 			t.Errorf("cpu%d: straddling match across a streaming block boundary was missed (found=%d)", cpu, found)
 		}
+	}
+}
+
+// TestSearchLeadBeforePrefix is the issue #138 regression. A match can start in the last bytes of a block, before its
+// first prefix: its prefixes then all start in the next block, so the table of the block holds no window of it.
+func TestSearchLeadBeforePrefix(t *testing.T) {
+	var mask [32]byte
+	mask[','>>3] |= 1 << (',' & 7)
+	ml4 := NewSearchTableConfig().WithMatchLen(4)
+	base := bytes.Repeat([]byte("the quick brown fox jumps over the lazy dog\n"), 8*minBlockSize/44)
+	const end = 4 * minBlockSize // the end of block 3
+	for _, tc := range []struct {
+		name string
+		cfg  SearchTableConfig
+		pat  string
+		// dense: every block has prefixes, so no table is empty and only the blocks of the match are decoded.
+		dense bool
+	}{
+		{"byte", ml4.WithBytePrefix(','), "QQQ,wxyz", false},
+		{"mask", ml4.WithMaskPrefix(mask), "QQQ,wxyz", false},
+		{"byte-dense", ml4.WithBytePrefix(' '), "QQQQQQ wxyz", true},
+		{"long", ml4.WithLongPrefix([]byte(",w")), "QQQ,wxyzab", false},
+		{"long-dense", ml4.WithLongPrefix([]byte("th")).WithExtras(2), "QQQthwxyzab", true},
+		{"prefix-only", ml4.WithLongPrefix([]byte(",w")), "QQ,w", false},
+	} {
+		pat := []byte(tc.pat)
+		for d := -len(pat) - 1; d <= 1; d++ {
+			data := bytes.Clone(base)
+			data[end+d-1] = 'Z' // not a prefix: the table doesn't hold the first window of the match
+			copy(data[end+d:], pat)
+			inline, main, side := searchStreams(t, tc.cfg, data)
+			straddle := d < 0 && d+len(pat) > 0
+			name := fmt.Sprintf("%s, match at block end%+d", tc.name, d)
+			bs := NewBlockSearcher(bytes.NewReader(inline), BlockSearchCollectStats())
+			checkSearchMatches(t, name+", inline", bs, pat, end+d)
+			ss := NewSidecarSearcher(bytes.NewReader(main), bytes.NewReader(side), BlockSearchCollectStats())
+			checkSearchMatches(t, name+", sidecar", ss, pat, end+d)
+			// The table of another config can skip the next block, as its first window of the pattern is in this one.
+			var built bytes.Buffer
+			if err := BuildSidecar(&built, bytes.NewReader(main), SidecarSearchTable(tc.cfg), SidecarSearchTable(ml4.WithBytePrefix('Q'))); err != nil {
+				t.Fatal(err)
+			}
+			checkSearchMatches(t, name+", sidecar with 2 configs", NewSidecarSearcher(bytes.NewReader(main), bytes.NewReader(built.Bytes())), pat, end+d)
+			other, _, _ := searchStreams(t, ml4.WithBytePrefix('Q'), data)
+			mixed := spliceTables(inline, other, end/minBlockSize)
+			checkSearchMatches(t, name+", inline with another config from the next block", NewBlockSearcher(bytes.NewReader(mixed)), pat, end+d)
+			if !tc.dense {
+				continue
+			}
+			// Besides false positives of the tables, only the blocks of the match are decoded, and only a
+			// straddling match can decode a block for the boundary scan.
+			want, boundary := 1, 0
+			if straddle {
+				want, boundary = 2, 1
+			}
+			for _, st := range []SearchStats{bs.Stats(), ss.Stats()} {
+				if st.BlocksSearched > want+st.BlocksFalsePositive || st.BlocksBoundaryScanned > boundary {
+					t.Errorf("%s: decoded %d blocks (%d false positives, %d for the boundary), want %d (up to %d for the boundary)",
+						name, st.BlocksSearched, st.BlocksFalsePositive, st.BlocksBoundaryScanned, want, boundary)
+				}
+			}
+		}
+	}
+
+	// Across a block shorter than the bytes before the first prefix: "QQQ" is split over block 0 and a block of
+	// 1 or 2 bytes, which EncodeBuffer makes from input that ends just into a block, and ",wxyzab" starts block 2.
+	// With the decoy, block 0 holds the first window of the pattern but not the second: it is deferred, then
+	// skipped on the table of block 1, which lacks the second window too.
+	for _, tc := range []struct {
+		pat, decoy string
+		splits     [][2]int
+	}{
+		{"QQQ,wxyzab", "", [][2]int{{1, 1}, {1, 2}, {2, 1}}},
+		{"QQQ,wxyz,wabcd", ",wxyz,", [][2]int{{1, 3}, {2, 6}}},
+	} {
+		pat := []byte(tc.pat)
+		for _, cfg := range []SearchTableConfig{ml4.WithBytePrefix(','), ml4.WithLongPrefix([]byte(",w"))} {
+			for _, split := range tc.splits {
+				k, m := split[0], split[1]
+				first := append(bytes.Clone(base[:minBlockSize-k]), pat[:k+m]...)
+				copy(first[64:], tc.decoy)
+				rest := append(bytes.Clone(pat[k+m:]), base[:2*minBlockSize]...)
+				inline, main, side := searchStreams(t, cfg, first, rest)
+				var built bytes.Buffer
+				if err := BuildSidecar(&built, bytes.NewReader(main), SidecarSearchTable(cfg)); err != nil {
+					t.Fatal(err)
+				}
+				name := fmt.Sprintf("%s, type %d, %d bytes, then a block of %d", tc.pat, cfg.tableType, k, m)
+				bs := NewBlockSearcher(bytes.NewReader(inline), BlockSearchCollectStats())
+				checkSearchMatches(t, name+", inline", bs, pat, minBlockSize-k)
+				if st := bs.Stats(); st.TablesMissing != 0 {
+					t.Fatalf("%s: %d blocks without a table", name, st.TablesMissing)
+				}
+				ss := NewSidecarSearcher(bytes.NewReader(main), bytes.NewReader(side), BlockSearchCollectStats())
+				checkSearchMatches(t, name+", sidecar", ss, pat, minBlockSize-k)
+				sb := NewSidecarSearcher(bytes.NewReader(main), bytes.NewReader(built.Bytes()), BlockSearchCollectStats())
+				checkSearchMatches(t, name+", built sidecar", sb, pat, minBlockSize-k)
+				// Block 0 holds the match, so it is decoded after all.
+				for _, st := range []SearchStats{bs.Stats(), ss.Stats(), sb.Stats()} {
+					if tc.decoy != "" && (st.BlocksDeferred == 0 || st.BlocksDeferredSkipped != 0) {
+						t.Fatalf("%s: %d deferred, %d of them skipped", name, st.BlocksDeferred, st.BlocksDeferredSkipped)
+					}
+				}
+			}
+		}
+	}
+
+	// A sidecar with one stream info whose tables change config from block 4 on, as a hand-made one can. Under the
+	// byte prefix 'Q', a decoy in block 4 holds the first window of the pattern but not the next, so block 4 can be
+	// deferred, then skipped on the table of block 5, unless block 3 is decoded first.
+	{
+		pat := []byte("QQQ,wxyz")
+		data := bytes.Clone(base)
+		copy(data[end-3:], pat)
+		copy(data[end+64:], "QQQ,wAB")
+		_, main, _ := searchStreams(t, ml4.WithBytePrefix(','), data)
+		var a, b bytes.Buffer
+		if err := BuildSidecar(&a, bytes.NewReader(main), SidecarSearchTable(ml4.WithBytePrefix(','))); err != nil {
+			t.Fatal(err)
+		}
+		if err := BuildSidecar(&b, bytes.NewReader(main), SidecarSearchTable(ml4.WithBytePrefix('Q'))); err != nil {
+			t.Fatal(err)
+		}
+		ss := NewSidecarSearcher(bytes.NewReader(main), bytes.NewReader(spliceTables(a.Bytes(), b.Bytes(), end/minBlockSize)))
+		checkSearchMatches(t, "sidecar with another config from the next block", ss, pat, end-3)
+	}
+
+	// A final block shorter than the match up to the end of the window after the prefix of a prefix-only pattern:
+	// its table lacks that window, so it doesn't rule out the match from block 0.
+	cfg := ml4.WithLongPrefix([]byte(",w"))
+	pat := []byte("QQ,w")
+	for k := 1; k <= 2; k++ {
+		for tail := 0; tail <= 4; tail++ {
+			data := append(bytes.Clone(base[:minBlockSize-k]), pat...)
+			data = append(data, bytes.Repeat([]byte("Z"), tail)...)
+			inline, main, side := searchStreams(t, cfg, data)
+			var built bytes.Buffer
+			if err := BuildSidecar(&built, bytes.NewReader(main), SidecarSearchTable(cfg)); err != nil {
+				t.Fatal(err)
+			}
+			name := fmt.Sprintf("%s, final block %q", pat, data[minBlockSize:])
+			checkSearchMatches(t, name+", inline", NewBlockSearcher(bytes.NewReader(inline)), pat, minBlockSize-k)
+			checkSearchMatches(t, name+", sidecar", NewSidecarSearcher(bytes.NewReader(main), bytes.NewReader(side)), pat, minBlockSize-k)
+			checkSearchMatches(t, name+", built sidecar", NewSidecarSearcher(bytes.NewReader(main), bytes.NewReader(built.Bytes())), pat, minBlockSize-k)
+		}
+	}
+}
+
+// searchStreams encodes parts with cfg, each with EncodeBuffer, into an inline stream and a main stream with its
+// sidecar.
+func searchStreams(t *testing.T, cfg SearchTableConfig, parts ...[]byte) (inline, main, side []byte) {
+	t.Helper()
+	write := func(w *Writer) {
+		for _, p := range parts {
+			if err := w.EncodeBuffer(bytes.Clone(p)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var ib, mb, sb bytes.Buffer
+	write(NewWriter(&ib, WriterSearchTable(cfg), WriterBlockSize(minBlockSize), WriterConcurrency(1)))
+	write(NewWriter(&mb, WriterSearchTable(cfg), WriterBlockSize(minBlockSize), WriterConcurrency(1), WriterSidecar(&sb)))
+	return ib.Bytes(), mb.Bytes(), sb.Bytes()
+}
+
+// spliceTables returns stream or sidecar a with the search tables of its blocks from block m on taken from b, one
+// of the same blocks with tables of another config.
+func spliceTables(a, b []byte, m int) []byte {
+	walk := func(s []byte, fn func(table bool, c []byte)) {
+		for blk := 0; len(s) > 0; {
+			n := 4 + (int(s[1]) | int(s[2])<<8 | int(s[3])<<16)
+			c := s[:n]
+			s = s[n:]
+			switch c[0] {
+			case chunkTypeSearchTable, chunkTypeSearchTableCompressed:
+				fn(blk >= m, c)
+				continue
+			case chunkTypeUncompressedData, chunkTypeMinLZCompressedData, chunkTypeMinLZCompressedDataCompCRC, chunkTypeMinLZSIMD, chunkTypeRemoteBlockRef:
+				blk++
+			}
+			fn(false, c)
+		}
+	}
+	var tables [][]byte
+	walk(b, func(table bool, c []byte) {
+		if table {
+			tables = append(tables, c)
+		}
+	})
+	var out []byte
+	walk(a, func(table bool, c []byte) {
+		if table {
+			c, tables = tables[0], tables[1:]
+		}
+		out = append(out, c...)
+	})
+	return out
+}
+
+// checkSearchMatches searches for pat with s and checks that it finds exactly the matches at the stream offsets want,
+// each with Blocks that hold it at Offset.
+func checkSearchMatches(t *testing.T, name string, s interface {
+	Search([]byte, func(SearchResult) error) error
+}, pat []byte, want ...int) {
+	t.Helper()
+	var got []int
+	err := s.Search(pat, func(r SearchResult) error {
+		got = append(got, int(r.StreamOffset))
+		ctx := append(bytes.Clone(r.PrevBlock()), r.Blocks[1]...)
+		if r.Offset != int(r.StreamOffset-r.BlockStart) || r.Offset > len(ctx) || !bytes.HasPrefix(ctx[r.Offset:], pat) {
+			t.Errorf("%s: the Blocks of the match at %d don't hold it at Offset %d", name, r.StreamOffset, r.Offset)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("%s: found matches at %v, want %v", name, got, want)
 	}
 }
 
