@@ -78,6 +78,17 @@ func newDeltaClasses() classLayout {
 	return classesOf(0, 255, func(b int) int { return bits.Len(uint(min(b, 256-b))) })
 }
 
+// maxEntryToken is the highest token of type 4 blocks: match length code 49 (SPEC_DICT.md 2.4).
+const maxEntryToken = 199
+
+var entryTokenGroups = newEntryTokenGroups()
+
+// newEntryTokenGroups returns the match length code groups of type 4 token tables:
+// those of type 1, then 4 groups of entry codes (SPEC_DICT.md 2.4).
+func newEntryTokenGroups() classLayout {
+	return lastValues(0, 0, 3, 4, 5, 6, 7, 8, 10, 12, 16, 24, 31, 32, 33, 37, 41, 45, 49)
+}
+
 // CheckTables is called when a SIMD block fails to decode, and an error it returns is added to the block's.
 // Tests set it to check the tables of the encoders and decoders they compare with this one:
 // if one of them changed, they can agree on blocks this rejects.
@@ -85,7 +96,7 @@ var CheckTables = func() error { return nil }
 
 // Copies of the classes, which tablesChanged compares with. Building them for each check
 // would slow down tests that decode many corrupt blocks.
-var simdStreamsBuilt, deltaClassesBuilt = newSIMDStreams(), newDeltaClasses()
+var simdStreamsBuilt, deltaClassesBuilt, entryTokenGroupsBuilt = newSIMDStreams(), newDeltaClasses(), newEntryTokenGroups()
 
 // tablesChanged returns an error naming the classes that differ from their copies built at init.
 func tablesChanged() error {
@@ -101,6 +112,7 @@ func tablesChanged() error {
 		diff(s.name, simdStreams[k].classes, s.classes)
 	}
 	diff("delta literal", deltaClasses, deltaClassesBuilt)
+	diff("entry token group", entryTokenGroups, entryTokenGroupsBuilt)
 	return errors.Join(errs...)
 }
 
@@ -233,32 +245,53 @@ func complete(l []int) bool {
 }
 
 // readTable reads a table of stream k from tab, and returns it and its size.
-func readTable(k, mode int, tab []byte) (*pivcoTable, int, error) {
+// With entries, token tables have the layout of type 4 blocks (SPEC_DICT.md 2.4).
+func readTable(k, mode int, tab []byte, entries bool) (*pivcoTable, int, error) {
 	s := &simdStreams[k]
+	hi := s.hi
+	if k == streamTokens && entries {
+		hi = maxEntryToken
+	}
 	var lens [256]int
 	var l []int
 	var n int
 	var err error
 	switch {
 	case mode == modeCodeLengths:
-		l, n, err = nibbles(tab, s.hi+1)
+		l, n, err = nibbles(tab, hi+1)
 		copy(lens[:], l)
 	case k == streamTokens:
-		if l, n, err = nibbles(tab, 22); err != nil {
+		// The group lengths, then a flag code for match length codes 0-31, one for 32-33,
+		// and with entries one for the entry codes 34-49.
+		groups, flagCodes := s.classes, 2
+		if entries {
+			groups, flagCodes = entryTokenGroups, 3
+		}
+		if l, n, err = nibbles(tab, len(groups)+4*flagCodes); err != nil {
 			break
 		}
-		if !complete(l[:14]) || !complete(l[14:18]) || !complete(l[18:]) {
+		g, f := l[:len(groups)], l[len(groups):]
+		if !complete(g) || !complete(f[:4]) || !complete(f[4:8]) || entries && !complete(f[8:]) {
 			err = errors.New("token group lengths or flag codes are not complete codes")
 			break
 		}
-		ml := s.classes.lengths(l[:14])
-		for t := range 136 {
-			f := l[14+t&3]
-			if t>>2 >= 32 {
-				f = l[18+t&3]
+		// Tokens with an entry code and bit 0 set have no code.
+		if entries && (f[9] != 0 || f[11] != 0) {
+			err = errors.New("token flag lengths 27 or 29 are not 0")
+			break
+		}
+		ml := groups.lengths(g)
+		for t := range hi + 1 {
+			c := t >> 2
+			fl := f[t&3]
+			switch {
+			case c >= 34:
+				fl = f[8+t&3]
+			case c >= 32:
+				fl = f[4+t&3]
 			}
-			if ml[t>>2] != 0 && f != 0 {
-				lens[t] = ml[t>>2] + f
+			if ml[c] != 0 && fl != 0 {
+				lens[t] = ml[c] + fl
 			}
 		}
 	default:
@@ -282,8 +315,11 @@ func readTable(k, mode int, tab []byte) (*pivcoTable, int, error) {
 		if ln > maxCodeLen {
 			return nil, 0, fmt.Errorf("%s: code length %d of value %d above %d", s.name, ln, v, maxCodeLen)
 		}
-		if v < s.lo || v > s.hi {
+		if v < s.lo || v > hi {
 			return nil, 0, fmt.Errorf("%s: code for value %d outside the stream's range", s.name, v)
+		}
+		if k == streamTokens && entries && v>>2 >= 34 && v&1 != 0 {
+			return nil, 0, fmt.Errorf("%s: code for token %d, an entry code with bit 0 set", s.name, v)
 		}
 		used++
 		kraft += 1 << (maxCodeLen - ln)
@@ -314,6 +350,12 @@ type simdDecoder struct {
 	ops    int
 	strict bool
 	w      *SIMDWalker
+	dw     *DictWalker
+
+	// With a dictionary, out starts with its content of base bytes, and entries is set in type 4 blocks.
+	dict    *Dict
+	base    int
+	entries bool
 }
 
 // SIMDWalker receives the contents of a SIMD block from WalkSIMDBlock. Nil functions are not called.
@@ -331,22 +373,24 @@ type SIMDWalker struct {
 // src is the block, including its indicator byte.
 // This implementation is not optimized for speed, but for readability.
 func DecodeSIMDBlock(src []byte) ([]byte, error) {
-	return decodeSIMDBlock(src, false, &SIMDWalker{})
+	return decodeSIMDBlock(src, false, &SIMDWalker{}, nil, nil)
 }
 
 // DecodeSIMDBlockStrict is DecodeSIMDBlock, but also rejects matches in chunks with the no-overlap flag
 // that rely on their offset being raised, which SPEC_SIMD.md allows. It checks encoders.
 func DecodeSIMDBlockStrict(src []byte) ([]byte, error) {
-	return decodeSIMDBlock(src, true, &SIMDWalker{})
+	return decodeSIMDBlock(src, true, &SIMDWalker{}, nil, nil)
 }
 
 // WalkSIMDBlock is DecodeSIMDBlock, and reports the contents of the block to w.
 func WalkSIMDBlock(src []byte, w *SIMDWalker) ([]byte, error) {
-	return decodeSIMDBlock(src, false, w)
+	return decodeSIMDBlock(src, false, w, nil, nil)
 }
 
-func decodeSIMDBlock(src []byte, strict bool, w *SIMDWalker) ([]byte, error) {
-	out, err := decodeSIMD(src, strict, w)
+// decodeSIMDBlock decodes a block of type 1, or of type 2 or 4 with the dictionary dict.
+// It reports the operations to dw, if set.
+func decodeSIMDBlock(src []byte, strict bool, w *SIMDWalker, dw *DictWalker, dict *Dict) ([]byte, error) {
+	out, err := decodeSIMD(src, strict, w, dw, dict)
 	if err != nil {
 		if changed := errors.Join(tablesChanged(), CheckTables()); changed != nil {
 			err = fmt.Errorf("%w\ntables changed: %v", err, changed)
@@ -355,19 +399,22 @@ func decodeSIMDBlock(src []byte, strict bool, w *SIMDWalker) ([]byte, error) {
 	return out, err
 }
 
-func decodeSIMD(src []byte, strict bool, w *SIMDWalker) ([]byte, error) {
+func decodeSIMD(src []byte, strict bool, w *SIMDWalker, dw *DictWalker, dict *Dict) ([]byte, error) {
 	if len(src) == 0 || src[0] != 0 {
 		return nil, errors.New("indicator byte is not 0")
 	}
 	src = src[1:]
 	v, n := binary.Uvarint(src)
+	typ := v >> 24
 	switch {
 	case n <= 0:
 		return nil, errors.New("invalid header varint")
 	case v >= 1<<32:
 		return nil, errors.New("header varint above 32 bits")
-	case v>>24 != 1:
-		return nil, fmt.Errorf("block type %d is not a SIMD block", v>>24)
+	case dict == nil && typ != 1:
+		return nil, fmt.Errorf("block type %d is not a SIMD block", typ)
+	case dict != nil && typ != 2 && typ != 4:
+		return nil, fmt.Errorf("block type %d is not a SIMD block with a dictionary", typ)
 	}
 	size := int(v & (1<<24 - 1))
 	switch {
@@ -390,7 +437,13 @@ func decodeSIMD(src []byte, strict bool, w *SIMDWalker) ([]byte, error) {
 		return nil, fmt.Errorf("LZ section size %d larger than the block", lzSize)
 	}
 	lz := int(lzSize)
-	d := simdDecoder{size: size, repeat: 1, out: make([]byte, 0, size), strict: strict, w: w}
+	d := simdDecoder{size: size, repeat: 1, strict: strict, w: w, dw: dw}
+	var content []byte
+	if dict != nil {
+		// The output follows the content, so positions count from its start (SPEC_DICT.md 2.1).
+		d.dict, d.base, d.entries, d.repeat, content = dict, len(dict.content), typ == 4, dict.repeat, dict.content
+	}
+	d.out = append(make([]byte, 0, d.base+size), content...)
 	if err := d.literals(body[lz:]); err != nil {
 		return nil, err
 	}
@@ -399,11 +452,13 @@ func decodeSIMD(src []byte, strict bool, w *SIMDWalker) ([]byte, error) {
 			return nil, err
 		}
 	}
-	d.out = append(d.out, d.lits[d.l:]...)
-	if len(d.out) != size {
-		return nil, fmt.Errorf("decoded %d bytes, want %d", len(d.out), size)
+	// The literals left end the output, which they must fill before the walker gets them.
+	if n := len(d.out) - d.base + len(d.lits) - d.l; n != size {
+		return nil, fmt.Errorf("decoded %d bytes, want %d", n, size)
 	}
-	return d.out, nil
+	d.dw.literals(len(d.out)-d.base, len(d.lits)-d.l)
+	d.out = append(d.out, d.lits[d.l:]...)
+	return d.out[d.base:], nil
 }
 
 // literals decodes the literal section.
@@ -432,7 +487,8 @@ func (d *simdDecoder) literals(sec []byte) error {
 		}
 		d.lits = append(d.lits, v...)
 	}
-	if len(d.lits) == 0 {
+	// With a dictionary, the operations may output the whole block (SPEC_DICT.md 2.1).
+	if len(d.lits) == 0 && d.dict == nil {
 		return errors.New("no literal blocks")
 	}
 	if len(r.data) != 0 {
@@ -472,7 +528,10 @@ func (d *simdDecoder) chunks(sec []byte, limit int) error {
 				switch k {
 				case streamTokens:
 					counts[streamLitLens] += int(v>>1) & 1
-					counts[streamOffsets] += int(v&1) ^ 1
+					// Entry codes, in type 4, read raw bits but no offset symbol (SPEC_DICT.md 2.4).
+					if v>>2 < 34 {
+						counts[streamOffsets] += int(v&1) ^ 1
+					}
 					if v>>2 == 33 {
 						counts[streamEscapes]++
 					}
@@ -508,9 +567,20 @@ func (d *simdDecoder) stream(r *entryReader, k, count int) ([]byte, error) {
 	}
 	vals := r.data[:size]
 	r.data = r.data[size:]
-	tab := 0
+	t, tab := d.tables[k], 0
 	switch {
 	case mode == modeStored:
+	case d.dict != nil && k != streamOffsetBits && (mode > modeDeltaLengths || mode == modeDeltaLengths && k != streamLiterals):
+		// The modes that are invalid in type 1 blocks select a dictionary table,
+		// which doesn't become the current table (SPEC_DICT.md 2.3).
+		i := mode - modeDeltaLengths
+		if k == streamLiterals {
+			i--
+		}
+		if i >= len(d.dict.tables[k]) {
+			return nil, fmt.Errorf("%s: mode %d selects dictionary table %d, which the dictionary doesn't have", s.name, mode, i)
+		}
+		t = d.dict.tables[k][i]
 	case mode > modeDeltaLengths:
 		return nil, fmt.Errorf("%s: reserved mode %d", s.name, mode)
 	case k == streamOffsetBits:
@@ -518,17 +588,16 @@ func (d *simdDecoder) stream(r *entryReader, k, count int) ([]byte, error) {
 	case mode == modeDeltaLengths && k != streamLiterals:
 		return nil, fmt.Errorf("%s: delta lengths outside the literals", s.name)
 	case mode == modeCurrent:
-		if d.tables[k] == nil {
+		if t == nil {
 			return nil, fmt.Errorf("%s: no current table", s.name)
 		}
 	default:
-		t, tn, err := readTable(k, mode, r.recs)
-		if err != nil {
+		var err error
+		if t, tab, err = readTable(k, mode, r.recs, d.entries); err != nil {
 			return nil, err
 		}
-		r.recs = r.recs[tn:]
+		r.recs = r.recs[tab:]
 		d.tables[k] = t
-		tab = tn
 	}
 	if mode != modeStored {
 		if count < 0 {
@@ -538,13 +607,20 @@ func (d *simdDecoder) stream(r *entryReader, k, count int) ([]byte, error) {
 			count, vals = int(binary.LittleEndian.Uint16(vals)), vals[2:]
 		}
 		var err error
-		if vals, err = d.tables[k].decode(vals, count); err != nil {
+		if vals, err = t.decode(vals, count); err != nil {
 			return nil, fmt.Errorf("%s: %w", s.name, err)
 		}
 	}
+	hi := s.hi
+	if k == streamTokens && d.entries {
+		hi = maxEntryToken
+	}
 	for _, v := range vals {
-		if int(v) < s.lo || int(v) > s.hi {
+		if int(v) < s.lo || int(v) > hi {
 			return nil, fmt.Errorf("%s: value %d outside the stream's range", s.name, v)
+		}
+		if k == streamTokens && v>>2 >= 34 && v&1 != 0 {
+			return nil, fmt.Errorf("token %d with an entry code and bit 0 set", v)
 		}
 	}
 	if d.w.Entry != nil {
@@ -580,8 +656,21 @@ func (d *simdDecoder) chunk(c [streamOffsetBits + 1][]byte, flags byte, limit in
 		return code + e, err
 	}
 	nbits, start := 0, len(d.out)
+	// rawBits reads n raw bits, least significant first (SPEC_SIMD.md 4.4).
+	rawBits := func(n int) (int, error) {
+		v := 0
+		for i := range n {
+			if nbits >= 8*len(raw) {
+				return 0, fmt.Errorf("operation %d: offset bits missing", d.ops)
+			}
+			v += int(raw[nbits>>3]>>(nbits&7)&1) << i
+			nbits++
+		}
+		return v, nil
+	}
 	for _, t := range tok {
-		if d.ops == 0 && t&2 == 0 {
+		// With a dictionary, the first operation can copy from the content (SPEC_DICT.md 2.1).
+		if d.ops == 0 && t&2 == 0 && d.dict == nil {
 			return errors.New("first operation without literals")
 		}
 		lits := 0
@@ -596,7 +685,7 @@ func (d *simdDecoder) chunk(c [streamOffsetBits + 1][]byte, flags byte, limit in
 			if d.l+n > len(d.lits) {
 				return fmt.Errorf("operation %d: reads more literals than the literal section holds", d.ops)
 			}
-			if len(d.out)+n > d.size {
+			if len(d.out)+n > d.base+d.size {
 				return fmt.Errorf("operation %d: output past the decoded size", d.ops)
 			}
 			p, r := len(d.out), min(d.repeat, len(d.out))
@@ -604,6 +693,7 @@ func (d *simdDecoder) chunk(c [streamOffsetBits + 1][]byte, flags byte, limit in
 				// The no-overlap flag raises delta references to 32 first.
 				r = min(max(d.repeat, 32), p)
 			}
+			d.dw.literals(p-d.base, n)
 			for j, b := range d.lits[d.l : d.l+n] {
 				if delta && j < 32 && r > 0 {
 					b += d.out[p-r+j%r]
@@ -612,6 +702,28 @@ func (d *simdDecoder) chunk(c [streamOffsetBits + 1][]byte, flags byte, limit in
 			}
 			d.l += n
 			lits = n
+		}
+		if code := int(t >> 2); code >= 34 {
+			// An entry operation of type 4 copies entry 2^n - 1 plus n raw bits,
+			// and keeps the repeat offset (SPEC_DICT.md 2.4).
+			n := code - 34
+			num, err := rawBits(n)
+			if err != nil {
+				return err
+			}
+			num += 1<<n - 1
+			// Numbers from the count up copy nothing, as entries of length 0 do.
+			var e []byte
+			if num < len(d.dict.entries) {
+				e = d.dict.entries[num]
+			}
+			if len(d.out)+len(e) > d.base+d.size {
+				return fmt.Errorf("operation %d: output past the decoded size", d.ops)
+			}
+			d.dw.entry(len(d.out)-d.base, num)
+			d.out = append(d.out, e...)
+			d.ops++
+			continue
 		}
 		if t&1 == 0 {
 			sym, err := next(&offc, "offset symbol")
@@ -623,18 +735,19 @@ func (d *simdDecoder) chunk(c [streamOffsetBits + 1][]byte, flags byte, limit in
 				b, m := (sym+16)>>3, (sym+16)&7
 				off, nb = (8+m)<<(b-3), b-3
 			}
-			for i := range nb {
-				if nbits >= 8*len(raw) {
-					return fmt.Errorf("operation %d: offset bits missing", d.ops)
-				}
-				off += int(raw[nbits>>3]>>(nbits&7)&1) << i
-				nbits++
+			v, err := rawBits(nb)
+			if err != nil {
+				return err
 			}
-			d.repeat = off
+			d.repeat = off + v
 		}
 		ml, err := length(int(t >> 2))
 		if err != nil {
 			return err
+		}
+		// Only an empty content and a first operation without literals allow this (SPEC_DICT.md 2.1).
+		if ml > 0 && len(d.out) == 0 {
+			return fmt.Errorf("operation %d: match of %d bytes at position 0", d.ops, ml)
 		}
 		r := min(d.repeat, len(d.out))
 		if flags&2 != 0 {
@@ -646,9 +759,10 @@ func (d *simdDecoder) chunk(c [streamOffsetBits + 1][]byte, flags byte, limit in
 		if ml > 32 && r < 32 {
 			return fmt.Errorf("operation %d: match of %d bytes at offset %d", d.ops, ml, r)
 		}
-		if len(d.out)+ml > d.size {
+		if len(d.out)+ml > d.base+d.size {
 			return fmt.Errorf("operation %d: output past the decoded size", d.ops)
 		}
+		d.dw.copy(len(d.out)-d.base, ml, r, t&1 != 0)
 		for range ml {
 			d.out = append(d.out, d.out[len(d.out)-r])
 		}

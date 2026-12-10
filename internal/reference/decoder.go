@@ -24,9 +24,11 @@ const maxBlockSize = 8 << 20
 // DecodeBlock is a reference implementation of the MinLZ block decoder.
 // This implementation is not optimized for speed, but for readability with no dependencies.
 func DecodeBlock(src []byte) (dst []byte, err error) {
-	// Print every operation.
-	const debug = false
+	return decodeBlock(src, nil)
+}
 
+// decodeBlock is DecodeBlock, and reports the operations of the block to w, if set.
+func decodeBlock(src []byte, w *DictWalker) (dst []byte, err error) {
 	if len(src) == 0 {
 		return nil, errors.New("src length is zero")
 	}
@@ -45,7 +47,8 @@ func DecodeBlock(src []byte) (dst []byte, err error) {
 
 	// Read expected length of uncompressed data.
 	// This is uvarint (base 128) encoded.
-	var wantSize int
+	// The size accumulates in 64 bits: an int of 32 bits would drop the bits above them.
+	var size uint64
 	for i := uint(0); i < 100; i += 7 {
 		if i == 7*10 {
 			// Value exceeds 64 bits.
@@ -55,8 +58,12 @@ func DecodeBlock(src []byte) (dst []byte, err error) {
 			return nil, errors.New("unable to read length")
 		}
 		v := src[0]
-		wantSize |= int(v&0x7f) << i
-		if wantSize > maxBlockSize {
+		if i == 63 && v > 1 {
+			// The value doesn't fit in 64 bits: the shift would drop its bits.
+			return nil, fmt.Errorf("invalid destination size")
+		}
+		size |= uint64(v&0x7f) << i
+		if size > maxBlockSize {
 			return nil, fmt.Errorf("invalid destination size")
 		}
 		src = src[1:]
@@ -64,6 +71,7 @@ func DecodeBlock(src []byte) (dst []byte, err error) {
 			break
 		}
 	}
+	wantSize := int(size)
 
 	// Check if the destination size is valid.
 	// Can be omitted when we control the uvarint reader as above.
@@ -71,8 +79,16 @@ func DecodeBlock(src []byte) (dst []byte, err error) {
 		return nil, fmt.Errorf("invalid destination size %d", wantSize)
 	}
 
-	// If the size is 0, return the remaining bytes as literals
+	// If the size is 0, return the remaining bytes as literals.
+	// There must be at least one: the empty block is the single 0 byte above.
 	if wantSize == 0 {
+		switch {
+		case len(src) == 0:
+			return nil, errors.New("size 0 without literals")
+		case len(src) > maxBlockSize:
+			return nil, fmt.Errorf("%d literals above 8 MiB", len(src))
+		}
+		w.literals(0, len(src))
 		return src, nil
 	}
 
@@ -81,10 +97,31 @@ func DecodeBlock(src []byte) (dst []byte, err error) {
 	if wantSize < len(src) {
 		return nil, fmt.Errorf("decompressed smaller than compressed size %d", wantSize)
 	}
+	return decodeMinLZ(src, wantSize, nil, false, w)
+}
 
-	// Create output with capacity of wantSize.
+// decodeMinLZ decodes src, a MinLZ block after its header, to wantSize bytes.
+// With a dictionary d, the output follows its content and the repeat offset starts at the dictionary's.
+// With entries, a type 5 block, repeat length values 25-28 copy entries of its phrase book (SPEC_DICT.md 2.1, 2.5).
+// It reports the operations to w, if set.
+func decodeMinLZ(src []byte, wantSize int, d *Dict, entries bool, w *DictWalker) (dst []byte, err error) {
+	// Print every operation.
+	const debug = false
+
+	// Offset is retained between operations and initialized to 1,
+	// or the repeat offset of the dictionary.
+	// This is used for repeat offsets.
+	offset := uint32(1)
+	var content []byte
+	if d != nil {
+		content, offset = d.content, uint32(d.repeat)
+	}
+
+	// Create output with capacity of the content and wantSize.
+	// The content comes first, so the offset check below counts positions from its start.
 	// We append output data to this slice as we are decoding.
-	dst = make([]byte, 0, wantSize)
+	limit := len(content) + wantSize
+	dst = append(make([]byte, 0, limit), content...)
 
 	// Reader helpers for common cases.
 	// Read one byte from src.
@@ -131,12 +168,8 @@ func DecodeBlock(src []byte) (dst []byte, err error) {
 
 	// checkDstSize will return whether n will fit within the destination.
 	checkDstSize := func(n uint32) (ok bool) {
-		return n < maxBlockSize && len(dst)+int(n) <= wantSize
+		return n < maxBlockSize && len(dst)+int(n) <= limit
 	}
-
-	// Offset is retained between operations and initialized to 1.
-	// This is used for repeat offsets.
-	offset := uint32(1)
 
 	// While we have input left.
 	for len(src) > 0 {
@@ -155,6 +188,52 @@ func DecodeBlock(src []byte) (dst []byte, err error) {
 
 			// Decode length
 			value = value >> 1
+
+			// In type 5, repeat length values 25-28 copy an entry, after up to 4 literals.
+			if isRepeat && entries && value >= 25 && value <= 28 {
+				var num, lits uint32
+				switch value {
+				case 25:
+					num, ok = readOne()
+					num, lits = num&63, num>>6+1
+				case 26:
+					num, ok = readOne()
+				case 27:
+					num, ok = readTwo()
+					num, lits = num&(1<<14-1), num>>14+1
+				case 28:
+					num, ok = readTwo()
+				}
+				if !ok {
+					return nil, fmt.Errorf("entry, length value %d: unable to read its number at dst pos %d", value, len(dst))
+				}
+				if lits > 0 {
+					input, ok := readN(lits)
+					if !ok {
+						return nil, fmt.Errorf("entry, length value %d: unable to read its literals at dst pos %d", value, len(dst))
+					}
+					if !checkDstSize(lits) {
+						return nil, fmt.Errorf("entry, length value %d: literal output size exceeded at dst pos %d", value, len(dst))
+					}
+					w.literals(len(dst)-len(content), int(lits))
+					dst = append(dst, input...)
+				}
+				// Numbers from the count up copy nothing, as entries of length 0 do.
+				var entry []byte
+				if int(num) < len(d.entries) {
+					entry = d.entries[num]
+				}
+				if debug {
+					fmt.Println("entry:", num, "length:", len(entry), "literals:", lits, "d-after:", len(dst)+len(entry))
+				}
+				if !checkDstSize(uint32(len(entry))) {
+					return nil, fmt.Errorf("entry %d of %d bytes exceeds dst size at dst pos %d", num, len(entry), len(dst))
+				}
+				w.entry(len(dst)-len(content), int(num))
+				dst = append(dst, entry...)
+				continue
+			}
+
 			switch {
 			case value < 29:
 				// Length is in value
@@ -204,6 +283,7 @@ func DecodeBlock(src []byte) (dst []byte, err error) {
 			if !ok {
 				return nil, fmt.Errorf("literal length %d exceed source at dst pos %d", length, len(dst))
 			}
+			w.literals(len(dst)-len(content), int(length))
 			dst = append(dst, input...)
 			continue
 
@@ -342,6 +422,7 @@ func DecodeBlock(src []byte) (dst []byte, err error) {
 				if !checkDstSize(litLen) {
 					return nil, fmt.Errorf("copy 3: extra literal output size exceeded at dst pos %d", len(dst))
 				}
+				w.literals(len(dst)-len(content), int(litLen))
 				dst = append(dst, input...)
 			}
 		}
@@ -357,6 +438,7 @@ func DecodeBlock(src []byte) (dst []byte, err error) {
 		if offset > uint32(len(dst)) {
 			return nil, fmt.Errorf("copy offset %d exceeds dst size %d", offset, len(dst))
 		}
+		w.copy(len(dst)-len(content), int(length), int(offset), tag == 0)
 
 		// Calculate input position
 		inPos := uint32(len(dst) - int(offset))
@@ -366,8 +448,8 @@ func DecodeBlock(src []byte) (dst []byte, err error) {
 			dst = append(dst, dst[inPos+i])
 		}
 	}
-	if len(dst) != wantSize {
-		return nil, fmt.Errorf("mismatching output size, got %d, want %d", len(dst), wantSize)
+	if len(dst) != limit {
+		return nil, fmt.Errorf("mismatching output size, got %d, want %d", len(dst)-len(content), wantSize)
 	}
-	return dst, nil
+	return dst[len(content):], nil
 }

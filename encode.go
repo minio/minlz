@@ -19,8 +19,11 @@ import (
 	"encoding/binary"
 	"fmt"
 	"hash/crc32"
+	"math/bits"
 	"os"
 	"sync"
+
+	"github.com/minio/minlz/internal/race"
 )
 
 const (
@@ -111,6 +114,13 @@ func isSIMDLevel(level int) bool {
 	return level >= LevelSuperFastSIMD && level != LevelUltra
 }
 
+// EncodeOption is an option of block encoding. None are defined yet:
+// it leaves room for options of how blocks are encoded, without new functions.
+type EncodeOption func(*encodeOpts) error
+
+// encodeOpts are the options of a block encode.
+type encodeOpts struct{}
+
 // Encode returns the encoded form of src. The returned slice may be a sub-
 // slice of dst if dst was large enough to hold the entire encoded block.
 // Otherwise, a newly allocated slice will be returned.
@@ -152,7 +162,7 @@ func Encode(dst, src []byte, level int) ([]byte, error) {
 	case LevelBalanced:
 		n = encodeBlockBetter(dst[d:], src)
 	case LevelSmallest:
-		n = encodeBlockBest(dst[d:], src)
+		n, _ = encodeBlockBest(dst[d:], src, nil, nil, 0, 1, nil, nil)
 	case LevelUltra:
 		n = encodeBlockUltra(dst[d:], src)
 	case LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD,
@@ -257,7 +267,7 @@ func TryEncode(dst, src []byte, level int) []byte {
 	case LevelBalanced:
 		n = encodeBlockBetter(dst[d:], src)
 	case LevelSmallest:
-		n = encodeBlockBest(dst[d:], src)
+		n, _ = encodeBlockBest(dst[d:], src, nil, nil, 0, 1, nil, nil)
 	case LevelUltra:
 		n = encodeBlockUltra(dst[d:], src)
 	case LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD,
@@ -400,5 +410,642 @@ func emitLiteralSizeN(n int) int {
 		return 3
 	default:
 		return 4
+	}
+}
+
+// dictSmallBlock is the block size below which encodeMinLZ needs more room than MaxEncodedLen.
+// The encoders write up to their output margins past their size limits. MaxEncodedLen has room for that
+// in small blocks only after a header of up to 2 bytes, and the header of a block of type 3 is 5 bytes.
+const dictSmallBlock = 256
+
+// dictBlockFits reports whether a block of n bytes fits in MaxBlockSize after content bytes of content.
+// content+n could overflow an int on 32-bit platforms.
+func dictBlockFits(content, n int) bool {
+	return n <= MaxBlockSize-content
+}
+
+// encodeMinLZ encodes src as a MinLZ block with the dictionary, at a MinLZ level.
+// Blocks are encoded after the content, as type 5 at levels that take entries of the phrase book,
+// otherwise as type 3. A block of type 5 without entries is one of type 3, and without content one of type 0.
+// Blocks are stored as type 0 when that isn't smaller. sink, if set, gets what the encoders do (see dictSink).
+func (d *Dict) encodeMinLZ(dst, src []byte, level int, sink *dictSink) ([]byte, error) {
+	n, s0 := len(src), len(d.content)
+	if !dictBlockFits(s0, n) {
+		return nil, ErrTooLarge
+	}
+	phrases := d.usesPhrases(level)
+	// Without content or entries, a block of type 3 would decode as one of type 0.
+	if s0 == 0 && !phrases || n < minNonLiteralBlockSize {
+		if sink != nil {
+			return encodeGoPlain(dst, src, level, sink)
+		}
+		return Encode(dst, src, level)
+	}
+	b, buf := d.blockBuf(src)
+	defer d.enc.bufs.Put(b)
+	small := n < dictSmallBlock && cap(dst) < n+5
+	out := dst
+	switch {
+	case small:
+		out = b.out[:]
+	case cap(dst) < n+2:
+		out = make([]byte, n+5)
+	}
+	out = out[:min(cap(out), n+5)]
+	m := d.encodeMinLZBlock(out[1:], buf, level, sink)
+	if m == 0 || 1+m >= n+2 {
+		// Other than the buffer of the pool, out has room for the stored block.
+		if small {
+			out = dst
+		}
+		return encodeUncompressed(out[:0], src), nil
+	}
+	out[0] = 0
+	if small {
+		return append(dst[:0], out[:1+m]...), nil
+	}
+	return out[:1+m], nil
+}
+
+// encodeMinLZBlock encodes buf, the content of d followed by a block, at a MinLZ level to dst as a block
+// from its header varint, as encodeMinLZ does, and returns its size, or 0 if the encoder gives up.
+// dst has room for the block plus 4 bytes, and more below dictSmallBlock (see encodeMinLZ).
+func (d *Dict) encodeMinLZBlock(dst, buf []byte, level int, sink *dictSink) int {
+	s0 := len(d.content)
+	n := len(buf) - s0
+	if n < minNonLiteralBlockSize {
+		return 0
+	}
+	var m int
+	ents := false
+	switch {
+	case d.usesPhrases(level) && level <= LevelBalanced:
+		m, ents = d.encodePhrases(dst[4:], buf, level, sink)
+	// A sink takes the Go encoders, as builds without assembly do.
+	case level == LevelSuperFast && sink != nil:
+		m = d.encodeFastGo(dst[4:], buf)
+	case level == LevelFastest && sink != nil:
+		m = d.encodeBlockGo(dst[4:], buf)
+	case level == LevelBalanced && sink != nil:
+		m = d.encodeBetterGo(dst[4:], buf)
+	case level == LevelSuperFast:
+		m = d.encodeBlockFast(dst[4:], buf)
+	case level == LevelFastest:
+		m = d.encodeBlock(dst[4:], buf)
+	case level == LevelBalanced:
+		m = d.encodeBlockBetter(dst[4:], buf)
+	case level == LevelSmallest:
+		m, ents = d.encodeBlockBest(dst[4:], buf, sink)
+	case level == LevelUltra:
+		m, ents = d.encodeBlockUltra(dst[4:], buf, sink)
+	}
+	switch {
+	case m == 0:
+		return 0
+	case ents:
+		binary.PutUvarint(dst, minLZPhraseBlockType<<24|uint64(n))
+	case s0 > 0:
+		binary.PutUvarint(dst, minLZDictBlockType<<24|uint64(n))
+	default:
+		h := binary.PutUvarint(dst, uint64(n))
+		copy(dst[h:], dst[4:4+m])
+		return h + m
+	}
+	return 4 + m
+}
+
+// dictBuf is a buffer of the encoders: the content and a block, and room to encode a small block.
+type dictBuf struct {
+	buf []byte
+	out [dictSmallBlock + 5]byte
+}
+
+// blockBuf returns a buffer from the pool of d, which the caller returns, and in it the content followed by src.
+func (d *Dict) blockBuf(src []byte) (*dictBuf, []byte) {
+	s0, n := len(d.content), len(src)
+	b, _ := d.encoder().bufs.Get().(*dictBuf)
+	if b == nil {
+		b = new(dictBuf)
+	}
+	// The content is copied once per buffer. F reads up to 8 bytes past the block.
+	if cap(b.buf) < s0+n+8 {
+		b.buf = append(make([]byte, 0, s0+n+dictPad), d.content...)
+	}
+	buf := b.buf[:s0+n]
+	copy(buf[s0:], src)
+	return b, buf
+}
+
+// Setups of the hash tables of a block with a dictionary: how they come to hold the content.
+const (
+	dictSetupDefault = iota
+	// dictSetupC inserts the content into cleared tables for each block.
+	dictSetupC
+	// dictSetupA copies master tables, which the dictionary builds at first use.
+	// The Ultra levels copy the tree of the content.
+	dictSetupA
+	// dictSetupF keeps tables in the state of the masters: after a block, it restores the slots
+	// of the positions the block could have written, or copies the masters when that is cheaper.
+	// The Ultra levels copy the nodes of the tree of the content, and restore its heads after small blocks.
+	dictSetupF
+	// dictSetupB keeps the positions of the content in read-only tables of the dictionary, which the encoder probes
+	// next to tables of the block, cleared and sized as without a dictionary, so a block costs no table setup.
+	// LevelSuperFast, LevelFastest, LevelBalanced, LevelFastestSIMD and LevelBalancedSIMD have it for blocks of up to
+	// dictBLimit bytes.
+	dictSetupB
+)
+
+// dictSetup, when not dictSetupDefault, is the setup of every level. It is for measurements and tests.
+// dictSetupB applies where a level has it, and the others keep their default.
+var dictSetup = dictSetupDefault
+
+// dictBLimit is the largest block of setup B, whose tables have the size classes of blocks of up to 64 KiB.
+const dictBLimit = 64 << 10
+
+// The largest blocks that the levels with setup B encode with it by default. Larger blocks take setup A.
+var (
+	dictBMaxSuperFast    = 16 << 10
+	dictBMaxFastest      = 32 << 10
+	dictBMaxBalanced     = 16 << 10
+	dictBMaxFastestSIMD  = 16 << 10
+	dictBMaxBalancedSIMD = 16 << 10
+)
+
+// dictBMaxFor returns the largest block that level encodes with setup B by default, or -1 if it has no setup B.
+func dictBMaxFor(level int) int {
+	switch level {
+	case LevelSuperFast:
+		return dictBMaxSuperFast
+	case LevelFastest:
+		return dictBMaxFastest
+	case LevelBalanced:
+		return dictBMaxBalanced
+	case LevelFastestSIMD, LevelFastestSIMD | LevelSIMDDelta:
+		return dictBMaxFastestSIMD
+	case LevelBalancedSIMD, LevelBalancedSIMD | LevelSIMDDelta:
+		return dictBMaxBalancedSIMD
+	}
+	return -1
+}
+
+// dictSetupFor returns the setup of level for a block of n bytes.
+func dictSetupFor(level, n int) int {
+	bMax := dictBMaxFor(level)
+	hasB := bMax >= 0 && n <= dictBLimit
+	switch {
+	case dictSetup == dictSetupB && hasB:
+		return dictSetupB
+	case dictSetup != dictSetupDefault && dictSetup != dictSetupB:
+		return dictSetup
+	case hasB && n <= bMax:
+		return dictSetupB
+	case level == LevelUltra || level == LevelUltraSIMD:
+		return dictSetupF
+	case level != LevelSmallest && level != LevelSmallestSIMD:
+		return dictSetupA
+	case n <= bestRehashMax:
+		return dictSetupF
+	}
+	return dictSetupC
+}
+
+// dictBClass is a size class of the tables of blocks with setup B, for blocks of up to 1, 4, 16 and 64 KiB.
+// The MinLZ levels have the tables and parameters of their assembly encoders of those classes, with 32 bit entries:
+// positions in the buffer of the content and the block.
+type dictBClass struct {
+	// bits are those of the table, or of the long and the short table of the Balanced levels.
+	bits [2]uint8
+	// hash is the number of bytes the (long) table hashes.
+	hash uint8
+	// The search steps from s by (s-nextEmit)>>skipLog + inc.
+	skipLog, inc uint8
+}
+
+// The levels with setup B, as indexes of dictBClasses and dictBTables.
+const (
+	dictBSuperFast = iota
+	dictBFastest
+	dictBBalanced
+	dictBFastestSIMD
+	dictBBalancedSIMD
+)
+
+// dictBClasses has the size classes of setup B by level and class. _generate/gen.go and gen-simd-enc.go mirror them.
+var dictBClasses = [5][4]dictBClass{
+	dictBSuperFast: {{[2]uint8{9}, 8, 3, 4}, {[2]uint8{10}, 8, 4, 4}, {[2]uint8{11}, 8, 4, 4}, {[2]uint8{12}, 8, 4, 4}},
+	dictBFastest:   {{[2]uint8{9}, 4, 4, 3}, {[2]uint8{10}, 4, 5, 3}, {[2]uint8{12}, 5, 5, 3}, {[2]uint8{13}, 6, 5, 3}},
+	dictBBalanced:  {{[2]uint8{11, 8}, 6, 4, 1}, {[2]uint8{12, 10}, 6, 5, 1}, {[2]uint8{14, 11}, 6, 6, 1}, {[2]uint8{15, 12}, 6, 6, 1}},
+	// The SIMD parsers step as for larger blocks. FastestSIMD has the tables of Fastest: the hashes of fewer bytes
+	// in smaller blocks gain more than larger tables.
+	dictBFastestSIMD:  {{[2]uint8{9}, 4, 6, 4}, {[2]uint8{10}, 4, 6, 4}, {[2]uint8{12}, 5, 6, 4}, {[2]uint8{13}, 6, 6, 4}},
+	dictBBalancedSIMD: {{[2]uint8{12, 9}, 7, 7, 1}, {[2]uint8{13, 11}, 7, 7, 1}, {[2]uint8{15, 12}, 7, 7, 1}, {[2]uint8{16, 13}, 7, 7, 1}},
+}
+
+// dictBClassOf returns the size class of setup B of a block of n bytes.
+func dictBClassOf(n int) int {
+	switch {
+	case n <= 1<<10:
+		return 0
+	case n <= 4<<10:
+		return 1
+	case n <= 16<<10:
+		return 2
+	}
+	return 3
+}
+
+// dictBTables pools the tables of blocks of setup B, as *dictBWork, by level and size class.
+var dictBTables [len(dictBClasses)][4]sync.Pool
+
+// dictBWork holds the tables of a block of setup B: the table, or the long table followed by the short one.
+type dictBWork struct {
+	t []uint32
+}
+
+// dictBRun calls enc with the cleared tables of level l and class c, and returns its result.
+func dictBRun(l, c int, enc func(t []uint32) int) int {
+	p := &dictBTables[l][c]
+	w, _ := p.Get().(*dictBWork)
+	if w == nil {
+		b := dictBClasses[l][c].bits
+		n := 1 << b[0]
+		if b[1] > 0 {
+			n += 1 << b[1]
+		}
+		w = &dictBWork{t: make([]uint32, n)}
+	} else {
+		clear(w.t)
+	}
+	r := enc(w.t)
+	p.Put(w)
+	return r
+}
+
+// The bytes that the content tables of setup B hash. Every level probes the long table,
+// and the Balanced levels also the short one, where their tables of the block find no long match.
+const (
+	dictBLong  = 8
+	dictBShort = 4
+)
+
+// dictBTab is a read-only table of the positions of the content, built at first use.
+type dictBTab struct {
+	once sync.Once
+	t    []uint32
+}
+
+// dictBContent returns the content table of setup B of the content hashed on hash bytes, dictBLong or dictBShort.
+// It has 1<<dictBBits(len(d.content)) entries, each with the last position of its hash.
+func (d *Dict) dictBContent(hash uint8) []uint32 {
+	t := &d.encoder().bTabs[hash/dictBLong]
+	t.once.Do(func() {
+		bits := dictBBits(len(d.content))
+		tab := make([]uint32, 1<<bits)
+		h := newDictHasher(hash, bits)
+		// Each position hashes bytes of the content only. The loads reach into the padding after it.
+		c := d.content[:len(d.content)+8]
+		for p := 0; p+int(hash) <= len(d.content); p++ {
+			tab[h.at(c, p)] = uint32(p)
+		}
+		t.t = tab
+	})
+	return t.t
+}
+
+// dictBBits returns the bits of the content tables of setup B for content of n bytes:
+// a slot for each position, but at least 2^8 and at most 2^16 slots.
+func dictBBits(n int) uint8 {
+	return uint8(min(16, max(8, bits.Len(uint(max(n, 2)-1)))))
+}
+
+// dictBHasher returns the hasher of dt, a content table of setup B of the content hashed on hash bytes.
+func dictBHasher(dt []uint32, hash uint8) dictHasher {
+	return newDictHasher(hash, uint8(bits.Len(uint(len(dt)))-1))
+}
+
+// dictTail is the number of positions at the end of the content whose hashes read bytes of the block.
+// Masters leave them out, and each block inserts them.
+const dictTail = 7
+
+// dictEnc is the encoder state of a dictionary, built at first use.
+type dictEnc struct {
+	// bufs holds *dictBuf.
+	bufs sync.Pool
+	// bTabs has the content tables of setup B, short and long.
+	bTabs [2]dictBTab
+	tabs  [dictClassCount]dictTabs
+	// ultra has the trees of LevelUltra by their bits of heads.
+	ultra [21]ultraSnap
+}
+
+// dictTabs are the hash tables of a dictionary for one size class of an encoder.
+type dictTabs struct {
+	once   sync.Once
+	master *dictWork
+	// work has working tables for setups A and C, clean has those for F, in the state of master.
+	work, clean sync.Pool
+}
+
+func (d *Dict) encoder() *dictEnc {
+	d.encOnce.Do(func() { d.enc = new(dictEnc) })
+	return d.enc
+}
+
+// dictRun calls enc with tables of class c that hold the content before s0 in buf, as setup says,
+// and returns its result.
+func (d *Dict) dictRun(c, setup int, buf []byte, s0 int, enc func(w *dictWork) int) int {
+	t, cl := &d.encoder().tabs[c], &dictClasses[c]
+	pool := &t.work
+	if setup == dictSetupF {
+		pool = &t.clean
+	}
+	w, _ := pool.Get().(*dictWork)
+	zero := w == nil
+	if zero {
+		w = cl.alloc()
+	}
+	d.dictPrepare(c, setup, w, zero, buf, s0)
+	race.WriteSlice(w.b)
+	r := enc(w)
+	if setup == dictSetupF {
+		if len(buf)-s0 <= cl.replayMax {
+			// Blocks write positions up to 4 bytes before their end, hashed with loads of 8 bytes.
+			cl.restore(w, d.dictMaster(c), buf[:len(buf)+8], max(0, s0-dictTail), len(buf)-3)
+		} else {
+			w.load(d.dictMaster(c))
+		}
+	}
+	pool.Put(w)
+	return r
+}
+
+// dictPrepare makes the tables w of class c hold the content before s0 in buf, as setup says.
+// zero tells that w is zeroed. Otherwise it is in the state that setup leaves.
+func (d *Dict) dictPrepare(c, setup int, w *dictWork, zero bool, buf []byte, s0 int) {
+	cl := &dictClasses[c]
+	switch {
+	case setup == dictSetupC:
+		if !zero {
+			w.clear()
+		}
+		cl.insert(w, buf, 0, s0-dictTail)
+	// Encoders without setup B use A.
+	case setup == dictSetupA || setup == dictSetupB || zero:
+		w.load(d.dictMaster(c))
+	}
+	cl.insert(w, buf, max(0, s0-dictTail), s0)
+}
+
+// dictMaster returns the master tables of class c: the positions of the content that hash only its bytes.
+func (d *Dict) dictMaster(c int) *dictWork {
+	t := &d.encoder().tabs[c]
+	t.once.Do(func() {
+		t.master = dictClasses[c].alloc()
+		dictClasses[c].insert(t.master, d.content, 0, len(d.content)-dictTail)
+	})
+	return t.master
+}
+
+// dictWork holds the hash tables of a size class: the typed tables of a Go encoder,
+// or the byte array of an assembly encoder.
+type dictWork struct {
+	b   []byte
+	u16 [2][]uint16
+	u32 [2][]uint32
+	u64 [2][]uint64
+}
+
+func (w *dictWork) load(m *dictWork) {
+	copy(w.b, m.b)
+	for i := range 2 {
+		copy(w.u16[i], m.u16[i])
+		copy(w.u32[i], m.u32[i])
+		copy(w.u64[i], m.u64[i])
+	}
+}
+
+func (w *dictWork) clear() {
+	clear(w.b)
+	for i := range 2 {
+		clear(w.u16[i])
+		clear(w.u32[i])
+		clear(w.u64[i])
+	}
+}
+
+// dictClass describes the hash tables of an encoder size class.
+type dictClass struct {
+	// tabs has the bits and the hashed bytes of each table. A class with one table has bits 0 in tabs[1].
+	tabs [2]struct{ bits, hash uint8 }
+	// kind is the type of the entries: dictU16-dictU64 in typed tables, dictB16 or dictB32 in a byte array,
+	// where the tables follow each other.
+	kind uint8
+	// replayMax is the largest block whose slots dictSetupF restores one by one. Larger blocks copy the masters.
+	replayMax int
+}
+
+// Kinds of dictClass. dictU64 entries hold the position in the low 32 bits, and the previous one in the high.
+const (
+	dictU16 = iota
+	dictU32
+	dictU64
+	dictB16
+	dictB32
+)
+
+// The size classes of the encoders, which have masters of their own.
+// The assembly encoders have 7 classes each, for blocks of up to 8MB, 2MB, 512K, 64K, 16K, 4K and 1K.
+// The SIMD parsers have the tables of the MinLZ encoders, but for 64K: 3 classes in Go, and 3 in assembly.
+// The Go encoders of blocks of type 5 with setup A have the tables of the first 4 assembly classes, in 32 bit entries.
+const (
+	dictFastGo64K = iota
+	dictFastGo
+	dictBlockGo64K
+	dictBlockGo
+	dictBetterGo64K
+	dictBetterGo
+	dictBest
+	dictFastAsm
+	dictBlockAsm   = dictFastAsm + 7
+	dictBetterAsm  = dictBlockAsm + 7
+	dictSIMDGo64K  = dictBetterAsm + 7
+	dictSIMDAsm64K = dictSIMDGo64K + 3
+	dictFast5Go    = dictSIMDAsm64K + 3
+	dictBlock5Go   = dictFast5Go + 4
+	dictBetter5Go  = dictBlock5Go + 4
+	dictClassCount = dictBetter5Go + 4
+)
+
+// dictSIMDClasses has the classes of the SIMD parsers of parseAsm, in Go and in assembly.
+var dictSIMDClasses = [2][6]int{
+	{dictFastGo, dictBlockGo, dictBetterGo, dictSIMDGo64K, dictSIMDGo64K + 1, dictSIMDGo64K + 2},
+	{dictFastAsm + 1, dictBlockAsm, dictBetterAsm, dictSIMDAsm64K, dictSIMDAsm64K + 1, dictSIMDAsm64K + 2},
+}
+
+// dictClasses has the tables of the encoders in encode_l0.go to encode_l3.go, _generate/gen.go and gen-simd-enc.go.
+var dictClasses = func() (cs [dictClassCount]dictClass) {
+	set := func(i int, kind uint8, tabs ...uint8) {
+		c := &cs[i]
+		c.kind = kind
+		bytes := 0
+		for j := 0; j < len(tabs); j += 2 {
+			c.tabs[j/2].bits, c.tabs[j/2].hash = tabs[j], tabs[j+1]
+			bytes += [...]int{2, 4, 8, 2, 4}[kind] << tabs[j]
+		}
+		// A restored slot costs about as much as copying 64 bytes.
+		c.replayMax = bytes / 64
+	}
+	set(dictFastGo64K, dictU16, 12, 8)
+	set(dictFastGo, dictU32, 13, 8)
+	set(dictBlockGo64K, dictU16, 13, 5)
+	set(dictBlockGo, dictU32, 15, 6)
+	set(dictBetterGo64K, dictU16, 15, 6, 12, 4)
+	set(dictBetterGo, dictU32, 17, 7, 14, 4)
+	set(dictBest, dictU64, bestLTableBits, 8, bestSTableBits, 4)
+	cs[dictBest].replayMax = bestRehashMax
+	for i := range 7 {
+		// Classes up to 64K have 16 bit entries.
+		kind := uint8(dictB32)
+		if i >= 3 {
+			kind = dictB16
+		}
+		set(dictFastAsm+i, kind, [...]uint8{14, 13, 13, 12, 11, 10, 9}[i], 8)
+		set(dictBlockAsm+i, kind, [...]uint8{15, 15, 14, 13, 12, 10, 9}[i], [...]uint8{6, 6, 6, 6, 5, 4, 4}[i])
+		set(dictBetterAsm+i, kind, [...]uint8{17, 17, 16, 15, 14, 12, 11}[i], [...]uint8{7, 7, 7, 6, 6, 6, 6}[i],
+			[...]uint8{14, 14, 13, 12, 11, 10, 8}[i], 4)
+	}
+	for i, c := range []int{dictSIMDGo64K, dictSIMDAsm64K} {
+		kind := [...]uint8{dictU16, dictB16}[i]
+		set(c, kind, 13, 8)
+		set(c+1, kind, 14, 6)
+		set(c+2, kind, 16, 7, 13, 4)
+	}
+	for i := range 4 {
+		f, k, b := cs[dictFastAsm+i].tabs, cs[dictBlockAsm+i].tabs, cs[dictBetterAsm+i].tabs
+		set(dictFast5Go+i, dictU32, f[0].bits, f[0].hash)
+		set(dictBlock5Go+i, dictU32, k[0].bits, k[0].hash)
+		set(dictBetter5Go+i, dictU32, b[0].bits, b[0].hash, b[1].bits, b[1].hash)
+	}
+	return cs
+}()
+
+func (c *dictClass) alloc() *dictWork {
+	w := new(dictWork)
+	size := 0
+	for i, t := range c.tabs {
+		if t.bits == 0 {
+			break
+		}
+		switch c.kind {
+		case dictU16:
+			w.u16[i] = make([]uint16, 1<<t.bits)
+		case dictU32:
+			w.u32[i] = make([]uint32, 1<<t.bits)
+		case dictU64:
+			w.u64[i] = make([]uint64, 1<<t.bits)
+		case dictB16:
+			size += 2 << t.bits
+		case dictB32:
+			size += 4 << t.bits
+		}
+	}
+	if size > 0 {
+		w.b = make([]byte, size)
+	}
+	return w
+}
+
+// dictHasher is hash4 to hash8 of the encoders, for hash bytes and a table of bits bits.
+type dictHasher struct {
+	shl, shr uint8
+	prime    uint64
+}
+
+func newDictHasher(hash, bits uint8) dictHasher {
+	primes := [...]uint64{4: 2654435761, 5: 889523592379, 6: 227718039650203, 7: 58295818150454627, 8: 0xcf1bbcdcb7a56463}
+	return dictHasher{shl: 64 - 8*hash, shr: 64 - bits, prime: primes[hash]}
+}
+
+func (h dictHasher) at(b []byte, p int) int {
+	return h.hash(load64(b, p))
+}
+
+func (h dictHasher) hash(u uint64) int {
+	return int(((u << (h.shl & 63)) * h.prime) >> (h.shr & 63))
+}
+
+// insert writes the positions from to to of buf to the tables of w, as the encoders do.
+func (c *dictClass) insert(w *dictWork, buf []byte, from, to int) {
+	tab := w.b
+	for i, t := range c.tabs {
+		if t.bits == 0 {
+			break
+		}
+		h := newDictHasher(t.hash, t.bits)
+		switch c.kind {
+		case dictU16:
+			dictInsert(w.u16[i], buf, from, to, h)
+		case dictU32:
+			dictInsert(w.u32[i], buf, from, to, h)
+		case dictU64:
+			for p, t64 := from, w.u64[i]; p < to; p++ {
+				x := h.at(buf, p)
+				t64[x] = uint64(p) | t64[x]<<32
+			}
+		case dictB16:
+			for p := from; p < to; p++ {
+				binary.LittleEndian.PutUint16(tab[2*h.at(buf, p):], uint16(p))
+			}
+			tab = tab[2<<t.bits:]
+		case dictB32:
+			for p := from; p < to; p++ {
+				binary.LittleEndian.PutUint32(tab[4*h.at(buf, p):], uint32(p))
+			}
+			tab = tab[4<<t.bits:]
+		}
+	}
+}
+
+func dictInsert[E uint16 | uint32](t []E, buf []byte, from, to int, h dictHasher) {
+	for p := from; p < to; p++ {
+		t[h.at(buf, p)] = E(p)
+	}
+}
+
+// restore copies the slots of the positions from to to of buf from m to w.
+func (c *dictClass) restore(w, m *dictWork, buf []byte, from, to int) {
+	tab, mtab := w.b, m.b
+	for i, t := range c.tabs {
+		if t.bits == 0 {
+			break
+		}
+		h := newDictHasher(t.hash, t.bits)
+		switch c.kind {
+		case dictU16:
+			dictRestore(w.u16[i], m.u16[i], buf, from, to, h)
+		case dictU32:
+			dictRestore(w.u32[i], m.u32[i], buf, from, to, h)
+		case dictU64:
+			dictRestore(w.u64[i], m.u64[i], buf, from, to, h)
+		case dictB16:
+			for p := from; p < to; p++ {
+				x := 2 * h.at(buf, p)
+				tab[x], tab[x+1] = mtab[x], mtab[x+1]
+			}
+			tab, mtab = tab[2<<t.bits:], mtab[2<<t.bits:]
+		case dictB32:
+			for p := from; p < to; p++ {
+				x := 4 * h.at(buf, p)
+				binary.LittleEndian.PutUint32(tab[x:], binary.LittleEndian.Uint32(mtab[x:]))
+			}
+			tab, mtab = tab[4<<t.bits:], mtab[4<<t.bits:]
+		}
+	}
+}
+
+func dictRestore[E uint16 | uint32 | uint64](t, m []E, buf []byte, from, to int, h dictHasher) {
+	for p := from; p < to; p++ {
+		x := h.at(buf, p)
+		t[x] = m[x]
 	}
 }

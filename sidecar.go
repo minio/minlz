@@ -32,6 +32,7 @@ var ErrSidecarInvalid = errors.New("minlz: invalid sidecar stream")
 type remoteRef struct {
 	offset     int64 // absolute byte offset in the main stream
 	uncompSize int   // uncompressed size of the block
+	dict       *Dict // the dictionary of the stream of the block, or nil
 }
 
 // appendRemoteBlockRef appends a 0x47 chunk containing a single absolute
@@ -54,7 +55,9 @@ func appendRemoteBlockRef(dst []byte, blockOffset int64, maxMinusActual int) []b
 // chunk are relative to the previous (per spec §2.3).
 // maxBlockSize is the stream's maximum block size used to compute the actual
 // uncompressed block size from the "max - actual" field.
-func parseRemoteBlockRef(payload []byte, maxBlockSize int) ([]remoteRef, error) {
+// With dictRef the first ref is to the dictionary chunk of the stream, which
+// outputs nothing: its size field is maxBlockSize (SPEC_DICT.md 3.5).
+func parseRemoteBlockRef(payload []byte, maxBlockSize int, dictRef bool) ([]remoteRef, error) {
 	if len(payload) == 0 {
 		return nil, fmt.Errorf("%w: empty 0x47 chunk", ErrSidecarInvalid)
 	}
@@ -76,7 +79,8 @@ func parseRemoteBlockRef(payload []byte, maxBlockSize int) ([]remoteRef, error) 
 			abs = int64(off)
 		} else {
 			abs = prev + int64(off)
-			if int64(off) == 0 {
+			// A zero delta, or one that wraps, gives an offset at or before prev.
+			if abs <= prev {
 				return nil, fmt.Errorf("%w: non-ascending offset in 0x47", ErrSidecarInvalid)
 			}
 		}
@@ -87,7 +91,12 @@ func parseRemoteBlockRef(payload []byte, maxBlockSize int) ([]remoteRef, error) 
 			return nil, fmt.Errorf("%w: max-actual %d exceeds block size %d", ErrSidecarInvalid, minusActual, maxBlockSize)
 		}
 		uncomp := maxBlockSize - int(minusActual)
-		if uncomp <= 0 || uncomp > maxBlockSize {
+		switch {
+		case dictRef && prev < 0:
+			if uncomp != 0 {
+				return nil, fmt.Errorf("%w: first 0x47 chunk doesn't start with the reference to the dictionary chunk", ErrSidecarInvalid)
+			}
+		case uncomp <= 0 || uncomp > maxBlockSize:
 			return nil, fmt.Errorf("%w: bogus uncompressed size %d", ErrSidecarInvalid, uncomp)
 		}
 		refs = append(refs, remoteRef{offset: abs, uncompSize: uncomp})
@@ -101,6 +110,7 @@ type sidecarOpts struct {
 	cfgs        []SearchTableConfig
 	ignoreCRC   bool
 	concurrency int
+	dicts       streamDicts
 }
 
 // SidecarOption configures sidecar generation.
@@ -140,19 +150,25 @@ func SidecarConcurrency(n int) SidecarOption {
 	}
 }
 
-// streamBlockSizeFromHeaderByte decodes the header's final byte (after the
-// magic body) into the max block size (in bytes). It checks the same
-// constraints as the runtime decoder: upper bit must be zero, log2 must
-// be within range.
-func streamBlockSizeFromHeaderByte(b byte) (int, error) {
-	if b&streamFlagReserved != 0 {
-		return 0, ErrUnsupported
+// SidecarDicts gives BuildSidecar dictionaries that streams name by their ID, as ReaderDicts does for a Reader.
+// ExtractSidecar doesn't decode blocks, so it needs none.
+func SidecarDicts(dicts ...*Dict) SidecarOption {
+	return func(o *sidecarOpts) error {
+		if slices.ContainsFunc(dicts, notDict) {
+			return errors.New("minlz: SidecarDicts: nil or zero dictionary")
+		}
+		o.dicts.dicts = append(o.dicts.dicts, dicts...)
+		return nil
 	}
-	n := int(b&15) + 10
-	if n > maxBlockLog {
-		return 0, ErrCorrupt
+}
+
+// SidecarDictResolver gives BuildSidecar fn, which returns the dictionary with an ID that a stream names,
+// when SidecarDicts doesn't have it, as ReaderDictResolver does for a Reader.
+func SidecarDictResolver(fn func(id uint64) (*Dict, error)) SidecarOption {
+	return func(o *sidecarOpts) error {
+		o.dicts.resolver = fn
+		return nil
 	}
-	return 1 << n, nil
 }
 
 // appendCfgSearchTableChunk encodes a 0x45 (or 0x46 if compression is
@@ -223,12 +239,17 @@ func (p sidecarBufs) put(b []byte) {
 type sidecarBlock struct {
 	ready       chan struct{} // closed when decoded, head and err are set
 	decoded     []byte
-	head        []byte // overlap for the previous block
+	head        []byte // overlap for the blocks before
+	n           int    // the decoded size that the chunk gives
 	err         error
 	chunkOffset int64 // absolute offset of the chunk header in src
 	maxBlock    int
+	dict        *Dict // the dictionary of the stream, or nil
 	cfgs        []SearchTableConfig
 	bufs        sidecarBufs
+	// db is the buffer of decoded. decs recycles them, with the content of the dictionary they keep.
+	db   decBuf
+	decs chan decBuf
 	// slots limits concurrent decoding and indexing. A slot is only held
 	// while working, never while waiting for another block.
 	slots chan struct{}
@@ -236,7 +257,11 @@ type sidecarBlock struct {
 
 func (b *sidecarBlock) decode(chunkType byte, payload []byte, simd, ignoreCRC bool, overlapLen int) {
 	b.slots <- struct{}{}
-	b.decoded, b.err = decodeDataChunk(b.bufs.get(0), chunkType, payload, 0, b.maxBlock, simd, ignoreCRC)
+	select {
+	case b.db = <-b.decs:
+	default:
+	}
+	b.decoded, b.err = decodeDataChunk(&b.db, chunkType, payload, 0, b.maxBlock, simd, ignoreCRC, b.dict)
 	<-b.slots
 	b.bufs.put(payload)
 	// A copy, since decoded is recycled when b is indexed.
@@ -245,21 +270,22 @@ func (b *sidecarBlock) decode(chunkType byte, payload []byte, simd, ignoreCRC bo
 }
 
 // index returns the search table chunks and 0x47 reference of b.
-// next is the following block of the same stream, or nil.
-func (b *sidecarBlock) index(next *sidecarBlock, concurrency int) sidecarOut {
+// next holds the blocks after b in its stream that give its overlap.
+func (b *sidecarBlock) index(next []*sidecarBlock, concurrency int) sidecarOut {
 	<-b.ready
 	if b.err != nil {
 		return sidecarOut{err: b.err}
 	}
-	// Only compressed blocks are checked against the block size when decoded.
-	if len(b.decoded) > b.maxBlock {
-		return sidecarOut{err: ErrTooLarge}
-	}
-	defer b.bufs.put(b.decoded)
+	defer func() {
+		select {
+		case b.decs <- b.db:
+		default:
+		}
+	}()
 	var overlap []byte
-	if next != nil {
-		<-next.ready
-		overlap = next.head
+	for _, n := range next {
+		<-n.ready
+		overlap = append(overlap, n.head...)
 	}
 	b.slots <- struct{}{}
 	defer func() { <-b.slots }()
@@ -278,33 +304,30 @@ func (b *sidecarBlock) index(next *sidecarBlock, concurrency int) sidecarOut {
 	return sidecarOut{b: appendRemoteBlockRef(out, b.chunkOffset, b.maxBlock-len(b.decoded))}
 }
 
-// readStreamHeader reads the stream identifier and returns maxBlockSize.
-func (cr *chunkReader) readStreamHeader() (int, error) {
+// readStreamHeader reads the stream identifier, and returns it and its chunk.
+func (cr *chunkReader) readStreamHeader() (streamID, []byte, error) {
 	var hdr [4]byte
 	if _, err := io.ReadFull(cr.src, hdr[:]); err != nil {
-		return 0, fmt.Errorf("minlz: reading stream header: %w", err)
+		return streamID{}, nil, fmt.Errorf("minlz: reading stream header: %w", err)
 	}
 	if hdr[0] != ChunkTypeStreamIdentifier {
-		return 0, ErrCorrupt
+		return streamID{}, nil, ErrCorrupt
 	}
 	chunkLen := int(hdr[1]) | int(hdr[2])<<8 | int(hdr[3])<<16
-	if chunkLen != magicBodyLen {
-		return 0, errIdentifierLen(chunkLen)
+	if chunkLen < magicBodyLen || chunkLen > maxStreamIDLen {
+		return streamID{}, nil, errIdentifierLen(chunkLen)
 	}
-	var body [magicBodyLen]byte
-	if _, err := io.ReadFull(cr.src, body[:]); err != nil {
-		return 0, err
+	var body [maxStreamIDLen]byte
+	if _, err := io.ReadFull(cr.src, body[:chunkLen]); err != nil {
+		return streamID{}, nil, err
 	}
-	if string(body[:len(magicBody)]) != magicBody {
-		return 0, ErrUnsupported
-	}
-	bs, err := streamBlockSizeFromHeaderByte(body[magicBodyLen-1])
+	id, err := parseMinLZStreamID(body[:chunkLen])
 	if err != nil {
-		return 0, err
+		return streamID{}, nil, err
 	}
-	cr.bytesConsumed = 4 + int64(magicBodyLen)
-	cr.simd = body[magicBodyLen-1]&streamFlagSIMD != 0
-	return bs, nil
+	cr.bytesConsumed = 4 + int64(chunkLen)
+	cr.simd = id.simd
+	return id, append(hdr[:], body[:chunkLen]...), nil
 }
 
 // nextChunk reads the next chunk's 4-byte header and returns metadata.
@@ -350,6 +373,12 @@ func isDataChunk(chunkType byte) bool {
 		chunkType == chunkTypeMinLZSIMD
 }
 
+// isDictChunk reports whether chunkType is a dictionary chunk, which directly follows
+// a stream identifier with the dictionary flag, and nothing else (SPEC_DICT.md 3.2).
+func isDictChunk(chunkType byte) bool {
+	return chunkType == chunkTypeDict || chunkType == chunkTypeDictID
+}
+
 // emitEOFChunk writes a chunk-type-0x20 chunk with the encoded uncompressed
 // size (typically 0 for sidecars). Returns the number of bytes written.
 func emitEOFChunk(dst io.Writer, uncompSize uint64) (int, error) {
@@ -373,6 +402,10 @@ func emitEOFChunk(dst io.Writer, uncompSize uint64) (int, error) {
 // Compression-only blocks in src (chunk types 0x02 / 0x03 / 0x10) are decoded to
 // build the tables; uncompressed blocks (0x01) are also indexed. Other
 // chunks (existing 0x45/0x46 in src, padding, index, user) are skipped.
+//
+// The sidecar of a stream with a dictionary references its dictionary chunk.
+// Streams that name their dictionary by its ID need it from SidecarDicts or SidecarDictResolver,
+// and BuildSidecar returns a DictMissingError without it.
 func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err error) {
 	o := sidecarOpts{concurrency: runtime.GOMAXPROCS(0)}
 	for _, opt := range opts {
@@ -385,10 +418,14 @@ func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err erro
 	}
 
 	cr := &chunkReader{src: src}
-	maxBlock, err := cr.readStreamHeader()
+	id, hdr, err := cr.readStreamHeader()
 	if err != nil {
 		return err
 	}
+	maxBlock := id.maxBlock
+	// dict is the dictionary of the stream, from the dictionary chunk that follows an identifier that sets wantDict.
+	var dict *Dict
+	wantDict := id.dict
 
 	// Blocks of the previous stream may still be indexing, so each stream
 	// gets its own copy of the configs.
@@ -407,6 +444,14 @@ func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err erro
 	if err != nil {
 		return err
 	}
+	writeInfos := func(w io.Writer) error {
+		for i := range cfgs {
+			if _, err := w.Write(cfgs[i].marshalSearchInfoChunk()); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 
 	// Compute the largest overlap needed across configs. Type 4 with
 	// extras=E needs matchLen+E-1 bytes of overlap from the next block;
@@ -419,11 +464,13 @@ func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err erro
 	}
 
 	// Write sidecar stream header + 0x44 info chunks (one per config).
-	if _, err := dst.Write(makeHeader(maxBlock, cr.simd)); err != nil {
+	// The identifiers are those of the stream, with any hints (SPEC_SEARCH.md 1.1).
+	// With a dictionary, the info chunks wait for its content, which sizes the tables.
+	if _, err := dst.Write(hdr); err != nil {
 		return err
 	}
-	for i := range cfgs {
-		if _, err := dst.Write(cfgs[i].marshalSearchInfoChunk()); err != nil {
+	if !wantDict {
+		if err := writeInfos(dst); err != nil {
 			return err
 		}
 	}
@@ -431,7 +478,8 @@ func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err erro
 	// Blocks are decoded and indexed concurrently; q writes the output in stream order.
 	q := make(sidecarQueue, o.concurrency)
 	// Each block in flight holds up to a payload and a decoded buffer.
-	bufs := make(sidecarBufs, 2*(o.concurrency+3))
+	bufs := make(sidecarBufs, o.concurrency+3)
+	decs := make(chan decBuf, o.concurrency+3)
 	slots := make(chan struct{}, o.concurrency)
 	var failed atomic.Bool
 	werr := make(chan error, 1)
@@ -456,13 +504,21 @@ func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err erro
 		}
 	}()
 
-	// prev is indexed once the next block supplies its overlap.
-	var prev *sidecarBlock
-	emitPrev := func(next *sidecarBlock) {
-		blk := prev
-		c := make(chan sidecarOut, 1)
-		q <- c
-		go func() { c <- blk.index(next, o.concurrency) }()
+	// A block is indexed once the blocks after it supply its overlap, which short blocks may not do one by one.
+	// pend holds the blocks that wait, and follow is the size of all but the first.
+	var pend []*sidecarBlock
+	follow := 0
+	// emit indexes the waiting blocks that have their overlap, or all of them at the end of a stream.
+	emit := func(end bool) {
+		for len(pend) > 0 && (end || len(pend) > 1 && follow >= overlapLen) {
+			blk, next := pend[0], slices.Clone(pend[1:])
+			c := make(chan sidecarOut, 1)
+			q <- c
+			go func() { c <- blk.index(next, o.concurrency) }()
+			if pend = pend[1:]; len(pend) > 0 {
+				follow -= pend[0].n
+			}
+		}
 	}
 
 	// streamOpen tracks whether the current sidecar stream still needs an
@@ -478,19 +534,27 @@ func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err erro
 		chunkType, chunkLen, chunkOffset, err := cr.nextChunk()
 		if err != nil {
 			if err == io.EOF {
+				if wantDict {
+					return ErrCorrupt
+				}
 				if streamOpen {
 					// Source ended without an EOF chunk for the current
-					// stream. Flush any pending prev, then close the
+					// stream. Flush any waiting blocks, then close the
 					// sidecar's stream with our own EOF.
-					if prev != nil {
-						emitPrev(nil)
-					}
+					emit(true)
 					_, err := emitEOFChunk(q, 0)
 					return err
 				}
 				return nil
 			}
 			return err
+		}
+		if isDictChunk(chunkType) != wantDict {
+			return ErrCorrupt
+		}
+		// No block follows an EOF chunk before the next stream identifier (SPEC.md 4.6).
+		if isDataChunk(chunkType) && !streamOpen {
+			return ErrCorrupt
 		}
 		switch {
 		case chunkType == chunkTypeUncompressedData && chunkLen == checksumSize:
@@ -508,12 +572,39 @@ func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err erro
 			if _, err := io.ReadFull(cr.src, payload); err != nil {
 				return err
 			}
-			curr := &sidecarBlock{ready: make(chan struct{}), chunkOffset: chunkOffset, maxBlock: maxBlock, cfgs: cfgs, bufs: bufs, slots: slots}
-			go curr.decode(chunkType, payload, cr.simd, o.ignoreCRC, overlapLen)
-			if prev != nil {
-				emitPrev(curr)
+			curr := &sidecarBlock{ready: make(chan struct{}), chunkOffset: chunkOffset, maxBlock: maxBlock, dict: dict, cfgs: cfgs, bufs: bufs, decs: decs, slots: slots}
+			if n, _, _, err := chunkBlock(chunkType, payload, maxBlock, cr.simd); err == nil {
+				curr.n = n
+			} else {
+				// The decode reports the error. The blocks before don't wait for this one.
+				curr.n = overlapLen
 			}
-			prev = curr
+			go curr.decode(chunkType, payload, cr.simd, o.ignoreCRC, overlapLen)
+			if pend = append(pend, curr); len(pend) > 1 {
+				follow += curr.n
+			}
+			emit(false)
+
+		case isDictChunk(chunkType):
+			// The sidecar references the dictionary chunk, which outputs nothing (SPEC_DICT.md 3.5).
+			wantDict = false
+			if dict, err = o.dicts.read(cr.src, chunkType, chunkLen); err != nil {
+				return err
+			}
+			// Blocks with the dictionary output up to the block size less its content, which a Writer sizes its tables for.
+			bs := maxBlock
+			if cl := len(dict.content); cl < bs {
+				bs -= cl
+			}
+			if cfgs, err = streamCfgs(bs); err != nil {
+				return err
+			}
+			if err := writeInfos(q); err != nil {
+				return err
+			}
+			if _, err := q.Write(appendRemoteBlockRef(nil, chunkOffset, maxBlock)); err != nil {
+				return err
+			}
 
 		case chunkType == chunkTypeEOF:
 			if chunkLen > binary.MaxVarintLen64 {
@@ -526,53 +617,45 @@ func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err erro
 				// An EOF chunk after an EOF chunk is an empty stream (SPEC 4.6), which has no sidecar stream.
 				continue
 			}
-			if prev != nil {
-				emitPrev(nil)
-				prev = nil
-			}
+			emit(true)
 			if _, err := emitEOFChunk(q, 0); err != nil {
 				return err
 			}
-			streamOpen = false
+			streamOpen, dict = false, nil
 			// Loop continues — another stream may follow (concatenation).
 
 		case chunkType == ChunkTypeStreamIdentifier:
-			// Concatenated stream starts here. Flush any pending prev
+			// Concatenated stream starts here. Flush any waiting blocks
 			// (no overlap across the stream boundary), then mirror the
 			// stream identifier + 0x44 chunks into the sidecar.
-			if prev != nil {
-				emitPrev(nil)
-				prev = nil
-			}
+			emit(true)
 			if streamOpen {
 				// Previous main stream lacked its EOF chunk. Be strict.
 				return ErrCorrupt
 			}
-			if chunkLen != magicBodyLen {
+			if chunkLen < magicBodyLen || chunkLen > maxStreamIDLen {
 				return errIdentifierLen(chunkLen)
 			}
 			payload, err := cr.readChunkPayload(chunkLen)
 			if err != nil {
 				return err
 			}
-			if string(payload[:len(magicBody)]) != magicBody {
-				return ErrUnsupported
-			}
-			newBs, err := streamBlockSizeFromHeaderByte(payload[magicBodyLen-1])
+			id, err := parseMinLZStreamID(payload)
 			if err != nil {
 				return err
 			}
+			newBs := id.maxBlock
 			maxBlock = newBs
-			cr.simd = payload[magicBodyLen-1]&streamFlagSIMD != 0
+			cr.simd = id.simd
+			wantDict = id.dict
 			if cfgs, err = streamCfgs(newBs); err != nil {
 				return err
 			}
-			if _, err := q.Write(makeHeader(newBs, cr.simd)); err != nil {
+			if _, err := q.Write(append(appendChunkHeader(nil, ChunkTypeStreamIdentifier, chunkLen), payload...)); err != nil {
 				return err
 			}
-			for i := range cfgs {
-				info := cfgs[i].marshalSearchInfoChunk()
-				if _, err := q.Write(info); err != nil {
+			if !wantDict {
+				if err := writeInfos(q); err != nil {
 					return err
 				}
 			}
@@ -599,8 +682,9 @@ const maxExtractTables = 16 << 20
 //
 // If newStreamDst is non-nil, src is also re-emitted to it WITHOUT the
 // search-table chunks; sidecar offsets reference the new layout. The seek
-// index (chunk 0x40) in src is dropped and a fresh one is appended to
-// newStreamDst after the EOF chunk (mirroring Writer.closeIndex).
+// indexes in src are dropped, and each stream gets a fresh one at its end,
+// after the chunks that follow its EOF chunk, as a Writer writes it.
+// ReadSeeker seeks across all streams with them.
 //
 // If newStreamDst is nil, sidecar offsets reference src's original layout
 // and src must be the stream used for subsequent searches.
@@ -616,18 +700,22 @@ func ExtractSidecar(sidecarDst, newStreamDst io.Writer, src io.Reader, opts ...S
 	}
 
 	cr := &chunkReader{src: src}
-	maxBlock, err := cr.readStreamHeader()
+	id, hdr, err := cr.readStreamHeader()
 	if err != nil {
 		return err
 	}
+	maxBlock := id.maxBlock
+	// hasDict is set if the stream has a dictionary, whose chunk follows its identifier while wantDict is set.
+	hasDict, wantDict := id.dict, id.dict
 
 	// Write sidecar header (no 0x44 yet — we copy 0x44 from src if present).
-	if _, err := sidecarDst.Write(makeHeader(maxBlock, cr.simd)); err != nil {
+	// The identifiers are those of the stream, with any hints (SPEC_SEARCH.md 1.1).
+	if _, err := sidecarDst.Write(hdr); err != nil {
 		return err
 	}
 	// Write new-stream header.
 	if newStreamDst != nil {
-		if _, err := newStreamDst.Write(makeHeader(maxBlock, cr.simd)); err != nil {
+		if _, err := newStreamDst.Write(hdr); err != nil {
 			return err
 		}
 	}
@@ -641,7 +729,9 @@ func ExtractSidecar(sidecarDst, newStreamDst io.Writer, src io.Reader, opts ...S
 
 	// Track how many bytes we've written to newStreamDst, to use as
 	// sidecar offsets when newStreamDst is non-nil.
-	newStreamWritten := int64(magicChunk1Len())
+	// streamAt is the offset of the stream identifier there.
+	var streamAt int64
+	newStreamWritten := int64(len(hdr))
 	// uncompWritten across the CURRENT main stream's data blocks (resets at
 	// each stream boundary).
 	var newUncompWritten int64
@@ -649,6 +739,23 @@ func ExtractSidecar(sidecarDst, newStreamDst io.Writer, src io.Reader, opts ...S
 	// tables holds the block tables before the next data chunk. They describe
 	// that chunk, so they are dropped with it when it is empty.
 	var tables []byte
+	// The index of a stream waits for the chunks after its EOF chunk, such as padding, so that it ends the file.
+	// It covers the data from the stream identifier up to it (SPEC.md 4.12.1).
+	indexPending := false
+	writeIndex := func() error {
+		if !indexPending {
+			return nil
+		}
+		indexPending = false
+		idx := newIdx.appendTo(nil, newUncompWritten, newStreamWritten-streamAt)
+		if _, err := newStreamDst.Write(idx); err != nil {
+			return err
+		}
+		newStreamWritten += int64(len(idx))
+		newIdx.reset(maxBlock)
+		newUncompWritten = 0
+		return nil
+	}
 
 	for {
 		chunkType, chunkLen, chunkOffset, err := cr.nextChunk()
@@ -657,11 +764,52 @@ func ExtractSidecar(sidecarDst, newStreamDst io.Writer, src io.Reader, opts ...S
 				if streamOpen {
 					return errors.New("minlz: ExtractSidecar: stream ended without EOF chunk")
 				}
-				return nil
+				return writeIndex()
 			}
 			return err
 		}
+		if isDictChunk(chunkType) != wantDict {
+			return ErrCorrupt
+		}
 		switch {
+		case isDictChunk(chunkType):
+			// The new stream keeps it, and the sidecar references it (SPEC_DICT.md 3.5).
+			wantDict = false
+			if chunkType == chunkTypeDictID && chunkLen != dictIDSize || chunkType == chunkTypeDict && (chunkLen < dictIDSize+2 || chunkLen > dictMaxSize) {
+				return ErrCorrupt
+			}
+			payload, err := cr.readChunkPayload(chunkLen)
+			if err != nil {
+				return err
+			}
+			refOffset := chunkOffset
+			if newStreamDst != nil {
+				refOffset = newStreamWritten
+				if _, err := newStreamDst.Write(append(appendChunkHeader(nil, chunkType, chunkLen), payload...)); err != nil {
+					return err
+				}
+				newStreamWritten += 4 + int64(chunkLen)
+				// The index lists the stream with its dictionary (SPEC_DICT.md 3.4).
+				s, err := newStreamInfo(0, hdr[chunkHeaderSize+len(magicBody):])
+				if err != nil {
+					return err
+				}
+				s.DictID = binary.LittleEndian.Uint64(payload)
+				if chunkType == chunkTypeDict {
+					s.DictSize = chunkHeaderSize + chunkLen
+				}
+				newIdx.Streams, newIdx.listStreams = append(newIdx.Streams, s), true
+			}
+			if _, err := sidecarDst.Write(appendRemoteBlockRef(nil, refOffset, maxBlock)); err != nil {
+				return err
+			}
+
+		case !streamOpen && (chunkType == chunkTypeSearchInfo || chunkType == chunkTypeSearchTable || chunkType == chunkTypeSearchTableCompressed):
+			// No block of the stream follows them, and a sidecar has no search chunks after its EOF chunk.
+			if err := cr.discardChunkPayload(chunkLen); err != nil {
+				return err
+			}
+
 		case chunkType == chunkTypeSearchInfo, chunkType == chunkTypeSearchTable, chunkType == chunkTypeSearchTableCompressed:
 			// Copy verbatim to sidecar.
 			payload, err := cr.readChunkPayload(chunkLen)
@@ -683,41 +831,23 @@ func ExtractSidecar(sidecarDst, newStreamDst io.Writer, src io.Reader, opts ...S
 			}
 
 		case isDataChunk(chunkType):
+			// No block follows an EOF chunk before the next stream identifier (SPEC.md 4.6).
+			if !streamOpen {
+				return ErrCorrupt
+			}
 			payload, err := cr.readChunkPayload(chunkLen)
 			if err != nil {
 				return err
 			}
 			// Determine uncompressed size for 0x47 + index tracking.
-			var uncomp int
-			switch chunkType {
-			case chunkTypeUncompressedData:
-				if chunkLen < checksumSize {
-					return ErrCorrupt
-				}
-				uncomp = chunkLen - checksumSize
-			case chunkTypeMinLZSIMD:
-				if !cr.simd {
-					return ErrCorrupt
-				}
-				if uncomp, _, err = simdChunkHeader(payload, maxBlock); err != nil {
-					return err
-				}
-			default:
-				if chunkLen < checksumSize {
-					return ErrCorrupt
-				}
-				n, _, err := minLZChunkLen(payload[checksumSize:])
-				if err != nil {
-					return err
-				}
-				uncomp = n
+			// Blocks don't need their dictionary for it, only a stream that has one.
+			uncomp, typ, _, err := chunkBlock(chunkType, payload, maxBlock, cr.simd)
+			if err != nil {
+				return err
 			}
-			// Only uncompressed chunks may be empty (SPEC.md 4.4, 4.5).
-			if uncomp == 0 && chunkType != chunkTypeUncompressedData {
+			// Only uncompressed chunks may be empty (SPEC.md 4.4, 4.5), which chunkBlock checks.
+			if typ >= simdDictBlockType && !hasDict {
 				return ErrCorrupt
-			}
-			if uncomp > maxBlock {
-				return ErrTooLarge
 			}
 			// Decide reference offset.
 			refOffset := chunkOffset
@@ -731,7 +861,7 @@ func ExtractSidecar(sidecarDst, newStreamDst io.Writer, src io.Reader, opts ...S
 				if _, err := newStreamDst.Write(payload); err != nil {
 					return err
 				}
-				if err := newIdx.add(newStreamWritten, newUncompWritten); err != nil {
+				if err := newIdx.add(newStreamWritten-streamAt, newUncompWritten); err != nil {
 					return err
 				}
 				newStreamWritten += 4 + int64(chunkLen)
@@ -780,20 +910,12 @@ func ExtractSidecar(sidecarDst, newStreamDst io.Writer, src io.Reader, opts ...S
 					return err
 				}
 				newStreamWritten += int64(n)
-				// Append rebuilt seek index for the just-finished stream and
-				// reset the index in case another stream follows.
-				idx := newIdx.appendTo(nil, newUncompWritten, -1)
-				if _, err := newStreamDst.Write(idx); err != nil {
-					return err
-				}
-				newStreamWritten += int64(len(idx))
-				newIdx.reset(maxBlock)
-				newUncompWritten = 0
+				indexPending = true
 			}
 			streamOpen = false
 			// Continue — a concatenated stream may follow.
 
-		case chunkType == chunkTypeIndex, chunkType == legacyIndexChunk:
+		case chunkType == chunkTypeIndex, chunkType == chunkTypeIndexDict, chunkType == legacyIndexChunk:
 			// Drop the existing index — we may rebuild a fresh one for newStreamDst.
 			if err := cr.discardChunkPayload(chunkLen); err != nil {
 				return err
@@ -805,30 +927,34 @@ func ExtractSidecar(sidecarDst, newStreamDst io.Writer, src io.Reader, opts ...S
 			if streamOpen {
 				return ErrCorrupt
 			}
-			if chunkLen != magicBodyLen {
+			if chunkLen < magicBodyLen || chunkLen > maxStreamIDLen {
 				return errIdentifierLen(chunkLen)
 			}
 			payload, err := cr.readChunkPayload(chunkLen)
 			if err != nil {
 				return err
 			}
-			if string(payload[:len(magicBody)]) != magicBody {
-				return ErrUnsupported
-			}
-			newBs, err := streamBlockSizeFromHeaderByte(payload[magicBodyLen-1])
+			id, err := parseMinLZStreamID(payload)
 			if err != nil {
 				return err
 			}
+			newBs := id.maxBlock
 			maxBlock = newBs
-			cr.simd = payload[magicBodyLen-1]&streamFlagSIMD != 0
-			if _, err := sidecarDst.Write(makeHeader(newBs, cr.simd)); err != nil {
+			cr.simd = id.simd
+			hasDict, wantDict = id.dict, id.dict
+			hdr = append(appendChunkHeader(nil, ChunkTypeStreamIdentifier, chunkLen), payload...)
+			if _, err := sidecarDst.Write(hdr); err != nil {
 				return err
 			}
 			if newStreamDst != nil {
-				if _, err := newStreamDst.Write(makeHeader(newBs, cr.simd)); err != nil {
+				if err := writeIndex(); err != nil {
 					return err
 				}
-				newStreamWritten += int64(magicChunk1Len())
+				if _, err := newStreamDst.Write(hdr); err != nil {
+					return err
+				}
+				streamAt = newStreamWritten
+				newStreamWritten += int64(len(hdr))
 			}
 			streamOpen = true
 

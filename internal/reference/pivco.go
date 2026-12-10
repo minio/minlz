@@ -44,6 +44,7 @@ type pivcoTable struct {
 	root   *pivcoNode
 	ranks  []byte // the value of each rank
 	single bool   // the table codes one value (2.5)
+	lens   [256]uint8
 }
 
 // newPivcoTable builds the coding tree of the code lengths lens (SPEC_PIVCO.md 1.2, 2).
@@ -64,7 +65,7 @@ func newPivcoTable(lens *[256]uint8) (*pivcoTable, error) {
 		return nil, errors.New("table codes no value")
 	case len(coded) == 1:
 		v := coded[0]
-		return &pivcoTable{root: &pivcoNode{kind: pivcoBoth, d: 1}, ranks: []byte{v, v}, single: true}, nil
+		return &pivcoTable{root: &pivcoNode{kind: pivcoBoth, d: 1}, ranks: []byte{v, v}, single: true, lens: *lens}, nil
 	case kraft != 1<<maxCodeLen:
 		return nil, errors.New("table is not a complete code")
 	}
@@ -90,7 +91,7 @@ func newPivcoTable(lens *[256]uint8) (*pivcoTable, error) {
 	}
 	slices.SortFunc(groups, func(a, b group) int { return cmp.Or(a.depth-b.depth, a.length-b.length) })
 
-	t := &pivcoTable{}
+	t := &pivcoTable{lens: *lens}
 	errTree := errors.New("table paths do not form a tree")
 	path := 0
 	for i, g := range groups {

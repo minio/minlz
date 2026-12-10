@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"net/http"
 	"os"
 	"runtime/debug"
@@ -46,12 +47,17 @@ const (
 	snappyExt       = ".sz" // https://github.com/google/snappy/blob/main/framing_format.txt#L34
 	minlzBlockExt   = ".mzb"
 	minlzSidecarExt = ".mzs" // sidecar search-index stream
+	minlzDictExt    = ".mzd"
 )
 
 var debugErrs bool
 
 // outputs are removed by exitErr, so a failed run leaves no partial output.
 var outputs []*os.File
+
+// dictFiles are the dictionary files that loadDict read, which outputs must not overwrite:
+// streams that only name a dictionary need its file.
+var dictFiles []string
 
 func main() {
 	var cpuprofile, memprofile, traceprofile string
@@ -68,7 +74,7 @@ func main() {
 	}
 	flag.Usage = func() {
 		w := flag.CommandLine.Output()
-		fmt.Fprintf(w, "MinLZ compression tool v%v built at %v, (c) 2025 MinIO Inc.\n", version, date)
+		fmt.Fprintf(w, "MinLZ compression tool v%v built at %v, (c) 2025-2026 MinIO Inc.\n", version, date)
 		fmt.Fprint(w, "Released under Apache 2.0 License. Homepage: https://github.com/minio/minlz\n\n")
 		fmt.Fprintf(w, "Usage:\nCompress:     %s c [options] <input>\n", os.Args[0])
 		fmt.Fprintf(w, "Decompress:   %s d [options] <input>\n", os.Args[0])
@@ -76,6 +82,7 @@ func main() {
 		fmt.Fprintf(w, " (tail)   :   %s tail [options] <input>\n", os.Args[0])
 		fmt.Fprintf(w, "Search:       %s search [options] <pattern> <input>\n", os.Args[0])
 		fmt.Fprintf(w, "Sidecar:      %s sidecar build|extract [options] <input>\n", os.Args[0])
+		fmt.Fprintf(w, "Dictionary:   %s dict build|convert|info|comment|extract [options] <input...>\n", os.Args[0])
 		fmt.Fprintf(w, "Stats:        %s stats [options] <input...>\n\n", os.Args[0])
 		fmt.Fprintf(w, "Without options 'c' and 'd' can be omitted. Extension decides if decompressing.\n")
 		fmt.Fprintf(w, "Compress file:    %s file.txt\n", os.Args[0])
@@ -131,6 +138,8 @@ func main() {
 		mainStats(flag.Args()[1:])
 	case "sidecar":
 		mainSidecar(flag.Args()[1:])
+	case "dict":
+		mainDict(flag.Args()[1:])
 	default:
 		if len(flag.Args()) > 0 {
 			cmp := strings.ToLower(flag.Arg(0))
@@ -173,8 +182,10 @@ func exitErr(err error) {
 // createOutput creates name for writing. Only the permission bits of mode are
 // used, so set-ID and sticky bits of an input aren't copied. With safe it fails
 // if anything exists at name, even a dangling symlink. Only a regular file is
-// removed on failure, never a device or symlink given as output.
+// removed on failure, never a device or symlink given as output. It refuses
+// the files of dictFiles.
 func createOutput(name string, mode os.FileMode, safe bool) *os.File {
+	refuseInput(dictFiles, name)
 	flags := os.O_CREATE | os.O_WRONLY | os.O_TRUNC
 	if safe {
 		flags |= os.O_EXCL
@@ -345,20 +356,24 @@ func toSize(size string) (int64, error) {
 	if sz < 0 {
 		return 0, errors.New("negative size given")
 	}
+	var shift uint
 	switch multiple {
 	case "T", "TB", "TIB":
-		return sz * 1 << 40, nil
+		shift = 40
 	case "G", "GB", "GIB":
-		return sz * 1 << 30, nil
+		shift = 30
 	case "M", "MB", "MIB":
-		return sz * 1 << 20, nil
+		shift = 20
 	case "K", "KB", "KIB":
-		return sz * 1 << 10, nil
+		shift = 10
 	case "B", "":
-		return sz, nil
 	default:
 		return 0, fmt.Errorf("unknown size suffix: %v", multiple)
 	}
+	if sz > math.MaxInt64>>shift {
+		return 0, fmt.Errorf("size %s is too large", size)
+	}
+	return sz << shift, nil
 }
 
 // prefixesEscUsage documents -search.prefixes.esc.

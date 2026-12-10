@@ -57,6 +57,21 @@ func TestDecodeBlock(t *testing.T) {
 			}
 		})
 	}
+
+	// A block of size 0 stores its literals, at most MaxBlockSize of them.
+	for _, n := range []int{MaxBlockSize, MaxBlockSize + 1} {
+		block := append([]byte{0, 0}, make([]byte, n)...)
+		got, err := Decode(nil, block)
+		_, rerr := reference.DecodeBlock(block)
+		ok, _, ierr := IsMinLZ(block)
+		if n <= MaxBlockSize {
+			if err != nil || len(got) != n || rerr != nil || !ok || ierr != nil {
+				t.Fatalf("stored %d: %v, reference %v, IsMinLZ %v %v", n, err, rerr, ok, ierr)
+			}
+		} else if err != ErrTooLarge || rerr == nil || ok || ierr != ErrTooLarge {
+			t.Fatalf("stored %d: %v, reference %v, IsMinLZ %v %v", n, err, rerr, ok, ierr)
+		}
+	}
 }
 
 // TestDecodeBlockRandom tests with random data of various sizes.

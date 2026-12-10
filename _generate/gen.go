@@ -100,6 +100,61 @@ func main() {
 	o.genEncodeBetterBlockAsm("encodeBetterBlockAsm4K", 12, 10, 5, 6, 4<<10)
 	o.genEncodeBetterBlockAsm("encodeBetterBlockAsm1K", 11, 8, 4, 6, 1<<10)
 
+	// Setup B of dictionaries: the classes up to 64K with the options above, as dictBClasses in encode.go.
+	b := o
+	b.dictB = true
+	b.outputMargin, b.inputMargin = 17, 17
+	b.fastOpts = fastOpts{match8: false, fuselits: true, checkRepeats: true, checkBack: true, skipOne: false, incLoop: 3, minSizeLog: 5}
+	b.genEncodeBlockAsm("encodeBlockDictBAsm64K", 13, 5, 6, 64<<10)
+	b.genEncodeBlockAsm("encodeBlockDictBAsm16K", 12, 5, 5, 16<<10)
+	b.genEncodeBlockAsm("encodeBlockDictBAsm4K", 10, 5, 4, 4<<10)
+	b.genEncodeBlockAsm("encodeBlockDictBAsm1K", 9, 4, 4, 1<<10)
+	b.fastOpts = fastOpts{match8: true, fuselits: false, checkRepeats: true, checkBack: false, skipOne: false, incLoop: 4, minSizeLog: 3}
+	b.genEncodeBlockAsm("encodeFastBlockDictBAsm64K", 12, 4, fastHashBytes, 64<<10)
+	b.genEncodeBlockAsm("encodeFastBlockDictBAsm16K", 11, 4, fastHashBytes, 16<<10)
+	b.genEncodeBlockAsm("encodeFastBlockDictBAsm4K", 10, 4, fastHashBytes, 4<<10)
+	b.genEncodeBlockAsm("encodeFastBlockDictBAsm1K", 9, 3, fastHashBytes, 1<<10)
+	b.outputMargin, b.inputMargin = 11, 8
+	b.genEncodeBetterBlockAsm("encodeBetterBlockDictBAsm64K", 15, 12, 6, 6, 64<<10)
+	b.genEncodeBetterBlockAsm("encodeBetterBlockDictBAsm16K", 14, 11, 6, 6, 16<<10)
+	b.genEncodeBetterBlockAsm("encodeBetterBlockDictBAsm4K", 12, 10, 5, 6, 4<<10)
+	b.genEncodeBetterBlockAsm("encodeBetterBlockDictBAsm1K", 11, 8, 4, 6, 1<<10)
+	// The same for blocks of type 5 at Fastest and Balanced, which look for entries where fastKeys and betterKeys say.
+	b.dictB5 = true
+	b.keys = fastKeys
+	b.outputMargin, b.inputMargin = 17, 17
+	b.fastOpts = fastOpts{match8: false, fuselits: true, checkRepeats: true, checkBack: true, skipOne: false, incLoop: 3, minSizeLog: 5}
+	b.genEncodeBlockAsm("encodeBlockDictB5Asm64K", 13, 5, 6, 64<<10)
+	b.genEncodeBlockAsm("encodeBlockDictB5Asm16K", 12, 5, 5, 16<<10)
+	b.genEncodeBlockAsm("encodeBlockDictB5Asm4K", 10, 5, 4, 4<<10)
+	b.genEncodeBlockAsm("encodeBlockDictB5Asm1K", 9, 4, 4, 1<<10)
+	b.keys = betterKeys
+	b.outputMargin, b.inputMargin = 11, 8
+	b.genEncodeBetterBlockAsm("encodeBetterBlockDictB5Asm64K", 15, 12, 6, 6, 64<<10)
+	b.genEncodeBetterBlockAsm("encodeBetterBlockDictB5Asm16K", 14, 11, 6, 6, 16<<10)
+	b.genEncodeBetterBlockAsm("encodeBetterBlockDictB5Asm4K", 12, 10, 5, 6, 4<<10)
+	b.genEncodeBetterBlockAsm("encodeBetterBlockDictB5Asm1K", 11, 8, 4, 6, 1<<10)
+	// Blocks of type 5 with setup A: the classes of encodeBlockAsm and encodeBetterBlockAsm from 64K,
+	// as dict5Classes in encode_phrase.go.
+	a := b
+	a.dictB = false
+	a.keys = fastKeys
+	a.outputMargin, a.inputMargin = 17, 17
+	a.fastOpts = fastOpts{match8: false, fuselits: true, checkRepeats: true, checkBack: true, skipOne: false, incLoop: 4, minSizeLog: 5}
+	a.genEncodeBlockAsm("encodeBlockDictA5Asm", 15, 6, 6, 8<<20)
+	a.genEncodeBlockAsm("encodeBlockDictA5Asm2MB", 15, 6, 6, 2<<20)
+	a.genEncodeBlockAsm("encodeBlockDictA5Asm512K", 14, 6, 6, 512<<10)
+	a.fastOpts.incLoop = 3
+	a.genEncodeBlockAsm("encodeBlockDictA5Asm64K", 13, 5, 6, 64<<10)
+	a.keys = betterKeys
+	a.maxSkip = 100
+	a.genEncodeBetterBlockAsm("encodeBetterBlockDictA5Asm", 17, 14, 8, 7, 8<<20)
+	a.genEncodeBetterBlockAsm("encodeBetterBlockDictA5Asm2MB", 17, 14, 7, 7, 2<<20)
+	a.outputMargin, a.inputMargin = 11, 8
+	a.genEncodeBetterBlockAsm("encodeBetterBlockDictA5Asm512K", 16, 13, 7, 7, 512<<10)
+	a.maxSkip = 0
+	a.genEncodeBetterBlockAsm("encodeBetterBlockDictA5Asm64K", 15, 12, 6, 6, 64<<10)
+
 	o.maxLen = 8 << 20
 	o.maxOffset = 8<<20 - 1
 	o.outputMargin = 8
@@ -123,7 +178,11 @@ func main() {
 		// decode loop, so the memmove width is the only option it reads.
 		o.wideMove = true
 	}
-	o.genDecodeBlockAsm("decodeBlockAsm")
+	o.genDecodeBlockAsm("decodeBlockAsm", nil)
+	o.genDecodeBlockAsm("decodeBlockDictAsm", &decDict{})
+	o.genDecodeBlockAsm("decodeBlockDictBookAsm", &decDict{book: true})
+	o.genDecodeBlockAsm("decodeBlockRelocAsm", &decDict{reloc: true})
+	o.genDecodeBlockAsm("decodeBlockRelocBookAsm", &decDict{reloc: true, book: true})
 	if !*genArm64 {
 		// The SIMD block loops need AVX2.
 		genSIMD()
@@ -136,7 +195,7 @@ func main() {
 		o.inputMargin = 16
 		o.outputMargin = 20
 		o.ignoreMargins = true
-		o.genDecodeBlockAsm("decodeBlockAsmMargins")
+		o.genDecodeBlockAsm("decodeBlockAsmMargins", nil)
 		o.ignoreMargins = false
 	}
 
@@ -269,7 +328,451 @@ type options struct {
 	// register file for the move but does no vector arithmetic. Which is
 	// faster is a question for the benchmark, not for taste.
 	wideMove bool
+	// dictB generates the encoders of setup B of dictionaries (dictBClasses in encode.go): their tables hold
+	// 32 bit positions of the block, and read-only tables of the content, dt and dts, are probed next to them.
+	dictB bool
+	// dictB5 makes the encoders write blocks of type 5, with entries of the phrase book (dir and book), which they look for
+	// in the phrase table pt where keys says, and for the Balanced levels in pts, keyed as their short table.
+	dictB5 bool
+	keys   uint8
 	fastOpts
+}
+
+// The bytes that the content tables of setup B hash, as dictBLong and dictBShort in encode.go.
+const (
+	dictBLong  = 8
+	dictBShort = 4
+	// dictMaxContent is MaxDictContentSize, the largest offset into the content before a block.
+	dictMaxContent = 128 << 10
+)
+
+// dictBShiftL holds the shift of hashes to the slots of the content tables of setup B,
+// which all have the length of dt, a power of 2.
+var dictBShiftL Mem
+
+// dictBStart computes dictBShiftL from the length of dt.
+func dictBStart() {
+	dictBShiftL = AllocLocal(8)
+	n, shift := GP64(), GP64()
+	Load(Param("dt").Len(), n)
+	BSRQ(n, n)
+	MOVQ(U32(64), shift)
+	SUBQ(n, shift)
+	MOVQ(shift, dictBShiftL)
+}
+
+// dictBProbe loads the content position for val, the bytes at a position of src, from the content table param of
+// setup B, hashed on hashBytes, to cand.
+func dictBProbe(param string, val reg.GPVirtual, hashBytes int, cand reg.GPVirtual) {
+	h, prime, tab := GP64(), GP64(), GP64()
+	MOVQ(val, h)
+	if hashBytes < 8 {
+		SHLQ(U8(64-8*hashBytes), h)
+	}
+	MOVQ(Imm(hashPrime(hashBytes)), prime)
+	IMULQ(prime, h)
+	MOVQ(dictBShiftL, reg.RCX)
+	SHRQ(reg.CL, h)
+	Load(Param(param).Base(), tab)
+	MOVL(Mem{Base: tab, Index: h, Scale: 4}, cand.As32())
+}
+
+// dictB5 generates the parts of the encoders for blocks of type 5 (dictB5 in options), and of the SIMD parsers that take
+// entries: checks of the entries of the phrase book in the slots of the phrase tables (phraseTab, of 8 byte slots),
+// the choice between an entry and a copy, and the emitter of entries, as encodeFastBlockDict5, encodeBlockDict5
+// and encodeBetterBlockDict5 do with keys.
+type dictB5 struct {
+	name   string
+	labels int
+	keys   uint8
+	// ents is set when the block has an entry, and idx, n and gain hold the entry of the last check, n 0 for none.
+	ents, idx, n, gain Mem
+	// offset holds the offset of a match until an entry may replace it, and ll the literals before the last check.
+	offset, ll Mem
+	// slot holds the slot that a match the search found is checked against, and at its position, or -1.
+	// slotS and atS are those of the short table of the Balanced levels, where slot is that of the long one.
+	slot, at, slotS, atS Mem
+	// With simd, the SIMD parsers check: val holds what the entry of the last check saves, 8n - bits.Len(idx+1),
+	// which a check with keep compares, and pos the position of the check.
+	simd     bool
+	val, pos Mem
+	// cidx holds the number of the entry of a check while it compares.
+	cidx Mem
+}
+
+// Where the parsers look for entries, as phraseKeys in encode_phrase.go.
+const (
+	keyS0 = 1 << iota
+	keyS1
+	keyS2
+	keyLong
+	keyStart
+	keyMiss
+	keyPostMiss
+)
+
+// The keys of the assembly encoders and parsers, the defaults of phraseKeys: MinLZ Fastest and Balanced,
+// FastestSIMD and BalancedSIMD.
+const (
+	fastKeys       = keyS0 | keyS1 | keyS2 | keyMiss | keyPostMiss
+	betterKeys     = keyS0 | keyLong | keyMiss
+	simdFastKeys   = keyS0 | keyS1 | keyS2 | keyMiss | keyPostMiss
+	simdBetterKeys = keyS0 | keyLong | keyMiss
+	// simdSuperFastKeys are those of LevelSuperFastSIMD.
+	simdSuperFastKeys = keyS0 | keyMiss | keyPostMiss
+)
+
+// The values of the entry operations of blocks of type 5 (SPEC_DICT.md 2.5).
+const (
+	entryFused1 = 25<<3 | tagRepeat
+	entry1      = 26<<3 | tagRepeat
+	entryFused2 = 27<<3 | tagRepeat
+	entry2      = 28<<3 | tagRepeat
+)
+
+// newDictB5 returns a dictB5 with keys, and a block without entries.
+func newDictB5(name string, keys uint8) *dictB5 {
+	b := allocDictB5(name, keys)
+	z := GP64()
+	XORQ(z, z)
+	MOVQ(z, b.ents)
+	return b
+}
+
+// allocDictB5 returns a dictB5 with its slots, which the caller sets up.
+func allocDictB5(name string, keys uint8) *dictB5 {
+	b := &dictB5{name: name, keys: keys}
+	for _, m := range []*Mem{&b.ents, &b.idx, &b.n, &b.gain, &b.offset, &b.ll, &b.slot, &b.at, &b.slotS, &b.atS, &b.val, &b.pos, &b.cidx} {
+		*m = AllocLocal(8)
+	}
+	return b
+}
+
+func (b *dictB5) label(what string) LabelRef {
+	b.labels++
+	return LabelRef(fmt.Sprintf("dictb5_%s_%d_%s", what, b.labels, b.name))
+}
+
+// loadSlot returns slot h of the phrase table param.
+func loadSlot(param string, h reg.GPVirtual) reg.GPVirtual {
+	p, v := GP64(), GP64()
+	Load(Param(param).Base(), p)
+	MOVQ(Mem{Base: p, Index: h, Scale: 8}, v)
+	return v
+}
+
+// check goes to none unless the entry of slot v, a register or a slot in memory, is at src[pos:], as phraseTab.at,
+// and with keep, gains more after ll literals than the entry of the last check, if n has one. It leaves the entry
+// in idx, n and gain = n - entryCost(ll, idx), and ll in b.ll. It holds few registers at a time:
+// the callers have many live.
+func (b *dictB5) check(src reg.GPVirtual, pos reg.Register, ll Op, v Op, lenSrc Mem, keep bool, none LabelRef) {
+	t := GP64()
+	MOVQ(v, t)
+	XORQ(Mem{Base: src, Index: pos, Scale: 1}, t)
+	SHLQ(U8(16), t)
+	TESTQ(t, t)
+	JNZ(none)
+	// The number is 0xffff less the top 16 bits, and dir has the offset and length of the entry.
+	// An empty slot has number 0xffff, whose length is 0.
+	e, n := GP64(), GP64()
+	{
+		idx := GP64()
+		MOVQ(v, idx)
+		SHRQ(U8(48), idx)
+		XORL(U32(0xffff), idx.As32())
+		MOVQ(idx, b.cidx)
+		Load(Param("dir"), t)
+		MOVL(Mem{Base: t, Index: idx, Scale: 4}, e.As32())
+	}
+	MOVL(e.As32(), n.As32())
+	SHRL(U8(24), n.As32())
+	CMPL(n.As32(), U8(6))
+	JB(none)
+	ANDL(U32(1<<24-1), e.As32())
+	Load(Param("book").Base(), t)
+	ADDQ(t, e)
+	long, eq := b.label("check_long"), b.label("check_eq")
+	CMPL(n.As32(), U8(8))
+	JA(long)
+	// The bytes of the entry: (the bytes at pos ^ its first 8) << (64 - 8n) is 0.
+	MOVL(n.As32(), reg.ECX)
+	SHLL(U8(3), reg.ECX)
+	NEGL(reg.ECX)
+	ADDL(U8(64), reg.ECX)
+	MOVQ(Mem{Base: e}, t)
+	XORQ(Mem{Base: src, Index: pos, Scale: 1}, t)
+	SHLQ(reg.CL, t)
+	TESTQ(t, t)
+	JNZ(none)
+	JMP(eq)
+	Label(string(long))
+	{
+		// Longer entries must fit src, and match in their first 8 bytes, then in steps of 8, then in their last 8 bytes.
+		MOVQ(lenSrc, t)
+		SUBQ(pos, t)
+		CMPQ(n, t)
+		JA(none)
+		sp, k := GP64(), GP64()
+		LEAQ(Mem{Base: src, Index: pos, Scale: 1}, sp)
+		XORL(k.As32(), k.As32())
+		loop, tail := b.label("check_loop"), b.label("check_tail")
+		Label(string(loop))
+		MOVQ(Mem{Base: sp, Index: k, Scale: 1}, t)
+		CMPQ(t, Mem{Base: e, Index: k, Scale: 1})
+		JNE(none)
+		ADDQ(U8(8), k)
+		LEAQ(Mem{Base: k, Disp: 8}, t)
+		CMPQ(t, n)
+		JB(loop)
+		Label(string(tail))
+		MOVQ(Mem{Base: sp, Index: n, Scale: 1, Disp: -8}, t)
+		CMPQ(t, Mem{Base: e, Index: n, Scale: 1, Disp: -8})
+		JNE(none)
+	}
+	Label(string(eq))
+	idx := GP64()
+	MOVQ(b.cidx, idx)
+	g := b.cost(ll, idx)
+	NEGQ(g)
+	ADDQ(n, g)
+	// keep compares the gains, or at the SIMD parsers what the entries save: 8n - bits.Len(idx+1).
+	val := g
+	if b.simd {
+		val = GP64()
+		LEAQ(Mem{Base: idx, Disp: 1}, t)
+		BSRQ(t, t)
+		MOVQ(n, val)
+		SHLQ(U8(3), val)
+		SUBQ(t, val)
+		DECQ(val)
+	}
+	if keep {
+		take := b.label("check_take")
+		CMPQ(b.n, U8(0))
+		JEQ(take)
+		if b.simd {
+			CMPQ(val, b.val)
+		} else {
+			CMPQ(val, b.gain)
+		}
+		JLE(none)
+		Label(string(take))
+	}
+	MOVQ(idx, b.idx)
+	MOVQ(n, b.n)
+	MOVQ(g, b.gain)
+	if b.simd {
+		MOVQ(val, b.val)
+	}
+	MOVQ(ll, t)
+	MOVQ(t, b.ll)
+}
+
+// cost returns entryCost(ll, idx).
+func (b *dictB5) cost(ll Op, idx reg.GPVirtual) reg.GPVirtual {
+	l, c := GP64(), GP64()
+	MOVQ(ll, l)
+	unfused, cost, lits := b.label("cost_unfused"), b.label("cost"), b.label("cost_lits")
+	LEAQ(Mem{Base: l, Disp: -1}, c)
+	CMPQ(c, U8(3))
+	JA(unfused)
+	CMPL(idx.As32(), U32(1<<14))
+	JAE(unfused)
+	MOVL(U32(2), c.As32())
+	CMPL(idx.As32(), U8(64))
+	JB(cost)
+	MOVL(U32(3), c.As32())
+	JMP(cost)
+	Label(string(unfused))
+	MOVL(U32(2), c.As32())
+	CMPL(idx.As32(), U32(256))
+	JB(lits)
+	INCL(c.As32())
+	Label(string(lits))
+	b.litSize(l, c, cost)
+	Label(string(cost))
+	return c
+}
+
+// gains goes to none unless the entry of the last check gains: gain > 0.
+func (b *dictB5) gains(none LabelRef) {
+	CMPQ(b.gain, U8(0))
+	JLE(none)
+}
+
+// litSize adds the size of the header of ll literals, as emitLiteralSizeN, to c, and goes to end.
+// Blocks of up to 64 KiB have at most 3, but the SIMD parsers find entries in larger blocks.
+func (b *dictB5) litSize(ll, c reg.GPVirtual, end LabelRef) {
+	TESTQ(ll, ll)
+	JZ(end)
+	INCL(c.As32())
+	CMPQ(ll, U8(29))
+	JBE(end)
+	INCL(c.As32())
+	CMPQ(ll, U32(29+256))
+	JBE(end)
+	INCL(c.As32())
+	CMPQ(ll, U32(29+65536))
+	JBE(end)
+	INCL(c.As32())
+	JMP(end)
+}
+
+// better goes to copy unless the entry of the last check gains more than a copy of length bytes at offset
+// after the literals of the check, as phraseCopyCost counts. A copy of more than 80 bytes always gains more,
+// as an entry has at most 64.
+func (b *dictB5) better(offset, length reg.Register, copy LabelRef) {
+	CMPQ(length, U8(80))
+	JA(copy)
+	c, ll := GP64(), GP64()
+	MOVQ(b.ll, ll)
+	size, sized, lits := b.label("copy_size"), b.label("copy_sized"), b.label("copy_lits")
+	TESTQ(ll, ll)
+	JZ(size)
+	CMPQ(ll, U8(4))
+	JA(lits)
+	CMPQ(offset, U8(64))
+	JB(lits)
+	CMPQ(offset, U32(maxCopy2Offset))
+	JA(LabelRef(string(lits) + "_copy3"))
+	// A copy2 with fused literals, and a repeat of type 5 after 11 bytes.
+	MOVL(U32(3), c.As32())
+	CMPQ(length, U8(11))
+	JBE(sized)
+	INCL(c.As32())
+	CMPQ(length, U8(11+25))
+	JBE(sized)
+	INCL(c.As32())
+	JMP(sized)
+	Label(string(lits) + "_copy3")
+	CMPQ(ll, U8(3))
+	JBE(size)
+	Label(string(lits))
+	XORL(c.As32(), c.As32())
+	b.litSize(ll, c, LabelRef(string(size)+"_add"))
+	Label(string(size))
+	XORL(c.As32(), c.As32())
+	Label(string(size) + "_add")
+	// emitCopySize of copies of at most 80 bytes.
+	{
+		near, two := b.label("copy_near"), b.label("copy_two")
+		CMPQ(offset, U32(maxCopy2Offset))
+		JBE(near)
+		ADDL(U8(4), c.As32())
+		CMPQ(length, U8(64))
+		JBE(sized)
+		INCL(c.As32())
+		JMP(sized)
+		Label(string(near))
+		CMPQ(offset, U32(maxCopy1Offset))
+		JA(two)
+		ADDL(U8(2), c.As32())
+		CMPQ(length, U8(18))
+		JBE(sized)
+		INCL(c.As32())
+		JMP(sized)
+		Label(string(two))
+		ADDL(U8(3), c.As32())
+		CMPQ(length, U8(64))
+		JBE(sized)
+		INCL(c.As32())
+	}
+	Label(string(sized))
+	// The entry gains more: gain > length - c.
+	NEGQ(c)
+	ADDQ(length, c)
+	CMPQ(b.gain, c)
+	JLE(copy)
+}
+
+// emitEntry emits the literals src[nextEmit:s] and the entry of the last check, as emitEntry does,
+// adds the length of the entry to s, and sets ents.
+func (b *dictB5) emitEntry(o options, src, dst, s reg.GPVirtual, nextEmitL Mem) {
+	ll, idx, t := GP64(), GP64(), GP64()
+	MOVL(s.As32(), ll.As32())
+	SUBQ(nextEmitL, ll)
+	MOVQ(b.idx, idx)
+	unfused, op, done := b.label("entry_unfused"), b.label("entry_op"), b.label("entry_done")
+	LEAQ(Mem{Base: ll, Disp: -1}, t)
+	CMPQ(t, U8(3))
+	JA(unfused)
+	CMPL(idx.As32(), U32(1<<14))
+	JAE(unfused)
+	{
+		lits, ne := GP64(), GP64()
+		MOVQ(nextEmitL, ne)
+		MOVL(Mem{Base: src, Index: ne, Scale: 1}, lits.As32())
+		two := b.label("entry_fused2")
+		CMPL(idx.As32(), U8(64))
+		JAE(two)
+		MOVB(U8(entryFused1), Mem{Base: dst})
+		// idx | (ll-1)<<6
+		SHLL(U8(6), t.As32())
+		ORL(idx.As32(), t.As32())
+		MOVB(t.As8(), Mem{Base: dst, Disp: 1})
+		MOVL(lits.As32(), Mem{Base: dst, Disp: 2})
+		LEAQ(Mem{Base: dst, Index: ll, Scale: 1, Disp: 2}, dst)
+		JMP(done)
+		Label(string(two))
+		MOVB(U8(entryFused2), Mem{Base: dst})
+		// idx | (ll-1)<<14
+		SHLL(U8(14), t.As32())
+		ORL(idx.As32(), t.As32())
+		MOVW(t.As16(), Mem{Base: dst, Disp: 1})
+		MOVL(lits.As32(), Mem{Base: dst, Disp: 3})
+		LEAQ(Mem{Base: dst, Index: ll, Scale: 1, Disp: 3}, dst)
+		JMP(done)
+	}
+	Label(string(unfused))
+	TESTQ(ll, ll)
+	JZ(op)
+	{
+		litSrc := GP64()
+		MOVQ(nextEmitL, litSrc)
+		ADDQ(src, litSrc)
+		o.emitLiteral(string(op)+"_lits", ll, nil, dst, litSrc, op, true)
+	}
+	Label(string(op))
+	MOVQ(b.idx, idx)
+	two := b.label("entry_op2")
+	CMPL(idx.As32(), U32(256))
+	JAE(two)
+	MOVB(U8(entry1), Mem{Base: dst})
+	MOVB(idx.As8(), Mem{Base: dst, Disp: 1})
+	ADDQ(U8(2), dst)
+	JMP(done)
+	Label(string(two))
+	MOVB(U8(entry2), Mem{Base: dst})
+	MOVW(idx.As16(), Mem{Base: dst, Disp: 1})
+	ADDQ(U8(3), dst)
+	Label(string(done))
+	ADDL(b.n, s.As32())
+	MOVQ(U32(1), b.ents)
+}
+
+// emitRepeatT5 is emitRepeat for blocks of type 5, where a repeat of 26-29 bytes takes two, as emitRepeatT5 does.
+func (o options) emitRepeatT5(name string, length, retval, dstBase reg.GPVirtual, end LabelRef) {
+	if !o.dictB5 {
+		o.emitRepeat(name, length, retval, dstBase, end)
+		return
+	}
+	t := GP32()
+	LEAL(Mem{Base: length.As32(), Disp: -26}, t)
+	CMPL(t, U8(3))
+	JA(LabelRef("repeat_t5_" + name))
+	MOVB(U8(21<<3|tagRepeat), Mem{Base: dstBase})
+	// The second has length-22 bytes: (length-23)<<3 | tagRepeat.
+	LEAL(Mem{Base: length.As32(), Disp: -23}, t)
+	SHLL(U8(3), t)
+	ORL(U8(tagRepeat), t)
+	MOVB(t.As8(), Mem{Base: dstBase, Disp: 1})
+	if retval != nil {
+		ADDQ(U8(2), retval)
+	}
+	ADDQ(U8(2), dstBase)
+	JMP(end)
+	Label("repeat_t5_" + name)
+	o.emitRepeat(name, length, retval, dstBase, end)
 }
 
 type fastOpts struct {
@@ -294,6 +797,21 @@ type fastOpts struct {
 	minSizeLog int
 }
 
+// genStart sets repeatL to the parameter r0, and returns s = max(s0, 1): without a dictionary
+// the first byte can't be a match.
+func (o options) genStart(repeatL Mem) reg.GPVirtual {
+	r0 := Load(Param("r0"), GP64())
+	MOVQ(r0, repeatL)
+	s, one := GP32(), GP32()
+	s0 := GP64()
+	Load(Param("s0"), s0)
+	MOVL(s0.As32(), s)
+	MOVL(U32(1), one)
+	TESTL(s, s)
+	CMOVLEQ(one, s)
+	return s
+}
+
 func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, maxLen int) {
 	dstTxt := "dst, "
 	if o.skipOutput {
@@ -301,25 +819,37 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 	}
 
 	offsetBytes := uint8(4)
-	if maxLen <= 65536 {
+	if maxLen <= 65536 && !o.dictB {
 		offsetBytes = 2
 	}
 
 	tableSize := int(offsetBytes) * (1 << tableBits)
-	// Memzero needs at least 128 bytes.
-	if tableSize < 128 {
-		panic("tableSize must be at least 128 bytes")
-	}
 
 	arrPtr := fmt.Sprintf(",tmp *[%d]byte", tableSize)
-	TEXT(name, 0, "func("+dstTxt+"src []byte"+arrPtr+") int")
+	tmpDoc := "tmp holds positions of the content, or zeros for s0 = 0."
+	if o.dictB {
+		arrPtr = fmt.Sprintf(", tmp *[%d]uint32, dt []uint32", 1<<tableBits)
+		tmpDoc = "With setup B, tmp is cleared, and dt holds positions of the content: it is probed where tmp has no match."
+	}
+	if o.dictB5 {
+		arrPtr += ", pt []uint64, dir *[65536]uint32, book []byte"
+		tmpDoc += " It writes a block of type 5 with entries of the phrase book in book, whose entries dir has," +
+			" found in the phrase table pt, and returns its size | 1<<32 if it has entries."
+	}
+	TEXT(name, 0, "func("+dstTxt+"src []byte"+arrPtr+", s0, r0 int) int")
 	Doc(name+" encodes a non-empty src to a guaranteed-large-enough dst.",
 		fmt.Sprintf("Maximum input %d bytes.", maxLen),
-		"It assumes that the varint-encoded length of the decompressed bytes has already been written.", "")
+		"It assumes that the varint-encoded length of the decompressed bytes has already been written.",
+		"It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.",
+		tmpDoc, "")
 	Pragma("noescape")
 
 	o.maxLen = maxLen
 	o.maxOffset = maxLen - 1
+	if o.dictB {
+		// The block follows up to dictMaxContent bytes of content, which it can copy from.
+		o.maxOffset += dictMaxContent
+	}
 	literalMaxOverhead := maxLitOverheadFor(maxLen)
 
 	lenSrcBasic, err := Param("src").Len().Resolve()
@@ -374,24 +904,6 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 	}
 	srcBaseQ := srcBaseBasic.Addr
 
-	// Zero table
-	{
-		iReg := GP64()
-		MOVQ(U32(tableSize/8/16), iReg)
-		tablePtr := GP64()
-		MOVQ(table.r, tablePtr)
-		zeroXmm := XMM()
-		PXOR(zeroXmm, zeroXmm)
-
-		Label("zero_loop_" + name)
-		for i := 0; i < 8; i++ {
-			MOVOU(zeroXmm, Mem{Base: tablePtr, Disp: i * 16})
-		}
-		ADDQ(U8(16*8), tablePtr)
-		DECQ(iReg)
-		JNZ(LabelRef("zero_loop_" + name))
-	}
-
 	match8 := o.match8
 	fuselits := o.fuselits
 	checkRepeats := o.checkRepeats
@@ -400,13 +912,13 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 
 	{
 		// nextEmit is offset n src where the next emitLiteral should start from.
-		MOVQ(U32(0), nextEmitL)
+		s0 := Load(Param("s0"), GP64())
+		MOVQ(s0, nextEmitL)
 		if o.inputMargin < 8 {
 			panic(fmt.Sprintf("input marging must be at least 8, was %d", o.inputMargin))
 		}
 		tmp, tmp2, tmp3 := GP64(), GP64(), GP64()
 		MOVQ(lenSrcQ, tmp)
-		LEAQ(Mem{Base: tmp, Disp: -o.outputMargin}, tmp2)
 		// sLimitL := len(src) - inputMargin
 		LEAQ(Mem{Base: tmp, Disp: -o.inputMargin}, tmp3)
 
@@ -417,7 +929,10 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 
 		MOVQ(q(tmp3.As32()), sLimitL)
 
-		// dstLimit := (len(src) - outputMargin ) - len(src)>>minSizeLog
+		// The size limit is of the block after s0.
+		SUBQ(s0, tmp)
+		LEAQ(Mem{Base: tmp, Disp: -o.outputMargin}, tmp2)
+		// dstLimit := (n - outputMargin ) - n>>minSizeLog
 		SHRQ(U8(o.minSizeLog), tmp)
 		SUBL(tmp.As32(), tmp2.As32()) // tmp2 = tmp2 - tmp
 
@@ -461,11 +976,14 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 			fn(c.As32(), ok)
 		})
 	}
-	// s = 1
-	s := GP32()
-	MOVL(U32(1), s)
-	// repeatL = 1
-	MOVQ(q(s), repeatL)
+	s := o.genStart(repeatL)
+	if o.dictB {
+		dictBStart()
+	}
+	var b5 *dictB5
+	if o.dictB5 {
+		b5 = newDictB5(name, o.keys)
+	}
 
 	src := GP64()
 	Load(Param("src").Base(), src)
@@ -540,6 +1058,12 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 
 		candidate2 := GP32()
 		hasher := hashN(o, hashBytes, tableBits)
+		var slot reg.GPVirtual
+		// atS is where a match found at s goes: it hands the phrase slot of s to the check of the match.
+		atS := LabelRef("candidate_match_")
+		if o.dictB5 {
+			atS = "candidate_match_at_s_"
+		}
 		{
 			hash0, hash1 := GP64(), GP64()
 			MOVQ(cv, hash0)
@@ -562,6 +1086,10 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 				CMPQ(hash0, U32(tableSize))
 				JB(ok)
 			})
+			if o.dictB5 && o.keys&(keyS0|keyMiss) != 0 {
+				// The phrase slot of s, next to the candidate.
+				slot = loadSlot("pt", hash0)
+			}
 
 			// Read both candidates before storing either, matching
 			// encodeBlockGo/encodeFastBlockGo. Storing hash0 first creates a
@@ -651,6 +1179,10 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 			MOVQ(nextEmitL, q(nextEmit.As32()))
 			SUBL(nextEmit.As32(), litLen.As32())
 			checkDst(0, litLen)
+			// After a match, the repeat can't extend back to nextEmit, as the match would have been longer.
+			// A block after the content of a dictionary can start with the repeat.
+			TESTL(litLen.As32(), litLen.As32())
+			JZ(LabelRef("repeat_emit_lits_end_" + name))
 
 			// Base is now at start. Emit until base.
 			// d += emitLiteral(dst[d:], src[nextEmit:base])
@@ -704,7 +1236,7 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 				MOVQ(repeatL, q(offsetVal))
 
 				// Emit as repeat...
-				o.emitRepeat("match_repeat_"+name, length, nil, dst, LabelRef("repeat_end_emit_"+name))
+				o.emitRepeatT5("match_repeat_"+name, length, nil, dst, LabelRef("repeat_end_emit_"+name))
 
 				Label("repeat_end_emit_" + name)
 				// Store new dst and nextEmit
@@ -750,7 +1282,7 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 				} else {
 					CMPL(Mem{Base: src, Index: candidate, Scale: 1}, cv.As32()) // <<-- Hot
 				}
-				JEQ(LabelRef("candidate_match_" + name))
+				JEQ(atS + LabelRef(name))
 			})
 
 			tmp := GP32()
@@ -817,15 +1349,76 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 				JEQ(LabelRef("candidate3_match_" + name))
 			})
 
+			if o.dictB {
+				// The content at s and s+1.
+				x := GP64()
+				for i, l := range []LabelRef{atS, "dict_candidate2_match_"} {
+					MOVQ(Mem{Base: src, Index: s, Scale: 1, Disp: i}, x)
+					dictBProbe("dt", x, dictBLong, candidate)
+					if match8 {
+						CMPQ(Mem{Base: src, Index: candidate, Scale: 1}, x)
+					} else {
+						CMPL(Mem{Base: src, Index: candidate, Scale: 1}, x.As32())
+					}
+					JEQ(l + LabelRef(name))
+				}
+			}
+			if o.dictB5 && o.keys&keyMiss != 0 {
+				// The entry of the slot of s, if it gains.
+				none := LabelRef("dict_search_none_" + name)
+				ll := GP64()
+				MOVL(s, ll.As32())
+				SUBQ(nextEmitL, ll)
+				b5.check(src, q(s), ll, slot, lenSrcQ, false, none)
+				b5.gains(none)
+				JMP(LabelRef("dict_entry_" + name))
+				Label(string(none))
+			}
+
 			// No match found, next loop
 			// s = nextS
 			MOVQ(nextSTempL, q(s))
 			JMP(LabelRef("search_loop_" + name))
 
+			if o.dictB5 {
+				// A match found at s takes its slot, and other matches the slot of their start, or none.
+				Label("candidate_match_at_s_" + name)
+				if slot != nil {
+					MOVQ(slot, b5.slot)
+					MOVQ(q(s), b5.at)
+				} else {
+					MOVQ(I32(-1), b5.at)
+				}
+				JMP(LabelRef("candidate_match_" + name))
+			}
+			// at sets the slot of a match found at s, as keys says.
+			at := func(key uint8) {
+				if !o.dictB5 {
+					return
+				}
+				if o.keys&key == 0 {
+					MOVQ(I32(-1), b5.at)
+					return
+				}
+				h := GP64()
+				MOVQ(Mem{Base: src, Index: s, Scale: 1}, h)
+				hasher.hash(h)
+				MOVQ(loadSlot("pt", h), b5.slot)
+				MOVQ(q(s), b5.at)
+			}
+
 			// Matches candidate at s + 2 (3rd check)
 			Label("candidate3_match_" + name)
 			ADDL(U8(2), s)
+			at(keyS2)
 			JMP(LabelRef("candidate_match_" + name))
+
+			if o.dictB {
+				Label("dict_candidate2_match_" + name)
+				INCL(s)
+				at(keyS1)
+				JMP(LabelRef("candidate_match_" + name))
+			}
 
 			// Match at s + 1 (we calculated the hash, lets store it)
 			Label("candidate2_match_" + name)
@@ -834,6 +1427,7 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 			// s++
 			INCL(s)
 			MOVL(candidate2, candidate)
+			at(keyS1)
 		}
 	}
 
@@ -878,7 +1472,12 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 		repeatVal := GP64().As32()
 		MOVL(s, repeatVal)
 		SUBL(candidate, repeatVal)
-		MOVQ(q(repeatVal), repeatL)
+		if o.dictB5 {
+			// Not the repeat until no entry replaces the match.
+			MOVQ(q(repeatVal), b5.offset)
+		} else {
+			MOVQ(q(repeatVal), repeatL)
+		}
 	}
 	// s+=4, candidate+=4
 	if match8 {
@@ -930,6 +1529,25 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 		} else {
 			ADDL(U8(4), length.As32()) // length += 4
 		}
+		if o.dictB5 {
+			// The entry of the slot of the match, if it starts where the search found it, replaces the match where it gains more.
+			copy := LabelRef("dict_match_copy_" + name)
+			CMPQ(b5.at, q(base))
+			JNE(copy)
+			ll := GP64()
+			MOVL(base, ll.As32())
+			SUBQ(nextEmitL, ll)
+			b5.check(src, q(base), ll, b5.slot, lenSrcQ, false, copy)
+			off := GP64()
+			MOVQ(b5.offset, off)
+			b5.better(off, q(length), copy)
+			MOVL(base, s)
+			JMP(LabelRef("dict_entry_" + name))
+			Label(string(copy))
+			off = GP64()
+			MOVQ(b5.offset, off)
+			MOVQ(off, repeatL)
+		}
 
 		// Load offset from repeat value.
 		offset := GP64()
@@ -978,7 +1596,7 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 				ADDQ(litLen.As64(), dst) // dst += litLen
 				TESTL(remain.As32(), remain.As32())
 				JZ(LabelRef("match_nolit_emitcopy_end_" + name))
-				o.emitRepeat("match_emit_repeat_copy2_"+name, remain, nil, dst, LabelRef("match_nolit_emitcopy_end_"+name))
+				o.emitRepeatT5("match_emit_repeat_copy2_"+name, remain, nil, dst, LabelRef("match_nolit_emitcopy_end_"+name))
 				// Jumps to copy end...
 			}
 			Label("match_emit_lits_copy_" + name)
@@ -1041,6 +1659,15 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 		})
 
 		table.LoadIdx(hash1, candidate)
+		var slot2 reg.GPVirtual
+		if o.dictB5 && o.keys&(keyS0|keyPostMiss) != 0 {
+			slot2 = loadSlot("pt", hash1)
+		}
+		// postMiss is where the loop goes without a match.
+		postMiss := LabelRef("search_loop_" + name)
+		if o.dictB5 && o.keys&keyPostMiss != 0 {
+			postMiss = LabelRef("dict_post_miss_" + name)
+		}
 		table.SaveIdx(sm2, hash0)
 		table.SaveIdx(s, hash1)
 		MOVL(s, base.As32())
@@ -1057,7 +1684,7 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 			LEAL(Mem{Base: base, Disp: -maxOffset}, minPos.As32())
 			CMPL(candidate.As32(), minPos.As32())
 			JG(LabelRef("match_nolit_len_ok" + name))
-			JMP(LabelRef("search_loop_" + name))
+			JMP(postMiss)
 			Label("match_nolit_len_ok" + name)
 		}
 		if match8 {
@@ -1065,7 +1692,25 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 		} else {
 			CMPL(Mem{Base: src, Index: candidate, Scale: 1}, cv.As32())
 		}
-		JNE(LabelRef("search_loop_" + name)) // << -- Hot
+		if o.dictB {
+			// The content at base. cv may hold fewer bytes than the content hashes.
+			JEQ(LabelRef("match_nolit_found_" + name))
+			x := GP64()
+			MOVQ(Mem{Base: src, Index: base, Scale: 1}, x)
+			dictBProbe("dt", x, dictBLong, candidate)
+			if match8 {
+				CMPQ(Mem{Base: src, Index: candidate, Scale: 1}, x)
+			} else {
+				CMPL(Mem{Base: src, Index: candidate, Scale: 1}, x.As32())
+			}
+			JNE(postMiss)
+			Label("match_nolit_found_" + name)
+		} else {
+			JNE(postMiss) // << -- Hot
+		}
+		if o.dictB5 && o.keys&keyS0 != 0 {
+			MOVQ(slot2, b5.slot)
+		}
 		// Prepare for emit
 		// Update repeat
 		{
@@ -1073,7 +1718,11 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 			repeatVal := GP64().As32()
 			MOVL(base.As32(), repeatVal)
 			SUBL(candidate, repeatVal)
-			MOVQ(q(repeatVal), repeatL)
+			if o.dictB5 {
+				MOVQ(q(repeatVal), b5.offset)
+			} else {
+				MOVQ(q(repeatVal), repeatL)
+			}
 		}
 		// s+=4, candidate+=4
 		checkDst(0, nil)
@@ -1124,11 +1773,53 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 			} else {
 				ADDL(U8(4), length.As32()) // length += 4
 			}
+			if o.dictB5 {
+				if o.keys&keyS0 != 0 {
+					// The entry of the slot of base replaces the match where it gains more. No literals precede it.
+					copy := LabelRef("dict_post_copy_" + name)
+					ll := GP64()
+					XORQ(ll, ll)
+					b5.check(src, q(base), ll, b5.slot, lenSrcQ, false, copy)
+					off := GP64()
+					MOVQ(b5.offset, off)
+					b5.better(off, q(length), copy)
+					MOVL(base, s)
+					JMP(LabelRef("dict_entry_" + name))
+					Label(string(copy))
+				}
+				// The match is the copy: its offset is the repeat.
+				off := GP64()
+				MOVQ(b5.offset, off)
+				MOVQ(off, repeatL)
+			}
 			MOVQ(q(s), nextEmitL) // nextEmit = s
 		}
 		// Load offset from repeat value.
 		MOVQ(repeatL, q(offset.As32()))
 		JMP(LabelRef("match_nolits_copy_" + name))
+
+		if o.dictB5 && o.keys&keyPostMiss != 0 {
+			// The entry of the slot of base, if it gains.
+			Label(string(postMiss))
+			ll := GP64()
+			XORQ(ll, ll)
+			b5.check(src, q(base), ll, slot2, lenSrcQ, false, LabelRef("search_loop_"+name))
+			b5.gains(LabelRef("search_loop_" + name))
+			MOVL(base, s)
+			JMP(LabelRef("dict_entry_" + name))
+		}
+	}
+
+	if o.dictB5 {
+		// An entry at s, with the literals before it.
+		Label("dict_entry_" + name)
+		ll := GP64()
+		MOVL(s, ll.As32())
+		SUBQ(nextEmitL, ll)
+		checkDst(0, ll)
+		b5.emitEntry(o, src, dst, s, nextEmitL)
+		MOVQ(q(s), nextEmitL)
+		JMP(LabelRef("match_nolit_emitcopy_end_" + name))
 	}
 
 	Label("emit_remainder_" + name)
@@ -1190,6 +1881,12 @@ func (o options) genEncodeBlockAsm(name string, tableBits, skipLog, hashBytes, m
 	if o.avx2 {
 		VZEROUPPER()
 	}
+	if o.dictB5 {
+		ents := GP64()
+		MOVQ(b5.ents, ents)
+		SHLQ(U8(32), ents)
+		ORQ(ents, length)
+	}
 	Store(length, ReturnIndex(0))
 	RET()
 }
@@ -1212,23 +1909,32 @@ func maxLitOverheadFor(n int) int {
 
 func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, skipLog, lHashBytes, maxLen int) {
 	offsetBytes := uint8(4)
-	if maxLen <= 65536 {
+	if maxLen <= 65536 && !o.dictB {
 		offsetBytes = 2
 	}
 	lTableSize := int(offsetBytes) * (1 << lTableBits)
 	sTableSize := int(offsetBytes) * (1 << sTableBits)
 	tableSize := lTableSize + sTableSize
 
-	// Memzero needs at least 128 bytes.
-	if tableSize < 128 {
-		panic("tableSize must be at least 128 bytes")
-	}
 	arrPtr := fmt.Sprintf(", tmp *[%d]byte", tableSize)
+	tmpDoc := "tmp holds positions of the content, or zeros for s0 = 0."
+	if o.dictB {
+		arrPtr = fmt.Sprintf(", tmp *[%d]uint32, dt, dts []uint32", 1<<lTableBits+1<<sTableBits)
+		tmpDoc = "With setup B, tmp is cleared, and dt and dts hold positions of the content, hashed as its long and short table."
+	}
+	if o.dictB5 {
+		arrPtr += ", pt, pts []uint64, dir *[65536]uint32, book []byte"
+		tmpDoc += " It writes a block of type 5 with entries of the phrase book in book, whose entries dir has," +
+			" found in the phrase tables pt and pts, keyed as the long and the short table," +
+			" and returns its size | 1<<32 if it has entries."
+	}
 
-	TEXT(name, 0, "func(dst, src []byte"+arrPtr+") int")
+	TEXT(name, 0, "func(dst, src []byte"+arrPtr+", s0, r0 int) int")
 	Doc(name+" encodes a non-empty src to a guaranteed-large-enough dst.",
 		fmt.Sprintf("Maximum input %d bytes.", maxLen),
-		"It assumes that the varint-encoded length of the decompressed bytes has already been written.", "")
+		"It assumes that the varint-encoded length of the decompressed bytes has already been written.",
+		"It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.",
+		tmpDoc, "")
 	Pragma("noescape")
 
 	if lHashBytes > 7 || lHashBytes <= 4 {
@@ -1239,6 +1945,10 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 	const sHashBytes = 4
 	o.maxLen = maxLen
 	o.maxOffset = maxLen - 1
+	if o.dictB {
+		// The block follows up to dictMaxContent bytes of content, which it can copy from.
+		o.maxOffset += dictMaxContent
+	}
 
 	lenSrcBasic, err := Param("src").Len().Resolve()
 	if err != nil {
@@ -1288,34 +1998,16 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 	}
 	srcBaseQ := srcBaseBasic.Addr
 
-	// Zero table
-	{
-		iReg := GP64()
-		MOVQ(U32((sTableSize+lTableSize)/8/16), iReg)
-		tablePtr := GP64()
-		MOVQ(table, tablePtr)
-		zeroXmm := XMM()
-		PXOR(zeroXmm, zeroXmm)
-
-		Label("zero_loop_" + name)
-		for i := 0; i < 8; i++ {
-			MOVOU(zeroXmm, Mem{Base: tablePtr, Disp: i * 16})
-		}
-		ADDQ(U8(16*8), tablePtr)
-		DECQ(iReg)
-		JNZ(LabelRef("zero_loop_" + name))
-	}
-
 	{
 		// nextEmit is offset n src where the next emitLiteral should start from.
-		MOVQ(U32(0), nextEmitL)
+		s0 := Load(Param("s0"), GP64())
+		MOVQ(s0, nextEmitL)
 		if o.inputMargin < 8 {
 			panic(fmt.Sprintf("input margin must be at least 8, was %d", o.inputMargin))
 		}
 
 		tmp, tmp2, tmp3 := GP64(), GP64(), GP64()
 		MOVQ(lenSrcQ, tmp)
-		LEAQ(Mem{Base: tmp, Disp: -o.outputMargin}, tmp2)
 		// sLimitL := len(src) - inputMargin
 		LEAQ(Mem{Base: tmp, Disp: -o.inputMargin}, tmp3)
 
@@ -1326,7 +2018,10 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 
 		MOVQ(q(tmp3.As32()), sLimitL)
 
-		// dstLimit := (len(src) - 5 ) - len(src)>>5
+		// The size limit is of the block after s0.
+		SUBQ(s0, tmp)
+		LEAQ(Mem{Base: tmp, Disp: -o.outputMargin}, tmp2)
+		// dstLimit := (n - outputMargin) - n>>5
 		SHRQ(U8(5), tmp)
 		SUBL(tmp.As32(), tmp2.As32()) // tmp2 = tmp2 - tmp
 
@@ -1340,11 +2035,14 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 		MOVQ(tmp2, dstLimitPtrQ)
 	}
 
-	// s = 1
-	s := GP32()
-	MOVL(U32(1), s)
-	// repeatL = 1
-	MOVQ(q(s), repeatL)
+	s := o.genStart(repeatL)
+	if o.dictB {
+		dictBStart()
+	}
+	var b5 *dictB5
+	if o.dictB5 {
+		b5 = newDictB5(name, o.keys)
+	}
 
 	src := GP64()
 	Load(Param("src").Base(), src)
@@ -1412,6 +2110,7 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 
 		candidateS := GP32()
 		lHasher := hashN(o, lHashBytes, lTableBits)
+		var slotL, slotS reg.GPVirtual
 		{
 			sHasher := hashN(o, sHashBytes, sTableBits)
 			hash0, hash1 := GP64(), GP64()
@@ -1421,6 +2120,13 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 			sHasher.hash(hash1)
 			lTab.LoadIdx(hash0, candidate)
 			sTab.LoadIdx(hash1, candidateS)
+			// The phrase slots of s, next to the candidates.
+			if o.dictB5 && o.keys&keyLong != 0 {
+				slotL = loadSlot("pt", hash0)
+			}
+			if o.dictB5 && o.keys&(keyS0|keyMiss) != 0 {
+				slotS = loadSlot("pts", hash1)
+			}
 			assert(func(ok LabelRef) {
 				CMPQ(hash0, U32(lTableSize))
 				JB(ok)
@@ -1462,12 +2168,17 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 		}
 		longVal := GP64()
 		shortVal := GP64()
+		// atS is where a match found at s goes: it hands the phrase slots of s to the check of the match.
+		atS := LabelRef("candidate_match_" + name)
+		if o.dictB5 {
+			atS = LabelRef("candidate_match_at_s_" + name)
+		}
 
 		// If we have at least 8 bytes match, choose that first.
 		checkCandidate(candidate, func() {
 			MOVQ(Mem{Base: src, Index: candidate, Scale: 1}, longVal)
 			CMPQ(longVal, cv.As64())
-			JEQ(LabelRef("candidate_match_" + name))
+			JEQ(atS)
 		})
 
 		// Load short early...
@@ -1599,7 +2310,7 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 				MOVQ(repeatL, q(offsetVal))
 
 				// Emit as repeat...
-				o.emitRepeat("match_repeat_"+name, length, nil, dst, LabelRef("repeat_end_emit_"+name))
+				o.emitRepeatT5("match_repeat_"+name, length, nil, dst, LabelRef("repeat_end_emit_"+name))
 
 				Label("repeat_end_emit_" + name)
 				// Store new dst and nextEmit
@@ -1684,14 +2395,45 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 
 			checkCandidate(candidate, func() {
 				CMPL(longVal.As32(), cv.As32())
-				JEQ(LabelRef("candidate_match_" + name))
+				JEQ(atS)
 			})
+			if o.dictB {
+				// The long content table goes before the short table of the block.
+				dictBProbe("dt", cv, dictBLong, candidate)
+				CMPL(Mem{Base: src, Index: candidate, Scale: 1}, cv.As32())
+				JEQ(atS)
+			}
 
 			// if uint32(cv) == load32(src, candidateS)
 			checkCandidate(candidateS, func() {
 				CMPL(shortVal.As32(), cv.As32())
 				JEQ(LabelRef("candidateS_match_" + name))
 			})
+			if o.dictB {
+				dictBProbe("dts", cv, dictBShort, candidate)
+				CMPL(Mem{Base: src, Index: candidate, Scale: 1}, cv.As32())
+				JEQ(atS)
+			}
+			if o.dictB5 && o.keys&keyMiss != 0 {
+				// The entry of the slots of s that gains the most, the long one on a tie, if it gains.
+				none, best := LabelRef("dict_search_none_"+name), LabelRef("dict_search_best_"+name)
+				ll := GP64()
+				MOVL(s, ll.As32())
+				SUBQ(nextEmitL, ll)
+				MOVQ(U32(0), b5.n)
+				if slotL != nil {
+					short := LabelRef("dict_search_short_" + name)
+					b5.check(src, q(s), ll, slotL, lenSrcQ, false, short)
+					Label(string(short))
+				}
+				b5.check(src, q(s), ll, slotS, lenSrcQ, true, best)
+				Label(string(best))
+				CMPQ(b5.n, U8(0))
+				JEQ(none)
+				b5.gains(none)
+				JMP(LabelRef("dict_entry_" + name))
+				Label(string(none))
+			}
 
 			// No match found, next loop
 			// s = nextS
@@ -1700,12 +2442,16 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 
 			// Short match at s, try a long candidate at s+1
 			Label("candidateS_match_" + name)
+			var slot1 reg.GPVirtual
 			if true {
 				hash0 := GP64()
 				SHRQ(U8(8), cv)
 				MOVQ(cv, hash0)
 				lHasher.hash(hash0)
 				lTab.LoadIdx(hash0, candidate)
+				if o.dictB5 && o.keys&keyLong != 0 {
+					slot1 = loadSlot("pt", hash0)
+				}
 				INCL(s)
 				assert(func(ok LabelRef) {
 					CMPQ(hash0, U32(lTableSize))
@@ -1714,12 +2460,40 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 				lTab.SaveIdx(s, hash0)
 				checkCandidate(candidate, func() {
 					CMPL(Mem{Base: src, Index: candidate, Scale: 1}, cv.As32())
-					JEQ(LabelRef("candidate_match_" + name))
+					if o.dictB5 {
+						JEQ(LabelRef("candidate_match_at_s1_" + name))
+					} else {
+						JEQ(LabelRef("candidate_match_" + name))
+					}
 				})
 				// No match, decrement s again and use short match at s...
 				DECL(s)
 			}
 			MOVL(candidateS, candidate)
+			if o.dictB5 {
+				// A match found at s takes the slots of s, a long match at s+1 the long slot of s+1.
+				Label(string(atS))
+				for _, v := range []struct {
+					slot    reg.GPVirtual
+					dst, at Mem
+				}{{slotL, b5.slot, b5.at}, {slotS, b5.slotS, b5.atS}} {
+					if v.slot != nil {
+						MOVQ(v.slot, v.dst)
+						MOVQ(q(s), v.at)
+					} else {
+						MOVQ(I32(-1), v.at)
+					}
+				}
+				JMP(LabelRef("candidate_match_" + name))
+				Label("candidate_match_at_s1_" + name)
+				if slot1 != nil {
+					MOVQ(slot1, b5.slot)
+					MOVQ(q(s), b5.at)
+				} else {
+					MOVQ(I32(-1), b5.at)
+				}
+				MOVQ(I32(-1), b5.atS)
+			}
 		}
 	}
 
@@ -1840,6 +2614,31 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 					JMP(LabelRef("search_loop_" + name))
 					Label("match_length_ok_" + name)
 				}
+				if o.dictB5 {
+					// The entry of the slots of the match, if it starts where the search found it, that gains the most,
+					// the long one on a tie, replaces the match where it gains more.
+					copy, short, best := LabelRef("dict_match_copy_"+name), LabelRef("dict_match_short_"+name), LabelRef("dict_match_best_"+name)
+					ll := GP64()
+					MOVL(base, ll.As32())
+					SUBQ(nextEmitL, ll)
+					MOVQ(U32(0), b5.n)
+					CMPQ(b5.at, q(base))
+					JNE(short)
+					b5.check(src, q(base), ll, b5.slot, lenSrcQ, false, short)
+					Label(string(short))
+					CMPQ(b5.atS, q(base))
+					JNE(best)
+					b5.check(src, q(base), ll, b5.slotS, lenSrcQ, true, best)
+					Label(string(best))
+					CMPQ(b5.n, U8(0))
+					JEQ(copy)
+					total := GP64()
+					LEAQ(Mem{Base: q(length), Disp: 4}, total)
+					b5.better(offset, total, copy)
+					MOVL(base, s)
+					JMP(LabelRef("dict_entry_" + name))
+					Label(string(copy))
+				}
 				// Store updated repeat
 				MOVQ(q(offset32), repeatL)
 				Comment("Check if we can combine lit+copy")
@@ -1875,7 +2674,7 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 				ADDQ(litLen.As64(), dst) // dst += litLen
 				TESTL(remain.As32(), remain.As32())
 				JZ(LabelRef("match_nolit_emitcopy_end_" + name))
-				o.emitRepeat("match_emit_repeat_copy2_"+name, remain, nil, dst, LabelRef("match_nolit_emitcopy_end_"+name))
+				o.emitRepeatT5("match_emit_repeat_copy2_"+name, remain, nil, dst, LabelRef("match_nolit_emitcopy_end_"+name))
 
 				if o.maxOffset > maxCopy2Offset {
 					Label("match_emit_copy3_" + name)
@@ -1996,6 +2795,28 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 		JMP(LabelRef("index_loop_" + name))
 	}
 
+	if o.dictB5 {
+		// An entry at s, with the literals before it. It is indexed as a match.
+		Label("dict_entry_" + name)
+		ll, tmp := GP64(), GP64()
+		MOVL(s, ll.As32())
+		SUBQ(nextEmitL, ll)
+		LEAQ(Mem{Base: dst, Index: ll, Scale: 1, Disp: literalMaxOverhead}, tmp)
+		CMPQ(tmp, dstLimitPtrQ)
+		JB(LabelRef("dict_entry_ok_" + name))
+		ri, err := ReturnIndex(0).Resolve()
+		if err != nil {
+			panic(err)
+		}
+		MOVQ(U32(0), ri.Addr)
+		RET()
+		Label("dict_entry_ok_" + name)
+		MOVL(s, base)
+		b5.emitEntry(o, src, dst, s, nextEmitL)
+		MOVQ(q(s), nextEmitL)
+		JMP(LabelRef("match_nolit_emitcopy_end_" + name))
+	}
+
 	Label("emit_remainder_" + name)
 	// Bail if we exceed the maximum size.
 	// if d+len(src)-nextEmitL > dstLimitPtrQ {	return 0
@@ -2059,6 +2880,12 @@ func (o options) genEncodeBetterBlockAsm(name string, lTableBits, sTableBits, sk
 		CMPQ(lenDstQ, length)
 		JAE(ok)
 	})
+	if o.dictB5 {
+		ents := GP64()
+		MOVQ(b5.ents, ents)
+		SHLQ(U8(32), ents)
+		ORQ(ents, length)
+	}
 	Store(length, ReturnIndex(0))
 	if o.avx2 {
 		VZEROUPPER()
@@ -2113,25 +2940,27 @@ func hashN(o options, hashBytes, tablebits int) hashGen {
 		MOVQ(U8(tablebits), h.mulreg)
 		return h
 	}
-	primebytes := uint64(0)
+	MOVQ(Imm(hashPrime(hashBytes)), h.mulreg)
+	return h
+}
+
+// hashPrime returns the multiplier of the hashes of hashBytes bytes.
+func hashPrime(hashBytes int) uint64 {
 	switch hashBytes {
 	case 3:
-		primebytes = 506832829
+		return 506832829
 	case 4:
-		primebytes = 2654435761
+		return 2654435761
 	case 5:
-		primebytes = 889523592379
+		return 889523592379
 	case 6:
-		primebytes = 227718039650203
+		return 227718039650203
 	case 7:
-		primebytes = 58295818150454627
+		return 58295818150454627
 	case 8:
-		primebytes = 0xcf1bbcdcb7a56463
-	default:
-		panic("invalid hash length")
+		return 0xcf1bbcdcb7a56463
 	}
-	MOVQ(Imm(primebytes), h.mulreg)
-	return h
+	panic("invalid hash length")
 }
 
 // hash uses multiply to get hash of the value.
@@ -3511,42 +4340,101 @@ func (o options) matchLenAVX2(name string, a, b, len reg.GPVirtual, cont, end La
 	return
 }
 
-func (o options) genDecodeBlockAsm(name string) {
-	TEXT(name, 0, "func(dst, src []byte) int")
-	Doc(name+" decodes a non-empty src to a guaranteed-large-enough dst.",
-		"It assumes that the varint-encoded length of the decompressed bytes has already been read.", "")
+// decDict selects a decoder of MinLZ blocks that use a dictionary, of type 3, or of type 5 with book (SPEC_DICT.md 2).
+type decDict struct {
+	// book decodes repeat length values 25-28 as entries of the phrase book (SPEC_DICT.md 2.5).
+	book bool
+	// reloc keeps the content in its own buffer and decodes to dst[0:]. Copies that reach before the block read
+	// the content, without a branch, as blocks small enough for this mix copies from the content and the block.
+	reloc bool
+
+	// Frame slots, which the arm64 lowering keeps in registers. The loops have none left on amd64.
+	bookBase, dir      Mem // the phrase book bytes and its directory
+	contLen, contDelta Mem // the length of the content, and its end minus the block start
+	rest               Mem // what is left of a copy from the content into the block
+}
+
+func (o options) genDecodeBlockAsm(name string, dd *decDict) {
+	sig, doc := "func(dst, src []byte) int", []string{name + " decodes a non-empty src to a guaranteed-large-enough dst.",
+		"It assumes that the varint-encoded length of the decompressed bytes has already been read."}
+	if dd != nil {
+		typ, book := "3", ""
+		if dd.book {
+			typ, book = "5", ", book *byte, dir *[65536]uint32"
+		}
+		if dd.reloc {
+			sig = "func(dst, src, cont []byte, offset int" + book + ") int"
+			doc = []string{name + " decodes src, a MinLZ block of type " + typ + " after its header, to dst,",
+				"with the content of the dictionary in cont, which needs 64 readable bytes after it."}
+		} else {
+			sig = "func(dst, src []byte, d0, offset int" + book + ") int"
+			doc = []string{name + " decodes src, a MinLZ block of type " + typ + " after its header, to dst[d0:],",
+				"after the content of the dictionary in dst[:d0]."}
+		}
+		doc = append(doc, "The repeat offset starts at offset.")
+		if dd.book {
+			doc = append(doc, "Entry e of the phrase book is the dir[e]>>24 bytes at book[dir[e]&(1<<24-1)],",
+				"which need 64 readable bytes after them.")
+		}
+	}
+	TEXT(name, 0, sig)
+	Doc(append(doc, "")...)
 	Pragma("noescape")
 	dstBase := Load(Param("dst").Base(), GP64())
 	dstLen := Load(Param("dst").Len(), GP64())
 	srcBase := Load(Param("src").Base(), GP64())
 	srcLen := Load(Param("src").Len(), GP64())
 	dst := GP64()
-	MOVQ(dstBase, dst)
 	dstPos := GP64()
-	XORQ(dstPos, dstPos)
+	if dd == nil || dd.reloc {
+		MOVQ(dstBase, dst)
+		XORQ(dstPos, dstPos)
+	} else {
+		// Positions count from the start of the content, so the offset checks reject copies before it.
+		Load(Param("d0"), dstPos)
+		LEAQ(Mem{Base: dstBase, Index: dstPos, Scale: 1}, dst)
+	}
 
 	src := GP64()
 	MOVQ(srcBase, src)
 
 	offset := GP64()
-	MOVQ(U32(1), offset)
+	if dd == nil {
+		MOVQ(U32(1), offset)
+	} else {
+		Load(Param("offset"), offset)
+	}
 
 	srcEnd, dstEnd := GP64(), GP64()
 	LEAQ(Mem{Base: dstBase, Index: dstLen, Scale: 1, Disp: 0}, dstEnd)
 	LEAQ(Mem{Base: srcBase, Index: srcLen, Scale: 1, Disp: 0}, srcEnd)
 
+	if dd != nil && dd.book {
+		dd.bookBase, dd.dir = AllocLocal(8), AllocLocal(8)
+		MOVQ(Load(Param("book"), GP64()), dd.bookBase)
+		MOVQ(Load(Param("dir"), GP64()), dd.dir)
+	}
+	if dd != nil && dd.reloc {
+		dd.contLen, dd.contDelta, dd.rest = AllocLocal(8), AllocLocal(8), AllocLocal(8)
+		cont, cl := Load(Param("cont").Base(), GP64()), Load(Param("cont").Len(), GP64())
+		MOVQ(cl, dd.contLen)
+		ADDQ(cl, cont)
+		SUBQ(dstBase, cont)
+		MOVQ(cont, dd.contDelta)
+	}
+
 	if o.ignoreMargins {
-		o.genDecodeLoop(name, dstEnd, srcEnd, dst, src, offset, dstPos)
+		o.genDecodeLoop(name, dstEnd, srcEnd, dst, src, offset, dstPos, dd)
 	} else {
 		// Do decode with big margins first.
 		// When done switch to a version with no margins.
 		o.outputMargin = 20
 		o.inputMargin = 20
-		o.genDecodeLoop(name+"_fast", dstEnd, srcEnd, dst, src, offset, dstPos)
+		o.genDecodeLoop(name+"_fast", dstEnd, srcEnd, dst, src, offset, dstPos, dd)
 
 		o.outputMargin = 0
 		o.inputMargin = 0
-		o.genDecodeLoop(name+"_remain", dstEnd, srcEnd, dst, src, offset, dstPos)
+		o.genDecodeLoop(name+"_remain", dstEnd, srcEnd, dst, src, offset, dstPos, dd)
 	}
 
 	// END
@@ -3575,7 +4463,8 @@ func (o options) genDecodeBlockAsm(name string) {
 	RET()
 }
 
-func (o options) genDecodeLoop(name string, dstEnd, srcEnd reg.Register, dst, src, offset, dstPos reg.GPVirtual) {
+func (o options) genDecodeLoop(name string, dstEnd, srcEnd reg.Register, dst, src, offset, dstPos reg.GPVirtual, dd *decDict) {
+	book, reloc := dd != nil && dd.book, dd != nil && dd.reloc
 	var dstLimit, srcLimit Op
 
 	// If we need to reduce GP, this can save up to 2 registers with marginal impact.
@@ -3685,9 +4574,14 @@ func (o options) genDecodeLoop(name string, dstEnd, srcEnd reg.Register, dst, sr
 		PCALIGN(Imm(16))
 		Label(name + "_loop_nofetch")
 	}
+	// Entries can be empty, so blocks of type 5 can go on after the output is full.
+	// Without margins, every operation checks the room it needs.
+	endAtDst := !book || o.outputMargin > 0
 	// Check destination
-	CMPQ(dst, dstLimit)
-	JAE(LabelRef(name + "_end_copy"))
+	if endAtDst {
+		CMPQ(dst, dstLimit)
+		JAE(LabelRef(name + "_end_copy"))
+	}
 
 	Label(name + "_dst_ok")
 	// if input&3 == 0 {literals}
@@ -3757,7 +4651,11 @@ func (o options) genDecodeLoop(name string, dstEnd, srcEnd reg.Register, dst, sr
 
 			// Check if repeat...
 			BTL(U8(0), value.As32())
-			JC(LabelRef(name + "_copy_exec_short"))
+			if book {
+				JC(LabelRef(name + "_repeat"))
+			} else {
+				JC(LabelRef(name + "_copy_exec_short"))
+			}
 
 			testDstRel(length)
 			testSrc(length)
@@ -3765,6 +4663,97 @@ func (o options) genDecodeLoop(name string, dstEnd, srcEnd reg.Register, dst, sr
 			o.inputMargin--
 			o.genMemMoveShort(name+"_lit_0_copy", dst, src, length, LabelRef(name+"_litcopy_done"), 1)
 			o.inputMargin++
+		}
+		if book {
+			// Repeat length values 25-28, so length 26-29, are entries (SPEC_DICT.md 2.5).
+			// They don't change the repeat offset.
+			Label(name + "_repeat")
+			CMPL(length.As32(), U8(26))
+			JB(LabelRef(name + "_copy_exec_short"))
+			e, lits := GP64(), GP64()
+			CMPL(length.As32(), U8(28))
+			JAE(LabelRef(name + "_entry_2"))
+			if o.inputMargin < 2 {
+				INCQ(src)
+				testSrc(nil)
+				MOVBLZX(Mem{Base: src, Disp: -1}, e.As32())
+			} else {
+				MOVBLZX(Mem{Base: src}, e.As32())
+				INCQ(src)
+			}
+			CMPL(length.As32(), U8(27))
+			JEQ(LabelRef(name + "_entry"))
+			MOVL(e.As32(), lits.As32())
+			SHRL(U8(6), lits.As32())
+			ANDL(U8(63), e.As32())
+			JMP(LabelRef(name + "_entry_lits"))
+
+			Label(name + "_entry_2")
+			if o.inputMargin < 3 {
+				ADDQ(U8(2), src)
+				testSrc(nil)
+				MOVWLZX(Mem{Base: src, Disp: -2}, e.As32())
+			} else {
+				MOVWLZX(Mem{Base: src}, e.As32())
+				ADDQ(U8(2), src)
+			}
+			CMPL(length.As32(), U8(29))
+			JEQ(LabelRef(name + "_entry"))
+			MOVL(e.As32(), lits.As32())
+			SHRL(U8(14), lits.As32())
+			ANDL(U32(1<<14-1), e.As32())
+
+			// The entry can be shorter than the 4 bytes stored, so they are only stored inside the margins.
+			Label(name + "_entry_lits")
+			INCL(lits.As32())
+			if o.inputMargin < 3+4 || o.outputMargin < 4 {
+				testSrcDst(lits, 0)
+				o.genMemMoveVeryShort(name+"_entry_litcopy", dst, src, lits, LabelRef(name+"_entry_lits_done"), 4)
+			} else {
+				tmp := GP64()
+				MOVL(Mem{Base: src}, tmp.As32())
+				MOVL(tmp.As32(), Mem{Base: dst})
+			}
+			Label(name + "_entry_lits_done")
+			ADDQ(lits, src)
+			ADDQ(lits, dst)
+			ADDQ(lits, dstPos)
+
+			// dir holds the offset of each entry in book, or'ed with its length<<24, which is 0 from the count up.
+			Label(name + "_entry")
+			tmp := GP64()
+			MOVQ(dd.dir, tmp)
+			MOVL(Mem{Base: tmp, Index: e, Scale: 4}, e.As32())
+			MOVL(e.As32(), length.As32())
+			SHRL(U8(24), length.As32())
+			ANDL(U32(1<<24-1), e.As32())
+			ADDQ(dd.bookBase, e)
+			// Where 64 bytes fit, copy them all: the rest of the block writes over the bytes after the entry.
+			LEAQ(Mem{Base: dst, Disp: 64}, tmp)
+			CMPQ(tmp, dstEnd)
+			JA(LabelRef(name + "_entry_exact"))
+			if prefetch {
+				MOVBQZX(Mem{Base: src}, tag)
+			}
+			X := []reg.VecVirtual{XMM(), XMM(), XMM(), XMM()}
+			for i, x := range X {
+				MOVOU(Mem{Base: e, Disp: 16 * i}, x)
+			}
+			for i, x := range X {
+				MOVOU(x, Mem{Base: dst, Disp: 16 * i})
+			}
+			JMP(LabelRef(name + "_copy_done"))
+
+			Label(name + "_entry_exact")
+			testDstRel(length)
+			if prefetch {
+				MOVBQZX(Mem{Base: src}, tag)
+			}
+			TESTL(length.As32(), length.As32())
+			JZ(LabelRef(name + "_copy_done"))
+			exact := o
+			exact.inputMargin, exact.outputMargin = 0, 0
+			exact.genMemMoveShort(name+"_entry", dst, e, length, LabelRef(name+"_copy_done"), 1)
 		}
 		// Literal length 3
 		// 30 + 3 bytes literals
@@ -3822,8 +4811,10 @@ func (o options) genDecodeLoop(name string, dstEnd, srcEnd reg.Register, dst, sr
 				SHRQ(U8(2), value)
 
 				// Check destination
-				CMPQ(dst, dstLimit)
-				JAE(LabelRef(name + "_end_done"))
+				if endAtDst {
+					CMPQ(dst, dstLimit)
+					JAE(LabelRef(name + "_end_done"))
+				}
 
 				// if input&3 == 0 {literals}
 				ANDQ(U8(0x3), tag)
@@ -4191,11 +5182,39 @@ func (o options) genDecodeLoop(name string, dstEnd, srcEnd reg.Register, dst, sr
 	}
 	// Length always < 64
 	copySrc := GP64()
+	// checkOffset rejects copies that reach before the output: with a dictionary, before its content.
+	// With the content in its own buffer, relocate does that, after copySrc is set.
+	checkOffset := func() {
+		if !reloc {
+			CMPL(offset.As32(), dstPos.As32())
+			JA(LabelRef("corrupt"))
+		}
+	}
+	// relocate moves copySrc into the content for copies that reach before the block. Copies that reach
+	// the end of the content take the slow path with t, the bytes in the content minus 1.
+	var t reg.GPVirtual
+	if reloc {
+		t = GP64()
+	}
+	relocate := func() {
+		if !reloc {
+			return
+		}
+		tmp := GP64()
+		MOVQ(copySrc, tmp)
+		ADDQ(dd.contDelta, tmp)
+		LEAQ(Mem{Base: offset, Disp: -1}, t)
+		SUBQ(dstPos, t)
+		CMOVQCC(tmp, copySrc)
+		CMPQ(t, dd.contLen)
+		JGE(LabelRef("corrupt"))
+		CMPQ(t, length)
+		JB(LabelRef(name + "_copy_cross"))
+	}
 	PCALIGN(Imm(16))
 	Label(name + "_copy_exec_short")
 	{
-		CMPL(offset.As32(), dstPos.As32())
-		JA(LabelRef("corrupt"))
+		checkOffset()
 		testDstRel(length)
 		if prefetch {
 			Comment("Prefetch next tag")
@@ -4204,6 +5223,7 @@ func (o options) genDecodeLoop(name string, dstEnd, srcEnd reg.Register, dst, sr
 		// Create source pointer with offset
 		MOVQ(dst, copySrc)
 		SUBQ(offset, copySrc)
+		relocate()
 		CMPL(offset.As32(), length.As32())
 		JB(LabelRef(name + "_copy_overlap"))
 		JMP(LabelRef(name + "_copy_short"))
@@ -4216,8 +5236,8 @@ func (o options) genDecodeLoop(name string, dstEnd, srcEnd reg.Register, dst, sr
 	{
 		MOVQ(dst, copySrc)
 		SUBQ(offset, copySrc)
-		CMPL(offset.As32(), dstPos.As32())
-		JA(LabelRef("corrupt"))
+		checkOffset()
+		relocate()
 		testDstRel(length)
 		if prefetch {
 			Comment("Prefetch next tag")
@@ -4234,8 +5254,8 @@ func (o options) genDecodeLoop(name string, dstEnd, srcEnd reg.Register, dst, sr
 		// Create source pointer with offset
 		MOVQ(dst, copySrc)
 		SUBQ(offset, copySrc)
-		CMPL(offset.As32(), dstPos.As32())
-		JA(LabelRef("corrupt"))
+		checkOffset()
+		relocate()
 		testDstRel(length)
 		if prefetch {
 			Comment("Prefetch next tag")
@@ -4247,12 +5267,12 @@ func (o options) genDecodeLoop(name string, dstEnd, srcEnd reg.Register, dst, sr
 	PCALIGN(Imm(16))
 	Label(name + "_copy_exec")
 	{
-		CMPL(offset.As32(), dstPos.As32())
-		JA(LabelRef("corrupt"))
+		checkOffset()
 		testDstRel(length)
 		// Create source pointer with offset
 		MOVQ(dst, copySrc)
 		SUBQ(offset, copySrc)
+		relocate()
 		if prefetch {
 			Comment("Prefetch next tag")
 			MOVBQZX(Mem{Base: src}, tag)
@@ -4487,6 +5507,45 @@ func (o options) genDecodeLoop(name string, dstEnd, srcEnd reg.Register, dst, sr
 				}
 			}
 		}
+	}
+
+	if reloc {
+		// A copy from the content that reaches its end: t+1 bytes from the content, then the rest from the
+		// start of the block (SPEC_DICT.md 2.1). That output repeats with a period of offset, which divides the
+		// block position from there on, so the rest copies in pieces of up to the block position, which don't overlap.
+		Label(name + "_copy_cross")
+		testDstRel(length)
+		INCQ(t)
+		SUBQ(t, length)
+		MOVQ(length, dd.rest)
+		MOVQ(t, length)
+		Label(name + "_copy_cross_piece")
+		CMPQ(length, U8(64))
+		JA(LabelRef(name + "_copy_cross_long"))
+		exact := o
+		exact.inputMargin, exact.outputMargin = 0, 0
+		exact.genMemMoveShort(name+"_copy_cross", dst, copySrc, length, LabelRef(name+"_copy_cross_next"), 1)
+		Label(name + "_copy_cross_long")
+		o.genMemMoveLong(name+"_copy_cross", dst, copySrc, length, LabelRef(name+"_copy_cross_next"))
+		Label(name + "_copy_cross_next")
+		ADDQ(length, dst)
+		ADDQ(length, dstPos)
+		MOVQ(dd.rest, length)
+		TESTQ(length, length)
+		JZ(LabelRef(name + "_copy_cross_done"))
+		MOVQ(dst, copySrc)
+		SUBQ(dstPos, copySrc)
+		CMPQ(length, dstPos)
+		JBE(LabelRef(name + "_copy_cross_last"))
+		MOVQ(dstPos, length)
+		Label(name + "_copy_cross_last")
+		SUBQ(length, dd.rest)
+		JMP(LabelRef(name + "_copy_cross_piece"))
+		Label(name + "_copy_cross_done")
+		if prefetch {
+			MOVBQZX(Mem{Base: src}, tag)
+		}
+		loopFinished()
 	}
 
 	// DONE - store if last was literal if needed.

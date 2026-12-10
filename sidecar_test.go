@@ -30,6 +30,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/minio/minlz/internal/reference"
 )
 
 // makeTestData builds a chunk of mixed text data that compresses well.
@@ -868,7 +870,7 @@ func TestRemoteBlockRef_RoundTrip(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			b := appendRemoteBlockRef(nil, tc.offset, maxBlock-tc.uncomp)
 			// Skip 4-byte chunk header.
-			refs, err := parseRemoteBlockRef(b[4:], maxBlock)
+			refs, err := parseRemoteBlockRef(b[4:], maxBlock, false)
 			if err != nil {
 				t.Fatalf("parse: %v", err)
 			}
@@ -1052,30 +1054,37 @@ func TestBuildSidecar_ConcatenatedBlockSizes(t *testing.T) {
 }
 
 // The Writer takes block overlap from its input, BuildSidecar from the next decoded block.
+// A dictionary whose content takes most of the block size makes smaller blocks, with smaller tables.
 func TestBuildSidecar_MatchesWriterSidecar(t *testing.T) {
 	const bs = 32 << 10
 	data := makeTestData(40 * bs)
 	for i := bs; i < len(data); i += bs {
 		copy(data[i-(i/bs)%12:], `"msg":"UNIQUE-NEEDLE"`)
 	}
-	for _, cfg := range []SearchTableConfig{
-		NewSearchTableConfig().WithMatchLen(6),
-		NewSearchTableConfig().WithMatchLen(4).WithBytePrefix('"'),
-		NewSearchTableConfig().WithMatchLen(4).WithLongPrefix([]byte(`"msg":"`)).WithExtras(8),
-	} {
-		var main, want, got bytes.Buffer
-		w := NewWriter(&main, WriterBlockSize(bs), WriterConcurrency(1), WriterSearchTable(cfg), WriterSidecar(&want))
-		if _, err := w.Write(data); err != nil {
-			t.Fatal(err)
-		}
-		if err := w.Close(); err != nil {
-			t.Fatal(err)
-		}
-		if err := BuildSidecar(&got, bytes.NewReader(main.Bytes()), SidecarSearchTable(cfg), SidecarConcurrency(8)); err != nil {
-			t.Fatal("BuildSidecar:", err)
-		}
-		if !bytes.Equal(got.Bytes(), want.Bytes()) {
-			t.Errorf("%v: BuildSidecar output (%d bytes) differs from WriterSidecar (%d bytes)", cfg, got.Len(), want.Len())
+	d, err := NewDict(testDictRecords(1, 24<<10), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, opt := range []WriterOption{WriterLevel(LevelBalanced), WriterDict(d)} {
+		for _, cfg := range []SearchTableConfig{
+			NewSearchTableConfig().WithMatchLen(6),
+			NewSearchTableConfig().WithMatchLen(4).WithBytePrefix('"'),
+			NewSearchTableConfig().WithMatchLen(4).WithLongPrefix([]byte(`"msg":"`)).WithExtras(8),
+		} {
+			var main, want, got bytes.Buffer
+			w := NewWriter(&main, WriterBlockSize(bs), WriterConcurrency(1), WriterSearchTable(cfg), WriterSidecar(&want), opt)
+			if _, err := w.Write(data); err != nil {
+				t.Fatal(err)
+			}
+			if err := w.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if err := BuildSidecar(&got, bytes.NewReader(main.Bytes()), SidecarSearchTable(cfg), SidecarConcurrency(8)); err != nil {
+				t.Fatal("BuildSidecar:", err)
+			}
+			if !bytes.Equal(got.Bytes(), want.Bytes()) {
+				t.Errorf("%v: BuildSidecar output (%d bytes) differs from WriterSidecar (%d bytes)", cfg, got.Len(), want.Len())
+			}
 		}
 	}
 }
@@ -1126,7 +1135,7 @@ func TestBuildSidecar_WriteError(t *testing.T) {
 func TestBuildSidecar_OversizedUncompressed(t *testing.T) {
 	body := make([]byte, 64<<10+1)
 	n := checksumSize + len(body)
-	stream := append(makeHeader(64<<10, false), chunkTypeUncompressedData, byte(n), byte(n>>8), byte(n>>16))
+	stream := append(makeHeader(64<<10, false, false), chunkTypeUncompressedData, byte(n), byte(n>>8), byte(n>>16))
 	stream = binary.LittleEndian.AppendUint32(stream, crc(body))
 	stream = append(stream, body...)
 	if err := BuildSidecar(io.Discard, bytes.NewReader(stream), SidecarSearchTable(NewSearchTableConfig())); !errors.Is(err, ErrTooLarge) {
@@ -1210,6 +1219,104 @@ func TestBuildSidecar_EmptyChunks(t *testing.T) {
 	bad := withChunks(src, emptyCompressedChunk)
 	if err := BuildSidecar(io.Discard, bytes.NewReader(bad), cfg); !errors.Is(err, ErrCorrupt) {
 		t.Fatalf("empty compressed chunk: got %v, want ErrCorrupt", err)
+	}
+	// Chunks with and without data after the EOF chunk belong to no stream.
+	stored := append(binary.LittleEndian.AppendUint32([]byte{chunkTypeUncompressedData, checksumSize + 1, 0, 0}, crc([]byte("x"))), 'x')
+	for name, after := range map[string][]byte{"block": stored, "empty chunk": emptyChunk} {
+		if err := BuildSidecar(io.Discard, bytes.NewReader(slices.Concat(src, after)), cfg); !errors.Is(err, ErrCorrupt) {
+			t.Errorf("%s after EOF: got %v, want ErrCorrupt", name, err)
+		}
+	}
+}
+
+// The table of a block takes its overlap from as many blocks after it as it needs: a mid-stream Flush can write
+// a block of one byte, and a dictionary whose content nearly fills the block size makes blocks of two bytes.
+func TestBuildSidecar_ShortBlocks(t *testing.T) {
+	text := bytes.Repeat([]byte("the quick brown fox jumps over the lazy dog "), 200)
+	d, err := NewDict(bytes.Repeat([]byte{'x'}, 4094), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		writes [][]byte // flushed between
+		opt    WriterOption
+		cfg    SearchTableConfig
+		pat    string
+		window string // after the prefix that starts in the first block
+	}{
+		{"flush", [][]byte{append(bytes.Clone(text[:4093]), ",ab"...), []byte("c"), append([]byte("defg"), text...)}, WriterConcurrency(1),
+			NewSearchTableConfig().WithMatchLen(4).WithBytePrefix(','), ",abcd", "abcd"},
+		{"dictionary", [][]byte{append([]byte("ABCDEF"), text[:100]...)}, WriterDict(d),
+			NewSearchTableConfig().WithMatchLen(3).WithLongPrefix([]byte("ABC")), "ABCDEF", "DEF"},
+	} {
+		var main bytes.Buffer
+		w := NewWriter(&main, WriterBlockSize(4096), tc.opt)
+		for i, p := range tc.writes {
+			if _, err := w.Write(p); err != nil {
+				t.Fatal(err)
+			}
+			if i < len(tc.writes)-1 {
+				if err := w.Flush(); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		var side bytes.Buffer
+		if err := BuildSidecar(&side, bytes.NewReader(main.Bytes()), SidecarSearchTable(tc.cfg)); err != nil {
+			t.Fatal(tc.name, err)
+		}
+		var first *reference.ParsedSearchTable
+		for _, c := range testSplitChunks(side.Bytes()) {
+			if first != nil || c[0] != chunkTypeSearchTable && c[0] != chunkTypeSearchTableCompressed {
+				continue
+			}
+			parse := reference.ParseSearchTableChunk
+			if c[0] == chunkTypeSearchTableCompressed {
+				parse = reference.ParseSearchTableCompressedChunk
+			}
+			p, err := parse(c[4:])
+			if err != nil {
+				t.Fatal(tc.name, err)
+			}
+			first = &p
+		}
+		// The searcher finds the match without tables too, by decoding the blocks.
+		if first == nil || !first.Contains([]byte(tc.window)) {
+			t.Errorf("%s: the first table lacks %q", tc.name, tc.window)
+		}
+		data := slices.Concat(tc.writes...)
+		if got, want := sidecarMatches(t, main.Bytes(), side.Bytes(), []byte(tc.pat)), countOccurrences(data, []byte(tc.pat)); got != want {
+			t.Errorf("%s: got %d matches, want %d", tc.name, got, want)
+		}
+	}
+}
+
+// TestDecodeDataChunkStored checks that a stored block in a stream with a dictionary gets no copy of its content,
+// which BuildSidecar would hold for each block that waits for its overlap. A buffer that holds the content keeps it.
+func TestDecodeDataChunkStored(t *testing.T) {
+	d, err := NewDict(testDictRecords(1, 64<<10), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := append(binary.LittleEndian.AppendUint32(nil, crc([]byte("x"))), 'x')
+	var b decBuf
+	if out, err := decodeDataChunk(&b, chunkTypeUncompressedData, payload, 0, 128<<10, false, false, d); err != nil || string(out) != "x" {
+		t.Fatalf("%q, %v", out, err)
+	}
+	if cap(b.b) >= len(d.content) {
+		t.Errorf("buffer of %d bytes for a block of 1", cap(b.b))
+	}
+	b = decBuf{}
+	b.room(1, d, 128<<10, 0)
+	if out, err := decodeDataChunk(&b, chunkTypeUncompressedData, payload, 0, 128<<10, false, false, d); err != nil || string(out) != "x" {
+		t.Fatalf("%q, %v", out, err)
+	}
+	if b.d != d || !bytes.Equal(b.b[:len(d.content)], d.content) {
+		t.Error("the content in the buffer is gone")
 	}
 }
 
@@ -1353,6 +1460,74 @@ func TestExtractSidecar_ConcatenatedStreams(t *testing.T) {
 			t.Fatalf("got %d, want %d", matches, expected)
 		}
 	})
+
+	// The stripped streams have indexes that ReadSeeker joins, also after padding that the input had (issue #133).
+	for _, pad := range []int{1, 4096} {
+		t.Run(fmt.Sprint("seek-pad-", pad), func(t *testing.T) {
+			d2 := bytes.ReplaceAll(d2, []byte("INFO"), []byte("NOTE"))
+			src := makeConcatStream(t, d1, d2, WriterBlockSize(32<<10), WriterConcurrency(1), WriterSearchTable(cfg),
+				WriterAddIndex(true), WriterPadding(pad))
+			var side, stripped bytes.Buffer
+			if err := ExtractSidecar(&side, &stripped, bytes.NewReader(src)); err != nil {
+				t.Fatal(err)
+			}
+			rs, err := NewReader(bytes.NewReader(stripped.Bytes())).ReadSeeker(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := slices.Concat(d1, d2)
+			got := make([]byte, 100)
+			for _, off := range []int{1, len(d1) - 50, len(d1) + 1, len(want) - len(got)} {
+				if _, err := rs.ReadAt(got, int64(off)); err != nil || !bytes.Equal(got, want[off:off+len(got)]) {
+					t.Fatalf("ReadAt(%d): %v", off, err)
+				}
+			}
+		})
+	}
+}
+
+// Search chunks between the EOF chunk of a stream and the next stream describe no block. The sidecar leaves them out:
+// SidecarSearcher rejects a 0x44 chunk after an EOF chunk, and a table there must not join those of the next block.
+func TestExtractSidecar_SearchChunksAfterEOF(t *testing.T) {
+	const bs = 32 << 10
+	cfg := NewSearchTableConfig().WithMatchLen(6)
+	data, src := needleStream(t, bs, WriterSearchTable(cfg))
+	var info []byte
+	for b := src; len(b) > 0 && info == nil; {
+		n := 4 + (int(b[1]) | int(b[2])<<8 | int(b[3])<<16)
+		if b[0] == chunkTypeSearchInfo {
+			info = b[:n]
+		}
+		b = b[n:]
+	}
+	cfg.baseTableSize = autoTableSize(bs)
+	cfg.resolveDefaults()
+	none := appendSearchTableChunk(nil, &cfg, 0, make([]byte, 1<<(cfg.baseTableSize-3)))
+	// The first block of the second stream has matches.
+	pat := data[100:120]
+	want := 2 * countOccurrences(data, pat)
+	for name, after := range map[string][]byte{"0x44": info, "0x45": none} {
+		stream := slices.Concat(src, after, src)
+		for _, strip := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/strip=%v", name, strip), func(t *testing.T) {
+				var side, stripped bytes.Buffer
+				var dst io.Writer
+				main := stream
+				if strip {
+					dst = &stripped
+				}
+				if err := ExtractSidecar(&side, dst, bytes.NewReader(stream)); err != nil {
+					t.Fatal(err)
+				}
+				if strip {
+					main = stripped.Bytes()
+				}
+				if got := sidecarMatches(t, main, side.Bytes(), pat); got != want {
+					t.Errorf("got %d matches, want %d", got, want)
+				}
+			})
+		}
+	}
 }
 
 // TestSidecarSearcher_StatsFullyPopulated guards against two regressions:
@@ -2009,14 +2184,14 @@ func TestSidecarSIMD(t *testing.T) {
 		if err := NewSidecarSearcher(bytes.NewReader(main), bytes.NewReader(bad)).Search(pat, func(SearchResult) error { return nil }); !errors.Is(err, ErrSidecarInvalid) {
 			t.Fatal("sidecar with wrong block size: got", err)
 		}
-		// Bit 7 set for the last stream, reserved for a later version, is unsupported,
-		// both at the current identifier length and in a longer identifier.
+		// Bit 7 set for the last stream announces an extension byte: without one the identifier is corrupt,
+		// and with a flag of a later version unsupported.
 		i = bytes.LastIndex(side, []byte(magicChunk))
 		flag := string([]byte{side[i+len(magicChunk)] | 1<<7})
-		for _, id := range []string{magicChunk + flag, "\xff\x07\x00\x00" + magicBody + flag + "\x01"} {
+		for id, want := range map[string]error{magicChunk + flag: ErrCorrupt, "\xff\x07\x00\x00" + magicBody + flag + "\x02": ErrUnsupported} {
 			ext := slices.Concat(side[:i], []byte(id), side[i+len(magicChunk)+1:])
-			if err := NewSidecarSearcher(bytes.NewReader(main), bytes.NewReader(ext)).Search(pat, func(SearchResult) error { return nil }); !errors.Is(err, ErrUnsupported) {
-				t.Fatalf("sidecar with identifier %q: got %v", id, err)
+			if err := NewSidecarSearcher(bytes.NewReader(main), bytes.NewReader(ext)).Search(pat, func(SearchResult) error { return nil }); !errors.Is(err, want) {
+				t.Fatalf("sidecar with identifier %q: got %v, want %v", id, err, want)
 			}
 		}
 		// Without the flag in the last stream, its SIMD chunks in main must be rejected.
@@ -2133,6 +2308,578 @@ func TestSidecarSearcherMissingEOF(t *testing.T) {
 		})
 		if n != tc.matches || !errors.Is(err, tc.err) {
 			t.Errorf("%s: got %d matches, err %v; want %d, %v", tc.name, n, err, tc.matches, tc.err)
+		}
+	}
+}
+
+// testSearchDictErrs returns the errors of the searchers and sidecar builders on stream, given the dictionaries dicts:
+// BlockSearcher, BuildSidecar, SidecarSearcher with the sidecar of BuildSidecar if it built one, and ExtractSidecar.
+func testSearchDictErrs(stream []byte, dicts ...*Dict) map[string]error {
+	fn := func(SearchResult) error { return nil }
+	var side bytes.Buffer
+	errs := map[string]error{
+		"BlockSearcher":  NewBlockSearcher(bytes.NewReader(stream), BlockSearchDicts(dicts...)).Search([]byte("id"), fn),
+		"BuildSidecar":   BuildSidecar(&side, bytes.NewReader(stream), SidecarSearchTable(NewSearchTableConfig()), SidecarDicts(dicts...)),
+		"ExtractSidecar": ExtractSidecar(io.Discard, io.Discard, bytes.NewReader(stream)),
+	}
+	if errs["BuildSidecar"] == nil {
+		errs["SidecarSearcher"] = NewSidecarSearcher(bytes.NewReader(stream), &side, BlockSearchDicts(dicts...)).Search([]byte("id"), fn)
+	}
+	return errs
+}
+
+// testSidecarAlone returns an error unless the sidecar side reads on its own as a stream without output,
+// with Read, DecodeConcurrent, AppendTo, AppendDecompressed, Skip and the reference, and indexes as one with IndexStream.
+func testSidecarAlone(side []byte) error {
+	var ix Index
+	if b, err := IndexStream(bytes.NewReader(side)); err != nil {
+		return fmt.Errorf("IndexStream on its own: %v", err)
+	} else if _, err := ix.Load(b); err != nil || ix.TotalUncompressed != 0 || len(ix.Offsets) != 0 {
+		return fmt.Errorf("IndexStream on its own: %d bytes, %d entries, %v", ix.TotalUncompressed, len(ix.Offsets), err)
+	}
+	if got, err := io.ReadAll(struct{ io.Reader }{NewReader(bytes.NewReader(side))}); err != nil || len(got) != 0 {
+		return fmt.Errorf("Read on its own: %d bytes, %v", len(got), err)
+	}
+	if n, err := NewReader(bytes.NewReader(side)).DecodeConcurrent(io.Discard, 2); err != nil || n != 0 {
+		return fmt.Errorf("DecodeConcurrent on its own: %d bytes, %v", n, err)
+	}
+	if got, err := NewReader(bytes.NewReader(side)).AppendTo(nil, -1, 2); err != nil || len(got) != 0 {
+		return fmt.Errorf("AppendTo on its own: %d bytes, %v", len(got), err)
+	}
+	if got, err := AppendDecompressed(nil, side, -1, 2); err != nil || len(got) != 0 {
+		return fmt.Errorf("AppendDecompressed on its own: %d bytes, %v", len(got), err)
+	}
+	if err := NewReader(bytes.NewReader(side)).Skip(1); err != io.ErrUnexpectedEOF {
+		return fmt.Errorf("Skip on its own: %v", err)
+	}
+	if got, err := reference.DecodeStream(bytes.NewReader(side), nil); err != nil || len(got) != 0 {
+		return fmt.Errorf("reference on its own: %d bytes, %v", len(got), err)
+	}
+	return nil
+}
+
+// testDictSearch checks the searches of pattern in main, a stream of data: with the sidecar side at concurrency 1 and 4,
+// which must call alike, or with the tables of main if side is nil. They must find every match, with the data around it.
+func testDictSearch(t *testing.T, main, side, data, pattern []byte, opts ...BlockSearchOption) {
+	t.Helper()
+	want := bruteOffsets(data, pattern)
+	var calls [][4]int64
+	for _, conc := range []int{1, 4} {
+		ft := newForwardTester(t, data, pattern, 1)
+		var err error
+		if side == nil {
+			err = NewBlockSearcher(bytes.NewReader(main), opts...).Search(pattern, ft.callback)
+		} else {
+			err = NewSidecarSearcher(bytes.NewReader(main), bytes.NewReader(side), append([]BlockSearchOption{BlockSearchConcurrency(conc)}, opts...)...).Search(pattern, ft.callback)
+		}
+		if err != nil {
+			t.Fatalf("%q, concurrency %d: %v", pattern, conc, err)
+		}
+		ft.done()
+		if !slices.Equal(ft.found, want) {
+			t.Fatalf("%q, concurrency %d: found %d matches, want %d", pattern, conc, len(ft.found), len(want))
+		}
+		switch {
+		case side == nil:
+			return
+		case conc == 1:
+			calls = ft.calls
+		case !slices.Equal(ft.calls, calls):
+			t.Fatalf("%q: concurrency %d calls differ from concurrency 1", pattern, conc)
+		}
+	}
+}
+
+// testRefTables checks each search table of stream, a single stream of data with its own tables or a sidecar, against
+// the reference: it is the table of the output of its block, without the content of a dictionary, and the start of the next.
+// Tables without a prefix have every window of them. It returns the number of tables.
+func testRefTables(t *testing.T, stream, data []byte) (checked int) {
+	t.Helper()
+	var tables []reference.ParsedSearchTable
+	pos, maxBlock, dictRef := 0, 0, false
+	block := func(size int) {
+		end := pos + size
+		if end > len(data) {
+			t.Fatalf("block at %d of %d bytes past the end of the data", pos, size)
+		}
+		next := data[end:min(end+16, len(data))]
+		for _, p := range tables {
+			if want, red := reference.BuildSearchTable(p.Cfg, data[pos:end], next); red != p.Reductions || !bytes.Equal(want, p.Table) {
+				t.Fatalf("table of the block at %d differs from the reference", pos)
+			}
+			for i := pos; p.Cfg.TableType == reference.TableTypeNoPrefix && i < end && i+int(p.Cfg.MatchLen) <= end+len(next); i++ {
+				if !p.Contains(data[i:]) {
+					t.Fatalf("table of the block at %d misses the window at %d", pos, i)
+				}
+			}
+			checked++
+		}
+		tables, pos = nil, end
+	}
+	for b := stream; len(b) > 0; {
+		n := 4 + (int(b[1]) | int(b[2])<<8 | int(b[3])<<16)
+		payload := b[4:n]
+		switch typ := b[0]; {
+		case typ == ChunkTypeStreamIdentifier:
+			maxBlock = 1 << (payload[len(magicBody)]&15 + 10)
+			dictRef = payload[len(magicBody)]&streamFlagExt != 0 && payload[len(magicBody)+1]&streamFlagDict != 0
+		case typ == chunkTypeSearchTable || typ == chunkTypeSearchTableCompressed:
+			parse := reference.ParseSearchTableChunk
+			if typ == chunkTypeSearchTableCompressed {
+				parse = reference.ParseSearchTableCompressedChunk
+			}
+			p, err := parse(payload)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tables = append(tables, p)
+		case typ == chunkTypeRemoteBlockRef:
+			refs, err := reference.ParseRemoteBlockRefChunk(payload, maxBlock, dictRef)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dictRef = false
+			for _, r := range refs {
+				// The reference to the dictionary chunk has no output.
+				if size := maxBlock - int(r.MaxMinusActualLen); size > 0 {
+					block(size)
+				}
+			}
+		case isDataChunk(typ):
+			size, _, _, err := chunkBlock(typ, payload, maxBlockSize, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			block(size)
+		}
+		b = b[n:]
+	}
+	if pos != len(data) {
+		t.Fatalf("blocks of %d bytes, want %d", pos, len(data))
+	}
+	return checked
+}
+
+// TestSidecarDict checks searches of streams with dictionaries, embedded and named by their ID, at MinLZ and SIMD levels,
+// also with phrase books for blocks of types 4 and 5: with their own search tables, and with the sidecars that WriterSidecar,
+// BuildSidecar and ExtractSidecar write. Matches cross blocks. The reference reads the sidecars, and builds their tables
+// from the output of the blocks alone.
+func TestSidecarDict(t *testing.T) {
+	content := testDictRecords(1, 16<<10)
+	const onlyContent = "ONLY-IN-THE-CONTENT"
+	copy(content[1000:], onlyContent)
+	plain, err := NewDict(content, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	phrases := testPhraseDict(t, content[:8<<10], -1, testDictRecordEntries())
+	const bs, needle, marker = 64 << 10, "STRADDLE-NEEDLE", "UNIQUE-MARKER"
+	cfg := NewSearchTableConfig().WithMatchLen(6)
+	size := 400 << 10
+	if testing.Short() {
+		size = 200 << 10
+	}
+	for _, c := range []struct {
+		name   string
+		d      *Dict
+		levels []int
+	}{
+		{"content", plain, []int{LevelFastest, LevelBalancedSIMD}},
+		{"phrases", phrases, []int{LevelBalanced, LevelBalancedSIMD}},
+	} {
+		// Blocks hold the block size less the content, so the needle crosses each block boundary.
+		data := testDictRecords(2, size)
+		for i := bs - len(c.d.content); i < len(data); i += bs - len(c.d.content) {
+			copy(data[i-len(needle)/2:], needle)
+		}
+		copy(data[len(data)/2:], marker)
+		patterns := [][]byte{[]byte(needle), []byte(marker), []byte(`"tags":["psi","omega"]`), []byte(onlyContent)}
+		var blockTypes [minLZPhraseBlockType + 1]int
+		for li, level := range c.levels {
+			for ni, named := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/level-%d/named-%v", c.name, level, named), func(t *testing.T) {
+					opt, searchOpts, sideOpts := WriterDict(c.d), []BlockSearchOption(nil), []SidecarOption{SidecarSearchTable(cfg)}
+					var dicts []*Dict
+					if named {
+						opt, dicts = WriterDictID(c.d), []*Dict{c.d}
+						searchOpts, sideOpts = append(searchOpts, BlockSearchDicts(dicts...)), append(sideOpts, SidecarDicts(dicts...))
+					}
+					opts := []WriterOption{opt, WriterLevel(level), WriterBlockSize(bs), WriterConcurrency(1 + 3*(li^ni)), WriterSearchTable(cfg)}
+					inline := testDictStream(t, data, 1, opts...)
+					var side bytes.Buffer
+					main := testDictStream(t, data, 1, append(opts, WriterSidecar(&side))...)
+					testDictRead(t, main, data, dicts...)
+					for typ, n := range testBlockTypes(main) {
+						blockTypes[typ] += n
+					}
+
+					// BuildSidecar writes the same sidecar from the stream, and ExtractSidecar takes the tables of the
+					// stream with them, also for a copy without them.
+					var built, ext, ext2, stripped bytes.Buffer
+					if err := BuildSidecar(&built, bytes.NewReader(main), sideOpts...); err != nil {
+						t.Fatal("BuildSidecar:", err)
+					}
+					if !bytes.Equal(built.Bytes(), side.Bytes()) {
+						t.Fatal("BuildSidecar differs from WriterSidecar")
+					}
+					// Kept across Reset, the sidecar references the dictionary chunk of the second stream.
+					var two, side2, built2 bytes.Buffer
+					w := NewWriter(&two, append(opts, WriterSidecar(&side2))...)
+					for i := range 2 {
+						if i > 0 {
+							w.Reset(&two)
+						}
+						if _, err := w.Write(data[:bs]); err != nil || w.Close() != nil {
+							t.Fatal("write:", err)
+						}
+					}
+					if err := BuildSidecar(&built2, bytes.NewReader(two.Bytes()), sideOpts...); err != nil || !bytes.Equal(built2.Bytes(), side2.Bytes()) {
+						t.Fatal("after Reset, BuildSidecar differs from WriterSidecar:", err)
+					}
+					if err := ExtractSidecar(&ext, nil, bytes.NewReader(inline)); err != nil {
+						t.Fatal("ExtractSidecar:", err)
+					}
+					if err := ExtractSidecar(&ext2, &stripped, bytes.NewReader(inline)); err != nil {
+						t.Fatal("ExtractSidecar:", err)
+					}
+					testDictRead(t, stripped.Bytes(), data, dicts...)
+					// The index that ExtractSidecar adds lists the stream, with its dictionary.
+					rs, err := NewReader(bytes.NewReader(stripped.Bytes()), ReaderDicts(dicts...)).ReadSeeker(nil)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if len(rs.Index().Streams) != 1 || rs.Index().Streams[0].DictID != c.d.ID() {
+						t.Fatalf("index streams %+v", rs.Index().Streams)
+					}
+					testSeekRead(t, "stripped", rs, data, int64(len(data)/3))
+
+					dictAt := uint64(len(makeHeader(bs, isSIMDLevel(level), true)))
+					refDicts := testRefDicts(t, dicts)
+					for _, s := range []struct {
+						name       string
+						main, side []byte
+					}{{"WriterSidecar", main, side.Bytes()}, {"ExtractSidecar", inline, ext.Bytes()}, {"ExtractSidecar stripped", stripped.Bytes(), ext2.Bytes()}} {
+						if st, err := reference.ParseSidecar(s.side); err != nil || len(st) != 1 || !st[0].Dict || st[0].DictRef != dictAt {
+							t.Fatalf("%s: reference: %v, streams %+v", s.name, err, st)
+						}
+						if got, err := reference.DecodeSidecar(s.side, s.main, refDicts); err != nil || !bytes.Equal(got, data) {
+							t.Fatalf("%s: reference: %v, mismatch at %d of %d", s.name, err, matchLen(got, data), len(data))
+						}
+						if err := testSidecarAlone(s.side); err != nil {
+							t.Fatalf("%s: %v", s.name, err)
+						}
+						if testRefTables(t, s.side, data) == 0 {
+							t.Fatalf("%s: no tables", s.name)
+						}
+						for _, p := range patterns {
+							testDictSearch(t, s.main, s.side, data, p, searchOpts...)
+						}
+					}
+					if testRefTables(t, inline, data) == 0 {
+						t.Fatal("inline: no tables")
+					}
+					for _, p := range patterns {
+						testDictSearch(t, inline, nil, data, p, searchOpts...)
+					}
+
+					// The rare marker skips blocks, and the dictionary reference is no block.
+					ss := NewSidecarSearcher(bytes.NewReader(main), bytes.NewReader(side.Bytes()), append(searchOpts, BlockSearchCollectStats())...)
+					if err := ss.Search([]byte(marker), func(SearchResult) error { return nil }); err != nil {
+						t.Fatal(err)
+					}
+					chunks := streamChunks(t, main)
+					blocks := chunks[chunkTypeUncompressedData] + chunks[chunkTypeMinLZCompressedData] + chunks[chunkTypeMinLZSIMD]
+					if st := ss.Stats(); st.BlocksTotal != blocks || st.BlocksSkipped == 0 {
+						t.Fatalf("%d blocks, %d skipped, want %d blocks", st.BlocksTotal, st.BlocksSkipped, blocks)
+					}
+					if !named {
+						return
+					}
+
+					// Named dictionaries come from the application, else they are missing.
+					fn := func(SearchResult) error { return nil }
+					var missing DictMissingError
+					for name, err := range map[string]error{
+						"SidecarSearcher": NewSidecarSearcher(bytes.NewReader(main), bytes.NewReader(side.Bytes())).Search([]byte(needle), fn),
+						"BlockSearcher":   NewBlockSearcher(bytes.NewReader(inline)).Search([]byte(needle), fn),
+						"BuildSidecar":    BuildSidecar(io.Discard, bytes.NewReader(main), SidecarSearchTable(cfg)),
+					} {
+						if !errors.As(err, &missing) || missing.ID != c.d.ID() || !errors.Is(err, ErrDictMissing) {
+							t.Errorf("%s without the dictionary: %v", name, err)
+						}
+					}
+					resolver := func(id uint64) (*Dict, error) {
+						if id == c.d.ID() {
+							return c.d, nil
+						}
+						return nil, nil
+					}
+					testDictSearch(t, main, side.Bytes(), data, []byte(needle), BlockSearchDictResolver(resolver))
+					testDictSearch(t, inline, nil, data, []byte(needle), BlockSearchDictResolver(resolver))
+					built.Reset()
+					if err := BuildSidecar(&built, bytes.NewReader(main), SidecarSearchTable(cfg), SidecarDictResolver(resolver)); err != nil || !bytes.Equal(built.Bytes(), side.Bytes()) {
+						t.Fatal("BuildSidecar with a resolver:", err)
+					}
+				})
+			}
+		}
+		if blockTypes[simdDictBlockType]+blockTypes[simdPhraseBlockType] == 0 || blockTypes[minLZDictBlockType]+blockTypes[minLZPhraseBlockType] == 0 ||
+			c.d.phrases != nil && (blockTypes[simdPhraseBlockType] == 0 || blockTypes[minLZPhraseBlockType] == 0) {
+			t.Errorf("%s: blocks of each type %v", c.name, blockTypes)
+		}
+	}
+}
+
+// testConcatSearch checks that search finds the matches of pattern in concatenated streams of datas, at offsets
+// that each stream counts from its start, with the matched bytes in the blocks of the result.
+func testConcatSearch(t *testing.T, name string, search func([]byte, func(SearchResult) error) error, datas [][]byte, pattern []byte) {
+	t.Helper()
+	var want, got []int64
+	for _, d := range datas {
+		want = append(want, bruteOffsets(d, pattern)...)
+	}
+	err := search(pattern, func(r SearchResult) error {
+		got = append(got, r.StreamOffset)
+		prev, cur := r.PrevBlock(), r.Blocks[1]
+		for i := range pattern {
+			o := r.Offset + i
+			if o < len(prev) && prev[o] != pattern[i] || o >= len(prev) && cur[o-len(prev)] != pattern[i] {
+				return fmt.Errorf("no match in the blocks at %d", r.StreamOffset)
+			}
+		}
+		return nil
+	})
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("%s: %v, %d matches, want %d", name, err, len(got), len(want))
+	}
+}
+
+// TestSidecarDictConcat checks searches of concatenated streams with dictionaries: nine streams embed nine dictionaries.
+// Then streams name the second and the first, which they need from the application, as streams are independent
+// (SPEC_DICT.md 3.2), and others have a phrase book, a dictionary that only the application has, or none.
+func TestSidecarDictConcat(t *testing.T) {
+	const bs, needle = 32 << 10, "CONCAT-NEEDLE"
+	cfg := NewSearchTableConfig().WithMatchLen(6)
+	var dicts []*Dict
+	for i := range 9 {
+		d, err := NewDict(testDictRecords(int64(100+i), 4<<10), -1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dicts = append(dicts, d)
+	}
+	app, err := NewDict(testDictRecords(300, 4<<10), 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type part struct {
+		opt   WriterOption
+		level int
+	}
+	var parts []part
+	for i, d := range dicts {
+		parts = append(parts, part{WriterDict(d), []int{LevelFastest, LevelFastestSIMD}[i%2]})
+	}
+	parts = append(parts, part{WriterDictID(dicts[1]), LevelBalancedSIMD}, part{WriterDictID(dicts[0]), LevelBalanced},
+		part{WriterDict(testPhraseDict(t, testDictRecords(200, 4<<10), 10, testDictRecordEntries())), LevelBalanced},
+		part{WriterConcurrency(1), LevelBalancedSIMD}, part{WriterDictID(app), LevelFastest})
+	var plain, tabled, all []byte
+	var datas [][]byte
+	for i, p := range parts {
+		data := testDictRecords(int64(i), 30<<10+i*3000)
+		copy(data[bs-len(needle)/2-4<<10:], needle) // across the first block boundary
+		datas, all = append(datas, data), append(all, data...)
+		opts := []WriterOption{p.opt, WriterLevel(p.level), WriterBlockSize(bs), WriterConcurrency(1)}
+		plain = append(plain, testDictStream(t, data, i%4, opts...)...)
+		tabled = append(tabled, testDictStream(t, data, i%4, append(opts, WriterSearchTable(cfg))...)...)
+	}
+	appDicts := []*Dict{dicts[1], dicts[0], app}
+	testDictRead(t, plain, all, appDicts...)
+
+	var side, ext, ext2, stripped bytes.Buffer
+	if err := BuildSidecar(&side, bytes.NewReader(plain), SidecarSearchTable(cfg), SidecarDicts(appDicts...), SidecarConcurrency(4)); err != nil {
+		t.Fatal("BuildSidecar:", err)
+	}
+	if err := ExtractSidecar(&ext, nil, bytes.NewReader(tabled)); err != nil {
+		t.Fatal("ExtractSidecar:", err)
+	}
+	if err := ExtractSidecar(&ext2, &stripped, bytes.NewReader(tabled)); err != nil {
+		t.Fatal("ExtractSidecar:", err)
+	}
+	testDictRead(t, stripped.Bytes(), all, appDicts...)
+	refDicts := testRefDicts(t, appDicts)
+	for _, s := range []struct {
+		name       string
+		main, side []byte
+	}{{"BuildSidecar", plain, side.Bytes()}, {"ExtractSidecar", tabled, ext.Bytes()}, {"ExtractSidecar stripped", stripped.Bytes(), ext2.Bytes()}} {
+		if got, err := reference.DecodeSidecar(s.side, s.main, refDicts); err != nil || !bytes.Equal(got, all) {
+			t.Fatalf("%s: reference: %v, mismatch at %d of %d", s.name, err, matchLen(got, all), len(all))
+		}
+		for _, conc := range []int{1, 4} {
+			for _, p := range []string{needle, `"user":"rho_`} {
+				ss := NewSidecarSearcher(bytes.NewReader(s.main), bytes.NewReader(s.side), BlockSearchDicts(appDicts...), BlockSearchConcurrency(conc))
+				testConcatSearch(t, s.name, ss.Search, datas, []byte(p))
+			}
+		}
+	}
+	testConcatSearch(t, "BlockSearcher", NewBlockSearcher(bytes.NewReader(tabled), BlockSearchDicts(appDicts...)).Search, datas, []byte(needle))
+
+	// Without one of the application's dictionaries, it is missing, also one that an earlier stream embeds.
+	fn := func(SearchResult) error { return nil }
+	for i, d := range appDicts {
+		given := slices.Delete(slices.Clone(appDicts), i, i+1)
+		var missing DictMissingError
+		var rmissing reference.DictMissingError
+		for name, err := range map[string]error{
+			"BuildSidecar":    BuildSidecar(io.Discard, bytes.NewReader(plain), SidecarSearchTable(cfg), SidecarDicts(given...)),
+			"SidecarSearcher": NewSidecarSearcher(bytes.NewReader(plain), bytes.NewReader(side.Bytes()), BlockSearchDicts(given...)).Search([]byte(needle), fn),
+			"BlockSearcher":   NewBlockSearcher(bytes.NewReader(tabled), BlockSearchDicts(given...)).Search([]byte(needle), fn),
+		} {
+			if !errors.As(err, &missing) || missing.ID != d.ID() {
+				t.Errorf("%s without dictionary %s: %v", name, dictIDString(d.ID()), err)
+			}
+		}
+		if _, err := reference.DecodeSidecar(side.Bytes(), plain, testRefDicts(t, given)); !errors.As(err, &rmissing) || rmissing.ID != d.ID() {
+			t.Errorf("reference without dictionary %s: %v", dictIDString(d.ID()), err)
+		}
+	}
+}
+
+// TestSidecarStreamIDHint checks that sidecars, and streams that ExtractSidecar strips, have the stream identifiers
+// of their streams as they are, also with a hint in the reserved bits of the stream info byte (SPEC.md 4.1).
+func TestSidecarStreamIDHint(t *testing.T) {
+	d, err := NewDict(testDictRecords(1, 8<<10), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := NewSearchTableConfig().WithMatchLen(6)
+	var main, data []byte
+	for i, opt := range []WriterOption{WriterDict(d), WriterLevel(LevelBalancedSIMD)} {
+		b := testDictRecords(int64(2+i), 100<<10)
+		s := testDictStream(t, b, 1, opt, WriterBlockSize(32<<10), WriterSearchTable(cfg))
+		s[chunkHeaderSize+len(magicBody)] |= 1 << (4 + i)
+		main, data = append(main, s...), append(data, b...)
+	}
+	ids := func(b []byte) (out [][]byte) {
+		for _, c := range testSplitChunks(b) {
+			if c[0] == ChunkTypeStreamIdentifier {
+				out = append(out, c)
+			}
+		}
+		return out
+	}
+	var side, ext, stripped bytes.Buffer
+	if err := BuildSidecar(&side, bytes.NewReader(main), SidecarSearchTable(cfg)); err != nil {
+		t.Fatal("BuildSidecar:", err)
+	}
+	if err := ExtractSidecar(&ext, &stripped, bytes.NewReader(main)); err != nil {
+		t.Fatal("ExtractSidecar:", err)
+	}
+	want := ids(main)
+	for name, b := range map[string][]byte{"BuildSidecar": side.Bytes(), "ExtractSidecar": ext.Bytes(), "stripped": stripped.Bytes()} {
+		if got := ids(b); !slices.EqualFunc(got, want, bytes.Equal) {
+			t.Errorf("%s: identifiers %x, want %x", name, got, want)
+		}
+	}
+	// The index of the stripped stream lists the identifiers as they are: a seek into the first stream starts at its
+	// listed entry, and checks the identifier there. The second stream is in a joined index.
+	rs, err := NewReader(bytes.NewReader(stripped.Bytes())).ReadSeeker(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e, err := rs.index.FindEntry(int64(len(data) / 4)); err != nil || e.Stream == nil {
+		t.Fatalf("entry %+v, %v: want a listed one", e, err)
+	}
+	testSeekRead(t, "stripped", rs, data, int64(len(data)*3/4), int64(len(data)/4))
+}
+
+// testSplitChunks returns the chunks of the stream b.
+func testSplitChunks(b []byte) (chunks [][]byte) {
+	for len(b) > 0 {
+		n := min(4+(int(b[1])|int(b[2])<<8|int(b[3])<<16), len(b))
+		chunks, b = append(chunks, b[:n]), b[n:]
+	}
+	return chunks
+}
+
+// TestSidecarDictInvalid checks that sidecars of streams with dictionaries must start with the reference to the
+// dictionary chunk, which only search info may come before (SPEC_DICT.md A.3), as the reference checks,
+// and that sidecars of streams without data name no dictionary.
+func TestSidecarDictInvalid(t *testing.T) {
+	d, err := NewDict(testDictRecords(1, 4<<10), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := testDictRecords(2, 100<<10)
+	const bs = 32 << 10
+	cfg := NewSearchTableConfig().WithMatchLen(6)
+	var side, idSide bytes.Buffer
+	main := testDictStream(t, data, 1, WriterDict(d), WriterBlockSize(bs), WriterSearchTable(cfg), WriterSidecar(&side))
+	idMain := testDictStream(t, data, 1, WriterDictID(d), WriterBlockSize(bs), WriterSearchTable(cfg), WriterSidecar(&idSide))
+	// The sidecar is the identifier, the search info, the reference to the dictionary chunk, a table and a reference
+	// for each block, and the EOF chunk.
+	c := testSplitChunks(side.Bytes())
+	hdr, info, ref, table, blockRef, rest, eof := c[0], c[1], c[2], c[3], c[4], slices.Concat(c[3:]...), c[len(c)-1]
+	if c[2][0] != chunkTypeRemoteBlockRef || c[3][0] != chunkTypeSearchTable && c[3][0] != chunkTypeSearchTableCompressed || c[4][0] != chunkTypeRemoteBlockRef {
+		t.Fatalf("sidecar chunks %x %x %x", c[2][0], c[3][0], c[4][0])
+	}
+	refs, err := parseRemoteBlockRef(blockRef[4:], bs, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dictAt := int64(len(hdr))
+	noFlag := makeHeader(bs, false, false)
+	corrupt := map[string]bool{"no reference": true, "table before it": true, "padding before it": true, "EOF before it": true, "reference with a size": true}
+	for name, tc := range map[string]struct {
+		side []byte
+		err  error
+	}{
+		"valid":                    {side.Bytes(), nil},
+		"with the first block":     {slices.Concat(hdr, info, reference.AppendRemoteBlockRefChunk(nil, []reference.RemoteBlockRef{{Offset: uint64(dictAt), MaxMinusActualLen: bs}, {Offset: uint64(refs[0].offset), MaxMinusActualLen: uint64(bs - refs[0].uncompSize)}}), slices.Concat(c[5:]...)), nil},
+		"info after the reference": {slices.Concat(hdr, ref, info, rest), nil},
+		"no reference":             {slices.Concat(hdr, info, rest), ErrSidecarInvalid},
+		"table before it":          {slices.Concat(hdr, info, table, ref, blockRef, slices.Concat(c[5:]...)), ErrSidecarInvalid},
+		"padding before it":        {slices.Concat(hdr, info, []byte{ChunkTypePadding, 0, 0, 0}, ref, rest), ErrSidecarInvalid},
+		"EOF before it":            {slices.Concat(hdr, info, eof), ErrSidecarInvalid},
+		"reference to a block":     {slices.Concat(hdr, info, appendRemoteBlockRef(nil, refs[0].offset, bs), rest), ErrSidecarInvalid},
+		"reference with a size":    {slices.Concat(hdr, info, appendRemoteBlockRef(nil, dictAt, bs-1), rest), ErrSidecarInvalid},
+		"reference past the end":   {slices.Concat(hdr, info, appendRemoteBlockRef(nil, int64(len(main)), bs), rest), io.ErrUnexpectedEOF},
+		"reference twice":          {slices.Concat(hdr, info, ref, ref, rest), ErrSidecarInvalid},
+		"no flag":                  {slices.Concat(noFlag, info, ref, rest), ErrSidecarInvalid},
+		"no flag and no reference": {slices.Concat(noFlag, info, rest), ErrCorrupt},
+	} {
+		err := NewSidecarSearcher(bytes.NewReader(main), bytes.NewReader(tc.side)).Search([]byte(`"score":`), func(SearchResult) error { return nil })
+		if !errors.Is(err, tc.err) {
+			t.Errorf("%s: got %v, want %v", name, err, tc.err)
+		}
+		if _, rerr := reference.DecodeSidecar(tc.side, main, nil); (rerr == nil) != (tc.err == nil) {
+			t.Errorf("%s: reference: %v", name, rerr)
+		}
+		// Readers check the sidecar up to the reference to the dictionary chunk, but not what references point to.
+		if corrupt[name] {
+			testDictErr(t, name, tc.side, ErrCorrupt, ErrCorrupt)
+		} else if err := testSidecarAlone(tc.side); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+
+	// A stream that names its dictionary needs it.
+	var missing DictMissingError
+	if err := NewSidecarSearcher(bytes.NewReader(idMain), &idSide).Search([]byte("id"), func(SearchResult) error { return nil }); !errors.As(err, &missing) || missing.ID != d.ID() {
+		t.Errorf("named dictionary: got %v", err)
+	}
+
+	// A stream without data has no dictionary chunk, and its sidecar no dictionary.
+	for _, opt := range []WriterOption{WriterDict(d), WriterDictID(d)} {
+		side.Reset()
+		main := testDictStream(t, nil, 1, opt, WriterSearchTable(cfg), WriterSidecar(&side))
+		if st, err := reference.ParseSidecar(side.Bytes()); err != nil || len(st) != 1 || st[0].Dict || len(st[0].Blocks) != 0 {
+			t.Fatalf("empty stream: reference: %v, streams %+v", err, st)
+		}
+		if err := NewSidecarSearcher(bytes.NewReader(main), &side).Search([]byte("id"), func(SearchResult) error {
+			return errors.New("match")
+		}); err != nil {
+			t.Fatal("empty stream:", err)
 		}
 	}
 }

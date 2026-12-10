@@ -16,6 +16,8 @@ package main
 
 import (
 	"bufio"
+	"bytes"
+	"cmp"
 	"encoding/binary"
 	"encoding/csv"
 	"encoding/json"
@@ -26,6 +28,7 @@ import (
 	"math/bits"
 	"os"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -44,7 +47,10 @@ const (
 	chunkMinLZCompCRC  = 0x03
 	chunkMinLZSIMD     = 0x10
 	chunkEOF           = 0x20
+	chunkDict          = 0x21
+	chunkDictID        = 0x22
 	chunkIndex         = 0x40
+	chunkIndexDict     = 0x41
 	chunkSearchInfo    = 0x44
 	chunkSearchTable   = 0x45
 	chunkPadding       = 0xfe
@@ -74,15 +80,38 @@ const (
 	opCopy3
 	opCopy3F
 	opFusedLit
-	opMatch // SIMD match with a new offset.
+	opMatch  // SIMD match with a new offset.
+	opEntry  // Phrase of a phrase book.
+	opEntryF // Phrase with fused literals, in MinLZ blocks.
 	numOpTypes
 )
 
-var opNames = [numOpTypes]string{"Literal", "Repeat", "Copy1", "Copy2", "Copy2-F", "Copy3", "Copy3-F", "FusedLit", "Match"}
+var opNames = [numOpTypes]string{"Literal", "Repeat", "Copy1", "Copy2", "Copy2-F", "Copy3", "Copy3-F", "FusedLit", "Match", "Phrase", "Phrase-F"}
+
+// hasOffset reports whether operations of type op copy from an offset.
+func hasOffset(op int) bool {
+	return op != opLiteral && op != opFusedLit && op != opEntry && op != opEntryF
+}
 
 var (
 	simdStreamNames = [...]string{"tokens", "literal lengths", "offset symbols", "escapes", "offset bits", "literals"}
-	simdModeNames   = [...]string{"stored", "current", "code lengths", "class lengths", "delta lengths"}
+	// Records of blocks with a dictionary may select a dictionary table instead (SPEC_DICT.md 2.3).
+	simdModeNames  = [...]string{"stored", "current", "code lengths", "class lengths", "delta lengths", "dictionary"}
+	blockTypeNames = [...]string{"MinLZ", "SIMD", "SIMD with dictionary", "MinLZ with dictionary",
+		"SIMD with dictionary and phrase book", "MinLZ with dictionary and phrase book"}
+)
+
+const (
+	modeDict = 5 // simdModeNames index of dictionary tables.
+	// tableStreams is the number of streams that dictionary tables have: all but the offset bits (SPEC_DICT.md 1.3).
+	tableStreams = 5
+	// tableCols are the ways a record of those streams stores them: stored, with the current table,
+	// with a table of the block's own, or with dictionary table 0-3.
+	tableCols = 3 + 4
+	// maxStatsDicts is the most dictionaries of a file that get stats of their own, which bounds their memory.
+	maxStatsDicts = 64
+	// topEntries is the number of most used entries of a phrase book that are listed.
+	topEntries = 10
 )
 
 func opTypeName(i int) string {
@@ -247,12 +276,91 @@ func (b *blockStats) totalOps() uint64 {
 	return n
 }
 
+// out returns the output of the block, by its operations.
+func (b *blockStats) out() (n uint64) {
+	for i := range b.Ops {
+		n += b.Ops[i].OutBytes
+	}
+	return n
+}
+
+// typeStats counts the blocks of a block type.
+type typeStats struct {
+	Blocks, Out, Comp uint64
+}
+
+// statsDict is a dictionary that blocks of a file use.
+type statsDict struct {
+	d       *minlz.Dict
+	ref     *reference.Dict
+	entries [][]byte // the phrase book, nil without one
+	base    int      // the content size
+	repeat  int      // the repeat offset that blocks start with
+	rep     *dictReport
+}
+
+// dictReport holds the stats of a dictionary of a file.
+type dictReport struct {
+	ID              uint64
+	Info            minlz.DictInfo
+	Size            int    // stored
+	Included, Named uint64 // the 0x21 and 0x22 chunks that give it
+	Given           bool   // given with -dict for a block
+	// Types counts the blocks of the streams with the dictionary, or the block given it, by type.
+	Types [len(blockTypeNames)]typeStats
+	// The output of the blocks of types 2-5, which use it, by source. Content is the part of Matches from the content.
+	Literals, Matches, Content, Entries uint64
+	Covered                             []uint64 // the content bytes that matches copy from, one bit per byte
+	// Reach counts the matches from the content by how many bytes before its end they start.
+	Reach  [numHistBuckets]uint64
+	Uses   []uint64 // the uses of each entry
+	Beyond uint64   // uses of entry numbers at or above the count, which copy nothing
+	// Tables counts the records of SIMD blocks of each stream but the offset bits, by how they store it.
+	Tables  [tableStreams][tableCols]uint64
+	entries [][]byte
+}
+
+// dictBlock holds what a block of type 2-5 takes from its dictionary.
+type dictBlock struct {
+	content uint64   // bytes output by matches from the content
+	covered []uint64 // as dictReport.Covered, nil until a match copies from the content
+	reach   [numHistBuckets]uint64
+	uses    []uint16 // the numbers of the entries used below the count
+	beyond  uint64
+	tables  [tableStreams][tableCols]uint64
+}
+
+// copied records a match at pos of the block, of length bytes from offset, after a content of base bytes.
+func (b *dictBlock) copied(base, pos, length, offset int) {
+	n := min(length, offset-pos)
+	if b.covered == nil {
+		b.covered = make([]uint64, (base+63)/64)
+	}
+	for lo, hi := base+pos-offset, base+pos-offset+n; lo < hi; {
+		k := min(64-lo%64, hi-lo)
+		b.covered[lo/64] |= ^uint64(0) >> (64 - k) << (lo % 64)
+		lo += k
+	}
+	b.content += uint64(n)
+	b.reach[bucket(uint32(offset-pos))]++
+}
+
+// entry records the use of entry num of a phrase book of count entries.
+func (b *dictBlock) entry(num, count int) {
+	if num < count {
+		b.uses = append(b.uses, uint16(num))
+	} else {
+		b.beyond++
+	}
+}
+
 // streamStats holds chunk-level statistics for a .mz stream.
 type streamStats struct {
 	ChunkCount     [256]uint64            `json:"chunkCount"`
 	ChunkBytes     [256]uint64            `json:"chunkBytes"`
 	DeclaredMaxBlk int                    `json:"declaredMaxBlk"`
 	StreamIDCount  int                    `json:"streamIDCount"`
+	DictStreams    int                    `json:"dictStreams"`
 	CrcMode02      uint64                 `json:"crcMode02"`
 	CrcMode03      uint64                 `json:"crcMode03"`
 	BlockSizeHist  [numHistBuckets]uint64 `json:"blockSizeHist"`
@@ -283,6 +391,12 @@ type fileReport struct {
 	LongestLitRun    uint32              `json:"longestLitRun"`
 	RepeatPrev       [numOpTypes]uint64  `json:"repeatPrev"`
 	SIMD             simdStats           `json:"simd"`
+
+	TotalEntryBytes uint64
+	ContentBytes    uint64 // of the copy and repeat bytes, those from the content of dictionaries
+	BlockTypes      [len(blockTypeNames)]typeStats
+	Dicts           []*dictReport
+	MoreDicts       int // dictionaries beyond maxStatsDicts
 }
 
 type statsOpts struct {
@@ -292,6 +406,11 @@ type statsOpts struct {
 	noHist   bool
 	quiet    bool
 	cpu      int
+
+	// dicts are the dictionaries of -dict, and resolve finds the others that streams name, as for mz d.
+	dicts      []*minlz.Dict
+	resolve    func(id uint64) (*minlz.Dict, error)
+	allEntries bool
 }
 
 func mainStats(args []string) {
@@ -304,6 +423,10 @@ func mainStats(args []string) {
 		quiet    = fs.Bool("q", false, "Quiet: don't print filenames/timing")
 		cpu      = fs.Int("cpu", runtime.GOMAXPROCS(0), "Maximum number of threads to use")
 		help     = fs.Bool("help", false, "Display help")
+
+		dictFiles  = fs.String("dict", "", "Dictionaries: comma-separated "+minlzDictExt+" files. Blocks need the one they were compressed with")
+		dictDir    = fs.String("dict.dir", "", "Look for the dictionaries that streams need in this directory too")
+		allEntries = fs.Bool("dict.phrases", false, fmt.Sprintf("List the uses of every phrase of phrase books, not only of the %d most used", topEntries))
 	)
 	fs.Usage = func() {
 		w := fs.Output()
@@ -311,7 +434,16 @@ func mainStats(args []string) {
 of how the input was encoded: operation mix, encoding overhead, length and
 offset distributions.
 
+With dictionaries, it shows what the blocks take from each: how much of the
+content they copy from, which phrases of the phrase book they use and how
+often SIMD blocks choose its tables.
+
 Format is auto-detected. Use - to read from stdin. Wildcards accepted.
+
+Streams compressed with a dictionary that they don't include need it. It is given
+with -dict, or found as <id>`+minlzDictExt+` next to the input, in the current directory,
+in -dict.dir or in the directories of MZ_DICT_PATH, in this order.
+Blocks compressed with a dictionary need it given with -dict.
 
 Options:`)
 		fs.PrintDefaults()
@@ -329,7 +461,20 @@ Options:`)
 	if *asJSON && *asCSV {
 		exitErr(errors.New("-json and -csv are mutually exclusive"))
 	}
-	opts := statsOpts{json: *asJSON, csv: *asCSV, perBlock: *perBlock, noHist: *noHist, quiet: *quiet, cpu: *cpu}
+	opts := statsOpts{json: *asJSON, csv: *asCSV, perBlock: *perBlock, noHist: *noHist, quiet: *quiet, cpu: *cpu, allEntries: *allEntries}
+	for name := range strings.SplitSeq(*dictFiles, ",") {
+		if name != "" {
+			opts.dicts = append(opts.dicts, loadDict(name))
+		}
+	}
+	if *dictDir != "" {
+		if st, err := os.Stat(*dictDir); err != nil || !st.IsDir() {
+			exitErr(fmt.Errorf("-dict.dir %q is not a directory", *dictDir))
+		}
+	}
+	// input is the file being analyzed, next to which dictionaries are looked for first.
+	var input string
+	opts.resolve = dictResolver(&input, *dictDir)
 
 	var files []string
 	for _, p := range args {
@@ -349,31 +494,28 @@ Options:`)
 		files = append(files, p)
 	}
 
-	reports := make([]fileReport, 0, len(files))
+	// Each report is rendered before the next file: with a phrase book, a report holds counters for all its phrases.
+	out := jsonReport{Files: make([]jsonFile, 0, len(files))}
 	for _, file := range files {
+		input = file
 		rep, err := statsFile(file, opts)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "%s: %v\n", file, err)
 			continue
 		}
-		reports = append(reports, rep)
-	}
-
-	switch {
-	case opts.json:
-		out := jsonReport{Files: make([]jsonFile, 0, len(reports))}
-		for i := range reports {
-			out.Files = append(out.Files, buildJSONFile(&reports[i], opts))
+		switch {
+		case opts.json:
+			out.Files = append(out.Files, buildJSONFile(&rep, opts))
+		case opts.csv:
+			exitErr(renderCSV(os.Stdout, []fileReport{rep}, opts))
+		default:
+			renderText(os.Stdout, &rep, opts)
 		}
+	}
+	if opts.json {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		exitErr(enc.Encode(out))
-	case opts.csv:
-		exitErr(renderCSV(os.Stdout, reports, opts))
-	default:
-		for _, rep := range reports {
-			renderText(os.Stdout, &rep, opts)
-		}
 	}
 }
 
@@ -453,21 +595,40 @@ func analyzeRawBlock(data []byte, rep *fileReport, opts statsOpts) error {
 	if n <= 0 {
 		return errors.New("corrupt varint length in block")
 	}
-	if uncomp>>24 > 1 {
+	if uncomp>>24 >= uint64(len(blockTypeNames)) {
 		return fmt.Errorf("reserved block type %d: %w", uncomp>>24, minlz.ErrUnsupported)
 	}
+	typ, size := int(uncomp>>24), int(uncomp&(1<<24-1))
 	hdr := 1 + n
 	body := data[hdr:]
-	bs := blockStats{Index: 0, ChunkType: 0, CompSize: len(data), UncompSize: int(uncomp)}
-	if uncomp>>24 == 1 {
-		rep.Format = "simd block"
-		bs.ChunkType = chunkMinLZSIMD
-		bs.UncompSize = int(uncomp & (1<<24 - 1))
-		if err := walkSIMDBlock(data, &bs, &rep.SIMD); err != nil {
+	j := blockJob{typ: typ, block: body, bs: blockStats{Index: 0, ChunkType: 0, CompSize: len(data), UncompSize: size}}
+	// As mz d: blocks don't name their dictionary.
+	switch {
+	case len(opts.dicts) > 1 && typ >= 2:
+		return errors.New("blocks don't name their dictionary: give one -dict file")
+	case len(opts.dicts) == 1:
+		ds := newDictSet(rep, opts)
+		sd, err := ds.add(opts.dicts[0])
+		if err != nil {
 			return err
 		}
+		if sd.rep != nil {
+			sd.rep.Given = true
+		}
+		j.dict = sd
+		if err := checkDictBlock(typ, size, sd, minlz.MaxBlockSize); err != nil {
+			return err
+		}
+	case typ >= 2:
+		return fmt.Errorf("%w: give the dictionary of the block with -dict", minlz.ErrDictMissing)
+	}
+	if typ == 1 || typ == 2 || typ == 4 {
+		rep.Format = "simd block"
+		j.bs.ChunkType = chunkMinLZSIMD
+		j.block = data
 	} else if uncomp == 0 {
 		// All literals.
+		bs := &j.bs
 		bs.Ops[opLiteral].Count = 1
 		bs.Ops[opLiteral].OutBytes = uint64(len(body))
 		bs.Ops[opLiteral].HeaderBytes = uint64(hdr)
@@ -477,12 +638,11 @@ func analyzeRawBlock(data []byte, rep *fileReport, opts statsOpts) error {
 		bs.Ops[opLiteral].LenHist[bucket(uint32(len(body)))]++
 		bs.Ops[opLiteral].HeaderSizeHist[clampHdr(hdr)]++
 		bs.LongestLitRun = uint32(len(body))
-	} else {
-		if err := walkBlock(body, int(uncomp), &bs); err != nil {
-			return err
-		}
 	}
-	mergeBlockIntoReport(rep, &bs, opts)
+	if err := j.walk(); err != nil {
+		return err
+	}
+	rep.merge(&j, opts)
 	return nil
 }
 
@@ -490,22 +650,234 @@ func analyzeRawBlock(data []byte, rep *fileReport, opts statsOpts) error {
 type blockJob struct {
 	bs    blockStats
 	ss    simdStats
+	typ   int        // the block type
+	dict  *statsDict // the dictionary of the stream, or of a block given one
+	db    dictBlock
 	block []byte // MinLZ block ops, or a SIMD block with its indicator byte.
 	err   error
 	done  chan struct{}
 }
 
-func (j *blockJob) analyze() {
+// walk walks the block: one of type 2-5 with its dictionary.
+func (j *blockJob) walk() error {
+	var sd *statsDict
+	if j.typ >= 2 {
+		sd = j.dict
+	}
 	switch {
 	case j.bs.ChunkType == chunkMinLZSIMD:
-		j.err = walkSIMDBlock(j.block, &j.bs, &j.ss)
+		return walkSIMDBlock(j.block, sd, &j.bs, &j.ss, &j.db)
 	case j.bs.UncompSize > 0:
-		j.err = walkBlock(j.block, j.bs.UncompSize, &j.bs)
+		return walkBlock(j.block, j.bs.UncompSize, &j.bs, sd, j.typ == 5, &j.db)
 	}
-	if j.err != nil {
+	return nil
+}
+
+func (j *blockJob) analyze() {
+	if j.err = j.walk(); j.err != nil {
 		j.err = fmt.Errorf("block %d: %w", j.bs.Index, j.err)
 	}
 	close(j.done)
+}
+
+// merge adds the stats of the walked block j.
+func (rep *fileReport) merge(j *blockJob, opts statsOpts) {
+	rep.SIMD.merge(&j.ss)
+	mergeBlockIntoReport(rep, &j.bs, opts)
+	out, comp := j.bs.out(), uint64(j.bs.CompSize)
+	rep.BlockTypes[j.typ].add(out, comp)
+	rep.ContentBytes += j.db.content
+	if j.dict == nil || j.dict.rep == nil {
+		return
+	}
+	r, db := j.dict.rep, &j.db
+	r.Types[j.typ].add(out, comp)
+	if j.typ < 2 {
+		return
+	}
+	ops := &j.bs.Ops
+	for op := range ops {
+		switch op {
+		case opLiteral, opFusedLit:
+			r.Literals += ops[op].OutBytes
+		case opEntry, opEntryF:
+			r.Entries += ops[op].OutBytes
+		default:
+			r.Matches += ops[op].OutBytes
+		}
+	}
+	r.Content += db.content
+	for i, v := range db.covered {
+		r.Covered[i] |= v
+	}
+	for i, v := range db.reach {
+		r.Reach[i] += v
+	}
+	for _, num := range db.uses {
+		r.Uses[num]++
+	}
+	r.Beyond += db.beyond
+	for k := range db.tables {
+		for m, v := range db.tables[k] {
+			r.Tables[k][m] += v
+		}
+	}
+}
+
+func (t *typeStats) add(out, comp uint64) {
+	t.Blocks++
+	t.Out += out
+	t.Comp += comp
+}
+
+// dictSet resolves the dictionaries of the streams of a file as mz d does, and gives them their stats.
+type dictSet struct {
+	rep  *fileReport
+	opts statsOpts
+	// list holds the dictionaries of the last 0x21 chunks, most recently used first, so that a 0x21 chunk with
+	// the same bytes is parsed once. 0x22 chunks don't resolve to them: streams are independent (SPEC_DICT.md 3.2).
+	list [8]*statsDict
+	// app holds the dictionaries that 0x22 chunks found in -dict or with opts.resolve, by ID.
+	app map[uint64]*statsDict
+	// more holds the IDs of the dictionaries beyond maxStatsDicts.
+	more map[uint64]bool
+}
+
+func newDictSet(rep *fileReport, opts statsOpts) *dictSet {
+	return &dictSet{rep: rep, opts: opts, app: map[uint64]*statsDict{}, more: map[uint64]bool{}}
+}
+
+// included returns the dictionary of a 0x21 chunk of the bytes b, and puts it first in the list.
+func (s *dictSet) included(b []byte) (*statsDict, error) {
+	sd := s.find(binary.LittleEndian.Uint64(b))
+	if sd == nil || !bytes.Equal(sd.d.Bytes(), b) {
+		d, err := minlz.ParseDict(b)
+		if err != nil {
+			return nil, fmt.Errorf("%w: invalid dictionary", err)
+		}
+		if sd, err = s.add(d); err != nil {
+			return nil, err
+		}
+	}
+	s.use(sd)
+	if sd.rep != nil {
+		sd.rep.Included++
+	}
+	return sd, nil
+}
+
+// named returns the dictionary that a 0x22 chunk names by its ID, from the application.
+func (s *dictSet) named(id uint64) (*statsDict, error) {
+	sd := s.app[id]
+	if sd == nil {
+		d, err := s.appDict(id)
+		if err != nil {
+			return nil, err
+		}
+		if sd, err = s.add(d); err != nil {
+			return nil, err
+		}
+		s.app[id] = sd
+	}
+	if sd.rep != nil {
+		sd.rep.Named++
+	}
+	return sd, nil
+}
+
+// appDict returns the dictionary with the ID id of -dict, or else of opts.resolve, as the minlz Reader does.
+func (s *dictSet) appDict(id uint64) (*minlz.Dict, error) {
+	for _, d := range s.opts.dicts {
+		if d.ID() == id {
+			return d, nil
+		}
+	}
+	if s.opts.resolve == nil {
+		return nil, minlz.DictMissingError{ID: id}
+	}
+	d, err := s.opts.resolve(id)
+	switch {
+	case err != nil:
+		return nil, err
+	case d == nil:
+		return nil, minlz.DictMissingError{ID: id}
+	case d.ID() != id:
+		return nil, fmt.Errorf("dictionary %s given for %s", dictIDString(d.ID()), dictIDString(id))
+	}
+	return d, nil
+}
+
+func (s *dictSet) find(id uint64) *statsDict {
+	for _, sd := range s.list {
+		if sd != nil && sd.d.ID() == id {
+			return sd
+		}
+	}
+	return nil
+}
+
+// use puts sd first in the list, and removes it from where it was, or else the last one.
+func (s *dictSet) use(sd *statsDict) {
+	i := len(s.list) - 1
+	for j, e := range s.list {
+		if e == nil || e.d.ID() == sd.d.ID() {
+			i = j
+			break
+		}
+	}
+	copy(s.list[1:i+1], s.list[:i])
+	s.list[0] = sd
+}
+
+// add returns d ready to walk blocks with, and with the stats of its ID, or new ones.
+func (s *dictSet) add(d *minlz.Dict) (*statsDict, error) {
+	ref, err := reference.ParseDict(d.Bytes())
+	if err != nil {
+		return nil, fmt.Errorf("dictionary %s: %w", dictIDString(d.ID()), err)
+	}
+	info := d.Info()
+	sd := &statsDict{d: d, ref: ref, entries: ref.Entries(), base: info.ContentSize, repeat: 1}
+	if info.RepeatPosition >= 0 {
+		sd.repeat = info.ContentSize - info.RepeatPosition
+	}
+	for _, r := range s.rep.Dicts {
+		// The same ID is the same dictionary (SPEC_DICT.md 1.1), also with another comment.
+		if r.ID == d.ID() {
+			sd.rep = r
+			return sd, nil
+		}
+	}
+	if len(s.rep.Dicts) == maxStatsDicts {
+		s.more[d.ID()] = true
+		s.rep.MoreDicts = len(s.more)
+		return sd, nil
+	}
+	// The report has the dictionary without its comment, as streams carry it.
+	bare, _ := d.WithComment("")
+	sd.rep = &dictReport{ID: d.ID(), Info: bare.Info(), Size: len(bare.Bytes()), Covered: make([]uint64, (sd.base+63)/64), entries: sd.entries}
+	if sd.entries != nil {
+		sd.rep.Uses = make([]uint64, len(sd.entries))
+	}
+	s.rep.Dicts = append(s.rep.Dicts, sd.rep)
+	return sd, nil
+}
+
+// checkDictBlock checks that a block of type typ and decoded size size can use the dictionary sd,
+// with the maximum block size maxBlock. Blocks of types 0 and 1 use none.
+func checkDictBlock(typ, size int, sd *statsDict, maxBlock int) error {
+	switch {
+	case typ < 2:
+		return nil
+	case sd == nil:
+		return fmt.Errorf("block of type %d in a stream without a dictionary: %w", typ, minlz.ErrCorrupt)
+	case typ >= 4 && sd.entries == nil:
+		return fmt.Errorf("block of type %d with a dictionary without a phrase book: %w", typ, minlz.ErrCorrupt)
+	case size == 0:
+		return fmt.Errorf("block of type %d with decoded size 0: %w", typ, minlz.ErrCorrupt)
+	case sd.base+size > maxBlock:
+		return fmt.Errorf("dictionary content of %d bytes and block of %d above the maximum block size %d: %w", sd.base, size, maxBlock, minlz.ErrTooLarge)
+	}
+	return nil
 }
 
 // analyzeStream parses .mz framing chunks. opts.cpu workers walk the blocks,
@@ -531,12 +903,11 @@ func analyzeStream(br *bufio.Reader, rep *fileReport, opts statsOpts) error {
 				queue = nil
 				return j.err
 			}
-			rep.SIMD.merge(&j.ss)
-			mergeBlockIntoReport(rep, &j.bs, opts)
+			rep.merge(j, opts)
 		}
 		return nil
 	}
-	err := streamChunks(br, rep, func(j *blockJob) error {
+	err := streamChunks(br, rep, opts, func(j *blockJob) error {
 		j.done = make(chan struct{})
 		queue = append(queue, j)
 		jobs <- j
@@ -550,12 +921,16 @@ func analyzeStream(br *bufio.Reader, rep *fileReport, opts statsOpts) error {
 }
 
 // streamChunks parses the chunks and submits MinLZ and SIMD blocks in stream order.
-func streamChunks(br *bufio.Reader, rep *fileReport, submit func(*blockJob) error) error {
+func streamChunks(br *bufio.Reader, rep *fileReport, opts statsOpts, submit func(*blockJob) error) error {
 	var hdr [4]byte
 	streamSawID := false
 	streamSIMD := false
 	wantEOF := false
 	var uncompEmitted uint64
+	// dict is the dictionary of the stream. wantDict is set from an identifier with the dictionary flag to its dictionary chunk.
+	var dict *statsDict
+	wantDict := false
+	dicts := newDictSet(rep, opts)
 	for {
 		_, err := io.ReadFull(br, hdr[:])
 		if err == io.EOF {
@@ -571,9 +946,15 @@ func streamChunks(br *bufio.Reader, rep *fileReport, submit func(*blockJob) erro
 		clen := int(hdr[1]) | int(hdr[2])<<8 | int(hdr[3])<<16
 		rep.Stream.ChunkCount[ct]++
 		rep.Stream.ChunkBytes[ct] += uint64(clen) + 4
+		if wantDict && ct != chunkDict && ct != chunkDictID {
+			return fmt.Errorf("stream identifier with the dictionary flag without a dictionary chunk after it: %w", minlz.ErrCorrupt)
+		}
 
 		switch ct {
 		case chunkStreamID:
+			if wantEOF {
+				return fmt.Errorf("stream identifier before the 0x20 EOF chunk of the stream: %w", minlz.ErrCorrupt)
+			}
 			body := make([]byte, clen)
 			if _, err := io.ReadFull(br, body); err != nil {
 				return err
@@ -581,14 +962,17 @@ func streamChunks(br *bufio.Reader, rep *fileReport, submit func(*blockJob) erro
 			if clen < 6 {
 				return fmt.Errorf("invalid stream identifier length %d", clen)
 			}
-			if clen > 6 || body[5]&0x80 != 0 {
-				return errors.New("stream identifier of a later format version is not supported")
-			}
 			magic := string(body[:5])
 			if magic != "MinLz" {
+				if clen > 6 {
+					return errors.New("stream identifier of a later format version is not supported")
+				}
 				return fmt.Errorf("unsupported stream magic %q (only MinLz supported by stats)", magic)
 			}
-			szByte := body[5]
+			szByte, hasDict, err := streamInfo(body)
+			if err != nil {
+				return err
+			}
 			streamSIMD = szByte&0x40 != 0
 			n := int(szByte&15) + 10
 			if n > maxBlockLog {
@@ -599,6 +983,33 @@ func streamChunks(br *bufio.Reader, rep *fileReport, submit func(*blockJob) erro
 			streamSawID = true
 			wantEOF = true
 			uncompEmitted = 0
+			dict, wantDict = nil, hasDict
+
+		case chunkDict, chunkDictID:
+			if !wantDict {
+				return fmt.Errorf("dictionary chunk 0x%02x not directly after a stream identifier with the dictionary flag: %w", ct, minlz.ErrCorrupt)
+			}
+			wantDict = false
+			rep.Stream.DictStreams++
+			// The smallest dictionary has 10 bytes, an ID 8.
+			switch {
+			case ct == chunkDict && clen < 10, ct == chunkDictID && clen != 8:
+				return fmt.Errorf("dictionary chunk 0x%02x of %d bytes: %w", ct, clen, minlz.ErrCorrupt)
+			case clen > maxDictFile:
+				return fmt.Errorf("dictionary chunk of %d bytes: %w", clen, minlz.ErrTooLarge)
+			}
+			body := make([]byte, clen)
+			if _, err := io.ReadFull(br, body); err != nil {
+				return err
+			}
+			if ct == chunkDict {
+				dict, err = dicts.included(body)
+			} else {
+				dict, err = dicts.named(binary.LittleEndian.Uint64(body))
+			}
+			if err != nil {
+				return err
+			}
 
 		case chunkMinLZ, chunkMinLZCompCRC:
 			if !streamSawID {
@@ -613,32 +1024,27 @@ func streamChunks(br *bufio.Reader, rep *fileReport, submit func(*blockJob) erro
 			}
 			// Skip 4-byte CRC.
 			payload := buf[4:]
-			uncomp, n := binary.Uvarint(payload)
+			v, n := binary.Uvarint(payload)
 			if n <= 0 {
 				return errors.New("corrupt varint in compressed chunk")
 			}
-			if uncomp>>24 != 0 {
-				return fmt.Errorf("block type %d in MinLZ chunk: %w", uncomp>>24, minlz.ErrCorrupt)
+			if t := v >> 24; t != 0 && t != 3 && t != 5 {
+				return fmt.Errorf("block type %d in MinLZ chunk: %w", t, minlz.ErrCorrupt)
 			}
-			j := &blockJob{block: payload[n:], bs: blockStats{
+			typ, uncomp := int(v>>24), v&(1<<24-1)
+			if err := checkDictBlock(typ, int(uncomp), dict, rep.Stream.DeclaredMaxBlk); err != nil {
+				return err
+			}
+			if uncomp == 0 {
+				// Streams have no all-literals form (SPEC.md 4.4).
+				return fmt.Errorf("compressed chunk of decoded size 0: %w", minlz.ErrCorrupt)
+			}
+			j := &blockJob{block: payload[n:], typ: typ, dict: dict, bs: blockStats{
 				Index:      int(rep.Stream.MinlzBlocks + rep.Stream.SimdBlocks),
 				ChunkType:  ct,
 				CompSize:   clen, // chunk payload size (4 CRC + varint + ops)
 				UncompSize: int(uncomp),
 			}}
-			if uncomp == 0 {
-				// All-literals form: entire body is literal data.
-				bs := &j.bs
-				ll := uint32(len(j.block))
-				bs.Ops[opLiteral].Count = 1
-				bs.Ops[opLiteral].OutBytes = uint64(ll)
-				bs.Ops[opLiteral].HeaderBytes = uint64(4 + n) // CRC + varint
-				bs.Ops[opLiteral].SumLen = uint64(ll)
-				bs.Ops[opLiteral].MinLen = ll
-				bs.Ops[opLiteral].MaxLen = ll
-				bs.Ops[opLiteral].LenHist[bucket(ll)]++
-				bs.LongestLitRun = ll
-			}
 			rep.Stream.MinlzBlocks++
 			if ct == chunkMinLZ {
 				rep.Stream.CrcMode02++
@@ -666,13 +1072,16 @@ func streamChunks(br *bufio.Reader, rep *fileReport, submit func(*blockJob) erro
 			}
 			// Skip 8-byte hash.
 			v, n := binary.Uvarint(buf[8:])
-			if n <= 0 || v>>24 != 1 {
+			if t := v >> 24; n <= 0 || t != 1 && t != 2 && t != 4 {
 				return fmt.Errorf("corrupt SIMD block header: %w", minlz.ErrCorrupt)
 			}
-			uncomp := v & (1<<24 - 1)
+			typ, uncomp := int(v>>24), v&(1<<24-1)
+			if err := checkDictBlock(typ, int(uncomp), dict, rep.Stream.DeclaredMaxBlk); err != nil {
+				return err
+			}
 			// The chunk has no indicator byte; put it over the last hash byte, which isn't checked.
 			buf[7] = 0
-			j := &blockJob{block: buf[7:], bs: blockStats{
+			j := &blockJob{block: buf[7:], typ: typ, dict: dict, bs: blockStats{
 				Index:      int(rep.Stream.MinlzBlocks + rep.Stream.SimdBlocks),
 				ChunkType:  ct,
 				CompSize:   clen,
@@ -749,11 +1158,45 @@ func streamChunks(br *bufio.Reader, rep *fileReport, submit func(*blockJob) erro
 	}
 }
 
+// streamInfo returns the stream info byte of b, the body of a MinLz stream identifier, and whether its stream has
+// a dictionary: the flag of its extension bytes, which may set no other (SPEC.md 4.1.2).
+func streamInfo(b []byte) (info byte, dict bool, err error) {
+	info, ext := b[5], b[6:]
+	n := 0
+	for more := info&0x80 != 0; more; n++ {
+		if n == len(ext) {
+			return 0, false, fmt.Errorf("stream identifier ends in its extension bytes: %w", minlz.ErrCorrupt)
+		}
+		flags := ext[n] &^ 0x80
+		if flags&^1 != 0 || n > 0 && flags != 0 {
+			return 0, false, errors.New("stream identifier of a later format version is not supported")
+		}
+		if more = ext[n]&0x80 != 0; !more && flags == 0 {
+			return 0, false, fmt.Errorf("stream identifier with a last extension byte without flags: %w", minlz.ErrCorrupt)
+		}
+		dict = dict || flags != 0
+	}
+	if n != len(ext) {
+		return 0, false, fmt.Errorf("stream identifier of %d bytes with %d extension bytes: %w", len(b), n, minlz.ErrCorrupt)
+	}
+	return info, dict, nil
+}
+
 // walkBlock walks ops in body using the declared decompressed size.
-// It updates bs.Ops, bs.RepeatPrev, bs.LongestCopy, bs.LongestLitRun.
-func walkBlock(src []byte, wantSize int, bs *blockStats) error {
+// A block of type 3 or 5 uses the dictionary sd, and with phrases, of type 5, its phrase book.
+// It updates bs.Ops, bs.RepeatPrev, bs.LongestCopy, bs.LongestLitRun, and db with what the block takes from sd.
+func walkBlock(src []byte, wantSize int, bs *blockStats, sd *statsDict, phrases bool, db *dictBlock) error {
+	if len(src) > wantSize {
+		// SPEC.md 1.1, also with a dictionary (SPEC_DICT.md 2.2).
+		return fmt.Errorf("block of %d bytes above its decoded size %d: %w", len(src), wantSize, minlz.ErrCorrupt)
+	}
 	var d, s int
-	offset := 1
+	// Copies may reach base bytes back, into the content (SPEC_DICT.md 2.1).
+	base, offset := 0, 1
+	var entries [][]byte
+	if sd != nil {
+		base, offset, entries = sd.base, sd.repeat, sd.entries
+	}
 	prevOp := -1
 	prevSet := false
 	litRun := uint32(0)
@@ -769,15 +1212,18 @@ func walkBlock(src []byte, wantSize int, bs *blockStats) error {
 		if length > 0 {
 			st.addLen(length)
 		}
-		if op == opCopy2F || op == opCopy3F {
+		if op == opCopy2F || op == opCopy3F || op == opEntryF {
 			st.FusedLitBytes += uint64(fusedLits)
 			st.FusedOpCount++
 			st.FusedLenHist[fusedLits]++
 		}
-		if op != opLiteral && op != opFusedLit {
+		if hasOffset(op) {
 			st.addOff(off)
 			if length > bs.LongestCopy {
 				bs.LongestCopy = length
+			}
+			if int(off) > d {
+				db.copied(base, d, int(length), int(off))
 			}
 		}
 		if op == opRepeat && prevSet {
@@ -789,14 +1235,20 @@ func walkBlock(src []byte, wantSize int, bs *blockStats) error {
 			if litRun > bs.LongestLitRun {
 				bs.LongestLitRun = litRun
 			}
-		case opCopy2F, opCopy3F:
-			if fusedLits > 0 {
-				lr := litRun + fusedLits
-				if lr > bs.LongestLitRun {
-					bs.LongestLitRun = lr
-				}
+		case opCopy2F, opCopy3F, opEntryF:
+			lr := litRun + fusedLits
+			if lr > bs.LongestLitRun {
+				bs.LongestLitRun = lr
 			}
 			litRun = 0
+			if length == 0 {
+				// A phrase of no bytes doesn't end the literals around it.
+				litRun = lr
+			}
+		case opEntry:
+			if length > 0 {
+				litRun = 0
+			}
 		case opFusedLit:
 			// Handled by the parent fused copy above; this pseudo-op tracks
 			// fused-lit stats without disturbing the litRun chain.
@@ -816,6 +1268,50 @@ func walkBlock(src []byte, wantSize int, bs *blockStats) error {
 		case 0x00: // literal or repeat
 			isRepeat := tag&4 != 0
 			x := uint32(tag >> 3)
+			if isRepeat && phrases && x >= 25 && x <= 28 {
+				// In type 5, repeat length values 25-28 copy an entry, after up to 4 literals (SPEC_DICT.md 2.5).
+				n := 2 // the tag and 1 or 2 bytes of entry number
+				if x >= 27 {
+					n = 3
+				}
+				if s+n > len(src) {
+					return fmt.Errorf("truncated phrase, length value %d", x)
+				}
+				num, lits := uint32(src[s+1]), uint32(0)
+				if n == 3 {
+					num |= uint32(src[s+2]) << 8
+				}
+				switch x {
+				case 25:
+					num, lits = num&63, num>>6+1
+				case 27:
+					num, lits = num&(1<<14-1), num>>14+1
+				}
+				s += n
+				if s+int(lits) > len(src) || int(lits) > wantSize-d {
+					return fmt.Errorf("phrase: bad lit len %d at dst %d", lits, d)
+				}
+				s += int(lits)
+				d += int(lits)
+				var length uint32
+				if int(num) < len(entries) {
+					length = uint32(len(entries[num]))
+				}
+				if length > uint32(wantSize-d) {
+					return fmt.Errorf("phrase %d: bad length %d at dst %d", num, length, d)
+				}
+				op := opEntry
+				if lits > 0 {
+					op = opEntryF
+				}
+				emit(op, n, length, lits, 0)
+				if lits > 0 {
+					emit(opFusedLit, 0, lits, 0, 0)
+				}
+				db.entry(int(num), len(entries))
+				d += int(length)
+				continue
+			}
 			var length uint32
 			switch {
 			case x < 29:
@@ -845,7 +1341,7 @@ func walkBlock(src []byte, wantSize int, bs *blockStats) error {
 				if !prevSet && offset == 1 {
 					// allowed; repeat after no prior copy uses offset=1
 				}
-				if length == 0 || length > uint32(wantSize-d) || uint32(offset) > uint32(d) {
+				if length == 0 || length > uint32(wantSize-d) || offset > d+base {
 					return fmt.Errorf("repeat: bad length %d offset %d at dst %d", length, offset, d)
 				}
 				emit(opRepeat, hdr, length, 0, uint32(offset))
@@ -876,7 +1372,7 @@ func walkBlock(src []byte, wantSize int, bs *blockStats) error {
 				s += 2
 			}
 			hdr := s - opStart
-			if length > uint32(wantSize-d) || uint32(offset) > uint32(d) {
+			if length > uint32(wantSize-d) || offset > d+base {
 				return fmt.Errorf("copy1: bad length %d offset %d at dst %d", length, offset, d)
 			}
 			emit(opCopy1, hdr, length, 0, uint32(offset))
@@ -913,7 +1409,7 @@ func walkBlock(src []byte, wantSize int, bs *blockStats) error {
 			}
 			offset = off + minCopy2Offset
 			hdr := s - opStart
-			if length > uint32(wantSize-d) || uint32(offset) > uint32(d) {
+			if length > uint32(wantSize-d) || offset > d+base {
 				return fmt.Errorf("copy2: bad length %d offset %d at dst %d", length, offset, d)
 			}
 			emit(opCopy2, hdr, length, 0, uint32(offset))
@@ -973,7 +1469,7 @@ func walkBlock(src []byte, wantSize int, bs *blockStats) error {
 				s += int(litLen)
 				d += int(litLen)
 			}
-			if length > uint32(wantSize-d) || uint32(offset) > uint32(d) {
+			if length > uint32(wantSize-d) || offset > d+base {
 				return fmt.Errorf("copy3/2f: bad length %d offset %d at dst %d", length, offset, d)
 			}
 			emit(op, hdr, length, litLen, uint32(offset))
@@ -991,19 +1487,28 @@ func walkBlock(src []byte, wantSize int, bs *blockStats) error {
 }
 
 // walkSIMDBlock walks a SIMD block, including its indicator byte, with the reference decoder.
+// A block of type 2 or 4 uses the dictionary sd, and db gets what it takes from it.
 // The literals of each operation count as a Literal op; trailing literals as one more.
-func walkSIMDBlock(block []byte, bs *blockStats, ss *simdStats) error {
-	d, prevOp, offsets := 0, -1, 0
+func walkSIMDBlock(block []byte, sd *statsDict, bs *blockStats, ss *simdStats, db *dictBlock) error {
+	prevOp, offsets, ops, copies, entryOps := -1, 0, 0, 0, 0
 	var litRun uint32
 	add := func(op int, length, off uint32) {
 		st := &bs.Ops[op]
 		st.Count++
 		st.OutBytes += uint64(length)
-		st.addLen(length)
-		if op == opLiteral {
+		if length > 0 {
+			st.addLen(length)
+		}
+		switch op {
+		case opLiteral:
 			litRun += length
 			bs.LongestLitRun = max(bs.LongestLitRun, litRun)
-		} else {
+		case opEntry:
+			// A phrase of no bytes doesn't end the literals around it.
+			if length > 0 {
+				litRun = 0
+			}
+		default:
 			st.addOff(off)
 			bs.LongestCopy = max(bs.LongestCopy, length)
 			if op == opRepeat && prevOp >= 0 {
@@ -1013,50 +1518,82 @@ func walkSIMDBlock(block []byte, bs *blockStats, ss *simdStats) error {
 		}
 		prevOp = op
 	}
-	w := reference.SIMDWalker{
-		Entry: func(stream, mode, values, data, table int) {
-			// Offset bits count per offset, so bits per value includes the raw bits of all offsets.
-			switch stream {
-			case 2:
-				offsets = values
-			case 4:
-				values = offsets
+	var rd *reference.Dict
+	var base int
+	var entries [][]byte
+	if sd != nil {
+		rd, base, entries = sd.ref, sd.base, sd.entries
+	}
+	w := reference.DictWalker{
+		Literals: func(_, n int) { add(opLiteral, uint32(n), 0) },
+		Copy: func(pos, length, offset int, repeat bool) {
+			copies++
+			if repeat {
+				add(opRepeat, uint32(length), uint32(offset))
+			} else {
+				add(opMatch, uint32(length), uint32(offset))
 			}
-			s := &ss.Streams[stream]
-			s.Entries++
-			s.Modes[mode]++
-			s.Values += uint64(values)
-			s.Data += uint64(data)
-			s.Table += uint64(table)
+			if offset > pos {
+				db.copied(base, pos, length, offset)
+			}
 		},
-		Chunk: func(flags byte, ops int) {
-			ss.Chunks++
-			ss.DeltaChunks += uint64(flags & 1)
-			ss.NoOverlapChunks += uint64(flags >> 1 & 1)
-			ss.Operations += uint64(ops)
+		Entry: func(_, num int) {
+			entryOps++
+			var n int
+			if num < len(entries) {
+				n = len(entries[num])
+			}
+			add(opEntry, uint32(n), 0)
+			db.entry(num, len(entries))
 		},
-		Op: func(lits, ml, offset int, repeat bool) {
-			d += lits + ml
-			if lits > 0 {
-				add(opLiteral, uint32(lits), 0)
-			}
-			switch {
-			case ml == 0:
-				ss.NoMatch++
-			case repeat:
-				add(opRepeat, uint32(ml), uint32(offset))
-			default:
-				add(opMatch, uint32(ml), uint32(offset))
-			}
+		SIMD: &reference.SIMDWalker{
+			Entry: func(stream, mode, values, data, table int) {
+				// Offset bits count per offset, and per entry operation after the walk, so bits per value includes all their raw bits.
+				switch stream {
+				case 2:
+					offsets = values
+				case 4:
+					values = offsets
+				}
+				// Mode 4+t selects dictionary table t, 5+t for the literals, where mode 4 is delta lengths (SPEC_DICT.md 2.3).
+				t := mode - 4
+				if stream == 5 {
+					t--
+				}
+				s := &ss.Streams[stream]
+				s.Entries++
+				if t >= 0 {
+					s.Modes[modeDict]++
+				} else {
+					s.Modes[mode]++
+				}
+				s.Values += uint64(values)
+				s.Data += uint64(data)
+				s.Table += uint64(table)
+				if sd != nil && stream != 4 {
+					// Stored, current, a table of the block's own, or dictionary table t.
+					col := min(mode, 2)
+					if t >= 0 {
+						col = 3 + t
+					}
+					db.tables[min(stream, tableStreams-1)][col]++
+				}
+			},
+			Chunk: func(flags byte, n int) {
+				ss.Chunks++
+				ss.DeltaChunks += uint64(flags & 1)
+				ss.NoOverlapChunks += uint64(flags >> 1 & 1)
+				ss.Operations += uint64(n)
+				ops += n
+			},
 		},
 	}
-	out, err := reference.WalkSIMDBlock(block, &w)
-	if err != nil {
+	if _, err := reference.WalkBlockDict(rd, block, &w); err != nil {
 		return err
 	}
-	if len(out) > d {
-		add(opLiteral, uint32(len(out)-d), 0)
-	}
+	ss.NoMatch += uint64(ops - copies - entryOps)
+	// Entry operations of type 4 read their numbers from the offset bits (SPEC_DICT.md 2.4).
+	ss.Streams[4].Values += uint64(entryOps)
 	ss.Blocks++
 	ss.BlockBytes += uint64(len(block) - 1)
 	bs.SIMDSize = len(block) - 1
@@ -1086,6 +1623,7 @@ func mergeBlockIntoReport(rep *fileReport, bs *blockStats, opts statsOpts) {
 		rep.TotalCopyBytes += bs.Ops[o].OutBytes
 	}
 	rep.TotalRepeatBytes += bs.Ops[opRepeat].OutBytes
+	rep.TotalEntryBytes += bs.Ops[opEntry].OutBytes + bs.Ops[opEntryF].OutBytes
 	if bs.LongestCopy > rep.LongestCopy {
 		rep.LongestCopy = bs.LongestCopy
 	}
@@ -1190,7 +1728,86 @@ type jsonFile struct {
 	RepeatLineage     []jsonRepeatLineage  `json:"repeatLineage,omitempty"`
 	Stream            *jsonStream          `json:"stream,omitempty"`
 	SIMD              *jsonSIMD            `json:"simd,omitempty"`
+	BlockTypes        []jsonBlockType      `json:"blockTypes,omitempty"`
+	OutputBySource    *jsonSources         `json:"outputBySource,omitempty"`
+	Dictionaries      []jsonDict           `json:"dictionaries,omitempty"`
+	MoreDictionaries  int                  `json:"moreDictionaries,omitempty"`
 	Blocks            []jsonBlock          `json:"blocks,omitempty"`
+}
+
+type jsonBlockType struct {
+	Type            int    `json:"type"`
+	Name            string `json:"name"`
+	Blocks          uint64 `json:"blocks"`
+	OutputBytes     uint64 `json:"outputBytes"`
+	CompressedBytes uint64 `json:"compressedBytes"`
+}
+
+// jsonSources is the output of blocks by source. Matches are those within the output, and from the content.
+type jsonSources struct {
+	Literals       uint64 `json:"literals"`
+	OutputMatches  uint64 `json:"outputMatches"`
+	ContentMatches uint64 `json:"contentMatches"`
+	Entries        uint64 `json:"phrases"`
+}
+
+type jsonDict struct {
+	ID             string          `json:"id"`
+	Given          bool            `json:"given,omitempty"`
+	Included       uint64          `json:"included"`
+	Named          uint64          `json:"named"`
+	StoredSize     int             `json:"storedSize"`
+	ContentSize    int             `json:"contentSize"`
+	RepeatPosition int             `json:"repeatPosition"`
+	PhraseEntries  int             `json:"phrases"`
+	PhraseBytes    int             `json:"phraseBytes"`
+	Tables         [5]int          `json:"tables"`
+	BlockTypes     []jsonBlockType `json:"blockTypes"`
+	OutputBySource jsonSources     `json:"outputBySource"`
+	Content        jsonContent     `json:"content"`
+	PhraseBook     *jsonPhraseBook `json:"phraseBook,omitempty"`
+	TableUse       []jsonTableUse  `json:"tableUse,omitempty"`
+}
+
+type jsonContent struct {
+	CopiedFrom    int          `json:"copiedFrom"`
+	CopiedFromPct float64      `json:"copiedFromPct"`
+	Matches       uint64       `json:"matches"`
+	OutputBytes   uint64       `json:"outputBytes"`
+	Reach         []jsonBucket `json:"reach,omitempty"`
+}
+
+type jsonPhraseBook struct {
+	Uses           uint64      `json:"uses"`
+	UsesBelowCount uint64      `json:"usesBelowCount"`
+	OutputBytes    uint64      `json:"outputBytes"`
+	EntriesUsed    int         `json:"phrasesUsed"`
+	EntriesUsedPct float64     `json:"phrasesUsedPct"`
+	Cover          []jsonCover `json:"cover,omitempty"`
+	BeyondCount    uint64      `json:"beyondCount"`
+	Entries        []jsonEntry `json:"phrases,omitempty"`
+}
+
+// jsonCover is the number of most used phrases that make a share of the uses below the count.
+type jsonCover struct {
+	UsesPct uint64 `json:"usesPct"`
+	Entries int    `json:"phrases"`
+}
+
+type jsonEntry struct {
+	Entry  int    `json:"phrase"`
+	Uses   uint64 `json:"uses"`
+	Length int    `json:"length"`
+	Bytes  uint64 `json:"bytes"`
+	Text   string `json:"text"`
+}
+
+type jsonTableUse struct {
+	Stream     string   `json:"stream"`
+	Stored     uint64   `json:"stored"`
+	Current    uint64   `json:"current"`
+	Own        uint64   `json:"own"`
+	Dictionary []uint64 `json:"dictionaryTables,omitempty"`
 }
 
 type jsonSIMD struct {
@@ -1228,6 +1845,8 @@ type jsonTotals struct {
 	CopyPct        float64 `json:"copyPct"`
 	RepeatBytes    uint64  `json:"repeatBytes"`
 	RepeatPct      float64 `json:"repeatPct"`
+	EntryBytes     uint64  `json:"phraseBytes,omitempty"`
+	EntryPct       float64 `json:"phrasePct,omitempty"`
 	LongestCopy    uint32  `json:"longestCopy"`
 	LongestLitRun  uint32  `json:"longestLitRun"`
 }
@@ -1291,6 +1910,7 @@ type jsonRepeatLineage struct {
 type jsonStream struct {
 	DeclaredMaxBlockSize int               `json:"declaredMaxBlockSize"`
 	StreamIdentifiers    int               `json:"streamIdentifiers"`
+	DictionaryStreams    int               `json:"dictionaryStreams,omitempty"`
 	Blocks               jsonStreamBlocks  `json:"blocks"`
 	ChunkTypes           []jsonChunkType   `json:"chunkTypes"`
 	CompBlockSizeHist    []jsonBucket      `json:"compressedBlockSizeHist,omitempty"`
@@ -1357,6 +1977,8 @@ func buildJSONFile(rep *fileReport, opts statsOpts) jsonFile {
 		jf.Totals.LiteralPct = float64(rep.TotalLitBytes) * 100 / float64(rep.TotalOut)
 		jf.Totals.CopyPct = float64(rep.TotalCopyBytes) * 100 / float64(rep.TotalOut)
 		jf.Totals.RepeatPct = float64(rep.TotalRepeatBytes) * 100 / float64(rep.TotalOut)
+		jf.Totals.EntryBytes = rep.TotalEntryBytes
+		jf.Totals.EntryPct = float64(rep.TotalEntryBytes) * 100 / float64(rep.TotalOut)
 	}
 	if rep.TotalOps > 0 {
 		jf.Totals.OutputPerOp = float64(rep.TotalOut) / float64(rep.TotalOps)
@@ -1401,10 +2023,10 @@ func buildJSONFile(rep *fileReport, opts statsOpts) jsonFile {
 			// Operations of SIMD blocks have no encoding of their own; see the SIMD streams.
 			jo.EncBytes, jo.AvgEnc, jo.PctEnc = 0, 0, 0
 		}
-		if i != opLiteral && i != opFusedLit {
-			if rep.SIMD.Blocks == 0 {
-				jo.Saved = int64(s.OutBytes) - int64(enc)
-			}
+		if i != opLiteral && i != opFusedLit && rep.SIMD.Blocks == 0 {
+			jo.Saved = int64(s.OutBytes) - int64(enc)
+		}
+		if hasOffset(i) {
 			jo.MinOff = s.MinOff
 			jo.MaxOff = s.MaxOff
 			if s.SumOff > 0 {
@@ -1413,7 +2035,7 @@ func buildJSONFile(rep *fileReport, opts statsOpts) jsonFile {
 		}
 		if !opts.noHist {
 			jo.LenHist = buildJSONBuckets(s.LenHist[:], s.Count)
-			if i != opLiteral && i != opFusedLit {
+			if hasOffset(i) {
 				jo.OffHist = buildJSONBuckets(s.OffHist[:], s.Count)
 			}
 		}
@@ -1427,7 +2049,7 @@ func buildJSONFile(rep *fileReport, opts statsOpts) jsonFile {
 		jf.Ops = append(jf.Ops, jo)
 	}
 
-	for _, i := range []int{opCopy2F, opCopy3F} {
+	for _, i := range []int{opCopy2F, opCopy3F, opEntryF} {
 		s := &rep.OpTotals[i]
 		if s.Count == 0 {
 			continue
@@ -1477,6 +2099,7 @@ func buildJSONFile(rep *fileReport, opts statsOpts) jsonFile {
 		js := &jsonStream{
 			DeclaredMaxBlockSize: rep.Stream.DeclaredMaxBlk,
 			StreamIdentifiers:    rep.Stream.StreamIDCount,
+			DictionaryStreams:    rep.Stream.DictStreams,
 			Blocks: jsonStreamBlocks{
 				Minlz:           rep.Stream.MinlzBlocks,
 				CrcUncompressed: rep.Stream.CrcMode02,
@@ -1542,6 +2165,15 @@ func buildJSONFile(rep *fileReport, opts statsOpts) jsonFile {
 		jf.SIMD = js
 	}
 
+	if rep.hasDicts() {
+		jf.BlockTypes = jsonBlockTypes(rep.BlockTypes[:])
+		jf.OutputBySource = &jsonSources{rep.TotalLitBytes, rep.TotalCopyBytes + rep.TotalRepeatBytes - rep.ContentBytes, rep.ContentBytes, rep.TotalEntryBytes}
+		for _, r := range rep.Dicts {
+			jf.Dictionaries = append(jf.Dictionaries, buildJSONDict(r, opts))
+		}
+		jf.MoreDictionaries = rep.MoreDicts
+	}
+
 	if opts.perBlock {
 		for bi := range rep.Blocks {
 			b := &rep.Blocks[bi]
@@ -1569,6 +2201,67 @@ func buildJSONFile(rep *fileReport, opts statsOpts) jsonFile {
 	}
 
 	return jf
+}
+
+// jsonBlockTypes returns the block types with blocks.
+func jsonBlockTypes(types []typeStats) []jsonBlockType {
+	var out []jsonBlockType
+	for t, s := range types {
+		if s.Blocks > 0 {
+			out = append(out, jsonBlockType{Type: t, Name: blockTypeNames[t], Blocks: s.Blocks, OutputBytes: s.Out, CompressedBytes: s.Comp})
+		}
+	}
+	return out
+}
+
+func buildJSONDict(r *dictReport, opts statsOpts) jsonDict {
+	i := r.Info
+	jd := jsonDict{
+		ID:             dictIDString(r.ID),
+		Given:          r.Given,
+		Included:       r.Included,
+		Named:          r.Named,
+		StoredSize:     r.Size,
+		ContentSize:    i.ContentSize,
+		RepeatPosition: i.RepeatPosition,
+		PhraseEntries:  i.PhraseEntries,
+		PhraseBytes:    i.PhraseBytes,
+		Tables:         i.Tables,
+		BlockTypes:     jsonBlockTypes(r.Types[:]),
+		OutputBySource: jsonSources{r.Literals, r.Matches - r.Content, r.Content, r.Entries},
+	}
+	matches := sumU64(r.Reach[:])
+	jd.Content = jsonContent{CopiedFrom: r.covered(), Matches: matches, OutputBytes: r.Content}
+	if i.ContentSize > 0 {
+		jd.Content.CopiedFromPct = float64(jd.Content.CopiedFrom) * 100 / float64(i.ContentSize)
+	}
+	if !opts.noHist {
+		jd.Content.Reach = buildJSONBuckets(r.Reach[:], matches)
+	}
+	if r.Uses != nil {
+		p := r.phraseUse(opts.allEntries)
+		pb := &jsonPhraseBook{Uses: p.uses + r.Beyond, UsesBelowCount: p.uses, OutputBytes: p.bytes, EntriesUsed: p.used, BeyondCount: r.Beyond}
+		if len(r.Uses) > 0 {
+			pb.EntriesUsedPct = float64(p.used) * 100 / float64(len(r.Uses))
+		}
+		if p.uses > 0 {
+			for k, pct := range coverPcts {
+				pb.Cover = append(pb.Cover, jsonCover{UsesPct: pct, Entries: p.cover[k]})
+			}
+		}
+		for _, n := range p.list {
+			e := r.entries[n]
+			pb.Entries = append(pb.Entries, jsonEntry{Entry: n, Uses: r.Uses[n], Length: len(e), Bytes: r.Uses[n] * uint64(len(e)), Text: strconv.Quote(string(e))})
+		}
+		jd.PhraseBook = pb
+	}
+	cols := len(r.tableColumns())
+	for k, t := range r.Tables {
+		if sumU64(t[:]) > 0 {
+			jd.TableUse = append(jd.TableUse, jsonTableUse{Stream: tableStreamName(k), Stored: t[0], Current: t[1], Own: t[2], Dictionary: t[3:cols]})
+		}
+	}
+	return jd
 }
 
 func buildJSONBuckets(h []uint64, total uint64) []jsonBucket {
@@ -1624,6 +2317,9 @@ func renderText(w io.Writer, rep *fileReport, opts statsOpts) {
 	if rep.SIMD.Blocks > 0 {
 		renderSIMD(bw, &rep.SIMD)
 	}
+	if rep.hasDicts() {
+		renderDicts(bw, rep, opts)
+	}
 
 	// Aggregate compression
 	fmt.Fprintln(bw, "\n--- Aggregate ---")
@@ -1637,6 +2333,9 @@ func renderText(w io.Writer, rep *fileReport, opts statsOpts) {
 		fmt.Fprintf(bw, "Literal bytes:    %s  (%.1f%% of output)\n", humanSize(int64(rep.TotalLitBytes)), float64(rep.TotalLitBytes)*100/float64(rep.TotalOut))
 		fmt.Fprintf(bw, "Copy bytes:       %s  (%.1f%%)\n", humanSize(int64(rep.TotalCopyBytes)), float64(rep.TotalCopyBytes)*100/float64(rep.TotalOut))
 		fmt.Fprintf(bw, "Repeat bytes:     %s  (%.1f%%)\n", humanSize(int64(rep.TotalRepeatBytes)), float64(rep.TotalRepeatBytes)*100/float64(rep.TotalOut))
+		if rep.TotalEntryBytes > 0 {
+			fmt.Fprintf(bw, "Phrase bytes:     %s  (%.1f%%)\n", humanSize(int64(rep.TotalEntryBytes)), float64(rep.TotalEntryBytes)*100/float64(rep.TotalOut))
+		}
 	}
 	fmt.Fprintf(bw, "Longest copy:     %d bytes\n", rep.LongestCopy)
 	fmt.Fprintf(bw, "Longest lit run:  %d bytes\n", rep.LongestLitRun)
@@ -1679,9 +2378,9 @@ func renderText(w io.Writer, rep *fileReport, opts statsOpts) {
 	}
 
 	// Fused stats
-	if rep.OpTotals[opCopy2F].Count > 0 || rep.OpTotals[opCopy3F].Count > 0 {
+	if rep.OpTotals[opCopy2F].Count > 0 || rep.OpTotals[opCopy3F].Count > 0 || rep.OpTotals[opEntryF].Count > 0 {
 		fmt.Fprintln(bw, "\n--- Fused literal stats ---")
-		for _, i := range []int{opCopy2F, opCopy3F} {
+		for _, i := range []int{opCopy2F, opCopy3F, opEntryF} {
 			s := &rep.OpTotals[i]
 			if s.Count == 0 {
 				continue
@@ -1751,7 +2450,7 @@ func renderText(w io.Writer, rep *fileReport, opts statsOpts) {
 		// Offset histograms
 		fmt.Fprintln(bw, "\n--- Offset histograms (log2 buckets) ---")
 		for i := range numOpTypes {
-			if i == opLiteral || i == opFusedLit {
+			if !hasOffset(i) {
 				continue
 			}
 			s := &rep.OpTotals[i]
@@ -1781,16 +2480,20 @@ func renderText(w io.Writer, rep *fileReport, opts statsOpts) {
 	}
 
 	if opts.perBlock && len(rep.Blocks) > 0 {
+		ops, names := rep.opTypes(), "L/R/C1/C2/C2F/C3/C3F/FL/M"
+		if ops > opEntry {
+			names += "/P/PF"
+		}
 		fmt.Fprintln(bw, "\n--- Per-block summary ---")
 		fmt.Fprintf(bw, "%-6s %-6s %10s %10s %7s %8s   %s\n",
-			"idx", "ct", "comp", "uncomp", "ratio", "ops", "L/R/C1/C2/C2F/C3/C3F/FL/M")
+			"idx", "ct", "comp", "uncomp", "ratio", "ops", names)
 		for _, b := range rep.Blocks {
 			ratio := 0.0
 			if b.UncompSize > 0 {
 				ratio = float64(b.CompSize) * 100 / float64(b.UncompSize)
 			}
-			counts := make([]string, numOpTypes)
-			for i := range b.Ops {
+			counts := make([]string, ops)
+			for i := range counts {
 				counts[i] = strconv.FormatUint(b.Ops[i].Count, 10)
 			}
 			fmt.Fprintf(bw, "%-6d 0x%02x   %10d %10d %6.1f%% %8d   %s\n",
@@ -1804,6 +2507,9 @@ func renderStreamSummary(bw *bufio.Writer, ss *streamStats) {
 	fmt.Fprintln(bw, "\n--- Stream ---")
 	fmt.Fprintf(bw, "Declared max block size: %s\n", humanSize(int64(ss.DeclaredMaxBlk)))
 	fmt.Fprintf(bw, "Stream identifiers seen: %d\n", ss.StreamIDCount)
+	if ss.DictStreams > 0 {
+		fmt.Fprintf(bw, "With a dictionary:       %d\n", ss.DictStreams)
+	}
 	fmt.Fprintf(bw, "MinLZ blocks:            %d  (0x02 CRC-uncomp: %d, 0x03 CRC-comp: %d)\n",
 		ss.MinlzBlocks, ss.CrcMode02, ss.CrcMode03)
 	if ss.SimdBlocks > 0 {
@@ -1836,16 +2542,232 @@ func renderSIMD(bw *bufio.Writer, ss *simdStats) {
 	fmt.Fprintf(bw, "Chunks:      %d (delta literals: %d, no overlap: %d)\n", ss.Chunks, ss.DeltaChunks, ss.NoOverlapChunks)
 	fmt.Fprintf(bw, "Operations:  %d (without a match: %d)\n", ss.Operations, ss.NoMatch)
 	pct := func(n uint64) float64 { return float64(n) * 100 / float64(max(ss.BlockBytes, 1)) }
-	fmt.Fprintf(bw, "\n%-16s %8s %12s %12s %10s %6s %8s   %s\n", "Stream", "Entries", "Values", "DataBytes", "TableBytes", "%Blk", "Bits/val", "Stored/Current/Code/Class/Delta")
+	n, names := ss.modes(), "Stored/Current/Code/Class/Delta"
+	if n > modeDict {
+		names += "/Dict"
+	}
+	fmt.Fprintf(bw, "\n%-16s %8s %12s %12s %10s %6s %8s   %s\n", "Stream", "Entries", "Values", "DataBytes", "TableBytes", "%Blk", "Bits/val", names)
 	for i, st := range ss.Streams {
-		modes := make([]string, len(st.Modes))
-		for m, n := range st.Modes {
-			modes[m] = strconv.FormatUint(n, 10)
+		modes := make([]string, n)
+		for m := range modes {
+			modes[m] = strconv.FormatUint(st.Modes[m], 10)
 		}
 		fmt.Fprintf(bw, "%-16s %8d %12d %12d %10d %5.1f%% %8.3f   %s\n", simdStreamNames[i], st.Entries, st.Values, st.Data, st.Table,
 			pct(st.Data+st.Table), st.bitsPerValue(), strings.Join(modes, "/"))
 	}
 	fmt.Fprintf(bw, "%-16s %8s %12s %12d %10s %5.1f%%\n", "headers/records", "", "", ss.otherBytes(), "", pct(ss.otherBytes()))
+}
+
+// hasDicts reports whether rep has dictionaries.
+func (rep *fileReport) hasDicts() bool {
+	return len(rep.Dicts) > 0 || rep.MoreDicts > 0
+}
+
+// opTypes returns the number of op types to report: entries only with dictionaries,
+// which keeps the output of files without them.
+func (rep *fileReport) opTypes() int {
+	if rep.hasDicts() {
+		return numOpTypes
+	}
+	return opEntry
+}
+
+// modes returns the number of modes to report: dictionary tables only if records selected one.
+func (ss *simdStats) modes() int {
+	for _, st := range ss.Streams {
+		if st.Modes[modeDict] > 0 {
+			return len(simdModeNames)
+		}
+	}
+	return modeDict
+}
+
+// blocks returns the blocks of the streams of the dictionary, or of the block given it, and those that use it.
+func (r *dictReport) blocks() (all, used typeStats) {
+	for t, s := range r.Types {
+		all.Blocks, all.Out, all.Comp = all.Blocks+s.Blocks, all.Out+s.Out, all.Comp+s.Comp
+		if t >= 2 {
+			used.Blocks, used.Out, used.Comp = used.Blocks+s.Blocks, used.Out+s.Out, used.Comp+s.Comp
+		}
+	}
+	return all, used
+}
+
+// covered returns the number of content bytes that matches copy from.
+func (r *dictReport) covered() (n int) {
+	for _, v := range r.Covered {
+		n += bits.OnesCount64(v)
+	}
+	return n
+}
+
+// coverPcts are the shares of the uses of a phrase book that phraseUse counts the most used entries for.
+var coverPcts = [...]uint64{50, 80, 90}
+
+// phraseUse sums up the uses of a phrase book.
+type phraseUse struct {
+	uses, bytes uint64 // of entries below the count
+	used        int    // entries used at least once
+	cover       [len(coverPcts)]int
+	list        []int // the most used entries, or all
+}
+
+// phraseUse returns the uses of the phrase book, with the most used entries first in list, or all entries with all.
+func (r *dictReport) phraseUse(all bool) (p phraseUse) {
+	order := make([]int, len(r.Uses))
+	for n, u := range r.Uses {
+		order[n] = n
+		p.uses += u
+		p.bytes += u * uint64(len(r.entries[n]))
+		if u > 0 {
+			p.used++
+		}
+	}
+	// Ties keep the order of the numbers, so the list is the same for any -cpu.
+	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(r.Uses[b], r.Uses[a]) })
+	var sum uint64
+	k := 0
+	for i, n := range order {
+		sum += r.Uses[n]
+		for ; p.uses > 0 && k < len(coverPcts) && sum*100 >= p.uses*coverPcts[k]; k++ {
+			p.cover[k] = i + 1
+		}
+	}
+	p.list = order
+	if !all {
+		p.list = order[:min(p.used, topEntries)]
+	}
+	return p
+}
+
+// tableColumns returns the names of the columns of dictReport.Tables, with the dictionary tables that r has.
+func (r *dictReport) tableColumns() []string {
+	cols := []string{"Stored", "Current", "Own"}
+	for t := range slices.Max(r.Info.Tables[:]) {
+		cols = append(cols, fmt.Sprint("Dict ", t))
+	}
+	return cols
+}
+
+// tableStreamName returns the name of row k of dictReport.Tables.
+func tableStreamName(k int) string {
+	if k == tableStreams-1 {
+		k = len(simdStreamNames) - 1
+	}
+	return simdStreamNames[k]
+}
+
+// renderDicts writes the block types of rep and the stats of its dictionaries.
+func renderDicts(bw *bufio.Writer, rep *fileReport, opts statsOpts) {
+	fmt.Fprintln(bw, "\n--- Block types ---")
+	fmt.Fprintf(bw, "%-42s %8s %14s %14s\n", "Type", "Blocks", "Output", "Compressed")
+	for t, s := range rep.BlockTypes {
+		if s.Blocks > 0 {
+			fmt.Fprintf(bw, "%d %-40s %8d %14s %14s\n", t, blockTypeNames[t], s.Blocks, humanSize(int64(s.Out)), humanSize(int64(s.Comp)))
+		}
+	}
+	fmt.Fprintln(bw, "\nOutput by source:")
+	renderSources(bw, rep.TotalLitBytes, rep.TotalCopyBytes+rep.TotalRepeatBytes, rep.ContentBytes, rep.TotalEntryBytes)
+	for _, r := range rep.Dicts {
+		renderDict(bw, r, opts)
+	}
+	if rep.MoreDicts > 0 {
+		fmt.Fprintf(bw, "\n%d more dictionaries are used, which get no stats of their own beyond %d\n", rep.MoreDicts, maxStatsDicts)
+	}
+}
+
+// renderSources writes the output of blocks by source: literals, matches, of which some from the content, and phrases.
+func renderSources(bw *bufio.Writer, lits, matches, content, entries uint64) {
+	total := float64(max(lits+matches+entries, 1))
+	for _, s := range []struct {
+		name string
+		n    uint64
+	}{{"Literals", lits}, {"Matches within the output", matches - content}, {"Dictionary content", content}, {"Phrases", entries}} {
+		if s.n > 0 || s.name != "Phrases" {
+			fmt.Fprintf(bw, "  %-27s %12s  %5.1f%%\n", s.name+":", humanSize(int64(s.n)), float64(s.n)*100/total)
+		}
+	}
+}
+
+func renderDict(bw *bufio.Writer, r *dictReport, opts statsOpts) {
+	i := r.Info
+	fmt.Fprintf(bw, "\n--- Dictionary %s ---\n", dictIDString(r.ID))
+	if r.Given {
+		fmt.Fprintln(bw, "Given:            with -dict")
+	}
+	if r.Included+r.Named > 0 {
+		fmt.Fprintf(bw, "Streams:          %d (included in %d, named by ID in %d)\n", r.Included+r.Named, r.Included, r.Named)
+	}
+	fmt.Fprintf(bw, "Stored size:      %s (%d bytes)\n", humanSize(int64(r.Size)), r.Size)
+	fmt.Fprintf(bw, "Content:          %s (%d bytes), repeat position %s\n", humanSize(int64(i.ContentSize)), i.ContentSize, repeatString(i.RepeatPosition))
+	phrases, tables := "none", "none"
+	if i.PhraseEntries >= 0 {
+		phrases = fmt.Sprintf("%d phrases, %s (%d bytes)", i.PhraseEntries, humanSize(int64(i.PhraseBytes)), i.PhraseBytes)
+	}
+	if t := i.Tables; t != [5]int{} {
+		tables = fmt.Sprintf("%d tokens, %d literal lengths, %d offset symbols, %d escapes, %d literals", t[0], t[1], t[2], t[3], t[4])
+	}
+	fmt.Fprintf(bw, "Phrase book:      %s\n", phrases)
+	fmt.Fprintf(bw, "Tables:           %s\n", tables)
+	all, used := r.blocks()
+	fmt.Fprintf(bw, "Blocks using it:  %d of %d compressed, %s output from %s\n", used.Blocks, all.Blocks, humanSize(int64(used.Out)), humanSize(int64(used.Comp)))
+	if used.Blocks == 0 {
+		return
+	}
+	fmt.Fprintln(bw, "\nOutput of the blocks using it, by source:")
+	renderSources(bw, r.Literals, r.Matches, r.Content, r.Entries)
+
+	matches := sumU64(r.Reach[:])
+	fmt.Fprintln(bw, "\nContent:")
+	if i.ContentSize > 0 {
+		c := r.covered()
+		fmt.Fprintf(bw, "  Copied from:      %.1f%% of the content (%d of %d bytes)\n", float64(c)*100/float64(i.ContentSize), c, i.ContentSize)
+	}
+	fmt.Fprintf(bw, "  Matches from it:  %d, %s output\n", matches, humanSize(int64(r.Content)))
+	if matches > 0 && !opts.noHist {
+		fmt.Fprintln(bw, "  Where they start, in bytes back from the end of the content:")
+		renderHist(bw, r.Reach[:], matches)
+	}
+
+	if r.Uses != nil {
+		p := r.phraseUse(opts.allEntries)
+		fmt.Fprintln(bw, "\nPhrase book:")
+		fmt.Fprintf(bw, "  Uses:             %d, %s output\n", p.uses+r.Beyond, humanSize(int64(p.bytes)))
+		fmt.Fprintf(bw, "  Phrases used:     %d of %d (%.1f%%)\n", p.used, len(r.Uses), float64(p.used)*100/float64(max(len(r.Uses), 1)))
+		if p.uses > 0 {
+			fmt.Fprintf(bw, "  Most used:        %d%% of the %d uses below the count by the top %d, %d%% by the top %d, %d%% by the top %d\n",
+				coverPcts[0], p.uses, p.cover[0], coverPcts[1], p.cover[1], coverPcts[2], p.cover[2])
+		}
+		fmt.Fprintf(bw, "  Beyond the count: %d (uses of phrase numbers at or above the count, which copy nothing)\n", r.Beyond)
+		if len(p.list) > 0 {
+			fmt.Fprintf(bw, "\n  %8s %12s %6s %12s  %s\n", "Phrase", "Uses", "Length", "Bytes", "Text")
+			for _, n := range p.list {
+				e := r.entries[n]
+				fmt.Fprintf(bw, "  %8d %12d %6d %12d  %q\n", n, r.Uses[n], len(e), r.Uses[n]*uint64(len(e)), e)
+			}
+		}
+	}
+
+	var records uint64
+	for k := range r.Tables {
+		records += sumU64(r.Tables[k][:])
+	}
+	if records > 0 {
+		cols := r.tableColumns()
+		fmt.Fprintln(bw, "\nTables of the records of SIMD blocks using it:")
+		fmt.Fprintf(bw, "  %-16s", "Stream")
+		for _, c := range cols {
+			fmt.Fprintf(bw, " %8s", c)
+		}
+		fmt.Fprintln(bw)
+		for k := range r.Tables {
+			fmt.Fprintf(bw, "  %-16s", tableStreamName(k))
+			for _, v := range r.Tables[k][:len(cols)] {
+				fmt.Fprintf(bw, " %8d", v)
+			}
+			fmt.Fprintln(bw)
+		}
+	}
 }
 
 func renderHist(bw *bufio.Writer, h []uint64, total uint64) {
@@ -1917,8 +2839,14 @@ func chunkTypeName(b byte) string {
 		return "simd(xxh3)"
 	case chunkEOF:
 		return "eof"
+	case chunkDict:
+		return "dictionary"
+	case chunkDictID:
+		return "dictionary-id"
 	case chunkIndex:
 		return "index"
+	case chunkIndexDict:
+		return "index(dict)"
 	case chunkSearchInfo:
 		return "search-info"
 	case chunkSearchTable:
@@ -1945,15 +2873,18 @@ func chunkTypeName(b byte) string {
 
 func renderCSV(out io.Writer, reps []fileReport, opts statsOpts) error {
 	bw := bufio.NewWriter(out)
-	defer bw.Flush()
 	w := csv.NewWriter(bw)
-	defer w.Flush()
 
 	for _, rep := range reps {
-		w.Write([]string{"# file", rep.Name, "format", rep.Format, "inputSize", strconv.FormatInt(rep.InputSize, 10)})
+		ops := rep.opTypes()
+		file := []string{"# file", rep.Name, "format", rep.Format, "inputSize", strconv.FormatInt(rep.InputSize, 10)}
+		if rep.MoreDicts > 0 {
+			file = append(file, "moreDictionaries", strconv.Itoa(rep.MoreDicts))
+		}
+		w.Write(file)
 		w.Write([]string{"# section", "per-op"})
 		w.Write([]string{"type", "count", "outBytes", "headerBytes", "fusedLitBytes", "fusedOps", "minLen", "maxLen", "sumLen", "minOff", "maxOff", "sumOff"})
-		for i := range numOpTypes {
+		for i := range ops {
 			s := &rep.OpTotals[i]
 			w.Write([]string{
 				opNames[i],
@@ -1977,7 +2908,7 @@ func renderCSV(out io.Writer, reps []fileReport, opts statsOpts) error {
 			hdr = append(hdr, bucketLabel(i))
 		}
 		w.Write(hdr)
-		for i := range numOpTypes {
+		for i := range ops {
 			s := &rep.OpTotals[i]
 			row := []string{opNames[i]}
 			for _, v := range s.LenHist {
@@ -1988,7 +2919,7 @@ func renderCSV(out io.Writer, reps []fileReport, opts statsOpts) error {
 
 		w.Write([]string{"# section", "off-hist"})
 		w.Write(hdr)
-		for i := range numOpTypes {
+		for i := range ops {
 			s := &rep.OpTotals[i]
 			row := []string{opNames[i]}
 			for _, v := range s.OffHist {
@@ -2000,7 +2931,7 @@ func renderCSV(out io.Writer, reps []fileReport, opts statsOpts) error {
 		w.Write([]string{"# section", "header-size-hist"})
 		hdrSz := []string{"type", "1", "2", "3", "4", "5", "6", "7"}
 		w.Write(hdrSz)
-		for i := range numOpTypes {
+		for i := range ops {
 			s := &rep.OpTotals[i]
 			row := []string{opNames[i]}
 			for n := 1; n <= 7; n++ {
@@ -2046,19 +2977,24 @@ func renderCSV(out io.Writer, reps []fileReport, opts statsOpts) error {
 			}
 			w.Write(row)
 			w.Write([]string{"# section", "simd-streams"})
-			w.Write([]string{"stream", "entries", "values", "dataBytes", "tableBytes", "stored", "current", "codeLengths", "classLengths", "deltaLengths"})
+			modes := []string{"stored", "current", "codeLengths", "classLengths", "deltaLengths", "dictionaryTables"}[:ss.modes()]
+			w.Write(append([]string{"stream", "entries", "values", "dataBytes", "tableBytes"}, modes...))
 			for i, st := range ss.Streams {
 				row := []string{simdStreamNames[i]}
-				for _, v := range append([]uint64{st.Entries, st.Values, st.Data, st.Table}, st.Modes[:]...) {
+				for _, v := range append([]uint64{st.Entries, st.Values, st.Data, st.Table}, st.Modes[:len(modes)]...) {
 					row = append(row, strconv.FormatUint(v, 10))
 				}
 				w.Write(row)
 			}
 		}
 
+		if rep.hasDicts() {
+			csvDicts(w, &rep, opts)
+		}
+
 		if opts.perBlock {
 			w.Write([]string{"# section", "per-block"})
-			w.Write([]string{"index", "chunkType", "compSize", "uncompSize", "ops", "lit", "rep", "c1", "c2", "c2f", "c3", "c3f", "fl", "m"})
+			w.Write([]string{"index", "chunkType", "compSize", "uncompSize", "ops", "lit", "rep", "c1", "c2", "c2f", "c3", "c3f", "fl", "m", "p", "pf"}[:5+ops])
 			for _, b := range rep.Blocks {
 				row := []string{
 					strconv.Itoa(b.Index),
@@ -2067,7 +3003,7 @@ func renderCSV(out io.Writer, reps []fileReport, opts statsOpts) error {
 					strconv.Itoa(b.UncompSize),
 					strconv.FormatUint(b.totalOps(), 10),
 				}
-				for i := range numOpTypes {
+				for i := range ops {
 					row = append(row, strconv.FormatUint(b.Ops[i].Count, 10))
 				}
 				w.Write(row)
@@ -2075,5 +3011,70 @@ func renderCSV(out io.Writer, reps []fileReport, opts statsOpts) error {
 		}
 		w.Write([]string{}) // blank line between files
 	}
-	return w.Error()
+	// Small reports reach out only here.
+	w.Flush()
+	if err := w.Error(); err != nil {
+		return err
+	}
+	return bw.Flush()
+}
+
+// csvDicts writes the block types of rep and the stats of its dictionaries.
+func csvDicts(w *csv.Writer, rep *fileReport, opts statsOpts) {
+	u := func(v uint64) string { return strconv.FormatUint(v, 10) }
+	w.Write([]string{"# section", "block-types"})
+	w.Write([]string{"type", "name", "blocks", "outputBytes", "compressedBytes"})
+	for t, s := range rep.BlockTypes {
+		w.Write([]string{strconv.Itoa(t), blockTypeNames[t], u(s.Blocks), u(s.Out), u(s.Comp)})
+	}
+	w.Write([]string{"# section", "dictionaries"})
+	w.Write([]string{"id", "included", "named", "given", "storedSize", "contentSize", "repeatPosition", "phrases", "phraseBytes",
+		"tokenTables", "literalLengthTables", "offsetTables", "escapeTables", "literalTables", "blocks", "blocksUsing", "outputUsing", "compressedUsing",
+		"literals", "outputMatches", "contentMatches", "phraseOutput", "contentCopiedFrom", "contentMatchCount", "phraseUses", "phrasesUsed", "beyondCount"})
+	for _, r := range rep.Dicts {
+		i := r.Info
+		all, used := r.blocks()
+		row := []string{dictIDString(r.ID), u(r.Included), u(r.Named), strconv.FormatBool(r.Given)}
+		for _, v := range append([]int{r.Size, i.ContentSize, i.RepeatPosition, i.PhraseEntries, i.PhraseBytes}, i.Tables[:]...) {
+			row = append(row, strconv.Itoa(v))
+		}
+		p := r.phraseUse(false)
+		for _, v := range []uint64{all.Blocks, used.Blocks, used.Out, used.Comp, r.Literals, r.Matches - r.Content, r.Content, r.Entries,
+			uint64(r.covered()), sumU64(r.Reach[:]), p.uses + r.Beyond, uint64(p.used), r.Beyond} {
+			row = append(row, u(v))
+		}
+		w.Write(row)
+	}
+	w.Write([]string{"# section", "dict-reach"})
+	hdr := []string{"id"}
+	for i := range numHistBuckets {
+		hdr = append(hdr, bucketLabel(i))
+	}
+	w.Write(hdr)
+	for _, r := range rep.Dicts {
+		row := []string{dictIDString(r.ID)}
+		for _, v := range r.Reach {
+			row = append(row, u(v))
+		}
+		w.Write(row)
+	}
+	w.Write([]string{"# section", "dict-tables"})
+	w.Write([]string{"id", "stream", "stored", "current", "own", "dict0", "dict1", "dict2", "dict3"})
+	for _, r := range rep.Dicts {
+		for k, t := range r.Tables {
+			row := []string{dictIDString(r.ID), tableStreamName(k)}
+			for _, v := range t {
+				row = append(row, u(v))
+			}
+			w.Write(row)
+		}
+	}
+	w.Write([]string{"# section", "dict-phrases"})
+	w.Write([]string{"id", "phrase", "uses", "length", "bytes", "text"})
+	for _, r := range rep.Dicts {
+		for _, n := range r.phraseUse(opts.allEntries).list {
+			e := r.entries[n]
+			w.Write([]string{dictIDString(r.ID), strconv.Itoa(n), u(r.Uses[n]), strconv.Itoa(len(e)), u(r.Uses[n] * uint64(len(e))), strconv.Quote(string(e))})
+		}
+	}
 }

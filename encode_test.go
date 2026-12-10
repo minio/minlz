@@ -1068,6 +1068,10 @@ func TestMaxOffsetBoundary(t *testing.T) {
 	if testing.Short() {
 		seeds = 3
 	}
+	// One goroutine: under race, one seed runs the code, and the others run without it.
+	if race.Enabled {
+		seeds = 1
+	}
 	for _, level := range []int{LevelFastest, LevelBalanced, LevelSmallest} {
 		for delta := range 4 {
 			for seed := range seeds {
@@ -1100,23 +1104,28 @@ var simdLevels = []int{LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, 
 	LevelSuperFastSIMD | LevelSIMDDelta, LevelFastestSIMD | LevelSIMDDelta, LevelBalancedSIMD | LevelSIMDDelta}
 
 // simdTestStats adds the entry modes of the streams of SIMD block b to modes, with the literals as simdLits,
-// and how many chunks have each chunk flag to flags.
+// and how many chunks have each chunk flag to flags. b may be of type 2 or 4, whose other modes select dictionary tables.
 func simdTestStats(t testing.TB, b []byte, modes *[simdLits + 1][8]int, flags *[2]int) {
 	t.Helper()
-	_, body, err := simdHeader(b[1:])
+	_, typ, body, err := simdHeaderOf(b[1:], true)
 	if err != nil {
 		t.Fatal(err)
 	}
+	tok4 := typ == simdPhraseBlockType
 	body = body[1:]
 	entry := func(tab []byte, k int) []byte {
 		e, n := binary.Uvarint(tab)
 		mode := int(e & 7)
 		modes[k][mode]++
 		switch {
+		case mode == simdCodeLens && k == simdTok && tok4:
+			n += simdEntToks / 2
 		case mode == simdCodeLens:
 			n += simdCodeBytes[k]
-		case mode == simdDeltaLens:
+		case mode == simdDeltaLens && k == simdLits:
 			n += (simdLayouts[simdDelta].n + 1) / 2
+		case mode == simdClassLens && k == simdTok && tok4:
+			n += simdEntClassBytes
 		case mode == simdClassLens && k == simdTok:
 			n += 11
 		case mode == simdClassLens:
@@ -1366,6 +1375,10 @@ func TestSIMDEncodeNoOverlap(t *testing.T) { simdEncTiers(t, testSIMDEncodeNoOve
 func testSIMDEncodeNoOverlapModes(t *testing.T) {
 	defer func(a, b bool) { simdNoOverlap, simdLongRuns = a, b }(simdNoOverlap, simdLongRuns)
 	for _, mode := range [][2]bool{{false, false}, {true, false}, {false, true}, {true, true}} {
+		// One goroutine: under race, one mode runs the code, and the others run without it.
+		if race.Enabled && mode != [2]bool{true, true} {
+			continue
+		}
 		simdNoOverlap, simdLongRuns = mode[0], mode[1]
 		testSIMDEncodeNoOverlap(t)
 	}
@@ -1752,6 +1765,9 @@ func TestSIMDLog2Tables(t *testing.T) {
 			t.Errorf("simdMaxEntropy[%d] = %d, want %d", k, simdMaxEntropy[k], want)
 		}
 	}
+	if want := new(big.Int).Sub(pow(simdEntToks, 256), big.NewInt(1)).BitLen(); simdEntMaxEntropy != want {
+		t.Errorf("simdEntMaxEntropy = %d, want %d", simdEntMaxEntropy, want)
+	}
 	for i, got := range simdLog2Frac {
 		// round(256*log2(1+i/256)) = floor((512*log2(256+i) - 4095) / 2), which only depends on
 		// floor(512*log2(256+i)): the bit length of (256+i)^512, minus 1.
@@ -1794,7 +1810,7 @@ func TestSIMDEntropyBits(t *testing.T) {
 		if float64(low) > h {
 			t.Fatalf("%s layout %d: bound %d above entropy %.3f", name, layout, low, h)
 		}
-		e.tmp[0].setCode(k, &e.hist)
+		e.tmp[0].setCode(&e.hist, syms)
 		e.tmp[1].setClass(layout, &e.hist, syms)
 		for i, size := range []int{simdCodeBytes[k], simdClassBytes[layout]} {
 			c, ok := e.tmp[i].cost(&e.hist, syms)
@@ -1853,11 +1869,11 @@ func TestSIMDEntropyBits(t *testing.T) {
 				e.reset(src, 0, 0)
 				switch level {
 				case 0:
-					e.encodeFastBlockGo64K(src)
+					e.encodeFastBlockGo64K(src, nil)
 				case 1:
-					e.encodeBlockGo64K(src)
+					e.encodeBlockGo64K(src, nil)
 				default:
-					e.encodeBlockBetterGo64K(src)
+					e.encodeBlockBetterGo64K(src, nil, nil)
 				}
 				name := fmt.Sprintf("input %d level %d", i, level)
 				check(name, simdTok, e.tok[:e.nTok])
@@ -1942,21 +1958,26 @@ type simdAsmParser struct {
 }
 
 var simdAsmParsers = []simdAsmParser{
-	{"SuperFast", simdAsmFast, 1, MaxBlockSize, true, true, (*simdEncoder).encodeFastBlockGo},
-	{"Fastest", simdAsmBlock, 4096, MaxBlockSize, false, false, (*simdEncoder).encodeBlockGo},
-	{"Balanced", simdAsmBetter, 0, MaxBlockSize, false, false, (*simdEncoder).encodeBlockBetterGo},
-	{"SuperFast64K", simdAsmFast64K, 1, 64 << 10, true, true, (*simdEncoder).encodeFastBlockGo64K},
-	{"Fastest64K", simdAsmBlock64K, 4096, 64 << 10, false, false, (*simdEncoder).encodeBlockGo64K},
-	{"Balanced64K", simdAsmBetter64K, 0, 64 << 10, false, false, (*simdEncoder).encodeBlockBetterGo64K},
+	{"SuperFast", simdAsmFast, 1, MaxBlockSize, true, true, func(e *simdEncoder, src []byte) { e.encodeFastBlockGo(src, nil) }},
+	{"Fastest", simdAsmBlock, 4096, MaxBlockSize, false, false, func(e *simdEncoder, src []byte) { e.encodeBlockGo(src, nil) }},
+	{"Balanced", simdAsmBetter, 0, MaxBlockSize, false, false, func(e *simdEncoder, src []byte) { e.encodeBlockBetterGo(src, nil, nil) }},
+	{"SuperFast64K", simdAsmFast64K, 1, 64 << 10, true, true, func(e *simdEncoder, src []byte) { e.encodeFastBlockGo64K(src, nil) }},
+	{"Fastest64K", simdAsmBlock64K, 4096, 64 << 10, false, false, func(e *simdEncoder, src []byte) { e.encodeBlockGo64K(src, nil) }},
+	{"Balanced64K", simdAsmBetter64K, 0, 64 << 10, false, false, func(e *simdEncoder, src []byte) { e.encodeBlockBetterGo64K(src, nil, nil) }},
 }
 
 // simdParseResult is the state of a simdEncoder after a block is parsed, and the block.
 type simdParseResult struct {
-	pos, rep, chunks, size int
-	lits, out, recs, block []byte
+	pos, rep, chunks, ents, size int
+	lits, out, recs, block       []byte
 }
 
+// simdParseLevel is the level whose setup simdParseRun parses blocks after the content of a dictionary with.
+var simdParseLevel = LevelFastestSIMD
+
 // simdParseRun parses src with the Go parser of p, or its assembly version, as parse does but without the size limit.
+// With e.dict, src starts with its content, and its size must be in the size class of p. With a phrase book,
+// the parsers take entries, with the tables of blocks over 64 KiB at every size, as parse does.
 func simdParseRun(e *simdEncoder, src []byte, p simdAsmParser, asm bool) (r simdParseResult) {
 	if n := 2*len(src) + 1<<16; cap(e.out) < n {
 		e.out = make([]byte, 0, n)
@@ -1964,15 +1985,32 @@ func simdParseRun(e *simdEncoder, src []byte, p simdAsmParser, asm bool) (r simd
 	e.splitLits, e.fastCode, e.noOverlap, e.budget = false, p.fastCode, p.noOverlap, p.budget
 	e.reset(src, 0, 0)
 	e.limit = math.MaxInt / 2
-	if asm {
+	e.keys = 0
+	switch {
+	case e.dict != nil && e.dict.phrases != nil:
+		// The keys of the level of the parser. SuperFast has no setup B.
+		level := []int{simdAsmFast: LevelSuperFastSIMD, simdAsmBlock: LevelFastestSIMD, simdAsmBetter: LevelBalancedSIMD}[p.k%simdAsmFast64K]
+		e.keys = phraseKeys[level+1]
+		if level != LevelSuperFastSIMD {
+			level = simdParseLevel
+		}
+		e.parsePhrases(src, level, p.k%simdAsmFast64K, asm)
+	case e.dict != nil:
+		// The fast levels share their setup, but SuperFast has no setup B.
+		level := simdParseLevel
+		if p.k%simdAsmFast64K == simdAsmFast {
+			level = LevelSuperFastSIMD
+		}
+		e.parseDict(src, level, p.k%simdAsmFast64K, asm)
+	case asm:
 		e.parseAsm(src, p.k)
-	} else {
+	default:
 		p.parse(e, src)
 	}
 	if e.nTok > 0 {
 		e.endChunk()
 	}
-	r = simdParseResult{pos: e.pos, rep: e.rep, chunks: e.chunks, lits: append(bytes.Clone(e.lits[:e.nLits]), e.tail...),
+	r = simdParseResult{pos: e.pos, rep: e.rep, chunks: e.chunks, ents: e.ents, lits: append(bytes.Clone(e.lits[:e.nLits]), e.tail...),
 		out: bytes.Clone(e.out), recs: bytes.Clone(e.chunkRecs)}
 	r.size = e.finish()
 	r.block = bytes.Clone(e.out)
@@ -1986,8 +2024,8 @@ func simdParseDiff(g, a simdParseResult) string {
 		return matchLen(x[:n], y[:n])
 	}
 	switch {
-	case g.pos != a.pos || g.rep != a.rep || g.chunks != a.chunks:
-		return fmt.Sprintf("pos, rep, chunks %d %d %d, assembly %d %d %d", g.pos, g.rep, g.chunks, a.pos, a.rep, a.chunks)
+	case g.pos != a.pos || g.rep != a.rep || g.chunks != a.chunks || g.ents != a.ents:
+		return fmt.Sprintf("pos, rep, chunks, entries %d %d %d %d, assembly %d %d %d %d", g.pos, g.rep, g.chunks, g.ents, a.pos, a.rep, a.chunks, a.ents)
 	case !bytes.Equal(g.lits, a.lits):
 		return fmt.Sprintf("%d literals, assembly %d, first difference at %d", len(g.lits), len(a.lits), first(g.lits, a.lits))
 	case !bytes.Equal(g.out, a.out) || !bytes.Equal(g.recs, a.recs):
@@ -2264,7 +2302,7 @@ func TestEncodeBetterLTableClean(t *testing.T) {
 				tab = new([1 << 15]uint16)
 			}
 			encLPool64K.Put(tab)
-			encodeBlockBetterGo64K(dst, text[len(text)-n:])
+			encodeBlockBetterGo64K(dst, text[len(text)-n:], nil, nil, 0, 1)
 			got, _ := encLPool64K.Get().(*[1 << 15]uint16)
 			if checked = got == tab; checked && slices.ContainsFunc(tab[:], func(v uint16) bool { return v != 0 }) {
 				t.Errorf("size %d: long table not clean", n)
@@ -2469,7 +2507,7 @@ func TestUltraClassicPrices(t *testing.T) {
 						}
 						want = ultraHdr(nl) + nl + ultraClassicCopy(off, ml, nl)
 					}
-					if got := ultraEmitOp(dst, lits[:nl], off, ml, rep); got != want {
+					if got := ultraEmitOp(dst, lits[:nl], off, ml, rep, false); got != want {
 						t.Errorf("%d literals, %d bytes at offset %d, repeat %d: %d bytes, priced %d", nl, ml, off, rep, got, want)
 					}
 				}
@@ -2516,7 +2554,7 @@ func TestUltraMatchToEnd(t *testing.T) {
 		clear(src[len(src)-run:])
 		for _, short := range []bool{false, true} {
 			n := 0
-			for _, q := range new(ultraParser).parseSIMD(src, short) {
+			for _, q := range (&ultraParser{r0: 1}).parseSIMD(src, short) {
 				n += int(q.ll + q.ml)
 			}
 			if n > len(src) {
@@ -2531,7 +2569,7 @@ func TestUltraMatchToEnd(t *testing.T) {
 func TestUltraShortRepeats(t *testing.T) {
 	src := make([]byte, 4096)
 	rand.New(rand.NewSource(1)).Read(src)
-	u := new(ultraParser)
+	u := &ultraParser{r0: 1}
 	u.parseSIMD(src, true)
 	const rep = 100
 	u.opt[0] = ultraOpt{rep: rep}
@@ -2541,6 +2579,39 @@ func TestUltraShortRepeats(t *testing.T) {
 	u.relax(0, 3, []ultraMatch{{rep, 3}}, u.repFor(rep, 0))
 	if u.opt[3].mlen != 0 {
 		t.Fatalf("priced a repeat of %d bytes without literals", u.opt[3].mlen)
+	}
+}
+
+// TestUltraShortRepeatCommit checks that a match the parse commits at the end of its window is not a repeat of
+// less than 4 bytes without literals either. Overlapping entries, which keep the repeat offset 1, carry the window
+// from position 1 to an entry that ends in 'z' 3 bytes before its end, and "zzz" follows.
+func TestUltraShortRepeatCommit(t *testing.T) {
+	src := make([]byte, ultraOptNum+64)
+	rand.New(rand.NewSource(1)).Read(src)
+	end := 1 + ultraOptNum - 3
+	copy(src[end-1:], "zzzz")
+	src[end+3] = 'y'
+	var ents [][]byte
+	for p := 1; p+13 <= end; p += 8 {
+		ents = append(ents, src[p:p+13])
+	}
+	// The window goes on past end.
+	ents = append(ents, src[end-3:end+2])
+	d, err := phraseTemp(nil, ents)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := new(ultraParser)
+	u.ph, u.r0 = d.phrases.chainIndex(), 1
+	rep := 1
+	for _, q := range u.parseSIMD(src, true) {
+		off, ml := int(q.off), int(q.ml)
+		if q.ll == 0 && off == rep && ml < 4 {
+			t.Fatalf("repeat of %d bytes without literals", ml)
+		}
+		if off > 0 {
+			rep = ultraRepAfter(off, ml)
+		}
 	}
 }
 
@@ -2634,7 +2705,7 @@ func TestUltraSIMDOps(t *testing.T) {
 	for b := split; len(b) > 0; b = b[min(len(b), 64<<10):] {
 		for _, short := range []bool{false, true} {
 			rep := 1
-			for _, q := range new(ultraParser).parseSIMD(b[:min(len(b), 64<<10)], short) {
+			for _, q := range (&ultraParser{r0: 1}).parseSIMD(b[:min(len(b), 64<<10)], short) {
 				off, ml := int(q.off), int(q.ml)
 				if q.ll == 0 && off == rep && ml < 4 {
 					t.Fatalf("short %v: repeat of %d bytes without literals", short, ml)
@@ -2673,7 +2744,7 @@ func TestUltraStreamCounts(t *testing.T) {
 	u.simd, u.minRep, u.maxOff = true, 2, len(src)-1
 	u.st.init(src)
 	first := u.st
-	seqs := u.parse(src)
+	seqs := u.parse(src, 0, 1)
 	block := make([]byte, MaxEncodedLen(len(src)))
 	e := simdEncoder{out: block[1:1:len(block)]}
 	e.reset(src, 0, 0)

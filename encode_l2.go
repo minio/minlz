@@ -50,15 +50,35 @@ func hash8(u uint64, h uint8) uint32 {
 
 var encLPool sync.Pool
 
+// encodeBetterGo encodes the block after the content in buf with the Go encoders of LevelBalanced.
+func (d *Dict) encodeBetterGo(dst, buf []byte) int {
+	s0, r0 := len(d.content), d.repeat
+	setup := dictSetupFor(LevelBalanced, len(buf)-s0)
+	if setup == dictSetupB {
+		return d.encodeBetterGoB(dst, buf)
+	}
+	if len(buf) <= 64<<10 {
+		return d.dictRun(dictBetterGo64K, setup, buf, s0, func(w *dictWork) int {
+			return encodeBlockBetterGo64K(dst, buf, (*[1 << 15]uint16)(w.u16[0]), (*[1 << 12]uint16)(w.u16[1]), s0, r0)
+		})
+	}
+	return d.dictRun(dictBetterGo, setup, buf, s0, func(w *dictWork) int {
+		return encodeBlockBetterGo(dst, buf, (*[1 << 17]uint32)(w.u32[0]), (*[1 << 14]uint32)(w.u32[1]), s0, r0)
+	})
+}
+
 // encodeBlockBetter encodes a non-empty src to a guaranteed-large-enough dst. It
 // assumes that the varint-encoded length of the decompressed bytes has already
 // been written.
+//
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// The tables hold positions of the content; nil tables take zeroed ones, for s0 = 0.
 //
 // It also assumes that:
 //
 //	len(dst) >= MaxEncodedLen(len(src)) &&
 //	minNonLiteralBlockSize <= len(src) && len(src) <= maxBlockSize
-func encodeBlockBetterGo(dst, src []byte) (d int) {
+func encodeBlockBetterGo(dst, src []byte, lTable *[1 << 17]uint32, sTable *[1 << 14]uint32, s0, r0 int) (d int) {
 	// sLimit is when to stop looking for offset/length copies. The inputMargin
 	// lets us use a fast path for emitLiteral in the main loop, while we are
 	// looking for copies.
@@ -78,30 +98,31 @@ func encodeBlockBetterGo(dst, src []byte) (d int) {
 		maxSTableSize = 1 << sTableBits
 	)
 
-	var lTable *[maxLTableSize]uint32
-	if t := encLPool.Get(); t != nil {
-		lTable = t.(*[maxLTableSize]uint32)
-		*lTable = [maxLTableSize]uint32{}
-	} else {
-		lTable = new([maxLTableSize]uint32)
+	if lTable == nil {
+		if t := encLPool.Get(); t != nil {
+			lTable = t.(*[maxLTableSize]uint32)
+			*lTable = [maxLTableSize]uint32{}
+		} else {
+			lTable = new([maxLTableSize]uint32)
+		}
+		defer encLPool.Put(lTable)
+		sTable = u32Tables14.get()
+		defer u32Tables14.Put(sTable)
 	}
-	defer encLPool.Put(lTable)
-	sTable := u32Tables14.get()
-	defer u32Tables14.Put(sTable)
 
 	// Bail if we can't compress to at least this.
-	dstLimit := len(src) - len(src)>>5 - 6
+	n := len(src) - s0
+	dstLimit := n - n>>5 - 6
 
 	// nextEmit is where in src the next emitLiteral should start from.
-	nextEmit := 0
+	nextEmit := s0
 
-	// The encoded form must start with a literal, as there are no previous
+	// Without a dictionary the encoded form must start with a literal, as there are no previous
 	// bytes to copy, so we start looking for hash matches at s == 1.
-	s := 1
+	s := max(s0, 1)
 	cv := load64(src, s)
 
-	// We initialize repeat to 0, so we never match on first attempt
-	repeat := 1
+	repeat := r0
 
 	if debugEncode {
 		fmt.Println("encodeBlockBetterGo: Starting encode")
@@ -353,31 +374,31 @@ func simdBetterMaxOff(n int) [2]int {
 }
 
 // encodeBlockBetterGo parses src like the function encodeBlockBetterGo, without its size and offset limits.
-func (e *simdEncoder) encodeBlockBetterGo(src []byte) {
+// A block after the content of a dictionary starts at e.pos, and the tables hold the content; nil takes zeroed tables.
+func (e *simdEncoder) encodeBlockBetterGo(src []byte, lTable *[1 << 17]uint32, sTable *[1 << 14]uint32) {
 	const (
 		lTableBits    = 17
 		maxLTableSize = 1 << lTableBits
 		sTableBits    = 14
 		maxSTableSize = 1 << sTableBits
 	)
-	var lTable *[maxLTableSize]uint32
-	if t := encLPool.Get(); t != nil {
-		lTable = t.(*[maxLTableSize]uint32)
-		*lTable = [maxLTableSize]uint32{}
-	} else {
-		lTable = new([maxLTableSize]uint32)
+	if lTable == nil {
+		if t := encLPool.Get(); t != nil {
+			lTable = t.(*[maxLTableSize]uint32)
+			*lTable = [maxLTableSize]uint32{}
+		} else {
+			lTable = new([maxLTableSize]uint32)
+		}
+		defer encLPool.Put(lTable)
+		sTable = u32Tables14.get()
+		defer u32Tables14.Put(sTable)
 	}
-	defer encLPool.Put(lTable)
-	sTable := u32Tables14.get()
-	defer u32Tables14.Put(sTable)
 
 	sLimit := len(src) - inputMargin
-	nextEmit := 0
-	s := 1
+	nextEmit, s, repeat := e.pos, max(e.pos, 1), e.rep
 	cv := load64(src, s)
-	repeat := 1
 
-	maxOff := simdBetterMaxOff(len(src))
+	maxOff := simdBetterMaxOff(len(src) - e.pos)
 	for {
 		candidateL := 0
 		nextS := 0
@@ -526,31 +547,30 @@ emitRemainder:
 var encLPoolSIMD64K sync.Pool
 
 // encodeBlockBetterGo64K is encodeBlockBetterGo for blocks of at most 64 KB, with fewer and 16 bit table entries.
-func (e *simdEncoder) encodeBlockBetterGo64K(src []byte) {
+func (e *simdEncoder) encodeBlockBetterGo64K(src []byte, lTable *[1 << 16]uint16, sTable *[1 << 13]uint16) {
 	const (
 		lTableBits    = 16
 		maxLTableSize = 1 << lTableBits
 		sTableBits    = 13
 		maxSTableSize = 1 << sTableBits
 	)
-	var lTable *[maxLTableSize]uint16
-	if t := encLPoolSIMD64K.Get(); t != nil {
-		lTable = t.(*[maxLTableSize]uint16)
-		*lTable = [maxLTableSize]uint16{}
-	} else {
-		lTable = new([maxLTableSize]uint16)
+	if lTable == nil {
+		if t := encLPoolSIMD64K.Get(); t != nil {
+			lTable = t.(*[maxLTableSize]uint16)
+			*lTable = [maxLTableSize]uint16{}
+		} else {
+			lTable = new([maxLTableSize]uint16)
+		}
+		defer encLPoolSIMD64K.Put(lTable)
+		sTable = u16Tables13.get()
+		defer u16Tables13.Put(sTable)
 	}
-	defer encLPoolSIMD64K.Put(lTable)
-	sTable := u16Tables13.get()
-	defer u16Tables13.Put(sTable)
 
 	sLimit := len(src) - inputMargin
-	nextEmit := 0
-	s := 1
+	nextEmit, s, repeat := e.pos, max(e.pos, 1), e.rep
 	cv := load64(src, s)
-	repeat := 1
 
-	maxOff := simdBetterMaxOff(len(src))
+	maxOff := simdBetterMaxOff(len(src) - e.pos)
 	for {
 		candidateL := 0
 		nextS := 0
@@ -716,8 +736,8 @@ func putBetterLTable64K(t *[1 << 15]uint16, src []byte) {
 	encLPool64K.Put(t)
 }
 
-// encodeBlockBetterGo64K is a specialized version that handles inputs <= 64KB
-func encodeBlockBetterGo64K(dst, src []byte) (d int) {
+// encodeBlockBetterGo64K is encodeBlockBetterGo for src of at most 64 KB.
+func encodeBlockBetterGo64K(dst, src []byte, lTable *[1 << 15]uint16, sTable *[1 << 12]uint16, s0, r0 int) (d int) {
 	// sLimit is when to stop looking for offset/length copies. The inputMargin
 	// lets us use a fast path for emitLiteral in the main loop, while we are
 	// looking for copies.
@@ -734,27 +754,29 @@ func encodeBlockBetterGo64K(dst, src []byte) (d int) {
 		maxSTableSize = 1 << sTableBits
 	)
 
-	lTable, _ := encLPool64K.Get().(*[maxLTableSize]uint16)
 	if lTable == nil {
-		lTable = new([maxLTableSize]uint16)
+		lTable, _ = encLPool64K.Get().(*[maxLTableSize]uint16)
+		if lTable == nil {
+			lTable = new([maxLTableSize]uint16)
+		}
+		defer putBetterLTable64K(lTable, src)
+		sTable = u16Tables12.get()
+		defer u16Tables12.Put(sTable)
 	}
-	defer putBetterLTable64K(lTable, src)
-	sTable := u16Tables12.get()
-	defer u16Tables12.Put(sTable)
 
 	// Bail if we can't compress to at least this.
-	dstLimit := len(src) - len(src)>>5 - 6
+	n := len(src) - s0
+	dstLimit := n - n>>5 - 6
 
 	// nextEmit is where in src the next emitLiteral should start from.
-	nextEmit := 0
+	nextEmit := s0
 
-	// The encoded form must start with a literal, as there are no previous
+	// Without a dictionary the encoded form must start with a literal, as there are no previous
 	// bytes to copy, so we start looking for hash matches at s == 1.
-	s := 1
+	s := max(s0, 1)
 	cv := load64(src, s)
 
-	// We initialize repeat to 0, so we never match on first attempt
-	repeat := 1
+	repeat := r0
 
 	if debugEncode {
 		fmt.Println("encodeBlockBetterGo64K: Starting encode")
@@ -968,6 +990,321 @@ emitRemainder:
 		d += emitLiteral(dst[d:], src[nextEmit:])
 	}
 	return d
+}
+
+// encodeBetterGoB encodes the block after the content in buf at LevelBalanced with setup B, in Go.
+func (d *Dict) encodeBetterGoB(dst, buf []byte) int {
+	s0 := len(d.content)
+	if len(buf)-s0 <= minNonLiteralBlockSize {
+		return 0
+	}
+	c := dictBClassOf(len(buf) - s0)
+	dt, dts := d.dictBContent(dictBLong), d.dictBContent(dictBShort)
+	return dictBRun(dictBBalanced, c, func(t []uint32) int {
+		cl := &dictBClasses[dictBBalanced][c]
+		l := 1 << cl.bits[0]
+		return encodeBetterBlockDictB(dst, buf, t[:l], t[l:], dt, dts, cl, s0, d.repeat)
+	})
+}
+
+// encodeBetterBlockDictB encodes the block after the content in src[:s0] at LevelBalanced with setup B, starting with
+// repeat offset r0, as encodeBetterBlockAsm1K to encodeBetterBlockAsm64K do with size class c, and exactly as
+// encodeBetterBlockDictBAsm1K to 64K. The tables hold positions of the block, and dt and dts those of the content,
+// hashed as the long and the short table. Where the long table has no match at s, dt is probed before the short table,
+// and dts where neither table has a match.
+func encodeBetterBlockDictB(dst, src []byte, lTable, sTable, dt, dts []uint32, c *dictBClass, s0, r0 int) (d int) {
+	const (
+		inputMargin  = 8
+		outputMargin = 11
+		litMax       = 3 // the largest literal header in blocks of up to 64 KiB
+		// The repeat is checked at s+1, for 4 bytes.
+		repeatMask = 0xffffffff << 8
+	)
+	lh, sh := newDictHasher(c.hash, c.bits[0]), newDictHasher(4, c.bits[1])
+	ch, chs := dictBHasher(dt, dictBLong), dictBHasher(dts, dictBShort)
+	skipLog := c.skipLog & 31
+	sLimit := len(src) - inputMargin
+	n := len(src) - s0
+	dstLimit := n - outputMargin - n>>5
+	nextEmit, s, repeat := s0, max(s0, 1), r0
+	for {
+		candidate, nextS := 0, 0
+		for {
+			nextS = s + (s-nextEmit)>>skipLog + 1
+			if nextS >= sLimit {
+				goto emitRemainder
+			}
+			cv := load64(src, s)
+			hl, hs := lh.hash(cv), sh.hash(cv)
+			candidate = int(lTable[hl])
+			candidateS := int(sTable[hs])
+			lTable[hl], sTable[hs] = uint32(s), uint32(s)
+			longVal := load64(src, candidate)
+			if longVal == cv {
+				break
+			}
+			if (load64(src, s-repeat)^cv)&repeatMask == 0 {
+				base := s + 1
+				for i := base - repeat; i > 0 && base > nextEmit && src[i-1] == src[base-1]; i-- {
+					base--
+				}
+				if d+base-nextEmit+litMax >= dstLimit {
+					return 0
+				}
+				d += emitLiteral(dst[d:], src[nextEmit:base])
+				s += 5
+				s += matchAt(src, s, s-repeat)
+				d += emitRepeat(dst[d:], s-base)
+				nextEmit = s
+				if s >= sLimit {
+					goto emitRemainder
+				}
+				for i0, i1 := base+1, s-2; i0 < i1; i0, i1 = i0+2, i1-2 {
+					lTable[lh.at(src, i0)] = uint32(i0)
+					sTable[sh.at(src, i0+1)] = uint32(i0 + 1)
+					lTable[lh.at(src, i1)] = uint32(i1)
+					sTable[sh.at(src, i1+1)] = uint32(i1 + 1)
+				}
+				continue
+			}
+			if uint32(longVal) == uint32(cv) {
+				break
+			}
+			if candidate = int(dt[ch.hash(cv)]); uint32(cv) == load32(src, candidate) {
+				break
+			}
+			if uint32(cv) == load32(src, candidateS) {
+				// A long match at s+1 goes first.
+				h := lh.hash(cv >> 8)
+				candidate = int(lTable[h])
+				lTable[h] = uint32(s + 1)
+				if uint32(cv>>8) == load32(src, candidate) {
+					s++
+					break
+				}
+				candidate = candidateS
+				break
+			}
+			if candidate = int(dts[chs.hash(cv)]); uint32(cv) == load32(src, candidate) {
+				break
+			}
+			s = nextS
+		}
+
+		for candidate > 0 && s > nextEmit && src[candidate-1] == src[s-1] {
+			candidate--
+			s--
+		}
+		if d+s-nextEmit+litMax >= dstLimit {
+			return 0
+		}
+		base := s
+		length := 4 + matchAt(src, s+4, candidate+4)
+		offset := base - candidate
+		// A match of 4 bytes at a copy3 offset saves nothing, unless it is a repeat.
+		if length == 4 && offset > maxCopy2Offset && offset != repeat {
+			s = nextS + 1
+			continue
+		}
+		repeat = offset
+		s = base + length
+		switch litLen := base - nextEmit; {
+		case litLen == 0:
+			d += emitCopy(dst[d:], offset, length)
+		case offset < minCopy2Offset || litLen > maxCopy2Lits || offset > maxCopy2Offset && litLen > maxCopy3Lits:
+			d += emitLiteral(dst[d:], src[nextEmit:base])
+			d += emitCopy(dst[d:], offset, length)
+		case offset > maxCopy2Offset:
+			d += emitCopyLits3(dst[d:], src[nextEmit:base], offset, length)
+		default:
+			d += emitCopyLits2(dst[d:], src[nextEmit:base], offset, length)
+		}
+		nextEmit = s
+		if s >= sLimit {
+			goto emitRemainder
+		}
+		if d >= dstLimit {
+			return 0
+		}
+		// The two ends of the match, then every other position from base+2 and from the middle in the long table.
+		i0, i1 := base+1, s-2
+		x0, x1 := load64(src, i0), load64(src, i1)
+		lTable[lh.hash(x0)] = uint32(i0)
+		lTable[lh.hash(x1)] = uint32(i1)
+		sTable[sh.hash(x0>>8)] = uint32(i0 + 1)
+		sTable[sh.hash(x1>>8)] = uint32(i1 + 1)
+		for i0, i2 := i0+1, (i0+i1+1)>>1; i2 < i1-1; i0, i2 = i0+2, i2+2 {
+			lTable[lh.at(src, i0)] = uint32(i0)
+			lTable[lh.at(src, i2)] = uint32(i2)
+		}
+	}
+
+emitRemainder:
+	if d+len(src)-nextEmit+litMax >= dstLimit {
+		return 0
+	}
+	d += emitLiteral(dst[d:], src[nextEmit:])
+	return d
+}
+
+// encodeBlockBetterGoB parses the block after the content in src at e.pos like encodeBlockBetterGo64K, with setup B,
+// and exactly as encodeBetterBlockSIMDDictBAsm1K to 64K. The tables of size class c hold positions of the block,
+// and dt and dts those of the content, probed as encodeBetterBlockDictB does.
+func (e *simdEncoder) encodeBlockBetterGoB(src []byte, lTable, sTable, dt, dts []uint32, c *dictBClass) {
+	lh, sh := newDictHasher(c.hash, c.bits[0]), newDictHasher(4, c.bits[1])
+	ch, chs := dictBHasher(dt, dictBLong), dictBHasher(dts, dictBShort)
+	sLimit := len(src) - inputMargin
+	nextEmit, s, repeat := e.pos, max(e.pos, 1), e.rep
+	cv := load64(src, s)
+
+	maxOff := simdBetterMaxOff(len(src) - e.pos)
+	for {
+		candidateL := 0
+		nextS := 0
+		base, offset, length, rep := 0, 0, 0, false
+		for {
+			nextS = s + min(100, (s-nextEmit)>>7+1)
+			if nextS > sLimit {
+				goto emitRemainder
+			}
+			hashL, hashS := lh.hash(cv), sh.hash(cv)
+			candidateL = int(lTable[hashL])
+			candidateS := int(sTable[hashS])
+			lTable[hashL] = uint32(s)
+			sTable[hashS] = uint32(s)
+
+			valLong := load64(src, candidateL)
+			valShort := load64(src, candidateS)
+			if cv == valLong {
+				break
+			}
+
+			const checkRep = 1
+			const wantRepeatBytes = 4
+			const repeatMask = ((1 << (wantRepeatBytes * 8)) - 1) << (8 * checkRep)
+			if cv&repeatMask == load64(src, s-repeat)&repeatMask {
+				base = s + checkRep
+				for i := base - repeat; base > nextEmit && i > 0 && load8(src, i-1) == load8(src, base-1); {
+					i--
+					base--
+				}
+				offset, length, rep = repeat, matchAt(src, base, base-repeat), true
+				break
+			}
+
+			if uint32(cv) == uint32(valLong) {
+				break
+			}
+			if candidateL = int(dt[ch.hash(cv)]); uint32(cv) == load32(src, candidateL) {
+				break
+			}
+			if uint32(cv) == uint32(valShort) {
+				hashL = lh.hash(cv >> 8)
+				candidateL = int(lTable[hashL])
+				lTable[hashL] = uint32(s + 1)
+				if uint32(cv>>8) == load32(src, candidateL) {
+					s++
+					break
+				}
+				candidateL = candidateS
+				break
+			}
+			if candidateL = int(dts[chs.hash(cv)]); uint32(cv) == load32(src, candidateL) {
+				break
+			}
+			cv = load64(src, nextS)
+			s = nextS
+		}
+
+		if !rep {
+			for candidateL > 0 && s > nextEmit && load8(src, candidateL-1) == load8(src, s-1) {
+				candidateL--
+				s--
+			}
+			base = s
+			offset = base - candidateL
+			length = matchAt(src, base, candidateL)
+			if length <= 5 && offset > maxOff[length&1] && repeat != offset {
+				s = nextS + 1
+				if s >= sLimit {
+					goto emitRemainder
+				}
+				cv = load64(src, s)
+				continue
+			}
+		}
+
+		// A match of simdMaxLen+1 bytes needs an escape, so leave its last byte as a literal.
+		if length == simdMaxLen+1 {
+			length--
+		}
+		if !e.fast(src, nextEmit, base, base+length, offset) {
+			if rep {
+				e.emitRepeatLits(src[nextEmit:base], length)
+			} else {
+				e.emitCopyLits(src[nextEmit:base], offset, length)
+			}
+		} else if rep {
+			e.putLits(src, nextEmit, base-nextEmit)
+			if e.putMatch(1|e.putLL(base-nextEmit), offset, length) {
+				e.endChunk()
+			}
+		} else {
+			e.putBits(e.putOffset(offset))
+			e.putLits(src, nextEmit, base-nextEmit)
+			if e.putMatch(e.putLL(base-nextEmit), offset, length) {
+				e.endChunk()
+			}
+		}
+		repeat = e.rep
+		s = base + length
+		nextEmit = s
+		if s >= sLimit {
+			goto emitRemainder
+		}
+
+		if rep {
+			index0 := base + 1
+			index1 := s - 2
+			for index0 < index1 {
+				cv0 := load64(src, index0)
+				cv1 := load64(src, index1)
+				lTable[lh.hash(cv0)] = uint32(index0)
+				sTable[sh.hash(cv0>>8)] = uint32(index0 + 1)
+				lTable[lh.hash(cv1)] = uint32(index1)
+				sTable[sh.hash(cv1>>8)] = uint32(index1 + 1)
+				index0 += 2
+				index1 -= 2
+			}
+			cv = load64(src, s)
+			continue
+		}
+
+		index0 := base + 1
+		index1 := s - 2
+		cv0 := load64(src, index0)
+		cv1 := load64(src, index1)
+		lTable[lh.hash(cv0)] = uint32(index0)
+		sTable[sh.hash(cv0>>8)] = uint32(index0 + 1)
+		lTable[lh.hash(cv1)] = uint32(index1)
+		sTable[sh.hash(cv1>>8)] = uint32(index1 + 1)
+		index0 += 1
+		index1 -= 1
+		cv = load64(src, s)
+
+		index2 := (index0 + index1 + 1) >> 1
+		for index2 < index1 {
+			lTable[lh.at(src, index0)] = uint32(index0)
+			lTable[lh.at(src, index2)] = uint32(index2)
+			index0 += 2
+			index2 += 2
+		}
+	}
+
+emitRemainder:
+	if nextEmit < len(src) {
+		e.emitLiterals(src[nextEmit:])
+	}
 }
 
 /*
