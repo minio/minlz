@@ -358,7 +358,8 @@ func sameContent(t *testing.T, name string, mine, dict []byte, size int) {
 	}
 }
 
-// loadSamples returns the files in a tar, or the first 4 MiB of any other file in 4 KiB pieces.
+// loadSamples returns the files in a tar, cut to their first 128 KiB as zstd cuts them, or the first 4 MiB
+// of any other file in 4 KiB pieces.
 func loadSamples(fn string) ([][]byte, error) {
 	f, err := os.Open(fn)
 	if err != nil {
@@ -377,7 +378,7 @@ func loadSamples(fn string) ([][]byte, error) {
 				return nil, err
 			}
 			if h.Typeflag == tar.TypeReg && h.Size > 0 {
-				b, err := io.ReadAll(tr)
+				b, err := io.ReadAll(io.LimitReader(tr, 128<<10))
 				if err != nil {
 					return nil, err
 				}
