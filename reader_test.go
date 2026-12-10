@@ -1494,6 +1494,15 @@ func TestReaderDictChunks(t *testing.T) {
 			}
 		}
 	}
+
+	// IndexStream checks the sizes of chunks as readers do (SPEC.md 4.4, 4.5).
+	s3 := slices.Concat(hdr, dictChunk, c3)
+	long := testDictChunk(chunkTypeMinLZCompressedData, make([]byte, 4), append(binary.AppendUvarint([]byte{0}, minLZDictBlockType<<24|1), 0, 0))
+	for name, s := range map[string][]byte{
+		"block larger than its output": slices.Concat(s3, long, testEOF(len(src)+1)),
+	} {
+		testDictErr(t, name, s, ErrCorrupt, ErrCorrupt, ReaderDicts(d))
+	}
 }
 
 // TestReaderDictBlockSize checks that a dictionary block whose content and output exceed the maximum block size is
