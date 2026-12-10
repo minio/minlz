@@ -5627,3 +5627,43 @@ func TestSearchDictFramingSticky(t *testing.T) {
 		}
 	}
 }
+
+// TestSearchIdentifierSticky checks that a rejected stream identifier stops the searcher, as the framing errors of
+// TestSearchDictFramingSticky do: a second search must not search the rejected stream with the state of the one before.
+func TestSearchIdentifierSticky(t *testing.T) {
+	d, err := NewDict(testDictRecords(1, 1<<10), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := testDictRecords(2, 4<<10)
+	encode := func(opts ...WriterOption) []byte {
+		var buf bytes.Buffer
+		w := NewWriter(&buf, opts...)
+		if _, err := w.Write(data); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return buf.Bytes()
+	}
+	a, b := encode(WriterDict(d)), encode()
+	id := 4 + (int(b[1]) | int(b[2])<<8 | int(b[3])<<16)
+	magic := slices.Clone(b)
+	magic[4] ^= 0x20
+	for _, tc := range []struct {
+		name   string
+		stream []byte
+		want   error
+	}{
+		{"unknown identifier", slices.Concat(a, magic), ErrUnsupported},
+		{"short identifier", slices.Concat(a, []byte{ChunkTypeStreamIdentifier, 5, 0, 0}, []byte(magicBody), b[id:]), ErrCorrupt},
+	} {
+		s := NewBlockSearcher(bytes.NewReader(tc.stream))
+		for i := range 2 {
+			if err := s.Search(data[:8], func(SearchResult) error { return nil }); !errors.Is(err, tc.want) {
+				t.Errorf("%s: search %d: %v, want %v", tc.name, i, err, tc.want)
+			}
+		}
+	}
+}

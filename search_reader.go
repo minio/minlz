@@ -567,14 +567,17 @@ func (s *BlockSearcher) Search(pattern []byte, fn func(r SearchResult) error) er
 			continue
 
 		case ChunkTypeStreamIdentifier:
+			// A later search would read on with the state of the stream before, or from inside the identifier.
 			if chunkLen < magicBodyLen || chunkLen > len(s.tmp) {
-				return errIdentifierLen(chunkLen)
+				s.err = errIdentifierLen(chunkLen)
+				return s.err
 			}
 			if !s.readFull(s.tmp[:chunkLen]) {
 				return s.err
 			}
 			id, err := parseMinLZStreamID(s.tmp[:chunkLen])
 			if err != nil {
+				s.err = err
 				return err
 			}
 			// A concatenated stream starts here. Scan any held-back tail block
