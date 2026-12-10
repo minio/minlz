@@ -715,8 +715,9 @@ func runBenchStream(quiet *bool, filename string, err error, bench *int, verify 
 	// Input file.
 	file, size, _ := openFile(filename, false)
 	// A download may not declare its size, which is then -1.
+	// ReadFrom grows a full buffer before the read that finds the end, so leave room for that read.
 	var in bytes.Buffer
-	in.Grow(int(max(size, 0)))
+	in.Grow(int(max(size, 0)) + bytes.MinRead)
 	_, err = in.ReadFrom(file)
 	exitErr(err)
 	file.Close()
