@@ -403,6 +403,13 @@ func TestDecodeDictMissing(t *testing.T) {
 		if _, err := DecodedLen(b); err != ErrDictMissing {
 			t.Errorf("type %d: DecodedLen got %v", typ, err)
 		}
+		if ok, n, err := IsMinLZ(b); !ok || n != 100 || err != ErrDictMissing {
+			t.Errorf("type %d: IsMinLZ got %v, %d, %v", typ, ok, n, err)
+		}
+		big := append([]byte{0}, binary.AppendUvarint(nil, typ<<24|MaxBlockSize+1)...)
+		if ok, _, err := IsMinLZ(append(big, 0)); ok || err != ErrTooLarge {
+			t.Errorf("type %d above MaxBlockSize: IsMinLZ got %v, %v", typ, ok, err)
+		}
 	}
 }
 

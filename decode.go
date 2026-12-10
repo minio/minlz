@@ -114,6 +114,7 @@ func DecodedLen(src []byte) (int, error) {
 
 // IsMinLZ returns whether the block is a minlz block
 // and returns the size of the decompressed block.
+// A block that needs a dictionary returns true and its size with ErrDictMissing: Dict.Decode decodes it.
 func IsMinLZ(src []byte) (ok bool, size int, err error) {
 	ok, _, _, _, size, err = isMinLZ(src)
 	return
@@ -140,7 +141,11 @@ func isMinLZ(src []byte) (ok, literals, simd bool, block []byte, size int, err e
 	src = src[1:]
 	if v, n := binary.Uvarint(src); n > 0 && v >= 1<<24 {
 		if t := v >> 24; t >= simdDictBlockType && t <= minLZPhraseBlockType {
-			return false, false, false, nil, 0, ErrDictMissing
+			// Callers that see ok allocate the size.
+			if size = int(v & (1<<24 - 1)); size > MaxBlockSize {
+				return false, false, false, nil, 0, ErrTooLarge
+			}
+			return true, false, false, nil, size, ErrDictMissing
 		}
 		size, block, err = simdHeader(src)
 		return err == nil, false, err == nil, block, size, err
