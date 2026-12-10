@@ -244,6 +244,7 @@ type lazyBlock struct {
 	decompLen int    // decompressed size; avoids decode to get length
 	decoded   []byte // cached result; nil until first decode
 	ignoreCRC bool
+	deferred  bool // skipped after deferral: counted in BlocksDeferredSkipped
 }
 
 func (lb *lazyBlock) decode() []byte {
@@ -780,10 +781,9 @@ func (s *BlockSearcher) Search(pattern []byte, fn func(r SearchResult) error) er
 			lead := s.lead
 			s.lead = 0
 			// A valid chunk holds a block of its size less 14 bytes at least: a checksum and a block
-			// header of up to 10 bytes. A match from the skipped block before can pass a shorter block,
-			// whose table then lacks it: decode the skipped block first, so the boundary checks below
-			// see its tail.
-			if lead > 0 && chunkLen-14 < len(pattern)-1 {
+			// header of up to 10 bytes. When the table can't rule out a match from the skipped block
+			// before, decode that block first, so the boundary checks below see its tail.
+			if lead > 0 && !leadCovered(&s.blockInfo, s.blockTable, pattern, lead, chunkLen-14) {
 				if err := s.lookBack(nil, pattern, lead, s.blockStart); err != nil {
 					return err
 				}
@@ -938,7 +938,7 @@ func (s *BlockSearcher) Search(pattern []byte, fn func(r SearchResult) error) er
 			s.tailRescue = false
 			lead := s.lead
 			s.lead = 0
-			if lead > 0 && chunkLen-checksumSize < len(pattern)-1 {
+			if lead > 0 && !leadCovered(&s.blockInfo, s.blockTable, pattern, lead, chunkLen-checksumSize) {
 				if err := s.lookBack(nil, pattern, lead, s.blockStart); err != nil {
 					return err
 				}
@@ -1438,6 +1438,7 @@ func (s *BlockSearcher) resolvePending(pattern []byte, fn func(SearchResult) err
 			}
 		}
 		s.prevLazyStore = p.lazy
+		s.prevLazyStore.deferred = true
 		s.prevLazy = &s.prevLazyStore
 		s.prevBlock = nil
 		s.tailBuf = s.tailBuf[:0]
@@ -1535,6 +1536,9 @@ func (s *BlockSearcher) lookBack(blk, pattern []byte, lead int, blockOff int64) 
 	if s.collectStats {
 		// Re-classify the block: decoded for the boundary scan, not skipped.
 		s.stats.BlocksSkipped--
+		if lb.deferred {
+			s.stats.BlocksDeferredSkipped--
+		}
 		s.stats.CompBytesSkipped -= int64(len(lb.chunkData))
 		s.stats.BlocksSearched++
 		s.stats.BlocksBoundaryScanned++
@@ -1664,6 +1668,23 @@ func patternLead(cfg *SearchTableConfig, pattern []byte) int {
 		return max(bytes.Index(pattern, cfg.longPrefix), 0)
 	}
 	return 0
+}
+
+// leadCovered reports whether a block of n bytes at least, with a table of cfg (nil if it has none), can be decided
+// while the skipped block before it is held with lead. The table rules out a match from the last lead bytes of the
+// skipped block when the block holds the match up to the end of the window after its first prefix: a match can pass
+// a shorter block, and a final block lacks the window after a prefix-only pattern. A table with a smaller lead, of
+// another config, has that prefix in the skipped block. A block without a table is decoded, and lookBack checks it.
+func leadCovered(cfg *SearchTableConfig, table, pattern []byte, lead, n int) bool {
+	if table == nil {
+		return n >= len(pattern)-1
+	}
+	j := patternLead(cfg, pattern)
+	end := len(pattern)
+	if cfg.tableType == searchTableTypeLongPrefix {
+		end = max(end, j+len(cfg.longPrefix)+int(cfg.matchLen)+int(cfg.extras))
+	}
+	return lead <= j && n >= end-1
 }
 
 // leadContinues reports whether blk starts with pattern[k:], or is a start of

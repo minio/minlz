@@ -610,9 +610,13 @@ in block N+1's table of the same configuration, so that table neither skips nor 
 (B.4) block N+1 while one is possible, and the check above sees it. A table of another
 configuration, with `j'` bytes before its first prefix, rules out such a match only for
 `k` up to `j'`, and a shorter block N+1 can be skipped or deferred while the match goes on
-in the blocks after it. So before skipping or deferring block N+1 on a table with `j'`
-less than `j`, and before deciding on a shorter block N+1, the searcher decodes block N,
-and the boundary checks of B.3 decide.
+in the blocks after it. For a prefix-only pattern (B.4.3) the window after the first prefix
+ends past the match, so the table of a final block N+1 with fewer than
+`j' - 1 + len(prefix) + matchLen + Extra Matches` bytes lacks it, and its empty table
+doesn't rule out the match. So before skipping or deferring block N+1 on a table with `j'`
+less than `j`, before deciding on a block N+1 of fewer than `len(pattern) - 1` bytes, and,
+for a prefix-only pattern, of fewer bytes than the bound above, the searcher decodes block
+N, and the boundary checks of B.3 decide.
 
 ### B.3 Searcher: Previous Block Access
 

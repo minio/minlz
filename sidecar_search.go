@@ -163,6 +163,7 @@ type lazyMainBlock struct {
 	ignoreCRC  bool
 	maxBlock   int
 	simd       bool
+	deferred   bool // the deferred block: counted in BlocksDeferredSkipped if it is skipped
 }
 
 // NewSidecarSearcher creates a searcher reading the sidecar sequentially
@@ -458,7 +459,7 @@ func (s *SidecarSearcher) Search(pattern []byte, fn func(SearchResult) error) er
 					}
 					lead = 0
 				}
-				skip, anyUsable, emptySkip, skipLead := s.blockDecision(tables, pattern)
+				skip, anyUsable, by := s.blockDecision(tables, pattern)
 				if s.bail && !anyUsable {
 					return ErrSearchTablesUnusable
 				}
@@ -471,10 +472,9 @@ func (s *SidecarSearcher) Search(pattern []byte, fn func(SearchResult) error) er
 					if err := flushBatch(); err != nil {
 						return err
 					}
-					// The table proving the skip rules out a match from the skipped block before only up
-					// to its own lead into this block; with several configs, decode that block when its
-					// lead is more, so the boundary check below sees its tail.
-					if lead > skipLead {
+					// When the table proving the skip can't rule out a match from the skipped block
+					// before, decode that block, so the boundary check below sees its tail.
+					if lead > 0 && !leadCovered(&by.cfg, by.table, pattern, lead, ref.uncompSize) {
 						if err := s.lookBack(nil, pattern, lead, ref.offset); err != nil {
 							return err
 						}
@@ -500,7 +500,7 @@ func (s *SidecarSearcher) Search(pattern []byte, fn func(SearchResult) error) er
 					s.tailBuf = s.tailBuf[:0]
 					// An all-zero table can't prove absence in a no-overlap final
 					// block; remember it so end-of-stream scans this block.
-					s.tailRescue = emptySkip
+					s.tailRescue = tableAllZero(by.table)
 					s.tailRescueRef = ref
 					s.tailRescueOff = s.blockStart
 					if len(s.deferred) > 0 {
@@ -509,7 +509,7 @@ func (s *SidecarSearcher) Search(pattern []byte, fn func(SearchResult) error) er
 						}
 					}
 					s.blockStart += int64(ref.uncompSize)
-					s.lead = skipLead
+					s.lead = patternLead(&by.cfg, pattern)
 					continue
 				}
 				// Deferred-decode optimisation (SPEC §B.4): when the table
@@ -544,6 +544,7 @@ func (s *SidecarSearcher) Search(pattern []byte, fn func(SearchResult) error) er
 								ignoreCRC:  s.ignoreCRC,
 								maxBlock:   s.maxBlock,
 								simd:       s.simd,
+								deferred:   true,
 							}
 							// Do NOT advance blockStart here — the deferred
 							// resolution path advances it: processBlock advances
@@ -823,13 +824,13 @@ func (s *SidecarSearcher) resolveSideDeferred(nextTables []blockTableEntry, batc
 //   - If no tables are usable (or none are present at all), the caller falls
 //     back to decode (or bails).
 //
-// lead is the patternLead of the table that proves absence.
-func (s *SidecarSearcher) blockDecision(tables []blockTableEntry, pattern []byte) (skip, anyUsable, emptySkip bool, lead int) {
+// by is the table that proves absence.
+func (s *SidecarSearcher) blockDecision(tables []blockTableEntry, pattern []byte) (skip, anyUsable bool, by *blockTableEntry) {
 	if len(tables) == 0 {
 		if s.collectStats {
 			s.stats.TablesMissing++
 		}
-		return false, false, false, 0
+		return false, false, nil
 	}
 	for i := range tables {
 		t := &tables[i]
@@ -844,9 +845,7 @@ func (s *SidecarSearcher) blockDecision(tables []blockTableEntry, pattern []byte
 		}
 		anyUsable = true
 		if !mightMatch {
-			// emptySkip: an all-zero table can't prove absence in a no-overlap
-			// final block, so the caller must scan that block at end-of-stream.
-			return true, true, tableAllZero(t.table), patternLead(&t.cfg, pattern)
+			return true, true, t
 		}
 	}
 	if !anyUsable {
@@ -854,7 +853,7 @@ func (s *SidecarSearcher) blockDecision(tables []blockTableEntry, pattern []byte
 			s.stats.TablesUnusable++
 		}
 	}
-	return false, anyUsable, false, 0
+	return false, anyUsable, nil
 }
 
 // decodeBatch issues one (or, in pathological cases, more) ReadAt(s) to fetch
@@ -1093,6 +1092,9 @@ func (s *SidecarSearcher) lookBack(blk, pattern []byte, lead int, nextOff int64)
 	if s.collectStats {
 		// Re-classify the block: decoded for the boundary scan, not skipped. countSkipped counted it already.
 		s.stats.BlocksSkipped--
+		if lb.deferred {
+			s.stats.BlocksDeferredSkipped--
+		}
 		s.stats.CompBytesSkipped -= nextOff - lb.offset - 4
 		s.stats.BlocksSearched++
 		s.stats.BlocksBoundaryScanned++
