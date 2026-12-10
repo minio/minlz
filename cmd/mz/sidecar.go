@@ -15,6 +15,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"flag"
 	"fmt"
@@ -217,7 +218,7 @@ func mainSidecarExtract(args []string) {
 	var (
 		fs = flag.NewFlagSet("sidecar extract", flag.ExitOnError)
 
-		outFile   = fs.String("o", "", "Sidecar output filename (default: <input>"+minlzSidecarExt+"; for a link, <the file it names>"+minlzSidecarExt+")")
+		outFile   = fs.String("o", "", "Sidecar output filename (default: <input>"+minlzSidecarExt+", or with -newstream <newstream>"+minlzSidecarExt+"; for a link, <the file it names>"+minlzSidecarExt+")")
 		newStream = fs.String("newstream", "", "If set, also write a stripped main stream (without search indexes) here")
 		safe      = fs.Bool("safe", false, "Do not overwrite existing files")
 		quiet     = fs.Bool("q", false, "Quiet")
@@ -230,8 +231,9 @@ func mainSidecarExtract(args []string) {
 The original chunks (0x44/0x45/0x46) are preserved verbatim — no rebuilding.
 
 If --newstream is supplied, the main stream is also written there minus the
-search-index chunks; sidecar offsets reference the new layout. A fresh seek
-index is appended to --newstream so it remains independently seekable.
+search-index chunks; sidecar offsets reference the new layout, so the sidecar
+is named after it by default. A fresh seek index is appended to --newstream so
+it remains independently seekable.
 
 Without --newstream, sidecar offsets reference the original input layout and
 the original file must be used for searching.
@@ -252,7 +254,7 @@ Options:`)
 	src := rest[0]
 	dst := *outFile
 	if dst == "" {
-		dst = sidecarName(src)
+		dst = sidecarName(cmp.Or(*newStream, src))
 	}
 	if samePath(src, dst) {
 		exitErr(fmt.Errorf("sidecar destination %q would overwrite the input %q", dst, src))
