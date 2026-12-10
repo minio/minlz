@@ -2810,6 +2810,23 @@ func FuzzSearchRoundtrip(f *testing.F) {
 					}
 				}
 			}
+			// With a second config the table of either can skip a block, and the bytes before
+			// their first prefixes differ.
+			if usePrefix {
+				var built bytes.Buffer
+				second := NewSearchTableConfig().WithMatchLen(matchLen).WithBytePrefix(pattern[0])
+				if err := BuildSidecar(&built, bytes.NewReader(main.Bytes()), SidecarSearchTable(cfg), SidecarSearchTable(second), SidecarConcurrency(1)); err != nil {
+					t.Fatalf("BuildSidecar: %v", err)
+				}
+				ft := newForwardTester(t, data, pattern, fwd)
+				if err := NewSidecarSearcher(bytes.NewReader(main.Bytes()), bytes.NewReader(built.Bytes())).Search(pattern, ft.callback); err != nil {
+					t.Fatalf("sidecar with 2 configs: search failed: %v", err)
+				}
+				ft.done()
+				if !slices.Equal(ft.found, expected) {
+					t.Fatalf("sidecar with 2 configs: found %v, want %v", ft.found, expected)
+				}
+			}
 		}
 	})
 }
@@ -4351,6 +4368,12 @@ func TestSearchLeadBeforePrefix(t *testing.T) {
 			checkSearchMatches(t, name+", inline", bs, pat, end+d)
 			ss := NewSidecarSearcher(bytes.NewReader(main.Bytes()), bytes.NewReader(side.Bytes()), BlockSearchCollectStats())
 			checkSearchMatches(t, name+", sidecar", ss, pat, end+d)
+			// The table of another config can skip the next block, as its first window of the pattern is in this one.
+			var built bytes.Buffer
+			if err := BuildSidecar(&built, bytes.NewReader(main.Bytes()), SidecarSearchTable(tc.cfg), SidecarSearchTable(ml4.WithBytePrefix('Q'))); err != nil {
+				t.Fatal(err)
+			}
+			checkSearchMatches(t, name+", sidecar with 2 configs", NewSidecarSearcher(bytes.NewReader(main.Bytes()), bytes.NewReader(built.Bytes())), pat, end+d)
 			if !tc.dense {
 				continue
 			}
@@ -4371,37 +4394,48 @@ func TestSearchLeadBeforePrefix(t *testing.T) {
 
 	// Across a block shorter than the bytes before the first prefix: "QQQ" is split over block 0 and a block of
 	// 1 or 2 bytes, which EncodeBuffer makes from input that ends just into a block, and ",wxyzab" starts block 2.
-	pat := []byte("QQQ,wxyzab")
-	for _, cfg := range []SearchTableConfig{ml4.WithBytePrefix(','), ml4.WithLongPrefix([]byte(",w"))} {
-		for _, split := range [][2]int{{1, 1}, {1, 2}, {2, 1}} {
-			k, m := split[0], split[1]
-			first := append(bytes.Clone(base[:minBlockSize-k]), pat[:k+m]...)
-			rest := append(bytes.Clone(pat[k+m:]), base[:2*minBlockSize]...)
-			write := func(w *Writer) {
-				if err := w.EncodeBuffer(bytes.Clone(first)); err != nil {
+	// With the decoy, block 0 holds the first window of the pattern but not the second: it is deferred, then
+	// skipped on the table of block 1, which lacks the second window too.
+	for _, tc := range []struct {
+		pat, decoy string
+		splits     [][2]int
+	}{
+		{"QQQ,wxyzab", "", [][2]int{{1, 1}, {1, 2}, {2, 1}}},
+		{"QQQ,wxyz,wabcd", ",wxyz,", [][2]int{{1, 3}, {2, 6}}},
+	} {
+		pat := []byte(tc.pat)
+		for _, cfg := range []SearchTableConfig{ml4.WithBytePrefix(','), ml4.WithLongPrefix([]byte(",w"))} {
+			for _, split := range tc.splits {
+				k, m := split[0], split[1]
+				first := append(bytes.Clone(base[:minBlockSize-k]), pat[:k+m]...)
+				copy(first[64:], tc.decoy)
+				rest := append(bytes.Clone(pat[k+m:]), base[:2*minBlockSize]...)
+				write := func(w *Writer) {
+					if err := w.EncodeBuffer(bytes.Clone(first)); err != nil {
+						t.Fatal(err)
+					}
+					if err := w.EncodeBuffer(bytes.Clone(rest)); err != nil {
+						t.Fatal(err)
+					}
+					if err := w.Close(); err != nil {
+						t.Fatal(err)
+					}
+				}
+				var main, side, inline, built bytes.Buffer
+				write(NewWriter(&main, WriterSearchTable(cfg), WriterBlockSize(minBlockSize), WriterConcurrency(1), WriterSidecar(&side)))
+				write(NewWriter(&inline, WriterSearchTable(cfg), WriterBlockSize(minBlockSize), WriterConcurrency(1)))
+				if err := BuildSidecar(&built, bytes.NewReader(main.Bytes()), SidecarSearchTable(cfg)); err != nil {
 					t.Fatal(err)
 				}
-				if err := w.EncodeBuffer(bytes.Clone(rest)); err != nil {
-					t.Fatal(err)
+				name := fmt.Sprintf("%s, type %d, %d bytes, then a block of %d", tc.pat, cfg.tableType, k, m)
+				bs := NewBlockSearcher(bytes.NewReader(inline.Bytes()), BlockSearchCollectStats())
+				checkSearchMatches(t, name+", inline", bs, pat, minBlockSize-k)
+				if st := bs.Stats(); st.TablesMissing != 0 || tc.decoy != "" && st.BlocksDeferred == 0 {
+					t.Fatalf("%s: %d blocks without a table, %d deferred", name, st.TablesMissing, st.BlocksDeferred)
 				}
-				if err := w.Close(); err != nil {
-					t.Fatal(err)
-				}
+				checkSearchMatches(t, name+", sidecar", NewSidecarSearcher(bytes.NewReader(main.Bytes()), bytes.NewReader(side.Bytes())), pat, minBlockSize-k)
+				checkSearchMatches(t, name+", built sidecar", NewSidecarSearcher(bytes.NewReader(main.Bytes()), bytes.NewReader(built.Bytes())), pat, minBlockSize-k)
 			}
-			var main, side, inline, built bytes.Buffer
-			write(NewWriter(&main, WriterSearchTable(cfg), WriterBlockSize(minBlockSize), WriterConcurrency(1), WriterSidecar(&side)))
-			write(NewWriter(&inline, WriterSearchTable(cfg), WriterBlockSize(minBlockSize), WriterConcurrency(1)))
-			if err := BuildSidecar(&built, bytes.NewReader(main.Bytes()), SidecarSearchTable(cfg)); err != nil {
-				t.Fatal(err)
-			}
-			name := fmt.Sprintf("type %d, %d bytes, then a block of %d", cfg.tableType, k, m)
-			bs := NewBlockSearcher(bytes.NewReader(inline.Bytes()), BlockSearchCollectStats())
-			checkSearchMatches(t, name+", inline", bs, pat, minBlockSize-k)
-			if st := bs.Stats(); st.TablesMissing != 0 {
-				t.Fatalf("%s: %d blocks without a table", name, st.TablesMissing)
-			}
-			checkSearchMatches(t, name+", sidecar", NewSidecarSearcher(bytes.NewReader(main.Bytes()), bytes.NewReader(side.Bytes())), pat, minBlockSize-k)
-			checkSearchMatches(t, name+", built sidecar", NewSidecarSearcher(bytes.NewReader(main.Bytes()), bytes.NewReader(built.Bytes())), pat, minBlockSize-k)
 		}
 	}
 }

@@ -599,16 +599,20 @@ block N's table holds no window of the match, and an empty table doesn't rule it
 either. For types 2 and 3 the raw first window of B.2.2 is only set when a prefix byte
 comes right before the match.
 
-A searcher that skips block N on its table checks for such a match when block N+1 is
-decoded: if block N+1 starts with `pattern[k:]` for some `k` from 1 to `j`, or is a start
-of `pattern[k:]` when shorter, it decodes block N and includes its last bytes in the
-boundary check of block N+1 (B.3). Otherwise block N stays skipped.
+A searcher that skips block N on its table, directly or after deferring it (B.4), checks
+for such a match when block N+1 is decoded: if block N+1 starts with `pattern[k:]` for some
+`k` from 1 to `j`, or is a start of `pattern[k:]` when shorter, it decodes block N and
+includes its last bytes in the boundary check of block N+1 (B.3). Otherwise block N stays
+skipped.
 
 When block N+1 holds at least `len(pattern) - 1` bytes, such a match has all its windows
-in block N+1's table, so block N+1 is neither skipped nor deferred (B.4) while one is
-possible, and the check above sees it. A shorter block N+1 can be skipped or deferred
-while the match goes on in the blocks after it, so before deciding on such a block the
-searcher decodes block N, and the boundary checks of B.3 decide.
+in block N+1's table of the same configuration, so that table neither skips nor defers
+(B.4) block N+1 while one is possible, and the check above sees it. A table of another
+configuration, with `j'` bytes before its first prefix, rules out such a match only for
+`k` up to `j'`, and a shorter block N+1 can be skipped or deferred while the match goes on
+in the blocks after it. So before skipping or deferring block N+1 on a table with `j'`
+less than `j`, and before deciding on a shorter block N+1, the searcher decodes block N,
+and the boundary checks of B.3 decide.
 
 ### B.3 Searcher: Previous Block Access
 

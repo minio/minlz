@@ -310,6 +310,7 @@ type pendingBlock struct {
 	blockStart   int64    // stream offset where this block's decompressed data starts
 	deferHashes  []uint32 // absent window hashes at full baseTableSize resolution
 	tableNoMatch bool     // table said no match (decoded only for boundary check)
+	lead         int      // patternLead of the table: BlockSearcher.lead if the block is skipped
 }
 
 type deferredMatch struct {
@@ -778,10 +779,11 @@ func (s *BlockSearcher) Search(pattern []byte, fn func(r SearchResult) error) er
 			s.tailRescue = false
 			lead := s.lead
 			s.lead = 0
-			// A valid chunk holds a block of its size less 9 bytes at least. A match from the skipped
-			// block before can pass a shorter block, whose table then lacks it: decode the skipped
-			// block first, so the boundary checks below see its tail.
-			if lead > 0 && chunkLen-9 < len(pattern)-1 {
+			// A valid chunk holds a block of its size less 14 bytes at least: a checksum and a block
+			// header of up to 10 bytes. A match from the skipped block before can pass a shorter block,
+			// whose table then lacks it: decode the skipped block first, so the boundary checks below
+			// see its tail.
+			if lead > 0 && chunkLen-14 < len(pattern)-1 {
 				if err := s.lookBack(nil, pattern, lead, s.blockStart); err != nil {
 					return err
 				}
@@ -838,6 +840,7 @@ func (s *BlockSearcher) Search(pattern []byte, fn func(r SearchResult) error) er
 							lazy:        *s.prevLazy,
 							blockStart:  s.blockStart,
 							deferHashes: dh,
+							lead:        patternLead(&savedInfo, pattern),
 						}
 						s.prevLazy = nil
 						s.blockStart += int64(decompLen)
@@ -1438,6 +1441,8 @@ func (s *BlockSearcher) resolvePending(pattern []byte, fn func(SearchResult) err
 		s.prevLazy = &s.prevLazyStore
 		s.prevBlock = nil
 		s.tailBuf = s.tailBuf[:0]
+		// The next table rules out only matches whose first window is in the block.
+		s.lead = p.lead
 		return nil
 	}
 

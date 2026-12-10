@@ -86,6 +86,7 @@ type SidecarSearcher struct {
 	sideDeferred       *remoteRef
 	sideDeferredHashes []uint32
 	sideDeferredBase   uint8 // baseTableSize of the deferred block's table
+	sideDeferredLead   int   // patternLead of the deferred block's table: lead if it is skipped
 
 	// Search state.
 	prevBlock []byte // decoded previous block (nil if not yet decoded / skipped)
@@ -470,6 +471,15 @@ func (s *SidecarSearcher) Search(pattern []byte, fn func(SearchResult) error) er
 					if err := flushBatch(); err != nil {
 						return err
 					}
+					// The table proving the skip rules out a match from the skipped block before only up
+					// to its own lead into this block; with several configs, decode that block when its
+					// lead is more, so the boundary check below sees its tail.
+					if lead > skipLead {
+						if err := s.lookBack(nil, pattern, lead, ref.offset); err != nil {
+							return err
+						}
+						lead = 0
+					}
 				}
 				if skip && (len(s.tailBuf) == 0 || !canBoundaryMatch(s.tailBuf, pattern)) {
 					if s.collectStats {
@@ -521,6 +531,7 @@ func (s *SidecarSearcher) Search(pattern []byte, fn func(SearchResult) error) er
 							s.sideDeferred = &refCopy
 							s.sideDeferredHashes = hashes
 							s.sideDeferredBase = t.cfg.baseTableSize
+							s.sideDeferredLead = patternLead(&t.cfg, pattern)
 							if s.collectStats {
 								s.stats.BlocksDeferred++
 							}
@@ -792,6 +803,8 @@ func (s *SidecarSearcher) resolveSideDeferred(nextTables []blockTableEntry, batc
 		s.prevBlock = nil
 		// Advance past the skipped deferred block.
 		s.blockStart += int64(s.sideDeferred.uncompSize)
+		// The next table rules out only matches whose first window is in the block.
+		s.lead = s.sideDeferredLead
 		return nil
 	}
 	// Decode the deferred block — flush so prevBlock is updated to its
