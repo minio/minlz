@@ -1079,6 +1079,9 @@ func TestDictInfo(t *testing.T) {
 	}
 	mzFail(t, dir, fmt.Sprintf("bad.mzd:\n  ID:           %s\n  Size:         %d bytes\n  Valid:        no, minlz: corrupt input",
 		dictIDString(binary.LittleEndian.Uint64(phrased)), len(phrased)+1), "dict", "info", "c.mzd", "bad.mzd")
+	// A file larger than any dictionary is not one either, and the files after it are still shown.
+	testWriteFiles(t, dir, map[string][]byte{"big.mzd": make([]byte, maxDictFile+1)})
+	mzFail(t, dir, fmt.Sprintf("big.mzd:\n  Valid:        no, big.mzd holds more than %d bytes\nc.mzd:\n", maxDictFile), "dict", "info", "big.mzd", "c.mzd")
 }
 
 // TestDictComment checks the comment that mz dict build writes, and mz dict comment, which shows and changes

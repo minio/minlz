@@ -857,6 +857,12 @@ Options:`)
 	valid := true
 	for _, name := range parts.inputs {
 		b, err := readFileMax(name, maxDictFile)
+		if int64(len(b)) > maxDictFile {
+			// Larger than any dictionary, so it is not one, as a file that doesn't parse.
+			fmt.Printf("%s:\n  Valid:        no, %v\n", name, err)
+			valid = false
+			continue
+		}
 		exitErr(err)
 		// The summary, which -save also saves.
 		var sum strings.Builder
