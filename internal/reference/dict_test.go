@@ -1448,6 +1448,7 @@ func TestDecodeBlockDictRelabel(t *testing.T) {
 	d := testDict{entries: testEntries(10)}.parse(t)
 	data := streamTestData()
 	for _, level := range []int{minlz.LevelSuperFastSIMD, minlz.LevelBalancedSIMD, minlz.LevelBalancedSIMD | minlz.LevelSIMDDelta} {
+		simd := 0
 		for _, n := range []int{4 << 10, 64 << 10, 250 << 10} {
 			blk, err := minlz.Encode(nil, data[:n], level)
 			if err != nil {
@@ -1456,10 +1457,14 @@ func TestDecodeBlockDictRelabel(t *testing.T) {
 			if typ, _, _, _ := blockHeader(blk); typ != 1 {
 				continue
 			}
+			simd++
 			got, err := DecodeBlockDict(d, withHeader(blk, 2, n))
 			if err != nil || !bytes.Equal(got, data[:n]) {
 				t.Errorf("level %d, %d bytes: %v", level, n, err)
 			}
+		}
+		if simd == 0 {
+			t.Errorf("level %d: no SIMD block to relabel", level)
 		}
 	}
 	rng := rand.New(rand.NewSource(1))
