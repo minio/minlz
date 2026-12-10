@@ -1245,7 +1245,7 @@ func testSIMDExecEntRandom(t *testing.T) {
 	book := &dictPhrases{buf: bk[:len(ph.buf)], dir: ph.dir, count: ph.count}
 	lits := make([]byte, 200*simdMaxLong+simdPad)
 	pad := func(b []byte) []byte { return append(b, make([]byte, simdPad)...) }
-	// ran counts the chunks that the assembly loops run operations of, with the content copied and in place:
+	// ran counts the chunks that runEnt runs operations of with the assembly loops, with the content copied and in place:
 	// on AVX-512, only the first take the AVX-512 loops.
 	cases, ran := 6000, [2]int{}
 	switch {
@@ -1298,7 +1298,9 @@ func testSIMDExecEntRandom(t *testing.T) {
 		st0 := [4]int{cl, 0, last, 0}
 		sw, sg := st0, st0
 		simdExecEnt(want, cont, lits, c, book, 0, len(c.tok), [4]int{}, math.MaxInt, &sw)
-		c.runEnt(dst, cont, lits, book, r.out, r.nEnt, &sg)
+		if c.runEnt(dst, cont, lits, book, r.out, r.nEnt, &sg) > 0 {
+			ran[i&1]++
+		}
 		name := fmt.Sprintf("case %d (in place %t, content %d, delta %t, flat %t, %d operations)", i, inPlace, cl, c.delta, c.flat, len(c.tok))
 		if (sw[3] != 0) != (sg[3] != 0) {
 			t.Fatalf("%s: error %d, want %d", name, sg[3], sw[3])
@@ -1306,12 +1308,6 @@ func testSIMDExecEntRandom(t *testing.T) {
 		// The loops may write past the operations.
 		if e := sw[0] - cl + at; sw[3] == 0 && (sw != sg || !bytes.Equal(dst[:e], want[:e])) {
 			t.Fatalf("%s: state %v, want %v, mismatch at %d", name, sg, sw, matchLen(dst[:e], want[:e]))
-		}
-		// The assembly loops must run operations. Without a limit, they run the whole chunk.
-		// Like runEnt, they only start at position 32 or later.
-		if st, room := st0, make([]byte, r.d-cl+at+2*simdSlack); cl >= simdMaxLen &&
-			simdEntAsm(room[:copy(room, want)], cont, lits, c, book, 0, len(c.tok), [4]int{}, simdUnlimited, &st) > 0 {
-			ran[i&1]++
 		}
 	}
 	if !strings.HasSuffix(t.Name(), "/go") && (ran[0] == 0 || ran[1] == 0) {

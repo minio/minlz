@@ -1315,7 +1315,8 @@ const simdUnlimited = 1 << (bits.UintSize - 2)
 // runEnt runs the operations of c, which output out bytes besides its nEnt entries of book, in a block of type 4,
 // or in a block whose content cont stays in place: then dst holds the output from position len(cont) on.
 // The assembly loops run the operations that end far enough before the end of the output, and simdExecEnt the others.
-func (c *simdChunk) runEnt(dst, cont, lits []byte, book *dictPhrases, out, nEnt int, st *[4]int) {
+// It returns how many operations the assembly loops ran.
+func (c *simdChunk) runEnt(dst, cont, lits []byte, book *dictPhrases, out, nEnt int, st *[4]int) (asm int) {
 	n, k, cur := len(c.tok), 0, [4]int{}
 	end, chunkEnd := len(cont)+len(dst), st[0]+out
 	// Before position simdMaxLen, clamping can still make a match overlap in chunks with the no-overlap flag.
@@ -1332,7 +1333,7 @@ func (c *simdChunk) runEnt(dst, cont, lits []byte, book *dictPhrases, out, nEnt 
 		if nEnt == 0 {
 			// The output of each operation is known, so the loops run all but the last few.
 			if kk, curk := c.split(chunkEnd, end); kk > k && simdEntAsm(dst, cont, lits, c, book, k, kk, cur, simdUnlimited, st) == kk {
-				k, cur = kk, curk
+				asm, k, cur = kk-k, kk, curk
 			}
 		} else {
 			// Entries add up to 64 bytes each.
@@ -1344,13 +1345,14 @@ func (c *simdChunk) runEnt(dst, cont, lits []byte, book *dictPhrases, out, nEnt 
 				if kk < n {
 					cur = c.advance(k, kk, cur)
 				}
-				k = kk
+				asm, k = kk-k, kk
 			}
 		}
 	}
 	if k < n && st[3] == 0 {
 		simdExecEnt(dst, cont, lits, c, book, k, n, cur, math.MaxInt, st)
 	}
+	return asm
 }
 
 // advance returns the stream positions after operations k to kk of c, from the positions cur before them.
