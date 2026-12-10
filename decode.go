@@ -163,6 +163,9 @@ func isMinLZ(src []byte) (ok, literals, simd bool, block []byte, size int, err e
 	}
 	if v == 0 {
 		// Literals, rest of block...
+		if len(src) > MaxBlockSize {
+			return false, false, false, nil, 0, ErrTooLarge
+		}
 		return true, true, false, src, len(src), nil
 	}
 	if v < len(src) {
