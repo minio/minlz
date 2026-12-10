@@ -526,6 +526,13 @@ func (s *SidecarSearcher) Search(pattern []byte, fn func(SearchResult) error) er
 						if err := flushBatch(); err != nil {
 							return err
 						}
+						// The single stream info doesn't make the tables of the blocks the same config.
+						if lead > 0 && !leadCovered(&t.cfg, t.table, pattern, lead, ref.uncompSize) {
+							if err := s.lookBack(nil, pattern, lead, ref.offset); err != nil {
+								return err
+							}
+							lead = 0
+						}
 						if len(s.tailBuf) == 0 || !canBoundaryMatch(s.tailBuf, pattern) {
 							refCopy := ref
 							s.sideDeferred = &refCopy

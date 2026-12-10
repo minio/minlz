@@ -4429,6 +4429,26 @@ func TestSearchLeadBeforePrefix(t *testing.T) {
 		}
 	}
 
+	// A sidecar with one stream info whose tables change config from block 4 on, as a hand-made one can. Under the
+	// byte prefix 'Q', a decoy in block 4 holds the first window of the pattern but not the next, so block 4 can be
+	// deferred, then skipped on the table of block 5, unless block 3 is decoded first.
+	{
+		pat := []byte("QQQ,wxyz")
+		data := bytes.Clone(base)
+		copy(data[end-3:], pat)
+		copy(data[end+64:], "QQQ,wAB")
+		_, main, _ := searchStreams(t, ml4.WithBytePrefix(','), data)
+		var a, b bytes.Buffer
+		if err := BuildSidecar(&a, bytes.NewReader(main), SidecarSearchTable(ml4.WithBytePrefix(','))); err != nil {
+			t.Fatal(err)
+		}
+		if err := BuildSidecar(&b, bytes.NewReader(main), SidecarSearchTable(ml4.WithBytePrefix('Q'))); err != nil {
+			t.Fatal(err)
+		}
+		ss := NewSidecarSearcher(bytes.NewReader(main), bytes.NewReader(spliceTables(a.Bytes(), b.Bytes(), end/minBlockSize)))
+		checkSearchMatches(t, "sidecar with another config from the next block", ss, pat, end-3)
+	}
+
 	// A final block shorter than the match up to the end of the window after the prefix of a prefix-only pattern:
 	// its table lacks that window, so it doesn't rule out the match from block 0.
 	cfg := ml4.WithLongPrefix([]byte(",w"))
@@ -4470,8 +4490,8 @@ func searchStreams(t *testing.T, cfg SearchTableConfig, parts ...[]byte) (inline
 	return ib.Bytes(), mb.Bytes(), sb.Bytes()
 }
 
-// spliceTables returns stream a with the search tables of its blocks from block m on taken from b, a stream of
-// the same blocks with tables of another config.
+// spliceTables returns stream or sidecar a with the search tables of its blocks from block m on taken from b, one
+// of the same blocks with tables of another config.
 func spliceTables(a, b []byte, m int) []byte {
 	walk := func(s []byte, fn func(table bool, c []byte)) {
 		for blk := 0; len(s) > 0; {
@@ -4482,7 +4502,7 @@ func spliceTables(a, b []byte, m int) []byte {
 			case chunkTypeSearchTable, chunkTypeSearchTableCompressed:
 				fn(blk >= m, c)
 				continue
-			case chunkTypeUncompressedData, chunkTypeMinLZCompressedData, chunkTypeMinLZCompressedDataCompCRC, chunkTypeMinLZSIMD:
+			case chunkTypeUncompressedData, chunkTypeMinLZCompressedData, chunkTypeMinLZCompressedDataCompCRC, chunkTypeMinLZSIMD, chunkTypeRemoteBlockRef:
 				blk++
 			}
 			fn(false, c)
