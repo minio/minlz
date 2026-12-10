@@ -928,7 +928,8 @@ func testEditChunks(b, edits []byte) []byte {
 
 // testRefPrep changes the stream b in place for comparing Reader with the reference stream decoder, and returns it,
 // whether it ends inside a stream, the offset of the first stream identifier inside a stream or -1,
-// and false if its blocks decode to more than 16 MiB, which the reference would hold.
+// and false if its blocks decode to more than 16 MiB, which the reference would hold, or with fix if it has more than
+// 16 dictionary chunks: a few bytes can hold a phrase book that the parse decodes to 4 MiB in 65535 entries.
 // It changes the chunks that Reader takes and the reference rejects, as SPEC.md and SPEC_DICT.md allow:
 //   - Reader skips index chunks without loading them (SPEC.md 4.12). Those that don't load become padding.
 //     FuzzStreamDecode checks that they load as in the reference.
@@ -938,7 +939,7 @@ func testEditChunks(b, edits []byte) []byte {
 // A decoder that outputs otherwise then fails the checksum.
 func testRefPrep(b []byte, dicts []*reference.Dict, fix bool) (out []byte, open bool, cut int, ok bool) {
 	var d *reference.Dict
-	size, cut := 0, -1
+	size, cut, parses := 0, -1, 0
 	for p := 0; p+chunkHeaderSize <= len(b); {
 		typ, n := b[p], int(b[p+1])|int(b[p+2])<<8|int(b[p+3])<<16
 		if p+chunkHeaderSize+n > len(b) {
@@ -962,6 +963,9 @@ func testRefPrep(b []byte, dicts []*reference.Dict, fix bool) (out []byte, open 
 		case chunkTypeDict:
 			d = nil
 			if fix && n >= dictIDSize {
+				if parses++; parses > 16 {
+					return nil, false, -1, false
+				}
 				binary.LittleEndian.PutUint64(data, testDictID(data))
 				d, _ = reference.ParseDict(data)
 			}
@@ -1013,6 +1017,20 @@ func testRefPrep(b []byte, dicts []*reference.Dict, fix bool) (out []byte, open 
 		p += len(chunk)
 	}
 	return b, open, cut, true
+}
+
+// TestRefPrepDictParses checks that testRefPrep with fix parses at most 16 dictionary chunks.
+func TestRefPrepDictParses(t *testing.T) {
+	d, err := NewDict(testDictRecords(1, 1<<10), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chunk := testDictChunk(chunkTypeDict, nil, append([]byte{0}, d.Bytes()...))
+	for _, n := range []int{16, 17} {
+		if _, _, _, ok := testRefPrep(bytes.Repeat(chunk, n), nil, true); ok != (n == 16) {
+			t.Errorf("%d dictionary chunks: ok %t", n, ok)
+		}
+	}
 }
 
 // fuzzGuard returns a guard.Buffer with room for size bytes, mapped once for all inputs of f.
