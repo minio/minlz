@@ -227,8 +227,11 @@ type Reader struct {
 	// listed is set after a start at an entry of an index that lists streams, until the next start:
 	// the reader then checks the streams it reads against those that the index lists (SPEC_DICT.md 3.4).
 	// listedAt is the listed stream whose identifier the reader read last, until its dictionary chunk.
-	listed   bool
-	listedAt *StreamInfo
+	// listedFrom is the compressed offset of the start, or after that of the last identifier read since: a listed
+	// stream from there to the next identifier, or the end of the input, has no identifier at its position.
+	listed     bool
+	listedAt   *StreamInfo
+	listedFrom int64
 
 	// Input and output buffers of DecodeConcurrent and AppendTo, kept for the next call.
 	dcIn, dcOut [][]byte
@@ -412,10 +415,32 @@ func (r *Reader) readFull(p []byte, allowEOF bool) (ok bool) {
 	if _, r.err = io.ReadFull(r.r, p); r.err != nil {
 		if r.err == io.ErrUnexpectedEOF || (r.err == io.EOF && !allowEOF) {
 			r.err = ErrCorrupt
+		} else if r.err == io.EOF && r.listed {
+			r.err = r.listedEnd()
 		}
 		return false
 	}
 	return true
+}
+
+// listedEnd returns io.EOF at the end of the input, after a start at an entry of an index that lists streams,
+// or ErrCorrupt if a listed stream after the last identifier read had none at its position (SPEC_DICT.md A.3).
+func (r *Reader) listedEnd() error {
+	end, err := r.ix.src.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return err
+	}
+	if r.passedListed(end) {
+		return ErrCorrupt
+	}
+	return io.EOF
+}
+
+// passedListed reports whether a listed stream starts from r.listedFrom up to compressed offset c,
+// where the reader read no stream identifier.
+func (r *Reader) passedListed(c int64) bool {
+	k := r.index.streamAt(c - 1)
+	return k >= 0 && r.index.Streams[k].Offset >= r.listedFrom
 }
 
 // readFullCRC reads len(p) bytes as readFull, and returns their checksum, unless CRCs are ignored.
@@ -2186,7 +2211,7 @@ func (r *Reader) startEntry(e IndexEntry) error {
 	if _, err := r.ix.src.Seek(c, io.SeekStart); err != nil {
 		return err
 	}
-	r.dict, r.wantDict, r.listed, r.listedAt = d, false, true, nil
+	r.dict, r.wantDict, r.listed, r.listedAt, r.listedFrom = d, false, true, nil, c
 	r.maxBlock, r.simd, r.snappyFrame = s.MaxBlockSize, s.SIMD, false
 	r.maxBufSize = MaxEncodedLen(r.maxBlock) + checksumSize
 	r.readHeader, r.wantEOF = true, true
@@ -2246,7 +2271,7 @@ func (r *Reader) startLenient(c, u int64) error {
 	// An S2 or Snappy stream has no EOF chunk.
 	r.wantEOF = !r.allowFallback
 	// Only the skipped identifier goes unchecked: checkStreamID exempts the data of joined indexes that list no streams.
-	r.listed, r.listedAt = len(r.index.Streams) > 0, nil
+	r.listed, r.listedAt, r.listedFrom = len(r.index.Streams) > 0, nil, c
 	// Until the next stream identifier, there is no dictionary (SPEC_DICT.md 3.4).
 	r.dict = nil
 
@@ -2325,7 +2350,8 @@ func (r *Reader) checkListed(k int) (*Dict, error) {
 
 // checkStreamID checks the stream identifier with the body b, which r has just read after a start at an entry
 // of an index that lists streams: at a listed offset, it must be the listed one, and after one that isn't listed,
-// no stored entry may come before the next listed offset (SPEC_DICT.md A.3).
+// no stored entry may come before the next listed offset. No listed offset may come before it since the last
+// identifier read or the start (SPEC_DICT.md A.3).
 func (r *Reader) checkStreamID(b []byte) error {
 	r.listedAt = nil
 	end, err := r.ix.src.Seek(0, io.SeekCurrent)
@@ -2333,6 +2359,10 @@ func (r *Reader) checkStreamID(b []byte) error {
 		return err
 	}
 	pos := end - chunkHeaderSize - int64(len(b))
+	if r.passedListed(pos) {
+		return ErrCorrupt
+	}
+	r.listedFrom = pos + 1
 	if r.index.lenient(pos) {
 		return nil
 	}

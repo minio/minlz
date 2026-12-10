@@ -937,9 +937,9 @@ func TestDecodeEntry(t *testing.T) {
 		"dictionary chunk at", "dictionary chunk at", "no 0x21 chunk", "", "", "")
 	check("another identifier", ChunkIndexDict, change(1, func(s *IndexStream) { s.Identifier = []byte{6 | 0x10 | 0x40 | 0x80, 1} }), entries, all,
 		"stream identifier at", "stream identifier at", "no stream identifier", "", "", "")
-	// Decoders that read on into the stream at the listed position see no listed stream with an entry.
+	// Decoders that read on reach the listed position inside the chunk before the identifier.
 	check("another position", ChunkIndexDict, change(4, func(s *IndexStream) { s.Position-- }), entries, all,
-		"the index doesn't list", "the index doesn't list", "the index doesn't list", "the index doesn't list", "listed stream 4", "")
+		"listed stream 4", "listed stream 4", "listed stream 4", "listed stream 4", "listed stream 4", "")
 	// Decoders that read on into a listed stream check its dictionary chunk too.
 	check("another ID, read on", ChunkIndexDict, change(3, func(s *IndexStream) { s.ID = 7 }), entries, all,
 		"dictionary chunk at", "dictionary chunk at", "dictionary chunk at", "dictionary chunk at", "", "")

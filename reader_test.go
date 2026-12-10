@@ -1475,6 +1475,56 @@ func TestReaderDictChunks(t *testing.T) {
 			t.Errorf("listed stream with chunk %#x: %v, reference: %v", c[0], err, rerr)
 		}
 	}
+	// A listed position that decoding from an entry reaches holds a stream identifier (SPEC_DICT.md A.3), also that
+	// of an empty stream without a dictionary, whose EOF chunk is valid after padding in place of its identifier.
+	var ixEmpty Index
+	if _, err := ixEmpty.Load(idx); err != nil {
+		t.Fatal(err)
+	}
+	empty, padded := slices.Concat(plain, testEOF(0)), bytes.Clone(plain)
+	padded[0] = ChunkTypePadding
+	if ixEmpty.Streams[1], err = newStreamInfo(int64(len(s1)), plain[chunkHeaderSize+len(magicBody):]); err != nil {
+		t.Fatal(err)
+	}
+	idxEmpty := ixEmpty.appendTo(nil, int64(len(src)), int64(len(s1)+len(empty)))
+	if _, err := ixEmpty.Load(idxEmpty); err != nil {
+		t.Fatal(err)
+	}
+	refEmpty, err := reference.LoadIndex(idxEmpty)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		file []byte
+		ok   bool
+	}{
+		"identifier":                 {slices.Concat(s1, empty), true},
+		"padding":                    {slices.Concat(s1, padded, testEOF(0)), false},
+		"padding, then a stream":     {slices.Concat(s1, padded, testEOF(0), empty), false},
+		"padding, then an EOF chunk": {slices.Concat(s1, padded, testEOF(0), testEOF(0)), false},
+	} {
+		newReader := func() *Reader {
+			r, err := ixEmpty.NewReader(bytes.NewReader(c.file), 0, ReaderDicts(d))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return r
+		}
+		errs := map[string]error{}
+		_, errs["Read"] = io.ReadAll(struct{ io.Reader }{newReader()})
+		_, errs["DecodeConcurrent"] = newReader().DecodeConcurrent(io.Discard, 2)
+		_, errs["AppendTo"] = newReader().AppendTo(nil, -1, 2)
+		// A skip past the end fails at the end of the input.
+		if errs["Skip"] = newReader().Skip(1 << 40); errs["Skip"] == io.ErrUnexpectedEOF {
+			errs["Skip"] = nil
+		}
+		_, errs["reference"] = refEmpty.DecodeEntry(c.file, 0, refs)
+		for p, err := range errs {
+			if c.ok != (err == nil) || !c.ok && p != "reference" && !errors.Is(err, ErrCorrupt) {
+				t.Errorf("listed empty stream, %s: %s: %v", name, p, err)
+			}
+		}
+	}
 
 	// Decoders check only the first reference of the 0x47 chunk: a zero delta after it is for searchers to reject.
 	refMore := append(slices.Clone(ref), 0, 0)

@@ -158,6 +158,12 @@ func (s *streamReader) read(r io.Reader) error {
 // chunk reads a chunk of type typ with the data.
 func (s *streamReader) chunk(typ byte, data []byte) error {
 	s.println("Chunk type:", typ, "Chunk length:", len(data))
+	// After a start at an entry, a listed position that decoding reaches holds a stream identifier (SPEC_DICT.md A.3).
+	if s.idx != nil {
+		if k := s.idx.streamOf(s.pos - 1); k >= 0 && s.idx.Streams[k].Position >= s.at && (s.idx.Streams[k].Position != s.at || typ != ChunkStreamID) {
+			return fmt.Errorf("listed stream %d: no stream identifier at position %d", k, s.idx.Streams[k].Position)
+		}
+	}
 	// The stream identifier comes first; an EOF chunk alone is an empty stream.
 	if !s.inStream && typ <= maxNonSkippableChunk && typ != ChunkEOF {
 		return fmt.Errorf("chunk type %d outside a stream", typ)
