@@ -1113,14 +1113,17 @@ func TestWriterReadFromUnexpectedEOF(t *testing.T) {
 		"dict":   {WriterDict(d)},
 	} {
 		// The error after the data, and with the read that fills the buffer, followed by io.EOF.
-		for i, src := range []io.Reader{
-			io.MultiReader(bytes.NewReader(data), iotest.ErrReader(io.ErrUnexpectedEOF)),
-			&fullErrReader{r: bytes.NewReader(data), err: io.ErrUnexpectedEOF},
-		} {
+		for i := range 2 {
+			br := bytes.NewReader(data)
+			src := io.Reader(&fullErrReader{r: br, err: io.ErrUnexpectedEOF})
+			if i == 0 {
+				src = io.MultiReader(br, iotest.ErrReader(io.ErrUnexpectedEOF))
+			}
 			var buf bytes.Buffer
 			w := NewWriter(&buf, append(opts, WriterBlockSize(64<<10))...)
-			if _, err := w.ReadFrom(src); err != io.ErrUnexpectedEOF {
-				t.Errorf("%s/%d: ReadFrom: %v", name, i, err)
+			n, err := w.ReadFrom(src)
+			if want := int64(len(data) - br.Len()); n != want || err != io.ErrUnexpectedEOF {
+				t.Errorf("%s/%d: ReadFrom: %d, %v; want %d", name, i, n, err, want)
 			}
 			if err := w.Close(); err != io.ErrUnexpectedEOF {
 				t.Errorf("%s/%d: Close: %v", name, i, err)

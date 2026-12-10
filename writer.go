@@ -407,7 +407,7 @@ func (w *Writer) ReadFrom(r io.Reader) (n int64, err error) {
 		inbuf := w.buffers.Get().([]byte)[:smc+w.blockSize+obufHeaderLen]
 		n2, err := readFill(r, inbuf[smc+obufHeaderLen:])
 		if err != nil && err != io.EOF {
-			return n, w.err(err)
+			return n + int64(n2), w.err(err)
 		}
 		if n2 == 0 {
 			break
