@@ -278,16 +278,18 @@ Options:`)
 			wr.Reset(os.Stdout)
 		} else {
 			refuseStdin(*out)
+			// Named once: creating the output can create the file that a link names, which changes the name.
+			sideName := sidecarName(*out)
 			if *searchSidecar {
-				refuseStdin(sidecarName(*out))
+				refuseStdin(sideName)
 				// createOutput refuses it too, but after creating the main output, which the failure removes.
-				refuseInput(dictFiles, sidecarName(*out))
+				refuseInput(dictFiles, sideName)
 			}
 			dstFile = createOutput(*out, os.ModePerm, *safe)
 			bw = bufio.NewWriterSize(dstFile, blockSizeInt*2)
 			wr.Reset(bw)
 			if *searchSidecar {
-				sideFile = createOutput(sidecarName(*out), os.ModePerm, *safe)
+				sideFile = createOutput(sideName, os.ModePerm, *safe)
 				sbw = bufio.NewWriterSize(sideFile, 64<<10)
 				exitErr(wr.SetSidecar(sbw))
 			}

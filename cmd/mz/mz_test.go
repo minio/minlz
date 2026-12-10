@@ -348,6 +348,8 @@ func TestOutputSafety(t *testing.T) {
 		{"d-stdin-same", map[string][]byte{"x.mz": stream}, "", "x.mz", []string{"d", "-q", "-o", "x.mz", "-"}, false, "", []string{"x.mz"}},
 		{"c-stdin-same", map[string][]byte{"x": data}, "", "x", []string{"c", "-q", "-o", "x", "-"}, false, "", []string{"x"}},
 		{"c-stdin-same-sidecar", map[string][]byte{"x.mzs": data}, "", "x.mzs", []string{"c", "-q", "-search", "-search.sidecar", "-o", "x", "-"}, false, "", []string{"x.mzs"}},
+		// The sidecar is named before the output creates the file the link names, so it isn't target.mzs, which stdin reads.
+		{"c-stdin-link-sidecar", map[string][]byte{"target.mzs": data}, "y", "target.mzs", []string{"c", "-q", "-search", "-search.sidecar", "-o", "y", "-"}, true, "y", []string{"target", "target.mzs", "y", "y.mzs"}},
 		// Benchmarks write no output.
 		{"c-bench-stdin", map[string][]byte{"x": data, "y": old}, "", "x", []string{"c", "-q", "-bench", "1", "-o", "y", "-"}, false, "", []string{"x", "y"}},
 		{"d-rm-corrupt", map[string][]byte{"x.mz": stream[:len(stream)/2]}, "", "", []string{"d", "-q", "-rm", "x.mz"}, false, "", []string{"x.mz"}},
