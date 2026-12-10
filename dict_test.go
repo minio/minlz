@@ -1709,6 +1709,33 @@ func TestDictEncodePhrasesLarge(t *testing.T) {
 // TestDictPhraseChains checks the index of Smallest and Ultra against the entries: a walk looks at the first phraseChainMax
 // entries of the hash of 4 bytes, longest first, then lowest number first, and longest returns the first that is there.
 // The book has a chain longer than phraseChainMax, entries of every length, and first bytes that share hashes.
+// TestDictEncodeEntryFirst checks that LevelSmallest and LevelUltra take an entry at the start of a block
+// of a dictionary without content, where no copy can start.
+func TestDictEncodeEntryFirst(t *testing.T) {
+	ent := make([]byte, dictMaxEntry)
+	for i := range ent {
+		ent[i] = byte(i + 1)
+	}
+	d := testPhraseDict(t, nil, -1, []string{string(ent)})
+	recs := testDictRecords(1, 4<<10)
+	for _, level := range []int{LevelSmallest, LevelUltra} {
+		rest, err := d.Encode(nil, recs, level)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, src := range [][]byte{ent, slices.Concat(ent, recs)} {
+			b, err := d.Encode(nil, src, level)
+			if err != nil {
+				t.Fatal(err)
+			}
+			testPhraseCheck(t, d, src, b, level)
+			if want := 8 + len(rest)*(len(src)-len(ent))/len(recs); len(b) > want {
+				t.Errorf("level %d, %d bytes: %d bytes, want at most %d", level, len(src), len(b), want)
+			}
+		}
+	}
+}
+
 func TestDictPhraseChains(t *testing.T) {
 	rng := rand.New(rand.NewSource(1))
 	ents := testDictEntries(rng, 2000)

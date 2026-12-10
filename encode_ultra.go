@@ -996,6 +996,10 @@ func (u *ultraParser) parse(src []byte, s0, r0 int) []ultraSeq {
 	opt := &u.opt
 	ilimit := n - 8
 	ip, anchor, rep := max(s0, 1), s0, r0
+	if s0 == 0 && u.ph != nil && !u.simd {
+		// No match can start at 0, but an entry can. getAll then inserts 0 as the step to 1 would.
+		ip = 0
+	}
 	for ip < ilimit {
 		litlen := ip - anchor
 		r0 := u.repFor(rep, litlen)

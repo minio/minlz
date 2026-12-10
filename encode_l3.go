@@ -334,6 +334,10 @@ func encodeBlockBest(dst, src []byte, lTable *[1 << bestLTableBits]uint64, sTabl
 				matchAtRepeat(s-repeat, s, uint32(cv))
 				matchAtRepeat(s-repeat+1, s+1, uint32(cv>>8))
 				if t5 {
+					if s == 1 && s0 == 0 {
+						// Copies start at 1, but an entry can start a block without content.
+						entAt(0)
+					}
 					entAt(s)
 				}
 
