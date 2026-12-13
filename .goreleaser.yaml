@@ -45,6 +45,10 @@ archives:
     files:
       - README.md
       - LICENSE
+      # The licenses of code from other projects that the binaries hold.
+      - internal/cover/LICENSE-zstd
+      - internal/pivco/kernel/LICENSE-histogram
+      - cmd/internal/*/LICENSE
 checksum:
   name_template: 'checksums.txt'
 snapshot:
@@ -70,3 +74,17 @@ nfpms:
     formats:
       - deb
       - rpm
+    # The license files of the archives, at their paths there.
+    contents:
+      - src: LICENSE
+        dst: /usr/share/doc/minlz/LICENSE
+      - src: internal/cover/LICENSE-zstd
+        dst: /usr/share/doc/minlz/internal/cover/LICENSE-zstd
+      - src: internal/pivco/kernel/LICENSE-histogram
+        dst: /usr/share/doc/minlz/internal/pivco/kernel/LICENSE-histogram
+      - src: cmd/internal/filepathx/LICENSE
+        dst: /usr/share/doc/minlz/cmd/internal/filepathx/LICENSE
+      - src: cmd/internal/readahead/LICENSE
+        dst: /usr/share/doc/minlz/cmd/internal/readahead/LICENSE
+      - src: cmd/internal/shttp/LICENSE
+        dst: /usr/share/doc/minlz/cmd/internal/shttp/LICENSE

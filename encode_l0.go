@@ -21,15 +21,35 @@ import (
 	"math/bits"
 )
 
+// encodeFastGo encodes the block after the content in buf with the Go encoders of LevelSuperFast.
+func (d *Dict) encodeFastGo(dst, buf []byte) int {
+	s0, r0 := len(d.content), d.repeat
+	setup := dictSetupFor(LevelSuperFast, len(buf)-s0)
+	if setup == dictSetupB {
+		return d.encodeFastGoB(dst, buf)
+	}
+	if len(buf) <= 64<<10 {
+		return d.dictRun(dictFastGo64K, setup, buf, s0, func(w *dictWork) int {
+			return encodeFastBlockGo64K(dst, buf, (*[1 << 12]uint16)(w.u16[0]), s0, r0)
+		})
+	}
+	return d.dictRun(dictFastGo, setup, buf, s0, func(w *dictWork) int {
+		return encodeFastBlockGo(dst, buf, (*[1 << 13]uint32)(w.u32[0]), s0, r0)
+	})
+}
+
 // encodeFastBlockGo encodes a non-empty src to a guaranteed-large-enough dst. It
 // assumes that the varint-encoded length of the decompressed bytes has already
 // been written.
+//
+// It encodes src[s0:] after the content of a dictionary, src[:s0], starting with repeat offset r0.
+// table holds positions of the content; nil takes a zeroed table, for s0 = 0.
 //
 // It also assumes that:
 //
 //	len(dst) >= MaxEncodedLen(len(src)) &&
 //	minNonLiteralBlockSize <= len(src) && len(src) <= maxBlockSize
-func encodeFastBlockGo(dst, src []byte) (d int) {
+func encodeFastBlockGo(dst, src []byte, table *[1 << 13]uint32, s0, r0 int) (d int) {
 	// Initialize the hash table.
 	const (
 		tableBits    = 13
@@ -42,8 +62,10 @@ func encodeFastBlockGo(dst, src []byte) (d int) {
 	// Having values inside the table is ~the same speed as looking up
 	// - maybe slightly faster on bigger blocks.
 	// We go for the smaller stack allocation for now.
-	table := u32Tables13.get()
-	defer u32Tables13.Put(table)
+	if table == nil {
+		table = u32Tables13.get()
+		defer u32Tables13.Put(table)
+	}
 
 	// sLimit is when to stop looking for offset/length copies. The inputMargin
 	// lets us use a fast path for emitLiteral in the main loop, while we are
@@ -51,18 +73,18 @@ func encodeFastBlockGo(dst, src []byte) (d int) {
 	sLimit := len(src) - inputMargin
 
 	// Bail if we can't compress to at least this.
-	dstLimit := len(src) - len(src)>>3 - 6
+	n := len(src) - s0
+	dstLimit := n - n>>3 - 6
 
 	// nextEmit is where in src the next emitLiteral should start from.
-	nextEmit := 0
+	nextEmit := s0
 
-	// The encoded form must start with a literal, as there are no previous
+	// Without a dictionary the encoded form must start with a literal, as there are no previous
 	// bytes to copy, so we start looking for hash matches at s == 1.
-	s := 1
+	s := max(s0, 1)
 	cv := load64(src, s)
 
-	// We search for a repeat at -1, but don't output repeats when nextEmit == 0
-	repeat := 1
+	repeat := r0
 	if debugEncode {
 		fmt.Println("encodeBlockGo: Starting encode")
 	}
@@ -280,19 +302,20 @@ emitRemainder:
 }
 
 // encodeFastBlockGo parses src like the function encodeFastBlockGo, without its size and offset limits.
-func (e *simdEncoder) encodeFastBlockGo(src []byte) {
+// A block after the content of a dictionary starts at e.pos, and table holds the content; nil takes a zeroed table.
+func (e *simdEncoder) encodeFastBlockGo(src []byte, table *[1 << 13]uint32) {
 	const (
 		tableBits    = 13
 		maxTableSize = 1 << tableBits
 		skipLog      = 5
 	)
-	table := u32Tables13.get()
-	defer u32Tables13.Put(table)
+	if table == nil {
+		table = u32Tables13.get()
+		defer u32Tables13.Put(table)
+	}
 	sLimit := len(src) - inputMargin
-	nextEmit := 0
-	s := 1
+	nextEmit, s, repeat := e.pos, max(e.pos, 1), e.rep
 	cv := load64(src, s)
-	repeat := 1
 	for {
 		candidate := 0
 		for {
@@ -434,19 +457,19 @@ emitRemainder:
 }
 
 // encodeFastBlockGo64K is encodeFastBlockGo for blocks of at most 64 KB, with 16 bit table entries.
-func (e *simdEncoder) encodeFastBlockGo64K(src []byte) {
+func (e *simdEncoder) encodeFastBlockGo64K(src []byte, table *[1 << 13]uint16) {
 	const (
 		tableBits    = 13
 		maxTableSize = 1 << tableBits
 		skipLog      = 5
 	)
-	table := u16Tables13.get()
-	defer u16Tables13.Put(table)
+	if table == nil {
+		table = u16Tables13.get()
+		defer u16Tables13.Put(table)
+	}
 	sLimit := len(src) - inputMargin
-	nextEmit := 0
-	s := 1
+	nextEmit, s, repeat := e.pos, max(e.pos, 1), e.rep
 	cv := load64(src, s)
-	repeat := 1
 	for {
 		candidate := 0
 		for {
@@ -587,7 +610,8 @@ emitRemainder:
 	}
 }
 
-func encodeFastBlockGo64K(dst, src []byte) (d int) {
+// encodeFastBlockGo64K is encodeFastBlockGo for src of at most 64 KB.
+func encodeFastBlockGo64K(dst, src []byte, table *[1 << 12]uint16, s0, r0 int) (d int) {
 	// Initialize the hash table.
 	const (
 		tableBits    = 12
@@ -598,8 +622,10 @@ func encodeFastBlockGo64K(dst, src []byte) (d int) {
 	// Having values inside the table is ~the same speed as looking up
 	// - maybe slightly faster on bigger blocks.
 	// We go for the smaller stack allocation for now.
-	table := u16Tables12.get()
-	defer u16Tables12.Put(table)
+	if table == nil {
+		table = u16Tables12.get()
+		defer u16Tables12.Put(table)
+	}
 
 	// sLimit is when to stop looking for offset/length copies. The inputMargin
 	// lets us use a fast path for emitLiteral in the main loop, while we are
@@ -607,18 +633,18 @@ func encodeFastBlockGo64K(dst, src []byte) (d int) {
 	sLimit := len(src) - inputMargin
 
 	// Bail if we can't compress to at least this.
-	dstLimit := len(src) - len(src)>>4 - 32
+	n := len(src) - s0
+	dstLimit := n - n>>4 - 32
 
 	// nextEmit is where in src the next emitLiteral should start from.
-	nextEmit := 0
+	nextEmit := s0
 
-	// The encoded form must start with a literal, as there are no previous
+	// Without a dictionary the encoded form must start with a literal, as there are no previous
 	// bytes to copy, so we start looking for hash matches at s == 1.
-	s := 1
+	s := max(s0, 1)
 	cv := load64(src, s)
 
-	// We search for a repeat at -1, but don't output repeats when nextEmit == 0
-	repeat := 1
+	repeat := r0
 	if debugEncode {
 		fmt.Println("encodeBlockGo: Starting encode")
 	}
@@ -824,6 +850,134 @@ emitRemainder:
 			if debugEncode {
 				fmt.Println("emit remainder", d+len(src)-nextEmit, " exceeds limit", dstLimit)
 			}
+			return 0
+		}
+		d += emitLiteral(dst[d:], src[nextEmit:])
+	}
+	return d
+}
+
+// encodeFastGoB encodes the block after the content in buf at LevelSuperFast with setup B, in Go.
+func (d *Dict) encodeFastGoB(dst, buf []byte) int {
+	s0 := len(d.content)
+	c := dictBClassOf(len(buf) - s0)
+	dt := d.dictBContent(dictBLong)
+	return dictBRun(dictBSuperFast, c, func(t []uint32) int {
+		return encodeFastBlockDictB(dst, buf, t, dt, &dictBClasses[dictBSuperFast][c], s0, d.repeat)
+	})
+}
+
+// encodeFastBlockDictB encodes the block after the content in src[:s0] at LevelSuperFast with setup B, starting with
+// repeat offset r0, as encodeFastBlockAsm1K to encodeFastBlockAsm64K do with size class c, and exactly as
+// encodeFastBlockDictBAsm1K to 64K. table holds the positions of the block, and dt those of the content.
+// dt is probed where table has no match: at s and s+1 in the search, and after a match.
+func encodeFastBlockDictB(dst, src []byte, table, dt []uint32, c *dictBClass, s0, r0 int) (d int) {
+	const (
+		margin = 17 // of the input and the output
+		litMax = 3  // the largest literal header in blocks of up to 64 KiB
+	)
+	th, ch := newDictHasher(c.hash, c.bits[0]), dictBHasher(dt, dictBLong)
+	skipLog, inc := c.skipLog&31, int(c.inc)
+	sLimit := len(src) - margin
+	n := len(src) - s0
+	dstLimit := n - margin - n>>3
+	nextEmit, s, repeat := s0, max(s0, 1), r0
+	for {
+		candidate := 0
+		for {
+			nextS := s + (s-nextEmit)>>skipLog + inc
+			if nextS >= sLimit {
+				goto emitRemainder
+			}
+			cv, cv1 := load64(src, s), load64(src, s+1)
+			h0, h1 := th.hash(cv), th.hash(cv1)
+			candidate = int(table[h0])
+			candidate2 := int(table[h1])
+			table[h0], table[h1] = uint32(s), uint32(s+1)
+			cv2 := load64(src, s+2)
+			h2 := th.hash(cv2)
+			if uint32(cv1) == load32(src, s-repeat+1) {
+				base := s + 1
+				if d+base-nextEmit+litMax >= dstLimit {
+					return 0
+				}
+				d += emitLiteral(dst[d:], src[nextEmit:base])
+				s += 5
+				s += matchAt(src, s, s-repeat)
+				d += emitRepeat(dst[d:], s-base)
+				nextEmit = s
+				continue
+			}
+			if cv == load64(src, candidate) {
+				break
+			}
+			candidate = int(table[h2])
+			if cv1 == load64(src, candidate2) {
+				table[h2] = uint32(s + 2)
+				candidate = candidate2
+				s++
+				break
+			}
+			table[h2] = uint32(s + 2)
+			if cv2 == load64(src, candidate) {
+				s += 2
+				break
+			}
+			if candidate = int(dt[ch.hash(cv)]); cv == load64(src, candidate) {
+				break
+			}
+			if candidate = int(dt[ch.hash(cv1)]); cv1 == load64(src, candidate) {
+				s++
+				break
+			}
+			s = nextS
+		}
+
+		if d >= dstLimit {
+			return 0
+		}
+		base := s
+		repeat = base - candidate
+		s += 8 + matchAt(src, s+8, candidate+8)
+		if litLen := base - nextEmit; litLen > 0 {
+			if d+litLen+litMax >= dstLimit {
+				return 0
+			}
+			d += emitLiteral(dst[d:], src[nextEmit:base])
+		}
+		d += emitCopy(dst[d:], repeat, s-base)
+		nextEmit = s
+
+		for {
+			if s >= sLimit {
+				goto emitRemainder
+			}
+			if d >= dstLimit {
+				return 0
+			}
+			x := load64(src, s-2)
+			cv := load64(src, s)
+			h1 := th.hash(cv)
+			candidate = int(table[h1])
+			table[th.hash(x)] = uint32(s - 2)
+			table[h1] = uint32(s)
+			base = s
+			s++
+			if cv != load64(src, candidate) {
+				if candidate = int(dt[ch.hash(cv)]); cv != load64(src, candidate) {
+					break
+				}
+			}
+			repeat = base - candidate
+			s = base + 8 + matchAt(src, base+8, candidate+8)
+			d += emitCopy(dst[d:], repeat, s-base)
+			nextEmit = s
+		}
+	}
+
+emitRemainder:
+	if nextEmit < len(src) {
+		if d+len(src)-nextEmit+litMax >= dstLimit {
 			return 0
 		}
 		d += emitLiteral(dst[d:], src[nextEmit:])

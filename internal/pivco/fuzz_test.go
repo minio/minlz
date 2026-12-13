@@ -43,9 +43,9 @@ func fuzzTable(lens, data []byte) *Table {
 	return &tb
 }
 
-// FuzzDecodeBlock: [128 bytes of length nibbles][symbol count, u16][block]. Invalid
+// FuzzDecodeAnyTable: [128 bytes of length nibbles][symbol count, u16][block]. Invalid
 // lengths fall back to a table built from the block bytes.
-func FuzzDecodeBlock(f *testing.F) {
+func FuzzDecodeAnyTable(f *testing.F) {
 	for _, cc := range corruptCases(f) {
 		var b [128]byte
 		for s, v := range cc.tb.lens {
@@ -63,9 +63,9 @@ func FuzzDecodeBlock(f *testing.F) {
 	})
 }
 
-// FuzzDecodeBlockFixed: [table][symbol count, u16][block] over a fixed set of tables,
+// FuzzDecodeFixedTable: [table][symbol count, u16][block] over a fixed set of tables,
 // so that mutating a block keeps its table.
-func FuzzDecodeBlockFixed(f *testing.F) {
+func FuzzDecodeFixedTable(f *testing.F) {
 	var tabs []*Table
 	for i, cc := range corruptCases(f) {
 		tabs = append(tabs, cc.tb)

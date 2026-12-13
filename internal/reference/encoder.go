@@ -15,8 +15,11 @@
 package reference
 
 import (
+	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
+	"slices"
 )
 
 // EncodeBlock is a reference implementation of the MinLZ block decoder.
@@ -526,4 +529,193 @@ func emitCopyLits2(dst, lits []byte, offset, length int) []byte {
 
 	// Append literals
 	return append(dst, lits...)
+}
+
+// EncodeBlockDict is a reference encoder of MinLZ blocks that use the dictionary d (SPEC_DICT.md 2):
+// of type 5 if entries is set and it copies an entry of the phrase book, otherwise of type 3.
+// It returns a type 0 block for an empty src, and one that stores src if a block of type 3 or 5 would be bigger than src
+// after its header, which SPEC.md 1.1 forbids. So a block of type 3 or 5 can be up to 3 bytes larger than storing src.
+// Like EncodeBlock, it is written for readability, not for speed nor size.
+func EncodeBlockDict(d *Dict, src []byte, entries bool) ([]byte, error) {
+	b, _, err := encodeBlockDict(d, src, entries)
+	return b, err
+}
+
+// encodeBlockDict is EncodeBlockDict, and also returns how often it wrote each form, for tests.
+func encodeBlockDict(d *Dict, src []byte, entries bool) ([]byte, map[string]int, error) {
+	switch {
+	case d == nil:
+		return nil, nil, errors.New("no dictionary")
+	case d.repeat == 0:
+		return nil, nil, errNotParsed
+	case entries && !d.phrases:
+		return nil, nil, errors.New("the dictionary has no phrase book")
+	case len(src) > maxBlockSize-len(d.content):
+		return nil, nil, fmt.Errorf("content of %d bytes plus %d bytes above 8 MiB", len(d.content), len(src))
+	case len(src) == 0:
+		// Blocks of types 3 and 5 decode to at least 1 byte (SPEC_DICT.md 2.2).
+		return []byte{0}, nil, nil
+	}
+	e := dictEncoder{d: d, phrases: entries, used: map[string]int{}}
+	body := e.encode(src)
+	if len(body) > len(src) {
+		return encodeUncompressed(nil, src), nil, nil
+	}
+	typ := 3
+	if e.entries > 0 {
+		typ = 5
+	}
+	dst := binary.AppendUvarint([]byte{0}, uint64(typ<<24|len(src)))
+	return append(dst, body...), e.used, nil
+}
+
+// dictEncoder encodes a block that follows the content of a dictionary.
+type dictEncoder struct {
+	d *Dict
+	// phrases is set for type 5: the block may copy entries, and has no repeats of 26-29 bytes.
+	phrases bool
+	// byFirst holds the numbers of the entries that start with each byte, in order.
+	byFirst [256][]int
+	entries int
+	// used counts the forms written, so tests can check that they write all of them.
+	used map[string]int
+}
+
+// encode returns the block, after its header, that outputs src after the content.
+func (e *dictEncoder) encode(src []byte) []byte {
+	const (
+		tableBits = 16
+		maxOffset = 65536 + 1<<21 - 1 // of copy3
+		// Entries shorter than this cost at least as much as their literals.
+		minEntry = 3
+	)
+	if e.phrases {
+		for i, ent := range e.d.entries {
+			if len(ent) > 0 {
+				e.byFirst[ent[0]] = append(e.byFirst[ent[0]], i)
+			}
+		}
+	}
+	// Positions count from the start of the content, which matches can reach into (SPEC_DICT.md 2.1).
+	buf := append(slices.Clip(e.d.content), src...)
+	start := len(e.d.content)
+	table := slices.Repeat([]int{-1}, 1<<tableBits)
+	hashAt := func(i int) uint32 { return hash4(binary.LittleEndian.Uint32(buf[i:]), tableBits) }
+	s, nextEmit, repeat, indexed := start, start, e.d.repeat, 0
+	var dst []byte
+	for s < len(buf) {
+		// Index every position before s, the content's first.
+		for ; indexed < s && indexed+4 <= len(buf); indexed++ {
+			table[hashAt(indexed)] = indexed
+		}
+		num, elen := e.entryAt(buf[s:])
+		offset, length := 0, 0
+		if s+4 <= len(buf) {
+			if c := table[hashAt(s)]; c >= 0 && s-c <= maxOffset && bytes.Equal(buf[c:c+4], buf[s:s+4]) {
+				offset, length = s-c, 4
+				for s+length < len(buf) && buf[c+length] == buf[s+length] {
+					length++
+				}
+			}
+		}
+		switch {
+		case elen >= minEntry && elen >= length:
+			dst = e.emitEntry(dst, buf[nextEmit:s], num)
+			s += elen
+		case length > 0:
+			if s-offset < start {
+				e.used["copy from the content"]++
+				if s-offset+length > start {
+					e.used["copy into the block"]++
+				}
+			}
+			if s == start && offset == repeat {
+				e.used["repeat at the block start"]++
+			}
+			dst = e.emitCopy(dst, buf[nextEmit:s], offset, length, repeat)
+			repeat = offset
+			s += length
+		default:
+			s++
+			continue
+		}
+		nextEmit = s
+	}
+	return emitLiterals(dst, buf[nextEmit:])
+}
+
+// entryAt returns the number and length of the longest entry that b starts with, the lowest number if several are,
+// or a length of 0.
+func (e *dictEncoder) entryAt(b []byte) (num, n int) {
+	if !e.phrases || len(b) == 0 {
+		return 0, 0
+	}
+	for _, i := range e.byFirst[b[0]] {
+		if ent := e.d.entries[i]; len(ent) > n && bytes.HasPrefix(b, ent) {
+			num, n = i, len(ent)
+		}
+	}
+	return num, n
+}
+
+// emitEntry emits the literals lits and entry num of type 5, with the literals fused when the forms allow (SPEC_DICT.md 2.5).
+func (e *dictEncoder) emitEntry(dst, lits []byte, num int) []byte {
+	if len(lits) > 4 || num >= 1<<14 {
+		dst = emitLiterals(dst, lits)
+		lits = nil
+	}
+	// The tag is a repeat with a length value of 25-28, which the entry number follows, then the literals.
+	var value int
+	var v []byte
+	switch {
+	case len(lits) > 0 && num < 64:
+		value, v = 25, []byte{byte(num) | byte(len(lits)-1)<<6}
+	case len(lits) > 0:
+		value, v = 27, binary.LittleEndian.AppendUint16(nil, uint16(num|(len(lits)-1)<<14))
+	case num < 256:
+		value, v = 26, []byte{byte(num)}
+	default:
+		value, v = 28, binary.LittleEndian.AppendUint16(nil, uint16(num))
+	}
+	e.entries++
+	e.used[fmt.Sprintf("entry value %d with %d literals", value, len(lits))]++
+	dst = append(append(dst, byte(value<<3|4)), v...)
+	return append(dst, lits...)
+}
+
+// emitCopy emits the literals lits and a copy of length bytes at offset, as EncodeBlock does.
+func (e *dictEncoder) emitCopy(dst, lits []byte, offset, length, repeat int) []byte {
+	if len(lits) > 0 && offset >= 64 && (len(lits) <= 3 || offset <= 65535+64 && len(lits) <= 4) {
+		if offset > 65535+64 {
+			return emitCopy3(dst, offset, length, lits)
+		}
+		// The repeat that continues a fused copy2 of more than 11 bytes may need two in type 5.
+		dst = emitCopyLits2(dst, lits, offset, min(length, 11))
+		if length > 11 {
+			dst = e.emitRepeat(dst, length-11)
+		}
+		return dst
+	}
+	dst = emitLiterals(dst, lits)
+	switch {
+	case offset == repeat:
+		return e.emitRepeat(dst, length)
+	case offset <= 1024:
+		// A copy1 of more than 273 bytes continues with a repeat of more than 255, which type 5 keeps.
+		return emitCopy1(dst, offset, length)
+	case offset <= 65535+64:
+		return emitCopy2(dst, offset, length)
+	}
+	return emitCopy3(dst, offset, length, nil)
+}
+
+// emitRepeat emits a repeat. Type 5 has no length values for repeats of 26-29 bytes, so they are two repeats,
+// the first of 22 bytes, which avoids repeats of 1 and 2 bytes (SPEC_DICT.md 2.5, Appendix B).
+func (e *dictEncoder) emitRepeat(dst []byte, length int) []byte {
+	if e.phrases && length >= 26 && length <= 29 {
+		e.used["repeat of 26-29 bytes as two"]++
+		dst = emitRepeat(dst, 22)
+		length -= 22
+	}
+	return emitRepeat(dst, length)
 }

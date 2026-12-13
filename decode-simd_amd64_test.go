@@ -21,6 +21,7 @@ import (
 
 	"github.com/minio/minlz/internal/cpu"
 	"github.com/minio/minlz/internal/pivco/kernel"
+	"github.com/minio/minlz/internal/race"
 )
 
 // simdTiers runs f as a subtest for each SIMD block tier the CPU supports, with that tier forced.
@@ -38,6 +39,10 @@ func simdTiers(t *testing.T, f func(t *testing.T)) {
 		{"avx512", true, true, kernel.TierAVX512, 1}, {"avx512esc", true, true, kernel.TierAVX512, 2},
 	} {
 		if tier.avx2 && !avx2 || tier.avx512 && !avx512 {
+			continue
+		}
+		// The tests run on one goroutine, so under race the Go code and the widest kernels are enough.
+		if race.Enabled && (tier.name == "avx2" && avx512 || tier.name == "avx512") {
 			continue
 		}
 		cpu.AVX2, cpu.AVX512, simdEscKernel = tier.avx2, tier.avx512, tier.esc

@@ -87,6 +87,7 @@ func ExampleIndex_Load() {
 
 		// When creating the decoder we must specify that it should not
 		// expect a stream identifier at the beginning og the frame.
+		// Streams with a dictionary need Index.NewReader instead.
 		dec := minlz.NewReader(input, minlz.ReaderIgnoreStreamIdentifier())
 
 		// We now have a reader, but it will start outputting at uncompressedOffset,
@@ -319,7 +320,8 @@ func TestIndexFindNoZeroEntry(t *testing.T) {
 func TestIndexStreamEmptyChunks(t *testing.T) {
 	var buf bytes.Buffer
 	w := minlz.NewWriter(&buf, minlz.WriterBlockSize(64<<10))
-	w.Write(bytes.Repeat([]byte("abcdefgh"), 1<<14))
+	data := bytes.Repeat([]byte("abcdefgh"), 1<<14)
+	w.Write(data)
 	if err := w.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -355,6 +357,15 @@ func TestIndexStreamEmptyChunks(t *testing.T) {
 					t.Errorf("type %d, %d empty: entry %d = %+v, want %+v", empty[0], n, k, got.Offsets[k], o)
 				}
 			}
+		}
+	}
+	// Empty blocks before any that needs a buffer decode concurrently. The uncompressed chunk has the CRC of no bytes.
+	empty := []byte{1, 4, 0, 0, 0xd8, 0xea, 0x82, 0xa2}
+	for _, n := range []int{3, 70000} {
+		in := append(append(append([]byte{}, s[:10]...), bytes.Repeat(empty, n)...), s[10:]...)
+		var out bytes.Buffer
+		if _, err := minlz.NewReader(bytes.NewReader(in)).DecodeConcurrent(&out, 2); err != nil || !bytes.Equal(out.Bytes(), data) {
+			t.Fatalf("%d empty: DecodeConcurrent: %v", n, err)
 		}
 	}
 }
@@ -396,6 +407,65 @@ func TestIndexLoadStreamShort(t *testing.T) {
 		var i minlz.Index
 		if err := i.LoadStream(bytes.NewReader(tc.in)); err != tc.want {
 			t.Errorf("%x: %v, want %v", tc.in, err, tc.want)
+		}
+	}
+}
+
+// TestIndexLoadChunkEnd checks that an index chunk ends with its block size and trailer (SPEC.md 4.12),
+// so that a chunk that holds more bytes, such as the next chunk, is corrupt, also to the reference.
+func TestIndexLoadChunkEnd(t *testing.T) {
+	d, err := minlz.NewDict(bytes.Repeat([]byte("dictionary content "), 20), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	w := minlz.NewWriter(&buf, minlz.WriterDict(d))
+	if _, err := w.Write(bytes.Repeat([]byte("some data "), 1000)); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	withDict, err := minlz.IndexStream(bytes.NewReader(buf.Bytes()))
+	if err != nil || withDict[0] != 0x41 {
+		t.Fatalf("index chunk: %v", err)
+	}
+	fields := binary.AppendVarint(nil, 1<<20)
+	fields = binary.AppendVarint(fields, -1)
+	fields = binary.AppendVarint(fields, 1<<20)
+	fields = binary.AppendVarint(fields, 1)
+	// No uncompressed offsets, and one compressed offset.
+	plain := minlz.RestoreIndexHeaders(append(fields, 0, 0))
+
+	// grow returns chunk with extra after it in the chunk, and the block size moved by more.
+	grow := func(chunk, extra []byte, more int) []byte {
+		b := append(bytes.Clone(chunk), extra...)
+		n := len(b) - 4
+		b[1], b[2], b[3] = byte(n), byte(n>>8), byte(n>>16)
+		at := len(chunk) - 10
+		binary.LittleEndian.PutUint32(b[at:], binary.LittleEndian.Uint32(b[at:])+uint32(more))
+		return b
+	}
+	for _, chunk := range [][]byte{plain, withDict} {
+		for _, tc := range []struct {
+			name string
+			b    []byte
+			ok   bool
+		}{
+			{"valid", chunk, true},
+			{"the next chunk", grow(chunk, []byte{0xfe, 0, 0, 0}, 0), false},
+			{"a byte", grow(chunk, []byte{0}, 0), false},
+			{"a byte in the block size", grow(chunk, []byte{0}, 1), false},
+			{"block size too large", grow(chunk, nil, 1), false},
+			{"block size too small", grow(chunk, nil, -1), false},
+		} {
+			var i minlz.Index
+			if _, err := i.Load(tc.b); tc.ok && err != nil || !tc.ok && err != minlz.ErrCorrupt {
+				t.Errorf("0x%x, %s: %v", chunk[0], tc.name, err)
+			}
+			if _, err := reference.LoadIndex(tc.b); (err == nil) != tc.ok {
+				t.Errorf("0x%x, %s: reference: %v", chunk[0], tc.name, err)
+			}
 		}
 	}
 }

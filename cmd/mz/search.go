@@ -43,6 +43,8 @@ func mainSearch(args []string) {
 		sidecar   = fs.String("sidecar", "", "Search using the given sidecar (.mzs) file; the input must support random access. If empty, <input>"+minlzSidecarExt+" is auto-detected when present.")
 		noSidecar = fs.Bool("no-sidecar", false, "Disable sidecar auto-detection; force inline search")
 		cpu       = fs.Int("cpu", runtime.GOMAXPROCS(0), "Maximum number of threads to use for sidecar search")
+		dictFiles = fs.String("dict", "", "Search with these dictionaries: comma-separated "+minlzDictExt+" files")
+		dictDir   = fs.String("dict.dir", "", "Look for the dictionaries that streams need in this directory too")
 		help      = fs.Bool("help", false, "Display help")
 	)
 	fs.Usage = func() {
@@ -50,6 +52,10 @@ func mainSearch(args []string) {
 		_, _ = fmt.Fprintln(w, `Search for a pattern in compressed MinLZ streams.
 
 The pattern is a literal byte string (not a regex).
+
+Streams compressed with a dictionary that they don't include need it. It is given
+with -dict, or found as <id>`+minlzDictExt+` next to the input, in the current directory,
+in -dict.dir or in the directories of MZ_DICT_PATH, in this order.
 
 Options:`)
 		fs.PrintDefaults()
@@ -68,6 +74,10 @@ Options:`)
 	pattern := []byte(args[0])
 	files := args[1:]
 	verboseOut := *verbose || *winStats
+	dicts := loadDicts(*dictFiles, *dictDir)
+	// input is the file being searched, next to which dictionaries are looked for first.
+	var input string
+	resolver := dictResolver(&input, *dictDir)
 
 	exitCode := 1 // 1 = not found
 	failed := false
@@ -85,6 +95,7 @@ Options:`)
 
 		for _, file := range matches {
 			start := time.Now()
+			input = file
 			found, stats, err := searchFile(file, pattern, searchOpts{
 				count:     *count,
 				lineNums:  *lineN,
@@ -96,6 +107,8 @@ Options:`)
 				sidecar:   *sidecar,
 				noSidecar: *noSidecar,
 				cpu:       *cpu,
+				dicts:     dicts,
+				resolver:  resolver,
 			})
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "%s: %v\n", file, err)
@@ -136,22 +149,31 @@ type searchOpts struct {
 	sidecar   string
 	noSidecar bool
 	cpu       int
+	// dicts and resolver give the dictionaries that streams name by their ID.
+	dicts    []*minlz.Dict
+	resolver func(id uint64) (*minlz.Dict, error)
 }
 
 func searchFile(file string, pattern []byte, opts searchOpts) (found bool, stats minlz.SearchStats, err error) {
 	// Auto-detect a sidecar at <file>.mzs unless one was explicitly given
-	// or auto-detection was disabled.
+	// or auto-detection was disabled. For a link, mz writes it beside the file the link names,
+	// and versions before wrote it beside the link.
 	if opts.sidecar == "" && !opts.noSidecar && file != "-" {
-		candidate := file + minlzSidecarExt
-		if st, serr := os.Stat(candidate); serr == nil && !st.IsDir() {
-			opts.sidecar = candidate
-			if opts.verbose {
-				fmt.Fprintf(os.Stderr, "%s: using sidecar %s\n", file, candidate)
+		for _, candidate := range []string{sidecarName(file), file + minlzSidecarExt} {
+			if st, serr := os.Stat(candidate); serr == nil && !st.IsDir() {
+				opts.sidecar = candidate
+				if opts.verbose {
+					fmt.Fprintf(os.Stderr, "%s: using sidecar %s\n", file, candidate)
+				}
+				break
 			}
 		}
 	}
 
-	var bsOpts []minlz.BlockSearchOption
+	bsOpts := []minlz.BlockSearchOption{minlz.BlockSearchDicts(opts.dicts...)}
+	if opts.resolver != nil {
+		bsOpts = append(bsOpts, minlz.BlockSearchDictResolver(opts.resolver))
+	}
 	if opts.cpu > 0 {
 		bsOpts = append(bsOpts, minlz.BlockSearchConcurrency(opts.cpu))
 	}

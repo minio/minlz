@@ -561,3 +561,66 @@ offloop:
 	STATS_OK($174)
 	MOVB    R2, ok+24(FP)
 	RET
+
+// func simdEntStatsNEON(b *byte, n int) (codes, lit, rep, esc, ent, entc int, ok bool)
+// The tokens of blocks of type 4 (SPEC_DICT.md 2.4): entries are the tokens from 136 on, which have no offset
+// symbol, and must have bit 0 clear. Entry counts are in V22 and their codes in V23. V21 ors bit 0 of entries.
+TEXT ·simdEntStatsNEON(SB), NOSPLIT, $0-65
+	MOVD  b+0(FP), R0
+	MOVD  n+8(FP), R1
+	STATS_START
+	MOVD  ZR, R10
+	MOVD  ZR, R11
+	VEOR  V21.B16, V21.B16, V21.B16
+	VMOVI $2, V30.B16
+	VMOVI $33, V27.B16
+	VMOVI $136, V28.B16
+
+entblock:
+	STATS_BLOCK_START
+	VEOR V22.B16, V22.B16, V22.B16
+	VEOR V23.B16, V23.B16, V23.B16
+
+entloop:
+	VLD1.P  16(R0), [V0.B16]
+	VUMAX   V0.B16, V7.B16, V7.B16
+	VUSHR   $2, V0.B16, V1.B16
+	VUADDW  V1.B8, V16.H8, V16.H8
+	VUADDW2 V1.B16, V16.H8, V16.H8
+	VCMEQ   V27.B16, V1.B16, V2.B16
+	VSUB    V2.B16, V19.B16, V19.B16
+	VAND    V30.B16, V0.B16, V3.B16
+	VADD    V3.B16, V17.B16, V17.B16
+	VAND    V29.B16, V0.B16, V4.B16
+	VADD    V4.B16, V18.B16, V18.B16
+	VUMAX   V28.B16, V0.B16, V5.B16
+	VCMEQ   V0.B16, V5.B16, V5.B16
+	VSUB    V5.B16, V22.B16, V22.B16
+	VAND    V5.B16, V4.B16, V6.B16
+	VORR    V6.B16, V21.B16, V21.B16
+	VAND    V5.B16, V1.B16, V6.B16
+	VUADDW  V6.B8, V23.H8, V23.H8
+	VUADDW2 V6.B16, V23.H8, V23.H8
+	SUBS    $16, R3
+	BNE     entloop
+	STATS_SUMH(V16, R5)
+	STATS_SUMB(V17, R6)
+	STATS_SUMB(V18, R7)
+	STATS_SUMB(V19, R8)
+	STATS_SUMB(V22, R10)
+	STATS_SUMH(V23, R11)
+	CBNZ    R1, entblock
+	MOVD    R5, codes+16(FP)
+	MOVD    R6, lit+24(FP)
+	MOVD    R7, rep+32(FP)
+	MOVD    R8, esc+40(FP)
+	MOVD    R10, ent+48(FP)
+	MOVD    R11, entc+56(FP)
+	STATS_OK($199)
+	VMOV    V21.D[0], R3
+	VMOV    V21.D[1], R4
+	ORR     R4, R3
+	CMP     $0, R3
+	CSEL    NE, ZR, R2, R2
+	MOVB    R2, ok+64(FP)
+	RET

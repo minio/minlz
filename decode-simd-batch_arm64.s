@@ -3941,3 +3941,14475 @@ longloopt:
 	SUBS    $1, R15
 	BNE     longloopt
 	B       nextt
+
+	// The loops for blocks with a dictionary take the registers of ONES, PERMTAB and C32.
+	// LIM is DST plus the position from which an operation could write at end or later. With the content in place,
+	// DST is position 0 as if the content were in front of the output, which starts at BLK, and DELTA moves a source
+	// before BLK into the content.
+#define LIM R17
+#define DELTA R20
+#define BLK R26
+
+// func simdExecEntNEON(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+TEXT ·simdExecEntNEON(SB), NOSPLIT, $0-128
+	MOVD  dst+0(FP), DST
+	MOVD  lits+8(FP), LITP
+	MOVD  tok+16(FP), TOKP
+	MOVD  ll+24(FP), LLP
+	MOVD  offc+32(FP), OFFP
+	MOVD  raw+40(FP), RAW
+	MOVD  esc+48(FP), ESCP
+	MOVD  n+56(FP), LEFT
+	MOVD  pos+64(FP), POS
+	MOVD  st+72(FP), ST
+	MOVD  end+96(FP), R14
+	SUB   $96, R14
+	ADD   DST, R14, LIM
+	MOVD  (ST), DP
+	ADD   DST, DP
+	MOVD  8(ST), R14
+	ADD   R14, LITP
+	MOVD  16(ST), LAST
+	MOVD  $·simdOffTabNEON(SB), OFFTAB
+	CBZ   LEFT, done
+	MOVD  (TOKP), R14
+	MOVD  $0x0101010101010101, R12
+	LSR   $1, R14, R15
+	AND   R12, R15
+	MUL   R12, R15, R16
+	SUB   R15, R16, R13
+	EOR   R12, R15
+	ORR   R15<<7, R13
+	FMOVD R13, F16
+	FMOVD (LLP), F17
+	VTBL  V16.B8, [V17.B16], V16.B8
+	FMOVD F16, LWN
+	ADD   R16>>56, LLP
+	AND   $0x7878787878787878, R14, R15
+	MOVD  $0x7878787878787878, R16
+	ADD   R16, R15
+	AND   R14, R15
+	AND   $0x8080808080808080, R15
+	ORR   R15>>7, R14, R15
+	BIC   R15, R12, R15
+	MUL   R12, R15, R16
+	SUB   R15, R16, R13
+	EOR   R12, R15
+	ORR   R15<<7, R13
+	FMOVD R13, F18
+	FMOVD (OFFP), F19
+	VTBL  V18.B8, [V19.B16], V18.B8
+	FMOVD F18, SWN
+	ADD   R16>>56, OFFP
+
+	// LEFT is the number of operations left, from TOKP on.
+	PCALIGN $64
+
+loop:
+	CMP    $8, LEFT
+	BLO    tail
+	MOVD.P 8(TOKP), TW
+	MOVD   LWN, LW
+	MOVD   SWN, SW
+	SUBS   $8, LEFT
+	BEQ    batch
+	MOVD   (TOKP), R14
+	MOVD   $0x0101010101010101, R12
+	LSR    $1, R14, R15
+	AND    R12, R15
+	MUL    R12, R15, R16
+	SUB    R15, R16, R13
+	EOR    R12, R15
+	ORR    R15<<7, R13
+	FMOVD  R13, F16
+	FMOVD  (LLP), F17
+	VTBL   V16.B8, [V17.B16], V16.B8
+	FMOVD  F16, LWN
+	ADD    R16>>56, LLP
+	AND    $0x7878787878787878, R14, R15
+	MOVD   $0x7878787878787878, R16
+	ADD    R16, R15
+	AND    R14, R15
+	AND    $0x8080808080808080, R15
+	ORR    R15>>7, R14, R15
+	BIC    R15, R12, R15
+	MUL    R12, R15, R16
+	SUB    R15, R16, R13
+	EOR    R12, R15
+	ORR    R15<<7, R13
+	FMOVD  R13, F18
+	FMOVD  (OFFP), F19
+	VTBL   V18.B8, [V19.B16], V18.B8
+	FMOVD  F18, SWN
+	ADD    R16>>56, OFFP
+
+batch:
+	CMP   LIM, DP
+	BHI   stop0
+	UBFX  $0, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $0, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong0
+
+litback0:
+	ADD   LEN, DP
+	ADD   LEN, LITP
+	CMP   $136, TOK
+	BHS   entry0
+	UBFX  $0, SW, $8, R14
+	MOVD  (OFFTAB)(R14<<3), R14
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, R16
+	LSR   R16, R15, RAWW
+	ANDW  R14, RAWW, R15
+	UBFX  $32, R14, $8, R16
+	LSR   R16, RAWW
+	ADDS  R14>>40, R15, R14
+	ADD   R16, POS
+	CSEL  NE, R14, LAST, LAST
+	SUBS  LAST, DP, R14
+	CCMP  HS, R14, DST, $0
+	BLO   clamp0
+	CMP   TOK>>2, LAST
+	BLO   pattern0
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check0:
+	CMP $132, TOK
+	BHS long0
+
+next0:
+	ADD TOK>>2, DP
+
+next20:
+	CMP   LIM, DP
+	BHI   stop1
+	UBFX  $8, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $8, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong1
+
+litback1:
+	ADD   LEN, DP
+	ADD   LEN, LITP
+	CMP   $136, TOK
+	BHS   entry1
+	UBFX  $8, SW, $8, R14
+	MOVD  (OFFTAB)(R14<<3), R14
+	ANDW  R14, RAWW, R15
+	UBFX  $32, R14, $8, R16
+	ADDS  R14>>40, R15, R14
+	ADD   R16, POS
+	CSEL  NE, R14, LAST, LAST
+	SUBS  LAST, DP, R14
+	CCMP  HS, R14, DST, $0
+	BLO   clamp1
+	CMP   TOK>>2, LAST
+	BLO   pattern1
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check1:
+	CMP $132, TOK
+	BHS long1
+
+next1:
+	ADD TOK>>2, DP
+
+next21:
+	CMP   LIM, DP
+	BHI   stop2
+	UBFX  $16, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $16, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong2
+
+litback2:
+	ADD   LEN, DP
+	ADD   LEN, LITP
+	CMP   $136, TOK
+	BHS   entry2
+	UBFX  $16, SW, $8, R14
+	MOVD  (OFFTAB)(R14<<3), R14
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, R16
+	LSR   R16, R15, RAWW
+	ANDW  R14, RAWW, R15
+	UBFX  $32, R14, $8, R16
+	LSR   R16, RAWW
+	ADDS  R14>>40, R15, R14
+	ADD   R16, POS
+	CSEL  NE, R14, LAST, LAST
+	SUBS  LAST, DP, R14
+	CCMP  HS, R14, DST, $0
+	BLO   clamp2
+	CMP   TOK>>2, LAST
+	BLO   pattern2
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check2:
+	CMP $132, TOK
+	BHS long2
+
+next2:
+	ADD TOK>>2, DP
+
+next22:
+	CMP   LIM, DP
+	BHI   stop3
+	UBFX  $24, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $24, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong3
+
+litback3:
+	ADD   LEN, DP
+	ADD   LEN, LITP
+	CMP   $136, TOK
+	BHS   entry3
+	UBFX  $24, SW, $8, R14
+	MOVD  (OFFTAB)(R14<<3), R14
+	ANDW  R14, RAWW, R15
+	UBFX  $32, R14, $8, R16
+	ADDS  R14>>40, R15, R14
+	ADD   R16, POS
+	CSEL  NE, R14, LAST, LAST
+	SUBS  LAST, DP, R14
+	CCMP  HS, R14, DST, $0
+	BLO   clamp3
+	CMP   TOK>>2, LAST
+	BLO   pattern3
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check3:
+	CMP $132, TOK
+	BHS long3
+
+next3:
+	ADD TOK>>2, DP
+
+next23:
+	CMP   LIM, DP
+	BHI   stop4
+	UBFX  $32, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $32, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong4
+
+litback4:
+	ADD   LEN, DP
+	ADD   LEN, LITP
+	CMP   $136, TOK
+	BHS   entry4
+	UBFX  $32, SW, $8, R14
+	MOVD  (OFFTAB)(R14<<3), R14
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, R16
+	LSR   R16, R15, RAWW
+	ANDW  R14, RAWW, R15
+	UBFX  $32, R14, $8, R16
+	LSR   R16, RAWW
+	ADDS  R14>>40, R15, R14
+	ADD   R16, POS
+	CSEL  NE, R14, LAST, LAST
+	SUBS  LAST, DP, R14
+	CCMP  HS, R14, DST, $0
+	BLO   clamp4
+	CMP   TOK>>2, LAST
+	BLO   pattern4
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check4:
+	CMP $132, TOK
+	BHS long4
+
+next4:
+	ADD TOK>>2, DP
+
+next24:
+	CMP   LIM, DP
+	BHI   stop5
+	UBFX  $40, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $40, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong5
+
+litback5:
+	ADD   LEN, DP
+	ADD   LEN, LITP
+	CMP   $136, TOK
+	BHS   entry5
+	UBFX  $40, SW, $8, R14
+	MOVD  (OFFTAB)(R14<<3), R14
+	ANDW  R14, RAWW, R15
+	UBFX  $32, R14, $8, R16
+	ADDS  R14>>40, R15, R14
+	ADD   R16, POS
+	CSEL  NE, R14, LAST, LAST
+	SUBS  LAST, DP, R14
+	CCMP  HS, R14, DST, $0
+	BLO   clamp5
+	CMP   TOK>>2, LAST
+	BLO   pattern5
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check5:
+	CMP $132, TOK
+	BHS long5
+
+next5:
+	ADD TOK>>2, DP
+
+next25:
+	CMP   LIM, DP
+	BHI   stop6
+	UBFX  $48, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $48, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong6
+
+litback6:
+	ADD   LEN, DP
+	ADD   LEN, LITP
+	CMP   $136, TOK
+	BHS   entry6
+	UBFX  $48, SW, $8, R14
+	MOVD  (OFFTAB)(R14<<3), R14
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, R16
+	LSR   R16, R15, RAWW
+	ANDW  R14, RAWW, R15
+	UBFX  $32, R14, $8, R16
+	LSR   R16, RAWW
+	ADDS  R14>>40, R15, R14
+	ADD   R16, POS
+	CSEL  NE, R14, LAST, LAST
+	SUBS  LAST, DP, R14
+	CCMP  HS, R14, DST, $0
+	BLO   clamp6
+	CMP   TOK>>2, LAST
+	BLO   pattern6
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check6:
+	CMP $132, TOK
+	BHS long6
+
+next6:
+	ADD TOK>>2, DP
+
+next26:
+	CMP   LIM, DP
+	BHI   stop7
+	UBFX  $56, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $56, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong7
+
+litback7:
+	ADD   LEN, DP
+	ADD   LEN, LITP
+	CMP   $136, TOK
+	BHS   entry7
+	UBFX  $56, SW, $8, R14
+	MOVD  (OFFTAB)(R14<<3), R14
+	ANDW  R14, RAWW, R15
+	UBFX  $32, R14, $8, R16
+	ADDS  R14>>40, R15, R14
+	ADD   R16, POS
+	CSEL  NE, R14, LAST, LAST
+	SUBS  LAST, DP, R14
+	CCMP  HS, R14, DST, $0
+	BLO   clamp7
+	CMP   TOK>>2, LAST
+	BLO   pattern7
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check7:
+	CMP $132, TOK
+	BHS long7
+
+next7:
+	ADD TOK>>2, DP
+
+next27:
+	B loop
+
+tail:
+	CBZ  LEFT, done
+	MOVD (TOKP), TW
+	MOVD LWN, LW
+	MOVD SWN, SW
+
+tailloop:
+	CMP   LIM, DP
+	BHI   stopt
+	AND   $0xff, TW, TOK
+	LSR   $8, TW
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	AND   $0xff, LW, LEN
+	LSR   $8, LW
+	CMP   $33, LEN
+	BEQ   litlongt
+
+litbackt:
+	ADD   LEN, DP
+	ADD   LEN, LITP
+	CMP   $136, TOK
+	BHS   entryt
+	AND   $0xff, SW, R14
+	LSR   $8, SW
+	MOVD  (OFFTAB)(R14<<3), R14
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, R16
+	LSR   R16, R15, R15
+	ANDW  R14, R15, R15
+	UBFX  $32, R14, $8, R16
+	ADDS  R14>>40, R15, R14
+	ADD   R16, POS
+	CSEL  NE, R14, LAST, LAST
+	SUBS  LAST, DP, R14
+	CCMP  HS, R14, DST, $0
+	BLO   clampt
+	CMP   TOK>>2, LAST
+	BLO   patternt
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+checkt:
+	CMP $132, TOK
+	BHS longt
+
+nextt:
+	ADD TOK>>2, DP
+
+next2t:
+	SUBS $1, LEFT
+	BNE  tailloop
+
+done:
+	MOVD n+56(FP), R14
+
+	// R14 is the number of operations run.
+
+exit:
+	MOVD st+72(FP), ST
+	SUB  DST, DP
+	MOVD DP, (ST)
+	MOVD lits+8(FP), R15
+	SUB  R15, LITP
+	MOVD LITP, 8(ST)
+	MOVD LAST, 16(ST)
+	MOVD R14, ret+120(FP)
+	RET
+
+// A match past end: the block is corrupt.
+
+past:
+	MOVD st+72(FP), R15
+	MOVD $1, R16
+	MOVD R16, 24(R15)
+	B    done
+
+stop0:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $8, R14
+	B    exit
+
+litlong0:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop0
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop0:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop0
+	B       litback0
+
+entry0:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next20
+
+pattern0:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check0
+
+clamp0:
+	MOVD  DST, R14
+	SUB   DST, DP, R16
+	FLDPQ (R14), (F2, F3)
+	CMP   TOK>>2, R16
+	BHS   clampcopy0
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+clampcopy0:
+	FSTPQ (F2, F3), (DP)
+	B     check0
+
+long0:
+	SUB  R14, DP, R16
+	CMP  $32, R16
+	BHS  longok0
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok0:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop0:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast0
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop0
+
+longlast0:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next0
+
+stop1:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $7, R14
+	B    exit
+
+litlong1:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop1
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop1:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop1
+	B       litback1
+
+entry1:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next21
+
+pattern1:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check1
+
+clamp1:
+	MOVD  DST, R14
+	SUB   DST, DP, R16
+	FLDPQ (R14), (F2, F3)
+	CMP   TOK>>2, R16
+	BHS   clampcopy1
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+clampcopy1:
+	FSTPQ (F2, F3), (DP)
+	B     check1
+
+long1:
+	SUB  R14, DP, R16
+	CMP  $32, R16
+	BHS  longok1
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok1:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop1:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast1
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop1
+
+longlast1:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next1
+
+stop2:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $6, R14
+	B    exit
+
+litlong2:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop2
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop2:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop2
+	B       litback2
+
+entry2:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next22
+
+pattern2:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check2
+
+clamp2:
+	MOVD  DST, R14
+	SUB   DST, DP, R16
+	FLDPQ (R14), (F2, F3)
+	CMP   TOK>>2, R16
+	BHS   clampcopy2
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+clampcopy2:
+	FSTPQ (F2, F3), (DP)
+	B     check2
+
+long2:
+	SUB  R14, DP, R16
+	CMP  $32, R16
+	BHS  longok2
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok2:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop2:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast2
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop2
+
+longlast2:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next2
+
+stop3:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $5, R14
+	B    exit
+
+litlong3:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop3
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop3:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop3
+	B       litback3
+
+entry3:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next23
+
+pattern3:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check3
+
+clamp3:
+	MOVD  DST, R14
+	SUB   DST, DP, R16
+	FLDPQ (R14), (F2, F3)
+	CMP   TOK>>2, R16
+	BHS   clampcopy3
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+clampcopy3:
+	FSTPQ (F2, F3), (DP)
+	B     check3
+
+long3:
+	SUB  R14, DP, R16
+	CMP  $32, R16
+	BHS  longok3
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok3:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop3:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast3
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop3
+
+longlast3:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next3
+
+stop4:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $4, R14
+	B    exit
+
+litlong4:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop4
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop4:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop4
+	B       litback4
+
+entry4:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next24
+
+pattern4:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check4
+
+clamp4:
+	MOVD  DST, R14
+	SUB   DST, DP, R16
+	FLDPQ (R14), (F2, F3)
+	CMP   TOK>>2, R16
+	BHS   clampcopy4
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+clampcopy4:
+	FSTPQ (F2, F3), (DP)
+	B     check4
+
+long4:
+	SUB  R14, DP, R16
+	CMP  $32, R16
+	BHS  longok4
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok4:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop4:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast4
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop4
+
+longlast4:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next4
+
+stop5:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $3, R14
+	B    exit
+
+litlong5:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop5
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop5:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop5
+	B       litback5
+
+entry5:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next25
+
+pattern5:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check5
+
+clamp5:
+	MOVD  DST, R14
+	SUB   DST, DP, R16
+	FLDPQ (R14), (F2, F3)
+	CMP   TOK>>2, R16
+	BHS   clampcopy5
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+clampcopy5:
+	FSTPQ (F2, F3), (DP)
+	B     check5
+
+long5:
+	SUB  R14, DP, R16
+	CMP  $32, R16
+	BHS  longok5
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok5:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop5:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast5
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop5
+
+longlast5:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next5
+
+stop6:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $2, R14
+	B    exit
+
+litlong6:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop6
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop6:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop6
+	B       litback6
+
+entry6:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next26
+
+pattern6:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check6
+
+clamp6:
+	MOVD  DST, R14
+	SUB   DST, DP, R16
+	FLDPQ (R14), (F2, F3)
+	CMP   TOK>>2, R16
+	BHS   clampcopy6
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+clampcopy6:
+	FSTPQ (F2, F3), (DP)
+	B     check6
+
+long6:
+	SUB  R14, DP, R16
+	CMP  $32, R16
+	BHS  longok6
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok6:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop6:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast6
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop6
+
+longlast6:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next6
+
+stop7:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $1, R14
+	B    exit
+
+litlong7:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop7
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop7:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop7
+	B       litback7
+
+entry7:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next27
+
+pattern7:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check7
+
+clamp7:
+	MOVD  DST, R14
+	SUB   DST, DP, R16
+	FLDPQ (R14), (F2, F3)
+	CMP   TOK>>2, R16
+	BHS   clampcopy7
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+clampcopy7:
+	FSTPQ (F2, F3), (DP)
+	B     check7
+
+long7:
+	SUB  R14, DP, R16
+	CMP  $32, R16
+	BHS  longok7
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok7:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop7:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast7
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop7
+
+longlast7:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next7
+
+stopt:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	B    exit
+
+litlongt:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stopt
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloopt:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloopt
+	B       litbackt
+
+entryt:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $8, SW
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, R15
+	AND   R16, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next2t
+
+patternt:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     checkt
+
+clampt:
+	MOVD  DST, R14
+	SUB   DST, DP, R16
+	FLDPQ (R14), (F2, F3)
+	CMP   TOK>>2, R16
+	BHS   clampcopyt
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+clampcopyt:
+	FSTPQ (F2, F3), (DP)
+	B     checkt
+
+longt:
+	SUB  R14, DP, R16
+	CMP  $32, R16
+	BHS  longokt
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longokt:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloopt:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlastt
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloopt
+
+longlastt:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     nextt
+
+// func simdExecRelocNEON(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+TEXT ·simdExecRelocNEON(SB), NOSPLIT, $64-128
+	MOVD  dst+0(FP), DST
+	MOVD  lits+8(FP), LITP
+	MOVD  tok+16(FP), TOKP
+	MOVD  ll+24(FP), LLP
+	MOVD  offc+32(FP), OFFP
+	MOVD  raw+40(FP), RAW
+	MOVD  esc+48(FP), ESCP
+	MOVD  n+56(FP), LEFT
+	MOVD  pos+64(FP), POS
+	MOVD  st+72(FP), ST
+	MOVD  DST, BLK
+	MOVD  cl+112(FP), R14
+	SUB   R14, DST
+	MOVD  cont+104(FP), R14
+	SUB   DST, R14, DELTA
+	MOVD  end+96(FP), R14
+	SUB   $96, R14
+	ADD   DST, R14, LIM
+	MOVD  (ST), DP
+	ADD   DST, DP
+	MOVD  8(ST), R14
+	ADD   R14, LITP
+	MOVD  16(ST), LAST
+	MOVD  $·simdOffTabNEON(SB), OFFTAB
+	CBZ   LEFT, done
+	MOVD  (TOKP), R14
+	MOVD  $0x0101010101010101, R12
+	LSR   $1, R14, R15
+	AND   R12, R15
+	MUL   R12, R15, R16
+	SUB   R15, R16, R13
+	EOR   R12, R15
+	ORR   R15<<7, R13
+	FMOVD R13, F16
+	FMOVD (LLP), F17
+	VTBL  V16.B8, [V17.B16], V16.B8
+	FMOVD F16, LWN
+	ADD   R16>>56, LLP
+	AND   $0x7878787878787878, R14, R15
+	MOVD  $0x7878787878787878, R16
+	ADD   R16, R15
+	AND   R14, R15
+	AND   $0x8080808080808080, R15
+	ORR   R15>>7, R14, R15
+	BIC   R15, R12, R15
+	MUL   R12, R15, R16
+	SUB   R15, R16, R13
+	EOR   R12, R15
+	ORR   R15<<7, R13
+	FMOVD R13, F18
+	FMOVD (OFFP), F19
+	VTBL  V18.B8, [V19.B16], V18.B8
+	FMOVD F18, SWN
+	ADD   R16>>56, OFFP
+
+	// LEFT is the number of operations left, from TOKP on.
+	PCALIGN $64
+
+loop:
+	CMP    $8, LEFT
+	BLO    tail
+	MOVD.P 8(TOKP), TW
+	MOVD   LWN, LW
+	MOVD   SWN, SW
+	SUBS   $8, LEFT
+	BEQ    batch
+	MOVD   (TOKP), R14
+	MOVD   $0x0101010101010101, R12
+	LSR    $1, R14, R15
+	AND    R12, R15
+	MUL    R12, R15, R16
+	SUB    R15, R16, R13
+	EOR    R12, R15
+	ORR    R15<<7, R13
+	FMOVD  R13, F16
+	FMOVD  (LLP), F17
+	VTBL   V16.B8, [V17.B16], V16.B8
+	FMOVD  F16, LWN
+	ADD    R16>>56, LLP
+	AND    $0x7878787878787878, R14, R15
+	MOVD   $0x7878787878787878, R16
+	ADD    R16, R15
+	AND    R14, R15
+	AND    $0x8080808080808080, R15
+	ORR    R15>>7, R14, R15
+	BIC    R15, R12, R15
+	MUL    R12, R15, R16
+	SUB    R15, R16, R13
+	EOR    R12, R15
+	ORR    R15<<7, R13
+	FMOVD  R13, F18
+	FMOVD  (OFFP), F19
+	VTBL   V18.B8, [V19.B16], V18.B8
+	FMOVD  F18, SWN
+	ADD    R16>>56, OFFP
+
+batch:
+	CMP   LIM, DP
+	BHI   stop0
+	UBFX  $0, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $0, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong0
+
+litback0:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry0
+	UBFX $0, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, RAWW
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	LSR  R16, RAWW
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp0
+
+clamped0:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross0
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	CMP   TOK>>2, LAST
+	BLO   pattern0
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check0:
+	CMP $132, TOK
+	BHS long0
+
+next0:
+	ADD TOK>>2, DP
+
+next20:
+	CMP   LIM, DP
+	BHI   stop1
+	UBFX  $8, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $8, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong1
+
+litback1:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry1
+	UBFX $8, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp1
+
+clamped1:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross1
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	CMP   TOK>>2, LAST
+	BLO   pattern1
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check1:
+	CMP $132, TOK
+	BHS long1
+
+next1:
+	ADD TOK>>2, DP
+
+next21:
+	CMP   LIM, DP
+	BHI   stop2
+	UBFX  $16, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $16, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong2
+
+litback2:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry2
+	UBFX $16, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, RAWW
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	LSR  R16, RAWW
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp2
+
+clamped2:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross2
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	CMP   TOK>>2, LAST
+	BLO   pattern2
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check2:
+	CMP $132, TOK
+	BHS long2
+
+next2:
+	ADD TOK>>2, DP
+
+next22:
+	CMP   LIM, DP
+	BHI   stop3
+	UBFX  $24, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $24, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong3
+
+litback3:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry3
+	UBFX $24, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp3
+
+clamped3:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross3
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	CMP   TOK>>2, LAST
+	BLO   pattern3
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check3:
+	CMP $132, TOK
+	BHS long3
+
+next3:
+	ADD TOK>>2, DP
+
+next23:
+	CMP   LIM, DP
+	BHI   stop4
+	UBFX  $32, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $32, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong4
+
+litback4:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry4
+	UBFX $32, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, RAWW
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	LSR  R16, RAWW
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp4
+
+clamped4:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross4
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	CMP   TOK>>2, LAST
+	BLO   pattern4
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check4:
+	CMP $132, TOK
+	BHS long4
+
+next4:
+	ADD TOK>>2, DP
+
+next24:
+	CMP   LIM, DP
+	BHI   stop5
+	UBFX  $40, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $40, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong5
+
+litback5:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry5
+	UBFX $40, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp5
+
+clamped5:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross5
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	CMP   TOK>>2, LAST
+	BLO   pattern5
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check5:
+	CMP $132, TOK
+	BHS long5
+
+next5:
+	ADD TOK>>2, DP
+
+next25:
+	CMP   LIM, DP
+	BHI   stop6
+	UBFX  $48, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $48, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong6
+
+litback6:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry6
+	UBFX $48, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, RAWW
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	LSR  R16, RAWW
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp6
+
+clamped6:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross6
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	CMP   TOK>>2, LAST
+	BLO   pattern6
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check6:
+	CMP $132, TOK
+	BHS long6
+
+next6:
+	ADD TOK>>2, DP
+
+next26:
+	CMP   LIM, DP
+	BHI   stop7
+	UBFX  $56, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $56, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong7
+
+litback7:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry7
+	UBFX $56, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp7
+
+clamped7:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross7
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	CMP   TOK>>2, LAST
+	BLO   pattern7
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check7:
+	CMP $132, TOK
+	BHS long7
+
+next7:
+	ADD TOK>>2, DP
+
+next27:
+	B loop
+
+tail:
+	CBZ  LEFT, done
+	MOVD (TOKP), TW
+	MOVD LWN, LW
+	MOVD SWN, SW
+
+tailloop:
+	CMP   LIM, DP
+	BHI   stopt
+	AND   $0xff, TW, TOK
+	LSR   $8, TW
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	AND   $0xff, LW, LEN
+	LSR   $8, LW
+	CMP   $33, LEN
+	BEQ   litlongt
+
+litbackt:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entryt
+	AND  $0xff, SW, R14
+	LSR  $8, SW
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, R15
+	ANDW R14, R15, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clampt
+
+clampedt:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   crosst
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	CMP   TOK>>2, LAST
+	BLO   patternt
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+checkt:
+	CMP $132, TOK
+	BHS longt
+
+nextt:
+	ADD TOK>>2, DP
+
+next2t:
+	SUBS $1, LEFT
+	BNE  tailloop
+
+done:
+	MOVD n+56(FP), R14
+
+	// R14 is the number of operations run.
+
+exit:
+	MOVD st+72(FP), ST
+	SUB  DST, DP
+	MOVD DP, (ST)
+	MOVD lits+8(FP), R15
+	SUB  R15, LITP
+	MOVD LITP, 8(ST)
+	MOVD LAST, 16(ST)
+	MOVD R14, ret+120(FP)
+	RET
+
+// A match past end: the block is corrupt.
+
+past:
+	MOVD st+72(FP), R15
+	MOVD $1, R16
+	MOVD R16, 24(R15)
+	B    done
+
+stop0:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $8, R14
+	B    exit
+
+litlong0:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop0
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop0:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop0
+	B       litback0
+
+entry0:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next20
+
+pattern0:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check0
+
+clamp0:
+	MOVD DST, R14
+	B    clamped0
+
+cross0:
+	CMP   $132, TOK
+	BHS   long0
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy0
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy0:
+	FSTPQ (F2, F3), (DP)
+	B     next0
+
+long0:
+	SUB  DST, DP, R16
+	CMP  R16, LAST
+	CSEL LO, LAST, R16, R16
+	CMP  $32, R16
+	BHS  longok0
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok0:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes0
+	MOVD    $32, LEN
+
+longloop0:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast0
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop0
+
+longlast0:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next0
+
+crossbytes0:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb10:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb10
+	MOVD    BLK, R15
+
+crossb20:
+	CMP     R16, TOK
+	BHS     crossb30
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb20
+
+crossb30:
+	MOVD R16, DP
+	B    next20
+
+stop1:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $7, R14
+	B    exit
+
+litlong1:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop1
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop1:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop1
+	B       litback1
+
+entry1:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next21
+
+pattern1:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check1
+
+clamp1:
+	MOVD DST, R14
+	B    clamped1
+
+cross1:
+	CMP   $132, TOK
+	BHS   long1
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy1
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy1:
+	FSTPQ (F2, F3), (DP)
+	B     next1
+
+long1:
+	SUB  DST, DP, R16
+	CMP  R16, LAST
+	CSEL LO, LAST, R16, R16
+	CMP  $32, R16
+	BHS  longok1
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok1:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes1
+	MOVD    $32, LEN
+
+longloop1:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast1
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop1
+
+longlast1:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next1
+
+crossbytes1:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb11:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb11
+	MOVD    BLK, R15
+
+crossb21:
+	CMP     R16, TOK
+	BHS     crossb31
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb21
+
+crossb31:
+	MOVD R16, DP
+	B    next21
+
+stop2:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $6, R14
+	B    exit
+
+litlong2:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop2
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop2:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop2
+	B       litback2
+
+entry2:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next22
+
+pattern2:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check2
+
+clamp2:
+	MOVD DST, R14
+	B    clamped2
+
+cross2:
+	CMP   $132, TOK
+	BHS   long2
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy2
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy2:
+	FSTPQ (F2, F3), (DP)
+	B     next2
+
+long2:
+	SUB  DST, DP, R16
+	CMP  R16, LAST
+	CSEL LO, LAST, R16, R16
+	CMP  $32, R16
+	BHS  longok2
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok2:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes2
+	MOVD    $32, LEN
+
+longloop2:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast2
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop2
+
+longlast2:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next2
+
+crossbytes2:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb12:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb12
+	MOVD    BLK, R15
+
+crossb22:
+	CMP     R16, TOK
+	BHS     crossb32
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb22
+
+crossb32:
+	MOVD R16, DP
+	B    next22
+
+stop3:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $5, R14
+	B    exit
+
+litlong3:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop3
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop3:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop3
+	B       litback3
+
+entry3:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next23
+
+pattern3:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check3
+
+clamp3:
+	MOVD DST, R14
+	B    clamped3
+
+cross3:
+	CMP   $132, TOK
+	BHS   long3
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy3
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy3:
+	FSTPQ (F2, F3), (DP)
+	B     next3
+
+long3:
+	SUB  DST, DP, R16
+	CMP  R16, LAST
+	CSEL LO, LAST, R16, R16
+	CMP  $32, R16
+	BHS  longok3
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok3:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes3
+	MOVD    $32, LEN
+
+longloop3:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast3
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop3
+
+longlast3:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next3
+
+crossbytes3:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb13:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb13
+	MOVD    BLK, R15
+
+crossb23:
+	CMP     R16, TOK
+	BHS     crossb33
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb23
+
+crossb33:
+	MOVD R16, DP
+	B    next23
+
+stop4:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $4, R14
+	B    exit
+
+litlong4:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop4
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop4:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop4
+	B       litback4
+
+entry4:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next24
+
+pattern4:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check4
+
+clamp4:
+	MOVD DST, R14
+	B    clamped4
+
+cross4:
+	CMP   $132, TOK
+	BHS   long4
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy4
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy4:
+	FSTPQ (F2, F3), (DP)
+	B     next4
+
+long4:
+	SUB  DST, DP, R16
+	CMP  R16, LAST
+	CSEL LO, LAST, R16, R16
+	CMP  $32, R16
+	BHS  longok4
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok4:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes4
+	MOVD    $32, LEN
+
+longloop4:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast4
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop4
+
+longlast4:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next4
+
+crossbytes4:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb14:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb14
+	MOVD    BLK, R15
+
+crossb24:
+	CMP     R16, TOK
+	BHS     crossb34
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb24
+
+crossb34:
+	MOVD R16, DP
+	B    next24
+
+stop5:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $3, R14
+	B    exit
+
+litlong5:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop5
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop5:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop5
+	B       litback5
+
+entry5:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next25
+
+pattern5:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check5
+
+clamp5:
+	MOVD DST, R14
+	B    clamped5
+
+cross5:
+	CMP   $132, TOK
+	BHS   long5
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy5
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy5:
+	FSTPQ (F2, F3), (DP)
+	B     next5
+
+long5:
+	SUB  DST, DP, R16
+	CMP  R16, LAST
+	CSEL LO, LAST, R16, R16
+	CMP  $32, R16
+	BHS  longok5
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok5:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes5
+	MOVD    $32, LEN
+
+longloop5:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast5
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop5
+
+longlast5:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next5
+
+crossbytes5:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb15:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb15
+	MOVD    BLK, R15
+
+crossb25:
+	CMP     R16, TOK
+	BHS     crossb35
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb25
+
+crossb35:
+	MOVD R16, DP
+	B    next25
+
+stop6:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $2, R14
+	B    exit
+
+litlong6:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop6
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop6:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop6
+	B       litback6
+
+entry6:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next26
+
+pattern6:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check6
+
+clamp6:
+	MOVD DST, R14
+	B    clamped6
+
+cross6:
+	CMP   $132, TOK
+	BHS   long6
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy6
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy6:
+	FSTPQ (F2, F3), (DP)
+	B     next6
+
+long6:
+	SUB  DST, DP, R16
+	CMP  R16, LAST
+	CSEL LO, LAST, R16, R16
+	CMP  $32, R16
+	BHS  longok6
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok6:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes6
+	MOVD    $32, LEN
+
+longloop6:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast6
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop6
+
+longlast6:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next6
+
+crossbytes6:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb16:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb16
+	MOVD    BLK, R15
+
+crossb26:
+	CMP     R16, TOK
+	BHS     crossb36
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb26
+
+crossb36:
+	MOVD R16, DP
+	B    next26
+
+stop7:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $1, R14
+	B    exit
+
+litlong7:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop7
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop7:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop7
+	B       litback7
+
+entry7:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next27
+
+pattern7:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check7
+
+clamp7:
+	MOVD DST, R14
+	B    clamped7
+
+cross7:
+	CMP   $132, TOK
+	BHS   long7
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy7
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy7:
+	FSTPQ (F2, F3), (DP)
+	B     next7
+
+long7:
+	SUB  DST, DP, R16
+	CMP  R16, LAST
+	CSEL LO, LAST, R16, R16
+	CMP  $32, R16
+	BHS  longok7
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok7:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes7
+	MOVD    $32, LEN
+
+longloop7:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast7
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop7
+
+longlast7:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next7
+
+crossbytes7:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb17:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb17
+	MOVD    BLK, R15
+
+crossb27:
+	CMP     R16, TOK
+	BHS     crossb37
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb27
+
+crossb37:
+	MOVD R16, DP
+	B    next27
+
+stopt:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	B    exit
+
+litlongt:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stopt
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloopt:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloopt
+	B       litbackt
+
+entryt:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $8, SW
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, R15
+	AND   R16, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next2t
+
+patternt:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     checkt
+
+clampt:
+	MOVD DST, R14
+	B    clampedt
+
+crosst:
+	CMP   $132, TOK
+	BHS   longt
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopyt
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopyt:
+	FSTPQ (F2, F3), (DP)
+	B     nextt
+
+longt:
+	SUB  DST, DP, R16
+	CMP  R16, LAST
+	CSEL LO, LAST, R16, R16
+	CMP  $32, R16
+	BHS  longokt
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longokt:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytest
+	MOVD    $32, LEN
+
+longloopt:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlastt
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloopt
+
+longlastt:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     nextt
+
+crossbytest:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb1t:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb1t
+	MOVD    BLK, R15
+
+crossb2t:
+	CMP     R16, TOK
+	BHS     crossb3t
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb2t
+
+crossb3t:
+	MOVD R16, DP
+	B    next2t
+
+// func simdExecEntDeltaNEON(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+TEXT ·simdExecEntDeltaNEON(SB), NOSPLIT, $0-128
+	MOVD  dst+0(FP), DST
+	MOVD  lits+8(FP), LITP
+	MOVD  tok+16(FP), TOKP
+	MOVD  ll+24(FP), LLP
+	MOVD  offc+32(FP), OFFP
+	MOVD  raw+40(FP), RAW
+	MOVD  esc+48(FP), ESCP
+	MOVD  n+56(FP), LEFT
+	MOVD  pos+64(FP), POS
+	MOVD  st+72(FP), ST
+	MOVD  end+96(FP), R14
+	SUB   $96, R14
+	ADD   DST, R14, LIM
+	MOVD  (ST), DP
+	ADD   DST, DP
+	MOVD  8(ST), R14
+	ADD   R14, LITP
+	MOVD  16(ST), LAST
+	MOVD  $·simdOffTabNEON(SB), OFFTAB
+	CBZ   LEFT, done
+	MOVD  (TOKP), R14
+	MOVD  $0x0101010101010101, R12
+	LSR   $1, R14, R15
+	AND   R12, R15
+	MUL   R12, R15, R16
+	SUB   R15, R16, R13
+	EOR   R12, R15
+	ORR   R15<<7, R13
+	FMOVD R13, F16
+	FMOVD (LLP), F17
+	VTBL  V16.B8, [V17.B16], V16.B8
+	FMOVD F16, LWN
+	ADD   R16>>56, LLP
+	AND   $0x7878787878787878, R14, R15
+	MOVD  $0x7878787878787878, R16
+	ADD   R16, R15
+	AND   R14, R15
+	AND   $0x8080808080808080, R15
+	ORR   R15>>7, R14, R15
+	BIC   R15, R12, R15
+	MUL   R12, R15, R16
+	SUB   R15, R16, R13
+	EOR   R12, R15
+	ORR   R15<<7, R13
+	FMOVD R13, F18
+	FMOVD (OFFP), F19
+	VTBL  V18.B8, [V19.B16], V18.B8
+	FMOVD F18, SWN
+	ADD   R16>>56, OFFP
+
+	// LEFT is the number of operations left, from TOKP on.
+	PCALIGN $64
+
+loop:
+	CMP    $8, LEFT
+	BLO    tail
+	MOVD.P 8(TOKP), TW
+	MOVD   LWN, LW
+	MOVD   SWN, SW
+	SUBS   $8, LEFT
+	BEQ    batch
+	MOVD   (TOKP), R14
+	MOVD   $0x0101010101010101, R12
+	LSR    $1, R14, R15
+	AND    R12, R15
+	MUL    R12, R15, R16
+	SUB    R15, R16, R13
+	EOR    R12, R15
+	ORR    R15<<7, R13
+	FMOVD  R13, F16
+	FMOVD  (LLP), F17
+	VTBL   V16.B8, [V17.B16], V16.B8
+	FMOVD  F16, LWN
+	ADD    R16>>56, LLP
+	AND    $0x7878787878787878, R14, R15
+	MOVD   $0x7878787878787878, R16
+	ADD    R16, R15
+	AND    R14, R15
+	AND    $0x8080808080808080, R15
+	ORR    R15>>7, R14, R15
+	BIC    R15, R12, R15
+	MUL    R12, R15, R16
+	SUB    R15, R16, R13
+	EOR    R12, R15
+	ORR    R15<<7, R13
+	FMOVD  R13, F18
+	FMOVD  (OFFP), F19
+	VTBL   V18.B8, [V19.B16], V18.B8
+	FMOVD  F18, SWN
+	ADD    R16>>56, OFFP
+
+batch:
+	CMP   LIM, DP
+	BHI   stop0
+	UBFX  $0, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	CMP   R16, LAST
+	CSEL  LO, LAST, R16, R15
+	SUB   R15, DP, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded0:
+	CMP  $32, R15
+	BLO  dpattern0
+	VADD V2.B16, V0.B16, V0.B16
+	VADD V3.B16, V1.B16, V1.B16
+
+dstore0:
+	FSTPQ (F0, F1), (DP)
+	UBFX  $0, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong0
+
+litback0:
+	ADD   LEN, DP
+	ADD   LEN, LITP
+	CMP   $136, TOK
+	BHS   entry0
+	UBFX  $0, SW, $8, R14
+	MOVD  (OFFTAB)(R14<<3), R14
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, R16
+	LSR   R16, R15, RAWW
+	ANDW  R14, RAWW, R15
+	UBFX  $32, R14, $8, R16
+	LSR   R16, RAWW
+	ADDS  R14>>40, R15, R14
+	ADD   R16, POS
+	CSEL  NE, R14, LAST, LAST
+	SUBS  LAST, DP, R14
+	CCMP  HS, R14, DST, $0
+	BLO   clamp0
+	CMP   TOK>>2, LAST
+	BLO   pattern0
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check0:
+	CMP $132, TOK
+	BHS long0
+
+next0:
+	ADD TOK>>2, DP
+
+next20:
+	CMP   LIM, DP
+	BHI   stop1
+	UBFX  $8, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	CMP   R16, LAST
+	CSEL  LO, LAST, R16, R15
+	SUB   R15, DP, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded1:
+	CMP  $32, R15
+	BLO  dpattern1
+	VADD V2.B16, V0.B16, V0.B16
+	VADD V3.B16, V1.B16, V1.B16
+
+dstore1:
+	FSTPQ (F0, F1), (DP)
+	UBFX  $8, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong1
+
+litback1:
+	ADD   LEN, DP
+	ADD   LEN, LITP
+	CMP   $136, TOK
+	BHS   entry1
+	UBFX  $8, SW, $8, R14
+	MOVD  (OFFTAB)(R14<<3), R14
+	ANDW  R14, RAWW, R15
+	UBFX  $32, R14, $8, R16
+	ADDS  R14>>40, R15, R14
+	ADD   R16, POS
+	CSEL  NE, R14, LAST, LAST
+	SUBS  LAST, DP, R14
+	CCMP  HS, R14, DST, $0
+	BLO   clamp1
+	CMP   TOK>>2, LAST
+	BLO   pattern1
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check1:
+	CMP $132, TOK
+	BHS long1
+
+next1:
+	ADD TOK>>2, DP
+
+next21:
+	CMP   LIM, DP
+	BHI   stop2
+	UBFX  $16, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	CMP   R16, LAST
+	CSEL  LO, LAST, R16, R15
+	SUB   R15, DP, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded2:
+	CMP  $32, R15
+	BLO  dpattern2
+	VADD V2.B16, V0.B16, V0.B16
+	VADD V3.B16, V1.B16, V1.B16
+
+dstore2:
+	FSTPQ (F0, F1), (DP)
+	UBFX  $16, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong2
+
+litback2:
+	ADD   LEN, DP
+	ADD   LEN, LITP
+	CMP   $136, TOK
+	BHS   entry2
+	UBFX  $16, SW, $8, R14
+	MOVD  (OFFTAB)(R14<<3), R14
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, R16
+	LSR   R16, R15, RAWW
+	ANDW  R14, RAWW, R15
+	UBFX  $32, R14, $8, R16
+	LSR   R16, RAWW
+	ADDS  R14>>40, R15, R14
+	ADD   R16, POS
+	CSEL  NE, R14, LAST, LAST
+	SUBS  LAST, DP, R14
+	CCMP  HS, R14, DST, $0
+	BLO   clamp2
+	CMP   TOK>>2, LAST
+	BLO   pattern2
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check2:
+	CMP $132, TOK
+	BHS long2
+
+next2:
+	ADD TOK>>2, DP
+
+next22:
+	CMP   LIM, DP
+	BHI   stop3
+	UBFX  $24, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	CMP   R16, LAST
+	CSEL  LO, LAST, R16, R15
+	SUB   R15, DP, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded3:
+	CMP  $32, R15
+	BLO  dpattern3
+	VADD V2.B16, V0.B16, V0.B16
+	VADD V3.B16, V1.B16, V1.B16
+
+dstore3:
+	FSTPQ (F0, F1), (DP)
+	UBFX  $24, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong3
+
+litback3:
+	ADD   LEN, DP
+	ADD   LEN, LITP
+	CMP   $136, TOK
+	BHS   entry3
+	UBFX  $24, SW, $8, R14
+	MOVD  (OFFTAB)(R14<<3), R14
+	ANDW  R14, RAWW, R15
+	UBFX  $32, R14, $8, R16
+	ADDS  R14>>40, R15, R14
+	ADD   R16, POS
+	CSEL  NE, R14, LAST, LAST
+	SUBS  LAST, DP, R14
+	CCMP  HS, R14, DST, $0
+	BLO   clamp3
+	CMP   TOK>>2, LAST
+	BLO   pattern3
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check3:
+	CMP $132, TOK
+	BHS long3
+
+next3:
+	ADD TOK>>2, DP
+
+next23:
+	CMP   LIM, DP
+	BHI   stop4
+	UBFX  $32, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	CMP   R16, LAST
+	CSEL  LO, LAST, R16, R15
+	SUB   R15, DP, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded4:
+	CMP  $32, R15
+	BLO  dpattern4
+	VADD V2.B16, V0.B16, V0.B16
+	VADD V3.B16, V1.B16, V1.B16
+
+dstore4:
+	FSTPQ (F0, F1), (DP)
+	UBFX  $32, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong4
+
+litback4:
+	ADD   LEN, DP
+	ADD   LEN, LITP
+	CMP   $136, TOK
+	BHS   entry4
+	UBFX  $32, SW, $8, R14
+	MOVD  (OFFTAB)(R14<<3), R14
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, R16
+	LSR   R16, R15, RAWW
+	ANDW  R14, RAWW, R15
+	UBFX  $32, R14, $8, R16
+	LSR   R16, RAWW
+	ADDS  R14>>40, R15, R14
+	ADD   R16, POS
+	CSEL  NE, R14, LAST, LAST
+	SUBS  LAST, DP, R14
+	CCMP  HS, R14, DST, $0
+	BLO   clamp4
+	CMP   TOK>>2, LAST
+	BLO   pattern4
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check4:
+	CMP $132, TOK
+	BHS long4
+
+next4:
+	ADD TOK>>2, DP
+
+next24:
+	CMP   LIM, DP
+	BHI   stop5
+	UBFX  $40, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	CMP   R16, LAST
+	CSEL  LO, LAST, R16, R15
+	SUB   R15, DP, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded5:
+	CMP  $32, R15
+	BLO  dpattern5
+	VADD V2.B16, V0.B16, V0.B16
+	VADD V3.B16, V1.B16, V1.B16
+
+dstore5:
+	FSTPQ (F0, F1), (DP)
+	UBFX  $40, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong5
+
+litback5:
+	ADD   LEN, DP
+	ADD   LEN, LITP
+	CMP   $136, TOK
+	BHS   entry5
+	UBFX  $40, SW, $8, R14
+	MOVD  (OFFTAB)(R14<<3), R14
+	ANDW  R14, RAWW, R15
+	UBFX  $32, R14, $8, R16
+	ADDS  R14>>40, R15, R14
+	ADD   R16, POS
+	CSEL  NE, R14, LAST, LAST
+	SUBS  LAST, DP, R14
+	CCMP  HS, R14, DST, $0
+	BLO   clamp5
+	CMP   TOK>>2, LAST
+	BLO   pattern5
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check5:
+	CMP $132, TOK
+	BHS long5
+
+next5:
+	ADD TOK>>2, DP
+
+next25:
+	CMP   LIM, DP
+	BHI   stop6
+	UBFX  $48, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	CMP   R16, LAST
+	CSEL  LO, LAST, R16, R15
+	SUB   R15, DP, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded6:
+	CMP  $32, R15
+	BLO  dpattern6
+	VADD V2.B16, V0.B16, V0.B16
+	VADD V3.B16, V1.B16, V1.B16
+
+dstore6:
+	FSTPQ (F0, F1), (DP)
+	UBFX  $48, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong6
+
+litback6:
+	ADD   LEN, DP
+	ADD   LEN, LITP
+	CMP   $136, TOK
+	BHS   entry6
+	UBFX  $48, SW, $8, R14
+	MOVD  (OFFTAB)(R14<<3), R14
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, R16
+	LSR   R16, R15, RAWW
+	ANDW  R14, RAWW, R15
+	UBFX  $32, R14, $8, R16
+	LSR   R16, RAWW
+	ADDS  R14>>40, R15, R14
+	ADD   R16, POS
+	CSEL  NE, R14, LAST, LAST
+	SUBS  LAST, DP, R14
+	CCMP  HS, R14, DST, $0
+	BLO   clamp6
+	CMP   TOK>>2, LAST
+	BLO   pattern6
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check6:
+	CMP $132, TOK
+	BHS long6
+
+next6:
+	ADD TOK>>2, DP
+
+next26:
+	CMP   LIM, DP
+	BHI   stop7
+	UBFX  $56, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	CMP   R16, LAST
+	CSEL  LO, LAST, R16, R15
+	SUB   R15, DP, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded7:
+	CMP  $32, R15
+	BLO  dpattern7
+	VADD V2.B16, V0.B16, V0.B16
+	VADD V3.B16, V1.B16, V1.B16
+
+dstore7:
+	FSTPQ (F0, F1), (DP)
+	UBFX  $56, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong7
+
+litback7:
+	ADD   LEN, DP
+	ADD   LEN, LITP
+	CMP   $136, TOK
+	BHS   entry7
+	UBFX  $56, SW, $8, R14
+	MOVD  (OFFTAB)(R14<<3), R14
+	ANDW  R14, RAWW, R15
+	UBFX  $32, R14, $8, R16
+	ADDS  R14>>40, R15, R14
+	ADD   R16, POS
+	CSEL  NE, R14, LAST, LAST
+	SUBS  LAST, DP, R14
+	CCMP  HS, R14, DST, $0
+	BLO   clamp7
+	CMP   TOK>>2, LAST
+	BLO   pattern7
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check7:
+	CMP $132, TOK
+	BHS long7
+
+next7:
+	ADD TOK>>2, DP
+
+next27:
+	B loop
+
+tail:
+	CBZ  LEFT, done
+	MOVD (TOKP), TW
+	MOVD LWN, LW
+	MOVD SWN, SW
+
+tailloop:
+	CMP   LIM, DP
+	BHI   stopt
+	AND   $0xff, TW, TOK
+	LSR   $8, TW
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	CMP   R16, LAST
+	CSEL  LO, LAST, R16, R15
+	SUB   R15, DP, R14
+	FLDPQ (R14), (F2, F3)
+
+dloadedt:
+	CMP  $32, R15
+	BLO  dpatternt
+	VADD V2.B16, V0.B16, V0.B16
+	VADD V3.B16, V1.B16, V1.B16
+
+dstoret:
+	FSTPQ (F0, F1), (DP)
+	AND   $0xff, LW, LEN
+	LSR   $8, LW
+	CMP   $33, LEN
+	BEQ   litlongt
+
+litbackt:
+	ADD   LEN, DP
+	ADD   LEN, LITP
+	CMP   $136, TOK
+	BHS   entryt
+	AND   $0xff, SW, R14
+	LSR   $8, SW
+	MOVD  (OFFTAB)(R14<<3), R14
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, R16
+	LSR   R16, R15, R15
+	ANDW  R14, R15, R15
+	UBFX  $32, R14, $8, R16
+	ADDS  R14>>40, R15, R14
+	ADD   R16, POS
+	CSEL  NE, R14, LAST, LAST
+	SUBS  LAST, DP, R14
+	CCMP  HS, R14, DST, $0
+	BLO   clampt
+	CMP   TOK>>2, LAST
+	BLO   patternt
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+checkt:
+	CMP $132, TOK
+	BHS longt
+
+nextt:
+	ADD TOK>>2, DP
+
+next2t:
+	SUBS $1, LEFT
+	BNE  tailloop
+
+done:
+	MOVD n+56(FP), R14
+
+	// R14 is the number of operations run.
+
+exit:
+	MOVD st+72(FP), ST
+	SUB  DST, DP
+	MOVD DP, (ST)
+	MOVD lits+8(FP), R15
+	SUB  R15, LITP
+	MOVD LITP, 8(ST)
+	MOVD LAST, 16(ST)
+	MOVD R14, ret+120(FP)
+	RET
+
+// A match past end: the block is corrupt.
+
+past:
+	MOVD st+72(FP), R15
+	MOVD $1, R16
+	MOVD R16, 24(R15)
+	B    done
+
+stop0:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $8, R14
+	B    exit
+
+dpattern0:
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   R15<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	VADD  V6.B16, V0.B16, V0.B16
+	VADD  V7.B16, V1.B16, V1.B16
+	B     dstore0
+
+litlong0:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop0
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop0:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop0
+	B       litback0
+
+entry0:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next20
+
+pattern0:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check0
+
+clamp0:
+	MOVD  DST, R14
+	SUB   DST, DP, R16
+	FLDPQ (R14), (F2, F3)
+	CMP   TOK>>2, R16
+	BHS   clampcopy0
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+clampcopy0:
+	FSTPQ (F2, F3), (DP)
+	B     check0
+
+long0:
+	SUB  R14, DP, R16
+	CMP  $32, R16
+	BHS  longok0
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok0:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop0:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast0
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop0
+
+longlast0:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next0
+
+stop1:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $7, R14
+	B    exit
+
+dpattern1:
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   R15<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	VADD  V6.B16, V0.B16, V0.B16
+	VADD  V7.B16, V1.B16, V1.B16
+	B     dstore1
+
+litlong1:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop1
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop1:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop1
+	B       litback1
+
+entry1:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next21
+
+pattern1:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check1
+
+clamp1:
+	MOVD  DST, R14
+	SUB   DST, DP, R16
+	FLDPQ (R14), (F2, F3)
+	CMP   TOK>>2, R16
+	BHS   clampcopy1
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+clampcopy1:
+	FSTPQ (F2, F3), (DP)
+	B     check1
+
+long1:
+	SUB  R14, DP, R16
+	CMP  $32, R16
+	BHS  longok1
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok1:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop1:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast1
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop1
+
+longlast1:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next1
+
+stop2:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $6, R14
+	B    exit
+
+dpattern2:
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   R15<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	VADD  V6.B16, V0.B16, V0.B16
+	VADD  V7.B16, V1.B16, V1.B16
+	B     dstore2
+
+litlong2:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop2
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop2:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop2
+	B       litback2
+
+entry2:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next22
+
+pattern2:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check2
+
+clamp2:
+	MOVD  DST, R14
+	SUB   DST, DP, R16
+	FLDPQ (R14), (F2, F3)
+	CMP   TOK>>2, R16
+	BHS   clampcopy2
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+clampcopy2:
+	FSTPQ (F2, F3), (DP)
+	B     check2
+
+long2:
+	SUB  R14, DP, R16
+	CMP  $32, R16
+	BHS  longok2
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok2:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop2:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast2
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop2
+
+longlast2:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next2
+
+stop3:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $5, R14
+	B    exit
+
+dpattern3:
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   R15<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	VADD  V6.B16, V0.B16, V0.B16
+	VADD  V7.B16, V1.B16, V1.B16
+	B     dstore3
+
+litlong3:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop3
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop3:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop3
+	B       litback3
+
+entry3:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next23
+
+pattern3:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check3
+
+clamp3:
+	MOVD  DST, R14
+	SUB   DST, DP, R16
+	FLDPQ (R14), (F2, F3)
+	CMP   TOK>>2, R16
+	BHS   clampcopy3
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+clampcopy3:
+	FSTPQ (F2, F3), (DP)
+	B     check3
+
+long3:
+	SUB  R14, DP, R16
+	CMP  $32, R16
+	BHS  longok3
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok3:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop3:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast3
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop3
+
+longlast3:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next3
+
+stop4:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $4, R14
+	B    exit
+
+dpattern4:
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   R15<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	VADD  V6.B16, V0.B16, V0.B16
+	VADD  V7.B16, V1.B16, V1.B16
+	B     dstore4
+
+litlong4:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop4
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop4:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop4
+	B       litback4
+
+entry4:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next24
+
+pattern4:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check4
+
+clamp4:
+	MOVD  DST, R14
+	SUB   DST, DP, R16
+	FLDPQ (R14), (F2, F3)
+	CMP   TOK>>2, R16
+	BHS   clampcopy4
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+clampcopy4:
+	FSTPQ (F2, F3), (DP)
+	B     check4
+
+long4:
+	SUB  R14, DP, R16
+	CMP  $32, R16
+	BHS  longok4
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok4:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop4:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast4
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop4
+
+longlast4:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next4
+
+stop5:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $3, R14
+	B    exit
+
+dpattern5:
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   R15<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	VADD  V6.B16, V0.B16, V0.B16
+	VADD  V7.B16, V1.B16, V1.B16
+	B     dstore5
+
+litlong5:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop5
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop5:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop5
+	B       litback5
+
+entry5:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next25
+
+pattern5:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check5
+
+clamp5:
+	MOVD  DST, R14
+	SUB   DST, DP, R16
+	FLDPQ (R14), (F2, F3)
+	CMP   TOK>>2, R16
+	BHS   clampcopy5
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+clampcopy5:
+	FSTPQ (F2, F3), (DP)
+	B     check5
+
+long5:
+	SUB  R14, DP, R16
+	CMP  $32, R16
+	BHS  longok5
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok5:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop5:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast5
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop5
+
+longlast5:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next5
+
+stop6:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $2, R14
+	B    exit
+
+dpattern6:
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   R15<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	VADD  V6.B16, V0.B16, V0.B16
+	VADD  V7.B16, V1.B16, V1.B16
+	B     dstore6
+
+litlong6:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop6
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop6:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop6
+	B       litback6
+
+entry6:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next26
+
+pattern6:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check6
+
+clamp6:
+	MOVD  DST, R14
+	SUB   DST, DP, R16
+	FLDPQ (R14), (F2, F3)
+	CMP   TOK>>2, R16
+	BHS   clampcopy6
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+clampcopy6:
+	FSTPQ (F2, F3), (DP)
+	B     check6
+
+long6:
+	SUB  R14, DP, R16
+	CMP  $32, R16
+	BHS  longok6
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok6:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop6:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast6
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop6
+
+longlast6:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next6
+
+stop7:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $1, R14
+	B    exit
+
+dpattern7:
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   R15<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	VADD  V6.B16, V0.B16, V0.B16
+	VADD  V7.B16, V1.B16, V1.B16
+	B     dstore7
+
+litlong7:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop7
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop7:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop7
+	B       litback7
+
+entry7:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next27
+
+pattern7:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check7
+
+clamp7:
+	MOVD  DST, R14
+	SUB   DST, DP, R16
+	FLDPQ (R14), (F2, F3)
+	CMP   TOK>>2, R16
+	BHS   clampcopy7
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+clampcopy7:
+	FSTPQ (F2, F3), (DP)
+	B     check7
+
+long7:
+	SUB  R14, DP, R16
+	CMP  $32, R16
+	BHS  longok7
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok7:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop7:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast7
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop7
+
+longlast7:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next7
+
+stopt:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	B    exit
+
+dpatternt:
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   R15<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	VADD  V6.B16, V0.B16, V0.B16
+	VADD  V7.B16, V1.B16, V1.B16
+	B     dstoret
+
+litlongt:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stopt
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloopt:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloopt
+	B       litbackt
+
+entryt:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $8, SW
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, R15
+	AND   R16, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next2t
+
+patternt:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     checkt
+
+clampt:
+	MOVD  DST, R14
+	SUB   DST, DP, R16
+	FLDPQ (R14), (F2, F3)
+	CMP   TOK>>2, R16
+	BHS   clampcopyt
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+clampcopyt:
+	FSTPQ (F2, F3), (DP)
+	B     checkt
+
+longt:
+	SUB  R14, DP, R16
+	CMP  $32, R16
+	BHS  longokt
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longokt:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloopt:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlastt
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloopt
+
+longlastt:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     nextt
+
+// func simdExecRelocDeltaNEON(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+TEXT ·simdExecRelocDeltaNEON(SB), NOSPLIT, $64-128
+	MOVD  dst+0(FP), DST
+	MOVD  lits+8(FP), LITP
+	MOVD  tok+16(FP), TOKP
+	MOVD  ll+24(FP), LLP
+	MOVD  offc+32(FP), OFFP
+	MOVD  raw+40(FP), RAW
+	MOVD  esc+48(FP), ESCP
+	MOVD  n+56(FP), LEFT
+	MOVD  pos+64(FP), POS
+	MOVD  st+72(FP), ST
+	MOVD  DST, BLK
+	MOVD  cl+112(FP), R14
+	SUB   R14, DST
+	MOVD  cont+104(FP), R14
+	SUB   DST, R14, DELTA
+	MOVD  end+96(FP), R14
+	SUB   $96, R14
+	ADD   DST, R14, LIM
+	MOVD  (ST), DP
+	ADD   DST, DP
+	MOVD  8(ST), R14
+	ADD   R14, LITP
+	MOVD  16(ST), LAST
+	MOVD  $·simdOffTabNEON(SB), OFFTAB
+	CBZ   LEFT, done
+	MOVD  (TOKP), R14
+	MOVD  $0x0101010101010101, R12
+	LSR   $1, R14, R15
+	AND   R12, R15
+	MUL   R12, R15, R16
+	SUB   R15, R16, R13
+	EOR   R12, R15
+	ORR   R15<<7, R13
+	FMOVD R13, F16
+	FMOVD (LLP), F17
+	VTBL  V16.B8, [V17.B16], V16.B8
+	FMOVD F16, LWN
+	ADD   R16>>56, LLP
+	AND   $0x7878787878787878, R14, R15
+	MOVD  $0x7878787878787878, R16
+	ADD   R16, R15
+	AND   R14, R15
+	AND   $0x8080808080808080, R15
+	ORR   R15>>7, R14, R15
+	BIC   R15, R12, R15
+	MUL   R12, R15, R16
+	SUB   R15, R16, R13
+	EOR   R12, R15
+	ORR   R15<<7, R13
+	FMOVD R13, F18
+	FMOVD (OFFP), F19
+	VTBL  V18.B8, [V19.B16], V18.B8
+	FMOVD F18, SWN
+	ADD   R16>>56, OFFP
+
+	// LEFT is the number of operations left, from TOKP on.
+	PCALIGN $64
+
+loop:
+	CMP    $8, LEFT
+	BLO    tail
+	MOVD.P 8(TOKP), TW
+	MOVD   LWN, LW
+	MOVD   SWN, SW
+	SUBS   $8, LEFT
+	BEQ    batch
+	MOVD   (TOKP), R14
+	MOVD   $0x0101010101010101, R12
+	LSR    $1, R14, R15
+	AND    R12, R15
+	MUL    R12, R15, R16
+	SUB    R15, R16, R13
+	EOR    R12, R15
+	ORR    R15<<7, R13
+	FMOVD  R13, F16
+	FMOVD  (LLP), F17
+	VTBL   V16.B8, [V17.B16], V16.B8
+	FMOVD  F16, LWN
+	ADD    R16>>56, LLP
+	AND    $0x7878787878787878, R14, R15
+	MOVD   $0x7878787878787878, R16
+	ADD    R16, R15
+	AND    R14, R15
+	AND    $0x8080808080808080, R15
+	ORR    R15>>7, R14, R15
+	BIC    R15, R12, R15
+	MUL    R12, R15, R16
+	SUB    R15, R16, R13
+	EOR    R12, R15
+	ORR    R15<<7, R13
+	FMOVD  R13, F18
+	FMOVD  (OFFP), F19
+	VTBL   V18.B8, [V19.B16], V18.B8
+	FMOVD  F18, SWN
+	ADD    R16>>56, OFFP
+
+batch:
+	CMP   LIM, DP
+	BHI   stop0
+	UBFX  $0, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	CMP   R16, LAST
+	CSEL  LO, LAST, R16, R15
+	SUB   R15, DP, R14
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   $31, R16
+	BLO   dcross0
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded0:
+	CMP  $32, R15
+	BLO  dpattern0
+	VADD V2.B16, V0.B16, V0.B16
+	VADD V3.B16, V1.B16, V1.B16
+
+dstore0:
+	FSTPQ (F0, F1), (DP)
+	UBFX  $0, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong0
+
+litback0:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry0
+	UBFX $0, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, RAWW
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	LSR  R16, RAWW
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp0
+
+clamped0:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross0
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	CMP   TOK>>2, LAST
+	BLO   pattern0
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check0:
+	CMP $132, TOK
+	BHS long0
+
+next0:
+	ADD TOK>>2, DP
+
+next20:
+	CMP   LIM, DP
+	BHI   stop1
+	UBFX  $8, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	CMP   R16, LAST
+	CSEL  LO, LAST, R16, R15
+	SUB   R15, DP, R14
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   $31, R16
+	BLO   dcross1
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded1:
+	CMP  $32, R15
+	BLO  dpattern1
+	VADD V2.B16, V0.B16, V0.B16
+	VADD V3.B16, V1.B16, V1.B16
+
+dstore1:
+	FSTPQ (F0, F1), (DP)
+	UBFX  $8, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong1
+
+litback1:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry1
+	UBFX $8, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp1
+
+clamped1:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross1
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	CMP   TOK>>2, LAST
+	BLO   pattern1
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check1:
+	CMP $132, TOK
+	BHS long1
+
+next1:
+	ADD TOK>>2, DP
+
+next21:
+	CMP   LIM, DP
+	BHI   stop2
+	UBFX  $16, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	CMP   R16, LAST
+	CSEL  LO, LAST, R16, R15
+	SUB   R15, DP, R14
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   $31, R16
+	BLO   dcross2
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded2:
+	CMP  $32, R15
+	BLO  dpattern2
+	VADD V2.B16, V0.B16, V0.B16
+	VADD V3.B16, V1.B16, V1.B16
+
+dstore2:
+	FSTPQ (F0, F1), (DP)
+	UBFX  $16, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong2
+
+litback2:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry2
+	UBFX $16, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, RAWW
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	LSR  R16, RAWW
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp2
+
+clamped2:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross2
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	CMP   TOK>>2, LAST
+	BLO   pattern2
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check2:
+	CMP $132, TOK
+	BHS long2
+
+next2:
+	ADD TOK>>2, DP
+
+next22:
+	CMP   LIM, DP
+	BHI   stop3
+	UBFX  $24, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	CMP   R16, LAST
+	CSEL  LO, LAST, R16, R15
+	SUB   R15, DP, R14
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   $31, R16
+	BLO   dcross3
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded3:
+	CMP  $32, R15
+	BLO  dpattern3
+	VADD V2.B16, V0.B16, V0.B16
+	VADD V3.B16, V1.B16, V1.B16
+
+dstore3:
+	FSTPQ (F0, F1), (DP)
+	UBFX  $24, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong3
+
+litback3:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry3
+	UBFX $24, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp3
+
+clamped3:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross3
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	CMP   TOK>>2, LAST
+	BLO   pattern3
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check3:
+	CMP $132, TOK
+	BHS long3
+
+next3:
+	ADD TOK>>2, DP
+
+next23:
+	CMP   LIM, DP
+	BHI   stop4
+	UBFX  $32, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	CMP   R16, LAST
+	CSEL  LO, LAST, R16, R15
+	SUB   R15, DP, R14
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   $31, R16
+	BLO   dcross4
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded4:
+	CMP  $32, R15
+	BLO  dpattern4
+	VADD V2.B16, V0.B16, V0.B16
+	VADD V3.B16, V1.B16, V1.B16
+
+dstore4:
+	FSTPQ (F0, F1), (DP)
+	UBFX  $32, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong4
+
+litback4:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry4
+	UBFX $32, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, RAWW
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	LSR  R16, RAWW
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp4
+
+clamped4:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross4
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	CMP   TOK>>2, LAST
+	BLO   pattern4
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check4:
+	CMP $132, TOK
+	BHS long4
+
+next4:
+	ADD TOK>>2, DP
+
+next24:
+	CMP   LIM, DP
+	BHI   stop5
+	UBFX  $40, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	CMP   R16, LAST
+	CSEL  LO, LAST, R16, R15
+	SUB   R15, DP, R14
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   $31, R16
+	BLO   dcross5
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded5:
+	CMP  $32, R15
+	BLO  dpattern5
+	VADD V2.B16, V0.B16, V0.B16
+	VADD V3.B16, V1.B16, V1.B16
+
+dstore5:
+	FSTPQ (F0, F1), (DP)
+	UBFX  $40, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong5
+
+litback5:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry5
+	UBFX $40, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp5
+
+clamped5:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross5
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	CMP   TOK>>2, LAST
+	BLO   pattern5
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check5:
+	CMP $132, TOK
+	BHS long5
+
+next5:
+	ADD TOK>>2, DP
+
+next25:
+	CMP   LIM, DP
+	BHI   stop6
+	UBFX  $48, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	CMP   R16, LAST
+	CSEL  LO, LAST, R16, R15
+	SUB   R15, DP, R14
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   $31, R16
+	BLO   dcross6
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded6:
+	CMP  $32, R15
+	BLO  dpattern6
+	VADD V2.B16, V0.B16, V0.B16
+	VADD V3.B16, V1.B16, V1.B16
+
+dstore6:
+	FSTPQ (F0, F1), (DP)
+	UBFX  $48, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong6
+
+litback6:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry6
+	UBFX $48, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, RAWW
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	LSR  R16, RAWW
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp6
+
+clamped6:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross6
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	CMP   TOK>>2, LAST
+	BLO   pattern6
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check6:
+	CMP $132, TOK
+	BHS long6
+
+next6:
+	ADD TOK>>2, DP
+
+next26:
+	CMP   LIM, DP
+	BHI   stop7
+	UBFX  $56, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	CMP   R16, LAST
+	CSEL  LO, LAST, R16, R15
+	SUB   R15, DP, R14
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   $31, R16
+	BLO   dcross7
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded7:
+	CMP  $32, R15
+	BLO  dpattern7
+	VADD V2.B16, V0.B16, V0.B16
+	VADD V3.B16, V1.B16, V1.B16
+
+dstore7:
+	FSTPQ (F0, F1), (DP)
+	UBFX  $56, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong7
+
+litback7:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry7
+	UBFX $56, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp7
+
+clamped7:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross7
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	CMP   TOK>>2, LAST
+	BLO   pattern7
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+check7:
+	CMP $132, TOK
+	BHS long7
+
+next7:
+	ADD TOK>>2, DP
+
+next27:
+	B loop
+
+tail:
+	CBZ  LEFT, done
+	MOVD (TOKP), TW
+	MOVD LWN, LW
+	MOVD SWN, SW
+
+tailloop:
+	CMP   LIM, DP
+	BHI   stopt
+	AND   $0xff, TW, TOK
+	LSR   $8, TW
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	CMP   R16, LAST
+	CSEL  LO, LAST, R16, R15
+	SUB   R15, DP, R14
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   $31, R16
+	BLO   dcrosst
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R14
+	FLDPQ (R14), (F2, F3)
+
+dloadedt:
+	CMP  $32, R15
+	BLO  dpatternt
+	VADD V2.B16, V0.B16, V0.B16
+	VADD V3.B16, V1.B16, V1.B16
+
+dstoret:
+	FSTPQ (F0, F1), (DP)
+	AND   $0xff, LW, LEN
+	LSR   $8, LW
+	CMP   $33, LEN
+	BEQ   litlongt
+
+litbackt:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entryt
+	AND  $0xff, SW, R14
+	LSR  $8, SW
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, R15
+	ANDW R14, R15, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clampt
+
+clampedt:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   crosst
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	CMP   TOK>>2, LAST
+	BLO   patternt
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+
+checkt:
+	CMP $132, TOK
+	BHS longt
+
+nextt:
+	ADD TOK>>2, DP
+
+next2t:
+	SUBS $1, LEFT
+	BNE  tailloop
+
+done:
+	MOVD n+56(FP), R14
+
+	// R14 is the number of operations run.
+
+exit:
+	MOVD st+72(FP), ST
+	SUB  DST, DP
+	MOVD DP, (ST)
+	MOVD lits+8(FP), R15
+	SUB  R15, LITP
+	MOVD LITP, 8(ST)
+	MOVD LAST, 16(ST)
+	MOVD R14, ret+120(FP)
+	RET
+
+// A match past end: the block is corrupt.
+
+past:
+	MOVD st+72(FP), R15
+	MOVD $1, R16
+	MOVD R16, 24(R15)
+	B    done
+
+stop0:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $8, R14
+	B    exit
+
+dpattern0:
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   R15<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	VADD  V6.B16, V0.B16, V0.B16
+	VADD  V7.B16, V1.B16, V1.B16
+	B     dstore0
+
+dcross0:
+	ADD   DELTA, R14
+	FLDPQ (R14), (F2, F3)
+	MOVD  $gather-64(SP), R14
+	FSTPQ (F2, F3), (R14)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R14, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R14), (F2, F3)
+	B     dloaded0
+
+litlong0:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop0
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop0:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop0
+	B       litback0
+
+entry0:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next20
+
+pattern0:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check0
+
+clamp0:
+	MOVD DST, R14
+	B    clamped0
+
+cross0:
+	CMP   $132, TOK
+	BHS   long0
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy0
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy0:
+	FSTPQ (F2, F3), (DP)
+	B     next0
+
+long0:
+	SUB  DST, DP, R16
+	CMP  R16, LAST
+	CSEL LO, LAST, R16, R16
+	CMP  $32, R16
+	BHS  longok0
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok0:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes0
+	MOVD    $32, LEN
+
+longloop0:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast0
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop0
+
+longlast0:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next0
+
+crossbytes0:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb10:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb10
+	MOVD    BLK, R15
+
+crossb20:
+	CMP     R16, TOK
+	BHS     crossb30
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb20
+
+crossb30:
+	MOVD R16, DP
+	B    next20
+
+stop1:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $7, R14
+	B    exit
+
+dpattern1:
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   R15<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	VADD  V6.B16, V0.B16, V0.B16
+	VADD  V7.B16, V1.B16, V1.B16
+	B     dstore1
+
+dcross1:
+	ADD   DELTA, R14
+	FLDPQ (R14), (F2, F3)
+	MOVD  $gather-64(SP), R14
+	FSTPQ (F2, F3), (R14)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R14, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R14), (F2, F3)
+	B     dloaded1
+
+litlong1:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop1
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop1:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop1
+	B       litback1
+
+entry1:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next21
+
+pattern1:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check1
+
+clamp1:
+	MOVD DST, R14
+	B    clamped1
+
+cross1:
+	CMP   $132, TOK
+	BHS   long1
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy1
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy1:
+	FSTPQ (F2, F3), (DP)
+	B     next1
+
+long1:
+	SUB  DST, DP, R16
+	CMP  R16, LAST
+	CSEL LO, LAST, R16, R16
+	CMP  $32, R16
+	BHS  longok1
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok1:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes1
+	MOVD    $32, LEN
+
+longloop1:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast1
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop1
+
+longlast1:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next1
+
+crossbytes1:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb11:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb11
+	MOVD    BLK, R15
+
+crossb21:
+	CMP     R16, TOK
+	BHS     crossb31
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb21
+
+crossb31:
+	MOVD R16, DP
+	B    next21
+
+stop2:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $6, R14
+	B    exit
+
+dpattern2:
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   R15<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	VADD  V6.B16, V0.B16, V0.B16
+	VADD  V7.B16, V1.B16, V1.B16
+	B     dstore2
+
+dcross2:
+	ADD   DELTA, R14
+	FLDPQ (R14), (F2, F3)
+	MOVD  $gather-64(SP), R14
+	FSTPQ (F2, F3), (R14)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R14, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R14), (F2, F3)
+	B     dloaded2
+
+litlong2:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop2
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop2:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop2
+	B       litback2
+
+entry2:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next22
+
+pattern2:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check2
+
+clamp2:
+	MOVD DST, R14
+	B    clamped2
+
+cross2:
+	CMP   $132, TOK
+	BHS   long2
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy2
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy2:
+	FSTPQ (F2, F3), (DP)
+	B     next2
+
+long2:
+	SUB  DST, DP, R16
+	CMP  R16, LAST
+	CSEL LO, LAST, R16, R16
+	CMP  $32, R16
+	BHS  longok2
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok2:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes2
+	MOVD    $32, LEN
+
+longloop2:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast2
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop2
+
+longlast2:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next2
+
+crossbytes2:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb12:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb12
+	MOVD    BLK, R15
+
+crossb22:
+	CMP     R16, TOK
+	BHS     crossb32
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb22
+
+crossb32:
+	MOVD R16, DP
+	B    next22
+
+stop3:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $5, R14
+	B    exit
+
+dpattern3:
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   R15<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	VADD  V6.B16, V0.B16, V0.B16
+	VADD  V7.B16, V1.B16, V1.B16
+	B     dstore3
+
+dcross3:
+	ADD   DELTA, R14
+	FLDPQ (R14), (F2, F3)
+	MOVD  $gather-64(SP), R14
+	FSTPQ (F2, F3), (R14)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R14, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R14), (F2, F3)
+	B     dloaded3
+
+litlong3:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop3
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop3:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop3
+	B       litback3
+
+entry3:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next23
+
+pattern3:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check3
+
+clamp3:
+	MOVD DST, R14
+	B    clamped3
+
+cross3:
+	CMP   $132, TOK
+	BHS   long3
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy3
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy3:
+	FSTPQ (F2, F3), (DP)
+	B     next3
+
+long3:
+	SUB  DST, DP, R16
+	CMP  R16, LAST
+	CSEL LO, LAST, R16, R16
+	CMP  $32, R16
+	BHS  longok3
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok3:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes3
+	MOVD    $32, LEN
+
+longloop3:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast3
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop3
+
+longlast3:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next3
+
+crossbytes3:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb13:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb13
+	MOVD    BLK, R15
+
+crossb23:
+	CMP     R16, TOK
+	BHS     crossb33
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb23
+
+crossb33:
+	MOVD R16, DP
+	B    next23
+
+stop4:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $4, R14
+	B    exit
+
+dpattern4:
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   R15<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	VADD  V6.B16, V0.B16, V0.B16
+	VADD  V7.B16, V1.B16, V1.B16
+	B     dstore4
+
+dcross4:
+	ADD   DELTA, R14
+	FLDPQ (R14), (F2, F3)
+	MOVD  $gather-64(SP), R14
+	FSTPQ (F2, F3), (R14)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R14, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R14), (F2, F3)
+	B     dloaded4
+
+litlong4:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop4
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop4:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop4
+	B       litback4
+
+entry4:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next24
+
+pattern4:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check4
+
+clamp4:
+	MOVD DST, R14
+	B    clamped4
+
+cross4:
+	CMP   $132, TOK
+	BHS   long4
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy4
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy4:
+	FSTPQ (F2, F3), (DP)
+	B     next4
+
+long4:
+	SUB  DST, DP, R16
+	CMP  R16, LAST
+	CSEL LO, LAST, R16, R16
+	CMP  $32, R16
+	BHS  longok4
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok4:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes4
+	MOVD    $32, LEN
+
+longloop4:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast4
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop4
+
+longlast4:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next4
+
+crossbytes4:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb14:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb14
+	MOVD    BLK, R15
+
+crossb24:
+	CMP     R16, TOK
+	BHS     crossb34
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb24
+
+crossb34:
+	MOVD R16, DP
+	B    next24
+
+stop5:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $3, R14
+	B    exit
+
+dpattern5:
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   R15<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	VADD  V6.B16, V0.B16, V0.B16
+	VADD  V7.B16, V1.B16, V1.B16
+	B     dstore5
+
+dcross5:
+	ADD   DELTA, R14
+	FLDPQ (R14), (F2, F3)
+	MOVD  $gather-64(SP), R14
+	FSTPQ (F2, F3), (R14)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R14, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R14), (F2, F3)
+	B     dloaded5
+
+litlong5:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop5
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop5:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop5
+	B       litback5
+
+entry5:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next25
+
+pattern5:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check5
+
+clamp5:
+	MOVD DST, R14
+	B    clamped5
+
+cross5:
+	CMP   $132, TOK
+	BHS   long5
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy5
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy5:
+	FSTPQ (F2, F3), (DP)
+	B     next5
+
+long5:
+	SUB  DST, DP, R16
+	CMP  R16, LAST
+	CSEL LO, LAST, R16, R16
+	CMP  $32, R16
+	BHS  longok5
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok5:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes5
+	MOVD    $32, LEN
+
+longloop5:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast5
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop5
+
+longlast5:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next5
+
+crossbytes5:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb15:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb15
+	MOVD    BLK, R15
+
+crossb25:
+	CMP     R16, TOK
+	BHS     crossb35
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb25
+
+crossb35:
+	MOVD R16, DP
+	B    next25
+
+stop6:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $2, R14
+	B    exit
+
+dpattern6:
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   R15<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	VADD  V6.B16, V0.B16, V0.B16
+	VADD  V7.B16, V1.B16, V1.B16
+	B     dstore6
+
+dcross6:
+	ADD   DELTA, R14
+	FLDPQ (R14), (F2, F3)
+	MOVD  $gather-64(SP), R14
+	FSTPQ (F2, F3), (R14)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R14, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R14), (F2, F3)
+	B     dloaded6
+
+litlong6:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop6
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop6:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop6
+	B       litback6
+
+entry6:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next26
+
+pattern6:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check6
+
+clamp6:
+	MOVD DST, R14
+	B    clamped6
+
+cross6:
+	CMP   $132, TOK
+	BHS   long6
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy6
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy6:
+	FSTPQ (F2, F3), (DP)
+	B     next6
+
+long6:
+	SUB  DST, DP, R16
+	CMP  R16, LAST
+	CSEL LO, LAST, R16, R16
+	CMP  $32, R16
+	BHS  longok6
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok6:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes6
+	MOVD    $32, LEN
+
+longloop6:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast6
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop6
+
+longlast6:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next6
+
+crossbytes6:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb16:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb16
+	MOVD    BLK, R15
+
+crossb26:
+	CMP     R16, TOK
+	BHS     crossb36
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb26
+
+crossb36:
+	MOVD R16, DP
+	B    next26
+
+stop7:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $1, R14
+	B    exit
+
+dpattern7:
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   R15<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	VADD  V6.B16, V0.B16, V0.B16
+	VADD  V7.B16, V1.B16, V1.B16
+	B     dstore7
+
+dcross7:
+	ADD   DELTA, R14
+	FLDPQ (R14), (F2, F3)
+	MOVD  $gather-64(SP), R14
+	FSTPQ (F2, F3), (R14)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R14, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R14), (F2, F3)
+	B     dloaded7
+
+litlong7:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop7
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop7:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop7
+	B       litback7
+
+entry7:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next27
+
+pattern7:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     check7
+
+clamp7:
+	MOVD DST, R14
+	B    clamped7
+
+cross7:
+	CMP   $132, TOK
+	BHS   long7
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy7
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy7:
+	FSTPQ (F2, F3), (DP)
+	B     next7
+
+long7:
+	SUB  DST, DP, R16
+	CMP  R16, LAST
+	CSEL LO, LAST, R16, R16
+	CMP  $32, R16
+	BHS  longok7
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longok7:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes7
+	MOVD    $32, LEN
+
+longloop7:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast7
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop7
+
+longlast7:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next7
+
+crossbytes7:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb17:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb17
+	MOVD    BLK, R15
+
+crossb27:
+	CMP     R16, TOK
+	BHS     crossb37
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb27
+
+crossb37:
+	MOVD R16, DP
+	B    next27
+
+stopt:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	B    exit
+
+dpatternt:
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   R15<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	VADD  V6.B16, V0.B16, V0.B16
+	VADD  V7.B16, V1.B16, V1.B16
+	B     dstoret
+
+dcrosst:
+	ADD   DELTA, R14
+	FLDPQ (R14), (F2, F3)
+	MOVD  $gather-64(SP), R14
+	FSTPQ (F2, F3), (R14)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R14, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R14), (F2, F3)
+	B     dloadedt
+
+litlongt:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stopt
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloopt:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloopt
+	B       litbackt
+
+entryt:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $8, SW
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, R15
+	AND   R16, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next2t
+
+patternt:
+	FLDPQ (R14), (F2, F3)
+	MOVD  $·simdPermTabNEON(SB), R16
+	ADD   LAST<<5, R16
+	FLDPQ (R16), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V6.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V7.B16
+	FSTPQ (F6, F7), (DP)
+	B     checkt
+
+clampt:
+	MOVD DST, R14
+	B    clampedt
+
+crosst:
+	CMP   $132, TOK
+	BHS   longt
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopyt
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopyt:
+	FSTPQ (F2, F3), (DP)
+	B     nextt
+
+longt:
+	SUB  DST, DP, R16
+	CMP  R16, LAST
+	CSEL LO, LAST, R16, R16
+	CMP  $32, R16
+	BHS  longokt
+	MOVD st+72(FP), R16
+	MOVD $1, LEN
+	MOVD LEN, 24(R16)
+
+longokt:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytest
+	MOVD    $32, LEN
+
+longloopt:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlastt
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloopt
+
+longlastt:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     nextt
+
+crossbytest:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb1t:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb1t
+	MOVD    BLK, R15
+
+crossb2t:
+	CMP     R16, TOK
+	BHS     crossb3t
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb2t
+
+crossb3t:
+	MOVD R16, DP
+	B    next2t
+
+// func simdExecEntFlatNEON(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+TEXT ·simdExecEntFlatNEON(SB), NOSPLIT, $0-128
+	MOVD  dst+0(FP), DST
+	MOVD  lits+8(FP), LITP
+	MOVD  tok+16(FP), TOKP
+	MOVD  ll+24(FP), LLP
+	MOVD  offc+32(FP), OFFP
+	MOVD  raw+40(FP), RAW
+	MOVD  esc+48(FP), ESCP
+	MOVD  n+56(FP), LEFT
+	MOVD  pos+64(FP), POS
+	MOVD  st+72(FP), ST
+	MOVD  end+96(FP), R14
+	SUB   $96, R14
+	ADD   DST, R14, LIM
+	MOVD  (ST), DP
+	ADD   DST, DP
+	MOVD  8(ST), R14
+	ADD   R14, LITP
+	MOVD  16(ST), LAST
+	MOVD  $·simdOffTabNEON(SB), OFFTAB
+	CBZ   LEFT, done
+	MOVD  (TOKP), R14
+	MOVD  $0x0101010101010101, R12
+	LSR   $1, R14, R15
+	AND   R12, R15
+	MUL   R12, R15, R16
+	SUB   R15, R16, R13
+	EOR   R12, R15
+	ORR   R15<<7, R13
+	FMOVD R13, F16
+	FMOVD (LLP), F17
+	VTBL  V16.B8, [V17.B16], V16.B8
+	FMOVD F16, LWN
+	ADD   R16>>56, LLP
+	AND   $0x7878787878787878, R14, R15
+	MOVD  $0x7878787878787878, R16
+	ADD   R16, R15
+	AND   R14, R15
+	AND   $0x8080808080808080, R15
+	ORR   R15>>7, R14, R15
+	BIC   R15, R12, R15
+	MUL   R12, R15, R16
+	SUB   R15, R16, R13
+	EOR   R12, R15
+	ORR   R15<<7, R13
+	FMOVD R13, F18
+	FMOVD (OFFP), F19
+	VTBL  V18.B8, [V19.B16], V18.B8
+	FMOVD F18, SWN
+	ADD   R16>>56, OFFP
+
+	// LEFT is the number of operations left, from TOKP on.
+	PCALIGN $64
+
+loop:
+	CMP    $8, LEFT
+	BLO    tail
+	MOVD.P 8(TOKP), TW
+	MOVD   LWN, LW
+	MOVD   SWN, SW
+	SUBS   $8, LEFT
+	BEQ    batch
+	MOVD   (TOKP), R14
+	MOVD   $0x0101010101010101, R12
+	LSR    $1, R14, R15
+	AND    R12, R15
+	MUL    R12, R15, R16
+	SUB    R15, R16, R13
+	EOR    R12, R15
+	ORR    R15<<7, R13
+	FMOVD  R13, F16
+	FMOVD  (LLP), F17
+	VTBL   V16.B8, [V17.B16], V16.B8
+	FMOVD  F16, LWN
+	ADD    R16>>56, LLP
+	AND    $0x7878787878787878, R14, R15
+	MOVD   $0x7878787878787878, R16
+	ADD    R16, R15
+	AND    R14, R15
+	AND    $0x8080808080808080, R15
+	ORR    R15>>7, R14, R15
+	BIC    R15, R12, R15
+	MUL    R12, R15, R16
+	SUB    R15, R16, R13
+	EOR    R12, R15
+	ORR    R15<<7, R13
+	FMOVD  R13, F18
+	FMOVD  (OFFP), F19
+	VTBL   V18.B8, [V19.B16], V18.B8
+	FMOVD  F18, SWN
+	ADD    R16>>56, OFFP
+
+batch:
+	CMP   LIM, DP
+	BHI   stop0
+	UBFX  $0, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $0, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong0
+
+litback0:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry0
+	UBFX $0, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, RAWW
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	LSR  R16, RAWW
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise0
+
+clampcheck0:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp0
+
+copy0:
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long0
+
+next0:
+	ADD TOK>>2, DP
+
+next20:
+	CMP   LIM, DP
+	BHI   stop1
+	UBFX  $8, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $8, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong1
+
+litback1:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry1
+	UBFX $8, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise1
+
+clampcheck1:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp1
+
+copy1:
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long1
+
+next1:
+	ADD TOK>>2, DP
+
+next21:
+	CMP   LIM, DP
+	BHI   stop2
+	UBFX  $16, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $16, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong2
+
+litback2:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry2
+	UBFX $16, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, RAWW
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	LSR  R16, RAWW
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise2
+
+clampcheck2:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp2
+
+copy2:
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long2
+
+next2:
+	ADD TOK>>2, DP
+
+next22:
+	CMP   LIM, DP
+	BHI   stop3
+	UBFX  $24, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $24, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong3
+
+litback3:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry3
+	UBFX $24, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise3
+
+clampcheck3:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp3
+
+copy3:
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long3
+
+next3:
+	ADD TOK>>2, DP
+
+next23:
+	CMP   LIM, DP
+	BHI   stop4
+	UBFX  $32, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $32, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong4
+
+litback4:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry4
+	UBFX $32, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, RAWW
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	LSR  R16, RAWW
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise4
+
+clampcheck4:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp4
+
+copy4:
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long4
+
+next4:
+	ADD TOK>>2, DP
+
+next24:
+	CMP   LIM, DP
+	BHI   stop5
+	UBFX  $40, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $40, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong5
+
+litback5:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry5
+	UBFX $40, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise5
+
+clampcheck5:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp5
+
+copy5:
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long5
+
+next5:
+	ADD TOK>>2, DP
+
+next25:
+	CMP   LIM, DP
+	BHI   stop6
+	UBFX  $48, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $48, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong6
+
+litback6:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry6
+	UBFX $48, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, RAWW
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	LSR  R16, RAWW
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise6
+
+clampcheck6:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp6
+
+copy6:
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long6
+
+next6:
+	ADD TOK>>2, DP
+
+next26:
+	CMP   LIM, DP
+	BHI   stop7
+	UBFX  $56, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $56, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong7
+
+litback7:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry7
+	UBFX $56, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise7
+
+clampcheck7:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp7
+
+copy7:
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long7
+
+next7:
+	ADD TOK>>2, DP
+
+next27:
+	B loop
+
+tail:
+	CBZ  LEFT, done
+	MOVD (TOKP), TW
+	MOVD LWN, LW
+	MOVD SWN, SW
+
+tailloop:
+	CMP   LIM, DP
+	BHI   stopt
+	AND   $0xff, TW, TOK
+	LSR   $8, TW
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	AND   $0xff, LW, LEN
+	LSR   $8, LW
+	CMP   $33, LEN
+	BEQ   litlongt
+
+litbackt:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entryt
+	AND  $0xff, SW, R14
+	LSR  $8, SW
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, R15
+	ANDW R14, R15, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raiset
+
+clampcheckt:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clampt
+
+copyt:
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   longt
+
+nextt:
+	ADD TOK>>2, DP
+
+next2t:
+	SUBS $1, LEFT
+	BNE  tailloop
+
+done:
+	MOVD n+56(FP), R14
+
+	// R14 is the number of operations run.
+
+exit:
+	MOVD st+72(FP), ST
+	SUB  DST, DP
+	MOVD DP, (ST)
+	MOVD lits+8(FP), R15
+	SUB  R15, LITP
+	MOVD LITP, 8(ST)
+	MOVD LAST, 16(ST)
+	MOVD R14, ret+120(FP)
+	RET
+
+// A match past end: the block is corrupt.
+
+past:
+	MOVD st+72(FP), R15
+	MOVD $1, R16
+	MOVD R16, 24(R15)
+	B    done
+
+stop0:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $8, R14
+	B    exit
+
+litlong0:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop0
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop0:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop0
+	B       litback0
+
+entry0:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next20
+
+raise0:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised0
+	CMP  $32, LAST
+	BHS  clampcheck0
+	MOVD $32, R16
+
+raised0:
+	SUB R16, DP, R14
+	B   copy0
+
+clamp0:
+	MOVD DST, R14
+	B    copy0
+
+long0:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop0:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast0
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop0
+
+longlast0:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next0
+
+stop1:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $7, R14
+	B    exit
+
+litlong1:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop1
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop1:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop1
+	B       litback1
+
+entry1:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next21
+
+raise1:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised1
+	CMP  $32, LAST
+	BHS  clampcheck1
+	MOVD $32, R16
+
+raised1:
+	SUB R16, DP, R14
+	B   copy1
+
+clamp1:
+	MOVD DST, R14
+	B    copy1
+
+long1:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop1:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast1
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop1
+
+longlast1:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next1
+
+stop2:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $6, R14
+	B    exit
+
+litlong2:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop2
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop2:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop2
+	B       litback2
+
+entry2:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next22
+
+raise2:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised2
+	CMP  $32, LAST
+	BHS  clampcheck2
+	MOVD $32, R16
+
+raised2:
+	SUB R16, DP, R14
+	B   copy2
+
+clamp2:
+	MOVD DST, R14
+	B    copy2
+
+long2:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop2:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast2
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop2
+
+longlast2:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next2
+
+stop3:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $5, R14
+	B    exit
+
+litlong3:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop3
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop3:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop3
+	B       litback3
+
+entry3:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next23
+
+raise3:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised3
+	CMP  $32, LAST
+	BHS  clampcheck3
+	MOVD $32, R16
+
+raised3:
+	SUB R16, DP, R14
+	B   copy3
+
+clamp3:
+	MOVD DST, R14
+	B    copy3
+
+long3:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop3:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast3
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop3
+
+longlast3:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next3
+
+stop4:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $4, R14
+	B    exit
+
+litlong4:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop4
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop4:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop4
+	B       litback4
+
+entry4:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next24
+
+raise4:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised4
+	CMP  $32, LAST
+	BHS  clampcheck4
+	MOVD $32, R16
+
+raised4:
+	SUB R16, DP, R14
+	B   copy4
+
+clamp4:
+	MOVD DST, R14
+	B    copy4
+
+long4:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop4:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast4
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop4
+
+longlast4:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next4
+
+stop5:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $3, R14
+	B    exit
+
+litlong5:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop5
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop5:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop5
+	B       litback5
+
+entry5:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next25
+
+raise5:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised5
+	CMP  $32, LAST
+	BHS  clampcheck5
+	MOVD $32, R16
+
+raised5:
+	SUB R16, DP, R14
+	B   copy5
+
+clamp5:
+	MOVD DST, R14
+	B    copy5
+
+long5:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop5:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast5
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop5
+
+longlast5:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next5
+
+stop6:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $2, R14
+	B    exit
+
+litlong6:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop6
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop6:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop6
+	B       litback6
+
+entry6:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next26
+
+raise6:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised6
+	CMP  $32, LAST
+	BHS  clampcheck6
+	MOVD $32, R16
+
+raised6:
+	SUB R16, DP, R14
+	B   copy6
+
+clamp6:
+	MOVD DST, R14
+	B    copy6
+
+long6:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop6:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast6
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop6
+
+longlast6:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next6
+
+stop7:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $1, R14
+	B    exit
+
+litlong7:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop7
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop7:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop7
+	B       litback7
+
+entry7:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next27
+
+raise7:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised7
+	CMP  $32, LAST
+	BHS  clampcheck7
+	MOVD $32, R16
+
+raised7:
+	SUB R16, DP, R14
+	B   copy7
+
+clamp7:
+	MOVD DST, R14
+	B    copy7
+
+long7:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop7:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast7
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop7
+
+longlast7:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next7
+
+stopt:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	B    exit
+
+litlongt:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stopt
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloopt:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloopt
+	B       litbackt
+
+entryt:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $8, SW
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, R15
+	AND   R16, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next2t
+
+raiset:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raisedt
+	CMP  $32, LAST
+	BHS  clampcheckt
+	MOVD $32, R16
+
+raisedt:
+	SUB R16, DP, R14
+	B   copyt
+
+clampt:
+	MOVD DST, R14
+	B    copyt
+
+longt:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloopt:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlastt
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloopt
+
+longlastt:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     nextt
+
+// func simdExecRelocFlatNEON(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+TEXT ·simdExecRelocFlatNEON(SB), NOSPLIT, $64-128
+	MOVD  dst+0(FP), DST
+	MOVD  lits+8(FP), LITP
+	MOVD  tok+16(FP), TOKP
+	MOVD  ll+24(FP), LLP
+	MOVD  offc+32(FP), OFFP
+	MOVD  raw+40(FP), RAW
+	MOVD  esc+48(FP), ESCP
+	MOVD  n+56(FP), LEFT
+	MOVD  pos+64(FP), POS
+	MOVD  st+72(FP), ST
+	MOVD  DST, BLK
+	MOVD  cl+112(FP), R14
+	SUB   R14, DST
+	MOVD  cont+104(FP), R14
+	SUB   DST, R14, DELTA
+	MOVD  end+96(FP), R14
+	SUB   $96, R14
+	ADD   DST, R14, LIM
+	MOVD  (ST), DP
+	ADD   DST, DP
+	MOVD  8(ST), R14
+	ADD   R14, LITP
+	MOVD  16(ST), LAST
+	MOVD  $·simdOffTabNEON(SB), OFFTAB
+	CBZ   LEFT, done
+	MOVD  (TOKP), R14
+	MOVD  $0x0101010101010101, R12
+	LSR   $1, R14, R15
+	AND   R12, R15
+	MUL   R12, R15, R16
+	SUB   R15, R16, R13
+	EOR   R12, R15
+	ORR   R15<<7, R13
+	FMOVD R13, F16
+	FMOVD (LLP), F17
+	VTBL  V16.B8, [V17.B16], V16.B8
+	FMOVD F16, LWN
+	ADD   R16>>56, LLP
+	AND   $0x7878787878787878, R14, R15
+	MOVD  $0x7878787878787878, R16
+	ADD   R16, R15
+	AND   R14, R15
+	AND   $0x8080808080808080, R15
+	ORR   R15>>7, R14, R15
+	BIC   R15, R12, R15
+	MUL   R12, R15, R16
+	SUB   R15, R16, R13
+	EOR   R12, R15
+	ORR   R15<<7, R13
+	FMOVD R13, F18
+	FMOVD (OFFP), F19
+	VTBL  V18.B8, [V19.B16], V18.B8
+	FMOVD F18, SWN
+	ADD   R16>>56, OFFP
+
+	// LEFT is the number of operations left, from TOKP on.
+	PCALIGN $64
+
+loop:
+	CMP    $8, LEFT
+	BLO    tail
+	MOVD.P 8(TOKP), TW
+	MOVD   LWN, LW
+	MOVD   SWN, SW
+	SUBS   $8, LEFT
+	BEQ    batch
+	MOVD   (TOKP), R14
+	MOVD   $0x0101010101010101, R12
+	LSR    $1, R14, R15
+	AND    R12, R15
+	MUL    R12, R15, R16
+	SUB    R15, R16, R13
+	EOR    R12, R15
+	ORR    R15<<7, R13
+	FMOVD  R13, F16
+	FMOVD  (LLP), F17
+	VTBL   V16.B8, [V17.B16], V16.B8
+	FMOVD  F16, LWN
+	ADD    R16>>56, LLP
+	AND    $0x7878787878787878, R14, R15
+	MOVD   $0x7878787878787878, R16
+	ADD    R16, R15
+	AND    R14, R15
+	AND    $0x8080808080808080, R15
+	ORR    R15>>7, R14, R15
+	BIC    R15, R12, R15
+	MUL    R12, R15, R16
+	SUB    R15, R16, R13
+	EOR    R12, R15
+	ORR    R15<<7, R13
+	FMOVD  R13, F18
+	FMOVD  (OFFP), F19
+	VTBL   V18.B8, [V19.B16], V18.B8
+	FMOVD  F18, SWN
+	ADD    R16>>56, OFFP
+
+batch:
+	CMP   LIM, DP
+	BHI   stop0
+	UBFX  $0, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $0, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong0
+
+litback0:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry0
+	UBFX $0, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, RAWW
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	LSR  R16, RAWW
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise0
+
+clampcheck0:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp0
+
+copy0:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross0
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long0
+
+next0:
+	ADD TOK>>2, DP
+
+next20:
+	CMP   LIM, DP
+	BHI   stop1
+	UBFX  $8, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $8, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong1
+
+litback1:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry1
+	UBFX $8, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise1
+
+clampcheck1:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp1
+
+copy1:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross1
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long1
+
+next1:
+	ADD TOK>>2, DP
+
+next21:
+	CMP   LIM, DP
+	BHI   stop2
+	UBFX  $16, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $16, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong2
+
+litback2:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry2
+	UBFX $16, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, RAWW
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	LSR  R16, RAWW
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise2
+
+clampcheck2:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp2
+
+copy2:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross2
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long2
+
+next2:
+	ADD TOK>>2, DP
+
+next22:
+	CMP   LIM, DP
+	BHI   stop3
+	UBFX  $24, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $24, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong3
+
+litback3:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry3
+	UBFX $24, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise3
+
+clampcheck3:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp3
+
+copy3:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross3
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long3
+
+next3:
+	ADD TOK>>2, DP
+
+next23:
+	CMP   LIM, DP
+	BHI   stop4
+	UBFX  $32, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $32, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong4
+
+litback4:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry4
+	UBFX $32, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, RAWW
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	LSR  R16, RAWW
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise4
+
+clampcheck4:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp4
+
+copy4:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross4
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long4
+
+next4:
+	ADD TOK>>2, DP
+
+next24:
+	CMP   LIM, DP
+	BHI   stop5
+	UBFX  $40, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $40, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong5
+
+litback5:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry5
+	UBFX $40, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise5
+
+clampcheck5:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp5
+
+copy5:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross5
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long5
+
+next5:
+	ADD TOK>>2, DP
+
+next25:
+	CMP   LIM, DP
+	BHI   stop6
+	UBFX  $48, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $48, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong6
+
+litback6:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry6
+	UBFX $48, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, RAWW
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	LSR  R16, RAWW
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise6
+
+clampcheck6:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp6
+
+copy6:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross6
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long6
+
+next6:
+	ADD TOK>>2, DP
+
+next26:
+	CMP   LIM, DP
+	BHI   stop7
+	UBFX  $56, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	UBFX  $56, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong7
+
+litback7:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry7
+	UBFX $56, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise7
+
+clampcheck7:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp7
+
+copy7:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross7
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long7
+
+next7:
+	ADD TOK>>2, DP
+
+next27:
+	B loop
+
+tail:
+	CBZ  LEFT, done
+	MOVD (TOKP), TW
+	MOVD LWN, LW
+	MOVD SWN, SW
+
+tailloop:
+	CMP   LIM, DP
+	BHI   stopt
+	AND   $0xff, TW, TOK
+	LSR   $8, TW
+	FLDPQ (LITP), (F0, F1)
+	FSTPQ (F0, F1), (DP)
+	AND   $0xff, LW, LEN
+	LSR   $8, LW
+	CMP   $33, LEN
+	BEQ   litlongt
+
+litbackt:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entryt
+	AND  $0xff, SW, R14
+	LSR  $8, SW
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, R15
+	ANDW R14, R15, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raiset
+
+clampcheckt:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clampt
+
+copyt:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   crosst
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   longt
+
+nextt:
+	ADD TOK>>2, DP
+
+next2t:
+	SUBS $1, LEFT
+	BNE  tailloop
+
+done:
+	MOVD n+56(FP), R14
+
+	// R14 is the number of operations run.
+
+exit:
+	MOVD st+72(FP), ST
+	SUB  DST, DP
+	MOVD DP, (ST)
+	MOVD lits+8(FP), R15
+	SUB  R15, LITP
+	MOVD LITP, 8(ST)
+	MOVD LAST, 16(ST)
+	MOVD R14, ret+120(FP)
+	RET
+
+// A match past end: the block is corrupt.
+
+past:
+	MOVD st+72(FP), R15
+	MOVD $1, R16
+	MOVD R16, 24(R15)
+	B    done
+
+stop0:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $8, R14
+	B    exit
+
+litlong0:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop0
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop0:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop0
+	B       litback0
+
+entry0:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next20
+
+raise0:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised0
+	CMP  $32, LAST
+	BHS  clampcheck0
+	MOVD $32, R16
+
+raised0:
+	SUB R16, DP, R14
+	B   copy0
+
+clamp0:
+	MOVD DST, R14
+	B    copy0
+
+cross0:
+	CMP   $132, TOK
+	BHS   long0
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy0
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy0:
+	FSTPQ (F2, F3), (DP)
+	B     next0
+
+long0:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes0
+	MOVD    $32, LEN
+
+longloop0:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast0
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop0
+
+longlast0:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next0
+
+crossbytes0:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb10:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb10
+	MOVD    BLK, R15
+
+crossb20:
+	CMP     R16, TOK
+	BHS     crossb30
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb20
+
+crossb30:
+	MOVD R16, DP
+	B    next20
+
+stop1:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $7, R14
+	B    exit
+
+litlong1:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop1
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop1:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop1
+	B       litback1
+
+entry1:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next21
+
+raise1:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised1
+	CMP  $32, LAST
+	BHS  clampcheck1
+	MOVD $32, R16
+
+raised1:
+	SUB R16, DP, R14
+	B   copy1
+
+clamp1:
+	MOVD DST, R14
+	B    copy1
+
+cross1:
+	CMP   $132, TOK
+	BHS   long1
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy1
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy1:
+	FSTPQ (F2, F3), (DP)
+	B     next1
+
+long1:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes1
+	MOVD    $32, LEN
+
+longloop1:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast1
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop1
+
+longlast1:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next1
+
+crossbytes1:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb11:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb11
+	MOVD    BLK, R15
+
+crossb21:
+	CMP     R16, TOK
+	BHS     crossb31
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb21
+
+crossb31:
+	MOVD R16, DP
+	B    next21
+
+stop2:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $6, R14
+	B    exit
+
+litlong2:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop2
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop2:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop2
+	B       litback2
+
+entry2:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next22
+
+raise2:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised2
+	CMP  $32, LAST
+	BHS  clampcheck2
+	MOVD $32, R16
+
+raised2:
+	SUB R16, DP, R14
+	B   copy2
+
+clamp2:
+	MOVD DST, R14
+	B    copy2
+
+cross2:
+	CMP   $132, TOK
+	BHS   long2
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy2
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy2:
+	FSTPQ (F2, F3), (DP)
+	B     next2
+
+long2:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes2
+	MOVD    $32, LEN
+
+longloop2:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast2
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop2
+
+longlast2:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next2
+
+crossbytes2:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb12:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb12
+	MOVD    BLK, R15
+
+crossb22:
+	CMP     R16, TOK
+	BHS     crossb32
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb22
+
+crossb32:
+	MOVD R16, DP
+	B    next22
+
+stop3:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $5, R14
+	B    exit
+
+litlong3:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop3
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop3:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop3
+	B       litback3
+
+entry3:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next23
+
+raise3:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised3
+	CMP  $32, LAST
+	BHS  clampcheck3
+	MOVD $32, R16
+
+raised3:
+	SUB R16, DP, R14
+	B   copy3
+
+clamp3:
+	MOVD DST, R14
+	B    copy3
+
+cross3:
+	CMP   $132, TOK
+	BHS   long3
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy3
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy3:
+	FSTPQ (F2, F3), (DP)
+	B     next3
+
+long3:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes3
+	MOVD    $32, LEN
+
+longloop3:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast3
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop3
+
+longlast3:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next3
+
+crossbytes3:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb13:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb13
+	MOVD    BLK, R15
+
+crossb23:
+	CMP     R16, TOK
+	BHS     crossb33
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb23
+
+crossb33:
+	MOVD R16, DP
+	B    next23
+
+stop4:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $4, R14
+	B    exit
+
+litlong4:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop4
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop4:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop4
+	B       litback4
+
+entry4:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next24
+
+raise4:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised4
+	CMP  $32, LAST
+	BHS  clampcheck4
+	MOVD $32, R16
+
+raised4:
+	SUB R16, DP, R14
+	B   copy4
+
+clamp4:
+	MOVD DST, R14
+	B    copy4
+
+cross4:
+	CMP   $132, TOK
+	BHS   long4
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy4
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy4:
+	FSTPQ (F2, F3), (DP)
+	B     next4
+
+long4:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes4
+	MOVD    $32, LEN
+
+longloop4:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast4
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop4
+
+longlast4:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next4
+
+crossbytes4:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb14:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb14
+	MOVD    BLK, R15
+
+crossb24:
+	CMP     R16, TOK
+	BHS     crossb34
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb24
+
+crossb34:
+	MOVD R16, DP
+	B    next24
+
+stop5:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $3, R14
+	B    exit
+
+litlong5:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop5
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop5:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop5
+	B       litback5
+
+entry5:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next25
+
+raise5:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised5
+	CMP  $32, LAST
+	BHS  clampcheck5
+	MOVD $32, R16
+
+raised5:
+	SUB R16, DP, R14
+	B   copy5
+
+clamp5:
+	MOVD DST, R14
+	B    copy5
+
+cross5:
+	CMP   $132, TOK
+	BHS   long5
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy5
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy5:
+	FSTPQ (F2, F3), (DP)
+	B     next5
+
+long5:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes5
+	MOVD    $32, LEN
+
+longloop5:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast5
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop5
+
+longlast5:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next5
+
+crossbytes5:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb15:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb15
+	MOVD    BLK, R15
+
+crossb25:
+	CMP     R16, TOK
+	BHS     crossb35
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb25
+
+crossb35:
+	MOVD R16, DP
+	B    next25
+
+stop6:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $2, R14
+	B    exit
+
+litlong6:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop6
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop6:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop6
+	B       litback6
+
+entry6:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next26
+
+raise6:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised6
+	CMP  $32, LAST
+	BHS  clampcheck6
+	MOVD $32, R16
+
+raised6:
+	SUB R16, DP, R14
+	B   copy6
+
+clamp6:
+	MOVD DST, R14
+	B    copy6
+
+cross6:
+	CMP   $132, TOK
+	BHS   long6
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy6
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy6:
+	FSTPQ (F2, F3), (DP)
+	B     next6
+
+long6:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes6
+	MOVD    $32, LEN
+
+longloop6:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast6
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop6
+
+longlast6:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next6
+
+crossbytes6:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb16:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb16
+	MOVD    BLK, R15
+
+crossb26:
+	CMP     R16, TOK
+	BHS     crossb36
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb26
+
+crossb36:
+	MOVD R16, DP
+	B    next26
+
+stop7:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $1, R14
+	B    exit
+
+litlong7:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop7
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop7:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop7
+	B       litback7
+
+entry7:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next27
+
+raise7:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised7
+	CMP  $32, LAST
+	BHS  clampcheck7
+	MOVD $32, R16
+
+raised7:
+	SUB R16, DP, R14
+	B   copy7
+
+clamp7:
+	MOVD DST, R14
+	B    copy7
+
+cross7:
+	CMP   $132, TOK
+	BHS   long7
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy7
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy7:
+	FSTPQ (F2, F3), (DP)
+	B     next7
+
+long7:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes7
+	MOVD    $32, LEN
+
+longloop7:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast7
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop7
+
+longlast7:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next7
+
+crossbytes7:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb17:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb17
+	MOVD    BLK, R15
+
+crossb27:
+	CMP     R16, TOK
+	BHS     crossb37
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb27
+
+crossb37:
+	MOVD R16, DP
+	B    next27
+
+stopt:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	B    exit
+
+litlongt:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stopt
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloopt:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloopt
+	B       litbackt
+
+entryt:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $8, SW
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, R15
+	AND   R16, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next2t
+
+raiset:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raisedt
+	CMP  $32, LAST
+	BHS  clampcheckt
+	MOVD $32, R16
+
+raisedt:
+	SUB R16, DP, R14
+	B   copyt
+
+clampt:
+	MOVD DST, R14
+	B    copyt
+
+crosst:
+	CMP   $132, TOK
+	BHS   longt
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopyt
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopyt:
+	FSTPQ (F2, F3), (DP)
+	B     nextt
+
+longt:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytest
+	MOVD    $32, LEN
+
+longloopt:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlastt
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloopt
+
+longlastt:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     nextt
+
+crossbytest:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb1t:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb1t
+	MOVD    BLK, R15
+
+crossb2t:
+	CMP     R16, TOK
+	BHS     crossb3t
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb2t
+
+crossb3t:
+	MOVD R16, DP
+	B    next2t
+
+// func simdExecEntFlatDeltaNEON(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+TEXT ·simdExecEntFlatDeltaNEON(SB), NOSPLIT, $0-128
+	MOVD  dst+0(FP), DST
+	MOVD  lits+8(FP), LITP
+	MOVD  tok+16(FP), TOKP
+	MOVD  ll+24(FP), LLP
+	MOVD  offc+32(FP), OFFP
+	MOVD  raw+40(FP), RAW
+	MOVD  esc+48(FP), ESCP
+	MOVD  n+56(FP), LEFT
+	MOVD  pos+64(FP), POS
+	MOVD  st+72(FP), ST
+	MOVD  end+96(FP), R14
+	SUB   $96, R14
+	ADD   DST, R14, LIM
+	MOVD  (ST), DP
+	ADD   DST, DP
+	MOVD  8(ST), R14
+	ADD   R14, LITP
+	MOVD  16(ST), LAST
+	MOVD  $·simdOffTabNEON(SB), OFFTAB
+	CBZ   LEFT, done
+	MOVD  (TOKP), R14
+	MOVD  $0x0101010101010101, R12
+	LSR   $1, R14, R15
+	AND   R12, R15
+	MUL   R12, R15, R16
+	SUB   R15, R16, R13
+	EOR   R12, R15
+	ORR   R15<<7, R13
+	FMOVD R13, F16
+	FMOVD (LLP), F17
+	VTBL  V16.B8, [V17.B16], V16.B8
+	FMOVD F16, LWN
+	ADD   R16>>56, LLP
+	AND   $0x7878787878787878, R14, R15
+	MOVD  $0x7878787878787878, R16
+	ADD   R16, R15
+	AND   R14, R15
+	AND   $0x8080808080808080, R15
+	ORR   R15>>7, R14, R15
+	BIC   R15, R12, R15
+	MUL   R12, R15, R16
+	SUB   R15, R16, R13
+	EOR   R12, R15
+	ORR   R15<<7, R13
+	FMOVD R13, F18
+	FMOVD (OFFP), F19
+	VTBL  V18.B8, [V19.B16], V18.B8
+	FMOVD F18, SWN
+	ADD   R16>>56, OFFP
+
+	// LEFT is the number of operations left, from TOKP on.
+	PCALIGN $64
+
+loop:
+	CMP    $8, LEFT
+	BLO    tail
+	MOVD.P 8(TOKP), TW
+	MOVD   LWN, LW
+	MOVD   SWN, SW
+	SUBS   $8, LEFT
+	BEQ    batch
+	MOVD   (TOKP), R14
+	MOVD   $0x0101010101010101, R12
+	LSR    $1, R14, R15
+	AND    R12, R15
+	MUL    R12, R15, R16
+	SUB    R15, R16, R13
+	EOR    R12, R15
+	ORR    R15<<7, R13
+	FMOVD  R13, F16
+	FMOVD  (LLP), F17
+	VTBL   V16.B8, [V17.B16], V16.B8
+	FMOVD  F16, LWN
+	ADD    R16>>56, LLP
+	AND    $0x7878787878787878, R14, R15
+	MOVD   $0x7878787878787878, R16
+	ADD    R16, R15
+	AND    R14, R15
+	AND    $0x8080808080808080, R15
+	ORR    R15>>7, R14, R15
+	BIC    R15, R12, R15
+	MUL    R12, R15, R16
+	SUB    R15, R16, R13
+	EOR    R12, R15
+	ORR    R15<<7, R13
+	FMOVD  R13, F18
+	FMOVD  (OFFP), F19
+	VTBL   V18.B8, [V19.B16], V18.B8
+	FMOVD  F18, SWN
+	ADD    R16>>56, OFFP
+
+batch:
+	CMP   LIM, DP
+	BHI   stop0
+	UBFX  $0, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	MOVD  $32, R15
+	CMP   $32, LAST
+	CSEL  HS, LAST, R15, R15
+	CMP   R16, R15
+	CSEL  HI, R16, R15, R15
+	SUB   R15, DP, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded0:
+	VADD  V2.B16, V0.B16, V0.B16
+	VADD  V3.B16, V1.B16, V1.B16
+	FSTPQ (F0, F1), (DP)
+	UBFX  $0, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong0
+
+litback0:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry0
+	UBFX $0, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, RAWW
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	LSR  R16, RAWW
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise0
+
+clampcheck0:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp0
+
+copy0:
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long0
+
+next0:
+	ADD TOK>>2, DP
+
+next20:
+	CMP   LIM, DP
+	BHI   stop1
+	UBFX  $8, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	MOVD  $32, R15
+	CMP   $32, LAST
+	CSEL  HS, LAST, R15, R15
+	CMP   R16, R15
+	CSEL  HI, R16, R15, R15
+	SUB   R15, DP, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded1:
+	VADD  V2.B16, V0.B16, V0.B16
+	VADD  V3.B16, V1.B16, V1.B16
+	FSTPQ (F0, F1), (DP)
+	UBFX  $8, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong1
+
+litback1:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry1
+	UBFX $8, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise1
+
+clampcheck1:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp1
+
+copy1:
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long1
+
+next1:
+	ADD TOK>>2, DP
+
+next21:
+	CMP   LIM, DP
+	BHI   stop2
+	UBFX  $16, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	MOVD  $32, R15
+	CMP   $32, LAST
+	CSEL  HS, LAST, R15, R15
+	CMP   R16, R15
+	CSEL  HI, R16, R15, R15
+	SUB   R15, DP, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded2:
+	VADD  V2.B16, V0.B16, V0.B16
+	VADD  V3.B16, V1.B16, V1.B16
+	FSTPQ (F0, F1), (DP)
+	UBFX  $16, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong2
+
+litback2:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry2
+	UBFX $16, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, RAWW
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	LSR  R16, RAWW
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise2
+
+clampcheck2:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp2
+
+copy2:
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long2
+
+next2:
+	ADD TOK>>2, DP
+
+next22:
+	CMP   LIM, DP
+	BHI   stop3
+	UBFX  $24, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	MOVD  $32, R15
+	CMP   $32, LAST
+	CSEL  HS, LAST, R15, R15
+	CMP   R16, R15
+	CSEL  HI, R16, R15, R15
+	SUB   R15, DP, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded3:
+	VADD  V2.B16, V0.B16, V0.B16
+	VADD  V3.B16, V1.B16, V1.B16
+	FSTPQ (F0, F1), (DP)
+	UBFX  $24, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong3
+
+litback3:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry3
+	UBFX $24, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise3
+
+clampcheck3:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp3
+
+copy3:
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long3
+
+next3:
+	ADD TOK>>2, DP
+
+next23:
+	CMP   LIM, DP
+	BHI   stop4
+	UBFX  $32, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	MOVD  $32, R15
+	CMP   $32, LAST
+	CSEL  HS, LAST, R15, R15
+	CMP   R16, R15
+	CSEL  HI, R16, R15, R15
+	SUB   R15, DP, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded4:
+	VADD  V2.B16, V0.B16, V0.B16
+	VADD  V3.B16, V1.B16, V1.B16
+	FSTPQ (F0, F1), (DP)
+	UBFX  $32, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong4
+
+litback4:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry4
+	UBFX $32, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, RAWW
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	LSR  R16, RAWW
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise4
+
+clampcheck4:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp4
+
+copy4:
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long4
+
+next4:
+	ADD TOK>>2, DP
+
+next24:
+	CMP   LIM, DP
+	BHI   stop5
+	UBFX  $40, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	MOVD  $32, R15
+	CMP   $32, LAST
+	CSEL  HS, LAST, R15, R15
+	CMP   R16, R15
+	CSEL  HI, R16, R15, R15
+	SUB   R15, DP, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded5:
+	VADD  V2.B16, V0.B16, V0.B16
+	VADD  V3.B16, V1.B16, V1.B16
+	FSTPQ (F0, F1), (DP)
+	UBFX  $40, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong5
+
+litback5:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry5
+	UBFX $40, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise5
+
+clampcheck5:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp5
+
+copy5:
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long5
+
+next5:
+	ADD TOK>>2, DP
+
+next25:
+	CMP   LIM, DP
+	BHI   stop6
+	UBFX  $48, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	MOVD  $32, R15
+	CMP   $32, LAST
+	CSEL  HS, LAST, R15, R15
+	CMP   R16, R15
+	CSEL  HI, R16, R15, R15
+	SUB   R15, DP, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded6:
+	VADD  V2.B16, V0.B16, V0.B16
+	VADD  V3.B16, V1.B16, V1.B16
+	FSTPQ (F0, F1), (DP)
+	UBFX  $48, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong6
+
+litback6:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry6
+	UBFX $48, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, RAWW
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	LSR  R16, RAWW
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise6
+
+clampcheck6:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp6
+
+copy6:
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long6
+
+next6:
+	ADD TOK>>2, DP
+
+next26:
+	CMP   LIM, DP
+	BHI   stop7
+	UBFX  $56, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	MOVD  $32, R15
+	CMP   $32, LAST
+	CSEL  HS, LAST, R15, R15
+	CMP   R16, R15
+	CSEL  HI, R16, R15, R15
+	SUB   R15, DP, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded7:
+	VADD  V2.B16, V0.B16, V0.B16
+	VADD  V3.B16, V1.B16, V1.B16
+	FSTPQ (F0, F1), (DP)
+	UBFX  $56, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong7
+
+litback7:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry7
+	UBFX $56, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise7
+
+clampcheck7:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp7
+
+copy7:
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long7
+
+next7:
+	ADD TOK>>2, DP
+
+next27:
+	B loop
+
+tail:
+	CBZ  LEFT, done
+	MOVD (TOKP), TW
+	MOVD LWN, LW
+	MOVD SWN, SW
+
+tailloop:
+	CMP   LIM, DP
+	BHI   stopt
+	AND   $0xff, TW, TOK
+	LSR   $8, TW
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	MOVD  $32, R15
+	CMP   $32, LAST
+	CSEL  HS, LAST, R15, R15
+	CMP   R16, R15
+	CSEL  HI, R16, R15, R15
+	SUB   R15, DP, R14
+	FLDPQ (R14), (F2, F3)
+
+dloadedt:
+	VADD  V2.B16, V0.B16, V0.B16
+	VADD  V3.B16, V1.B16, V1.B16
+	FSTPQ (F0, F1), (DP)
+	AND   $0xff, LW, LEN
+	LSR   $8, LW
+	CMP   $33, LEN
+	BEQ   litlongt
+
+litbackt:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entryt
+	AND  $0xff, SW, R14
+	LSR  $8, SW
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, R15
+	ANDW R14, R15, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raiset
+
+clampcheckt:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clampt
+
+copyt:
+	FLDPQ (R14), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   longt
+
+nextt:
+	ADD TOK>>2, DP
+
+next2t:
+	SUBS $1, LEFT
+	BNE  tailloop
+
+done:
+	MOVD n+56(FP), R14
+
+	// R14 is the number of operations run.
+
+exit:
+	MOVD st+72(FP), ST
+	SUB  DST, DP
+	MOVD DP, (ST)
+	MOVD lits+8(FP), R15
+	SUB  R15, LITP
+	MOVD LITP, 8(ST)
+	MOVD LAST, 16(ST)
+	MOVD R14, ret+120(FP)
+	RET
+
+// A match past end: the block is corrupt.
+
+past:
+	MOVD st+72(FP), R15
+	MOVD $1, R16
+	MOVD R16, 24(R15)
+	B    done
+
+stop0:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $8, R14
+	B    exit
+
+litlong0:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop0
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop0:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop0
+	B       litback0
+
+entry0:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next20
+
+raise0:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised0
+	CMP  $32, LAST
+	BHS  clampcheck0
+	MOVD $32, R16
+
+raised0:
+	SUB R16, DP, R14
+	B   copy0
+
+clamp0:
+	MOVD DST, R14
+	B    copy0
+
+long0:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop0:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast0
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop0
+
+longlast0:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next0
+
+stop1:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $7, R14
+	B    exit
+
+litlong1:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop1
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop1:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop1
+	B       litback1
+
+entry1:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next21
+
+raise1:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised1
+	CMP  $32, LAST
+	BHS  clampcheck1
+	MOVD $32, R16
+
+raised1:
+	SUB R16, DP, R14
+	B   copy1
+
+clamp1:
+	MOVD DST, R14
+	B    copy1
+
+long1:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop1:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast1
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop1
+
+longlast1:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next1
+
+stop2:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $6, R14
+	B    exit
+
+litlong2:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop2
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop2:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop2
+	B       litback2
+
+entry2:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next22
+
+raise2:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised2
+	CMP  $32, LAST
+	BHS  clampcheck2
+	MOVD $32, R16
+
+raised2:
+	SUB R16, DP, R14
+	B   copy2
+
+clamp2:
+	MOVD DST, R14
+	B    copy2
+
+long2:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop2:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast2
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop2
+
+longlast2:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next2
+
+stop3:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $5, R14
+	B    exit
+
+litlong3:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop3
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop3:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop3
+	B       litback3
+
+entry3:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next23
+
+raise3:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised3
+	CMP  $32, LAST
+	BHS  clampcheck3
+	MOVD $32, R16
+
+raised3:
+	SUB R16, DP, R14
+	B   copy3
+
+clamp3:
+	MOVD DST, R14
+	B    copy3
+
+long3:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop3:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast3
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop3
+
+longlast3:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next3
+
+stop4:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $4, R14
+	B    exit
+
+litlong4:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop4
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop4:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop4
+	B       litback4
+
+entry4:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next24
+
+raise4:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised4
+	CMP  $32, LAST
+	BHS  clampcheck4
+	MOVD $32, R16
+
+raised4:
+	SUB R16, DP, R14
+	B   copy4
+
+clamp4:
+	MOVD DST, R14
+	B    copy4
+
+long4:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop4:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast4
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop4
+
+longlast4:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next4
+
+stop5:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $3, R14
+	B    exit
+
+litlong5:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop5
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop5:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop5
+	B       litback5
+
+entry5:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next25
+
+raise5:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised5
+	CMP  $32, LAST
+	BHS  clampcheck5
+	MOVD $32, R16
+
+raised5:
+	SUB R16, DP, R14
+	B   copy5
+
+clamp5:
+	MOVD DST, R14
+	B    copy5
+
+long5:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop5:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast5
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop5
+
+longlast5:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next5
+
+stop6:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $2, R14
+	B    exit
+
+litlong6:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop6
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop6:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop6
+	B       litback6
+
+entry6:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next26
+
+raise6:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised6
+	CMP  $32, LAST
+	BHS  clampcheck6
+	MOVD $32, R16
+
+raised6:
+	SUB R16, DP, R14
+	B   copy6
+
+clamp6:
+	MOVD DST, R14
+	B    copy6
+
+long6:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop6:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast6
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop6
+
+longlast6:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next6
+
+stop7:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $1, R14
+	B    exit
+
+litlong7:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop7
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop7:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop7
+	B       litback7
+
+entry7:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next27
+
+raise7:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised7
+	CMP  $32, LAST
+	BHS  clampcheck7
+	MOVD $32, R16
+
+raised7:
+	SUB R16, DP, R14
+	B   copy7
+
+clamp7:
+	MOVD DST, R14
+	B    copy7
+
+long7:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloop7:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast7
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop7
+
+longlast7:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next7
+
+stopt:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	B    exit
+
+litlongt:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stopt
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloopt:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloopt
+	B       litbackt
+
+entryt:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $8, SW
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, R15
+	AND   R16, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next2t
+
+raiset:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raisedt
+	CMP  $32, LAST
+	BHS  clampcheckt
+	MOVD $32, R16
+
+raisedt:
+	SUB R16, DP, R14
+	B   copyt
+
+clampt:
+	MOVD DST, R14
+	B    copyt
+
+longt:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	MOVD    $32, LEN
+
+longloopt:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlastt
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloopt
+
+longlastt:
+	SUB   $32, R16, LEN
+	ADD   LEN, R14, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     nextt
+
+// func simdExecRelocFlatDeltaNEON(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int
+TEXT ·simdExecRelocFlatDeltaNEON(SB), NOSPLIT, $64-128
+	MOVD  dst+0(FP), DST
+	MOVD  lits+8(FP), LITP
+	MOVD  tok+16(FP), TOKP
+	MOVD  ll+24(FP), LLP
+	MOVD  offc+32(FP), OFFP
+	MOVD  raw+40(FP), RAW
+	MOVD  esc+48(FP), ESCP
+	MOVD  n+56(FP), LEFT
+	MOVD  pos+64(FP), POS
+	MOVD  st+72(FP), ST
+	MOVD  DST, BLK
+	MOVD  cl+112(FP), R14
+	SUB   R14, DST
+	MOVD  cont+104(FP), R14
+	SUB   DST, R14, DELTA
+	MOVD  end+96(FP), R14
+	SUB   $96, R14
+	ADD   DST, R14, LIM
+	MOVD  (ST), DP
+	ADD   DST, DP
+	MOVD  8(ST), R14
+	ADD   R14, LITP
+	MOVD  16(ST), LAST
+	MOVD  $·simdOffTabNEON(SB), OFFTAB
+	CBZ   LEFT, done
+	MOVD  (TOKP), R14
+	MOVD  $0x0101010101010101, R12
+	LSR   $1, R14, R15
+	AND   R12, R15
+	MUL   R12, R15, R16
+	SUB   R15, R16, R13
+	EOR   R12, R15
+	ORR   R15<<7, R13
+	FMOVD R13, F16
+	FMOVD (LLP), F17
+	VTBL  V16.B8, [V17.B16], V16.B8
+	FMOVD F16, LWN
+	ADD   R16>>56, LLP
+	AND   $0x7878787878787878, R14, R15
+	MOVD  $0x7878787878787878, R16
+	ADD   R16, R15
+	AND   R14, R15
+	AND   $0x8080808080808080, R15
+	ORR   R15>>7, R14, R15
+	BIC   R15, R12, R15
+	MUL   R12, R15, R16
+	SUB   R15, R16, R13
+	EOR   R12, R15
+	ORR   R15<<7, R13
+	FMOVD R13, F18
+	FMOVD (OFFP), F19
+	VTBL  V18.B8, [V19.B16], V18.B8
+	FMOVD F18, SWN
+	ADD   R16>>56, OFFP
+
+	// LEFT is the number of operations left, from TOKP on.
+	PCALIGN $64
+
+loop:
+	CMP    $8, LEFT
+	BLO    tail
+	MOVD.P 8(TOKP), TW
+	MOVD   LWN, LW
+	MOVD   SWN, SW
+	SUBS   $8, LEFT
+	BEQ    batch
+	MOVD   (TOKP), R14
+	MOVD   $0x0101010101010101, R12
+	LSR    $1, R14, R15
+	AND    R12, R15
+	MUL    R12, R15, R16
+	SUB    R15, R16, R13
+	EOR    R12, R15
+	ORR    R15<<7, R13
+	FMOVD  R13, F16
+	FMOVD  (LLP), F17
+	VTBL   V16.B8, [V17.B16], V16.B8
+	FMOVD  F16, LWN
+	ADD    R16>>56, LLP
+	AND    $0x7878787878787878, R14, R15
+	MOVD   $0x7878787878787878, R16
+	ADD    R16, R15
+	AND    R14, R15
+	AND    $0x8080808080808080, R15
+	ORR    R15>>7, R14, R15
+	BIC    R15, R12, R15
+	MUL    R12, R15, R16
+	SUB    R15, R16, R13
+	EOR    R12, R15
+	ORR    R15<<7, R13
+	FMOVD  R13, F18
+	FMOVD  (OFFP), F19
+	VTBL   V18.B8, [V19.B16], V18.B8
+	FMOVD  F18, SWN
+	ADD    R16>>56, OFFP
+
+batch:
+	CMP   LIM, DP
+	BHI   stop0
+	UBFX  $0, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	MOVD  $32, R15
+	CMP   $32, LAST
+	CSEL  HS, LAST, R15, R15
+	CMP   R16, R15
+	CSEL  HI, R16, R15, R15
+	SUB   R15, DP, R14
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   $31, R16
+	BLO   dcross0
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded0:
+	VADD  V2.B16, V0.B16, V0.B16
+	VADD  V3.B16, V1.B16, V1.B16
+	FSTPQ (F0, F1), (DP)
+	UBFX  $0, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong0
+
+litback0:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry0
+	UBFX $0, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, RAWW
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	LSR  R16, RAWW
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise0
+
+clampcheck0:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp0
+
+copy0:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross0
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long0
+
+next0:
+	ADD TOK>>2, DP
+
+next20:
+	CMP   LIM, DP
+	BHI   stop1
+	UBFX  $8, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	MOVD  $32, R15
+	CMP   $32, LAST
+	CSEL  HS, LAST, R15, R15
+	CMP   R16, R15
+	CSEL  HI, R16, R15, R15
+	SUB   R15, DP, R14
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   $31, R16
+	BLO   dcross1
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded1:
+	VADD  V2.B16, V0.B16, V0.B16
+	VADD  V3.B16, V1.B16, V1.B16
+	FSTPQ (F0, F1), (DP)
+	UBFX  $8, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong1
+
+litback1:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry1
+	UBFX $8, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise1
+
+clampcheck1:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp1
+
+copy1:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross1
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long1
+
+next1:
+	ADD TOK>>2, DP
+
+next21:
+	CMP   LIM, DP
+	BHI   stop2
+	UBFX  $16, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	MOVD  $32, R15
+	CMP   $32, LAST
+	CSEL  HS, LAST, R15, R15
+	CMP   R16, R15
+	CSEL  HI, R16, R15, R15
+	SUB   R15, DP, R14
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   $31, R16
+	BLO   dcross2
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded2:
+	VADD  V2.B16, V0.B16, V0.B16
+	VADD  V3.B16, V1.B16, V1.B16
+	FSTPQ (F0, F1), (DP)
+	UBFX  $16, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong2
+
+litback2:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry2
+	UBFX $16, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, RAWW
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	LSR  R16, RAWW
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise2
+
+clampcheck2:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp2
+
+copy2:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross2
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long2
+
+next2:
+	ADD TOK>>2, DP
+
+next22:
+	CMP   LIM, DP
+	BHI   stop3
+	UBFX  $24, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	MOVD  $32, R15
+	CMP   $32, LAST
+	CSEL  HS, LAST, R15, R15
+	CMP   R16, R15
+	CSEL  HI, R16, R15, R15
+	SUB   R15, DP, R14
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   $31, R16
+	BLO   dcross3
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded3:
+	VADD  V2.B16, V0.B16, V0.B16
+	VADD  V3.B16, V1.B16, V1.B16
+	FSTPQ (F0, F1), (DP)
+	UBFX  $24, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong3
+
+litback3:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry3
+	UBFX $24, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise3
+
+clampcheck3:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp3
+
+copy3:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross3
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long3
+
+next3:
+	ADD TOK>>2, DP
+
+next23:
+	CMP   LIM, DP
+	BHI   stop4
+	UBFX  $32, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	MOVD  $32, R15
+	CMP   $32, LAST
+	CSEL  HS, LAST, R15, R15
+	CMP   R16, R15
+	CSEL  HI, R16, R15, R15
+	SUB   R15, DP, R14
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   $31, R16
+	BLO   dcross4
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded4:
+	VADD  V2.B16, V0.B16, V0.B16
+	VADD  V3.B16, V1.B16, V1.B16
+	FSTPQ (F0, F1), (DP)
+	UBFX  $32, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong4
+
+litback4:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry4
+	UBFX $32, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, RAWW
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	LSR  R16, RAWW
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise4
+
+clampcheck4:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp4
+
+copy4:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross4
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long4
+
+next4:
+	ADD TOK>>2, DP
+
+next24:
+	CMP   LIM, DP
+	BHI   stop5
+	UBFX  $40, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	MOVD  $32, R15
+	CMP   $32, LAST
+	CSEL  HS, LAST, R15, R15
+	CMP   R16, R15
+	CSEL  HI, R16, R15, R15
+	SUB   R15, DP, R14
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   $31, R16
+	BLO   dcross5
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded5:
+	VADD  V2.B16, V0.B16, V0.B16
+	VADD  V3.B16, V1.B16, V1.B16
+	FSTPQ (F0, F1), (DP)
+	UBFX  $40, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong5
+
+litback5:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry5
+	UBFX $40, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise5
+
+clampcheck5:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp5
+
+copy5:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross5
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long5
+
+next5:
+	ADD TOK>>2, DP
+
+next25:
+	CMP   LIM, DP
+	BHI   stop6
+	UBFX  $48, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	MOVD  $32, R15
+	CMP   $32, LAST
+	CSEL  HS, LAST, R15, R15
+	CMP   R16, R15
+	CSEL  HI, R16, R15, R15
+	SUB   R15, DP, R14
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   $31, R16
+	BLO   dcross6
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded6:
+	VADD  V2.B16, V0.B16, V0.B16
+	VADD  V3.B16, V1.B16, V1.B16
+	FSTPQ (F0, F1), (DP)
+	UBFX  $48, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong6
+
+litback6:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry6
+	UBFX $48, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, RAWW
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	LSR  R16, RAWW
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise6
+
+clampcheck6:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp6
+
+copy6:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross6
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long6
+
+next6:
+	ADD TOK>>2, DP
+
+next26:
+	CMP   LIM, DP
+	BHI   stop7
+	UBFX  $56, TW, $8, TOK
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	MOVD  $32, R15
+	CMP   $32, LAST
+	CSEL  HS, LAST, R15, R15
+	CMP   R16, R15
+	CSEL  HI, R16, R15, R15
+	SUB   R15, DP, R14
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   $31, R16
+	BLO   dcross7
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R14
+	FLDPQ (R14), (F2, F3)
+
+dloaded7:
+	VADD  V2.B16, V0.B16, V0.B16
+	VADD  V3.B16, V1.B16, V1.B16
+	FSTPQ (F0, F1), (DP)
+	UBFX  $56, LW, $8, LEN
+	CMP   $33, LEN
+	BEQ   litlong7
+
+litback7:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entry7
+	UBFX $56, SW, $8, R14
+	MOVD (OFFTAB)(R14<<3), R14
+	ANDW R14, RAWW, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raise7
+
+clampcheck7:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clamp7
+
+copy7:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   cross7
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   long7
+
+next7:
+	ADD TOK>>2, DP
+
+next27:
+	B loop
+
+tail:
+	CBZ  LEFT, done
+	MOVD (TOKP), TW
+	MOVD LWN, LW
+	MOVD SWN, SW
+
+tailloop:
+	CMP   LIM, DP
+	BHI   stopt
+	AND   $0xff, TW, TOK
+	LSR   $8, TW
+	FLDPQ (LITP), (F0, F1)
+	SUB   DST, DP, R16
+	MOVD  $32, R15
+	CMP   $32, LAST
+	CSEL  HS, LAST, R15, R15
+	CMP   R16, R15
+	CSEL  HI, R16, R15, R15
+	SUB   R15, DP, R14
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   $31, R16
+	BLO   dcrosst
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R14
+	FLDPQ (R14), (F2, F3)
+
+dloadedt:
+	VADD  V2.B16, V0.B16, V0.B16
+	VADD  V3.B16, V1.B16, V1.B16
+	FSTPQ (F0, F1), (DP)
+	AND   $0xff, LW, LEN
+	LSR   $8, LW
+	CMP   $33, LEN
+	BEQ   litlongt
+
+litbackt:
+	ADD  LEN, DP
+	ADD  LEN, LITP
+	CMP  $136, TOK
+	BHS  entryt
+	AND  $0xff, SW, R14
+	LSR  $8, SW
+	MOVD (OFFTAB)(R14<<3), R14
+	LSR  $3, POS, R15
+	MOVD (RAW)(R15), R15
+	AND  $7, POS, R16
+	LSR  R16, R15, R15
+	ANDW R14, R15, R15
+	UBFX $32, R14, $8, R16
+	ADDS R14>>40, R15, R14
+	ADD  R16, POS
+	CSEL NE, R14, LAST, LAST
+	CMP  TOK>>2, LAST
+	BLO  raiset
+
+clampcheckt:
+	SUBS LAST, DP, R14
+	CCMP HS, R14, DST, $0
+	BLO  clampt
+
+copyt:
+	SUB   R14, BLK, R16
+	SUB   $1, R16
+	CMP   TOK>>2, R16
+	BLO   crosst
+	ADD   DELTA, R14, R16
+	CMP   BLK, R14
+	CSEL  LO, R16, R14, R15
+	FLDPQ (R15), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	CMP   $132, TOK
+	BHS   longt
+
+nextt:
+	ADD TOK>>2, DP
+
+next2t:
+	SUBS $1, LEFT
+	BNE  tailloop
+
+done:
+	MOVD n+56(FP), R14
+
+	// R14 is the number of operations run.
+
+exit:
+	MOVD st+72(FP), ST
+	SUB  DST, DP
+	MOVD DP, (ST)
+	MOVD lits+8(FP), R15
+	SUB  R15, LITP
+	MOVD LITP, 8(ST)
+	MOVD LAST, 16(ST)
+	MOVD R14, ret+120(FP)
+	RET
+
+// A match past end: the block is corrupt.
+
+past:
+	MOVD st+72(FP), R15
+	MOVD $1, R16
+	MOVD R16, 24(R15)
+	B    done
+
+stop0:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $8, R14
+	B    exit
+
+dcross0:
+	ADD   DELTA, R14
+	FLDPQ (R14), (F2, F3)
+	MOVD  $gather-64(SP), R14
+	FSTPQ (F2, F3), (R14)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R14, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R14), (F2, F3)
+	B     dloaded0
+
+litlong0:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop0
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop0:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop0
+	B       litback0
+
+entry0:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next20
+
+raise0:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised0
+	CMP  $32, LAST
+	BHS  clampcheck0
+	MOVD $32, R16
+
+raised0:
+	SUB R16, DP, R14
+	B   copy0
+
+clamp0:
+	MOVD DST, R14
+	B    copy0
+
+cross0:
+	CMP   $132, TOK
+	BHS   long0
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy0
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy0:
+	FSTPQ (F2, F3), (DP)
+	B     next0
+
+long0:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes0
+	MOVD    $32, LEN
+
+longloop0:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast0
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop0
+
+longlast0:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next0
+
+crossbytes0:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb10:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb10
+	MOVD    BLK, R15
+
+crossb20:
+	CMP     R16, TOK
+	BHS     crossb30
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb20
+
+crossb30:
+	MOVD R16, DP
+	B    next20
+
+stop1:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $7, R14
+	B    exit
+
+dcross1:
+	ADD   DELTA, R14
+	FLDPQ (R14), (F2, F3)
+	MOVD  $gather-64(SP), R14
+	FSTPQ (F2, F3), (R14)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R14, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R14), (F2, F3)
+	B     dloaded1
+
+litlong1:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop1
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop1:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop1
+	B       litback1
+
+entry1:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next21
+
+raise1:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised1
+	CMP  $32, LAST
+	BHS  clampcheck1
+	MOVD $32, R16
+
+raised1:
+	SUB R16, DP, R14
+	B   copy1
+
+clamp1:
+	MOVD DST, R14
+	B    copy1
+
+cross1:
+	CMP   $132, TOK
+	BHS   long1
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy1
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy1:
+	FSTPQ (F2, F3), (DP)
+	B     next1
+
+long1:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes1
+	MOVD    $32, LEN
+
+longloop1:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast1
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop1
+
+longlast1:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next1
+
+crossbytes1:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb11:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb11
+	MOVD    BLK, R15
+
+crossb21:
+	CMP     R16, TOK
+	BHS     crossb31
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb21
+
+crossb31:
+	MOVD R16, DP
+	B    next21
+
+stop2:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $6, R14
+	B    exit
+
+dcross2:
+	ADD   DELTA, R14
+	FLDPQ (R14), (F2, F3)
+	MOVD  $gather-64(SP), R14
+	FSTPQ (F2, F3), (R14)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R14, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R14), (F2, F3)
+	B     dloaded2
+
+litlong2:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop2
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop2:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop2
+	B       litback2
+
+entry2:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next22
+
+raise2:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised2
+	CMP  $32, LAST
+	BHS  clampcheck2
+	MOVD $32, R16
+
+raised2:
+	SUB R16, DP, R14
+	B   copy2
+
+clamp2:
+	MOVD DST, R14
+	B    copy2
+
+cross2:
+	CMP   $132, TOK
+	BHS   long2
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy2
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy2:
+	FSTPQ (F2, F3), (DP)
+	B     next2
+
+long2:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes2
+	MOVD    $32, LEN
+
+longloop2:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast2
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop2
+
+longlast2:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next2
+
+crossbytes2:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb12:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb12
+	MOVD    BLK, R15
+
+crossb22:
+	CMP     R16, TOK
+	BHS     crossb32
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb22
+
+crossb32:
+	MOVD R16, DP
+	B    next22
+
+stop3:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $5, R14
+	B    exit
+
+dcross3:
+	ADD   DELTA, R14
+	FLDPQ (R14), (F2, F3)
+	MOVD  $gather-64(SP), R14
+	FSTPQ (F2, F3), (R14)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R14, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R14), (F2, F3)
+	B     dloaded3
+
+litlong3:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop3
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop3:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop3
+	B       litback3
+
+entry3:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next23
+
+raise3:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised3
+	CMP  $32, LAST
+	BHS  clampcheck3
+	MOVD $32, R16
+
+raised3:
+	SUB R16, DP, R14
+	B   copy3
+
+clamp3:
+	MOVD DST, R14
+	B    copy3
+
+cross3:
+	CMP   $132, TOK
+	BHS   long3
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy3
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy3:
+	FSTPQ (F2, F3), (DP)
+	B     next3
+
+long3:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes3
+	MOVD    $32, LEN
+
+longloop3:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast3
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop3
+
+longlast3:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next3
+
+crossbytes3:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb13:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb13
+	MOVD    BLK, R15
+
+crossb23:
+	CMP     R16, TOK
+	BHS     crossb33
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb23
+
+crossb33:
+	MOVD R16, DP
+	B    next23
+
+stop4:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $4, R14
+	B    exit
+
+dcross4:
+	ADD   DELTA, R14
+	FLDPQ (R14), (F2, F3)
+	MOVD  $gather-64(SP), R14
+	FSTPQ (F2, F3), (R14)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R14, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R14), (F2, F3)
+	B     dloaded4
+
+litlong4:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop4
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop4:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop4
+	B       litback4
+
+entry4:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next24
+
+raise4:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised4
+	CMP  $32, LAST
+	BHS  clampcheck4
+	MOVD $32, R16
+
+raised4:
+	SUB R16, DP, R14
+	B   copy4
+
+clamp4:
+	MOVD DST, R14
+	B    copy4
+
+cross4:
+	CMP   $132, TOK
+	BHS   long4
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy4
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy4:
+	FSTPQ (F2, F3), (DP)
+	B     next4
+
+long4:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes4
+	MOVD    $32, LEN
+
+longloop4:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast4
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop4
+
+longlast4:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next4
+
+crossbytes4:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb14:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb14
+	MOVD    BLK, R15
+
+crossb24:
+	CMP     R16, TOK
+	BHS     crossb34
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb24
+
+crossb34:
+	MOVD R16, DP
+	B    next24
+
+stop5:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $3, R14
+	B    exit
+
+dcross5:
+	ADD   DELTA, R14
+	FLDPQ (R14), (F2, F3)
+	MOVD  $gather-64(SP), R14
+	FSTPQ (F2, F3), (R14)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R14, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R14), (F2, F3)
+	B     dloaded5
+
+litlong5:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop5
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop5:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop5
+	B       litback5
+
+entry5:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next25
+
+raise5:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised5
+	CMP  $32, LAST
+	BHS  clampcheck5
+	MOVD $32, R16
+
+raised5:
+	SUB R16, DP, R14
+	B   copy5
+
+clamp5:
+	MOVD DST, R14
+	B    copy5
+
+cross5:
+	CMP   $132, TOK
+	BHS   long5
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy5
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy5:
+	FSTPQ (F2, F3), (DP)
+	B     next5
+
+long5:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes5
+	MOVD    $32, LEN
+
+longloop5:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast5
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop5
+
+longlast5:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next5
+
+crossbytes5:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb15:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb15
+	MOVD    BLK, R15
+
+crossb25:
+	CMP     R16, TOK
+	BHS     crossb35
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb25
+
+crossb35:
+	MOVD R16, DP
+	B    next25
+
+stop6:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $2, R14
+	B    exit
+
+dcross6:
+	ADD   DELTA, R14
+	FLDPQ (R14), (F2, F3)
+	MOVD  $gather-64(SP), R14
+	FSTPQ (F2, F3), (R14)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R14, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R14), (F2, F3)
+	B     dloaded6
+
+litlong6:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop6
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop6:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop6
+	B       litback6
+
+entry6:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, RAWW
+	AND   R16, RAWW, R15
+	LSR   R14, RAWW
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next26
+
+raise6:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised6
+	CMP  $32, LAST
+	BHS  clampcheck6
+	MOVD $32, R16
+
+raised6:
+	SUB R16, DP, R14
+	B   copy6
+
+clamp6:
+	MOVD DST, R14
+	B    copy6
+
+cross6:
+	CMP   $132, TOK
+	BHS   long6
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy6
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy6:
+	FSTPQ (F2, F3), (DP)
+	B     next6
+
+long6:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes6
+	MOVD    $32, LEN
+
+longloop6:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast6
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop6
+
+longlast6:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next6
+
+crossbytes6:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb16:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb16
+	MOVD    BLK, R15
+
+crossb26:
+	CMP     R16, TOK
+	BHS     crossb36
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb26
+
+crossb36:
+	MOVD R16, DP
+	B    next26
+
+stop7:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	SUB  $1, R14
+	B    exit
+
+dcross7:
+	ADD   DELTA, R14
+	FLDPQ (R14), (F2, F3)
+	MOVD  $gather-64(SP), R14
+	FSTPQ (F2, F3), (R14)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R14, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R14), (F2, F3)
+	B     dloaded7
+
+litlong7:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stop7
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloop7:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloop7
+	B       litback7
+
+entry7:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	AND   R16, RAWW, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next27
+
+raise7:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raised7
+	CMP  $32, LAST
+	BHS  clampcheck7
+	MOVD $32, R16
+
+raised7:
+	SUB R16, DP, R14
+	B   copy7
+
+clamp7:
+	MOVD DST, R14
+	B    copy7
+
+cross7:
+	CMP   $132, TOK
+	BHS   long7
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopy7
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopy7:
+	FSTPQ (F2, F3), (DP)
+	B     next7
+
+long7:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytes7
+	MOVD    $32, LEN
+
+longloop7:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlast7
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloop7
+
+longlast7:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     next7
+
+crossbytes7:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb17:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb17
+	MOVD    BLK, R15
+
+crossb27:
+	CMP     R16, TOK
+	BHS     crossb37
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb27
+
+crossb37:
+	MOVD R16, DP
+	B    next27
+
+stopt:
+	MOVD n+56(FP), R14
+	SUB  LEFT, R14
+	B    exit
+
+dcrosst:
+	ADD   DELTA, R14
+	FLDPQ (R14), (F2, F3)
+	MOVD  $gather-64(SP), R14
+	FSTPQ (F2, F3), (R14)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R14, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R14), (F2, F3)
+	B     dloadedt
+
+litlongt:
+	MOVBU (ESCP), R15
+	ADD   R15, DP, R16
+	ADD   $1, R16
+	CMP   LIM, R16
+	BHI   stopt
+	ADD   $1, ESCP
+	ADD   $33, R15, LEN
+	ADD   $32, R15
+	LSR   $5, R15
+	ADD   $32, LITP, R14
+	ADD   $32, DP, R16
+
+litloopt:
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $1, R15
+	BNE     litloopt
+	B       litbackt
+
+entryt:
+	UBFX  $2, TOK, $6, R14
+	SUB   $34, R14
+	MOVD  $1, R16
+	LSL   R14, R16, R16
+	SUB   $1, R16
+	LSR   $8, SW
+	LSR   $3, POS, R15
+	MOVD  (RAW)(R15), R15
+	AND   $7, POS, TOK
+	LSR   TOK, R15, R15
+	AND   R16, R15
+	ADD   R16, R15
+	ADD   R14, POS
+	MOVD  dir+88(FP), R16
+	MOVWU (R16)(R15<<2), R15
+	MOVD  book+80(FP), R16
+	AND   $0xffffff, R15, R14
+	ADD   R14, R16
+	FLDPQ (R16), (F2, F3)
+	FSTPQ (F2, F3), (DP)
+	FLDPQ 32(R16), (F2, F3)
+	FSTPQ (F2, F3), 32(DP)
+	ADD   R15>>24, DP
+	B     next2t
+
+raiset:
+	LSR  $2, TOK, R16
+	CMP  $33, R16
+	BNE  raisedt
+	CMP  $32, LAST
+	BHS  clampcheckt
+	MOVD $32, R16
+
+raisedt:
+	SUB R16, DP, R14
+	B   copyt
+
+clampt:
+	MOVD DST, R14
+	B    copyt
+
+crosst:
+	CMP   $132, TOK
+	BHS   longt
+	ADD   DELTA, R14, R15
+	FLDPQ (R15), (F2, F3)
+	MOVD  $gather-64(SP), R15
+	FSTPQ (F2, F3), (R15)
+	FLDPQ (BLK), (F2, F3)
+	ADD   $1, R16
+	ADD   R16, R15, R16
+	FSTPQ (F2, F3), (R16)
+	FLDPQ (R15), (F2, F3)
+	SUB   R14, DP, R16
+	CMP   TOK>>2, R16
+	BHS   crosscopyt
+	MOVD  $·simdPermTabNEON(SB), R15
+	ADD   R16<<5, R15
+	FLDPQ (R15), (F4, F5)
+	VTBL  V4.B16, [V2.B16, V3.B16], V2.B16
+	VTBL  V5.B16, [V2.B16, V3.B16], V3.B16
+
+crosscopyt:
+	FSTPQ (F2, F3), (DP)
+	B     nextt
+
+longt:
+	MOVBU.P 1(ESCP), R16
+	ADD     $33, R16
+	ADD     R16, DP, LEN
+	SUB     $96, LEN
+	CMP     LIM, LEN
+	BHI     past
+	SUB     R14, BLK, LEN
+	SUB     $1, LEN
+	CMP     R16, LEN
+	BLO     crossbytest
+	MOVD    $32, LEN
+
+longloopt:
+	ADD   $32, LEN, TOK
+	CMP   R16, TOK
+	BHS   longlastt
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	ADD   $32, LEN
+	B     longloopt
+
+longlastt:
+	SUB   $32, R16, LEN
+	ADD   LEN, R15, TOK
+	FLDPQ (TOK), (F2, F3)
+	ADD   LEN, DP, TOK
+	FSTPQ (F2, F3), (TOK)
+	LSL   $2, R16, TOK
+	B     nextt
+
+crossbytest:
+	ADD  R16, DP, R16
+	SUB  R14, BLK, LEN
+	ADD  DELTA, R14, R15
+	MOVD DP, TOK
+
+crossb1t:
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	SUBS    $1, LEN
+	BNE     crossb1t
+	MOVD    BLK, R15
+
+crossb2t:
+	CMP     R16, TOK
+	BHS     crossb3t
+	MOVBU.P 1(R15), R14
+	MOVB.P  R14, 1(TOK)
+	B       crossb2t
+
+crossb3t:
+	MOVD R16, DP
+	B    next2t

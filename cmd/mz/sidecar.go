@@ -15,6 +15,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"flag"
 	"fmt"
@@ -67,7 +68,7 @@ func mainSidecarBuild(args []string) {
 	var (
 		fs = flag.NewFlagSet("sidecar build", flag.ExitOnError)
 
-		outFile            = fs.String("o", "", "Sidecar output filename (default: <input>"+minlzSidecarExt+")")
+		outFile            = fs.String("o", "", "Sidecar output filename (default: <input>"+minlzSidecarExt+"; for a link, <the file it names>"+minlzSidecarExt+")")
 		searchLens         = fs.String("search.lens", "6", "Comma-separated list of match lengths (1-8); one config per length")
 		searchPfx          = fs.String("search.prefixes", "", "Search prefix bytes (e.g. ':,\"')")
 		searchPfxEsc       = fs.String("search.prefixes.esc", "", prefixesEscUsage)
@@ -79,6 +80,8 @@ func mainSidecarBuild(args []string) {
 		cpu                = fs.Int("cpu", runtime.GOMAXPROCS(0), "Maximum number of threads to use")
 		safe               = fs.Bool("safe", false, "Do not overwrite an existing sidecar")
 		quiet              = fs.Bool("q", false, "Quiet")
+		dictFiles          = fs.String("dict", "", "Decompress with these dictionaries: comma-separated "+minlzDictExt+" files")
+		dictDir            = fs.String("dict.dir", "", "Look for the dictionaries that streams need in this directory too")
 		help               = fs.Bool("help", false, "Display help")
 	)
 	fs.Usage = func() {
@@ -91,6 +94,10 @@ and write them (plus 0x47 Remote Block References) to the sidecar.
 
 Multiple --search.lens values produce multiple configs in one sidecar. The
 SidecarSearcher tries each config and ANDs the skip decisions.
+
+Streams compressed with a dictionary that they don't include need it. It is given
+with -dict, or found as <id>`+minlzDictExt+` next to the input, in the current directory,
+in -dict.dir or in the directories of MZ_DICT_PATH, in this order.
 
 Options:`)
 		fs.PrintDefaults()
@@ -108,7 +115,7 @@ Options:`)
 	src := rest[0]
 	dst := *outFile
 	if dst == "" {
-		dst = src + minlzSidecarExt
+		dst = sidecarName(src)
 	}
 	if samePath(src, dst) {
 		exitErr(fmt.Errorf("sidecar destination %q would overwrite the input %q", dst, src))
@@ -182,6 +189,7 @@ Options:`)
 	if *cpu > 0 {
 		opts = append(opts, minlz.SidecarConcurrency(*cpu))
 	}
+	opts = append(opts, minlz.SidecarDicts(loadDicts(*dictFiles, *dictDir)...), minlz.SidecarDictResolver(dictResolver(&src, *dictDir)))
 
 	// Open files.
 	in, err := os.Open(src)
@@ -210,7 +218,7 @@ func mainSidecarExtract(args []string) {
 	var (
 		fs = flag.NewFlagSet("sidecar extract", flag.ExitOnError)
 
-		outFile   = fs.String("o", "", "Sidecar output filename (default: <input>"+minlzSidecarExt+")")
+		outFile   = fs.String("o", "", "Sidecar output filename (default: <input>"+minlzSidecarExt+", or with -newstream <newstream>"+minlzSidecarExt+"; for a link, <the file it names>"+minlzSidecarExt+")")
 		newStream = fs.String("newstream", "", "If set, also write a stripped main stream (without search indexes) here")
 		safe      = fs.Bool("safe", false, "Do not overwrite existing files")
 		quiet     = fs.Bool("q", false, "Quiet")
@@ -223,8 +231,9 @@ func mainSidecarExtract(args []string) {
 The original chunks (0x44/0x45/0x46) are preserved verbatim — no rebuilding.
 
 If --newstream is supplied, the main stream is also written there minus the
-search-index chunks; sidecar offsets reference the new layout. A fresh seek
-index is appended to --newstream so it remains independently seekable.
+search-index chunks; sidecar offsets reference the new layout, so the sidecar
+is named after it by default. A fresh seek index is appended to --newstream so
+it remains independently seekable.
 
 Without --newstream, sidecar offsets reference the original input layout and
 the original file must be used for searching.
@@ -245,7 +254,7 @@ Options:`)
 	src := rest[0]
 	dst := *outFile
 	if dst == "" {
-		dst = src + minlzSidecarExt
+		dst = sidecarName(cmp.Or(*newStream, src))
 	}
 	if samePath(src, dst) {
 		exitErr(fmt.Errorf("sidecar destination %q would overwrite the input %q", dst, src))
@@ -286,6 +295,17 @@ Options:`)
 	}
 	closeOutput(nil, sideOut, false)
 	closeOutput(nil, newOut, false)
+}
+
+// sidecarName is the default name of the sidecar of the stream in the file name. For a link it is beside
+// the file the link names, so that the sidecar goes with the stream, and every link to it finds it.
+func sidecarName(name string) string {
+	if st, err := os.Lstat(name); err == nil && st.Mode()&os.ModeSymlink != 0 {
+		if target, err := filepath.EvalSymlinks(name); err == nil {
+			name = target
+		}
+	}
+	return name + minlzSidecarExt
 }
 
 // samePath reports whether a and b name the same file. Used to refuse outputs
