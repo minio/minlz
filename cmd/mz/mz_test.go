@@ -942,7 +942,7 @@ func TestDictBuildStream(t *testing.T) {
 	for _, want := range []string{
 		fmt.Sprintf("Samples:     the first 126976 bytes of 3 blocks, %d bytes, all used for building. Tests: the whole file\n", len(data)),
 		"  input:     compressed to ",
-		fmt.Sprintf("in stream: the dictionary takes %d bytes in a stream that includes it (mz c -dict), ", 4+len(testBare(t, d))),
+		fmt.Sprintf("in stream: the dictionary takes %d bytes in a stream that includes it (mz c -dict): ", 4+len(testBare(t, d))),
 	} {
 		if !bytes.Contains(out, []byte(want)) || bytes.Contains(out, []byte("noisy")) {
 			t.Errorf("want %q, no warning, in:\n%s", want, out)

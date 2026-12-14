@@ -410,7 +410,7 @@ Options:`)
 		switch {
 		case stream && *whole:
 			all := r.Size + int64(4+len(d.Bytes()))
-			fmt.Printf("  in stream: the dictionary takes %d bytes in a stream that includes it (mz c -dict), %d bytes in all (%+.1f%%)\n",
+			fmt.Printf("  in stream: the dictionary takes %d bytes in a stream that includes it (mz c -dict): %d bytes with the blocks above, %+.1f%% against the blocks without it\n",
 				4+len(d.Bytes()), all, float64(all-r.Without)*100/float64(r.Without))
 		case stream:
 			fmt.Printf("  in stream: the dictionary takes %d bytes in a stream that includes it (mz c -dict)\n", 4+len(d.Bytes()))

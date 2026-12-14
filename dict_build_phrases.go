@@ -539,7 +539,14 @@ func (b *phraseBuilder) trim(content []byte, ents [][]byte, uses []int64, level 
 		// and with more bytes counted also 1.
 		// None is the content alone, as without a phrase book the fast levels use other encoders, which are
 		// stronger without entries than those that take entries.
-		ks, sizes := []int{0}, []int64{contentSize + b.stored(content, nil, level)}
+		// With anyLevel, the entries without uses at level, which are for the other levels, follow each choice.
+		var tail [][]byte
+		if b.anyLevel {
+			if t := slices.Index(uses, 0); t >= 0 {
+				tail = ents[t:]
+			}
+		}
+		ks, sizes := []int{0}, []int64{contentSize + b.stored(content, tail, level)}
 		k := 0
 		for _, u := range []int64{4 * scale, 2 * scale, scale, 1} {
 			for k < n && uses[k] >= u {
@@ -556,14 +563,11 @@ func (b *phraseBuilder) trim(content []byte, ents [][]byte, uses []int64, level 
 			if err != nil {
 				return nil, err
 			}
-			ks, sizes = append(ks, k), append(sizes, size+b.stored(content, ents[:k], level))
+			ks, sizes = append(ks, k), append(sizes, size+b.stored(content, slices.Concat(ents[:k], tail), level))
 		}
 		i := phraseChoice(sizes, level)
-		if b.anyLevel {
-			// The entries without uses at level are for the other levels.
-			if t := slices.Index(uses, 0); t >= 0 {
-				return slices.Concat(ents[:ks[i]], ents[t:]), nil
-			}
+		if tail != nil {
+			return slices.Concat(ents[:ks[i]], tail), nil
 		}
 		return ents[:ks[i]], nil
 	}
@@ -599,7 +603,7 @@ func (b *phraseBuilder) trim(content []byte, ents [][]byte, uses []int64, level 
 	if err != nil {
 		return nil, err
 	}
-	if phraseChoice([]int64{contentSize + b.stored(content, nil, level), size + b.stored(content, ents[:t], level)}, level) == 0 {
+	if phraseChoice([]int64{contentSize + b.stored(content, ents[t:], level), size + b.stored(content, ents, level)}, level) == 0 {
 		return ents[t:], nil
 	}
 	return ents, nil

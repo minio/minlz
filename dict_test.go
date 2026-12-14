@@ -5802,6 +5802,12 @@ func TestDictBuildWholeInput(t *testing.T) {
 		t.Errorf("%d training samples of %d bytes", b.TrainSamples, b.TrainBytes)
 	}
 	testDictBuilds(t, builds, levels, samples)
+	// The entries for the other levels follow every choice of the phrase books.
+	builds, err = BuildDicts(samples, levels, append(opts, DictBuildPhrasesAnyLevel(true))...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testDictBuilds(t, builds, levels, samples)
 	memory := dictBytes(samples) / 3
 	builds, err = BuildDicts(samples, levels[:1], append(opts, DictBuildMemory(memory))...)
 	if err != nil {
