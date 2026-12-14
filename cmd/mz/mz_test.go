@@ -737,6 +737,18 @@ func TestDictBuild(t *testing.T) {
 	if !bytes.Contains(out, []byte("with it (-")) {
 		t.Errorf("output:\n%s", out)
 	}
+	// -whole tests on every piece of the files, and builds from those within -train.
+	out = mzOK(t, dir, "dict", "build", "-whole", "-bs", "512", "-train", "16K", "-size", "4K", "-cpu", "4", "-o", "w.mzd", "s*.json")
+	var pieces, total int
+	for _, f := range files {
+		pieces, total = pieces+(len(f)+511)/512, total+len(f)
+	}
+	if _, err := fmt.Sscanf(string(out), "Samples: %d, %d bytes, used for building.", &n, &size); err != nil || n < 30 || size > 16<<10 || n >= pieces {
+		t.Errorf("%d samples of %d bytes (%v):\n%s", n, size, err, out)
+	}
+	if want := fmt.Sprintf("Tests: all %d samples, %d bytes\n", pieces, total); !bytes.Contains(out, []byte(want)) {
+		t.Errorf("want %q in:\n%s", want, out)
+	}
 
 	mzFail(t, dir, "at least 2", "dict", "build", "-train", "3K", "s00.json", "s01.json")
 	mzFail(t, dir, "-size", "dict", "build", "-size", "200K", "s*.json")
@@ -939,10 +951,18 @@ func TestDictBuildStream(t *testing.T) {
 	// -whole builds from all blocks and tests on the whole file, which no number of blocks makes noisy.
 	out = mzOK(t, dir, "dict", "build", "-bs", "128K", "-size", "4K", "-whole", "-o", "w.mzd", "x.json")
 	d := testDictFile(t, dir, "w.mzd")
+	// The in-stream line adds the dictionary to the blocks of the input line.
+	var without, with int64
+	if i := bytes.Index(out, []byte("  input:     ")); i < 0 {
+		t.Fatalf("no input line in:\n%s", out)
+	} else if _, err := fmt.Sscanf(string(out[i:]), "  input:     compressed to %d bytes without the dictionary, %d bytes with it", &without, &with); err != nil {
+		t.Fatalf("%v in:\n%s", err, out)
+	}
+	n := int64(4 + len(testBare(t, d)))
 	for _, want := range []string{
 		fmt.Sprintf("Samples:     the first 126976 bytes of 3 blocks, %d bytes, all used for building. Tests: the whole file\n", len(data)),
-		"  input:     compressed to ",
-		fmt.Sprintf("in stream: the dictionary takes %d bytes in a stream that includes it (mz c -dict): ", 4+len(testBare(t, d))),
+		fmt.Sprintf("  in stream: the dictionary takes %d bytes in a stream that includes it (mz c -dict): %d bytes with the blocks above, %+.1f%% against the blocks without it\n",
+			n, with+n, float64(with+n-without)*100/float64(without)),
 	} {
 		if !bytes.Contains(out, []byte(want)) || bytes.Contains(out, []byte("noisy")) {
 			t.Errorf("want %q, no warning, in:\n%s", want, out)

@@ -126,7 +126,7 @@ func mainDictBuild(args []string) {
 		phrasesAny  = fs.Bool("phrases.anylevel", false, "Keep phrase books usable at every level. By default, the phrase books of xfast, 1 and 2 hold only the phrases those levels find; this adds those that level 3 uses, which makes them larger")
 		effort      = fs.Int("effort", 3, "Effort: 1 builds from the samples alone. 2 takes phrases from 64M of the samples, 3 from up to 4G, and both then compress the whole input once at each level to improve the dictionaries, which takes longer. A build for one level needs roughly 1-2 GB of memory, more with more levels and -cpu")
 		tables      = fs.Int("tables", 4, "Most tables for each kind of data in SIMD blocks, at most 4. 0 builds none")
-		whole       = fs.Bool("whole", false, "Fit the dictionary to the input itself, to compress that input alone: build from all samples, and test each choice on the whole input, counting the bytes of the dictionary. This compresses the input about 100 times at each level")
+		whole       = fs.Bool("whole", false, "Fit the dictionary to the input itself, to compress that input alone: build from all samples, and test each choice on the whole input, counting the bytes of the dictionary. This compresses the input about 100 times at each level, and with several files holds all of them in memory")
 		comment     = fs.String("comment", "", "Text to add to the comment of the dictionaries")
 	)
 	fs.Usage = func() {
@@ -152,7 +152,8 @@ such as one large file with a dictionary of its own. No test samples are kept ap
 all samples build the dictionary, and each choice is tested on the whole input, every
 block of the file, or every sample, counting the bytes that the dictionary adds to a
 stream that includes it. That compresses the whole input about 100 times at each level,
-so it takes far longer on large input.
+so it takes far longer on large input. With several files, it holds all of them in
+memory, and builds from the samples within -train.
 
 By default, phrases come from all samples, and the build then compresses all of the
 input but the test samples once at each level with the dictionaries: the whole file,
@@ -298,7 +299,12 @@ Options:`)
 		if pieceSize > maxSample {
 			exitErr(fmt.Errorf("-bs out of range: must be at most %dB with -size %d", maxSample, contentSize))
 		}
-		samples := readSamples(files, dictPieces(files, pieceSize, budget, maxSample))
+		// -whole tests on all of the input, and the build trains on the samples within the budget (DictBuildMemory).
+		read := budget
+		if *whole {
+			read = math.MaxInt64
+		}
+		samples := readSamples(files, dictPieces(files, pieceSize, read, maxSample))
 		if len(samples) < 2 {
 			exitErr(fmt.Errorf("%d samples, but at least 2 are needed: give more input, or cut it into more samples with -bs", len(samples)))
 		}

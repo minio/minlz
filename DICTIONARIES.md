@@ -131,7 +131,7 @@ Normally the builder keeps test samples apart, so that the dictionary also suits
 
 The report then describes the whole input: the `input` line shows how much smaller the blocks of the file get, and the `in stream` line adds the dictionary to those blocks, which is the size that the build makes smallest, against the same blocks compressed without a dictionary. The file that `mz c` writes takes a few bytes more for each block.
 
-With several input files, `-whole` fits the dictionary to the samples themselves in the same way, and tests on all of them.
+With several input files, `-whole` fits the dictionary to the samples themselves in the same way. It tests on all of them, which it holds in memory, and builds from the samples within `-train`.
 
 ### Build for the level you use
 
