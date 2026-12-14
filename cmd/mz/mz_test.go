@@ -936,6 +936,21 @@ func TestDictBuildStream(t *testing.T) {
 	if !bytes.Contains(out, []byte("has only 3 blocks of 126976 bytes, so the result is noisy")) {
 		t.Errorf("no warning in:\n%s", out)
 	}
+	// -whole builds from all blocks and tests on the whole file, which no number of blocks makes noisy.
+	out = mzOK(t, dir, "dict", "build", "-bs", "128K", "-size", "4K", "-whole", "-o", "w.mzd", "x.json")
+	d := testDictFile(t, dir, "w.mzd")
+	for _, want := range []string{
+		fmt.Sprintf("Samples:     the first 126976 bytes of 3 blocks, %d bytes, all used for building. Tests: the whole file\n", len(data)),
+		"  input:     compressed to ",
+		fmt.Sprintf("in stream: the dictionary takes %d bytes in a stream that includes it (mz c -dict), ", 4+len(testBare(t, d))),
+	} {
+		if !bytes.Contains(out, []byte(want)) || bytes.Contains(out, []byte("noisy")) {
+			t.Errorf("want %q, no warning, in:\n%s", want, out)
+		}
+	}
+	if c := d.Comment(); !strings.Contains(c, "-whole=true") || !strings.Contains(c, "tested on the whole file") || !strings.Contains(c, "the file compresses to") {
+		t.Errorf("comment:\n%s", c)
+	}
 
 	// Samples are the first 1 MiB of blocks: of all 4 blocks by default, and of as many as -train holds.
 	const bigBlock = 2<<20 - 4<<10

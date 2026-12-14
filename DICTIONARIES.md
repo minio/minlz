@@ -118,6 +118,21 @@ Don't build one dictionary for very different kinds of data. Build one per kind 
 λ mz c -2 -bs 1M -dict <id>.mzd server-2026-12-04.log
 ```
 
+### A dictionary for one file only
+
+If the dictionary will only ever compress the input it is built from, such as one large file that you compress once, `-whole` fits it to that input:
+
+```
+λ mz dict build -whole -level 2 -bs 1M dump.sql
+λ mz c -2 -bs 1M -dict <id>.mzd dump.sql
+```
+
+Normally the builder keeps test samples apart, so that the dictionary also suits other data like the samples (see [Read the report](#read-the-report)). With `-whole`, it keeps none apart: all samples build the dictionary, and every choice is tested on the whole input, every block of the file as `mz c` compresses it. The choices also count the bytes of the dictionary itself, as the compressed file includes it, so the dictionary can get fewer phrases than without `-whole`. This gives the smallest compressed file, but the builder compresses the whole input about 100 times at each level, so on a large file a build takes far longer.
+
+The report then describes the whole input: the `input` line shows how much smaller the blocks of the file get, and the `in stream` line also shows the size of the file with the dictionary included, against the size without a dictionary.
+
+With several input files, `-whole` fits the dictionary to the samples themselves in the same way, and tests on all of them.
+
 ### Build for the level you use
 
 Each compression level works a little differently, so a dictionary is built for one level. It works with every level, but compresses best with the level it was built for. Use the same level options for `mz dict build` as for `mz c`: `-level` takes `xfast`, `1`, `2`, `3` or `ultra`, like the `mz c` options `-xfast`, `-1`, `-2`, `-3` and `-ultra`. Add `-classic` if you compress with `-classic`.
@@ -263,7 +278,7 @@ Changing the comment keeps the ID, so compressed data still finds the dictionary
 	builds, err := minlz.BuildStreamDicts(f, st.Size(), 1<<20, []int{minlz.LevelBalanced})
 ```
 
-Options such as `DictBuildContentSize`, `DictBuildEffort`, `DictBuildPhraseMaxSize`, `DictBuildMemory` and `DictBuildConcurrency` match the `mz dict build` options above.
+Options such as `DictBuildContentSize`, `DictBuildEffort`, `DictBuildPhraseMaxSize`, `DictBuildMemory`, `DictBuildConcurrency` and `DictBuildWholeInput` (`-whole`) match the `mz dict build` options above.
 
 With one version of MinLZ, the same samples and options always give the same dictionary, on any platform. Other versions can give another dictionary: see [Changes between versions](#changes-between-versions).
 
