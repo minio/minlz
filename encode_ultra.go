@@ -16,6 +16,7 @@ package minlz
 
 import (
 	"fmt"
+	"math"
 	"math/bits"
 	"slices"
 	"sync"
@@ -83,6 +84,9 @@ type ultraStats struct {
 	llP    [34]int32
 	offP   [176]int32
 	escP   [256]int32
+	// splitLen and maxOp are the ultraParser's, so update counts the operations as the emitters write them.
+	splitLen uint
+	maxOp    int
 }
 
 type ultraParser struct {
@@ -102,6 +106,13 @@ type ultraParser struct {
 	btMask   int
 	next     int
 	maxOff   int
+	// limit is the largest offset getAll returns (EncoderLimitBackRef). The tree keeps maxOff, which a dictionary's snapshot sizes.
+	// relax prices no match below minMatch, or minRepOpt at the repeat offset (EncoderMinMatch).
+	limit, minMatch, minRepOpt int
+	// splitLen and maxOp are as those of simdEncoder (EncoderSplitLong, EncoderMaxLength): lengths in the split range
+	// take operations of 32 bytes, others of up to maxOp.
+	splitLen uint
+	maxOp    int
 	// snap, if set, is the tree of the content of a dictionary, which parse copies instead of inserting the content.
 	// With restore, parse borrows its heads from the pool of snap instead of copying them (see ultraSnap.lend).
 	snap    *ultraSnap
@@ -155,7 +166,7 @@ func ultraClassic(dst, src []byte, d *Dict, sink *dictSink) (int, bool) {
 	defer putUltra(u)
 	// Offsets are below len(src), which sizes the tree.
 	u.simd, u.minRep, u.maxOff = false, 3, min(len(src)-1, maxCopy3Offset)
-	u.short, u.opCost = false, 0
+	u.short, u.opCost, u.limit, u.minMatch, u.minRepOpt, u.splitLen, u.maxOp = false, 0, math.MaxInt, 0, 0, 0, 0
 	s0, r0 := 0, 1
 	if d != nil {
 		s0, r0 = len(d.content), d.repeat
@@ -239,17 +250,24 @@ func (e *simdEncoder) encodeBlockUltra(src []byte) {
 	if e.pos > 0 {
 		u.snap, u.restore = e.dict.ultraSnap(LevelUltraSIMD, src)
 	}
-	ultraEmitSIMD(e, src, u.parseSIMD(src, !e.ultraLong))
+	ultraEmitSIMD(e, src, u.parseSIMD(src, !e.ultraLong, e.opts))
 }
 
 // parseSIMD returns the sequences of src for a SIMD block. With short, the parse also takes repeats of 1 byte
 // and new offsets of 3, which pay on binary data: a byte at the repeat offset or 3 nearby bytes cost less than
 // their literals. Each operation then costs ultraOpCost more, so only those that save more than that are taken.
-func (u *ultraParser) parseSIMD(src []byte, short bool) []ultraSeq {
+// The options o set the cost of an operation, the largest offset and the shortest match.
+func (u *ultraParser) parseSIMD(src []byte, short bool, o encodeOpts) []ultraSeq {
 	u.simd, u.minRep, u.maxOff = true, 2, len(src)-1
-	u.short, u.opCost = short, 0
+	u.limit, u.minMatch = backRefLimits[o.backRef], simdMinMatch[o.minMatch]
+	u.minRepOpt, u.splitLen, u.maxOp = max(0, u.minMatch-simdMinRepLess), simdSplit[o.splitLong], 0
+	if o.maxLen != 0 {
+		u.maxOp = simdMaxOps[o.maxLen]
+	}
+	u.st.splitLen, u.st.maxOp = u.splitLen, u.maxOp
+	u.short, u.opCost = short, simdOpCost[o.opCost]<<8
 	if short {
-		u.minRep, u.opCost = 1, ultraOpCost
+		u.minRep, u.opCost = 1, ultraOpCost+u.opCost
 	}
 	u.st.init(src[u.s0:])
 	if n := len(src) - u.s0; n > ultraStoredMax && n <= ultraTwoPassMax {
@@ -454,7 +472,7 @@ func (u *ultraParser) getAll(cur, end, rep int) []ultraMatch {
 	}
 	if u.short && (len(out) == 0 || out[0].len < 3) {
 		// The last 3 bytes like these, as zstd's hash3; the tree then only adds longer matches.
-		if mi := u.find3(cur); mi >= 0 && cur-mi <= ultraWin3 {
+		if mi := u.find3(cur); mi >= 0 && cur-mi <= min(ultraWin3, u.limit) {
 			if l := ultraCount(src, cur, mi, end); l >= 3 {
 				out = append(out, ultraMatch{cur - mi, l})
 				best = max(best, l)
@@ -466,7 +484,7 @@ func (u *ultraParser) getAll(cur, end, rep int) []ultraMatch {
 			}
 		}
 	}
-	low := max(0, cur-u.maxOff)
+	low := max(0, cur-min(u.maxOff, u.limit))
 	h := u.h4(cur)
 	mi := int(u.hash[h]) - 1
 	u.hash[h] = uint32(cur + 1)
@@ -661,10 +679,18 @@ func (s *ultraStats) update(src []byte, q ultraSeq, rep int) {
 	t := 0
 	if ll := int(q.ll); ll > 0 {
 		t = 2
-		for ; ll > simdMaxLong; ll -= simdMaxLong {
+		// As longLits.
+		maxOp := s.maxOpOr()
+		for ll > simdMaxLen && (ll > maxOp || uint(ll-simdMaxLen-1) < s.splitLen) {
 			s.addTok(3)
+			if uint(ll-simdMaxLen-1) < s.splitLen {
+				s.addLL(simdMaxLen)
+				ll -= simdMaxLen
+				continue
+			}
 			s.addLL(simdMaxLen + 1)
-			s.addEsc(255)
+			s.addEsc(maxOp - simdMaxLen - 1)
+			ll -= maxOp
 		}
 		if ll > simdMaxLen {
 			s.addLL(simdMaxLen + 1)
@@ -693,7 +719,11 @@ func (s *ultraStats) update(src []byte, q ultraSeq, rep int) {
 		}
 	}
 	for {
-		n := min(ml, simdMaxLong)
+		// As emitLong.
+		n := min(ml, s.maxOpOr())
+		if uint(ml-simdMaxLen-1) < s.splitLen {
+			n = simdMaxLen
+		}
 		if n > simdMaxLen {
 			s.addTok((simdMaxLen+1)<<2 | t)
 			s.addEsc(n - simdMaxLen - 1)
@@ -705,6 +735,15 @@ func (s *ultraStats) update(src []byte, q ultraSeq, rep int) {
 		}
 		t = 1
 	}
+}
+
+// maxOpOr returns the longest operation: maxOp, or simdMaxLong without EncoderMaxLength (0, also in parsers that
+// tests set up without parseSIMD).
+func (s *ultraStats) maxOpOr() int {
+	if s.maxOp == 0 {
+		return simdMaxLong
+	}
+	return s.maxOp
 }
 
 func (s *ultraStats) addTok(v int) { s.tok[v]++; s.tokSum++ }
@@ -797,6 +836,9 @@ func (u *ultraParser) llPrice(ll int) int {
 		return 0
 	}
 	st := &u.st
+	if (u.splitLen != 0 || u.maxOp != 0) && ll > simdMaxLen {
+		return u.llSplitPrice(ll)
+	}
 	p := 0
 	if ll > simdMaxLong {
 		// emitCopyLits adds operations of simdMaxLong literals.
@@ -808,6 +850,52 @@ func (u *ultraParser) llPrice(ll int) int {
 		return p + int(st.llP[simdMaxLen+1]+st.escP[ll-simdMaxLen-1])
 	}
 	return p + int(st.llP[ll])
+}
+
+// llSplitPrice is llPrice with EncoderSplitLong or EncoderMaxLength: as longLits, operations of 32 literals while the
+// rest is in the split range, or of maxOp literals while it doesn't fit one operation.
+func (u *ultraParser) llSplitPrice(ll int) int {
+	st := &u.st
+	p := 0
+	maxOp := u.st.maxOpOr()
+	for ll > simdMaxLen && (ll > maxOp || uint(ll-simdMaxLen-1) < u.splitLen) {
+		if uint(ll-simdMaxLen-1) < u.splitLen {
+			p += int(st.tokP[3] + st.llP[simdMaxLen])
+			ll -= simdMaxLen
+		} else {
+			p += int(st.tokP[3] + st.llP[simdMaxLen+1] + st.escP[maxOp-simdMaxLen-1])
+			ll -= maxOp
+		}
+	}
+	if ll > simdMaxLen {
+		return p + int(st.llP[simdMaxLen+1]+st.escP[ll-simdMaxLen-1])
+	}
+	return p + int(st.llP[ll])
+}
+
+// partsPrice prices a match of ml bytes at an offset from 32, from p0 and the token bits t, as emitLong takes it with
+// EncoderSplitLong or EncoderMaxLength: in operations of 32 bytes while the rest is in the split range, else of up to
+// maxOp, those after the first at the repeat offset.
+func (u *ultraParser) partsPrice(p0, t, ml int) int {
+	tokP, escP := &u.st.tokP, &u.st.escP
+	price := p0
+	for ml > 0 {
+		n := min(ml, u.st.maxOpOr())
+		if uint(ml-simdMaxLen-1) < u.splitLen {
+			n = simdMaxLen
+		}
+		if n > simdMaxLen {
+			price += int(tokP[(simdMaxLen+1)<<2|t] + escP[n-simdMaxLen-1])
+		} else {
+			price += int(tokP[n<<2|t])
+		}
+		ml -= n
+		if ml > 0 {
+			t = 1
+			price += u.opCost
+		}
+	}
+	return price
 }
 
 func (u *ultraParser) litPrice(pos int) int {
@@ -831,7 +919,11 @@ func (u *ultraParser) relax(cur, lastPos int, ms []ultraMatch, r0 int) int {
 	tokP, escP := &u.st.tokP, &u.st.escP
 	t5 := u.ph != nil
 	for i, m := range ms {
-		start := u.minLen(m, r0)
+		mm := u.minMatch
+		if m.off == rep {
+			mm = u.minRepOpt
+		}
+		start := max(u.minLen(m, r0), mm)
 		if u.simd && litlen == 0 && m.off == rep {
 			// As repFor: a match at the repeat offset without literals takes at least 4 bytes.
 			start = max(start, 4)
@@ -871,6 +963,8 @@ func (u *ultraParser) relax(cur, lastPos int, ms []ultraMatch, r0 int) int {
 				price = int(st.price) + ultraClassicCopy(off, ml, litlen)*ultraByte
 			case ml <= simdMaxLen:
 				price = p0 + int(tokP[ml<<2|t])
+			case off >= simdMaxLen && (uint(ml-simdMaxLen-1) < u.splitLen || u.maxOp != 0 && ml > u.maxOp):
+				price = u.partsPrice(p0, t, ml)
 			case off >= simdMaxLen:
 				price = p0 + int(tokP[(simdMaxLen+1)<<2|t]+escP[ml-simdMaxLen-1])
 			case ml <= 2*simdMaxLen:
@@ -1161,13 +1255,24 @@ func ultraEmitSIMD(e *simdEncoder, src []byte, seqs []ultraSeq) {
 		if debugEncode && off == e.rep && q.ll == 0 && ml < 4 {
 			panic(fmt.Sprintf("ultra: repeat of %d bytes without literals", ml))
 		}
-		if off == e.rep {
+		rep := off == e.rep
+		if e.opts.nearAlign {
+			// A moved match takes a new offset, so a later repeat of the parse codes its offset.
+			off, rep = e.align.choose(src, anchor, anchor+len(lits), off, n, rep)
+		}
+		if rep {
 			e.emitRepeatLits(lits, n)
 		} else {
 			e.emitCopyLits(lits, off, n)
 		}
+		if e.opts.nearAlign {
+			e.align.add(anchor+len(lits), n, off)
+		}
 		if n < ml {
 			e.emitCopy(ultraRepAfter(off, ml), ml-n)
+			if e.opts.nearAlign {
+				e.align.add(anchor+len(lits)+n, ml-n, ultraRepAfter(off, ml))
+			}
 		}
 		if debugEncode && e.rep != ultraRepAfter(off, ml) {
 			panic(fmt.Sprintf("ultra: repeat offset %d, parsed %d", e.rep, ultraRepAfter(off, ml)))

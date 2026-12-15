@@ -38,6 +38,22 @@ import (
 	"github.com/zeebo/xxh3"
 )
 
+// fuzzEncodeOpts returns an option of every kind, at the steps that h picks, so a fuzz input picks its options.
+func fuzzEncodeOpts(h uint32) []EncodeOption {
+	opts := []EncodeOption{EncoderSplitLong(uint8(h >> 1 % 3)), EncoderEntropyLimit(uint8(h >> 3 % 6)), EncoderOpCost(uint8(h >> 6 % 5)),
+		EncoderLimitBackRef(uint8(h >> 9 & 3)), EncoderMinMatch(uint8(h >> 11 % 6)), EncoderDelta(h>>14&1 == 0), EncoderBigChunks(h>>15&1 != 0), EncoderMaxLength(uint8(h >> 18 & 3))}
+	if h&1 != 0 {
+		opts = append(opts, EncoderNoOverlap())
+	}
+	if h>>16&1 != 0 {
+		opts = append(opts, EncoderNearAlign())
+	}
+	if h>>17&1 != 0 {
+		opts = append(opts, EncoderShapeTables())
+	}
+	return opts
+}
+
 func FuzzEncodingBlocks(f *testing.F) {
 	fuzz.AddFromZip(f, "testdata/enc_regressions.zip", fuzz.TypeRaw, false)
 	fuzz.AddFromZip(f, "testdata/fuzz/block-corpus-raw.zip", fuzz.TypeRaw, testing.Short())
@@ -92,9 +108,17 @@ func FuzzEncodingBlocks(f *testing.F) {
 		if race.Enabled {
 			ultraMax = 0
 		}
-		for _, l := range append(append([]int{LevelSuperFast, LevelUncompressed, LevelFastest, LevelBalanced, LevelSmallest, LevelUltra}, simdLevels...), levelReference) {
+		levels := append(append([]int{LevelSuperFast, LevelUncompressed, LevelFastest, LevelBalanced, LevelSmallest, LevelUltra}, simdLevels...), levelReference)
+		// Then the SIMD levels again, with the options the input picks.
+		opts := fuzzEncodeOpts(crc32.ChecksumIEEE(data))
+		o, _ := encodeOptions(opts)
+		for i, l := range append(levels, simdLevels...) {
 			if (l == LevelUltra || l == LevelUltraSIMD) && len(data) > ultraMax {
 				continue
+			}
+			name, eo := fmt.Sprint("level ", l), []EncodeOption(nil)
+			if i >= len(levels) {
+				name, eo = fmt.Sprintf("level %d %+v", l, o), opts
 			}
 			for i := range decDst {
 				decDst[i] = 0xfe
@@ -104,16 +128,16 @@ func FuzzEncodingBlocks(f *testing.F) {
 			}
 			var comp []byte
 			if l != levelReference {
-				comp, _ = Encode(compDst, src, l)
+				comp, _ = EncodeOpt(compDst, src, l, eo...)
 			} else {
 				comp, _ = reference.EncodeBlock(src)
 			}
 			decoded, err := decodeGo(decDst, comp)
 			if err != nil {
-				t.Errorf("level %d: Decode error: %v", l, err)
+				t.Errorf("%s: Decode error: %v", name, err)
 			}
 			if !bytes.Equal(data, decoded) {
-				t.Errorf("level: %d - block decoder mismatch", l)
+				t.Errorf("%s: block decoder mismatch", name)
 				got := decoded
 				want := data
 				var n int
@@ -131,7 +155,7 @@ func FuzzEncodingBlocks(f *testing.F) {
 			}
 			if _, _, simd, _, _, err := isMinLZ(comp); simd && err == nil {
 				if ref, err := reference.DecodeSIMDBlockStrict(comp); err != nil || !bytes.Equal(ref, data) {
-					t.Errorf("level %d: reference: %v", l, err)
+					t.Errorf("%s: reference: %v", name, err)
 				}
 			}
 			if mel := MaxEncodedLen(len(data)); len(comp) > mel {
@@ -498,6 +522,11 @@ func FuzzStreamEncode(f *testing.F) {
 		NewWriter(nil, WriterLevel(LevelFastest), WriterConcurrency(1), WriterBlockSize(16<<10), WriterDict(dict)),
 		NewWriter(nil, WriterLevel(LevelSmallest), WriterConcurrency(2), WriterBlockSize(12<<10), WriterDictID(phrases), WriterAddIndex(true)),
 		NewWriter(nil, WriterLevel(LevelBalancedSIMD), WriterConcurrency(2), WriterBlockSize(12<<10), WriterDict(phrases)),
+		// FuzzEncodingBlocks varies the encode options by input; these check that streams take them.
+		NewWriter(nil, WriterLevel(LevelBalancedSIMD), WriterConcurrency(2), WriterBlockSize(64<<10), WriterEncodeOptions(EncoderSplitLong(2),
+			EncoderEntropyLimit(3), EncoderNearAlign(), EncoderShapeTables(), EncoderMinMatch(2), EncoderBigChunks(true))),
+		NewWriter(nil, WriterLevel(LevelSmallestSIMD), WriterConcurrency(1), WriterBlockSize(32<<10), WriterDict(dict),
+			WriterEncodeOptions(EncoderOpCost(2), EncoderDelta(false), EncoderLimitBackRef(3), EncoderNoOverlap())),
 	}
 	dec := NewReader(nil, ReaderFallback(false), ReaderDicts(phrases))
 	f.Fuzz(func(t *testing.T, data []byte) {
@@ -1258,6 +1287,13 @@ func FuzzDictEncodePhrases(f *testing.F) {
 			}
 			testPhraseCheck(t, d, src, b, level)
 			testDictAsmSame(t, d, src, b, level)
+			if isSIMDLevel(level) {
+				// Again with the options the input picks.
+				if b, err = d.Encode(dstG.Slice(MaxEncodedLen(len(src)), true), src, level, fuzzEncodeOpts(crc32.ChecksumIEEE(src))...); err != nil {
+					t.Fatal(err)
+				}
+				testPhraseCheck(t, d, src, b, level)
+			}
 			if level <= LevelBalanced && level != LevelUncompressed {
 				if g, a, ge, ae := testDict5Blocks(d, src, level); ge != ae || !bytes.Equal(g, a) {
 					t.Fatalf("level %d: %d bytes with the Go encoder, %d with the assembly encoder", level, len(g), len(a))
@@ -1319,6 +1355,14 @@ func FuzzDictEncodeContent(f *testing.F) {
 				if g, a := testDictBBlocks(d, src, level); !bytes.Equal(g, a) {
 					t.Fatalf("level %d: %d bytes with the Go encoder of setup B, %d with the assembly encoder", level, len(g), len(a))
 				}
+			}
+			// Again with the options the input picks, after the checks that use b, as this encodes into the same memory.
+			if isSIMDLevel(level) {
+				bo, err := d.Encode(dstG.Slice(MaxEncodedLen(len(src)), true), src, level, fuzzEncodeOpts(crc32.ChecksumIEEE(src))...)
+				if err != nil {
+					t.Fatal(err)
+				}
+				testDictCheck(t, d, src, bo, level)
 			}
 		}
 	})

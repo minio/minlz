@@ -33,8 +33,11 @@ import (
 
 const (
 	// simdDebug adds INT 3 checks, which only amd64 can generate.
-	simdDebug    = false
-	simdChunkOps = 1 << 15
+	simdDebug = false
+	// The streams are arrays of simdChunkArr operations, and every chunk ends at simdChunkEnd operations: the encoder
+	// starts the count of a chunk at simdChunkEnd less its size.
+	simdChunkArr = 1 << 16
+	simdChunkEnd = simdChunkArr - 1
 	simdMaxLong  = simdMaxLen + 1 + 255
 	// simdEntCode is the match length code of entry numbers without raw bits (SPEC_DICT.md 2.4).
 	simdEntCode = simdMaxLen + 2
@@ -64,11 +67,11 @@ const (
 	ssLits    = 80
 	ssOverlap = 104
 	ssTok     = 105
-	ssLL      = ssTok + simdChunkOps
-	ssOffc    = ssTok + 2*simdChunkOps
-	ssEsc     = ssTok + 3*simdChunkOps
-	ssRaw     = ssTok + 5*simdChunkOps
-	ssAsmSite = ssRaw + 1<<17 + 7 // raw has 1<<17+3 bytes, padded to 8
+	ssLL      = ssTok + simdChunkArr
+	ssOffc    = ssTok + 2*simdChunkArr
+	ssEsc     = ssTok + 3*simdChunkArr
+	ssRaw     = ssTok + 5*simdChunkArr
+	ssAsmSite = ssRaw + 1<<18 + 7 // raw has 1<<18+3 bytes, padded to 8
 	ssAsmBase = ssAsmSite + 8
 	ssAsmLen  = ssAsmSite + 16
 	ssAsmOff  = ssAsmSite + 24
@@ -377,7 +380,7 @@ func (e *simdEmit) fits(base, s, offset reg.GPVirtual, slow LabelRef) (ml reg.GP
 		// The chunk has room for n operations: of 32 bytes, or of 288 at offsets from 32.
 		Label(string(split))
 		n, short := GP64(), e.label("split_short")
-		MOVQ(U32(simdChunkOps), n)
+		MOVQ(U32(simdChunkEnd), n)
 		SUBQ(e.nTok, n)
 		if !e.noOverlap {
 			CMPQ(offset, U8(simdMaxLen))
@@ -444,7 +447,7 @@ func (e *simdEmit) putBits(v reg.GPVirtual) {
 		st, p := Load(Param("st"), GP64()), GP64()
 		MOVQ(e.raw, p)
 		SUBQ(st, p)
-		CMPQ(p, U32(ssRaw+simdChunkOps*20/8-4))
+		CMPQ(p, U32(ssRaw+simdChunkEnd*20/8-4))
 		JBE(ok)
 	})
 }
@@ -534,7 +537,7 @@ func (e *simdEmit) putTok(t reg.GPVirtual) reg.GPVirtual {
 	st, n := Load(Param("st"), GP64()), GP64()
 	MOVQ(e.nTok, n)
 	simdAssert(func(ok LabelRef) {
-		CMPQ(n, U32(simdChunkOps))
+		CMPQ(n, U32(simdChunkEnd))
 		JB(ok)
 	})
 	// arm64 can't add a displacement to an indexed store, so this costs an ADD there.
@@ -562,7 +565,7 @@ func (e *simdEmit) putMatch(t, offset, ml, s reg.GPVirtual, full LabelRef) {
 	Label(string(tok))
 	n := e.putTok(t)
 	MOVQ(s, e.nextEmit)
-	CMPQ(n, U32(simdChunkOps))
+	CMPQ(n, U32(simdChunkEnd))
 	JEQ(full)
 	e.later = append(e.later, func() {
 		// As emitLong: operations of 32 bytes, or of 288 at offsets from 32, then one of the rest, the others at the repeat offset.
@@ -726,7 +729,7 @@ func (e *simdEmit) putEntry(lb, idx, s reg.GPVirtual, full LabelRef) {
 	n := e.putTok(t)
 	MOVQ(s, e.nextEmit)
 	INCQ(e.pb.ents)
-	CMPQ(n, U32(simdChunkOps))
+	CMPQ(n, U32(simdChunkEnd))
 	JEQ(full)
 }
 

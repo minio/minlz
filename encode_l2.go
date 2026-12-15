@@ -475,6 +475,30 @@ func (e *simdEncoder) encodeBlockBetterGo(src []byte, lTable *[1 << 17]uint32, s
 		if length == simdMaxLen+1 {
 			length--
 		}
+		// One branch for the options, which cost about 1% each where checked one by one.
+		if e.parseOpts {
+			if offset > e.backRef {
+				s = nextS + 1
+				if s >= sLimit {
+					goto emitRemainder
+				}
+				cv = load64(src, s)
+				continue
+			}
+			if length < e.minMatch && (!rep || length < e.minRep) {
+				// The match stays literals (EncoderMinMatch), and the search resumes after it.
+				s = base + length
+				if s >= sLimit {
+					goto emitRemainder
+				}
+				cv = load64(src, s)
+				continue
+			}
+			if e.opts.nearAlign {
+				e.emitNear(src, nextEmit, base, offset, length, rep)
+				goto emitted
+			}
+		}
 		if !e.fast(src, nextEmit, base, base+length, offset) {
 			if rep {
 				e.emitRepeatLits(src[nextEmit:base], length)
@@ -493,6 +517,7 @@ func (e *simdEncoder) encodeBlockBetterGo(src []byte, lTable *[1 << 17]uint32, s
 				e.endChunk()
 			}
 		}
+	emitted:
 		repeat = e.rep
 		s = base + length
 		nextEmit = s
@@ -646,6 +671,22 @@ func (e *simdEncoder) encodeBlockBetterGo64K(src []byte, lTable *[1 << 16]uint16
 		if length == simdMaxLen+1 {
 			length--
 		}
+		// One branch for the options, which cost about 1% each where checked one by one.
+		if e.parseOpts {
+			if length < e.minMatch && (!rep || length < e.minRep) {
+				// The match stays literals (EncoderMinMatch), and the search resumes after it.
+				s = base + length
+				if s >= sLimit {
+					goto emitRemainder
+				}
+				cv = load64(src, s)
+				continue
+			}
+			if e.opts.nearAlign {
+				e.emitNear(src, nextEmit, base, offset, length, rep)
+				goto emitted
+			}
+		}
 		if !e.fast(src, nextEmit, base, base+length, offset) {
 			if rep {
 				e.emitRepeatLits(src[nextEmit:base], length)
@@ -664,6 +705,7 @@ func (e *simdEncoder) encodeBlockBetterGo64K(src []byte, lTable *[1 << 16]uint16
 				e.endChunk()
 			}
 		}
+	emitted:
 		repeat = e.rep
 		s = base + length
 		nextEmit = s
@@ -1238,6 +1280,30 @@ func (e *simdEncoder) encodeBlockBetterGoB(src []byte, lTable, sTable, dt, dts [
 		if length == simdMaxLen+1 {
 			length--
 		}
+		// One branch for the options, which cost about 1% each where checked one by one.
+		if e.parseOpts {
+			if offset > e.backRef {
+				s = nextS + 1
+				if s >= sLimit {
+					goto emitRemainder
+				}
+				cv = load64(src, s)
+				continue
+			}
+			if length < e.minMatch && (!rep || length < e.minRep) {
+				// The match stays literals (EncoderMinMatch), and the search resumes after it.
+				s = base + length
+				if s >= sLimit {
+					goto emitRemainder
+				}
+				cv = load64(src, s)
+				continue
+			}
+			if e.opts.nearAlign {
+				e.emitNear(src, nextEmit, base, offset, length, rep)
+				goto emitted
+			}
+		}
 		if !e.fast(src, nextEmit, base, base+length, offset) {
 			if rep {
 				e.emitRepeatLits(src[nextEmit:base], length)
@@ -1256,6 +1322,7 @@ func (e *simdEncoder) encodeBlockBetterGoB(src []byte, lTable, sTable, dt, dts [
 				e.endChunk()
 			}
 		}
+	emitted:
 		repeat = e.rep
 		s = base + length
 		nextEmit = s

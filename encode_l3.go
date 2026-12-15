@@ -637,6 +637,7 @@ func (e *simdEncoder) encodeBlockBest(src []byte, lTable *[1 << bestLTableBits]u
 	if len(block) <= 2<<10 {
 		tokenBits, symbolBits, llBits = 7*16, 8*16, 6*16
 	}
+	tokenBits += 16 * simdOpCost[e.opts.opCost]
 	// Literals cost the mean code length of the block, which fits the data better than a fixed cost.
 	litBits := 8 * 16
 	if n := e.litBits(block); n+simdBlockBits+e.tableBits() < 8*len(block) {
@@ -673,6 +674,8 @@ func (e *simdEncoder) encodeBlockBest(src []byte, lTable *[1 << bestLTableBits]u
 	}
 	var best match
 	ph := e.chains
+	// Locals: the closures check them for every candidate.
+	backRef, minMatch, minRep, splitLen, maxOp := uint(e.backRef), e.minMatch, e.minRep, e.splitLen, e.maxOp
 
 	// extend updates best with the match at offset, whose first n bytes the caller has checked.
 	// The checks are left to the inlined callers, since they reject most candidates.
@@ -704,12 +707,24 @@ func (e *simdEncoder) encodeBlockBest(src []byte, lTable *[1 << bestLTableBits]u
 			mOffset--
 		}
 		length := end - mOffset
+		if length < minMatch && (!rep || length < minRep) {
+			return
+		}
 
 		// Bigger score is better.
 		// -litBits*mS is the base cost of the literals before the match.
 		score := litBits*(length-mS) - tokenBits
-		if mS-nextEmit > simdMaxLen {
-			score -= escapeBits
+		if lits := mS - nextEmit; lits > simdMaxLen {
+			if uint(lits-simdMaxLen-1) < splitLen {
+				// longLits adds operations of simdMaxLen literals (EncoderSplitLong).
+				score -= (tokenBits + llBits) * ((lits - 1) / simdMaxLen)
+			} else {
+				score -= escapeBits
+				if maxOp < simdMaxLong {
+					// longLits adds operations of maxOp literals (EncoderMaxLength).
+					score -= (tokenBits + llBits + escapeBits) * ((lits - 1) / maxOp)
+				}
+			}
 		}
 		if mS > nextEmit {
 			score -= llBits
@@ -730,8 +745,15 @@ func (e *simdEncoder) encodeBlockBest(src []byte, lTable *[1 << bestLTableBits]u
 			}
 		case dist < simdMaxLen:
 			score -= tokenBits * ((length - 1) / simdMaxLen)
+		case length > simdMaxLen && uint(length-simdMaxLen-1) < splitLen:
+			// emitLong splits it into operations of simdMaxLen (EncoderSplitLong).
+			score -= tokenBits * ((length - 1) / simdMaxLen)
 		case length > simdMaxLen:
 			score -= escapeBits
+			if maxOp < simdMaxLong {
+				// emitLong splits it into operations of maxOp (EncoderMaxLength).
+				score -= (tokenBits + escapeBits) * ((length - 1) / maxOp)
+			}
 		}
 		if !rep && score <= -litBits*mS {
 			// Eliminate if no savings, we might find a better one.
@@ -769,7 +791,7 @@ func (e *simdEncoder) encodeBlockBest(src []byte, lTable *[1 << bestLTableBits]u
 	}
 	matchAt := func(offset, s int, first uint32) {
 		// Don't retest if we have the same offset.
-		if s > offset && (best.length == 0 || best.s-best.offset != s-offset) && load32(src, offset) == first {
+		if uint(s-offset-1) < backRef && (best.length == 0 || best.s-best.offset != s-offset) && load32(src, offset) == first {
 			extend(offset, s, 4, false)
 		}
 	}
@@ -778,8 +800,15 @@ func (e *simdEncoder) encodeBlockBest(src []byte, lTable *[1 << bestLTableBits]u
 	// and doesn't extend back.
 	entAt := func(p int) {
 		cv, base := load64(src, p), -litBits*p-tokenBits
-		if p-nextEmit > simdMaxLen {
-			base -= escapeBits
+		if lits := p - nextEmit; lits > simdMaxLen {
+			if uint(lits-simdMaxLen-1) < splitLen {
+				base -= (tokenBits + llBits) * ((lits - 1) / simdMaxLen)
+			} else {
+				base -= escapeBits
+				if maxOp < simdMaxLong {
+					base -= (tokenBits + llBits + escapeBits) * ((lits - 1) / maxOp)
+				}
+			}
 		}
 		if p > nextEmit {
 			base -= llBits
@@ -951,19 +980,29 @@ func (e *simdEncoder) encodeBlockBest(src []byte, lTable *[1 << bestLTableBits]u
 		if offset < simdMaxLen && n > 2*simdMaxLen {
 			n = simdMaxLen
 		}
+		rep := best.rep
+		if e.opts.nearAlign && best.ent == 0 {
+			offset, rep = e.align.choose(src, nextEmit, base, offset, n, rep)
+		}
 		switch {
 		case best.ent > 0:
 			e.emitEntryLits(src[nextEmit:base], best.ent-1, n)
-		case best.rep:
+		case rep:
 			e.emitRepeatLits(src[nextEmit:base], n)
 		default:
 			e.emitCopyLits(src[nextEmit:base], offset, n)
+		}
+		if e.opts.nearAlign && best.ent == 0 {
+			e.align.add(base, n, offset)
 		}
 		if n < best.length {
 			// Matches over 32 bytes need an offset of at least 32. A multiple of a shorter period is one,
 			// so the rest takes operations of up to 288 bytes instead of 32.
 			offset *= (simdMaxLen + offset - 1) / offset
 			e.emitCopy(offset, best.length-n)
+			if e.opts.nearAlign {
+				e.align.add(base+n, best.length-n, offset)
+			}
 		}
 		repeat = e.rep
 

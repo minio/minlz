@@ -1093,7 +1093,7 @@ func simdEntryWins(idx, n, offset, length int, rep bool) bool {
 
 // putEntryLits adds the literals src[from:base], then an operation that copies entry idx of n bytes.
 func (e *simdEncoder) putEntryLits(src []byte, from, base, idx, n int) {
-	if e.deltaDiv == 0 && base-from <= simdMaxLong && len(src)-from >= simdMaxLen {
+	if e.fastOK && base-from <= simdMaxLong && len(src)-from >= simdMaxLen {
 		e.putLits(src, from, base-from)
 		if e.putEntry(e.putLL(base-from), idx, n) {
 			e.endChunk()
@@ -1211,6 +1211,15 @@ func simdFastPhrases[T uint16 | uint32](e *simdEncoder, src []byte, table []T, p
 					s += 8
 					candidate += 8
 				}
+				if s-base < e.minRep {
+					// The match stays literals (EncoderMinMatch), and the search resumes after it.
+					repeat = e.rep
+					if s >= sLimit {
+						goto emitRemainder
+					}
+					cv = load64(src, s)
+					continue
+				}
 				if e.fast(src, nextEmit, base, s, repeat) {
 					e.putLits(src, nextEmit, base-nextEmit)
 					if e.putMatch(1|e.putLL(base-nextEmit), repeat, s-base) {
@@ -1262,6 +1271,15 @@ func simdFastPhrases[T uint16 | uint32](e *simdEncoder, src []byte, table []T, p
 			s = nextS
 		}
 
+		if eLen == 0 && s-candidate > e.backRef {
+			// The search has put s up to 2 positions on in the table, which would match themselves.
+			s += 3
+			if s >= sLimit {
+				goto emitRemainder
+			}
+			cv = load64(src, s)
+			continue
+		}
 		if eLen == 0 {
 			base := s
 			offset := base - candidate
@@ -1285,6 +1303,15 @@ func simdFastPhrases[T uint16 | uint32](e *simdEncoder, src []byte, table []T, p
 			}
 			if eLen == 0 {
 				repeat = offset
+				if s-base < e.minMatch {
+					// The match stays literals (EncoderMinMatch), and the search resumes after it.
+					repeat = e.rep
+					if s >= sLimit {
+						goto emitRemainder
+					}
+					cv = load64(src, s)
+					continue
+				}
 				if e.fast(src, nextEmit, base, s, repeat) {
 					e.putBits(e.putOffset(repeat))
 					e.putLits(src, nextEmit, base-nextEmit)
@@ -1317,7 +1344,7 @@ func simdFastPhrases[T uint16 | uint32](e *simdEncoder, src []byte, table []T, p
 			}
 			table[m2Hash] = T(s - 2)
 			table[currHash] = T(s)
-			if x != load64(src, candidate) {
+			if x != load64(src, candidate) || s-candidate > e.backRef {
 				if keys&keyPostMiss != 0 {
 					if i, l := pt.at(src, s, x, p1); l > entryCost(0, i) {
 						e.putEntryLits(src, s, s, i, l)
@@ -1349,6 +1376,15 @@ func simdFastPhrases[T uint16 | uint32](e *simdEncoder, src []byte, table []T, p
 				}
 			}
 			repeat = offset
+			if s-base < e.minMatch {
+				// The match stays literals (EncoderMinMatch), and the search resumes after it.
+				repeat = e.rep
+				if s >= sLimit {
+					goto emitRemainder
+				}
+				cv = load64(src, s)
+				break
+			}
 			if e.oneOp(repeat, s-base) {
 				e.putBits(e.putOffset(repeat))
 				if e.putMatch(0, repeat, s-base) {
@@ -1413,6 +1449,15 @@ func simdBlockPhrases[T uint16 | uint32](e *simdEncoder, src []byte, table []T, 
 					}
 					s += 8
 					candidate += 8
+				}
+				if s-base < e.minRep {
+					// The match stays literals (EncoderMinMatch), and the search resumes after it.
+					repeat = e.rep
+					if s >= sLimit {
+						goto emitRemainder
+					}
+					cv = load64(src, s)
+					continue
 				}
 				if e.fast(src, nextEmit, base, s, repeat) {
 					e.putLits(src, nextEmit, base-nextEmit)
@@ -1480,6 +1525,15 @@ func simdBlockPhrases[T uint16 | uint32](e *simdEncoder, src []byte, table []T, 
 			s = nextS
 		}
 
+		if eLen == 0 && s-candidate > e.backRef {
+			// The search has put s up to 2 positions on in the table, which would match themselves.
+			s += 3
+			if s >= sLimit {
+				goto emitRemainder
+			}
+			cv = load64(src, s)
+			continue
+		}
 		if eLen == 0 {
 			for candidate > 0 && s > nextEmit && load8(src, candidate-1) == load8(src, s-1) {
 				candidate--
@@ -1507,6 +1561,15 @@ func simdBlockPhrases[T uint16 | uint32](e *simdEncoder, src []byte, table []T, 
 			}
 			if eLen == 0 {
 				repeat = offset
+				if s-base < e.minMatch {
+					// The match stays literals (EncoderMinMatch), and the search resumes after it.
+					repeat = e.rep
+					if s >= sLimit {
+						goto emitRemainder
+					}
+					cv = load64(src, s)
+					continue
+				}
 				if e.fast(src, nextEmit, base, s, repeat) {
 					e.putBits(e.putOffset(repeat))
 					e.putLits(src, nextEmit, base-nextEmit)
@@ -1544,6 +1607,7 @@ func simdBlockPhrases[T uint16 | uint32](e *simdEncoder, src []byte, table []T, 
 				candidate = int(dt[ch.at(src, s)])
 				hit = uint32(x) == load32(src, candidate)
 			}
+			hit = hit && s-candidate <= e.backRef
 			if !hit {
 				if keys&keyPostMiss != 0 {
 					if i, l := pt.at(src, s, load64(src, s), p1); l > entryCost(0, i) {
@@ -1576,6 +1640,15 @@ func simdBlockPhrases[T uint16 | uint32](e *simdEncoder, src []byte, table []T, 
 				}
 			}
 			repeat = offset
+			if s-base < e.minMatch {
+				// The match stays literals (EncoderMinMatch), and the search resumes after it.
+				repeat = e.rep
+				if s >= sLimit {
+					goto emitRemainder
+				}
+				cv = load64(src, s)
+				break
+			}
 			if e.oneOp(repeat, s-base) {
 				e.putBits(e.putOffset(repeat))
 				if e.putMatch(0, repeat, s-base) {
@@ -1747,6 +1820,30 @@ func simdBetterPhrases[T uint16 | uint32](e *simdEncoder, src []byte, lTable, sT
 			if length == simdMaxLen+1 {
 				length--
 			}
+			// One branch for the options, which cost about 1% each where checked one by one.
+			if e.parseOpts {
+				if offset > e.backRef {
+					s = nextS + 1
+					if s >= sLimit {
+						goto emitRemainder
+					}
+					cv = load64(src, s)
+					continue
+				}
+				if length < e.minMatch && (!rep || length < e.minRep) {
+					// The match stays literals (EncoderMinMatch), and the search resumes after it.
+					s = base + length
+					if s >= sLimit {
+						goto emitRemainder
+					}
+					cv = load64(src, s)
+					continue
+				}
+				if e.opts.nearAlign {
+					e.emitNear(src, nextEmit, base, offset, length, rep)
+					goto emitted
+				}
+			}
 			if !e.fast(src, nextEmit, base, base+length, offset) {
 				if rep {
 					e.emitRepeatLits(src[nextEmit:base], length)
@@ -1765,6 +1862,7 @@ func simdBetterPhrases[T uint16 | uint32](e *simdEncoder, src []byte, lTable, sT
 					e.endChunk()
 				}
 			}
+		emitted:
 			repeat = e.rep
 			s = base + length
 		}

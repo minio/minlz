@@ -1662,3 +1662,129 @@ func TestDictLevelAliases(t *testing.T) {
 		}
 	}
 }
+
+func TestEncOpts(t *testing.T) {
+	for _, c := range []struct {
+		in, want string // The steps as -enc.opts takes them, or a part of the error.
+		err      bool
+	}{
+		{"", "(none)", false},
+		{"shape=0,ent=0", "(none)", false},
+		{"split=1,ent=2,shape", "split=1,ent=2,shape", false},
+		{"shape, minmatch=4 ,noov", "noov,shape,minmatch=4", false},
+		{"split", "split=1", false},
+		{"opcost=4,near=1,backref=3", "opcost=4,near,backref=3", false},
+		{"foo", `unknown option "foo"`, true},
+		{"split=3", "split=3: must be 0 to 2", true},
+		{"shape=2", "shape=2: must be 0 to 1", true},
+		{"ent=-1", "must be 0 to 5", true},
+		{"ent=x", "must be 0 to 5", true},
+	} {
+		st, err := parseEncOpts(c.in)
+		if c.err {
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("%q: got %v, want an error with %q", c.in, err, c.want)
+			}
+			continue
+		}
+		if err != nil || st.String() != c.want {
+			t.Errorf("%q: got %q, %v, want %q", c.in, st, err, c.want)
+		}
+		if back, err := parseEncOpts(st.String()); c.want != "(none)" && (err != nil || back != st) {
+			t.Errorf("%q: %q parses to %q, %v", c.in, st, back, err)
+		}
+	}
+	// The steps are those the library takes.
+	for _, k := range encOptKeys {
+		if _, err := minlz.EncodeOpt(nil, []byte("abcabcabc"), minlz.LevelBalancedSIMD, k.opt(max(1, k.max))); err != nil {
+			t.Errorf("%s=%d: %v", k.key, max(1, k.max), err)
+		}
+		if _, err := minlz.EncodeOpt(nil, []byte("abcabcabc"), minlz.LevelBalancedSIMD, k.opt(k.max+1)); k.max > 0 && err == nil {
+			t.Errorf("%s=%d: no error", k.key, k.max+1)
+		}
+	}
+
+	// Streams, blocks and -bench take the options: storing every stream makes the output larger.
+	dir := t.TempDir()
+	data := testDictRecords(0, 20000)
+	testWriteFiles(t, dir, map[string][]byte{"x": data})
+	size := func(name string) int64 {
+		st, err := os.Stat(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st.Size()
+	}
+	for _, block := range []bool{false, true} {
+		args := []string{"c", "-q"}
+		if block {
+			args = append(args, "-block")
+		}
+		mzOK(t, dir, append(args, "-o", "plain", "x")...)
+		mzOK(t, dir, append(args, "-enc.opts", "ent=5,split=2", "-o", "opts", "x")...)
+		if size("opts") <= size("plain") {
+			t.Errorf("block %v: %d bytes with ent=5, %d without", block, size("opts"), size("plain"))
+		}
+		b, err := os.ReadFile(filepath.Join(dir, "opts"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []byte
+		if block {
+			got, err = minlz.Decode(nil, b)
+		} else {
+			got, err = io.ReadAll(minlz.NewReader(bytes.NewReader(b)))
+		}
+		if err != nil || !bytes.Equal(got, data) {
+			t.Errorf("block %v: round trip: %v", block, err)
+		}
+	}
+	if out := mzOK(t, dir, "c", "-bench", "1", "-block", "-cpu", "1", "-enc.opts", "shape", "x"); !bytes.Contains(out, []byte("Compressing block")) {
+		t.Errorf("-bench:\n%s", out)
+	}
+	mzFail(t, dir, "split=9: must be 0 to 2", "c", "-enc.opts", "split=9", "x")
+}
+
+func TestTune(t *testing.T) {
+	dir := t.TempDir()
+	testWriteFiles(t, dir, map[string][]byte{"x": testDictRecords(0, 5000)})
+	// The default prints the first row and at most one per size cost: 0.25 to 32% and -max. -all also climbs without a beam.
+	for _, all := range []bool{false, true} {
+		args := []string{"tune", "-time", "1ms", "-bs", "64K", "-bs.min", "16K", "-level", "xfast,2", "-min", "0", "x"}
+		if all {
+			args = append(args[:1], append([]string{"-all", "-beam", "1"}, args[1:]...)...)
+		}
+		out := mzOK(t, dir, args...)
+		// The rows of the table after its header: no row is larger without decoding faster.
+		_, table, ok := bytes.Cut(out, []byte("-enc.opts\n"))
+		if !ok {
+			t.Fatalf("no table:\n%s", out)
+		}
+		var rows int
+		var lastSize, lastDec float64
+		for line := range strings.Lines(string(table)) {
+			f := strings.Fields(line)
+			if len(f) != 10 {
+				t.Fatalf("row %q:\n%s", line, out)
+			}
+			size, _ := strconv.ParseFloat(strings.TrimSuffix(f[1], "%"), 64)
+			dec, _ := strconv.ParseFloat(f[3], 64)
+			if rows > 0 && (size < lastSize || dec <= lastDec) {
+				t.Errorf("-all %v: row %q after size %.2f%%, decode %.0f MB/s", all, line, lastSize, lastDec)
+			}
+			if bs, err := toSize(f[8]); err != nil || bs < 16<<10 || bs > 64<<10 {
+				t.Errorf("-all %v: row %q: block size %s", all, line, f[8])
+			}
+			if _, err := parseEncOpts(f[9]); f[9] != "(none)" && err != nil {
+				t.Errorf("-all %v: row %q: %v", all, line, err)
+			}
+			rows, lastSize, lastDec = rows+1, size, dec
+		}
+		if rows < 2 || !all && rows > 10 {
+			t.Errorf("-all %v: %d rows:\n%s", all, rows, out)
+		}
+	}
+	mzFail(t, dir, "is not a decoder", "tune", "-tiers", "neon", "x")
+	mzFail(t, dir, "unknown -level", "tune", "-level", "5", "x")
+	mzFail(t, dir, "-bs.min out of range", "tune", "-bs", "1M", "-bs.min", "2M", "x")
+}

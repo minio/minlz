@@ -91936,13 +91936,13 @@ TEXT ·encodeFastBlockSIMDAsm(SB), $88-48
 	MOVQ    (CX), DX
 	MOVQ    DX, 24(SP)
 	MOVQ    8(CX), DX
-	LEAQ    32873(CX)(DX*1), DX
+	LEAQ    65641(CX)(DX*1), DX
 	MOVQ    DX, 32(SP)
 	MOVQ    16(CX), DX
-	LEAQ    65641(CX)(DX*1), DX
+	LEAQ    131177(CX)(DX*1), DX
 	MOVQ    DX, 40(SP)
 	MOVQ    32(CX), DX
-	LEAQ    163945(CX)(DX*1), DX
+	LEAQ    327785(CX)(DX*1), DX
 	MOVQ    DX, 48(SP)
 	MOVQ    56(CX), DX
 	MOVQ    DX, 80(SP)
@@ -91966,7 +91966,7 @@ TEXT ·encodeFastBlockSIMDAsm(SB), $88-48
 	MOVQ    tab+32(FP), SI
 	MOVQ    $0xcf1bbcdcb7a56463, DI
 	MOVQ    st+0(FP), CX
-	CMPQ    295024(CX), $0x01
+	CMPQ    589936(CX), $0x01
 	JEQ     post_encodeFastBlockSIMDAsm
 	MOVQ    $0x00000001, CX
 	CMPQ    BX, CX
@@ -92128,7 +92128,7 @@ match_tok_13_encodeFastBlockSIMDAsm:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ R9, $0x00008000
+	CMPQ R9, $0x0000ffff
 	JEQ  exit1_1_11_encodeFastBlockSIMDAsm
 
 post_encodeFastBlockSIMDAsm:
@@ -92221,7 +92221,7 @@ match_tok_22_encodeFastBlockSIMDAsm:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ R9, $0x00008000
+	CMPQ R9, $0x0000ffff
 	JEQ  exit1_1_11_encodeFastBlockSIMDAsm
 	JMP  post_encodeFastBlockSIMDAsm
 
@@ -92321,7 +92321,7 @@ match_tok_36_encodeFastBlockSIMDAsm:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ R9, $0x00008000
+	CMPQ R9, $0x0000ffff
 	JEQ  exit1_0_34_encodeFastBlockSIMDAsm
 	CMPQ BX, DX
 	JGE  exit0_0_1_encodeFastBlockSIMDAsm
@@ -92330,17 +92330,17 @@ match_tok_36_encodeFastBlockSIMDAsm:
 
 exit0_0_1_encodeFastBlockSIMDAsm:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000000, ret+40(FP)
 	JMP  return_encodeFastBlockSIMDAsm
 
 exit2_1_5_encodeFastBlockSIMDAsm:
 	MOVQ st+0(FP), AX
-	MOVQ CX, 295032(AX)
+	MOVQ CX, 589944(AX)
 	SUBQ CX, BX
-	MOVQ BX, 295040(AX)
-	MOVQ R8, 295048(AX)
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ R8, 589960(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000002, ret+40(FP)
 	JMP  return_encodeFastBlockSIMDAsm
 
@@ -92352,7 +92352,7 @@ long_8_encodeFastBlockSIMDAsm:
 	JMP  one_op_6_encodeFastBlockSIMDAsm
 
 split_7_encodeFastBlockSIMDAsm:
-	MOVQ $0x00008000, R11
+	MOVQ $0x0000ffff, R11
 	SUBQ 24(SP), R11
 	LEAQ (R11)(R11*8), R11
 	SHLQ $0x05, R11
@@ -92364,7 +92364,7 @@ lits_long_9_encodeFastBlockSIMDAsm:
 	LEAQ -33(R9), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(R9), R13
@@ -92392,7 +92392,7 @@ lits_last_39_encodeFastBlockSIMDAsm:
 
 exit1_1_11_encodeFastBlockSIMDAsm:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000001, ret+40(FP)
 	JMP  return_encodeFastBlockSIMDAsm
 
@@ -92404,7 +92404,7 @@ match_esc_40_encodeFastBlockSIMDAsm:
 	LEAQ -33(R10), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -92414,7 +92414,7 @@ match_big_42_encodeFastBlockSIMDAsm:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R11
-	MOVB R8, 98409(R9)(R11*1)
+	MOVB R8, 196713(R9)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R9)
 	ORQ  $0x00000084, CX
@@ -92434,11 +92434,11 @@ match_big_42_encodeFastBlockSIMDAsm:
 
 exit2_1_17_encodeFastBlockSIMDAsm:
 	MOVQ st+0(FP), AX
-	MOVQ CX, 295032(AX)
+	MOVQ CX, 589944(AX)
 	SUBQ CX, BX
-	MOVQ BX, 295040(AX)
-	MOVQ R8, 295048(AX)
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ R8, 589960(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000002, ret+40(FP)
 	JMP  return_encodeFastBlockSIMDAsm
 
@@ -92450,7 +92450,7 @@ long_20_encodeFastBlockSIMDAsm:
 	JMP  one_op_18_encodeFastBlockSIMDAsm
 
 split_19_encodeFastBlockSIMDAsm:
-	MOVQ $0x00008000, R10
+	MOVQ $0x0000ffff, R10
 	SUBQ 24(SP), R10
 	LEAQ (R10)(R10*8), R10
 	SHLQ $0x05, R10
@@ -92466,7 +92466,7 @@ match_esc_45_encodeFastBlockSIMDAsm:
 	LEAQ -33(R9), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -92476,7 +92476,7 @@ match_big_47_encodeFastBlockSIMDAsm:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB R8, 98409(R10)(R11*1)
+	MOVB R8, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, CX
@@ -92496,10 +92496,10 @@ match_big_47_encodeFastBlockSIMDAsm:
 
 exit3_0_28_encodeFastBlockSIMDAsm:
 	MOVQ st+0(FP), AX
-	MOVQ CX, 295032(AX)
+	MOVQ CX, 589944(AX)
 	SUBQ CX, BX
-	MOVQ BX, 295040(AX)
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000003, ret+40(FP)
 	JMP  return_encodeFastBlockSIMDAsm
 
@@ -92511,7 +92511,7 @@ long_31_encodeFastBlockSIMDAsm:
 	JMP  one_op_29_encodeFastBlockSIMDAsm
 
 split_30_encodeFastBlockSIMDAsm:
-	MOVQ $0x00008000, R8
+	MOVQ $0x0000ffff, R8
 	SUBQ 24(SP), R8
 	LEAQ (R8)(R8*8), R8
 	SHLQ $0x05, R8
@@ -92523,7 +92523,7 @@ lits_long_32_encodeFastBlockSIMDAsm:
 	LEAQ -33(R9), R12
 	MOVQ st+0(FP), R13
 	MOVQ 24(R13), R14
-	MOVB R12, 98409(R13)(R14*1)
+	MOVB R12, 196713(R13)(R14*1)
 	INCQ R14
 	MOVQ R14, 24(R13)
 	LEAQ -32(R9), R12
@@ -92551,7 +92551,7 @@ lits_last_51_encodeFastBlockSIMDAsm:
 
 exit1_0_34_encodeFastBlockSIMDAsm:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000001, ret+40(FP)
 	JMP  return_encodeFastBlockSIMDAsm
 
@@ -92563,7 +92563,7 @@ match_esc_52_encodeFastBlockSIMDAsm:
 	LEAQ -33(R10), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -92573,7 +92573,7 @@ match_big_54_encodeFastBlockSIMDAsm:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R11
-	MOVB R8, 98409(R9)(R11*1)
+	MOVB R8, 196713(R9)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R9)
 	ORQ  $0x00000084, CX
@@ -92597,15 +92597,15 @@ return_encodeFastBlockSIMDAsm:
 	MOVQ CX, (AX)
 	MOVQ 32(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00008069, CX
+	SUBQ $0x00010069, CX
 	MOVQ CX, 8(AX)
 	MOVQ 40(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00010069, CX
+	SUBQ $0x00020069, CX
 	MOVQ CX, 16(AX)
 	MOVQ 48(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00028069, CX
+	SUBQ $0x00050069, CX
 	MOVQ CX, 32(AX)
 	MOVQ 80(SP), CX
 	MOVQ CX, 56(AX)
@@ -92632,13 +92632,13 @@ TEXT ·encodeBlockSIMDAsm(SB), $88-48
 	MOVQ    (CX), DX
 	MOVQ    DX, 24(SP)
 	MOVQ    8(CX), DX
-	LEAQ    32873(CX)(DX*1), DX
+	LEAQ    65641(CX)(DX*1), DX
 	MOVQ    DX, 32(SP)
 	MOVQ    16(CX), DX
-	LEAQ    65641(CX)(DX*1), DX
+	LEAQ    131177(CX)(DX*1), DX
 	MOVQ    DX, 40(SP)
 	MOVQ    32(CX), DX
-	LEAQ    163945(CX)(DX*1), DX
+	LEAQ    327785(CX)(DX*1), DX
 	MOVQ    DX, 48(SP)
 	MOVQ    56(CX), DX
 	MOVQ    DX, 80(SP)
@@ -92662,7 +92662,7 @@ TEXT ·encodeBlockSIMDAsm(SB), $88-48
 	MOVQ    tab+32(FP), SI
 	MOVQ    $0x0000cf1bbcdcbf9b, DI
 	MOVQ    st+0(FP), CX
-	CMPQ    295024(CX), $0x01
+	CMPQ    589936(CX), $0x01
 	JEQ     post_encodeBlockSIMDAsm
 	MOVQ    $0x00000001, CX
 	CMPQ    BX, CX
@@ -92851,7 +92851,7 @@ match_tok_14_encodeBlockSIMDAsm:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ R9, $0x00008000
+	CMPQ R9, $0x0000ffff
 	JEQ  exit1_1_12_encodeBlockSIMDAsm
 
 post_encodeBlockSIMDAsm:
@@ -92952,7 +92952,7 @@ match_tok_22_encodeBlockSIMDAsm:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ R9, $0x00008000
+	CMPQ R9, $0x0000ffff
 	JEQ  exit1_1_12_encodeBlockSIMDAsm
 	JMP  post_encodeBlockSIMDAsm
 
@@ -93058,7 +93058,7 @@ match_tok_35_encodeBlockSIMDAsm:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ R9, $0x00008000
+	CMPQ R9, $0x0000ffff
 	JEQ  exit1_0_33_encodeBlockSIMDAsm
 	CMPQ BX, DX
 	JGE  exit0_0_1_encodeBlockSIMDAsm
@@ -93067,22 +93067,22 @@ match_tok_35_encodeBlockSIMDAsm:
 
 exit0_0_1_encodeBlockSIMDAsm:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000000, ret+40(FP)
 	JMP  return_encodeBlockSIMDAsm
 
 exit2_1_7_encodeBlockSIMDAsm:
 	MOVQ st+0(FP), AX
-	MOVQ CX, 295032(AX)
+	MOVQ CX, 589944(AX)
 	SUBQ CX, BX
-	MOVQ BX, 295040(AX)
-	MOVQ R8, 295048(AX)
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ R8, 589960(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000002, ret+40(FP)
 	JMP  return_encodeBlockSIMDAsm
 
 split_9_encodeBlockSIMDAsm:
-	MOVQ $0x00008000, R11
+	MOVQ $0x0000ffff, R11
 	SUBQ 24(SP), R11
 	CMPQ R8, $0x20
 	JB   split_short_36_encodeBlockSIMDAsm
@@ -93098,7 +93098,7 @@ lits_long_10_encodeBlockSIMDAsm:
 	LEAQ -33(R9), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(R9), R13
@@ -93126,7 +93126,7 @@ lits_last_38_encodeBlockSIMDAsm:
 
 exit1_1_12_encodeBlockSIMDAsm:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000001, ret+40(FP)
 	JMP  return_encodeBlockSIMDAsm
 
@@ -93140,7 +93140,7 @@ match_esc_39_encodeBlockSIMDAsm:
 	LEAQ -33(R10), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -93150,7 +93150,7 @@ match_big_41_encodeBlockSIMDAsm:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R11
-	MOVB R8, 98409(R9)(R11*1)
+	MOVB R8, 196713(R9)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R9)
 	ORQ  $0x00000084, CX
@@ -93188,16 +93188,16 @@ match_rest_42_encodeBlockSIMDAsm:
 
 exit2_1_18_encodeBlockSIMDAsm:
 	MOVQ st+0(FP), AX
-	MOVQ CX, 295032(AX)
+	MOVQ CX, 589944(AX)
 	SUBQ CX, BX
-	MOVQ BX, 295040(AX)
-	MOVQ R8, 295048(AX)
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ R8, 589960(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000002, ret+40(FP)
 	JMP  return_encodeBlockSIMDAsm
 
 split_20_encodeBlockSIMDAsm:
-	MOVQ $0x00008000, R10
+	MOVQ $0x0000ffff, R10
 	SUBQ 24(SP), R10
 	CMPQ R8, $0x20
 	JB   split_short_44_encodeBlockSIMDAsm
@@ -93219,7 +93219,7 @@ match_esc_45_encodeBlockSIMDAsm:
 	LEAQ -33(R9), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -93229,7 +93229,7 @@ match_big_47_encodeBlockSIMDAsm:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB R8, 98409(R10)(R11*1)
+	MOVB R8, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, CX
@@ -93267,15 +93267,15 @@ match_rest_48_encodeBlockSIMDAsm:
 
 exit3_0_28_encodeBlockSIMDAsm:
 	MOVQ st+0(FP), AX
-	MOVQ CX, 295032(AX)
+	MOVQ CX, 589944(AX)
 	SUBQ CX, BX
-	MOVQ BX, 295040(AX)
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000003, ret+40(FP)
 	JMP  return_encodeBlockSIMDAsm
 
 split_30_encodeBlockSIMDAsm:
-	MOVQ $0x00008000, R11
+	MOVQ $0x0000ffff, R11
 	SUBQ 24(SP), R11
 	CMPQ R8, $0x20
 	JB   split_short_50_encodeBlockSIMDAsm
@@ -93291,7 +93291,7 @@ lits_long_31_encodeBlockSIMDAsm:
 	LEAQ -33(R9), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(R9), R13
@@ -93319,7 +93319,7 @@ lits_last_52_encodeBlockSIMDAsm:
 
 exit1_0_33_encodeBlockSIMDAsm:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000001, ret+40(FP)
 	JMP  return_encodeBlockSIMDAsm
 
@@ -93333,7 +93333,7 @@ match_esc_53_encodeBlockSIMDAsm:
 	LEAQ -33(R10), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -93343,7 +93343,7 @@ match_big_55_encodeBlockSIMDAsm:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R11
-	MOVB R8, 98409(R9)(R11*1)
+	MOVB R8, 196713(R9)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R9)
 	ORQ  $0x00000084, CX
@@ -93385,15 +93385,15 @@ return_encodeBlockSIMDAsm:
 	MOVQ CX, (AX)
 	MOVQ 32(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00008069, CX
+	SUBQ $0x00010069, CX
 	MOVQ CX, 8(AX)
 	MOVQ 40(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00010069, CX
+	SUBQ $0x00020069, CX
 	MOVQ CX, 16(AX)
 	MOVQ 48(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00028069, CX
+	SUBQ $0x00050069, CX
 	MOVQ CX, 32(AX)
 	MOVQ 80(SP), CX
 	MOVQ CX, 56(AX)
@@ -93420,13 +93420,13 @@ TEXT ·encodeBetterBlockSIMDAsm(SB), $88-64
 	MOVQ    (CX), DX
 	MOVQ    DX, 24(SP)
 	MOVQ    8(CX), DX
-	LEAQ    32873(CX)(DX*1), DX
+	LEAQ    65641(CX)(DX*1), DX
 	MOVQ    DX, 32(SP)
 	MOVQ    16(CX), DX
-	LEAQ    65641(CX)(DX*1), DX
+	LEAQ    131177(CX)(DX*1), DX
 	MOVQ    DX, 40(SP)
 	MOVQ    32(CX), DX
-	LEAQ    163945(CX)(DX*1), DX
+	LEAQ    327785(CX)(DX*1), DX
 	MOVQ    DX, 48(SP)
 	MOVQ    56(CX), DX
 	MOVQ    DX, 80(SP)
@@ -93697,7 +93697,7 @@ match_tok_21_encodeBetterBlockSIMDAsm:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ R9, $0x00008000
+	CMPQ R9, $0x0000ffff
 	JEQ  exit1_0_19_encodeBetterBlockSIMDAsm
 	CMPQ BX, DX
 	JGE  exit0_0_1_encodeBetterBlockSIMDAsm
@@ -93843,7 +93843,7 @@ match_tok_38_encodeBetterBlockSIMDAsm:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ R9, $0x00008000
+	CMPQ R9, $0x0000ffff
 	JEQ  exit1_0_19_encodeBetterBlockSIMDAsm
 	CMPQ BX, DX
 	JGE  exit0_0_1_encodeBetterBlockSIMDAsm
@@ -93854,7 +93854,7 @@ match_tok_38_encodeBetterBlockSIMDAsm:
 
 exit0_0_1_encodeBetterBlockSIMDAsm:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000000, ret+56(FP)
 	JMP  return_encodeBetterBlockSIMDAsm
 
@@ -93899,16 +93899,16 @@ cut_10_encodeBetterBlockSIMDAsm:
 
 exit2_0_14_encodeBetterBlockSIMDAsm:
 	MOVQ st+0(FP), AX
-	MOVQ CX, 295032(AX)
+	MOVQ CX, 589944(AX)
 	SUBQ CX, BX
-	MOVQ BX, 295040(AX)
-	MOVQ R8, 295048(AX)
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ R8, 589960(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000002, ret+56(FP)
 	JMP  return_encodeBetterBlockSIMDAsm
 
 split_16_encodeBetterBlockSIMDAsm:
-	MOVQ $0x00008000, R11
+	MOVQ $0x0000ffff, R11
 	SUBQ 24(SP), R11
 	CMPQ R8, $0x20
 	JB   split_short_41_encodeBetterBlockSIMDAsm
@@ -93924,7 +93924,7 @@ lits_long_17_encodeBetterBlockSIMDAsm:
 	LEAQ -33(R9), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(R9), R13
@@ -93952,7 +93952,7 @@ lits_last_43_encodeBetterBlockSIMDAsm:
 
 exit1_0_19_encodeBetterBlockSIMDAsm:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000001, ret+56(FP)
 	JMP  return_encodeBetterBlockSIMDAsm
 
@@ -93966,7 +93966,7 @@ match_esc_44_encodeBetterBlockSIMDAsm:
 	LEAQ -33(R10), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -93976,7 +93976,7 @@ match_big_46_encodeBetterBlockSIMDAsm:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R11
-	MOVB R8, 98409(R9)(R11*1)
+	MOVB R8, 196713(R9)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R9)
 	ORQ  $0x00000084, CX
@@ -94032,15 +94032,15 @@ cut_28_encodeBetterBlockSIMDAsm:
 
 exit3_0_32_encodeBetterBlockSIMDAsm:
 	MOVQ st+0(FP), AX
-	MOVQ CX, 295032(AX)
+	MOVQ CX, 589944(AX)
 	SUBQ CX, BX
-	MOVQ BX, 295040(AX)
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000003, ret+56(FP)
 	JMP  return_encodeBetterBlockSIMDAsm
 
 split_34_encodeBetterBlockSIMDAsm:
-	MOVQ $0x00008000, R11
+	MOVQ $0x0000ffff, R11
 	SUBQ 24(SP), R11
 	CMPQ R8, $0x20
 	JB   split_short_50_encodeBetterBlockSIMDAsm
@@ -94056,7 +94056,7 @@ lits_long_35_encodeBetterBlockSIMDAsm:
 	LEAQ -33(R9), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(R9), R13
@@ -94092,7 +94092,7 @@ match_esc_53_encodeBetterBlockSIMDAsm:
 	LEAQ -33(R10), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -94102,7 +94102,7 @@ match_big_55_encodeBetterBlockSIMDAsm:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R11
-	MOVB R8, 98409(R9)(R11*1)
+	MOVB R8, 196713(R9)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R9)
 	ORQ  $0x00000084, CX
@@ -94144,15 +94144,15 @@ return_encodeBetterBlockSIMDAsm:
 	MOVQ CX, (AX)
 	MOVQ 32(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00008069, CX
+	SUBQ $0x00010069, CX
 	MOVQ CX, 8(AX)
 	MOVQ 40(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00010069, CX
+	SUBQ $0x00020069, CX
 	MOVQ CX, 16(AX)
 	MOVQ 48(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00028069, CX
+	SUBQ $0x00050069, CX
 	MOVQ CX, 32(AX)
 	MOVQ 80(SP), CX
 	MOVQ CX, 56(AX)
@@ -94179,13 +94179,13 @@ TEXT ·encodeFastBlockSIMDAsm64K(SB), $88-48
 	MOVQ    (CX), DX
 	MOVQ    DX, 24(SP)
 	MOVQ    8(CX), DX
-	LEAQ    32873(CX)(DX*1), DX
+	LEAQ    65641(CX)(DX*1), DX
 	MOVQ    DX, 32(SP)
 	MOVQ    16(CX), DX
-	LEAQ    65641(CX)(DX*1), DX
+	LEAQ    131177(CX)(DX*1), DX
 	MOVQ    DX, 40(SP)
 	MOVQ    32(CX), DX
-	LEAQ    163945(CX)(DX*1), DX
+	LEAQ    327785(CX)(DX*1), DX
 	MOVQ    DX, 48(SP)
 	MOVQ    56(CX), DX
 	MOVQ    DX, 80(SP)
@@ -94209,7 +94209,7 @@ TEXT ·encodeFastBlockSIMDAsm64K(SB), $88-48
 	MOVQ    tab+32(FP), SI
 	MOVQ    $0xcf1bbcdcb7a56463, DI
 	MOVQ    st+0(FP), CX
-	CMPQ    295024(CX), $0x01
+	CMPQ    589936(CX), $0x01
 	JEQ     post_encodeFastBlockSIMDAsm64K
 	MOVQ    $0x00000001, CX
 	CMPQ    BX, CX
@@ -94371,7 +94371,7 @@ match_tok_13_encodeFastBlockSIMDAsm64K:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ R9, $0x00008000
+	CMPQ R9, $0x0000ffff
 	JEQ  exit1_1_11_encodeFastBlockSIMDAsm64K
 
 post_encodeFastBlockSIMDAsm64K:
@@ -94464,7 +94464,7 @@ match_tok_22_encodeFastBlockSIMDAsm64K:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ R9, $0x00008000
+	CMPQ R9, $0x0000ffff
 	JEQ  exit1_1_11_encodeFastBlockSIMDAsm64K
 	JMP  post_encodeFastBlockSIMDAsm64K
 
@@ -94564,7 +94564,7 @@ match_tok_36_encodeFastBlockSIMDAsm64K:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ R9, $0x00008000
+	CMPQ R9, $0x0000ffff
 	JEQ  exit1_0_34_encodeFastBlockSIMDAsm64K
 	CMPQ BX, DX
 	JGE  exit0_0_1_encodeFastBlockSIMDAsm64K
@@ -94573,17 +94573,17 @@ match_tok_36_encodeFastBlockSIMDAsm64K:
 
 exit0_0_1_encodeFastBlockSIMDAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000000, ret+40(FP)
 	JMP  return_encodeFastBlockSIMDAsm64K
 
 exit2_1_5_encodeFastBlockSIMDAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ CX, 295032(AX)
+	MOVQ CX, 589944(AX)
 	SUBQ CX, BX
-	MOVQ BX, 295040(AX)
-	MOVQ R8, 295048(AX)
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ R8, 589960(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000002, ret+40(FP)
 	JMP  return_encodeFastBlockSIMDAsm64K
 
@@ -94595,7 +94595,7 @@ long_8_encodeFastBlockSIMDAsm64K:
 	JMP  one_op_6_encodeFastBlockSIMDAsm64K
 
 split_7_encodeFastBlockSIMDAsm64K:
-	MOVQ $0x00008000, R11
+	MOVQ $0x0000ffff, R11
 	SUBQ 24(SP), R11
 	LEAQ (R11)(R11*8), R11
 	SHLQ $0x05, R11
@@ -94607,7 +94607,7 @@ lits_long_9_encodeFastBlockSIMDAsm64K:
 	LEAQ -33(R9), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(R9), R13
@@ -94635,7 +94635,7 @@ lits_last_39_encodeFastBlockSIMDAsm64K:
 
 exit1_1_11_encodeFastBlockSIMDAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000001, ret+40(FP)
 	JMP  return_encodeFastBlockSIMDAsm64K
 
@@ -94647,7 +94647,7 @@ match_esc_40_encodeFastBlockSIMDAsm64K:
 	LEAQ -33(R10), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -94657,7 +94657,7 @@ match_big_42_encodeFastBlockSIMDAsm64K:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R11
-	MOVB R8, 98409(R9)(R11*1)
+	MOVB R8, 196713(R9)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R9)
 	ORQ  $0x00000084, CX
@@ -94677,11 +94677,11 @@ match_big_42_encodeFastBlockSIMDAsm64K:
 
 exit2_1_17_encodeFastBlockSIMDAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ CX, 295032(AX)
+	MOVQ CX, 589944(AX)
 	SUBQ CX, BX
-	MOVQ BX, 295040(AX)
-	MOVQ R8, 295048(AX)
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ R8, 589960(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000002, ret+40(FP)
 	JMP  return_encodeFastBlockSIMDAsm64K
 
@@ -94693,7 +94693,7 @@ long_20_encodeFastBlockSIMDAsm64K:
 	JMP  one_op_18_encodeFastBlockSIMDAsm64K
 
 split_19_encodeFastBlockSIMDAsm64K:
-	MOVQ $0x00008000, R10
+	MOVQ $0x0000ffff, R10
 	SUBQ 24(SP), R10
 	LEAQ (R10)(R10*8), R10
 	SHLQ $0x05, R10
@@ -94709,7 +94709,7 @@ match_esc_45_encodeFastBlockSIMDAsm64K:
 	LEAQ -33(R9), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -94719,7 +94719,7 @@ match_big_47_encodeFastBlockSIMDAsm64K:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB R8, 98409(R10)(R11*1)
+	MOVB R8, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, CX
@@ -94739,10 +94739,10 @@ match_big_47_encodeFastBlockSIMDAsm64K:
 
 exit3_0_28_encodeFastBlockSIMDAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ CX, 295032(AX)
+	MOVQ CX, 589944(AX)
 	SUBQ CX, BX
-	MOVQ BX, 295040(AX)
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000003, ret+40(FP)
 	JMP  return_encodeFastBlockSIMDAsm64K
 
@@ -94754,7 +94754,7 @@ long_31_encodeFastBlockSIMDAsm64K:
 	JMP  one_op_29_encodeFastBlockSIMDAsm64K
 
 split_30_encodeFastBlockSIMDAsm64K:
-	MOVQ $0x00008000, R8
+	MOVQ $0x0000ffff, R8
 	SUBQ 24(SP), R8
 	LEAQ (R8)(R8*8), R8
 	SHLQ $0x05, R8
@@ -94766,7 +94766,7 @@ lits_long_32_encodeFastBlockSIMDAsm64K:
 	LEAQ -33(R9), R12
 	MOVQ st+0(FP), R13
 	MOVQ 24(R13), R14
-	MOVB R12, 98409(R13)(R14*1)
+	MOVB R12, 196713(R13)(R14*1)
 	INCQ R14
 	MOVQ R14, 24(R13)
 	LEAQ -32(R9), R12
@@ -94794,7 +94794,7 @@ lits_last_51_encodeFastBlockSIMDAsm64K:
 
 exit1_0_34_encodeFastBlockSIMDAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000001, ret+40(FP)
 	JMP  return_encodeFastBlockSIMDAsm64K
 
@@ -94806,7 +94806,7 @@ match_esc_52_encodeFastBlockSIMDAsm64K:
 	LEAQ -33(R10), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -94816,7 +94816,7 @@ match_big_54_encodeFastBlockSIMDAsm64K:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R11
-	MOVB R8, 98409(R9)(R11*1)
+	MOVB R8, 196713(R9)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R9)
 	ORQ  $0x00000084, CX
@@ -94840,15 +94840,15 @@ return_encodeFastBlockSIMDAsm64K:
 	MOVQ CX, (AX)
 	MOVQ 32(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00008069, CX
+	SUBQ $0x00010069, CX
 	MOVQ CX, 8(AX)
 	MOVQ 40(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00010069, CX
+	SUBQ $0x00020069, CX
 	MOVQ CX, 16(AX)
 	MOVQ 48(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00028069, CX
+	SUBQ $0x00050069, CX
 	MOVQ CX, 32(AX)
 	MOVQ 80(SP), CX
 	MOVQ CX, 56(AX)
@@ -94875,13 +94875,13 @@ TEXT ·encodeBlockSIMDAsm64K(SB), $88-48
 	MOVQ    (CX), DX
 	MOVQ    DX, 24(SP)
 	MOVQ    8(CX), DX
-	LEAQ    32873(CX)(DX*1), DX
+	LEAQ    65641(CX)(DX*1), DX
 	MOVQ    DX, 32(SP)
 	MOVQ    16(CX), DX
-	LEAQ    65641(CX)(DX*1), DX
+	LEAQ    131177(CX)(DX*1), DX
 	MOVQ    DX, 40(SP)
 	MOVQ    32(CX), DX
-	LEAQ    163945(CX)(DX*1), DX
+	LEAQ    327785(CX)(DX*1), DX
 	MOVQ    DX, 48(SP)
 	MOVQ    56(CX), DX
 	MOVQ    DX, 80(SP)
@@ -94905,7 +94905,7 @@ TEXT ·encodeBlockSIMDAsm64K(SB), $88-48
 	MOVQ    tab+32(FP), SI
 	MOVQ    $0x0000cf1bbcdcbf9b, DI
 	MOVQ    st+0(FP), CX
-	CMPQ    295024(CX), $0x01
+	CMPQ    589936(CX), $0x01
 	JEQ     post_encodeBlockSIMDAsm64K
 	MOVQ    $0x00000001, CX
 	CMPQ    BX, CX
@@ -95094,7 +95094,7 @@ match_tok_14_encodeBlockSIMDAsm64K:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ R9, $0x00008000
+	CMPQ R9, $0x0000ffff
 	JEQ  exit1_1_12_encodeBlockSIMDAsm64K
 
 post_encodeBlockSIMDAsm64K:
@@ -95195,7 +95195,7 @@ match_tok_22_encodeBlockSIMDAsm64K:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ R9, $0x00008000
+	CMPQ R9, $0x0000ffff
 	JEQ  exit1_1_12_encodeBlockSIMDAsm64K
 	JMP  post_encodeBlockSIMDAsm64K
 
@@ -95301,7 +95301,7 @@ match_tok_35_encodeBlockSIMDAsm64K:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ R9, $0x00008000
+	CMPQ R9, $0x0000ffff
 	JEQ  exit1_0_33_encodeBlockSIMDAsm64K
 	CMPQ BX, DX
 	JGE  exit0_0_1_encodeBlockSIMDAsm64K
@@ -95310,22 +95310,22 @@ match_tok_35_encodeBlockSIMDAsm64K:
 
 exit0_0_1_encodeBlockSIMDAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000000, ret+40(FP)
 	JMP  return_encodeBlockSIMDAsm64K
 
 exit2_1_7_encodeBlockSIMDAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ CX, 295032(AX)
+	MOVQ CX, 589944(AX)
 	SUBQ CX, BX
-	MOVQ BX, 295040(AX)
-	MOVQ R8, 295048(AX)
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ R8, 589960(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000002, ret+40(FP)
 	JMP  return_encodeBlockSIMDAsm64K
 
 split_9_encodeBlockSIMDAsm64K:
-	MOVQ $0x00008000, R11
+	MOVQ $0x0000ffff, R11
 	SUBQ 24(SP), R11
 	CMPQ R8, $0x20
 	JB   split_short_36_encodeBlockSIMDAsm64K
@@ -95341,7 +95341,7 @@ lits_long_10_encodeBlockSIMDAsm64K:
 	LEAQ -33(R9), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(R9), R13
@@ -95369,7 +95369,7 @@ lits_last_38_encodeBlockSIMDAsm64K:
 
 exit1_1_12_encodeBlockSIMDAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000001, ret+40(FP)
 	JMP  return_encodeBlockSIMDAsm64K
 
@@ -95383,7 +95383,7 @@ match_esc_39_encodeBlockSIMDAsm64K:
 	LEAQ -33(R10), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -95393,7 +95393,7 @@ match_big_41_encodeBlockSIMDAsm64K:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R11
-	MOVB R8, 98409(R9)(R11*1)
+	MOVB R8, 196713(R9)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R9)
 	ORQ  $0x00000084, CX
@@ -95431,16 +95431,16 @@ match_rest_42_encodeBlockSIMDAsm64K:
 
 exit2_1_18_encodeBlockSIMDAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ CX, 295032(AX)
+	MOVQ CX, 589944(AX)
 	SUBQ CX, BX
-	MOVQ BX, 295040(AX)
-	MOVQ R8, 295048(AX)
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ R8, 589960(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000002, ret+40(FP)
 	JMP  return_encodeBlockSIMDAsm64K
 
 split_20_encodeBlockSIMDAsm64K:
-	MOVQ $0x00008000, R10
+	MOVQ $0x0000ffff, R10
 	SUBQ 24(SP), R10
 	CMPQ R8, $0x20
 	JB   split_short_44_encodeBlockSIMDAsm64K
@@ -95462,7 +95462,7 @@ match_esc_45_encodeBlockSIMDAsm64K:
 	LEAQ -33(R9), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -95472,7 +95472,7 @@ match_big_47_encodeBlockSIMDAsm64K:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB R8, 98409(R10)(R11*1)
+	MOVB R8, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, CX
@@ -95510,15 +95510,15 @@ match_rest_48_encodeBlockSIMDAsm64K:
 
 exit3_0_28_encodeBlockSIMDAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ CX, 295032(AX)
+	MOVQ CX, 589944(AX)
 	SUBQ CX, BX
-	MOVQ BX, 295040(AX)
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000003, ret+40(FP)
 	JMP  return_encodeBlockSIMDAsm64K
 
 split_30_encodeBlockSIMDAsm64K:
-	MOVQ $0x00008000, R11
+	MOVQ $0x0000ffff, R11
 	SUBQ 24(SP), R11
 	CMPQ R8, $0x20
 	JB   split_short_50_encodeBlockSIMDAsm64K
@@ -95534,7 +95534,7 @@ lits_long_31_encodeBlockSIMDAsm64K:
 	LEAQ -33(R9), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(R9), R13
@@ -95562,7 +95562,7 @@ lits_last_52_encodeBlockSIMDAsm64K:
 
 exit1_0_33_encodeBlockSIMDAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000001, ret+40(FP)
 	JMP  return_encodeBlockSIMDAsm64K
 
@@ -95576,7 +95576,7 @@ match_esc_53_encodeBlockSIMDAsm64K:
 	LEAQ -33(R10), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -95586,7 +95586,7 @@ match_big_55_encodeBlockSIMDAsm64K:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R11
-	MOVB R8, 98409(R9)(R11*1)
+	MOVB R8, 196713(R9)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R9)
 	ORQ  $0x00000084, CX
@@ -95628,15 +95628,15 @@ return_encodeBlockSIMDAsm64K:
 	MOVQ CX, (AX)
 	MOVQ 32(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00008069, CX
+	SUBQ $0x00010069, CX
 	MOVQ CX, 8(AX)
 	MOVQ 40(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00010069, CX
+	SUBQ $0x00020069, CX
 	MOVQ CX, 16(AX)
 	MOVQ 48(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00028069, CX
+	SUBQ $0x00050069, CX
 	MOVQ CX, 32(AX)
 	MOVQ 80(SP), CX
 	MOVQ CX, 56(AX)
@@ -95663,13 +95663,13 @@ TEXT ·encodeBetterBlockSIMDAsm64K(SB), $88-64
 	MOVQ    (CX), DX
 	MOVQ    DX, 24(SP)
 	MOVQ    8(CX), DX
-	LEAQ    32873(CX)(DX*1), DX
+	LEAQ    65641(CX)(DX*1), DX
 	MOVQ    DX, 32(SP)
 	MOVQ    16(CX), DX
-	LEAQ    65641(CX)(DX*1), DX
+	LEAQ    131177(CX)(DX*1), DX
 	MOVQ    DX, 40(SP)
 	MOVQ    32(CX), DX
-	LEAQ    163945(CX)(DX*1), DX
+	LEAQ    327785(CX)(DX*1), DX
 	MOVQ    DX, 48(SP)
 	MOVQ    56(CX), DX
 	MOVQ    DX, 80(SP)
@@ -95940,7 +95940,7 @@ match_tok_21_encodeBetterBlockSIMDAsm64K:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ R9, $0x00008000
+	CMPQ R9, $0x0000ffff
 	JEQ  exit1_0_19_encodeBetterBlockSIMDAsm64K
 	CMPQ BX, DX
 	JGE  exit0_0_1_encodeBetterBlockSIMDAsm64K
@@ -96086,7 +96086,7 @@ match_tok_38_encodeBetterBlockSIMDAsm64K:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ R9, $0x00008000
+	CMPQ R9, $0x0000ffff
 	JEQ  exit1_0_19_encodeBetterBlockSIMDAsm64K
 	CMPQ BX, DX
 	JGE  exit0_0_1_encodeBetterBlockSIMDAsm64K
@@ -96097,7 +96097,7 @@ match_tok_38_encodeBetterBlockSIMDAsm64K:
 
 exit0_0_1_encodeBetterBlockSIMDAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000000, ret+56(FP)
 	JMP  return_encodeBetterBlockSIMDAsm64K
 
@@ -96142,16 +96142,16 @@ cut_10_encodeBetterBlockSIMDAsm64K:
 
 exit2_0_14_encodeBetterBlockSIMDAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ CX, 295032(AX)
+	MOVQ CX, 589944(AX)
 	SUBQ CX, BX
-	MOVQ BX, 295040(AX)
-	MOVQ R8, 295048(AX)
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ R8, 589960(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000002, ret+56(FP)
 	JMP  return_encodeBetterBlockSIMDAsm64K
 
 split_16_encodeBetterBlockSIMDAsm64K:
-	MOVQ $0x00008000, R11
+	MOVQ $0x0000ffff, R11
 	SUBQ 24(SP), R11
 	CMPQ R8, $0x20
 	JB   split_short_41_encodeBetterBlockSIMDAsm64K
@@ -96167,7 +96167,7 @@ lits_long_17_encodeBetterBlockSIMDAsm64K:
 	LEAQ -33(R9), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(R9), R13
@@ -96195,7 +96195,7 @@ lits_last_43_encodeBetterBlockSIMDAsm64K:
 
 exit1_0_19_encodeBetterBlockSIMDAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000001, ret+56(FP)
 	JMP  return_encodeBetterBlockSIMDAsm64K
 
@@ -96209,7 +96209,7 @@ match_esc_44_encodeBetterBlockSIMDAsm64K:
 	LEAQ -33(R10), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -96219,7 +96219,7 @@ match_big_46_encodeBetterBlockSIMDAsm64K:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R11
-	MOVB R8, 98409(R9)(R11*1)
+	MOVB R8, 196713(R9)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R9)
 	ORQ  $0x00000084, CX
@@ -96275,15 +96275,15 @@ cut_28_encodeBetterBlockSIMDAsm64K:
 
 exit3_0_32_encodeBetterBlockSIMDAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ CX, 295032(AX)
+	MOVQ CX, 589944(AX)
 	SUBQ CX, BX
-	MOVQ BX, 295040(AX)
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000003, ret+56(FP)
 	JMP  return_encodeBetterBlockSIMDAsm64K
 
 split_34_encodeBetterBlockSIMDAsm64K:
-	MOVQ $0x00008000, R11
+	MOVQ $0x0000ffff, R11
 	SUBQ 24(SP), R11
 	CMPQ R8, $0x20
 	JB   split_short_50_encodeBetterBlockSIMDAsm64K
@@ -96299,7 +96299,7 @@ lits_long_35_encodeBetterBlockSIMDAsm64K:
 	LEAQ -33(R9), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(R9), R13
@@ -96335,7 +96335,7 @@ match_esc_53_encodeBetterBlockSIMDAsm64K:
 	LEAQ -33(R10), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -96345,7 +96345,7 @@ match_big_55_encodeBetterBlockSIMDAsm64K:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R11
-	MOVB R8, 98409(R9)(R11*1)
+	MOVB R8, 196713(R9)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R9)
 	ORQ  $0x00000084, CX
@@ -96387,15 +96387,15 @@ return_encodeBetterBlockSIMDAsm64K:
 	MOVQ CX, (AX)
 	MOVQ 32(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00008069, CX
+	SUBQ $0x00010069, CX
 	MOVQ CX, 8(AX)
 	MOVQ 40(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00010069, CX
+	SUBQ $0x00020069, CX
 	MOVQ CX, 16(AX)
 	MOVQ 48(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00028069, CX
+	SUBQ $0x00050069, CX
 	MOVQ CX, 32(AX)
 	MOVQ 80(SP), CX
 	MOVQ CX, 56(AX)
@@ -96422,13 +96422,13 @@ TEXT ·encodeBetterBlockSIMDDictBAsm64K(SB), $96-112
 	MOVQ    (CX), DX
 	MOVQ    DX, 24(SP)
 	MOVQ    8(CX), DX
-	LEAQ    32873(CX)(DX*1), DX
+	LEAQ    65641(CX)(DX*1), DX
 	MOVQ    DX, 32(SP)
 	MOVQ    16(CX), DX
-	LEAQ    65641(CX)(DX*1), DX
+	LEAQ    131177(CX)(DX*1), DX
 	MOVQ    DX, 40(SP)
 	MOVQ    32(CX), DX
-	LEAQ    163945(CX)(DX*1), DX
+	LEAQ    327785(CX)(DX*1), DX
 	MOVQ    DX, 48(SP)
 	MOVQ    56(CX), DX
 	MOVQ    DX, 80(SP)
@@ -96723,7 +96723,7 @@ match_tok_21_encodeBetterBlockSIMDDictBAsm64K:
 	INCQ DI
 	MOVQ DI, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ DI, $0x00008000
+	CMPQ DI, $0x0000ffff
 	JEQ  exit1_0_19_encodeBetterBlockSIMDDictBAsm64K
 	CMPQ BX, DX
 	JGE  exit0_0_1_encodeBetterBlockSIMDDictBAsm64K
@@ -96869,7 +96869,7 @@ match_tok_38_encodeBetterBlockSIMDDictBAsm64K:
 	INCQ DI
 	MOVQ DI, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ DI, $0x00008000
+	CMPQ DI, $0x0000ffff
 	JEQ  exit1_0_19_encodeBetterBlockSIMDDictBAsm64K
 	CMPQ BX, DX
 	JGE  exit0_0_1_encodeBetterBlockSIMDDictBAsm64K
@@ -96880,7 +96880,7 @@ match_tok_38_encodeBetterBlockSIMDDictBAsm64K:
 
 exit0_0_1_encodeBetterBlockSIMDDictBAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000000, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm64K
 
@@ -96925,16 +96925,16 @@ cut_10_encodeBetterBlockSIMDDictBAsm64K:
 
 exit2_0_14_encodeBetterBlockSIMDDictBAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ R10, 295032(AX)
+	MOVQ R10, 589944(AX)
 	SUBQ R10, BX
-	MOVQ BX, 295040(AX)
-	MOVQ R12, 295048(AX)
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ R12, 589960(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000002, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm64K
 
 split_16_encodeBetterBlockSIMDDictBAsm64K:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R12, $0x20
 	JB   split_short_41_encodeBetterBlockSIMDDictBAsm64K
@@ -96950,7 +96950,7 @@ lits_long_17_encodeBetterBlockSIMDDictBAsm64K:
 	LEAQ -33(SI), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(SI), R13
@@ -96978,7 +96978,7 @@ lits_last_43_encodeBetterBlockSIMDDictBAsm64K:
 
 exit1_0_19_encodeBetterBlockSIMDDictBAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000001, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm64K
 
@@ -96992,7 +96992,7 @@ match_esc_44_encodeBetterBlockSIMDDictBAsm64K:
 	LEAQ -33(DI), SI
 	MOVQ st+0(FP), DI
 	MOVQ 24(DI), R10
-	MOVB SI, 98409(DI)(R10*1)
+	MOVB SI, 196713(DI)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(DI)
 	ORQ  $0x00000084, CX
@@ -97002,7 +97002,7 @@ match_big_46_encodeBetterBlockSIMDDictBAsm64K:
 	MOVQ $0x000000ff, SI
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB SI, 98409(R10)(R11*1)
+	MOVB SI, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, CX
@@ -97058,15 +97058,15 @@ cut_28_encodeBetterBlockSIMDDictBAsm64K:
 
 exit3_0_32_encodeBetterBlockSIMDDictBAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ R10, 295032(AX)
+	MOVQ R10, 589944(AX)
 	SUBQ R10, BX
-	MOVQ BX, 295040(AX)
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000003, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm64K
 
 split_34_encodeBetterBlockSIMDDictBAsm64K:
-	MOVQ $0x00008000, DI
+	MOVQ $0x0000ffff, DI
 	SUBQ 24(SP), DI
 	CMPQ R11, $0x20
 	JB   split_short_50_encodeBetterBlockSIMDDictBAsm64K
@@ -97082,7 +97082,7 @@ lits_long_35_encodeBetterBlockSIMDDictBAsm64K:
 	LEAQ -33(CX), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(CX), R13
@@ -97118,7 +97118,7 @@ match_esc_53_encodeBetterBlockSIMDDictBAsm64K:
 	LEAQ -33(SI), SI
 	MOVQ st+0(FP), DI
 	MOVQ 24(DI), R10
-	MOVB SI, 98409(DI)(R10*1)
+	MOVB SI, 196713(DI)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(DI)
 	ORQ  $0x00000084, CX
@@ -97128,7 +97128,7 @@ match_big_55_encodeBetterBlockSIMDDictBAsm64K:
 	MOVQ $0x000000ff, DI
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB DI, 98409(R10)(R11*1)
+	MOVB DI, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, CX
@@ -97170,15 +97170,15 @@ return_encodeBetterBlockSIMDDictBAsm64K:
 	MOVQ CX, (AX)
 	MOVQ 32(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00008069, CX
+	SUBQ $0x00010069, CX
 	MOVQ CX, 8(AX)
 	MOVQ 40(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00010069, CX
+	SUBQ $0x00020069, CX
 	MOVQ CX, 16(AX)
 	MOVQ 48(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00028069, CX
+	SUBQ $0x00050069, CX
 	MOVQ CX, 32(AX)
 	MOVQ 80(SP), CX
 	MOVQ CX, 56(AX)
@@ -97205,13 +97205,13 @@ TEXT ·encodeBetterBlockSIMDDictBAsm16K(SB), $96-112
 	MOVQ    (CX), DX
 	MOVQ    DX, 24(SP)
 	MOVQ    8(CX), DX
-	LEAQ    32873(CX)(DX*1), DX
+	LEAQ    65641(CX)(DX*1), DX
 	MOVQ    DX, 32(SP)
 	MOVQ    16(CX), DX
-	LEAQ    65641(CX)(DX*1), DX
+	LEAQ    131177(CX)(DX*1), DX
 	MOVQ    DX, 40(SP)
 	MOVQ    32(CX), DX
-	LEAQ    163945(CX)(DX*1), DX
+	LEAQ    327785(CX)(DX*1), DX
 	MOVQ    DX, 48(SP)
 	MOVQ    56(CX), DX
 	MOVQ    DX, 80(SP)
@@ -97506,7 +97506,7 @@ match_tok_21_encodeBetterBlockSIMDDictBAsm16K:
 	INCQ DI
 	MOVQ DI, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ DI, $0x00008000
+	CMPQ DI, $0x0000ffff
 	JEQ  exit1_0_19_encodeBetterBlockSIMDDictBAsm16K
 	CMPQ BX, DX
 	JGE  exit0_0_1_encodeBetterBlockSIMDDictBAsm16K
@@ -97652,7 +97652,7 @@ match_tok_38_encodeBetterBlockSIMDDictBAsm16K:
 	INCQ DI
 	MOVQ DI, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ DI, $0x00008000
+	CMPQ DI, $0x0000ffff
 	JEQ  exit1_0_19_encodeBetterBlockSIMDDictBAsm16K
 	CMPQ BX, DX
 	JGE  exit0_0_1_encodeBetterBlockSIMDDictBAsm16K
@@ -97663,7 +97663,7 @@ match_tok_38_encodeBetterBlockSIMDDictBAsm16K:
 
 exit0_0_1_encodeBetterBlockSIMDDictBAsm16K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000000, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm16K
 
@@ -97708,16 +97708,16 @@ cut_10_encodeBetterBlockSIMDDictBAsm16K:
 
 exit2_0_14_encodeBetterBlockSIMDDictBAsm16K:
 	MOVQ st+0(FP), AX
-	MOVQ R10, 295032(AX)
+	MOVQ R10, 589944(AX)
 	SUBQ R10, BX
-	MOVQ BX, 295040(AX)
-	MOVQ R12, 295048(AX)
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ R12, 589960(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000002, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm16K
 
 split_16_encodeBetterBlockSIMDDictBAsm16K:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R12, $0x20
 	JB   split_short_41_encodeBetterBlockSIMDDictBAsm16K
@@ -97733,7 +97733,7 @@ lits_long_17_encodeBetterBlockSIMDDictBAsm16K:
 	LEAQ -33(SI), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(SI), R13
@@ -97761,7 +97761,7 @@ lits_last_43_encodeBetterBlockSIMDDictBAsm16K:
 
 exit1_0_19_encodeBetterBlockSIMDDictBAsm16K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000001, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm16K
 
@@ -97775,7 +97775,7 @@ match_esc_44_encodeBetterBlockSIMDDictBAsm16K:
 	LEAQ -33(DI), SI
 	MOVQ st+0(FP), DI
 	MOVQ 24(DI), R10
-	MOVB SI, 98409(DI)(R10*1)
+	MOVB SI, 196713(DI)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(DI)
 	ORQ  $0x00000084, CX
@@ -97785,7 +97785,7 @@ match_big_46_encodeBetterBlockSIMDDictBAsm16K:
 	MOVQ $0x000000ff, SI
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB SI, 98409(R10)(R11*1)
+	MOVB SI, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, CX
@@ -97841,15 +97841,15 @@ cut_28_encodeBetterBlockSIMDDictBAsm16K:
 
 exit3_0_32_encodeBetterBlockSIMDDictBAsm16K:
 	MOVQ st+0(FP), AX
-	MOVQ R10, 295032(AX)
+	MOVQ R10, 589944(AX)
 	SUBQ R10, BX
-	MOVQ BX, 295040(AX)
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000003, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm16K
 
 split_34_encodeBetterBlockSIMDDictBAsm16K:
-	MOVQ $0x00008000, DI
+	MOVQ $0x0000ffff, DI
 	SUBQ 24(SP), DI
 	CMPQ R11, $0x20
 	JB   split_short_50_encodeBetterBlockSIMDDictBAsm16K
@@ -97865,7 +97865,7 @@ lits_long_35_encodeBetterBlockSIMDDictBAsm16K:
 	LEAQ -33(CX), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(CX), R13
@@ -97901,7 +97901,7 @@ match_esc_53_encodeBetterBlockSIMDDictBAsm16K:
 	LEAQ -33(SI), SI
 	MOVQ st+0(FP), DI
 	MOVQ 24(DI), R10
-	MOVB SI, 98409(DI)(R10*1)
+	MOVB SI, 196713(DI)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(DI)
 	ORQ  $0x00000084, CX
@@ -97911,7 +97911,7 @@ match_big_55_encodeBetterBlockSIMDDictBAsm16K:
 	MOVQ $0x000000ff, DI
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB DI, 98409(R10)(R11*1)
+	MOVB DI, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, CX
@@ -97953,15 +97953,15 @@ return_encodeBetterBlockSIMDDictBAsm16K:
 	MOVQ CX, (AX)
 	MOVQ 32(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00008069, CX
+	SUBQ $0x00010069, CX
 	MOVQ CX, 8(AX)
 	MOVQ 40(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00010069, CX
+	SUBQ $0x00020069, CX
 	MOVQ CX, 16(AX)
 	MOVQ 48(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00028069, CX
+	SUBQ $0x00050069, CX
 	MOVQ CX, 32(AX)
 	MOVQ 80(SP), CX
 	MOVQ CX, 56(AX)
@@ -97988,13 +97988,13 @@ TEXT ·encodeBetterBlockSIMDDictBAsm4K(SB), $96-112
 	MOVQ    (CX), DX
 	MOVQ    DX, 24(SP)
 	MOVQ    8(CX), DX
-	LEAQ    32873(CX)(DX*1), DX
+	LEAQ    65641(CX)(DX*1), DX
 	MOVQ    DX, 32(SP)
 	MOVQ    16(CX), DX
-	LEAQ    65641(CX)(DX*1), DX
+	LEAQ    131177(CX)(DX*1), DX
 	MOVQ    DX, 40(SP)
 	MOVQ    32(CX), DX
-	LEAQ    163945(CX)(DX*1), DX
+	LEAQ    327785(CX)(DX*1), DX
 	MOVQ    DX, 48(SP)
 	MOVQ    56(CX), DX
 	MOVQ    DX, 80(SP)
@@ -98289,7 +98289,7 @@ match_tok_21_encodeBetterBlockSIMDDictBAsm4K:
 	INCQ DI
 	MOVQ DI, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ DI, $0x00008000
+	CMPQ DI, $0x0000ffff
 	JEQ  exit1_0_19_encodeBetterBlockSIMDDictBAsm4K
 	CMPQ BX, DX
 	JGE  exit0_0_1_encodeBetterBlockSIMDDictBAsm4K
@@ -98435,7 +98435,7 @@ match_tok_38_encodeBetterBlockSIMDDictBAsm4K:
 	INCQ DI
 	MOVQ DI, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ DI, $0x00008000
+	CMPQ DI, $0x0000ffff
 	JEQ  exit1_0_19_encodeBetterBlockSIMDDictBAsm4K
 	CMPQ BX, DX
 	JGE  exit0_0_1_encodeBetterBlockSIMDDictBAsm4K
@@ -98446,7 +98446,7 @@ match_tok_38_encodeBetterBlockSIMDDictBAsm4K:
 
 exit0_0_1_encodeBetterBlockSIMDDictBAsm4K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000000, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm4K
 
@@ -98491,16 +98491,16 @@ cut_10_encodeBetterBlockSIMDDictBAsm4K:
 
 exit2_0_14_encodeBetterBlockSIMDDictBAsm4K:
 	MOVQ st+0(FP), AX
-	MOVQ R10, 295032(AX)
+	MOVQ R10, 589944(AX)
 	SUBQ R10, BX
-	MOVQ BX, 295040(AX)
-	MOVQ R12, 295048(AX)
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ R12, 589960(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000002, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm4K
 
 split_16_encodeBetterBlockSIMDDictBAsm4K:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R12, $0x20
 	JB   split_short_41_encodeBetterBlockSIMDDictBAsm4K
@@ -98516,7 +98516,7 @@ lits_long_17_encodeBetterBlockSIMDDictBAsm4K:
 	LEAQ -33(SI), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(SI), R13
@@ -98544,7 +98544,7 @@ lits_last_43_encodeBetterBlockSIMDDictBAsm4K:
 
 exit1_0_19_encodeBetterBlockSIMDDictBAsm4K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000001, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm4K
 
@@ -98558,7 +98558,7 @@ match_esc_44_encodeBetterBlockSIMDDictBAsm4K:
 	LEAQ -33(DI), SI
 	MOVQ st+0(FP), DI
 	MOVQ 24(DI), R10
-	MOVB SI, 98409(DI)(R10*1)
+	MOVB SI, 196713(DI)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(DI)
 	ORQ  $0x00000084, CX
@@ -98568,7 +98568,7 @@ match_big_46_encodeBetterBlockSIMDDictBAsm4K:
 	MOVQ $0x000000ff, SI
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB SI, 98409(R10)(R11*1)
+	MOVB SI, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, CX
@@ -98624,15 +98624,15 @@ cut_28_encodeBetterBlockSIMDDictBAsm4K:
 
 exit3_0_32_encodeBetterBlockSIMDDictBAsm4K:
 	MOVQ st+0(FP), AX
-	MOVQ R10, 295032(AX)
+	MOVQ R10, 589944(AX)
 	SUBQ R10, BX
-	MOVQ BX, 295040(AX)
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000003, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm4K
 
 split_34_encodeBetterBlockSIMDDictBAsm4K:
-	MOVQ $0x00008000, DI
+	MOVQ $0x0000ffff, DI
 	SUBQ 24(SP), DI
 	CMPQ R11, $0x20
 	JB   split_short_50_encodeBetterBlockSIMDDictBAsm4K
@@ -98648,7 +98648,7 @@ lits_long_35_encodeBetterBlockSIMDDictBAsm4K:
 	LEAQ -33(CX), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(CX), R13
@@ -98684,7 +98684,7 @@ match_esc_53_encodeBetterBlockSIMDDictBAsm4K:
 	LEAQ -33(SI), SI
 	MOVQ st+0(FP), DI
 	MOVQ 24(DI), R10
-	MOVB SI, 98409(DI)(R10*1)
+	MOVB SI, 196713(DI)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(DI)
 	ORQ  $0x00000084, CX
@@ -98694,7 +98694,7 @@ match_big_55_encodeBetterBlockSIMDDictBAsm4K:
 	MOVQ $0x000000ff, DI
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB DI, 98409(R10)(R11*1)
+	MOVB DI, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, CX
@@ -98736,15 +98736,15 @@ return_encodeBetterBlockSIMDDictBAsm4K:
 	MOVQ CX, (AX)
 	MOVQ 32(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00008069, CX
+	SUBQ $0x00010069, CX
 	MOVQ CX, 8(AX)
 	MOVQ 40(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00010069, CX
+	SUBQ $0x00020069, CX
 	MOVQ CX, 16(AX)
 	MOVQ 48(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00028069, CX
+	SUBQ $0x00050069, CX
 	MOVQ CX, 32(AX)
 	MOVQ 80(SP), CX
 	MOVQ CX, 56(AX)
@@ -98771,13 +98771,13 @@ TEXT ·encodeBetterBlockSIMDDictBAsm1K(SB), $96-112
 	MOVQ    (CX), DX
 	MOVQ    DX, 24(SP)
 	MOVQ    8(CX), DX
-	LEAQ    32873(CX)(DX*1), DX
+	LEAQ    65641(CX)(DX*1), DX
 	MOVQ    DX, 32(SP)
 	MOVQ    16(CX), DX
-	LEAQ    65641(CX)(DX*1), DX
+	LEAQ    131177(CX)(DX*1), DX
 	MOVQ    DX, 40(SP)
 	MOVQ    32(CX), DX
-	LEAQ    163945(CX)(DX*1), DX
+	LEAQ    327785(CX)(DX*1), DX
 	MOVQ    DX, 48(SP)
 	MOVQ    56(CX), DX
 	MOVQ    DX, 80(SP)
@@ -99072,7 +99072,7 @@ match_tok_21_encodeBetterBlockSIMDDictBAsm1K:
 	INCQ DI
 	MOVQ DI, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ DI, $0x00008000
+	CMPQ DI, $0x0000ffff
 	JEQ  exit1_0_19_encodeBetterBlockSIMDDictBAsm1K
 	CMPQ BX, DX
 	JGE  exit0_0_1_encodeBetterBlockSIMDDictBAsm1K
@@ -99218,7 +99218,7 @@ match_tok_38_encodeBetterBlockSIMDDictBAsm1K:
 	INCQ DI
 	MOVQ DI, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ DI, $0x00008000
+	CMPQ DI, $0x0000ffff
 	JEQ  exit1_0_19_encodeBetterBlockSIMDDictBAsm1K
 	CMPQ BX, DX
 	JGE  exit0_0_1_encodeBetterBlockSIMDDictBAsm1K
@@ -99229,7 +99229,7 @@ match_tok_38_encodeBetterBlockSIMDDictBAsm1K:
 
 exit0_0_1_encodeBetterBlockSIMDDictBAsm1K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000000, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm1K
 
@@ -99274,16 +99274,16 @@ cut_10_encodeBetterBlockSIMDDictBAsm1K:
 
 exit2_0_14_encodeBetterBlockSIMDDictBAsm1K:
 	MOVQ st+0(FP), AX
-	MOVQ R10, 295032(AX)
+	MOVQ R10, 589944(AX)
 	SUBQ R10, BX
-	MOVQ BX, 295040(AX)
-	MOVQ R12, 295048(AX)
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ R12, 589960(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000002, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm1K
 
 split_16_encodeBetterBlockSIMDDictBAsm1K:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R12, $0x20
 	JB   split_short_41_encodeBetterBlockSIMDDictBAsm1K
@@ -99299,7 +99299,7 @@ lits_long_17_encodeBetterBlockSIMDDictBAsm1K:
 	LEAQ -33(SI), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(SI), R13
@@ -99327,7 +99327,7 @@ lits_last_43_encodeBetterBlockSIMDDictBAsm1K:
 
 exit1_0_19_encodeBetterBlockSIMDDictBAsm1K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000001, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm1K
 
@@ -99341,7 +99341,7 @@ match_esc_44_encodeBetterBlockSIMDDictBAsm1K:
 	LEAQ -33(DI), SI
 	MOVQ st+0(FP), DI
 	MOVQ 24(DI), R10
-	MOVB SI, 98409(DI)(R10*1)
+	MOVB SI, 196713(DI)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(DI)
 	ORQ  $0x00000084, CX
@@ -99351,7 +99351,7 @@ match_big_46_encodeBetterBlockSIMDDictBAsm1K:
 	MOVQ $0x000000ff, SI
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB SI, 98409(R10)(R11*1)
+	MOVB SI, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, CX
@@ -99407,15 +99407,15 @@ cut_28_encodeBetterBlockSIMDDictBAsm1K:
 
 exit3_0_32_encodeBetterBlockSIMDDictBAsm1K:
 	MOVQ st+0(FP), AX
-	MOVQ R10, 295032(AX)
+	MOVQ R10, 589944(AX)
 	SUBQ R10, BX
-	MOVQ BX, 295040(AX)
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000003, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm1K
 
 split_34_encodeBetterBlockSIMDDictBAsm1K:
-	MOVQ $0x00008000, DI
+	MOVQ $0x0000ffff, DI
 	SUBQ 24(SP), DI
 	CMPQ R11, $0x20
 	JB   split_short_50_encodeBetterBlockSIMDDictBAsm1K
@@ -99431,7 +99431,7 @@ lits_long_35_encodeBetterBlockSIMDDictBAsm1K:
 	LEAQ -33(CX), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(CX), R13
@@ -99467,7 +99467,7 @@ match_esc_53_encodeBetterBlockSIMDDictBAsm1K:
 	LEAQ -33(SI), SI
 	MOVQ st+0(FP), DI
 	MOVQ 24(DI), R10
-	MOVB SI, 98409(DI)(R10*1)
+	MOVB SI, 196713(DI)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(DI)
 	ORQ  $0x00000084, CX
@@ -99477,7 +99477,7 @@ match_big_55_encodeBetterBlockSIMDDictBAsm1K:
 	MOVQ $0x000000ff, DI
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB DI, 98409(R10)(R11*1)
+	MOVB DI, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, CX
@@ -99519,15 +99519,15 @@ return_encodeBetterBlockSIMDDictBAsm1K:
 	MOVQ CX, (AX)
 	MOVQ 32(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00008069, CX
+	SUBQ $0x00010069, CX
 	MOVQ CX, 8(AX)
 	MOVQ 40(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00010069, CX
+	SUBQ $0x00020069, CX
 	MOVQ CX, 16(AX)
 	MOVQ 48(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00028069, CX
+	SUBQ $0x00050069, CX
 	MOVQ CX, 32(AX)
 	MOVQ 80(SP), CX
 	MOVQ CX, 56(AX)
@@ -99568,13 +99568,13 @@ TEXT ·encodeBlockSIMDPhrasesAsm(SB), $192-104
 	MOVQ    (AX), BX
 	MOVQ    BX, 24(SP)
 	MOVQ    8(AX), BX
-	LEAQ    32873(AX)(BX*1), BX
+	LEAQ    65641(AX)(BX*1), BX
 	MOVQ    BX, 32(SP)
 	MOVQ    16(AX), BX
-	LEAQ    65641(AX)(BX*1), BX
+	LEAQ    131177(AX)(BX*1), BX
 	MOVQ    BX, 40(SP)
 	MOVQ    32(AX), BX
-	LEAQ    163945(AX)(BX*1), BX
+	LEAQ    327785(AX)(BX*1), BX
 	MOVQ    BX, 48(SP)
 	MOVQ    56(AX), BX
 	MOVQ    BX, 80(SP)
@@ -99582,7 +99582,7 @@ TEXT ·encodeBlockSIMDPhrasesAsm(SB), $192-104
 	MOVQ    BX, 64(SP)
 	MOVQ    64(AX), BX
 	MOVQ    BX, 8(SP)
-	MOVQ    295056(AX), BX
+	MOVQ    589968(AX), BX
 	MOVQ    BX, 88(SP)
 	LEAQ    1(DX), BX
 	SUBQ    72(AX), BX
@@ -99600,7 +99600,7 @@ TEXT ·encodeBlockSIMDPhrasesAsm(SB), $192-104
 	MOVQ    tab+32(FP), BX
 	MOVQ    $0x0000cf1bbcdcbf9b, DI
 	MOVQ    st+0(FP), R8
-	CMPQ    295024(R8), $0x01
+	CMPQ    589936(R8), $0x01
 	JEQ     post_encodeBlockSIMDPhrasesAsm
 	MOVQ    $0x00000001, R8
 	CMPQ    AX, R8
@@ -100072,7 +100072,7 @@ match_tok_21_encodeBlockSIMDPhrasesAsm:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_1_19_encodeBlockSIMDPhrasesAsm
 
 post_encodeBlockSIMDPhrasesAsm:
@@ -100318,7 +100318,7 @@ match_tok_33_encodeBlockSIMDPhrasesAsm:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_1_19_encodeBlockSIMDPhrasesAsm
 	JMP  post_encodeBlockSIMDPhrasesAsm
 
@@ -100505,7 +100505,7 @@ lits_done_39_encodeBlockSIMDPhrasesAsm:
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
 	INCQ 88(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_1_19_encodeBlockSIMDPhrasesAsm
 	JMP  post_encodeBlockSIMDPhrasesAsm
 
@@ -100606,7 +100606,7 @@ match_tok_52_encodeBlockSIMDPhrasesAsm:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_0_50_encodeBlockSIMDPhrasesAsm
 	CMPQ AX, SI
 	JGE  exit0_0_1_encodeBlockSIMDPhrasesAsm
@@ -100615,22 +100615,22 @@ match_tok_52_encodeBlockSIMDPhrasesAsm:
 
 exit0_0_1_encodeBlockSIMDPhrasesAsm:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000000, ret+96(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm
 
 exit2_1_14_encodeBlockSIMDPhrasesAsm:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R10, 295048(CX)
-	MOVQ $0x00000001, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R10, 589960(CX)
+	MOVQ $0x00000001, 589936(CX)
 	MOVQ $0x00000002, ret+96(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm
 
 split_16_encodeBlockSIMDPhrasesAsm:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R10, $0x20
 	JB   split_short_53_encodeBlockSIMDPhrasesAsm
@@ -100646,7 +100646,7 @@ lits_long_17_encodeBlockSIMDPhrasesAsm:
 	LEAQ -33(R9), R14
 	MOVQ st+0(FP), R15
 	MOVQ 24(R15), BP
-	MOVB R14, 98409(R15)(BP*1)
+	MOVB R14, 196713(R15)(BP*1)
 	INCQ BP
 	MOVQ BP, 24(R15)
 	LEAQ -32(R9), R14
@@ -100674,7 +100674,7 @@ lits_last_55_encodeBlockSIMDPhrasesAsm:
 
 exit1_1_19_encodeBlockSIMDPhrasesAsm:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000001, ret+96(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm
 
@@ -100688,7 +100688,7 @@ match_esc_56_encodeBlockSIMDPhrasesAsm:
 	LEAQ -33(R11), R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB R9, 98409(R10)(R11*1)
+	MOVB R9, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, R8
@@ -100698,7 +100698,7 @@ match_big_58_encodeBlockSIMDPhrasesAsm:
 	MOVQ $0x000000ff, R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R12
-	MOVB R9, 98409(R10)(R12*1)
+	MOVB R9, 196713(R10)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R10)
 	ORQ  $0x00000084, R8
@@ -100736,16 +100736,16 @@ match_rest_59_encodeBlockSIMDPhrasesAsm:
 
 exit2_1_29_encodeBlockSIMDPhrasesAsm:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R10, 295048(CX)
-	MOVQ $0x00000001, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R10, 589960(CX)
+	MOVQ $0x00000001, 589936(CX)
 	MOVQ $0x00000002, ret+96(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm
 
 split_31_encodeBlockSIMDPhrasesAsm:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R10, $0x20
 	JB   split_short_61_encodeBlockSIMDPhrasesAsm
@@ -100767,7 +100767,7 @@ match_esc_62_encodeBlockSIMDPhrasesAsm:
 	LEAQ -33(R9), R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB R9, 98409(R10)(R11*1)
+	MOVB R9, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, R8
@@ -100777,7 +100777,7 @@ match_big_64_encodeBlockSIMDPhrasesAsm:
 	MOVQ $0x000000ff, R10
 	MOVQ st+0(FP), R11
 	MOVQ 24(R11), R12
-	MOVB R10, 98409(R11)(R12*1)
+	MOVB R10, 196713(R11)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R11)
 	ORQ  $0x00000084, R8
@@ -100815,11 +100815,11 @@ match_rest_65_encodeBlockSIMDPhrasesAsm:
 
 exit4_1_37_encodeBlockSIMDPhrasesAsm:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R9, 295048(CX)
-	MOVQ $0x00000001, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R9, 589960(CX)
+	MOVQ $0x00000001, 589936(CX)
 	MOVQ $0x00000004, ret+96(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm
 
@@ -100827,7 +100827,7 @@ lits_long_38_encodeBlockSIMDPhrasesAsm:
 	LEAQ -33(R10), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(R10), R13
@@ -100855,15 +100855,15 @@ lits_last_68_encodeBlockSIMDPhrasesAsm:
 
 exit3_0_45_encodeBlockSIMDPhrasesAsm:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ $0x00000000, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ $0x00000000, 589936(CX)
 	MOVQ $0x00000003, ret+96(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm
 
 split_47_encodeBlockSIMDPhrasesAsm:
-	MOVQ $0x00008000, R12
+	MOVQ $0x0000ffff, R12
 	SUBQ 24(SP), R12
 	CMPQ R10, $0x20
 	JB   split_short_69_encodeBlockSIMDPhrasesAsm
@@ -100879,7 +100879,7 @@ lits_long_48_encodeBlockSIMDPhrasesAsm:
 	LEAQ -33(R9), R14
 	MOVQ st+0(FP), R15
 	MOVQ 24(R15), BP
-	MOVB R14, 98409(R15)(BP*1)
+	MOVB R14, 196713(R15)(BP*1)
 	INCQ BP
 	MOVQ BP, 24(R15)
 	LEAQ -32(R9), R14
@@ -100907,7 +100907,7 @@ lits_last_71_encodeBlockSIMDPhrasesAsm:
 
 exit1_0_50_encodeBlockSIMDPhrasesAsm:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000001, ret+96(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm
 
@@ -100921,7 +100921,7 @@ match_esc_72_encodeBlockSIMDPhrasesAsm:
 	LEAQ -33(R11), R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB R9, 98409(R10)(R11*1)
+	MOVB R9, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, R8
@@ -100931,7 +100931,7 @@ match_big_74_encodeBlockSIMDPhrasesAsm:
 	MOVQ $0x000000ff, R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R12
-	MOVB R9, 98409(R10)(R12*1)
+	MOVB R9, 196713(R10)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R10)
 	ORQ  $0x00000084, R8
@@ -100973,15 +100973,15 @@ return_encodeBlockSIMDPhrasesAsm:
 	MOVQ CX, (AX)
 	MOVQ 32(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00008069, CX
+	SUBQ $0x00010069, CX
 	MOVQ CX, 8(AX)
 	MOVQ 40(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00010069, CX
+	SUBQ $0x00020069, CX
 	MOVQ CX, 16(AX)
 	MOVQ 48(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00028069, CX
+	SUBQ $0x00050069, CX
 	MOVQ CX, 32(AX)
 	MOVQ 80(SP), CX
 	MOVQ CX, 56(AX)
@@ -100990,7 +100990,7 @@ return_encodeBlockSIMDPhrasesAsm:
 	MOVQ 8(SP), CX
 	MOVQ CX, 64(AX)
 	MOVQ 88(SP), CX
-	MOVQ CX, 295056(AX)
+	MOVQ CX, 589968(AX)
 	MOVQ src_base+8(FP), CX
 	INCQ CX
 	SUBQ 16(SP), CX
@@ -101024,13 +101024,13 @@ TEXT ·encodeBetterBlockSIMDPhrasesAsm(SB), $192-144
 	MOVQ    (AX), BX
 	MOVQ    BX, 24(SP)
 	MOVQ    8(AX), BX
-	LEAQ    32873(AX)(BX*1), BX
+	LEAQ    65641(AX)(BX*1), BX
 	MOVQ    BX, 32(SP)
 	MOVQ    16(AX), BX
-	LEAQ    65641(AX)(BX*1), BX
+	LEAQ    131177(AX)(BX*1), BX
 	MOVQ    BX, 40(SP)
 	MOVQ    32(AX), BX
-	LEAQ    163945(AX)(BX*1), BX
+	LEAQ    327785(AX)(BX*1), BX
 	MOVQ    BX, 48(SP)
 	MOVQ    56(AX), BX
 	MOVQ    BX, 80(SP)
@@ -101038,7 +101038,7 @@ TEXT ·encodeBetterBlockSIMDPhrasesAsm(SB), $192-144
 	MOVQ    BX, 64(SP)
 	MOVQ    64(AX), BX
 	MOVQ    BX, 8(SP)
-	MOVQ    295056(AX), BX
+	MOVQ    589968(AX), BX
 	MOVQ    BX, 88(SP)
 	LEAQ    1(DX), BX
 	SUBQ    72(AX), BX
@@ -101798,7 +101798,7 @@ match_tok_30_encodeBetterBlockSIMDPhrasesAsm:
 	INCQ DI
 	MOVQ DI, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ DI, $0x00008000
+	CMPQ DI, $0x0000ffff
 	JEQ  exit1_0_28_encodeBetterBlockSIMDPhrasesAsm
 	CMPQ AX, SI
 	JGE  exit0_0_1_encodeBetterBlockSIMDPhrasesAsm
@@ -101944,7 +101944,7 @@ match_tok_47_encodeBetterBlockSIMDPhrasesAsm:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_0_28_encodeBetterBlockSIMDPhrasesAsm
 	CMPQ AX, SI
 	JGE  exit0_0_1_encodeBetterBlockSIMDPhrasesAsm
@@ -102065,7 +102065,7 @@ lits_done_52_encodeBetterBlockSIMDPhrasesAsm:
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
 	INCQ 88(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_0_28_encodeBetterBlockSIMDPhrasesAsm
 	CMPQ AX, SI
 	JGE  exit0_0_1_encodeBetterBlockSIMDPhrasesAsm
@@ -102076,7 +102076,7 @@ lits_done_52_encodeBetterBlockSIMDPhrasesAsm:
 
 exit0_0_1_encodeBetterBlockSIMDPhrasesAsm:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000000, ret+136(FP)
 	JMP  return_encodeBetterBlockSIMDPhrasesAsm
 
@@ -102121,16 +102121,16 @@ cut_19_encodeBetterBlockSIMDPhrasesAsm:
 
 exit2_0_23_encodeBetterBlockSIMDPhrasesAsm:
 	MOVQ st+0(FP), CX
-	MOVQ R10, 295032(CX)
+	MOVQ R10, 589944(CX)
 	SUBQ R10, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R13, 295048(CX)
-	MOVQ $0x00000000, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R13, 589960(CX)
+	MOVQ $0x00000000, 589936(CX)
 	MOVQ $0x00000002, ret+136(FP)
 	JMP  return_encodeBetterBlockSIMDPhrasesAsm
 
 split_25_encodeBetterBlockSIMDPhrasesAsm:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R13, $0x20
 	JB   split_short_55_encodeBetterBlockSIMDPhrasesAsm
@@ -102146,7 +102146,7 @@ lits_long_26_encodeBetterBlockSIMDPhrasesAsm:
 	LEAQ -33(BX), R14
 	MOVQ st+0(FP), R15
 	MOVQ 24(R15), BP
-	MOVB R14, 98409(R15)(BP*1)
+	MOVB R14, 196713(R15)(BP*1)
 	INCQ BP
 	MOVQ BP, 24(R15)
 	LEAQ -32(BX), R14
@@ -102174,7 +102174,7 @@ lits_last_57_encodeBetterBlockSIMDPhrasesAsm:
 
 exit1_0_28_encodeBetterBlockSIMDPhrasesAsm:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000001, ret+136(FP)
 	JMP  return_encodeBetterBlockSIMDPhrasesAsm
 
@@ -102188,7 +102188,7 @@ match_esc_58_encodeBetterBlockSIMDPhrasesAsm:
 	LEAQ -33(DI), BX
 	MOVQ st+0(FP), DI
 	MOVQ 24(DI), R11
-	MOVB BL, 98409(DI)(R11*1)
+	MOVB BL, 196713(DI)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(DI)
 	ORQ  $0x00000084, R10
@@ -102198,7 +102198,7 @@ match_big_60_encodeBetterBlockSIMDPhrasesAsm:
 	MOVQ $0x000000ff, BX
 	MOVQ st+0(FP), R11
 	MOVQ 24(R11), R12
-	MOVB BL, 98409(R11)(R12*1)
+	MOVB BL, 196713(R11)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R11)
 	ORQ  $0x00000084, R10
@@ -102254,15 +102254,15 @@ cut_37_encodeBetterBlockSIMDPhrasesAsm:
 
 exit3_0_41_encodeBetterBlockSIMDPhrasesAsm:
 	MOVQ st+0(FP), CX
-	MOVQ R10, 295032(CX)
+	MOVQ R10, 589944(CX)
 	SUBQ R10, AX
-	MOVQ AX, 295040(CX)
-	MOVQ $0x00000000, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ $0x00000000, 589936(CX)
 	MOVQ $0x00000003, ret+136(FP)
 	JMP  return_encodeBetterBlockSIMDPhrasesAsm
 
 split_43_encodeBetterBlockSIMDPhrasesAsm:
-	MOVQ $0x00008000, R11
+	MOVQ $0x0000ffff, R11
 	SUBQ 24(SP), R11
 	CMPQ R12, $0x20
 	JB   split_short_64_encodeBetterBlockSIMDPhrasesAsm
@@ -102278,7 +102278,7 @@ lits_long_44_encodeBetterBlockSIMDPhrasesAsm:
 	LEAQ -33(BX), R14
 	MOVQ st+0(FP), R15
 	MOVQ 24(R15), BP
-	MOVB R14, 98409(R15)(BP*1)
+	MOVB R14, 196713(R15)(BP*1)
 	INCQ BP
 	MOVQ BP, 24(R15)
 	LEAQ -32(BX), R14
@@ -102314,7 +102314,7 @@ match_esc_67_encodeBetterBlockSIMDPhrasesAsm:
 	LEAQ -33(DI), DI
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB DI, 98409(R10)(R11*1)
+	MOVB DI, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, BX
@@ -102324,7 +102324,7 @@ match_big_69_encodeBetterBlockSIMDPhrasesAsm:
 	MOVQ $0x000000ff, R10
 	MOVQ st+0(FP), R11
 	MOVQ 24(R11), R12
-	MOVB R10, 98409(R11)(R12*1)
+	MOVB R10, 196713(R11)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R11)
 	ORQ  $0x00000084, BX
@@ -102362,11 +102362,11 @@ match_rest_70_encodeBetterBlockSIMDPhrasesAsm:
 
 exit4_0_50_encodeBetterBlockSIMDPhrasesAsm:
 	MOVQ st+0(FP), CX
-	MOVQ R10, 295032(CX)
+	MOVQ R10, 589944(CX)
 	SUBQ R10, AX
-	MOVQ AX, 295040(CX)
-	MOVQ BX, 295048(CX)
-	MOVQ $0x00000000, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ BX, 589960(CX)
+	MOVQ $0x00000000, 589936(CX)
 	MOVQ $0x00000004, ret+136(FP)
 	JMP  return_encodeBetterBlockSIMDPhrasesAsm
 
@@ -102374,7 +102374,7 @@ lits_long_51_encodeBetterBlockSIMDPhrasesAsm:
 	LEAQ -33(DI), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(DI), R13
@@ -102406,15 +102406,15 @@ return_encodeBetterBlockSIMDPhrasesAsm:
 	MOVQ CX, (AX)
 	MOVQ 32(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00008069, CX
+	SUBQ $0x00010069, CX
 	MOVQ CX, 8(AX)
 	MOVQ 40(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00010069, CX
+	SUBQ $0x00020069, CX
 	MOVQ CX, 16(AX)
 	MOVQ 48(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00028069, CX
+	SUBQ $0x00050069, CX
 	MOVQ CX, 32(AX)
 	MOVQ 80(SP), CX
 	MOVQ CX, 56(AX)
@@ -102423,7 +102423,7 @@ return_encodeBetterBlockSIMDPhrasesAsm:
 	MOVQ 8(SP), CX
 	MOVQ CX, 64(AX)
 	MOVQ 88(SP), CX
-	MOVQ CX, 295056(AX)
+	MOVQ CX, 589968(AX)
 	MOVQ src_base+8(FP), CX
 	INCQ CX
 	SUBQ 16(SP), CX
@@ -102457,13 +102457,13 @@ TEXT ·encodeBetterBlockSIMDDictBPhrasesAsm64K(SB), $200-192
 	MOVQ    (AX), BX
 	MOVQ    BX, 24(SP)
 	MOVQ    8(AX), BX
-	LEAQ    32873(AX)(BX*1), BX
+	LEAQ    65641(AX)(BX*1), BX
 	MOVQ    BX, 32(SP)
 	MOVQ    16(AX), BX
-	LEAQ    65641(AX)(BX*1), BX
+	LEAQ    131177(AX)(BX*1), BX
 	MOVQ    BX, 40(SP)
 	MOVQ    32(AX), BX
-	LEAQ    163945(AX)(BX*1), BX
+	LEAQ    327785(AX)(BX*1), BX
 	MOVQ    BX, 48(SP)
 	MOVQ    56(AX), BX
 	MOVQ    BX, 80(SP)
@@ -102471,7 +102471,7 @@ TEXT ·encodeBetterBlockSIMDDictBPhrasesAsm64K(SB), $200-192
 	MOVQ    BX, 64(SP)
 	MOVQ    64(AX), BX
 	MOVQ    BX, 8(SP)
-	MOVQ    295056(AX), BX
+	MOVQ    589968(AX), BX
 	MOVQ    BX, 88(SP)
 	LEAQ    1(DX), BX
 	SUBQ    72(AX), BX
@@ -103255,7 +103255,7 @@ match_tok_30_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	INCQ DI
 	MOVQ DI, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ DI, $0x00008000
+	CMPQ DI, $0x0000ffff
 	JEQ  exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm64K
 	CMPQ AX, SI
 	JGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm64K
@@ -103401,7 +103401,7 @@ match_tok_47_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm64K
 	CMPQ AX, SI
 	JGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm64K
@@ -103522,7 +103522,7 @@ lits_done_52_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
 	INCQ 88(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm64K
 	CMPQ AX, SI
 	JGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm64K
@@ -103533,7 +103533,7 @@ lits_done_52_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 
 exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000000, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm64K
 
@@ -103578,16 +103578,16 @@ cut_19_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 
 exit2_0_23_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	MOVQ st+0(FP), CX
-	MOVQ R10, 295032(CX)
+	MOVQ R10, 589944(CX)
 	SUBQ R10, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R13, 295048(CX)
-	MOVQ $0x00000000, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R13, 589960(CX)
+	MOVQ $0x00000000, 589936(CX)
 	MOVQ $0x00000002, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm64K
 
 split_25_encodeBetterBlockSIMDDictBPhrasesAsm64K:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R13, $0x20
 	JB   split_short_55_encodeBetterBlockSIMDDictBPhrasesAsm64K
@@ -103603,7 +103603,7 @@ lits_long_26_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	LEAQ -33(BX), R14
 	MOVQ st+0(FP), R15
 	MOVQ 24(R15), BP
-	MOVB R14, 98409(R15)(BP*1)
+	MOVB R14, 196713(R15)(BP*1)
 	INCQ BP
 	MOVQ BP, 24(R15)
 	LEAQ -32(BX), R14
@@ -103631,7 +103631,7 @@ lits_last_57_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 
 exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000001, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm64K
 
@@ -103645,7 +103645,7 @@ match_esc_58_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	LEAQ -33(DI), BX
 	MOVQ st+0(FP), DI
 	MOVQ 24(DI), R11
-	MOVB BL, 98409(DI)(R11*1)
+	MOVB BL, 196713(DI)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(DI)
 	ORQ  $0x00000084, R10
@@ -103655,7 +103655,7 @@ match_big_60_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	MOVQ $0x000000ff, BX
 	MOVQ st+0(FP), R11
 	MOVQ 24(R11), R12
-	MOVB BL, 98409(R11)(R12*1)
+	MOVB BL, 196713(R11)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R11)
 	ORQ  $0x00000084, R10
@@ -103711,15 +103711,15 @@ cut_37_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 
 exit3_0_41_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	MOVQ st+0(FP), CX
-	MOVQ R10, 295032(CX)
+	MOVQ R10, 589944(CX)
 	SUBQ R10, AX
-	MOVQ AX, 295040(CX)
-	MOVQ $0x00000000, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ $0x00000000, 589936(CX)
 	MOVQ $0x00000003, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm64K
 
 split_43_encodeBetterBlockSIMDDictBPhrasesAsm64K:
-	MOVQ $0x00008000, R11
+	MOVQ $0x0000ffff, R11
 	SUBQ 24(SP), R11
 	CMPQ R12, $0x20
 	JB   split_short_64_encodeBetterBlockSIMDDictBPhrasesAsm64K
@@ -103735,7 +103735,7 @@ lits_long_44_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	LEAQ -33(BX), R14
 	MOVQ st+0(FP), R15
 	MOVQ 24(R15), BP
-	MOVB R14, 98409(R15)(BP*1)
+	MOVB R14, 196713(R15)(BP*1)
 	INCQ BP
 	MOVQ BP, 24(R15)
 	LEAQ -32(BX), R14
@@ -103771,7 +103771,7 @@ match_esc_67_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	LEAQ -33(DI), DI
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB DI, 98409(R10)(R11*1)
+	MOVB DI, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, BX
@@ -103781,7 +103781,7 @@ match_big_69_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	MOVQ $0x000000ff, R10
 	MOVQ st+0(FP), R11
 	MOVQ 24(R11), R12
-	MOVB R10, 98409(R11)(R12*1)
+	MOVB R10, 196713(R11)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R11)
 	ORQ  $0x00000084, BX
@@ -103819,11 +103819,11 @@ match_rest_70_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 
 exit4_0_50_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	MOVQ st+0(FP), CX
-	MOVQ R10, 295032(CX)
+	MOVQ R10, 589944(CX)
 	SUBQ R10, AX
-	MOVQ AX, 295040(CX)
-	MOVQ BX, 295048(CX)
-	MOVQ $0x00000000, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ BX, 589960(CX)
+	MOVQ $0x00000000, 589936(CX)
 	MOVQ $0x00000004, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm64K
 
@@ -103831,7 +103831,7 @@ lits_long_51_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	LEAQ -33(DI), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(DI), R13
@@ -103863,15 +103863,15 @@ return_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	MOVQ CX, (AX)
 	MOVQ 32(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00008069, CX
+	SUBQ $0x00010069, CX
 	MOVQ CX, 8(AX)
 	MOVQ 40(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00010069, CX
+	SUBQ $0x00020069, CX
 	MOVQ CX, 16(AX)
 	MOVQ 48(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00028069, CX
+	SUBQ $0x00050069, CX
 	MOVQ CX, 32(AX)
 	MOVQ 80(SP), CX
 	MOVQ CX, 56(AX)
@@ -103880,7 +103880,7 @@ return_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	MOVQ 8(SP), CX
 	MOVQ CX, 64(AX)
 	MOVQ 88(SP), CX
-	MOVQ CX, 295056(AX)
+	MOVQ CX, 589968(AX)
 	MOVQ src_base+8(FP), CX
 	INCQ CX
 	SUBQ 16(SP), CX
@@ -103914,13 +103914,13 @@ TEXT ·encodeBetterBlockSIMDDictBPhrasesAsm16K(SB), $200-192
 	MOVQ    (AX), BX
 	MOVQ    BX, 24(SP)
 	MOVQ    8(AX), BX
-	LEAQ    32873(AX)(BX*1), BX
+	LEAQ    65641(AX)(BX*1), BX
 	MOVQ    BX, 32(SP)
 	MOVQ    16(AX), BX
-	LEAQ    65641(AX)(BX*1), BX
+	LEAQ    131177(AX)(BX*1), BX
 	MOVQ    BX, 40(SP)
 	MOVQ    32(AX), BX
-	LEAQ    163945(AX)(BX*1), BX
+	LEAQ    327785(AX)(BX*1), BX
 	MOVQ    BX, 48(SP)
 	MOVQ    56(AX), BX
 	MOVQ    BX, 80(SP)
@@ -103928,7 +103928,7 @@ TEXT ·encodeBetterBlockSIMDDictBPhrasesAsm16K(SB), $200-192
 	MOVQ    BX, 64(SP)
 	MOVQ    64(AX), BX
 	MOVQ    BX, 8(SP)
-	MOVQ    295056(AX), BX
+	MOVQ    589968(AX), BX
 	MOVQ    BX, 88(SP)
 	LEAQ    1(DX), BX
 	SUBQ    72(AX), BX
@@ -104712,7 +104712,7 @@ match_tok_30_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	INCQ DI
 	MOVQ DI, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ DI, $0x00008000
+	CMPQ DI, $0x0000ffff
 	JEQ  exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm16K
 	CMPQ AX, SI
 	JGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm16K
@@ -104858,7 +104858,7 @@ match_tok_47_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm16K
 	CMPQ AX, SI
 	JGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm16K
@@ -104979,7 +104979,7 @@ lits_done_52_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
 	INCQ 88(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm16K
 	CMPQ AX, SI
 	JGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm16K
@@ -104990,7 +104990,7 @@ lits_done_52_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 
 exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000000, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm16K
 
@@ -105035,16 +105035,16 @@ cut_19_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 
 exit2_0_23_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	MOVQ st+0(FP), CX
-	MOVQ R10, 295032(CX)
+	MOVQ R10, 589944(CX)
 	SUBQ R10, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R13, 295048(CX)
-	MOVQ $0x00000000, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R13, 589960(CX)
+	MOVQ $0x00000000, 589936(CX)
 	MOVQ $0x00000002, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm16K
 
 split_25_encodeBetterBlockSIMDDictBPhrasesAsm16K:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R13, $0x20
 	JB   split_short_55_encodeBetterBlockSIMDDictBPhrasesAsm16K
@@ -105060,7 +105060,7 @@ lits_long_26_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	LEAQ -33(BX), R14
 	MOVQ st+0(FP), R15
 	MOVQ 24(R15), BP
-	MOVB R14, 98409(R15)(BP*1)
+	MOVB R14, 196713(R15)(BP*1)
 	INCQ BP
 	MOVQ BP, 24(R15)
 	LEAQ -32(BX), R14
@@ -105088,7 +105088,7 @@ lits_last_57_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 
 exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000001, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm16K
 
@@ -105102,7 +105102,7 @@ match_esc_58_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	LEAQ -33(DI), BX
 	MOVQ st+0(FP), DI
 	MOVQ 24(DI), R11
-	MOVB BL, 98409(DI)(R11*1)
+	MOVB BL, 196713(DI)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(DI)
 	ORQ  $0x00000084, R10
@@ -105112,7 +105112,7 @@ match_big_60_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	MOVQ $0x000000ff, BX
 	MOVQ st+0(FP), R11
 	MOVQ 24(R11), R12
-	MOVB BL, 98409(R11)(R12*1)
+	MOVB BL, 196713(R11)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R11)
 	ORQ  $0x00000084, R10
@@ -105168,15 +105168,15 @@ cut_37_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 
 exit3_0_41_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	MOVQ st+0(FP), CX
-	MOVQ R10, 295032(CX)
+	MOVQ R10, 589944(CX)
 	SUBQ R10, AX
-	MOVQ AX, 295040(CX)
-	MOVQ $0x00000000, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ $0x00000000, 589936(CX)
 	MOVQ $0x00000003, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm16K
 
 split_43_encodeBetterBlockSIMDDictBPhrasesAsm16K:
-	MOVQ $0x00008000, R11
+	MOVQ $0x0000ffff, R11
 	SUBQ 24(SP), R11
 	CMPQ R12, $0x20
 	JB   split_short_64_encodeBetterBlockSIMDDictBPhrasesAsm16K
@@ -105192,7 +105192,7 @@ lits_long_44_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	LEAQ -33(BX), R14
 	MOVQ st+0(FP), R15
 	MOVQ 24(R15), BP
-	MOVB R14, 98409(R15)(BP*1)
+	MOVB R14, 196713(R15)(BP*1)
 	INCQ BP
 	MOVQ BP, 24(R15)
 	LEAQ -32(BX), R14
@@ -105228,7 +105228,7 @@ match_esc_67_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	LEAQ -33(DI), DI
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB DI, 98409(R10)(R11*1)
+	MOVB DI, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, BX
@@ -105238,7 +105238,7 @@ match_big_69_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	MOVQ $0x000000ff, R10
 	MOVQ st+0(FP), R11
 	MOVQ 24(R11), R12
-	MOVB R10, 98409(R11)(R12*1)
+	MOVB R10, 196713(R11)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R11)
 	ORQ  $0x00000084, BX
@@ -105276,11 +105276,11 @@ match_rest_70_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 
 exit4_0_50_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	MOVQ st+0(FP), CX
-	MOVQ R10, 295032(CX)
+	MOVQ R10, 589944(CX)
 	SUBQ R10, AX
-	MOVQ AX, 295040(CX)
-	MOVQ BX, 295048(CX)
-	MOVQ $0x00000000, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ BX, 589960(CX)
+	MOVQ $0x00000000, 589936(CX)
 	MOVQ $0x00000004, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm16K
 
@@ -105288,7 +105288,7 @@ lits_long_51_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	LEAQ -33(DI), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(DI), R13
@@ -105320,15 +105320,15 @@ return_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	MOVQ CX, (AX)
 	MOVQ 32(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00008069, CX
+	SUBQ $0x00010069, CX
 	MOVQ CX, 8(AX)
 	MOVQ 40(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00010069, CX
+	SUBQ $0x00020069, CX
 	MOVQ CX, 16(AX)
 	MOVQ 48(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00028069, CX
+	SUBQ $0x00050069, CX
 	MOVQ CX, 32(AX)
 	MOVQ 80(SP), CX
 	MOVQ CX, 56(AX)
@@ -105337,7 +105337,7 @@ return_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	MOVQ 8(SP), CX
 	MOVQ CX, 64(AX)
 	MOVQ 88(SP), CX
-	MOVQ CX, 295056(AX)
+	MOVQ CX, 589968(AX)
 	MOVQ src_base+8(FP), CX
 	INCQ CX
 	SUBQ 16(SP), CX
@@ -105371,13 +105371,13 @@ TEXT ·encodeBetterBlockSIMDDictBPhrasesAsm4K(SB), $200-192
 	MOVQ    (AX), BX
 	MOVQ    BX, 24(SP)
 	MOVQ    8(AX), BX
-	LEAQ    32873(AX)(BX*1), BX
+	LEAQ    65641(AX)(BX*1), BX
 	MOVQ    BX, 32(SP)
 	MOVQ    16(AX), BX
-	LEAQ    65641(AX)(BX*1), BX
+	LEAQ    131177(AX)(BX*1), BX
 	MOVQ    BX, 40(SP)
 	MOVQ    32(AX), BX
-	LEAQ    163945(AX)(BX*1), BX
+	LEAQ    327785(AX)(BX*1), BX
 	MOVQ    BX, 48(SP)
 	MOVQ    56(AX), BX
 	MOVQ    BX, 80(SP)
@@ -105385,7 +105385,7 @@ TEXT ·encodeBetterBlockSIMDDictBPhrasesAsm4K(SB), $200-192
 	MOVQ    BX, 64(SP)
 	MOVQ    64(AX), BX
 	MOVQ    BX, 8(SP)
-	MOVQ    295056(AX), BX
+	MOVQ    589968(AX), BX
 	MOVQ    BX, 88(SP)
 	LEAQ    1(DX), BX
 	SUBQ    72(AX), BX
@@ -106169,7 +106169,7 @@ match_tok_30_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	INCQ DI
 	MOVQ DI, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ DI, $0x00008000
+	CMPQ DI, $0x0000ffff
 	JEQ  exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm4K
 	CMPQ AX, SI
 	JGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm4K
@@ -106315,7 +106315,7 @@ match_tok_47_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm4K
 	CMPQ AX, SI
 	JGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm4K
@@ -106436,7 +106436,7 @@ lits_done_52_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
 	INCQ 88(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm4K
 	CMPQ AX, SI
 	JGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm4K
@@ -106447,7 +106447,7 @@ lits_done_52_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 
 exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000000, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm4K
 
@@ -106492,16 +106492,16 @@ cut_19_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 
 exit2_0_23_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	MOVQ st+0(FP), CX
-	MOVQ R10, 295032(CX)
+	MOVQ R10, 589944(CX)
 	SUBQ R10, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R13, 295048(CX)
-	MOVQ $0x00000000, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R13, 589960(CX)
+	MOVQ $0x00000000, 589936(CX)
 	MOVQ $0x00000002, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm4K
 
 split_25_encodeBetterBlockSIMDDictBPhrasesAsm4K:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R13, $0x20
 	JB   split_short_55_encodeBetterBlockSIMDDictBPhrasesAsm4K
@@ -106517,7 +106517,7 @@ lits_long_26_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	LEAQ -33(BX), R14
 	MOVQ st+0(FP), R15
 	MOVQ 24(R15), BP
-	MOVB R14, 98409(R15)(BP*1)
+	MOVB R14, 196713(R15)(BP*1)
 	INCQ BP
 	MOVQ BP, 24(R15)
 	LEAQ -32(BX), R14
@@ -106545,7 +106545,7 @@ lits_last_57_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 
 exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000001, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm4K
 
@@ -106559,7 +106559,7 @@ match_esc_58_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	LEAQ -33(DI), BX
 	MOVQ st+0(FP), DI
 	MOVQ 24(DI), R11
-	MOVB BL, 98409(DI)(R11*1)
+	MOVB BL, 196713(DI)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(DI)
 	ORQ  $0x00000084, R10
@@ -106569,7 +106569,7 @@ match_big_60_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	MOVQ $0x000000ff, BX
 	MOVQ st+0(FP), R11
 	MOVQ 24(R11), R12
-	MOVB BL, 98409(R11)(R12*1)
+	MOVB BL, 196713(R11)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R11)
 	ORQ  $0x00000084, R10
@@ -106625,15 +106625,15 @@ cut_37_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 
 exit3_0_41_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	MOVQ st+0(FP), CX
-	MOVQ R10, 295032(CX)
+	MOVQ R10, 589944(CX)
 	SUBQ R10, AX
-	MOVQ AX, 295040(CX)
-	MOVQ $0x00000000, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ $0x00000000, 589936(CX)
 	MOVQ $0x00000003, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm4K
 
 split_43_encodeBetterBlockSIMDDictBPhrasesAsm4K:
-	MOVQ $0x00008000, R11
+	MOVQ $0x0000ffff, R11
 	SUBQ 24(SP), R11
 	CMPQ R12, $0x20
 	JB   split_short_64_encodeBetterBlockSIMDDictBPhrasesAsm4K
@@ -106649,7 +106649,7 @@ lits_long_44_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	LEAQ -33(BX), R14
 	MOVQ st+0(FP), R15
 	MOVQ 24(R15), BP
-	MOVB R14, 98409(R15)(BP*1)
+	MOVB R14, 196713(R15)(BP*1)
 	INCQ BP
 	MOVQ BP, 24(R15)
 	LEAQ -32(BX), R14
@@ -106685,7 +106685,7 @@ match_esc_67_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	LEAQ -33(DI), DI
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB DI, 98409(R10)(R11*1)
+	MOVB DI, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, BX
@@ -106695,7 +106695,7 @@ match_big_69_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	MOVQ $0x000000ff, R10
 	MOVQ st+0(FP), R11
 	MOVQ 24(R11), R12
-	MOVB R10, 98409(R11)(R12*1)
+	MOVB R10, 196713(R11)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R11)
 	ORQ  $0x00000084, BX
@@ -106733,11 +106733,11 @@ match_rest_70_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 
 exit4_0_50_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	MOVQ st+0(FP), CX
-	MOVQ R10, 295032(CX)
+	MOVQ R10, 589944(CX)
 	SUBQ R10, AX
-	MOVQ AX, 295040(CX)
-	MOVQ BX, 295048(CX)
-	MOVQ $0x00000000, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ BX, 589960(CX)
+	MOVQ $0x00000000, 589936(CX)
 	MOVQ $0x00000004, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm4K
 
@@ -106745,7 +106745,7 @@ lits_long_51_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	LEAQ -33(DI), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(DI), R13
@@ -106777,15 +106777,15 @@ return_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	MOVQ CX, (AX)
 	MOVQ 32(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00008069, CX
+	SUBQ $0x00010069, CX
 	MOVQ CX, 8(AX)
 	MOVQ 40(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00010069, CX
+	SUBQ $0x00020069, CX
 	MOVQ CX, 16(AX)
 	MOVQ 48(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00028069, CX
+	SUBQ $0x00050069, CX
 	MOVQ CX, 32(AX)
 	MOVQ 80(SP), CX
 	MOVQ CX, 56(AX)
@@ -106794,7 +106794,7 @@ return_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	MOVQ 8(SP), CX
 	MOVQ CX, 64(AX)
 	MOVQ 88(SP), CX
-	MOVQ CX, 295056(AX)
+	MOVQ CX, 589968(AX)
 	MOVQ src_base+8(FP), CX
 	INCQ CX
 	SUBQ 16(SP), CX
@@ -106828,13 +106828,13 @@ TEXT ·encodeBetterBlockSIMDDictBPhrasesAsm1K(SB), $200-192
 	MOVQ    (AX), BX
 	MOVQ    BX, 24(SP)
 	MOVQ    8(AX), BX
-	LEAQ    32873(AX)(BX*1), BX
+	LEAQ    65641(AX)(BX*1), BX
 	MOVQ    BX, 32(SP)
 	MOVQ    16(AX), BX
-	LEAQ    65641(AX)(BX*1), BX
+	LEAQ    131177(AX)(BX*1), BX
 	MOVQ    BX, 40(SP)
 	MOVQ    32(AX), BX
-	LEAQ    163945(AX)(BX*1), BX
+	LEAQ    327785(AX)(BX*1), BX
 	MOVQ    BX, 48(SP)
 	MOVQ    56(AX), BX
 	MOVQ    BX, 80(SP)
@@ -106842,7 +106842,7 @@ TEXT ·encodeBetterBlockSIMDDictBPhrasesAsm1K(SB), $200-192
 	MOVQ    BX, 64(SP)
 	MOVQ    64(AX), BX
 	MOVQ    BX, 8(SP)
-	MOVQ    295056(AX), BX
+	MOVQ    589968(AX), BX
 	MOVQ    BX, 88(SP)
 	LEAQ    1(DX), BX
 	SUBQ    72(AX), BX
@@ -107626,7 +107626,7 @@ match_tok_30_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	INCQ DI
 	MOVQ DI, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ DI, $0x00008000
+	CMPQ DI, $0x0000ffff
 	JEQ  exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm1K
 	CMPQ AX, SI
 	JGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm1K
@@ -107772,7 +107772,7 @@ match_tok_47_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm1K
 	CMPQ AX, SI
 	JGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm1K
@@ -107893,7 +107893,7 @@ lits_done_52_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
 	INCQ 88(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm1K
 	CMPQ AX, SI
 	JGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm1K
@@ -107904,7 +107904,7 @@ lits_done_52_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 
 exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000000, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm1K
 
@@ -107949,16 +107949,16 @@ cut_19_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 
 exit2_0_23_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	MOVQ st+0(FP), CX
-	MOVQ R10, 295032(CX)
+	MOVQ R10, 589944(CX)
 	SUBQ R10, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R13, 295048(CX)
-	MOVQ $0x00000000, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R13, 589960(CX)
+	MOVQ $0x00000000, 589936(CX)
 	MOVQ $0x00000002, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm1K
 
 split_25_encodeBetterBlockSIMDDictBPhrasesAsm1K:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R13, $0x20
 	JB   split_short_55_encodeBetterBlockSIMDDictBPhrasesAsm1K
@@ -107974,7 +107974,7 @@ lits_long_26_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	LEAQ -33(BX), R14
 	MOVQ st+0(FP), R15
 	MOVQ 24(R15), BP
-	MOVB R14, 98409(R15)(BP*1)
+	MOVB R14, 196713(R15)(BP*1)
 	INCQ BP
 	MOVQ BP, 24(R15)
 	LEAQ -32(BX), R14
@@ -108002,7 +108002,7 @@ lits_last_57_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 
 exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000001, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm1K
 
@@ -108016,7 +108016,7 @@ match_esc_58_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	LEAQ -33(DI), BX
 	MOVQ st+0(FP), DI
 	MOVQ 24(DI), R11
-	MOVB BL, 98409(DI)(R11*1)
+	MOVB BL, 196713(DI)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(DI)
 	ORQ  $0x00000084, R10
@@ -108026,7 +108026,7 @@ match_big_60_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	MOVQ $0x000000ff, BX
 	MOVQ st+0(FP), R11
 	MOVQ 24(R11), R12
-	MOVB BL, 98409(R11)(R12*1)
+	MOVB BL, 196713(R11)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R11)
 	ORQ  $0x00000084, R10
@@ -108082,15 +108082,15 @@ cut_37_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 
 exit3_0_41_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	MOVQ st+0(FP), CX
-	MOVQ R10, 295032(CX)
+	MOVQ R10, 589944(CX)
 	SUBQ R10, AX
-	MOVQ AX, 295040(CX)
-	MOVQ $0x00000000, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ $0x00000000, 589936(CX)
 	MOVQ $0x00000003, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm1K
 
 split_43_encodeBetterBlockSIMDDictBPhrasesAsm1K:
-	MOVQ $0x00008000, R11
+	MOVQ $0x0000ffff, R11
 	SUBQ 24(SP), R11
 	CMPQ R12, $0x20
 	JB   split_short_64_encodeBetterBlockSIMDDictBPhrasesAsm1K
@@ -108106,7 +108106,7 @@ lits_long_44_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	LEAQ -33(BX), R14
 	MOVQ st+0(FP), R15
 	MOVQ 24(R15), BP
-	MOVB R14, 98409(R15)(BP*1)
+	MOVB R14, 196713(R15)(BP*1)
 	INCQ BP
 	MOVQ BP, 24(R15)
 	LEAQ -32(BX), R14
@@ -108142,7 +108142,7 @@ match_esc_67_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	LEAQ -33(DI), DI
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB DI, 98409(R10)(R11*1)
+	MOVB DI, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, BX
@@ -108152,7 +108152,7 @@ match_big_69_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	MOVQ $0x000000ff, R10
 	MOVQ st+0(FP), R11
 	MOVQ 24(R11), R12
-	MOVB R10, 98409(R11)(R12*1)
+	MOVB R10, 196713(R11)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R11)
 	ORQ  $0x00000084, BX
@@ -108190,11 +108190,11 @@ match_rest_70_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 
 exit4_0_50_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	MOVQ st+0(FP), CX
-	MOVQ R10, 295032(CX)
+	MOVQ R10, 589944(CX)
 	SUBQ R10, AX
-	MOVQ AX, 295040(CX)
-	MOVQ BX, 295048(CX)
-	MOVQ $0x00000000, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ BX, 589960(CX)
+	MOVQ $0x00000000, 589936(CX)
 	MOVQ $0x00000004, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm1K
 
@@ -108202,7 +108202,7 @@ lits_long_51_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	LEAQ -33(DI), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(DI), R13
@@ -108234,15 +108234,15 @@ return_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	MOVQ CX, (AX)
 	MOVQ 32(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00008069, CX
+	SUBQ $0x00010069, CX
 	MOVQ CX, 8(AX)
 	MOVQ 40(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00010069, CX
+	SUBQ $0x00020069, CX
 	MOVQ CX, 16(AX)
 	MOVQ 48(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00028069, CX
+	SUBQ $0x00050069, CX
 	MOVQ CX, 32(AX)
 	MOVQ 80(SP), CX
 	MOVQ CX, 56(AX)
@@ -108251,7 +108251,7 @@ return_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	MOVQ 8(SP), CX
 	MOVQ CX, 64(AX)
 	MOVQ 88(SP), CX
-	MOVQ CX, 295056(AX)
+	MOVQ CX, 589968(AX)
 	MOVQ src_base+8(FP), CX
 	INCQ CX
 	SUBQ 16(SP), CX
@@ -108271,13 +108271,13 @@ TEXT ·encodeBlockSIMDDictBAsm64K(SB), $96-72
 	MOVQ    (CX), DX
 	MOVQ    DX, 24(SP)
 	MOVQ    8(CX), DX
-	LEAQ    32873(CX)(DX*1), DX
+	LEAQ    65641(CX)(DX*1), DX
 	MOVQ    DX, 32(SP)
 	MOVQ    16(CX), DX
-	LEAQ    65641(CX)(DX*1), DX
+	LEAQ    131177(CX)(DX*1), DX
 	MOVQ    DX, 40(SP)
 	MOVQ    32(CX), DX
-	LEAQ    163945(CX)(DX*1), DX
+	LEAQ    327785(CX)(DX*1), DX
 	MOVQ    DX, 48(SP)
 	MOVQ    56(CX), DX
 	MOVQ    DX, 80(SP)
@@ -108306,7 +108306,7 @@ TEXT ·encodeBlockSIMDDictBAsm64K(SB), $96-72
 	MOVQ    tab+32(FP), SI
 	MOVQ    $0x0000cf1bbcdcbf9b, DI
 	MOVQ    st+0(FP), CX
-	CMPQ    295024(CX), $0x01
+	CMPQ    589936(CX), $0x01
 	JEQ     post_encodeBlockSIMDDictBAsm64K
 	MOVQ    $0x00000001, CX
 	CMPQ    BX, CX
@@ -108518,7 +108518,7 @@ match_tok_14_encodeBlockSIMDDictBAsm64K:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ R9, $0x00008000
+	CMPQ R9, $0x0000ffff
 	JEQ  exit1_1_12_encodeBlockSIMDDictBAsm64K
 
 post_encodeBlockSIMDDictBAsm64K:
@@ -108630,7 +108630,7 @@ match_tok_23_encodeBlockSIMDDictBAsm64K:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ R9, $0x00008000
+	CMPQ R9, $0x0000ffff
 	JEQ  exit1_1_12_encodeBlockSIMDDictBAsm64K
 	JMP  post_encodeBlockSIMDDictBAsm64K
 
@@ -108736,7 +108736,7 @@ match_tok_36_encodeBlockSIMDDictBAsm64K:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ R9, $0x00008000
+	CMPQ R9, $0x0000ffff
 	JEQ  exit1_0_34_encodeBlockSIMDDictBAsm64K
 	CMPQ BX, DX
 	JGE  exit0_0_1_encodeBlockSIMDDictBAsm64K
@@ -108745,22 +108745,22 @@ match_tok_36_encodeBlockSIMDDictBAsm64K:
 
 exit0_0_1_encodeBlockSIMDDictBAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000000, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm64K
 
 exit2_1_7_encodeBlockSIMDDictBAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ R8, 295032(AX)
+	MOVQ R8, 589944(AX)
 	SUBQ R8, BX
-	MOVQ BX, 295040(AX)
-	MOVQ R9, 295048(AX)
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ R9, 589960(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000002, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm64K
 
 split_9_encodeBlockSIMDDictBAsm64K:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R9, $0x20
 	JB   split_short_37_encodeBlockSIMDDictBAsm64K
@@ -108776,7 +108776,7 @@ lits_long_10_encodeBlockSIMDDictBAsm64K:
 	LEAQ -33(R10), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(R10), R13
@@ -108804,7 +108804,7 @@ lits_last_39_encodeBlockSIMDDictBAsm64K:
 
 exit1_1_12_encodeBlockSIMDDictBAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000001, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm64K
 
@@ -108818,7 +108818,7 @@ match_esc_40_encodeBlockSIMDDictBAsm64K:
 	LEAQ -33(R11), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -108828,7 +108828,7 @@ match_big_42_encodeBlockSIMDDictBAsm64K:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -108866,16 +108866,16 @@ match_rest_43_encodeBlockSIMDDictBAsm64K:
 
 exit2_1_19_encodeBlockSIMDDictBAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ R8, 295032(AX)
+	MOVQ R8, 589944(AX)
 	SUBQ R8, BX
-	MOVQ BX, 295040(AX)
-	MOVQ R9, 295048(AX)
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ R9, 589960(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000002, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm64K
 
 split_21_encodeBlockSIMDDictBAsm64K:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R9, $0x20
 	JB   split_short_45_encodeBlockSIMDDictBAsm64K
@@ -108897,7 +108897,7 @@ match_esc_46_encodeBlockSIMDDictBAsm64K:
 	LEAQ -33(R10), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -108907,7 +108907,7 @@ match_big_48_encodeBlockSIMDDictBAsm64K:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R11
-	MOVB R8, 98409(R9)(R11*1)
+	MOVB R8, 196713(R9)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R9)
 	ORQ  $0x00000084, CX
@@ -108945,15 +108945,15 @@ match_rest_49_encodeBlockSIMDDictBAsm64K:
 
 exit3_0_29_encodeBlockSIMDDictBAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ R8, 295032(AX)
+	MOVQ R8, 589944(AX)
 	SUBQ R8, BX
-	MOVQ BX, 295040(AX)
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000003, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm64K
 
 split_31_encodeBlockSIMDDictBAsm64K:
-	MOVQ $0x00008000, R11
+	MOVQ $0x0000ffff, R11
 	SUBQ 24(SP), R11
 	CMPQ R9, $0x20
 	JB   split_short_51_encodeBlockSIMDDictBAsm64K
@@ -108969,7 +108969,7 @@ lits_long_32_encodeBlockSIMDDictBAsm64K:
 	LEAQ -33(CX), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(CX), R13
@@ -108997,7 +108997,7 @@ lits_last_53_encodeBlockSIMDDictBAsm64K:
 
 exit1_0_34_encodeBlockSIMDDictBAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000001, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm64K
 
@@ -109011,7 +109011,7 @@ match_esc_54_encodeBlockSIMDDictBAsm64K:
 	LEAQ -33(R10), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -109021,7 +109021,7 @@ match_big_56_encodeBlockSIMDDictBAsm64K:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R11
-	MOVB R8, 98409(R9)(R11*1)
+	MOVB R8, 196713(R9)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R9)
 	ORQ  $0x00000084, CX
@@ -109063,15 +109063,15 @@ return_encodeBlockSIMDDictBAsm64K:
 	MOVQ CX, (AX)
 	MOVQ 32(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00008069, CX
+	SUBQ $0x00010069, CX
 	MOVQ CX, 8(AX)
 	MOVQ 40(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00010069, CX
+	SUBQ $0x00020069, CX
 	MOVQ CX, 16(AX)
 	MOVQ 48(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00028069, CX
+	SUBQ $0x00050069, CX
 	MOVQ CX, 32(AX)
 	MOVQ 80(SP), CX
 	MOVQ CX, 56(AX)
@@ -109098,13 +109098,13 @@ TEXT ·encodeBlockSIMDDictBAsm16K(SB), $96-72
 	MOVQ    (CX), DX
 	MOVQ    DX, 24(SP)
 	MOVQ    8(CX), DX
-	LEAQ    32873(CX)(DX*1), DX
+	LEAQ    65641(CX)(DX*1), DX
 	MOVQ    DX, 32(SP)
 	MOVQ    16(CX), DX
-	LEAQ    65641(CX)(DX*1), DX
+	LEAQ    131177(CX)(DX*1), DX
 	MOVQ    DX, 40(SP)
 	MOVQ    32(CX), DX
-	LEAQ    163945(CX)(DX*1), DX
+	LEAQ    327785(CX)(DX*1), DX
 	MOVQ    DX, 48(SP)
 	MOVQ    56(CX), DX
 	MOVQ    DX, 80(SP)
@@ -109133,7 +109133,7 @@ TEXT ·encodeBlockSIMDDictBAsm16K(SB), $96-72
 	MOVQ    tab+32(FP), SI
 	MOVQ    $0x000000cf1bbcdcbb, DI
 	MOVQ    st+0(FP), CX
-	CMPQ    295024(CX), $0x01
+	CMPQ    589936(CX), $0x01
 	JEQ     post_encodeBlockSIMDDictBAsm16K
 	MOVQ    $0x00000001, CX
 	CMPQ    BX, CX
@@ -109345,7 +109345,7 @@ match_tok_14_encodeBlockSIMDDictBAsm16K:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ R9, $0x00008000
+	CMPQ R9, $0x0000ffff
 	JEQ  exit1_1_12_encodeBlockSIMDDictBAsm16K
 
 post_encodeBlockSIMDDictBAsm16K:
@@ -109457,7 +109457,7 @@ match_tok_23_encodeBlockSIMDDictBAsm16K:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ R9, $0x00008000
+	CMPQ R9, $0x0000ffff
 	JEQ  exit1_1_12_encodeBlockSIMDDictBAsm16K
 	JMP  post_encodeBlockSIMDDictBAsm16K
 
@@ -109563,7 +109563,7 @@ match_tok_36_encodeBlockSIMDDictBAsm16K:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ R9, $0x00008000
+	CMPQ R9, $0x0000ffff
 	JEQ  exit1_0_34_encodeBlockSIMDDictBAsm16K
 	CMPQ BX, DX
 	JGE  exit0_0_1_encodeBlockSIMDDictBAsm16K
@@ -109572,22 +109572,22 @@ match_tok_36_encodeBlockSIMDDictBAsm16K:
 
 exit0_0_1_encodeBlockSIMDDictBAsm16K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000000, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm16K
 
 exit2_1_7_encodeBlockSIMDDictBAsm16K:
 	MOVQ st+0(FP), AX
-	MOVQ R8, 295032(AX)
+	MOVQ R8, 589944(AX)
 	SUBQ R8, BX
-	MOVQ BX, 295040(AX)
-	MOVQ R9, 295048(AX)
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ R9, 589960(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000002, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm16K
 
 split_9_encodeBlockSIMDDictBAsm16K:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R9, $0x20
 	JB   split_short_37_encodeBlockSIMDDictBAsm16K
@@ -109603,7 +109603,7 @@ lits_long_10_encodeBlockSIMDDictBAsm16K:
 	LEAQ -33(R10), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(R10), R13
@@ -109631,7 +109631,7 @@ lits_last_39_encodeBlockSIMDDictBAsm16K:
 
 exit1_1_12_encodeBlockSIMDDictBAsm16K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000001, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm16K
 
@@ -109645,7 +109645,7 @@ match_esc_40_encodeBlockSIMDDictBAsm16K:
 	LEAQ -33(R11), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -109655,7 +109655,7 @@ match_big_42_encodeBlockSIMDDictBAsm16K:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -109693,16 +109693,16 @@ match_rest_43_encodeBlockSIMDDictBAsm16K:
 
 exit2_1_19_encodeBlockSIMDDictBAsm16K:
 	MOVQ st+0(FP), AX
-	MOVQ R8, 295032(AX)
+	MOVQ R8, 589944(AX)
 	SUBQ R8, BX
-	MOVQ BX, 295040(AX)
-	MOVQ R9, 295048(AX)
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ R9, 589960(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000002, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm16K
 
 split_21_encodeBlockSIMDDictBAsm16K:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R9, $0x20
 	JB   split_short_45_encodeBlockSIMDDictBAsm16K
@@ -109724,7 +109724,7 @@ match_esc_46_encodeBlockSIMDDictBAsm16K:
 	LEAQ -33(R10), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -109734,7 +109734,7 @@ match_big_48_encodeBlockSIMDDictBAsm16K:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R11
-	MOVB R8, 98409(R9)(R11*1)
+	MOVB R8, 196713(R9)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R9)
 	ORQ  $0x00000084, CX
@@ -109772,15 +109772,15 @@ match_rest_49_encodeBlockSIMDDictBAsm16K:
 
 exit3_0_29_encodeBlockSIMDDictBAsm16K:
 	MOVQ st+0(FP), AX
-	MOVQ R8, 295032(AX)
+	MOVQ R8, 589944(AX)
 	SUBQ R8, BX
-	MOVQ BX, 295040(AX)
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000003, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm16K
 
 split_31_encodeBlockSIMDDictBAsm16K:
-	MOVQ $0x00008000, R11
+	MOVQ $0x0000ffff, R11
 	SUBQ 24(SP), R11
 	CMPQ R9, $0x20
 	JB   split_short_51_encodeBlockSIMDDictBAsm16K
@@ -109796,7 +109796,7 @@ lits_long_32_encodeBlockSIMDDictBAsm16K:
 	LEAQ -33(CX), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(CX), R13
@@ -109824,7 +109824,7 @@ lits_last_53_encodeBlockSIMDDictBAsm16K:
 
 exit1_0_34_encodeBlockSIMDDictBAsm16K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000001, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm16K
 
@@ -109838,7 +109838,7 @@ match_esc_54_encodeBlockSIMDDictBAsm16K:
 	LEAQ -33(R10), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -109848,7 +109848,7 @@ match_big_56_encodeBlockSIMDDictBAsm16K:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R11
-	MOVB R8, 98409(R9)(R11*1)
+	MOVB R8, 196713(R9)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R9)
 	ORQ  $0x00000084, CX
@@ -109890,15 +109890,15 @@ return_encodeBlockSIMDDictBAsm16K:
 	MOVQ CX, (AX)
 	MOVQ 32(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00008069, CX
+	SUBQ $0x00010069, CX
 	MOVQ CX, 8(AX)
 	MOVQ 40(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00010069, CX
+	SUBQ $0x00020069, CX
 	MOVQ CX, 16(AX)
 	MOVQ 48(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00028069, CX
+	SUBQ $0x00050069, CX
 	MOVQ CX, 32(AX)
 	MOVQ 80(SP), CX
 	MOVQ CX, 56(AX)
@@ -109925,13 +109925,13 @@ TEXT ·encodeBlockSIMDDictBAsm4K(SB), $96-72
 	MOVQ    (CX), DX
 	MOVQ    DX, 24(SP)
 	MOVQ    8(CX), DX
-	LEAQ    32873(CX)(DX*1), DX
+	LEAQ    65641(CX)(DX*1), DX
 	MOVQ    DX, 32(SP)
 	MOVQ    16(CX), DX
-	LEAQ    65641(CX)(DX*1), DX
+	LEAQ    131177(CX)(DX*1), DX
 	MOVQ    DX, 40(SP)
 	MOVQ    32(CX), DX
-	LEAQ    163945(CX)(DX*1), DX
+	LEAQ    327785(CX)(DX*1), DX
 	MOVQ    DX, 48(SP)
 	MOVQ    56(CX), DX
 	MOVQ    DX, 80(SP)
@@ -109960,7 +109960,7 @@ TEXT ·encodeBlockSIMDDictBAsm4K(SB), $96-72
 	MOVQ    tab+32(FP), SI
 	MOVQ    $0x9e3779b1, DI
 	MOVQ    st+0(FP), CX
-	CMPQ    295024(CX), $0x01
+	CMPQ    589936(CX), $0x01
 	JEQ     post_encodeBlockSIMDDictBAsm4K
 	MOVQ    $0x00000001, CX
 	CMPQ    BX, CX
@@ -110172,7 +110172,7 @@ match_tok_14_encodeBlockSIMDDictBAsm4K:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ R9, $0x00008000
+	CMPQ R9, $0x0000ffff
 	JEQ  exit1_1_12_encodeBlockSIMDDictBAsm4K
 
 post_encodeBlockSIMDDictBAsm4K:
@@ -110284,7 +110284,7 @@ match_tok_23_encodeBlockSIMDDictBAsm4K:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ R9, $0x00008000
+	CMPQ R9, $0x0000ffff
 	JEQ  exit1_1_12_encodeBlockSIMDDictBAsm4K
 	JMP  post_encodeBlockSIMDDictBAsm4K
 
@@ -110390,7 +110390,7 @@ match_tok_36_encodeBlockSIMDDictBAsm4K:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ R9, $0x00008000
+	CMPQ R9, $0x0000ffff
 	JEQ  exit1_0_34_encodeBlockSIMDDictBAsm4K
 	CMPQ BX, DX
 	JGE  exit0_0_1_encodeBlockSIMDDictBAsm4K
@@ -110399,22 +110399,22 @@ match_tok_36_encodeBlockSIMDDictBAsm4K:
 
 exit0_0_1_encodeBlockSIMDDictBAsm4K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000000, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm4K
 
 exit2_1_7_encodeBlockSIMDDictBAsm4K:
 	MOVQ st+0(FP), AX
-	MOVQ R8, 295032(AX)
+	MOVQ R8, 589944(AX)
 	SUBQ R8, BX
-	MOVQ BX, 295040(AX)
-	MOVQ R9, 295048(AX)
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ R9, 589960(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000002, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm4K
 
 split_9_encodeBlockSIMDDictBAsm4K:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R9, $0x20
 	JB   split_short_37_encodeBlockSIMDDictBAsm4K
@@ -110430,7 +110430,7 @@ lits_long_10_encodeBlockSIMDDictBAsm4K:
 	LEAQ -33(R10), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(R10), R13
@@ -110458,7 +110458,7 @@ lits_last_39_encodeBlockSIMDDictBAsm4K:
 
 exit1_1_12_encodeBlockSIMDDictBAsm4K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000001, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm4K
 
@@ -110472,7 +110472,7 @@ match_esc_40_encodeBlockSIMDDictBAsm4K:
 	LEAQ -33(R11), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -110482,7 +110482,7 @@ match_big_42_encodeBlockSIMDDictBAsm4K:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -110520,16 +110520,16 @@ match_rest_43_encodeBlockSIMDDictBAsm4K:
 
 exit2_1_19_encodeBlockSIMDDictBAsm4K:
 	MOVQ st+0(FP), AX
-	MOVQ R8, 295032(AX)
+	MOVQ R8, 589944(AX)
 	SUBQ R8, BX
-	MOVQ BX, 295040(AX)
-	MOVQ R9, 295048(AX)
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ R9, 589960(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000002, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm4K
 
 split_21_encodeBlockSIMDDictBAsm4K:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R9, $0x20
 	JB   split_short_45_encodeBlockSIMDDictBAsm4K
@@ -110551,7 +110551,7 @@ match_esc_46_encodeBlockSIMDDictBAsm4K:
 	LEAQ -33(R10), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -110561,7 +110561,7 @@ match_big_48_encodeBlockSIMDDictBAsm4K:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R11
-	MOVB R8, 98409(R9)(R11*1)
+	MOVB R8, 196713(R9)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R9)
 	ORQ  $0x00000084, CX
@@ -110599,15 +110599,15 @@ match_rest_49_encodeBlockSIMDDictBAsm4K:
 
 exit3_0_29_encodeBlockSIMDDictBAsm4K:
 	MOVQ st+0(FP), AX
-	MOVQ R8, 295032(AX)
+	MOVQ R8, 589944(AX)
 	SUBQ R8, BX
-	MOVQ BX, 295040(AX)
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000003, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm4K
 
 split_31_encodeBlockSIMDDictBAsm4K:
-	MOVQ $0x00008000, R11
+	MOVQ $0x0000ffff, R11
 	SUBQ 24(SP), R11
 	CMPQ R9, $0x20
 	JB   split_short_51_encodeBlockSIMDDictBAsm4K
@@ -110623,7 +110623,7 @@ lits_long_32_encodeBlockSIMDDictBAsm4K:
 	LEAQ -33(CX), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(CX), R13
@@ -110651,7 +110651,7 @@ lits_last_53_encodeBlockSIMDDictBAsm4K:
 
 exit1_0_34_encodeBlockSIMDDictBAsm4K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000001, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm4K
 
@@ -110665,7 +110665,7 @@ match_esc_54_encodeBlockSIMDDictBAsm4K:
 	LEAQ -33(R10), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -110675,7 +110675,7 @@ match_big_56_encodeBlockSIMDDictBAsm4K:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R11
-	MOVB R8, 98409(R9)(R11*1)
+	MOVB R8, 196713(R9)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R9)
 	ORQ  $0x00000084, CX
@@ -110717,15 +110717,15 @@ return_encodeBlockSIMDDictBAsm4K:
 	MOVQ CX, (AX)
 	MOVQ 32(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00008069, CX
+	SUBQ $0x00010069, CX
 	MOVQ CX, 8(AX)
 	MOVQ 40(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00010069, CX
+	SUBQ $0x00020069, CX
 	MOVQ CX, 16(AX)
 	MOVQ 48(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00028069, CX
+	SUBQ $0x00050069, CX
 	MOVQ CX, 32(AX)
 	MOVQ 80(SP), CX
 	MOVQ CX, 56(AX)
@@ -110752,13 +110752,13 @@ TEXT ·encodeBlockSIMDDictBAsm1K(SB), $96-72
 	MOVQ    (CX), DX
 	MOVQ    DX, 24(SP)
 	MOVQ    8(CX), DX
-	LEAQ    32873(CX)(DX*1), DX
+	LEAQ    65641(CX)(DX*1), DX
 	MOVQ    DX, 32(SP)
 	MOVQ    16(CX), DX
-	LEAQ    65641(CX)(DX*1), DX
+	LEAQ    131177(CX)(DX*1), DX
 	MOVQ    DX, 40(SP)
 	MOVQ    32(CX), DX
-	LEAQ    163945(CX)(DX*1), DX
+	LEAQ    327785(CX)(DX*1), DX
 	MOVQ    DX, 48(SP)
 	MOVQ    56(CX), DX
 	MOVQ    DX, 80(SP)
@@ -110787,7 +110787,7 @@ TEXT ·encodeBlockSIMDDictBAsm1K(SB), $96-72
 	MOVQ    tab+32(FP), SI
 	MOVQ    $0x9e3779b1, DI
 	MOVQ    st+0(FP), CX
-	CMPQ    295024(CX), $0x01
+	CMPQ    589936(CX), $0x01
 	JEQ     post_encodeBlockSIMDDictBAsm1K
 	MOVQ    $0x00000001, CX
 	CMPQ    BX, CX
@@ -110999,7 +110999,7 @@ match_tok_14_encodeBlockSIMDDictBAsm1K:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ R9, $0x00008000
+	CMPQ R9, $0x0000ffff
 	JEQ  exit1_1_12_encodeBlockSIMDDictBAsm1K
 
 post_encodeBlockSIMDDictBAsm1K:
@@ -111111,7 +111111,7 @@ match_tok_23_encodeBlockSIMDDictBAsm1K:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ R9, $0x00008000
+	CMPQ R9, $0x0000ffff
 	JEQ  exit1_1_12_encodeBlockSIMDDictBAsm1K
 	JMP  post_encodeBlockSIMDDictBAsm1K
 
@@ -111217,7 +111217,7 @@ match_tok_36_encodeBlockSIMDDictBAsm1K:
 	INCQ R9
 	MOVQ R9, 24(SP)
 	MOVQ BX, 8(SP)
-	CMPQ R9, $0x00008000
+	CMPQ R9, $0x0000ffff
 	JEQ  exit1_0_34_encodeBlockSIMDDictBAsm1K
 	CMPQ BX, DX
 	JGE  exit0_0_1_encodeBlockSIMDDictBAsm1K
@@ -111226,22 +111226,22 @@ match_tok_36_encodeBlockSIMDDictBAsm1K:
 
 exit0_0_1_encodeBlockSIMDDictBAsm1K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000000, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm1K
 
 exit2_1_7_encodeBlockSIMDDictBAsm1K:
 	MOVQ st+0(FP), AX
-	MOVQ R8, 295032(AX)
+	MOVQ R8, 589944(AX)
 	SUBQ R8, BX
-	MOVQ BX, 295040(AX)
-	MOVQ R9, 295048(AX)
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ R9, 589960(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000002, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm1K
 
 split_9_encodeBlockSIMDDictBAsm1K:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R9, $0x20
 	JB   split_short_37_encodeBlockSIMDDictBAsm1K
@@ -111257,7 +111257,7 @@ lits_long_10_encodeBlockSIMDDictBAsm1K:
 	LEAQ -33(R10), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(R10), R13
@@ -111285,7 +111285,7 @@ lits_last_39_encodeBlockSIMDDictBAsm1K:
 
 exit1_1_12_encodeBlockSIMDDictBAsm1K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000001, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm1K
 
@@ -111299,7 +111299,7 @@ match_esc_40_encodeBlockSIMDDictBAsm1K:
 	LEAQ -33(R11), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -111309,7 +111309,7 @@ match_big_42_encodeBlockSIMDDictBAsm1K:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -111347,16 +111347,16 @@ match_rest_43_encodeBlockSIMDDictBAsm1K:
 
 exit2_1_19_encodeBlockSIMDDictBAsm1K:
 	MOVQ st+0(FP), AX
-	MOVQ R8, 295032(AX)
+	MOVQ R8, 589944(AX)
 	SUBQ R8, BX
-	MOVQ BX, 295040(AX)
-	MOVQ R9, 295048(AX)
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ R9, 589960(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000002, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm1K
 
 split_21_encodeBlockSIMDDictBAsm1K:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R9, $0x20
 	JB   split_short_45_encodeBlockSIMDDictBAsm1K
@@ -111378,7 +111378,7 @@ match_esc_46_encodeBlockSIMDDictBAsm1K:
 	LEAQ -33(R10), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -111388,7 +111388,7 @@ match_big_48_encodeBlockSIMDDictBAsm1K:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R11
-	MOVB R8, 98409(R9)(R11*1)
+	MOVB R8, 196713(R9)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R9)
 	ORQ  $0x00000084, CX
@@ -111426,15 +111426,15 @@ match_rest_49_encodeBlockSIMDDictBAsm1K:
 
 exit3_0_29_encodeBlockSIMDDictBAsm1K:
 	MOVQ st+0(FP), AX
-	MOVQ R8, 295032(AX)
+	MOVQ R8, 589944(AX)
 	SUBQ R8, BX
-	MOVQ BX, 295040(AX)
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ BX, 589952(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000003, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm1K
 
 split_31_encodeBlockSIMDDictBAsm1K:
-	MOVQ $0x00008000, R11
+	MOVQ $0x0000ffff, R11
 	SUBQ 24(SP), R11
 	CMPQ R9, $0x20
 	JB   split_short_51_encodeBlockSIMDDictBAsm1K
@@ -111450,7 +111450,7 @@ lits_long_32_encodeBlockSIMDDictBAsm1K:
 	LEAQ -33(CX), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(CX), R13
@@ -111478,7 +111478,7 @@ lits_last_53_encodeBlockSIMDDictBAsm1K:
 
 exit1_0_34_encodeBlockSIMDDictBAsm1K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000001, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm1K
 
@@ -111492,7 +111492,7 @@ match_esc_54_encodeBlockSIMDDictBAsm1K:
 	LEAQ -33(R10), R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R10
-	MOVB R8, 98409(R9)(R10*1)
+	MOVB R8, 196713(R9)(R10*1)
 	INCQ R10
 	MOVQ R10, 24(R9)
 	ORQ  $0x00000084, CX
@@ -111502,7 +111502,7 @@ match_big_56_encodeBlockSIMDDictBAsm1K:
 	MOVQ $0x000000ff, R8
 	MOVQ st+0(FP), R9
 	MOVQ 24(R9), R11
-	MOVB R8, 98409(R9)(R11*1)
+	MOVB R8, 196713(R9)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R9)
 	ORQ  $0x00000084, CX
@@ -111544,15 +111544,15 @@ return_encodeBlockSIMDDictBAsm1K:
 	MOVQ CX, (AX)
 	MOVQ 32(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00008069, CX
+	SUBQ $0x00010069, CX
 	MOVQ CX, 8(AX)
 	MOVQ 40(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00010069, CX
+	SUBQ $0x00020069, CX
 	MOVQ CX, 16(AX)
 	MOVQ 48(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00028069, CX
+	SUBQ $0x00050069, CX
 	MOVQ CX, 32(AX)
 	MOVQ 80(SP), CX
 	MOVQ CX, 56(AX)
@@ -111593,13 +111593,13 @@ TEXT ·encodeBlockSIMDDictBPhrasesAsm64K(SB), $200-128
 	MOVQ    (AX), BX
 	MOVQ    BX, 24(SP)
 	MOVQ    8(AX), BX
-	LEAQ    32873(AX)(BX*1), BX
+	LEAQ    65641(AX)(BX*1), BX
 	MOVQ    BX, 32(SP)
 	MOVQ    16(AX), BX
-	LEAQ    65641(AX)(BX*1), BX
+	LEAQ    131177(AX)(BX*1), BX
 	MOVQ    BX, 40(SP)
 	MOVQ    32(AX), BX
-	LEAQ    163945(AX)(BX*1), BX
+	LEAQ    327785(AX)(BX*1), BX
 	MOVQ    BX, 48(SP)
 	MOVQ    56(AX), BX
 	MOVQ    BX, 80(SP)
@@ -111607,7 +111607,7 @@ TEXT ·encodeBlockSIMDDictBPhrasesAsm64K(SB), $200-128
 	MOVQ    BX, 64(SP)
 	MOVQ    64(AX), BX
 	MOVQ    BX, 8(SP)
-	MOVQ    295056(AX), BX
+	MOVQ    589968(AX), BX
 	MOVQ    BX, 88(SP)
 	LEAQ    1(DX), BX
 	SUBQ    72(AX), BX
@@ -111630,7 +111630,7 @@ TEXT ·encodeBlockSIMDDictBPhrasesAsm64K(SB), $200-128
 	MOVQ    tab+32(FP), BX
 	MOVQ    $0x0000cf1bbcdcbf9b, DI
 	MOVQ    st+0(FP), R8
-	CMPQ    295024(R8), $0x01
+	CMPQ    589936(R8), $0x01
 	JEQ     post_encodeBlockSIMDDictBPhrasesAsm64K
 	MOVQ    $0x00000001, R8
 	CMPQ    AX, R8
@@ -112133,7 +112133,7 @@ match_tok_21_encodeBlockSIMDDictBPhrasesAsm64K:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_1_19_encodeBlockSIMDDictBPhrasesAsm64K
 
 post_encodeBlockSIMDDictBPhrasesAsm64K:
@@ -112390,7 +112390,7 @@ match_tok_34_encodeBlockSIMDDictBPhrasesAsm64K:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_1_19_encodeBlockSIMDDictBPhrasesAsm64K
 	JMP  post_encodeBlockSIMDDictBPhrasesAsm64K
 
@@ -112577,7 +112577,7 @@ lits_done_40_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
 	INCQ 88(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_1_19_encodeBlockSIMDDictBPhrasesAsm64K
 	JMP  post_encodeBlockSIMDDictBPhrasesAsm64K
 
@@ -112678,7 +112678,7 @@ match_tok_53_encodeBlockSIMDDictBPhrasesAsm64K:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_0_51_encodeBlockSIMDDictBPhrasesAsm64K
 	CMPQ AX, SI
 	JGE  exit0_0_1_encodeBlockSIMDDictBPhrasesAsm64K
@@ -112687,22 +112687,22 @@ match_tok_53_encodeBlockSIMDDictBPhrasesAsm64K:
 
 exit0_0_1_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000000, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm64K
 
 exit2_1_14_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R10, 295048(CX)
-	MOVQ $0x00000001, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R10, 589960(CX)
+	MOVQ $0x00000001, 589936(CX)
 	MOVQ $0x00000002, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm64K
 
 split_16_encodeBlockSIMDDictBPhrasesAsm64K:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R10, $0x20
 	JB   split_short_54_encodeBlockSIMDDictBPhrasesAsm64K
@@ -112718,7 +112718,7 @@ lits_long_17_encodeBlockSIMDDictBPhrasesAsm64K:
 	LEAQ -33(R9), R14
 	MOVQ st+0(FP), R15
 	MOVQ 24(R15), BP
-	MOVB R14, 98409(R15)(BP*1)
+	MOVB R14, 196713(R15)(BP*1)
 	INCQ BP
 	MOVQ BP, 24(R15)
 	LEAQ -32(R9), R14
@@ -112746,7 +112746,7 @@ lits_last_56_encodeBlockSIMDDictBPhrasesAsm64K:
 
 exit1_1_19_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000001, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm64K
 
@@ -112760,7 +112760,7 @@ match_esc_57_encodeBlockSIMDDictBPhrasesAsm64K:
 	LEAQ -33(R11), R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB R9, 98409(R10)(R11*1)
+	MOVB R9, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, R8
@@ -112770,7 +112770,7 @@ match_big_59_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVQ $0x000000ff, R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R12
-	MOVB R9, 98409(R10)(R12*1)
+	MOVB R9, 196713(R10)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R10)
 	ORQ  $0x00000084, R8
@@ -112808,16 +112808,16 @@ match_rest_60_encodeBlockSIMDDictBPhrasesAsm64K:
 
 exit2_1_30_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R10, 295048(CX)
-	MOVQ $0x00000001, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R10, 589960(CX)
+	MOVQ $0x00000001, 589936(CX)
 	MOVQ $0x00000002, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm64K
 
 split_32_encodeBlockSIMDDictBPhrasesAsm64K:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R10, $0x20
 	JB   split_short_62_encodeBlockSIMDDictBPhrasesAsm64K
@@ -112839,7 +112839,7 @@ match_esc_63_encodeBlockSIMDDictBPhrasesAsm64K:
 	LEAQ -33(R9), R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB R9, 98409(R10)(R11*1)
+	MOVB R9, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, R8
@@ -112849,7 +112849,7 @@ match_big_65_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVQ $0x000000ff, R10
 	MOVQ st+0(FP), R11
 	MOVQ 24(R11), R12
-	MOVB R10, 98409(R11)(R12*1)
+	MOVB R10, 196713(R11)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R11)
 	ORQ  $0x00000084, R8
@@ -112887,11 +112887,11 @@ match_rest_66_encodeBlockSIMDDictBPhrasesAsm64K:
 
 exit4_1_38_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R9, 295048(CX)
-	MOVQ $0x00000001, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R9, 589960(CX)
+	MOVQ $0x00000001, 589936(CX)
 	MOVQ $0x00000004, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm64K
 
@@ -112899,7 +112899,7 @@ lits_long_39_encodeBlockSIMDDictBPhrasesAsm64K:
 	LEAQ -33(R10), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(R10), R13
@@ -112927,15 +112927,15 @@ lits_last_69_encodeBlockSIMDDictBPhrasesAsm64K:
 
 exit3_0_46_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ $0x00000000, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ $0x00000000, 589936(CX)
 	MOVQ $0x00000003, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm64K
 
 split_48_encodeBlockSIMDDictBPhrasesAsm64K:
-	MOVQ $0x00008000, R12
+	MOVQ $0x0000ffff, R12
 	SUBQ 24(SP), R12
 	CMPQ R10, $0x20
 	JB   split_short_70_encodeBlockSIMDDictBPhrasesAsm64K
@@ -112951,7 +112951,7 @@ lits_long_49_encodeBlockSIMDDictBPhrasesAsm64K:
 	LEAQ -33(R9), R14
 	MOVQ st+0(FP), R15
 	MOVQ 24(R15), BP
-	MOVB R14, 98409(R15)(BP*1)
+	MOVB R14, 196713(R15)(BP*1)
 	INCQ BP
 	MOVQ BP, 24(R15)
 	LEAQ -32(R9), R14
@@ -112979,7 +112979,7 @@ lits_last_72_encodeBlockSIMDDictBPhrasesAsm64K:
 
 exit1_0_51_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000001, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm64K
 
@@ -112993,7 +112993,7 @@ match_esc_73_encodeBlockSIMDDictBPhrasesAsm64K:
 	LEAQ -33(R11), R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB R9, 98409(R10)(R11*1)
+	MOVB R9, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, R8
@@ -113003,7 +113003,7 @@ match_big_75_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVQ $0x000000ff, R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R12
-	MOVB R9, 98409(R10)(R12*1)
+	MOVB R9, 196713(R10)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R10)
 	ORQ  $0x00000084, R8
@@ -113045,15 +113045,15 @@ return_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVQ CX, (AX)
 	MOVQ 32(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00008069, CX
+	SUBQ $0x00010069, CX
 	MOVQ CX, 8(AX)
 	MOVQ 40(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00010069, CX
+	SUBQ $0x00020069, CX
 	MOVQ CX, 16(AX)
 	MOVQ 48(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00028069, CX
+	SUBQ $0x00050069, CX
 	MOVQ CX, 32(AX)
 	MOVQ 80(SP), CX
 	MOVQ CX, 56(AX)
@@ -113062,7 +113062,7 @@ return_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVQ 8(SP), CX
 	MOVQ CX, 64(AX)
 	MOVQ 88(SP), CX
-	MOVQ CX, 295056(AX)
+	MOVQ CX, 589968(AX)
 	MOVQ src_base+8(FP), CX
 	INCQ CX
 	SUBQ 16(SP), CX
@@ -113096,13 +113096,13 @@ TEXT ·encodeBlockSIMDDictBPhrasesAsm16K(SB), $200-128
 	MOVQ    (AX), BX
 	MOVQ    BX, 24(SP)
 	MOVQ    8(AX), BX
-	LEAQ    32873(AX)(BX*1), BX
+	LEAQ    65641(AX)(BX*1), BX
 	MOVQ    BX, 32(SP)
 	MOVQ    16(AX), BX
-	LEAQ    65641(AX)(BX*1), BX
+	LEAQ    131177(AX)(BX*1), BX
 	MOVQ    BX, 40(SP)
 	MOVQ    32(AX), BX
-	LEAQ    163945(AX)(BX*1), BX
+	LEAQ    327785(AX)(BX*1), BX
 	MOVQ    BX, 48(SP)
 	MOVQ    56(AX), BX
 	MOVQ    BX, 80(SP)
@@ -113110,7 +113110,7 @@ TEXT ·encodeBlockSIMDDictBPhrasesAsm16K(SB), $200-128
 	MOVQ    BX, 64(SP)
 	MOVQ    64(AX), BX
 	MOVQ    BX, 8(SP)
-	MOVQ    295056(AX), BX
+	MOVQ    589968(AX), BX
 	MOVQ    BX, 88(SP)
 	LEAQ    1(DX), BX
 	SUBQ    72(AX), BX
@@ -113133,7 +113133,7 @@ TEXT ·encodeBlockSIMDDictBPhrasesAsm16K(SB), $200-128
 	MOVQ    tab+32(FP), BX
 	MOVQ    $0x000000cf1bbcdcbb, DI
 	MOVQ    st+0(FP), R8
-	CMPQ    295024(R8), $0x01
+	CMPQ    589936(R8), $0x01
 	JEQ     post_encodeBlockSIMDDictBPhrasesAsm16K
 	MOVQ    $0x00000001, R8
 	CMPQ    AX, R8
@@ -113636,7 +113636,7 @@ match_tok_21_encodeBlockSIMDDictBPhrasesAsm16K:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_1_19_encodeBlockSIMDDictBPhrasesAsm16K
 
 post_encodeBlockSIMDDictBPhrasesAsm16K:
@@ -113893,7 +113893,7 @@ match_tok_34_encodeBlockSIMDDictBPhrasesAsm16K:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_1_19_encodeBlockSIMDDictBPhrasesAsm16K
 	JMP  post_encodeBlockSIMDDictBPhrasesAsm16K
 
@@ -114080,7 +114080,7 @@ lits_done_40_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
 	INCQ 88(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_1_19_encodeBlockSIMDDictBPhrasesAsm16K
 	JMP  post_encodeBlockSIMDDictBPhrasesAsm16K
 
@@ -114181,7 +114181,7 @@ match_tok_53_encodeBlockSIMDDictBPhrasesAsm16K:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_0_51_encodeBlockSIMDDictBPhrasesAsm16K
 	CMPQ AX, SI
 	JGE  exit0_0_1_encodeBlockSIMDDictBPhrasesAsm16K
@@ -114190,22 +114190,22 @@ match_tok_53_encodeBlockSIMDDictBPhrasesAsm16K:
 
 exit0_0_1_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000000, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm16K
 
 exit2_1_14_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R10, 295048(CX)
-	MOVQ $0x00000001, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R10, 589960(CX)
+	MOVQ $0x00000001, 589936(CX)
 	MOVQ $0x00000002, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm16K
 
 split_16_encodeBlockSIMDDictBPhrasesAsm16K:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R10, $0x20
 	JB   split_short_54_encodeBlockSIMDDictBPhrasesAsm16K
@@ -114221,7 +114221,7 @@ lits_long_17_encodeBlockSIMDDictBPhrasesAsm16K:
 	LEAQ -33(R9), R14
 	MOVQ st+0(FP), R15
 	MOVQ 24(R15), BP
-	MOVB R14, 98409(R15)(BP*1)
+	MOVB R14, 196713(R15)(BP*1)
 	INCQ BP
 	MOVQ BP, 24(R15)
 	LEAQ -32(R9), R14
@@ -114249,7 +114249,7 @@ lits_last_56_encodeBlockSIMDDictBPhrasesAsm16K:
 
 exit1_1_19_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000001, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm16K
 
@@ -114263,7 +114263,7 @@ match_esc_57_encodeBlockSIMDDictBPhrasesAsm16K:
 	LEAQ -33(R11), R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB R9, 98409(R10)(R11*1)
+	MOVB R9, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, R8
@@ -114273,7 +114273,7 @@ match_big_59_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVQ $0x000000ff, R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R12
-	MOVB R9, 98409(R10)(R12*1)
+	MOVB R9, 196713(R10)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R10)
 	ORQ  $0x00000084, R8
@@ -114311,16 +114311,16 @@ match_rest_60_encodeBlockSIMDDictBPhrasesAsm16K:
 
 exit2_1_30_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R10, 295048(CX)
-	MOVQ $0x00000001, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R10, 589960(CX)
+	MOVQ $0x00000001, 589936(CX)
 	MOVQ $0x00000002, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm16K
 
 split_32_encodeBlockSIMDDictBPhrasesAsm16K:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R10, $0x20
 	JB   split_short_62_encodeBlockSIMDDictBPhrasesAsm16K
@@ -114342,7 +114342,7 @@ match_esc_63_encodeBlockSIMDDictBPhrasesAsm16K:
 	LEAQ -33(R9), R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB R9, 98409(R10)(R11*1)
+	MOVB R9, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, R8
@@ -114352,7 +114352,7 @@ match_big_65_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVQ $0x000000ff, R10
 	MOVQ st+0(FP), R11
 	MOVQ 24(R11), R12
-	MOVB R10, 98409(R11)(R12*1)
+	MOVB R10, 196713(R11)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R11)
 	ORQ  $0x00000084, R8
@@ -114390,11 +114390,11 @@ match_rest_66_encodeBlockSIMDDictBPhrasesAsm16K:
 
 exit4_1_38_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R9, 295048(CX)
-	MOVQ $0x00000001, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R9, 589960(CX)
+	MOVQ $0x00000001, 589936(CX)
 	MOVQ $0x00000004, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm16K
 
@@ -114402,7 +114402,7 @@ lits_long_39_encodeBlockSIMDDictBPhrasesAsm16K:
 	LEAQ -33(R10), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(R10), R13
@@ -114430,15 +114430,15 @@ lits_last_69_encodeBlockSIMDDictBPhrasesAsm16K:
 
 exit3_0_46_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ $0x00000000, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ $0x00000000, 589936(CX)
 	MOVQ $0x00000003, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm16K
 
 split_48_encodeBlockSIMDDictBPhrasesAsm16K:
-	MOVQ $0x00008000, R12
+	MOVQ $0x0000ffff, R12
 	SUBQ 24(SP), R12
 	CMPQ R10, $0x20
 	JB   split_short_70_encodeBlockSIMDDictBPhrasesAsm16K
@@ -114454,7 +114454,7 @@ lits_long_49_encodeBlockSIMDDictBPhrasesAsm16K:
 	LEAQ -33(R9), R14
 	MOVQ st+0(FP), R15
 	MOVQ 24(R15), BP
-	MOVB R14, 98409(R15)(BP*1)
+	MOVB R14, 196713(R15)(BP*1)
 	INCQ BP
 	MOVQ BP, 24(R15)
 	LEAQ -32(R9), R14
@@ -114482,7 +114482,7 @@ lits_last_72_encodeBlockSIMDDictBPhrasesAsm16K:
 
 exit1_0_51_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000001, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm16K
 
@@ -114496,7 +114496,7 @@ match_esc_73_encodeBlockSIMDDictBPhrasesAsm16K:
 	LEAQ -33(R11), R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB R9, 98409(R10)(R11*1)
+	MOVB R9, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, R8
@@ -114506,7 +114506,7 @@ match_big_75_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVQ $0x000000ff, R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R12
-	MOVB R9, 98409(R10)(R12*1)
+	MOVB R9, 196713(R10)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R10)
 	ORQ  $0x00000084, R8
@@ -114548,15 +114548,15 @@ return_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVQ CX, (AX)
 	MOVQ 32(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00008069, CX
+	SUBQ $0x00010069, CX
 	MOVQ CX, 8(AX)
 	MOVQ 40(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00010069, CX
+	SUBQ $0x00020069, CX
 	MOVQ CX, 16(AX)
 	MOVQ 48(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00028069, CX
+	SUBQ $0x00050069, CX
 	MOVQ CX, 32(AX)
 	MOVQ 80(SP), CX
 	MOVQ CX, 56(AX)
@@ -114565,7 +114565,7 @@ return_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVQ 8(SP), CX
 	MOVQ CX, 64(AX)
 	MOVQ 88(SP), CX
-	MOVQ CX, 295056(AX)
+	MOVQ CX, 589968(AX)
 	MOVQ src_base+8(FP), CX
 	INCQ CX
 	SUBQ 16(SP), CX
@@ -114599,13 +114599,13 @@ TEXT ·encodeBlockSIMDDictBPhrasesAsm4K(SB), $200-128
 	MOVQ    (AX), BX
 	MOVQ    BX, 24(SP)
 	MOVQ    8(AX), BX
-	LEAQ    32873(AX)(BX*1), BX
+	LEAQ    65641(AX)(BX*1), BX
 	MOVQ    BX, 32(SP)
 	MOVQ    16(AX), BX
-	LEAQ    65641(AX)(BX*1), BX
+	LEAQ    131177(AX)(BX*1), BX
 	MOVQ    BX, 40(SP)
 	MOVQ    32(AX), BX
-	LEAQ    163945(AX)(BX*1), BX
+	LEAQ    327785(AX)(BX*1), BX
 	MOVQ    BX, 48(SP)
 	MOVQ    56(AX), BX
 	MOVQ    BX, 80(SP)
@@ -114613,7 +114613,7 @@ TEXT ·encodeBlockSIMDDictBPhrasesAsm4K(SB), $200-128
 	MOVQ    BX, 64(SP)
 	MOVQ    64(AX), BX
 	MOVQ    BX, 8(SP)
-	MOVQ    295056(AX), BX
+	MOVQ    589968(AX), BX
 	MOVQ    BX, 88(SP)
 	LEAQ    1(DX), BX
 	SUBQ    72(AX), BX
@@ -114636,7 +114636,7 @@ TEXT ·encodeBlockSIMDDictBPhrasesAsm4K(SB), $200-128
 	MOVQ    tab+32(FP), BX
 	MOVQ    $0x9e3779b1, DI
 	MOVQ    st+0(FP), R8
-	CMPQ    295024(R8), $0x01
+	CMPQ    589936(R8), $0x01
 	JEQ     post_encodeBlockSIMDDictBPhrasesAsm4K
 	MOVQ    $0x00000001, R8
 	CMPQ    AX, R8
@@ -115139,7 +115139,7 @@ match_tok_21_encodeBlockSIMDDictBPhrasesAsm4K:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_1_19_encodeBlockSIMDDictBPhrasesAsm4K
 
 post_encodeBlockSIMDDictBPhrasesAsm4K:
@@ -115396,7 +115396,7 @@ match_tok_34_encodeBlockSIMDDictBPhrasesAsm4K:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_1_19_encodeBlockSIMDDictBPhrasesAsm4K
 	JMP  post_encodeBlockSIMDDictBPhrasesAsm4K
 
@@ -115583,7 +115583,7 @@ lits_done_40_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
 	INCQ 88(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_1_19_encodeBlockSIMDDictBPhrasesAsm4K
 	JMP  post_encodeBlockSIMDDictBPhrasesAsm4K
 
@@ -115684,7 +115684,7 @@ match_tok_53_encodeBlockSIMDDictBPhrasesAsm4K:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_0_51_encodeBlockSIMDDictBPhrasesAsm4K
 	CMPQ AX, SI
 	JGE  exit0_0_1_encodeBlockSIMDDictBPhrasesAsm4K
@@ -115693,22 +115693,22 @@ match_tok_53_encodeBlockSIMDDictBPhrasesAsm4K:
 
 exit0_0_1_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000000, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm4K
 
 exit2_1_14_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R10, 295048(CX)
-	MOVQ $0x00000001, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R10, 589960(CX)
+	MOVQ $0x00000001, 589936(CX)
 	MOVQ $0x00000002, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm4K
 
 split_16_encodeBlockSIMDDictBPhrasesAsm4K:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R10, $0x20
 	JB   split_short_54_encodeBlockSIMDDictBPhrasesAsm4K
@@ -115724,7 +115724,7 @@ lits_long_17_encodeBlockSIMDDictBPhrasesAsm4K:
 	LEAQ -33(R9), R14
 	MOVQ st+0(FP), R15
 	MOVQ 24(R15), BP
-	MOVB R14, 98409(R15)(BP*1)
+	MOVB R14, 196713(R15)(BP*1)
 	INCQ BP
 	MOVQ BP, 24(R15)
 	LEAQ -32(R9), R14
@@ -115752,7 +115752,7 @@ lits_last_56_encodeBlockSIMDDictBPhrasesAsm4K:
 
 exit1_1_19_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000001, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm4K
 
@@ -115766,7 +115766,7 @@ match_esc_57_encodeBlockSIMDDictBPhrasesAsm4K:
 	LEAQ -33(R11), R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB R9, 98409(R10)(R11*1)
+	MOVB R9, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, R8
@@ -115776,7 +115776,7 @@ match_big_59_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVQ $0x000000ff, R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R12
-	MOVB R9, 98409(R10)(R12*1)
+	MOVB R9, 196713(R10)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R10)
 	ORQ  $0x00000084, R8
@@ -115814,16 +115814,16 @@ match_rest_60_encodeBlockSIMDDictBPhrasesAsm4K:
 
 exit2_1_30_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R10, 295048(CX)
-	MOVQ $0x00000001, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R10, 589960(CX)
+	MOVQ $0x00000001, 589936(CX)
 	MOVQ $0x00000002, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm4K
 
 split_32_encodeBlockSIMDDictBPhrasesAsm4K:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R10, $0x20
 	JB   split_short_62_encodeBlockSIMDDictBPhrasesAsm4K
@@ -115845,7 +115845,7 @@ match_esc_63_encodeBlockSIMDDictBPhrasesAsm4K:
 	LEAQ -33(R9), R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB R9, 98409(R10)(R11*1)
+	MOVB R9, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, R8
@@ -115855,7 +115855,7 @@ match_big_65_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVQ $0x000000ff, R10
 	MOVQ st+0(FP), R11
 	MOVQ 24(R11), R12
-	MOVB R10, 98409(R11)(R12*1)
+	MOVB R10, 196713(R11)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R11)
 	ORQ  $0x00000084, R8
@@ -115893,11 +115893,11 @@ match_rest_66_encodeBlockSIMDDictBPhrasesAsm4K:
 
 exit4_1_38_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R9, 295048(CX)
-	MOVQ $0x00000001, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R9, 589960(CX)
+	MOVQ $0x00000001, 589936(CX)
 	MOVQ $0x00000004, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm4K
 
@@ -115905,7 +115905,7 @@ lits_long_39_encodeBlockSIMDDictBPhrasesAsm4K:
 	LEAQ -33(R10), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(R10), R13
@@ -115933,15 +115933,15 @@ lits_last_69_encodeBlockSIMDDictBPhrasesAsm4K:
 
 exit3_0_46_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ $0x00000000, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ $0x00000000, 589936(CX)
 	MOVQ $0x00000003, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm4K
 
 split_48_encodeBlockSIMDDictBPhrasesAsm4K:
-	MOVQ $0x00008000, R12
+	MOVQ $0x0000ffff, R12
 	SUBQ 24(SP), R12
 	CMPQ R10, $0x20
 	JB   split_short_70_encodeBlockSIMDDictBPhrasesAsm4K
@@ -115957,7 +115957,7 @@ lits_long_49_encodeBlockSIMDDictBPhrasesAsm4K:
 	LEAQ -33(R9), R14
 	MOVQ st+0(FP), R15
 	MOVQ 24(R15), BP
-	MOVB R14, 98409(R15)(BP*1)
+	MOVB R14, 196713(R15)(BP*1)
 	INCQ BP
 	MOVQ BP, 24(R15)
 	LEAQ -32(R9), R14
@@ -115985,7 +115985,7 @@ lits_last_72_encodeBlockSIMDDictBPhrasesAsm4K:
 
 exit1_0_51_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000001, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm4K
 
@@ -115999,7 +115999,7 @@ match_esc_73_encodeBlockSIMDDictBPhrasesAsm4K:
 	LEAQ -33(R11), R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB R9, 98409(R10)(R11*1)
+	MOVB R9, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, R8
@@ -116009,7 +116009,7 @@ match_big_75_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVQ $0x000000ff, R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R12
-	MOVB R9, 98409(R10)(R12*1)
+	MOVB R9, 196713(R10)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R10)
 	ORQ  $0x00000084, R8
@@ -116051,15 +116051,15 @@ return_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVQ CX, (AX)
 	MOVQ 32(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00008069, CX
+	SUBQ $0x00010069, CX
 	MOVQ CX, 8(AX)
 	MOVQ 40(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00010069, CX
+	SUBQ $0x00020069, CX
 	MOVQ CX, 16(AX)
 	MOVQ 48(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00028069, CX
+	SUBQ $0x00050069, CX
 	MOVQ CX, 32(AX)
 	MOVQ 80(SP), CX
 	MOVQ CX, 56(AX)
@@ -116068,7 +116068,7 @@ return_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVQ 8(SP), CX
 	MOVQ CX, 64(AX)
 	MOVQ 88(SP), CX
-	MOVQ CX, 295056(AX)
+	MOVQ CX, 589968(AX)
 	MOVQ src_base+8(FP), CX
 	INCQ CX
 	SUBQ 16(SP), CX
@@ -116102,13 +116102,13 @@ TEXT ·encodeBlockSIMDDictBPhrasesAsm1K(SB), $200-128
 	MOVQ    (AX), BX
 	MOVQ    BX, 24(SP)
 	MOVQ    8(AX), BX
-	LEAQ    32873(AX)(BX*1), BX
+	LEAQ    65641(AX)(BX*1), BX
 	MOVQ    BX, 32(SP)
 	MOVQ    16(AX), BX
-	LEAQ    65641(AX)(BX*1), BX
+	LEAQ    131177(AX)(BX*1), BX
 	MOVQ    BX, 40(SP)
 	MOVQ    32(AX), BX
-	LEAQ    163945(AX)(BX*1), BX
+	LEAQ    327785(AX)(BX*1), BX
 	MOVQ    BX, 48(SP)
 	MOVQ    56(AX), BX
 	MOVQ    BX, 80(SP)
@@ -116116,7 +116116,7 @@ TEXT ·encodeBlockSIMDDictBPhrasesAsm1K(SB), $200-128
 	MOVQ    BX, 64(SP)
 	MOVQ    64(AX), BX
 	MOVQ    BX, 8(SP)
-	MOVQ    295056(AX), BX
+	MOVQ    589968(AX), BX
 	MOVQ    BX, 88(SP)
 	LEAQ    1(DX), BX
 	SUBQ    72(AX), BX
@@ -116139,7 +116139,7 @@ TEXT ·encodeBlockSIMDDictBPhrasesAsm1K(SB), $200-128
 	MOVQ    tab+32(FP), BX
 	MOVQ    $0x9e3779b1, DI
 	MOVQ    st+0(FP), R8
-	CMPQ    295024(R8), $0x01
+	CMPQ    589936(R8), $0x01
 	JEQ     post_encodeBlockSIMDDictBPhrasesAsm1K
 	MOVQ    $0x00000001, R8
 	CMPQ    AX, R8
@@ -116642,7 +116642,7 @@ match_tok_21_encodeBlockSIMDDictBPhrasesAsm1K:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_1_19_encodeBlockSIMDDictBPhrasesAsm1K
 
 post_encodeBlockSIMDDictBPhrasesAsm1K:
@@ -116899,7 +116899,7 @@ match_tok_34_encodeBlockSIMDDictBPhrasesAsm1K:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_1_19_encodeBlockSIMDDictBPhrasesAsm1K
 	JMP  post_encodeBlockSIMDDictBPhrasesAsm1K
 
@@ -117086,7 +117086,7 @@ lits_done_40_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
 	INCQ 88(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_1_19_encodeBlockSIMDDictBPhrasesAsm1K
 	JMP  post_encodeBlockSIMDDictBPhrasesAsm1K
 
@@ -117187,7 +117187,7 @@ match_tok_53_encodeBlockSIMDDictBPhrasesAsm1K:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_0_51_encodeBlockSIMDDictBPhrasesAsm1K
 	CMPQ AX, SI
 	JGE  exit0_0_1_encodeBlockSIMDDictBPhrasesAsm1K
@@ -117196,22 +117196,22 @@ match_tok_53_encodeBlockSIMDDictBPhrasesAsm1K:
 
 exit0_0_1_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000000, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm1K
 
 exit2_1_14_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R10, 295048(CX)
-	MOVQ $0x00000001, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R10, 589960(CX)
+	MOVQ $0x00000001, 589936(CX)
 	MOVQ $0x00000002, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm1K
 
 split_16_encodeBlockSIMDDictBPhrasesAsm1K:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R10, $0x20
 	JB   split_short_54_encodeBlockSIMDDictBPhrasesAsm1K
@@ -117227,7 +117227,7 @@ lits_long_17_encodeBlockSIMDDictBPhrasesAsm1K:
 	LEAQ -33(R9), R14
 	MOVQ st+0(FP), R15
 	MOVQ 24(R15), BP
-	MOVB R14, 98409(R15)(BP*1)
+	MOVB R14, 196713(R15)(BP*1)
 	INCQ BP
 	MOVQ BP, 24(R15)
 	LEAQ -32(R9), R14
@@ -117255,7 +117255,7 @@ lits_last_56_encodeBlockSIMDDictBPhrasesAsm1K:
 
 exit1_1_19_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000001, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm1K
 
@@ -117269,7 +117269,7 @@ match_esc_57_encodeBlockSIMDDictBPhrasesAsm1K:
 	LEAQ -33(R11), R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB R9, 98409(R10)(R11*1)
+	MOVB R9, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, R8
@@ -117279,7 +117279,7 @@ match_big_59_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVQ $0x000000ff, R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R12
-	MOVB R9, 98409(R10)(R12*1)
+	MOVB R9, 196713(R10)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R10)
 	ORQ  $0x00000084, R8
@@ -117317,16 +117317,16 @@ match_rest_60_encodeBlockSIMDDictBPhrasesAsm1K:
 
 exit2_1_30_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R10, 295048(CX)
-	MOVQ $0x00000001, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R10, 589960(CX)
+	MOVQ $0x00000001, 589936(CX)
 	MOVQ $0x00000002, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm1K
 
 split_32_encodeBlockSIMDDictBPhrasesAsm1K:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R10, $0x20
 	JB   split_short_62_encodeBlockSIMDDictBPhrasesAsm1K
@@ -117348,7 +117348,7 @@ match_esc_63_encodeBlockSIMDDictBPhrasesAsm1K:
 	LEAQ -33(R9), R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB R9, 98409(R10)(R11*1)
+	MOVB R9, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, R8
@@ -117358,7 +117358,7 @@ match_big_65_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVQ $0x000000ff, R10
 	MOVQ st+0(FP), R11
 	MOVQ 24(R11), R12
-	MOVB R10, 98409(R11)(R12*1)
+	MOVB R10, 196713(R11)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R11)
 	ORQ  $0x00000084, R8
@@ -117396,11 +117396,11 @@ match_rest_66_encodeBlockSIMDDictBPhrasesAsm1K:
 
 exit4_1_38_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R9, 295048(CX)
-	MOVQ $0x00000001, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R9, 589960(CX)
+	MOVQ $0x00000001, 589936(CX)
 	MOVQ $0x00000004, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm1K
 
@@ -117408,7 +117408,7 @@ lits_long_39_encodeBlockSIMDDictBPhrasesAsm1K:
 	LEAQ -33(R10), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(R10), R13
@@ -117436,15 +117436,15 @@ lits_last_69_encodeBlockSIMDDictBPhrasesAsm1K:
 
 exit3_0_46_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ $0x00000000, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ $0x00000000, 589936(CX)
 	MOVQ $0x00000003, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm1K
 
 split_48_encodeBlockSIMDDictBPhrasesAsm1K:
-	MOVQ $0x00008000, R12
+	MOVQ $0x0000ffff, R12
 	SUBQ 24(SP), R12
 	CMPQ R10, $0x20
 	JB   split_short_70_encodeBlockSIMDDictBPhrasesAsm1K
@@ -117460,7 +117460,7 @@ lits_long_49_encodeBlockSIMDDictBPhrasesAsm1K:
 	LEAQ -33(R9), R14
 	MOVQ st+0(FP), R15
 	MOVQ 24(R15), BP
-	MOVB R14, 98409(R15)(BP*1)
+	MOVB R14, 196713(R15)(BP*1)
 	INCQ BP
 	MOVQ BP, 24(R15)
 	LEAQ -32(R9), R14
@@ -117488,7 +117488,7 @@ lits_last_72_encodeBlockSIMDDictBPhrasesAsm1K:
 
 exit1_0_51_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000001, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm1K
 
@@ -117502,7 +117502,7 @@ match_esc_73_encodeBlockSIMDDictBPhrasesAsm1K:
 	LEAQ -33(R11), R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB R9, 98409(R10)(R11*1)
+	MOVB R9, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, R8
@@ -117512,7 +117512,7 @@ match_big_75_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVQ $0x000000ff, R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R12
-	MOVB R9, 98409(R10)(R12*1)
+	MOVB R9, 196713(R10)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R10)
 	ORQ  $0x00000084, R8
@@ -117554,15 +117554,15 @@ return_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVQ CX, (AX)
 	MOVQ 32(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00008069, CX
+	SUBQ $0x00010069, CX
 	MOVQ CX, 8(AX)
 	MOVQ 40(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00010069, CX
+	SUBQ $0x00020069, CX
 	MOVQ CX, 16(AX)
 	MOVQ 48(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00028069, CX
+	SUBQ $0x00050069, CX
 	MOVQ CX, 32(AX)
 	MOVQ 80(SP), CX
 	MOVQ CX, 56(AX)
@@ -117571,7 +117571,7 @@ return_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVQ 8(SP), CX
 	MOVQ CX, 64(AX)
 	MOVQ 88(SP), CX
-	MOVQ CX, 295056(AX)
+	MOVQ CX, 589968(AX)
 	MOVQ src_base+8(FP), CX
 	INCQ CX
 	SUBQ 16(SP), CX
@@ -117605,13 +117605,13 @@ TEXT ·encodeBlockSIMDPhrasesAsm64K(SB), $192-104
 	MOVQ    (AX), BX
 	MOVQ    BX, 24(SP)
 	MOVQ    8(AX), BX
-	LEAQ    32873(AX)(BX*1), BX
+	LEAQ    65641(AX)(BX*1), BX
 	MOVQ    BX, 32(SP)
 	MOVQ    16(AX), BX
-	LEAQ    65641(AX)(BX*1), BX
+	LEAQ    131177(AX)(BX*1), BX
 	MOVQ    BX, 40(SP)
 	MOVQ    32(AX), BX
-	LEAQ    163945(AX)(BX*1), BX
+	LEAQ    327785(AX)(BX*1), BX
 	MOVQ    BX, 48(SP)
 	MOVQ    56(AX), BX
 	MOVQ    BX, 80(SP)
@@ -117619,7 +117619,7 @@ TEXT ·encodeBlockSIMDPhrasesAsm64K(SB), $192-104
 	MOVQ    BX, 64(SP)
 	MOVQ    64(AX), BX
 	MOVQ    BX, 8(SP)
-	MOVQ    295056(AX), BX
+	MOVQ    589968(AX), BX
 	MOVQ    BX, 88(SP)
 	LEAQ    1(DX), BX
 	SUBQ    72(AX), BX
@@ -117637,7 +117637,7 @@ TEXT ·encodeBlockSIMDPhrasesAsm64K(SB), $192-104
 	MOVQ    tab+32(FP), BX
 	MOVQ    $0x0000cf1bbcdcbf9b, DI
 	MOVQ    st+0(FP), R8
-	CMPQ    295024(R8), $0x01
+	CMPQ    589936(R8), $0x01
 	JEQ     post_encodeBlockSIMDPhrasesAsm64K
 	MOVQ    $0x00000001, R8
 	CMPQ    AX, R8
@@ -118109,7 +118109,7 @@ match_tok_21_encodeBlockSIMDPhrasesAsm64K:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_1_19_encodeBlockSIMDPhrasesAsm64K
 
 post_encodeBlockSIMDPhrasesAsm64K:
@@ -118355,7 +118355,7 @@ match_tok_33_encodeBlockSIMDPhrasesAsm64K:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_1_19_encodeBlockSIMDPhrasesAsm64K
 	JMP  post_encodeBlockSIMDPhrasesAsm64K
 
@@ -118542,7 +118542,7 @@ lits_done_39_encodeBlockSIMDPhrasesAsm64K:
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
 	INCQ 88(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_1_19_encodeBlockSIMDPhrasesAsm64K
 	JMP  post_encodeBlockSIMDPhrasesAsm64K
 
@@ -118643,7 +118643,7 @@ match_tok_52_encodeBlockSIMDPhrasesAsm64K:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_0_50_encodeBlockSIMDPhrasesAsm64K
 	CMPQ AX, SI
 	JGE  exit0_0_1_encodeBlockSIMDPhrasesAsm64K
@@ -118652,22 +118652,22 @@ match_tok_52_encodeBlockSIMDPhrasesAsm64K:
 
 exit0_0_1_encodeBlockSIMDPhrasesAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000000, ret+96(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm64K
 
 exit2_1_14_encodeBlockSIMDPhrasesAsm64K:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R10, 295048(CX)
-	MOVQ $0x00000001, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R10, 589960(CX)
+	MOVQ $0x00000001, 589936(CX)
 	MOVQ $0x00000002, ret+96(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm64K
 
 split_16_encodeBlockSIMDPhrasesAsm64K:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R10, $0x20
 	JB   split_short_53_encodeBlockSIMDPhrasesAsm64K
@@ -118683,7 +118683,7 @@ lits_long_17_encodeBlockSIMDPhrasesAsm64K:
 	LEAQ -33(R9), R14
 	MOVQ st+0(FP), R15
 	MOVQ 24(R15), BP
-	MOVB R14, 98409(R15)(BP*1)
+	MOVB R14, 196713(R15)(BP*1)
 	INCQ BP
 	MOVQ BP, 24(R15)
 	LEAQ -32(R9), R14
@@ -118711,7 +118711,7 @@ lits_last_55_encodeBlockSIMDPhrasesAsm64K:
 
 exit1_1_19_encodeBlockSIMDPhrasesAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000001, ret+96(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm64K
 
@@ -118725,7 +118725,7 @@ match_esc_56_encodeBlockSIMDPhrasesAsm64K:
 	LEAQ -33(R11), R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB R9, 98409(R10)(R11*1)
+	MOVB R9, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, R8
@@ -118735,7 +118735,7 @@ match_big_58_encodeBlockSIMDPhrasesAsm64K:
 	MOVQ $0x000000ff, R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R12
-	MOVB R9, 98409(R10)(R12*1)
+	MOVB R9, 196713(R10)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R10)
 	ORQ  $0x00000084, R8
@@ -118773,16 +118773,16 @@ match_rest_59_encodeBlockSIMDPhrasesAsm64K:
 
 exit2_1_29_encodeBlockSIMDPhrasesAsm64K:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R10, 295048(CX)
-	MOVQ $0x00000001, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R10, 589960(CX)
+	MOVQ $0x00000001, 589936(CX)
 	MOVQ $0x00000002, ret+96(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm64K
 
 split_31_encodeBlockSIMDPhrasesAsm64K:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R10, $0x20
 	JB   split_short_61_encodeBlockSIMDPhrasesAsm64K
@@ -118804,7 +118804,7 @@ match_esc_62_encodeBlockSIMDPhrasesAsm64K:
 	LEAQ -33(R9), R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB R9, 98409(R10)(R11*1)
+	MOVB R9, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, R8
@@ -118814,7 +118814,7 @@ match_big_64_encodeBlockSIMDPhrasesAsm64K:
 	MOVQ $0x000000ff, R10
 	MOVQ st+0(FP), R11
 	MOVQ 24(R11), R12
-	MOVB R10, 98409(R11)(R12*1)
+	MOVB R10, 196713(R11)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R11)
 	ORQ  $0x00000084, R8
@@ -118852,11 +118852,11 @@ match_rest_65_encodeBlockSIMDPhrasesAsm64K:
 
 exit4_1_37_encodeBlockSIMDPhrasesAsm64K:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R9, 295048(CX)
-	MOVQ $0x00000001, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R9, 589960(CX)
+	MOVQ $0x00000001, 589936(CX)
 	MOVQ $0x00000004, ret+96(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm64K
 
@@ -118864,7 +118864,7 @@ lits_long_38_encodeBlockSIMDPhrasesAsm64K:
 	LEAQ -33(R10), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(R10), R13
@@ -118892,15 +118892,15 @@ lits_last_68_encodeBlockSIMDPhrasesAsm64K:
 
 exit3_0_45_encodeBlockSIMDPhrasesAsm64K:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ $0x00000000, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ $0x00000000, 589936(CX)
 	MOVQ $0x00000003, ret+96(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm64K
 
 split_47_encodeBlockSIMDPhrasesAsm64K:
-	MOVQ $0x00008000, R12
+	MOVQ $0x0000ffff, R12
 	SUBQ 24(SP), R12
 	CMPQ R10, $0x20
 	JB   split_short_69_encodeBlockSIMDPhrasesAsm64K
@@ -118916,7 +118916,7 @@ lits_long_48_encodeBlockSIMDPhrasesAsm64K:
 	LEAQ -33(R9), R14
 	MOVQ st+0(FP), R15
 	MOVQ 24(R15), BP
-	MOVB R14, 98409(R15)(BP*1)
+	MOVB R14, 196713(R15)(BP*1)
 	INCQ BP
 	MOVQ BP, 24(R15)
 	LEAQ -32(R9), R14
@@ -118944,7 +118944,7 @@ lits_last_71_encodeBlockSIMDPhrasesAsm64K:
 
 exit1_0_50_encodeBlockSIMDPhrasesAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000001, ret+96(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm64K
 
@@ -118958,7 +118958,7 @@ match_esc_72_encodeBlockSIMDPhrasesAsm64K:
 	LEAQ -33(R11), R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB R9, 98409(R10)(R11*1)
+	MOVB R9, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, R8
@@ -118968,7 +118968,7 @@ match_big_74_encodeBlockSIMDPhrasesAsm64K:
 	MOVQ $0x000000ff, R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R12
-	MOVB R9, 98409(R10)(R12*1)
+	MOVB R9, 196713(R10)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R10)
 	ORQ  $0x00000084, R8
@@ -119010,15 +119010,15 @@ return_encodeBlockSIMDPhrasesAsm64K:
 	MOVQ CX, (AX)
 	MOVQ 32(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00008069, CX
+	SUBQ $0x00010069, CX
 	MOVQ CX, 8(AX)
 	MOVQ 40(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00010069, CX
+	SUBQ $0x00020069, CX
 	MOVQ CX, 16(AX)
 	MOVQ 48(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00028069, CX
+	SUBQ $0x00050069, CX
 	MOVQ CX, 32(AX)
 	MOVQ 80(SP), CX
 	MOVQ CX, 56(AX)
@@ -119027,7 +119027,7 @@ return_encodeBlockSIMDPhrasesAsm64K:
 	MOVQ 8(SP), CX
 	MOVQ CX, 64(AX)
 	MOVQ 88(SP), CX
-	MOVQ CX, 295056(AX)
+	MOVQ CX, 589968(AX)
 	MOVQ src_base+8(FP), CX
 	INCQ CX
 	SUBQ 16(SP), CX
@@ -119061,13 +119061,13 @@ TEXT ·encodeFastBlockSIMDPhrasesAsm(SB), $192-104
 	MOVQ    (AX), BX
 	MOVQ    BX, 24(SP)
 	MOVQ    8(AX), BX
-	LEAQ    32873(AX)(BX*1), BX
+	LEAQ    65641(AX)(BX*1), BX
 	MOVQ    BX, 32(SP)
 	MOVQ    16(AX), BX
-	LEAQ    65641(AX)(BX*1), BX
+	LEAQ    131177(AX)(BX*1), BX
 	MOVQ    BX, 40(SP)
 	MOVQ    32(AX), BX
-	LEAQ    163945(AX)(BX*1), BX
+	LEAQ    327785(AX)(BX*1), BX
 	MOVQ    BX, 48(SP)
 	MOVQ    56(AX), BX
 	MOVQ    BX, 80(SP)
@@ -119075,7 +119075,7 @@ TEXT ·encodeFastBlockSIMDPhrasesAsm(SB), $192-104
 	MOVQ    BX, 64(SP)
 	MOVQ    64(AX), BX
 	MOVQ    BX, 8(SP)
-	MOVQ    295056(AX), BX
+	MOVQ    589968(AX), BX
 	MOVQ    BX, 88(SP)
 	LEAQ    1(DX), BX
 	SUBQ    72(AX), BX
@@ -119093,7 +119093,7 @@ TEXT ·encodeFastBlockSIMDPhrasesAsm(SB), $192-104
 	MOVQ    tab+32(FP), BX
 	MOVQ    $0xcf1bbcdcb7a56463, DI
 	MOVQ    st+0(FP), R8
-	CMPQ    295024(R8), $0x01
+	CMPQ    589936(R8), $0x01
 	JEQ     post_encodeFastBlockSIMDPhrasesAsm
 	MOVQ    $0x00000001, R8
 	CMPQ    AX, R8
@@ -119524,7 +119524,7 @@ match_tok_20_encodeFastBlockSIMDPhrasesAsm:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_1_18_encodeFastBlockSIMDPhrasesAsm
 
 post_encodeFastBlockSIMDPhrasesAsm:
@@ -119762,7 +119762,7 @@ match_tok_33_encodeFastBlockSIMDPhrasesAsm:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_1_18_encodeFastBlockSIMDPhrasesAsm
 	JMP  post_encodeFastBlockSIMDPhrasesAsm
 
@@ -119949,7 +119949,7 @@ lits_done_39_encodeFastBlockSIMDPhrasesAsm:
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
 	INCQ 88(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_1_18_encodeFastBlockSIMDPhrasesAsm
 	JMP  post_encodeFastBlockSIMDPhrasesAsm
 
@@ -120044,7 +120044,7 @@ match_tok_53_encodeFastBlockSIMDPhrasesAsm:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_0_51_encodeFastBlockSIMDPhrasesAsm
 	CMPQ AX, SI
 	JGE  exit0_0_1_encodeFastBlockSIMDPhrasesAsm
@@ -120053,17 +120053,17 @@ match_tok_53_encodeFastBlockSIMDPhrasesAsm:
 
 exit0_0_1_encodeFastBlockSIMDPhrasesAsm:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000000, ret+96(FP)
 	JMP  return_encodeFastBlockSIMDPhrasesAsm
 
 exit2_1_12_encodeFastBlockSIMDPhrasesAsm:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R10, 295048(CX)
-	MOVQ $0x00000001, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R10, 589960(CX)
+	MOVQ $0x00000001, 589936(CX)
 	MOVQ $0x00000002, ret+96(FP)
 	JMP  return_encodeFastBlockSIMDPhrasesAsm
 
@@ -120075,7 +120075,7 @@ long_15_encodeFastBlockSIMDPhrasesAsm:
 	JMP  one_op_13_encodeFastBlockSIMDPhrasesAsm
 
 split_14_encodeFastBlockSIMDPhrasesAsm:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	LEAQ (CX)(CX*8), CX
 	SHLQ $0x05, CX
@@ -120087,7 +120087,7 @@ lits_long_16_encodeFastBlockSIMDPhrasesAsm:
 	LEAQ -33(R9), R14
 	MOVQ st+0(FP), R15
 	MOVQ 24(R15), BP
-	MOVB R14, 98409(R15)(BP*1)
+	MOVB R14, 196713(R15)(BP*1)
 	INCQ BP
 	MOVQ BP, 24(R15)
 	LEAQ -32(R9), R14
@@ -120115,7 +120115,7 @@ lits_last_56_encodeFastBlockSIMDPhrasesAsm:
 
 exit1_1_18_encodeFastBlockSIMDPhrasesAsm:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000001, ret+96(FP)
 	JMP  return_encodeFastBlockSIMDPhrasesAsm
 
@@ -120127,7 +120127,7 @@ match_esc_57_encodeFastBlockSIMDPhrasesAsm:
 	LEAQ -33(R11), R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB R9, 98409(R10)(R11*1)
+	MOVB R9, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, R8
@@ -120137,7 +120137,7 @@ match_big_59_encodeFastBlockSIMDPhrasesAsm:
 	MOVQ $0x000000ff, R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R12
-	MOVB R9, 98409(R10)(R12*1)
+	MOVB R9, 196713(R10)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R10)
 	ORQ  $0x00000084, R8
@@ -120157,11 +120157,11 @@ match_big_59_encodeFastBlockSIMDPhrasesAsm:
 
 exit2_1_28_encodeFastBlockSIMDPhrasesAsm:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R10, 295048(CX)
-	MOVQ $0x00000001, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R10, 589960(CX)
+	MOVQ $0x00000001, 589936(CX)
 	MOVQ $0x00000002, ret+96(FP)
 	JMP  return_encodeFastBlockSIMDPhrasesAsm
 
@@ -120173,7 +120173,7 @@ long_31_encodeFastBlockSIMDPhrasesAsm:
 	JMP  one_op_29_encodeFastBlockSIMDPhrasesAsm
 
 split_30_encodeFastBlockSIMDPhrasesAsm:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	LEAQ (CX)(CX*8), CX
 	SHLQ $0x05, CX
@@ -120189,7 +120189,7 @@ match_esc_62_encodeFastBlockSIMDPhrasesAsm:
 	LEAQ -33(R9), R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB R9, 98409(R10)(R11*1)
+	MOVB R9, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, R8
@@ -120199,7 +120199,7 @@ match_big_64_encodeFastBlockSIMDPhrasesAsm:
 	MOVQ $0x000000ff, R10
 	MOVQ st+0(FP), R11
 	MOVQ 24(R11), R12
-	MOVB R10, 98409(R11)(R12*1)
+	MOVB R10, 196713(R11)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R11)
 	ORQ  $0x00000084, R8
@@ -120219,11 +120219,11 @@ match_big_64_encodeFastBlockSIMDPhrasesAsm:
 
 exit4_1_37_encodeFastBlockSIMDPhrasesAsm:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R9, 295048(CX)
-	MOVQ $0x00000001, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R9, 589960(CX)
+	MOVQ $0x00000001, 589936(CX)
 	MOVQ $0x00000004, ret+96(FP)
 	JMP  return_encodeFastBlockSIMDPhrasesAsm
 
@@ -120231,7 +120231,7 @@ lits_long_38_encodeFastBlockSIMDPhrasesAsm:
 	LEAQ -33(R10), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(R10), R13
@@ -120259,10 +120259,10 @@ lits_last_67_encodeFastBlockSIMDPhrasesAsm:
 
 exit3_0_45_encodeFastBlockSIMDPhrasesAsm:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ $0x00000000, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ $0x00000000, 589936(CX)
 	MOVQ $0x00000003, ret+96(FP)
 	JMP  return_encodeFastBlockSIMDPhrasesAsm
 
@@ -120274,7 +120274,7 @@ long_48_encodeFastBlockSIMDPhrasesAsm:
 	JMP  one_op_46_encodeFastBlockSIMDPhrasesAsm
 
 split_47_encodeFastBlockSIMDPhrasesAsm:
-	MOVQ $0x00008000, R10
+	MOVQ $0x0000ffff, R10
 	SUBQ 24(SP), R10
 	LEAQ (R10)(R10*8), R10
 	SHLQ $0x05, R10
@@ -120286,7 +120286,7 @@ lits_long_49_encodeFastBlockSIMDPhrasesAsm:
 	LEAQ -33(R9), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(R9), R13
@@ -120314,7 +120314,7 @@ lits_last_70_encodeFastBlockSIMDPhrasesAsm:
 
 exit1_0_51_encodeFastBlockSIMDPhrasesAsm:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000001, ret+96(FP)
 	JMP  return_encodeFastBlockSIMDPhrasesAsm
 
@@ -120326,7 +120326,7 @@ match_esc_71_encodeFastBlockSIMDPhrasesAsm:
 	LEAQ -33(R11), R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB R9, 98409(R10)(R11*1)
+	MOVB R9, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, R8
@@ -120336,7 +120336,7 @@ match_big_73_encodeFastBlockSIMDPhrasesAsm:
 	MOVQ $0x000000ff, R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R12
-	MOVB R9, 98409(R10)(R12*1)
+	MOVB R9, 196713(R10)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R10)
 	ORQ  $0x00000084, R8
@@ -120360,15 +120360,15 @@ return_encodeFastBlockSIMDPhrasesAsm:
 	MOVQ CX, (AX)
 	MOVQ 32(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00008069, CX
+	SUBQ $0x00010069, CX
 	MOVQ CX, 8(AX)
 	MOVQ 40(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00010069, CX
+	SUBQ $0x00020069, CX
 	MOVQ CX, 16(AX)
 	MOVQ 48(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00028069, CX
+	SUBQ $0x00050069, CX
 	MOVQ CX, 32(AX)
 	MOVQ 80(SP), CX
 	MOVQ CX, 56(AX)
@@ -120377,7 +120377,7 @@ return_encodeFastBlockSIMDPhrasesAsm:
 	MOVQ 8(SP), CX
 	MOVQ CX, 64(AX)
 	MOVQ 88(SP), CX
-	MOVQ CX, 295056(AX)
+	MOVQ CX, 589968(AX)
 	MOVQ src_base+8(FP), CX
 	INCQ CX
 	SUBQ 16(SP), CX
@@ -120411,13 +120411,13 @@ TEXT ·encodeFastBlockSIMDPhrasesAsm64K(SB), $192-104
 	MOVQ    (AX), BX
 	MOVQ    BX, 24(SP)
 	MOVQ    8(AX), BX
-	LEAQ    32873(AX)(BX*1), BX
+	LEAQ    65641(AX)(BX*1), BX
 	MOVQ    BX, 32(SP)
 	MOVQ    16(AX), BX
-	LEAQ    65641(AX)(BX*1), BX
+	LEAQ    131177(AX)(BX*1), BX
 	MOVQ    BX, 40(SP)
 	MOVQ    32(AX), BX
-	LEAQ    163945(AX)(BX*1), BX
+	LEAQ    327785(AX)(BX*1), BX
 	MOVQ    BX, 48(SP)
 	MOVQ    56(AX), BX
 	MOVQ    BX, 80(SP)
@@ -120425,7 +120425,7 @@ TEXT ·encodeFastBlockSIMDPhrasesAsm64K(SB), $192-104
 	MOVQ    BX, 64(SP)
 	MOVQ    64(AX), BX
 	MOVQ    BX, 8(SP)
-	MOVQ    295056(AX), BX
+	MOVQ    589968(AX), BX
 	MOVQ    BX, 88(SP)
 	LEAQ    1(DX), BX
 	SUBQ    72(AX), BX
@@ -120443,7 +120443,7 @@ TEXT ·encodeFastBlockSIMDPhrasesAsm64K(SB), $192-104
 	MOVQ    tab+32(FP), BX
 	MOVQ    $0xcf1bbcdcb7a56463, DI
 	MOVQ    st+0(FP), R8
-	CMPQ    295024(R8), $0x01
+	CMPQ    589936(R8), $0x01
 	JEQ     post_encodeFastBlockSIMDPhrasesAsm64K
 	MOVQ    $0x00000001, R8
 	CMPQ    AX, R8
@@ -120874,7 +120874,7 @@ match_tok_20_encodeFastBlockSIMDPhrasesAsm64K:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_1_18_encodeFastBlockSIMDPhrasesAsm64K
 
 post_encodeFastBlockSIMDPhrasesAsm64K:
@@ -121112,7 +121112,7 @@ match_tok_33_encodeFastBlockSIMDPhrasesAsm64K:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_1_18_encodeFastBlockSIMDPhrasesAsm64K
 	JMP  post_encodeFastBlockSIMDPhrasesAsm64K
 
@@ -121299,7 +121299,7 @@ lits_done_39_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
 	INCQ 88(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_1_18_encodeFastBlockSIMDPhrasesAsm64K
 	JMP  post_encodeFastBlockSIMDPhrasesAsm64K
 
@@ -121394,7 +121394,7 @@ match_tok_53_encodeFastBlockSIMDPhrasesAsm64K:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_0_51_encodeFastBlockSIMDPhrasesAsm64K
 	CMPQ AX, SI
 	JGE  exit0_0_1_encodeFastBlockSIMDPhrasesAsm64K
@@ -121403,17 +121403,17 @@ match_tok_53_encodeFastBlockSIMDPhrasesAsm64K:
 
 exit0_0_1_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000000, ret+96(FP)
 	JMP  return_encodeFastBlockSIMDPhrasesAsm64K
 
 exit2_1_12_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R10, 295048(CX)
-	MOVQ $0x00000001, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R10, 589960(CX)
+	MOVQ $0x00000001, 589936(CX)
 	MOVQ $0x00000002, ret+96(FP)
 	JMP  return_encodeFastBlockSIMDPhrasesAsm64K
 
@@ -121425,7 +121425,7 @@ long_15_encodeFastBlockSIMDPhrasesAsm64K:
 	JMP  one_op_13_encodeFastBlockSIMDPhrasesAsm64K
 
 split_14_encodeFastBlockSIMDPhrasesAsm64K:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	LEAQ (CX)(CX*8), CX
 	SHLQ $0x05, CX
@@ -121437,7 +121437,7 @@ lits_long_16_encodeFastBlockSIMDPhrasesAsm64K:
 	LEAQ -33(R9), R14
 	MOVQ st+0(FP), R15
 	MOVQ 24(R15), BP
-	MOVB R14, 98409(R15)(BP*1)
+	MOVB R14, 196713(R15)(BP*1)
 	INCQ BP
 	MOVQ BP, 24(R15)
 	LEAQ -32(R9), R14
@@ -121465,7 +121465,7 @@ lits_last_56_encodeFastBlockSIMDPhrasesAsm64K:
 
 exit1_1_18_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000001, 295024(AX)
+	MOVQ $0x00000001, 589936(AX)
 	MOVQ $0x00000001, ret+96(FP)
 	JMP  return_encodeFastBlockSIMDPhrasesAsm64K
 
@@ -121477,7 +121477,7 @@ match_esc_57_encodeFastBlockSIMDPhrasesAsm64K:
 	LEAQ -33(R11), R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB R9, 98409(R10)(R11*1)
+	MOVB R9, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, R8
@@ -121487,7 +121487,7 @@ match_big_59_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVQ $0x000000ff, R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R12
-	MOVB R9, 98409(R10)(R12*1)
+	MOVB R9, 196713(R10)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R10)
 	ORQ  $0x00000084, R8
@@ -121507,11 +121507,11 @@ match_big_59_encodeFastBlockSIMDPhrasesAsm64K:
 
 exit2_1_28_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R10, 295048(CX)
-	MOVQ $0x00000001, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R10, 589960(CX)
+	MOVQ $0x00000001, 589936(CX)
 	MOVQ $0x00000002, ret+96(FP)
 	JMP  return_encodeFastBlockSIMDPhrasesAsm64K
 
@@ -121523,7 +121523,7 @@ long_31_encodeFastBlockSIMDPhrasesAsm64K:
 	JMP  one_op_29_encodeFastBlockSIMDPhrasesAsm64K
 
 split_30_encodeFastBlockSIMDPhrasesAsm64K:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	LEAQ (CX)(CX*8), CX
 	SHLQ $0x05, CX
@@ -121539,7 +121539,7 @@ match_esc_62_encodeFastBlockSIMDPhrasesAsm64K:
 	LEAQ -33(R9), R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB R9, 98409(R10)(R11*1)
+	MOVB R9, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, R8
@@ -121549,7 +121549,7 @@ match_big_64_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVQ $0x000000ff, R10
 	MOVQ st+0(FP), R11
 	MOVQ 24(R11), R12
-	MOVB R10, 98409(R11)(R12*1)
+	MOVB R10, 196713(R11)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R11)
 	ORQ  $0x00000084, R8
@@ -121569,11 +121569,11 @@ match_big_64_encodeFastBlockSIMDPhrasesAsm64K:
 
 exit4_1_37_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R9, 295048(CX)
-	MOVQ $0x00000001, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R9, 589960(CX)
+	MOVQ $0x00000001, 589936(CX)
 	MOVQ $0x00000004, ret+96(FP)
 	JMP  return_encodeFastBlockSIMDPhrasesAsm64K
 
@@ -121581,7 +121581,7 @@ lits_long_38_encodeFastBlockSIMDPhrasesAsm64K:
 	LEAQ -33(R10), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(R10), R13
@@ -121609,10 +121609,10 @@ lits_last_67_encodeFastBlockSIMDPhrasesAsm64K:
 
 exit3_0_45_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVQ st+0(FP), CX
-	MOVQ R8, 295032(CX)
+	MOVQ R8, 589944(CX)
 	SUBQ R8, AX
-	MOVQ AX, 295040(CX)
-	MOVQ $0x00000000, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ $0x00000000, 589936(CX)
 	MOVQ $0x00000003, ret+96(FP)
 	JMP  return_encodeFastBlockSIMDPhrasesAsm64K
 
@@ -121624,7 +121624,7 @@ long_48_encodeFastBlockSIMDPhrasesAsm64K:
 	JMP  one_op_46_encodeFastBlockSIMDPhrasesAsm64K
 
 split_47_encodeFastBlockSIMDPhrasesAsm64K:
-	MOVQ $0x00008000, R10
+	MOVQ $0x0000ffff, R10
 	SUBQ 24(SP), R10
 	LEAQ (R10)(R10*8), R10
 	SHLQ $0x05, R10
@@ -121636,7 +121636,7 @@ lits_long_49_encodeFastBlockSIMDPhrasesAsm64K:
 	LEAQ -33(R9), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(R9), R13
@@ -121664,7 +121664,7 @@ lits_last_70_encodeFastBlockSIMDPhrasesAsm64K:
 
 exit1_0_51_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000001, ret+96(FP)
 	JMP  return_encodeFastBlockSIMDPhrasesAsm64K
 
@@ -121676,7 +121676,7 @@ match_esc_71_encodeFastBlockSIMDPhrasesAsm64K:
 	LEAQ -33(R11), R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB R9, 98409(R10)(R11*1)
+	MOVB R9, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, R8
@@ -121686,7 +121686,7 @@ match_big_73_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVQ $0x000000ff, R9
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R12
-	MOVB R9, 98409(R10)(R12*1)
+	MOVB R9, 196713(R10)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R10)
 	ORQ  $0x00000084, R8
@@ -121710,15 +121710,15 @@ return_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVQ CX, (AX)
 	MOVQ 32(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00008069, CX
+	SUBQ $0x00010069, CX
 	MOVQ CX, 8(AX)
 	MOVQ 40(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00010069, CX
+	SUBQ $0x00020069, CX
 	MOVQ CX, 16(AX)
 	MOVQ 48(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00028069, CX
+	SUBQ $0x00050069, CX
 	MOVQ CX, 32(AX)
 	MOVQ 80(SP), CX
 	MOVQ CX, 56(AX)
@@ -121727,7 +121727,7 @@ return_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVQ 8(SP), CX
 	MOVQ CX, 64(AX)
 	MOVQ 88(SP), CX
-	MOVQ CX, 295056(AX)
+	MOVQ CX, 589968(AX)
 	MOVQ src_base+8(FP), CX
 	INCQ CX
 	SUBQ 16(SP), CX
@@ -121761,13 +121761,13 @@ TEXT ·encodeBetterBlockSIMDPhrasesAsm64K(SB), $192-144
 	MOVQ    (AX), BX
 	MOVQ    BX, 24(SP)
 	MOVQ    8(AX), BX
-	LEAQ    32873(AX)(BX*1), BX
+	LEAQ    65641(AX)(BX*1), BX
 	MOVQ    BX, 32(SP)
 	MOVQ    16(AX), BX
-	LEAQ    65641(AX)(BX*1), BX
+	LEAQ    131177(AX)(BX*1), BX
 	MOVQ    BX, 40(SP)
 	MOVQ    32(AX), BX
-	LEAQ    163945(AX)(BX*1), BX
+	LEAQ    327785(AX)(BX*1), BX
 	MOVQ    BX, 48(SP)
 	MOVQ    56(AX), BX
 	MOVQ    BX, 80(SP)
@@ -121775,7 +121775,7 @@ TEXT ·encodeBetterBlockSIMDPhrasesAsm64K(SB), $192-144
 	MOVQ    BX, 64(SP)
 	MOVQ    64(AX), BX
 	MOVQ    BX, 8(SP)
-	MOVQ    295056(AX), BX
+	MOVQ    589968(AX), BX
 	MOVQ    BX, 88(SP)
 	LEAQ    1(DX), BX
 	SUBQ    72(AX), BX
@@ -122535,7 +122535,7 @@ match_tok_30_encodeBetterBlockSIMDPhrasesAsm64K:
 	INCQ DI
 	MOVQ DI, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ DI, $0x00008000
+	CMPQ DI, $0x0000ffff
 	JEQ  exit1_0_28_encodeBetterBlockSIMDPhrasesAsm64K
 	CMPQ AX, SI
 	JGE  exit0_0_1_encodeBetterBlockSIMDPhrasesAsm64K
@@ -122681,7 +122681,7 @@ match_tok_47_encodeBetterBlockSIMDPhrasesAsm64K:
 	INCQ R10
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_0_28_encodeBetterBlockSIMDPhrasesAsm64K
 	CMPQ AX, SI
 	JGE  exit0_0_1_encodeBetterBlockSIMDPhrasesAsm64K
@@ -122802,7 +122802,7 @@ lits_done_52_encodeBetterBlockSIMDPhrasesAsm64K:
 	MOVQ R10, 24(SP)
 	MOVQ AX, 8(SP)
 	INCQ 88(SP)
-	CMPQ R10, $0x00008000
+	CMPQ R10, $0x0000ffff
 	JEQ  exit1_0_28_encodeBetterBlockSIMDPhrasesAsm64K
 	CMPQ AX, SI
 	JGE  exit0_0_1_encodeBetterBlockSIMDPhrasesAsm64K
@@ -122813,7 +122813,7 @@ lits_done_52_encodeBetterBlockSIMDPhrasesAsm64K:
 
 exit0_0_1_encodeBetterBlockSIMDPhrasesAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000000, ret+136(FP)
 	JMP  return_encodeBetterBlockSIMDPhrasesAsm64K
 
@@ -122858,16 +122858,16 @@ cut_19_encodeBetterBlockSIMDPhrasesAsm64K:
 
 exit2_0_23_encodeBetterBlockSIMDPhrasesAsm64K:
 	MOVQ st+0(FP), CX
-	MOVQ R10, 295032(CX)
+	MOVQ R10, 589944(CX)
 	SUBQ R10, AX
-	MOVQ AX, 295040(CX)
-	MOVQ R13, 295048(CX)
-	MOVQ $0x00000000, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ R13, 589960(CX)
+	MOVQ $0x00000000, 589936(CX)
 	MOVQ $0x00000002, ret+136(FP)
 	JMP  return_encodeBetterBlockSIMDPhrasesAsm64K
 
 split_25_encodeBetterBlockSIMDPhrasesAsm64K:
-	MOVQ $0x00008000, CX
+	MOVQ $0x0000ffff, CX
 	SUBQ 24(SP), CX
 	CMPQ R13, $0x20
 	JB   split_short_55_encodeBetterBlockSIMDPhrasesAsm64K
@@ -122883,7 +122883,7 @@ lits_long_26_encodeBetterBlockSIMDPhrasesAsm64K:
 	LEAQ -33(BX), R14
 	MOVQ st+0(FP), R15
 	MOVQ 24(R15), BP
-	MOVB R14, 98409(R15)(BP*1)
+	MOVB R14, 196713(R15)(BP*1)
 	INCQ BP
 	MOVQ BP, 24(R15)
 	LEAQ -32(BX), R14
@@ -122911,7 +122911,7 @@ lits_last_57_encodeBetterBlockSIMDPhrasesAsm64K:
 
 exit1_0_28_encodeBetterBlockSIMDPhrasesAsm64K:
 	MOVQ st+0(FP), AX
-	MOVQ $0x00000000, 295024(AX)
+	MOVQ $0x00000000, 589936(AX)
 	MOVQ $0x00000001, ret+136(FP)
 	JMP  return_encodeBetterBlockSIMDPhrasesAsm64K
 
@@ -122925,7 +122925,7 @@ match_esc_58_encodeBetterBlockSIMDPhrasesAsm64K:
 	LEAQ -33(DI), BX
 	MOVQ st+0(FP), DI
 	MOVQ 24(DI), R11
-	MOVB BL, 98409(DI)(R11*1)
+	MOVB BL, 196713(DI)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(DI)
 	ORQ  $0x00000084, R10
@@ -122935,7 +122935,7 @@ match_big_60_encodeBetterBlockSIMDPhrasesAsm64K:
 	MOVQ $0x000000ff, BX
 	MOVQ st+0(FP), R11
 	MOVQ 24(R11), R12
-	MOVB BL, 98409(R11)(R12*1)
+	MOVB BL, 196713(R11)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R11)
 	ORQ  $0x00000084, R10
@@ -122991,15 +122991,15 @@ cut_37_encodeBetterBlockSIMDPhrasesAsm64K:
 
 exit3_0_41_encodeBetterBlockSIMDPhrasesAsm64K:
 	MOVQ st+0(FP), CX
-	MOVQ R10, 295032(CX)
+	MOVQ R10, 589944(CX)
 	SUBQ R10, AX
-	MOVQ AX, 295040(CX)
-	MOVQ $0x00000000, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ $0x00000000, 589936(CX)
 	MOVQ $0x00000003, ret+136(FP)
 	JMP  return_encodeBetterBlockSIMDPhrasesAsm64K
 
 split_43_encodeBetterBlockSIMDPhrasesAsm64K:
-	MOVQ $0x00008000, R11
+	MOVQ $0x0000ffff, R11
 	SUBQ 24(SP), R11
 	CMPQ R12, $0x20
 	JB   split_short_64_encodeBetterBlockSIMDPhrasesAsm64K
@@ -123015,7 +123015,7 @@ lits_long_44_encodeBetterBlockSIMDPhrasesAsm64K:
 	LEAQ -33(BX), R14
 	MOVQ st+0(FP), R15
 	MOVQ 24(R15), BP
-	MOVB R14, 98409(R15)(BP*1)
+	MOVB R14, 196713(R15)(BP*1)
 	INCQ BP
 	MOVQ BP, 24(R15)
 	LEAQ -32(BX), R14
@@ -123051,7 +123051,7 @@ match_esc_67_encodeBetterBlockSIMDPhrasesAsm64K:
 	LEAQ -33(DI), DI
 	MOVQ st+0(FP), R10
 	MOVQ 24(R10), R11
-	MOVB DI, 98409(R10)(R11*1)
+	MOVB DI, 196713(R10)(R11*1)
 	INCQ R11
 	MOVQ R11, 24(R10)
 	ORQ  $0x00000084, BX
@@ -123061,7 +123061,7 @@ match_big_69_encodeBetterBlockSIMDPhrasesAsm64K:
 	MOVQ $0x000000ff, R10
 	MOVQ st+0(FP), R11
 	MOVQ 24(R11), R12
-	MOVB R10, 98409(R11)(R12*1)
+	MOVB R10, 196713(R11)(R12*1)
 	INCQ R12
 	MOVQ R12, 24(R11)
 	ORQ  $0x00000084, BX
@@ -123099,11 +123099,11 @@ match_rest_70_encodeBetterBlockSIMDPhrasesAsm64K:
 
 exit4_0_50_encodeBetterBlockSIMDPhrasesAsm64K:
 	MOVQ st+0(FP), CX
-	MOVQ R10, 295032(CX)
+	MOVQ R10, 589944(CX)
 	SUBQ R10, AX
-	MOVQ AX, 295040(CX)
-	MOVQ BX, 295048(CX)
-	MOVQ $0x00000000, 295024(CX)
+	MOVQ AX, 589952(CX)
+	MOVQ BX, 589960(CX)
+	MOVQ $0x00000000, 589936(CX)
 	MOVQ $0x00000004, ret+136(FP)
 	JMP  return_encodeBetterBlockSIMDPhrasesAsm64K
 
@@ -123111,7 +123111,7 @@ lits_long_51_encodeBetterBlockSIMDPhrasesAsm64K:
 	LEAQ -33(DI), R13
 	MOVQ st+0(FP), R14
 	MOVQ 24(R14), R15
-	MOVB R13, 98409(R14)(R15*1)
+	MOVB R13, 196713(R14)(R15*1)
 	INCQ R15
 	MOVQ R15, 24(R14)
 	LEAQ -32(DI), R13
@@ -123143,15 +123143,15 @@ return_encodeBetterBlockSIMDPhrasesAsm64K:
 	MOVQ CX, (AX)
 	MOVQ 32(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00008069, CX
+	SUBQ $0x00010069, CX
 	MOVQ CX, 8(AX)
 	MOVQ 40(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00010069, CX
+	SUBQ $0x00020069, CX
 	MOVQ CX, 16(AX)
 	MOVQ 48(SP), CX
 	SUBQ AX, CX
-	SUBQ $0x00028069, CX
+	SUBQ $0x00050069, CX
 	MOVQ CX, 32(AX)
 	MOVQ 80(SP), CX
 	MOVQ CX, 56(AX)
@@ -123160,7 +123160,7 @@ return_encodeBetterBlockSIMDPhrasesAsm64K:
 	MOVQ 8(SP), CX
 	MOVQ CX, 64(AX)
 	MOVQ 88(SP), CX
-	MOVQ CX, 295056(AX)
+	MOVQ CX, 589968(AX)
 	MOVQ src_base+8(FP), CX
 	INCQ CX
 	SUBQ 16(SP), CX

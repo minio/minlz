@@ -344,24 +344,20 @@ func (d *Dict) WithComment(text string) (*Dict, error) {
 // The content and src must fit in a block together: at levels other than LevelUncompressed, Encode returns
 // ErrTooLarge if ContentSize()+len(src) is above MaxBlockSize. With 128 KiB of content, src can be 8 MiB less 128 KiB.
 // Writers with the dictionary make their blocks this much smaller (WriterBlockSize).
-//
-// No options are defined yet (EncodeOption).
 func (d *Dict) Encode(dst, src []byte, level int, opts ...EncodeOption) ([]byte, error) {
 	if d.stored == nil {
 		return nil, errDictZero
 	}
-	var o encodeOpts
-	for _, opt := range opts {
-		if err := opt(&o); err != nil {
-			return nil, err
-		}
+	o, err := encodeOptions(opts)
+	if err != nil {
+		return nil, err
 	}
 	switch level {
 	case LevelSuperFast, LevelFastest, LevelBalanced, LevelSmallest, LevelUltra:
 		return d.encodeMinLZ(dst, src, level, nil)
 	case LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD,
 		LevelSuperFastSIMD | LevelSIMDDelta, LevelFastestSIMD | LevelSIMDDelta, LevelBalancedSIMD | LevelSIMDDelta:
-		return d.encodeSIMD(dst, src, level)
+		return d.encodeSIMDSink(dst, src, level, nil, o)
 	case LevelUncompressed:
 		return Encode(dst, src, level)
 	}

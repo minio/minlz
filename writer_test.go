@@ -1364,6 +1364,45 @@ func TestWriterSIMDChunks(t *testing.T) {
 	}
 }
 
+// TestWriterEncodeOptions checks that the SIMD chunks of a Writer with WriterEncodeOptions are the blocks of EncodeOpt
+// with the options of every call, and that an option out of range fails the Writer.
+func TestWriterEncodeOptions(t *testing.T) {
+	data := simdTestData(300 << 10)
+	var buf bytes.Buffer
+	w := NewWriter(&buf, WriterLevel(LevelBalancedSIMD), WriterBlockSize(64<<10),
+		WriterEncodeOptions(EncoderSplitLong(2)), WriterEncodeOptions(EncoderNoOverlap()))
+	if err := w.EncodeBuffer(data); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	comp, simd := buf.Bytes()[len(magicChunk)+1:], 0
+	for off := 0; len(comp) > 0; {
+		l := int(comp[1]) | int(comp[2])<<8 | int(comp[3])<<16
+		src := data[off:min(off+64<<10, len(data))]
+		switch comp[0] {
+		case chunkTypeMinLZSIMD:
+			block, err := EncodeOpt(nil, src, LevelBalancedSIMD, EncoderSplitLong(2), EncoderNoOverlap())
+			if err != nil || !bytes.Equal(comp[4+simdHashSize:4+l], block[1:]) {
+				t.Fatalf("SIMD chunk at %d differs from EncodeOpt: %v", off, err)
+			}
+			simd++
+			off += len(src)
+		case chunkTypeUncompressedData:
+			off += l - checksumSize
+		}
+		comp = comp[4+l:]
+	}
+	if simd == 0 {
+		t.Fatal("no SIMD chunks")
+	}
+	w = NewWriter(io.Discard, WriterEncodeOptions(EncoderEntropyLimit(uint8(len(simdEntropyLimit)))))
+	if _, err := w.Write(data); err == nil {
+		t.Fatal("no error for an option out of range")
+	}
+}
+
 // TestWriterSIMDIdentifier checks that the stream identifier and the sidecar identifier
 // have the SIMD flag exactly for SIMD levels, and that WriterLevel takes the levels Encode takes.
 func TestWriterSIMDIdentifier(t *testing.T) {

@@ -1256,8 +1256,8 @@ func testSIMDEncodeRoom(t *testing.T) {
 				src[i] = byte(min(255, rng.ExpFloat64()/p))
 			}
 			for _, level := range simdLevels {
-				n := encodeBlockSIMD(tight, src, level)
-				if m := encodeBlockSIMD(big, src, level); m != n || !bytes.Equal(big[:m], tight[:n]) {
+				n := encodeBlockSIMD(tight, src, level, encodeOpts{})
+				if m := encodeBlockSIMD(big, src, level, encodeOpts{}); m != n || !bytes.Equal(big[:m], tight[:n]) {
 					t.Errorf("size %d p %.3f level %d: %d bytes with spare room, %d without", size, p, level, m, n)
 				}
 				save := simdMinSaving
@@ -1430,6 +1430,243 @@ func testSIMDEncodeNoOverlap(t *testing.T) {
 	}
 }
 
+// TestEncodeOpt checks the options of EncodeOpt and Dict.Encode: errors for values out of range, that levels they
+// don't apply to ignore them, and that SIMD blocks with them decode and have what they ask for.
+func TestEncodeOpt(t *testing.T) {
+	for _, opt := range []EncodeOption{EncoderSplitLong(uint8(len(simdSplit))), EncoderEntropyLimit(uint8(len(simdEntropyLimit)))} {
+		if _, err := EncodeOpt(nil, []byte("an option out of range"), LevelBalancedSIMD, opt); err == nil {
+			t.Error("no error for an option out of range")
+		}
+	}
+	rng := rand.New(rand.NewSource(1))
+	// Over 64 KiB, so the back-reference limit of 64 KiB has offsets to cut.
+	size, recSize := 200000, 256<<10
+	if testing.Short() {
+		size, recSize = 96<<10, 64<<10
+	}
+	inputs := [][]byte{
+		readFile(t, "testdata/Mark.Twain-Tom.Sawyer.txt"),
+		genEncText(rng, size),
+		genEncMixed(rng, size),
+		simdTestData(size),
+	}
+	// Runs of short periods and of lengths around 32 and 64, between random bytes.
+	var runs []byte
+	for p := 1; p <= 40; p += 3 {
+		for _, n := range []int{p, 33, 64, 65, 100, 300} {
+			runs = append(runs, genEncRandom(rng, p)...)
+			for range n {
+				runs = append(runs, runs[len(runs)-p])
+			}
+			runs = append(runs, genEncRandom(rng, 3)...)
+		}
+	}
+	inputs = append(inputs, bytes.Repeat(runs, 3))
+	sets := [][]EncodeOption{
+		{EncoderNoOverlap()},
+		{EncoderSplitLong(1)},
+		{EncoderSplitLong(2)},
+		{EncoderMaxLength(1)},
+		{EncoderMaxLength(3)},
+		{EncoderSplitLong(1), EncoderMaxLength(3)},
+		{EncoderEntropyLimit(1)},
+		{EncoderEntropyLimit(3)},
+		{EncoderEntropyLimit(5)},
+		{EncoderOpCost(4)},
+		{EncoderNearAlign()},
+		{EncoderShapeTables()},
+		{EncoderLimitBackRef(3)},
+		{EncoderMinMatch(3)},
+		{EncoderDelta(false)},
+		{EncoderBigChunks(true)},
+		{EncoderNoOverlap(), EncoderSplitLong(2), EncoderEntropyLimit(2)},
+	}
+	// A dictionary without and one with a phrase book, of pieces of the text input, for the parsers that take entries.
+	plainDict, err := NewDict(inputs[0][:8<<10], 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var entries []string
+	for j := range 64 {
+		entries = append(entries, string(inputs[1][10000+997*j:][:16]))
+	}
+	phraseDict, _ := testSIMDDict(t, inputs[0][:8<<10], -1, nil, entries)
+	dicts := []*Dict{plainDict, phraseDict}
+	refDicts := make([]*reference.Dict, len(dicts))
+	for j, d := range dicts {
+		if refDicts[j], err = reference.ParseDict(d.Bytes()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, opts := range sets {
+		o, err := encodeOptions(opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		shaped := false
+		for i, src := range inputs {
+			// No option reaches the levels without SIMD, so -short checks them with the last set, which has several.
+			for _, level := range []int{LevelSuperFast, LevelFastest, LevelBalanced, LevelSmallest, LevelUltra} {
+				if testing.Short() && len(opts) < 2 {
+					break
+				}
+				want, _ := Encode(nil, src, level)
+				if got, err := EncodeOpt(nil, src, level, opts...); err != nil || !bytes.Equal(got, want) {
+					t.Fatalf("%+v input %d level %d: options changed a block without SIMD: %v", o, i, level, err)
+				}
+			}
+			for _, level := range simdLevels {
+				src := simdTestCut(src, level)
+				// Ultra is slow, the more under the race detector.
+				if testing.Short() && level == LevelUltraSIMD {
+					src = src[:min(len(src), 16<<10)]
+				}
+				// Chunks can't stop the split of no-overlap with delta literals, or at the levels without a budget.
+				allFlagged := o.noOverlap && (level&LevelSIMDDelta != 0 || level >= LevelSmallestSIMD || i < 2)
+				ops := 0
+				// No-overlap splits matches of short offsets into shorter operations.
+				splits := o.noOverlap || level == LevelSuperFastSIMD
+				w := &reference.SIMDWalker{
+					Op: func(lits, ml, off int, rep bool) {
+						ops++
+						// Matches at the repeat offset may be simdMinRepLess shorter.
+						mm := simdMinMatch[o.minMatch]
+						if rep {
+							mm -= simdMinRepLess
+						}
+						if !splits && ml > 0 && (lits > 0 || !rep) && ml < min(mm, simdMaxLen) {
+							t.Fatalf("%+v input %d level %d: match of %d bytes", o, i, level, ml)
+						}
+						if off > backRefLimits[o.backRef] {
+							t.Fatalf("%+v input %d level %d: offset %d", o, i, level, off)
+						}
+						for _, n := range []int{lits, ml} {
+							if uint(n-simdMaxLen-1) < simdSplit[o.splitLong] || n > simdMaxOps[o.maxLen] {
+								t.Fatalf("%+v input %d level %d: operation of %d bytes", o, i, level, n)
+							}
+						}
+					},
+					Entry: func(stream, mode, values, data, table int) {
+						if l := simdEntropyLimit[o.entropy]; o.entropy > 0 && mode != simdStored && (values-data-table <= l.save || 64*(data+table) >= values*l.bits) {
+							t.Fatalf("%+v input %d level %d: stream %d codes %d values to %d bytes", o, i, level, stream, values, data+table)
+						}
+					},
+					Chunk: func(flags byte, _ int) {
+						if allFlagged && flags&2 == 0 {
+							t.Fatalf("%+v input %d level %d: chunk without the no-overlap flag", o, i, level)
+						}
+						if o.noDelta && level&LevelSIMDDelta == 0 && flags&1 != 0 {
+							t.Fatalf("%+v input %d level %d: chunk with delta literals", o, i, level)
+						}
+					},
+				}
+				enc, err := EncodeOpt(nil, src, level, opts...)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got, err := Decode(nil, enc); err != nil || !bytes.Equal(got, src) {
+					t.Fatalf("%+v input %d level %d: %v", o, i, level, err)
+				}
+				if v, _ := binary.Uvarint(enc[1:]); v>>24 == simdBlockType {
+					if _, err := reference.DecodeSIMDBlockStrict(enc); err != nil {
+						t.Fatalf("%+v input %d level %d: %v", o, i, level, err)
+					}
+					if _, err := reference.WalkSIMDBlock(enc, w); err != nil {
+						t.Fatal(err)
+					}
+					if (o.shape || o.backRef > 0) && !shaped {
+						plain, _ := Encode(nil, src, level)
+						shaped = !bytes.Equal(plain, enc)
+					}
+					// On text, near matches move at the levels that move them, for little size.
+					if o.nearAlign && i == 1 && (level == LevelBalancedSIMD || level == LevelSmallestSIMD || level == LevelUltraSIMD) {
+						plain, _ := Encode(nil, src, level)
+						if bytes.Equal(plain, enc) || len(enc) > len(plain)+len(plain)/50 {
+							t.Fatalf("%+v level %d: %d bytes, %d without the option", o, level, len(enc), len(plain))
+						}
+					}
+					// On text, Smallest and Ultra must take fewer operations for their cost.
+					if (o.opCost > 0 || o.minMatch > 0) && i == 1 && (level == LevelSmallestSIMD || level == LevelUltraSIMD || o.minMatch > 0) {
+						// ops counts those of enc, less those without the option.
+						plain, _ := Encode(nil, src, level)
+						reference.WalkSIMDBlock(plain, &reference.SIMDWalker{Op: func(int, int, int, bool) { ops-- }})
+						if ops >= 0 {
+							t.Fatalf("%+v level %d: no fewer operations than without the option", o, level)
+						}
+					}
+				}
+				if testing.Short() && level == LevelUltraSIMD {
+					continue
+				}
+				for j, d := range dicts {
+					if enc, err = d.Encode(nil, src, level, opts...); err != nil {
+						t.Fatal(err)
+					}
+					if got, err := d.Decode(nil, enc); err != nil || !bytes.Equal(got, src) {
+						t.Fatalf("%+v input %d level %d with dictionary %d: %v", o, i, level, j, err)
+					}
+					if _, err := reference.WalkBlockDict(refDicts[j], enc, &reference.DictWalker{SIMD: w}); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+		}
+		if (o.shape || o.backRef > 0) && !shaped {
+			t.Errorf("%+v changed no block", o)
+		}
+		if o.bigChunks {
+			// Text of 1 MiB has more operations than a chunk of 32768 holds at every level.
+			src := genEncText(rng, 1<<20)
+			for _, level := range simdLevels {
+				if testing.Short() && level&^LevelSIMDDelta > LevelBalancedSIMD {
+					continue
+				}
+				for _, on := range []bool{false, true} {
+					enc, err := EncodeOpt(nil, src, level, EncoderBigChunks(on))
+					if err != nil {
+						t.Fatal(err)
+					}
+					limit, most := simdChunkLimit, 0
+					if on {
+						limit = simdBigChunkLimit
+					}
+					_, h := binary.Uvarint(enc[1:])
+					reference.WalkSIMDBlock(enc, &reference.SIMDWalker{Chunk: func(_ byte, ops int) { most = max(most, ops) }})
+					if got := enc[1+h] & 7; int(got) != limit || on != (most > simdChunkOps) {
+						t.Errorf("level %d, big chunks %v: chunk limit %d, chunks of up to %d operations", level, on, got, most)
+					}
+					if got, err := Decode(nil, enc); err != nil || !bytes.Equal(got, src) {
+						t.Fatalf("level %d, big chunks %v: %v", level, on, err)
+					}
+				}
+			}
+		}
+		if o.noDelta {
+			// Records that change a little take delta literals at Smallest and Ultra, unless the option says no.
+			rec, recs := genEncRandom(rng, 64), []byte(nil)
+			for len(recs) < recSize {
+				for range 4 {
+					rec[rng.Intn(len(rec))] += byte(rng.Intn(5) - 2)
+				}
+				recs = append(recs, rec...)
+			}
+			for _, level := range []int{LevelSmallestSIMD, LevelUltraSIMD} {
+				for _, on := range []bool{true, false} {
+					enc, err := EncodeOpt(nil, recs, level, EncoderDelta(on))
+					if err != nil {
+						t.Fatal(err)
+					}
+					delta := 0
+					reference.WalkSIMDBlock(enc, &reference.SIMDWalker{Chunk: func(flags byte, _ int) { delta += int(flags & 1) }})
+					if (delta > 0) != on {
+						t.Errorf("level %d, delta %v: %d chunks with delta literals", level, on, delta)
+					}
+				}
+			}
+		}
+	}
+}
+
 // simdRuns returns n bytes of runs of length bytes of one value, which differs from the run before.
 func simdRuns(rng *rand.Rand, length, n int) []byte {
 	b := make([]byte, 0, n+length)
@@ -1514,8 +1751,8 @@ func TestSIMDEncodeSplitChunkEnd(t *testing.T) {
 	}
 	// Operations of 1, 2 and 1 bytes, the chunk ending after the second.
 	e.emitRepeatLits(nil, 4)
-	if e.chunks != 1 || e.nTok != 1 {
-		t.Fatalf("%d chunks, %d operations", e.chunks, e.nTok)
+	if e.chunks != 1 || e.nTok-e.tok0 != 1 {
+		t.Fatalf("%d chunks, %d operations", e.chunks, e.nTok-e.tok0)
 	}
 	e.emitLiterals(src[e.pos:])
 	e.endChunk()
@@ -1620,7 +1857,7 @@ func TestSIMDEncodeChunkEdge(t *testing.T) {
 					e.emitCopyLits(lits, o.off, o.ml)
 				}
 			}
-			if e.nTok > 0 {
+			if e.nTok > e.tok0 {
 				e.endChunk()
 			}
 			n := e.finish()
@@ -1876,7 +2113,7 @@ func TestSIMDEntropyBits(t *testing.T) {
 					e.encodeBlockBetterGo64K(src, nil, nil)
 				}
 				name := fmt.Sprintf("input %d level %d", i, level)
-				check(name, simdTok, e.tok[:e.nTok])
+				check(name, simdTok, e.tok[e.tok0:e.nTok])
 				check(name, simdLL, e.ll[:e.nLL])
 				check(name, simdOffc, e.offc[:e.nOffc])
 				check(name, simdEsc, e.esc[:e.nEsc])
@@ -2007,7 +2244,7 @@ func simdParseRun(e *simdEncoder, src []byte, p simdAsmParser, asm bool) (r simd
 	default:
 		p.parse(e, src)
 	}
-	if e.nTok > 0 {
+	if e.nTok > e.tok0 {
 		e.endChunk()
 	}
 	r = simdParseResult{pos: e.pos, rep: e.rep, chunks: e.chunks, ents: e.ents, lits: append(bytes.Clone(e.lits[:e.nLits]), e.tail...),
@@ -2413,7 +2650,7 @@ func TestSIMDEncodeEscapesStored(t *testing.T) {
 			e.emitRepeatLits(src[p:p+lits], ml)
 		}
 		// A chunk of simdChunkOps operations has already ended.
-		if e.nTok > 0 {
+		if e.nTok > e.tok0 {
 			e.endChunk()
 		}
 		n := e.finish()
@@ -2554,7 +2791,7 @@ func TestUltraMatchToEnd(t *testing.T) {
 		clear(src[len(src)-run:])
 		for _, short := range []bool{false, true} {
 			n := 0
-			for _, q := range (&ultraParser{r0: 1}).parseSIMD(src, short) {
+			for _, q := range (&ultraParser{r0: 1}).parseSIMD(src, short, encodeOpts{}) {
 				n += int(q.ll + q.ml)
 			}
 			if n > len(src) {
@@ -2570,7 +2807,7 @@ func TestUltraShortRepeats(t *testing.T) {
 	src := make([]byte, 4096)
 	rand.New(rand.NewSource(1)).Read(src)
 	u := &ultraParser{r0: 1}
-	u.parseSIMD(src, true)
+	u.parseSIMD(src, true, encodeOpts{})
 	const rep = 100
 	u.opt[0] = ultraOpt{rep: rep}
 	for pos := 1; pos <= 3; pos++ {
@@ -2604,7 +2841,7 @@ func TestUltraShortRepeatCommit(t *testing.T) {
 	u := new(ultraParser)
 	u.ph, u.r0 = d.phrases.chainIndex(), 1
 	rep := 1
-	for _, q := range u.parseSIMD(src, true) {
+	for _, q := range u.parseSIMD(src, true, encodeOpts{}) {
 		off, ml := int(q.off), int(q.ml)
 		if q.ll == 0 && off == rep && ml < 4 {
 			t.Fatalf("repeat of %d bytes without literals", ml)
@@ -2705,7 +2942,7 @@ func TestUltraSIMDOps(t *testing.T) {
 	for b := split; len(b) > 0; b = b[min(len(b), 64<<10):] {
 		for _, short := range []bool{false, true} {
 			rep := 1
-			for _, q := range (&ultraParser{r0: 1}).parseSIMD(b[:min(len(b), 64<<10)], short) {
+			for _, q := range (&ultraParser{r0: 1}).parseSIMD(b[:min(len(b), 64<<10)], short, encodeOpts{}) {
 				off, ml := int(q.off), int(q.ml)
 				if q.ll == 0 && off == rep && ml < 4 {
 					t.Fatalf("short %v: repeat of %d bytes without literals", short, ml)
@@ -2756,7 +2993,7 @@ func TestUltraStreamCounts(t *testing.T) {
 		vals      []byte
 		cur, prev []uint32
 	}{
-		{e.tok[:e.nTok], u.st.tok[:], first.tok[:]},
+		{e.tok[e.tok0:e.nTok], u.st.tok[:], first.tok[:]},
 		{e.ll[:e.nLL], u.st.ll[:], first.ll[:]},
 		{e.offc[:e.nOffc], u.st.off[:], first.off[:]},
 		{e.esc[:e.nEsc], u.st.esc[:], first.esc[:]},
@@ -2784,10 +3021,10 @@ func TestSIMDEncodeMinSaving(t *testing.T) {
 	for _, level := range simdLevels {
 		for _, size := range []int{minNonLiteralBlockSize, 32, simdMinSaving} {
 			in := src[:size]
-			if n := encodeBlockSIMD(nil, in, level); n != 0 {
+			if n := encodeBlockSIMD(nil, in, level, encodeOpts{}); n != 0 {
 				t.Fatalf("level %d, %d bytes: got %d, want 0", level, size, n)
 			}
-			if allocs := testing.AllocsPerRun(5, func() { encodeBlockSIMD(nil, in, level) }); allocs != 0 {
+			if allocs := testing.AllocsPerRun(5, func() { encodeBlockSIMD(nil, in, level, encodeOpts{}) }); allocs != 0 {
 				t.Fatalf("level %d, %d bytes: allocated %.1f times/run, want 0", level, size, allocs)
 			}
 			if got := TryEncode(dst, in, level); got != nil {
@@ -2799,6 +3036,36 @@ func TestSIMDEncodeMinSaving(t *testing.T) {
 			}
 			if dec, err := Decode(nil, enc); err != nil || !bytes.Equal(dec, in) {
 				t.Fatalf("Decode level %d, %d bytes: %v", level, size, err)
+			}
+		}
+	}
+}
+
+// TestAlignBlocked checks alignBlocked against the byte by byte model: each byte of the 32 byte load
+// comes from its youngest store, and the load waits if that store doesn't start a multiple of 8 before it.
+func TestAlignBlocked(t *testing.T) {
+	model := func(src, s1, s0 int) bool {
+		for p := src; p < src+32; p++ {
+			switch {
+			case s1 >= 0 && p >= s1 && p < s1+32:
+				if (src-s1)&7 != 0 {
+					return true
+				}
+			case s0 >= 0 && p >= s0 && p < s0+32:
+				if (src-s0)&7 != 0 {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	const base = 200
+	for s1 := base - 100; s1 <= base; s1++ {
+		for _, s0 := range []int{-1, s1 - 1, s1 - 7, s1 - 8, s1 - 31, s1 - 32, s1 - 33, s1 - 64} {
+			for src := base - 80; src < base; src++ {
+				if got, want := alignBlocked(src, s1, s0), model(src, s1, s0); got != want {
+					t.Fatalf("alignBlocked(%d, %d, %d) = %v, want %v", src, s1, s0, got, want)
+				}
 			}
 		}
 	}

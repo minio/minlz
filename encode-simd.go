@@ -16,6 +16,7 @@ package minlz
 
 import (
 	"encoding/binary"
+	"fmt"
 	"math"
 	"math/bits"
 	"slices"
@@ -25,11 +26,17 @@ import (
 )
 
 const (
-	// simdChunkLimit is the chunk limit value of the header flags.
-	simdChunkLimit = 5
-	simdChunkOps   = 1024 << simdChunkLimit
+	// simdChunkLimit is the chunk limit value of the header flags, and simdChunkOps the operations of its chunks.
+	// With EncoderBigChunks, chunks have simdChunkEnd operations, chunk limit simdBigChunkLimit.
+	simdChunkLimit    = 5
+	simdChunkOps      = 1024 << simdChunkLimit
+	simdBigChunkLimit = 6
+	// The streams of a chunk are arrays of simdChunkArr operations. A chunk starts its count of operations, nTok,
+	// at simdChunkEnd less its size, so every chunk ends at the constant simdChunkEnd.
+	simdChunkArr = 1 << 16
+	simdChunkEnd = simdChunkArr - 1
 	// simdRawSize is a power of 2 that holds the raw offset bits of a chunk, at most 20 per operation.
-	simdRawSize = 1 << 17
+	simdRawSize = 1 << 18
 	// simdMaxLong is the longest literal run or match of an operation, with an escape.
 	simdMaxLong = simdMaxLen + 1 + 255
 	// simdBlockBits estimates the overhead of a pivco block.
@@ -80,8 +87,8 @@ type simdStreams struct {
 	// which amd64 encodes in a byte.
 	// An offset has at most 20 raw bits.
 	// The fast paths mask their indexes, so the compiler drops the bounds checks.
-	tok, ll, offc [simdChunkOps]byte
-	esc           [2 * simdChunkOps]byte
+	tok, ll, offc [simdChunkArr]byte
+	esc           [2 * simdChunkArr]byte
 	raw           [simdRawSize + 3]byte // room for a 4 byte store at any index below simdRawSize
 
 	// An assembly parser resumes at asmSite. It leaves operations to Go as the literals src[pos:asmBase],
@@ -97,7 +104,11 @@ type simdEncoder struct {
 	// First, so the parsers' fields have short offsets.
 	simdStreams
 
-	pv     pivco.Encoder
+	pv pivco.Encoder
+	// align moves near matches that stall the decoder, with EncoderNearAlign.
+	align nearAligner
+	// shaper, made when first used, shapes tables with EncoderShapeTables.
+	shaper *pivco.Shaper
 	src    []byte
 	chunks int
 	// tail holds the literals after the last operation, which finish adds to lits once the block can fit.
@@ -152,6 +163,23 @@ type simdEncoder struct {
 	// deltaShort is set when a delta literal of the chunk references an offset that the no-overlap flag would raise.
 	deltaShort bool
 	limit      int // largest size of the encoded block
+	// opts are the options of the block. Literal runs and matches of 33 to 32+splitLen bytes take operations of 32 bytes
+	// (EncoderSplitLong). ent are the limits of coded streams (EncoderEntropyLimit).
+	opts     encodeOpts
+	splitLen uint
+	ent      simdEntLimit
+	// maxOp is the longest literal run or match of an operation (EncoderMaxLength), simdMaxLong without the option.
+	maxOp int
+	// fastOK is set without delta literals and splits: fast and putEntryLits take operations then.
+	fastOK bool
+	// backRef is the largest offset of a match (EncoderLimitBackRef).
+	backRef int
+	// minMatch is the shortest match the parsers take (EncoderMinMatch), and minRep the shortest at the repeat offset.
+	minMatch, minRep int
+	// tok0 is where the operations of a chunk start in tok, and nTok then: simdChunkEnd less the chunk's size.
+	tok0 int
+	// parseOpts is set if backRef, minMatch or EncoderNearAlign apply: Balanced checks them behind it.
+	parseOpts bool
 
 	out, litRecs, chunkRecs []byte
 	cur                     [simdLits + 1]simdTable
@@ -165,21 +193,22 @@ var simdEncoders sync.Pool
 
 // encodeBlockSIMD encodes src to dst as a SIMD block without its indicator byte, and returns its size.
 // It returns 0 if the block would not save the level's minimum, and at least simdMinSaving bytes.
-func encodeBlockSIMD(dst, src []byte, level int) int {
+func encodeBlockSIMD(dst, src []byte, level int, o encodeOpts) int {
 	if len(src) <= simdMinSaving {
 		return 0
 	}
-	return encodeBlockSIMDDict(dst, src, level, nil, nil)
+	return encodeBlockSIMDDict(dst, src, level, nil, nil, o)
 }
 
 // encodeBlockSIMDDict is encodeBlockSIMD for a block of type 2 or 4 that uses d, or of type 1 if d is nil.
 // With d, src is the content of d, followed by the block, and has a capacity of 8 bytes more, as dictRun reads.
-// sink, if set, gets what the encoder does (see dictSink).
-func encodeBlockSIMDDict(dst, src []byte, level int, d *Dict, sink *dictSink) int {
+// sink, if set, gets what the encoder does (see dictSink). o are the options of the block.
+func encodeBlockSIMDDict(dst, src []byte, level int, d *Dict, sink *dictSink, o encodeOpts) int {
 	e, _ := simdEncoders.Get().(*simdEncoder)
 	if e == nil {
 		e = new(simdEncoder)
 	}
+	e.opts = o
 	block := src
 	if d != nil {
 		block = src[len(d.content):]
@@ -210,11 +239,11 @@ func encodeBlockSIMDDict(dst, src []byte, level int, d *Dict, sink *dictSink) in
 // of the phrase book of d, and returns it from its indicator byte, or src as a stored block if that is not larger.
 // The content of d and src must not exceed MaxBlockSize.
 func (d *Dict) encodeSIMD(dst, src []byte, level int) ([]byte, error) {
-	return d.encodeSIMDSink(dst, src, level, nil)
+	return d.encodeSIMDSink(dst, src, level, nil, encodeOpts{})
 }
 
-// encodeSIMDSink is encodeSIMD, which gives sink, if set, what the encoder does (see dictSink).
-func (d *Dict) encodeSIMDSink(dst, src []byte, level int, sink *dictSink) ([]byte, error) {
+// encodeSIMDSink is encodeSIMD with the options o, which gives sink, if set, what the encoder does (see dictSink).
+func (d *Dict) encodeSIMDSink(dst, src []byte, level int, sink *dictSink, o encodeOpts) ([]byte, error) {
 	if !dictBlockFits(len(d.content), len(src)) {
 		return nil, ErrTooLarge
 	}
@@ -234,7 +263,7 @@ func (d *Dict) encodeSIMDSink(dst, src []byte, level int, sink *dictSink) ([]byt
 		defer d.enc.bufs.Put(b)
 	}
 	dst[0] = 0
-	if m := encodeBlockSIMDDict(dst[1:], buf, level, d, sink); m > 0 {
+	if m := encodeBlockSIMDDict(dst[1:], buf, level, d, sink, o); m > 0 {
 		return dst[:1+m], nil
 	}
 	return encodeUncompressed(dst[:0], src), nil
@@ -247,6 +276,145 @@ var simdEncAsm = hasAsm
 // the no-overlap flag raises their references, so a chunk can't drop it.
 // The assembly parsers of the other levels don't split this way, or as simdLongRuns, so neither uses them.
 var simdNoOverlap = false
+
+// EncoderNoOverlap makes SIMD blocks without matches that overlap their own output where it costs little,
+// which decode faster on some platforms. Blocks get slightly larger.
+// LevelSuperFastSIMD does this already, except with LevelSIMDDelta.
+func EncoderNoOverlap() EncodeOption {
+	return func(o *encodeOpts) error {
+		o.noOverlap = true
+		return nil
+	}
+}
+
+// EncoderSplitLong makes SIMD blocks code literal runs and matches of 33 bytes or more as operations of 32 bytes,
+// which decoders that leave their main loop for longer ones run faster, for a larger size.
+// n is 0 (no parts), 1 (lengths of 33 to 63 bytes) or 2 (every length over 32 bytes). See EncoderMaxLength for longer.
+func EncoderSplitLong(n uint8) EncodeOption {
+	return func(o *encodeOpts) error {
+		if int(n) >= len(simdSplit) {
+			return fmt.Errorf("minlz: EncoderSplitLong(%d) is above %d", n, len(simdSplit)-1)
+		}
+		o.splitLong = n
+		return nil
+	}
+}
+
+// EncoderMaxLength limits the literal runs and matches of an operation of SIMD blocks, which can be 288 bytes, to 128 (n 1),
+// 96 (2) or 64 bytes (3), in parts of that length. Decoders copy the bytes over 32 or 64 of an operation in a loop,
+// which then takes one or a few passes, and some never leave their main loop for 64 bytes. Blocks get larger.
+// With EncoderSplitLong(1), the operations are then of up to 32 bytes or of this length.
+func EncoderMaxLength(n uint8) EncodeOption {
+	return func(o *encodeOpts) error {
+		if int(n) >= len(simdMaxOps) {
+			return fmt.Errorf("minlz: EncoderMaxLength(%d) is above %d", n, len(simdMaxOps)-1)
+		}
+		o.maxLen = n
+		return nil
+	}
+}
+
+// EncoderEntropyLimit makes SIMD blocks leave data uncompressed where compression saves few bytes,
+// or few bits per byte, which decodes faster for a larger size. n is 0 (as the level does) to 5 (no compression
+// beyond matches).
+func EncoderEntropyLimit(n uint8) EncodeOption {
+	return func(o *encodeOpts) error {
+		if int(n) >= len(simdEntropyLimit) {
+			return fmt.Errorf("minlz: EncoderEntropyLimit(%d) is above %d", n, len(simdEntropyLimit)-1)
+		}
+		o.entropy = n
+		return nil
+	}
+}
+
+// EncoderOpCost makes LevelSmallestSIMD and LevelUltraSIMD take fewer, longer matches, which decode faster
+// for a larger size. n is 0 (as the level does) to 4 (the fewest).
+func EncoderOpCost(n uint8) EncodeOption {
+	return func(o *encodeOpts) error {
+		if int(n) >= len(simdOpCost) {
+			return fmt.Errorf("minlz: EncoderOpCost(%d) is above %d", n, len(simdOpCost)-1)
+		}
+		o.opCost = n
+		return nil
+	}
+}
+
+// EncoderNearAlign makes LevelBalancedSIMD, LevelSmallestSIMD and LevelUltraSIMD copy some short matches from farther back,
+// where the decoder doesn't wait for the bytes it has just written. This decodes faster on some platforms,
+// such as Neoverse V2 and V3 and Zen 3, for a slightly larger size. LevelBalancedSIMD then encodes slower.
+func EncoderNearAlign() EncodeOption {
+	return func(o *encodeOpts) error {
+		o.nearAlign = true
+		return nil
+	}
+}
+
+// EncoderShapeTables makes SIMD blocks shape their entropy codes to decode faster, for slightly larger blocks
+// and slower encoding.
+func EncoderShapeTables() EncodeOption {
+	return func(o *encodeOpts) error {
+		o.shape = true
+		return nil
+	}
+}
+
+// EncoderDelta sets whether LevelSmallestSIMD and LevelUltraSIMD may store the literals of a chunk as deltas where that
+// makes it smaller, as they do by default. Delta literals decode slower. LevelSIMDDelta asks for them at the other levels.
+func EncoderDelta(on bool) EncodeOption {
+	return func(o *encodeOpts) error {
+		o.noDelta = !on
+		return nil
+	}
+}
+
+// EncoderBigChunks sets whether SIMD blocks have chunks of up to 65535 operations instead of 32768.
+// Fewer chunks decode faster where a decoder's cache holds the larger streams of a chunk. It is off by default.
+func EncoderBigChunks(on bool) EncodeOption {
+	return func(o *encodeOpts) error {
+		o.bigChunks = on
+		return nil
+	}
+}
+
+// EncoderMinMatch makes SIMD blocks leave shorter matches as literals, so they take fewer, longer matches, which decode
+// faster for a larger size. n is 0 (as the level does), 1 (6 bytes), 2 (8), 3 (10), 4 (12) or 5 (16). Matches at the
+// repeat offset may be 2 bytes shorter, as they code no offset.
+func EncoderMinMatch(n uint8) EncodeOption {
+	return func(o *encodeOpts) error {
+		if int(n) >= len(simdMinMatch) {
+			return fmt.Errorf("minlz: EncoderMinMatch(%d) is above %d", n, len(simdMinMatch)-1)
+		}
+		o.minMatch = n
+		return nil
+	}
+}
+
+// simdMinMatch is the shortest match of EncoderMinMatch(n), or 0. 6 bytes changes little at SuperFast and Fastest,
+// whose hashes take matches of about that length; 8 is the knee at Fastest to Smallest.
+var simdMinMatch = [...]int{0, 6, 8, 10, 12, 16}
+
+// simdMinRepLess is how much shorter than the EncoderMinMatch length a match at the repeat offset may be:
+// it codes no offset, so it saves more than a new one. A variable, so measurements can compare.
+var simdMinRepLess = 2
+
+// simdOpCost is what EncoderOpCost(n) adds to the cost of an operation, in bits. The steps are not measured yet.
+var simdOpCost = [...]int{0, 4, 8, 16, 32}
+
+// simdSplit is the split of EncoderSplitLong(n): literal runs and matches of 33 to 32+split bytes take operations of 32 bytes.
+// uint(n-33) of runs up to 32 is above MaxInt, so they never split.
+var simdSplit = [...]uint{0, simdMaxLen - 1, math.MaxInt}
+
+// simdMaxOps is the longest literal run or match of an operation with EncoderMaxLength(n).
+var simdMaxOps = [...]int{simdMaxLong, 128, 96, 64}
+
+// simdEntLimit limits coded streams: coding must save more than save bytes, and take at most bits/8 bits a value.
+// A new table must save tab bytes more than the current table or storing, as tables cost decode time.
+type simdEntLimit struct{ save, bits, tab int }
+
+// simdEntropyLimit has the limits of EncoderEntropyLimit(n). The last stores every stream. The steps spread the size cost
+// about evenly in decode speed: +1, +4, +9, +18 and +33% size for +3, +7, +11, +16 and +20% (Zen 5, 1 MiB blocks),
+// measured before the steps raised the table threshold.
+var simdEntropyLimit = [...]simdEntLimit{{0, 64, simdTableBits / 8}, {256, 56, 128}, {1024, 50, 256}, {2048, 44, 512}, {4096, 38, 1024}, {0, 0, 0}}
 
 // simdSplitBudget returns the split cost a chunk of n operations allows with budget.
 // Data of short runs can otherwise take several times the operations, and fill more chunks than a block has.
@@ -280,7 +448,17 @@ func (e *simdEncoder) parse(src []byte, level int) {
 	// The assembly parsers don't report to a sink.
 	asmOK := simdEncAsm && e.sink == nil
 	e.copies = e.sink != nil && (e.sink.content > 0 || e.sink.copies != nil)
-	asm := asmOK && delta == 0 && !simdNoOverlap && !simdLongRuns
+	o := e.opts
+	// The assembly parsers don't split long operations, limit offsets or skip short matches.
+	asmOK = asmOK && o.splitLong == 0 && o.maxLen == 0 && o.backRef == 0 && o.minMatch == 0
+	asm := asmOK && delta == 0 && !simdNoOverlap && !o.noOverlap && !simdLongRuns
+	// Smallest and Ultra try delta literals per chunk, unless the options say no.
+	autoDelta := 256
+	if o.noDelta {
+		autoDelta = 0
+	}
+	// The no-overlap flag raises the references of delta literals, which a chunk then can't drop at the budget.
+	budget := delta == 0 && level <= LevelBalancedSIMD && !simdNoOverlap
 	e.splitLits = level == LevelSmallestSIMD || level == LevelUltraSIMD
 	e.chains, e.keys = nil, 0
 	if e.dict != nil && e.dict.phrases != nil {
@@ -292,14 +470,14 @@ func (e *simdEncoder) parse(src []byte, level int) {
 		}
 	}
 	e.fastCode, e.litSave = 0, 0
-	e.noOverlap, e.budget = simdNoOverlap, false
+	e.noOverlap, e.budget = simdNoOverlap || o.noOverlap, budget && o.noOverlap
 	// After the content of a dictionary, at e.pos > 0, the tables come from the dictionary.
 	switch level &^ LevelSIMDDelta {
 	case LevelSuperFastSIMD:
 		e.fastCode, e.litSave = 1, 4
 		if delta == 0 {
 			// Its assembly parsers leave the matches that overlap to Go, which makes simdLongRuns moot.
-			e.noOverlap, e.budget, asm = true, !simdNoOverlap, asmOK
+			e.noOverlap, e.budget, asm = true, budget, asmOK
 		}
 		e.reset(src, delta, n>>3)
 		switch {
@@ -334,6 +512,8 @@ func (e *simdEncoder) parse(src []byte, level int) {
 			e.encodeBlockGo(src, nil)
 		}
 	case LevelBalancedSIMD:
+		// Its assembly parsers don't move near matches.
+		asm = asm && !o.nearAlign
 		e.reset(src, delta, n>>5)
 		switch {
 		case e.keys != 0:
@@ -350,10 +530,10 @@ func (e *simdEncoder) parse(src []byte, level int) {
 			e.encodeBlockBetterGo(src, nil, nil)
 		}
 	case LevelUltraSIMD:
-		e.reset(src, 256, 0)
+		e.reset(src, autoDelta, 0)
 		e.encodeBlockUltra(src)
 	default:
-		e.reset(src, 256, 0)
+		e.reset(src, autoDelta, 0)
 		if e.pos == 0 {
 			e.encodeBlockBest(src, nil, nil)
 		} else {
@@ -363,7 +543,7 @@ func (e *simdEncoder) parse(src []byte, level int) {
 			})
 		}
 	}
-	if e.nTok > 0 {
+	if e.nTok > e.tok0 {
 		e.endChunk()
 	}
 	if debugEncode && e.pos != len(e.src) {
@@ -455,6 +635,10 @@ func (e *simdEncoder) reset(src []byte, deltaDiv, save int) {
 	}
 	e.out = binary.AppendUvarint(e.out[:0], typ<<24|uint64(n))
 	e.out = append(e.out, simdChunkLimit)
+	e.tok0 = simdChunkEnd - simdChunkOps
+	if e.opts.bigChunks {
+		e.out[len(e.out)-1], e.tok0 = simdBigChunkLimit, 0
+	}
 	// Operations are fewer than n/2, so this bounds the chunks and literal blocks.
 	// Each chunk can switch between plain and delta literals, which starts a literal block.
 	chunks := n/2/simdChunkOps + 2
@@ -466,11 +650,19 @@ func (e *simdEncoder) reset(src []byte, deltaDiv, save int) {
 		e.litRecs = make([]byte, 0, parts*(3+128))
 	}
 	e.chunkRecs, e.switches, e.tokTabs = e.chunkRecs[:0], e.switches[:0], e.tokTabs[:0]
-	e.nTok, e.nLL, e.nOffc, e.nEsc, e.nRaw, e.nLits, e.chunks, e.ents = 0, 0, 0, 0, 0, 0, 0, 0
+	e.nTok, e.nLL, e.nOffc, e.nEsc, e.nRaw, e.nLits, e.chunks, e.ents = e.tok0, 0, 0, 0, 0, 0, 0, 0
 	e.opLits, e.chunkLits = 0, 0
 	e.acc, e.nacc, e.overlap, e.deltaShort, e.splitCost, e.chunkPos = 0, 0, false, false, 0, s0
 	e.src, e.tail, e.pos, e.rep, e.deltaDiv, e.limit = src, nil, s0, rep, deltaDiv, n-max(simdMinSaving, save)
 	e.have = [len(e.have)]bool{}
+	// From the options here, so encoders that tests set up parse without options.
+	o := &e.opts
+	e.splitLen, e.ent, e.backRef, e.minMatch = simdSplit[o.splitLong], simdEntropyLimit[o.entropy], backRefLimits[o.backRef], simdMinMatch[o.minMatch]
+	e.minRep = max(0, e.minMatch-simdMinRepLess)
+	e.parseOpts = o.backRef != 0 || o.minMatch != 0 || o.nearAlign
+	e.maxOp = simdMaxOps[o.maxLen]
+	e.fastOK = deltaDiv == 0 && e.splitLen == 0 && e.maxOp == simdMaxLong
+	e.align.reset()
 }
 
 // emitLiterals adds the literals after the last operation.
@@ -483,15 +675,20 @@ func (e *simdEncoder) emitLiterals(lits []byte) {
 // which must stay inlinable to save the calls, and leave the others to the emitters.
 
 // fast reports whether the plain literals src[from:base], and a match at offset that ends at s, fit putLits and putMatch.
-// Delta literals are rare, so they are left to the emitters.
+// Delta literals and splits are rare, so they are left to the emitters.
 func (e *simdEncoder) fast(src []byte, from, base, s, offset int) bool {
-	return e.deltaDiv == 0 && base-from <= simdMaxLong && len(src)-from >= simdMaxLen && e.oneOp(offset, s-base)
+	return e.fastOK && base-from <= simdMaxLong && len(src)-from >= simdMaxLen && e.oneOp(offset, s-base)
 }
 
 // oneOp reports whether putMatch can add a match of length bytes at offset.
 // With copies, the emitters take every match, as they report it.
 func (e *simdEncoder) oneOp(offset, length int) bool {
-	return !e.copies && (length <= simdMaxLen && (offset >= length || !e.noOverlap) || length <= simdMaxLong && offset >= simdMaxLen)
+	return !e.copies && (length <= simdMaxLen && (offset >= length || !e.noOverlap) || e.oneLen(length) && offset >= simdMaxLen)
+}
+
+// oneLen reports whether a literal run or match of n bytes fits one operation: at most simdMaxLong bytes, and no split.
+func (e *simdEncoder) oneLen(n int) bool {
+	return n <= e.maxOp && uint(n-simdMaxLen-1) >= e.splitLen
 }
 
 // matchAt returns how many bytes match at src[a:] and src[b:], with b < a, like matchLen.
@@ -512,7 +709,7 @@ func matchAt(src []byte, a, b int) (n int) {
 func (e *simdEncoder) putOffset(offset int) (uint64, int) {
 	// With the 8, offsets below 16 code as themselves without raw bits, and need no branch.
 	b := bits.Len(uint(offset)|8) - 4
-	e.offc[e.nOffc&(simdChunkOps-1)] = byte(8*b + offset>>b)
+	e.offc[e.nOffc&(simdChunkArr-1)] = byte(8*b + offset>>b)
 	e.nOffc++
 	return uint64(offset & (1<<b - 1)), b
 }
@@ -533,10 +730,10 @@ func (e *simdEncoder) putBits(v uint64, n int) {
 func (e *simdEncoder) putLL(ll int) byte {
 	// Operations with and without literals alternate unpredictably, so don't branch on it.
 	n := min(ll, 1)
-	e.ll[e.nLL&(simdChunkOps-1)] = byte(min(ll, simdMaxLen+1))
+	e.ll[e.nLL&(simdChunkArr-1)] = byte(min(ll, simdMaxLen+1))
 	e.nLL += n
 	if ll > simdMaxLen {
-		e.esc[e.nEsc&(2*simdChunkOps-1)] = byte(ll - simdMaxLen - 1)
+		e.esc[e.nEsc&(2*simdChunkArr-1)] = byte(ll - simdMaxLen - 1)
 		e.nEsc++
 	}
 	return byte(n) << 1
@@ -559,17 +756,17 @@ func (e *simdEncoder) putLits(src []byte, from, ll int) {
 func (e *simdEncoder) putMatch(t byte, offset, length int) bool {
 	e.rep = offset
 	if length > simdMaxLen {
-		e.esc[e.nEsc&(2*simdChunkOps-1)] = byte(length - simdMaxLen - 1)
+		e.esc[e.nEsc&(2*simdChunkArr-1)] = byte(length - simdMaxLen - 1)
 		e.nEsc++
 		t |= (simdMaxLen + 1) << 2
 	} else {
 		t |= byte(length) << 2
 		e.overlap = e.overlap || offset < length
 	}
-	e.tok[e.nTok&(simdChunkOps-1)] = t
+	e.tok[e.nTok&(simdChunkArr-1)] = t
 	e.nTok++
 	e.pos += length
-	return e.nTok == simdChunkOps
+	return e.nTok == simdChunkEnd
 }
 
 // putEntry adds an operation with the literal bit t that copies entry idx of the phrase book, of length bytes
@@ -578,19 +775,18 @@ func (e *simdEncoder) putMatch(t byte, offset, length int) bool {
 func (e *simdEncoder) putEntry(t byte, idx, length int) bool {
 	b := bits.Len(uint(idx+1)) - 1
 	e.putBits(uint64(idx+1-1<<b), b)
-	e.tok[e.nTok&(simdChunkOps-1)] = t | byte(simdEntCode+b)<<2
+	e.tok[e.nTok&(simdChunkArr-1)] = t | byte(simdEntCode+b)<<2
 	e.nTok++
 	e.ents++
 	e.sink.entry(idx)
 	e.pos += length
-	return e.nTok == simdChunkOps
+	return e.nTok == simdChunkEnd
 }
 
 // emitEntryLits adds lits, then an operation that copies entry idx of the phrase book, of length bytes.
 func (e *simdEncoder) emitEntryLits(lits []byte, idx, length int) {
-	for len(lits) > simdMaxLong {
-		e.emitLong(lits[:simdMaxLong], e.rep, 1, 0)
-		lits = lits[simdMaxLong:]
+	if !e.oneLen(len(lits)) {
+		lits = e.longLits(lits)
 	}
 	var t byte
 	if len(lits) > 0 {
@@ -609,9 +805,8 @@ func (e *simdEncoder) emitEntryLits(lits []byte, idx, length int) {
 
 // emitCopyLits adds lits, then a match of length bytes at offset.
 func (e *simdEncoder) emitCopyLits(lits []byte, offset, length int) {
-	for len(lits) > simdMaxLong {
-		e.emitLong(lits[:simdMaxLong], e.rep, 1, 0)
-		lits = lits[simdMaxLong:]
+	if !e.oneLen(len(lits)) {
+		lits = e.longLits(lits)
 	}
 	e.copied(e.pos+len(lits), offset, length, false)
 	prev := e.rep
@@ -637,16 +832,15 @@ func (e *simdEncoder) emitCopyLits(lits []byte, offset, length int) {
 	e.tok[e.nTok] = t | byte(length)<<2
 	e.nTok++
 	e.pos += length
-	if e.nTok == simdChunkOps {
+	if e.nTok == simdChunkEnd {
 		e.endChunk()
 	}
 }
 
 // emitRepeatLits adds lits, then a match of length bytes at the repeat offset.
 func (e *simdEncoder) emitRepeatLits(lits []byte, length int) {
-	for len(lits) > simdMaxLong {
-		e.emitLong(lits[:simdMaxLong], e.rep, 1, 0)
-		lits = lits[simdMaxLong:]
+	if !e.oneLen(len(lits)) {
+		lits = e.longLits(lits)
 	}
 	e.copied(e.pos+len(lits), e.rep, length, true)
 	if len(lits) > simdMaxLen || length > simdMaxLen || e.noOverlap && e.rep < length {
@@ -669,7 +863,7 @@ func (e *simdEncoder) emitRepeatLits(lits []byte, length int) {
 	e.tok[e.nTok] = t | byte(length)<<2
 	e.nTok++
 	e.pos += length
-	if e.nTok == simdChunkOps {
+	if e.nTok == simdChunkEnd {
 		e.endChunk()
 	}
 }
@@ -693,6 +887,19 @@ func (e *simdEncoder) copied(pos, offset, length int, repeat bool) {
 		}
 		e.sink.addCopy(pos, length, offset, repeat)
 	}
+}
+
+// longLits adds operations of only literals from lits, until the rest fits the operation of the match after them.
+func (e *simdEncoder) longLits(lits []byte) []byte {
+	for !e.oneLen(len(lits)) {
+		n := e.maxOp
+		if uint(len(lits)-simdMaxLen-1) < e.splitLen {
+			n = simdMaxLen
+		}
+		e.emitLong(lits[:n], e.rep, 1, 0)
+		lits = lits[n:]
+	}
+	return lits
 }
 
 // emitLong adds an operation with lits, at most simdMaxLong of them, and a match of length bytes at e.rep,
@@ -720,14 +927,17 @@ func (e *simdEncoder) emitLong(lits []byte, prev int, t byte, length int) {
 	case e.rep >= simdMaxLen:
 		step = simdMaxLong
 	case !e.noOverlap || length == 0:
-	case e.budget && e.splitCost > simdSplitBudget(e.nTok):
+	case e.budget && e.splitCost > simdSplitBudget(e.nTok-e.tok0):
 		e.noOverlap = false
 	default:
 		step, split = e.rep, true
 	}
 	cost := -(length + simdMaxLen - 1) / simdMaxLen
 	for {
-		n := min(length, step)
+		n := min(length, step, e.maxOp)
+		if uint(length-simdMaxLen-1) < e.splitLen {
+			n = min(n, simdMaxLen)
+		}
 		if n > simdMaxLen {
 			e.esc[e.nEsc] = byte(n - simdMaxLen - 1)
 			e.nEsc++
@@ -741,7 +951,7 @@ func (e *simdEncoder) emitLong(lits []byte, prev int, t byte, length int) {
 		e.pos += n
 		length -= n
 		cost++
-		if e.nTok == simdChunkOps {
+		if e.nTok == simdChunkEnd {
 			e.endChunk()
 		}
 		if length == 0 {
@@ -749,13 +959,13 @@ func (e *simdEncoder) emitLong(lits []byte, prev int, t byte, length int) {
 				// The parsers continue from the offset of the match as the repeat offset, as without the split:
 				// they find most matches of short runs by it. An operation of no bytes sets it, while the chunk
 				// outputs more bytes than it has operations. Else the parsers take the multiple.
-				if e.rep != offset && e.pos-e.chunkPos > e.nTok {
+				if e.rep != offset && e.pos-e.chunkPos > e.nTok-e.tok0 {
 					e.putBits(e.putOffset(offset))
 					e.rep = offset
 					e.tok[e.nTok] = 0
 					e.nTok++
 					cost += 2
-					if e.nTok == simdChunkOps {
+					if e.nTok == simdChunkEnd {
 						e.endChunk()
 					}
 				}
@@ -774,7 +984,7 @@ func (e *simdEncoder) emitLong(lits []byte, prev int, t byte, length int) {
 			if step >= simdMaxLen {
 				step = simdMaxLong
 			}
-		case step == simdMaxLen && (simdLongRuns && length > 2*simdMaxLen || e.noOverlap && e.nTok == 0):
+		case step == simdMaxLen && (simdLongRuns && length > 2*simdMaxLen || e.noOverlap && e.nTok == e.tok0):
 			// The output now holds 32 bytes of the period, so the first multiple of it from 32 matches too,
 			// in operations of up to 288 bytes. A chunk that the budget stopped splitting ended in the match,
 			// and the next continues it so, as it splits.
@@ -849,7 +1059,7 @@ func (e *simdEncoder) endChunk() {
 		}
 		rec, size := len(e.chunkRecs), len(e.out)+len(e.chunkRecs)
 		e.chunkRecs = append(e.chunkRecs, flags)
-		e.chunkRecs = e.put(e.chunkRecs, simdTok, e.tok[:e.nTok])
+		e.chunkRecs = e.put(e.chunkRecs, simdTok, e.tok[e.tok0:e.nTok])
 		e.chunkRecs = e.put(e.chunkRecs, simdLL, e.ll[:e.nLL])
 		e.chunkRecs = e.put(e.chunkRecs, simdOffc, e.offc[:e.nOffc])
 		e.chunkRecs = e.put(e.chunkRecs, simdEsc, e.esc[:e.nEsc])
@@ -866,7 +1076,7 @@ func (e *simdEncoder) endChunk() {
 			}
 		}
 	}
-	e.nTok, e.nLL, e.nOffc, e.nEsc, e.nRaw, e.overlap, e.deltaShort = 0, 0, 0, 0, 0, false, false
+	e.nTok, e.nLL, e.nOffc, e.nEsc, e.nRaw, e.overlap, e.deltaShort = e.tok0, 0, 0, 0, 0, false, false
 	e.splitCost, e.noOverlap, e.chunkPos = 0, e.noOverlap || e.budget, e.pos
 }
 
@@ -1083,12 +1293,13 @@ func simdLitBits(h *[256]uint64, n, tableBits int) int {
 	return min(8*n, max(e>>8, 0)+simdBlockBits+tableBits+16*8)
 }
 
-// tableBits returns what a new table costs on top of its size.
+// tableBits returns what a new table costs on top of its size. LevelUltraSIMD costs it nothing, unless EncoderEntropyLimit
+// asks to trade size for decode time.
 func (e *simdEncoder) tableBits() int {
-	if e.freeTables {
+	if e.freeTables && e.opts.entropy == 0 {
 		return 0
 	}
-	return simdTableBits
+	return 8 * e.ent.tab
 }
 
 // simdEntropyBits returns a lower bound of the entropy in bits of the counts h of n values.
@@ -1188,6 +1399,7 @@ func (e *simdEncoder) put(recs []byte, k int, v []byte) []byte {
 	if k == simdLits && e.litSave > 0 {
 		limit -= len(v) >> e.litSave
 	}
+	limit = min(limit, len(v)-e.ent.save, len(v)*e.ent.bits>>6)
 	bestBits := 8 * limit
 	blockBits := simdBlockBits
 	if e.fastCode != 0 {
@@ -1199,7 +1411,7 @@ func (e *simdEncoder) put(recs []byte, k int, v []byte) []byte {
 		}
 	}
 	// As simdMinCoded, for blockBits. The escapes of a chunk can be more than a pivco block holds.
-	coded := len(v) > blockBits/7 && len(v) <= pivco.MaxBlockSize
+	coded := limit > 0 && len(v) > blockBits/7 && len(v) <= pivco.MaxBlockSize
 	if coded {
 		e.histogram(v, syms)
 		if e.have[k] {
@@ -1230,6 +1442,9 @@ func (e *simdEncoder) put(recs []byte, k int, v []byte) []byte {
 	}
 	room := cap(e.out) - len(e.out)
 	if best != nil {
+		if best == &e.tmp[0] && e.opts.shape {
+			e.shape(best, k, syms)
+		}
 		mode, n := simdCurrent, 0
 		if best != &e.cur[k] {
 			mode, n = best.mode, best.n
@@ -1295,6 +1510,27 @@ func (t *simdTable) setCode(h *[256]uint64, syms int) {
 	}
 	t.mode = simdCodeLens
 	t.setNibbles(t.lens[:syms])
+}
+
+// shape reshapes the new code lengths t of stream k, whose values are below syms, to decode faster (EncoderShapeTables).
+// Its unused values that may get codes are those valid in the stream.
+func (e *simdEncoder) shape(t *simdTable, k, syms int) {
+	if e.shaper == nil {
+		e.shaper = new(pivco.Shaper)
+	}
+	lo, hi := 0, syms
+	switch k {
+	case simdTok:
+		hi = 2 * simdCodeBytes[simdTok]
+	case simdLL, simdOffc:
+		lo = 1
+	}
+	// The counts above syms are those of earlier streams.
+	h := e.hist
+	clear(h[syms:])
+	if e.shaper.Shape(&h, &t.lens, lo, hi) {
+		t.setNibbles(t.lens[:syms])
+	}
 }
 
 // setClass sets t to the class lengths of h for layout k (SPEC_SIMD.md 2.3).

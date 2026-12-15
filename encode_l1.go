@@ -352,6 +352,15 @@ func (e *simdEncoder) encodeBlockGo(src []byte, table *[1 << 15]uint32) {
 					s += 8
 					candidate += 8
 				}
+				if s-base < e.minRep {
+					// The match stays literals (EncoderMinMatch), and the search resumes after it.
+					repeat = e.rep
+					if s >= sLimit {
+						goto emitRemainder
+					}
+					cv = load64(src, s)
+					continue
+				}
 				if e.fast(src, nextEmit, base, s, repeat) {
 					e.putLits(src, nextEmit, base-nextEmit)
 					if e.putMatch(1|e.putLL(base-nextEmit), repeat, s-base) {
@@ -388,6 +397,15 @@ func (e *simdEncoder) encodeBlockGo(src []byte, table *[1 << 15]uint32) {
 			s = nextS
 		}
 
+		if s-candidate > e.backRef {
+			// The search has put s up to 2 positions on in the table, which would match themselves.
+			s += 3
+			if s >= sLimit {
+				goto emitRemainder
+			}
+			cv = load64(src, s)
+			continue
+		}
 		for candidate > 0 && s > nextEmit && load8(src, candidate-1) == load8(src, s-1) {
 			candidate--
 			s--
@@ -403,6 +421,15 @@ func (e *simdEncoder) encodeBlockGo(src []byte, table *[1 << 15]uint32) {
 			}
 			s += 8
 			candidate += 8
+		}
+		if s-base < e.minMatch {
+			// The match stays literals (EncoderMinMatch), and the search resumes after it.
+			repeat = e.rep
+			if s >= sLimit {
+				goto emitRemainder
+			}
+			cv = load64(src, s)
+			continue
 		}
 		if e.fast(src, nextEmit, base, s, repeat) {
 			e.putBits(e.putOffset(repeat))
@@ -427,7 +454,7 @@ func (e *simdEncoder) encodeBlockGo(src []byte, table *[1 << 15]uint32) {
 			candidate = int(table[currHash])
 			table[m2Hash] = uint32(s - 2)
 			table[currHash] = uint32(s)
-			if uint32(x) != load32(src, candidate) {
+			if uint32(x) != load32(src, candidate) || s-candidate > e.backRef {
 				cv = load64(src, s+1)
 				s++
 				break
@@ -443,6 +470,15 @@ func (e *simdEncoder) encodeBlockGo(src []byte, table *[1 << 15]uint32) {
 				}
 				s += 8
 				candidate += 8
+			}
+			if s-base < e.minMatch {
+				// The match stays literals (EncoderMinMatch), and the search resumes after it.
+				repeat = e.rep
+				if s >= sLimit {
+					goto emitRemainder
+				}
+				cv = load64(src, s)
+				break
 			}
 			if e.oneOp(repeat, s-base) {
 				e.putBits(e.putOffset(repeat))
@@ -508,6 +544,15 @@ func (e *simdEncoder) encodeBlockGo64K(src []byte, table *[1 << 14]uint16) {
 					s += 8
 					candidate += 8
 				}
+				if s-base < e.minRep {
+					// The match stays literals (EncoderMinMatch), and the search resumes after it.
+					repeat = e.rep
+					if s >= sLimit {
+						goto emitRemainder
+					}
+					cv = load64(src, s)
+					continue
+				}
 				if e.fast(src, nextEmit, base, s, repeat) {
 					e.putLits(src, nextEmit, base-nextEmit)
 					if e.putMatch(1|e.putLL(base-nextEmit), repeat, s-base) {
@@ -560,6 +605,15 @@ func (e *simdEncoder) encodeBlockGo64K(src []byte, table *[1 << 14]uint16) {
 			s += 8
 			candidate += 8
 		}
+		if s-base < e.minMatch {
+			// The match stays literals (EncoderMinMatch), and the search resumes after it.
+			repeat = e.rep
+			if s >= sLimit {
+				goto emitRemainder
+			}
+			cv = load64(src, s)
+			continue
+		}
 		if e.fast(src, nextEmit, base, s, repeat) {
 			e.putBits(e.putOffset(repeat))
 			e.putLits(src, nextEmit, base-nextEmit)
@@ -599,6 +653,15 @@ func (e *simdEncoder) encodeBlockGo64K(src []byte, table *[1 << 14]uint16) {
 				}
 				s += 8
 				candidate += 8
+			}
+			if s-base < e.minMatch {
+				// The match stays literals (EncoderMinMatch), and the search resumes after it.
+				repeat = e.rep
+				if s >= sLimit {
+					goto emitRemainder
+				}
+				cv = load64(src, s)
+				break
 			}
 			if e.oneOp(repeat, s-base) {
 				e.putBits(e.putOffset(repeat))
@@ -1049,6 +1112,15 @@ func (e *simdEncoder) encodeBlockGoB(src []byte, table, dt []uint32, c *dictBCla
 					s += 8
 					candidate += 8
 				}
+				if s-base < e.minRep {
+					// The match stays literals (EncoderMinMatch), and the search resumes after it.
+					repeat = e.rep
+					if s >= sLimit {
+						goto emitRemainder
+					}
+					cv = load64(src, s)
+					continue
+				}
 				if e.fast(src, nextEmit, base, s, repeat) {
 					e.putLits(src, nextEmit, base-nextEmit)
 					if e.putMatch(1|e.putLL(base-nextEmit), repeat, s-base) {
@@ -1093,6 +1165,15 @@ func (e *simdEncoder) encodeBlockGoB(src []byte, table, dt []uint32, c *dictBCla
 			s = nextS
 		}
 
+		if s-candidate > e.backRef {
+			// The search has put s up to 2 positions on in the table, which would match themselves.
+			s += 3
+			if s >= sLimit {
+				goto emitRemainder
+			}
+			cv = load64(src, s)
+			continue
+		}
 		for candidate > 0 && s > nextEmit && load8(src, candidate-1) == load8(src, s-1) {
 			candidate--
 			s--
@@ -1108,6 +1189,15 @@ func (e *simdEncoder) encodeBlockGoB(src []byte, table, dt []uint32, c *dictBCla
 			}
 			s += 8
 			candidate += 8
+		}
+		if s-base < e.minMatch {
+			// The match stays literals (EncoderMinMatch), and the search resumes after it.
+			repeat = e.rep
+			if s >= sLimit {
+				goto emitRemainder
+			}
+			cv = load64(src, s)
+			continue
 		}
 		if e.fast(src, nextEmit, base, s, repeat) {
 			e.putBits(e.putOffset(repeat))
@@ -1132,7 +1222,7 @@ func (e *simdEncoder) encodeBlockGoB(src []byte, table, dt []uint32, c *dictBCla
 			candidate = int(table[currHash])
 			table[m2Hash] = uint32(s - 2)
 			table[currHash] = uint32(s)
-			if uint32(x) != load32(src, candidate) {
+			if uint32(x) != load32(src, candidate) || s-candidate > e.backRef {
 				if candidate = int(dt[ch.at(src, s)]); uint32(x) != load32(src, candidate) {
 					cv = load64(src, s+1)
 					s++
@@ -1150,6 +1240,15 @@ func (e *simdEncoder) encodeBlockGoB(src []byte, table, dt []uint32, c *dictBCla
 				}
 				s += 8
 				candidate += 8
+			}
+			if s-base < e.minMatch {
+				// The match stays literals (EncoderMinMatch), and the search resumes after it.
+				repeat = e.rep
+				if s >= sLimit {
+					goto emitRemainder
+				}
+				cv = load64(src, s)
+				break
 			}
 			if e.oneOp(repeat, s-base) {
 				e.putBits(e.putOffset(repeat))

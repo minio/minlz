@@ -115,7 +115,7 @@ func encodeGo(dst, src []byte, level int) []byte {
 	case LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD,
 		LevelSuperFastSIMD | LevelSIMDDelta, LevelFastestSIMD | LevelSIMDDelta, LevelBalancedSIMD | LevelSIMDDelta:
 		d = 1
-		n = encodeBlockSIMD(dst[d:], src, level)
+		n = encodeBlockSIMD(dst[d:], src, level, encodeOpts{})
 	default:
 		panic(ErrInvalidLevel)
 	}

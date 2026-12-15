@@ -51,14 +51,14 @@ func TestSIMDAsmLayout(t *testing.T) {
 		unsafe.Offsetof(s.asmSite), unsafe.Offsetof(s.asmBase), unsafe.Offsetof(s.asmLen), unsafe.Offsetof(s.asmOff),
 		unsafe.Offsetof(s.ents), unsafe.Offsetof(s.lits), unsafe.Offsetof(s.overlap),
 	}
-	const n, a = simdChunkOps, 105
+	const n, a = simdChunkArr, 105
 	const c = a + 5*n + simdRawSize + 7
 	want := []uintptr{a, a + n, a + 2*n, a + 3*n, a + 5*n, 0, 8, 16, 24, 32, 40, 48, 56, 64, 72, c, c + 8, c + 16, c + 24, c + 32, 80, 104}
 	if !slices.Equal(got, want) {
 		t.Errorf("simdStreams offsets %v, want %v; update _generate/gen-simd-enc.go", got, want)
 	}
-	consts := []int{simdChunkOps, simdMaxLen, simdMaxLong, simdEntCode, simdAsmDone, simdAsmFull, simdAsmCopy, simdAsmRepeat, simdAsmEntry}
-	if want := []int{1 << 15, 32, 288, 34, 0, 1, 2, 3, 4}; !slices.Equal(consts, want) {
+	consts := []int{simdChunkEnd, simdMaxLen, simdMaxLong, simdEntCode, simdAsmDone, simdAsmFull, simdAsmCopy, simdAsmRepeat, simdAsmEntry}
+	if want := []int{1<<16 - 1, 32, 288, 34, 0, 1, 2, 3, 4}; !slices.Equal(consts, want) {
 		t.Errorf("constants %v, want %v; update _generate/gen-simd-enc.go", consts, want)
 	}
 }
@@ -390,7 +390,7 @@ func simdSplitEdgeInputs(t *testing.T, p simdAsmParser, site, off int) (fit, ove
 	if offset >= simdMaxLen {
 		step = simdMaxLong
 	}
-	n -= length - (simdChunkOps-nTok)*step
+	n -= length - (simdChunkEnd-nTok)*step
 	return block(n), block(n + 1)
 }
 
@@ -448,11 +448,11 @@ func TestSIMDParseAsm(t *testing.T) {
 			last, lastChunks = r, e.chunks
 			cov[r][e.asmSite]++
 			if r == simdAsmFull {
-				t := e.tok[simdChunkOps-1]
+				t := e.tok[simdChunkEnd-1]
 				full[t&1]++
 				// Only the operations after the first of a long match have no literals at the repeat offset.
 				if t&3 == 1 {
-					splitFit[e.tok[simdChunkOps-2]>>2/(simdMaxLen+1)]++
+					splitFit[e.tok[simdChunkEnd-2]>>2/(simdMaxLen+1)]++
 					edge[0] = edge[0] || e.chunks == 0
 				}
 			}
@@ -475,7 +475,7 @@ func TestSIMDParseAsm(t *testing.T) {
 			if off >= simdMaxLen {
 				step = simdMaxLong
 			}
-			over := (e.asmLen+step-1)/step - (simdChunkOps - e.nTok)
+			over := (e.asmLen+step-1)/step - (simdChunkEnd - e.nTok)
 			// Copies of the post-match loop need only fit the chunk, but can't be told apart,
 			// so only operations within the literal limits are checked.
 			if e.asmBase-e.pos <= simdMaxLong && len(e.src)-e.pos >= simdMaxLen {
@@ -748,7 +748,7 @@ func simdEntryCoverage(t *testing.T) *simdEntries {
 		switch {
 		case r == simdAsmEntry:
 			c.slow[c.cur]++
-		case r == simdAsmFull && e.tok[simdChunkOps-1]>>2 >= simdEntCode:
+		case r == simdAsmFull && e.tok[simdChunkEnd-1]>>2 >= simdEntCode:
 			c.full[c.cur]++
 		}
 	}
@@ -810,10 +810,10 @@ func TestSIMDEncodeAsm(t *testing.T) {
 						buf = append(append(make([]byte, 0, len(d.content)+n+dictPad), d.content...), src...)
 					}
 					simdEncAsm = false
-					g := gd[:encodeBlockSIMDDict(gd, buf, level, d, nil)]
+					g := gd[:encodeBlockSIMDDict(gd, buf, level, d, nil, encodeOpts{})]
 					simdEncAsm = true
 					var a []byte
-					if used := simdAsmReturns(func() { a = ad[:encodeBlockSIMDDict(ad, buf, level, d, nil)] }) > 0; used != asm {
+					if used := simdAsmReturns(func() { a = ad[:encodeBlockSIMDDict(ad, buf, level, d, nil, encodeOpts{})] }) > 0; used != asm {
 						t.Errorf("level %d, %d bytes after %d: the assembly parsers were used: %v", level, n, len(buf)-n, used)
 					}
 					if !bytes.Equal(g, a) {
