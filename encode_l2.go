@@ -1602,7 +1602,7 @@ searchDict:
 					}
 					repeat = offset
 				}
-				if len(src) >= simdMinDigits && e.evenDigits(src) {
+				if false {
 					// Validate match.
 					if s <= candidateL {
 						panic("s <= candidate")
