@@ -317,8 +317,8 @@ func EncoderMaxLength(n uint8) EncodeOption {
 }
 
 // EncoderEntropyLimit makes SIMD blocks leave data uncompressed where compression saves few bytes,
-// or few bits per byte, which decodes faster for a larger size. n is 0 (as the level does) to 5 (no compression
-// beyond matches).
+// or few bits per byte, and keep their Huffman tables unless new ones save more. Both decode faster for a larger size.
+// n is 0 (as the level does) to 5 (no compression beyond matches).
 func EncoderEntropyLimit(n uint8) EncodeOption {
 	return func(o *encodeOpts) error {
 		if int(n) >= len(simdEntropyLimit) {

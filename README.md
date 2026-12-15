@@ -290,7 +290,7 @@ The output stays a regular SIMD block that every decoder of the format reads.
 | `EncoderShapeTables(true)`  |        | Shapes the Huffman tables to decode faster.                                                |
 | `EncoderSplitLong(n)`       |    0-2 | Literal runs and matches of 33-63 bytes (1), or of any length over 32 (2), in parts of 32 bytes. |
 | `EncoderMaxLength(n)`       |    0-3 | Literal runs and matches of at most 128 (1), 96 (2) or 64 bytes (3).                       |
-| `EncoderEntropyLimit(n)`    |    0-5 | Leaves data that compresses poorly uncompressed. 5 compresses with matches only.          |
+| `EncoderEntropyLimit(n)`    |    0-5 | Leaves data that compresses poorly uncompressed, and keeps Huffman tables longer. 5 compresses with matches only. |
 | `EncoderMinMatch(n)`        |    0-5 | Matches of at least 6, 8, 10, 12 or 16 bytes, 2 less where they repeat the last offset.    |
 | `EncoderOpCost(n)`          |    0-4 | Smallest and Ultra take fewer, longer matches.                                             |
 | `EncoderNoOverlap(true)`    |        | Avoids matches that overlap their own output, where that costs little.                     |
