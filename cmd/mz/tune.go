@@ -83,9 +83,9 @@ func parseEncOpts(s string) (st encSteps, err error) {
 			return st, fmt.Errorf("-enc.opts: %s given twice", k)
 		}
 		seen |= 1 << i
-		n, top := 1, max(1, int(encOptKeys[i].max))
+		n, top := uint64(1), max(1, uint64(encOptKeys[i].max))
 		if hasV {
-			if n, err = strconv.Atoi(v); err != nil || n < 0 || n > top {
+			if n, err = strconv.ParseUint(v, 10, 8); err != nil || n > top {
 				return st, fmt.Errorf("-enc.opts: %s: must be 0 to %d", kv, top)
 			}
 		}
