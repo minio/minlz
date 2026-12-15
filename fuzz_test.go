@@ -43,13 +43,17 @@ func fuzzEncodeOpts(h uint32) []EncodeOption {
 	opts := []EncodeOption{EncoderSplitLong(uint8(h >> 1 % 3)), EncoderEntropyLimit(uint8(h >> 3 % 6)), EncoderOpCost(uint8(h >> 6 % 5)),
 		EncoderLimitBackRef(uint8(h >> 9 & 3)), EncoderMinMatch(uint8(h >> 11 % 6)), EncoderDelta(h>>14&1 == 0), EncoderBigChunks(h>>15&1 != 0), EncoderMaxLength(uint8(h >> 18 & 3))}
 	if h&1 != 0 {
-		opts = append(opts, EncoderNoOverlap())
+		opts = append(opts, EncoderNoOverlap(true))
 	}
 	if h>>16&1 != 0 {
-		opts = append(opts, EncoderNearAlign())
+		opts = append(opts, EncoderNearAlign(true))
 	}
 	if h>>17&1 != 0 {
-		opts = append(opts, EncoderShapeTables())
+		opts = append(opts, EncoderShapeTables(true))
+	}
+	// Rarely, as it leaves the other options with nothing to do.
+	if h>>20&7 == 0 {
+		opts = append(opts, EncoderLiteralsOnly(true))
 	}
 	return opts
 }
@@ -297,16 +301,22 @@ func FuzzDecodeBlock(f *testing.F) {
 // body is the block from its flags byte. The decoded size is len(body) plus the 64 bytes
 // the format requires, plus extra.
 func FuzzDecodeSIMD(f *testing.F) {
+	seed := func(enc []byte) {
+		if _, _, simd, body, size, err := isMinLZ(enc); simd && err == nil {
+			f.Add(uint32(size-len(body)-4-simdMinSaving), body)
+		}
+	}
 	add := func(b []byte) {
 		for _, l := range []int{LevelSuperFastSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD, LevelFastestSIMD | LevelSIMDDelta} {
 			if l == LevelUltraSIMD && len(b) > 64<<10 {
 				continue
 			}
 			enc, _ := Encode(nil, b, l)
-			if _, _, simd, body, size, err := isMinLZ(enc); simd && err == nil {
-				f.Add(uint32(size-len(body)-4-simdMinSaving), body)
-			}
+			seed(enc)
 		}
+		// Literals only: blocks without operations, whose literals decode to the output.
+		enc, _ := EncodeOpt(nil, b, LevelBalancedSIMD, EncoderLiteralsOnly(true))
+		seed(enc)
 	}
 	fuzz.ReturnFromZip(f, "testdata/enc_regressions.zip", fuzz.TypeRaw, false, add)
 	fuzz.ReturnFromZip(f, "testdata/fuzz/block-corpus-raw.zip", fuzz.TypeRaw, testing.Short(), add)
@@ -389,6 +399,9 @@ func FuzzDictDecodeSIMD(f *testing.F) {
 			if block, _ := d.encodeSIMD(nil, testDictContent(rng, 3000), level); block[1] != 0 {
 				add(d, block)
 			}
+		}
+		if block, _ := d.encodeSIMDSink(nil, testDictContent(rng, 3000), LevelBalancedSIMD, nil, encodeOpts{litOnly: true}); block[1] != 0 {
+			add(d, block)
 		}
 	}
 	// Blocks for the loops of chunks with entries and of blocks with the content in place, after 300 bytes of content:
@@ -524,9 +537,9 @@ func FuzzStreamEncode(f *testing.F) {
 		NewWriter(nil, WriterLevel(LevelBalancedSIMD), WriterConcurrency(2), WriterBlockSize(12<<10), WriterDict(phrases)),
 		// FuzzEncodingBlocks varies the encode options by input; these check that streams take them.
 		NewWriter(nil, WriterLevel(LevelBalancedSIMD), WriterConcurrency(2), WriterBlockSize(64<<10), WriterEncodeOptions(EncoderSplitLong(2),
-			EncoderEntropyLimit(3), EncoderNearAlign(), EncoderShapeTables(), EncoderMinMatch(2), EncoderBigChunks(true))),
+			EncoderEntropyLimit(3), EncoderNearAlign(true), EncoderShapeTables(true), EncoderMinMatch(2), EncoderBigChunks(true))),
 		NewWriter(nil, WriterLevel(LevelSmallestSIMD), WriterConcurrency(1), WriterBlockSize(32<<10), WriterDict(dict),
-			WriterEncodeOptions(EncoderOpCost(2), EncoderDelta(false), EncoderLimitBackRef(3), EncoderNoOverlap())),
+			WriterEncodeOptions(EncoderOpCost(2), EncoderDelta(false), EncoderLimitBackRef(3), EncoderNoOverlap(true))),
 	}
 	dec := NewReader(nil, ReaderFallback(false), ReaderDicts(phrases))
 	f.Fuzz(func(t *testing.T, data []byte) {

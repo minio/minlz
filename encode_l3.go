@@ -675,7 +675,7 @@ func (e *simdEncoder) encodeBlockBest(src []byte, lTable *[1 << bestLTableBits]u
 	var best match
 	ph := e.chains
 	// Locals: the closures check them for every candidate.
-	backRef, minMatch, minRep, splitLen, maxOp := uint(e.backRef), e.minMatch, e.minRep, e.splitLen, e.maxOp
+	backRef, minMatch, minRep, maxOp := uint(e.backRef), e.minMatch, e.minRep, e.maxOp
 
 	// extend updates best with the match at offset, whose first n bytes the caller has checked.
 	// The checks are left to the inlined callers, since they reject most candidates.
@@ -714,16 +714,12 @@ func (e *simdEncoder) encodeBlockBest(src []byte, lTable *[1 << bestLTableBits]u
 		// Bigger score is better.
 		// -litBits*mS is the base cost of the literals before the match.
 		score := litBits*(length-mS) - tokenBits
+		// Splits (EncoderSplitLong) are priced as escapes: pricing their operations made blocks larger, but no faster.
 		if lits := mS - nextEmit; lits > simdMaxLen {
-			if uint(lits-simdMaxLen-1) < splitLen {
-				// longLits adds operations of simdMaxLen literals (EncoderSplitLong).
-				score -= (tokenBits + llBits) * ((lits - 1) / simdMaxLen)
-			} else {
-				score -= escapeBits
-				if maxOp < simdMaxLong {
-					// longLits adds operations of maxOp literals (EncoderMaxLength).
-					score -= (tokenBits + llBits + escapeBits) * ((lits - 1) / maxOp)
-				}
+			score -= escapeBits
+			if maxOp < simdMaxLong {
+				// longLits adds operations of maxOp literals (EncoderMaxLength).
+				score -= (tokenBits + llBits + escapeBits) * ((lits - 1) / maxOp)
 			}
 		}
 		if mS > nextEmit {
@@ -744,9 +740,6 @@ func (e *simdEncoder) encodeBlockBest(src []byte, lTable *[1 << bestLTableBits]u
 				score -= tokenBits
 			}
 		case dist < simdMaxLen:
-			score -= tokenBits * ((length - 1) / simdMaxLen)
-		case length > simdMaxLen && uint(length-simdMaxLen-1) < splitLen:
-			// emitLong splits it into operations of simdMaxLen (EncoderSplitLong).
 			score -= tokenBits * ((length - 1) / simdMaxLen)
 		case length > simdMaxLen:
 			score -= escapeBits
@@ -801,13 +794,9 @@ func (e *simdEncoder) encodeBlockBest(src []byte, lTable *[1 << bestLTableBits]u
 	entAt := func(p int) {
 		cv, base := load64(src, p), -litBits*p-tokenBits
 		if lits := p - nextEmit; lits > simdMaxLen {
-			if uint(lits-simdMaxLen-1) < splitLen {
-				base -= (tokenBits + llBits) * ((lits - 1) / simdMaxLen)
-			} else {
-				base -= escapeBits
-				if maxOp < simdMaxLong {
-					base -= (tokenBits + llBits + escapeBits) * ((lits - 1) / maxOp)
-				}
+			base -= escapeBits
+			if maxOp < simdMaxLong {
+				base -= (tokenBits + llBits + escapeBits) * ((lits - 1) / maxOp)
 			}
 		}
 		if p > nextEmit {
@@ -837,7 +826,7 @@ func (e *simdEncoder) encodeBlockBest(src []byte, lTable *[1 << bestLTableBits]u
 		const checkbytes = 3
 		const mask = 1<<(8*checkbytes) - 1
 		// Don't retest if we already have a repeat
-		if !best.rep && load32(src, offset)&mask == first&mask {
+		if !best.rep && uint(s-offset-1) < backRef && load32(src, offset)&mask == first&mask {
 			extend(offset, s, checkbytes, true)
 		}
 	}

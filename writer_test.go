@@ -1370,7 +1370,7 @@ func TestWriterEncodeOptions(t *testing.T) {
 	data := simdTestData(300 << 10)
 	var buf bytes.Buffer
 	w := NewWriter(&buf, WriterLevel(LevelBalancedSIMD), WriterBlockSize(64<<10),
-		WriterEncodeOptions(EncoderSplitLong(2)), WriterEncodeOptions(EncoderNoOverlap()))
+		WriterEncodeOptions(EncoderSplitLong(2)), WriterEncodeOptions(EncoderNoOverlap(true)))
 	if err := w.EncodeBuffer(data); err != nil {
 		t.Fatal(err)
 	}
@@ -1383,7 +1383,7 @@ func TestWriterEncodeOptions(t *testing.T) {
 		src := data[off:min(off+64<<10, len(data))]
 		switch comp[0] {
 		case chunkTypeMinLZSIMD:
-			block, err := EncodeOpt(nil, src, LevelBalancedSIMD, EncoderSplitLong(2), EncoderNoOverlap())
+			block, err := EncodeOpt(nil, src, LevelBalancedSIMD, EncoderSplitLong(2), EncoderNoOverlap(true))
 			if err != nil || !bytes.Equal(comp[4+simdHashSize:4+l], block[1:]) {
 				t.Fatalf("SIMD chunk at %d differs from EncodeOpt: %v", off, err)
 			}

@@ -132,6 +132,7 @@ type encodeOpts struct {
 	minMatch  uint8
 	noDelta   bool
 	bigChunks bool
+	litOnly   bool
 }
 
 // EncoderLimitBackRef limits how far back matches copy from, so they read memory closer to what they write.

@@ -24,6 +24,8 @@ package minlz
 type nearAligner struct {
 	hist [alignHist]alignMatch
 	n    int // matches added; the newest is hist[(n-1)%alignHist]
+	// The largest offset (EncoderLimitBackRef), and the shortest match that isn't a repeat (EncoderMinMatch).
+	limit, minMatch int
 }
 
 type alignMatch struct{ start, n, off int }
@@ -34,7 +36,7 @@ const (
 	alignFar  = 64 // offsets from here load no bytes of stores in flight
 )
 
-func (a *nearAligner) reset() { a.n = 0 }
+func (a *nearAligner) reset(limit, minMatch int) { a.n, a.limit, a.minMatch = 0, limit, minMatch }
 
 // add records a match of n bytes at start with offset off.
 func (a *nearAligner) add(start, n, off int) {
@@ -71,7 +73,7 @@ func alignBlocked(src, s1, s0 int) bool {
 
 // choose returns the offset and repeat flag to code a match of n bytes at base with, literals from lit.
 func (a *nearAligner) choose(src []byte, lit, base, off, n int, rep bool) (int, bool) {
-	if off >= alignFar || off < n || n > simdMaxLen {
+	if off >= alignFar || off < n || n > simdMaxLen || rep && n < a.minMatch {
 		return off, rep
 	}
 	s1, s0 := a.stores(lit, base)
@@ -90,7 +92,7 @@ func (a *nearAligner) choose(src []byte, lit, base, off, n int, rep bool) (int, 
 				break
 			}
 		}
-		if !found || p < 0 {
+		if !found || p < 0 || tot > a.limit {
 			return off, rep
 		}
 		if tot >= alignFar || !alignBlocked(base-tot, s1, s0) {

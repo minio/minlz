@@ -270,6 +270,131 @@ decompressing SIMD blocks with AVX-512.
 
 `mz c -ultra` compresses with `LevelUltraSIMD`, and `mz c -ultra -classic` with `LevelUltra`.
 
+## Tuning Decompression Speed
+
+SIMD blocks can trade a larger output for faster decompression.
+Encoder options select the trade: `EncodeOpt` takes them for a block, `Dict.Encode` for a block with a dictionary,
+and `WriterEncodeOptions` for a stream.
+The options are hints: levels they don't apply to ignore them.
+The output stays a regular SIMD block that every decoder of the format reads.
+
+```Go
+   compressed, err := minlz.EncodeOpt(nil, src, minlz.LevelBalancedSIMD, minlz.EncoderShapeTables(true), minlz.EncoderSplitLong(1))
+
+   w := minlz.NewWriter(out, minlz.WriterLevel(minlz.LevelBalancedSIMD),
+       minlz.WriterEncodeOptions(minlz.EncoderEntropyLimit(2), minlz.EncoderMinMatch(2)))
+```
+
+| Option                      | Values | Effect                                                                                     |
+|-----------------------------|-------:|--------------------------------------------------------------------------------------------|
+| `EncoderShapeTables(true)`  |        | Shapes the Huffman tables to decode faster.                                                |
+| `EncoderSplitLong(n)`       |    0-2 | Literal runs and matches of 33-63 bytes (1), or of any length over 32 (2), in parts of 32 bytes. |
+| `EncoderMaxLength(n)`       |    0-3 | Literal runs and matches of at most 128 (1), 96 (2) or 64 bytes (3).                       |
+| `EncoderEntropyLimit(n)`    |    0-5 | Leaves data that compresses poorly uncompressed. 5 compresses with matches only.          |
+| `EncoderMinMatch(n)`        |    0-5 | Matches of at least 6, 8, 10, 12 or 16 bytes, 2 less where they repeat the last offset.    |
+| `EncoderOpCost(n)`          |    0-4 | Smallest and Ultra take fewer, longer matches.                                             |
+| `EncoderNoOverlap(true)`    |        | Avoids matches that overlap their own output, where that costs little.                     |
+| `EncoderNearAlign(true)`    |        | Balanced, Smallest and Ultra avoid matches that some CPUs wait for, such as Neoverse V2.   |
+| `EncoderLimitBackRef(n)`    |    0-3 | Matches from at most 1MB (1), 256KB (2) or 64KB (3) back.                                  |
+| `EncoderDelta(false)`       |        | Smallest and Ultra don't store literals as differences, which decode slower.              |
+| `EncoderBigChunks(true)`    |        | Chunks of up to 65535 operations instead of 32768.                                         |
+| `EncoderLiteralsOnly(true)` |        | Stores every byte as a literal, with no matches: very fast to compress, but much larger.  |
+
+The options on their own at `LevelBalancedSIMD`, against no options, measured on a Ryzen 9 9950X in blocks of 1MB.
+Each number is the geometric mean over 20 inputs of 256MB to 1GB: text, logs, JSON, CSV, databases, binaries and images.
+
+| Option                      |    Size | Decompression, AVX-512 | Decompression, AVX2 |
+|-----------------------------|--------:|-----------------------:|--------------------:|
+| `EncoderBigChunks(true)`    |  +0.04% |                  +1.6% |               +0.4% |
+| `EncoderShapeTables(true)`  |  +0.14% |                  +3.4% |               +2.8% |
+| `EncoderEntropyLimit(1)`    |  +0.98% |                  +3.4% |               +3.4% |
+| `EncoderSplitLong(1)`       |  +1.07% |                  +2.9% |               +6.7% |
+| `EncoderMinMatch(1)`        |  +1.14% |                  +4.3% |               +4.3% |
+| `EncoderMaxLength(3)`       |  +2.01% |                  +4.0% |               -3.5% |
+| `EncoderSplitLong(2)`       |  +3.34% |                  +8.7% |               +7.5% |
+| `EncoderMinMatch(2)`        |  +4.68% |                 +11.4% |              +13.7% |
+| `EncoderEntropyLimit(2)`    |  +5.00% |                  +8.2% |               +8.1% |
+| `EncoderMinMatch(3)`        |  +8.29% |                 +21.0% |              +21.2% |
+| `EncoderEntropyLimit(3)`    | +11.15% |                 +12.2% |              +12.0% |
+| `EncoderMinMatch(4)`        | +12.60% |                 +27.2% |              +26.0% |
+| `EncoderEntropyLimit(4)`    | +20.59% |                 +16.3% |              +15.8% |
+| `EncoderEntropyLimit(5)`    | +29.82% |                 +18.4% |              +18.5% |
+
+At `LevelUltraSIMD`, `EncoderOpCost` gives the most: step 1 decompresses 8.5% faster at the same size,
+step 2 15% faster for +0.65%, and step 3 21% faster for +4.3%.
+
+How much each option gains depends on the data and the CPU: an option that decodes 30% faster on one input can be
+slower on another, and AVX2 and AVX-512 decoders react differently to the same option.
+Options don't add up either: two options together can gain less than each alone.
+
+<details>
+  <summary>Finding the options for your data with <code>mz tune</code></summary>
+
+`mz tune` finds the options and block size that decompress your data fastest for their size, on the CPU it runs on:
+
+```
+mz tune [options] <input...>
+```
+
+For example, on silesia.tar on a Ryzen 9 9950X, which took 16 minutes:
+
+```
+$ mz tune silesia.tar
+Tuning on 128.00 MiB of silesia.tar, in blocks of 8M down to 1M. Decoders: AVX-512.
+level 2, step 1: bigchunks, size +0.13%, decode +2.8% this step
+level 2, step 1: shape, size +0.22%, decode +2.6% this step
+level 2, step 2: split=2,shape, size +1.29%, decode +18.3% this step
+level 2, step 2: backref=1,bigchunks, size +0.38%, decode +3.3% this step
+...
+
+level      size    +size          decode  +decode      encode  -bs  -enc.opts
+2        32.89%   +0.00%       7725 MB/s    +0.0%   4061 MB/s   8M  (none)
+2        32.93%   +0.13%       8019 MB/s    +3.8%   4820 MB/s   8M  bigchunks
+2        33.21%   +0.98%       8455 MB/s    +9.5%   3828 MB/s   8M  split=1,shape,backref=1
+2        33.49%   +1.84%       9206 MB/s   +19.2%   3965 MB/s   4M  split=2,shape,backref=1,bigchunks
+2        33.69%   +2.44%       9299 MB/s   +20.4%   4088 MB/s   4M  split=2,near,shape,backref=1,bigchunks
+2        35.40%   +7.65%      10629 MB/s   +37.6%   2949 MB/s   8M  split=2,ent=1,near,shape,backref=2,minmatch=1,bigchunks
+2        38.08%  +15.80%      11982 MB/s   +55.1%   4049 MB/s   4M  split=2,ent=2,near,backref=2,minmatch=1,bigchunks
+2        41.53%  +26.30%      13688 MB/s   +77.2%   4612 MB/s   4M  split=2,ent=3,near,minmatch=2,bigchunks
+2        48.62%  +47.86%      17216 MB/s  +122.9%   4776 MB/s   4M  split=2,ent=4,near,minmatch=3,bigchunks
+```
+
+It takes the first 128MB of the input (`-sample`, 0 for all of it) and, for each level, starts without options in
+blocks of `-bs` (8MB). It then takes one step at a time: an option step, or half the block size, down to `-bs.min` (1MB).
+Each step is the one that gains the most decompression speed for its size, timed against the step before,
+until no step gains `-min` percent (2). It also drops options that stopped paying,
+and follows the best `-beam` (2) combinations at a time.
+
+At the end it times the encodings that no other beats on both size and speed against the smallest,
+and prints the fastest within a size cost of 0.25, 0.5, 1, 2, 4, 8, 16 and 32% and `-max` (50%).
+The first row can already carry options, where they make the output smaller.
+
+Each row is a complete setting: use the level, `-bs` and `-enc.opts` of a row with `mz c`, for example
+`mz c -2 -bs 2M -enc.opts=split=1,maxlen=3,shape file`, or the matching options in Go.
+
+| Option     | Default | Meaning                                                                                              |
+|------------|---------|------------------------------------------------------------------------------------------------------|
+| `-level`   | 2       | Levels to tune: xfast, 1, 2, 3 or ultra, comma-separated, as the options of `mz c`.                  |
+| `-bs`      | 8M      | The largest block size.                                                                              |
+| `-bs.min`  | 1M      | The smallest block size to try.                                                                      |
+| `-sample`  | 128M    | How much of the input to tune on. 0 takes all of it.                                                 |
+| `-tiers`   |         | Decoders to time: avx512, avx2. By default the one this CPU uses.                                    |
+| `-min`     | 2       | The least decompression speed gain in percent a step must give.                                      |
+| `-max`     | 50      | The largest size increase in percent to try.                                                         |
+| `-time`    | 100ms   | The least time of each timing sample. Longer is more precise.                                        |
+| `-beam`    | 2       | Combinations to climb from at a time. More can find options that only pay together, in more time.    |
+| `-cpu`     | all     | Threads to compress with. Decompression is timed on one thread.                                      |
+| `-all`     |         | Print every encoding that no other beats, not only the fastest within each size cost.                |
+| `-q`, `-v` |         | Don't print progress, or print every step tried.                                                     |
+
+Speeds are timed on one thread. Data decompressed on other CPUs may favor other options:
+`-tiers avx512,avx2` tunes for both amd64 decoders.
+
+The options as `-enc.opts` keys: `noov`, `split=0-2`, `maxlen=0-3`, `ent=0-5`, `opcost=0-4`, `near`, `shape`,
+`backref=0-3`, `minmatch=0-5`, `nodelta`, `bigchunks` and `lits`. A key alone is step 1.
+
+</details>
+
 ## Streams
 
 Streams provide much more safety and allow for unlimited length encoding, 
@@ -1052,6 +1177,8 @@ Options:
         Write classic MinLZ blocks, which all MinLZ decoders can read. Without it, SIMD blocks are written, which need a decoder for MinLZ format specification v1.1. With -dict, both need v1.2
   -cpu int
         Maximum number of threads to use (default 32)
+  -enc.opts string
+        Options of SIMD blocks that trade size for decode speed, comma-separated: noov, split=0-2, maxlen=0-3, ent=0-5, opcost=0-4, near, shape, backref=0-3, minmatch=0-5, nodelta, bigchunks, lits. A key alone is step 1. Levels an option doesn't apply to ignore it. 'mz tune' finds those that suit an input
   -help
         Display help
   -index

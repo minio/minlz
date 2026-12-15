@@ -1676,6 +1676,8 @@ func TestEncOpts(t *testing.T) {
 		{"opcost=4,near=1,backref=3", "opcost=4,near,backref=3", false},
 		{"foo", `unknown option "foo"`, true},
 		{"split=3", "split=3: must be 0 to 2", true},
+		{"split = 1, shape", "split=1,shape", false},
+		{"split=1,split=0", "split given twice", true},
 		{"shape=2", "shape=2: must be 0 to 1", true},
 		{"ent=-1", "must be 0 to 5", true},
 		{"ent=x", "must be 0 to 5", true},
@@ -1739,8 +1741,18 @@ func TestEncOpts(t *testing.T) {
 			t.Errorf("block %v: round trip: %v", block, err)
 		}
 	}
-	if out := mzOK(t, dir, "c", "-bench", "1", "-block", "-cpu", "1", "-enc.opts", "shape", "x"); !bytes.Contains(out, []byte("Compressing block")) {
-		t.Errorf("-bench:\n%s", out)
+	// -bench applies them: storing every stream compresses less.
+	benchSize := func(args ...string) int {
+		out := mzOK(t, dir, append([]string{"c", "-bench", "1", "-block", "-cpu", "1"}, args...)...)
+		m := regexp.MustCompile(`\d+ -> (\d+) bytes`).FindAllSubmatch(out, -1)
+		if len(m) == 0 {
+			t.Fatalf("-bench %v:\n%s", args, out)
+		}
+		n, _ := strconv.Atoi(string(m[0][1]))
+		return n
+	}
+	if plain, opts := benchSize("x"), benchSize("-enc.opts", "ent=5", "x"); opts <= plain {
+		t.Errorf("-bench: %d bytes with ent=5, %d without", opts, plain)
 	}
 	mzFail(t, dir, "split=9: must be 0 to 2", "c", "-enc.opts", "split=9", "x")
 }
@@ -1764,12 +1776,17 @@ func TestTune(t *testing.T) {
 		var lastSize, lastDec float64
 		for line := range strings.Lines(string(table)) {
 			f := strings.Fields(line)
+			// Encodes of under a millisecond print no speed.
+			if len(f) == 9 && f[6] == "-" {
+				f = slices.Insert(f, 7, "")
+			}
 			if len(f) != 10 {
 				t.Fatalf("row %q:\n%s", line, out)
 			}
 			size, _ := strconv.ParseFloat(strings.TrimSuffix(f[1], "%"), 64)
 			dec, _ := strconv.ParseFloat(f[3], 64)
-			if rows > 0 && (size < lastSize || dec <= lastDec) {
+			// Rows that the race finds faster can print the same rounded speed.
+			if rows > 0 && (size < lastSize || dec < lastDec) {
 				t.Errorf("-all %v: row %q after size %.2f%%, decode %.0f MB/s", all, line, lastSize, lastDec)
 			}
 			if bs, err := toSize(f[8]); err != nil || bs < 16<<10 || bs > 64<<10 {
@@ -1783,6 +1800,18 @@ func TestTune(t *testing.T) {
 		if rows < 2 || !all && rows > 10 {
 			t.Errorf("-all %v: %d rows:\n%s", all, rows, out)
 		}
+	}
+	// Options don't change stored blocks, which tune tells.
+	rnd, x := make([]byte, 128<<10), uint64(1)
+	for i := range rnd {
+		x ^= x << 13
+		x ^= x >> 7
+		x ^= x << 17
+		rnd[i] = byte(x >> 32)
+	}
+	testWriteFiles(t, dir, map[string][]byte{"rnd": rnd})
+	if out := mzOK(t, dir, "tune", "-time", "1ms", "-bs", "64K", "-bs.min", "32K", "-level", "xfast", "rnd"); !bytes.Contains(out, []byte("doesn't compress")) {
+		t.Errorf("random input:\n%s", out)
 	}
 	mzFail(t, dir, "is not a decoder", "tune", "-tiers", "neon", "x")
 	mzFail(t, dir, "unknown -level", "tune", "-level", "5", "x")

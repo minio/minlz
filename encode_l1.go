@@ -1223,7 +1223,7 @@ func (e *simdEncoder) encodeBlockGoB(src []byte, table, dt []uint32, c *dictBCla
 			table[m2Hash] = uint32(s - 2)
 			table[currHash] = uint32(s)
 			if uint32(x) != load32(src, candidate) || s-candidate > e.backRef {
-				if candidate = int(dt[ch.at(src, s)]); uint32(x) != load32(src, candidate) {
+				if candidate = int(dt[ch.at(src, s)]); uint32(x) != load32(src, candidate) || s-candidate > e.backRef {
 					cv = load64(src, s+1)
 					s++
 					break

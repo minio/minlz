@@ -532,6 +532,25 @@ func TestSIMDParseAsm(t *testing.T) {
 			t.Errorf("%s: returns resume at the wrong site", p.name)
 		}
 	}
+	// With EncoderBigChunks, chunks start at operation 0 and hold simdChunkEnd operations.
+	simdAsmHook = nil
+	eg.opts.bigChunks, ea.opts.bigChunks = true, true
+	filled := 0
+	for _, p := range simdAsmParsers {
+		for i, src := range srcs {
+			if src = src[:min(len(src), p.max)]; len(src) < minNonLiteralBlockSize {
+				continue
+			}
+			g := simdParseRun(eg, src, p, false)
+			if d := simdParseDiff(g, simdParseRun(ea, src, p, true)); d != "" {
+				t.Errorf("%s %s (%d bytes), big chunks: %s", p.name, names[i], len(src), d)
+			}
+			filled += g.chunks
+		}
+	}
+	if filled == 0 {
+		t.Error("no big chunk filled")
+	}
 }
 
 // TestSIMDParseAsmBounds checks that the Balanced parsers pass over new matches of 4 and 5 bytes over the offsets of

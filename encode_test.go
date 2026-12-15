@@ -1463,7 +1463,7 @@ func TestEncodeOpt(t *testing.T) {
 	}
 	inputs = append(inputs, bytes.Repeat(runs, 3))
 	sets := [][]EncodeOption{
-		{EncoderNoOverlap()},
+		{EncoderNoOverlap(true)},
 		{EncoderSplitLong(1)},
 		{EncoderSplitLong(2)},
 		{EncoderMaxLength(1)},
@@ -1473,13 +1473,15 @@ func TestEncodeOpt(t *testing.T) {
 		{EncoderEntropyLimit(3)},
 		{EncoderEntropyLimit(5)},
 		{EncoderOpCost(4)},
-		{EncoderNearAlign()},
-		{EncoderShapeTables()},
+		{EncoderNearAlign(true)},
+		{EncoderShapeTables(true)},
 		{EncoderLimitBackRef(3)},
 		{EncoderMinMatch(3)},
 		{EncoderDelta(false)},
 		{EncoderBigChunks(true)},
-		{EncoderNoOverlap(), EncoderSplitLong(2), EncoderEntropyLimit(2)},
+		{EncoderLiteralsOnly(true)},
+		{EncoderNoOverlap(true), EncoderSplitLong(2), EncoderEntropyLimit(2)},
+		{EncoderNearAlign(true), EncoderLimitBackRef(3), EncoderMinMatch(2)},
 	}
 	// A dictionary without and one with a phrase book, of pieces of the text input, for the parsers that take entries.
 	plainDict, err := NewDict(inputs[0][:8<<10], 1)
@@ -1564,6 +1566,10 @@ func TestEncodeOpt(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
+				// Huffman codes alone compress text.
+				if o.litOnly && i == 1 && len(enc) >= len(src)*3/4 {
+					t.Fatalf("%+v level %d: %d bytes of %d", o, level, len(enc), len(src))
+				}
 				if got, err := Decode(nil, enc); err != nil || !bytes.Equal(got, src) {
 					t.Fatalf("%+v input %d level %d: %v", o, i, level, err)
 				}
@@ -1574,19 +1580,23 @@ func TestEncodeOpt(t *testing.T) {
 					if _, err := reference.WalkSIMDBlock(enc, w); err != nil {
 						t.Fatal(err)
 					}
+					if o.litOnly && ops != 0 {
+						t.Fatalf("%+v input %d level %d: %d operations", o, i, level, ops)
+					}
 					if (o.shape || o.backRef > 0) && !shaped {
 						plain, _ := Encode(nil, src, level)
 						shaped = !bytes.Equal(plain, enc)
 					}
-					// On text, near matches move at the levels that move them, for little size.
-					if o.nearAlign && i == 1 && (level == LevelBalancedSIMD || level == LevelSmallestSIMD || level == LevelUltraSIMD) {
+					// On text, near matches move at the levels that move them, for little size. Sets of more options
+					// only check the limits.
+					if len(opts) == 1 && o.nearAlign && i == 1 && (level == LevelBalancedSIMD || level == LevelSmallestSIMD || level == LevelUltraSIMD) {
 						plain, _ := Encode(nil, src, level)
 						if bytes.Equal(plain, enc) || len(enc) > len(plain)+len(plain)/50 {
 							t.Fatalf("%+v level %d: %d bytes, %d without the option", o, level, len(enc), len(plain))
 						}
 					}
 					// On text, Smallest and Ultra must take fewer operations for their cost.
-					if (o.opCost > 0 || o.minMatch > 0) && i == 1 && (level == LevelSmallestSIMD || level == LevelUltraSIMD || o.minMatch > 0) {
+					if len(opts) == 1 && (o.opCost > 0 || o.minMatch > 0) && i == 1 && (level == LevelSmallestSIMD || level == LevelUltraSIMD || o.minMatch > 0) {
 						// ops counts those of enc, less those without the option.
 						plain, _ := Encode(nil, src, level)
 						reference.WalkSIMDBlock(plain, &reference.SIMDWalker{Op: func(int, int, int, bool) { ops-- }})
@@ -2977,39 +2987,60 @@ func TestUltraSIMDOps(t *testing.T) {
 // to the operation streams, which its prices and its choice of stored streams assume.
 func TestUltraStreamCounts(t *testing.T) {
 	src := simdTestParseInput(rand.New(rand.NewSource(1)))[:64<<10]
-	u := new(ultraParser)
-	u.simd, u.minRep, u.maxOff = true, 2, len(src)-1
-	u.st.init(src)
-	first := u.st
-	seqs := u.parse(src, 0, 1)
-	block := make([]byte, MaxEncodedLen(len(src)))
-	e := simdEncoder{out: block[1:1:len(block)]}
-	e.reset(src, 0, 0)
-	ultraEmitSIMD(&e, src, seqs)
-	if e.chunks != 0 {
-		t.Fatal("more than one chunk")
-	}
-	for k, x := range [...]struct {
-		vals      []byte
-		cur, prev []uint32
-	}{
-		{e.tok[e.tok0:e.nTok], u.st.tok[:], first.tok[:]},
-		{e.ll[:e.nLL], u.st.ll[:], first.ll[:]},
-		{e.offc[:e.nOffc], u.st.off[:], first.off[:]},
-		{e.esc[:e.nEsc], u.st.esc[:], first.esc[:]},
-	} {
-		var h [256]uint32
-		for _, v := range x.vals {
-			h[v]++
+	for _, maxLen := range []uint8{0, 3} {
+		u := new(ultraParser)
+		u.simd, u.minRep, u.maxOff, u.limit = true, 2, len(src)-1, math.MaxInt
+		u.st.init(src)
+		if maxLen != 0 {
+			u.maxOp = simdMaxOps[maxLen]
+			u.st.maxOp = u.maxOp
 		}
-		for v := range x.cur {
-			if got := x.cur[v] - x.prev[v]; got != h[v] {
-				t.Errorf("stream %d value %d: counted %d, emitted %d", k, v, got, h[v])
+		first := u.st
+		seqs := u.parse(src, 0, 1)
+		block := make([]byte, MaxEncodedLen(len(src)))
+		e := simdEncoder{out: block[1:1:len(block)], opts: encodeOpts{maxLen: maxLen}}
+		e.reset(src, 0, 0)
+		ultraEmitSIMD(&e, src, seqs)
+		if e.chunks != 0 {
+			t.Fatal("more than one chunk")
+		}
+		for k, x := range [...]struct {
+			vals      []byte
+			cur, prev []uint32
+		}{
+			{e.tok[e.tok0:e.nTok], u.st.tok[:], first.tok[:]},
+			{e.ll[:e.nLL], u.st.ll[:], first.ll[:]},
+			{e.offc[:e.nOffc], u.st.off[:], first.off[:]},
+			{e.esc[:e.nEsc], u.st.esc[:], first.esc[:]},
+		} {
+			var h [256]uint32
+			for _, v := range x.vals {
+				h[v]++
+			}
+			for v := range x.cur {
+				if got := x.cur[v] - x.prev[v]; got != h[v] {
+					t.Errorf("maxLen %d, stream %d value %d: counted %d, emitted %d", maxLen, k, v, got, h[v])
+				}
 			}
 		}
+		if e.nEsc == 0 || e.nOffc < 100 {
+			t.Errorf("maxLen %d: few escapes (%d) or offsets (%d) to compare", maxLen, e.nEsc, e.nOffc)
+		}
 	}
-	if e.nEsc == 0 || e.nOffc == 0 {
-		t.Errorf("no escapes (%d) or offsets (%d) to compare", e.nEsc, e.nOffc)
+}
+
+// TestUltraEmitMinMatch checks that ultraEmitSIMD leaves a match shorter than EncoderMinMatch as literals: the parse
+// takes a match whole at the end of its window, and a near-align move can make a later repeat a new offset.
+func TestUltraEmitMinMatch(t *testing.T) {
+	src := genEncRandom(rand.New(rand.NewSource(1)), 4096)
+	copy(src[100:105], src[50:55])
+	copy(src[205:215], src[155:165])
+	block := make([]byte, MaxEncodedLen(len(src)))
+	e := simdEncoder{out: block[1:1:len(block)], opts: encodeOpts{minMatch: 2}}
+	e.reset(src, 0, 0)
+	ultraEmitSIMD(&e, src, []ultraSeq{{ll: 100, off: 50, ml: 5}, {ll: 100, off: 50, ml: 10}})
+	if ops := e.nTok - e.tok0; ops != 1 {
+		t.Fatalf("%d operations, want 1", ops)
 	}
 }
 
@@ -3067,6 +3098,33 @@ func TestAlignBlocked(t *testing.T) {
 					t.Fatalf("alignBlocked(%d, %d, %d) = %v, want %v", src, s1, s0, got, want)
 				}
 			}
+		}
+	}
+}
+
+// TestNearAlignLimits checks that near-align moves keep EncoderLimitBackRef, and leave repeats shorter than
+// EncoderMinMatch, which a move would make new offsets.
+func TestNearAlignLimits(t *testing.T) {
+	src := genEncRandom(rand.New(rand.NewSource(1)), 400)
+	// A match of 20 bytes at offset 90 ends at 300, where one of 8 bytes at offset 10 starts. Its load from 290 waits
+	// for the store at 300; the same bytes are at 200.
+	copy(src[280:300], src[190:210])
+	copy(src[300:308], src[290:298])
+	for _, c := range []struct {
+		limit, minMatch int
+		rep             bool
+		want            int
+	}{
+		{math.MaxInt, 0, false, 100},
+		{math.MaxInt, 0, true, 100},
+		{99, 0, false, 10},
+		{math.MaxInt, 10, true, 10},
+	} {
+		var a nearAligner
+		a.reset(c.limit, c.minMatch)
+		a.add(280, 20, 90)
+		if off, _ := a.choose(src, 300, 300, 10, 8, c.rep); off != c.want {
+			t.Errorf("%+v: offset %d", c, off)
 		}
 	}
 }

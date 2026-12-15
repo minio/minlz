@@ -214,7 +214,9 @@ func encodeBlockSIMDDict(dst, src []byte, level int, d *Dict, sink *dictSink, o 
 		block = src[len(d.content):]
 	}
 	e.freeTables = level == LevelUltraSIMD
-	if level == LevelUltraSIMD {
+	// Ultra's sampling and fallback parse: with only literals there is nothing to parse.
+	ultra := level == LevelUltraSIMD && !o.litOnly
+	if ultra {
 		// Smaller blocks gain less from short matches than their operations cost to decode.
 		// The samples are parsed without the content.
 		e.ultraLong = len(block) <= ultraSampled || !e.ultraSampleShort(block)
@@ -223,7 +225,7 @@ func encodeBlockSIMDDict(dst, src []byte, level int, d *Dict, sink *dictSink, o 
 	e.out = dst[:0:len(dst)]
 	e.parse(src, level)
 	n := e.finish()
-	if level == LevelUltraSIMD {
+	if ultra {
 		if e.ultraTryFallback(block, n) {
 			n = e.ultraFallback(dst, src, n)
 		}
@@ -277,12 +279,12 @@ var simdEncAsm = hasAsm
 // The assembly parsers of the other levels don't split this way, or as simdLongRuns, so neither uses them.
 var simdNoOverlap = false
 
-// EncoderNoOverlap makes SIMD blocks without matches that overlap their own output where it costs little,
-// which decode faster on some platforms. Blocks get slightly larger.
+// EncoderNoOverlap sets whether SIMD blocks avoid matches that overlap their own output where it costs little,
+// which decode faster on some platforms, for slightly larger blocks. It is off by default.
 // LevelSuperFastSIMD does this already, except with LevelSIMDDelta.
-func EncoderNoOverlap() EncodeOption {
+func EncoderNoOverlap(on bool) EncodeOption {
 	return func(o *encodeOpts) error {
-		o.noOverlap = true
+		o.noOverlap = on
 		return nil
 	}
 }
@@ -339,21 +341,32 @@ func EncoderOpCost(n uint8) EncodeOption {
 	}
 }
 
-// EncoderNearAlign makes LevelBalancedSIMD, LevelSmallestSIMD and LevelUltraSIMD copy some short matches from farther back,
-// where the decoder doesn't wait for the bytes it has just written. This decodes faster on some platforms,
+// EncoderNearAlign sets whether LevelBalancedSIMD, LevelSmallestSIMD and LevelUltraSIMD copy some short matches from
+// farther back, where the decoder doesn't wait for the bytes it has just written. This decodes faster on some platforms,
 // such as Neoverse V2 and V3 and Zen 3, for a slightly larger size. LevelBalancedSIMD then encodes slower.
-func EncoderNearAlign() EncodeOption {
+// It is off by default.
+func EncoderNearAlign(on bool) EncodeOption {
 	return func(o *encodeOpts) error {
-		o.nearAlign = true
+		o.nearAlign = on
 		return nil
 	}
 }
 
-// EncoderShapeTables makes SIMD blocks shape their entropy codes to decode faster, for slightly larger blocks
-// and slower encoding.
-func EncoderShapeTables() EncodeOption {
+// EncoderShapeTables sets whether SIMD blocks shape their entropy codes to decode faster, for slightly larger blocks
+// and slower encoding. It is off by default.
+func EncoderShapeTables(on bool) EncodeOption {
 	return func(o *encodeOpts) error {
-		o.shape = true
+		o.shape = on
+		return nil
+	}
+}
+
+// EncoderLiteralsOnly sets whether SIMD blocks code every byte as a literal, with no matches: only Huffman codes
+// compress them. Compressing is then very fast and decompressing needs no matches, for a larger size on most data.
+// It is off by default. Options for matches have no effect with it.
+func EncoderLiteralsOnly(on bool) EncodeOption {
+	return func(o *encodeOpts) error {
+		o.litOnly = on
 		return nil
 	}
 }
@@ -470,6 +483,10 @@ func (e *simdEncoder) parse(src []byte, level int) {
 		}
 	}
 	e.fastCode, e.litSave = 0, 0
+	if o.litOnly {
+		e.literalsOnly(src, level, n)
+		return
+	}
 	e.noOverlap, e.budget = simdNoOverlap || o.noOverlap, budget && o.noOverlap
 	// After the content of a dictionary, at e.pos > 0, the tables come from the dictionary.
 	switch level &^ LevelSIMDDelta {
@@ -636,7 +653,8 @@ func (e *simdEncoder) reset(src []byte, deltaDiv, save int) {
 	e.out = binary.AppendUvarint(e.out[:0], typ<<24|uint64(n))
 	e.out = append(e.out, simdChunkLimit)
 	e.tok0 = simdChunkEnd - simdChunkOps
-	if e.opts.bigChunks {
+	// Literals only have no chunks.
+	if e.opts.bigChunks && !e.opts.litOnly {
 		e.out[len(e.out)-1], e.tok0 = simdBigChunkLimit, 0
 	}
 	// Operations are fewer than n/2, so this bounds the chunks and literal blocks.
@@ -662,7 +680,24 @@ func (e *simdEncoder) reset(src []byte, deltaDiv, save int) {
 	e.parseOpts = o.backRef != 0 || o.minMatch != 0 || o.nearAlign
 	e.maxOp = simdMaxOps[o.maxLen]
 	e.fastOK = deltaDiv == 0 && e.splitLen == 0 && e.maxOp == simdMaxLong
-	e.align.reset()
+	e.align.reset(e.backRef, e.minMatch)
+}
+
+// literalsOnly makes the block of src only literals (EncoderLiteralsOnly): with no operations, they all follow the
+// last one. The level sets how the literals are coded and what the block must save, as for its parsers. n is the size
+// the saving is of.
+func (e *simdEncoder) literalsOnly(src []byte, level, n int) {
+	save := n >> 5
+	switch level &^ LevelSIMDDelta {
+	case LevelSuperFastSIMD:
+		e.fastCode, e.litSave, save = 1, 4, n>>3
+	case LevelFastestSIMD:
+		e.fastCode, e.litSave = 4096, 5
+	case LevelSmallestSIMD, LevelUltraSIMD:
+		save = 0
+	}
+	e.reset(src, 0, save)
+	e.emitLiterals(src[e.pos:])
 }
 
 // emitLiterals adds the literals after the last operation.
