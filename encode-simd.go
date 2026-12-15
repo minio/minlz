@@ -49,6 +49,8 @@ const (
 	simdEntCode       = simdMaxLen + 2
 	// simdTableBits is added to the cost of a new table, since every table costs decode time.
 	simdTableBits = 64 * 8
+	// simdMinDigits is the smallest block that Balanced checks for digits, see betterMaxOff.
+	simdMinDigits = 512 << 10
 	// simdLitSeg is the step of the literal block splits of LevelSmallestSIMD.
 	simdLitSeg = 8192
 )

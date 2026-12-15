@@ -540,7 +540,7 @@ func (e *simdEncoder) runAsm(src []byte, k int, tab []byte) {
 		}
 		asmPhrases(pb, pbs)
 	}
-	maxOff := simdBetterMaxOff(len(src) - e.pos)
+	maxOff := e.betterMaxOff(src)
 	for {
 		var r int
 		switch k {
@@ -621,7 +621,7 @@ func (e *simdEncoder) runAsmB(src []byte, k, c int, t, dt, dts []uint32) {
 		}
 		asmPhrases(pb, pbs)
 	}
-	maxOff := simdBetterMaxOff(len(src) - e.pos)
+	maxOff := e.betterMaxOff(src)
 	for {
 		var r int
 		switch {

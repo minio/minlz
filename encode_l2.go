@@ -373,6 +373,37 @@ func simdBetterMaxOff(n int) [2]int {
 	return [2]int{1023, 16383}
 }
 
+// betterMaxOff returns the largest offsets of new 4 and 5 byte matches for the block at src[e.pos:]: simdBetterMaxOff,
+// or less for text of digits. Hex digits code to about 4 bits each, so a short match that isn't near saves less than
+// its operation costs. Most 4 byte strings of digits occur somewhere before by chance, so matches would
+// replace most literals, for larger blocks that decode slower. Near matches still pay, as in lists of timestamps.
+// Smaller blocks keep their limits: the search skips ahead in literals, so without the short matches it misses more long ones.
+func (e *simdEncoder) betterMaxOff(src []byte) [2]int {
+	src = src[e.pos:]
+	if len(src) >= simdMinDigits && e.evenDigits(src) {
+		return [2]int{127, 511}
+	}
+	return simdBetterMaxOff(len(src))
+}
+
+// evenDigits reports whether the bytes of src, at least simdMinDigits, look drawn evenly from about as many values
+// as hex has digits: none is over half of them, and their entropy is at most 4.5 bits, and at most 1 bit above
+// what the most frequent value alone would code to. Separators and rare other values change neither much.
+// It samples 16 runs of 256 bytes.
+func (e *simdEncoder) evenDigits(src []byte) bool {
+	const runs, n = 16, len(e.sample)
+	for i := range runs {
+		copy(e.sample[i*n/runs:], src[i*(len(src)-n/runs)/(runs-1):][:n/runs])
+	}
+	e.histogram(e.sample[:], 256)
+	most := uint64(1)
+	for _, c := range e.hist {
+		most = max(most, c)
+	}
+	bits := simdEntropyBits(e.hist[:], n)
+	return most <= uint64(n/2) && 2*bits <= 9*n && bits <= n+n*(simdLog2(uint64(n))-simdLog2(most))>>8
+}
+
 // encodeBlockBetterGo parses src like the function encodeBlockBetterGo, without its size and offset limits.
 // A block after the content of a dictionary starts at e.pos, and the tables hold the content; nil takes zeroed tables.
 func (e *simdEncoder) encodeBlockBetterGo(src []byte, lTable *[1 << 17]uint32, sTable *[1 << 14]uint32) {
@@ -398,7 +429,7 @@ func (e *simdEncoder) encodeBlockBetterGo(src []byte, lTable *[1 << 17]uint32, s
 	nextEmit, s, repeat := e.pos, max(e.pos, 1), e.rep
 	cv := load64(src, s)
 
-	maxOff := simdBetterMaxOff(len(src) - e.pos)
+	maxOff := e.betterMaxOff(src)
 	for {
 		candidateL := 0
 		nextS := 0
@@ -570,7 +601,7 @@ func (e *simdEncoder) encodeBlockBetterGo64K(src []byte, lTable *[1 << 16]uint16
 	nextEmit, s, repeat := e.pos, max(e.pos, 1), e.rep
 	cv := load64(src, s)
 
-	maxOff := simdBetterMaxOff(len(src) - e.pos)
+	maxOff := e.betterMaxOff(src)
 	for {
 		candidateL := 0
 		nextS := 0
@@ -1157,7 +1188,7 @@ func (e *simdEncoder) encodeBlockBetterGoB(src []byte, lTable, sTable, dt, dts [
 	nextEmit, s, repeat := e.pos, max(e.pos, 1), e.rep
 	cv := load64(src, s)
 
-	maxOff := simdBetterMaxOff(len(src) - e.pos)
+	maxOff := e.betterMaxOff(src)
 	for {
 		candidateL := 0
 		nextS := 0
@@ -1571,7 +1602,7 @@ searchDict:
 					}
 					repeat = offset
 				}
-				if false {
+				if len(src) >= simdMinDigits && e.evenDigits(src) {
 					// Validate match.
 					if s <= candidateL {
 						panic("s <= candidate")

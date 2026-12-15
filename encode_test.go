@@ -2803,3 +2803,85 @@ func TestSIMDEncodeMinSaving(t *testing.T) {
 		}
 	}
 }
+
+// TestSIMDBetterDigits checks that Balanced takes few short matches in large blocks of evenly used digits, which makes
+// them smaller, and that other blocks keep the limits of their size.
+func TestSIMDBetterDigits(t *testing.T) {
+	rng := rand.New(rand.NewSource(1))
+	digits := func(n int, set string) []byte {
+		b := make([]byte, n)
+		for i := range b {
+			b[i] = set[rng.Intn(len(set))]
+		}
+		return b
+	}
+	const hex = "0123456789abcdef"
+	lines := digits(simdMinDigits, hex)
+	for i := 36; i < len(lines); i += 37 {
+		lines[i] = '\n'
+	}
+	// A few per cent of other text between the digits.
+	dirty := digits(simdMinDigits, hex)
+	for i := 0; i+1000 < len(dirty); i += 1000 {
+		copy(dirty[i:], "<missing value: unknown>")
+	}
+	// Half of the bytes are 0.
+	skewed := digits(simdMinDigits, hex)
+	for i := range skewed {
+		if rng.Intn(2) == 0 {
+			skewed[i] = 0
+		}
+	}
+	for _, tc := range []struct {
+		name   string
+		src    []byte
+		digits bool
+	}{
+		{"hex", digits(simdMinDigits, hex), true},
+		{"decimal", digits(simdMinDigits, hex[:10]), true},
+		{"hex lines", lines, true},
+		{"hex with text", dirty, true},
+		{"small hex", digits(simdMinDigits-1, hex), false},
+		{"base64 sized alphabet", digits(simdMinDigits, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"), false},
+		{"skewed", skewed, false},
+		{"zeros", make([]byte, simdMinDigits), false},
+		{"random", genEncRandom(rng, simdMinDigits), false},
+		{"text", genEncText(rng, simdMinDigits), false},
+	} {
+		e := new(simdEncoder)
+		old := simdBetterMaxOff(len(tc.src))
+		if got := e.betterMaxOff(tc.src); (got != old) != tc.digits {
+			t.Errorf("%s: limits %v", tc.name, got)
+		}
+		if !tc.digits {
+			continue
+		}
+		enc, err := Encode(nil, tc.src, LevelBalancedSIMD)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := Decode(nil, enc); err != nil || !bytes.Equal(got, tc.src) {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if simdEncAsm {
+			simdEncAsm = false
+			goEnc, err := Encode(nil, tc.src, LevelBalancedSIMD)
+			simdEncAsm = true
+			if err != nil || !bytes.Equal(goEnc, enc) {
+				t.Errorf("%s: the Go parser encodes it differently: %v", tc.name, err)
+			}
+		}
+		short := 0
+		if _, err := reference.WalkSIMDBlock(enc, &reference.SIMDWalker{Op: func(_, ml, off int, rep bool) {
+			if !rep && (ml == 4 && off > 127 || ml == 5 && off > 511) {
+				short++
+			}
+		}}); err != nil {
+			t.Fatal(err)
+		}
+		// Those at the repeat offset are kept, whether or not they code it. Without the limits there are thousands.
+		if short > 50 {
+			t.Errorf("%s: %d far short matches", tc.name, short)
+		}
+	}
+}
