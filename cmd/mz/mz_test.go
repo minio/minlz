@@ -1797,7 +1797,9 @@ func TestTune(t *testing.T) {
 			}
 			rows, lastSize, lastDec = rows+1, size, dec
 		}
-		if rows < 2 || !all && rows > 10 {
+		// A single row is a correct result: the final timing can find no row faster than the first. TestTunePick
+		// checks the rows picked by size.
+		if rows < 1 || !all && rows > 10 {
 			t.Errorf("-all %v: %d rows:\n%s", all, rows, out)
 		}
 	}
@@ -1816,4 +1818,23 @@ func TestTune(t *testing.T) {
 	mzFail(t, dir, "is not a decoder", "tune", "-tiers", "neon", "x")
 	mzFail(t, dir, "unknown -level", "tune", "-level", "5", "x")
 	mzFail(t, dir, "-bs.min out of range", "tune", "-bs", "1M", "-bs.min", "2M", "x")
+}
+
+// TestTunePick checks the rows tune picks from the frontier by size: the first, and the largest within each size cost
+// of 0.25 to 32% and -max. -all takes the whole frontier.
+func TestTunePick(t *testing.T) {
+	var front []tunePoint
+	for _, s := range []int{10000, 10010, 10020, 10040, 10060, 10150, 11000, 13000, 16000} {
+		front = append(front, tunePoint{size: s})
+	}
+	var got []int
+	for _, p := range (&tuner{maxSize: 0.5}).pick(front) {
+		got = append(got, p.size)
+	}
+	if want := []int{10000, 10020, 10040, 10060, 10150, 11000, 13000}; !slices.Equal(got, want) {
+		t.Errorf("picked %v, want %v", got, want)
+	}
+	if got := (&tuner{maxSize: 0.5, all: true}).pick(front); len(got) != len(front) {
+		t.Errorf("-all picked %d of %d", len(got), len(front))
+	}
 }

@@ -532,23 +532,27 @@ func TestSIMDParseAsm(t *testing.T) {
 			t.Errorf("%s: returns resume at the wrong site", p.name)
 		}
 	}
-	// With EncoderBigChunks, chunks start at operation 0 and hold simdChunkEnd operations.
-	simdAsmHook = nil
+	// With EncoderBigChunks, chunks start at operation 0 and hold simdChunkEnd operations. Text of 1 MiB fills one
+	// at each level: the assembly parsers return when a chunk is full.
+	full := 0
+	simdAsmHook = func(_ *simdEncoder, r int) {
+		if r == simdAsmFull {
+			full++
+		}
+	}
 	eg.opts.bigChunks, ea.opts.bigChunks = true, true
-	filled := 0
+	names, srcs = append(names, "text"), append(srcs, genEncText(rand.New(rand.NewSource(1)), 1<<20))
 	for _, p := range simdAsmParsers {
 		for i, src := range srcs {
 			if src = src[:min(len(src), p.max)]; len(src) < minNonLiteralBlockSize {
 				continue
 			}
-			g := simdParseRun(eg, src, p, false)
-			if d := simdParseDiff(g, simdParseRun(ea, src, p, true)); d != "" {
+			if d := simdParseDiff(simdParseRun(eg, src, p, false), simdParseRun(ea, src, p, true)); d != "" {
 				t.Errorf("%s %s (%d bytes), big chunks: %s", p.name, names[i], len(src), d)
 			}
-			filled += g.chunks
 		}
 	}
-	if filled == 0 {
+	if full == 0 {
 		t.Error("no big chunk filled")
 	}
 }

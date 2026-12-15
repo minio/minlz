@@ -1235,17 +1235,15 @@ func ultraEmitSIMD(e *simdEncoder, src []byte, seqs []ultraSeq) {
 		if off < simdMaxLen && n > 2*simdMaxLen {
 			n = simdMaxLen
 		}
-		if debugEncode && off == e.rep && len(lits) == 0 && ml < 4 {
-			panic(fmt.Sprintf("ultra: repeat of %d bytes without literals", ml))
-		}
 		rep := off == e.rep
 		if e.opts.nearAlign {
 			// A moved match takes a new offset, so a later repeat of the parse codes its offset.
 			off, rep = e.align.choose(src, lit, base, off, n, rep)
 		}
-		if ml < e.minMatch && (!rep || ml < e.minRep) {
+		if ml < e.minMatch && (!rep || ml < e.minRep) || rep && len(lits) == 0 && ml < 4 {
 			// A repeat of the parse that is no longer one, or a match the parse took whole at the end of its window,
-			// is shorter than EncoderMinMatch allows, so it stays literals.
+			// is shorter than EncoderMinMatch allows, so it stays literals. So does a repeat without literals of
+			// under 4 bytes, which the parse doesn't take, but a move can make: the offset it moved to repeats.
 			continue
 		}
 		if rep {

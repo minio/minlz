@@ -1615,8 +1615,12 @@ func TestEncodeOpt(t *testing.T) {
 					if got, err := d.Decode(nil, enc); err != nil || !bytes.Equal(got, src) {
 						t.Fatalf("%+v input %d level %d with dictionary %d: %v", o, i, level, j, err)
 					}
+					ops = 0
 					if _, err := reference.WalkBlockDict(refDicts[j], enc, &reference.DictWalker{SIMD: w}); err != nil {
 						t.Fatal(err)
+					}
+					if o.litOnly && ops != 0 {
+						t.Fatalf("%+v input %d level %d with dictionary %d: %d operations", o, i, level, j, ops)
 					}
 				}
 			}
@@ -3029,18 +3033,27 @@ func TestUltraStreamCounts(t *testing.T) {
 	}
 }
 
-// TestUltraEmitMinMatch checks that ultraEmitSIMD leaves a match shorter than EncoderMinMatch as literals: the parse
-// takes a match whole at the end of its window, and a near-align move can make a later repeat a new offset.
+// TestUltraEmitMinMatch checks that ultraEmitSIMD leaves as literals a match shorter than EncoderMinMatch, which the
+// parse takes whole at the end of its window and a near-align move can make of a later repeat, and a repeat without
+// literals of under 4 bytes, which a move can make of a new offset.
 func TestUltraEmitMinMatch(t *testing.T) {
 	src := genEncRandom(rand.New(rand.NewSource(1)), 4096)
-	copy(src[100:105], src[50:55])
-	copy(src[205:215], src[155:165])
-	block := make([]byte, MaxEncodedLen(len(src)))
-	e := simdEncoder{out: block[1:1:len(block)], opts: encodeOpts{minMatch: 2}}
-	e.reset(src, 0, 0)
-	ultraEmitSIMD(&e, src, []ultraSeq{{ll: 100, off: 50, ml: 5}, {ll: 100, off: 50, ml: 10}})
-	if ops := e.nTok - e.tok0; ops != 1 {
-		t.Fatalf("%d operations, want 1", ops)
+	copy(src[100:108], src[50:58])
+	copy(src[208:218], src[158:168])
+	for _, c := range []struct {
+		minMatch uint8
+		seqs     []ultraSeq
+	}{
+		{2, []ultraSeq{{ll: 100, off: 50, ml: 5}, {ll: 103, off: 50, ml: 10}}},
+		{0, []ultraSeq{{ll: 100, off: 50, ml: 5}, {ll: 0, off: 50, ml: 3}}},
+	} {
+		block := make([]byte, MaxEncodedLen(len(src)))
+		e := simdEncoder{out: block[1:1:len(block)], opts: encodeOpts{minMatch: c.minMatch}}
+		e.reset(src, 0, 0)
+		ultraEmitSIMD(&e, src, c.seqs)
+		if ops := e.nTok - e.tok0; ops != 1 {
+			t.Errorf("%+v: %d operations, want 1", c, ops)
+		}
 	}
 }
 
