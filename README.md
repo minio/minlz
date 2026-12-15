@@ -294,7 +294,7 @@ The output stays a regular SIMD block that every decoder of the format reads.
 | `EncoderMinMatch(n)`        |    0-5 | Matches of at least 6, 8, 10, 12 or 16 bytes, 2 less where they repeat the last offset.    |
 | `EncoderOpCost(n)`          |    0-4 | Smallest and Ultra take fewer, longer matches.                                             |
 | `EncoderNoOverlap(true)`    |        | Avoids matches that overlap their own output, where that costs little.                     |
-| `EncoderNearAlign(true)`    |        | Balanced, Smallest and Ultra avoid matches that some CPUs wait for, such as Neoverse V2.   |
+| `EncoderNearAlign(true)`    |        | Balanced, Smallest and Ultra avoid matches that some CPUs wait for, such as Neoverse V2-V3. |
 | `EncoderLimitBackRef(n)`    |    0-3 | Matches from at most 1MB (1), 256KB (2) or 64KB (3) back.                                  |
 | `EncoderDelta(false)`       |        | Smallest and Ultra don't store literals as differences, which decode slower.              |
 | `EncoderBigChunks(true)`    |        | Chunks of up to 65535 operations instead of 32768.                                         |
@@ -307,6 +307,7 @@ Each number is the geometric mean over 20 inputs of 256MB to 1GB: text, logs, JS
 |-----------------------------|--------:|-----------------------:|--------------------:|
 | `EncoderBigChunks(true)`    |  +0.04% |                  +1.6% |               +0.4% |
 | `EncoderShapeTables(true)`  |  +0.14% |                  +3.4% |               +2.8% |
+| `EncoderNearAlign(true)`    |  +0.20% |                  +0.3% |               +0.5% |
 | `EncoderEntropyLimit(1)`    |  +0.98% |                  +3.4% |               +3.4% |
 | `EncoderSplitLong(1)`       |  +1.07% |                  +2.9% |               +6.7% |
 | `EncoderMinMatch(1)`        |  +1.14% |                  +4.3% |               +4.3% |
@@ -322,6 +323,8 @@ Each number is the geometric mean over 20 inputs of 256MB to 1GB: text, logs, JS
 
 At `LevelUltraSIMD`, `EncoderOpCost` gives the most: step 1 decompresses 8.5% faster at the same size,
 step 2 15% faster for +0.65%, and step 3 21% faster for +4.3%.
+`EncoderNearAlign` is for CPUs that wait for such matches: on a Graviton5 (Neoverse V3), it decompresses silesia.tar
+6.6% faster at `LevelSmallestSIMD` for +0.78%, and 7.9% faster at `LevelUltraSIMD` for +1.74%.
 
 How much each option gains depends on the data and the CPU: an option that decodes 30% faster on one input can be
 slower on another, and AVX2 and AVX-512 decoders react differently to the same option.
