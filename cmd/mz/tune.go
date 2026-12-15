@@ -626,17 +626,20 @@ func (t *tuner) cut(bs int) [][]byte {
 	return t.cuts[bs]
 }
 
-// encode encodes the sample in blocks of bs at level with the options of st, on t.cpus threads.
+// encode encodes the sample in blocks of bs at level with the options of st, on t.cpus threads. Its time is that of
+// the threads together: with few blocks, the slowest would set the time of all, and their number the speed.
 func (t *tuner) encode(level int, st encSteps, bs int) tunePoint {
 	src := t.cut(bs)
 	p := tunePoint{level: level, steps: st, bs: bs, blocks: make([][]byte, len(src))}
 	opts := st.opts()
-	var next atomic.Int64
+	var next, busy atomic.Int64
 	var wg sync.WaitGroup
-	t0 := time.Now()
 	for range min(t.cpus, len(src)) {
 		wg.Go(func() {
 			dst := make([]byte, minlz.MaxEncodedLen(bs))
+			// Per thread, not per block: the timer steps 0.5 ms on Windows.
+			t0 := time.Now()
+			defer func() { busy.Add(int64(time.Since(t0))) }()
 			for i := int(next.Add(1)) - 1; i < len(src); i = int(next.Add(1)) - 1 {
 				b, err := minlz.EncodeOpt(dst, src[i], level, opts...)
 				exitErr(err)
@@ -645,7 +648,7 @@ func (t *tuner) encode(level int, st encSteps, bs int) tunePoint {
 		})
 	}
 	wg.Wait()
-	p.enc = time.Since(t0)
+	p.enc = time.Duration(busy.Load())
 	for _, b := range p.blocks {
 		p.size += len(b)
 	}

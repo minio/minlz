@@ -1030,19 +1030,21 @@ func (e *simdEncoder) emitLong(lits []byte, prev int, t byte, length int) {
 		}
 		t = 1
 		switch {
-		case split && step < e.splitBelow && step < length && n == step:
+		case split && step < length && n == step && (step < e.splitBelow || step < simdMaxLen && length > 2*simdMaxLen):
 			// The output repeats every e.rep bytes, and now holds at least twice that, so twice the offset matches too.
 			// A piece that EncoderSplitLong cut shorter than the offset doesn't; the next piece then can't overlap.
+			// Below 32, a long rest goes on doubling past splitBelow, to operations of up to 288 bytes.
 			e.rep *= 2
 			e.putBits(e.putOffset(e.rep))
 			t, step = 0, e.rep
 			cost++
-			// From splitBelow, the rest goes as without splits.
-			if step >= e.splitBelow {
+			switch {
+			case step < e.splitBelow:
+			case step >= simdMaxLen:
+				step = simdMaxLong
+			case length <= 2*simdMaxLen:
+				// The rest goes as without splits.
 				step = simdMaxLen
-				if e.rep >= simdMaxLen {
-					step = simdMaxLong
-				}
 			}
 		case step == simdMaxLen && (simdLongRuns && length > 2*simdMaxLen || e.noOverlap && e.nTok == e.tok0 && e.rep < simdMaxLen):
 			// The output now holds 32 bytes of the period, so the first multiple of it from 32 matches too,

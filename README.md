@@ -308,6 +308,9 @@ Each number is the geometric mean over 20 inputs of 256MB to 1GB: text, logs, JS
 | `EncoderBigChunks(true)`    |  +0.04% |                  +1.6% |               +0.4% |
 | `EncoderShapeTables(true)`  |  +0.14% |                  +3.4% |               +2.8% |
 | `EncoderNearAlign(true)`    |  +0.20% |                  +0.3% |               +0.5% |
+| `EncoderNoOverlap(1)`       |  +0.31% |                  +0.1% |               +0.1% |
+| `EncoderNoOverlap(2)`       |  +0.33% |                  +0.1% |               +0.8% |
+| `EncoderNoOverlap(3)`       |  +0.35% |                  +0.5% |               +2.3% |
 | `EncoderEntropyLimit(1)`    |  +0.98% |                  +3.4% |               +3.4% |
 | `EncoderSplitLong(1)`       |  +1.07% |                  +2.9% |               +6.7% |
 | `EncoderMinMatch(1)`        |  +1.14% |                  +4.3% |               +4.3% |
@@ -320,6 +323,8 @@ Each number is the geometric mean over 20 inputs of 256MB to 1GB: text, logs, JS
 | `EncoderMinMatch(4)`        | +12.60% |                 +27.2% |              +26.0% |
 | `EncoderEntropyLimit(4)`    | +20.59% |                 +16.3% |              +15.8% |
 | `EncoderEntropyLimit(5)`    | +29.82% |                 +18.4% |              +18.5% |
+
+The `EncoderNoOverlap` rows are over 10 of the inputs. Its step 1 is for NEON, which this CPU doesn't have.
 
 At `LevelUltraSIMD`, `EncoderOpCost` gives the most: step 1 decompresses 8.5% faster at the same size,
 step 2 15% faster for +0.65%, and step 3 21% faster for +4.3%.
@@ -388,11 +393,12 @@ Each row is a complete setting: use the level, `-bs` and `-enc.opts` of a row wi
 | `-max`     | 50      | The largest size increase in percent to try.                                                         |
 | `-time`    | 100ms   | The least time of each timing sample. Longer is more precise.                                        |
 | `-beam`    | 2       | Combinations to climb from at a time. More can find options that only pay together, in more time.    |
-| `-cpu`     | all     | Threads to compress with. Decompression is timed on one thread.                                      |
+| `-cpu`     | all     | Threads to compress with.                                                                            |
 | `-all`     |         | Print every encoding that no other beats, not only the fastest within each size cost.                |
 | `-q`, `-v` |         | Don't print progress, or print every step tried.                                                     |
 
-Speeds are timed on one thread. Data decompressed on other CPUs may favor other options:
+Speeds are per thread: decompression is timed on one, and compression sums the time of its threads.
+Data decompressed on other CPUs may favor other options:
 `-tiers avx512,avx2` tunes for both amd64 decoders.
 
 The options as `-enc.opts` keys: `noov=0-3`, `split=0-2`, `maxlen=0-3`, `ent=0-5`, `opcost=0-4`, `near`, `shape`,

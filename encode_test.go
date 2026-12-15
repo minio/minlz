@@ -1782,6 +1782,28 @@ func TestSIMDEncodeSplitChunkEnd(t *testing.T) {
 	}
 }
 
+// TestSIMDEncodeSplitLongRun checks that a long run at a short offset takes no more operations with
+// EncoderNoOverlap(1) than with 2: past 16, its rest goes on to an offset from 32, as with 2.
+func TestSIMDEncodeSplitLongRun(t *testing.T) {
+	src := bytes.Repeat([]byte{'a'}, 1001)
+	ops := func(n uint8) int {
+		e := simdEncoder{out: make([]byte, 0, 2*len(src)+1<<16), opts: encodeOpts{noOverlap: n}}
+		e.reset(src, 0, 0)
+		e.limit = math.MaxInt / 2
+		e.emitCopyLits(src[:1], 1, len(src)-1)
+		ops := e.nTok - e.tok0
+		e.endChunk()
+		size := e.finish()
+		if got, err := reference.DecodeSIMDBlockStrict(append([]byte{0}, e.out[:size]...)); err != nil || !bytes.Equal(got, src) {
+			t.Fatalf("EncoderNoOverlap(%d): %v", n, err)
+		}
+		return ops
+	}
+	if one, two := ops(1), ops(2); one > two {
+		t.Errorf("%d operations with EncoderNoOverlap(1), %d with 2", one, two)
+	}
+}
+
 // TestSIMDEncodeSplitBudgetChunk checks that the budget holds per chunk: a chunk that runs stop splitting
 // doesn't stop the next.
 func TestSIMDEncodeSplitBudgetChunk(t *testing.T) {
