@@ -121,7 +121,7 @@ type EncodeOption func(*encodeOpts) error
 
 // encodeOpts are the options of a block encode. The zero value is the encoding without options.
 type encodeOpts struct {
-	noOverlap bool
+	noOverlap uint8
 	splitLong uint8
 	maxLen    uint8
 	entropy   uint8

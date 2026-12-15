@@ -1463,7 +1463,9 @@ func TestEncodeOpt(t *testing.T) {
 	}
 	inputs = append(inputs, bytes.Repeat(runs, 3))
 	sets := [][]EncodeOption{
-		{EncoderNoOverlap(true)},
+		{EncoderNoOverlap(1)},
+		{EncoderNoOverlap(2)},
+		{EncoderNoOverlap(3)},
 		{EncoderSplitLong(1)},
 		{EncoderSplitLong(2)},
 		{EncoderMaxLength(1)},
@@ -1480,7 +1482,8 @@ func TestEncodeOpt(t *testing.T) {
 		{EncoderDelta(false)},
 		{EncoderBigChunks(true)},
 		{EncoderLiteralsOnly(true)},
-		{EncoderNoOverlap(true), EncoderSplitLong(2), EncoderEntropyLimit(2)},
+		{EncoderNoOverlap(2), EncoderSplitLong(2), EncoderEntropyLimit(2)},
+		{EncoderNoOverlap(3), EncoderSplitLong(1), EncoderMaxLength(3)},
 		{EncoderNearAlign(true), EncoderLimitBackRef(3), EncoderMinMatch(2)},
 	}
 	// A dictionary without and one with a phrase book, of pieces of the text input, for the parsers that take entries.
@@ -1523,11 +1526,11 @@ func TestEncodeOpt(t *testing.T) {
 				if testing.Short() && level == LevelUltraSIMD {
 					src = src[:min(len(src), 16<<10)]
 				}
-				// Chunks can't stop the split of no-overlap with delta literals, or at the levels without a budget.
-				allFlagged := o.noOverlap && (level&LevelSIMDDelta != 0 || level >= LevelSmallestSIMD || i < 2)
+				// EncoderNoOverlap from 2 splits every match below 32 that overlaps, so every chunk has the flag.
+				allFlagged, splitBelow := o.noOverlap >= 2, simdSplitBelow[o.noOverlap]
 				ops := 0
 				// No-overlap splits matches of short offsets into shorter operations.
-				splits := o.noOverlap || level == LevelSuperFastSIMD
+				splits := o.noOverlap > 0 || level == LevelSuperFastSIMD
 				w := &reference.SIMDWalker{
 					Op: func(lits, ml, off int, rep bool) {
 						ops++
@@ -1538,6 +1541,9 @@ func TestEncodeOpt(t *testing.T) {
 						}
 						if !splits && ml > 0 && (lits > 0 || !rep) && ml < min(mm, simdMaxLen) {
 							t.Fatalf("%+v input %d level %d: match of %d bytes", o, i, level, ml)
+						}
+						if ml > 0 && off < ml && off < splitBelow {
+							t.Fatalf("%+v input %d level %d: match of %d bytes at offset %d", o, i, level, ml, off)
 						}
 						if off > backRefLimits[o.backRef] {
 							t.Fatalf("%+v input %d level %d: offset %d", o, i, level, off)
@@ -1758,7 +1764,7 @@ func TestSIMDEncodeSplitChunkEnd(t *testing.T) {
 	e := new(simdEncoder)
 	e.out = make([]byte, 0, 2*len(src)+1<<16)
 	e.reset(src, 0, 0)
-	e.limit, e.noOverlap = math.MaxInt/2, true
+	e.limit, e.noOverlap, e.splitBelow = math.MaxInt/2, true, simdMaxLen
 	e.emitCopyLits(src[:1], 1, 1)
 	for range simdChunkOps - 3 {
 		e.emitRepeatLits(nil, 1)
@@ -1783,7 +1789,7 @@ func TestSIMDEncodeSplitBudgetChunk(t *testing.T) {
 	e := new(simdEncoder)
 	e.out = make([]byte, 0, 2*len(src)+1<<16)
 	e.reset(src, 0, 0)
-	e.limit, e.noOverlap, e.budget = math.MaxInt/2, true, true
+	e.limit, e.noOverlap, e.budget, e.splitBelow = math.MaxInt/2, true, true, simdMaxLen
 	stopped := false
 	for e.pos+9 <= len(src) && e.chunks == 0 {
 		e.emitCopyLits(src[e.pos:e.pos+1], 1, 8)

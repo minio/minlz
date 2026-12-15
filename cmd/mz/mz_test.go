@@ -1671,7 +1671,7 @@ func TestEncOpts(t *testing.T) {
 		{"", "(none)", false},
 		{"shape=0,ent=0", "(none)", false},
 		{"split=1,ent=2,shape", "split=1,ent=2,shape", false},
-		{"shape, minmatch=4 ,noov", "noov,shape,minmatch=4", false},
+		{"shape, minmatch=4 ,noov", "noov=1,shape,minmatch=4", false},
 		{"split", "split=1", false},
 		{"opcost=4,near=1,backref=3", "opcost=4,near,backref=3", false},
 		{"foo", `unknown option "foo"`, true},

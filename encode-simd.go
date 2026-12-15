@@ -153,11 +153,13 @@ type simdEncoder struct {
 	litSave uint
 
 	deltaDiv int // delta literals must save 1/deltaDiv of a chunk; 0 disables them, -1 uses only them
-	// noOverlap splits the matches of up to 32 bytes that overlap their output, so every chunk has the
-	// no-overlap flag. Longer matches have offsets of at least 32, which the flag allows.
+	// splitBelow is the offset below which matches that overlap their output are split (EncoderNoOverlap).
+	// noOverlap is set when it is at least 32, so every chunk has the no-overlap flag: longer matches have
+	// offsets of at least 32, which the flag allows.
 	// With budget, a chunk stops splitting once that cost it more than simdSplitBudget, and overlaps.
 	// splitCost is what splitting cost the chunk: operations and offsets, against operations of 32 bytes.
 	noOverlap, budget bool
+	splitBelow        int
 	splitCost         int
 	chunkPos          int // where the current chunk starts
 	// deltaShort is set when a delta literal of the chunk references an offset that the no-overlap flag would raise.
@@ -279,15 +281,23 @@ var simdEncAsm = hasAsm
 // The assembly parsers of the other levels don't split this way, or as simdLongRuns, so neither uses them.
 var simdNoOverlap = false
 
-// EncoderNoOverlap sets whether SIMD blocks avoid matches that overlap their own output where it costs little,
-// which decode faster on some platforms, for slightly larger blocks. It is off by default.
-// LevelSuperFastSIMD does this already, except with LevelSIMDDelta.
-func EncoderNoOverlap(on bool) EncodeOption {
+// EncoderNoOverlap makes SIMD blocks split the matches that overlap their own output at offsets below 16 (n 1),
+// 32 (2) or 64 (3) into operations that don't, so decoders that copy 16, 32 or 64 bytes at a time, as NEON, AVX2
+// and AVX-512, copy each whole. That decodes faster on some platforms, for larger blocks of short repeats.
+// With 0, LevelSuperFastSIMD splits them below 32 where that costs few operations, except with LevelSIMDDelta.
+func EncoderNoOverlap(n uint8) EncodeOption {
 	return func(o *encodeOpts) error {
-		o.noOverlap = on
+		if int(n) >= len(simdSplitBelow) {
+			return fmt.Errorf("minlz: EncoderNoOverlap(%d) is above %d", n, len(simdSplitBelow)-1)
+		}
+		o.noOverlap = n
 		return nil
 	}
 }
+
+// simdSplitBelow is the offset that EncoderNoOverlap(n) splits the matches below that overlap their output.
+// Offsets from 64 are never split.
+var simdSplitBelow = [...]int{0, 16, simdMaxLen, 64}
 
 // EncoderSplitLong makes SIMD blocks code literal runs and matches of 33 bytes or more as operations of 32 bytes,
 // which decoders that leave their main loop for longer ones run faster, for a larger size.
@@ -431,8 +441,8 @@ type simdEntLimit struct{ save, bits, tab int }
 var simdEntropyLimit = [...]simdEntLimit{{0, 64, simdTableBits / 8}, {256, 56, 128}, {1024, 50, 256}, {2048, 44, 512}, {4096, 38, 1024}, {0, 0, 0}}
 
 // simdSplitBudget returns the split cost a chunk of n operations allows with budget.
-// Data of short runs can otherwise take several times the operations, and fill more chunks than a block has.
-// Few chunks of real data reach it.
+// Data of short runs can otherwise take several times the operations, each loading again. Few chunks of real data
+// reach it.
 func simdSplitBudget(n int) int {
 	return 64 + n/32
 }
@@ -465,14 +475,12 @@ func (e *simdEncoder) parse(src []byte, level int) {
 	o := e.opts
 	// The assembly parsers don't split long operations, limit offsets or skip short matches.
 	asmOK = asmOK && o.splitLong == 0 && o.maxLen == 0 && o.backRef == 0 && o.minMatch == 0
-	asm := asmOK && delta == 0 && !simdNoOverlap && !o.noOverlap && !simdLongRuns
+	asm := asmOK && delta == 0 && !simdNoOverlap && o.noOverlap == 0 && !simdLongRuns
 	// Smallest and Ultra try delta literals per chunk, unless the options say no.
 	autoDelta := 256
 	if o.noDelta {
 		autoDelta = 0
 	}
-	// The no-overlap flag raises the references of delta literals, which a chunk then can't drop at the budget.
-	budget := delta == 0 && level <= LevelBalancedSIMD && !simdNoOverlap
 	e.splitLits = level == LevelSmallestSIMD || level == LevelUltraSIMD
 	e.chains, e.keys = nil, 0
 	if e.dict != nil && e.dict.phrases != nil {
@@ -488,14 +496,20 @@ func (e *simdEncoder) parse(src []byte, level int) {
 		e.literalsOnly(src, level, n)
 		return
 	}
-	e.noOverlap, e.budget = simdNoOverlap || o.noOverlap, budget && o.noOverlap
+	// EncoderNoOverlap splits every match below its offset that overlaps, whatever the operations cost.
+	e.noOverlap, e.budget = simdNoOverlap || simdSplitBelow[o.noOverlap] >= simdMaxLen, false
 	// After the content of a dictionary, at e.pos > 0, the tables come from the dictionary.
 	switch level &^ LevelSIMDDelta {
 	case LevelSuperFastSIMD:
 		e.fastCode, e.litSave = 1, 4
-		if delta == 0 {
-			// Its assembly parsers leave the matches that overlap to Go, which makes simdLongRuns moot.
-			e.noOverlap, e.budget, asm = true, budget, asmOK
+		if delta == 0 && o.noOverlap < 3 {
+			// Without the option, it splits the matches below 32 that overlap while a chunk's budget lasts. Not with
+			// delta literals: the no-overlap flag raises their references, so a chunk can't drop it at the budget.
+			// Its assembly parsers leave the matches below 32 that overlap to Go, which makes simdLongRuns moot.
+			asm = asmOK
+			if o.noOverlap == 0 {
+				e.noOverlap, e.budget = true, !simdNoOverlap
+			}
 		}
 		e.reset(src, delta, n>>3)
 		switch {
@@ -682,6 +696,10 @@ func (e *simdEncoder) reset(src []byte, deltaDiv, save int) {
 	e.maxOp = simdMaxOps[o.maxLen]
 	e.fastOK = deltaDiv == 0 && e.splitLen == 0 && e.maxOp == simdMaxLong
 	e.align.reset(e.backRef, e.minMatch)
+	e.splitBelow = simdSplitBelow[o.noOverlap]
+	if e.noOverlap {
+		e.splitBelow = max(e.splitBelow, simdMaxLen)
+	}
 }
 
 // literalsOnly makes the block of src only literals (EncoderLiteralsOnly): with no operations, they all follow the
@@ -719,7 +737,7 @@ func (e *simdEncoder) fast(src []byte, from, base, s, offset int) bool {
 // oneOp reports whether putMatch can add a match of length bytes at offset.
 // With copies, the emitters take every match, as they report it.
 func (e *simdEncoder) oneOp(offset, length int) bool {
-	return !e.copies && (length <= simdMaxLen && (offset >= length || !e.noOverlap) || e.oneLen(length) && offset >= simdMaxLen)
+	return !e.copies && (offset >= length || offset >= e.splitBelow) && (length <= simdMaxLen || e.oneLen(length) && offset >= simdMaxLen)
 }
 
 // oneLen reports whether a literal run or match of n bytes fits one operation: at most simdMaxLong bytes, and no split.
@@ -848,7 +866,7 @@ func (e *simdEncoder) emitCopyLits(lits []byte, offset, length int) {
 	prev := e.rep
 	e.rep = offset
 	e.putBits(e.putOffset(offset))
-	if len(lits) > simdMaxLen || length > simdMaxLen || e.noOverlap && offset < length {
+	if len(lits) > simdMaxLen || length > simdMaxLen || offset < length && offset < e.splitBelow {
 		e.emitLong(lits, prev, 0, length)
 		return
 	}
@@ -879,7 +897,7 @@ func (e *simdEncoder) emitRepeatLits(lits []byte, length int) {
 		lits = e.longLits(lits)
 	}
 	e.copied(e.pos+len(lits), e.rep, length, true)
-	if len(lits) > simdMaxLen || length > simdMaxLen || e.noOverlap && e.rep < length {
+	if len(lits) > simdMaxLen || length > simdMaxLen || e.rep < length && e.rep < e.splitBelow {
 		e.emitLong(lits, e.rep, 1, length)
 		return
 	}
@@ -960,18 +978,19 @@ func (e *simdEncoder) emitLong(lits []byte, prev int, t byte, length int) {
 	}
 	step, split, offset := simdMaxLen, false, e.rep
 	switch {
-	case e.rep >= simdMaxLen:
-		step = simdMaxLong
-	case !e.noOverlap || length == 0:
+	case length == 0 || e.rep >= e.splitBelow:
+		if e.rep >= simdMaxLen {
+			step = simdMaxLong
+		}
 	case e.budget && e.splitCost > simdSplitBudget(e.nTok-e.tok0):
-		e.noOverlap = false
+		e.noOverlap, e.splitBelow = false, 0
 	default:
 		step, split = e.rep, true
 	}
 	cost := -(length + simdMaxLen - 1) / simdMaxLen
 	for {
 		n := min(length, step, e.maxOp)
-		if uint(length-simdMaxLen-1) < e.splitLen {
+		if uint(n-simdMaxLen-1) < e.splitLen {
 			n = min(n, simdMaxLen)
 		}
 		if n > simdMaxLen {
@@ -1011,16 +1030,21 @@ func (e *simdEncoder) emitLong(lits []byte, prev int, t byte, length int) {
 		}
 		t = 1
 		switch {
-		case split && step < simdMaxLen && step < length:
+		case split && step < e.splitBelow && step < length && n == step:
 			// The output repeats every e.rep bytes, and now holds at least twice that, so twice the offset matches too.
+			// A piece that EncoderSplitLong cut shorter than the offset doesn't; the next piece then can't overlap.
 			e.rep *= 2
 			e.putBits(e.putOffset(e.rep))
 			t, step = 0, e.rep
 			cost++
-			if step >= simdMaxLen {
-				step = simdMaxLong
+			// From splitBelow, the rest goes as without splits.
+			if step >= e.splitBelow {
+				step = simdMaxLen
+				if e.rep >= simdMaxLen {
+					step = simdMaxLong
+				}
 			}
-		case step == simdMaxLen && (simdLongRuns && length > 2*simdMaxLen || e.noOverlap && e.nTok == e.tok0):
+		case step == simdMaxLen && (simdLongRuns && length > 2*simdMaxLen || e.noOverlap && e.nTok == e.tok0 && e.rep < simdMaxLen):
 			// The output now holds 32 bytes of the period, so the first multiple of it from 32 matches too,
 			// in operations of up to 288 bytes. A chunk that the budget stopped splitting ended in the match,
 			// and the next continues it so, as it splits.
@@ -1113,7 +1137,10 @@ func (e *simdEncoder) endChunk() {
 		}
 	}
 	e.nTok, e.nLL, e.nOffc, e.nEsc, e.nRaw, e.overlap, e.deltaShort = e.tok0, 0, 0, 0, 0, false, false
-	e.splitCost, e.noOverlap, e.chunkPos = 0, e.noOverlap || e.budget, e.pos
+	e.splitCost, e.chunkPos = 0, e.pos
+	if e.budget {
+		e.noOverlap, e.splitBelow = true, simdMaxLen
+	}
 }
 
 // expandTokTabs gives the token tables of tokTabs the form of a block with entries (SPEC_DICT.md 2.4):

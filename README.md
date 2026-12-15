@@ -293,7 +293,7 @@ The output stays a regular SIMD block that every decoder of the format reads.
 | `EncoderEntropyLimit(n)`    |    0-5 | Leaves data that compresses poorly uncompressed, and keeps Huffman tables longer. 5 compresses with matches only. |
 | `EncoderMinMatch(n)`        |    0-5 | Matches of at least 6, 8, 10, 12 or 16 bytes, 2 less where they repeat the last offset.    |
 | `EncoderOpCost(n)`          |    0-4 | Smallest and Ultra take fewer, longer matches.                                             |
-| `EncoderNoOverlap(true)`    |        | Avoids matches that overlap their own output, where that costs little.                     |
+| `EncoderNoOverlap(n)`       |    0-3 | Splits matches that overlap their own output at offsets below 16 (1), 32 (2) or 64 (3): the copy sizes of NEON, AVX2 and AVX-512. |
 | `EncoderNearAlign(true)`    |        | Balanced, Smallest and Ultra avoid matches that some CPUs wait for, such as Neoverse V2-V3. |
 | `EncoderLimitBackRef(n)`    |    0-3 | Matches from at most 1MB (1), 256KB (2) or 64KB (3) back.                                  |
 | `EncoderDelta(false)`       |        | Smallest and Ultra don't store literals as differences, which decode slower.              |
@@ -325,6 +325,8 @@ At `LevelUltraSIMD`, `EncoderOpCost` gives the most: step 1 decompresses 8.5% fa
 step 2 15% faster for +0.65%, and step 3 21% faster for +4.3%.
 `EncoderNearAlign` is for CPUs that wait for such matches: on a Graviton5 (Neoverse V3), it decompresses silesia.tar
 6.6% faster at `LevelSmallestSIMD` for +0.78%, and 7.9% faster at `LevelUltraSIMD` for +1.74%.
+`EncoderNoOverlap(3)` costs 0.04-0.44% in size, and decompresses 1-3% faster with AVX2 at every level, and up to
+3% faster with AVX-512 at SuperFast to Balanced, on 10 of the inputs.
 
 How much each option gains depends on the data and the CPU: an option that decodes 30% faster on one input can be
 slower on another, and AVX2 and AVX-512 decoders react differently to the same option.
@@ -393,7 +395,7 @@ Each row is a complete setting: use the level, `-bs` and `-enc.opts` of a row wi
 Speeds are timed on one thread. Data decompressed on other CPUs may favor other options:
 `-tiers avx512,avx2` tunes for both amd64 decoders.
 
-The options as `-enc.opts` keys: `noov`, `split=0-2`, `maxlen=0-3`, `ent=0-5`, `opcost=0-4`, `near`, `shape`,
+The options as `-enc.opts` keys: `noov=0-3`, `split=0-2`, `maxlen=0-3`, `ent=0-5`, `opcost=0-4`, `near`, `shape`,
 `backref=0-3`, `minmatch=0-5`, `nodelta`, `bigchunks` and `lits`. A key alone is step 1.
 
 </details>
@@ -1181,7 +1183,7 @@ Options:
   -cpu int
         Maximum number of threads to use (default 32)
   -enc.opts string
-        Options of SIMD blocks that trade size for decode speed, comma-separated: noov, split=0-2, maxlen=0-3, ent=0-5, opcost=0-4, near, shape, backref=0-3, minmatch=0-5, nodelta, bigchunks, lits. A key alone is step 1. Levels an option doesn't apply to ignore it. 'mz tune' finds those that suit an input
+        Options of SIMD blocks that trade size for decode speed, comma-separated: noov=0-3, split=0-2, maxlen=0-3, ent=0-5, opcost=0-4, near, shape, backref=0-3, minmatch=0-5, nodelta, bigchunks, lits. A key alone is step 1. Levels an option doesn't apply to ignore it. 'mz tune' finds those that suit an input
   -help
         Display help
   -index

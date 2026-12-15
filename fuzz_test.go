@@ -41,10 +41,8 @@ import (
 // fuzzEncodeOpts returns an option of every kind, at the steps that h picks, so a fuzz input picks its options.
 func fuzzEncodeOpts(h uint32) []EncodeOption {
 	opts := []EncodeOption{EncoderSplitLong(uint8(h >> 1 % 3)), EncoderEntropyLimit(uint8(h >> 3 % 6)), EncoderOpCost(uint8(h >> 6 % 5)),
-		EncoderLimitBackRef(uint8(h >> 9 & 3)), EncoderMinMatch(uint8(h >> 11 % 6)), EncoderDelta(h>>14&1 == 0), EncoderBigChunks(h>>15&1 != 0), EncoderMaxLength(uint8(h >> 18 & 3))}
-	if h&1 != 0 {
-		opts = append(opts, EncoderNoOverlap(true))
-	}
+		EncoderLimitBackRef(uint8(h >> 9 & 3)), EncoderMinMatch(uint8(h >> 11 % 6)), EncoderDelta(h>>14&1 == 0), EncoderBigChunks(h>>15&1 != 0), EncoderMaxLength(uint8(h >> 18 & 3)),
+		EncoderNoOverlap(uint8(h&1 | h>>22&2))}
 	if h>>16&1 != 0 {
 		opts = append(opts, EncoderNearAlign(true))
 	}
@@ -539,7 +537,7 @@ func FuzzStreamEncode(f *testing.F) {
 		NewWriter(nil, WriterLevel(LevelBalancedSIMD), WriterConcurrency(2), WriterBlockSize(64<<10), WriterEncodeOptions(EncoderSplitLong(2),
 			EncoderEntropyLimit(3), EncoderNearAlign(true), EncoderShapeTables(true), EncoderMinMatch(2), EncoderBigChunks(true))),
 		NewWriter(nil, WriterLevel(LevelSmallestSIMD), WriterConcurrency(1), WriterBlockSize(32<<10), WriterDict(dict),
-			WriterEncodeOptions(EncoderOpCost(2), EncoderDelta(false), EncoderLimitBackRef(3), EncoderNoOverlap(true))),
+			WriterEncodeOptions(EncoderOpCost(2), EncoderDelta(false), EncoderLimitBackRef(3), EncoderNoOverlap(2))),
 	}
 	dec := NewReader(nil, ReaderFallback(false), ReaderDicts(phrases))
 	f.Fuzz(func(t *testing.T, data []byte) {
