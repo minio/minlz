@@ -673,6 +673,9 @@ func (t *tuner) race(sets ...[][]byte) [][]float64 {
 	for _, tier := range t.tiers {
 		if tier != "" {
 			cpu.AVX512 = tier == "avx512"
+			// Pooled decoders keep the Huffman tier they started with. Two collections empty the pools.
+			runtime.GC()
+			runtime.GC()
 		}
 		best := make([]float64, len(sets))
 		for s := range t.samples {

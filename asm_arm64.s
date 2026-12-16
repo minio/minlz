@@ -91232,13 +91232,13 @@ TEXT ·encodeFastBlockSIMDAsm(SB), $88-48
 	MOVD    (R1), R19
 	MOVD    8(R1), R23
 	ADD     R23, R1, R23
-	ADD     $65641, R23, R23
+	ADD     $32873, R23, R23
 	MOVD    16(R1), R24
 	ADD     R24, R1, R24
-	ADD     $131177, R24, R24
+	ADD     $65641, R24, R24
 	MOVD    32(R1), R25
 	ADD     R25, R1, R25
-	ADD     $327785, R25, R25
+	ADD     $163945, R25, R25
 	MOVD    56(R1), R17
 	MOVD    48(R1), R21
 	MOVD    64(R1), R20
@@ -91258,7 +91258,7 @@ TEXT ·encodeFastBlockSIMDAsm(SB), $88-48
 	MOVD    tab+32(FP), R5
 	MOVD    $0xcf1bbcdcb7a56463, R6
 	MOVD    st+0(FP), R1
-	MOVD    589936(R1), R16
+	MOVD    295024(R1), R16
 	CMP     $0x01, R16
 	BEQ     post_encodeFastBlockSIMDAsm
 	MOVD    $0x00000001, R1
@@ -91422,7 +91422,7 @@ match_tok_13_encodeFastBlockSIMDAsm:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_11_encodeFastBlockSIMDAsm
 
 post_encodeFastBlockSIMDAsm:
@@ -91514,7 +91514,7 @@ match_tok_22_encodeFastBlockSIMDAsm:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_11_encodeFastBlockSIMDAsm
 	JMP  post_encodeFastBlockSIMDAsm
 
@@ -91614,7 +91614,7 @@ match_tok_36_encodeFastBlockSIMDAsm:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_0_34_encodeFastBlockSIMDAsm
 	CMP  R2, R3
 	BGE  exit0_0_1_encodeFastBlockSIMDAsm
@@ -91624,19 +91624,19 @@ match_tok_36_encodeFastBlockSIMDAsm:
 exit0_0_1_encodeFastBlockSIMDAsm:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000000, R16
 	MOVD R16, ret+40(FP)
 	JMP  return_encodeFastBlockSIMDAsm
 
 exit2_1_5_encodeFastBlockSIMDAsm:
 	MOVD st+0(FP), R0
-	MOVD R1, 589944(R0)
+	MOVD R1, 295032(R0)
 	SUB  R1, R3, R3
-	MOVD R3, 589952(R0)
-	MOVD R7, 589960(R0)
+	MOVD R3, 295040(R0)
+	MOVD R7, 295048(R0)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+40(FP)
 	JMP  return_encodeFastBlockSIMDAsm
@@ -91649,7 +91649,7 @@ long_8_encodeFastBlockSIMDAsm:
 	JMP one_op_6_encodeFastBlockSIMDAsm
 
 split_7_encodeFastBlockSIMDAsm:
-	MOVD $0x0000ffff, R10
+	MOVD $0x00008000, R10
 	SUB  R19, R10, R10
 	ADD  R10<<3, R10, R10
 	LSL  $0x05, R10, R10
@@ -91662,7 +91662,7 @@ lits_long_9_encodeFastBlockSIMDAsm:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R8, R12
@@ -91693,7 +91693,7 @@ lits_last_39_encodeFastBlockSIMDAsm:
 exit1_1_11_encodeFastBlockSIMDAsm:
 	MOVD st+0(FP), R0
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+40(FP)
 	JMP  return_encodeFastBlockSIMDAsm
@@ -91707,7 +91707,7 @@ match_esc_40_encodeFastBlockSIMDAsm:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -91718,7 +91718,7 @@ match_big_42_encodeFastBlockSIMDAsm:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R10
 	ADD  R10, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -91737,12 +91737,12 @@ match_big_42_encodeFastBlockSIMDAsm:
 
 exit2_1_17_encodeFastBlockSIMDAsm:
 	MOVD st+0(FP), R0
-	MOVD R1, 589944(R0)
+	MOVD R1, 295032(R0)
 	SUB  R1, R3, R3
-	MOVD R3, 589952(R0)
-	MOVD R7, 589960(R0)
+	MOVD R3, 295040(R0)
+	MOVD R7, 295048(R0)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+40(FP)
 	JMP  return_encodeFastBlockSIMDAsm
@@ -91755,7 +91755,7 @@ long_20_encodeFastBlockSIMDAsm:
 	JMP one_op_18_encodeFastBlockSIMDAsm
 
 split_19_encodeFastBlockSIMDAsm:
-	MOVD $0x0000ffff, R9
+	MOVD $0x00008000, R9
 	SUB  R19, R9, R9
 	ADD  R9<<3, R9, R9
 	LSL  $0x05, R9, R9
@@ -91772,7 +91772,7 @@ match_esc_45_encodeFastBlockSIMDAsm:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -91783,7 +91783,7 @@ match_big_47_encodeFastBlockSIMDAsm:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R1, R1
@@ -91802,11 +91802,11 @@ match_big_47_encodeFastBlockSIMDAsm:
 
 exit3_0_28_encodeFastBlockSIMDAsm:
 	MOVD st+0(FP), R0
-	MOVD R1, 589944(R0)
+	MOVD R1, 295032(R0)
 	SUB  R1, R3, R3
-	MOVD R3, 589952(R0)
+	MOVD R3, 295040(R0)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000003, R16
 	MOVD R16, ret+40(FP)
 	JMP  return_encodeFastBlockSIMDAsm
@@ -91819,7 +91819,7 @@ long_31_encodeFastBlockSIMDAsm:
 	JMP one_op_29_encodeFastBlockSIMDAsm
 
 split_30_encodeFastBlockSIMDAsm:
-	MOVD $0x0000ffff, R7
+	MOVD $0x00008000, R7
 	SUB  R19, R7, R7
 	ADD  R7<<3, R7, R7
 	LSL  $0x05, R7, R7
@@ -91832,7 +91832,7 @@ lits_long_32_encodeFastBlockSIMDAsm:
 	MOVD st+0(FP), R12
 	MOVD 24(R12), R13
 	ADD  R13, R12, R15
-	MOVB R11, 196713(R15)
+	MOVB R11, 98409(R15)
 	ADD  $1, R13, R13
 	MOVD R13, 24(R12)
 	SUB  $32, R8, R11
@@ -91863,7 +91863,7 @@ lits_last_51_encodeFastBlockSIMDAsm:
 exit1_0_34_encodeFastBlockSIMDAsm:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+40(FP)
 	JMP  return_encodeFastBlockSIMDAsm
@@ -91877,7 +91877,7 @@ match_esc_52_encodeFastBlockSIMDAsm:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -91888,7 +91888,7 @@ match_big_54_encodeFastBlockSIMDAsm:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R10
 	ADD  R10, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -91909,13 +91909,13 @@ return_encodeFastBlockSIMDAsm:
 	MOVD st+0(FP), R0
 	MOVD R19, (R0)
 	SUB  R0, R23, R23
-	SUB  $0x00010069, R23, R23
+	SUB  $0x00008069, R23, R23
 	MOVD R23, 8(R0)
 	SUB  R0, R24, R24
-	SUB  $0x00020069, R24, R24
+	SUB  $0x00010069, R24, R24
 	MOVD R24, 16(R0)
 	SUB  R0, R25, R25
-	SUB  $0x00050069, R25, R25
+	SUB  $0x00028069, R25, R25
 	MOVD R25, 32(R0)
 	MOVD R17, 56(R0)
 	MOVD R21, 48(R0)
@@ -91939,13 +91939,13 @@ TEXT ·encodeBlockSIMDAsm(SB), $88-48
 	MOVD    (R1), R19
 	MOVD    8(R1), R24
 	ADD     R24, R1, R24
-	ADD     $65641, R24, R24
+	ADD     $32873, R24, R24
 	MOVD    16(R1), R25
 	ADD     R25, R1, R25
-	ADD     $131177, R25, R25
+	ADD     $65641, R25, R25
 	MOVD    32(R1), R26
 	ADD     R26, R1, R26
-	ADD     $327785, R26, R26
+	ADD     $163945, R26, R26
 	MOVD    56(R1), R2
 	MOVD    R2, 88(RSP)
 	MOVD    48(R1), R21
@@ -91965,7 +91965,7 @@ TEXT ·encodeBlockSIMDAsm(SB), $88-48
 	MOVD    tab+32(FP), R5
 	MOVD    $0x0000cf1bbcdcbf9b, R6
 	MOVD    st+0(FP), R1
-	MOVD    589936(R1), R16
+	MOVD    295024(R1), R16
 	CMP     $0x01, R16
 	BEQ     post_encodeBlockSIMDAsm
 	MOVD    $0x00000001, R1
@@ -92149,7 +92149,7 @@ match_tok_14_encodeBlockSIMDAsm:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_12_encodeBlockSIMDAsm
 
 post_encodeBlockSIMDAsm:
@@ -92248,7 +92248,7 @@ match_tok_22_encodeBlockSIMDAsm:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_12_encodeBlockSIMDAsm
 	JMP  post_encodeBlockSIMDAsm
 
@@ -92353,7 +92353,7 @@ match_tok_35_encodeBlockSIMDAsm:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_0_33_encodeBlockSIMDAsm
 	CMP  R2, R3
 	BGE  exit0_0_1_encodeBlockSIMDAsm
@@ -92363,25 +92363,25 @@ match_tok_35_encodeBlockSIMDAsm:
 exit0_0_1_encodeBlockSIMDAsm:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000000, R16
 	MOVD R16, ret+40(FP)
 	JMP  return_encodeBlockSIMDAsm
 
 exit2_1_7_encodeBlockSIMDAsm:
 	MOVD st+0(FP), R0
-	MOVD R1, 589944(R0)
+	MOVD R1, 295032(R0)
 	SUB  R1, R3, R3
-	MOVD R3, 589952(R0)
-	MOVD R7, 589960(R0)
+	MOVD R3, 295040(R0)
+	MOVD R7, 295048(R0)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+40(FP)
 	JMP  return_encodeBlockSIMDAsm
 
 split_9_encodeBlockSIMDAsm:
-	MOVD $0x0000ffff, R10
+	MOVD $0x00008000, R10
 	SUB  R19, R10, R10
 	CMP  $0x20, R7
 	BLO  split_short_36_encodeBlockSIMDAsm
@@ -92398,7 +92398,7 @@ lits_long_10_encodeBlockSIMDAsm:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R8, R12
@@ -92429,7 +92429,7 @@ lits_last_38_encodeBlockSIMDAsm:
 exit1_1_12_encodeBlockSIMDAsm:
 	MOVD st+0(FP), R0
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+40(FP)
 	JMP  return_encodeBlockSIMDAsm
@@ -92445,7 +92445,7 @@ match_esc_39_encodeBlockSIMDAsm:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -92456,7 +92456,7 @@ match_big_41_encodeBlockSIMDAsm:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R10
 	ADD  R10, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -92492,18 +92492,18 @@ match_rest_42_encodeBlockSIMDAsm:
 
 exit2_1_18_encodeBlockSIMDAsm:
 	MOVD st+0(FP), R0
-	MOVD R1, 589944(R0)
+	MOVD R1, 295032(R0)
 	SUB  R1, R3, R3
-	MOVD R3, 589952(R0)
-	MOVD R7, 589960(R0)
+	MOVD R3, 295040(R0)
+	MOVD R7, 295048(R0)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+40(FP)
 	JMP  return_encodeBlockSIMDAsm
 
 split_20_encodeBlockSIMDAsm:
-	MOVD $0x0000ffff, R9
+	MOVD $0x00008000, R9
 	SUB  R19, R9, R9
 	CMP  $0x20, R7
 	BLO  split_short_44_encodeBlockSIMDAsm
@@ -92526,7 +92526,7 @@ match_esc_45_encodeBlockSIMDAsm:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -92537,7 +92537,7 @@ match_big_47_encodeBlockSIMDAsm:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R1, R1
@@ -92573,17 +92573,17 @@ match_rest_48_encodeBlockSIMDAsm:
 
 exit3_0_28_encodeBlockSIMDAsm:
 	MOVD st+0(FP), R0
-	MOVD R1, 589944(R0)
+	MOVD R1, 295032(R0)
 	SUB  R1, R3, R3
-	MOVD R3, 589952(R0)
+	MOVD R3, 295040(R0)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000003, R16
 	MOVD R16, ret+40(FP)
 	JMP  return_encodeBlockSIMDAsm
 
 split_30_encodeBlockSIMDAsm:
-	MOVD $0x0000ffff, R10
+	MOVD $0x00008000, R10
 	SUB  R19, R10, R10
 	CMP  $0x20, R7
 	BLO  split_short_50_encodeBlockSIMDAsm
@@ -92600,7 +92600,7 @@ lits_long_31_encodeBlockSIMDAsm:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R8, R12
@@ -92631,7 +92631,7 @@ lits_last_52_encodeBlockSIMDAsm:
 exit1_0_33_encodeBlockSIMDAsm:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+40(FP)
 	JMP  return_encodeBlockSIMDAsm
@@ -92647,7 +92647,7 @@ match_esc_53_encodeBlockSIMDAsm:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -92658,7 +92658,7 @@ match_big_55_encodeBlockSIMDAsm:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R10
 	ADD  R10, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -92696,13 +92696,13 @@ return_encodeBlockSIMDAsm:
 	MOVD st+0(FP), R0
 	MOVD R19, (R0)
 	SUB  R0, R24, R24
-	SUB  $0x00010069, R24, R24
+	SUB  $0x00008069, R24, R24
 	MOVD R24, 8(R0)
 	SUB  R0, R25, R25
-	SUB  $0x00020069, R25, R25
+	SUB  $0x00010069, R25, R25
 	MOVD R25, 16(R0)
 	SUB  R0, R26, R26
-	SUB  $0x00050069, R26, R26
+	SUB  $0x00028069, R26, R26
 	MOVD R26, 32(R0)
 	MOVD 88(RSP), R1
 	MOVD R1, 56(R0)
@@ -92726,13 +92726,13 @@ TEXT ·encodeBetterBlockSIMDAsm(SB), $88-64
 	MOVD    (R1), R19
 	MOVD    8(R1), R22
 	ADD     R22, R1, R22
-	ADD     $65641, R22, R22
+	ADD     $32873, R22, R22
 	MOVD    16(R1), R26
 	ADD     R26, R1, R26
-	ADD     $131177, R26, R26
+	ADD     $65641, R26, R26
 	MOVD    32(R1), R17
 	ADD     R17, R1, R17
-	ADD     $327785, R17, R17
+	ADD     $163945, R17, R17
 	MOVD    56(R1), R2
 	MOVD    R2, 88(RSP)
 	MOVD    48(R1), R25
@@ -92996,7 +92996,7 @@ match_tok_21_encodeBetterBlockSIMDAsm:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_0_19_encodeBetterBlockSIMDAsm
 	CMP  R2, R3
 	BGE  exit0_0_1_encodeBetterBlockSIMDAsm
@@ -93143,7 +93143,7 @@ match_tok_38_encodeBetterBlockSIMDAsm:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_0_19_encodeBetterBlockSIMDAsm
 	CMP  R2, R3
 	BGE  exit0_0_1_encodeBetterBlockSIMDAsm
@@ -93155,7 +93155,7 @@ match_tok_38_encodeBetterBlockSIMDAsm:
 exit0_0_1_encodeBetterBlockSIMDAsm:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000000, R16
 	MOVD R16, ret+56(FP)
 	JMP  return_encodeBetterBlockSIMDAsm
@@ -93201,18 +93201,18 @@ cut_10_encodeBetterBlockSIMDAsm:
 
 exit2_0_14_encodeBetterBlockSIMDAsm:
 	MOVD st+0(FP), R0
-	MOVD R1, 589944(R0)
+	MOVD R1, 295032(R0)
 	SUB  R1, R3, R3
-	MOVD R3, 589952(R0)
-	MOVD R7, 589960(R0)
+	MOVD R3, 295040(R0)
+	MOVD R7, 295048(R0)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+56(FP)
 	JMP  return_encodeBetterBlockSIMDAsm
 
 split_16_encodeBetterBlockSIMDAsm:
-	MOVD $0x0000ffff, R10
+	MOVD $0x00008000, R10
 	SUB  R19, R10, R10
 	CMP  $0x20, R7
 	BLO  split_short_41_encodeBetterBlockSIMDAsm
@@ -93229,7 +93229,7 @@ lits_long_17_encodeBetterBlockSIMDAsm:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R8, R12
@@ -93260,7 +93260,7 @@ lits_last_43_encodeBetterBlockSIMDAsm:
 exit1_0_19_encodeBetterBlockSIMDAsm:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+56(FP)
 	JMP  return_encodeBetterBlockSIMDAsm
@@ -93276,7 +93276,7 @@ match_esc_44_encodeBetterBlockSIMDAsm:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -93287,7 +93287,7 @@ match_big_46_encodeBetterBlockSIMDAsm:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R10
 	ADD  R10, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -93341,17 +93341,17 @@ cut_28_encodeBetterBlockSIMDAsm:
 
 exit3_0_32_encodeBetterBlockSIMDAsm:
 	MOVD st+0(FP), R0
-	MOVD R1, 589944(R0)
+	MOVD R1, 295032(R0)
 	SUB  R1, R3, R3
-	MOVD R3, 589952(R0)
+	MOVD R3, 295040(R0)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000003, R16
 	MOVD R16, ret+56(FP)
 	JMP  return_encodeBetterBlockSIMDAsm
 
 split_34_encodeBetterBlockSIMDAsm:
-	MOVD $0x0000ffff, R10
+	MOVD $0x00008000, R10
 	SUB  R19, R10, R10
 	CMP  $0x20, R7
 	BLO  split_short_50_encodeBetterBlockSIMDAsm
@@ -93368,7 +93368,7 @@ lits_long_35_encodeBetterBlockSIMDAsm:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R8, R12
@@ -93407,7 +93407,7 @@ match_esc_53_encodeBetterBlockSIMDAsm:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -93418,7 +93418,7 @@ match_big_55_encodeBetterBlockSIMDAsm:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R10
 	ADD  R10, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -93456,13 +93456,13 @@ return_encodeBetterBlockSIMDAsm:
 	MOVD st+0(FP), R0
 	MOVD R19, (R0)
 	SUB  R0, R22, R22
-	SUB  $0x00010069, R22, R22
+	SUB  $0x00008069, R22, R22
 	MOVD R22, 8(R0)
 	SUB  R0, R26, R26
-	SUB  $0x00020069, R26, R26
+	SUB  $0x00010069, R26, R26
 	MOVD R26, 16(R0)
 	SUB  R0, R17, R17
-	SUB  $0x00050069, R17, R17
+	SUB  $0x00028069, R17, R17
 	MOVD R17, 32(R0)
 	MOVD 88(RSP), R1
 	MOVD R1, 56(R0)
@@ -93486,13 +93486,13 @@ TEXT ·encodeFastBlockSIMDAsm64K(SB), $88-48
 	MOVD    (R1), R19
 	MOVD    8(R1), R23
 	ADD     R23, R1, R23
-	ADD     $65641, R23, R23
+	ADD     $32873, R23, R23
 	MOVD    16(R1), R24
 	ADD     R24, R1, R24
-	ADD     $131177, R24, R24
+	ADD     $65641, R24, R24
 	MOVD    32(R1), R25
 	ADD     R25, R1, R25
-	ADD     $327785, R25, R25
+	ADD     $163945, R25, R25
 	MOVD    56(R1), R17
 	MOVD    48(R1), R21
 	MOVD    64(R1), R20
@@ -93512,7 +93512,7 @@ TEXT ·encodeFastBlockSIMDAsm64K(SB), $88-48
 	MOVD    tab+32(FP), R5
 	MOVD    $0xcf1bbcdcb7a56463, R6
 	MOVD    st+0(FP), R1
-	MOVD    589936(R1), R16
+	MOVD    295024(R1), R16
 	CMP     $0x01, R16
 	BEQ     post_encodeFastBlockSIMDAsm64K
 	MOVD    $0x00000001, R1
@@ -93676,7 +93676,7 @@ match_tok_13_encodeFastBlockSIMDAsm64K:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_11_encodeFastBlockSIMDAsm64K
 
 post_encodeFastBlockSIMDAsm64K:
@@ -93768,7 +93768,7 @@ match_tok_22_encodeFastBlockSIMDAsm64K:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_11_encodeFastBlockSIMDAsm64K
 	JMP  post_encodeFastBlockSIMDAsm64K
 
@@ -93868,7 +93868,7 @@ match_tok_36_encodeFastBlockSIMDAsm64K:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_0_34_encodeFastBlockSIMDAsm64K
 	CMP  R2, R3
 	BGE  exit0_0_1_encodeFastBlockSIMDAsm64K
@@ -93878,19 +93878,19 @@ match_tok_36_encodeFastBlockSIMDAsm64K:
 exit0_0_1_encodeFastBlockSIMDAsm64K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000000, R16
 	MOVD R16, ret+40(FP)
 	JMP  return_encodeFastBlockSIMDAsm64K
 
 exit2_1_5_encodeFastBlockSIMDAsm64K:
 	MOVD st+0(FP), R0
-	MOVD R1, 589944(R0)
+	MOVD R1, 295032(R0)
 	SUB  R1, R3, R3
-	MOVD R3, 589952(R0)
-	MOVD R7, 589960(R0)
+	MOVD R3, 295040(R0)
+	MOVD R7, 295048(R0)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+40(FP)
 	JMP  return_encodeFastBlockSIMDAsm64K
@@ -93903,7 +93903,7 @@ long_8_encodeFastBlockSIMDAsm64K:
 	JMP one_op_6_encodeFastBlockSIMDAsm64K
 
 split_7_encodeFastBlockSIMDAsm64K:
-	MOVD $0x0000ffff, R10
+	MOVD $0x00008000, R10
 	SUB  R19, R10, R10
 	ADD  R10<<3, R10, R10
 	LSL  $0x05, R10, R10
@@ -93916,7 +93916,7 @@ lits_long_9_encodeFastBlockSIMDAsm64K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R8, R12
@@ -93947,7 +93947,7 @@ lits_last_39_encodeFastBlockSIMDAsm64K:
 exit1_1_11_encodeFastBlockSIMDAsm64K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+40(FP)
 	JMP  return_encodeFastBlockSIMDAsm64K
@@ -93961,7 +93961,7 @@ match_esc_40_encodeFastBlockSIMDAsm64K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -93972,7 +93972,7 @@ match_big_42_encodeFastBlockSIMDAsm64K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R10
 	ADD  R10, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -93991,12 +93991,12 @@ match_big_42_encodeFastBlockSIMDAsm64K:
 
 exit2_1_17_encodeFastBlockSIMDAsm64K:
 	MOVD st+0(FP), R0
-	MOVD R1, 589944(R0)
+	MOVD R1, 295032(R0)
 	SUB  R1, R3, R3
-	MOVD R3, 589952(R0)
-	MOVD R7, 589960(R0)
+	MOVD R3, 295040(R0)
+	MOVD R7, 295048(R0)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+40(FP)
 	JMP  return_encodeFastBlockSIMDAsm64K
@@ -94009,7 +94009,7 @@ long_20_encodeFastBlockSIMDAsm64K:
 	JMP one_op_18_encodeFastBlockSIMDAsm64K
 
 split_19_encodeFastBlockSIMDAsm64K:
-	MOVD $0x0000ffff, R9
+	MOVD $0x00008000, R9
 	SUB  R19, R9, R9
 	ADD  R9<<3, R9, R9
 	LSL  $0x05, R9, R9
@@ -94026,7 +94026,7 @@ match_esc_45_encodeFastBlockSIMDAsm64K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -94037,7 +94037,7 @@ match_big_47_encodeFastBlockSIMDAsm64K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R1, R1
@@ -94056,11 +94056,11 @@ match_big_47_encodeFastBlockSIMDAsm64K:
 
 exit3_0_28_encodeFastBlockSIMDAsm64K:
 	MOVD st+0(FP), R0
-	MOVD R1, 589944(R0)
+	MOVD R1, 295032(R0)
 	SUB  R1, R3, R3
-	MOVD R3, 589952(R0)
+	MOVD R3, 295040(R0)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000003, R16
 	MOVD R16, ret+40(FP)
 	JMP  return_encodeFastBlockSIMDAsm64K
@@ -94073,7 +94073,7 @@ long_31_encodeFastBlockSIMDAsm64K:
 	JMP one_op_29_encodeFastBlockSIMDAsm64K
 
 split_30_encodeFastBlockSIMDAsm64K:
-	MOVD $0x0000ffff, R7
+	MOVD $0x00008000, R7
 	SUB  R19, R7, R7
 	ADD  R7<<3, R7, R7
 	LSL  $0x05, R7, R7
@@ -94086,7 +94086,7 @@ lits_long_32_encodeFastBlockSIMDAsm64K:
 	MOVD st+0(FP), R12
 	MOVD 24(R12), R13
 	ADD  R13, R12, R15
-	MOVB R11, 196713(R15)
+	MOVB R11, 98409(R15)
 	ADD  $1, R13, R13
 	MOVD R13, 24(R12)
 	SUB  $32, R8, R11
@@ -94117,7 +94117,7 @@ lits_last_51_encodeFastBlockSIMDAsm64K:
 exit1_0_34_encodeFastBlockSIMDAsm64K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+40(FP)
 	JMP  return_encodeFastBlockSIMDAsm64K
@@ -94131,7 +94131,7 @@ match_esc_52_encodeFastBlockSIMDAsm64K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -94142,7 +94142,7 @@ match_big_54_encodeFastBlockSIMDAsm64K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R10
 	ADD  R10, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -94163,13 +94163,13 @@ return_encodeFastBlockSIMDAsm64K:
 	MOVD st+0(FP), R0
 	MOVD R19, (R0)
 	SUB  R0, R23, R23
-	SUB  $0x00010069, R23, R23
+	SUB  $0x00008069, R23, R23
 	MOVD R23, 8(R0)
 	SUB  R0, R24, R24
-	SUB  $0x00020069, R24, R24
+	SUB  $0x00010069, R24, R24
 	MOVD R24, 16(R0)
 	SUB  R0, R25, R25
-	SUB  $0x00050069, R25, R25
+	SUB  $0x00028069, R25, R25
 	MOVD R25, 32(R0)
 	MOVD R17, 56(R0)
 	MOVD R21, 48(R0)
@@ -94193,13 +94193,13 @@ TEXT ·encodeBlockSIMDAsm64K(SB), $88-48
 	MOVD    (R1), R19
 	MOVD    8(R1), R24
 	ADD     R24, R1, R24
-	ADD     $65641, R24, R24
+	ADD     $32873, R24, R24
 	MOVD    16(R1), R25
 	ADD     R25, R1, R25
-	ADD     $131177, R25, R25
+	ADD     $65641, R25, R25
 	MOVD    32(R1), R26
 	ADD     R26, R1, R26
-	ADD     $327785, R26, R26
+	ADD     $163945, R26, R26
 	MOVD    56(R1), R2
 	MOVD    R2, 88(RSP)
 	MOVD    48(R1), R21
@@ -94219,7 +94219,7 @@ TEXT ·encodeBlockSIMDAsm64K(SB), $88-48
 	MOVD    tab+32(FP), R5
 	MOVD    $0x0000cf1bbcdcbf9b, R6
 	MOVD    st+0(FP), R1
-	MOVD    589936(R1), R16
+	MOVD    295024(R1), R16
 	CMP     $0x01, R16
 	BEQ     post_encodeBlockSIMDAsm64K
 	MOVD    $0x00000001, R1
@@ -94403,7 +94403,7 @@ match_tok_14_encodeBlockSIMDAsm64K:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_12_encodeBlockSIMDAsm64K
 
 post_encodeBlockSIMDAsm64K:
@@ -94502,7 +94502,7 @@ match_tok_22_encodeBlockSIMDAsm64K:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_12_encodeBlockSIMDAsm64K
 	JMP  post_encodeBlockSIMDAsm64K
 
@@ -94607,7 +94607,7 @@ match_tok_35_encodeBlockSIMDAsm64K:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_0_33_encodeBlockSIMDAsm64K
 	CMP  R2, R3
 	BGE  exit0_0_1_encodeBlockSIMDAsm64K
@@ -94617,25 +94617,25 @@ match_tok_35_encodeBlockSIMDAsm64K:
 exit0_0_1_encodeBlockSIMDAsm64K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000000, R16
 	MOVD R16, ret+40(FP)
 	JMP  return_encodeBlockSIMDAsm64K
 
 exit2_1_7_encodeBlockSIMDAsm64K:
 	MOVD st+0(FP), R0
-	MOVD R1, 589944(R0)
+	MOVD R1, 295032(R0)
 	SUB  R1, R3, R3
-	MOVD R3, 589952(R0)
-	MOVD R7, 589960(R0)
+	MOVD R3, 295040(R0)
+	MOVD R7, 295048(R0)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+40(FP)
 	JMP  return_encodeBlockSIMDAsm64K
 
 split_9_encodeBlockSIMDAsm64K:
-	MOVD $0x0000ffff, R10
+	MOVD $0x00008000, R10
 	SUB  R19, R10, R10
 	CMP  $0x20, R7
 	BLO  split_short_36_encodeBlockSIMDAsm64K
@@ -94652,7 +94652,7 @@ lits_long_10_encodeBlockSIMDAsm64K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R8, R12
@@ -94683,7 +94683,7 @@ lits_last_38_encodeBlockSIMDAsm64K:
 exit1_1_12_encodeBlockSIMDAsm64K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+40(FP)
 	JMP  return_encodeBlockSIMDAsm64K
@@ -94699,7 +94699,7 @@ match_esc_39_encodeBlockSIMDAsm64K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -94710,7 +94710,7 @@ match_big_41_encodeBlockSIMDAsm64K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R10
 	ADD  R10, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -94746,18 +94746,18 @@ match_rest_42_encodeBlockSIMDAsm64K:
 
 exit2_1_18_encodeBlockSIMDAsm64K:
 	MOVD st+0(FP), R0
-	MOVD R1, 589944(R0)
+	MOVD R1, 295032(R0)
 	SUB  R1, R3, R3
-	MOVD R3, 589952(R0)
-	MOVD R7, 589960(R0)
+	MOVD R3, 295040(R0)
+	MOVD R7, 295048(R0)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+40(FP)
 	JMP  return_encodeBlockSIMDAsm64K
 
 split_20_encodeBlockSIMDAsm64K:
-	MOVD $0x0000ffff, R9
+	MOVD $0x00008000, R9
 	SUB  R19, R9, R9
 	CMP  $0x20, R7
 	BLO  split_short_44_encodeBlockSIMDAsm64K
@@ -94780,7 +94780,7 @@ match_esc_45_encodeBlockSIMDAsm64K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -94791,7 +94791,7 @@ match_big_47_encodeBlockSIMDAsm64K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R1, R1
@@ -94827,17 +94827,17 @@ match_rest_48_encodeBlockSIMDAsm64K:
 
 exit3_0_28_encodeBlockSIMDAsm64K:
 	MOVD st+0(FP), R0
-	MOVD R1, 589944(R0)
+	MOVD R1, 295032(R0)
 	SUB  R1, R3, R3
-	MOVD R3, 589952(R0)
+	MOVD R3, 295040(R0)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000003, R16
 	MOVD R16, ret+40(FP)
 	JMP  return_encodeBlockSIMDAsm64K
 
 split_30_encodeBlockSIMDAsm64K:
-	MOVD $0x0000ffff, R10
+	MOVD $0x00008000, R10
 	SUB  R19, R10, R10
 	CMP  $0x20, R7
 	BLO  split_short_50_encodeBlockSIMDAsm64K
@@ -94854,7 +94854,7 @@ lits_long_31_encodeBlockSIMDAsm64K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R8, R12
@@ -94885,7 +94885,7 @@ lits_last_52_encodeBlockSIMDAsm64K:
 exit1_0_33_encodeBlockSIMDAsm64K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+40(FP)
 	JMP  return_encodeBlockSIMDAsm64K
@@ -94901,7 +94901,7 @@ match_esc_53_encodeBlockSIMDAsm64K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -94912,7 +94912,7 @@ match_big_55_encodeBlockSIMDAsm64K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R10
 	ADD  R10, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -94950,13 +94950,13 @@ return_encodeBlockSIMDAsm64K:
 	MOVD st+0(FP), R0
 	MOVD R19, (R0)
 	SUB  R0, R24, R24
-	SUB  $0x00010069, R24, R24
+	SUB  $0x00008069, R24, R24
 	MOVD R24, 8(R0)
 	SUB  R0, R25, R25
-	SUB  $0x00020069, R25, R25
+	SUB  $0x00010069, R25, R25
 	MOVD R25, 16(R0)
 	SUB  R0, R26, R26
-	SUB  $0x00050069, R26, R26
+	SUB  $0x00028069, R26, R26
 	MOVD R26, 32(R0)
 	MOVD 88(RSP), R1
 	MOVD R1, 56(R0)
@@ -94980,13 +94980,13 @@ TEXT ·encodeBetterBlockSIMDAsm64K(SB), $88-64
 	MOVD    (R1), R19
 	MOVD    8(R1), R22
 	ADD     R22, R1, R22
-	ADD     $65641, R22, R22
+	ADD     $32873, R22, R22
 	MOVD    16(R1), R26
 	ADD     R26, R1, R26
-	ADD     $131177, R26, R26
+	ADD     $65641, R26, R26
 	MOVD    32(R1), R17
 	ADD     R17, R1, R17
-	ADD     $327785, R17, R17
+	ADD     $163945, R17, R17
 	MOVD    56(R1), R2
 	MOVD    R2, 88(RSP)
 	MOVD    48(R1), R25
@@ -95250,7 +95250,7 @@ match_tok_21_encodeBetterBlockSIMDAsm64K:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_0_19_encodeBetterBlockSIMDAsm64K
 	CMP  R2, R3
 	BGE  exit0_0_1_encodeBetterBlockSIMDAsm64K
@@ -95397,7 +95397,7 @@ match_tok_38_encodeBetterBlockSIMDAsm64K:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_0_19_encodeBetterBlockSIMDAsm64K
 	CMP  R2, R3
 	BGE  exit0_0_1_encodeBetterBlockSIMDAsm64K
@@ -95409,7 +95409,7 @@ match_tok_38_encodeBetterBlockSIMDAsm64K:
 exit0_0_1_encodeBetterBlockSIMDAsm64K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000000, R16
 	MOVD R16, ret+56(FP)
 	JMP  return_encodeBetterBlockSIMDAsm64K
@@ -95455,18 +95455,18 @@ cut_10_encodeBetterBlockSIMDAsm64K:
 
 exit2_0_14_encodeBetterBlockSIMDAsm64K:
 	MOVD st+0(FP), R0
-	MOVD R1, 589944(R0)
+	MOVD R1, 295032(R0)
 	SUB  R1, R3, R3
-	MOVD R3, 589952(R0)
-	MOVD R7, 589960(R0)
+	MOVD R3, 295040(R0)
+	MOVD R7, 295048(R0)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+56(FP)
 	JMP  return_encodeBetterBlockSIMDAsm64K
 
 split_16_encodeBetterBlockSIMDAsm64K:
-	MOVD $0x0000ffff, R10
+	MOVD $0x00008000, R10
 	SUB  R19, R10, R10
 	CMP  $0x20, R7
 	BLO  split_short_41_encodeBetterBlockSIMDAsm64K
@@ -95483,7 +95483,7 @@ lits_long_17_encodeBetterBlockSIMDAsm64K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R8, R12
@@ -95514,7 +95514,7 @@ lits_last_43_encodeBetterBlockSIMDAsm64K:
 exit1_0_19_encodeBetterBlockSIMDAsm64K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+56(FP)
 	JMP  return_encodeBetterBlockSIMDAsm64K
@@ -95530,7 +95530,7 @@ match_esc_44_encodeBetterBlockSIMDAsm64K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -95541,7 +95541,7 @@ match_big_46_encodeBetterBlockSIMDAsm64K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R10
 	ADD  R10, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -95595,17 +95595,17 @@ cut_28_encodeBetterBlockSIMDAsm64K:
 
 exit3_0_32_encodeBetterBlockSIMDAsm64K:
 	MOVD st+0(FP), R0
-	MOVD R1, 589944(R0)
+	MOVD R1, 295032(R0)
 	SUB  R1, R3, R3
-	MOVD R3, 589952(R0)
+	MOVD R3, 295040(R0)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000003, R16
 	MOVD R16, ret+56(FP)
 	JMP  return_encodeBetterBlockSIMDAsm64K
 
 split_34_encodeBetterBlockSIMDAsm64K:
-	MOVD $0x0000ffff, R10
+	MOVD $0x00008000, R10
 	SUB  R19, R10, R10
 	CMP  $0x20, R7
 	BLO  split_short_50_encodeBetterBlockSIMDAsm64K
@@ -95622,7 +95622,7 @@ lits_long_35_encodeBetterBlockSIMDAsm64K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R8, R12
@@ -95661,7 +95661,7 @@ match_esc_53_encodeBetterBlockSIMDAsm64K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -95672,7 +95672,7 @@ match_big_55_encodeBetterBlockSIMDAsm64K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R10
 	ADD  R10, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -95710,13 +95710,13 @@ return_encodeBetterBlockSIMDAsm64K:
 	MOVD st+0(FP), R0
 	MOVD R19, (R0)
 	SUB  R0, R22, R22
-	SUB  $0x00010069, R22, R22
+	SUB  $0x00008069, R22, R22
 	MOVD R22, 8(R0)
 	SUB  R0, R26, R26
-	SUB  $0x00020069, R26, R26
+	SUB  $0x00010069, R26, R26
 	MOVD R26, 16(R0)
 	SUB  R0, R17, R17
-	SUB  $0x00050069, R17, R17
+	SUB  $0x00028069, R17, R17
 	MOVD R17, 32(R0)
 	MOVD 88(RSP), R1
 	MOVD R1, 56(R0)
@@ -95740,13 +95740,13 @@ TEXT ·encodeBetterBlockSIMDDictBAsm64K(SB), $96-112
 	MOVD    (R1), R19
 	MOVD    8(R1), R22
 	ADD     R22, R1, R22
-	ADD     $65641, R22, R22
+	ADD     $32873, R22, R22
 	MOVD    16(R1), R26
 	ADD     R26, R1, R26
-	ADD     $131177, R26, R26
+	ADD     $65641, R26, R26
 	MOVD    32(R1), R17
 	ADD     R17, R1, R17
-	ADD     $327785, R17, R17
+	ADD     $163945, R17, R17
 	MOVD    56(R1), R2
 	MOVD    R2, 88(RSP)
 	MOVD    48(R1), R25
@@ -96038,7 +96038,7 @@ match_tok_21_encodeBetterBlockSIMDDictBAsm64K:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_0_19_encodeBetterBlockSIMDDictBAsm64K
 	CMP  R2, R3
 	BGE  exit0_0_1_encodeBetterBlockSIMDDictBAsm64K
@@ -96185,7 +96185,7 @@ match_tok_38_encodeBetterBlockSIMDDictBAsm64K:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_0_19_encodeBetterBlockSIMDDictBAsm64K
 	CMP  R2, R3
 	BGE  exit0_0_1_encodeBetterBlockSIMDDictBAsm64K
@@ -96197,7 +96197,7 @@ match_tok_38_encodeBetterBlockSIMDDictBAsm64K:
 exit0_0_1_encodeBetterBlockSIMDDictBAsm64K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000000, R16
 	MOVD R16, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm64K
@@ -96243,18 +96243,18 @@ cut_10_encodeBetterBlockSIMDDictBAsm64K:
 
 exit2_0_14_encodeBetterBlockSIMDDictBAsm64K:
 	MOVD st+0(FP), R0
-	MOVD R9, 589944(R0)
+	MOVD R9, 295032(R0)
 	SUB  R9, R3, R3
-	MOVD R3, 589952(R0)
-	MOVD R11, 589960(R0)
+	MOVD R3, 295040(R0)
+	MOVD R11, 295048(R0)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm64K
 
 split_16_encodeBetterBlockSIMDDictBAsm64K:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R19, R1, R1
 	CMP  $0x20, R11
 	BLO  split_short_41_encodeBetterBlockSIMDDictBAsm64K
@@ -96271,7 +96271,7 @@ lits_long_17_encodeBetterBlockSIMDDictBAsm64K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R5, R12
@@ -96302,7 +96302,7 @@ lits_last_43_encodeBetterBlockSIMDDictBAsm64K:
 exit1_0_19_encodeBetterBlockSIMDDictBAsm64K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm64K
@@ -96318,7 +96318,7 @@ match_esc_44_encodeBetterBlockSIMDDictBAsm64K:
 	MOVD st+0(FP), R6
 	MOVD 24(R6), R9
 	ADD  R9, R6, R15
-	MOVB R5, 196713(R15)
+	MOVB R5, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R6)
 	ORR  $0x00000084, R1, R1
@@ -96329,7 +96329,7 @@ match_big_46_encodeBetterBlockSIMDDictBAsm64K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R5, 196713(R15)
+	MOVB R5, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R1, R1
@@ -96383,17 +96383,17 @@ cut_28_encodeBetterBlockSIMDDictBAsm64K:
 
 exit3_0_32_encodeBetterBlockSIMDDictBAsm64K:
 	MOVD st+0(FP), R0
-	MOVD R9, 589944(R0)
+	MOVD R9, 295032(R0)
 	SUB  R9, R3, R3
-	MOVD R3, 589952(R0)
+	MOVD R3, 295040(R0)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000003, R16
 	MOVD R16, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm64K
 
 split_34_encodeBetterBlockSIMDDictBAsm64K:
-	MOVD $0x0000ffff, R6
+	MOVD $0x00008000, R6
 	SUB  R19, R6, R6
 	CMP  $0x20, R10
 	BLO  split_short_50_encodeBetterBlockSIMDDictBAsm64K
@@ -96410,7 +96410,7 @@ lits_long_35_encodeBetterBlockSIMDDictBAsm64K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R1, R12
@@ -96449,7 +96449,7 @@ match_esc_53_encodeBetterBlockSIMDDictBAsm64K:
 	MOVD st+0(FP), R6
 	MOVD 24(R6), R9
 	ADD  R9, R6, R15
-	MOVB R5, 196713(R15)
+	MOVB R5, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R6)
 	ORR  $0x00000084, R1, R1
@@ -96460,7 +96460,7 @@ match_big_55_encodeBetterBlockSIMDDictBAsm64K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R6, 196713(R15)
+	MOVB R6, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R1, R1
@@ -96498,13 +96498,13 @@ return_encodeBetterBlockSIMDDictBAsm64K:
 	MOVD st+0(FP), R0
 	MOVD R19, (R0)
 	SUB  R0, R22, R22
-	SUB  $0x00010069, R22, R22
+	SUB  $0x00008069, R22, R22
 	MOVD R22, 8(R0)
 	SUB  R0, R26, R26
-	SUB  $0x00020069, R26, R26
+	SUB  $0x00010069, R26, R26
 	MOVD R26, 16(R0)
 	SUB  R0, R17, R17
-	SUB  $0x00050069, R17, R17
+	SUB  $0x00028069, R17, R17
 	MOVD R17, 32(R0)
 	MOVD 88(RSP), R1
 	MOVD R1, 56(R0)
@@ -96528,13 +96528,13 @@ TEXT ·encodeBetterBlockSIMDDictBAsm16K(SB), $96-112
 	MOVD    (R1), R19
 	MOVD    8(R1), R22
 	ADD     R22, R1, R22
-	ADD     $65641, R22, R22
+	ADD     $32873, R22, R22
 	MOVD    16(R1), R26
 	ADD     R26, R1, R26
-	ADD     $131177, R26, R26
+	ADD     $65641, R26, R26
 	MOVD    32(R1), R17
 	ADD     R17, R1, R17
-	ADD     $327785, R17, R17
+	ADD     $163945, R17, R17
 	MOVD    56(R1), R2
 	MOVD    R2, 88(RSP)
 	MOVD    48(R1), R25
@@ -96826,7 +96826,7 @@ match_tok_21_encodeBetterBlockSIMDDictBAsm16K:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_0_19_encodeBetterBlockSIMDDictBAsm16K
 	CMP  R2, R3
 	BGE  exit0_0_1_encodeBetterBlockSIMDDictBAsm16K
@@ -96973,7 +96973,7 @@ match_tok_38_encodeBetterBlockSIMDDictBAsm16K:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_0_19_encodeBetterBlockSIMDDictBAsm16K
 	CMP  R2, R3
 	BGE  exit0_0_1_encodeBetterBlockSIMDDictBAsm16K
@@ -96985,7 +96985,7 @@ match_tok_38_encodeBetterBlockSIMDDictBAsm16K:
 exit0_0_1_encodeBetterBlockSIMDDictBAsm16K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000000, R16
 	MOVD R16, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm16K
@@ -97031,18 +97031,18 @@ cut_10_encodeBetterBlockSIMDDictBAsm16K:
 
 exit2_0_14_encodeBetterBlockSIMDDictBAsm16K:
 	MOVD st+0(FP), R0
-	MOVD R9, 589944(R0)
+	MOVD R9, 295032(R0)
 	SUB  R9, R3, R3
-	MOVD R3, 589952(R0)
-	MOVD R11, 589960(R0)
+	MOVD R3, 295040(R0)
+	MOVD R11, 295048(R0)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm16K
 
 split_16_encodeBetterBlockSIMDDictBAsm16K:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R19, R1, R1
 	CMP  $0x20, R11
 	BLO  split_short_41_encodeBetterBlockSIMDDictBAsm16K
@@ -97059,7 +97059,7 @@ lits_long_17_encodeBetterBlockSIMDDictBAsm16K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R5, R12
@@ -97090,7 +97090,7 @@ lits_last_43_encodeBetterBlockSIMDDictBAsm16K:
 exit1_0_19_encodeBetterBlockSIMDDictBAsm16K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm16K
@@ -97106,7 +97106,7 @@ match_esc_44_encodeBetterBlockSIMDDictBAsm16K:
 	MOVD st+0(FP), R6
 	MOVD 24(R6), R9
 	ADD  R9, R6, R15
-	MOVB R5, 196713(R15)
+	MOVB R5, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R6)
 	ORR  $0x00000084, R1, R1
@@ -97117,7 +97117,7 @@ match_big_46_encodeBetterBlockSIMDDictBAsm16K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R5, 196713(R15)
+	MOVB R5, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R1, R1
@@ -97171,17 +97171,17 @@ cut_28_encodeBetterBlockSIMDDictBAsm16K:
 
 exit3_0_32_encodeBetterBlockSIMDDictBAsm16K:
 	MOVD st+0(FP), R0
-	MOVD R9, 589944(R0)
+	MOVD R9, 295032(R0)
 	SUB  R9, R3, R3
-	MOVD R3, 589952(R0)
+	MOVD R3, 295040(R0)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000003, R16
 	MOVD R16, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm16K
 
 split_34_encodeBetterBlockSIMDDictBAsm16K:
-	MOVD $0x0000ffff, R6
+	MOVD $0x00008000, R6
 	SUB  R19, R6, R6
 	CMP  $0x20, R10
 	BLO  split_short_50_encodeBetterBlockSIMDDictBAsm16K
@@ -97198,7 +97198,7 @@ lits_long_35_encodeBetterBlockSIMDDictBAsm16K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R1, R12
@@ -97237,7 +97237,7 @@ match_esc_53_encodeBetterBlockSIMDDictBAsm16K:
 	MOVD st+0(FP), R6
 	MOVD 24(R6), R9
 	ADD  R9, R6, R15
-	MOVB R5, 196713(R15)
+	MOVB R5, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R6)
 	ORR  $0x00000084, R1, R1
@@ -97248,7 +97248,7 @@ match_big_55_encodeBetterBlockSIMDDictBAsm16K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R6, 196713(R15)
+	MOVB R6, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R1, R1
@@ -97286,13 +97286,13 @@ return_encodeBetterBlockSIMDDictBAsm16K:
 	MOVD st+0(FP), R0
 	MOVD R19, (R0)
 	SUB  R0, R22, R22
-	SUB  $0x00010069, R22, R22
+	SUB  $0x00008069, R22, R22
 	MOVD R22, 8(R0)
 	SUB  R0, R26, R26
-	SUB  $0x00020069, R26, R26
+	SUB  $0x00010069, R26, R26
 	MOVD R26, 16(R0)
 	SUB  R0, R17, R17
-	SUB  $0x00050069, R17, R17
+	SUB  $0x00028069, R17, R17
 	MOVD R17, 32(R0)
 	MOVD 88(RSP), R1
 	MOVD R1, 56(R0)
@@ -97316,13 +97316,13 @@ TEXT ·encodeBetterBlockSIMDDictBAsm4K(SB), $96-112
 	MOVD    (R1), R19
 	MOVD    8(R1), R22
 	ADD     R22, R1, R22
-	ADD     $65641, R22, R22
+	ADD     $32873, R22, R22
 	MOVD    16(R1), R26
 	ADD     R26, R1, R26
-	ADD     $131177, R26, R26
+	ADD     $65641, R26, R26
 	MOVD    32(R1), R17
 	ADD     R17, R1, R17
-	ADD     $327785, R17, R17
+	ADD     $163945, R17, R17
 	MOVD    56(R1), R2
 	MOVD    R2, 88(RSP)
 	MOVD    48(R1), R25
@@ -97614,7 +97614,7 @@ match_tok_21_encodeBetterBlockSIMDDictBAsm4K:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_0_19_encodeBetterBlockSIMDDictBAsm4K
 	CMP  R2, R3
 	BGE  exit0_0_1_encodeBetterBlockSIMDDictBAsm4K
@@ -97761,7 +97761,7 @@ match_tok_38_encodeBetterBlockSIMDDictBAsm4K:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_0_19_encodeBetterBlockSIMDDictBAsm4K
 	CMP  R2, R3
 	BGE  exit0_0_1_encodeBetterBlockSIMDDictBAsm4K
@@ -97773,7 +97773,7 @@ match_tok_38_encodeBetterBlockSIMDDictBAsm4K:
 exit0_0_1_encodeBetterBlockSIMDDictBAsm4K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000000, R16
 	MOVD R16, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm4K
@@ -97819,18 +97819,18 @@ cut_10_encodeBetterBlockSIMDDictBAsm4K:
 
 exit2_0_14_encodeBetterBlockSIMDDictBAsm4K:
 	MOVD st+0(FP), R0
-	MOVD R9, 589944(R0)
+	MOVD R9, 295032(R0)
 	SUB  R9, R3, R3
-	MOVD R3, 589952(R0)
-	MOVD R11, 589960(R0)
+	MOVD R3, 295040(R0)
+	MOVD R11, 295048(R0)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm4K
 
 split_16_encodeBetterBlockSIMDDictBAsm4K:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R19, R1, R1
 	CMP  $0x20, R11
 	BLO  split_short_41_encodeBetterBlockSIMDDictBAsm4K
@@ -97847,7 +97847,7 @@ lits_long_17_encodeBetterBlockSIMDDictBAsm4K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R5, R12
@@ -97878,7 +97878,7 @@ lits_last_43_encodeBetterBlockSIMDDictBAsm4K:
 exit1_0_19_encodeBetterBlockSIMDDictBAsm4K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm4K
@@ -97894,7 +97894,7 @@ match_esc_44_encodeBetterBlockSIMDDictBAsm4K:
 	MOVD st+0(FP), R6
 	MOVD 24(R6), R9
 	ADD  R9, R6, R15
-	MOVB R5, 196713(R15)
+	MOVB R5, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R6)
 	ORR  $0x00000084, R1, R1
@@ -97905,7 +97905,7 @@ match_big_46_encodeBetterBlockSIMDDictBAsm4K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R5, 196713(R15)
+	MOVB R5, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R1, R1
@@ -97959,17 +97959,17 @@ cut_28_encodeBetterBlockSIMDDictBAsm4K:
 
 exit3_0_32_encodeBetterBlockSIMDDictBAsm4K:
 	MOVD st+0(FP), R0
-	MOVD R9, 589944(R0)
+	MOVD R9, 295032(R0)
 	SUB  R9, R3, R3
-	MOVD R3, 589952(R0)
+	MOVD R3, 295040(R0)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000003, R16
 	MOVD R16, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm4K
 
 split_34_encodeBetterBlockSIMDDictBAsm4K:
-	MOVD $0x0000ffff, R6
+	MOVD $0x00008000, R6
 	SUB  R19, R6, R6
 	CMP  $0x20, R10
 	BLO  split_short_50_encodeBetterBlockSIMDDictBAsm4K
@@ -97986,7 +97986,7 @@ lits_long_35_encodeBetterBlockSIMDDictBAsm4K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R1, R12
@@ -98025,7 +98025,7 @@ match_esc_53_encodeBetterBlockSIMDDictBAsm4K:
 	MOVD st+0(FP), R6
 	MOVD 24(R6), R9
 	ADD  R9, R6, R15
-	MOVB R5, 196713(R15)
+	MOVB R5, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R6)
 	ORR  $0x00000084, R1, R1
@@ -98036,7 +98036,7 @@ match_big_55_encodeBetterBlockSIMDDictBAsm4K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R6, 196713(R15)
+	MOVB R6, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R1, R1
@@ -98074,13 +98074,13 @@ return_encodeBetterBlockSIMDDictBAsm4K:
 	MOVD st+0(FP), R0
 	MOVD R19, (R0)
 	SUB  R0, R22, R22
-	SUB  $0x00010069, R22, R22
+	SUB  $0x00008069, R22, R22
 	MOVD R22, 8(R0)
 	SUB  R0, R26, R26
-	SUB  $0x00020069, R26, R26
+	SUB  $0x00010069, R26, R26
 	MOVD R26, 16(R0)
 	SUB  R0, R17, R17
-	SUB  $0x00050069, R17, R17
+	SUB  $0x00028069, R17, R17
 	MOVD R17, 32(R0)
 	MOVD 88(RSP), R1
 	MOVD R1, 56(R0)
@@ -98104,13 +98104,13 @@ TEXT ·encodeBetterBlockSIMDDictBAsm1K(SB), $96-112
 	MOVD    (R1), R19
 	MOVD    8(R1), R22
 	ADD     R22, R1, R22
-	ADD     $65641, R22, R22
+	ADD     $32873, R22, R22
 	MOVD    16(R1), R26
 	ADD     R26, R1, R26
-	ADD     $131177, R26, R26
+	ADD     $65641, R26, R26
 	MOVD    32(R1), R17
 	ADD     R17, R1, R17
-	ADD     $327785, R17, R17
+	ADD     $163945, R17, R17
 	MOVD    56(R1), R2
 	MOVD    R2, 88(RSP)
 	MOVD    48(R1), R25
@@ -98402,7 +98402,7 @@ match_tok_21_encodeBetterBlockSIMDDictBAsm1K:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_0_19_encodeBetterBlockSIMDDictBAsm1K
 	CMP  R2, R3
 	BGE  exit0_0_1_encodeBetterBlockSIMDDictBAsm1K
@@ -98549,7 +98549,7 @@ match_tok_38_encodeBetterBlockSIMDDictBAsm1K:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_0_19_encodeBetterBlockSIMDDictBAsm1K
 	CMP  R2, R3
 	BGE  exit0_0_1_encodeBetterBlockSIMDDictBAsm1K
@@ -98561,7 +98561,7 @@ match_tok_38_encodeBetterBlockSIMDDictBAsm1K:
 exit0_0_1_encodeBetterBlockSIMDDictBAsm1K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000000, R16
 	MOVD R16, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm1K
@@ -98607,18 +98607,18 @@ cut_10_encodeBetterBlockSIMDDictBAsm1K:
 
 exit2_0_14_encodeBetterBlockSIMDDictBAsm1K:
 	MOVD st+0(FP), R0
-	MOVD R9, 589944(R0)
+	MOVD R9, 295032(R0)
 	SUB  R9, R3, R3
-	MOVD R3, 589952(R0)
-	MOVD R11, 589960(R0)
+	MOVD R3, 295040(R0)
+	MOVD R11, 295048(R0)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm1K
 
 split_16_encodeBetterBlockSIMDDictBAsm1K:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R19, R1, R1
 	CMP  $0x20, R11
 	BLO  split_short_41_encodeBetterBlockSIMDDictBAsm1K
@@ -98635,7 +98635,7 @@ lits_long_17_encodeBetterBlockSIMDDictBAsm1K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R5, R12
@@ -98666,7 +98666,7 @@ lits_last_43_encodeBetterBlockSIMDDictBAsm1K:
 exit1_0_19_encodeBetterBlockSIMDDictBAsm1K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm1K
@@ -98682,7 +98682,7 @@ match_esc_44_encodeBetterBlockSIMDDictBAsm1K:
 	MOVD st+0(FP), R6
 	MOVD 24(R6), R9
 	ADD  R9, R6, R15
-	MOVB R5, 196713(R15)
+	MOVB R5, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R6)
 	ORR  $0x00000084, R1, R1
@@ -98693,7 +98693,7 @@ match_big_46_encodeBetterBlockSIMDDictBAsm1K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R5, 196713(R15)
+	MOVB R5, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R1, R1
@@ -98747,17 +98747,17 @@ cut_28_encodeBetterBlockSIMDDictBAsm1K:
 
 exit3_0_32_encodeBetterBlockSIMDDictBAsm1K:
 	MOVD st+0(FP), R0
-	MOVD R9, 589944(R0)
+	MOVD R9, 295032(R0)
 	SUB  R9, R3, R3
-	MOVD R3, 589952(R0)
+	MOVD R3, 295040(R0)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000003, R16
 	MOVD R16, ret+104(FP)
 	JMP  return_encodeBetterBlockSIMDDictBAsm1K
 
 split_34_encodeBetterBlockSIMDDictBAsm1K:
-	MOVD $0x0000ffff, R6
+	MOVD $0x00008000, R6
 	SUB  R19, R6, R6
 	CMP  $0x20, R10
 	BLO  split_short_50_encodeBetterBlockSIMDDictBAsm1K
@@ -98774,7 +98774,7 @@ lits_long_35_encodeBetterBlockSIMDDictBAsm1K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R1, R12
@@ -98813,7 +98813,7 @@ match_esc_53_encodeBetterBlockSIMDDictBAsm1K:
 	MOVD st+0(FP), R6
 	MOVD 24(R6), R9
 	ADD  R9, R6, R15
-	MOVB R5, 196713(R15)
+	MOVB R5, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R6)
 	ORR  $0x00000084, R1, R1
@@ -98824,7 +98824,7 @@ match_big_55_encodeBetterBlockSIMDDictBAsm1K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R6, 196713(R15)
+	MOVB R6, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R1, R1
@@ -98862,13 +98862,13 @@ return_encodeBetterBlockSIMDDictBAsm1K:
 	MOVD st+0(FP), R0
 	MOVD R19, (R0)
 	SUB  R0, R22, R22
-	SUB  $0x00010069, R22, R22
+	SUB  $0x00008069, R22, R22
 	MOVD R22, 8(R0)
 	SUB  R0, R26, R26
-	SUB  $0x00020069, R26, R26
+	SUB  $0x00010069, R26, R26
 	MOVD R26, 16(R0)
 	SUB  R0, R17, R17
-	SUB  $0x00050069, R17, R17
+	SUB  $0x00028069, R17, R17
 	MOVD R17, 32(R0)
 	MOVD 88(RSP), R1
 	MOVD R1, 56(R0)
@@ -98906,18 +98906,18 @@ TEXT ·encodeBlockSIMDPhrasesAsm(SB), $192-104
 	MOVD    (R0), R19
 	MOVD    8(R0), R22
 	ADD     R22, R0, R22
-	ADD     $65641, R22, R22
+	ADD     $32873, R22, R22
 	MOVD    16(R0), R3
 	ADD     R3, R0, R3
-	ADD     $131177, R3, R3
+	ADD     $65641, R3, R3
 	MOVD    R3, 48(RSP)
 	MOVD    32(R0), R23
 	ADD     R23, R0, R23
-	ADD     $327785, R23, R23
+	ADD     $163945, R23, R23
 	MOVD    56(R0), R25
 	MOVD    48(R0), R21
 	MOVD    64(R0), R20
-	MOVD    589968(R0), R3
+	MOVD    295056(R0), R3
 	MOVD    R3, 96(RSP)
 	ADD     $1, R2, R17
 	MOVD    72(R0), R16
@@ -98934,7 +98934,7 @@ TEXT ·encodeBlockSIMDPhrasesAsm(SB), $192-104
 	MOVD    tab+32(FP), R3
 	MOVD    $0x0000cf1bbcdcbf9b, R6
 	MOVD    st+0(FP), R7
-	MOVD    589936(R7), R16
+	MOVD    295024(R7), R16
 	CMP     $0x01, R16
 	BEQ     post_encodeBlockSIMDPhrasesAsm
 	MOVD    $0x00000001, R7
@@ -99432,7 +99432,7 @@ match_tok_21_encodeBlockSIMDPhrasesAsm:
 	MOVB R7, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R0, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_19_encodeBlockSIMDPhrasesAsm
 
 post_encodeBlockSIMDPhrasesAsm:
@@ -99696,7 +99696,7 @@ match_tok_33_encodeBlockSIMDPhrasesAsm:
 	MOVB R7, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R0, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_19_encodeBlockSIMDPhrasesAsm
 	JMP  post_encodeBlockSIMDPhrasesAsm
 
@@ -99894,7 +99894,7 @@ lits_done_39_encodeBlockSIMDPhrasesAsm:
 	MOVD 96(RSP), R16
 	ADD  $1, R16, R16
 	MOVD R16, 96(RSP)
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_19_encodeBlockSIMDPhrasesAsm
 	JMP  post_encodeBlockSIMDPhrasesAsm
 
@@ -99994,7 +99994,7 @@ match_tok_52_encodeBlockSIMDPhrasesAsm:
 	MOVB R7, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R0, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_0_50_encodeBlockSIMDPhrasesAsm
 	CMP  R5, R0
 	BGE  exit0_0_1_encodeBlockSIMDPhrasesAsm
@@ -100004,25 +100004,25 @@ match_tok_52_encodeBlockSIMDPhrasesAsm:
 exit0_0_1_encodeBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000000, R16
 	MOVD R16, ret+96(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm
 
 exit2_1_14_encodeBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R9, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R9, 295048(R1)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+96(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm
 
 split_16_encodeBlockSIMDPhrasesAsm:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R19, R1, R1
 	CMP  $0x20, R9
 	BLO  split_short_53_encodeBlockSIMDPhrasesAsm
@@ -100039,7 +100039,7 @@ lits_long_17_encodeBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R14
 	MOVD 24(R14), R4
 	ADD  R4, R14, R15
-	MOVB R13, 196713(R15)
+	MOVB R13, 98409(R15)
 	ADD  $1, R4, R4
 	MOVD R4, 24(R14)
 	SUB  $32, R8, R13
@@ -100070,7 +100070,7 @@ lits_last_55_encodeBlockSIMDPhrasesAsm:
 exit1_1_19_encodeBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R0
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+96(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm
@@ -100086,7 +100086,7 @@ match_esc_56_encodeBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -100097,7 +100097,7 @@ match_big_58_encodeBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R11
 	ADD  R11, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -100133,18 +100133,18 @@ match_rest_59_encodeBlockSIMDPhrasesAsm:
 
 exit2_1_29_encodeBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R9, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R9, 295048(R1)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+96(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm
 
 split_31_encodeBlockSIMDPhrasesAsm:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R19, R1, R1
 	CMP  $0x20, R9
 	BLO  split_short_61_encodeBlockSIMDPhrasesAsm
@@ -100167,7 +100167,7 @@ match_esc_62_encodeBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -100178,7 +100178,7 @@ match_big_64_encodeBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R10
 	MOVD 24(R10), R11
 	ADD  R11, R10, R15
-	MOVB R9, 196713(R15)
+	MOVB R9, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R10)
 	ORR  $0x00000084, R7, R7
@@ -100214,12 +100214,12 @@ match_rest_65_encodeBlockSIMDPhrasesAsm:
 
 exit4_1_37_encodeBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R8, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R8, 295048(R1)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000004, R16
 	MOVD R16, ret+96(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm
@@ -100229,7 +100229,7 @@ lits_long_38_encodeBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R9, R12
@@ -100259,17 +100259,17 @@ lits_last_68_encodeBlockSIMDPhrasesAsm:
 
 exit3_0_45_encodeBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
+	MOVD R0, 295040(R1)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000003, R16
 	MOVD R16, ret+96(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm
 
 split_47_encodeBlockSIMDPhrasesAsm:
-	MOVD $0x0000ffff, R11
+	MOVD $0x00008000, R11
 	SUB  R19, R11, R11
 	CMP  $0x20, R9
 	BLO  split_short_69_encodeBlockSIMDPhrasesAsm
@@ -100286,7 +100286,7 @@ lits_long_48_encodeBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R14
 	MOVD 24(R14), R4
 	ADD  R4, R14, R15
-	MOVB R13, 196713(R15)
+	MOVB R13, 98409(R15)
 	ADD  $1, R4, R4
 	MOVD R4, 24(R14)
 	SUB  $32, R8, R13
@@ -100317,7 +100317,7 @@ lits_last_71_encodeBlockSIMDPhrasesAsm:
 exit1_0_50_encodeBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+96(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm
@@ -100333,7 +100333,7 @@ match_esc_72_encodeBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -100344,7 +100344,7 @@ match_big_74_encodeBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R11
 	ADD  R11, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -100382,20 +100382,20 @@ return_encodeBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R0
 	MOVD R19, (R0)
 	SUB  R0, R22, R22
-	SUB  $0x00010069, R22, R22
+	SUB  $0x00008069, R22, R22
 	MOVD R22, 8(R0)
 	MOVD 48(RSP), R1
 	SUB  R0, R1, R1
-	SUB  $0x00020069, R1, R1
+	SUB  $0x00010069, R1, R1
 	MOVD R1, 16(R0)
 	SUB  R0, R23, R23
-	SUB  $0x00050069, R23, R23
+	SUB  $0x00028069, R23, R23
 	MOVD R23, 32(R0)
 	MOVD R25, 56(R0)
 	MOVD R21, 48(R0)
 	MOVD R20, 64(R0)
 	MOVD 96(RSP), R1
-	MOVD R1, 589968(R0)
+	MOVD R1, 295056(R0)
 	MOVD src_base+8(FP), R1
 	ADD  $1, R1, R1
 	SUB  R17, R1, R1
@@ -100428,18 +100428,18 @@ TEXT ·encodeBetterBlockSIMDPhrasesAsm(SB), $192-144
 	MOVD    (R0), R20
 	MOVD    8(R0), R21
 	ADD     R21, R0, R21
-	ADD     $65641, R21, R21
+	ADD     $32873, R21, R21
 	MOVD    16(R0), R3
 	ADD     R3, R0, R3
-	ADD     $131177, R3, R3
+	ADD     $65641, R3, R3
 	MOVD    R3, 48(RSP)
 	MOVD    32(R0), R25
 	ADD     R25, R0, R25
-	ADD     $327785, R25, R25
+	ADD     $163945, R25, R25
 	MOVD    56(R0), R26
 	MOVD    48(R0), R23
 	MOVD    64(R0), R19
-	MOVD    589968(R0), R3
+	MOVD    295056(R0), R3
 	MOVD    R3, 96(RSP)
 	ADD     $1, R2, R24
 	MOVD    72(R0), R16
@@ -101249,7 +101249,7 @@ match_tok_30_encodeBetterBlockSIMDPhrasesAsm:
 	MOVB R9, 105(R15)
 	ADD  $1, R20, R20
 	MOVD R0, R19
-	CMP  $0x0000ffff, R20
+	CMP  $0x00008000, R20
 	BEQ  exit1_0_28_encodeBetterBlockSIMDPhrasesAsm
 	CMP  R5, R0
 	BGE  exit0_0_1_encodeBetterBlockSIMDPhrasesAsm
@@ -101396,7 +101396,7 @@ match_tok_47_encodeBetterBlockSIMDPhrasesAsm:
 	MOVB R3, 105(R15)
 	ADD  $1, R20, R20
 	MOVD R0, R19
-	CMP  $0x0000ffff, R20
+	CMP  $0x00008000, R20
 	BEQ  exit1_0_28_encodeBetterBlockSIMDPhrasesAsm
 	CMP  R5, R0
 	BGE  exit0_0_1_encodeBetterBlockSIMDPhrasesAsm
@@ -101521,7 +101521,7 @@ lits_done_52_encodeBetterBlockSIMDPhrasesAsm:
 	MOVD 96(RSP), R16
 	ADD  $1, R16, R16
 	MOVD R16, 96(RSP)
-	CMP  $0x0000ffff, R20
+	CMP  $0x00008000, R20
 	BEQ  exit1_0_28_encodeBetterBlockSIMDPhrasesAsm
 	CMP  R5, R0
 	BGE  exit0_0_1_encodeBetterBlockSIMDPhrasesAsm
@@ -101533,7 +101533,7 @@ lits_done_52_encodeBetterBlockSIMDPhrasesAsm:
 exit0_0_1_encodeBetterBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000000, R16
 	MOVD R16, ret+136(FP)
 	JMP  return_encodeBetterBlockSIMDPhrasesAsm
@@ -101579,18 +101579,18 @@ cut_19_encodeBetterBlockSIMDPhrasesAsm:
 
 exit2_0_23_encodeBetterBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R1
-	MOVD R9, 589944(R1)
+	MOVD R9, 295032(R1)
 	SUB  R9, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R12, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R12, 295048(R1)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+136(FP)
 	JMP  return_encodeBetterBlockSIMDPhrasesAsm
 
 split_25_encodeBetterBlockSIMDPhrasesAsm:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R20, R1, R1
 	CMP  $0x20, R12
 	BLO  split_short_55_encodeBetterBlockSIMDPhrasesAsm
@@ -101607,7 +101607,7 @@ lits_long_26_encodeBetterBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R14
 	MOVD 24(R14), R4
 	ADD  R4, R14, R15
-	MOVB R13, 196713(R15)
+	MOVB R13, 98409(R15)
 	ADD  $1, R4, R4
 	MOVD R4, 24(R14)
 	SUB  $32, R3, R13
@@ -101638,7 +101638,7 @@ lits_last_57_encodeBetterBlockSIMDPhrasesAsm:
 exit1_0_28_encodeBetterBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+136(FP)
 	JMP  return_encodeBetterBlockSIMDPhrasesAsm
@@ -101654,7 +101654,7 @@ match_esc_58_encodeBetterBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R6
 	MOVD 24(R6), R10
 	ADD  R10, R6, R15
-	MOVB R3, 196713(R15)
+	MOVB R3, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R6)
 	ORR  $0x00000084, R9, R9
@@ -101665,7 +101665,7 @@ match_big_60_encodeBetterBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R10
 	MOVD 24(R10), R11
 	ADD  R11, R10, R15
-	MOVB R3, 196713(R15)
+	MOVB R3, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R10)
 	ORR  $0x00000084, R9, R9
@@ -101719,17 +101719,17 @@ cut_37_encodeBetterBlockSIMDPhrasesAsm:
 
 exit3_0_41_encodeBetterBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R1
-	MOVD R9, 589944(R1)
+	MOVD R9, 295032(R1)
 	SUB  R9, R0, R0
-	MOVD R0, 589952(R1)
+	MOVD R0, 295040(R1)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000003, R16
 	MOVD R16, ret+136(FP)
 	JMP  return_encodeBetterBlockSIMDPhrasesAsm
 
 split_43_encodeBetterBlockSIMDPhrasesAsm:
-	MOVD $0x0000ffff, R10
+	MOVD $0x00008000, R10
 	SUB  R20, R10, R10
 	CMP  $0x20, R11
 	BLO  split_short_64_encodeBetterBlockSIMDPhrasesAsm
@@ -101746,7 +101746,7 @@ lits_long_44_encodeBetterBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R14
 	MOVD 24(R14), R4
 	ADD  R4, R14, R15
-	MOVB R13, 196713(R15)
+	MOVB R13, 98409(R15)
 	ADD  $1, R4, R4
 	MOVD R4, 24(R14)
 	SUB  $32, R3, R13
@@ -101785,7 +101785,7 @@ match_esc_67_encodeBetterBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R6, 196713(R15)
+	MOVB R6, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R3, R3
@@ -101796,7 +101796,7 @@ match_big_69_encodeBetterBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R10
 	MOVD 24(R10), R11
 	ADD  R11, R10, R15
-	MOVB R9, 196713(R15)
+	MOVB R9, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R10)
 	ORR  $0x00000084, R3, R3
@@ -101832,12 +101832,12 @@ match_rest_70_encodeBetterBlockSIMDPhrasesAsm:
 
 exit4_0_50_encodeBetterBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R1
-	MOVD R9, 589944(R1)
+	MOVD R9, 295032(R1)
 	SUB  R9, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R3, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R3, 295048(R1)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000004, R16
 	MOVD R16, ret+136(FP)
 	JMP  return_encodeBetterBlockSIMDPhrasesAsm
@@ -101847,7 +101847,7 @@ lits_long_51_encodeBetterBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R6, R12
@@ -101879,20 +101879,20 @@ return_encodeBetterBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R0
 	MOVD R20, (R0)
 	SUB  R0, R21, R21
-	SUB  $0x00010069, R21, R21
+	SUB  $0x00008069, R21, R21
 	MOVD R21, 8(R0)
 	MOVD 48(RSP), R1
 	SUB  R0, R1, R1
-	SUB  $0x00020069, R1, R1
+	SUB  $0x00010069, R1, R1
 	MOVD R1, 16(R0)
 	SUB  R0, R25, R25
-	SUB  $0x00050069, R25, R25
+	SUB  $0x00028069, R25, R25
 	MOVD R25, 32(R0)
 	MOVD R26, 56(R0)
 	MOVD R23, 48(R0)
 	MOVD R19, 64(R0)
 	MOVD 96(RSP), R1
-	MOVD R1, 589968(R0)
+	MOVD R1, 295056(R0)
 	MOVD src_base+8(FP), R1
 	ADD  $1, R1, R1
 	SUB  R24, R1, R1
@@ -101925,18 +101925,18 @@ TEXT ·encodeBetterBlockSIMDDictBPhrasesAsm64K(SB), $200-192
 	MOVD    (R0), R20
 	MOVD    8(R0), R21
 	ADD     R21, R0, R21
-	ADD     $65641, R21, R21
+	ADD     $32873, R21, R21
 	MOVD    16(R0), R3
 	ADD     R3, R0, R3
-	ADD     $131177, R3, R3
+	ADD     $65641, R3, R3
 	MOVD    R3, 48(RSP)
 	MOVD    32(R0), R25
 	ADD     R25, R0, R25
-	ADD     $327785, R25, R25
+	ADD     $163945, R25, R25
 	MOVD    56(R0), R26
 	MOVD    48(R0), R23
 	MOVD    64(R0), R19
-	MOVD    589968(R0), R3
+	MOVD    295056(R0), R3
 	MOVD    R3, 96(RSP)
 	ADD     $1, R2, R24
 	MOVD    72(R0), R16
@@ -102774,7 +102774,7 @@ match_tok_30_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	MOVB R9, 105(R15)
 	ADD  $1, R20, R20
 	MOVD R0, R19
-	CMP  $0x0000ffff, R20
+	CMP  $0x00008000, R20
 	BEQ  exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm64K
 	CMP  R5, R0
 	BGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm64K
@@ -102921,7 +102921,7 @@ match_tok_47_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	MOVB R3, 105(R15)
 	ADD  $1, R20, R20
 	MOVD R0, R19
-	CMP  $0x0000ffff, R20
+	CMP  $0x00008000, R20
 	BEQ  exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm64K
 	CMP  R5, R0
 	BGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm64K
@@ -103046,7 +103046,7 @@ lits_done_52_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	MOVD 96(RSP), R16
 	ADD  $1, R16, R16
 	MOVD R16, 96(RSP)
-	CMP  $0x0000ffff, R20
+	CMP  $0x00008000, R20
 	BEQ  exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm64K
 	CMP  R5, R0
 	BGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm64K
@@ -103058,7 +103058,7 @@ lits_done_52_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000000, R16
 	MOVD R16, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm64K
@@ -103104,18 +103104,18 @@ cut_19_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 
 exit2_0_23_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R1
-	MOVD R9, 589944(R1)
+	MOVD R9, 295032(R1)
 	SUB  R9, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R12, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R12, 295048(R1)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm64K
 
 split_25_encodeBetterBlockSIMDDictBPhrasesAsm64K:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R20, R1, R1
 	CMP  $0x20, R12
 	BLO  split_short_55_encodeBetterBlockSIMDDictBPhrasesAsm64K
@@ -103132,7 +103132,7 @@ lits_long_26_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R14
 	MOVD 24(R14), R4
 	ADD  R4, R14, R15
-	MOVB R13, 196713(R15)
+	MOVB R13, 98409(R15)
 	ADD  $1, R4, R4
 	MOVD R4, 24(R14)
 	SUB  $32, R3, R13
@@ -103163,7 +103163,7 @@ lits_last_57_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm64K
@@ -103179,7 +103179,7 @@ match_esc_58_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R6
 	MOVD 24(R6), R10
 	ADD  R10, R6, R15
-	MOVB R3, 196713(R15)
+	MOVB R3, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R6)
 	ORR  $0x00000084, R9, R9
@@ -103190,7 +103190,7 @@ match_big_60_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R10
 	MOVD 24(R10), R11
 	ADD  R11, R10, R15
-	MOVB R3, 196713(R15)
+	MOVB R3, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R10)
 	ORR  $0x00000084, R9, R9
@@ -103244,17 +103244,17 @@ cut_37_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 
 exit3_0_41_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R1
-	MOVD R9, 589944(R1)
+	MOVD R9, 295032(R1)
 	SUB  R9, R0, R0
-	MOVD R0, 589952(R1)
+	MOVD R0, 295040(R1)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000003, R16
 	MOVD R16, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm64K
 
 split_43_encodeBetterBlockSIMDDictBPhrasesAsm64K:
-	MOVD $0x0000ffff, R10
+	MOVD $0x00008000, R10
 	SUB  R20, R10, R10
 	CMP  $0x20, R11
 	BLO  split_short_64_encodeBetterBlockSIMDDictBPhrasesAsm64K
@@ -103271,7 +103271,7 @@ lits_long_44_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R14
 	MOVD 24(R14), R4
 	ADD  R4, R14, R15
-	MOVB R13, 196713(R15)
+	MOVB R13, 98409(R15)
 	ADD  $1, R4, R4
 	MOVD R4, 24(R14)
 	SUB  $32, R3, R13
@@ -103310,7 +103310,7 @@ match_esc_67_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R6, 196713(R15)
+	MOVB R6, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R3, R3
@@ -103321,7 +103321,7 @@ match_big_69_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R10
 	MOVD 24(R10), R11
 	ADD  R11, R10, R15
-	MOVB R9, 196713(R15)
+	MOVB R9, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R10)
 	ORR  $0x00000084, R3, R3
@@ -103357,12 +103357,12 @@ match_rest_70_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 
 exit4_0_50_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R1
-	MOVD R9, 589944(R1)
+	MOVD R9, 295032(R1)
 	SUB  R9, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R3, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R3, 295048(R1)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000004, R16
 	MOVD R16, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm64K
@@ -103372,7 +103372,7 @@ lits_long_51_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R6, R12
@@ -103404,20 +103404,20 @@ return_encodeBetterBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R0
 	MOVD R20, (R0)
 	SUB  R0, R21, R21
-	SUB  $0x00010069, R21, R21
+	SUB  $0x00008069, R21, R21
 	MOVD R21, 8(R0)
 	MOVD 48(RSP), R1
 	SUB  R0, R1, R1
-	SUB  $0x00020069, R1, R1
+	SUB  $0x00010069, R1, R1
 	MOVD R1, 16(R0)
 	SUB  R0, R25, R25
-	SUB  $0x00050069, R25, R25
+	SUB  $0x00028069, R25, R25
 	MOVD R25, 32(R0)
 	MOVD R26, 56(R0)
 	MOVD R23, 48(R0)
 	MOVD R19, 64(R0)
 	MOVD 96(RSP), R1
-	MOVD R1, 589968(R0)
+	MOVD R1, 295056(R0)
 	MOVD src_base+8(FP), R1
 	ADD  $1, R1, R1
 	SUB  R24, R1, R1
@@ -103450,18 +103450,18 @@ TEXT ·encodeBetterBlockSIMDDictBPhrasesAsm16K(SB), $200-192
 	MOVD    (R0), R20
 	MOVD    8(R0), R21
 	ADD     R21, R0, R21
-	ADD     $65641, R21, R21
+	ADD     $32873, R21, R21
 	MOVD    16(R0), R3
 	ADD     R3, R0, R3
-	ADD     $131177, R3, R3
+	ADD     $65641, R3, R3
 	MOVD    R3, 48(RSP)
 	MOVD    32(R0), R25
 	ADD     R25, R0, R25
-	ADD     $327785, R25, R25
+	ADD     $163945, R25, R25
 	MOVD    56(R0), R26
 	MOVD    48(R0), R23
 	MOVD    64(R0), R19
-	MOVD    589968(R0), R3
+	MOVD    295056(R0), R3
 	MOVD    R3, 96(RSP)
 	ADD     $1, R2, R24
 	MOVD    72(R0), R16
@@ -104299,7 +104299,7 @@ match_tok_30_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	MOVB R9, 105(R15)
 	ADD  $1, R20, R20
 	MOVD R0, R19
-	CMP  $0x0000ffff, R20
+	CMP  $0x00008000, R20
 	BEQ  exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm16K
 	CMP  R5, R0
 	BGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm16K
@@ -104446,7 +104446,7 @@ match_tok_47_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	MOVB R3, 105(R15)
 	ADD  $1, R20, R20
 	MOVD R0, R19
-	CMP  $0x0000ffff, R20
+	CMP  $0x00008000, R20
 	BEQ  exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm16K
 	CMP  R5, R0
 	BGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm16K
@@ -104571,7 +104571,7 @@ lits_done_52_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	MOVD 96(RSP), R16
 	ADD  $1, R16, R16
 	MOVD R16, 96(RSP)
-	CMP  $0x0000ffff, R20
+	CMP  $0x00008000, R20
 	BEQ  exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm16K
 	CMP  R5, R0
 	BGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm16K
@@ -104583,7 +104583,7 @@ lits_done_52_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000000, R16
 	MOVD R16, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm16K
@@ -104629,18 +104629,18 @@ cut_19_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 
 exit2_0_23_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R1
-	MOVD R9, 589944(R1)
+	MOVD R9, 295032(R1)
 	SUB  R9, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R12, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R12, 295048(R1)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm16K
 
 split_25_encodeBetterBlockSIMDDictBPhrasesAsm16K:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R20, R1, R1
 	CMP  $0x20, R12
 	BLO  split_short_55_encodeBetterBlockSIMDDictBPhrasesAsm16K
@@ -104657,7 +104657,7 @@ lits_long_26_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R14
 	MOVD 24(R14), R4
 	ADD  R4, R14, R15
-	MOVB R13, 196713(R15)
+	MOVB R13, 98409(R15)
 	ADD  $1, R4, R4
 	MOVD R4, 24(R14)
 	SUB  $32, R3, R13
@@ -104688,7 +104688,7 @@ lits_last_57_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm16K
@@ -104704,7 +104704,7 @@ match_esc_58_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R6
 	MOVD 24(R6), R10
 	ADD  R10, R6, R15
-	MOVB R3, 196713(R15)
+	MOVB R3, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R6)
 	ORR  $0x00000084, R9, R9
@@ -104715,7 +104715,7 @@ match_big_60_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R10
 	MOVD 24(R10), R11
 	ADD  R11, R10, R15
-	MOVB R3, 196713(R15)
+	MOVB R3, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R10)
 	ORR  $0x00000084, R9, R9
@@ -104769,17 +104769,17 @@ cut_37_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 
 exit3_0_41_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R1
-	MOVD R9, 589944(R1)
+	MOVD R9, 295032(R1)
 	SUB  R9, R0, R0
-	MOVD R0, 589952(R1)
+	MOVD R0, 295040(R1)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000003, R16
 	MOVD R16, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm16K
 
 split_43_encodeBetterBlockSIMDDictBPhrasesAsm16K:
-	MOVD $0x0000ffff, R10
+	MOVD $0x00008000, R10
 	SUB  R20, R10, R10
 	CMP  $0x20, R11
 	BLO  split_short_64_encodeBetterBlockSIMDDictBPhrasesAsm16K
@@ -104796,7 +104796,7 @@ lits_long_44_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R14
 	MOVD 24(R14), R4
 	ADD  R4, R14, R15
-	MOVB R13, 196713(R15)
+	MOVB R13, 98409(R15)
 	ADD  $1, R4, R4
 	MOVD R4, 24(R14)
 	SUB  $32, R3, R13
@@ -104835,7 +104835,7 @@ match_esc_67_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R6, 196713(R15)
+	MOVB R6, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R3, R3
@@ -104846,7 +104846,7 @@ match_big_69_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R10
 	MOVD 24(R10), R11
 	ADD  R11, R10, R15
-	MOVB R9, 196713(R15)
+	MOVB R9, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R10)
 	ORR  $0x00000084, R3, R3
@@ -104882,12 +104882,12 @@ match_rest_70_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 
 exit4_0_50_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R1
-	MOVD R9, 589944(R1)
+	MOVD R9, 295032(R1)
 	SUB  R9, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R3, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R3, 295048(R1)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000004, R16
 	MOVD R16, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm16K
@@ -104897,7 +104897,7 @@ lits_long_51_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R6, R12
@@ -104929,20 +104929,20 @@ return_encodeBetterBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R0
 	MOVD R20, (R0)
 	SUB  R0, R21, R21
-	SUB  $0x00010069, R21, R21
+	SUB  $0x00008069, R21, R21
 	MOVD R21, 8(R0)
 	MOVD 48(RSP), R1
 	SUB  R0, R1, R1
-	SUB  $0x00020069, R1, R1
+	SUB  $0x00010069, R1, R1
 	MOVD R1, 16(R0)
 	SUB  R0, R25, R25
-	SUB  $0x00050069, R25, R25
+	SUB  $0x00028069, R25, R25
 	MOVD R25, 32(R0)
 	MOVD R26, 56(R0)
 	MOVD R23, 48(R0)
 	MOVD R19, 64(R0)
 	MOVD 96(RSP), R1
-	MOVD R1, 589968(R0)
+	MOVD R1, 295056(R0)
 	MOVD src_base+8(FP), R1
 	ADD  $1, R1, R1
 	SUB  R24, R1, R1
@@ -104975,18 +104975,18 @@ TEXT ·encodeBetterBlockSIMDDictBPhrasesAsm4K(SB), $200-192
 	MOVD    (R0), R20
 	MOVD    8(R0), R21
 	ADD     R21, R0, R21
-	ADD     $65641, R21, R21
+	ADD     $32873, R21, R21
 	MOVD    16(R0), R3
 	ADD     R3, R0, R3
-	ADD     $131177, R3, R3
+	ADD     $65641, R3, R3
 	MOVD    R3, 48(RSP)
 	MOVD    32(R0), R25
 	ADD     R25, R0, R25
-	ADD     $327785, R25, R25
+	ADD     $163945, R25, R25
 	MOVD    56(R0), R26
 	MOVD    48(R0), R23
 	MOVD    64(R0), R19
-	MOVD    589968(R0), R3
+	MOVD    295056(R0), R3
 	MOVD    R3, 96(RSP)
 	ADD     $1, R2, R24
 	MOVD    72(R0), R16
@@ -105824,7 +105824,7 @@ match_tok_30_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	MOVB R9, 105(R15)
 	ADD  $1, R20, R20
 	MOVD R0, R19
-	CMP  $0x0000ffff, R20
+	CMP  $0x00008000, R20
 	BEQ  exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm4K
 	CMP  R5, R0
 	BGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm4K
@@ -105971,7 +105971,7 @@ match_tok_47_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	MOVB R3, 105(R15)
 	ADD  $1, R20, R20
 	MOVD R0, R19
-	CMP  $0x0000ffff, R20
+	CMP  $0x00008000, R20
 	BEQ  exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm4K
 	CMP  R5, R0
 	BGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm4K
@@ -106096,7 +106096,7 @@ lits_done_52_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	MOVD 96(RSP), R16
 	ADD  $1, R16, R16
 	MOVD R16, 96(RSP)
-	CMP  $0x0000ffff, R20
+	CMP  $0x00008000, R20
 	BEQ  exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm4K
 	CMP  R5, R0
 	BGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm4K
@@ -106108,7 +106108,7 @@ lits_done_52_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000000, R16
 	MOVD R16, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm4K
@@ -106154,18 +106154,18 @@ cut_19_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 
 exit2_0_23_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R1
-	MOVD R9, 589944(R1)
+	MOVD R9, 295032(R1)
 	SUB  R9, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R12, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R12, 295048(R1)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm4K
 
 split_25_encodeBetterBlockSIMDDictBPhrasesAsm4K:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R20, R1, R1
 	CMP  $0x20, R12
 	BLO  split_short_55_encodeBetterBlockSIMDDictBPhrasesAsm4K
@@ -106182,7 +106182,7 @@ lits_long_26_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R14
 	MOVD 24(R14), R4
 	ADD  R4, R14, R15
-	MOVB R13, 196713(R15)
+	MOVB R13, 98409(R15)
 	ADD  $1, R4, R4
 	MOVD R4, 24(R14)
 	SUB  $32, R3, R13
@@ -106213,7 +106213,7 @@ lits_last_57_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm4K
@@ -106229,7 +106229,7 @@ match_esc_58_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R6
 	MOVD 24(R6), R10
 	ADD  R10, R6, R15
-	MOVB R3, 196713(R15)
+	MOVB R3, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R6)
 	ORR  $0x00000084, R9, R9
@@ -106240,7 +106240,7 @@ match_big_60_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R10
 	MOVD 24(R10), R11
 	ADD  R11, R10, R15
-	MOVB R3, 196713(R15)
+	MOVB R3, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R10)
 	ORR  $0x00000084, R9, R9
@@ -106294,17 +106294,17 @@ cut_37_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 
 exit3_0_41_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R1
-	MOVD R9, 589944(R1)
+	MOVD R9, 295032(R1)
 	SUB  R9, R0, R0
-	MOVD R0, 589952(R1)
+	MOVD R0, 295040(R1)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000003, R16
 	MOVD R16, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm4K
 
 split_43_encodeBetterBlockSIMDDictBPhrasesAsm4K:
-	MOVD $0x0000ffff, R10
+	MOVD $0x00008000, R10
 	SUB  R20, R10, R10
 	CMP  $0x20, R11
 	BLO  split_short_64_encodeBetterBlockSIMDDictBPhrasesAsm4K
@@ -106321,7 +106321,7 @@ lits_long_44_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R14
 	MOVD 24(R14), R4
 	ADD  R4, R14, R15
-	MOVB R13, 196713(R15)
+	MOVB R13, 98409(R15)
 	ADD  $1, R4, R4
 	MOVD R4, 24(R14)
 	SUB  $32, R3, R13
@@ -106360,7 +106360,7 @@ match_esc_67_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R6, 196713(R15)
+	MOVB R6, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R3, R3
@@ -106371,7 +106371,7 @@ match_big_69_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R10
 	MOVD 24(R10), R11
 	ADD  R11, R10, R15
-	MOVB R9, 196713(R15)
+	MOVB R9, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R10)
 	ORR  $0x00000084, R3, R3
@@ -106407,12 +106407,12 @@ match_rest_70_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 
 exit4_0_50_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R1
-	MOVD R9, 589944(R1)
+	MOVD R9, 295032(R1)
 	SUB  R9, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R3, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R3, 295048(R1)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000004, R16
 	MOVD R16, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm4K
@@ -106422,7 +106422,7 @@ lits_long_51_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R6, R12
@@ -106454,20 +106454,20 @@ return_encodeBetterBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R0
 	MOVD R20, (R0)
 	SUB  R0, R21, R21
-	SUB  $0x00010069, R21, R21
+	SUB  $0x00008069, R21, R21
 	MOVD R21, 8(R0)
 	MOVD 48(RSP), R1
 	SUB  R0, R1, R1
-	SUB  $0x00020069, R1, R1
+	SUB  $0x00010069, R1, R1
 	MOVD R1, 16(R0)
 	SUB  R0, R25, R25
-	SUB  $0x00050069, R25, R25
+	SUB  $0x00028069, R25, R25
 	MOVD R25, 32(R0)
 	MOVD R26, 56(R0)
 	MOVD R23, 48(R0)
 	MOVD R19, 64(R0)
 	MOVD 96(RSP), R1
-	MOVD R1, 589968(R0)
+	MOVD R1, 295056(R0)
 	MOVD src_base+8(FP), R1
 	ADD  $1, R1, R1
 	SUB  R24, R1, R1
@@ -106500,18 +106500,18 @@ TEXT ·encodeBetterBlockSIMDDictBPhrasesAsm1K(SB), $200-192
 	MOVD    (R0), R20
 	MOVD    8(R0), R21
 	ADD     R21, R0, R21
-	ADD     $65641, R21, R21
+	ADD     $32873, R21, R21
 	MOVD    16(R0), R3
 	ADD     R3, R0, R3
-	ADD     $131177, R3, R3
+	ADD     $65641, R3, R3
 	MOVD    R3, 48(RSP)
 	MOVD    32(R0), R25
 	ADD     R25, R0, R25
-	ADD     $327785, R25, R25
+	ADD     $163945, R25, R25
 	MOVD    56(R0), R26
 	MOVD    48(R0), R23
 	MOVD    64(R0), R19
-	MOVD    589968(R0), R3
+	MOVD    295056(R0), R3
 	MOVD    R3, 96(RSP)
 	ADD     $1, R2, R24
 	MOVD    72(R0), R16
@@ -107349,7 +107349,7 @@ match_tok_30_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	MOVB R9, 105(R15)
 	ADD  $1, R20, R20
 	MOVD R0, R19
-	CMP  $0x0000ffff, R20
+	CMP  $0x00008000, R20
 	BEQ  exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm1K
 	CMP  R5, R0
 	BGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm1K
@@ -107496,7 +107496,7 @@ match_tok_47_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	MOVB R3, 105(R15)
 	ADD  $1, R20, R20
 	MOVD R0, R19
-	CMP  $0x0000ffff, R20
+	CMP  $0x00008000, R20
 	BEQ  exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm1K
 	CMP  R5, R0
 	BGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm1K
@@ -107621,7 +107621,7 @@ lits_done_52_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	MOVD 96(RSP), R16
 	ADD  $1, R16, R16
 	MOVD R16, 96(RSP)
-	CMP  $0x0000ffff, R20
+	CMP  $0x00008000, R20
 	BEQ  exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm1K
 	CMP  R5, R0
 	BGE  exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm1K
@@ -107633,7 +107633,7 @@ lits_done_52_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 exit0_0_1_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000000, R16
 	MOVD R16, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm1K
@@ -107679,18 +107679,18 @@ cut_19_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 
 exit2_0_23_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R1
-	MOVD R9, 589944(R1)
+	MOVD R9, 295032(R1)
 	SUB  R9, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R12, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R12, 295048(R1)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm1K
 
 split_25_encodeBetterBlockSIMDDictBPhrasesAsm1K:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R20, R1, R1
 	CMP  $0x20, R12
 	BLO  split_short_55_encodeBetterBlockSIMDDictBPhrasesAsm1K
@@ -107707,7 +107707,7 @@ lits_long_26_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R14
 	MOVD 24(R14), R4
 	ADD  R4, R14, R15
-	MOVB R13, 196713(R15)
+	MOVB R13, 98409(R15)
 	ADD  $1, R4, R4
 	MOVD R4, 24(R14)
 	SUB  $32, R3, R13
@@ -107738,7 +107738,7 @@ lits_last_57_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 exit1_0_28_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm1K
@@ -107754,7 +107754,7 @@ match_esc_58_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R6
 	MOVD 24(R6), R10
 	ADD  R10, R6, R15
-	MOVB R3, 196713(R15)
+	MOVB R3, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R6)
 	ORR  $0x00000084, R9, R9
@@ -107765,7 +107765,7 @@ match_big_60_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R10
 	MOVD 24(R10), R11
 	ADD  R11, R10, R15
-	MOVB R3, 196713(R15)
+	MOVB R3, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R10)
 	ORR  $0x00000084, R9, R9
@@ -107819,17 +107819,17 @@ cut_37_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 
 exit3_0_41_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R1
-	MOVD R9, 589944(R1)
+	MOVD R9, 295032(R1)
 	SUB  R9, R0, R0
-	MOVD R0, 589952(R1)
+	MOVD R0, 295040(R1)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000003, R16
 	MOVD R16, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm1K
 
 split_43_encodeBetterBlockSIMDDictBPhrasesAsm1K:
-	MOVD $0x0000ffff, R10
+	MOVD $0x00008000, R10
 	SUB  R20, R10, R10
 	CMP  $0x20, R11
 	BLO  split_short_64_encodeBetterBlockSIMDDictBPhrasesAsm1K
@@ -107846,7 +107846,7 @@ lits_long_44_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R14
 	MOVD 24(R14), R4
 	ADD  R4, R14, R15
-	MOVB R13, 196713(R15)
+	MOVB R13, 98409(R15)
 	ADD  $1, R4, R4
 	MOVD R4, 24(R14)
 	SUB  $32, R3, R13
@@ -107885,7 +107885,7 @@ match_esc_67_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R6, 196713(R15)
+	MOVB R6, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R3, R3
@@ -107896,7 +107896,7 @@ match_big_69_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R10
 	MOVD 24(R10), R11
 	ADD  R11, R10, R15
-	MOVB R9, 196713(R15)
+	MOVB R9, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R10)
 	ORR  $0x00000084, R3, R3
@@ -107932,12 +107932,12 @@ match_rest_70_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 
 exit4_0_50_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R1
-	MOVD R9, 589944(R1)
+	MOVD R9, 295032(R1)
 	SUB  R9, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R3, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R3, 295048(R1)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000004, R16
 	MOVD R16, ret+184(FP)
 	JMP  return_encodeBetterBlockSIMDDictBPhrasesAsm1K
@@ -107947,7 +107947,7 @@ lits_long_51_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R6, R12
@@ -107979,20 +107979,20 @@ return_encodeBetterBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R0
 	MOVD R20, (R0)
 	SUB  R0, R21, R21
-	SUB  $0x00010069, R21, R21
+	SUB  $0x00008069, R21, R21
 	MOVD R21, 8(R0)
 	MOVD 48(RSP), R1
 	SUB  R0, R1, R1
-	SUB  $0x00020069, R1, R1
+	SUB  $0x00010069, R1, R1
 	MOVD R1, 16(R0)
 	SUB  R0, R25, R25
-	SUB  $0x00050069, R25, R25
+	SUB  $0x00028069, R25, R25
 	MOVD R25, 32(R0)
 	MOVD R26, 56(R0)
 	MOVD R23, 48(R0)
 	MOVD R19, 64(R0)
 	MOVD 96(RSP), R1
-	MOVD R1, 589968(R0)
+	MOVD R1, 295056(R0)
 	MOVD src_base+8(FP), R1
 	ADD  $1, R1, R1
 	SUB  R24, R1, R1
@@ -108011,13 +108011,13 @@ TEXT ·encodeBlockSIMDDictBAsm64K(SB), $96-72
 	MOVD    (R1), R19
 	MOVD    8(R1), R24
 	ADD     R24, R1, R24
-	ADD     $65641, R24, R24
+	ADD     $32873, R24, R24
 	MOVD    16(R1), R25
 	ADD     R25, R1, R25
-	ADD     $131177, R25, R25
+	ADD     $65641, R25, R25
 	MOVD    32(R1), R26
 	ADD     R26, R1, R26
-	ADD     $327785, R26, R26
+	ADD     $163945, R26, R26
 	MOVD    56(R1), R2
 	MOVD    R2, 88(RSP)
 	MOVD    48(R1), R21
@@ -108045,7 +108045,7 @@ TEXT ·encodeBlockSIMDDictBAsm64K(SB), $96-72
 	MOVD    tab+32(FP), R5
 	MOVD    $0x0000cf1bbcdcbf9b, R6
 	MOVD    st+0(FP), R1
-	MOVD    589936(R1), R16
+	MOVD    295024(R1), R16
 	CMP     $0x01, R16
 	BEQ     post_encodeBlockSIMDDictBAsm64K
 	MOVD    $0x00000001, R1
@@ -108255,7 +108255,7 @@ match_tok_14_encodeBlockSIMDDictBAsm64K:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_12_encodeBlockSIMDDictBAsm64K
 
 post_encodeBlockSIMDDictBAsm64K:
@@ -108366,7 +108366,7 @@ match_tok_23_encodeBlockSIMDDictBAsm64K:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_12_encodeBlockSIMDDictBAsm64K
 	JMP  post_encodeBlockSIMDDictBAsm64K
 
@@ -108471,7 +108471,7 @@ match_tok_36_encodeBlockSIMDDictBAsm64K:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_0_34_encodeBlockSIMDDictBAsm64K
 	CMP  R2, R3
 	BGE  exit0_0_1_encodeBlockSIMDDictBAsm64K
@@ -108481,25 +108481,25 @@ match_tok_36_encodeBlockSIMDDictBAsm64K:
 exit0_0_1_encodeBlockSIMDDictBAsm64K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000000, R16
 	MOVD R16, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm64K
 
 exit2_1_7_encodeBlockSIMDDictBAsm64K:
 	MOVD st+0(FP), R0
-	MOVD R7, 589944(R0)
+	MOVD R7, 295032(R0)
 	SUB  R7, R3, R3
-	MOVD R3, 589952(R0)
-	MOVD R8, 589960(R0)
+	MOVD R3, 295040(R0)
+	MOVD R8, 295048(R0)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm64K
 
 split_9_encodeBlockSIMDDictBAsm64K:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R19, R1, R1
 	CMP  $0x20, R8
 	BLO  split_short_37_encodeBlockSIMDDictBAsm64K
@@ -108516,7 +108516,7 @@ lits_long_10_encodeBlockSIMDDictBAsm64K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R9, R12
@@ -108547,7 +108547,7 @@ lits_last_39_encodeBlockSIMDDictBAsm64K:
 exit1_1_12_encodeBlockSIMDDictBAsm64K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm64K
@@ -108563,7 +108563,7 @@ match_esc_40_encodeBlockSIMDDictBAsm64K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -108574,7 +108574,7 @@ match_big_42_encodeBlockSIMDDictBAsm64K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -108610,18 +108610,18 @@ match_rest_43_encodeBlockSIMDDictBAsm64K:
 
 exit2_1_19_encodeBlockSIMDDictBAsm64K:
 	MOVD st+0(FP), R0
-	MOVD R7, 589944(R0)
+	MOVD R7, 295032(R0)
 	SUB  R7, R3, R3
-	MOVD R3, 589952(R0)
-	MOVD R8, 589960(R0)
+	MOVD R3, 295040(R0)
+	MOVD R8, 295048(R0)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm64K
 
 split_21_encodeBlockSIMDDictBAsm64K:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R19, R1, R1
 	CMP  $0x20, R8
 	BLO  split_short_45_encodeBlockSIMDDictBAsm64K
@@ -108644,7 +108644,7 @@ match_esc_46_encodeBlockSIMDDictBAsm64K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -108655,7 +108655,7 @@ match_big_48_encodeBlockSIMDDictBAsm64K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R10
 	ADD  R10, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -108691,17 +108691,17 @@ match_rest_49_encodeBlockSIMDDictBAsm64K:
 
 exit3_0_29_encodeBlockSIMDDictBAsm64K:
 	MOVD st+0(FP), R0
-	MOVD R7, 589944(R0)
+	MOVD R7, 295032(R0)
 	SUB  R7, R3, R3
-	MOVD R3, 589952(R0)
+	MOVD R3, 295040(R0)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000003, R16
 	MOVD R16, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm64K
 
 split_31_encodeBlockSIMDDictBAsm64K:
-	MOVD $0x0000ffff, R10
+	MOVD $0x00008000, R10
 	SUB  R19, R10, R10
 	CMP  $0x20, R8
 	BLO  split_short_51_encodeBlockSIMDDictBAsm64K
@@ -108718,7 +108718,7 @@ lits_long_32_encodeBlockSIMDDictBAsm64K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R1, R12
@@ -108749,7 +108749,7 @@ lits_last_53_encodeBlockSIMDDictBAsm64K:
 exit1_0_34_encodeBlockSIMDDictBAsm64K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm64K
@@ -108765,7 +108765,7 @@ match_esc_54_encodeBlockSIMDDictBAsm64K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -108776,7 +108776,7 @@ match_big_56_encodeBlockSIMDDictBAsm64K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R10
 	ADD  R10, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -108814,13 +108814,13 @@ return_encodeBlockSIMDDictBAsm64K:
 	MOVD st+0(FP), R0
 	MOVD R19, (R0)
 	SUB  R0, R24, R24
-	SUB  $0x00010069, R24, R24
+	SUB  $0x00008069, R24, R24
 	MOVD R24, 8(R0)
 	SUB  R0, R25, R25
-	SUB  $0x00020069, R25, R25
+	SUB  $0x00010069, R25, R25
 	MOVD R25, 16(R0)
 	SUB  R0, R26, R26
-	SUB  $0x00050069, R26, R26
+	SUB  $0x00028069, R26, R26
 	MOVD R26, 32(R0)
 	MOVD 88(RSP), R1
 	MOVD R1, 56(R0)
@@ -108844,13 +108844,13 @@ TEXT ·encodeBlockSIMDDictBAsm16K(SB), $96-72
 	MOVD    (R1), R19
 	MOVD    8(R1), R24
 	ADD     R24, R1, R24
-	ADD     $65641, R24, R24
+	ADD     $32873, R24, R24
 	MOVD    16(R1), R25
 	ADD     R25, R1, R25
-	ADD     $131177, R25, R25
+	ADD     $65641, R25, R25
 	MOVD    32(R1), R26
 	ADD     R26, R1, R26
-	ADD     $327785, R26, R26
+	ADD     $163945, R26, R26
 	MOVD    56(R1), R2
 	MOVD    R2, 88(RSP)
 	MOVD    48(R1), R21
@@ -108878,7 +108878,7 @@ TEXT ·encodeBlockSIMDDictBAsm16K(SB), $96-72
 	MOVD    tab+32(FP), R5
 	MOVD    $0x000000cf1bbcdcbb, R6
 	MOVD    st+0(FP), R1
-	MOVD    589936(R1), R16
+	MOVD    295024(R1), R16
 	CMP     $0x01, R16
 	BEQ     post_encodeBlockSIMDDictBAsm16K
 	MOVD    $0x00000001, R1
@@ -109088,7 +109088,7 @@ match_tok_14_encodeBlockSIMDDictBAsm16K:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_12_encodeBlockSIMDDictBAsm16K
 
 post_encodeBlockSIMDDictBAsm16K:
@@ -109199,7 +109199,7 @@ match_tok_23_encodeBlockSIMDDictBAsm16K:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_12_encodeBlockSIMDDictBAsm16K
 	JMP  post_encodeBlockSIMDDictBAsm16K
 
@@ -109304,7 +109304,7 @@ match_tok_36_encodeBlockSIMDDictBAsm16K:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_0_34_encodeBlockSIMDDictBAsm16K
 	CMP  R2, R3
 	BGE  exit0_0_1_encodeBlockSIMDDictBAsm16K
@@ -109314,25 +109314,25 @@ match_tok_36_encodeBlockSIMDDictBAsm16K:
 exit0_0_1_encodeBlockSIMDDictBAsm16K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000000, R16
 	MOVD R16, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm16K
 
 exit2_1_7_encodeBlockSIMDDictBAsm16K:
 	MOVD st+0(FP), R0
-	MOVD R7, 589944(R0)
+	MOVD R7, 295032(R0)
 	SUB  R7, R3, R3
-	MOVD R3, 589952(R0)
-	MOVD R8, 589960(R0)
+	MOVD R3, 295040(R0)
+	MOVD R8, 295048(R0)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm16K
 
 split_9_encodeBlockSIMDDictBAsm16K:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R19, R1, R1
 	CMP  $0x20, R8
 	BLO  split_short_37_encodeBlockSIMDDictBAsm16K
@@ -109349,7 +109349,7 @@ lits_long_10_encodeBlockSIMDDictBAsm16K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R9, R12
@@ -109380,7 +109380,7 @@ lits_last_39_encodeBlockSIMDDictBAsm16K:
 exit1_1_12_encodeBlockSIMDDictBAsm16K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm16K
@@ -109396,7 +109396,7 @@ match_esc_40_encodeBlockSIMDDictBAsm16K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -109407,7 +109407,7 @@ match_big_42_encodeBlockSIMDDictBAsm16K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -109443,18 +109443,18 @@ match_rest_43_encodeBlockSIMDDictBAsm16K:
 
 exit2_1_19_encodeBlockSIMDDictBAsm16K:
 	MOVD st+0(FP), R0
-	MOVD R7, 589944(R0)
+	MOVD R7, 295032(R0)
 	SUB  R7, R3, R3
-	MOVD R3, 589952(R0)
-	MOVD R8, 589960(R0)
+	MOVD R3, 295040(R0)
+	MOVD R8, 295048(R0)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm16K
 
 split_21_encodeBlockSIMDDictBAsm16K:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R19, R1, R1
 	CMP  $0x20, R8
 	BLO  split_short_45_encodeBlockSIMDDictBAsm16K
@@ -109477,7 +109477,7 @@ match_esc_46_encodeBlockSIMDDictBAsm16K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -109488,7 +109488,7 @@ match_big_48_encodeBlockSIMDDictBAsm16K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R10
 	ADD  R10, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -109524,17 +109524,17 @@ match_rest_49_encodeBlockSIMDDictBAsm16K:
 
 exit3_0_29_encodeBlockSIMDDictBAsm16K:
 	MOVD st+0(FP), R0
-	MOVD R7, 589944(R0)
+	MOVD R7, 295032(R0)
 	SUB  R7, R3, R3
-	MOVD R3, 589952(R0)
+	MOVD R3, 295040(R0)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000003, R16
 	MOVD R16, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm16K
 
 split_31_encodeBlockSIMDDictBAsm16K:
-	MOVD $0x0000ffff, R10
+	MOVD $0x00008000, R10
 	SUB  R19, R10, R10
 	CMP  $0x20, R8
 	BLO  split_short_51_encodeBlockSIMDDictBAsm16K
@@ -109551,7 +109551,7 @@ lits_long_32_encodeBlockSIMDDictBAsm16K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R1, R12
@@ -109582,7 +109582,7 @@ lits_last_53_encodeBlockSIMDDictBAsm16K:
 exit1_0_34_encodeBlockSIMDDictBAsm16K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm16K
@@ -109598,7 +109598,7 @@ match_esc_54_encodeBlockSIMDDictBAsm16K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -109609,7 +109609,7 @@ match_big_56_encodeBlockSIMDDictBAsm16K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R10
 	ADD  R10, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -109647,13 +109647,13 @@ return_encodeBlockSIMDDictBAsm16K:
 	MOVD st+0(FP), R0
 	MOVD R19, (R0)
 	SUB  R0, R24, R24
-	SUB  $0x00010069, R24, R24
+	SUB  $0x00008069, R24, R24
 	MOVD R24, 8(R0)
 	SUB  R0, R25, R25
-	SUB  $0x00020069, R25, R25
+	SUB  $0x00010069, R25, R25
 	MOVD R25, 16(R0)
 	SUB  R0, R26, R26
-	SUB  $0x00050069, R26, R26
+	SUB  $0x00028069, R26, R26
 	MOVD R26, 32(R0)
 	MOVD 88(RSP), R1
 	MOVD R1, 56(R0)
@@ -109677,13 +109677,13 @@ TEXT ·encodeBlockSIMDDictBAsm4K(SB), $96-72
 	MOVD    (R1), R19
 	MOVD    8(R1), R24
 	ADD     R24, R1, R24
-	ADD     $65641, R24, R24
+	ADD     $32873, R24, R24
 	MOVD    16(R1), R25
 	ADD     R25, R1, R25
-	ADD     $131177, R25, R25
+	ADD     $65641, R25, R25
 	MOVD    32(R1), R26
 	ADD     R26, R1, R26
-	ADD     $327785, R26, R26
+	ADD     $163945, R26, R26
 	MOVD    56(R1), R2
 	MOVD    R2, 88(RSP)
 	MOVD    48(R1), R21
@@ -109711,7 +109711,7 @@ TEXT ·encodeBlockSIMDDictBAsm4K(SB), $96-72
 	MOVD    tab+32(FP), R5
 	MOVD    $0x9e3779b1, R6
 	MOVD    st+0(FP), R1
-	MOVD    589936(R1), R16
+	MOVD    295024(R1), R16
 	CMP     $0x01, R16
 	BEQ     post_encodeBlockSIMDDictBAsm4K
 	MOVD    $0x00000001, R1
@@ -109921,7 +109921,7 @@ match_tok_14_encodeBlockSIMDDictBAsm4K:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_12_encodeBlockSIMDDictBAsm4K
 
 post_encodeBlockSIMDDictBAsm4K:
@@ -110032,7 +110032,7 @@ match_tok_23_encodeBlockSIMDDictBAsm4K:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_12_encodeBlockSIMDDictBAsm4K
 	JMP  post_encodeBlockSIMDDictBAsm4K
 
@@ -110137,7 +110137,7 @@ match_tok_36_encodeBlockSIMDDictBAsm4K:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_0_34_encodeBlockSIMDDictBAsm4K
 	CMP  R2, R3
 	BGE  exit0_0_1_encodeBlockSIMDDictBAsm4K
@@ -110147,25 +110147,25 @@ match_tok_36_encodeBlockSIMDDictBAsm4K:
 exit0_0_1_encodeBlockSIMDDictBAsm4K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000000, R16
 	MOVD R16, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm4K
 
 exit2_1_7_encodeBlockSIMDDictBAsm4K:
 	MOVD st+0(FP), R0
-	MOVD R7, 589944(R0)
+	MOVD R7, 295032(R0)
 	SUB  R7, R3, R3
-	MOVD R3, 589952(R0)
-	MOVD R8, 589960(R0)
+	MOVD R3, 295040(R0)
+	MOVD R8, 295048(R0)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm4K
 
 split_9_encodeBlockSIMDDictBAsm4K:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R19, R1, R1
 	CMP  $0x20, R8
 	BLO  split_short_37_encodeBlockSIMDDictBAsm4K
@@ -110182,7 +110182,7 @@ lits_long_10_encodeBlockSIMDDictBAsm4K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R9, R12
@@ -110213,7 +110213,7 @@ lits_last_39_encodeBlockSIMDDictBAsm4K:
 exit1_1_12_encodeBlockSIMDDictBAsm4K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm4K
@@ -110229,7 +110229,7 @@ match_esc_40_encodeBlockSIMDDictBAsm4K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -110240,7 +110240,7 @@ match_big_42_encodeBlockSIMDDictBAsm4K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -110276,18 +110276,18 @@ match_rest_43_encodeBlockSIMDDictBAsm4K:
 
 exit2_1_19_encodeBlockSIMDDictBAsm4K:
 	MOVD st+0(FP), R0
-	MOVD R7, 589944(R0)
+	MOVD R7, 295032(R0)
 	SUB  R7, R3, R3
-	MOVD R3, 589952(R0)
-	MOVD R8, 589960(R0)
+	MOVD R3, 295040(R0)
+	MOVD R8, 295048(R0)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm4K
 
 split_21_encodeBlockSIMDDictBAsm4K:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R19, R1, R1
 	CMP  $0x20, R8
 	BLO  split_short_45_encodeBlockSIMDDictBAsm4K
@@ -110310,7 +110310,7 @@ match_esc_46_encodeBlockSIMDDictBAsm4K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -110321,7 +110321,7 @@ match_big_48_encodeBlockSIMDDictBAsm4K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R10
 	ADD  R10, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -110357,17 +110357,17 @@ match_rest_49_encodeBlockSIMDDictBAsm4K:
 
 exit3_0_29_encodeBlockSIMDDictBAsm4K:
 	MOVD st+0(FP), R0
-	MOVD R7, 589944(R0)
+	MOVD R7, 295032(R0)
 	SUB  R7, R3, R3
-	MOVD R3, 589952(R0)
+	MOVD R3, 295040(R0)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000003, R16
 	MOVD R16, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm4K
 
 split_31_encodeBlockSIMDDictBAsm4K:
-	MOVD $0x0000ffff, R10
+	MOVD $0x00008000, R10
 	SUB  R19, R10, R10
 	CMP  $0x20, R8
 	BLO  split_short_51_encodeBlockSIMDDictBAsm4K
@@ -110384,7 +110384,7 @@ lits_long_32_encodeBlockSIMDDictBAsm4K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R1, R12
@@ -110415,7 +110415,7 @@ lits_last_53_encodeBlockSIMDDictBAsm4K:
 exit1_0_34_encodeBlockSIMDDictBAsm4K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm4K
@@ -110431,7 +110431,7 @@ match_esc_54_encodeBlockSIMDDictBAsm4K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -110442,7 +110442,7 @@ match_big_56_encodeBlockSIMDDictBAsm4K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R10
 	ADD  R10, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -110480,13 +110480,13 @@ return_encodeBlockSIMDDictBAsm4K:
 	MOVD st+0(FP), R0
 	MOVD R19, (R0)
 	SUB  R0, R24, R24
-	SUB  $0x00010069, R24, R24
+	SUB  $0x00008069, R24, R24
 	MOVD R24, 8(R0)
 	SUB  R0, R25, R25
-	SUB  $0x00020069, R25, R25
+	SUB  $0x00010069, R25, R25
 	MOVD R25, 16(R0)
 	SUB  R0, R26, R26
-	SUB  $0x00050069, R26, R26
+	SUB  $0x00028069, R26, R26
 	MOVD R26, 32(R0)
 	MOVD 88(RSP), R1
 	MOVD R1, 56(R0)
@@ -110510,13 +110510,13 @@ TEXT ·encodeBlockSIMDDictBAsm1K(SB), $96-72
 	MOVD    (R1), R19
 	MOVD    8(R1), R24
 	ADD     R24, R1, R24
-	ADD     $65641, R24, R24
+	ADD     $32873, R24, R24
 	MOVD    16(R1), R25
 	ADD     R25, R1, R25
-	ADD     $131177, R25, R25
+	ADD     $65641, R25, R25
 	MOVD    32(R1), R26
 	ADD     R26, R1, R26
-	ADD     $327785, R26, R26
+	ADD     $163945, R26, R26
 	MOVD    56(R1), R2
 	MOVD    R2, 88(RSP)
 	MOVD    48(R1), R21
@@ -110544,7 +110544,7 @@ TEXT ·encodeBlockSIMDDictBAsm1K(SB), $96-72
 	MOVD    tab+32(FP), R5
 	MOVD    $0x9e3779b1, R6
 	MOVD    st+0(FP), R1
-	MOVD    589936(R1), R16
+	MOVD    295024(R1), R16
 	CMP     $0x01, R16
 	BEQ     post_encodeBlockSIMDDictBAsm1K
 	MOVD    $0x00000001, R1
@@ -110754,7 +110754,7 @@ match_tok_14_encodeBlockSIMDDictBAsm1K:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_12_encodeBlockSIMDDictBAsm1K
 
 post_encodeBlockSIMDDictBAsm1K:
@@ -110865,7 +110865,7 @@ match_tok_23_encodeBlockSIMDDictBAsm1K:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_12_encodeBlockSIMDDictBAsm1K
 	JMP  post_encodeBlockSIMDDictBAsm1K
 
@@ -110970,7 +110970,7 @@ match_tok_36_encodeBlockSIMDDictBAsm1K:
 	MOVB R1, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R3, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_0_34_encodeBlockSIMDDictBAsm1K
 	CMP  R2, R3
 	BGE  exit0_0_1_encodeBlockSIMDDictBAsm1K
@@ -110980,25 +110980,25 @@ match_tok_36_encodeBlockSIMDDictBAsm1K:
 exit0_0_1_encodeBlockSIMDDictBAsm1K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000000, R16
 	MOVD R16, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm1K
 
 exit2_1_7_encodeBlockSIMDDictBAsm1K:
 	MOVD st+0(FP), R0
-	MOVD R7, 589944(R0)
+	MOVD R7, 295032(R0)
 	SUB  R7, R3, R3
-	MOVD R3, 589952(R0)
-	MOVD R8, 589960(R0)
+	MOVD R3, 295040(R0)
+	MOVD R8, 295048(R0)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm1K
 
 split_9_encodeBlockSIMDDictBAsm1K:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R19, R1, R1
 	CMP  $0x20, R8
 	BLO  split_short_37_encodeBlockSIMDDictBAsm1K
@@ -111015,7 +111015,7 @@ lits_long_10_encodeBlockSIMDDictBAsm1K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R9, R12
@@ -111046,7 +111046,7 @@ lits_last_39_encodeBlockSIMDDictBAsm1K:
 exit1_1_12_encodeBlockSIMDDictBAsm1K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm1K
@@ -111062,7 +111062,7 @@ match_esc_40_encodeBlockSIMDDictBAsm1K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -111073,7 +111073,7 @@ match_big_42_encodeBlockSIMDDictBAsm1K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -111109,18 +111109,18 @@ match_rest_43_encodeBlockSIMDDictBAsm1K:
 
 exit2_1_19_encodeBlockSIMDDictBAsm1K:
 	MOVD st+0(FP), R0
-	MOVD R7, 589944(R0)
+	MOVD R7, 295032(R0)
 	SUB  R7, R3, R3
-	MOVD R3, 589952(R0)
-	MOVD R8, 589960(R0)
+	MOVD R3, 295040(R0)
+	MOVD R8, 295048(R0)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm1K
 
 split_21_encodeBlockSIMDDictBAsm1K:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R19, R1, R1
 	CMP  $0x20, R8
 	BLO  split_short_45_encodeBlockSIMDDictBAsm1K
@@ -111143,7 +111143,7 @@ match_esc_46_encodeBlockSIMDDictBAsm1K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -111154,7 +111154,7 @@ match_big_48_encodeBlockSIMDDictBAsm1K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R10
 	ADD  R10, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -111190,17 +111190,17 @@ match_rest_49_encodeBlockSIMDDictBAsm1K:
 
 exit3_0_29_encodeBlockSIMDDictBAsm1K:
 	MOVD st+0(FP), R0
-	MOVD R7, 589944(R0)
+	MOVD R7, 295032(R0)
 	SUB  R7, R3, R3
-	MOVD R3, 589952(R0)
+	MOVD R3, 295040(R0)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000003, R16
 	MOVD R16, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm1K
 
 split_31_encodeBlockSIMDDictBAsm1K:
-	MOVD $0x0000ffff, R10
+	MOVD $0x00008000, R10
 	SUB  R19, R10, R10
 	CMP  $0x20, R8
 	BLO  split_short_51_encodeBlockSIMDDictBAsm1K
@@ -111217,7 +111217,7 @@ lits_long_32_encodeBlockSIMDDictBAsm1K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R1, R12
@@ -111248,7 +111248,7 @@ lits_last_53_encodeBlockSIMDDictBAsm1K:
 exit1_0_34_encodeBlockSIMDDictBAsm1K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+64(FP)
 	JMP  return_encodeBlockSIMDDictBAsm1K
@@ -111264,7 +111264,7 @@ match_esc_54_encodeBlockSIMDDictBAsm1K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R9
 	ADD  R9, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R9, R9
 	MOVD R9, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -111275,7 +111275,7 @@ match_big_56_encodeBlockSIMDDictBAsm1K:
 	MOVD st+0(FP), R8
 	MOVD 24(R8), R10
 	ADD  R10, R8, R15
-	MOVB R7, 196713(R15)
+	MOVB R7, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R8)
 	ORR  $0x00000084, R1, R1
@@ -111313,13 +111313,13 @@ return_encodeBlockSIMDDictBAsm1K:
 	MOVD st+0(FP), R0
 	MOVD R19, (R0)
 	SUB  R0, R24, R24
-	SUB  $0x00010069, R24, R24
+	SUB  $0x00008069, R24, R24
 	MOVD R24, 8(R0)
 	SUB  R0, R25, R25
-	SUB  $0x00020069, R25, R25
+	SUB  $0x00010069, R25, R25
 	MOVD R25, 16(R0)
 	SUB  R0, R26, R26
-	SUB  $0x00050069, R26, R26
+	SUB  $0x00028069, R26, R26
 	MOVD R26, 32(R0)
 	MOVD 88(RSP), R1
 	MOVD R1, 56(R0)
@@ -111357,18 +111357,18 @@ TEXT ·encodeBlockSIMDDictBPhrasesAsm64K(SB), $200-128
 	MOVD    (R0), R19
 	MOVD    8(R0), R22
 	ADD     R22, R0, R22
-	ADD     $65641, R22, R22
+	ADD     $32873, R22, R22
 	MOVD    16(R0), R3
 	ADD     R3, R0, R3
-	ADD     $131177, R3, R3
+	ADD     $65641, R3, R3
 	MOVD    R3, 48(RSP)
 	MOVD    32(R0), R23
 	ADD     R23, R0, R23
-	ADD     $327785, R23, R23
+	ADD     $163945, R23, R23
 	MOVD    56(R0), R25
 	MOVD    48(R0), R21
 	MOVD    64(R0), R20
-	MOVD    589968(R0), R3
+	MOVD    295056(R0), R3
 	MOVD    R3, 96(RSP)
 	ADD     $1, R2, R17
 	MOVD    72(R0), R16
@@ -111393,7 +111393,7 @@ TEXT ·encodeBlockSIMDDictBPhrasesAsm64K(SB), $200-128
 	MOVD    tab+32(FP), R3
 	MOVD    $0x0000cf1bbcdcbf9b, R6
 	MOVD    st+0(FP), R7
-	MOVD    589936(R7), R16
+	MOVD    295024(R7), R16
 	CMP     $0x01, R16
 	BEQ     post_encodeBlockSIMDDictBPhrasesAsm64K
 	MOVD    $0x00000001, R7
@@ -111925,7 +111925,7 @@ match_tok_21_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVB R7, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R0, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_19_encodeBlockSIMDDictBPhrasesAsm64K
 
 post_encodeBlockSIMDDictBPhrasesAsm64K:
@@ -112201,7 +112201,7 @@ match_tok_34_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVB R7, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R0, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_19_encodeBlockSIMDDictBPhrasesAsm64K
 	JMP  post_encodeBlockSIMDDictBPhrasesAsm64K
 
@@ -112399,7 +112399,7 @@ lits_done_40_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVD 96(RSP), R16
 	ADD  $1, R16, R16
 	MOVD R16, 96(RSP)
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_19_encodeBlockSIMDDictBPhrasesAsm64K
 	JMP  post_encodeBlockSIMDDictBPhrasesAsm64K
 
@@ -112499,7 +112499,7 @@ match_tok_53_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVB R7, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R0, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_0_51_encodeBlockSIMDDictBPhrasesAsm64K
 	CMP  R5, R0
 	BGE  exit0_0_1_encodeBlockSIMDDictBPhrasesAsm64K
@@ -112509,25 +112509,25 @@ match_tok_53_encodeBlockSIMDDictBPhrasesAsm64K:
 exit0_0_1_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000000, R16
 	MOVD R16, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm64K
 
 exit2_1_14_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R9, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R9, 295048(R1)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm64K
 
 split_16_encodeBlockSIMDDictBPhrasesAsm64K:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R19, R1, R1
 	CMP  $0x20, R9
 	BLO  split_short_54_encodeBlockSIMDDictBPhrasesAsm64K
@@ -112544,7 +112544,7 @@ lits_long_17_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R14
 	MOVD 24(R14), R4
 	ADD  R4, R14, R15
-	MOVB R13, 196713(R15)
+	MOVB R13, 98409(R15)
 	ADD  $1, R4, R4
 	MOVD R4, 24(R14)
 	SUB  $32, R8, R13
@@ -112575,7 +112575,7 @@ lits_last_56_encodeBlockSIMDDictBPhrasesAsm64K:
 exit1_1_19_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm64K
@@ -112591,7 +112591,7 @@ match_esc_57_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -112602,7 +112602,7 @@ match_big_59_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R11
 	ADD  R11, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -112638,18 +112638,18 @@ match_rest_60_encodeBlockSIMDDictBPhrasesAsm64K:
 
 exit2_1_30_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R9, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R9, 295048(R1)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm64K
 
 split_32_encodeBlockSIMDDictBPhrasesAsm64K:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R19, R1, R1
 	CMP  $0x20, R9
 	BLO  split_short_62_encodeBlockSIMDDictBPhrasesAsm64K
@@ -112672,7 +112672,7 @@ match_esc_63_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -112683,7 +112683,7 @@ match_big_65_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R10
 	MOVD 24(R10), R11
 	ADD  R11, R10, R15
-	MOVB R9, 196713(R15)
+	MOVB R9, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R10)
 	ORR  $0x00000084, R7, R7
@@ -112719,12 +112719,12 @@ match_rest_66_encodeBlockSIMDDictBPhrasesAsm64K:
 
 exit4_1_38_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R8, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R8, 295048(R1)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000004, R16
 	MOVD R16, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm64K
@@ -112734,7 +112734,7 @@ lits_long_39_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R9, R12
@@ -112764,17 +112764,17 @@ lits_last_69_encodeBlockSIMDDictBPhrasesAsm64K:
 
 exit3_0_46_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
+	MOVD R0, 295040(R1)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000003, R16
 	MOVD R16, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm64K
 
 split_48_encodeBlockSIMDDictBPhrasesAsm64K:
-	MOVD $0x0000ffff, R11
+	MOVD $0x00008000, R11
 	SUB  R19, R11, R11
 	CMP  $0x20, R9
 	BLO  split_short_70_encodeBlockSIMDDictBPhrasesAsm64K
@@ -112791,7 +112791,7 @@ lits_long_49_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R14
 	MOVD 24(R14), R4
 	ADD  R4, R14, R15
-	MOVB R13, 196713(R15)
+	MOVB R13, 98409(R15)
 	ADD  $1, R4, R4
 	MOVD R4, 24(R14)
 	SUB  $32, R8, R13
@@ -112822,7 +112822,7 @@ lits_last_72_encodeBlockSIMDDictBPhrasesAsm64K:
 exit1_0_51_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm64K
@@ -112838,7 +112838,7 @@ match_esc_73_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -112849,7 +112849,7 @@ match_big_75_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R11
 	ADD  R11, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -112887,20 +112887,20 @@ return_encodeBlockSIMDDictBPhrasesAsm64K:
 	MOVD st+0(FP), R0
 	MOVD R19, (R0)
 	SUB  R0, R22, R22
-	SUB  $0x00010069, R22, R22
+	SUB  $0x00008069, R22, R22
 	MOVD R22, 8(R0)
 	MOVD 48(RSP), R1
 	SUB  R0, R1, R1
-	SUB  $0x00020069, R1, R1
+	SUB  $0x00010069, R1, R1
 	MOVD R1, 16(R0)
 	SUB  R0, R23, R23
-	SUB  $0x00050069, R23, R23
+	SUB  $0x00028069, R23, R23
 	MOVD R23, 32(R0)
 	MOVD R25, 56(R0)
 	MOVD R21, 48(R0)
 	MOVD R20, 64(R0)
 	MOVD 96(RSP), R1
-	MOVD R1, 589968(R0)
+	MOVD R1, 295056(R0)
 	MOVD src_base+8(FP), R1
 	ADD  $1, R1, R1
 	SUB  R17, R1, R1
@@ -112933,18 +112933,18 @@ TEXT ·encodeBlockSIMDDictBPhrasesAsm16K(SB), $200-128
 	MOVD    (R0), R19
 	MOVD    8(R0), R22
 	ADD     R22, R0, R22
-	ADD     $65641, R22, R22
+	ADD     $32873, R22, R22
 	MOVD    16(R0), R3
 	ADD     R3, R0, R3
-	ADD     $131177, R3, R3
+	ADD     $65641, R3, R3
 	MOVD    R3, 48(RSP)
 	MOVD    32(R0), R23
 	ADD     R23, R0, R23
-	ADD     $327785, R23, R23
+	ADD     $163945, R23, R23
 	MOVD    56(R0), R25
 	MOVD    48(R0), R21
 	MOVD    64(R0), R20
-	MOVD    589968(R0), R3
+	MOVD    295056(R0), R3
 	MOVD    R3, 96(RSP)
 	ADD     $1, R2, R17
 	MOVD    72(R0), R16
@@ -112969,7 +112969,7 @@ TEXT ·encodeBlockSIMDDictBPhrasesAsm16K(SB), $200-128
 	MOVD    tab+32(FP), R3
 	MOVD    $0x000000cf1bbcdcbb, R6
 	MOVD    st+0(FP), R7
-	MOVD    589936(R7), R16
+	MOVD    295024(R7), R16
 	CMP     $0x01, R16
 	BEQ     post_encodeBlockSIMDDictBPhrasesAsm16K
 	MOVD    $0x00000001, R7
@@ -113501,7 +113501,7 @@ match_tok_21_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVB R7, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R0, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_19_encodeBlockSIMDDictBPhrasesAsm16K
 
 post_encodeBlockSIMDDictBPhrasesAsm16K:
@@ -113777,7 +113777,7 @@ match_tok_34_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVB R7, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R0, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_19_encodeBlockSIMDDictBPhrasesAsm16K
 	JMP  post_encodeBlockSIMDDictBPhrasesAsm16K
 
@@ -113975,7 +113975,7 @@ lits_done_40_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVD 96(RSP), R16
 	ADD  $1, R16, R16
 	MOVD R16, 96(RSP)
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_19_encodeBlockSIMDDictBPhrasesAsm16K
 	JMP  post_encodeBlockSIMDDictBPhrasesAsm16K
 
@@ -114075,7 +114075,7 @@ match_tok_53_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVB R7, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R0, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_0_51_encodeBlockSIMDDictBPhrasesAsm16K
 	CMP  R5, R0
 	BGE  exit0_0_1_encodeBlockSIMDDictBPhrasesAsm16K
@@ -114085,25 +114085,25 @@ match_tok_53_encodeBlockSIMDDictBPhrasesAsm16K:
 exit0_0_1_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000000, R16
 	MOVD R16, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm16K
 
 exit2_1_14_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R9, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R9, 295048(R1)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm16K
 
 split_16_encodeBlockSIMDDictBPhrasesAsm16K:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R19, R1, R1
 	CMP  $0x20, R9
 	BLO  split_short_54_encodeBlockSIMDDictBPhrasesAsm16K
@@ -114120,7 +114120,7 @@ lits_long_17_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R14
 	MOVD 24(R14), R4
 	ADD  R4, R14, R15
-	MOVB R13, 196713(R15)
+	MOVB R13, 98409(R15)
 	ADD  $1, R4, R4
 	MOVD R4, 24(R14)
 	SUB  $32, R8, R13
@@ -114151,7 +114151,7 @@ lits_last_56_encodeBlockSIMDDictBPhrasesAsm16K:
 exit1_1_19_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm16K
@@ -114167,7 +114167,7 @@ match_esc_57_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -114178,7 +114178,7 @@ match_big_59_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R11
 	ADD  R11, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -114214,18 +114214,18 @@ match_rest_60_encodeBlockSIMDDictBPhrasesAsm16K:
 
 exit2_1_30_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R9, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R9, 295048(R1)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm16K
 
 split_32_encodeBlockSIMDDictBPhrasesAsm16K:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R19, R1, R1
 	CMP  $0x20, R9
 	BLO  split_short_62_encodeBlockSIMDDictBPhrasesAsm16K
@@ -114248,7 +114248,7 @@ match_esc_63_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -114259,7 +114259,7 @@ match_big_65_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R10
 	MOVD 24(R10), R11
 	ADD  R11, R10, R15
-	MOVB R9, 196713(R15)
+	MOVB R9, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R10)
 	ORR  $0x00000084, R7, R7
@@ -114295,12 +114295,12 @@ match_rest_66_encodeBlockSIMDDictBPhrasesAsm16K:
 
 exit4_1_38_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R8, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R8, 295048(R1)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000004, R16
 	MOVD R16, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm16K
@@ -114310,7 +114310,7 @@ lits_long_39_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R9, R12
@@ -114340,17 +114340,17 @@ lits_last_69_encodeBlockSIMDDictBPhrasesAsm16K:
 
 exit3_0_46_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
+	MOVD R0, 295040(R1)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000003, R16
 	MOVD R16, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm16K
 
 split_48_encodeBlockSIMDDictBPhrasesAsm16K:
-	MOVD $0x0000ffff, R11
+	MOVD $0x00008000, R11
 	SUB  R19, R11, R11
 	CMP  $0x20, R9
 	BLO  split_short_70_encodeBlockSIMDDictBPhrasesAsm16K
@@ -114367,7 +114367,7 @@ lits_long_49_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R14
 	MOVD 24(R14), R4
 	ADD  R4, R14, R15
-	MOVB R13, 196713(R15)
+	MOVB R13, 98409(R15)
 	ADD  $1, R4, R4
 	MOVD R4, 24(R14)
 	SUB  $32, R8, R13
@@ -114398,7 +114398,7 @@ lits_last_72_encodeBlockSIMDDictBPhrasesAsm16K:
 exit1_0_51_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm16K
@@ -114414,7 +114414,7 @@ match_esc_73_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -114425,7 +114425,7 @@ match_big_75_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R11
 	ADD  R11, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -114463,20 +114463,20 @@ return_encodeBlockSIMDDictBPhrasesAsm16K:
 	MOVD st+0(FP), R0
 	MOVD R19, (R0)
 	SUB  R0, R22, R22
-	SUB  $0x00010069, R22, R22
+	SUB  $0x00008069, R22, R22
 	MOVD R22, 8(R0)
 	MOVD 48(RSP), R1
 	SUB  R0, R1, R1
-	SUB  $0x00020069, R1, R1
+	SUB  $0x00010069, R1, R1
 	MOVD R1, 16(R0)
 	SUB  R0, R23, R23
-	SUB  $0x00050069, R23, R23
+	SUB  $0x00028069, R23, R23
 	MOVD R23, 32(R0)
 	MOVD R25, 56(R0)
 	MOVD R21, 48(R0)
 	MOVD R20, 64(R0)
 	MOVD 96(RSP), R1
-	MOVD R1, 589968(R0)
+	MOVD R1, 295056(R0)
 	MOVD src_base+8(FP), R1
 	ADD  $1, R1, R1
 	SUB  R17, R1, R1
@@ -114509,18 +114509,18 @@ TEXT ·encodeBlockSIMDDictBPhrasesAsm4K(SB), $200-128
 	MOVD    (R0), R19
 	MOVD    8(R0), R22
 	ADD     R22, R0, R22
-	ADD     $65641, R22, R22
+	ADD     $32873, R22, R22
 	MOVD    16(R0), R3
 	ADD     R3, R0, R3
-	ADD     $131177, R3, R3
+	ADD     $65641, R3, R3
 	MOVD    R3, 48(RSP)
 	MOVD    32(R0), R23
 	ADD     R23, R0, R23
-	ADD     $327785, R23, R23
+	ADD     $163945, R23, R23
 	MOVD    56(R0), R25
 	MOVD    48(R0), R21
 	MOVD    64(R0), R20
-	MOVD    589968(R0), R3
+	MOVD    295056(R0), R3
 	MOVD    R3, 96(RSP)
 	ADD     $1, R2, R17
 	MOVD    72(R0), R16
@@ -114545,7 +114545,7 @@ TEXT ·encodeBlockSIMDDictBPhrasesAsm4K(SB), $200-128
 	MOVD    tab+32(FP), R3
 	MOVD    $0x9e3779b1, R6
 	MOVD    st+0(FP), R7
-	MOVD    589936(R7), R16
+	MOVD    295024(R7), R16
 	CMP     $0x01, R16
 	BEQ     post_encodeBlockSIMDDictBPhrasesAsm4K
 	MOVD    $0x00000001, R7
@@ -115077,7 +115077,7 @@ match_tok_21_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVB R7, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R0, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_19_encodeBlockSIMDDictBPhrasesAsm4K
 
 post_encodeBlockSIMDDictBPhrasesAsm4K:
@@ -115353,7 +115353,7 @@ match_tok_34_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVB R7, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R0, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_19_encodeBlockSIMDDictBPhrasesAsm4K
 	JMP  post_encodeBlockSIMDDictBPhrasesAsm4K
 
@@ -115551,7 +115551,7 @@ lits_done_40_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVD 96(RSP), R16
 	ADD  $1, R16, R16
 	MOVD R16, 96(RSP)
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_19_encodeBlockSIMDDictBPhrasesAsm4K
 	JMP  post_encodeBlockSIMDDictBPhrasesAsm4K
 
@@ -115651,7 +115651,7 @@ match_tok_53_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVB R7, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R0, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_0_51_encodeBlockSIMDDictBPhrasesAsm4K
 	CMP  R5, R0
 	BGE  exit0_0_1_encodeBlockSIMDDictBPhrasesAsm4K
@@ -115661,25 +115661,25 @@ match_tok_53_encodeBlockSIMDDictBPhrasesAsm4K:
 exit0_0_1_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000000, R16
 	MOVD R16, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm4K
 
 exit2_1_14_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R9, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R9, 295048(R1)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm4K
 
 split_16_encodeBlockSIMDDictBPhrasesAsm4K:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R19, R1, R1
 	CMP  $0x20, R9
 	BLO  split_short_54_encodeBlockSIMDDictBPhrasesAsm4K
@@ -115696,7 +115696,7 @@ lits_long_17_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R14
 	MOVD 24(R14), R4
 	ADD  R4, R14, R15
-	MOVB R13, 196713(R15)
+	MOVB R13, 98409(R15)
 	ADD  $1, R4, R4
 	MOVD R4, 24(R14)
 	SUB  $32, R8, R13
@@ -115727,7 +115727,7 @@ lits_last_56_encodeBlockSIMDDictBPhrasesAsm4K:
 exit1_1_19_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm4K
@@ -115743,7 +115743,7 @@ match_esc_57_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -115754,7 +115754,7 @@ match_big_59_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R11
 	ADD  R11, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -115790,18 +115790,18 @@ match_rest_60_encodeBlockSIMDDictBPhrasesAsm4K:
 
 exit2_1_30_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R9, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R9, 295048(R1)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm4K
 
 split_32_encodeBlockSIMDDictBPhrasesAsm4K:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R19, R1, R1
 	CMP  $0x20, R9
 	BLO  split_short_62_encodeBlockSIMDDictBPhrasesAsm4K
@@ -115824,7 +115824,7 @@ match_esc_63_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -115835,7 +115835,7 @@ match_big_65_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R10
 	MOVD 24(R10), R11
 	ADD  R11, R10, R15
-	MOVB R9, 196713(R15)
+	MOVB R9, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R10)
 	ORR  $0x00000084, R7, R7
@@ -115871,12 +115871,12 @@ match_rest_66_encodeBlockSIMDDictBPhrasesAsm4K:
 
 exit4_1_38_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R8, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R8, 295048(R1)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000004, R16
 	MOVD R16, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm4K
@@ -115886,7 +115886,7 @@ lits_long_39_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R9, R12
@@ -115916,17 +115916,17 @@ lits_last_69_encodeBlockSIMDDictBPhrasesAsm4K:
 
 exit3_0_46_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
+	MOVD R0, 295040(R1)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000003, R16
 	MOVD R16, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm4K
 
 split_48_encodeBlockSIMDDictBPhrasesAsm4K:
-	MOVD $0x0000ffff, R11
+	MOVD $0x00008000, R11
 	SUB  R19, R11, R11
 	CMP  $0x20, R9
 	BLO  split_short_70_encodeBlockSIMDDictBPhrasesAsm4K
@@ -115943,7 +115943,7 @@ lits_long_49_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R14
 	MOVD 24(R14), R4
 	ADD  R4, R14, R15
-	MOVB R13, 196713(R15)
+	MOVB R13, 98409(R15)
 	ADD  $1, R4, R4
 	MOVD R4, 24(R14)
 	SUB  $32, R8, R13
@@ -115974,7 +115974,7 @@ lits_last_72_encodeBlockSIMDDictBPhrasesAsm4K:
 exit1_0_51_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm4K
@@ -115990,7 +115990,7 @@ match_esc_73_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -116001,7 +116001,7 @@ match_big_75_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R11
 	ADD  R11, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -116039,20 +116039,20 @@ return_encodeBlockSIMDDictBPhrasesAsm4K:
 	MOVD st+0(FP), R0
 	MOVD R19, (R0)
 	SUB  R0, R22, R22
-	SUB  $0x00010069, R22, R22
+	SUB  $0x00008069, R22, R22
 	MOVD R22, 8(R0)
 	MOVD 48(RSP), R1
 	SUB  R0, R1, R1
-	SUB  $0x00020069, R1, R1
+	SUB  $0x00010069, R1, R1
 	MOVD R1, 16(R0)
 	SUB  R0, R23, R23
-	SUB  $0x00050069, R23, R23
+	SUB  $0x00028069, R23, R23
 	MOVD R23, 32(R0)
 	MOVD R25, 56(R0)
 	MOVD R21, 48(R0)
 	MOVD R20, 64(R0)
 	MOVD 96(RSP), R1
-	MOVD R1, 589968(R0)
+	MOVD R1, 295056(R0)
 	MOVD src_base+8(FP), R1
 	ADD  $1, R1, R1
 	SUB  R17, R1, R1
@@ -116085,18 +116085,18 @@ TEXT ·encodeBlockSIMDDictBPhrasesAsm1K(SB), $200-128
 	MOVD    (R0), R19
 	MOVD    8(R0), R22
 	ADD     R22, R0, R22
-	ADD     $65641, R22, R22
+	ADD     $32873, R22, R22
 	MOVD    16(R0), R3
 	ADD     R3, R0, R3
-	ADD     $131177, R3, R3
+	ADD     $65641, R3, R3
 	MOVD    R3, 48(RSP)
 	MOVD    32(R0), R23
 	ADD     R23, R0, R23
-	ADD     $327785, R23, R23
+	ADD     $163945, R23, R23
 	MOVD    56(R0), R25
 	MOVD    48(R0), R21
 	MOVD    64(R0), R20
-	MOVD    589968(R0), R3
+	MOVD    295056(R0), R3
 	MOVD    R3, 96(RSP)
 	ADD     $1, R2, R17
 	MOVD    72(R0), R16
@@ -116121,7 +116121,7 @@ TEXT ·encodeBlockSIMDDictBPhrasesAsm1K(SB), $200-128
 	MOVD    tab+32(FP), R3
 	MOVD    $0x9e3779b1, R6
 	MOVD    st+0(FP), R7
-	MOVD    589936(R7), R16
+	MOVD    295024(R7), R16
 	CMP     $0x01, R16
 	BEQ     post_encodeBlockSIMDDictBPhrasesAsm1K
 	MOVD    $0x00000001, R7
@@ -116653,7 +116653,7 @@ match_tok_21_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVB R7, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R0, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_19_encodeBlockSIMDDictBPhrasesAsm1K
 
 post_encodeBlockSIMDDictBPhrasesAsm1K:
@@ -116929,7 +116929,7 @@ match_tok_34_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVB R7, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R0, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_19_encodeBlockSIMDDictBPhrasesAsm1K
 	JMP  post_encodeBlockSIMDDictBPhrasesAsm1K
 
@@ -117127,7 +117127,7 @@ lits_done_40_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVD 96(RSP), R16
 	ADD  $1, R16, R16
 	MOVD R16, 96(RSP)
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_19_encodeBlockSIMDDictBPhrasesAsm1K
 	JMP  post_encodeBlockSIMDDictBPhrasesAsm1K
 
@@ -117227,7 +117227,7 @@ match_tok_53_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVB R7, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R0, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_0_51_encodeBlockSIMDDictBPhrasesAsm1K
 	CMP  R5, R0
 	BGE  exit0_0_1_encodeBlockSIMDDictBPhrasesAsm1K
@@ -117237,25 +117237,25 @@ match_tok_53_encodeBlockSIMDDictBPhrasesAsm1K:
 exit0_0_1_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000000, R16
 	MOVD R16, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm1K
 
 exit2_1_14_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R9, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R9, 295048(R1)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm1K
 
 split_16_encodeBlockSIMDDictBPhrasesAsm1K:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R19, R1, R1
 	CMP  $0x20, R9
 	BLO  split_short_54_encodeBlockSIMDDictBPhrasesAsm1K
@@ -117272,7 +117272,7 @@ lits_long_17_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R14
 	MOVD 24(R14), R4
 	ADD  R4, R14, R15
-	MOVB R13, 196713(R15)
+	MOVB R13, 98409(R15)
 	ADD  $1, R4, R4
 	MOVD R4, 24(R14)
 	SUB  $32, R8, R13
@@ -117303,7 +117303,7 @@ lits_last_56_encodeBlockSIMDDictBPhrasesAsm1K:
 exit1_1_19_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm1K
@@ -117319,7 +117319,7 @@ match_esc_57_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -117330,7 +117330,7 @@ match_big_59_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R11
 	ADD  R11, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -117366,18 +117366,18 @@ match_rest_60_encodeBlockSIMDDictBPhrasesAsm1K:
 
 exit2_1_30_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R9, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R9, 295048(R1)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm1K
 
 split_32_encodeBlockSIMDDictBPhrasesAsm1K:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R19, R1, R1
 	CMP  $0x20, R9
 	BLO  split_short_62_encodeBlockSIMDDictBPhrasesAsm1K
@@ -117400,7 +117400,7 @@ match_esc_63_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -117411,7 +117411,7 @@ match_big_65_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R10
 	MOVD 24(R10), R11
 	ADD  R11, R10, R15
-	MOVB R9, 196713(R15)
+	MOVB R9, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R10)
 	ORR  $0x00000084, R7, R7
@@ -117447,12 +117447,12 @@ match_rest_66_encodeBlockSIMDDictBPhrasesAsm1K:
 
 exit4_1_38_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R8, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R8, 295048(R1)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000004, R16
 	MOVD R16, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm1K
@@ -117462,7 +117462,7 @@ lits_long_39_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R9, R12
@@ -117492,17 +117492,17 @@ lits_last_69_encodeBlockSIMDDictBPhrasesAsm1K:
 
 exit3_0_46_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
+	MOVD R0, 295040(R1)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000003, R16
 	MOVD R16, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm1K
 
 split_48_encodeBlockSIMDDictBPhrasesAsm1K:
-	MOVD $0x0000ffff, R11
+	MOVD $0x00008000, R11
 	SUB  R19, R11, R11
 	CMP  $0x20, R9
 	BLO  split_short_70_encodeBlockSIMDDictBPhrasesAsm1K
@@ -117519,7 +117519,7 @@ lits_long_49_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R14
 	MOVD 24(R14), R4
 	ADD  R4, R14, R15
-	MOVB R13, 196713(R15)
+	MOVB R13, 98409(R15)
 	ADD  $1, R4, R4
 	MOVD R4, 24(R14)
 	SUB  $32, R8, R13
@@ -117550,7 +117550,7 @@ lits_last_72_encodeBlockSIMDDictBPhrasesAsm1K:
 exit1_0_51_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+120(FP)
 	JMP  return_encodeBlockSIMDDictBPhrasesAsm1K
@@ -117566,7 +117566,7 @@ match_esc_73_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -117577,7 +117577,7 @@ match_big_75_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R11
 	ADD  R11, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -117615,20 +117615,20 @@ return_encodeBlockSIMDDictBPhrasesAsm1K:
 	MOVD st+0(FP), R0
 	MOVD R19, (R0)
 	SUB  R0, R22, R22
-	SUB  $0x00010069, R22, R22
+	SUB  $0x00008069, R22, R22
 	MOVD R22, 8(R0)
 	MOVD 48(RSP), R1
 	SUB  R0, R1, R1
-	SUB  $0x00020069, R1, R1
+	SUB  $0x00010069, R1, R1
 	MOVD R1, 16(R0)
 	SUB  R0, R23, R23
-	SUB  $0x00050069, R23, R23
+	SUB  $0x00028069, R23, R23
 	MOVD R23, 32(R0)
 	MOVD R25, 56(R0)
 	MOVD R21, 48(R0)
 	MOVD R20, 64(R0)
 	MOVD 96(RSP), R1
-	MOVD R1, 589968(R0)
+	MOVD R1, 295056(R0)
 	MOVD src_base+8(FP), R1
 	ADD  $1, R1, R1
 	SUB  R17, R1, R1
@@ -117661,18 +117661,18 @@ TEXT ·encodeBlockSIMDPhrasesAsm64K(SB), $192-104
 	MOVD    (R0), R19
 	MOVD    8(R0), R22
 	ADD     R22, R0, R22
-	ADD     $65641, R22, R22
+	ADD     $32873, R22, R22
 	MOVD    16(R0), R3
 	ADD     R3, R0, R3
-	ADD     $131177, R3, R3
+	ADD     $65641, R3, R3
 	MOVD    R3, 48(RSP)
 	MOVD    32(R0), R23
 	ADD     R23, R0, R23
-	ADD     $327785, R23, R23
+	ADD     $163945, R23, R23
 	MOVD    56(R0), R25
 	MOVD    48(R0), R21
 	MOVD    64(R0), R20
-	MOVD    589968(R0), R3
+	MOVD    295056(R0), R3
 	MOVD    R3, 96(RSP)
 	ADD     $1, R2, R17
 	MOVD    72(R0), R16
@@ -117689,7 +117689,7 @@ TEXT ·encodeBlockSIMDPhrasesAsm64K(SB), $192-104
 	MOVD    tab+32(FP), R3
 	MOVD    $0x0000cf1bbcdcbf9b, R6
 	MOVD    st+0(FP), R7
-	MOVD    589936(R7), R16
+	MOVD    295024(R7), R16
 	CMP     $0x01, R16
 	BEQ     post_encodeBlockSIMDPhrasesAsm64K
 	MOVD    $0x00000001, R7
@@ -118187,7 +118187,7 @@ match_tok_21_encodeBlockSIMDPhrasesAsm64K:
 	MOVB R7, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R0, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_19_encodeBlockSIMDPhrasesAsm64K
 
 post_encodeBlockSIMDPhrasesAsm64K:
@@ -118451,7 +118451,7 @@ match_tok_33_encodeBlockSIMDPhrasesAsm64K:
 	MOVB R7, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R0, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_19_encodeBlockSIMDPhrasesAsm64K
 	JMP  post_encodeBlockSIMDPhrasesAsm64K
 
@@ -118649,7 +118649,7 @@ lits_done_39_encodeBlockSIMDPhrasesAsm64K:
 	MOVD 96(RSP), R16
 	ADD  $1, R16, R16
 	MOVD R16, 96(RSP)
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_19_encodeBlockSIMDPhrasesAsm64K
 	JMP  post_encodeBlockSIMDPhrasesAsm64K
 
@@ -118749,7 +118749,7 @@ match_tok_52_encodeBlockSIMDPhrasesAsm64K:
 	MOVB R7, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R0, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_0_50_encodeBlockSIMDPhrasesAsm64K
 	CMP  R5, R0
 	BGE  exit0_0_1_encodeBlockSIMDPhrasesAsm64K
@@ -118759,25 +118759,25 @@ match_tok_52_encodeBlockSIMDPhrasesAsm64K:
 exit0_0_1_encodeBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000000, R16
 	MOVD R16, ret+96(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm64K
 
 exit2_1_14_encodeBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R9, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R9, 295048(R1)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+96(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm64K
 
 split_16_encodeBlockSIMDPhrasesAsm64K:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R19, R1, R1
 	CMP  $0x20, R9
 	BLO  split_short_53_encodeBlockSIMDPhrasesAsm64K
@@ -118794,7 +118794,7 @@ lits_long_17_encodeBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R14
 	MOVD 24(R14), R4
 	ADD  R4, R14, R15
-	MOVB R13, 196713(R15)
+	MOVB R13, 98409(R15)
 	ADD  $1, R4, R4
 	MOVD R4, 24(R14)
 	SUB  $32, R8, R13
@@ -118825,7 +118825,7 @@ lits_last_55_encodeBlockSIMDPhrasesAsm64K:
 exit1_1_19_encodeBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+96(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm64K
@@ -118841,7 +118841,7 @@ match_esc_56_encodeBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -118852,7 +118852,7 @@ match_big_58_encodeBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R11
 	ADD  R11, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -118888,18 +118888,18 @@ match_rest_59_encodeBlockSIMDPhrasesAsm64K:
 
 exit2_1_29_encodeBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R9, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R9, 295048(R1)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+96(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm64K
 
 split_31_encodeBlockSIMDPhrasesAsm64K:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R19, R1, R1
 	CMP  $0x20, R9
 	BLO  split_short_61_encodeBlockSIMDPhrasesAsm64K
@@ -118922,7 +118922,7 @@ match_esc_62_encodeBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -118933,7 +118933,7 @@ match_big_64_encodeBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R10
 	MOVD 24(R10), R11
 	ADD  R11, R10, R15
-	MOVB R9, 196713(R15)
+	MOVB R9, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R10)
 	ORR  $0x00000084, R7, R7
@@ -118969,12 +118969,12 @@ match_rest_65_encodeBlockSIMDPhrasesAsm64K:
 
 exit4_1_37_encodeBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R8, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R8, 295048(R1)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000004, R16
 	MOVD R16, ret+96(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm64K
@@ -118984,7 +118984,7 @@ lits_long_38_encodeBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R9, R12
@@ -119014,17 +119014,17 @@ lits_last_68_encodeBlockSIMDPhrasesAsm64K:
 
 exit3_0_45_encodeBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
+	MOVD R0, 295040(R1)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000003, R16
 	MOVD R16, ret+96(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm64K
 
 split_47_encodeBlockSIMDPhrasesAsm64K:
-	MOVD $0x0000ffff, R11
+	MOVD $0x00008000, R11
 	SUB  R19, R11, R11
 	CMP  $0x20, R9
 	BLO  split_short_69_encodeBlockSIMDPhrasesAsm64K
@@ -119041,7 +119041,7 @@ lits_long_48_encodeBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R14
 	MOVD 24(R14), R4
 	ADD  R4, R14, R15
-	MOVB R13, 196713(R15)
+	MOVB R13, 98409(R15)
 	ADD  $1, R4, R4
 	MOVD R4, 24(R14)
 	SUB  $32, R8, R13
@@ -119072,7 +119072,7 @@ lits_last_71_encodeBlockSIMDPhrasesAsm64K:
 exit1_0_50_encodeBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+96(FP)
 	JMP  return_encodeBlockSIMDPhrasesAsm64K
@@ -119088,7 +119088,7 @@ match_esc_72_encodeBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -119099,7 +119099,7 @@ match_big_74_encodeBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R11
 	ADD  R11, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -119137,20 +119137,20 @@ return_encodeBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R0
 	MOVD R19, (R0)
 	SUB  R0, R22, R22
-	SUB  $0x00010069, R22, R22
+	SUB  $0x00008069, R22, R22
 	MOVD R22, 8(R0)
 	MOVD 48(RSP), R1
 	SUB  R0, R1, R1
-	SUB  $0x00020069, R1, R1
+	SUB  $0x00010069, R1, R1
 	MOVD R1, 16(R0)
 	SUB  R0, R23, R23
-	SUB  $0x00050069, R23, R23
+	SUB  $0x00028069, R23, R23
 	MOVD R23, 32(R0)
 	MOVD R25, 56(R0)
 	MOVD R21, 48(R0)
 	MOVD R20, 64(R0)
 	MOVD 96(RSP), R1
-	MOVD R1, 589968(R0)
+	MOVD R1, 295056(R0)
 	MOVD src_base+8(FP), R1
 	ADD  $1, R1, R1
 	SUB  R17, R1, R1
@@ -119183,17 +119183,17 @@ TEXT ·encodeFastBlockSIMDPhrasesAsm(SB), $192-104
 	MOVD    (R0), R19
 	MOVD    8(R0), R22
 	ADD     R22, R0, R22
-	ADD     $65641, R22, R22
+	ADD     $32873, R22, R22
 	MOVD    16(R0), R17
 	ADD     R17, R0, R17
-	ADD     $131177, R17, R17
+	ADD     $65641, R17, R17
 	MOVD    32(R0), R23
 	ADD     R23, R0, R23
-	ADD     $327785, R23, R23
+	ADD     $163945, R23, R23
 	MOVD    56(R0), R25
 	MOVD    48(R0), R21
 	MOVD    64(R0), R20
-	MOVD    589968(R0), R3
+	MOVD    295056(R0), R3
 	MOVD    R3, 96(RSP)
 	ADD     $1, R2, R26
 	MOVD    72(R0), R16
@@ -119211,7 +119211,7 @@ TEXT ·encodeFastBlockSIMDPhrasesAsm(SB), $192-104
 	MOVD    tab+32(FP), R3
 	MOVD    $0xcf1bbcdcb7a56463, R6
 	MOVD    st+0(FP), R7
-	MOVD    589936(R7), R16
+	MOVD    295024(R7), R16
 	CMP     $0x01, R16
 	BEQ     post_encodeFastBlockSIMDPhrasesAsm
 	MOVD    $0x00000001, R7
@@ -119675,7 +119675,7 @@ match_tok_20_encodeFastBlockSIMDPhrasesAsm:
 	MOVB R7, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R0, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_18_encodeFastBlockSIMDPhrasesAsm
 
 post_encodeFastBlockSIMDPhrasesAsm:
@@ -119930,7 +119930,7 @@ match_tok_33_encodeFastBlockSIMDPhrasesAsm:
 	MOVB R7, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R0, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_18_encodeFastBlockSIMDPhrasesAsm
 	JMP  post_encodeFastBlockSIMDPhrasesAsm
 
@@ -120128,7 +120128,7 @@ lits_done_39_encodeFastBlockSIMDPhrasesAsm:
 	MOVD 96(RSP), R16
 	ADD  $1, R16, R16
 	MOVD R16, 96(RSP)
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_18_encodeFastBlockSIMDPhrasesAsm
 	JMP  post_encodeFastBlockSIMDPhrasesAsm
 
@@ -120223,7 +120223,7 @@ match_tok_53_encodeFastBlockSIMDPhrasesAsm:
 	MOVB R7, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R0, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_0_51_encodeFastBlockSIMDPhrasesAsm
 	CMP  R5, R0
 	BGE  exit0_0_1_encodeFastBlockSIMDPhrasesAsm
@@ -120233,19 +120233,19 @@ match_tok_53_encodeFastBlockSIMDPhrasesAsm:
 exit0_0_1_encodeFastBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000000, R16
 	MOVD R16, ret+96(FP)
 	JMP  return_encodeFastBlockSIMDPhrasesAsm
 
 exit2_1_12_encodeFastBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R9, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R9, 295048(R1)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+96(FP)
 	JMP  return_encodeFastBlockSIMDPhrasesAsm
@@ -120258,7 +120258,7 @@ long_15_encodeFastBlockSIMDPhrasesAsm:
 	JMP one_op_13_encodeFastBlockSIMDPhrasesAsm
 
 split_14_encodeFastBlockSIMDPhrasesAsm:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R19, R1, R1
 	ADD  R1<<3, R1, R1
 	LSL  $0x05, R1, R1
@@ -120271,7 +120271,7 @@ lits_long_16_encodeFastBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R14
 	MOVD 24(R14), R4
 	ADD  R4, R14, R15
-	MOVB R13, 196713(R15)
+	MOVB R13, 98409(R15)
 	ADD  $1, R4, R4
 	MOVD R4, 24(R14)
 	SUB  $32, R8, R13
@@ -120302,7 +120302,7 @@ lits_last_56_encodeFastBlockSIMDPhrasesAsm:
 exit1_1_18_encodeFastBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R0
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+96(FP)
 	JMP  return_encodeFastBlockSIMDPhrasesAsm
@@ -120316,7 +120316,7 @@ match_esc_57_encodeFastBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -120327,7 +120327,7 @@ match_big_59_encodeFastBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R11
 	ADD  R11, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -120346,12 +120346,12 @@ match_big_59_encodeFastBlockSIMDPhrasesAsm:
 
 exit2_1_28_encodeFastBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R9, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R9, 295048(R1)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+96(FP)
 	JMP  return_encodeFastBlockSIMDPhrasesAsm
@@ -120364,7 +120364,7 @@ long_31_encodeFastBlockSIMDPhrasesAsm:
 	JMP one_op_29_encodeFastBlockSIMDPhrasesAsm
 
 split_30_encodeFastBlockSIMDPhrasesAsm:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R19, R1, R1
 	ADD  R1<<3, R1, R1
 	LSL  $0x05, R1, R1
@@ -120381,7 +120381,7 @@ match_esc_62_encodeFastBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -120392,7 +120392,7 @@ match_big_64_encodeFastBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R10
 	MOVD 24(R10), R11
 	ADD  R11, R10, R15
-	MOVB R9, 196713(R15)
+	MOVB R9, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R10)
 	ORR  $0x00000084, R7, R7
@@ -120411,12 +120411,12 @@ match_big_64_encodeFastBlockSIMDPhrasesAsm:
 
 exit4_1_37_encodeFastBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R8, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R8, 295048(R1)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000004, R16
 	MOVD R16, ret+96(FP)
 	JMP  return_encodeFastBlockSIMDPhrasesAsm
@@ -120426,7 +120426,7 @@ lits_long_38_encodeFastBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R9, R12
@@ -120456,11 +120456,11 @@ lits_last_67_encodeFastBlockSIMDPhrasesAsm:
 
 exit3_0_45_encodeFastBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
+	MOVD R0, 295040(R1)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000003, R16
 	MOVD R16, ret+96(FP)
 	JMP  return_encodeFastBlockSIMDPhrasesAsm
@@ -120473,7 +120473,7 @@ long_48_encodeFastBlockSIMDPhrasesAsm:
 	JMP one_op_46_encodeFastBlockSIMDPhrasesAsm
 
 split_47_encodeFastBlockSIMDPhrasesAsm:
-	MOVD $0x0000ffff, R9
+	MOVD $0x00008000, R9
 	SUB  R19, R9, R9
 	ADD  R9<<3, R9, R9
 	LSL  $0x05, R9, R9
@@ -120486,7 +120486,7 @@ lits_long_49_encodeFastBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R8, R12
@@ -120517,7 +120517,7 @@ lits_last_70_encodeFastBlockSIMDPhrasesAsm:
 exit1_0_51_encodeFastBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+96(FP)
 	JMP  return_encodeFastBlockSIMDPhrasesAsm
@@ -120531,7 +120531,7 @@ match_esc_71_encodeFastBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -120542,7 +120542,7 @@ match_big_73_encodeFastBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R11
 	ADD  R11, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -120563,19 +120563,19 @@ return_encodeFastBlockSIMDPhrasesAsm:
 	MOVD st+0(FP), R0
 	MOVD R19, (R0)
 	SUB  R0, R22, R22
-	SUB  $0x00010069, R22, R22
+	SUB  $0x00008069, R22, R22
 	MOVD R22, 8(R0)
 	SUB  R0, R17, R17
-	SUB  $0x00020069, R17, R17
+	SUB  $0x00010069, R17, R17
 	MOVD R17, 16(R0)
 	SUB  R0, R23, R23
-	SUB  $0x00050069, R23, R23
+	SUB  $0x00028069, R23, R23
 	MOVD R23, 32(R0)
 	MOVD R25, 56(R0)
 	MOVD R21, 48(R0)
 	MOVD R20, 64(R0)
 	MOVD 96(RSP), R1
-	MOVD R1, 589968(R0)
+	MOVD R1, 295056(R0)
 	MOVD src_base+8(FP), R1
 	ADD  $1, R1, R1
 	SUB  R26, R1, R1
@@ -120609,17 +120609,17 @@ TEXT ·encodeFastBlockSIMDPhrasesAsm64K(SB), $192-104
 	MOVD    (R0), R19
 	MOVD    8(R0), R22
 	ADD     R22, R0, R22
-	ADD     $65641, R22, R22
+	ADD     $32873, R22, R22
 	MOVD    16(R0), R17
 	ADD     R17, R0, R17
-	ADD     $131177, R17, R17
+	ADD     $65641, R17, R17
 	MOVD    32(R0), R23
 	ADD     R23, R0, R23
-	ADD     $327785, R23, R23
+	ADD     $163945, R23, R23
 	MOVD    56(R0), R25
 	MOVD    48(R0), R21
 	MOVD    64(R0), R20
-	MOVD    589968(R0), R3
+	MOVD    295056(R0), R3
 	MOVD    R3, 96(RSP)
 	ADD     $1, R2, R26
 	MOVD    72(R0), R16
@@ -120637,7 +120637,7 @@ TEXT ·encodeFastBlockSIMDPhrasesAsm64K(SB), $192-104
 	MOVD    tab+32(FP), R3
 	MOVD    $0xcf1bbcdcb7a56463, R6
 	MOVD    st+0(FP), R7
-	MOVD    589936(R7), R16
+	MOVD    295024(R7), R16
 	CMP     $0x01, R16
 	BEQ     post_encodeFastBlockSIMDPhrasesAsm64K
 	MOVD    $0x00000001, R7
@@ -121101,7 +121101,7 @@ match_tok_20_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVB R7, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R0, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_18_encodeFastBlockSIMDPhrasesAsm64K
 
 post_encodeFastBlockSIMDPhrasesAsm64K:
@@ -121356,7 +121356,7 @@ match_tok_33_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVB R7, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R0, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_18_encodeFastBlockSIMDPhrasesAsm64K
 	JMP  post_encodeFastBlockSIMDPhrasesAsm64K
 
@@ -121554,7 +121554,7 @@ lits_done_39_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVD 96(RSP), R16
 	ADD  $1, R16, R16
 	MOVD R16, 96(RSP)
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_1_18_encodeFastBlockSIMDPhrasesAsm64K
 	JMP  post_encodeFastBlockSIMDPhrasesAsm64K
 
@@ -121649,7 +121649,7 @@ match_tok_53_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVB R7, 105(R15)
 	ADD  $1, R19, R19
 	MOVD R0, R20
-	CMP  $0x0000ffff, R19
+	CMP  $0x00008000, R19
 	BEQ  exit1_0_51_encodeFastBlockSIMDPhrasesAsm64K
 	CMP  R5, R0
 	BGE  exit0_0_1_encodeFastBlockSIMDPhrasesAsm64K
@@ -121659,19 +121659,19 @@ match_tok_53_encodeFastBlockSIMDPhrasesAsm64K:
 exit0_0_1_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000000, R16
 	MOVD R16, ret+96(FP)
 	JMP  return_encodeFastBlockSIMDPhrasesAsm64K
 
 exit2_1_12_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R9, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R9, 295048(R1)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+96(FP)
 	JMP  return_encodeFastBlockSIMDPhrasesAsm64K
@@ -121684,7 +121684,7 @@ long_15_encodeFastBlockSIMDPhrasesAsm64K:
 	JMP one_op_13_encodeFastBlockSIMDPhrasesAsm64K
 
 split_14_encodeFastBlockSIMDPhrasesAsm64K:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R19, R1, R1
 	ADD  R1<<3, R1, R1
 	LSL  $0x05, R1, R1
@@ -121697,7 +121697,7 @@ lits_long_16_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R14
 	MOVD 24(R14), R4
 	ADD  R4, R14, R15
-	MOVB R13, 196713(R15)
+	MOVB R13, 98409(R15)
 	ADD  $1, R4, R4
 	MOVD R4, 24(R14)
 	SUB  $32, R8, R13
@@ -121728,7 +121728,7 @@ lits_last_56_encodeFastBlockSIMDPhrasesAsm64K:
 exit1_1_18_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+96(FP)
 	JMP  return_encodeFastBlockSIMDPhrasesAsm64K
@@ -121742,7 +121742,7 @@ match_esc_57_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -121753,7 +121753,7 @@ match_big_59_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R11
 	ADD  R11, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -121772,12 +121772,12 @@ match_big_59_encodeFastBlockSIMDPhrasesAsm64K:
 
 exit2_1_28_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R9, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R9, 295048(R1)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+96(FP)
 	JMP  return_encodeFastBlockSIMDPhrasesAsm64K
@@ -121790,7 +121790,7 @@ long_31_encodeFastBlockSIMDPhrasesAsm64K:
 	JMP one_op_29_encodeFastBlockSIMDPhrasesAsm64K
 
 split_30_encodeFastBlockSIMDPhrasesAsm64K:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R19, R1, R1
 	ADD  R1<<3, R1, R1
 	LSL  $0x05, R1, R1
@@ -121807,7 +121807,7 @@ match_esc_62_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -121818,7 +121818,7 @@ match_big_64_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R10
 	MOVD 24(R10), R11
 	ADD  R11, R10, R15
-	MOVB R9, 196713(R15)
+	MOVB R9, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R10)
 	ORR  $0x00000084, R7, R7
@@ -121837,12 +121837,12 @@ match_big_64_encodeFastBlockSIMDPhrasesAsm64K:
 
 exit4_1_37_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R8, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R8, 295048(R1)
 	MOVD $0x00000001, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000004, R16
 	MOVD R16, ret+96(FP)
 	JMP  return_encodeFastBlockSIMDPhrasesAsm64K
@@ -121852,7 +121852,7 @@ lits_long_38_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R9, R12
@@ -121882,11 +121882,11 @@ lits_last_67_encodeFastBlockSIMDPhrasesAsm64K:
 
 exit3_0_45_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R1
-	MOVD R7, 589944(R1)
+	MOVD R7, 295032(R1)
 	SUB  R7, R0, R0
-	MOVD R0, 589952(R1)
+	MOVD R0, 295040(R1)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000003, R16
 	MOVD R16, ret+96(FP)
 	JMP  return_encodeFastBlockSIMDPhrasesAsm64K
@@ -121899,7 +121899,7 @@ long_48_encodeFastBlockSIMDPhrasesAsm64K:
 	JMP one_op_46_encodeFastBlockSIMDPhrasesAsm64K
 
 split_47_encodeFastBlockSIMDPhrasesAsm64K:
-	MOVD $0x0000ffff, R9
+	MOVD $0x00008000, R9
 	SUB  R19, R9, R9
 	ADD  R9<<3, R9, R9
 	LSL  $0x05, R9, R9
@@ -121912,7 +121912,7 @@ lits_long_49_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R8, R12
@@ -121943,7 +121943,7 @@ lits_last_70_encodeFastBlockSIMDPhrasesAsm64K:
 exit1_0_51_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+96(FP)
 	JMP  return_encodeFastBlockSIMDPhrasesAsm64K
@@ -121957,7 +121957,7 @@ match_esc_71_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -121968,7 +121968,7 @@ match_big_73_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R11
 	ADD  R11, R9, R15
-	MOVB R8, 196713(R15)
+	MOVB R8, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R9)
 	ORR  $0x00000084, R7, R7
@@ -121989,19 +121989,19 @@ return_encodeFastBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R0
 	MOVD R19, (R0)
 	SUB  R0, R22, R22
-	SUB  $0x00010069, R22, R22
+	SUB  $0x00008069, R22, R22
 	MOVD R22, 8(R0)
 	SUB  R0, R17, R17
-	SUB  $0x00020069, R17, R17
+	SUB  $0x00010069, R17, R17
 	MOVD R17, 16(R0)
 	SUB  R0, R23, R23
-	SUB  $0x00050069, R23, R23
+	SUB  $0x00028069, R23, R23
 	MOVD R23, 32(R0)
 	MOVD R25, 56(R0)
 	MOVD R21, 48(R0)
 	MOVD R20, 64(R0)
 	MOVD 96(RSP), R1
-	MOVD R1, 589968(R0)
+	MOVD R1, 295056(R0)
 	MOVD src_base+8(FP), R1
 	ADD  $1, R1, R1
 	SUB  R26, R1, R1
@@ -122035,18 +122035,18 @@ TEXT ·encodeBetterBlockSIMDPhrasesAsm64K(SB), $192-144
 	MOVD    (R0), R20
 	MOVD    8(R0), R21
 	ADD     R21, R0, R21
-	ADD     $65641, R21, R21
+	ADD     $32873, R21, R21
 	MOVD    16(R0), R3
 	ADD     R3, R0, R3
-	ADD     $131177, R3, R3
+	ADD     $65641, R3, R3
 	MOVD    R3, 48(RSP)
 	MOVD    32(R0), R25
 	ADD     R25, R0, R25
-	ADD     $327785, R25, R25
+	ADD     $163945, R25, R25
 	MOVD    56(R0), R26
 	MOVD    48(R0), R23
 	MOVD    64(R0), R19
-	MOVD    589968(R0), R3
+	MOVD    295056(R0), R3
 	MOVD    R3, 96(RSP)
 	ADD     $1, R2, R24
 	MOVD    72(R0), R16
@@ -122856,7 +122856,7 @@ match_tok_30_encodeBetterBlockSIMDPhrasesAsm64K:
 	MOVB R9, 105(R15)
 	ADD  $1, R20, R20
 	MOVD R0, R19
-	CMP  $0x0000ffff, R20
+	CMP  $0x00008000, R20
 	BEQ  exit1_0_28_encodeBetterBlockSIMDPhrasesAsm64K
 	CMP  R5, R0
 	BGE  exit0_0_1_encodeBetterBlockSIMDPhrasesAsm64K
@@ -123003,7 +123003,7 @@ match_tok_47_encodeBetterBlockSIMDPhrasesAsm64K:
 	MOVB R3, 105(R15)
 	ADD  $1, R20, R20
 	MOVD R0, R19
-	CMP  $0x0000ffff, R20
+	CMP  $0x00008000, R20
 	BEQ  exit1_0_28_encodeBetterBlockSIMDPhrasesAsm64K
 	CMP  R5, R0
 	BGE  exit0_0_1_encodeBetterBlockSIMDPhrasesAsm64K
@@ -123128,7 +123128,7 @@ lits_done_52_encodeBetterBlockSIMDPhrasesAsm64K:
 	MOVD 96(RSP), R16
 	ADD  $1, R16, R16
 	MOVD R16, 96(RSP)
-	CMP  $0x0000ffff, R20
+	CMP  $0x00008000, R20
 	BEQ  exit1_0_28_encodeBetterBlockSIMDPhrasesAsm64K
 	CMP  R5, R0
 	BGE  exit0_0_1_encodeBetterBlockSIMDPhrasesAsm64K
@@ -123140,7 +123140,7 @@ lits_done_52_encodeBetterBlockSIMDPhrasesAsm64K:
 exit0_0_1_encodeBetterBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000000, R16
 	MOVD R16, ret+136(FP)
 	JMP  return_encodeBetterBlockSIMDPhrasesAsm64K
@@ -123186,18 +123186,18 @@ cut_19_encodeBetterBlockSIMDPhrasesAsm64K:
 
 exit2_0_23_encodeBetterBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R1
-	MOVD R9, 589944(R1)
+	MOVD R9, 295032(R1)
 	SUB  R9, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R12, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R12, 295048(R1)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000002, R16
 	MOVD R16, ret+136(FP)
 	JMP  return_encodeBetterBlockSIMDPhrasesAsm64K
 
 split_25_encodeBetterBlockSIMDPhrasesAsm64K:
-	MOVD $0x0000ffff, R1
+	MOVD $0x00008000, R1
 	SUB  R20, R1, R1
 	CMP  $0x20, R12
 	BLO  split_short_55_encodeBetterBlockSIMDPhrasesAsm64K
@@ -123214,7 +123214,7 @@ lits_long_26_encodeBetterBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R14
 	MOVD 24(R14), R4
 	ADD  R4, R14, R15
-	MOVB R13, 196713(R15)
+	MOVB R13, 98409(R15)
 	ADD  $1, R4, R4
 	MOVD R4, 24(R14)
 	SUB  $32, R3, R13
@@ -123245,7 +123245,7 @@ lits_last_57_encodeBetterBlockSIMDPhrasesAsm64K:
 exit1_0_28_encodeBetterBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R0
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R0)
+	MOVD R16, 295024(R0)
 	MOVD $0x00000001, R16
 	MOVD R16, ret+136(FP)
 	JMP  return_encodeBetterBlockSIMDPhrasesAsm64K
@@ -123261,7 +123261,7 @@ match_esc_58_encodeBetterBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R6
 	MOVD 24(R6), R10
 	ADD  R10, R6, R15
-	MOVB R3, 196713(R15)
+	MOVB R3, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R6)
 	ORR  $0x00000084, R9, R9
@@ -123272,7 +123272,7 @@ match_big_60_encodeBetterBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R10
 	MOVD 24(R10), R11
 	ADD  R11, R10, R15
-	MOVB R3, 196713(R15)
+	MOVB R3, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R10)
 	ORR  $0x00000084, R9, R9
@@ -123326,17 +123326,17 @@ cut_37_encodeBetterBlockSIMDPhrasesAsm64K:
 
 exit3_0_41_encodeBetterBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R1
-	MOVD R9, 589944(R1)
+	MOVD R9, 295032(R1)
 	SUB  R9, R0, R0
-	MOVD R0, 589952(R1)
+	MOVD R0, 295040(R1)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000003, R16
 	MOVD R16, ret+136(FP)
 	JMP  return_encodeBetterBlockSIMDPhrasesAsm64K
 
 split_43_encodeBetterBlockSIMDPhrasesAsm64K:
-	MOVD $0x0000ffff, R10
+	MOVD $0x00008000, R10
 	SUB  R20, R10, R10
 	CMP  $0x20, R11
 	BLO  split_short_64_encodeBetterBlockSIMDPhrasesAsm64K
@@ -123353,7 +123353,7 @@ lits_long_44_encodeBetterBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R14
 	MOVD 24(R14), R4
 	ADD  R4, R14, R15
-	MOVB R13, 196713(R15)
+	MOVB R13, 98409(R15)
 	ADD  $1, R4, R4
 	MOVD R4, 24(R14)
 	SUB  $32, R3, R13
@@ -123392,7 +123392,7 @@ match_esc_67_encodeBetterBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R9
 	MOVD 24(R9), R10
 	ADD  R10, R9, R15
-	MOVB R6, 196713(R15)
+	MOVB R6, 98409(R15)
 	ADD  $1, R10, R10
 	MOVD R10, 24(R9)
 	ORR  $0x00000084, R3, R3
@@ -123403,7 +123403,7 @@ match_big_69_encodeBetterBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R10
 	MOVD 24(R10), R11
 	ADD  R11, R10, R15
-	MOVB R9, 196713(R15)
+	MOVB R9, 98409(R15)
 	ADD  $1, R11, R11
 	MOVD R11, 24(R10)
 	ORR  $0x00000084, R3, R3
@@ -123439,12 +123439,12 @@ match_rest_70_encodeBetterBlockSIMDPhrasesAsm64K:
 
 exit4_0_50_encodeBetterBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R1
-	MOVD R9, 589944(R1)
+	MOVD R9, 295032(R1)
 	SUB  R9, R0, R0
-	MOVD R0, 589952(R1)
-	MOVD R3, 589960(R1)
+	MOVD R0, 295040(R1)
+	MOVD R3, 295048(R1)
 	MOVD $0x00000000, R16
-	MOVD R16, 589936(R1)
+	MOVD R16, 295024(R1)
 	MOVD $0x00000004, R16
 	MOVD R16, ret+136(FP)
 	JMP  return_encodeBetterBlockSIMDPhrasesAsm64K
@@ -123454,7 +123454,7 @@ lits_long_51_encodeBetterBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R13
 	MOVD 24(R13), R14
 	ADD  R14, R13, R15
-	MOVB R12, 196713(R15)
+	MOVB R12, 98409(R15)
 	ADD  $1, R14, R14
 	MOVD R14, 24(R13)
 	SUB  $32, R6, R12
@@ -123486,20 +123486,20 @@ return_encodeBetterBlockSIMDPhrasesAsm64K:
 	MOVD st+0(FP), R0
 	MOVD R20, (R0)
 	SUB  R0, R21, R21
-	SUB  $0x00010069, R21, R21
+	SUB  $0x00008069, R21, R21
 	MOVD R21, 8(R0)
 	MOVD 48(RSP), R1
 	SUB  R0, R1, R1
-	SUB  $0x00020069, R1, R1
+	SUB  $0x00010069, R1, R1
 	MOVD R1, 16(R0)
 	SUB  R0, R25, R25
-	SUB  $0x00050069, R25, R25
+	SUB  $0x00028069, R25, R25
 	MOVD R25, 32(R0)
 	MOVD R26, 56(R0)
 	MOVD R23, 48(R0)
 	MOVD R19, 64(R0)
 	MOVD 96(RSP), R1
-	MOVD R1, 589968(R0)
+	MOVD R1, 295056(R0)
 	MOVD src_base+8(FP), R1
 	ADD  $1, R1, R1
 	SUB  R24, R1, R1

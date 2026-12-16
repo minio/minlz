@@ -1778,8 +1778,8 @@ func TestSIMDEncodeSplitChunkEnd(t *testing.T) {
 	}
 	// Operations of 1, 2 and 1 bytes, the chunk ending after the second.
 	e.emitRepeatLits(nil, 4)
-	if e.chunks != 1 || e.nTok-e.tok0 != 1 {
-		t.Fatalf("%d chunks, %d operations", e.chunks, e.nTok-e.tok0)
+	if e.chunks != 1 || e.nTok != 1 {
+		t.Fatalf("%d chunks, %d operations", e.chunks, e.nTok)
 	}
 	e.emitLiterals(src[e.pos:])
 	e.endChunk()
@@ -1798,7 +1798,7 @@ func TestSIMDEncodeSplitLongRun(t *testing.T) {
 		e.reset(src, 0, 0)
 		e.limit = math.MaxInt / 2
 		e.emitCopyLits(src[:1], 1, len(src)-1)
-		ops := e.nTok - e.tok0
+		ops := e.nTok
 		e.endChunk()
 		size := e.finish()
 		if got, err := reference.DecodeSIMDBlockStrict(append([]byte{0}, e.out[:size]...)); err != nil || !bytes.Equal(got, src) {
@@ -1906,7 +1906,7 @@ func TestSIMDEncodeChunkEdge(t *testing.T) {
 					e.emitCopyLits(lits, o.off, o.ml)
 				}
 			}
-			if e.nTok > e.tok0 {
+			if e.nTok > 0 {
 				e.endChunk()
 			}
 			n := e.finish()
@@ -2162,7 +2162,7 @@ func TestSIMDEntropyBits(t *testing.T) {
 					e.encodeBlockBetterGo64K(src, nil, nil)
 				}
 				name := fmt.Sprintf("input %d level %d", i, level)
-				check(name, simdTok, e.tok[e.tok0:e.nTok])
+				check(name, simdTok, e.tok[:e.nTok])
 				check(name, simdLL, e.ll[:e.nLL])
 				check(name, simdOffc, e.offc[:e.nOffc])
 				check(name, simdEsc, e.esc[:e.nEsc])
@@ -2699,7 +2699,7 @@ func TestSIMDEncodeEscapesStored(t *testing.T) {
 			e.emitRepeatLits(src[p:p+lits], ml)
 		}
 		// A chunk of simdChunkOps operations has already ended.
-		if e.nTok > e.tok0 {
+		if e.nTok > 0 {
 			e.endChunk()
 		}
 		n := e.finish()
@@ -3047,7 +3047,7 @@ func TestUltraStreamCounts(t *testing.T) {
 			vals      []byte
 			cur, prev []uint32
 		}{
-			{e.tok[e.tok0:e.nTok], u.st.tok[:], first.tok[:]},
+			{e.tok[:e.nTok], u.st.tok[:], first.tok[:]},
 			{e.ll[:e.nLL], u.st.ll[:], first.ll[:]},
 			{e.offc[:e.nOffc], u.st.off[:], first.off[:]},
 			{e.esc[:e.nEsc], u.st.esc[:], first.esc[:]},
@@ -3086,7 +3086,7 @@ func TestUltraEmitMinMatch(t *testing.T) {
 		e := simdEncoder{out: block[1:1:len(block)], opts: encodeOpts{minMatch: c.minMatch}}
 		e.reset(src, 0, 0)
 		ultraEmitSIMD(&e, src, c.seqs)
-		if ops := e.nTok - e.tok0; ops != 1 {
+		if ops := e.nTok; ops != 1 {
 			t.Errorf("%+v: %d operations, want 1", c, ops)
 		}
 	}

@@ -27,16 +27,13 @@ import (
 
 const (
 	// simdChunkLimit is the chunk limit value of the header flags, and simdChunkOps the operations of its chunks.
-	// With EncoderBigChunks, chunks have simdChunkEnd operations, chunk limit simdBigChunkLimit.
+	// With EncoderBigChunks, chunks have 2*simdChunkOps-1 operations, chunk limit simdBigChunkLimit: the streams
+	// fill twice, see endChunk.
 	simdChunkLimit    = 5
 	simdChunkOps      = 1024 << simdChunkLimit
 	simdBigChunkLimit = 6
-	// The streams of a chunk are arrays of simdChunkArr operations. A chunk starts its count of operations, nTok,
-	// at simdChunkEnd less its size, so every chunk ends at the constant simdChunkEnd.
-	simdChunkArr = 1 << 16
-	simdChunkEnd = simdChunkArr - 1
 	// simdRawSize is a power of 2 that holds the raw offset bits of a chunk, at most 20 per operation.
-	simdRawSize = 1 << 18
+	simdRawSize = 1 << 17
 	// simdMaxLong is the longest literal run or match of an operation, with an escape.
 	simdMaxLong = simdMaxLen + 1 + 255
 	// simdBlockBits estimates the overhead of a pivco block.
@@ -75,6 +72,14 @@ var simdClassBytes = [...]int{simdTok: 11, simdLL: 6, simdOffc: 12, simdEsc: 8, 
 
 // simdStreams holds the streams of the current chunk and the parser state that the assembly parsers share.
 // _generate/gen-simd-enc.go mirrors its layout, see TestSIMDAsmLayout.
+// simdSpill holds a big chunk (EncoderBigChunks): the streams of its first fill, and at its end the second after them.
+type simdSpill struct {
+	tok, ll, offc          [2 * simdChunkOps]byte
+	esc                    [4 * simdChunkOps]byte
+	raw                    [2 * simdRawSize]byte
+	nLL, nOffc, nEsc, nRaw int
+}
+
 type simdStreams struct {
 	nTok, nLL, nOffc, nEsc, nRaw, nLits, nacc int
 	acc                                       uint64
@@ -87,8 +92,8 @@ type simdStreams struct {
 	// which amd64 encodes in a byte.
 	// An offset has at most 20 raw bits.
 	// The fast paths mask their indexes, so the compiler drops the bounds checks.
-	tok, ll, offc [simdChunkArr]byte
-	esc           [2 * simdChunkArr]byte
+	tok, ll, offc [simdChunkOps]byte
+	esc           [2 * simdChunkOps]byte
 	raw           [simdRawSize + 3]byte // room for a 4 byte store at any index below simdRawSize
 
 	// An assembly parser resumes at asmSite. It leaves operations to Go as the literals src[pos:asmBase],
@@ -180,8 +185,10 @@ type simdEncoder struct {
 	minMatch, minRep int
 	// minNear is set with EncoderMinMatch(1): see simdTooShort.
 	minNear bool
-	// tok0 is where the operations of a chunk start in tok, and nTok then: simdChunkEnd less the chunk's size.
+	// tok0 is nTok less the operations of the chunk: 0, or 1-simdChunkOps in the second fill of a big chunk.
 	tok0 int
+	// spill holds the first fill of the streams of a big chunk (EncoderBigChunks).
+	spill *simdSpill
 	// parseOpts is set if backRef, minMatch or EncoderNearAlign apply: Balanced checks them behind it.
 	parseOpts bool
 
@@ -193,7 +200,8 @@ type simdEncoder struct {
 	sample                  [4096]byte
 }
 
-var simdEncoders sync.Pool
+// simdBigEncoders holds the encoders with a spill for EncoderBigChunks, so the others don't carry one.
+var simdEncoders, simdBigEncoders sync.Pool
 
 // encodeBlockSIMD encodes src to dst as a SIMD block without its indicator byte, and returns its size.
 // It returns 0 if the block would not save the level's minimum, and at least simdMinSaving bytes.
@@ -208,9 +216,16 @@ func encodeBlockSIMD(dst, src []byte, level int, o encodeOpts) int {
 // With d, src is the content of d, followed by the block, and has a capacity of 8 bytes more, as dictRun reads.
 // sink, if set, gets what the encoder does (see dictSink). o are the options of the block.
 func encodeBlockSIMDDict(dst, src []byte, level int, d *Dict, sink *dictSink, o encodeOpts) int {
-	e, _ := simdEncoders.Get().(*simdEncoder)
+	pool := &simdEncoders
+	if o.bigChunks && !o.litOnly {
+		pool = &simdBigEncoders
+	}
+	e, _ := pool.Get().(*simdEncoder)
 	if e == nil {
 		e = new(simdEncoder)
+	}
+	if pool == &simdBigEncoders && e.spill == nil {
+		e.spill = new(simdSpill)
 	}
 	e.opts = o
 	block := src
@@ -237,7 +252,7 @@ func encodeBlockSIMDDict(dst, src []byte, level int, d *Dict, sink *dictSink, o 
 	}
 	// Don't keep the buffers or the dictionary alive in the pool.
 	e.src, e.tail, e.out, e.dict, e.chains, e.keys, e.sink = nil, nil, nil, nil, nil, 0, nil
-	simdEncoders.Put(e)
+	pool.Put(e)
 	return n
 }
 
@@ -683,10 +698,9 @@ func (e *simdEncoder) reset(src []byte, deltaDiv, save int) {
 	}
 	e.out = binary.AppendUvarint(e.out[:0], typ<<24|uint64(n))
 	e.out = append(e.out, simdChunkLimit)
-	e.tok0 = simdChunkEnd - simdChunkOps
 	// Literals only have no chunks.
 	if e.opts.bigChunks && !e.opts.litOnly {
-		e.out[len(e.out)-1], e.tok0 = simdBigChunkLimit, 0
+		e.out[len(e.out)-1] = simdBigChunkLimit
 	}
 	// Operations are fewer than n/2, so this bounds the chunks and literal blocks.
 	// Each chunk can switch between plain and delta literals, which starts a literal block.
@@ -699,7 +713,7 @@ func (e *simdEncoder) reset(src []byte, deltaDiv, save int) {
 		e.litRecs = make([]byte, 0, parts*(3+128))
 	}
 	e.chunkRecs, e.switches, e.tokTabs = e.chunkRecs[:0], e.switches[:0], e.tokTabs[:0]
-	e.nTok, e.nLL, e.nOffc, e.nEsc, e.nRaw, e.nLits, e.chunks, e.ents = e.tok0, 0, 0, 0, 0, 0, 0, 0
+	e.nTok, e.tok0, e.nLL, e.nOffc, e.nEsc, e.nRaw, e.nLits, e.chunks, e.ents = 0, 0, 0, 0, 0, 0, 0, 0, 0
 	e.opLits, e.chunkLits = 0, 0
 	e.acc, e.nacc, e.overlap, e.deltaShort, e.splitCost, e.chunkPos = 0, 0, false, false, 0, s0
 	e.src, e.tail, e.pos, e.rep, e.deltaDiv, e.limit = src, nil, s0, rep, deltaDiv, n-max(simdMinSaving, save)
@@ -780,7 +794,7 @@ func matchAt(src []byte, a, b int) (n int) {
 func (e *simdEncoder) putOffset(offset int) (uint64, int) {
 	// With the 8, offsets below 16 code as themselves without raw bits, and need no branch.
 	b := bits.Len(uint(offset)|8) - 4
-	e.offc[e.nOffc&(simdChunkArr-1)] = byte(8*b + offset>>b)
+	e.offc[e.nOffc&(simdChunkOps-1)] = byte(8*b + offset>>b)
 	e.nOffc++
 	return uint64(offset & (1<<b - 1)), b
 }
@@ -801,10 +815,10 @@ func (e *simdEncoder) putBits(v uint64, n int) {
 func (e *simdEncoder) putLL(ll int) byte {
 	// Operations with and without literals alternate unpredictably, so don't branch on it.
 	n := min(ll, 1)
-	e.ll[e.nLL&(simdChunkArr-1)] = byte(min(ll, simdMaxLen+1))
+	e.ll[e.nLL&(simdChunkOps-1)] = byte(min(ll, simdMaxLen+1))
 	e.nLL += n
 	if ll > simdMaxLen {
-		e.esc[e.nEsc&(2*simdChunkArr-1)] = byte(ll - simdMaxLen - 1)
+		e.esc[e.nEsc&(2*simdChunkOps-1)] = byte(ll - simdMaxLen - 1)
 		e.nEsc++
 	}
 	return byte(n) << 1
@@ -827,17 +841,17 @@ func (e *simdEncoder) putLits(src []byte, from, ll int) {
 func (e *simdEncoder) putMatch(t byte, offset, length int) bool {
 	e.rep = offset
 	if length > simdMaxLen {
-		e.esc[e.nEsc&(2*simdChunkArr-1)] = byte(length - simdMaxLen - 1)
+		e.esc[e.nEsc&(2*simdChunkOps-1)] = byte(length - simdMaxLen - 1)
 		e.nEsc++
 		t |= (simdMaxLen + 1) << 2
 	} else {
 		t |= byte(length) << 2
 		e.overlap = e.overlap || offset < length
 	}
-	e.tok[e.nTok&(simdChunkArr-1)] = t
+	e.tok[e.nTok&(simdChunkOps-1)] = t
 	e.nTok++
 	e.pos += length
-	return e.nTok == simdChunkEnd
+	return e.nTok == simdChunkOps
 }
 
 // putEntry adds an operation with the literal bit t that copies entry idx of the phrase book, of length bytes
@@ -846,12 +860,12 @@ func (e *simdEncoder) putMatch(t byte, offset, length int) bool {
 func (e *simdEncoder) putEntry(t byte, idx, length int) bool {
 	b := bits.Len(uint(idx+1)) - 1
 	e.putBits(uint64(idx+1-1<<b), b)
-	e.tok[e.nTok&(simdChunkArr-1)] = t | byte(simdEntCode+b)<<2
+	e.tok[e.nTok&(simdChunkOps-1)] = t | byte(simdEntCode+b)<<2
 	e.nTok++
 	e.ents++
 	e.sink.entry(idx)
 	e.pos += length
-	return e.nTok == simdChunkEnd
+	return e.nTok == simdChunkOps
 }
 
 // emitEntryLits adds lits, then an operation that copies entry idx of the phrase book, of length bytes.
@@ -903,7 +917,7 @@ func (e *simdEncoder) emitCopyLits(lits []byte, offset, length int) {
 	e.tok[e.nTok] = t | byte(length)<<2
 	e.nTok++
 	e.pos += length
-	if e.nTok == simdChunkEnd {
+	if e.nTok == simdChunkOps {
 		e.endChunk()
 	}
 }
@@ -934,7 +948,7 @@ func (e *simdEncoder) emitRepeatLits(lits []byte, length int) {
 	e.tok[e.nTok] = t | byte(length)<<2
 	e.nTok++
 	e.pos += length
-	if e.nTok == simdChunkEnd {
+	if e.nTok == simdChunkOps {
 		e.endChunk()
 	}
 }
@@ -1023,7 +1037,7 @@ func (e *simdEncoder) emitLong(lits []byte, prev int, t byte, length int) {
 		e.pos += n
 		length -= n
 		cost++
-		if e.nTok == simdChunkEnd {
+		if e.nTok == simdChunkOps {
 			e.endChunk()
 		}
 		if length == 0 {
@@ -1037,7 +1051,7 @@ func (e *simdEncoder) emitLong(lits []byte, prev int, t byte, length int) {
 					e.tok[e.nTok] = 0
 					e.nTok++
 					cost += 2
-					if e.nTok == simdChunkEnd {
+					if e.nTok == simdChunkOps {
 						e.endChunk()
 					}
 				}
@@ -1113,13 +1127,30 @@ func (e *simdEncoder) deltaLits(lits []byte, rep int) {
 }
 
 // endChunk codes the streams of the current chunk to e.out and its record to e.chunkRecs.
+// With EncoderBigChunks, the first fill of the streams moves to e.spill instead, and the second starts at 1,
+// so the chunk has 2*simdChunkOps-1 operations. The raw bits go on in e.acc.
 func (e *simdEncoder) endChunk() {
+	if e.opts.bigChunks && e.tok0 == 0 && e.nTok == simdChunkOps {
+		s := e.spill
+		copy(s.tok[:], e.tok[:])
+		s.nLL, s.nOffc, s.nEsc = copy(s.ll[:], e.ll[:e.nLL]), copy(s.offc[:], e.offc[:e.nOffc]), copy(s.esc[:], e.esc[:e.nEsc])
+		s.nRaw = copy(s.raw[:], e.raw[:e.nRaw])
+		e.nTok, e.tok0, e.nLL, e.nOffc, e.nEsc, e.nRaw = 1, 1-simdChunkOps, 0, 0, 0, 0
+		return
+	}
 	for ; e.nacc > 0; e.nacc -= 8 {
 		e.raw[e.nRaw] = byte(e.acc)
 		e.nRaw++
 		e.acc >>= 8
 	}
 	e.acc, e.nacc = 0, 0
+	tok, ll, offc, esc, raw := e.tok[:e.nTok], e.ll[:e.nLL], e.offc[:e.nOffc], e.esc[:e.nEsc], e.raw[:e.nRaw]
+	if e.tok0 < 0 {
+		s := e.spill
+		tok = append(s.tok[:simdChunkOps], tok[1:]...)
+		ll, offc = append(s.ll[:s.nLL], ll...), append(s.offc[:s.nOffc], offc...)
+		esc, raw = append(s.esc[:s.nEsc], esc...), append(s.raw[:s.nRaw], raw...)
+	}
 	// The parsers' operations average at least 4 bytes, so 8 MiB fits in simdMaxChunks chunks. Fail the block if not.
 	if e.chunks++; e.chunks > simdMaxChunks {
 		e.limit = -1
@@ -1138,15 +1169,15 @@ func (e *simdEncoder) endChunk() {
 		}
 		rec, size := len(e.chunkRecs), len(e.out)+len(e.chunkRecs)
 		e.chunkRecs = append(e.chunkRecs, flags)
-		e.chunkRecs = e.put(e.chunkRecs, simdTok, e.tok[e.tok0:e.nTok])
-		e.chunkRecs = e.put(e.chunkRecs, simdLL, e.ll[:e.nLL])
-		e.chunkRecs = e.put(e.chunkRecs, simdOffc, e.offc[:e.nOffc])
-		e.chunkRecs = e.put(e.chunkRecs, simdEsc, e.esc[:e.nEsc])
-		if cap(e.out)-len(e.out) < e.nRaw {
+		e.chunkRecs = e.put(e.chunkRecs, simdTok, tok)
+		e.chunkRecs = e.put(e.chunkRecs, simdLL, ll)
+		e.chunkRecs = e.put(e.chunkRecs, simdOffc, offc)
+		e.chunkRecs = e.put(e.chunkRecs, simdEsc, esc)
+		if cap(e.out)-len(e.out) < len(raw) {
 			e.limit = -1
 		} else {
-			e.out = append(e.out, e.raw[:e.nRaw]...)
-			e.chunkRecs = binary.AppendUvarint(e.chunkRecs, uint64(e.nRaw)<<3)
+			e.out = append(e.out, raw...)
+			e.chunkRecs = binary.AppendUvarint(e.chunkRecs, uint64(len(raw))<<3)
 		}
 		if e.deltaDiv > 0 && e.deltaChunk(len(e.out)+len(e.chunkRecs)-size) {
 			e.chunkRecs[rec] |= 1
@@ -1155,7 +1186,7 @@ func (e *simdEncoder) endChunk() {
 			}
 		}
 	}
-	e.nTok, e.nLL, e.nOffc, e.nEsc, e.nRaw, e.overlap, e.deltaShort = e.tok0, 0, 0, 0, 0, false, false
+	e.nTok, e.tok0, e.nLL, e.nOffc, e.nEsc, e.nRaw, e.overlap, e.deltaShort = 0, 0, 0, 0, 0, 0, false, false
 	e.splitCost, e.chunkPos = 0, e.pos
 	if e.budget {
 		e.noOverlap, e.splitBelow = true, simdMaxLen
