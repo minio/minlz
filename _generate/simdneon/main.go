@@ -332,6 +332,28 @@ func (g *gen) op(lp loop, s string, k int) {
 	g.i("ADD TOK>>2, DP")
 }
 
+// copyLong copies the bytes of a literal run or match after the first 32, from src+32 to DP+32, and branches to done.
+// R15 is its length less 33. Lengths up to 96 take no loop, as the number of steps of one is hard to predict.
+// It writes up to 63 bytes past the end, and copies in order, 32 bytes at a time, for offsets from 32.
+func (g *gen) copyLong(src, loop, done string) {
+	g.i("FLDPQ 32(%s), (F2, F3)", src)
+	g.i("FSTPQ (F2, F3), 32(DP)")
+	g.i("FLDPQ 64(%s), (F2, F3)", src)
+	g.i("FSTPQ (F2, F3), 64(DP)")
+	g.i("SUBS $63, R15")
+	g.i("BLS %s", done)
+	g.i("ADD $96, %s, R14", src)
+	g.i("ADD $96, DP, R16")
+	g.l(loop)
+	for range 2 {
+		g.i("FLDPQ.P 32(R14), (F2, F3)")
+		g.i("FSTPQ.P (F2, F3), 32(R16)")
+	}
+	g.i("SUBS $64, R15")
+	g.i("BHI %s", loop)
+	g.i("B %s", done)
+}
+
 // slow writes the out-of-line paths of the operation with label suffix s.
 func (g *gen) slow(lp loop, s string) {
 	if lp.delta && !lp.flat {
@@ -347,16 +369,7 @@ func (g *gen) slow(lp loop, s string) {
 	g.l("litlong" + s)
 	g.i("MOVBU.P 1(ESCP), R15")
 	g.i("ADD $33, R15, LEN")
-	g.i("ADD $32, R15")
-	g.i("LSR $5, R15")
-	g.i("ADD $32, LITP, R14")
-	g.i("ADD $32, DP, R16")
-	g.l("litloop" + s)
-	g.i("FLDPQ.P 32(R14), (F2, F3)")
-	g.i("FSTPQ.P (F2, F3), 32(R16)")
-	g.i("SUBS $1, R15")
-	g.i("BNE litloop%s", s)
-	g.i("B litback%s", s)
+	g.copyLong("LITP", "litloop"+s, "litback"+s)
 	if lp.flat {
 		g.l("raise" + s)
 		g.i("LSR $2, TOK, R16")
@@ -407,16 +420,7 @@ func (g *gen) slow(lp loop, s string) {
 	g.i("MOVBU.P 1(ESCP), R15")
 	g.i("ADD $33, R15, TOK")
 	g.i("LSL $2, TOK")
-	g.i("ADD $32, R15")
-	g.i("LSR $5, R15")
-	g.i("ADD $32, R14")
-	g.i("ADD $32, DP, R16")
-	g.l("longloop" + s)
-	g.i("FLDPQ.P 32(R14), (F2, F3)")
-	g.i("FSTPQ.P (F2, F3), 32(R16)")
-	g.i("SUBS $1, R15")
-	g.i("BNE longloop%s", s)
-	g.i("B next%s", s)
+	g.copyLong("R14", "longloop"+s, "next"+s)
 }
 
 // stOff is the frame offset of the st argument of a loop.

@@ -444,16 +444,22 @@ done:
 litlong0:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback0
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop0:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop0
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop0
 	B       litback0
 
 pattern0:
@@ -492,31 +498,43 @@ longok0:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next0
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop0:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop0
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop0
 	B       next0
 
 litlong1:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback1
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop1:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop1
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop1
 	B       litback1
 
 pattern1:
@@ -555,31 +573,43 @@ longok1:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next1
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop1:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop1
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop1
 	B       next1
 
 litlong2:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback2
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop2:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop2
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop2
 	B       litback2
 
 pattern2:
@@ -618,31 +648,43 @@ longok2:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next2
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop2:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop2
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop2
 	B       next2
 
 litlong3:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback3
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop3:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop3
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop3
 	B       litback3
 
 pattern3:
@@ -681,31 +723,43 @@ longok3:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next3
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop3:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop3
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop3
 	B       next3
 
 litlong4:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback4
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop4:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop4
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop4
 	B       litback4
 
 pattern4:
@@ -744,31 +798,43 @@ longok4:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next4
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop4:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop4
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop4
 	B       next4
 
 litlong5:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback5
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop5:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop5
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop5
 	B       litback5
 
 pattern5:
@@ -807,31 +873,43 @@ longok5:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next5
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop5:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop5
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop5
 	B       next5
 
 litlong6:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback6
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop6:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop6
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop6
 	B       litback6
 
 pattern6:
@@ -870,31 +948,43 @@ longok6:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next6
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop6:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop6
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop6
 	B       next6
 
 litlong7:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback7
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop7:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop7
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop7
 	B       litback7
 
 pattern7:
@@ -933,31 +1023,43 @@ longok7:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next7
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop7:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop7
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop7
 	B       next7
 
 litlongt:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litbackt
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloopt:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloopt
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloopt
 	B       litbackt
 
 patternt:
@@ -996,16 +1098,22 @@ longokt:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     nextt
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloopt:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloopt
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloopt
 	B       nextt
 
 // func simdExecBatchDeltaNEON(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n int, st *[4]int)
@@ -1526,16 +1634,22 @@ dpattern0:
 litlong0:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback0
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop0:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop0
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop0
 	B       litback0
 
 pattern0:
@@ -1574,16 +1688,22 @@ longok0:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next0
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop0:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop0
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop0
 	B       next0
 
 dpattern1:
@@ -1598,16 +1718,22 @@ dpattern1:
 litlong1:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback1
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop1:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop1
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop1
 	B       litback1
 
 pattern1:
@@ -1646,16 +1772,22 @@ longok1:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next1
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop1:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop1
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop1
 	B       next1
 
 dpattern2:
@@ -1670,16 +1802,22 @@ dpattern2:
 litlong2:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback2
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop2:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop2
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop2
 	B       litback2
 
 pattern2:
@@ -1718,16 +1856,22 @@ longok2:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next2
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop2:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop2
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop2
 	B       next2
 
 dpattern3:
@@ -1742,16 +1886,22 @@ dpattern3:
 litlong3:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback3
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop3:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop3
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop3
 	B       litback3
 
 pattern3:
@@ -1790,16 +1940,22 @@ longok3:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next3
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop3:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop3
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop3
 	B       next3
 
 dpattern4:
@@ -1814,16 +1970,22 @@ dpattern4:
 litlong4:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback4
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop4:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop4
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop4
 	B       litback4
 
 pattern4:
@@ -1862,16 +2024,22 @@ longok4:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next4
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop4:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop4
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop4
 	B       next4
 
 dpattern5:
@@ -1886,16 +2054,22 @@ dpattern5:
 litlong5:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback5
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop5:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop5
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop5
 	B       litback5
 
 pattern5:
@@ -1934,16 +2108,22 @@ longok5:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next5
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop5:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop5
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop5
 	B       next5
 
 dpattern6:
@@ -1958,16 +2138,22 @@ dpattern6:
 litlong6:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback6
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop6:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop6
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop6
 	B       litback6
 
 pattern6:
@@ -2006,16 +2192,22 @@ longok6:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next6
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop6:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop6
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop6
 	B       next6
 
 dpattern7:
@@ -2030,16 +2222,22 @@ dpattern7:
 litlong7:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback7
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop7:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop7
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop7
 	B       litback7
 
 pattern7:
@@ -2078,16 +2276,22 @@ longok7:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next7
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop7:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop7
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop7
 	B       next7
 
 dpatternt:
@@ -2102,16 +2306,22 @@ dpatternt:
 litlongt:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litbackt
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloopt:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloopt
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloopt
 	B       litbackt
 
 patternt:
@@ -2150,16 +2360,22 @@ longokt:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     nextt
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloopt:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloopt
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloopt
 	B       nextt
 
 // func simdExecBatchFlatNEON(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n, pos int, st *[4]int)
@@ -2591,16 +2807,22 @@ done:
 litlong0:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback0
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop0:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop0
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop0
 	B       litback0
 
 raise0:
@@ -2623,31 +2845,43 @@ long0:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next0
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop0:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop0
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop0
 	B       next0
 
 litlong1:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback1
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop1:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop1
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop1
 	B       litback1
 
 raise1:
@@ -2670,31 +2904,43 @@ long1:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next1
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop1:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop1
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop1
 	B       next1
 
 litlong2:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback2
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop2:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop2
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop2
 	B       litback2
 
 raise2:
@@ -2717,31 +2963,43 @@ long2:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next2
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop2:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop2
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop2
 	B       next2
 
 litlong3:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback3
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop3:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop3
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop3
 	B       litback3
 
 raise3:
@@ -2764,31 +3022,43 @@ long3:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next3
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop3:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop3
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop3
 	B       next3
 
 litlong4:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback4
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop4:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop4
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop4
 	B       litback4
 
 raise4:
@@ -2811,31 +3081,43 @@ long4:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next4
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop4:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop4
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop4
 	B       next4
 
 litlong5:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback5
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop5:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop5
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop5
 	B       litback5
 
 raise5:
@@ -2858,31 +3140,43 @@ long5:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next5
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop5:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop5
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop5
 	B       next5
 
 litlong6:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback6
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop6:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop6
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop6
 	B       litback6
 
 raise6:
@@ -2905,31 +3199,43 @@ long6:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next6
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop6:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop6
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop6
 	B       next6
 
 litlong7:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback7
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop7:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop7
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop7
 	B       litback7
 
 raise7:
@@ -2952,31 +3258,43 @@ long7:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next7
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop7:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop7
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop7
 	B       next7
 
 litlongt:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litbackt
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloopt:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloopt
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloopt
 	B       litbackt
 
 raiset:
@@ -2999,16 +3317,22 @@ longt:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     nextt
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloopt:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloopt
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloopt
 	B       nextt
 
 // func simdExecBatchFlatDeltaNEON(dst *byte, lits *byte, tok *byte, ll *byte, offc *byte, raw *byte, esc *byte, n, pos int, st *[4]int)
@@ -3522,16 +3846,22 @@ done:
 litlong0:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback0
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop0:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop0
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop0
 	B       litback0
 
 raise0:
@@ -3554,31 +3884,43 @@ long0:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next0
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop0:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop0
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop0
 	B       next0
 
 litlong1:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback1
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop1:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop1
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop1
 	B       litback1
 
 raise1:
@@ -3601,31 +3943,43 @@ long1:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next1
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop1:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop1
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop1
 	B       next1
 
 litlong2:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback2
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop2:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop2
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop2
 	B       litback2
 
 raise2:
@@ -3648,31 +4002,43 @@ long2:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next2
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop2:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop2
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop2
 	B       next2
 
 litlong3:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback3
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop3:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop3
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop3
 	B       litback3
 
 raise3:
@@ -3695,31 +4061,43 @@ long3:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next3
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop3:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop3
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop3
 	B       next3
 
 litlong4:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback4
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop4:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop4
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop4
 	B       litback4
 
 raise4:
@@ -3742,31 +4120,43 @@ long4:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next4
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop4:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop4
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop4
 	B       next4
 
 litlong5:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback5
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop5:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop5
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop5
 	B       litback5
 
 raise5:
@@ -3789,31 +4179,43 @@ long5:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next5
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop5:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop5
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop5
 	B       next5
 
 litlong6:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback6
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop6:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop6
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop6
 	B       litback6
 
 raise6:
@@ -3836,31 +4238,43 @@ long6:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next6
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop6:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop6
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop6
 	B       next6
 
 litlong7:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litback7
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloop7:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloop7
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloop7
 	B       litback7
 
 raise7:
@@ -3883,31 +4297,43 @@ long7:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     next7
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloop7:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloop7
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloop7
 	B       next7
 
 litlongt:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, LEN
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, LITP, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(LITP), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     litbackt
+	ADD     $96, LITP, R14
+	ADD     $96, DP, R16
 
 litloopt:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     litloopt
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     litloopt
 	B       litbackt
 
 raiset:
@@ -3930,16 +4356,22 @@ longt:
 	MOVBU.P 1(ESCP), R15
 	ADD     $33, R15, TOK
 	LSL     $2, TOK
-	ADD     $32, R15
-	LSR     $5, R15
-	ADD     $32, R14
-	ADD     $32, DP, R16
+	FLDPQ   32(R14), (F2, F3)
+	FSTPQ   (F2, F3), 32(DP)
+	FLDPQ   64(R14), (F2, F3)
+	FSTPQ   (F2, F3), 64(DP)
+	SUBS    $63, R15
+	BLS     nextt
+	ADD     $96, R14, R14
+	ADD     $96, DP, R16
 
 longloopt:
 	FLDPQ.P 32(R14), (F2, F3)
 	FSTPQ.P (F2, F3), 32(R16)
-	SUBS    $1, R15
-	BNE     longloopt
+	FLDPQ.P 32(R14), (F2, F3)
+	FSTPQ.P (F2, F3), 32(R16)
+	SUBS    $64, R15
+	BHI     longloopt
 	B       nextt
 
 	// The loops for blocks with a dictionary take the registers of ONES, PERMTAB and C32.
