@@ -39,7 +39,7 @@ const (
 	simdMaxLitBlocks = 1024
 	simdMaxLen       = 32
 	// simdSlack is how far the fast loops write past the end of an operation:
-	// the AVX-512 loops for chunks with many escapes copy 64 bytes at a time.
+	// the AVX-512 loops for chunks with many escapes and the batched NEON loops copy 64 bytes at a time.
 	simdSlack = 64
 	// simdPad is the number of readable bytes after decoded streams and literals.
 	simdPad = 64
