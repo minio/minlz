@@ -535,7 +535,7 @@ func FuzzStreamEncode(f *testing.F) {
 		NewWriter(nil, WriterLevel(LevelBalancedSIMD), WriterConcurrency(2), WriterBlockSize(12<<10), WriterDict(phrases)),
 		// FuzzEncodingBlocks varies the encode options by input; these check that streams take them.
 		NewWriter(nil, WriterLevel(LevelBalancedSIMD), WriterConcurrency(2), WriterBlockSize(64<<10), WriterEncodeOptions(EncoderSplitLong(2),
-			EncoderEntropyLimit(3), EncoderNearAlign(true), EncoderShapeTables(true), EncoderMinMatch(2), EncoderBigChunks(true))),
+			EncoderEntropyLimit(4), EncoderNearAlign(true), EncoderShapeTables(true), EncoderMinMatch(3), EncoderBigChunks(true))),
 		NewWriter(nil, WriterLevel(LevelSmallestSIMD), WriterConcurrency(1), WriterBlockSize(32<<10), WriterDict(dict),
 			WriterEncodeOptions(EncoderOpCost(2), EncoderDelta(false), EncoderLimitBackRef(3), EncoderNoOverlap(2))),
 	}

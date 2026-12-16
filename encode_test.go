@@ -1479,13 +1479,13 @@ func TestEncodeOpt(t *testing.T) {
 		{EncoderShapeTables(true)},
 		{EncoderLimitBackRef(3)},
 		{EncoderMinMatch(1)},
-		{EncoderMinMatch(3)},
+		{EncoderMinMatch(4)},
 		{EncoderDelta(false)},
 		{EncoderBigChunks(true)},
 		{EncoderLiteralsOnly(true)},
 		{EncoderNoOverlap(2), EncoderSplitLong(2), EncoderEntropyLimit(2)},
 		{EncoderNoOverlap(3), EncoderSplitLong(1), EncoderMaxLength(3)},
-		{EncoderNearAlign(true), EncoderLimitBackRef(3), EncoderMinMatch(2)},
+		{EncoderNearAlign(true), EncoderLimitBackRef(3), EncoderMinMatch(3)},
 		{EncoderNearAlign(true), EncoderMinMatch(1)},
 	}
 	// A dictionary without and one with a phrase book, of pieces of the text input, for the parsers that take entries.
