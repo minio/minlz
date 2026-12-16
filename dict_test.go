@@ -4551,11 +4551,11 @@ func testPhraseBuilder(t *testing.T, samples [][]byte, opts ...DictBuildOption) 
 func testPhraseBuild(t *testing.T, b *phraseBuilder, content []byte, level int) DictBuild {
 	t.Helper()
 	var r DictBuild
-	ents, uses, err := b.start(content, level, &r)
+	ents, uses, others, err := b.start(content, level, &r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := b.finish(content, ents, uses, level, 1, &r)
+	d, err := b.finish(content, ents, uses, others, level, 1, &r)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -4755,7 +4755,8 @@ func TestDictBuildRefineKeyed(t *testing.T) {
 }
 
 // TestDictBuildPhrasesAnyLevel checks that DictBuildPhrasesAnyLevel adds the entries that LevelSmallest uses, short ones
-// too, to the phrase book of a level with phrase tables, which keeps all its own, and that builds with it work.
+// too, to the phrase book of a level with phrase tables, after the entries that the level keeps without it,
+// with a share and a size limit too, and that builds with it work.
 func TestDictBuildPhrasesAnyLevel(t *testing.T) {
 	recs := testBuildRecords(10, 1200)
 	content := bytes.Join(recs[:20], nil)
@@ -4768,21 +4769,51 @@ func TestDictBuildPhrasesAnyLevel(t *testing.T) {
 		levels = nil
 	}
 	for _, level := range levels {
-		b, _ := testPhraseBuilder(t, recs, DictBuildConcurrency(4))
-		own, _ := testBuildParts(t, testPhraseBuild(t, b, content, level).Dict)
-		b, _ = testPhraseBuilder(t, recs, DictBuildConcurrency(4), DictBuildPhrasesAnyLevel(true))
-		all, _ := testBuildParts(t, testPhraseBuild(t, b, content, level).Dict)
-		if len(own) == 0 || len(all) <= len(own) || short(own) || !short(all) {
-			t.Errorf("level %d: %d entries, short %v; with the others %d, short %v", level, len(own), short(own), len(all), short(all))
+		build := func(opts ...DictBuildOption) (*phraseBuilder, DictBuild) {
+			b, _ := testPhraseBuilder(t, recs, append(opts, DictBuildConcurrency(4))...)
+			return b, testPhraseBuild(t, b, content, level)
 		}
-		// The books are laid out by cost class, so compare sets.
-		in := map[string]bool{}
-		for _, e := range all {
-			in[string(e)] = true
-		}
-		for _, e := range own {
-			if !in[string(e)] {
-				t.Fatalf("level %d: entry %q of the level left out", level, e)
+		// The size limit leaves room for some of the others.
+		_, r := build(DictBuildPhraseMaxSize(1 << 20))
+		limit := r.StoredPhrases + 300
+		for name, opts := range map[string][]DictBuildOption{
+			"default": nil,
+			"share":   {DictBuildPhraseMinShare(0.002)},
+			"size":    {DictBuildPhraseMaxSize(limit)},
+		} {
+			_, r := build(opts...)
+			own, _ := testBuildParts(t, r.Dict)
+			b, r := build(append(opts, DictBuildPhrasesAnyLevel(true))...)
+			all, _ := testBuildParts(t, r.Dict)
+			if len(own) == 0 || len(all) <= len(own) || short(own) || name != "size" && !short(all) {
+				t.Errorf("%s, level %d: %d entries, short %v; with the others %d, short %v", name, level, len(own), short(own), len(all), short(all))
+			}
+			// The entries of the level keep their numbers, which give them the slots of the phrase tables that trim measured.
+			if len(all) < len(own) || !slices.EqualFunc(all[:len(own)], own, bytes.Equal) {
+				t.Errorf("%s, level %d: the first %d entries are not those of the level alone", name, level, len(own))
+			}
+			if name == "size" {
+				if r.StoredPhrases > limit {
+					t.Errorf("size, level %d: phrase book of %d bytes, limit %d", level, r.StoredPhrases, limit)
+				}
+				continue
+			}
+			// The book holds every entry that LevelSmallest uses, also those that the level uses but doesn't keep.
+			cands, err := b.candidates()
+			if err != nil {
+				t.Fatal(err)
+			}
+			used, err := b.uses(b.train, LevelSmallest, content, cands)
+			if err != nil {
+				t.Fatal(err)
+			}
+			smallest, _ := entriesByUses(cands, used)
+			in := map[string]bool{}
+			for _, e := range all {
+				in[string(e)] = true
+			}
+			if missing := slices.DeleteFunc(smallest, func(e []byte) bool { return in[string(e)] }); len(missing) > 0 {
+				t.Errorf("%s, level %d: %d entries that LevelSmallest uses left out", name, level, len(missing))
 			}
 		}
 	}
@@ -4881,7 +4912,7 @@ func TestDictBuildLayout(t *testing.T) {
 		ents[i] = fmt.Appendf(nil, "%x", rng.Uint32())
 	}
 	for _, level := range []int{LevelSmallest, LevelSmallestSIMD} {
-		out := phraseLayout(ents, level)
+		out := phraseLayout(ents, level, len(ents))
 		for lo := 0; lo < len(out); {
 			hi := min(phraseClassEnd(lo, level == LevelSmallestSIMD), len(out))
 			want := slices.Clone(ents[lo:hi])
@@ -5002,7 +5033,7 @@ func TestDictBuildTrim(t *testing.T) {
 	want := pickAt(refined, entriesByShare(testUses, share))
 	b, _ = testPhraseBuilder(t, recs, DictBuildPhraseMinShare(0.002), DictBuildConcurrency(2))
 	r := testPhraseBuild(t, b, content, level)
-	if got, _ := testBuildParts(t, r.Dict); len(want) == len(refined) || !slices.EqualFunc(got, phraseLayout(want, level), bytes.Equal) {
+	if got, _ := testBuildParts(t, r.Dict); len(want) == len(refined) || !slices.EqualFunc(got, phraseLayout(want, level, len(want)), bytes.Equal) {
 		t.Errorf("share %d: kept %d of %d entries, want %d", share, len(got), len(refined), len(want))
 	}
 
@@ -5096,7 +5127,7 @@ func TestDictBuildDefaultTrim(t *testing.T) {
 			// None is the content alone, without a phrase book.
 			d, err := NewDict(content, -1)
 			if k > 0 {
-				d, err = phraseTemp(content, phraseLayout(refined[:k], level))
+				d, err = phraseTemp(content, phraseLayout(refined[:k], level, k))
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -5162,7 +5193,7 @@ func TestDictBuildDefaultTrim(t *testing.T) {
 		for k < len(uses) && uses[k] >= u {
 			k++
 		}
-		d, err := phraseTemp(content, phraseLayout(refined[:k], LevelSmallest))
+		d, err := phraseTemp(content, phraseLayout(refined[:k], LevelSmallest, k))
 		if err != nil {
 			t.Fatal(err)
 		}
