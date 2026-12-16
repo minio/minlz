@@ -350,33 +350,35 @@ Options don't add up either: two options together can gain less than each alone.
 mz tune [options] <input...>
 ```
 
-For example, on silesia.tar on a Ryzen 9 9950X, which took 18 minutes:
+For example, on silesia.tar on a Ryzen 9 9950X, which took 5 minutes:
 
 ```
 $ mz tune silesia.tar
 Tuning on 128.00 MiB of silesia.tar, in blocks of 8M down to 1M. Decoders: AVX-512.
-level 2, step 1: bigchunks, size +0.13%, decode +2.7% this step
-level 2, step 1: shape, size +0.22%, decode +2.1% this step
-level 2, step 2: shape,bigchunks, size +0.36%, decode +3.0% this step
-level 2, step 2: maxlen=3,bigchunks, size +0.57%, decode +5.1% this step
+Keep the machine otherwise idle until tuning is done: other work skews the timings.
+level 2, step 1: shape, size +0.22%, decode +4.8% (+0.22%, +4.8% this step)
+level 2, step 1: split=1, size +0.50%, decode +3.5% (+0.50%, +3.5% this step)
+level 2, step 2: split=1,bigchunks, size +0.61%, decode +6.5% (+0.11%, +2.9% this step)
+level 2, step 2: split=1,shape, size +0.73%, decode +7.7% (+0.23%, +4.0% this step)
 ...
 
 level      size    +size          decode  +decode      encode  -bs  -enc.opts
-2        32.89%   +0.00%       7629 MB/s    +0.0%    269 MB/s   8M  (none)
-2        33.00%   +0.36%       8068 MB/s    +5.8%    262 MB/s   8M  shape,bigchunks
-2        33.45%   +1.72%       8918 MB/s   +16.9%    175 MB/s   4M  split=2,shape,bigchunks
-2        34.05%   +3.53%       9309 MB/s   +22.0%    218 MB/s   8M  split=2,near,shape,backref=1,minmatch=1
-2        34.57%   +5.13%      10002 MB/s   +31.1%    220 MB/s   8M  split=2,ent=2,near,shape,bigchunks
-2        37.63%  +14.42%      11880 MB/s   +55.7%    215 MB/s   4M  split=2,ent=3,near,shape,minmatch=2,bigchunks
-2        42.05%  +27.87%      13577 MB/s   +78.0%    197 MB/s   1M  split=2,ent=4,near,shape,minmatch=3
-2        48.83%  +48.49%      17619 MB/s  +131.0%    232 MB/s   4M  split=2,ent=5,near,shape,backref=1,minmatch=4
+2        32.89%   +0.00%       7771 MB/s    +0.0%    386 MB/s   8M  (none)
+2        32.96%   +0.22%       8207 MB/s    +5.6%    477 MB/s   8M  shape
+2        33.13%   +0.73%       8342 MB/s    +7.3%    366 MB/s   8M  split=1,shape
+2        33.51%   +1.89%       9209 MB/s   +18.5%    307 MB/s   8M  split=2,near,shape
+2        34.02%   +3.45%       9492 MB/s   +22.1%    301 MB/s   8M  split=2,near,shape,minmatch=1,bigchunks
+2        34.65%   +5.37%      10185 MB/s   +31.1%    345 MB/s   8M  split=2,ent=2,near,shape,minmatch=1,bigchunks
+2        38.07%  +15.78%      11992 MB/s   +54.3%    333 MB/s   8M  split=2,ent=3,near,shape,backref=2,minmatch=2,bigchunks
+2        42.24%  +28.44%      13748 MB/s   +76.9%    349 MB/s   8M  split=2,ent=4,near,shape,backref=2,minmatch=3,bigchunks
+2        48.62%  +47.85%      16989 MB/s  +118.6%    224 MB/s   4M  split=2,ent=5,near,minmatch=4,bigchunks
 ```
 
 It takes the first 128MB of the input (`-sample`, 0 for all of it) and, for each level, starts without options in
 blocks of `-bs` (8MB). It then takes one step at a time: an option step, or half the block size, down to `-bs.min` (1MB).
 Each step is the one that gains the most decompression speed for its size, timed against the step before,
-until no step gains `-min` percent (2). It also drops options that stopped paying,
-and follows the best `-beam` (2) combinations at a time.
+until no step gains `-min` percent (2). A step is timed again before it is taken, as the best of many timings
+is often a lucky one. It also drops options that stopped paying, and follows the best `-beam` (2) combinations at a time.
 
 At the end it times the encodings that no other beats on both size and speed against the smallest,
 and prints the fastest within a size cost of 0.25, 0.5, 1, 2, 4, 8, 16 and 32% and `-max` (50%).
