@@ -1473,11 +1473,12 @@ func TestEncodeOpt(t *testing.T) {
 		{EncoderSplitLong(1), EncoderMaxLength(3)},
 		{EncoderEntropyLimit(1)},
 		{EncoderEntropyLimit(3)},
-		{EncoderEntropyLimit(5)},
+		{EncoderEntropyLimit(6)},
 		{EncoderOpCost(4)},
 		{EncoderNearAlign(true)},
 		{EncoderShapeTables(true)},
 		{EncoderLimitBackRef(3)},
+		{EncoderMinMatch(1)},
 		{EncoderMinMatch(3)},
 		{EncoderDelta(false)},
 		{EncoderBigChunks(true)},
@@ -1485,6 +1486,7 @@ func TestEncodeOpt(t *testing.T) {
 		{EncoderNoOverlap(2), EncoderSplitLong(2), EncoderEntropyLimit(2)},
 		{EncoderNoOverlap(3), EncoderSplitLong(1), EncoderMaxLength(3)},
 		{EncoderNearAlign(true), EncoderLimitBackRef(3), EncoderMinMatch(2)},
+		{EncoderNearAlign(true), EncoderMinMatch(1)},
 	}
 	// A dictionary without and one with a phrase book, of pieces of the text input, for the parsers that take entries.
 	plainDict, err := NewDict(inputs[0][:8<<10], 1)
@@ -1541,6 +1543,10 @@ func TestEncodeOpt(t *testing.T) {
 						}
 						if !splits && ml > 0 && (lits > 0 || !rep) && ml < min(mm, simdMaxLen) {
 							t.Fatalf("%+v input %d level %d: match of %d bytes", o, i, level, ml)
+						}
+						// Fastest ignores EncoderMinMatch(1).
+						if !splits && o.minMatch == 1 && level&^LevelSIMDDelta != LevelFastestSIMD && ml > 0 && !rep && simdTooShort(ml, off) {
+							t.Fatalf("%+v input %d level %d: match of %d bytes at offset %d", o, i, level, ml, off)
 						}
 						if ml > 0 && off < ml && off < splitBelow {
 							t.Fatalf("%+v input %d level %d: match of %d bytes at offset %d", o, i, level, ml, off)
@@ -1601,8 +1607,9 @@ func TestEncodeOpt(t *testing.T) {
 							t.Fatalf("%+v level %d: %d bytes, %d without the option", o, level, len(enc), len(plain))
 						}
 					}
-					// On text, Smallest and Ultra must take fewer operations for their cost.
-					if len(opts) == 1 && (o.opCost > 0 || o.minMatch > 0) && i == 1 && (level == LevelSmallestSIMD || level == LevelUltraSIMD || o.minMatch > 0) {
+					// On text, Smallest and Ultra must take fewer operations for their cost. SuperFast and Fastest ignore EncoderMinMatch(1).
+					fast := level&^LevelSIMDDelta == LevelSuperFastSIMD || level&^LevelSIMDDelta == LevelFastestSIMD
+					if len(opts) == 1 && (o.opCost > 0 || o.minMatch > 0) && i == 1 && (level == LevelSmallestSIMD || level == LevelUltraSIMD || o.minMatch > 1 || o.minMatch == 1 && !fast) {
 						// ops counts those of enc, less those without the option.
 						plain, _ := Encode(nil, src, level)
 						reference.WalkSIMDBlock(plain, &reference.SIMDWalker{Op: func(int, int, int, bool) { ops-- }})
@@ -3144,7 +3151,7 @@ func TestAlignBlocked(t *testing.T) {
 }
 
 // TestNearAlignLimits checks that near-align moves keep EncoderLimitBackRef, and leave repeats shorter than
-// EncoderMinMatch, which a move would make new offsets.
+// EncoderMinMatch, which a move would make new offsets, and with EncoderMinMatch(1) matches of 4 bytes.
 func TestNearAlignLimits(t *testing.T) {
 	src := genEncRandom(rand.New(rand.NewSource(1)), 400)
 	// A match of 20 bytes at offset 90 ends at 300, where one of 8 bytes at offset 10 starts. Its load from 290 waits
@@ -3152,19 +3159,22 @@ func TestNearAlignLimits(t *testing.T) {
 	copy(src[280:300], src[190:210])
 	copy(src[300:308], src[290:298])
 	for _, c := range []struct {
-		limit, minMatch int
-		rep             bool
-		want            int
+		limit, minMatch, n int
+		minNear, rep       bool
+		want               int
 	}{
-		{math.MaxInt, 0, false, 100},
-		{math.MaxInt, 0, true, 100},
-		{99, 0, false, 10},
-		{math.MaxInt, 10, true, 10},
+		{math.MaxInt, 0, 8, false, false, 100},
+		{math.MaxInt, 0, 8, false, true, 100},
+		{99, 0, 8, false, false, 10},
+		{math.MaxInt, 10, 8, false, true, 10},
+		{math.MaxInt, 0, 4, false, false, 100},
+		{math.MaxInt, 0, 4, true, true, 10},
+		{math.MaxInt, 0, 8, true, true, 100},
 	} {
 		var a nearAligner
-		a.reset(c.limit, c.minMatch)
+		a.reset(c.limit, c.minMatch, c.minNear)
 		a.add(280, 20, 90)
-		if off, _ := a.choose(src, 300, 300, 10, 8, c.rep); off != c.want {
+		if off, _ := a.choose(src, 300, 300, 10, c.n, c.rep); off != c.want {
 			t.Errorf("%+v: offset %d", c, off)
 		}
 	}

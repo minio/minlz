@@ -106,8 +106,10 @@ type ultraParser struct {
 	next     int
 	maxOff   int
 	// limit is the largest offset getAll returns (EncoderLimitBackRef). The tree keeps maxOff, which a dictionary's snapshot sizes.
-	// relax prices no match below minMatch, or minRepOpt at the repeat offset (EncoderMinMatch).
+	// relax prices no match below minMatch, or minRepOpt at the repeat offset, nor those of simdTooShort with minNear
+	// (EncoderMinMatch).
 	limit, minMatch, minRepOpt int
+	minNear                    bool
 	// maxOp is the longest operation with EncoderMaxLength, or 0. Splits (EncoderSplitLong) are priced as escapes:
 	// pricing their operations made blocks larger, but no faster.
 	maxOp int
@@ -164,7 +166,7 @@ func ultraClassic(dst, src []byte, d *Dict, sink *dictSink) (int, bool) {
 	defer putUltra(u)
 	// Offsets are below len(src), which sizes the tree.
 	u.simd, u.minRep, u.maxOff = false, 3, min(len(src)-1, maxCopy3Offset)
-	u.short, u.opCost, u.limit, u.minMatch, u.minRepOpt, u.maxOp = false, 0, math.MaxInt, 0, 0, 0
+	u.short, u.opCost, u.limit, u.minMatch, u.minRepOpt, u.maxOp, u.minNear = false, 0, math.MaxInt, 0, 0, 0, false
 	s0, r0 := 0, 1
 	if d != nil {
 		s0, r0 = len(d.content), d.repeat
@@ -258,7 +260,7 @@ func (e *simdEncoder) encodeBlockUltra(src []byte) {
 func (u *ultraParser) parseSIMD(src []byte, short bool, o encodeOpts) []ultraSeq {
 	u.simd, u.minRep, u.maxOff = true, 2, len(src)-1
 	u.limit, u.minMatch = backRefLimits[o.backRef], simdMinMatch[o.minMatch]
-	u.minRepOpt, u.maxOp = max(0, u.minMatch-simdMinRepLess), 0
+	u.minRepOpt, u.maxOp, u.minNear = max(0, u.minMatch-simdMinRepLess), 0, o.minMatch == 1
 	if o.maxLen != 0 {
 		u.maxOp = simdMaxOps[o.maxLen]
 	}
@@ -901,6 +903,11 @@ func (u *ultraParser) relax(cur, lastPos int, ms []ultraMatch, r0 int) int {
 		mm := u.minMatch
 		if m.off == rep {
 			mm = u.minRepOpt
+		} else if u.minNear {
+			mm = 5
+			if m.off > simdNearOff {
+				mm = 6
+			}
 		}
 		start := max(u.minLen(m, r0), mm)
 		if u.simd && litlen == 0 && m.off == rep {
@@ -1240,7 +1247,7 @@ func ultraEmitSIMD(e *simdEncoder, src []byte, seqs []ultraSeq) {
 			// A moved match takes a new offset, so a later repeat of the parse codes its offset.
 			off, rep = e.align.choose(src, lit, base, off, n, rep)
 		}
-		if ml < e.minMatch && (!rep || ml < e.minRep) || rep && len(lits) == 0 && ml < 4 {
+		if ml < e.minMatch && (!rep || ml < e.minRep) || e.minNear && !rep && simdTooShort(ml, off) || rep && len(lits) == 0 && ml < 4 {
 			// A repeat of the parse that is no longer one, or a match the parse took whole at the end of its window,
 			// is shorter than EncoderMinMatch allows, so it stays literals. So does a repeat without literals of
 			// under 4 bytes, which the parse doesn't take, but a move can make: the offset it moved to repeats.

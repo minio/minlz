@@ -290,8 +290,8 @@ The output stays a regular SIMD block that every decoder of the format reads.
 | `EncoderShapeTables(true)`  |        | Shapes the Huffman tables to decode faster.                                                |
 | `EncoderSplitLong(n)`       |    0-2 | Literal runs and matches of 33-63 bytes (1), or of any length over 32 (2), in parts of 32 bytes. |
 | `EncoderMaxLength(n)`       |    0-3 | Literal runs and matches of at most 128 (1), 96 (2) or 64 bytes (3).                       |
-| `EncoderEntropyLimit(n)`    |    0-5 | Leaves data that compresses poorly uncompressed, and keeps Huffman tables longer. 5 compresses with matches only. |
-| `EncoderMinMatch(n)`        |    0-5 | Matches of at least 6, 8, 10, 12 or 16 bytes, 2 less where they repeat the last offset.    |
+| `EncoderEntropyLimit(n)`    |    0-6 | Leaves data that compresses poorly uncompressed, and keeps Huffman tables longer. 6 compresses with matches only. |
+| `EncoderMinMatch(n)`        |    0-5 | Matches of at least 5 bytes, and 6 from 1KB back (1), or of 6, 8, 10 or 12 bytes, 2 less where they repeat the last offset. |
 | `EncoderOpCost(n)`          |    0-4 | Smallest and Ultra take fewer, longer matches.                                             |
 | `EncoderNoOverlap(n)`       |    0-3 | Splits matches that overlap their own output at offsets below 16 (1), 32 (2) or 64 (3): the copy sizes of NEON, AVX2 and AVX-512. |
 | `EncoderNearAlign(true)`    |        | Balanced, Smallest and Ultra avoid matches that some CPUs wait for, such as Neoverse V2-V3. |
@@ -307,25 +307,30 @@ Each number is the geometric mean over 20 inputs of 256MB to 1GB: text, logs, JS
 |-----------------------------|--------:|-----------------------:|--------------------:|
 | `EncoderBigChunks(true)`    |  +0.04% |                  +1.6% |               +0.4% |
 | `EncoderShapeTables(true)`  |  +0.14% |                  +3.4% |               +2.8% |
+| `EncoderEntropyLimit(1)`    |  +0.19% |                  +1.9% |               +1.8% |
 | `EncoderNearAlign(true)`    |  +0.20% |                  +0.3% |               +0.5% |
 | `EncoderNoOverlap(1)`       |  +0.31% |                  +0.1% |               +0.1% |
 | `EncoderNoOverlap(2)`       |  +0.33% |                  +0.1% |               +0.8% |
 | `EncoderNoOverlap(3)`       |  +0.35% |                  +0.5% |               +2.3% |
-| `EncoderEntropyLimit(1)`    |  +0.98% |                  +3.4% |               +3.4% |
+| `EncoderMinMatch(1)`        |  +0.72% |                  +2.5% |               +3.8% |
+| `EncoderEntropyLimit(2)`    |  +0.98% |                  +3.4% |               +3.4% |
 | `EncoderSplitLong(1)`       |  +1.07% |                  +2.9% |               +6.7% |
-| `EncoderMinMatch(1)`        |  +1.14% |                  +4.3% |               +4.3% |
+| `EncoderMinMatch(2)`        |  +1.14% |                  +4.3% |               +4.3% |
 | `EncoderMaxLength(3)`       |  +2.01% |                  +4.0% |               -3.5% |
 | `EncoderSplitLong(2)`       |  +3.34% |                  +8.7% |               +7.5% |
-| `EncoderMinMatch(2)`        |  +4.68% |                 +11.4% |              +13.7% |
-| `EncoderEntropyLimit(2)`    |  +5.00% |                  +8.2% |               +8.1% |
-| `EncoderMinMatch(3)`        |  +8.29% |                 +21.0% |              +21.2% |
-| `EncoderEntropyLimit(3)`    | +11.15% |                 +12.2% |              +12.0% |
-| `EncoderMinMatch(4)`        | +12.60% |                 +27.2% |              +26.0% |
-| `EncoderEntropyLimit(4)`    | +20.59% |                 +16.3% |              +15.8% |
-| `EncoderEntropyLimit(5)`    | +29.82% |                 +18.4% |              +18.5% |
+| `EncoderMinMatch(3)`        |  +4.68% |                 +11.4% |              +13.7% |
+| `EncoderEntropyLimit(3)`    |  +5.00% |                  +8.2% |               +8.1% |
+| `EncoderMinMatch(4)`        |  +8.29% |                 +21.0% |              +21.2% |
+| `EncoderEntropyLimit(4)`    | +11.15% |                 +12.2% |              +12.0% |
+| `EncoderMinMatch(5)`        | +12.60% |                 +27.2% |              +26.0% |
+| `EncoderEntropyLimit(5)`    | +20.59% |                 +16.3% |              +15.8% |
+| `EncoderEntropyLimit(6)`    | +29.82% |                 +18.4% |              +18.5% |
 
-The `EncoderNoOverlap` rows are over 10 of the inputs. Its step 1 is for NEON, which this CPU doesn't have.
+The `EncoderNoOverlap`, `EncoderEntropyLimit(1)` and `EncoderMinMatch(1)` rows are over 10 of the inputs.
+`EncoderNoOverlap(1)` is for NEON, which this CPU doesn't have.
 
+`EncoderEntropyLimit(1)` is for data whose literals hardly compress, such as columns of random binary IDs: on such
+columns, it decompresses 37% faster with AVX2 and 55% faster with AVX-512, for +0.5% in size.
 At `LevelUltraSIMD`, `EncoderOpCost` gives the most: step 1 decompresses 8.5% faster at the same size,
 step 2 15% faster for +0.65%, and step 3 21% faster for +4.3%.
 `EncoderNearAlign` is for CPUs that wait for such matches: on a Graviton5 (Neoverse V3), it decompresses silesia.tar
@@ -401,7 +406,7 @@ Speeds are per thread: decompression is timed on one, and compression sums the t
 Data decompressed on other CPUs may favor other options:
 `-tiers avx512,avx2` tunes for both amd64 decoders.
 
-The options as `-enc.opts` keys: `noov=0-3`, `split=0-2`, `maxlen=0-3`, `ent=0-5`, `opcost=0-4`, `near`, `shape`,
+The options as `-enc.opts` keys: `noov=0-3`, `split=0-2`, `maxlen=0-3`, `ent=0-6`, `opcost=0-4`, `near`, `shape`,
 `backref=0-3`, `minmatch=0-5`, `nodelta`, `bigchunks` and `lits`. A key alone is step 1.
 
 </details>
@@ -1189,7 +1194,7 @@ Options:
   -cpu int
         Maximum number of threads to use (default 32)
   -enc.opts string
-        Options of SIMD blocks that trade size for decode speed, comma-separated: noov=0-3, split=0-2, maxlen=0-3, ent=0-5, opcost=0-4, near, shape, backref=0-3, minmatch=0-5, nodelta, bigchunks, lits. A key alone is step 1. Levels an option doesn't apply to ignore it. 'mz tune' finds those that suit an input
+        Options of SIMD blocks that trade size for decode speed, comma-separated: noov=0-3, split=0-2, maxlen=0-3, ent=0-6, opcost=0-4, near, shape, backref=0-3, minmatch=0-5, nodelta, bigchunks, lits. A key alone is step 1. Levels an option doesn't apply to ignore it. 'mz tune' finds those that suit an input
   -help
         Display help
   -index

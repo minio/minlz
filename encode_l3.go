@@ -675,7 +675,7 @@ func (e *simdEncoder) encodeBlockBest(src []byte, lTable *[1 << bestLTableBits]u
 	var best match
 	ph := e.chains
 	// Locals: the closures check them for every candidate.
-	backRef, minMatch, minRep, maxOp := uint(e.backRef), e.minMatch, e.minRep, e.maxOp
+	backRef, minMatch, minRep, minNear, maxOp := uint(e.backRef), e.minMatch, e.minRep, e.minNear, e.maxOp
 
 	// extend updates best with the match at offset, whose first n bytes the caller has checked.
 	// The checks are left to the inlined callers, since they reject most candidates.
@@ -707,7 +707,7 @@ func (e *simdEncoder) encodeBlockBest(src []byte, lTable *[1 << bestLTableBits]u
 			mOffset--
 		}
 		length := end - mOffset
-		if length < minMatch && (!rep || length < minRep) {
+		if length < minMatch && (!rep || length < minRep) || minNear && !rep && simdTooShort(length, mS-mOffset) {
 			return
 		}
 

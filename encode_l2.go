@@ -373,6 +373,15 @@ func simdBetterMaxOff(n int) [2]int {
 	return [2]int{1023, 16383}
 }
 
+// betterMaxOff returns simdBetterMaxOff(n), with the limits of EncoderMinMatch(1).
+func (e *simdEncoder) betterMaxOff(n int) [2]int {
+	m := simdBetterMaxOff(n)
+	if e.minNear {
+		m = [2]int{0, min(m[1], simdNearOff)}
+	}
+	return m
+}
+
 // encodeBlockBetterGo parses src like the function encodeBlockBetterGo, without its size and offset limits.
 // A block after the content of a dictionary starts at e.pos, and the tables hold the content; nil takes zeroed tables.
 func (e *simdEncoder) encodeBlockBetterGo(src []byte, lTable *[1 << 17]uint32, sTable *[1 << 14]uint32) {
@@ -398,7 +407,7 @@ func (e *simdEncoder) encodeBlockBetterGo(src []byte, lTable *[1 << 17]uint32, s
 	nextEmit, s, repeat := e.pos, max(e.pos, 1), e.rep
 	cv := load64(src, s)
 
-	maxOff := simdBetterMaxOff(len(src) - e.pos)
+	maxOff := e.betterMaxOff(len(src) - e.pos)
 	for {
 		candidateL := 0
 		nextS := 0
@@ -595,7 +604,7 @@ func (e *simdEncoder) encodeBlockBetterGo64K(src []byte, lTable *[1 << 16]uint16
 	nextEmit, s, repeat := e.pos, max(e.pos, 1), e.rep
 	cv := load64(src, s)
 
-	maxOff := simdBetterMaxOff(len(src) - e.pos)
+	maxOff := e.betterMaxOff(len(src) - e.pos)
 	for {
 		candidateL := 0
 		nextS := 0
@@ -1199,7 +1208,7 @@ func (e *simdEncoder) encodeBlockBetterGoB(src []byte, lTable, sTable, dt, dts [
 	nextEmit, s, repeat := e.pos, max(e.pos, 1), e.rep
 	cv := load64(src, s)
 
-	maxOff := simdBetterMaxOff(len(src) - e.pos)
+	maxOff := e.betterMaxOff(len(src) - e.pos)
 	for {
 		candidateL := 0
 		nextS := 0

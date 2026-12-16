@@ -48,7 +48,7 @@ var encOptKeys = [...]encOptKey{
 	{"noov", 3, minlz.EncoderNoOverlap},
 	{"split", 2, minlz.EncoderSplitLong},
 	{"maxlen", 3, minlz.EncoderMaxLength},
-	{"ent", 5, minlz.EncoderEntropyLimit},
+	{"ent", 6, minlz.EncoderEntropyLimit},
 	{"opcost", 4, minlz.EncoderOpCost},
 	{"near", 0, func(uint8) minlz.EncodeOption { return minlz.EncoderNearAlign(true) }},
 	{"shape", 0, func(uint8) minlz.EncodeOption { return minlz.EncoderShapeTables(true) }},
@@ -59,7 +59,7 @@ var encOptKeys = [...]encOptKey{
 	{"lits", 0, func(uint8) minlz.EncodeOption { return minlz.EncoderLiteralsOnly(true) }},
 }
 
-const encOptsUsage = "Options of SIMD blocks that trade size for decode speed, comma-separated: noov=0-3, split=0-2, maxlen=0-3, ent=0-5, opcost=0-4, " +
+const encOptsUsage = "Options of SIMD blocks that trade size for decode speed, comma-separated: noov=0-3, split=0-2, maxlen=0-3, ent=0-6, opcost=0-4, " +
 	"near, shape, backref=0-3, minmatch=0-5, nodelta, bigchunks, lits. A key alone is step 1. Levels an option doesn't apply to ignore it. " +
 	"'mz tune' finds those that suit an input"
 

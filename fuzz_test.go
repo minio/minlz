@@ -40,7 +40,7 @@ import (
 
 // fuzzEncodeOpts returns an option of every kind, at the steps that h picks, so a fuzz input picks its options.
 func fuzzEncodeOpts(h uint32) []EncodeOption {
-	opts := []EncodeOption{EncoderSplitLong(uint8(h >> 1 % 3)), EncoderEntropyLimit(uint8(h >> 3 % 6)), EncoderOpCost(uint8(h >> 6 % 5)),
+	opts := []EncodeOption{EncoderSplitLong(uint8(h >> 1 % 3)), EncoderEntropyLimit(uint8(h >> 3 % 7)), EncoderOpCost(uint8(h >> 6 % 5)),
 		EncoderLimitBackRef(uint8(h >> 9 & 3)), EncoderMinMatch(uint8(h >> 11 % 6)), EncoderDelta(h>>14&1 == 0), EncoderBigChunks(h>>15&1 != 0), EncoderMaxLength(uint8(h >> 18 & 3)),
 		EncoderNoOverlap(uint8(h&1 | h>>22&2))}
 	if h>>16&1 != 0 {

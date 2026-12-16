@@ -1679,8 +1679,8 @@ func TestEncOpts(t *testing.T) {
 		{"split = 1, shape", "split=1,shape", false},
 		{"split=1,split=0", "split given twice", true},
 		{"shape=2", "shape=2: must be 0 to 1", true},
-		{"ent=-1", "must be 0 to 5", true},
-		{"ent=x", "must be 0 to 5", true},
+		{"ent=-1", "must be 0 to 6", true},
+		{"ent=x", "must be 0 to 6", true},
 	} {
 		st, err := parseEncOpts(c.in)
 		if c.err {
@@ -1723,9 +1723,9 @@ func TestEncOpts(t *testing.T) {
 			args = append(args, "-block")
 		}
 		mzOK(t, dir, append(args, "-o", "plain", "x")...)
-		mzOK(t, dir, append(args, "-enc.opts", "ent=5,split=2", "-o", "opts", "x")...)
+		mzOK(t, dir, append(args, "-enc.opts", "ent=6,split=2", "-o", "opts", "x")...)
 		if size("opts") <= size("plain") {
-			t.Errorf("block %v: %d bytes with ent=5, %d without", block, size("opts"), size("plain"))
+			t.Errorf("block %v: %d bytes with ent=6, %d without", block, size("opts"), size("plain"))
 		}
 		b, err := os.ReadFile(filepath.Join(dir, "opts"))
 		if err != nil {
@@ -1751,8 +1751,8 @@ func TestEncOpts(t *testing.T) {
 		n, _ := strconv.Atoi(string(m[0][1]))
 		return n
 	}
-	if plain, opts := benchSize("x"), benchSize("-enc.opts", "ent=5", "x"); opts <= plain {
-		t.Errorf("-bench: %d bytes with ent=5, %d without", opts, plain)
+	if plain, opts := benchSize("x"), benchSize("-enc.opts", "ent=6", "x"); opts <= plain {
+		t.Errorf("-bench: %d bytes with ent=6, %d without", opts, plain)
 	}
 	mzFail(t, dir, "split=9: must be 0 to 2", "c", "-enc.opts", "split=9", "x")
 }

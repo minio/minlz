@@ -1678,7 +1678,7 @@ func simdBetterPhrases[T uint16 | uint32](e *simdEncoder, src []byte, lTable, sT
 	nextEmit, s, repeat := e.pos, max(e.pos, 1), e.rep
 	cv := load64(src, s)
 
-	maxOff := simdBetterMaxOff(len(src) - e.pos)
+	maxOff := e.betterMaxOff(len(src) - e.pos)
 	for {
 		candidateL := 0
 		nextS := 0

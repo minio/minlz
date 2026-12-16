@@ -178,6 +178,8 @@ type simdEncoder struct {
 	backRef int
 	// minMatch is the shortest match the parsers take (EncoderMinMatch), and minRep the shortest at the repeat offset.
 	minMatch, minRep int
+	// minNear is set with EncoderMinMatch(1): see simdTooShort.
+	minNear bool
 	// tok0 is where the operations of a chunk start in tok, and nTok then: simdChunkEnd less the chunk's size.
 	tok0 int
 	// parseOpts is set if backRef, minMatch or EncoderNearAlign apply: Balanced checks them behind it.
@@ -328,7 +330,8 @@ func EncoderMaxLength(n uint8) EncodeOption {
 
 // EncoderEntropyLimit makes SIMD blocks leave data uncompressed where compression saves few bytes,
 // or few bits per byte, and keep their Huffman tables unless new ones save more. Both decode faster for a larger size.
-// n is 0 (as the level does) to 5 (no compression beyond matches).
+// n is 0 (as the level does) to 6 (no compression beyond matches). Step 1 only leaves data that compresses by less than
+// 1/16 uncompressed.
 func EncoderEntropyLimit(n uint8) EncodeOption {
 	return func(o *encodeOpts) error {
 		if int(n) >= len(simdEntropyLimit) {
@@ -400,8 +403,9 @@ func EncoderBigChunks(on bool) EncodeOption {
 }
 
 // EncoderMinMatch makes SIMD blocks leave shorter matches as literals, so they take fewer, longer matches, which decode
-// faster for a larger size. n is 0 (as the level does), 1 (6 bytes), 2 (8), 3 (10), 4 (12) or 5 (16). Matches at the
-// repeat offset may be 2 bytes shorter, as they code no offset.
+// faster for a larger size. n is 0 (as the level does), 1 (5 bytes, and 6 from 1 KiB back), 2 (6 bytes), 3 (8), 4 (10)
+// or 5 (12). From step 2, matches at the repeat offset may be 2 bytes shorter, as they code no offset.
+// LevelSuperFastSIMD and LevelFastestSIMD ignore step 1, as they take few matches that short.
 func EncoderMinMatch(n uint8) EncodeOption {
 	return func(o *encodeOpts) error {
 		if int(n) >= len(simdMinMatch) {
@@ -413,8 +417,17 @@ func EncoderMinMatch(n uint8) EncodeOption {
 }
 
 // simdMinMatch is the shortest match of EncoderMinMatch(n), or 0. 6 bytes changes little at SuperFast and Fastest,
-// whose hashes take matches of about that length; 8 is the knee at Fastest to Smallest.
-var simdMinMatch = [...]int{0, 6, 8, 10, 12, 16}
+// whose hashes take matches of about that length; 8 is the knee at Fastest to Smallest. Step 1 is simdTooShort.
+var simdMinMatch = [...]int{0, 0, 6, 8, 10, 12}
+
+// simdNearOff is the largest offset of a new match of 5 bytes with EncoderMinMatch(1).
+const simdNearOff = 1023
+
+// simdTooShort reports whether EncoderMinMatch(1) leaves a new match of n bytes at offset off as literals. The short
+// matches that save the least go: a far offset costs more bits. Balanced already limits them by offset (simdBetterMaxOff).
+func simdTooShort(n, off int) bool {
+	return n < 5 || n < 6 && off > simdNearOff
+}
 
 // simdMinRepLess is how much shorter than the EncoderMinMatch length a match at the repeat offset may be:
 // it codes no offset, so it saves more than a new one. A variable, so measurements can compare.
@@ -435,10 +448,12 @@ var simdMaxOps = [...]int{simdMaxLong, 128, 96, 64}
 // A new table must save tab bytes more than the current table or storing, as tables cost decode time.
 type simdEntLimit struct{ save, bits, tab int }
 
-// simdEntropyLimit has the limits of EncoderEntropyLimit(n). The last stores every stream. The steps spread the size cost
-// about evenly in decode speed: +1, +4, +9, +18 and +33% size for +3, +7, +11, +16 and +20% (Zen 5, 1 MiB blocks),
-// measured before the steps raised the table threshold.
-var simdEntropyLimit = [...]simdEntLimit{{0, 64, simdTableBits / 8}, {256, 56, 128}, {1024, 50, 256}, {2048, 44, 512}, {4096, 38, 1024}, {0, 0, 0}}
+// simdEntropyLimit has the limits of EncoderEntropyLimit(n). The last stores every stream. Step 1 stores streams that
+// save less than 1/16, as literals of random IDs: on Zen 5 in 1 MiB blocks, +0.2% size for +2% decode at Balanced, but
+// +0.5% for +37-55% on such IDs. A table threshold or byte minimum added little. The later steps spread the size cost
+// about evenly in decode speed: +1, +4, +9, +18 and +33% size for +3, +7, +11, +16 and +20%, measured before the
+// steps raised the table threshold.
+var simdEntropyLimit = [...]simdEntLimit{{0, 64, simdTableBits / 8}, {0, 60, simdTableBits / 8}, {256, 56, 128}, {1024, 50, 256}, {2048, 44, 512}, {4096, 38, 1024}, {0, 0, 0}}
 
 // simdSplitBudget returns the split cost a chunk of n operations allows with budget.
 // Data of short runs can otherwise take several times the operations, each loading again. Few chunks of real data
@@ -473,8 +488,9 @@ func (e *simdEncoder) parse(src []byte, level int) {
 	asmOK := simdEncAsm && e.sink == nil
 	e.copies = e.sink != nil && (e.sink.content > 0 || e.sink.copies != nil)
 	o := e.opts
-	// The assembly parsers don't split long operations, limit offsets or skip short matches.
-	asmOK = asmOK && o.splitLong == 0 && o.maxLen == 0 && o.backRef == 0 && o.minMatch == 0
+	// The assembly parsers don't split long operations, limit offsets or skip short matches, except as Balanced's
+	// limits by offset, which take EncoderMinMatch(1).
+	asmOK = asmOK && o.splitLong == 0 && o.maxLen == 0 && o.backRef == 0 && o.minMatch <= 1
 	asm := asmOK && delta == 0 && !simdNoOverlap && o.noOverlap == 0 && !simdLongRuns
 	// Smallest and Ultra try delta literals per chunk, unless the options say no.
 	autoDelta := 256
@@ -692,10 +708,11 @@ func (e *simdEncoder) reset(src []byte, deltaDiv, save int) {
 	o := &e.opts
 	e.splitLen, e.ent, e.backRef, e.minMatch = simdSplit[o.splitLong], simdEntropyLimit[o.entropy], backRefLimits[o.backRef], simdMinMatch[o.minMatch]
 	e.minRep = max(0, e.minMatch-simdMinRepLess)
-	e.parseOpts = o.backRef != 0 || o.minMatch != 0 || o.nearAlign
+	e.minNear = o.minMatch == 1
+	e.parseOpts = o.backRef != 0 || e.minMatch != 0 || o.nearAlign
 	e.maxOp = simdMaxOps[o.maxLen]
 	e.fastOK = deltaDiv == 0 && e.splitLen == 0 && e.maxOp == simdMaxLong
-	e.align.reset(e.backRef, e.minMatch)
+	e.align.reset(e.backRef, e.minMatch, e.minNear)
 	e.splitBelow = simdSplitBelow[o.noOverlap]
 	if e.noOverlap {
 		e.splitBelow = max(e.splitBelow, simdMaxLen)
