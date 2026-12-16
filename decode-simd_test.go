@@ -902,6 +902,17 @@ func TestSIMDExec(t *testing.T) {
 			}
 		}
 	}
+	// Every escaped length, as the last operation, so a loop that copies too far reaches the guard page.
+	for n := simdMaxLen + 1; n <= simdMaxLong; n++ {
+		lits := make([]byte, 4*simdMaxLen+n)
+		rng.Read(lits)
+		// Output to copy from, without escapes.
+		lead := simdTestOp{ll: simdMaxLen, off: 1}
+		for _, off := range []int{32, 33, 63, 64, 100} {
+			cases = append(cases, tcase{[]simdTestOp{lead, lead, lead, lead, {ml: n, off: off}}, lits[:4*simdMaxLen], false, false})
+		}
+		cases = append(cases, tcase{[]simdTestOp{lead, lead, lead, lead, {ll: n, off: 1}}, lits, false, false})
+	}
 	for range 200 {
 		ops, lits := simdTestOps(rng, 1+rng.Intn(300), "abcab\x00", 288, 1<<rng.Intn(16))
 		cases = append(cases, tcase{ops, lits, false, false})
