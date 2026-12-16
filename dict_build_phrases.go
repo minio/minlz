@@ -24,6 +24,7 @@ import (
 	"math/bits"
 	"math/rand/v2"
 	"slices"
+	"sort"
 	"sync"
 	"sync/atomic"
 
@@ -130,65 +131,79 @@ func newPhraseBuilder(train, test [][]byte, o *dictBuildOpts) *phraseBuilder {
 
 // start starts the phrase book of content at level. It sets the sizes of the test blocks without a dictionary
 // and with the content alone in r, and returns the candidates that the training blocks use at level, most used first,
-// and their uses, or none if the options or the level want no phrase book.
-func (b *phraseBuilder) start(content []byte, level int, r *DictBuild) ([][]byte, []int64, error) {
+// and their uses, or none if the options or the level want no phrase book. With anyLevel, at a level with phrase tables,
+// it also returns others, the candidates that LevelSmallest uses, most used first, for finish.
+func (b *phraseBuilder) start(content []byte, level int, r *DictBuild) (ents [][]byte, uses []int64, others [][]byte, err error) {
 	d, err := NewDict(content, -1)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if r.Without, err = b.encode(b.test, level, nil, nil); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if r.Content, err = b.encode(b.test, level, d, nil); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if b.entries == 0 {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	if ok, err := levelUsesEntries(level); err != nil || !ok {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	cands, err := b.candidates()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	ents, uses, err := b.refineLevel(content, cands, level)
+	ents, uses, err = b.refineLevel(content, cands, level)
 	if err != nil || !b.anyLevel || phraseKeyOf(level, b.block, len(content)).hash == 0 {
-		return ents, uses, err
+		return ents, uses, nil, err
 	}
-	// The entries that LevelSmallest uses follow, unused at level.
 	all, err := b.uses(b.train, LevelSmallest, content, cands)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	have := make(map[string]bool, len(ents))
-	for _, e := range ents {
-		have[string(e)] = true
-	}
-	ents, uses = slices.Clone(ents), slices.Clone(uses)
-	rest, _ := entriesByUses(cands, all)
-	for _, e := range rest {
-		if !have[string(e)] {
-			ents, uses = append(ents, e), append(uses, 0)
-		}
-	}
-	return ents, uses, nil
+	others, _ = entriesByUses(cands, all)
+	return ents, uses, others, nil
 }
 
 // finish returns a dictionary of content with a phrase book of the entries of ents, ordered by their uses,
-// that the options keep (see trim), or of content alone if none is kept. Its content and phrase book are each stored
+// that the options keep (see trim), or of content alone if none is kept. The entries of others that those leave out
+// follow, in order, as many as the limits on entries and size allow. Its content and phrase book are each stored
 // in the smallest block of several (SPEC_DICT.md 1.6), so unlike NewDict, the same content can get another ID.
 // It sets the stored sizes in r, whose Content must hold the size of the test blocks with the content alone.
-func (b *phraseBuilder) finish(content []byte, ents [][]byte, uses []int64, level int, scale int64, r *DictBuild) (*Dict, error) {
+func (b *phraseBuilder) finish(content []byte, ents [][]byte, uses []int64, others [][]byte, level int, scale int64, r *DictBuild) (*Dict, error) {
 	if len(ents) > 0 {
 		var err error
 		if ents, err = b.trim(content, ents, uses, level, r.Content, scale); err != nil {
 			return nil, err
 		}
 	}
+	own := len(ents)
+	if len(others) > 0 {
+		have := make(map[string]bool, own)
+		for _, e := range ents {
+			have[string(e)] = true
+		}
+		ents = slices.Clip(ents)
+		for _, e := range others {
+			if len(ents) == b.entries {
+				break
+			}
+			if !have[string(e)] {
+				ents = append(ents, e)
+			}
+		}
+		if b.size > 0 {
+			// trim kept the level's entries within the size. The others are added by bisection, as entriesBySize does.
+			m := sort.Search(len(ents)-own, func(m int) bool {
+				return len(phraseSection(phraseLayout(ents[:own+m+1], level, own), storeSmall)) > b.size
+			})
+			ents = ents[:own+m]
+		}
+	}
 	var book []byte
 	if len(ents) > 0 {
-		book = phraseSection(phraseLayout(ents, level), storeSmallest)
+		book = phraseSection(phraseLayout(ents, level, own), storeSmallest)
 	}
 	stored := storeSmallest(content)
 	r.StoredContent, r.StoredPhrases = len(stored), len(book)
@@ -478,17 +493,6 @@ func (b *phraseBuilder) refineKeyed(content []byte, ents [][]byte, level int, k 
 	return best, bestUses, nil
 }
 
-// entriesByUsesKeep is entriesByUses, followed by the entries without uses in their order.
-func entriesByUsesKeep(ents [][]byte, uses []int64) ([][]byte, []int64) {
-	out, ou := entriesByUses(ents, uses)
-	for i, u := range uses {
-		if u == 0 {
-			out, ou = append(out, ents[i]), append(ou, 0)
-		}
-	}
-	return out, ou
-}
-
 // entriesByUses returns the entries of ents that have uses, most first and then by bytes, and their uses.
 func entriesByUses(ents [][]byte, uses []int64) ([][]byte, []int64) {
 	var idx []int
@@ -527,7 +531,7 @@ func (b *phraseBuilder) trim(content []byte, ents [][]byte, uses []int64, level 
 			if k == ks[len(ks)-1] {
 				continue
 			}
-			d, err := phraseTemp(content, phraseLayout(ents[:k], level))
+			d, err := phraseTemp(content, phraseLayout(ents[:k], level, k))
 			if err != nil {
 				return nil, err
 			}
@@ -537,14 +541,7 @@ func (b *phraseBuilder) trim(content []byte, ents [][]byte, uses []int64, level 
 			}
 			ks, sizes = append(ks, k), append(sizes, size)
 		}
-		i := phraseChoice(sizes, level)
-		if b.anyLevel {
-			// The entries without uses at level are for the other levels.
-			if t := slices.Index(uses, 0); t >= 0 {
-				return slices.Concat(ents[:ks[i]], ents[t:]), nil
-			}
-		}
-		return ents[:ks[i]], nil
+		return ents[:ks[phraseChoice(sizes, level)]], nil
 	}
 	if b.share > 0 {
 		testUses, err := b.uses(b.test, level, content, ents)
@@ -556,21 +553,16 @@ func (b *phraseBuilder) trim(content []byte, ents [][]byte, uses []int64, level 
 	}
 	if b.size > 0 {
 		// Stored by storeSmallest, the phrase book is no larger than stored by storeSmall.
-		keep := entriesBySize(ents, uses, b.size, func(ents [][]byte) int { return len(phraseSection(phraseLayout(ents, level), storeSmall)) })
+		keep := entriesBySize(ents, uses, b.size, func(ents [][]byte) int {
+			return len(phraseSection(phraseLayout(ents, level, len(ents)), storeSmall))
+		})
 		ents, uses = pickAt(ents, keep), pickAt(uses, keep)
 	}
 	// As by default, the content alone stays a choice: the entries must save the minimum gain of the level against it.
-	// With anyLevel, the entries without uses at level, which are for the other levels, stay either way.
-	t := len(ents)
-	if b.anyLevel {
-		if i := slices.Index(uses, 0); i >= 0 {
-			t = i
-		}
+	if len(ents) == 0 {
+		return nil, nil
 	}
-	if t == 0 {
-		return ents, nil
-	}
-	d, err := phraseTemp(content, phraseLayout(ents[:t], level))
+	d, err := phraseTemp(content, phraseLayout(ents, level, len(ents)))
 	if err != nil {
 		return nil, err
 	}
@@ -579,7 +571,7 @@ func (b *phraseBuilder) trim(content []byte, ents [][]byte, uses []int64, level 
 		return nil, err
 	}
 	if phraseChoice([]int64{contentSize, size}, level) == 0 {
-		return ents[t:], nil
+		return nil, nil
 	}
 	return ents, nil
 }
@@ -683,11 +675,16 @@ func entriesBySize(ents [][]byte, uses []int64, limit int, size func(ents [][]by
 
 // phraseLayout returns ents with the entries of each cost class sorted by bytes. The blocks of level pay the same
 // for each number of a class, so this changes no block of Smallest and Ultra, and sorted entries store smaller.
-func phraseLayout(ents [][]byte, level int) [][]byte {
+// The first own entries, those of level, are sorted apart from the others, which stay after them: a slot of a phrase
+// table holds the entry with the lowest number, so the others only take the slots that own leave (DictBuildPhrasesAnyLevel).
+func phraseLayout(ents [][]byte, level, own int) [][]byte {
 	simd := level&^LevelSIMDDelta >= LevelSuperFastSIMD && level != LevelUltra
 	out := slices.Clone(ents)
 	for lo := 0; lo < len(out); {
 		hi := min(phraseClassEnd(lo, simd), len(out))
+		if lo < own {
+			hi = min(hi, own)
+		}
 		slices.SortFunc(out[lo:hi], bytes.Compare)
 		lo = hi
 	}

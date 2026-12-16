@@ -152,7 +152,8 @@ func DictBuildPhraseMaxSize(n int) DictBuildOption {
 // only the entries that the level finds, and LevelSuperFastSIMD, LevelFastest, LevelBalanced and their SIMD levels
 // find fewer than LevelSmallest and LevelUltra: none shorter than 6 bytes, 8 at LevelSuperFastSIMD, and one of those
 // that start alike. With on, their phrase books also hold the entries that LevelSmallest uses, after their own,
-// which makes them larger. The phrase limits apply to all entries.
+// which makes them larger. A level keeps its own entries as without the option, DictBuildPhraseMinShare included,
+// and the entries of LevelSmallest that it doesn't keep follow, as many as DictBuildPhrases and DictBuildPhraseMaxSize allow.
 func DictBuildPhrasesAnyLevel(on bool) DictBuildOption {
 	return func(o *dictBuildOpts) error {
 		o.phrasesAny = on
@@ -343,11 +344,11 @@ func (o *dictBuildOpts) build(samples [][]byte, stream bool) ([]DictBuild, error
 	pb := newPhraseBuilder(train, test, o)
 	builds := make([]DictBuild, len(o.levels))
 	trainBytes, testBytes := dictBytes(train), dictBytes(test)
-	books, uses := make([][][]byte, len(o.levels)), make([][]int64, len(o.levels))
+	books, uses, others := make([][][]byte, len(o.levels)), make([][]int64, len(o.levels)), make([][][]byte, len(o.levels))
 	for l, level := range o.levels {
 		r := &builds[l]
 		r.Level, r.TrainSamples, r.TestSamples, r.TrainBytes, r.TestBytes = level, len(train), len(test), trainBytes, testBytes
-		if books[l], uses[l], err = pb.start(contents[l], level, r); err != nil {
+		if books[l], uses[l], others[l], err = pb.start(contents[l], level, r); err != nil {
 			return nil, err
 		}
 	}
@@ -360,11 +361,7 @@ func (o *dictBuildOpts) build(samples [][]byte, stream bool) ([]DictBuild, error
 		}
 		scale = max(n/max(dictBytes(pb.train), 1), 1)
 		for l := range o.levels {
-			if o.phrasesAny {
-				books[l], uses[l] = entriesByUsesKeep(books[l], counts[l].uses)
-			} else {
-				books[l], uses[l] = entriesByUses(books[l], counts[l].uses)
-			}
+			books[l], uses[l] = entriesByUses(books[l], counts[l].uses)
 		}
 		if err := o.refill(pb, train, contents, params, counts, n, books, builds); err != nil {
 			return nil, err
@@ -372,7 +369,7 @@ func (o *dictBuildOpts) build(samples [][]byte, stream bool) ([]DictBuild, error
 	}
 	for l, level := range o.levels {
 		r := &builds[l]
-		d, err := pb.finish(contents[l], books[l], uses[l], level, scale, r)
+		d, err := pb.finish(contents[l], books[l], uses[l], others[l], level, scale, r)
 		if err != nil {
 			return nil, err
 		}
