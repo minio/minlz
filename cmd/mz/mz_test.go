@@ -1803,6 +1803,25 @@ func TestTune(t *testing.T) {
 			t.Errorf("-all %v: %d rows:\n%s", all, rows, out)
 		}
 	}
+	// -v prints every combination tried. Each is timed once per level: reached again, it keeps that timing.
+	out := mzOK(t, dir, "tune", "-v", "-beam", "3", "-time", "1ms", "-bs", "64K", "-bs.min", "16K", "-level", "xfast,2", "-min", "0", "x")
+	timed, again := map[string]bool{}, 0
+	for line := range strings.Lines(string(out)) {
+		line = strings.TrimSpace(line[strings.LastIndexByte(line, '\r')+1:])
+		level, rest, ok := strings.Cut(strings.TrimPrefix(line, "level "), " ")
+		if !ok || !strings.HasPrefix(line, "level ") || strings.HasSuffix(level, ",") {
+			continue
+		}
+		label, _, _ := strings.Cut(rest, " size ")
+		if strings.HasSuffix(line, "(timed before)") {
+			again++
+		} else if key := level + " " + strings.TrimSpace(label); timed[key] {
+			t.Errorf("%s timed twice:\n%s", key, out)
+		} else {
+			timed[key] = true
+		}
+	}
+	t.Logf("%d combinations timed, %d reached again", len(timed), again)
 	// Options don't change stored blocks, which tune tells.
 	rnd, x := make([]byte, 128<<10), uint64(1)
 	for i := range rnd {

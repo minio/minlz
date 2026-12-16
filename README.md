@@ -382,6 +382,7 @@ and follows the best `-beam` (2) combinations at a time.
 At the end it times the encodings that no other beats on both size and speed against the smallest,
 and prints the fastest within a size cost of 0.25, 0.5, 1, 2, 4, 8, 16 and 32% and `-max` (50%).
 The first row can already carry options, where they make the output smaller.
+Ctrl-C stops the search and prints the table of the steps taken so far; a second Ctrl-C exits.
 
 Each row is a complete setting: use the level, `-bs` and `-enc.opts` of a row with `mz c`, for example
 `mz c -2 -bs 2M -enc.opts=split=1,maxlen=3,shape file`, or the matching options in Go.
