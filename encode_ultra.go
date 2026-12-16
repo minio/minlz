@@ -16,6 +16,7 @@ package minlz
 
 import (
 	"fmt"
+	"math"
 	"math/bits"
 	"slices"
 	"sync"
@@ -822,61 +823,60 @@ func (u *ultraParser) offPrice(off int) int {
 	return int(u.st.offP[s]) + raw*256
 }
 
-// relax prices the matches ms, at most ultraSufficient long, from opt[cur], where r0 is the repeat offset
+// relaxSIMD prices the matches ms, at most ultraSufficient long, from opt[cur], where r0 is the repeat offset
 // that was searched, and keeps the cheaper path at the positions they reach. It returns the new last position.
-func (u *ultraParser) relax(cur, lastPos int, ms []ultraMatch, r0 int) int {
+func (u *ultraParser) relaxSIMD(cur, lastPos int, ms []ultraMatch, r0 int) int {
 	opt := &u.opt
 	st := opt[cur]
 	rep, litlen := int(st.rep), int(st.litlen)
 	tokP, escP := &u.st.tokP, &u.st.escP
-	t5 := u.ph != nil
-	for i, m := range ms {
-		start := u.minLen(m, r0)
-		if u.simd && litlen == 0 && m.off == rep {
-			// As repFor: a match at the repeat offset without literals takes at least 4 bytes.
-			start = max(start, 4)
-		}
-		if i > 0 {
-			start = max(start, ms[i-1].len+1)
-		}
+	minRep, minNew, opCost := u.minRep, 4, u.opCost
+	if u.short {
+		minNew = 3
+	}
+	// The offset and the token bits are the same for every length. zstd adds 51 to an operation,
+	// for fewer of them, and short parses ultraOpCost.
+	base, t0 := int(st.price)+51+opCost, 0
+	if litlen > 0 {
+		t0 = 2
+	}
+	prev := 0
+	for _, m := range ms {
 		off := m.off
-		// SIMD: the offset and the token bits are the same for every length. zstd adds 51 to an operation,
-		// for fewer of them, and short parses ultraOpCost. A match over 32 bytes needs an offset of at least 32: 32 bytes, then a repeat,
+		start, t, p0 := minNew, t0, base
+		if off == r0 {
+			start = minRep
+		}
+		if off == rep {
+			t |= 1
+			if litlen == 0 {
+				// As repFor: a match at the repeat offset without literals takes at least 4 bytes.
+				start = max(start, 4)
+			}
+		} else {
+			p0 += u.offPrice(off)
+		}
+		start = max(start, prev+1)
+		prev = m.len
+		// A match over 32 bytes needs an offset of at least 32: 32 bytes, then a repeat,
 		// or the rest at a multiple of the offset.
-		t, p0, p32, p64 := 0, int(st.price)+51+u.opCost, 0, 0
-		if u.simd {
-			if litlen > 0 {
-				t = 2
-			}
-			if off == rep {
-				t |= 1
-			} else {
-				p0 += u.offPrice(off)
-			}
-			if off < simdMaxLen {
-				p32 = p0 + int(tokP[simdMaxLen<<2|t]) + u.opCost
-				p64 = p32 + u.offPrice(ultraRepAfter(off, 3*simdMaxLen))
-			}
+		pEsc, p32, p64, repLong := p0+int(tokP[(simdMaxLen+1)<<2|t]), 0, 0, off
+		if off < simdMaxLen {
+			repLong = ultraRepAfter(off, 3*simdMaxLen)
+			p32 = p0 + int(tokP[simdMaxLen<<2|t]) + opCost
+			p64 = p32 + u.offPrice(repLong) + int(tokP[(simdMaxLen+1)<<2])
 		}
 		for ml := m.len; ml >= start; ml-- {
-			var price int
+			price, r := 0, off
 			switch {
-			case !u.simd && off == rep:
-				price = int(st.price) + ultraHdr(ml)*ultraByte
-				// Type 5 has no repeats of 26-29 bytes: they take two.
-				if t5 && uint(ml-26) < 4 {
-					price += ultraByte
-				}
-			case !u.simd:
-				price = int(st.price) + ultraClassicCopy(off, ml, litlen)*ultraByte
 			case ml <= simdMaxLen:
 				price = p0 + int(tokP[ml<<2|t])
 			case off >= simdMaxLen:
-				price = p0 + int(tokP[(simdMaxLen+1)<<2|t]+escP[ml-simdMaxLen-1])
+				price = pEsc + int(escP[ml-simdMaxLen-1])
 			case ml <= 2*simdMaxLen:
 				price = p32 + int(tokP[(ml-simdMaxLen)<<2|1])
 			default:
-				price = p64 + int(tokP[(simdMaxLen+1)<<2]+escP[ml-2*simdMaxLen-1])
+				price, r = p64+int(escP[ml-2*simdMaxLen-1]), repLong
 			}
 			pos := cur + ml
 			if pos > lastPos || price < int(opt[pos].price) {
@@ -884,7 +884,59 @@ func (u *ultraParser) relax(cur, lastPos int, ms []ultraMatch, r0 int) int {
 					lastPos++
 					opt[lastPos] = ultraOpt{price: ultraMaxPrice, litlen: 1}
 				}
-				opt[pos] = ultraOpt{price: int32(price), off: int32(off), mlen: int32(ml), rep: int32(u.repAfter(off, ml))}
+				opt[pos] = ultraOpt{price: int32(price), off: int32(off), mlen: int32(ml), rep: int32(r)}
+			}
+		}
+	}
+	return lastPos
+}
+
+// ultraClassicSize returns the size of a match of ml bytes at off after litlen literals in a classic block,
+// as ultraClassicCopy, or of a repeat if off is rep. With t5, the block is of type 5.
+func ultraClassicSize(off, ml, litlen, rep int, t5 bool) int {
+	if off != rep {
+		return ultraClassicCopy(off, ml, litlen)
+	}
+	// Type 5 has no repeats of 26-29 bytes: they take two.
+	if t5 && uint(ml-26) < 4 {
+		return ultraHdr(ml) + 1
+	}
+	return ultraHdr(ml)
+}
+
+// ultraClassicSteps are the lengths after which ultraClassicSize can change:
+// from one to the next, relaxClassic prices a match once.
+var ultraClassicSteps = [...]int{0, copy2LitMaxLen, 18, 25, 29, 64, 273, 285, 303, 319, 65565, 65583, 65599, math.MaxInt}
+
+// relaxClassic is relaxSIMD for classic blocks. It goes through the lengths upwards, which reaches the same
+// paths: each position gets one length, and all prices are below ultraMaxPrice.
+func (u *ultraParser) relaxClassic(cur, lastPos int, ms []ultraMatch, r0 int) int {
+	opt := &u.opt
+	st := opt[cur]
+	rep, litlen := int(st.rep), int(st.litlen)
+	t5 := u.ph != nil
+	prev, step := 0, 0
+	for _, m := range ms {
+		off, ml := m.off, 4
+		if off == r0 {
+			ml = u.minRep
+		}
+		ml = max(ml, prev+1)
+		prev = m.len
+		for ml <= m.len {
+			for ml > ultraClassicSteps[step+1] {
+				step++
+			}
+			price := int(st.price) + ultraClassicSize(off, ml, litlen, rep, t5)*ultraByte
+			for end := min(m.len, ultraClassicSteps[step+1]); ml <= end; ml++ {
+				pos := cur + ml
+				if pos > lastPos || price < int(opt[pos].price) {
+					for lastPos < pos {
+						lastPos++
+						opt[lastPos] = ultraOpt{price: ultraMaxPrice, litlen: 1}
+					}
+					opt[pos] = ultraOpt{price: int32(price), off: int32(off), mlen: int32(ml), rep: int32(off)}
+				}
 			}
 		}
 	}
@@ -928,17 +980,6 @@ func (u *ultraParser) repAfter(off, ml int) int {
 		return ultraRepAfter(off, ml)
 	}
 	return off
-}
-
-// minLen returns the shortest length of m to price, with r0 from repFor.
-func (u *ultraParser) minLen(m ultraMatch, r0 int) int {
-	if m.off == r0 {
-		return u.minRep
-	}
-	if u.short {
-		return 3
-	}
-	return 4
 }
 
 // parse returns the sequences of src[s0:], after the content src[:s0], starting with repeat offset r0.
@@ -1027,7 +1068,11 @@ func (u *ultraParser) parse(src []byte, s0, r0 int) []ultraSeq {
 			for pos := 1; pos <= lastPos; pos++ {
 				opt[pos] = ultraOpt{price: ultraMaxPrice, litlen: int32(litlen + pos)}
 			}
-			u.relax(0, lastPos, ms, r0)
+			if u.simd {
+				u.relaxSIMD(0, lastPos, ms, r0)
+			} else {
+				u.relaxClassic(0, lastPos, ms, r0)
+			}
 			u.relaxEnts(0, lastPos, es)
 			opt[lastPos+1].price = ultraMaxPrice
 			immediate := false
@@ -1080,7 +1125,11 @@ func (u *ultraParser) parse(src []byte, s0, r0 int) []ultraSeq {
 						break
 					}
 				}
-				lastPos = u.relax(cur, lastPos, ms, r0)
+				if u.simd {
+					lastPos = u.relaxSIMD(cur, lastPos, ms, r0)
+				} else {
+					lastPos = u.relaxClassic(cur, lastPos, ms, r0)
+				}
 				lastPos = u.relaxEnts(cur, lastPos, es)
 				opt[lastPos+1].price = ultraMaxPrice
 			}
