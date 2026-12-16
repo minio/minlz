@@ -301,42 +301,41 @@ The output stays a regular SIMD block that every decoder of the format reads.
 | `EncoderLiteralsOnly(true)` |        | Stores every byte as a literal, with no matches: very fast to compress, but much larger.  |
 
 The options on their own at `LevelBalancedSIMD`, against no options, measured on a Ryzen 9 9950X in blocks of 1MB.
-Each number is the geometric mean over 20 inputs of 256MB to 1GB: text, logs, JSON, CSV, databases, binaries and images.
+Each number is the geometric mean over 20 inputs, 256MB of each: text, logs, JSON, CSV, databases, binaries and images.
 
 | Option                      |    Size | Decompression, AVX-512 | Decompression, AVX2 |
 |-----------------------------|--------:|-----------------------:|--------------------:|
-| `EncoderBigChunks(true)`    |  +0.04% |                  +1.6% |               +0.4% |
-| `EncoderShapeTables(true)`  |  +0.14% |                  +3.4% |               +2.8% |
-| `EncoderEntropyLimit(1)`    |  +0.19% |                  +1.9% |               +1.8% |
-| `EncoderNearAlign(true)`    |  +0.20% |                  +0.3% |               +0.5% |
-| `EncoderNoOverlap(1)`       |  +0.31% |                  +0.1% |               +0.1% |
-| `EncoderNoOverlap(2)`       |  +0.33% |                  +0.1% |               +0.8% |
-| `EncoderNoOverlap(3)`       |  +0.35% |                  +0.5% |               +2.3% |
-| `EncoderMinMatch(1)`        |  +0.72% |                  +2.5% |               +3.8% |
-| `EncoderEntropyLimit(2)`    |  +0.98% |                  +3.4% |               +3.4% |
-| `EncoderSplitLong(1)`       |  +1.07% |                  +2.9% |               +6.7% |
-| `EncoderMinMatch(2)`        |  +1.14% |                  +4.3% |               +4.3% |
-| `EncoderMaxLength(3)`       |  +2.01% |                  +4.0% |               -3.5% |
-| `EncoderSplitLong(2)`       |  +3.34% |                  +8.7% |               +7.5% |
-| `EncoderMinMatch(3)`        |  +4.68% |                 +11.4% |              +13.7% |
-| `EncoderEntropyLimit(3)`    |  +5.00% |                  +8.2% |               +8.1% |
-| `EncoderMinMatch(4)`        |  +8.29% |                 +21.0% |              +21.2% |
-| `EncoderEntropyLimit(4)`    | +11.15% |                 +12.2% |              +12.0% |
-| `EncoderMinMatch(5)`        | +12.60% |                 +27.2% |              +26.0% |
-| `EncoderEntropyLimit(5)`    | +20.59% |                 +16.3% |              +15.8% |
-| `EncoderEntropyLimit(6)`    | +29.82% |                 +18.4% |              +18.5% |
+| `EncoderBigChunks(true)`    |  +0.04% |                  +1.6% |               +0.7% |
+| `EncoderEntropyLimit(1)`    |  +0.09% |                  +0.8% |               +1.4% |
+| `EncoderShapeTables(true)`  |  +0.14% |                  +3.9% |               +4.4% |
+| `EncoderNearAlign(true)`    |  +0.20% |                  +0.8% |               -0.1% |
+| `EncoderMinMatch(1)`        |  +0.40% |                  +2.0% |               +3.3% |
+| `EncoderNoOverlap(1)`       |  +0.51% |                  -0.5% |               +0.9% |
+| `EncoderNoOverlap(2)`       |  +0.56% |                  -0.8% |               +1.5% |
+| `EncoderNoOverlap(3)`       |  +0.60% |                  -0.6% |               +2.3% |
+| `EncoderEntropyLimit(2)`    |  +0.98% |                  +3.3% |               +4.9% |
+| `EncoderSplitLong(1)`       |  +1.07% |                  +2.4% |               +5.9% |
+| `EncoderMinMatch(2)`        |  +1.14% |                  +3.2% |               +4.4% |
+| `EncoderMaxLength(3)`       |  +2.01% |                  +2.7% |               -3.8% |
+| `EncoderSplitLong(2)`       |  +3.34% |                  +9.6% |               +7.0% |
+| `EncoderMinMatch(3)`        |  +4.68% |                 +10.5% |              +10.0% |
+| `EncoderEntropyLimit(3)`    |  +5.00% |                  +7.9% |              +11.4% |
+| `EncoderMinMatch(4)`        |  +8.29% |                 +20.7% |              +15.8% |
+| `EncoderEntropyLimit(4)`    | +11.15% |                 +12.7% |              +17.5% |
+| `EncoderMinMatch(5)`        | +12.60% |                 +27.6% |              +18.8% |
+| `EncoderEntropyLimit(5)`    | +20.59% |                 +16.4% |              +24.2% |
+| `EncoderEntropyLimit(6)`    | +29.82% |                 +19.7% |              +28.7% |
 
-The `EncoderNoOverlap`, `EncoderEntropyLimit(1)` and `EncoderMinMatch(1)` rows are over 10 of the inputs.
 `EncoderNoOverlap(1)` is for NEON, which this CPU doesn't have.
 
 `EncoderEntropyLimit(1)` is for data whose literals hardly compress, such as columns of random binary IDs: on such
-columns, it decompresses 37% faster with AVX2 and 55% faster with AVX-512, for +0.5% in size.
+columns, it decompresses 75% faster with AVX2 and 55% faster with AVX-512, for +0.5% in size.
 At `LevelUltraSIMD`, `EncoderOpCost` gives the most: step 1 decompresses 8.5% faster at the same size,
 step 2 15% faster for +0.65%, and step 3 21% faster for +4.3%.
 `EncoderNearAlign` is for CPUs that wait for such matches: on a Graviton5 (Neoverse V3), it decompresses silesia.tar
 6.6% faster at `LevelSmallestSIMD` for +0.78%, and 7.9% faster at `LevelUltraSIMD` for +1.74%.
-`EncoderNoOverlap(3)` costs 0.04-0.44% in size, and decompresses 1-3% faster with AVX2 at every level, and up to
-3% faster with AVX-512 at SuperFast to Balanced, on 10 of the inputs.
+`EncoderNoOverlap(3)` costs 0.04-0.60% in size, and decompresses 2-4% faster with AVX2 at SuperFast to Smallest,
+and 1-1.5% faster with AVX-512 at SuperFast and Fastest.
 
 How much each option gains depends on the data and the CPU: an option that decodes 30% faster on one input can be
 slower on another, and AVX2 and AVX-512 decoders react differently to the same option.
@@ -383,6 +382,7 @@ At the end it times the encodings that no other beats on both size and speed aga
 and prints the fastest within a size cost of 0.25, 0.5, 1, 2, 4, 8, 16 and 32% and `-max` (50%).
 The first row can already carry options, where they make the output smaller.
 Ctrl-C stops the search and prints the table of the steps taken so far; a second Ctrl-C exits.
+Leave the machine otherwise idle while it runs: other work skews the timings.
 
 Each row is a complete setting: use the level, `-bs` and `-enc.opts` of a row with `mz c`, for example
 `mz c -2 -bs 2M -enc.opts=split=1,maxlen=3,shape file`, or the matching options in Go.

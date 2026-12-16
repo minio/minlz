@@ -299,6 +299,7 @@ Options:`)
 	}
 	fmt.Printf("Tuning on %s of %s, in blocks of %s down to %s. Decoders: %s.\n", humanSize(int64(len(data))), strings.Join(names, ", "),
 		bsString(t.bsMax), bsString(t.bsMin), tierNames)
+	t.say("Keep the machine otherwise idle until tuning is done: other work skews the timings.")
 	printTune(t.tune(levels), t)
 }
 
@@ -507,13 +508,16 @@ func (s *tuneSlots) end(minGain float64) {
 // length of 128 but from 64. So an option then tries its later steps, and turning it off, and the block size its
 // smaller halves and -bs, the first that qualifies counting as the step.
 // What gained little is tried less often for a while (tuneSlots); a round that finds no step without it tries again
-// with all, so the climb only ends when nothing qualifies.
+// with all, so the climb only ends when nothing qualifies. The steps a round takes are timed again first, as the best
+// of many timings is likely to have been timed lucky.
 func (t *tuner) climb(base tunePoint) []tunePoint {
 	type step struct {
 		p     tunePoint
 		score float64
-		// The decode speed and size against the point it was timed against.
-		gain, cost float64
+		// The decode speed and size against beam[from], which it was timed against unless it changes nothing.
+		gain, cost  float64
+		from        int
+		down, timed bool
 	}
 	beam, path := []tunePoint{base}, []tunePoint{base}
 	path[0].blocks = nil
@@ -566,14 +570,14 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 			m = max(m, n)
 			t.status("level %s, step %d: %d/%d, %s", t.names[base.level], round, n, m, t.label(p))
 		}
-		// add keeps p with its score, or the better score of a combination reached from two.
-		add := func(p tunePoint, score, gain, cost float64) {
-			i := slices.IndexFunc(steps, func(s step) bool { return s.p.key() == p.key() })
+		// add keeps s, or the better score of a combination reached from two.
+		add := func(s step) {
+			i := slices.IndexFunc(steps, func(o step) bool { return o.p.key() == s.p.key() })
 			switch {
 			case i < 0:
-				steps = append(steps, step{p, score, gain, cost})
-			case score > steps[i].score:
-				steps[i] = step{p, score, gain, cost}
+				steps = append(steps, s)
+			case s.score > steps[i].score:
+				steps[i] = s
 			default:
 				return
 			}
@@ -583,7 +587,7 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 				steps[j].p.blocks = nil
 			}
 		}
-		for _, cur := range beam {
+		for bi, cur := range beam {
 			if t.interrupted() {
 				return path
 			}
@@ -594,30 +598,19 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 				again := " (timed before)"
 				if c.dec == nil {
 					again = ""
-					if c.blocks == nil {
-						c.blocks = t.encode(c.level, c.steps, c.bs).blocks
-					}
-					d := t.race(cur.blocks, c.blocks)
-					c.dec = make([]float64, len(d[1]))
-					for j := range d[1] {
-						c.dec[j] = cur.dec[j] * d[1][j] / d[0][j]
-					}
-					q := c
-					q.blocks = nil
-					t.tried[c.key()] = q
+					c = t.timed(cur, c)
 				}
 				gain, cost := geomean(c.dec)/geomean(cur.dec)-1, float64(c.size)/float64(cur.size)-1
 				if t.verbose {
 					t.say("level %s %-44s size %+6.2f%% decode %+6.1f%%%s", t.names[c.level], t.label(c), 100*cost, 100*gain, again)
 				}
-				ok := true
-				switch {
-				case down && cost < 0 && gain > -t.minGain/2:
-					add(c, 1e6-cost, gain, cost)
-				case !down && gain >= t.minGain:
-					add(c, gain/max(cost, 1e-4), gain, cost)
-				default:
-					ok = false
+				ok := t.qualifies(down, gain, cost)
+				if ok {
+					score := gain / max(cost, 1e-4)
+					if down {
+						score = 1e6 - cost
+					}
+					add(step{p: c, score: score, gain: gain, cost: cost, from: bi, down: down, timed: true})
 				}
 				slots.note(k, gain, ok)
 				return ok
@@ -668,7 +661,7 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 					if c.sum == cur.sum {
 						// The option no longer changes anything: drop it.
 						c.dec = cur.dec
-						add(c, math.Inf(1), 0, 0)
+						add(step{p: c, score: math.Inf(1), from: bi, down: true})
 						slots.note(2*i+1, 0, true)
 						break
 					}
@@ -703,6 +696,48 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 				}
 			}
 		}
+		// The best of many timings is likely to have been timed lucky. So the best, at most 2*t.beam, are timed again
+		// against their point, and only those that still qualify go on, with that timing, which the cache keeps.
+		var held []step
+		for _, s := range steps[:min(len(steps), 2*t.beam)] {
+			if len(held) == t.beam {
+				break
+			}
+			if s.timed {
+				// A timing that disagrees with the first, which then qualified, is timed twice more, and the median of
+				// those again decides.
+				cur, p := beam[s.from], s.p
+				if p.blocks == nil {
+					p.blocks = t.encode(p.level, p.steps, p.bs).blocks
+				}
+				var again []step
+				for len(again) < 3 {
+					c := t.timed(cur, p)
+					gain := geomean(c.dec)/geomean(cur.dec) - 1
+					again = append(again, step{p: c, gain: gain})
+					if len(again) == 1 && t.qualifies(s.down, gain, s.cost) && math.Abs(gain-s.gain) <= t.minGain {
+						break
+					}
+				}
+				slices.SortFunc(again, func(a, b step) int { return cmp.Compare(a.gain, b.gain) })
+				m := again[len(again)/2]
+				ok := t.qualifies(s.down, m.gain, s.cost)
+				if t.verbose {
+					t.say("level %s %-44s size %+6.2f%% decode %+6.1f%% (timed again %dx: %s)", t.names[m.p.level], t.label(m.p),
+						100*s.cost, 100*m.gain, len(again), map[bool]string{false: "dropped", true: "kept"}[ok])
+				}
+				// The cache keeps the median.
+				q := m.p
+				q.blocks = nil
+				t.tried[q.key()] = q
+				if !ok {
+					continue
+				}
+				s.p, s.gain = m.p, m.gain
+			}
+			held = append(held, s)
+		}
+		steps = held
 		slots.end(t.minGain)
 		if len(steps) == 0 {
 			if !skipping {
@@ -734,6 +769,31 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 			path = append(path, s.p)
 		}
 	}
+}
+
+// timed returns c with its decode speed timed against cur, which t.tried keeps.
+func (t *tuner) timed(cur, c tunePoint) tunePoint {
+	if c.blocks == nil {
+		c.blocks = t.encode(c.level, c.steps, c.bs).blocks
+	}
+	d := t.race(cur.blocks, c.blocks)
+	c.dec = make([]float64, len(d[1]))
+	for j := range d[1] {
+		c.dec[j] = cur.dec[j] * d[1][j] / d[0][j]
+	}
+	q := c
+	q.blocks = nil
+	t.tried[c.key()] = q
+	return c
+}
+
+// qualifies reports whether a step off makes the blocks smaller without slowing decoding by half of t.minGain,
+// or a step on gains at least t.minGain.
+func (t *tuner) qualifies(down bool, gain, cost float64) bool {
+	if down {
+		return cost < 0 && gain > -t.minGain/2
+	}
+	return gain >= t.minGain
 }
 
 // interrupted reports whether an interrupt stopped the climbs, which it tells once.
