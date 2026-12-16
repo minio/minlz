@@ -351,27 +351,26 @@ Options don't add up either: two options together can gain less than each alone.
 mz tune [options] <input...>
 ```
 
-For example, on silesia.tar on a Ryzen 9 9950X, which took 16 minutes:
+For example, on silesia.tar on a Ryzen 9 9950X, which took 18 minutes:
 
 ```
 $ mz tune silesia.tar
 Tuning on 128.00 MiB of silesia.tar, in blocks of 8M down to 1M. Decoders: AVX-512.
-level 2, step 1: bigchunks, size +0.13%, decode +2.8% this step
-level 2, step 1: shape, size +0.22%, decode +2.6% this step
-level 2, step 2: split=2,shape, size +1.29%, decode +18.3% this step
-level 2, step 2: backref=1,bigchunks, size +0.38%, decode +3.3% this step
+level 2, step 1: bigchunks, size +0.13%, decode +2.7% this step
+level 2, step 1: shape, size +0.22%, decode +2.1% this step
+level 2, step 2: shape,bigchunks, size +0.36%, decode +3.0% this step
+level 2, step 2: maxlen=3,bigchunks, size +0.57%, decode +5.1% this step
 ...
 
 level      size    +size          decode  +decode      encode  -bs  -enc.opts
-2        32.89%   +0.00%       7725 MB/s    +0.0%   4061 MB/s   8M  (none)
-2        32.93%   +0.13%       8019 MB/s    +3.8%   4820 MB/s   8M  bigchunks
-2        33.21%   +0.98%       8455 MB/s    +9.5%   3828 MB/s   8M  split=1,shape,backref=1
-2        33.49%   +1.84%       9206 MB/s   +19.2%   3965 MB/s   4M  split=2,shape,backref=1,bigchunks
-2        33.69%   +2.44%       9299 MB/s   +20.4%   4088 MB/s   4M  split=2,near,shape,backref=1,bigchunks
-2        35.40%   +7.65%      10629 MB/s   +37.6%   2949 MB/s   8M  split=2,ent=1,near,shape,backref=2,minmatch=1,bigchunks
-2        38.08%  +15.80%      11982 MB/s   +55.1%   4049 MB/s   4M  split=2,ent=2,near,backref=2,minmatch=1,bigchunks
-2        41.53%  +26.30%      13688 MB/s   +77.2%   4612 MB/s   4M  split=2,ent=3,near,minmatch=2,bigchunks
-2        48.62%  +47.86%      17216 MB/s  +122.9%   4776 MB/s   4M  split=2,ent=4,near,minmatch=3,bigchunks
+2        32.89%   +0.00%       7629 MB/s    +0.0%    269 MB/s   8M  (none)
+2        33.00%   +0.36%       8068 MB/s    +5.8%    262 MB/s   8M  shape,bigchunks
+2        33.45%   +1.72%       8918 MB/s   +16.9%    175 MB/s   4M  split=2,shape,bigchunks
+2        34.05%   +3.53%       9309 MB/s   +22.0%    218 MB/s   8M  split=2,near,shape,backref=1,minmatch=1
+2        34.57%   +5.13%      10002 MB/s   +31.1%    220 MB/s   8M  split=2,ent=2,near,shape,bigchunks
+2        37.63%  +14.42%      11880 MB/s   +55.7%    215 MB/s   4M  split=2,ent=3,near,shape,minmatch=2,bigchunks
+2        42.05%  +27.87%      13577 MB/s   +78.0%    197 MB/s   1M  split=2,ent=4,near,shape,minmatch=3
+2        48.83%  +48.49%      17619 MB/s  +131.0%    232 MB/s   4M  split=2,ent=5,near,shape,backref=1,minmatch=4
 ```
 
 It takes the first 128MB of the input (`-sample`, 0 for all of it) and, for each level, starts without options in
