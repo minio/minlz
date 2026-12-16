@@ -79,11 +79,14 @@ type ultraStats struct {
 	litSum, tokSum, llSum, offSum, escSum uint32
 	// stored has a bit for each operation stream that is stored, at 8 bits a value, by its simdTok to simdEsc.
 	stored uint8
-	litP   [256]int32
-	tokP   [simdEntToks]int32
-	llP    [34]int32
-	offP   [176]int32
-	escP   [256]int32
+	// A price is the base of its stream less the weight of its value: the weights of the sums and the counts,
+	// or ultraByte and 0 in a stored stream. update keeps the weights, so a sequence doesn't weigh every value again.
+	litW                        [256]int32
+	tokW                        [simdEntToks]int32
+	llW                         [34]int32
+	offW                        [176]int32
+	escW                        [256]int32
+	litB, tokB, llB, offB, escB int32
 }
 
 type ultraParser struct {
@@ -534,13 +537,6 @@ func ultraW(x uint32) int32 {
 	return int32(h*256) + int32((s<<8)>>h)
 }
 
-func ultraPrices(f []uint32, sum uint32, p []int32) {
-	base := ultraW(sum)
-	for i, v := range f {
-		p[i] = base - ultraW(v)
-	}
-}
-
 func ultraSum(t []uint32) (n uint32) {
 	for _, v := range t {
 		n += v
@@ -575,27 +571,52 @@ func (s *ultraStats) init(src []byte) {
 	if len(src) <= ultraStoredMax {
 		s.stored = ultraAllStored
 	}
+	s.weigh()
 }
 
-// setPrices is ZSTD_setBasePrices.
-func (s *ultraStats) setPrices() {
-	base := ultraW(s.litSum)
+// weigh sets the weights of all counts, after init and rescale.
+func (s *ultraStats) weigh() {
 	for i, v := range s.lit {
-		s.litP[i] = base - min(ultraW(v), base-256)
+		s.litW[i] = ultraW(v)
 	}
-	prices := func(k int, f []uint32, sum uint32, p []int32) {
-		if s.stored>>k&1 == 0 {
-			ultraPrices(f, sum, p)
-			return
-		}
-		for i := range p {
-			p[i] = ultraByte
-		}
+	for i, v := range s.tok {
+		s.tokW[i] = s.weight(simdTok, v)
 	}
-	prices(simdTok, s.tok[:], s.tokSum, s.tokP[:])
-	prices(simdLL, s.ll[:], s.llSum, s.llP[:])
-	prices(simdOffc, s.off[:], s.offSum, s.offP[:])
-	prices(simdEsc, s.esc[:], s.escSum, s.escP[:])
+	for i, v := range s.ll {
+		s.llW[i] = s.weight(simdLL, v)
+	}
+	for i, v := range s.off {
+		s.offW[i] = s.weight(simdOffc, v)
+	}
+	for i, v := range s.esc {
+		s.escW[i] = s.weight(simdEsc, v)
+	}
+}
+
+// weight returns the weight of a count of v in operation stream k.
+func (s *ultraStats) weight(k int, v uint32) int32 {
+	if s.stored>>k&1 != 0 {
+		return 0
+	}
+	return ultraW(v)
+}
+
+// setPrices is ZSTD_setBasePrices: it sets the bases.
+func (s *ultraStats) setPrices() {
+	base := func(k int, sum uint32) int32 {
+		if s.stored>>k&1 != 0 {
+			return ultraByte
+		}
+		return ultraW(sum)
+	}
+	s.litB = ultraW(s.litSum)
+	s.tokB, s.llB = base(simdTok, s.tokSum), base(simdLL, s.llSum)
+	s.offB, s.escB = base(simdOffc, s.offSum), base(simdEsc, s.escSum)
+}
+
+// litPrice returns the price of literal b, which is at least 1 bit.
+func (s *ultraStats) litPrice(b byte) int {
+	return int(s.litB - min(s.litW[b], s.litB-256))
 }
 
 // ultraStoredStreams returns the stored bits of the operation streams whose values from first to cur put stores:
@@ -650,6 +671,7 @@ func (s *ultraStats) rescale() {
 	s.llSum = sc(s.ll[:], 11, 1)
 	s.offSum = sc(s.off[:], 11, 1)
 	s.escSum = sc(s.esc[:], 11, 1)
+	s.weigh()
 }
 
 // update adds a committed sequence to the statistics, as ultraEmitSIMD emits it.
@@ -657,6 +679,7 @@ func (s *ultraStats) update(src []byte, q ultraSeq, rep int) {
 	off, ml := int(q.off), int(q.ml)
 	for _, b := range src {
 		s.lit[b] += 2
+		s.litW[b] = ultraW(s.lit[b])
 	}
 	s.litSum += 2 * uint32(len(src))
 	t := 0
@@ -708,13 +731,14 @@ func (s *ultraStats) update(src []byte, q ultraSeq, rep int) {
 	}
 }
 
-func (s *ultraStats) addTok(v int) { s.tok[v]++; s.tokSum++ }
-func (s *ultraStats) addLL(v int)  { s.ll[v]++; s.llSum++ }
-func (s *ultraStats) addEsc(v int) { s.esc[v]++; s.escSum++ }
+func (s *ultraStats) addTok(v int) { s.tok[v]++; s.tokSum++; s.tokW[v] = s.weight(simdTok, s.tok[v]) }
+func (s *ultraStats) addLL(v int)  { s.ll[v]++; s.llSum++; s.llW[v] = s.weight(simdLL, s.ll[v]) }
+func (s *ultraStats) addEsc(v int) { s.esc[v]++; s.escSum++; s.escW[v] = s.weight(simdEsc, s.esc[v]) }
 func (s *ultraStats) addOff(off int) {
 	sym, _ := ultraOffSym(off)
 	s.off[sym]++
 	s.offSum++
+	s.offW[sym] = s.weight(simdOffc, s.off[sym])
 }
 
 // ultraOffSym returns the offset symbol of off and its count of raw bits.
@@ -802,25 +826,25 @@ func (u *ultraParser) llPrice(ll int) int {
 	if ll > simdMaxLong {
 		// emitCopyLits adds operations of simdMaxLong literals.
 		ops := (ll - 1) / simdMaxLong
-		p = ops * int(st.tokP[3]+st.llP[simdMaxLen+1]+st.escP[255])
+		p = ops * int(st.tokB-st.tokW[3]+st.llB-st.llW[simdMaxLen+1]+st.escB-st.escW[255])
 		ll -= ops * simdMaxLong
 	}
 	if ll > simdMaxLen {
-		return p + int(st.llP[simdMaxLen+1]+st.escP[ll-simdMaxLen-1])
+		return p + int(st.llB-st.llW[simdMaxLen+1]+st.escB-st.escW[ll-simdMaxLen-1])
 	}
-	return p + int(st.llP[ll])
+	return p + int(st.llB-st.llW[ll])
 }
 
 func (u *ultraParser) litPrice(pos int) int {
 	if !u.simd {
 		return ultraByte
 	}
-	return int(u.st.litP[u.src[pos]])
+	return u.st.litPrice(u.src[pos])
 }
 
 func (u *ultraParser) offPrice(off int) int {
 	s, raw := ultraOffSym(off)
-	return int(u.st.offP[s]) + raw*256
+	return int(u.st.offB-u.st.offW[s]) + raw*256
 }
 
 // relaxSIMD prices the matches ms, at most ultraSufficient long, from opt[cur], where r0 is the repeat offset
@@ -829,14 +853,16 @@ func (u *ultraParser) relaxSIMD(cur, lastPos int, ms []ultraMatch, r0 int) int {
 	opt := &u.opt
 	st := opt[cur]
 	rep, litlen := int(st.rep), int(st.litlen)
-	tokP, escP := &u.st.tokP, &u.st.escP
+	tokW, escW := &u.st.tokW, &u.st.escW
+	tokB, escB := int(u.st.tokB), int(u.st.escB)
 	minRep, minNew, opCost := u.minRep, 4, u.opCost
 	if u.short {
 		minNew = 3
 	}
 	// The offset and the token bits are the same for every length. zstd adds 51 to an operation,
-	// for fewer of them, and short parses ultraOpCost.
-	base, t0 := int(st.price)+51+opCost, 0
+	// for fewer of them, and short parses ultraOpCost. The constants of a match have the bases of the streams that
+	// its lengths take a value of.
+	base, t0 := int(st.price)+51+opCost+tokB, 0
 	if litlen > 0 {
 		t0 = 2
 	}
@@ -860,23 +886,23 @@ func (u *ultraParser) relaxSIMD(cur, lastPos int, ms []ultraMatch, r0 int) int {
 		prev = m.len
 		// A match over 32 bytes needs an offset of at least 32: 32 bytes, then a repeat,
 		// or the rest at a multiple of the offset.
-		pEsc, p32, p64, repLong := p0+int(tokP[(simdMaxLen+1)<<2|t]), 0, 0, off
+		pEsc, p32, p64, repLong := p0-int(tokW[(simdMaxLen+1)<<2|t])+escB, 0, 0, off
 		if off < simdMaxLen {
 			repLong = ultraRepAfter(off, 3*simdMaxLen)
-			p32 = p0 + int(tokP[simdMaxLen<<2|t]) + opCost
-			p64 = p32 + u.offPrice(repLong) + int(tokP[(simdMaxLen+1)<<2])
+			p32 = p0 - int(tokW[simdMaxLen<<2|t]) + opCost + tokB
+			p64 = p32 + u.offPrice(repLong) - int(tokW[(simdMaxLen+1)<<2]) + escB
 		}
 		for ml := m.len; ml >= start; ml-- {
 			price, r := 0, off
 			switch {
 			case ml <= simdMaxLen:
-				price = p0 + int(tokP[ml<<2|t])
+				price = p0 - int(tokW[ml<<2|t])
 			case off >= simdMaxLen:
-				price = pEsc + int(escP[ml-simdMaxLen-1])
+				price = pEsc - int(escW[ml-simdMaxLen-1])
 			case ml <= 2*simdMaxLen:
-				price = p32 + int(tokP[(ml-simdMaxLen)<<2|1])
+				price = p32 - int(tokW[(ml-simdMaxLen)<<2|1])
 			default:
-				price, r = p64+int(escP[ml-2*simdMaxLen-1]), repLong
+				price, r = p64-int(escW[ml-2*simdMaxLen-1]), repLong
 			}
 			pos := cur + ml
 			if pos > lastPos || price < int(opt[pos].price) {
@@ -959,7 +985,7 @@ func (u *ultraParser) relaxEnts(cur, lastPos int, es []ultraEnt) int {
 		var price int
 		if u.simd {
 			b := bits.Len(uint(e.idx+1)) - 1
-			price = int(st.price) + 51 + u.opCost + int(u.st.tokP[(simdEntCode+b)<<2|t]) + b<<8
+			price = int(st.price) + 51 + u.opCost + int(u.st.tokB-u.st.tokW[(simdEntCode+b)<<2|t]) + b<<8
 		} else {
 			// The price of opt[cur] has the header of the literals, which fused literals don't take.
 			price = int(st.price) + (entryCost(ll, int(e.idx))-ultraHdr(ll))*ultraByte
