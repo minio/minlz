@@ -1806,9 +1806,21 @@ func TestTune(t *testing.T) {
 	// -v prints every combination tried. Each is timed once per level: reached again, it keeps that timing.
 	out := mzOK(t, dir, "tune", "-v", "-beam", "3", "-time", "1ms", "-bs", "64K", "-bs.min", "16K", "-level", "xfast,2", "-min", "0", "x")
 	timed, again := map[string]bool{}, 0
+	// A round that skipped tries and found no step is tried again with all before the climb ends.
+	skipped, stepped, all := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for line := range strings.Lines(string(out)) {
 		line = strings.TrimSpace(line[strings.LastIndexByte(line, '\r')+1:])
 		level, rest, ok := strings.Cut(strings.TrimPrefix(line, "level "), " ")
+		if round, what, ok := strings.Cut(rest, ": "); ok && strings.HasPrefix(line, "level ") && strings.HasSuffix(level, ",") {
+			switch r := level + " " + round; {
+			case strings.HasPrefix(what, "tried less often:"):
+				skipped[r] = true
+			case what == "no step; trying all":
+				all[r] = true
+			default:
+				stepped[r] = true
+			}
+		}
 		if !ok || !strings.HasPrefix(line, "level ") || strings.HasSuffix(level, ",") {
 			continue
 		}
@@ -1821,7 +1833,13 @@ func TestTune(t *testing.T) {
 			timed[key] = true
 		}
 	}
-	t.Logf("%d combinations timed, %d reached again", len(timed), again)
+	for r := range skipped {
+		if !stepped[r] && !all[r] {
+			t.Errorf("level %s: no step, and not tried again with all:\n%s", r, out)
+		}
+	}
+	t.Logf("%d combinations timed, %d reached again; %d rounds skipped tries, %d tried again with all",
+		len(timed), again, len(skipped), len(all))
 	// Options don't change stored blocks, which tune tells.
 	rnd, x := make([]byte, 128<<10), uint64(1)
 	for i := range rnd {
@@ -1837,6 +1855,47 @@ func TestTune(t *testing.T) {
 	mzFail(t, dir, "is not a decoder", "tune", "-tiers", "neon", "x")
 	mzFail(t, dir, "unknown -level", "tune", "-level", "5", "x")
 	mzFail(t, dir, "-bs.min out of range", "tune", "-bs", "1M", "-bs.min", "2M", "x")
+}
+
+// TestTuneSlots checks how long tries that gained little wait: 1, 2, then at most 4 rounds, not after a step on that
+// gains half of -min or a try that qualifies, and never in a round that tries all.
+func TestTuneSlots(t *testing.T) {
+	const minGain = 0.02
+	s := newTuneSlots(4)
+	// waits returns the rounds slot k waits, running rounds without its tries.
+	waits := func(k int) int {
+		n := 0
+		for ; s.skip(k); n++ {
+			s.end(minGain)
+		}
+		return n
+	}
+	s.note(0, 0.001, false) // a step on that gains little
+	s.note(1, 0.05, false)  // a step off that doesn't qualify
+	s.note(2, 0.015, false) // a step on that gains over half of -min
+	s.end(minGain)
+	if !s.waiting() || s.skip(2) || s.skip(3) {
+		t.Fatalf("waits %v", s.wait)
+	}
+	s.all = true
+	if s.waiting() || s.skip(0) {
+		t.Fatal("a round that tries all skips")
+	}
+	s.all = false
+	for i, want := range []int{1, 2, 4, 4} {
+		if i > 0 {
+			s.note(0, -0.01, false)
+			s.end(minGain)
+		}
+		if got := waits(0); got != want {
+			t.Fatalf("miss %d: waits %d rounds, want %d", i+1, got, want)
+		}
+	}
+	s.note(0, 0.03, true)
+	s.end(minGain)
+	if s.skip(0) || s.miss[0] != 0 {
+		t.Fatalf("after a hit: wait %d, miss %d", s.wait[0], s.miss[0])
+	}
 }
 
 // TestTunePick checks the rows tune picks from the frontier by size: the first, and the largest within each size cost

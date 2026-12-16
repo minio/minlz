@@ -444,6 +444,59 @@ func (t *tuner) final(rows []tunePoint) []tunePoint {
 	return keep
 }
 
+// tuneSlots makes climb try less often what gained little: an option one step on (slot 2i) or off (2i+1), and smaller
+// (slot 2n) or larger blocks (2n+1), for n options. A slot misses if none of its tries in a round qualifies, unless it
+// is a step on that gains at least half of -min, which may qualify at the next point. It then waits 1, then 2, then at
+// most 4 rounds before it is tried again, so surprises are still found.
+type tuneSlots struct {
+	wait, miss []int
+	// Of the round: the best decode gain of the tries of each slot, NaN without tries, and whether one qualified.
+	best []float64
+	hit  []bool
+	// all tries every slot: a round that finds no step tries again with all before the climb ends.
+	all bool
+}
+
+func newTuneSlots(n int) *tuneSlots {
+	s := &tuneSlots{wait: make([]int, n), miss: make([]int, n), best: make([]float64, n), hit: make([]bool, n)}
+	for k := range s.best {
+		s.best[k] = math.NaN()
+	}
+	return s
+}
+
+// skip reports whether slot k waits this round.
+func (s *tuneSlots) skip(k int) bool { return !s.all && s.wait[k] > 0 }
+
+// waiting reports whether a slot waits this round.
+func (s *tuneSlots) waiting() bool {
+	return !s.all && slices.ContainsFunc(s.wait, func(w int) bool { return w > 0 })
+}
+
+// note records a try of slot k: its decode gain, and whether it qualified.
+func (s *tuneSlots) note(k int, gain float64, hit bool) {
+	if math.IsNaN(s.best[k]) || gain > s.best[k] {
+		s.best[k] = gain
+	}
+	s.hit[k] = s.hit[k] || hit
+}
+
+// end applies the tries of the round, with minGain as -min.
+func (s *tuneSlots) end(minGain float64) {
+	for k := range s.wait {
+		switch {
+		case math.IsNaN(s.best[k]):
+			s.wait[k] = max(s.wait[k]-1, 0)
+		case s.hit[k] || k%2 == 0 && s.best[k] >= minGain/2:
+			s.wait[k], s.miss[k] = 0, 0
+		default:
+			s.miss[k]++
+			s.wait[k] = min(1<<(s.miss[k]-1), 4)
+		}
+		s.best[k], s.hit[k] = math.NaN(), false
+	}
+}
+
 // climb returns the points it steps to from base, from up to t.beam combinations at a time. From each, it tries every
 // option one step off and one step on, and half and twice the block size, timed against it. A step off or a larger
 // block scores above all steps on if it makes the blocks smaller without slowing decoding by half of t.minGain:
@@ -453,6 +506,8 @@ func (t *tuner) final(rows []tunePoint) []tunePoint {
 // A step that changes the blocks but doesn't qualify may hide one that does: one decoder may gain nothing from a
 // length of 128 but from 64. So an option then tries its later steps, and turning it off, and the block size its
 // smaller halves and -bs, the first that qualifies counting as the step.
+// What gained little is tried less often for a while (tuneSlots); a round that finds no step without it tries again
+// with all, so the climb only ends when nothing qualifies.
 func (t *tuner) climb(base tunePoint) []tunePoint {
 	type step struct {
 		p     tunePoint
@@ -468,26 +523,41 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 	// The options that change nothing at base: the level ignores them. Elsewhere, other options can make an option
 	// change nothing (as storing every stream does shaping), so it is checked again at each point.
 	var ignored [len(encOptKeys)]bool
+	slots, nb := newTuneSlots(2*len(encOptKeys)+2), 2*len(encOptKeys)
 	for round := 1; ; round++ {
 		if t.interrupted() {
 			return path
 		}
+		skipping := slots.waiting()
+		if skipping && t.verbose {
+			var names []string
+			for k := range slots.wait {
+				switch {
+				case !slots.skip(k):
+				case k >= nb:
+					names = append(names, [2]string{"smaller blocks", "larger blocks"}[k-nb])
+				default:
+					names = append(names, encOptKeys[k/2].key+[2]string{" on", " off"}[k%2])
+				}
+			}
+			t.say("level %s, step %d: tried less often: %s", t.names[base.level], round, strings.Join(names, ", "))
+		}
 		var steps []step
-		// The steps to try: some are skipped as visited, and look-ahead adds some.
+		// The steps to try: some are skipped as visited or waiting, and look-ahead adds some.
 		n, m := 0, 0
 		for _, cur := range beam {
 			for i, k := range encOptKeys {
-				if cur.steps[i] > 0 {
+				if cur.steps[i] > 0 && !slots.skip(2*i+1) {
 					m++
 				}
-				if !ignored[i] && cur.steps[i] < max(1, k.max) {
+				if !ignored[i] && cur.steps[i] < max(1, k.max) && !slots.skip(2*i) {
 					m++
 				}
 			}
-			if cur.bs < t.bsMax {
+			if cur.bs < t.bsMax && !slots.skip(nb+1) {
 				m++
 			}
-			if cur.bs/2 >= t.bsMin {
+			if cur.bs/2 >= t.bsMin && !slots.skip(nb) {
 				m++
 			}
 		}
@@ -517,8 +587,10 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 			if t.interrupted() {
 				return path
 			}
-			// try times c against cur, unless it was timed before, and keeps it if it qualifies, which it reports.
-			try := func(c tunePoint, down bool) bool {
+			// try times c against cur, unless it was timed before, and keeps it if it qualifies, which it reports to slot k
+			// and returns. Odd slots are steps off.
+			try := func(c tunePoint, k int) bool {
+				down := k%2 == 1
 				again := " (timed before)"
 				if c.dec == nil {
 					again = ""
@@ -538,27 +610,29 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 				if t.verbose {
 					t.say("level %s %-44s size %+6.2f%% decode %+6.1f%%%s", t.names[c.level], t.label(c), 100*cost, 100*gain, again)
 				}
+				ok := true
 				switch {
 				case down && cost < 0 && gain > -t.minGain/2:
 					add(c, 1e6-cost, gain, cost)
 				case !down && gain >= t.minGain:
 					add(c, gain/max(cost, 1e-4), gain, cost)
 				default:
-					return false
+					ok = false
 				}
-				return true
+				slots.note(k, gain, ok)
+				return ok
 			}
 			// The block sizes: larger is a step off, twice then -bs; smaller a step on, halving down to -bs.min.
 			for j, bs := range []int{cur.bs * 2, t.bsMax} {
-				if bs <= cur.bs || bs > t.bsMax || j > 0 && bs == cur.bs*2 || visited[tuneKey{cur.steps, bs}] {
+				if bs <= cur.bs || bs > t.bsMax || j > 0 && bs == cur.bs*2 || visited[tuneKey{cur.steps, bs}] || slots.skip(nb+1) {
 					continue
 				}
 				progress(tunePoint{steps: cur.steps, bs: bs})
-				if try(t.point(cur.level, cur.steps, bs), true) {
+				if try(t.point(cur.level, cur.steps, bs), nb+1) {
 					break
 				}
 			}
-			for bs := cur.bs / 2; bs >= t.bsMin; bs /= 2 {
+			for bs := cur.bs / 2; bs >= t.bsMin && !slots.skip(nb); bs /= 2 {
 				if visited[tuneKey{cur.steps, bs}] {
 					continue
 				}
@@ -567,7 +641,7 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 				if c.sum == cur.sum {
 					continue
 				}
-				if float64(c.size) > float64(base.size)*(1+t.maxSize) || try(c, false) {
+				if float64(c.size) > float64(base.size)*(1+t.maxSize) || try(c, nb) {
 					break
 				}
 			}
@@ -577,9 +651,11 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 				}
 				// Steps off: one step, then off.
 				var downs []uint8
-				if s := cur.steps[i]; s > 1 {
+				switch s := cur.steps[i]; {
+				case slots.skip(2*i + 1):
+				case s > 1:
 					downs = []uint8{s - 1, 0}
-				} else if s == 1 {
+				case s == 1:
 					downs = []uint8{0}
 				}
 				for _, d := range downs {
@@ -593,13 +669,14 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 						// The option no longer changes anything: drop it.
 						c.dec = cur.dec
 						add(c, math.Inf(1), 0, 0)
+						slots.note(2*i+1, 0, true)
 						break
 					}
-					if try(c, true) {
+					if try(c, 2*i+1) {
 						break
 					}
 				}
-				if ignored[i] || cur.steps[i] >= max(1, k.max) {
+				if ignored[i] || cur.steps[i] >= max(1, k.max) || slots.skip(2*i) {
 					continue
 				}
 				st := cur.steps
@@ -612,7 +689,7 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 				}
 				// Steps on: the next that changes the blocks, then the later ones while none qualifies.
 				for c.size > 0 && float64(c.size) <= float64(base.size)*(1+t.maxSize) {
-					if !visited[c.key()] && try(c, false) {
+					if !visited[c.key()] && try(c, 2*i) {
 						break
 					}
 					for prev := c.sum; ; {
@@ -626,9 +703,20 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 				}
 			}
 		}
+		slots.end(t.minGain)
 		if len(steps) == 0 {
-			return path
+			if !skipping {
+				return path
+			}
+			// What waited may hold a step: try again with all, which mostly were timed now.
+			if t.verbose {
+				t.say("level %s, step %d: no step; trying all", t.names[base.level], round)
+			}
+			slots.all = true
+			round--
+			continue
 		}
+		slots.all = false
 		slices.SortStableFunc(steps, func(a, b step) int { return cmp.Compare(b.score, a.score) })
 		clear(beam)
 		beam = beam[:0]
