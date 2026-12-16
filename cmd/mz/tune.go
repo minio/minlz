@@ -634,8 +634,9 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 		beam = beam[:0]
 		for _, s := range steps[:min(len(steps), t.beam)] {
 			visited[s.p.key()] = true
-			t.say("level %s, step %d: %s, size %+.2f%% (%+.2f%% this step), decode %+.1f%% this step", t.names[s.p.level], round,
-				t.label(s.p), 100*(float64(s.p.size)/float64(base.size)-1), 100*s.cost, 100*s.gain)
+			t.say("level %s, step %d: %s, size %+.2f%%, decode %+.1f%% (%+.2f%%, %+.1f%% this step)", t.names[s.p.level], round,
+				t.label(s.p), 100*(float64(s.p.size)/float64(base.size)-1), 100*(geomean(s.p.dec)/geomean(base.dec)-1),
+				100*s.cost, 100*s.gain)
 			// The next round times against its blocks, which a point from t.tried doesn't have.
 			if s.p.blocks == nil {
 				s.p.blocks = t.encode(s.p.level, s.p.steps, s.p.bs).blocks
