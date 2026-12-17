@@ -716,12 +716,16 @@ func benchCompress(quiet bool, label string, wr *minlz.Writer, b []byte, buf *by
 	return wc.n, elapsed
 }
 
-// timeRuns runs f until it has run for at least a second, and returns the number of runs and the time of each.
+// benchUnit is the time a block benchmark runs for each of -bench, and the least time of each step of a stream benchmark.
+// The tests of mz, which only check that benchmarks run, shorten it.
+var benchUnit = time.Second
+
+// timeRuns runs f until it has run for at least benchUnit, and returns the number of runs and the time of each.
 // A small input takes milliseconds, which noise and the resolution of the timer skew.
 func timeRuns(f func()) (int, time.Duration) {
 	start := time.Now()
 	n := 0
-	for n == 0 || time.Since(start) < time.Second {
+	for n == 0 || time.Since(start) < benchUnit {
 		f()
 		n++
 	}
@@ -879,7 +883,7 @@ func runBenchBlock(quiet *bool, filename string, err error, bench *int, level in
 		runtime.GC()
 
 		start := time.Now()
-		end := time.Now().Add(time.Duration(*bench) * time.Second)
+		end := time.Now().Add(time.Duration(*bench) * benchUnit)
 		lastUpdate := start
 		var n int
 		for time.Now().Before(end) {
@@ -887,7 +891,7 @@ func runBenchBlock(quiet *bool, filename string, err error, bench *int, level in
 			exitErr(err)
 
 			n++
-			if !*quiet && time.Since(lastUpdate) > time.Second/6 {
+			if !*quiet && time.Since(lastUpdate) > benchUnit/6 {
 				input := float64(len(b)) * float64(n)
 				output := float64(len(compressed)) * float64(n)
 				elapsed := time.Since(start)
@@ -909,7 +913,7 @@ func runBenchBlock(quiet *bool, filename string, err error, bench *int, level in
 			var wg sync.WaitGroup
 			dsts := make([]byte, *cpu*mel)
 			start := time.Now()
-			end := time.Now().Add(time.Duration(*bench) * time.Second)
+			end := time.Now().Add(time.Duration(*bench) * benchUnit)
 			wg.Add(*cpu)
 			for i := 0; i < *cpu; i++ {
 				go func(i int) {
@@ -933,7 +937,7 @@ func runBenchBlock(quiet *bool, filename string, err error, bench *int, level in
 				ratio := input / output
 				ms := elapsed.Round(time.Millisecond)
 				fmt.Printf(" * %d -> %d bytes [%.02f%% %.03f:1]; %v, %.01fMB/s (%.1fx)          \r", len(b), len(compressed), pct, ratio, ms, mbpersec, scale)
-				time.Sleep(time.Second / 6)
+				time.Sleep(benchUnit / 6)
 			}
 			wg.Wait()
 			runtime.GC()
@@ -946,7 +950,7 @@ func runBenchBlock(quiet *bool, filename string, err error, bench *int, level in
 			fmt.Print("\n\nDecompressing block (1 thread)...\n")
 		}
 		start := time.Now()
-		end := time.Now().Add(time.Duration(*bench) * time.Second)
+		end := time.Now().Add(time.Duration(*bench) * benchUnit)
 		lastUpdate := start
 		decomp := make([]byte, 0, len(b))
 		n := 0
@@ -957,7 +961,7 @@ func runBenchBlock(quiet *bool, filename string, err error, bench *int, level in
 				exitErr(fmt.Errorf("unexpected size, want %d, got %d", len(b), len(decomp)))
 			}
 			n++
-			if !*quiet && time.Since(lastUpdate) > time.Second/6 {
+			if !*quiet && time.Since(lastUpdate) > benchUnit/6 {
 				input := float64(len(b)) * float64(n)
 				output := float64(len(compressed)) * float64(n)
 				elapsed := time.Since(start)
@@ -982,7 +986,7 @@ func runBenchBlock(quiet *bool, filename string, err error, bench *int, level in
 			var n atomic.Int64
 			var wg sync.WaitGroup
 			start := time.Now()
-			end := time.Now().Add(time.Duration(*bench) * time.Second)
+			end := time.Now().Add(time.Duration(*bench) * benchUnit)
 			wg.Add(*cpu)
 			for i := 0; i < *cpu; i++ {
 				go func(i int) {
@@ -1009,7 +1013,7 @@ func runBenchBlock(quiet *bool, filename string, err error, bench *int, level in
 				ratio := input / output
 				ms := elapsed.Round(time.Millisecond)
 				fmt.Printf(" * %d -> %d bytes [%.02f%% 1:%.03f]; %v, %.01fMB/s (%.1fx)          \r", len(b), len(compressed), pct, ratio, ms, mbpersec, scale)
-				time.Sleep(time.Second / 6)
+				time.Sleep(benchUnit / 6)
 			}
 			wg.Wait()
 			runtime.GC()

@@ -32,6 +32,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/klauspost/compress/zstd"
 	"github.com/minio/minlz"
@@ -42,6 +43,8 @@ import (
 // TestMain lets tests run the CLI in a child process, since exitErr exits.
 func TestMain(m *testing.M) {
 	if os.Getenv("MZ_TEST_RUN_MAIN") == "1" {
+		// The tests only check that benchmarks run, not their speed.
+		benchUnit = 5 * time.Millisecond
 		main()
 		os.Exit(0)
 	}
@@ -688,6 +691,7 @@ func testDictBuilt(t *testing.T, dir string, out []byte, levels ...string) []*mi
 }
 
 func TestDictBuild(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	files := map[string][]byte{}
 	for i := range 20 {
@@ -767,6 +771,7 @@ func TestDictBuild(t *testing.T) {
 }
 
 func TestDictBuildPhrases(t *testing.T) {
+	t.Parallel()
 	if strconv.IntSize == 32 {
 		t.Skip("builds at Smallest hold 10 MiB of tables per candidate dictionary and worker, too much for 32 bits")
 	}
@@ -914,6 +919,7 @@ func TestDictBuildDirs(t *testing.T) {
 }
 
 func TestDictBuildStream(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	data := testDictRecords(0, 3000)
 	testWriteFiles(t, dir, map[string][]byte{"x.json": data})
@@ -1045,6 +1051,7 @@ func TestDictSamples(t *testing.T) {
 }
 
 func TestDictBuildTables(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	testWriteFiles(t, dir, map[string][]byte{"x.json": testDictRecords(0, 20000)})
 	build := func(args ...string) ([]byte, int) {
@@ -1793,15 +1800,21 @@ func TestEncOpts(t *testing.T) {
 }
 
 func TestTune(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	testWriteFiles(t, dir, map[string][]byte{"x": testDictRecords(0, 5000)})
 	// The default prints the first row and at most one per size cost: 0.25 to 32% and -max. -all also climbs without a beam.
+	// The default runs with -v, whose steps are checked below.
+	var verbose []byte
 	for _, all := range []bool{false, true} {
-		args := []string{"tune", "-time", "1ms", "-bs", "64K", "-bs.min", "16K", "-level", "xfast,2", "-min", "0", "x"}
+		args := []string{"tune", "-v", "-time", "1ms", "-bs", "64K", "-bs.min", "16K", "-level", "xfast,2", "-min", "0", "-max", "20", "x"}
 		if all {
-			args = append(args[:1], append([]string{"-all", "-beam", "1"}, args[1:]...)...)
+			args = append(args[:1], append([]string{"-all", "-beam", "1"}, args[2:]...)...)
 		}
 		out := mzOK(t, dir, args...)
+		if !all {
+			verbose = out
+		}
 		// The rows of the table after its header: no row is larger without decoding faster.
 		_, table, ok := bytes.Cut(out, []byte("-enc.opts\n"))
 		table, use, ok2 := bytes.Cut(table, []byte("\nTo use a row, copy its last column into mz c, leaving -enc.opts out for (none), for example:\n$ mz "))
@@ -1855,7 +1868,7 @@ func TestTune(t *testing.T) {
 		}
 	}
 	// -v prints every combination tried. Each is timed once per level: reached again, it keeps that timing.
-	out := mzOK(t, dir, "tune", "-v", "-beam", "3", "-time", "1ms", "-bs", "64K", "-bs.min", "16K", "-level", "xfast,2", "-min", "0", "x")
+	out := verbose
 	timed, again, passed := map[string]bool{}, 0, 0
 	// A round that skipped tries and found no step is tried again with all before the climb ends.
 	skipped, stepped, all := map[string]bool{}, map[string]bool{}, map[string]bool{}
