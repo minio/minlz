@@ -206,7 +206,8 @@ func mainTune(args []string) {
 on this CPU, and the block size of streams: smaller blocks may decode faster.
 For each of -level it starts without options, in blocks of -bs, and takes one
 step at a time: an option step, or half the block size, the one that gains the
-most decode speed for its size, while a step gains at least -min percent. It also
+most decode speed for its size, while a step gains at least -min percent, and
+then tells why it stopped. It also
 drops options and halvings that stopped paying, and follows the -beam best steps
 at a time, as 1a, 1b and so on: 2a (from 1b) continues 1b, and a step without
 "from" continues the one of its letter. Of the encodings that no other beats on
@@ -531,10 +532,16 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 	// change nothing (as storing every stream does shaping), so it is checked again at each point.
 	var ignored [len(encOptKeys)]bool
 	slots, nb := newTuneSlots(2*len(encOptKeys)+2), 2*len(encOptKeys)
+	over := func(c tunePoint) bool { return float64(c.size) > float64(base.size)*(1+t.maxSize) }
 	for round := 1; ; round++ {
 		if t.stopped.Load() {
 			return path
 		}
+		// Why a round finds no step, which the climb tells when it ends: steps that qualified but not when timed
+		// again, else the step on that gained most, and whether steps were left out by t.maxSize.
+		var dropped []string
+		var most step
+		overMax := false
 		skipping := slots.waiting()
 		if skipping && t.verbose {
 			var names []string
@@ -608,6 +615,9 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 					t.say("level %s %-44s size %+6.2f%% decode %+6.1f%%%s", t.names[c.level], t.label(c), 100*cost, 100*gain, again)
 				}
 				ok := t.qualifies(down, gain, cost)
+				if !down && (most.p.size == 0 || gain > most.gain) {
+					most = step{p: c, gain: gain, cost: cost}
+				}
 				if ok {
 					score := gain / max(cost, 1e-4)
 					if down {
@@ -637,7 +647,11 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 				if c.sum == cur.sum {
 					continue
 				}
-				if float64(c.size) > float64(base.size)*(1+t.maxSize) || try(c, nb) {
+				if over(c) {
+					overMax = true
+					break
+				}
+				if try(c, nb) {
 					break
 				}
 			}
@@ -684,7 +698,7 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 					continue
 				}
 				// Steps on: the next that changes the blocks, then the later ones while none qualifies.
-				for c.size > 0 && float64(c.size) <= float64(base.size)*(1+t.maxSize) {
+				for c.size > 0 && !over(c) {
 					if !visited[c.key()] && try(c, 2*i) {
 						break
 					}
@@ -697,6 +711,7 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 						progress(c)
 					}
 				}
+				overMax = overMax || c.size > 0 && over(c)
 			}
 		}
 		// The best of many timings is likely to have been timed lucky. So the best, at most 2*t.beam, are timed again
@@ -734,6 +749,7 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 				q.blocks = nil
 				t.tried[q.key()] = q
 				if !ok {
+					dropped = append(dropped, fmt.Sprintf("%s decode %+.1f%%, timed again %+.1f%%", t.label(m.p), 100*s.gain, 100*m.gain))
 					continue
 				}
 				s.p, s.gain = m.p, m.gain
@@ -744,6 +760,17 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 		slots.end(t.minGain)
 		if len(steps) == 0 {
 			if !skipping {
+				why := fmt.Sprintf("no step gains %g%% decode speed", 100*t.minGain)
+				switch {
+				case len(dropped) > 0:
+					why = "the steps that qualified didn't when timed again: " + strings.Join(dropped, "; ")
+				case most.p.size > 0:
+					why += fmt.Sprintf(", the most was %s with %+.1f%% for %+.2f%% size", t.label(most.p), 100*most.gain, 100*most.cost)
+				}
+				if overMax {
+					why += fmt.Sprintf("; steps past -max %g%% size weren't tried", 100*t.maxSize)
+				}
+				t.say("level %s, step %d: done: %s", t.names[base.level], round, why)
 				return path
 			}
 			// What waited may hold a step: try again with all, which mostly were timed now.

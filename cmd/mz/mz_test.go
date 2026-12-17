@@ -1825,6 +1825,8 @@ func TestTune(t *testing.T) {
 	// A round that skipped tries and found no step is tried again with all before the climb ends.
 	skipped, stepped, all := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	named, stepName := map[string]bool{}, regexp.MustCompile(`^step (\d+)([a-z]+)(?: \(from (\d+[a-z]+)\))?$`)
+	// Each level tells why it is done, in the round after its last step.
+	doneAt, lastStep := map[string]int{}, map[string]int{}
 	for line := range strings.Lines(string(out)) {
 		line = strings.TrimSpace(line[strings.LastIndexByte(line, '\r')+1:])
 		level, rest, ok := strings.Cut(strings.TrimPrefix(line, "level "), " ")
@@ -1834,6 +1836,8 @@ func TestTune(t *testing.T) {
 				skipped[r] = true
 			case what == "no step; trying all":
 				all[r] = true
+			case strings.HasPrefix(what, "done: "):
+				doneAt[level], _ = strconv.Atoi(strings.TrimPrefix(round, "step "))
 			default:
 				// Steps name their combination, and the one of the round before that they continue unless it has their letter.
 				m := stepName.FindStringSubmatch(round)
@@ -1842,9 +1846,11 @@ func TestTune(t *testing.T) {
 				}
 				stepped[level+" step "+m[1]], named[level+" "+m[1]+m[2]] = true, true
 				from := m[3]
-				if n, _ := strconv.Atoi(m[1]); from == "" && n > 1 {
+				n, _ := strconv.Atoi(m[1])
+				if from == "" && n > 1 {
 					from = strconv.Itoa(n-1) + m[2]
 				}
+				lastStep[level] = max(lastStep[level], n)
 				if from != "" && !named[level+" "+from] {
 					t.Errorf("%s %s continues no step:\n%s", level, round, out)
 				}
@@ -1870,6 +1876,14 @@ func TestTune(t *testing.T) {
 	for r := range skipped {
 		if !stepped[r] && !all[r] {
 			t.Errorf("level %s: no step, and not tried again with all:\n%s", r, out)
+		}
+	}
+	if len(doneAt) != 2 {
+		t.Errorf("%d levels tell they are done, want 2:\n%s", len(doneAt), out)
+	}
+	for level, n := range doneAt {
+		if n != lastStep[level]+1 {
+			t.Errorf("level %s done at step %d, after step %d:\n%s", level, n, lastStep[level], out)
 		}
 	}
 	t.Logf("%d combinations timed, %d reached again, %d steps timed again; %d rounds skipped tries, %d tried again with all",

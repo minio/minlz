@@ -383,7 +383,8 @@ Each step is the one that gains the most decompression speed for its size, timed
 until no step gains `-min` percent (2). A step is timed again before it is taken, as the best of many timings
 is often a lucky one. It also drops options that stopped paying, and follows the best `-beam` (2) combinations at a time.
 Their lines name them 1a, 1b and so on: `step 2a (from 1b)` continues 1b, and a step without `from` continues the one
-of its letter.
+of its letter. When it stops, it says why: no step gained `-min` percent (with the most one did), or the steps that did
+didn't when timed again (with both timings), and whether steps were left out by `-max`.
 
 At the end it times the encodings that no other beats on both size and speed against the smallest,
 and prints the fastest within a size cost of 0.25, 0.5, 1, 2, 4, 8, 16 and 32% and `-max` (50%).
