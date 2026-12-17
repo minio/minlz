@@ -1036,11 +1036,14 @@ func tuneCommand(p tunePoint, inputs []string) string {
 	if p.steps != (encSteps{}) {
 		cmd = append(cmd, "-enc.opts="+p.steps.String())
 	}
-	// Options end at the first input, unless it reads as one. "-" is stdin.
-	if len(inputs) > 0 && len(inputs[0]) > 1 && inputs[0][0] == '-' {
-		cmd = append(cmd, "--")
-	}
-	for _, in := range inputs {
+	// Options end at the first input, unless it reads as one. tune opens "-" as a file, which mz c takes as stdin.
+	for i, in := range inputs {
+		switch {
+		case in == "-":
+			in = "./-"
+		case i == 0 && strings.HasPrefix(in, "-"):
+			cmd = append(cmd, "--")
+		}
 		cmd = append(cmd, shellArg(in))
 	}
 	return strings.Join(cmd, " ")

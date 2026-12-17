@@ -1970,7 +1970,8 @@ func TestTuneCommand(t *testing.T) {
 	}{
 		{tunePoint{level: minlz.LevelBalancedSIMD, bs: 8 << 20}, []string{"silesia.tar"}, "mz c -2 -bs=8M silesia.tar"},
 		{tunePoint{level: minlz.LevelSuperFastSIMD, bs: 64 << 10, steps: st}, []string{"a", "b"}, "mz c -xfast -bs=64K -enc.opts=split=1,shape a b"},
-		{tunePoint{level: minlz.LevelUltraSIMD, bs: 1 << 20}, []string{"-"}, "mz c -ultra -bs=1M -"},
+		// tune opens "-" as a file, which mz c takes as stdin.
+		{tunePoint{level: minlz.LevelUltraSIMD, bs: 1 << 20}, []string{"-", "-x"}, "mz c -ultra -bs=1M ./- -x"},
 		// mz c reads options up to the first input.
 		{tunePoint{level: minlz.LevelFastestSIMD, bs: 1 << 20}, []string{"-x", "-y"}, "mz c -1 -bs=1M -- -x -y"},
 		{tunePoint{level: minlz.LevelSmallestSIMD, bs: 1 << 20}, []string{"a b", "a$b", "it's", "dir/f-1.2_x+y,z@h:p"},
