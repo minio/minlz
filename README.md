@@ -356,6 +356,7 @@ For example, on silesia.tar on a Ryzen 9 9950X, which took 15 minutes:
 $ mz tune silesia.tar
 Tuning on 128.00 MiB of silesia.tar, in blocks of 8M down to 1M. Decoders: AVX-512.
 Keep the machine otherwise idle until tuning is done: other work skews the timings.
+
 level 2, step 1a: shape, size +0.22%, decode +4.8% (+0.22%, +4.8% this step)
 level 2, step 1b: split=1, size +0.50%, decode +3.5% (+0.50%, +3.5% this step)
 level 2, step 2a (from 1b): split=1,bigchunks, size +0.61%, decode +6.5% (+0.11%, +2.9% this step)

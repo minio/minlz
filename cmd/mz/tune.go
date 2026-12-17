@@ -308,7 +308,7 @@ Options:`)
 	}
 	fmt.Printf("Tuning on %s of %s, in blocks of %s down to %s. Decoders: %s.\n", humanSize(int64(len(data))), strings.Join(names, ", "),
 		bsString(t.bsMax), bsString(t.bsMin), tierNames)
-	t.say("Keep the machine otherwise idle until tuning is done: other work skews the timings.")
+	t.say("Keep the machine otherwise idle until tuning is done: other work skews the timings.\n")
 	rows, base := t.tune(levels)
 	printTune(rows, base, t, fs.Args())
 }
