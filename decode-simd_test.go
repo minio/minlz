@@ -760,8 +760,8 @@ var simdTierDecoders, simdTierEncoders [kernel.TierNEON + 1]sync.Pool
 // another forced tier would run that tier.
 func simdTier(t *testing.T, name string, pv kernel.Tier, f func(t *testing.T)) {
 	dp, ep := &simdTierDecoders[pv], &simdTierEncoders[pv]
-	simdDecoders, simdEncoders = sync.Pool{New: dp.Get}, sync.Pool{New: ep.Get}
-	defer func() { simdDecoders, simdEncoders = sync.Pool{}, sync.Pool{} }()
+	simdDecoders, simdEncoders, simdBigEncoders = sync.Pool{New: dp.Get}, sync.Pool{New: ep.Get}, sync.Pool{New: ep.Get}
+	defer func() { simdDecoders, simdEncoders, simdBigEncoders = sync.Pool{}, sync.Pool{}, sync.Pool{} }()
 	t.Run(name, func(t *testing.T) {
 		f(t)
 		// On the goroutine that ran f, Get mostly returns a coder that f used.

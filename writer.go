@@ -169,6 +169,7 @@ type Writer struct {
 	appendIndex       bool
 	genIndex          bool
 	level             int
+	encOpts           encodeOpts
 }
 
 type result struct {
@@ -734,7 +735,7 @@ func (w *Writer) encodeBlock(dst, src []byte) int {
 			if len(uncompressed) <= simdMinSaving {
 				return 0
 			}
-			n = encodeBlockSIMDDict(dst[chunkHeaderSize+simdHashSize:], src, w.level, d, nil)
+			n = encodeBlockSIMDDict(dst[chunkHeaderSize+simdHashSize:], src, w.level, d, nil, w.encOpts)
 			if n == 0 {
 				return 0
 			}
@@ -1407,6 +1408,19 @@ func WriterLevel(n int) WriterOption {
 			return nil
 		}
 		return ErrInvalidLevel
+	}
+}
+
+// WriterEncodeOptions sets options of how blocks are encoded, as EncodeOpt takes them.
+// They add to the options of earlier calls.
+func WriterEncodeOptions(opts ...EncodeOption) WriterOption {
+	return func(w *Writer) error {
+		for _, opt := range opts {
+			if err := opt(&w.encOpts); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 }
 

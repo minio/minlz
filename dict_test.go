@@ -3936,7 +3936,7 @@ func TestDictTableSink(t *testing.T) {
 			var dicts, ents int
 			for _, src := range srcs {
 				s := dictSink{tables: true}
-				b, err := d.encodeSIMDSink(nil, src, level, &s)
+				b, err := d.encodeSIMDSink(nil, src, level, &s, encodeOpts{})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -4420,7 +4420,7 @@ func TestDictTablesModel(t *testing.T) {
 		checked, dicts := 0, 0
 		for _, src := range test {
 			s := dictSink{tables: true}
-			if _, err := dt.encodeSIMDSink(nil, src, level, &s); err != nil {
+			if _, err := dt.encodeSIMDSink(nil, src, level, &s, encodeOpts{}); err != nil {
 				t.Fatal(err)
 			}
 			var have [simdLits + 1]bool

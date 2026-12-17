@@ -928,7 +928,7 @@ func dictEncodeGo(d *Dict, dst, src []byte, level int, s *dictSink) ([]byte, err
 	case d == nil:
 		return encodeGoPlain(dst, src, level, s)
 	case isSIMDLevel(level):
-		return d.encodeSIMDSink(dst, src, level, s)
+		return d.encodeSIMDSink(dst, src, level, s, encodeOpts{})
 	}
 	return d.encodeMinLZ(dst, src, level, s)
 }
@@ -978,7 +978,7 @@ func encodeGoPlain(dst, src []byte, level int, s *dictSink) ([]byte, error) {
 		m = encodeBlockUltra(dst[h:], src)
 	case LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD,
 		LevelSuperFastSIMD | LevelSIMDDelta, LevelFastestSIMD | LevelSIMDDelta, LevelBalancedSIMD | LevelSIMDDelta:
-		m = encodeBlockSIMDDict(dst[h:], src, level, nil, s)
+		m = encodeBlockSIMDDict(dst[h:], src, level, nil, s, encodeOpts{})
 	default:
 		return nil, ErrInvalidLevel
 	}

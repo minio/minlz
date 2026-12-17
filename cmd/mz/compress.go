@@ -49,6 +49,7 @@ func mainCompress(args []string) {
 		ultra              = fs.Bool("ultra", false, "Compress the most, about 20 times slower than -3, up to 75 times on very compressible data. Needs about 180MB of memory per -cpu thread with 8MB blocks, 125MB with -classic")
 		classic            = fs.Bool("classic", false, "Write classic MinLZ blocks, which all MinLZ decoders can read. Without it, SIMD blocks are written, which need a decoder for MinLZ format specification v1.1. With -dict, both need v1.2")
 		simdDelta          = fs.Bool("simd.delta", false, "Store SIMD literals as deltas, mainly for binary data. Not with -classic, -0, -3 or -ultra, which decide themselves")
+		encOpts            = fs.String("enc.opts", "", encOptsUsage)
 		dictFile           = fs.String("dict", "", "Compress with the dictionary in this file. Streams include it, so they decompress without the file")
 		dictByID           = fs.Bool("dict.id", false, "With -dict, streams only name the dictionary, so decompressing them needs the dictionary file too")
 		recomp             = fs.Bool("recomp", false, "Recompress MinLZ, Snappy or S2 input")
@@ -158,7 +159,13 @@ Options:`)
 			level |= minlz.LevelSIMDDelta
 		}
 	}
+	steps, err := parseEncOpts(*encOpts)
+	exitErr(err)
+	eo := steps.opts()
 	opts := []minlz.WriterOption{minlz.WriterBlockSize(blockSizeInt), minlz.WriterConcurrency(*cpu), minlz.WriterPadding(padInt), minlz.WriterLevel(level), minlz.WriterAddIndex(*index)}
+	if len(eo) > 0 {
+		opts = append(opts, minlz.WriterEncodeOptions(eo...))
+	}
 	var dict *minlz.Dict
 	var dictOpt minlz.WriterOption
 	if *dictFile != "" {
@@ -318,7 +325,7 @@ Options:`)
 
 	*quiet = *quiet || *stdout
 	if *bench > 0 {
-		err = runBench(files, block, quiet, err, bench, level, cpu, verify, wr, plain, dict)
+		err = runBench(files, block, quiet, err, bench, level, cpu, verify, wr, plain, dict, eo)
 		return
 	}
 	ext := minlzExt
@@ -352,7 +359,7 @@ Options:`)
 	}
 	for _, filename := range files {
 		if *block {
-			processBlock(recomp, filename, ext, out, quiet, err, stdout, safe, level, verify, remove, dict)
+			processBlock(recomp, filename, ext, out, quiet, err, stdout, safe, level, verify, remove, dict, eo)
 		} else {
 			processStream(filename, streamOpts)
 		}
@@ -557,7 +564,7 @@ func replaceFile(tmp, dst string, mode os.FileMode) error {
 	return err
 }
 
-func processBlock(recomp *bool, filename string, ext string, outFile *string, quiet *bool, err error, stdout *bool, safe *bool, level int, verify *bool, remove *bool, dict *minlz.Dict) {
+func processBlock(recomp *bool, filename string, ext string, outFile *string, quiet *bool, err error, stdout *bool, safe *bool, level int, verify *bool, remove *bool, dict *minlz.Dict, eo []minlz.EncodeOption) {
 	if *recomp {
 		exitErr(errors.New("cannot recompress blocks (yet)"))
 	}
@@ -581,9 +588,10 @@ func processBlock(recomp *bool, filename string, ext string, outFile *string, qu
 		file, _, mode := openFile(filename, false)
 		defer closeOnce.Do(func() { file.Close() })
 		inBytes := readBlock(file, level, dict)
-		encode, decode := minlz.Encode, minlz.Decode
+		encode := func(dst, src []byte, level int) ([]byte, error) { return minlz.EncodeOpt(dst, src, level, eo...) }
+		decode := minlz.Decode
 		if dict != nil {
-			encode = func(dst, src []byte, level int) ([]byte, error) { return dict.Encode(dst, src, level) }
+			encode = func(dst, src []byte, level int) ([]byte, error) { return dict.Encode(dst, src, level, eo...) }
 			decode = dict.Decode
 		}
 		exitErr(err)
@@ -661,7 +669,7 @@ func readBlock(r io.Reader, level int, dict *minlz.Dict) []byte {
 }
 
 // runBench benchmarks wr, and with a dictionary also plain, which compresses without it.
-func runBench(files []string, block *bool, quiet *bool, err error, bench *int, level int, cpu *int, verify *bool, wr, plain *minlz.Writer, dict *minlz.Dict) error {
+func runBench(files []string, block *bool, quiet *bool, err error, bench *int, level int, cpu *int, verify *bool, wr, plain *minlz.Writer, dict *minlz.Dict, eo []minlz.EncodeOption) error {
 	debug.SetGCPercent(10)
 	var ropts []minlz.ReaderOption
 	if dict != nil {
@@ -670,7 +678,7 @@ func runBench(files []string, block *bool, quiet *bool, err error, bench *int, l
 	dec := minlz.NewReader(nil, ropts...)
 	for _, filename := range files {
 		if *block {
-			err = runBenchBlock(quiet, filename, err, bench, level, cpu, verify, wr, dict)
+			err = runBenchBlock(quiet, filename, err, bench, level, cpu, verify, wr, dict, eo)
 		} else {
 			err = runBenchStream(quiet, filename, err, bench, verify, wr, plain, dec, cpu)
 		}
@@ -824,7 +832,7 @@ func runBenchStream(quiet *bool, filename string, err error, bench *int, verify 
 	return err
 }
 
-func runBenchBlock(quiet *bool, filename string, err error, bench *int, level int, cpu *int, verify *bool, wr *minlz.Writer, dict *minlz.Dict) error {
+func runBenchBlock(quiet *bool, filename string, err error, bench *int, level int, cpu *int, verify *bool, wr *minlz.Writer, dict *minlz.Dict, eo []minlz.EncodeOption) error {
 	if !*quiet {
 		fmt.Print("Reading ", filename, "...")
 	}
@@ -837,10 +845,11 @@ func runBenchBlock(quiet *bool, filename string, err error, bench *int, level in
 		label string
 		enc   func(dst, src []byte, level int) ([]byte, error)
 	}
-	encs, decode := []benchEnc{{"", minlz.Encode}}, minlz.Decode
+	plain := func(dst, src []byte, level int) ([]byte, error) { return minlz.EncodeOpt(dst, src, level, eo...) }
+	encs, decode := []benchEnc{{"", plain}}, minlz.Decode
 	if dict != nil {
-		withDict := func(dst, src []byte, level int) ([]byte, error) { return dict.Encode(dst, src, level) }
-		encs, decode = []benchEnc{{" without dictionary", minlz.Encode}, {" with dictionary", withDict}}, dict.Decode
+		withDict := func(dst, src []byte, level int) ([]byte, error) { return dict.Encode(dst, src, level, eo...) }
+		encs, decode = []benchEnc{{" without dictionary", plain}, {" with dictionary", withDict}}, dict.Decode
 	}
 	mel := minlz.MaxEncodedLen(len(b))
 	compressed := make([]byte, mel)

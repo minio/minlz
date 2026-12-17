@@ -357,7 +357,18 @@ func (s *simdDecoder) decode(dst, block []byte, h *xxh3.Hasher) bool {
 		dst[0] = 0
 	}
 	st := [4]int{base, 0, rep, 0}
-	if lz > 0 && !s.ops(dst, body, int(lz), limit, size, &st, &lr, h) {
+	if lz == 0 {
+		// Without operations the literals are the output, so they decode to it directly.
+		out := dst[base-o:]
+		if !s.direct(&lr, out) || lr.pos != lr.end || len(out) == 0 && s.dict == nil {
+			return false
+		}
+		if h != nil {
+			h.Write(out)
+		}
+		return true
+	}
+	if !s.ops(dst, body, int(lz), limit, size, &st, &lr, h) {
 		return false
 	}
 	if len(lr.recs) > 0 && !s.fill(&lr, 0, math.MaxInt, size) {
@@ -421,6 +432,26 @@ func (s *simdDecoder) fill(r *simdReader, l, need, size int) bool {
 	clear(lits[len(lits) : len(lits)+simdPad])
 	s.lits = lits
 	return true
+}
+
+// direct decodes the literal blocks of r to out, the output of a block without operations.
+func (s *simdDecoder) direct(r *simdReader, out []byte) bool {
+	n := 0
+	for len(r.recs) > 0 {
+		if s.litBlocks == simdMaxLitBlocks {
+			return false
+		}
+		s.litBlocks++
+		v, nv, stored, ok := s.stream(r, simdLits, 1, min(pivco.MaxBlockSize, len(out)-n), out[n:])
+		if !ok {
+			return false
+		}
+		if stored {
+			copy(out[n:], v[:nv])
+		}
+		n += nv
+	}
+	return n == len(out)
 }
 
 // chunkLits returns the literals for a chunk that reads literals a to b, and the position of their first literal.

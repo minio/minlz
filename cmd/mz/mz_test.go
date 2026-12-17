@@ -1662,3 +1662,262 @@ func TestDictLevelAliases(t *testing.T) {
 		}
 	}
 }
+
+func TestEncOpts(t *testing.T) {
+	for _, c := range []struct {
+		in, want string // The steps as -enc.opts takes them, or a part of the error.
+		err      bool
+	}{
+		{"", "(none)", false},
+		{"shape=0,ent=0", "(none)", false},
+		{"split=1,ent=2,shape", "split=1,ent=2,shape", false},
+		{"shape, minmatch=4 ,noov", "noov=1,shape,minmatch=4", false},
+		{"split", "split=1", false},
+		{"opcost=4,near=1,backref=3", "opcost=4,near,backref=3", false},
+		{"foo", `unknown option "foo"`, true},
+		{"split=3", "split=3: must be 0 to 2", true},
+		{"split = 1, shape", "split=1,shape", false},
+		{"split=1,split=0", "split given twice", true},
+		{"shape=2", "shape=2: must be 0 to 1", true},
+		{"ent=-1", "must be 0 to 6", true},
+		{"ent=x", "must be 0 to 6", true},
+	} {
+		st, err := parseEncOpts(c.in)
+		if c.err {
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("%q: got %v, want an error with %q", c.in, err, c.want)
+			}
+			continue
+		}
+		if err != nil || st.String() != c.want {
+			t.Errorf("%q: got %q, %v, want %q", c.in, st, err, c.want)
+		}
+		if back, err := parseEncOpts(st.String()); c.want != "(none)" && (err != nil || back != st) {
+			t.Errorf("%q: %q parses to %q, %v", c.in, st, back, err)
+		}
+	}
+	// The steps are those the library takes.
+	for _, k := range encOptKeys {
+		if _, err := minlz.EncodeOpt(nil, []byte("abcabcabc"), minlz.LevelBalancedSIMD, k.opt(max(1, k.max))); err != nil {
+			t.Errorf("%s=%d: %v", k.key, max(1, k.max), err)
+		}
+		if _, err := minlz.EncodeOpt(nil, []byte("abcabcabc"), minlz.LevelBalancedSIMD, k.opt(k.max+1)); k.max > 0 && err == nil {
+			t.Errorf("%s=%d: no error", k.key, k.max+1)
+		}
+	}
+
+	// Streams, blocks and -bench take the options: storing every stream makes the output larger.
+	dir := t.TempDir()
+	data := testDictRecords(0, 20000)
+	testWriteFiles(t, dir, map[string][]byte{"x": data})
+	size := func(name string) int64 {
+		st, err := os.Stat(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st.Size()
+	}
+	for _, block := range []bool{false, true} {
+		args := []string{"c", "-q"}
+		if block {
+			args = append(args, "-block")
+		}
+		mzOK(t, dir, append(args, "-o", "plain", "x")...)
+		mzOK(t, dir, append(args, "-enc.opts", "ent=6,split=2", "-o", "opts", "x")...)
+		if size("opts") <= size("plain") {
+			t.Errorf("block %v: %d bytes with ent=6, %d without", block, size("opts"), size("plain"))
+		}
+		b, err := os.ReadFile(filepath.Join(dir, "opts"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []byte
+		if block {
+			got, err = minlz.Decode(nil, b)
+		} else {
+			got, err = io.ReadAll(minlz.NewReader(bytes.NewReader(b)))
+		}
+		if err != nil || !bytes.Equal(got, data) {
+			t.Errorf("block %v: round trip: %v", block, err)
+		}
+	}
+	// -bench applies them: storing every stream compresses less.
+	benchSize := func(args ...string) int {
+		out := mzOK(t, dir, append([]string{"c", "-bench", "1", "-block", "-cpu", "1"}, args...)...)
+		m := regexp.MustCompile(`\d+ -> (\d+) bytes`).FindAllSubmatch(out, -1)
+		if len(m) == 0 {
+			t.Fatalf("-bench %v:\n%s", args, out)
+		}
+		n, _ := strconv.Atoi(string(m[0][1]))
+		return n
+	}
+	if plain, opts := benchSize("x"), benchSize("-enc.opts", "ent=6", "x"); opts <= plain {
+		t.Errorf("-bench: %d bytes with ent=6, %d without", opts, plain)
+	}
+	mzFail(t, dir, "split=9: must be 0 to 2", "c", "-enc.opts", "split=9", "x")
+}
+
+func TestTune(t *testing.T) {
+	dir := t.TempDir()
+	testWriteFiles(t, dir, map[string][]byte{"x": testDictRecords(0, 5000)})
+	// The default prints the first row and at most one per size cost: 0.25 to 32% and -max. -all also climbs without a beam.
+	for _, all := range []bool{false, true} {
+		args := []string{"tune", "-time", "1ms", "-bs", "64K", "-bs.min", "16K", "-level", "xfast,2", "-min", "0", "x"}
+		if all {
+			args = append(args[:1], append([]string{"-all", "-beam", "1"}, args[1:]...)...)
+		}
+		out := mzOK(t, dir, args...)
+		// The rows of the table after its header: no row is larger without decoding faster.
+		_, table, ok := bytes.Cut(out, []byte("-enc.opts\n"))
+		if !ok {
+			t.Fatalf("no table:\n%s", out)
+		}
+		var rows int
+		var lastSize, lastDec float64
+		for line := range strings.Lines(string(table)) {
+			f := strings.Fields(line)
+			// Encodes of under a millisecond print no speed.
+			if len(f) == 9 && f[6] == "-" {
+				f = slices.Insert(f, 7, "")
+			}
+			if len(f) != 10 {
+				t.Fatalf("row %q:\n%s", line, out)
+			}
+			size, _ := strconv.ParseFloat(strings.TrimSuffix(f[1], "%"), 64)
+			dec, _ := strconv.ParseFloat(f[3], 64)
+			// Rows that the race finds faster can print the same rounded speed.
+			if rows > 0 && (size < lastSize || dec < lastDec) {
+				t.Errorf("-all %v: row %q after size %.2f%%, decode %.0f MB/s", all, line, lastSize, lastDec)
+			}
+			if bs, err := toSize(f[8]); err != nil || bs < 16<<10 || bs > 64<<10 {
+				t.Errorf("-all %v: row %q: block size %s", all, line, f[8])
+			}
+			if _, err := parseEncOpts(f[9]); f[9] != "(none)" && err != nil {
+				t.Errorf("-all %v: row %q: %v", all, line, err)
+			}
+			rows, lastSize, lastDec = rows+1, size, dec
+		}
+		// A single row is a correct result: the final timing can find no row faster than the first. TestTunePick
+		// checks the rows picked by size.
+		if rows < 1 || !all && rows > 10 {
+			t.Errorf("-all %v: %d rows:\n%s", all, rows, out)
+		}
+	}
+	// -v prints every combination tried. Each is timed once per level: reached again, it keeps that timing.
+	out := mzOK(t, dir, "tune", "-v", "-beam", "3", "-time", "1ms", "-bs", "64K", "-bs.min", "16K", "-level", "xfast,2", "-min", "0", "x")
+	timed, again, retimed := map[string]bool{}, 0, 0
+	// A round that skipped tries and found no step is tried again with all before the climb ends.
+	skipped, stepped, all := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	for line := range strings.Lines(string(out)) {
+		line = strings.TrimSpace(line[strings.LastIndexByte(line, '\r')+1:])
+		level, rest, ok := strings.Cut(strings.TrimPrefix(line, "level "), " ")
+		if round, what, ok := strings.Cut(rest, ": "); ok && strings.HasPrefix(line, "level ") && strings.HasSuffix(level, ",") {
+			switch r := level + " " + round; {
+			case strings.HasPrefix(what, "tried less often:"):
+				skipped[r] = true
+			case what == "no step; trying all":
+				all[r] = true
+			default:
+				stepped[r] = true
+			}
+		}
+		if !ok || !strings.HasPrefix(line, "level ") || strings.HasSuffix(level, ",") {
+			continue
+		}
+		label, _, _ := strings.Cut(rest, " size ")
+		key := level + " " + strings.TrimSpace(label)
+		switch {
+		case strings.Contains(line, "(timed again "):
+			// The steps a round takes are timed again.
+			retimed++
+		case strings.HasSuffix(line, "(timed before)"):
+			again++
+		case timed[key]:
+			t.Errorf("%s timed twice:\n%s", key, out)
+		default:
+			timed[key] = true
+		}
+	}
+	for r := range skipped {
+		if !stepped[r] && !all[r] {
+			t.Errorf("level %s: no step, and not tried again with all:\n%s", r, out)
+		}
+	}
+	t.Logf("%d combinations timed, %d reached again, %d steps timed again; %d rounds skipped tries, %d tried again with all",
+		len(timed), again, retimed, len(skipped), len(all))
+	// Options don't change stored blocks, which tune tells.
+	rnd, x := make([]byte, 128<<10), uint64(1)
+	for i := range rnd {
+		x ^= x << 13
+		x ^= x >> 7
+		x ^= x << 17
+		rnd[i] = byte(x >> 32)
+	}
+	testWriteFiles(t, dir, map[string][]byte{"rnd": rnd})
+	if out := mzOK(t, dir, "tune", "-time", "1ms", "-bs", "64K", "-bs.min", "32K", "-level", "xfast", "rnd"); !bytes.Contains(out, []byte("doesn't compress")) {
+		t.Errorf("random input:\n%s", out)
+	}
+	mzFail(t, dir, "is not a decoder", "tune", "-tiers", "neon", "x")
+	mzFail(t, dir, "unknown -level", "tune", "-level", "5", "x")
+	mzFail(t, dir, "-bs.min out of range", "tune", "-bs", "1M", "-bs.min", "2M", "x")
+}
+
+// TestTuneSlots checks how long tries that gained little wait: 1, 2, then at most 4 rounds, not after a step on that
+// gains half of -min or a try that qualifies, and never in a round that tries all.
+func TestTuneSlots(t *testing.T) {
+	const minGain = 0.02
+	s := newTuneSlots(4)
+	// waits returns the rounds slot k waits, running rounds without its tries.
+	waits := func(k int) int {
+		n := 0
+		for ; s.skip(k); n++ {
+			s.end(minGain)
+		}
+		return n
+	}
+	s.note(0, 0.001, false) // a step on that gains little
+	s.note(1, 0.05, false)  // a step off that doesn't qualify
+	s.note(2, 0.015, false) // a step on that gains over half of -min
+	s.end(minGain)
+	if !s.waiting() || s.skip(2) || s.skip(3) {
+		t.Fatalf("waits %v", s.wait)
+	}
+	s.all = true
+	if s.waiting() || s.skip(0) {
+		t.Fatal("a round that tries all skips")
+	}
+	s.all = false
+	for i, want := range []int{1, 2, 4, 4} {
+		if i > 0 {
+			s.note(0, -0.01, false)
+			s.end(minGain)
+		}
+		if got := waits(0); got != want {
+			t.Fatalf("miss %d: waits %d rounds, want %d", i+1, got, want)
+		}
+	}
+	s.note(0, 0.03, true)
+	s.end(minGain)
+	if s.skip(0) || s.miss[0] != 0 {
+		t.Fatalf("after a hit: wait %d, miss %d", s.wait[0], s.miss[0])
+	}
+}
+
+// TestTunePick checks the rows tune picks from the frontier by size: the first, and the largest within each size cost
+// of 0.25 to 32% and -max. -all takes the whole frontier.
+func TestTunePick(t *testing.T) {
+	var front []tunePoint
+	for _, s := range []int{10000, 10010, 10020, 10040, 10060, 10150, 11000, 13000, 16000} {
+		front = append(front, tunePoint{size: s})
+	}
+	var got []int
+	for _, p := range (&tuner{maxSize: 0.5}).pick(front) {
+		got = append(got, p.size)
+	}
+	if want := []int{10000, 10020, 10040, 10060, 10150, 11000, 13000}; !slices.Equal(got, want) {
+		t.Errorf("picked %v, want %v", got, want)
+	}
+	if got := (&tuner{maxSize: 0.5, all: true}).pick(front); len(got) != len(front) {
+		t.Errorf("-all picked %d of %d", len(got), len(front))
+	}
+}
