@@ -887,12 +887,14 @@ func runBenchBlock(quiet *bool, filename string, err error, bench *int, level in
 		end := time.Now().Add(time.Duration(*bench) * benchUnit)
 		lastUpdate := start
 		var n int
-		for n == 0 || time.Now().Before(end) {
+		// The last run prints too, as the window can end before the interval.
+		for done := false; !done; {
 			compressed, err = enc.enc(compressed, b, level)
 			exitErr(err)
 
 			n++
-			if !*quiet && time.Since(lastUpdate) > benchUnit/6 {
+			done = !time.Now().Before(end)
+			if !*quiet && (done || time.Since(lastUpdate) > benchUnit/6) {
 				input := float64(len(b)) * float64(n)
 				output := float64(len(compressed)) * float64(n)
 				elapsed := time.Since(start)
@@ -955,14 +957,15 @@ func runBenchBlock(quiet *bool, filename string, err error, bench *int, level in
 		lastUpdate := start
 		decomp := make([]byte, 0, len(b))
 		n := 0
-		for n == 0 || time.Now().Before(end) {
+		for done := false; !done; {
 			decomp, err = decode(decomp, compressed)
 			exitErr(err)
 			if len(decomp) != len(b) {
 				exitErr(fmt.Errorf("unexpected size, want %d, got %d", len(b), len(decomp)))
 			}
 			n++
-			if !*quiet && time.Since(lastUpdate) > benchUnit/6 {
+			done = !time.Now().Before(end)
+			if !*quiet && (done || time.Since(lastUpdate) > benchUnit/6) {
 				input := float64(len(b)) * float64(n)
 				output := float64(len(compressed)) * float64(n)
 				elapsed := time.Since(start)

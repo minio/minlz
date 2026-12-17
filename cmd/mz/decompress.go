@@ -579,14 +579,16 @@ func decompresBlockBench(quiet *bool, bench *int, compressed []byte, cpu *int) {
 	decomp := make([]byte, 0, dSize)
 	n := 0
 	runtime.GC()
-	for n == 0 || time.Now().Before(end) {
+	// The last run prints too, as the window can end before the interval.
+	for done := false; !done; {
 		decomp, err = minlz.Decode(decomp, compressed)
 		exitErr(err)
 		if len(decomp) != dSize {
 			exitErr(fmt.Errorf("unexpected size, want %d, got %d", dSize, len(decomp)))
 		}
 		n++
-		if !*quiet && time.Since(lastUpdate) > benchUnit/6 {
+		done = !time.Now().Before(end)
+		if !*quiet && (done || time.Since(lastUpdate) > benchUnit/6) {
 			input := float64(dSize) * float64(n)
 			output := float64(len(compressed)) * float64(n)
 			elapsed := time.Since(start)
