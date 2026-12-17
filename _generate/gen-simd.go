@@ -465,21 +465,7 @@ func simdEscapes(name string, mov func(src, dst Op), dst, litp, d, llv, src, t r
 		INCQ(ep)
 		Store(ep, Param("esc"))
 		LEAQ(Mem{Base: cnt, Disp: simdMaxLen + 1}, llv)
-		// 32-byte steps after the first: (ll-32+31)>>5 = (escape+32)>>5.
-		ADDQ(U8(simdMaxLen), cnt)
-		SHRQ(U8(5), cnt)
-		s, o := GP64(), GP64()
-		LEAQ(Mem{Base: litp, Disp: 32}, s)
-		LEAQ(Mem{Base: d, Disp: 32}, o)
-		Label(name + "_litloop")
-		y := YMM()
-		mov(Mem{Base: s}, y)
-		mov(y, Mem{Base: dst, Index: o, Scale: 1})
-		ADDQ(U8(32), s)
-		ADDQ(U8(32), o)
-		DECQ(cnt)
-		JNZ(LabelRef(name + "_litloop"))
-		JMP(LabelRef(name + "_litback"))
+		simdLongRest(name+"_litloop", name+"_litback", mov, litp, dst, d, cnt, true)
 	}
 
 	simdOutOfLine(name + "_long")
@@ -501,21 +487,43 @@ func simdEscapes(name string, mov func(src, dst Op), dst, litp, d, llv, src, t r
 		INCQ(ep)
 		Store(ep, Param("esc"))
 		LEAQ(Mem{Base: cnt, Disp: simdMaxLen + 1}, t)
-		ADDQ(U8(simdMaxLen), cnt)
-		SHRQ(U8(5), cnt)
-		s, o := GP64(), GP64()
-		LEAQ(Mem{Base: src, Disp: 32}, s)
-		LEAQ(Mem{Base: d, Disp: 32}, o)
-		Label(name + "_longloop")
-		y := YMM()
-		mov(Mem{Base: dst, Index: s, Scale: 1}, y)
-		mov(y, Mem{Base: dst, Index: o, Scale: 1})
-		ADDQ(U8(32), s)
-		ADDQ(U8(32), o)
-		DECQ(cnt)
-		JNZ(LabelRef(name + "_longloop"))
-		JMP(LabelRef(name + "_next"))
+		simdLongRest(name+"_longloop", name+"_next", mov, src, dst, d, cnt, false)
 	}
+}
+
+// simdLongRest copies the bytes of an escaped literal run (from base) or match (from dst+base) after the first 32,
+// to dst+d+32, and jumps to back. esc is the escape byte: the length less 33. Lengths up to 96 take no loop, as the
+// number of passes of one is hard to predict; longer ones go on in steps of 64 bytes. It copies in order, 32 bytes
+// at a time, for offsets from 32, and writes up to 63 bytes past the end.
+func simdLongRest(loop, back string, mov func(src, dst Op), base, dst, d, esc reg.Register, lits bool) {
+	s, o := GP64(), GP64()
+	LEAQ(Mem{Base: base, Disp: 32}, s)
+	LEAQ(Mem{Base: d, Disp: 32}, o)
+	copy64 := func() {
+		for disp := 0; disp < 64; disp += 32 {
+			src := Mem{Base: dst, Index: s, Scale: 1, Disp: disp}
+			if lits {
+				src = Mem{Base: s, Disp: disp}
+			}
+			y := YMM()
+			mov(src, y)
+			mov(y, Mem{Base: dst, Index: o, Scale: 1, Disp: disp})
+		}
+	}
+	next := func() {
+		ADDQ(U8(64), s)
+		ADDQ(U8(64), o)
+	}
+	copy64()
+	SUBQ(U8(63), esc)
+	JBE(LabelRef(back))
+	next()
+	Label(loop)
+	copy64()
+	next()
+	SUBQ(U8(64), esc)
+	JA(LabelRef(loop))
+	JMP(LabelRef(back))
 }
 
 // simdEntSig is the signature of the loops for blocks with a dictionary, see genSIMDExecEnt.
