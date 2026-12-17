@@ -547,18 +547,17 @@ func benchDecompOnly(files []string, block *bool, quiet *bool, bench *int, cpu *
 				fmt.Print("\nDecompressing...")
 			}
 			runtime.GC()
-			start := time.Now()
 			var output int64
-			r.Reset(bytes.NewBuffer(compressed))
-			output, err = r.DecodeConcurrent(io.Discard, *cpu)
-			exitErr(err)
+			runs, elapsed := timeRuns(func() {
+				r.Reset(bytes.NewReader(compressed))
+				output, err = r.DecodeConcurrent(io.Discard, *cpu)
+				exitErr(err)
+			})
 			if !*quiet {
-				elapsed := time.Since(start)
-				ms := elapsed.Round(time.Millisecond)
 				mbPerSec := (float64(output) / 1e6) / (float64(elapsed) / (float64(time.Second)))
 				pct := float64(output) * 100 / float64(len(compressed))
 				ratio := float64(output) / float64(len(compressed))
-				fmt.Printf(" %d -> %d [%.02f%% 1:%.03f]; %v, %.01fMB/s", len(compressed), output, pct, ratio, ms, mbPerSec)
+				fmt.Printf(" %d -> %d [%.02f%% 1:%.03f]; %s, %.01fMB/s", len(compressed), output, pct, ratio, runsString(runs, elapsed), mbPerSec)
 			}
 		}
 		if !*quiet {

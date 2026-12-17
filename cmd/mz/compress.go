@@ -686,28 +686,55 @@ func runBench(files []string, block *bool, quiet *bool, err error, bench *int, l
 	return err
 }
 
-// benchCompress compresses b to w with wr, and returns the size of the output and the time it took,
-// which it prints after label.
-func benchCompress(quiet bool, label string, wr *minlz.Writer, b []byte, w io.Writer) (int, time.Duration) {
-	wc := wCounter{out: w}
+// benchCompress compresses b with wr to buf, or discards the output without buf, and returns the size of the output
+// and the time of a run, which it prints after label.
+func benchCompress(quiet bool, label string, wr *minlz.Writer, b []byte, buf *bytes.Buffer) (int, time.Duration) {
+	wc := wCounter{out: io.Discard}
+	if buf != nil {
+		wc.out = buf
+	}
 	if !quiet {
 		fmt.Print(label)
 	}
-	wr.Reset(&wc)
 	runtime.GC()
-	start := time.Now()
-	exitErr(wr.EncodeBuffer(b))
-	exitErr(wr.Close())
-	elapsed := time.Since(start)
+	runs, elapsed := timeRuns(func() {
+		if buf != nil {
+			buf.Reset()
+		}
+		wc.n = 0
+		wr.Reset(&wc)
+		exitErr(wr.EncodeBuffer(b))
+		exitErr(wr.Close())
+	})
 	if !quiet {
 		input := len(b)
 		mbpersec := (float64(input) / 1e6) / (float64(elapsed) / (float64(time.Second)))
 		pct := float64(wc.n) * 100 / float64(input)
-		ms := elapsed.Round(time.Millisecond)
 		ratio := float64(input) / float64(wc.n)
-		fmt.Printf(" %d -> %d [%.02f%% %.03f:1]; %v, %.01fMB/s", input, wc.n, pct, ratio, ms, mbpersec)
+		fmt.Printf(" %d -> %d [%.02f%% %.03f:1]; %s, %.01fMB/s", input, wc.n, pct, ratio, runsString(runs, elapsed), mbpersec)
 	}
 	return wc.n, elapsed
+}
+
+// timeRuns runs f until it has run for at least a second, and returns the number of runs and the time of each.
+// A small input takes milliseconds, which noise and the resolution of the timer skew.
+func timeRuns(f func()) (int, time.Duration) {
+	start := time.Now()
+	n := 0
+	for n == 0 || time.Since(start) < time.Second {
+		f()
+		n++
+	}
+	return n, time.Since(start) / time.Duration(n)
+}
+
+// runsString returns the time of each of n runs, and n if more than one.
+func runsString(n int, each time.Duration) string {
+	s := each.Round(time.Microsecond).String()
+	if n > 1 {
+		s = fmt.Sprintf("%d x %s", n, s)
+	}
+	return s
 }
 
 // printDictBench prints the size and time with the dictionary against without it, timed as how says.
@@ -735,14 +762,9 @@ func runBenchStream(quiet *bool, filename string, err error, bench *int, verify 
 	var sizes [2]int
 	best := [2]time.Duration{math.MaxInt64, math.MaxInt64}
 	for i := 0; i < *bench; i++ {
-		w := io.Discard
 		// Verify with this buffer...
-		if *verify {
-			if buf == nil {
-				buf = bytes.NewBuffer(make([]byte, 0, len(b)+(len(b)>>8)))
-			}
-			buf.Reset()
-			w = buf
+		if *verify && buf == nil {
+			buf = bytes.NewBuffer(make([]byte, 0, len(b)+(len(b)>>8)))
 		}
 		if i == 0 && false {
 			if !*quiet {
@@ -763,13 +785,10 @@ func runBenchStream(quiet *bool, filename string, err error, bench *int, verify 
 		if plain != nil {
 			label = "\nCompressing with dictionary...   "
 			// The same sink as with the dictionary, so both times include writing the output.
-			n, elapsed := benchCompress(*quiet, "\nCompressing without dictionary...", plain, b, w)
+			n, elapsed := benchCompress(*quiet, "\nCompressing without dictionary...", plain, b, buf)
 			sizes[0], best[0] = n, min(best[0], elapsed)
-			if buf != nil {
-				buf.Reset()
-			}
 		}
-		csize, elapsed := benchCompress(*quiet, label, wr, b, w)
+		csize, elapsed := benchCompress(*quiet, label, wr, b, buf)
 		sizes[1], best[1] = csize, min(best[1], elapsed)
 		if *verify {
 			runtime.GC()
@@ -779,21 +798,20 @@ func runBenchStream(quiet *bool, filename string, err error, bench *int, verify 
 				speedIdx = 14
 			}
 			allData := buf.Bytes()
-			start := time.Now()
-			dec.Reset(buf)
-			n, err := dec.DecodeConcurrent(io.Discard, *cpu)
-			exitErr(err)
-			if int(n) != len(b) {
-				exitErr(fmt.Errorf("unexpected size, want %d, got %d", len(b), n))
-			}
+			runs, elapsed := timeRuns(func() {
+				dec.Reset(bytes.NewReader(allData))
+				n, err := dec.DecodeConcurrent(io.Discard, *cpu)
+				exitErr(err)
+				if int(n) != len(b) {
+					exitErr(fmt.Errorf("unexpected size, want %d, got %d", len(b), n))
+				}
+			})
 			input := len(b)
-			elapsed := time.Since(start)
 			mbpersecConc := (float64(input) / 1e6) / (float64(elapsed) / (float64(time.Second)))
 			if !*quiet {
 				pct := float64(input) * 100 / float64(csize)
 				ratio := float64(input) / float64(csize)
-				ms := elapsed.Round(time.Millisecond)
-				str := fmt.Sprintf(" %d -> %d [%.02f%% 1:%.03f]; %v, %.01fMB/s", csize, n, pct, ratio, ms, mbpersecConc)
+				str := fmt.Sprintf(" %d -> %d [%.02f%% 1:%.03f]; %s, %.01fMB/s", csize, input, pct, ratio, runsString(runs, elapsed), mbpersecConc)
 				fmt.Print(str)
 				speedIdx += strings.IndexByte(str, ';') + 1
 			}
@@ -802,20 +820,18 @@ func runBenchStream(quiet *bool, filename string, err error, bench *int, verify 
 				type wrapper struct {
 					io.Reader
 				}
-				start = time.Now()
-				dec.Reset(bytes.NewBuffer(allData))
-
-				n, err = io.Copy(io.Discard, wrapper{Reader: dec})
-				exitErr(err)
-				if int(n) != len(b) {
-					exitErr(fmt.Errorf("unexpected size, want %d, got %d", len(b), n))
-				}
-				elapsed = time.Since(start)
+				runs, elapsed := timeRuns(func() {
+					dec.Reset(bytes.NewReader(allData))
+					n, err := io.Copy(io.Discard, wrapper{Reader: dec})
+					exitErr(err)
+					if int(n) != len(b) {
+						exitErr(fmt.Errorf("unexpected size, want %d, got %d", len(b), n))
+					}
+				})
 				mbpersecSingle := (float64(input) / 1e6) / (float64(elapsed) / (float64(time.Second)))
 				if !*quiet {
-					ms := elapsed.Round(time.Millisecond)
 					spacing := strings.Repeat(" ", speedIdx-13)
-					fmt.Printf("\n%s - 1 thread ; %v, %.01fMB/s (%.1fx)", spacing, ms, mbpersecSingle, mbpersecConc/mbpersecSingle)
+					fmt.Printf("\n%s - 1 thread ; %s, %.01fMB/s (%.1fx)", spacing, runsString(runs, elapsed), mbpersecSingle, mbpersecConc/mbpersecSingle)
 				}
 				dec.Reset(nil)
 			}
