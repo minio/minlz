@@ -218,8 +218,10 @@ at a time, as 1a, 1b and so on: 2a (from 1b) continues 1b, and a step without
 "from" continues the one of its letter. Of the encodings that no other beats on
 both size and decode speed, it prints the fastest within a size cost of 0.25, 0.5,
 1, 2, 4, 8, 16 and 32% and -max over the smallest, with their 'mz c' options.
-These are timed again for the table, each against the smallest; a row that then
-decodes less than half of -min percent faster than the row before it is dropped.
+These are timed again for the table, each against the level without options,
+which +size and +decode are against (the smallest, with more levels); a row that
+then decodes less than half of -min percent faster than the row before it is
+dropped.
 An interrupt (Ctrl-C) stops the search and prints the table of the steps taken so
 far; a second one exits.
 
@@ -307,7 +309,8 @@ Options:`)
 	fmt.Printf("Tuning on %s of %s, in blocks of %s down to %s. Decoders: %s.\n", humanSize(int64(len(data))), strings.Join(names, ", "),
 		bsString(t.bsMax), bsString(t.bsMin), tierNames)
 	t.say("Keep the machine otherwise idle until tuning is done: other work skews the timings.")
-	printTune(t.tune(levels), t, fs.Args())
+	rows, base := t.tune(levels)
+	printTune(rows, base, t, fs.Args())
 }
 
 // expandFiles returns the files of args, with wildcards expanded.
@@ -328,8 +331,8 @@ func expandFiles(args []string) (files []string) {
 }
 
 // tune climbs from each level without options and returns the points that no other beats on both size and decode speed,
-// smallest first.
-func (t *tuner) tune(levels []int) []tunePoint {
+// smallest first, and the smallest level without options that the table compares them with.
+func (t *tuner) tune(levels []int) ([]tunePoint, tunePoint) {
 	// The levels without options are timed together, so the climbs, which time each step against the last, compare.
 	bases := make([]tunePoint, len(levels))
 	sets := make([][][]byte, len(levels))
@@ -373,10 +376,19 @@ func (t *tuner) tune(levels []int) []tunePoint {
 		// Told at once: the climbs stop when the timing under way is done, which can take a second.
 		t.say("Interrupted: the table follows with the steps taken so far. Interrupt again to exit.")
 	}()
+	// The table compares with the smallest level without options, which keeps its blocks for that.
+	ref := 0
+	for i, b := range bases {
+		if b.size < bases[ref].size {
+			ref = i
+		}
+	}
 	var all []tunePoint
 	for i := range bases {
 		all = append(all, t.climb(bases[i])...)
-		bases[i].blocks = nil
+		if i != ref {
+			bases[i].blocks = nil
+		}
 	}
 	// By size, then with fewer options and larger blocks: an option that changes nothing loses to the point without it.
 	slices.SortStableFunc(all, func(a, b tunePoint) int {
@@ -394,7 +406,7 @@ func (t *tuner) tune(levels []int) []tunePoint {
 			front = append(front, p)
 		}
 	}
-	return t.final(t.pick(front))
+	return t.final(bases[ref], t.pick(front))
 }
 
 // pick returns the points of front to print: all with t.all, else the first and the fastest within each size cost
@@ -416,27 +428,33 @@ func (t *tuner) pick(front []tunePoint) []tunePoint {
 	return rows
 }
 
-// final encodes the rows again and times each against the first, so their speeds don't depend on the chain of steps
-// that found them. A row that then doesn't decode more than half of t.minGain faster than the row before it is dropped.
-func (t *tuner) final(rows []tunePoint) []tunePoint {
+// final encodes the rows again and times each against base, the encoding without options that the table compares them
+// with, so their speeds don't depend on the chain of steps that found them. A row that then doesn't decode more than
+// half of t.minGain faster than the row before it is dropped. It returns the rows, and base with its speed.
+func (t *tuner) final(base tunePoint, rows []tunePoint) ([]tunePoint, tunePoint) {
 	defer t.say("")
-	t.status("timing the table: encoding the smallest")
-	ref := t.encodeTimed(rows[0].level, rows[0].steps, rows[0].bs)
-	rows[0].enc = ref.enc
 	best, ratio := make([]float64, len(t.tiers)), make([][]float64, len(rows))
-	if len(rows) == 1 {
-		best = t.race(ref.blocks)[0]
-	}
-	for i := 1; i < len(rows); i++ {
-		t.status("timing the table: %d/%d, %s", i, len(rows)-1, t.label(rows[i]))
+	raced := false
+	for i := range rows {
+		t.status("timing the table: %d/%d, %s", i+1, len(rows), t.label(rows[i]))
 		c := t.encodeTimed(rows[i].level, rows[i].steps, rows[i].bs)
 		rows[i].enc = c.enc
-		d := t.race(ref.blocks, c.blocks)
+		// A row that is base is as fast as it, not as a timing of the two says.
+		if c.level == base.level && c.key() == base.key() {
+			ratio[i] = slices.Repeat([]float64{1}, len(t.tiers))
+			continue
+		}
+		d := t.race(base.blocks, c.blocks)
+		raced = true
 		for j := range d[0] {
 			best[j] = max(best[j], d[0][j])
 			ratio[i] = append(ratio[i], d[1][j]/d[0][j])
 		}
 	}
+	if !raced {
+		best = t.race(base.blocks)[0]
+	}
+	base.dec = best
 	keep := rows[:0]
 	for i, p := range rows {
 		p.dec = slices.Clone(best)
@@ -451,7 +469,7 @@ func (t *tuner) final(rows []tunePoint) []tunePoint {
 			keep = append(keep, p)
 		}
 	}
-	return keep
+	return keep, base
 }
 
 // tuneSlots makes climb try less often what gained little: an option one step on (slot 2i) or off (2i+1), and smaller
@@ -1019,15 +1037,15 @@ func geomean(v []float64) float64 {
 	return math.Exp(s / float64(len(v)))
 }
 
-// printTune prints the points, against the first, and how to compress inputs with one of them.
-func printTune(front []tunePoint, t *tuner, inputs []string) {
+// printTune prints the points, against base, and how to compress inputs with one of them.
+func printTune(front []tunePoint, base tunePoint, t *tuner, inputs []string) {
 	fmt.Printf("\n%-6s %8s %8s", "level", "size", "+size")
 	for _, tier := range t.tiers {
 		fmt.Printf(" %15s", strings.TrimSpace("decode "+tier))
 	}
 	fmt.Printf(" %8s %11s %4s  %s\n", "+decode", "encode", "-bs", "-enc.opts")
 	for _, p := range front {
-		fmt.Printf("%-6s %7.2f%% %+7.2f%%", t.names[p.level], 100*float64(p.size)/float64(len(t.data)), 100*(float64(p.size)/float64(front[0].size)-1))
+		fmt.Printf("%-6s %7.2f%% %+7.2f%%", t.names[p.level], 100*float64(p.size)/float64(len(t.data)), 100*(float64(p.size)/float64(base.size)-1))
 		for _, d := range p.dec {
 			fmt.Printf(" %10.0f MB/s", d)
 		}
@@ -1035,7 +1053,7 @@ func printTune(front []tunePoint, t *tuner, inputs []string) {
 		if p.enc > 0 {
 			enc = fmt.Sprintf("%6.0f MB/s", float64(len(t.data))/p.enc.Seconds()/1e6)
 		}
-		fmt.Printf(" %+7.1f%% %s %4s  %s\n", 100*(geomean(p.dec)/geomean(front[0].dec)-1), enc, bsString(p.bs), p.steps)
+		fmt.Printf(" %+7.1f%% %s %4s  %s\n", 100*(geomean(p.dec)/geomean(base.dec)-1), enc, bsString(p.bs), p.steps)
 	}
 	// The third row usually carries options, without costing much size.
 	fmt.Printf("\nTo use a row, copy its last column into mz c, leaving -enc.opts out for (none), for example:\n$ %s\n", tuneCommand(front[min(2, len(front)-1)], inputs))
