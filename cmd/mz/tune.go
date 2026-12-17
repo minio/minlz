@@ -421,7 +421,7 @@ func (t *tuner) pick(front []tunePoint) []tunePoint {
 func (t *tuner) final(rows []tunePoint) []tunePoint {
 	defer t.say("")
 	t.status("timing the table: encoding the smallest")
-	ref := t.encode(rows[0].level, rows[0].steps, rows[0].bs)
+	ref := t.encodeTimed(rows[0].level, rows[0].steps, rows[0].bs)
 	rows[0].enc = ref.enc
 	best, ratio := make([]float64, len(t.tiers)), make([][]float64, len(rows))
 	if len(rows) == 1 {
@@ -429,7 +429,7 @@ func (t *tuner) final(rows []tunePoint) []tunePoint {
 	}
 	for i := 1; i < len(rows); i++ {
 		t.status("timing the table: %d/%d, %s", i, len(rows)-1, t.label(rows[i]))
-		c := t.encode(rows[i].level, rows[i].steps, rows[i].bs)
+		c := t.encodeTimed(rows[i].level, rows[i].steps, rows[i].bs)
 		rows[i].enc = c.enc
 		d := t.race(ref.blocks, c.blocks)
 		for j := range d[0] {
@@ -894,6 +894,19 @@ func (t *tuner) encode(level int, st encSteps, bs int) tunePoint {
 	return p
 }
 
+// encodeTimed returns t.encode of the arguments, its time that of an encode of those it repeats for at least t.least:
+// a small input encodes in less than the timer tells apart.
+func (t *tuner) encodeTimed(level int, st encSteps, bs int) tunePoint {
+	start := time.Now()
+	p := t.encode(level, st, bs)
+	n := time.Duration(1)
+	for ; time.Since(start) < t.least; n++ {
+		p.enc += t.encode(level, st, bs).enc
+	}
+	p.enc /= n
+	return p
+}
+
 // point returns the encoding of t.encode, or the point climb kept of it, without blocks.
 func (t *tuner) point(level int, st encSteps, bs int) tunePoint {
 	if p, ok := t.tried[tuneKey{st, bs}]; ok {
@@ -1019,7 +1032,7 @@ func printTune(front []tunePoint, t *tuner, inputs []string) {
 			fmt.Printf(" %10.0f MB/s", d)
 		}
 		enc := "     -     "
-		if p.enc >= time.Millisecond {
+		if p.enc > 0 {
 			enc = fmt.Sprintf("%6.0f MB/s", float64(len(t.data))/p.enc.Seconds()/1e6)
 		}
 		fmt.Printf(" %+7.1f%% %s %4s  %s\n", 100*(geomean(p.dec)/geomean(front[0].dec)-1), enc, bsString(p.bs), p.steps)

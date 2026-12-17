@@ -1778,7 +1778,7 @@ func TestTune(t *testing.T) {
 		var example []string
 		for line := range strings.Lines(string(table)) {
 			f := strings.Fields(line)
-			// Encodes of under a millisecond print no speed.
+			// An encode the timer doesn't tell from none prints no speed, which -time 1ms allows.
 			if len(f) == 9 && f[6] == "-" {
 				f = slices.Insert(f, 7, "")
 			}
