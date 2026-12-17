@@ -1769,7 +1769,7 @@ func TestTune(t *testing.T) {
 		out := mzOK(t, dir, args...)
 		// The rows of the table after its header: no row is larger without decoding faster.
 		_, table, ok := bytes.Cut(out, []byte("-enc.opts\n"))
-		table, use, ok2 := bytes.Cut(table, []byte("\nTo use a row, copy its last column into mz c, for example:\n$ mz "))
+		table, use, ok2 := bytes.Cut(table, []byte("\nTo use a row, copy its last column into mz c, leaving -enc.opts out for (none), for example:\n$ mz "))
 		if !ok || !ok2 {
 			t.Fatalf("no table:\n%s", out)
 		}

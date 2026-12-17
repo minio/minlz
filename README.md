@@ -373,7 +373,7 @@ level      size    +size          decode  +decode      encode  -bs  -enc.opts
 2        42.24%  +28.44%      13748 MB/s   +76.9%    349 MB/s   8M  split=2,ent=4,near,shape,backref=2,minmatch=3,bigchunks
 2        48.62%  +47.85%      16989 MB/s  +118.6%    224 MB/s   4M  split=2,ent=5,near,minmatch=4,bigchunks
 
-To use a row, copy its last column into mz c, for example:
+To use a row, copy its last column into mz c, leaving -enc.opts out for (none), for example:
 $ mz c -2 -bs=8M -enc.opts=split=1,shape silesia.tar
 ```
 
@@ -393,7 +393,7 @@ The first row can already carry options, where they make the output smaller.
 Ctrl-C stops the search and prints the table of the steps taken so far; a second Ctrl-C exits.
 Leave the machine otherwise idle while it runs: other work skews the timings.
 
-Each row is a complete setting: use the level, `-bs` and `-enc.opts` of a row with `mz c`, for example
+Each row is a complete setting: use the level, `-bs` and `-enc.opts` of a row with `mz c`, without `-enc.opts` for `(none)`, for example
 `mz c -2 -bs 2M -enc.opts=split=1,maxlen=3,shape file`, or the matching options in Go.
 
 | Option     | Default | Meaning                                                                                              |

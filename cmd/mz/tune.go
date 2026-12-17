@@ -1017,7 +1017,7 @@ func printTune(front []tunePoint, t *tuner, inputs []string) {
 		fmt.Printf(" %+7.1f%% %s %4s  %s\n", 100*(geomean(p.dec)/geomean(front[0].dec)-1), enc, bsString(p.bs), p.steps)
 	}
 	// The third row usually carries options, without costing much size.
-	fmt.Printf("\nTo use a row, copy its last column into mz c, for example:\n$ %s\n", tuneCommand(front[min(2, len(front)-1)], inputs))
+	fmt.Printf("\nTo use a row, copy its last column into mz c, leaving -enc.opts out for (none), for example:\n$ %s\n", tuneCommand(front[min(2, len(front)-1)], inputs))
 }
 
 // tuneCommand returns the mz c command that compresses inputs as p does, as a shell takes it.
