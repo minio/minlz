@@ -559,8 +559,9 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 			t.say("level %s, step %d: tried less often: %s", t.names[base.level], round, strings.Join(names, ", "))
 		}
 		var steps []step
-		// The steps to try: some are skipped as visited or waiting, and look-ahead adds some.
-		n, m := 0, 0
+		// The slots to try, of each point of the beam: a slot's tries, as its look-ahead, count as one, so the total
+		// holds. It can end below it, as the tries of a slot may all have been visited.
+		n, m, slot := 0, 0, -1
 		for _, cur := range beam {
 			for i, k := range encOptKeys {
 				if cur.steps[i] > 0 && !slots.skip(2*i+1) {
@@ -577,9 +578,10 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 				m++
 			}
 		}
-		progress := func(p tunePoint) {
-			n++
-			m = max(m, n)
+		progress := func(p tunePoint, k int) {
+			if k != slot {
+				slot, n = k, n+1
+			}
 			t.status("level %s, step %d: %d/%d, %s", t.names[base.level], round, n, m, t.label(p))
 		}
 		// add keeps s, or the better score of a combination reached from two.
@@ -603,6 +605,7 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 			if t.stopped.Load() {
 				return path
 			}
+			slot = -1
 			// try times c against cur, unless it was timed before, and keeps it if it qualifies, which it reports to slot k
 			// and returns. Odd slots are steps off.
 			try := func(c tunePoint, k int) bool {
@@ -645,7 +648,7 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 				if bs <= cur.bs || bs > t.bsMax || j > 0 && bs == cur.bs*2 || visited[tuneKey{cur.steps, bs}] || slots.skip(nb+1) {
 					continue
 				}
-				progress(tunePoint{steps: cur.steps, bs: bs})
+				progress(tunePoint{steps: cur.steps, bs: bs}, nb+1)
 				if try(t.point(cur.level, cur.steps, bs), nb+1) {
 					break
 				}
@@ -654,7 +657,7 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 				if visited[tuneKey{cur.steps, bs}] {
 					continue
 				}
-				progress(tunePoint{steps: cur.steps, bs: bs})
+				progress(tunePoint{steps: cur.steps, bs: bs}, nb)
 				c := t.point(cur.level, cur.steps, bs)
 				if c.sum == cur.sum {
 					continue
@@ -685,7 +688,7 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 					if st[i] = d; visited[tuneKey{st, cur.bs}] {
 						continue
 					}
-					progress(tunePoint{steps: st, bs: cur.bs})
+					progress(tunePoint{steps: st, bs: cur.bs}, 2*i+1)
 					c := t.point(cur.level, st, cur.bs)
 					if c.sum == cur.sum {
 						// The option no longer changes anything: drop it.
@@ -703,7 +706,7 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 				}
 				st := cur.steps
 				st[i]++
-				progress(tunePoint{steps: st, bs: cur.bs})
+				progress(tunePoint{steps: st, bs: cur.bs}, 2*i)
 				c := t.next(cur, i, cur.steps[i])
 				if c.size == 0 {
 					ignored[i] = ignored[i] || cur.key() == base.key()
@@ -720,7 +723,7 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 						}
 					}
 					if c.size > 0 {
-						progress(c)
+						progress(c, 2*i)
 					}
 				}
 				overMax = overMax || c.size > 0 && over(c)
