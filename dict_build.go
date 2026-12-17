@@ -35,11 +35,13 @@ import (
 // that it read rarely (refill). It then trims the phrase book (phraseBuilder.finish), and at the SIMD levels adds
 // dictionary tables (buildDictTables, dict_build_tables.go). Each step is tested on the test samples, which give no
 // content, phrases or tables, but choose between options, such as which phrases to keep. Pass 2 reads a stream
-// in batches; every other step works on the samples in memory.
+// in batches; every other step works on the samples in memory. With DictBuildWholeInput, all samples build, and every
+// step tests on the whole input, which it reads in batches, and the content is the candidate of cover that does best
+// there (wholeContents).
 
 // DictBuild is a dictionary that BuildDicts or BuildStreamDicts built for a level, and how it did on the test samples:
 // the samples kept apart to test the dictionaries. They give no content, phrases or tables, but choose between options,
-// such as which phrases to keep (see BuildDicts).
+// such as which phrases to keep (see BuildDicts). With DictBuildWholeInput, the test samples are the whole input.
 type DictBuild struct {
 	Level int
 	Dict  *Dict
@@ -51,6 +53,7 @@ type DictBuild struct {
 	StoredContent, StoredPhrases, StoredTables int
 	// TrainSamples and TrainBytes are the number and size of the samples that the dictionary was built from,
 	// and TestSamples and TestBytes those of the test samples. They are the same for each level.
+	// With DictBuildWholeInput, the test samples are every block of the stream, or every sample.
 	TrainSamples, TestSamples int
 	TrainBytes, TestBytes     int64
 }
@@ -68,6 +71,9 @@ type dictBuildOpts struct {
 	memory                           int64
 	// phrasesAny keeps the entries that LevelSmallest uses in the phrase books of the levels that find fewer.
 	phrasesAny bool
+	// whole fits the dictionaries to the input (DictBuildWholeInput), and input holds the samples of BuildDicts then.
+	whole bool
+	input [][]byte
 	// stream is the stream of BuildStreamDicts, or nil.
 	stream *dictStream
 	levels []int
@@ -226,6 +232,23 @@ func DictBuildConcurrency(n int) DictBuildOption {
 	}
 }
 
+// DictBuildWholeInput fits the dictionaries to the input itself, for dictionaries that will compress that input alone,
+// such as a large file compressed once with a dictionary of its own. No samples are kept apart to test: the dictionaries
+// are built from all samples, and each choice is tested on the whole input: every block of the stream of BuildStreamDicts,
+// or every sample of BuildDicts, also those beyond DictBuildMemory. The choices count the bytes that the content and
+// the phrase book take in the dictionary, as a stream that includes it holds them. The levels keep their rules for
+// phrase books (see DictBuildPhrases). From effort 2, the build also counts the uses of phrases on the whole input.
+//
+// That compresses the whole input about 100 times at each level, most of them to choose the content,
+// so builds take far longer on large input. A stream is read in batches of at least one block for each encode
+// that runs at once (DictBuildConcurrency), instead of 64 MiB.
+func DictBuildWholeInput(on bool) DictBuildOption {
+	return func(o *dictBuildOpts) error {
+		o.whole = on
+		return nil
+	}
+}
+
 // BuildDicts builds a dictionary for each level of levels from samples of the data that the dictionaries will compress,
 // such as records or files that are compressed one by one. Each level gets the dictionary that compresses its blocks best,
 // so levels can get different ones. A dictionary holds content that blocks copy from as if it came just before them,
@@ -235,6 +258,7 @@ func DictBuildConcurrency(n int) DictBuildOption {
 // but the builder chooses between options on them, such as how many phrases to keep, and DictBuildPhraseMinShare
 // counts phrase uses on them. So their sizes estimate what to expect on other data. A generator with a fixed seed
 // picks them, so samples in any order test fairly, and the same samples in the same order give the same dictionaries.
+// DictBuildWholeInput keeps none apart, and fits the dictionaries to the samples themselves.
 // Samples should be like the blocks that the dictionaries will compress. At least 2 are needed, of at most
 // MaxBlockSize minus the content size each, and those not kept apart to test need 8 bytes or more in all.
 //
@@ -251,10 +275,15 @@ func BuildDicts(samples [][]byte, levels []int, opts ...DictBuildOption) ([]Dict
 			return nil, fmt.Errorf("minlz: sample %d holds %d bytes, more than the %d that a block after the content can", i, len(s), MaxBlockSize-o.content)
 		}
 	}
+	all := samples
 	samples = dictSpread(samples, o.memory)
 	// The build joins the training samples, which can be the same memory more than once.
 	if dictBytes(samples) > math.MaxInt {
 		return nil, errors.New("minlz: samples too large for this platform")
+	}
+	if o.whole {
+		o.input = all
+		return o.build(samples, false)
 	}
 	return o.build(dictTestLast(samples), false)
 }
@@ -278,6 +307,9 @@ func BuildDicts(samples [][]byte, levels []int, opts ...DictBuildOption) ([]Dict
 // For the tables of each SIMD level, the build reads up to 256 MiB of whole blocks spread evenly over the stream,
 // other than those the test samples start, which it reads whole if they are larger than the samples.
 // It holds at most 64 MiB of the blocks it reads at a time.
+//
+// With DictBuildWholeInput, no samples are kept apart, and the build tests on every block of the stream, which it reads
+// many times.
 func BuildStreamDicts(r io.ReaderAt, size int64, blockSize int, levels []int, opts ...DictBuildOption) ([]DictBuild, error) {
 	o, err := newDictBuildOpts(levels, opts)
 	if err != nil {
@@ -290,11 +322,14 @@ func BuildStreamDicts(r io.ReaderAt, size int64, blockSize int, levels []int, op
 	if size <= block {
 		return nil, fmt.Errorf("minlz: stream of %d bytes too small for 2 blocks of %d bytes", size, block)
 	}
-	samples, pieces, err := dictStreamSamples(r, size, block, o.memory)
+	samples, pieces, err := dictStreamSamples(r, size, block, o.memory, !o.whole)
 	if err != nil {
 		return nil, err
 	}
-	o.stream = &dictStream{r: r, size: size, block: block, test: pieces[len(pieces)*3/4:]}
+	o.stream = &dictStream{r: r, size: size, block: block}
+	if !o.whole {
+		o.stream.test = pieces[len(pieces)*3/4:]
+	}
 	return o.build(samples, true)
 }
 
@@ -326,28 +361,38 @@ func newDictBuildOpts(levels []int, opts []DictBuildOption) (*dictBuildOpts, err
 	return o, nil
 }
 
-// build builds the dictionaries of samples, whose last quarter are the test samples.
+// build builds the dictionaries of samples, whose last quarter are the test samples, or with o.whole of all samples.
 // stream counts a string once per sample.
 func (o *dictBuildOpts) build(samples [][]byte, stream bool) ([]DictBuild, error) {
 	if len(samples) < 2 {
 		return nil, fmt.Errorf("minlz: %d samples within the memory of the build, but at least 2 are needed", len(samples))
 	}
 	test := samples[len(samples)*3/4:]
+	if o.whole {
+		test = nil
+	}
 	train := samples[:len(samples)-len(test)]
 	if n := dictBytes(train); n < 8 {
 		return nil, fmt.Errorf("minlz: %d bytes in the samples not kept apart to test, but at least 8 are needed", n)
 	}
-	contents, params, err := o.contents(samples, stream)
+	pb := newPhraseBuilder(train, o.testBlocks(test), o)
+	contents, params, err := o.contents(pb, samples, stream)
 	if err != nil {
 		return nil, err
 	}
-	pb := newPhraseBuilder(train, test, o)
 	builds := make([]DictBuild, len(o.levels))
-	trainBytes, testBytes := dictBytes(train), dictBytes(test)
+	trainBytes := dictBytes(train)
+	testSamples, testBytes := len(test), dictBytes(test)
+	switch {
+	case o.whole && o.stream != nil:
+		testSamples, testBytes = int((o.stream.size+o.stream.block-1)/o.stream.block), o.stream.size
+	case o.whole:
+		testSamples, testBytes = len(o.input), dictBytes(o.input)
+	}
 	books, uses, others := make([][][]byte, len(o.levels)), make([][]int64, len(o.levels)), make([][][]byte, len(o.levels))
 	for l, level := range o.levels {
 		r := &builds[l]
-		r.Level, r.TrainSamples, r.TestSamples, r.TrainBytes, r.TestBytes = level, len(train), len(test), trainBytes, testBytes
+		r.Level, r.TrainSamples, r.TestSamples, r.TrainBytes, r.TestBytes = level, len(train), testSamples, trainBytes, testBytes
 		if books[l], uses[l], others[l], err = pb.start(contents[l], level, r); err != nil {
 			return nil, err
 		}
@@ -381,9 +426,9 @@ func (o *dictBuildOpts) build(samples [][]byte, stream bool) ([]DictBuild, error
 				return nil, err
 			}
 			r.Phrases = st.test[0]
-			if o.stream != nil && o.stream.block > dictBlockStart {
+			if o.stream != nil && o.stream.block > dictBlockStart && !o.whole {
 				// The tables were tested on the whole blocks that the test samples start.
-				if r.Phrases, err = pb.encode(test, level, d, nil); err != nil {
+				if r.Phrases, err = pb.encode(pb.test, level, d, nil); err != nil {
 					return nil, err
 				}
 			}
@@ -406,9 +451,13 @@ func (o *dictBuildOpts) build(samples [][]byte, stream bool) ([]DictBuild, error
 }
 
 // contents returns the content of each level, selected from samples by cover.Optimize, which tests on their last quarter,
-// and the parameters it selected them with.
-func (o *dictBuildOpts) contents(samples [][]byte, stream bool) ([][]byte, []cover.Params, error) {
-	return cover.Optimize(samples, o.content, cover.OptimizeParams{PerSample: stream, Levels: len(o.levels), Workers: o.workers},
+// or with o.whole by wholeContents, and the parameters it selected them with.
+func (o *dictBuildOpts) contents(pb *phraseBuilder, samples [][]byte, stream bool) ([][]byte, []cover.Params, error) {
+	p := cover.OptimizeParams{PerSample: stream, Levels: len(o.levels), Workers: o.workers}
+	if o.whole {
+		return o.wholeContents(pb, samples, p)
+	}
+	return cover.Optimize(samples, o.content, p,
 		func(content []byte, test [][]byte, l int) (n int64) {
 			// The content, the samples and the levels are within the limits of NewDict and Encode.
 			d, _ := NewDict(content, -1)
@@ -420,6 +469,34 @@ func (o *dictBuildOpts) contents(samples [][]byte, stream bool) ([][]byte, []cov
 			}
 			return n
 		})
+}
+
+// wholeContents returns the content of each level, of those that cover selects from all samples with the candidates of p,
+// that compresses the test blocks of pb least, with the bytes it takes in a dictionary, and the parameters it was
+// selected with. Ties go to the first candidate, as in cover.Optimize.
+func (o *dictBuildOpts) wholeContents(pb *phraseBuilder, samples [][]byte, p cover.OptimizeParams) ([][]byte, []cover.Params, error) {
+	cands, ps, err := cover.Candidates(samples, o.content, p)
+	if err != nil {
+		return nil, nil, err
+	}
+	contents, params, least := make([][]byte, len(o.levels)), make([]cover.Params, len(o.levels)), make([]int64, len(o.levels))
+	for i, c := range cands {
+		d, err := NewDict(c, -1)
+		if err != nil {
+			return nil, nil, err
+		}
+		stored := pb.stored(c, nil, nil, 0)
+		for l, level := range o.levels {
+			size, err := pb.encode(pb.test, level, d, nil)
+			if err != nil {
+				return nil, nil, err
+			}
+			if size += stored; i == 0 || size < least[l] {
+				contents[l], params[l], least[l] = c, ps[i], size
+			}
+		}
+	}
+	return contents, params, nil
 }
 
 // dictCount is what pass 2 counted at a level: the uses of each entry of the phrase book, and where the encoders of the
@@ -528,14 +605,33 @@ func (o *dictBuildOpts) count(pb *phraseBuilder, blocks dtBlocks, contents [][]b
 }
 
 // trainBlocks returns the blocks of pass 2: the training samples, or for a stream every whole block but those of
-// the test samples.
+// the test samples, or with o.whole the whole input.
 func (o *dictBuildOpts) trainBlocks(train [][]byte) dtBlocks {
-	if o.stream == nil {
+	switch {
+	case o.whole:
+		return o.testBlocks(nil)
+	case o.stream == nil:
 		return dtMem(train)
 	}
 	// The blocks are listed when read, as pass 2 reads none without a level to count.
 	return func(f func([][]byte) error) error {
-		return dictRead(o.stream.r, o.stream.blocks(o.stream.size))(f)
+		return dictRead(o.stream.r, o.stream.blocks(o.stream.size), dictReadBatch)(f)
+	}
+}
+
+// testBlocks returns the blocks that the build tests on: the test samples, or with o.whole the whole input,
+// every block of the stream, read in batches of at least a block for each worker, or every sample.
+func (o *dictBuildOpts) testBlocks(test [][]byte) dtBlocks {
+	s := o.stream
+	switch {
+	case !o.whole:
+		return dtMem(test)
+	case s == nil:
+		return dtMem(o.input)
+	}
+	// The blocks are listed for each read, so no list is held between reads.
+	return func(f func([][]byte) error) error {
+		return dictRead(s.r, s.blocks(s.size), max(dictReadBatch, int64(o.workers)*s.block))(f)
 	}
 }
 
@@ -550,7 +646,8 @@ var dictRefillPer int64 = 64 << 20
 // refill replaces the bytes of the content of each level that copies and repeats read less than once per dictRefillPer
 // of the n bytes of pass 2, in runs of at least dictRefillRun, by content that cover selects with the parameters of the
 // level from the d-mers that the rest lacks, in front of the rest. Each level takes the new content if that makes its
-// test samples smaller with its phrase book, and then sets r.Content again.
+// test samples smaller with its phrase book, with the bytes the content takes (phraseBuilder.stored), and then sets
+// r.Content again.
 func (o *dictBuildOpts) refill(pb *phraseBuilder, train [][]byte, contents [][]byte, params []cover.Params, counts []dictCount, n int64, books [][][]byte, builds []DictBuild) error {
 	below := max(n/dictRefillPer, 1)
 	var ls []int
@@ -597,6 +694,8 @@ func (o *dictBuildOpts) refill(pb *phraseBuilder, train [][]byte, contents [][]b
 			if size[j], err = pb.encode(pb.test, level, d, nil); err != nil {
 				return err
 			}
+			// The phrase book is the same for both.
+			size[j] += pb.stored(c, nil, nil, level)
 		}
 		if size[1] >= size[0] {
 			continue
@@ -666,12 +765,15 @@ type dictPiece struct {
 }
 
 // dictStreamSamples reads the samples of the stream of size bytes in r with blocks of block bytes: the first
-// dictBlockStart bytes of blocks spread evenly over it, at most budget bytes (see dictPieceBudget), with the test samples,
-// a quarter, at the end. They are read into one buffer, in order, so cover.Optimize uses the training samples, which come
-// first, without a copy. It also returns where the samples are.
-func dictStreamSamples(r io.ReaderAt, size, block, budget int64) ([][]byte, []dictPiece, error) {
+// dictBlockStart bytes of blocks spread evenly over it, at most budget bytes (see dictPieceBudget), with test
+// the test samples, a quarter, at the end. They are read into one buffer, in order, so cover uses the training samples,
+// which come first, without a copy. It also returns where the samples are.
+func dictStreamSamples(r io.ReaderAt, size, block, budget int64, test bool) ([][]byte, []dictPiece, error) {
 	n := min(dictBlockStart, block)
-	pieces := dictTestLast(dictPieces(size, block, n, dictPieceBudget(budget, n)))
+	pieces := dictPieces(size, block, n, dictPieceBudget(budget, n))
+	if test {
+		pieces = dictTestLast(pieces)
+	}
 	var total int64
 	for _, p := range pieces {
 		total += p.n
@@ -734,31 +836,31 @@ func (o *dictBuildOpts) tableTrain(train [][]byte) dtBlocks {
 	if s == nil {
 		return dtMem(train)
 	}
-	return dictRead(s.r, s.blocks(dictPieceBudget(dictTableBytes, s.block)))
+	return dictRead(s.r, s.blocks(dictPieceBudget(dictTableBytes, s.block)), dictReadBatch)
 }
 
 // tableTest returns the blocks that the tables step tests on: the test samples, or for a stream the whole blocks
-// that they start.
+// that they start, or with o.whole the whole input.
 func (o *dictBuildOpts) tableTest(test [][]byte) dtBlocks {
 	s := o.stream
-	if s == nil || s.block <= dictBlockStart {
-		return dtMem(test)
+	if o.whole || s == nil || s.block <= dictBlockStart {
+		return o.testBlocks(test)
 	}
 	pieces := make([]dictPiece, len(s.test))
 	for i, p := range s.test {
 		pieces[i] = dictPiece{p.off, min(s.block, s.size-p.off)}
 	}
-	return dictRead(s.r, pieces)
+	return dictRead(s.r, pieces, dictReadBatch)
 }
 
-// dictRead returns the pieces of r as blocks, read up to dictReadBatch bytes of them at a time.
-func dictRead(r io.ReaderAt, pieces []dictPiece) dtBlocks {
+// dictRead returns the pieces of r as blocks, read up to batch bytes of them at a time.
+func dictRead(r io.ReaderAt, pieces []dictPiece, batch int64) dtBlocks {
 	return func(f func([][]byte) error) error {
 		var buf []byte
 		var blocks [][]byte
 		for ps := pieces; len(ps) > 0; {
 			n, size := 1, ps[0].n
-			for n < len(ps) && size+ps[n].n <= dictReadBatch {
+			for n < len(ps) && size+ps[n].n <= batch {
 				size, n = size+ps[n].n, n+1
 			}
 			if int64(cap(buf)) < size {
@@ -995,9 +1097,9 @@ func dictStored(b []byte) bool {
 
 // check encodes the test samples at level with d, checks that they decode, and returns their size.
 func (b *phraseBuilder) check(d *Dict, level int) (int64, error) {
-	return b.encode(b.test, level, d, func(_, i int, blk []byte) error {
+	return b.encode(b.test, level, d, func(i int, src, blk []byte) error {
 		out, err := d.Decode(nil, blk)
-		if err == nil && !bytes.Equal(out, b.test[i]) {
+		if err == nil && !bytes.Equal(out, src) {
 			err = ErrCorrupt
 		}
 		if err != nil {

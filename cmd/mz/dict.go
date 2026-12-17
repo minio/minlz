@@ -126,6 +126,7 @@ func mainDictBuild(args []string) {
 		phrasesAny  = fs.Bool("phrases.anylevel", false, "Keep phrase books usable at every level. By default, the phrase books of xfast, 1 and 2 hold only the phrases those levels find; this adds those that level 3 uses, which makes them larger")
 		effort      = fs.Int("effort", 3, "Effort: 1 builds from the samples alone. 2 takes phrases from 64M of the samples, 3 from up to 4G, and both then compress the whole input once at each level to improve the dictionaries, which takes longer. A build for one level needs roughly 1-2 GB of memory, more with more levels and -cpu")
 		tables      = fs.Int("tables", 4, "Most tables for each kind of data in SIMD blocks, at most 4. 0 builds none")
+		whole       = fs.Bool("whole", false, "Fit the dictionary to the input itself, to compress that input alone: build from all samples, and test each choice on the whole input, counting the bytes of the dictionary. This compresses the input about 100 times at each level, and with several files holds all of them in memory")
 		comment     = fs.String("comment", "", "Text to add to the comment of the dictionaries")
 	)
 	fs.Usage = func() {
@@ -145,6 +146,14 @@ With several input files, each file is a sample, cut into blocks of 8M if larger
 or with -bs, each piece of that size of the files. Samples should be like the files
 or blocks that the dictionary will compress. The dictionary is built from 3/4 of the
 samples, and tested on the rest, the test samples.
+
+With -whole, the dictionary is fitted to the input itself, to compress that input alone,
+such as one large file with a dictionary of its own. No test samples are kept apart:
+all samples build the dictionary, and each choice is tested on the whole input, every
+block of the file, or every sample, counting the bytes that the dictionary adds to a
+stream that includes it. That compresses the whole input about 100 times at each level,
+so it takes far longer on large input. With several files, it holds all of them in
+memory, and builds from the samples within -train.
 
 By default, phrases come from all samples, and the build then compresses all of the
 input but the test samples once at each level with the dictionaries: the whole file,
@@ -250,6 +259,7 @@ Options:`)
 		minlz.DictBuildEffort(*effort),
 		minlz.DictBuildMemory(budget),
 		minlz.DictBuildConcurrency(max(*cpu, 1)),
+		minlz.DictBuildWholeInput(*whole),
 	}
 	var builds []minlz.DictBuild
 	var blocks, block int64
@@ -275,7 +285,7 @@ Options:`)
 		switch {
 		case blocks < 2:
 			exitErr(fmt.Errorf("%s is too small for 2 blocks of %d bytes: use a smaller -bs", files[0], block))
-		case blocks < 4 && !*quiet:
+		case blocks < 4 && !*quiet && !*whole:
 			fmt.Fprintf(os.Stderr, "Warning: %s has only %d blocks of %d bytes, so the result is noisy\n", files[0], blocks, block)
 		}
 		builds, err = minlz.BuildStreamDicts(f, st.Size(), intSize(bsz), levels, opts...)
@@ -289,7 +299,12 @@ Options:`)
 		if pieceSize > maxSample {
 			exitErr(fmt.Errorf("-bs out of range: must be at most %dB with -size %d", maxSample, contentSize))
 		}
-		samples := readSamples(files, dictPieces(files, pieceSize, budget, maxSample))
+		// -whole tests on all of the input, and the build trains on the samples within the budget (DictBuildMemory).
+		read := budget
+		if *whole {
+			read = math.MaxInt64
+		}
+		samples := readSamples(files, dictPieces(files, pieceSize, read, maxSample))
 		if len(samples) < 2 {
 			exitErr(fmt.Errorf("%d samples, but at least 2 are needed: give more input, or cut it into more samples with -bs", len(samples)))
 		}
@@ -301,9 +316,18 @@ Options:`)
 		b := builds[0]
 		if stream {
 			fmt.Printf("Stream:      %d blocks of %d bytes\n", blocks, block)
+		}
+		switch {
+		case *whole && stream:
+			fmt.Printf("Samples:     the first %d bytes of %d blocks, %d bytes, all used for building. Tests: the whole file\n",
+				min(dictBlockStart, block), b.TrainSamples, b.TrainBytes)
+		case *whole:
+			fmt.Printf("Samples:     %d, %d bytes, used for building. Tests: all %d samples, %d bytes\n",
+				b.TrainSamples, b.TrainBytes, b.TestSamples, b.TestBytes)
+		case stream:
 			fmt.Printf("Samples:     the first %d bytes of %d blocks, %d bytes. Test samples: %d, %d bytes, not used for building\n",
 				min(dictBlockStart, block), b.TrainSamples+b.TestSamples, b.TrainBytes+b.TestBytes, b.TestSamples, b.TestBytes)
-		} else {
+		default:
 			fmt.Printf("Samples:     %d, %d bytes. Test samples: %d, %d bytes, not used for building\n",
 				b.TrainSamples+b.TestSamples, b.TrainBytes+b.TestBytes, b.TestSamples, b.TestBytes)
 		}
@@ -316,6 +340,16 @@ Options:`)
 	b := builds[0]
 	samples := fmt.Sprintf("Samples: %d (%d bytes), %d of them test samples, not used for building",
 		b.TrainSamples+b.TestSamples, b.TrainBytes+b.TestBytes, b.TestSamples)
+	tested := "the test samples compress"
+	switch {
+	case *whole && stream:
+		samples = fmt.Sprintf("Samples: %d (%d bytes), all used for building; tested on the whole file", b.TrainSamples, b.TrainBytes)
+		tested = "the file compresses"
+	case *whole:
+		samples = fmt.Sprintf("Samples: %d (%d bytes), used for building; tested on all %d samples (%d bytes)",
+			b.TrainSamples, b.TrainBytes, b.TestSamples, b.TestBytes)
+		tested = "the samples compress"
+	}
 	for _, r := range builds {
 		refuseInput(files, cmp.Or(*out, dictFileName(r.Dict.ID())))
 	}
@@ -329,8 +363,8 @@ Options:`)
 			var levels, tests []string
 			for _, k := range levelsOf[d.ID()] {
 				levels = append(levels, names[k])
-				tests = append(tests, fmt.Sprintf("Level %s: the test samples compress to %d bytes, %+.1f%% against %d without the dictionary",
-					names[k], builds[k].Size, float64(builds[k].Size-builds[k].Without)*100/float64(builds[k].Without), builds[k].Without))
+				tests = append(tests, fmt.Sprintf("Level %s: %s to %d bytes, %+.1f%% against %d without the dictionary",
+					names[k], tested, builds[k].Size, float64(builds[k].Size-builds[k].Without)*100/float64(builds[k].Without), builds[k].Without))
 			}
 			cmd := strings.TrimSpace("mz dict build -level=" + strings.Join(levels, ",") + " " + dictFlags(fs))
 			cd := withComment(d, slices.Concat([]string{cmd, input, samples}, tests), *comment)
@@ -347,8 +381,12 @@ Options:`)
 			fmt.Printf("%sdictionary %s, %d bytes\n", label, dictIDString(d.ID()), size)
 			fmt.Printf("  content:   %d bytes, stored in %d bytes\n", d.ContentSize(), r.StoredContent)
 		}
-		fmt.Printf("  test:      compressed to %d bytes without the dictionary, %d bytes with it (%+.1f%%",
-			r.Without, r.Size, float64(r.Size-r.Without)*100/float64(r.Without))
+		test := "  test:     "
+		if *whole {
+			test = "  input:    "
+		}
+		fmt.Printf("%s compressed to %d bytes without the dictionary, %d bytes with it (%+.1f%%",
+			test, r.Without, r.Size, float64(r.Size-r.Without)*100/float64(r.Without))
 		if stream {
 			fmt.Printf(", %+d bytes per block", (r.Size-r.Without)/int64(r.TestSamples))
 		}
@@ -375,7 +413,12 @@ Options:`)
 		case *tables > 0 && !*classic:
 			fmt.Println("  tables:    none")
 		}
-		if stream {
+		switch {
+		case stream && *whole:
+			all := r.Size + int64(4+len(d.Bytes()))
+			fmt.Printf("  in stream: the dictionary takes %d bytes in a stream that includes it (mz c -dict): %d bytes with the blocks above, %+.1f%% against the blocks without it\n",
+				4+len(d.Bytes()), all, float64(all-r.Without)*100/float64(r.Without))
+		case stream:
 			fmt.Printf("  in stream: the dictionary takes %d bytes in a stream that includes it (mz c -dict)\n", 4+len(d.Bytes()))
 		}
 		fmt.Printf("-> %s\n", name)
@@ -394,7 +437,7 @@ func dictFlags(fs *flag.FlagSet) string {
 	var opts []string
 	fs.Visit(func(f *flag.Flag) {
 		switch f.Name {
-		case "size", "bs", "train", "effort", "phrases", "phrases.min", "phrases.size", "phrases.anylevel", "tables", "classic", "from":
+		case "size", "bs", "train", "effort", "phrases", "phrases.min", "phrases.size", "phrases.anylevel", "tables", "whole", "classic", "from":
 			opts = append(opts, "-"+f.Name+"="+f.Value.String())
 		}
 	})

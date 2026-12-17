@@ -126,9 +126,48 @@ type OptimizeParams struct {
 // Ties go to the first candidate, in zstd's order: d, then k, ascending.
 // score must be safe for concurrent use when o.Workers > 1.
 //
-// Memory: a copy of the training samples, unless each follows the one before in memory, their d-mer counts,
-// a copy of those counts and the window counts per worker, and the contents of each d's candidates.
+// Memory: as Candidates of the first 75%.
 func Optimize(samples [][]byte, size int, o OptimizeParams, score func(content []byte, test [][]byte, level int) int64) ([][]byte, []Params, error) {
+	n := len(samples) * 3 / 4
+	train, test := samples[:n], samples[n:]
+	contents, cands, err := Candidates(train, size, o)
+	if err != nil {
+		return nil, nil, err
+	}
+	levels := max(o.Levels, 1)
+	scores := make([]int64, len(cands)*levels)
+	jobs := make(chan int)
+	var wg sync.WaitGroup
+	for range min(max(o.Workers, 1), len(cands)) {
+		wg.Go(func() {
+			for i := range jobs {
+				for l := range levels {
+					scores[i*levels+l] = score(contents[i], test, l)
+				}
+			}
+		})
+	}
+	for i := range cands {
+		jobs <- i
+	}
+	close(jobs)
+	wg.Wait()
+	best, bestP, bestScore := make([][]byte, levels), make([]Params, levels), make([]int64, levels)
+	for i, s := range scores {
+		c, l := i/levels, i%levels
+		if bestP[l].K == 0 || s < bestScore[l] {
+			best[l], bestP[l], bestScore[l] = contents[c], cands[c], s
+		}
+	}
+	return best, bestP, nil
+}
+
+// Candidates returns the content that FastCover selects from samples with each candidate that Optimize tries,
+// and the candidates, in Optimize's order. o.Levels is not used. o.Workers contents are built at once.
+//
+// Memory: a copy of the samples, unless each follows the one before in memory, their d-mer counts,
+// a copy of those counts and the window counts per worker, and the contents of all candidates.
+func Candidates(samples [][]byte, size int, o OptimizeParams) ([][]byte, []Params, error) {
 	dMin, dMax := 6, 8
 	if o.D != 0 {
 		dMin, dMax = o.D, o.D
@@ -138,56 +177,45 @@ func Optimize(samples [][]byte, size int, o OptimizeParams, score func(content [
 		kMin, kMax = o.K, o.K
 	}
 	step := max((kMax-kMin)/cmp.Or(o.Steps, 40), 1)
-	n := len(samples) * 3 / 4
-	train, test := samples[:n], samples[n:]
-	data := joined(train)
+	data := joined(samples)
 	if len(data) < 8 {
 		return nil, nil, errSamples
 	}
-	levels := max(o.Levels, 1)
-	best, bestP, bestScore := make([][]byte, levels), make([]Params, levels), make([]int64, levels)
+	var contents [][]byte
+	var cands []Params
 	for d := dMin; d <= dMax; d += 2 {
-		var cands []Params
+		first := len(cands)
 		for k := kMin; k <= kMax; k += step {
 			if p := (Params{K: k, D: d, F: o.F, Accel: o.Accel, PerSample: o.PerSample}).withDefaults(); p.check(size) == nil {
 				cands = append(cands, p)
 			}
 		}
-		if len(cands) == 0 {
+		if len(cands) == first {
 			continue
 		}
-		t := newTrainer(train, data, cands[0])
-		contents, scores := make([][]byte, len(cands)), make([]int64, len(cands)*levels)
+		t := newTrainer(samples, data, cands[first])
+		contents = append(contents, make([][]byte, len(cands)-first)...)
 		jobs := make(chan int)
 		var wg sync.WaitGroup
-		for range min(max(o.Workers, 1), len(cands)) {
+		for range min(max(o.Workers, 1), len(cands)-first) {
 			wg.Go(func() {
 				freqs, seg := make([]uint32, len(t.freqs)), make([]uint16, len(t.freqs))
 				for i := range jobs {
 					copy(freqs, t.freqs)
 					contents[i] = t.build(make([]byte, size), cands[i].K, freqs, seg)
-					for l := range levels {
-						scores[i*levels+l] = score(contents[i], test, l)
-					}
 				}
 			})
 		}
-		for i := range cands {
+		for i := first; i < len(cands); i++ {
 			jobs <- i
 		}
 		close(jobs)
 		wg.Wait()
-		for i, s := range scores {
-			c, l := i/levels, i%levels
-			if bestP[l].K == 0 || s < bestScore[l] {
-				best[l], bestP[l], bestScore[l] = contents[c], cands[c], s
-			}
-		}
 	}
-	if bestP[0].K == 0 {
+	if len(cands) == 0 {
 		return nil, nil, fmt.Errorf("cover: no valid parameters in %+v for size %d", o, size)
 	}
-	return best, bestP, nil
+	return contents, cands, nil
 }
 
 // joined returns the samples concatenated: the memory they are in if each follows the one before, else a copy.
