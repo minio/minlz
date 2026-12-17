@@ -300,7 +300,7 @@ Options:`)
 	fmt.Printf("Tuning on %s of %s, in blocks of %s down to %s. Decoders: %s.\n", humanSize(int64(len(data))), strings.Join(names, ", "),
 		bsString(t.bsMax), bsString(t.bsMin), tierNames)
 	t.say("Keep the machine otherwise idle until tuning is done: other work skews the timings.")
-	printTune(t.tune(levels), t)
+	printTune(t.tune(levels), t, fs.Args())
 }
 
 // expandFiles returns the files of args, with wildcards expanded.
@@ -973,8 +973,8 @@ func geomean(v []float64) float64 {
 	return math.Exp(s / float64(len(v)))
 }
 
-// printTune prints the points, against the first.
-func printTune(front []tunePoint, t *tuner) {
+// printTune prints the points, against the first, and how to compress inputs with one of them.
+func printTune(front []tunePoint, t *tuner, inputs []string) {
 	fmt.Printf("\n%-6s %8s %8s", "level", "size", "+size")
 	for _, tier := range t.tiers {
 		fmt.Printf(" %15s", strings.TrimSpace("decode "+tier))
@@ -991,4 +991,19 @@ func printTune(front []tunePoint, t *tuner) {
 		}
 		fmt.Printf(" %+7.1f%% %s %4s  %s\n", 100*(geomean(p.dec)/geomean(front[0].dec)-1), enc, bsString(p.bs), p.steps)
 	}
+	// The third row usually carries options, without costing much size.
+	p := front[min(2, len(front)-1)]
+	// t.names has the level as given, which can be an alias that mz c doesn't take.
+	cmd := []string{"mz", "c", "-" + map[int]string{minlz.LevelSuperFastSIMD: "xfast", minlz.LevelFastestSIMD: "1", minlz.LevelBalancedSIMD: "2",
+		minlz.LevelSmallestSIMD: "3", minlz.LevelUltraSIMD: "ultra"}[p.level], "-bs=" + bsString(p.bs)}
+	if p.steps != (encSteps{}) {
+		cmd = append(cmd, "-enc.opts="+p.steps.String())
+	}
+	for _, in := range inputs {
+		if strings.ContainsAny(in, " \t") {
+			in = `"` + in + `"`
+		}
+		cmd = append(cmd, in)
+	}
+	fmt.Printf("\nTo use a row, copy its last column into mz c, for example:\n$ %s\n", strings.Join(cmd, " "))
 }

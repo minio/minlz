@@ -372,6 +372,9 @@ level      size    +size          decode  +decode      encode  -bs  -enc.opts
 2        38.07%  +15.78%      11992 MB/s   +54.3%    333 MB/s   8M  split=2,ent=3,near,shape,backref=2,minmatch=2,bigchunks
 2        42.24%  +28.44%      13748 MB/s   +76.9%    349 MB/s   8M  split=2,ent=4,near,shape,backref=2,minmatch=3,bigchunks
 2        48.62%  +47.85%      16989 MB/s  +118.6%    224 MB/s   4M  split=2,ent=5,near,minmatch=4,bigchunks
+
+To use a row, copy its last column into mz c, for example:
+$ mz c -2 -bs=8M -enc.opts=split=1,shape silesia.tar
 ```
 
 It takes the first 128MB of the input (`-sample`, 0 for all of it) and, for each level, starts without options in

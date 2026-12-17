@@ -1769,11 +1769,13 @@ func TestTune(t *testing.T) {
 		out := mzOK(t, dir, args...)
 		// The rows of the table after its header: no row is larger without decoding faster.
 		_, table, ok := bytes.Cut(out, []byte("-enc.opts\n"))
-		if !ok {
+		table, use, ok2 := bytes.Cut(table, []byte("\nTo use a row, copy its last column into mz c, for example:\n$ mz "))
+		if !ok || !ok2 {
 			t.Fatalf("no table:\n%s", out)
 		}
 		var rows int
 		var lastSize, lastDec float64
+		var example []string
 		for line := range strings.Lines(string(table)) {
 			f := strings.Fields(line)
 			// Encodes of under a millisecond print no speed.
@@ -1795,12 +1797,26 @@ func TestTune(t *testing.T) {
 			if _, err := parseEncOpts(f[9]); f[9] != "(none)" && err != nil {
 				t.Errorf("-all %v: row %q: %v", all, line, err)
 			}
+			if rows <= 2 {
+				example = f
+			}
 			rows, lastSize, lastDec = rows+1, size, dec
 		}
 		// A single row is a correct result: the final timing can find no row faster than the first. TestTunePick
 		// checks the rows picked by size.
 		if rows < 1 || !all && rows > 10 {
 			t.Errorf("-all %v: %d rows:\n%s", all, rows, out)
+		}
+		// The example under the table compresses the input with the third row.
+		want := "c -" + example[0] + " -bs=" + example[8]
+		if example[9] != "(none)" {
+			want += " -enc.opts=" + example[9]
+		}
+		if want += " x"; strings.TrimSpace(string(use)) != want {
+			t.Errorf("-all %v: example %q, want %q:\n%s", all, use, want, out)
+		}
+		if !all {
+			mzOK(t, dir, strings.Fields(want)...)
 		}
 	}
 	// -v prints every combination tried. Each is timed once per level: reached again, it keeps that timing.
