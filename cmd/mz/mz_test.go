@@ -2069,6 +2069,12 @@ func TestTuneFrontier(t *testing.T) {
 	if f := (&tuner{minGain: 0.02}).frontier(same); len(f) != 1 || f[0].steps != lits {
 		t.Errorf("the same blocks: %v, want %v", f, lits)
 	}
+	// Of the same blocks also with other blocks between: the second of sum 1 doesn't take the place of sum 2.
+	between := []tunePoint{{size: 1, dec: []float64{100}, sum: 1}, {size: 1, dec: []float64{110}, sum: 2, steps: one},
+		{size: 1, dec: []float64{120}, sum: 1, steps: two}}
+	if f := (&tuner{minGain: 0.02}).frontier(between); len(f) != 1 || f[0].sum != 2 {
+		t.Errorf("the same blocks with others between: %v, want sum 2", f)
+	}
 }
 
 // TestTunePick checks the rows tune picks from the frontier by size: the first, and the largest within each size cost

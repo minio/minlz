@@ -409,11 +409,16 @@ func (t *tuner) frontier(all []tunePoint) []tunePoint {
 		margin = 0
 	}
 	var front []tunePoint
+	// Of the same blocks only the first counts, also when others came between.
+	seen := map[uint64]bool{}
 	for _, p := range all {
+		if seen[p.sum] {
+			continue
+		}
+		seen[p.sum] = true
 		switch {
 		case len(front) == 0:
 			front = append(front, p)
-		case p.sum == front[len(front)-1].sum:
 		case geomean(p.dec) <= geomean(front[len(front)-1].dec)*(1+margin):
 		case p.size == front[len(front)-1].size:
 			front[len(front)-1] = p
