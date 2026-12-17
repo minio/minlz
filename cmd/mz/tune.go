@@ -803,7 +803,8 @@ func (t *tuner) timed(cur, c tunePoint, again func(gain float64) bool) (tunePoin
 	sets := [2][][]byte{cur.blocks, c.blocks}
 	d := t.race(sets[0], sets[1])
 	first := geomean(d[1])/geomean(d[0]) - 1
-	for p := 1; p < t.passes && again(first); p++ {
+	// An interrupt ends the passes, keeping those done.
+	for p := 1; p < t.passes && again(first) && !t.stopped.Load(); p++ {
 		// Every other pass times c first, so in two passes each is timed first as often.
 		k := p % 2
 		e := t.race(sets[k], sets[1-k])
