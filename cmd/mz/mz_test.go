@@ -1986,6 +1986,36 @@ func TestTuneCommand(t *testing.T) {
 	}
 }
 
+// TestTuneFrontier checks the points that no other beats: of the same blocks, the one with the fewest options, and a
+// point that is no smaller only if it decodes more than half of -min faster, or any faster with -all.
+func TestTuneFrontier(t *testing.T) {
+	var one, two encSteps
+	one[0], two[0], two[1] = 1, 1, 1
+	all := func() []tunePoint {
+		return []tunePoint{
+			{size: 100, dec: []float64{100}, sum: 1},
+			{size: 100, dec: []float64{110}, sum: 1, steps: one},   // the same blocks with an option
+			{size: 101, dec: []float64{100.5}, sum: 2},             // faster by less than half of -min
+			{size: 102, dec: []float64{103}, sum: 3, steps: one},   // faster by more
+			{size: 102, dec: []float64{110}, sum: 4, steps: two},   // as small, and faster by more
+			{size: 103, dec: []float64{110.2}, sum: 5, steps: one}, // faster by less
+			{size: 104, dec: []float64{109}, sum: 6},               // slower
+		}
+	}
+	for _, c := range []struct {
+		all  bool
+		want []uint64
+	}{{false, []uint64{1, 4}}, {true, []uint64{1, 2, 4, 5}}} {
+		var got []uint64
+		for _, p := range (&tuner{minGain: 0.02, all: c.all}).frontier(all()) {
+			got = append(got, p.sum)
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("-all %v: points %v, want %v", c.all, got, c.want)
+		}
+	}
+}
+
 // TestTunePick checks the rows tune picks from the frontier by size: the first, and the largest within each size cost
 // of 0.25 to 32% and -max. -all takes the whole frontier.
 func TestTunePick(t *testing.T) {

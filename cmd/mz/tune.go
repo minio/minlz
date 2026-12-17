@@ -390,23 +390,35 @@ func (t *tuner) tune(levels []int) ([]tunePoint, tunePoint) {
 			bases[i].blocks = nil
 		}
 	}
+	return t.final(bases[ref], t.pick(t.frontier(all)))
+}
+
+// frontier returns the points of all that no other beats on both size and decode speed, smallest first. A point that is
+// no smaller must decode more than half of t.minGain faster than the one before, so that options that time faster by
+// noise don't take its place. Points of the same blocks are the same: the first has the fewest options.
+func (t *tuner) frontier(all []tunePoint) []tunePoint {
 	// By size, then with fewer options and larger blocks: an option that changes nothing loses to the point without it.
 	slices.SortStableFunc(all, func(a, b tunePoint) int {
 		return cmp.Or(a.size-b.size, a.steps.count()-b.steps.count(), b.bs-a.bs)
 	})
+	margin := t.minGain / 2
+	if t.all {
+		margin = 0
+	}
 	var front []tunePoint
 	for _, p := range all {
 		switch {
 		case len(front) == 0:
 			front = append(front, p)
-		case geomean(p.dec) <= geomean(front[len(front)-1].dec):
+		case p.sum == front[len(front)-1].sum:
+		case geomean(p.dec) <= geomean(front[len(front)-1].dec)*(1+margin):
 		case p.size == front[len(front)-1].size:
 			front[len(front)-1] = p
 		default:
 			front = append(front, p)
 		}
 	}
-	return t.final(bases[ref], t.pick(front))
+	return front
 }
 
 // pick returns the points of front to print: all with t.all, else the first and the fastest within each size cost

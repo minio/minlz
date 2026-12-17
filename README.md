@@ -391,6 +391,7 @@ At the end it times the encodings that no other beats on both size and speed aga
 within a size cost over the smallest of 0.25, 0.5, 1, 2, 4, 8, 16 and 32% and `-max` (50%).
 The first row can already carry options, where they make the output smaller.
 `+size` and `+decode` are against the level without options (the smallest, with more levels), also when it isn't a row.
+Of encodings with the same output, it shows the one with the fewest options.
 Ctrl-C stops the search and prints the table of the steps taken so far; a second Ctrl-C exits.
 Leave the machine otherwise idle while it runs: other work skews the timings.
 
