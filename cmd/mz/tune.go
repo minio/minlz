@@ -107,14 +107,14 @@ func (st encSteps) opts() (o []minlz.EncodeOption) {
 	return o
 }
 
-// count returns how many options st sets.
-func (st encSteps) count() (n int) {
+// count returns how many options st sets, and the sum of their steps.
+func (st encSteps) count() (n, sum int) {
 	for _, s := range st {
 		if s > 0 {
-			n++
+			n, sum = n+1, sum+int(s)
 		}
 	}
-	return n
+	return n, sum
 }
 
 // String returns st as -enc.opts takes it, or "(none)".
@@ -395,11 +395,14 @@ func (t *tuner) tune(levels []int) ([]tunePoint, tunePoint) {
 
 // frontier returns the points of all that no other beats on both size and decode speed, smallest first. A point that is
 // no smaller must decode more than half of t.minGain faster than the one before, so that options that time faster by
-// noise don't take its place. Points of the same blocks are the same: the first has the fewest options.
+// noise don't take its place. Points of the same blocks are the same: the first has the fewest options and steps.
 func (t *tuner) frontier(all []tunePoint) []tunePoint {
-	// By size, then with fewer options and larger blocks: an option that changes nothing loses to the point without it.
+	// By size, then with fewer options, smaller steps and larger blocks: an option that changes nothing loses to the
+	// point without it, and minmatch=3 that makes the blocks of lits to lits.
 	slices.SortStableFunc(all, func(a, b tunePoint) int {
-		return cmp.Or(a.size-b.size, a.steps.count()-b.steps.count(), b.bs-a.bs)
+		an, as := a.steps.count()
+		bn, bs := b.steps.count()
+		return cmp.Or(a.size-b.size, an-bn, as-bs, b.bs-a.bs)
 	})
 	margin := t.minGain / 2
 	if t.all {

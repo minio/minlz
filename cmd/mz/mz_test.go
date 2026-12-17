@@ -2014,6 +2014,13 @@ func TestTuneFrontier(t *testing.T) {
 			t.Errorf("-all %v: points %v, want %v", c.all, got, c.want)
 		}
 	}
+	// Of the same blocks and as many options, the smallest steps: minmatch=3 that makes the blocks of lits is lits.
+	lits, _ := parseEncOpts("lits")
+	mm3, _ := parseEncOpts("minmatch=3")
+	same := []tunePoint{{size: 1, dec: []float64{2}, sum: 9, steps: mm3}, {size: 1, dec: []float64{1}, sum: 9, steps: lits}}
+	if f := (&tuner{minGain: 0.02}).frontier(same); len(f) != 1 || f[0].steps != lits {
+		t.Errorf("the same blocks: %v, want %v", f, lits)
+	}
 }
 
 // TestTunePick checks the rows tune picks from the frontier by size: the first, and the largest within each size cost
