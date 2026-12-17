@@ -579,7 +579,7 @@ func decompresBlockBench(quiet *bool, bench *int, compressed []byte, cpu *int) {
 	decomp := make([]byte, 0, dSize)
 	n := 0
 	runtime.GC()
-	for time.Now().Before(end) {
+	for n == 0 || time.Now().Before(end) {
 		decomp, err = minlz.Decode(decomp, compressed)
 		exitErr(err)
 		if len(decomp) != dSize {
@@ -614,7 +614,7 @@ func decompresBlockBench(quiet *bool, bench *int, compressed []byte, cpu *int) {
 			go func(i int) {
 				decomp := dsts[i*len(b) : i*len(b)+len(b) : i*len(b)+len(b)]
 				defer wg.Done()
-				for time.Now().Before(end) {
+				for first := true; first || time.Now().Before(end); first = false {
 					decomp, err = minlz.Decode(decomp, compressed)
 					exitErr(err)
 					if len(decomp) != len(b) {

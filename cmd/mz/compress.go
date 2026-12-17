@@ -717,7 +717,8 @@ func benchCompress(quiet bool, label string, wr *minlz.Writer, b []byte, buf *by
 }
 
 // benchUnit is the time a block benchmark runs for each of -bench, and the least time of each step of a stream benchmark.
-// The tests of mz, which only check that benchmarks run, shorten it.
+// The tests of mz, which only check that benchmarks run, shorten it. The benchmark loops run at least once, as a short
+// time can pass before one starts.
 var benchUnit = time.Second
 
 // timeRuns runs f until it has run for at least benchUnit, and returns the number of runs and the time of each.
@@ -886,7 +887,7 @@ func runBenchBlock(quiet *bool, filename string, err error, bench *int, level in
 		end := time.Now().Add(time.Duration(*bench) * benchUnit)
 		lastUpdate := start
 		var n int
-		for time.Now().Before(end) {
+		for n == 0 || time.Now().Before(end) {
 			compressed, err = enc.enc(compressed, b, level)
 			exitErr(err)
 
@@ -920,7 +921,7 @@ func runBenchBlock(quiet *bool, filename string, err error, bench *int, level in
 					compressed := dsts[i*mel : i*mel+mel : i*mel+mel]
 					var err error
 					defer wg.Done()
-					for time.Now().Before(end) {
+					for first := true; first || time.Now().Before(end); first = false {
 						compressed, err = enc.enc(compressed, b, level)
 						exitErr(err)
 						n.Add(1)
@@ -954,7 +955,7 @@ func runBenchBlock(quiet *bool, filename string, err error, bench *int, level in
 		lastUpdate := start
 		decomp := make([]byte, 0, len(b))
 		n := 0
-		for time.Now().Before(end) {
+		for n == 0 || time.Now().Before(end) {
 			decomp, err = decode(decomp, compressed)
 			exitErr(err)
 			if len(decomp) != len(b) {
@@ -993,7 +994,7 @@ func runBenchBlock(quiet *bool, filename string, err error, bench *int, level in
 					decomp := dsts[i*len(b) : i*len(b)+len(b) : i*len(b)+len(b)]
 					var err error
 					defer wg.Done()
-					for time.Now().Before(end) {
+					for first := true; first || time.Now().Before(end); first = false {
 						decomp, err = decode(decomp, compressed)
 						exitErr(err)
 						if len(decomp) != len(b) {
