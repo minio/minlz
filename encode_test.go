@@ -2802,6 +2802,28 @@ func TestUltraClassicPrices(t *testing.T) {
 	}
 }
 
+// TestUltraClassicSteps checks that the size of a classic match only changes after the lengths of ultraClassicSteps.
+func TestUltraClassicSteps(t *testing.T) {
+	step := make(map[int]bool)
+	for _, s := range ultraClassicSteps[:len(ultraClassicSteps)-1] {
+		step[s] = true
+	}
+	for _, off := range []int{1, 63, 64, 1024, 1025, 65535, 65536, 65599, 65600, maxCopy3Offset} {
+		for nl := range maxCopy2Lits + 3 {
+			for _, rep := range []int{off, off + 1} {
+				for _, t5 := range []bool{false, true} {
+					for ml := 2; ml <= 1<<17; ml++ {
+						a, b := ultraClassicSize(off, ml-1, nl, rep, t5), ultraClassicSize(off, ml, nl, rep, t5)
+						if a != b && !step[ml-1] {
+							t.Fatalf("offset %d, %d literals, repeat %d, t5 %v: %d bytes take %d, %d take %d", off, nl, rep, t5, ml-1, a, ml, b)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
 // TestUltraOffsets checks the ultra levels on matches at the offsets where classic copies change, and past the largest.
 func TestUltraOffsets(t *testing.T) {
 	rng := rand.New(rand.NewSource(1))
@@ -2862,7 +2884,7 @@ func TestUltraShortRepeats(t *testing.T) {
 	for pos := 1; pos <= 3; pos++ {
 		u.opt[pos] = ultraOpt{price: ultraMaxPrice, litlen: int32(pos)}
 	}
-	u.relax(0, 3, []ultraMatch{{rep, 3}}, u.repFor(rep, 0))
+	u.relaxSIMD(0, 3, []ultraMatch{{rep, 3}}, u.repFor(rep, 0))
 	if u.opt[3].mlen != 0 {
 		t.Fatalf("priced a repeat of %d bytes without literals", u.opt[3].mlen)
 	}
