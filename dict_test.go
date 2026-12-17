@@ -4544,7 +4544,7 @@ func testPhraseBuilder(t *testing.T, samples [][]byte, opts ...DictBuildOption) 
 		t.Fatal(err)
 	}
 	n := len(samples) * 3 / 4
-	return newPhraseBuilder(samples[:n], samples[n:], o), samples[n:]
+	return newPhraseBuilder(samples[:n], dtMem(samples[n:]), o), samples[n:]
 }
 
 // testPhraseBuild returns the dictionary that b builds for content at level, checked as builds check them.
@@ -4582,7 +4582,7 @@ func TestDictBuildCandidates(t *testing.T) {
 		t.Fatal(len(phrases[1]))
 	}
 	train := testBuildPlanted(1, 100, phrases, []int{100, 50, 10, 1})
-	b := newPhraseBuilder(train, nil, &dictBuildOpts{phrases: dictMaxEntries, effort: 2, workers: 4})
+	b := newPhraseBuilder(train, dtMem(nil), &dictBuildOpts{phrases: dictMaxEntries, effort: 2, workers: 4})
 	cands, err := b.collect(LevelSmallest)
 	if err != nil {
 		t.Fatal(err)
@@ -4602,7 +4602,7 @@ func TestDictBuildCandidates(t *testing.T) {
 	}
 	// Records: each candidate occurs at least twice in the training data, and the joints of the fields are in candidates.
 	recs := testBuildRecords(1, 400)
-	b = newPhraseBuilder(recs, nil, &dictBuildOpts{phrases: dictMaxEntries, effort: 2, workers: 4})
+	b = newPhraseBuilder(recs, dtMem(nil), &dictBuildOpts{phrases: dictMaxEntries, effort: 2, workers: 4})
 	if cands, err = b.collect(LevelSmallest); err != nil {
 		t.Fatal(err)
 	}
@@ -4619,7 +4619,7 @@ func TestDictBuildCandidates(t *testing.T) {
 	}
 	// The candidates of each effort, for all levels: those of Balanced and Smallest.
 	for effort, levels := range map[int][]int{1: {LevelBalanced, LevelSmallest}, 2: {LevelBalanced, LevelSmallest}, 3: {LevelBalanced, LevelSmallest}} {
-		b := newPhraseBuilder(recs, nil, &dictBuildOpts{phrases: dictMaxEntries, effort: effort, workers: 4})
+		b := newPhraseBuilder(recs, dtMem(nil), &dictBuildOpts{phrases: dictMaxEntries, effort: effort, workers: 4})
 		got, err := b.candidates()
 		if err != nil {
 			t.Fatal(err)
@@ -4640,7 +4640,7 @@ func TestDictBuildRefine(t *testing.T) {
 	junk := [][]byte{[]byte("an unused entry of the blocks"), []byte("nor this one")}
 	train := testBuildPlanted(2, 60, used, []int{60, 20})
 	for _, level := range []int{LevelFastest, LevelBalanced, LevelSmallest, LevelUltra, LevelFastestSIMD, LevelSmallestSIMD} {
-		b := newPhraseBuilder(train, nil, &dictBuildOpts{phrases: dictMaxEntries, effort: 3, workers: 2})
+		b := newPhraseBuilder(train, dtMem(nil), &dictBuildOpts{phrases: dictMaxEntries, effort: 3, workers: 2})
 		ents, uses, err := b.refine(nil, [][]byte{junk[0], used[1], junk[1], used[0]}, level)
 		if err != nil {
 			t.Fatal(err)
@@ -4731,7 +4731,7 @@ func TestDictBuildRefineKeyed(t *testing.T) {
 	content, filler := testDictRecords(1, 4<<10), testDictRecords(3, 1<<20)
 	for _, level := range []int{LevelFastest, LevelBalanced, LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelBalancedSIMD | LevelSIMDDelta} {
 		var train [][]byte
-		b := newPhraseBuilder(nil, nil, &dictBuildOpts{phrases: dictMaxEntries, effort: 1, workers: 2})
+		b := newPhraseBuilder(nil, dtMem(nil), &dictBuildOpts{phrases: dictMaxEntries, effort: 1, workers: 2})
 		b.block = 64 << 10
 		k := phraseKeyOf(level, b.block, len(content))
 		junk, used := testPhraseCollision(rng, k, k.bits)
@@ -4803,7 +4803,7 @@ func TestDictBuildPhrasesAnyLevel(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			used, err := b.uses(b.train, LevelSmallest, content, cands)
+			used, err := b.uses(dtMem(b.train), LevelSmallest, content, cands)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -5026,7 +5026,7 @@ func TestDictBuildTrim(t *testing.T) {
 	}
 
 	const share = 2000
-	testUses, err := b.uses(test, level, content, refined)
+	testUses, err := b.uses(dtMem(test), level, content, refined)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -5132,7 +5132,7 @@ func TestDictBuildDefaultTrim(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			size, err := b.encode(test, level, d, nil)
+			size, err := b.encode(dtMem(test), level, d, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -5197,17 +5197,17 @@ func TestDictBuildDefaultTrim(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		size, err := b.encode(test, LevelSmallest, d, nil)
+		size, err := b.encode(dtMem(test), LevelSmallest, d, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		ks, sizes = append(ks, k), append(sizes, size)
 	}
-	if sizes[0], err = b.encode(test, LevelSmallest, testNewDict(t, content), nil); err != nil {
+	if sizes[0], err = b.encode(dtMem(test), LevelSmallest, testNewDict(t, content), nil); err != nil {
 		t.Fatal(err)
 	}
 	want := ks[slices.Index(sizes, slices.Min(sizes))]
-	got, err := b.trim(content, refined, uses, LevelSmallest, sizes[0], scale)
+	got, err := b.trim(content, refined, uses, nil, LevelSmallest, sizes[0], scale)
 	if err != nil || len(got) != want {
 		t.Errorf("scale %d: %d entries, want %d of prefixes %v with sizes %v (%v)", scale, len(got), want, ks, sizes, err)
 	}
@@ -5284,7 +5284,7 @@ func TestDictBuildCount(t *testing.T) {
 			}
 			continue
 		}
-		uses, err := b.uses(train, level, content, books[l])
+		uses, err := b.uses(dtMem(train), level, content, books[l])
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -5355,9 +5355,9 @@ func TestDictBuildCount(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			size[i], _ = b.encode(test, level, d, nil)
+			size[i], _ = b.encode(dtMem(test), level, d, nil)
 		}
-		alone, _ := b.encode(test, level, testNewDict(t, c), nil)
+		alone, _ := b.encode(dtMem(test), level, testNewDict(t, c), nil)
 		if builds[l].Content != alone || size[1] >= size[0] {
 			t.Errorf("level %d: %d bytes, refilled %d; content alone %d, reported %d", level, size[0], size[1], alone, builds[l].Content)
 		}
@@ -5755,6 +5755,101 @@ func TestDictBuildStream(t *testing.T) {
 	}
 }
 
+// TestDictBuildWholeInput builds dictionaries with DictBuildWholeInput for a stream and for samples, and checks them
+// with testDictBuilds on the whole input, that any concurrency builds the same, and at effort 1, which keeps the content
+// it chose, that no candidate of cover compresses the whole input to fewer bytes with the content it stores.
+func TestDictBuildWholeInput(t *testing.T) {
+	const content = 4 << 10
+	size, block, levels := 512<<10, 32<<10, []int{LevelFastest, LevelBalancedSIMD}
+	if testing.Short() {
+		size, block, levels = 256<<10, 16<<10, []int{LevelBalancedSIMD}
+	}
+	data := testDictRecords(7, size)
+	var blocks [][]byte
+	for b := data; len(b) > 0; b = b[min(block, len(b)):] {
+		blocks = append(blocks, b[:min(block, len(b))])
+	}
+	for _, effort := range []int{3, 1} {
+		opts := []DictBuildOption{DictBuildContentSize(content), DictBuildEffort(effort), DictBuildWholeInput(true)}
+		builds, err := BuildStreamDicts(&testReaderAt{b: data}, int64(size), block+content, levels, append(opts, DictBuildConcurrency(4))...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Blocks of block bytes are sampled whole, and all build.
+		if b := builds[0]; b.TrainSamples != len(blocks) || b.TrainBytes != int64(size) {
+			t.Errorf("effort %d: %d training samples of %d bytes", effort, b.TrainSamples, b.TrainBytes)
+		}
+		testDictBuilds(t, builds, levels, blocks)
+		if race.Enabled {
+			continue
+		}
+		again, err := BuildStreamDicts(&testReaderAt{b: data}, int64(size), block+content, levels, append(opts, DictBuildConcurrency(1))...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		testDictBuildsSame(t, builds, again)
+		if effort > 1 {
+			continue
+		}
+		cands, _, err := cover.Candidates(blocks, content, cover.OptimizeParams{PerSample: true, Workers: 4})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The first level only, as this compresses the input once for each candidate.
+		for l, r := range builds[:1] {
+			// whole returns the bytes of the whole input with c, and of c as a dictionary stores it.
+			whole := func(c []byte) (n int64) {
+				d := testNewDict(t, c)
+				var s dictSink
+				for _, b := range blocks {
+					blk, err := dictEncodeGo(d, nil, b, levels[l], &s)
+					if err != nil {
+						t.Fatal(err)
+					}
+					n += int64(len(blk))
+				}
+				return n + int64(len(storeSmallest(c)))
+			}
+			chosen := whole(r.Dict.content)
+			for i, c := range cands {
+				if n := whole(c); n < chosen {
+					t.Errorf("level %d: candidate %d gives %d bytes, the chosen content %d", r.Level, i, n, chosen)
+				}
+			}
+		}
+	}
+
+	// Samples test on all samples, also those that the memory leaves out of the build.
+	var samples [][]byte
+	for i := range 24 {
+		samples = append(samples, testDictRecords(int64(100+i), 8<<10))
+	}
+	opts := []DictBuildOption{DictBuildContentSize(content), DictBuildWholeInput(true), DictBuildConcurrency(4)}
+	builds, err := BuildDicts(samples, levels, opts...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := builds[0]; b.TrainSamples != len(samples) || b.TrainBytes != dictBytes(samples) {
+		t.Errorf("%d training samples of %d bytes", b.TrainSamples, b.TrainBytes)
+	}
+	testDictBuilds(t, builds, levels, samples)
+	// The entries for the other levels follow every choice of the phrase books.
+	builds, err = BuildDicts(samples, levels, append(opts, DictBuildPhrasesAnyLevel(true))...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testDictBuilds(t, builds, levels, samples)
+	memory := dictBytes(samples) / 3
+	builds, err = BuildDicts(samples, levels[:1], append(opts, DictBuildMemory(memory))...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spread := dictSpread(samples, memory)
+	if b := builds[0]; b.TrainSamples != len(spread) || b.TrainBytes != dictBytes(spread) || b.TestSamples != len(samples) || b.TestBytes != dictBytes(samples) {
+		t.Errorf("half the memory: %d training samples of %d bytes, %d test samples of %d", b.TrainSamples, b.TrainBytes, b.TestSamples, b.TestBytes)
+	}
+}
+
 // testFailReaderAt reads as r, but returns err after the reads at offsets that fail returns true for.
 type testFailReaderAt struct {
 	r    io.ReaderAt
@@ -5783,7 +5878,7 @@ func TestDictTableBlocks(t *testing.T) {
 	for i := 0; i+4 <= len(data); i += 4 {
 		binary.LittleEndian.PutUint32(data[i:], uint32(i))
 	}
-	_, pieces, err := dictStreamSamples(&testReaderAt{b: data}, size, block, 1<<30)
+	_, pieces, err := dictStreamSamples(&testReaderAt{b: data}, size, block, 1<<30, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -5927,7 +6022,7 @@ func TestDictStreamSamples(t *testing.T) {
 		}
 	}
 	// Blocks shorter than dictBlockStart are samples as a whole: here the 6th and the last, which of 2 is the test sample.
-	samples, _, err := dictStreamSamples(&testReaderAt{b: file}, int64(len(file)), 1000, 2000)
+	samples, _, err := dictStreamSamples(&testReaderAt{b: file}, int64(len(file)), 1000, 2000, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -5937,7 +6032,7 @@ func TestDictStreamSamples(t *testing.T) {
 	}
 	// Samples of a few bytes count dictPieceMin bytes each against the budget, for what each takes besides its bytes.
 	tiny := make([]byte, 1<<20)
-	if samples, _, err := dictStreamSamples(&testReaderAt{b: tiny}, int64(len(tiny)), 1, 1<<16); err != nil || len(samples) != 1<<16/dictPieceMin {
+	if samples, _, err := dictStreamSamples(&testReaderAt{b: tiny}, int64(len(tiny)), 1, 1<<16, true); err != nil || len(samples) != 1<<16/dictPieceMin {
 		t.Fatalf("1-byte blocks: %d samples, %v", len(samples), err)
 	}
 

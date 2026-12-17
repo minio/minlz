@@ -102,12 +102,15 @@ type phraseBuilder struct {
 	workers              int
 	collectors           []int
 	rounds               int
-	// train are the training blocks spread evenly up to the budget of the effort, and test are the test blocks.
-	train, test [][]byte
+	// train are the training blocks spread evenly up to the budget of the effort, and test gives the test blocks.
+	train [][]byte
+	test  dtBlocks
 	// block is the size of the largest blocks, which refineKeyed fits the phrase tables to.
 	block int
 	// anyLevel adds the entries that LevelSmallest uses to the phrase books of the levels with phrase tables.
 	anyLevel bool
+	// whole counts the bytes that the content and the phrase book take in a dictionary in each choice (stored).
+	whole bool
 
 	// cands are the candidates, collected at the first build that needs them.
 	cands    [][]byte
@@ -116,10 +119,11 @@ type phraseBuilder struct {
 
 // newPhraseBuilder returns a phraseBuilder of phrase books fitted to the training blocks train, which tests its choices
 // on the blocks test, with the options of o.
-func newPhraseBuilder(train, test [][]byte, o *dictBuildOpts) *phraseBuilder {
+func newPhraseBuilder(train [][]byte, test dtBlocks, o *dictBuildOpts) *phraseBuilder {
 	e := phraseEfforts[o.effort-1]
 	b := &phraseBuilder{entries: o.phrases, share: o.phraseShare, size: o.phraseSize, workers: o.workers,
-		collectors: e.collectors, rounds: e.rounds, train: dictSpread(train, e.budget), test: test, anyLevel: o.phrasesAny}
+		collectors: e.collectors, rounds: e.rounds, train: dictSpread(train, e.budget), test: test, anyLevel: o.phrasesAny,
+		whole: o.whole}
 	if o.stream != nil {
 		b.block = int(o.stream.block)
 	}
@@ -158,7 +162,7 @@ func (b *phraseBuilder) start(content []byte, level int, r *DictBuild) (ents [][
 	if err != nil || !b.anyLevel || phraseKeyOf(level, b.block, len(content)).hash == 0 {
 		return ents, uses, nil, err
 	}
-	all, err := b.uses(b.train, LevelSmallest, content, cands)
+	all, err := b.uses(dtMem(b.train), LevelSmallest, content, cands)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -174,33 +178,12 @@ func (b *phraseBuilder) start(content []byte, level int, r *DictBuild) (ents [][
 func (b *phraseBuilder) finish(content []byte, ents [][]byte, uses []int64, others [][]byte, level int, scale int64, r *DictBuild) (*Dict, error) {
 	if len(ents) > 0 {
 		var err error
-		if ents, err = b.trim(content, ents, uses, level, r.Content, scale); err != nil {
+		if ents, err = b.trim(content, ents, uses, others, level, r.Content, scale); err != nil {
 			return nil, err
 		}
 	}
 	own := len(ents)
-	if len(others) > 0 {
-		have := make(map[string]bool, own)
-		for _, e := range ents {
-			have[string(e)] = true
-		}
-		ents = slices.Clip(ents)
-		for _, e := range others {
-			if len(ents) == b.entries {
-				break
-			}
-			if !have[string(e)] {
-				ents = append(ents, e)
-			}
-		}
-		if b.size > 0 {
-			// trim kept the level's entries within the size. The others are added by bisection, as entriesBySize does.
-			m := sort.Search(len(ents)-own, func(m int) bool {
-				return len(phraseSection(phraseLayout(ents[:own+m+1], level, own), storeSmall)) > b.size
-			})
-			ents = ents[:own+m]
-		}
-	}
+	ents = b.withOthers(ents, others, level)
 	var book []byte
 	if len(ents) > 0 {
 		book = phraseSection(phraseLayout(ents, level, own), storeSmallest)
@@ -208,6 +191,36 @@ func (b *phraseBuilder) finish(content []byte, ents [][]byte, uses []int64, othe
 	stored := storeSmallest(content)
 	r.StoredContent, r.StoredPhrases = len(stored), len(book)
 	return parseDict(dictAssemble(stored, book))
+}
+
+// withOthers returns ents followed by the entries of others that ents leaves out, in order, as many as the limits
+// on entries and size allow.
+func (b *phraseBuilder) withOthers(ents, others [][]byte, level int) [][]byte {
+	if len(others) == 0 {
+		return ents
+	}
+	own := len(ents)
+	have := make(map[string]bool, own)
+	for _, e := range ents {
+		have[string(e)] = true
+	}
+	ents = slices.Clip(ents)
+	for _, e := range others {
+		if len(ents) == b.entries {
+			break
+		}
+		if !have[string(e)] {
+			ents = append(ents, e)
+		}
+	}
+	if b.size > 0 {
+		// trim kept the level's entries within the size. The others are added by bisection, as entriesBySize does.
+		m := sort.Search(len(ents)-own, func(m int) bool {
+			return len(phraseSection(phraseLayout(ents[:own+m+1], level, own), storeSmall)) > b.size
+		})
+		ents = ents[:own+m]
+	}
+	return ents
 }
 
 // levelUsesEntries reports whether blocks of level copy entries of a phrase book: whether a block of 256 entries of
@@ -259,63 +272,80 @@ func (b *phraseBuilder) parallel(n int, f func(w, i int) error) error {
 }
 
 // encode encodes blocks at level, with d unless it is nil, and returns their total size.
-// f, if set, gets each encoded block with the number of the worker and of the block.
-func (b *phraseBuilder) encode(blocks [][]byte, level int, d *Dict, f func(w, i int, blk []byte) error) (int64, error) {
-	n := min(b.workers, len(blocks))
-	bufs, sizes, sinks := make([][]byte, n), make([]int64, n), make([]dictSink, n)
-	err := b.parallel(len(blocks), func(w, i int) error {
-		blk, err := dictEncodeGo(d, bufs[w], blocks[i], level, &sinks[w])
-		if err != nil {
-			return err
-		}
-		bufs[w] = blk
-		sizes[w] += int64(len(blk))
+// f, if set, gets the number, the source and the encoding of each block.
+func (b *phraseBuilder) encode(blocks dtBlocks, level int, d *Dict, f func(i int, src, blk []byte) error) (int64, error) {
+	ws, err := b.each(blocks, level, d, func(_ *phraseWork, i int, src, blk []byte) error {
 		if f != nil {
-			return f(w, i, blk)
+			return f(i, src, blk)
 		}
 		return nil
 	})
 	var total int64
-	for _, s := range sizes {
-		total += s
+	for _, w := range ws {
+		total += w.size
 	}
 	return total, err
 }
 
 // uses encodes blocks at level with a dictionary of content and a phrase book of ents, and returns the uses of each entry.
-func (b *phraseBuilder) uses(blocks [][]byte, level int, content []byte, ents [][]byte) ([]int64, error) {
+func (b *phraseBuilder) uses(blocks dtBlocks, level int, content []byte, ents [][]byte) ([]int64, error) {
 	d, err := phraseTemp(content, ents)
 	if err != nil {
 		return nil, err
 	}
-	n := min(b.workers, len(blocks))
-	counts, sinks, bufs := make([][]int64, n), make([]dictSink, n), make([][]byte, n)
-	err = b.parallel(len(blocks), func(w, i int) error {
-		s := &sinks[w]
-		blk, err := dictEncodeGo(d, bufs[w], blocks[i], level, s)
-		if err != nil {
-			return fmt.Errorf("minlz: training block %d at level %d: %w", i, level, err)
-		}
-		bufs[w] = blk
+	ws, err := b.each(blocks, level, d, func(w *phraseWork, _ int, _, blk []byte) error {
 		// A stored block copies no entries, whatever the encoder tried.
 		if dictStored(blk) {
 			return nil
 		}
-		if counts[w] == nil {
-			counts[w] = make([]int64, len(ents))
+		if w.uses == nil {
+			w.uses = make([]int64, len(ents))
 		}
-		for _, e := range s.ents {
-			counts[w][e]++
+		for _, e := range w.sink.ents {
+			w.uses[e]++
 		}
 		return nil
 	})
 	uses := make([]int64, len(ents))
-	for _, c := range counts {
-		for i, n := range c {
+	for _, w := range ws {
+		for i, n := range w.uses {
 			uses[i] += n
 		}
 	}
 	return uses, err
+}
+
+// phraseWork is what a worker of each keeps: its encoded block and sink, the bytes it encoded, and for uses
+// the uses of each entry it counted.
+type phraseWork struct {
+	buf  []byte
+	sink dictSink
+	size int64
+	uses []int64
+}
+
+// each encodes blocks at level, with d unless it is nil, on the workers, and gives f the state of the worker,
+// the number, the source and the encoding of each block. It returns the state of the workers.
+func (b *phraseBuilder) each(blocks dtBlocks, level int, d *Dict, f func(w *phraseWork, i int, src, blk []byte) error) ([]phraseWork, error) {
+	var ws []phraseWork
+	first := 0
+	err := blocks(func(bs [][]byte) error {
+		if k := min(b.workers, len(bs)); len(ws) < k {
+			ws = append(ws, make([]phraseWork, k-len(ws))...)
+		}
+		err := b.parallel(len(bs), func(w, i int) error {
+			wk := &ws[w]
+			blk, err := dictEncodeGo(d, wk.buf, bs[i], level, &wk.sink)
+			if err != nil {
+				return fmt.Errorf("minlz: block %d at level %d: %w", first+i, level, err)
+			}
+			wk.buf, wk.size = blk, wk.size+int64(len(blk))
+			return f(wk, first+i, bs[i], blk)
+		})
+		first += len(bs)
+		return err
+	})
+	return ws, err
 }
 
 // refine encodes the training blocks at level with content and a phrase book of ents, and keeps the entries
@@ -324,7 +354,7 @@ func (b *phraseBuilder) uses(blocks [][]byte, level int, content []byte, ents []
 func (b *phraseBuilder) refine(content []byte, ents [][]byte, level int) ([][]byte, []int64, error) {
 	var uses []int64
 	for range b.rounds {
-		u, err := b.uses(b.train, level, content, ents)
+		u, err := b.uses(dtMem(b.train), level, content, ents)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -437,7 +467,7 @@ func (b *phraseBuilder) refineKeyed(content []byte, ents [][]byte, level int, k 
 			}
 			more = more || len(s) > r+1
 		}
-		uses, err := b.uses(b.train, level, content, pickAt(ents, order))
+		uses, err := b.uses(dtMem(b.train), level, content, pickAt(ents, order))
 		if err != nil {
 			return nil, nil, err
 		}
@@ -486,7 +516,7 @@ func (b *phraseBuilder) refineKeyed(content []byte, ents [][]byte, level int, k 
 		if err != nil {
 			return nil, nil, err
 		}
-		if best == nil || size < bestSize {
+		if size += b.stored(content, refined, nil, level); best == nil || size < bestSize {
 			best, bestUses, bestSize = refined, uses, size
 		}
 	}
@@ -513,8 +543,9 @@ func entriesByUses(ents [][]byte, uses []int64) ([][]byte, []int64) {
 
 // trim returns the entries of ents, which are ordered by their training uses, that the options keep, in the same order.
 // contentSize is the size of the test blocks with content alone. The uses were counted on scale times the bytes
-// of the training blocks.
-func (b *phraseBuilder) trim(content []byte, ents [][]byte, uses []int64, level int, contentSize, scale int64) ([][]byte, error) {
+// of the training blocks. The sizes it chooses by count the bytes of the dictionary where b does (stored), with the
+// entries of others that finish adds.
+func (b *phraseBuilder) trim(content []byte, ents [][]byte, uses []int64, others [][]byte, level int, contentSize, scale int64) ([][]byte, error) {
 	n := min(len(ents), b.entries)
 	ents, uses = ents[:n], uses[:n]
 	if b.share == 0 && b.size == 0 {
@@ -522,7 +553,7 @@ func (b *phraseBuilder) trim(content []byte, ents [][]byte, uses []int64, level 
 		// and with more bytes counted also 1.
 		// None is the content alone, as without a phrase book the fast levels use other encoders, which are
 		// stronger without entries than those that take entries.
-		ks, sizes := []int{0}, []int64{contentSize}
+		ks, sizes := []int{0}, []int64{contentSize + b.stored(content, nil, others, level)}
 		k := 0
 		for _, u := range []int64{4 * scale, 2 * scale, scale, 1} {
 			for k < n && uses[k] >= u {
@@ -539,7 +570,7 @@ func (b *phraseBuilder) trim(content []byte, ents [][]byte, uses []int64, level 
 			if err != nil {
 				return nil, err
 			}
-			ks, sizes = append(ks, k), append(sizes, size)
+			ks, sizes = append(ks, k), append(sizes, size+b.stored(content, ents[:k], others, level))
 		}
 		return ents[:ks[phraseChoice(sizes, level)]], nil
 	}
@@ -570,7 +601,7 @@ func (b *phraseBuilder) trim(content []byte, ents [][]byte, uses []int64, level 
 	if err != nil {
 		return nil, err
 	}
-	if phraseChoice([]int64{contentSize, size}, level) == 0 {
+	if phraseChoice([]int64{contentSize + b.stored(content, nil, others, level), size + b.stored(content, ents, others, level)}, level) == 0 {
 		return nil, nil
 	}
 	return ents, nil
@@ -617,6 +648,20 @@ func phraseTolerance(level int) (tol, gain int64) {
 // phraseTemp returns a dictionary of content and a phrase book of ents, which it stores as they are.
 func phraseTemp(content []byte, ents [][]byte) (*Dict, error) {
 	return parseDict(dictAssemble(storeRaw(content), phraseSection(ents, storeRaw)))
+}
+
+// stored returns the bytes that content and a phrase book of ents, with the entries of others that finish adds, take
+// in a dictionary for level, as finish stores them, if b counts them in its choices, else 0. Without whole,
+// the dictionary is for other data too, which pays for it.
+func (b *phraseBuilder) stored(content []byte, ents, others [][]byte, level int) int64 {
+	if !b.whole {
+		return 0
+	}
+	n := len(storeSmallest(content))
+	if all := b.withOthers(ents, others, level); len(all) > 0 {
+		n += len(phraseSection(phraseLayout(all, level, len(ents)), storeSmallest))
+	}
+	return int64(n)
 }
 
 // pickAt returns the values of v at the indexes idx.
