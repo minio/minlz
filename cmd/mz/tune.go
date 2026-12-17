@@ -177,9 +177,9 @@ type tuner struct {
 	names        map[int]string
 	// tried holds the points climb encoded at its level, without their blocks, and their decode speed once timed.
 	tried map[tuneKey]tunePoint
-	// stopped is set by an interrupt, which told tells once.
+	// stopped is set by an interrupt, whose handler also prints, so out orders the lines on stderr.
 	stopped atomic.Bool
-	told    bool
+	out     sync.Mutex
 }
 
 func mainTune(args []string) {
@@ -364,6 +364,8 @@ func (t *tuner) tune(levels []int) []tunePoint {
 		<-stop
 		signal.Stop(stop)
 		t.stopped.Store(true)
+		// Told at once: the climbs stop when the timing under way is done, which can take a second.
+		t.say("Interrupted: the table follows with the steps taken so far. Interrupt again to exit.")
 	}()
 	var all []tunePoint
 	for i := range bases {
@@ -530,7 +532,7 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 	var ignored [len(encOptKeys)]bool
 	slots, nb := newTuneSlots(2*len(encOptKeys)+2), 2*len(encOptKeys)
 	for round := 1; ; round++ {
-		if t.interrupted() {
+		if t.stopped.Load() {
 			return path
 		}
 		skipping := slots.waiting()
@@ -589,7 +591,7 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 			}
 		}
 		for bi, cur := range beam {
-			if t.interrupted() {
+			if t.stopped.Load() {
 				return path
 			}
 			// try times c against cur, unless it was timed before, and keeps it if it qualifies, which it reports to slot k
@@ -640,7 +642,7 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 				}
 			}
 			for i, k := range encOptKeys {
-				if t.interrupted() {
+				if t.stopped.Load() {
 					return path
 				}
 				// Steps off: one step, then off.
@@ -814,18 +816,6 @@ func (t *tuner) qualifies(down bool, gain, cost float64) bool {
 	return gain >= t.minGain
 }
 
-// interrupted reports whether an interrupt stopped the climbs, which it tells once.
-func (t *tuner) interrupted() bool {
-	if !t.stopped.Load() {
-		return false
-	}
-	if !t.told {
-		t.told = true
-		t.say("Interrupted: the table follows with the steps taken so far. Interrupt again to exit.")
-	}
-	return true
-}
-
 // next returns cur with option i one step past from, or further while that changes no block of cur. It has size 0
 // if no step does.
 func (t *tuner) next(cur tunePoint, i int, from uint8) tunePoint {
@@ -967,6 +957,8 @@ func (t *tuner) status(format string, args ...any) {
 		return
 	}
 	s := fmt.Sprintf("[%v] "+format, append([]any{time.Since(t.start).Round(time.Second)}, args...)...)
+	t.out.Lock()
+	defer t.out.Unlock()
 	fmt.Fprintf(os.Stderr, "\r%-*s", t.shown, s)
 	t.shown = len(s)
 }
@@ -976,6 +968,8 @@ func (t *tuner) say(format string, args ...any) {
 	if t.quiet {
 		return
 	}
+	t.out.Lock()
+	defer t.out.Unlock()
 	fmt.Fprintf(os.Stderr, "\r%*s\r", t.shown, "")
 	t.shown = 0
 	if format != "" {
