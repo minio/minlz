@@ -208,7 +208,8 @@ For each of -level it starts without options, in blocks of -bs, and takes one
 step at a time: an option step, or half the block size, the one that gains the
 most decode speed for its size, while a step gains at least -min percent. It also
 drops options and halvings that stopped paying, and follows the -beam best steps
-at a time. Of the encodings that no other beats on
+at a time, as 1a, 1b and so on: 2a (from 1b) continues 1b, and a step without
+"from" continues the one of its letter. Of the encodings that no other beats on
 both size and decode speed, it prints the fastest within a size cost of 0.25, 0.5,
 1, 2, 4, 8, 16 and 32% and -max over the smallest, with their 'mz c' options.
 These are timed again for the table, each against the smallest; a row that then
@@ -755,9 +756,17 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 		slices.SortStableFunc(steps, func(a, b step) int { return cmp.Compare(b.score, a.score) })
 		clear(beam)
 		beam = beam[:0]
-		for _, s := range steps[:min(len(steps), t.beam)] {
+		for i, s := range steps[:min(len(steps), t.beam)] {
 			visited[s.p.key()] = true
-			t.say("level %s, step %d: %s, size %+.2f%%, decode %+.1f%% (%+.2f%%, %+.1f%% this step)", t.names[s.p.level], round,
+			// Letters name the combinations of a round in the order of the beam, which s.from indexes.
+			name := strconv.Itoa(round)
+			if t.beam > 1 {
+				name += tunePath(i)
+				if round > 1 && s.from != i {
+					name += fmt.Sprintf(" (from %d%s)", round-1, tunePath(s.from))
+				}
+			}
+			t.say("level %s, step %s: %s, size %+.2f%%, decode %+.1f%% (%+.2f%%, %+.1f%% this step)", t.names[s.p.level], name,
 				t.label(s.p), 100*(float64(s.p.size)/float64(base.size)-1), 100*(geomean(s.p.dec)/geomean(base.dec)-1),
 				100*s.cost, 100*s.gain)
 			// The next round times against its blocks, which a point from t.tried doesn't have.
@@ -769,6 +778,15 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 			path = append(path, s.p)
 		}
 	}
+}
+
+// tunePath returns the letters of the i-th combination of a round: a to z, then aa.
+func tunePath(i int) string {
+	s := string(rune('a' + i%26))
+	if i >= 26 {
+		s = tunePath(i/26-1) + s
+	}
+	return s
 }
 
 // timed returns c with its decode speed timed against cur, which t.tried keeps.

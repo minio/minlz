@@ -356,10 +356,10 @@ For example, on silesia.tar on a Ryzen 9 9950X, which took 5 minutes:
 $ mz tune silesia.tar
 Tuning on 128.00 MiB of silesia.tar, in blocks of 8M down to 1M. Decoders: AVX-512.
 Keep the machine otherwise idle until tuning is done: other work skews the timings.
-level 2, step 1: shape, size +0.22%, decode +4.8% (+0.22%, +4.8% this step)
-level 2, step 1: split=1, size +0.50%, decode +3.5% (+0.50%, +3.5% this step)
-level 2, step 2: split=1,bigchunks, size +0.61%, decode +6.5% (+0.11%, +2.9% this step)
-level 2, step 2: split=1,shape, size +0.73%, decode +7.7% (+0.23%, +4.0% this step)
+level 2, step 1a: shape, size +0.22%, decode +4.8% (+0.22%, +4.8% this step)
+level 2, step 1b: split=1, size +0.50%, decode +3.5% (+0.50%, +3.5% this step)
+level 2, step 2a (from 1b): split=1,bigchunks, size +0.61%, decode +6.5% (+0.11%, +2.9% this step)
+level 2, step 2b: split=1,shape, size +0.73%, decode +7.7% (+0.23%, +4.0% this step)
 ...
 
 level      size    +size          decode  +decode      encode  -bs  -enc.opts
@@ -382,6 +382,8 @@ blocks of `-bs` (8MB). It then takes one step at a time: an option step, or half
 Each step is the one that gains the most decompression speed for its size, timed against the step before,
 until no step gains `-min` percent (2). A step is timed again before it is taken, as the best of many timings
 is often a lucky one. It also drops options that stopped paying, and follows the best `-beam` (2) combinations at a time.
+Their lines name them 1a, 1b and so on: `step 2a (from 1b)` continues 1b, and a step without `from` continues the one
+of its letter.
 
 At the end it times the encodings that no other beats on both size and speed against the smallest,
 and prints the fastest within a size cost of 0.25, 0.5, 1, 2, 4, 8, 16 and 32% and `-max` (50%).

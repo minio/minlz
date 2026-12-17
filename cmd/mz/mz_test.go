@@ -1824,6 +1824,7 @@ func TestTune(t *testing.T) {
 	timed, again, retimed := map[string]bool{}, 0, 0
 	// A round that skipped tries and found no step is tried again with all before the climb ends.
 	skipped, stepped, all := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	named, stepName := map[string]bool{}, regexp.MustCompile(`^step (\d+)([a-z]+)(?: \(from (\d+[a-z]+)\))?$`)
 	for line := range strings.Lines(string(out)) {
 		line = strings.TrimSpace(line[strings.LastIndexByte(line, '\r')+1:])
 		level, rest, ok := strings.Cut(strings.TrimPrefix(line, "level "), " ")
@@ -1834,7 +1835,19 @@ func TestTune(t *testing.T) {
 			case what == "no step; trying all":
 				all[r] = true
 			default:
-				stepped[r] = true
+				// Steps name their combination, and the one of the round before that they continue unless it has their letter.
+				m := stepName.FindStringSubmatch(round)
+				if m == nil {
+					t.Fatalf("step %q:\n%s", round, out)
+				}
+				stepped[level+" step "+m[1]], named[level+" "+m[1]+m[2]] = true, true
+				from := m[3]
+				if n, _ := strconv.Atoi(m[1]); from == "" && n > 1 {
+					from = strconv.Itoa(n-1) + m[2]
+				}
+				if from != "" && !named[level+" "+from] {
+					t.Errorf("%s %s continues no step:\n%s", level, round, out)
+				}
 			}
 		}
 		if !ok || !strings.HasPrefix(line, "level ") || strings.HasSuffix(level, ",") {
