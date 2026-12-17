@@ -889,7 +889,7 @@ func (t *tuner) encode(level int, st encSteps, bs int) tunePoint {
 	var wg sync.WaitGroup
 	for range min(t.cpus, len(src)) {
 		wg.Go(func() {
-			dst := make([]byte, minlz.MaxEncodedLen(bs))
+			dst := make([]byte, minlz.MaxEncodedLen(len(src[0])))
 			// Per thread, not per block: the timer steps 0.5 ms on Windows.
 			t0 := time.Now()
 			defer func() { busy.Add(int64(time.Since(t0))) }()
@@ -912,16 +912,38 @@ func (t *tuner) encode(level int, st encSteps, bs int) tunePoint {
 	return p
 }
 
-// encodeTimed returns t.encode of the arguments, its time that of an encode of those it repeats for at least t.least:
-// a small input encodes in less than the timer tells apart.
+// encodeTimed returns t.encode of the arguments. If that takes less than t.least, its time is that of encodes it then
+// repeats for at least t.least, as a small input encodes in less than the timer tells apart. Those encode into a buffer
+// per thread and keep nothing: to allocate for each, as t.encode does, would time the collections that causes.
 func (t *tuner) encodeTimed(level int, st encSteps, bs int) tunePoint {
 	start := time.Now()
 	p := t.encode(level, st, bs)
-	n := time.Duration(1)
-	for ; time.Since(start) < t.least; n++ {
-		p.enc += t.encode(level, st, bs).enc
+	if time.Since(start) >= t.least {
+		return p
 	}
-	p.enc /= n
+	src, opts := t.cut(bs), st.opts()
+	dsts := make([][]byte, min(t.cpus, len(src)))
+	for i := range dsts {
+		dsts[i] = make([]byte, minlz.MaxEncodedLen(len(src[0])))
+	}
+	var busy atomic.Int64
+	n := int64(0)
+	for start = time.Now(); n == 0 || time.Since(start) < t.least; n++ {
+		var next atomic.Int64
+		var wg sync.WaitGroup
+		for _, dst := range dsts {
+			wg.Go(func() {
+				t0 := time.Now()
+				for i := int(next.Add(1)) - 1; i < len(src); i = int(next.Add(1)) - 1 {
+					_, err := minlz.EncodeOpt(dst, src[i], level, opts...)
+					exitErr(err)
+				}
+				busy.Add(int64(time.Since(t0)))
+			})
+		}
+		wg.Wait()
+	}
+	p.enc = time.Duration(busy.Load() / n)
 	return p
 }
 
