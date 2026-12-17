@@ -192,7 +192,7 @@ func mainTune(args []string) {
 		tiers   = fs.String("tiers", "", "Decoders to time, comma-separated: avx512, avx2. By default the one this CPU uses. With both, steps go by the geometric mean of their speeds")
 		minGain = fs.Float64("min", 2, "The least decode speed gain in percent a step must give")
 		maxSize = fs.Float64("max", 50, "The largest size increase in percent, against the level without options, to try")
-		least   = fs.Duration("time", 100*time.Millisecond, "The least time of a decode sample. Longer is more precise")
+		least   = fs.Duration("time", 250*time.Millisecond, "The least time of a decode sample. Longer is more precise")
 		cpus    = fs.Int("cpu", runtime.GOMAXPROCS(0), "Maximum number of threads to encode with")
 		verbose = fs.Bool("v", false, "Print every step tried")
 		quiet   = fs.Bool("q", false, "Don't print progress")

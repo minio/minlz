@@ -404,7 +404,7 @@ Each row is a complete setting: use the level, `-bs` and `-enc.opts` of a row wi
 | `-tiers`   |         | Decoders to time: avx512, avx2. By default the one this CPU uses.                                    |
 | `-min`     | 2       | The least decompression speed gain in percent a step must give.                                      |
 | `-max`     | 50      | The largest size increase in percent to try.                                                         |
-| `-time`    | 100ms   | The least time of each timing sample. Longer is more precise.                                        |
+| `-time`    | 250ms   | The least time of each timing sample. Longer is more precise.                                        |
 | `-beam`    | 2       | Combinations to climb from at a time. More can find options that only pay together, in more time.    |
 | `-cpu`     | all     | Threads to compress with.                                                                            |
 | `-all`     |         | Print every encoding that no other beats, not only the fastest within each size cost.                |
