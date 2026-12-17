@@ -107,14 +107,14 @@ func (st encSteps) opts() (o []minlz.EncodeOption) {
 	return o
 }
 
-// count returns how many options st sets.
-func (st encSteps) count() (n int) {
+// count returns how many options st sets, and the sum of their steps.
+func (st encSteps) count() (n, sum int) {
 	for _, s := range st {
 		if s > 0 {
-			n++
+			n, sum = n+1, sum+int(s)
 		}
 	}
-	return n
+	return n, sum
 }
 
 // String returns st as -enc.opts takes it, or "(none)".
@@ -147,6 +147,9 @@ type tunePoint struct {
 	blocks [][]byte
 	// sum hashes the blocks, which tells encodings apart without them.
 	sum uint64
+	// gain is the decode speed gain over vs, which it was timed against.
+	vs   tuneKey
+	gain float64
 }
 
 // tuneKey is what tells points of a level apart.
@@ -171,15 +174,16 @@ type tuner struct {
 	verbose      bool
 	all          bool
 	beam         int
+	passes       int
 	quiet        bool
 	start        time.Time
 	shown        int // the length of the status line on stderr
 	names        map[int]string
 	// tried holds the points climb encoded at its level, without their blocks, and their decode speed once timed.
 	tried map[tuneKey]tunePoint
-	// stopped is set by an interrupt, which told tells once.
+	// stopped is set by an interrupt, whose handler also prints, so out orders the lines on stderr.
 	stopped atomic.Bool
-	told    bool
+	out     sync.Mutex
 }
 
 func mainTune(args []string) {
@@ -192,7 +196,8 @@ func mainTune(args []string) {
 		tiers   = fs.String("tiers", "", "Decoders to time, comma-separated: avx512, avx2. By default the one this CPU uses. With both, steps go by the geometric mean of their speeds")
 		minGain = fs.Float64("min", 2, "The least decode speed gain in percent a step must give")
 		maxSize = fs.Float64("max", 50, "The largest size increase in percent, against the level without options, to try")
-		least   = fs.Duration("time", 100*time.Millisecond, "The least time of a decode sample. Longer is more precise")
+		least   = fs.Duration("time", 125*time.Millisecond, "The least time of a decode sample. Longer is more precise")
+		passes  = fs.Int("passes", 2, "Times a try that qualifies, or nearly does, is timed, each keeping its best speed. 1 times it once")
 		cpus    = fs.Int("cpu", runtime.GOMAXPROCS(0), "Maximum number of threads to encode with")
 		verbose = fs.Bool("v", false, "Print every step tried")
 		quiet   = fs.Bool("q", false, "Don't print progress")
@@ -206,13 +211,17 @@ func mainTune(args []string) {
 on this CPU, and the block size of streams: smaller blocks may decode faster.
 For each of -level it starts without options, in blocks of -bs, and takes one
 step at a time: an option step, or half the block size, the one that gains the
-most decode speed for its size, while a step gains at least -min percent. It also
+most decode speed for its size, while a step gains at least -min percent, and
+then tells why it stopped. It also
 drops options and halvings that stopped paying, and follows the -beam best steps
-at a time. Of the encodings that no other beats on
+at a time, as 1a, 1b and so on: 2a (from 1b) continues 1b, and a step without
+"from" continues the one of its letter. Of the encodings that no other beats on
 both size and decode speed, it prints the fastest within a size cost of 0.25, 0.5,
 1, 2, 4, 8, 16 and 32% and -max over the smallest, with their 'mz c' options.
-These are timed again for the table, each against the smallest; a row that then
-decodes less than half of -min percent faster than the row before it is dropped.
+These are timed again for the table, each against the level without options,
+which +size and +decode are against (the smallest, with more levels); a row that
+then decodes less than half of -min percent faster than the row before it is
+dropped.
 An interrupt (Ctrl-C) stops the search and prints the table of the steps taken so
 far; a second one exits.
 
@@ -247,10 +256,10 @@ Options:`)
 	}
 	limit, err := toSize(*sample)
 	exitErr(err)
-	if *least <= 0 || *cpus < 1 || *beam < 1 || *minGain < 0 || *maxSize < 0 {
-		exitErr(errors.New("-time, -cpu and -beam must be positive, -min and -max not negative"))
+	if *least <= 0 || *cpus < 1 || *beam < 1 || *minGain < 0 || *maxSize < 0 || *passes < 1 {
+		exitErr(errors.New("-time, -cpu, -beam and -passes must be positive, -min and -max not negative"))
 	}
-	t := &tuner{cpus: *cpus, samples: 3, least: *least, minGain: *minGain / 100, maxSize: *maxSize / 100, verbose: *verbose, all: *all, beam: *beam, quiet: *quiet, start: time.Now(), names: map[int]string{}}
+	t := &tuner{cpus: *cpus, samples: 3, least: *least, minGain: *minGain / 100, maxSize: *maxSize / 100, verbose: *verbose, all: *all, beam: *beam, passes: *passes, quiet: *quiet, start: time.Now(), names: map[int]string{}}
 	for i, l := range levels {
 		t.names[l] = lnames[i]
 	}
@@ -299,8 +308,9 @@ Options:`)
 	}
 	fmt.Printf("Tuning on %s of %s, in blocks of %s down to %s. Decoders: %s.\n", humanSize(int64(len(data))), strings.Join(names, ", "),
 		bsString(t.bsMax), bsString(t.bsMin), tierNames)
-	t.say("Keep the machine otherwise idle until tuning is done: other work skews the timings.")
-	printTune(t.tune(levels), t)
+	t.say("Keep the machine otherwise idle until tuning is done: other work skews the timings.\n")
+	rows, base := t.tune(levels)
+	printTune(rows, base, t, fs.Args())
 }
 
 // expandFiles returns the files of args, with wildcards expanded.
@@ -321,8 +331,8 @@ func expandFiles(args []string) (files []string) {
 }
 
 // tune climbs from each level without options and returns the points that no other beats on both size and decode speed,
-// smallest first.
-func (t *tuner) tune(levels []int) []tunePoint {
+// smallest first, and the smallest level without options that the table compares them with.
+func (t *tuner) tune(levels []int) ([]tunePoint, tunePoint) {
 	// The levels without options are timed together, so the climbs, which time each step against the last, compare.
 	bases := make([]tunePoint, len(levels))
 	sets := make([][][]byte, len(levels))
@@ -363,29 +373,60 @@ func (t *tuner) tune(levels []int) []tunePoint {
 		<-stop
 		signal.Stop(stop)
 		t.stopped.Store(true)
+		// Told at once: the climbs stop when the timing under way is done, which can take a second.
+		t.say("Interrupted: the table follows with the steps taken so far. Interrupt again to exit.")
 	}()
+	// The table compares with the smallest level without options, which keeps its blocks for that.
+	ref := 0
+	for i, b := range bases {
+		if b.size < bases[ref].size {
+			ref = i
+		}
+	}
 	var all []tunePoint
 	for i := range bases {
 		all = append(all, t.climb(bases[i])...)
-		bases[i].blocks = nil
+		if i != ref {
+			bases[i].blocks = nil
+		}
 	}
-	// By size, then with fewer options and larger blocks: an option that changes nothing loses to the point without it.
+	return t.final(bases[ref], t.pick(t.frontier(all)))
+}
+
+// frontier returns the points of all that no other beats on both size and decode speed, smallest first. A point that is
+// no smaller must decode more than half of t.minGain faster than the one before, so that options that time faster by
+// noise don't take its place. Points of the same blocks are the same: the first has the fewest options and steps.
+func (t *tuner) frontier(all []tunePoint) []tunePoint {
+	// By size, then with fewer options, smaller steps and larger blocks: an option that changes nothing loses to the
+	// point without it, and minmatch=3 that makes the blocks of lits to lits.
 	slices.SortStableFunc(all, func(a, b tunePoint) int {
-		return cmp.Or(a.size-b.size, a.steps.count()-b.steps.count(), b.bs-a.bs)
+		an, as := a.steps.count()
+		bn, bs := b.steps.count()
+		return cmp.Or(a.size-b.size, an-bn, as-bs, b.bs-a.bs)
 	})
+	margin := t.minGain / 2
+	if t.all {
+		margin = 0
+	}
 	var front []tunePoint
+	// Of the same blocks only the first counts, also when others came between.
+	seen := map[uint64]bool{}
 	for _, p := range all {
+		if seen[p.sum] {
+			continue
+		}
+		seen[p.sum] = true
 		switch {
 		case len(front) == 0:
 			front = append(front, p)
-		case geomean(p.dec) <= geomean(front[len(front)-1].dec):
+		case geomean(p.dec) <= geomean(front[len(front)-1].dec)*(1+margin):
 		case p.size == front[len(front)-1].size:
 			front[len(front)-1] = p
 		default:
 			front = append(front, p)
 		}
 	}
-	return t.final(t.pick(front))
+	return front
 }
 
 // pick returns the points of front to print: all with t.all, else the first and the fastest within each size cost
@@ -407,27 +448,33 @@ func (t *tuner) pick(front []tunePoint) []tunePoint {
 	return rows
 }
 
-// final encodes the rows again and times each against the first, so their speeds don't depend on the chain of steps
-// that found them. A row that then doesn't decode more than half of t.minGain faster than the row before it is dropped.
-func (t *tuner) final(rows []tunePoint) []tunePoint {
+// final encodes the rows again and times each against base, the encoding without options that the table compares them
+// with, so their speeds don't depend on the chain of steps that found them. A row that then doesn't decode more than
+// half of t.minGain faster than the row before it is dropped. It returns the rows, and base with its speed.
+func (t *tuner) final(base tunePoint, rows []tunePoint) ([]tunePoint, tunePoint) {
 	defer t.say("")
-	t.status("timing the table: encoding the smallest")
-	ref := t.encode(rows[0].level, rows[0].steps, rows[0].bs)
-	rows[0].enc = ref.enc
 	best, ratio := make([]float64, len(t.tiers)), make([][]float64, len(rows))
-	if len(rows) == 1 {
-		best = t.race(ref.blocks)[0]
-	}
-	for i := 1; i < len(rows); i++ {
-		t.status("timing the table: %d/%d, %s", i, len(rows)-1, t.label(rows[i]))
-		c := t.encode(rows[i].level, rows[i].steps, rows[i].bs)
+	raced := false
+	for i := range rows {
+		t.status("timing the table: %d/%d, %s", i+1, len(rows), t.label(rows[i]))
+		c := t.encodeTimed(rows[i].level, rows[i].steps, rows[i].bs)
 		rows[i].enc = c.enc
-		d := t.race(ref.blocks, c.blocks)
+		// A row that is base is as fast as it, not as a timing of the two says.
+		if c.level == base.level && c.key() == base.key() {
+			ratio[i] = slices.Repeat([]float64{1}, len(t.tiers))
+			continue
+		}
+		d := t.race(base.blocks, c.blocks)
+		raced = true
 		for j := range d[0] {
 			best[j] = max(best[j], d[0][j])
 			ratio[i] = append(ratio[i], d[1][j]/d[0][j])
 		}
 	}
+	if !raced {
+		best = t.race(base.blocks)[0]
+	}
+	base.dec = best
 	keep := rows[:0]
 	for i, p := range rows {
 		p.dec = slices.Clone(best)
@@ -442,7 +489,7 @@ func (t *tuner) final(rows []tunePoint) []tunePoint {
 			keep = append(keep, p)
 		}
 	}
-	return keep
+	return keep, base
 }
 
 // tuneSlots makes climb try less often what gained little: an option one step on (slot 2i) or off (2i+1), and smaller
@@ -508,16 +555,16 @@ func (s *tuneSlots) end(minGain float64) {
 // length of 128 but from 64. So an option then tries its later steps, and turning it off, and the block size its
 // smaller halves and -bs, the first that qualifies counting as the step.
 // What gained little is tried less often for a while (tuneSlots); a round that finds no step without it tries again
-// with all, so the climb only ends when nothing qualifies. The steps a round takes are timed again first, as the best
-// of many timings is likely to have been timed lucky.
+// with all, so the climb only ends when nothing qualifies. A try that qualifies, or nearly does, is timed again at once
+// (t.passes in all), as the best of many tries is likely to have been timed lucky.
 func (t *tuner) climb(base tunePoint) []tunePoint {
 	type step struct {
 		p     tunePoint
 		score float64
 		// The decode speed and size against beam[from], which it was timed against unless it changes nothing.
-		gain, cost  float64
-		from        int
-		down, timed bool
+		gain, cost float64
+		from       int
+		down       bool
 	}
 	beam, path := []tunePoint{base}, []tunePoint{base}
 	path[0].blocks = nil
@@ -528,10 +575,17 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 	// change nothing (as storing every stream does shaping), so it is checked again at each point.
 	var ignored [len(encOptKeys)]bool
 	slots, nb := newTuneSlots(2*len(encOptKeys)+2), 2*len(encOptKeys)
+	over := func(c tunePoint) bool { return float64(c.size) > float64(base.size)*(1+t.maxSize) }
+	// Why a round finds no step, which the climb tells when it ends: steps that qualified but not when timed again,
+	// else the step on that gained most, and whether steps were left out by t.maxSize. dropped lasts until a step is
+	// taken: a round tried again with all finds those in t.tried, and doesn't time them again.
+	var dropped []string
 	for round := 1; ; round++ {
-		if t.interrupted() {
+		if t.stopped.Load() {
 			return path
 		}
+		var most step
+		overMax := false
 		skipping := slots.waiting()
 		if skipping && t.verbose {
 			var names []string
@@ -547,8 +601,9 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 			t.say("level %s, step %d: tried less often: %s", t.names[base.level], round, strings.Join(names, ", "))
 		}
 		var steps []step
-		// The steps to try: some are skipped as visited or waiting, and look-ahead adds some.
-		n, m := 0, 0
+		// The slots to try, of each point of the beam: a slot's tries, as its look-ahead, count as one, so the total
+		// holds. It can end below it, as the tries of a slot may all have been visited.
+		n, m, slot := 0, 0, -1
 		for _, cur := range beam {
 			for i, k := range encOptKeys {
 				if cur.steps[i] > 0 && !slots.skip(2*i+1) {
@@ -565,9 +620,10 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 				m++
 			}
 		}
-		progress := func(p tunePoint) {
-			n++
-			m = max(m, n)
+		progress := func(p tunePoint, k int) {
+			if k != slot {
+				slot, n = k, n+1
+			}
 			t.status("level %s, step %d: %d/%d, %s", t.names[base.level], round, n, m, t.label(p))
 		}
 		// add keeps s, or the better score of a combination reached from two.
@@ -588,29 +644,47 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 			}
 		}
 		for bi, cur := range beam {
-			if t.interrupted() {
+			if t.stopped.Load() {
 				return path
 			}
+			slot = -1
 			// try times c against cur, unless it was timed before, and keeps it if it qualifies, which it reports to slot k
 			// and returns. Odd slots are steps off.
 			try := func(c tunePoint, k int) bool {
 				down := k%2 == 1
-				again := " (timed before)"
+				cost := float64(c.size)/float64(cur.size) - 1
+				note, gain := "", 0.0
 				if c.dec == nil {
-					again = ""
-					c = t.timed(cur, c)
+					near := func(g float64) bool { return t.passes > 1 && t.qualifies(down, g+t.minGain/2, cost) }
+					var first float64
+					c, first, gain = t.timed(cur, c, near)
+					if near(first) {
+						note = fmt.Sprintf(" (first %+.1f%%, timed again)", 100*first)
+						if t.qualifies(down, first, cost) && !t.qualifies(down, gain, cost) {
+							dropped = append(dropped, fmt.Sprintf("%s decode %+.1f%%, timed again %+.1f%%", t.label(c), 100*first, 100*gain))
+						}
+					}
+				} else {
+					// Timed before: against cur, in a round tried again with all, the gain is the one timed then.
+					// Against another point, it is of the speeds timed then.
+					note, gain = " (timed before)", c.gain
+					if c.vs != cur.key() {
+						gain = geomean(c.dec)/geomean(cur.dec) - 1
+					}
 				}
-				gain, cost := geomean(c.dec)/geomean(cur.dec)-1, float64(c.size)/float64(cur.size)-1
 				if t.verbose {
-					t.say("level %s %-44s size %+6.2f%% decode %+6.1f%%%s", t.names[c.level], t.label(c), 100*cost, 100*gain, again)
+					t.say("level %s %-44s size %+6.2f%% decode %+6.1f%%%s", t.names[c.level], t.label(c), 100*cost, 100*gain, note)
 				}
 				ok := t.qualifies(down, gain, cost)
+				if !down && (most.p.size == 0 || gain > most.gain) {
+					most = step{p: c, gain: gain, cost: cost}
+				}
 				if ok {
 					score := gain / max(cost, 1e-4)
 					if down {
 						score = 1e6 - cost
 					}
-					add(step{p: c, score: score, gain: gain, cost: cost, from: bi, down: down, timed: true})
+					add(step{p: c, score: score, gain: gain, cost: cost, from: bi, down: down})
 				}
 				slots.note(k, gain, ok)
 				return ok
@@ -620,7 +694,7 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 				if bs <= cur.bs || bs > t.bsMax || j > 0 && bs == cur.bs*2 || visited[tuneKey{cur.steps, bs}] || slots.skip(nb+1) {
 					continue
 				}
-				progress(tunePoint{steps: cur.steps, bs: bs})
+				progress(tunePoint{steps: cur.steps, bs: bs}, nb+1)
 				if try(t.point(cur.level, cur.steps, bs), nb+1) {
 					break
 				}
@@ -629,17 +703,21 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 				if visited[tuneKey{cur.steps, bs}] {
 					continue
 				}
-				progress(tunePoint{steps: cur.steps, bs: bs})
+				progress(tunePoint{steps: cur.steps, bs: bs}, nb)
 				c := t.point(cur.level, cur.steps, bs)
 				if c.sum == cur.sum {
 					continue
 				}
-				if float64(c.size) > float64(base.size)*(1+t.maxSize) || try(c, nb) {
+				if over(c) {
+					overMax = true
+					break
+				}
+				if try(c, nb) {
 					break
 				}
 			}
 			for i, k := range encOptKeys {
-				if t.interrupted() {
+				if t.stopped.Load() {
 					return path
 				}
 				// Steps off: one step, then off.
@@ -656,7 +734,7 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 					if st[i] = d; visited[tuneKey{st, cur.bs}] {
 						continue
 					}
-					progress(tunePoint{steps: st, bs: cur.bs})
+					progress(tunePoint{steps: st, bs: cur.bs}, 2*i+1)
 					c := t.point(cur.level, st, cur.bs)
 					if c.sum == cur.sum {
 						// The option no longer changes anything: drop it.
@@ -674,14 +752,14 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 				}
 				st := cur.steps
 				st[i]++
-				progress(tunePoint{steps: st, bs: cur.bs})
+				progress(tunePoint{steps: st, bs: cur.bs}, 2*i)
 				c := t.next(cur, i, cur.steps[i])
 				if c.size == 0 {
 					ignored[i] = ignored[i] || cur.key() == base.key()
 					continue
 				}
 				// Steps on: the next that changes the blocks, then the later ones while none qualifies.
-				for c.size > 0 && float64(c.size) <= float64(base.size)*(1+t.maxSize) {
+				for c.size > 0 && !over(c) {
 					if !visited[c.key()] && try(c, 2*i) {
 						break
 					}
@@ -691,56 +769,26 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 						}
 					}
 					if c.size > 0 {
-						progress(c)
+						progress(c, 2*i)
 					}
 				}
+				overMax = overMax || c.size > 0 && over(c)
 			}
 		}
-		// The best of many timings is likely to have been timed lucky. So the best, at most 2*t.beam, are timed again
-		// against their point, and only those that still qualify go on, with that timing, which the cache keeps.
-		var held []step
-		for _, s := range steps[:min(len(steps), 2*t.beam)] {
-			if len(held) == t.beam {
-				break
-			}
-			if s.timed {
-				// A timing that disagrees with the first, which then qualified, is timed twice more, and the median of
-				// those again decides.
-				cur, p := beam[s.from], s.p
-				if p.blocks == nil {
-					p.blocks = t.encode(p.level, p.steps, p.bs).blocks
-				}
-				var again []step
-				for len(again) < 3 {
-					c := t.timed(cur, p)
-					gain := geomean(c.dec)/geomean(cur.dec) - 1
-					again = append(again, step{p: c, gain: gain})
-					if len(again) == 1 && t.qualifies(s.down, gain, s.cost) && math.Abs(gain-s.gain) <= t.minGain {
-						break
-					}
-				}
-				slices.SortFunc(again, func(a, b step) int { return cmp.Compare(a.gain, b.gain) })
-				m := again[len(again)/2]
-				ok := t.qualifies(s.down, m.gain, s.cost)
-				if t.verbose {
-					t.say("level %s %-44s size %+6.2f%% decode %+6.1f%% (timed again %dx: %s)", t.names[m.p.level], t.label(m.p),
-						100*s.cost, 100*m.gain, len(again), map[bool]string{false: "dropped", true: "kept"}[ok])
-				}
-				// The cache keeps the median.
-				q := m.p
-				q.blocks = nil
-				t.tried[q.key()] = q
-				if !ok {
-					continue
-				}
-				s.p, s.gain = m.p, m.gain
-			}
-			held = append(held, s)
-		}
-		steps = held
 		slots.end(t.minGain)
 		if len(steps) == 0 {
 			if !skipping {
+				why := fmt.Sprintf("no step gains %g%% decode speed", 100*t.minGain)
+				switch {
+				case len(dropped) > 0:
+					why = "the steps that qualified didn't when timed again: " + strings.Join(dropped, "; ")
+				case most.p.size > 0:
+					why += fmt.Sprintf(", the most was %s with %+.1f%% for %+.2f%% size", t.label(most.p), 100*most.gain, 100*most.cost)
+				}
+				if overMax {
+					why += fmt.Sprintf("; steps past -max %g%% size weren't tried", 100*t.maxSize)
+				}
+				t.say("level %s, step %d: done: %s", t.names[base.level], round, why)
 				return path
 			}
 			// What waited may hold a step: try again with all, which mostly were timed now.
@@ -751,13 +799,21 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 			round--
 			continue
 		}
-		slots.all = false
+		slots.all, dropped = false, nil
 		slices.SortStableFunc(steps, func(a, b step) int { return cmp.Compare(b.score, a.score) })
 		clear(beam)
 		beam = beam[:0]
-		for _, s := range steps[:min(len(steps), t.beam)] {
+		for i, s := range steps[:min(len(steps), t.beam)] {
 			visited[s.p.key()] = true
-			t.say("level %s, step %d: %s, size %+.2f%%, decode %+.1f%% (%+.2f%%, %+.1f%% this step)", t.names[s.p.level], round,
+			// Letters name the combinations of a round in the order of the beam, which s.from indexes.
+			name := strconv.Itoa(round)
+			if t.beam > 1 {
+				name += tunePath(i)
+				if round > 1 && s.from != i {
+					name += fmt.Sprintf(" (from %d%s)", round-1, tunePath(s.from))
+				}
+			}
+			t.say("level %s, step %s: %s, size %+.2f%%, decode %+.1f%% (%+.2f%%, %+.1f%% this step)", t.names[s.p.level], name,
 				t.label(s.p), 100*(float64(s.p.size)/float64(base.size)-1), 100*(geomean(s.p.dec)/geomean(base.dec)-1),
 				100*s.cost, 100*s.gain)
 			// The next round times against its blocks, which a point from t.tried doesn't have.
@@ -771,20 +827,43 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 	}
 }
 
-// timed returns c with its decode speed timed against cur, which t.tried keeps.
-func (t *tuner) timed(cur, c tunePoint) tunePoint {
+// tunePath returns the letters of the i-th combination of a round: a to z, then aa.
+func tunePath(i int) string {
+	s := string(rune('a' + i%26))
+	if i >= 26 {
+		s = tunePath(i/26-1) + s
+	}
+	return s
+}
+
+// timed returns c with its decode speed timed against cur, which t.tried keeps, and its gain over cur in the first pass
+// and in all. If again holds for the first gain, the two are timed in t.passes passes while both are encoded, each
+// keeping its best speed: other work only slows a timing, and a lucky gain most often had cur slowed.
+// The speed is the one timed, not cur's times the gain: steps are picked for their gains, and the luck in each would
+// add up over the steps.
+func (t *tuner) timed(cur, c tunePoint, again func(gain float64) bool) (tunePoint, float64, float64) {
 	if c.blocks == nil {
 		c.blocks = t.encode(c.level, c.steps, c.bs).blocks
 	}
-	d := t.race(cur.blocks, c.blocks)
-	c.dec = make([]float64, len(d[1]))
-	for j := range d[1] {
-		c.dec[j] = cur.dec[j] * d[1][j] / d[0][j]
+	sets := [2][][]byte{cur.blocks, c.blocks}
+	d := t.race(sets[0], sets[1])
+	first := geomean(d[1])/geomean(d[0]) - 1
+	// An interrupt ends the passes, keeping those done.
+	for p := 1; p < t.passes && again(first) && !t.stopped.Load(); p++ {
+		// Every other pass times c first, so in two passes each is timed first as often.
+		k := p % 2
+		e := t.race(sets[k], sets[1-k])
+		for i := range d {
+			for j := range d[i] {
+				d[i][j] = max(d[i][j], e[i^k][j])
+			}
+		}
 	}
+	c.dec, c.vs, c.gain = d[1], cur.key(), geomean(d[1])/geomean(d[0])-1
 	q := c
 	q.blocks = nil
 	t.tried[c.key()] = q
-	return c
+	return c, first, c.gain
 }
 
 // qualifies reports whether a step off makes the blocks smaller without slowing decoding by half of t.minGain,
@@ -794,18 +873,6 @@ func (t *tuner) qualifies(down bool, gain, cost float64) bool {
 		return cost < 0 && gain > -t.minGain/2
 	}
 	return gain >= t.minGain
-}
-
-// interrupted reports whether an interrupt stopped the climbs, which it tells once.
-func (t *tuner) interrupted() bool {
-	if !t.stopped.Load() {
-		return false
-	}
-	if !t.told {
-		t.told = true
-		t.say("Interrupted: the table follows with the steps taken so far. Interrupt again to exit.")
-	}
-	return true
 }
 
 // next returns cur with option i one step past from, or further while that changes no block of cur. It has size 0
@@ -842,7 +909,7 @@ func (t *tuner) encode(level int, st encSteps, bs int) tunePoint {
 	var wg sync.WaitGroup
 	for range min(t.cpus, len(src)) {
 		wg.Go(func() {
-			dst := make([]byte, minlz.MaxEncodedLen(bs))
+			dst := make([]byte, minlz.MaxEncodedLen(len(src[0])))
 			// Per thread, not per block: the timer steps 0.5 ms on Windows.
 			t0 := time.Now()
 			defer func() { busy.Add(int64(time.Since(t0))) }()
@@ -862,6 +929,41 @@ func (t *tuner) encode(level int, st encSteps, bs int) tunePoint {
 		_, _ = h.Write(b)
 	}
 	p.sum = h.Sum64()
+	return p
+}
+
+// encodeTimed returns t.encode of the arguments. If that takes less than t.least, its time is that of encodes it then
+// repeats for at least t.least, as a small input encodes in less than the timer tells apart. Those encode into a buffer
+// per thread and keep nothing: to allocate for each, as t.encode does, would time the collections that causes.
+func (t *tuner) encodeTimed(level int, st encSteps, bs int) tunePoint {
+	start := time.Now()
+	p := t.encode(level, st, bs)
+	if time.Since(start) >= t.least {
+		return p
+	}
+	src, opts := t.cut(bs), st.opts()
+	dsts := make([][]byte, min(t.cpus, len(src)))
+	for i := range dsts {
+		dsts[i] = make([]byte, minlz.MaxEncodedLen(len(src[0])))
+	}
+	var busy atomic.Int64
+	n := int64(0)
+	for start = time.Now(); n == 0 || time.Since(start) < t.least; n++ {
+		var next atomic.Int64
+		var wg sync.WaitGroup
+		for _, dst := range dsts {
+			wg.Go(func() {
+				t0 := time.Now()
+				for i := int(next.Add(1)) - 1; i < len(src); i = int(next.Add(1)) - 1 {
+					_, err := minlz.EncodeOpt(dst, src[i], level, opts...)
+					exitErr(err)
+				}
+				busy.Add(int64(time.Since(t0)))
+			})
+		}
+		wg.Wait()
+	}
+	p.enc = time.Duration(busy.Load() / n)
 	return p
 }
 
@@ -949,6 +1051,8 @@ func (t *tuner) status(format string, args ...any) {
 		return
 	}
 	s := fmt.Sprintf("[%v] "+format, append([]any{time.Since(t.start).Round(time.Second)}, args...)...)
+	t.out.Lock()
+	defer t.out.Unlock()
 	fmt.Fprintf(os.Stderr, "\r%-*s", t.shown, s)
 	t.shown = len(s)
 }
@@ -958,6 +1062,8 @@ func (t *tuner) say(format string, args ...any) {
 	if t.quiet {
 		return
 	}
+	t.out.Lock()
+	defer t.out.Unlock()
 	fmt.Fprintf(os.Stderr, "\r%*s\r", t.shown, "")
 	t.shown = 0
 	if format != "" {
@@ -973,22 +1079,63 @@ func geomean(v []float64) float64 {
 	return math.Exp(s / float64(len(v)))
 }
 
-// printTune prints the points, against the first.
-func printTune(front []tunePoint, t *tuner) {
+// printTune prints the points, against base, and how to compress inputs with one of them.
+func printTune(front []tunePoint, base tunePoint, t *tuner, inputs []string) {
 	fmt.Printf("\n%-6s %8s %8s", "level", "size", "+size")
 	for _, tier := range t.tiers {
 		fmt.Printf(" %15s", strings.TrimSpace("decode "+tier))
 	}
 	fmt.Printf(" %8s %11s %4s  %s\n", "+decode", "encode", "-bs", "-enc.opts")
 	for _, p := range front {
-		fmt.Printf("%-6s %7.2f%% %+7.2f%%", t.names[p.level], 100*float64(p.size)/float64(len(t.data)), 100*(float64(p.size)/float64(front[0].size)-1))
+		fmt.Printf("%-6s %7.2f%% %+7.2f%%", t.names[p.level], 100*float64(p.size)/float64(len(t.data)), 100*(float64(p.size)/float64(base.size)-1))
 		for _, d := range p.dec {
 			fmt.Printf(" %10.0f MB/s", d)
 		}
 		enc := "     -     "
-		if p.enc >= time.Millisecond {
+		if p.enc > 0 {
 			enc = fmt.Sprintf("%6.0f MB/s", float64(len(t.data))/p.enc.Seconds()/1e6)
 		}
-		fmt.Printf(" %+7.1f%% %s %4s  %s\n", 100*(geomean(p.dec)/geomean(front[0].dec)-1), enc, bsString(p.bs), p.steps)
+		fmt.Printf(" %+7.1f%% %s %4s  %s\n", 100*(geomean(p.dec)/geomean(base.dec)-1), enc, bsString(p.bs), p.steps)
 	}
+	// The third row usually carries options, without costing much size.
+	fmt.Printf("\nTo use a row, copy its last column into mz c, leaving -enc.opts out for (none), for example:\n$ %s\n", tuneCommand(front[min(2, len(front)-1)], inputs))
+}
+
+// tuneCommand returns the mz c command that compresses inputs as p does, as a shell takes it.
+func tuneCommand(p tunePoint, inputs []string) string {
+	// Not t.names, which has the level as given: it can be an alias that mz c doesn't take.
+	cmd := []string{"mz", "c", "-" + map[int]string{minlz.LevelSuperFastSIMD: "xfast", minlz.LevelFastestSIMD: "1", minlz.LevelBalancedSIMD: "2",
+		minlz.LevelSmallestSIMD: "3", minlz.LevelUltraSIMD: "ultra"}[p.level], "-bs=" + bsString(p.bs)}
+	if p.steps != (encSteps{}) {
+		cmd = append(cmd, "-enc.opts="+p.steps.String())
+	}
+	// Options end at the first input, unless it reads as one. tune opens "-" as a file, which mz c takes as stdin.
+	for i, in := range inputs {
+		switch {
+		case in == "-":
+			in = "./-"
+		case i == 0 && strings.HasPrefix(in, "-"):
+			cmd = append(cmd, "--")
+		}
+		cmd = append(cmd, shellArg(in))
+	}
+	return strings.Join(cmd, " ")
+}
+
+// shellArg returns s as a shell takes it literally: as it is if no shell treats its characters specially, else in
+// single quotes, or in double quotes on Windows, whose shells don't take single quotes.
+func shellArg(s string) string {
+	plain := "-_./:+,@"
+	if runtime.GOOS == "windows" {
+		plain += `\`
+	}
+	if s != "" && !strings.ContainsFunc(s, func(r rune) bool {
+		return !('a' <= r && r <= 'z' || 'A' <= r && r <= 'Z' || '0' <= r && r <= '9' || strings.ContainsRune(plain, r))
+	}) {
+		return s
+	}
+	if runtime.GOOS == "windows" {
+		return `"` + s + `"`
+	}
+	return `'` + strings.ReplaceAll(s, `'`, `'\''`) + `'`
 }

@@ -32,6 +32,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/klauspost/compress/zstd"
 	"github.com/minio/minlz"
@@ -42,6 +43,8 @@ import (
 // TestMain lets tests run the CLI in a child process, since exitErr exits.
 func TestMain(m *testing.M) {
 	if os.Getenv("MZ_TEST_RUN_MAIN") == "1" {
+		// The tests only check that benchmarks run, not their speed.
+		benchUnit = 5 * time.Millisecond
 		main()
 		os.Exit(0)
 	}
@@ -688,6 +691,7 @@ func testDictBuilt(t *testing.T, dir string, out []byte, levels ...string) []*mi
 }
 
 func TestDictBuild(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	files := map[string][]byte{}
 	for i := range 20 {
@@ -767,6 +771,7 @@ func TestDictBuild(t *testing.T) {
 }
 
 func TestDictBuildPhrases(t *testing.T) {
+	t.Parallel()
 	if strconv.IntSize == 32 {
 		t.Skip("builds at Smallest hold 10 MiB of tables per candidate dictionary and worker, too much for 32 bits")
 	}
@@ -914,6 +919,7 @@ func TestDictBuildDirs(t *testing.T) {
 }
 
 func TestDictBuildStream(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	data := testDictRecords(0, 3000)
 	testWriteFiles(t, dir, map[string][]byte{"x.json": data})
@@ -1045,6 +1051,7 @@ func TestDictSamples(t *testing.T) {
 }
 
 func TestDictBuildTables(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	testWriteFiles(t, dir, map[string][]byte{"x.json": testDictRecords(0, 20000)})
 	build := func(args ...string) ([]byte, int) {
@@ -1793,25 +1800,33 @@ func TestEncOpts(t *testing.T) {
 }
 
 func TestTune(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	testWriteFiles(t, dir, map[string][]byte{"x": testDictRecords(0, 5000)})
 	// The default prints the first row and at most one per size cost: 0.25 to 32% and -max. -all also climbs without a beam.
+	// The default runs with -v, whose steps are checked below.
+	var verbose []byte
 	for _, all := range []bool{false, true} {
-		args := []string{"tune", "-time", "1ms", "-bs", "64K", "-bs.min", "16K", "-level", "xfast,2", "-min", "0", "x"}
+		args := []string{"tune", "-v", "-time", "1ms", "-bs", "64K", "-bs.min", "16K", "-level", "xfast,2", "-min", "0", "-max", "20", "x"}
 		if all {
-			args = append(args[:1], append([]string{"-all", "-beam", "1"}, args[1:]...)...)
+			args = append(args[:1], append([]string{"-all", "-beam", "1"}, args[2:]...)...)
 		}
 		out := mzOK(t, dir, args...)
+		if !all {
+			verbose = out
+		}
 		// The rows of the table after its header: no row is larger without decoding faster.
 		_, table, ok := bytes.Cut(out, []byte("-enc.opts\n"))
-		if !ok {
+		table, use, ok2 := bytes.Cut(table, []byte("\nTo use a row, copy its last column into mz c, leaving -enc.opts out for (none), for example:\n$ mz "))
+		if !ok || !ok2 {
 			t.Fatalf("no table:\n%s", out)
 		}
 		var rows int
 		var lastSize, lastDec float64
+		var example []string
 		for line := range strings.Lines(string(table)) {
 			f := strings.Fields(line)
-			// Encodes of under a millisecond print no speed.
+			// An encode the timer doesn't tell from none prints no speed, which -time 1ms allows.
 			if len(f) == 9 && f[6] == "-" {
 				f = slices.Insert(f, 7, "")
 			}
@@ -1830,6 +1845,9 @@ func TestTune(t *testing.T) {
 			if _, err := parseEncOpts(f[9]); f[9] != "(none)" && err != nil {
 				t.Errorf("-all %v: row %q: %v", all, line, err)
 			}
+			if rows <= 2 {
+				example = f
+			}
 			rows, lastSize, lastDec = rows+1, size, dec
 		}
 		// A single row is a correct result: the final timing can find no row faster than the first. TestTunePick
@@ -1837,12 +1855,26 @@ func TestTune(t *testing.T) {
 		if rows < 1 || !all && rows > 10 {
 			t.Errorf("-all %v: %d rows:\n%s", all, rows, out)
 		}
+		// The example under the table compresses the input with the third row.
+		want := "c -" + example[0] + " -bs=" + example[8]
+		if example[9] != "(none)" {
+			want += " -enc.opts=" + example[9]
+		}
+		if want += " x"; strings.TrimSpace(string(use)) != want {
+			t.Errorf("-all %v: example %q, want %q:\n%s", all, use, want, out)
+		}
+		if !all {
+			mzOK(t, dir, strings.Fields(want)...)
+		}
 	}
 	// -v prints every combination tried. Each is timed once per level: reached again, it keeps that timing.
-	out := mzOK(t, dir, "tune", "-v", "-beam", "3", "-time", "1ms", "-bs", "64K", "-bs.min", "16K", "-level", "xfast,2", "-min", "0", "x")
-	timed, again, retimed := map[string]bool{}, 0, 0
+	out := verbose
+	timed, again, passed := map[string]bool{}, 0, 0
 	// A round that skipped tries and found no step is tried again with all before the climb ends.
 	skipped, stepped, all := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	named, stepName := map[string]bool{}, regexp.MustCompile(`^step (\d+)([a-z]+)(?: \(from (\d+[a-z]+)\))?$`)
+	// Each level tells why it is done, in the round after its last step.
+	doneAt, lastStep := map[string]int{}, map[string]int{}
 	for line := range strings.Lines(string(out)) {
 		line = strings.TrimSpace(line[strings.LastIndexByte(line, '\r')+1:])
 		level, rest, ok := strings.Cut(strings.TrimPrefix(line, "level "), " ")
@@ -1852,8 +1884,24 @@ func TestTune(t *testing.T) {
 				skipped[r] = true
 			case what == "no step; trying all":
 				all[r] = true
+			case strings.HasPrefix(what, "done: "):
+				doneAt[level], _ = strconv.Atoi(strings.TrimPrefix(round, "step "))
 			default:
-				stepped[r] = true
+				// Steps name their combination, and the one of the round before that they continue unless it has their letter.
+				m := stepName.FindStringSubmatch(round)
+				if m == nil {
+					t.Fatalf("step %q:\n%s", round, out)
+				}
+				stepped[level+" step "+m[1]], named[level+" "+m[1]+m[2]] = true, true
+				from := m[3]
+				n, _ := strconv.Atoi(m[1])
+				if from == "" && n > 1 {
+					from = strconv.Itoa(n-1) + m[2]
+				}
+				lastStep[level] = max(lastStep[level], n)
+				if from != "" && !named[level+" "+from] {
+					t.Errorf("%s %s continues no step:\n%s", level, round, out)
+				}
 			}
 		}
 		if !ok || !strings.HasPrefix(line, "level ") || strings.HasSuffix(level, ",") {
@@ -1862,15 +1910,16 @@ func TestTune(t *testing.T) {
 		label, _, _ := strings.Cut(rest, " size ")
 		key := level + " " + strings.TrimSpace(label)
 		switch {
-		case strings.Contains(line, "(timed again "):
-			// The steps a round takes are timed again.
-			retimed++
 		case strings.HasSuffix(line, "(timed before)"):
 			again++
 		case timed[key]:
 			t.Errorf("%s timed twice:\n%s", key, out)
 		default:
 			timed[key] = true
+			// A try that qualifies or nearly does is timed in more passes at once, as one.
+			if strings.HasSuffix(line, ", timed again)") {
+				passed++
+			}
 		}
 	}
 	for r := range skipped {
@@ -1878,8 +1927,19 @@ func TestTune(t *testing.T) {
 			t.Errorf("level %s: no step, and not tried again with all:\n%s", r, out)
 		}
 	}
-	t.Logf("%d combinations timed, %d reached again, %d steps timed again; %d rounds skipped tries, %d tried again with all",
-		len(timed), again, retimed, len(skipped), len(all))
+	if len(doneAt) != 2 {
+		t.Errorf("%d levels tell they are done, want 2:\n%s", len(doneAt), out)
+	}
+	for level, n := range doneAt {
+		if n != lastStep[level]+1 {
+			t.Errorf("level %s done at step %d, after step %d:\n%s", level, n, lastStep[level], out)
+		}
+	}
+	if passed == 0 {
+		t.Errorf("no try timed again:\n%s", out)
+	}
+	t.Logf("%d combinations timed, %d reached again, %d timed again at once; %d rounds skipped tries, %d tried again with all",
+		len(timed), again, passed, len(skipped), len(all))
 	// Options don't change stored blocks, which tune tells.
 	rnd, x := make([]byte, 128<<10), uint64(1)
 	for i := range rnd {
@@ -1935,6 +1995,85 @@ func TestTuneSlots(t *testing.T) {
 	s.end(minGain)
 	if s.skip(0) || s.miss[0] != 0 {
 		t.Fatalf("after a hit: wait %d, miss %d", s.wait[0], s.miss[0])
+	}
+}
+
+// TestTuneCommand checks the mz c command that tune prints: levels as mz c takes them, and inputs as a shell takes them.
+func TestTuneCommand(t *testing.T) {
+	st, err := parseEncOpts("split=1,shape")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Windows shells don't take single quotes; "$" and "'" are no specials there.
+	quote := func(posix, windows string) string {
+		if runtime.GOOS == "windows" {
+			return windows
+		}
+		return posix
+	}
+	for _, c := range []struct {
+		p      tunePoint
+		inputs []string
+		want   string
+	}{
+		{tunePoint{level: minlz.LevelBalancedSIMD, bs: 8 << 20}, []string{"silesia.tar"}, "mz c -2 -bs=8M silesia.tar"},
+		{tunePoint{level: minlz.LevelSuperFastSIMD, bs: 64 << 10, steps: st}, []string{"a", "b"}, "mz c -xfast -bs=64K -enc.opts=split=1,shape a b"},
+		// tune opens "-" as a file, which mz c takes as stdin.
+		{tunePoint{level: minlz.LevelUltraSIMD, bs: 1 << 20}, []string{"-", "-x"}, "mz c -ultra -bs=1M ./- -x"},
+		// mz c reads options up to the first input.
+		{tunePoint{level: minlz.LevelFastestSIMD, bs: 1 << 20}, []string{"-x", "-y"}, "mz c -1 -bs=1M -- -x -y"},
+		{tunePoint{level: minlz.LevelSmallestSIMD, bs: 1 << 20}, []string{"a b", "a$b", "it's", "dir/f-1.2_x+y,z@h:p"},
+			"mz c -3 -bs=1M " + quote(`'a b' 'a$b' 'it'\''s'`, `"a b" "a$b" "it's"`) + " dir/f-1.2_x+y,z@h:p"},
+	} {
+		if got := tuneCommand(c.p, c.inputs); got != c.want {
+			t.Errorf("%q: got %q, want %q", c.inputs, got, c.want)
+		}
+	}
+	if got, want := shellArg(`C:\data\x`), quote(`'C:\data\x'`, `C:\data\x`); got != want {
+		t.Errorf(`C:\data\x: got %q, want %q`, got, want)
+	}
+}
+
+// TestTuneFrontier checks the points that no other beats: of the same blocks, the one with the fewest options, and a
+// point that is no smaller only if it decodes more than half of -min faster, or any faster with -all.
+func TestTuneFrontier(t *testing.T) {
+	var one, two encSteps
+	one[0], two[0], two[1] = 1, 1, 1
+	all := func() []tunePoint {
+		return []tunePoint{
+			{size: 100, dec: []float64{100}, sum: 1},
+			{size: 100, dec: []float64{110}, sum: 1, steps: one},   // the same blocks with an option
+			{size: 101, dec: []float64{100.5}, sum: 2},             // faster by less than half of -min
+			{size: 102, dec: []float64{103}, sum: 3, steps: one},   // faster by more
+			{size: 102, dec: []float64{110}, sum: 4, steps: two},   // as small, and faster by more
+			{size: 103, dec: []float64{110.2}, sum: 5, steps: one}, // faster by less
+			{size: 104, dec: []float64{109}, sum: 6},               // slower
+		}
+	}
+	for _, c := range []struct {
+		all  bool
+		want []uint64
+	}{{false, []uint64{1, 4}}, {true, []uint64{1, 2, 4, 5}}} {
+		var got []uint64
+		for _, p := range (&tuner{minGain: 0.02, all: c.all}).frontier(all()) {
+			got = append(got, p.sum)
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("-all %v: points %v, want %v", c.all, got, c.want)
+		}
+	}
+	// Of the same blocks and as many options, the smallest steps: minmatch=3 that makes the blocks of lits is lits.
+	lits, _ := parseEncOpts("lits")
+	mm3, _ := parseEncOpts("minmatch=3")
+	same := []tunePoint{{size: 1, dec: []float64{2}, sum: 9, steps: mm3}, {size: 1, dec: []float64{1}, sum: 9, steps: lits}}
+	if f := (&tuner{minGain: 0.02}).frontier(same); len(f) != 1 || f[0].steps != lits {
+		t.Errorf("the same blocks: %v, want %v", f, lits)
+	}
+	// Of the same blocks also with other blocks between: the second of sum 1 doesn't take the place of sum 2.
+	between := []tunePoint{{size: 1, dec: []float64{100}, sum: 1}, {size: 1, dec: []float64{110}, sum: 2, steps: one},
+		{size: 1, dec: []float64{120}, sum: 1, steps: two}}
+	if f := (&tuner{minGain: 0.02}).frontier(between); len(f) != 1 || f[0].sum != 2 {
+		t.Errorf("the same blocks with others between: %v, want sum 2", f)
 	}
 }
 

@@ -350,16 +350,17 @@ Options don't add up either: two options together can gain less than each alone.
 mz tune [options] <input...>
 ```
 
-For example, on silesia.tar on a Ryzen 9 9950X, which took 5 minutes:
+For example, on silesia.tar on a Ryzen 9 9950X, which took 15 minutes:
 
 ```
 $ mz tune silesia.tar
 Tuning on 128.00 MiB of silesia.tar, in blocks of 8M down to 1M. Decoders: AVX-512.
 Keep the machine otherwise idle until tuning is done: other work skews the timings.
-level 2, step 1: shape, size +0.22%, decode +4.8% (+0.22%, +4.8% this step)
-level 2, step 1: split=1, size +0.50%, decode +3.5% (+0.50%, +3.5% this step)
-level 2, step 2: split=1,bigchunks, size +0.61%, decode +6.5% (+0.11%, +2.9% this step)
-level 2, step 2: split=1,shape, size +0.73%, decode +7.7% (+0.23%, +4.0% this step)
+
+level 2, step 1a: shape, size +0.22%, decode +4.8% (+0.22%, +4.8% this step)
+level 2, step 1b: split=1, size +0.50%, decode +3.5% (+0.50%, +3.5% this step)
+level 2, step 2a (from 1b): split=1,bigchunks, size +0.61%, decode +6.5% (+0.11%, +2.9% this step)
+level 2, step 2b: split=1,shape, size +0.73%, decode +7.7% (+0.23%, +4.0% this step)
 ...
 
 level      size    +size          decode  +decode      encode  -bs  -enc.opts
@@ -372,21 +373,30 @@ level      size    +size          decode  +decode      encode  -bs  -enc.opts
 2        38.07%  +15.78%      11992 MB/s   +54.3%    333 MB/s   8M  split=2,ent=3,near,shape,backref=2,minmatch=2,bigchunks
 2        42.24%  +28.44%      13748 MB/s   +76.9%    349 MB/s   8M  split=2,ent=4,near,shape,backref=2,minmatch=3,bigchunks
 2        48.62%  +47.85%      16989 MB/s  +118.6%    224 MB/s   4M  split=2,ent=5,near,minmatch=4,bigchunks
+
+To use a row, copy its last column into mz c, leaving -enc.opts out for (none), for example:
+$ mz c -2 -bs=8M -enc.opts=split=1,shape silesia.tar
 ```
 
 It takes the first 128MB of the input (`-sample`, 0 for all of it) and, for each level, starts without options in
 blocks of `-bs` (8MB). It then takes one step at a time: an option step, or half the block size, down to `-bs.min` (1MB).
 Each step is the one that gains the most decompression speed for its size, timed against the step before,
-until no step gains `-min` percent (2). A step is timed again before it is taken, as the best of many timings
-is often a lucky one. It also drops options that stopped paying, and follows the best `-beam` (2) combinations at a time.
+until no step gains `-min` percent (2). A step that gains it, or nearly does, is timed again at once, in `-passes` (2)
+in all, each keeping its best speed, as the best of many timings is often a lucky one.
+It also drops options that stopped paying, and follows the best `-beam` (2) combinations at a time.
+Their lines name them 1a, 1b and so on: `step 2a (from 1b)` continues 1b, and a step without `from` continues the one
+of its letter. When it stops, it says why: no step gained `-min` percent (with the most one did), or the steps that did
+didn't when timed again (with both timings), and whether steps were left out by `-max`.
 
-At the end it times the encodings that no other beats on both size and speed against the smallest,
-and prints the fastest within a size cost of 0.25, 0.5, 1, 2, 4, 8, 16 and 32% and `-max` (50%).
+At the end it times the encodings that no other beats on both size and speed again, and prints the fastest
+within a size cost over the smallest of 0.25, 0.5, 1, 2, 4, 8, 16 and 32% and `-max` (50%).
 The first row can already carry options, where they make the output smaller.
+`+size` and `+decode` are against the level without options (the smallest, with more levels), also when it isn't a row.
+Of encodings with the same output, it shows the one with the fewest options.
 Ctrl-C stops the search and prints the table of the steps taken so far; a second Ctrl-C exits.
 Leave the machine otherwise idle while it runs: other work skews the timings.
 
-Each row is a complete setting: use the level, `-bs` and `-enc.opts` of a row with `mz c`, for example
+Each row is a complete setting: use the level, `-bs` and `-enc.opts` of a row with `mz c`, without `-enc.opts` for `(none)`, for example
 `mz c -2 -bs 2M -enc.opts=split=1,maxlen=3,shape file`, or the matching options in Go.
 
 | Option     | Default | Meaning                                                                                              |
@@ -398,7 +408,8 @@ Each row is a complete setting: use the level, `-bs` and `-enc.opts` of a row wi
 | `-tiers`   |         | Decoders to time: avx512, avx2. By default the one this CPU uses.                                    |
 | `-min`     | 2       | The least decompression speed gain in percent a step must give.                                      |
 | `-max`     | 50      | The largest size increase in percent to try.                                                         |
-| `-time`    | 100ms   | The least time of each timing sample. Longer is more precise.                                        |
+| `-time`    | 125ms   | The least time of each timing sample. Longer is more precise.                                        |
+| `-passes`  | 2       | Times a step that gains `-min`, or nearly does, is timed. 1 times each step once.                    |
 | `-beam`    | 2       | Combinations to climb from at a time. More can find options that only pay together, in more time.    |
 | `-cpu`     | all     | Threads to compress with.                                                                            |
 | `-all`     |         | Print every encoding that no other beats, not only the fastest within each size cost.                |

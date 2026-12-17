@@ -51,8 +51,18 @@ func TestFault(t *testing.T) {
 	}
 }
 
+// faults reports whether f faults. Windows dispatches a fault on the stack it happens on, which can need more room than
+// a small goroutine stack has left, and Go then aborts. So a large frame grows the stack first, which keeps its size.
 func faults(f func()) (ok bool) {
 	defer func() { ok = recover() != nil }()
+	growStack(0)
 	f()
 	return false
+}
+
+//go:noinline
+func growStack(i int) byte {
+	var b [32 << 10]byte
+	b[i] = 1
+	return b[len(b)-1-i]
 }

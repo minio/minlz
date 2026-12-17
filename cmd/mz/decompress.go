@@ -547,18 +547,17 @@ func benchDecompOnly(files []string, block *bool, quiet *bool, bench *int, cpu *
 				fmt.Print("\nDecompressing...")
 			}
 			runtime.GC()
-			start := time.Now()
 			var output int64
-			r.Reset(bytes.NewBuffer(compressed))
-			output, err = r.DecodeConcurrent(io.Discard, *cpu)
-			exitErr(err)
+			runs, elapsed := timeRuns(func() {
+				r.Reset(bytes.NewReader(compressed))
+				output, err = r.DecodeConcurrent(io.Discard, *cpu)
+				exitErr(err)
+			})
 			if !*quiet {
-				elapsed := time.Since(start)
-				ms := elapsed.Round(time.Millisecond)
 				mbPerSec := (float64(output) / 1e6) / (float64(elapsed) / (float64(time.Second)))
 				pct := float64(output) * 100 / float64(len(compressed))
 				ratio := float64(output) / float64(len(compressed))
-				fmt.Printf(" %d -> %d [%.02f%% 1:%.03f]; %v, %.01fMB/s", len(compressed), output, pct, ratio, ms, mbPerSec)
+				fmt.Printf(" %d -> %d [%.02f%% 1:%.03f]; %s, %.01fMB/s", len(compressed), output, pct, ratio, runsString(runs, elapsed), mbPerSec)
 			}
 		}
 		if !*quiet {
@@ -573,21 +572,23 @@ func decompresBlockBench(quiet *bool, bench *int, compressed []byte, cpu *int) {
 	}
 	var singleSpeed float64
 	start := time.Now()
-	end := time.Now().Add(time.Duration(*bench) * time.Second)
+	end := time.Now().Add(time.Duration(*bench) * benchUnit)
 	lastUpdate := start
 	dSize, err := minlz.DecodedLen(compressed)
 	exitErr(err)
 	decomp := make([]byte, 0, dSize)
 	n := 0
 	runtime.GC()
-	for time.Now().Before(end) {
+	// The last run prints too, as the window can end before the interval.
+	for done := false; !done; {
 		decomp, err = minlz.Decode(decomp, compressed)
 		exitErr(err)
 		if len(decomp) != dSize {
 			exitErr(fmt.Errorf("unexpected size, want %d, got %d", dSize, len(decomp)))
 		}
 		n++
-		if !*quiet && time.Since(lastUpdate) > time.Second/6 {
+		done = !time.Now().Before(end)
+		if !*quiet && (done || time.Since(lastUpdate) > benchUnit/6) {
 			input := float64(dSize) * float64(n)
 			output := float64(len(compressed)) * float64(n)
 			elapsed := time.Since(start)
@@ -609,13 +610,13 @@ func decompresBlockBench(quiet *bool, bench *int, compressed []byte, cpu *int) {
 		var n atomic.Int64
 		var wg sync.WaitGroup
 		start := time.Now()
-		end := time.Now().Add(time.Duration(*bench) * time.Second)
+		end := time.Now().Add(time.Duration(*bench) * benchUnit)
 		wg.Add(*cpu)
 		for i := 0; i < *cpu; i++ {
 			go func(i int) {
 				decomp := dsts[i*len(b) : i*len(b)+len(b) : i*len(b)+len(b)]
 				defer wg.Done()
-				for time.Now().Before(end) {
+				for first := true; first || time.Now().Before(end); first = false {
 					decomp, err = minlz.Decode(decomp, compressed)
 					exitErr(err)
 					if len(decomp) != len(b) {
@@ -635,7 +636,7 @@ func decompresBlockBench(quiet *bool, bench *int, compressed []byte, cpu *int) {
 			ratio := input / output
 			ms := elapsed.Round(time.Millisecond)
 			fmt.Printf(" * %d -> %d bytes [%.02f%% 1:%.03f]; %v, %.01fMB/s (%.1fx)          \r", len(compressed), len(decomp), pct, ratio, ms, mbpersec, scale)
-			time.Sleep(time.Second / 6)
+			time.Sleep(benchUnit / 6)
 		}
 		wg.Wait()
 		runtime.GC()
