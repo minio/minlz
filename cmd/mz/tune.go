@@ -605,12 +605,14 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 			// and returns. Odd slots are steps off.
 			try := func(c tunePoint, k int) bool {
 				down := k%2 == 1
-				again := " (timed before)"
+				again, gain := "", 0.0
 				if c.dec == nil {
-					again = ""
-					c = t.timed(cur, c)
+					c, gain = t.timed(cur, c)
+				} else {
+					// Timed before, against another point: the gain is of the speeds timed then.
+					again, gain = " (timed before)", geomean(c.dec)/geomean(cur.dec)-1
 				}
-				gain, cost := geomean(c.dec)/geomean(cur.dec)-1, float64(c.size)/float64(cur.size)-1
+				cost := float64(c.size)/float64(cur.size) - 1
 				if t.verbose {
 					t.say("level %s %-44s size %+6.2f%% decode %+6.1f%%%s", t.names[c.level], t.label(c), 100*cost, 100*gain, again)
 				}
@@ -730,8 +732,7 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 				}
 				var again []step
 				for len(again) < 3 {
-					c := t.timed(cur, p)
-					gain := geomean(c.dec)/geomean(cur.dec) - 1
+					c, gain := t.timed(cur, p)
 					again = append(again, step{p: c, gain: gain})
 					if len(again) == 1 && t.qualifies(s.down, gain, s.cost) && math.Abs(gain-s.gain) <= t.minGain {
 						break
@@ -818,20 +819,19 @@ func tunePath(i int) string {
 	return s
 }
 
-// timed returns c with its decode speed timed against cur, which t.tried keeps.
-func (t *tuner) timed(cur, c tunePoint) tunePoint {
+// timed returns c with its decode speed timed against cur, which t.tried keeps, and its gain over cur in that timing.
+// The speed is the one timed, not cur's times the gain: steps are picked for their gains, and the luck in each would
+// add up over the steps.
+func (t *tuner) timed(cur, c tunePoint) (tunePoint, float64) {
 	if c.blocks == nil {
 		c.blocks = t.encode(c.level, c.steps, c.bs).blocks
 	}
 	d := t.race(cur.blocks, c.blocks)
-	c.dec = make([]float64, len(d[1]))
-	for j := range d[1] {
-		c.dec[j] = cur.dec[j] * d[1][j] / d[0][j]
-	}
+	c.dec = d[1]
 	q := c
 	q.blocks = nil
 	t.tried[c.key()] = q
-	return c
+	return c, geomean(d[1])/geomean(d[0]) - 1
 }
 
 // qualifies reports whether a step off makes the blocks smaller without slowing decoding by half of t.minGain,
