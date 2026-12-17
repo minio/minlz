@@ -1031,18 +1031,41 @@ func printTune(front []tunePoint, t *tuner, inputs []string) {
 		fmt.Printf(" %+7.1f%% %s %4s  %s\n", 100*(geomean(p.dec)/geomean(front[0].dec)-1), enc, bsString(p.bs), p.steps)
 	}
 	// The third row usually carries options, without costing much size.
-	p := front[min(2, len(front)-1)]
-	// t.names has the level as given, which can be an alias that mz c doesn't take.
+	fmt.Printf("\nTo use a row, copy its last column into mz c, for example:\n$ %s\n", tuneCommand(front[min(2, len(front)-1)], inputs))
+}
+
+// tuneCommand returns the mz c command that compresses inputs as p does, as a shell takes it.
+func tuneCommand(p tunePoint, inputs []string) string {
+	// Not t.names, which has the level as given: it can be an alias that mz c doesn't take.
 	cmd := []string{"mz", "c", "-" + map[int]string{minlz.LevelSuperFastSIMD: "xfast", minlz.LevelFastestSIMD: "1", minlz.LevelBalancedSIMD: "2",
 		minlz.LevelSmallestSIMD: "3", minlz.LevelUltraSIMD: "ultra"}[p.level], "-bs=" + bsString(p.bs)}
 	if p.steps != (encSteps{}) {
 		cmd = append(cmd, "-enc.opts="+p.steps.String())
 	}
-	for _, in := range inputs {
-		if strings.ContainsAny(in, " \t") {
-			in = `"` + in + `"`
-		}
-		cmd = append(cmd, in)
+	// Options end at the first input, unless it reads as one. "-" is stdin.
+	if len(inputs) > 0 && len(inputs[0]) > 1 && inputs[0][0] == '-' {
+		cmd = append(cmd, "--")
 	}
-	fmt.Printf("\nTo use a row, copy its last column into mz c, for example:\n$ %s\n", strings.Join(cmd, " "))
+	for _, in := range inputs {
+		cmd = append(cmd, shellArg(in))
+	}
+	return strings.Join(cmd, " ")
+}
+
+// shellArg returns s as a shell takes it literally: as it is if no shell treats its characters specially, else in
+// single quotes, or in double quotes on Windows, whose shells don't take single quotes.
+func shellArg(s string) string {
+	plain := "-_./:+,@"
+	if runtime.GOOS == "windows" {
+		plain += `\`
+	}
+	if s != "" && !strings.ContainsFunc(s, func(r rune) bool {
+		return !('a' <= r && r <= 'z' || 'A' <= r && r <= 'Z' || '0' <= r && r <= '9' || strings.ContainsRune(plain, r))
+	}) {
+		return s
+	}
+	if runtime.GOOS == "windows" {
+		return `"` + s + `"`
+	}
+	return `'` + strings.ReplaceAll(s, `'`, `'\''`) + `'`
 }

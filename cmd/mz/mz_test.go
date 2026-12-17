@@ -1946,6 +1946,41 @@ func TestTuneSlots(t *testing.T) {
 	}
 }
 
+// TestTuneCommand checks the mz c command that tune prints: levels as mz c takes them, and inputs as a shell takes them.
+func TestTuneCommand(t *testing.T) {
+	st, err := parseEncOpts("split=1,shape")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Windows shells don't take single quotes; "$" and "'" are no specials there.
+	quote := func(posix, windows string) string {
+		if runtime.GOOS == "windows" {
+			return windows
+		}
+		return posix
+	}
+	for _, c := range []struct {
+		p      tunePoint
+		inputs []string
+		want   string
+	}{
+		{tunePoint{level: minlz.LevelBalancedSIMD, bs: 8 << 20}, []string{"silesia.tar"}, "mz c -2 -bs=8M silesia.tar"},
+		{tunePoint{level: minlz.LevelSuperFastSIMD, bs: 64 << 10, steps: st}, []string{"a", "b"}, "mz c -xfast -bs=64K -enc.opts=split=1,shape a b"},
+		{tunePoint{level: minlz.LevelUltraSIMD, bs: 1 << 20}, []string{"-"}, "mz c -ultra -bs=1M -"},
+		// mz c reads options up to the first input.
+		{tunePoint{level: minlz.LevelFastestSIMD, bs: 1 << 20}, []string{"-x", "-y"}, "mz c -1 -bs=1M -- -x -y"},
+		{tunePoint{level: minlz.LevelSmallestSIMD, bs: 1 << 20}, []string{"a b", "a$b", "it's", "dir/f-1.2_x+y,z@h:p"},
+			"mz c -3 -bs=1M " + quote(`'a b' 'a$b' 'it'\''s'`, `"a b" "a$b" "it's"`) + " dir/f-1.2_x+y,z@h:p"},
+	} {
+		if got := tuneCommand(c.p, c.inputs); got != c.want {
+			t.Errorf("%q: got %q, want %q", c.inputs, got, c.want)
+		}
+	}
+	if got, want := shellArg(`C:\data\x`), quote(`'C:\data\x'`, `C:\data\x`); got != want {
+		t.Errorf(`C:\data\x: got %q, want %q`, got, want)
+	}
+}
+
 // TestTunePick checks the rows tune picks from the frontier by size: the first, and the largest within each size cost
 // of 0.25 to 32% and -max. -all takes the whole frontier.
 func TestTunePick(t *testing.T) {
