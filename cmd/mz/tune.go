@@ -147,6 +147,9 @@ type tunePoint struct {
 	blocks [][]byte
 	// sum hashes the blocks, which tells encodings apart without them.
 	sum uint64
+	// gain is the decode speed gain over vs, which it was timed against.
+	vs   tuneKey
+	gain float64
 }
 
 // tuneKey is what tells points of a level apart.
@@ -624,8 +627,12 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 						}
 					}
 				} else {
-					// Timed before, against another point: the gain is of the speeds timed then.
-					note, gain = " (timed before)", geomean(c.dec)/geomean(cur.dec)-1
+					// Timed before: against cur, in a round tried again with all, the gain is the one timed then.
+					// Against another point, it is of the speeds timed then.
+					note, gain = " (timed before)", c.gain
+					if c.vs != cur.key() {
+						gain = geomean(c.dec)/geomean(cur.dec) - 1
+					}
 				}
 				if t.verbose {
 					t.say("level %s %-44s size %+6.2f%% decode %+6.1f%%%s", t.names[c.level], t.label(c), 100*cost, 100*gain, note)
@@ -814,11 +821,11 @@ func (t *tuner) timed(cur, c tunePoint, again func(gain float64) bool) (tunePoin
 			}
 		}
 	}
-	c.dec = d[1]
+	c.dec, c.vs, c.gain = d[1], cur.key(), geomean(d[1])/geomean(d[0])-1
 	q := c
 	q.blocks = nil
 	t.tried[c.key()] = q
-	return c, first, geomean(d[1])/geomean(d[0]) - 1
+	return c, first, c.gain
 }
 
 // qualifies reports whether a step off makes the blocks smaller without slowing decoding by half of t.minGain,
