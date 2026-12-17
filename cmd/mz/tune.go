@@ -535,13 +535,14 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 	var ignored [len(encOptKeys)]bool
 	slots, nb := newTuneSlots(2*len(encOptKeys)+2), 2*len(encOptKeys)
 	over := func(c tunePoint) bool { return float64(c.size) > float64(base.size)*(1+t.maxSize) }
+	// Why a round finds no step, which the climb tells when it ends: steps that qualified but not when timed again,
+	// else the step on that gained most, and whether steps were left out by t.maxSize. dropped lasts until a step is
+	// taken: a round tried again with all finds those in t.tried, and doesn't time them again.
+	var dropped []string
 	for round := 1; ; round++ {
 		if t.stopped.Load() {
 			return path
 		}
-		// Why a round finds no step, which the climb tells when it ends: steps that qualified but not when timed
-		// again, else the step on that gained most, and whether steps were left out by t.maxSize.
-		var dropped []string
 		var most step
 		overMax := false
 		skipping := slots.waiting()
@@ -753,7 +754,7 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 			round--
 			continue
 		}
-		slots.all = false
+		slots.all, dropped = false, nil
 		slices.SortStableFunc(steps, func(a, b step) int { return cmp.Compare(b.score, a.score) })
 		clear(beam)
 		beam = beam[:0]
