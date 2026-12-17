@@ -1821,7 +1821,7 @@ func TestTune(t *testing.T) {
 	}
 	// -v prints every combination tried. Each is timed once per level: reached again, it keeps that timing.
 	out := mzOK(t, dir, "tune", "-v", "-beam", "3", "-time", "1ms", "-bs", "64K", "-bs.min", "16K", "-level", "xfast,2", "-min", "0", "x")
-	timed, again, retimed := map[string]bool{}, 0, 0
+	timed, again, passed := map[string]bool{}, 0, 0
 	// A round that skipped tries and found no step is tried again with all before the climb ends.
 	skipped, stepped, all := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	named, stepName := map[string]bool{}, regexp.MustCompile(`^step (\d+)([a-z]+)(?: \(from (\d+[a-z]+)\))?$`)
@@ -1862,15 +1862,16 @@ func TestTune(t *testing.T) {
 		label, _, _ := strings.Cut(rest, " size ")
 		key := level + " " + strings.TrimSpace(label)
 		switch {
-		case strings.Contains(line, "(timed again "):
-			// The steps a round takes are timed again.
-			retimed++
 		case strings.HasSuffix(line, "(timed before)"):
 			again++
 		case timed[key]:
 			t.Errorf("%s timed twice:\n%s", key, out)
 		default:
 			timed[key] = true
+			// A try that qualifies or nearly does is timed in more passes at once, as one.
+			if strings.HasSuffix(line, ", timed again)") {
+				passed++
+			}
 		}
 	}
 	for r := range skipped {
@@ -1886,8 +1887,11 @@ func TestTune(t *testing.T) {
 			t.Errorf("level %s done at step %d, after step %d:\n%s", level, n, lastStep[level], out)
 		}
 	}
-	t.Logf("%d combinations timed, %d reached again, %d steps timed again; %d rounds skipped tries, %d tried again with all",
-		len(timed), again, retimed, len(skipped), len(all))
+	if passed == 0 {
+		t.Errorf("no try timed again:\n%s", out)
+	}
+	t.Logf("%d combinations timed, %d reached again, %d timed again at once; %d rounds skipped tries, %d tried again with all",
+		len(timed), again, passed, len(skipped), len(all))
 	// Options don't change stored blocks, which tune tells.
 	rnd, x := make([]byte, 128<<10), uint64(1)
 	for i := range rnd {

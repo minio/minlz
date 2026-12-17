@@ -380,8 +380,9 @@ $ mz c -2 -bs=8M -enc.opts=split=1,shape silesia.tar
 It takes the first 128MB of the input (`-sample`, 0 for all of it) and, for each level, starts without options in
 blocks of `-bs` (8MB). It then takes one step at a time: an option step, or half the block size, down to `-bs.min` (1MB).
 Each step is the one that gains the most decompression speed for its size, timed against the step before,
-until no step gains `-min` percent (2). A step is timed again before it is taken, as the best of many timings
-is often a lucky one. It also drops options that stopped paying, and follows the best `-beam` (2) combinations at a time.
+until no step gains `-min` percent (2). A step that gains it, or nearly does, is timed again at once, in `-passes` (2)
+in all, each keeping its best speed, as the best of many timings is often a lucky one.
+It also drops options that stopped paying, and follows the best `-beam` (2) combinations at a time.
 Their lines name them 1a, 1b and so on: `step 2a (from 1b)` continues 1b, and a step without `from` continues the one
 of its letter. When it stops, it says why: no step gained `-min` percent (with the most one did), or the steps that did
 didn't when timed again (with both timings), and whether steps were left out by `-max`.
@@ -404,7 +405,8 @@ Each row is a complete setting: use the level, `-bs` and `-enc.opts` of a row wi
 | `-tiers`   |         | Decoders to time: avx512, avx2. By default the one this CPU uses.                                    |
 | `-min`     | 2       | The least decompression speed gain in percent a step must give.                                      |
 | `-max`     | 50      | The largest size increase in percent to try.                                                         |
-| `-time`    | 250ms   | The least time of each timing sample. Longer is more precise.                                        |
+| `-time`    | 125ms   | The least time of each timing sample. Longer is more precise.                                        |
+| `-passes`  | 2       | Times a step that gains `-min`, or nearly does, is timed. 1 times each step once.                    |
 | `-beam`    | 2       | Combinations to climb from at a time. More can find options that only pay together, in more time.    |
 | `-cpu`     | all     | Threads to compress with.                                                                            |
 | `-all`     |         | Print every encoding that no other beats, not only the fastest within each size cost.                |
