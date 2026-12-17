@@ -307,7 +307,7 @@ func dtEncode(d *Dict, blocks dtBlocks, o dictTablesOpts, f func(ents []dictTabl
 						r := &res[i]
 						r.sink.reset()
 						r.sink.tables = true
-						b, err := d.encodeSIMDSink(dsts[w], batch[i], o.level, &r.sink)
+						b, err := d.encodeSIMDSink(dsts[w], batch[i], o.level, &r.sink, encodeOpts{})
 						if r.err = err; err != nil {
 							continue
 						}

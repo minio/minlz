@@ -87,6 +87,8 @@ type ultraStats struct {
 	offW                        [176]int32
 	escW                        [256]int32
 	litB, tokB, llB, offB, escB int32
+	// maxOp is the ultraParser's, so update counts the operations as the emitters write them with EncoderMaxLength.
+	maxOp int
 }
 
 type ultraParser struct {
@@ -106,6 +108,14 @@ type ultraParser struct {
 	btMask   int
 	next     int
 	maxOff   int
+	// limit is the largest offset getAll returns (EncoderLimitBackRef). The tree keeps maxOff, which a dictionary's snapshot sizes.
+	// relax prices no match below minMatch, or minRepOpt at the repeat offset, nor those of simdTooShort with minNear
+	// (EncoderMinMatch).
+	limit, minMatch, minRepOpt int
+	minNear                    bool
+	// maxOp is the longest operation with EncoderMaxLength, or 0. Splits (EncoderSplitLong) are priced as escapes:
+	// pricing their operations made blocks larger, but no faster.
+	maxOp int
 	// snap, if set, is the tree of the content of a dictionary, which parse copies instead of inserting the content.
 	// With restore, parse borrows its heads from the pool of snap instead of copying them (see ultraSnap.lend).
 	snap    *ultraSnap
@@ -159,7 +169,7 @@ func ultraClassic(dst, src []byte, d *Dict, sink *dictSink) (int, bool) {
 	defer putUltra(u)
 	// Offsets are below len(src), which sizes the tree.
 	u.simd, u.minRep, u.maxOff = false, 3, min(len(src)-1, maxCopy3Offset)
-	u.short, u.opCost = false, 0
+	u.short, u.opCost, u.limit, u.minMatch, u.minRepOpt, u.maxOp, u.minNear = false, 0, math.MaxInt, 0, 0, 0, false
 	s0, r0 := 0, 1
 	if d != nil {
 		s0, r0 = len(d.content), d.repeat
@@ -243,17 +253,24 @@ func (e *simdEncoder) encodeBlockUltra(src []byte) {
 	if e.pos > 0 {
 		u.snap, u.restore = e.dict.ultraSnap(LevelUltraSIMD, src)
 	}
-	ultraEmitSIMD(e, src, u.parseSIMD(src, !e.ultraLong))
+	ultraEmitSIMD(e, src, u.parseSIMD(src, !e.ultraLong, e.opts))
 }
 
 // parseSIMD returns the sequences of src for a SIMD block. With short, the parse also takes repeats of 1 byte
 // and new offsets of 3, which pay on binary data: a byte at the repeat offset or 3 nearby bytes cost less than
 // their literals. Each operation then costs ultraOpCost more, so only those that save more than that are taken.
-func (u *ultraParser) parseSIMD(src []byte, short bool) []ultraSeq {
+// The options o set the cost of an operation, the largest offset and the shortest match.
+func (u *ultraParser) parseSIMD(src []byte, short bool, o encodeOpts) []ultraSeq {
 	u.simd, u.minRep, u.maxOff = true, 2, len(src)-1
-	u.short, u.opCost = short, 0
+	u.limit, u.minMatch = backRefLimits[o.backRef], simdMinMatch[o.minMatch]
+	u.minRepOpt, u.maxOp, u.minNear = max(0, u.minMatch-simdMinRepLess), 0, o.minMatch == 1
+	if o.maxLen != 0 {
+		u.maxOp = simdMaxOps[o.maxLen]
+	}
+	u.st.maxOp = u.maxOp
+	u.short, u.opCost = short, simdOpCost[o.opCost]<<8
 	if short {
-		u.minRep, u.opCost = 1, ultraOpCost
+		u.minRep, u.opCost = 1, ultraOpCost+u.opCost
 	}
 	u.st.init(src[u.s0:])
 	if n := len(src) - u.s0; n > ultraStoredMax && n <= ultraTwoPassMax {
@@ -446,7 +463,7 @@ func (u *ultraParser) getAll(cur, end, rep int) []ultraMatch {
 	u.next = cur
 	src, bt, mask := u.src, u.bt, u.btMask
 	best := 3
-	if rep > 0 && rep <= cur {
+	if rep > 0 && rep <= min(cur, u.limit) {
 		if l := ultraCount(src, cur, cur-rep, end); l >= u.minRep {
 			out = append(out, ultraMatch{rep, l})
 			best = max(best, l)
@@ -458,7 +475,7 @@ func (u *ultraParser) getAll(cur, end, rep int) []ultraMatch {
 	}
 	if u.short && (len(out) == 0 || out[0].len < 3) {
 		// The last 3 bytes like these, as zstd's hash3; the tree then only adds longer matches.
-		if mi := u.find3(cur); mi >= 0 && cur-mi <= ultraWin3 {
+		if mi := u.find3(cur); mi >= 0 && cur-mi <= min(ultraWin3, u.limit) {
 			if l := ultraCount(src, cur, mi, end); l >= 3 {
 				out = append(out, ultraMatch{cur - mi, l})
 				best = max(best, l)
@@ -470,7 +487,7 @@ func (u *ultraParser) getAll(cur, end, rep int) []ultraMatch {
 			}
 		}
 	}
-	low := max(0, cur-u.maxOff)
+	low := max(0, cur-min(u.maxOff, u.limit))
 	h := u.h4(cur)
 	mi := int(u.hash[h]) - 1
 	u.hash[h] = uint32(cur + 1)
@@ -685,10 +702,13 @@ func (s *ultraStats) update(src []byte, q ultraSeq, rep int) {
 	t := 0
 	if ll := int(q.ll); ll > 0 {
 		t = 2
-		for ; ll > simdMaxLong; ll -= simdMaxLong {
+		// As longLits.
+		maxOp := s.maxOpOr()
+		for ll > maxOp {
 			s.addTok(3)
 			s.addLL(simdMaxLen + 1)
-			s.addEsc(255)
+			s.addEsc(maxOp - simdMaxLen - 1)
+			ll -= maxOp
 		}
 		if ll > simdMaxLen {
 			s.addLL(simdMaxLen + 1)
@@ -717,7 +737,8 @@ func (s *ultraStats) update(src []byte, q ultraSeq, rep int) {
 		}
 	}
 	for {
-		n := min(ml, simdMaxLong)
+		// As emitLong.
+		n := min(ml, s.maxOpOr())
 		if n > simdMaxLen {
 			s.addTok((simdMaxLen+1)<<2 | t)
 			s.addEsc(n - simdMaxLen - 1)
@@ -729,6 +750,15 @@ func (s *ultraStats) update(src []byte, q ultraSeq, rep int) {
 		}
 		t = 1
 	}
+}
+
+// maxOpOr returns the longest operation: maxOp, or simdMaxLong without EncoderMaxLength (0, also in parsers that
+// tests set up without parseSIMD).
+func (s *ultraStats) maxOpOr() int {
+	if s.maxOp == 0 {
+		return simdMaxLong
+	}
+	return s.maxOp
 }
 
 func (s *ultraStats) addTok(v int) { s.tok[v]++; s.tokSum++; s.tokW[v] = s.weight(simdTok, s.tok[v]) }
@@ -822,6 +852,9 @@ func (u *ultraParser) llPrice(ll int) int {
 		return 0
 	}
 	st := &u.st
+	if u.maxOp != 0 && ll > simdMaxLen {
+		return u.llPartsPrice(ll)
+	}
 	p := 0
 	if ll > simdMaxLong {
 		// emitCopyLits adds operations of simdMaxLong literals.
@@ -833,6 +866,41 @@ func (u *ultraParser) llPrice(ll int) int {
 		return p + int(st.llB-st.llW[simdMaxLen+1]+st.escB-st.escW[ll-simdMaxLen-1])
 	}
 	return p + int(st.llB-st.llW[ll])
+}
+
+// llPartsPrice is llPrice with EncoderMaxLength: as longLits, operations of maxOp literals while the rest doesn't fit
+// one operation.
+func (u *ultraParser) llPartsPrice(ll int) int {
+	st := &u.st
+	maxOp := u.st.maxOpOr()
+	ops := (ll - 1) / maxOp
+	p := ops * int(st.tokB-st.tokW[3]+st.llB-st.llW[simdMaxLen+1]+st.escB-st.escW[maxOp-simdMaxLen-1])
+	ll -= ops * maxOp
+	if ll > simdMaxLen {
+		return p + int(st.llB-st.llW[simdMaxLen+1]+st.escB-st.escW[ll-simdMaxLen-1])
+	}
+	return p + int(st.llB-st.llW[ll])
+}
+
+// partsPrice prices a match of ml bytes at an offset from 32, from p0 and the token bits t, as emitLong takes it with
+// EncoderMaxLength: in operations of up to maxOp, those after the first at the repeat offset.
+func (u *ultraParser) partsPrice(p0, t, ml int) int {
+	st := &u.st
+	price := p0
+	for ml > 0 {
+		n := min(ml, st.maxOpOr())
+		if n > simdMaxLen {
+			price += int(st.tokB - st.tokW[(simdMaxLen+1)<<2|t] + st.escB - st.escW[n-simdMaxLen-1])
+		} else {
+			price += int(st.tokB - st.tokW[n<<2|t])
+		}
+		ml -= n
+		if ml > 0 {
+			t = 1
+			price += u.opCost
+		}
+	}
+	return price
 }
 
 func (u *ultraParser) litPrice(pos int) int {
@@ -875,12 +943,21 @@ func (u *ultraParser) relaxSIMD(cur, lastPos int, ms []ultraMatch, r0 int) int {
 		}
 		if off == rep {
 			t |= 1
+			start = max(start, u.minRepOpt)
 			if litlen == 0 {
 				// As repFor: a match at the repeat offset without literals takes at least 4 bytes.
 				start = max(start, 4)
 			}
 		} else {
 			p0 += u.offPrice(off)
+			mm := u.minMatch
+			if u.minNear {
+				mm = 5
+				if off > simdNearOff {
+					mm = 6
+				}
+			}
+			start = max(start, mm)
 		}
 		start = max(start, prev+1)
 		prev = m.len
@@ -897,10 +974,15 @@ func (u *ultraParser) relaxSIMD(cur, lastPos int, ms []ultraMatch, r0 int) int {
 			switch {
 			case ml <= simdMaxLen:
 				price = p0 - int(tokW[ml<<2|t])
+			case off >= simdMaxLen && u.maxOp != 0 && ml > u.maxOp:
+				// partsPrice adds the base of each token.
+				price = u.partsPrice(p0-tokB, t, ml)
 			case off >= simdMaxLen:
 				price = pEsc - int(escW[ml-simdMaxLen-1])
 			case ml <= 2*simdMaxLen:
 				price = p32 - int(tokW[(ml-simdMaxLen)<<2|1])
+			case u.maxOp != 0 && ml-simdMaxLen > u.maxOp:
+				price, r = u.partsPrice(p32-tokB+u.offPrice(repLong), 0, ml-simdMaxLen), repLong
 			default:
 				price, r = p64-int(escW[ml-2*simdMaxLen-1]), repLong
 			}
@@ -1220,37 +1302,53 @@ func (u *ultraParser) repFor(rep, litlen int) int {
 
 // ultraEmitSIMD adds seqs and the literals after them to e.
 func ultraEmitSIMD(e *simdEncoder, src []byte, seqs []ultraSeq) {
-	anchor := e.pos
+	lit, anchor := e.pos, e.pos
 	for _, q := range seqs {
 		ml, off := int(q.ml), int(q.off)
-		lits := src[anchor : anchor+int(q.ll)]
+		base := anchor + int(q.ll)
+		lits := src[lit:base]
+		anchor = base + ml
 		if off < 0 {
 			e.emitEntryLits(lits, -off-1, ml)
-			anchor += len(lits) + ml
+			lit = anchor
 			continue
 		}
 		n := ml
 		if off < simdMaxLen && n > 2*simdMaxLen {
 			n = simdMaxLen
 		}
-		if debugEncode && off == e.rep && q.ll == 0 && ml < 4 {
-			panic(fmt.Sprintf("ultra: repeat of %d bytes without literals", ml))
+		rep := off == e.rep
+		if e.opts.nearAlign {
+			// A moved match takes a new offset, so a later repeat of the parse codes its offset.
+			off, rep = e.align.choose(src, lit, base, off, n, rep)
 		}
-		if off == e.rep {
+		if ml < e.minMatch && (!rep || ml < e.minRep) || e.minNear && !rep && simdTooShort(ml, off) || rep && len(lits) == 0 && ml < 4 {
+			// A repeat of the parse that is no longer one, or a match the parse took whole at the end of its window,
+			// is shorter than EncoderMinMatch allows, so it stays literals. So does a repeat without literals of
+			// under 4 bytes, which the parse doesn't take, but a move can make: the offset it moved to repeats.
+			continue
+		}
+		if rep {
 			e.emitRepeatLits(lits, n)
 		} else {
 			e.emitCopyLits(lits, off, n)
 		}
+		if e.opts.nearAlign {
+			e.align.add(base, n, off)
+		}
 		if n < ml {
 			e.emitCopy(ultraRepAfter(off, ml), ml-n)
+			if e.opts.nearAlign {
+				e.align.add(base+n, ml-n, ultraRepAfter(off, ml))
+			}
 		}
 		if debugEncode && e.rep != ultraRepAfter(off, ml) {
 			panic(fmt.Sprintf("ultra: repeat offset %d, parsed %d", e.rep, ultraRepAfter(off, ml)))
 		}
-		anchor += len(lits) + ml
+		lit = anchor
 	}
-	if anchor < len(src) {
-		e.emitLiterals(src[anchor:])
+	if lit < len(src) {
+		e.emitLiterals(src[lit:])
 	}
 }
 

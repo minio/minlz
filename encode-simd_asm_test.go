@@ -532,6 +532,30 @@ func TestSIMDParseAsm(t *testing.T) {
 			t.Errorf("%s: returns resume at the wrong site", p.name)
 		}
 	}
+	// With EncoderBigChunks, a chunk fills the streams twice: the assembly parsers return when they are full, and Go
+	// moves the first fill to the spill. Text of 1 MiB fills them at each level.
+	full := 0
+	simdAsmHook = func(_ *simdEncoder, r int) {
+		if r == simdAsmFull {
+			full++
+		}
+	}
+	eg.opts.bigChunks, ea.opts.bigChunks = true, true
+	eg.spill, ea.spill = new(simdSpill), new(simdSpill)
+	names, srcs = append(names, "text"), append(srcs, genEncText(rand.New(rand.NewSource(1)), 1<<20))
+	for _, p := range simdAsmParsers {
+		for i, src := range srcs {
+			if src = src[:min(len(src), p.max)]; len(src) < minNonLiteralBlockSize {
+				continue
+			}
+			if d := simdParseDiff(simdParseRun(eg, src, p, false), simdParseRun(ea, src, p, true)); d != "" {
+				t.Errorf("%s %s (%d bytes), big chunks: %s", p.name, names[i], len(src), d)
+			}
+		}
+	}
+	if full == 0 {
+		t.Error("no big chunk filled")
+	}
 }
 
 // TestSIMDParseAsmBounds checks that the Balanced parsers pass over new matches of 4 and 5 bytes over the offsets of
@@ -810,10 +834,10 @@ func TestSIMDEncodeAsm(t *testing.T) {
 						buf = append(append(make([]byte, 0, len(d.content)+n+dictPad), d.content...), src...)
 					}
 					simdEncAsm = false
-					g := gd[:encodeBlockSIMDDict(gd, buf, level, d, nil)]
+					g := gd[:encodeBlockSIMDDict(gd, buf, level, d, nil, encodeOpts{})]
 					simdEncAsm = true
 					var a []byte
-					if used := simdAsmReturns(func() { a = ad[:encodeBlockSIMDDict(ad, buf, level, d, nil)] }) > 0; used != asm {
+					if used := simdAsmReturns(func() { a = ad[:encodeBlockSIMDDict(ad, buf, level, d, nil, encodeOpts{})] }) > 0; used != asm {
 						t.Errorf("level %d, %d bytes after %d: the assembly parsers were used: %v", level, n, len(buf)-n, used)
 					}
 					if !bytes.Equal(g, a) {

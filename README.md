@@ -270,6 +270,149 @@ decompressing SIMD blocks with AVX-512.
 
 `mz c -ultra` compresses with `LevelUltraSIMD`, and `mz c -ultra -classic` with `LevelUltra`.
 
+## Tuning Decompression Speed
+
+SIMD blocks can trade a larger output for faster decompression.
+Encoder options select the trade: `EncodeOpt` takes them for a block, `Dict.Encode` for a block with a dictionary,
+and `WriterEncodeOptions` for a stream.
+The options are hints: levels they don't apply to ignore them.
+The output stays a regular SIMD block that every decoder of the format reads.
+
+```Go
+   compressed, err := minlz.EncodeOpt(nil, src, minlz.LevelBalancedSIMD, minlz.EncoderShapeTables(true), minlz.EncoderSplitLong(1))
+
+   w := minlz.NewWriter(out, minlz.WriterLevel(minlz.LevelBalancedSIMD),
+       minlz.WriterEncodeOptions(minlz.EncoderEntropyLimit(2), minlz.EncoderMinMatch(2)))
+```
+
+| Option                      | Values | Effect                                                                                     |
+|-----------------------------|-------:|--------------------------------------------------------------------------------------------|
+| `EncoderShapeTables(true)`  |        | Shapes the Huffman tables to decode faster.                                                |
+| `EncoderSplitLong(n)`       |    0-2 | Literal runs and matches of 33-63 bytes (1), or of any length over 32 (2), in parts of 32 bytes. |
+| `EncoderMaxLength(n)`       |    0-3 | Literal runs and matches of at most 128 (1), 96 (2) or 64 bytes (3).                       |
+| `EncoderEntropyLimit(n)`    |    0-6 | Leaves data that compresses poorly uncompressed, and keeps Huffman tables longer. 6 compresses with matches only. |
+| `EncoderMinMatch(n)`        |    0-5 | Matches of at least 5 bytes, and 6 from 1KB back (1), or of 6, 8, 10 or 12 bytes, 2 less where they repeat the last offset. |
+| `EncoderOpCost(n)`          |    0-4 | Smallest and Ultra take fewer, longer matches.                                             |
+| `EncoderNoOverlap(n)`       |    0-3 | Splits matches that overlap their own output at offsets below 16 (1), 32 (2) or 64 (3): the copy sizes of NEON, AVX2 and AVX-512. |
+| `EncoderNearAlign(true)`    |        | Balanced, Smallest and Ultra avoid matches that some CPUs wait for, such as Neoverse V2-V3. |
+| `EncoderLimitBackRef(n)`    |    0-3 | Matches from at most 1MB (1), 256KB (2) or 64KB (3) back.                                  |
+| `EncoderDelta(false)`       |        | Smallest and Ultra don't store literals as differences, which decode slower.              |
+| `EncoderBigChunks(true)`    |        | Chunks of up to 65535 operations instead of 32768.                                         |
+| `EncoderLiteralsOnly(true)` |        | Stores every byte as a literal, with no matches: very fast to compress, but much larger.  |
+
+The options on their own at `LevelBalancedSIMD`, against no options, measured on a Ryzen 9 9950X in blocks of 1MB.
+Each number is the geometric mean over 20 inputs, 256MB of each: text, logs, JSON, CSV, databases, binaries and images.
+
+| Option                      |    Size | Decompression, AVX-512 | Decompression, AVX2 |
+|-----------------------------|--------:|-----------------------:|--------------------:|
+| `EncoderBigChunks(true)`    |  +0.04% |                  +1.6% |               +0.7% |
+| `EncoderEntropyLimit(1)`    |  +0.09% |                  +0.8% |               +1.4% |
+| `EncoderShapeTables(true)`  |  +0.14% |                  +3.9% |               +4.4% |
+| `EncoderNearAlign(true)`    |  +0.20% |                  +0.8% |               -0.1% |
+| `EncoderMinMatch(1)`        |  +0.40% |                  +2.0% |               +3.3% |
+| `EncoderNoOverlap(1)`       |  +0.51% |                  -0.5% |               +0.9% |
+| `EncoderNoOverlap(2)`       |  +0.56% |                  -0.8% |               +1.5% |
+| `EncoderNoOverlap(3)`       |  +0.60% |                  -0.6% |               +2.3% |
+| `EncoderEntropyLimit(2)`    |  +0.98% |                  +3.3% |               +4.9% |
+| `EncoderSplitLong(1)`       |  +1.07% |                  +2.4% |               +5.9% |
+| `EncoderMinMatch(2)`        |  +1.14% |                  +3.2% |               +4.4% |
+| `EncoderMaxLength(3)`       |  +2.01% |                  +2.7% |               -3.8% |
+| `EncoderSplitLong(2)`       |  +3.34% |                  +9.6% |               +7.0% |
+| `EncoderMinMatch(3)`        |  +4.68% |                 +10.5% |              +10.0% |
+| `EncoderEntropyLimit(3)`    |  +5.00% |                  +7.9% |              +11.4% |
+| `EncoderMinMatch(4)`        |  +8.29% |                 +20.7% |              +15.8% |
+| `EncoderEntropyLimit(4)`    | +11.15% |                 +12.7% |              +17.5% |
+| `EncoderMinMatch(5)`        | +12.60% |                 +27.6% |              +18.8% |
+| `EncoderEntropyLimit(5)`    | +20.59% |                 +16.4% |              +24.2% |
+| `EncoderEntropyLimit(6)`    | +29.82% |                 +19.7% |              +28.7% |
+
+`EncoderNoOverlap(1)` is for NEON, which this CPU doesn't have.
+
+`EncoderEntropyLimit(1)` is for data whose literals hardly compress, such as columns of random binary IDs: on such
+columns, it decompresses 75% faster with AVX2 and 55% faster with AVX-512, for +0.5% in size.
+At `LevelUltraSIMD`, `EncoderOpCost` gives the most: step 1 decompresses 8.5% faster at the same size,
+step 2 15% faster for +0.65%, and step 3 21% faster for +4.3%.
+`EncoderNearAlign` is for CPUs that wait for such matches: on a Graviton5 (Neoverse V3), it decompresses silesia.tar
+6.6% faster at `LevelSmallestSIMD` for +0.78%, and 7.9% faster at `LevelUltraSIMD` for +1.74%.
+`EncoderNoOverlap(3)` costs 0.04-0.60% in size, and decompresses 2-4% faster with AVX2 at SuperFast to Smallest,
+and 1-1.5% faster with AVX-512 at SuperFast and Fastest.
+
+How much each option gains depends on the data and the CPU: an option that decodes 30% faster on one input can be
+slower on another, and AVX2 and AVX-512 decoders react differently to the same option.
+Options don't add up either: two options together can gain less than each alone.
+
+<details>
+  <summary>Finding the options for your data with <code>mz tune</code></summary>
+
+`mz tune` finds the options and block size that decompress your data fastest for their size, on the CPU it runs on:
+
+```
+mz tune [options] <input...>
+```
+
+For example, on silesia.tar on a Ryzen 9 9950X, which took 5 minutes:
+
+```
+$ mz tune silesia.tar
+Tuning on 128.00 MiB of silesia.tar, in blocks of 8M down to 1M. Decoders: AVX-512.
+Keep the machine otherwise idle until tuning is done: other work skews the timings.
+level 2, step 1: shape, size +0.22%, decode +4.8% (+0.22%, +4.8% this step)
+level 2, step 1: split=1, size +0.50%, decode +3.5% (+0.50%, +3.5% this step)
+level 2, step 2: split=1,bigchunks, size +0.61%, decode +6.5% (+0.11%, +2.9% this step)
+level 2, step 2: split=1,shape, size +0.73%, decode +7.7% (+0.23%, +4.0% this step)
+...
+
+level      size    +size          decode  +decode      encode  -bs  -enc.opts
+2        32.89%   +0.00%       7771 MB/s    +0.0%    386 MB/s   8M  (none)
+2        32.96%   +0.22%       8207 MB/s    +5.6%    477 MB/s   8M  shape
+2        33.13%   +0.73%       8342 MB/s    +7.3%    366 MB/s   8M  split=1,shape
+2        33.51%   +1.89%       9209 MB/s   +18.5%    307 MB/s   8M  split=2,near,shape
+2        34.02%   +3.45%       9492 MB/s   +22.1%    301 MB/s   8M  split=2,near,shape,minmatch=1,bigchunks
+2        34.65%   +5.37%      10185 MB/s   +31.1%    345 MB/s   8M  split=2,ent=2,near,shape,minmatch=1,bigchunks
+2        38.07%  +15.78%      11992 MB/s   +54.3%    333 MB/s   8M  split=2,ent=3,near,shape,backref=2,minmatch=2,bigchunks
+2        42.24%  +28.44%      13748 MB/s   +76.9%    349 MB/s   8M  split=2,ent=4,near,shape,backref=2,minmatch=3,bigchunks
+2        48.62%  +47.85%      16989 MB/s  +118.6%    224 MB/s   4M  split=2,ent=5,near,minmatch=4,bigchunks
+```
+
+It takes the first 128MB of the input (`-sample`, 0 for all of it) and, for each level, starts without options in
+blocks of `-bs` (8MB). It then takes one step at a time: an option step, or half the block size, down to `-bs.min` (1MB).
+Each step is the one that gains the most decompression speed for its size, timed against the step before,
+until no step gains `-min` percent (2). A step is timed again before it is taken, as the best of many timings
+is often a lucky one. It also drops options that stopped paying, and follows the best `-beam` (2) combinations at a time.
+
+At the end it times the encodings that no other beats on both size and speed against the smallest,
+and prints the fastest within a size cost of 0.25, 0.5, 1, 2, 4, 8, 16 and 32% and `-max` (50%).
+The first row can already carry options, where they make the output smaller.
+Ctrl-C stops the search and prints the table of the steps taken so far; a second Ctrl-C exits.
+Leave the machine otherwise idle while it runs: other work skews the timings.
+
+Each row is a complete setting: use the level, `-bs` and `-enc.opts` of a row with `mz c`, for example
+`mz c -2 -bs 2M -enc.opts=split=1,maxlen=3,shape file`, or the matching options in Go.
+
+| Option     | Default | Meaning                                                                                              |
+|------------|---------|------------------------------------------------------------------------------------------------------|
+| `-level`   | 2       | Levels to tune: xfast, 1, 2, 3 or ultra, comma-separated, as the options of `mz c`.                  |
+| `-bs`      | 8M      | The largest block size.                                                                              |
+| `-bs.min`  | 1M      | The smallest block size to try.                                                                      |
+| `-sample`  | 128M    | How much of the input to tune on. 0 takes all of it.                                                 |
+| `-tiers`   |         | Decoders to time: avx512, avx2. By default the one this CPU uses.                                    |
+| `-min`     | 2       | The least decompression speed gain in percent a step must give.                                      |
+| `-max`     | 50      | The largest size increase in percent to try.                                                         |
+| `-time`    | 100ms   | The least time of each timing sample. Longer is more precise.                                        |
+| `-beam`    | 2       | Combinations to climb from at a time. More can find options that only pay together, in more time.    |
+| `-cpu`     | all     | Threads to compress with.                                                                            |
+| `-all`     |         | Print every encoding that no other beats, not only the fastest within each size cost.                |
+| `-q`, `-v` |         | Don't print progress, or print every step tried.                                                     |
+
+Speeds are per thread: decompression is timed on one, and compression sums the time of its threads.
+Data decompressed on other CPUs may favor other options:
+`-tiers avx512,avx2` tunes for both amd64 decoders.
+
+The options as `-enc.opts` keys: `noov=0-3`, `split=0-2`, `maxlen=0-3`, `ent=0-6`, `opcost=0-4`, `near`, `shape`,
+`backref=0-3`, `minmatch=0-5`, `nodelta`, `bigchunks` and `lits`. A key alone is step 1.
+
+</details>
+
 ## Streams
 
 Streams provide much more safety and allow for unlimited length encoding, 
@@ -1052,6 +1195,8 @@ Options:
         Write classic MinLZ blocks, which all MinLZ decoders can read. Without it, SIMD blocks are written, which need a decoder for MinLZ format specification v1.1. With -dict, both need v1.2
   -cpu int
         Maximum number of threads to use (default 32)
+  -enc.opts string
+        Options of SIMD blocks that trade size for decode speed, comma-separated: noov=0-3, split=0-2, maxlen=0-3, ent=0-6, opcost=0-4, near, shape, backref=0-3, minmatch=0-5, nodelta, bigchunks, lits. A key alone is step 1. Levels an option doesn't apply to ignore it. 'mz tune' finds those that suit an input
   -help
         Display help
   -index

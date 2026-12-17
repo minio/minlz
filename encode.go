@@ -19,6 +19,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"hash/crc32"
+	"math"
 	"math/bits"
 	"os"
 	"sync"
@@ -114,12 +115,55 @@ func isSIMDLevel(level int) bool {
 	return level >= LevelSuperFastSIMD && level != LevelUltra
 }
 
-// EncodeOption is an option of block encoding. None are defined yet:
-// it leaves room for options of how blocks are encoded, without new functions.
+// EncodeOption is an option of block encoding.
+// Options are hints: levels that an option doesn't apply to ignore it.
 type EncodeOption func(*encodeOpts) error
 
-// encodeOpts are the options of a block encode.
-type encodeOpts struct{}
+// encodeOpts are the options of a block encode. The zero value is the encoding without options.
+type encodeOpts struct {
+	noOverlap uint8
+	splitLong uint8
+	maxLen    uint8
+	entropy   uint8
+	opCost    uint8
+	nearAlign bool
+	shape     bool
+	backRef   uint8
+	minMatch  uint8
+	noDelta   bool
+	bigChunks bool
+	litOnly   bool
+}
+
+// EncoderLimitBackRef limits how far back matches copy from, so they read memory closer to what they write.
+// n is 0 (no limit), 1 (1 MiB), 2 (256 KiB) or 3 (64 KiB). Blocks get larger. It applies to the SIMD levels.
+func EncoderLimitBackRef(n uint8) EncodeOption {
+	return func(o *encodeOpts) error {
+		if int(n) >= len(backRefLimits) {
+			return fmt.Errorf("minlz: EncoderLimitBackRef(%d) is above %d", n, len(backRefLimits)-1)
+		}
+		o.backRef = n
+		return nil
+	}
+}
+
+// backRefLimits are the largest offsets of EncoderLimitBackRef(n).
+var backRefLimits = [...]int{math.MaxInt, 1 << 20, 256 << 10, 64 << 10}
+
+// encodeOptions returns opts applied to the zero options.
+func encodeOptions(opts []EncodeOption) (encodeOpts, error) {
+	if len(opts) == 0 {
+		return encodeOpts{}, nil
+	}
+	// The options take a pointer, so o escapes: only calls with options allocate it.
+	o := new(encodeOpts)
+	for _, opt := range opts {
+		if err := opt(o); err != nil {
+			return *o, err
+		}
+	}
+	return *o, nil
+}
 
 // Encode returns the encoded form of src. The returned slice may be a sub-
 // slice of dst if dst was large enough to hold the entire encoded block.
@@ -134,6 +178,20 @@ type encodeOpts struct{}
 // If you need to encode larger amounts of data, consider using
 // the streaming interface which gives all of these features.
 func Encode(dst, src []byte, level int) ([]byte, error) {
+	return encode(dst, src, level, encodeOpts{})
+}
+
+// EncodeOpt is Encode with options.
+func EncodeOpt(dst, src []byte, level int, opts ...EncodeOption) ([]byte, error) {
+	o, err := encodeOptions(opts)
+	if err != nil {
+		return nil, err
+	}
+	return encode(dst, src, level, o)
+}
+
+// encode is Encode with the options o.
+func encode(dst, src []byte, level int, o encodeOpts) ([]byte, error) {
 	if n := MaxEncodedLen(len(src)); n < 0 {
 		return nil, ErrTooLarge
 	} else if cap(dst) < n {
@@ -168,7 +226,7 @@ func Encode(dst, src []byte, level int) ([]byte, error) {
 	case LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD,
 		LevelSuperFastSIMD | LevelSIMDDelta, LevelFastestSIMD | LevelSIMDDelta, LevelBalancedSIMD | LevelSIMDDelta:
 		d = 1
-		n = encodeBlockSIMD(dst[d:], src, level)
+		n = encodeBlockSIMD(dst[d:], src, level, o)
 	default:
 		return nil, ErrInvalidLevel
 	}
@@ -273,7 +331,7 @@ func TryEncode(dst, src []byte, level int) []byte {
 	case LevelSuperFastSIMD, LevelFastestSIMD, LevelBalancedSIMD, LevelSmallestSIMD, LevelUltraSIMD,
 		LevelSuperFastSIMD | LevelSIMDDelta, LevelFastestSIMD | LevelSIMDDelta, LevelBalancedSIMD | LevelSIMDDelta:
 		d = 1
-		n = encodeBlockSIMD(dst[d:], src, level)
+		n = encodeBlockSIMD(dst[d:], src, level, encodeOpts{})
 	default:
 		return nil
 	}
