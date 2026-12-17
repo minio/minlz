@@ -350,7 +350,7 @@ Options don't add up either: two options together can gain less than each alone.
 mz tune [options] <input...>
 ```
 
-For example, on silesia.tar on a Ryzen 9 9950X, which took 5 minutes:
+For example, on silesia.tar on a Ryzen 9 9950X, which took 15 minutes:
 
 ```
 $ mz tune silesia.tar
