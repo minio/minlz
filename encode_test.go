@@ -1462,6 +1462,20 @@ func TestEncodeOpt(t *testing.T) {
 		}
 	}
 	inputs = append(inputs, bytes.Repeat(runs, 3))
+	// The last chunk size that is on applies, and off turns off only its own.
+	for _, c := range []struct {
+		opts       []EncodeOption
+		big, small bool
+	}{
+		{[]EncodeOption{EncoderSmallChunks(true), EncoderBigChunks(true)}, true, false},
+		{[]EncodeOption{EncoderBigChunks(true), EncoderSmallChunks(true)}, false, true},
+		{[]EncodeOption{EncoderBigChunks(true), EncoderSmallChunks(false)}, true, false},
+		{[]EncodeOption{EncoderSmallChunks(true), EncoderBigChunks(false)}, false, true},
+	} {
+		if o, _ := encodeOptions(c.opts); o.bigChunks != c.big || o.smallChunks != c.small {
+			t.Errorf("chunk options give big %v, small %v, want %v, %v", o.bigChunks, o.smallChunks, c.big, c.small)
+		}
+	}
 	sets := [][]EncodeOption{
 		{EncoderNoOverlap(1)},
 		{EncoderNoOverlap(2)},
@@ -1482,6 +1496,7 @@ func TestEncodeOpt(t *testing.T) {
 		{EncoderMinMatch(4)},
 		{EncoderDelta(false)},
 		{EncoderBigChunks(true)},
+		{EncoderSmallChunks(true)},
 		{EncoderLiteralsOnly(true)},
 		{EncoderNoOverlap(2), EncoderSplitLong(2), EncoderEntropyLimit(2)},
 		{EncoderNoOverlap(3), EncoderSplitLong(1), EncoderMaxLength(3)},
@@ -1641,29 +1656,31 @@ func TestEncodeOpt(t *testing.T) {
 		if (o.shape || o.backRef > 0) && !shaped {
 			t.Errorf("%+v changed no block", o)
 		}
-		if o.bigChunks {
+		if o.bigChunks || o.smallChunks {
 			// Text of 1 MiB has more operations than a chunk of 32768 holds at every level.
+			// Without the options the largest chunk is full.
 			src := genEncText(rng, 1<<20)
+			want := [2][3]int{{simdChunkLimit, simdChunkOps, simdChunkOps}, {simdSmallChunkLimit, simdSmallChunkOps, simdSmallChunkOps}}
+			if o.bigChunks {
+				want[1] = [3]int{simdBigChunkLimit, simdChunkOps + 1, 2*simdChunkOps - 1}
+			}
 			for _, level := range simdLevels {
 				if testing.Short() && level&^LevelSIMDDelta > LevelBalancedSIMD {
 					continue
 				}
-				for _, on := range []bool{false, true} {
-					enc, err := EncodeOpt(nil, src, level, EncoderBigChunks(on))
+				for k, with := range [][]EncodeOption{nil, opts} {
+					enc, err := EncodeOpt(nil, src, level, with...)
 					if err != nil {
 						t.Fatal(err)
 					}
-					limit, most := simdChunkLimit, 0
-					if on {
-						limit = simdBigChunkLimit
-					}
+					most := 0
 					_, h := binary.Uvarint(enc[1:])
 					reference.WalkSIMDBlock(enc, &reference.SIMDWalker{Chunk: func(_ byte, ops int) { most = max(most, ops) }})
-					if got := enc[1+h] & 7; int(got) != limit || on != (most > simdChunkOps) {
-						t.Errorf("level %d, big chunks %v: chunk limit %d, chunks of up to %d operations", level, on, got, most)
+					if got := enc[1+h] & 7; int(got) != want[k][0] || most < want[k][1] || most > want[k][2] {
+						t.Errorf("%+v level %d, options %v: chunk limit %d, chunks of up to %d operations", o, level, k == 1, got, most)
 					}
 					if got, err := Decode(nil, enc); err != nil || !bytes.Equal(got, src) {
-						t.Fatalf("level %d, big chunks %v: %v", level, on, err)
+						t.Fatalf("%+v level %d, options %v: %v", o, level, k == 1, err)
 					}
 				}
 			}

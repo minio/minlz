@@ -533,28 +533,33 @@ func TestSIMDParseAsm(t *testing.T) {
 		}
 	}
 	// With EncoderBigChunks, a chunk fills the streams twice: the assembly parsers return when they are full, and Go
-	// moves the first fill to the spill. Text of 1 MiB fills them at each level.
+	// moves the first fill to the spill. With EncoderSmallChunks, the tokens of a chunk start halfway, so the parsers
+	// return when a chunk is full. Text of 1 MiB fills them at each level.
 	full := 0
 	simdAsmHook = func(_ *simdEncoder, r int) {
 		if r == simdAsmFull {
 			full++
 		}
 	}
-	eg.opts.bigChunks, ea.opts.bigChunks = true, true
 	eg.spill, ea.spill = new(simdSpill), new(simdSpill)
 	names, srcs = append(names, "text"), append(srcs, genEncText(rand.New(rand.NewSource(1)), 1<<20))
-	for _, p := range simdAsmParsers {
-		for i, src := range srcs {
-			if src = src[:min(len(src), p.max)]; len(src) < minNonLiteralBlockSize {
-				continue
-			}
-			if d := simdParseDiff(simdParseRun(eg, src, p, false), simdParseRun(ea, src, p, true)); d != "" {
-				t.Errorf("%s %s (%d bytes), big chunks: %s", p.name, names[i], len(src), d)
+	for _, big := range []bool{true, false} {
+		eg.opts.bigChunks, ea.opts.bigChunks = big, big
+		eg.opts.smallChunks, ea.opts.smallChunks = !big, !big
+		full = 0
+		for _, p := range simdAsmParsers {
+			for i, src := range srcs {
+				if src = src[:min(len(src), p.max)]; len(src) < minNonLiteralBlockSize {
+					continue
+				}
+				if d := simdParseDiff(simdParseRun(eg, src, p, false), simdParseRun(ea, src, p, true)); d != "" {
+					t.Errorf("%s %s (%d bytes), big chunks %v: %s", p.name, names[i], len(src), big, d)
+				}
 			}
 		}
-	}
-	if full == 0 {
-		t.Error("no big chunk filled")
+		if full == 0 {
+			t.Errorf("no chunk filled, big chunks %v", big)
+		}
 	}
 }
 
