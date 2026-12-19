@@ -1430,6 +1430,59 @@ func testSIMDEncodeNoOverlap(t *testing.T) {
 	}
 }
 
+// TestEncodeBackRefBoundary checks that EncoderLimitBackRef allows a match at the limit, and none one byte past it.
+// SuperFast and Fastest search few positions of such data, so they may miss the match.
+func TestEncodeBackRefBoundary(t *testing.T) {
+	rng := rand.New(rand.NewSource(1))
+	const n = 3
+	limit := backRefLimits[n]
+	phrase := genEncRandom(rng, 200)
+	for _, level := range simdLevels {
+		for _, tt := range []struct {
+			name string
+			off  int
+			want bool
+		}{
+			{"at the limit", limit, true},
+			{"past the limit", limit + 1, false},
+		} {
+			t.Run(fmt.Sprintf("level %d %s", level, tt.name), func(t *testing.T) {
+				// 16 values between the copies of the phrase, so the block compresses without them. The bytes after
+				// the copies are equal too.
+				src := slices.Clone(phrase)
+				for len(src) < tt.off {
+					src = append(src, 'a'+byte(rng.Intn(16)))
+				}
+				src = append(src, phrase...)
+				src = append(src, src[len(phrase):][:100]...)
+				b, err := EncodeOpt(nil, src, level, EncoderLimitBackRef(n))
+				if err != nil {
+					t.Fatal(err)
+				}
+				found, maxOff := 0, 0
+				w := &reference.SIMDWalker{Op: func(_, ml, off int, _ bool) {
+					if ml > 0 {
+						maxOff = max(maxOff, off)
+					}
+					if ml > 0 && off == tt.off {
+						found += ml
+					}
+				}}
+				if got, err := reference.WalkSIMDBlock(b, w); err != nil || !bytes.Equal(got, src) {
+					t.Fatalf("walk: %v", err)
+				}
+				if maxOff > limit {
+					t.Errorf("offset %d is past the limit of %d", maxOff, limit)
+				}
+				searches := level&^LevelSIMDDelta >= LevelBalancedSIMD
+				if got := found >= len(phrase)/2; got != tt.want && (got || searches) {
+					t.Errorf("%d bytes matched at offset %d, want a match: %v", found, tt.off, tt.want)
+				}
+			})
+		}
+	}
+}
+
 // TestEncodeOpt checks the options of EncodeOpt and Dict.Encode: errors for values out of range, that levels they
 // don't apply to ignore them, and that SIMD blocks with them decode and have what they ask for.
 func TestEncodeOpt(t *testing.T) {

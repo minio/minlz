@@ -613,11 +613,28 @@ emitRemainder:
 	return d, ents
 }
 
-// encodeBlockBest parses src like the function encodeBlockBest, without its size and offset limits,
+// noPhrases and withPhrases select the instances of simdParseBest, by their lengths, which are constant in each.
+type (
+	noPhrases   [0]byte
+	withPhrases [1]byte
+)
+
+// encodeBlockBest parses src with simdParseBest, in an instance without the code for entries if e has no phrase book.
+// That code is in the loop over every position, and behind a check it still slows blocks without a phrase book,
+// by 2-4% on arm64.
+func (e *simdEncoder) encodeBlockBest(src []byte, lTable *[1 << bestLTableBits]uint64, sTable *[1 << bestSTableBits]uint64) {
+	if e.chains != nil {
+		simdParseBest[withPhrases](e, src, lTable, sTable)
+	} else {
+		simdParseBest[noPhrases](e, src, lTable, sTable)
+	}
+}
+
+// simdParseBest parses src like the function encodeBlockBest, without its size and offset limits,
 // scoring matches by their estimated size in a SIMD block.
 // A block after the content of a dictionary starts at e.pos, and the tables hold the content; nil takes clean tables.
-// With e.chains, it also takes entries of the phrase book.
-func (e *simdEncoder) encodeBlockBest(src []byte, lTable *[1 << bestLTableBits]uint64, sTable *[1 << bestSTableBits]uint64) {
+// With withPhrases, it also takes entries of the phrase book e.chains.
+func simdParseBest[P noPhrases | withPhrases](e *simdEncoder, src []byte, lTable *[1 << bestLTableBits]uint64, sTable *[1 << bestSTableBits]uint64) {
 	const (
 		// Long hash matches.
 		lTableBits = bestLTableBits
@@ -674,13 +691,18 @@ func (e *simdEncoder) encodeBlockBest(src []byte, lTable *[1 << bestLTableBits]u
 	}
 	var best match
 	ph := e.chains
-	// Locals: the closures check them for every candidate.
-	backRef, minMatch, minRep, minNear, maxOp := uint(e.backRef), e.minMatch, e.minRep, e.minNear, e.maxOp
+	var phrases P
+	// limited is set if an option limits the matches. extend runs for most positions, so without options it only
+	// checks this, and reads the limits from e: as locals, the closure would load them all on every call.
+	limited := e.backRef != backRefLimits[0] || e.minMatch != 0 || e.minNear || e.maxOp != simdMaxLong
 
 	// extend updates best with the match at offset, whose first n bytes the caller has checked.
 	// The checks are left to the inlined callers, since they reject most candidates.
 	// A match has too many fields to be kept in registers, so it is built from locals.
 	extend := func(offset, s, n int, rep bool) {
+		if limited && s-offset > e.backRef {
+			return
+		}
 		mOffset, mS, end := offset, s, offset+n
 		s += n
 		for s < len(src) {
@@ -707,7 +729,7 @@ func (e *simdEncoder) encodeBlockBest(src []byte, lTable *[1 << bestLTableBits]u
 			mOffset--
 		}
 		length := end - mOffset
-		if length < minMatch && (!rep || length < minRep) || minNear && !rep && simdTooShort(length, mS-mOffset) {
+		if limited && (length < e.minMatch && (!rep || length < e.minRep) || e.minNear && !rep && simdTooShort(length, mS-mOffset)) {
 			return
 		}
 
@@ -717,9 +739,9 @@ func (e *simdEncoder) encodeBlockBest(src []byte, lTable *[1 << bestLTableBits]u
 		// Splits (EncoderSplitLong) are priced as escapes: pricing their operations made blocks larger, but no faster.
 		if lits := mS - nextEmit; lits > simdMaxLen {
 			score -= escapeBits
-			if maxOp < simdMaxLong {
+			if limited && e.maxOp < simdMaxLong {
 				// longLits adds operations of maxOp literals (EncoderMaxLength).
-				score -= (tokenBits + llBits + escapeBits) * ((lits - 1) / maxOp)
+				score -= (tokenBits + llBits + escapeBits) * ((lits - 1) / e.maxOp)
 			}
 		}
 		if mS > nextEmit {
@@ -743,9 +765,9 @@ func (e *simdEncoder) encodeBlockBest(src []byte, lTable *[1 << bestLTableBits]u
 			score -= tokenBits * ((length - 1) / simdMaxLen)
 		case length > simdMaxLen:
 			score -= escapeBits
-			if maxOp < simdMaxLong {
+			if limited && e.maxOp < simdMaxLong {
 				// emitLong splits it into operations of maxOp (EncoderMaxLength).
-				score -= (tokenBits + escapeBits) * ((length - 1) / maxOp)
+				score -= (tokenBits + escapeBits) * ((length - 1) / e.maxOp)
 			}
 		}
 		if !rep && score <= -litBits*mS {
@@ -784,7 +806,7 @@ func (e *simdEncoder) encodeBlockBest(src []byte, lTable *[1 << bestLTableBits]u
 	}
 	matchAt := func(offset, s int, first uint32) {
 		// Don't retest if we have the same offset.
-		if uint(s-offset-1) < backRef && (best.length == 0 || best.s-best.offset != s-offset) && load32(src, offset) == first {
+		if s > offset && (best.length == 0 || best.s-best.offset != s-offset) && load32(src, offset) == first {
 			extend(offset, s, 4, false)
 		}
 	}
@@ -795,8 +817,8 @@ func (e *simdEncoder) encodeBlockBest(src []byte, lTable *[1 << bestLTableBits]u
 		cv, base := load64(src, p), -litBits*p-tokenBits
 		if lits := p - nextEmit; lits > simdMaxLen {
 			base -= escapeBits
-			if maxOp < simdMaxLong {
-				base -= (tokenBits + llBits + escapeBits) * ((lits - 1) / maxOp)
+			if limited && e.maxOp < simdMaxLong {
+				base -= (tokenBits + llBits + escapeBits) * ((lits - 1) / e.maxOp)
 			}
 		}
 		if p > nextEmit {
@@ -826,7 +848,7 @@ func (e *simdEncoder) encodeBlockBest(src []byte, lTable *[1 << bestLTableBits]u
 		const checkbytes = 3
 		const mask = 1<<(8*checkbytes) - 1
 		// Don't retest if we already have a repeat
-		if !best.rep && uint(s-offset-1) < backRef && load32(src, offset)&mask == first&mask {
+		if !best.rep && s > offset && load32(src, offset)&mask == first&mask {
 			extend(offset, s, checkbytes, true)
 		}
 	}
@@ -854,12 +876,12 @@ func (e *simdEncoder) encodeBlockBest(src []byte, lTable *[1 << bestLTableBits]u
 			matchAt(getPrev(candidateS), s, uint32(cv))
 			matchAtRepeat(s-repeat, s, uint32(cv))
 			matchAtRepeat(s-repeat+1, s+1, uint32(cv>>8))
-			if ph != nil {
+			if len(phrases) != 0 {
 				entAt(s)
 			}
 
 			if best.length > 0 {
-				if ph != nil {
+				if len(phrases) != 0 {
 					entAt(s + 1)
 					entAt(s + 2)
 				}
@@ -928,7 +950,7 @@ func (e *simdEncoder) encodeBlockBest(src []byte, lTable *[1 << bestLTableBits]u
 			cv = load64(src, nextS)
 			s = nextS
 		}
-		if ph != nil && best.ent == 0 && !best.rep {
+		if len(phrases) != 0 && best.ent == 0 && !best.rep {
 			// The score favors one long match over entries that cover its bytes in more operations that cost less.
 			// Take the first of those entries if they do: bytes past the match gain, and bytes short of it cost literals.
 			mCost := tokenBits + symbolBits + 16*max(bits.Len(uint(best.s-best.offset))-4, 0)
