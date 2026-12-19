@@ -104,7 +104,7 @@ const entDefines = `
 
 func main() {
 	flag.Parse()
-	if *exec != "" && filepath.Clean(*exec) == filepath.Clean(*out) {
+	if *exec != "" && sameFile(*out, *exec) {
 		fmt.Fprintln(os.Stderr, "-out and -exec name the same file")
 		os.Exit(2)
 	}
@@ -142,6 +142,22 @@ func main() {
 		e.functionSimple(lp)
 	}
 	write(*exec, e.Bytes())
+}
+
+// sameFile reports whether two output paths name the same file, which one write would replace with the other.
+// Paths are compared as absolute paths, and as files if both exist, so symlinks and hard links count too.
+func sameFile(a, b string) bool {
+	if aa, err := filepath.Abs(a); err == nil {
+		if ab, err := filepath.Abs(b); err == nil && aa == ab {
+			return true
+		}
+	}
+	ia, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	ib, err := os.Stat(b)
+	return err == nil && os.SameFile(ia, ib)
 }
 
 func write(name string, b []byte) {
