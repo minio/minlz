@@ -28,10 +28,13 @@ import (
 	"os"
 )
 
-//go:generate go run . -out ../../decode-simd-batch_arm64.s
-//go:generate go tool asmfmt -w ../../decode-simd-batch_arm64.s
+//go:generate go run . -out ../../decode-simd-batch_arm64.s -exec ../../decode-simd-exec_arm64.s
+//go:generate go tool asmfmt -w ../../decode-simd-batch_arm64.s ../../decode-simd-exec_arm64.s
 
-var out = flag.String("out", "decode-simd-batch_arm64.s", "output file")
+var (
+	out  = flag.String("out", "decode-simd-batch_arm64.s", "output file of the batched loops")
+	exec = flag.String("exec", "decode-simd-exec_arm64.s", "output file of the loops that take one operation at a time")
+)
 
 type gen struct{ bytes.Buffer }
 
@@ -118,7 +121,23 @@ func main() {
 		g.functionEnt(loop{"simdExecEnt" + v.name + "NEON", v.delta, v.flat, false})
 		g.functionEnt(loop{"simdExecReloc" + v.name + "NEON", v.delta, v.flat, true})
 	}
-	if err := os.WriteFile(*out, g.Bytes(), 0o644); err != nil {
+	write(*out, g.Bytes())
+
+	var e gen
+	e.WriteString(execHeader)
+	for _, lp := range []loop{
+		{"simdExecNEON", false, false, false},
+		{"simdExecDeltaNEON", true, false, false},
+		{"simdExecFlatNEON", false, true, false},
+		{"simdExecFlatDeltaNEON", true, true, false},
+	} {
+		e.functionSimple(lp)
+	}
+	write(*exec, e.Bytes())
+}
+
+func write(name string, b []byte) {
+	if err := os.WriteFile(name, b, 0o644); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
