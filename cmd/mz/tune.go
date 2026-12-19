@@ -59,15 +59,33 @@ var encOptKeys = [...]encOptKey{
 	{"minmatch", 5, minlz.EncoderMinMatch},
 	{"nodelta", 0, func(uint8) minlz.EncodeOption { return minlz.EncoderDelta(false) }},
 	{"bigchunks", 0, func(uint8) minlz.EncodeOption { return minlz.EncoderBigChunks(true) }},
+	{"smallchunks", 0, func(uint8) minlz.EncodeOption { return minlz.EncoderSmallChunks(true) }},
 	{"lits", 0, func(uint8) minlz.EncodeOption { return minlz.EncoderLiteralsOnly(true) }},
 }
 
 const encOptsUsage = "Options of SIMD blocks that trade size for decode speed, comma-separated: noov=0-3, split=0-2, maxlen=0-3, ent=0-6, opcost=0-4, " +
-	"near, shape, backref=0-3, minmatch=0-5, nodelta, bigchunks, lits. A key alone is step 1. Levels an option doesn't apply to ignore it. " +
+	"near, shape, backref=0-3, minmatch=0-5, nodelta, bigchunks, smallchunks, lits. A key alone is step 1. Of bigchunks and smallchunks, the last applies. " +
+	"Levels an option doesn't apply to ignore it. " +
 	"'mz tune' finds those that suit an input"
 
 // encSteps holds a step of each option of encOptKeys, 0 for off.
 type encSteps [len(encOptKeys)]uint8
+
+// encChunkKeys are the indexes in encOptKeys of bigchunks and smallchunks, which exclude each other.
+var encChunkKeys = [2]int{encOptIndex("bigchunks"), encOptIndex("smallchunks")}
+
+// encOptIndex returns the index of key in encOptKeys, or -1.
+func encOptIndex(key string) int {
+	return slices.IndexFunc(encOptKeys[:], func(o encOptKey) bool { return o.key == key })
+}
+
+// set sets option i to step n. A chunk size that is on turns the other off, as the library takes the last.
+func (st *encSteps) set(i int, n uint8) {
+	st[i] = n
+	if j := slices.Index(encChunkKeys[:], i); j >= 0 && n > 0 {
+		st[encChunkKeys[1-j]] = 0
+	}
+}
 
 // parseEncOpts returns the steps of an -enc.opts value, such as "split=1,ent=2,shape".
 func parseEncOpts(s string) (st encSteps, err error) {
@@ -78,7 +96,7 @@ func parseEncOpts(s string) (st encSteps, err error) {
 		}
 		k, v, hasV := strings.Cut(kv, "=")
 		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
-		i := slices.IndexFunc(encOptKeys[:], func(o encOptKey) bool { return o.key == k })
+		i := encOptIndex(k)
 		if i < 0 {
 			return st, fmt.Errorf("-enc.opts: unknown option %q", k)
 		}
@@ -92,7 +110,7 @@ func parseEncOpts(s string) (st encSteps, err error) {
 				return st, fmt.Errorf("-enc.opts: %s: must be 0 to %d", kv, top)
 			}
 		}
-		st[i] = uint8(n)
+		st.set(i, uint8(n))
 	}
 	return st, nil
 }
@@ -751,7 +769,7 @@ func (t *tuner) climb(base tunePoint) []tunePoint {
 					continue
 				}
 				st := cur.steps
-				st[i]++
+				st.set(i, st[i]+1)
 				progress(tunePoint{steps: st, bs: cur.bs}, 2*i)
 				c := t.next(cur, i, cur.steps[i])
 				if c.size == 0 {
@@ -881,7 +899,7 @@ func (t *tuner) next(cur tunePoint, i int, from uint8) tunePoint {
 	st := cur.steps
 	st[i] = from
 	for st[i] < max(1, encOptKeys[i].max) {
-		st[i]++
+		st.set(i, st[i]+1)
 		if c := t.point(cur.level, st, cur.bs); c.sum != cur.sum {
 			return c
 		}

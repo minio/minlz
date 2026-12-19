@@ -298,6 +298,7 @@ The output stays a regular SIMD block that every decoder of the format reads.
 | `EncoderLimitBackRef(n)`    |    0-3 | Matches from at most 1MB (1), 256KB (2) or 64KB (3) back.                                  |
 | `EncoderDelta(false)`       |        | Smallest and Ultra don't store literals as differences, which decode slower.              |
 | `EncoderBigChunks(true)`    |        | Chunks of up to 65535 operations instead of 32768.                                         |
+| `EncoderSmallChunks(true)`  |        | Chunks of up to 16384 operations instead of 32768.                                         |
 | `EncoderLiteralsOnly(true)` |        | Stores every byte as a literal, with no matches: very fast to compress, but much larger.  |
 
 The options on their own at `LevelBalancedSIMD`, against no options, measured on a Ryzen 9 9950X in blocks of 1MB.
@@ -420,7 +421,8 @@ Data decompressed on other CPUs may favor other options:
 `-tiers avx512,avx2` tunes for both amd64 decoders.
 
 The options as `-enc.opts` keys: `noov=0-3`, `split=0-2`, `maxlen=0-3`, `ent=0-6`, `opcost=0-4`, `near`, `shape`,
-`backref=0-3`, `minmatch=0-5`, `nodelta`, `bigchunks` and `lits`. A key alone is step 1.
+`backref=0-3`, `minmatch=0-5`, `nodelta`, `bigchunks`, `smallchunks` and `lits`. A key alone is step 1.
+Of `bigchunks` and `smallchunks`, the last applies.
 
 </details>
 
@@ -1207,7 +1209,7 @@ Options:
   -cpu int
         Maximum number of threads to use (default 32)
   -enc.opts string
-        Options of SIMD blocks that trade size for decode speed, comma-separated: noov=0-3, split=0-2, maxlen=0-3, ent=0-6, opcost=0-4, near, shape, backref=0-3, minmatch=0-5, nodelta, bigchunks, lits. A key alone is step 1. Levels an option doesn't apply to ignore it. 'mz tune' finds those that suit an input
+        Options of SIMD blocks that trade size for decode speed, comma-separated: noov=0-3, split=0-2, maxlen=0-3, ent=0-6, opcost=0-4, near, shape, backref=0-3, minmatch=0-5, nodelta, bigchunks, smallchunks, lits. A key alone is step 1. Of bigchunks and smallchunks, the last applies. Levels an option doesn't apply to ignore it. 'mz tune' finds those that suit an input
   -help
         Display help
   -index

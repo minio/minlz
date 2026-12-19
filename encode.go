@@ -121,18 +121,19 @@ type EncodeOption func(*encodeOpts) error
 
 // encodeOpts are the options of a block encode. The zero value is the encoding without options.
 type encodeOpts struct {
-	noOverlap uint8
-	splitLong uint8
-	maxLen    uint8
-	entropy   uint8
-	opCost    uint8
-	nearAlign bool
-	shape     bool
-	backRef   uint8
-	minMatch  uint8
-	noDelta   bool
-	bigChunks bool
-	litOnly   bool
+	noOverlap   uint8
+	splitLong   uint8
+	maxLen      uint8
+	entropy     uint8
+	opCost      uint8
+	nearAlign   bool
+	shape       bool
+	backRef     uint8
+	minMatch    uint8
+	noDelta     bool
+	bigChunks   bool
+	smallChunks bool
+	litOnly     bool
 }
 
 // EncoderLimitBackRef limits how far back matches copy from, so they read memory closer to what they write.

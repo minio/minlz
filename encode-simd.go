@@ -28,10 +28,13 @@ import (
 const (
 	// simdChunkLimit is the chunk limit value of the header flags, and simdChunkOps the operations of its chunks.
 	// With EncoderBigChunks, chunks have 2*simdChunkOps-1 operations, chunk limit simdBigChunkLimit: the streams
-	// fill twice, see endChunk.
-	simdChunkLimit    = 5
-	simdChunkOps      = 1024 << simdChunkLimit
-	simdBigChunkLimit = 6
+	// fill twice, see endChunk. With EncoderSmallChunks, chunks have simdSmallChunkOps, chunk limit simdSmallChunkLimit:
+	// their tokens start at simdChunkOps-simdSmallChunkOps, so the parsers see the streams full where they end.
+	simdChunkLimit      = 5
+	simdChunkOps        = 1024 << simdChunkLimit
+	simdBigChunkLimit   = 6
+	simdSmallChunkLimit = 4
+	simdSmallChunkOps   = 1024 << simdSmallChunkLimit
 	// simdRawSize is a power of 2 that holds the raw offset bits of a chunk, at most 20 per operation.
 	simdRawSize = 1 << 17
 	// simdMaxLong is the longest literal run or match of an operation, with an escape.
@@ -185,8 +188,9 @@ type simdEncoder struct {
 	minMatch, minRep int
 	// minNear is set with EncoderMinMatch(1): see simdTooShort.
 	minNear bool
-	// tok0 is nTok less the operations of the chunk: 0, or 1-simdChunkOps in the second fill of a big chunk.
-	tok0 int
+	// tok0 is nTok less the operations of the chunk: tokStart, or 1-simdChunkOps in the second fill of a big chunk.
+	// tokStart is where the tokens of a chunk start: simdChunkOps-simdSmallChunkOps with EncoderSmallChunks, else 0.
+	tok0, tokStart int
 	// spill holds the first fill of the streams of a big chunk (EncoderBigChunks).
 	spill *simdSpill
 	// parseOpts is set if backRef, minMatch or EncoderNearAlign apply: Balanced checks them behind it.
@@ -410,9 +414,20 @@ func EncoderDelta(on bool) EncodeOption {
 
 // EncoderBigChunks sets whether SIMD blocks have chunks of up to 65535 operations instead of 32768.
 // Fewer chunks decode faster where a decoder's cache holds the larger streams of a chunk. It is off by default.
+// Of EncoderBigChunks(true) and EncoderSmallChunks(true), the last one applies.
 func EncoderBigChunks(on bool) EncodeOption {
 	return func(o *encodeOpts) error {
-		o.bigChunks = on
+		o.bigChunks, o.smallChunks = on, o.smallChunks && !on
+		return nil
+	}
+}
+
+// EncoderSmallChunks sets whether SIMD blocks have chunks of up to 16384 operations instead of 32768.
+// Smaller chunks can decode faster where a decoder's cache holds only their smaller streams. It is off by default.
+// Of EncoderBigChunks(true) and EncoderSmallChunks(true), the last one applies.
+func EncoderSmallChunks(on bool) EncodeOption {
+	return func(o *encodeOpts) error {
+		o.smallChunks, o.bigChunks = on, o.bigChunks && !on
 		return nil
 	}
 }
@@ -698,9 +713,14 @@ func (e *simdEncoder) reset(src []byte, deltaDiv, save int) {
 	}
 	e.out = binary.AppendUvarint(e.out[:0], typ<<24|uint64(n))
 	e.out = append(e.out, simdChunkLimit)
-	// Literals only have no chunks.
-	if e.opts.bigChunks && !e.opts.litOnly {
+	e.tokStart = 0
+	switch {
+	case e.opts.litOnly:
+		// Literals only have no chunks.
+	case e.opts.bigChunks:
 		e.out[len(e.out)-1] = simdBigChunkLimit
+	case e.opts.smallChunks:
+		e.out[len(e.out)-1], e.tokStart = simdSmallChunkLimit, simdChunkOps-simdSmallChunkOps
 	}
 	// Operations are fewer than n/2, so this bounds the chunks and literal blocks.
 	// Each chunk can switch between plain and delta literals, which starts a literal block.
@@ -713,7 +733,7 @@ func (e *simdEncoder) reset(src []byte, deltaDiv, save int) {
 		e.litRecs = make([]byte, 0, parts*(3+128))
 	}
 	e.chunkRecs, e.switches, e.tokTabs = e.chunkRecs[:0], e.switches[:0], e.tokTabs[:0]
-	e.nTok, e.tok0, e.nLL, e.nOffc, e.nEsc, e.nRaw, e.nLits, e.chunks, e.ents = 0, 0, 0, 0, 0, 0, 0, 0, 0
+	e.nTok, e.tok0, e.nLL, e.nOffc, e.nEsc, e.nRaw, e.nLits, e.chunks, e.ents = e.tokStart, e.tokStart, 0, 0, 0, 0, 0, 0, 0
 	e.opLits, e.chunkLits = 0, 0
 	e.acc, e.nacc, e.overlap, e.deltaShort, e.splitCost, e.chunkPos = 0, 0, false, false, 0, s0
 	e.src, e.tail, e.pos, e.rep, e.deltaDiv, e.limit = src, nil, s0, rep, deltaDiv, n-max(simdMinSaving, save)
@@ -1144,7 +1164,7 @@ func (e *simdEncoder) endChunk() {
 		e.acc >>= 8
 	}
 	e.acc, e.nacc = 0, 0
-	tok, ll, offc, esc, raw := e.tok[:e.nTok], e.ll[:e.nLL], e.offc[:e.nOffc], e.esc[:e.nEsc], e.raw[:e.nRaw]
+	tok, ll, offc, esc, raw := e.tok[e.tokStart:e.nTok], e.ll[:e.nLL], e.offc[:e.nOffc], e.esc[:e.nEsc], e.raw[:e.nRaw]
 	if e.tok0 < 0 {
 		s := e.spill
 		tok = append(s.tok[:simdChunkOps], tok[1:]...)
@@ -1186,7 +1206,7 @@ func (e *simdEncoder) endChunk() {
 			}
 		}
 	}
-	e.nTok, e.tok0, e.nLL, e.nOffc, e.nEsc, e.nRaw, e.overlap, e.deltaShort = 0, 0, 0, 0, 0, 0, false, false
+	e.nTok, e.tok0, e.nLL, e.nOffc, e.nEsc, e.nRaw, e.overlap, e.deltaShort = e.tokStart, e.tokStart, 0, 0, 0, 0, false, false
 	e.splitCost, e.chunkPos = 0, e.pos
 	if e.budget {
 		e.noOverlap, e.splitBelow = true, simdMaxLen
