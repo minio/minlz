@@ -494,7 +494,7 @@ These checks of [SPEC_SIMD.md](SPEC_SIMD.md) Appendix B change in types 2 and 4:
 * After an identifier with the dictionary flag that is directly followed by a 0x44 or 0x47 chunk (a sidecar, 3.5):
   a chunk other than 0x44, or the end of the input, before the first 0x47 chunk;
   a first 0x47 chunk that doesn't start with two varints, the second of them the maximum block size;
-  or, after that 0x47 chunk and before the next stream identifier, a chunk of type 0x00-0x3f other than an EOF chunk.
+  or, after that 0x47 chunk and before the next stream identifier, a non-skippable chunk other than an EOF chunk.
   Decoders check no other part of the 0x47 chunk.
 
 A 0x22 chunk that resolves to no dictionary is reported as a missing dictionary (3.2), not as an error in the stream.

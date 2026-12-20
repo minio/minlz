@@ -1513,6 +1513,9 @@ func TestReaderDictChunks(t *testing.T) {
 		"type 5 without phrases": {slices.Concat(hdr, dictChunk, testDictBlockChunk(src, t5), eof), ErrCorrupt, ErrCorrupt, nil},
 		"type 3 of 0 bytes":      {slices.Concat(hdr, dictChunk, testDictChunk(chunkTypeMinLZCompressedData, make([]byte, 4), binary.AppendUvarint([]byte{0}, minLZDictBlockType<<24)), c3, eof), ErrCorrupt, ErrCorrupt, nil},
 		"type 0 of 0 bytes":      {slices.Concat(hdr, dictChunk, testDictChunk(chunkTypeMinLZCompressedData, make([]byte, 4), []byte{0, 0}), c3, eof), ErrCorrupt, ErrCorrupt, nil},
+		// A non-skippable user chunk after the reference, also with a callback for it (SPEC_DICT.md A.3).
+		"user chunk after reference": {slices.Concat(hdr, ref, []byte{MinUserNonSkippableChunk, 0, 0, 0}, testEOF(0)), ErrCorrupt, nil,
+			[]ReaderOption{ReaderUserChunkCB(MinUserNonSkippableChunk, func(io.Reader) error { return nil })}},
 	}
 	for name, c := range cases {
 		testDictErr(t, name, c.stream, c.want, c.idx, append(c.readerOpts, ReaderDicts(d))...)
