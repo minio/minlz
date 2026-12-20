@@ -1207,9 +1207,14 @@ func TestNonSkippableUserChunk(t *testing.T) {
 		"in a stream": slices.Concat(sc[:eof], chunk(MinUserNonSkippableChunk), sc[eof:]),
 		"after EOF":   slices.Concat(sc, chunk(MinUserNonSkippableChunk)),
 	} {
-		err := NewSidecarSearcher(bytes.NewReader(a.Bytes()), bytes.NewReader(s)).Search([]byte("x"), search)
+		ss := NewSidecarSearcher(bytes.NewReader(a.Bytes()), bytes.NewReader(s))
+		err := ss.Search([]byte("x"), search)
 		if name == "none" && err != nil || name != "none" && !errors.Is(err, ErrUnsupported) && !errors.Is(err, ErrSidecarInvalid) {
 			t.Errorf("SidecarSearcher, non-skippable user chunk %s: %v", name, err)
+		}
+		// A later search must not read on from inside the chunk.
+		if again := ss.Search([]byte("x"), search); name != "none" && again != err {
+			t.Errorf("SidecarSearcher, non-skippable user chunk %s: %v, then %v", name, err, again)
 		}
 	}
 }
