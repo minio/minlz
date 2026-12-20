@@ -1128,6 +1128,86 @@ func TestDecodeConcurrentCallbackError(t *testing.T) {
 	}
 }
 
+// TestNonSkippableUserChunk checks that the readers stop at a non-skippable user chunk outside a stream, also with a
+// callback, while they read a skippable chunk there, and a non-skippable user chunk with a callback inside a stream.
+// IndexStream, the searchers and the sidecar builders have no callbacks, so they stop at a non-skippable user chunk
+// anywhere.
+func TestNonSkippableUserChunk(t *testing.T) {
+	data := seekTestData(64<<10, 1)
+	var a, in bytes.Buffer
+	w := NewWriter(&a, WriterConcurrency(1))
+	w.Write(data)
+	w.Close()
+	w = NewWriter(&in, WriterConcurrency(1))
+	w.Write(data)
+	w.AddUserChunk(MinUserNonSkippableChunk, []byte("chunk"))
+	w.Close()
+	chunk := func(id byte) []byte { return []byte{id, 1, 0, 0, 0} }
+	nop := func(io.Reader) error { return nil }
+	opts := []ReaderOption{ReaderUserChunkCB(MinUserSkippableChunk, nop), ReaderUserChunkCB(MinUserNonSkippableChunk, nop)}
+	type readerOnly struct{ io.Reader }
+	want := slices.Concat(data, data)
+	search := func(SearchResult) error { return nil }
+	for _, tt := range []struct {
+		name         string
+		stream       []byte
+		read, others bool // whether the readers with callbacks, and the others, read the stream
+	}{
+		{"non-skippable in a stream", slices.Concat(in.Bytes(), a.Bytes()), true, false},
+		{"skippable after EOF", slices.Concat(a.Bytes(), chunk(MinUserSkippableChunk), a.Bytes()), true, true},
+		{"non-skippable after EOF", slices.Concat(a.Bytes(), chunk(MinUserNonSkippableChunk), a.Bytes()), false, false},
+		{"non-skippable first", slices.Concat(chunk(MinUserNonSkippableChunk), a.Bytes()), false, false},
+	} {
+		check := func(op string, got []byte, err error) {
+			t.Helper()
+			if !tt.read && !errors.Is(err, ErrCorrupt) || tt.read && (err != nil || got != nil && !bytes.Equal(got, want)) {
+				t.Errorf("%s/%s: err %v, %d bytes", tt.name, op, err, len(got))
+			}
+		}
+		_, err := IndexStream(bytes.NewReader(tt.stream))
+		for op, err := range map[string]error{
+			"IndexStream":    err,
+			"BlockSearcher":  NewBlockSearcher(bytes.NewReader(tt.stream)).Search([]byte("x"), search),
+			"BuildSidecar":   BuildSidecar(io.Discard, bytes.NewReader(tt.stream), SidecarSearchTable(NewSearchTableConfig())),
+			"ExtractSidecar": ExtractSidecar(io.Discard, io.Discard, bytes.NewReader(tt.stream)),
+		} {
+			if tt.others != (err == nil) || err != nil && !errors.Is(err, ErrUnsupported) && !errors.Is(err, ErrCorrupt) {
+				t.Errorf("%s/%s: %v", tt.name, op, err)
+			}
+		}
+		got, err := io.ReadAll(readerOnly{NewReader(bytes.NewReader(tt.stream), opts...)})
+		check("Read", got, err)
+		var out bytes.Buffer
+		_, err = NewReader(bytes.NewReader(tt.stream), opts...).DecodeConcurrent(&out, 2)
+		check("DecodeConcurrent", out.Bytes(), err)
+		got, err = NewReader(bytes.NewReader(tt.stream), opts...).AppendTo(nil, -1, 2)
+		check("AppendTo", got, err)
+		if err = NewReader(bytes.NewReader(tt.stream), opts...).Skip(1 << 62); err == io.ErrUnexpectedEOF {
+			err = nil
+		}
+		check("Skip", nil, err)
+	}
+	var side bytes.Buffer
+	if err := BuildSidecar(&side, bytes.NewReader(a.Bytes()), SidecarSearchTable(NewSearchTableConfig())); err != nil {
+		t.Fatal(err)
+	}
+	sc := side.Bytes()
+	eof := len(sc) - 5 // 0x20 chunk carrying a 1-byte varint 0.
+	if sc[eof] != chunkTypeEOF {
+		t.Fatal("no EOF chunk at the end of the sidecar")
+	}
+	for name, s := range map[string][]byte{
+		"none":        sc,
+		"in a stream": slices.Concat(sc[:eof], chunk(MinUserNonSkippableChunk), sc[eof:]),
+		"after EOF":   slices.Concat(sc, chunk(MinUserNonSkippableChunk)),
+	} {
+		err := NewSidecarSearcher(bytes.NewReader(a.Bytes()), bytes.NewReader(s)).Search([]byte("x"), search)
+		if name == "none" && err != nil || name != "none" && !errors.Is(err, ErrUnsupported) && !errors.Is(err, ErrSidecarInvalid) {
+			t.Errorf("SidecarSearcher, non-skippable user chunk %s: %v", name, err)
+		}
+	}
+}
+
 // TestDecodeConcurrentAfterWholeBlock checks the position after Read has returned all of a block from its buffer and
 // DecodeConcurrent or AppendTo the rest.
 func TestDecodeConcurrentAfterWholeBlock(t *testing.T) {

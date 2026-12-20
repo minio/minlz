@@ -20,7 +20,8 @@ The spec versioning follows [semantic versioning](https://semver.org/).
   * The single byte 0 is the only encoding of an empty block (1.0). In a block, a size of 0 after that byte means
     the rest of the block is literals, and at least one byte must follow it (1.1). In chunks 0x02 and 0x03 the size must not be 0 (4.4, 4.5).
   * The checksum of chunk 0x03 covers the block after its size, not the size (4.5).
-  * No block may follow an EOF chunk before the next stream identifier (4.6).
+  * No non-skippable chunk other than an EOF chunk may follow an EOF chunk before the next stream identifier (4.6).
+  * Encoders must always emit the EOF chunk (4.6).
   * An index covers the data from its compressed offset 0, a stream identifier, up to the index chunk,
     including padding and skippable chunks after the last EOF chunk. CompressedSize is the size of that data if known, and -1 otherwise (4.12, 4.12.1).
 
@@ -486,7 +487,7 @@ The output size of the stream is encoded as an unsigned varint as the only conte
 It is allowed to add an empty block to not validate size.
 Maximum chunk size is 10 bytes (64 bit varint encoded).
 
-Encoders should always emit this chunk. 
+Encoders must always emit this chunk. 
 Decoders can optionally reject streams that do not have this chunk.
 
 If this is the first chunk in the stream, the stream is empty.
@@ -494,7 +495,7 @@ An EOF chunk directly after another EOF chunk, with no Stream identifier between
 
 If there are multiple Stream identifier (chunk type 0xff) chunks in the stream,
 each must have a corresponding EOF chunk and the count resets to 0 at each Stream identifier.
-Blocks (chunk types 0x00-0x03 and 0x10) and dictionary chunks ([SPEC_DICT.md](SPEC_DICT.md) 3.2) must not follow an EOF chunk before the next stream identifier.
+Non-skippable chunks other than EOF chunks must not follow an EOF chunk before the next stream identifier.
 A decoder that starts at an index entry cannot check the size exactly (see 4.12).
 
 ### 4.7. Padding (chunk type 0xfe)

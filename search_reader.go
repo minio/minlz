@@ -551,7 +551,7 @@ func (s *BlockSearcher) Search(pattern []byte, fn func(r SearchResult) error) er
 		if !s.readHeader {
 			if chunkType == ChunkTypeStreamIdentifier {
 				s.readHeader = true
-			} else if chunkType <= maxNonSkippableChunk && chunkType != chunkTypeEOF {
+			} else if chunkType != chunkTypeEOF && nonSkippable(chunkType) {
 				return ErrCorrupt
 			}
 		}
@@ -1068,7 +1068,7 @@ func (s *BlockSearcher) Search(pattern []byte, fn func(r SearchResult) error) er
 			continue
 		}
 
-		if chunkType <= maxNonSkippableChunk {
+		if nonSkippable(chunkType) {
 			return ErrUnsupported
 		}
 		// Skip unknown skippable chunks

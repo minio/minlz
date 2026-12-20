@@ -1047,11 +1047,11 @@ func IndexStream(r io.Reader) ([]byte, error) {
 			continue
 		}
 
-		if chunkType <= maxNonSkippableChunk {
-			// Section 4.5. Reserved unskippable chunks (chunk types 0x03-0x3f).
+		if nonSkippable(chunkType) {
+			// Reserved and user non-skippable chunks: no callback reads user chunks here (SPEC.md 4.8, 4.11).
 			return nil, ErrUnsupported
 		}
-		// Skip user chunks and padding.
+		// Skip skippable chunks and padding.
 	}
 }
 

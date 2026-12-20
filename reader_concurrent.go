@@ -96,7 +96,7 @@ func (r *Reader) nextBlock(b *concBlock, in, stored func(n, hint int) []byte) bo
 		if !r.readHeader {
 			if chunkType == ChunkTypeStreamIdentifier {
 				r.readHeader = true
-			} else if chunkType <= maxNonSkippableChunk && chunkType != chunkTypeEOF {
+			} else if chunkType != chunkTypeEOF && nonSkippable(chunkType) {
 				r.err = ErrCorrupt
 				return false
 			}

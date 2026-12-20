@@ -443,6 +443,11 @@ func (r *Reader) streamSize() (lo, hi uint64) {
 	return lo, lo
 }
 
+// nonSkippable reports whether chunk type t is non-skippable (SPEC.md 4.8, 4.11).
+func nonSkippable(t uint8) bool {
+	return t <= maxNonSkippableChunk || t >= MinUserNonSkippableChunk && t <= MaxUserNonSkippableChunk
+}
+
 // skippable will skip n bytes.
 // tmp is used as a temporary buffer for reading.
 // The supplied slice does not need to be the size of the read.
@@ -554,7 +559,7 @@ func (r *Reader) Read(p []byte) (int, error) {
 		if !r.readHeader {
 			if chunkType == ChunkTypeStreamIdentifier {
 				r.readHeader = true
-			} else if chunkType <= maxNonSkippableChunk && chunkType != chunkTypeEOF {
+			} else if chunkType != chunkTypeEOF && nonSkippable(chunkType) {
 				if debug {
 					fmt.Println("ERR: Header not found, got chunk", chunkType)
 				}
@@ -1056,7 +1061,7 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 		if !r.readHeader {
 			if chunkType == ChunkTypeStreamIdentifier {
 				r.readHeader = true
-			} else if chunkType <= maxNonSkippableChunk && chunkType != chunkTypeEOF {
+			} else if chunkType != chunkTypeEOF && nonSkippable(chunkType) {
 				r.err = ErrCorrupt
 				return 0, r.err
 			}
@@ -1703,7 +1708,7 @@ func (r *Reader) Skip(n int64) error {
 		if !r.readHeader {
 			if chunkType == ChunkTypeStreamIdentifier {
 				r.readHeader = true
-			} else if chunkType <= maxNonSkippableChunk && chunkType != chunkTypeEOF {
+			} else if chunkType != chunkTypeEOF && nonSkippable(chunkType) {
 				r.err = ErrCorrupt
 				return r.err
 			}

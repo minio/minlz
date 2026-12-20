@@ -662,7 +662,7 @@ func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err erro
 			streamOpen = true
 
 		default:
-			if chunkType <= maxNonSkippableChunk {
+			if nonSkippable(chunkType) {
 				return ErrUnsupported
 			}
 			if err := cr.discardChunkPayload(chunkLen); err != nil {
@@ -959,10 +959,10 @@ func ExtractSidecar(sidecarDst, newStreamDst io.Writer, src io.Reader, opts ...S
 			streamOpen = true
 
 		default:
-			if chunkType <= maxNonSkippableChunk {
+			if nonSkippable(chunkType) {
 				return ErrUnsupported
 			}
-			// Padding & user chunks: pass through to newStreamDst if present;
+			// Padding & skippable chunks: pass through to newStreamDst if present;
 			// drop from sidecar (sidecar carries only search-related chunks).
 			payload, err := cr.readChunkPayload(chunkLen)
 			if err != nil {
