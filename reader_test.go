@@ -1165,9 +1165,15 @@ func TestNonSkippableUserChunk(t *testing.T) {
 			}
 		}
 		_, err := IndexStream(bytes.NewReader(tt.stream))
+		bs := NewBlockSearcher(bytes.NewReader(tt.stream))
+		bsErr := bs.Search([]byte("x"), search)
+		// A later search must not read on from inside the chunk.
+		if again := bs.Search([]byte("x"), search); !tt.others && again != bsErr {
+			t.Errorf("%s/BlockSearcher: %v, then %v", tt.name, bsErr, again)
+		}
 		for op, err := range map[string]error{
 			"IndexStream":    err,
-			"BlockSearcher":  NewBlockSearcher(bytes.NewReader(tt.stream)).Search([]byte("x"), search),
+			"BlockSearcher":  bsErr,
 			"BuildSidecar":   BuildSidecar(io.Discard, bytes.NewReader(tt.stream), SidecarSearchTable(NewSearchTableConfig())),
 			"ExtractSidecar": ExtractSidecar(io.Discard, io.Discard, bytes.NewReader(tt.stream)),
 		} {

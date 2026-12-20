@@ -1206,8 +1206,8 @@ func TestReadSeekerDict(t *testing.T) {
 	if got, err := io.ReadAll(struct{ io.Reader }{r}); err != nil || !bytes.Equal(got, want[off:]) {
 		t.Fatalf("read on after a failed ReadSeeker: %v", err)
 	}
-	// A ReadSeeker that loads another index reads on as from no entry of it: after a start in stream 0, a 0x40 index
-	// with entries in stream 1 doesn't make the read into stream 1 report a stream with entries that it doesn't list.
+	// A ReadSeeker that loads another index reads on as before: after a start in stream 0, a 0x40 index with entries
+	// in stream 1 plays no part in the read into stream 1.
 	var plain Index
 	if _, err := plain.Load(idx); err != nil {
 		t.Fatal(err)
@@ -1266,6 +1266,13 @@ func TestReadSeekerDict(t *testing.T) {
 		if readOn {
 			if err != nil || !bytes.Equal(got, want[off:]) {
 				t.Errorf("%s: read from %d: %v", name, off, err)
+			}
+			rs := newRS(stream, b, ReaderDicts(dA, dB))
+			if _, err := rs.Seek(off, io.SeekStart); err != nil {
+				t.Fatalf("%s: seek to %d: %v", name, off, err)
+			}
+			if got, err := io.ReadAll(struct{ io.Reader }{rs}); err != nil || !bytes.Equal(got, want[off:]) {
+				t.Errorf("%s: seek to %d and read on: %v", name, off, err)
 			}
 			return
 		}

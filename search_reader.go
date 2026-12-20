@@ -552,7 +552,8 @@ func (s *BlockSearcher) Search(pattern []byte, fn func(r SearchResult) error) er
 			if chunkType == ChunkTypeStreamIdentifier {
 				s.readHeader = true
 			} else if chunkType != chunkTypeEOF && nonSkippable(chunkType) {
-				return ErrCorrupt
+				s.err = ErrCorrupt
+				return s.err
 			}
 		}
 		if isDictChunk(chunkType) != s.wantDict {
@@ -1069,7 +1070,8 @@ func (s *BlockSearcher) Search(pattern []byte, fn func(r SearchResult) error) er
 		}
 
 		if nonSkippable(chunkType) {
-			return ErrUnsupported
+			s.err = ErrUnsupported
+			return s.err
 		}
 		// Skip unknown skippable chunks
 		if !s.skip(chunkLen) {

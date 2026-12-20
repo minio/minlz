@@ -96,8 +96,8 @@ type streamReader struct {
 	size        uint64
 	sizeUnknown bool
 
-	// pos is the offset of the next chunk, and at that of the chunk being read.
-	pos, at int64
+	// pos is the offset of the next chunk.
+	pos int64
 
 	// idx and src are the 0x41 index and the file of a start at an entry, which readListed reads the start of its stream from.
 	idx *Index
@@ -143,7 +143,7 @@ func (s *streamReader) read(r io.Reader) error {
 			s.println("Error reading chunk data", err)
 			return err
 		}
-		s.at, s.pos = s.pos, s.pos+4+int64(n)
+		s.pos += 4 + int64(n)
 		if err := s.chunk(hdr[0], data); err != nil {
 			s.println(err)
 			return err

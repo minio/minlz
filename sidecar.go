@@ -401,7 +401,8 @@ func emitEOFChunk(dst io.Writer, uncompSize uint64) (int, error) {
 //
 // Compression-only blocks in src (chunk types 0x02 / 0x03 / 0x10) are decoded to
 // build the tables; uncompressed blocks (0x01) are also indexed. Other
-// chunks (existing 0x45/0x46 in src, padding, index, user) are skipped.
+// chunks (existing 0x45/0x46 in src, padding, index, user) are skipped,
+// except non-skippable user chunks, which return ErrUnsupported.
 //
 // The sidecar of a stream with a dictionary references its dictionary chunk.
 // Streams that name their dictionary by its ID need it from SidecarDicts or SidecarDictResolver,
