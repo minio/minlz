@@ -634,7 +634,8 @@ func TestReadSeekerSeekBlockEnd(t *testing.T) {
 }
 
 // TestReadSeekerSourceAtEnd checks that the first ReadAt reads from the start of the file,
-// also when the source is at its end, as after writing the file.
+// also when the source is at its end, as after writing the file, or at a block in the middle,
+// and with ReaderIgnoreStreamIdentifier.
 func TestReadSeekerSourceAtEnd(t *testing.T) {
 	data := testDictRecords(1, 200<<10)
 	d, err := NewDict(testDictRecords(2, 16<<10), -1)
@@ -646,17 +647,31 @@ func TestReadSeekerSourceAtEnd(t *testing.T) {
 		if dict {
 			opts = append(opts, WriterDict(d))
 		}
-		src := bytes.NewReader(testDictStream(t, data, 1, opts...))
-		if _, err := src.Seek(0, io.SeekEnd); err != nil {
-			t.Fatal(err)
+		stream := testDictStream(t, data, 1, opts...)
+		next := func(at int) int {
+			return at + 4 + int(stream[at+1]) + int(stream[at+2])<<8 + int(stream[at+3])<<16
 		}
-		rs, err := NewReader(src).ReadSeeker(nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		got := make([]byte, 5)
-		if _, err := rs.ReadAt(got, 0); err != nil || !bytes.Equal(got, data[:5]) {
-			t.Fatalf("dict %v: ReadAt(0) = %q, %v; want %q", dict, got, err, data[:5])
+		// Without a dictionary, the second chunk is a block that decodes without error at the wrong offset.
+		for _, at := range []int64{int64(len(stream)), int64(next(next(0)))} {
+			for _, ignore := range []bool{false, true} {
+				src := bytes.NewReader(stream)
+				if _, err := src.Seek(at, io.SeekStart); err != nil {
+					t.Fatal(err)
+				}
+				var ropts []ReaderOption
+				if ignore {
+					ropts = append(ropts, ReaderIgnoreStreamIdentifier())
+				}
+				rs, err := NewReader(src, ropts...).ReadSeeker(nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got := make([]byte, 5)
+				if _, err := rs.ReadAt(got, 0); err != nil || !bytes.Equal(got, data[:5]) {
+					t.Errorf("dict %v, source at %d, ignore stream identifier %v: ReadAt(0) = %q, %v; want %q",
+						dict, at, ignore, got, err, data[:5])
+				}
+			}
 		}
 	}
 }
