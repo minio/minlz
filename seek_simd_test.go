@@ -162,8 +162,8 @@ func TestReadSeekerJoinIndexes(t *testing.T) {
 			check(t, slices.Concat(first, mid, idx, last), slices.Concat(want, data, data2))
 		}
 	})
-	// A listed stream whose identifier differs in a reserved bit is corrupt (SPEC_DICT.md A.3): to a start in it, and to a read
-	// on into it from a start in the data of an index that lists no streams, which skipped the identifier of its own stream.
+	// A listed stream whose identifier differs in a reserved bit is corrupt to a start in it (SPEC_DICT.md A.3).
+	// A read on into it from a start in the data of an index that lists no streams reads it as from the start of the file.
 	t.Run("listed after a lenient start", func(t *testing.T) {
 		first, want := build(t, []part{{1500 << 10, nil}})
 		last, _ := build(t, []part{{300 << 10, []WriterOption{WriterDict(d)}}})
@@ -174,8 +174,9 @@ func TestReadSeekerJoinIndexes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := rs.ReadAt(make([]byte, 2000), off); !errors.Is(err, ErrCorrupt) {
-				t.Errorf("ReadAt(%d): got %v, want %v", off, err, ErrCorrupt)
+			_, err = rs.ReadAt(make([]byte, 2000), off)
+			if readOn := off < int64(len(want)); readOn && err != nil || !readOn && !errors.Is(err, ErrCorrupt) {
+				t.Errorf("ReadAt(%d): got %v", off, err)
 			}
 		}
 	})
@@ -791,8 +792,8 @@ func TestReadSeekerLoadSeekBackFails(t *testing.T) {
 	}
 }
 
-// TestReadSeekerLenientSeekFails checks that a reader that started at a listed entry still checks the listed streams
-// after a seek to an entry in the data of a joined index that lists none, which fails without moving the source.
+// TestReadSeekerLenientSeekFails checks that a reader that started at a listed entry reads on from there after a seek
+// to an entry in the data of a joined index that lists none, which fails without moving the source.
 func TestReadSeekerLenientSeekFails(t *testing.T) {
 	d, err := NewDict(testDictRecords(1, 16<<10), -1)
 	if err != nil {
@@ -806,8 +807,6 @@ func TestReadSeekerLenientSeekFails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The second listed stream has another identifier than the index lists (SPEC_DICT.md A.3).
-	listed[len(sa)+chunkHeaderSize+len(magicBody)] ^= 0x10
 	file := slices.Concat(listed, idx, testDictStream(t, c, 1, WriterBlockSize(64<<10), WriterAddIndex(true)))
 	src := &failSeekBack{Reader: bytes.NewReader(file), at: -1}
 	rs, err := NewReader(src).ReadSeeker(nil)
@@ -829,8 +828,8 @@ func TestReadSeekerLenientSeekFails(t *testing.T) {
 	if pos, err := rs.Seek(off, io.SeekStart); !errors.Is(err, errSeekBack) || pos != 1000 {
 		t.Fatalf("Seek(%d): %d, %v", off, pos, err)
 	}
-	if _, err := io.ReadAll(rs); !errors.Is(err, ErrCorrupt) {
-		t.Fatalf("read on after the failed seek: %v, want %v", err, ErrCorrupt)
+	if got, err := io.ReadAll(rs); err != nil || !bytes.Equal(got, slices.Concat(a, b, c)[1000:]) {
+		t.Fatalf("read on after the failed seek: %d bytes, %v", len(got), err)
 	}
 }
 
@@ -1250,8 +1249,9 @@ func TestReadSeekerDict(t *testing.T) {
 		}
 	}
 
-	// Tampered indexes: a listed stream whose start differs, or a stream with entries left out.
-	tamper := func(name string, f func(*Index), off int64, seek bool) {
+	// Tampered indexes: a listed stream whose start differs, or a stream with entries left out, is corrupt to a seek
+	// into it. A read from an entry before it reads on as from the start of the file, whatever the index lists.
+	tamper := func(name string, f func(*Index), off int64, readOn bool) {
 		t.Helper()
 		var bad Index
 		if _, err := bad.Load(idx); err != nil {
@@ -1262,33 +1262,36 @@ func TestReadSeekerDict(t *testing.T) {
 		if _, err := bad.Load(b); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if seek {
-			if _, err := newRS(stream, b, ReaderDicts(dA, dB)).ReadAt(make([]byte, 10), off); !errors.Is(err, ErrCorrupt) {
-				t.Errorf("%s: seek to %d: %v", name, off, err)
+		got, err := testEntryRead(t, &bad, stream, off, dA, dB)
+		if readOn {
+			if err != nil || !bytes.Equal(got, want[off:]) {
+				t.Errorf("%s: read from %d: %v", name, off, err)
 			}
+			return
 		}
-		if _, err := testEntryRead(t, &bad, stream, off, dA, dB); !errors.Is(err, ErrCorrupt) {
+		if !errors.Is(err, ErrCorrupt) {
 			t.Errorf("%s: read from %d: %v", name, off, err)
+		}
+		if _, err := newRS(stream, b, ReaderDicts(dA, dB)).ReadAt(make([]byte, 10), off); !errors.Is(err, ErrCorrupt) {
+			t.Errorf("%s: seek to %d: %v", name, off, err)
 		}
 	}
 	in := func(k int) int64 { return starts[k] + 50000 }
-	tamper("ID", func(i *Index) { i.Streams[0].DictID ^= 1 }, in(0), true)
-	tamper("size", func(i *Index) { i.Streams[4].DictSize-- }, in(4), true)
+	tamper("ID", func(i *Index) { i.Streams[0].DictID ^= 1 }, in(0), false)
+	tamper("size", func(i *Index) { i.Streams[4].DictSize-- }, in(4), false)
 	// One ID has one size, so the 0x22 chunk is listed as a 0x21 chunk with another ID.
-	tamper("0x22 as 0x21", func(i *Index) { i.Streams[2].DictID, i.Streams[2].DictSize = 7, 14 }, in(2), true)
-	tamper("identifier", func(i *Index) { i.Streams[1].id = string(i.Streams[1].id[0] ^ 0x10) }, in(1), true)
-	tamper("position", func(i *Index) { i.Streams[4].Offset-- }, in(4), true)
-	// Decoders that read on into a listed stream check its dictionary chunk too.
-	tamper("ID, read on", func(i *Index) { i.Streams[4].DictID ^= 1 }, in(3), false)
-	tamper("size, read on", func(i *Index) { i.Streams[4].DictSize-- }, in(3), false)
-	tamper("0x22 as 0x21, read on", func(i *Index) { i.Streams[2].DictID, i.Streams[2].DictSize = 7, 14 }, in(1), false)
-	// A decoder that reads on into a left out stream with an entry reports it. One that starts in that stream starts
-	// with the stream before, which has no dictionary for its blocks.
-	tamper("stream left out", func(i *Index) { i.Streams = slices.Delete(i.Streams, 2, 3) }, in(1), false)
-	tamper("stream left out, entry in it", func(i *Index) { i.Streams = slices.Delete(i.Streams, 2, 3) }, in(2), true)
-	tamper("listed identifier of another stream", func(i *Index) { i.Streams[2].id = i.Streams[1].id; i.Streams[2].HasDict = false }, in(1), false)
+	tamper("0x22 as 0x21", func(i *Index) { i.Streams[2].DictID, i.Streams[2].DictSize = 7, 14 }, in(2), false)
+	tamper("identifier", func(i *Index) { i.Streams[1].id = string(i.Streams[1].id[0] ^ 0x10) }, in(1), false)
+	tamper("position", func(i *Index) { i.Streams[4].Offset-- }, in(4), false)
+	tamper("ID, read on", func(i *Index) { i.Streams[4].DictID ^= 1 }, in(3), true)
+	tamper("size, read on", func(i *Index) { i.Streams[4].DictSize-- }, in(3), true)
+	tamper("0x22 as 0x21, read on", func(i *Index) { i.Streams[2].DictID, i.Streams[2].DictSize = 7, 14 }, in(1), true)
+	tamper("stream left out", func(i *Index) { i.Streams = slices.Delete(i.Streams, 2, 3) }, in(1), true)
+	// A start in a left out stream starts with the stream before, which has no dictionary for its blocks.
+	tamper("stream left out, entry in it", func(i *Index) { i.Streams = slices.Delete(i.Streams, 2, 3) }, in(2), false)
+	tamper("listed identifier of another stream", func(i *Index) { i.Streams[2].id = i.Streams[1].id; i.Streams[2].HasDict = false }, in(1), true)
 	// A 0x40 index has no streams, so its entries can't start in blocks that use a dictionary.
-	tamper("0x40", func(i *Index) { i.Streams, i.listStreams = nil, false }, starts[0]+40<<10, true)
+	tamper("0x40", func(i *Index) { i.Streams, i.listStreams = nil, false }, starts[0]+40<<10, false)
 	// A listed stream whose identifier or 0x22 chunk in the file is another chunk with the same data,
 	// or whose 0x22 chunk has another size.
 	ref, err := reference.LoadIndex(idx)

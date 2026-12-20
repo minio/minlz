@@ -24,7 +24,6 @@ import (
 	"math"
 	"runtime"
 	"slices"
-	"sort"
 	"sync"
 
 	"github.com/klauspost/compress/s2"
@@ -224,15 +223,6 @@ type Reader struct {
 
 	// ix reads the file for starts at entries of index, after ReadSeeker and Index.NewReader, or is nil.
 	ix *indexReads
-	// listed is set after a start at an entry of an index that lists streams, until the next start:
-	// the reader then checks the streams it reads against those that the index lists (SPEC_DICT.md 3.4).
-	// listedAt is the listed stream whose identifier the reader read last, until its dictionary chunk.
-	// listedFrom is the compressed offset of the start, or after that of the last identifier read since: a listed
-	// stream from there to the next identifier, or the end of the input, has no identifier at its position.
-	listed     bool
-	listedAt   *StreamInfo
-	listedFrom int64
-
 	// Input and output buffers of DecodeConcurrent and AppendTo, kept for the next call.
 	dcIn, dcOut [][]byte
 }
@@ -408,39 +398,17 @@ func (r *Reader) Reset(reader io.Reader) {
 	r.maxBlock = r.maxBlockOrg
 	r.maxBufSize = MaxEncodedLen(r.maxBlock) + checksumSize
 	r.dict, r.wantDict, r.dbuf.d, r.lastDict = nil, false, nil, nil
-	r.ix, r.listed, r.listedAt = nil, false, nil
+	r.ix = nil
 }
 
 func (r *Reader) readFull(p []byte, allowEOF bool) (ok bool) {
 	if _, r.err = io.ReadFull(r.r, p); r.err != nil {
 		if r.err == io.ErrUnexpectedEOF || (r.err == io.EOF && !allowEOF) {
 			r.err = ErrCorrupt
-		} else if r.err == io.EOF && r.listed {
-			r.err = r.listedEnd()
 		}
 		return false
 	}
 	return true
-}
-
-// listedEnd returns io.EOF at the end of the input, after a start at an entry of an index that lists streams,
-// or ErrCorrupt if a listed stream after the last identifier read had none at its position (SPEC_DICT.md A.3).
-func (r *Reader) listedEnd() error {
-	end, err := r.ix.src.Seek(0, io.SeekCurrent)
-	if err != nil {
-		return err
-	}
-	if r.passedListed(end) {
-		return ErrCorrupt
-	}
-	return io.EOF
-}
-
-// passedListed reports whether a listed stream starts from r.listedFrom up to compressed offset c,
-// where the reader read no stream identifier.
-func (r *Reader) passedListed(c int64) bool {
-	k := r.index.streamAt(c - 1)
-	return k >= 0 && r.index.Streams[k].Offset >= r.listedFrom
 }
 
 // readFullCRC reads len(p) bytes as readFull, and returns their checksum, unless CRCs are ignored.
@@ -1439,11 +1407,6 @@ func (r *Reader) readStreamID(n int, alloc bool) bool {
 	r.streamStart, r.jumpBlock = r.blockStart, 0
 	r.dict = nil
 	body := r.tmp[:n]
-	if r.listed {
-		if r.err = r.checkStreamID(body); r.err != nil {
-			return false
-		}
-	}
 	if string(body[:len(magicBody)]) == magicBody {
 		return r.minLzHeader(body, alloc)
 	}
@@ -1497,8 +1460,7 @@ func (r *Reader) minLzHeader(hdr []byte, alloc bool) (ok bool) {
 // may come before (SPEC_DICT.md 3.5, A.3). A sidecar holds no blocks: from the first of these chunks to the EOF chunk,
 // the stream is read as between streams, where blocks are corrupt. So no block decodes without its dictionary.
 func (r *Reader) dictChunk(typ byte) bool {
-	// A listed stream has its dictionary chunk (SPEC_DICT.md A.3).
-	if r.wantDict && (typ == chunkTypeSearchInfo || typ == chunkTypeRemoteBlockRef) && r.listedAt == nil {
+	if r.wantDict && (typ == chunkTypeSearchInfo || typ == chunkTypeRemoteBlockRef) {
 		r.readHeader = false
 		return true
 	}
@@ -1537,32 +1499,15 @@ func dictRefOK(b []byte, maxBlock int) bool {
 }
 
 // readDict reads a dictionary chunk of type typ and n bytes, whose dictionary is the one of the stream.
-// The chunk of a listed stream must be the listed one (SPEC_DICT.md A.3).
 func (r *Reader) readDict(typ byte, n int) bool {
 	r.wantDict = false
-	at := r.listedAt
-	r.listedAt = nil
-	size := 0
-	if typ == chunkTypeDict {
-		size = chunkHeaderSize + n
-	}
 	switch {
-	case at != nil && at.DictSize != size:
-		r.err = ErrCorrupt
 	case typ == chunkTypeDict:
 		r.dict, r.err = r.embeddedDict(n)
 	case n != dictIDSize:
 		r.err = ErrCorrupt
 	case r.readFull(r.tmp[:dictIDSize], false):
-		id := binary.LittleEndian.Uint64(r.tmp[:])
-		if at != nil && id != at.DictID {
-			r.err = ErrCorrupt
-			break
-		}
-		r.dict, r.err = r.callerDict(id)
-	}
-	if r.err == nil && at != nil && r.dict.ID() != at.DictID {
-		r.err = ErrCorrupt
+		r.dict, r.err = r.callerDict(binary.LittleEndian.Uint64(r.tmp[:]))
 	}
 	return r.err == nil
 }
@@ -2062,8 +2007,7 @@ func (r *Reader) ReadSeeker(index []byte) (rrs *ReadSeeker, err error) {
 		if _, err := ix.Load(index); err != nil {
 			return nil, ErrCantSeek{Reason: "loading index returned: " + err.Error()}
 		}
-		// Reads go on from where r is, which no entry of ix started: until a seek, they check no streams against it.
-		r.index, r.listed, r.listedAt = ix, false, nil
+		r.index = ix
 	}
 
 	// Check if input is seekable
@@ -2213,7 +2157,7 @@ func (r *Reader) startEntry(e IndexEntry) error {
 	if _, err := r.ix.src.Seek(c, io.SeekStart); err != nil {
 		return err
 	}
-	r.dict, r.wantDict, r.listed, r.listedAt, r.listedFrom = d, false, true, nil, c
+	r.dict, r.wantDict = d, false
 	r.maxBlock, r.simd, r.snappyFrame = s.MaxBlockSize, s.SIMD, false
 	r.maxBufSize = MaxEncodedLen(r.maxBlock) + checksumSize
 	r.readHeader, r.wantEOF = true, true
@@ -2237,7 +2181,7 @@ func (r *Reader) startLenient(c, u int64) error {
 			return r.err
 		}
 		r.blockStart, r.i, r.j = 0, 0, 0
-		r.listed, r.listedAt, r.jumpBlock = false, nil, r.maxBlockOrg
+		r.jumpBlock = r.maxBlockOrg
 		if !r.readFull(r.tmp[:4], true) {
 			return r.err
 		}
@@ -2272,8 +2216,6 @@ func (r *Reader) startLenient(c, u int64) error {
 	r.readHeader, r.wantDict = true, false
 	// An S2 or Snappy stream has no EOF chunk.
 	r.wantEOF = !r.allowFallback
-	// Only the skipped identifier goes unchecked: checkStreamID exempts the data of joined indexes that list no streams.
-	r.listed, r.listedAt, r.listedFrom = len(r.index.Streams) > 0, nil, c
 	// Until the next stream identifier, there is no dictionary (SPEC_DICT.md 3.4).
 	r.dict = nil
 
@@ -2348,51 +2290,6 @@ func (r *Reader) checkListed(k int) (*Dict, error) {
 	}
 	x.checked[k] = true
 	return d, nil
-}
-
-// checkStreamID checks the stream identifier with the body b, which r has just read after a start at an entry
-// of an index that lists streams: at a listed offset, it must be the listed one, and after one that isn't listed,
-// no stored entry may come before the next listed offset. No listed offset may come before it since the last
-// identifier read or the start (SPEC_DICT.md A.3).
-func (r *Reader) checkStreamID(b []byte) error {
-	r.listedAt = nil
-	end, err := r.ix.src.Seek(0, io.SeekCurrent)
-	if err != nil {
-		return err
-	}
-	pos := end - chunkHeaderSize - int64(len(b))
-	if r.passedListed(pos) {
-		return ErrCorrupt
-	}
-	r.listedFrom = pos + 1
-	if r.index.lenient(pos) {
-		return nil
-	}
-	ss, offs := r.index.Streams, r.index.Offsets
-	k := r.index.streamAt(pos)
-	if k >= 0 && ss[k].Offset == pos {
-		if string(b[:len(magicBody)]) != magicBody || string(b[len(magicBody):]) != ss[k].id {
-			return ErrCorrupt
-		}
-		if ss[k].HasDict {
-			r.listedAt = &ss[k]
-		}
-		return nil
-	}
-	// The entries of the next joined index are those of its own streams.
-	next := r.index.nextLink(pos)
-	if k+1 < len(ss) {
-		next = min(next, ss[k+1].Offset)
-	}
-	n := sort.Search(len(offs), func(n int) bool { return offs[n].CompressedOffset >= pos })
-	// At the start of a joined index, the entry is its implicit one, which is not stored.
-	if n < len(offs) && offs[n].CompressedOffset == pos && r.index.linkStart(pos) {
-		n++
-	}
-	if n < len(offs) && offs[n].CompressedOffset < next {
-		return ErrCorrupt
-	}
-	return nil
 }
 
 // readFullCorrupt reads len(b) bytes from rd, as io.ReadFull, and reports a short read as ErrCorrupt.

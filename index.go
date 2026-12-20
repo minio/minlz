@@ -86,14 +86,6 @@ func (i *Index) linkStart(c int64) bool {
 	return n < len(i.links) && i.links[n].c == c
 }
 
-// nextLink returns the start of the data of the joined index after the one of compressed offset c, or math.MaxInt64.
-func (i *Index) nextLink(c int64) int64 {
-	if n := sort.Search(len(i.links), func(n int) bool { return i.links[n].c > c }); n < len(i.links) {
-		return i.links[n].c
-	}
-	return math.MaxInt64
-}
-
 type OffsetPair struct {
 	CompressedOffset   int64
 	UncompressedOffset int64

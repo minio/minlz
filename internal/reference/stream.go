@@ -20,8 +20,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
-	"sort"
 
 	"github.com/zeebo/xxh3"
 )
@@ -101,11 +99,9 @@ type streamReader struct {
 	// pos is the offset of the next chunk, and at that of the chunk being read.
 	pos, at int64
 
-	// After starting at an entry of the 0x41 index idx of src, the streams read must agree with idx.
-	// listedAt is the listed stream whose identifier was read, until its dictionary chunk (SPEC_DICT.md 3.4, A.3).
-	idx      *Index
-	src      []byte
-	listedAt *IndexStream
+	// idx and src are the 0x41 index and the file of a start at an entry, which readListed reads the start of its stream from.
+	idx *Index
+	src []byte
 }
 
 // println prints debug information to debugOut if it is not nil.
@@ -158,21 +154,12 @@ func (s *streamReader) read(r io.Reader) error {
 // chunk reads a chunk of type typ with the data.
 func (s *streamReader) chunk(typ byte, data []byte) error {
 	s.println("Chunk type:", typ, "Chunk length:", len(data))
-	// After a start at an entry, a listed position that decoding reaches holds a stream identifier (SPEC_DICT.md A.3).
-	if s.idx != nil {
-		if k := s.idx.streamOf(s.pos - 1); k >= 0 && s.idx.Streams[k].Position >= s.at && (s.idx.Streams[k].Position != s.at || typ != ChunkStreamID) {
-			return fmt.Errorf("listed stream %d: no stream identifier at position %d", k, s.idx.Streams[k].Position)
-		}
-	}
 	// The stream identifier comes first; an EOF chunk alone is an empty stream.
 	if !s.inStream && typ <= maxNonSkippableChunk && typ != ChunkEOF {
 		return fmt.Errorf("chunk type %d outside a stream", typ)
 	}
 	// A sidecar has 0x44 chunks and a 0x47 chunk there instead, and no blocks (SPEC_DICT.md 3.5, A.3).
 	if s.wantDict && (typ == ChunkSearchInfo || typ == ChunkRemoteBlockRef) {
-		if s.listedAt != nil {
-			return fmt.Errorf("chunk type %#x in place of the dictionary chunk of a listed stream", typ)
-		}
 		s.inStream = false
 		if typ == ChunkSearchInfo {
 			return nil
@@ -276,9 +263,6 @@ func (s *streamReader) chunk(typ byte, data []byte) error {
 		// The dictionary applies up to here (SPEC_DICT.md 3.2). An EOF chunk that follows is an empty stream.
 		s.inStream, s.dict, s.size, s.sizeUnknown = false, nil, 0, false
 	case ChunkDict:
-		if err := s.checkListedDict(typ, data); err != nil {
-			return err
-		}
 		d, err := ParseDict(data)
 		if err != nil {
 			return fmt.Errorf("dictionary chunk: %w", err)
@@ -286,9 +270,6 @@ func (s *streamReader) chunk(typ byte, data []byte) error {
 		s.println("Dictionary:", fmt.Sprintf("%016x", d.ID()), "content:", len(d.content))
 		s.dict = d
 	case ChunkDictID:
-		if err := s.checkListedDict(typ, data); err != nil {
-			return err
-		}
 		if len(data) != 8 {
 			return fmt.Errorf("dictionary ID chunk of %d bytes, want 8", len(data))
 		}
@@ -300,11 +281,6 @@ func (s *streamReader) chunk(typ byte, data []byte) error {
 		s.dict = d
 	case ChunkStreamID:
 		s.println("Stream identifier")
-		if s.idx != nil {
-			if err := s.checkIdentifier(data); err != nil {
-				return err
-			}
-		}
 		id, err := parseStreamID(data)
 		if err != nil {
 			return err
@@ -390,52 +366,6 @@ func (s *streamReader) output(b []byte) {
 	if s.out != nil {
 		s.out.Write(b)
 	}
-}
-
-// checkIdentifier checks the stream identifier with the data at s.at, after starting at an entry of the 0x41 index
-// s.idx: a listed stream must have the listed identifier, and a stream that the index doesn't list must hold no
-// stored entry, from its identifier up to the next listed position (SPEC_DICT.md A.3).
-func (s *streamReader) checkIdentifier(data []byte) error {
-	s.listedAt = nil
-	// Positions and entries increase, so both are searched.
-	k := s.idx.streamOf(s.at)
-	if k >= 0 && s.idx.Streams[k].Position == s.at {
-		st := &s.idx.Streams[k]
-		if !bytes.Equal(data, append([]byte("MinLz"), st.Identifier...)) {
-			return fmt.Errorf("stream identifier at %d is not the one the index lists", s.at)
-		}
-		if st.dict() {
-			s.listedAt = st
-		}
-		return nil
-	}
-	next := int64(math.MaxInt64)
-	if k+1 < len(s.idx.Streams) {
-		next = s.idx.Streams[k+1].Position
-	}
-	j := sort.Search(len(s.idx.Blocks), func(j int) bool { return s.idx.Blocks[j].CompressedOffset >= s.at })
-	if j < len(s.idx.Blocks) && s.idx.Blocks[j].CompressedOffset < next {
-		return fmt.Errorf("entry %d at %d is in the stream at %d, which the index doesn't list", j, s.idx.Blocks[j].CompressedOffset, s.at)
-	}
-	return nil
-}
-
-// checkListedDict checks the dictionary chunk of type typ with the data after the identifier of a listed stream:
-// it must be the one the index lists (SPEC_DICT.md A.3).
-func (s *streamReader) checkListedDict(typ byte, data []byte) error {
-	st := s.listedAt
-	s.listedAt = nil
-	if st == nil {
-		return nil
-	}
-	var size int64
-	if typ == ChunkDict {
-		size = 4 + int64(len(data))
-	}
-	if size != st.Size || len(data) < 8 || binary.LittleEndian.Uint64(data) != st.ID {
-		return fmt.Errorf("dictionary chunk at %d is not the one the index lists", s.at)
-	}
-	return nil
 }
 
 // appDict returns the dictionary with the ID id among the application's dictionaries dicts.
