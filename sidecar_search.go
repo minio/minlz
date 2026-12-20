@@ -239,6 +239,12 @@ func (s *SidecarSearcher) Search(pattern []byte, fn func(SearchResult) error) er
 	if len(pattern) == 0 {
 		return errors.New("minlz: empty search pattern")
 	}
+	// The sidecar is read once: after an error, a later search would read on from where this one stopped.
+	s.err = s.search(pattern, fn)
+	return s.err
+}
+
+func (s *SidecarSearcher) search(pattern []byte, fn func(SearchResult) error) error {
 	// Reset state for a fresh search.
 	s.stats = SearchStats{}
 	s.deferred = nil
@@ -314,8 +320,7 @@ func (s *SidecarSearcher) Search(pattern []byte, fn func(SearchResult) error) er
 		// Search chunks need the stream they belong to; between streams only
 		// a stream identifier or skippable chunks may follow.
 		if !streamOpen && ct != ChunkTypeStreamIdentifier && (nonSkippable(ct) || ct >= chunkTypeSearchInfo && ct <= chunkTypeRemoteBlockRef) {
-			s.err = fmt.Errorf("%w: chunk 0x%02x after EOF chunk", ErrSidecarInvalid, ct)
-			return s.err
+			return fmt.Errorf("%w: chunk 0x%02x after EOF chunk", ErrSidecarInvalid, ct)
 		}
 		// Only search info comes before the reference to the dictionary chunk (SPEC_DICT.md A.3).
 		if s.wantDict && ct != chunkTypeSearchInfo && ct != chunkTypeRemoteBlockRef {
@@ -704,8 +709,7 @@ func (s *SidecarSearcher) Search(pattern []byte, fn func(SearchResult) error) er
 
 		default:
 			if nonSkippable(ct) {
-				s.err = ErrUnsupported
-				return s.err
+				return ErrUnsupported
 			}
 			// Skip unknown skippable chunk.
 			if err := s.discard(cl); err != nil {

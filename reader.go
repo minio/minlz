@@ -64,7 +64,7 @@ func (nr *Reader) setup(r io.Reader, opts []ReaderOption) {
 	}
 	nr.maxBufSize = MaxEncodedLen(nr.maxBlock) + checksumSize
 	nr.maxBlockOrg = nr.maxBlock
-	nr.readHeader = nr.ignoreStreamID
+	nr.readHeader, nr.started = nr.ignoreStreamID, nr.ignoreStreamID
 	nr.simd = nr.ignoreStreamID
 	nr.paramsOK = true
 }
@@ -105,8 +105,10 @@ func ReaderIgnoreStreamIdentifier() ReaderOption {
 }
 
 // ReaderUserChunkCB will register a callback for chunks with the specified ID.
-// ID must be a Reserved skippable chunks ID, 0x40-0xfd (inclusive).
+// ID must be a user chunk ID, 0x80-0xfd (inclusive).
 // For each chunk with the ID, the callback is called with the content.
+// Non-skippable chunks, 0xc0-0xfd, are read only inside a stream: before the first
+// stream identifier or after an EOF chunk they are corrupt, and the callback is not called.
 // Any returned non-nil error will abort decompression.
 // Only one callback per ID is supported, latest sent will be used.
 // Sending a nil function will disable previous callbacks.
@@ -201,6 +203,7 @@ type Reader struct {
 	// maximum expected buffer size.
 	maxBufSize     int
 	readHeader     bool
+	started        bool // the first chunk of the file was read, or the reader started past it
 	paramsOK       bool
 	snappyFrame    bool
 	simd           bool // the stream identifier allows SIMD chunks
@@ -391,7 +394,7 @@ func (r *Reader) Reset(reader io.Reader) {
 	r.j = 0
 	r.blockStart = 0
 	r.streamStart, r.jumpBlock = 0, 0
-	r.readHeader = r.ignoreStreamID
+	r.readHeader, r.started = r.ignoreStreamID, r.ignoreStreamID
 	r.simd = r.ignoreStreamID
 	r.wantEOF = false
 	r.snappyFrame = false
@@ -559,13 +562,14 @@ func (r *Reader) Read(p []byte) (int, error) {
 		if !r.readHeader {
 			if chunkType == ChunkTypeStreamIdentifier {
 				r.readHeader = true
-			} else if chunkType != chunkTypeEOF && nonSkippable(chunkType) {
+			} else if chunkType != chunkTypeEOF && (!r.started || nonSkippable(chunkType)) {
 				if debug {
 					fmt.Println("ERR: Header not found, got chunk", chunkType)
 				}
 				r.err = ErrCorrupt
 				return 0, r.err
 			}
+			r.started = true
 		}
 		if !r.dictChunk(chunkType) {
 			return 0, r.err
@@ -1061,10 +1065,11 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 		if !r.readHeader {
 			if chunkType == ChunkTypeStreamIdentifier {
 				r.readHeader = true
-			} else if chunkType != chunkTypeEOF && nonSkippable(chunkType) {
+			} else if chunkType != chunkTypeEOF && (!r.started || nonSkippable(chunkType)) {
 				r.err = ErrCorrupt
 				return 0, r.err
 			}
+			r.started = true
 		}
 		if !r.dictChunk(chunkType) {
 			return 0, r.err
@@ -1708,10 +1713,11 @@ func (r *Reader) Skip(n int64) error {
 		if !r.readHeader {
 			if chunkType == ChunkTypeStreamIdentifier {
 				r.readHeader = true
-			} else if chunkType != chunkTypeEOF && nonSkippable(chunkType) {
+			} else if chunkType != chunkTypeEOF && (!r.started || nonSkippable(chunkType)) {
 				r.err = ErrCorrupt
 				return r.err
 			}
+			r.started = true
 		}
 
 		chunkLen := int(r.tmp[1]) | int(r.tmp[2])<<8 | int(r.tmp[3])<<16
@@ -2165,7 +2171,7 @@ func (r *Reader) startEntry(e IndexEntry) error {
 	r.dict, r.wantDict = d, false
 	r.maxBlock, r.simd, r.snappyFrame = s.MaxBlockSize, s.SIMD, false
 	r.maxBufSize = MaxEncodedLen(r.maxBlock) + checksumSize
-	r.readHeader, r.wantEOF = true, true
+	r.readHeader, r.started, r.wantEOF = true, true, true
 	r.streamStart, r.jumpBlock = e.UncompressedOffset, 0
 	if !exact {
 		r.jumpBlock = r.maxBlock
@@ -2218,7 +2224,7 @@ func (r *Reader) startLenient(c, u int64) error {
 	r.maxBlock = r.maxBlockOrg
 	r.maxBufSize = MaxEncodedLen(r.maxBlock) + checksumSize
 	r.streamStart = u
-	r.readHeader, r.wantDict = true, false
+	r.readHeader, r.started, r.wantDict = true, true, false
 	// An S2 or Snappy stream has no EOF chunk.
 	r.wantEOF = !r.allowFallback
 	// Until the next stream identifier, there is no dictionary (SPEC_DICT.md 3.4).

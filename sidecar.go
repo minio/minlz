@@ -402,7 +402,7 @@ func emitEOFChunk(dst io.Writer, uncompSize uint64) (int, error) {
 // Compression-only blocks in src (chunk types 0x02 / 0x03 / 0x10) are decoded to
 // build the tables; uncompressed blocks (0x01) are also indexed. Other
 // chunks (existing 0x45/0x46 in src, padding, index, user) are skipped,
-// except non-skippable user chunks, which return ErrUnsupported.
+// except non-skippable user chunks, which return ErrUnsupported, or ErrCorrupt after an EOF chunk.
 //
 // The sidecar of a stream with a dictionary references its dictionary chunk.
 // Streams that name their dictionary by its ID need it from SidecarDicts or SidecarDictResolver,
@@ -664,6 +664,10 @@ func BuildSidecar(dst io.Writer, src io.Reader, opts ...SidecarOption) (err erro
 
 		default:
 			if nonSkippable(chunkType) {
+				// After an EOF chunk, before the next stream identifier, they are corrupt (SPEC.md 4.6).
+				if !streamOpen {
+					return ErrCorrupt
+				}
 				return ErrUnsupported
 			}
 			if err := cr.discardChunkPayload(chunkLen); err != nil {
@@ -961,6 +965,10 @@ func ExtractSidecar(sidecarDst, newStreamDst io.Writer, src io.Reader, opts ...S
 
 		default:
 			if nonSkippable(chunkType) {
+				// After an EOF chunk, before the next stream identifier, they are corrupt (SPEC.md 4.6).
+				if !streamOpen {
+					return ErrCorrupt
+				}
 				return ErrUnsupported
 			}
 			// Padding & skippable chunks: pass through to newStreamDst if present;

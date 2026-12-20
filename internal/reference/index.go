@@ -359,7 +359,7 @@ func (i *Index) DecodeEntry(src []byte, n int, dicts []*Dict) ([]byte, error) {
 	if e.CompressedOffset > int64(len(src)) {
 		return nil, fmt.Errorf("entry %d at offset %d, past the end of %d bytes", n, e.CompressedOffset, len(src))
 	}
-	s := streamReader{out: &bytes.Buffer{}, dicts: dicts, inStream: true, pos: e.CompressedOffset}
+	s := streamReader{out: &bytes.Buffer{}, dicts: dicts, inStream: true, started: true, pos: e.CompressedOffset}
 	if len(i.Streams) == 0 {
 		s.maxBlock, s.simd, s.sizeUnknown = maxBlockSize, true, true
 	} else {

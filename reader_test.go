@@ -1129,9 +1129,9 @@ func TestDecodeConcurrentCallbackError(t *testing.T) {
 }
 
 // TestNonSkippableUserChunk checks that the readers stop at a non-skippable user chunk outside a stream, also with a
-// callback, while they read a skippable chunk there, and a non-skippable user chunk with a callback inside a stream.
-// IndexStream, the searchers and the sidecar builders have no callbacks, so they stop at a non-skippable user chunk
-// anywhere.
+// callback, while they read a skippable chunk after an EOF chunk, and a non-skippable user chunk with a callback inside
+// a stream. IndexStream, the searchers and the sidecar builders have no callbacks, so they stop at a non-skippable user
+// chunk anywhere. Before the first stream identifier, every decoder stops at any chunk but an EOF chunk.
 func TestNonSkippableUserChunk(t *testing.T) {
 	data := seekTestData(64<<10, 1)
 	var a, in bytes.Buffer
@@ -1157,10 +1157,12 @@ func TestNonSkippableUserChunk(t *testing.T) {
 		{"skippable after EOF", slices.Concat(a.Bytes(), chunk(MinUserSkippableChunk), a.Bytes()), true, true},
 		{"non-skippable after EOF", slices.Concat(a.Bytes(), chunk(MinUserNonSkippableChunk), a.Bytes()), false, false},
 		{"non-skippable first", slices.Concat(chunk(MinUserNonSkippableChunk), a.Bytes()), false, false},
+		{"skippable first", slices.Concat(chunk(MinUserSkippableChunk), a.Bytes()), false, false},
+		{"padding first", slices.Concat(chunk(ChunkTypePadding), a.Bytes()), false, false},
 	} {
 		check := func(op string, got []byte, err error) {
 			t.Helper()
-			if !tt.read && !errors.Is(err, ErrCorrupt) || tt.read && (err != nil || got != nil && !bytes.Equal(got, want)) {
+			if !tt.read && !errors.Is(err, ErrCorrupt) || tt.read && (err != nil || op != "Skip" && !bytes.Equal(got, want)) {
 				t.Errorf("%s/%s: err %v, %d bytes", tt.name, op, err, len(got))
 			}
 		}
@@ -1171,15 +1173,23 @@ func TestNonSkippableUserChunk(t *testing.T) {
 		if again := bs.Search([]byte("x"), search); !tt.others && again != bsErr {
 			t.Errorf("%s/BlockSearcher: %v, then %v", tt.name, bsErr, again)
 		}
+		// The chunk is unsupported in a stream, where the readers read it, and corrupt outside one.
+		wantErr := ErrCorrupt
+		if tt.read {
+			wantErr = ErrUnsupported
+		}
 		for op, err := range map[string]error{
 			"IndexStream":    err,
 			"BlockSearcher":  bsErr,
 			"BuildSidecar":   BuildSidecar(io.Discard, bytes.NewReader(tt.stream), SidecarSearchTable(NewSearchTableConfig())),
 			"ExtractSidecar": ExtractSidecar(io.Discard, io.Discard, bytes.NewReader(tt.stream)),
 		} {
-			if tt.others != (err == nil) || err != nil && !errors.Is(err, ErrUnsupported) && !errors.Is(err, ErrCorrupt) {
+			if tt.others != (err == nil) || err != nil && !errors.Is(err, wantErr) {
 				t.Errorf("%s/%s: %v", tt.name, op, err)
 			}
+		}
+		if _, err := reference.DecodeStream(bytes.NewReader(tt.stream), nil); tt.others != (err == nil) {
+			t.Errorf("%s/reference: %v", tt.name, err)
 		}
 		got, err := io.ReadAll(readerOnly{NewReader(bytes.NewReader(tt.stream), opts...)})
 		check("Read", got, err)
@@ -1519,7 +1529,7 @@ func TestReaderDictChunks(t *testing.T) {
 		"type 3 of 0 bytes":      {slices.Concat(hdr, dictChunk, testDictChunk(chunkTypeMinLZCompressedData, make([]byte, 4), binary.AppendUvarint([]byte{0}, minLZDictBlockType<<24)), c3, eof), ErrCorrupt, ErrCorrupt, nil},
 		"type 0 of 0 bytes":      {slices.Concat(hdr, dictChunk, testDictChunk(chunkTypeMinLZCompressedData, make([]byte, 4), []byte{0, 0}), c3, eof), ErrCorrupt, ErrCorrupt, nil},
 		// A non-skippable user chunk after the reference, also with a callback for it (SPEC_DICT.md A.3).
-		"user chunk after reference": {slices.Concat(hdr, ref, []byte{MinUserNonSkippableChunk, 0, 0, 0}, testEOF(0)), ErrCorrupt, nil,
+		"user chunk after reference": {slices.Concat(hdr, ref, []byte{MinUserNonSkippableChunk, 0, 0, 0}, testEOF(0)), ErrCorrupt, ErrCorrupt,
 			[]ReaderOption{ReaderUserChunkCB(MinUserNonSkippableChunk, func(io.Reader) error { return nil })}},
 	}
 	for name, c := range cases {

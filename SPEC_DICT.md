@@ -387,8 +387,9 @@ It checks that they are what the index lists, the identifier byte for byte (A.3)
 and then decodes from the entry as if it had read the stream from its start.
 Unlike a decoder that starts at the beginning of the file, it can't check the size in the EOF chunk exactly ([SPEC.md](SPEC.md) 4.6).
 When it reads a stream identifier, that identifier and the dictionary chunk after it apply from there on.
-It checks only the start of the entry's stream against the index: from the entry on, it reads the file as a decoder
-that started at its beginning does, whatever the index lists, or leaves out, at later positions.
+It checks only the start of the entry's stream against the index. Whatever the index lists, or leaves out, at later positions,
+it reads the file from the entry on as a decoder that started at its beginning does,
+apart from the size in the EOF chunk of the entry's stream.
 
 The decoder resolves a 0x22 chunk, of the entry's stream or of a later one, as 3.2 says, to the application's dictionary.
 A decoder that misses the dictionary of the entry's stream reports it before it decodes from the entry.
@@ -475,7 +476,7 @@ These checks of [SPEC_SIMD.md](SPEC_SIMD.md) Appendix B change in types 2 and 4:
 ## A.3 Streams
 
 * An identifier with the dictionary flag that is directly followed by neither a dictionary chunk nor a 0x44 or 0x47 chunk,
-  or a dictionary chunk anywhere else, including as the first chunk a decoder reads when it starts at an index entry (3.4).
+  or a dictionary chunk anywhere else, including at the offset of an index entry, for a decoder that starts there (3.4).
 * A 0x21 chunk that does not hold a valid dictionary, checked as A.1 says, or a 0x22 chunk whose length is not 8.
 * A block of type 2-5 in a stream without a dictionary, a block of type 2 or 4 in a chunk other than 0x10,
   or a block of type 3 or 5 in a chunk other than 0x02 or 0x03.

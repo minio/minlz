@@ -2828,6 +2828,8 @@ func TestSidecarDictInvalid(t *testing.T) {
 		t.Fatal(err)
 	}
 	dictAt := int64(len(hdr))
+	// Padding that holds the sidecar, so that a search that read on from inside it would find a valid sidecar.
+	padding := append(appendChunkHeader(nil, ChunkTypePadding, side.Len()), side.Bytes()...)
 	noFlag := makeHeader(bs, false, false)
 	corrupt := map[string]bool{"no reference": true, "table before it": true, "padding before it": true, "EOF before it": true, "reference with a size": true}
 	for name, tc := range map[string]struct {
@@ -2839,7 +2841,7 @@ func TestSidecarDictInvalid(t *testing.T) {
 		"info after the reference": {slices.Concat(hdr, ref, info, rest), nil},
 		"no reference":             {slices.Concat(hdr, info, rest), ErrSidecarInvalid},
 		"table before it":          {slices.Concat(hdr, info, table, ref, blockRef, slices.Concat(c[5:]...)), ErrSidecarInvalid},
-		"padding before it":        {slices.Concat(hdr, info, []byte{ChunkTypePadding, 0, 0, 0}, ref, rest), ErrSidecarInvalid},
+		"padding before it":        {slices.Concat(hdr, info, padding, ref, rest), ErrSidecarInvalid},
 		"EOF before it":            {slices.Concat(hdr, info, eof), ErrSidecarInvalid},
 		"reference to a block":     {slices.Concat(hdr, info, appendRemoteBlockRef(nil, refs[0].offset, bs), rest), ErrSidecarInvalid},
 		"reference with a size":    {slices.Concat(hdr, info, appendRemoteBlockRef(nil, dictAt, bs-1), rest), ErrSidecarInvalid},
@@ -2848,9 +2850,14 @@ func TestSidecarDictInvalid(t *testing.T) {
 		"no flag":                  {slices.Concat(noFlag, info, ref, rest), ErrSidecarInvalid},
 		"no flag and no reference": {slices.Concat(noFlag, info, rest), ErrCorrupt},
 	} {
-		err := NewSidecarSearcher(bytes.NewReader(main), bytes.NewReader(tc.side)).Search([]byte(`"score":`), func(SearchResult) error { return nil })
+		ss := NewSidecarSearcher(bytes.NewReader(main), bytes.NewReader(tc.side))
+		err := ss.Search([]byte(`"score":`), func(SearchResult) error { return nil })
 		if !errors.Is(err, tc.err) {
 			t.Errorf("%s: got %v, want %v", name, err, tc.err)
+		}
+		// A later search must not read on from where this one stopped.
+		if again := ss.Search([]byte(`"score":`), func(SearchResult) error { return nil }); tc.err != nil && again != err {
+			t.Errorf("%s: %v, then %v", name, err, again)
 		}
 		if _, rerr := reference.DecodeSidecar(tc.side, main, nil); (rerr == nil) != (tc.err == nil) {
 			t.Errorf("%s: reference: %v", name, rerr)

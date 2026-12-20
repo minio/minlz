@@ -87,6 +87,7 @@ type streamReader struct {
 	dicts    []*Dict       // the application's dictionaries
 
 	inStream bool // a stream identifier was read, and no EOF since
+	started  bool // the first chunk was read, or it starts at an index entry
 	maxBlock int  // of the stream identifier
 	simd     bool // bit 6 of the stream identifier
 	wantDict bool // the identifier has the dictionary flag, and the dictionary chunk comes next
@@ -158,6 +159,10 @@ func (s *streamReader) chunk(typ byte, data []byte) error {
 	if !s.inStream && typ <= maxNonSkippableChunk && typ != ChunkEOF {
 		return fmt.Errorf("chunk type %d outside a stream", typ)
 	}
+	if !s.started && typ != ChunkStreamID && typ != ChunkEOF {
+		return fmt.Errorf("chunk type %#x before the first stream identifier", typ)
+	}
+	s.started = true
 	// A sidecar has 0x44 chunks and a 0x47 chunk there instead, and no blocks (SPEC_DICT.md 3.5, A.3).
 	if s.wantDict && (typ == ChunkSearchInfo || typ == ChunkRemoteBlockRef) {
 		s.inStream = false

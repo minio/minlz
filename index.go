@@ -1048,6 +1048,10 @@ func IndexStream(r io.Reader) ([]byte, error) {
 		}
 
 		if nonSkippable(chunkType) {
+			// After an EOF chunk or the reference of a sidecar, they are corrupt (SPEC.md 4.6, SPEC_DICT.md A.3).
+			if ended {
+				return nil, ErrCorrupt
+			}
 			// Reserved and user non-skippable chunks: no callback reads user chunks here (SPEC.md 4.8, 4.11).
 			return nil, ErrUnsupported
 		}
