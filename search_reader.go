@@ -374,6 +374,7 @@ type BlockSearcher struct {
 	maxBlock      int
 	concurrency   int
 	readHeader    bool
+	started       bool // the first chunk was read
 	simd          bool // the stream identifier allows SIMD chunks
 	ignoreCRC     bool
 	bail          bool // return error if tables can't answer query
@@ -551,9 +552,11 @@ func (s *BlockSearcher) Search(pattern []byte, fn func(r SearchResult) error) er
 		if !s.readHeader {
 			if chunkType == ChunkTypeStreamIdentifier {
 				s.readHeader = true
-			} else if chunkType <= maxNonSkippableChunk && chunkType != chunkTypeEOF {
-				return ErrCorrupt
+			} else if chunkType != chunkTypeEOF && (!s.started || nonSkippable(chunkType)) {
+				s.err = ErrCorrupt
+				return s.err
 			}
+			s.started = true
 		}
 		if isDictChunk(chunkType) != s.wantDict {
 			// A later search would read on from inside the chunk, or past the dictionary.
@@ -1068,8 +1071,9 @@ func (s *BlockSearcher) Search(pattern []byte, fn func(r SearchResult) error) er
 			continue
 		}
 
-		if chunkType <= maxNonSkippableChunk {
-			return ErrUnsupported
+		if nonSkippable(chunkType) {
+			s.err = ErrUnsupported
+			return s.err
 		}
 		// Skip unknown skippable chunks
 		if !s.skip(chunkLen) {
