@@ -1067,6 +1067,10 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 		}
 		err = aErr
 		written = aWritten
+		// The blocks after a failed one have been read, so a later call must not go on after them.
+		if err != nil {
+			r.err = err
+		}
 	}()
 
 	// Reader

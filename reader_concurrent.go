@@ -647,6 +647,8 @@ func (r *Reader) AppendTo(dst []byte, max int64, concurrent int) ([]byte, error)
 	outs = append(outs, r.dcOut[min(concurrent, len(r.dcOut)):]...)
 	r.dcIn, r.dcOut = keepBufs(ins, outs)
 	if failSeq != math.MaxInt {
+		// The blocks after the failed one have been read, so a later call must not go on after them.
+		r.err = failErr
 		return dst[:start+failOff], failErr
 	}
 	return dst[:start+off], readErr

@@ -390,9 +390,21 @@ func TestReaderSkipCRC(t *testing.T) {
 	}
 }
 
-// TestDecodeConcurrentErrorPrefix checks that DecodeConcurrent and WriteTo write exactly the blocks before a failed one.
+// TestDecodeConcurrentErrorPrefix checks that DecodeConcurrent, WriteTo and AppendTo return exactly the blocks before
+// a failed one, and that the Reader keeps the error, so later calls don't skip the failed block.
 func TestDecodeConcurrentErrorPrefix(t *testing.T) {
 	const blockSize, blocks, bad = 64 << 10, 16, 2
+	sticky := func(t *testing.T, r *Reader, want error) {
+		if _, err := r.AppendTo(nil, -1, 4); !errors.Is(err, want) {
+			t.Errorf("then AppendTo: got error %v, want %v", err, want)
+		}
+		if _, err := r.DecodeConcurrent(io.Discard, 4); !errors.Is(err, want) {
+			t.Errorf("then DecodeConcurrent: got error %v, want %v", err, want)
+		}
+		if _, err := r.Read(make([]byte, 1)); !errors.Is(err, want) {
+			t.Errorf("then Read: got error %v, want %v", err, want)
+		}
+	}
 	text := seekTestData(blocks*blockSize, 1)
 	random := make([]byte, blocks*blockSize)
 	rand.New(rand.NewSource(1)).Read(random)
@@ -450,8 +462,20 @@ func TestDecodeConcurrentErrorPrefix(t *testing.T) {
 					if n != int64(out.Len()) || !bytes.Equal(out.Bytes(), tc.data[:bad*blockSize]) {
 						t.Fatalf("wrote %d (%d) bytes, want the %d bytes before the failed block", out.Len(), n, bad*blockSize)
 					}
+					sticky(t, r, c.err)
 				})
 			}
+			t.Run(fmt.Sprintf("chunk%02x/%s/AppendTo", tc.typ, name), func(t *testing.T) {
+				r := NewReader(bytes.NewReader(c.stream))
+				got, err := r.AppendTo(nil, -1, 4)
+				if !errors.Is(err, c.err) {
+					t.Fatalf("got error %v, want %v", err, c.err)
+				}
+				if !bytes.Equal(got, tc.data[:bad*blockSize]) {
+					t.Fatalf("got %d bytes, want the %d bytes before the failed block", len(got), bad*blockSize)
+				}
+				sticky(t, r, c.err)
+			})
 		}
 	}
 }
