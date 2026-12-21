@@ -86,14 +86,6 @@ func (i *Index) linkStart(c int64) bool {
 	return n < len(i.links) && i.links[n].c == c
 }
 
-// nextLink returns the start of the data of the joined index after the one of compressed offset c, or math.MaxInt64.
-func (i *Index) nextLink(c int64) int64 {
-	if n := sort.Search(len(i.links), func(n int) bool { return i.links[n].c > c }); n < len(i.links) {
-		return i.links[n].c
-	}
-	return math.MaxInt64
-}
-
 type OffsetPair struct {
 	CompressedOffset   int64
 	UncompressedOffset int64
@@ -1055,11 +1047,15 @@ func IndexStream(r io.Reader) ([]byte, error) {
 			continue
 		}
 
-		if chunkType <= maxNonSkippableChunk {
-			// Section 4.5. Reserved unskippable chunks (chunk types 0x03-0x3f).
+		if nonSkippable(chunkType) {
+			// After an EOF chunk or the reference of a sidecar, they are corrupt (SPEC.md 4.6, SPEC_DICT.md A.3).
+			if ended {
+				return nil, ErrCorrupt
+			}
+			// Reserved and user non-skippable chunks: no callback reads user chunks here (SPEC.md 4.8, 4.11).
 			return nil, ErrUnsupported
 		}
-		// Skip user chunks and padding.
+		// Skip skippable chunks and padding.
 	}
 }
 

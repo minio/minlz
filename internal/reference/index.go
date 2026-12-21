@@ -347,8 +347,8 @@ func (i *Index) streamOf(c int64) int {
 //
 // From an entry of a 0x41 index, it first reads the identifier and the dictionary chunk of the entry's stream at its
 // position, and checks that they are what the index lists. It then decodes from the entry as if it had read them,
-// and checks the streams it reads against the index. 0x22 chunks resolve to the application's dictionaries,
-// as from the start of the file (SPEC_DICT.md 3.2, 3.4).
+// and reads on as from the start of the file: it checks no later stream against the index, and 0x22 chunks resolve
+// to the application's dictionaries (SPEC_DICT.md 3.2, 3.4).
 //
 // From an entry of a 0x40 index, it has no dictionary until it reads a stream identifier, accepts blocks of up to
 // 8 MiB and SIMD blocks until then, and doesn't check the size in EOF chunks (SPEC.md 4.12).
@@ -359,7 +359,7 @@ func (i *Index) DecodeEntry(src []byte, n int, dicts []*Dict) ([]byte, error) {
 	if e.CompressedOffset > int64(len(src)) {
 		return nil, fmt.Errorf("entry %d at offset %d, past the end of %d bytes", n, e.CompressedOffset, len(src))
 	}
-	s := streamReader{out: &bytes.Buffer{}, dicts: dicts, inStream: true, pos: e.CompressedOffset}
+	s := streamReader{out: &bytes.Buffer{}, dicts: dicts, inStream: true, started: true, pos: e.CompressedOffset}
 	if len(i.Streams) == 0 {
 		s.maxBlock, s.simd, s.sizeUnknown = maxBlockSize, true, true
 	} else {

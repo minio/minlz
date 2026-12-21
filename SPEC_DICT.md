@@ -387,6 +387,9 @@ It checks that they are what the index lists, the identifier byte for byte (A.3)
 and then decodes from the entry as if it had read the stream from its start.
 Unlike a decoder that starts at the beginning of the file, it can't check the size in the EOF chunk exactly ([SPEC.md](SPEC.md) 4.6).
 When it reads a stream identifier, that identifier and the dictionary chunk after it apply from there on.
+It checks only the start of the entry's stream against the index. Whatever the index lists, or leaves out, at later positions,
+it reads the file from the entry on as a decoder that started at its beginning does,
+apart from the size in the EOF chunk of the entry's stream.
 
 The decoder resolves a 0x22 chunk, of the entry's stream or of a later one, as 3.2 says, to the application's dictionary.
 A decoder that misses the dictionary of the entry's stream reports it before it decodes from the entry.
@@ -473,7 +476,7 @@ These checks of [SPEC_SIMD.md](SPEC_SIMD.md) Appendix B change in types 2 and 4:
 ## A.3 Streams
 
 * An identifier with the dictionary flag that is directly followed by neither a dictionary chunk nor a 0x44 or 0x47 chunk,
-  or a dictionary chunk anywhere else, including at an index entry.
+  or a dictionary chunk anywhere else, including at the offset of an index entry, for a decoder that starts there (3.4).
 * A 0x21 chunk that does not hold a valid dictionary, checked as A.1 says, or a 0x22 chunk whose length is not 8.
 * A block of type 2-5 in a stream without a dictionary, a block of type 2 or 4 in a chunk other than 0x10,
   or a block of type 3 or 5 in a chunk other than 0x02 or 0x03.
@@ -486,15 +489,13 @@ These checks of [SPEC_SIMD.md](SPEC_SIMD.md) Appendix B change in types 2 and 4:
   * a Size of 1-13 or above 16777219, which no 0x21 chunk can have (1);
   * a stored entry with no listed stream at or below it, or an entry inside the identifier or the dictionary chunk
     of its stream, other than at the first byte of the identifier.
-* When a decoder reads the identifier or the dictionary chunk of a listed stream (3.4): no stream identifier at its position,
-  an identifier other than the listed one, a 0x44 or 0x47 chunk in place of the dictionary chunk,
-  or a dictionary chunk of another type or size, or with another ID.
-* When a decoder that started at an entry reads a stream identifier that the index doesn't list:
-  a stored entry at or after that identifier and before the next listed position.
+* When a decoder that starts at an entry reads the identifier and the dictionary chunk of the entry's stream (3.4):
+  no stream identifier at its position, an identifier other than the listed one, a 0x44 or 0x47 chunk in place of the
+  dictionary chunk, or a dictionary chunk of another type or size, or with another ID.
 * After an identifier with the dictionary flag that is directly followed by a 0x44 or 0x47 chunk (a sidecar, 3.5):
   a chunk other than 0x44, or the end of the input, before the first 0x47 chunk;
   a first 0x47 chunk that doesn't start with two varints, the second of them the maximum block size;
-  or, after that 0x47 chunk and before the next stream identifier, a chunk of type 0x00-0x3f other than an EOF chunk.
+  or, after that 0x47 chunk and before the next stream identifier, a non-skippable chunk other than an EOF chunk.
   Decoders check no other part of the 0x47 chunk.
 
 A 0x22 chunk that resolves to no dictionary is reported as a missing dictionary (3.2), not as an error in the stream.
