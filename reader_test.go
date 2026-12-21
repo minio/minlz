@@ -1152,6 +1152,107 @@ func TestDecodeConcurrentCallbackError(t *testing.T) {
 	}
 }
 
+// TestNonSkippableUserChunk checks that the readers stop at a non-skippable user chunk outside a stream, also with a
+// callback, while they read a skippable chunk after an EOF chunk, and a non-skippable user chunk with a callback inside
+// a stream. IndexStream, the searchers and the sidecar builders have no callbacks, so they stop at a non-skippable user
+// chunk anywhere. Before the first stream identifier, every decoder stops at any chunk but an EOF chunk.
+func TestNonSkippableUserChunk(t *testing.T) {
+	data := seekTestData(64<<10, 1)
+	var a, in bytes.Buffer
+	w := NewWriter(&a, WriterConcurrency(1))
+	w.Write(data)
+	w.Close()
+	w = NewWriter(&in, WriterConcurrency(1))
+	w.Write(data)
+	w.AddUserChunk(MinUserNonSkippableChunk, []byte("chunk"))
+	w.Close()
+	chunk := func(id byte) []byte { return []byte{id, 1, 0, 0, 0} }
+	nop := func(io.Reader) error { return nil }
+	opts := []ReaderOption{ReaderUserChunkCB(MinUserSkippableChunk, nop), ReaderUserChunkCB(MinUserNonSkippableChunk, nop)}
+	type readerOnly struct{ io.Reader }
+	want := slices.Concat(data, data)
+	search := func(SearchResult) error { return nil }
+	for _, tt := range []struct {
+		name         string
+		stream       []byte
+		read, others bool // whether the readers with callbacks, and the others, read the stream
+	}{
+		{"non-skippable in a stream", slices.Concat(in.Bytes(), a.Bytes()), true, false},
+		{"skippable after EOF", slices.Concat(a.Bytes(), chunk(MinUserSkippableChunk), a.Bytes()), true, true},
+		{"non-skippable after EOF", slices.Concat(a.Bytes(), chunk(MinUserNonSkippableChunk), a.Bytes()), false, false},
+		{"non-skippable first", slices.Concat(chunk(MinUserNonSkippableChunk), a.Bytes()), false, false},
+		{"skippable first", slices.Concat(chunk(MinUserSkippableChunk), a.Bytes()), false, false},
+		{"padding first", slices.Concat(chunk(ChunkTypePadding), a.Bytes()), false, false},
+	} {
+		check := func(op string, got []byte, err error) {
+			t.Helper()
+			if !tt.read && !errors.Is(err, ErrCorrupt) || tt.read && (err != nil || op != "Skip" && !bytes.Equal(got, want)) {
+				t.Errorf("%s/%s: err %v, %d bytes", tt.name, op, err, len(got))
+			}
+		}
+		_, err := IndexStream(bytes.NewReader(tt.stream))
+		bs := NewBlockSearcher(bytes.NewReader(tt.stream))
+		bsErr := bs.Search([]byte("x"), search)
+		// A later search must not read on from inside the chunk.
+		if again := bs.Search([]byte("x"), search); !tt.others && again != bsErr {
+			t.Errorf("%s/BlockSearcher: %v, then %v", tt.name, bsErr, again)
+		}
+		// The chunk is unsupported in a stream, where the readers read it, and corrupt outside one.
+		wantErr := ErrCorrupt
+		if tt.read {
+			wantErr = ErrUnsupported
+		}
+		for op, err := range map[string]error{
+			"IndexStream":    err,
+			"BlockSearcher":  bsErr,
+			"BuildSidecar":   BuildSidecar(io.Discard, bytes.NewReader(tt.stream), SidecarSearchTable(NewSearchTableConfig())),
+			"ExtractSidecar": ExtractSidecar(io.Discard, io.Discard, bytes.NewReader(tt.stream)),
+		} {
+			if tt.others != (err == nil) || err != nil && !errors.Is(err, wantErr) {
+				t.Errorf("%s/%s: %v", tt.name, op, err)
+			}
+		}
+		if _, err := reference.DecodeStream(bytes.NewReader(tt.stream), nil); tt.others != (err == nil) {
+			t.Errorf("%s/reference: %v", tt.name, err)
+		}
+		got, err := io.ReadAll(readerOnly{NewReader(bytes.NewReader(tt.stream), opts...)})
+		check("Read", got, err)
+		var out bytes.Buffer
+		_, err = NewReader(bytes.NewReader(tt.stream), opts...).DecodeConcurrent(&out, 2)
+		check("DecodeConcurrent", out.Bytes(), err)
+		got, err = NewReader(bytes.NewReader(tt.stream), opts...).AppendTo(nil, -1, 2)
+		check("AppendTo", got, err)
+		if err = NewReader(bytes.NewReader(tt.stream), opts...).Skip(1 << 62); err == io.ErrUnexpectedEOF {
+			err = nil
+		}
+		check("Skip", nil, err)
+	}
+	var side bytes.Buffer
+	if err := BuildSidecar(&side, bytes.NewReader(a.Bytes()), SidecarSearchTable(NewSearchTableConfig())); err != nil {
+		t.Fatal(err)
+	}
+	sc := side.Bytes()
+	eof := len(sc) - 5 // 0x20 chunk carrying a 1-byte varint 0.
+	if sc[eof] != chunkTypeEOF {
+		t.Fatal("no EOF chunk at the end of the sidecar")
+	}
+	for name, s := range map[string][]byte{
+		"none":        sc,
+		"in a stream": slices.Concat(sc[:eof], chunk(MinUserNonSkippableChunk), sc[eof:]),
+		"after EOF":   slices.Concat(sc, chunk(MinUserNonSkippableChunk)),
+	} {
+		ss := NewSidecarSearcher(bytes.NewReader(a.Bytes()), bytes.NewReader(s))
+		err := ss.Search([]byte("x"), search)
+		if name == "none" && err != nil || name != "none" && !errors.Is(err, ErrUnsupported) && !errors.Is(err, ErrSidecarInvalid) {
+			t.Errorf("SidecarSearcher, non-skippable user chunk %s: %v", name, err)
+		}
+		// A later search must not read on from inside the chunk.
+		if again := ss.Search([]byte("x"), search); name != "none" && again != err {
+			t.Errorf("SidecarSearcher, non-skippable user chunk %s: %v, then %v", name, err, again)
+		}
+	}
+}
+
 // TestDecodeConcurrentAfterWholeBlock checks the position after Read has returned all of a block from its buffer and
 // DecodeConcurrent or AppendTo the rest.
 func TestDecodeConcurrentAfterWholeBlock(t *testing.T) {
@@ -1451,6 +1552,9 @@ func TestReaderDictChunks(t *testing.T) {
 		"type 5 without phrases": {slices.Concat(hdr, dictChunk, testDictBlockChunk(src, t5), eof), ErrCorrupt, ErrCorrupt, nil},
 		"type 3 of 0 bytes":      {slices.Concat(hdr, dictChunk, testDictChunk(chunkTypeMinLZCompressedData, make([]byte, 4), binary.AppendUvarint([]byte{0}, minLZDictBlockType<<24)), c3, eof), ErrCorrupt, ErrCorrupt, nil},
 		"type 0 of 0 bytes":      {slices.Concat(hdr, dictChunk, testDictChunk(chunkTypeMinLZCompressedData, make([]byte, 4), []byte{0, 0}), c3, eof), ErrCorrupt, ErrCorrupt, nil},
+		// A non-skippable user chunk after the reference, also with a callback for it (SPEC_DICT.md A.3).
+		"user chunk after reference": {slices.Concat(hdr, ref, []byte{MinUserNonSkippableChunk, 0, 0, 0}, testEOF(0)), ErrCorrupt, ErrCorrupt,
+			[]ReaderOption{ReaderUserChunkCB(MinUserNonSkippableChunk, func(io.Reader) error { return nil })}},
 	}
 	for name, c := range cases {
 		testDictErr(t, name, c.stream, c.want, c.idx, append(c.readerOpts, ReaderDicts(d))...)
@@ -1469,9 +1573,8 @@ func TestReaderDictChunks(t *testing.T) {
 		}
 	}
 
-	// A listed stream has its dictionary chunk, not the reference of a sidecar (SPEC_DICT.md A.3).
-	// The second stream has no blocks, which would fail after a reference anyway. IndexStream lists only streams
-	// with blocks, so the index is of the stream with a block, without its entry.
+	// The start of the entry's stream has its dictionary chunk, not the reference of a sidecar (SPEC_DICT.md A.3).
+	// Reading on into a later stream reads it as from the start of the file, whatever the index lists for it (3.4).
 	s1 := slices.Concat(hdr, dictChunk, c3, eof)
 	idx, err := IndexStream(bytes.NewReader(slices.Concat(s1, hdr, idChunk, c3, eof)))
 	if err != nil {
@@ -1481,30 +1584,37 @@ func TestReaderDictChunks(t *testing.T) {
 	if _, err := ix.Load(idx); err != nil || len(ix.Streams) != 2 {
 		t.Fatalf("index of %d streams: %v", len(ix.Streams), err)
 	}
-	ix.Offsets = slices.DeleteFunc(ix.Offsets, func(o OffsetPair) bool { return o.CompressedOffset >= int64(len(s1)) })
-	idx = ix.appendTo(nil, int64(len(src)), int64(len(s1)+len(hdr)+len(idChunk)+len(testEOF(0))))
-	if _, err := ix.Load(idx); err != nil {
-		t.Fatal(err)
-	}
 	refIdx, err := reference.LoadIndex(idx)
 	if err != nil {
 		t.Fatal(err)
 	}
+	last, n := ix.Offsets[len(ix.Offsets)-1], len(refIdx.Blocks)-1
+	if last.CompressedOffset < int64(len(s1)) || refIdx.Blocks[n].CompressedOffset != last.CompressedOffset {
+		t.Fatalf("last entry %+v, reference %+v", last, refIdx.Blocks[n])
+	}
 	sideRef := slices.Concat([]byte{chunkTypeRemoteBlockRef}, le24(dictIDSize), []byte{0, 0x80, 0x80, 0x04, 0, 0, 0, 0})
 	for _, c := range [][]byte{idChunk, sideRef} {
+		// Without blocks, which would fail after a reference anyway.
 		file := slices.Concat(s1, hdr, c, testEOF(0))
 		_, err := testEntryRead(t, &ix, file, 0, d)
 		_, rerr := refIdx.DecodeEntry(file, 0, refs)
+		if err != nil || rerr != nil {
+			t.Errorf("read on into a listed stream with chunk %#x: %v, reference: %v", c[0], err, rerr)
+		}
+		file = slices.Concat(s1, hdr, c, c3, eof)
+		_, err = testEntryRead(t, &ix, file, last.UncompressedOffset, d)
+		_, rerr = refIdx.DecodeEntry(file, n, refs)
 		if wantErr := c[0] != chunkTypeDictID; !errors.Is(err, ErrCorrupt) && wantErr || err != nil && !wantErr || (rerr != nil) != wantErr {
-			t.Errorf("listed stream with chunk %#x: %v, reference: %v", c[0], err, rerr)
+			t.Errorf("start in a listed stream with chunk %#x: %v, reference: %v", c[0], err, rerr)
 		}
 	}
-	// A listed position that decoding from an entry reaches holds a stream identifier (SPEC_DICT.md A.3), also that
-	// of an empty stream without a dictionary, whose EOF chunk is valid after padding in place of its identifier.
+	// What is at a later listed position doesn't matter to a read from an entry before it, which reads on as from
+	// the start of the file: an empty stream, padding in place of its identifier, or the end of the input.
 	var ixEmpty Index
 	if _, err := ixEmpty.Load(idx); err != nil {
 		t.Fatal(err)
 	}
+	ixEmpty.Offsets = slices.DeleteFunc(ixEmpty.Offsets, func(o OffsetPair) bool { return o.CompressedOffset >= int64(len(s1)) })
 	empty, padded := slices.Concat(plain, testEOF(0)), bytes.Clone(plain)
 	padded[0] = ChunkTypePadding
 	if ixEmpty.Streams[1], err = newStreamInfo(int64(len(s1)), plain[chunkHeaderSize+len(magicBody):]); err != nil {
@@ -1518,23 +1628,22 @@ func TestReaderDictChunks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, c := range map[string]struct {
-		file []byte
-		ok   bool
-	}{
-		"identifier":                 {slices.Concat(s1, empty), true},
-		"padding":                    {slices.Concat(s1, padded, testEOF(0)), false},
-		"padding, then a stream":     {slices.Concat(s1, padded, testEOF(0), empty), false},
-		"padding, then an EOF chunk": {slices.Concat(s1, padded, testEOF(0), testEOF(0)), false},
+	for name, file := range map[string][]byte{
+		"identifier":                 slices.Concat(s1, empty),
+		"padding":                    slices.Concat(s1, padded, testEOF(0)),
+		"padding, then a stream":     slices.Concat(s1, padded, testEOF(0), empty),
+		"padding, then an EOF chunk": slices.Concat(s1, padded, testEOF(0), testEOF(0)),
+		"the end of the input":       s1,
 	} {
 		newReader := func() *Reader {
-			r, err := ixEmpty.NewReader(bytes.NewReader(c.file), 0, ReaderDicts(d))
+			r, err := ixEmpty.NewReader(bytes.NewReader(file), 0, ReaderDicts(d))
 			if err != nil {
 				t.Fatal(err)
 			}
 			return r
 		}
 		errs := map[string]error{}
+		_, errs["from the start"] = io.ReadAll(NewReader(bytes.NewReader(file), ReaderDicts(d)))
 		_, errs["Read"] = io.ReadAll(struct{ io.Reader }{newReader()})
 		_, errs["DecodeConcurrent"] = newReader().DecodeConcurrent(io.Discard, 2)
 		_, errs["AppendTo"] = newReader().AppendTo(nil, -1, 2)
@@ -1542,9 +1651,9 @@ func TestReaderDictChunks(t *testing.T) {
 		if errs["Skip"] = newReader().Skip(1 << 40); errs["Skip"] == io.ErrUnexpectedEOF {
 			errs["Skip"] = nil
 		}
-		_, errs["reference"] = refEmpty.DecodeEntry(c.file, 0, refs)
+		_, errs["reference"] = refEmpty.DecodeEntry(file, 0, refs)
 		for p, err := range errs {
-			if c.ok != (err == nil) || !c.ok && p != "reference" && !errors.Is(err, ErrCorrupt) {
+			if err != nil {
 				t.Errorf("listed empty stream, %s: %s: %v", name, p, err)
 			}
 		}

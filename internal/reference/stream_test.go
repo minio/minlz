@@ -928,21 +928,20 @@ func TestDecodeEntry(t *testing.T) {
 	// 0x22 chunks resolve to the application's dictionaries only, also when listed streams before them embed them (3.2).
 	check("A and C embedded before", ChunkIndexDict, streams, entries, []*Dict{b}, "missing A", "missing A", "missing A", "missing A", "missing C", "")
 	check("B missing", ChunkIndexDict, streams, entries, []*Dict{a, c}, "missing B", "missing B", "missing B", "", "", "")
-	// A listed stream must have its identifier and dictionary chunk at its position (A.3).
+	// The stream of the entry must have its identifier and dictionary chunk at its position (A.3). Decoders that read on
+	// into later streams read them as from the start of the file, whatever the index lists for them (3.4).
 	check("another ID", ChunkIndexDict, change(0, func(s *IndexStream) { s.ID = 7 }), entries, all,
 		"with the ID", "with the ID", "", "", "", "")
 	check("another size", ChunkIndexDict, change(0, func(s *IndexStream) { s.Size-- }), entries, all,
 		"no 0x21 chunk", "no 0x21 chunk", "", "", "", "")
 	check("a 0x22 chunk listed as 0x21", ChunkIndexDict, change(1, func(s *IndexStream) { s.Size = 14 }), entries, all,
-		"dictionary chunk at", "dictionary chunk at", "no 0x21 chunk", "", "", "")
+		"", "", "no 0x21 chunk", "", "", "")
 	check("another identifier", ChunkIndexDict, change(1, func(s *IndexStream) { s.Identifier = []byte{6 | 0x10 | 0x40 | 0x80, 1} }), entries, all,
-		"stream identifier at", "stream identifier at", "no stream identifier", "", "", "")
-	// Decoders that read on reach the listed position inside the chunk before the identifier.
+		"", "", "no stream identifier", "", "", "")
 	check("another position", ChunkIndexDict, change(4, func(s *IndexStream) { s.Position-- }), entries, all,
-		"listed stream 4", "listed stream 4", "listed stream 4", "listed stream 4", "listed stream 4", "")
-	// Decoders that read on into a listed stream check its dictionary chunk too.
+		"", "", "", "", "listed stream 4", "")
 	check("another ID, read on", ChunkIndexDict, change(3, func(s *IndexStream) { s.ID = 7 }), entries, all,
-		"dictionary chunk at", "dictionary chunk at", "dictionary chunk at", "dictionary chunk at", "", "")
+		"", "", "", "", "", "")
 	// A listed stream whose identifier or 0x22 chunk in the file is another chunk with the same data.
 	for _, at := range []int64{starts[1].c, starts[1].c + int64(len(dictID))} {
 		file := slices.Concat(f.b, indexChunk(ChunkIndexDict, int64(len(f.b)), entries, indexStreams(streams...)))
@@ -955,10 +954,9 @@ func TestDecodeEntry(t *testing.T) {
 			t.Errorf("chunk type at %d: %v", at, err)
 		}
 	}
-	// A decoder that reads the identifier of a stream with an entry that the index leaves out reports it (A.3).
-	// Decoders that start in the stream use the stream before.
+	// Decoders that start in a stream with an entry that the index leaves out use the stream before.
 	check("the stream of an entry left out", ChunkIndexDict, without(1), entries, all,
-		"the index doesn't list", "the index doesn't list", "wrong", "", "", "")
+		"", "", "wrong", "", "", "")
 	// Entries at stream identifiers decode from there, and the size of the stream is known.
 	// From the identifier of stream 4, which embeds C, stream 5 still needs C from the application.
 	check("entries at identifiers", ChunkIndexDict, streams, starts, nil, "missing B", "missing B", "missing A", "missing C", "missing C", "")

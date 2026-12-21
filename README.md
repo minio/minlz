@@ -645,6 +645,7 @@ Each "chunk" has an ID, which allows for processing of different types.
 
 This data can either be "skippable" - meaning it is ignored if the user hasn't provided a handler for these.
 If the chunk is non-skippable, the encoder will error out if this chunk isn't handled by the user.
+`IndexStream`, searching, and building or extracting sidecars take no handlers, so they return an error on non-skippable chunks.
 
 `MinUserSkippableChunk` is the minimum chunk id with user data and `MaxUserSkippableChunk` is the maximum.
 
