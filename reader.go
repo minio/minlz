@@ -885,6 +885,34 @@ func (r *Reader) WriteTo(w io.Writer) (n int64, err error) {
 	return n + n2, err
 }
 
+// dcJob is one data chunk for the workers of DecodeConcurrent.
+// The kind matches the chunk type that produced it.
+type dcJob struct {
+	kind      uint8
+	typ       int    // block type of MinLZ and SIMD blocks
+	block     []byte // body of a SIMD chunk, from simdChunkBlock
+	phrase    bool   // a SIMD block that uses the phrase book
+	d, sd     *Dict  // block dictionary and the stream dictionary
+	limit     int
+	blockSize int
+	n         int    // decoded size
+	buf       []byte // compressed input, without checksum and block header
+	orgBuf    []byte // input buffer to return to toRead, nil for uncompressed blocks
+	out       []byte // decoded content of an uncompressed block
+	checksum  uint32
+	compCRC   bool           // a MinLZ block that checksums its compressed data
+	db        decBuf         // output buffer, empty for uncompressed blocks that decode in place
+	entry     chan io.Writer // the write slot of the block
+}
+
+// Kinds of dcJob.
+const (
+	dcSnappy = iota
+	dcMinLZ
+	dcSIMD
+	dcUncompressed
+)
+
 // DecodeConcurrent will decode the full stream to w.
 // This function should not be combined with reading, seeking or other operations.
 // Up to 'concurrent' goroutines will be used.
@@ -961,6 +989,10 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 	for i := 0; i < concurrent; i++ {
 		reUse <- make(chan io.Writer, 1)
 	}
+	// Jobs carry each data chunk to a worker, which hands its output to writeBuf to write in stream order.
+	// The workers stay for the whole stream, so they grow their stacks for the SIMD decoder once, not per block.
+	jobs := make(chan dcJob, concurrent+1)
+	var workersWG sync.WaitGroup
 	// One more in+out block than goroutines, so we can read ahead by one.
 	// Buffers are allocated when the block size is known, unless kept from an earlier call.
 	for i := 0; i <= concurrent; i++ {
@@ -1032,10 +1064,97 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 	go writeBuf(decBuf{}, nil, seed, nil)
 	seed <- w
 
+	// A worker decodes blocks until the jobs end.
+	worker := func() {
+		for j := range jobs {
+			switch j.kind {
+			case dcSnappy:
+				dst, cl := j.db.room(j.n, j.sd, j.limit, j.blockSize)
+				decoded := dst[cl:]
+				_, err := s2.Decode(decoded, j.buf)
+				toRead <- j.orgBuf
+				if err != nil {
+					writtenBlocks <- j.db
+					writeBuf(decBuf{}, nil, j.entry, err)
+					continue
+				}
+				if !r.ignoreCRC && crc(decoded) != j.checksum {
+					writtenBlocks <- j.db
+					writeBuf(decBuf{}, nil, j.entry, ErrCRC)
+					continue
+				}
+				writeBuf(j.db, decoded, j.entry, nil)
+			case dcMinLZ:
+				dst, cl := j.db.room(j.n, j.sd, j.limit, j.blockSize)
+				decoded := dst[cl:]
+				ok := decodeMinLZBlock(dst, cl, j.buf, j.typ, j.d)
+				var actualChecksum uint32
+				if ok && !r.ignoreCRC && j.compCRC {
+					actualChecksum = crc(j.buf)
+				}
+				toRead <- j.orgBuf
+				if !ok {
+					if debug {
+						fmt.Println("ERR: Decoder failed")
+					}
+					writtenBlocks <- j.db
+					writeBuf(decBuf{}, nil, j.entry, ErrCorrupt)
+					continue
+				}
+				if !r.ignoreCRC && !j.compCRC {
+					actualChecksum = crc(decoded)
+				}
+				if !r.ignoreCRC && actualChecksum != j.checksum {
+					if debug {
+						fmt.Println("ERR: CRC mismatch", crc(decoded), j.checksum)
+					}
+					writtenBlocks <- j.db
+					writeBuf(decBuf{}, nil, j.entry, ErrCRC)
+					continue
+				}
+				writeBuf(j.db, decoded, j.entry, nil)
+			case dcSIMD:
+				dst, cl := j.db.room(j.n, j.sd, j.limit, j.blockSize)
+				decoded := dst[cl:]
+				if j.d == nil {
+					dst = decoded
+				}
+				err := decodeSIMDChunkDict(dst, j.buf, j.block, j.d, j.phrase, r.ignoreCRC)
+				toRead <- j.orgBuf
+				if err != nil {
+					writtenBlocks <- j.db
+					writeBuf(decBuf{}, nil, j.entry, err)
+					continue
+				}
+				writeBuf(j.db, decoded, j.entry, nil)
+			case dcUncompressed:
+				if !r.ignoreCRC && crc(j.out) != j.checksum {
+					writtenBlocks <- j.db
+					writeBuf(decBuf{}, nil, j.entry, ErrCRC)
+					continue
+				}
+				writeBuf(j.db, j.out, j.entry, nil)
+			}
+		}
+	}
+	// send queues a job. Each of the first jobs starts a worker, so short streams don't start all of them.
+	workers := 0
+	send := func(j dcJob) {
+		if workers < concurrent {
+			workers++
+			workersWG.Go(worker)
+		}
+		jobs <- j
+	}
+
 	// Cleanup
 	defer func() {
 		close(queue)
 		wg.Wait()
+		// Workers finish the jobs the loop sent; their blocks were fully read, so they are
+		// written like the queued blocks before them.
+		close(jobs)
+		workersWG.Wait()
 		// Queued blocks come before a read error in the stream, so they are written, and their errors come first.
 		if r.err != nil {
 			setErr(r.err)
@@ -1126,30 +1245,12 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 				r.err = ErrTooLarge
 				return 0, r.err
 			}
-			wg.Add(1)
-
 			db := <-writtenBlocks
 			entry := <-reUse
 			queue <- entry
 			r.blockStart += int64(n)
-			go func() {
-				defer wg.Done()
-				dst, cl := db.room(n, sd, limit, blockSize)
-				decoded := dst[cl:]
-				_, err := s2.Decode(decoded, buf)
-				toRead <- orgBuf
-				if err != nil {
-					writtenBlocks <- db
-					writeBuf(decBuf{}, nil, entry, err)
-					return
-				}
-				if !r.ignoreCRC && crc(decoded) != checksum {
-					writtenBlocks <- db
-					writeBuf(decBuf{}, nil, entry, ErrCRC)
-					return
-				}
-				writeBuf(db, decoded, entry, nil)
-			}()
+			send(dcJob{kind: dcSnappy, n: n, buf: buf, orgBuf: orgBuf, checksum: checksum,
+				db: db, entry: entry, sd: sd, limit: limit, blockSize: blockSize})
 			continue
 		case chunkTypeMinLZCompressedData, chunkTypeMinLZCompressedDataCompCRC:
 			r.blockStart += int64(r.j)
@@ -1198,43 +1299,12 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 				return 0, r.err
 			}
 
-			wg.Add(1)
-
 			db := <-writtenBlocks
 			entry := <-reUse
 			queue <- entry
-			go func() {
-				defer wg.Done()
-				dst, cl := db.room(n, sd, limit, blockSize)
-				decoded := dst[cl:]
-				ok := decodeMinLZBlock(dst, cl, buf, typ, d)
-				var actualChecksum uint32
-				if ok && !r.ignoreCRC && chunkType == chunkTypeMinLZCompressedDataCompCRC {
-					actualChecksum = crc(buf)
-				}
-
-				toRead <- orgBuf
-				if !ok {
-					if debug {
-						fmt.Println("ERR: Decoder failed")
-					}
-					writtenBlocks <- db
-					writeBuf(decBuf{}, nil, entry, ErrCorrupt)
-					return
-				}
-				if !r.ignoreCRC && chunkType != chunkTypeMinLZCompressedDataCompCRC {
-					actualChecksum = crc(decoded)
-				}
-				if !r.ignoreCRC && actualChecksum != checksum {
-					if debug {
-						fmt.Println("ERR: CRC mismatch", crc(decoded), checksum)
-					}
-					writtenBlocks <- db
-					writeBuf(decBuf{}, nil, entry, ErrCRC)
-					return
-				}
-				writeBuf(db, decoded, entry, nil)
-			}()
+			send(dcJob{kind: dcMinLZ, typ: typ, d: d, n: n, buf: buf, orgBuf: orgBuf,
+				checksum: checksum, compCRC: chunkType == chunkTypeMinLZCompressedDataCompCRC,
+				db: db, entry: entry, sd: sd, limit: limit, blockSize: blockSize})
 			continue
 		case chunkTypeMinLZSIMD:
 			r.blockStart += int64(r.j)
@@ -1262,26 +1332,12 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 			}
 			r.blockStart += int64(n)
 
-			wg.Add(1)
 			db := <-writtenBlocks
 			entry := <-reUse
 			queue <- entry
-			go func() {
-				defer wg.Done()
-				dst, cl := db.room(n, sd, limit, blockSize)
-				decoded := dst[cl:]
-				if d == nil {
-					dst = decoded
-				}
-				err := decodeSIMDChunkDict(dst, buf, block, d, typ == simdPhraseBlockType, r.ignoreCRC)
-				toRead <- orgBuf
-				if err != nil {
-					writtenBlocks <- db
-					writeBuf(decBuf{}, nil, entry, err)
-					return
-				}
-				writeBuf(db, decoded, entry, nil)
-			}()
+			send(dcJob{kind: dcSIMD, typ: typ, block: block, phrase: typ == simdPhraseBlockType,
+				d: d, n: n, buf: buf, orgBuf: orgBuf, db: db, entry: entry,
+				sd: sd, limit: limit, blockSize: blockSize})
 			continue
 		case chunkTypeUncompressedData:
 			// Section 4.3. Uncompressed data (chunk type 0x01).
@@ -1319,19 +1375,10 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 			if !r.readFull(buf, false) {
 				return 0, r.err
 			}
-			wg.Add(1)
 			entry := <-reUse
 			queue <- entry
-			// The checksum takes as long as reading the chunk, so it runs with the writer, not here.
-			go func() {
-				defer wg.Done()
-				if !r.ignoreCRC && crc(buf) != checksum {
-					writtenBlocks <- db
-					writeBuf(decBuf{}, nil, entry, ErrCRC)
-					return
-				}
-				writeBuf(db, buf, entry, nil)
-			}()
+			send(dcJob{kind: dcUncompressed, n: n, out: buf, checksum: checksum,
+				db: db, entry: entry, sd: sd, limit: limit, blockSize: blockSize})
 			continue
 		case chunkTypeEOF:
 			if chunkLen != 0 {
