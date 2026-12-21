@@ -1092,7 +1092,8 @@ func waitGoroutines(t *testing.T, n int) {
 
 // TestDecodeConcurrentWriteError checks that a failed or short write ends DecodeConcurrent with its error, counting
 // every byte written and with no write after it, at every block and with no goroutine left running.
-// The Reader must keep the error, and not as io.EOF, which later calls take as the end of the stream.
+// The Reader must keep the error, and io.EOF as io.ErrUnexpectedEOF, since later calls take io.EOF as the end of the
+// stream. A WriteTo after a failed one must write nothing.
 func TestDecodeConcurrentWriteError(t *testing.T) {
 	const blockSize, blocks = 64 << 10, 12
 	data := seekTestData(blocks*blockSize, 1)
@@ -1120,25 +1121,43 @@ func TestDecodeConcurrentWriteError(t *testing.T) {
 				if err != wantErr || n != int64(want) || fw.after || !bytes.Equal(fw.buf.Bytes(), data[:want]) {
 					t.Fatalf("cpu%d, fail at %d, %s: err %v, n %d, wrote %d, written after %v", concurrent, fail, mode, err, n, fw.buf.Len(), fw.after)
 				}
-				if _, err := r.Read(make([]byte, 1)); err == nil || err == io.EOF {
-					t.Fatalf("cpu%d, fail at %d, %s: then Read: %v", concurrent, fail, mode, err)
+				if _, err := r.Read(make([]byte, 1)); err != keptErr(wantErr) {
+					t.Fatalf("cpu%d, fail at %d, %s: then Read: got %v, want %v", concurrent, fail, mode, err, keptErr(wantErr))
 				}
 			}
 		}
 	}
 	waitGoroutines(t, before)
 
-	// WriteTo first writes what Read left of a block.
-	r := NewReader(bytes.NewReader(stream))
-	if _, err := r.Read(make([]byte, 1)); err != nil {
-		t.Fatal(err)
+	// WriteTo first writes what Read left of a block. A second WriteTo must not write it again.
+	for _, mode := range []string{"partial", "eof"} {
+		r := NewReader(bytes.NewReader(stream))
+		if _, err := r.Read(make([]byte, 1)); err != nil {
+			t.Fatal(err)
+		}
+		wantErr := errFailWriter
+		if mode == "eof" {
+			wantErr = io.EOF
+		}
+		if _, err := r.WriteTo(&failWriter{mode: mode}); err != wantErr {
+			t.Fatalf("%s: WriteTo: got error %v, want %v", mode, err, wantErr)
+		}
+		var again bytes.Buffer
+		if n, err := r.WriteTo(&again); err != keptErr(wantErr) || n != 0 || again.Len() != 0 {
+			t.Fatalf("%s: WriteTo again: n %d, wrote %d, got error %v, want %v", mode, n, again.Len(), err, keptErr(wantErr))
+		}
+		if _, err := r.Read(make([]byte, 1)); err != keptErr(wantErr) {
+			t.Fatalf("%s: WriteTo, then Read: got %v, want %v", mode, err, keptErr(wantErr))
+		}
 	}
-	if _, err := r.WriteTo(&failWriter{mode: "eof"}); err != io.EOF {
-		t.Fatalf("WriteTo: got error %v, want io.EOF", err)
+}
+
+// keptErr is the error the Reader keeps after a write fails with err.
+func keptErr(err error) error {
+	if err == io.EOF {
+		return io.ErrUnexpectedEOF
 	}
-	if _, err := r.Read(make([]byte, 1)); err == nil || err == io.EOF {
-		t.Fatalf("WriteTo, then Read: %v", err)
-	}
+	return err
 }
 
 // TestDecodeConcurrentCallbackError checks that a callback error after some blocks ends DecodeConcurrent, AppendTo and

@@ -865,6 +865,10 @@ func (r *Reader) Read(p []byte) (int, error) {
 // when an error occurs. The return value n is the number of bytes
 // written. Any error encountered during the write is also returned.
 func (r *Reader) WriteTo(w io.Writer) (n int64, err error) {
+	// After a failed write, what is left of the block may have been written in part.
+	if r.err != nil && r.err != io.EOF {
+		return 0, r.err
+	}
 	if r.i > 0 || r.j > 0 {
 		if r.i != r.j {
 			missing := r.decoded[r.i:r.j]
