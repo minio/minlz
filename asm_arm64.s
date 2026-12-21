@@ -84382,6 +84382,23 @@ decodeBlockAsm_remain_copy_done:
 
 decodeBlockAsm_remain_copy_overlap:
 	ADD R2, R6, R6
+	CMP $0x80, R2
+	BHS decodeBlockAsm_remain_copy_overlap_prefix
+	CMP $0x10, R8
+	BLO decodeBlockAsm_remain_copy_overlap_simple
+	CMP $0x10, R2
+	BLO decodeBlockAsm_remain_copy_overlap_simple
+
+decodeBlockAsm_remain_copy_overlap_exact16:
+	FMOVQ (R3), F0
+	FMOVQ F0, (R5)
+	ADD   $0x10, R3, R3
+	ADD   $0x10, R5, R5
+	SUB   $0x10, R2, R2
+	CMP   $0x10, R2
+	BHS   decodeBlockAsm_remain_copy_overlap_exact16
+	TST   R2, R2
+	BEQ   decodeBlockAsm_remain_copy_overlap_finished
 
 decodeBlockAsm_remain_copy_overlap_simple:
 	MOVBU (R3), R16
@@ -84391,7 +84408,131 @@ decodeBlockAsm_remain_copy_overlap_simple:
 	ADD   $1, R5, R5
 	SUBS  $1, R2, R2
 	BNE   decodeBlockAsm_remain_copy_overlap_simple
-	JMP   decodeBlockAsm_remain_loop
+
+decodeBlockAsm_remain_copy_overlap_finished:
+	JMP decodeBlockAsm_remain_loop
+
+decodeBlockAsm_remain_copy_overlap_prefix:
+	MOVD R8, R9
+
+decodeBlockAsm_remain_copy_overlap_prefix_loop:
+	MOVD R9, R10
+	CMP  R2, R10
+	BLS  decodeBlockAsm_remain_copy_overlap_prefix_size
+	MOVD R2, R10
+
+decodeBlockAsm_remain_copy_overlap_prefix_size:
+	CMP $0x40, R10
+	BLO decodeBlockAsm_remain_copy_overlap_prefix_short
+
+	// genMemMoveLong
+	MOVD    R3, R11
+	MOVD    R5, R12
+	MOVD    R10, R13
+	PCALIGN $0x10
+
+decodeBlockAsm_remain_overlap_prefixlarge_big_loop_back:
+	FMOVQ (R11), F0
+	FMOVQ 16(R11), F1
+	FMOVQ F0, (R12)
+	FMOVQ F1, 16(R12)
+	ADD   $0x20, R11, R11
+	ADD   $0x20, R12, R12
+	SUB   $0x20, R13, R13
+	CMP   $0x20, R13
+	BHS   decodeBlockAsm_remain_overlap_prefixlarge_big_loop_back
+	ADD   R10, R3, R15
+	FMOVQ -32(R15), F0
+	ADD   R10, R3, R15
+	FMOVQ -16(R15), F1
+	ADD   R10, R5, R15
+	FMOVQ F0, -32(R15)
+	ADD   R10, R5, R15
+	FMOVQ F1, -16(R15)
+	JMP   decodeBlockAsm_remain_copy_overlap_prefix_done
+
+decodeBlockAsm_remain_copy_overlap_prefix_short:
+	// genMemMoveShort
+	// margin: 0, min move: 1
+	CMP $0x03, R10
+	BLO decodeBlockAsm_remain_overlap_prefix_memmove_move_1or2
+	BEQ decodeBlockAsm_remain_overlap_prefix_memmove_move_3
+	CMP $0x08, R10
+	BLS decodeBlockAsm_remain_overlap_prefix_memmove_move_4through8
+	CMP $0x10, R10
+	BLS decodeBlockAsm_remain_overlap_prefix_memmove_move_8through16
+	CMP $0x20, R10
+	BLS decodeBlockAsm_remain_overlap_prefix_memmove_move_17through32
+	JMP decodeBlockAsm_remain_overlap_prefix_memmove_move_33through64
+
+decodeBlockAsm_remain_overlap_prefix_memmove_move_1or2:
+	MOVBU (R3), R16
+	BFI   $0, R16, $8, R11
+	ADD   R10, R3, R15
+	MOVBU -1(R15), R16
+	BFI   $0, R16, $8, R12
+	MOVB  R11, (R5)
+	ADD   R10, R5, R15
+	MOVB  R12, -1(R15)
+	JMP   decodeBlockAsm_remain_copy_overlap_prefix_done
+
+decodeBlockAsm_remain_overlap_prefix_memmove_move_3:
+	MOVHU (R3), R16
+	BFI   $0, R16, $16, R11
+	MOVBU 2(R3), R16
+	BFI   $0, R16, $8, R12
+	MOVH  R11, (R5)
+	MOVB  R12, 2(R5)
+	JMP   decodeBlockAsm_remain_copy_overlap_prefix_done
+
+decodeBlockAsm_remain_overlap_prefix_memmove_move_4through8:
+	MOVWU (R3), R11
+	ADD   R10, R3, R15
+	MOVWU -4(R15), R12
+	MOVW  R11, (R5)
+	ADD   R10, R5, R15
+	MOVW  R12, -4(R15)
+	JMP   decodeBlockAsm_remain_copy_overlap_prefix_done
+	PCALIGN $0x10
+
+decodeBlockAsm_remain_overlap_prefix_memmove_move_8through16:
+	MOVD (R3), R11
+	ADD  R10, R3, R15
+	MOVD -8(R15), R12
+	MOVD R11, (R5)
+	ADD  R10, R5, R15
+	MOVD R12, -8(R15)
+	JMP  decodeBlockAsm_remain_copy_overlap_prefix_done
+
+decodeBlockAsm_remain_overlap_prefix_memmove_move_17through32:
+	FMOVQ (R3), F0
+	FMOVQ F0, (R5)
+	ADD   R10, R3, R15
+	FMOVQ -16(R15), F0
+	ADD   R10, R5, R15
+	FMOVQ F0, -16(R15)
+	JMP   decodeBlockAsm_remain_copy_overlap_prefix_done
+
+decodeBlockAsm_remain_overlap_prefix_memmove_move_33through64:
+	FMOVQ (R3), F0
+	FMOVQ F0, (R5)
+	FMOVQ 16(R3), F0
+	FMOVQ F0, 16(R5)
+	ADD   R10, R3, R15
+	FMOVQ -32(R15), F0
+	ADD   R10, R5, R15
+	FMOVQ F0, -32(R15)
+	ADD   R10, R3, R15
+	FMOVQ -16(R15), F0
+	ADD   R10, R5, R15
+	FMOVQ F0, -16(R15)
+
+decodeBlockAsm_remain_copy_overlap_prefix_done:
+	ADD  R10, R5, R5
+	SUBS R10, R2, R2
+	BEQ  decodeBlockAsm_remain_copy_overlap_finished
+	ADD  R10, R9, R9
+	JMP  decodeBlockAsm_remain_copy_overlap_prefix_loop
 
 decodeBlockAsm_remain_end_copy:
 decodeBlockAsm_remain_end_done:
@@ -85745,6 +85886,23 @@ decodeBlockDictAsm_remain_copy_done:
 
 decodeBlockDictAsm_remain_copy_overlap:
 	ADD R2, R6, R6
+	CMP $0x80, R2
+	BHS decodeBlockDictAsm_remain_copy_overlap_prefix
+	CMP $0x10, R8
+	BLO decodeBlockDictAsm_remain_copy_overlap_simple
+	CMP $0x10, R2
+	BLO decodeBlockDictAsm_remain_copy_overlap_simple
+
+decodeBlockDictAsm_remain_copy_overlap_exact16:
+	FMOVQ (R3), F0
+	FMOVQ F0, (R5)
+	ADD   $0x10, R3, R3
+	ADD   $0x10, R5, R5
+	SUB   $0x10, R2, R2
+	CMP   $0x10, R2
+	BHS   decodeBlockDictAsm_remain_copy_overlap_exact16
+	TST   R2, R2
+	BEQ   decodeBlockDictAsm_remain_copy_overlap_finished
 
 decodeBlockDictAsm_remain_copy_overlap_simple:
 	MOVBU (R3), R16
@@ -85754,7 +85912,131 @@ decodeBlockDictAsm_remain_copy_overlap_simple:
 	ADD   $1, R5, R5
 	SUBS  $1, R2, R2
 	BNE   decodeBlockDictAsm_remain_copy_overlap_simple
-	JMP   decodeBlockDictAsm_remain_loop
+
+decodeBlockDictAsm_remain_copy_overlap_finished:
+	JMP decodeBlockDictAsm_remain_loop
+
+decodeBlockDictAsm_remain_copy_overlap_prefix:
+	MOVD R8, R9
+
+decodeBlockDictAsm_remain_copy_overlap_prefix_loop:
+	MOVD R9, R10
+	CMP  R2, R10
+	BLS  decodeBlockDictAsm_remain_copy_overlap_prefix_size
+	MOVD R2, R10
+
+decodeBlockDictAsm_remain_copy_overlap_prefix_size:
+	CMP $0x40, R10
+	BLO decodeBlockDictAsm_remain_copy_overlap_prefix_short
+
+	// genMemMoveLong
+	MOVD    R3, R11
+	MOVD    R5, R12
+	MOVD    R10, R13
+	PCALIGN $0x10
+
+decodeBlockDictAsm_remain_overlap_prefixlarge_big_loop_back:
+	FMOVQ (R11), F0
+	FMOVQ 16(R11), F1
+	FMOVQ F0, (R12)
+	FMOVQ F1, 16(R12)
+	ADD   $0x20, R11, R11
+	ADD   $0x20, R12, R12
+	SUB   $0x20, R13, R13
+	CMP   $0x20, R13
+	BHS   decodeBlockDictAsm_remain_overlap_prefixlarge_big_loop_back
+	ADD   R10, R3, R15
+	FMOVQ -32(R15), F0
+	ADD   R10, R3, R15
+	FMOVQ -16(R15), F1
+	ADD   R10, R5, R15
+	FMOVQ F0, -32(R15)
+	ADD   R10, R5, R15
+	FMOVQ F1, -16(R15)
+	JMP   decodeBlockDictAsm_remain_copy_overlap_prefix_done
+
+decodeBlockDictAsm_remain_copy_overlap_prefix_short:
+	// genMemMoveShort
+	// margin: 0, min move: 1
+	CMP $0x03, R10
+	BLO decodeBlockDictAsm_remain_overlap_prefix_memmove_move_1or2
+	BEQ decodeBlockDictAsm_remain_overlap_prefix_memmove_move_3
+	CMP $0x08, R10
+	BLS decodeBlockDictAsm_remain_overlap_prefix_memmove_move_4through8
+	CMP $0x10, R10
+	BLS decodeBlockDictAsm_remain_overlap_prefix_memmove_move_8through16
+	CMP $0x20, R10
+	BLS decodeBlockDictAsm_remain_overlap_prefix_memmove_move_17through32
+	JMP decodeBlockDictAsm_remain_overlap_prefix_memmove_move_33through64
+
+decodeBlockDictAsm_remain_overlap_prefix_memmove_move_1or2:
+	MOVBU (R3), R16
+	BFI   $0, R16, $8, R11
+	ADD   R10, R3, R15
+	MOVBU -1(R15), R16
+	BFI   $0, R16, $8, R12
+	MOVB  R11, (R5)
+	ADD   R10, R5, R15
+	MOVB  R12, -1(R15)
+	JMP   decodeBlockDictAsm_remain_copy_overlap_prefix_done
+
+decodeBlockDictAsm_remain_overlap_prefix_memmove_move_3:
+	MOVHU (R3), R16
+	BFI   $0, R16, $16, R11
+	MOVBU 2(R3), R16
+	BFI   $0, R16, $8, R12
+	MOVH  R11, (R5)
+	MOVB  R12, 2(R5)
+	JMP   decodeBlockDictAsm_remain_copy_overlap_prefix_done
+
+decodeBlockDictAsm_remain_overlap_prefix_memmove_move_4through8:
+	MOVWU (R3), R11
+	ADD   R10, R3, R15
+	MOVWU -4(R15), R12
+	MOVW  R11, (R5)
+	ADD   R10, R5, R15
+	MOVW  R12, -4(R15)
+	JMP   decodeBlockDictAsm_remain_copy_overlap_prefix_done
+	PCALIGN $0x10
+
+decodeBlockDictAsm_remain_overlap_prefix_memmove_move_8through16:
+	MOVD (R3), R11
+	ADD  R10, R3, R15
+	MOVD -8(R15), R12
+	MOVD R11, (R5)
+	ADD  R10, R5, R15
+	MOVD R12, -8(R15)
+	JMP  decodeBlockDictAsm_remain_copy_overlap_prefix_done
+
+decodeBlockDictAsm_remain_overlap_prefix_memmove_move_17through32:
+	FMOVQ (R3), F0
+	FMOVQ F0, (R5)
+	ADD   R10, R3, R15
+	FMOVQ -16(R15), F0
+	ADD   R10, R5, R15
+	FMOVQ F0, -16(R15)
+	JMP   decodeBlockDictAsm_remain_copy_overlap_prefix_done
+
+decodeBlockDictAsm_remain_overlap_prefix_memmove_move_33through64:
+	FMOVQ (R3), F0
+	FMOVQ F0, (R5)
+	FMOVQ 16(R3), F0
+	FMOVQ F0, 16(R5)
+	ADD   R10, R3, R15
+	FMOVQ -32(R15), F0
+	ADD   R10, R5, R15
+	FMOVQ F0, -32(R15)
+	ADD   R10, R3, R15
+	FMOVQ -16(R15), F0
+	ADD   R10, R5, R15
+	FMOVQ F0, -16(R15)
+
+decodeBlockDictAsm_remain_copy_overlap_prefix_done:
+	ADD  R10, R5, R5
+	SUBS R10, R2, R2
+	BEQ  decodeBlockDictAsm_remain_copy_overlap_finished
+	ADD  R10, R9, R9
+	JMP  decodeBlockDictAsm_remain_copy_overlap_prefix_loop
 
 decodeBlockDictAsm_remain_end_copy:
 decodeBlockDictAsm_remain_end_done:
@@ -87411,6 +87693,23 @@ decodeBlockDictBookAsm_remain_copy_done:
 
 decodeBlockDictBookAsm_remain_copy_overlap:
 	ADD R2, R6, R6
+	CMP $0x80, R2
+	BHS decodeBlockDictBookAsm_remain_copy_overlap_prefix
+	CMP $0x10, R8
+	BLO decodeBlockDictBookAsm_remain_copy_overlap_simple
+	CMP $0x10, R2
+	BLO decodeBlockDictBookAsm_remain_copy_overlap_simple
+
+decodeBlockDictBookAsm_remain_copy_overlap_exact16:
+	FMOVQ (R3), F0
+	FMOVQ F0, (R5)
+	ADD   $0x10, R3, R3
+	ADD   $0x10, R5, R5
+	SUB   $0x10, R2, R2
+	CMP   $0x10, R2
+	BHS   decodeBlockDictBookAsm_remain_copy_overlap_exact16
+	TST   R2, R2
+	BEQ   decodeBlockDictBookAsm_remain_copy_overlap_finished
 
 decodeBlockDictBookAsm_remain_copy_overlap_simple:
 	MOVBU (R3), R16
@@ -87420,7 +87719,131 @@ decodeBlockDictBookAsm_remain_copy_overlap_simple:
 	ADD   $1, R5, R5
 	SUBS  $1, R2, R2
 	BNE   decodeBlockDictBookAsm_remain_copy_overlap_simple
-	JMP   decodeBlockDictBookAsm_remain_loop
+
+decodeBlockDictBookAsm_remain_copy_overlap_finished:
+	JMP decodeBlockDictBookAsm_remain_loop
+
+decodeBlockDictBookAsm_remain_copy_overlap_prefix:
+	MOVD R8, R9
+
+decodeBlockDictBookAsm_remain_copy_overlap_prefix_loop:
+	MOVD R9, R10
+	CMP  R2, R10
+	BLS  decodeBlockDictBookAsm_remain_copy_overlap_prefix_size
+	MOVD R2, R10
+
+decodeBlockDictBookAsm_remain_copy_overlap_prefix_size:
+	CMP $0x40, R10
+	BLO decodeBlockDictBookAsm_remain_copy_overlap_prefix_short
+
+	// genMemMoveLong
+	MOVD    R3, R11
+	MOVD    R5, R12
+	MOVD    R10, R13
+	PCALIGN $0x10
+
+decodeBlockDictBookAsm_remain_overlap_prefixlarge_big_loop_back:
+	FMOVQ (R11), F0
+	FMOVQ 16(R11), F1
+	FMOVQ F0, (R12)
+	FMOVQ F1, 16(R12)
+	ADD   $0x20, R11, R11
+	ADD   $0x20, R12, R12
+	SUB   $0x20, R13, R13
+	CMP   $0x20, R13
+	BHS   decodeBlockDictBookAsm_remain_overlap_prefixlarge_big_loop_back
+	ADD   R10, R3, R15
+	FMOVQ -32(R15), F0
+	ADD   R10, R3, R15
+	FMOVQ -16(R15), F1
+	ADD   R10, R5, R15
+	FMOVQ F0, -32(R15)
+	ADD   R10, R5, R15
+	FMOVQ F1, -16(R15)
+	JMP   decodeBlockDictBookAsm_remain_copy_overlap_prefix_done
+
+decodeBlockDictBookAsm_remain_copy_overlap_prefix_short:
+	// genMemMoveShort
+	// margin: 0, min move: 1
+	CMP $0x03, R10
+	BLO decodeBlockDictBookAsm_remain_overlap_prefix_memmove_move_1or2
+	BEQ decodeBlockDictBookAsm_remain_overlap_prefix_memmove_move_3
+	CMP $0x08, R10
+	BLS decodeBlockDictBookAsm_remain_overlap_prefix_memmove_move_4through8
+	CMP $0x10, R10
+	BLS decodeBlockDictBookAsm_remain_overlap_prefix_memmove_move_8through16
+	CMP $0x20, R10
+	BLS decodeBlockDictBookAsm_remain_overlap_prefix_memmove_move_17through32
+	JMP decodeBlockDictBookAsm_remain_overlap_prefix_memmove_move_33through64
+
+decodeBlockDictBookAsm_remain_overlap_prefix_memmove_move_1or2:
+	MOVBU (R3), R16
+	BFI   $0, R16, $8, R11
+	ADD   R10, R3, R15
+	MOVBU -1(R15), R16
+	BFI   $0, R16, $8, R12
+	MOVB  R11, (R5)
+	ADD   R10, R5, R15
+	MOVB  R12, -1(R15)
+	JMP   decodeBlockDictBookAsm_remain_copy_overlap_prefix_done
+
+decodeBlockDictBookAsm_remain_overlap_prefix_memmove_move_3:
+	MOVHU (R3), R16
+	BFI   $0, R16, $16, R11
+	MOVBU 2(R3), R16
+	BFI   $0, R16, $8, R12
+	MOVH  R11, (R5)
+	MOVB  R12, 2(R5)
+	JMP   decodeBlockDictBookAsm_remain_copy_overlap_prefix_done
+
+decodeBlockDictBookAsm_remain_overlap_prefix_memmove_move_4through8:
+	MOVWU (R3), R11
+	ADD   R10, R3, R15
+	MOVWU -4(R15), R12
+	MOVW  R11, (R5)
+	ADD   R10, R5, R15
+	MOVW  R12, -4(R15)
+	JMP   decodeBlockDictBookAsm_remain_copy_overlap_prefix_done
+	PCALIGN $0x10
+
+decodeBlockDictBookAsm_remain_overlap_prefix_memmove_move_8through16:
+	MOVD (R3), R11
+	ADD  R10, R3, R15
+	MOVD -8(R15), R12
+	MOVD R11, (R5)
+	ADD  R10, R5, R15
+	MOVD R12, -8(R15)
+	JMP  decodeBlockDictBookAsm_remain_copy_overlap_prefix_done
+
+decodeBlockDictBookAsm_remain_overlap_prefix_memmove_move_17through32:
+	FMOVQ (R3), F0
+	FMOVQ F0, (R5)
+	ADD   R10, R3, R15
+	FMOVQ -16(R15), F0
+	ADD   R10, R5, R15
+	FMOVQ F0, -16(R15)
+	JMP   decodeBlockDictBookAsm_remain_copy_overlap_prefix_done
+
+decodeBlockDictBookAsm_remain_overlap_prefix_memmove_move_33through64:
+	FMOVQ (R3), F0
+	FMOVQ F0, (R5)
+	FMOVQ 16(R3), F0
+	FMOVQ F0, 16(R5)
+	ADD   R10, R3, R15
+	FMOVQ -32(R15), F0
+	ADD   R10, R5, R15
+	FMOVQ F0, -32(R15)
+	ADD   R10, R3, R15
+	FMOVQ -16(R15), F0
+	ADD   R10, R5, R15
+	FMOVQ F0, -16(R15)
+
+decodeBlockDictBookAsm_remain_copy_overlap_prefix_done:
+	ADD  R10, R5, R5
+	SUBS R10, R2, R2
+	BEQ  decodeBlockDictBookAsm_remain_copy_overlap_finished
+	ADD  R10, R9, R9
+	JMP  decodeBlockDictBookAsm_remain_copy_overlap_prefix_loop
 
 decodeBlockDictBookAsm_remain_end_copy:
 decodeBlockDictBookAsm_remain_end_done:
@@ -87477,38 +87900,38 @@ decodeBlockRelocAsm_fast_loop_nofetch:
 	PCALIGN $0x10
 
 decodeBlockRelocAsm_fast_lits:
-	MOVWU R10, R21
-	LSRW  $0x01, R21, R21
+	MOVWU R10, R11
+	LSRW  $0x01, R11, R11
 	CMPW  $0x3a, R10
 	BLO   decodeBlockRelocAsm_fast_lit_0
-	CMPW  $0x1e, R21
-	MOVBU 1(R7), R21
+	CMPW  $0x1e, R11
+	MOVBU 1(R7), R11
 	MOVHU 1(R7), R12
 	BHI   decodeBlockRelocAsm_fast_lit_3
 	MOVD  $0x00000002, R13
 	MOVD  $0x00000003, R9
 	CSEL  EQ, R9, R13, R13
-	CSELW EQ, R12, R21, R21
+	CSELW EQ, R12, R11, R11
 	ADD   R13, R7, R7
 	JMP   decodeBlockRelocAsm_fast_litcopy_long
 	PCALIGN $0x10
 
 decodeBlockRelocAsm_fast_lit_0:
 	ADD  $1, R7, R7
-	ADDW $1, R21, R21
+	ADDW $1, R11, R11
 	TBNZ $0x00, R10, decodeBlockRelocAsm_fast_copy_exec_short
-	ADD  R21, R5, R9
+	ADD  R11, R5, R9
 	CMP  R1, R9
 	BHI  corrupt
-	ADD  R21, R7, R9
+	ADD  R11, R7, R9
 	CMP  R2, R9
 	BHI  corrupt
 
 	// genMemMoveShort
 	// margin: 19, min move: 1
-	CMP $0x10, R21
+	CMP $0x10, R11
 	BLS decodeBlockRelocAsm_fast_lit_0_copy_memmove_move_8through16
-	CMP $0x20, R21
+	CMP $0x20, R11
 	BLS decodeBlockRelocAsm_fast_lit_0_copy_memmove_move_17through32
 	JMP decodeBlockRelocAsm_fast_lit_0_copy_memmove_move_33through64
 	PCALIGN $0x10
@@ -87521,9 +87944,9 @@ decodeBlockRelocAsm_fast_lit_0_copy_memmove_move_8through16:
 decodeBlockRelocAsm_fast_lit_0_copy_memmove_move_17through32:
 	FMOVQ (R7), F0
 	FMOVQ F0, (R5)
-	ADD   R21, R7, R15
+	ADD   R11, R7, R15
 	FMOVQ -16(R15), F0
-	ADD   R21, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -16(R15)
 	JMP   decodeBlockRelocAsm_fast_litcopy_done
 
@@ -87532,37 +87955,37 @@ decodeBlockRelocAsm_fast_lit_0_copy_memmove_move_33through64:
 	FMOVQ F0, (R5)
 	FMOVQ 16(R7), F0
 	FMOVQ F0, 16(R5)
-	ADD   R21, R7, R15
+	ADD   R11, R7, R15
 	FMOVQ -32(R15), F0
-	ADD   R21, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -32(R15)
-	ADD   R21, R7, R15
+	ADD   R11, R7, R15
 	FMOVQ -16(R15), F0
-	ADD   R21, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -16(R15)
 	JMP   decodeBlockRelocAsm_fast_litcopy_done
 
 decodeBlockRelocAsm_fast_lit_3:
-	MOVWU (R7), R21
+	MOVWU (R7), R11
 	ADD   $0x04, R7, R7
-	LSRW  $0x08, R21, R21
+	LSRW  $0x08, R11, R11
 
 decodeBlockRelocAsm_fast_litcopy_long:
-	ADD  $30, R21, R21
+	ADD  $30, R11, R11
 	TBNZ $0x00, R10, decodeBlockRelocAsm_fast_copy_exec
-	ADD  R21, R5, R9
+	ADD  R11, R5, R9
 	CMP  R1, R9
 	BHI  corrupt
-	ADD  R21, R7, R9
+	ADD  R11, R7, R9
 	CMP  R2, R9
 	BHI  corrupt
-	CMPW $0x40, R21
+	CMPW $0x40, R11
 	BLS  decodeBlockRelocAsm_fast_litcopy_short_reduced
 
 	// genMemMoveLong
 	MOVD    R7, R9
 	MOVD    R5, R10
-	MOVD    R21, R12
+	MOVD    R11, R12
 	PCALIGN $0x10
 
 decodeBlockRelocAsm_fast_litcopy_longlarge_big_loop_back:
@@ -87575,29 +87998,29 @@ decodeBlockRelocAsm_fast_litcopy_longlarge_big_loop_back:
 	SUB   $0x20, R12, R12
 	CMP   $0x20, R12
 	BHS   decodeBlockRelocAsm_fast_litcopy_longlarge_big_loop_back
-	ADD   R21, R7, R15
+	ADD   R11, R7, R15
 	FMOVQ -32(R15), F0
-	ADD   R21, R7, R15
+	ADD   R11, R7, R15
 	FMOVQ -16(R15), F1
-	ADD   R21, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -32(R15)
-	ADD   R21, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F1, -16(R15)
 	JMP   decodeBlockRelocAsm_fast_litcopy_done
 
 decodeBlockRelocAsm_fast_litcopy_short_reduced:
 	// genMemMoveShort
 	// margin: 16, min move: 30
-	CMP $0x20, R21
+	CMP $0x20, R11
 	BLS decodeBlockRelocAsm_fast_lit_longer_copy_memmove_move_17through32
 	JMP decodeBlockRelocAsm_fast_lit_longer_copy_memmove_move_33through64
 
 decodeBlockRelocAsm_fast_lit_longer_copy_memmove_move_17through32:
 	FMOVQ (R7), F0
 	FMOVQ F0, (R5)
-	ADD   R21, R7, R15
+	ADD   R11, R7, R15
 	FMOVQ -16(R15), F0
-	ADD   R21, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -16(R15)
 	JMP   decodeBlockRelocAsm_fast_litcopy_done
 
@@ -87606,19 +88029,19 @@ decodeBlockRelocAsm_fast_lit_longer_copy_memmove_move_33through64:
 	FMOVQ F0, (R5)
 	FMOVQ 16(R7), F0
 	FMOVQ F0, 16(R5)
-	ADD   R21, R7, R15
+	ADD   R11, R7, R15
 	FMOVQ -32(R15), F0
-	ADD   R21, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -32(R15)
-	ADD   R21, R7, R15
+	ADD   R11, R7, R15
 	FMOVQ -16(R15), F0
-	ADD   R21, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -16(R15)
 
 decodeBlockRelocAsm_fast_litcopy_done:
-	ADD   R21, R7, R7
-	ADD   R21, R5, R5
-	ADD   R21, R6, R6
+	ADD   R11, R7, R7
+	ADD   R11, R5, R5
+	ADD   R11, R6, R6
 	CMP   R0, R7
 	BHS   decodeBlockRelocAsm_fast_end_done
 	MOVBU (R7), R9
@@ -87639,62 +88062,62 @@ decodeBlockRelocAsm_fast_copy:
 decodeBlockRelocAsm_fast_copy_1:
 	MOVHU R12, R8
 	ADD   $0x02, R7, R7
-	ANDW  $0x0f, R10, R21
+	ANDW  $0x0f, R10, R11
 	LSRW  $0x06, R8, R8
 	ADDW  $1, R8, R8
 	LSRW  $0x10, R12, R12
 	ADD   $1, R7, R9
 	MOVBU R12, R10
-	ADDW  $0x04, R21, R21
+	ADDW  $0x04, R11, R11
 	ADD   $18, R10, R10
 	MOVWU R10, R10
-	CMPW  $0x13, R21
-	CSELW EQ, R10, R21, R21
+	CMPW  $0x13, R11
+	CSELW EQ, R10, R11, R11
 	CSEL  EQ, R9, R7, R7
 	JMP   decodeBlockRelocAsm_fast_copy_exec
 	PCALIGN $0x10
 
 decodeBlockRelocAsm_fast_copy_2:
-	MOVD  R10, R21
+	MOVD  R10, R11
 	LSRW  $0x08, R12, R12
 	CMPW  $0x3d, R10
 	BLO   decodeBlockRelocAsm_fast_copy_2_0_extra
 	BEQ   decodeBlockRelocAsm_fast_copy_2_1_extra
-	CMPW  $0x3f, R21
+	CMPW  $0x3f, R11
 	BLO   decodeBlockRelocAsm_fast_copy_2_2_extra
 	MOVHU 1(R7), R8
-	MOVWU 2(R7), R21
+	MOVWU 2(R7), R11
 	ADD   $0x06, R7, R7
-	LSRW  $0x08, R21, R21
-	ADD   $64, R21, R21
-	MOVWU R21, R21
+	LSRW  $0x08, R11, R11
+	ADD   $64, R11, R11
+	MOVWU R11, R11
 	ADD   $0x40, R8, R8
 	JMP   decodeBlockRelocAsm_fast_copy_exec_long_long
 
 decodeBlockRelocAsm_fast_copy_2_2_extra:
 	MOVHU 1(R7), R8
-	MOVHU 3(R7), R21
+	MOVHU 3(R7), R11
 	ADD   $0x05, R7, R7
-	ADD   $64, R21, R21
-	MOVWU R21, R21
+	ADD   $64, R11, R11
+	MOVWU R11, R11
 	ADD   $0x40, R8, R8
 	JMP   decodeBlockRelocAsm_fast_copy_exec_long_long
 
 decodeBlockRelocAsm_fast_copy_2_1_extra:
-	MOVWU R12, R21
-	LSRW  $0x10, R21, R21
+	MOVWU R12, R11
+	LSRW  $0x10, R11, R11
 	MOVHU R12, R8
 	ADD   $0x04, R7, R7
-	ADD   $64, R21, R21
-	MOVWU R21, R21
+	ADD   $64, R11, R11
+	MOVWU R11, R11
 	ADD   $0x40, R8, R8
 	JMP   decodeBlockRelocAsm_fast_copy_exec_long_long
 
 decodeBlockRelocAsm_fast_copy_2_0_extra:
 	MOVHU R12, R8
 	ADD   $3, R7, R7
-	ADD   $4, R21, R21
-	MOVWU R21, R21
+	ADD   $4, R11, R11
+	MOVWU R11, R11
 	ADD   $0x40, R8, R8
 	JMP   decodeBlockRelocAsm_fast_copy_short_no_ol
 	PCALIGN $0x10
@@ -87707,8 +88130,8 @@ decodeBlockRelocAsm_fast_copy_3:
 	TBNZ  $0x00, R10, decodeBlockRelocAsm_fast_copy3_read
 	LSRW  $0x03, R10, R10
 	ANDW  $0x07, R10, R10
-	ADD   $4, R10, R21
-	MOVWU R21, R21
+	ADD   $4, R10, R11
+	MOVWU R11, R11
 	LSRW  $0x08, R12, R12
 	MOVHU R12, R8
 	SUB   $1, R7, R7
@@ -87722,40 +88145,40 @@ decodeBlockRelocAsm_fast_copy_3:
 	JMP   decodeBlockRelocAsm_fast_copy_short_no_ol
 
 decodeBlockRelocAsm_fast_copy3_read:
-	MOVWU R8, R21
-	LSRW  $0x05, R21, R21
-	ANDW  $0x3f, R21, R21
+	MOVWU R8, R11
+	LSRW  $0x05, R11, R11
+	ANDW  $0x3f, R11, R11
 	LSRW  $0x0b, R8, R8
 	ADDW  $0x00010000, R8, R8
-	CMPW  $0x3d, R21
+	CMPW  $0x3d, R11
 	BLO   decodeBlockRelocAsm_fast_copy_3_0_extra
 	BEQ   decodeBlockRelocAsm_fast_copy_3_1_extra
-	CMPW  $0x3e, R21
+	CMPW  $0x3e, R11
 	BEQ   decodeBlockRelocAsm_fast_copy_3_2_extra
-	MOVWU -1(R7), R21
+	MOVWU -1(R7), R11
 	ADD   $0x03, R7, R7
-	LSRW  $0x08, R21, R21
-	ADD   $64, R21, R21
-	MOVWU R21, R21
+	LSRW  $0x08, R11, R11
+	ADD   $64, R11, R11
+	MOVWU R11, R11
 	JMP   decodeBlockRelocAsm_fast_copy_fused_long
 
 decodeBlockRelocAsm_fast_copy_3_2_extra:
-	MOVHU (R7), R21
+	MOVHU (R7), R11
 	ADD   $0x02, R7, R7
-	ADD   $64, R21, R21
-	MOVWU R21, R21
+	ADD   $64, R11, R11
+	MOVWU R11, R11
 	JMP   decodeBlockRelocAsm_fast_copy_fused_long
 
 decodeBlockRelocAsm_fast_copy_3_1_extra:
-	MOVBU (R7), R21
+	MOVBU (R7), R11
 	ADD   $0x01, R7, R7
-	ADD   $64, R21, R21
-	MOVWU R21, R21
+	ADD   $64, R11, R11
+	MOVWU R11, R11
 	JMP   decodeBlockRelocAsm_fast_copy_fused_long
 
 decodeBlockRelocAsm_fast_copy_3_0_extra:
-	ADD   $4, R21, R21
-	MOVWU R21, R21
+	ADD   $4, R11, R11
+	MOVWU R11, R11
 	MOVWU (R7), R10
 	MOVW  R10, (R5)
 	ADD   R9, R7, R7
@@ -87773,7 +88196,7 @@ decodeBlockRelocAsm_fast_copy_fused_long:
 	PCALIGN $0x10
 
 decodeBlockRelocAsm_fast_copy_exec_short:
-	ADD R21, R5, R9
+	ADD R11, R5, R9
 	CMP R1, R9
 	BHI corrupt
 
@@ -87786,9 +88209,9 @@ decodeBlockRelocAsm_fast_copy_exec_short:
 	CSEL  HS, R13, R10, R10
 	CMP   R19, R12
 	BGE   corrupt
-	CMP   R21, R12
+	CMP   R11, R12
 	BLO   decodeBlockRelocAsm_fast_copy_cross
-	CMPW  R21, R8
+	CMPW  R11, R8
 	BLO   decodeBlockRelocAsm_fast_copy_overlap
 	JMP   decodeBlockRelocAsm_fast_copy_short
 	PCALIGN $0x10
@@ -87801,9 +88224,9 @@ decodeBlockRelocAsm_fast_copy_exec_long_long:
 	CSEL HS, R9, R10, R10
 	CMP  R19, R12
 	BGE  corrupt
-	CMP  R21, R12
+	CMP  R11, R12
 	BLO  decodeBlockRelocAsm_fast_copy_cross
-	ADD  R21, R5, R9
+	ADD  R11, R5, R9
 	CMP  R1, R9
 	BHI  corrupt
 
@@ -87813,7 +88236,7 @@ decodeBlockRelocAsm_fast_copy_exec_long_long:
 	// genMemMoveLong
 	MOVD    R10, R12
 	MOVD    R5, R13
-	MOVD    R21, R14
+	MOVD    R11, R14
 	PCALIGN $0x10
 
 decodeBlockRelocAsm_fast_copy_long_longlarge_big_loop_back:
@@ -87826,13 +88249,13 @@ decodeBlockRelocAsm_fast_copy_long_longlarge_big_loop_back:
 	SUB   $0x20, R14, R14
 	CMP   $0x20, R14
 	BHS   decodeBlockRelocAsm_fast_copy_long_longlarge_big_loop_back
-	ADD   R21, R10, R15
+	ADD   R11, R10, R15
 	FMOVQ -32(R15), F0
-	ADD   R21, R10, R15
+	ADD   R11, R10, R15
 	FMOVQ -16(R15), F1
-	ADD   R21, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -32(R15)
-	ADD   R21, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F1, -16(R15)
 	JMP   decodeBlockRelocAsm_fast_copy_done
 	PCALIGN $0x10
@@ -87845,9 +88268,9 @@ decodeBlockRelocAsm_fast_copy_short_no_ol:
 	CSEL HS, R9, R10, R10
 	CMP  R19, R12
 	BGE  corrupt
-	CMP  R21, R12
+	CMP  R11, R12
 	BLO  decodeBlockRelocAsm_fast_copy_cross
-	ADD  R21, R5, R9
+	ADD  R11, R5, R9
 	CMP  R1, R9
 	BHI  corrupt
 
@@ -87856,9 +88279,9 @@ decodeBlockRelocAsm_fast_copy_short_no_ol:
 
 	// genMemMoveShort
 	// margin: 16, min move: 4
-	CMP $0x10, R21
+	CMP $0x10, R11
 	BLS decodeBlockRelocAsm_fast_copy_short_no_ol_memmove_move_8through16
-	CMP $0x20, R21
+	CMP $0x20, R11
 	BLS decodeBlockRelocAsm_fast_copy_short_no_ol_memmove_move_17through32
 	JMP decodeBlockRelocAsm_fast_copy_short_no_ol_memmove_move_33through64
 	PCALIGN $0x10
@@ -87871,9 +88294,9 @@ decodeBlockRelocAsm_fast_copy_short_no_ol_memmove_move_8through16:
 decodeBlockRelocAsm_fast_copy_short_no_ol_memmove_move_17through32:
 	FMOVQ (R10), F0
 	FMOVQ F0, (R5)
-	ADD   R21, R10, R15
+	ADD   R11, R10, R15
 	FMOVQ -16(R15), F0
-	ADD   R21, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -16(R15)
 	JMP   decodeBlockRelocAsm_fast_copy_done
 
@@ -87882,19 +88305,19 @@ decodeBlockRelocAsm_fast_copy_short_no_ol_memmove_move_33through64:
 	FMOVQ F0, (R5)
 	FMOVQ 16(R10), F0
 	FMOVQ F0, 16(R5)
-	ADD   R21, R10, R15
+	ADD   R11, R10, R15
 	FMOVQ -32(R15), F0
-	ADD   R21, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -32(R15)
-	ADD   R21, R10, R15
+	ADD   R11, R10, R15
 	FMOVQ -16(R15), F0
-	ADD   R21, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -16(R15)
 	JMP   decodeBlockRelocAsm_fast_copy_done
 	PCALIGN $0x10
 
 decodeBlockRelocAsm_fast_copy_exec:
-	ADD  R21, R5, R9
+	ADD  R11, R5, R9
 	CMP  R1, R9
 	BHI  corrupt
 	SUB  R8, R5, R10
@@ -87904,22 +88327,22 @@ decodeBlockRelocAsm_fast_copy_exec:
 	CSEL HS, R9, R10, R10
 	CMP  R19, R12
 	BGE  corrupt
-	CMP  R21, R12
+	CMP  R11, R12
 	BLO  decodeBlockRelocAsm_fast_copy_cross
 
 	// Prefetch next tag
 	MOVBU (R7), R9
-	CMPW  R21, R8
+	CMPW  R11, R8
 	BLO   decodeBlockRelocAsm_fast_copy_overlap
-	CMPW  $0x40, R21
+	CMPW  $0x40, R11
 	BHS   decodeBlockRelocAsm_fast_copy_long
 
 decodeBlockRelocAsm_fast_copy_short:
 	// genMemMoveShort
 	// margin: 16, min move: 1
-	CMP $0x10, R21
+	CMP $0x10, R11
 	BLS decodeBlockRelocAsm_fast_copy_short_memmove_move_8through16
-	CMP $0x20, R21
+	CMP $0x20, R11
 	BLS decodeBlockRelocAsm_fast_copy_short_memmove_move_17through32
 	JMP decodeBlockRelocAsm_fast_copy_short_memmove_move_33through64
 	PCALIGN $0x10
@@ -87932,9 +88355,9 @@ decodeBlockRelocAsm_fast_copy_short_memmove_move_8through16:
 decodeBlockRelocAsm_fast_copy_short_memmove_move_17through32:
 	FMOVQ (R10), F0
 	FMOVQ F0, (R5)
-	ADD   R21, R10, R15
+	ADD   R11, R10, R15
 	FMOVQ -16(R15), F0
-	ADD   R21, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -16(R15)
 	JMP   decodeBlockRelocAsm_fast_copy_done
 
@@ -87943,13 +88366,13 @@ decodeBlockRelocAsm_fast_copy_short_memmove_move_33through64:
 	FMOVQ F0, (R5)
 	FMOVQ 16(R10), F0
 	FMOVQ F0, 16(R5)
-	ADD   R21, R10, R15
+	ADD   R11, R10, R15
 	FMOVQ -32(R15), F0
-	ADD   R21, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -32(R15)
-	ADD   R21, R10, R15
+	ADD   R11, R10, R15
 	FMOVQ -16(R15), F0
-	ADD   R21, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -16(R15)
 	JMP   decodeBlockRelocAsm_fast_copy_done
 
@@ -87957,7 +88380,7 @@ decodeBlockRelocAsm_fast_copy_long:
 	// genMemMoveLong
 	MOVD    R10, R12
 	MOVD    R5, R13
-	MOVD    R21, R14
+	MOVD    R11, R14
 	PCALIGN $0x10
 
 decodeBlockRelocAsm_fast_copy_longlarge_big_loop_back:
@@ -87970,18 +88393,18 @@ decodeBlockRelocAsm_fast_copy_longlarge_big_loop_back:
 	SUB   $0x20, R14, R14
 	CMP   $0x20, R14
 	BHS   decodeBlockRelocAsm_fast_copy_longlarge_big_loop_back
-	ADD   R21, R10, R15
+	ADD   R11, R10, R15
 	FMOVQ -32(R15), F0
-	ADD   R21, R10, R15
+	ADD   R11, R10, R15
 	FMOVQ -16(R15), F1
-	ADD   R21, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -32(R15)
-	ADD   R21, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F1, -16(R15)
 
 decodeBlockRelocAsm_fast_copy_done:
-	ADD R21, R5, R5
-	ADD R21, R6, R6
+	ADD R11, R5, R5
+	ADD R11, R6, R6
 	LSR $0x02, R9, R10
 	CMP R0, R7
 	BLO decodeBlockRelocAsm_fast_loop_nofetch
@@ -87997,12 +88420,12 @@ decodeBlockRelocAsm_fast_copy_overlap:
 	BEQ   decodeBlockRelocAsm_fast_copy_overlap_2
 	MOVBU (R10), R16
 	BFI   $0, R16, $8, R10
-	ADD   R21, R6, R6
+	ADD   R11, R6, R6
 
 decodeBlockRelocAsm_fast_loop_overlap_1:
 	MOVB R10, (R5)
 	ADD  $1, R5, R5
-	SUBS $1, R21, R21
+	SUBS $1, R11, R11
 	BNE  decodeBlockRelocAsm_fast_loop_overlap_1
 	LSR  $0x02, R9, R10
 	CMP  R0, R7
@@ -88012,18 +88435,18 @@ decodeBlockRelocAsm_fast_loop_overlap_1:
 decodeBlockRelocAsm_fast_copy_overlap_2:
 	MOVHU (R10), R16
 	BFI   $0, R16, $16, R12
-	ADD   R21, R6, R6
-	TBZ   $0x00, R21, decodeBlockRelocAsm_fast_loop_overlap_2
+	ADD   R11, R6, R6
+	TBZ   $0x00, R11, decodeBlockRelocAsm_fast_loop_overlap_2
 	MOVB  R12, (R5)
 	MOVHU 1(R10), R16
 	BFI   $0, R16, $16, R12
 	ADD   $1, R5, R5
-	SUB   $1, R21, R21
+	SUB   $1, R11, R11
 
 decodeBlockRelocAsm_fast_loop_overlap_2:
 	MOVH R12, (R5)
 	ADD  $0x02, R5, R5
-	SUBS $0x02, R21, R21
+	SUBS $0x02, R11, R11
 	BNE  decodeBlockRelocAsm_fast_loop_overlap_2
 	LSR  $0x02, R9, R10
 	CMP  R0, R7
@@ -88032,24 +88455,24 @@ decodeBlockRelocAsm_fast_loop_overlap_2:
 
 decodeBlockRelocAsm_fast_copy_overlap_3:
 	MOVWU (R10), R12
-	ADD   R21, R6, R6
-	SUB   $0x03, R21, R21
+	ADD   R11, R6, R6
+	SUB   $0x03, R11, R11
 
 decodeBlockRelocAsm_fast_loop_overlap_3:
 	MOVW  R12, (R5)
 	ADD   $0x03, R5, R5
-	SUBS  $0x03, R21, R21
+	SUBS  $0x03, R11, R11
 	BHI   decodeBlockRelocAsm_fast_loop_overlap_3
-	ADD   R21, R10, R15
+	ADD   R11, R10, R15
 	MOVHU 3(R15), R16
 	BFI   $0, R16, $16, R12
-	MOVH  R12, (R5)(R21)
-	ADD   R21, R10, R15
+	MOVH  R12, (R5)(R11)
+	ADD   R11, R10, R15
 	MOVBU 5(R15), R16
 	BFI   $0, R16, $8, R12
-	ADD   R21, R5, R15
+	ADD   R11, R5, R15
 	MOVB  R12, 2(R15)
-	ADD   R21, R5, R5
+	ADD   R11, R5, R5
 	ADD   $3, R5, R5
 	LSR   $0x02, R9, R10
 	CMP   R0, R7
@@ -88057,19 +88480,19 @@ decodeBlockRelocAsm_fast_loop_overlap_3:
 	JMP   decodeBlockRelocAsm_fast_end_copy
 
 decodeBlockRelocAsm_fast_copy_overlap_4:
-	ADD R21, R6, R6
-	SUB $0x04, R21, R21
+	ADD R11, R6, R6
+	SUB $0x04, R11, R11
 
 decodeBlockRelocAsm_fast_loop_overlap_4:
 	MOVWU (R10), R12
 	ADD   $0x04, R10, R10
 	MOVW  R12, (R5)
 	ADD   $0x04, R5, R5
-	SUBS  $0x04, R21, R21
+	SUBS  $0x04, R11, R11
 	BHI   decodeBlockRelocAsm_fast_loop_overlap_4
-	MOVWU (R10)(R21), R12
-	MOVW  R12, (R5)(R21)
-	ADD   R21, R5, R5
+	MOVWU (R10)(R11), R12
+	MOVW  R12, (R5)(R11)
+	ADD   R11, R5, R5
 	ADD   $4, R5, R5
 	LSR   $0x02, R9, R10
 	CMP   R0, R7
@@ -88077,21 +88500,21 @@ decodeBlockRelocAsm_fast_loop_overlap_4:
 	JMP   decodeBlockRelocAsm_fast_end_copy
 
 decodeBlockRelocAsm_fast_copy_overlap_16:
-	ADD R21, R6, R6
-	SUB $0x10, R21, R21
+	ADD R11, R6, R6
+	SUB $0x10, R11, R11
 
 decodeBlockRelocAsm_fast_loop_overlap_16:
 	FMOVQ (R10), F0
 	ADD   $0x10, R10, R10
 	FMOVQ F0, (R5)
 	ADD   $0x10, R5, R5
-	SUBS  $0x10, R21, R21
+	SUBS  $0x10, R11, R11
 	BHI   decodeBlockRelocAsm_fast_loop_overlap_16
-	ADD   R21, R10, R15
+	ADD   R11, R10, R15
 	FMOVQ (R15), F0
-	ADD   R21, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, (R15)
-	ADD   R21, R5, R5
+	ADD   R11, R5, R5
 	ADD   $16, R5, R5
 	LSR   $0x02, R9, R10
 	CMP   R0, R7
@@ -88099,11 +88522,12 @@ decodeBlockRelocAsm_fast_loop_overlap_16:
 	JMP   decodeBlockRelocAsm_fast_end_copy
 
 decodeBlockRelocAsm_fast_copy_cross:
-	ADD  R21, R5, R9
+	ADD  R11, R5, R9
 	CMP  R1, R9
 	BHI  corrupt
 	ADD  $1, R12, R12
-	SUB  R12, R21, R21
+	SUB  R12, R11, R11
+	MOVD R11, R21
 	MOVD R12, R11
 
 decodeBlockRelocAsm_fast_copy_cross_piece:
@@ -88963,6 +89387,23 @@ decodeBlockRelocAsm_remain_copy_done:
 
 decodeBlockRelocAsm_remain_copy_overlap:
 	ADD R21, R6, R6
+	CMP $0x80, R21
+	BHS decodeBlockRelocAsm_remain_copy_overlap_prefix
+	CMP $0x10, R8
+	BLO decodeBlockRelocAsm_remain_copy_overlap_simple
+	CMP $0x10, R21
+	BLO decodeBlockRelocAsm_remain_copy_overlap_simple
+
+decodeBlockRelocAsm_remain_copy_overlap_exact16:
+	FMOVQ (R3), F0
+	FMOVQ F0, (R5)
+	ADD   $0x10, R3, R3
+	ADD   $0x10, R5, R5
+	SUB   $0x10, R21, R21
+	CMP   $0x10, R21
+	BHS   decodeBlockRelocAsm_remain_copy_overlap_exact16
+	TST   R21, R21
+	BEQ   decodeBlockRelocAsm_remain_copy_overlap_finished
 
 decodeBlockRelocAsm_remain_copy_overlap_simple:
 	MOVBU (R3), R16
@@ -88972,7 +89413,131 @@ decodeBlockRelocAsm_remain_copy_overlap_simple:
 	ADD   $1, R5, R5
 	SUBS  $1, R21, R21
 	BNE   decodeBlockRelocAsm_remain_copy_overlap_simple
-	JMP   decodeBlockRelocAsm_remain_loop
+
+decodeBlockRelocAsm_remain_copy_overlap_finished:
+	JMP decodeBlockRelocAsm_remain_loop
+
+decodeBlockRelocAsm_remain_copy_overlap_prefix:
+	MOVD R8, R9
+
+decodeBlockRelocAsm_remain_copy_overlap_prefix_loop:
+	MOVD R9, R10
+	CMP  R21, R10
+	BLS  decodeBlockRelocAsm_remain_copy_overlap_prefix_size
+	MOVD R21, R10
+
+decodeBlockRelocAsm_remain_copy_overlap_prefix_size:
+	CMP $0x40, R10
+	BLO decodeBlockRelocAsm_remain_copy_overlap_prefix_short
+
+	// genMemMoveLong
+	MOVD    R3, R11
+	MOVD    R5, R12
+	MOVD    R10, R13
+	PCALIGN $0x10
+
+decodeBlockRelocAsm_remain_overlap_prefixlarge_big_loop_back:
+	FMOVQ (R11), F0
+	FMOVQ 16(R11), F1
+	FMOVQ F0, (R12)
+	FMOVQ F1, 16(R12)
+	ADD   $0x20, R11, R11
+	ADD   $0x20, R12, R12
+	SUB   $0x20, R13, R13
+	CMP   $0x20, R13
+	BHS   decodeBlockRelocAsm_remain_overlap_prefixlarge_big_loop_back
+	ADD   R10, R3, R15
+	FMOVQ -32(R15), F0
+	ADD   R10, R3, R15
+	FMOVQ -16(R15), F1
+	ADD   R10, R5, R15
+	FMOVQ F0, -32(R15)
+	ADD   R10, R5, R15
+	FMOVQ F1, -16(R15)
+	JMP   decodeBlockRelocAsm_remain_copy_overlap_prefix_done
+
+decodeBlockRelocAsm_remain_copy_overlap_prefix_short:
+	// genMemMoveShort
+	// margin: 0, min move: 1
+	CMP $0x03, R10
+	BLO decodeBlockRelocAsm_remain_overlap_prefix_memmove_move_1or2
+	BEQ decodeBlockRelocAsm_remain_overlap_prefix_memmove_move_3
+	CMP $0x08, R10
+	BLS decodeBlockRelocAsm_remain_overlap_prefix_memmove_move_4through8
+	CMP $0x10, R10
+	BLS decodeBlockRelocAsm_remain_overlap_prefix_memmove_move_8through16
+	CMP $0x20, R10
+	BLS decodeBlockRelocAsm_remain_overlap_prefix_memmove_move_17through32
+	JMP decodeBlockRelocAsm_remain_overlap_prefix_memmove_move_33through64
+
+decodeBlockRelocAsm_remain_overlap_prefix_memmove_move_1or2:
+	MOVBU (R3), R16
+	BFI   $0, R16, $8, R11
+	ADD   R10, R3, R15
+	MOVBU -1(R15), R16
+	BFI   $0, R16, $8, R12
+	MOVB  R11, (R5)
+	ADD   R10, R5, R15
+	MOVB  R12, -1(R15)
+	JMP   decodeBlockRelocAsm_remain_copy_overlap_prefix_done
+
+decodeBlockRelocAsm_remain_overlap_prefix_memmove_move_3:
+	MOVHU (R3), R16
+	BFI   $0, R16, $16, R11
+	MOVBU 2(R3), R16
+	BFI   $0, R16, $8, R12
+	MOVH  R11, (R5)
+	MOVB  R12, 2(R5)
+	JMP   decodeBlockRelocAsm_remain_copy_overlap_prefix_done
+
+decodeBlockRelocAsm_remain_overlap_prefix_memmove_move_4through8:
+	MOVWU (R3), R11
+	ADD   R10, R3, R15
+	MOVWU -4(R15), R12
+	MOVW  R11, (R5)
+	ADD   R10, R5, R15
+	MOVW  R12, -4(R15)
+	JMP   decodeBlockRelocAsm_remain_copy_overlap_prefix_done
+	PCALIGN $0x10
+
+decodeBlockRelocAsm_remain_overlap_prefix_memmove_move_8through16:
+	MOVD (R3), R11
+	ADD  R10, R3, R15
+	MOVD -8(R15), R12
+	MOVD R11, (R5)
+	ADD  R10, R5, R15
+	MOVD R12, -8(R15)
+	JMP  decodeBlockRelocAsm_remain_copy_overlap_prefix_done
+
+decodeBlockRelocAsm_remain_overlap_prefix_memmove_move_17through32:
+	FMOVQ (R3), F0
+	FMOVQ F0, (R5)
+	ADD   R10, R3, R15
+	FMOVQ -16(R15), F0
+	ADD   R10, R5, R15
+	FMOVQ F0, -16(R15)
+	JMP   decodeBlockRelocAsm_remain_copy_overlap_prefix_done
+
+decodeBlockRelocAsm_remain_overlap_prefix_memmove_move_33through64:
+	FMOVQ (R3), F0
+	FMOVQ F0, (R5)
+	FMOVQ 16(R3), F0
+	FMOVQ F0, 16(R5)
+	ADD   R10, R3, R15
+	FMOVQ -32(R15), F0
+	ADD   R10, R5, R15
+	FMOVQ F0, -32(R15)
+	ADD   R10, R3, R15
+	FMOVQ -16(R15), F0
+	ADD   R10, R5, R15
+	FMOVQ F0, -16(R15)
+
+decodeBlockRelocAsm_remain_copy_overlap_prefix_done:
+	ADD  R10, R5, R5
+	SUBS R10, R21, R21
+	BEQ  decodeBlockRelocAsm_remain_copy_overlap_finished
+	ADD  R10, R9, R9
+	JMP  decodeBlockRelocAsm_remain_copy_overlap_prefix_loop
 
 decodeBlockRelocAsm_remain_copy_cross:
 	ADD  R21, R5, R10
@@ -89163,38 +89728,38 @@ decodeBlockRelocBookAsm_fast_loop_nofetch:
 	PCALIGN $0x10
 
 decodeBlockRelocBookAsm_fast_lits:
-	MOVWU R10, R23
-	LSRW  $0x01, R23, R23
+	MOVWU R10, R11
+	LSRW  $0x01, R11, R11
 	CMPW  $0x3a, R10
 	BLO   decodeBlockRelocBookAsm_fast_lit_0
-	CMPW  $0x1e, R23
-	MOVBU 1(R7), R23
+	CMPW  $0x1e, R11
+	MOVBU 1(R7), R11
 	MOVHU 1(R7), R12
 	BHI   decodeBlockRelocBookAsm_fast_lit_3
 	MOVD  $0x00000002, R13
 	MOVD  $0x00000003, R9
 	CSEL  EQ, R9, R13, R13
-	CSELW EQ, R12, R23, R23
+	CSELW EQ, R12, R11, R11
 	ADD   R13, R7, R7
 	JMP   decodeBlockRelocBookAsm_fast_litcopy_long
 	PCALIGN $0x10
 
 decodeBlockRelocBookAsm_fast_lit_0:
 	ADD  $1, R7, R7
-	ADDW $1, R23, R23
+	ADDW $1, R11, R11
 	TBNZ $0x00, R10, decodeBlockRelocBookAsm_fast_repeat
-	ADD  R23, R5, R9
+	ADD  R11, R5, R9
 	CMP  R1, R9
 	BHI  corrupt
-	ADD  R23, R7, R9
+	ADD  R11, R7, R9
 	CMP  R2, R9
 	BHI  corrupt
 
 	// genMemMoveShort
 	// margin: 19, min move: 1
-	CMP $0x10, R23
+	CMP $0x10, R11
 	BLS decodeBlockRelocBookAsm_fast_lit_0_copy_memmove_move_8through16
-	CMP $0x20, R23
+	CMP $0x20, R11
 	BLS decodeBlockRelocBookAsm_fast_lit_0_copy_memmove_move_17through32
 	JMP decodeBlockRelocBookAsm_fast_lit_0_copy_memmove_move_33through64
 	PCALIGN $0x10
@@ -89207,9 +89772,9 @@ decodeBlockRelocBookAsm_fast_lit_0_copy_memmove_move_8through16:
 decodeBlockRelocBookAsm_fast_lit_0_copy_memmove_move_17through32:
 	FMOVQ (R7), F0
 	FMOVQ F0, (R5)
-	ADD   R23, R7, R15
+	ADD   R11, R7, R15
 	FMOVQ -16(R15), F0
-	ADD   R23, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -16(R15)
 	JMP   decodeBlockRelocBookAsm_fast_litcopy_done
 
@@ -89218,24 +89783,24 @@ decodeBlockRelocBookAsm_fast_lit_0_copy_memmove_move_33through64:
 	FMOVQ F0, (R5)
 	FMOVQ 16(R7), F0
 	FMOVQ F0, 16(R5)
-	ADD   R23, R7, R15
+	ADD   R11, R7, R15
 	FMOVQ -32(R15), F0
-	ADD   R23, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -32(R15)
-	ADD   R23, R7, R15
+	ADD   R11, R7, R15
 	FMOVQ -16(R15), F0
-	ADD   R23, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -16(R15)
 	JMP   decodeBlockRelocBookAsm_fast_litcopy_done
 
 decodeBlockRelocBookAsm_fast_repeat:
-	CMPW  $0x1a, R23
+	CMPW  $0x1a, R11
 	BLO   decodeBlockRelocBookAsm_fast_copy_exec_short
-	CMPW  $0x1c, R23
+	CMPW  $0x1c, R11
 	BHS   decodeBlockRelocBookAsm_fast_entry_2
 	MOVBU (R7), R10
 	ADD   $1, R7, R7
-	CMPW  $0x1b, R23
+	CMPW  $0x1b, R11
 	BEQ   decodeBlockRelocBookAsm_fast_entry
 	MOVWU R10, R9
 	LSRW  $0x06, R9, R9
@@ -89245,7 +89810,7 @@ decodeBlockRelocBookAsm_fast_repeat:
 decodeBlockRelocBookAsm_fast_entry_2:
 	MOVHU (R7), R10
 	ADD   $0x02, R7, R7
-	CMPW  $0x1d, R23
+	CMPW  $0x1d, R11
 	BEQ   decodeBlockRelocBookAsm_fast_entry
 	MOVWU R10, R9
 	LSRW  $0x0e, R9, R9
@@ -89261,8 +89826,8 @@ decodeBlockRelocBookAsm_fast_entry_lits:
 
 decodeBlockRelocBookAsm_fast_entry:
 	MOVWU (R22)(R10<<2), R10
-	MOVWU R10, R23
-	LSRW  $0x18, R23, R23
+	MOVWU R10, R11
+	LSRW  $0x18, R11, R11
 	ANDW  $0x00ffffff, R10, R10
 	ADD   R21, R10, R10
 	ADD   $64, R5, R9
@@ -89280,34 +89845,34 @@ decodeBlockRelocBookAsm_fast_entry:
 	JMP   decodeBlockRelocBookAsm_fast_copy_done
 
 decodeBlockRelocBookAsm_fast_entry_exact:
-	ADD   R23, R5, R9
+	ADD   R11, R5, R9
 	CMP   R1, R9
 	BHI   corrupt
 	MOVBU (R7), R9
-	TSTW  R23, R23
+	TSTW  R11, R11
 	BEQ   decodeBlockRelocBookAsm_fast_copy_done
 
 	// genMemMoveShort
 	// margin: 0, min move: 1
-	CMP $0x03, R23
+	CMP $0x03, R11
 	BLO decodeBlockRelocBookAsm_fast_entry_memmove_move_1or2
 	BEQ decodeBlockRelocBookAsm_fast_entry_memmove_move_3
-	CMP $0x08, R23
+	CMP $0x08, R11
 	BLS decodeBlockRelocBookAsm_fast_entry_memmove_move_4through8
-	CMP $0x10, R23
+	CMP $0x10, R11
 	BLS decodeBlockRelocBookAsm_fast_entry_memmove_move_8through16
-	CMP $0x20, R23
+	CMP $0x20, R11
 	BLS decodeBlockRelocBookAsm_fast_entry_memmove_move_17through32
 	JMP decodeBlockRelocBookAsm_fast_entry_memmove_move_33through64
 
 decodeBlockRelocBookAsm_fast_entry_memmove_move_1or2:
 	MOVBU (R10), R16
 	BFI   $0, R16, $8, R12
-	ADD   R23, R10, R15
+	ADD   R11, R10, R15
 	MOVBU -1(R15), R16
 	BFI   $0, R16, $8, R10
 	MOVB  R12, (R5)
-	ADD   R23, R5, R15
+	ADD   R11, R5, R15
 	MOVB  R10, -1(R15)
 	JMP   decodeBlockRelocBookAsm_fast_copy_done
 
@@ -89322,29 +89887,29 @@ decodeBlockRelocBookAsm_fast_entry_memmove_move_3:
 
 decodeBlockRelocBookAsm_fast_entry_memmove_move_4through8:
 	MOVWU (R10), R12
-	ADD   R23, R10, R15
+	ADD   R11, R10, R15
 	MOVWU -4(R15), R10
 	MOVW  R12, (R5)
-	ADD   R23, R5, R15
+	ADD   R11, R5, R15
 	MOVW  R10, -4(R15)
 	JMP   decodeBlockRelocBookAsm_fast_copy_done
 	PCALIGN $0x10
 
 decodeBlockRelocBookAsm_fast_entry_memmove_move_8through16:
 	MOVD (R10), R12
-	ADD  R23, R10, R15
+	ADD  R11, R10, R15
 	MOVD -8(R15), R10
 	MOVD R12, (R5)
-	ADD  R23, R5, R15
+	ADD  R11, R5, R15
 	MOVD R10, -8(R15)
 	JMP  decodeBlockRelocBookAsm_fast_copy_done
 
 decodeBlockRelocBookAsm_fast_entry_memmove_move_17through32:
 	FMOVQ (R10), F0
 	FMOVQ F0, (R5)
-	ADD   R23, R10, R15
+	ADD   R11, R10, R15
 	FMOVQ -16(R15), F0
-	ADD   R23, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -16(R15)
 	JMP   decodeBlockRelocBookAsm_fast_copy_done
 
@@ -89353,37 +89918,37 @@ decodeBlockRelocBookAsm_fast_entry_memmove_move_33through64:
 	FMOVQ F0, (R5)
 	FMOVQ 16(R10), F0
 	FMOVQ F0, 16(R5)
-	ADD   R23, R10, R15
+	ADD   R11, R10, R15
 	FMOVQ -32(R15), F0
-	ADD   R23, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -32(R15)
-	ADD   R23, R10, R15
+	ADD   R11, R10, R15
 	FMOVQ -16(R15), F0
-	ADD   R23, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -16(R15)
 	JMP   decodeBlockRelocBookAsm_fast_copy_done
 
 decodeBlockRelocBookAsm_fast_lit_3:
-	MOVWU (R7), R23
+	MOVWU (R7), R11
 	ADD   $0x04, R7, R7
-	LSRW  $0x08, R23, R23
+	LSRW  $0x08, R11, R11
 
 decodeBlockRelocBookAsm_fast_litcopy_long:
-	ADD  $30, R23, R23
+	ADD  $30, R11, R11
 	TBNZ $0x00, R10, decodeBlockRelocBookAsm_fast_copy_exec
-	ADD  R23, R5, R9
+	ADD  R11, R5, R9
 	CMP  R1, R9
 	BHI  corrupt
-	ADD  R23, R7, R9
+	ADD  R11, R7, R9
 	CMP  R2, R9
 	BHI  corrupt
-	CMPW $0x40, R23
+	CMPW $0x40, R11
 	BLS  decodeBlockRelocBookAsm_fast_litcopy_short_reduced
 
 	// genMemMoveLong
 	MOVD    R7, R9
 	MOVD    R5, R10
-	MOVD    R23, R12
+	MOVD    R11, R12
 	PCALIGN $0x10
 
 decodeBlockRelocBookAsm_fast_litcopy_longlarge_big_loop_back:
@@ -89396,29 +89961,29 @@ decodeBlockRelocBookAsm_fast_litcopy_longlarge_big_loop_back:
 	SUB   $0x20, R12, R12
 	CMP   $0x20, R12
 	BHS   decodeBlockRelocBookAsm_fast_litcopy_longlarge_big_loop_back
-	ADD   R23, R7, R15
+	ADD   R11, R7, R15
 	FMOVQ -32(R15), F0
-	ADD   R23, R7, R15
+	ADD   R11, R7, R15
 	FMOVQ -16(R15), F1
-	ADD   R23, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -32(R15)
-	ADD   R23, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F1, -16(R15)
 	JMP   decodeBlockRelocBookAsm_fast_litcopy_done
 
 decodeBlockRelocBookAsm_fast_litcopy_short_reduced:
 	// genMemMoveShort
 	// margin: 16, min move: 30
-	CMP $0x20, R23
+	CMP $0x20, R11
 	BLS decodeBlockRelocBookAsm_fast_lit_longer_copy_memmove_move_17through32
 	JMP decodeBlockRelocBookAsm_fast_lit_longer_copy_memmove_move_33through64
 
 decodeBlockRelocBookAsm_fast_lit_longer_copy_memmove_move_17through32:
 	FMOVQ (R7), F0
 	FMOVQ F0, (R5)
-	ADD   R23, R7, R15
+	ADD   R11, R7, R15
 	FMOVQ -16(R15), F0
-	ADD   R23, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -16(R15)
 	JMP   decodeBlockRelocBookAsm_fast_litcopy_done
 
@@ -89427,19 +89992,19 @@ decodeBlockRelocBookAsm_fast_lit_longer_copy_memmove_move_33through64:
 	FMOVQ F0, (R5)
 	FMOVQ 16(R7), F0
 	FMOVQ F0, 16(R5)
-	ADD   R23, R7, R15
+	ADD   R11, R7, R15
 	FMOVQ -32(R15), F0
-	ADD   R23, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -32(R15)
-	ADD   R23, R7, R15
+	ADD   R11, R7, R15
 	FMOVQ -16(R15), F0
-	ADD   R23, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -16(R15)
 
 decodeBlockRelocBookAsm_fast_litcopy_done:
-	ADD   R23, R7, R7
-	ADD   R23, R5, R5
-	ADD   R23, R6, R6
+	ADD   R11, R7, R7
+	ADD   R11, R5, R5
+	ADD   R11, R6, R6
 	CMP   R0, R7
 	BHS   decodeBlockRelocBookAsm_fast_end_done
 	MOVBU (R7), R9
@@ -89460,62 +90025,62 @@ decodeBlockRelocBookAsm_fast_copy:
 decodeBlockRelocBookAsm_fast_copy_1:
 	MOVHU R12, R8
 	ADD   $0x02, R7, R7
-	ANDW  $0x0f, R10, R23
+	ANDW  $0x0f, R10, R11
 	LSRW  $0x06, R8, R8
 	ADDW  $1, R8, R8
 	LSRW  $0x10, R12, R12
 	ADD   $1, R7, R9
 	MOVBU R12, R10
-	ADDW  $0x04, R23, R23
+	ADDW  $0x04, R11, R11
 	ADD   $18, R10, R10
 	MOVWU R10, R10
-	CMPW  $0x13, R23
-	CSELW EQ, R10, R23, R23
+	CMPW  $0x13, R11
+	CSELW EQ, R10, R11, R11
 	CSEL  EQ, R9, R7, R7
 	JMP   decodeBlockRelocBookAsm_fast_copy_exec
 	PCALIGN $0x10
 
 decodeBlockRelocBookAsm_fast_copy_2:
-	MOVD  R10, R23
+	MOVD  R10, R11
 	LSRW  $0x08, R12, R12
 	CMPW  $0x3d, R10
 	BLO   decodeBlockRelocBookAsm_fast_copy_2_0_extra
 	BEQ   decodeBlockRelocBookAsm_fast_copy_2_1_extra
-	CMPW  $0x3f, R23
+	CMPW  $0x3f, R11
 	BLO   decodeBlockRelocBookAsm_fast_copy_2_2_extra
 	MOVHU 1(R7), R8
-	MOVWU 2(R7), R23
+	MOVWU 2(R7), R11
 	ADD   $0x06, R7, R7
-	LSRW  $0x08, R23, R23
-	ADD   $64, R23, R23
-	MOVWU R23, R23
+	LSRW  $0x08, R11, R11
+	ADD   $64, R11, R11
+	MOVWU R11, R11
 	ADD   $0x40, R8, R8
 	JMP   decodeBlockRelocBookAsm_fast_copy_exec_long_long
 
 decodeBlockRelocBookAsm_fast_copy_2_2_extra:
 	MOVHU 1(R7), R8
-	MOVHU 3(R7), R23
+	MOVHU 3(R7), R11
 	ADD   $0x05, R7, R7
-	ADD   $64, R23, R23
-	MOVWU R23, R23
+	ADD   $64, R11, R11
+	MOVWU R11, R11
 	ADD   $0x40, R8, R8
 	JMP   decodeBlockRelocBookAsm_fast_copy_exec_long_long
 
 decodeBlockRelocBookAsm_fast_copy_2_1_extra:
-	MOVWU R12, R23
-	LSRW  $0x10, R23, R23
+	MOVWU R12, R11
+	LSRW  $0x10, R11, R11
 	MOVHU R12, R8
 	ADD   $0x04, R7, R7
-	ADD   $64, R23, R23
-	MOVWU R23, R23
+	ADD   $64, R11, R11
+	MOVWU R11, R11
 	ADD   $0x40, R8, R8
 	JMP   decodeBlockRelocBookAsm_fast_copy_exec_long_long
 
 decodeBlockRelocBookAsm_fast_copy_2_0_extra:
 	MOVHU R12, R8
 	ADD   $3, R7, R7
-	ADD   $4, R23, R23
-	MOVWU R23, R23
+	ADD   $4, R11, R11
+	MOVWU R11, R11
 	ADD   $0x40, R8, R8
 	JMP   decodeBlockRelocBookAsm_fast_copy_short_no_ol
 	PCALIGN $0x10
@@ -89528,8 +90093,8 @@ decodeBlockRelocBookAsm_fast_copy_3:
 	TBNZ  $0x00, R10, decodeBlockRelocBookAsm_fast_copy3_read
 	LSRW  $0x03, R10, R10
 	ANDW  $0x07, R10, R10
-	ADD   $4, R10, R23
-	MOVWU R23, R23
+	ADD   $4, R10, R11
+	MOVWU R11, R11
 	LSRW  $0x08, R12, R12
 	MOVHU R12, R8
 	SUB   $1, R7, R7
@@ -89543,40 +90108,40 @@ decodeBlockRelocBookAsm_fast_copy_3:
 	JMP   decodeBlockRelocBookAsm_fast_copy_short_no_ol
 
 decodeBlockRelocBookAsm_fast_copy3_read:
-	MOVWU R8, R23
-	LSRW  $0x05, R23, R23
-	ANDW  $0x3f, R23, R23
+	MOVWU R8, R11
+	LSRW  $0x05, R11, R11
+	ANDW  $0x3f, R11, R11
 	LSRW  $0x0b, R8, R8
 	ADDW  $0x00010000, R8, R8
-	CMPW  $0x3d, R23
+	CMPW  $0x3d, R11
 	BLO   decodeBlockRelocBookAsm_fast_copy_3_0_extra
 	BEQ   decodeBlockRelocBookAsm_fast_copy_3_1_extra
-	CMPW  $0x3e, R23
+	CMPW  $0x3e, R11
 	BEQ   decodeBlockRelocBookAsm_fast_copy_3_2_extra
-	MOVWU -1(R7), R23
+	MOVWU -1(R7), R11
 	ADD   $0x03, R7, R7
-	LSRW  $0x08, R23, R23
-	ADD   $64, R23, R23
-	MOVWU R23, R23
+	LSRW  $0x08, R11, R11
+	ADD   $64, R11, R11
+	MOVWU R11, R11
 	JMP   decodeBlockRelocBookAsm_fast_copy_fused_long
 
 decodeBlockRelocBookAsm_fast_copy_3_2_extra:
-	MOVHU (R7), R23
+	MOVHU (R7), R11
 	ADD   $0x02, R7, R7
-	ADD   $64, R23, R23
-	MOVWU R23, R23
+	ADD   $64, R11, R11
+	MOVWU R11, R11
 	JMP   decodeBlockRelocBookAsm_fast_copy_fused_long
 
 decodeBlockRelocBookAsm_fast_copy_3_1_extra:
-	MOVBU (R7), R23
+	MOVBU (R7), R11
 	ADD   $0x01, R7, R7
-	ADD   $64, R23, R23
-	MOVWU R23, R23
+	ADD   $64, R11, R11
+	MOVWU R11, R11
 	JMP   decodeBlockRelocBookAsm_fast_copy_fused_long
 
 decodeBlockRelocBookAsm_fast_copy_3_0_extra:
-	ADD   $4, R23, R23
-	MOVWU R23, R23
+	ADD   $4, R11, R11
+	MOVWU R11, R11
 	MOVWU (R7), R10
 	MOVW  R10, (R5)
 	ADD   R9, R7, R7
@@ -89594,7 +90159,7 @@ decodeBlockRelocBookAsm_fast_copy_fused_long:
 	PCALIGN $0x10
 
 decodeBlockRelocBookAsm_fast_copy_exec_short:
-	ADD R23, R5, R9
+	ADD R11, R5, R9
 	CMP R1, R9
 	BHI corrupt
 
@@ -89607,9 +90172,9 @@ decodeBlockRelocBookAsm_fast_copy_exec_short:
 	CSEL  HS, R13, R10, R10
 	CMP   R19, R12
 	BGE   corrupt
-	CMP   R23, R12
+	CMP   R11, R12
 	BLO   decodeBlockRelocBookAsm_fast_copy_cross
-	CMPW  R23, R8
+	CMPW  R11, R8
 	BLO   decodeBlockRelocBookAsm_fast_copy_overlap
 	JMP   decodeBlockRelocBookAsm_fast_copy_short
 	PCALIGN $0x10
@@ -89622,9 +90187,9 @@ decodeBlockRelocBookAsm_fast_copy_exec_long_long:
 	CSEL HS, R9, R10, R10
 	CMP  R19, R12
 	BGE  corrupt
-	CMP  R23, R12
+	CMP  R11, R12
 	BLO  decodeBlockRelocBookAsm_fast_copy_cross
-	ADD  R23, R5, R9
+	ADD  R11, R5, R9
 	CMP  R1, R9
 	BHI  corrupt
 
@@ -89634,7 +90199,7 @@ decodeBlockRelocBookAsm_fast_copy_exec_long_long:
 	// genMemMoveLong
 	MOVD    R10, R12
 	MOVD    R5, R13
-	MOVD    R23, R14
+	MOVD    R11, R14
 	PCALIGN $0x10
 
 decodeBlockRelocBookAsm_fast_copy_long_longlarge_big_loop_back:
@@ -89647,13 +90212,13 @@ decodeBlockRelocBookAsm_fast_copy_long_longlarge_big_loop_back:
 	SUB   $0x20, R14, R14
 	CMP   $0x20, R14
 	BHS   decodeBlockRelocBookAsm_fast_copy_long_longlarge_big_loop_back
-	ADD   R23, R10, R15
+	ADD   R11, R10, R15
 	FMOVQ -32(R15), F0
-	ADD   R23, R10, R15
+	ADD   R11, R10, R15
 	FMOVQ -16(R15), F1
-	ADD   R23, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -32(R15)
-	ADD   R23, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F1, -16(R15)
 	JMP   decodeBlockRelocBookAsm_fast_copy_done
 	PCALIGN $0x10
@@ -89666,9 +90231,9 @@ decodeBlockRelocBookAsm_fast_copy_short_no_ol:
 	CSEL HS, R9, R10, R10
 	CMP  R19, R12
 	BGE  corrupt
-	CMP  R23, R12
+	CMP  R11, R12
 	BLO  decodeBlockRelocBookAsm_fast_copy_cross
-	ADD  R23, R5, R9
+	ADD  R11, R5, R9
 	CMP  R1, R9
 	BHI  corrupt
 
@@ -89677,9 +90242,9 @@ decodeBlockRelocBookAsm_fast_copy_short_no_ol:
 
 	// genMemMoveShort
 	// margin: 16, min move: 4
-	CMP $0x10, R23
+	CMP $0x10, R11
 	BLS decodeBlockRelocBookAsm_fast_copy_short_no_ol_memmove_move_8through16
-	CMP $0x20, R23
+	CMP $0x20, R11
 	BLS decodeBlockRelocBookAsm_fast_copy_short_no_ol_memmove_move_17through32
 	JMP decodeBlockRelocBookAsm_fast_copy_short_no_ol_memmove_move_33through64
 	PCALIGN $0x10
@@ -89692,9 +90257,9 @@ decodeBlockRelocBookAsm_fast_copy_short_no_ol_memmove_move_8through16:
 decodeBlockRelocBookAsm_fast_copy_short_no_ol_memmove_move_17through32:
 	FMOVQ (R10), F0
 	FMOVQ F0, (R5)
-	ADD   R23, R10, R15
+	ADD   R11, R10, R15
 	FMOVQ -16(R15), F0
-	ADD   R23, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -16(R15)
 	JMP   decodeBlockRelocBookAsm_fast_copy_done
 
@@ -89703,19 +90268,19 @@ decodeBlockRelocBookAsm_fast_copy_short_no_ol_memmove_move_33through64:
 	FMOVQ F0, (R5)
 	FMOVQ 16(R10), F0
 	FMOVQ F0, 16(R5)
-	ADD   R23, R10, R15
+	ADD   R11, R10, R15
 	FMOVQ -32(R15), F0
-	ADD   R23, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -32(R15)
-	ADD   R23, R10, R15
+	ADD   R11, R10, R15
 	FMOVQ -16(R15), F0
-	ADD   R23, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -16(R15)
 	JMP   decodeBlockRelocBookAsm_fast_copy_done
 	PCALIGN $0x10
 
 decodeBlockRelocBookAsm_fast_copy_exec:
-	ADD  R23, R5, R9
+	ADD  R11, R5, R9
 	CMP  R1, R9
 	BHI  corrupt
 	SUB  R8, R5, R10
@@ -89725,22 +90290,22 @@ decodeBlockRelocBookAsm_fast_copy_exec:
 	CSEL HS, R9, R10, R10
 	CMP  R19, R12
 	BGE  corrupt
-	CMP  R23, R12
+	CMP  R11, R12
 	BLO  decodeBlockRelocBookAsm_fast_copy_cross
 
 	// Prefetch next tag
 	MOVBU (R7), R9
-	CMPW  R23, R8
+	CMPW  R11, R8
 	BLO   decodeBlockRelocBookAsm_fast_copy_overlap
-	CMPW  $0x40, R23
+	CMPW  $0x40, R11
 	BHS   decodeBlockRelocBookAsm_fast_copy_long
 
 decodeBlockRelocBookAsm_fast_copy_short:
 	// genMemMoveShort
 	// margin: 16, min move: 1
-	CMP $0x10, R23
+	CMP $0x10, R11
 	BLS decodeBlockRelocBookAsm_fast_copy_short_memmove_move_8through16
-	CMP $0x20, R23
+	CMP $0x20, R11
 	BLS decodeBlockRelocBookAsm_fast_copy_short_memmove_move_17through32
 	JMP decodeBlockRelocBookAsm_fast_copy_short_memmove_move_33through64
 	PCALIGN $0x10
@@ -89753,9 +90318,9 @@ decodeBlockRelocBookAsm_fast_copy_short_memmove_move_8through16:
 decodeBlockRelocBookAsm_fast_copy_short_memmove_move_17through32:
 	FMOVQ (R10), F0
 	FMOVQ F0, (R5)
-	ADD   R23, R10, R15
+	ADD   R11, R10, R15
 	FMOVQ -16(R15), F0
-	ADD   R23, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -16(R15)
 	JMP   decodeBlockRelocBookAsm_fast_copy_done
 
@@ -89764,13 +90329,13 @@ decodeBlockRelocBookAsm_fast_copy_short_memmove_move_33through64:
 	FMOVQ F0, (R5)
 	FMOVQ 16(R10), F0
 	FMOVQ F0, 16(R5)
-	ADD   R23, R10, R15
+	ADD   R11, R10, R15
 	FMOVQ -32(R15), F0
-	ADD   R23, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -32(R15)
-	ADD   R23, R10, R15
+	ADD   R11, R10, R15
 	FMOVQ -16(R15), F0
-	ADD   R23, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -16(R15)
 	JMP   decodeBlockRelocBookAsm_fast_copy_done
 
@@ -89778,7 +90343,7 @@ decodeBlockRelocBookAsm_fast_copy_long:
 	// genMemMoveLong
 	MOVD    R10, R12
 	MOVD    R5, R13
-	MOVD    R23, R14
+	MOVD    R11, R14
 	PCALIGN $0x10
 
 decodeBlockRelocBookAsm_fast_copy_longlarge_big_loop_back:
@@ -89791,18 +90356,18 @@ decodeBlockRelocBookAsm_fast_copy_longlarge_big_loop_back:
 	SUB   $0x20, R14, R14
 	CMP   $0x20, R14
 	BHS   decodeBlockRelocBookAsm_fast_copy_longlarge_big_loop_back
-	ADD   R23, R10, R15
+	ADD   R11, R10, R15
 	FMOVQ -32(R15), F0
-	ADD   R23, R10, R15
+	ADD   R11, R10, R15
 	FMOVQ -16(R15), F1
-	ADD   R23, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, -32(R15)
-	ADD   R23, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F1, -16(R15)
 
 decodeBlockRelocBookAsm_fast_copy_done:
-	ADD R23, R5, R5
-	ADD R23, R6, R6
+	ADD R11, R5, R5
+	ADD R11, R6, R6
 	LSR $0x02, R9, R10
 	CMP R0, R7
 	BLO decodeBlockRelocBookAsm_fast_loop_nofetch
@@ -89818,12 +90383,12 @@ decodeBlockRelocBookAsm_fast_copy_overlap:
 	BEQ   decodeBlockRelocBookAsm_fast_copy_overlap_2
 	MOVBU (R10), R16
 	BFI   $0, R16, $8, R10
-	ADD   R23, R6, R6
+	ADD   R11, R6, R6
 
 decodeBlockRelocBookAsm_fast_loop_overlap_1:
 	MOVB R10, (R5)
 	ADD  $1, R5, R5
-	SUBS $1, R23, R23
+	SUBS $1, R11, R11
 	BNE  decodeBlockRelocBookAsm_fast_loop_overlap_1
 	LSR  $0x02, R9, R10
 	CMP  R0, R7
@@ -89833,18 +90398,18 @@ decodeBlockRelocBookAsm_fast_loop_overlap_1:
 decodeBlockRelocBookAsm_fast_copy_overlap_2:
 	MOVHU (R10), R16
 	BFI   $0, R16, $16, R12
-	ADD   R23, R6, R6
-	TBZ   $0x00, R23, decodeBlockRelocBookAsm_fast_loop_overlap_2
+	ADD   R11, R6, R6
+	TBZ   $0x00, R11, decodeBlockRelocBookAsm_fast_loop_overlap_2
 	MOVB  R12, (R5)
 	MOVHU 1(R10), R16
 	BFI   $0, R16, $16, R12
 	ADD   $1, R5, R5
-	SUB   $1, R23, R23
+	SUB   $1, R11, R11
 
 decodeBlockRelocBookAsm_fast_loop_overlap_2:
 	MOVH R12, (R5)
 	ADD  $0x02, R5, R5
-	SUBS $0x02, R23, R23
+	SUBS $0x02, R11, R11
 	BNE  decodeBlockRelocBookAsm_fast_loop_overlap_2
 	LSR  $0x02, R9, R10
 	CMP  R0, R7
@@ -89853,24 +90418,24 @@ decodeBlockRelocBookAsm_fast_loop_overlap_2:
 
 decodeBlockRelocBookAsm_fast_copy_overlap_3:
 	MOVWU (R10), R12
-	ADD   R23, R6, R6
-	SUB   $0x03, R23, R23
+	ADD   R11, R6, R6
+	SUB   $0x03, R11, R11
 
 decodeBlockRelocBookAsm_fast_loop_overlap_3:
 	MOVW  R12, (R5)
 	ADD   $0x03, R5, R5
-	SUBS  $0x03, R23, R23
+	SUBS  $0x03, R11, R11
 	BHI   decodeBlockRelocBookAsm_fast_loop_overlap_3
-	ADD   R23, R10, R15
+	ADD   R11, R10, R15
 	MOVHU 3(R15), R16
 	BFI   $0, R16, $16, R12
-	MOVH  R12, (R5)(R23)
-	ADD   R23, R10, R15
+	MOVH  R12, (R5)(R11)
+	ADD   R11, R10, R15
 	MOVBU 5(R15), R16
 	BFI   $0, R16, $8, R12
-	ADD   R23, R5, R15
+	ADD   R11, R5, R15
 	MOVB  R12, 2(R15)
-	ADD   R23, R5, R5
+	ADD   R11, R5, R5
 	ADD   $3, R5, R5
 	LSR   $0x02, R9, R10
 	CMP   R0, R7
@@ -89878,19 +90443,19 @@ decodeBlockRelocBookAsm_fast_loop_overlap_3:
 	JMP   decodeBlockRelocBookAsm_fast_end_copy
 
 decodeBlockRelocBookAsm_fast_copy_overlap_4:
-	ADD R23, R6, R6
-	SUB $0x04, R23, R23
+	ADD R11, R6, R6
+	SUB $0x04, R11, R11
 
 decodeBlockRelocBookAsm_fast_loop_overlap_4:
 	MOVWU (R10), R12
 	ADD   $0x04, R10, R10
 	MOVW  R12, (R5)
 	ADD   $0x04, R5, R5
-	SUBS  $0x04, R23, R23
+	SUBS  $0x04, R11, R11
 	BHI   decodeBlockRelocBookAsm_fast_loop_overlap_4
-	MOVWU (R10)(R23), R12
-	MOVW  R12, (R5)(R23)
-	ADD   R23, R5, R5
+	MOVWU (R10)(R11), R12
+	MOVW  R12, (R5)(R11)
+	ADD   R11, R5, R5
 	ADD   $4, R5, R5
 	LSR   $0x02, R9, R10
 	CMP   R0, R7
@@ -89898,21 +90463,21 @@ decodeBlockRelocBookAsm_fast_loop_overlap_4:
 	JMP   decodeBlockRelocBookAsm_fast_end_copy
 
 decodeBlockRelocBookAsm_fast_copy_overlap_16:
-	ADD R23, R6, R6
-	SUB $0x10, R23, R23
+	ADD R11, R6, R6
+	SUB $0x10, R11, R11
 
 decodeBlockRelocBookAsm_fast_loop_overlap_16:
 	FMOVQ (R10), F0
 	ADD   $0x10, R10, R10
 	FMOVQ F0, (R5)
 	ADD   $0x10, R5, R5
-	SUBS  $0x10, R23, R23
+	SUBS  $0x10, R11, R11
 	BHI   decodeBlockRelocBookAsm_fast_loop_overlap_16
-	ADD   R23, R10, R15
+	ADD   R11, R10, R15
 	FMOVQ (R15), F0
-	ADD   R23, R5, R15
+	ADD   R11, R5, R15
 	FMOVQ F0, (R15)
-	ADD   R23, R5, R5
+	ADD   R11, R5, R5
 	ADD   $16, R5, R5
 	LSR   $0x02, R9, R10
 	CMP   R0, R7
@@ -89920,11 +90485,12 @@ decodeBlockRelocBookAsm_fast_loop_overlap_16:
 	JMP   decodeBlockRelocBookAsm_fast_end_copy
 
 decodeBlockRelocBookAsm_fast_copy_cross:
-	ADD  R23, R5, R9
+	ADD  R11, R5, R9
 	CMP  R1, R9
 	BHI  corrupt
 	ADD  $1, R12, R12
-	SUB  R12, R23, R23
+	SUB  R12, R11, R11
+	MOVD R11, R23
 	MOVD R12, R11
 
 decodeBlockRelocBookAsm_fast_copy_cross_piece:
@@ -90950,6 +91516,23 @@ decodeBlockRelocBookAsm_remain_copy_done:
 
 decodeBlockRelocBookAsm_remain_copy_overlap:
 	ADD R23, R6, R6
+	CMP $0x80, R23
+	BHS decodeBlockRelocBookAsm_remain_copy_overlap_prefix
+	CMP $0x10, R8
+	BLO decodeBlockRelocBookAsm_remain_copy_overlap_simple
+	CMP $0x10, R23
+	BLO decodeBlockRelocBookAsm_remain_copy_overlap_simple
+
+decodeBlockRelocBookAsm_remain_copy_overlap_exact16:
+	FMOVQ (R3), F0
+	FMOVQ F0, (R5)
+	ADD   $0x10, R3, R3
+	ADD   $0x10, R5, R5
+	SUB   $0x10, R23, R23
+	CMP   $0x10, R23
+	BHS   decodeBlockRelocBookAsm_remain_copy_overlap_exact16
+	TST   R23, R23
+	BEQ   decodeBlockRelocBookAsm_remain_copy_overlap_finished
 
 decodeBlockRelocBookAsm_remain_copy_overlap_simple:
 	MOVBU (R3), R16
@@ -90959,7 +91542,131 @@ decodeBlockRelocBookAsm_remain_copy_overlap_simple:
 	ADD   $1, R5, R5
 	SUBS  $1, R23, R23
 	BNE   decodeBlockRelocBookAsm_remain_copy_overlap_simple
-	JMP   decodeBlockRelocBookAsm_remain_loop
+
+decodeBlockRelocBookAsm_remain_copy_overlap_finished:
+	JMP decodeBlockRelocBookAsm_remain_loop
+
+decodeBlockRelocBookAsm_remain_copy_overlap_prefix:
+	MOVD R8, R9
+
+decodeBlockRelocBookAsm_remain_copy_overlap_prefix_loop:
+	MOVD R9, R10
+	CMP  R23, R10
+	BLS  decodeBlockRelocBookAsm_remain_copy_overlap_prefix_size
+	MOVD R23, R10
+
+decodeBlockRelocBookAsm_remain_copy_overlap_prefix_size:
+	CMP $0x40, R10
+	BLO decodeBlockRelocBookAsm_remain_copy_overlap_prefix_short
+
+	// genMemMoveLong
+	MOVD    R3, R11
+	MOVD    R5, R12
+	MOVD    R10, R13
+	PCALIGN $0x10
+
+decodeBlockRelocBookAsm_remain_overlap_prefixlarge_big_loop_back:
+	FMOVQ (R11), F0
+	FMOVQ 16(R11), F1
+	FMOVQ F0, (R12)
+	FMOVQ F1, 16(R12)
+	ADD   $0x20, R11, R11
+	ADD   $0x20, R12, R12
+	SUB   $0x20, R13, R13
+	CMP   $0x20, R13
+	BHS   decodeBlockRelocBookAsm_remain_overlap_prefixlarge_big_loop_back
+	ADD   R10, R3, R15
+	FMOVQ -32(R15), F0
+	ADD   R10, R3, R15
+	FMOVQ -16(R15), F1
+	ADD   R10, R5, R15
+	FMOVQ F0, -32(R15)
+	ADD   R10, R5, R15
+	FMOVQ F1, -16(R15)
+	JMP   decodeBlockRelocBookAsm_remain_copy_overlap_prefix_done
+
+decodeBlockRelocBookAsm_remain_copy_overlap_prefix_short:
+	// genMemMoveShort
+	// margin: 0, min move: 1
+	CMP $0x03, R10
+	BLO decodeBlockRelocBookAsm_remain_overlap_prefix_memmove_move_1or2
+	BEQ decodeBlockRelocBookAsm_remain_overlap_prefix_memmove_move_3
+	CMP $0x08, R10
+	BLS decodeBlockRelocBookAsm_remain_overlap_prefix_memmove_move_4through8
+	CMP $0x10, R10
+	BLS decodeBlockRelocBookAsm_remain_overlap_prefix_memmove_move_8through16
+	CMP $0x20, R10
+	BLS decodeBlockRelocBookAsm_remain_overlap_prefix_memmove_move_17through32
+	JMP decodeBlockRelocBookAsm_remain_overlap_prefix_memmove_move_33through64
+
+decodeBlockRelocBookAsm_remain_overlap_prefix_memmove_move_1or2:
+	MOVBU (R3), R16
+	BFI   $0, R16, $8, R11
+	ADD   R10, R3, R15
+	MOVBU -1(R15), R16
+	BFI   $0, R16, $8, R12
+	MOVB  R11, (R5)
+	ADD   R10, R5, R15
+	MOVB  R12, -1(R15)
+	JMP   decodeBlockRelocBookAsm_remain_copy_overlap_prefix_done
+
+decodeBlockRelocBookAsm_remain_overlap_prefix_memmove_move_3:
+	MOVHU (R3), R16
+	BFI   $0, R16, $16, R11
+	MOVBU 2(R3), R16
+	BFI   $0, R16, $8, R12
+	MOVH  R11, (R5)
+	MOVB  R12, 2(R5)
+	JMP   decodeBlockRelocBookAsm_remain_copy_overlap_prefix_done
+
+decodeBlockRelocBookAsm_remain_overlap_prefix_memmove_move_4through8:
+	MOVWU (R3), R11
+	ADD   R10, R3, R15
+	MOVWU -4(R15), R12
+	MOVW  R11, (R5)
+	ADD   R10, R5, R15
+	MOVW  R12, -4(R15)
+	JMP   decodeBlockRelocBookAsm_remain_copy_overlap_prefix_done
+	PCALIGN $0x10
+
+decodeBlockRelocBookAsm_remain_overlap_prefix_memmove_move_8through16:
+	MOVD (R3), R11
+	ADD  R10, R3, R15
+	MOVD -8(R15), R12
+	MOVD R11, (R5)
+	ADD  R10, R5, R15
+	MOVD R12, -8(R15)
+	JMP  decodeBlockRelocBookAsm_remain_copy_overlap_prefix_done
+
+decodeBlockRelocBookAsm_remain_overlap_prefix_memmove_move_17through32:
+	FMOVQ (R3), F0
+	FMOVQ F0, (R5)
+	ADD   R10, R3, R15
+	FMOVQ -16(R15), F0
+	ADD   R10, R5, R15
+	FMOVQ F0, -16(R15)
+	JMP   decodeBlockRelocBookAsm_remain_copy_overlap_prefix_done
+
+decodeBlockRelocBookAsm_remain_overlap_prefix_memmove_move_33through64:
+	FMOVQ (R3), F0
+	FMOVQ F0, (R5)
+	FMOVQ 16(R3), F0
+	FMOVQ F0, 16(R5)
+	ADD   R10, R3, R15
+	FMOVQ -32(R15), F0
+	ADD   R10, R5, R15
+	FMOVQ F0, -32(R15)
+	ADD   R10, R3, R15
+	FMOVQ -16(R15), F0
+	ADD   R10, R5, R15
+	FMOVQ F0, -16(R15)
+
+decodeBlockRelocBookAsm_remain_copy_overlap_prefix_done:
+	ADD  R10, R5, R5
+	SUBS R10, R23, R23
+	BEQ  decodeBlockRelocBookAsm_remain_copy_overlap_finished
+	ADD  R10, R9, R9
+	JMP  decodeBlockRelocBookAsm_remain_copy_overlap_prefix_loop
 
 decodeBlockRelocBookAsm_remain_copy_cross:
 	ADD  R23, R5, R10
