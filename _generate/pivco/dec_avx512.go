@@ -46,12 +46,18 @@ package main
 //   - R13 base, VMOVDQU64 loads and register VPEXPANDB: vv 442, cv 297.
 //   - That, unrolled twice: vv 433, cv 293; Block/ph/dec went from 0.79-0.97x C to
 //     0.92-1.26x. The loads gain from the R13 base too.
+//   - Four steps per iteration, as upstream's merges since 8ba4605/6764cd4 (in-process
+//     A/B of thread cycles, checked with the roles swapped): vv 0-2.4%, cv 1-4.5% fewer
+//     cycles; real-data 32 KiB blocks 1-2.3% (AVX2 likewise: 1.7-5.6%).
+//   - Upstream's popcount-prefix cursors (u4szt: each step's cursors are the
+//     iteration's plus a popcount sum) on top: vv 2-3.4% and blocks 0.4-1.5% slower.
 //
 // Zen 4/5: the expands are merge-masked into a freshly zeroed (VPXORD idiom) or
 // broadcast register; the zero-masking form has a false output dependency there.
 
 import (
 	"fmt"
+	"math/bits"
 
 	. "github.com/honeycombio/avo/build"
 	"github.com/honeycombio/avo/gotypes"
@@ -467,30 +473,46 @@ func expand(cur reg.Register, k reg.Register, z, tmp reg.VecPhysical) {
 	VPEXPANDB(tmp, k, z)
 }
 
-// mergeLoop emits the full 64-symbol steps of a merge, two per iteration.
+// mergeSteps is the number of 64-symbol steps per merge loop iteration.
+const mergeSteps = 4
+
+// mergeLoop emits the full 64-symbol steps of a merge, mergeSteps per iteration, then
+// one block of each smaller power of two.
 func mergeLoop(name string, step func(i, disp int)) {
 	MOVQ(rK, rT1)
-	SHRQ(U8(7), rT1)
-	JZ(LabelRef(name + "_one"))
+	SHRQ(U8(6+bits.TrailingZeros(mergeSteps)), rT1)
+	JZ(LabelRef(name + "_rest"))
 	PCALIGN(U8(64))
 	Label(name + "_loop")
-	step(0, 0)
-	step(1, 64)
-	ADDQ(U8(16), rSrc)
-	SUBQ(I8(-128), rOut)
+	mergeSteps64(mergeSteps, step)
 	DECQ(rT1)
 	JNZ(LabelRef(name + "_loop"))
-	Label(name + "_one")
-	BTL(U8(6), rK.As32())
-	JNC(LabelRef(name + "_tail"))
-	step(0, 0)
-	ADDQ(U8(8), rSrc)
-	ADDQ(U8(64), rOut)
+	Label(name + "_rest")
+	for n := mergeSteps / 2; n > 0; n /= 2 {
+		skip := fmt.Sprintf("%s_skip%d", name, n)
+		BTL(U8(6+bits.TrailingZeros(uint(n))), rK.As32())
+		JNC(LabelRef(skip))
+		mergeSteps64(n, step)
+		Label(skip)
+	}
+}
+
+// mergeSteps64 emits n 64-symbol steps and advances the bitmap and output pointers.
+func mergeSteps64(n int, step func(i, disp int)) {
+	for i := range n {
+		step(i, 64*i)
+	}
+	ADDQ(U8(8*n), rSrc)
+	if n == 2 {
+		SUBQ(I8(-128), rOut)
+	} else {
+		ADDQ(U32(64*n), rOut)
+	}
 }
 
 // vvStep emits one 64-symbol VV step at output offset disp; i picks the registers.
 func vvStep(i, disp int) {
-	z, k1, k2 := []reg.VecPhysical{reg.Z0, reg.Z3}[i], []reg.Register{reg.K1, reg.K4}[i], []reg.Register{reg.K2, reg.K5}[i]
+	z, k1, k2 := []reg.VecPhysical{reg.Z0, reg.Z3}[i%2], []reg.Register{reg.K1, reg.K4}[i%2], []reg.Register{reg.K2, reg.K5}[i%2]
 	MOVQ(Mem{Base: rSrc, Disp: disp / 8}, rT)
 	KMOVQ(rT, k1)
 	KNOTQ(k1, k2)
@@ -507,7 +529,7 @@ func vvStep(i, disp int) {
 
 // cvStep emits one 64-symbol CV step at output offset disp.
 func cvStep(i, disp int) {
-	z, k1 := []reg.VecPhysical{reg.Z0, reg.Z3}[i], []reg.Register{reg.K1, reg.K4}[i]
+	z, k1 := []reg.VecPhysical{reg.Z0, reg.Z3}[i%2], []reg.Register{reg.K1, reg.K4}[i%2]
 	MOVQ(Mem{Base: rSrc, Disp: disp / 8}, rT)
 	KMOVQ(rT, k1)
 	VMOVDQA64(reg.Z16, z)

@@ -780,8 +780,8 @@ vv:
 	CMPQ    AX, R10
 	JA      fail
 	MOVQ    CX, R9
-	SHRQ    $0x07, R9
-	JZ      vv_one
+	SHRQ    $0x08, R9
+	JZ      vv_rest
 	PCALIGN $0x40
 
 vv_loop:
@@ -813,14 +813,76 @@ vv_loop:
 	SUBQ      AX, R14
 	ADDQ      AX, R12
 	ADDQ      R14, R11
-	ADDQ      $0x10, SI
-	SUBQ      $-128, DX
+	MOVQ      16(SI), AX
+	KMOVQ     AX, K1
+	KNOTQ     K1, K2
+	VPXORD    Z0, Z0, Z0
+	VMOVDQU64 (R13)(R11*1), Z1
+	VPEXPANDB Z1, K2, Z0
+	VMOVDQU64 (R13)(R12*1), Z2
+	VPEXPANDB Z2, K1, Z0
+	VMOVDQU64 Z0, 128(DX)
+	POPCNTQ   AX, AX
+	MOVL      $0x00000040, R14
+	SUBQ      AX, R14
+	ADDQ      AX, R12
+	ADDQ      R14, R11
+	MOVQ      24(SI), AX
+	KMOVQ     AX, K4
+	KNOTQ     K4, K5
+	VPXORD    Z3, Z3, Z3
+	VMOVDQU64 (R13)(R11*1), Z1
+	VPEXPANDB Z1, K5, Z3
+	VMOVDQU64 (R13)(R12*1), Z2
+	VPEXPANDB Z2, K4, Z3
+	VMOVDQU64 Z3, 192(DX)
+	POPCNTQ   AX, AX
+	MOVL      $0x00000040, R14
+	SUBQ      AX, R14
+	ADDQ      AX, R12
+	ADDQ      R14, R11
+	ADDQ      $0x20, SI
+	ADDQ      $0x00000100, DX
 	DECQ      R9
 	JNZ       vv_loop
 
-vv_one:
+vv_rest:
+	BTL       $0x07, CX
+	JNC       vv_skip2
+	MOVQ      (SI), AX
+	KMOVQ     AX, K1
+	KNOTQ     K1, K2
+	VPXORD    Z0, Z0, Z0
+	VMOVDQU64 (R13)(R11*1), Z1
+	VPEXPANDB Z1, K2, Z0
+	VMOVDQU64 (R13)(R12*1), Z2
+	VPEXPANDB Z2, K1, Z0
+	VMOVDQU64 Z0, (DX)
+	POPCNTQ   AX, AX
+	MOVL      $0x00000040, R14
+	SUBQ      AX, R14
+	ADDQ      AX, R12
+	ADDQ      R14, R11
+	MOVQ      8(SI), AX
+	KMOVQ     AX, K4
+	KNOTQ     K4, K5
+	VPXORD    Z3, Z3, Z3
+	VMOVDQU64 (R13)(R11*1), Z1
+	VPEXPANDB Z1, K5, Z3
+	VMOVDQU64 (R13)(R12*1), Z2
+	VPEXPANDB Z2, K4, Z3
+	VMOVDQU64 Z3, 64(DX)
+	POPCNTQ   AX, AX
+	MOVL      $0x00000040, R14
+	SUBQ      AX, R14
+	ADDQ      AX, R12
+	ADDQ      R14, R11
+	ADDQ      $0x10, SI
+	SUBQ      $-128, DX
+
+vv_skip2:
 	BTL       $0x06, CX
-	JNC       vv_tail
+	JNC       vv_skip1
 	MOVQ      (SI), AX
 	KMOVQ     AX, K1
 	KNOTQ     K1, K2
@@ -836,9 +898,9 @@ vv_one:
 	ADDQ      AX, R12
 	ADDQ      R14, R11
 	ADDQ      $0x08, SI
-	ADDQ      $0x40, DX
+	ADDQ      $0x00000040, DX
 
-vv_tail:
+vv_skip1:
 	ANDL       $0x3f, CX
 	JZ         vv_check
 	LEAL       7(CX), AX
@@ -885,8 +947,8 @@ cv:
 	MOVBLZX      3(BX), AX
 	VPBROADCASTB AX, Z16
 	MOVQ         CX, R9
-	SHRQ         $0x07, R9
-	JZ           cv_one
+	SHRQ         $0x08, R9
+	JZ           cv_rest
 	PCALIGN      $0x40
 
 cv_loop:
@@ -906,14 +968,52 @@ cv_loop:
 	VMOVDQU64 Z3, 64(DX)
 	POPCNTQ   AX, AX
 	ADDQ      AX, R12
-	ADDQ      $0x10, SI
-	SUBQ      $-128, DX
+	MOVQ      16(SI), AX
+	KMOVQ     AX, K1
+	VMOVDQA64 Z16, Z0
+	VMOVDQU64 (R13)(R12*1), Z2
+	VPEXPANDB Z2, K1, Z0
+	VMOVDQU64 Z0, 128(DX)
+	POPCNTQ   AX, AX
+	ADDQ      AX, R12
+	MOVQ      24(SI), AX
+	KMOVQ     AX, K4
+	VMOVDQA64 Z16, Z3
+	VMOVDQU64 (R13)(R12*1), Z2
+	VPEXPANDB Z2, K4, Z3
+	VMOVDQU64 Z3, 192(DX)
+	POPCNTQ   AX, AX
+	ADDQ      AX, R12
+	ADDQ      $0x20, SI
+	ADDQ      $0x00000100, DX
 	DECQ      R9
 	JNZ       cv_loop
 
-cv_one:
+cv_rest:
+	BTL       $0x07, CX
+	JNC       cv_skip2
+	MOVQ      (SI), AX
+	KMOVQ     AX, K1
+	VMOVDQA64 Z16, Z0
+	VMOVDQU64 (R13)(R12*1), Z2
+	VPEXPANDB Z2, K1, Z0
+	VMOVDQU64 Z0, (DX)
+	POPCNTQ   AX, AX
+	ADDQ      AX, R12
+	MOVQ      8(SI), AX
+	KMOVQ     AX, K4
+	VMOVDQA64 Z16, Z3
+	VMOVDQU64 (R13)(R12*1), Z2
+	VPEXPANDB Z2, K4, Z3
+	VMOVDQU64 Z3, 64(DX)
+	POPCNTQ   AX, AX
+	ADDQ      AX, R12
+	ADDQ      $0x10, SI
+	SUBQ      $-128, DX
+
+cv_skip2:
 	BTL       $0x06, CX
-	JNC       cv_tail
+	JNC       cv_skip1
 	MOVQ      (SI), AX
 	KMOVQ     AX, K1
 	VMOVDQA64 Z16, Z0
@@ -923,9 +1023,9 @@ cv_one:
 	POPCNTQ   AX, AX
 	ADDQ      AX, R12
 	ADDQ      $0x08, SI
-	ADDQ      $0x40, DX
+	ADDQ      $0x00000040, DX
 
-cv_tail:
+cv_skip1:
 	ANDL       $0x3f, CX
 	JZ         cv_check
 	LEAL       7(CX), AX
@@ -2092,8 +2192,8 @@ vv:
 	ADDQ     R13, R11
 	ADDQ     R13, R12
 	MOVQ     CX, R9
-	SHRQ     $0x06, R9
-	JZ       vv_one
+	SHRQ     $0x07, R9
+	JZ       vv_rest
 	PCALIGN  $0x40
 
 vv_loop:
@@ -2155,15 +2255,138 @@ vv_loop:
 	VMOVDQU     Y1, 32(DX)
 	ADDQ        AX, R12
 	SUBQ        AX, R11
-	ADDQ        $0x40, R11
-	ADDQ        $0x08, SI
-	ADDQ        $0x40, DX
+	MOVL        8(SI), AX
+	RORXL       $0x1c, AX, R10
+	ANDL        $0x00000ff0, R10
+	RORXL       $0x04, AX, R14
+	ANDL        $0x00000ff0, R14
+	VMOVDQU     (R8)(R10*1), X0
+	VPADDB      4096(R8)(R14*1), X0, X0
+	RORXL       $0x0c, AX, R10
+	ANDL        $0x00000ff0, R10
+	RORXL       $0x14, AX, R14
+	ANDL        $0x00000ff0, R14
+	VMOVDQU     (R8)(R10*1), X1
+	VPADDB      4096(R8)(R14*1), X1, X1
+	VINSERTI128 $0x01, X1, Y0, Y0
+	MOVWLZX     AX, R10
+	POPCNTL     R10, R10
+	POPCNTL     AX, AX
+	VMOVDQU     (R12), X1
+	VINSERTI128 $0x01, (R12)(R10*1), Y1, Y1
+	NEGQ        R10
+	VMOVDQU     64(R11), X2
+	VINSERTI128 $0x01, 80(R11)(R10*1), Y2, Y2
+	VPSHUFB     Y0, Y1, Y1
+	VPXOR       Y15, Y0, Y0
+	VPSHUFB     Y0, Y2, Y2
+	VPOR        Y2, Y1, Y1
+	VMOVDQU     Y1, 64(DX)
+	ADDQ        AX, R12
+	SUBQ        AX, R11
+	MOVL        12(SI), AX
+	RORXL       $0x1c, AX, R10
+	ANDL        $0x00000ff0, R10
+	RORXL       $0x04, AX, R14
+	ANDL        $0x00000ff0, R14
+	VMOVDQU     (R8)(R10*1), X0
+	VPADDB      4096(R8)(R14*1), X0, X0
+	RORXL       $0x0c, AX, R10
+	ANDL        $0x00000ff0, R10
+	RORXL       $0x14, AX, R14
+	ANDL        $0x00000ff0, R14
+	VMOVDQU     (R8)(R10*1), X1
+	VPADDB      4096(R8)(R14*1), X1, X1
+	VINSERTI128 $0x01, X1, Y0, Y0
+	MOVWLZX     AX, R10
+	POPCNTL     R10, R10
+	POPCNTL     AX, AX
+	VMOVDQU     (R12), X1
+	VINSERTI128 $0x01, (R12)(R10*1), Y1, Y1
+	NEGQ        R10
+	VMOVDQU     96(R11), X2
+	VINSERTI128 $0x01, 112(R11)(R10*1), Y2, Y2
+	VPSHUFB     Y0, Y1, Y1
+	VPXOR       Y15, Y0, Y0
+	VPSHUFB     Y0, Y2, Y2
+	VPOR        Y2, Y1, Y1
+	VMOVDQU     Y1, 96(DX)
+	ADDQ        AX, R12
+	SUBQ        AX, R11
+	ADDQ        $0x80, R11
+	ADDQ        $0x10, SI
+	ADDQ        $0x80, DX
 	DECQ        R9
 	JNZ         vv_loop
 
-vv_one:
+vv_rest:
+	BTL         $0x06, CX
+	JNC         vv_skip2
+	MOVL        (SI), AX
+	RORXL       $0x1c, AX, R10
+	ANDL        $0x00000ff0, R10
+	RORXL       $0x04, AX, R14
+	ANDL        $0x00000ff0, R14
+	VMOVDQU     (R8)(R10*1), X0
+	VPADDB      4096(R8)(R14*1), X0, X0
+	RORXL       $0x0c, AX, R10
+	ANDL        $0x00000ff0, R10
+	RORXL       $0x14, AX, R14
+	ANDL        $0x00000ff0, R14
+	VMOVDQU     (R8)(R10*1), X1
+	VPADDB      4096(R8)(R14*1), X1, X1
+	VINSERTI128 $0x01, X1, Y0, Y0
+	MOVWLZX     AX, R10
+	POPCNTL     R10, R10
+	POPCNTL     AX, AX
+	VMOVDQU     (R12), X1
+	VINSERTI128 $0x01, (R12)(R10*1), Y1, Y1
+	NEGQ        R10
+	VMOVDQU     (R11), X2
+	VINSERTI128 $0x01, 16(R11)(R10*1), Y2, Y2
+	VPSHUFB     Y0, Y1, Y1
+	VPXOR       Y15, Y0, Y0
+	VPSHUFB     Y0, Y2, Y2
+	VPOR        Y2, Y1, Y1
+	VMOVDQU     Y1, (DX)
+	ADDQ        AX, R12
+	SUBQ        AX, R11
+	MOVL        4(SI), AX
+	RORXL       $0x1c, AX, R10
+	ANDL        $0x00000ff0, R10
+	RORXL       $0x04, AX, R14
+	ANDL        $0x00000ff0, R14
+	VMOVDQU     (R8)(R10*1), X0
+	VPADDB      4096(R8)(R14*1), X0, X0
+	RORXL       $0x0c, AX, R10
+	ANDL        $0x00000ff0, R10
+	RORXL       $0x14, AX, R14
+	ANDL        $0x00000ff0, R14
+	VMOVDQU     (R8)(R10*1), X1
+	VPADDB      4096(R8)(R14*1), X1, X1
+	VINSERTI128 $0x01, X1, Y0, Y0
+	MOVWLZX     AX, R10
+	POPCNTL     R10, R10
+	POPCNTL     AX, AX
+	VMOVDQU     (R12), X1
+	VINSERTI128 $0x01, (R12)(R10*1), Y1, Y1
+	NEGQ        R10
+	VMOVDQU     32(R11), X2
+	VINSERTI128 $0x01, 48(R11)(R10*1), Y2, Y2
+	VPSHUFB     Y0, Y1, Y1
+	VPXOR       Y15, Y0, Y0
+	VPSHUFB     Y0, Y2, Y2
+	VPOR        Y2, Y1, Y1
+	VMOVDQU     Y1, 32(DX)
+	ADDQ        AX, R12
+	SUBQ        AX, R11
+	ADDQ        $0x40, R11
+	ADDQ        $0x08, SI
+	ADDQ        $0x40, DX
+
+vv_skip2:
 	BTL         $0x05, CX
-	JNC         vv_16
+	JNC         vv_skip1
 	MOVL        (SI), AX
 	RORXL       $0x1c, AX, R10
 	ANDL        $0x00000ff0, R10
@@ -2197,7 +2420,7 @@ vv_one:
 	ADDQ        $0x04, SI
 	ADDQ        $0x20, DX
 
-vv_16:
+vv_skip1:
 	BTL     $0x04, CX
 	JNC     vv_tail
 	MOVWLZX (SI), AX
@@ -2309,8 +2532,8 @@ cv:
 	VPBROADCASTB X3, Y3
 	ADDQ         R13, R12
 	MOVQ         CX, R9
-	SHRQ         $0x06, R9
-	JZ           cv_one
+	SHRQ         $0x07, R9
+	JZ           cv_rest
 	PCALIGN      $0x40
 
 cv_loop:
@@ -2360,14 +2583,112 @@ cv_loop:
 	VPBLENDVB   Y0, Y3, Y1, Y1
 	VMOVDQU     Y1, 32(DX)
 	ADDQ        AX, R12
-	ADDQ        $0x08, SI
-	ADDQ        $0x40, DX
+	MOVL        8(SI), AX
+	RORXL       $0x1c, AX, R10
+	ANDL        $0x00000ff0, R10
+	RORXL       $0x04, AX, R14
+	ANDL        $0x00000ff0, R14
+	VMOVDQU     (R8)(R10*1), X0
+	VPADDB      4096(R8)(R14*1), X0, X0
+	RORXL       $0x0c, AX, R10
+	ANDL        $0x00000ff0, R10
+	RORXL       $0x14, AX, R14
+	ANDL        $0x00000ff0, R14
+	VMOVDQU     (R8)(R10*1), X1
+	VPADDB      4096(R8)(R14*1), X1, X1
+	VINSERTI128 $0x01, X1, Y0, Y0
+	MOVWLZX     AX, R10
+	POPCNTL     R10, R10
+	POPCNTL     AX, AX
+	VMOVDQU     (R12), X1
+	VINSERTI128 $0x01, (R12)(R10*1), Y1, Y1
+	VPSHUFB     Y0, Y1, Y1
+	VPBLENDVB   Y0, Y3, Y1, Y1
+	VMOVDQU     Y1, 64(DX)
+	ADDQ        AX, R12
+	MOVL        12(SI), AX
+	RORXL       $0x1c, AX, R10
+	ANDL        $0x00000ff0, R10
+	RORXL       $0x04, AX, R14
+	ANDL        $0x00000ff0, R14
+	VMOVDQU     (R8)(R10*1), X0
+	VPADDB      4096(R8)(R14*1), X0, X0
+	RORXL       $0x0c, AX, R10
+	ANDL        $0x00000ff0, R10
+	RORXL       $0x14, AX, R14
+	ANDL        $0x00000ff0, R14
+	VMOVDQU     (R8)(R10*1), X1
+	VPADDB      4096(R8)(R14*1), X1, X1
+	VINSERTI128 $0x01, X1, Y0, Y0
+	MOVWLZX     AX, R10
+	POPCNTL     R10, R10
+	POPCNTL     AX, AX
+	VMOVDQU     (R12), X1
+	VINSERTI128 $0x01, (R12)(R10*1), Y1, Y1
+	VPSHUFB     Y0, Y1, Y1
+	VPBLENDVB   Y0, Y3, Y1, Y1
+	VMOVDQU     Y1, 96(DX)
+	ADDQ        AX, R12
+	ADDQ        $0x10, SI
+	ADDQ        $0x80, DX
 	DECQ        R9
 	JNZ         cv_loop
 
-cv_one:
+cv_rest:
+	BTL         $0x06, CX
+	JNC         cv_skip2
+	MOVL        (SI), AX
+	RORXL       $0x1c, AX, R10
+	ANDL        $0x00000ff0, R10
+	RORXL       $0x04, AX, R14
+	ANDL        $0x00000ff0, R14
+	VMOVDQU     (R8)(R10*1), X0
+	VPADDB      4096(R8)(R14*1), X0, X0
+	RORXL       $0x0c, AX, R10
+	ANDL        $0x00000ff0, R10
+	RORXL       $0x14, AX, R14
+	ANDL        $0x00000ff0, R14
+	VMOVDQU     (R8)(R10*1), X1
+	VPADDB      4096(R8)(R14*1), X1, X1
+	VINSERTI128 $0x01, X1, Y0, Y0
+	MOVWLZX     AX, R10
+	POPCNTL     R10, R10
+	POPCNTL     AX, AX
+	VMOVDQU     (R12), X1
+	VINSERTI128 $0x01, (R12)(R10*1), Y1, Y1
+	VPSHUFB     Y0, Y1, Y1
+	VPBLENDVB   Y0, Y3, Y1, Y1
+	VMOVDQU     Y1, (DX)
+	ADDQ        AX, R12
+	MOVL        4(SI), AX
+	RORXL       $0x1c, AX, R10
+	ANDL        $0x00000ff0, R10
+	RORXL       $0x04, AX, R14
+	ANDL        $0x00000ff0, R14
+	VMOVDQU     (R8)(R10*1), X0
+	VPADDB      4096(R8)(R14*1), X0, X0
+	RORXL       $0x0c, AX, R10
+	ANDL        $0x00000ff0, R10
+	RORXL       $0x14, AX, R14
+	ANDL        $0x00000ff0, R14
+	VMOVDQU     (R8)(R10*1), X1
+	VPADDB      4096(R8)(R14*1), X1, X1
+	VINSERTI128 $0x01, X1, Y0, Y0
+	MOVWLZX     AX, R10
+	POPCNTL     R10, R10
+	POPCNTL     AX, AX
+	VMOVDQU     (R12), X1
+	VINSERTI128 $0x01, (R12)(R10*1), Y1, Y1
+	VPSHUFB     Y0, Y1, Y1
+	VPBLENDVB   Y0, Y3, Y1, Y1
+	VMOVDQU     Y1, 32(DX)
+	ADDQ        AX, R12
+	ADDQ        $0x08, SI
+	ADDQ        $0x40, DX
+
+cv_skip2:
 	BTL         $0x05, CX
-	JNC         cv_16
+	JNC         cv_skip1
 	MOVL        (SI), AX
 	RORXL       $0x1c, AX, R10
 	ANDL        $0x00000ff0, R10
@@ -2394,7 +2715,7 @@ cv_one:
 	ADDQ        $0x04, SI
 	ADDQ        $0x20, DX
 
-cv_16:
+cv_skip1:
 	BTL       $0x04, CX
 	JNC       cv_tail
 	MOVWLZX   (SI), AX

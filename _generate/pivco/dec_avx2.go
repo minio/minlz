@@ -53,6 +53,7 @@ package main
 
 import (
 	"fmt"
+	"math/bits"
 	"sort"
 
 	. "github.com/honeycombio/avo/build"
@@ -208,36 +209,45 @@ func shuf32() {
 	POPCNTL(rT3.As32(), rT3.As32())
 }
 
-// mergeLoopAVX2 emits the 32-symbol steps of a merge, two per iteration; step(disp) does
-// the symbols at output offset disp. The cursors in R11 and R12 are arena pointers.
+// mergeStepsAVX2 is the number of 32-symbol steps per merge loop iteration.
+const mergeStepsAVX2 = 4
+
+// mergeLoopAVX2 emits the 32-symbol steps of a merge, mergeStepsAVX2 per iteration, then
+// one block of each smaller power of two; step(disp) does the symbols at output offset
+// disp. The cursors in R11 and R12 are arena pointers.
 func mergeLoopAVX2(name string, hasL bool, step func(disp int)) {
 	if hasL {
 		ADDQ(rArena, rL)
 	}
 	ADDQ(rArena, rR)
 	MOVQ(rK, rT1)
-	SHRQ(U8(6), rT1)
-	JZ(LabelRef(name + "_one"))
+	SHRQ(U8(5+bits.TrailingZeros(mergeStepsAVX2)), rT1)
+	JZ(LabelRef(name + "_rest"))
 	PCALIGN(U8(64))
 	Label(name + "_loop")
-	step(0)
-	step(32)
-	if hasL {
-		ADDQ(U8(64), rL)
-	}
-	ADDQ(U8(8), rSrc)
-	ADDQ(U8(64), rOut)
+	mergeSteps32(mergeStepsAVX2, hasL, step)
 	DECQ(rT1)
 	JNZ(LabelRef(name + "_loop"))
-	Label(name + "_one")
-	BTL(U8(5), rK.As32())
-	JNC(LabelRef(name + "_16"))
-	step(0)
-	if hasL {
-		ADDQ(U8(32), rL)
+	Label(name + "_rest")
+	for n := mergeStepsAVX2 / 2; n > 0; n /= 2 {
+		skip := fmt.Sprintf("%s_skip%d", name, n)
+		BTL(U8(5+bits.TrailingZeros(uint(n))), rK.As32())
+		JNC(LabelRef(skip))
+		mergeSteps32(n, hasL, step)
+		Label(skip)
 	}
-	ADDQ(U8(4), rSrc)
-	ADDQ(U8(32), rOut)
+}
+
+// mergeSteps32 emits n 32-symbol steps and advances the pointers.
+func mergeSteps32(n int, hasL bool, step func(disp int)) {
+	for i := range n {
+		step(32 * i)
+	}
+	if hasL {
+		ADDQ(U8(32*n), rL)
+	}
+	ADDQ(U8(4*n), rSrc)
+	ADDQ(U8(32*n), rOut)
 }
 
 // mergeTail emits the 16-symbol step and the exact tail of a merge; step16 merges the
