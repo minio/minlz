@@ -39,6 +39,8 @@ func (d *Dict) encodeFastGo(dst, buf []byte) int {
 }
 
 // encodeFastBlockGo encodes a non-empty src to a guaranteed-large-enough dst. It
+// mirrors the assembly encoders that _generate/gen.go makes with genEncodeBlockAsm
+// ("encodeFastBlockAsm…"): the two are independent implementations that may disagree.
 // assumes that the varint-encoded length of the decompressed bytes has already
 // been written.
 //

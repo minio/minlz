@@ -29,6 +29,8 @@ func hash6(u uint64, h uint8) uint32 {
 }
 
 // encodeBlockGo encodes the block after the content in buf with the Go encoders of LevelFastest.
+// It mirrors the assembly encoders that _generate/gen.go makes with genEncodeBlockAsm
+// ("encodeBlockAsm…"): the two are independent implementations that may disagree.
 func (d *Dict) encodeBlockGo(dst, buf []byte) int {
 	s0, r0 := len(d.content), d.repeat
 	setup := dictSetupFor(LevelFastest, len(buf)-s0)

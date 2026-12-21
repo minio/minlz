@@ -98,6 +98,8 @@ func (d *Dict) bestRun(setup int, buf []byte, s0 int, enc func(l *[1 << bestLTab
 }
 
 // encodeBlockBest encodes a non-empty src to a guaranteed-large-enough dst. It
+// is the Go-only encoder of LevelSmallest: unlike the levels below it, it has no
+// assembly mirror in _generate/gen.go.
 // assumes that the varint-encoded length of the decompressed bytes has already
 // been written.
 //

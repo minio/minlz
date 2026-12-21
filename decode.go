@@ -193,6 +193,10 @@ func decodedLen(src []byte) (blockLen, headerLen int, err error) {
 // length of the decompressed bytes has already been read, and that len(dst)
 // equals that length.
 //
+// minLZDecodeGo mirrors the assembly decoders that _generate/gen.go makes with
+// genDecodeBlockAsm ("decodeBlockAsm…"): the two are independent implementations
+// that may disagree.
+//
 // It returns 0 on success or a decodeErrCodeXxx error code on failure.
 func minLZDecodeGo(dst, src []byte) int {
 	return minLZDecodeDictGo(dst, src, 0, 1, nil, nil)
