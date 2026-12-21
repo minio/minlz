@@ -874,8 +874,8 @@ func (r *Reader) WriteTo(w io.Writer) (n int64, err error) {
 			}
 			n += int64(n2)
 			if err != nil {
-				r.err = err
-				return n, r.err
+				r.keepErr(err)
+				return n, err
 			}
 		}
 		r.blockStart += int64(r.j)
@@ -883,6 +883,16 @@ func (r *Reader) WriteTo(w io.Writer) (n int64, err error) {
 	}
 	n2, err := r.DecodeConcurrent(w, runtime.NumCPU())
 	return n + n2, err
+}
+
+// keepErr keeps err in r.err, so later calls don't go on after the blocks that were read.
+// A writer's io.EOF is kept as io.ErrUnexpectedEOF, since later calls take io.EOF as the end of the stream.
+// An io.EOF already in r.err stays: the stream has ended, or a callback has stopped it.
+func (r *Reader) keepErr(err error) {
+	if err == io.EOF && r.err != io.EOF {
+		err = io.ErrUnexpectedEOF
+	}
+	r.err = err
 }
 
 // DecodeConcurrent will decode the full stream to w.
@@ -920,7 +930,7 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 			}
 			r.i = r.j
 			if err != nil {
-				r.err = err
+				r.keepErr(err)
 				return written, err
 			}
 		}
@@ -1044,9 +1054,8 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 		}
 		err = aErr
 		written = aWritten
-		// The blocks after a failed one have been read, so a later call must not go on after them.
 		if err != nil {
-			r.err = err
+			r.keepErr(err)
 		}
 	}()
 
