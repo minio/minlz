@@ -889,6 +889,15 @@ func (r *Reader) WriteTo(w io.Writer) (n int64, err error) {
 	return n + n2, err
 }
 
+// growStack grows the stack of a new goroutine to 8 KB, which decoding a SIMD block needs, in one step.
+// Otherwise the decoder grows it from 2 KB in two steps, and each copies the frames in use.
+//
+//go:noinline
+func growStack(i int) byte {
+	var b [5 << 10]byte
+	return b[i]
+}
+
 // keepErr keeps err in r.err, so later calls don't go on after the blocks that were read.
 // A writer's io.EOF is kept as io.ErrUnexpectedEOF, since later calls take io.EOF as the end of the stream.
 // An io.EOF already in r.err stays: the stream has ended, or a callback has stopped it.
@@ -1285,6 +1294,7 @@ func (r *Reader) DecodeConcurrent(w io.Writer, concurrent int) (written int64, e
 			queue <- entry
 			go func() {
 				defer wg.Done()
+				growStack(0)
 				dst, cl := db.room(n, sd, limit, blockSize)
 				decoded := dst[cl:]
 				if d == nil {
