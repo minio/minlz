@@ -801,14 +801,17 @@ but for completeness also test with `-tags=purego`.
 
 ## Generating the Assembly
 
-The amd64 and arm64 assembly is generated, not hand written: the `_generate` module
+Most of the amd64 and arm64 assembly is generated: the `_generate` module
 holds avo programs (`gen.go` for the block encoders and decoders, `gen-simd.go` and
 `gen-simd-enc.go` for the SIMD blocks, and the `simdneon` and `pivco` sub-generators)
-that emit the committed `.s` files.
+that emit the committed `.s` files and their Go stubs. The exceptions are
+`decode-simd_arm64.s`, `search_asm_amd64.s`, `search_asm_arm64.s` and
+`internal/pivco/kernel/neon_arm64.s`, which are hand-written and edited directly.
 
-To change an assembly encoder or decoder, change its algorithm in `_generate` as well
-as in the Go version, then run `go generate ./...` inside `_generate` and commit the
-regenerated `.s` files. CI regenerates and fails when anything is left uncommitted.
+To change a generated encoder or decoder, change its algorithm in `_generate` as well
+as in the Go version, then run `go generate ./...` inside `_generate` and commit all the
+files it changes, Go stubs as well as `.s` files. CI regenerates and fails when anything
+is left uncommitted.
 The golden digests that pin encoder output (`TestEncodeAsmGolden`) are recorded on
 amd64; regenerate them on amd64 rather than weakening the test. The SIMD parsers are
 held to byte-identical output between Go and assembly by their tests; the plain block
