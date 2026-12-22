@@ -799,7 +799,8 @@ crashes or excessive memory usage.
 When doing fuzz testing, use `-tags=nounsafe`. Non-assembly functions will also be tested, 
 but for completeness also test with `-tags=purego`.
 
-## Generating the Assembly
+<details>
+  <summary>Generating the assembly, for changes to this package</summary>
 
 Most of the amd64 and arm64 assembly is generated: the `_generate` module holds avo
 programs (`gen.go` for the block encoders and decoders, `gen-simd.go` and
@@ -817,6 +818,8 @@ The golden digests that pin encoder output (`TestEncodeAsmGolden`) are recorded 
 amd64; regenerate them on amd64 rather than weakening the test. The SIMD parsers are
 held to byte-identical output between Go and assembly by their tests; the plain block
 encoders are independent implementations that may legitimately disagree.
+
+</details>
 
 # Performance
 
