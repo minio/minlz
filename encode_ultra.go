@@ -246,6 +246,8 @@ func ultraHashBits(n int) uint {
 }
 
 // encodeBlockUltra parses src for LevelUltraSIMD.
+// Like the Smallest levels, both ultra levels are Go-only: their parsers have no
+// assembly mirror in _generate.
 func (e *simdEncoder) encodeBlockUltra(src []byte) {
 	u := getUltra()
 	defer putUltra(u)

@@ -78,6 +78,9 @@ func (d *Dict) encodeBetterGo(dst, buf []byte) int {
 //
 //	len(dst) >= MaxEncodedLen(len(src)) &&
 //	minNonLiteralBlockSize <= len(src) && len(src) <= maxBlockSize
+//
+// It mirrors the assembly encoders that _generate/gen.go makes with genEncodeBetterBlockAsm
+// ("encodeBetterBlockAsm…"): the two are independent implementations that may disagree.
 func encodeBlockBetterGo(dst, src []byte, lTable *[1 << 17]uint32, sTable *[1 << 14]uint32, s0, r0 int) (d int) {
 	// sLimit is when to stop looking for offset/length copies. The inputMargin
 	// lets us use a fast path for emitLiteral in the main loop, while we are

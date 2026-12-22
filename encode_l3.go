@@ -110,6 +110,9 @@ func (d *Dict) bestRun(setup int, buf []byte, s0 int, enc func(l *[1 << bestLTab
 //
 //	len(dst) >= MaxEncodedLen(len(src)) &&
 //	minNonLiteralBlockSize <= len(src) && len(src) <= maxBlockSize
+//
+// It is the Go-only encoder of LevelSmallest: unlike the levels below it, it has no
+// assembly mirror in _generate/gen.go.
 func encodeBlockBest(dst, src []byte, lTable *[1 << bestLTableBits]uint64, sTable *[1 << bestSTableBits]uint64, s0, r0 int, ph *phraseChains, sink *dictSink) (d int, ents bool) {
 	// Initialize the hash tables.
 	const (

@@ -597,7 +597,7 @@ func TestEncodeRandomStored(t *testing.T) {
 // amd64 -- that is the architecture the digests are defined to describe -- and
 // paste the printed map back into this file:
 //
-//	GOARCH=amd64 go test -run TestEncodeAsmGolden -minlz.update-encode-golden ./
+//	GOARCH=amd64 go test -v -run TestEncodeAsmGolden -minlz.update-encode-golden ./
 var updateEncodeGolden = flag.Bool("minlz.update-encode-golden", false,
 	"print regenerated encodeAsmGolden digests instead of checking them")
 

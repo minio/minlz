@@ -49,6 +49,9 @@ func (d *Dict) encodeFastGo(dst, buf []byte) int {
 //
 //	len(dst) >= MaxEncodedLen(len(src)) &&
 //	minNonLiteralBlockSize <= len(src) && len(src) <= maxBlockSize
+//
+// It mirrors the assembly encoders that _generate/gen.go makes with genEncodeBlockAsm
+// ("encodeFastBlockAsm…"): the two are independent implementations that may disagree.
 func encodeFastBlockGo(dst, src []byte, table *[1 << 13]uint32, s0, r0 int) (d int) {
 	// Initialize the hash table.
 	const (
