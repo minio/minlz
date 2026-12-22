@@ -578,24 +578,24 @@ pack_done:
 
 // VV16(off, c) merges 16 outputs to R0+off: lefts from R2+off-c, rights from R3+c.
 #define VV16(off, c) \
-	MERGE_IDX(off);                  \
-	VSUB   V1.B16, V31.B16, V2.B16;  \
-	SUB    c, R2, R13;               \
-	ADD    c, R3, R14;               \
-	FMOVQ  off(R13), F3;             \
-	VLD1   (R14), [V4.B16];          \
-	VTBL   V2.B16, [V3.B16], V5.B16; \
-	VTBX   V1.B16, [V4.B16], V5.B16; \
-	FMOVQ  F5, off(R0)
+	MERGE_IDX(off);                 \
+	VSUB  V1.B16, V31.B16, V2.B16;  \
+	SUB   c, R2, R13;               \
+	ADD   c, R3, R14;               \
+	FMOVQ off(R13), F3;             \
+	VLD1  (R14), [V4.B16];          \
+	VTBL  V2.B16, [V3.B16], V5.B16; \
+	VTBX  V1.B16, [V4.B16], V5.B16; \
+	FMOVQ F5, off(R0)
 
 // CV16(off, c) merges 16 outputs to R0+off: the constant V30 and rights from R3+c.
 #define CV16(off, c) \
-	MERGE_IDX(off);                  \
-	ADD    c, R3, R14;               \
-	VLD1   (R14), [V4.B16];          \
-	VMOV   V30.B16, V5.B16;          \
-	VTBX   V1.B16, [V4.B16], V5.B16; \
-	FMOVQ  F5, off(R0)
+	MERGE_IDX(off);                 \
+	ADD   c, R3, R14;               \
+	VLD1  (R14), [V4.B16];          \
+	VMOV  V30.B16, V5.B16;          \
+	VTBX  V1.B16, [V4.B16], V5.B16; \
+	FMOVQ F5, off(R0)
 
 // STEP64 loads the next 64 bitmap bits to R9, the running popcounts of their bytes to R10
 // and the right counts before chunks 1-3 to R19-R21.
