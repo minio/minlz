@@ -46,8 +46,9 @@ inductive I
   | inc (z : Sz) (d : R) | dec (d : R)
   /-- `d := n / 2^k` -/
   | shr (z : Sz) (d n : R) (k : Nat)
-  /-- `d := n % 2^k`. `lows` sets the zero flag, `low` leaves the flags undefined, and `ext` keeps them. -/
-  | low (d n : R) (k : Nat) | lows (d n : R) (k : Nat) | ext (d n : R) (k : Nat)
+  /-- `d := n % 2^k`. `lows` sets the zero flag, `low` leaves the flags undefined, and `ext` keeps them. The size makes no
+  difference to the result, as `k` is below 32. -/
+  | low (z : Sz) (d n : R) (k : Nat) | lows (z : Sz) (d n : R) (k : Nat) | ext (d n : R) (k : Nat)
   /-- `cmp a s` sets the flags of `a - s`. `tst a` compares `a` with 0. -/
   | cmp (z : Sz) (a : R) (s : Src) | tst (z : Sz) (a : R)
   /-- The carry is bit 0 of `n`. -/
@@ -131,8 +132,8 @@ def byteOf (v j : Nat) : Byte := BitVec.ofNat 8 (v / 256 ^ j)
   | .inc z d => (s.set d (z.res (s.get d + 1))).fl none none
   | .dec d => (s.set d ((((s.get d : Int) - 1) % W64).toNat)).fl (some (decide (s.get d = 1))) s.cf
   | .shr z d n k => (s.set d (z.opd (s.get n) / 2 ^ k)).fl none none
-  | .low d n k => (s.set d (s.get n % 2 ^ k)).fl none none
-  | .lows d n k => (s.set d (s.get n % 2 ^ k)).fl (some (decide (s.get n % 2 ^ k = 0))) none
+  | .low _ d n k => (s.set d (s.get n % 2 ^ k)).fl none none
+  | .lows _ d n k => (s.set d (s.get n % 2 ^ k)).fl (some (decide (s.get n % 2 ^ k = 0))) none
   | .ext d n k => s.set d (s.get n % 2 ^ k)
   | .cmp z a x => s.fl (some (decide (z.opd (s.get a) = z.opd (s.src x)))) (some (decide (z.opd (s.get a) < z.opd (s.src x))))
   | .tst z a => s.fl (some (decide (z.opd (s.get a) = 0))) none
