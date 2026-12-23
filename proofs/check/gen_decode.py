@@ -143,7 +143,7 @@ def main():
 block runs into the next. {len(L['amd64'])} blocks and {sum(map(len,L['amd64'].values()))} lines on amd64, {len(L['arm64'])} and {sum(map(len,L['arm64'].values()))} on arm64; {same} blocks are the same. -/
 namespace Minlz.Decode
 inductive Lab""")
-    print('  '+' '.join('| '+l for l in labs)); print('abbrev Code := List (Ln Lab)')
+    print('  '+' '.join('| '+l for l in labs)); print('  deriving Repr\ndef Lab.all : List Lab := ['+', '.join('.'+l for l in labs)+']\nabbrev Code := List (Ln Lab)')
     for n in L:
         print(f'def {n} : Lab → Code')
         for l in P[n][2]: print(f'  | .{l} => [\n    '+',\n    '.join(L[n][l])+']')
