@@ -2,7 +2,6 @@ import Minlz.Encode.Better.Found
 /-! The better level: the search for a match. -/
 namespace Minlz.Encode.Better
 open Minlz.Asm
-open Minlz.Decode (Bytes)
 set_option maxHeartbeats 16000000
 -- Lean would unfold loads when it compares them.
 attribute [local irreducible] Minlz.Asm.le

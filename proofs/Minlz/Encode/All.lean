@@ -8,7 +8,7 @@ open Minlz.Asm
 /-- On both architectures, `code` is right for sources of `lo` to `hi` bytes with a table of `N` entries of `w` bytes: it stops, does nothing
 that is not allowed, and gives back 0 or the length of a block of the source. -/
 def Right {Lab : Type} (code : Arch → Lab → List (Ln Lab)) (entry : Lab) (lo hi w N : Nat) : Prop :=
-  ∀ (a : Arch) {W : World} {src : Decode.Bytes}, Env W src w N → lo ≤ src.length → src.length ≤ hi → ∀ s : St,
+  ∀ (a : Arch) {W : World} {src : Asm.Bytes}, Env W src w N → lo ≤ src.length → src.length ≤ hi → ∀ s : St,
     (∀ i, i < src.length → s.m (W.slo + i) = at' src i) → (∀ i, W.tlo ≤ i → i < W.thi → s.m i = 0) → Run (code a) W (Fin W src) (code a entry) s
 
 /-! ### The fastest level -/

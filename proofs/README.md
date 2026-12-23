@@ -15,7 +15,11 @@ Proved so far, each for amd64 and for arm64, in the `Decode.lean` and `Encode.le
   fastest level and of 17 or more for the others. The theorems in `Encode.lean` give the largest input of each: 8 MiB for those
   without a suffix, 2 MiB for `2MB`, and 64 KiB for `64K` to `1K`. `512K` takes 2 MiB, but only 512 KiB on the better level.
 
-`Minlz/Spec/Simd.lean` says what the operations of a SIMD block output. No proof uses it yet.
+- The loops that run the operations of a SIMD block, in `Simd.lean`: for amd64 the eight for AVX2 (`simdExecAVX2`, with `Flat`,
+  `Delta` and `NoEsc`), and for arm64 the four batched ones for NEON (`simdExecBatchNEON`, with `Flat` and `Delta`). They return,
+  touch nothing but the memory they are given, and leave in `dst` what the operations output, or an error if one is not valid. This is
+  only for streams that have passed the checks of the Go code before them. Not proved are the loops for AVX-512, which such a
+  processor runs instead, and what decodes and checks the streams.
 
 `check/unproved.txt` names every other assembly function. Nothing here is about those.
 
@@ -24,11 +28,14 @@ Proved so far, each for amd64 and for arm64, in the `Decode.lean` and `Encode.le
 A proof is worth no more than the statement it proves. Lean checks everything else, so these are the parts to read:
 
 - What a block means: `Minlz/Spec/Block.lean`, which follows [SPEC.md](../SPEC.md) 2 to 2.5.2. What an encoder must give back:
-  `Encodes`, in `Minlz/Spec/Encode.lean`.
-- What a function is given and promises: `Pre` and `Done`, in `Minlz/Decode/Abi.lean` and `Minlz/Encode/Abi.lean`. They assume
+  `Encodes`, in `Minlz/Spec/Encode.lean`. What the operations of a SIMD block output: `run`, in `Minlz/Spec/Simd.lean`, which
+  follows [SPEC_SIMD.md](../SPEC_SIMD.md) 4.2 to 4.5.
+- What a function is given and promises: `Pre` and `Done`, in the `Abi.lean` of `Minlz/Decode`, `Encode` and `Simd`. They assume
   that the buffers, the arguments and the stack do not overlap, and that the buffers lie where an operating system puts them, ending
   below 2^48. The decoder's `dst` is shorter than 4 GiB, and neither of its buffers starts in the first 20 bytes. An encoder's table
-  is empty, its `dst` is at most 3 bytes shorter than its `src`, and there is no dictionary.
+  is empty, its `dst` is at most 3 bytes shorter than its `src`, and there is no dictionary. The SIMD loops may read 64 bytes past what
+  they use of each stream, and their output ends at least 64 bytes before the end of `dst`. `Sound` says what the Go code has checked, and
+  `Tables` what is in the tables that the loops read, which `check.py` compares with the real ones.
 - What the instructions do: the models of x86-64 and arm64 in
   [pyca/verified-garbage](https://github.com/pyca/verified-garbage), which `check.py` fetches at the commit that it names. The
   instructions that they lack (`VI` and `VC`, in the `Vg.lean` of each architecture) and the rules for jumps (`VRun`, in
@@ -62,6 +69,7 @@ faster needs no review of its correctness beyond a passing `check.py`. A change 
 | `Minlz/Machine.lean`, `Tac.lean`, `Loops.lean`, `Embed.lean` | A small model of the instructions, on which each function has one listing and one proof for both architectures, and what the proofs share |
 | `Minlz/Decode`, `Minlz/Encode` | Those proofs. A routine that avo puts into many encoders is proved once, in `Minlz/Encode`. `Encode/Fast`, `Mid` and `Better` are the main loops of the three levels, each for all of its sizes, and `Encode/Level.lean` is what they share |
 | `Minlz/Link.lean`, `LinkBits.lean`, `Bits.lean` | What the two architectures share: that the small model is a true picture of theirs |
+| `Minlz/Simd` | The loops for SIMD blocks. Each architecture has its own proof, as the loops differ, and `Op.lean`, `Env.lean` and `Abi.lean` are what they share |
 | `Minlz/AMD64`, `Minlz/ARM64` | That each architecture's instructions do the steps of the small model, and what is proved of them |
 
 The structure follows the proofs of [pierrec/lz4#353](https://github.com/pierrec/lz4/pull/353).

@@ -2,7 +2,6 @@ import Minlz.Encode.Mid.Inv
 /-! The middle level: what is written for a match. -/
 namespace Minlz.Encode.Mid
 open Minlz.Asm
-open Minlz.Decode (Bytes)
 set_option maxHeartbeats 2000000
 variable {p : Par} {v : V} {a : Arch} {W : World} {src : Bytes} {N B d e last : Nat}
 

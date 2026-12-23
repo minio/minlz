@@ -48,13 +48,14 @@ theorem decode_length {size : Nat} {r out : Bytes} (h : Block.decode size r = so
 def world (dst src : Addr) (dlen slen : Nat) : World :=
   { lo := dst.toNat, hi := dst.toNat + dlen, slo := src.toNat, shi := src.toNat + slen }
 /-- The decoder's use of the stack. Its frame holds nothing, and `sp` is how far it is below the arguments. -/
-def lay (sp : Nat) : Lay := ⟨40, 48, sp, 0⟩
+def lay (sp : Nat) : Lay := { args := 40, ret := 48, sp := sp, slots := 0 }
 
 theorem Pre.fixed {P dst src : Addr} {dlen slen : Nat} (p : Pre mem rd wr P dst src dlen slen) {sp : Nat} (h : 8 ≤ sp ∧ sp ≤ 4096 ∧ sp % 8 = 0) :
     Fixed (world dst src dlen slen) (lay sp) P.toNat rd wr := by
   obtain ⟨rfl, rfl, _, _, _, _, dlo, slo, dhi, shi, phi, len, a1, a2, a3⟩ := p
-  refine ⟨⟨by simp [lay], by simp [lay], by simp [lay, Lay.low], h⟩, ⟨dhi, shi, by simp [world]⟩, phi, by simp [lay, Lay.low], by simp [world], by simp [lay], by simp [world],
-    by simp [world], ?_, by simp [lay], by simpa [lay, Lay.low, world] using a2, by simpa [lay, Lay.low, world] using a3, by simp [world]⟩
+  refine ⟨⟨by simp [lay], by simp [lay], by simp [lay, Lay.low], h, .inl rfl⟩, ⟨dhi, shi, by simp [world]⟩, phi, by simp [lay, Lay.low], by simp [world], by simp [lay], by simp [world],
+    by simp [world], ?_, by simp [lay], by simp only [lay, Lay.low, world, ite_true]; omega,
+    by simp only [lay, Lay.low, world, ite_true]; omega, by simp [world], fun _ _ h => h.elim⟩
   rw [show BitVec.ofNat 64 (P.toNat + (lay sp).ret) = P + 48 by simp only [lay]; bv_omega]; simp
 theorem Pre.bufs {P dst src : Addr} {dlen slen : Nat} (p : Pre mem rd wr P dst src dlen slen) : Bufs (world dst src dlen slen) := by
   obtain ⟨_, _, _, _, _, _, dlo, slo, dhi, shi, phi, len, a1, a2, a3⟩ := p
@@ -69,7 +70,7 @@ theorem Pre.mrel {P dst src : Addr} {dlen slen : Nat} (p : Pre mem rd wr P dst s
   · exact flat_arg a8 (by bv_omega) (by rw [BitVec.toNat_ofNat]; omega)
   · exact flat_arg a24 (by bv_omega) rfl
   · exact flat_arg a32 (by bv_omega) (by rw [BitVec.toNat_ofNat]; omega)
-  all_goals simp [lay, Arg.off] at hg
+  all_goals first | (have h := hg.1; simp only [lay, Arg.off] at h; omega) | exact absurd hg.2.2 (by simp [lay])
 
 theorem Pre.run {P dst src : Addr} {dlen slen : Nat} (p : Pre mem rd wr P dst src dlen slen) (a : Arch) (s : St) (hs : s.m = flat mem) :
     Run (code a) (world dst src dlen slen) (Post (world dst src dlen slen) (flat mem) (Block.decode dlen (bytes mem src slen))) (code a .entry) s := by

@@ -2,8 +2,7 @@ import Minlz.Encode.Fast.Match
 /-! The fastest level: the search for a match. -/
 namespace Minlz.Encode.Fast
 open Minlz.Asm
-open Minlz.Decode (Bytes)
-set_option maxHeartbeats 2000000
+set_option maxHeartbeats 6000000
 variable {p : Par} {v : V} {a : Arch} {W : World} {src : Bytes} {N B d e last : Nat}
 
 theorem search (E : Env W src v.w N) (hN : W64 ≤ N * 2 ^ p.h0) (h33 : 32 < src.length) (h64 : src.length ≤ v.top) (s : St) (I : Srch (cap src) 7 v.w W src N s e last)

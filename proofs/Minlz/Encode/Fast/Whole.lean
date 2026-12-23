@@ -3,7 +3,6 @@ import Minlz.Encode.Fast.Behind
 /-! The fastest level: all of the main loop. -/
 namespace Minlz.Encode.Fast
 open Minlz.Asm
-open Minlz.Decode (Bytes)
 set_option maxHeartbeats 2000000
 variable {p : Par} {v : V} {a : Arch} {W : World} {src : Bytes} {N B d e last : Nat}
 

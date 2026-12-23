@@ -4,16 +4,8 @@ namespace Minlz.Decode
 open Minlz.Asm
 set_option maxHeartbeats 1000000
 
-/-- With an overlapping copy, what is before `D` is right too. -/
-theorem _root_.Minlz.Asm.Ag.low {m0 m D off e q x} (h : Ag m0 m (spec m0 D off) D e q) (hx : x < q) : m x = spec m0 D off x := by
-  by_cases c : x < D
-  · rw [spec_old c]; exact h.same x (by omega)
-  · exact h.new x (by omega) hx
 theorem _root_.Minlz.Asm.Ag.mtd {W m0 m D off e n} (h : Ag m0 m (spec m0 D off) D e (D + n)) (l : W.lo ≤ D) (l' : e ≤ W.hi) : Mtd W m0 m D off n :=
   ⟨fun _ _ h2 => h.low h2, fun i h1 => h.same i (by omega)⟩
-/-- The source is a multiple of `off` back, by `hk`, and in what is right already. -/
-macro "back" hk:term : tactic => `(tactic| (refine (Ag.low (by assumption) (by omega)).trans (spec_per (by assumption) $hk (by omega) (by omega))))
-
 /-! ### arm64: 32 bytes at a time -/
 /-- At `p`, with `left` bytes to go: `src` is where the next come from. `S` and `D` are where the copy began. -/
 abbrev By32 (over : Bool) (keep : List R) (S n src dst left : St → Nat) (l l' : Lab) : Prop :=

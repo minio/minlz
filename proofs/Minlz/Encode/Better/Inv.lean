@@ -4,7 +4,6 @@ import Minlz.Encode.Better.Code
 /-! The better level: what the main loop keeps, the end of the block, and the loops that extend a match backwards. -/
 namespace Minlz.Encode.Better
 open Minlz.Asm
-open Minlz.Decode (Bytes)
 set_option maxHeartbeats 4000000
 variable {p : Par} {v : V} {a : Arch} {W : World} {src : Bytes} {N0 N1 B D d e last : Nat}
 

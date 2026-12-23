@@ -1,8 +1,8 @@
-import Minlz.Spec.Block
+import Minlz.Copied
 /-! The spec in the steps that the decoder takes: read a tag and its lengths, append literals, copy, go on. -/
 namespace Minlz.Decode
 open Minlz.Block (num length op step steps copy decode)
-abbrev Bytes := List (BitVec 8)
+export Minlz.Asm (Bytes)
 variable {size : Nat}
 
 /-- What is left to do: the offset for a repeat, the rest of the block, and the output so far. -/
@@ -157,29 +157,4 @@ theorem dec_copy3 (h : t.toNat % 8 = 7) : dec size last (t :: r) out =
         (by simp [op, e1, e2, e, e', e3])]
       simp [show n ≠ 0 by omega]
 end
-
-/-! ### Copies, byte by byte -/
-theorem getD_app (x y : Bytes) (i : Nat) :
-    (x ++ y).getD i 0 = if i < x.length then x.getD i 0 else y.getD (i - x.length) 0 := by
-  simp only [List.getD_eq_getElem?_getD]; split
-  · next h => rw [List.getElem?_append_left h]
-  · next h => rw [List.getElem?_append_right (by omega)]
-/-- What was there stays. -/
-theorem copy_lt {off : Nat} (n : Nat) (out : Bytes) {i : Nat} (h : i < out.length) :
-    (copy off n out).getD i 0 = out.getD i 0 := by
-  induction n generalizing out with
-  | zero => rfl
-  | succ n ih => rw [copy, ih _ (by simp; omega), getD_app, ite_eq_left h]
-/-- Each new byte is the one `off` before it. -/
-theorem copy_ge {off : Nat} (n : Nat) (out : Bytes) (h0 : 0 < off) (h1 : off ≤ out.length) {i : Nat}
-    (a : out.length ≤ i) (b : i < out.length + n) : (copy off n out).getD i 0 = (copy off n out).getD (i - off) 0 := by
-  induction n generalizing out with
-  | zero => omega
-  | succ n ih =>
-    rw [copy]
-    by_cases c : i = out.length
-    · subst c
-      rw [copy_lt _ _ (by simp), getD_app, ite_eq_right (by omega), Nat.sub_self, List.getD_cons_zero,
-        copy_lt _ _ (by simp; omega), getD_app, ite_eq_left (by omega)]
-    · exact ih _ (by simp; omega) (by simp; omega) (by simp; omega)
 end Minlz.Decode

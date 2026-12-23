@@ -3,7 +3,6 @@ import Minlz.Encode.Mem
 namespace Minlz.Encode
 open Minlz.Asm
 open Minlz.Block (num length op short shortOp)
-open Minlz.Decode (Bytes)
 variable {src b : Bytes} {e last n k off : Nat} {r : Bytes}
 
 theorem fuB_op {k : Nat} (k1 : 1 ≤ k) (k2 : k ≤ 4) (h1 : 4 ≤ n) (h2 : n ≤ 11) (o1 : 64 ≤ off) (o2 : off < 65600) (l : Nat) :
@@ -93,12 +92,11 @@ theorem _root_.Minlz.Asm.Run.lea_far (h : K ≤ s.get b ∧ s.get b < W32) (g : 
   refine .i trivial ?_
   simp only [next, Sz.opd, St.ea, St.idx, Sc.mul, Nat.add_zero]
   exact g _ (by omega)
-theorem set_set (s : St) (d : R) (x y : Nat) : (s.set d x).set d y = s.set d y := by cases d <;> rfl
 theorem _root_.Minlz.Asm.Run.sub_far (h : K ≤ s.get b ∧ s.get b < W32) (g : ∀ v, v + K = s.get b → Run code W Q c ((s.fl none none).set d v)) :
     Run code W Q (.i (.sub d b (.i K)) :: .i (.mov .d d (.r d)) :: c) s := by
   refine .i trivial (.i trivial ?_)
   have e : ∀ x, (((s.set d x).fl none none).set d ((((s.set d x).fl none none).get d) % W32)) = (s.fl none none).set d (x % W32) := by
-    intro x; cases d <;> rfl
+    intro x; cases d <;> first | rfl | (simp only [St.set, St.fl, St.get, ite_true]; congr; funext m; split <;> rfl)
   simp only [next, Sz.opd, St.src] at *
   rw [e]
   exact g _ (by omega)
@@ -113,7 +111,7 @@ theorem _root_.Minlz.Asm.Run.sub_back (h : K < W32 ∧ s.get b < W32) (g : ∀ v
     Run code W Q (.i (.sub d b (.i K)) :: .i (.mov .d d (.r d)) :: c) s := by
   refine .i trivial (.i trivial ?_)
   have e : ∀ x, (((s.set d x).fl none none).set d ((((s.set d x).fl none none).get d) % W32)) = (s.fl none none).set d (x % W32) := by
-    intro x; cases d <;> rfl
+    intro x; cases d <;> first | rfl | (simp only [St.set, St.fl, St.get, ite_true]; congr; funext m; split <;> rfl)
   simp only [next, Sz.opd, St.src] at *
   rw [e]
   exact g _ (by unfold Back; omega)

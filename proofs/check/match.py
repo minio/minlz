@@ -1,7 +1,7 @@
 """Compares a proved listing with the machine code that Go linked. Both are walked together from the first instruction after the
 prologue, and every instruction, branch condition, branch target and return has to agree. What is linked and not reached is an
-error. A listing is printed by a Dump*.lean: "L" starts a label, "i" is an instruction, "t" one that GNU as assembles, and the
-rest are jumps.
+error. A listing is printed by a Dump*.lean: "L" starts a label, "i" is an instruction, "t" one that GNU as assembles, "sym" puts the
+address of a symbol in a register, and the rest are jumps.
 
 It follows match.py of lz4's proofs (pierrec/lz4#353)."""
 import collections,os,re,subprocess,tempfile
@@ -46,12 +46,20 @@ class Arm64:
     def sx(v,b): return v-(1<<b) if v>>(b-1)&1 else v
     def jcc(s,a,c):
         w=s.M[a]; bad=Mismatch('branch',hex(a),hex(w),c)
+        if c[0]=='c':   # CBZ of 64 bits
+            if w&0xff00001f!=0xb4000000|int(c.split(',')[1]): raise bad
+            s.used.add(a); return a+4*s.sx(w>>5&0x7ffff,19)
         if c[0]=='t':   # TBZ and TBNZ of bit 0
             op,r=c.split(',')
             if w&0xfff8001f!=dict(tbz=0x36000000,tbnz=0x37000000)[op]|int(r): raise bad
             s.used.add(a); return a+4*s.sx(w>>5&0x3fff,14)
         if w>>24!=0x54 or w&31!=int(c): raise bad
         s.used.add(a); return a+4*s.sx(w>>5&0x7ffff,19)
+    def sym(s,a,r,at):   # adrp and add
+        r=int(r); w=s.M.get(a,0); x=s.M.get(a+4,0)
+        if w&0x9f00001f!=0x90000000|r or x&0xffc003ff!=0x91000000|r<<5|r or (a>>12<<12)+(s.sx((w>>5&0x7ffff)<<2|w>>29&3,21)<<12)+(x>>10&0xfff)!=at:
+            raise Mismatch('address',hex(a),hex(w),hex(x),hex(at))
+        s.used|={a,a+4}; return a+8
     def jmp(s,a):
         w=s.M[a]
         if w>>26!=5: return a
@@ -102,13 +110,17 @@ class Amd64:
         t=s.clean(s.M[a]).split()
         if t[0]!='j'+c: raise Mismatch('branch',hex(a),t,c)
         s.used.add(a); return int(t[1],16)
+    def sym(s,a,r,at):
+        m=re.fullmatch(r'lea +-?0x[0-9a-f]+\(%rip\),%(\w+) +# ([0-9a-f]+) <.*',s.M[a])
+        if not m or m[1]!=r or int(m[2],16)!=at: raise Mismatch('address',hex(a),s.M[a],r,hex(at))
+        s.used.add(a); return s.nx(a)
     def jmp(s,a):
         t=s.clean(s.M[a]).split()
         if t[0]!='jmp': return a
         s.used.add(a); return int(t[1],16)
 
-def match(arch,B,code,frame,entry='entry'):
-    """Returns the numbers of labels and of instructions that agree, or raises Mismatch."""
+def match(arch,B,code,frame,syms,entry='entry'):
+    """`syms` has the addresses of the symbols. Returns the numbers of labels and of instructions that agree, or raises Mismatch."""
     A=arch(B,code,frame); A.used=set(); seen=set(); silent={}; work=[(entry,A.pro(A.first))]
     while work:
         l,a=work.pop()
@@ -123,6 +135,10 @@ def match(arch,B,code,frame,entry='entry'):
                 if a==b==start: silent[l,a]=r   # Go left out the jump, and nothing is before it
                 break
             elif k=='ret': A.epi(a); break
+            elif k=='sym':
+                r,n=r.split()
+                if n not in syms: raise Mismatch(l,'no symbol',n)
+                a=A.sym(a,r,syms[n])
             elif k in'it': a=A.ins(a,k,r)
             else: raise Mismatch(l,'the listing has',k,r)
         else: raise Mismatch(l,'the listing runs off its end')

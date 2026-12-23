@@ -3,7 +3,7 @@ import Minlz.Encode.Routines
 /-! What the routines that write operations leave in memory. -/
 namespace Minlz.Encode
 open Minlz.Asm
-open Minlz.Decode (Bytes getD_app)
+
 variable {W : World} {m m' m'' : Nat → Byte} {a b w x D : Nat} {v : Nat → Byte} {cs ds : Bytes}
 
 /-- The bytes `cs` are at `a`. -/

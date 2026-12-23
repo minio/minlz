@@ -5,45 +5,6 @@ import Minlz.Decode.Spec
 namespace Minlz.Decode
 open Minlz.Asm
 
-/-! ### What a copy leaves -/
-/-- The bytes after a copy to `D`: before `D` what was there, and from `D` on each byte is the one `off` before it. -/
-def spec (M : Nat → Byte) (D off i : Nat) : Byte :=
-  if _h : D ≤ i ∧ 0 < off ∧ off ≤ i then spec M D off (i - off) else M i
-termination_by i
-decreasing_by omega
-
-def Mul (off k : Nat) : Prop := ∃ q, k = q * off
-theorem Mul.one {o} : Mul o o := ⟨1, by omega⟩
-theorem Mul.add {o a b} : Mul o a → Mul o b → Mul o (a + b)
-  | ⟨p, hp⟩, ⟨q, hq⟩ => ⟨p + q, by rw [Nat.add_mul, hp, hq]⟩
-theorem spec_per {M D off k x y} (h0 : 0 < off) (hk : Mul off k) (hx : D ≤ x + off) (e : y = x + k) :
-    spec M D off x = spec M D off y := by
-  obtain ⟨q, rfl⟩ := hk
-  subst e
-  induction q with
-  | zero => simp
-  | succ q ih =>
-    have e : x + (q + 1) * off = x + q * off + off := by rw [Nat.add_mul]; omega
-    rw [ih, e]; conv => rhs; unfold spec
-    rw [dite_eq_left (show D ≤ x + q * off + off ∧ 0 < off ∧ off ≤ x + q * off + off by omega), Nat.add_sub_cancel]
-theorem spec_old {M D off i} (h : i < D) : spec M D off i = M i := by unfold spec; rw [dite_eq_right (by omega)]
-theorem spec_new {M D off i} (h0 : 0 < off) (h : off ≤ D) (h1 : D ≤ i) (h2 : i < D + off) : spec M D off i = M (i - off) := by
-  unfold spec; rw [dite_eq_left (by omega), spec_old (by omega)]
-
-/-- The spec of a copy in memory is the spec on lists. -/
-theorem spec_copy {off : Nat} {m : Nat → Byte} {lo : Nat} {out : Bytes} (hb : ∀ i, i < out.length → m (lo + i) = out.getD i 0)
-    (h0 : 0 < off) (h1 : off ≤ out.length) (n : Nat) :
-    ∀ i, i < out.length + n → spec m (lo + out.length) off (lo + i) = (Block.copy off n out).getD i 0 := by
-  intro i
-  induction i using Nat.strongRecOn with
-  | _ i ih =>
-    intro hi
-    by_cases c : out.length ≤ i
-    · rw [copy_ge n out h0 h1 c hi, ← ih (i - off) (by omega) (by omega)]
-      conv => lhs; unfold spec
-      rw [dite_eq_left (by omega)]; congr 1; omega
-    · rw [spec_old (by omega), copy_lt n out (by omega)]; exact hb i (by omega)
-
 /-- `m'` has `n` bytes copied to `D` from `off` before it. -/
 structure Mtd (W : World) (m m' : Nat → Byte) (D off n : Nat) : Prop where
   new : ∀ i, W.lo ≤ i → i < D + n → m' i = spec m D off i

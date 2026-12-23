@@ -2,7 +2,6 @@ import Minlz.Encode.Mid.WithLits
 /-! The middle level: a match, from finding it to its copy. -/
 namespace Minlz.Encode.Mid
 open Minlz.Asm
-open Minlz.Decode (Bytes)
 set_option maxHeartbeats 4000000
 variable {p : Par} {v : V} {a : Arch} {W : World} {src : Bytes} {N B d e last : Nat}
 

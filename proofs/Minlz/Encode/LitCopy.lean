@@ -3,7 +3,6 @@ import Minlz.Loops
 /-! What `emitLiteral` does after the header: copies of a fixed size, and the loops for more than 64 bytes. -/
 namespace Minlz.Encode
 open Minlz.Asm
-open Minlz.Decode (Bytes)
 set_option maxHeartbeats 1000000
 variable {W : World} {P : St → Prop}
 

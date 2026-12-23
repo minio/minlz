@@ -1,5 +1,6 @@
 import Minlz.ARM64.Decode
 import Minlz.ARM64.Encode
+import Minlz.ARM64.Simd
 import VerifiedGarbage.TCB.AArch64.Encode
 /-! Verified Garbage's encoding of each proved arm64 instruction, and GNU assembly for those that we add, for check/match.py. -/
 open Minlz.Asm Minlz.ARM64
@@ -10,6 +11,7 @@ def at_ (n : Reg) (i : BitVec 9) : String := s!"[{rn .x n}, #{i.toInt}]"
 def wd (w : Nat) (t : Reg) : String := match w with | 1 => s!"b {rn .w t}" | 2 => s!"h {rn .w t}" | 4 => s!" {rn .w t}" | _ => s!" {rn .x t}"
 def idx (n m : Reg) (k : Nat) : String := if k = 0 then s!"[{rn .x n}, {rn .x m}]" else s!"[{rn .x n}, {rn .x m}, lsl #{k}]"
 def text : VI → String
+  | .vg (.adrSym d n) => s!"sym {d.index} {n}"
   | .vg i => match i.encode with | some ws => "i " ++ String.intercalate " " (ws.map toString) | none => "BAD"
   | .and32 d n k => s!"t and {rn .w d}, {rn .w n}, #{2 ^ k - 1}"
   | .ands d n k => s!"t ands {rn .x d}, {rn .x n}, #{2 ^ k - 1}"
@@ -32,12 +34,31 @@ def text : VI → String
   | .sturh t n i => s!"t sturh {rn .w t}, {at_ n i}"
   | .stur z t n i => s!"t stur {rn z t}, {at_ n i}"
   | .sturq t n i => s!"t stur q{t.index}, {at_ n i}"
+  | .orlsl d n m k => s!"t orr {rn .x d}, {rn .x n}, {rn .x m}, lsl #{k}"
+  | .addlsr d n m k => s!"t add {rn .x d}, {rn .x n}, {rn .x m}, lsr #{k}"
+  | .addslsr d n m k => s!"t adds {rn .x d}, {rn .x n}, {rn .x m}, lsr #{k}"
+  | .cmplsr n m k => s!"t cmp {rn .x n}, {rn .x m}, lsr #{k}"
+  | .bic d n m => s!"t bic {rn .x d}, {rn .x n}, {rn .x m}"
+  | .lsrv d n m => s!"t lsr {rn .x d}, {rn .x n}, {rn .x m}"
+  | .ubfxl d n l w => s!"t ubfx {rn .x d}, {rn .x n}, #{l}, #{w}"
+  | .ccmphs n m => s!"t ccmp {rn .x n}, {rn .x m}, #0, hs"
+  | .ldrbpost t n k => s!"t ldrb {rn .w t}, [{rn .x n}], #{k}"
+  | .ldrpost t n k => s!"t ldr {rn .x t}, [{rn .x n}], #{k}"
+  | .ldpqpost t u n k => s!"t ldp q{t.index}, q{u.index}, [{rn .x n}], #{k}"
+  | .stpqpost t u n k => s!"t stp q{t.index}, q{u.index}, [{rn .x n}], #{k}"
+  | .fmovdx d n => s!"t fmov d{d.index}, {rn .x n}"
+  | .fmovxd d n => s!"t fmov {rn .x d}, d{n.index}"
+  | .ldrd t n => s!"t ldr d{t.index}, [{rn .x n}]"
+  | .tbl8 d n m => "t tbl v" ++ s!"{d.index}.8b, \{v{n.index}.16b}, v{m.index}.8b"
+/-- Any call of a SIMD loop: the listing depends only on which loop it is. -/
+def call (flat delta : Bool) : Minlz.Simd.Call := ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, flat, delta⟩
 /-- A label, as one word: that of a routine written out in an encoder has two parts. -/
 def name {L : Type} [Repr L] (l : L) : String :=
   let one (w : String) := ((w.splitOn ".").getLast!.replace "(" "").replace ")" ""
   ".".intercalate (((toString (reprStr l)).split Char.isWhitespace).toList.map (one ·.toString) |>.filter (· ≠ ""))
 def line {L : Type} [Repr L] : Vn VI VC L → String
   | .i x => text x | .jcc (.c c) l => s!"jcc {Enc.cond c} {name l}" | .jcc (.tb nz r) l => s!"jcc tb{if nz then "nz" else "z"},{r.index} {name l}"
+  | .jcc (.cbz r) l => s!"jcc cbz,{r.index} {name l}"
   | .jmp l => s!"jmp {name l}" | .ret => "ret"
 def dump {L : Type} [Repr L] (fn : String) (ls : List L) (c : L → List (Vn VI VC L)) : IO Unit :=
   IO.print (s!"== {fn}\n" ++ String.join (ls.map fun l => s!"L {name l}\n" ++ String.join ((c l).map fun x => line x ++ "\n")))
@@ -72,3 +93,8 @@ open Minlz.Encode.Better in
   enc "encodeBetterBlockAsm512K" BetterBlockAsm512K .m
   enc "encodeBetterBlockAsm2MB" BetterBlockAsm2MB .l
   enc "encodeBetterBlockAsm" BetterBlockAsm .x
+open Minlz.Simd.ARM64 in
+#eval do
+  for (f, flat) in [("", false), ("Flat", true)] do
+    for (d, delta) in [("", false), ("Delta", true)] do
+      dump s!"simdExecBatch{f}{d}NEON" Lab.all (vcode (Minlz.Simd.lay (call flat delta) 8 16 simdSym) (code flat delta))

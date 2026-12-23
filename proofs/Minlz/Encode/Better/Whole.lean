@@ -2,7 +2,6 @@ import Minlz.Encode.Better.Search
 /-! The better level: all of the main loop. -/
 namespace Minlz.Encode.Better
 open Minlz.Asm
-open Minlz.Decode (Bytes)
 set_option maxHeartbeats 4000000
 variable {W : World} {src : Bytes} {N0 N1 : Nat}
 

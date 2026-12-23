@@ -3,7 +3,6 @@ import Minlz.Encode.LitCopy
 /-! A repeat, `emitRepeat`, and a copy, `emitCopy`. -/
 namespace Minlz.Encode
 open Minlz.Asm
-open Minlz.Decode (Bytes)
 set_option maxHeartbeats 8000000
 variable {W : World} {P : St → Prop}
 

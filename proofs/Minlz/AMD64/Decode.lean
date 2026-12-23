@@ -15,7 +15,7 @@ theorem decodeBlock_vg (v : State) (dst src : Addr) (dlen slen : Nat) (p : Pre v
     (hsp : (v.gpr .rsp).toNat + 24 < 2 ^ 64) :
     VRun vexec eval (vcode (lay 24) (Decode.code .amd64)) (fun t => Done v.mem t.mem (v.gpr .rsp + 24) dst src dlen slen ∧ t.gpr .rsp = v.gpr .rsp)
       (vcode (lay 24) (Decode.code .amd64) .entry) v :=
-  (run_vg decode_all (by decide) (by rw [BitVec.toNat_add]; exact (Nat.mod_eq_of_lt hsp).symm) (p.fixed (by decide)) (p.mrel 24 fun _ => 0)
+  (run_vg decode_all (by decide) (by rw [BitVec.toNat_add]; exact (Nat.mod_eq_of_lt hsp).symm) (p.fixed (by decide)) (p.mrel 24 fun _ => 0) (fun _ _ h => by cases h)
     (p.run .amd64 _ rfl)).mono fun t ⟨u, _, q, g, e⟩ => ⟨p.done q g, e⟩
 #print axioms decodeBlock_vg
 end Minlz.AMD64

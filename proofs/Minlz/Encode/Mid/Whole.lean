@@ -3,7 +3,6 @@ import Minlz.Encode.Mid.Behind
 /-! The middle level: all of the main loop. -/
 namespace Minlz.Encode.Mid
 open Minlz.Asm
-open Minlz.Decode (Bytes)
 set_option maxHeartbeats 8000000
 variable {p : Par} {v : V} {a : Arch} {W : World} {src : Bytes} {N B d e last : Nat}
 

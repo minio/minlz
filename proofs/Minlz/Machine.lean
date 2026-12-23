@@ -2,9 +2,10 @@
 architecture proves that every step here is what Verified Garbage's model of its instruction does.
 
 Every step is one instruction of either architecture, so an operation has the operands of both: amd64's `ADDQ` is an `add`
-whose first two registers are the same. Registers have amd64's names and hold numbers below 2^64. `t1` and `t2` are arm64's
-scratch registers, and `f0` to `f4` are amd64's stack slots, which arm64 keeps in registers. Memory is bytes by address. Loads
-are allowed from `dst`, `src` and an encoder's table, and stores to `dst` and the table; anything else has no step. The arguments and the result are apart from memory: the frame is in neither buffer. A flag is `none` where the
+whose first two registers are the same. Registers have amd64's names and hold numbers below 2^64. `t1`, `t2` and `g` are only
+arm64's, and `f0` to `f4` are amd64's stack slots, which arm64 keeps in registers. Memory is bytes by address. Loads
+are allowed from `dst`, `src`, a table and what `World.ro` names, and stores to `dst` and the table; anything else has no step. The
+arguments and the result are apart from memory: the frame is in no buffer. A flag is `none` where the
 architectures leave it different, or where nothing reads it, and a branch on it has no step.
 
 The layout follows the small machine of lz4's proofs (pierrec/lz4#353). -/
@@ -17,8 +18,9 @@ notation "W64" => 18446744073709551616
 inductive Arch | amd64 | arm64
 
 inductive R | ax | bx | cx | dx | si | di | r8 | r9 | r10 | r11 | r12 | r13 | r14 | r15 | bp | t1 | t2 | f0 | f1 | f2 | f3 | f4
+  | g (n : Fin 5)
   deriving DecidableEq
-inductive X | x0 | x1 | x2 | x3 | x4 | x5
+inductive X | x0 | x1 | x2 | x3 | x4 | x5 | v (n : Fin 10)
   deriving DecidableEq
 /-- A register or an immediate. -/
 inductive Src | r (r : R) | i (n : Nat)
@@ -32,11 +34,11 @@ structure Adr where
   k : Sc
 /-- 32 or 64 bits. A 32-bit operation looks at the low half of its operands and clears the high half of its result. -/
 inductive Sz | d | q
-/-- `odd r` is arm64's `TBNZ` of bit 0, and `even r` its `TBZ`. The others are of flags, and `lt`, `ge`,
+/-- `odd r` is arm64's `TBNZ` of bit 0, `even r` its `TBZ`, and `z r` its `CBZ`. The others are of flags, and `lt`, `ge`,
 `gt` and `le` take numbers of 32 bits as signed. -/
-inductive Cond | e | ne | b | ae | a | be | lt | ge | gt | le | odd (r : R) | even (r : R)
-/-- The arguments that the code loads. -/
-inductive Arg | dstBase | dstLen | srcBase | srcLen | tmp | s0 | r0
+inductive Cond | e | ne | b | ae | a | be | lt | ge | gt | le | odd (r : R) | even (r : R) | z (r : R)
+/-- The arguments that the code loads. `p k` is argument `k` of a function whose arguments are of 8 bytes each. -/
+inductive Arg | dstBase | dstLen | srcBase | srcLen | tmp | s0 | r0 | p (k : Nat)
 
 inductive I
   | mov (z : Sz) (d : R) (s : Src)
@@ -83,7 +85,45 @@ inductive I
   | cmpm (w : Nat) (r : R) (a : Adr) | xorm (d : R) (a : Adr)
   /-- 16 bytes. `stxa` needs an address that is a multiple of 16. -/
   | ldx (d : X) (a : Adr) | stx (a : Adr) (s : X) | stxa (a : Adr) (s : X)
-  | arg (d : R) (a : Arg) | result (s : Src)
+  /-- `saved` reads the result's slot again. -/
+  | arg (d : R) (a : Arg) | result (s : Src) | saved (d : R)
+  -- What the loops of SIMD blocks have besides:
+  /-- `d := d` plus 8 bytes of memory. -/
+  | addm (d : R) (a : Adr)
+  /-- `d := -n` -/
+  | neg (d n : R)
+  /-- `d := n and m`, `d := n and not m`, `d := n xor k` and `d := n or m * 2^k`. -/
+  | and (z : Sz) (d n m : R) | bic (d n m : R) | xori (d n : R) (k : Nat) | orl (d n m : R) (k : Nat)
+  /-- `d := n / 2^m` and `d := n % 2^m`, where `m` is taken modulo 64, and modulo 256. -/
+  | shrv (d n m : R) | bzhi (d n m : R)
+  /-- `d := n / 2^l % 2^w` -/
+  | bfx (d n : R) (l w : Nat)
+  /-- `d := n + m / 2^k`; `addrs` sets the zero flag. `cmpr` compares `a` with `m / 2^k`. -/
+  | addr (d n m : R) (k : Nat) | addrs (d n m : R) (k : Nat) | cmpr (a m : R) (k : Nat)
+  /-- If the last compare was of numbers of which the first was not less, compare `a` with `b`. If it was less, it stays less. -/
+  | ccmp (a b : R)
+  /-- The address of table `k`. -/
+  | glob (d : R) (k : Nat)
+  /-- Stores the number `n` in 8 bytes. -/
+  | stn (a : Adr) (n : Nat)
+  /-- A load and a store that then add to the base: `w` bytes, and two registers of 16 bytes. -/
+  | ldp (w : Nat) (d b : R) (k : Nat) | ld2p (x y : X) (b : R) (k : Nat) | st2p (x y : X) (b : R) (k : Nat)
+  /-- Two registers of 16 bytes. -/
+  | ld2 (x y : X) (a : Adr) | st2 (a : Adr) (x y : X)
+  /-- 8 bytes, with zeros above: from a register, and from memory. `movrx` is the way back. -/
+  | movxr (d : X) (n : R) | ldd (d : X) (a : Adr) | movrx (d : R) (n : X)
+  /-- Bytes of `t`, picked by `i`: 8 of them, from 16; and 16, from the 32 of `t` and `u`. There are zeros where `i` is too large. -/
+  | tbl8 (d t i : X) | tbl (d t u i : X)
+  /-- Adds the bytes. -/
+  | vadd (d n m : X)
+  /-- 32 bytes; and 16 bytes, twice. -/
+  | ldy (d : X) (a : Adr) | sty (a : Adr) (s : X) | bcast (d : X) (a : Adr)
+  /-- In each half, bytes of the same half of `t`, picked by the low bits of `i`, and zeros where the top bit of `i` is set. -/
+  | shuf (d t i : X)
+  /-- Bytes of `b` where the top bit of `m` is set, and of `a` where not. -/
+  | blend (d m a b : X)
+  /-- Clears the bytes from 16 up of all registers. -/
+  | vzero
 
 inductive Ln (Lab : Type) | i (i : I) | jcc (c : Cond) (l : Lab) | jmp (l : Lab) | ret
 
@@ -91,16 +131,23 @@ inductive Ln (Lab : Type) | i (i : I) | jcc (c : Cond) (l : Lab) | jmp (l : Lab)
 structure World where
   (lo hi slo shi : Nat)
   (tlo thi : Nat := 0)
+  /-- Whether the `w` bytes at `a` are in one of the other buffers that may be read: `ro a w`. -/
+  ro : Nat → Nat → Prop := fun _ _ => False
+  /-- The arguments that are not a buffer of those, by their order, and where the tables are. -/
+  args : Nat → Nat := fun _ => 0
+  glob : Nat → Nat := fun _ => 0
 
 /-- An encoder is called without a dictionary, so with `s0` = 0 and `r0` = 1. -/
 @[reducible] def World.arg (W : World) : Arg → Nat
   | .dstBase => W.lo | .dstLen => W.hi - W.lo | .srcBase => W.slo | .srcLen => W.shi - W.slo
-  | .tmp => W.tlo | .s0 => 0 | .r0 => 1
+  | .tmp => W.tlo | .s0 => 0 | .r0 => 1 | .p k => W.args k
 
 structure St where
   (ax bx cx dx si di r8 r9 r10 r11 r12 r13 r14 r15 bp t1 t2 f0 f1 f2 f3 f4 : Nat)
-  /-- The bytes 0 to 15 of each vector register. -/
+  g : Fin 5 → Nat
+  /-- The bytes of each vector register, of which there are 16, or 32 where the code uses that many. -/
   (x0 x1 x2 x3 x4 x5 : Nat → Byte)
+  v : Fin 10 → Nat → Byte
   (zf cf : Option Bool)
   /-- Whether the first operand of a compare in 32 bits was less, both taken as signed. -/
   lf : Option Bool
@@ -112,19 +159,19 @@ namespace St
 @[reducible] def get (s : St) : R → Nat
   | .ax => s.ax | .bx => s.bx | .cx => s.cx | .dx => s.dx | .si => s.si | .di => s.di | .r8 => s.r8 | .r9 => s.r9
   | .r10 => s.r10 | .r11 => s.r11 | .r12 => s.r12 | .r13 => s.r13 | .r14 => s.r14 | .r15 => s.r15 | .bp => s.bp
-  | .t1 => s.t1 | .t2 => s.t2 | .f0 => s.f0 | .f1 => s.f1 | .f2 => s.f2 | .f3 => s.f3 | .f4 => s.f4
+  | .t1 => s.t1 | .t2 => s.t2 | .f0 => s.f0 | .f1 => s.f1 | .f2 => s.f2 | .f3 => s.f3 | .f4 => s.f4 | .g n => s.g n
 @[reducible] def set (s : St) (r : R) (v : Nat) : St := match r with
   | .ax => { s with ax := v } | .bx => { s with bx := v } | .cx => { s with cx := v } | .dx => { s with dx := v }
   | .si => { s with si := v } | .di => { s with di := v } | .r8 => { s with r8 := v } | .r9 => { s with r9 := v }
   | .r10 => { s with r10 := v } | .r11 => { s with r11 := v } | .r12 => { s with r12 := v } | .r13 => { s with r13 := v }
   | .r14 => { s with r14 := v } | .r15 => { s with r15 := v } | .bp => { s with bp := v } | .t1 => { s with t1 := v }
   | .t2 => { s with t2 := v } | .f0 => { s with f0 := v } | .f1 => { s with f1 := v } | .f2 => { s with f2 := v }
-  | .f3 => { s with f3 := v } | .f4 => { s with f4 := v }
+  | .f3 => { s with f3 := v } | .f4 => { s with f4 := v } | .g n => { s with g := fun m => if m = n then v else s.g m }
 @[reducible] def getx (s : St) : X → Nat → Byte
-  | .x0 => s.x0 | .x1 => s.x1 | .x2 => s.x2 | .x3 => s.x3 | .x4 => s.x4 | .x5 => s.x5
+  | .x0 => s.x0 | .x1 => s.x1 | .x2 => s.x2 | .x3 => s.x3 | .x4 => s.x4 | .x5 => s.x5 | .v n => s.v n
 @[reducible] def setx (s : St) (x : X) (v : Nat → Byte) : St := match x with
   | .x0 => { s with x0 := v } | .x1 => { s with x1 := v } | .x2 => { s with x2 := v } | .x3 => { s with x3 := v }
-  | .x4 => { s with x4 := v } | .x5 => { s with x5 := v }
+  | .x4 => { s with x4 := v } | .x5 => { s with x5 := v } | .v n => { s with v := fun m => if m = n then v else s.v m }
 @[reducible] def src (s : St) : Src → Nat | .r r => s.get r | .i n => n
 @[reducible] def fl (s : St) (z c : Option Bool) (l : Option Bool := none) : St := { s with zf := z, cf := c, lf := l }
 @[reducible] def idx (s : St) : Option R → Nat | some r => s.get r | none => 0
@@ -173,7 +220,7 @@ theorem shut_eq (v : Nat) : shut v = v := Classical.choose_spec (show ∃ x, x =
   | .be => s.cf.bind fun c => s.zf.map (c || ·) | .a => s.cf.bind fun c => s.zf.map fun z => !(c || z)
   | .lt => s.lf | .ge => s.lf.map (!·)
   | .le => s.lf.bind fun l => s.zf.map (l || ·) | .gt => s.lf.bind fun l => s.zf.map fun z => !(l || z)
-  | .odd r => some (decide (s.get r % 2 = 1)) | .even r => some (!decide (s.get r % 2 = 1))
+  | .odd r => some (decide (s.get r % 2 = 1)) | .even r => some (!decide (s.get r % 2 = 1)) | .z r => some (decide (s.get r = 0))
 
 /-- What an instruction does where it is allowed. -/
 @[reducible] noncomputable def next (W : World) (s : St) : I → St
@@ -221,23 +268,69 @@ theorem shut_eq (v : Nat) : shut v = v := Classical.choose_spec (show ∃ x, x =
   | .stx a x | .stxa a x => { s with m := put s.m (s.ea a) 16 (s.getx x) }
   | .arg d a => s.set d (W.arg a)
   | .result x => { s with rt := s.src x }
+  | .saved d => s.set d s.rt
+  | .addm d a => (s.set d ((s.get d + le s.m (s.ea a) 8) % W64)).fl none none
+  | .neg d n => (s.set d ((((0 : Nat) : Int) - s.get n) % W64).toNat).fl none none
+  | .and z d n m => (s.set d (z.opd (s.get n &&& s.get m))).fl none none
+  | .bic d n m => (s.set d (s.get n &&& (18446744073709551615 ^^^ s.get m))).fl none none
+  | .xori d n k => (s.set d (s.get n ^^^ k)).fl none none
+  | .orl d n m k => (s.set d ((s.get n ||| s.get m * 2 ^ k) % W64)).fl none none
+  | .shrv d n m => (s.set d (s.get n / 2 ^ (s.get m % 64))).fl none none
+  | .bzhi d n m => (s.set d (s.get n % 2 ^ (s.get m % 256))).fl none none
+  | .bfx d n l w => (s.set d (s.get n / 2 ^ l % 2 ^ w)).fl none none
+  | .addr d n m k => (s.set d ((s.get n + s.get m / 2 ^ k) % W64)).fl none none
+  | .addrs d n m k => (s.set d ((s.get n + s.get m / 2 ^ k) % W64)).fl (some (decide ((s.get n + s.get m / 2 ^ k) % W64 = 0))) none
+  | .cmpr a m k => s.fl (some (decide (s.get a = s.get m / 2 ^ k))) (some (decide (s.get a < s.get m / 2 ^ k)))
+  | .ccmp a b => s.fl none (some (if s.cf = some false then decide (s.get a < s.get b) else true))
+  | .glob d k => s.set d (W.glob k)
+  | .stn a n => { s with m := put s.m (s.ea a) 8 (byteOf n) }
+  | .ldp w d b k => (s.set d (le s.m (s.get b) w)).set b ((s.get b + k) % W64)
+  | .ld2p x y b k => ((s.setx x fun j => s.m (s.get b + j)).setx y fun j => s.m (s.get b + 16 + j)).set b ((s.get b + k) % W64)
+  | .st2p x y b k => { s with m := put s.m (s.get b) 32 fun j => if j < 16 then s.getx x j else s.getx y (j - 16) }.set b ((s.get b + k) % W64)
+  | .ld2 x y a => (s.setx x fun j => s.m (s.ea a + j)).setx y fun j => s.m (s.ea a + 16 + j)
+  | .st2 a x y => { s with m := put s.m (s.ea a) 32 fun j => if j < 16 then s.getx x j else s.getx y (j - 16) }
+  | .movxr d n => s.setx d fun j => if j < 8 then byteOf (s.get n) j else 0
+  | .ldd d a => s.setx d fun j => if j < 8 then s.m (s.ea a + j) else 0
+  | .movrx d n => s.set d (le (s.getx n) 0 8)
+  | .tbl8 d t i => s.setx d fun j => if j < 8 ∧ (s.getx i j).toNat < 16 then s.getx t (s.getx i j).toNat else 0
+  | .tbl d t u i => s.setx d fun j =>
+      if (s.getx i j).toNat < 16 then s.getx t (s.getx i j).toNat else if (s.getx i j).toNat < 32 then s.getx u ((s.getx i j).toNat - 16) else 0
+  | .vadd d n m => s.setx d fun j => s.getx n j + s.getx m j
+  | .ldy d a => s.setx d fun j => s.m (s.ea a + j)
+  | .sty a x => { s with m := put s.m (s.ea a) 32 (s.getx x) }
+  | .bcast d a => s.setx d fun j => s.m (s.ea a + j % 16)
+  | .shuf d t i => s.setx d fun j => if (s.getx i j).toNat < 128 then s.getx t (j / 16 * 16 + (s.getx i j).toNat % 16) else 0
+  | .blend d m a b => s.setx d fun j => if (s.getx m j).toNat < 128 then s.getx a j else s.getx b j
+  | .vzero => { s with
+      x0 := fun j => if j < 16 then s.x0 j else 0, x1 := fun j => if j < 16 then s.x1 j else 0, x2 := fun j => if j < 16 then s.x2 j else 0
+      x3 := fun j => if j < 16 then s.x3 j else 0, x4 := fun j => if j < 16 then s.x4 j else 0, x5 := fun j => if j < 16 then s.x5 j else 0
+      v := fun n j => if j < 16 then s.v n j else 0 }
 
 /-- `w` bytes at `a` are inside `dst`, or inside the table. -/
 @[reducible] def Wr (W : World) (a w : Nat) : Prop := (W.lo ≤ a ∧ a + w ≤ W.hi) ∨ (W.tlo ≤ a ∧ a + w ≤ W.thi ∧ a < W.thi)
-/-- They are there, or inside `src`. -/
-@[reducible] def Rd (W : World) (a w : Nat) : Prop := Wr W a w ∨ (W.slo ≤ a ∧ a + w ≤ W.shi)
+/-- They are there, or inside `src` or another buffer that may be read. -/
+@[reducible] def Rd (W : World) (a w : Nat) : Prop := Wr W a w ∨ (W.slo ≤ a ∧ a + w ≤ W.shi) ∨ W.ro a w
 @[reducible] def ok (W : World) (s : St) : I → Prop
   | .ld w _ a | .ldlo w _ a => Rd W (s.ea a) w
   | .ldx _ a => Rd W (s.ea a) 16
   | .st w a _ => Wr W (s.ea a) w
   | .sti a _ => Wr W (s.ea a) 1
   | .cmpm w _ a => Rd W (s.ea a) w
-  | .xorm _ a => Rd W (s.ea a) 8
+  | .xorm _ a | .addm _ a => Rd W (s.ea a) 8
   | .sar _ n _ => s.get n < 9223372036854775808
   | .ctz _ n => s.get n ≠ 0
   | .stx a _ => Wr W (s.ea a) 16
   | .stxa a _ => Wr W (s.ea a) 16 ∧ s.ea a % 16 = 0
   | .csel c _ _ _ _ => holds s c ≠ none
+  | .ccmp _ _ => s.cf ≠ none
+  | .stn a _ => Wr W (s.ea a) 8
+  | .ldp w _ b _ => Rd W (s.get b) w
+  | .ld2p _ _ b _ => Rd W (s.get b) 32
+  | .st2p _ _ b _ => Wr W (s.get b) 32
+  | .ld2 _ _ a | .ldy _ a => Rd W (s.ea a) 32
+  | .st2 a _ _ | .sty a _ => Wr W (s.ea a) 32
+  | .ldd _ a => Rd W (s.ea a) 8
+  | .bcast _ a => Rd W (s.ea a) 16
   | _ => True
 
 /-- Run from here, the code reaches `RET`, never having done what is not allowed, in a state for which `Q` holds. That

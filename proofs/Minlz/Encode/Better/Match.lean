@@ -2,7 +2,6 @@ import Minlz.Encode.Better.Index
 /-! The better level: what is written for a match. -/
 namespace Minlz.Encode.Better
 open Minlz.Asm
-open Minlz.Decode (Bytes)
 set_option maxHeartbeats 8000000
 variable {p : Par} {v : V} {a : Arch} {W : World} {src : Bytes} {N N0 N1 B d e last : Nat}
 

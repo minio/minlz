@@ -7,7 +7,6 @@ backwards. Then the instructions that need more than omega, and the calls of the
 namespace Minlz.Encode
 open Minlz.Asm
 open Minlz.Block (Encodes)
-open Minlz.Decode (Bytes)
 set_option maxHeartbeats 1000000
 
 /-- Where everything is. `lim` is how much of `dst` an encoder may fill before it gives up, `N` is how many entries of `w` bytes the

@@ -3,7 +3,8 @@ import Minlz.Spec.Encode
 /-! The operations that the encoders write, byte by byte, and what each does to a block that is good so far. -/
 namespace Minlz.Encode
 open Minlz.Block (num length op short shortOp shorts copy Encodes)
-open Minlz.Decode (Bytes dec lits cpy)
+open Minlz.Asm (Bytes)
+open Minlz.Decode (dec lits cpy)
 
 /-! ### Whether all lengths are short, without fuel -/
 def sh (b : Bytes) : Bool := shorts b.length b
@@ -121,8 +122,8 @@ theorem copy_take (h0 : 0 < off) (h1 : off ≤ e) (h2 : e + n ≤ src.length)
     | _ i ih =>
     intro hi
     by_cases c : i < e
-    · rw [Decode.copy_lt _ _ (by omega), getD_take c]
-    · rw [Decode.copy_ge _ _ h0 (by omega) (by omega) (by omega), ih _ (by omega) (by omega)]
+    · rw [Asm.copy_lt _ _ (by omega), getD_take c]
+    · rw [Asm.copy_ge _ _ h0 (by omega) (by omega) (by omega), ih _ (by omega) (by omega)]
       have := h (i - e) (by omega)
       rw [show e + (i - e) = i by omega] at this; exact this.symm
   apply List.ext_getElem (by simp; omega)

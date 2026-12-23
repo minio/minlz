@@ -18,19 +18,40 @@ structure Rel (W : World) (L : Lay) (P : Nat) (v0 v : State) (s : St) : Prop whe
   lf : ∀ b, s.lf = some b → (v.nf != v.vf) = b
   sp : v.sp.toNat + L.sp = P
   k : v.rd = v0.rd ∧ v.wr = v0.wr ∧ v.sp = v0.sp ∧ ∀ q, (∀ r, reg r ≠ some q) → q ≠ tmp → v.gpr q = v0.gpr q
+  sy : v.syms = v0.syms
 
 variable {W : World} {L : Lay} {P : Nat} {v0 v : State} {s : St}
 
+def un : Reg → R
+  | .x0 => .ax | .x1 => .cx | .x2 => .dx | .x3 => .bx | .x5 => .si | .x6 => .di | .x7 => .r8 | .x8 => .r9 | .x9 => .r10 | .x10 => .r11 | .x11 => .r12
+  | .x12 => .r13 | .x13 => .r14 | .x14 => .r15 | .x15 => .t1 | .x16 => .t2 | .x21 => .f0 | .x22 => .f1 | .x19 => .f2 | .x20 => .f3 | .x23 => .f4
+  | .x4 => .g 0 | .x24 => .g 1 | .x25 => .g 2 | .x26 => .g 3 | .x17 => .g 4 | _ => .bp
+/-- Which registers the model has. -/
+theorem un_reg {a : R} {q : Reg} (h : reg a = some q) : un q = a ∧ q ≠ tmp ∧ q ≠ .x28 ∧ q ≠ .x29 ∧ q ≠ .x30 := by
+  cases a
+  case g n => revert n; have : ∀ n : Fin 5, ∀ q, reg (.g n) = some q → un q = .g n ∧ q ≠ tmp ∧ q ≠ .x28 ∧ q ≠ .x29 ∧ q ≠ .x30 := by
+                intro n q; cases q <;> revert n <;> decide
+              intro n h; exact this n q h
+  all_goals cases h <;> decide
 theorem reg_inj {a b : R} {p q : Reg} (h : reg a = some p) (h' : reg b = some q) : p = q ↔ a = b := by
   refine ⟨fun e => ?_, fun e => by subst e; exact Option.some.inj (h.symm.trans h')⟩
-  subst e; cases a <;> cases h <;> cases b <;> first | rfl | cases h'
-theorem xreg_inj {a b : X} : xreg a = xreg b ↔ a = b := by cases a <;> cases b <;> simp [xreg]
-
-theorem reg_tmp {a : R} {q : Reg} (h : reg a = some q) : ¬ q = tmp := by cases a <;> cases h <;> decide
+  subst e; rw [← (un_reg h).1, (un_reg h').1]
+def unx : VReg → X
+  | .v0 => .x0 | .v1 => .x1 | .v2 => .x2 | .v3 => .x3 | .v4 => .x4 | .v5 => .x5 | .v6 => .v 0 | .v7 => .v 1 | .v16 => .v 2 | .v17 => .v 3
+  | .v18 => .v 4 | .v19 => .v 5 | .v20 => .v 6 | .v21 => .v 7 | .v22 => .v 8 | .v23 => .v 9 | _ => .x0
+theorem unx_xreg (a : X) : unx (xreg a) = a := by cases a <;> first | rfl | (rename_i n; revert n; decide)
+theorem xreg_inj {a b : X} : xreg a = xreg b ↔ a = b := ⟨fun h => by rw [← unx_xreg a, h, unx_xreg], fun h => by rw [h]⟩
+theorem succ_xreg {a b : X} (h : succ a = some b) : (xreg a).succ = xreg b := by
+  cases a
+  case v n => revert n; have : ∀ n : Fin 10, ∀ b, succ (.v n) = some b → n = 0 ∧ b = .v 1 := by
+                intro n b h; match n, h with | 0, h => cases h; exact ⟨rfl, rfl⟩
+              intro n h; obtain ⟨rfl, rfl⟩ := this n b h; rfl
+  all_goals cases h; rfl
+theorem reg_tmp {a : R} {q : Reg} (h : reg a = some q) : ¬ q = tmp := (un_reg h).2.1
 /-- The assembler's own register says nothing. -/
 theorem Rel.tmp (h : Rel W L P v0 v s) {z : Size} {w : BitVec z.bits} : Rel W L P v0 (v.write z tmp w) s :=
-  ⟨fun {r q} hr => by simp only [State.write, reg_tmp hr, ite_false]; exact h.g hr, h.x, h.mr, h.zf, h.cf, h.lf, h.sp, h.k.1, h.k.2.1, h.k.2.2.1,
-    fun q hq ht => by simp only [State.write, ht, ite_false]; exact h.k.2.2.2 q hq ht⟩
+  ⟨fun {r q} hr => by simp only [State.write, reg_tmp hr, ite_false]; exact h.g hr, h.x, h.mr, h.zf, h.cf, h.lf, h.sp, ⟨h.k.1, h.k.2.1, h.k.2.2.1,
+    fun q hq ht => by simp only [State.write, ht, ite_false]; exact h.k.2.2.2 q hq ht⟩, h.sy⟩
 /-- A result in a register, of 32 or 64 bits. -/
 theorem Rel.set (h : Rel W L P v0 v s) {d : R} {q : Reg} (hd : reg d = some q) {z : Size} {w : BitVec z.bits} {n : Nat} (e : w.toNat = n) :
     Rel W L P v0 (v.write z q w) (s.set d n) := by
@@ -38,7 +59,7 @@ theorem Rel.set (h : Rel W L P v0 v s) {d : R} {q : Reg} (hd : reg d = some q) {
     cases d <;> exact ⟨fun x => by cases x <;> rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨c0, c1, c2, c3, c4, c5⟩ := c
   refine ⟨fun {r p} hr => ?_, fun x j hj => c0 x ▸ h.x x j hj, by rw [c1, c2]; exact h.mr, c3 ▸ h.zf, c4 ▸ h.cf, c5 ▸ h.lf, h.sp,
-    h.k.1, h.k.2.1, h.k.2.2.1, fun p hp hq => ?_⟩
+    ⟨h.k.1, h.k.2.1, h.k.2.2.1, fun p hp hq => ?_⟩, h.sy⟩
   · rw [get_set]; simp only [State.write, reg_inj hr hd]; split
     · have := w.isLt
       rw [BitVec.toNat_setWidth, e, Nat.mod_eq_of_lt]
@@ -49,7 +70,7 @@ theorem Rel.set (h : Rel W L P v0 v s) {d : R} {q : Reg} (hd : reg d = some q) {
 
 theorem Rel.fls (h : Rel W L P v0 v s) {z c l : Option Bool} {n z' c' o : Bool} (hz : ∀ b, z = some b → z' = b)
     (hc : ∀ b, c = some b → c' = !b) (hl : ∀ b, l = some b → (n != o) = b) : Rel W L P v0 { v with c := c', nf := n, zf := z', vf := o } (s.fl z c l) :=
-  ⟨fun {r q} hr => (h.g hr).trans (by cases r <;> rfl), fun x j hj => Eq.trans (by cases x <;> rfl) (h.x x j hj), h.mr, hz, hc, hl, h.sp, h.k⟩
+  ⟨fun {r q} hr => (h.g hr).trans (by cases r <;> rfl), fun x j hj => Eq.trans (by cases x <;> rfl) (h.x x j hj), h.mr, hz, hc, hl, h.sp, h.k, h.sy⟩
 theorem Rel.fl (h : Rel W L P v0 v s) {z c : Option Bool} {n z' c' o : Bool} (hz : ∀ b, z = some b → z' = b)
     (hc : ∀ b, c = some b → c' = !b) : Rel W L P v0 { v with c := c', nf := n, zf := z', vf := o } (s.fl z c) := h.fls hz hc fun _ q => by cases q
 theorem no {p : Bool → Prop} : ∀ b, none = some b → p b := fun _ q => by cases q
@@ -63,14 +84,14 @@ theorem Rel.setx (h : Rel W L P v0 v s) (d : X) {w : BitVec 128} {f : Nat → As
   have c : (∀ r, (s.setx d f).get r = s.get r) ∧ (s.setx d f).m = s.m ∧ (s.setx d f).rt = s.rt ∧ (s.setx d f).zf = s.zf ∧ (s.setx d f).cf = s.cf ∧ (s.setx d f).lf = s.lf := by
     cases d <;> exact ⟨fun r => by cases r <;> rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨c0, c1, c2, c3, c4, c5⟩ := c
-  refine ⟨fun {r q} hr => (h.g hr).trans (c0 r).symm, fun x j hj => ?_, by rw [c1, c2]; exact h.mr, c3 ▸ h.zf, c4 ▸ h.cf, c5 ▸ h.lf, h.sp, h.k⟩
+  refine ⟨fun {r q} hr => (h.g hr).trans (c0 r).symm, fun x j hj => ?_, by rw [c1, c2]; exact h.mr, c3 ▸ h.zf, c4 ▸ h.cf, c5 ▸ h.lf, h.sp, h.k, h.sy⟩
   rw [getx_setx]; simp only [State.setV, xreg_inj]; split
   · exact e j hj
   · exact h.x x j hj
 
 theorem Rel.mem (h : Rel W L P v0 v s) {mem : Mem} {m : Nat → Asm.Byte} {rt : Nat} (mr : MRel W L P mem m rt fun _ => 0) :
     Rel W L P v0 { v with mem := mem } { s with m := m, rt := rt } :=
-  ⟨fun {r q} hr => (h.g hr).trans (by cases r <;> rfl), fun x j hj => Eq.trans (by cases x <;> rfl) (h.x x j hj), mr, h.zf, h.cf, h.lf, h.sp, h.k⟩
+  ⟨fun {r q} hr => (h.g hr).trans (by cases r <;> rfl), fun x j hj => Eq.trans (by cases x <;> rfl) (h.x x j hj), mr, h.zf, h.cf, h.lf, h.sp, h.k, h.sy⟩
 
 /-! ### Addresses -/
 /-- The address that `Acc` names from the register `b`. -/
@@ -202,6 +223,9 @@ theorem flsim (h : Rel W L P v0 v s) {k : Asm.Cond} {c b} (e : holds s k = some 
   · obtain ⟨l, e, z, e', rfl⟩ := e; have l := h.lf _ e; subst l; simp only [CondCode.holds, hz _ e']; cases v.nf <;> cases v.vf <;> cases z <;> rfl
 theorem csim (h : Rel W L P v0 v s) {k : Asm.Cond} {c b} (e : holds s k = some b) (t : ctrans k = some c) : eval c v = some b := by
   cases k
+  case z r =>
+    simp only [ctrans, Option.map_eq_some_iff] at t; simp only [holds, Option.some.injEq] at e
+    obtain ⟨q, hq, rfl⟩ := t; subst e; simp only [eval, dec_zero, h.g hq]
   case odd | even =>
     simp only [ctrans, Option.map_eq_some_iff] at t; simp only [holds, Option.some.injEq] at e
     obtain ⟨q, hq, rfl⟩ := t; subst e; simp only [eval, BitVec.getLsbD, Nat.testBit_zero, h.g hq]; simp
@@ -210,10 +234,74 @@ theorem csim (h : Rel W L P v0 v s) {k : Asm.Cond} {c b} (e : holds s k = some b
     obtain ⟨q, hq, rfl⟩ := t
     exact congrArg some (flsim h e hq)
 
+
+theorem sub_region {rs : List Region} {a : Addr} (h : InRegions rs a 32) (l : a.toNat + 32 < 2 ^ 64) : InRegions rs a 16 ∧ InRegions rs (a + 16) 16 := by
+  obtain ⟨r, h1, h2⟩ := h
+  simp only [Region.Contains] at h2
+  by_cases c : a.toNat < r.base.toNat
+  · exact ⟨⟨r, h1, by simp only [Region.Contains]; omega⟩, ⟨r, h1, by simp only [Region.Contains]; bv_omega⟩⟩
+  · exact ⟨⟨r, h1, by simp only [Region.Contains]; omega⟩, ⟨r, h1, by simp only [Region.Contains]; bv_omega⟩⟩
+/-- Two loads of 16 bytes. -/
+theorem ld32 (h : Rel W L P v0 v s) (X : Fixed W L P v.rd v.wr) {a : Addr} {n : Nat} (e : a.toNat = n) (o : Rd W n 32) (l : n + 32 < 2 ^ 64) :
+    v.load a 16 = some (v.mem.read a 16) ∧ v.load (a + 16) 16 = some (v.mem.read (a + 16) 16) ∧
+    (∀ j, j < 16 → s.m (n + j) = (v.mem.read a 16).extractLsb' (8 * j) 8) ∧ ∀ j, j < 16 → s.m (n + 16 + j) = (v.mem.read (a + 16) 16).extractLsb' (8 * j) 8 := by
+  obtain ⟨p, r⟩ := h.mr.ld X e o (by decide)
+  obtain ⟨p1, p2⟩ := sub_region p (by omega)
+  refine ⟨by simp only [State.load, p1, ite_true], by simp only [State.load, p2, ite_true], fun j hj => ?_, fun j hj => ?_⟩
+  · rw [r j (by omega)]; exact (read_byte v.mem _ hj).symm
+  · rw [Nat.add_assoc, r (16 + j) (by omega), BitVec.ofNat_add, ← BitVec.add_assoc]; exact (read_byte v.mem _ hj).symm
+/-- Two stores of 16 bytes. -/
+theorem st32 (h : Rel W L P v0 v s) (X : Fixed W L P v.rd v.wr) {a : Addr} {n : Nat} (e : a.toNat = n) (o : Wr W n 32) (l : n + 32 < 2 ^ 64) (x y : Asm.X) :
+    ∃ v', (v.store a 16 (v.v (xreg x))).bind (fun v' => v'.store (a + 16) 16 (v.v (xreg y))) = some v' ∧
+      v'.gpr = v.gpr ∧ Rel W L P v0 v' { s with m := put s.m n 32 fun j => if j < 16 then s.getx x j else s.getx y (j - 16) } := by
+  obtain ⟨p1, r1⟩ := h.mr.st X e (w := 16) (by omega) (by decide)
+  have h1 := h.mem (r1 _ _ fun j hj => h.x x j hj)
+  have X1 : Fixed W L P ({ v with mem := v.mem.write a 16 (v.v (xreg x)) } : State).rd ({ v with mem := v.mem.write a 16 (v.v (xreg x)) } : State).wr := X
+  obtain ⟨p2, r2⟩ := h1.mr.st X1 (a := a + 16) (n := n + 16) (w := 16) (by bv_omega) (by omega) (by decide)
+  have h2 := h1.mem (r2 _ _ fun j hj => h.x y j hj)
+  refine ⟨{ v with mem := (v.mem.write a 16 (v.v (xreg x))).write (a + 16) 16 (v.v (xreg y)) },
+    by simp only [State.store, p1, ite_true, Option.bind_some, show InRegions v.wr (a + 16) 16 from p2], rfl, ?_⟩
+  have q : put (put s.m n 16 (s.getx x)) (n + 16) 16 (s.getx y) = put s.m n 32 fun j => if j < 16 then s.getx x j else s.getx y (j - 16) := by
+    funext i; simp only [put]
+    by_cases c1 : n + 16 ≤ i ∧ i < n + 16 + 16
+    · rw [ite_eq_left c1, ite_eq_left (by omega), ite_eq_right (by omega)]; first | rfl | (congr 1; omega)
+    · rw [ite_eq_right c1]
+      by_cases c2 : n ≤ i ∧ i < n + 16
+      · rw [ite_eq_left c2, ite_eq_left (by omega), ite_eq_left (by omega)]
+      · rw [ite_eq_right c2, ite_eq_right (by omega)]
+  rw [← q]; exact h2
+theorem byte_ofVBytes {f : Nat → BitVec 8} {j : Nat} (hj : j < 16) : (ofVBytes f).extractLsb' (8 * j) 8 = f j := by
+  obtain h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨
+    j = 9 ∨ j = 10 ∨ j = 11 ∨ j = 12 ∨ j = 13 ∨ j = 14 ∨ j = 15 := by omega
+  all_goals
+    subst h
+    simp only [ofVBytes]
+    repeat rw [BitVec.extractLsb'_append_eq_of_le (by decide)]
+    try rw [BitVec.extractLsb'_append_eq_of_add_le (by decide)]
+    exact BitVec.extractLsb'_eq_self
+/-- A byte of 8, widened to 16. -/
+theorem wide8 {x : BitVec 64} {j : Nat} : (x.setWidth 128).extractLsb' (8 * j) 8 = if j < 8 then x.extractLsb' (8 * j) 8 else 0 := by
+  apply BitVec.eq_of_getLsbD_eq; intro i hi
+  split
+  · simp only [BitVec.getLsbD_extractLsb', hi, BitVec.getLsbD_setWidth, show 8 * j + i < 128 by omega, decide_true, Bool.true_and]
+  · simp only [BitVec.getLsbD_extractLsb', hi, BitVec.getLsbD_setWidth, BitVec.getLsbD_of_ge x (8 * j + i) (by omega), Bool.and_false]; simp
+theorem not_zero64 : (18446744073709551615 : Nat) = (BitVec.allOnes 64).toNat := by decide
+/-- An address with an offset that is a multiple of 16. -/
+theorem ea16 (h : Rel W L P v0 v s) {a : Adr} {b : Reg} (hb : reg a.b = some b) (c1 : a.x.isNone = true) (c2 : a.n = 0) :
+    (v.gpr b + BitVec.ofNat 64 a.d).toNat = s.ea a := by
+  obtain ⟨b', x, d, n, z⟩ := a
+  cases x with
+  | some => cases c1
+  | none => dsimp only at *; subst c2; simp only [St.ea, St.idx, BitVec.toNat_add, BitVec.toNat_ofNat, h.g hb]; cases z <;> simp only [Asm.Sc.mul] <;> omega
+theorem Rd.top (X : Fixed W L P v.rd v.wr) {n w : Nat} (o : Rd W n w) (hw : 0 < w) : n + w < 2 ^ 48 := by
+  have := X.hi; rcases o with o | o | o
+  · omega
+  · omega
+  · exact (X.ro _ _ o hw).2.1
 local macro "nm" t:ident : tactic => `(tactic| simp only [trans, bind, Option.bind_eq_some_iff, Option.some.injEq] at $t:ident)
 
 /-- **The link.** What `next` says of an allowed instruction is what Verified Garbage's machine does, without a fault. -/
-theorem sim (X : Fixed W L P v0.rd v0.wr) (h : Rel W L P v0 v s) (h0 : L.slots = 0) {i : I} (o : ok W s i) {j} (t : trans L i = some j) :
+theorem sim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (v0.syms n).toNat = W.glob k) (h : Rel W L P v0 v s) (h0 : L.slots = 0) {i : I} (o : ok W s i) {j} (t : trans L i = some j) :
     ∃ v', vexec j v = some v' ∧ Rel W L P v0 v' (next W s i) := by
   have X' : Fixed W L P v.rd v.wr := by rw [h.k.1, h.k.2.1]; exact X
   have l := X.lay; have l1 := l.args; have l2 := l.sp; have l3 := l.ret
@@ -243,6 +331,15 @@ theorem sim (X : Fixed W L P v0.rd v0.wr) (h : Rel W L P v0 v s) (h0 : L.slots =
           refine ⟨_, by simp only [vexec, c.2, ite_true]; rfl, (h.set hq ?_).nofl⟩
           rw [BitVec.toNat_add, gz h z hp, BitVec.toNat_ofNat]; cases z <;> simp only [size, Size.bits, Sz.opd, Sz.res, St.src] <;> omega
         · cases t
+  | lea z d a =>
+    obtain ⟨b, x, e, n, k⟩ := a
+    cases x with
+    | none => cases z <;> cases t
+    | some x =>
+      rcases e with _ | e <;> rcases n with _ | n <;> cases z <;> cases k <;> first | (cases t; done) | skip
+      nm t; obtain ⟨q, hq, p, hp, r, hr, rfl⟩ := t
+      refine ⟨_, rfl, h.set (z := .x) hq ?_⟩
+      rw [BitVec.toNat_add, rx, rx, h.g hp, h.g hr]; simp only [Sz.opd, St.ea, St.idx, Asm.Sc.mul, Size.bits]; omega
   | adds d n m k =>
     simp only [trans] at t; split at t
     · next c =>
@@ -336,7 +433,7 @@ theorem sim (X : Fixed W L P v0.rd v0.wr) (h : Rel W L P v0 v s) (h0 : L.slots =
         simp only [bind, Option.bind_eq_some_iff, Option.some.injEq] at t; obtain ⟨q, hq, p, hp, rfl⟩ := t
         exact ⟨_, by simp only [vexec, exec, c, ite_true]; rfl, subs_rel h hq (gz h .q hp) (of_lt c (by decide))⟩
       · cases t
-  | zero | lea | inc | dec | cmpb | bt | ldlo | stxa | shlb | ctz | sti | cmpm | xorm => cases t
+  | zero | inc | dec | cmpb | bt | ldlo | stxa | shlb | ctz | sti | cmpm | xorm | addm | neg | xori | bzhi | stn | ldy | sty | bcast | shuf | blend | vzero => cases t
   | shr z d n k =>
     simp only [trans] at t; split at t
     · next c =>
@@ -516,8 +613,8 @@ theorem sim (X : Fixed W L P v0.rd v0.wr) (h : Rel W L P v0 v s) (h0 : L.slots =
     · next c =>
       simp only [bind, Option.bind_eq_some_iff, Option.some.injEq] at t; obtain ⟨q, hq, rfl⟩ := t
       have ho : (L.sp + a.off) % 8 = 0 ∧ L.sp + a.off < 32768 := by
-        have : a.off % 8 = 0 := by cases a <;> rfl
-        omega
+        have : a.off % 8 = 0 := by cases a <;> simp [Arg.off]
+        have := c.1; have := X.lay.args; have := X.lay.sp; omega
       have := h.sp; have := X.top
       obtain ⟨p, r⟩ := h.mr.get X' a c (a := v.sp + BitVec.ofNat 64 (L.sp + a.off)) (by
         rw [BitVec.toNat_add, BitVec.toNat_ofNat]; omega)
@@ -539,6 +636,194 @@ theorem sim (X : Fixed W L P v0.rd v0.wr) (h : Rel W L P v0 v s) (h0 : L.slots =
         simp only [rx, BitVec.setWidth_eq]
         exact h.mem r
       · cases t
+
+  | saved d =>
+    simp only [trans] at t; split at t
+    · next c =>
+      simp only [bind, Option.bind_eq_some_iff, Option.some.injEq] at t; obtain ⟨q, hq, rfl⟩ := t
+      have := h.sp; have := X.top
+      obtain ⟨p, r⟩ := h.mr.sav X' (a := v.sp + BitVec.ofNat 64 (L.sp + L.ret)) (by rw [BitVec.toNat_add, BitVec.toNat_ofNat]; omega)
+      have ho : (L.sp + L.ret) % 8 = 0 ∧ L.sp + L.ret < 32768 := by omega
+      refine ⟨_, by simp only [vexec, exec, ho, and_self, State.load, p, ite_true, Option.map_some]; rfl, h.set (z := .x) hq ?_⟩
+      rw [BitVec.toNat_setWidth, r]; exact Nat.mod_eq_of_lt (r ▸ BitVec.isLt _)
+    · cases t
+  | and z d n m =>
+    nm t; obtain ⟨q, hq, p, hp, r, hr, rfl⟩ := t
+    refine ⟨_, rfl, (h.set hq ?_).nofl⟩
+    rw [BitVec.toNat_and, gz h z hp, gz h z hr]
+    cases z
+    · exact (Nat.and_mod_two_pow (n := 32)).symm
+    · rfl
+  | bic d n m =>
+    nm t; obtain ⟨q, hq, p, hp, r, hr, rfl⟩ := t
+    refine ⟨_, rfl, (h.set (z := .x) hq ?_).nofl⟩
+    rw [rx, rx, BitVec.toNat_and, ← BitVec.allOnes_xor, BitVec.toNat_xor, h.g hp, h.g hr, not_zero64, Nat.xor_comm]
+  | orl d n m k =>
+    simp only [trans] at t; split at t
+    · next c =>
+      simp only [bind, Option.bind_eq_some_iff, Option.some.injEq] at t; obtain ⟨q, hq, p, hp, r, hr, rfl⟩ := t
+      refine ⟨_, by simp only [vexec, c, ite_true]; rfl, (h.set (z := .x) hq ?_).nofl⟩
+      have b := (v.gpr p).isLt; rw [h.g hp] at b
+      rw [rx, rx, BitVec.toNat_or, BitVec.toNat_shiftLeft, h.g hp, h.g hr, Nat.shiftLeft_eq, Nat.or_mod_two_pow (n := 64), Nat.mod_eq_of_lt b]
+    · cases t
+  | shrv d n m =>
+    nm t; obtain ⟨q, hq, p, hp, r, hr, rfl⟩ := t
+    refine ⟨_, rfl, (h.set (z := .x) hq ?_).nofl⟩
+    rw [rx, BitVec.toNat_ushiftRight, h.g hp, h.g hr, Nat.shiftRight_eq_div_pow]
+  | bfx d n l w =>
+    simp only [trans] at t; split at t
+    · next c =>
+      simp only [bind, Option.bind_eq_some_iff, Option.some.injEq] at t; obtain ⟨q, hq, p, hp, rfl⟩ := t
+      refine ⟨_, by simp only [vexec, c, and_self, ite_true]; rfl, (h.set (z := .x) hq ?_).nofl⟩
+      have := Nat.mod_lt (s.get n / 2 ^ l) (Nat.two_pow_pos w)
+      have := Nat.pow_le_pow_right (show 0 < 2 by decide) (show w ≤ 64 by omega)
+      rw [BitVec.toNat_setWidth, BitVec.extractLsb'_toNat, h.g hp, Nat.shiftRight_eq_div_pow]; exact Nat.mod_eq_of_lt (show _ < 2 ^ 64 by omega)
+    · cases t
+  | addr d n m k =>
+    simp only [trans] at t; split at t
+    · next c =>
+      simp only [bind, Option.bind_eq_some_iff, Option.some.injEq] at t; obtain ⟨q, hq, p, hp, r, hr, rfl⟩ := t
+      refine ⟨_, by simp only [vexec, c, ite_true]; rfl, (h.set (z := .x) hq ?_).nofl⟩
+      rw [rx, rx, BitVec.toNat_add, BitVec.toNat_ushiftRight, h.g hp, h.g hr, Nat.shiftRight_eq_div_pow]; rfl
+    · cases t
+  | addrs d n m k =>
+    simp only [trans] at t; split at t
+    · next c =>
+      simp only [bind, Option.bind_eq_some_iff, Option.some.injEq] at t; obtain ⟨q, hq, p, hp, r, hr, rfl⟩ := t
+      have e : (v.read .x p + v.read .x r >>> k + BitVec.ofNat (Size.x).bits false.toNat).toNat = (s.get n + s.get m / 2 ^ k) % W64 := by
+        rw [rx, rx, show BitVec.ofNat (Size.x).bits false.toNat = 0#64 from rfl, BitVec.add_zero, BitVec.toNat_add, BitVec.toNat_ushiftRight, h.g hp, h.g hr,
+          Nat.shiftRight_eq_div_pow]; rfl
+      refine ⟨_, by simp only [vexec, c, ite_true]; rfl, (h.set (z := .x) hq e).fl (yes ?_) no⟩
+      rw [dec_zero, e]
+    · cases t
+  | cmpr a m k =>
+    simp only [trans] at t; split at t
+    · next c =>
+      simp only [bind, Option.bind_eq_some_iff, Option.some.injEq] at t; obtain ⟨p, hp, r, hr, rfl⟩ := t
+      exact ⟨_, by simp only [vexec, c, ite_true]; rfl, cmp_rel (z := .x) h (gz h .q hp)
+        (by rw [rx, BitVec.toNat_ushiftRight, h.g hr, Nat.shiftRight_eq_div_pow])⟩
+    · cases t
+  | ccmp a b =>
+    nm t; obtain ⟨p, hp, r, hr, rfl⟩ := t
+    obtain ⟨c, hc⟩ : ∃ c, s.cf = some c := Option.ne_none_iff_exists'.mp o
+    have vc := h.cf _ hc
+    refine ⟨_, rfl, ?_⟩
+    cases c <;> simp only [next, hc, vc]
+    · simp only [Bool.not_false, ite_true]
+      have g := sub_fl (z := .x) (a := v.read .x p) (b := v.read .x r)
+      rw [show (v.read .x p).toNat = _ from gz h .q hp, show (v.read .x r).toNat = _ from gz h .q hr] at g
+      exact h.fl no (yes' (by rw [show (v.read .x p).toNat = _ from gz h .q hp]; exact g.2.1))
+    · simp only [Bool.not_true, Bool.false_eq_true, ite_false, Option.some.injEq]
+      exact h.fl no (yes' rfl)
+  | glob d k =>
+    nm t; obtain ⟨q, hq, n, hn, rfl⟩ := t
+    exact ⟨_, rfl, h.set (z := .x) hq (by rw [h.sy]; exact gl _ _ hn)⟩
+  | ldp w d b k =>
+    match w, t, o with
+    | 1, t, o | 8, t, o =>
+      simp only [trans] at t; split at t
+      · next c =>
+        simp only [bind, Option.bind_eq_some_iff, Option.some.injEq] at t; obtain ⟨q, hq, p, hp, rfl⟩ := t
+        have c1 : ¬ q = p := fun e => c.2 ((reg_inj hq hp).mp e)
+        have pr := (h.mr.ld X' (h.g hp) o (by decide)).1
+        have r := h.mr.le X' (h.g hp) o (by decide)
+        have k1 : (v.gpr p + BitVec.ofNat 64 k).toNat = (s.get b + k) % W64 := by rw [BitVec.toNat_add, BitVec.toNat_ofNat, h.g hp]; omega
+        refine ⟨_, by simp only [vexec, c.1, c1, ne_eq, not_false_eq_true, and_self, State.load, pr, ite_true, Option.map_some]; rfl, Rel.set (z := .x) (h.set hq ?_) hp k1⟩
+        first
+          | (rw [BitVec.toNat_setWidth, r]; exact Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le (le_lt ..) (by decide)))
+          | exact r
+      · cases t
+  | ld2p x y b k =>
+    simp only [trans] at t; split at t
+    · next c =>
+      simp only [bind, Option.bind_eq_some_iff, Option.some.injEq] at t; obtain ⟨p, hp, rfl⟩ := t
+      have c1 : ¬ xreg x = xreg y := fun e => c.1 (xreg_inj.mp e)
+      obtain ⟨r1, r2, r3, r4⟩ := ld32 h X' (h.g hp) o (by have := Rd.top X' o (by decide); omega)
+      have k1 : (v.gpr p + BitVec.ofNat 64 k).toNat = (s.get b + k) % W64 := by rw [BitVec.toNat_add, BitVec.toNat_ofNat, h.g hp]; omega
+      exact ⟨_, by simp only [vexec, c1, c.2, ne_eq, not_false_eq_true, and_self, r1, r2, ite_true, Option.bind_some, Option.map_some],
+        Rel.set (z := .x) ((h.setx x r3).setx y r4) hp k1⟩
+    · cases t
+  | st2p x y b k =>
+    simp only [trans] at t; split at t
+    · next c =>
+      simp only [bind, Option.bind_eq_some_iff, Option.some.injEq] at t; obtain ⟨p, hp, rfl⟩ := t
+      obtain ⟨v', r1, r2, r3⟩ := st32 h X' (h.g hp) o (by have := X.hi; have : Wr W (s.get b) 32 := o; omega) x y
+      have k1 : (v.gpr p + BitVec.ofNat 64 k).toNat = (s.get b + k) % W64 := by rw [BitVec.toNat_add, BitVec.toNat_ofNat, h.g hp]; omega
+      obtain ⟨v1, r4, r5⟩ := Option.bind_eq_some_iff.mp r1
+      exact ⟨_, by simp only [vexec, c, and_self, r4, r5, ite_true, Option.bind_some, Option.map_some], Rel.set (z := .x) r3 hp k1⟩
+    · cases t
+  | ld2 x y a =>
+    simp only [trans] at t; split at t
+    · next c =>
+      obtain ⟨c0, c1, c2, c3⟩ := c
+      simp only [bind, Option.bind_eq_some_iff, Option.some.injEq] at t; obtain ⟨p, hp, rfl⟩ := t
+      have c0 : ¬ xreg x = xreg y := fun e => c0 (xreg_inj.mp e)
+      obtain ⟨r1, r2, r3, r4⟩ := ld32 h X' (ea16 h hp c1 c2) o (by have := Rd.top X' o (by decide); omega)
+      exact ⟨_, by simp only [vexec, exec, c0, c3, ne_eq, not_false_eq_true, and_self, r1, r2, ite_true, Option.bind_some, Option.map_some], (h.setx x r3).setx y r4⟩
+    · cases t
+  | st2 a x y =>
+    simp only [trans] at t; split at t
+    · next c =>
+      obtain ⟨c1, c2, c3⟩ := c
+      simp only [bind, Option.bind_eq_some_iff, Option.some.injEq] at t; obtain ⟨p, hp, rfl⟩ := t
+      obtain ⟨v', r1, _, r3⟩ := st32 h X' (ea16 h hp c1 c2) o (by have := X.hi; have : Wr W (s.ea a) 32 := o; omega) x y
+      exact ⟨v', by simp only [vexec, exec, c3, and_self, ite_true]; exact r1, r3⟩
+    · cases t
+  | movxr d n =>
+    nm t; obtain ⟨p, hp, rfl⟩ := t
+    refine ⟨_, rfl, h.setx d fun j hj => ?_⟩
+    rw [wide8, byteOf_ext (h.g hp)]
+  | movrx d n =>
+    nm t; obtain ⟨p, hp, rfl⟩ := t
+    refine ⟨_, rfl, h.set (z := .x) hp ?_⟩
+    let f : Mem := fun a => (v.v (xreg n)).extractLsb' (8 * a.toNat) 8
+    have e : ∀ j, j < 8 → s.getx n (0 + j) = f (0 + BitVec.ofNat 64 j) := fun j hj => by
+      have : (0 + BitVec.ofNat 64 j).toNat = j := by simp; omega
+      simp only [f, this]; rw [Nat.zero_add]; exact h.x n j (by omega)
+    rw [← read_le (s.getx n) f 8 0 0 e]; congr 1
+    apply BitVec.eq_of_getLsbD_eq; intro i hi
+    have q := congrArg (·.getLsbD (i % 8)) (read_byte f 0 (show i / 8 < 8 by omega))
+    have : (0 + BitVec.ofNat 64 (i / 8)).toNat = i / 8 := by simp; omega
+    simp only [f, this, BitVec.getLsbD_extractLsb', show i % 8 < 8 by omega, decide_true, Bool.true_and, show 8 * (i / 8) + i % 8 = i by omega] at q
+    simp only [Size.bits, BitVec.setWidth_eq, BitVec.getLsbD_setWidth, hi, decide_true, Bool.true_and]; exact q.symm
+  | ldd d a =>
+    simp only [trans] at t; split at t
+    · next c =>
+      obtain ⟨c1, c2, c3⟩ := c
+      simp only [bind, Option.bind_eq_some_iff, Option.some.injEq] at t; obtain ⟨p, hp, rfl⟩ := t
+      have ha := ea16 h hp c1 c2
+      rw [c3, show v.gpr p + BitVec.ofNat 64 0 = v.gpr p by simp] at ha
+      obtain ⟨pr, r⟩ := h.mr.ld X' ha o (by decide)
+      refine ⟨_, by simp only [vexec, State.load, pr, ite_true, Option.map_some]; rfl, h.setx d fun j hj => ?_⟩
+      rw [wide8]; split
+      · next c => rw [r j c]; exact (read_byte v.mem _ c).symm
+      · rfl
+    · cases t
+  | tbl8 d t' i =>
+    cases t
+    refine ⟨_, rfl, h.setx d fun j hj => ?_⟩
+    rw [byte_ofVBytes hj]; simp only [vbyte, ← h.x i j hj]; split
+    · next c => rw [h.x t' _ c.2]
+    · rfl
+  | tbl d t' u i =>
+    simp only [trans] at t; split at t
+    · next c =>
+      cases t
+      refine ⟨_, by simp only [vexec, exec, VOp.eval, show 1 ≤ 2 ∧ 2 ≤ 4 by decide, and_self, ite_true, Option.map_some]; rfl, h.setx d fun j hj => ?_⟩
+      rw [byte_ofVBytes hj]; simp only [tableByte, vbyte, ← h.x i j hj]
+      by_cases c1 : (s.getx i j).toNat < 16
+      · simp only [c1, ite_true, show (s.getx i j).toNat < 16 * 2 by omega, show (s.getx i j).toNat / 16 = 0 by omega, Nat.repeat, Nat.mod_eq_of_lt c1]
+        exact h.x t' _ c1
+      · by_cases c2 : (s.getx i j).toNat < 32
+        · simp only [c1, c2, ite_true, ite_false, show (s.getx i j).toNat < 16 * 2 by omega, show (s.getx i j).toNat / 16 = 1 by omega, Nat.repeat, succ_xreg c,
+            show (s.getx i j).toNat % 16 = (s.getx i j).toNat - 16 by omega]
+          exact h.x u _ (by omega)
+        · simp only [c1, c2, ite_false, show ¬ (s.getx i j).toNat < 16 * 2 by omega, Bool.false_eq_true]
+    · cases t
+  | vadd d n m =>
+    cases t
+    refine ⟨_, rfl, h.setx d fun j hj => ?_⟩
+    simp only [VArr.map2]; rw [byte_ofVBytes hj, h.x n j hj, h.x m j hj]; rfl
 
 /-! ### Constants -/
 /-- `MOVK` over a number that has nothing there yet. -/
@@ -581,10 +866,9 @@ theorem parts (h : Rel W L P v0 v s) {d : R} {q : Reg} (hq : reg d = some q) {n 
     have c : n / 65536 ^ i % 65536 = 0 := by simpa using c
     have hs : s.set d (n % 65536 ^ (i + 1)) = s := by
       have := h.g hq
-      rw [e, c, Nat.zero_mul, Nat.add_zero, ← hx, this]; cases d <;> rfl
+      rw [e, c, Nat.zero_mul, Nat.add_zero, ← hx, this]; exact set_get
     exact k v (hs.symm ▸ h) (by rw [e, c, Nat.zero_mul, Nat.add_zero, hx])
 
-theorem set_set {d : R} {a b : Nat} : (s.set d a).set d b = s.set d b := by cases d <;> rfl
 theorem const_ok (h : Rel W L P v0 v s) {d : R} {q : Reg} (hq : reg d = some q) {n : Nat} {js} (t : const q n = some js) :
     ∃ v', many vexec js v = some v' ∧ Rel W L P v0 v' (s.set d n) := by
   simp only [const] at t
@@ -596,6 +880,11 @@ theorem const_ok (h : Rel W L P v0 v s) {d : R} {q : Reg} (hq : reg d = some q) 
       refine ⟨_, by simp only [many, vexec, exec, c.2.1, ite_true, Option.bind_some]; rfl, h.set (z := .x) hq ?_⟩
       rw [c.2.2, BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt c.1
     · split at t
+      · next c =>
+        cases t; obtain ⟨rfl, c1, c2⟩ := c
+        refine ⟨_, by simp only [many, vexec, exec, c1, ite_true, Option.bind_some]; rfl, h.set (z := .x) hq ?_⟩
+        rw [c2]; rfl
+      split at t
       · next c =>
         cases t
         have p0 : ((BitVec.ofNat 16 (n / 65536 ^ 0 % 65536)).setWidth 64 <<< (16 * 0)).toNat = n % 65536 ^ 1 := by
@@ -643,13 +932,13 @@ theorem near_at (h : Rel W L P v0 v s) {w : Nat} {a : Adr} {b : Reg} (hb : reg a
     subst c2
     simp only [St.ea, St.idx, BitVec.toNat_add, BitVec.toNat_ofNat, h.g hb]; cases z <;> simp only [Asm.Sc.mul] <;> omega
 /-- The same of a step that may be several instructions. -/
-theorem sims (X : Fixed W L P v0.rd v0.wr) (h : Rel W L P v0 v s) (h0 : L.slots = 0) {i : I} (o : ok W s i) {js} (t : multi L i = some js) :
+theorem sims (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (v0.syms n).toNat = W.glob k) (h : Rel W L P v0 v s) (h0 : L.slots = 0) {i : I} (o : ok W s i) {js} (t : multi L i = some js) :
     ∃ v', many vexec js v = some v' ∧ Rel W L P v0 v' (next W s i) := by
   have X' : Fixed W L P v.rd v.wr := by rw [h.k.1, h.k.2.1]; exact X
   have single : ∀ {i : I}, ok W s i → (trans L i).map ([·]) = some js → ∃ v', many vexec js v = some v' ∧ Rel W L P v0 v' (next W s i) := by
     intro i o t
     obtain ⟨j, t', rfl⟩ := Option.map_eq_some_iff.mp t
-    obtain ⟨v', e, r⟩ := sim X h h0 o t'
+    obtain ⟨v', e, r⟩ := sim X gl h h0 o t'
     exact ⟨v', by simp only [many, e, Option.bind_some], r⟩
   unfold multi at t
   split at t
@@ -775,6 +1064,8 @@ def absSt (v : State) (rt : Nat) : St where
   f2 := (v.gpr .x19).toNat
   f3 := (v.gpr .x20).toNat
   f4 := (v.gpr .x23).toNat
+  g := fun n => ((reg (.g n)).elim 0 fun q => (v.gpr q).toNat)
+  v := fun n j => (v.v (xreg (.v n))).extractLsb' (8 * j) 8
   x0 := fun j => (v.v .v0).extractLsb' (8 * j) 8
   x1 := fun j => (v.v .v1).extractLsb' (8 * j) 8
   x2 := fun j => (v.v .v2).extractLsb' (8 * j) 8
@@ -793,12 +1084,16 @@ def Kept (v t : State) : Prop := t.sp = v.sp ∧ t.gpr .x28 = v.gpr .x28 ∧ t.g
 /-- **A run of the proof's machine is one of Verified Garbage's.** Both start with what `X` and `mr` say of the memory. -/
 theorem run_vg {Lab : Type} {code : Lab → List (Ln Lab)} (all : Whole L code) {l : Lab} {Q : St → Prop} {v : State} {rt : Nat} {sl : Nat → Nat}
     (h0 : L.slots = 0) (hP : v.sp.toNat + L.sp = P) (X : Fixed W L P v.rd v.wr) (mr : MRel W L P v.mem (flat v.mem) rt sl)
+    (gl : ∀ k n, L.sym k = some n → (v.syms n).toNat = W.glob k)
     (r : Run code W Q (code l) (absSt v rt)) :
     VRun vexec eval (vcode L code) (fun t => ∃ u sl, Q u ∧ MRel W L P t.mem u.m u.rt sl ∧ Kept v t) (vcode L code l) v := by
   have h : Rel W L P v v (absSt v rt) :=
-    ⟨fun {r q} hr => by cases r <;> cases hr <;> rfl, fun x j _ => by cases x <;> rfl, mr.slots fun k hk => by omega, yes rfl, yes' (by simp [absSt]), fun _ q => (by cases q),
-      hP, rfl, rfl, rfl, fun _ _ _ => rfl⟩
-  exact (Run.link (R := Rel W L P v) (fun h o t => sims X h h0 o t) (fun h e t => csim h e t) all r h (all _)).mono
-    fun t ⟨u, q, g⟩ => ⟨u, _, q, g.mr, g.k.2.2.1, g.k.2.2.2 _ (by intro r; cases r <;> simp [reg]) (by decide),
-      g.k.2.2.2 _ (by intro r; cases r <;> simp [reg]) (by decide), g.k.2.2.2 _ (by intro r; cases r <;> simp [reg]) (by decide)⟩
+    ⟨fun {r q} hr => by
+        cases r
+        case g n => simp only [St.get, absSt, hr, Option.elim]
+        all_goals cases hr <;> rfl, fun x j _ => by cases x <;> rfl, mr.slots fun k hk => by omega, yes rfl, yes' (by simp [absSt]), fun _ q => (by cases q),
+      hP, ⟨rfl, rfl, rfl, fun _ _ _ => rfl⟩, rfl⟩
+  exact (Run.link (R := Rel W L P v) (fun h o t => sims X gl h h0 o t) (fun h e t => csim h e t) all r h (all _)).mono
+    fun t ⟨u, q, g⟩ => ⟨u, _, q, g.mr, g.k.2.2.1, g.k.2.2.2 _ (fun r hr => by have := un_reg hr; simp at this) (by decide),
+      g.k.2.2.2 _ (fun r hr => by have := un_reg hr; simp at this) (by decide), g.k.2.2.2 _ (fun r hr => by have := un_reg hr; simp at this) (by decide)⟩
 end Minlz.ARM64

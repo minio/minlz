@@ -4,7 +4,6 @@ import Minlz.Encode.Mid.Code
 /-! The middle level: the end of the block, and the loops that extend a match backwards. -/
 namespace Minlz.Encode.Mid
 open Minlz.Asm
-open Minlz.Decode (Bytes)
 set_option maxHeartbeats 2000000
 variable {p : Par} {v : V} {a : Arch} {W : World} {src : Bytes} {N B d e last : Nat}
 

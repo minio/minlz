@@ -2,7 +2,6 @@ import Minlz.Encode.LitCopy
 /-! The copies of literals in `LitEnd`, at the end of the source. -/
 namespace Minlz.Encode
 open Minlz.Asm
-open Minlz.Decode (Bytes)
 set_option maxHeartbeats 4000000
 variable {W : World} {P : St → Prop}
 

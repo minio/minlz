@@ -17,11 +17,10 @@ structure Chunk where
   flat : Bool
   (tok ll sym esc raw lits : Nat → Byte)
 
-/-- Between two operations: how many values of each stream have been read, the repeat offset, and the output so far. -/
-structure State where
+/-- Between two operations: how many values of each stream have been read, the repeat offset, and how long the output is. -/
+structure Pos where
   (ll sym esc bit lit : Nat)
-  last : Nat
-  out : List Byte
+  (last len : Nat)
 
 /-- 4.3: a length code is the length, except that 33 is 33 plus the next escape. The length, and how many escapes have been read. -/
 def length (c : Chunk) (code esc : Nat) : Nat × Nat :=
@@ -44,35 +43,44 @@ def ref (c : Chunk) (last : Nat) (out : List Byte) (j : Nat) : Byte :=
 /-- 4.3: how far back a match of `n` bytes copies from, at position `p`. -/
 def back (c : Chunk) (last n p : Nat) : Nat := min (if c.flat then max last (min n 32) else last) p
 
-/-- Do the operation whose token is `t`. `none` if its match is longer than 32 bytes and copies from less than 32 back, or if it
-copies from before the start of the output. -/
-def step (c : Chunk) (t : Nat) (s : State) : Option State :=
-  -- 1. The literals.
-  let (n, e) := if t / 2 % 2 = 1 then length c (c.ll s.ll).toNat s.esc else (0, s.esc)
-  let out := s.out ++ (List.range n).map fun j => c.lits (s.lit + j) + ref c s.last s.out j
-  -- 2. The offset.
-  let y := (c.sym s.sym).toNat
-  let last := if t % 2 = 1 then s.last else symBase y + bits c.raw s.bit (symBits y)
-  -- 3. The match.
-  let (m, e) := length c (t / 4) e
-  let r := back c last m out.length
-  if (32 < m ∧ r < 32) ∨ (0 < m ∧ r = 0) then none else
-  some {
-    ll := s.ll + t / 2 % 2, lit := s.lit + n, esc := e, last
-    sym := if t % 2 = 1 then s.sym else s.sym + 1
-    bit := if t % 2 = 1 then s.bit else s.bit + symBits y
-    out := copy r m out }
+/-- The number of literals of the operation whose token is `t`, and the length of its match, each with how many escapes have been
+read after it; and the offset of its match. -/
+def litLen (c : Chunk) (t : Nat) (p : Pos) : Nat × Nat := if t / 2 % 2 = 1 then length c (c.ll p.ll).toNat p.esc else (0, p.esc)
+def matchLen (c : Chunk) (t : Nat) (p : Pos) : Nat × Nat := length c (t / 4) (litLen c t p).2
+def offset (c : Chunk) (t : Nat) (p : Pos) : Nat :=
+  if t % 2 = 1 then p.last else symBase (c.sym p.sym).toNat + bits c.raw p.bit (symBits (c.sym p.sym).toNat)
 
-/-- Do `n` operations, from operation `k` on. -/
-def run (c : Chunk) (k : Nat) : Nat → State → Option State
-  | 0, s => some s
-  | n + 1, s => (step c (c.tok k).toNat s).bind (run c (k + 1) n)
+/-- The position after the operation. -/
+def adv (c : Chunk) (t : Nat) (p : Pos) : Pos where
+  ll := p.ll + t / 2 % 2
+  sym := if t % 2 = 1 then p.sym else p.sym + 1
+  esc := (matchLen c t p).2
+  bit := if t % 2 = 1 then p.bit else p.bit + symBits (c.sym p.sym).toNat
+  lit := p.lit + (litLen c t p).1
+  last := offset c t p
+  len := p.len + (litLen c t p).1 + (matchLen c t p).1
+
+/-- The output after the operation. `none` if its match is longer than 32 bytes and copies from less than 32 back, or if it copies
+from before the start of the output. -/
+def step (c : Chunk) (t : Nat) (p : Pos) (out : List Byte) : Option (List Byte) :=
+  let out := out ++ (List.range (litLen c t p).1).map fun j => c.lits (p.lit + j) + ref c p.last out j
+  let m := (matchLen c t p).1
+  let r := back c (offset c t p) m out.length
+  if (32 < m ∧ r < 32) ∨ (0 < m ∧ r = 0) then none else some (copy r m out)
+
+/-- The position after `n` operations, from operation `k` on, and the output. -/
+def go (c : Chunk) (k : Nat) : Nat → Pos → Pos
+  | 0, p => p
+  | n + 1, p => go c (k + 1) n (adv c (c.tok k).toNat p)
+def run (c : Chunk) (k : Nat) : Nat → Pos → List Byte → Option (List Byte)
+  | 0, _, out => some out
+  | n + 1, p, out => (step c (c.tok k).toNat p out).bind (run c (k + 1) n (adv c (c.tok k).toNat p))
 
 /-- 4.2: the values that operation `k` reads are in the range of their streams. -/
-structure Good (c : Chunk) (k : Nat) (s : State) : Prop where
+structure Good (c : Chunk) (k : Nat) (p : Pos) : Prop where
   tok : (c.tok k).toNat ≤ 135
-  ll : (c.tok k).toNat / 2 % 2 = 1 → 1 ≤ (c.ll s.ll).toNat ∧ (c.ll s.ll).toNat ≤ 33
-  sym : (c.tok k).toNat % 2 = 0 → 1 ≤ (c.sym s.sym).toNat ∧ (c.sym s.sym).toNat ≤ 175
+  ll : (c.tok k).toNat / 2 % 2 = 1 → 1 ≤ (c.ll p.ll).toNat ∧ (c.ll p.ll).toNat ≤ 33
+  sym : (c.tok k).toNat % 2 = 0 → 1 ≤ (c.sym p.sym).toNat ∧ (c.sym p.sym).toNat ≤ 175
 
 /-! The examples of `SPEC_SIMD.md`. -/
 /-- A stream of these values. -/
@@ -84,7 +92,7 @@ example : bits (of [0x0E]) 0 3 = 6 ∧ bits (of [0x0E]) 3 2 = 1 := by decide
 example : (List.range 6).map (fun j => of [0, 1, 0, 0, 1, 0] j + ref ⟨true, false, of [], of [], of [], of [], of [], of []⟩ 5
     [0x41, 0x42, 0x43, 0x07, 0x00, 0x41, 0x42, 0x43] j) = [0x07, 0x01, 0x41, 0x42, 0x44, 0x07] := by decide
 /-- 4.1: a chunk with three operations, but with 21 literals first, so that offset 20 is not clamped. -/
-example : (run ⟨false, false, of [0x12, 0x1B, 0x20], of [21, 2], of [0x12, 3], of [], of [0], of (List.range 23)⟩ 0 3
-    ⟨0, 0, 0, 0, 0, 1, []⟩).map (·.out) =
+example : run ⟨false, false, of [0x12, 0x1B, 0x20], of [21, 2], of [0x12, 3], of [], of [0], of (List.range 23)⟩ 0 3
+    ⟨0, 0, 0, 0, 0, 1, 0⟩ [] =
     some ((List.range 21 ++ [1, 2, 3, 4] ++ [21, 22] ++ [7, 8, 9, 10, 11, 12] ++ [10, 11, 12, 10, 11, 12, 10, 11]).map (BitVec.ofNat 8)) := by decide
 end Minlz.Simd

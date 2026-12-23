@@ -1,5 +1,6 @@
 import Minlz.AMD64.Decode
 import Minlz.AMD64.Encode
+import Minlz.AMD64.Simd
 import VerifiedGarbage.TCB.X86_64.Print
 /-! The Intel text of each proved amd64 instruction, for check/match.py: Verified Garbage's own, and ours for those that we add. -/
 open Minlz.Asm Minlz.AMD64
@@ -26,11 +27,18 @@ def text : VI → String
   | .shlb d k => s!"shl {d.name8}, {k}"
   | .sar d k => s!"sar {d.name}, {k}"
   | .tzcnt d n => s!"tzcnt {d.name}, {n.name}"
+  | .neg d => s!"neg {d.name}"
+  | .bzhi d n m => s!"bzhi {d.name}, {n.name}, {m.name}"
+  | .vpaddb d n m => s!"vpaddb ymm{d.num}, ymm{n.num}, ymm{m.num}"
+  | .vpblendvb d a b m => s!"vpblendvb ymm{d.num}, ymm{a.num}, ymm{b.num}, ymm{m.num}"
+/-- Any call of a SIMD loop: the listing depends only on which loop it is. -/
+def call (flat delta : Bool) : Minlz.Simd.Call := ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, flat, delta⟩
 /-- A label, as one word: that of a routine written out in an encoder has two parts. -/
 def name {L : Type} [Repr L] (l : L) : String :=
   let one (w : String) := ((w.splitOn ".").getLast!.replace "(" "").replace ")" ""
   ".".intercalate (((toString (reprStr l)).split Char.isWhitespace).toList.map (one ·.toString) |>.filter (· ≠ ""))
 def line {L : Type} [Repr L] : Vn VI VC L → String
+  | .i (.vg (.leaSym d n)) => s!"sym {d.name} {n}"
   | .i x => "i " ++ text x | .jcc c l => s!"jcc {cname c} {name l}" | .jmp l => s!"jmp {name l}" | .ret => "ret"
 def dump {L : Type} [Repr L] (fn : String) (ls : List L) (c : L → List (Vn VI VC L)) : IO Unit :=
   IO.print (s!"== {fn}\n" ++ String.join (ls.map fun l => s!"L {name l}\n" ++ String.join ((c l).map fun x => line x ++ "\n")))
@@ -65,3 +73,9 @@ open Minlz.Encode.Better in
   enc "encodeBetterBlockAsm512K" BetterBlockAsm512K .m
   enc "encodeBetterBlockAsm2MB" BetterBlockAsm2MB .l
   enc "encodeBetterBlockAsm" BetterBlockAsm .x
+open Minlz.Simd.AMD64 in
+#eval do
+  for (f, flat) in [("", false), ("Flat", true)] do
+    for (d, delta) in [("", false), ("Delta", true)] do
+      for (e, esc) in [("", true), ("NoEsc", false)] do
+        dump s!"simdExec{f}{d}AVX2{e}" Lab.all (vcode (Minlz.Simd.lay (call flat delta) 24 32 simdSym) (code flat delta esc))

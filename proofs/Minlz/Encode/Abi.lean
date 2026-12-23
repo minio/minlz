@@ -53,11 +53,11 @@ def world (dst src tmp : Addr) (dlen slen tlen : Nat) : World :=
   { lo := dst.toNat, hi := dst.toNat + dlen, slo := src.toNat, shi := src.toNat + slen, tlo := tmp.toNat, thi := tmp.toNat + tlen }
 
 variable {P dst src tmp : Addr} {dlen slen tlen low sp slots : Nat}
-theorem Pre.fixed (p : Pre mem rd wr fr low P dst src tmp dlen slen tlen) (ok : Lay.Ok ⟨72, 72, sp, slots⟩) (hl : Lay.low ⟨72, 72, sp, slots⟩ = low)
-    (hf : 0 < slots → ⟨P - BitVec.ofNat 64 low, 8 * slots⟩ ∈ fr) : Fixed (world dst src tmp dlen slen tlen) ⟨72, 72, sp, slots⟩ P.toNat rd wr := by
+theorem Pre.fixed (p : Pre mem rd wr fr low P dst src tmp dlen slen tlen) (ok : Lay.Ok { args := 72, ret := 72, sp := sp, slots := slots }) (hl : Lay.low { args := 72, ret := 72, sp := sp, slots := slots } = low)
+    (hf : 0 < slots → ⟨P - BitVec.ofNat 64 low, 8 * slots⟩ ∈ fr) : Fixed (world dst src tmp dlen slen tlen) { args := 72, ret := 72, sp := sp, slots := slots } P.toNat rd wr := by
   obtain ⟨rfl, rfl, _, _, _, _, _, _, _, _, _, dhi, shi, thi, phi, plo, a1, a2, a3, a4, a5, a6⟩ := p
   refine ⟨ok, ⟨dhi, shi, thi⟩, phi, by rw [hl]; exact plo, by simp [world], by simp, by simp [world], fun _ => by simp [world], ?_, fun h => ?_,
-    by rw [hl]; exact a4, by rw [hl]; exact a5, fun _ => by rw [hl]; exact a6⟩
+    by rw [hl]; simp only [world]; omega, by rw [hl]; simp only [world]; omega, fun _ => by rw [hl]; simp only [world]; omega, fun _ _ h => h.elim⟩
   · rw [show BitVec.ofNat 64 (P.toNat + 72) = P + 72 by bv_omega]; simp
   · rw [hl, show BitVec.ofNat 64 (P.toNat - low) = P - BitVec.ofNat 64 low by bv_omega]; simp [hf h]
 theorem Pre.env (p : Pre mem rd wr fr low P dst src tmp dlen slen tlen) {w N : Nat} (ht : tlen = w * N) (h1 : 16 < slen) (h2 : slen ≤ 8388608) :
@@ -75,8 +75,8 @@ theorem Pre.table (p : Pre mem rd wr fr low P dst src tmp dlen slen tlen) (i : N
   have := p.thi
   rwa [show tmp + BitVec.ofNat 64 (i - tmp.toNat) = BitVec.ofNat 64 i by bv_omega] at *
 
-theorem Pre.mrel (p : Pre mem rd wr fr low P dst src tmp dlen slen tlen) (hl : Lay.low ⟨72, 72, sp, slots⟩ = low) :
-    MRel (world dst src tmp dlen slen tlen) ⟨72, 72, sp, slots⟩ P.toNat mem (flat mem) ((mem.read (BitVec.ofNat 64 (P.toNat + 72)) 8).toNat)
+theorem Pre.mrel (p : Pre mem rd wr fr low P dst src tmp dlen slen tlen) (hl : Lay.low { args := 72, ret := 72, sp := sp, slots := slots } = low) :
+    MRel (world dst src tmp dlen slen tlen) { args := 72, ret := 72, sp := sp, slots := slots } P.toNat mem (flat mem) ((mem.read (BitVec.ofNat 64 (P.toNat + 72)) 8).toNat)
       fun k => (mem.read (BitVec.ofNat 64 (P.toNat - low + 8 * k)) 8).toNat := by
   obtain ⟨_, _, a0, a8, a24, a32, a48, s0, r0, _, _, dhi, shi, thi, phi, _⟩ := p
   refine ⟨fun a _ _ => by simp [flat], fun g hg => ?_, rfl, fun k hk => by rw [hl]⟩
@@ -88,11 +88,12 @@ theorem Pre.mrel (p : Pre mem rd wr fr low P dst src tmp dlen slen tlen) (hl : L
   · exact flat_arg a48 (by bv_omega) rfl
   · exact flat_arg s0 (by bv_omega) rfl
   · exact flat_arg r0 (by bv_omega) rfl
+  · exact absurd hg.2.2 (by simp)
 
-theorem Pre.done (p : Pre mem rd wr fr low P dst src tmp dlen slen tlen) (hl : Lay.low ⟨72, 72, sp, slots⟩ = low)
+theorem Pre.done (p : Pre mem rd wr fr low P dst src tmp dlen slen tlen) (hl : Lay.low { args := 72, ret := 72, sp := sp, slots := slots } = low)
     (hf : 0 < slots → ⟨P - BitVec.ofNat 64 low, 8 * slots⟩ ∈ fr) (hs : 8 * slots ≤ low) {mem' : VG.Mem} {t : St} {sl : Nat → Nat}
     (q : Fin (world dst src tmp dlen slen tlen) (bytes mem src slen) t ∧ ∀ a, ¬ Wr (world dst src tmp dlen slen tlen) a 1 → t.m a = flat mem a)
-    (h : MRel (world dst src tmp dlen slen tlen) ⟨72, 72, sp, slots⟩ P.toNat mem' t.m t.rt sl) : Done mem mem' wr P dst src dlen slen := by
+    (h : MRel (world dst src tmp dlen slen tlen) { args := 72, ret := 72, sp := sp, slots := slots } P.toNat mem' t.m t.rt sl) : Done mem mem' wr P dst src dlen slen := by
   obtain ⟨_, rfl, _, _, _, _, _, _, _, _, room, dhi, shi, thi, phi, plo, a1, a2, a3, a4, a5, a6⟩ := p
   obtain ⟨q1, q2⟩ := q
   have rt : (mem'.readW (P + 72) 64).toNat = t.rt := by

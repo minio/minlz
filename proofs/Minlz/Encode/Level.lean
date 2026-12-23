@@ -2,7 +2,6 @@ import Minlz.Encode.State
 /-! What the main loop of an encoder keeps, for the levels that hold the same things in the same registers. -/
 namespace Minlz.Encode
 open Minlz.Asm
-open Minlz.Decode (Bytes)
 variable {Lab : Type}
 
 /-- The registers that a main loop keeps. `f0` is where the encoder gives up, `cap` bytes into `dst`, and `f1` how far it looks for matches. -/

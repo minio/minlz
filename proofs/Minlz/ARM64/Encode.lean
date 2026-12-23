@@ -8,7 +8,7 @@ open VG hiding Byte
 open VG.AArch64 hiding Cond eval
 
 /-- The frame is 64 bytes, in which the code after Go's prologue keeps nothing, so that the arguments begin at 72(SP). -/
-def enc : Lay := ⟨72, 72, 72, 0⟩
+def enc : Lay := { args := 72, ret := 72, sp := 72, slots := 0 }
 
 /-- `code` is right for `src` of `lo` to `hi` bytes and a table of `tlen` bytes: from any state that `Pre` allows it returns, no instruction
 having faulted, and there `Done` holds. Go's prologue leaves the arguments at 72(SP). -/
@@ -22,10 +22,10 @@ theorem Encoder.of {Lab : Type} {code : Arch → Lab → List (Ln Lab)} {entry :
     Encoder (code .arm64) entry lo hi (w * N) := by
   intro v dst src tmp dlen slen p hsp a1 a2
   have hP : v.sp.toNat + 72 = (v.sp + 72).toNat := by rw [BitVec.toNat_add]; exact (Nat.mod_eq_of_lt hsp).symm
-  have ok : Lay.Ok enc := ⟨by decide, by decide, by decide, by decide⟩
+  have ok : Lay.Ok enc := ⟨by decide, by decide, by decide, by decide, .inl rfl⟩
   have hf : 0 < 0 → (⟨v.sp + 72 - BitVec.ofNat 64 0, 8 * 0⟩ : Region) ∈ ([] : List Region) := fun h => absurd h (by decide)
   have l := bytes_length (m := v.mem) (a := src) (n := slen)
-  exact (run_vg all rfl hP (p.fixed ok rfl hf) (p.mrel rfl)
+  exact (run_vg all rfl hP (p.fixed ok rfl hf) (p.mrel rfl) (fun _ _ h => by cases h)
     ((h _ (p.env rfl (by omega) (by omega)) (by omega) (by omega) _ p.source p.table).same)).mono
       fun t ⟨u, _, q, g, e⟩ => ⟨p.done rfl hf (by decide) q g, e⟩
 
