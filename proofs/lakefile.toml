@@ -1,0 +1,6 @@
+name = "minlzproofs"
+defaultTargets = ["Minlz"]
+
+[[lean_lib]]
+name = "Minlz"
+globs = ["Minlz.+"]
