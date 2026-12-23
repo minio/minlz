@@ -52,9 +52,10 @@ func (c *SearchTableConfig) buildSearchTable(blockData, overlap, dst []byte, pac
 		// Handle overlap tail positions (few entries, use byte table).
 		if len(overlap) > 0 {
 			ml := int(c.matchLen)
-			var tmp [16]byte
 			start := max(0, len(blockData)-ml+1)
 			for pos := start; pos < len(blockData); pos++ {
+				// Zeroed per position: a window past the end of the stream reads zeros, not the previous window.
+				var tmp [16]byte
 				n := copy(tmp[:], blockData[pos:])
 				copy(tmp[n:], overlap)
 				h := hashValue(readLE64Pad(tmp[:ml]), c.baseTableSize, c.matchLen)
@@ -88,7 +89,6 @@ func (c *SearchTableConfig) buildSearchTable(blockData, overlap, dst []byte, pac
 	if len(overlap) > 0 {
 		ml := int(c.matchLen)
 		ex := int(c.extras)
-		var tmp [16]byte
 		start := max(0, len(blockData)-ml-ex+1)
 		// Prefix tables additionally index position len(blockData): the window
 		// whose prefix byte is the block's LAST byte. It begins in the next
@@ -128,6 +128,7 @@ func (c *SearchTableConfig) buildSearchTable(blockData, overlap, dst []byte, pac
 			} else if c.tableType != searchTableTypeNoPrefix {
 				continue // pos 0 with prefix type: no preceding byte
 			}
+			var tmp [16]byte
 			n := copy(tmp[:], blockData[pos:])
 			copy(tmp[n:], overlap)
 			for j := 0; j <= ex; j++ {

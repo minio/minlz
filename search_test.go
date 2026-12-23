@@ -1395,6 +1395,8 @@ func FuzzSearchNoFalseNegatives(f *testing.F) {
 	}
 	f.Add(seeds[0], 8+3, 9, []byte("hello world"))
 	f.Add(prng, 8+8, 10, recs[:2<<10])
+	// Blocks of 3 KiB after the content: the last block is 1 byte, shorter than the overlap of the block before it.
+	f.Add(recs[:3<<10+1], 8+5, 9, testDictRecords(7, 1<<10))
 
 	f.Fuzz(func(t *testing.T, data []byte, matchLen, tableSize int, overlap []byte) {
 		if len(data) < 256 || matchLen < 1 || matchLen > 16 || tableSize < 8 || tableSize > 23 {
