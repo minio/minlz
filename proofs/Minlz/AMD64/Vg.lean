@@ -67,10 +67,26 @@ inductive VI
   /-- `VPBLENDVB ymm1, ymm2, ymm3, ymm4`: "Select byte values from ymm2 and ymm3/m256 from mask specified in the high bit of each byte in
   ymm4 and store the values into ymm1." A set bit selects from ymm3. -/
   | vpblendvb (d a b m : XReg)
+  /-- `BSR r64, r64`: "Searches the source operand for the most significant set bit". The destination is undefined "if the content of the
+  source operand is 0", so 0 is a fault here. We leave all flags undefined. -/
+  | bsr (d n : Reg)
+  /-- `SETcc r8`: "Sets the destination operand to 0 or 1 depending on the settings of the status flags". The other bits of the register
+  stay. "Flags Affected: None." -/
+  | setcc (c : VC) (d : Reg)
+  /-- `CMOVcc r64, r64`, for the signed conditions. "Flags Affected: None." -/
+  | cmov64 (c : VC) (d n : Reg)
+  /-- `CMP m64, imm32`, whose immediate is sign-extended. We leave OF, which nothing here reads, undefined. -/
+  | cmpmi (m : MemOp) (n : BitVec 32)
+  /-- `ADD m64, r64`, `INC m64`, `OR m64, r64` and `OR m64, imm32`, whose immediate is sign-extended: the result goes back to memory. We
+  leave all flags undefined. -/
+  | addm (m : MemOp) (n : Reg) | incm (m : MemOp) | orm (m : MemOp) (n : Reg) | ormi (m : MemOp) (n : BitVec 32)
 
 /-- The flags of `a - b`, but for OF. -/
 def cmpFlags {n : Nat} (s : State) (a b : BitVec n) : State :=
   s.setFlags (some (decide (a.toNat < b.toNat))) none (some (a - b == 0)) (some (a - b).msb)
+/-- An instruction that changes 8 bytes of memory. -/
+def change (s : State) (m : MemOp) (f : BitVec 64 → BitVec 64) : Option State :=
+  (s.load64 (s.ea m)).bind fun a => (s.setFlags none none none none).store64 (s.ea m) (f a)
 def vexec : VI → State → Option State
   | .vg i, s => exec i s
   | .bt0 r, s => some (s.setFlags (some ((s.gpr r).getLsbD 0)) none s.zf none)
@@ -110,12 +126,21 @@ def vexec : VI → State → Option State
       let f i := ofBytes fun j => if (byte (s.lane m i) j).msb then byte (s.lane b i) j else byte (s.lane a i) j
       some (s.setV .l256 d (f 0) (f 1))
 
-/-- `arm64`'s scratch registers have no counterpart, and `trans` refuses them. `f0` to `f4` are slots at the stack pointer. -/
+  | .bsr d n, s => if s.gpr n ≠ 0 then some ((s.setFlags none none none none).setReg d (BitVec.ofNat 64 (s.gpr n).toNat.log2)) else none
+  | .setcc c d, s => (eval c s).map fun z => s.setReg d ((s.gpr d).extractLsb' 8 (64 - 8) ++ (BitVec.ofBool z).setWidth 8)
+  | .cmov64 c d n, s => (eval c s).map fun z => s.setReg d (s.gpr (if z then n else d))
+  | .cmpmi m n, s => (s.load64 (s.ea m)).map fun a => cmpFlags s a (n.signExtend 64)
+  | .addm m n, s => change s m (· + s.gpr n)
+  | .incm m, s => change s m (· + 1)
+  | .orm m n, s => change s m (· ||| s.gpr n)
+  | .ormi m n, s => change s m (· ||| n.signExtend 64)
+
+/-- `arm64`'s scratch registers have no counterpart, and `trans` refuses them. `f0` to `f4` and `g` are slots of the stack. -/
 def reg : R → Option Reg
   | .ax => some .rax | .bx => some .rbx | .cx => some .rcx | .dx => some .rdx | .si => some .rsi | .di => some .rdi
   | .r8 => some .r8 | .r9 => some .r9 | .r10 => some .r10 | .r11 => some .r11 | .r12 => some .r12 | .r13 => some .r13
   | .r14 => some .r14 | .r15 => some .r15 | .bp => some .rbp | _ => none
-def slot : R → Option Nat | .f0 => some 0 | .f1 => some 1 | .f2 => some 2 | .f3 => some 3 | .f4 => some 4 | _ => none
+def slot : R → Option Nat | .f0 => some 0 | .f1 => some 1 | .f2 => some 2 | .f3 => some 3 | .f4 => some 4 | .g n => some (5 + n) | _ => none
 def xreg : X → XReg
   | .x0 => .xmm0 | .x1 => .xmm1 | .x2 => .xmm2 | .x3 => .xmm3 | .x4 => .xmm4 | .x5 => .xmm5
   | .v 0 => .xmm6 | .v 1 => .xmm7 | .v 2 => .xmm8 | .v 3 => .xmm9 | .v 4 => .xmm10 | .v 5 => .xmm11 | .v 6 => .xmm12 | .v 7 => .xmm13
@@ -130,7 +155,7 @@ def spOp (k : Nat) : MemOp := ⟨.rsp, none, 1, (k : Int)⟩
 /-- An operand; an immediate must fit in 31 bits, so that extending its sign does nothing. -/
 def src (L : Lay) : Src → Option X86_64.Src
   | .r q => match slot q with
-    | some k => if k < L.slots then some (.mem (spOp (8 * k))) else none
+    | some k => if k < L.slots then some (.mem (spOp (L.base + 8 * k))) else none
     | none => (reg q).map .reg
   | .i n => if n < 2147483648 then some (.imm (BitVec.ofNat 32 n)) else none
 
@@ -142,14 +167,20 @@ def ctrans : Cond → Option VC
 def trans (L : Lay) : I → Option VI
   | .mov .q d (.i n) => do if n < 18446744073709551616 then some (.vg (.movImm64 (← reg d) (BitVec.ofNat 64 n))) else none
   | .mov .q d (.r n) => match slot d with
-    | some k => do if k < L.slots then some (.vg (.store (spOp (8 * k)) (← reg n))) else none
+    | some k => do if k < L.slots then some (.vg (.store (spOp (L.base + 8 * k)) (← reg n))) else none
     | none => do some (.vg (.mov (← reg d) (← src L (.r n))))
   | .mov .d d x => do some (.vg (.mov32 (← reg d) (← src L x)))
   | .zero .q d => do some (.vg (.alu .xor (← reg d) (.reg (← reg d))))
   | .zero .d d => do some (.vg (.alu32 .xor (← reg d) (.reg (← reg d))))
   | .lea .q d a => do some (.vg (.lea (← reg d) (← adr a)))
   | .lea .d d a => do some (.lea32 (← reg d) (← adr a))
-  | .add .q d n x => do if d = n then some (.vg (.alu .add (← reg d) (← src L x))) else none
+  | .add .q d n x => do
+    if d = n then
+      match slot d, x with
+      | some k, .r m => if k < L.slots then some (.addm (spOp (L.base + 8 * k)) (← reg m)) else none
+      | some _, .i _ => none
+      | none, x => some (.vg (.alu .add (← reg d) (← src L x)))
+    else none
   | .add .d d n x => do if d = n then some (.vg (.alu32 .add (← reg d) (← src L x))) else none
   | .subs d n x => do if d = n then some (.vg (.alu .sub (← reg d) (← src L x))) else none
   | .subs32 d n x => do if d = n then some (.vg (.alu32 .sub (← reg d) (← src L x))) else none
@@ -159,7 +190,9 @@ def trans (L : Lay) : I → Option VI
   | .shlb d k => do if 1 ≤ k ∧ k ≤ 7 then some (.shlb (← reg d) k) else none
   | .sar d n k => do if d = n ∧ 1 ≤ k ∧ k ≤ 63 then some (.sar (← reg d) k) else none
   | .ctz d n => do some (.tzcnt (← reg d) (← reg n))
-  | .inc .q d => do some (.vg (.inc (← reg d)))
+  | .inc .q d => match slot d with
+    | some k => if k < L.slots then some (.incm (spOp (L.base + 8 * k))) else none
+    | none => do some (.vg (.inc (← reg d)))
   | .inc .d d => do some (.inc32 (← reg d))
   | .dec .q d => do some (.vg (.dec (← reg d)))
   | .dec .d d => do some (.dec32 (← reg d))
@@ -181,7 +214,7 @@ def trans (L : Lay) : I → Option VI
   | .csel c .q d n m => do
     match ← ctrans c with
     | .c c => if d = m then some (.vg (.cmov c (← reg d) (.reg (← reg n)))) else none
-    | _ => none
+    | c => if d = m then some (.cmov64 c (← reg d) (← reg n)) else none
   | .csel c .d d n m => do if d = m then some (.cmov32 (← ctrans c) (← reg d) (← reg n)) else none
   | .ld 1 d a => do some (.vg (.movzx8 (← reg d) (← adr a)))
   | .ld 2 d a => do some (.vg (.movzx16 (← reg d) (← adr a)))
@@ -210,7 +243,9 @@ def trans (L : Lay) : I → Option VI
   | .neg d n => do if d = n then some (.neg (← reg d)) else none
   | .and .q d n m => do if d = n then some (.vg (.alu .and (← reg d) (.reg (← reg m)))) else none
   | .xori d n k => do if d = n ∧ k < 2147483648 then some (.vg (.alu .xor (← reg d) (.imm (BitVec.ofNat 32 k)))) else none
-  | .shrv d n m => do some (.vg (.shiftx .shrx (← reg d) (← reg n) (← reg m)))
+  | .shrv d n m => do
+    if L.shx then some (.vg (.shiftx .shrx (← reg d) (← reg n) (← reg m)))
+    else if d = n ∧ m = .cx then some (.vg (.shiftCl .shr (← reg d))) else none
   | .bzhi d n m => do some (.bzhi (← reg d) (← reg n) (← reg m))
   | .glob d k => do some (.vg (.leaSym (← reg d) (← L.sym k)))
   | .stn a n => do if n < 2147483648 then some (.vg (.storeImm (← adr a) (BitVec.ofNat 32 n))) else none
@@ -221,6 +256,19 @@ def trans (L : Lay) : I → Option VI
   | .shuf d t i => if L.vec = 32 then some (.vg (.vop (.vbin .vpshufb .l256 (xreg d) (xreg t) (xreg i)))) else none
   | .blend d m a b => if L.vec = 32 then some (.vpblendvb (xreg d) (xreg a) (xreg b) (xreg m)) else none
   | .vzero => some (.vg (.vop .vzeroupper))
+  | .orq d n x => do
+    if d = n then
+      match slot d, x with
+      | some k, .r m => if k < L.slots then some (.orm (spOp (L.base + 8 * k)) (← reg m)) else none
+      | some k, .i i => if k < L.slots ∧ i < 2147483648 then some (.ormi (spOp (L.base + 8 * k)) (BitVec.ofNat 32 i)) else none
+      | none, x => some (.vg (.alu .or (← reg d) (← src L x)))
+    else none
+  | .andi d n k => do if d = n ∧ k < 2147483648 then some (.vg (.alu .and (← reg d) (.imm (BitVec.ofNat 32 k)))) else none
+  | .bsr d n => do some (.bsr (← reg d) (← reg n))
+  | .shlv d n m => do if d = n ∧ m = .cx then some (.vg (.shiftCl .shl (← reg d))) else none
+  | .setb c d => do some (.setcc (← ctrans c) (← reg d))
+  | .subm d a => do some (.vg (.alu .sub (← reg d) (.mem (← adr a))))
+  | .cmpmi a n => do if n < 2147483648 then some (.cmpmi (← adr a) (BitVec.ofNat 32 n)) else none
   | _ => none
 
 /-- Every step is one instruction. -/

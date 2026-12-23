@@ -25,6 +25,8 @@ inductive VI
   /-- `cmp wn, wm`, `cmp wn, #i` and `cmp wn, #i, lsl #12`: SUBS (shifted register), and (immediate), 32-bit, with the zero register as
   destination. -/
   | cmp32 (n m : Reg) | cmp32i (n : Reg) (i : Nat) | cmp32hi (n : Reg) (i : Nat)
+  /-- `cmp xn, #i, lsl #12`: SUBS (immediate), 64-bit, with the zero register as destination. -/
+  | cmphi (n : Reg) (i : Nat)
   /-- `asr xd, xn, #k`: SBFM. -/
   | asr (d n : Reg) (k : Nat)
   /-- `bfxil xd, xn, #0, #(8*w)`: BFM. The other bits of `xd` stay. -/
@@ -63,6 +65,12 @@ inductive VI
   | ldrd (t : VReg) (n : Reg)
   /-- `tbl vd.8b, {vn.16b}, vm.8b`: TBL, which clears the upper half. -/
   | tbl8 (d n m : VReg)
+  /-- `orr xd, xn, #imm` and `eor xd, xn, #imm`: ORR and EOR (immediate), 64-bit, of the bitmask that the fields encode, as for AND. -/
+  | orImm (d n : Reg) (bitN immr imms : Nat) | eorImm (d n : Reg) (bitN immr imms : Nat)
+  /-- `lsl xd, xn, xm`: LSLV. The shift is `xm` modulo 64. -/
+  | lslv (d n m : Reg)
+  /-- `cset xd, c`: CSINC of the zero register, with the opposite condition. -/
+  | cset (d : Reg) (c : CondCode)
 
 /-- The sizes of a load or a store, and the shifts that each has. -/
 def scaled (w k : Nat) : Bool := (w, k) ∈ [(1, 0), (2, 0), (2, 1), (4, 0), (4, 2), (8, 0), (8, 3)]
@@ -79,6 +87,7 @@ def vexec : VI → State → Option State
   | .cmp32 n m, s => some (s.flagsAdd (s.read .w n) (~~~s.read .w m) true)
   | .cmp32i n i, s => if i < 4096 then some (s.flagsAdd (s.read .w n) (~~~BitVec.ofNat 32 i) true) else none
   | .cmp32hi n i, s => if i < 4096 then some (s.flagsAdd (s.read .w n) (~~~BitVec.ofNat 32 (4096 * i)) true) else none
+  | .cmphi n i, s => if i < 4096 then some (s.flagsAdd (s.read .x n) (~~~BitVec.ofNat 64 (4096 * i)) true) else none
   | .asr d n k, s => if k < 64 then some (s.write .x d ((s.read .x n).sshiftRight k)) else none
   | .bfxil w d n, s => if 1 ≤ w ∧ w < 8 then
       some (s.write .x d (((s.gpr d).extractLsb' (8 * w) (64 - 8 * w) ++ (s.gpr n).setWidth (8 * w)).setWidth 64)) else none
@@ -111,6 +120,10 @@ def vexec : VI → State → Option State
   | .ldrd t n, s => (s.load (s.gpr n) 8).map fun v => s.setV t (v.setWidth 128)
   | .tbl8 d n m, s => some (s.setV d (ofVBytes fun i => let j := (vbyte (s.v m) i).toNat
       if i < 8 ∧ j < 16 then vbyte (s.v n) j else 0))
+  | .orImm d n b r i, s => if decodeBitMaskValid b r i then some (s.write .x d (s.read .x n ||| decodeBitMask b r i)) else none
+  | .eorImm d n b r i, s => if decodeBitMaskValid b r i then some (s.write .x d (s.read .x n ^^^ decodeBitMask b r i)) else none
+  | .lslv d n m, s => some (s.write .x d (s.read .x n <<< ((s.gpr m).toNat % 64)))
+  | .cset d c, s => some (s.write .x d (if c.holds s then 1 else 0))
 
 /-- A condition of `B.cond`, or bit 0 of a register: `TBNZ` if `nz`, and `TBZ` if not; or `CBZ`. -/
 inductive VC | c (c : CondCode) | tb (nz : Bool) (r : Reg) | cbz (r : Reg)
@@ -119,13 +132,15 @@ def eval : VC → State → Option Bool
   | .tb nz r, s => some ((s.gpr r).getLsbD 0 == nz)
   | .cbz r, s => some (decide (s.gpr r = 0))
 
-/-- amd64's BP has no counterpart, and `trans` refuses it. `f0` to `f4`, which are slots of the stack on amd64, are registers here. -/
+/-- `f0` to `f4` and the first of `g`, which are slots of the stack on amd64, are registers here. `slot` has the others. -/
 def reg : R → Option Reg
   | .ax => some .x0 | .cx => some .x1 | .dx => some .x2 | .bx => some .x3 | .si => some .x5 | .di => some .x6 | .r8 => some .x7
   | .r9 => some .x8 | .r10 => some .x9 | .r11 => some .x10 | .r12 => some .x11 | .r13 => some .x12 | .r14 => some .x13
   | .r15 => some .x14 | .t1 => some .x15 | .t2 => some .x16 | .bp => none
   | .f0 => some .x21 | .f1 => some .x22 | .f2 => some .x19 | .f3 => some .x20 | .f4 => some .x23
-  | .g 0 => some .x4 | .g 1 => some .x24 | .g 2 => some .x25 | .g 3 => some .x26 | .g 4 => some .x17
+  | .g 0 => some .x4 | .g 1 => some .x24 | .g 2 => some .x25 | .g 3 => some .x26 | .g 4 => some .x17 | .g 5 => none
+/-- Two that are slots here: the first and the last one that the code has. -/
+def slot (L : Lay) : R → Option Nat | .bp => some 0 | .g 5 => some (L.slots - 1) | _ => none
 def xreg : X → VReg
   | .x0 => .v0 | .x1 => .v1 | .x2 => .v2 | .x3 => .v3 | .x4 => .v4 | .x5 => .v5
   | .v 0 => .v6 | .v 1 => .v7 | .v 2 => .v16 | .v 3 => .v17 | .v 4 => .v18 | .v 5 => .v19 | .v 6 => .v20 | .v 7 => .v21 | .v 8 => .v22 | .v 9 => .v23
@@ -156,6 +171,10 @@ def stI (w : Nat) (d n : Reg) (c : Acc) : Option VI := match w, c with
   | 1, .s i => some (.sturb d n i) | 2, .s i => some (.sturh d n i) | 4, .s i => some (.stur .w d n i) | 8, .s i => some (.stur .x d n i)
   | w, .r m k => if scaled w k then some (.strR w d n m k) else none | _, _ => none
 
+/-- The fields of a bitmask whose bits are in a row, and whether they encode it. -/
+def rot (n : Nat) : Nat := (64 - (List.range 64).findIdx fun i => n.testBit i) % 64
+def top (n : Nat) : Nat := (n / 2 ^ (List.range 64).findIdx fun i => n.testBit i).log2
+def mask (n : Nat) : Bool := n < 18446744073709551616 ∧ decodeBitMaskValid 1 (rot n) (top n) = true ∧ decodeBitMask 1 (rot n) (top n) = BitVec.ofNat 64 n
 /-- `d := n`, as Go's assembler does it: from the zero register; with ORR if the instruction can hold `n`, which it can if the bits of `n`
 that are set are in a row, or if `n` is 8 times the byte 1; and otherwise 16 bits at a time, leaving out those that are 0. -/
 def const (d : Reg) (n : Nat) : Option (List VI) :=
@@ -179,7 +198,10 @@ def ctrans : Asm.Cond → Option VC
 
 /-- What the instruction is, in a function that uses the stack as `L` says. -/
 def trans (L : Lay) : I → Option VI
-  | .mov .q d (.r n) => do some (.vg (.mov (← reg d) (← reg n)))
+  | .mov .q d (.r n) => match slot L d, slot L n with
+    | some k, _ => do if 2 ≤ L.slots ∧ L.base % 8 = 0 then some (.vg (.strSp (← reg n) (L.base + 8 * k))) else none
+    | none, some k => do if 2 ≤ L.slots ∧ L.base % 8 = 0 then some (.vg (.ldrSp (← reg d) (L.base + 8 * k))) else none
+    | none, none => do some (.vg (.mov (← reg d) (← reg n)))
   | .mov .d d (.r n) => do some (.mov32 (← reg d) (← reg n))
   | .add z d n (.r m) => do some (.vg (.add (size z) (← reg d) (← reg n) (← reg m)))
   | .add z d n (.i k) => do
@@ -209,7 +231,9 @@ def trans (L : Lay) : I → Option VI
   | .lows .q d n k => do if 1 ≤ k ∧ k < 32 then some (.ands (← reg d) (← reg n) k) else none
   | .ext d n k => do if 1 ≤ k ∧ k < 32 then some (.ubfx (← reg d) (← reg n) k) else none
   | .cmp .q a (.r b) => do some (.vg (.cmp (← reg a) (← reg b)))
-  | .cmp .q a (.i k) => do if k < 4096 then some (.vg (.cmpImm (← reg a) k)) else none
+  | .cmp .q a (.i k) => do
+    if k < 4096 then some (.vg (.cmpImm (← reg a) k))
+    else if k % 4096 = 0 ∧ k / 4096 < 4096 then some (.cmphi (← reg a) (k / 4096)) else none
   | .cmp .d a (.r b) => do some (.cmp32 (← reg a) (← reg b))
   | .cmp .d a (.i k) => do
     if k < 4096 then some (.cmp32i (← reg a) k)
@@ -250,11 +274,17 @@ def trans (L : Lay) : I → Option VI
   | .tbl8 d t i => some (.tbl8 (xreg d) (xreg t) (xreg i))
   | .tbl d t u i => if succ t = some u then some (.vg (.vop (.tblN false 2 (xreg d) (xreg t) (xreg i)))) else none
   | .vadd d n m => some (.vg (.vop (.add .b16 (xreg d) (xreg n) (xreg m))))
+  | .orq d n (.r m) => do some (.vg (.logic .orr .x (← reg d) (← reg n) (← reg m)))
+  | .orq d n (.i k) => do if mask k then some (.orImm (← reg d) (← reg n) 1 (rot k) (top k)) else none
+  | .xori d n k => do if mask k then some (.eorImm (← reg d) (← reg n) 1 (rot k) (top k)) else none
+  | .andi d n k => do if mask k then some (.vg (.andImm (← reg d) (← reg n) 1 (rot k) (top k))) else none
+  | .shlv d n m => do some (.lslv (← reg d) (← reg n) (← reg m))
+  | .cset c d => do some (.cset (← reg d) (← code c))
   | _ => none
-/-- An offset that a load or a store of 2 or 4 bytes cannot hold, of which the assembler adds a part first: if a small part is enough,
-that, and otherwise all of it. -/
+/-- An offset that a load or a store cannot hold, of which the assembler adds a part first: if a small part is enough, that, and
+otherwise all but its low 12 bits. -/
 def near (w : Nat) (a : Adr) : Bool := (w = 2 ∨ w = 4) ∧ a.x.isNone ∧ a.n = 0 ∧ 4096 * w ≤ a.d ∧ a.d < 4095 * w + 4096
-def far (w : Nat) (a : Adr) : Bool := (w = 2 ∨ w = 4) ∧ a.x.isNone ∧ a.n = 0 ∧ 4096 * w ≤ a.d ∧ a.d % 4096 = 0 ∧ a.d < 16777216
+def far (w : Nat) (a : Adr) : Bool := (w = 1 ∨ w = 2 ∨ w = 4 ∨ w = 8) ∧ a.x.isNone ∧ a.n = 0 ∧ 4096 * w ≤ a.d ∧ a.d % 4096 % w = 0 ∧ a.d < 16777216
 /-- What the instructions of a step are: one, but for constants and offsets that no instruction holds. -/
 def multi (L : Lay) : I → Option (List VI)
   | .mov .q d (.i n) => do const (← reg d) n
@@ -262,15 +292,24 @@ def multi (L : Lay) : I → Option (List VI)
     if 65536 < k ∧ k < 4294967296 ∧ k % 65536 ≠ 0 then do
       some [.vg (.movz .w tmp (BitVec.ofNat 16 (k % 65536)) 0), .vg (.movk .w tmp (BitVec.ofNat 16 (k / 65536)) 1), .cmp32 (← reg a) tmp]
     else (trans L (.cmp .d a (.i k))).map ([·])
+  | .add .q d n (.i k) =>
+    if 4096 < k ∧ k < 65536 ∧ k % 4096 ≠ 0 then do some [.vg (.movz .x tmp (BitVec.ofNat 16 k) 0), .vg (.add .x (← reg d) (← reg n) tmp)]
+    else if 65536 < k ∧ k < 16777216 ∧ k % 4096 ≠ 0 then do
+      some [.vg (.addImm .x (← reg d) (← reg n) (k % 4096)), .addhi .x (← reg d) (← reg d) (k / 4096)]
+    else (trans L (.add .q d n (.i k))).map ([·])
+  | .orq d n (.i k) =>
+    if k < 65536 ∧ mask k = false then do some [.vg (.movz .x tmp (BitVec.ofNat 16 k) 0), .vg (.logic .orr .x (← reg d) (← reg n) tmp)]
+    else (trans L (.orq d n (.i k))).map ([·])
   | .sub d n (.i k) =>
-    if 4096 < k ∧ k < 16777216 ∧ k % 4096 ≠ 0 then do
+    if 4096 < k ∧ k < 65536 ∧ k % 4096 ≠ 0 then do some [.vg (.movz .x tmp (BitVec.ofNat 16 k) 0), .vg (.sub .x (← reg d) (← reg n) tmp)]
+    else if 65536 < k ∧ k < 16777216 ∧ k % 4096 ≠ 0 then do
       some [.vg (.subImm .x (← reg d) (← reg n) (k % 4096)), .subhi .x (← reg d) (← reg d) (k / 4096)]
     else (trans L (.sub d n (.i k))).map ([·])
   | .ld w d a => if near w a then do some [.vg (.addImm .x tmp (← reg a.b) (a.d - 4095 * w)), ← ldI w (← reg d) tmp (.u (4095 * w))]
-    else if far w a then do some [.addhi .x tmp (← reg a.b) (a.d / 4096), ← ldI w (← reg d) tmp (.u 0)]
+    else if far w a then do some [.addhi .x tmp (← reg a.b) (a.d / 4096), ← ldI w (← reg d) tmp (.u (a.d % 4096))]
     else (trans L (.ld w d a)).map ([·])
   | .st w a n => if near w a then do some [.vg (.addImm .x tmp (← reg a.b) (a.d - 4095 * w)), ← stI w (← reg n) tmp (.u (4095 * w))]
-    else if far w a then do some [.addhi .x tmp (← reg a.b) (a.d / 4096), ← stI w (← reg n) tmp (.u 0)]
+    else if far w a then do some [.addhi .x tmp (← reg a.b) (a.d / 4096), ← stI w (← reg n) tmp (.u (a.d % 4096))]
     else (trans L (.st w a n)).map ([·])
   | i => (trans L i).map ([·])
 

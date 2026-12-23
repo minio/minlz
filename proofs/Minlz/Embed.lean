@@ -61,6 +61,8 @@ theorem Ren.inj (ρ : Ren) {a b : R} : ρ.to a = ρ.to b ↔ a = b :=
   | .movxr d n => .movxr d (ρ n) | .ldd d a => .ldd d (a.ren ρ) | .movrx d n => .movrx (ρ d) n | .tbl8 d t i => .tbl8 d t i
   | .tbl d t u i => .tbl d t u i | .vadd d n m => .vadd d n m | .ldy d a => .ldy d (a.ren ρ) | .sty a x => .sty (a.ren ρ) x
   | .bcast d a => .bcast d (a.ren ρ) | .shuf d t i => .shuf d t i | .blend d m a b => .blend d m a b | .vzero => .vzero
+  | .orq d n s => .orq (ρ d) (ρ n) (s.ren ρ) | .andi d n k => .andi (ρ d) (ρ n) k | .bsr d n => .bsr (ρ d) (ρ n) | .shlv d n m => .shlv (ρ d) (ρ n) (ρ m)
+  | .setb c d => .setb (c.ren ρ) (ρ d) | .cset c d => .cset (c.ren ρ) (ρ d) | .subm d a => .subm (ρ d) (a.ren ρ) | .cmpmi a n => .cmpmi (a.ren ρ) n
 @[reducible] def Ln.ren {S L : Type} (ρ : R → R) (f : S → L) : Ln S → Ln L
   | .i j => .i (j.ren ρ) | .jcc c l => .jcc (c.ren ρ) (f l) | .jmp l => .jmp (f l) | .ret => .ret
 
@@ -123,6 +125,8 @@ theorem next_ren (ρ : Ren) (W : World) (s : St) (i : I) : (next W s (i.ren ρ.t
     rw [get_ren]
   case dec z d => cases z <;> simp only [next, fl_ren, set_ren, get_ren]
   case csel c z d n m => have := holds_ren ρ.to s c; simp only [next, set_ren, get_ren, this]
+  case setb c d => have := holds_ren ρ.to s c; simp only [next, set_ren, get_ren, this]
+  case cset c d => have := holds_ren ρ.to s c; simp only [next, set_ren, this]
   all_goals simp only [next, fl_ren, set_ren, setx_ren, src_ren, ea_ren, get_ren, getx_ren]; try rfl
 theorem ok_ren (ρ : R → R) (W : World) (s : St) (i : I) (h : ok W (s.ren ρ) i) : ok W s (i.ren ρ) := by
   cases i <;> simp only [ok, ea_ren, get_ren, holds_ren] at * <;> exact h

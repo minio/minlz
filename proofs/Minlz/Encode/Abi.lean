@@ -57,7 +57,7 @@ theorem Pre.fixed (p : Pre mem rd wr fr low P dst src tmp dlen slen tlen) (ok : 
     (hf : 0 < slots → ⟨P - BitVec.ofNat 64 low, 8 * slots⟩ ∈ fr) : Fixed (world dst src tmp dlen slen tlen) { args := 72, ret := 72, sp := sp, slots := slots } P.toNat rd wr := by
   obtain ⟨rfl, rfl, _, _, _, _, _, _, _, _, _, dhi, shi, thi, phi, plo, a1, a2, a3, a4, a5, a6⟩ := p
   refine ⟨ok, ⟨dhi, shi, thi⟩, phi, by rw [hl]; exact plo, by simp [world], by simp, by simp [world], fun _ => by simp [world], ?_, fun h => ?_,
-    by rw [hl]; simp only [world]; omega, by rw [hl]; simp only [world]; omega, fun _ => by rw [hl]; simp only [world]; omega, fun _ _ h => h.elim⟩
+    by rw [hl]; simp only [world]; omega, by rw [hl]; simp only [world]; omega, fun _ => by rw [hl]; simp only [world]; omega, fun _ _ h => h.elim, fun h => absurd h (Nat.lt_irrefl 0)⟩
   · rw [show BitVec.ofNat 64 (P.toNat + 72) = P + 72 by bv_omega]; simp
   · rw [hl, show BitVec.ofNat 64 (P.toNat - low) = P - BitVec.ofNat 64 low by bv_omega]; simp [hf h]
 theorem Pre.env (p : Pre mem rd wr fr low P dst src tmp dlen slen tlen) {w N : Nat} (ht : tlen = w * N) (h1 : 16 < slen) (h2 : slen ≤ 8388608) :
@@ -116,7 +116,7 @@ theorem Pre.done (p : Pre mem rd wr fr low P dst src tmp dlen slen tlen) (hl : L
     have n2 := no _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))
     have n3 := no _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_self ..)))
     simp only [Region.Contains] at n1 n2 n3
-    rw [← h.bytes x (by dsimp only; bv_omega) ?_, q2 _ (by simp only [world, Wr]; bv_omega)]
+    rw [← h.bytes x (by dsimp only; bv_omega) ?_, q2 _ (by simp only [world, Wr, World.More]; bv_omega)]
     · simp [flat]
     · rw [hl]; dsimp only
       by_cases c : 0 < slots

@@ -1,6 +1,7 @@
 import Minlz.AMD64.Decode
 import Minlz.AMD64.Encode
 import Minlz.AMD64.Simd
+import Minlz.AMD64.SimdEncode
 import VerifiedGarbage.TCB.X86_64.Print
 /-! The Intel text of each proved amd64 instruction, for check/match.py: Verified Garbage's own, and ours for those that we add. -/
 open Minlz.Asm Minlz.AMD64
@@ -31,6 +32,14 @@ def text : VI → String
   | .bzhi d n m => s!"bzhi {d.name}, {n.name}, {m.name}"
   | .vpaddb d n m => s!"vpaddb ymm{d.num}, ymm{n.num}, ymm{m.num}"
   | .vpblendvb d a b m => s!"vpblendvb ymm{d.num}, ymm{a.num}, ymm{b.num}, ymm{m.num}"
+  | .bsr d n => s!"bsr {d.name}, {n.name}"
+  | .setcc c d => s!"set{cname c} {d.name8}"
+  | .cmov64 c d n => s!"cmov{cname c} {d.name}, {n.name}"
+  | .cmpmi m n => s!"cmp QWORD PTR {m.addr}, {n.toInt}"
+  | .addm m n => s!"add QWORD PTR {m.addr}, {n.name}"
+  | .incm m => s!"inc QWORD PTR {m.addr}"
+  | .orm m n => s!"or QWORD PTR {m.addr}, {n.name}"
+  | .ormi m n => s!"or QWORD PTR {m.addr}, {n.toInt}"
 /-- Any call of a SIMD loop: the listing depends only on which loop it is. -/
 def call (flat delta : Bool) : Minlz.Simd.Call := ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, flat, delta⟩
 /-- A label, as one word: that of a routine written out in an encoder has two parts. -/
@@ -79,3 +88,9 @@ open Minlz.Simd.AMD64 in
     for (d, delta) in [("", false), ("Delta", true)] do
       for (e, esc) in [("", true), ("NoEsc", false)] do
         dump s!"simdExec{f}{d}AVX2{e}" Lab.all (vcode (Minlz.Simd.lay (call flat delta) 24 32 simdSym) (code flat delta esc))
+open Minlz.SimdEnc in
+#eval do
+  let slots : L → Nat := fun _ => 11
+  for (n, l, ret) in [("Fast", L.fast, 40), ("", .mid, 40), ("Better", .better, 56)] do
+    for (e, v) in [("", V.w4), ("64K", .w2)] do
+      dump s!"encode{n}BlockSIMDAsm{e}" (Lab.all l) (vcode (Minlz.SimdEnc.lay ret 104 (slots l) 0) (real l v .amd64))

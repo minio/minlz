@@ -2,9 +2,9 @@
 architecture proves that every step here is what Verified Garbage's model of its instruction does.
 
 Every step is one instruction of either architecture, so an operation has the operands of both: amd64's `ADDQ` is an `add`
-whose first two registers are the same. Registers have amd64's names and hold numbers below 2^64. `t1`, `t2` and `g` are only
-arm64's, and `f0` to `f4` are amd64's stack slots, which arm64 keeps in registers. Memory is bytes by address. Loads
-are allowed from `dst`, `src`, a table and what `World.ro` names, and stores to `dst` and the table; anything else has no step. The
+whose first two registers are the same. Registers have amd64's names and hold numbers below 2^64. `t1` and `t2` are only
+arm64's, and `f0` to `f4` and `g` are stack slots where the architecture does not have them in registers. Memory is bytes by address. Loads
+are allowed from `dst`, `src`, a table and what `World.ro` names, and stores to `dst`, the table and `World.xlo`; anything else has no step. The
 arguments and the result are apart from memory: the frame is in no buffer. A flag is `none` where the
 architectures leave it different, or where nothing reads it, and a branch on it has no step.
 
@@ -18,7 +18,7 @@ notation "W64" => 18446744073709551616
 inductive Arch | amd64 | arm64
 
 inductive R | ax | bx | cx | dx | si | di | r8 | r9 | r10 | r11 | r12 | r13 | r14 | r15 | bp | t1 | t2 | f0 | f1 | f2 | f3 | f4
-  | g (n : Fin 5)
+  | g (n : Fin 6)
   deriving DecidableEq
 inductive X | x0 | x1 | x2 | x3 | x4 | x5 | v (n : Fin 10)
   deriving DecidableEq
@@ -124,6 +124,17 @@ inductive I
   | blend (d m a b : X)
   /-- Clears the bytes from 16 up of all registers. -/
   | vzero
+  -- And what the encoders of SIMD blocks have:
+  /-- `d := n or s`, and `d := n and k`. -/
+  | orq (d n : R) (s : Src) | andi (d n : R) (k : Nat)
+  /-- The place of the highest one bit of a number that is not 0. -/
+  | bsr (d n : R)
+  /-- `d := n * 2^m`, where `m` is taken modulo 64. -/
+  | shlv (d n m : R)
+  /-- 1 if `c` holds, and 0 if not: in the low byte of `d`, whose other bytes stay, and in all of it. -/
+  | setb (c : Cond) (d : R) | cset (c : Cond) (d : R)
+  /-- `d := d` less 8 bytes of memory, which sets the flags. `cmpmi` compares 8 bytes of memory with `n`. -/
+  | subm (d : R) (a : Adr) | cmpmi (a : Adr) (n : Nat)
 
 inductive Ln (Lab : Type) | i (i : I) | jcc (c : Cond) (l : Lab) | jmp (l : Lab) | ret
 
@@ -131,11 +142,16 @@ inductive Ln (Lab : Type) | i (i : I) | jcc (c : Cond) (l : Lab) | jmp (l : Lab)
 structure World where
   (lo hi slo shi : Nat)
   (tlo thi : Nat := 0)
+  /-- One more buffer that may be written. -/
+  (xlo xhi : Nat := 0)
   /-- Whether the `w` bytes at `a` are in one of the other buffers that may be read: `ro a w`. -/
   ro : Nat → Nat → Prop := fun _ _ => False
   /-- The arguments that are not a buffer of those, by their order, and where the tables are. -/
   args : Nat → Nat := fun _ => 0
   glob : Nat → Nat := fun _ => 0
+
+/-- `w` bytes at `a` are inside the additional buffer. A definition of its own, so that proofs about code without one never look inside. -/
+def World.More (W : World) (a w : Nat) : Prop := W.xlo ≤ a ∧ a + w ≤ W.xhi ∧ a < W.xhi
 
 /-- An encoder is called without a dictionary, so with `s0` = 0 and `r0` = 1. -/
 @[reducible] def World.arg (W : World) : Arg → Nat
@@ -144,12 +160,12 @@ structure World where
 
 structure St where
   (ax bx cx dx si di r8 r9 r10 r11 r12 r13 r14 r15 bp t1 t2 f0 f1 f2 f3 f4 : Nat)
-  g : Fin 5 → Nat
+  g : Fin 6 → Nat
   /-- The bytes of each vector register, of which there are 16, or 32 where the code uses that many. -/
   (x0 x1 x2 x3 x4 x5 : Nat → Byte)
   v : Fin 10 → Nat → Byte
   (zf cf : Option Bool)
-  /-- Whether the first operand of a compare in 32 bits was less, both taken as signed. -/
+  /-- Whether the first operand of a compare was less, both taken as signed. -/
   lf : Option Bool
   m : Nat → Byte
   /-- The result's slot. -/
@@ -184,9 +200,10 @@ end St
 @[reducible] def Sz.opd : Sz → Nat → Nat | .d, v => v % W32 | .q, v => v
 @[reducible] def Sz.res : Sz → Nat → Nat | .d, v => v % W32 | .q, v => v % W64
 
-/-- Whether `a` is less than `b`, both signed numbers of 32 bits. No code here asks this of 64. -/
+/-- Whether `a` is less than `b`, both signed. -/
 @[reducible] def Sz.slt : Sz → Nat → Nat → Option Bool
-  | .d, a, b => some (decide ((a + 2147483648) % W32 < (b + 2147483648) % W32)) | .q, _, _ => none
+  | .d, a, b => some (decide ((a + 2147483648) % W32 < (b + 2147483648) % W32))
+  | .q, a, b => some (decide ((a + 9223372036854775808) % W64 < (b + 9223372036854775808) % W64))
 
 /-- The little-endian number in `w` bytes at `a`. -/
 def le (m : Nat → Byte) (a : Nat) : Nat → Nat
@@ -253,7 +270,7 @@ theorem shut_eq (v : Nat) : shut v = v := Classical.choose_spec (show ∃ x, x =
   | .ext d n k => s.set d (s.get n % 2 ^ k)
   | .cmp z a x => s.fl (some (decide (z.opd (s.get a) = z.opd (s.src x)))) (some (decide (z.opd (s.get a) < z.opd (s.src x)))) (z.slt (s.get a) (s.src x))
   | .cmpb a b => s.fl (some (decide (s.get a % 256 = s.get b % 256))) (some (decide (s.get a % 256 < s.get b % 256)))
-  | .tst z a => s.fl (some (decide (z.opd (s.get a) = 0))) none
+  | .tst z a => s.fl (some (decide (z.opd (s.get a) = 0))) none (z.slt (s.get a) 0)
   | .tsts a b => s.fl (some (decide (s.get a &&& s.get b = 0))) none
   | .bt n => s.fl none (some (decide (s.get n % 2 = 1)))
   | .csel c z d n m => s.set d (z.opd (if holds s c = some true then s.get n else s.get m))
@@ -305,9 +322,18 @@ theorem shut_eq (v : Nat) : shut v = v := Classical.choose_spec (show ∃ x, x =
       x0 := fun j => if j < 16 then s.x0 j else 0, x1 := fun j => if j < 16 then s.x1 j else 0, x2 := fun j => if j < 16 then s.x2 j else 0
       x3 := fun j => if j < 16 then s.x3 j else 0, x4 := fun j => if j < 16 then s.x4 j else 0, x5 := fun j => if j < 16 then s.x5 j else 0
       v := fun n j => if j < 16 then s.v n j else 0 }
+  | .orq d n x => (s.set d (s.get n ||| s.src x)).fl none none
+  | .andi d n k => (s.set d (s.get n &&& k)).fl none none
+  | .bsr d n => (s.set d (Nat.log2 (s.get n))).fl none none
+  | .shlv d n m => (s.set d (s.get n * 2 ^ (s.get m % 64) % W64)).fl none none
+  | .setb c d => s.set d (lower 1 (s.get d) (if holds s c = some true then 1 else 0))
+  | .cset c d => s.set d (if holds s c = some true then 1 else 0)
+  | .subm d a => (s.set d ((((s.get d : Int) - le s.m (s.ea a) 8) % W64).toNat)).fl
+      (some (decide (s.get d = le s.m (s.ea a) 8))) (some (decide (s.get d < le s.m (s.ea a) 8)))
+  | .cmpmi a n => s.fl (some (decide (le s.m (s.ea a) 8 = n))) (some (decide (le s.m (s.ea a) 8 < n)))
 
-/-- `w` bytes at `a` are inside `dst`, or inside the table. -/
-@[reducible] def Wr (W : World) (a w : Nat) : Prop := (W.lo ≤ a ∧ a + w ≤ W.hi) ∨ (W.tlo ≤ a ∧ a + w ≤ W.thi ∧ a < W.thi)
+/-- `w` bytes at `a` are inside `dst`, or inside the table or the additional buffer. -/
+@[reducible] def Wr (W : World) (a w : Nat) : Prop := (W.lo ≤ a ∧ a + w ≤ W.hi) ∨ (W.tlo ≤ a ∧ a + w ≤ W.thi ∧ a < W.thi) ∨ W.More a w
 /-- They are there, or inside `src` or another buffer that may be read. -/
 @[reducible] def Rd (W : World) (a w : Nat) : Prop := Wr W a w ∨ (W.slo ≤ a ∧ a + w ≤ W.shi) ∨ W.ro a w
 @[reducible] def ok (W : World) (s : St) : I → Prop
@@ -316,12 +342,12 @@ theorem shut_eq (v : Nat) : shut v = v := Classical.choose_spec (show ∃ x, x =
   | .st w a _ => Wr W (s.ea a) w
   | .sti a _ => Wr W (s.ea a) 1
   | .cmpm w _ a => Rd W (s.ea a) w
-  | .xorm _ a | .addm _ a => Rd W (s.ea a) 8
+  | .xorm _ a | .addm _ a | .subm _ a | .cmpmi a _ => Rd W (s.ea a) 8
   | .sar _ n _ => s.get n < 9223372036854775808
-  | .ctz _ n => s.get n ≠ 0
+  | .ctz _ n | .bsr _ n => s.get n ≠ 0
   | .stx a _ => Wr W (s.ea a) 16
   | .stxa a _ => Wr W (s.ea a) 16 ∧ s.ea a % 16 = 0
-  | .csel c _ _ _ _ => holds s c ≠ none
+  | .csel c _ _ _ _ | .setb c _ | .cset c _ => holds s c ≠ none
   | .ccmp _ _ => s.cf ≠ none
   | .stn a _ => Wr W (s.ea a) 8
   | .ldp w _ b _ => Rd W (s.get b) w

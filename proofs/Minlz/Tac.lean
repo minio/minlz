@@ -127,7 +127,7 @@ structure Cp (W : World) (D S n w : Nat) : Prop where
   hi : D + w ≤ W.hi
   pos : 0 < n
   le : n ≤ w
-  src : Wr W S w ∨ (W.slo ≤ S ∧ S + w ≤ W.shi)
+  src : (W.lo ≤ S ∧ S + w ≤ W.hi) ∨ (W.slo ≤ S ∧ S + w ≤ W.shi)
   off : n ≤ 16 ∨ S + w ≤ D ∨ D + w ≤ S
   top : D + w < 281474976710656 ∧ S + w < 281474976710656
 theorem Cpd.of {W m m' D S n e A} (h : Pt m m' (fun i => m (i - D + S)) D e A) (l : W.lo ≤ D) (l' : e ≤ W.hi)

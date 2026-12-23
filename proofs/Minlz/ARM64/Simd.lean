@@ -51,7 +51,7 @@ theorem simdExecBatch_vg (v : State) (a : Call) (p : Pre v.mem v.rd v.wr (v.sp +
       have e : flat v.mem ((v.syms "simdPermTabNEON").toNat + 32 * r + j) = v.mem (v.syms "simdPermTabNEON" + BitVec.ofNat 64 (32 * r + j)) := by
         simp only [flat]; congr 1; bv_omega
       simpa only [world, List.getElem?_cons_succ, List.getElem?_cons_zero, Option.getD_some, e, Simd.ix] using this
-  refine (run_vg (simd_all a _) rfl (by rw [BitVec.toNat_add]; exact (Nat.mod_eq_of_lt hsp).symm) (p.fixed (by decide) (.inl rfl)) (p.mrel 8 16 simdSym fun _ => 0) ?_
+  refine (run_vg (simd_all a _) (by rw [BitVec.toNat_add]; exact (Nat.mod_eq_of_lt hsp).symm) (p.fixed (by decide) (.inl rfl)) (p.mrel 8 16 simdSym fun _ => 0) ?_
     (Simd.ARM64.run E (has a v.mem) T' p.args (by have := p.sound; simpa [flat, world] using this) rfl rfl ⟨rfl, rfl, rfl⟩ rfl p.bit p.st (absSt v a.esc.toNat) rfl rfl)).mono fun t ⟨u, _, q, g, e⟩ => ⟨p.done q g, e⟩
   intro k n h
   match k, h with

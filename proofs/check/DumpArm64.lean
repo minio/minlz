@@ -1,6 +1,7 @@
 import Minlz.ARM64.Decode
 import Minlz.ARM64.Encode
 import Minlz.ARM64.Simd
+import Minlz.ARM64.SimdEncode
 import VerifiedGarbage.TCB.AArch64.Encode
 /-! Verified Garbage's encoding of each proved arm64 instruction, and GNU assembly for those that we add, for check/match.py. -/
 open Minlz.Asm Minlz.ARM64
@@ -22,6 +23,7 @@ def text : VI → String
   | .cmp32 n m => s!"t cmp {rn .w n}, {rn .w m}"
   | .cmp32i n i => s!"t cmp {rn .w n}, #{i}"
   | .cmp32hi n i => s!"t cmp {rn .w n}, #{i}, lsl #12"
+  | .cmphi n i => s!"t cmp {rn .x n}, #{i}, lsl #12"
   | .asr d n k => s!"t asr {rn .x d}, {rn .x n}, #{k}"
   | .bfxil w d n => s!"t bfxil {rn .x d}, {rn .x n}, #0, #{8 * w}"
   | .ubfx d n k => s!"t ubfx {rn .x d}, {rn .x n}, #0, #{k}"
@@ -50,6 +52,10 @@ def text : VI → String
   | .fmovxd d n => s!"t fmov {rn .x d}, d{n.index}"
   | .ldrd t n => s!"t ldr d{t.index}, [{rn .x n}]"
   | .tbl8 d n m => "t tbl v" ++ s!"{d.index}.8b, \{v{n.index}.16b}, v{m.index}.8b"
+  | .orImm d n b r i => s!"t orr {rn .x d}, {rn .x n}, #{(decodeBitMask b r i).toNat}"
+  | .eorImm d n b r i => s!"t eor {rn .x d}, {rn .x n}, #{(decodeBitMask b r i).toNat}"
+  | .lslv d n m => s!"t lsl {rn .x d}, {rn .x n}, {rn .x m}"
+  | .cset d c => s!"t cset {rn .x d}, {((reprStr c).splitOn ".").getLast!}"
 /-- Any call of a SIMD loop: the listing depends only on which loop it is. -/
 def call (flat delta : Bool) : Minlz.Simd.Call := ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, flat, delta⟩
 /-- A label, as one word: that of a routine written out in an encoder has two parts. -/
@@ -98,3 +104,9 @@ open Minlz.Simd.ARM64 in
   for (f, flat) in [("", false), ("Flat", true)] do
     for (d, delta) in [("", false), ("Delta", true)] do
       dump s!"simdExecBatch{f}{d}NEON" Lab.all (vcode (Minlz.Simd.lay (call flat delta) 8 16 simdSym) (code flat delta))
+open Minlz.SimdEnc in
+#eval do
+  let slots : L → Nat := fun | .fast => 10 | _ => 11
+  for (n, l, ret) in [("Fast", L.fast, 40), ("", .mid, 40), ("Better", .better, 56)] do
+    for (e, v) in [("", V.w4), ("64K", .w2)] do
+      dump s!"encode{n}BlockSIMDAsm{e}" (Lab.all l) (vcode (Minlz.SimdEnc.lay ret 120 (slots l) 8) (real l v .arm64))

@@ -25,7 +25,7 @@ theorem Encoder.of {Lab : Type} {code : Arch → Lab → List (Ln Lab)} {entry :
   have ok : Lay.Ok enc := ⟨by decide, by decide, by decide, by decide, .inl rfl⟩
   have hf : 0 < 0 → (⟨v.sp + 72 - BitVec.ofNat 64 0, 8 * 0⟩ : Region) ∈ ([] : List Region) := fun h => absurd h (by decide)
   have l := bytes_length (m := v.mem) (a := src) (n := slen)
-  exact (run_vg all rfl hP (p.fixed ok rfl hf) (p.mrel rfl) (fun _ _ h => by cases h)
+  exact (run_vg all hP (p.fixed ok rfl hf) (p.mrel rfl) (fun _ _ h => by cases h)
     ((h _ (p.env rfl (by omega) (by omega)) (by omega) (by omega) _ p.source p.table).same)).mono
       fun t ⟨u, _, q, g, e⟩ => ⟨p.done rfl hf (by decide) q g, e⟩
 

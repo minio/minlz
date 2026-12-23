@@ -93,7 +93,7 @@ def world (mem : Mem) (P : Addr) (a : Call) (tabs : List (Addr × Nat)) : World 
   ro x w := ∃ b ∈ a.bufs mem ++ tabs, b.1.toNat ≤ x ∧ x + w ≤ b.1.toNat + b.2
   args k := le (flat mem) (P.toNat + 8 * k) 8
   glob k := ((tabs[k]?).getD (0, 0)).1.toNat
-def lay (a : Call) (sp vec : Nat) (sym : Nat → Option String) : Lay := { args := a.size, ret := 48, sp, slots := 0, vec, sym, ptrs := true }
+def lay (a : Call) (sp vec : Nat) (sym : Nat → Option String) : Lay := { args := a.size, ret := 48, sp, slots := 0, vec, sym, ptrs := true, shx := true }
 def adrs (a : Call) : Adrs := ⟨a.tok.toNat, a.ll.toNat, a.offc.toNat, a.esc.toNat, a.raw.toNat, a.lits.toNat⟩
 
 theorem has (a : Call) (mem : Mem) : (adrs a).Has (flat mem) (a.chunk mem) := by
@@ -128,7 +128,7 @@ theorem Pre.fixed (p : Pre mem rd wr P a tabs) {sp vec : Nat} {sym : Nat → Opt
   have t1 := p.bhi _ ht; have t2 := p.bP _ ht
   simp only [Apart] at t2
   refine ⟨⟨by simp only [lay]; omega, by simp [lay], by simp [lay, Lay.low], h, hv⟩, ⟨dhi, by simp only [world]; omega, shi⟩, by simp only [lay]; omega, by simp [lay, Lay.low], ?_, ?_, ?_, fun _ => ?_, ?_, by simp [lay],
-    by simp only [lay, Lay.low, world, ite_true]; omega, by simp only [lay, Lay.low, world, ite_true]; omega, fun _ => by simp only [lay, Lay.low, world, ite_true]; omega, ?_⟩
+    by simp only [lay, Lay.low, world, ite_true]; omega, by simp only [lay, Lay.low, world, ite_true]; omega, fun _ => by simp only [lay, Lay.low, world, ite_true]; omega, ?_, fun h => absurd h (Nat.lt_irrefl 0)⟩
   · rw [hr]; exact List.mem_append_left _ (List.mem_map.2 ⟨_, ht, by simp [world]⟩)
   · rw [hr]; exact List.mem_append_right _ (by simp [lay])
   · rw [hw]; simp [world]

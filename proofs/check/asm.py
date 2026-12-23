@@ -40,15 +40,16 @@ def bits(o):
     n=num(o); k=n.bit_length(); assert k>0 and n==2**k-1,o; return k
 ARG={'dst_base+0(FP)':'dstBase','dst_len+8(FP)':'dstLen','src_base+24(FP)':'srcBase','src_len+32(FP)':'srcLen','tmp+48(FP)':'tmp',
   's0+56(FP)':'s0','r0+64(FP)':'r0'}
-RET=('ret+48(FP)','ret+72(FP)')
+RET=('ret+40(FP)','ret+48(FP)','ret+56(FP)','ret+72(FP)')
 class Args:
     """How a function names its arguments, and its tables: `names` are the arguments, in order, and `saved` is the one that it also writes."""
     def __init__(s,names=(),saved=None,tables=()):
         s.arg={f'{n}+{8*i}(FP)':f'(.p {i})' for i,n in enumerate(names) if n!=saved} if names else {k:'.'+v for k,v in ARG.items()}
         s.saved=[f'{n}+{8*i}(FP)' for i,n in enumerate(names) if n==saved]
         s.tab={x:i for i,t in enumerate(tables) for x in (f'·{t}+0(SB)',f'{t}<>+0(SB)',f'$·{t}(SB)')}
-# The stack slots of the encoders, which arm64 has in registers.
-SLOT={'(SP)':'.f0','8(SP)':'.f1','16(SP)':'.f2','24(SP)':'.f3','32(SP)':'.f4'}
+# The stack slots of the encoders. arm64 has most of them in registers, and in the encoders of SIMD blocks two on the stack: the first
+# and the last, which is at 80(RSP) or at 88(RSP).
+SLOT={'(SP)':'.f0','8(SP)':'.f1','16(SP)':'.f2','24(SP)':'.f3','32(SP)':'.f4'}|{f'{40+8*i}(SP)':f'(.g {i})' for i in range(6)}|{'8(RSP)':'.bp','80(RSP)':'(.g 5)','88(RSP)':'(.g 5)'}
 def disp(d): d=int(d or 0); return f'{max(d,0)}, {max(-d,0)}'
 mem=lambda o:'(' in o and o not in SLOT
 scale=lambda k:f'.x{k or 1}'
@@ -75,6 +76,13 @@ class Amd64(Args):
         if o=='VPADDB': return f'.vadd {reg(a[2])} {reg(a[1])} {reg(a[0])}'
         if o=='VPBLENDVB': return f'.blend {reg(a[3])} {reg(a[0])} {reg(a[2])} {reg(a[1])}'
         if o=='VZEROUPPER': return '.vzero'
+        if o=='BSRQ': return f'.bsr {reg(a[1])} {reg(a[0])}'
+        if o in('SETNE','SETCS'): return f'.setb .{dict(NE="ne",CS="b")[o[3:]]} {reg(a[0])}'
+        if o in('SHLQ','SHRQ') and a[0]=='CL': return f'.{dict(L="shlv",R="shrv")[o[2]]} {reg(a[1])} {reg(a[1])} .cx'
+        if o=='ORQ': return f'.orq {reg(a[1])} {reg(a[1])} {src(a[0])}'
+        if o=='SUBQ' and mem(a[0]): return f'.subm {reg(a[1])} {adr(a[0])}'
+        if o=='CMPQ' and mem(a[0]) and a[1][0]=='$': return f'.cmpmi {adr(a[0])} {num(a[1])}'
+        if o=='ANDQ' and a[0][0]=='$' and num(a[0])&(num(a[0])+1): return f'.andi {reg(a[1])} {reg(a[1])} {num(a[0])}'
         if o=='NEGQ': return f'.neg {reg(a[0])} {reg(a[0])}'
         if o in('SHRXQ','BZHIQ'): return f'.{dict(S="shrv",B="bzhi")[o[0]]} {reg(a[2])} {reg(a[1])} {reg(a[0])}'
         if o=='ANDQ' and a[0][0]!='$': return f'.and .q {reg(a[1])} {reg(a[1])} {reg(a[0])}'
@@ -122,7 +130,7 @@ class Amd64(Args):
         if o=='BTL': assert num(a[0])==0; return f'.bt {reg(a[1])}'
         if o=='XORQ' and a[0]!=a[1]: return f'.xor {reg(a[1])} {reg(a[1])} {reg(a[0])}'
         if o in('XORQ','XORL'): assert a[0]==a[1]; return f'.zero {z} {reg(a[0])}'
-        if o[:4]=='CMOV': return f'.csel .{dict(EQ="e",NE="ne",HI="a",CS="b",LT="lt",GE="ge",LE="le")[o[5:]]} {dict(Q=".q",L=".d")[o[4]]} {reg(a[1])} {reg(a[0])} {reg(a[1])}'
+        if o[:4]=='CMOV': return f'.csel .{dict(EQ="e",NE="ne",HI="a",CS="b",LT="lt",GE="ge",LE="le",GT="gt")[o[5:]]} {dict(Q=".q",L=".d")[o[4]]} {reg(a[1])} {reg(a[0])} {reg(a[1])}'
         assert 0,(o,a)
 
 class Arm64(Args):
@@ -166,6 +174,11 @@ class Arm64(Args):
         if o=='ORR' and '<<' in a[0]: m,k=a[0].split('<<'); return f'.orl {reg(a[2])} {reg(a[1])} {reg(m)} {k}'
         if o in('ADD','ADDS') and '>>' in a[0]: m,k=a[0].split('>>'); return f'.{dict(ADD="addr",ADDS="addrs")[o]} {reg(a[2])} {reg(a[1])} {reg(m)} {k}'
         if o=='CMP' and '>>' in a[0]: m,k=a[0].split('>>'); return f'.cmpr {reg(a[1])} {reg(m)} {k}'
+        if o=='CSET': return f'.cset .{dict(NE="ne",LO="b")[a[0]]} {reg(a[1])}'
+        if o=='ORR': return f'.orq {reg(a[2])} {reg(a[1])} {src(a[0])}'
+        if o=='EOR' and a[0][0]=='$': return f'.xori {reg(a[2])} {reg(a[1])} {num(a[0])}'
+        if o=='LSL' and a[0][0]!='$': return f'.shlv {reg(a[2])} {reg(a[1])} {reg(a[0])}'
+        if o=='AND' and a[0][0]=='$' and num(a[0])&(num(a[0])+1): return f'.andi {reg(a[2])} {reg(a[1])} {num(a[0])}'
         if o=='CCMP': assert a[0]=='HS' and num(a[3])==0; return f'.ccmp {reg(a[1])} {reg(a[2])}'
         if o=='LSR' and a[0][0]!='$': return f'.shrv {reg(a[2])} {reg(a[1])} {reg(a[0])}'
         if o in('AND','ANDW') and a[0][0]!='$': return f'.and {".d" if o=="ANDW" else ".q"} {reg(a[2])} {reg(a[1])} {reg(a[0])}'
@@ -195,7 +208,7 @@ class Arm64(Args):
         if o=='TST' and a[0]!=a[1]: return f'.tsts {reg(a[1])} {reg(a[0])}'
         if o in('TST','TSTW'): assert a[0]==a[1]; return f'.tst {z} {reg(a[0])}'
         if o=='ORRW' and a[0][0]!='$': return f'.or {reg(a[2])} {reg(a[1])} {reg(a[0])}'
-        if o in('CSEL','CSELW'): return f'.csel .{dict(EQ="e",NE="ne",HI="a",HS="ae",LO="b",LT="lt",GE="ge",LE="le")[a[0]]} {z} {reg(a[3])} {reg(a[1])} {reg(a[2])}'
+        if o in('CSEL','CSELW'): return f'.csel .{dict(EQ="e",NE="ne",HI="a",HS="ae",LO="b",LT="lt",GE="ge",LE="le",GT="gt")[a[0]]} {z} {reg(a[3])} {reg(a[1])} {reg(a[2])}'
         if o=='BFI': assert num(a[0])==0 and num(a[2]) in(8,16); return f'.bfi {num(a[2])//8} {reg(a[3])} {reg(a[1])}'
         assert 0,(o,a)
 
