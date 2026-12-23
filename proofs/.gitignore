@@ -1,2 +1,4 @@
 /.lake/
 /lake-manifest.json
+# check/gen_decode.py generates it from the assembly.
+Code.lean
