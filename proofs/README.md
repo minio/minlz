@@ -8,9 +8,14 @@ Proved so far, each for amd64 and for arm64, in the `Decode.lean` and `Encode.le
 
 - `decodeBlockAsm`. It returns, and it reads and writes nothing but the memory it is given: not one byte past `src` or `dst`. If
   the block is valid it returns 0 and `dst` holds what the block decodes to. If not, it returns 1.
-- `encodeFastBlockAsm64K`, `16K`, `4K` and `1K`, for inputs of 33 bytes to 64 KiB. They return, and touch nothing but the memory
-  they are given. They return 0, or the length of a block that decodes to the input, is not larger than it, and has every length in
-  its shortest form. How well they compress is not covered: always returning 0 would also satisfy this.
+- The 21 encoders of plain blocks: `encodeFastBlockAsm`, `encodeBlockAsm` and `encodeBetterBlockAsm`, and each of them with
+  the suffix `2MB`, `512K`, `64K`, `16K`, `4K` and `1K`. They return, and touch nothing but the memory they are given. They return
+  0, or the length of a block that decodes to the input, is not larger than it, and has every length in its shortest form. How
+  well they compress is not covered: always returning 0 would also satisfy this. The inputs are of 33 bytes or more for the
+  fastest level and of 17 or more for the others. The theorems in `Encode.lean` give the largest input of each: 8 MiB for those
+  without a suffix, 2 MiB for `2MB`, and 64 KiB for `64K` to `1K`. `512K` takes 2 MiB, but only 512 KiB on the better level.
+
+`Minlz/Spec/Simd.lean` says what the operations of a SIMD block output. No proof uses it yet.
 
 `check/unproved.txt` names every other assembly function. Nothing here is about those.
 
@@ -55,7 +60,7 @@ faster needs no review of its correctness beyond a passing `check.py`. A change 
 |---|---|
 | `Minlz/Spec` | What a block means, and what an encoder must give back |
 | `Minlz/Machine.lean`, `Tac.lean`, `Loops.lean`, `Embed.lean` | A small model of the instructions, on which each function has one listing and one proof for both architectures, and what the proofs share |
-| `Minlz/Decode`, `Minlz/Encode` | Those proofs. A routine that avo puts into many encoders is proved once, in `Minlz/Encode`, and `Encode/Fast` is the loop around them |
+| `Minlz/Decode`, `Minlz/Encode` | Those proofs. A routine that avo puts into many encoders is proved once, in `Minlz/Encode`. `Encode/Fast`, `Mid` and `Better` are the main loops of the three levels, each for all of its sizes, and `Encode/Level.lean` is what they share |
 | `Minlz/Link.lean`, `LinkBits.lean`, `Bits.lean` | What the two architectures share: that the small model is a true picture of theirs |
 | `Minlz/AMD64`, `Minlz/ARM64` | That each architecture's instructions do the steps of the small model, and what is proved of them |
 

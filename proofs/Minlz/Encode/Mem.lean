@@ -58,6 +58,11 @@ theorem litB_1 {n : Nat} (h : n < 30) : litB n = bytesOf 1 (8 * (n - 1)) := by l
 theorem litB_2 {n : Nat} (h : 30 ≤ n) (h' : n < 286) : litB n = bytesOf 1 232 ++ bytesOf 1 (n - 30) := by len_cases
 theorem litB_3 {n : Nat} (h : 286 ≤ n) (h' : n < 65566) : litB n = bytesOf 1 240 ++ bytesOf 2 (n - 30) := by len_cases
 theorem litB_4 {n : Nat} (h : 65566 ≤ n) : litB n = bytesOf 1 248 ++ bytesOf 3 (n - 30) := by len_cases
+theorem bytesOf_3 (x : Nat) : bytesOf 3 x = bytesOf 2 x ++ bytesOf 1 (x / 65536) := by
+  simp only [bytesOf, List.cons_append, List.nil_append, Nat.div_div_eq_div_mul]
+/-- The same where the last byte is stored on its own. -/
+theorem litB_4' {n : Nat} (h : 65566 ≤ n) : litB n = bytesOf 1 248 ++ (bytesOf 2 (n - 30) ++ bytesOf 1 ((n - 30) / 65536)) := by
+  rw [litB_4 h, bytesOf_3]
 theorem repB_1 {n : Nat} (h : n < 30) : repB n = bytesOf 1 (8 * (n - 1) + 4) := by len_cases
 theorem repB_2 {n : Nat} (h : 30 ≤ n) (h' : n < 286) : repB n = bytesOf 1 236 ++ bytesOf 1 (n - 30) := by len_cases
 theorem repB_3 {n : Nat} (h : 286 ≤ n) (h' : n < 65566) : repB n = bytesOf 1 244 ++ bytesOf 2 (n - 30) := by len_cases

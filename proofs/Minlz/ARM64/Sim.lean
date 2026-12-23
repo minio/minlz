@@ -319,8 +319,7 @@ theorem sim (X : Fixed W L P v0.rd v0.wr) (h : Rel W L P v0 v s) (h0 : L.slots =
     simp only [trans] at t; split at t
     · next c =>
       simp only [bind, Option.bind_eq_some_iff, Option.some.injEq] at t; obtain ⟨q, hq, p, hp, rfl⟩ := t
-      have c' : k < (size z).bits := by cases z <;> simp only [size, Size.bits] <;> omega
-      refine ⟨_, by simp only [vexec, exec, c', ite_true]; rfl, (h.set hq ?_).nofl⟩
+      refine ⟨_, by simp only [vexec, exec, c, ite_true]; rfl, (h.set hq ?_).nofl⟩
       rw [BitVec.toNat_shiftLeft, gz h z hp, Nat.shiftLeft_eq]
       cases z
       · exact Nat.mod_mul_mod ..
@@ -631,6 +630,18 @@ theorem far_at (h : Rel W L P v0 v s) {w : Nat} {a : Adr} {b : Reg} (hb : reg a.
     refine ⟨c0, ?_, by omega⟩
     subst c2
     simp only [St.ea, St.idx, BitVec.toNat_add, BitVec.toNat_ofNat, h.g hb]; cases z <;> simp only [Asm.Sc.mul] <;> omega
+theorem near_at (h : Rel W L P v0 v s) {w : Nat} {a : Adr} {b : Reg} (hb : reg a.b = some b) (c : near w a = true) :
+    (w = 2 ∨ w = 4) ∧ (v.gpr b + BitVec.ofNat 64 (a.d - 4095 * w) + BitVec.ofNat 64 (4095 * w)).toNat = s.ea a ∧ a.d - 4095 * w < 4096 := by
+  obtain ⟨b', x, d, n, z⟩ := a
+  simp only [near, decide_eq_true_eq] at c
+  obtain ⟨c0, c1, c2, c3, c4⟩ := c
+  cases x with
+  | some => cases c1
+  | none =>
+    dsimp only at *
+    refine ⟨c0, ?_, by omega⟩
+    subst c2
+    simp only [St.ea, St.idx, BitVec.toNat_add, BitVec.toNat_ofNat, h.g hb]; cases z <;> simp only [Asm.Sc.mul] <;> omega
 /-- The same of a step that may be several instructions. -/
 theorem sims (X : Fixed W L P v0.rd v0.wr) (h : Rel W L P v0 v s) (h0 : L.slots = 0) {i : I} (o : ok W s i) {js} (t : multi L i = some js) :
     ∃ v', many vexec js v = some v' ∧ Rel W L P v0 v' (next W s i) := by
@@ -667,47 +678,77 @@ theorem sims (X : Fixed W L P v0.rd v0.wr) (h : Rel W L P v0 v s) (h0 : L.slots 
       have hi : k / 4096 < 4096 := by omega
       have lo : k % 4096 < 4096 := by omega
       refine ⟨_, by simp only [many, vexec, exec, hi, lo, ite_true, Option.bind_some]; rfl, ?_⟩
-      have e1 : (v.read .x p - BitVec.ofNat _ (4096 * (k / 4096))).toNat = (((s.get n : Int) - (4096 * (k / 4096) : Nat)) % W64).toNat := by
-        rw [rx, sub_toNat, h.g hp, BitVec.toNat_ofNat, show 4096 * (k / 4096) % 2 ^ 64 = 4096 * (k / 4096) by omega]
+      have e1 : (v.read .x p - BitVec.ofNat _ (k % 4096)).toNat = (((s.get n : Int) - (k % 4096 : Nat)) % W64).toNat := by
+        rw [rx, sub_toNat, h.g hp, of_lt lo (by decide)]
       have h1 := h.set (z := .x) hq e1
       have e2 := gz h1 .q hq
-      have h2 := (h1.set (z := .x) (w := (v.write .x q (v.read .x p - BitVec.ofNat _ (4096 * (k / 4096)))).read .x q - BitVec.ofNat _ (k % 4096)) hq rfl).nofl
+      have h2 := (h1.set (z := .x) (w := (v.write .x q (v.read .x p - BitVec.ofNat _ (k % 4096))).read .x q - BitVec.ofNat _ (4096 * (k / 4096))) hq rfl).nofl
       rw [set_set] at h2
-      have e3 : ((v.write .x q (v.read .x p - BitVec.ofNat _ (4096 * (k / 4096)))).read .x q - BitVec.ofNat _ (k % 4096)).toNat =
+      have e3 : ((v.write .x q (v.read .x p - BitVec.ofNat _ (k % 4096))).read .x q - BitVec.ofNat _ (4096 * (k / 4096))).toNat =
           (((s.get n : Int) - k) % W64).toNat := by
-        rw [rx, sub_toNat, h1.g hq, get_set, ite_eq_left rfl, of_lt lo (by decide)]; omega
+        rw [rx, sub_toNat, h1.g hq, get_set, ite_eq_left rfl, BitVec.toNat_ofNat, show 4096 * (k / 4096) % 2 ^ 64 = 4096 * (k / 4096) by omega]; omega
       rw [e3] at h2; exact h2
     · exact single o t
   · split at t
     · next c =>
       simp only [bind, Option.bind_eq_some_iff, Option.some.injEq] at t; obtain ⟨p, hp, q, hq, j, hj, rfl⟩ := t
       rename_i w d a
-      obtain ⟨c0, c1, c2⟩ := far_at h hp c
+      obtain ⟨c0, c1, c2⟩ := near_at h hp c
       obtain ⟨pr, _⟩ := h.mr.ld X' c1 o (by omega)
       have r := h.mr.le X' c1 o (by omega)
       have l := le_lt s.m (s.ea a) w
-      rcases c0 with rfl | rfl <;> cases hj <;>
+      generalize a.d - 4095 * w = K at c1 c2 pr r ⊢
+      rcases c0 with rfl | rfl <;> cases hj <;> simp only [Nat.reduceMul] at pr r <;>
         (refine ⟨_, by simp only [many, vexec, exec, c2, addr, rx, State.write, Size.bits, Size.bytes, ite_true, State.load, pr, Option.bind_some, Option.map_some,
-            Nat.zero_mod, Nat.reduceMul, Nat.reduceLT, and_self, BitVec.setWidth_eq, BitVec.add_zero, BitVec.ofNat_eq_ofNat]; rfl, ?_⟩
-         have h1 := h.tmp (z := .x) (w := v.gpr p + BitVec.ofNat _ (4096 * (a.d / 4096))))
-      · refine h1.set (z := .w) (w := (v.mem.read (v.gpr p + BitVec.ofNat 64 (4096 * (a.d / 4096))) 2).setWidth 32) hq ?_
+            Nat.reduceMod, Nat.reduceMul, Nat.reduceLT, and_self, BitVec.setWidth_eq, BitVec.ofNat_eq_ofNat]; rfl, ?_⟩
+         have h1 := h.tmp (z := .x) (w := v.gpr p + BitVec.ofNat _ K))
+      · refine h1.set (z := .w) (w := (v.mem.read (v.gpr p + BitVec.ofNat 64 K + BitVec.ofNat 64 8190) 2).setWidth 32) hq ?_
         rw [BitVec.toNat_setWidth, r]; exact Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le l (by decide))
-      · exact h1.set (z := .w) (w := v.mem.read (v.gpr p + BitVec.ofNat 64 (4096 * (a.d / 4096))) 4) hq r
-    · exact single o t
+      · exact h1.set (z := .w) (w := v.mem.read (v.gpr p + BitVec.ofNat 64 K + BitVec.ofNat 64 16380) 4) hq r
+    · split at t
+      · next c =>
+        simp only [bind, Option.bind_eq_some_iff, Option.some.injEq] at t; obtain ⟨p, hp, q, hq, j, hj, rfl⟩ := t
+        rename_i w d a _
+        obtain ⟨c0, c1, c2⟩ := far_at h hp c
+        obtain ⟨pr, _⟩ := h.mr.ld X' c1 o (by omega)
+        have r := h.mr.le X' c1 o (by omega)
+        have l := le_lt s.m (s.ea a) w
+        rcases c0 with rfl | rfl <;> cases hj <;>
+          (refine ⟨_, by simp only [many, vexec, exec, c2, addr, rx, State.write, Size.bits, Size.bytes, ite_true, State.load, pr, Option.bind_some, Option.map_some,
+              Nat.zero_mod, Nat.reduceMul, Nat.reduceLT, and_self, BitVec.setWidth_eq, BitVec.add_zero, BitVec.ofNat_eq_ofNat]; rfl, ?_⟩
+           have h1 := h.tmp (z := .x) (w := v.gpr p + BitVec.ofNat _ (4096 * (a.d / 4096))))
+        · refine h1.set (z := .w) (w := (v.mem.read (v.gpr p + BitVec.ofNat 64 (4096 * (a.d / 4096))) 2).setWidth 32) hq ?_
+          rw [BitVec.toNat_setWidth, r]; exact Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le l (by decide))
+        · exact h1.set (z := .w) (w := v.mem.read (v.gpr p + BitVec.ofNat 64 (4096 * (a.d / 4096))) 4) hq r
+      · exact single o t
   · split at t
     · next c =>
       simp only [bind, Option.bind_eq_some_iff, Option.some.injEq] at t; obtain ⟨p, hp, q, hq, j, hj, rfl⟩ := t
       rename_i w a n
-      obtain ⟨c0, c1, c2⟩ := far_at h hp c
+      obtain ⟨c0, c1, c2⟩ := near_at h hp c
       obtain ⟨pr, r⟩ := h.mr.st X' c1 o (by omega)
       have g := h.g hq
       have ne : ¬ q = tmp := reg_tmp hq
-      rcases c0 with rfl | rfl <;> cases hj <;>
+      generalize a.d - 4095 * w = K at c1 c2 pr r ⊢
+      rcases c0 with rfl | rfl <;> cases hj <;> simp only [Nat.reduceMul] at pr r <;>
         (refine ⟨_, by simp only [many, vexec, exec, c2, addr, rx, State.write, Size.bits, Size.bytes, ite_true, State.store, pr, Option.bind_some, Option.map_some,
-            Nat.zero_mod, Nat.reduceMul, Nat.reduceLT, and_self, BitVec.setWidth_eq, BitVec.add_zero, BitVec.ofNat_eq_ofNat]; rfl, ?_⟩
-         refine (h.tmp (z := .x) (w := v.gpr p + BitVec.ofNat _ (4096 * (a.d / 4096)))).mem (r _ _ fun j hj => byteOf_low ?_ hj)
+            Nat.reduceMod, Nat.reduceMul, Nat.reduceLT, and_self, BitVec.setWidth_eq, BitVec.ofNat_eq_ofNat]; rfl, ?_⟩
+         refine (h.tmp (z := .x) (w := v.gpr p + BitVec.ofNat _ K)).mem (r _ _ fun j hj => byteOf_low ?_ hj)
          simp only [State.read, Size.bits, Size.bytes, BitVec.toNat_setWidth, ne, ite_false, g] <;> omega)
-    · exact single o t
+    · split at t
+      · next c =>
+        simp only [bind, Option.bind_eq_some_iff, Option.some.injEq] at t; obtain ⟨p, hp, q, hq, j, hj, rfl⟩ := t
+        rename_i w a n _
+        obtain ⟨c0, c1, c2⟩ := far_at h hp c
+        obtain ⟨pr, r⟩ := h.mr.st X' c1 o (by omega)
+        have g := h.g hq
+        have ne : ¬ q = tmp := reg_tmp hq
+        rcases c0 with rfl | rfl <;> cases hj <;>
+          (refine ⟨_, by simp only [many, vexec, exec, c2, addr, rx, State.write, Size.bits, Size.bytes, ite_true, State.store, pr, Option.bind_some, Option.map_some,
+              Nat.zero_mod, Nat.reduceMul, Nat.reduceLT, and_self, BitVec.setWidth_eq, BitVec.add_zero, BitVec.ofNat_eq_ofNat]; rfl, ?_⟩
+           refine (h.tmp (z := .x) (w := v.gpr p + BitVec.ofNat _ (4096 * (a.d / 4096)))).mem (r _ _ fun j hj => byteOf_low ?_ hj)
+           simp only [State.read, Size.bits, Size.bytes, BitVec.toNat_setWidth, ne, ite_false, g] <;> omega)
+      · exact single o t
   · exact single o t
 
 /-- A machine of the proof's model that describes `v`. -/

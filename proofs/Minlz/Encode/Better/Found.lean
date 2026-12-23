@@ -1,0 +1,122 @@
+import Minlz.Encode.Better.Match
+/-! The better level: a match, from finding it to its copy. -/
+namespace Minlz.Encode.Better
+open Minlz.Asm
+open Minlz.Decode (Bytes)
+set_option maxHeartbeats 8000000
+variable {p : Par} {v : V} {a : Arch} {W : World} {src : Bytes} {N N0 N1 B d e last : Nat}
+
+/-- Which way a match is written, by its literals and its offset: the blocks from `match_length_ok` on. -/
+theorem length_ok (E : Env W src v.w (N0 + N1)) (h64 : src.length ≤ v.top) (T : Tabs p v N0 N1) (k : Next p v a W src (N0 + N1) d) (hv : v ≠ .s) (s : St) {last o : Nat}
+    (F : ∀ t : St, Same [.ax, .bx, .cx, .dx, .di, .r11, .f0, .f1, .f2, .f4] s t → t.m = s.m → t.f3 = o → Hit v a W src (N0 + N1) B d t e last o) (f2 : s.f2 = e) (di : s.di = o)
+    (small : s.bx < 4294967296) (ax : s.ax + (s.bx - e) + v.head < s.get (lim a)) : Runs p v a W src .match_length_ok s := by
+  have G := F { s with f3 := o } (by same) rfl rfl
+  have he := G.he; have ho := G.ho; dsimp only at he
+  cases v <;> (first | exact absurd rfl hv | skip) <;> cases a <;> (try dsimp only [V.w, V.top, V.head, lim, stop, St.get] at *) <;>
+  · uc; xs; xj c
+    · refine nolits E h64 T k _ (B := B) (last := last) (o := o) ?_ (by og)
+      obtain rfl : e = s.bx := by omega
+      exact F _ (by same) rfl di
+    xs; xj c1
+    · exact lits E h64 T k _ (F _ (by same) rfl di) (by og) (by og) (by og) (by og)
+    xs; xj c2
+    · exact fused3 E h64 T k (nofun) _ (F _ (by same) rfl di) (by og) (by og) (by og) (by og) (by omega) (by og)
+    xs; xj c3
+    · exact lits E h64 T k _ (F _ (by same) rfl di) (by og) (by og) (by og) (by og)
+    · exact fused2 E h64 T k _ (F _ (by same) rfl di) (by og) (by og) (by og) (by og) (by omega) (by omega) (by og)
+
+/-- A match has been extended both ways. If it is short and far, the search goes on. -/
+theorem nolit_end (E : Env W src v.w (N0 + N1)) (h64 : src.length ≤ v.top) (T : Tabs p v N0 N1) (k : Next p v a W src (N0 + N1) d) (s : St) {last o : Nat}
+    (F : ∀ t : St, Same [.ax, .bx, .cx, .dx, .r11, .f0, .f1, .f2, .f4] s t → t.m = s.m → t.di = o → t.f3 = o → Hit v a W src (N0 + N1) B d t e last o) (f2 : s.f2 = e)
+    (R : Reg v a W src s last) (cx : s.cx = s.bx + 4) (si : s.si + o = s.cx) (ho : 0 < o) (small : s.cx ≤ src.length)
+    (n : s.get (nxt v a) < s.get (stop v a) ∧ e ≤ s.get (nxt v a) ∧ last ≤ s.get (nxt v a) ∧ d ≤ s.get (nxt v a) ∧ B ≤ s.get (nxt v a) + 1)
+    (ax : s.ax + (s.bx - e) + v.head < s.get (lim a)) : Runs p v a W src .match_nolit_end s := by
+  have G := F { s with di := o, f3 := o } (by same) rfl rfl rfl
+  have he := G.he; have ho := G.ho; have H := G.dst; dsimp only at he H
+  obtain ⟨dx, li, f1, f3⟩ := R
+  have := E.small; have := E.big; have := E.top
+  have L : v ≠ .s → ∀ t : St, Same [.ax, .bx, .cx, .dx, .r11, .f0, .f1, .f2, .f4] s t → t.m = s.m → t.di = o → Runs p v a W src .match_length_ok t := by
+    intro hv t ht hm hd
+    simp only [Same, St.get, and_true] at ht
+    have hl : t.get (lim a) = s.get (lim a) := by cases a <;> dsimp only [lim, St.get] <;> omega
+    refine length_ok E h64 T k hv t (e := e) (B := B) (last := last) (o := o) (fun u hu hm' h3 => ?_) (by omega) hd (by omega) (by rw [hl]; omega)
+    simp only [Same, St.get, and_true] at hu
+    exact F u (by simp only [Same, St.get, and_true]; and_intros <;> omega) (hm'.trans hm) (by omega) h3
+  each <;>
+  · uc; xs
+    first
+    | (xj c
+       · refine nolits E h64 T k _ (B := B) (last := last) (o := o) ?_ (by og)
+         obtain rfl : e = s.bx := by omega
+         exact F _ (by same) rfl (by og) (by og)
+       xs; xj c1
+       · exact lits E h64 T k _ (F _ (by same) rfl (by og) (by og)) (by og) (by og) (by og) (by og)
+       xs; xj c3
+       · exact lits E h64 T k _ (F _ (by same) rfl (by og) (by og)) (by og) (by og) (by og) (by og)
+       · exact fused2 E h64 T k _ (F _ (by same) rfl (by og) (by og)) (by og) (by og) (by og) (by og) (by omega) (by omega) (by og))
+    | (xj c
+       · exact L (nofun) _ (by same) rfl (by og)
+       xs; xj c1
+       · exact L (nofun) _ (by same) rfl (by og)
+       xs; xj c2
+       · exact L (nofun) _ (by same) rfl (by og)
+       xs
+       exact .jmp (k _ e last ⟨⟨by og, by og, by og, by og⟩, by og, H.up (by og), ⟨by og, by og, by og⟩, by og⟩ (by og)))
+
+/-- What is kept from finding a match until it is known how long it is. `X` is how far it is known from the start. -/
+structure Cand (v : V) (a : Arch) (W : World) (src : Bytes) (N B d X : Nat) (s : St) (e last o : Nat) : Prop where
+  reg : Reg v a W src s last
+  f2 : s.f2 = e
+  dst : Blk W src v.w N s.m B s.ax e last
+  tab : B ≤ X
+  prog : d < X
+  he : e ≤ s.cx
+  hX : s.cx + 4 ≤ X ∧ X ≤ src.length
+  l1 : s.cx + v.back ≤ src.length
+  si : s.si + o = s.cx
+  ho : 0 < o ∧ o < 2162688
+  q : Rpt src s.cx o (X - s.cx)
+  n : s.get (nxt v a) < s.get (stop v a) ∧ e ≤ s.get (nxt v a) ∧ last ≤ s.get (nxt v a) ∧ d ≤ s.get (nxt v a) ∧ B ≤ s.get (nxt v a) + 1
+  ax : s.ax ≤ s.get (lim a) + 6
+
+theorem ext_end (E : Env W src v.w (N0 + N1)) (h64 : src.length ≤ v.top) (T : Tabs p v N0 N1) (k : Next p v a W src (N0 + N1) d) (s : St) {X last o : Nat}
+    (F : Cand v a W src (N0 + N1) B d X s e last o) : Runs p v a W src .match_extend_back_end s := by
+  obtain ⟨R, f2, H, hB, hd, he, hX, l1, si, ⟨o0, o2⟩, q, n, ax⟩ := F
+  have R' := R
+  obtain ⟨dx, li, f1, f3⟩ := R
+  have := E.big
+  facts E, H
+  have h64' := h64
+  each <;>
+  · uc; xs; xj c
+    · uc; xs
+      refine .jmp (MatchLen.call e3 E (s.cx + 4) (s.si + 4) o (src.length - (s.cx + 4)) _ (by exact H) (by rn) (by rn) (by rn) (by omega) (by omega)
+        fun u hu hm q' hq mx => ?_)
+      simp only [List.map, Same, St.get, c3.ren, and_true] at hu
+      dsimp only [St.get, c3.ren] at q' hq mx
+      have m4 := mx (X - (s.cx + 4)) (by omega) ((q.to (n' := 4 + (X - (s.cx + 4))) rfl rfl (by omega)).tail rfl)
+      have q := (q.first 4 (by omega)).app q'
+      dsimp only at hm
+      refine nolit_end E h64' T k u (e := e) (B := B) (last := last) (o := o) (fun t ht hm' hd h3 => ?_) (by omega) ⟨by omega, by og, by og, by omega⟩ (by omega) (by omega) o0 (by omega)
+        (by og) (by og)
+      · simp only [Same, St.get, and_true] at ht
+        refine ⟨⟨by omega, by og, by og, h3⟩, ?_, by og, by og, by og, by og, by og, by og, q.to (by omega) rfl (by omega), by omega, hd⟩
+        rw [hm', hm, show t.ax = s.ax by omega]; exact H
+    · xs; exact .ret (.inl rfl)
+
+theorem candidate (E : Env W src v.w (N0 + N1)) (h64 : src.length ≤ v.top) (T : Tabs p v N0 N1) (k : Next p v a W src (N0 + N1) d) (s : St) {last o : Nat}
+    (F : Cand v a W src (N0 + N1) B d (s.cx + 4) s e last o) : Runs p v a W src .candidate_match s := by
+  have F' := F
+  obtain ⟨⟨dx, li, f1, f3⟩, f2, H, hB, hd, he, hX, l1, si, ho, q, n, ax⟩ := F
+  facts E, H
+  have h64' := h64
+  each <;>
+  · uc; xs; xj c
+    · exact ext_end E h64' T k _ (B := B) (e := e) (last := last) (X := s.cx + 4) (o := o) ⟨⟨by og, by og, by og, by og⟩, by og, by exact H, by og, by og, by og, by og, by og, by og, ho, by exact q, by og, by og⟩
+    · refine .jmp (back2 E _ (by exact H) (by og) (by og) (fun h => by first | (cases h; done) | om) (o := o) (by og) (by og) (by og) (by og)
+        (X := s.cx + 4) (by og) (by exact q) fun t hu hm h1 h2 h3 q' => ?_)
+      simp only [Same, St.get, and_true] at hu
+      dsimp only at hm h2
+      refine ext_end E h64' T k t (B := B) (e := e) (last := last) (X := s.cx + 4) (o := o) ⟨⟨by omega, by og, by og, by omega⟩, by omega, ?_, by og, by og, by og, by og, by og, by og, ho, q', by og, by og⟩
+      rw [hm, show t.ax = s.ax by omega]; exact H
+end Minlz.Encode.Better

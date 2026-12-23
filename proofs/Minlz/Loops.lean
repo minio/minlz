@@ -23,7 +23,7 @@ macro "aligned" d:term "," n:term "," ix:term : tactic => `(tactic|
    | _ j ih =>
    have ⟨lo, hi, n0, nw, src, off, top⟩ := c
    dsimp only at hj
-   uc; xm; xj h
+   (try rw [hC]); uc; xm; xj h
    · refine ih _ ?_ _ _ c h1 hP (fun i a b => ?_) ?_ ?_ ?_ v0 v1 v2 v3 k rfl <;> dsimp only at * <;> try omega
      by_cases e : i + 32 < $d s + $ix s <;> dsimp only at e
      · exact .inr (.inr (hA i a e))

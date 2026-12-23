@@ -44,7 +44,31 @@ def dump {L : Type} [Repr L] (fn : String) (ls : List L) (c : L → List (Vn VI 
 #eval dump "decodeBlockAsm" Minlz.Decode.Lab.all (vcode (Minlz.Decode.lay 8) (Minlz.Decode.code .arm64))
 open Minlz.Encode.Fast in
 #eval do
-  let enc (fn : String) (p : Par) := dump fn Lab.all (vcode enc (code p .arm64))
-  enc "encodeFastBlockAsm64K" FastBlockAsm64K; enc "encodeFastBlockAsm16K" FastBlockAsm16K
-  enc "encodeFastBlockAsm4K" FastBlockAsm4K; enc "encodeFastBlockAsm1K" FastBlockAsm1K
-
+  let enc (fn : String) (p : Par) (v : V) := dump fn Lab.all (vcode enc (code p v .arm64))
+  enc "encodeFastBlockAsm64K" FastBlockAsm64K .s
+  enc "encodeFastBlockAsm16K" FastBlockAsm16K .s
+  enc "encodeFastBlockAsm4K" FastBlockAsm4K .s
+  enc "encodeFastBlockAsm1K" FastBlockAsm1K .s
+  enc "encodeFastBlockAsm2MB" FastBlockAsm2MB .l
+  enc "encodeFastBlockAsm512K" FastBlockAsm512K .l
+  enc "encodeFastBlockAsm" FastBlockAsm .x
+open Minlz.Encode.Mid in
+#eval do
+  let enc (fn : String) (p : Par) (v : V) := dump fn Lab.all (vcode enc (code p v .arm64))
+  enc "encodeBlockAsm64K" BlockAsm64K .s
+  enc "encodeBlockAsm16K" BlockAsm16K .s
+  enc "encodeBlockAsm4K" BlockAsm4K .s
+  enc "encodeBlockAsm1K" BlockAsm1K .s
+  enc "encodeBlockAsm2MB" BlockAsm2MB .l
+  enc "encodeBlockAsm512K" BlockAsm512K .l
+  enc "encodeBlockAsm" BlockAsm .x
+open Minlz.Encode.Better in
+#eval do
+  let enc (fn : String) (p : Par) (v : V) := dump fn Lab.all (vcode enc (code p v .arm64))
+  enc "encodeBetterBlockAsm64K" BetterBlockAsm64K .s
+  enc "encodeBetterBlockAsm16K" BetterBlockAsm16K .s
+  enc "encodeBetterBlockAsm4K" BetterBlockAsm4K .s
+  enc "encodeBetterBlockAsm1K" BetterBlockAsm1K .s
+  enc "encodeBetterBlockAsm512K" BetterBlockAsm512K .m
+  enc "encodeBetterBlockAsm2MB" BetterBlockAsm2MB .l
+  enc "encodeBetterBlockAsm" BetterBlockAsm .x

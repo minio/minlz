@@ -1,0 +1,197 @@
+import Minlz.Encode.State
+/-! What the main loop of an encoder keeps, for the levels that hold the same things in the same registers. -/
+namespace Minlz.Encode
+open Minlz.Asm
+open Minlz.Decode (Bytes)
+variable {Lab : Type}
+
+/-- The registers that a main loop keeps. `f0` is where the encoder gives up, `cap` bytes into `dst`, and `f1` how far it looks for matches. -/
+structure Reg (cap : Nat) (W : World) (src : Bytes) (s : St) (last : Nat) : Prop where
+  ax : s.ax = W.tlo
+  bx : s.bx = W.slo
+  f0 : s.f0 = W.lo + cap
+  f1 : s.f1 = src.length - 17
+  f3 : s.f3 = last
+/-- Looking for a match at `dx`, with the bytes from `e` not yet written. The table has entries of `w` bytes, and the block may have
+gone `K` bytes past `f0`. -/
+structure Srch (cap K w : Nat) (W : World) (src : Bytes) (N : Nat) (s : St) (e last : Nat) : Prop where
+  reg : Reg cap W src s last
+  f2 : s.f2 = e
+  dst : Blk W src w N s.m s.dx s.cx e last
+  le : e ≤ s.dx ∧ last ≤ s.dx ∧ s.dx ≤ src.length + 1
+  cx : s.cx ≤ s.f0 + K
+/-- Behind a copy: all up to `dx` is written. -/
+structure Behind (cap K w : Nat) (W : World) (src : Bytes) (N : Nat) (s : St) (last : Nat) : Prop where
+  reg : Reg cap W src s last
+  f2 : s.f2 = s.dx
+  dst : Blk W src w N s.m s.dx s.cx s.dx last
+  le : last ≤ s.dx ∧ 4 ≤ s.dx
+  cx : s.cx ≤ s.f0 + K
+/-- The main loop is right from every position behind `d`: where it looks for a match, at `sl`, and right after a copy, at `bl`. -/
+structure Next (code : Lab → List (Ln Lab)) (sl bl : Lab) (cap K w : Nat) (W : World) (src : Bytes) (N d : Nat) : Prop where
+  search : ∀ s e last, Srch cap K w W src N s e last → d < s.dx → Run code W (Fin W src) (code sl) s
+  behind : ∀ s last, Behind cap K w W src N s last → d < s.dx → Run code W (Fin W src) (code bl) s
+/-- By induction on what is left of the source: each step goes on from a later position. -/
+theorem Next.all {code : Lab → List (Ln Lab)} {sl bl : Lab} {cap K w N : Nat} {W : World} {src : Bytes}
+    (h1 : ∀ s e last, Srch cap K w W src N s e last → Next code sl bl cap K w W src N s.dx → Run code W (Fin W src) (code sl) s)
+    (h2 : ∀ s last, Behind cap K w W src N s last → Next code sl bl cap K w W src N s.dx → Run code W (Fin W src) (code bl) s)
+    (d : Nat) : Next code sl bl cap K w W src N d := by
+  suffices ∀ j d, src.length + 1 ≤ d + j → Next code sl bl cap K w W src N d from this (src.length + 1) d (by omega)
+  intro j
+  induction j with
+  | zero => exact fun d hd => ⟨fun s e last I h => by have := I.le; omega, fun s last I h => by have := I.dst.le; omega⟩
+  | succ j ih => exact fun d hd => ⟨fun s e last I h => h1 s e last I (ih _ (by omega)), fun s last I h => h2 s last I (ih _ (by omega))⟩
+/-- Before the first instruction of the loop: nothing is written, and the table is empty. -/
+theorem Blk.start {W : World} {src : Bytes} {w N : Nat} {m : Nat → Byte} (E : Env W src w N) (hs : ∀ i, i < src.length → m (W.slo + i) = at' src i)
+    (ht : ∀ i, W.tlo ≤ i → i < W.thi → m i = 0) : Blk W src w N m 1 W.lo 0 1 :=
+  ⟨[], .start, by simp, hs, .nil, fun i hi => by
+    have := E.tab
+    have a1 : w * i + w ≤ w * N := by rw [← Nat.mul_succ]; exact Nat.mul_le_mul_left _ hi
+    rw [le_num (v := 0) fun j hj => by rw [ht _ (by omega) (by omega)]; simp [byteOf]]; simp⟩
+
+/-! ### Literals, where the copy of the routine has the end of the block in `cx` as well -/
+section
+variable {code : Lab → List (Ln Lab)} {ρ : Ren} {Q : St → Prop} {a : Arch} {W : World} {src : Bytes} {w N B e last : Nat}
+theorem Lit.at {v : Lit.Sh} {f : Lit.Lab → Lab} (C : Emb (Lit.code v a) code f ρ .exit) (hc : ρ.to .cx = .cx) (E : Env W src w N) (hw : 0 < w) (n h x : Nat) (hx : v.pad ≤ x) (s : St)
+    (H : Blk W src w N s.m B s.cx e last) (hS : s.get (ρ.to (base a)) = W.slo + e) (hn : s.get (ρ.to .si) = n) (h1 : 1 ≤ n)
+    (big : (v.big = true ∧ h = 4) ∨ (n < 65566 ∧ h = 3)) (hi : s.cx + h + max n x ≤ W.hi) (hr : e + n ≤ src.length) (hr' : e + x ≤ src.length)
+    (k : ∀ u : St, Same ((keep a).map ρ.to) s u → Blk W src w N u.m B u.cx (e + n) last → u.cx ≤ s.cx + n + h → Run code W Q (code (f .exit)) u) :
+    Run code W Q (code (f .start)) s := by
+  have cx : ∀ s : St, s.get (ρ.to .cx) = s.cx := fun s => by rw [hc]
+  refine Lit.call C E hw (n := n) h x hx s (cx s) H hS hn h1 big hi hr hr' fun u hu H' cx' => ?_
+  rw [cx] at H' cx'; exact k u hu H' cx'
+theorem LitEnd.at {v : LitEnd.Sh} {f : LitEnd.Lab → Lab} (C : Emb (LitEnd.code v a) code f ρ .exit) (hc : ρ.to .cx = .cx) (E : Env W src w N) (hw : 0 < w) (n h : Nat) (s : St)
+    (H : Blk W src w N s.m B s.cx e last) (hS : s.get (ρ.to (base a)) = W.slo + e) (hn : s.get (ρ.to (num v)) = n) (h1 : 1 ≤ n)
+    (big : (v.big = true ∧ h = 4) ∨ (n < 65566 ∧ h = 3)) (hi : s.cx + h + n ≤ W.hi) (hr : e + n ≤ src.length)
+    (k : ∀ u : St, Same (keep.map ρ.to) s u → Blk W src w N u.m B u.cx (e + n) last → u.cx ≤ s.cx + n + h → Run code W Q (code (f .exit)) u) :
+    Run code W Q (code (f .start)) s := by
+  have cx : ∀ s : St, s.get (ρ.to .cx) = s.cx := fun s => by rw [hc]
+  refine LitEnd.call C E hw (n := n) h s (cx s) H hS hn h1 big hi hr fun u hu H' cx' => ?_
+  rw [cx] at H' cx'; exact k u hu H' cx'
+end
+/-- Which header the literals have: 3 bytes are enough, or the routine knows 4. -/
+macro "head_fits" : tactic => `(tactic| first | exact .inl ⟨rfl, rfl⟩ | exact .inr ⟨by omega, rfl⟩)
+
+/-- A match less its first bytes. -/
+theorem Rpt.tail {src : Bytes} {x y off n k : Nat} (h : Rpt src x off (k + n)) (hy : y = x + k) : Rpt src y off n := by
+  subst hy; intro i hi; rw [Nat.add_assoc]; exact h (k + i) (by omega)
+set_option hygiene false in
+/-- One instruction, or a choice between two registers, which leaves `hv` about its result. -/
+macro "xc1" : tactic => `(tactic|
+  first
+  | (refine Run.sel rfl ?_; intro v hv; dsimp only [St.set, St.get]
+     simp only [Bool.not_eq_true', Bool.not_eq_false', decide_eq_true_eq, decide_eq_false_iff_not, Sz.opd, St.get] at hv)
+  | xe1)
+macro "xc" : tactic => `(tactic| repeat xc1)
+
+/-- The facts about `Env` and the block, for omega. -/
+macro "facts" E:term "," H:term : tactic => `(tactic|
+  (have := Env.len $E; have := Env.dst $E; have := Env.small $E; have ⟨_, _, _⟩ := Env.top $E; have := Blk.lo $H; have := Blk.le $H; have := Blk.pos $H))
+/-- `Rpt` from a compare `h` that found the same bytes, on either side. -/
+macro "same_bytes" h:term : tactic => `(tactic| first | exact Rpt.of $h (by om) (by om) | exact Rpt.of (Eq.symm $h) (by om) (by om))
+/-! ### Candidates -/
+/-- What was loaded of the table for `dx` and `dx + 1`, and the entry for `dx + 2`. Where offsets are limited, `r8` is the limit. -/
+def Cands (far : Bool) (N : Nat) (s : St) : Prop := match far with
+  | true => s.si < s.dx ∧ s.r9 ≤ s.dx ∧ s.r11 < N ∧ Back 2162685 s.dx s.r8
+  | false => s.si < s.dx ∧ s.r8 ≤ s.dx ∧ s.r10 < N
+set_option hygiene false in
+macro "xl" : tactic => `(tactic| repeat first
+  | (refine Run.clamp 2162685 s.dx (by decide) (by od) (by od) (by dsimp only [St.get]; assumption) ?_; intro v z c l hv; ds; try dsimp only [St.get] at hv)
+  | xe1)
+theorem Rpt.low {src : Bytes} {x y X off n : Nat} (h : le (at' src) x n % W32 = le (at' src) y 4) (hn : 4 ≤ n) (hx : x = X) (hy : y + off = X) : Rpt src X off 4 :=
+  Rpt.lo (by rw [le_mod4]; exact h) hn hx hy
+/-- `Rpt` from a compare `h` of the low 4 bytes of what was loaded, as `l` says, on either side. -/
+macro "low_bytes" l:term "," h:ident : tactic => `(tactic|
+  (try rw [$l:term] at $h:ident
+   try simp only [le_div16, le_div8, le_div7] at $h:ident
+   first | exact Rpt.low $h (by decide) (by om) (by om) | exact Rpt.low (Eq.symm $h) (by decide) (by om) (by om)))
+/-- Two loads whose low 4 bytes are the same. -/
+theorem Rpt.both {src : Bytes} {x y X off n n' : Nat} (h : le (at' src) x n % W32 = le (at' src) y n' % W32) (hn : 4 ≤ n) (hn' : 4 ≤ n') (hx : x = X) (hy : y + off = X) :
+    Rpt src X off 4 := by
+  refine Rpt.of ?_ hx hy
+  rw [show W32 = 256 ^ 4 from rfl, le_split hn, le_split hn'] at h; exact h
+/-- The same for any of the compares that an encoder has: of 4 bytes, of the low 4 of 8, or of 8. -/
+macro "four_bytes" l:term "," h:ident : tactic => `(tactic|
+  first
+  | (low_bytes $l, $h)
+  | (try rw [$l:term] at $h:ident
+     try simp only [le_div16, le_div8, le_div7] at $h:ident
+     first
+     | exact Rpt.both $h (by decide) (by decide) (by om) (by om)
+     | exact Rpt.both (Eq.symm $h) (by decide) (by decide) (by om) (by om)
+     | exact Rpt.first (n := 8) (Rpt.of $h (by om) (by om)) 4 (by decide)
+     | exact Rpt.first (n := 8) (Rpt.of (Eq.symm $h) (by om) (by om)) 4 (by decide)))
+/-- What a test of `x ^^^ y` with this mask says: bytes 1 to 4 are the same. -/
+theorem mask_eq {x y : Nat} (h : 1099511627520 &&& (x ^^^ y) = 0) : x / 256 % W32 = y / 256 % W32 := by
+  rw [show W32 = 2 ^ 32 from rfl, show 256 = 2 ^ 8 from rfl]
+  apply Nat.eq_of_testBit_eq
+  intro i
+  rw [Nat.testBit_mod_two_pow, Nat.testBit_mod_two_pow, Nat.testBit_div_two_pow, Nat.testBit_div_two_pow]
+  by_cases c : i < 32
+  · have b := congrArg (Nat.testBit · (i + 8)) h
+    rw [Nat.testBit_and, Nat.testBit_xor, Nat.zero_testBit, show 1099511627520 = 2 ^ 8 * (2 ^ 32 - 1) from rfl, Nat.testBit_two_pow_mul,
+      Nat.testBit_two_pow_sub_one, show i + 8 - 8 = i by omega] at b
+    simp only [c, decide_true, ge_iff_le, Nat.le_add_left, Bool.true_and, Bool.and_true] at b ⊢
+    revert b
+    cases x.testBit (i + 8) <;> cases y.testBit (i + 8) <;> simp
+  · simp [c]
+
+/-! ### Tables that are addressed in other ways -/
+section
+variable {code : Lab → List (Ln Lab)} {Q : St → Prop} {c : List (Ln Lab)} {s : St} {W : World} {src : Bytes} {w N B D e last : Nat}
+theorem _root_.Minlz.Asm.Run.tldx {d : R} {a : Adr} (E : Env W src w N) (H : Blk W src w N s.m B D e last) (hw : 0 < w) (hx : (s.ea a - W.tlo) / w < N)
+    (ha : s.ea a = W.tlo + w * ((s.ea a - W.tlo) / w)) (g : ∀ v, v < B → Run code W Q c (s.set d v)) : Run code W Q (.i (.ld w d a) :: c) s :=
+  .tld _ E H hx ha hw g
+theorem _root_.Minlz.Asm.Run.tstx {n : R} {a : Adr} (E : Env W src w N) (H : Blk W src w N s.m B D e last) (hw : 0 < w) (hb : D ≤ W.hi) (hx : (s.ea a - W.tlo) / w < N)
+    (ha : s.ea a = W.tlo + w * ((s.ea a - W.tlo) / w)) (g : ∀ m, Blk W src w N m (max B (s.get n + 1)) D e last → Run code W Q c { s with m := m }) :
+    Run code W Q (.i (.st w a n) :: c) s :=
+  .tst _ _ E H hx ha hw hb (by omega) (by omega) g
+end
+set_option hygiene false in
+/-- One instruction of an encoder with two tables, the second behind the first. `hN0` and `hN1` are their sizes, and `p` is the position
+from which offsets are limited. -/
+macro "xt1" p:term : tactic => `(tactic|
+  first
+  | (refine Run.mul_any ?_; intro v hv; ds)
+  | (refine Run.hash hN0 (by od) ?_; intro v hv; ds)
+  | (refine Run.hash hN1 (by od) ?_; intro v hv; ds)
+  | (refine Run.skip ?_; intro v hv; ds; try dsimp only [St.get] at hv)
+  | (refine Run.clamp 2162685 $p (by decide) (by od) (by od) (by dsimp only [St.get]; assumption) ?_; intro v z c l hv; ds; try dsimp only [St.get] at hv)
+  | (refine Run.lea_back (K := 2162685) (by dsimp only [St.get]; omega) ?_; intro l hl; dsimp only [St.get, Back] at hl; dsimp only [St.set, St.get])
+  | (refine Run.sub_back (K := 2162685) (by dsimp only [St.get]; omega) ?_; intro l hl; dsimp only [St.get, Back] at hl; dsimp only [St.set, St.get, St.fl])
+  | (refine Run.tldx E H (by decide) (by od) (by od) ?_; intro v hv; ds)
+  | (refine Run.tstx E H (by decide) (by od) (by od) (by od) ?_; intro m H; ds; try dsimp only [St.get] at H)
+  | (refine Run.scmp E H (by od) (by od) ?_; ds)
+  | (refine Run.sld E H (by od) (by od) ?_; ds)
+  | (refine Run.sldlo E H (by od) (by od) ?_; ds)
+  | x1)
+macro "xt" p:term : tactic => `(tactic| repeat xt1 $p)
+
+/-! ### Backwards, byte by byte -/
+theorem byte_eq' {src : Bytes} {x y X Y d d' : Nat} (h : lower 1 d (Asm.le (at' src) x 1) % 256 = lower 1 d' (Asm.le (at' src) y 1) % 256) (hx : x = X) (hy : y = Y) :
+    at' src X = at' src Y := by subst hx hy; exact byte_eq h
+set_option hygiene false in
+/-- The loop that extends a match at the position `p` backwards, as in `ih`; `k` is about where it ends. -/
+macro "ext_back" p:term : tactic => `(tactic|
+  (uc; xe; xj c
+   · exact k _ (by same) rfl (by om) (by om) (by om) q
+   xe; xj c1
+   · exact k _ (by same) rfl (by om) (by om) (by om) q
+   have q' := q.back (x' := $p - 1) (by omega) ((byte_eq' c1 (by omega) (by omega)).symm) (by omega)
+   xe; xj c2 <;>
+   first
+   | (first | refine ih _ ?_ _ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ rfl | refine .jmp (ih _ ?_ _ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ rfl)
+      · om
+      · exact H
+      · om
+      · om
+      · intro h; first | (cases h; done) | om
+      · om
+      · om
+      · om
+      · om
+      · exact q'.to rfl rfl (by om)
+      · exact fun t h1 h2 h3 h4 h5 h6 => k t (Same.trans (by same) h1) h2 h3 (by (try dsimp only at h4); omega) h5 h6)
+   | exact k _ (by same) rfl (by om) (by om) (by om) (by exact q'.to rfl rfl (by om))
+   | exact .jmp (k _ (by same) rfl (by om) (by om) (by om) (by exact q'.to rfl rfl (by om)))))
+end Minlz.Encode

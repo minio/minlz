@@ -34,7 +34,7 @@ print('models: Verified Garbage at',VG[:12])
 
 # Each listing, and what writes it from which files.
 ASM=('asm_amd64.s','asm_arm64.s')
-LISTINGS=[('Decode/Code','gen_decode.py'),('Encode/Routines','gen_encode.py','routines'),('Encode/Fast/Code','gen_encode.py','Fast')]
+LISTINGS=[('Decode/Code','gen_decode.py'),('Encode/Routines','gen_encode.py','routines'),*((f'Encode/{l}/Code','gen_encode.py',l) for l in('Fast','Mid','Better'))]
 for out,gen,*a in LISTINGS:
     out=f'Minlz/{out}.lean'
     r=subprocess.run([sys.executable,'-I','check/'+gen,*('../'+x for x in ASM),*a],capture_output=True,text=True)
@@ -44,7 +44,7 @@ for out,gen,*a in LISTINGS:
 print('listings: up to date with the assembly')
 
 # The proved functions: the architecture, the name, and the size of the frame that Go adds.
-ENCODERS=['encodeFastBlockAsm64K','encodeFastBlockAsm16K','encodeFastBlockAsm4K','encodeFastBlockAsm1K']
+ENCODERS=[f'encode{l}BlockAsm{n}' for l in('Fast','','Better') for n in('64K','16K','4K','1K','2MB','512K','')]
 FUNCS=[('amd64','decodeBlockAsm',8),*(('amd64',f,40) for f in ENCODERS),('arm64','decodeBlockAsm',0),*(('arm64',f,64) for f in ENCODERS)]
 THEOREMS=[f'Minlz.{a}.{f}_vg' for a in('AMD64','ARM64') for f in['decodeBlock',*ENCODERS]]
 MOD='github.com/minio/minlz'

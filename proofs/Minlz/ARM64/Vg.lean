@@ -150,7 +150,7 @@ def trans (L : Lay) : I → Option VI
   | .subs32 d n (.i k) => do if k < 4096 then some (.subs32i (← reg d) (← reg n) k) else none
   | .mul d n m => do some (.vg (.mul .x (← reg d) (← reg n) (← reg m)))
   | .xor d n m => do some (.vg (.logic .eor .x (← reg d) (← reg n) (← reg m)))
-  | .shl z d n k => do if k < 32 then some (.vg (.lsl (size z) (← reg d) (← reg n) k)) else none
+  | .shl z d n k => do if k < (size z).bits then some (.vg (.lsl (size z) (← reg d) (← reg n) k)) else none
   | .shr z d n k => do if k < (size z).bits then some (.vg (.lsr (size z) (← reg d) (← reg n) k)) else none
   | .sar d n k => do if k < 64 then some (.asr (← reg d) (← reg n) k) else none
   | .clz d n => do some (.vg (.clz .x (← reg d) (← reg n)))
@@ -179,7 +179,9 @@ def trans (L : Lay) : I → Option VI
   | .arg d a => do if a.off + 8 ≤ L.args then some (.vg (.ldrSp (← reg d) (L.sp + a.off))) else none
   | .result (.r n) => do if L.ret % 8 = 0 then some (.vg (.strSp (← reg n) (L.sp + L.ret))) else none
   | _ => none
-/-- An offset that a load or a store of 2 or 4 bytes cannot hold, and that the assembler adds first. -/
+/-- An offset that a load or a store of 2 or 4 bytes cannot hold, of which the assembler adds a part first: if a small part is enough,
+that, and otherwise all of it. -/
+def near (w : Nat) (a : Adr) : Bool := (w = 2 ∨ w = 4) ∧ a.x.isNone ∧ a.n = 0 ∧ 4096 * w ≤ a.d ∧ a.d < 4095 * w + 4096
 def far (w : Nat) (a : Adr) : Bool := (w = 2 ∨ w = 4) ∧ a.x.isNone ∧ a.n = 0 ∧ 4096 * w ≤ a.d ∧ a.d % 4096 = 0 ∧ a.d < 16777216
 /-- What the instructions of a step are: one, but for constants and offsets that no instruction holds. -/
 def multi (L : Lay) : I → Option (List VI)
@@ -190,11 +192,13 @@ def multi (L : Lay) : I → Option (List VI)
     else (trans L (.cmp .d a (.i k))).map ([·])
   | .sub d n (.i k) =>
     if 4096 < k ∧ k < 16777216 ∧ k % 4096 ≠ 0 then do
-      some [.subhi .x (← reg d) (← reg n) (k / 4096), .vg (.subImm .x (← reg d) (← reg d) (k % 4096))]
+      some [.vg (.subImm .x (← reg d) (← reg n) (k % 4096)), .subhi .x (← reg d) (← reg d) (k / 4096)]
     else (trans L (.sub d n (.i k))).map ([·])
-  | .ld w d a => if far w a then do some [.addhi .x tmp (← reg a.b) (a.d / 4096), ← ldI w (← reg d) tmp (.u 0)]
+  | .ld w d a => if near w a then do some [.vg (.addImm .x tmp (← reg a.b) (a.d - 4095 * w)), ← ldI w (← reg d) tmp (.u (4095 * w))]
+    else if far w a then do some [.addhi .x tmp (← reg a.b) (a.d / 4096), ← ldI w (← reg d) tmp (.u 0)]
     else (trans L (.ld w d a)).map ([·])
-  | .st w a n => if far w a then do some [.addhi .x tmp (← reg a.b) (a.d / 4096), ← stI w (← reg n) tmp (.u 0)]
+  | .st w a n => if near w a then do some [.vg (.addImm .x tmp (← reg a.b) (a.d - 4095 * w)), ← stI w (← reg n) tmp (.u (4095 * w))]
+    else if far w a then do some [.addhi .x tmp (← reg a.b) (a.d / 4096), ← stI w (← reg n) tmp (.u 0)]
     else (trans L (.st w a n)).map ([·])
   | i => (trans L i).map ([·])
 

@@ -91,6 +91,8 @@ class Amd64:
             if a[2]==b[2] and int(a[1],16)==v: return ok('mov imm, movabs')
         m=re.fullmatch(r'(.*\()(%\w+),(%\w+),1(\).*)',g)
         if m and p==f'{m[1]}{m[3]},{m[2]},1{m[4]}': return ok('base and index swapped, scale 1')
+        m=re.fullmatch(r'(test\w* +)(%\w+),(%\w+)',g)
+        if m and p==f'{m[1]}{m[3]},{m[2]}': return ok('test, operands swapped')
         return False
     def ins(s,a,k,r):
         t=s.M[a]

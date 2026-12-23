@@ -65,6 +65,29 @@ theorem xor_tz {a b : Nat} (ha : a < 18446744073709551616) (hb : b < 18446744073
 theorem xor_lt {a b : Nat} (ha : a < 18446744073709551616) (hb : b < 18446744073709551616) : a ^^^ b < 18446744073709551616 :=
   Nat.xor_lt_two_pow (n := 64) ha hb
 theorem tz_rbit {v : Nat} (h : v < 18446744073709551616) : clz (rbit v) = ctz v := by rw [clz, rbit, ctz, shut_eq, shut_eq, shut_eq, rev_rev 64 v h]
+theorem tz_bit {k v : Nat} (h : v < 2 ^ k) (h0 : v ≠ 0) : v.testBit (tz k v) = true := by
+  induction k generalizing v with
+  | zero => simp at h; omega
+  | succ k ih =>
+    simp only [tz]; split
+    · next c => simp [Nat.testBit_zero, c]
+    · have := ih (v := v / 2) (by rw [Nat.pow_succ] at h; omega) (by omega)
+      rw [Nat.add_comm, Nat.testBit_succ]; exact this
+/-- The first byte that does not. -/
+theorem xor_byte {a b : Nat} (ha : a < 18446744073709551616) (hb : b < 18446744073709551616) (h : a ≠ b) :
+    byteOf a (ctz (a ^^^ b) / 8) ≠ byteOf b (ctz (a ^^^ b) / 8) := by
+  rw [ctz, shut_eq]
+  have q := tz_bit (k := 64) (v := a ^^^ b) (Nat.xor_lt_two_pow ha hb) (fun e => h (xor_zero e))
+  generalize tz 64 (a ^^^ b) = t at *
+  rw [Nat.testBit_xor] at q
+  intro e
+  have key : ∀ x, (byteOf x (t / 8)).getLsbD (t % 8) = x.testBit t := by
+    intro x
+    have i := Nat.mod_lt t (show 0 < 8 by decide)
+    rw [byteOf, BitVec.getLsbD_ofNat, show 256 ^ (t / 8) = 2 ^ (8 * (t / 8)) by rw [Nat.pow_mul], Nat.testBit_div_two_pow,
+      show t % 8 + 8 * (t / 8) = t by omega]
+    simp [i]
+  rw [← key a, ← key b, e] at q; simp at q
 theorem lower_mod {w d v : Nat} (h : v < 256 ^ w) : lower w d v % 256 ^ w = v := by
   unfold lower; rw [Nat.add_comm, Nat.add_mul_mod_self_right]; exact Nat.mod_eq_of_lt h
 /-- Loads that agree. -/
@@ -72,4 +95,7 @@ theorem le_bytes {m : Nat → Byte} {x y w : Nat} (h : le m x w = le m y w) : �
   fun j hj => by rw [← byte_le m x hj, h, byte_le m y hj]
 theorem le_diff {m : Nat → Byte} {x y : Nat} : ∀ j, j < 8 → j < ctz (le m x 8 ^^^ le m y 8) / 8 → m (x + j) = m (y + j) :=
   fun j h8 hj => by rw [← byte_le m x h8, xor_bytes hj, byte_le m y h8]
+theorem le_byte {m : Nat → Byte} {x y : Nat} (h : le m x 8 ≠ le m y 8) (h8 : ctz (le m x 8 ^^^ le m y 8) / 8 < 8) :
+    m (x + ctz (le m x 8 ^^^ le m y 8) / 8) ≠ m (y + ctz (le m x 8 ^^^ le m y 8) / 8) := by
+  rw [← byte_le m x h8, ← byte_le m y h8]; exact xor_byte (le_lt _ _ 8) (le_lt _ _ 8) h
 end Minlz.Asm

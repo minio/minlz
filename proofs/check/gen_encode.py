@@ -2,21 +2,34 @@
 """Prints the encoders from asm_amd64.s and asm_arm64.s as Lean data, in the terms of Minlz/Machine.lean.
 
 avo writes a routine out again wherever it is used, with other registers. This prints each routine once, and each copy as the
-routine with its registers and labels renamed (Minlz/Embed.lean). Encoders that differ only in numbers are one listing with
-parameters. None of this is trusted: check.py compares every encoder, put together again, with the machine code that Go links.
+routine with its registers and labels renamed (Minlz/Embed.lean). A routine has a few shapes, such as one for longer lengths.
+A level has a listing for each kind of block size, with the numbers that depend on the size as parameters, and all of them have
+the same labels, so that one proof goes through them. None of this is trusted: check.py compares every encoder, put together
+again, with the machine code that Go links.
 
 Usage: gen_encode.py asm_amd64.s asm_arm64.s routines|GROUP"""
 import os,re,sys
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from asm import Amd64,Arm64,lines,parse
 
-# Encoders of the same shape.
-GROUPS={'Fast':['encodeFastBlockAsm64K','encodeFastBlockAsm16K','encodeFastBlockAsm4K','encodeFastBlockAsm1K']}
+# The levels, and the sizes that share a listing: `s` has a table with entries of 2 bytes, and `x` limits offsets, as its blocks can be
+# longer than a Copy3 can reach.
+def fns(level,v): return [f'encode{level}BlockAsm{x}' for x in v]
+S,M,L,X=['64K','16K','4K','1K'],['512K'],['2MB'],['']
+GROUPS={'Fast':{'s':fns('Fast',S),'l':fns('Fast',L+M),'x':fns('Fast',X)},'Mid':{'s':fns('',S),'l':fns('',L+M),'x':fns('',X)},
+  'Better':{'s':fns('Better',S),'m':fns('Better',M),'l':fns('Better',L),'x':fns('Better',X)}}
+# The numbers that depend on the size, by where they are used: shifts of the hashes, their factors, how fast the search speeds up, and
+# where a second table starts.
+ROLES=[('h',re.compile(r'(\.shr \.q (\.\w+) \.\w+ )([45]\d)\b()')),('m',re.compile(r'(\.mov \.q ()\.\w+ \(\.i )(?!1099511627520)(\d{10,})(\))')),
+  ('l',re.compile(r'(\.shl \.q (\.\w+) \.\w+ )(\d+)\b()')),('k',re.compile(r'(\.shr \.d (\.\w+) \.\w+ )(\d+)\b()')),
+  ('t',re.compile(r'(⟨\.\w+, (none|some \.\w+), )(\d{4,})(, 0,)'))]
 # avo's comment at the start of each routine, and a label in it that ends in the name of the copy.
 KIND={'emitLiteral':r'one_byte_(.*)','matchLen':r'matchlen_loopback_16_(.*)','emitRepeat':r'repeat_one_(.*)','emitCopy':r'two_byte_(?!offset_)(.*)'}
-# The routines: their names, and the first copy of each, which is the one printed.
-ROUTINES={'Lit':('encodeFastBlockAsm1K','emitLiteral',0),'LitEnd':('encodeFastBlockAsm1K','emitLiteral',2),
-  'MatchLen':('encodeFastBlockAsm1K','matchLen',0),'Rep':('encodeFastBlockAsm1K','emitRepeat',0),'Copy12':('encodeFastBlockAsm1K','emitCopy',0)}
+# The routines, by avo's names, and their shapes with the first copy of each, which is the one printed.
+ROUTINES={'Lit':('emitLiteral',{'s':('encodeFastBlockAsm1K',0),'l':('encodeFastBlockAsm2MB',0),'b':('encodeBetterBlockAsm1K',0),'c':('encodeBetterBlockAsm512K',0)}),
+  'LitEnd':('emitLiteral',{'s':('encodeFastBlockAsm1K',2),'l':('encodeFastBlockAsm2MB',2),'b':('encodeBetterBlockAsm1K',2),'c':('encodeBetterBlockAsm512K',2)}),
+  'MatchLen':('matchLen',{'s':('encodeFastBlockAsm1K',0)}),'Rep':('emitRepeat',{'s':('encodeFastBlockAsm1K',0)}),
+  'Copy':('emitCopy',{'s':('encodeFastBlockAsm1K',0),'l':('encodeFastBlockAsm2MB',0),'b':('encodeBetterBlockAsm1K',0),'c':('encodeBetterBlockAsm512K',0)})}
 REGS='ax bx cx dx si di r8 r9 r10 r11 r12 r13 r14 r15 bp t1 t2 f0 f1 f2 f3 f4'.split()
 REG=re.compile(r'(?<![\w.])\.('+'|'.join(REGS)+r')\b')
 
@@ -25,9 +38,12 @@ class Fn:
         A=dict(amd64=Amd64,arm64=Arm64)[arch]()
         B,s.order=parse(path,fn,KIND); s.B={l:lines(A,b) for l,b in B.items()}
     def out(s,l): return [x.split()[-1][1:] for x in s.B[l] if x.startswith(('.jcc','.jmp'))]
-    def region(s,start):
-        """The blocks from `start` up to the first label that is the only way out of them."""
+    def region(s,start,k):
+        """The blocks from `start` up to the first label that is the only way out of them. A repeat ends with its shortest form."""
         i=s.order.index(start)
+        if k=='emitRepeat':
+            j=next(j for j in range(i,len(s.order)) if re.fullmatch(KIND[k],s.order[j]))+1; R=set(s.order[i:j])
+            x,=[*{t for l in R for t in s.out(l)}-R]; return s.order[i:j],x
         for j in range(i+1,len(s.order)):
             R=set(s.order[i:j])
             if {t for l in R for t in s.out(l)}-R=={s.order[j]}: return s.order[i:j],s.order[j]
@@ -40,7 +56,7 @@ def sites(path,fn,F):
         m=re.fullmatch(r'(\w+?)_\d+',l); k=m[1] if m and m[1] in KIND else None
         if not k: k=at.get((path,fn,l))
         if not k or l in done: continue
-        R,x=F.region(l); done|=set(R)
+        R,x=F.region(l,k); done|=set(R)
         n=[m[1] for q in R if (m:=re.fullmatch(KIND[k],q))]; assert len(n)==1,(fn,l,k,n)
         r.append((k,n[0],R,x))
     return r
@@ -89,90 +105,123 @@ def load(paths,fns):
         for a,p in zip(ARCH,paths):
             F=Fn(a,p,fn); F.sites=sites(p,fn,F); FF[fn,a]=F
     return FF
-def routine(FF,name):
-    fn,k,i=ROUTINES[name]; T={}
+def routine(FF,name,sh):
+    k=ROUTINES[name][0]; fn,i=ROUTINES[name][1][sh]; T={}
     for a in ARCH:
         F=FF[fn,a]; _,n,R,x=[s for s in F.sites if s[0]==k][i]
-        f=lambda l:'exit' if l==x else 'start' if l==R[0] else short(l,n)
+        f=lambda l:'exit' if l==x else 'start' if l==R[0] else short(l,n).replace(f'mid{n}','mid')
         T[a]=([f(l) for l in R],'exit',{f(l):[re.sub(r'\.(\w+)$',lambda m:'.'+f(m[1]),q) if q.startswith(('.jcc','.jmp')) else q for q in F.B[l]] for l in R})
     return T
+def canon(T,B,name,a):
+    """The routine `T` with its registers named as in the first shape, `B`: by the blocks that both have, or for a copy by what is in them."""
+    reg={}
+    if name=='Copy':
+        find=lambda rx:next(m[1] for b in T[2].values() for q in b if (m:=re.search(rx,q)))
+        reg={find(r'\.cmp \.d \.(\w+) \(\.i 1024'):'si',find(r'\.cmp \.d \.(\w+) \(\.i 19\)'):'r11',find(r'\.st . ⟨\.(\w+),'):'cx'}
+    else:
+        for l in sorted(T[2],key=lambda l:('loop' not in l,'long' not in l,'move_' in l)):   # what the loops use matters most
+            b,c=T[2][l],B[2].get(l,[])
+            if [REG.sub('?',q) for q in b]==[REG.sub('?',q) for q in c]:
+                new=dict(reg); ok=all(new.setdefault(x,y)==y for q,w in zip(b,c) for x,y in zip(REG.findall(q),REG.findall(w)))
+                if ok and len(set(new.values()))==len(new): reg=new
+    assert len(set(reg.values()))==len(reg)
+    used=[]; [used.append(x) for b in T[2].values() for q in b for x in REG.findall(q) if x not in used]
+    for x in used:
+        if x[0]=='t': assert reg.setdefault(x,x)==x
+    left=[x for x in used if x not in reg]; free=[x for x in ('di r10 r11 r12 r13 r14' if name!='LitEnd' else 'r8 r9 r10 r11').split() if x not in reg.values()]
+    reg|=dict(zip(left,free,strict=False)); assert all(x in reg for x in used)
+    return T[0],T[1],{l:[REG.sub(lambda m:'.'+reg[m[1]],q) for q in b] for l,b in T[2].items()}
 def show(b): return '[\n    '+',\n    '.join(b)+']'
 def union(P): r=[]; [r.append(l) for p in P for l in p if l not in r]; return r
 
-def main():
-    paths,what=sys.argv[1:3],sys.argv[3]
-    FF=load(paths,{ROUTINES[r][0] for r in ROUTINES}|set(GROUPS.get(what,())))
-    TT={n:routine(FF,n) for n in ROUTINES}
-    if what=='routines':
-        print('import Minlz.Embed\n/-! Generated by check/gen_encode.py from asm_amd64.s and asm_arm64.s: the routines that avo writes out in the encoders, from\n`start` to `exit`. -/\nnamespace Minlz.Encode\nopen Minlz.Asm')
-        for n,T in TT.items():
-            labs=union([T[a][0] for a in ARCH])+['exit']
-            print(f'\nnamespace {n}\ninductive Lab\n  '+' '.join('| '+l for l in labs)+'\n  deriving Repr\ndef Lab.all : List Lab := ['+', '.join('.'+l for l in labs)+']')
+def routines(TT):
+    print('import Minlz.Embed\n/-! Generated by check/gen_encode.py from asm_amd64.s and asm_arm64.s: the routines that avo writes out in the encoders, from\n`start` to `exit`. -/\nnamespace Minlz.Encode\nopen Minlz.Asm')
+    for n,TS in TT.items():
+        labs=union([T[a][0] for T in TS.values() for a in ARCH])+['exit']; one=len(TS)==1
+        print(f'\nnamespace {n}\ninductive Lab\n  '+' '.join('| '+l for l in labs)+'\n  deriving Repr\ndef Lab.all : List Lab := ['+', '.join('.'+l for l in labs)+']')
+        if not one: print('inductive Sh '+' '.join('| '+s for s in TS))
+        for s,T in TS.items():
             for a in ARCH:
-                print(f'def {a} : Lab → List (Ln Lab)')
+                print(f'def {a}{"" if one else "_"+s} : Lab → List (Ln Lab)')
                 for l in T[a][0]: print(f'  | .{l} => {show(T[a][2][l])}')
                 print('  | .exit => [.ret]'+('\n  | _ => []' if len(T[a][0])+1<len(labs) else ''))
-            print(f'def code : Arch → Lab → List (Ln Lab) | .amd64 => amd64 | .arm64 => arm64\nend {n}')
-        print('\nend Minlz.Encode'); return
-    fns=GROUPS[what]; E={}; S=[]
-    for a in ARCH:
-        Fs=[FF[f,a] for f in fns]; F=Fs[0]
-        assert all(G.order==F.order for G in Fs),what
-        inside={}
+        if one: print('def code : Arch → Lab → List (Ln Lab) | .amd64 => amd64 | .arm64 => arm64')
+        else: print('def code : Sh → Arch → Lab → List (Ln Lab)\n  '+' '.join(f'| .{s}, .{a} => {a}_{s}' for s in TS for a in ARCH))
+        print(f'end {n}')
+    print('\nend Minlz.Encode')
+
+def main():
+    paths,what=sys.argv[1:3],sys.argv[3]; G=GROUPS.get(what,{})
+    FF=load(paths,sorted({f for _,t in ROUTINES.values() for f,_ in t.values()}|{f for v in G.values() for f in v}))
+    TT={n:{s:routine(FF,n,s) for s in t} for n,(_,t) in ROUTINES.items()}
+    for n,TS in TT.items():
+        for t in list(TS)[n!='Copy':]: TS[t]={a:canon(TS[t][a],TS['s'][a],n,a) for a in ARCH}
+    if what=='routines': return routines(TT)
+    E={}; S=[]; VA=[(v,a) for v in G for a in ARCH]
+    for v,a in VA:
+        Fs=[FF[f,a] for f in G[v]]; F=Fs[0]; inside={}
+        assert all(g.order==F.order for g in Fs),(what,v)
         for i,(k,n,R,x) in enumerate(F.sites):
-            for t in ROUTINES:
-                m=ROUTINES[t][1]==k and unify(TT[t][a],(R,x),F)
+            for t,s in [(t,s) for t in ROUTINES if ROUTINES[t][0]==k for s in TT[t]]:
+                m=unify(TT[t][s][a],(R,x),F)
                 if m: break
-            else: raise SystemExit(f'{a} {fns[0]}: {n} is no routine that is known')
-            for G in Fs[1:]: assert all(G.B[l]==F.B[l] for l in R),(n,'differs with the size')
+            else: raise SystemExit(f'{a} {G[v][0]}: {k} {n} is no routine that is known')
+            for g in Fs[1:]: assert all(g.B[l]==F.B[l] for l in R),(n,'differs with the size')
             for l in R: inside[l]=i
-            if a==ARCH[0]: S.append((t,n,x,{}))
-            assert S[i][:3]==(t,n,x),(S[i],t,n,x)
-            S[i][3][a]=m
-        start={R[0]:i for i,(k,n,R,x) in enumerate(F.sites)}
-        E[a]=(Fs,inside,start)
-    # Numbers that differ with the size are parameters.
-    par={}
-    def merge(L):
-        P=[re.split(r'(?<![\w.])(\d+)(?!\w)',x) for x in L]; assert len({len(p) for p in P})==1 and all(len({p[i] for p in P})==1 for i in range(0,len(P[0]),2)),L
-        r=''
-        for i,x in enumerate(P[0]):
-            v=tuple(int(p[i]) for p in P) if i%2 else None
-            if v and len(set(v))>1: x='p.'+par.setdefault(v,f'k{len(par)}')
-            r+=x
-        return r
-    labs=union([[l for l in E[a][0][0].order if l not in E[a][1]] for a in ARCH])
-    names=[(t,f'c{i}') for i,(t,n,x,m) in enumerate(S)]
+            if len(S)==i: S.append((t,n,x,{},{}))
+            assert S[i][:3]==(t,n,x) and S[i][4].setdefault(v,s)==s,(S[i],t,n,x,s)
+            S[i][3][v,a]=m
+        E[v,a]=(Fs,inside,{R[0]:i for i,(k,n,R,x) in enumerate(F.sites)})
+    par={}; field={}   # the numbers of each field by encoder; the field of each role and tuple of numbers, by kind of size
+    def merge(v,L):
+        """One line for all sizes, with the numbers that depend on the size as fields of `Par`."""
+        for role,rx in ROLES:
+            M=[rx.search(x) for x in L]
+            if all(M):
+                t=(v,role,tuple(int(m[3]) for m in M)); n=len({f for q,f in field.items() if q[:2]==t[:2]})
+                f=field.setdefault(t,role+str(n)); par[f]=par.get(f,{})|dict(zip(G[v],t[2]))
+                L=[x[:m.start()]+m[1]+'p.'+f+m[4]+x[m.end():] for x,m in zip(L,M)]
+        assert len(set(L))==1,L
+        return L[0]
+    labs=union([[l for l in E[q][0][0].order if l not in E[q][1]] for q in VA])
+    names=[(t,f'c{i}') for i,(t,*_) in enumerate(S)]
     body=[]
-    for a in ARCH:
-        Fs,inside,start=E[a]
+    for v,a in VA:
+        Fs,inside,start=E[v,a]
         to=lambda q:re.sub(r'\.(\w+)$',lambda m:f'({names[start[m[1]]][1]}.to .start)' if m[1] in start else m[0],q) if q.startswith(('.jcc','.jmp')) else q
-        body.append(f'def {a} (p : Par) : Lab → List (Ln Lab)')
+        body.append(f'def {a}_{v} (p : Par) : Lab → List (Ln Lab)')
         mine=[l for l in Fs[0].order if l not in inside]
         for l in mine:
-            assert all(len(G.B[l])==len(Fs[0].B[l]) for G in Fs)
-            body.append(f'  | .{l} => '+show([to(merge(x)) for x in zip(*(G.B[l] for G in Fs))]))
-        for t,c in names: body.append(f'  | .{c} l => ({t}.{a} l).map (.ren ({c}.ren .{a}).to {c}.to)')
+            assert all(len(g.B[l])==len(Fs[0].B[l]) for g in Fs)
+            body.append(f'  | .{l} => '+show([to(merge(v,list(x))) for x in zip(*(g.B[l] for g in Fs))]))
+        for (t,c),(*_,sh) in zip(names,S):
+            q=f'{t}.{a}' if len(TT[t])==1 else f'{t}.{a}_{sh[v]}'
+            body.append(f'  | .{c} l => ({q} l).map (.ren ({c}.ren .{v} .{a}).to {c}.to)')
         if len(mine)<len(labs): body.append('  | _ => []')
+    fns=[f for v in G.values() for f in v]
     print(f"""import Minlz.Encode.Routines
-/-! Generated by check/gen_encode.py from asm_amd64.s and asm_arm64.s: {', '.join(fns)}. They differ in the numbers `Par`. -/
+/-! Generated by check/gen_encode.py from asm_amd64.s and asm_arm64.s: {', '.join(fns)}.
+`V` is which of the listings an encoder has, and `Par` are the numbers in it that depend on the size. -/
 namespace Minlz.Encode.{what}
 open Minlz.Asm
+inductive V {' '.join('| '+v for v in G)}
 inductive Lab
   {' '.join('| '+l for l in labs)}
   {' '.join(f'| {c} (l : {t}.Lab)' for t,c in names)}
   deriving Repr
 def Lab.all : List Lab := [{', '.join('.'+l for l in labs)}] ++
   {' ++ '.join(f'{t}.Lab.all.dropLast.map .{c}' for t,c in names)}""")
-    for (t,c),(_,n,x,m) in zip(names,S):
-        x=f'.{x}' if all(x not in E[a][2] for a in ARCH) else f'.{names[E["amd64"][2][x]][1]} .start'
+    for (t,c),(_,n,x,m,sh) in zip(names,S):
+        x=f'.{x}' if all(x not in E[q][2] for q in VA) else f'.{names[E[VA[0]][2][x]][1]} .start'
         print(f'/-- {n}: {t} -/\n@[reducible] def {c}.to : {t}.Lab → Lab | .exit => {x} | l => .{c} l')
-        print(f'def {c}.ren : Arch → Ren')
-        for a in ARCH:
+        if len(TT[t])>1: print(f'@[reducible] def {c}.sh : V → {t}.Sh '+' '.join(f'| .{v} => .{sh[v]}' for v in G))
+        print(f'def {c}.ren : V → Arch → Ren')
+        for v,a in VA:
             f=lambda M:' '.join(f'| .{p} => .{q}' for p,q in M if p!=q)+' | r => r'
-            M=sorted(m[a].items(),key=lambda e:REGS.index(e[0]))
-            print(f'  | .{a} => ⟨fun {f(M)},\n      fun {f([(q,p) for p,q in M])},\n      by intro r; cases r <;> rfl⟩')
-    print('structure Par where\n  ('+' '.join(par.values())+' : Nat)')
-    for i,f in enumerate(fns): print(f'def {f[6:]} : Par := ⟨'+', '.join(str(v[i]) for v in par)+'⟩')
-    print('\n'.join(body)); print(f'def code (p : Par) : Arch → Lab → List (Ln Lab) | .amd64 => amd64 p | .arm64 => arm64 p\nend Minlz.Encode.{what}')
+            M=sorted(m[v,a].items(),key=lambda e:REGS.index(e[0]))
+            print(f'  | .{v}, .{a} => ⟨fun {f(M)},\n      fun {f([(q,p) for p,q in M])},\n      by intro r; cases r <;> rfl⟩')
+    P=sorted(par,key=lambda f:([r for r,_ in ROLES].index(f[0]),f))
+    print('structure Par where\n  ('+' '.join(P)+' : Nat)')
+    for f in fns: print(f'def {re.sub("^encode","",f)} : Par := ⟨'+', '.join(str(par[q].get(f,0)) for q in P)+'⟩')
+    print('\n'.join(body)); print('def code (p : Par) : V → Arch → Lab → List (Ln Lab)\n  '+' '.join(f'| .{v}, .{a} => {a}_{v} p' for v,a in VA)+f'\nend Minlz.Encode.{what}')
 main()
