@@ -122,6 +122,13 @@ def const (d : Reg) (n : Nat) : Option (List VI) :=
     ([1, 2, 3].filter fun i => part i ≠ 0).map fun i => .vg (.movk .x d (BitVec.ofNat 16 (part i)) i))
   else none
 
+/-- The conditions of flags. -/
+def code : Asm.Cond → Option CondCode
+  | .e => some .eq | .ne => some .ne | .b => some .lo | .ae => some .hs | .a => some .hi | .be => some .ls
+  | .lt => some .lt | .ge => some .ge | .gt => some .gt | .le => some .le | _ => none
+def ctrans : Asm.Cond → Option VC
+  | .odd r => (reg r).map (.tb true) | .even r => (reg r).map (.tb false) | c => (code c).map .c
+
 /-- What the instruction is, in a function that uses the stack as `L` says. -/
 def trans (L : Lay) : I → Option VI
   | .mov .q d (.r n) => do some (.vg (.mov (← reg d) (← reg n)))
@@ -159,7 +166,9 @@ def trans (L : Lay) : I → Option VI
     if k < 4096 then some (.cmp32i (← reg a) k)
     else if k % 4096 = 0 ∧ k / 4096 < 4096 then some (.cmp32hi (← reg a) (k / 4096)) else none
   | .tst z a => do some (.vg (.tst (size z) (← reg a) (← reg a)))
-  | .csel z d n m => do some (.vg (.cselc (size z) (← reg d) (← reg n) (← reg m) .eq))
+  | .csel c z d n m => do some (.vg (.cselc (size z) (← reg d) (← reg n) (← reg m) (← code c)))
+  | .or d n m => do some (.vg (.logic .orr .w (← reg d) (← reg n) (← reg m)))
+  | .tsts a b => do some (.vg (.tst .x (← reg a) (← reg b)))
   | .bfi w d n => do if 1 ≤ w ∧ w < 8 then some (.bfxil w (← reg d) (← reg n)) else none
   | .ld w d a => do ldI w (← reg d) (← reg a.b) (← acc w a)
   | .st w a n => do stI w (← reg n) (← reg a.b) (← acc w a)
@@ -170,18 +179,24 @@ def trans (L : Lay) : I → Option VI
   | .arg d a => do if a.off + 8 ≤ L.args then some (.vg (.ldrSp (← reg d) (L.sp + a.off))) else none
   | .result (.r n) => do if L.ret % 8 = 0 then some (.vg (.strSp (← reg n) (L.sp + L.ret))) else none
   | _ => none
-/-- What the instructions of a step are: one, but for constants that no instruction holds. -/
+/-- An offset that a load or a store of 2 or 4 bytes cannot hold, and that the assembler adds first. -/
+def far (w : Nat) (a : Adr) : Bool := (w = 2 ∨ w = 4) ∧ a.x.isNone ∧ a.n = 0 ∧ 4096 * w ≤ a.d ∧ a.d % 4096 = 0 ∧ a.d < 16777216
+/-- What the instructions of a step are: one, but for constants and offsets that no instruction holds. -/
 def multi (L : Lay) : I → Option (List VI)
   | .mov .q d (.i n) => do const (← reg d) n
   | .cmp .d a (.i k) =>
     if 65536 < k ∧ k < 4294967296 ∧ k % 65536 ≠ 0 then do
       some [.vg (.movz .w tmp (BitVec.ofNat 16 (k % 65536)) 0), .vg (.movk .w tmp (BitVec.ofNat 16 (k / 65536)) 1), .cmp32 (← reg a) tmp]
     else (trans L (.cmp .d a (.i k))).map ([·])
+  | .sub d n (.i k) =>
+    if 4096 < k ∧ k < 16777216 ∧ k % 4096 ≠ 0 then do
+      some [.subhi .x (← reg d) (← reg n) (k / 4096), .vg (.subImm .x (← reg d) (← reg d) (k % 4096))]
+    else (trans L (.sub d n (.i k))).map ([·])
+  | .ld w d a => if far w a then do some [.addhi .x tmp (← reg a.b) (a.d / 4096), ← ldI w (← reg d) tmp (.u 0)]
+    else (trans L (.ld w d a)).map ([·])
+  | .st w a n => if far w a then do some [.addhi .x tmp (← reg a.b) (a.d / 4096), ← stI w (← reg n) tmp (.u 0)]
+    else (trans L (.st w a n)).map ([·])
   | i => (trans L i).map ([·])
-
-def ctrans : Asm.Cond → Option VC
-  | .e => some (.c .eq) | .ne => some (.c .ne) | .b => some (.c .lo) | .ae => some (.c .hs) | .a => some (.c .hi) | .be => some (.c .ls)
-  | .odd r => (reg r).map (.tb true) | .even r => (reg r).map (.tb false)
 
 /-- A listing in Verified Garbage's instructions, and that every line has them. -/
 def vcode {Lab : Type} (L : Lay) (code : Lab → List (Ln Lab)) (l : Lab) : List (Vn VI VC Lab) := trs (multi L) ctrans (code l)

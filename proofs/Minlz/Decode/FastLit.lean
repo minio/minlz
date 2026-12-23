@@ -109,13 +109,13 @@ theorem fast_lit_0_ok (k : FastOk a W M N) (h : Inv W M last (t :: r) out s) (f 
 theorem fast_lit_long (k : FastOk a W M N) (g : GoL W M last n r out s) (hr : r.length ≤ N) (h1 : 16 < n) (h2 : n ≤ 64) :
     Does a W M (dec W.size last (r.drop n) (out ++ r.take n)) .fast_litcopy_short_reduced s := by
   have := g.r12; have := g.inv.si; have := g.inv.r8; have := g.has; have := g.fits; have := k.bufs.hi
-  have g' : ∀ z c, GoL W M last n r out { s with zf := z, cf := c } := fun _ _ => ⟨g.inv.same (by same) rfl, ⟨g.f.dx, g.f.bx⟩, g.r12, g.n0, g.has, g.fits⟩
+  have g' : ∀ z c l, GoL W M last n r out { s with zf := z, cf := c, lf := l } := fun _ _ _ => ⟨g.inv.same (by same) rfl, ⟨g.f.dx, g.f.bx⟩, g.r12, g.n0, g.has, g.fits⟩
   cases a <;>
   · ud; xs; xj c4
-    · have g := g' (some (decide (s.r12 = 32))) (some (decide (s.r12 < 32)))
+    · have g := g' (some (decide (s.r12 = 32))) (some (decide (s.r12 < 32))) none
       exact fast_lit_longer_copy_memmove_move_17through32 _ (g.cp k.bufs _ (by om) (by om) (by om)) (by om) (by om)
         fun t e c => fast_litcopy_done_ok k g hr e (by rw [← g.r12]; exact c)
-    · have g := g' (some (decide (s.r12 = 32))) (some (decide (s.r12 < 32)))
+    · have g := g' (some (decide (s.r12 = 32))) (some (decide (s.r12 < 32))) none
       exact .jmp (fast_lit_longer_copy_memmove_move_33through64 _ (g.cp k.bufs _ (by om) (by om) (by om)) (by om) (by om)
         fun t e c => fast_litcopy_done_ok k g hr e (by rw [← g.r12]; exact c))
 

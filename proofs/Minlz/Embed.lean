@@ -6,7 +6,7 @@ namespace Minlz.Asm
 
 theorem get_set (s : St) (d r : R) (n : Nat) : (s.set d n).get r = if r = d then n else s.get r := by
   cases d <;> cases r <;> rfl
-theorem St.same {s t : St} (g : ∀ r, s.get r = t.get r) (x : ∀ r, s.getx r = t.getx r) (z : s.zf = t.zf) (c : s.cf = t.cf) (m : s.m = t.m)
+theorem St.same {s t : St} (g : ∀ r, s.get r = t.get r) (x : ∀ r, s.getx r = t.getx r) (z : s.zf = t.zf) (c : s.cf = t.cf) (l : s.lf = t.lf) (m : s.m = t.m)
     (rt : s.rt = t.rt) : s = t := by
   cases s; cases t
   have g0 := g .ax; have g1 := g .bx; have g2 := g .cx; have g3 := g .dx; have g4 := g .si; have g5 := g .di; have g6 := g .r8
@@ -29,7 +29,9 @@ theorem Ren.inj (ρ : Ren) {a b : R} : ρ.to a = ρ.to b ↔ a = b :=
 
 @[reducible] def Src.ren (ρ : R → R) : Src → Src | .r q => .r (ρ q) | .i n => .i n
 @[reducible] def Adr.ren (ρ : R → R) (a : Adr) : Adr := { a with b := ρ a.b, x := match a.x with | none => none | some x => some (ρ x) }
-@[reducible] def Cond.ren (ρ : R → R) : Cond → Cond | .odd r => .odd (ρ r) | .even r => .even (ρ r) | c => c
+@[reducible] def Cond.ren (ρ : R → R) : Cond → Cond
+  | .odd r => .odd (ρ r) | .even r => .even (ρ r) | .e => .e | .ne => .ne | .b => .b | .ae => .ae | .a => .a | .be => .be
+  | .lt => .lt | .ge => .ge | .gt => .gt | .le => .le
 @[reducible] def I.ren (ρ : R → R) : I → I
   | .mov z d s => .mov z (ρ d) (s.ren ρ) | .zero z d => .zero z (ρ d) | .lea z d a => .lea z (ρ d) (a.ren ρ)
   | .add z d n s => .add z (ρ d) (ρ n) (s.ren ρ) | .sub d n s => .sub (ρ d) (ρ n) (s.ren ρ) | .subs d n s => .subs (ρ d) (ρ n) (s.ren ρ)
@@ -37,9 +39,10 @@ theorem Ren.inj (ρ : Ren) {a b : R} : ρ.to a = ρ.to b ↔ a = b :=
   | .adds d n m k => .adds (ρ d) (ρ n) (ρ m) k | .mul d n m => .mul (ρ d) (ρ n) (ρ m) | .xor d n m => .xor (ρ d) (ρ n) (ρ m)
   | .shl z d n k => .shl z (ρ d) (ρ n) k | .shlb d k => .shlb (ρ d) k | .sar d n k => .sar (ρ d) (ρ n) k
   | .ctz d n => .ctz (ρ d) (ρ n) | .clz d n => .clz (ρ d) (ρ n) | .rbit d n => .rbit (ρ d) (ρ n)
-  | .inc z d => .inc z (ρ d) | .dec d => .dec (ρ d) | .shr z d n k => .shr z (ρ d) (ρ n) k
+  | .inc z d => .inc z (ρ d) | .dec z d => .dec z (ρ d) | .or d n m => .or (ρ d) (ρ n) (ρ m) | .shr z d n k => .shr z (ρ d) (ρ n) k
   | .low z d n k => .low z (ρ d) (ρ n) k | .lows z d n k => .lows z (ρ d) (ρ n) k | .ext d n k => .ext (ρ d) (ρ n) k
-  | .cmp z a s => .cmp z (ρ a) (s.ren ρ) | .tst z a => .tst z (ρ a) | .bt n => .bt (ρ n) | .csel z d n m => .csel z (ρ d) (ρ n) (ρ m)
+  | .cmp z a s => .cmp z (ρ a) (s.ren ρ) | .cmpb a b => .cmpb (ρ a) (ρ b) | .tst z a => .tst z (ρ a) | .tsts a b => .tsts (ρ a) (ρ b) | .bt n => .bt (ρ n)
+  | .csel c z d n m => .csel (c.ren ρ) z (ρ d) (ρ n) (ρ m)
   | .ld w d a => .ld w (ρ d) (a.ren ρ) | .ldlo w d a => .ldlo w (ρ d) (a.ren ρ) | .bfi w d n => .bfi w (ρ d) (ρ n)
   | .st w a s => .st w (a.ren ρ) (ρ s) | .sti a n => .sti (a.ren ρ) n | .cmpm w r a => .cmpm w (ρ r) (a.ren ρ) | .xorm d a => .xorm (ρ d) (a.ren ρ)
   | .ldx d a => .ldx d (a.ren ρ) | .stx a s => .stx (a.ren ρ) s | .stxa a s => .stxa (a.ren ρ) s
@@ -57,22 +60,22 @@ theorem Ren.inj (ρ : Ren) {a b : R} : ρ.to a = ρ.to b ↔ a = b :=
 
 theorem get_ren (ρ : R → R) (s : St) (r : R) : (s.ren ρ).get r = s.get (ρ r) := by cases r <;> rfl
 theorem set_same (s : St) (d : R) (v : Nat) : (∀ x, (s.set d v).getx x = s.getx x) ∧ (s.set d v).zf = s.zf ∧ (s.set d v).cf = s.cf ∧
-    (s.set d v).m = s.m ∧ (s.set d v).rt = s.rt := by
-  cases d <;> exact ⟨fun x => by cases x <;> rfl, rfl, rfl, rfl, rfl⟩
+    (s.set d v).m = s.m ∧ (s.set d v).rt = s.rt ∧ (s.set d v).lf = s.lf := by
+  cases d <;> exact ⟨fun x => by cases x <;> rfl, rfl, rfl, rfl, rfl, rfl⟩
 theorem set_ren (ρ : Ren) (s : St) (d : R) (v : Nat) : (s.set (ρ.to d) v).ren ρ.to = (s.ren ρ.to).set d v := by
-  obtain ⟨a1, a2, a3, a4, a5⟩ := set_same s (ρ.to d) v
-  obtain ⟨b1, b2, b3, b4, b5⟩ := set_same (s.ren ρ.to) d v
-  refine St.same (fun r => ?_) (fun x => ?_) (a2.trans b2.symm) (a3.trans b3.symm) (a4.trans b4.symm) (a5.trans b5.symm)
+  obtain ⟨a1, a2, a3, a4, a5, a6⟩ := set_same s (ρ.to d) v
+  obtain ⟨b1, b2, b3, b4, b5, b6⟩ := set_same (s.ren ρ.to) d v
+  refine St.same (fun r => ?_) (fun x => ?_) (a2.trans b2.symm) (a3.trans b3.symm) (a6.trans b6.symm) (a4.trans b4.symm) (a5.trans b5.symm)
   · rw [get_ren, get_set, get_set, get_ren]; simp only [ρ.inj]
   · exact ((show ((s.set (ρ.to d) v).ren ρ.to).getx x = (s.set (ρ.to d) v).getx x by cases x <;> rfl).trans (a1 x)).trans
       ((show s.getx x = (s.ren ρ.to).getx x by cases x <;> rfl).trans (b1 x).symm)
-theorem fl_ren (ρ : R → R) (s : St) (z c) : (s.fl z c).ren ρ = (s.ren ρ).fl z c := by
-  refine St.same (fun r => ?_) (fun x => by cases x <;> rfl) rfl rfl rfl rfl
-  have : ∀ (r : R), (s.fl z c).get r = s.get r := fun r => by cases r <;> rfl
+theorem fl_ren (ρ : R → R) (s : St) (z c l) : (s.fl z c l).ren ρ = (s.ren ρ).fl z c l := by
+  refine St.same (fun r => ?_) (fun x => by cases x <;> rfl) rfl rfl rfl rfl rfl
+  have : ∀ (r : R), (s.fl z c l).get r = s.get r := fun r => by cases r <;> rfl
   rw [get_ren, this]
 theorem setx_ren (ρ : R → R) (s : St) (d : X) (v) : (s.setx d v).ren ρ = (s.ren ρ).setx d v := by
   have : ∀ (r : R), (s.setx d v).get r = s.get r := fun r => by cases d <;> cases r <;> rfl
-  refine St.same (fun r => ?_) (fun x => by cases d <;> cases x <;> rfl) (by cases d <;> rfl) (by cases d <;> rfl) (by cases d <;> rfl) (by cases d <;> rfl)
+  refine St.same (fun r => ?_) (fun x => by cases d <;> cases x <;> rfl) (by cases d <;> rfl) (by cases d <;> rfl) (by cases d <;> rfl) (by cases d <;> rfl) (by cases d <;> rfl)
   rw [get_ren, this]; cases d <;> cases r <;> rfl
 theorem src_ren (ρ : R → R) (s : St) (x : Src) : s.src (x.ren ρ) = (s.ren ρ).src x := by
   cases x with
@@ -83,9 +86,11 @@ theorem ea_ren (ρ : R → R) (s : St) (a : Adr) : s.ea (a.ren ρ) = (s.ren ρ).
   cases x <;> simp only [St.ea, St.idx, get_ren]
 theorem m_ren (ρ : R → R) (s : St) (m rt) : { s with m := m, rt := rt }.ren ρ = { s.ren ρ with m := m, rt := rt } := by
   have : ∀ (r : R), ({ s with m := m, rt := rt } : St).get r = s.get r := fun r => by cases r <;> rfl
-  refine St.same (fun r => ?_) (fun x => by cases x <;> rfl) rfl rfl rfl rfl
+  refine St.same (fun r => ?_) (fun x => by cases x <;> rfl) rfl rfl rfl rfl rfl
   rw [get_ren, this]
 
+theorem holds_ren (ρ : R → R) (s : St) (c : Cond) : holds s (c.ren ρ) = holds (s.ren ρ) c := by
+  cases c <;> simp only [holds, get_ren]
 theorem next_ren (ρ : Ren) (W : World) (s : St) (i : I) : (next W s (i.ren ρ.to)).ren ρ.to = next W (s.ren ρ.to) i := by
   have m := fun v => m_ren ρ.to s v s.rt
   cases i
@@ -94,12 +99,11 @@ theorem next_ren (ρ : Ren) (W : World) (s : St) (i : I) : (next W s (i.ren ρ.t
   case stx a x => exact (m _).trans (by rw [ea_ren])
   case stxa a x => exact (m _).trans (by rw [ea_ren])
   case result x => exact (m_ren ρ.to s s.m _).trans (by rw [src_ren])
+  case dec z d => cases z <;> simp only [next, fl_ren, set_ren, get_ren]
+  case csel c z d n m => have := holds_ren ρ.to s c; simp only [next, set_ren, get_ren, this]
   all_goals simp only [next, fl_ren, set_ren, setx_ren, src_ren, ea_ren, get_ren]
 theorem ok_ren (ρ : R → R) (W : World) (s : St) (i : I) (h : ok W (s.ren ρ) i) : ok W s (i.ren ρ) := by
-  cases i <;> simp only [ok, ea_ren, get_ren] at * <;> exact h
-theorem holds_ren (ρ : R → R) (s : St) (c : Cond) : holds s (c.ren ρ) = holds (s.ren ρ) c := by
-  cases c <;> simp only [holds, get_ren]
-
+  cases i <;> simp only [ok, ea_ren, get_ren, holds_ren] at * <;> exact h
 @[reducible] def Ln.goes {L : Type} : Ln L → Bool | .ret => false | _ => true
 /-- **A copy does what the routine does.** `x` is where the routine ends, and the copy goes on. -/
 theorem Run.embed {S L : Type} {sub : S → List (Ln S)} {code : L → List (Ln L)} {f : S → L} (ρ : Ren) (x : S) {W : World} {P Q : St → Prop}

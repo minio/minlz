@@ -32,8 +32,9 @@ structure Adr where
   k : Sc
 /-- 32 or 64 bits. A 32-bit operation looks at the low half of its operands and clears the high half of its result. -/
 inductive Sz | d | q
-/-- `odd r` is arm64's `TBNZ` of bit 0, and `even r` its `TBZ`. The others are of flags. -/
-inductive Cond | e | ne | b | ae | a | be | odd (r : R) | even (r : R)
+/-- `odd r` is arm64's `TBNZ` of bit 0, and `even r` its `TBZ`. The others are of flags, and `lt`, `ge`,
+`gt` and `le` take numbers of 32 bits as signed. -/
+inductive Cond | e | ne | b | ae | a | be | lt | ge | gt | le | odd (r : R) | even (r : R)
 /-- The arguments that the code loads. -/
 inductive Arg | dstBase | dstLen | srcBase | srcLen | tmp | s0 | r0
 
@@ -51,6 +52,8 @@ inductive I
   | adds (d n m : R) (k : Nat)
   /-- `d := n * m` and `d := n xor m`. -/
   | mul (d n m : R) | xor (d n m : R)
+  /-- `d := n or m`, in 32 bits. -/
+  | or (d n m : R)
   /-- `d := n * 2^k`, and the same in the low byte of `d`, whose other bytes stay. -/
   | shl (z : Sz) (d n : R) (k : Nat) | shlb (d : R) (k : Nat)
   /-- `d := n / 2^k`, of a number that is not negative. -/
@@ -58,18 +61,19 @@ inductive I
   /-- The number of zero bits at the low end, of a number that is not 0, and at the high end; and the bits in reverse. -/
   | ctz (d n : R) | clz (d n : R) | rbit (d n : R)
   /-- `dec` keeps the carry. -/
-  | inc (z : Sz) (d : R) | dec (d : R)
+  | inc (z : Sz) (d : R) | dec (z : Sz) (d : R)
   /-- `d := n / 2^k` -/
   | shr (z : Sz) (d n : R) (k : Nat)
   /-- `d := n % 2^k`. `lows` sets the zero flag, `low` leaves the flags undefined, and `ext` keeps them. The size makes no
   difference to the result, as `k` is below 32. -/
   | low (z : Sz) (d n : R) (k : Nat) | lows (z : Sz) (d n : R) (k : Nat) | ext (d n : R) (k : Nat)
-  /-- `cmp a s` sets the flags of `a - s`. `tst a` compares `a` with 0. -/
-  | cmp (z : Sz) (a : R) (s : Src) | tst (z : Sz) (a : R)
+  /-- `cmp a s` sets the flags of `a - s`, and `cmpb` those of the low bytes. `tst a` compares `a` with 0, and `tsts a b` the bits that `a` and `b`
+  have in common. -/
+  | cmp (z : Sz) (a : R) (s : Src) | cmpb (a b : R) | tst (z : Sz) (a : R) | tsts (a b : R)
   /-- The carry is bit 0 of `n`. -/
   | bt (n : R)
-  /-- `d := n` if the zero flag is set, and `m` if not. -/
-  | csel (z : Sz) (d n m : R)
+  /-- `d := n` if `c` holds, and `m` if not. -/
+  | csel (c : Cond) (z : Sz) (d n m : R)
   /-- `w` bytes, little-endian, zero-extended. -/
   | ld (w : Nat) (d : R) (a : Adr)
   /-- `w` bytes into the low end of `d`, whose other bytes stay: from memory, and from a register. -/
@@ -98,6 +102,8 @@ structure St where
   /-- The bytes 0 to 15 of each vector register. -/
   (x0 x1 x2 x3 x4 x5 : Nat → Byte)
   (zf cf : Option Bool)
+  /-- Whether the first operand of a compare in 32 bits was less, both taken as signed. -/
+  lf : Option Bool
   m : Nat → Byte
   /-- The result's slot. -/
   rt : Nat
@@ -120,7 +126,7 @@ namespace St
   | .x0 => { s with x0 := v } | .x1 => { s with x1 := v } | .x2 => { s with x2 := v } | .x3 => { s with x3 := v }
   | .x4 => { s with x4 := v } | .x5 => { s with x5 := v }
 @[reducible] def src (s : St) : Src → Nat | .r r => s.get r | .i n => n
-@[reducible] def fl (s : St) (z c : Option Bool) : St := { s with zf := z, cf := c }
+@[reducible] def fl (s : St) (z c : Option Bool) (l : Option Bool := none) : St := { s with zf := z, cf := c, lf := l }
 @[reducible] def idx (s : St) : Option R → Nat | some r => s.get r | none => 0
 @[reducible] def _root_.Minlz.Asm.Sc.mul : Sc → Nat → Nat | .x1, v => v | .x2, v => v * 2 | .x4, v => v * 4 | .x8, v => v * 8
 /-- Effective address, modulo 2^64. -/
@@ -130,6 +136,10 @@ end St
 /-- An operand, and a result. -/
 @[reducible] def Sz.opd : Sz → Nat → Nat | .d, v => v % W32 | .q, v => v
 @[reducible] def Sz.res : Sz → Nat → Nat | .d, v => v % W32 | .q, v => v % W64
+
+/-- Whether `a` is less than `b`, both signed numbers of 32 bits. No code here asks this of 64. -/
+@[reducible] def Sz.slt : Sz → Nat → Nat → Option Bool
+  | .d, a, b => some (decide ((a + 2147483648) % W32 < (b + 2147483648) % W32)) | .q, _, _ => none
 
 /-- The little-endian number in `w` bytes at `a`. -/
 def le (m : Nat → Byte) (a : Nat) : Nat → Nat
@@ -157,6 +167,14 @@ theorem shut_eq (v : Nat) : shut v = v := Classical.choose_spec (show ∃ x, x =
 @[irreducible] noncomputable def rbit (v : Nat) : Nat := shut (rev 64 v)
 @[irreducible] noncomputable def clz (v : Nat) : Nat := shut (tz 64 (rev 64 v))
 
+/-- Whether a condition holds, if the flags say so. -/
+@[reducible] def holds (s : St) : Cond → Option Bool
+  | .e => s.zf | .ne => s.zf.map (!·) | .b => s.cf | .ae => s.cf.map (!·)
+  | .be => s.cf.bind fun c => s.zf.map (c || ·) | .a => s.cf.bind fun c => s.zf.map fun z => !(c || z)
+  | .lt => s.lf | .ge => s.lf.map (!·)
+  | .le => s.lf.bind fun l => s.zf.map (l || ·) | .gt => s.lf.bind fun l => s.zf.map fun z => !(l || z)
+  | .odd r => some (decide (s.get r % 2 = 1)) | .even r => some (!decide (s.get r % 2 = 1))
+
 /-- What an instruction does where it is allowed. -/
 @[reducible] noncomputable def next (W : World) (s : St) : I → St
   | .mov z d x => s.set d (z.opd (s.src x))
@@ -172,6 +190,7 @@ theorem shut_eq (v : Nat) : shut v = v := Classical.choose_spec (show ∃ x, x =
   | .adds d n m k => (s.set d ((s.get n + s.get m * 2 ^ k) % W64)).fl none none
   | .mul d n m => (s.set d (s.get n * s.get m % W64)).fl none none
   | .xor d n m => (s.set d (s.get n ^^^ s.get m)).fl none none
+  | .or d n m => (s.set d ((s.get n ||| s.get m) % W32)).fl none none
   | .shl z d n k => (s.set d (z.res (s.get n * 2 ^ k))).fl none none
   | .shlb d k => (s.set d (lower 1 (s.get d) (s.get d * 2 ^ k % 256))).fl none none
   | .sar d n k => (s.set d (s.get n / 2 ^ k)).fl none none
@@ -179,15 +198,18 @@ theorem shut_eq (v : Nat) : shut v = v := Classical.choose_spec (show ∃ x, x =
   | .clz d n => s.set d (clz (s.get n))
   | .rbit d n => s.set d (rbit (s.get n))
   | .inc z d => (s.set d (z.res (s.get d + 1))).fl none none
-  | .dec d => (s.set d ((((s.get d : Int) - 1) % W64).toNat)).fl (some (decide (s.get d = 1))) s.cf
+  | .dec .q d => (s.set d ((((s.get d : Int) - 1) % W64).toNat)).fl (some (decide (s.get d = 1))) s.cf
+  | .dec .d d => (s.set d ((((s.get d : Int) - 1) % W32).toNat)).fl (some (decide (s.get d % W32 = 1))) s.cf
   | .shr z d n k => (s.set d (z.opd (s.get n) / 2 ^ k)).fl none none
   | .low _ d n k => (s.set d (s.get n % 2 ^ k)).fl none none
   | .lows _ d n k => (s.set d (s.get n % 2 ^ k)).fl (some (decide (s.get n % 2 ^ k = 0))) none
   | .ext d n k => s.set d (s.get n % 2 ^ k)
-  | .cmp z a x => s.fl (some (decide (z.opd (s.get a) = z.opd (s.src x)))) (some (decide (z.opd (s.get a) < z.opd (s.src x))))
+  | .cmp z a x => s.fl (some (decide (z.opd (s.get a) = z.opd (s.src x)))) (some (decide (z.opd (s.get a) < z.opd (s.src x)))) (z.slt (s.get a) (s.src x))
+  | .cmpb a b => s.fl (some (decide (s.get a % 256 = s.get b % 256))) (some (decide (s.get a % 256 < s.get b % 256)))
   | .tst z a => s.fl (some (decide (z.opd (s.get a) = 0))) none
+  | .tsts a b => s.fl (some (decide (s.get a &&& s.get b = 0))) none
   | .bt n => s.fl none (some (decide (s.get n % 2 = 1)))
-  | .csel z d n m => s.set d (z.opd (if s.zf = some true then s.get n else s.get m))
+  | .csel c z d n m => s.set d (z.opd (if holds s c = some true then s.get n else s.get m))
   | .ld w d a => s.set d (le s.m (s.ea a) w)
   | .ldlo w d a => s.set d (lower w (s.get d) (le s.m (s.ea a) w))
   | .bfi w d n => s.set d (lower w (s.get d) (s.get n % 256 ^ w))
@@ -215,13 +237,8 @@ theorem shut_eq (v : Nat) : shut v = v := Classical.choose_spec (show ∃ x, x =
   | .ctz _ n => s.get n ≠ 0
   | .stx a _ => Wr W (s.ea a) 16
   | .stxa a _ => Wr W (s.ea a) 16 ∧ s.ea a % 16 = 0
-  | .csel _ _ _ _ => s.zf ≠ none
+  | .csel c _ _ _ _ => holds s c ≠ none
   | _ => True
-
-@[reducible] def holds (s : St) : Cond → Option Bool
-  | .e => s.zf | .ne => s.zf.map (!·) | .b => s.cf | .ae => s.cf.map (!·)
-  | .be => s.cf.bind fun c => s.zf.map (c || ·) | .a => s.cf.bind fun c => s.zf.map fun z => !(c || z)
-  | .odd r => some (decide (s.get r % 2 = 1)) | .even r => some (!decide (s.get r % 2 = 1))
 
 /-- Run from here, the code reaches `RET`, never having done what is not allowed, in a state for which `Q` holds. That
 includes that it stops. -/

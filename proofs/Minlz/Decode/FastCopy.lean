@@ -44,7 +44,7 @@ theorem FastOk.nofetch (k : FastOk a W M N) (hr : r.length ≤ N) (h : Inv W M l
     cases a <;>
     · ud; xs; xj c
       · exact k.stop (h.same (by same) rfl)
-      · xs; have q := k.op (s := { s with r10 := s.r10 % 4, zf := some (decide (s.r10 % 4 = 0)), cf := none }) (by omega)
+      · xs; have q := k.op (s := { s with r10 := s.r10 % 4, zf := some (decide (s.r10 % 4 = 0)), cf := none, lf := none }) (by omega)
           (h.same (by same) rfl) ⟨f.dx, f.bx⟩ h1 (by om) (by om)
         xj c'
         · exact q.2 (by omega) (by om)

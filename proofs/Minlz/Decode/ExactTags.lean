@@ -236,11 +236,11 @@ theorem remain_copy_3_ok (k : ExactOk a W M N) (g : AtE W M last t r out s) (hr 
 
 theorem remain_copy_ok (k : ExactOk a W M N) (g : AtE W M last t r out s) (hr : r.length ≤ N) (h5 : t.toNat % 4 ≠ 0) (hd : s.dx = t.toNat % 4) :
     Does a W M (dec W.size last (t :: r) out) .remain_copy s := by
-  have G : ∀ z c, AtE W M last t r out { s with zf := z, cf := c } := fun _ _ => ⟨g.h.same (by same) rfl, g.bx⟩
+  have G : ∀ z c l, AtE W M last t r out { s with zf := z, cf := c, lf := l } := fun _ _ _ => ⟨g.h.same (by same) rfl, g.bx⟩
   cases a <;>
   · ud; xs; xj c
-    · exact remain_copy_1_ok k (G _ _) hr (by omega)
+    · exact remain_copy_1_ok k (G _ _ _) hr (by omega)
     xj c1
-    · exact remain_copy_2_ok k (G _ _) hr (by omega)
-    · exact .jmp (remain_copy_3_ok k (G _ _) hr (by omega))
+    · exact remain_copy_2_ok k (G _ _ _) hr (by omega)
+    · exact .jmp (remain_copy_3_ok k (G _ _ _) hr (by omega))
 end Minlz.Decode

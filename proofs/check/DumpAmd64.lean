@@ -4,11 +4,14 @@ import VerifiedGarbage.TCB.X86_64.Print
 /-! The Intel text of each proved amd64 instruction, for check/match.py: Verified Garbage's own, and ours for those that we add. -/
 open Minlz.Asm Minlz.AMD64
 open VG.X86_64 hiding Src Cond
+def cname : VC → String | .c c => c.name | .l => "l" | .ge => "ge" | .g => "g" | .le => "le"
 def text : VI → String
   | .vg i => "; ".intercalate (i.ins.map Ins.intel)
   | .bt0 r => s!"bt {r.name32}, 0"
-  | .cmove32 d n => s!"cmove {d.name32}, {n.name32}"
+  | .cmov32 c d n => s!"cmov{cname c} {d.name32}, {n.name32}"
   | .inc32 d => s!"inc {d.name32}"
+  | .dec32 d => s!"dec {d.name32}"
+  | .cmp8 a b => s!"cmp {a.name8}, {b.name8}"
   | .lea32 d m => s!"lea {d.name32}, {m.addr}"
   | .movb d m => s!"mov {d.name8}, BYTE PTR {m.addr}"
   | .movw d m => s!"mov {d.name16}, WORD PTR {m.addr}"
@@ -27,9 +30,9 @@ def text : VI → String
 def name {L : Type} [Repr L] (l : L) : String :=
   let one (w : String) := ((w.splitOn ".").getLast!.replace "(" "").replace ")" ""
   ".".intercalate (((toString (reprStr l)).split Char.isWhitespace).toList.map (one ·.toString) |>.filter (· ≠ ""))
-def line {L : Type} [Repr L] : Vn VI VG.X86_64.Cond L → String
-  | .i x => "i " ++ text x | .jcc c l => s!"jcc {c.name} {name l}" | .jmp l => s!"jmp {name l}" | .ret => "ret"
-def dump {L : Type} [Repr L] (fn : String) (ls : List L) (c : L → List (Vn VI VG.X86_64.Cond L)) : IO Unit :=
+def line {L : Type} [Repr L] : Vn VI VC L → String
+  | .i x => "i " ++ text x | .jcc c l => s!"jcc {cname c} {name l}" | .jmp l => s!"jmp {name l}" | .ret => "ret"
+def dump {L : Type} [Repr L] (fn : String) (ls : List L) (c : L → List (Vn VI VC L)) : IO Unit :=
   IO.print (s!"== {fn}\n" ++ String.join (ls.map fun l => s!"L {name l}\n" ++ String.join ((c l).map fun x => line x ++ "\n")))
 #eval dump "decodeBlockAsm" Minlz.Decode.Lab.all (vcode (Minlz.Decode.lay 24) (Minlz.Decode.code .amd64))
 open Minlz.Encode.Fast in

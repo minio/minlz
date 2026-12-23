@@ -207,12 +207,12 @@ theorem fast_copy_ok (k : FastOk a W M N) (g : At W M last t r out s) (hr : r.le
   have L : le s.m s.r8 4 = t.toNat + 256 * (b1.toNat + 256 * (b2.toNat + 256 * (b3.toNat + 256 * 0))) :=
     h.ld k.bufs (w := 4) (k := 0) rfl (by simp only [List.length_cons]; omega)
   simp only [List.length_cons] at hr
-  have G : ∀ z c, At W M last t (b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: r') out { s with r13 := le s.m s.r8 4, zf := z, cf := c } :=
-    fun _ _ => ⟨h.same (by same) rfl, ⟨f1, f2⟩, h1, h2, h3⟩
+  have G : ∀ z c l, At W M last t (b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: r') out { s with r13 := le s.m s.r8 4, zf := z, cf := c, lf := l } :=
+    fun _ _ _ => ⟨h.same (by same) rfl, ⟨f1, f2⟩, h1, h2, h3⟩
   cases a <;>
   · ud; xs; xj c
-    · exact fast_copy_1_ok k (G _ _) (by simp only [List.length_cons]; omega) (by omega) L
+    · exact fast_copy_1_ok k (G _ _ _) (by simp only [List.length_cons]; omega) (by omega) L
     xj c1
-    · exact fast_copy_2_ok k (G _ _) (by simp only [List.length_cons]; omega) (by omega) L
-    · exact .jmp (fast_copy_3_ok k (G _ _) (by simp only [List.length_cons]; omega) (by omega) L)
+    · exact fast_copy_2_ok k (G _ _ _) (by simp only [List.length_cons]; omega) (by omega) L
+    · exact .jmp (fast_copy_3_ok k (G _ _ _) (by simp only [List.length_cons]; omega) (by omega) L)
 end Minlz.Decode

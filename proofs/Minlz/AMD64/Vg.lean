@@ -6,7 +6,17 @@ right is checked again by check/check.py, which compares them with the machine c
 namespace Minlz.AMD64
 open Minlz.Asm
 open VG hiding Byte
-open VG.X86_64 hiding Src Cond
+open VG.X86_64 hiding Src Cond eval
+
+/-- Verified Garbage's conditions, and the signed ones, which it lacks. SDM Vol. 1, B.1: L is "less" and is SF xOR OF, and LE is "less or
+equal" and is (SF xOR OF) OR ZF. GE and G are their opposites. -/
+inductive VC | c (c : X86_64.Cond) | l | ge | g | le
+def eval : VC → State → Option Bool
+  | .c c, s => X86_64.eval c s
+  | .l, s => s.sf.bind fun a => s.of.map fun b => a != b
+  | .ge, s => s.sf.bind fun a => s.of.map fun b => a == b
+  | .le, s => s.sf.bind fun a => s.of.bind fun b => s.zf.map fun z => a != b || z
+  | .g, s => s.sf.bind fun a => s.of.bind fun b => s.zf.map fun z => a == b && !z
 
 /-- Verified Garbage's instructions, and the ones it lacks. -/
 inductive VI
@@ -14,10 +24,14 @@ inductive VI
   /-- `BT r32, 0`: "The CF flag contains the value of the selected bit. The ZF flag is unaffected. The OF, SF, AF, and PF flags are
   undefined." -/
   | bt0 (r : Reg)
-  /-- `CMOVE r32, r32`. The high half of the register is cleared even if the condition is false. "Flags Affected: None." -/
-  | cmove32 (d n : Reg)
+  /-- `CMOVcc r32, r32`. The high half of the register is cleared even if the condition is false. "Flags Affected: None." -/
+  | cmov32 (c : VC) (d n : Reg)
   /-- `INC r32`: "The CF flag is not affected. The OF, SF, ZF, AF, and PF flags are set according to the result." -/
   | inc32 (d : Reg)
+  /-- `DEC r32`: the same is said of its flags. -/
+  | dec32 (d : Reg)
+  /-- `CMP r8, r8`, of the low bytes. We leave OF, which nothing here reads, undefined. -/
+  | cmp8 (a b : Reg)
   /-- `LEA r32, m`: the 64-bit address, of which the low half is kept. "Flags Affected: None." -/
   | lea32 (d : Reg) (m : MemOp)
   /-- `MOV r8, m8` and `MOV r16, m16`: the other bits of the register stay (Vol. 1, 3.4.1.1). "Flags Affected: None." -/
@@ -48,11 +62,16 @@ def cmpFlags {n : Nat} (s : State) (a b : BitVec n) : State :=
 def vexec : VI → State → Option State
   | .vg i, s => exec i s
   | .bt0 r, s => some (s.setFlags (some ((s.gpr r).getLsbD 0)) none s.zf none)
-  | .cmove32 d n, s => s.zf.map fun z => s.setReg32 d ((s.gpr (if z then n else d)).setWidth 32)
+  | .cmov32 c d n, s => (eval c s).map fun z => s.setReg32 d ((s.gpr (if z then n else d)).setWidth 32)
   | .inc32 d, s =>
     let a := (s.gpr d).setWidth 32
     let r := a + 1
     some ((s.setFlags s.cf (some (addOverflow a 1 r)) (some (r == 0)) (some r.msb)).setReg32 d r)
+  | .dec32 d, s =>
+    let a := (s.gpr d).setWidth 32
+    let r := a - 1
+    some ((s.setFlags s.cf (some (subOverflow a 1 r)) (some (r == 0)) (some r.msb)).setReg32 d r)
+  | .cmp8 a b, s => some (cmpFlags s ((s.gpr a).setWidth 8) ((s.gpr b).setWidth 8))
   | .lea32 d m, s => some (s.setReg32 d ((s.ea m).setWidth 32))
   | .movb d m, s => (s.load8 (s.ea m)).map fun b => s.setReg d ((s.gpr d).extractLsb' 8 (64 - 8) ++ b)
   | .movw d m, s => (s.load16 (s.ea m)).map fun b => s.setReg d ((s.gpr d).extractLsb' 16 (64 - 16) ++ b)
@@ -90,6 +109,10 @@ def src (L : Lay) : Src → Option X86_64.Src
     | none => (reg q).map .reg
   | .i n => if n < 2147483648 then some (.imm (BitVec.ofNat 32 n)) else none
 
+def ctrans : Cond → Option VC
+  | .e => some (.c .e) | .ne => some (.c .ne) | .b => some (.c .b) | .ae => some (.c .ae) | .a => some (.c .a) | .be => some (.c .be)
+  | .lt => some .l | .ge => some .ge | .gt => some .g | .le => some .le | _ => none
+
 /-- What the instruction is, in a function that uses the stack as `L` says. -/
 def trans (L : Lay) : I → Option VI
   | .mov .q d (.i n) => do if n < 18446744073709551616 then some (.vg (.movImm64 (← reg d) (BitVec.ofNat 64 n))) else none
@@ -113,7 +136,12 @@ def trans (L : Lay) : I → Option VI
   | .ctz d n => do some (.tzcnt (← reg d) (← reg n))
   | .inc .q d => do some (.vg (.inc (← reg d)))
   | .inc .d d => do some (.inc32 (← reg d))
-  | .dec d => do some (.vg (.dec (← reg d)))
+  | .dec .q d => do some (.vg (.dec (← reg d)))
+  | .dec .d d => do some (.dec32 (← reg d))
+  | .xor d n m => do if d = n then some (.vg (.alu .xor (← reg d) (.reg (← reg m)))) else none
+  | .or d n m => do if d = n then some (.vg (.alu32 .or (← reg d) (.reg (← reg m)))) else none
+  | .cmpb a b => do some (.cmp8 (← reg a) (← reg b))
+  | .tsts a b => do some (.vg (.alu .test (← reg a) (.reg (← reg b))))
   | .shr .q d n k => do if d = n ∧ 1 ≤ k ∧ k ≤ 63 then some (.vg (.shift .shr (← reg d) k)) else none
   | .shr .d d n k => do if d = n ∧ 1 ≤ k ∧ k ≤ 31 then some (.vg (.shift32 .shr (← reg d) k)) else none
   | .lows .q d n k => do if d = n ∧ k < 32 then some (.vg (.alu .and (← reg d) (.imm (BitVec.ofNat 32 (2 ^ k - 1))))) else none
@@ -125,8 +153,8 @@ def trans (L : Lay) : I → Option VI
   | .tst .q a => do some (.vg (.alu .test (← reg a) (.reg (← reg a))))
   | .tst .d a => do some (.vg (.alu32 .test (← reg a) (.reg (← reg a))))
   | .bt n => do some (.bt0 (← reg n))
-  | .csel .q d n m => do if d = m then some (.vg (.cmov .e (← reg d) (.reg (← reg n)))) else none
-  | .csel .d d n m => do if d = m then some (.cmove32 (← reg d) (← reg n)) else none
+  | .csel .e .q d n m => do if d = m then some (.vg (.cmov .e (← reg d) (.reg (← reg n)))) else none
+  | .csel c .d d n m => do if d = m then some (.cmov32 (← ctrans c) (← reg d) (← reg n)) else none
   | .ld 1 d a => do some (.vg (.movzx8 (← reg d) (← adr a)))
   | .ld 2 d a => do some (.vg (.movzx16 (← reg d) (← adr a)))
   | .ld 4 d a => do some (.vg (.mov32 (← reg d) (.mem (← adr a))))
@@ -151,12 +179,9 @@ def trans (L : Lay) : I → Option VI
   | .result (.r n) => do some (.vg (.store (spOp (L.sp + L.ret)) (← reg n)))
   | _ => none
 
-def ctrans : Cond → Option X86_64.Cond
-  | .e => some .e | .ne => some .ne | .b => some .b | .ae => some .ae | .a => some .a | .be => some .be | _ => none
-
 /-- Every step is one instruction. -/
 def one (L : Lay) (i : I) : Option (List VI) := (trans L i).map ([·])
 /-- A listing in Verified Garbage's instructions, and that every line has them. -/
-def vcode {Lab : Type} (L : Lay) (code : Lab → List (Ln Lab)) (l : Lab) : List (Vn VI X86_64.Cond Lab) := trs (one L) ctrans (code l)
+def vcode {Lab : Type} (L : Lay) (code : Lab → List (Ln Lab)) (l : Lab) : List (Vn VI VC Lab) := trs (one L) ctrans (code l)
 def Whole {Lab : Type} (L : Lay) (code : Lab → List (Ln Lab)) : Prop := ∀ l, ((code l).all fun x => (x.tr (one L) ctrans).isSome) = true
 end Minlz.AMD64

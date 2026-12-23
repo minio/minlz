@@ -102,6 +102,7 @@ theorem next_same {W : World} {s : St} {i : I} (o : ok W s i) {a : Nat} (h : ¬ 
   case stxa => exact key o.1
   case result => rfl
   case ldx x _ => cases x <;> rfl
+  case dec z d => cases z <;> simp only [next, (set_same _ _ _).2.2.2.1]
   all_goals simp only [next, (set_same _ _ _).2.2.2.1]
 theorem Run.same {Lab : Type} {code : Lab → List (Ln Lab)} {W : World} {Q : St → Prop} {c s} (r : Run code W Q c s) :
     Run code W (fun t => Q t ∧ ∀ a, ¬ Wr W a 1 → t.m a = s.m a) c s := by

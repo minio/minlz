@@ -47,7 +47,7 @@ scale=lambda k:f'.x{k or 1}'
 class Amd64:
     N={r:'.'+r.lower() for r in('AX','BX','CX','DX','SI','DI','BP','R8','R9','R10','R11','R12','R13','R14','R15')}|{f'X{i}':f'.x{i}' for i in range(6)}
     N|={r+'L':'.'+r.lower()+'x' for r in 'ABCD'}   # Go's names of the low bytes
-    C=dict(JE='e',JEQ='e',JZ='e',JNE='ne',JNZ='ne',JB='b',JC='b',JAE='ae',JNC='ae',JA='a',JBE='be',JNA='be')
+    C=dict(JE='e',JEQ='e',JZ='e',JNE='ne',JNZ='ne',JB='b',JC='b',JAE='ae',JNC='ae',JA='a',JBE='be',JNA='be',JL='lt',JGE='ge',JG='gt',JLE='le')
     def reg(s,o): return SLOT[o] if o in SLOT else s.N[o]
     def src(s,o): return f'(.i {num(o)})' if o[0]=='$' else f'(.r {s.reg(o)})'
     def adr(s,o):
@@ -79,6 +79,8 @@ class Amd64:
         if o in('LEAQ','LEAL'): return f'.lea {z} {reg(a[1])} {adr(a[0])}'
         if o in('ADDQ','ADDL'): return f'.add {z} {reg(a[1])} {reg(a[1])} {src(a[0])}'
         if o in('CMPB','CMPW','CMPL','CMPQ') and mem(a[0]): return f'.cmpm {dict(B=1,W=2,L=4,Q=8)[o[3]]} {reg(a[1])} {adr(a[0])}'
+        if o=='CMPB' and not mem(a[1]) and a[1][0]!='$': return f'.cmpb {reg(a[0])} {reg(a[1])}'
+        if o=='ORL': return f'.or {reg(a[1])} {reg(a[1])} {reg(a[0])}'
         if o=='SUBL': return f'.subs32 {reg(a[1])} {reg(a[1])} {src(a[0])}'
         if o=='IMULQ': return f'.mul {reg(a[1])} {reg(a[1])} {reg(a[0])}'
         if o in('SHLQ','SHLL'): return f'.shl {z} {reg(a[1])} {reg(a[1])} {num(a[0])}'
@@ -88,20 +90,22 @@ class Amd64:
         if o=='XORQ' and mem(a[0]): return f'.xorm {reg(a[1])} {adr(a[0])}'
         if o=='SUBQ': return f'.subs {reg(a[1])} {reg(a[1])} {src(a[0])}'
         if o in('INCQ','INCL'): return f'.inc {z} {reg(a[0])}'
-        if o=='DECQ': return f'.dec {reg(a[0])}'
+        if o in('DECQ','DECL'): return f'.dec {z} {reg(a[0])}'
         if o in('SHRQ','SHRL'): return f'.shr {z} {reg(a[1])} {reg(a[1])} {num(a[0])}'
         if o in('ANDQ','ANDL'): assert bits(a[0])<=31; return f'.lows {z} {reg(a[1])} {reg(a[1])} {bits(a[0])}'
         if o in('CMPQ','CMPL'): return f'.cmp {z} {reg(a[0])} {src(a[1])}'
+        if o=='TESTQ' and a[0]!=a[1]: return f'.tsts {reg(a[0])} {reg(a[1])}'
         if o in('TESTQ','TESTL'): assert a[0]==a[1]; return f'.tst {z} {reg(a[0])}'
         if o=='BTL': assert num(a[0])==0; return f'.bt {reg(a[1])}'
+        if o=='XORQ' and a[0]!=a[1]: return f'.xor {reg(a[1])} {reg(a[1])} {reg(a[0])}'
         if o in('XORQ','XORL'): assert a[0]==a[1]; return f'.zero {z} {reg(a[0])}'
-        if o in('CMOVQEQ','CMOVLEQ'): z=dict(Q='.q',L='.d')[o[4]]; return f'.csel {z} {reg(a[1])} {reg(a[0])} {reg(a[1])}'
+        if o[:4]=='CMOV': return f'.csel .{dict(EQ="e",LT="lt",GE="ge",LE="le")[o[5:]]} {dict(Q=".q",L=".d")[o[4]]} {reg(a[1])} {reg(a[0])} {reg(a[1])}'
         assert 0,(o,a)
 
 class Arm64:
     N=dict(zip([f'R{i}' for i in(0,1,2,3,5,6,7,8,9,10,11,12,13,14,15,16)],
       ['.'+r for r in('ax','cx','dx','bx','si','di','r8','r9','r10','r11','r12','r13','r14','r15','t1','t2')]))|dict(R19='.f2',R20='.f3',R21='.f0',R22='.f1',R23='.f4')|{'F0':'.x0','F1':'.x1'}
-    C=dict(BEQ='e',BNE='ne',BLO='b',BHS='ae',BHI='a',BLS='be')
+    C=dict(BEQ='e',BNE='ne',BLO='b',BHS='ae',BHI='a',BLS='be',BLT='lt',BGE='ge',BGT='gt',BLE='le')
     reg=Amd64.reg; src=Amd64.src
     def adr(s,o):
         m=re.fullmatch(r'(-?\d+)?\((R\d+)\)(?:\((R\d+)(?:<<([123]))?\))?',o); assert m and not(m[1] and m[3]),o
@@ -135,8 +139,10 @@ class Arm64:
         if o in('AND','ANDW'): return f'.low {z} {reg(a[2])} {reg(a[1])} {bits(a[0])}'
         if o=='ANDS': return f'.lows {z} {reg(a[2])} {reg(a[1])} {bits(a[0])}'
         if o in('CMP','CMPW'): return f'.cmp {z} {reg(a[1])} {src(a[0])}'
+        if o=='TST' and a[0]!=a[1]: return f'.tsts {reg(a[1])} {reg(a[0])}'
         if o in('TST','TSTW'): assert a[0]==a[1]; return f'.tst {z} {reg(a[0])}'
-        if o in('CSEL','CSELW'): assert a[0]=='EQ'; return f'.csel {z} {reg(a[3])} {reg(a[1])} {reg(a[2])}'
+        if o=='ORRW' and a[0][0]!='$': return f'.or {reg(a[2])} {reg(a[1])} {reg(a[0])}'
+        if o in('CSEL','CSELW'): return f'.csel .{dict(EQ="e",LT="lt",GE="ge",LE="le")[a[0]]} {z} {reg(a[3])} {reg(a[1])} {reg(a[2])}'
         if o=='BFI': assert num(a[0])==0 and num(a[2]) in(8,16); return f'.bfi {num(a[2])//8} {reg(a[3])} {reg(a[1])}'
         assert 0,(o,a)
 
