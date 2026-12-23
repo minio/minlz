@@ -1,6 +1,7 @@
 import Minlz.Decode.Tac
 /-! The blocks that copy a fixed number of loads and stores, for literals and for copies that do not overlap. -/
 namespace Minlz.Decode
+open Minlz.Asm
 variable {a : Arch}
 set_option maxHeartbeats 1000000
 theorem fast_lit_0_copy_memmove_move_8through16 : Copies a keepL (·.r8) (·.r12) (fun _ => 16) 1 16 .fast_lit_0_copy_memmove_move_8through16 .fast_litcopy_done := by copies

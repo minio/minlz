@@ -1,11 +1,12 @@
 import Minlz.Decode.ExactLit
 /-! The exact loop: copies, from the tag. -/
 namespace Minlz.Decode
+open Minlz.Asm
 open Minlz.Block (num length)
 set_option maxHeartbeats 2000000
 variable {a : Arch} {W : World} {M : Nat → Byte} {N last off n j : Nat} {r out : Bytes} {s s' : St} {t b1 b2 b3 : Byte}
 
-theorem Cpd.to {m m' D S S' n n'} (c : Cpd W m m' D S n) (h : S' = S) (h' : n' = n) : Cpd W m m' D S' n' := by
+theorem _root_.Minlz.Asm.Cpd.to {m m' D S S' n n'} (c : Cpd W m m' D S n) (h : S' = S) (h' : n' = n) : Cpd W m m' D S' n' := by
   subst h h'; exact c
 
 theorem take2 (r : Bytes) (h : 2 ≤ r.length) : ∃ b1 b2 r', r = b1 :: b2 :: r' := by

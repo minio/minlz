@@ -1,6 +1,7 @@
 import Minlz.Decode.ExactOps
 /-! The exact loop: its end, its top, and its literals and repeats, which have the same tags. -/
 namespace Minlz.Decode
+open Minlz.Asm
 open Minlz.Block (num length)
 set_option maxHeartbeats 2000000
 variable {a : Arch} {W : World} {M : Nat → Byte} {N last off n : Nat} {r out : Bytes} {s s' : St} {t : Byte}

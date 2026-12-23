@@ -1,0 +1,129 @@
+import Minlz.Tac
+/-! Code that is a copy of other code, with its registers and labels renamed. avo writes out the same routine, such as the one for
+literals, at every place that needs it, with the registers that are free there. Each routine is proved once, and `Run.embed` says
+that what is proved of it holds of its copies. -/
+namespace Minlz.Asm
+
+theorem get_set (s : St) (d r : R) (n : Nat) : (s.set d n).get r = if r = d then n else s.get r := by
+  cases d <;> cases r <;> rfl
+theorem St.same {s t : St} (g : ∀ r, s.get r = t.get r) (x : ∀ r, s.getx r = t.getx r) (z : s.zf = t.zf) (c : s.cf = t.cf) (m : s.m = t.m)
+    (rt : s.rt = t.rt) : s = t := by
+  cases s; cases t
+  have g0 := g .ax; have g1 := g .bx; have g2 := g .cx; have g3 := g .dx; have g4 := g .si; have g5 := g .di; have g6 := g .r8
+  have g7 := g .r9; have g8 := g .r10; have g9 := g .r11; have g10 := g .r12; have g11 := g .r13; have g12 := g .r14; have g13 := g .r15
+  have g14 := g .bp; have g15 := g .t1; have g16 := g .t2; have g17 := g .f0; have g18 := g .f1; have g19 := g .f2; have g20 := g .f3
+  have g21 := g .f4
+  have x0 := x .x0; have x1 := x .x1; have x2 := x .x2; have x3 := x .x3; have x4 := x .x4; have x5 := x .x5
+  dsimp only at *
+  subst_vars; rfl
+
+/-! ### Renaming -/
+/-- The registers of the copy, and the way back. -/
+structure Ren where
+  to : R → R
+  inv : R → R
+  inv_to : ∀ r, inv (to r) = r
+
+theorem Ren.inj (ρ : Ren) {a b : R} : ρ.to a = ρ.to b ↔ a = b :=
+  ⟨fun h => by rw [← ρ.inv_to a, h, ρ.inv_to], fun h => by rw [h]⟩
+
+@[reducible] def Src.ren (ρ : R → R) : Src → Src | .r q => .r (ρ q) | .i n => .i n
+@[reducible] def Adr.ren (ρ : R → R) (a : Adr) : Adr := { a with b := ρ a.b, x := match a.x with | none => none | some x => some (ρ x) }
+@[reducible] def Cond.ren (ρ : R → R) : Cond → Cond | .odd r => .odd (ρ r) | .even r => .even (ρ r) | c => c
+@[reducible] def I.ren (ρ : R → R) : I → I
+  | .mov z d s => .mov z (ρ d) (s.ren ρ) | .zero z d => .zero z (ρ d) | .lea z d a => .lea z (ρ d) (a.ren ρ)
+  | .add z d n s => .add z (ρ d) (ρ n) (s.ren ρ) | .sub d n s => .sub (ρ d) (ρ n) (s.ren ρ) | .subs d n s => .subs (ρ d) (ρ n) (s.ren ρ)
+  | .sub32 d n s => .sub32 (ρ d) (ρ n) (s.ren ρ) | .subs32 d n s => .subs32 (ρ d) (ρ n) (s.ren ρ)
+  | .adds d n m k => .adds (ρ d) (ρ n) (ρ m) k | .mul d n m => .mul (ρ d) (ρ n) (ρ m) | .xor d n m => .xor (ρ d) (ρ n) (ρ m)
+  | .shl z d n k => .shl z (ρ d) (ρ n) k | .shlb d k => .shlb (ρ d) k | .sar d n k => .sar (ρ d) (ρ n) k
+  | .ctz d n => .ctz (ρ d) (ρ n) | .clz d n => .clz (ρ d) (ρ n) | .rbit d n => .rbit (ρ d) (ρ n)
+  | .inc z d => .inc z (ρ d) | .dec d => .dec (ρ d) | .shr z d n k => .shr z (ρ d) (ρ n) k
+  | .low z d n k => .low z (ρ d) (ρ n) k | .lows z d n k => .lows z (ρ d) (ρ n) k | .ext d n k => .ext (ρ d) (ρ n) k
+  | .cmp z a s => .cmp z (ρ a) (s.ren ρ) | .tst z a => .tst z (ρ a) | .bt n => .bt (ρ n) | .csel z d n m => .csel z (ρ d) (ρ n) (ρ m)
+  | .ld w d a => .ld w (ρ d) (a.ren ρ) | .ldlo w d a => .ldlo w (ρ d) (a.ren ρ) | .bfi w d n => .bfi w (ρ d) (ρ n)
+  | .st w a s => .st w (a.ren ρ) (ρ s) | .sti a n => .sti (a.ren ρ) n | .cmpm w r a => .cmpm w (ρ r) (a.ren ρ) | .xorm d a => .xorm (ρ d) (a.ren ρ)
+  | .ldx d a => .ldx d (a.ren ρ) | .stx a s => .stx (a.ren ρ) s | .stxa a s => .stxa (a.ren ρ) s
+  | .arg d a => .arg (ρ d) a | .result s => .result (s.ren ρ)
+@[reducible] def Ln.ren {S L : Type} (ρ : R → R) (f : S → L) : Ln S → Ln L
+  | .i j => .i (j.ren ρ) | .jcc c l => .jcc (c.ren ρ) (f l) | .jmp l => .jmp (f l) | .ret => .ret
+
+/-- The state as the routine sees it. -/
+@[reducible] def St.ren (ρ : R → R) (s : St) : St :=
+  { s with
+    ax := s.get (ρ .ax), bx := s.get (ρ .bx), cx := s.get (ρ .cx), dx := s.get (ρ .dx), si := s.get (ρ .si), di := s.get (ρ .di)
+    r8 := s.get (ρ .r8), r9 := s.get (ρ .r9), r10 := s.get (ρ .r10), r11 := s.get (ρ .r11), r12 := s.get (ρ .r12), r13 := s.get (ρ .r13)
+    r14 := s.get (ρ .r14), r15 := s.get (ρ .r15), bp := s.get (ρ .bp), t1 := s.get (ρ .t1), t2 := s.get (ρ .t2), f0 := s.get (ρ .f0)
+    f1 := s.get (ρ .f1), f2 := s.get (ρ .f2), f3 := s.get (ρ .f3), f4 := s.get (ρ .f4) }
+
+theorem get_ren (ρ : R → R) (s : St) (r : R) : (s.ren ρ).get r = s.get (ρ r) := by cases r <;> rfl
+theorem set_same (s : St) (d : R) (v : Nat) : (∀ x, (s.set d v).getx x = s.getx x) ∧ (s.set d v).zf = s.zf ∧ (s.set d v).cf = s.cf ∧
+    (s.set d v).m = s.m ∧ (s.set d v).rt = s.rt := by
+  cases d <;> exact ⟨fun x => by cases x <;> rfl, rfl, rfl, rfl, rfl⟩
+theorem set_ren (ρ : Ren) (s : St) (d : R) (v : Nat) : (s.set (ρ.to d) v).ren ρ.to = (s.ren ρ.to).set d v := by
+  obtain ⟨a1, a2, a3, a4, a5⟩ := set_same s (ρ.to d) v
+  obtain ⟨b1, b2, b3, b4, b5⟩ := set_same (s.ren ρ.to) d v
+  refine St.same (fun r => ?_) (fun x => ?_) (a2.trans b2.symm) (a3.trans b3.symm) (a4.trans b4.symm) (a5.trans b5.symm)
+  · rw [get_ren, get_set, get_set, get_ren]; simp only [ρ.inj]
+  · exact ((show ((s.set (ρ.to d) v).ren ρ.to).getx x = (s.set (ρ.to d) v).getx x by cases x <;> rfl).trans (a1 x)).trans
+      ((show s.getx x = (s.ren ρ.to).getx x by cases x <;> rfl).trans (b1 x).symm)
+theorem fl_ren (ρ : R → R) (s : St) (z c) : (s.fl z c).ren ρ = (s.ren ρ).fl z c := by
+  refine St.same (fun r => ?_) (fun x => by cases x <;> rfl) rfl rfl rfl rfl
+  have : ∀ (r : R), (s.fl z c).get r = s.get r := fun r => by cases r <;> rfl
+  rw [get_ren, this]
+theorem setx_ren (ρ : R → R) (s : St) (d : X) (v) : (s.setx d v).ren ρ = (s.ren ρ).setx d v := by
+  have : ∀ (r : R), (s.setx d v).get r = s.get r := fun r => by cases d <;> cases r <;> rfl
+  refine St.same (fun r => ?_) (fun x => by cases d <;> cases x <;> rfl) (by cases d <;> rfl) (by cases d <;> rfl) (by cases d <;> rfl) (by cases d <;> rfl)
+  rw [get_ren, this]; cases d <;> cases r <;> rfl
+theorem src_ren (ρ : R → R) (s : St) (x : Src) : s.src (x.ren ρ) = (s.ren ρ).src x := by
+  cases x with
+  | r q => exact (get_ren ρ s q).symm
+  | i => rfl
+theorem ea_ren (ρ : R → R) (s : St) (a : Adr) : s.ea (a.ren ρ) = (s.ren ρ).ea a := by
+  obtain ⟨b, x, d, n, k⟩ := a
+  cases x <;> simp only [St.ea, St.idx, get_ren]
+theorem m_ren (ρ : R → R) (s : St) (m rt) : { s with m := m, rt := rt }.ren ρ = { s.ren ρ with m := m, rt := rt } := by
+  have : ∀ (r : R), ({ s with m := m, rt := rt } : St).get r = s.get r := fun r => by cases r <;> rfl
+  refine St.same (fun r => ?_) (fun x => by cases x <;> rfl) rfl rfl rfl rfl
+  rw [get_ren, this]
+
+theorem next_ren (ρ : Ren) (W : World) (s : St) (i : I) : (next W s (i.ren ρ.to)).ren ρ.to = next W (s.ren ρ.to) i := by
+  have m := fun v => m_ren ρ.to s v s.rt
+  cases i
+  case st w a r => exact (m _).trans (by rw [ea_ren, ← get_ren ρ.to s r])
+  case sti a n => exact (m _).trans (by rw [ea_ren])
+  case stx a x => exact (m _).trans (by rw [ea_ren])
+  case stxa a x => exact (m _).trans (by rw [ea_ren])
+  case result x => exact (m_ren ρ.to s s.m _).trans (by rw [src_ren])
+  all_goals simp only [next, fl_ren, set_ren, setx_ren, src_ren, ea_ren, get_ren]
+theorem ok_ren (ρ : R → R) (W : World) (s : St) (i : I) (h : ok W (s.ren ρ) i) : ok W s (i.ren ρ) := by
+  cases i <;> simp only [ok, ea_ren, get_ren] at * <;> exact h
+theorem holds_ren (ρ : R → R) (s : St) (c : Cond) : holds s (c.ren ρ) = holds (s.ren ρ) c := by
+  cases c <;> simp only [holds, get_ren]
+
+@[reducible] def Ln.goes {L : Type} : Ln L → Bool | .ret => false | _ => true
+/-- **A copy does what the routine does.** `x` is where the routine ends, and the copy goes on. -/
+theorem Run.embed {S L : Type} {sub : S → List (Ln S)} {code : L → List (Ln L)} {f : S → L} (ρ : Ren) (x : S) {W : World} {P Q : St → Prop}
+    (hx : sub x = [.ret]) (hc : ∀ l, l = x ∨ code (f l) = (sub l).map (.ren ρ.to f)) (hr : ∀ l, l = x ∨ (sub l).all Ln.goes = true)
+    {c t} (h : Run sub W P c t) (k : ∀ u : St, P (u.ren ρ.to) → Run code W Q (code (f x)) u) :
+    ∀ s : St, s.ren ρ.to = t → c.all Ln.goes = true → Run code W Q (c.map (.ren ρ.to f)) s := by
+  have go : ∀ {l : S} {s : St}, (∀ s' : St, s'.ren ρ.to = s.ren ρ.to → (sub l).all Ln.goes = true → Run code W Q ((sub l).map (.ren ρ.to f)) s') →
+      Run sub W P (sub l) (s.ren ρ.to) → Run code W Q (code (f l)) s := by
+    intro l s ih h
+    by_cases e : l = x
+    · subst e; rw [hx] at h; cases h with | ret h => exact k s h
+    · rw [(hc l).resolve_left e]; exact ih s rfl ((hr l).resolve_left e)
+  induction h with
+  | ret _ => intro s _ n; simp at n
+  | i o _ ih =>
+    intro s e n; subst e
+    exact .i (ok_ren _ _ _ _ o) (ih _ (next_ren ρ W s _) (by simp only [List.all_cons, Bool.and_eq_true] at n; exact n.2))
+  | jmp h ih => intro s e _; subst e; exact .jmp (go ih h)
+  | taken o h ih => intro s e _; subst e; exact .taken ((holds_ren _ _ _).trans o) (go ih h)
+  | not o _ ih => intro s e n; subst e; exact .not ((holds_ren _ _ _).trans o) (ih _ rfl (by simp only [List.all_cons, Bool.and_eq_true] at n; exact n.2))
+/-- The same from a label. -/
+theorem Run.call {S L : Type} {sub : S → List (Ln S)} {code : L → List (Ln L)} {f : S → L} (ρ : Ren) (x : S) {W : World} {P Q : St → Prop}
+    (hx : sub x = [.ret]) (hc : ∀ l, l = x ∨ code (f l) = (sub l).map (.ren ρ.to f)) (hr : ∀ l, l = x ∨ (sub l).all Ln.goes = true)
+    (l : S) (hl : l ≠ x) (s : St) (h : Run sub W P (sub l) (s.ren ρ.to)) (k : ∀ u : St, P (u.ren ρ.to) → Run code W Q (code (f x)) u) :
+    Run code W Q (code (f l)) s := by
+  rw [(hc l).resolve_left hl]; exact h.embed ρ x hx hc hr k s rfl ((hr l).resolve_left hl)
+end Minlz.Asm

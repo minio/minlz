@@ -1,4 +1,6 @@
 /.lake/
 /lake-manifest.json
-# check/gen_decode.py generates it from the assembly.
+__pycache__/
+# check/check.py generates these from the assembly.
 Code.lean
+/Minlz/Encode/Routines.lean

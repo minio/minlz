@@ -1,6 +1,7 @@
 import Minlz.Decode.FastCopy
 /-! The fast loop's copies, continued: long ones, those that overlap, and the checks before all of them. -/
 namespace Minlz.Decode
+open Minlz.Asm
 set_option maxHeartbeats 1000000
 variable {a : Arch} {W : World} {M : Nat → Byte} {N last off n : Nat} {r out : Bytes} {s t : St}
 

@@ -33,18 +33,20 @@ if not have():
 print('models: Verified Garbage at',VG[:12])
 
 # Each listing, and what writes it from which files.
-LISTINGS=[('Decode/Code','gen_decode.py','asm_amd64.s','asm_arm64.s')]
+ASM=('asm_amd64.s','asm_arm64.s')
+LISTINGS=[('Decode/Code','gen_decode.py'),('Encode/Routines','gen_encode.py','routines'),('Encode/Fast/Code','gen_encode.py','Fast')]
 for out,gen,*a in LISTINGS:
     out=f'Minlz/{out}.lean'
-    r=subprocess.run([sys.executable,'-I','check/'+gen,*('../'+x for x in a)],capture_output=True,text=True)
-    if r.returncode: die(f'{gen} does not know something in {" or ".join(a)}:',r.stderr.strip().split('\n')[-1])
+    r=subprocess.run([sys.executable,'-I','check/'+gen,*('../'+x for x in ASM),*a],capture_output=True,text=True)
+    if r.returncode: die(f'{gen} does not know something in {" or ".join(ASM)}:',r.stderr.strip().split('\n')[-1])
     if os.path.exists(out) and r.stdout==open(out).read(): continue
-    open(out,'w').write(r.stdout); print('wrote',out,'from',*a)
+    open(out,'w').write(r.stdout); print('wrote',out,'from',*ASM)
 print('listings: up to date with the assembly')
 
 # The proved functions: the architecture, the name, and the size of the frame that Go adds.
-FUNCS=[('amd64','decodeBlockAsm',8),('arm64','decodeBlockAsm',0)]
-THEOREMS=['Minlz.AMD64.decodeBlock_vg','Minlz.ARM64.decodeBlock_vg']
+ENCODERS=['encodeFastBlockAsm64K','encodeFastBlockAsm16K','encodeFastBlockAsm4K','encodeFastBlockAsm1K']
+FUNCS=[('amd64','decodeBlockAsm',8),*(('amd64',f,40) for f in ENCODERS),('arm64','decodeBlockAsm',0),*(('arm64',f,64) for f in ENCODERS)]
+THEOREMS=[f'Minlz.{a}.{f}_vg' for a in('AMD64','ARM64') for f in['decodeBlock',*ENCODERS]]
 MOD='github.com/minio/minlz'
 def go(arch,*a): return subprocess.run(['go',*a],cwd='..',env=dict(os.environ,GOARCH=arch,GOOS='linux',CGO_ENABLED='0'),check=True,stdout=subprocess.PIPE,text=True).stdout
 asm=set()

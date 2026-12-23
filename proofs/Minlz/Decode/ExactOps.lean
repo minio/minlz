@@ -1,6 +1,7 @@
 import Minlz.Decode.ExactCopy
 /-! The exact loop, from a tag to the copy. Unlike the fast loop, it checks before each load that the block goes on. -/
 namespace Minlz.Decode
+open Minlz.Asm
 open Minlz.Block (num length)
 set_option maxHeartbeats 2000000
 variable {a : Arch} {W : World} {M : Nat → Byte} {N last off n j : Nat} {r out : Bytes} {s s' : St} {t b1 b2 b3 : Byte}

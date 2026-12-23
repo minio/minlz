@@ -1,7 +1,8 @@
-import Minlz.AMD64.Vg
+import Minlz.AMD64.Decode
+import Minlz.AMD64.Encode
 import VerifiedGarbage.TCB.X86_64.Print
 /-! The Intel text of each proved amd64 instruction, for check/match.py: Verified Garbage's own, and ours for those that we add. -/
-open Minlz.Decode Minlz.AMD64
+open Minlz.Asm Minlz.AMD64
 open VG.X86_64 hiding Src Cond
 def text : VI → String
   | .vg i => "; ".intercalate (i.ins.map Ins.intel)
@@ -14,9 +15,26 @@ def text : VI → String
   | .movdqa m x => s!"movdqa XMMWORD PTR {m.addr}, xmm{x.num}"
   | .movzxb d n => s!"movzx {d.name32}, {n.name8}"
   | .movzxw d n => s!"movzx {d.name32}, {n.name16}"
-def name {L : Type} [Repr L] (l : L) : String := ((reprStr l).splitOn ".").getLast!
+  | .cmpm8 m r => s!"cmp BYTE PTR {m.addr}, {r.name8}"
+  | .cmpm16 m r => s!"cmp WORD PTR {m.addr}, {r.name16}"
+  | .cmpm32 m r => s!"cmp DWORD PTR {m.addr}, {r.name32}"
+  | .cmpm64 m r => s!"cmp QWORD PTR {m.addr}, {r.name}"
+  | .movbi m n => s!"mov BYTE PTR {m.addr}, {n.toNat}"
+  | .shlb d k => s!"shl {d.name8}, {k}"
+  | .sar d k => s!"sar {d.name}, {k}"
+  | .tzcnt d n => s!"tzcnt {d.name}, {n.name}"
+/-- A label, as one word: that of a routine written out in an encoder has two parts. -/
+def name {L : Type} [Repr L] (l : L) : String :=
+  let one (w : String) := ((w.splitOn ".").getLast!.replace "(" "").replace ")" ""
+  ".".intercalate (((toString (reprStr l)).split Char.isWhitespace).toList.map (one ·.toString) |>.filter (· ≠ ""))
 def line {L : Type} [Repr L] : Vn VI VG.X86_64.Cond L → String
   | .i x => "i " ++ text x | .jcc c l => s!"jcc {c.name} {name l}" | .jmp l => s!"jmp {name l}" | .ret => "ret"
 def dump {L : Type} [Repr L] (fn : String) (ls : List L) (c : L → List (Vn VI VG.X86_64.Cond L)) : IO Unit :=
   IO.print (s!"== {fn}\n" ++ String.join (ls.map fun l => s!"L {name l}\n" ++ String.join ((c l).map fun x => line x ++ "\n")))
-#eval dump "decodeBlockAsm" Lab.all vcode
+#eval dump "decodeBlockAsm" Minlz.Decode.Lab.all (vcode (Minlz.Decode.lay 24) (Minlz.Decode.code .amd64))
+open Minlz.Encode.Fast in
+#eval do
+  let enc (fn : String) (p : Par) := dump fn Lab.all (vcode enc (code p .amd64))
+  enc "encodeFastBlockAsm64K" FastBlockAsm64K; enc "encodeFastBlockAsm16K" FastBlockAsm16K
+  enc "encodeFastBlockAsm4K" FastBlockAsm4K; enc "encodeFastBlockAsm1K" FastBlockAsm1K
+

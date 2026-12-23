@@ -4,10 +4,11 @@ import Minlz.Decode.By64
 import Minlz.Decode.Overlap
 /-! The copies of the fast loop, from the checks of offset and length to the next tag. -/
 namespace Minlz.Decode
+open Minlz.Asm
 set_option maxHeartbeats 1000000
 variable {a : Arch} {W : World} {M : Nat → Byte} {N last off n : Nat} {r out : Bytes} {s t : St}
 
-abbrev World.size (W : World) : Nat := W.hi - W.lo
+abbrev _root_.Minlz.Asm.World.size (W : World) : Nat := W.hi - W.lo
 
 theorem Inv.same (h : Inv W M last r out s) (e : Same [.ax, .cx, .si, .di, .r8, .r9] s t) (m : t.m = s.m) : Inv W M last r out t :=
   h.adv 0 last (by omega) e.2.2.2.2.1 (e.2.2.2.2.2.1.trans h.r9) h.last ⟨e.1, e.2.1, e.2.2.1, e.2.2.2.1, trivial⟩ m

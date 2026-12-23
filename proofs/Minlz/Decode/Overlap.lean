@@ -1,6 +1,7 @@
 import Minlz.Decode.Onward
 /-! The fast loop's copies that overlap: 1, 2 or 3 back, 4 to 15, and 16 or more. -/
 namespace Minlz.Decode
+open Minlz.Asm
 set_option maxHeartbeats 1000000
 variable {a : Arch} {W : World} {Q : St → Prop} {m0 : Nat → Byte} {D off n : Nat}
 

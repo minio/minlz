@@ -2,6 +2,7 @@ import Minlz.Decode.ExactTags
 import Minlz.Decode.FastOps
 /-! All of `decodeBlockAsm`, on the small machine: both loops, by induction on what is left of the block, and the entry. -/
 namespace Minlz.Decode
+open Minlz.Asm
 open Minlz.Block (decode)
 set_option maxHeartbeats 1000000
 variable {a : Arch} {W : World} {M : Nat → Byte}

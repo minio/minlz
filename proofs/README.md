@@ -4,9 +4,13 @@ These are machine-checked proofs, in [Lean](https://lean-lang.org), that MinLZ's
 every input and not only those that a test or a fuzzer tries. The directory has its own `go.mod` so that `go get` does not
 download it.
 
-Proved so far: `decodeBlockAsm`, for amd64 and for arm64 (`decodeBlock_vg`, in `Minlz/AMD64/Decode.lean` and
-`Minlz/ARM64/Decode.lean`). It returns, and it reads and writes nothing but the memory it is given: not one byte past `src` or
-`dst`. If the block is valid it returns 0 and `dst` holds what the block decodes to. If not, it returns 1.
+Proved so far, each for amd64 and for arm64, in the `Decode.lean` and `Encode.lean` of `Minlz/AMD64` and `Minlz/ARM64`:
+
+- `decodeBlockAsm`. It returns, and it reads and writes nothing but the memory it is given: not one byte past `src` or `dst`. If
+  the block is valid it returns 0 and `dst` holds what the block decodes to. If not, it returns 1.
+- `encodeFastBlockAsm64K`, `16K`, `4K` and `1K`, for inputs of 33 bytes to 64 KiB. They return, and touch nothing but the memory
+  they are given. They return 0, or the length of a block that decodes to the input, is not larger than it, and has every length in
+  its shortest form. How well they compress is not covered: always returning 0 would also satisfy this.
 
 `check/unproved.txt` names every other assembly function. Nothing here is about those.
 
@@ -14,10 +18,12 @@ Proved so far: `decodeBlockAsm`, for amd64 and for arm64 (`decodeBlock_vg`, in `
 
 A proof is worth no more than the statement it proves. Lean checks everything else, so these are the parts to read:
 
-- What a block means: `Minlz/Spec/Block.lean`, which follows [SPEC.md](../SPEC.md) 2 to 2.5.2.
-- What the function is given and promises: `Pre` and `Done`, in `Minlz/Link.lean`. They assume that `dst`, `src` and the
-  arguments do not overlap, that `dst` is shorter than 4 GiB, and that `dst` and `src` lie where an operating system puts them:
-  not in the first 20 bytes, and ending below 2^48.
+- What a block means: `Minlz/Spec/Block.lean`, which follows [SPEC.md](../SPEC.md) 2 to 2.5.2. What an encoder must give back:
+  `Encodes`, in `Minlz/Spec/Encode.lean`.
+- What a function is given and promises: `Pre` and `Done`, in `Minlz/Decode/Abi.lean` and `Minlz/Encode/Abi.lean`. They assume
+  that the buffers, the arguments and the stack do not overlap, and that the buffers lie where an operating system puts them, ending
+  below 2^48. The decoder's `dst` is shorter than 4 GiB, and neither of its buffers starts in the first 20 bytes. An encoder's table
+  is empty, its `dst` is at most 3 bytes shorter than its `src`, and there is no dictionary.
 - What the instructions do: the models of x86-64 and arm64 in
   [pyca/verified-garbage](https://github.com/pyca/verified-garbage), which `check.py` fetches at the commit that it names. The
   instructions that they lack (`VI` and `VC`, in the `Vg.lean` of each architecture) and the rules for jumps (`VRun`, in
@@ -47,9 +53,10 @@ faster needs no review of its correctness beyond a passing `check.py`. A change 
 
 | Files | About |
 |---|---|
-| `Minlz/Spec` | What a block means, and what an encoder must give back, on which nothing rests yet |
-| `Minlz/Decode` | `decodeBlockAsm`: one listing and one proof for both architectures, on a small model of the instructions (`Machine.lean`) |
-| `Minlz/Link.lean` | What the two architectures share: that the small model is a true picture of theirs |
+| `Minlz/Spec` | What a block means, and what an encoder must give back |
+| `Minlz/Machine.lean`, `Tac.lean`, `Loops.lean`, `Embed.lean` | A small model of the instructions, on which each function has one listing and one proof for both architectures, and what the proofs share |
+| `Minlz/Decode`, `Minlz/Encode` | Those proofs. A routine that avo puts into many encoders is proved once, in `Minlz/Encode`, and `Encode/Fast` is the loop around them |
+| `Minlz/Link.lean`, `LinkBits.lean`, `Bits.lean` | What the two architectures share: that the small model is a true picture of theirs |
 | `Minlz/AMD64`, `Minlz/ARM64` | That each architecture's instructions do the steps of the small model, and what is proved of them |
 
 The structure follows the proofs of [pierrec/lz4#353](https://github.com/pierrec/lz4/pull/353).

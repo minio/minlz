@@ -1,60 +1,16 @@
 import Minlz.Decode.Tac
 /-! Copies that go forward from the first byte, which may overlap: the loops. -/
 namespace Minlz.Decode
+open Minlz.Asm
 set_option maxHeartbeats 1000000
 
-/-- Memory in the middle of a copy that began with `m0`: only `D` to `e` has changed, and up to `q` it is what should be there
-in the end, `G`. -/
-structure Ag (m0 m G : Nat → Byte) (D e q : Nat) : Prop where
-  new : ∀ i, D ≤ i → i < q → m i = G i
-  same : ∀ i, ¬ (D ≤ i ∧ i < e) → m i = m0 i
-theorem Ag.start {m0 G D e} : Ag m0 m0 G D e D := ⟨fun _ _ _ => by omega, fun _ _ => rfl⟩
-/-- A store at `a` of `w` bytes, of which the first `g` are right. -/
-theorem Ag.stg {m0 m G D e q a w v} (h : Ag m0 m G D e q) (g : Nat) (h1 : D ≤ a) (h2 : a + w ≤ e) (h3 : a ≤ q) (h4 : g ≤ w)
-    (hv : ∀ j, j < g → v j = G (a + j)) : Ag m0 (put m a w v) G D e (a + g) := by
-  refine ⟨fun i hi hq => ?_, fun i hi => ?_⟩ <;> simp only [put]
-  · split
-    · next c => rw [hv _ (by omega)]; congr 1; omega
-    · next c => exact h.new i hi (by omega)
-  · rw [ite_eq_right (by omega)]; exact h.same i hi
-theorem Ag.st {m0 m G D e q a w v} (h : Ag m0 m G D e q) (h1 : D ≤ a) (h2 : a + w ≤ e) (h3 : a ≤ q)
-    (hv : ∀ j, j < w → v j = G (a + j)) : Ag m0 (put m a w v) G D e (max q (a + w)) := by
-  refine ⟨fun i hi hq => ?_, fun i hi => ?_⟩ <;> simp only [put]
-  · split
-    · next c => rw [hv _ (by omega)]; congr 1; omega
-    · next c => exact h.new i hi (by omega)
-  · rw [ite_eq_right (by omega)]; exact h.same i hi
-theorem Ag.to {m0 m G D e q q'} (h : Ag m0 m G D e q) (k : q' ≤ q) : Ag m0 m G D e q' := ⟨fun i a b => h.new i a (by omega), h.same⟩
 /-- With an overlapping copy, what is before `D` is right too. -/
-theorem Ag.low {m0 m D off e q x} (h : Ag m0 m (spec m0 D off) D e q) (hx : x < q) : m x = spec m0 D off x := by
+theorem _root_.Minlz.Asm.Ag.low {m0 m D off e q x} (h : Ag m0 m (spec m0 D off) D e q) (hx : x < q) : m x = spec m0 D off x := by
   by_cases c : x < D
   · rw [spec_old c]; exact h.same x (by omega)
   · exact h.new x (by omega) hx
-theorem Ag.mtd {W m0 m D off e n} (h : Ag m0 m (spec m0 D off) D e (D + n)) (l : W.lo ≤ D) (l' : e ≤ W.hi) : Mtd W m0 m D off n :=
+theorem _root_.Minlz.Asm.Ag.mtd {W m0 m D off e n} (h : Ag m0 m (spec m0 D off) D e (D + n)) (l : W.lo ≤ D) (l' : e ≤ W.hi) : Mtd W m0 m D off n :=
   ⟨fun _ _ h2 => h.low h2, fun i h1 => h.same i (by omega)⟩
-theorem Ag.cpd {W m0 m D S e n} (h : Ag m0 m (fun i => m0 (i - D + S)) D e (D + n)) (l : W.lo ≤ D) (l' : e ≤ W.hi) : Cpd W m0 m D S n :=
-  ⟨fun i _ => (h.new _ (by omega) (by omega)).trans (congrArg m0 (by omega)), fun i _ h2 => h.same i (by omega), fun i h1 => h.same i (by omega)⟩
-theorem Run.cutg {Lab} {code : Lab → List (Ln Lab)} {W Q c} {s : St} {m0 G D e q} (h : Ag m0 s.m G D e q)
-    (k : ∀ m, Ag m0 m G D e q → Run code W Q c { s with m := m }) : Run code W Q c s := k s.m h
-
-theorem Run.cutgg {Lab} {code : Lab → List (Ln Lab)} {W Q c} {s : St} {m0 G D e a w v m} (h : Ag m0 m G D e a) (g : Nat)
-    (e' : s.m = put m a w v) (h1 : D ≤ a) (h2 : a + w ≤ e) (h4 : g ≤ w) (hv : ∀ j, j < g → v j = G (a + j))
-    (k : ∀ m, Ag m0 m G D e (a + g) → Run code W Q c { s with m := m }) : Run code W Q c s :=
-  k s.m (e' ▸ h.stg g h1 h2 (Nat.le_refl _) h4 hv)
-
-macro "part" : tactic => `(tactic|
-  ((try rw [byte_lower (by omega)]); (try rw [byte_low (by omega)]); (try rw [byte_le _ _ (by omega)]); try dsimp only))
-set_option hygiene false in
-/-- Runs to the next jump, and after each store keeps only what `hP` says of the memory. `v` proves the bytes stored. -/
-macro "xg" v:tactic : tactic => `(tactic|
-  repeat (x1; try (refine Run.cutg (Ag.st hP ?_ ?_ ?_ ?_) ?_
-                   · omega
-                   · omega
-                   · omega
-                   · intro j hj; part; $v
-                   intro m hP; dsimp only)))
-/-- The source is apart from where the copy goes. -/
-macro "apart" : tactic => `(tactic| (refine (Ag.same (by assumption) _ (by omega)).trans ?_; congr 1; omega))
 /-- The source is a multiple of `off` back, by `hk`, and in what is right already. -/
 macro "back" hk:term : tactic => `(tactic| (refine (Ag.low (by assumption) (by omega)).trans (spec_per (by assumption) $hk (by omega) (by omega))))
 

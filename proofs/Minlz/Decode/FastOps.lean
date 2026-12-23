@@ -1,6 +1,7 @@
 import Minlz.Decode.FastLit
 /-! The fast loop, from a tag to the copy: which operation it is, its lengths and its offset. -/
 namespace Minlz.Decode
+open Minlz.Asm
 open Minlz.Block (num length)
 set_option maxHeartbeats 2000000
 variable {a : Arch} {W : World} {M : Nat → Byte} {N last off n : Nat} {r r0 out : Bytes} {s s' : St} {t b1 b2 b3 b4 b5 b6 : Byte}
@@ -123,7 +124,7 @@ theorem fast_copy_2_ok (k : FastOk a W M N) (g : At W M last t (b1 :: b2 :: b3 :
       exact .jmp (fin 3 _ (by decide) (by decide) (by omega) (by same) rfl (by om) (by om) (by om))
 
 /-! ### Up to 4 literals before a copy: 4 bytes are copied, however many there are -/
-theorem Cpd.four {m : Nat → Byte} {D S S' k : Nat} (hk : k ≤ 4) (lo : W.lo ≤ D) (hi : D + 4 ≤ W.hi) (e : S' = S) :
+theorem _root_.Minlz.Asm.Cpd.four {m : Nat → Byte} {D S S' k : Nat} (hk : k ≤ 4) (lo : W.lo ≤ D) (hi : D + 4 ≤ W.hi) (e : S' = S) :
     Cpd W m (put m D 4 (byteOf (le m S' 4))) D S k := by
   subst e
   refine ⟨fun i hi => ?_, fun i _ h => ?_, fun i h => ?_⟩ <;> simp only [put]

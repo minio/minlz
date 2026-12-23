@@ -22,8 +22,7 @@ class Mismatch(Exception): pass
 
 class Arm64:
     objdump='aarch64-linux-gnu-objdump'; gas='aarch64-linux-gnu-as'; NOP=0xd503201f
-    # What Go adds to a function without a frame: nothing.
-    PRO={0:[]}; EPI={0:[0xd65f03c0]}
+    RET=0xd65f03c0
     @staticmethod
     def words(t): return {int(m[1],16):int(m[2],16) for m in re.finditer(r'^ +([0-9a-f]+):\t([0-9a-f]{8})',t,re.M)}
     def __init__(s,B,code,frame):
@@ -38,8 +37,10 @@ class Arm64:
             if s.M.get(a)!=w: raise Mismatch(what,hex(a),hex(s.M.get(a,0)),hex(w))
             s.used.add(a); a+=4
         return a
-    def pro(s,a): return s.seq(a,s.PRO[s.frame],'prologue')
-    def epi(s,a): return s.seq(a,s.EPI[s.frame],'ret')
+    # What Go adds to a function with a frame, which here is one that calls none: `str x30, [sp, #-frame]!`, `stur x29, [sp, #-8]` and
+    # `sub x29, sp, #8`; and at the end `add x29, sp, #frame-8` and `add sp, sp, #frame`. Nothing to one without.
+    def pro(s,a): return s.seq(a,[0xf8000ffe|(-s.frame&0x1ff)<<12,0xf81f83fd,0xd10023fd] if s.frame else [],'prologue')
+    def epi(s,a): return s.seq(a,[0x910003fd|(s.frame-8)<<10,0x910003ff|s.frame<<10,s.RET] if s.frame else [s.RET],'ret')
     def ins(s,a,k,r): return s.seq(a,[s.T[r]] if k=='t' else [int(x) for x in r.split()],r)
     @staticmethod
     def sx(v,b): return v-(1<<b) if v>>(b-1)&1 else v

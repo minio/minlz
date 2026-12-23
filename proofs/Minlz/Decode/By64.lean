@@ -1,5 +1,6 @@
 import Minlz.Decode.Onward
 namespace Minlz.Decode
+open Minlz.Asm
 set_option maxHeartbeats 1000000
 
 /-! ### amd64: 64 bytes at a time, for a copy from 64 or more back -/

@@ -1,6 +1,7 @@
 import Minlz.Decode.Tac
 /-! What holds between operations, and how it changes: when some of the block is read, after literals, and after a copy. -/
 namespace Minlz.Decode
+open Minlz.Asm
 /-! ### Between operations -/
 /-- What Go guarantees, and what the theorem assumes, of `dst` and `src`. -/
 structure Bufs (W : World) : Prop where
@@ -41,9 +42,6 @@ abbrev Does (a : Arch) (W : World) (M : Nat → Byte) (o : Option Bytes) (l : La
   Run (code a) W (Post W M o) (code a l) s
 
 variable {a : Arch} {W : World} {M : Nat → Byte} {last : Nat} {r out : Bytes} {s t : St}
-
-/-- `omega`, for a goal about the registers of a later state. -/
-macro "om" : tactic => `(tactic| first | omega | (dsimp only; done) | (dsimp only; omega))
 
 /-- `uc`, for `Does`. -/
 macro "ud" : tactic => `(tactic| (show Run _ _ _ _ _; uc))

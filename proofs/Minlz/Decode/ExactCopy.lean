@@ -1,6 +1,7 @@
 import Minlz.Decode.FastLit
 /-! The exact loop, which decodes the end of the block without reading or writing past anything: its copies. -/
 namespace Minlz.Decode
+open Minlz.Asm
 set_option maxHeartbeats 1000000
 variable {a : Arch} {W : World} {Q : St → Prop} {M m0 : Nat → Byte} {N last off n D : Nat} {r out : Bytes} {s t : St}
 
@@ -145,7 +146,7 @@ theorem prefix_17through32 : Copies .amd64 keepP (·.bx) (·.r11) (·.r11) 17 32
 theorem prefix_33through64 : Copies .amd64 keepP (·.bx) (·.r11) (·.r11) 33 64 .remain_overlap_prefix_memmove_move_33through64 .remain_copy_overlap_prefix_done := by copies1
 
 /-- `c` more bytes are right after they are copied from `p` back, a multiple of `off`. -/
-theorem Ag.grow {m m' p c q} (h : Ag m0 m (spec m0 D off) D W.hi q) (g : Mtd W m m' q p c) (o : 0 < off) (lo : W.lo ≤ D) (hD : D ≤ q)
+theorem _root_.Minlz.Asm.Ag.grow {m m' p c q} (h : Ag m0 m (spec m0 D off) D W.hi q) (g : Mtd W m m' q p c) (o : 0 < off) (lo : W.lo ≤ D) (hD : D ≤ q)
     (hp : 0 < p) (hc : c ≤ p) (hq : D + p ≤ q + off) (hoff : off ≤ D) (hk : Mul off p) : Ag m0 m' (spec m0 D off) D W.hi (q + c) := by
   refine ⟨fun i h1 h2 => ?_, fun i h1 => ?_⟩
   · rw [g.new i (by omega) h2]

@@ -1,11 +1,10 @@
 import Minlz.Link
 import VerifiedGarbage.TCB.X86_64.Isa
 /-! Verified Garbage's x86-64 machine: its `State`, `exec` and `eval`, unmodified. Trusted here: the instructions it does not have
-(`VI`), quoted from the Intel SDM, Vol. 2, and `trans`, which names the instructions of the decoder's steps. That the names are
-right is checked again by check/check.py, which compares them with the machine code. `Minlz.Decode.Machine` is only a means of
-proof. -/
+(`VI`), quoted from the Intel SDM, Vol. 2, and `trans`, which names the instructions of the steps of `Minlz.Machine`. That the names are
+right is checked again by check/check.py, which compares them with the machine code. `Minlz.Machine` is only a means of proof. -/
 namespace Minlz.AMD64
-open Minlz.Decode
+open Minlz.Asm
 open VG hiding Byte
 open VG.X86_64 hiding Src Cond
 
@@ -28,7 +27,24 @@ inductive VI
   | movdqa (m : MemOp) (x : XReg)
   /-- `MOVZX r32, r8` and `MOVZX r32, r16`. "Flags Affected: None." -/
   | movzxb (d n : Reg) | movzxw (d n : Reg)
+  /-- `CMP m, r` of 8, 16, 32 or 64 bits: "The comparison is performed by subtracting the second operand from the first operand and then
+  setting the status flags in the same manner as the SUB instruction." We leave OF, which nothing here reads, undefined. -/
+  | cmpm8 (m : MemOp) (r : Reg) | cmpm16 (m : MemOp) (r : Reg) | cmpm32 (m : MemOp) (r : Reg) | cmpm64 (m : MemOp) (r : Reg)
+  /-- `MOV m8, imm8`. "Flags Affected: None." -/
+  | movbi (m : MemOp) (n : BitVec 8)
+  /-- `SHL r8, imm8`, by 1 to 7. The other bits of the register stay. We leave all flags undefined. -/
+  | shlb (d : Reg) (k : Nat)
+  /-- `SAR r64, imm8`, by 1 to 63: "signed divide, rounding toward negative infinity". We leave all flags undefined. -/
+  | sar (d : Reg) (k : Nat)
+  /-- `TZCNT r64, r64`: "counts the number of trailing least significant zero bits in source operand". A processor without BMI1 runs `BSF
+  r64, r64` instead, which "searches the source operand for the least significant set bit" and leaves the register undefined "if the
+  content of the source operand is 0". The two agree on any other number, but for their flags, so 0 is a fault here, and all flags are
+  undefined. -/
+  | tzcnt (d n : Reg)
 
+/-- The flags of `a - b`, but for OF. -/
+def cmpFlags {n : Nat} (s : State) (a b : BitVec n) : State :=
+  s.setFlags (some (decide (a.toNat < b.toNat))) none (some (a - b == 0)) (some (a - b).msb)
 def vexec : VI → State → Option State
   | .vg i, s => exec i s
   | .bt0 r, s => some (s.setFlags (some ((s.gpr r).getLsbD 0)) none s.zf none)
@@ -43,36 +59,58 @@ def vexec : VI → State → Option State
   | .movdqa m x, s => if (s.ea m).toNat % 16 = 0 then s.store128 (s.ea m) (s.xmm x) else none
   | .movzxb d n, s => some (s.setReg32 d (((s.gpr n).setWidth 8).setWidth 32))
   | .movzxw d n, s => some (s.setReg32 d (((s.gpr n).setWidth 16).setWidth 32))
+  | .cmpm8 m r, s => (s.load8 (s.ea m)).map fun a => cmpFlags s a ((s.gpr r).setWidth 8)
+  | .cmpm16 m r, s => (s.load16 (s.ea m)).map fun a => cmpFlags s a ((s.gpr r).setWidth 16)
+  | .cmpm32 m r, s => (s.load32 (s.ea m)).map fun a => cmpFlags s a ((s.gpr r).setWidth 32)
+  | .cmpm64 m r, s => (s.load64 (s.ea m)).map fun a => cmpFlags s a (s.gpr r)
+  | .movbi m n, s => s.store8 (s.ea m) n
+  | .shlb d k, s => if 1 ≤ k ∧ k ≤ 7 then
+      some ((s.setFlags none none none none).setReg d ((s.gpr d).extractLsb' 8 (64 - 8) ++ ((s.gpr d).setWidth 8 <<< k))) else none
+  | .sar d k, s => if 1 ≤ k ∧ k ≤ 63 then some ((s.setFlags none none none none).setReg d ((s.gpr d).sshiftRight k)) else none
+  | .tzcnt d n, s => if s.gpr n ≠ 0 then some ((s.setFlags none none none none).setReg d (s.gpr n).ctz) else none
 
-/-- `arm64`'s scratch registers have no counterpart, and `trans` refuses them. -/
+/-- `arm64`'s scratch registers have no counterpart, and `trans` refuses them. `f0` to `f4` are slots at the stack pointer. -/
 def reg : R → Option Reg
   | .ax => some .rax | .bx => some .rbx | .cx => some .rcx | .dx => some .rdx | .si => some .rsi | .di => some .rdi
   | .r8 => some .r8 | .r9 => some .r9 | .r10 => some .r10 | .r11 => some .r11 | .r12 => some .r12 | .r13 => some .r13
-  | .r14 => some .r14 | .r15 => some .r15 | .bp => some .rbp | .t1 | .t2 => none
+  | .r14 => some .r14 | .r15 => some .r15 | .bp => some .rbp | _ => none
+def slot : R → Option Nat | .f0 => some 0 | .f1 => some 1 | .f2 => some 2 | .f3 => some 3 | .f4 => some 4 | _ => none
 def xreg : X → XReg | .x0 => .xmm0 | .x1 => .xmm1 | .x2 => .xmm2 | .x3 => .xmm3 | .x4 => .xmm4 | .x5 => .xmm5
 def adr (a : Adr) : Option MemOp := do
   let x ← match a.x with
     | none => some none
     | some x => (reg x).map some
-  some ⟨← reg a.b, x, 1, (a.d : Int) - a.n⟩
-/-- An operand; an immediate must fit in 31 bits, so that extending its sign does nothing. -/
-def src : Src → Option X86_64.Src
-  | .r q => (reg q).map .reg
-  | .i n => if n < 2147483648 then some (.imm (BitVec.ofNat 32 n)) else none
+  some ⟨← reg a.b, x, a.k.mul 1, (a.d : Int) - a.n⟩
 /-- `k(SP)` -/
 def spOp (k : Nat) : MemOp := ⟨.rsp, none, 1, (k : Int)⟩
+/-- An operand; an immediate must fit in 31 bits, so that extending its sign does nothing. -/
+def src (L : Lay) : Src → Option X86_64.Src
+  | .r q => match slot q with
+    | some k => if k < L.slots then some (.mem (spOp (8 * k))) else none
+    | none => (reg q).map .reg
+  | .i n => if n < 2147483648 then some (.imm (BitVec.ofNat 32 n)) else none
 
-/-- The frame is 8 bytes, below which Go saves BP, so that the arguments begin at 24(SP). -/
-def trans : I → Option VI
+/-- What the instruction is, in a function that uses the stack as `L` says. -/
+def trans (L : Lay) : I → Option VI
   | .mov .q d (.i n) => do if n < 18446744073709551616 then some (.vg (.movImm64 (← reg d) (BitVec.ofNat 64 n))) else none
-  | .mov .q d (.r n) => do some (.vg (.mov (← reg d) (.reg (← reg n))))
-  | .mov .d d (.r n) => do some (.vg (.mov32 (← reg d) (.reg (← reg n))))
-  | .zero d => do some (.vg (.alu .xor (← reg d) (.reg (← reg d))))
+  | .mov .q d (.r n) => match slot d with
+    | some k => do if k < L.slots then some (.vg (.store (spOp (8 * k)) (← reg n))) else none
+    | none => do some (.vg (.mov (← reg d) (← src L (.r n))))
+  | .mov .d d x => do some (.vg (.mov32 (← reg d) (← src L x)))
+  | .zero .q d => do some (.vg (.alu .xor (← reg d) (.reg (← reg d))))
+  | .zero .d d => do some (.vg (.alu32 .xor (← reg d) (.reg (← reg d))))
   | .lea .q d a => do some (.vg (.lea (← reg d) (← adr a)))
   | .lea .d d a => do some (.lea32 (← reg d) (← adr a))
-  | .add .q d n x => do if d = n then some (.vg (.alu .add (← reg d) (← src x))) else none
-  | .add .d d n x => do if d = n then some (.vg (.alu32 .add (← reg d) (← src x))) else none
-  | .subs d n x => do if d = n then some (.vg (.alu .sub (← reg d) (← src x))) else none
+  | .add .q d n x => do if d = n then some (.vg (.alu .add (← reg d) (← src L x))) else none
+  | .add .d d n x => do if d = n then some (.vg (.alu32 .add (← reg d) (← src L x))) else none
+  | .subs d n x => do if d = n then some (.vg (.alu .sub (← reg d) (← src L x))) else none
+  | .subs32 d n x => do if d = n then some (.vg (.alu32 .sub (← reg d) (← src L x))) else none
+  | .mul d n m => do if d = n then some (.vg (.imul (← reg d) (← reg m))) else none
+  | .shl .q d n k => do if d = n ∧ 1 ≤ k ∧ k ≤ 63 then some (.vg (.shift .shl (← reg d) k)) else none
+  | .shl .d d n k => do if d = n ∧ 1 ≤ k ∧ k ≤ 31 then some (.vg (.shift32 .shl (← reg d) k)) else none
+  | .shlb d k => do if 1 ≤ k ∧ k ≤ 7 then some (.shlb (← reg d) k) else none
+  | .sar d n k => do if d = n ∧ 1 ≤ k ∧ k ≤ 63 then some (.sar (← reg d) k) else none
+  | .ctz d n => do some (.tzcnt (← reg d) (← reg n))
   | .inc .q d => do some (.vg (.inc (← reg d)))
   | .inc .d d => do some (.inc32 (← reg d))
   | .dec d => do some (.vg (.dec (← reg d)))
@@ -82,8 +120,8 @@ def trans : I → Option VI
   | .lows .d d n k => do if d = n ∧ k < 32 then some (.vg (.alu32 .and (← reg d) (.imm (BitVec.ofNat 32 (2 ^ k - 1))))) else none
   | .ext d n 8 => do some (.movzxb (← reg d) (← reg n))
   | .ext d n 16 => do some (.movzxw (← reg d) (← reg n))
-  | .cmp .q a x => do some (.vg (.alu .cmp (← reg a) (← src x)))
-  | .cmp .d a x => do some (.vg (.alu32 .cmp (← reg a) (← src x)))
+  | .cmp .q a x => do some (.vg (.alu .cmp (← reg a) (← src L x)))
+  | .cmp .d a x => do some (.vg (.alu32 .cmp (← reg a) (← src L x)))
   | .tst .q a => do some (.vg (.alu .test (← reg a) (.reg (← reg a))))
   | .tst .d a => do some (.vg (.alu32 .test (← reg a) (.reg (← reg a))))
   | .bt n => do some (.bt0 (← reg n))
@@ -95,22 +133,30 @@ def trans : I → Option VI
   | .ld 8 d a => do some (.vg (.mov (← reg d) (.mem (← adr a))))
   | .ldlo 1 d a => do some (.movb (← reg d) (← adr a))
   | .ldlo 2 d a => do some (.movw (← reg d) (← adr a))
+  | .cmpm 1 n a => do some (.cmpm8 (← adr a) (← reg n))
+  | .cmpm 2 n a => do some (.cmpm16 (← adr a) (← reg n))
+  | .cmpm 4 n a => do some (.cmpm32 (← adr a) (← reg n))
+  | .cmpm 8 n a => do some (.cmpm64 (← adr a) (← reg n))
+  | .xorm d a => do some (.vg (.alu .xor (← reg d) (.mem (← adr a))))
   | .st 1 a n => do some (.vg (.store8 (← adr a) (← reg n)))
   | .st 2 a n => do some (.vg (.store16 (← adr a) (← reg n)))
   | .st 4 a n => do some (.vg (.store32 (← adr a) (← reg n)))
   | .st 8 a n => do some (.vg (.store (← adr a) (← reg n)))
+  | .sti a n => do some (.movbi (← adr a) (BitVec.ofNat 8 n))
   | .ldx d a => do some (.vg (.movdquLoad (xreg d) (← adr a)))
   | .stx a n => do some (.vg (.movdquStore (← adr a) (xreg n)))
   | .stxa a n => do some (.movdqa (← adr a) (xreg n))
-  | .arg d a => do some (.vg (.mov (← reg d) (.mem (spOp (24 + a.off)))))
-  | .result (.i n) => if n < 2147483648 then some (.vg (.storeImm (spOp 72) (BitVec.ofNat 32 n))) else none
+  | .arg d a => do if a.off + 8 ≤ L.args then some (.vg (.mov (← reg d) (.mem (spOp (L.sp + a.off))))) else none
+  | .result (.i n) => if n < 2147483648 then some (.vg (.storeImm (spOp (L.sp + L.ret)) (BitVec.ofNat 32 n))) else none
+  | .result (.r n) => do some (.vg (.store (spOp (L.sp + L.ret)) (← reg n)))
   | _ => none
 
 def ctrans : Cond → Option X86_64.Cond
   | .e => some .e | .ne => some .ne | .b => some .b | .ae => some .ae | .a => some .a | .be => some .be | _ => none
 
-/-- The decoder in Verified Garbage's instructions. `trans_all` says that none is dropped. -/
-def vcode (l : Lab) : List (Vn VI X86_64.Cond Lab) := (code .amd64 l).filterMap (·.tr trans ctrans)
-theorem trans_all (l : Lab) : ((code .amd64 l).all fun x => (x.tr trans ctrans).isSome) = true := by
-  cases l <;> decide +kernel
+/-- Every step is one instruction. -/
+def one (L : Lay) (i : I) : Option (List VI) := (trans L i).map ([·])
+/-- A listing in Verified Garbage's instructions, and that every line has them. -/
+def vcode {Lab : Type} (L : Lay) (code : Lab → List (Ln Lab)) (l : Lab) : List (Vn VI X86_64.Cond Lab) := trs (one L) ctrans (code l)
+def Whole {Lab : Type} (L : Lay) (code : Lab → List (Ln Lab)) : Prop := ∀ l, ((code l).all fun x => (x.tr (one L) ctrans).isSome) = true
 end Minlz.AMD64
