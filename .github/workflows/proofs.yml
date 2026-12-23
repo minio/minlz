@@ -1,0 +1,54 @@
+name: Proofs
+
+on:
+  push:
+    branches: [ main ]
+    paths: &paths [ 'proofs/**', '**.s', '**.go', 'go.mod', '.github/workflows/proofs.yml' ]
+  pull_request:
+    branches: [ main ]
+    paths: *paths
+
+permissions: read-all
+
+jobs:
+  # That the block assembly is what the proofs in proofs/ are about, and that they hold. See proofs/README.md.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+    - name: Set up Go
+      uses: actions/setup-go@v7.1.0
+      with:
+        go-version: 1.27.x
+
+    - name: Checkout code
+      uses: actions/checkout@v7.0.1
+
+    - name: Get what Lean has built before
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: proofs/.lake
+        key: proofs-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: proofs-
+
+    - name: Install Lean and binutils for arm64
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq binutils-aarch64-linux-gnu
+        curl -sSfL https://raw.githubusercontent.com/leanprover/elan/v4.5.0/elan-init.sh | sh -s -- -y --default-toolchain none
+        echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+    - name: Check
+      # Less than the job has, so that a run that is too slow still saves what it has built, and the next one goes on from there.
+      timeout-minutes: 330
+      env:
+        # How many files Lean checks at once. The two largest took over 14 GB together, and the machine has 16.
+        LEAN_NUM_THREADS: 1
+      run: proofs/check/check.py
+
+    - name: Keep what Lean has built
+      if: always()
+      uses: actions/cache/save@v6.1.0
+      with:
+        path: proofs/.lake
+        key: proofs-${{ github.run_id }}-${{ github.run_attempt }}
