@@ -56,6 +56,10 @@ func genSIMDRun(tab, ptab, lowb, iota, otab Mem) {
 	genSIMDCount("simdCountLLAVX2", scLL, scLit, 1, 3)
 	genSIMDCount("simdCountOffcAVX2", scOffc, scOff, 3, 7)
 	genSIMDCount("simdCountEscAVX2", scEsc, scNEsc, 7, 15)
+	genSIMDCount512("simdCountTokAVX512", scTok, 0, 0, 1)
+	genSIMDCount512("simdCountLLAVX512", scLL, scLit, 1, 3)
+	genSIMDCount512("simdCountOffcAVX512", scOffc, scOff, 3, 7)
+	genSIMDCount512("simdCountEscAVX512", scEsc, scNEsc, 7, 15)
 	kinds := []struct {
 		name        string
 		delta, flat bool
@@ -75,22 +79,7 @@ func genSIMDRun(tab, ptab, lowb, iota, otab Mem) {
 // last byte, and leaves the counts in the chunk. need is the offset of the number of values, or 0 for all of the stream.
 // The streams are counted in order: counted must be before, and becomes after if all values are valid, else 0.
 func genSIMDCount(name string, stream, need, before, after int) {
-	TEXT(name, NOSPLIT, "func(c *simdChunk)")
-	Doc(name+" counts a stream of c, after those before it, and leaves the counts in c.", "")
-	Pragma("noescape")
-	c := Load(Param("c"), GP64())
-	field := func(off int) Mem { return Mem{Base: c, Disp: off} }
-	p, n := GP64(), GP64()
-	if need == 0 {
-		MOVQ(field(stream+8), n)
-	} else {
-		CMPQ(field(scCounted), U8(before))
-		JNE(LabelRef(name + "_bad"))
-		MOVQ(field(need), n)
-		CMPQ(n, field(stream+8))
-		JHI(LabelRef(name + "_bad"))
-	}
-	MOVQ(field(stream), p)
+	field, p, n := simdCountStart(name, stream, need, before)
 
 	// adj is how much the bytes 1 that fill rows add to the sums, negated.
 	fill := stream == scLL || stream == scOffc
@@ -315,6 +304,33 @@ func genSIMDCount(name string, stream, need, before, after int) {
 		CMPL(m, U32(0xffffffff))
 		CMOVQNE(z, k)
 	}
+	simdCountEnd(name, need, k, field)
+}
+
+// simdCountStart generates the start of a function of genSIMDCount: the field of c at an offset, and the address and
+// the number of the values to count.
+func simdCountStart(name string, stream, need, before int) (field func(off int) Mem, p, n reg.GPVirtual) {
+	TEXT(name, NOSPLIT, "func(c *simdChunk)")
+	Doc(name+" counts a stream of c, after those before it, and leaves the counts in c.", "")
+	Pragma("noescape")
+	c := Load(Param("c"), GP64())
+	field = func(off int) Mem { return Mem{Base: c, Disp: off} }
+	p, n = GP64(), GP64()
+	if need == 0 {
+		MOVQ(field(stream+8), n)
+	} else {
+		CMPQ(field(scCounted), U8(before))
+		JNE(LabelRef(name + "_bad"))
+		MOVQ(field(need), n)
+		CMPQ(n, field(stream+8))
+		JHI(LabelRef(name + "_bad"))
+	}
+	MOVQ(field(stream), p)
+	return field, p, n
+}
+
+// simdCountEnd generates the end of a function of genSIMDCount. k is the new value of counted.
+func simdCountEnd(name string, need int, k reg.GPVirtual, field func(off int) Mem) {
 	MOVQ(k, field(scCounted))
 	VZEROUPPER()
 	RET()
@@ -323,6 +339,124 @@ func genSIMDCount(name string, stream, need, before, after int) {
 		MOVQ(U32(0), field(scCounted))
 		RET()
 	}
+}
+
+// genSIMDCount512 is genSIMDCount with AVX-512. The last 64 bytes are loaded masked, so lanes past the end are 0.
+func genSIMDCount512(name string, stream, need, before, after int) {
+	field, p, n := simdCountStart(name, stream, need, before)
+	zero, bad := ZMM(), K()
+	VPXORD(zero, zero, zero)
+	KXORQ(bad, bad, bad)
+	var acc []reg.VecVirtual
+	var c1, c2, c3, c4 reg.VecVirtual
+	// cnt counts the escapes of scLL, and the symbols of scOffc whose top 5 bits are 0.
+	var cnt reg.GPVirtual
+	switch stream {
+	case scTok:
+		acc = simdZeros512(4)
+		c1, c2, c3, c4 = simdConst(0x02020202), simdConst(0x01010101), simdConst(0x04040404), simdConst(0x3f3f3f3f)
+	case scOffc:
+		acc = simdZeros512(1)
+		c1 = simdConst(0x1f1f1f1f)
+	default:
+		acc = simdZeros512(1)
+	}
+	if stream == scLL || stream == scOffc {
+		cnt = GP64()
+		XORQ(cnt, cnt)
+	}
+	// The highest valid value. Escapes may be any value.
+	var most reg.VecVirtual
+	switch stream {
+	case scTok:
+		most = simdConst(0x87878787)
+	case scLL:
+		most = simdConst(0x21212121)
+	case scOffc:
+		most = simdConst(0xafafafaf)
+	}
+	TESTQ(n, n)
+	JZ(LabelRef(name + "_sums"))
+	Label(name + "_loop")
+	t, kv := simdStats512Load(p, n)
+	if most != nil {
+		k := K()
+		VPCMPUB(U8(6), most, t, k)
+		KORQ(k, bad, bad)
+	}
+	if cnt != nil {
+		// 0 isn't valid either.
+		k := K()
+		VPTESTNMB(t, t, kv, k)
+		KORQ(k, bad, bad)
+	}
+	x := ZMM()
+	switch stream {
+	case scTok:
+		VPSRLW(U8(2), t, x)
+		VPANDD(c4, x, x)
+		simdSum(x, zero, acc[0])
+		VPANDD(c1, t, x)
+		simdSum(x, zero, acc[1])
+		VPANDD(c2, t, x)
+		simdSum(x, zero, acc[2])
+		// Match length code 33 has bits 7 and 2.
+		VPSRLW(U8(5), t, x)
+		VPANDD(t, x, x)
+		VPANDD(c3, x, x)
+		simdSum(x, zero, acc[3])
+	case scLL:
+		k := K()
+		VPCMPEQB(most, t, k)
+		simdCount(k, cnt)
+		simdSum(t, zero, acc[0])
+	case scOffc:
+		VPSRLW(U8(3), t, x)
+		VPANDD(c1, x, x)
+		k := K()
+		VPTESTNMB(x, x, kv, k)
+		simdCount(k, cnt)
+		simdSum(x, zero, acc[0])
+	case scEsc:
+		simdSum(t, zero, acc[0])
+	}
+	simdStats512Next(p, n, name+"_loop")
+
+	Label(name + "_sums")
+	sum := make([]reg.GPVirtual, len(acc))
+	for i, v := range acc {
+		sum[i] = simdHSum512(v)
+	}
+	switch stream {
+	case scTok:
+		MOVQ(sum[0], field(scOut))
+		SHRQ(U8(1), sum[1])
+		MOVQ(sum[1], field(scLit))
+		off := GP64()
+		MOVQ(field(scTok+8), off)
+		SUBQ(sum[2], off)
+		MOVQ(off, field(scOff))
+		SHRQ(U8(2), sum[3])
+		MOVQ(sum[3], field(scNEsc))
+	case scLL:
+		MOVQ(sum[0], field(scSumLL))
+		MOVQ(cnt, field(scLLEsc))
+		ADDQ(field(scNEsc), cnt)
+		MOVQ(cnt, field(scNEsc))
+	case scOffc:
+		// The raw bits of symbol s are max(s>>3, 1) - 1.
+		ADDQ(cnt, sum[0])
+		SUBQ(field(scOff), sum[0])
+		MOVQ(sum[0], field(scBits))
+	case scEsc:
+		MOVQ(sum[0], field(scSumEsc))
+	}
+	k, z := GP64(), GP64()
+	MOVQ(U32(after), k)
+	XORQ(z, z)
+	KORTESTQ(bad, bad)
+	CMOVQNE(z, k)
+	simdCountEnd(name, need, k, field)
 }
 
 // simdRunStart generates the check of a loop that takes a chunk, from the counts that the simdCount functions left in it:
