@@ -45,21 +45,21 @@ func genSIMD() {
 	for i := 0; i < 16; i += 2 {
 		DATA(4*i, U64(uint64(i+1)<<32|uint64(i)))
 	}
-	genSIMDExec512("simdExecAVX512", false, false, simdEscBranch, ptab, lowb, iota)
-	genSIMDExec512("simdExecDeltaAVX512", true, false, simdEscBranch, ptab, lowb, iota)
+	genSIMDExec512("simdExecAVX512", false, false, false, simdEscBranch, ptab, lowb, iota, otab)
+	genSIMDExec512("simdExecDeltaAVX512", true, false, false, simdEscBranch, ptab, lowb, iota, otab)
 	genSIMDStats512()
 	// Last, so the other functions keep their layout.
 	genSIMDExec("simdExecFlatAVX2", false, true, false, simdEscBranch, tab, otab)
 	genSIMDExec("simdExecFlatDeltaAVX2", true, true, false, simdEscBranch, tab, otab)
-	genSIMDExec512("simdExecFlatAVX512", false, true, simdEscBranch, ptab, lowb, iota)
-	genSIMDExec512("simdExecFlatDeltaAVX512", true, true, simdEscBranch, ptab, lowb, iota)
+	genSIMDExec512("simdExecFlatAVX512", false, true, false, simdEscBranch, ptab, lowb, iota, otab)
+	genSIMDExec512("simdExecFlatDeltaAVX512", true, true, false, simdEscBranch, ptab, lowb, iota, otab)
 	for _, k := range []struct {
 		name        string
 		delta, flat bool
 	}{{"simdExec", false, false}, {"simdExecDelta", true, false}, {"simdExecFlat", false, true}, {"simdExecFlatDelta", true, true}} {
-		genSIMDExec512(k.name+"AVX512Esc", k.delta, k.flat, simdEscWide, ptab, lowb, iota)
+		genSIMDExec512(k.name+"AVX512Esc", k.delta, k.flat, false, simdEscWide, ptab, lowb, iota, otab)
 		genSIMDExec(k.name+"AVX2NoEsc", k.delta, k.flat, false, simdEscNone, tab, otab)
-		genSIMDExec512(k.name+"AVX512NoEsc", k.delta, k.flat, simdEscNone, ptab, lowb, iota)
+		genSIMDExec512(k.name+"AVX512NoEsc", k.delta, k.flat, false, simdEscNone, ptab, lowb, iota, otab)
 	}
 	// Blocks with a dictionary (SPEC_DICT.md 2): chunks with entries, and blocks whose content stays in place.
 	// The AVX-512 loops are for chunks with entries only.
@@ -75,10 +75,10 @@ func genSIMD() {
 	}{{"", false, false}, {"Delta", true, false}, {"Flat", false, true}, {"FlatDelta", true, true}} {
 		genSIMDExecEnt("simdExecEnt"+k.name+"AVX2", k.delta, k.flat, false, tab, otab)
 		genSIMDExecEnt("simdExecReloc"+k.name+"AVX2", k.delta, k.flat, true, tab, otab)
-		genSIMDExec512("simdExecEnt"+k.name+"AVX512", k.delta, k.flat, simdEscEnt, ptab, lowb, iota)
+		genSIMDExec512("simdExecEnt"+k.name+"AVX512", k.delta, k.flat, false, simdEscEnt, ptab, lowb, iota, otab)
 	}
 	genSIMDEntStats()
-	genSIMDRun(tab, otab)
+	genSIMDRun(tab, ptab, lowb, iota, otab)
 }
 
 // genSIMDEntStats generates the token checks of chunks of blocks of type 4 (SPEC_DICT.md 2.4), for multiples
@@ -999,7 +999,7 @@ func simdLongOffsetCheck(name string, o reg.Register) {
 // simdResolve512 stores the literal and match lengths of a batch as words in llx and mlx, from its literal
 // lengths l (0 without literals) and tokens tb. Escaped lengths (33) add the next escape byte,
 // and an operation's literal length escape comes before its match escape.
-func simdResolve512(l, tb reg.VecVirtual, llx, mlx Mem) {
+func simdResolve512(l, tb reg.VecVirtual, llx, mlx Mem, escp gotypes.Component) {
 	kl, km := K(), K()
 	VPCMPEQB(simdConst(0x21212121), l, kl)
 	// Length code 33 is tokens 132 and up.
@@ -1007,7 +1007,7 @@ func simdResolve512(l, tb reg.VecVirtual, llx, mlx Mem) {
 	a, b, msk, x := GP64(), GP64(), GP64(), GP64()
 	KMOVQ(kl, a)
 	KMOVQ(km, b)
-	ep := Load(Param("esc"), GP64())
+	ep := Load(escp, GP64())
 	cff := simdConst(0x00ff00ff)
 	// Up to 128 escapes: 32 operations at a time, two escape lanes each.
 	for h := range 2 {
@@ -1045,7 +1045,7 @@ func simdResolve512(l, tb reg.VecVirtual, llx, mlx Mem) {
 		VPADDW(y, w, w)
 		VMOVDQU64(w, Mem{Base: mlx.Base, Disp: mlx.Disp + 64*h})
 	}
-	Store(ep, Param("esc"))
+	Store(ep, escp)
 }
 
 // simdConst returns a vector with every dword set to c.
@@ -1065,10 +1065,15 @@ func simdConst(c uint32) reg.VecVirtual {
 // and the loop copies 64 literals and 64 match bytes at once, so only lengths above 64 branch.
 // simdEscEnt is simdEscWide for chunks with entries of the phrase book of a block of type 4, see genSIMDExecEnt:
 // the expansion also looks up the entries, which the copy loop selects without a branch.
-func genSIMDExec512(name string, delta, flat bool, esc simdEsc, tab, lowbTab, iotaTab Mem) {
+// With run, the loop takes a chunk and checks that its operations fit, see simdRunStart.
+func genSIMDExec512(name string, delta, flat, run bool, esc simdEsc, tab, lowbTab, iotaTab, otab Mem) {
 	ent := esc == simdEscEnt
 	wide := esc == simdEscWide || ent
 	switch {
+	case run:
+		TEXT(name, NOSPLIT, "func(dst, lits []byte, c *simdChunk, k0 int, st *[4]int) int")
+		Doc(name+" runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.",
+			"st holds the output position, the literal position, the repeat offset and an error flag.", "")
 	case ent:
 		// The frame is over the nosplit limit.
 		TEXT(name, 0, "func(dst, lits, tok, ll, offc, raw *byte, nraw int, esc *byte, n, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int) int")
@@ -1099,27 +1104,77 @@ func genSIMDExec512(name string, delta, flat bool, esc simdEsc, tab, lowbTab, io
 		entx, entn, tokx = AllocLocal(4*simdBatch), AllocLocal(4*simdBatch), AllocLocal(simdBatch)
 		sEsc, sLast = AllocLocal(8), AllocLocal(8)
 	}
-	sEnd, sPos := AllocLocal(8), AllocLocal(8)
+	var sEnd, sPos Mem
+	if !run {
+		sEnd, sPos = AllocLocal(8), AllocLocal(8)
+	}
 	at := func(m Mem, i reg.Register, scale uint8) Mem {
 		m.Index, m.Scale = i, scale
 		return m
 	}
 
-	// The copy loop runs at least one operation.
-	e := Load(Param("n"), GP64())
-	TESTQ(e, e)
-	if ent {
-		JZ(LabelRef(name + "_none"))
-	} else {
-		JZ(LabelRef(name + "_ret"))
+	// The next literal and token, literal length, offset symbol and escape, and the raw bits with
+	// their readable size. A loop that takes a chunk has those that are not in its arguments on the stack.
+	var dstM, litM, tokM, llM, offcM, rawM, nrawM Mem
+	if !run {
+		llM, offcM, rawM, nrawM = simdParam("ll"), simdParam("offc"), simdParam("raw"), simdParam("nraw")
 	}
-	dst := Load(Param("dst"), GP64())
-	litp := Load(Param("lits"), GP64())
-	tok := Load(Param("tok"), GP64())
-	stp := Load(Param("st"), GP64())
-	d := GP64()
-	MOVQ(Mem{Base: stp}, d)
-	ADDQ(Mem{Base: stp, Disp: 8}, litp)
+	escp, litsArg := Param("esc"), Param("lits")
+	// Where the check leaves the output position and the repeat offset.
+	var start []reg.GPVirtual
+	if run {
+		escp, litsArg = ReturnIndex(0), Param("lits").Base()
+		// The check has registers of its own, so that it is the same code as in the loops with AVX2, and what follows it
+		// the same as in the other loops with AVX-512. One proof then covers both.
+		dst, litp, tok, llp, ocp, raw, end := GP64(), GP64(), GP64(), GP64(), GP64(), GP64(), GP64()
+		GP64()
+		last, d, pos := GP64(), GP64(), GP64()
+		if !flat {
+			// In place of the slots that the check has with flat.
+			AllocLocal(32)
+		}
+		simdRunStart(name, flat, esc, otab, dst, litp, tok, llp, ocp, raw, end, d, last, pos)
+		sEnd, sPos = AllocLocal(8), AllocLocal(8)
+		tokM, llM, offcM, rawM, nrawM = AllocLocal(8), AllocLocal(8), AllocLocal(8), AllocLocal(8), AllocLocal(8)
+		dstM, litM = AllocLocal(8), AllocLocal(8)
+		Label(name + "_start")
+		// The copy loop runs at least one operation.
+		CMPQ(tok, end)
+		JAE(LabelRef(name + "_none"))
+		for _, v := range []struct {
+			r reg.GPVirtual
+			m Mem
+		}{{dst, dstM}, {litp, litM}, {tok, tokM}, {llp, llM}, {ocp, offcM}, {raw, rawM}, {end, sEnd}, {pos, sPos}} {
+			MOVQ(v.r, v.m)
+		}
+		start = []reg.GPVirtual{d, last}
+	}
+	e, dst, litp, tok, stp, d := GP64(), GP64(), GP64(), GP64(), GP64(), GP64()
+	if run {
+		// In the order of the other loops, so that avo picks the same registers. That it does the same in the check
+		// takes a use of dst after it, so dst has a slot too.
+		Load(Param("c"), e)
+		MOVQ(dstM, dst)
+		MOVQ(litM, litp)
+		MOVQ(tokM, tok)
+		Load(Param("st"), stp)
+		MOVQ(start[0], d)
+	} else {
+		// The copy loop runs at least one operation.
+		Load(Param("n"), e)
+		TESTQ(e, e)
+		if ent {
+			JZ(LabelRef(name + "_none"))
+		} else {
+			JZ(LabelRef(name + "_ret"))
+		}
+		Load(Param("dst"), dst)
+		Load(Param("lits"), litp)
+		Load(Param("tok"), tok)
+		Load(Param("st"), stp)
+		MOVQ(Mem{Base: stp}, d)
+		ADDQ(Mem{Base: stp, Disp: 8}, litp)
+	}
 	// The offset in effect after the last expanded operation, in every lane.
 	carry := ZMM()
 	VPBROADCASTD(Mem{Base: stp, Disp: 16}, carry)
@@ -1128,7 +1183,15 @@ func genSIMDExec512(name string, delta, flat bool, esc simdEsc, tab, lowbTab, io
 	var last reg.GPVirtual
 	if delta {
 		last = GP64()
-		MOVQ(Mem{Base: stp, Disp: 16}, last)
+		if run {
+			MOVQ(start[1], last)
+		} else {
+			MOVQ(Mem{Base: stp, Disp: 16}, last)
+		}
+	}
+	if run {
+		MOVQ(Mem{Base: e, Disp: scRaw + 8}, e)
+		MOVQ(e, nrawM)
 	}
 	// With ent, the parameter end holds the last position an operation starts from: it writes 64 literals and
 	// 64 bytes after up to 64 literals. book holds its distance from dst, so entries read book+offset from dst.
@@ -1142,7 +1205,7 @@ func genSIMDExec512(name string, delta, flat bool, esc simdEsc, tab, lowbTab, io
 		SUBQ(dst, x)
 		MOVQ(x, bookM)
 	}
-	{
+	if !run {
 		ADDQ(tok, e)
 		MOVQ(e, sEnd)
 		p := GP64()
@@ -1239,7 +1302,7 @@ func genSIMDExec512(name string, delta, flat bool, esc simdEsc, tab, lowbTab, io
 			r, wb := GP64(), GP64()
 			VMOVQ(qs.AsX(), wb)
 			SHRQ(U8(3), wb)
-			Load(Param("nraw"), r)
+			MOVQ(nrawM, r)
 			SUBQ(wb, r)
 			// BZHI only reads the low byte of the length.
 			c := GP64()
@@ -1250,7 +1313,7 @@ func genSIMDExec512(name string, delta, flat bool, esc simdEsc, tab, lowbTab, io
 			BZHIQ(r, c, c)
 			kr := K()
 			KMOVQ(c, kr)
-			Load(Param("raw"), c)
+			MOVQ(rawM, c)
 			VMOVDQU8_Z(at(Mem{Base: c}, wb, 1), kr, w)
 			x := ZMM()
 			SHLQ(U8(3), wb)
@@ -1350,26 +1413,27 @@ func genSIMDExec512(name string, delta, flat bool, esc simdEsc, tab, lowbTab, io
 			VMOVDQU64(tm, tokx)
 		}
 	}
-	// expand places the next values of the stream in argument arg at the lanes in k.
+	// expand places the next values of the stream, from the address in next, at the lanes in k.
 	// The memory form only reads the values it places, so it stays inside the stream.
-	expand := func(k reg.OpmaskVirtual, arg string, v reg.VecVirtual) {
+	expand := func(k reg.OpmaskVirtual, next Mem, v reg.VecVirtual) {
 		n := GP64()
 		KMOVQ(k, n)
 		POPCNTQ(n, n)
-		p := Load(Param(arg), GP64())
+		p := GP64()
+		MOVQ(next, p)
 		VPEXPANDB_Z(Mem{Base: p}, k, v)
 		ADDQ(n, p)
-		Store(p, Param(arg))
+		MOVQ(p, next)
 	}
 	{
 		l := ZMM()
-		expand(kLit, "ll", l)
+		expand(kLit, llM, l)
 		if wide {
 			if ent {
 				r := Load(Param("esc"), GP64())
 				MOVQ(r, sEsc)
 			}
-			simdResolve512(l, tm, llx, mlx)
+			simdResolve512(l, tm, llx, mlx, escp)
 			if ent {
 				r := Load(Param("esc"), GP64())
 				SUBQ(sEsc, r)
@@ -1378,7 +1442,7 @@ func genSIMDExec512(name string, delta, flat bool, esc simdEsc, tab, lowbTab, io
 		} else {
 			VMOVDQU64(l, llx)
 		}
-		expand(kNew, "offc", sym)
+		expand(kNew, offcM, sym)
 	}
 	{
 		// nb = max(s>>3 - 1, 0). Its sums within 8 operations fit in bytes.
@@ -1679,7 +1743,7 @@ func genSIMDExec512(name string, delta, flat bool, esc simdEsc, tab, lowbTab, io
 				simdRaise(ln, o, t)
 			}
 			if esc == simdEscBranch {
-				simdEscapes(ln, func(a, b Op) { VMOVDQU64(a, b) }, dst, litp, d, llv, src, t, !flat, Param("esc"))
+				simdEscapes(ln, func(a, b Op) { VMOVDQU64(a, b) }, dst, litp, d, llv, src, t, !flat, escp)
 			}
 			if !wide {
 				return
@@ -1792,9 +1856,9 @@ func genSIMDExec512(name string, delta, flat bool, esc simdEsc, tab, lowbTab, io
 		Label(name + "_end")
 	}
 
-	stp = Load(Param("st"), GP64())
+	stp = Load(Param("st"), GP64()).(reg.GPVirtual)
 	MOVQ(d, Mem{Base: stp})
-	lits := Load(Param("lits"), GP64())
+	lits := Load(litsArg, GP64())
 	SUBQ(lits, litp)
 	MOVQ(litp, Mem{Base: stp, Disp: 8})
 	switch {
@@ -1814,6 +1878,11 @@ func genSIMDExec512(name string, delta, flat bool, esc simdEsc, tab, lowbTab, io
 		SUBQ(t0, tok)
 		Store(tok, ReturnIndex(0))
 	}
+	if run {
+		c := Load(Param("c"), GP64())
+		SUBQ(Mem{Base: c, Disp: scTok}, tok)
+		Store(tok, ReturnIndex(0))
+	}
 	VZEROUPPER()
 	Label(name + "_ret")
 	RET()
@@ -1829,6 +1898,14 @@ func genSIMDExec512(name string, delta, flat bool, esc simdEsc, tab, lowbTab, io
 		simdOutOfLine(name + "_past")
 		simdSetError()
 		JMP(LabelRef(name + "_end"))
+	}
+
+	if run {
+		// None of the operations fits.
+		simdOutOfLine(name + "_none")
+		k := Load(Param("k0"), GP64())
+		Store(k, ReturnIndex(0))
+		RET()
 	}
 
 	for _, f := range outOfLine {

@@ -864,6 +864,78 @@ func simdRunFlatDeltaAVX2(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]
 //go:noescape
 func simdRunFlatDeltaAVX2NoEsc(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
 
+// simdRunAVX512 runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunAVX512(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunAVX512NoEsc runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunAVX512NoEsc(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunAVX512Esc runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunAVX512Esc(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunDeltaAVX512 runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunDeltaAVX512(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunDeltaAVX512NoEsc runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunDeltaAVX512NoEsc(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunDeltaAVX512Esc runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunDeltaAVX512Esc(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunFlatAVX512 runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunFlatAVX512(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunFlatAVX512NoEsc runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunFlatAVX512NoEsc(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunFlatAVX512Esc runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunFlatAVX512Esc(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunFlatDeltaAVX512 runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunFlatDeltaAVX512(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunFlatDeltaAVX512NoEsc runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunFlatDeltaAVX512NoEsc(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunFlatDeltaAVX512Esc runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunFlatDeltaAVX512Esc(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
 // encodeFastBlockSIMDAsm parses src into st until it returns to Go, see parseAsm.
 //
 //go:noescape
