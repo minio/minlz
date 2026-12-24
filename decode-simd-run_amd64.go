@@ -18,8 +18,8 @@ package minlz
 
 import "github.com/minio/minlz/internal/cpu"
 
-// simdCounts reports whether chunks are counted for the loops that check them. The AVX-512 loops don't check them yet.
-func simdCounts() bool { return simdUseRun && cpu.AVX2 && !cpu.AVX512 }
+// simdCounts reports whether chunks are counted for the loops that check them.
+func simdCounts() bool { return simdUseRun && cpu.AVX2 }
 
 func simdCountTok(c *simdChunk)  { simdCountTokAVX2(c) }
 func simdCountLL(c *simdChunk)   { simdCountLLAVX2(c) }
@@ -28,6 +28,9 @@ func simdCountEsc(c *simdChunk)  { simdCountEscAVX2(c) }
 
 // simdRunChunk runs operations of c from k0 on, see simdRunAVX2.
 func simdRunChunk(dst, lits []byte, c *simdChunk, k0 int, st *[4]int) int {
+	if cpu.AVX512 {
+		return simdRunChunk512(dst, lits, c, k0, st)
+	}
 	switch {
 	case c.flat && c.delta && c.cEsc == 0:
 		return simdRunFlatDeltaAVX2NoEsc(dst, lits, c, k0, st)
@@ -45,4 +48,34 @@ func simdRunChunk(dst, lits []byte, c *simdChunk, k0 int, st *[4]int) int {
 		return simdRunAVX2NoEsc(dst, lits, c, k0, st)
 	}
 	return simdRunAVX2(dst, lits, c, k0, st)
+}
+
+// simdRunChunk512 is simdRunChunk with the AVX-512 loops.
+func simdRunChunk512(dst, lits []byte, c *simdChunk, k0 int, st *[4]int) int {
+	many := simdManyEsc(c)
+	switch {
+	case c.flat && c.delta && many:
+		return simdRunFlatDeltaAVX512Esc(dst, lits, c, k0, st)
+	case c.flat && c.delta && c.cEsc == 0:
+		return simdRunFlatDeltaAVX512NoEsc(dst, lits, c, k0, st)
+	case c.flat && c.delta:
+		return simdRunFlatDeltaAVX512(dst, lits, c, k0, st)
+	case c.flat && many:
+		return simdRunFlatAVX512Esc(dst, lits, c, k0, st)
+	case c.flat && c.cEsc == 0:
+		return simdRunFlatAVX512NoEsc(dst, lits, c, k0, st)
+	case c.flat:
+		return simdRunFlatAVX512(dst, lits, c, k0, st)
+	case c.delta && many:
+		return simdRunDeltaAVX512Esc(dst, lits, c, k0, st)
+	case c.delta && c.cEsc == 0:
+		return simdRunDeltaAVX512NoEsc(dst, lits, c, k0, st)
+	case c.delta:
+		return simdRunDeltaAVX512(dst, lits, c, k0, st)
+	case many:
+		return simdRunAVX512Esc(dst, lits, c, k0, st)
+	case c.cEsc == 0:
+		return simdRunAVX512NoEsc(dst, lits, c, k0, st)
+	}
+	return simdRunAVX512(dst, lits, c, k0, st)
 }

@@ -51,17 +51,23 @@ func init() {
 
 // genSIMDRun generates the functions that count the streams of a chunk, and the loops of genSIMDExec that check
 // from these counts that the chunk fits.
-func genSIMDRun(tab, otab Mem) {
+func genSIMDRun(tab, ptab, lowb, iota, otab Mem) {
 	genSIMDCount("simdCountTokAVX2", scTok, 0, 0, 1)
 	genSIMDCount("simdCountLLAVX2", scLL, scLit, 1, 3)
 	genSIMDCount("simdCountOffcAVX2", scOffc, scOff, 3, 7)
 	genSIMDCount("simdCountEscAVX2", scEsc, scNEsc, 7, 15)
-	for _, k := range []struct {
+	kinds := []struct {
 		name        string
 		delta, flat bool
-	}{{"simdRun", false, false}, {"simdRunDelta", true, false}, {"simdRunFlat", false, true}, {"simdRunFlatDelta", true, true}} {
+	}{{"simdRun", false, false}, {"simdRunDelta", true, false}, {"simdRunFlat", false, true}, {"simdRunFlatDelta", true, true}}
+	for _, k := range kinds {
 		genSIMDExec(k.name+"AVX2", k.delta, k.flat, true, simdEscBranch, tab, otab)
 		genSIMDExec(k.name+"AVX2NoEsc", k.delta, k.flat, true, simdEscNone, tab, otab)
+	}
+	for _, k := range kinds {
+		genSIMDExec512(k.name+"AVX512", k.delta, k.flat, true, simdEscBranch, ptab, lowb, iota, otab)
+		genSIMDExec512(k.name+"AVX512NoEsc", k.delta, k.flat, true, simdEscNone, ptab, lowb, iota, otab)
+		genSIMDExec512(k.name+"AVX512Esc", k.delta, k.flat, true, simdEscWide, ptab, lowb, iota, otab)
 	}
 }
 
