@@ -1,7 +1,7 @@
 """Compares a proved listing with the machine code that Go linked. Both are walked together from the first instruction after the
 prologue, and every instruction, branch condition, branch target and return has to agree. What is linked and not reached is an
 error. A listing is printed by a Dump*.lean: "L" starts a label, "i" is an instruction, "t" one that GNU as assembles, "sym" puts the
-address of a symbol in a register, and the rest are jumps.
+address of a symbol in a register, "rip" is an instruction whose operand in memory is a symbol, and the rest are jumps.
 
 It follows match.py of lz4's proofs (pierrec/lz4#353)."""
 import collections,os,re,subprocess,tempfile
@@ -76,7 +76,7 @@ class Amd64:
     def __init__(s,B,code,frame):
         raw=[(int(a,16),t) for a,t in s.dis(code) if t]; s.M=dict(raw); s.frame=frame; s.first=raw[0][0]
         n=dict(zip([a for a,_ in raw],[a for a,_ in raw[1:]]+[None])); s.nx=n.__getitem__; s.eqv=collections.Counter()
-        u=sorted({r for b in B.values() for k,r in b if k=='i'})
+        u=sorted({r for b in B.values() for k,r in b if k=='i'}|{r.split(' ',1)[1] for b in B.values() for k,r in b if k=='rip'})
         d=[t for _,t in s.dis(assemble(s.gas,s.objdump,'.intel_syntax noprefix\n'+''.join(x+'\n' for x in u))) if t]; assert len(d)==len(u),(len(d),len(u))
         s.X=dict(zip(u,map(s.clean,d)))
     def nop(s,a): c=s.clean(s.M[a]) if a in s.M else ''; return bool(re.match(r'nop|cs nopw|data16',c)) or c=='xchg %ax,%ax'
@@ -102,6 +102,10 @@ class Amd64:
         if m and p==f'{m[1]}{m[3]},{m[2]},1{m[4]}': return ok('base and index swapped, scale 1')
         m=re.fullmatch(r'(test\w* +)(%\w+),(%\w+)',g)
         if m and p==f'{m[1]}{m[3]},{m[2]}': return ok('test, operands swapped')
+        # Without a mask, the size of the elements makes no difference to a move, and the upper half of a register need not be read.
+        if '{' not in p and re.sub(r'^vmovdqu(32|64)? ','vmovdqu64 ',g)==p: return ok('vmovdqu, other sizes of elements')
+        m=re.fullmatch(r'vextracti128 \$0x1,%ymm(\d+),(%xmm\d+)',g)
+        if m and p==f'vextracti32x4 $0x1,%zmm{m[1]},{m[2]}': return ok('vextracti128, vextracti32x4')
         return False
     def ins(s,a,k,r):
         t=s.M[a]
@@ -114,6 +118,10 @@ class Amd64:
     def sym(s,a,r,at):
         m=re.fullmatch(r'lea +-?0x[0-9a-f]+\(%rip\),%(\w+) +# ([0-9a-f]+) <.*',s.M[a])
         if not m or m[1]!=r or int(m[2],16)!=at: raise Mismatch('address',hex(a),s.M[a],r,hex(at))
+        s.used.add(a); return s.nx(a)
+    def rip(s,a,r,at):
+        m=re.fullmatch(r'(.*?)(-?0x[0-9a-f]+)\(%rip\)(.*?) +# ([0-9a-f]+) <.*',s.M[a])
+        if not m or int(m[4],16)!=at or not s.same(s.X[r],s.clean(f'{m[1]}0x0(%rip){m[3]}')): raise Mismatch('table',hex(a),s.M[a],r,hex(at))
         s.used.add(a); return s.nx(a)
     def jmp(s,a):
         t=s.clean(s.M[a]).split()
@@ -140,6 +148,10 @@ def match(arch,B,code,frame,syms,entry='entry'):
                 r,n=r.split()
                 if n not in syms: raise Mismatch(l,'no symbol',n)
                 a=A.sym(a,r,syms[n])
+            elif k=='rip':
+                n,r=r.split(' ',1)
+                if n not in syms: raise Mismatch(l,'no symbol',n)
+                a=A.rip(a,r,syms[n])
             elif k in'it': a=A.ins(a,k,r)
             else: raise Mismatch(l,'the listing has',k,r)
         else: raise Mismatch(l,'the listing runs off its end')

@@ -21,6 +21,6 @@ theorem simdStats_vg (v : cpu.State) (g : Fn) (b : VG.Addr) (n : Nat) (p : Pre S
 state that `Pre` allows, for a stream of any length, the function returns, no instruction having faulted, and there `Done` holds. -/
 theorem simdCount_vg (v : cpu.State) (g : Part) (c b : VG.Addr) (len : Nat) (p : Record.Pre g v.mem v.rd v.wr (cpu.sp v + 8) c b len) (hsp : (cpu.sp v).toNat + 8 < 2 ^ 64) :
     cpu.Runs (Record.lay 32) (Simd.Count.AMD64.Record.code g) (fun t => Record.Done g v.mem (cpu.mem t) c b len ∧ cpu.Kept v t) .entry v :=
-  p.runs link (.inr rfl) (by intro l; cases g <;> cases l <;> decide +kernel) hsp fun s h => Simd.Count.AMD64.Record.run g p.env s h
+  p.runs link (.inr (.inl rfl)) (by intro l; cases g <;> cases l <;> decide +kernel) hsp fun s h => Simd.Count.AMD64.Record.run g p.env s h
 #print axioms simdCount_vg
 end Minlz.AMD64

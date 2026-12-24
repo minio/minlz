@@ -59,7 +59,7 @@ theorem Pre.fixed (p : Pre mem rd wr fr low P dst src tmp dlen slen tlen) (ok : 
     (hf : 0 < slots → ⟨P - BitVec.ofNat 64 low, 8 * slots⟩ ∈ fr) : Fixed (world dst src tmp dlen slen tlen) (lay sp slots) P.toNat rd wr := by
   obtain ⟨rfl, rfl, _, _, _, _, _, _, _, _, _, dhi, shi, thi, phi, plo, a1, a2, a3, a4, a5, a6⟩ := p
   refine ⟨ok, ⟨dhi, shi, thi⟩, phi, by rw [hl]; exact plo, by simp [world], by simp, by simp [world], fun _ => by simp [world], fun _ => ?_, fun h => ?_,
-    by rw [hl]; simp only [world]; omega, by rw [hl]; simp only [world]; omega, fun _ => by rw [hl]; simp only [world]; omega, fun _ _ h => h.elim, fun h => absurd h (Nat.lt_irrefl 0), fun h => absurd h (by simp [lay])⟩
+    by rw [hl]; simp only [world]; omega, by rw [hl]; simp only [world]; omega, fun _ => by rw [hl]; simp only [world]; omega, fun _ _ h => h.elim, fun h => absurd h (Nat.lt_irrefl 0), fun h => absurd h (by simp [lay]), rfl⟩
   · rw [show BitVec.ofNat 64 (P.toNat + 72) = P + 72 by bv_omega]; simp
   · rw [hl, show BitVec.ofNat 64 (P.toNat - low) = P - BitVec.ofNat 64 low by bv_omega]; simp [hf h]
 theorem Pre.env (p : Pre mem rd wr fr low P dst src tmp dlen slen tlen) {w N : Nat} (ht : tlen = w * N) (h1 : 16 < slen) (h2 : slen ≤ 8388608) :
@@ -140,9 +140,9 @@ theorem Encoder.of {C : Cpu} (K : C.Link) {f : Fn} (all : K.Whole (lay C.enc C.s
   have fr := fun h => Asm.Lay.in_frame (L := L) (sp := C.sp v) (P := P) rfl (Nat.zero_le _) h
   have l := bytes_length (m := C.mem v) (a := src) (n := slen)
   exact K.mono (fun t ⟨⟨u, _, q, g⟩, e⟩ => ⟨p.done rfl fr ok.slots q g, e⟩)
-    (K.run all hs rfl hsp (p.fixed ok rfl fr) (p.mrel rfl) (fun _ _ h => by cases h)
+    (K.run all (Nat.le_trans hs (show 11 ≤ 0 + 13 by decide)) rfl hsp (p.fixed ok rfl fr) (p.mrel rfl) (fun _ _ h => by cases h)
       fun s hs _ => h _ (p.env rfl (by omega) (by omega)) (by omega) (by omega) s (hs ▸ p.source) (hs ▸ p.table))
 theorem Encoder.all {C : Cpu} (K : C.Link) (all : ∀ f ∈ encoders, K.Whole (lay C.enc C.slots) (f.code C.arch))
-    (ok : (lay C.enc C.slots).Ok := by exact ⟨by decide, by decide, by decide, by decide, .inl rfl⟩) (hs : C.slots ≤ 11 := by decide) : ∀ f ∈ encoders, Encoder C f :=
+    (ok : (lay C.enc C.slots).Ok := by exact ⟨by decide, by decide, by decide, by decide, .inl rfl, Nat.zero_le _⟩) (hs : C.slots ≤ 11 := by decide) : ∀ f ∈ encoders, Encoder C f :=
   fun f hf => .of K (all f hf) (encoders_ok f hf) ok hs ((by every decide : ∀ f ∈ encoders, 16 < f.lo ∧ f.hi ≤ 8388608) f hf)
 end Minlz.Encode

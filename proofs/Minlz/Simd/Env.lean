@@ -130,15 +130,6 @@ theorem refm_ix {c : Chunk} {p : Pos} {m : Nat → Byte} {r j : Nat} (hd : c.del
   · rw [ite_eq_right (by simp; omega), ite_eq_right h]
 
 /-- What a store leaves for a load. -/
-theorem le_of {m : Nat → Byte} {a w v : Nat} (h : ∀ j, j < w → m (a + j) = byteOf v j) : le m a w = v % 256 ^ w := by
-  induction w generalizing a v with
-  | zero => simp [le, Nat.mod_one]
-  | succ w ih =>
-    have h0 := h 0 (by omega)
-    rw [le, ih (a := a + 1) (v := v / 256) fun j hj => by
-      rw [show a + 1 + j = a + (j + 1) by omega, h _ (by omega)]; simp only [byteOf]; rw [Nat.pow_succ, Nat.mul_comm, Nat.div_div_eq_div_mul]]
-    simp only [Nat.add_zero] at h0
-    rw [h0, byteOf_zero, Nat.pow_succ, Nat.mul_comm (256 ^ w), Nat.mod_mul]
 theorem le_put {m : Nat → Byte} {a w v : Nat} : le (put m a w (byteOf v)) a w = v % 256 ^ w :=
   le_of fun j hj => by simp only [put]; rw [ite_eq_left (by omega), Nat.add_sub_cancel_left]
 

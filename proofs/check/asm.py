@@ -72,33 +72,34 @@ def bits(o):
 ARG={'dst_base+0(FP)':'dstBase','dst_len+8(FP)':'dstLen','src_base+24(FP)':'srcBase','src_len+32(FP)':'srcLen','tmp+48(FP)':'tmp',
   's0+56(FP)':'s0','r0+64(FP)':'r0'}
 RET=('ret+40(FP)','ret+48(FP)','ret+56(FP)','ret+72(FP)')
+# The stack slots of the encoders. arm64 has most of them in registers, and in the encoders of SIMD blocks two on the stack: the first
+# and the last, which is at 80(RSP) or at 88(RSP).
+SLOT={'(SP)':'.f0','8(SP)':'.f1','16(SP)':'.f2','24(SP)':'.f3','32(SP)':'.f4'}|{f'{40+8*i}(SP)':f'(.g {i})' for i in range(6)}|{'8(RSP)':'.bp','80(RSP)':'(.g 5)','88(RSP)':'(.g 5)'}
 class Args:
     """How a function names its arguments, and its tables: `names` are the arguments, in order, and `saved` is the one that it also writes.
     `results` are the names of results of 8 bytes each, of which the first one follows the arguments, and the last one may be shorter."""
+    slot=SLOT
     def __init__(s,names=(),saved=None,tables=(),results=()):
         s.res={f'{n}+{8*(len(names)+i)}(FP)':8*i-8 for i,n in enumerate(results)}
         s.arg={f'{n}+{8*i}(FP)':f'(.p {i})' for i,n in enumerate(names) if n!=saved} if names else {k:'.'+v for k,v in ARG.items()}
         s.saved=[f'{n}+{8*i}(FP)' for i,n in enumerate(names) if n==saved]
+        s.mem=lambda o:'(' in o and o not in s.slot
         s.tab={x:i for i,t in enumerate(tables) for x in (f'·{t}+0(SB)',f'{t}<>+0(SB)',f'$·{t}(SB)')}
-# The stack slots of the encoders. arm64 has most of them in registers, and in the encoders of SIMD blocks two on the stack: the first
-# and the last, which is at 80(RSP) or at 88(RSP).
-SLOT={'(SP)':'.f0','8(SP)':'.f1','16(SP)':'.f2','24(SP)':'.f3','32(SP)':'.f4'}|{f'{40+8*i}(SP)':f'(.g {i})' for i in range(6)}|{'8(RSP)':'.bp','80(RSP)':'(.g 5)','88(RSP)':'(.g 5)'}
 def disp(d): d=int(d or 0); return f'{max(d,0)}, {max(-d,0)}'
-mem=lambda o:'(' in o and o not in SLOT
 scale=lambda k:f'.x{k or 1}'
 
 class Amd64(Args):
     N={r:'.'+r.lower() for r in('AX','BX','CX','DX','SI','DI','BP','R8','R9','R10','R11','R12','R13','R14','R15')}|{f'{t}{i}':f'.x{i}' for t in 'XY' for i in range(6)}|{f'{t}{i}':f'(.v {i-6})' for t in 'XY' for i in range(6,16)}
     N|={r+'L':'.'+r.lower()+'x' for r in 'ABCD'}   # Go's names of the low bytes
     C=dict(JE='e',JEQ='e',JZ='e',JNE='ne',JNZ='ne',JB='b',JC='b',JAE='ae',JNC='ae',JA='a',JHI='a',JCS='b',JGT='gt',JBE='be',JNA='be',JL='lt',JGE='ge',JG='gt',JLE='le')
-    def reg(s,o): return SLOT[o] if o in SLOT else s.N[o]
+    def reg(s,o): return s.slot[o] if o in s.slot else s.N[o]
     def src(s,o): return f'(.i {num(o)})' if o[0]=='$' else f'(.r {s.reg(o)})'
     def adr(s,o):
         m=re.fullmatch(r'(-?\d+)?\((\w+)\)(?:\((\w+)\*([1248])\))?',o); assert m,o
         return f'⟨{s.reg(m[2])}, {"some "+s.reg(m[3]) if m[3] else "none"}, {disp(m[1])}, {scale(m[4])}⟩'
     def jcc(s,o,a): return (f'.{s.C[o]}',a[0]) if o in s.C else None
     def ins(s,o,a):
-        reg,src,adr=s.reg,s.src,s.adr
+        reg,src,adr,mem=s.reg,s.src,s.adr,s.mem
         if o=='MOVQ' and a[0] in s.arg: return f'.arg {reg(a[1])} {s.arg[a[0]]}'
         if o=='MOVQ' and a[0] in s.saved: return f'.saved {reg(a[1])}'
         if o=='LEAQ' and a[0] in s.tab: return f'.glob {reg(a[1])} {s.tab[a[0]]}'
@@ -185,6 +186,53 @@ class Amd64(Args):
         if o[:4]=='CMOV': return f'.csel .{dict(EQ="e",NE="ne",HI="a",CS="b",LT="lt",GE="ge",LE="le",GT="gt")[o[5:]]} {dict(Q=".q",L=".d")[o[4]]} {reg(a[1])} {reg(a[0])} {reg(a[1])}'
         assert 0,(o,a)
 
+class Avx512(Amd64):
+    """The loops with AVX-512, whose vectors and masks are apart from the others, and whose frame begins with arrays of 8 bytes, `arr` of them."""
+    N={k:v for k,v in Amd64.N.items() if k[0] not in 'XY'}|{f'{t}{i}':str(i) for t in 'XYZ' for i in range(32)}|{f'K{i}':str(i) for i in range(8)}
+    BIN='VPADDB VPADDW VPADDD VPADDQ VPSUBB VPSUBD VPSUBQ VPSUBUSB VPANDD VPANDND VPXORD VPMAXSD VPMAXUD VPMINUD VPSLLVD VPSRLVD'.split()
+    def __init__(s,arr,*a):
+        super().__init__(*a); s.slot={f'{8*(arr+i)}(SP)':x for i,x in enumerate([f'.f{i}' for i in range(5)]+[f'(.g {i})' for i in range(8)])}
+    def ins(s,o,a):
+        adr,n=s.adr,[s.N.get(x) for x in a]; size=lambda x:dict(X=128,Y=256,Z=512)[x[0]]; z=lambda x:x[0] in 'XYZ' and x in s.N; k=lambda x:x[0]=='K' and x in s.N
+        f=lambda f,d,a,b='0',k='0':f'.avx (.reg {f} {d} {a} {b} {k})'
+        arr=lambda x:re.fullmatch(r'(\d+)?\(SP\)(?:\((\w+)\*([124])\))?',x)
+        if o in s.BIN: assert size(a[0])==size(a[1])==size(a[2]); return f(f'(.bin .{o[2:].lower()} {size(a[2])})',n[2],n[1],n[0])
+        if o in('VPSLLQ','VPSRLD','VPSRLW'): assert size(a[2])==size(a[1])==512; return f(f'(.shi .{o[2:].lower()} {num(a[0])})',n[2],n[1])
+        if o=='VMOVDQA64': assert size(a[1])==size(a[0])==512; return f('.mov',n[1],n[0])
+        if o in('VMOVDQA32','VMOVDQA32.Z'): assert size(a[2])==size(a[0])==512; return f(f'(.movk {"true" if o[-1]=="Z" else "false"})',n[2],n[0],k=n[1])
+        if o in('VPSHUFB','VPERMD') or o=='VPERMB' and z(a[0]): assert size(a[2])==size(a[1])==size(a[0])==512; return f('.'+o[2:].lower() if o=='VPSHUFB' else '.'+o[1:].lower(),n[2],n[1],n[0])
+        if o=='VPERMB': assert size(a[2])==size(a[1])==256; return f'.avx (.permbm {n[2]} {n[1]} {adr(a[0])})'
+        if o=='VPERMI2D': assert size(a[2])==512; return f('.permi2d',n[2],n[1],n[0])
+        if o=='VPTERNLOGD': assert size(a[3])==512; return f(f'(.ternlog {num(a[0])})',n[3],n[2],n[1])
+        if o in('VALIGND','VALIGNQ'): assert size(a[3])==512; return f(f'(.align {dict(D=32,Q=64)[o[-1]]} {num(a[0])})',n[3],n[2],n[1])
+        if o=='VPSADBW': assert size(a[2])==512; return f('.sadbw',n[2],n[1],n[0])
+        if o in('VPMOVZXBD','VPMOVZXBW'): assert (size(a[0]),size(a[1]))==(dict(D=128,W=256)[o[-1]],512); return f(f'.zxb{o[-1].lower()}',n[1],n[0])
+        if o in('VEXTRACTI128','VEXTRACTI32X4','VEXTRACTI64X4'): return f(f'(.extract {256 if o=="VEXTRACTI64X4" else 128} {num(a[0])})',n[2],n[1])
+        if o=='VPSHUFD': assert size(a[2])==128; return f(f'(.shufd {num(a[0])})',n[2],n[1])
+        if o in('VPTESTMB','VPTESTNMB','VPCMPEQB'):
+            c=dict(VPTESTMB='testm',VPTESTNMB='testnm',VPCMPEQB='eq')[o]; assert size(a[0])==size(a[1])==512
+            return f'.avx (.cmp .{c} {n[-1]} {f"(some {n[2]})" if len(a)==4 else "none"} {n[1]} {n[0]})'
+        if o=='VPCMPUB': assert num(a[0])==5 and size(a[1])==size(a[2])==512; return f'.avx (.cmp .geu {n[3]} none {n[2]} {n[1]})'
+        if o in('VMOVDQU64','VMOVDQU32'):
+            if z(a[1]): w=size(a[1])//8; return f'.avx (.ldg {w} {n[1]} {s.tab[a[0]]})' if a[0] in s.tab else f'.avx (.ld {w} {n[1]} {adr(a[0])})'
+            m=arr(a[1])
+            if m: assert size(a[0])==512 and not m[2]; return f'.avx (.sta {int(m[1] or 0)} {n[0]})'
+            return f'.avx (.st {size(a[0])//8} {adr(a[1])} {n[0]})'
+        if o in('VMOVDQU8.Z','VPEXPANDB.Z'): assert size(a[2])==512; return f'.avx (.{"expand" if o[1]=="P" else "ldk"} {n[2]} {n[1]} {adr(a[0])})'
+        if o=='VBROADCASTI32X4': assert size(a[1])==512; return f'.avx (.bcg 16 {n[1]} {s.tab[a[0]]})'
+        if o=='VPBROADCASTD': assert size(a[1])==512; return f'.avx (.bcm 4 {n[1]} {adr(a[0])})' if s.mem(a[0]) else f'.avx (.bcast 4 {n[1]} {s.reg(a[0])})'
+        if o=='VPBROADCASTQ': assert size(a[1])==512; return f'.avx (.bcast 8 {n[1]} {s.reg(a[0])})'
+        if o=='KMOVQ' and k(a[0]): return f'.avx (.kget {s.reg(a[1])} {n[0]})'
+        if o in('KMOVQ','KMOVW'): return f'.avx (.kset {dict(Q=8,W=2)[o[-1]]} {n[1]} {s.reg(a[0])})'
+        if o=='KSHIFTRQ': return f'.avx (.kshr {n[2]} {n[1]} {num(a[0])})'
+        if o in('VMOVD','VMOVQ'): assert size(a[0])==128; return f'.avx (.low {dict(D=4,Q=8)[o[-1]]} {s.reg(a[1])} {n[0]})'
+        if o=='POPCNTQ': return f'.avx (.popcnt {s.reg(a[1])} {s.reg(a[0])})'
+        if o=='PDEPQ': return f'.avx (.pdep {s.reg(a[2])} {s.reg(a[1])} {s.reg(a[0])})'
+        if o=='VZEROUPPER': return '.avx .vzero'
+        if o in('MOVBQZX','MOVWQZX','MOVL') and a[0] not in s.slot and (m:=arr(a[0])): return f'.avx (.lda {dict(MOVBQZX=1,MOVWQZX=2,MOVL=4)[o]} {s.reg(a[1])} {s.reg(m[2])} {scale(m[3])} {int(m[1] or 0)})'
+        assert not any(z(x) or k(x) for x in a),(o,a)
+        return super().ins(o,a)
+
 class Arm64(Args):
     N=dict(zip([f'R{i}' for i in(0,1,2,3,5,6,7,8,9,10,11,12,13,14,15,16)],
       ['.'+r for r in('ax','cx','dx','bx','si','di','r8','r9','r10','r11','r12','r13','r14','r15','t1','t2')]))|dict(R19='.f2',R20='.f3',R21='.f0',R22='.f1',R23='.f4',R4='(.g 0)',R24='(.g 1)',R25='(.g 2)',R26='(.g 3)',R17='(.g 4)')
@@ -200,7 +248,7 @@ class Arm64(Args):
             k=num(a[0]); return (f'(.{dict(TBZ="even",TBNZ="odd")[o]} {s.reg(a[1])})' if k==0 else f'(.bit {dict(TBZ="false",TBNZ="true")[o]} {k} {s.reg(a[1])})'),a[2]
         return (f'.{s.C[o]}',a[0]) if o in s.C else None
     def ins(s,o,a):
-        reg,src,adr=s.reg,s.src,s.adr
+        reg,src,adr,mem=s.reg,s.src,s.adr,s.mem
         if len(a)==2 and o in('ADD','SUB','SUBS','AND','EOR','ORR','LSR','LSL'): a=[a[0],a[1],a[1]]
         if o=='MOVD' and a[0] in s.arg: return f'.arg {reg(a[1])} {s.arg[a[0]]}'
         if o=='MOVD' and a[0] in s.saved: return f'.saved {reg(a[1])}'

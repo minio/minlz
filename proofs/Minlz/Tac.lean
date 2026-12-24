@@ -34,6 +34,16 @@ theorem le_congr {m m' : Nat → Byte} {x y w : Nat} (h : ∀ j, j < w → m (x 
     simp only [le]
     rw [show m x = m' y from h 0 (by omega), ih fun j hj => by
       have := h (j + 1) (by omega); rwa [show x + (j + 1) = x + 1 + j by omega, show y + (j + 1) = y + 1 + j by omega] at this]
+/-- The number that given bytes make. -/
+theorem le_of {m : Nat → Byte} {a w v : Nat} (h : ∀ j, j < w → m (a + j) = byteOf v j) : le m a w = v % 256 ^ w := by
+  induction w generalizing a v with
+  | zero => simp [le, Nat.mod_one]
+  | succ w ih =>
+    have h0 := h 0 (by omega)
+    rw [le, ih (a := a + 1) (v := v / 256) fun j hj => by
+      rw [show a + 1 + j = a + (j + 1) by omega, h _ (by omega)]; simp only [byteOf]; rw [Nat.pow_succ, Nat.mul_comm, Nat.div_div_eq_div_mul]]
+    simp only [Nat.add_zero] at h0
+    rw [h0, byteOf_zero, Nat.pow_succ, Nat.mul_comm (256 ^ w), Nat.mod_mul]
 theorem le_mod1 {m : Nat → Byte} {a} : le m a 1 % 256 = le m a 1 := Nat.mod_eq_of_lt (le_lt m a 1)
 theorem le_mod2 {m : Nat → Byte} {a} : le m a 2 % 65536 = le m a 2 := Nat.mod_eq_of_lt (le_lt m a 2)
 /-- Drops each `% 2^64` and `% 2^32` that omega shows does nothing. -/

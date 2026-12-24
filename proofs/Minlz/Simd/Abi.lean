@@ -128,7 +128,7 @@ theorem Pre.env (p : Pre mem rd wr P a tabs) : Env (world mem P a tabs) (adrs a)
   · intro x w h1 h2; exact h (a.raw, (a.fin mem).bit / 8 + 8) (by simp [Call.bufs]) x w h1 (by simp only [adrs] at h2; omega)
   · intro x w h1 h2; exact h (a.lits, (a.fin mem).lit + 64) (by simp [Call.bufs]) x w h1 (by simp only [adrs] at h2; omega)
 
-theorem Pre.fixed (p : Pre mem rd wr P a tabs) {sp vec : Nat} {sym : Nat → Option String} (h : 8 ≤ sp ∧ sp ≤ 4096 ∧ sp % 8 = 0) (hv : vec = 16 ∨ vec = 32) :
+theorem Pre.fixed (p : Pre mem rd wr P a tabs) {sp vec : Nat} {sym : Nat → Option String} (h : 8 ≤ sp ∧ sp ≤ 4096 ∧ sp % 8 = 0) (hv : vec = 16 ∨ vec = 32 ∨ vec = 0) :
     Fixed (world mem P a tabs) (lay a sp vec sym) P.toNat rd wr := by
   have dhi := p.dhi; have shi := p.shi; have phi := p.phi; have dP := p.dP; have sP := p.sP
   simp only [Apart] at dP sP
@@ -138,8 +138,8 @@ theorem Pre.fixed (p : Pre mem rd wr P a tabs) {sp vec : Nat} {sym : Nat → Opt
   have ht : (a.tok, a.n + 8) ∈ a.bufs mem ++ tabs := by simp [Call.bufs]
   have t1 := p.bhi _ ht; have t2 := p.bP _ ht
   simp only [Apart] at t2
-  refine ⟨⟨by simp only [lay]; omega, by simp [lay], by simp [lay, Lay.low], h, hv⟩, ⟨dhi, by simp only [world]; omega, shi⟩, by simp only [lay]; omega, by simp [lay, Lay.low], ?_, ?_, ?_, fun _ => ?_, fun _ => ?_, by simp [lay],
-    by simp only [lay, Lay.low, world, ite_true]; omega, by simp only [lay, Lay.low, world, ite_true]; omega, fun _ => by simp only [lay, Lay.low, world, ite_true]; omega, ?_, fun h => absurd h (Nat.lt_irrefl 0), fun h => absurd h (by simp [lay])⟩
+  refine ⟨⟨by simp only [lay]; omega, by simp [lay], by simp [lay, Lay.low], h, hv, Nat.zero_le _⟩, ⟨dhi, by simp only [world]; omega, shi⟩, by simp only [lay]; omega, by simp [lay, Lay.low], ?_, ?_, ?_, fun _ => ?_, fun _ => ?_, by simp [lay],
+    by simp only [lay, Lay.low, world, ite_true]; omega, by simp only [lay, Lay.low, world, ite_true]; omega, fun _ => by simp only [lay, Lay.low, world, ite_true]; omega, ?_, fun h => absurd h (Nat.lt_irrefl 0), fun h => absurd h (by simp [lay]), rfl⟩
   · rw [hr]; exact List.mem_append_left _ (List.mem_map.2 ⟨_, ht, by simp [world]⟩)
   · rw [hr]; exact List.mem_append_right _ (by simp [lay])
   · rw [hw]; simp [world]
@@ -242,7 +242,7 @@ theorem Pre.runs {C : Cpu} (K : C.Link) {v : C.State} {sp vec : Nat} {sym : Nat 
     (hs : ∀ k n, sym k = some n → (tabs[k]?).map (·.1) = some (C.syms v n))
     (r : ∀ s : St, s.m = flat (C.mem v) → s.rt = a.esc.toNat → Run code (world (C.mem v) (C.sp v + BitVec.ofNat 64 sp) a tabs)
       (fun t => Final (world (C.mem v) (C.sp v + BitVec.ofNat 64 sp) a tabs) (a.chunk (C.mem v)) a.n (a.pos (C.mem v)) (flat (C.mem v)) t.m) (code entry) s)
-    (h : 8 ≤ sp ∧ sp ≤ 4096 ∧ sp % 8 = 0 := by decide) (hv : vec = 16 ∨ vec = 32 := by decide) :
+    (h : 8 ≤ sp ∧ sp ≤ 4096 ∧ sp % 8 = 0 := by decide) (hv : vec = 16 ∨ vec = 32 ∨ vec = 0 := by decide) :
     C.Runs (lay a sp vec sym) code (fun t => Done (C.mem v) (C.mem t) (C.sp v + BitVec.ofNat 64 sp) a ∧ C.Kept v t) entry v :=
   K.mono (fun _ ⟨⟨_, _, q, g⟩, e⟩ => ⟨p.done q.1 g, e⟩)
     (K.run (sl := fun _ => 0) all (Nat.zero_le _) rfl hsp (p.fixed h hv) (p.mrel sp vec sym _) (fun k n e => by

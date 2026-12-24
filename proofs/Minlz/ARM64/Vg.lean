@@ -63,7 +63,7 @@ def reg : R → Option Reg
   | .r9 => some .x8 | .r10 => some .x9 | .r11 => some .x10 | .r12 => some .x11 | .r13 => some .x12 | .r14 => some .x13
   | .r15 => some .x14 | .t1 => some .x15 | .t2 => some .x16 | .bp => none
   | .f0 => some .x21 | .f1 => some .x22 | .f2 => some .x19 | .f3 => some .x20 | .f4 => some .x23
-  | .g 0 => some .x4 | .g 1 => some .x24 | .g 2 => some .x25 | .g 3 => some .x26 | .g 4 => some .x17 | .g 5 => none
+  | .g 0 => some .x4 | .g 1 => some .x24 | .g 2 => some .x25 | .g 3 => some .x26 | .g 4 => some .x17 | .g _ => none
 /-- Two that are slots here: the first and the last one that the code has. -/
 def slot (L : Lay) : R → Option Nat | .bp => some 0 | .g 5 => some (L.slots - 1) | _ => none
 def xreg : X → VReg

@@ -1,6 +1,6 @@
 import Minlz.AMD64.Decode
 import Minlz.AMD64.Encode
-import Minlz.AMD64.Simd
+import Minlz.AMD64.Simd512
 import Minlz.AMD64.SimdEncode
 import Minlz.AMD64.Count
 import Minlz.Listing
@@ -9,7 +9,43 @@ import VerifiedGarbage.TCB.X86_64.Print
 open Minlz.Asm Minlz.AMD64
 open VG.X86_64 hiding Src Cond
 def y (x : XReg) : String := s!"ymm{x.num}"
+/-- The low `len` bits of a register for vectors, and a register for masks, with the braces of a write mask. -/
+def z (r : VReg) (len : Nat := 512) : String := (match len with | 128 => "xmm" | 256 => "ymm" | _ => "zmm") ++ toString r.num
+def k : KReg → String | .k0 => "k0" | .k1 => "k1" | .k2 => "k2" | .k3 => "k3" | .k4 => "k4" | .k5 => "k5" | .k6 => "k6" | .k7 => "k7"
+def ptr : Nat → String | 4 => "DWORD PTR " | 8 => "QWORD PTR " | 16 => "XMMWORD PTR " | 32 => "YMMWORD PTR " | _ => "ZMMWORD PTR "
+def binName : Bin → String
+  | .addb => "vpaddb" | .addw => "vpaddw" | .addd => "vpaddd" | .addq => "vpaddq" | .subb => "vpsubb" | .subd => "vpsubd" | .subq => "vpsubq" | .subusb => "vpsubusb"
+  | .andd => "vpandd" | .andnd => "vpandnd" | .xord => "vpxord" | .maxsd => "vpmaxsd" | .maxud => "vpmaxud" | .minud => "vpminud" | .sllvd => "vpsllvd" | .srlvd => "vpsrlvd"
+/-- An instruction with a table for its operand in memory is a line of its own kind, with the name of the table. -/
+def at_ (n : Nat) (f : String → String) : Loc → String
+  | .mem m => "i " ++ f (ptr n ++ m.addr)
+  | .sym t => s!"rip {t} " ++ f (ptr n ++ "[rip]")
+def ztext : Zi → String
+  | .reg f d a b m => "i " ++ match f with
+    | .bin op len => s!"{binName op} {z d len}, {z a len}, {z b len}"
+    | .shi op n => (match op with | .sllq => "vpsllq" | .srld => "vpsrld" | .srlw => "vpsrlw") ++ s!" {z d}, {z a}, {n}"
+    | .mov => s!"vmovdqa64 {z d}, {z a}"
+    | .movk c => s!"vmovdqa32 {z d}\{{k m}}" ++ (if c then "{z}" else "") ++ s!", {z a}"
+    | .shufb => s!"vpshufb {z d}, {z a}, {z b}" | .permb => s!"vpermb {z d}, {z a}, {z b}" | .permd => s!"vpermd {z d}, {z a}, {z b}"
+    | .permi2d => s!"vpermi2d {z d}, {z a}, {z b}" | .ternlog n => s!"vpternlogd {z d}, {z a}, {z b}, {n.toNat}"
+    | .align w n => s!"valign{if w = 32 then "d" else "q"} {z d}, {z a}, {z b}, {n}" | .sadbw => s!"vpsadbw {z d}, {z a}, {z b}"
+    | .zxbd => s!"vpmovzxbd {z d}, {z a 128}" | .zxbw => s!"vpmovzxbw {z d}, {z a 256}"
+    | .extract len n => s!"vextracti{if len = 128 then "32x4" else "64x4"} {z d len}, {z a}, {n}" | .shufd n => s!"vpshufd {z d 128}, {z a 128}, {n.toNat}"
+  | .bcast d a => "i " ++ s!"vpbroadcastd {z d}, {a.name32}"
+  | .bcastm n d m => at_ n (fun x => s!"{match n with | 4 => "vpbroadcastd" | 8 => "vpbroadcastq" | _ => "vbroadcasti32x4"} {z d}, {x}") m
+  | .load n d m => at_ n (fun x => s!"vmovdqu64 {z d (8 * n)}, {x}") m
+  | .store n m a => "i " ++ s!"vmovdqu64 {ptr n}{m.addr}, {z a (8 * n)}"
+  | .loadk d m a => "i " ++ s!"vmovdqu8 {z d}\{{k m}}" ++ "{z}" ++ s!", {ptr 64}{a.addr}"
+  | .expand d m a => "i " ++ s!"vpexpandb {z d}\{{k m}}" ++ "{z}" ++ s!", {ptr 64}{a.addr}"
+  | .permbm d i m => "i " ++ s!"vpermb {z d 256}, {z i 256}, {ptr 32}{m.addr}"
+  | .cmp op d m a b => "i " ++ (match op with | .testm => "vptestmb" | .testnm => "vptestnmb" | .eq => "vpcmpeqb" | .geu => "vpcmpnltub") ++
+    s!" {k d}{match m with | some m => "{" ++ k m ++ "}" | none => ""}, {z a}, {z b}"
+  | .kq d a => "i " ++ s!"kmovq {k d}, {a.name}" | .qk d a => "i " ++ s!"kmovq {d.name}, {k a}" | .kw d a => "i " ++ s!"kmovw {k d}, {a.name32}"
+  | .kshr d a n => "i " ++ s!"kshiftrq {k d}, {k a}, {n}"
+  | .movd d a => "i " ++ s!"vmovd {d.name32}, {z a 128}" | .movq d a => "i " ++ s!"vmovq {d.name}, {z a 128}"
+  | .pdep d a m => "i " ++ s!"pdep {d.name}, {a.name}, {m.name}"
 def text : VI → String
+  | .avx i => ztext i
   | .vg (.leaSym d n) => s!"sym {d.name} {n}"
   | .vg i => "i " ++ "; ".intercalate (i.ins.map Ins.intel)
   | .bzhi d n m => "i " ++ s!"bzhi {d.name}, {n.name}, {m.name}"
@@ -35,3 +71,9 @@ open Minlz.Simd.AMD64 in
         let c run := (Lab.all.filter fun l => !(code run flat delta esc l).isEmpty, code run flat delta esc)
         dump s!"simdExec{f}{d}AVX2{e}" reprStr (c false).1 (Minlz.Simd.lay (Minlz.Listing.call flat delta) 24 32 simdSym) (c false).2
         dump s!"simdRun{f}{d}AVX2{e}" reprStr (c true).1 (runLay flat) (c true).2
+open Minlz.Simd.AVX512 in
+#eval do
+  for (f, flat) in [("", false), ("Flat", true)] do
+    for (d, delta) in [("", false), ("Delta", true)] do
+      for (e, esc) in [("", Esc.few), ("NoEsc", .no), ("Esc", .many)] do
+        dump s!"simdRun{f}{d}AVX512{e}" reprStr (Lab.all.filter fun l => !(code flat delta esc l).isEmpty) (runLay512 esc) (code flat delta esc)

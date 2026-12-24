@@ -1,3 +1,4 @@
+import Minlz.Avx512
 /-! A small machine that runs the amd64 and the arm64 code of the block functions. A means of proof only: the link of each
 architecture proves that every step here is what Verified Garbage's model of its instruction does.
 
@@ -18,7 +19,7 @@ notation "W64" => 18446744073709551616
 inductive Arch | amd64 | arm64
 
 inductive R | ax | bx | cx | dx | si | di | r8 | r9 | r10 | r11 | r12 | r13 | r14 | r15 | bp | t1 | t2 | f0 | f1 | f2 | f3 | f4
-  | g (n : Fin 6)
+  | g (n : Fin 8)
   deriving DecidableEq
 inductive X | x0 | x1 | x2 | x3 | x4 | x5 | v (n : Fin 10)
   deriving DecidableEq
@@ -47,6 +48,31 @@ inductive Arg | dstBase | dstLen | srcBase | srcLen | tmp | s0 | r0 | p (k : Nat
 `join` the low 16. -/
 inductive Vop | and | eor | sub | eq | minu | maxu | addq | sad | addwl | addwh | pack | join
   deriving DecidableEq, Repr
+
+/-- What the loops with AVX-512 have besides, which only amd64 has. They have 32 vectors and 8 masks of their own, and arrays in the frame. A
+number of bytes comes first. -/
+inductive Z
+  /-- `d := f d a b k` -/
+  | reg (f : AMD64.Zf) (d a b : Fin 32) (k : Fin 8)
+  /-- A mask of the bytes for which the compare holds, and whose bit of `k` is 1 if there is one; and `d := a / 2^n` of masks. -/
+  | cmp (op : AMD64.Cmp) (d : Fin 8) (k : Option (Fin 8)) (a b : Fin 32) | kshr (d a : Fin 8) (n : Nat)
+  /-- A mask from the low 2 or 8 bytes of a register, and the way back; and the low 4 or 8 bytes of a vector. -/
+  | kset (w : Nat) (d : Fin 8) (n : R) | kget (d : R) (a : Fin 8) | low (w : Nat) (d : R) (a : Fin 32)
+  /-- 4 or 8 bytes of a register in all places. -/
+  | bcast (w : Nat) (d : Fin 32) (n : R)
+  /-- How many bits are 1; and the low bits of `n`, at the places where `k` has a 1. -/
+  | popcnt (d n : R) | pdep (d n k : R)
+  /-- `w` bytes of memory, or of table `t`: with zeros above, and in all places. -/
+  | ld (w : Nat) (d : Fin 32) (a : Adr) | ldg (w : Nat) (d : Fin 32) (t : Nat) | bcm (w : Nat) (d : Fin 32) (a : Adr) | bcg (w : Nat) (d : Fin 32) (t : Nat)
+  /-- The bytes at the places where `k` has a 1; and as many bytes as it has, which go to those places. -/
+  | ldk (d : Fin 32) (k : Fin 8) (a : Adr) | expand (d : Fin 32) (k : Fin 8) (a : Adr)
+  /-- 32 bytes that `i` picks of 32 bytes of memory. -/
+  | permbm (d i : Fin 32) (a : Adr)
+  | st (w : Nat) (a : Adr) (s : Fin 32)
+  /-- `w` bytes from the arrays, which `x * k + o` numbers, and 64 bytes to them. -/
+  | lda (w : Nat) (d x : R) (k : Sc) (o : Nat) | sta (o : Nat) (s : Fin 32)
+  /-- Clears the bytes from 16 up of the first 16 vectors. -/
+  | vzero
 
 inductive I
   | mov (z : Sz) (d : R) (s : Src)
@@ -166,6 +192,7 @@ inductive I
   | subr (d n m : R) (k : Nat) | insd (i : Nat) (d : X) (n : R)
   /-- `tst` of the bits that `a` and the number `k` have in common; `cmp` of a register with 8 bytes of memory; and 16 bytes, with zeros above. -/
   | tsti (a : R) (k : Nat) | cmpr8 (a : R) (m : Adr) | ldz (d : X) (a : Adr)
+  | avx (o : Z)
 
 inductive Ln (Lab : Type) | i (i : I) | jcc (c : Cond) (l : Lab) | jmp (l : Lab) | ret
 
@@ -180,6 +207,8 @@ structure World where
   /-- The arguments that are not a buffer of those, by their order, and where the tables are. -/
   args : Nat → Nat := fun _ => 0
   glob : Nat → Nat := fun _ => 0
+  /-- How many numbers of 8 bytes the arrays in the frame have. -/
+  arr : Nat := 0
 
 /-- `w` bytes at `a` are inside the additional buffer. A definition of its own, so that proofs about code without one never look inside. -/
 def World.More (W : World) (a w : Nat) : Prop := W.xlo ≤ a ∧ a + w ≤ W.xhi ∧ a < W.xhi
@@ -189,9 +218,15 @@ def World.More (W : World) (a w : Nat) : Prop := W.xlo ≤ a ∧ a + w ≤ W.xhi
   | .dstBase => W.lo | .dstLen => W.hi - W.lo | .srcBase => W.slo | .srcLen => W.shi - W.slo
   | .tmp => W.tlo | .s0 => 0 | .r0 => 1 | .p k => W.args k
 
+/-- The vectors and masks of AVX-512, and the arrays in the frame, byte by byte. -/
+structure Zs where
+  z : Fin 32 → BitVec 512
+  k : Fin 8 → BitVec 64
+  a : Nat → Byte
+
 structure St where
   (ax bx cx dx si di r8 r9 r10 r11 r12 r13 r14 r15 bp t1 t2 f0 f1 f2 f3 f4 : Nat)
-  g : Fin 6 → Nat
+  g : Fin 8 → Nat
   /-- The bytes of each vector register, of which there are 16, or 32 where the code uses that many. -/
   (x0 x1 x2 x3 x4 x5 : Nat → Byte)
   v : Fin 10 → Nat → Byte
@@ -201,6 +236,7 @@ structure St where
   m : Nat → Byte
   /-- The result's slot. -/
   rt : Nat
+  zs : Zs
 
 namespace St
 @[reducible] def get (s : St) : R → Nat
@@ -287,6 +323,34 @@ theorem shut_eq (v : Nat) : shut v = v := Classical.choose_spec (show ∃ x, x =
   | .le => s.lf.bind fun l => s.zf.map (l || ·) | .gt => s.lf.bind fun l => s.zf.map fun z => !(l || z)
   | .odd r => some (decide (s.get r % 2 = 1)) | .even r => some (!decide (s.get r % 2 = 1)) | .z r => some (decide (s.get r = 0))
   | .nz r => some (!decide (s.get r = 0)) | .bit b k r => some (decide (s.get r / 2 ^ k % 2 = 1) == b)
+
+/-- Memory as a vector: byte `i` is `f i` for the first `n`, and 0 above. -/
+def vec (n : Nat) (f : Nat → Byte) : BitVec 512 := AMD64.els 8 (fun i => if i < n then f i else 0) 64
+def Zs.setz (s : Zs) (d : Fin 32) (v : BitVec 512) : Zs := { s with z := fun r => if r = d then v else s.z r }
+def Zs.setk (s : Zs) (d : Fin 8) (v : BitVec 64) : Zs := { s with k := fun r => if r = d then v else s.k r }
+@[reducible] def St.setz (s : St) (d : Fin 32) (v : BitVec 512) : St := { s with zs := s.zs.setz d v }
+@[reducible] def St.setk (s : St) (d : Fin 8) (v : BitVec 64) : St := { s with zs := s.zs.setk d v }
+@[reducible] def Z.next (W : World) (s : St) : Z → St
+  | .reg f d a b k => s.setz d (f.op (s.zs.z d) (s.zs.z a) (s.zs.z b) (s.zs.k k))
+  | .cmp op d k a b => s.setk d (AMD64.cmpb op (match k with | none => BitVec.allOnes 64 | some k => s.zs.k k) (s.zs.z a) (s.zs.z b))
+  | .kshr d a n => s.setk d (s.zs.k a >>> n)
+  | .kset w d n => s.setk d (BitVec.ofNat 64 (s.get n % 256 ^ w))
+  | .kget d a => s.set d (s.zs.k a).toNat
+  | .low w d a => s.set d ((s.zs.z a).toNat % 256 ^ w)
+  | .bcast w d n => s.setz d (AMD64.all (8 * w) (BitVec.ofNat _ (s.get n)))
+  | .popcnt d n => (s.set d (AMD64.ones (BitVec.ofNat 64 (s.get n)) 64)).fl none none
+  | .pdep d n k => s.set d (AMD64.pdep (BitVec.ofNat 64 (s.get n)) (BitVec.ofNat 64 (s.get k))).toNat
+  | .ld w d a => s.setz d (vec w fun i => s.m (s.ea a + i))
+  | .ldg w d t => s.setz d (vec w fun i => s.m (W.glob t + i))
+  | .bcm w d a => s.setz d (AMD64.all (8 * w) (BitVec.ofNat _ (le s.m (s.ea a) w)))
+  | .bcg w d t => s.setz d (AMD64.all (8 * w) (BitVec.ofNat _ (le s.m (W.glob t) w)))
+  | .ldk d k a => s.setz d (AMD64.els 8 (fun i => if (s.zs.k k).getLsbD i then s.m (s.ea a + i) else 0) 64)
+  | .expand d k a => s.setz d (AMD64.els 8 (fun i => if (s.zs.k k).getLsbD i then s.m (s.ea a + AMD64.ones (s.zs.k k) i) else 0) 64)
+  | .permbm d i a => s.setz d (AMD64.perm 8 32 (s.zs.z i) (vec 32 fun i => s.m (s.ea a + i)))
+  | .st w a r => { s with m := put s.m (s.ea a) w (AMD64.el 8 (s.zs.z r)) }
+  | .lda w d x k o => s.set d (le s.zs.a (k.mul (s.get x) + o) w)
+  | .sta o r => { s with zs := { s.zs with a := put s.zs.a o 64 (AMD64.el 8 (s.zs.z r)) } }
+  | .vzero => { s with zs := { s.zs with z := fun r => if r.val < 16 then (s.zs.z r).setWidth 128 |>.setWidth 512 else s.zs.z r } }
 
 /-- What an instruction does where it is allowed. -/
 @[reducible] noncomputable def next (W : World) (s : St) : I → St
@@ -397,11 +461,22 @@ theorem shut_eq (v : Nat) : shut v = v := Classical.choose_spec (show ∃ x, x =
   | .tsti a k => s.fl (some (decide (s.get a &&& k = 0))) none
   | .cmpr8 r a => s.fl (some (decide (s.get r = le s.m (s.ea a) 8))) (some (decide (s.get r < le s.m (s.ea a) 8))) (Sz.q.slt (s.get r) (le s.m (s.ea a) 8))
   | .ldz d a => s.setx d fun j => if j < 16 then s.m (s.ea a + j) else 0
+  | .avx o => o.next W s
 
 /-- `w` bytes at `a` are inside `dst`, or inside the table or the additional buffer. -/
 @[reducible] def Wr (W : World) (a w : Nat) : Prop := (W.lo ≤ a ∧ a + w ≤ W.hi) ∨ (W.tlo ≤ a ∧ a + w ≤ W.thi ∧ a < W.thi) ∨ W.More a w
 /-- They are there, or inside `src` or another buffer that may be read. -/
 @[reducible] def Rd (W : World) (a w : Nat) : Prop := Wr W a w ∨ (W.slo ≤ a ∧ a + w ≤ W.shi) ∨ W.ro a w
+@[reducible] def Z.ok (W : World) (s : St) : Z → Prop
+  | .ld w _ a | .bcm w _ a => Rd W (s.ea a) w
+  | .ldg w _ t | .bcg w _ t => Rd W (W.glob t) w
+  | .ldk _ k a => ∀ i, i < 64 → (s.zs.k k).getLsbD i = true → Rd W (s.ea a + i) 1
+  | .expand _ k a => ∀ i, i < AMD64.ones (s.zs.k k) 64 → Rd W (s.ea a + i) 1
+  | .permbm _ _ a => Rd W (s.ea a) 32
+  | .st w a _ => Wr W (s.ea a) w
+  | .lda w _ x k o => k.mul (s.get x) + o + w ≤ 8 * W.arr
+  | .sta o _ => o + 64 ≤ 8 * W.arr
+  | _ => True
 @[reducible] def ok (W : World) (s : St) : I → Prop
   | .ld w _ a | .ldlo w _ a => Rd W (s.ea a) w
   | .ldx _ a | .ldz _ a => Rd W (s.ea a) 16
@@ -425,6 +500,7 @@ theorem shut_eq (v : Nat) : shut v = v := Classical.choose_spec (show ∃ x, x =
   | .ldd _ a => Rd W (s.ea a) 8
   | .bcast _ a => Rd W (s.ea a) 16
   | .res w k _ => W.More (W.xlo + k) w
+  | .avx o => o.ok W s
   | _ => True
 
 /-- Run from here, the code reaches `RET`, never having done what is not allowed, in a state for which `Q` holds. That

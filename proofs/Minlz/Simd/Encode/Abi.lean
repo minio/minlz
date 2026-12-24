@@ -124,7 +124,7 @@ theorem Pre.fixed (p : Pre mem rd wr fr low P ret w tlen a) (hr : ret = 40 ∨ r
   have h1 := p.dP; have h2 := p.sP; have h3 := p.tP; have h4 := p.lP
   have hr1 := p.rd; have hw := p.wr
   refine ⟨ok, ⟨dhi, shi, thi⟩, by show P.toNat + ret + 8 < _; omega, by rw [hl]; exact plo, by rw [hr1]; simp [world], by rw [hr1]; simp, by rw [hw]; simp [world], fun _ => by rw [hw]; simp [world], fun _ => ?_, fun h => ?_,
-    by rw [hl]; simp only [world]; omega, by rw [hl]; simp only [world]; omega, fun _ => by rw [hl]; simp only [world]; omega, fun _ _ h => h.elim, fun h => ⟨by rw [hw]; simp [world], lhi, by rw [hl]; simp only [world]; omega⟩, fun h => absurd h (by simp [lay])⟩
+    by rw [hl]; simp only [world]; omega, by rw [hl]; simp only [world]; omega, fun _ => by rw [hl]; simp only [world]; omega, fun _ _ h => h.elim, fun h => ⟨by rw [hw]; simp [world], lhi, by rw [hl]; simp only [world]; omega⟩, fun h => absurd h (by simp [lay]), rfl⟩
   · rw [hw, show (lay ret sp slots base).ret = ret from rfl, BitVec.ofNat_add]; simp
   · rw [hl, show BitVec.ofNat 64 (P.toNat - low) = P - BitVec.ofNat 64 low by bv_omega, hw]; simp [hf h]
 theorem Pre.mrel (p : Pre mem rd wr fr low P ret w tlen a) (hl : (lay ret sp slots base).low = low) :
@@ -309,7 +309,7 @@ theorem Encoder.of {C : Cpu} (K : C.Link) {f : Fn} (all : K.Whole (f.lay C) (rea
   have fr := fun h => Asm.Lay.in_frame (L := L) (sp := C.sp s) (P := P) rfl hb h
   have hr : f.ret = 40 ∨ f.ret = 56 := by simp only [Fn.ret]; split <;> simp
   exact K.mono (fun t ⟨⟨u, _, q, g⟩, e⟩ => ⟨p.done (by cases f.v <;> decide) hr rfl ok.slots fr rfl q g, e⟩)
-    (K.run all hs rfl hsp (p.fixed hr ok rfl fr) (p.mrel rfl) (fun _ _ h => by cases h)
+    (K.run all (Nat.le_trans hs (show 11 ≤ 0 + 13 by decide)) rfl hsp (p.fixed hr ok rfl fr) (p.mrel rfl) (fun _ _ h => by cases h)
       fun t ht _ => run (B := max (streams (C.mem s) a.st).pos 1) (p.env rfl) t (by rw [ht]; exact p.given (fun h => ite_eq_right h) rfl))
 theorem Encoder.all {C : Cpu} (K : C.Link) (all : ∀ f ∈ encoders, K.Whole (f.lay C) (real f.l f.v C.arch))
     (ok : ∀ f ∈ encoders, (f.lay C).Ok) (hb : C.base ≤ C.senc := by decide) (hs : ∀ f ∈ encoders, (f.lay C).slots ≤ 11 := by decide) : ∀ f ∈ encoders, Encoder C f :=

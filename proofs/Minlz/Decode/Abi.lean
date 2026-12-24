@@ -53,9 +53,9 @@ def lay (sp : Nat) : Lay := { args := 40, ret := 48, sp := sp, slots := 0 }
 theorem Pre.fixed {P dst src : Addr} {dlen slen : Nat} (p : Pre mem rd wr P dst src dlen slen) {sp : Nat} (h : 8 ≤ sp ∧ sp ≤ 4096 ∧ sp % 8 = 0) :
     Fixed (world dst src dlen slen) (lay sp) P.toNat rd wr := by
   obtain ⟨rfl, rfl, _, _, _, _, dlo, slo, dhi, shi, phi, len, a1, a2, a3⟩ := p
-  refine ⟨⟨by simp [lay], by simp [lay], by simp [lay, Lay.low], h, .inl rfl⟩, ⟨dhi, shi, by simp [world]⟩, phi, by simp [lay, Lay.low], by simp [world], by simp [lay], by simp [world],
+  refine ⟨⟨by simp [lay], by simp [lay], by simp [lay, Lay.low], h, .inl rfl, Nat.zero_le _⟩, ⟨dhi, shi, by simp [world]⟩, phi, by simp [lay, Lay.low], by simp [world], by simp [lay], by simp [world],
     by simp [world], fun _ => ?_, by simp [lay], by simp only [lay, Lay.low, world, ite_true]; omega,
-    by simp only [lay, Lay.low, world, ite_true]; omega, by simp [world], fun _ _ h => h.elim, fun h => absurd h (Nat.lt_irrefl 0), fun h => absurd h (by simp [lay])⟩
+    by simp only [lay, Lay.low, world, ite_true]; omega, by simp [world], fun _ _ h => h.elim, fun h => absurd h (Nat.lt_irrefl 0), fun h => absurd h (by simp [lay]), rfl⟩
   rw [show BitVec.ofNat 64 (P.toNat + (lay sp).ret) = P + 48 by simp only [lay]; bv_omega]; simp
 theorem Pre.bufs {P dst src : Addr} {dlen slen : Nat} (p : Pre mem rd wr P dst src dlen slen) : Bufs (world dst src dlen slen) := by
   obtain ⟨_, _, _, _, _, _, dlo, slo, dhi, shi, phi, len, a1, a2, a3⟩ := p

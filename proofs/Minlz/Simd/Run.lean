@@ -294,6 +294,8 @@ structure Begin (W : World) (A : Adrs) (c c' : Chunk) (C n k0 K : Nat) (m0 m1 : 
   esc : p.esc = (upto c k0).esc
   bit : p.bit = (upto c k0).bit
   esc' : (go c' 0 (K - k0) p).esc = (upto c K).esc
+  bit' : (go c' 0 (K - k0) p).bit = (upto c K).bit
+  start : p = from_ W c k0 m0
   final : ∀ m, Simd.Final W c' (K - k0) p m1 m → Run.Final W c C n k0 m0 m K
 theorem Env.begin {W : World} {A : Adrs} {L : Lens} {C n k0 K : Nat} {m0 m1 : Nat → Byte} {f d : Bool} {p : Pos} (E : Env W m0 A L C n k0) (Z : Fits L (A.chunk f d m0) n) (hp : p = from_ W (A.chunk f d m0) k0 m0) (hk : k0 ≤ K) (hK : K ≤ n)
     (len : p.len ≤ W.hi - W.lo) (room : K = k0 ∨ (upto (A.chunk f d m0) K).len + p.len + 64 ≤ W.hi - W.lo + (upto (A.chunk f d m0) k0).len)
@@ -325,7 +327,7 @@ theorem Env.begin {W : World} {A : Adrs} {L : Lens} {C n k0 K : Nat} {m0 m1 : Na
   have e := e (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
   have g := (e.go (k := 0) (m := K - k0) (p := p) (by omega) (hF ▸ ⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _⟩)).1.trans hF
   obtain ⟨t1, t2, t3⟩ := E.top; have rc := E.record; have t6 := E.dst; have t9 := E.dc; have t5 := E.st
-  refine ⟨?_, by rw [g]; exact top, fun hr => ?_, fun hr => ?_, p1, p2, p3, p4, by rw [g]; exact s3, fun m h => ?_⟩
+  refine ⟨?_, by rw [g]; exact top, fun hr => ?_, fun hr => ?_, p1, p2, p3, p4, by rw [g]; exact s3, by rw [g]; exact s4, hp, fun m h => ?_⟩
   · rw [M W.lo (by omega)]; exact e.sound hF.symm S
   · rw [g] at hr ⊢
     refine ⟨⟨t1, t2⟩, E.st, E.apart, fun a w r h => ?_, by omega, fun a w h h' => E.tok a w ?_ ?_, fun a w h h' => E.ll a w h ?_, fun a w h h' => E.sym a w h ?_, fun a w h h' => E.esc a w h ?_, fun a w h h' => E.raw a w h ?_, fun a w h h' => E.lit a w h ?_⟩
@@ -360,6 +362,7 @@ theorem next_rt (W : World) (s : St) (i : I) (h : ∀ x, i ≠ .result x) : (nex
   cases i
   case result x => exact absurd rfl (h x)
   case dec z d => cases z <;> exact set_rt ..
+  case avx z => cases z <;> first | rfl | exact set_rt ..
   all_goals simp only [next, set_rt, setx_rt]
 theorem _root_.Minlz.Asm.Run.still {L : Type} {code : L → List (Ln L)} {S : L → Bool} (hS : ∀ l, S l = true → (code l).all (quiet S) = true) {W : World} {Q : St → Prop} {c t} (h : Asm.Run code W Q c t) :
     c.all (quiet S) = true → Asm.Run code W (fun u => Q u ∧ u.rt = t.rt) c t := by

@@ -20,11 +20,13 @@ structure Regs (W : World) (A : Adrs) (N : Nat) (d : Nat) (p : Pos) (s : St) : P
   r11 : s.r11 = p.bit
   rt : s.rt = A.esc + p.esc
 
-/-- The two tables: `simdOffTab`, whose symbol 0 is never asked for, and `simdPatternTab`, whose rows have for each of 32 bytes the byte that it copies. -/
-structure Tabs (W : World) (m0 : Nat → Byte) : Prop where
+/-- The table `simdOffTab`, whose symbol 0 is never asked for. -/
+structure OffTab (W : World) (m0 : Nat → Byte) : Prop where
   off : ∀ s, s < 256 → W.ro (W.glob 0 + 4 * s) 4
   top : ∀ s, s < 256 → W.ro (W.glob 0 + 4 * s + 3) 1
   offv : ∀ s, 1 ≤ s → s ≤ 175 → le m0 (W.glob 0 + 4 * s) 4 = symBase s + symBits s * 16777216
+/-- And `simdPatternTab`, whose rows have for each of 32 bytes the byte that it copies. -/
+structure Tabs (W : World) (m0 : Nat → Byte) : Prop extends OffTab W m0 where
   pat : ∀ r, r ≤ 32 → W.ro (W.glob 1 + 32 * r) 32
   patv : ∀ r j, r ≤ 32 → j < 32 → (m0 (W.glob 1 + 32 * r + j)).toNat = 128 ∧ j = ix r j ∨
     (m0 (W.glob 1 + 32 * r + j)).toNat < 16 ∧ (m0 (W.glob 1 + 32 * r + j)).toNat = ix r j

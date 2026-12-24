@@ -53,6 +53,6 @@ theorem simdRun_vg (v : cpu.State) (a : Run.Call) (p : Run.Pre v.mem v.rd v.wr [
     (T : Tables v.mem (v.syms "simdOffTabNEON") (v.syms "simdPermTabNEON")) (hsp : (cpu.sp v).toNat + 8 < 2 ^ 64) :
     cpu.Runs (Run.lay 0 8 16 simdSym) (Simd.ARM64.code true a.flat a.delta) (fun t => Run.Done v.mem (cpu.mem t) [] (cpu.sp v + 8) a ∧ cpu.Kept v t) .entry v :=
   Run.Pre.runs (L := Run.lay 0 8 16 simdSym) link rfl p (run_all _ _) hsp (fun | 0, _, h => by cases h; rfl | 1, _, h => by cases h; rfl)
-    (Simd.ARM64.room_ok p.env T.tabs p.counted' p.zero' p.k0) ⟨by decide, by decide, by decide, by decide, by decide⟩ (by decide)
+    (Simd.ARM64.room_ok p.env T.tabs p.counted' p.zero' p.k0) ⟨by decide, by decide, by decide, by decide, by decide, Nat.zero_le _⟩ (by decide)
 #print axioms simdRun_vg
 end Minlz.ARM64

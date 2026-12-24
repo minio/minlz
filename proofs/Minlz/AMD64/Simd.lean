@@ -1,5 +1,5 @@
 import Minlz.Simd.RunAbi
-import Minlz.Simd.AMD64.Entry
+import Minlz.Simd.AMD64.Loops
 import Minlz.AMD64.Cpu
 /-! The AVX2 loops that run the operations of SIMD blocks, and those that also check the room for them, proved on Verified Garbage's x86-64 machine. -/
 namespace Minlz.AMD64
@@ -18,16 +18,18 @@ instance (off : Nat → Nat) (pat : Nat → Nat → Nat) : Decidable (TabOk off 
 def Tables (mem : Mem) (off pat : Addr) : Prop :=
   TabOk (fun s => (mem.readW (off + BitVec.ofNat 64 (4 * s)) 32).toNat) (fun r j => (mem (pat + BitVec.ofNat 64 (32 * r + j))).toNat)
 
+/-- `simdOffTab`, as the proof's machine reads it. -/
+theorem off_tab {mem : Mem} {off P dst st : Addr} {dlen : Nat} {src x : Addr × Nat} {bufs tabs : List (Addr × Nat)} (h : tabs[0]? = some (off, 1024))
+    (T : ∀ s, s < 176 → 1 ≤ s → (mem.readW (off + BitVec.ofNat 64 (4 * s)) 32).toNat = symBase s + symBits s * 2 ^ 24) : Simd.AMD64.OffTab (worldOf mem P dst dlen st src bufs tabs x) (flat mem) := by
+  have rd : ∀ i, le (flat mem) ((worldOf mem P dst dlen st src bufs tabs x).glob 0 + i) 4 = (mem.readW (off + BitVec.ofNat 64 i) 32).toNat := fun i => by
+    rw [Mem.readW, BitVec.setWidth_eq]; exact tab_le (b := (off, 1024)) h _ _
+  exact ⟨fun _ _ => tab_ro h (by dsimp only; omega), fun s _ => by rw [Nat.add_assoc]; exact tab_ro h (by dsimp only; omega), fun s x y => (rd _).trans (T s (by omega) x)⟩
 /-- The tables, as the proof's machine reads them. -/
 theorem Tables.tabs {mem : Mem} {off pat P dst st : Addr} {dlen : Nat} {src x : Addr × Nat} {bufs : List (Addr × Nat)} (T : Tables mem off pat) :
     Simd.AMD64.Tabs (worldOf mem P dst dlen st src bufs [(off, 1024), (pat, 1056)] x) (flat mem) := by
-  have rd : ∀ i, le (flat mem) ((worldOf mem P dst dlen st src bufs [(off, 1024), (pat, 1056)] x).glob 0 + i) 4 = (mem.readW (off + BitVec.ofNat 64 i) 32).toNat := fun i => by
-    rw [Mem.readW, BitVec.setWidth_eq]; exact tab_le (b := (off, 1024)) rfl _ _
-  have r0 : ∀ {i w}, i + w ≤ 1024 → (worldOf mem P dst dlen st src bufs [(off, 1024), (pat, 1056)] x).ro ((worldOf mem P dst dlen st src bufs [(off, 1024), (pat, 1056)] x).glob 0 + i) w :=
-    fun h => tab_ro (b := (off, 1024)) rfl h
   have r1 : ∀ {i w}, i + w ≤ 1056 → (worldOf mem P dst dlen st src bufs [(off, 1024), (pat, 1056)] x).ro ((worldOf mem P dst dlen st src bufs [(off, 1024), (pat, 1056)] x).glob 1 + i) w :=
     fun h => tab_ro (b := (pat, 1056)) rfl h
-  refine ⟨fun _ _ => r0 (by omega), fun s h => by rw [Nat.add_assoc]; exact r0 (by omega), fun s x y => (rd _).trans (T.1 s (by omega) x), fun _ _ => r1 (by omega), fun r j hr hj => ?_⟩
+  refine ⟨off_tab rfl T.1, fun _ _ => r1 (by omega), fun r j hr hj => ?_⟩
   rw [Nat.add_assoc, tab_byte (b := (pat, 1056)) rfl]; exact T.2 r (by omega) j hj
 
 theorem simd_all (a : Call) (d e : Bool) : link.Whole (lay a 24 32 simdSym) (Simd.AMD64.code false a.flat d e) := by
@@ -64,8 +66,8 @@ theorem simdRun_vg (v : cpu.State) (a : Run.Call) (esc : Bool) : let L := runLay
   have hL : L = if a.flat then Run.lay 4 48 32 simdSym else Run.lay 0 24 32 simdSym := rfl
   by_cases f : a.flat = true
   · rw [ite_eq_left f] at hL
-    exact p.runs link hL all hsp syms r (hL ▸ ⟨by decide, by decide, by decide, by decide, by decide⟩) (by decide)
+    exact p.runs link hL all hsp syms r (hL ▸ ⟨by decide, by decide, by decide, by decide, by decide, Nat.zero_le _⟩) (by decide)
   · rw [ite_eq_right f] at hL
-    exact p.runs link hL all hsp syms r (hL ▸ ⟨by decide, by decide, by decide, by decide, by decide⟩) (by decide)
+    exact p.runs link hL all hsp syms r (hL ▸ ⟨by decide, by decide, by decide, by decide, by decide, Nat.zero_le _⟩) (by decide)
 #print axioms simdRun_vg
 end Minlz.AMD64

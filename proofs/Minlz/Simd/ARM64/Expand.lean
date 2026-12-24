@@ -176,9 +176,9 @@ theorem half2 {b : Nat → Nat} {T U V X R a : Nat} {s : St} (E : Env W A N F) (
   x1
   x1
   x1; rw [hv]
-  refine g _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl (by simp only [ite_true, show ((0 : Fin 6) = 2) = False from by decide, ite_false]; omega) rfl rfl fun j hj => ?_
+  refine g _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl (by simp only [ite_true, show ((0 : Fin 8) = 2) = False from by decide, ite_false]; omega) rfl rfl fun j hj => ?_
   dsimp only
-  simp only [ite_true, show ((2 : Fin 6) = 0) = False from by decide, show ((4 : Fin 10) = 5) = False from by decide, ite_false]
+  simp only [ite_true, show ((2 : Fin 8) = 0) = False from by decide, show ((4 : Fin 10) = 5) = False from by decide, ite_false]
   rw [bt_le hj, Nat.zero_add, pick (m := s.m) (b := b) hj (hbt j hj) fun h => Nat.lt_of_lt_of_le (cnt_lt hj h) (hn.1 ▸ hn.2), hb]
   split <;> rfl
 theorem expand_ok {k : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c) (hll : p.ll ≤ F.ll) (hsym : p.sym ≤ F.sym) (hb : s.bx = A.ll + p.ll) (hg : s.g 0 = A.sym + p.sym)

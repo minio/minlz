@@ -144,12 +144,12 @@ def world (P c b : Addr) (len : Nat) : World where
   args _ := c.toNat
 /-- The use of the stack, for vectors of `vec` bytes. -/
 def lay (vec : Nat) : Lay := { args := 8, ret := 8, sp := 8, slots := 0, vec, ptrs := true, shx := true, out := false }
-theorem Pre.fixed {vec : Nat} (hv : vec = 16 ∨ vec = 32) (p : Pre g mem rd wr P c b len) : Fixed (world P c b len) (lay vec) P.toNat rd wr := by
+theorem Pre.fixed {vec : Nat} (hv : vec = 16 ∨ vec = 32 ∨ vec = 0) (p : Pre g mem rd wr P c b len) : Fixed (world P c b len) (lay vec) P.toNat rd wr := by
   have chi := p.chi; have bhi := p.bhi; have phi := p.phi; have cP := p.cP; have bP := p.bP
   have w : (⟨BitVec.ofNat 64 c.toNat, c.toNat + 264 - c.toNat⟩ : Region) ∈ wr := by rw [p.wr]; simp
-  exact ⟨⟨by simp [lay], by simp [lay], by simp [lay, Lay.low], by simp [lay], hv⟩, ⟨chi, bhi, by simp [world]⟩, by simp only [lay]; omega, by simp [lay, Lay.low], by rw [p.rd]; simp [world], by rw [p.rd]; simp [lay], w,
+  exact ⟨⟨by simp [lay], by simp [lay], by simp [lay, Lay.low], by simp [lay], hv, Nat.zero_le _⟩, ⟨chi, bhi, by simp [world]⟩, by simp only [lay]; omega, by simp [lay, Lay.low], by rw [p.rd]; simp [world], by rw [p.rd]; simp [lay], w,
     fun h => absurd h (by simp [world]), fun h => absurd h (by simp [lay]), fun h => absurd h (by simp [lay]), by simp only [lay, Lay.low, world, ite_true]; omega, by simp only [lay, Lay.low, world, ite_true]; omega,
-    fun h => absurd h (by simp [world]), fun _ _ h => h.elim, fun _ => ⟨w, chi, by simp only [lay, Lay.low, world, ite_true]; omega⟩, fun h => absurd h (by simp [lay])⟩
+    fun h => absurd h (by simp [world]), fun _ _ h => h.elim, fun _ => ⟨w, chi, by simp only [lay, Lay.low, world, ite_true]; omega⟩, fun h => absurd h (by simp [lay]), rfl⟩
 theorem Pre.mrel {vec : Nat} (p : Pre g mem rd wr P c b len) : MRel (world P c b len) (lay vec) P.toNat mem (flat mem) (mem.read (BitVec.ofNat 64 (P.toNat + 8)) 8).toNat fun _ => 0 := by
   refine ⟨fun x _ _ => by simp [flat], fun g hg => ?_, rfl, fun k hk => by simp [lay] at hk⟩
   cases g
@@ -202,7 +202,7 @@ theorem Pre.done {vec : Nat} (p : Pre g mem rd wr P c b len) {t : St} {sl : Nat 
         have : k ≤ 224 := by cases g <;> simp [Part.sets] at hk <;> omega
         simp only [Region.Contains] at *; bv_omega
 /-- A function that does this on the proof's machine does what `Done` says on the CPU. -/
-theorem Pre.runs {C : Cpu} (K : C.Link) {v : C.State} {vec : Nat} (hv : vec = 16 ∨ vec = 32) (p : Pre g (C.mem v) (C.rd v) (C.wr v) (C.sp v + 8) c b len) {Lab : Type} {code : Lab → List (Ln Lab)} {entry : Lab}
+theorem Pre.runs {C : Cpu} (K : C.Link) {v : C.State} {vec : Nat} (hv : vec = 16 ∨ vec = 32 ∨ vec = 0) (p : Pre g (C.mem v) (C.rd v) (C.wr v) (C.sp v + 8) c b len) {Lab : Type} {code : Lab → List (Ln Lab)} {entry : Lab}
     (all : K.Whole (lay vec) code) (hsp : (C.sp v).toNat + 8 < 2 ^ 64)
     (r : ∀ s : St, s.m = flat (C.mem v) → Run code (world (C.sp v + 8) c b len) (fun t => Final (flat (C.mem v)) g c.toNat b.toNat len t.m ∧ t.rt = s.rt) (code entry) s) :
     C.Runs (lay vec) code (fun t => Done g (C.mem v) (C.mem t) c b len ∧ C.Kept v t) entry v :=

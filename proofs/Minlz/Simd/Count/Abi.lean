@@ -50,16 +50,16 @@ theorem counts_congr {f : Nat → Byte} {r r' : Nat → Nat} {o : Nat} (h : ∀ 
     · rw [ite_eq_left e] at c ⊢; rwa [← h 0 (by decide), ← h 1 (by decide)]
     · rw [ite_eq_right e] at c ⊢; rwa [← h 0 (by decide)]
 
-theorem Pre.fixed (p : Pre x k g mem rd wr P b n) {vec : Nat} (hv : vec = 16 ∨ vec = 32) : Fixed (world x g mem P b n) (lay vec) P.toNat rd wr := by
+theorem Pre.fixed (p : Pre x k g mem rd wr P b n) {vec : Nat} (hv : vec = 16 ∨ vec = 32 ∨ vec = 0) : Fixed (world x g mem P b n) (lay vec) P.toNat rd wr := by
   have bhi := p.bhi; have phi := p.phi; have bP := p.bP; have o := outs_le (x := x) (g := g)
   have m : more x g ≤ 25 := by rw [more]; omega
   have e : BitVec.ofNat 64 (P.toNat + 16) = P + 16 := by bv_omega
   have e' : BitVec.ofNat 64 (P.toNat + 24) = P + 24 := by bv_omega
   have d : (⟨BitVec.ofNat 64 (P.toNat + 24), P.toNat + 24 + more x g - (P.toNat + 24)⟩ : Region) ∈ wr := by
     rw [p.wr, e', Nat.add_sub_cancel_left]; simp
-  refine ⟨⟨by simp [lay], by simp [lay], by simp [lay, Lay.low], by simp [lay], hv⟩, ⟨by simp only [world]; omega, by simp only [world]; omega, by simp [world]⟩, by simp only [lay]; omega, by simp [lay, Lay.low], ?_, ?_, d,
+  refine ⟨⟨by simp [lay], by simp [lay], by simp [lay, Lay.low], by simp [lay], hv, Nat.zero_le _⟩, ⟨by simp only [world]; omega, by simp only [world]; omega, by simp [world]⟩, by simp only [lay]; omega, by simp [lay, Lay.low], ?_, ?_, d,
     fun h => absurd h (by simp [world]), fun _ => ?_, fun h => absurd h (by simp [lay]), .inr (by simp only [lay, world]; omega), by simp only [lay, Lay.low, world, ite_true]; omega, fun h => absurd h (by simp [world]),
-    fun _ _ h => h.elim, fun _ => ⟨d, by simp only [world]; omega, .inr (by simp only [lay, world]; omega)⟩, fun _ => by simp only [world, lay]⟩
+    fun _ _ h => h.elim, fun _ => ⟨d, by simp only [world]; omega, .inr (by simp only [lay, world]; omega)⟩, fun _ => by simp only [world, lay], rfl⟩
   · rw [p.rd]; simp [world]
   · rw [p.rd]; simp [lay]
   · rw [p.wr, show (lay vec).ret = 16 from rfl, e]; simp
@@ -98,7 +98,7 @@ theorem Pre.done (p : Pre x k g mem rd wr P b n) {vec : Nat} {t : St} {sl : Nat 
 theorem Pre.runs {C : Cpu} (K : C.Link) {v : C.State} {vec : Nat} (p : Pre x k g (C.mem v) (C.rd v) (C.wr v) (C.sp v + 8) b n)
     {Lab : Type} {code : Lab → List (Ln Lab)} {entry : Lab} (all : K.Whole (lay vec) code) (hsp : (C.sp v).toNat + 8 < 2 ^ 64)
     (r : ∀ s : St, s.m = flat (C.mem v) → Run code (world x g (C.mem v) (C.sp v + 8) b n)
-      (Post x g (world x g (C.mem v) (C.sp v + 8) b n) (fun i => flat (C.mem v) (b.toNat + i)) n) (code entry) s) (hv : vec = 16 ∨ vec = 32 := by decide) :
+      (Post x g (world x g (C.mem v) (C.sp v + 8) b n) (fun i => flat (C.mem v) (b.toNat + i)) n) (code entry) s) (hv : vec = 16 ∨ vec = 32 ∨ vec = 0 := by decide) :
     C.Runs (lay vec) code (fun t => Done x g (C.mem v) (C.mem t) (C.sp v + 8) b n ∧ C.Kept v t) entry v :=
   K.mono (fun _ ⟨⟨_, _, q, h⟩, e⟩ => ⟨p.done q.1 q.2 h, e⟩) (K.run (sl := fun _ => 0) all (Nat.zero_le _) rfl hsp (p.fixed hv) (p.mrel vec) (fun _ _ e => by cases e) fun s h _ => r s h)
 /-- The arguments, as the code loads them. -/

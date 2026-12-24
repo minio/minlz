@@ -33,7 +33,7 @@ structure Cpu.Link (C : Cpu) where
   /-- Each line of the listing is an instruction of the CPU. -/
   Whole : {Lab : Type} → Lay → (Lab → List (Ln Lab)) → Prop
   run : ∀ {Lab : Type} {code : Lab → List (Ln Lab)} {L : Lay} {W : World} {P : Addr} {l : Lab} {Q : St → Prop} {v : C.State} {rt : Nat} {sl : Nat → Nat},
-    Whole L code → L.slots ≤ 11 → P = C.sp v + BitVec.ofNat 64 L.sp → (C.sp v).toNat + L.sp < 2 ^ 64 → Fixed W L P.toNat (C.rd v) (C.wr v) →
+    Whole L code → L.slots ≤ L.arr + 13 → P = C.sp v + BitVec.ofNat 64 L.sp → (C.sp v).toNat + L.sp < 2 ^ 64 → Fixed W L P.toNat (C.rd v) (C.wr v) →
     MRel W L P.toNat (C.mem v) (flat (C.mem v)) rt sl → (∀ k n, L.sym k = some n → (C.syms v n).toNat = W.glob k) →
     (∀ s : St, s.m = flat (C.mem v) → s.rt = rt → Run code W Q (code l) s) →
     C.Runs L code (fun t => (∃ u sl, (Q u ∧ ∀ a, ¬ Wr W a 1 → u.m a = flat (C.mem v) a) ∧ MRel W L P.toNat (C.mem t) u.m u.rt sl) ∧ C.Kept v t) l v

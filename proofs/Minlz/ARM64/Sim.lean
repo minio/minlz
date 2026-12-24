@@ -32,7 +32,7 @@ def un : Reg → R
 /-- Which registers the model has. -/
 theorem un_reg {a : R} {q : Reg} (h : reg a = some q) : un q = a ∧ q ≠ tmp ∧ q ≠ .x28 ∧ q ≠ .x29 ∧ q ≠ .x30 := by
   cases a
-  case g n => revert n; have : ∀ n : Fin 6, ∀ q, reg (.g n) = some q → un q = .g n ∧ q ≠ tmp ∧ q ≠ .x28 ∧ q ≠ .x29 ∧ q ≠ .x30 := by
+  case g n => revert n; have : ∀ n : Fin 8, ∀ q, reg (.g n) = some q → un q = .g n ∧ q ≠ tmp ∧ q ≠ .x28 ∧ q ≠ .x29 ∧ q ≠ .x30 := by
                 intro n q; cases q <;> revert n <;> decide
               intro n h; exact this n q h
   all_goals cases h <;> decide
@@ -109,8 +109,8 @@ theorem slot_eq {a : R} {k : Nat} (h : slot L a = some k) (hL : 2 ≤ L.slots) :
   case bp => cases h; exact ⟨by simp [sls], by omega, rfl⟩
   case g n =>
     revert h; revert n
-    have : ∀ n : Fin 6, n ≠ 5 → slot L (.g n) = none := fun n hn => by
-      match n, hn with | 0, _ => rfl | 1, _ => rfl | 2, _ => rfl | 3, _ => rfl | 4, _ => rfl | 5, h => exact absurd rfl h
+    have : ∀ n : Fin 8, n ≠ 5 → slot L (.g n) = none := fun n hn => by
+      match n, hn with | 0, _ => rfl | 1, _ => rfl | 2, _ => rfl | 3, _ => rfl | 4, _ => rfl | 5, h => exact absurd rfl h | 6, _ => rfl | 7, _ => rfl
     intro n h
     by_cases e : n = 5
     · subst e; cases h
@@ -131,8 +131,8 @@ theorem Rel.slt (h : Rel W L P v0 v s) (X : Fixed W L P v.rd v.wr) (hL : 2 ≤ L
   · rw [c1, c2]
     refine r.slots fun j hj => ?_
     rw [e]
-    have g5 : ∀ m : Fin 6, slot L (.g m) = some k → m = 5 := fun m hm => by
-      match m, hm with | 0, h => cases h | 1, h => cases h | 2, h => cases h | 3, h => cases h | 4, h => cases h | 5, _ => rfl
+    have g5 : ∀ m : Fin 8, slot L (.g m) = some k → m = 5 := fun m hm => by
+      match m, hm with | 0, h => cases h | 1, h => cases h | 2, h => cases h | 3, h => cases h | 4, h => cases h | 5, _ => rfl | 6, h => cases h | 7, h => cases h
     cases d
     case bp => cases hd; simp only [sls]; by_cases c : j = 0 <;> simp only [c, ite_true, ite_false]
     case g =>
@@ -734,7 +734,7 @@ theorem sim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (v
         untr ⟨q, hq, p, hp, rfl⟩
         exact ⟨_, by simp only [vexec, exec, c, ite_true]; rfl, subs_rel h hq (gz h .q hp) (of_lt c (by decide))⟩
       · cases t
-  | movd | dupb | high | swap | mask | zero | inc | dec | cmpb | bt | ldlo | stxa | shlb | ctz | sti | cmpm | xorm | addm | bzhi | bsr | setb | subm | cmpmi | stn | ldy | sty | bcast | shuf | blend | vzero | tsti | cmpr8 | ldz => cases t
+  | movd | dupb | high | swap | mask | zero | inc | dec | cmpb | bt | ldlo | stxa | shlb | ctz | sti | cmpm | xorm | addm | bzhi | bsr | setb | subm | cmpmi | stn | ldy | sty | bcast | shuf | blend | vzero | tsti | cmpr8 | ldz | avx => cases t
   | shr z d n k =>
     simp only [trans] at t; split at t
     · next c =>
@@ -1543,6 +1543,7 @@ def absSt (v : State) (rt : Nat) (first : Nat := 0) (last : Nat := 0) : St where
   lf := none
   m := flat v.mem
   rt := rt
+  zs := ⟨fun _ => 0, fun _ => 0, fun _ => 0⟩
 
 /-- What Go's code keeps in registers across an assembly function: the stack pointer, `g`, the frame pointer and the return address. -/
 def Kept (v t : State) : Prop := t.sp = v.sp ∧ t.gpr .x28 = v.gpr .x28 ∧ t.gpr .x29 = v.gpr .x29 ∧ t.gpr .x30 = v.gpr .x30
