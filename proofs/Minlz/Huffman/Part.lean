@@ -6,19 +6,26 @@ open Minlz.Asm
 
 /-- The bitmap for the ranks `r`. -/
 def marks (thr : Nat) (r : Nat → Byte) (i : Nat) : Byte := BitVec.ofNat 8 (sum (fun t => if thr < (r (8 * i + t)).toNat then 2 ^ t else 0) 8)
-theorem bits8 : ∀ (b0 b1 b2 b3 b4 b5 b6 b7 : Bool) (t : Fin 8),
-    ((bif b0 then 1 else 0) + (bif b1 then 2 else 0) + (bif b2 then 4 else 0) + (bif b3 then 8 else 0) + (bif b4 then 16 else 0) + (bif b5 then 32 else 0) + (bif b6 then 64 else 0) +
-      (bif b7 then 128 else 0)) % 256 / 2 ^ t.val % 2 = bif [b0, b1, b2, b3, b4, b5, b6, b7][t] then 1 else 0 := by decide
-theorem cond_dec {p : Prop} [Decidable p] {a b : Nat} : (bif decide p then a else b) = if p then a else b := by by_cases h : p <;> simp [h]
-theorem sum8 (p : Nat → Prop) [DecidablePred p] {t : Nat} (h : t < 8) : sum (fun t => if p t then 2 ^ t else 0) 8 % 256 / 2 ^ t % 2 = if p t then 1 else 0 := by
-  have b := bits8 (decide (p 0)) (decide (p 1)) (decide (p 2)) (decide (p 3)) (decide (p 4)) (decide (p 5)) (decide (p 6)) (decide (p 7)) ⟨t, h⟩
-  simp only [cond_dec] at b
-  simp only [sum, Nat.zero_add, Nat.reducePow]; rw [b]
-  obtain rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl : t = 0 ∨ t = 1 ∨ t = 2 ∨ t = 3 ∨ t = 4 ∨ t = 5 ∨ t = 6 ∨ t = 7 := by omega
-  all_goals exact cond_dec
+/-- The number with these `n` bits. -/
+theorem sum_bit (p : Nat → Prop) [DecidablePred p] : ∀ {n : Nat}, sum (fun t => if p t then 2 ^ t else 0) n < 2 ^ n ∧ ∀ t, t < n → sum (fun t => if p t then 2 ^ t else 0) n / 2 ^ t % 2 = if p t then 1 else 0
+  | 0 => ⟨Nat.one_pos, fun _ h => absurd h (Nat.not_lt_zero _)⟩
+  | n + 1 => by
+    obtain ⟨h1, h2⟩ := sum_bit p (n := n)
+    refine ⟨?_, fun t ht => ?_⟩
+    · rw [sum, Nat.pow_succ]; split <;> omega
+    · rw [sum]
+      by_cases c : t = n
+      · subst c; split
+        · rw [Nat.add_div_right _ (Nat.two_pow_pos _), Nat.div_eq_of_lt h1]
+        · rw [Nat.add_zero, Nat.div_eq_of_lt h1]
+      · rw [← h2 t (by omega)]; split
+        · obtain ⟨d, rfl⟩ : ∃ d, n = t + (d + 1) := ⟨n - t - 1, by omega⟩
+          rw [Nat.pow_add, Nat.add_mul_div_left _ _ (Nat.two_pow_pos _), Nat.pow_succ]; omega
+        · rfl
 theorem marks_bit {thr : Nat} {r : Nat → Byte} {j : Nat} : bit (marks thr r) j = if thr < (r j).toNat then 1 else 0 := by
   unfold bit marks
-  rw [BitVec.toNat_ofNat, sum8 (fun t => thr < (r (8 * (j / 8) + t)).toNat) (Nat.mod_lt _ (by decide)), show 8 * (j / 8) + j % 8 = j by omega]
+  have b := sum_bit (fun t => thr < (r (8 * (j / 8) + t)).toNat) (n := 8)
+  rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt b.1, b.2 _ (Nat.mod_lt _ (by decide)), show 8 * (j / 8) + j % 8 = j by omega]
 theorem bit_congr {f g : Nat → Byte} {j : Nat} (h : f (j / 8) = g (j / 8)) : bit f j = bit g j := by unfold bit; rw [h]
 theorem ones_congr {f g : Nat → Byte} : ∀ {n : Nat}, (∀ i, i < (n + 7) / 8 → f i = g i) → ones f n = ones g n
   | 0, _ => rfl
@@ -53,12 +60,13 @@ theorem Rights.keep (h : Rights f r A m c) {a : Nat} (o : a + w ≤ A ∨ A + c 
 theorem Lefts.keep (h : Lefts f r A m c) {a : Nat} (o : a + w ≤ A ∨ A + c ≤ a) : Lefts f r A (put m a w v) c := fun j hj b => by
   rw [put_out (by omega)]; exact h j hj b
 /-- What is in memory at the end is what the decoder merges. -/
-theorem split_of {thr n B Rt : Nat} {L : Option Nat} (n8 : n % 8 = 0) (hb : ∀ i, i < n / 8 → m (B + i) = marks thr r i) (hr : ∀ R, some R = some Rt → Rights (marks thr r) r R m n) (hl : ∀ R, L = some R → Lefts (marks thr r) r R m n) :
-    Split thr n r (fun i => m (B + i)) (some fun i => m (Rt + i)) (L.map fun R i => m (R + i)) := by
+theorem split_of {thr n B : Nat} {G L : Option Nat} (hz : ∀ j, n ≤ j → j < 8 * ((n + 7) / 8) → (r j).toNat = 0) (hb : ∀ i, i < (n + 7) / 8 → m (B + i) = marks thr r i) (hr : ∀ R, G = some R → Rights (marks thr r) r R m n) (hl : ∀ R, L = some R → Lefts (marks thr r) r R m n) :
+    Split thr n r (fun i => m (B + i)) (G.map fun R i => m (R + i)) (L.map fun R i => m (R + i)) := by
   have b : ∀ j, j < n → bit (fun i => m (B + i)) j = bit (marks thr r) j := fun j hj => bit_congr (hb _ (by omega))
   have o : ∀ j, j < n → ones (fun i => m (B + i)) j = ones (marks thr r) j := fun j hj => ones_congr fun i hi => hb i (by omega)
-  refine ⟨fun j hj => (b j hj).trans marks_bit, fun g hg j hj h => ?_, fun g hg j hj h => ?_⟩
-  · cases hg; rw [o j hj]; exact hr _ rfl j hj ((b j hj).symm.trans h)
+  refine ⟨fun j hj => (b j hj).trans marks_bit, fun j h1 h2 => (bit_congr (hb _ (by omega))).trans (marks_bit.trans (ite_eq_right (by rw [hz j h1 h2]; exact Nat.not_lt_zero _))), fun g hg j hj h => ?_, fun g hg j hj h => ?_⟩
+  · obtain ⟨R, rfl, rfl⟩ := Option.map_eq_some_iff.1 hg
+    rw [o j hj]; exact hr _ rfl j hj ((b j hj).symm.trans h)
   · obtain ⟨R, rfl, rfl⟩ := Option.map_eq_some_iff.1 hg
     rw [o j hj]; exact hl _ rfl j hj ((b j hj).symm.trans h)
 
@@ -113,12 +121,55 @@ theorem p16 {a b : Nat → Byte} (T : P16Ok a b) {w t : Nat} (h : t < 16) :
     · split at s <;> omega
     · split at s <;> omega
 
+/-! ### The last ranks -/
+/-- The first `n`, and 0 after them, which is never larger than a threshold. -/
+def pad (n : Nat) (r : Nat → Byte) (j : Nat) : Byte := if j < n then r j else 0
+theorem pad_in {n j : Nat} {r : Nat → Byte} (h : j < n) : pad n r j = r j := ite_eq_left h
+theorem pad_zero {n j : Nat} {r : Nat → Byte} (h : n ≤ j) : (pad n r j).toNat = 0 := by unfold pad; rw [ite_eq_right (by omega)]; rfl
+theorem ones_zeros {thr n : Nat} {r : Nat → Byte} (zero : ∀ j, n ≤ j → (r j).toNat = 0) : ∀ {t : Nat}, ones (marks thr r) (n + t) = ones (marks thr r) n
+  | 0 => by rw [Nat.add_zero]
+  | t + 1 => by rw [← Nat.add_assoc, ones, ones_zeros zero, marks_bit, zero _ (by omega), ite_eq_right (Nat.not_lt_zero _), Nat.add_zero]
+theorem Bits.zero {thr n k q w : Nat} {r : Nat → Byte} (h : Bits (marks thr r) k 16 w) (zero : ∀ j, n ≤ j → (r j).toNat = 0) (hq : k + q = n) (q16 : q ≤ 16) : pop 16 w = pop q w := by
+  have a := h.ones (j := 16) (Nat.le_refl _); have b := h.ones q16
+  have c := ones_zeros zero (thr := thr) (t := 16 - q); rw [← hq, show k + q + (16 - q) = k + 16 by omega] at c; omega
+theorem Split.pad {thr n : Nat} {r bm : Nat → Byte} {R L : Option (Nat → Byte)} (h : Split thr n (Huffman.pad n r) bm R L) : Split thr n r bm R L :=
+  ⟨fun j hj => by rw [h.bits j hj, pad_in hj], h.unused, fun f e j hj b => (h.right f e j hj b).trans (pad_in hj), fun f e j hj b => (h.left f e j hj b).trans (pad_in hj)⟩
+/-- The count of all that the bitmap has. -/
+theorem count_of {thr n e B : Nat} {r m : Nat → Byte} (zero : ∀ j, n ≤ j → (r j).toNat = 0) (he : n ≤ e) (hb : ∀ i, i < (n + 7) / 8 → m (B + i) = marks thr r i) : ones (marks thr r) e = ones (fun i => m (B + i)) n := by
+  obtain ⟨t, rfl⟩ : ∃ t, e = n + t := ⟨e - n, by omega⟩
+  rw [ones_zeros zero]; exact ones_congr fun i hi => (hb i hi).symm
+
+theorem Split.count {thr n e : Nat} {r bm : Nat → Byte} {R L : Option (Nat → Byte)} (h : Split thr n r bm R L) (zero : ∀ j, n ≤ j → (r j).toNat = 0) (he : n ≤ e) : ones (marks thr r) e = ones bm n := by
+  obtain ⟨t, rfl⟩ : ∃ t, e = n + t := ⟨e - n, by omega⟩
+  rw [ones_zeros zero]
+  have : ∀ k, k ≤ n → ones (marks thr r) k = ones bm k := fun k => by
+    induction k with
+    | zero => exact fun _ => rfl
+    | succ k ih => intro hk; rw [ones, ones, ih (by omega), marks_bit, h.bits k (by omega)]
+  exact this n (Nat.le_refl _)
+
+/-! ### The bits of a group of ranks, as a number -/
+def group (thr : Nat) (r : Nat → Byte) (k n : Nat) : Nat := sum (fun t => if thr < (r (k + t)).toNat then 2 ^ t else 0) n
+theorem group_lt {thr k n : Nat} {r : Nat → Byte} : group thr r k n < 2 ^ n := (sum_bit _).1
+theorem group_bits {thr k n : Nat} {r : Nat → Byte} : Bits (marks thr r) k n (group thr r k n) := fun j hj => by
+  rw [marks_bit]; exact (sum_bit fun t => thr < (r (k + t)).toNat).2 j hj
+theorem group_byte {thr k n i : Nat} {r : Nat → Byte} (hk : k % 8 = 0) (hi : 8 * i + 8 ≤ n) : byteOf (group thr r k n) i = marks thr r (k / 8 + i) := bt_ext fun t ht => by
+  unfold bt; rw [byteOf_bit ht, group_bits _ (by omega), bit_at hk, show (8 * i + t) / 8 = i by omega, show (8 * i + t) % 8 = t by omega]
+/-- The number of those that are not larger, as a compare gives it, is what is missing. -/
+theorem group_not {thr k : Nat} {r y : Nat → Byte} : ∀ {n : Nat}, (∀ j, j < n → (y j).toNat / 128 = if thr < (r (k + j)).toNat then 0 else 1) → sum (fun i => (y i).toNat / 128 * 2 ^ i) n + group thr r k n + 1 = 2 ^ n
+  | 0, _ => rfl
+  | n + 1, h => by
+    have i := group_not (n := n) fun j hj => h j (by omega)
+    unfold group at i ⊢
+    rw [sum, sum, h n (by omega), Nat.pow_succ]; split <;> omega
+
 /-! ### Splitting 16 ranks in place -/
-/-- The ranks are at `R`, and the larger ones go to `Rt`, and the bitmap to `B`. -/
-structure Places (R Rt B n : Nat) : Prop where
-  rr : R + n ≤ Rt ∨ Rt + n ≤ R
-  rb : R + n ≤ B ∨ B + n / 8 ≤ R
-  tb : Rt + n ≤ B ∨ B + n / 8 ≤ Rt
+/-- The ranks are at `R`, and the larger ones go to `Rt`, where there is room for `nr`, and the bitmap to `B`, with room for `nb` bytes. -/
+structure Places (R Rt B n : Nat) (nr : Nat := n) (nb : Nat := n / 8) : Prop where
+  rr : R + n ≤ Rt ∨ Rt + nr ≤ R
+  rb : R + n ≤ B ∨ B + nb ≤ R
+  tb : Rt + nr ≤ B ∨ B + nb ≤ Rt
+  ge : n ≤ nr ∧ n / 8 ≤ nb
 /-- Nothing has changed but the three buffers. -/
 def Kept3 (W : World) (m0 m : Nat → Byte) : Prop := ∀ i, ¬ (W.lo ≤ i ∧ i < W.hi) → ¬ (W.tlo ≤ i ∧ i < W.thi) → ¬ (W.xlo ≤ i ∧ i < W.xhi) → m i = m0 i
 /-- `c` ranks are where they should be, those from `e` on have not moved, and the bitmap has `e` bits. -/
@@ -128,11 +179,11 @@ structure Mid (R Rt B n thr : Nat) (r : Nat → Byte) (e c : Nat) (m : Nat → B
   rest : ∀ j, e ≤ j → j < n → m (R + j) = r j
   bits : ∀ i, i < e / 8 → m (B + i) = marks thr r i
 /-- What a vector has to hold that is stored for 16 ranks from `c` on, `x`, whose bits are `w`: the smaller ones at the front, and the larger ones, the last one first, at the back. -/
-theorem Mid.step {R Rt B n thr e c w : Nat} {r m f g x : Nat → Byte} (P : Places R Rt B n) (h : Mid R Rt B n thr r e c m) (hc : c + 16 ≤ e) (he : e ≤ n) (hw : Bits (marks thr r) c 16 w)
+theorem Mid.step {R Rt B n nr nb thr e c w : Nat} {r m f g x : Nat → Byte} (P : Places R Rt B n nr nb) (h : Mid R Rt B n thr r e c m) (hc : c + 16 ≤ e) (he : e ≤ n) (hw : Bits (marks thr r) c 16 w)
     (hx : ∀ t, t < 16 → x t = r (c + t)) (hf : ∀ t, t < 16 → f (spot w t) = x t) (hg : ∀ t, t < 16 → g (15 - spot w t) = x t) :
     Mid R Rt B n thr r e (c + 16) (put (put m (R + (c - ones (marks thr r) c)) 16 f) (Rt + ones (marks thr r) c) 16 g) := by
   have o := ones_le (f := marks thr r) (n := c)
-  obtain ⟨p1, p2, p3⟩ := P
+  obtain ⟨p1, p2, p3, p4⟩ := P
   have q : ∀ t, t < 16 → ones (marks thr r) (c + t) = ones (marks thr r) c + pop t w := fun t ht => hw.ones (by omega)
   refine ⟨(h.right.keep (by omega)).more fun t ht b => ?_, (h.left.more fun t ht b => ?_).keep (by omega), fun j h1 h2 => ?_, fun i hi => ?_⟩
   · have g' := hg t ht; have := pop_le (n := t) (v := w)
@@ -143,10 +194,10 @@ theorem Mid.step {R Rt B n thr e c w : Nat} {r m f g x : Nat → Byte} (P : Plac
     unfold spot; rw [ite_eq_right (by omega)]; exact congrArg f (by omega)
   · rw [put_out (by omega), put_out (by omega)]; exact h.rest j h1 h2
   · rw [put_out (by omega), put_out (by omega)]; exact h.bits i hi
-/-- The bitmap of the next 64. -/
-theorem Mid.mark {R Rt B n thr k : Nat} {r m : Nat → Byte} (P : Places R Rt B n) (h : Mid R Rt B n thr r k k m) (hk : k % 64 = 0) (he : k + 64 ≤ n) :
-    Mid R Rt B n thr r (k + 64) k (put m (B + k / 8) 8 fun i => marks thr r (k / 8 + i)) := by
-  obtain ⟨p1, p2, p3⟩ := P
+/-- The bitmap of the next `w`. -/
+theorem Mid.mark {R Rt B n nr nb thr k w : Nat} {r m : Nat → Byte} (P : Places R Rt B n nr nb) (h : Mid R Rt B n thr r k k m) (hk : k % 8 = 0) (hw : w % 8 = 0) (he : k + w ≤ n) :
+    Mid R Rt B n thr r (k + w) k (put m (B + k / 8) (w / 8) fun i => marks thr r (k / 8 + i)) := by
+  obtain ⟨p1, p2, p3, p4⟩ := P
   refine ⟨h.right.keep (by omega), h.left.keep (by omega), fun j h1 h2 => ?_, fun i hi => ?_⟩
   · rw [put_out (by omega)]; exact h.rest j (by omega) h2
   · by_cases c : i < k / 8
@@ -154,7 +205,37 @@ theorem Mid.mark {R Rt B n thr k : Nat} {r m : Nat → Byte} (P : Places R Rt B 
     · unfold put; rw [ite_eq_left (by omega)]; exact congrArg _ (by omega)
 theorem Mid.split {R Rt B n thr : Nat} {r m : Nat → Byte} (h : Mid R Rt B n thr r n n m) (hn : n % 8 = 0) :
     Split thr n r (fun i => m (B + i)) (some fun i => m (Rt + i)) (some fun i => m (R + i)) :=
-  split_of (L := some R) hn h.bits (fun _ h' => by cases h'; exact h.right) fun _ h' => by cases h'; exact h.left
+  split_of (G := some Rt) (L := some R) (fun j h1 h2 => by omega) (fun i hi => h.bits i (by omega)) (fun _ h' => by cases h'; exact h.right) fun _ h' => by cases h'; exact h.left
+/-- The last ones, fewer than 16, of which only the first `q - pop 16 w` smaller ones are stored. -/
+theorem Mid.last {R Rt B n nr nb thr k q w : Nat} {r m f g : Nat → Byte} (P : Places R Rt B n nr nb) (h : Mid R Rt B n thr r k k m) (hk : k % 8 = 0) (hq : q < 16 ∧ k + q = n) (hn : k + 16 ≤ nr ∧ k / 8 + 2 ≤ nb)
+    (zero : ∀ j, n ≤ j → (r j).toNat = 0) (hw : Bits (marks thr r) k 16 w) (hf : ∀ t, t < 16 → f (spot w t) = r (k + t)) (hg : ∀ t, t < 16 → g (15 - spot w t) = r (k + t)) :
+    let m' := put (put (put m (B + k / 8) 2 fun i => marks thr r (k / 8 + i)) (R + (k - ones (marks thr r) k)) (q - pop 16 w) f) (Rt + ones (marks thr r) k) 16 g
+    Split thr n r (fun i => m' (B + i)) (some fun i => m' (Rt + i)) (some fun i => m' (R + i)) := by
+  have o := ones_le (f := marks thr r) (n := k)
+  obtain ⟨p1, p2, p3, p4⟩ := P
+  have pw : pop 16 w = pop q w := hw.zero zero hq.2 (by omega)
+  have pq := pop_le (n := q) (v := w)
+  refine split_of (G := some Rt) (L := some R) (fun j h _ => zero j h) (fun i hi => ?_) (fun _ e => ?_) fun _ e => ?_
+  · rw [put_out (by omega), put_out (by omega)]
+    by_cases c : i < k / 8
+    · rw [put_out (by omega)]; exact h.bits i c
+    · unfold put; rw [ite_eq_left (by omega)]; exact congrArg _ (by omega)
+  · cases e; intro j hj b
+    refine (((h.right.keep (by omega)).keep (by omega)).more (w := 16) fun t ht b => ?_) j (by omega) b
+    have g' := hg t ht; have := pop_le (n := t) (v := w)
+    rw [hw.ones (by omega), Nat.add_sub_cancel_left, ← g']; rw [← hw t ht] at b
+    unfold spot; rw [ite_eq_left b]; exact congrArg g (by omega)
+  · cases e; intro j hj b
+    have ol := ones_le (f := marks thr r) (n := j)
+    rw [put_out (by omega)]
+    by_cases c : j < k
+    · rw [put_out (by have := ones_zero c b; omega)]
+      exact h.left.keep (by omega) j c b
+    · obtain ⟨t, rfl⟩ : ∃ t, j = k + t := ⟨j - k, by omega⟩
+      have b' := (hw t (by omega)).trans b
+      have pt := pop_le (n := t) (v := w); have pn := pop_none (show t < q by omega) b'
+      have f' := hf t (by omega); unfold spot at f'; rw [ite_eq_right (by omega)] at f'
+      rw [hw.ones (by omega), ← f']; unfold put; rw [ite_eq_left (by omega)]; exact congrArg f (by omega)
 theorem Kept3.put {W : World} {m0 m : Nat → Byte} (K : Kept3 W m0 m) {a w : Nat} {v : Nat → Byte} (h : Wr W a w) : Kept3 W m0 (put m a w v) := fun i h1 h2 h3 => by
   unfold Wr World.More at h
   rw [put_out (by omega)]; exact K i h1 h2 h3

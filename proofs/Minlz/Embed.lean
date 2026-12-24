@@ -60,6 +60,8 @@ theorem Ren.inj (ρ : Ren) {a b : R} : ρ.to a = ρ.to b ↔ a = b :=
   | .ldq d a => .ldq d (a.ren ρ) | .sto w a n => .sto w (a.ren ρ) n | .ins d a m => .ins d a (m.ren ρ) | .bcd d a => .bcd d (a.ren ρ) | .getq d n => .getq (ρ d) n
   | .ror d n k => .ror (ρ d) (ρ n) k | .popc d n => .popc (ρ d) (ρ n) | .bzl d n m => .bzl (ρ d) (ρ n) (ρ m) | .andl d k => .andl (ρ d) k | .bit n k => .bit (ρ n) k
   | .tst w a k => .tst w (ρ a) k | .cmov c d a => .cmov (c.ren ρ) (ρ d) (a.ren ρ) | .subs d k => .subs (ρ d) k | .muli d n k => .muli (ρ d) (ρ n) k | .shr d k => .shr (ρ d) k
+  | .shq z k d a => .shq z k d a | .shb k d a => .shb k d a | .perm k d a => .perm k d a | .wide d m => .wide d (m.ren ρ) | .sth a n => .sth (a.ren ρ) n
+  | .getd d n => .getd (ρ d) n | .mask d n => .mask (ρ d) n | .hi d n => .hi (ρ d) (ρ n) | .notl d => .notl (ρ d) | .xorl d k => .xorl (ρ d) k | .addw d x k o => .addw (ρ d) (ρ x) k o | .sta o n => .sta o n
 @[reducible] def I.ren (ρ : R → R) : I → I
   | .mov z d s => .mov z (ρ d) (s.ren ρ) | .zero z d => .zero z (ρ d) | .lea z d a => .lea z (ρ d) (a.ren ρ)
   | .add z d n s => .add z (ρ d) (ρ n) (s.ren ρ) | .sub d n s => .sub (ρ d) (ρ n) (s.ren ρ) | .subs d n s => .subs (ρ d) (ρ n) (s.ren ρ)
@@ -191,6 +193,7 @@ theorem next_ren (ρ : Ren) (W : World) (s : St) (i : I) : (next W s (i.ren ρ.t
   case avx2 o =>
     cases o
     case sto w a n => exact (m _).trans (by rw [ea_ren])
+    case sth a n => exact (m _).trans (by rw [ea_ren])
     case cmov c d a => have := holds_ren ρ.to s c; simp only [next, Y.next, set_ren, get_ren, ea_ren, this]
     all_goals simp only [next, Y.next, fl_ren, set_ren, setx_ren, ea_ren, get_ren, getx_ren]; try rfl
   case dec z d => cases z <;> simp only [next, fl_ren, set_ren, get_ren]

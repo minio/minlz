@@ -3,6 +3,7 @@ import Minlz.AMD64.Encode
 import Minlz.AMD64.Simd512
 import Minlz.AMD64.SimdEncode
 import Minlz.AMD64.Count
+import Minlz.AMD64.HuffmanEncode
 import Minlz.AMD64.Huffman
 import Minlz.Listing
 import VerifiedGarbage.TCB.X86_64.Print
@@ -46,6 +47,8 @@ def ztext : Zi → String
   | .kshr d a n => "i " ++ s!"kshiftrq {k d}, {k a}, {n}"
   | .movd d a => "i " ++ s!"vmovd {d.name32}, {z a 128}" | .movq d a => "i " ++ s!"vmovq {d.name}, {z a 128}"
   | .pdep d a m => "i " ++ s!"pdep {d.name}, {a.name}, {m.name}"
+def vbName : Vb → String
+  | .minub => "vpminub" | .maxub => "vpmaxub" | .cmpeqb => "vpcmpeqb" | .sadbw => "vpsadbw" | .srlw _ => "vpsrlw" | .packuswb => "vpackuswb" | .subusb => "vpsubusb" | .maddubsw => "vpmaddubsw"
 def text : VI → String
   | .avx i => ztext i
   | .vg (.leaSym d n) => s!"sym {d.name} {n}"
@@ -58,7 +61,7 @@ def text : VI → String
   | .orm m n => "i " ++ s!"or QWORD PTR {m.addr}, {n.name}"
   | .ormi m n => "i " ++ s!"or QWORD PTR {m.addr}, {n.toInt}"
   | .vb (.srlw k) l d n _ => "i " ++ s!"vpsrlw {vn l d}, {vn l n}, {k}"
-  | .vb op l d a b => "i " ++ (match op with | .minub => "vpminub" | .maxub => "vpmaxub" | .cmpeqb => "vpcmpeqb" | .packuswb => "vpackuswb" | _ => "vpsadbw") ++ s!" {vn l d}, {vn l a}, {vn l b}"
+  | .vb op l d a b => "i " ++ s!"{vbName op} {vn l d}, {vn l a}, {vn l b}"
   | .popcnt32 d n => "i " ++ s!"popcnt {d.name32}, {n.name32}"
   | .bzhi32 d n m => "i " ++ s!"bzhi {d.name32}, {n.name32}, {m.name32}"
   | .vinserti128m d a m => "i " ++ s!"vinserti128 {y d}, {y a}, XMMWORD PTR {m.addr}, 1"
@@ -68,6 +71,14 @@ def text : VI → String
   | .test8 a n => "i " ++ s!"test {a.name8}, {n.toNat}"
   | .vpbroadcastb d a => "i " ++ s!"vpbroadcastb {y d}, xmm{a.num}"
   | .vmovd d a => "i " ++ s!"vmovd xmm{d.num}, {a.name32}"
+  | .vbm op l d a m => "i " ++ s!"{vbName op} {vn l d}, {vn l a}, {ptr (match l with | .l128 => 16 | .l256 => 32)}{m.addr}"
+  | .vpmovzxbwm d m => "i " ++ s!"vpmovzxbw {y d}, XMMWORD PTR {m.addr}"
+  | .vextracti128m m a => "i " ++ s!"vextracti128 XMMWORD PTR {m.addr}, {y a}, 1"
+  | .vmovdStore m a => "i " ++ s!"vmovd DWORD PTR {m.addr}, xmm{a.num}"
+  | .vmovdR d a => "i " ++ s!"vmovd {d.name32}, xmm{a.num}"
+  | .movzx8h d n => "i " ++ s!"movzx {d.name32}, {(n.name8.take 1)}h"
+  | .not32 d => "i " ++ s!"not {d.name32}"
+  | .addw d m => "i " ++ s!"add {d.name16}, WORD PTR {m.addr}"
 def dump {L : Type} (fn : String) (w : L → String) (ls : List L) (lay : Lay) (c : L → List (Ln L)) : IO Unit := Minlz.Listing.print text (·.name) fn w ls (vcode lay c)
 #eval Minlz.Listing.all cpu dump
 #eval Minlz.Listing.counts dump "AVX2" reprStr Minlz.Simd.Count.AMD64.Lab.all 32 Minlz.Simd.Count.AMD64.code
@@ -87,3 +98,11 @@ open Minlz.Simd.AVX512 in
       for (e, esc) in [("", Esc.few), ("NoEsc", .no), ("Esc", .many)] do
         dump s!"simdRun{f}{d}AVX512{e}" reprStr (Lab.all.filter fun l => !(code flat delta esc l).isEmpty) (runLay512 esc) (code flat delta esc)
 #eval dump "internal/pivco/kernel.execAVX2Asm" reprStr Minlz.Huffman.AMD64.Lab.all huffLay Minlz.Huffman.AMD64.code
+open Minlz.Huffman Minlz.Huffman.AMD64 in
+#eval do
+  let p := "internal/pivco/kernel."
+  dump (p ++ "gatherAVX2Asm") reprStr Gather.Lab.all gatherLay Gather.code
+  dump (p ++ "partFullAVX2Asm") reprStr PartFull.Lab.all (partLay 5) PartFull.code
+  dump (p ++ "partRightAVX2Asm") reprStr PartRight.Lab.all (partLay 5) PartRight.code
+  dump (p ++ "partNoneAVX2Asm") reprStr PartNone.Lab.all (partLay 4) PartNone.code
+  dump (p ++ "packAVX2Asm") reprStr Pack.Lab.all (encLay 0 8 0 32 6 false encSym) Pack.code

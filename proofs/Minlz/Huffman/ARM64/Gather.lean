@@ -1,22 +1,11 @@
-import Minlz.Bits
-import Minlz.Huffman.Env
+import Minlz.Huffman.Gather
 import Minlz.Huffman.ARM64.EncodeCode
-import Minlz.Spec.HuffmanEncode
 /-! The Huffman encoder: `gatherNEONAsm`, which ranks 16 bytes at a time. -/
 namespace Minlz.Huffman.ARM64.Gather
 open Minlz.Asm
+open Minlz.Huffman.Gather
 set_option linter.unusedSimpArgs false
 variable {W : World} {Q : St → Prop} {D S T n k : Nat} {m0 f : Nat → Byte}
-
-/-- What it is given: `n` bytes at `S` and a table of 256 at `T`, which are apart from the ranks at `D`. -/
-structure In (W : World) (D S T n : Nat) : Prop where
-  arg : W.args 0 = D ∧ W.args 1 = S ∧ W.args 2 = n ∧ W.args 3 = T
-  dst : W.lo = D ∧ W.hi = D + n
-  top : D + n < 281474976710656 ∧ S + n < 281474976710656 ∧ T + 256 < 281474976710656
-  src : ∀ a w, S ≤ a → a + w ≤ S + n → W.ro a w
-  tab : ∀ a w, T ≤ a → a + w ≤ T + 256 → W.ro a w
-  apart : (S + n ≤ D ∨ D + n ≤ S) ∧ (T + 256 ≤ D ∨ D + n ≤ T)
-  n16 : n % 16 = 0 ∧ 0 < n
 
 /-! ### One lookup in 256 bytes -/
 /-- The registers with the table. -/
@@ -88,8 +77,6 @@ theorem max_ok {c' : List (Ln Lab)} {s : St} {M : Nat → Byte} {w : Nat} (hw : 
   simp only [q]
 
 /-! ### The loop -/
-/-- The rank of byte `i`. -/
-def rank (m0 : Nat → Byte) (S T i : Nat) : Byte := m0 (T + (m0 (S + i)).toNat)
 /-- `k` bytes are done. -/
 structure Inv (D S T n : Nat) (m0 : Nat → Byte) (k : Nat) (s : St) : Prop where
   ax : s.ax = D + k
@@ -102,16 +89,12 @@ structure Inv (D S T n : Nat) (m0 : Nat → Byte) (k : Nat) (s : St) : Prop wher
   st : s.m = put m0 D k (rank m0 S T)
   le : ∀ i, i < k → (rank m0 S T i).toNat ≤ (s.v 16 (i % 16)).toNat
   max : ∀ j, j < 16 → s.v 16 j = 0 ∨ ∃ i, i < k ∧ rank m0 S T i = s.v 16 j
-/-- What it leaves. -/
-abbrev Left (D S T n : Nat) (m0 m : Nat → Byte) (rt : Nat) : Prop :=
-  Ranked (fun i => m0 (T + i)) (fun i => m0 (S + i)) n (fun i => m (D + i)) (rt % 256)
-
-theorem loop_ok (I : In W D S T n) : ∀ (μ : Nat) {k : Nat} {s : St}, s.dx = μ → Inv D S T n m0 k s → Run code W (fun t => Left D S T n m0 t.m t.rt) (code .gatherloop) s := by
+theorem loop_ok (I : In W D S T n) (n16 : n % 16 = 0) : ∀ (μ : Nat) {k : Nat} {s : St}, s.dx = μ → Inv D S T n m0 k s → Run code W (fun t => Left D S T n m0 t.m t.rt) (code .gatherloop) s := by
   intro μ
   induction μ using Nat.strongRecOn with
   | _ μ ih =>
   intro k s hμ V
-  obtain ⟨arg, dst, top, src, tab, ap, n16⟩ := I
+  obtain ⟨arg, dst, top, src, tab, ap, n0⟩ := I
   obtain ⟨ax, cx, dx, pos, k16, tb, v17, st, le, max⟩ := V
   have e : code .gatherloop = .i (.neon (.ldm [.x0] .cx 16)) :: (lookI ++ (.i (.vop .maxu 16 (.v 16) (.v 16) .x1) :: .i (.neon (.stm [.x1] .ax 16)) :: .i (.neon (.subsi .dx .dx 16)) :: .jcc .ne .gatherloop ::
     (maxI 8 ++ (maxI 4 ++ (maxI 2 ++ (maxI 1 ++ [.i (.neon (.getb (.g 0) (.v 16))), .i (.resb (.g 0)), .ret])))))) := rfl
@@ -168,9 +151,9 @@ theorem loop_ok (I : In W D S T n) : ∀ (μ : Nat) {k : Nat} {s : St}, s.dx = �
       · right; refine ⟨i, h1, ?_⟩
         dsimp only; rw [st', put, ite_eq_left (by omega), Nat.add_sub_cancel_left, h2]
 
-theorem gather_ok (I : In W D S T n) {s : St} (hs : s.m = m0) : Run code W (fun t => Left D S T n m0 t.m t.rt) (code .entry) s := by
+theorem gather_ok (I : In W D S T n) (n16 : n % 16 = 0) {s : St} (hs : s.m = m0) : Run code W (fun t => Left D S T n m0 t.m t.rt) (code .entry) s := by
   have I' := I
-  obtain ⟨⟨a0, a1, a2, a3⟩, dst, top, src, tab, ap, n16⟩ := I
+  obtain ⟨⟨a0, a1, a2, a3⟩, dst, top, src, tab, ap, n0⟩ := I
   subst hs
   uc
   xs
@@ -181,7 +164,7 @@ theorem gather_ok (I : In W D S T n) {s : St} (hs : s.m = m0) : Run code W (fun 
   refine .i ?_ ?_
   · dsimp only [ok, N.ok, St.get]; rw [mod64 (by omega)]; exact .inr (.inr (tab _ _ (by omega) (by exact Nat.le_refl _)))
   dsimp only [next, N.next, St.ldm, St.set, St.get, St.setx]; rw [mod64 (a := T + 64 + 64 + 64) (by omega)]
-  refine .i trivial (.i trivial (.jmp (loop_ok (k := 0) I' _ rfl ⟨rfl, rfl, Nat.zero_add _, n16.2, rfl, fun p q hq0 j hj => ?_, fun j => rfl, put_nil.symm, fun i h => absurd h (Nat.not_lt_zero _), fun j hj => .inl ?_⟩)))
+  refine .i trivial (.i trivial (.jmp (loop_ok (k := 0) I' n16 _ rfl ⟨rfl, rfl, Nat.zero_add _, n0, rfl, fun p q hq0 j hj => ?_, fun j => rfl, put_nil.symm, fun i h => absurd h (Nat.not_lt_zero _), fun j hj => .inl ?_⟩)))
   · have e : ∀ {a b}, a = b → s.m a = s.m b := fun h => congrArg s.m h
     have a4 : ∀ p : Fin 4, p = 0 ∨ p = 1 ∨ p = 2 ∨ p = 3 := by decide
     have p4 := a4 p

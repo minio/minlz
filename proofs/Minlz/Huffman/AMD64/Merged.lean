@@ -6,7 +6,6 @@ set_option linter.unusedSimpArgs false
 variable {W : World} {A : Adrs} {P : Prog} {ops : List Op} {k : Nat} {m0 m : Nat → Byte} {Q : St → Prop} {o : Op} {c : Nat} {l : Bool}
 
 /-! ### Up to 16 values -/
-theorem pop32 {w : Nat} (h : w < 65536) : pop 32 w = pop 16 w := by have := pop_low (w := w); rwa [Nat.mod_eq_of_lt h] at this
 /-- 16 values, in `x1`. The bits are in `ax`. -/
 def halfI (l : Bool) : List (Ln Lab) := ixI .x0 28 4 ++ (.i (.ldz .x1 ⟨.r12, none, 0, 0, .x1⟩) :: .i (.avx2 (.bin .shuf 16 .x1 .x1 .x0)) ::
   if l then [.i (.avx2 (.bin .xor 16 .x0 .x0 (.v 9))), .i (.ldz .x2 ⟨.r11, none, 0, 0, .x1⟩), .i (.avx2 (.bin .shuf 16 .x2 .x2 .x0)), .i (.avx2 (.bin .or 16 .x1 .x1 .x2))]
@@ -58,8 +57,8 @@ structure Names (l : Bool) (loop one six tail two bits s8 s4 s2 done check : Lab
   six : code six = .i (.avx2 (.bit .cx 4)) :: .jcc .ae tail :: .i (.ld 2 .ax ⟨.si, none, 0, 0, .x1⟩) :: (halfI l ++ (.i (.avx2 (.sto 16 ⟨.dx, none, 0, 0, .x1⟩ .x1)) :: .i (.avx2 (.popc .ax .ax)) ::
     .i (.add .q .r12 .r12 (.r .ax)) :: (back l ++ (fwd l 16 ++ [.i (.add .q .si .si (.i 2)), .i (.add .q .dx .dx (.i 16)), .jmp tail]))))
   tail : Tail tail two bits check
-  bits : code bits = .i (.avx2 (.bzl .ax .ax .cx)) :: (halfI l ++ stI .cx .x1 .x2 s8 done)
-  st : Store code .cx .r10 .x1 s8 s4 s2 done
+  bits : code bits = .i (.avx2 (.bzl .ax .ax .cx)) :: (halfI l ++ stI (decSt .cx .r10 .x1 .x2) s8 done)
+  st : Store code (decSt .cx .r10 .x1 .x2) s8 s4 s2 done
   done : code done = [.i (.avx2 (.popc .ax .ax)), .i (.add .q .r12 .r12 (.r .ax)), .jmp check]
   check : code check = [.i (.subs .r12 .r12 (.r .r13)), .i (.ld 4 .ax ⟨.bx, none, 28, 0, .x1⟩), .i (.subs .r12 .r12 (.r .ax)), .i (.ld 4 .ax ⟨.bx, none, 12, 0, .x1⟩), .i (.cmp .q .r12 (.r .ax)), .jcc .ne .fail, .jmp .advance]
 theorem vvnames : Names true .vvloop .vvone .vv16 .vvtail .vvtwo .vvbits .vvst1lt8 .vvst1lt4 .vvst1lt2 .vvst1done .vvcheck := ⟨rfl, rfl, rfl, ⟨rfl, rfl⟩, rfl, ⟨rfl, rfl, rfl⟩, rfl, rfl⟩
@@ -105,7 +104,7 @@ theorem mtail_ok (N : Names l loop one six tail two bits s8 s4 s2 done check) (T
     generalize a % 2 ^ (o.k % 16) = w at *
     refine half_ok T H hl (c := o.k / 16 * 16) (by omega) (by exact F.r8) (by exact r12) (fun k0 => by have := r11 k0; dsimp only; omega) (by exact C.v9) (by exact C.x3) (by exact st) (by dsimp only; omega) fun p q X Y Z z cf l1 hY => ?_
     dsimp only at hY ⊢
-    refine store_ok (q := .r10) H.E T N.st (.inl ⟨rfl, rfl, .inr ⟨rfl, rfl⟩⟩) (by exact K) (by exact F.r8) ?_ (by dsimp only; omega) (by dsimp only [St.get]; omega) fun a2 b2 Y2 z2 cf2 l2 m' hm' => ?_
+    refine dec_store H.E T (by decide) N.st (by exact K) (by exact F.r8) ?_ (by dsimp only; omega) (by dsimp only [St.get]; omega) fun a2 b2 Y2 z2 cf2 l2 m' hm' => ?_
     · exact out.sub (by dsimp only; omega) (by dsimp only [St.get]; omega)
     · dsimp only [St.set, St.get, St.getx] at hm'
       rw [N.done]; y1; rw [p32]

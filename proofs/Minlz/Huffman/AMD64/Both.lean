@@ -82,10 +82,10 @@ theorem cctail_ok (H : Both W A P ops m0 m o v) (g : Goes W Q A P ops.length k (
     have hb := hb.low; have ha : a % 2 ^ (o.k % 16) < 65536 := Nat.lt_of_le_of_lt (Nat.mod_le ..) ha
     generalize a % 2 ^ (o.k % 16) = w at *
     x1
-    refine sel_ok (o := o) (z := 16) (by decide) (w := w) (c' := stI .cx .x0 .x5 .ccst3lt8 .ccst3done) ?_ (fun j hj => ?_) fun X hX => ?_
+    refine sel_ok (o := o) (z := 16) (by decide) (w := w) (c' := stI (decSt .cx .r10 .x0 .x5) .ccst3lt8 .ccst3done) ?_ (fun j hj => ?_) fun X hX => ?_
     · exact ⟨R.x1, R.x2, R.x3, R.x4⟩
     · dsimp only; rw [show j / 16 * 16 + j / 8 = j / 8 by omega, ite_eq_left (by omega)]
-    refine store_ok (q := .r10) (l4 := .ccst3lt4) (l2 := .ccst3lt2) H.E H.T ⟨rfl, rfl, rfl⟩ (.inl ⟨rfl, rfl, .inl ⟨rfl, .inr rfl⟩⟩) (by exact K') (by exact F.r8) ?_ (by dsimp only; omega) (by dsimp only [St.get]; omega) fun a2 b2 Y2 z2 c2 l2 m' hm' => ?_
+    refine dec_store (l4 := .ccst3lt4) (l2 := .ccst3lt2) H.E H.T (by decide) ⟨rfl, rfl, rfl⟩ (by exact K') (by exact F.r8) ?_ (by dsimp only; omega) (by dsimp only [St.get]; omega) fun a2 b2 Y2 z2 c2 l2 m' hm' => ?_
     · exact out.sub (by dsimp only; omega) (by dsimp only [St.get]; omega)
     · dsimp only [St.set, St.get, St.getx] at hm'
       refine .jmp (g _ (fixed F) ?_)

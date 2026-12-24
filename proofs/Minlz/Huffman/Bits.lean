@@ -23,4 +23,18 @@ theorem byteOf_bit {a i t : Nat} (h : t < 8) : (byteOf a i).toNat / 2 ^ t % 2 = 
   have e : ∀ x i, x / 2 ^ i % 2 = (x.testBit i).toNat := fun x i => (Nat.toNat_testBit x i).symm
   rw [e, e, byteOf, BitVec.toNat_ofNat, Nat.testBit_mod_two_pow, show 256 ^ i = 2 ^ (8 * i) by rw [Nat.pow_mul], Nat.testBit_div_two_pow, Nat.add_comm t]
   simp [h]
+
+/-- Bit `t` of a byte. -/
+def bt (b : Byte) (t : Nat) : Nat := b.toNat / 2 ^ t % 2
+theorem bt_bit {f : Nat → Byte} {i : Nat} : bit f i = bt (f (i / 8)) (i % 8) := rfl
+theorem bt_test {b : Byte} {t : Nat} : bt b t = (b.toNat.testBit t).toNat := (Nat.toNat_testBit _ _).symm
+theorem bt_zero {t : Nat} : bt 0 t = 0 := by simp [bt_test]
+theorem bt_high {b : Byte} {t : Nat} (h : 8 ≤ t) : bt b t = 0 := by
+  rw [bt_test, Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le b.isLt (Nat.pow_le_pow_right (by decide) h))]; rfl
+theorem bt_ext {a b : Byte} (h : ∀ t, t < 8 → bt a t = bt b t) : a = b := by
+  apply BitVec.eq_of_toNat_eq; apply Nat.eq_of_testBit_eq; intro t
+  have q : bt a t = bt b t := if c : t < 8 then h t c else by rw [bt_high (by omega), bt_high (by omega)]
+  rw [bt_test, bt_test] at q
+  cases h1 : a.toNat.testBit t <;> cases h2 : b.toNat.testBit t <;> simp [h1, h2] at q ⊢
+theorem bt_lt {b : Byte} {t : Nat} : bt b t < 2 := Nat.mod_lt _ (by decide)
 end Minlz.Huffman

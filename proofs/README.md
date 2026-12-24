@@ -31,9 +31,10 @@ they are given: not one byte past a buffer.
 - **The decoders of Huffman blocks for arm64 and AVX2**, `execNEONAsm` and `execAVX2Asm` in `internal/pivco/kernel`. Go code turns a block into a list of steps, and either of
   these runs them. Whatever the list and the block say, they stay inside their buffers. If a step does not fit, or a bitmap has another number of
   ones than the list says, the result is the number of the first such step. Otherwise it is -1, and the output has the values that the steps give.
-- **The functions that encode Huffman blocks for arm64**, `gatherNEONAsm`, `partFullNEONAsm`, `partRightNEONAsm`, `partNoneNEONAsm`,
-  `vertPackNEONAsm` and `natPackNEONAsm` in the same package. They look up the rank of each byte, split ranks at a node of the coding tree, and pack
+- **The functions that encode Huffman blocks for arm64 and AVX2**, in the same package: `gather`, `partFull`, `partRight` and `partNone`, each with the suffix
+  `NEONAsm` or `AVX2Asm`, `vertPackNEONAsm`, `natPackNEONAsm` and `packAVX2Asm`. They look up the rank of each byte, split ranks at a node of the coding tree, and pack
   codes. What they write is what the decoder reads back: its merge of the bitmap and the two halves gives the ranks again, and the codes are where it looks for them.
+  The bits of a bitmap's last byte that belong to no rank are 0, as the format wants, and so are those after the last code that `packAVX2Asm` packs.
 
 How well an encoder compresses is not proved: one that always gives up would satisfy the same statements.
 
@@ -44,7 +45,7 @@ matter most:
 
 - the older loops for AVX-512, `simdExecAVX512` and those like it, and the functions that count for them. Go code still uses them for
   some blocks with a dictionary, and `simdRunAVX512` for all blocks without one;
-- the Huffman decoder for AVX-512, and the functions that encode Huffman blocks on amd64;
+- the functions for AVX-512 that decode and encode Huffman blocks, and `histAsm`, which counts how often each byte occurs;
 - the other functions that decompress the streams of a SIMD block;
 - everything about dictionaries, and about searching.
 
@@ -56,6 +57,17 @@ For Huffman blocks, Go code reads the lengths of the codes, finds the regions of
 for a block is not proved, nor that no step writes over a child that a merge still has to read (`Clear`): the output is only proved right if none does. Memory is safe in either case.
 The encoder's Go code chooses the lengths of the codes and the layout, ranks and packs what is left after the last whole vectors, and calls the assembly with
 what `fine` asks for in `Minlz/Huffman/Jobs.lean`. That is not proved either. The largest part of it is that no rank is too large for its number of bits.
+
+These conditions of the Huffman encoder's functions are Go's to check, and the theorems assume them:
+
+| Function | Condition | Where Go sees to it |
+|---|---|---|
+| all | the buffers are as long as the function reads and writes | the functions that call the assembly slice them to that length, and Go panics if one is shorter |
+| `partFullAVX2Asm`, `partRightAVX2Asm` | 15 bytes more than `n` at `right` | the same: `RankSlack` is 64 |
+| the three splits for AVX2 | `n > 0`, and a byte more than `n` bits need at `bm` | the same, and they return before if `n` is 0 |
+| `packAVX2Asm`, `vertPackNEONAsm` | the numbers of codes in blocks of 512 and of 128 are multiples of that, together at most `n`, and 0 for 8 bits | `VertSplit` |
+| all that pack | each rank is at least `base` and less than `base + 2^d` | the encoder's choice of regions, which is not proved |
+| `packAVX2Asm` | `dst` is not one of the first 12 addresses of memory | no operating system puts a buffer there |
 
 ## What to trust
 

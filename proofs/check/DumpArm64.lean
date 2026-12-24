@@ -70,9 +70,9 @@ open Minlz.Simd.ARM64 in
 open Minlz.Huffman Minlz.Huffman.ARM64 in
 #eval do
   let p := "internal/pivco/kernel."
-  dump (p ++ "gatherNEONAsm") reprStr Gather.Lab.all (encLay 4 true fun _ => none) Gather.code
-  dump (p ++ "partFullNEONAsm") reprStr PartFull.Lab.all (encLay 5 true fullSym) PartFull.code
-  dump (p ++ "partRightNEONAsm") reprStr PartRight.Lab.all (encLay 5 true rightSym) PartRight.code
-  dump (p ++ "partNoneNEONAsm") reprStr PartNone.Lab.all (encLay 4 true fun _ => none) PartNone.code
-  dump (p ++ "vertPackNEONAsm") reprStr VertPack.Lab.all (encLay 5 false fun _ => none) VertPack.code
-  dump (p ++ "natPackNEONAsm") reprStr NatPack.Lab.all (encLay 5 true packSym) NatPack.code
+  dump (p ++ "gatherNEONAsm") reprStr Gather.Lab.all (Minlz.ARM64.neonLay 4 true fun _ => none) Gather.code
+  dump (p ++ "partFullNEONAsm") reprStr PartFull.Lab.all (Minlz.ARM64.neonLay 5 true fullSym) PartFull.code
+  dump (p ++ "partRightNEONAsm") reprStr PartRight.Lab.all (Minlz.ARM64.neonLay 5 true rightSym) PartRight.code
+  dump (p ++ "partNoneNEONAsm") reprStr PartNone.Lab.all (Minlz.ARM64.neonLay 4 true fun _ => none) PartNone.code
+  dump (p ++ "vertPackNEONAsm") reprStr VertPack.Lab.all (Minlz.ARM64.neonLay 5 false fun _ => none) VertPack.code
+  dump (p ++ "natPackNEONAsm") reprStr NatPack.Lab.all (Minlz.ARM64.neonLay 5 true packSym) NatPack.code

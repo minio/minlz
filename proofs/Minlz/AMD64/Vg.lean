@@ -13,8 +13,10 @@ returns the minimum value for each pair"), `VPCMPEQB` ("If a pair of data elemen
 operand is set to all 1s; otherwise, it is set to all 0s"), `VPSADBW` ("the absolute value of the difference of 8 unsigned byte integers [...]
 summed to produce an unsigned word integer", with zeros above it in each quadword), `VPSRLW` by an immediate, which has no second source, and
 `VPACKUSWB` ("converts [...] signed word integers [...] into [...] unsigned byte integers using unsigned saturation"), whose low 8 bytes are of the first
-source. -/
-inductive Vb | minub | maxub | cmpeqb | sadbw | srlw (k : Nat) | packuswb
+source, `VPSUBUSB` ("subtract packed unsigned byte integers in ymm3/m256 from packed unsigned byte integers in ymm2 and saturate result"), and `VPMADDUBSW`
+("multiplies vertically each unsigned byte of the first source operand with the corresponding signed byte of the second source operand, producing
+intermediate signed 16-bit integers. Each adjacent pair of signed words is added and the saturated result is packed to the destination operand"). -/
+inductive Vb | minub | maxub | cmpeqb | sadbw | srlw (k : Nat) | packuswb | subusb | maddubsw
 def Vb.half (a b : BitVec 128) : Vb → BitVec 128
   | .minub => ofBytes fun j => if (byte a j).toNat < (byte b j).toNat then byte a j else byte b j
   | .maxub => ofBytes fun j => if (byte b j).toNat < (byte a j).toNat then byte a j else byte b j
@@ -25,6 +27,10 @@ def Vb.half (a b : BitVec 128) : Vb → BitVec 128
     word 8 ++ word 0
   | .srlw k => ofBytes fun j => (a.extractLsb' (16 * (j / 2)) 16 >>> k).extractLsb' (8 * (j % 2)) 8
   | .packuswb => ofBytes fun j => let w := ((if j < 8 then a else b).extractLsb' (16 * (j % 8)) 16).toInt; if w < 0 then 0 else if 255 < w then 255 else BitVec.ofInt 8 w
+  | .subusb => ofBytes fun j => BitVec.ofNat 8 ((byte a j).toNat - (byte b j).toNat)
+  | .maddubsw => ofWords fun i =>
+    let w := (byte a (2 * i)).toNat * (byte b (2 * i)).toInt + (byte a (2 * i + 1)).toNat * (byte b (2 * i + 1)).toInt
+    BitVec.ofInt 16 (if w < -32768 then -32768 else if 32767 < w then 32767 else w)
 
 /-- Verified Garbage's instructions, and the ones it lacks. -/
 inductive VI
@@ -63,6 +69,22 @@ inductive VI
   | vpbroadcastdm (d : XReg) (m : MemOp)
   /-- `TEST r8, imm8`: ZF says whether the two have no bit in common. We leave the other flags undefined. -/
   | test8 (a : Reg) (n : BitVec 8)
+  /-- `vb`, whose second source is in memory. -/
+  | vbm (op : Vb) (len : VLen) (d a : XReg) (m : MemOp)
+  /-- `VPMOVZXBW ymm1, m128`: "Zero extend 16 packed 8-bit integers in xmm2/m128 to 16 packed 16-bit integers in ymm1." -/
+  | vpmovzxbwm (d : XReg) (m : MemOp)
+  /-- `VEXTRACTI128 m128, ymm2, 1`: "Extract 128 bits of integer data from ymm2 and store results in xmm1/m128", here the high half. -/
+  | vextracti128m (m : MemOp) (a : XReg)
+  /-- `VMOVD m32, xmm1`: "Move doubleword from xmm1 register to r/m32." -/
+  | vmovdStore (m : MemOp) (a : XReg)
+  /-- `VMOVD r32, xmm1`, the other way. -/
+  | vmovdR (d : Reg) (a : XReg)
+  /-- `MOVZX r32, r8` where `r8` is one of AH, BH, CH and DH, bits 15:8 of the register `n`. -/
+  | movzx8h (d n : Reg)
+  /-- `NOT r32`: "Performs a bitwise NOT operation (each 1 is set to 0, and each 0 is set to 1)". "Flags Affected: None." -/
+  | not32 (d : Reg)
+  /-- `ADD r16, m16`: the other bits of the register stay. We leave all flags undefined. -/
+  | addw (d : Reg) (m : MemOp)
   /-- Those of AVX-512. -/
   | avx (i : Zi)
 
@@ -90,6 +112,15 @@ def vexec : VI → State → Option State
   | .vmovqR d a, s => some (s.setReg d (qword (s.xmm a) 0))
   | .vpbroadcastdm d m, s => (s.load32 (s.ea m)).map fun x => s.setV .l256 d (ofDwords x x x x) (ofDwords x x x x)
   | .test8 a n, s => some (s.setFlags none none (some ((s.gpr a).setWidth 8 &&& n == 0)) none)
+  | .vbm op .l128 d a m, s => (s.load128 (s.ea m)).map fun x => s.setV .l128 d (op.half (s.lane a 0) x) 0
+  | .vbm op .l256 d a m, s => (s.load256 (s.ea m)).map fun x => s.setV .l256 d (op.half (s.lane a 0) (x.extractLsb' 0 128)) (op.half (s.lane a 1) (x.extractLsb' 128 128))
+  | .vpmovzxbwm d m, s => (s.load128 (s.ea m)).map fun x => s.setV .l256 d (ofWords fun i => (byte x i).setWidth 16) (ofWords fun i => (byte x (8 + i)).setWidth 16)
+  | .vextracti128m m a, s => s.store128 (s.ea m) (s.lane a 1)
+  | .vmovdStore m a, s => s.store32 (s.ea m) (dword (s.xmm a) 0)
+  | .vmovdR d a, s => some (s.setReg32 d (dword (s.xmm a) 0))
+  | .movzx8h d n, s => some (s.setReg d (((s.gpr n).extractLsb' 8 8).setWidth 64))
+  | .not32 d, s => some (s.setReg32 d (~~~ (s.gpr d).setWidth 32))
+  | .addw d m, s => (s.load16 (s.ea m)).map fun x => (s.setFlags none none none none).setReg d ((s.gpr d).extractLsb' 16 48 ++ ((s.gpr d).setWidth 16 + x))
   | .avx i, s => zexec i s
 
 /-- `arm64`'s scratch registers have no counterpart, and `trans` refuses them. `f0` to `f4` and `g` are slots of the stack. -/
@@ -165,18 +196,24 @@ def ztrans (L : Lay) : Z → Option VI
 
 def vlen : Nat → Option VLen | 16 => some .l128 | 32 => some .l256 | _ => none
 def Yf.vg : Yf → Option VBinOp
-  | .and => some .vpand | .or => some .vpor | .xor => some .vpxor | .add => some .vpaddb | .shuf => some .vpshufb | .mul => some .vpmullw | .eq | .pack => none
-/-- What an instruction of the Huffman decoder with AVX2 is. -/
-def ytrans : Y → Option VI
-  | .bin .eq z d a b => do some (.vb .cmpeqb (← vlen z) (← xreg d) (← xreg a) (← xreg b))
-  | .bin .pack z d a b => do some (.vb .packuswb (← vlen z) (← xreg d) (← xreg a) (← xreg b))
-  | .bin f z d a b => do some (.vg (.vop (.vbin (← Yf.vg f) (← vlen z) (← xreg d) (← xreg a) (← xreg b))))
-  | .binm f z d a m => do some (.vg (.vbinLoad (← Yf.vg f) (← vlen z) (← xreg d) (← xreg a) (← adr m)))
+  | .and => some .vpand | .or => some .vpor | .xor => some .vpxor | .add => some .vpaddb | .shuf => some .vpshufb | .mul => some .vpmullw | .mad2 => some .vpmaddwd | _ => none
+/-- Those that Verified Garbage does not have. -/
+def Yf.vb : Yf → Option Vb
+  | .eq => some .cmpeqb | .pack => some .packuswb | .subs => some .subusb | .minu => some .minub | .maxu => some .maxub | .mad1 => some .maddubsw | _ => none
+/-- What an instruction of the Huffman code with AVX2 is. -/
+def ytrans (L : Lay) : Y → Option VI
+  | .bin f z d a b => match Yf.vb f with
+    | some o => do some (.vb o (← vlen z) (← xreg d) (← xreg a) (← xreg b))
+    | none => do some (.vg (.vop (.vbin (← Yf.vg f) (← vlen z) (← xreg d) (← xreg a) (← xreg b))))
+  | .binm f z d a m => match Yf.vb f with
+    | some o => do some (.vbm o (← vlen z) (← xreg d) (← xreg a) (← adr m))
+    | none => do some (.vg (.vbinLoad (← Yf.vg f) (← vlen z) (← xreg d) (← xreg a) (← adr m)))
   | .shi left z k d a => do if k < 16 then some (.vg (.vop (.vshift (if left then .psllw else .psrlw) (← vlen z) (← xreg d) (← xreg a) (BitVec.ofNat 8 k)))) else none
   | .blend z d m a b => do some (.vg (.vop (.vpblendvb (← vlen z) (← xreg d) (← xreg a) (← xreg b) (← xreg m))))
   | .ldq d a => do some (.vg (.vmovqLoad (← xreg d) (← adr a)))
   | .sto 8 a n => do some (.vmovqStore (← adr a) (← xreg n))
   | .sto 16 a n => do some (.vg (.vmovdquStore .l128 (← adr a) (← xreg n)))
+  | .sto 4 a n => do some (.vmovdStore (← adr a) (← xreg n))
   | .sto _ _ _ => none
   | .ins d a m => do some (.vinserti128m (← xreg d) (← xreg a) (← adr m))
   | .bcd d a => do some (.vpbroadcastdm (← xreg d) (← adr a))
@@ -193,6 +230,20 @@ def ytrans : Y → Option VI
   | .subs d k => do if k < 2147483648 then some (.vg (.alu .sub (← reg d) (.imm (BitVec.ofNat 32 k)))) else none
   | .muli d n k => do if k < 2147483648 then some (.vg (.imul3 (← reg d) (← reg n) (BitVec.ofNat 32 k))) else none
   | .shr d k => do if 1 ≤ k ∧ k ≤ 63 then some (.vg (.shift .shr (← reg d) k)) else none
+  | .shq z k d a => do if k < 64 then some (.vg (.vop (.vshift .psrlq (← vlen z) (← xreg d) (← xreg a) (BitVec.ofNat 8 k)))) else none
+  | .shb k d a => do if k < 16 then some (.vg (.vop (.vshift .psrldq .l128 (← xreg d) (← xreg a) (BitVec.ofNat 8 k)))) else none
+  | .perm k d a => do if k < 256 then some (.vg (.vop (.vpermq (← xreg d) (← xreg a) (BitVec.ofNat 8 k)))) else none
+  | .wide d m => do some (.vpmovzxbwm (← xreg d) (← adr m))
+  | .sth a n => do some (.vextracti128m (← adr a) (← xreg n))
+  | .getd d n => do some (.vmovdR (← reg d) (← xreg n))
+  | .mask d n => do some (.vg (.vpmovmskb .l128 (← reg d) (← xreg n)))
+  | .hi d n => do if n = .ax ∨ n = .bx ∨ n = .cx ∨ n = .dx then some (.movzx8h (← reg d) (← reg n)) else none
+  | .notl d => do some (.not32 (← reg d))
+  | .xorl d k => do if k < 4294967296 then some (.vg (.alu32 .xor (← reg d) (.imm (BitVec.ofNat 32 k)))) else none
+  | .addw d x k o => do
+    let i ← reg x
+    if o ≤ 4096 then some (.addw (← reg d) ⟨.rsp, some i, k.mul 1, ((L.base + o : Nat) : Int)⟩) else none
+  | .sta o n => do if o % 8 = 0 then some (.vg (.vmovdquStore .l256 (spOp (L.base + o)) (← xreg n))) else none
 
 /-- What the instruction is, in a function that uses the stack as `L` says. -/
 def trans (L : Lay) : I → Option VI
@@ -266,6 +317,8 @@ def trans (L : Lay) : I → Option VI
   | .stx a n => do if L.vec ≠ 0 then some (.vg (.movdquStore (← adr a) (← xreg n))) else none
   | .stxa a n => do if L.vec ≠ 0 then some (.vg (.movdqaStore (← adr a) (← xreg n))) else none
   | .arg d a => do if L.has a then some (.vg (.mov (← reg d) (.mem (spOp (L.sp + a.off))))) else none
+  | .argb d a k => do if L.has (.p a) ∧ k < 8 then some (.vg (.movzx8 (← reg d) (spOp (L.sp + 8 * a + k)))) else none
+  | .resb r => do if L.out = true then some (.vg (.store8 (spOp (L.sp + L.ret)) (← reg r))) else none
   | .result (.i n) => if (n < 2147483648 ∨ n = 18446744073709551615) ∧ L.out = true then some (.vg (.storeImm (spOp (L.sp + L.ret)) (BitVec.ofNat 32 n))) else none
   | .result (.r n) => do if L.out = true then some (.vg (.store (spOp (L.sp + L.ret)) (← reg n))) else none
   | .saved d => do if L.out = true then some (.vg (.mov (← reg d) (.mem (spOp (L.sp + L.ret))))) else none
@@ -325,7 +378,7 @@ def trans (L : Lay) : I → Option VI
     if L.res = true ∧ k ≤ 64 ∧ w = 1 then some (.vg (.store8 (spOp (L.sp + L.ret + 8 + k)) (← reg n)))
     else if L.res = true ∧ k ≤ 64 ∧ w = 8 then some (.vg (.store (spOp (L.sp + L.ret + 8 + k)) (← reg n))) else none
   | .avx o => if L.vec = 0 then ztrans L o else none
-  | .avx2 o => if L.vec = 32 then ytrans o else none
+  | .avx2 o => if L.vec = 32 then ytrans L o else none
   | _ => none
 
 /-- Every step is one instruction. -/

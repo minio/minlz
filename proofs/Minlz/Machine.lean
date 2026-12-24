@@ -111,8 +111,10 @@ inductive N
   | std (a : Adr) (n : X)
 
 /-- What makes a vector of two in amd64's Huffman decoder with AVX2: byte by byte; in each half, the bytes of `x` that the low bits of `y` pick, and zeros
-where the top bit of `y` is set; the low halves of products of 2 bytes each; and in each half the numbers of 2 bytes of `x` and then of `y`, as bytes. -/
-inductive Yf | and | or | xor | add | eq | shuf | mul | pack
+where the top bit of `y` is set; the low halves of products of 2 bytes each; and in each half the numbers of 2 bytes of `x` and then of `y`, as bytes.
+The encoders have besides: `x - y`, or 0 if that is negative; the smaller and the larger; the sums of two products next to each other, in 2 bytes, of
+bytes of `x` and signed bytes of `y`, where the largest number stands for what is too large; and in 4 bytes, of signed numbers of 2 bytes. -/
+inductive Yf | and | or | xor | add | eq | shuf | mul | pack | subs | minu | maxu | mad1 | mad2
   deriving DecidableEq, Repr
 /-- What that decoder has besides. Vectors are of `z` bytes, 16 or 32, with zeros above, and `binm` has the second one in memory. -/
 inductive Y
@@ -134,6 +136,13 @@ inductive Y
   | cmov (c : Cond) (d : R) (a : Adr)
   /-- `d := d - k`, which sets the flags of signed numbers too; `d := n * k`; and `d := d / 2^k`, which sets the zero flag. -/
   | subs (d : R) (k : Nat) | muli (d n : R) (k : Nat) | shr (d : R) (k : Nat)
+  /-- What the encoders have besides. `d := a / 2^k`, 8 bytes at a time; the low 16 bytes, `k` places further down, with zeros above; 8 bytes at a time, those
+  whose numbers are the digits of `k` to the base 4; 16 bytes of memory, as numbers of 2 bytes; and a store of the high half. -/
+  | shq (z k : Nat) (d a : X) | shb (k : Nat) (d a : X) | perm (k : Nat) (d a : X) | wide (d : X) (m : Adr) | sth (a : Adr) (n : X)
+  /-- The low 4 bytes; the top bits of the low 16 bytes; the second lowest byte; and in 32 bits, not `d`, and `d` xor `k`. -/
+  | getd (d : R) (n : X) | mask (d : R) (n : X) | hi (d n : R) | notl (d : R) | xorl (d : R) (k : Nat)
+  /-- An array in the frame: `d := d +` its 2 bytes at `x * k + o`, in the low 2 bytes of `d`, and a store of 32 bytes. -/
+  | addw (d x : R) (k : Sc) (o : Nat) | sta (o : Nat) (n : X)
 
 inductive I
   | mov (z : Sz) (d : R) (s : Src)
@@ -464,11 +473,18 @@ def shs (w n m : Nat) : Nat := if m < 128 then n * 2 ^ m % 256 ^ w else n / 2 ^ 
 
 /-- A signed number of 2 bytes as a byte, where 0 and 255 stand for what is too small or too large. -/
 def sat8 (v : Nat) : Byte := if v < 32768 then (if v < 256 then BitVec.ofNat 8 v else 255) else 0
+/-- A signed number in `w` bits; and one of 2 bytes, where the smallest and the largest stand for what is too small or too large. -/
+def sgn (w v : Nat) : Int := if v < 2 ^ (w - 1) then v else v - 2 ^ w
+def sat16 (v : Int) : Nat := if v < -32768 then 32768 else if 32767 < v then 32767 else (v % 65536).toNat
 def Yf.op (x y : Nat → Byte) : Yf → Nat → Byte
   | .and => fun j => x j &&& y j | .or => fun j => x j ||| y j | .xor => fun j => x j ^^^ y j | .add => fun j => x j + y j | .eq => fun j => if x j = y j then 255 else 0
   | .shuf => fun j => if (y j).toNat < 128 then x (j / 16 * 16 + (y j).toNat % 16) else 0
   | .mul => lanes 2 fun i => lane 2 x i * lane 2 y i
   | .pack => fun j => sat8 (lane 2 (if j % 16 < 8 then x else y) (j / 16 * 8 + j % 8))
+  | .subs => fun j => BitVec.ofNat 8 ((x j).toNat - (y j).toNat)
+  | .minu => fun j => if (x j).toNat < (y j).toNat then x j else y j | .maxu => fun j => if (y j).toNat < (x j).toNat then x j else y j
+  | .mad1 => lanes 2 fun i => sat16 ((x (2 * i)).toNat * sgn 8 (y (2 * i)).toNat + (x (2 * i + 1)).toNat * sgn 8 (y (2 * i + 1)).toNat)
+  | .mad2 => lanes 4 fun i => ((sgn 16 (lane 2 x (2 * i)) * sgn 16 (lane 2 y (2 * i)) + sgn 16 (lane 2 x (2 * i + 1)) * sgn 16 (lane 2 y (2 * i + 1))) % W32).toNat
 @[reducible] def Y.next (s : St) : Y → St
   | .bin f z d a b => s.setx d fun j => if j < z then f.op (s.getx a) (s.getx b) j else 0
   | .binm f z d a m => s.setx d fun j => if j < z then f.op (s.getx a) (fun i => s.m (s.ea m + i)) j else 0
@@ -489,6 +505,18 @@ def Yf.op (x y : Nat → Byte) : Yf → Nat → Byte
   | .subs d k => (s.set d ((((s.get d : Int) - k) % W64).toNat)).fl (some (decide (s.get d = k))) (some (decide (s.get d < k))) (Sz.q.slt (s.get d) k)
   | .muli d n k => (s.set d (s.get n * k % W64)).fl none none
   | .shr d k => (s.set d (s.get d / 2 ^ k)).fl (some (decide (s.get d / 2 ^ k = 0))) none
+  | .shq z k d a => s.setx d fun j => if j < z then lanes 8 (fun i => lane 8 (s.getx a) i / 2 ^ k) j else 0
+  | .shb k d a => s.setx d fun j => if j + k < 16 then s.getx a (j + k) else 0
+  | .perm k d a => s.setx d fun j => s.getx a (8 * (k / 4 ^ (j / 8) % 4) + j % 8)
+  | .wide d m => s.setx d fun j => if j % 2 = 0 then s.m (s.ea m + j / 2) else 0
+  | .sth a n => { s with m := put s.m (s.ea a) 16 fun j => s.getx n (16 + j) }
+  | .getd d n => s.set d (le (s.getx n) 0 4)
+  | .mask d n => s.set d (sum (fun i => (s.getx n i).toNat / 128 * 2 ^ i) 16)
+  | .hi d n => s.set d (s.get n / 256 % 256)
+  | .notl d => s.set d (W32 - 1 - s.get d % W32)
+  | .xorl d k => (s.set d (s.get d % W32 ^^^ k)).fl none none
+  | .addw d x k o => (s.set d (s.get d / 65536 * 65536 + (s.get d + le s.zs.a (k.mul (s.get x) + o) 2) % 65536)).fl none none
+  | .sta o n => { s with zs := { s.zs with a := put s.zs.a o 32 (s.getx n) } }
 
 /-- What an instruction does where it is allowed. -/
 @[reducible] noncomputable def next (W : World) (s : St) : I → St
@@ -638,6 +666,10 @@ def Yf.op (x y : Nat → Byte) : Yf → Nat → Byte
   | .ins _ _ m => Rd W (s.ea m) 16
   | .bcd _ a => Rd W (s.ea a) 4
   | .cmov c _ a => Rd W (s.ea a) 8 ∧ holds s c ≠ none
+  | .wide _ m => Rd W (s.ea m) 16
+  | .sth a _ => Wr W (s.ea a) 16
+  | .addw _ x k o => k.mul (s.get x) + o + 2 ≤ 8 * W.arr
+  | .sta o _ => o + 32 ≤ 8 * W.arr
   | _ => True
 @[reducible] def ok (W : World) (s : St) : I → Prop
   | .ld w _ a | .ldlo w _ a => Rd W (s.ea a) w

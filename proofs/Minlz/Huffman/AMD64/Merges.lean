@@ -1,4 +1,5 @@
 import Minlz.Huffman.AMD64.Both
+import Minlz.Huffman.AMD64.Rotate
 /-! The Huffman decoder on amd64: 32 or 16 values of a merge of two children, or of a child and a value. -/
 namespace Minlz.Huffman.AMD64
 open Minlz.Asm
@@ -31,35 +32,6 @@ theorem decTab_row {b j : Nat} (hb : b < 256) (hj : j < 16) : decTab (b * 16 + j
 /-- The index for the 16 values whose bits begin at bit `i` of `ax`. -/
 def ixI (x : X) (a b : Nat) : List (Ln Lab) := [.i (.avx2 (.ror .r10 .ax a)), .i (.avx2 (.andl .r10 4080)), .i (.avx2 (.ror .r14 .ax b)), .i (.avx2 (.andl .r14 4080)),
   .i (.ldz x ⟨.r8, some .r10, 0, 0, .x1⟩), .i (.avx2 (.binm .add 16 x x ⟨.r8, some .r14, 4096, 0, .x1⟩))]
-theorem and_row {x : Nat} : x &&& 4080 = x / 16 % 256 * 16 := by
-  apply Nat.eq_of_testBit_eq; intro i
-  rw [Nat.testBit_and, show 256 = 2 ^ 8 from rfl, show ∀ y, y * 16 = y * 2 ^ 4 from fun _ => rfl, Nat.testBit_mul_two_pow, Nat.testBit_mod_two_pow, show x / 16 = x / 2 ^ 4 from rfl, Nat.testBit_div_two_pow,
-    show 4080 = (2 ^ 8 - 1) * 2 ^ 4 from rfl, Nat.testBit_mul_two_pow, Nat.testBit_two_pow_sub_one]
-  by_cases c : 4 ≤ i
-  · rw [show i - 4 + 4 = i by omega]; simp [c, Bool.and_comm]
-  · simp [c]
-theorem andl_next {s : St} {d : R} : next W s (.avx2 (.andl d 4080)) = (s.set d (s.get d / 16 % 256 * 16)).fl none none := by rw [← and_row]
-/-- Eight bits of `n`, times 16. -/
-theorem bits8_ok {code : Lab → List (Ln Lab)} {s : St} {d n : R} (hd : d = .r10 ∨ d = .r14) {k v : Nat} {c' : List (Ln Lab)} (h : (s.get n % 4294967296 / 2 ^ k + s.get n * 2 ^ (32 - k)) % 4294967296 / 16 % 256 * 16 = v)
-    (g : Run code W Q c' ((s.set d v).fl none none)) : Run code W Q (.i (.avx2 (.ror d n k)) :: .i (.avx2 (.andl d 4080)) :: c') s := by
-  refine .i trivial (.i trivial ?_)
-  rw [andl_next]; subst h
-  rcases hd with rfl | rfl <;> exact g
-theorem ror_row {a : Nat} (h : a < 4294967296) : (a / 268435456 + a * 16) % 4294967296 / 16 % 256 = a % 256 ∧ (a / 16 + a * 268435456) % 4294967296 / 16 % 256 = a / 256 % 256 ∧
-    (a / 4096 + a * 1048576) % 4294967296 / 16 % 256 = a / 65536 % 256 ∧ (a / 1048576 + a * 4096) % 4294967296 / 16 % 256 = a / 65536 / 256 % 256 := by
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · have e : (a / 268435456 + a * 16) % 4294967296 = a / 268435456 + a % 268435456 * 16 := by omega
-    have e' : (a / 268435456 + a % 268435456 * 16) / 16 = a % 268435456 := by omega
-    rw [e, e']; omega
-  · have e : (a / 16 + a * 268435456) % 4294967296 = a / 16 + a % 16 * 268435456 := by omega
-    have e' : (a / 16 + a % 16 * 268435456) / 16 = a / 256 + a % 16 * 16777216 := by omega
-    rw [e, e']; omega
-  · have e : (a / 4096 + a * 1048576) % 4294967296 = a / 4096 + a % 4096 * 1048576 := by omega
-    have e' : (a / 4096 + a % 4096 * 1048576) / 16 = a / 65536 + a % 4096 * 65536 := by omega
-    rw [e, e']; omega
-  · have e : (a / 1048576 + a * 4096) % 4294967296 = a / 1048576 + a % 1048576 * 4096 := by omega
-    have e' : (a / 1048576 + a % 1048576 * 4096) / 16 = a / 65536 / 256 + a % 1048576 * 256 := by omega
-    rw [e, e']; omega
 theorem ix_ok (E : Env W A P ops m0) (T : Tab W m0) {s : St} (K : Kept W m0 s.m) (r8 : s.r8 = W.glob 0) {x : X} {a b i : Nat} (hx : x = .x0 ∧ a = 28 ∧ b = 4 ∧ i = 0 ∨ x = .x1 ∧ a = 12 ∧ b = 20 ∧ i = 16)
     (lt : s.ax < 4294967296) {c' : List (Ln Lab)}
     (g : ∀ p q X z cf l, (∀ j, j < 16 → (X j).toNat = pick (s.ax / 2 ^ i) j) → Run code W Q c' { s.setx x X with r10 := p, r14 := q, zf := z, cf := cf, lf := l }) : Run code W Q (ixI x a b ++ c') s := by
@@ -70,16 +42,16 @@ theorem ix_ok (E : Env W A P ops m0) (T : Tab W m0) {s : St} (K : Kept W m0 s.m)
   unfold ixI; simp only [List.cons_append, List.nil_append]
   rcases hx with ⟨rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl⟩
   · simp only [Nat.reducePow, Nat.div_one] at v0 v1 l0 l1 g
-    refine bits8_ok (v := s.ax % 256 * 16) (.inl rfl) (by simp only [Nat.reduceSub, Nat.reducePow, Nat.mod_eq_of_lt lt, ror_row lt]) ?_
-    refine bits8_ok (v := s.ax / 256 % 256 * 16) (.inr rfl) (by simp only [Nat.reduceSub, Nat.reducePow, Nat.mod_eq_of_lt lt, ror_row lt]) ?_
+    refine bits8_ok (v := s.ax % 256 * 16) (j := 4) rfl (by simp only [Nat.reduceSub, Nat.reducePow, Nat.mod_eq_of_lt lt, ror_row lt]) ?_
+    refine bits8_ok (v := s.ax / 256 % 256 * 16) (j := 4) rfl (by simp only [Nat.reduceSub, Nat.reducePow, Nat.mod_eq_of_lt lt, ror_row lt]) ?_
     dsimp only [St.set, St.get, St.fl]
     yr (T.rd (s.ax % 256 * 16) (by omega) (by omega))
     yr (T.rd (4096 + s.ax / 256 % 256 * 16) (by omega) (by omega))
     exact g _ _ _ _ _ _ fun j hj => by
       rw [ite_eq_left hj, Yf.op]; dsimp only; rw [ite_eq_left hj, v0 j hj, v1 j hj]; exact rows hj
   · simp only [Nat.reducePow] at v0 v1 l0 l1 g
-    refine bits8_ok (v := s.ax / 65536 % 256 * 16) (.inl rfl) (by simp only [Nat.reduceSub, Nat.reducePow, Nat.mod_eq_of_lt lt, ror_row lt]) ?_
-    refine bits8_ok (v := s.ax / 65536 / 256 % 256 * 16) (.inr rfl) (by simp only [Nat.reduceSub, Nat.reducePow, Nat.mod_eq_of_lt lt, ror_row lt]) ?_
+    refine bits8_ok (v := s.ax / 65536 % 256 * 16) (j := 4) rfl (by simp only [Nat.reduceSub, Nat.reducePow, Nat.mod_eq_of_lt lt, ror_row lt]) ?_
+    refine bits8_ok (v := s.ax / 65536 / 256 % 256 * 16) (j := 4) rfl (by simp only [Nat.reduceSub, Nat.reducePow, Nat.mod_eq_of_lt lt, ror_row lt]) ?_
     dsimp only [St.set, St.get, St.fl]
     yr (T.rd (s.ax / 65536 % 256 * 16) (by omega) (by omega))
     yr (T.rd (4096 + s.ax / 65536 / 256 % 256 * 16) (by omega) (by omega))
@@ -116,11 +88,6 @@ theorem from_one {R X : Nat → Byte} {b : Byte} {w j : Nat} (hX : (X j).toNat =
   · simp only [c, ite_false]
     rw [ite_eq_right (by omega)]
 
-theorem pop_low {w : Nat} : pop 32 (w % 65536) = pop 16 w := by
-  have e := @pop_split (w % 65536) 16 16
-  have z : w % 65536 / 2 ^ 16 = 0 := Nat.div_eq_of_lt (Nat.mod_lt _ (by decide))
-  rw [z, pop_zero, show (65536 : Nat) = 2 ^ 16 from rfl, pop_mod (Nat.le_refl 16)] at e
-  exact e
 /-! ### What the registers have -/
 /-- The registers that a merge does not change. -/
 structure Const (W : World) (A : Adrs) (P : Prog) (n k : Nat) (o : Op) (s : St) : Prop where

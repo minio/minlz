@@ -18,43 +18,44 @@ structure Job where
   fine : Mem → Prop
   does : Mem → (Nat → Byte) → Nat → Prop
 /-- **The code does the job on the CPU `C`.** From any state that `Given` allows, for numbers that are `fine`, it returns, no instruction having faulted,
-nothing has changed that it may not write, and what it wrote is right. `tab` has the addresses of its tables. -/
-def Job.Done (J : Job) (C : Cpu) (sym : Nat → Option String) {Lab : Type} (code : Lab → List (Ln Lab)) (entry : Lab) (v : C.State) : Prop :=
-  Given (C.mem v) (C.rd v) (C.wr v) (C.sp v + 8) J.args J.out J.writes J.reads → J.fine (C.mem v) → (C.sp v).toNat + 8 < 2 ^ 64 →
-    C.Runs (encLay J.args.length J.out sym) code (fun t => Leaves (C.mem v) (C.mem t) (C.sp v + 8) J.args J.writes (J.does (C.mem v)) ∧ C.Kept v t) entry v
+nothing has changed that it may not write, and what it wrote is right. `L` is its use of the stack, and has the names of its tables. -/
+def Job.Done (J : Job) (C : Cpu) (L : Lay) {Lab : Type} (code : Lab → List (Ln Lab)) (entry : Lab) (v : C.State) : Prop :=
+  Given (C.mem v) (C.rd v) (C.wr v) (L.frame (C.sp v)) L.low (C.sp v + BitVec.ofNat 64 L.sp) J.args J.out J.writes J.reads → J.fine (C.mem v) → (C.sp v).toNat + L.sp < 2 ^ 64 →
+    C.Runs L code (fun t => Leaves (C.mem v) (C.mem t) (L.frame (C.sp v)) (C.sp v + BitVec.ofNat 64 L.sp) J.args J.writes (J.does (C.mem v)) ∧ C.Kept v t) entry v
 
 /-! ### The functions -/
-/-- The `n` bytes at `src` are ranked by the table `s2r`, and the result is the largest rank. -/
-def gather (ranks src s2r : Addr) (n : Nat) : Job where
+/-- The `n` bytes at `src` are ranked by the table `s2r`, and the result is the largest rank. `n` is a multiple of `w`. -/
+def gather (w : Nat) (ranks src s2r : Addr) (n : Nat) : Job where
   args := [ranks, src, BitVec.ofNat 64 n, s2r]
   out := true
   writes := [(ranks, n)]
   reads := [(src, n), (s2r, 256)]
-  fine _ := n % 16 = 0 ∧ 0 < n
+  fine _ := n % w = 0 ∧ 0 < n
   does mem m r := Ranked (buf mem s2r) (buf mem src) n (fun i => m (ranks.toNat + i)) (r % 256)
-/-- `n` ranks are split at `thr`, the low byte of `w`: the larger ones go to `right`, the others stay. The result is how many are larger. `A` and `B` are its tables. -/
-def partFull (ranks right bm : Addr) (n thr : Nat) (w : BitVec 64) (A B : Addr) : Job where
+/-- `n` ranks are split at `thr`, the low byte of `w`: the larger ones go to `right`, the others stay. The result is how many are larger. The code may write `nr` bytes at
+`right` and `nb` for the bitmap, which can be more than it is asked for. `tabs` are its tables, and `ok` is what they have to hold, and what `n` has to be. -/
+def partFull (ranks right bm : Addr) (n nr nb thr : Nat) (w : BitVec 64) (tabs : List (Addr × Nat)) (ok : Mem → Prop) : Job where
   args := [ranks, right, bm, BitVec.ofNat 64 n, w]
   out := true
-  writes := [(ranks, n), (right, n), (bm, n / 8)]
-  reads := [(A, 4096), (B, 8192)]
-  fine mem := n % 64 = 0 ∧ 0 < n ∧ w.toNat % 256 = thr ∧ P16Ok (buf mem A) (buf mem B)
+  writes := [(ranks, n), (right, nr), (bm, nb)]
+  reads := tabs
+  fine mem := w.toNat % 256 = thr ∧ ok mem
   does mem m r := Split thr n (buf mem ranks) (fun i => m (bm.toNat + i)) (some fun i => m (right.toNat + i)) (some fun i => m (ranks.toNat + i)) ∧ r = ones (fun i => m (bm.toNat + i)) n
 /-- The same if only the larger ones are wanted. -/
-def partRight (ranks right bm : Addr) (n thr : Nat) (w : BitVec 64) (T : Addr) : Job where
+def partRight (ranks right bm : Addr) (n nr nb thr : Nat) (w : BitVec 64) (tabs : List (Addr × Nat)) (ok : Mem → Prop) : Job where
   args := [ranks, right, bm, BitVec.ofNat 64 n, w]
   out := true
-  writes := [(right, n), (bm, n / 8)]
-  reads := [(ranks, n), (T, 4096)]
-  fine mem := n % 8 = 0 ∧ w.toNat % 256 = thr ∧ CtabOk (buf mem T)
+  writes := [(right, nr), (bm, nb)]
+  reads := (ranks, n) :: tabs
+  fine mem := w.toNat % 256 = thr ∧ ok mem
   does mem m r := Split thr n (buf mem ranks) (fun i => m (bm.toNat + i)) (some fun i => m (right.toNat + i)) none ∧ r = ones (fun i => m (bm.toNat + i)) n
 /-- The same if only the bitmap is wanted. -/
-def partNone (ranks bm : Addr) (n thr : Nat) (w : BitVec 64) : Job where
+def partNone (ranks bm : Addr) (n nb thr : Nat) (w : BitVec 64) (tabs : List (Addr × Nat)) (ok : Mem → Prop) : Job where
   args := [ranks, bm, BitVec.ofNat 64 n, w]
   out := true
-  writes := [(bm, n / 8)]
-  reads := [(ranks, n)]
-  fine _ := n % 8 = 0 ∧ w.toNat % 256 = thr
+  writes := [(bm, nb)]
+  reads := (ranks, n) :: tabs
+  fine mem := w.toNat % 256 = thr ∧ ok mem
   does mem m r := Split thr n (buf mem ranks) (fun i => m (bm.toNat + i)) none none ∧ r = ones (fun i => m (bm.toNat + i)) n
 /-- The ranks fit `d` bits, less `base`. These are the two low bytes of `w`. -/
 def Codes (mem : Mem) (ranks : Addr) (n d base : Nat) (w : BitVec 64) : Prop :=
@@ -76,4 +77,12 @@ def natPack (dst ranks : Addr) (n z d base : Nat) (w : BitVec 64) (T : Addr) : J
   reads := [(ranks, n), (T, 640)]
   fine mem := (2 ≤ d ∧ d ≤ 8) ∧ (d = 8 → n ≤ z) ∧ Codes mem ranks n d base w ∧ ∀ e q i, 2 ≤ e → e < 8 → q < 5 → i < 16 → buf mem T (80 * e + (16 * q + i)) = packTab e q i
   does mem m r := r ≤ n ∧ r % 16 = 0 ∧ Packed (fun i => m (dst.toNat + i)) (natural d) d base r (buf mem ranks)
+/-- All `n` codes of a region are packed: `a` of them in blocks of 512, `b` in blocks of 128, and the others one after the other. `T` is its table, and `ok` what that has to hold. -/
+def pack (dst ranks : Addr) (n a b d base : Nat) (w : BitVec 64) (T : Addr × Nat) (ok : Mem → Prop) : Job where
+  args := [dst, ranks, BitVec.ofNat 64 n, BitVec.ofNat 64 a, BitVec.ofNat 64 b, w]
+  out := false
+  writes := [(dst, (n * d + 7) / 8)]
+  reads := [(ranks, n), T]
+  fine mem := (2 ≤ d ∧ d ≤ 8) ∧ (a % 512 = 0 ∧ b % 128 = 0 ∧ a + b ≤ n ∧ (d = 8 → a = 0 ∧ b = 0)) ∧ Codes mem ranks n d base w ∧ ok mem
+  does mem m _ := FlatCodes d base n a b (buf mem ranks) fun i => m (dst.toNat + i)
 end Minlz.Huffman

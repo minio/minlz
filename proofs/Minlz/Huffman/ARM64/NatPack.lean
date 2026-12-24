@@ -42,7 +42,7 @@ theorem done_ok (I : In W m0 D S n z d base) {q : Nat} {s : St} (L : Loop m0 D S
   refine .ret ?_
   dsimp only
   rw [show s.r11 - s.bx = 16 * q by omega]
-  exact ⟨by omega, by omega, natural_packed I.hd.1 I.hd.2 L.out fun j hj => cod_ok I (by omega)⟩
+  exact ⟨by omega, by omega, natural_packed I.hd.1 L.out fun j hj => cod_ok I (by omega)⟩
 
 /-! ### 2 to 7 bits -/
 /-- The rows of `natPackTab` for `d` bits. -/

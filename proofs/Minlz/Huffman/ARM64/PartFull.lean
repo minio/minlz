@@ -146,7 +146,7 @@ theorem loop_ok (I : In W m0 R Rt B n thr) (lt : thr < 256) : ∀ (μ : Nat) {k 
   have tot := hb.ones (j := 64) (Nat.le_refl _)
   have o1 := ones_le (f := marks thr (ranks m0 R)) (n := k)
   have o2 := pop_le (n := 64) (v := le X4 0 8)
-  have m1 := mid.mark P k64.1 (by omega)
+  have m1 := mid.mark (w := 64) P (by omega) rfl (by omega)
   have K1 : Kept3 W m0 (put s.m s.dx 8 fun i => marks thr (ranks m0 R) (k / 8 + i)) := kept.put (.inr (.inr (by unfold World.More; omega)))
   rw [← dx] at m1
   have v25' : ∀ j, V 25 j = BitVec.ofNat 8 thr := fun j => by rw [hV 25 (by decide) (by decide)]; exact v25 j

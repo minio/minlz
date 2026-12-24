@@ -30,7 +30,7 @@ def Done (R B n thr : Nat) (m0 m : Nat → Byte) (rt : Nat) : Prop :=
 theorem Loop.done {s : St} (h : Loop m0 R B n thr n s) : Done R B n thr m0 s.m s.di := by
   have e : ∀ i, i < n / 8 → s.m (B + i) = marks thr (fun j => m0 (R + j)) i := h.bits
   have k8 := h.k8
-  refine ⟨⟨fun j hj => (bit_congr (e _ (by omega))).trans marks_bit, fun _ h => (by cases h), fun _ h => (by cases h)⟩, h.di.trans (ones_congr fun i hi => (e i (by omega)).symm)⟩
+  refine ⟨split_of (G := none) (L := none) (fun j h1 h2 => by omega) (fun i hi => e i (by omega)) (fun _ h => by cases h) (fun _ h => by cases h), h.di.trans (ones_congr fun i hi => (e i (by omega)).symm)⟩
 
 theorem loop8_ok (I : In W m0 R B n thr) (lt : thr < 256) : ∀ (μ : Nat) {k : Nat} {s : St}, s.bx = μ → Loop m0 R B n thr k s → Run code W (fun t => Done R B n thr m0 t.m t.rt) (code .noneloop8) s := by
   intro μ

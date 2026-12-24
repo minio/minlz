@@ -39,7 +39,7 @@ structure Loop (W : World) (m0 : Nat → Byte) (R Rt B n thr k : Nat) (s : St) :
 def Done (R Rt B n thr : Nat) (m0 m : Nat → Byte) (rt : Nat) : Prop :=
   Split thr n (fun j => m0 (R + j)) (fun i => m (B + i)) (some fun i => m (Rt + i)) none ∧ rt = ones (fun i => m (B + i)) n
 theorem Loop.done {s : St} (h : Loop W m0 R Rt B n thr n s) : Done R Rt B n thr m0 s.m (s.di - Rt) :=
-  ⟨split_of (L := none) h.k8 h.bits (fun _ h' => by cases h'; exact h.right) (fun _ h => by cases h),
+  ⟨split_of (G := some Rt) (L := none) (fun j h1 h2 => by have := h.k8; omega) (fun i hi => h.bits i (by have := h.k8; omega)) (fun _ h' => by cases h'; exact h.right) (fun _ h => by cases h),
     by rw [h.di, Nat.add_sub_cancel_left]; exact ones_congr fun i hi => (h.bits i (by have := h.k8; omega)).symm⟩
 
 /-! ### The larger ones of 8 ranks -/

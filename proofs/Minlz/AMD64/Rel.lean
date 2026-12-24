@@ -364,4 +364,43 @@ theorem sad_half {f g : Nat → Asm.Byte} {x y : BitVec 128} {o j : Nat} (o0 : o
   · rw [← Nat.add_zero (o / 8), e 0 (by decide), BitVec.toNat_ofNat]; simp only [sum, Nat.mul_zero, Nat.zero_add, Nat.add_zero]
   · rw [e 1 (by decide), BitVec.toNat_ofNat]; simp only [sum, Nat.mul_one, Nat.zero_add, Nat.add_zero]
 theorem msb8 (b : BitVec 8) : (b.msb = true) = ¬ b.toNat < 128 := by rw [BitVec.msb_eq_decide]; simp
+
+/-! ### The arrays in the frame -/
+/-- The bytes of the arrays. -/
+theorem Rel.arr (h : Rel W L P v0 v s) (X : Fixed W L P v0.rd v0.wr) {i : Nat} (hi : i < 8 * L.arr) : v.mem (BitVec.ofNat 64 (P - L.low + i)) = s.zs.a i := by
+  have l := X.lay.arr
+  have e := h.mr.slot (i / 8) (by omega)
+  simp only [slv, show i / 8 < L.arr by omega, ite_true] at e
+  have a := read_byte v.mem (BitVec.ofNat 64 (P - L.low + 8 * (i / 8))) (show i % 8 < 8 by omega)
+  have b := byte_le s.zs.a (8 * (i / 8)) (show i % 8 < 8 by omega)
+  rw [← BitVec.ofNat_add, show P - L.low + 8 * (i / 8) + i % 8 = P - L.low + i by omega] at a
+  rw [show 8 * (i / 8) + i % 8 = i by omega] at b
+  rw [← a, ← b, byteOf_ext e]
+/-- A load from them. -/
+theorem Rel.lda (h : Rel W L P v0 v s) (X : Fixed W L P v0.rd v0.wr) {i w : Nat} (hi : i + w ≤ 8 * L.arr) (hw : 0 < w) {a : Addr} (e : a.toNat = P - L.low + i) :
+    InRegions (v.rd ++ v.wr) a w ∧ (v.mem.read a w).toNat = le s.zs.a i w := by
+  have l := X.lay.arr; have := X.top; have := X.low; have := X.lay.slots
+  refine ⟨⟨_, List.mem_append_right _ (by rw [h.k.2.1]; exact X.slots (by omega)), by simp only [Region.Contains]; bv_omega⟩, read_le _ _ _ _ _ fun j hj => ?_⟩
+  rw [← h.arr X (by omega : i + j < 8 * L.arr)]; congr 1; bv_omega
+/-- A store to them. -/
+theorem Rel.sta (h : Rel W L P v0 v s) (X : Fixed W L P v0.rd v0.wr) {o w : Nat} (w0 : 0 < w) (w8 : w ≤ 64) (o8 : o % 8 = 0) (hi : o + w ≤ 8 * L.arr) {a : Addr} (e : a.toNat = P - L.low + o)
+    {u : BitVec (8 * w)} {f : Nat → Asm.Byte} (hu : ∀ j, j < w → f j = u.extractLsb' (8 * j) 8) :
+    InRegions v.wr a w ∧ Rel W L P v0 { v with mem := v.mem.write a w u } { s with zs := { s.zs with a := put s.zs.a o w f } } := by
+  have l := X.lay.arr; have := X.top; have := X.low; have := X.lay.slots
+  have g : ∀ r, ({ s with zs := { s.zs with a := put s.zs.a o w f } } : St).get r = s.get r := fun r => by cases r <;> rfl
+  refine ⟨⟨_, by rw [h.k.2.1]; exact X.slots (by omega), by simp only [Region.Contains]; bv_omega⟩,
+    fun {r q} hr => by rw [g]; exact h.g hr, fun {x q} hx j hj => Eq.trans (by cases x <;> rfl) (h.x hx j hj), ⟨fun x hx hx' => ?_, h.mr.arg, ?_, fun k hk => ?_⟩, h.zf, h.cf, h.lf, h.sp, h.k, h.sy, h.zr⟩
+  · simp only [Mem.write]; rw [ite_eq_right (by bv_omega)]; exact h.mr.bytes x hx hx'
+  · rw [← h.mr.rt, read_other (by omega) (by omega) (by omega)]
+  · by_cases c : k < L.arr
+    · simp only [slv, c, ite_true]
+      refine read_le _ _ _ _ _ fun j hj => ?_
+      rw [← BitVec.ofNat_add]
+      by_cases d : o ≤ 8 * k + j ∧ 8 * k + j < o + w
+      · simp only [put, Mem.write, d, and_self, ite_true]
+        rw [show (BitVec.ofNat 64 (P - L.low + 8 * k + j) - a).toNat = 8 * k + j - o by bv_omega, ite_eq_left (by omega), hu _ (by omega)]
+      · simp only [put, Mem.write, d, ite_false]
+        rw [ite_eq_right (by bv_omega), ← h.arr X (by omega : 8 * k + j < 8 * L.arr), Nat.add_assoc]
+    · rw [show slv L { s with zs := { s.zs with a := put s.zs.a o w f } } k = slv L s k by simp only [slv, c, ite_false, g], ← h.mr.slot k hk,
+        read_other (by omega) (by omega) (by omega)]
 end Minlz.AMD64

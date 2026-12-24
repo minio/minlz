@@ -1,5 +1,5 @@
 import Minlz.Huffman.ARM64.EncodeCode
-import Minlz.Huffman.Pack
+import Minlz.Huffman.PackVertical
 import Minlz.Link
 /-! The Huffman encoder: `vertPackNEONAsm`, which packs vertical codes of 2 to 7 bits. -/
 namespace Minlz.Huffman.ARM64.VertPack
@@ -132,39 +132,13 @@ theorem load_ok {s : St} (h25 : ∀ j, s.v 25 j = BitVec.ofNat 8 base) (ro : ∀
   · exact congrArg (bt · t) (q 4 _ _ j (by decide) (by omega) hj fun _ => rfl)
   · exact congrArg (bt · t) (q 5 _ _ j (by decide) (by omega) hj fun _ => rfl)
 
-/-! ### Which bytes are done -/
-/-- Byte `i`, after `b` blocks, `di` lanes of the next one, and `q` rows of 16 more. -/
-def Dom (w d b di q i : Nat) : Prop := i / (w * d) < b ∨ i / (w * d) = b ∧ (i % w < di ∨ i % w < di + 16 ∧ i % (w * d) / w < q)
-set_option hygiene false in
-/-- One goal for each number of bits and of lanes, so that everything is linear. -/
-macro "conc" : tactic => `(tactic| (
-  obtain rfl | rfl | rfl | rfl | rfl | rfl : d = 2 ∨ d = 3 ∨ d = 4 ∨ d = 5 ∨ d = 6 ∨ d = 7 := by omega
-  all_goals rcases hw with rfl | rfl))
-theorem at_row {b di q j : Nat} (hw : w = 16 ∨ w = 64) (h2 : 2 ≤ d) (h7 : d ≤ 7) (d16 : di % 16 = 0) (lt : di < w) (hq : q < d) (hj : j < 16) :
-    (b * (w * d) + di + q * w + j) / (w * d) = b ∧ (b * (w * d) + di + q * w + j) % (w * d) / w = q ∧ (b * (w * d) + di + q * w + j) % w = di + j := by
-  conc <;> refine ⟨?_, ?_, ?_⟩ <;> omega
-theorem Dom.store {b di q i : Nat} (hw : w = 16 ∨ w = 64) (h2 : 2 ≤ d) (h7 : d ≤ 7) (d16 : di % 16 = 0) (lt : di < w) (hq : q < d) (h : Dom w d b di (q + 1) i) :
-    Dom w d b di q i ∨ b * (w * d) + di + q * w ≤ i ∧ i < b * (w * d) + di + q * w + 16 := by
-  unfold Dom at *; conc <;> omega
-theorem Dom.lanes {b di i : Nat} (hw : w = 16 ∨ w = 64) (h2 : 2 ≤ d) (h7 : d ≤ 7) (h : Dom w d b (di + 16) 0 i) : Dom w d b di d i := by
-  unfold Dom at *; conc <;> omega
-theorem Dom.block {b i : Nat} (hw : w = 16 ∨ w = 64) (h : Dom w d (b + 1) 0 0 i) : Dom w d b w 0 i := by
-  have : i % w < w := Nat.mod_lt _ (by omega)
-  unfold Dom at h ⊢
-  rcases h with h | ⟨_, h | ⟨_, h⟩⟩
-  · by_cases c : i / (w * d) < b
-    · exact .inl c
-    · exact .inr ⟨by omega, .inl this⟩
-  · exact absurd h (Nat.not_lt_zero _)
-  · exact absurd h (Nat.not_lt_zero _)
-set_option maxRecDepth 4000 in
-theorem in_out {b di q : Nat} (hw : w = 16 ∨ w = 64) (h2 : 2 ≤ d) (h7 : d ≤ 7) (d16 : di % 16 = 0) (lt : di < w) (hq : q < d) (hb : b * (8 * w) + 8 * w ≤ n) : b * (w * d) + di + q * w + 16 ≤ n * d / 8 := by
-  conc <;> omega
+/-! ### The stores -/
+theorem wide (hw : w = 16 ∨ w = 64) : Wide w 16 := by unfold Wide; omega
 /-- The `d` rows are stored. `E` is what the output should be. -/
 theorem strs_ok {b di : Nat} {E : Nat → Byte} {Z : Nat} (hw : w = 16 ∨ w = 64) (h2 : 2 ≤ d) (h7 : d ≤ 7) (d16 : di % 16 = 0) (lt : di < w) (buf : W.lo = D ∧ W.hi = D + Z) (top : D + Z < 281474976710656)
     (room : ∀ q, q < d → b * (w * d) + di + q * w + 16 ≤ Z) {c' : List (Ln Lab)} : ∀ {l : List X} {q : Nat} {s : St}, q + l.length = d → s.si = w → (l = [] ∨ s.r9 = D + (b * (w * d) + di + q * w)) →
-      (∀ i (h : i < l.length) j, j < 16 → s.getx l[i] j = E (b * (w * d) + di + (q + i) * w + j)) → (∀ i, Dom w d b di q i → s.m (D + i) = E i) →
-      (∀ a m, (∀ i, Dom w d b di d i → m (D + i) = E i) → (∀ i, i < D ∨ D + Z ≤ i → m i = s.m i) → Run code W Q c' { s with r9 := a, m := m }) → Run code W Q (strs l ++ c') s
+      (∀ i (h : i < l.length) j, j < 16 → s.getx l[i] j = E (b * (w * d) + di + (q + i) * w + j)) → (∀ i, Dom w d 16 b di q i → s.m (D + i) = E i) →
+      (∀ a m, (∀ i, Dom w d 16 b di d i → m (D + i) = E i) → (∀ i, i < D ∨ D + Z ≤ i → m i = s.m i) → Run code W Q c' { s with r9 := a, m := m }) → Run code W Q (strs l ++ c') s
   | [], q, s, e, _, _, _, dn, g => g s.r9 s.m (fun i h => dn i (by rw [show q = d from e]; exact h)) fun _ _ => rfl
   | x :: l, q, s, e, si, r9, hx, dn, g => by
     rw [List.length_cons] at e
@@ -186,7 +160,7 @@ theorem strs_ok {b di : Nat} {E : Nat → Byte} {Z : Nat} (hw : w = 16 ∨ w = 6
       by_cases c : b * (w * d) + di + q * w ≤ i ∧ i < b * (w * d) + di + q * w + 16
       · unfold put; rw [ite_eq_left (by omega), show D + i - s.r9 = i - (b * (w * d) + di + q * w) by omega]
         exact (hx 0 (by simp) _ (by omega)).trans (congrArg E (by rw [Nat.add_zero]; omega))
-      · rw [put_out (by omega)]; exact dn i ((h.store hw h2 h7 d16 lt (by omega)).resolve_right c)
+      · rw [put_out (by omega)]; exact dn i ((h.store (wide hw) h2 h7 d16 lt (by omega)).resolve_right c)
     · exact g a m h fun i hi => (k i hi).trans (put_out (by omega))
 
 /-! ### The loop -/
@@ -212,14 +186,14 @@ structure Loop (m0 : Nat → Byte) (D S n w d base b di : Nat) (s : St) : Prop w
   r10 : s.r10 = w * d
   d16 : di % 16 = 0 ∧ di < w
   v25 : ∀ j, s.v 25 j = BitVec.ofNat 8 base
-  out : ∀ i, Dom w d b di 0 i → s.m (D + i) = vbyte w d (cod m0 S base) i
+  out : ∀ i, Dom w d 16 b di 0 i → s.m (D + i) = vbyte w d (cod m0 S base) i
   src : ∀ j, j < n → s.m (S + j) = m0 (S + j)
 theorem hx_ok {b di : Nat} {s : St} (hw : w = 16 ∨ w = 64) (h2 : 2 ≤ d) (h7 : d ≤ 7) (d16 : di % 16 = 0) (lt : di < w) (hb : b * (8 * w) + 8 * w ≤ n) {m : Nat → Byte} (src : ∀ j, j < n → m (S + j) = m0 (S + j))
     (R : Rep (rowsAt m (S + b * (8 * w) + di) w base) ((ops d).foldl Op.tag loaded) s) (i : Nat) (h : i < (outs d).length) (j : Nat) (hj : j < 16) :
     s.getx (outs d)[i] j = vbyte w d (cod m0 S base) (b * (w * d) + di + (0 + i) * w + j) := by
   obtain ⟨-, len, tg⟩ := tags_ok d (by omega) h2
   have hi : i < d := by omega
-  have r := at_row (b := b) hw h2 h7 d16 lt hi hj
+  have r := at_row (b := b) (wide hw) h2 h7 d16 lt hi hj
   refine bt_ext fun t ht => ?_
   have tg := tg i hi t ht
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h, Option.getD_some] at tg
@@ -238,7 +212,7 @@ theorem loop_ok (I : In W m0 D S n w d base) : ∀ (μ : Nat) {b di : Nat} {s : 
   obtain ⟨-, buf, top, hw, ⟨h2, h7⟩, ⟨hn, -⟩, ro, ap, codes⟩ := I
   obtain ⟨ax, cx, ⟨bx, pos⟩, si, dii, r10, ⟨d16, lt⟩, v25, out, src⟩ := L
   have hb : b * (8 * w) + 8 * w ≤ n := by rcases hw with rfl | rfl <;> omega
-  have io := fun q hq => in_out (b := b) (di := di) (q := q) hw h2 h7 d16 lt hq hb
+  have io := fun q hq => in_out (b := b) (di := di) (q := q) (wide hw) h2 h7 d16 lt hq hb
   have io0 := io 0 (by omega)
   obtain ⟨fine, len, -⟩ := tags_ok d (by omega) h2
   rw [code_eq h2 h7]
@@ -256,14 +230,14 @@ theorem loop_ok (I : In W m0 D S n w d base) : ∀ (μ : Nat) {b di : Nat} {s : 
   rw [mod64 (show s.di + 16 < W64 by omega)]
   have wd : 16 * d ≤ w * d := Nat.mul_le_mul_right d (by omega)
   xj c
-  · exact ih (s.bx * 64 + (w - (di + 16))) (by omega) (b := b) (di := di + 16) rfl ⟨ax, cx, ⟨bx, pos⟩, si, by dsimp only; omega, r10, ⟨by omega, by omega⟩, v25', fun i h => dn i (h.lanes hw h2 h7), k'⟩
+  · exact ih (s.bx * 64 + (w - (di + 16))) (by omega) (b := b) (di := di + 16) rfl ⟨ax, cx, ⟨bx, pos⟩, si, by dsimp only; omega, r10, ⟨by omega, by omega⟩, v25', fun i h => dn i (h.lanes (wide hw) h2 h7), k'⟩
   have dw : di + 16 = w := by omega
-  have dn' : ∀ i, Dom w d (b + 1) 0 0 i → m (D + i) = vbyte w d (cod m0 S base) i := fun i h => dn i (Dom.lanes hw h2 h7 (by rw [dw]; exact h.block hw))
+  have dn' : ∀ i, Dom w d 16 (b + 1) 0 0 i → m (D + i) = vbyte w d (cod m0 S base) i := fun i h => dn i (Dom.lanes (wide hw) h2 h7 (by rw [dw]; exact h.block (wide hw)))
   have e1 : (b + 1) * (w * d) = b * (w * d) + w * d := Nat.succ_mul ..
   have e2 : (b + 1) * (8 * w) = b * (8 * w) + 8 * w := Nat.succ_mul ..
   have dd : (d - 1) * w + w = w * d := by rw [← Nat.succ_mul, Nat.succ_eq_add_one, Nat.sub_add_cancel (by omega), Nat.mul_comm]
   have zb : b * (w * d) + w * d ≤ n * d / 8 := by
-    have := in_out (b := b) (di := di) (q := d - 1) hw h2 h7 d16 lt (by omega) hb
+    have := in_out (b := b) (di := di) (q := d - 1) (wide hw) h2 h7 d16 lt (by omega) hb
     omega
   iterate 4 refine .i trivial ?_
   dsimp only [next, N.next, St.set, St.get, St.src, St.fl, Sz.opd, Sz.res]

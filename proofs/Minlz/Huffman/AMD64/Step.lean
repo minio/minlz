@@ -1,4 +1,5 @@
 import Minlz.Huffman.AMD64.Exact
+import Minlz.Huffman.AMD64.Code
 /-! The Huffman decoder on amd64: how a step begins and ends, and the step that copies. -/
 namespace Minlz.Huffman.AMD64
 open Minlz.Asm
@@ -100,10 +101,10 @@ theorem copytail_ok (E : Env W A P ops m0) (T : Tab W m0) (K : Kept W m0 m) (H :
   have top := H.top; have K' : Kept W m0 s.m := by rw [hm]; exact H.out.kept K (by omega)
   uc; x1; xj h
   · exact g _ (fixed F) (by dsimp only; rw [hm, show c = z by omega])
-  · refine load_ok (n := .cx) (u := .r9) (w := .r10) (l8 := .copyld16lt8) (ld := .copyld16done) E T ⟨rfl, rfl, rfl, rfl⟩ (.inl ⟨rfl, rfl, rfl⟩) (by exact K') (by exact F.r8) (fun x w h1 h2 => H.ro x w (by dsimp only [St.fl] at h1; omega) (by dsimp only [St.fl, St.get] at h2; omega))
-      (by dsimp only; omega) (by dsimp only [St.get]; omega) fun a1 b1 X Y z1 c1 l1 hX => ?_
+  · refine dec_load (code := code) (n := .cx) (u := .r9) (w := .r10) (l8 := .copyld16lt8) (ld := .copyld16done) E T (by decide) ⟨rfl, rfl, rfl, rfl⟩ (by exact K') (by exact F.r8) (fun x w h1 h2 => H.ro x w (by simp only at h1; omega) (by dsimp only [St.get] at h2; omega))
+      (by simp only; omega) (by dsimp only [St.get]; omega) fun a1 b1 X Y z1 c1 l1 hX => ?_
     dsimp only [St.get] at hX
-    refine store_ok (n := .cx) (q := .r10) (x := .x0) (t := .x1) (l8 := .copyst17lt8) (ld := .copyst17done) E T ⟨rfl, rfl, rfl⟩ (.inl ⟨rfl, rfl, .inl ⟨rfl, .inl rfl⟩⟩) (by exact K') (by exact F.r8) ?_
+    refine dec_store (code := code) (n := .cx) (q := .r10) (x := .x0) (t := .x1) (l8 := .copyst17lt8) (ld := .copyst17done) E T (by decide) ⟨rfl, rfl, rfl⟩ (by exact K') (by exact F.r8) ?_
       (by dsimp only [St.get, St.set]; omega) (by exact Nat.le_of_lt lt) fun a2 b2 Y2 z2 c2 l2 m' hm' => ?_
     · rcases H.out with o | o
       · exact .inl ⟨by dsimp only [St.set]; omega, by dsimp only [St.set, St.get]; omega⟩

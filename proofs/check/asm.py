@@ -204,11 +204,12 @@ class Amd64(Args):
         assert 0,(o,a)
 
 class Avx2(Amd64):
-    """What the Huffman decoder with AVX2 has besides. All vectors of 16 bytes are of these steps, as the others mean 32."""
+    """What the Huffman code with AVX2 has besides. All vectors of 16 bytes are of these steps, as the others mean 32."""
     def ins(s,o,a):
         reg,adr,mem,n=s.reg,s.adr,s.mem,[s.N.get(x) for x in a]; z=lambda x:dict(X=16,Y=32)[x[0]]; vec=lambda x:x in s.N and x[0] in 'XY'
         y=lambda *x:f'.avx2 (.{" ".join(map(str,x))})'
-        V=dict(VPAND='and',VPOR='or',VPXOR='xor',VPADDB='add',VPCMPEQB='eq',VPSHUFB='shuf',VPMULLW='mul',VPACKUSWB='pack')
+        V=dict(VPAND='and',VPOR='or',VPXOR='xor',VPADDB='add',VPCMPEQB='eq',VPSHUFB='shuf',VPMULLW='mul',VPACKUSWB='pack',VPSUBUSB='subs',VPMINUB='minu',VPMAXUB='maxu',VPMADDUBSW='mad1',VPMADDWD='mad2')
+        arr=re.fullmatch(r'(\d+)?\(SP\)(?:\((\w+)\*([124])\))?',a[0] if o=='ADDW' else (a or [''])[-1])
         if o in V:
             assert z(a[1])==z(a[2]); c=(V[o],z(a[2]),n[2],n[1])
             if mem(a[0]): return y('binm','.'+c[0],*c[1:],adr(a[0]))
@@ -221,6 +222,20 @@ class Avx2(Amd64):
             if mem(a[1]): return y('sto',8,adr(a[1]),n[0])
             return y('getq',n[1],n[0]) if vec(a[0]) else f'.movxr {n[1]} {n[0]}'
         if o=='VINSERTI128' and mem(a[1]): assert num(a[0])==1 and z(a[2])==z(a[3])==32; return y('ins',n[3],n[2],adr(a[1]))
+        if o=='VMOVDQU' and arr: assert z(a[0])==32 and not arr[2]; return y('sta',arr[1] or 0,n[0])
+        if o=='ADDW': return y('addw',n[1],s.N[arr[2]],scale(arr[3]),arr[1] or 0)
+        if o=='VMOVD' and vec(a[0]): assert z(a[0])==16; return y('sto',4,adr(a[1]),n[0]) if mem(a[1]) else y('getd',n[1],n[0])
+        if o=='VPSRLQ': assert z(a[1])==z(a[2]); return y('shq',z(a[2]),num(a[0]),n[2],n[1])
+        if o=='VPSRLDQ': assert z(a[1])==z(a[2])==16; return y('shb',num(a[0]),n[2],n[1])
+        if o=='VPERMQ': assert z(a[1])==z(a[2])==32; return y('perm',num(a[0]),n[2],n[1])
+        if o=='VPMOVZXBW': assert z(a[1])==32 and mem(a[0]); return y('wide',n[1],adr(a[0]))
+        if o=='VEXTRACTI128' and mem(a[2]): assert num(a[0])==1 and z(a[1])==32; return y('sth',adr(a[2]),n[1])
+        if o=='VPMOVMSKB' and z(a[0])==16: return y('mask',n[1],n[0])
+        if o=='MOVBLZX' and a[0] in('AH','BH','CH','DH'): return y('hi',n[1],s.N[a[0][0]+'X'])
+        if o=='NOTL': return y('notl',n[0])
+        if o=='XORL' and a[0][0]=='$': return y('xorl',n[1],num(a[0]))
+        if o=='MOVBLZX' and a[0] in s.byte or o=='MOVBQZX' and a[0] in s.byte: return f'.argb {n[1]} {s.byte[a[0]][0]} {s.byte[a[0]][1]}'
+        if o=='MOVB' and s.res.get(a[1])==-8: return f'.resb {n[0]}'
         if o=='VPBROADCASTD': assert z(a[1])==32; return y('bcd',n[1],adr(a[0]))
         if o=='RORXL': return y('ror',n[2],n[1],num(a[0]))
         if o=='POPCNTL': return y('popc',n[1],n[0])

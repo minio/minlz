@@ -79,7 +79,7 @@ theorem sim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (v
       obtain ⟨w, e1, e2⟩ := src_eq h X hy
       refine ⟨_, by simp only [vexec, exec, execAlu, e1, Option.bind_some]; rfl, (h.fl no no).set hq ?_⟩
       rw [BitVec.toNat_add, h.g hq, e2]
-  | cset | sub | sub32 | adds | low | clz | rbit | bfi | bic | orl | bfx | addr | addrs | cmpr | ccmp | ldp | ldxp | ld2p | st2p | ld2 | st2 | ldd | tbl8 | tbl | vimm | addv | movl | subr | insd | neon | argb | resb => cases t
+  | cset | sub | sub32 | adds | low | clz | rbit | bfi | bic | orl | bfx | addr | addrs | cmpr | ccmp | ldp | ldxp | ld2p | st2p | ld2 | st2 | ldd | tbl8 | tbl | vimm | addv | movl | subr | insd | neon => cases t
   | mul d n m =>
     simp only [trans] at t; split at t
     · next e =>
@@ -453,6 +453,27 @@ theorem sim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (v
       obtain ⟨p, r⟩ := h.mr.get X' a c (a := v.ea (spOp (L.sp + a.off))) (by rw [sp_ea h X (by omega)]; omega)
       refine ⟨_, by simp only [vexec, exec, readSrc, State.load64, p, ite_true]; rfl, h.set hq ?_⟩
       simp only [Mem.readW, BitVec.setWidth_eq]; exact r
+    · cases t
+  | argb d a k =>
+    simp only [trans] at t; split at t
+    · next c =>
+      obtain ⟨c, hk⟩ := c
+      untr ⟨q, hq, rfl⟩
+      have l := X.lay; have l1 := l.args; have l2 := l.sp; have l3 := l.ret; have := h.sp; have c1 := c.1
+      simp only [Arg.off] at c1
+      obtain ⟨p, r⟩ := h.mr.getb X' _ c hk (a := v.ea (spOp (L.sp + 8 * a + k))) (by rw [sp_ea h X (by omega)]; show _ = P + 8 * a + k; omega)
+      refine ⟨_, by simp only [vexec, exec, State.load8, p, ite_true]; rfl, h.set hq ?_⟩
+      rw [BitVec.toNat_setWidth, r]; exact Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le (Nat.mod_lt _ (by decide)) (by decide))
+    · cases t
+  | resb r =>
+    simp only [trans] at t; split at t
+    · next c =>
+      untr ⟨q, hq, rfl⟩
+      have l := X.lay; have l2 := l.sp; have l3 := l.ret; have := h.sp
+      obtain ⟨p, r'⟩ := h.mr.retb X' c (a := v.ea (spOp (L.sp + L.ret))) (by rw [sp_ea h X (by omega)]; omega) ((v.gpr q).setWidth 8)
+      refine ⟨_, by simp only [vexec, exec, State.store8, p, ite_true]; rfl, ?_⟩
+      have e : ((v.gpr q).setWidth 8).toNat = s.get r % 256 := by simp only [BitVec.toNat_setWidth, h.g hq]
+      rw [e] at r'; exact h.mem r'
     · cases t
   | result x =>
     have l := X.lay; have l2 := l.sp; have l3 := l.ret; have := h.sp

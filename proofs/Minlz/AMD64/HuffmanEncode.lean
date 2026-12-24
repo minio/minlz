@@ -1,0 +1,117 @@
+import Minlz.Huffman.Jobs
+import Minlz.Huffman.AMD64.Gather
+import Minlz.Huffman.AMD64.PartFull
+import Minlz.Huffman.AMD64.PartRight
+import Minlz.Huffman.AMD64.PartNone
+import Minlz.Huffman.AMD64.Pack
+import Minlz.AMD64.Cpu
+/-! The AVX2 functions that encode Huffman blocks, proved on Verified Garbage's x86-64 machine. -/
+namespace Minlz.AMD64
+open Minlz.Asm Minlz.Huffman Minlz.Huffman.AMD64
+open VG (Mem Addr)
+variable (v : cpu.State)
+
+/-- Its frame of 512 bytes is an array. Go saves BP above it, so that the arguments begin at 528(SP). -/
+@[reducible] def gatherLay : Lay := encLay 64 528 64 32 4 true fun _ => none
+theorem gatherAVX2_vg (ranks src s2r : Addr) (n : Nat) : (gather 1 ranks src s2r n).Done cpu gatherLay Gather.code .entry v := fun p f hsp => by
+  have all : link.Whole gatherLay Gather.code := by whole
+  have h0 := p.hi (ranks, n) (by simp [gather]); have h1 := p.hi (src, n) (by simp [gather]); have h2 := p.hi (s2r, 256) (by simp [gather])
+  have a1 := p.sep (ranks, n) (by simp [gather]) (src, n) (by simp [gather]); have a2 := p.sep (ranks, n) (by simp [gather]) (s2r, 256) (by simp [gather])
+  dsimp only [Simd.Apart] at h0 h1 h2 a1 a2
+  have en : (BitVec.ofNat 64 n).toNat = n := Nat.mod_eq_of_lt (by omega)
+  refine p.runs link (slots := 64) (sp := 528) (arr := 64) (vec := 32) rfl (by simp [gather]) (by simp [gather]) all hsp (tab := fun _ => 0) (fun _ _ h => by cases h) (fun s h => ?_) (encLay_ok (by simp [gather]) (by decide) (by decide) (by decide) (by decide))
+  refine (Gather.gather_ok (D := ranks.toNat) (S := src.toNat) (T := s2r.toNat) (n := n)
+    ⟨⟨p.arg (k := 0) (by simp [gather]), p.arg (k := 1) (by simp [gather]), (p.arg (k := 2) (by simp [gather])).trans en, p.arg (k := 3) (by simp [gather])⟩, ⟨rfl, rfl⟩, by omega,
+      fun a w h1 h2 => ⟨(src, n), by simp [gather], h1, h2⟩, fun a w h1 h2 => ⟨(s2r, 256), by simp [gather], h1, h2⟩, by omega, f.2⟩ rfl h).mono fun u q => ?_
+  dsimp only [Gather.Left] at q; simp only [flat_buf] at q; exact q
+#print axioms gatherAVX2_vg
+/-- The splits have no frame. check/check.py checks that Go's table holds what `TabOk` says. -/
+def encSym : Nat → Option String | 0 => some "avx2EncTab" | _ => none
+@[reducible] def partLay (n : Nat) : Lay := encLay 0 8 0 32 n true encSym
+theorem partFullAVX2_vg (ranks right bm : Addr) (n thr : Nat) (w : BitVec 64) : (partFull ranks right bm n (n + 15) ((n + 7) / 8 + 1) thr w [(v.syms "avx2EncTab", 54688)] fun mem => 0 < n ∧ Partition.TabOk (buf mem (v.syms "avx2EncTab"))).Done cpu (partLay 5) PartFull.code .entry v := fun p f hsp => by
+  have all : link.Whole (partLay 5) PartFull.code := by whole
+  obtain ⟨hw, n0, tab⟩ := f
+  obtain ⟨T, hT⟩ : ∃ T, T = v.syms "avx2EncTab" := ⟨_, rfl⟩
+  rw [← hT] at p tab
+  have h0 := p.hi (ranks, n) (by simp [partFull])
+  have h1 := p.hi (right, n + 15) (by simp [partFull])
+  have h2 := p.hi (bm, (n + 7) / 8 + 1) (by simp [partFull])
+  have h3 := p.hi (T, 54688) (by simp [partFull])
+  have s0 := p.sep (ranks, n) (by simp [partFull]) (T, 54688) (by simp [partFull])
+  have s1 := p.sep (right, n + 15) (by simp [partFull]) (T, 54688) (by simp [partFull])
+  have s2 := p.sep (bm, (n + 7) / 8 + 1) (by simp [partFull]) (T, 54688) (by simp [partFull])
+  have ap := p.apart
+  simp only [partFull, List.pairwise_cons, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, List.Pairwise.nil, and_true, false_implies, implies_true, Simd.Apart] at ap
+  dsimp only [Simd.Apart] at h0 h1 h2 h3 s0 s1 s2
+  have en : (BitVec.ofNat 64 n).toNat = n := Nat.mod_eq_of_lt (by omega)
+  refine p.runs link (slots := 0) (sp := 8) (arr := 0) (vec := 32) rfl (by simp [partFull]) (by simp [partFull]) all hsp (tab := fun _ => T) (fun | 0, _, h => by cases h; exact hT.symm) (fun s h => ?_) (encLay_ok (by simp [partFull]) (by decide) (by decide) (by decide) (by decide))
+  refine (PartFull.part_ok (R := ranks.toNat) (B := bm.toNat) (T := T.toNat) (n := n) (nb := (n + 7) / 8 + 1) (thr := thr)
+    ⟨fun a w h1 h2 => by exact .inl (.inl ⟨h1, h2⟩), fun a w h1 h2 h3 => by exact .inr (.inr ⟨h1, h2, Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right h3) h2⟩), by omega, by omega, n0, by omega, fun a w h1 h2 => by exact ⟨(T, 54688), (by simp [partFull]), h1, h2⟩, by simp only [flat_buf]; exact tab, by simp only [partFull, List.getD_cons_zero, List.getD_cons_succ]; omega⟩
+    (Rt := right.toNat) (nr := n + 15) ⟨⟨by omega, by omega, by omega, by omega⟩, fun a w h1 h2 h3 => by exact .inr (.inl ⟨h1, h2, Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right h3) h2⟩), by omega, by omega⟩ (fun a w h1 h2 => by exact .inl ⟨h1, h2⟩) ⟨p.arg (k := 0) (by simp [partFull]), p.arg (k := 1) (by simp [partFull]), p.arg (k := 2) (by simp [partFull]), (p.arg (k := 3) (by simp [partFull])).trans en, (congrArg (· % 256) (p.arg (k := 4) (by simp [partFull]))).trans hw⟩ rfl h).mono fun u q => ?_
+  unfold PartFull.Done at q; simp only [flat_buf] at q; exact q
+#print axioms partFullAVX2_vg
+theorem partRightAVX2_vg (ranks right bm : Addr) (n thr : Nat) (w : BitVec 64) : (partRight ranks right bm n (n + 15) ((n + 7) / 8 + 1) thr w [(v.syms "avx2EncTab", 54688)] fun mem => 0 < n ∧ Partition.TabOk (buf mem (v.syms "avx2EncTab"))).Done cpu (partLay 5) PartRight.code .entry v := fun p f hsp => by
+  have all : link.Whole (partLay 5) PartRight.code := by whole
+  obtain ⟨hw, n0, tab⟩ := f
+  obtain ⟨T, hT⟩ : ∃ T, T = v.syms "avx2EncTab" := ⟨_, rfl⟩
+  rw [← hT] at p tab
+  have h0 := p.hi (right, n + 15) (by simp [partRight])
+  have h1 := p.hi (bm, (n + 7) / 8 + 1) (by simp [partRight])
+  have h2 := p.hi (ranks, n) (by simp [partRight])
+  have h3 := p.hi (T, 54688) (by simp [partRight])
+  have s0 := p.sep (right, n + 15) (by simp [partRight]) (ranks, n) (by simp [partRight])
+  have s1 := p.sep (right, n + 15) (by simp [partRight]) (T, 54688) (by simp [partRight])
+  have s2 := p.sep (bm, (n + 7) / 8 + 1) (by simp [partRight]) (ranks, n) (by simp [partRight])
+  have s3 := p.sep (bm, (n + 7) / 8 + 1) (by simp [partRight]) (T, 54688) (by simp [partRight])
+  have ap := p.apart
+  simp only [partRight, List.pairwise_cons, List.mem_cons, List.not_mem_nil, or_false, forall_eq, List.Pairwise.nil, and_true, false_implies, implies_true, Simd.Apart] at ap
+  dsimp only [Simd.Apart] at h0 h1 h2 h3 s0 s1 s2 s3
+  have en : (BitVec.ofNat 64 n).toNat = n := Nat.mod_eq_of_lt (by omega)
+  refine p.runs link (slots := 0) (sp := 8) (arr := 0) (vec := 32) rfl (by simp [partRight]) (by simp [partRight]) all hsp (tab := fun _ => T) (fun | 0, _, h => by cases h; exact hT.symm) (fun s h => ?_) (encLay_ok (by simp [partRight]) (by decide) (by decide) (by decide) (by decide))
+  refine (PartRight.part_ok (R := ranks.toNat) (B := bm.toNat) (T := T.toNat) (n := n) (nb := (n + 7) / 8 + 1) (thr := thr)
+    ⟨fun a w h1 h2 => by exact .inr (.inr ⟨(ranks, n), (by simp [partRight]), h1, h2⟩), fun a w h1 h2 h3 => by exact .inr (.inl ⟨h1, h2, Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right h3) h2⟩), by omega, by omega, n0, by omega, fun a w h1 h2 => by exact ⟨(T, 54688), (by simp [partRight]), h1, h2⟩, by simp only [flat_buf]; exact tab, by simp only [partRight, List.getD_cons_zero, List.getD_cons_succ, List.getD_nil, show (0 : Addr).toNat = 0 from rfl]; omega⟩
+    (Rt := right.toNat) (nr := n + 15) ⟨⟨by omega, by omega, by omega, by omega⟩, fun a w h1 h2 h3 => by exact .inl ⟨h1, h2⟩, by omega, by omega⟩ ⟨p.arg (k := 0) (by simp [partRight]), p.arg (k := 1) (by simp [partRight]), p.arg (k := 2) (by simp [partRight]), (p.arg (k := 3) (by simp [partRight])).trans en, (congrArg (· % 256) (p.arg (k := 4) (by simp [partRight]))).trans hw⟩ rfl h).mono fun u q => ?_
+  unfold PartRight.Done at q; simp only [flat_buf] at q; exact q
+#print axioms partRightAVX2_vg
+theorem partNoneAVX2_vg (ranks bm : Addr) (n thr : Nat) (w : BitVec 64) : (partNone ranks bm n ((n + 7) / 8 + 1) thr w [(v.syms "avx2EncTab", 54688)] fun mem => 0 < n ∧ Partition.TabOk (buf mem (v.syms "avx2EncTab"))).Done cpu (partLay 4) PartNone.code .entry v := fun p f hsp => by
+  have all : link.Whole (partLay 4) PartNone.code := by whole
+  obtain ⟨hw, n0, tab⟩ := f
+  obtain ⟨T, hT⟩ : ∃ T, T = v.syms "avx2EncTab" := ⟨_, rfl⟩
+  rw [← hT] at p tab
+  have h0 := p.hi (bm, (n + 7) / 8 + 1) (by simp [partNone])
+  have h1 := p.hi (ranks, n) (by simp [partNone])
+  have h2 := p.hi (T, 54688) (by simp [partNone])
+  have s0 := p.sep (bm, (n + 7) / 8 + 1) (by simp [partNone]) (ranks, n) (by simp [partNone])
+  have s1 := p.sep (bm, (n + 7) / 8 + 1) (by simp [partNone]) (T, 54688) (by simp [partNone])
+  dsimp only [Simd.Apart] at h0 h1 h2 s0 s1
+  have en : (BitVec.ofNat 64 n).toNat = n := Nat.mod_eq_of_lt (by omega)
+  refine p.runs link (slots := 0) (sp := 8) (arr := 0) (vec := 32) rfl (by simp [partNone]) (by simp [partNone]) all hsp (tab := fun _ => T) (fun | 0, _, h => by cases h; exact hT.symm) (fun s h => ?_) (encLay_ok (by simp [partNone]) (by decide) (by decide) (by decide) (by decide))
+  refine (PartNone.none_ok (R := ranks.toNat) (B := bm.toNat) (T := T.toNat) (n := n) (nb := (n + 7) / 8 + 1) (thr := thr)
+    ⟨fun a w h1 h2 => by exact .inr (.inr ⟨(ranks, n), (by simp [partNone]), h1, h2⟩), fun a w h1 h2 h3 => by exact .inl ⟨h1, h2⟩, by omega, by omega, n0, by omega, fun a w h1 h2 => by exact ⟨(T, 54688), (by simp [partNone]), h1, h2⟩, by simp only [flat_buf]; exact tab, by simp only [partNone, List.getD_cons_zero, List.getD_cons_succ, List.getD_nil, show (0 : Addr).toNat = 0 from rfl]; omega⟩
+    (by omega) ⟨p.arg (k := 0) (by simp [partNone]), p.arg (k := 1) (by simp [partNone]), (p.arg (k := 2) (by simp [partNone])).trans en, (congrArg (· % 256) (p.arg (k := 3) (by simp [partNone]))).trans hw⟩ rfl h).mono fun u q => ?_
+  unfold PartNone.Done at q; simp only [flat_buf] at q; exact q
+#print axioms partNoneAVX2_vg
+/-- `dst` must not be one of the first 12 addresses of memory, as the code subtracts up to 12 from it. -/
+theorem packAVX2_vg (dst ranks : Addr) (n a b d base : Nat) (w : BitVec 64) :
+    (pack dst ranks n a b d base w (v.syms "avx2EncTab", 54688) fun mem => 12 ≤ dst.toNat ∧ Pack.PackOk (buf mem (v.syms "avx2EncTab"))).Done cpu (encLay 0 8 0 32 6 false encSym) Pack.code .entry v := fun p f hsp => by
+  have all : link.Whole (encLay 0 8 0 32 6 false encSym) Pack.code := by whole
+  obtain ⟨hd, parts, ⟨c1, c2, c3⟩, lo, tab⟩ := f
+  obtain ⟨T, hT⟩ : ∃ T, T = v.syms "avx2EncTab" := ⟨_, rfl⟩
+  rw [← hT] at p tab
+  have h0 := p.hi (dst, (n * d + 7) / 8) (by simp [pack])
+  have h1 := p.hi (ranks, n) (by simp [pack])
+  have h2 := p.hi (T, 54688) (by simp [pack])
+  have s0 := p.sep (dst, (n * d + 7) / 8) (by simp [pack]) (ranks, n) (by simp [pack])
+  have s1 := p.sep (dst, (n * d + 7) / 8) (by simp [pack]) (T, 54688) (by simp [pack])
+  dsimp only [Simd.Apart] at h0 h1 h2 s0 s1
+  have en : ∀ k, k ≤ n → (BitVec.ofNat 64 k).toNat = k := fun k hk => Nat.mod_eq_of_lt (by omega)
+  have ha := fun k (hk : k < 6) => p.arg (tab := fun _ => T) (arr := 0) (k := k) hk
+  refine p.runs link (slots := 0) (sp := 8) (arr := 0) (vec := 32) rfl (by simp [pack]) (by simp [pack]) all hsp (tab := fun _ => T) (fun | 0, _, h => by cases h; exact hT.symm) (fun s h => ?_) (encLay_ok (by simp [pack]) (by decide) (by decide) (by decide) (by decide))
+  refine (Pack.pack_ok (D := dst.toNat) (S := ranks.toNat) (T := T.toNat) (n := n) (a := a) (b := b) (d := d) (base := base)
+    ⟨⟨ha 0 (by decide), ha 1 (by decide), (ha 2 (by decide)).trans (en n (Nat.le_refl _)), (ha 3 (by decide)).trans (en a (by omega)), (ha 4 (by decide)).trans (en b (by omega)),
+      (congrArg (· % 256) (ha 5 (by decide))).trans c1, (congrArg (· / 256 % 256) (ha 5 (by decide))).trans c2, rfl⟩,
+      ⟨hd, fun a w h1 h2 => .inr (.inr ⟨(ranks, n), by simp [pack], h1, h2⟩), ⟨Nat.le_refl _, Nat.le_refl _⟩, by omega, lo, by omega, fun i w h => ⟨(T, 54688), by simp [pack], by dsimp only; omega, by dsimp only; omega⟩, by simp only [flat_buf]; exact tab, by omega,
+        fun j hj => by rw [flat_buf]; exact (c3 j hj).2⟩, parts⟩ h).mono fun u q => ?_
+  dsimp only [Pack.Left] at q; simp only [flat_buf] at q; exact q
+#print axioms packAVX2_vg
+end Minlz.AMD64

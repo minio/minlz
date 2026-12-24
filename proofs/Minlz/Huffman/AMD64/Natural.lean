@@ -144,10 +144,10 @@ structure NNames (d : Nat) (l l32 l16 ex ld8 ld4 ld2 ld1 ldd st8 st4 st2 std : L
     .i (.lea .q .ax ⟨.si, none, 2 * d + 16, 0, .x1⟩), .i (.cmp .q .ax (.r .r10)), .jcc .be l32, .jmp l16]))
   c16 : code l16 = .i (.cmp .q .cx (.i 16)) :: .jcc .b ex :: .i (.lea .q .ax ⟨.si, none, 16, 0, .x1⟩) :: .i (.cmp .q .ax (.r .r10)) :: .jcc .a ex ::
     (winI d 16 ++ (unpackI d 16 ++ (lookI d 16 ++ [stv 16 0, .i (.add .q .si .si (.i (2 * d))), .i (.add .q .dx .dx (.i 16)), .i (.avx2 (.subs .cx 16)), .jmp l16])))
-  ce : code ex = .i (.tst .q .cx) :: .jcc .e .advance :: .i (.mov .d .ax (.i 16)) :: .i (.cmp .q .cx (.r .ax)) :: .i (.csel .lt .q .ax .cx .ax) :: .i (.avx2 (.muli .r9 .ax d)) :: .i (.add .q .r9 .r9 (.i 7)) :: .i (.avx2 (.shr .r9 3)) :: ldI .r9 .r14 ld8 ldd
-  ld : Load code .r9 .r14 .r11 ld8 ld4 ld2 ld1 ldd
-  cd : code ldd = unpackI d 16 ++ (lookI d 16 ++ stI .ax .x0 .x1 st8 std)
-  st : Store code .ax .r14 .x0 st8 st4 st2 std
+  ce : code ex = .i (.tst .q .cx) :: .jcc .e .advance :: .i (.mov .d .ax (.i 16)) :: .i (.cmp .q .cx (.r .ax)) :: .i (.csel .lt .q .ax .cx .ax) :: .i (.avx2 (.muli .r9 .ax d)) :: .i (.add .q .r9 .r9 (.i 7)) :: .i (.avx2 (.shr .r9 3)) :: ldI (decLd .r9 .r14 .r11) ld8 ldd
+  ld : Load code (decLd .r9 .r14 .r11) ld8 ld4 ld2 ld1 ldd
+  cd : code ldd = unpackI d 16 ++ (lookI d 16 ++ stI (decSt .ax .r14 .x0 .x1) st8 std)
+  st : Store code (decSt .ax .r14 .x0 .x1) st8 st4 st2 std
   cs : code std = [.i (.add .q .si .si (.i (2 * d))), .i (.add .q .dx .dx (.i 16)), .i (.avx2 (.subs .cx 16)), .jcc .gt ex, .jmp .advance]
 variable {l l32 l16 ex ld8 ld4 ld2 ld1 ldd st8 st4 st2 std : Lab}
 /-- After `z` more values. -/
@@ -232,7 +232,7 @@ theorem nex_ok (N : NNames o.d l l32 l16 ex ld8 ld4 ld2 ld1 ldd st8 st4 st2 std)
     have md : min s.cx 16 * o.d ≤ 16 * 7 := Nat.mul_le_mul (Nat.min_le_right _ _) d7
     y1; x1; y1
     rw [show (min s.cx 16 * o.d + 7) / 8 = need o.d s.cx from rfl]
-    refine load_ok H.E TB N.ld (.inr ⟨rfl, rfl, rfl⟩) (by exact K) (by exact V.F.r8) (fun a w h1 h2 => ro a w h1 (by dsimp only [St.get] at h2; omega)) (by dsimp only; omega) (by dsimp only [St.get]; omega) fun p1 p2 X Y z1 cf1 l1 hX => ?_
+    refine dec_load H.E TB (by decide) N.ld (by exact K) (by exact V.F.r8) (fun a w h1 h2 => ro a w h1 (by dsimp only [St.get] at h2; omega)) (by dsimp only; omega) (by dsimp only [St.get]; omega) fun p1 p2 X Y z1 cf1 l1 hX => ?_
     dsimp only [St.get] at hX
     rw [N.cd]
     refine vals_ok (q := q) (N := min s.cx 16) H TB (.inr rfl) (by exact K) (by exact V.F.r8) (V.tb.hi d7 (regs_v rfl)) (fun h i h1 h2 hi => ?_) fun V' tb' hv => ?_
@@ -241,7 +241,7 @@ theorem nex_ok (N : NNames o.d l l32 l16 ex ld8 ld4 ld2 ld1 ldd st8 st4 st2 std)
       rw [e] at hi
       dsimp only; rw [hX _ (by omega), ite_eq_left (by omega), show 0 * 16 + i = i by omega]
       exact val _ (by omega)
-    · refine store_ok H.E TB N.st (.inr ⟨rfl, rfl, rfl, rfl⟩) (by exact K) (by exact V.F.r8) ?_ (by dsimp only [St.set, St.setx]; omega) (by dsimp only [St.set, St.setx, St.get]; omega) fun p3 p4 Y2 z2 cf2 l2 m' hm' => ?_
+    · refine dec_store H.E TB (by decide) N.st (by exact K) (by exact V.F.r8) ?_ (by dsimp only [St.set, St.setx]; omega) (by dsimp only [St.set, St.setx, St.get]; omega) fun p3 p4 Y2 z2 cf2 l2 m' hm' => ?_
       · exact out.sub (by dsimp only [St.set, St.setx]; omega) (by dsimp only [St.set, St.setx, St.get]; omega)
       · dsimp only [St.set, St.get, St.getx, St.setx] at hm' ⊢
         rw [N.cs]; x1; x1; y1; xj c2
