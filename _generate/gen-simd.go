@@ -16,6 +16,7 @@ package main
 
 import (
 	. "github.com/honeycombio/avo/build"
+	"github.com/honeycombio/avo/gotypes"
 	. "github.com/honeycombio/avo/operand"
 	"github.com/honeycombio/avo/reg"
 )
@@ -31,8 +32,8 @@ const (
 func genSIMD() {
 	tab := simdPatternTable()
 	otab := NewDataAddr(Symbol{Name: "·simdOffTab"}, 0)
-	genSIMDExec("simdExecAVX2", false, false, simdEscBranch, tab, otab)
-	genSIMDExec("simdExecDeltaAVX2", true, false, simdEscBranch, tab, otab)
+	genSIMDExec("simdExecAVX2", false, false, false, simdEscBranch, tab, otab)
+	genSIMDExec("simdExecDeltaAVX2", true, false, false, simdEscBranch, tab, otab)
 	genSIMDStats()
 	ptab := simdPermTable()
 	// VPSHUFB indexes of the low byte of each dword.
@@ -48,8 +49,8 @@ func genSIMD() {
 	genSIMDExec512("simdExecDeltaAVX512", true, false, simdEscBranch, ptab, lowb, iota)
 	genSIMDStats512()
 	// Last, so the other functions keep their layout.
-	genSIMDExec("simdExecFlatAVX2", false, true, simdEscBranch, tab, otab)
-	genSIMDExec("simdExecFlatDeltaAVX2", true, true, simdEscBranch, tab, otab)
+	genSIMDExec("simdExecFlatAVX2", false, true, false, simdEscBranch, tab, otab)
+	genSIMDExec("simdExecFlatDeltaAVX2", true, true, false, simdEscBranch, tab, otab)
 	genSIMDExec512("simdExecFlatAVX512", false, true, simdEscBranch, ptab, lowb, iota)
 	genSIMDExec512("simdExecFlatDeltaAVX512", true, true, simdEscBranch, ptab, lowb, iota)
 	for _, k := range []struct {
@@ -57,7 +58,7 @@ func genSIMD() {
 		delta, flat bool
 	}{{"simdExec", false, false}, {"simdExecDelta", true, false}, {"simdExecFlat", false, true}, {"simdExecFlatDelta", true, true}} {
 		genSIMDExec512(k.name+"AVX512Esc", k.delta, k.flat, simdEscWide, ptab, lowb, iota)
-		genSIMDExec(k.name+"AVX2NoEsc", k.delta, k.flat, simdEscNone, tab, otab)
+		genSIMDExec(k.name+"AVX2NoEsc", k.delta, k.flat, false, simdEscNone, tab, otab)
 		genSIMDExec512(k.name+"AVX512NoEsc", k.delta, k.flat, simdEscNone, ptab, lowb, iota)
 	}
 	// Blocks with a dictionary (SPEC_DICT.md 2): chunks with entries, and blocks whose content stays in place.
@@ -77,6 +78,7 @@ func genSIMD() {
 		genSIMDExec512("simdExecEnt"+k.name+"AVX512", k.delta, k.flat, simdEscEnt, ptab, lowb, iota)
 	}
 	genSIMDEntStats()
+	genSIMDRun(tab, otab)
 }
 
 // genSIMDEntStats generates the token checks of chunks of blocks of type 4 (SPEC_DICT.md 2.4), for multiples
@@ -265,36 +267,52 @@ func simdOffset(t reg.GPVirtual, ocp, raw reg.Register, pos reg.GPVirtual, otab 
 // With delta, the first 32 literals of each operation are added to their delta references.
 // With flat, the chunk has the no-overlap flag, see simdExecFlatGo, and its offset bits start at bit pos.
 // esc selects how escaped lengths are handled.
-func genSIMDExec(name string, delta, flat bool, esc simdEsc, tab, otab Mem) {
-	if flat {
+// With run, the loop takes the chunk itself, and checks that it fits, see simdRunStart.
+func genSIMDExec(name string, delta, flat, run bool, esc simdEsc, tab, otab Mem) {
+	switch {
+	case run:
+		TEXT(name, NOSPLIT, "func(dst, lits []byte, c *simdChunk, k0 int, st *[4]int) int")
+		Doc(name+" runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.",
+			"st holds the output position, the literal position, the repeat offset and an error flag.", "")
+	case flat:
 		TEXT(name, NOSPLIT, "func(dst, lits, tok, ll, offc, raw, esc *byte, n, pos int, st *[4]int)")
 		Doc(name+" runs the first n operations of a chunk with the no-overlap flag, from bit pos of raw.",
 			"Their operations must start at position 32 or later. st holds the output position,",
 			"the literal position, the repeat offset and an error flag.", "")
-	} else {
+	default:
 		TEXT(name, NOSPLIT, "func(dst, lits, tok, ll, offc, raw, esc *byte, n int, st *[4]int)")
 		Doc(name+" runs the first n operations of a chunk. st holds the output position,",
 			"the literal position, the repeat offset and an error flag.", "")
 	}
 	Pragma("noescape")
-	dst := Load(Param("dst"), GP64())
-	litp := Load(Param("lits"), GP64())
-	tok := Load(Param("tok"), GP64())
-	llp := Load(Param("ll"), GP64())
-	ocp := Load(Param("offc"), GP64())
-	raw := Load(Param("raw"), GP64())
-	end := Load(Param("n"), GP64())
-	ADDQ(tok, end)
-	stp := Load(Param("st"), GP64())
-	d, last := GP64(), GP64()
-	MOVQ(Mem{Base: stp}, d)
-	ADDQ(Mem{Base: stp, Disp: 8}, litp)
-	MOVQ(Mem{Base: stp, Disp: 16}, last)
-	pos := GP64()
-	if flat {
-		Load(Param("pos"), pos)
+	dst, litp, tok, llp, ocp, raw, end := GP64(), GP64(), GP64(), GP64(), GP64(), GP64(), GP64()
+	stp := GP64()
+	d, last, pos := GP64(), GP64(), GP64()
+	escp, litsArg := Param("esc"), Param("lits")
+	if run {
+		// avo then gives them the registers that they have in the other loops, whose proof covers this code too.
+		d, last = last, d
+		escp, litsArg = ReturnIndex(0), Param("lits").Base()
+		simdRunStart(name, flat, esc, otab, dst, litp, tok, llp, ocp, raw, end, d, last, pos)
+		Label(name + "_start")
 	} else {
-		XORQ(pos, pos)
+		Load(Param("dst"), dst)
+		Load(Param("lits"), litp)
+		Load(Param("tok"), tok)
+		Load(Param("ll"), llp)
+		Load(Param("offc"), ocp)
+		Load(Param("raw"), raw)
+		Load(Param("n"), end)
+		ADDQ(tok, end)
+		Load(Param("st"), stp)
+		MOVQ(Mem{Base: stp}, d)
+		ADDQ(Mem{Base: stp, Disp: 8}, litp)
+		MOVQ(Mem{Base: stp, Disp: 16}, last)
+		if flat {
+			Load(Param("pos"), pos)
+		} else {
+			XORQ(pos, pos)
+		}
 	}
 	CMPQ(tok, end)
 	JAE(LabelRef(name + "_done"))
@@ -392,12 +410,17 @@ func genSIMDExec(name string, delta, flat bool, esc simdEsc, tab, otab Mem) {
 
 	Label(name + "_done")
 	VZEROUPPER()
-	stp = Load(Param("st"), GP64())
+	stp = Load(Param("st"), GP64()).(reg.GPVirtual)
 	MOVQ(d, Mem{Base: stp})
-	lits := Load(Param("lits"), GP64())
+	lits := Load(litsArg, GP64())
 	SUBQ(lits, litp)
 	MOVQ(litp, Mem{Base: stp, Disp: 8})
 	MOVQ(last, Mem{Base: stp, Disp: 16})
+	if run {
+		c := Load(Param("c"), GP64())
+		SUBQ(Mem{Base: c, Disp: scTok}, tok)
+		Store(tok, ReturnIndex(0))
+	}
 	RET()
 
 	pattern := func(row reg.GPVirtual, m Mem, out reg.VecVirtual) {
@@ -433,7 +456,7 @@ func genSIMDExec(name string, delta, flat bool, esc simdEsc, tab, otab Mem) {
 	MOVQ(d, r)
 	JMP(LabelRef(name + "_clamped"))
 	if esc == simdEscBranch {
-		simdEscapes(name, func(a, b Op) { VMOVDQU(a, b) }, dst, litp, d, llv, src, t, !flat)
+		simdEscapes(name, func(a, b Op) { VMOVDQU(a, b) }, dst, litp, d, llv, src, t, !flat, escp)
 	}
 }
 
@@ -454,16 +477,16 @@ func simdRaise(name string, r, t reg.Register) {
 
 // simdEscapes generates the paths of escaped literal and match lengths of an operation loop.
 // Escaped literal lengths are 33 plus an escape byte, and the first 32 literals are stored.
-// The escape cursor lives in its argument slot: only escapes touch it, and the registers are taken.
+// The escape cursor lives in escp, an argument or result slot: only escapes touch it, and the registers are taken.
 // mov moves 32 bytes. check sets the error flag for escaped matches at offsets below 32.
-func simdEscapes(name string, mov func(src, dst Op), dst, litp, d, llv, src, t reg.Register, check bool) {
+func simdEscapes(name string, mov func(src, dst Op), dst, litp, d, llv, src, t reg.Register, check bool, escp gotypes.Component) {
 	simdOutOfLine(name + "_litlong")
 	{
-		ep := Load(Param("esc"), GP64())
+		ep := Load(escp, GP64())
 		cnt := GP64()
 		MOVBQZX(Mem{Base: ep}, cnt)
 		INCQ(ep)
-		Store(ep, Param("esc"))
+		Store(ep, escp)
 		LEAQ(Mem{Base: cnt, Disp: simdMaxLen + 1}, llv)
 		simdLongRest(name+"_litloop", name+"_litback", mov, litp, dst, d, cnt, true)
 	}
@@ -481,11 +504,11 @@ func simdEscapes(name string, mov func(src, dst Op), dst, litp, d, llv, src, t r
 			MOVQ(U32(1), Mem{Base: sp, Disp: 24})
 			Label(name + "_longok")
 		}
-		ep := Load(Param("esc"), GP64())
+		ep := Load(escp, GP64())
 		cnt := GP64()
 		MOVBQZX(Mem{Base: ep}, cnt)
 		INCQ(ep)
-		Store(ep, Param("esc"))
+		Store(ep, escp)
 		LEAQ(Mem{Base: cnt, Disp: simdMaxLen + 1}, t)
 		simdLongRest(name+"_longloop", name+"_next", mov, src, dst, d, cnt, false)
 	}
@@ -530,8 +553,11 @@ func simdLongRest(loop, back string, mov func(src, dst Op), base, dst, d, esc re
 const simdEntSig = "func(dst, lits, tok, ll, offc, raw, esc *byte, n, pos int, st *[4]int, book *byte, dir *[65536]uint32, end int, cont *byte, cl int) int"
 
 // simdParam returns the address of parameter name.
-func simdParam(name string) Mem {
-	p, err := Param(name).Resolve()
+func simdParam(name string) Mem { return simdAddr(Param(name)) }
+
+// simdAddr returns the address of a parameter or result, or of a part of one.
+func simdAddr(c gotypes.Component) Mem {
+	p, err := c.Resolve()
 	if err != nil {
 		panic(err)
 	}
@@ -1653,7 +1679,7 @@ func genSIMDExec512(name string, delta, flat bool, esc simdEsc, tab, lowbTab, io
 				simdRaise(ln, o, t)
 			}
 			if esc == simdEscBranch {
-				simdEscapes(ln, func(a, b Op) { VMOVDQU64(a, b) }, dst, litp, d, llv, src, t, !flat)
+				simdEscapes(ln, func(a, b Op) { VMOVDQU64(a, b) }, dst, litp, d, llv, src, t, !flat, Param("esc"))
 			}
 			if !wide {
 				return

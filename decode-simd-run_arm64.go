@@ -18,9 +18,6 @@ package minlz
 
 import "github.com/minio/minlz/internal/cpu"
 
-// simdUseRun selects the batched loops that check the room for a chunk themselves.
-var simdUseRun = true
-
 // simdCounts reports whether chunks are counted for the loops that check them.
 func simdCounts() bool { return simdUseRun && simdBatchNEON && cpu.NEON }
 
@@ -59,35 +56,15 @@ func simdRunFlatNEON(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) 
 //go:noescape
 func simdRunFlatDeltaNEON(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
 
-// runChecked runs all operations of c. The loop checks that they fit, and leaves those that end too close to the
-// end of dst, or all if they don't fit, to simdExecExact.
-func (c *simdChunk) runChecked(dst, lits []byte, st *[4]int) {
-	var k0, k int
-	var cur [4]int
-	if c.flat && st[0] < simdMaxLen {
-		k0, cur = c.head(st[0], len(c.tok))
-		simdExecExact(dst, lits, c, 0, k0, [4]int{}, st)
-		if k0 == len(c.tok) {
-			return
-		}
-	}
+// simdRunChunk runs operations of c from k0 on, see simdRunNEON.
+func simdRunChunk(dst, lits []byte, c *simdChunk, k0 int, st *[4]int) int {
 	switch {
 	case c.flat && c.delta:
-		k = simdRunFlatDeltaNEON(dst, lits, c, k0, st)
+		return simdRunFlatDeltaNEON(dst, lits, c, k0, st)
 	case c.flat:
-		k = simdRunFlatNEON(dst, lits, c, k0, st)
+		return simdRunFlatNEON(dst, lits, c, k0, st)
 	case c.delta:
-		k = simdRunDeltaNEON(dst, lits, c, k0, st)
-	default:
-		k = simdRunNEON(dst, lits, c, k0, st)
+		return simdRunDeltaNEON(dst, lits, c, k0, st)
 	}
-	if k == len(c.tok) {
-		return
-	}
-	if k < 0 {
-		k = k0
-	} else {
-		cur = c.cut
-	}
-	simdExecExact(dst, lits, c, k, len(c.tok), cur, st)
+	return simdRunNEON(dst, lits, c, k0, st)
 }
