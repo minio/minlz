@@ -129,3 +129,4 @@ open Minlz.Huffman.AVX512 in
   dump (p ++ "partRightAsm") reprStr PartRight.Lab.all (encLay512 5 true fun _ => none) PartRight.code
   dump (p ++ "partNoneAsm") reprStr PartNone.Lab.all (encLay512 4 true fun _ => none) PartNone.code
   dump (p ++ "packAsm") reprStr Pack.Lab.all (encLay512 6 false packSym512) Pack.code
+  dump (p ++ "histAsm") reprStr Hist.Lab.all histLay Hist.code

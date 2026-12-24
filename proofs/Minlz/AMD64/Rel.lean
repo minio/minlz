@@ -25,7 +25,7 @@ structure Rel (W : World) (L : Lay) (P : Nat) (v0 v : State) (s : St) : Prop whe
   zf : ∀ b, s.zf = some b → v.zf = some b
   cf : ∀ b, s.cf = some b → v.cf = some b
   lf : ∀ b, s.lf = some b → ∃ g o, v.sf = some g ∧ v.of = some o ∧ (g != o) = b
-  sp : (v.gpr .rsp).toNat + L.sp = P
+  sp : (v.gpr .rsp).toNat + L.sp = P ∧ (v.gpr .rsp).toNat = s.t2
   k : v.rd = v0.rd ∧ v.wr = v0.wr ∧ v.gpr .rsp = v0.gpr .rsp
   sy : v.syms = v0.syms
   zr : L.vec = 0 → (∀ r, zmm v (zreg r) = s.zs.z r) ∧ ∀ k, v.kreg (kreg k) = s.zs.k k
@@ -65,7 +65,7 @@ theorem Rel.set (h : Rel W L P v0 v s) {d : R} {q : Reg} (hd : reg d = some q) {
   · rw [get_set]; simp only [State.setReg, reg_inj hr hd]; split
     · exact e
     · exact h.g hr
-  · simp only [State.setReg, reg_sp hd, ite_false]; exact h.sp
+  · simp only [State.setReg, reg_sp hd, ite_false]; exact ⟨h.sp.1, h.sp.2.trans (by cases d <;> first | rfl | cases hd)⟩
   · simp only [State.setReg, reg_sp hd, ite_false]; exact h.k
 theorem Rel.set32 (h : Rel W L P v0 v s) {d : R} {q : Reg} (hd : reg d = some q) {w : BitVec 32} {n : Nat} (e : w.toNat = n) :
     Rel W L P v0 (v.setReg32 q w) (s.set d n) := h.set hd (by rw [BitVec.toNat_setWidth, e]; have := w.isLt; omega)
@@ -89,7 +89,7 @@ theorem Rel.setv (h : Rel W L P v0 v s) (l0 : L.vec ≠ 0) {d : X} {r : XReg} (h
   obtain ⟨c0, c1, c2, c3, c4, c5⟩ := c
   obtain ⟨z1, z2, z3, z4⟩ := e3
   refine ⟨fun {r q} hr => by rw [e1]; exact (h.g hr).trans (c0 r).symm, fun {x q} hx j hj => ?_, by rw [c1, c2, e2]; exact h.mr.slots fun k _ => slv_congr (fun k => (c0 _).symm) (setx_zs ..).symm k,
-    by rw [c3, z1]; exact h.zf, by rw [c4, z2]; exact h.cf, by rw [c5, z3, z4]; exact h.lf, by rw [e1]; exact h.sp, by rw [e4.1, e4.2.1, e1]; exact h.k, by rw [e4.2.2]; exact h.sy, fun e => absurd e l0⟩
+    by rw [c3, z1]; exact h.zf, by rw [c4, z2]; exact h.cf, by rw [c5, z3, z4]; exact h.lf, by rw [e1]; exact ⟨h.sp.1, h.sp.2.trans (c0 .t2).symm⟩, by rw [e4.1, e4.2.1, e1]; exact h.k, by rw [e4.2.2]; exact h.sy, fun e => absurd e l0⟩
   rw [getx_setx]; split
   · next e' => subst e'; rw [Option.some.inj (hx.symm.trans hd)]; exact e j hj
   · next e' => rw [o _ _ fun q' => e' ((xreg_inj hx hd).mp q')]; exact h.x hx j hj
@@ -118,7 +118,7 @@ theorem Rel.slot (h : Rel W L P v0 v s) (X : Fixed W L P v.rd v.wr) {d : R} {k :
   have nr : ∀ {r q}, reg r = some q → ¬ r = slotR k := fun hr e => slot_reg hr k e.symm
   obtain ⟨c0, c3, c4, c1, c2, c5⟩ := set_same s (slotR k) n
   obtain ⟨p, r⟩ := h.mr.sst X hk ha w
-  refine ⟨p, fun {r q} hr => ?_, fun {x q} hx j hj => (congrFun (c0 x) j).trans (h.x hx j hj), ?_, c3 ▸ h.zf, c4 ▸ h.cf, c5 ▸ h.lf, h.sp, h.k, h.sy, fun e => by rw [set_zs]; exact h.zr e⟩
+  refine ⟨p, fun {r q} hr => ?_, fun {x q} hx j hj => (congrFun (c0 x) j).trans (h.x hx j hj), ?_, c3 ▸ h.zf, c4 ▸ h.cf, c5 ▸ h.lf, ⟨h.sp.1, h.sp.2.trans (by unfold slotR; split <;> rfl)⟩, h.k, h.sy, fun e => by rw [set_zs]; exact h.zr e⟩
   · rw [get_set, ite_eq_right (nr hr)]; exact h.g hr
   · rw [c1, c2]
     refine r.slots fun j hj => ?_
@@ -127,18 +127,22 @@ theorem Rel.slot (h : Rel W L P v0 v s) (X : Fixed W L P v.rd v.wr) {d : R} {k :
     · rw [ite_eq_right (by omega), ite_eq_left c, ite_eq_left c]
     · rw [ite_eq_right c, ite_eq_right c]; simp only [slot_inj (show j - L.arr < 13 by omega) k5, show (j - L.arr = k) = (j = L.arr + k) by apply propext; omega]
 
+theorem Rel.base (h : Rel W L P v0 v s) {r : R} {q : Reg} (e : AMD64.base r = some q) : (v.gpr q).toNat = s.get r := by
+  unfold AMD64.base at e; split at e
+  · next c => cases e; subst c; exact h.sp.2
+  · exact h.g e
 theorem ea_eq (h : Rel W L P v0 v s) {a : Adr} {m : MemOp} (e : adr a = some m) : (v.ea m).toNat = s.ea a := by
   obtain ⟨b, x, d, n, c⟩ := a
   cases x with
   | none =>
     simp only [adr, bind, Option.bind_some, Option.bind_eq_some_iff, Option.some.injEq] at e
     obtain ⟨p, hp, rfl⟩ := e
-    have hb := h.g hp
+    have hb := h.base hp
     simp only [State.ea, St.ea, St.idx, BitVec.toNat_add, BitVec.toNat_ofInt, hb]; cases c <;> simp only [Sc.mul] <;> omega
   | some x =>
     simp only [adr, bind, Option.bind_eq_some_iff, Option.map_eq_some_iff, Option.some.injEq] at e
     obtain ⟨_, ⟨q, hq, rfl⟩, p, hp, rfl⟩ := e
-    have hb := h.g hp; have hx := h.g hq
+    have hb := h.base hp; have hx := h.g hq
     simp only [State.ea, St.ea, St.idx, BitVec.toNat_add, BitVec.toNat_ofInt, BitVec.toNat_mul, hb, hx, BitVec.toNat_ofNat]
     cases c <;> simp only [Sc.mul] <;> omega
 
@@ -157,6 +161,12 @@ theorem slot_ld (h : Rel W L P v0 v s) (X : Fixed W L P v0.rd v0.wr) {k : Nat} (
   have X' : Fixed W L P v.rd v.wr := by rw [h.k.1, h.k.2.1]; exact X
   rw [← slv_at (L := L) (s := s)]
   exact h.mr.sld X' hk (by rw [sp_ea h X (by omega), lo]; omega)
+theorem imm_fits {n : Nat} (h : Fits n) : ((BitVec.ofNat 32 n).signExtend 64).toNat = n := by
+  rcases h with h | ⟨h1, h2⟩
+  · exact imm_eq h
+  · rw [BitVec.toNat_signExtend, BitVec.toNat_setWidth, BitVec.toNat_ofNat, BitVec.msb_eq_decide]
+    simp only [BitVec.toNat_ofNat]
+    rw [ite_eq_left (by simp; omega)]; omega
 theorem src_eq (h : Rel W L P v0 v s) (X : Fixed W L P v0.rd v0.wr) {x : Src} {y} (e : src L x = some y) : ∃ w, readSrc v y = some w ∧ w.toNat = s.src x := by
   cases x with
   | r r =>
@@ -172,7 +182,7 @@ theorem src_eq (h : Rel W L P v0 v s) (X : Fixed W L P v0.rd v0.wr) {x : Src} {y
     · simp only [Option.map_eq_some_iff] at e; obtain ⟨q, hq, rfl⟩ := e; exact ⟨_, rfl, h.g hq⟩
   | i n =>
     simp only [src] at e; split at e
-    · next hn => cases e; exact ⟨_, rfl, imm_eq hn⟩
+    · next hn => cases e; exact ⟨_, rfl, imm_fits hn⟩
     · cases e
 /-- An instruction that changes a slot. -/
 theorem slot_ch (h : Rel W L P v0 v s) (X : Fixed W L P v0.rd v0.wr) (hL : L.slots ≤ L.arr + 13) {d : R} {k : Nat} (hd : slot d = some k) (hk : L.arr + k < L.slots) {f : BitVec 64 → BitVec 64} {n : Nat}

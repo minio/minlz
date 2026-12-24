@@ -611,7 +611,7 @@ theorem sim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (v
       untr ⟨q, hq, rfl⟩
       refine ⟨_, by simp only [vexec, exec, execAlu, readSrc, Option.bind_some]; rfl, ?_⟩
       simp only [next]; rw [set_fl]
-      exact (h.fl no no).set hq (by rw [BitVec.toNat_and, h.g hq, imm_eq hk])
+      exact (h.fl no no).set hq (by rw [BitVec.toNat_and, h.g hq, imm_fits hk])
     · cases t
   | subm d a =>
     simp only [trans, bind, Option.bind_eq_some_iff, Option.some.injEq] at t; obtain ⟨p, hq, m, hm, rfl⟩ := t
@@ -926,7 +926,7 @@ def absSt (L : Lay) (v : State) (rt : Nat) (sl : Nat → Nat) : St where
   r15 := (v.gpr .r15).toNat
   bp := (v.gpr .rbp).toNat
   t1 := 0
-  t2 := 0
+  t2 := (v.gpr .rsp).toNat
   f0 := sl (L.arr + 0)
   f1 := sl (L.arr + 1)
   f2 := sl (L.arr + 2)
@@ -966,7 +966,7 @@ theorem run_vg {Lab : Type} {code : Lab → List (Ln Lab)} (all : Whole L code) 
           rw [Nat.add_sub_cancel_left]
           obtain h | h | h | h | h | h | h | h | h | h | h | h | h : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 ∨ j = 10 ∨ j = 11 ∨ j = 12 := by omega
           all_goals subst h; rfl,
-      fun _ q => q, fun _ q => q, fun _ q => (by cases q), hP, ⟨rfl, rfl, rfl⟩, rfl, fun _ => ⟨fun _ => rfl, fun _ => rfl⟩⟩
+      fun _ q => q, fun _ q => q, fun _ q => (by cases q), ⟨hP, rfl⟩, ⟨rfl, rfl, rfl⟩, rfl, fun _ => ⟨fun _ => rfl, fun _ => rfl⟩⟩
   exact (Run.link (R := Rel W L P v) (fun h o t => by
       obtain ⟨j, t', rfl⟩ := Option.map_eq_some_iff.mp t
       obtain ⟨v', e, r⟩ := sim X gl h hL o t'

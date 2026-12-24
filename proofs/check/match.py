@@ -86,7 +86,16 @@ class Amd64:
             if s.clean(s.M[a])!=w: raise Mismatch(what,hex(a),s.M[a],w)
             s.used.add(a); a=s.nx(a)
         return a
-    def pro(s,a): return s.seq(a,['push %rbp','mov %rsp,%rbp',f'sub ${s.frame:#x},%rsp'] if s.frame else [],'prologue')
+    def grow(s,a):
+        """What Go puts before the prologue of a function without NOSPLIT: if the stack has no room for the frame, it is made larger, and the function starts again."""
+        tls='mov %fs:0xfffffffffffffff8,%r14'
+        if s.clean(s.M[a])!=tls: return a
+        b=s.seq(a,[tls,f'lea -{s.frame+8-128:#x}(%rsp),%r12','cmp 0x10(%r14),%r12'],'stack check'); e=s.jcc(b,'be')
+        if not re.fullmatch(r'call +[0-9a-f]+ <runtime\.morestack_noctxt\.abi0>',s.M.get(e,'').strip()): raise Mismatch('stack check',hex(e),s.M.get(e))
+        s.used.add(e); j=s.nx(e)
+        if s.jmp(j)!=a: raise Mismatch('stack check',hex(j),s.M[j])
+        return s.nx(b)
+    def pro(s,a): a=s.grow(a); return s.seq(a,['push %rbp','mov %rsp,%rbp',f'sub ${s.frame:#x},%rsp'] if s.frame else [],'prologue')
     def epi(s,a): return s.seq(a,[f'add ${s.frame:#x},%rsp','pop %rbp','ret'] if s.frame else ['ret'],'ret')
     def same(s,p,g):
         """Whether the proved `p` and Go's `g` are the same instruction. The spellings that Go picks are counted."""

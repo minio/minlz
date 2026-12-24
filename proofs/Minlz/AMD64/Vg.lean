@@ -143,19 +143,23 @@ def zreg (n : Fin 32) : VReg := match n.val with
   | 16 => .hi .xmm16 | 17 => .hi .xmm17 | 18 => .hi .xmm18 | 19 => .hi .xmm19 | 20 => .hi .xmm20 | 21 => .hi .xmm21 | 22 => .hi .xmm22 | 23 => .hi .xmm23
   | 24 => .hi .xmm24 | 25 => .hi .xmm25 | 26 => .hi .xmm26 | 27 => .hi .xmm27 | 28 => .hi .xmm28 | 29 => .hi .xmm29 | 30 => .hi .xmm30 | _ => .hi .xmm31
 def kreg (n : Fin 8) : KReg := match n.val with | 0 => .k0 | 1 => .k1 | 2 => .k2 | 3 => .k3 | 4 => .k4 | 5 => .k5 | 6 => .k6 | _ => .k7
+/-- What an address may begin with: a register, or the stack pointer, which `t2` stands for. No instruction of amd64 writes `t2`. -/
+def base (r : R) : Option Reg := if r = .t2 then some .rsp else reg r
 def adr (a : Adr) : Option MemOp := do
   let x ← match a.x with
     | none => some none
     | some x => (reg x).map some
-  some ⟨← reg a.b, x, a.k.mul 1, (a.d : Int) - a.n⟩
+  some ⟨← base a.b, x, a.k.mul 1, (a.d : Int) - a.n⟩
 /-- `k(SP)` -/
 def spOp (k : Nat) : MemOp := ⟨.rsp, none, 1, (k : Int)⟩
-/-- An operand; an immediate must fit in 31 bits, so that extending its sign does nothing. -/
+/-- The numbers that an immediate of 32 bits gives when its sign is extended. -/
+@[reducible] def Fits (n : Nat) : Prop := n < 2147483648 ∨ 18446744071562067968 ≤ n ∧ n < 18446744073709551616
+/-- An operand. -/
 def src (L : Lay) : Src → Option X86_64.Src
   | .r q => match slot q with
     | some k => if L.arr + k < L.slots then some (.mem (spOp (L.base + 8 * (L.arr + k)))) else none
     | none => (reg q).map .reg
-  | .i n => if n < 2147483648 then some (.imm (BitVec.ofNat 32 n)) else none
+  | .i n => if Fits n then some (.imm (BitVec.ofNat 32 n)) else none
 /-- The same for a move or a compare of 32 bits, which can have any number of them. -/
 def src32 (L : Lay) : Src → Option X86_64.Src
   | .i n => if n < 4294967296 then some (.imm (BitVec.ofNat 32 n)) else none
@@ -367,7 +371,7 @@ def trans (L : Lay) : I → Option VI
       | some k, .i i => if L.arr + k < L.slots ∧ i < 2147483648 then some (.ormi (spOp (L.base + 8 * (L.arr + k))) (BitVec.ofNat 32 i)) else none
       | none, x => some (.vg (.alu .or (← reg d) (← src L x)))
     else none
-  | .andi d n k => do if d = n ∧ k < 2147483648 then some (.vg (.alu .and (← reg d) (.imm (BitVec.ofNat 32 k)))) else none
+  | .andi d n k => do if d = n ∧ Fits k then some (.vg (.alu .and (← reg d) (.imm (BitVec.ofNat 32 k)))) else none
   | .bsr d n => do some (.vg (.bitScan .bsr (← reg d) (← reg n)))
   | .shlv d n m => do
     if L.shx then some (.vg (.shiftx .shlx (← reg d) (← reg n) (← reg m)))

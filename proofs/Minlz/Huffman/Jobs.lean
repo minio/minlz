@@ -1,5 +1,6 @@
 import Minlz.Huffman.EncodeAbi
 import Minlz.Huffman.Pack
+import Minlz.Spec.Histogram
 /-! The contracts of the functions that encode Huffman blocks, for both architectures: what each is called with, and what it does. -/
 namespace Minlz.Huffman
 open Minlz.Asm
@@ -85,4 +86,12 @@ def pack (dst ranks : Addr) (n a b d base : Nat) (w : BitVec 64) (tabs : List (A
   reads := (ranks, n) :: tabs
   fine mem := (2 ≤ d ∧ d ≤ 8) ∧ (a % 512 = 0 ∧ b % 128 = 0 ∧ a + b ≤ n ∧ (d = 8 → a = 0 ∧ b = 0)) ∧ Codes mem ranks n d base w ∧ ok mem
   does mem m _ := FlatCodes d base n a b (buf mem ranks) fun i => m (dst.toNat + i)
+/-- How often each byte is among the `n` at `src` is added to the 256 counters at `h`. The code also writes 65600 bytes at `scratch` and its frame of 584 bytes, which is at `sp`. -/
+def hist (h src scratch sp : Addr) (n : Nat) (tabs : List (Addr × Nat)) (ok : Mem → Prop) : Job where
+  args := [h, src, BitVec.ofNat 64 n, scratch]
+  out := false
+  writes := [(h, 1024), (scratch, 65600), (sp, 584)]
+  reads := (src, n) :: tabs
+  fine mem := 0 < n ∧ ok mem
+  does mem m _ := Counted (buf mem h) (buf mem src) n fun i => m (h.toNat + i)
 end Minlz.Huffman

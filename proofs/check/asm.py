@@ -107,7 +107,7 @@ scale=lambda k:f'.x{k or 1}'
 
 class Amd64(Args):
     N={r:'.'+r.lower() for r in('AX','BX','CX','DX','SI','DI','BP','R8','R9','R10','R11','R12','R13','R14','R15')}|{f'{t}{i}':f'.x{i}' for t in 'XY' for i in range(6)}|{f'{t}{i}':f'(.v {i-6})' for t in 'XY' for i in range(6,16)}
-    N|={r+'L':'.'+r.lower()+'x' for r in 'ABCD'}   # Go's names of the low bytes
+    N|={r+'L':'.'+r.lower()+'x' for r in 'ABCD'}|{'T2':'.t2'}   # Go's names of the low bytes; and gen_huffman.py's name of the stack pointer in histAsm
     C=dict(JE='e',JEQ='e',JZ='e',JNE='ne',JNZ='ne',JB='b',JC='b',JAE='ae',JNC='ae',JA='a',JHI='a',JCS='b',JGT='gt',JBE='be',JNA='be',JL='lt',JGE='ge',JG='gt',JLE='le')
     def reg(s,o): return s.slot[o] if o in s.slot else s.N[o]
     def src(s,o): return f'(.i {num(o)})' if o[0]=='$' else f'(.r {s.reg(o)})'

@@ -32,12 +32,18 @@ structure Cpu where
 structure Cpu.Link (C : Cpu) where
   /-- Each line of the listing is an instruction of the CPU. -/
   Whole : {Lab : Type} → Lay → (Lab → List (Ln Lab)) → Prop
-  run : ∀ {Lab : Type} {code : Lab → List (Ln Lab)} {L : Lay} {W : World} {P : Addr} {l : Lab} {Q : St → Prop} {v : C.State} {rt : Nat} {sl : Nat → Nat},
+  /-- amd64's code can have the stack pointer as the base of an address, for which `t2` stands. -/
+  runSp : ∀ {Lab : Type} {code : Lab → List (Ln Lab)} {L : Lay} {W : World} {P : Addr} {l : Lab} {Q : St → Prop} {v : C.State} {rt : Nat} {sl : Nat → Nat},
     Whole L code → L.slots ≤ L.arr + 13 → P = C.sp v + BitVec.ofNat 64 L.sp → (C.sp v).toNat + L.sp < 2 ^ 64 → Fixed W L P.toNat (C.rd v) (C.wr v) →
     MRel W L P.toNat (C.mem v) (flat (C.mem v)) rt sl → (∀ k n, L.sym k = some n → (C.syms v n).toNat = W.glob k) →
-    (∀ s : St, s.m = flat (C.mem v) → s.rt = rt → Run code W Q (code l) s) →
+    (∀ s : St, s.m = flat (C.mem v) → s.rt = rt → (C.arch = .amd64 → s.t2 = (C.sp v).toNat) → Run code W Q (code l) s) →
     C.Runs L code (fun t => (∃ u sl, (Q u ∧ ∀ a, ¬ Wr W a 1 → u.m a = flat (C.mem v) a) ∧ MRel W L P.toNat (C.mem t) u.m u.rt sl) ∧ C.Kept v t) l v
   mono : ∀ {Lab : Type} {code : Lab → List (Ln Lab)} {L : Lay} {l : Lab} {Q Q' : C.State → Prop} {v : C.State}, (∀ t, Q t → Q' t) → C.Runs L code Q l v → C.Runs L code Q' l v
+theorem Cpu.Link.run {C : Cpu} (K : C.Link) {Lab : Type} {code : Lab → List (Ln Lab)} {L : Lay} {W : World} {P : Addr} {l : Lab} {Q : St → Prop} {v : C.State} {rt : Nat} {sl : Nat → Nat} (all : K.Whole L code)
+    (hs : L.slots ≤ L.arr + 13) (hP : P = C.sp v + BitVec.ofNat 64 L.sp) (h : (C.sp v).toNat + L.sp < 2 ^ 64) (X : Fixed W L P.toNat (C.rd v) (C.wr v)) (mr : MRel W L P.toNat (C.mem v) (flat (C.mem v)) rt sl)
+    (gl : ∀ k n, L.sym k = some n → (C.syms v n).toNat = W.glob k) (r : ∀ s : St, s.m = flat (C.mem v) → s.rt = rt → Run code W Q (code l) s) :
+    C.Runs L code (fun t => (∃ u sl, (Q u ∧ ∀ a, ¬ Wr W a 1 → u.m a = flat (C.mem v) a) ∧ MRel W L P.toNat (C.mem t) u.m u.rt sl) ∧ C.Kept v t) l v :=
+  K.runSp all hs hP h X mr gl fun s a b _ => r s a b
 
 /-- The part of the frame that the code uses. -/
 def Asm.Lay.frame (L : Lay) (sp : Addr) : List Region := if L.slots = 0 then [] else [⟨sp + BitVec.ofNat 64 L.base, 8 * L.slots⟩]

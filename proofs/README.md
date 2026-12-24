@@ -36,6 +36,9 @@ they are given: not one byte past a buffer.
   codes. What they write is what the decoder reads back: its merge of the bitmap and the two halves gives the ranks again, and the codes are where it looks for them.
   The bits of a bitmap's last byte that belong to no rank are 0, as the format wants, and so are those after the last code that `packAVX2Asm` and `packAsm` pack.
 
+- **`histAsm`**, in the same package, which counts with AVX-512 how often each byte occurs. It adds each count to the one that the caller has, modulo 2^32, reads nothing but its input
+  and its table, and writes nothing but the counts, its scratch buffer and its frame.
+
 How well an encoder compresses is not proved: one that always gives up would satisfy the same statements.
 
 ## What is not proved
@@ -45,7 +48,6 @@ matter most:
 
 - the older loops for AVX-512, `simdExecAVX512` and those like it, and the functions that count for them. Go code still uses them for
   some blocks with a dictionary, and `simdRunAVX512` for all blocks without one;
-- `histAsm`, which counts with AVX-512 how often each byte occurs;
 - the other functions that decompress the streams of a SIMD block;
 - everything about dictionaries, and about searching.
 
@@ -69,6 +71,7 @@ These conditions of the Huffman encoder's functions are Go's to check, and the t
 | the three splits for AVX2 | `n > 0`, and a byte more than `n` bits need at `bm` | the same, and they return before if `n` is 0 |
 | `packAVX2Asm`, `packAsm`, `vertPackNEONAsm` | the numbers of codes in blocks of 512 and of 128 are multiples of that, together at most `n`, and 0 for 8 bits | `VertSplit` |
 | all that pack | each rank is at least `base` and less than `base + 2^d` | the encoder's choice of regions, which is not proved |
+| `histAsm` | `n > 0`, and 65600 bytes of scratch | `histogramAVX512`, which returns before if there is nothing to count, and counts in Go code if the scratch buffer is shorter |
 | `packAVX2Asm` | `dst` is not one of the first 12 addresses of memory | no operating system puts a buffer there |
 
 ## What to trust
@@ -76,7 +79,7 @@ These conditions of the Huffman encoder's functions are Go's to check, and the t
 A proof is worth no more than the statement it proves. Lean checks everything else, so these are the parts to read:
 
 - What a block means: `Minlz/Spec/Block.lean`, which follows [SPEC.md](../SPEC.md) 2 to 2.5.2, and `Minlz/Spec/Simd.lean`, which
-  follows [SPEC_SIMD.md](../SPEC_SIMD.md) 4.2 to 4.5. What the counting functions count: `Minlz/Spec/Count.lean`. What the steps of a Huffman block mean: `Minlz/Spec/Huffman.lean`, which follows [SPEC_PIVCO.md](../SPEC_PIVCO.md) 3 and 5, and what its encoder has to leave: `Minlz/Spec/HuffmanEncode.lean`. What an encoder
+  follows [SPEC_SIMD.md](../SPEC_SIMD.md) 4.2 to 4.5. What the counting functions count: `Minlz/Spec/Count.lean`. What the steps of a Huffman block mean: `Minlz/Spec/Huffman.lean`, which follows [SPEC_PIVCO.md](../SPEC_PIVCO.md) 3 and 5, and what its encoder has to leave: `Minlz/Spec/HuffmanEncode.lean`. What `histAsm` counts: `Minlz/Spec/Histogram.lean`. What an encoder
   must give back: `Encodes`, in `Minlz/Spec/Encode.lean`, and `Call.Right`, in `Minlz/Spec/SimdEncode.lean`.
 - What a function is given and promises: `Pre` and `Done`, in the `Abi.lean` of `Minlz/Decode`, `Encode`, `Simd`, `Simd/Encode`
   and `Simd/Count`, in `Simd/Count/Record.lean`, in `Simd/RunAbi.lean`, in `Huffman/Abi.lean`, and, for the Huffman encoder, `Given` and `Leaves` in `Huffman/EncodeAbi.lean` with the calls in `Huffman/Jobs.lean`. They assume that the buffers, the arguments and the stack do not overlap, and that the buffers lie where an
@@ -94,7 +97,8 @@ A proof is worth no more than the statement it proves. Lean checks everything el
   architecture) and the rules for jumps (`VRun`, in `Minlz/Link.lean`) are ours, and `cpu`, in each `Cpu.lean`, puts them
   together. Most instructions with AVX-512 are among them, in `Minlz/Avx512.lean` and `Minlz/AMD64/Avx512.lean`. Their model of `TZCNT` is for a processor with BMI1. An older one runs it as `BSF`, which gives the same result for
   any number but 0, and the proofs show that the operand is never 0. What the two do to the flags differs, and no proof uses it.
-- That the proved listing is the assembly: `check/`, which compares it with the machine code that Go links.
+- That the proved listing is the assembly: `check/`, which compares it with the machine code that Go links. Go puts code before `histAsm` that has the runtime
+  make the stack larger if the frame has no room. `check/` compares that too, but what the runtime does then is not proved.
 
 Not covered: the time that anything takes; Go's assembler for other versions of Go than the one that `check.py` ran with; and
 faults in Lean or in the processor.

@@ -137,15 +137,22 @@ theorem Given.leaves (p : Given mem rd wr fr low P args out writes reads) {tab :
       · exact k 0 a b
       · exact k 1 a b
       · exact k 2 a b
-/-- A function that does this on the proof's machine does it on the CPU. -/
+/-- A function that does this on the proof's machine does it on the CPU. Code of amd64 may use the stack pointer as the base of an address. -/
+theorem Given.runsSp {C : Cpu} (K : C.Link) {v : C.State} {L : Lay} {sym : Nat → Option String} (hL : L = encLay slots sp arr vec args.length out sym)
+    (p : Given (C.mem v) (C.rd v) (C.wr v) (L.frame (C.sp v)) L.low (C.sp v + BitVec.ofNat 64 L.sp) args out writes reads)
+    (hw : 1 ≤ writes.length ∧ writes.length ≤ 3) {Lab : Type} {code : Lab → List (Ln Lab)} {entry : Lab} (all : K.Whole L code) (hsp : (C.sp v).toNat + L.sp < 2 ^ 64)
+    {tab : Nat → Addr} (hs : ∀ k n, sym k = some n → C.syms v n = tab k) {Q : (Nat → Byte) → Nat → Prop}
+    (r : ∀ s : St, s.m = flat (C.mem v) → (C.arch = .amd64 → s.t2 = (C.sp v).toNat) → Run code (encWorld (C.mem v) (C.sp v + BitVec.ofNat 64 L.sp) writes reads tab arr) (fun t => Q t.m t.rt) (code entry) s) (ok : L.Ok) (n : slots ≤ arr + 13 := by decide) :
+    C.Runs L code (fun t => Leaves (C.mem v) (C.mem t) (L.frame (C.sp v)) (C.sp v + BitVec.ofNat 64 L.sp) args writes Q ∧ C.Kept v t) entry v := by
+  subst hL
+  have fr := fun h => Asm.Lay.in_frame (L := encLay slots sp arr vec args.length out sym) (sp := C.sp v) rfl (Nat.zero_le _) h
+  exact K.mono (fun _ ⟨⟨_, _, q, h⟩, e⟩ => ⟨p.leaves rfl ok.slots fr q.1 q.2 h, e⟩)
+    (K.runSp all n rfl hsp (p.fixed hw ok rfl fr) (p.mrel rfl) (fun k n e => by rw [hs k n e]) fun s h _ e => r s h e)
 theorem Given.runs {C : Cpu} (K : C.Link) {v : C.State} {L : Lay} {sym : Nat → Option String} (hL : L = encLay slots sp arr vec args.length out sym)
     (p : Given (C.mem v) (C.rd v) (C.wr v) (L.frame (C.sp v)) L.low (C.sp v + BitVec.ofNat 64 L.sp) args out writes reads)
     (hw : 1 ≤ writes.length ∧ writes.length ≤ 3) {Lab : Type} {code : Lab → List (Ln Lab)} {entry : Lab} (all : K.Whole L code) (hsp : (C.sp v).toNat + L.sp < 2 ^ 64)
     {tab : Nat → Addr} (hs : ∀ k n, sym k = some n → C.syms v n = tab k) {Q : (Nat → Byte) → Nat → Prop}
     (r : ∀ s : St, s.m = flat (C.mem v) → Run code (encWorld (C.mem v) (C.sp v + BitVec.ofNat 64 L.sp) writes reads tab arr) (fun t => Q t.m t.rt) (code entry) s) (ok : L.Ok) (n : slots ≤ arr + 13 := by decide) :
-    C.Runs L code (fun t => Leaves (C.mem v) (C.mem t) (L.frame (C.sp v)) (C.sp v + BitVec.ofNat 64 L.sp) args writes Q ∧ C.Kept v t) entry v := by
-  subst hL
-  have fr := fun h => Asm.Lay.in_frame (L := encLay slots sp arr vec args.length out sym) (sp := C.sp v) rfl (Nat.zero_le _) h
-  exact K.mono (fun _ ⟨⟨_, _, q, h⟩, e⟩ => ⟨p.leaves rfl ok.slots fr q.1 q.2 h, e⟩)
-    (K.run all n rfl hsp (p.fixed hw ok rfl fr) (p.mrel rfl) (fun k n e => by rw [hs k n e]) fun s h _ => r s h)
+    C.Runs L code (fun t => Leaves (C.mem v) (C.mem t) (L.frame (C.sp v)) (C.sp v + BitVec.ofNat 64 L.sp) args writes Q ∧ C.Kept v t) entry v :=
+  p.runsSp K hL hw all hsp hs (fun s h _ => r s h) ok n
 end Minlz.Huffman

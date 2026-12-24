@@ -9,6 +9,7 @@ import Minlz.Huffman.AVX512.PartFull
 import Minlz.Huffman.AVX512.PartRight
 import Minlz.Huffman.AVX512.PartNone
 import Minlz.Huffman.AVX512.Pack
+import Minlz.Huffman.AVX512.HistWhole
 import Minlz.AMD64.Cpu
 /-! The functions for AVX2 and AVX-512 that encode Huffman blocks, proved on Verified Garbage's x86-64 machine. -/
 namespace Minlz.AMD64
@@ -212,4 +213,41 @@ theorem packAVX512_vg (dst ranks : Addr) (n a b d base : Nat) (w : BitVec 64) :
       ⟨fun t ht i w h => ⟨_, List.mem_cons_of_mem _ (mt t ht), by dsimp only; omega, by dsimp only; omega⟩, fun t ht i hi => flat_buf.trans (tab t ht i hi), fun t ht => by have := s1 t ht; dsimp only; omega⟩, parts⟩ h).mono fun u q => ?_
   dsimp only [Packs.Left] at q; simp only [flat_buf] at q; exact q
 #print axioms packAVX512_vg
+
+/-! ### Counting bytes -/
+def histSym : Nat → Option String | 0 => some "histTranspose" | _ => none
+/-- What the table of `histAsm` holds: which byte goes where when 8 quadwords are turned into 64 bytes. -/
+def HistTabOk (t : Nat → Byte) : Prop := ∀ i, i < 64 → t i = AVX512.turn i
+instance (t : Nat → Byte) : Decidable (HistTabOk t) := by unfold HistTabOk; infer_instance
+/-- Its frame of 584 bytes is at the stack pointer. Go saves BP above it, so that the arguments begin at 600(SP). -/
+@[reducible] def histLay : Lay := encLay 0 600 0 0 4 false histSym
+theorem histAVX512_vg (h src scratch : Addr) (n : Nat) :
+    (hist h src scratch (v.gpr .rsp) n [(v.syms "histTranspose", 64)] fun mem => HistTabOk (buf mem (v.syms "histTranspose"))).Done cpu histLay AVX512.Hist.code .entry v := fun p f hsp => by
+  have all : link.Whole histLay AVX512.Hist.code := by whole
+  obtain ⟨n0, tab⟩ := f
+  obtain ⟨U, hU⟩ : ∃ U, U = v.syms "histTranspose" := ⟨_, rfl⟩
+  obtain ⟨F, hF⟩ : ∃ F, F = v.gpr .rsp := ⟨_, rfl⟩
+  rw [← hU, ← hF] at p; rw [← hU] at tab
+  have h0 := p.hi (h, 1024) (by simp [hist]); have h1 := p.hi (scratch, 65600) (by simp [hist]); have h2 := p.hi (F, 584) (by simp [hist]); have h3 := p.hi (src, n) (by simp [hist]); have h4 := p.hi (U, 64) (by simp [hist])
+  have s0 := p.sep (h, 1024) (by simp [hist]) (src, n) (by simp [hist]); have s1 := p.sep (scratch, 65600) (by simp [hist]) (src, n) (by simp [hist]); have s2 := p.sep (F, 584) (by simp [hist]) (src, n) (by simp [hist])
+  have s3 := p.sep (F, 584) (by simp [hist]) (U, 64) (by simp [hist])
+  have ap := p.apart
+  simp only [hist, List.pairwise_cons, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, List.Pairwise.nil, and_true, false_implies, implies_true, Simd.Apart] at ap
+  dsimp only [Simd.Apart] at h0 h1 h2 h3 h4 s0 s1 s2 s3
+  have en : (BitVec.ofNat 64 n).toNat = n := Nat.mod_eq_of_lt (by omega)
+  have ha := fun k (hk : k < 4) => p.arg (tab := fun _ => U) (arr := 0) (k := k) hk
+  rw [← hU, ← hF]
+  refine p.runsSp link (slots := 0) (sp := 600) (arr := 0) (vec := 0) rfl (by simp [hist]) all hsp (tab := fun _ => U) (fun | 0, _, h => by cases h; exact hU.symm) (fun s hm t2 => ?_) (encLay_ok (by simp [hist]) (by decide) (by decide) (by decide) (by decide))
+  refine AVX512.Hist.hist_ok (T := 64 * ((scratch.toNat + 63) / 64)) (P := F.toNat) (D := h.toNat) (A := src.toNat) (n := n) (X := scratch.toNat) (m0 := flat v.mem)
+    ⟨ha 0 (by decide), ha 1 (by decide), (ha 2 (by decide)).trans en, ha 3 (by decide), rfl, n0,
+      ⟨fun a w h1 h2 h3 => .inr (.inl (by simp only [hist, List.getD_cons_zero, List.getD_cons_succ]; omega)), fun a w h1 h2 h3 => .inr (.inr ⟨h1, h2, Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right h3) h2⟩), by omega, by omega⟩,
+      ⟨fun a w h1 h2 h3 => .inl ⟨h1, h2⟩, by omega, by omega, h0⟩, fun a w h1 h2 h3 => .inr (.inr ⟨(src, n), by simp [hist], h1, h2⟩), by omega, by omega, by omega, h3,
+      .inr (.inr ⟨(U, 64), by simp [hist], Nat.le_refl _, Nat.le_refl _⟩), fun i hi => flat_buf.trans (tab i hi), s3.symm⟩ hm ((t2 rfl).trans (by rw [hF]; rfl)) fun u q => ?_
+  intro c hc
+  have e := q c hc
+  simp only [flat_buf] at e
+  refine (le_congr fun j _ => ?_).trans (e.trans (congrArg (fun z => (z + _) % W32) (le_congr fun j _ => ?_)))
+  · rw [Nat.add_assoc]
+  · rw [Nat.add_assoc]; exact flat_buf
+#print axioms histAVX512_vg
 end Minlz.AMD64
