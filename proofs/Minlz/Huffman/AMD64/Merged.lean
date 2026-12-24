@@ -14,7 +14,7 @@ theorem half_ok (T : Tab W m0) (H : Merge W A P ops m0 m o) (hl : if l then o.ki
     (r11 : o.kind = 0 → s.r11 = lf A P o c) (v9 : o.kind = 0 → ∀ j, j < 32 → s.v 9 j = 255) (x3 : o.kind = 1 → ∀ j, s.x3 j = BitVec.ofNat 8 o.p) (st : Stored A P m o c s.m) (lt : s.ax < 4294967296) {c' : List (Ln Lab)}
     (g : ∀ p q X Y Z z cf l1, (∀ v, s.m = put m (o.at A) c v → o.Clear P → ∀ n, n ≤ 16 → Bits (o.region P) c n s.ax → ∀ j, j < n → c + j < o.k → Y j = o.val P (inner A m) (c + j)) →
       Run code W Q c' { s with r10 := p, r14 := q, x0 := X, x1 := Y, x2 := Z, zf := z, cf := cf, lf := l1 }) : Run code W Q (halfI l ++ c') s := by
-  have K := H.kept st (by omega); have rR := H.rdR hc
+  have K := H.kept st (by omega); have rR := H.rdR (w := 16) hc
   rw [← r12] at rR
   unfold halfI; simp only [List.append_assoc, List.cons_append]
   refine ix_ok H.E T K r8 (.inl ⟨rfl, rfl, rfl, rfl⟩) lt fun p q X z cf l1 hX => ?_
@@ -34,7 +34,7 @@ theorem half_ok (T : Tab W m0) (H : Merge W A P ops m0 m o) (hl : if l then o.ki
     rw [this]
     exact H.value C B hn (fun i hi => by rw [ite_eq_left hi, r12, e]) (fun k0 => by omega) (fun k1 _ => x3 k1 j) hj hk
   · replace hl : o.kind = 0 := hl
-    have rL := H.rdL hl hc; rw [← r11 hl] at rL
+    have rL := H.rdL (w := 16) hl hc; rw [← r11 hl] at rL
     simp only [ite_true, List.nil_append, List.cons_append]
     y1
     yo rL.1
@@ -109,7 +109,7 @@ theorem mtail_ok (N : Names l loop one six tail two bits s8 s4 s2 done check) (T
     · dsimp only [St.set, St.get, St.getx] at hm'
       rw [N.done]; y1; rw [p32]
       have mv := moves (a := A.arena + o.r) (l := 0) hb (Nat.le_refl _); have pi := pop_le (n := o.k % 16) (v := w)
-      have rR := H.rdR (c := o.k / 16 * 16) (by omega)
+      have rR := H.rdR (w := 16) (c := o.k / 16 * 16) (by omega)
       rw [c2] at mv
       x1
       refine .jmp (check_ok N H hk R g b (fixed F) ?_ ?_)
@@ -139,7 +139,7 @@ theorem six_ok (N : Names l loop one six tail two bits s8 s4 s2 done check) (T :
     have p32 : pop 32 w = pop 16 w := pop32 lt
     rw [p32]
     have mv := moves (a := A.arena + o.r) (l := A.arena + o.l) b (Nat.le_refl 16); have pi := pop_le (n := 16) (v := w)
-    have rR := H.rdR (c := o.k / 32 * 32) (by omega)
+    have rR := H.rdR (w := 16) (c := o.k / 32 * 32) (by omega)
     have st' : Stored A P m o (o.k / 32 * 32 + 16) (put s.m s.dx 16 Y) := by
       rw [show s.dx = o.at A + o.k / 32 * 32 by omega]; exact st.more fun v e D x hx => hY v e D _ (Nat.le_refl 16) b x hx (by omega)
     rw [c2] at mv st'
@@ -150,7 +150,7 @@ theorem six_ok (N : Names l loop one six tail two bits s8 s4 s2 done check) (T :
       x1; x1
       exact .jmp (g r _ ⟨const C, by dsimp only; omega, by dsimp only; omega, r9, by dsimp only; rw [r12]; exact mv.1.symm, fun k0 => by omega, st'⟩)
     · replace hl : o.kind = 0 := hl
-      have rl := r11 hl; have rL := H.rdL (c := o.k / 32 * 32) hl (by omega)
+      have rl := r11 hl; have rL := H.rdL (w := 16) (c := o.k / 32 * 32) hl (by omega)
       have mv2 : lf A P o (o.k / 16 * 16) + pop 16 w = lf A P o (o.k / 32 * 32) + 16 := mv.2
       simp only [back, fwd, ite_true, List.nil_append, List.cons_append]
       x1; x1; x1; x1

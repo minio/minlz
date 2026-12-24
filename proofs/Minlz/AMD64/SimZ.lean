@@ -115,6 +115,15 @@ theorem zx_load {k : Nat} {d : VReg} {m : Loc} {x : BitVec 512} (e : loadN v k (
   show (loadN v k (m.at v)).map (setZmm v d) = _; rw [e, Option.map_some]
 theorem zx_bcastm {k : Nat} {d : VReg} {m : Loc} {x : BitVec 512} (e : loadN v k (m.at v) = some x) : vexec (.avx (.bcastm k d m)) v = some (setZmm v d (all (8 * k) (x.setWidth (8 * k)))) := by
   show (loadN v k (m.at v)).map (fun x => setZmm v d (all (8 * k) (x.setWidth (8 * k)))) = _; rw [e, Option.map_some]
+theorem zx_binm {op : Bin} {n : Nat} {d a : VReg} {m : Loc} {x : BitVec 512} (e : loadN v (n / 8) (m.at v) = some x) : vexec (.avx (.binm op n d a m)) v = some (setZmm v d (bin op n (zmm v a) x)) := by
+  show (loadN v (n / 8) (m.at v)).map (fun x => setZmm v d (bin op n (zmm v a) x)) = _; rw [e, Option.map_some]
+theorem zx_tern {n : Nat} {i : BitVec 8} {d a : VReg} {m : Loc} {x : BitVec 512} (e : loadN v 4 (m.at v) = some x) :
+    vexec (.avx (.ternm n i d a m)) v = some (setZmm v d (low n (ternlog i (zmm v d) (zmm v a) (all 32 (x.setWidth 32))))) := by
+  show (loadN v 4 (m.at v)).map (fun x => setZmm v d (low n (ternlog i (zmm v d) (zmm v a) (all 32 (x.setWidth 32))))) = _; rw [e, Option.map_some]
+theorem zx_zxbq {d : VReg} {m : MemOp} {x : BitVec 512} (e : loadN v 8 (v.ea m) = some x) : vexec (.avx (.zxbqm d m)) v = some (setZmm v d (zx 64 x)) := by
+  show (loadN v 8 (v.ea m)).map (fun x => setZmm v d (zx 64 x)) = _; rw [e, Option.map_some]
+theorem zx_loada {d : VReg} {m : MemOp} {x : BitVec 512} (al : (v.ea m).toNat % 64 = 0) (e : loadN v 64 (v.ea m) = some x) : vexec (.avx (.loada d m)) v = some (setZmm v d x) := by
+  show (if (v.ea m).toNat % 64 = 0 then (loadN v 64 (v.ea m)).map (setZmm v d) else none) = _; rw [ite_eq_left al, e, Option.map_some]
 theorem zx_permbm {d i : VReg} {m : MemOp} {x : BitVec 512} (e : loadN v 32 (v.ea m) = some x) : vexec (.avx (.permbm d i m)) v = some (setZmm v d (perm 8 32 (zmm v i) x)) := by
   show (loadN v 32 (v.ea m)).map (fun x => setZmm v d (perm 8 32 (zmm v i) x)) = _; rw [e, Option.map_some]
 theorem zx_store {k : Nat} {m : MemOp} {a : VReg} (e : InRegions v.wr (v.ea m) k) : vexec (.avx (.store k m a)) v = some { v with mem := v.mem.write (v.ea m) k ((zmm v a).setWidth (8 * k)) } :=
@@ -127,6 +136,22 @@ theorem zx_loadk {d : VReg} {k : KReg} {m : MemOp} (e : ∀ i < 64, (v.kreg k).g
   rw [show ∀ i, vexec (.avx i) v = zexec i v from fun _ => rfl, zx_masked]; exact if_pos e
 theorem zx_expand {d : VReg} {k : KReg} {m : MemOp} (e : ∀ i < ones (v.kreg k) 64, InRegions (v.rd ++ v.wr) (v.ea m + BitVec.ofNat 64 i) 1) :
     vexec (.avx (.expand d k m)) v = some (setZmm v d (els 8 (fun i => if (v.kreg k).getLsbD i then v.mem (v.ea m + BitVec.ofNat 64 (ones (v.kreg k) i)) else 0) 64)) := ite_eq_left e
+
+theorem low16 {k : BitVec 64} {i : Nat} : ((k.setWidth 16).setWidth 64).getLsbD i = (decide (i < 16) && k.getLsbD i) := by
+  simp only [BitVec.getLsbD_setWidth]; by_cases c : i < 16 <;> simp [c]; omega
+theorem zx_loadkx {d : VReg} {k : KReg} {m : MemOp} {x : BitVec 512} (e : loadMasked v 16 (((v.kreg k).setWidth 16).setWidth 64) (v.ea m) = some x) : vexec (.avx (.loadkx d k m)) v = some (setZmm v d x) := by
+  show (loadMasked v 16 (((v.kreg k).setWidth 16).setWidth 64) (v.ea m)).map (setZmm v d) = _; rw [e, Option.map_some]
+theorem ld_masked {n : Nat} {k : BitVec 64} {a : Addr} (e : Masked v k a) : loadMasked v n k a = some (els 8 (fun i => if k.getLsbD i then v.mem (a + BitVec.ofNat 64 i) else 0) n) := by
+  unfold loadMasked; exact ite_eq_left e
+theorem st_masked {k : BitVec 64} {a : Addr} {x : BitVec 512} (e : MaskedW v k a) :
+    storeMasked v k a x = some { v with mem := fun y => if (y - a).toNat < 64 ∧ k.getLsbD (y - a).toNat = true then el 8 x (y - a).toNat else v.mem y } := by
+  unfold storeMasked; exact ite_eq_left e
+theorem zx_kload {d : KReg} {m : MemOp} : vexec (.avx (.kload d m)) v = (v.load64 (v.ea m)).map (v.setK d) := rfl
+theorem zx_kstore {a : KReg} {m : MemOp} : vexec (.avx (.kstore m a)) v = v.store64 (v.ea m) (v.kreg a) := rfl
+theorem zx_storek {m : MemOp} {k : KReg} {a : VReg} (e : ∀ i < 64, (v.kreg k).getLsbD i = true → InRegions v.wr (v.ea m + BitVec.ofNat 64 i) 1) :
+    vexec (.avx (.storek m k a)) v = some { v with mem := fun x => if (x - v.ea m).toNat < 64 ∧ (v.kreg k).getLsbD (x - v.ea m).toNat = true then el 8 (zmm v a) (x - v.ea m).toNat else v.mem x } := by
+  show storeMasked v (v.kreg k) (v.ea m) (zmm v a) = _
+  exact st_masked e
 
 /-- **The steps with AVX-512.** -/
 theorem zsim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (v0.syms n).toNat = W.glob k) (h : Rel W L P v0 v s) (l0 : L.vec = 0) {i : Z}
@@ -144,6 +169,9 @@ theorem zsim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (
     have := (v.mem.read a w).isLt
     have : 2 ^ (8 * w) ≤ 2 ^ 512 := Nat.pow_le_pow_right (by decide) (by omega)
     simp only [BitVec.toNat_setWidth, BitVec.toNat_ofNat]; rw [Nat.mod_eq_of_lt (a := BitVec.toNat _) (by omega)]
+  have sy : ∀ {t : Nat} {n : String} {o w : Nat}, L.sym t = some n → Rd W (W.glob t + o) w → 0 < w → ((Loc.symo n o).at v).toNat = W.glob t + o := fun {t n o w} e r hw => by
+    have b := rd_lt X r hw; have g := gl _ _ e
+    simp only [Loc.at, h.sy, BitVec.toNat_add, BitVec.toNat_ofNat, g]; omega
   have one : ∀ {a : Addr} {n i : Nat}, a.toNat = n → Rd W (n + i) 1 → i < 64 → InRegions (v.rd ++ v.wr) (a + BitVec.ofNat 64 i) 1 ∧ v.mem (a + BitVec.ofNat 64 i) = s.m (n + i) := fun {a n i} e o hi => by
     have b := rd_lt X o (by decide)
     obtain ⟨p, r⟩ := h.mr.ld X' (a := a + BitVec.ofNat 64 i) (by bv_omega) o (by decide)
@@ -195,7 +223,17 @@ theorem zsim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (
           rw [(slot_eq hk).1] at r
           rw [BitVec.toNat_setWidth, BitVec.toNat_setWidth, BitVec.toNat_ofNat, Nat.mod_mod_of_dvd _ (Nat.pow_dvd_pow 2 (by decide))]; exact congrArg (· % 2 ^ 64) r
         · cases t
-      · cases t
+      · untr ⟨q, hq, rfl⟩
+        refine ⟨_, rfl, h.setz l0 (congrArg (all 64) (BitVec.eq_of_toNat_eq ?_))⟩
+        rw [BitVec.toNat_setWidth, BitVec.toNat_ofNat, h.g hq]
+    | 1, t =>
+      simp only [ztrans] at t; untr ⟨q, hq, rfl⟩
+      refine ⟨_, rfl, h.setz l0 (congrArg (all 8) (BitVec.eq_of_toNat_eq ?_))⟩
+      rw [BitVec.toNat_setWidth, BitVec.toNat_ofNat, h.g hq]
+    | 2, t =>
+      simp only [ztrans] at t; untr ⟨q, hq, rfl⟩
+      refine ⟨_, rfl, h.setz l0 (congrArg (all 16) (BitVec.eq_of_toNat_eq ?_))⟩
+      rw [BitVec.toNat_setWidth, BitVec.toNat_ofNat, h.g hq]
   | popcnt d n =>
     simp only [ztrans] at t; untr ⟨q, hq, p, hp, rfl⟩
     refine ⟨_, rfl, ?_⟩
@@ -315,4 +353,76 @@ theorem zsim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (
     dsimp only; cases e : zreg r with
     | lo q => rw [e] at d hr; rw [ite_eq_left (of_decide_eq_true d), ← hr]; exact c
     | hi q => rw [e] at d hr; rw [ite_eq_right (by simpa using d)]; exact hr
+  | kandn d a b => cases t; exact ⟨_, rfl, h.setk l0 (by rw [hk, hk])⟩
+  | knot d a => cases t; exact ⟨_, rfl, h.setk l0 (by rw [hk])⟩
+  | b2m d a => cases t; exact ⟨_, rfl, h.setk l0 (by rw [hz])⟩
+  | ktst a b =>
+    cases t; refine ⟨_, rfl, ?_⟩
+    rw [hk, hk]; exact h.fl (yes rfl) (yes rfl)
+  | negl d =>
+    simp only [ztrans] at t; untr ⟨q, hq, rfl⟩
+    refine ⟨_, rfl, ?_⟩
+    simp only [Z.next]; rw [set_fl]
+    refine (h.fl no no).set32 hq ?_
+    rw [BitVec.toNat_neg, g32 h hq]
+  | kld d a =>
+    simp only [ztrans] at t; untr ⟨m, hm, rfl⟩
+    have ha := ea_eq h hm
+    refine ⟨_, by rw [zx_kload]; simp only [State.load64, (h.mr.ld X' ha o (by decide)).1, ite_true, Option.map_some]; rfl, h.setk l0 ?_⟩
+    rw [← h.mr.le X' ha o (by decide)]; simp only [Mem.readW, BitVec.setWidth_eq, BitVec.ofNat_toNat]
+  | kst a k =>
+    simp only [ztrans] at t; untr ⟨m, hm, rfl⟩
+    obtain ⟨p, r⟩ := h.mr.st X' (ea_eq h hm) o (by decide)
+    refine ⟨_, by rw [zx_kstore]; simp only [State.store64, p, ite_true]; rfl, h.mem (r _ _ fun j hj => ?_)⟩
+    rw [hk]; simp only [BitVec.setWidth_eq]
+    apply BitVec.eq_of_toNat_eq
+    rw [byteOf, BitVec.toNat_ofNat, BitVec.extractLsb'_toNat, Nat.shiftRight_eq_div_pow, Nat.pow_mul]
+  | binm op w d a m =>
+    simp only [ztrans] at t; split at t
+    · next c =>
+      untr ⟨m', hm, rfl⟩
+      exact ⟨_, zx_binm (m := .mem m') (by rw [Nat.mul_div_cancel_left _ (by decide : 0 < 8)]; exact ld (ea_eq h hm) o (by omega) (by omega)), h.setz l0 (by rw [hz])⟩
+    · cases t
+  | tern w n d a g o' =>
+    simp only [ztrans] at t; split at t
+    · next c =>
+      untr ⟨m, hm, rfl⟩
+      obtain ⟨x, e, r⟩ := ldn (sy hm o (by decide)) o (by decide) (by decide)
+      exact ⟨_, zx_tern (m := .symo m o') e, h.setz l0 (by rw [hz, hz]; exact congrArg (fun x => AMD64.low _ (ternlog _ _ _ (all 32 x))) r)⟩
+    · cases t
+  | ldgo w d g o' =>
+    simp only [ztrans] at t; split at t
+    · next c =>
+      subst c
+      untr ⟨m, hm, rfl⟩
+      exact ⟨_, zx_load (m := .symo m o') (ld (sy hm o (by decide)) o (by decide) (by decide)), h.setz l0 rfl⟩
+    · cases t
+  | bcgo w d g o' =>
+    simp only [ztrans] at t; split at t
+    · next c =>
+      untr ⟨m, hm, rfl⟩
+      obtain ⟨x, e, r⟩ := ldn (sy hm o (by omega)) o (by omega) (by omega)
+      exact ⟨_, zx_bcastm (m := .symo m o') e, h.setz l0 (congrArg (all _) r)⟩
+    · cases t
+  | ldkx d k a =>
+    simp only [ztrans] at t; untr ⟨m, hm, rfl⟩
+    have ha := ea_eq h hm
+    refine ⟨_, zx_loadkx (ld_masked fun i hi b => ?_), h.setz l0 (ext_el (w := 8) (n := 64) (by decide) (by decide) fun i hi => ?_)⟩
+    · rw [low16, Bool.and_eq_true, decide_eq_true_eq, hk] at b; exact (one ha (o i b.1 b.2) hi).1
+    · by_cases c : i < 16
+      · rw [el_els (by decide) (by decide) c, el_els (by decide) (by decide) c, low16, decide_eq_true c, Bool.true_and, hk]; split
+        · next b => exact (one ha (o i c b) hi).2
+        · rfl
+      · rw [el_els_far (by decide) (by decide) (by omega), el_els_far (by decide) (by decide) (by omega)]
+  | stk a k n =>
+    simp only [ztrans] at t; untr ⟨m, hm, rfl⟩
+    obtain ⟨p, r⟩ := h.mr.stk X' (k := (s.zs.k k).getLsbD) (ea_eq h hm) o (el 8 (s.zs.z n))
+    refine ⟨_, zx_storek (by rw [hk]; exact p), h.mem ?_⟩
+    rw [hk, hz]; exact r
+  | zxq d a =>
+    simp only [ztrans] at t; untr ⟨m, hm, rfl⟩
+    exact ⟨_, zx_zxbq (ld (ea_eq h hm) o (by decide) (by decide)), h.setz l0 rfl⟩
+  | ldal d a =>
+    simp only [ztrans] at t; untr ⟨m, hm, rfl⟩
+    exact ⟨_, zx_loada (by rw [ea_eq h hm]; exact o.2) (ld (ea_eq h hm) o.1 (by decide) (by decide)), h.setz l0 rfl⟩
 end Minlz.AMD64

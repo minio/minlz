@@ -346,104 +346,38 @@ theorem code_held (hw : w = 16 ∨ w = 64) (d2 : 2 ≤ d) (d6 : d ≤ 6) : code 
   obtain rfl | rfl | rfl | rfl | rfl : d = 2 ∨ d = 3 ∨ d = 4 ∨ d = 5 ∨ d = 6 := by omega
   all_goals rcases hw with rfl | rfl <;> rfl
 
-/-! ### The beginning of a flat step -/
-/-- The tests of the region, whose length is in `ax`, and of the table, which `r12` points into afterwards. -/
-def rankI : List (Ln Lab) := [.i (.add .q .ax .ax (.r .r14)), .i (.cmp .q .ax (.r .r9)), .jcc .a .fail, .i (.add .q .si .si (.r .r14)), .i (.ld 8 .r12 ⟨.di, none, 96, 0, .x1⟩), .i (.tst .q .r12), .jcc .e .fail,
-  .i (.ld 1 .ax ⟨.bx, none, 3, 0, .x1⟩), .i (.add .q .r12 .r12 (.r .ax)), .i (.mov .d .r9 (.i 1)), .i (.shlv .r9 .r9 .r11), .i (.add .q .r9 .r9 (.r .ax)), .i (.cmp .q .r9 (.i 320)), .jcc .a .fail]
-/-- 16 values of the table, as far as the code reads it. -/
-theorem rank_ro (E : Env W A P ops m0) (K : Kept W m0 m) (T : o.table P) (p : o.p < 256) {i z : Nat} (h : i + z ≤ 16 ∨ i + z ≤ 2 ^ o.d) :
-    W.ro (A.rank + o.p + i) z ∧ (∀ j, j < z → m (A.rank + o.p + i + j) = tabOf A o m0 (i + j)) ∧ A.rank + o.p + 320 < 562949953421312 := by
-  obtain ⟨h1, h2⟩ := T
-  obtain ⟨t, ht⟩ := Option.isSome_iff_exists.mp h1
-  have ro := (E.some t ht).1
-  have top := (E.sep _ _ (ro A.rank 320 (by omega) (by omega)) (by decide)).2.2
-  have r := ro (A.rank + o.p + i) z (by omega) (by omega)
-  exact ⟨r, fun j hj => (E.byte K r hj).trans (congrArg m0 (by omega)), by omega⟩
-theorem rank_ok (E : Env W A P ops m0) (hk : k < ops.length) (R : Rec m0 (A.ops + 32 * k) o) (K : Kept W m0 s.m) (F : Fixed W A P ops.length k s) {need : Nat} (lt : need < 1099511627776)
-    (ax : s.ax = need) (si : s.si = A.blk) (r9 : s.r9 = P.blockLen) (r14 : s.r14 = o.bm) (r11 : s.r11 = o.d) (d8 : o.d ≤ 8) (b : ¬ (o.bm + need ≤ P.blockLen ∧ o.table P) → ∀ u, Fixed W A P ops.length k u → Kept W m0 u.m → Run code W Q (code .fail) u)
-    (g : o.bm + need ≤ P.blockLen → o.table P → ∀ p q z cf lf, Run code W Q c' { s with ax := p, r9 := q, si := A.blk + o.bm, r12 := A.rank + o.p, zf := z, cf := cf, lf := lf }) : Run code W Q (rankI ++ c') s := by
-  have rl := R.lt; have top := E.top; have bx := F.bx; have di := F.di
-  have ar := E.sep _ _ (E.argsro A.args 104 (by omega) (by omega)) (by decide)
-  have d2 := E.argf K E.args.2.2.2.2.2.2.2.2 (y := s.di + 96) (by decide) (by omega); have d3 := E.fld K hk R.p (y := s.bx + 3) (by decide) (by omega)
-  unfold rankI; simp only [List.cons_append, List.nil_append]
-  x1; x1; xj h2
-  · exact b (fun f => by omega) _ (fixed F) K
-  · x1; xr d2.1; rw [d2.2]; x1; xj h3
-    · refine b (fun f => ?_) _ (fixed F) K
-      have := f.2.1; rw [E.none.mpr h3] at this; exact absurd this (by decide)
-    · obtain ⟨t, ht⟩ : ∃ t, P.ranks = some t := by
-        cases e : P.ranks with
-        | none => exact absurd (E.none.mp e) h3
-        | some t => exact ⟨t, rfl⟩
-      have t2 := (E.sep _ _ ((E.some t ht).1 A.rank 320 (by omega) (by omega)) (by decide)).2.2
-      have p7 : 2 ^ o.d ≤ 256 := show 2 ^ o.d ≤ 2 ^ 8 from Nat.pow_le_pow_right (by decide) d8
-      xr d3.1; rw [d3.2]
-      x1; x1; x1
-      rw [r11, Nat.mod_eq_of_lt (show o.d < 64 by omega), Nat.one_mul, Nat.mod_eq_of_lt (show 2 ^ o.d < 18446744073709551616 by omega)]
-      x1; x1; xj h4
-      · exact b (fun f => by have := f.2.2; omega) _ (fixed F) K
-      · have := g (by omega) ⟨by rw [ht]; rfl, by omega⟩ o.p (2 ^ o.d + o.p)
-        rw [show s.si + s.r14 = A.blk + o.bm by rw [si, r14], ← r11]; rw [← r11] at this
-        exact this _ _ _
-theorem and_low {x n : Nat} : x &&& (2 ^ n - 1) = x % 2 ^ n := Nat.and_two_pow_sub_one_eq_mod x n
-
 /-! ### Blocks of 64 lanes, and of 16 -/
-def vertI (w q : Nat) : List (Ln Lab) := [.i (.ld 1 .r11 ⟨.bx, none, 2, 0, .x1⟩), .i (.lea .d .ax ⟨.r11, none, 0, 2, .x1⟩), .i (.cmp .d .ax (.i 5)), .jcc .a .fail, .i (.avx2 (.tst 4 .cx (2 ^ q - 1))), .jcc .ne .fail,
-  .i (.mov .q .ax (.r .cx)), .i (.mul .ax .ax .r11), .i (.avx2 (.shr .ax 3))] ++ (rankI ++ (.i (.avx2 (.shr .cx q)) :: .jcc .e .advance :: (dispI (fun d => (lab w d).1) [2, 3, 4, 5, 6] ++ (heldI 7 ++ [.jmp (lab w 7).2]))))
+def flatI (w q : Nat) : List (Ln Lab) := vertI .fail .advance q ++ (dispI (fun d => (lab w d).1) [2, 3, 4, 5, 6] ++ (heldI 7 ++ [.jmp (lab w 7).2]))
 set_option maxRecDepth 20000 in
-theorem code_v512 : code .v512 = vertI 64 9 := rfl
+theorem code_v512 : code .v512 = flatI 64 9 := rfl
 set_option maxRecDepth 20000 in
-theorem code_v128 : code .v128 = vertI 16 7 := rfl
+theorem code_v128 : code .v128 = flatI 16 7 := rfl
 theorem vert_ok (E : Env W A P ops m0) (TB : Tab W m0) (K : Kept W m0 m) (hk : k < ops.length) (R : Rec m0 (A.ops + 32 * k) o) (fits : o.Fits P) {q : Nat} (kd : o.kind = 3 ∧ w = 64 ∧ q = 9 ∨ o.kind = 4 ∧ w = 16 ∧ q = 7)
-    (g : Did W Q A P ops.length k m o) (b : Fails W Q A P ops.length k m0 o) {s : St} (B : Begun W A P ops.length k m o s) : Run code W Q (vertI w q) s := by
+    (g : Did W Q A P ops.length k m o) (b : Fails W Q A P ops.length k m0 o) {s : St} (B : Begun W A P ops.length k m o s) : Run code W Q (flatI w q) s := by
   obtain ⟨F, dx, cx, si, r9, r14, hm⟩ := B
-  have lt := R.lt; have top := E.top; have bx := F.bx
-  have hw : w = 16 ∨ w = 64 := by omega
-  have q8 : 2 ^ q = 8 * w := by rcases kd with ⟨_, rfl, rfl⟩ | ⟨_, rfl, rfl⟩ <;> rfl
-  have fine : o.Fine P ↔ o.k % (8 * w) = 0 ∧ 2 ≤ o.d ∧ o.d ≤ 7 ∧ o.bm + o.k * o.d / 8 ≤ P.blockLen ∧ o.table P := by
-    unfold Op.Fine
-    rcases kd with ⟨kd, rfl, _⟩ | ⟨kd, rfl, _⟩ <;> rw [kd] <;> exact ⟨fun h => h.2, fun h => ⟨fits, h⟩⟩
   subst hm
-  have d1 := E.fld K hk R.d (y := s.bx + 2) (by decide) (by omega)
-  have md : s.cx &&& (2 ^ q - 1) = o.k % (8 * w) := by rw [and_low, q8, cx]
-  unfold vertI; simp only [List.cons_append, List.nil_append]
-  xr d1.1; rw [d1.2]
-  x1; x1; xj h1
-  · exact b (by rw [fine]; omega) _ (fixed F) K
-  · have d2' : 2 ≤ o.d ∧ o.d ≤ 7 := by omega
-    have mm : s.cx * o.d ≤ 4294967296 * 7 := Nat.mul_le_mul (by omega) d2'.2
-    y1; rw [md]; xj h2
-    · exact b (by rw [fine]; omega) _ (fixed F) K
-    · x1; x1; y1
-      refine rank_ok E hk R (by exact K) (by exact fixed F) (need := o.k * o.d / 8) (by rw [cx] at mm; omega) (by dsimp only; rw [cx]) (by exact si) (by exact r9) (by exact r14) rfl (by omega)
-        (fun f => b (by rw [fine]; exact fun h => f h.2.2.2)) fun h3 tb p1 q1 z1 cf1 l1 => ?_
-      have g := g (fine.mpr ⟨h2, d2'.1, d2'.2, h3, tb⟩)
-      dsimp only
-      y1; rw [q8, cx]; xj h5
-      · exact g (o.val P (inner A s.m)) (fun _ _ _ => rfl) _ (fixed F) (by rw [show o.k = 0 by rcases hw with rfl | rfl <;> omega, put_nil])
-      · have H : Flat W A P ops m0 s.m o w (o.k / (8 * w)) := ⟨E, K, fits, hw, by rcases hw with rfl | rfl <;> omega, by omega, by omega, h3⟩
-        have g1 : Goes W Q A P ops.length k (put s.m (o.at A) o.k (vals P o w (tabOf A o m0))) := g _ fun _ j _ => by
-          rw [vals, value_eq E tb code_lt]
-          rcases kd with ⟨kd, rfl, _⟩ | ⟨kd, rfl, _⟩ <;> simp only [Op.val, kd]
-        /- The loop, with its registers. -/
-        have go : ∀ u : St, Fixed W A P ops.length k u → u.dx = s.dx → u.cx = o.k / (8 * w) → u.si = A.blk + o.bm → u.r12 = A.rank + o.p → u.m = s.m → Run code W Q (heldI o.d ++ [.jmp (lab w o.d).2]) u := fun u F e1 e2 e3 e4 e5 => by
-          have p4 : 2 ^ (o.d - 4) * 16 ≤ 16 ∨ 2 ^ (o.d - 4) * 16 ≤ 2 ^ o.d := (by decide : ∀ d, d ≤ 7 → 2 ^ (d - 4) * 16 ≤ 16 ∨ 2 ^ (d - 4) * 16 ≤ 2 ^ d) o.d d2'.2
-          have t2 := (rank_ro (i := 0) (z := 16) E K tb lt.2.2.2.1 (.inl (by decide))).2.2
-          refine held_ok (T := tabOf A o m0) E TB (by rw [e5]; exact K) F.r8 d2'.2 (fun i hi => ?_) (by omega) fun V h => ?_
-          · have := rank_ro (i := i) (z := 16) E K tb lt.2.2.2.1 (by omega)
-            rw [e4, e5]; exact ⟨this.1, this.2.1⟩
-          · refine .jmp (vloop_ok (code_loop hw d2'.1 d2'.2) H TB d2'.1 g1 (o.k / (8 * w)) (b := 0) (by exact e2) (by omega) (Nat.zero_add _) (fixed F) ?_ ?_ (h.reg d2'.2 fun i hi => vst_get hi) ?_)
-            · dsimp only; omega
-            · dsimp only; omega
-            · exact ⟨fun j _ c => by omega, fun i _ => by dsimp only; rw [e5]⟩
-        refine disp_ok _ (by dsimp only; omega) (by decide) (fun d hd e z cf lf => ?_) fun hn z cf lf => ?_
-        · dsimp only at e; subst e
-          have d6 : o.d ≤ 6 := by simp only [List.mem_cons, List.not_mem_nil, or_false] at hd; omega
-          rw [code_held hw d2'.1 d6]
-          exact go _ (fixed F) rfl rfl rfl rfl rfl
-        · have e : o.d = 7 := by dsimp only at hn; simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hn; omega
-          have := go { s with ax := p1, r9 := q1, r11 := o.d, cx := o.k / (8 * w), si := A.blk + o.bm, r12 := A.rank + o.p, zf := z, cf := cf, lf := lf } (fixed F) rfl rfl rfl rfl rfl
-          rw [e] at this ⊢; exact this
+  refine vertI_ok E K hk R fits kd (fun u S => F.same S) g b F.di F.bx cx si r9 r14 fun H d2 tb h0 g1 u S e1 e2 e3 e4 r11 e5 _ => ?_
+  have F := F.same S; have d7 : o.d ≤ 7 := by have := H.d; omega
+  have lt := R.lt
+  /- The loop, with its registers. -/
+  have go : ∀ v : St, Fixed W A P ops.length k v → v.dx = u.dx → v.cx = u.cx → v.si = u.si → v.r12 = u.r12 → v.m = u.m → Run code W Q (heldI o.d ++ [.jmp (lab w o.d).2]) v := fun v F f1 f2 f3 f4 f5 => by
+    have p4 : 2 ^ (o.d - 4) * 16 ≤ 16 ∨ 2 ^ (o.d - 4) * 16 ≤ 2 ^ o.d := (by decide : ∀ d, d ≤ 7 → 2 ^ (d - 4) * 16 ≤ 16 ∨ 2 ^ (d - 4) * 16 ≤ 2 ^ d) o.d d7
+    have t2 := (rank_ro (i := 0) (z := 16) E K tb lt.2.2.2.1 (.inl (by decide))).2.2
+    refine held_ok (T := tabOf A o m0) E TB (by rw [f5, e5]; exact K) F.r8 d7 (fun i hi => ?_) (by omega) fun V h => ?_
+    · have := rank_ro (i := i) (z := 16) E K tb lt.2.2.2.1 (by omega)
+      rw [f4, e4, f5, e5]; exact ⟨this.1, this.2.1⟩
+    · refine .jmp (vloop_ok (code_loop H.hw d2 d7) H TB d2 g1 (o.k / (8 * w)) (b := 0) (by exact f2.trans e2) h0 (Nat.zero_add _) (fixed F) ?_ ?_ (h.reg d7 fun i hi => vst_get hi) ?_)
+      · dsimp only; omega
+      · dsimp only; omega
+      · exact ⟨fun j _ c => by omega, fun i _ => by dsimp only; rw [f5, e5]⟩
+  refine disp_ok _ (by omega) (by decide) (fun d hd e z cf lf => ?_) fun hn z cf lf => ?_
+  · rw [r11] at e; subst e
+    have d6 : o.d ≤ 6 := by simp only [List.mem_cons, List.not_mem_nil, or_false] at hd; omega
+    rw [code_held H.hw d2 d6]
+    exact go _ (fixed F) rfl rfl rfl rfl rfl
+  · have e : o.d = 7 := by rw [r11] at hn; simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hn; omega
+    have := go { u with zf := z, cf := cf, lf := lf } (fixed F) rfl rfl rfl rfl rfl
+    rw [e] at this; exact this
 theorem v512_ok (E : Env W A P ops m0) (T : Tab W m0) (K : Kept W m0 m) (hk : k < ops.length) (R : Rec m0 (A.ops + 32 * k) o) (fits : o.Fits P) (kd : o.kind = 3)
     (g : Did W Q A P ops.length k m o) (b : Fails W Q A P ops.length k m0 o) {s : St} (B : Begun W A P ops.length k m o s) : Run code W Q (code .v512) s := by
   rw [code_v512]; exact vert_ok E T K hk R fits (.inl ⟨kd, rfl, rfl⟩) g b B

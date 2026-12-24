@@ -19,14 +19,21 @@ def ptr : Nat → String | 4 => "DWORD PTR " | 8 => "QWORD PTR " | 16 => "XMMWOR
 def binName : Bin → String
   | .addb => "vpaddb" | .addw => "vpaddw" | .addd => "vpaddd" | .addq => "vpaddq" | .subb => "vpsubb" | .subd => "vpsubd" | .subq => "vpsubq" | .subusb => "vpsubusb"
   | .andd => "vpandd" | .andnd => "vpandnd" | .xord => "vpxord" | .maxsd => "vpmaxsd" | .maxud => "vpmaxud" | .minud => "vpminud" | .sllvd => "vpsllvd" | .srlvd => "vpsrlvd"
+  | .andq => "vpandq" | .xorq => "vpxorq" | .ord => "vpord" | .maxub => "vpmaxub" | .sllvq => "vpsllvq" | .maddubsw => "vpmaddubsw" | .maddwd => "vpmaddwd"
+def shiName : Shi → String | .sllq => "vpsllq" | .srld => "vpsrld" | .srlw => "vpsrlw" | .sllw => "vpsllw" | .slld => "vpslld" | .srlq => "vpsrlq"
 /-- An instruction with a table for its operand in memory is a line of its own kind, with the name of the table. -/
 def at_ (n : Nat) (f : String → String) : Loc → String
+  | .symo t o => s!"rip {t}+{o} " ++ f (ptr n ++ "[rip]")
   | .mem m => "i " ++ f (ptr n ++ m.addr)
   | .sym t => s!"rip {t} " ++ f (ptr n ++ "[rip]")
 def ztext : Zi → String
   | .reg f d a b m => "i " ++ match f with
     | .bin op len => s!"{binName op} {z d len}, {z a len}, {z b len}"
-    | .shi op n => (match op with | .sllq => "vpsllq" | .srld => "vpsrld" | .srlw => "vpsrlw") ++ s!" {z d}, {z a}, {n}"
+    | .shi op n => s!"{shiName op} {z d}, {z a}, {n}" | .shil op len n => s!"{shiName op} {z d len}, {z a len}, {n}" | .shrb n => s!"vpsrldq {z d 128}, {z a 128}, {n}"
+    | .bink op c => s!"{binName op} {z d}\{{k m}}" ++ (if c then "{z}" else "") ++ s!", {z a}, {z b}" | .blendb => s!"vpblendmb {z d}\{{k m}}, {z a}, {z b}"
+    | .permbl n => s!"vpermb {z d (8 * n)}, {z a (8 * n)}, {z b (8 * n)}" | .permi2b => s!"vpermi2b {z d}, {z a}, {z b}" | .multishift => s!"vpmultishiftqb {z d}, {z a}, {z b}"
+    | .spread => s!"vpexpandb {z d}\{{k m}}, {z a}" | .squeeze => s!"vpcompressb {z d}\{{k m}}, {z a}" | .popb => s!"vpopcntb {z d}, {z a}"
+    | .affine => s!"vgf2p8affineqb {z d}, {z a}, {z b}, 0" | .ternlogl len n => s!"vpternlogd {z d len}, {z a len}, {z b len}, {n.toNat}" | .ternlogq n => s!"vpternlogq {z d}, {z a}, {z b}, {n.toNat}"
     | .mov => s!"vmovdqa64 {z d}, {z a}"
     | .movk c => s!"vmovdqa32 {z d}\{{k m}}" ++ (if c then "{z}" else "") ++ s!", {z a}"
     | .shufb => s!"vpshufb {z d}, {z a}, {z b}" | .permb => s!"vpermb {z d}, {z a}, {z b}" | .permd => s!"vpermd {z d}, {z a}, {z b}"
@@ -41,12 +48,19 @@ def ztext : Zi → String
   | .loadk d m a => "i " ++ s!"vmovdqu8 {z d}\{{k m}}" ++ "{z}" ++ s!", {ptr 64}{a.addr}"
   | .expand d m a => "i " ++ s!"vpexpandb {z d}\{{k m}}" ++ "{z}" ++ s!", {ptr 64}{a.addr}"
   | .permbm d i m => "i " ++ s!"vpermb {z d 256}, {z i 256}, {ptr 32}{m.addr}"
-  | .cmp op d m a b => "i " ++ (match op with | .testm => "vptestmb" | .testnm => "vptestnmb" | .eq => "vpcmpeqb" | .geu => "vpcmpnltub") ++
+  | .cmp op d m a b => "i " ++ (match op with | .testm => "vptestmb" | .testnm => "vptestnmb" | .eq => "vpcmpeqb" | .geu => "vpcmpnltub" | .gtu => "vpcmpnleub") ++
     s!" {k d}{match m with | some m => "{" ++ k m ++ "}" | none => ""}, {z a}, {z b}"
   | .kq d a => "i " ++ s!"kmovq {k d}, {a.name}" | .qk d a => "i " ++ s!"kmovq {d.name}, {k a}" | .kw d a => "i " ++ s!"kmovw {k d}, {a.name32}"
   | .kshr d a n => "i " ++ s!"kshiftrq {k d}, {k a}, {n}"
   | .movd d a => "i " ++ s!"vmovd {d.name32}, {z a 128}" | .movq d a => "i " ++ s!"vmovq {d.name}, {z a 128}"
   | .pdep d a m => "i " ++ s!"pdep {d.name}, {a.name}, {m.name}"
+  | .bcastr w d a => "i " ++ s!"vpbroadcast{match w with | 8 => "b" | 16 => "w" | 32 => "d" | _ => "q"} {z d}, {if w = 64 then a.name else a.name32}"
+  | .binm op len d a m => at_ (len / 8) (fun x => s!"{binName op} {z d len}, {z a len}, {x}") m
+  | .ternm len n d a m => at_ 4 (fun x => s!"vpternlogd {z d len}, {z a len}, {x}" ++ "{1to" ++ s!"{len / 32}}, {n.toNat}") m
+  | .loada d m => "i " ++ s!"vmovdqa64 {z d}, {ptr 64}{m.addr}"
+  | .loadkx d m a => "i " ++ s!"vmovdqu8 {z d 128}\{{k m}}" ++ "{z}" ++ s!", {ptr 16}{a.addr}" | .storek m q a => "i " ++ s!"vmovdqu8 {ptr 64}{m.addr}\{{k q}}, {z a}"
+  | .zxbqm d m => "i " ++ s!"vpmovzxbq {z d}, {ptr 8}{m.addr}" | .kload d m => "i " ++ s!"kmovq {k d}, {ptr 8}{m.addr}" | .kstore m a => "i " ++ s!"kmovq {ptr 8}{m.addr}, {k a}"
+  | .kandn d a b => "i " ++ s!"kandnq {k d}, {k a}, {k b}" | .knot d a => "i " ++ s!"knotq {k d}, {k a}" | .kortest a b => "i " ++ s!"kortestq {k a}, {k b}" | .b2m d a => "i " ++ s!"vpmovb2m {k d}, {z a}"
 def vbName : Vb → String
   | .minub => "vpminub" | .maxub => "vpmaxub" | .cmpeqb => "vpcmpeqb" | .sadbw => "vpsadbw" | .srlw _ => "vpsrlw" | .packuswb => "vpackuswb" | .subusb => "vpsubusb" | .maddubsw => "vpmaddubsw"
 def text : VI → String
@@ -77,7 +91,7 @@ def text : VI → String
   | .vmovdStore m a => "i " ++ s!"vmovd DWORD PTR {m.addr}, xmm{a.num}"
   | .vmovdR d a => "i " ++ s!"vmovd {d.name32}, xmm{a.num}"
   | .movzx8h d n => "i " ++ s!"movzx {d.name32}, {(n.name8.take 1)}h"
-  | .not32 d => "i " ++ s!"not {d.name32}"
+  | .not32 d => "i " ++ s!"not {d.name32}" | .neg32 d => "i " ++ s!"neg {d.name32}"
   | .addw d m => "i " ++ s!"add {d.name16}, WORD PTR {m.addr}"
 def dump {L : Type} (fn : String) (w : L → String) (ls : List L) (lay : Lay) (c : L → List (Ln L)) : IO Unit := Minlz.Listing.print text (·.name) fn w ls (vcode lay c)
 #eval Minlz.Listing.all cpu dump
@@ -98,6 +112,7 @@ open Minlz.Simd.AVX512 in
       for (e, esc) in [("", Esc.few), ("NoEsc", .no), ("Esc", .many)] do
         dump s!"simdRun{f}{d}AVX512{e}" reprStr (Lab.all.filter fun l => !(code flat delta esc l).isEmpty) (runLay512 esc) (code flat delta esc)
 #eval dump "internal/pivco/kernel.execAVX2Asm" reprStr Minlz.Huffman.AMD64.Lab.all huffLay Minlz.Huffman.AMD64.code
+#eval dump "internal/pivco/kernel.execAVX512Asm" reprStr Minlz.Huffman.AVX512.Lab.all huffLay512 Minlz.Huffman.AVX512.code
 open Minlz.Huffman Minlz.Huffman.AMD64 in
 #eval do
   let p := "internal/pivco/kernel."

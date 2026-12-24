@@ -28,7 +28,7 @@ they are given: not one byte past a buffer.
 - **The six encoders of SIMD blocks** without a dictionary: `encodeFastBlockSIMDAsm`, `encodeBlockSIMDAsm` and
   `encodeBetterBlockSIMDAsm`, and each with the suffix `64K`. If the operations written before a call decode to the input up to
   the current position, so do those after it, with every value in the range that the format allows.
-- **The decoders of Huffman blocks for arm64 and AVX2**, `execNEONAsm` and `execAVX2Asm` in `internal/pivco/kernel`. Go code turns a block into a list of steps, and either of
+- **The decoders of Huffman blocks**, `execNEONAsm` for arm64 and `execAVX2Asm` and `execAVX512Asm` for amd64, in `internal/pivco/kernel`. Go code turns a block into a list of steps, and each of
   these runs them. Whatever the list and the block say, they stay inside their buffers. If a step does not fit, or a bitmap has another number of
   ones than the list says, the result is the number of the first such step. Otherwise it is -1, and the output has the values that the steps give.
 - **The functions that encode Huffman blocks for arm64 and AVX2**, in the same package: `gather`, `partFull`, `partRight` and `partNone`, each with the suffix
@@ -45,7 +45,7 @@ matter most:
 
 - the older loops for AVX-512, `simdExecAVX512` and those like it, and the functions that count for them. Go code still uses them for
   some blocks with a dictionary, and `simdRunAVX512` for all blocks without one;
-- the functions for AVX-512 that decode and encode Huffman blocks, and `histAsm`, which counts how often each byte occurs;
+- the functions for AVX-512 that encode Huffman blocks, and `histAsm`, which counts how often each byte occurs;
 - the other functions that decompress the streams of a SIMD block;
 - everything about dictionaries, and about searching.
 

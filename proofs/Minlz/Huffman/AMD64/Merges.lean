@@ -132,7 +132,7 @@ theorem grp_ok (T : Tab W m0) (H : Merge W A P ops m0 m o) {l : Bool} (hl : if l
   have q := b.part 16 (l := 16) (by decide)
   have mv := moves (a := A.arena + o.r) (l := A.arena + o.l) b (show 16 ≤ 32 by decide); have mv2 := moves (a := A.arena + o.r) (l := A.arena + o.l) b (Nat.le_refl 32)
   have p16 := pop_le (n := 16) (v := w); have p32 := pop_le (n := 32) (v := w)
-  have rR := H.rdR (c := c) (by omega); have rR2 := H.rdR (c := c + 16) (by omega)
+  have rR := H.rdR (w := 16) (c := c) (by omega); have rR2 := H.rdR (w := 16) (c := c + 16) (by omega)
   have a1 : s.r12 + pop 16 w = rt A P o (c + 16) := by rw [r12]; exact mv.1.symm
   have a2 : s.r12 + pop 32 w = rt A P o (c + 32) := by rw [r12]; exact mv2.1.symm
   rw [← r12] at rR; rw [← a1] at rR2
@@ -173,7 +173,7 @@ theorem grp_ok (T : Tab W m0) (H : Merge W A P ops m0 m o) {l : Bool} (hl : if l
   · replace hl : o.kind = 0 := hl
     simp only [ite_true, List.nil_append, List.cons_append]
     have rl := r11 hl
-    have rL := H.rdL (c := c) hl (by omega); have rL2 := H.rdL (c := c + 16) hl (by omega)
+    have rL := H.rdL (w := 16) (c := c) hl (by omega); have rL2 := H.rdL (w := 16) (c := c + 16) hl (by omega)
     have b1 : lf A P o (c + 16) + pop 16 w = lf A P o c + 16 := mv.2
     have b2 : lf A P o (c + 32) + pop 32 w = lf A P o c + 32 := mv2.2
     have e1 : ((((s.r11 + 0 + d : Nat) : Int) - ((0 : Nat) : Int)) % 18446744073709551616).toNat = lf A P o c := by omega

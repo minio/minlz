@@ -21,8 +21,6 @@ theorem kind_ok (E : Env W A P ops m0) (T : Tab W m0) (K : Kept W m0 m) (hk : k 
   · exact nat_ok E T K hk R fits h g b B
   · exact copy_ok E T K hk R fits h g b B
 
-theorem slt128 {n : Nat} (h : n < 281474976710656) : Sz.q.slt n 128 = some (decide (n < 128)) := by
-  refine congrArg some (decide_eq_decide.mpr ?_); omega
 /-- All steps, one after the other. -/
 theorem all_ok (E : Env W A P ops m0) (T : Tab W m0) {b : Bufs} (H : Holds A P m0 b) {s : St} (hm : s.m = m0) (F : Fixed W A P ops.length 0 s) :
     Run code W (Final W A P m0 ops 0 b) (code .next) s :=

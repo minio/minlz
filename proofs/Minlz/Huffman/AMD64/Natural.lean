@@ -296,7 +296,7 @@ theorem nnames (d2 : 2 ≤ d) (d7 : d ≤ 7) : ∃ l32 l16 ex ld8 ld4 ld2 ld1 ld
   · exact ⟨.natd732, .natd716, .natd7exact, .natd7ld4lt8, .natd7ld4lt4, .natd7ld4lt2, .natd7ld4one, .natd7ld4done, .natd7st5lt8, .natd7st5lt4, .natd7st5lt2, .natd7st5done, ⟨rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩, rfl, ⟨rfl, rfl, rfl⟩, rfl⟩⟩
 set_option maxRecDepth 20000 in
 theorem code_nat : code .nat = [.i (.ld 1 .r11 ⟨.bx, none, 2, 0, .x1⟩), .i (.lea .d .ax ⟨.r11, none, 0, 2, .x1⟩), .i (.cmp .d .ax (.i 6)), .jcc .a .fail, .i (.lea .q .r10 ⟨.si, some .r9, 0, 0, .x1⟩),
-  .i (.mov .q .ax (.r .cx)), .i (.mul .ax .ax .r11), .i (.add .q .ax .ax (.i 7)), .i (.avx2 (.shr .ax 3))] ++ (rankI ++ (dispI nlab [2, 3, 4, 5, 6, 7] ++ [.i (.tst .q .cx), .jcc .e .advance, .jmp .natd8])) := rfl
+  .i (.mov .q .ax (.r .cx)), .i (.mul .ax .ax .r11), .i (.add .q .ax .ax (.i 7)), .i (.avx2 (.shr .ax 3))] ++ (rankI .fail ++ (dispI nlab [2, 3, 4, 5, 6, 7] ++ [.i (.tst .q .cx), .jcc .e .advance, .jmp .natd8])) := rfl
 theorem nat_ok (E : Env W A P ops m0) (TB : Tab W m0) (K : Kept W m0 m) (hk : k < ops.length) (R : Rec m0 (A.ops + 32 * k) o) (fits : o.Fits P) (kd : o.kind = 5)
     (g : Did W Q A P ops.length k m o) (b : Fails W Q A P ops.length k m0 o) {s : St} (B : Begun W A P ops.length k m o s) : Run code W Q (code .nat) s := by
   obtain ⟨F, dx, cx, si, r9, r14, hm⟩ := B
@@ -312,8 +312,8 @@ theorem nat_ok (E : Env W A P ops m0) (TB : Tab W m0) (K : Kept W m0 m) (hk : k 
   · have d2' : 2 ≤ o.d ∧ o.d ≤ 8 := by omega
     have mm : s.cx * o.d ≤ 4294967296 * 8 := Nat.mul_le_mul (by omega) d2'.2
     x1; x1; x1; x1; y1
-    refine rank_ok E hk R (by exact K) (by exact fixed F) (need := (o.k * o.d + 7) / 8) (by rw [cx] at mm; omega) (by dsimp only; rw [cx]) (by exact si) (by exact r9) (by exact r14) rfl d2'.2
-      (fun f => b (by rw [fine]; exact fun h => f h.2.2)) fun h3 tb p1 q1 z1 cf1 l1 => ?_
+    refine rank_ok E hk R (by exact K) (by exact F.di) (by exact F.bx) (need := (o.k * o.d + 7) / 8) (by rw [cx] at mm; omega) (by dsimp only; rw [cx]) (by exact si) (by exact r9) (by exact r14) rfl d2'.2
+      (fun f u S => b (by rw [fine]; exact fun h => f h.2.2) u ⟨S.di.trans F.di, S.bx.trans F.bx, S.r13.trans F.r13, S.r8.trans F.r8, S.f0.trans F.f0, S.f1.trans F.f1⟩) fun h3 tb p1 q1 z1 cf1 l1 => ?_
     have g := g (fine.mpr ⟨d2'.1, d2'.2, h3, tb⟩)
     have g1 : Goes W Q A P ops.length k (put s.m (o.at A) o.k (vnat P o (tabOf A o m0))) := g _ fun _ j _ => by
       rw [vnat, value_eq E tb code_lt]; simp only [Op.val, kd]

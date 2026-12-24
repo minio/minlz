@@ -46,6 +46,9 @@ theorem Ren.inj (ρ : Ren) {a b : R} : ρ.to a = ρ.to b ↔ a = b :=
   | .ld w d a => .ld w d (a.ren ρ) | .ldg w d t => .ldg w d t | .bcm w d a => .bcm w d (a.ren ρ) | .bcg w d t => .bcg w d t | .ldk d k a => .ldk d k (a.ren ρ)
   | .expand d k a => .expand d k (a.ren ρ) | .permbm d i a => .permbm d i (a.ren ρ) | .st w a s => .st w (a.ren ρ) s | .lda w d x k o => .lda w (ρ d) (ρ x) k o
   | .sta o s => .sta o s | .vzero => .vzero
+  | .kandn d a b => .kandn d a b | .knot d a => .knot d a | .b2m d a => .b2m d a | .kld d a => .kld d (a.ren ρ) | .kst a k => .kst (a.ren ρ) k | .ktst a b => .ktst a b
+  | .binm op w d a m => .binm op w d a (m.ren ρ) | .tern w n d a t o => .tern w n d a t o | .ldgo w d t o => .ldgo w d t o | .bcgo w d t o => .bcgo w d t o
+  | .ldkx d k a => .ldkx d k (a.ren ρ) | .stk a k s => .stk (a.ren ρ) k s | .zxq d a => .zxq d (a.ren ρ) | .ldal d a => .ldal d (a.ren ρ) | .negl d => .negl (ρ d)
 @[reducible] def N.ren (ρ : R → R) : N → N
   | .tbl k d i t => .tbl k d i t | .cnt d n => .cnt d n | .sum8 d n => .sum8 d n | .sli d n k => .sli d n k | .ushl w d n m => .ushl w d n m | .tst d n m => .tst d n m
   | .orr d n m => .orr d n m | .sel d n m => .sel d n m | .uzp d n m => .uzp d n m | .mov d n => .mov d n | .dup w d n => .dup w d (ρ n) | .lit d l h => .lit d l h
@@ -175,6 +178,15 @@ theorem next_ren (ρ : Ren) (W : World) (s : St) (i : I) : (next W s (i.ren ρ.t
     case ldk d k a => exact (z _).trans (by rw [ea_ren])
     case expand d k a => exact (z _).trans (by rw [ea_ren])
     case permbm d i a => exact (z _).trans (by rw [ea_ren])
+    case kld d a => exact (z _).trans (by rw [ea_ren])
+    case zxq d a => exact (z _).trans (by rw [ea_ren])
+    case ldal d a => exact (z _).trans (by rw [ea_ren])
+    case ldkx d k a => exact (z _).trans (by rw [ea_ren])
+    case binm op w d a m => exact (z _).trans (by rw [ea_ren])
+    case kst a k => exact (m _).trans (by rw [ea_ren])
+    case stk a k r => exact (m _).trans (by rw [ea_ren])
+    case ktst a b => simp only [next, Z.next, fl_ren]
+    case negl d => simp only [next, Z.next, fl_ren, set_ren, get_ren]
     case kget => simp only [next, Z.next, set_ren]
     case low => simp only [next, Z.next, set_ren]
     case popcnt => simp only [next, Z.next, fl_ren, set_ren, get_ren]

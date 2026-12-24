@@ -73,6 +73,19 @@ inductive Z
   | lda (w : Nat) (d x : R) (k : Sc) (o : Nat) | sta (o : Nat) (s : Fin 32)
   /-- Clears the bytes from 16 up of the first 16 vectors. -/
   | vzero
+  -- What the functions of Huffman blocks have besides:
+  /-- Masks: `b` and not `a`, not `a`, the top bits of the bytes of `a`, and 8 bytes of memory. `ktst` says whether `a or b` is 0, and with the carry, whether it
+  has no 0. -/
+  | kandn (d a b : Fin 8) | knot (d a : Fin 8) | b2m (d : Fin 8) (a : Fin 32) | kld (d : Fin 8) (a : Adr) | kst (a : Adr) (k : Fin 8) | ktst (a b : Fin 8)
+  /-- `op` on vectors of `8 * w` bits, whose second source is memory; and `ternlog`, whose third is 4 bytes, `o` bytes after the start of table `t`, in all places. -/
+  | binm (op : AMD64.Bin) (w : Nat) (d a : Fin 32) (m : Adr) | tern (w : Nat) (n : BitVec 8) (d a : Fin 32) (t o : Nat)
+  /-- `ldg` and `bcg`, `o` bytes after the start of the table. -/
+  | ldgo (w : Nat) (d : Fin 32) (t o : Nat) | bcgo (w : Nat) (d : Fin 32) (t o : Nat)
+  /-- `ldk` of 16 bytes; a store of the bytes at the places where `k` has a 1; 8 bytes of memory, each in 8 bytes; and 64 bytes, from an address that is a
+  multiple of 64. -/
+  | ldkx (d : Fin 32) (k : Fin 8) (a : Adr) | stk (a : Adr) (k : Fin 8) (s : Fin 32) | zxq (d : Fin 32) (a : Adr) | ldal (d : Fin 32) (a : Adr)
+  /-- `d := -d`, in 32 bits. -/
+  | negl (d : R)
 
 /-- What the Huffman decoder has besides, which only arm64 has. Vectors are of 16 bytes. -/
 inductive N
@@ -355,6 +368,9 @@ def byteOf (v j : Nat) : Byte := BitVec.ofNat 8 (v / 256 ^ j)
 /-- Memory after storing bytes `0 … w-1` of `v` at `a`. -/
 @[irreducible] def put (m : Nat → Byte) (a w : Nat) (v : Nat → Byte) : Nat → Byte :=
   fun i => if a ≤ i ∧ i < a + w then v (i - a) else m i
+/-- The same, of the bytes for which `k` holds. -/
+@[irreducible] def putk (m : Nat → Byte) (a w : Nat) (k : Nat → Bool) (v : Nat → Byte) : Nat → Byte :=
+  fun i => if a ≤ i ∧ i < a + w ∧ k (i - a) = true then v (i - a) else m i
 /-- `h 0 + … + h (n - 1)` -/
 def sum (h : Nat → Nat) : Nat → Nat
   | 0 => 0
@@ -423,6 +439,21 @@ def Zs.setk (s : Zs) (d : Fin 8) (v : BitVec 64) : Zs := { s with k := fun r => 
   | .lda w d x k o => s.set d (le s.zs.a (k.mul (s.get x) + o) w)
   | .sta o r => { s with zs := { s.zs with a := put s.zs.a o 64 (AMD64.el 8 (s.zs.z r)) } }
   | .vzero => { s with zs := { s.zs with z := fun r => if r.val < 16 then (s.zs.z r).setWidth 128 |>.setWidth 512 else s.zs.z r } }
+  | .kandn d a b => s.setk d (~~~ s.zs.k a &&& s.zs.k b)
+  | .knot d a => s.setk d (~~~ s.zs.k a)
+  | .b2m d a => s.setk d (AMD64.tops (s.zs.z a))
+  | .kld d a => s.setk d (BitVec.ofNat 64 (le s.m (s.ea a) 8))
+  | .kst a k => { s with m := put s.m (s.ea a) 8 (byteOf (s.zs.k k).toNat) }
+  | .ktst a b => s.fl (some (s.zs.k a ||| s.zs.k b == 0)) (some (s.zs.k a ||| s.zs.k b == BitVec.allOnes 64))
+  | .binm op w d a m => s.setz d (AMD64.bin op (8 * w) (s.zs.z a) (vec w fun i => s.m (s.ea m + i)))
+  | .tern w n d a t o => s.setz d (AMD64.low (8 * w) (AMD64.ternlog n (s.zs.z d) (s.zs.z a) (AMD64.all 32 (BitVec.ofNat _ (le s.m (W.glob t + o) 4)))))
+  | .ldgo w d t o => s.setz d (vec w fun i => s.m (W.glob t + o + i))
+  | .bcgo w d t o => s.setz d (AMD64.all (8 * w) (BitVec.ofNat _ (le s.m (W.glob t + o) w)))
+  | .ldkx d k a => s.setz d (AMD64.els 8 (fun i => if (s.zs.k k).getLsbD i then s.m (s.ea a + i) else 0) 16)
+  | .stk a k r => { s with m := putk s.m (s.ea a) 64 (s.zs.k k).getLsbD (AMD64.el 8 (s.zs.z r)) }
+  | .zxq d a => s.setz d (AMD64.zx 64 (vec 8 fun i => s.m (s.ea a + i)))
+  | .ldal d a => s.setz d (vec 64 fun i => s.m (s.ea a + i))
+  | .negl d => (s.set d ((W32 - s.get d % W32) % W32)).fl none none
 
 /-- How many of the low `n` bits are 1. -/
 def pop : Nat → Nat → Nat
@@ -484,6 +515,10 @@ def Yf.op (x y : Nat → Byte) : Yf → Nat → Byte
   | .minu => fun j => if (x j).toNat < (y j).toNat then x j else y j | .maxu => fun j => if (y j).toNat < (x j).toNat then x j else y j
   | .mad1 => lanes 2 fun i => sat16 ((x (2 * i)).toNat * sgn 8 (y (2 * i)).toNat + (x (2 * i + 1)).toNat * sgn 8 (y (2 * i + 1)).toNat)
   | .mad2 => lanes 4 fun i => ((sgn 16 (lane 2 x (2 * i)) * sgn 16 (lane 2 y (2 * i)) + sgn 16 (lane 2 x (2 * i + 1)) * sgn 16 (lane 2 y (2 * i + 1))) % W32).toNat
+/-- The steps that have to do with registers for numbers only, and the flags. The code with AVX-512 has these too. -/
+def Y.plain : Y → Bool
+  | .ror .. | .popc .. | .bzl .. | .andl .. | .bit .. | .tst .. | .cmov .. | .subs .. | .muli .. | .shr .. | .hi .. | .notl .. | .xorl .. => true
+  | _ => false
 @[reducible] def Y.next (s : St) : Y → St
   | .bin f z d a b => s.setx d fun j => if j < z then f.op (s.getx a) (s.getx b) j else 0
   | .binm f z d a m => s.setx d fun j => if j < z then f.op (s.getx a) (fun i => s.m (s.ea m + i)) j else 0
@@ -645,6 +680,14 @@ def Yf.op (x y : Nat → Byte) : Yf → Nat → Byte
   | .st w a _ => Wr W (s.ea a) w
   | .lda w _ x k o => k.mul (s.get x) + o + w ≤ 8 * W.arr
   | .sta o _ => o + 64 ≤ 8 * W.arr
+  | .kld _ a | .zxq _ a => Rd W (s.ea a) 8
+  | .kst a _ => Wr W (s.ea a) 8
+  | .binm _ w _ _ m => Rd W (s.ea m) w
+  | .tern _ _ _ _ t o => Rd W (W.glob t + o) 4
+  | .ldgo w _ t o | .bcgo w _ t o => Rd W (W.glob t + o) w
+  | .ldkx _ k a => ∀ i, i < 16 → (s.zs.k k).getLsbD i = true → Rd W (s.ea a + i) 1
+  | .stk a k _ => ∀ i, i < 64 → (s.zs.k k).getLsbD i = true → Wr W (s.ea a + i) 1
+  | .ldal _ a => Rd W (s.ea a) 64 ∧ s.ea a % 64 = 0
   | _ => True
 @[reducible] def N.ok (W : World) (s : St) : N → Prop
   | .ldm x b _ => Rd W (s.get b) (16 * x.length)

@@ -1,7 +1,7 @@
 """Compares a proved listing with the machine code that Go linked. Both are walked together from the first instruction after the
 prologue, and every instruction, branch condition, branch target and return has to agree. What is linked and not reached is an
 error. A listing is printed by a Dump*.lean: "L" starts a label, "i" is an instruction, "t" one that GNU as assembles, "sym" puts the
-address of a symbol in a register, "rip" is an instruction whose operand in memory is a symbol, and the rest are jumps. A symbol
+address of a symbol in a register, "rip" is an instruction whose operand in memory is a symbol, or some bytes after it, and the rest are jumps. A symbol
 "const.l.h" is a constant of 16 bytes that Go's linker placed: whatever its address is, those bytes have to be there.
 
 It follows match.py of lz4's proofs (pierrec/lz4#353)."""
@@ -151,9 +151,9 @@ def match(arch,B,code,frame,syms,data=None,entry='entry'):
                 if n not in syms: raise Mismatch(l,'no symbol',n)
                 a=A.sym(a,r,lambda at:at==syms[n])
             elif k=='rip':
-                n,r=r.split(' ',1)
+                n,r=r.split(' ',1); n,_,o=n.partition('+')
                 if n not in syms: raise Mismatch(l,'no symbol',n)
-                a=A.rip(a,r,syms[n])
+                a=A.rip(a,r,syms[n]+int(o or 0))
             elif k in'it': a=A.ins(a,k,r)
             else: raise Mismatch(l,'the listing has',k,r)
         else: raise Mismatch(l,'the listing runs off its end')

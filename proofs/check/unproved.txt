@@ -58,7 +58,6 @@ amd64 encodeFastBlockDictBAsm4K
 amd64 encodeFastBlockDictBAsm64K
 amd64 encodeFastBlockSIMDPhrasesAsm
 amd64 encodeFastBlockSIMDPhrasesAsm64K
-amd64 internal/pivco/kernel.execAVX512Asm
 amd64 internal/pivco/kernel.gatherAsm
 amd64 internal/pivco/kernel.histAsm
 amd64 internal/pivco/kernel.packAsm

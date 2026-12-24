@@ -85,6 +85,8 @@ inductive VI
   | not32 (d : Reg)
   /-- `ADD r16, m16`: the other bits of the register stay. We leave all flags undefined. -/
   | addw (d : Reg) (m : MemOp)
+  /-- `NEG r32`: "Replaces the value of operand (the destination operand) with its two's complement." We leave all flags undefined. -/
+  | neg32 (d : Reg)
   /-- Those of AVX-512. -/
   | avx (i : Zi)
 
@@ -121,6 +123,7 @@ def vexec : VI → State → Option State
   | .movzx8h d n, s => some (s.setReg d (((s.gpr n).extractLsb' 8 8).setWidth 64))
   | .not32 d, s => some (s.setReg32 d (~~~ (s.gpr d).setWidth 32))
   | .addw d m, s => (s.load16 (s.ea m)).map fun x => (s.setFlags none none none none).setReg d ((s.gpr d).extractLsb' 16 48 ++ ((s.gpr d).setWidth 16 + x))
+  | .neg32 d, s => some ((s.setFlags none none none none).setReg32 d (-(s.gpr d).setWidth 32))
   | .avx i, s => zexec i s
 
 /-- `arm64`'s scratch registers have no counterpart, and `trans` refuses them. `f0` to `f4` and `g` are slots of the stack. -/
@@ -175,23 +178,40 @@ def ztrans (L : Lay) : Z → Option VI
   | .bcast 4 d n => do some (.avx (.bcast (zreg d) (← reg n)))
   | .bcast 8 d n => match slot n with
     | some k => if L.arr + k < L.slots then some (.avx (.bcastm 8 (zreg d) (.mem (spOp (L.base + 8 * (L.arr + k)))))) else none
-    | none => none
+    | none => do some (.avx (.bcastr 64 (zreg d) (← reg n)))
+  | .bcast 1 d n => do some (.avx (.bcastr 8 (zreg d) (← reg n)))
+  | .bcast 2 d n => do some (.avx (.bcastr 16 (zreg d) (← reg n)))
   | .popcnt d n => do some (.vg (.popcnt (← reg d) (← reg n)))
   | .pdep d n k => do some (.avx (.pdep (← reg d) (← reg n) (← reg k)))
-  | .ld w d a => do if w = 32 ∨ w = 64 then some (.avx (.load w (zreg d) (.mem (← adr a)))) else none
+  | .ld w d a => do if w = 16 ∨ w = 32 ∨ w = 64 then some (.avx (.load w (zreg d) (.mem (← adr a)))) else none
   | .ldg w d t => do if w = 64 then some (.avx (.load w (zreg d) (.sym (← L.sym t)))) else none
   | .bcm w d a => do if w = 4 then some (.avx (.bcastm w (zreg d) (.mem (← adr a)))) else none
   | .bcg w d t => do if w = 16 then some (.avx (.bcastm w (zreg d) (.sym (← L.sym t)))) else none
   | .ldk d k a => do some (.avx (.loadk (zreg d) (kreg k) (← adr a)))
   | .expand d k a => do some (.avx (.expand (zreg d) (kreg k) (← adr a)))
   | .permbm d i a => do some (.avx (.permbm (zreg d) (zreg i) (← adr a)))
-  | .st w a n => do if w = 32 ∨ w = 64 then some (.avx (.store w (← adr a) (zreg n))) else none
+  | .st w a n => do if w = 16 ∨ w = 32 ∨ w = 64 then some (.avx (.store w (← adr a) (zreg n))) else none
   | .lda w d x k o => do
     let m : MemOp := ⟨.rsp, some (← reg x), k.mul 1, ((L.base + o : Nat) : Int)⟩
     if 4096 ≤ o then none else match w with
     | 1 => some (.vg (.movzx8 (← reg d) m)) | 2 => some (.vg (.movzx16 (← reg d) m)) | 4 => some (.vg (.mov32 (← reg d) (.mem m))) | _ => none
   | .sta o n => if o % 8 = 0 then some (.avx (.store 64 (spOp (L.base + o)) (zreg n))) else none
   | .vzero => some (.vg (.vop .vzeroupper))
+  | .kandn d a b => some (.avx (.kandn (kreg d) (kreg a) (kreg b)))
+  | .knot d a => some (.avx (.knot (kreg d) (kreg a)))
+  | .b2m d a => some (.avx (.b2m (kreg d) (zreg a)))
+  | .kld d a => do some (.avx (.kload (kreg d) (← adr a)))
+  | .kst a k => do some (.avx (.kstore (← adr a) (kreg k)))
+  | .ktst a b => some (.avx (.kortest (kreg a) (kreg b)))
+  | .binm op w d a m => do if w = 16 ∨ w = 64 then some (.avx (.binm op (8 * w) (zreg d) (zreg a) (.mem (← adr m)))) else none
+  | .tern w n d a t o => do if w = 16 ∨ w = 64 then some (.avx (.ternm (8 * w) n (zreg d) (zreg a) (.symo (← L.sym t) o))) else none
+  | .ldgo w d t o => do if w = 64 then some (.avx (.load w (zreg d) (.symo (← L.sym t) o))) else none
+  | .bcgo w d t o => do if w = 4 ∨ w = 8 then some (.avx (.bcastm w (zreg d) (.symo (← L.sym t) o))) else none
+  | .ldkx d k a => do some (.avx (.loadkx (zreg d) (kreg k) (← adr a)))
+  | .stk a k n => do some (.avx (.storek (← adr a) (kreg k) (zreg n)))
+  | .zxq d a => do some (.avx (.zxbqm (zreg d) (← adr a)))
+  | .ldal d a => do some (.avx (.loada (zreg d) (← adr a)))
+  | .negl d => do some (.neg32 (← reg d))
   | _ => none
 
 def vlen : Nat → Option VLen | 16 => some .l128 | 32 => some .l256 | _ => none
@@ -227,7 +247,7 @@ def ytrans (L : Lay) : Y → Option VI
   | .tst 4 a k => do if k < 4294967296 then some (.vg (.alu32 .test (← reg a) (.imm (BitVec.ofNat 32 k)))) else none
   | .tst _ _ _ => none
   | .cmov c d a => do some (.vg (.cmov (← ctrans c) (← reg d) (.mem (← adr a))))
-  | .subs d k => do if k < 2147483648 then some (.vg (.alu .sub (← reg d) (.imm (BitVec.ofNat 32 k)))) else none
+  | .subs d k => do if ((BitVec.ofNat 32 k).signExtend 64).toNat = k then some (.vg (.alu .sub (← reg d) (.imm (BitVec.ofNat 32 k)))) else none
   | .muli d n k => do if k < 2147483648 then some (.vg (.imul3 (← reg d) (← reg n) (BitVec.ofNat 32 k))) else none
   | .shr d k => do if 1 ≤ k ∧ k ≤ 63 then some (.vg (.shift .shr (← reg d) k)) else none
   | .shq z k d a => do if k < 64 then some (.vg (.vop (.vshift .psrlq (← vlen z) (← xreg d) (← xreg a) (BitVec.ofNat 8 k)))) else none
@@ -378,7 +398,7 @@ def trans (L : Lay) : I → Option VI
     if L.res = true ∧ k ≤ 64 ∧ w = 1 then some (.vg (.store8 (spOp (L.sp + L.ret + 8 + k)) (← reg n)))
     else if L.res = true ∧ k ≤ 64 ∧ w = 8 then some (.vg (.store (spOp (L.sp + L.ret + 8 + k)) (← reg n))) else none
   | .avx o => if L.vec = 0 then ztrans L o else none
-  | .avx2 o => if L.vec = 32 then ytrans L o else none
+  | .avx2 o => if L.vec = 32 ∨ o.plain = true then ytrans L o else none
   | _ => none
 
 /-- Every step is one instruction. -/

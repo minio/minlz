@@ -108,20 +108,4 @@ theorem look_ok {d z : Nat} (d2 : 2 ≤ d) (d7 : d ≤ 7) (hz : z ≤ 32) (H : T
       simp only [shuf_tab t0 hj hz c7, shuf_tab t1 hj hz c7, shuf_tab t2 hj hz c7, shuf_tab t3 hj hz c7, shuf_tab t4 hj hz c7, shuf_tab t5 hj hz c7, shuf_tab t6 hj hz c7, shuf_tab t7 hj hz c7]
       simp only [ite_eq_left hj, sel_bit (show 1 ≤ 7 by decide), sel_bit (show 2 ≤ 7 by decide), sel_bit (show 3 ≤ 7 by decide)]
       split <;> split <;> split <;> exact congrArg T (by omega)
-
-/-! ### Before the loops -/
-/-- One jump for each number of bits. -/
-def dispI (f : Nat → Lab) (l : List Nat) : List (Ln Lab) := l.flatMap fun d => [.i (.cmp .d .r11 (.i d)), .jcc .e (f d)]
-theorem disp_ok {f : Nat → Lab} : ∀ (l : List Nat) {s : St}, s.r11 < 256 → (∀ d, d ∈ l → d < 256) → (∀ d, d ∈ l → s.r11 = d → ∀ z cf lf, Run code W Q (code (f d)) { s with zf := z, cf := cf, lf := lf }) →
-    ((∀ d, d ∈ l → s.r11 ≠ d) → ∀ z cf lf, Run code W Q c' { s with zf := z, cf := cf, lf := lf }) → Run code W Q (dispI f l ++ c') s
-  | [], s, _, _, _, h => h (fun _ h => by cases h) s.zf s.cf s.lf
-  | d :: l, s, lt, sm, g, h => by
-    have := sm d (List.mem_cons_self ..)
-    unfold dispI; simp only [List.flatMap_cons, List.cons_append, List.nil_append, List.append_assoc]
-    x1; xj c
-    · exact g d (List.mem_cons_self ..) c _ _ _
-    · refine disp_ok l (by exact lt) (fun x hx => sm x (List.mem_cons_of_mem _ hx)) (fun x hx => g x (List.mem_cons_of_mem _ hx)) fun hn => h fun x hx => ?_
-      rcases List.mem_cons.mp hx with rfl | hx
-      · exact c
-      · exact hn x hx
 end Minlz.Huffman.AMD64

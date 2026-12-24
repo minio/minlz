@@ -296,6 +296,56 @@ class Avx512(Amd64):
         assert not any(z(x) or k(x) for x in a),(o,a)
         return super().ins(o,a)
 
+class Kernel512(Avx512):
+    """The Huffman code with AVX-512: `Avx512`, what it has besides, and the steps with numbers of `Avx2`. Its frame has no slots."""
+    PLAIN=Avx2(('x',))
+    def __init__(s,*a): super().__init__(0,*a); s.slot={}; s.tabs={k.split('<>')[0].strip('·$').split('+')[0]:i for k,i in s.tab.items()}
+    def tabat(s,o):
+        """The table and the offset of `name<>+8(SB)`."""
+        m=re.fullmatch(r'·?(\w+)(?:<>)?\+(\d+)\(SB\)',o); return m and m[1] in s.tabs and (s.tabs[m[1]],int(m[2]))
+    def ins(s,o,a):
+        adr,n=s.adr,[s.N.get(x) for x in a]; size=lambda x:dict(X=128,Y=256,Z=512)[x[0]]; z=lambda x:x[0] in 'XYZ' and x in s.N; k=lambda x:x[0]=='K' and x in s.N
+        f=lambda f,d,a,b='0',k='0':f'.avx (.reg {f} {d} {a} {b} {k})'; x=lambda *p:f'.avx (.{" ".join(map(str,p))})'; t=s.tabat(a[0]) if a else None
+        B=dict(VPANDQ='andq',VPXORQ='xorq',VPORD='ord',VPMAXUB='maxub',VPSLLVQ='sllvq',VPMADDUBSW='maddubsw',VPMADDWD='maddwd')|{o:o[2:].lower() for o in s.BIN}
+        op,_,q=o.partition('.'); assert q in('','Z','BCST'),o
+        if op in B:
+            d=n[-1]
+            if len(a)==4: assert all(size(y)==512 for y in(a[0],a[1],a[3])) and k(a[2]); return f(f'(.bink .{B[op]} {str(q=="Z").lower()})',d,n[1],n[0],n[2])
+            assert not q and size(a[1])==size(a[2])
+            if s.mem(a[0]) and not t: return x('binm','.'+B[op],size(a[2])//8,d,n[1],adr(a[0]))
+            assert size(a[0])==size(a[2]); return f(f'(.bin .{B[op]} {size(a[2])})',d,n[1],n[0])
+        if o in('VPSLLW','VPSRLW','VPSLLD','VPSRLD','VPSLLQ','VPSRLQ'):
+            w=size(a[2]); assert size(a[1])==w; c=f'.{o[2:].lower()}'
+            return f(f'(.shi {c} {num(a[0])})' if w==512 else f'(.shil {c} {w} {num(a[0])})',n[2],n[1])
+        if o=='VPSRLDQ': assert size(a[1])==size(a[2])==128; return f(f'(.shrb {num(a[0])})',n[2],n[1])
+        if o=='VPBLENDMB': assert k(a[2]) and size(a[3])==512; return f('.blendb',n[3],n[1],n[0],n[2])
+        if o=='VPERMB' and size(a[2])<512: assert size(a[0])==size(a[1])==size(a[2]); return f(f'(.permbl {size(a[2])//8})',n[2],n[1],n[0])
+        if o in('VPERMI2B','VPMULTISHIFTQB'): assert size(a[2])==512; return f(dict(VPERMI2B='.permi2b',VPMULTISHIFTQB='.multishift')[o],n[2],n[1],n[0])
+        if o in('VPEXPANDB','VPCOMPRESSB') and z(a[0]): assert size(a[2])==512 and k(a[1]); return f(dict(VPEXPANDB='.spread',VPCOMPRESSB='.squeeze')[o],n[2],n[0],k=n[1])
+        if o=='VPOPCNTB': assert size(a[1])==512; return f('.popb',n[1],n[0])
+        if o=='VGF2P8AFFINEQB': assert num(a[0])==0 and size(a[3])==512; return f('.affine',n[3],n[2],n[1])
+        if o=='VPTERNLOGD.BCST': w=size(a[3]); return x('tern',w//8,num(a[0]),n[3],n[2],*s.tabat(a[1]))
+        if op=='VPTERNLOGQ': assert size(a[3])==512; return f(f'(.ternlogq {num(a[0])})',n[3],n[2],n[1])
+        if op=='VPTERNLOGD' and size(a[3])<512: return f(f'(.ternlogl {size(a[3])} {num(a[0])})',n[3],n[2],n[1])
+        if o=='VPCMPUB': assert num(a[0])==6 and size(a[1])==512; return x('cmp','.gtu',n[-1],f'(some {n[3]})' if len(a)==5 else 'none',n[2],n[1])
+        if o=='VPMOVB2M': return x('b2m',n[1],n[0])
+        if o=='KANDNQ': return x('kandn',n[2],n[1],n[0])
+        if o=='KNOTQ': return x('knot',n[1],n[0])
+        if o=='KORTESTQ': return x('ktst',n[1],n[0])
+        if o=='KMOVQ' and s.mem(a[0]): return x('kld',n[1],adr(a[0]))
+        if o=='KMOVQ' and s.mem(a[1]): return x('kst',adr(a[1]),n[0])
+        if o=='VMOVDQU8.Z' and size(a[2])==128: return x('ldkx',n[2],n[1],adr(a[0]))
+        if o=='VMOVDQU8': assert size(a[0])==512 and k(a[1]); return x('stk',adr(a[2]),n[1],n[0])
+        if o=='VMOVDQU64' and t: assert size(a[1])==512; return x('ldgo',64,n[1],*t)
+        if o=='VMOVDQA64' and s.mem(a[0]): assert size(a[1])==512; return x('ldal',n[1],adr(a[0]))
+        if o in('VPBROADCASTD','VPBROADCASTQ') and t: assert size(a[1])==512; return x('bcgo',dict(D=4,Q=8)[o[-1]],n[1],*t)
+        if o in('VPBROADCASTB','VPBROADCASTW','VPBROADCASTD','VPBROADCASTQ') and not s.mem(a[0]): assert size(a[1])==512; return x('bcast',dict(B=1,W=2,D=4,Q=8)[o[-1]],n[1],s.reg(a[0]))
+        if o=='VPMOVZXBQ': assert size(a[1])==512; return x('zxq',n[1],adr(a[0]))
+        if o=='NEGL': return x('negl',s.reg(a[0]))
+        if any(z(y) or k(y) for y in a) or o in('VZEROUPPER','POPCNTQ','PDEPQ'): return super().ins(o,a)
+        P=s.PLAIN; P.arg,P.saved,P.res,P.byte,P.slot,P.mem=s.arg,s.saved,s.res,s.byte,{},s.mem
+        return P.ins(o,a)
+
 class Arm64(Args):
     N=dict(zip([f'R{i}' for i in(0,1,2,3,5,6,7,8,9,10,11,12,13,14,15,16)],
       ['.'+r for r in('ax','cx','dx','bx','si','di','r8','r9','r10','r11','r12','r13','r14','r15','t1','t2')]))|dict(R19='.f2',R20='.f3',R21='.f0',R22='.f1',R23='.f4',R4='(.g 0)',R24='(.g 1)',R25='(.g 2)',R26='(.g 3)',R17='(.g 4)')

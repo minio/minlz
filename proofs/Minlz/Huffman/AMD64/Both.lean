@@ -62,15 +62,9 @@ structure Two (W : World) (A : Adrs) (P : Prog) (n k : Nat) (m : Nat → Byte) (
   cx : s.cx = o.k
   R : Sel o s
   m : s.m = put m (o.at A) c v
-/-- What a step with two values reads and writes. -/
-structure Both (W : World) (A : Adrs) (P : Prog) (ops : List Op) (m0 m : Nat → Byte) (o : Op) (v : Nat → Byte) : Prop where
-  E : Env W A P ops m0
+/-- What a step with two values reads and writes, and the table. -/
+structure Both (W : World) (A : Adrs) (P : Prog) (ops : List Op) (m0 m : Nat → Byte) (o : Op) (v : Nat → Byte) : Prop extends Huffman.Both W A P ops m0 m o v where
   T : Tab W m0
-  K : Kept W m0 m
-  fits : o.Fits P
-  M : Map W (A.blk + o.bm) o.k m0 (o.region P)
-  v : ∀ j, v j = if bit (o.region P) j = 1 then BitVec.ofNat 8 o.q else BitVec.ofNat 8 o.p
-  lt : o.k < 4294967296
 variable {v : Nat → Byte}
 theorem cctail_ok (H : Both W A P ops m0 m o v) (g : Goes W Q A P ops.length k (put m (o.at A) o.k v)) {s : St} (L : Two W A P ops.length k m o (o.k / 16 * 16) v s) : Run code W Q (code .cctail) s := by
   obtain ⟨F, dx, si, cx, R, hm⟩ := L
@@ -155,7 +149,7 @@ theorem cc_ok (E : Env W A P ops m0) (T : Tab W m0) (K : Kept W m0 m) (hk : k < 
   uc; x1; y1; x1; x1; xj h
   · exact b (by rw [fine]; omega) _ (fixed F) K
   · have M := Env.map E (o := o) (by omega)
-    have H : Both W A P ops m0 s.m o (o.val P (inner A s.m)) := ⟨E, T, K, fits, M, fun j => by simp only [Op.val, kd]; split <;> rfl, lt.2.2.2.2.2.1⟩
+    have H : Both W A P ops m0 s.m o (o.val P (inner A s.m)) := ⟨⟨E, K, fits, M, fun j => by simp only [Op.val, kd]; split <;> rfl, lt.2.2.2.2.2.1⟩, T⟩
     have g := g (fine.mpr (by omega)) _ fun _ _ _ => rfl
     x1; xr d1.1; rw [d1.2]; x1; x1; xr d2.1; rw [d2.2]; x1; x1
     yr (T.rd 8192 (by omega) (by decide))

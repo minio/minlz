@@ -21,6 +21,8 @@ structure Ops where
   extract : Nat → Nat → BV → BV
   shufd : BitVec 8 → BV → BV
   zero : BV
+  /-- What these loops do not have. -/
+  other : Zf → BV → BV → BV → BitVec 64 → BV
 def Ops.op (O : Ops) : Zf → (d a b : BV) → (k : BitVec 64) → BV
   | .bin op len, _, a, b, _ => O.bin op len a b
   | .shi op n, _, a, _, _ => O.shi op a n
@@ -37,8 +39,9 @@ def Ops.op (O : Ops) : Zf → (d a b : BV) → (k : BitVec 64) → BV
   | .zxbw, _, a, _, _ => O.zxbw a
   | .extract len n, _, a, _, _ => O.extract len n a
   | .shufd n, _, a, _, _ => O.shufd n a
+  | f, d, a, b, k => O.other f d a b k
 def std : Ops := ⟨AMD64.bin, AMD64.shi, AMD64.pick 32, AMD64.shufb, perm 8 64, perm 32 16, AMD64.sadbw, AMD64.permi2d, AMD64.ternlog, AMD64.align, zx 32, zx 16,
-  fun len n x => (el len x n).setWidth 512, AMD64.shufd, 0⟩
+  fun len n x => (el len x n).setWidth 512, AMD64.shufd, 0, Zf.op⟩
 theorem std_op (f : Zf) (d a b : BV) (k : BitVec 64) : std.op f d a b k = f.op d a b k := by cases f <;> rfl
 section
 theorem std_bin : std.bin = AMD64.bin := (rfl)

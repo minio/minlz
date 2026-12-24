@@ -92,4 +92,7 @@ theorem steps_ok {Lab : Type} {code : Lab → List (Ln Lab)} {nx ad fl : Lab} {I
         exact H' h ⟨c, cl o (List.mem_cons_self ..)⟩ fun x hx => cl x (List.mem_cons_of_mem _ hx)
     · have e : bad P (o :: l) = some 0 := by simp only [bad]; rw [ite_eq_right nf]
       exact q t (by rw [h1]; exact K) (by rw [e]; exact h2) fun h => by rw [e] at h; cases h
+/-- The comparison of the size of the scratch buffer with what is spare in it. -/
+theorem slt128 {n : Nat} (h : n < 281474976710656) : Sz.q.slt n 128 = some (decide (n < 128)) := by
+  refine congrArg some (decide_eq_decide.mpr ?_); omega
 end Minlz.Huffman

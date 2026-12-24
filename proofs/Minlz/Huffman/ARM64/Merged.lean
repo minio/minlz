@@ -63,7 +63,7 @@ theorem vvloop64_ok (H : Merge W A P ops m0 m o) (k0 : o.kind = 0) (g : ∀ c u,
     refine vvgrp_ok H k0 (by decide) (.inr ⟨by decide, .inr (.inr rfl)⟩) G fun u G => ?_
     obtain ⟨C, ax, cx, g0, c16, z, w, lt, bx, dx, n16, st⟩ := G
     have q := (n16 (by decide)).2.2.2; have pi := pop_le (n := 64) (v := u.r10)
-    have rR := H.rdR (c := c) (by omega); have rL := H.rdL (c := c) k0 (by omega); have d := dx k0
+    have rR := H.rdR (w := 16) (c := c) (by omega); have rL := H.rdL (w := 16) (c := c) k0 (by omega); have d := dx k0
     have mv := moves (a := A.arena + o.r) (l := A.arena + o.l) w (Nat.le_refl 64)
     have lL : lf A P o (c + 64) < 18446744073709551616 := by have := mv.2; unfold lf at *; omega
     x1; rw [q]
@@ -91,7 +91,7 @@ theorem cvloop64_ok (H : Merge W A P ops m0 m o) (k1 : o.kind = 1) (g : ∀ c u,
     refine cvgrp_ok H k1 (by decide) (.inr ⟨by decide, .inr (.inr rfl)⟩) G fun u G => ?_
     obtain ⟨C, ax, cx, g0, c16, z, w, lt, bx, dx, n16, st⟩ := G
     have q := (n16 (by decide)).2.2.2; have pi := pop_le (n := 64) (v := u.r10)
-    have rR := H.rdR (c := c) (by omega)
+    have rR := H.rdR (w := 16) (c := c) (by omega)
     have mv := moves (a := A.arena + o.r) (l := 0) w (Nat.le_refl 64)
     refine Run.i (by run_ok) ?_
     run_next; simp only [Nat.reducePow]; rw [q]; nw
@@ -128,7 +128,7 @@ theorem vvloop16_ok (H : Merge W A P ops m0 m o) (k0 : o.kind = 0) (g : ∀ c u,
     obtain ⟨C, ax, cx, g0, c16, z, w, lt, bx, dx, -, st⟩ := G
     refine pop_ok lt fun X => ?_
     have pi := pop_le (n := 16) (v := u.r10)
-    have rR := H.rdR (c := c) (by omega); have rL := H.rdL (c := c) k0 (by omega); have d := dx k0
+    have rR := H.rdR (w := 16) (c := c) (by omega); have rL := H.rdL (w := 16) (c := c) k0 (by omega); have d := dx k0
     have mv := moves (a := A.arena + o.r) (l := A.arena + o.l) w (Nat.le_refl 16)
     have lL : lf A P o (c + 16) < 18446744073709551616 := by have := mv.2; unfold lf at *; omega
     x1; x1; x1; x1
@@ -153,7 +153,7 @@ theorem cvloop16_ok (H : Merge W A P ops m0 m o) (k1 : o.kind = 1) (g : ∀ c u,
     obtain ⟨C, ax, cx, g0, c16, z, w, lt, bx, dx, -, st⟩ := G
     refine pop_ok lt fun X => ?_
     have pi := pop_le (n := 16) (v := u.r10)
-    have rR := H.rdR (c := c) (by omega)
+    have rR := H.rdR (w := 16) (c := c) (by omega)
     have mv := moves (a := A.arena + o.r) (l := 0) w (Nat.le_refl 16)
     x1; x1
     refine .jmp (ih (r - 16) (by omega) (c := c + 16) (by simp only [ite_true]; omega) ⟨const C, by dsimp only; omega, by dsimp only; omega, by simp only [ite_true]; omega, by omega, ?_, fun _ => by omega, st⟩)
@@ -219,7 +219,7 @@ theorem vvtail_ok (H : Merge W A P ops m0 m o) (k0 : o.kind = 0) (hk : k < ops.l
     · exact C.di
     · exact C.r8
     dsimp only at hX; rw [Nat.pow_zero, Nat.div_one] at hX
-    have rR := H.rdR (c := c) (by omega); have rL := H.rdL (c := c) k0 (by omega); have d := dx k0
+    have rR := H.rdR (w := 16) (c := c) (by omega); have rL := H.rdL (w := 16) (c := c) k0 (by omega); have d := dx k0
     rw [← bx] at rR; rw [← d] at rL
     x1
     xo rL.1
@@ -232,7 +232,7 @@ theorem vvtail_ok (H : Merge W A P ops m0 m o) (k0 : o.kind = 0) (hk : k < ops.l
       · exact const C
       · dsimp only at hj e ⊢
         rw [hZ j (by omega)]
-        exact H.value D hb (by omega) (fun i _ => by rw [bx, e]) (fun _ i _ => by rw [d, e]) (fun k1 => by omega) hj (by omega)
+        exact H.value (N := 16) D hb (by omega) (fun i _ => by rw [bx, e]) (fun _ i _ => by rw [d, e]) (fun k1 => by omega) hj (by omega)
 theorem cvtail_ok (H : Merge W A P ops m0 m o) (k1 : o.kind = 1) (hk : k < ops.length) (R : Rec m0 (A.ops + 32 * k) o) (g : Did W Q A P ops.length k m o) (b : Fails W Q A P ops.length k m0 o)
     {s : St} (L : Loop W A P ops.length k m o c s) (lt : s.g 0 < 16) : Run code W Q (code .cvtail) s := by
   obtain ⟨C, ax, cx, g0, c16, bx, dx, st⟩ := L
@@ -246,7 +246,7 @@ theorem cvtail_ok (H : Merge W A P ops m0 m o) (k1 : o.kind = 1) (hk : k < ops.l
     · exact C.di
     · exact C.r8
     dsimp only at hX; rw [Nat.pow_zero, Nat.div_one] at hX
-    have rR := H.rdR (c := c) (by omega)
+    have rR := H.rdR (w := 16) (c := c) (by omega)
     rw [← bx] at rR
     xo rR.1
     refine over_ok (d := .x3) (.inr rfl) (w := a) (b := BitVec.ofNat 8 o.p) (c' := [.jmp .mergepop]) ?_ ?_ fun Z hZ => ?_
@@ -257,7 +257,7 @@ theorem cvtail_ok (H : Merge W A P ops m0 m o) (k1 : o.kind = 1) (hk : k < ops.l
       · exact const C
       · dsimp only at hj e ⊢
         rw [hZ j (by omega)]
-        exact H.value D hb (by omega) (fun i _ => by rw [bx, e]) (fun k0 => by omega) (fun _ _ => rfl) hj (by omega)
+        exact H.value (N := 16) D hb (by omega) (fun i _ => by rw [bx, e]) (fun k0 => by omega) (fun _ _ => rfl) hj (by omega)
 
 /-! ### The beginning -/
 theorem vv_ok (E : Env W A P ops m0) (T : Tab W m0) (K : Kept W m0 m) (hk : k < ops.length) (R : Rec m0 (A.ops + 32 * k) o) (fits : o.Fits P) (kd : o.kind = 0)

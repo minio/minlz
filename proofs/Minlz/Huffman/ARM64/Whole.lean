@@ -29,8 +29,6 @@ theorem all_ok (E : Env W A P ops m0) (T : Tab W m0) (N : NatTab W m0) {b : Bufs
     (fun K hk R g b _ F hm => next_ok E K hk R b (fun fits lt _ B => kind_ok E T N K hk R fits lt g b B) F hm) (fun hk F h => more_ok E hk F h) (fun K hk F h => fail_ok E K hk F rfl h) (fun F h => done_ok E F h)
     ops (k := 0) (m := m0) (b := b) rfl (Nat.zero_add _) (fun _ _ _ => rfl) True (fun _ => H) (fun _ K r h => ⟨K, r, fun e c => h e trivial c⟩) F hm
 
-theorem slt128 {n : Nat} (h : n < 281474976710656) : Sz.q.slt n 128 = some (decide (n < 128)) := by
-  refine congrArg some (decide_eq_decide.mpr ?_); omega
 /-- **The arm64 decoder does what the specification says, on the proof's machine.** -/
 theorem exec_ok (E : Env W A P ops m0) (T : Tab W m0) (N : NatTab W m0) {b : Bufs} (H : Holds A P m0 b) {s : St} (hm : s.m = m0) :
     Run code W (Final W A P m0 ops 0 b) (code .entry) s := by

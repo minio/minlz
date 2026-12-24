@@ -11,6 +11,8 @@ def els (w : Nat) (f : Nat → BitVec w) : (n : Nat) → BitVec 512
 
 /-- "Performs a SIMD operation on the packed integers from the first source operand and second source operand", by its name without `VP`. -/
 inductive Bin | addb | addw | addd | addq | subb | subd | subq | subusb | andd | andnd | xord | maxsd | maxud | minud | sllvd | srlvd
+  -- What the functions of Huffman blocks have besides:
+  | andq | xorq | ord | maxub | sllvq | maddubsw | maddwd
   deriving DecidableEq, Repr
 /-- The size of an element, and what becomes of two: of the first and the second source, in Intel's order. -/
 def Bin.op : Bin → (w : Nat) × (BitVec w → BitVec w → BitVec w)
@@ -26,18 +28,31 @@ def Bin.op : Bin → (w : Nat) × (BitVec w → BitVec w → BitVec w)
   -- "If the unsigned integer value specified in the respective data element of the second source operand is greater than [...] 31 (for
   -- doublewords) [...], then the destination data element are written with 0."
   | .sllvd => ⟨32, fun a n => a <<< n.toNat⟩ | .srlvd => ⟨32, fun a n => a >>> n.toNat⟩
+  | .andq => ⟨64, (· &&& ·)⟩ | .xorq => ⟨64, (· ^^^ ·)⟩ | .ord => ⟨32, (· ||| ·)⟩
+  | .maxub => ⟨8, fun a b => if b.toNat < a.toNat then a else b⟩
+  | .sllvq => ⟨64, fun a n => if n.toNat < 64 then a <<< n.toNat else 0⟩
+  -- "Multiplies vertically each unsigned byte of the first source operand [...] with the corresponding signed byte of the second source operand
+  -- [...], producing intermediate signed 16-bit integers. Each adjacent pair of signed words is added and the saturated result is packed".
+  | .maddubsw => ⟨16, fun a b =>
+    let w := (a.extractLsb' 0 8).toNat * (b.extractLsb' 0 8).toInt + (a.extractLsb' 8 8).toNat * (b.extractLsb' 8 8).toInt
+    BitVec.ofInt 16 (if w < -32768 then -32768 else if 32767 < w then 32767 else w)⟩
+  -- "Multiplies the individual signed words of the first source operand by the corresponding signed words of the second source operand, producing
+  -- temporary signed, doubleword results. The adjacent doubleword results are then summed and stored in the destination operand."
+  | .maddwd => ⟨32, fun a b => BitVec.ofInt 32 ((a.extractLsb' 0 16).toInt * (b.extractLsb' 0 16).toInt + (a.extractLsb' 16 16).toInt * (b.extractLsb' 16 16).toInt)⟩
 /-- Shifts by an immediate. -/
-inductive Shi | sllq | srld | srlw
+inductive Shi | sllq | srld | srlw | sllw | slld | srlq
   deriving DecidableEq, Repr
 def Shi.op : Shi → (w : Nat) × (BitVec w → Nat → BitVec w)
   | .sllq => ⟨64, (· <<< ·)⟩ | .srld => ⟨32, (· >>> ·)⟩ | .srlw => ⟨16, (· >>> ·)⟩
+  | .sllw => ⟨16, (· <<< ·)⟩ | .slld => ⟨32, (· <<< ·)⟩ | .srlq => ⟨64, (· >>> ·)⟩
 /-- Compares of bytes into a mask: `VPTESTMB` ("the bitwise logical AND [...] Each bit of the result is set to 1 if the bitwise AND of the
 corresponding elements of the first and second src operands is non-zero"), `VPTESTNMB` (if it is zero), `VPCMPEQB`, and `VPCMPUB` with the
-predicate 5, NLT. -/
-inductive Cmp | testm | testnm | eq | geu
+predicates 5, NLT, and 6, NLE. -/
+inductive Cmp | testm | testnm | eq | geu | gtu
   deriving DecidableEq, Repr
 def Cmp.op : Cmp → BitVec 8 → BitVec 8 → Bool
   | .testm, a, b => a &&& b != 0 | .testnm, a, b => a &&& b == 0 | .eq, a, b => a == b | .geu, a, b => decide (b.toNat ≤ a.toNat)
+  | .gtu, a, b => decide (b.toNat < a.toNat)
 
 
 /-- How many bits of `k` below `i` are 1. -/
@@ -68,6 +83,27 @@ def shufd (n : BitVec 8) (x : BitVec 512) : BitVec 512 := els 32 (fun i => el 32
 /-- The value `v` in every element. -/
 def all (w : Nat) (v : BitVec w) : BitVec 512 := els w (fun _ => v) (512 / w)
 def cmpb (op : Cmp) (k : BitVec 64) (x y : BitVec 512) : BitVec 64 := bits fun i => op.op (el 8 x i) (el 8 y i) && k.getLsbD i
+/-- `VPERMI2B`: 128 bytes, of which bit 6 of the index chooses `y`. -/
+def permi2b (c x y : BitVec 512) : BitVec 512 :=
+  els 8 (fun j => let i := (el 8 c j).toNat % 128; if i < 64 then el 8 x i else el 8 y (i - 64)) 64
+/-- `VPMULTISHIFTQB`: byte `j` of each quadword is 8 bits of that quadword of `x`, from the bit on that the low 6 bits of the byte of `c` name, and
+going around at its end. -/
+def multishift (c x : BitVec 512) : BitVec 512 :=
+  els 8 (fun j => let q := el 64 x (j / 8); (q.rotateRight ((el 8 c j).toNat % 64)).setWidth 8) 64
+/-- The bytes of `x`, in order, at the places where `k` has a 1, and those of `d` elsewhere. -/
+def spread (k : BitVec 64) (d x : BitVec 512) : BitVec 512 := els 8 (fun i => if k.getLsbD i then el 8 x (ones k i) else el 8 d i) 64
+/-- The places below `n` where `k` has a 1. -/
+def places (k : BitVec 64) (n : Nat) : List Nat := (List.range n).filter k.getLsbD
+/-- The bytes of `x` at the places where `k` has a 1, in a row from the lowest place on, and those of `d` above them. -/
+def squeeze (k : BitVec 64) (d x : BitVec 512) : BitVec 512 := els 8 (fun i => match (places k 64)[i]? with | some j => el 8 x j | none => el 8 d i) 64
+/-- How many bits of each byte are 1. -/
+def popb (x : BitVec 512) : BitVec 512 := els 8 (fun i => BitVec.ofNat 8 ((List.range 8).countP (el 8 x i).getLsbD)) 64
+/-- `VGF2P8AFFINEQB` with the immediate 0: bit `i` of a byte is the parity of the byte of `x` and byte `7 - i` of the quadword of `m`. -/
+def affine (x m : BitVec 512) : BitVec 512 := els 8 (fun j => els8 fun i =>
+  (List.range 8).countP (el 8 x j &&& el 8 m (j / 8 * 8 + (7 - i))).getLsbD % 2 == 1) 64
+where els8 (f : Nat → Bool) : BitVec 8 := (els 1 (fun i => BitVec.ofBool (f i)) 8).setWidth 8
+/-- The top bits of the bytes. -/
+def tops (x : BitVec 512) : BitVec 64 := bits fun i => (el 8 x i).getLsbD 7
 def pdep (v k : BitVec 64) : BitVec 64 := bits fun i => k.getLsbD i && v.getLsbD (ones k i)
 
 /-- An instruction whose operands are all registers. `Zf.op f d a b k` is the new value of the destination, from its old one, the two sources
@@ -100,6 +136,27 @@ inductive Zf
   | extract (len n : Nat)
   /-- `VPSHUFD xmm1, xmm2, imm8` -/
   | shufd (n : BitVec 8)
+  -- What the functions of Huffman blocks have besides:
+  /-- `op zmm1 {k1}, zmm2, zmm3`, and with `{z}`, on bytes: where the bit of `k` is 0, the byte stays, or becomes 0. -/
+  | bink (op : Bin) (zero : Bool)
+  /-- `shi`, on vectors of `len` bits; and `VPSRLDQ xmm1, xmm2, imm8`: "shifts the destination operand (first operand) to the right by the number of
+  bytes specified in the count operand (second operand)". -/
+  | shil (op : Shi) (len n : Nat) | shrb (n : Nat)
+  /-- `VPBLENDMB zmm1 {k1}, zmm2, zmm3`: "Blend byte/word integer vector zmm2 and zmm3 using control mask": `b` where the bit is 1, and `a` where not. -/
+  | blendb
+  /-- `VPERMB` on vectors of `n` bytes. -/
+  | permbl (n : Nat)
+  /-- `VPERMI2B zmm1, zmm2, zmm3`: the indices are in the destination. -/
+  | permi2b
+  /-- `VPMULTISHIFTQB zmm1, zmm2, zmm3`: "selects eight unaligned bytes from each input qword element of the second source operand (the third
+  operand) [...] based on the control in the first source operand". -/
+  | multishift
+  /-- `VPEXPANDB zmm1 {k1}, zmm2` and `VPCOMPRESSB zmm1 {k1}, zmm2`, without `{z}`: the other bytes stay. -/
+  | spread | squeeze
+  /-- `VPOPCNTB zmm1, zmm2`, and `VGF2P8AFFINEQB zmm1, zmm2, zmm3, 0`. -/
+  | popb | affine
+  /-- `VPTERNLOGD` and `VPTERNLOGQ` do the same without a mask; on vectors of `len` bits. -/
+  | ternlogl (len : Nat) (n : BitVec 8) | ternlogq (n : BitVec 8)
   deriving DecidableEq, Repr
 def Zf.op : Zf → (d a b : BitVec 512) → (k : BitVec 64) → BitVec 512
   | .bin op len, _, a, b, _ => AMD64.bin op len a b
@@ -117,4 +174,17 @@ def Zf.op : Zf → (d a b : BitVec 512) → (k : BitVec 64) → BitVec 512
   | .zxbw, _, a, _, _ => zx 16 a
   | .extract len n, _, a, _, _ => (el len a n).setWidth 512
   | .shufd n, _, a, _, _ => AMD64.shufd n a
+  | .bink op zero, d, a, b, k => pick 8 k (AMD64.bin op 512 a b) (if zero then 0 else d)
+  | .shil op len n, _, a, _, _ => low len (AMD64.shi op a n)
+  | .shrb n, _, a, _, _ => low 128 a >>> (8 * n)
+  | .blendb, _, a, b, k => pick 8 k b a
+  | .permbl n, _, a, b, _ => perm 8 n a b
+  | .permi2b, d, a, b, _ => AMD64.permi2b d a b
+  | .multishift, _, a, b, _ => AMD64.multishift a b
+  | .spread, d, a, _, k => AMD64.spread k d a
+  | .squeeze, d, a, _, k => AMD64.squeeze k d a
+  | .popb, _, a, _, _ => AMD64.popb a
+  | .affine, _, a, b, _ => AMD64.affine a b
+  | .ternlogl len n, d, a, b, _ => low len (AMD64.ternlog n d a b)
+  | .ternlogq n, d, a, b, _ => AMD64.ternlog n d a b
 end Minlz.AMD64

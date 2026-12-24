@@ -1,4 +1,5 @@
 import Minlz.Huffman.AMD64.Exact
+import Minlz.Huffman.AMD64.Rank
 import Minlz.Huffman.AMD64.Code
 /-! The Huffman decoder on amd64: how a step begins and ends, and the step that copies. -/
 namespace Minlz.Huffman.AMD64
@@ -16,6 +17,7 @@ structure Fixed (W : World) (A : Adrs) (P : Prog) (n k : Nat) (s : St) : Prop wh
   f1 : s.f1 = P.room
 /-- What `Fixed` says of a state holds of a later one, too. -/
 macro "fixed" F:term:max : term => `(⟨($F).di, ($F).bx, ($F).r13, ($F).r8, ($F).f0, ($F).f1⟩)
+theorem Fixed.same {W : World} {A : Adrs} {P : Prog} {n k : Nat} {s u : St} (F : Fixed W A P n k s) (S : Same s u) : Fixed W A P n k u := ⟨S.di.trans F.di, S.bx.trans F.bx, S.r13.trans F.r13, S.r8.trans F.r8, S.f0.trans F.f0, S.f1.trans F.f1⟩
 abbrev Goes (W : World) (Q : St → Prop) (A : Adrs) (P : Prog) (n k : Nat) (m' : Nat → Byte) : Prop := Huffman.Goes code W Q .advance (Fixed W A P n k) m'
 abbrev Did (W : World) (Q : St → Prop) (A : Adrs) (P : Prog) (n k : Nat) (m : Nat → Byte) (o : Op) : Prop := Huffman.Did code W Q .advance (Fixed W A P n k) A P m o
 abbrev Fails (W : World) (Q : St → Prop) (A : Adrs) (P : Prog) (n k : Nat) (m0 : Nat → Byte) (o : Op) : Prop := Huffman.Fails code W Q .fail (Fixed W A P n k) P m0 o

@@ -16,6 +16,14 @@ structure Merge (W : World) (A : Adrs) (P : Prog) (ops : List Op) (m0 m : Nat �
   r : o.r + o.k ≤ P.room
   l : o.kind = 0 → o.l + o.k ≤ P.room
   lt : o.k < 4294967296
+/-- What a step with one of two values for each bit reads and writes. -/
+structure Both (W : World) (A : Adrs) (P : Prog) (ops : List Op) (m0 m : Nat → Byte) (o : Op) (v : Nat → Byte) : Prop where
+  E : Env W A P ops m0
+  K : Kept W m0 m
+  fits : o.Fits P
+  M : Map W (A.blk + o.bm) o.k m0 (o.region P)
+  v : ∀ j, v j = if bit (o.region P) j = 1 then BitVec.ofNat 8 o.q else BitVec.ofNat 8 o.p
+  lt : o.k < 4294967296
 /-- Where the next values of the children are, after `c` values of the step. -/
 abbrev rt (A : Adrs) (P : Prog) (o : Op) (c : Nat) : Nat := A.arena + o.r + ones (o.region P) c
 abbrev lf (A : Adrs) (P : Prog) (o : Op) (c : Nat) : Nat := A.arena + o.l + (c - ones (o.region P) c)
@@ -37,11 +45,11 @@ variable {c : Nat}
 theorem Merge.kept (H : Merge W A P ops m0 m o) {m' : Nat → Byte} (S : Stored A P m o c m') (hc : c ≤ o.k) : Kept W m0 m' := by
   obtain ⟨v, -, rfl⟩ := S; exact (H.E.out H.fits).kept H.K hc
 theorem Merge.mapE (H : Merge W A P ops m0 m o) : Map W (A.blk + o.bm) o.k m0 (o.region P) := Env.map H.E H.map
-/-- 16 bytes at a child's next value can be read, as the last 128 bytes of the scratch buffer are spare. -/
-theorem Merge.rdR (H : Merge W A P ops m0 m o) (h : c < o.k) : Rd W (rt A P o c) 16 ∧ rt A P o c + 16 < 281474976710656 := by
+/-- Up to 128 bytes at a child's next value can be read, as the last 128 bytes of the scratch buffer are spare. -/
+theorem Merge.rdR (H : Merge W A P ops m0 m o) (h : c < o.k) {w : Nat} (hw : w ≤ 128 := by decide) : Rd W (rt A P o c) w ∧ rt A P o c + w < 281474976710656 := by
   have := H.r; have := H.E.arena; have := H.E.top; have := ones_le (f := o.region P) (n := c)
   unfold Prog.room at *; unfold rt; exact ⟨.inl (.inr (.inl (by omega))), by omega⟩
-theorem Merge.rdL (H : Merge W A P ops m0 m o) (k0 : o.kind = 0) (h : c < o.k) : Rd W (lf A P o c) 16 ∧ lf A P o c + 16 < 281474976710656 := by
+theorem Merge.rdL (H : Merge W A P ops m0 m o) (k0 : o.kind = 0) (h : c < o.k) {w : Nat} (hw : w ≤ 128 := by decide) : Rd W (lf A P o c) w ∧ lf A P o c + w < 281474976710656 := by
   have := H.l k0; have := H.E.arena; have := H.E.top; have := ones_le (f := o.region P) (n := c)
   unfold Prog.room at *; unfold lf; exact ⟨.inl (.inr (.inl (by omega))), by omega⟩
 /-- A child's value that is still to come was not overwritten. -/
@@ -71,9 +79,9 @@ theorem Merge.left (H : Merge W A P ops m0 m o) (C : o.Clear P) (k0 : o.kind = 0
   · rw [ite_eq_left d] at f ⊢; omega
   · rw [ite_eq_right d] at f ⊢; replace C := C (by omega)
     have := (C.1 k0).1; omega
-/-- The values that a merge picks are right. -/
-theorem Merge.value (H : Merge W A P ops m0 m o) {v R L : Nat → Byte} {n w : Nat} (C : o.Clear P) {e : Nat} (B : Bits (o.region P) e n w) (n16 : n ≤ 16)
-    (hR : ∀ i, i < 16 → R i = put m (o.at A) c v (rt A P o e + i)) (hL : o.kind = 0 → ∀ i, i < 16 → L i = put m (o.at A) c v (lf A P o e + i))
+/-- The values that a merge picks are right, where the code has the next `N` ones of each child. -/
+theorem Merge.value (H : Merge W A P ops m0 m o) {v R L : Nat → Byte} {n w N : Nat} (C : o.Clear P) {e : Nat} (B : Bits (o.region P) e n w) (n16 : n ≤ N)
+    (hR : ∀ i, i < N → R i = put m (o.at A) c v (rt A P o e + i)) (hL : o.kind = 0 → ∀ i, i < N → L i = put m (o.at A) c v (lf A P o e + i))
     (hp : o.kind = 1 → ∀ i, L i = BitVec.ofNat 8 o.p) {j : Nat} (hj : j < n) (hk : e + j < o.k) (he : c ≤ e := by exact Nat.le_refl _) : two R L w j = o.val P (inner A m) (e + j) := by
   have h := B.ones (j := j) (by omega); have p := pop_le (n := j) (v := w); have b := B j hj; have l := ones_le (f := o.region P) (n := e)
   unfold two; rw [b]

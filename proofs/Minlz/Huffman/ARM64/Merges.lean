@@ -124,7 +124,7 @@ theorem vvput_ok (H : Merge W A P ops m0 m o) (k0 : o.kind = 0) {N i : Nat} (hi 
     (x1 : ∀ j, j < 16 → (s.x1 j).toNat = pick (s.r10 / 2 ^ i) j) (x2 : ∀ j, j < 16 → s.x2 j = 240 - s.x1 j) (r14 : (s.r14 + i) % 18446744073709551616 = lf A P o (c + i)) (r15 : s.r15 = rt A P o (c + i))
     {c' : List (Ln Lab)} (g : ∀ u, Grp W A P ops.length k m o N c (i + 16) u → Run code W Q c' u) : Run code W Q (vvput i ++ c') s := by
   obtain ⟨C, ax, cx, g0, c16, z, w, lt, bx, dx, n16, st⟩ := G
-  have rR := H.rdR (c := c + i) (by omega); have rL := H.rdL (c := c + i) k0 (by omega)
+  have rR := H.rdR (w := 16) (c := c + i) (by omega); have rL := H.rdL (w := 16) (c := c + i) k0 (by omega)
   have out := H.E.out H.fits; have top := H.E.outTop H.fits
   rw [← r15] at rR
   have ea : ((((s.r14 + 0 + i : Nat) : Int) - ((0 : Nat) : Int)) % 18446744073709551616).toNat = lf A P o (c + i) := by omega
@@ -155,7 +155,7 @@ def vvgrp (i : Nat) : List (Ln Lab) := ixI i ++ ([.i (.vop .sub 16 .x2 (.v 25) .
 theorem vvgrp_ok (H : Merge W A P ops m0 m o) (k0 : o.kind = 0) {N i : Nat} (hi : i + 16 ≤ N) (h : i = 0 ∨ N ≠ 16 ∧ (i = 16 ∨ i = 32 ∨ i = 48)) {s : St} (G : Grp W A P ops.length k m o N c i s)
     {c' : List (Ln Lab)} (g : ∀ u, Grp W A P ops.length k m o N c (i + 16) u → Run code W Q c' u) : Run code W Q (vvgrp i ++ c') s := by
   have ⟨C, ax, cx, g0, c16, z, w, lt, bx, dx, n16, st⟩ := G
-  have rR := H.rdR (c := c) (by omega); have rL := H.rdL (c := c) k0 (by omega); have lR := H.rdR (c := c + i) (by omega); have lL := H.rdL (c := c + i) k0 (by omega)
+  have rR := H.rdR (w := 16) (c := c) (by omega); have rL := H.rdL (w := 16) (c := c) k0 (by omega); have lR := H.rdR (w := 16) (c := c + i) (by omega); have lL := H.rdL (w := 16) (c := c + i) k0 (by omega)
   have d := dx k0; have mv := moves (a := A.arena + o.r) (l := A.arena + o.l) w (show i ≤ N by omega)
   have pi := pop_le (n := i) (v := s.r10)
   unfold vvgrp; simp only [List.append_assoc]
@@ -195,7 +195,7 @@ theorem cvput_ok (H : Merge W A P ops m0 m o) (k1 : o.kind = 1) {N i : Nat} (hi 
     (x1 : ∀ j, j < 16 → (s.x1 j).toNat = pick (s.r10 / 2 ^ i) j) (r15 : s.r15 = rt A P o (c + i))
     {c' : List (Ln Lab)} (g : ∀ u, Grp W A P ops.length k m o N c (i + 16) u → Run code W Q c' u) : Run code W Q (cvput ++ c') s := by
   obtain ⟨C, ax, cx, g0, c16, z, w, lt, bx, dx, n16, st⟩ := G
-  have rR := H.rdR (c := c + i) (by omega)
+  have rR := H.rdR (w := 16) (c := c + i) (by omega)
   have out := H.E.out H.fits; have top := H.E.outTop H.fits
   rw [← r15] at rR
   unfold cvput; simp only [List.cons_append, List.nil_append]
@@ -214,7 +214,7 @@ theorem cvput_ok (H : Merge W A P ops m0 m o) (k1 : o.kind = 1) {N i : Nat} (hi 
 theorem cvgrp_ok (H : Merge W A P ops m0 m o) (k1 : o.kind = 1) {N i : Nat} (hi : i + 16 ≤ N) (h : i = 0 ∨ N ≠ 16 ∧ (i = 16 ∨ i = 32 ∨ i = 48)) {s : St} (G : Grp W A P ops.length k m o N c i s)
     {c' : List (Ln Lab)} (g : ∀ u, Grp W A P ops.length k m o N c (i + 16) u → Run code W Q c' u) : Run code W Q (cvgrp i ++ c') s := by
   have ⟨C, ax, cx, g0, c16, z, w, lt, bx, dx, n16, st⟩ := G
-  have rR := H.rdR (c := c) (by omega); have lR := H.rdR (c := c + i) (by omega)
+  have rR := H.rdR (w := 16) (c := c) (by omega); have lR := H.rdR (w := 16) (c := c + i) (by omega)
   have mv := moves (a := A.arena + o.r) (l := 0) w (show i ≤ N by omega)
   have pi := pop_le (n := i) (v := s.r10)
   unfold cvgrp; simp only [List.append_assoc]
