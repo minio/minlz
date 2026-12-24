@@ -60,7 +60,7 @@ def ztext : Zi → String
   | .loada d m => "i " ++ s!"vmovdqa64 {z d}, {ptr 64}{m.addr}"
   | .loadkx d m a => "i " ++ s!"vmovdqu8 {z d 128}\{{k m}}" ++ "{z}" ++ s!", {ptr 16}{a.addr}" | .storek m q a => "i " ++ s!"vmovdqu8 {ptr 64}{m.addr}\{{k q}}, {z a}"
   | .zxbqm d m => "i " ++ s!"vpmovzxbq {z d}, {ptr 8}{m.addr}" | .kload d m => "i " ++ s!"kmovq {k d}, {ptr 8}{m.addr}" | .kstore m a => "i " ++ s!"kmovq {ptr 8}{m.addr}, {k a}"
-  | .kandn d a b => "i " ++ s!"kandnq {k d}, {k a}, {k b}" | .knot d a => "i " ++ s!"knotq {k d}, {k a}" | .kortest a b => "i " ++ s!"kortestq {k a}, {k b}" | .b2m d a => "i " ++ s!"vpmovb2m {k d}, {z a}"
+  | .kandn d a b => "i " ++ s!"kandnq {k d}, {k a}, {k b}" | .kor d a b => "i " ++ s!"korq {k d}, {k a}, {k b}" | .kxor d a b => "i " ++ s!"kxorq {k d}, {k a}, {k b}" | .knot d a => "i " ++ s!"knotq {k d}, {k a}" | .kortest a b => "i " ++ s!"kortestq {k a}, {k b}" | .b2m d a => "i " ++ s!"vpmovb2m {k d}, {z a}"
 def vbName : Vb → String
   | .minub => "vpminub" | .maxub => "vpmaxub" | .cmpeqb => "vpcmpeqb" | .sadbw => "vpsadbw" | .srlw _ => "vpsrlw" | .packuswb => "vpackuswb" | .subusb => "vpsubusb" | .maddubsw => "vpmaddubsw"
 def text : VI → String
@@ -97,6 +97,8 @@ def dump {L : Type} (fn : String) (w : L → String) (ls : List L) (lay : Lay) (
 #eval Minlz.Listing.all cpu dump
 #eval Minlz.Listing.counts dump "AVX2" reprStr Minlz.Simd.Count.AMD64.Lab.all 32 Minlz.Simd.Count.AMD64.code
 #eval Minlz.Listing.records dump "AVX2" reprStr Minlz.Simd.Count.AMD64.Record.Lab.all 32 Minlz.Simd.Count.AMD64.Record.code
+#eval Minlz.Listing.counts dump "AVX512" reprStr Minlz.Simd.Count.AVX512.Lab.all 0 Minlz.Simd.Count.AVX512.code
+#eval Minlz.Listing.records dump "AVX512" reprStr Minlz.Simd.Count.AVX512.Record.Lab.all 0 Minlz.Simd.Count.AVX512.Record.code
 open Minlz.Simd.AMD64 in
 #eval do
   for (f, flat) in [("", false), ("Flat", true)] do

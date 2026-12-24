@@ -8,14 +8,13 @@ open _root_.Minlz.AMD64 (el els el_els els_bit el_vec)
 set_option linter.unusedSimpArgs false
 
 /-! ### Elements -/
-theorem low_all {x : BitVec 512} : AMD64.low 512 x = x := by simp [AMD64.low]
 theorem addb_at {x y : BitVec 512} {j : Nat} (h : j < 64) : el 8 (AMD64.bin .addb 512 x y) j = el 8 x j + el 8 y j := by
-  rw [AMD64.bin, low_all]; exact el_els (w := 8) (n := 64) (f := fun i => el 8 x i + el 8 y i) (by decide) (by decide) h
+  rw [AMD64.bin, low_512]; exact el_els (w := 8) (n := 64) (f := fun i => el 8 x i + el 8 y i) (by decide) (by decide) h
 theorem addw_at {x y : BitVec 512} {j : Nat} (h : j < 32) : el 16 (AMD64.bin .addw 512 x y) j = el 16 x j + el 16 y j := by
-  rw [AMD64.bin, low_all]; exact el_els (w := 16) (n := 32) (f := fun i => el 16 x i + el 16 y i) (by decide) (by decide) h
+  rw [AMD64.bin, low_512]; exact el_els (w := 16) (n := 32) (f := fun i => el 16 x i + el 16 y i) (by decide) (by decide) h
 theorem andq_at {x y : BitVec 512} {j : Nat} (h : j < 32) : el 16 (AMD64.bin .andq 512 x y) j = el 16 x j &&& el 16 y j := by
   have e : el 64 (AMD64.bin .andq 512 x y) (j / 4) = el 64 x (j / 4) &&& el 64 y (j / 4) := by
-    rw [AMD64.bin, low_all]; exact el_els (w := 64) (n := 8) (f := fun i => el 64 x i &&& el 64 y i) (by decide) (by decide) (by omega)
+    rw [AMD64.bin, low_512]; exact el_els (w := 64) (n := 8) (f := fun i => el 64 x i &&& el 64 y i) (by decide) (by decide) (by omega)
   have a : ∀ z : BitVec 512, el 16 z j = (el 64 z (j / 4)).extractLsb' (16 * (j % 4)) 16 := fun z => by rw [AMD64.el_el (by omega), el]; congr 1; omega
   rw [a, a x, a y, e]; exact BitVec.extractLsb'_and ..
 theorem srlw_at {x : BitVec 512} {n j : Nat} (h : j < 32) : el 16 (AMD64.shi .srlw x n) j = el 16 x j >>> n :=
@@ -99,10 +98,6 @@ theorem Sum.row (C : Const z) (S : Sum A k a m z) (ha : a < 31) (h12 : z' 12 = z
 
 /-! ### The rows -/
 variable {W : World} {Q : St → Prop} {c' : List (Ln Lab)}
-/-- One instruction on registers, whose result gets a name. -/
-theorem reg_ok {f : AMD64.Zf} {d x y : Fin 32} {k : Fin 8} {s : St} (g : ∀ v, v = f.op (s.zs.z d) (s.zs.z x) (s.zs.z y) (s.zs.k k) → Run code W Q c' { s with zs := s.zs.setz d v }) :
-    Run code W Q (.i (.avx (.reg f d x y k)) :: c') s := .i trivial (g _ rfl)
-macro "zg" v:ident h:ident : tactic => `(tactic| (refine reg_ok fun $v $h => ?_; simp only [AMD64.Zf.op, z_setz, k_setk, z_setk, k_setz, Fin.isValue, Fin.reduceEq, reduceIte] at $h:ident))
 /-- 8 bytes, each as a bit of a quadword. -/
 theorem flagI {d : Fin 32} {o : Nat} {s : St} (hd : (5 : Fin 32) ≠ d) (h5 : s.zs.z 5 = AMD64.all 64 1#64) (h : Rd W (s.r11 + o) 8) (lt : s.r11 + o < W64)
     (g : ∀ v, (∀ q, q < 64 → lanes v q = times (fun i => s.m (s.r11 + o + i)) 8 q) → Run code W Q c' { s with zs := s.zs.setz d v }) :
@@ -116,9 +111,6 @@ theorem flagI {d : Fin 32} {o : Nat} {s : St} (hd : (5 : Fin 32) ≠ d) (h5 : s.
 theorem low9 : ∀ r : Fin 32, r.val < 9 → r ≠ 10 ∧ r ≠ 11 ∧ r ≠ 12 ∧ r ≠ 13 ∧ r ≠ 14 ∧ r ≠ 15 ∧ r ≠ 16 ∧ r ≠ 17 ∧ r ≠ 18 ∧ r ≠ 19 ∧ r ≠ 20 ∧ r ≠ 21 ∧ r ≠ 22 ∧ r ≠ 23 := by decide
 /-- Nothing that stays has changed. -/
 macro "cz" C:term:max : tactic => `(tactic| exact ($C).of fun r h => by have := low9 r h; simp only [z_setz, z_setk, this, ne_eq, ite_false])
-theorem same_trans {s t u : St} : ∀ {l : List R}, Same l s t → Same l t u → Same l s u
-  | [], _, _ => trivial
-  | _ :: _, ⟨a, b⟩, ⟨c, d⟩ => ⟨c.trans a, same_trans b d⟩
 /-- What the rows leave alone. -/
 def Keeps (s t : St) : Prop := Same [.ax, .bx, .dx, .si, .di, .r8, .r9, .r10, .r12, .r13, .r14, .t2] s t ∧ t.m = s.m
 theorem inner_ok {N : Nat} (rd : ∀ i, i + 8 ≤ 64 * N → Rd W (A + i) 8) (top : A + 64 * N < 281474976710656) : ∀ (c : Nat) {k a : Nat} {s : St}, 0 < c → s.cx = c → s.r11 = A + 64 * k → k + c ≤ N → a + c ≤ 31 →
@@ -172,7 +164,7 @@ theorem Sum.fold (C : Const z) (S : Sum A k a m z) (hk : k ≤ 256) (h : ∀ r :
   unfold part at a ⊢; rw [e, h 14 (by simp), h 15 (by simp), h 16 (by simp)]; omega
 theorem zero_bit {p : Nat} : (0 : BitVec 512).getLsbD p = false := BitVec.getLsbD_zero
 theorem xor_self {x : BitVec 512} : AMD64.bin .xorq 512 x x = 0 := by
-  rw [AMD64.bin, low_all]
+  rw [AMD64.bin, low_512]
   refine AMD64.ext_el (w := 64) (n := 8) (by decide) (by decide) fun i hi => ?_
   refine (el_els (w := 64) (n := 8) (f := fun i => el 64 x i ^^^ el 64 x i) (by decide) (by decide) hi).trans (BitVec.xor_self.trans ?_)
   apply BitVec.eq_of_getLsbD_eq; intro j hj
@@ -184,8 +176,6 @@ theorem Words.start (S : Words A k m z) (h : ∀ r : Fin 32, r ≠ 17 → z' r =
   refine ⟨fun q hq => ?_, fun q hq => by rw [e]; exact Nat.zero_le _⟩
   have := S q hq; unfold part at *
   rw [e, h 12 (by decide), h 13 (by decide), h 14 (by decide), h 15 (by decide), h 16 (by decide)]; omega
-/-- The smaller one of two, as `CMOVLT` picks it. -/
-theorem slt_min {a b : Nat} (ha : a < 9223372036854775808) (hb : b < 9223372036854775808) : (if (a + 9223372036854775808) % W64 < (b + 9223372036854775808) % W64 then a else b) = min a b := by split <;> omega
 theorem outer_ok {N : Nat} (rd : ∀ i, i + 8 ≤ 64 * N → Rd W (A + i) 8) (top : A + 64 * N < 281474976710656) (hN : N ≤ 256) : ∀ (n : Nat) {k : Nat} {s : St}, N - k = n → 0 < n → k ≤ N → s.r10 = n → s.r11 = A + 64 * k →
     Const s.zs.z → Words A k s.m s.zs.z → (∀ u, Same [.ax, .bx, .dx, .si, .di, .r8, .r9, .r12, .r13, .r14, .t2] s u → u.m = s.m → Const u.zs.z → Words A N u.m u.zs.z → Run code W Q ((code .histcinner).drop 43) u) →
     Run code W Q (code .histcouter) s := by

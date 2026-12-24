@@ -1,4 +1,4 @@
-import Minlz.Simd.Count.Record
+import Minlz.Simd.Count.Begin
 import Minlz.Simd.Count.AMD64.Blocks
 /-! The four AVX2 functions that count the streams of a chunk and leave the numbers in its record, on the proof's machine. -/
 namespace Minlz.Simd.Count.AMD64.Record
@@ -237,35 +237,6 @@ theorem esc_end {t : St} {r : Nat} (trt : t.rt = r) (E : Record.Env W m0 .esc C 
   exact .ret ⟨Record.esc_final hg hn rfl top (by simp only [puts, tm]), trt⟩
 
 /-! ### The whole functions -/
-theorem bad_ok {s : St} {r : Nat} (hr : s.rt = r) (E : Record.Env W m0 g C B len) (h : g ≠ .tok) (hg : ¬ Record.goes m0 g C len) (ax : s.ax = C) (hm : s.m = m0) :
-    Run (Record.code g) W (fun t => Record.Final m0 g C B len t.m ∧ t.rt = r) (Record.code g .bad) s := by
-  have x1 := E.xlo; have x2 := E.xhi; have ct := E.ctop
-  have e : Record.code g .bad = [.i (.stn ⟨.ax, none, 224, 0, .x1⟩ 0), .ret] := by cases g <;> first | exact absurd rfl h | rfl
-  rw [e]
-  xf ax
-  exact .ret ⟨.no hg (by cases g <;> simp [Part.sets]) (by rw [hm]), hr⟩
-/-- What the later three functions begin with: whether the function goes on, and then its stream and how many bytes to count. -/
-theorem open_ok {s : St} {r : Nat} (hr : s.rt = r) {c : List (Ln Lab)} (E : Record.Env W m0 g C B len) (h : g ≠ .tok) (hm : s.m = m0)
-    (k : ∀ t, Record.goes m0 g C len → t.ax = C → t.m = m0 → t.cx = B → t.dx = Record.num m0 g C → t.rt = r → Run (Record.code g) W (fun t => Record.Final m0 g C B len t.m ∧ t.rt = r) c t) :
-    Run (Record.code g) W (fun t => Record.Final m0 g C B len t.m ∧ t.rt = r) (.i (.arg .ax (.p 0)) :: .i (.cmpmi ⟨.ax, none, 224, 0, .x1⟩ g.before) :: .jcc .ne .bad :: .i (.ld 8 .dx ⟨.ax, none, g.need, 0, .x1⟩) ::
-      .i (.cmpr8 .dx ⟨.ax, none, g.at + 8, 0, .x1⟩) :: .jcc .a .bad :: .i (.ld 8 .cx ⟨.ax, none, g.at, 0, .x1⟩) :: c) s := by
-  have x1 := E.xlo; have x2 := E.xhi; have ct := E.ctop; have arg := E.arg
-  have a72 : g.at ≤ 72 := by cases g <;> decide
-  have n184 : g.need ≤ 184 := by cases g <;> decide
-  refine Run.i trivial ?_; run_next
-  rw [arg]
-  xf hm
-  xj h1
-  · exact bad_ok hr E h (fun a => h1 (a.1.resolve_left h)) rfl rfl
-  xf hm
-  xf hm
-  rw [E.size]
-  xj h2
-  · exact bad_ok hr E h (fun a => by have := a.2; simp only [Record.num] at this; omega) rfl rfl
-  xf hm
-  rw [E.base]
-  exact k _ ⟨.inr h1, by simp only [Record.num]; omega⟩ rfl rfl rfl rfl hr
-
 theorem tok_ok {s : St} {r : Nat} (hr : s.rt = r) (E : Record.Env W m0 .tok C B len) (hm : s.m = m0) : Run (Record.code .tok) W (fun t => Record.Final m0 .tok C B len t.m ∧ t.rt = r) (Record.code .tok .entry) s := by
   have x1 := E.xlo; have x2 := E.xhi; have ct := E.ctop
   have b0 := E.base; have b8 := E.size; dsimp only [Part.at] at b0 b8; rw [Nat.add_zero] at b0
@@ -280,21 +251,21 @@ theorem tok_ok {s : St} {r : Nat} (hr : s.rt = r) (E : Record.Env W m0 .tok C B 
     ⟨zeros, const, const, const, const, const, flag_zero ones, tot_zero zeros, tot_zero zeros, tot_zero zeros, tot_zero zeros⟩ rfl rfl (fun x => by cases x) fun t V K _ => tok_end (K.rt.trans hr) E K.ax K.m V
 theorem ll_ok {s : St} {r : Nat} (hr : s.rt = r) (E : Record.Env W m0 .ll C B len) (hm : s.m = m0) : Run (Record.code .ll) W (fun t => Record.Final m0 .ll C B len t.m ∧ t.rt = r) (Record.code .ll .entry) s := by
   have shi := E.shi; have top := E.top
-  refine open_ok hr E (by decide) hm fun t hg ax hm cx dx hr => ?_
+  refine Record.open_ok (bad := Lab.bad) rfl hr E (by decide) hm fun t hg ax hm cx dx hr => ?_
   have nl := hg.2
   iterate 11 xv
   exact stream_ok (b := true) (f := fun k => m0 (B + k)) ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ ll_does E.slo (by omega) (by omega) (fun k _ => by dsimp only; rw [hm])
     ⟨zeros, const, const, flag_zero ones, tot_zero zeros, tot_zero zeros⟩ cx dx (fun _ => rfl) fun t V K N => ll_end (K.rt.trans hr) E hg rfl (K.ax.trans ax) (K.m.trans hm) V N
 theorem off_ok {s : St} {r : Nat} (hr : s.rt = r) (E : Record.Env W m0 .off C B len) (hm : s.m = m0) : Run (Record.code .off) W (fun t => Record.Final m0 .off C B len t.m ∧ t.rt = r) (Record.code .off .entry) s := by
   have shi := E.shi; have top := E.top
-  refine open_ok hr E (by decide) hm fun t hg ax hm cx dx hr => ?_
+  refine Record.open_ok (bad := Lab.bad) rfl hr E (by decide) hm fun t hg ax hm cx dx hr => ?_
   have nl := hg.2
   iterate 13 xv
   exact stream_ok (b := true) (f := fun k => m0 (B + k)) ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ off_does E.slo (by omega) (by omega) (fun k _ => by dsimp only; rw [hm])
     ⟨zeros, const, const, const, flag_zero ones, tot_zero zeros⟩ cx dx (fun _ => rfl) fun t V K N => off_end (K.rt.trans hr) E hg rfl (K.ax.trans ax) (K.m.trans hm) V N
 theorem esc_ok {s : St} {r : Nat} (hr : s.rt = r) (E : Record.Env W m0 .esc C B len) (hm : s.m = m0) : Run (Record.code .esc) W (fun t => Record.Final m0 .esc C B len t.m ∧ t.rt = r) (Record.code .esc .entry) s := by
   have shi := E.shi; have top := E.top
-  refine open_ok hr E (by decide) hm fun t hg ax hm cx dx hr => ?_
+  refine Record.open_ok (bad := Lab.bad) rfl hr E (by decide) hm fun t hg ax hm cx dx hr => ?_
   have nl := hg.2
   iterate 2 xv
   exact stream_ok (b := false) (f := fun k => m0 (B + k)) ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ esc_does E.slo (by omega) (by omega) (fun k _ => by dsimp only; rw [hm])

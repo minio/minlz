@@ -136,26 +136,29 @@ theorem tok_loop (E : Env W B (32 * N) 25) : ∀ (d i : Nat) (s : St), N - i = d
 /-! ### The whole functions -/
 /-- How amd64 gives its counts. -/
 def form : Form := ⟨2, 4, true⟩
+theorem Res4.post {f : Nat → Byte} {n : Nat} {t : St} (h : Res4 W f n t) : Post form .tok W f n t := ⟨h.sum, h.lit.trans (twice _ _), h.rep.trans (odds _ _), fun o => h.esc.trans (escBits_ok o), h.ok⟩
+theorem Res2.ll {f : Nat → Byte} {n : Nat} {t : St} (h : Res2 id (one (· = 33)) (LLOk f n) W f n t) : Post form .ll W f n t := ⟨h.sum, h.cnt, h.ok⟩
+theorem Res2.off {f : Nat → Byte} {n : Nat} {t : St} (h : Res2 (· / 8) (one (· / 8 = 0)) (SymOk f n) W f n t) : Post form .off W f n t := ⟨by
+  have := bits_sum f n; have := h.sum; have := h.cnt
+  change t.rt + le t.m W.xlo 8 = _; omega, h.ok⟩
 theorem run (g : Fn) (E : Env W B (32 * N) (8 * (g.outs form - 1) + 1)) (s : St) (hm : s.m = m0) :
     Run (code g) W (Post form g W (fun k => m0 (B + k)) (32 * N)) (code g .entry) s := by
   have a0 := E.a0; have a1 := E.a1; have top := E.top; have pos : 0 < N := by have := E.pos; omega
   cases g
   case tok =>
-    refine mono (P := Res4 W (fun k => m0 (B + k)) (32 * N)) (fun t ⟨a, b, c, d, e⟩ => ⟨a, b.trans (twice _ _), c.trans (odds _ _), fun h => d.trans (escBits_ok h), e⟩) ?_
+    refine mono (P := Res4 W (fun k => m0 (B + k)) (32 * N)) (fun _ => Res4.post) ?_
     uc
     iterate 24 xv
     rw [a0, a1]; nw
     refine .jmp (tok_loop E _ 0 _ rfl pos ⟨rfl, by dsimp only; omega, hm⟩ ⟨zeros, const, const, const, const, const, flag_zero ones, tot_zero zeros, tot_zero zeros, tot_zero zeros, tot_zero zeros⟩)
   case ll =>
-    refine mono (P := Res2 id (one (· = 33)) (LLOk (fun k => m0 (B + k)) (32 * N)) W (fun k => m0 (B + k)) (32 * N)) (fun t ⟨a, b, c⟩ => ⟨a, b, c⟩) ?_
+    refine mono (P := Res2 id (one (· = 33)) (LLOk (fun k => m0 (B + k)) (32 * N)) W (fun k => m0 (B + k)) (32 * N)) (fun _ => Res2.ll) ?_
     uc
     iterate 13 xv
     rw [a0, a1]; nw
     exact .jmp (ll_loop E _ 0 _ rfl pos ⟨rfl, by dsimp only; omega, hm⟩ ⟨zeros, const, const, flag_zero ones, tot_zero zeros, tot_zero zeros⟩)
   case off =>
-    refine mono (P := Res2 (· / 8) (one (· / 8 = 0)) (SymOk (fun k => m0 (B + k)) (32 * N)) W (fun k => m0 (B + k)) (32 * N)) (fun t ⟨a, b, c⟩ => ⟨by
-      have := bits_sum (fun k => m0 (B + k)) (32 * N)
-      change t.rt + le t.m W.xlo 8 = _; omega, c⟩) ?_
+    refine mono (P := Res2 (· / 8) (one (· / 8 = 0)) (SymOk (fun k => m0 (B + k)) (32 * N)) W (fun k => m0 (B + k)) (32 * N)) (fun _ => Res2.off) ?_
     uc
     iterate 16 xv
     rw [a0, a1]; nw

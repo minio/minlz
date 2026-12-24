@@ -1,27 +1,13 @@
 import Minlz.Huffman.AMD64.Tac
 import Minlz.Huffman.Steps
 import Minlz.Huffman.AVX512.Code
-import Minlz.Elements
+import Minlz.Zmm
 /-! The Huffman decoder with AVX-512: how a step begins and ends. -/
 namespace Minlz.Huffman.AVX512
 open Minlz.Asm
 set_option linter.unusedSimpArgs false
 variable {W : World} {A : Adrs} {P : Prog} {ops : List Op} {n k : Nat} {m0 m : Nat → Byte} {Q : St → Prop} {o : Op}
 
-/-- One instruction, whose bounds `omega` proves. -/
-macro "z1" : tactic => `(tactic|
-  (refine Run.i ?_ ?_
-   · first | exact trivial | (dsimp only [ok, Z.ok, Y.ok, Wr, Rd, St.set, St.get, St.setz, St.setk, St.src, St.fl, St.idx, Sc.mul, St.ea]; nw; omega)
-   dsimp only [next, Z.next, Y.next, St.set, St.get, St.setz, St.setk, St.src, St.fl, St.idx, Sc.mul, St.ea, Sz.opd, Sz.res]
-   nw))
-/-- One instruction, of which `h` says that it is allowed. -/
-macro "zo" h:term : tactic => `(tactic|
-  (refine Run.i ?_ ?_
-   · dsimp only [ok, Z.ok, Y.ok, Wr, Rd, St.set, St.get, St.setz, St.setk, St.src, St.fl, St.idx, Sc.mul, St.ea]; nw; exact $h
-   dsimp only [next, Z.next, Y.next, St.set, St.get, St.setz, St.setk, St.src, St.fl, St.idx, Sc.mul, St.ea, Sz.opd, Sz.res]
-   nw))
-/-- One load, from a buffer that is only read. -/
-macro "zr" h:term : tactic => `(tactic| zo Or.inr (Or.inr $h))
 
 /-- The registers that all steps leave alone. -/
 structure Fixed (A : Adrs) (P : Prog) (n k : Nat) (s : St) : Prop where

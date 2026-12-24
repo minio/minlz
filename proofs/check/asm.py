@@ -253,8 +253,8 @@ class Avx512(Amd64):
     """The loops with AVX-512, whose vectors and masks are apart from the others, and whose frame begins with arrays of 8 bytes, `arr` of them."""
     N={k:v for k,v in Amd64.N.items() if k[0] not in 'XY'}|{f'{t}{i}':str(i) for t in 'XYZ' for i in range(32)}|{f'K{i}':str(i) for i in range(8)}
     BIN='VPADDB VPADDW VPADDD VPADDQ VPSUBB VPSUBD VPSUBQ VPSUBUSB VPANDD VPANDND VPXORD VPMAXSD VPMAXUD VPMINUD VPSLLVD VPSRLVD'.split()
-    def __init__(s,arr,*a):
-        super().__init__(*a); s.slot={f'{8*(arr+i)}(SP)':x for i,x in enumerate([f'.f{i}' for i in range(5)]+[f'(.g {i})' for i in range(8)])}
+    def __init__(s,arr,*a,**k):
+        super().__init__(*a,**k); s.slot={f'{8*(arr+i)}(SP)':x for i,x in enumerate([f'.f{i}' for i in range(5)]+[f'(.g {i})' for i in range(8)])}
     def ins(s,o,a):
         adr,n=s.adr,[s.N.get(x) for x in a]; size=lambda x:dict(X=128,Y=256,Z=512)[x[0]]; z=lambda x:x[0] in 'XYZ' and x in s.N; k=lambda x:x[0]=='K' and x in s.N
         f=lambda f,d,a,b='0',k='0':f'.avx (.reg {f} {d} {a} {b} {k})'
@@ -299,7 +299,7 @@ class Avx512(Amd64):
 class Kernel512(Avx512):
     """The Huffman code with AVX-512: `Avx512`, what it has besides, and the steps with numbers of `Avx2`. Its frame has no slots."""
     PLAIN=Avx2(('x',))
-    def __init__(s,*a): super().__init__(0,*a); s.slot={}; s.tabs={k.split('<>')[0].strip('·$').split('+')[0]:i for k,i in s.tab.items()}
+    def __init__(s,*a,**k): super().__init__(0,*a,**k); s.slot={}; s.tabs={k.split('<>')[0].strip('·$').split('+')[0]:i for k,i in s.tab.items()}
     def tabat(s,o):
         """The table and the offset of `name<>+8(SB)`."""
         m=re.fullmatch(r'·?(\w+)(?:<>)?\+(\d+)\(SB\)',o); return m and m[1] in s.tabs and (s.tabs[m[1]],int(m[2]))
@@ -329,7 +329,7 @@ class Kernel512(Avx512):
         if op=='VPTERNLOGD' and size(a[3])<512: return f(f'(.ternlogl {size(a[3])} {num(a[0])})',n[3],n[2],n[1])
         if o=='VPCMPUB': assert num(a[0])==6 and size(a[1])==512; return x('cmp','.gtu',n[-1],f'(some {n[3]})' if len(a)==5 else 'none',n[2],n[1])
         if o=='VPMOVB2M': return x('b2m',n[1],n[0])
-        if o=='KANDNQ': return x('kandn',n[2],n[1],n[0])
+        if o in('KANDNQ','KORQ','KXORQ'): return x(o[:-1].lower(),n[2],n[1],n[0])
         if o=='KNOTQ': return x('knot',n[1],n[0])
         if o=='KORTESTQ': return x('ktst',n[1],n[0])
         if o=='KMOVQ' and s.mem(a[0]): return x('kld',n[1],adr(a[0]))

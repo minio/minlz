@@ -8,8 +8,6 @@ open _root_.Minlz.AMD64 (el els el_els els_bit el_vec)
 set_option linter.unusedSimpArgs false
 variable {W : World} {Q : St → Prop} {m0 m r f g : Nat → Byte} {R B n nr nb thr c z : Nat} {G : Option Nat} {l : Bool}
 
-theorem bits_bit {f : Nat → Bool} {i : Nat} (h : i < 64) : (AMD64.bits f).getLsbD i = f i := by
-  rw [AMD64.bits, BitVec.getLsbD_setWidth, els_bit 1 _ (by decide) 64 _ (by decide), Nat.div_one, Nat.mod_one]; simp [h]
 
 /-! ### Bytes that a mask picks, in a row -/
 theorem places_at {k : BitVec 64} : ∀ {n j : Nat}, j < n → k.getLsbD j = true → (AMD64.places k n)[AMD64.ones k j]? = some j
@@ -126,12 +124,6 @@ theorem Sofar.start : Sofar (rk m0 R n) thr R B n G l 0 m0 :=
   ⟨fun j _ hj => (pad_in (n := n) (r := fun j => m0 (R + j)) hj).symm, fun _ _ j hj => absurd hj (Nat.not_lt_zero _), fun _ j hj => absurd hj (Nat.not_lt_zero _), fun i hi => absurd hi (by omega)⟩
 
 /-! ### Machine -/
-theorem z_setz {z : Zs} {r x : Fin 32} {v : BitVec 512} : (z.setz r v).z x = if x = r then v else z.z x := rfl
-theorem k_setk {z : Zs} {r x : Fin 8} {v : BitVec 64} : (z.setk r v).k x = if x = r then v else z.k x := rfl
-theorem z_setk {z : Zs} {r : Fin 8} {v : BitVec 64} : (z.setk r v).z = z.z := rfl
-theorem k_setz {z : Zs} {r : Fin 32} {v : BitVec 512} : (z.setz r v).k = z.k := rfl
-/-- What vectors and masks are after several steps. -/
-macro "zv" : tactic => `(tactic| simp only [z_setz, k_setk, z_setk, k_setz, Fin.isValue, Fin.reduceEq, reduceIte])
 /-- What the code may read and write. -/
 structure In (W : World) (R B n nb thr : Nat) : Prop where
   rd : ∀ a w, R ≤ a → a + w ≤ R + n → Rd W a w
@@ -145,8 +137,6 @@ theorem thr_all {a : Nat} (h : a % 256 = thr) {j : Nat} (hj : j < 64) : (el 8 (A
 /-- 64 ranks, and the last ones with 0 after them, as a load gives them. -/
 theorem load_at (h : ∀ j, c ≤ j → j < n → m (R + j) = rk m0 R n j) (hc : c + 64 ≤ n) {a : Nat} (ha : a = R + c) {j : Nat} (hj : j < 64) : el 8 (vec 64 fun i => m (a + i)) j = rk m0 R n (c + j) := by
   rw [el_vec hj, ite_eq_left hj, ha, Nat.add_assoc]; exact h _ (by omega) (by omega)
-theorem all_at {j : Nat} (hj : j < 64) (h : (BitVec.allOnes 64).getLsbD j = false) {p : Prop} : p := by
-  rw [BitVec.getLsbD_allOnes, decide_eq_true hj] at h; cases h
 theorem last_at (h : ∀ j, c ≤ j → j < n → m (R + j) = rk m0 R n j) (hc : c + z = n) {k : BitVec 64} (lo : Low k z) {a : Nat} (ha : a = R + c) {j : Nat} (hj : j < 64) :
     el 8 (els 8 (fun i => if k.getLsbD i = true then m (a + i) else 0) 64) j = rk m0 R n (c + j) := by
   rw [el_els (by decide) (by decide) hj, lo j hj]

@@ -10,8 +10,6 @@ variable {W : World} {A : Adrs} {P : Prog} {ops : List Op} {k : Nat} {m0 m : Nat
 /-! ### Masks -/
 theorem mask_bit {w i : Nat} : (BitVec.ofNat 64 w).getLsbD i = true ↔ i < 64 ∧ w / 2 ^ i % 2 = 1 := by
   rw [BitVec.getLsbD_ofNat, ← Nat.toNat_testBit]; cases w.testBit i <;> simp
-theorem kset8 {v : Nat} : BitVec.ofNat 64 (v % 256 ^ 8) = BitVec.ofNat 64 v := by
-  apply BitVec.eq_of_toNat_eq; rw [BitVec.toNat_ofNat, BitVec.toNat_ofNat]; omega
 theorem ones_succ (k : BitVec 64) (i : Nat) : AMD64.ones k (i + 1) = AMD64.ones k i + if k.getLsbD i = true then 1 else 0 := by
   unfold AMD64.ones; rw [List.range_succ, List.countP_append]; rfl
 theorem ones_pop {w : Nat} : ∀ {i : Nat}, i ≤ 64 → AMD64.ones (BitVec.ofNat 64 w) i = pop i w
@@ -30,10 +28,6 @@ theorem ones_not {a b : BitVec 64} : ∀ {n : Nat}, (∀ i, i < n → a.getLsbD 
 theorem pop_all {w z n : Nat} (h : w < 2 ^ z) (hz : z ≤ n) : pop n w = pop z w := by
   obtain ⟨i, rfl⟩ := Nat.le.dest hz
   rw [pop_split, Nat.div_eq_of_lt h, pop_zero, Nat.add_zero]
-/-- A mask with the low `z` bits. -/
-def Low (k : BitVec 64) (z : Nat) : Prop := ∀ i, i < 64 → k.getLsbD i = decide (i < z)
-theorem low_ok {z : Nat} : Low (BitVec.ofNat 64 (18446744073709551615 % 2 ^ z)) z := fun i hi => by
-  rw [BitVec.getLsbD_ofNat, show 18446744073709551615 = 2 ^ 64 - 1 from rfl, Nat.testBit_mod_two_pow, Nat.testBit_two_pow_sub_one]; simp [hi]
 /-- A store by such a mask. -/
 theorem putk_low {m : Nat → Byte} {a z : Nat} {k : BitVec 64} {v f : Nat → Byte} (h : Low k z) (hz : z ≤ 64) (e : ∀ i, i < z → v i = f i) : putk m a 64 k.getLsbD v = put m a z f := by
   funext i; simp only [putk, put]

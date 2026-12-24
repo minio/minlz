@@ -2,14 +2,14 @@
 """Prints the functions that count what the streams of a SIMD block use, from asm_amd64.s or decode-simd_arm64.s, as Lean data, in the terms of Minlz/Machine.lean:
 one step for each instruction. Refuses what it does not know. check.py compares what is printed with the machine code that Go links.
 
-Usage: gen_count.py AVX2 asm_amd64.s, or gen_count.py NEON decode-simd_arm64.s, or, for the functions that take Go's record of a chunk,
-gen_count.py AVX2 asm_amd64.s decode-simd.go, or gen_count.py NEON decode-simd-count_arm64.s decode-simd.go"""
+Usage: gen_count.py AVX2 asm_amd64.s, or AVX512 for AVX2, or gen_count.py NEON decode-simd_arm64.s, or, for the functions that take Go's record of a chunk,
+gen_count.py AVX2 asm_amd64.s decode-simd.go, or AVX512 for AVX2, or gen_count.py NEON decode-simd-count_arm64.s decode-simd.go"""
 import os,re,sys
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from asm import Amd64,Arm64,fields,flatten,lines,parse
+from asm import Amd64,Arm64,Kernel512,fields,flatten,lines,parse
 # The results of each function, after its two arguments, and what the blocks are called here.
 RESULTS=dict(Tok=('out','lit','rep','esc','ok'),LL=('sum','esc','ok'),Off=('sum','zeros','ok'))
-KIND=dict(AVX2=(Amd64,'AMD64',{}),NEON=(Arm64,'ARM64',dict(Off=('bits','ok'))))
+KIND=dict(AVX2=(Amd64,'AMD64',{}),AVX512=(Kernel512,'AVX512',{}),NEON=(Arm64,'ARM64',dict(Off=('bits','ok'))))
 def show(kind,path):
     A,_,other=KIND[kind]; order=None; r=[]
     for f,res in (RESULTS|other).items():

@@ -353,7 +353,7 @@ theorem zsim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (
     dsimp only; cases e : zreg r with
     | lo q => rw [e] at d hr; rw [ite_eq_left (of_decide_eq_true d), ← hr]; exact c
     | hi q => rw [e] at d hr; rw [ite_eq_right (by simpa using d)]; exact hr
-  | kandn d a b => cases t; exact ⟨_, rfl, h.setk l0 (by rw [hk, hk])⟩
+  | kandn d a b | kor d a b | kxor d a b => cases t; exact ⟨_, rfl, h.setk l0 (by rw [hk, hk])⟩
   | knot d a => cases t; exact ⟨_, rfl, h.setk l0 (by rw [hk])⟩
   | b2m d a => cases t; exact ⟨_, rfl, h.setk l0 (by rw [hz])⟩
   | ktst a b =>

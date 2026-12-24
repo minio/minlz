@@ -76,7 +76,7 @@ inductive Z
   -- What the functions of Huffman blocks have besides:
   /-- Masks: `b` and not `a`, not `a`, the top bits of the bytes of `a`, and 8 bytes of memory. `ktst` says whether `a or b` is 0, and with the carry, whether it
   has no 0. -/
-  | kandn (d a b : Fin 8) | knot (d a : Fin 8) | b2m (d : Fin 8) (a : Fin 32) | kld (d : Fin 8) (a : Adr) | kst (a : Adr) (k : Fin 8) | ktst (a b : Fin 8)
+  | kandn (d a b : Fin 8) | kor (d a b : Fin 8) | kxor (d a b : Fin 8) | knot (d a : Fin 8) | b2m (d : Fin 8) (a : Fin 32) | kld (d : Fin 8) (a : Adr) | kst (a : Adr) (k : Fin 8) | ktst (a b : Fin 8)
   /-- `op` on vectors of `8 * w` bits, whose second source is memory; and `ternlog`, whose third is 4 bytes, `o` bytes after the start of table `t`, in all places. -/
   | binm (op : AMD64.Bin) (w : Nat) (d a : Fin 32) (m : Adr) | tern (w : Nat) (n : BitVec 8) (d a : Fin 32) (t o : Nat)
   /-- `ldg` and `bcg`, `o` bytes after the start of the table. -/
@@ -440,6 +440,8 @@ def Zs.setk (s : Zs) (d : Fin 8) (v : BitVec 64) : Zs := { s with k := fun r => 
   | .sta o r => { s with zs := { s.zs with a := put s.zs.a o 64 (AMD64.el 8 (s.zs.z r)) } }
   | .vzero => { s with zs := { s.zs with z := fun r => if r.val < 16 then (s.zs.z r).setWidth 128 |>.setWidth 512 else s.zs.z r } }
   | .kandn d a b => s.setk d (~~~ s.zs.k a &&& s.zs.k b)
+  | .kor d a b => s.setk d (s.zs.k a ||| s.zs.k b)
+  | .kxor d a b => s.setk d (s.zs.k a ^^^ s.zs.k b)
   | .knot d a => s.setk d (~~~ s.zs.k a)
   | .b2m d a => s.setk d (AMD64.tops (s.zs.z a))
   | .kld d a => s.setk d (BitVec.ofNat 64 (le s.m (s.ea a) 8))

@@ -20,8 +20,8 @@ they are given: not one byte past a buffer.
   `NoEsc`), and for arm64 the four batched ones for NEON (`simdExecBatchNEON`, with `Flat` and `Delta`). They leave in `dst` what
   the operations output, or say that one of them is not valid.
 - **The functions that count what the streams of a SIMD block use**: `simdTokStats`, `simdLLStats` and `simdOffStats`, each with the
-  suffix `AVX2` or `NEON`.
-- **The check that there is room**. `simdCountTok`, `simdCountLL`, `simdCountOffc` and `simdCountEsc`, with the suffix `AVX2` or `NEON`,
+  suffix `AVX2`, `AVX512` or `NEON`.
+- **The check that there is room**. `simdCountTok`, `simdCountLL`, `simdCountOffc` and `simdCountEsc`, with the suffix `AVX2`, `AVX512` or `NEON`,
   count all that a chunk's streams use. `simdRunAVX2`, with `Flat`, `Delta` and `NoEsc`, `simdRunAVX512`, with the same and `Esc`, and
   `simdRunNEON`, with `Flat` and `Delta`, compare the counts with their slices before they run the operations. They leave out those that end too close to the end of `dst`,
   and run none if something does not fit. No count that Go code adds up or compares can make these loops write outside `dst`.
@@ -46,7 +46,7 @@ How well an encoder compresses is not proved: one that always gives up would sat
 `check/unproved.txt` names every other assembly function, and `check.py` fails if there is one that it does not name. The ones that
 matter most:
 
-- the older loops for AVX-512, `simdExecAVX512` and those like it, and the functions that count for them. Go code still uses them for
+- the older loops for AVX-512, `simdExecAVX512` and those like it. Go code still uses them for
   some blocks with a dictionary, and `simdRunAVX512` for all blocks without one;
 - the other functions that decompress the streams of a SIMD block;
 - everything about dictionaries, and about searching.
@@ -90,7 +90,7 @@ A proof is worth no more than the statement it proves. Lean checks everything el
   `Counts` describes is not proved. The loops that check it are given slices, and assume that the record's counts are right if it says
   that all four streams are counted, and that Go has set the first byte of a block to 0 if its literals are differences. Those for AVX-512 read 4 bytes of the repeat offset, and
   assume that it is less than 2^32: Go gives them an offset of the block, less than 2^25, or that of a dictionary, at most 128 KB. The counting functions
-  whose names end in `Stats` and the vector size get a whole number of vectors, at least one; Go counts the rest. `Fit`
+  whose names end in `Stats` and the vector size get a whole number of vectors, at least one, and those for AVX-512 at least one byte; Go counts the rest. `Fit`
   says how full the streams of a SIMD encoder may be, and its table has only positions that it has passed.
 - What the instructions do: the models of x86-64 and arm64 in [pyca/verified-garbage](https://github.com/pyca/verified-garbage),
   which `check.py` fetches at the commit that it names. The instructions that they lack (`VI` and `VC`, in the `Vg.lean` of each
@@ -132,7 +132,7 @@ both architectures. What is specific to an architecture is only that its instruc
 | `Minlz/Decode`, `Minlz/Encode` | Plain blocks. `Encode/Fast`, `Mid` and `Better` are the main loops of the three levels, each for all of its sizes, and `Encode/Level.lean` is what they share |
 | `Minlz/Simd` | The loops for SIMD blocks. Each architecture has its own proof, as the loops differ, and `Op.lean`, `Env.lean`, `Abi.lean` and, for the check of the room, `Run.lean` and `RunAbi.lean` are what they share |
 | `Minlz/Simd/AVX512` | The loops for AVX-512, which work out up to 64 operations at once and then copy. Their check of the room is that of the AVX2 loops, and so is its proof |
-| `Minlz/Simd/Count` | The functions that count. Each architecture has its own loops, and `Sums.lean` has the arithmetic on lanes that they share |
+| `Minlz/Simd/Count` | The functions that count. AVX2, AVX-512 and NEON have their own loops. `Sums.lean` has the arithmetic on lanes that they share, and `Record.lean` and `Begin.lean` what those that take a chunk's record do |
 | `Minlz/Simd/Encode` | The encoders of SIMD blocks: one proof for all levels and sizes and both architectures |
 | `Minlz/Huffman` | The Huffman decoder and encoder. What the merges, splits and packed codes are is in `Merge.lean`, `Unpack.lean`, `Part.lean` and `Pack.lean`. The run over all steps of the decoder is in `Steps.lean`, and what its steps read and write in `Merging.lean`, `Vertical.lean` and `Natural.lean`: both architectures share these, and `AMD64` and `ARM64` have the proofs about their code |
 | `Minlz/Link.lean`, `LinkBits.lean`, `Bits.lean`, `Cpu.lean` | That the small model is a true picture of a CPU: what the two architectures share |

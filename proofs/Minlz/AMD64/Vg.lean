@@ -202,6 +202,8 @@ def ztrans (L : Lay) : Z → Option VI
   | .sta o n => if o % 8 = 0 then some (.avx (.store 64 (spOp (L.base + o)) (zreg n))) else none
   | .vzero => some (.vg (.vop .vzeroupper))
   | .kandn d a b => some (.avx (.kandn (kreg d) (kreg a) (kreg b)))
+  | .kor d a b => some (.avx (.kor (kreg d) (kreg a) (kreg b)))
+  | .kxor d a b => some (.avx (.kxor (kreg d) (kreg a) (kreg b)))
   | .knot d a => some (.avx (.knot (kreg d) (kreg a)))
   | .b2m d a => some (.avx (.b2m (kreg d) (zreg a)))
   | .kld d a => do some (.avx (.kload (kreg d) (← adr a)))

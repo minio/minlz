@@ -28,7 +28,6 @@ theorem all_byte {v : BitVec 32} {c : Byte} (h : ∀ i, i < 4 → v.extractLsb' 
   rw [a, el]; congr 1; omega
 theorem Const.top {z : Fin 32 → BitVec 512} (C : Const z) {j : Nat} (hj : j < 64) : el 8 (z 2) j = 0xC0#8 ∧ el 8 (z 3) j = 0x40#8 ∧ el 8 (z 4) j = 0x80#8 := by
   rw [C.b3, C.b1, C.b2]; exact ⟨all_byte (by decide) hj, all_byte (by decide) hj, all_byte (by decide) hj⟩
-theorem cmp_bit {op : AMD64.Cmp} {k : BitVec 64} {x y : BitVec 512} {j : Nat} (hj : j < 64) : (AMD64.cmpb op k x y).getLsbD j = (op.op (el 8 x j) (el 8 y j) && k.getLsbD j) := bits_bit hj
 theorem ones_bit {j : Nat} (hj : j < 64) : (BitVec.allOnes 64).getLsbD j = true := by rw [BitVec.getLsbD_allOnes, decide_eq_true hj]
 /-- The four masks. Bytes that `K` leaves out are 0. -/
 theorem masks4 {z : Fin 32 → BitVec 512} (C : Const z) {K : BitVec 64} {x t : BitVec 512} (hK : ∀ j, j < 64 → K.getLsbD j = false → el 8 x j = 0) (ht : t = AMD64.bin .andd 512 x (z 2)) :

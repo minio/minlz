@@ -58,6 +58,8 @@ inductive Zi
   | kload (d : KReg) (m : MemOp) | kstore (m : MemOp) (a : KReg)
   /-- `KANDNQ k1, k2, k3`: "Performs a bitwise AND NOT between the vector mask k2 and the vector mask k3", `NOT k2` and `k3`; and `KNOTQ k1, k2`. -/
   | kandn (d a b : KReg) | knot (d a : KReg)
+  /-- `KORQ k1, k2, k3` and `KXORQ k1, k2, k3`: the "bitwise OR" and the "bitwise XOR between the vector mask k2 and the vector mask k3". -/
+  | kor (d a b : KReg) | kxor (d a b : KReg)
   /-- `KORTESTQ k1, k2`: ZF is set if the OR of the two is 0, and CF if it is all ones. "The OF, SF, AF, and PF flags are set to 0." -/
   | kortest (a b : KReg)
   /-- `VPMOVB2M k, zmm`: "Sets each bit in k1 to 1 or 0 based on the value of the most significant bit of the corresponding byte in zmm1." -/
@@ -116,6 +118,8 @@ def zexec : Zi → State → Option State
   | .kload d m, s => (s.load64 (s.ea m)).map (s.setK d)
   | .kstore m a, s => s.store64 (s.ea m) (s.kreg a)
   | .kandn d a b, s => some (s.setK d (~~~ s.kreg a &&& s.kreg b))
+  | .kor d a b, s => some (s.setK d (s.kreg a ||| s.kreg b))
+  | .kxor d a b, s => some (s.setK d (s.kreg a ^^^ s.kreg b))
   | .knot d a, s => some (s.setK d (~~~ s.kreg a))
   | .kortest a b, s =>
     let v := s.kreg a ||| s.kreg b
