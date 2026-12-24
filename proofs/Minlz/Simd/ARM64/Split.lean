@@ -21,7 +21,6 @@ structure Tl (c : Chunk) (p : Pos) (k0 K : Nat) (s : St) : Prop where
   r12 : s.r12 = (upto c K).bit
   g2 : s.g 2 + (upto c k0).len = (upto c K).len + p.len
 
-theorem at_byte {m : Nat → Byte} {a B i : Nat} {v : Byte} (hm : m = m0) (h : a = B + i) (hv : m0 (B + i) = v) : le m a 1 = v.toNat := by rw [hm, h, le_one, hv]
 /-- The table has how many raw bits a symbol has. -/
 theorem Tabs.bits (T : Tabs W m0) {s : Nat} (h : 1 ≤ s) (h' : s ≤ 175) : le m0 (W.glob 0 + 8 * s) 8 / 2 ^ 32 % 2 ^ 8 = symBits s := by
   have q1 := symBase_lt h'
@@ -29,15 +28,7 @@ theorem Tabs.bits (T : Tabs W m0) {s : Nat} (h : 1 ≤ s) (h' : s ≤ 175) : le 
   have q3 := Nat.pow_pos (n := symBits s) (show 0 < 2 by decide)
   rw [T.offv s h h']; omega
 
-/-- The load of a byte of a stream, or of a number of the table: the address is in a buffer, and `v` is what is there. -/
-macro "xq" r:term "," v:term : tactic => `(tactic| (
-  refine Run.i ?_ ?_
-  · run_ok; try simp only [Fin.isValue, Fin.reduceEq, ite_true, ite_false]
-    nw; exact .inr (.inr $r)
-  run_next; try simp only [Fin.isValue, Fin.reduceEq, ite_true, ite_false]
-  nw; rw [$v:term]))
-
-theorem split_ok (E : Run.Env W m0 A L C n k0) (H : A.Has m0 c) (T : Tabs W m0) (v : Valid c n) (Z : Fits W L c n) (hp : p.len ≤ W.hi - W.lo) (big : (upto c n).len < 2305843009213693952)
+theorem split_ok (E : Run.Env W m0 A L C n k0) (H : A.Has m0 c) (T : Tabs W m0) (v : Valid c n) (Z : Fits L c n) (hp : p.len ≤ W.hi - W.lo) (big : (upto c n).len < 2305843009213693952)
     (k : ∀ K s, k0 ≤ K → K ≤ n → (K = k0 ∨ (upto c K).len + p.len + 64 ≤ W.hi - W.lo + (upto c k0).len) → Fx W A C k0 p s → Hd (upto c k0) s → Tl c p k0 K s → s.m = m0 →
       Asm.Run (code true f d) W Q (code true f d .splitdone) s) :
     ∀ K, k0 ≤ K → K ≤ n → ∀ s, Fx W A C k0 p s → Hd (upto c k0) s → Ptrs A s → Tl c p k0 K s → s.m = m0 → Asm.Run (code true f d) W Q (code true f d .splitloop) s := by
@@ -70,11 +61,7 @@ theorem split_ok (E : Run.Env W m0 A L C n k0) (H : A.Has m0 c) (T : Tabs W m0) 
     have lc := litLen_cases g; have mc := matchLen_cases (c := c) (q := upto c i) gt
     dsimp only at lc
     have hs := g.sym
-    have e1 : (upto c (i + 1)).ll = (upto c i).ll + (c.tok i).toNat / 2 % 2 := by rw [upto_succ]; rfl
-    have e2 : (upto c (i + 1)).sym = if (c.tok i).toNat % 2 = 1 then (upto c i).sym else (upto c i).sym + 1 := by rw [upto_succ]; rfl
-    have e3 : (upto c (i + 1)).esc = (matchLen c (c.tok i).toNat (upto c i)).2 := by rw [upto_succ]; rfl
-    have e4 : (upto c (i + 1)).bit = if (c.tok i).toNat % 2 = 1 then (upto c i).bit else (upto c i).bit + symBits (c.sym (upto c i).sym).toNat := by rw [upto_succ]; rfl
-    have e5 : (upto c (i + 1)).len = (upto c i).len + (litLen c (c.tok i).toNat (upto c i)).1 + (matchLen c (c.tok i).toNat (upto c i)).1 := by rw [upto_succ]; rfl
+    obtain ⟨e1, e2, e3, e4, e5, _⟩ := upto_step c i
     replace ih := ih hi (by omega)
     generalize ht : (c.tok i).toNat = t at *
     have next : ∀ s, Fx W A C k0 p s → Hd (upto c k0) s → Ptrs A s → Tl c p k0 i s → s.m = m0 → Asm.Run (code true f d) W Q (code true f d .splitnext) s := by

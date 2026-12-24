@@ -48,7 +48,7 @@ def Counts (x : Form) (f : Nat → Byte) (n : Nat) (r : Nat → Nat) (ok : Nat) 
   | .off => (if x.two then r 0 + r 1 = n + total symBits f n else r 0 = total symBits f n) ∧ ok = if SymOk f n then 1 else 0
 
 /-! ### Counts that stay with a chunk
-Newer functions for arm64 take Go's record of a chunk. Each counts all that one stream has for the operations, and leaves the numbers in the
+Newer functions take Go's record of a chunk. Each counts all that one stream has for the operations, and leaves the numbers in the
 record, for a loop that checks the room itself. A record is seen here as numbers of 8 bytes, by their offsets in it. -/
 /-- The functions, in the order in which they are called. -/
 inductive Part | tok | ll | off | esc

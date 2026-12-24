@@ -29,12 +29,11 @@ def jump : VC → String | .c c => toString (Enc.cond c) | .tb nz k r => s!"tb{i
 def dump {L : Type} (fn : String) (w : L → String) (ls : List L) (lay : Lay) (c : L → List (Ln L)) : IO Unit := Minlz.Listing.print text jump fn w ls (vcode lay c)
 #eval Minlz.Listing.all cpu dump
 #eval Minlz.Listing.counts dump "NEON" reprStr Minlz.Simd.Count.ARM64.Lab.all 16 Minlz.Simd.Count.ARM64.code
-open Minlz.Simd.Count in
-#eval do for (f, g) in [("Tok", Minlz.Simd.Part.tok), ("LL", .ll), ("Offc", .off), ("Esc", .esc)] do dump s!"simdCount{f}NEON" reprStr ((ARM64.Record.Lab.all).filter fun l => !(ARM64.Record.code g l).isEmpty) Record.lay (ARM64.Record.code g)
+#eval Minlz.Listing.records dump "NEON" reprStr Minlz.Simd.Count.ARM64.Record.Lab.all 16 Minlz.Simd.Count.ARM64.Record.code
 open Minlz.Simd.ARM64 in
 #eval do
   for (f, flat) in [("", false), ("Flat", true)] do
     for (d, delta) in [("", false), ("Delta", true)] do
       let c run := (Lab.all.filter fun l => !(code run flat delta l).isEmpty, code run flat delta)
       dump s!"simdExecBatch{f}{d}NEON" reprStr (c false).1 (Minlz.Simd.lay (Minlz.Listing.call flat delta) 8 16 simdSym) (c false).2
-      dump s!"simdRun{f}{d}NEON" reprStr (c true).1 (Minlz.Simd.Run.lay 8 16 simdSym) (c true).2
+      dump s!"simdRun{f}{d}NEON" reprStr (c true).1 (Minlz.Simd.Run.lay 0 8 16 simdSym) (c true).2

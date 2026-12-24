@@ -27,7 +27,7 @@ theorem Kept.refl {s : St} : Kept s s := ⟨rfl, rfl, rfl, rfl⟩
 /-- What a function has to show of its own instructions. `V a i` is what the vector registers have after `i` rows of a block, `a` rows having
 come before it, and `S a` what the sums have after `a` rows. `f` has the bytes of the rows. -/
 structure Does (W : World) (Q : St → Prop) (code : Lab → List (Ln Lab)) (rowI sumI : List I) (f : Nat → Byte) (M : Nat) (V : Nat → Nat → St → Prop) (S : Nat → St → Prop) : Prop where
-  row : ∀ {a i s c}, V a i s → i < 127 → (∀ j, j < 16 → s.x0 j = f (16 * (a + i) + j)) → (∀ t, V a (i + 1) t → ARM64.Same s t → Run code W Q c t) → Run code W Q (rowI.map .i ++ c) s
+  row : ∀ {a i s c}, V a i s → i < 127 → (∀ j, j < 16 → s.x0 j = f (16 * (a + i) + j)) → (∀ t, V a (i + 1) t → Count.Same s t → Run code W Q c t) → Run code W Q (rowI.map .i ++ c) s
   sum : ∀ {a i s c}, V a i s → S a s → i ≤ 127 → a + i ≤ M → (∀ t, t.v = (fun n => if n = 6 then t.v 6 else s.v n) → S (a + i) t → t.ax = s.ax → t.cx = s.cx → Kept s t → Run code W Q c t) →
     Run code W Q (sumI.map .i ++ c) s
   /-- `V` and `S` are only about their registers. -/

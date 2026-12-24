@@ -20,11 +20,11 @@ they are given: not one byte past a buffer.
   `NoEsc`), and for arm64 the four batched ones for NEON (`simdExecBatchNEON`, with `Flat` and `Delta`). They leave in `dst` what
   the operations output, or say that one of them is not valid.
 - **The functions that count what the streams of a SIMD block use**: `simdTokStats`, `simdLLStats` and `simdOffStats`, each with the
-  suffix `AVX2` or `NEON`. On amd64 the Go code decides from these numbers whether there is room for a chunk's operations.
-- **On arm64, the check that there is room**. `simdCountTokNEON`, `simdCountLLNEON`, `simdCountOffcNEON` and `simdCountEscNEON` count
-  all that a chunk's streams use, and `simdRunNEON`, with `Flat` and `Delta`, compares the counts with its slices before it runs the
-  operations. It leaves out those that end too close to the end of `dst`, and runs none if something does not fit. No count that
-  Go code adds up or compares can make these loops write outside `dst`.
+  suffix `AVX2` or `NEON`.
+- **The check that there is room**. `simdCountTok`, `simdCountLL`, `simdCountOffc` and `simdCountEsc`, with the suffix `AVX2` or `NEON`,
+  count all that a chunk's streams use. `simdRunAVX2`, with `Flat`, `Delta` and `NoEsc`, and `simdRunNEON`, with `Flat` and `Delta`,
+  compare the counts with their slices before they run the operations. They leave out those that end too close to the end of `dst`,
+  and run none if something does not fit. No count that Go code adds up or compares can make these loops write outside `dst`.
 - **The six encoders of SIMD blocks** without a dictionary: `encodeFastBlockSIMDAsm`, `encodeBlockSIMDAsm` and
   `encodeBetterBlockSIMDAsm`, and each with the suffix `64K`. If the operations written before a call decode to the input up to
   the current position, so do those after it, with every value in the range that the format allows.
@@ -42,8 +42,8 @@ matter most:
 - everything about dictionaries, and about searching.
 
 The Go code around the assembly is not covered either. It reads the header of a block, writes what the SIMD encoders leave to it, and
-on amd64 checks that there is room before the loops for SIMD blocks run. On arm64 it has to call the four counting functions in their
-order, on streams that do not change afterwards. `Counted.of`, in `Minlz/Simd/Counted.lean`, proves that the loops then have the
+for AVX-512 checks that there is room before the loops for SIMD blocks run. For AVX2 and NEON it has to call the four counting functions
+in their order, on streams that do not change afterwards. `Counted.of`, in `Minlz/Simd/Counted.lean`, proves that the loops then have the
 counts that they assume.
 
 ## What to trust

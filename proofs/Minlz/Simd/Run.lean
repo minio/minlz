@@ -47,6 +47,12 @@ theorem adv_lens {t : Nat} {p : Pos} : (adv c t p).len = p.len + (litLen c t p).
 /-- How far the first `i` operations read, and how much they output. -/
 abbrev upto (c : Chunk) (i : Nat) : Pos := go c 0 i nil
 theorem upto_succ (c : Chunk) (i : Nat) : upto c (i + 1) = adv c (c.tok i).toNat (upto c i) := by rw [upto, go_snoc, Nat.zero_add]
+/-- What operation `i` reads and outputs. -/
+theorem upto_step (c : Chunk) (i : Nat) : let t := (c.tok i).toNat; let q := upto c i; let q' := upto c (i + 1)
+    q'.ll = q.ll + t / 2 % 2 ∧ q'.sym = (if t % 2 = 1 then q.sym else q.sym + 1) ∧ q'.esc = (matchLen c t q).2 ∧
+    q'.bit = (if t % 2 = 1 then q.bit else q.bit + symBits (c.sym q.sym).toNat) ∧ q'.len = q.len + (litLen c t q).1 + (matchLen c t q).1 ∧ q'.lit = q.lit + (litLen c t q).1 := by
+  intro t q q'; have e : q' = adv c t q := upto_succ c i
+  rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 theorem upto_le {i j : Nat} (h : i ≤ j) : Le (upto c i) (upto c j) := by
   obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le h; rw [upto, upto, go_add]; exact go_le ..
 /-- Operations `k` to `K`, from a position that has read what those before `k` read. -/
@@ -258,6 +264,90 @@ theorem _root_.Minlz.Simd.Counted.sums {n : Nat} {r : Nat → Nat} (h : Counted 
   rw [← h2] at b1; rw [← h3] at b2; rw [← h5] at b4 h4; rw [← h1] at b5; rw [← h6] at b6; rw [← h7] at b7; rw [← h8] at b8
   obtain ⟨e1, e2, e3, e4, e5, e6⟩ := e
   exact ⟨v, e1.symm, e2.symm, e3.symm, e4.symm, by rw [upto, e5]; omega, by rw [upto]; omega, by simp only [upto]; omega⟩
+
+/-- What the counts say of the room. -/
+structure Fits (L : Lens) (c : Chunk) (n : Nat) : Prop where
+  tok : n + 8 ≤ L.tok
+  ll : (upto c n).ll + 8 ≤ L.ll
+  sym : (upto c n).sym + 8 ≤ L.sym
+  esc : (upto c n).esc + 8 ≤ L.esc
+  raw : (upto c n).bit / 8 + 8 ≤ L.raw
+/-- What a loop is given besides, which makes the operations sound. -/
+structure Ok (W : World) (c : Chunk) (lits n k0 : Nat) (m0 : Nat → Byte) (p : Pos) : Prop where
+  start : p = from_ W c k0 m0
+  k : k0 ≤ n
+  len : p.len ≤ W.hi - W.lo
+  lit : p.lit ≤ lits
+  last : p.last < W64 ∧ 0 < p.last
+  first : p.len = 0 → 0 < n → (c.tok k0).toNat / 2 % 2 = 1
+  zero : c.delta = true → p.len = 0 → m0 W.lo = 0
+  flat : c.flat = true → 32 ≤ p.len
+
+/-- The operations from `k0` to `K`, which fit, as all those of a chunk whose tokens begin at the first of them. `m1` is memory when they begin. -/
+structure Begin (W : World) (A : Adrs) (c c' : Chunk) (C n k0 K : Nat) (m0 m1 : Nat → Byte) (p : Pos) : Prop where
+  sound : Sound c' (K - k0) p (m1 W.lo)
+  len : (go c' 0 (K - k0) p).len ≤ W.hi - W.lo
+  env : (go c' 0 (K - k0) p).len + 64 ≤ W.hi - W.lo → Simd.Env W { A with tok := A.tok + k0 } (K - k0) (go c' 0 (K - k0) p)
+  none : ¬ (go c' 0 (K - k0) p).len + 64 ≤ W.hi - W.lo → K = k0
+  ll : p.ll = (upto c k0).ll
+  sym : p.sym = (upto c k0).sym
+  esc : p.esc = (upto c k0).esc
+  bit : p.bit = (upto c k0).bit
+  esc' : (go c' 0 (K - k0) p).esc = (upto c K).esc
+  final : ∀ m, Simd.Final W c' (K - k0) p m1 m → Run.Final W c C n k0 m0 m K
+theorem Env.begin {W : World} {A : Adrs} {L : Lens} {C n k0 K : Nat} {m0 m1 : Nat → Byte} {f d : Bool} {p : Pos} (E : Env W m0 A L C n k0) (Z : Fits L (A.chunk f d m0) n) (hp : p = from_ W (A.chunk f d m0) k0 m0) (hk : k0 ≤ K) (hK : K ≤ n)
+    (len : p.len ≤ W.hi - W.lo) (room : K = k0 ∨ (upto (A.chunk f d m0) K).len + p.len + 64 ≤ W.hi - W.lo + (upto (A.chunk f d m0) k0).len)
+    (lit : p.lit + (upto (A.chunk f d m0) K).lit + 64 ≤ L.lit + (upto (A.chunk f d m0) k0).lit)
+    (S : Sound ((A.chunk f d m0).from k0) (K - k0) p (m0 W.lo)) (M : Cut C m0 m1)
+    (cut : K < n → num m1 C 232 = (upto (A.chunk f d m0) K).ll ∧ num m1 C 240 = (upto (A.chunk f d m0) K).sym ∧ num m1 C 248 = (upto (A.chunk f d m0) K).esc ∧
+      num m1 C 256 = (upto (A.chunk f d m0) K).bit) :
+    Begin W A (A.chunk f d m0) ({ A with tok := A.tok + k0 }.chunk f d m1) C n k0 K m0 m1 p := by
+  have e := E.agree M (N := K - k0) (F := go ((A.chunk f d m0).from k0) 0 (K - k0) p) (f := f) (d := d)
+  have ⟨b1, b2, b3⟩ := between (c := A.chunk f d m0) hk (le m0 W.tlo 8) (le m0 (W.tlo + 8) 8) (le m0 (W.tlo + 16) 8)
+  rw [show start (A.chunk f d m0) k0 _ _ _ = p from hp.symm] at b1 b2 b3
+  rw [show le m0 W.tlo 8 = p.len by rw [hp]; rfl] at b2
+  rw [show le m0 (W.tlo + 8) 8 = p.lit by rw [hp]; rfl] at b3
+  have p1 : p.ll = (upto (A.chunk f d m0) k0).ll := by rw [hp]; rfl
+  have p2 : p.sym = (upto (A.chunk f d m0) k0).sym := by rw [hp]; rfl
+  have p3 : p.esc = (upto (A.chunk f d m0) k0).esc := by rw [hp]; rfl
+  have p4 : p.bit = (upto (A.chunk f d m0) k0).bit := by rw [hp]; rfl
+  have u := upto_le (c := A.chunk f d m0) hK
+  have v := upto_le (c := A.chunk f d m0) hk
+  obtain ⟨s1, s2, s3, s4⟩ := b1
+  obtain ⟨z1, z2, z3, z4, z5⟩ := Z
+  have u1 := u.ll; have u2 := u.sym; have u3 := u.esc; have u4 := u.bit
+  have v5 := v.lit; have v6 := v.len
+  have top : (go ((A.chunk f d m0).from k0) 0 (K - k0) p).len ≤ W.hi - W.lo := by
+    rcases room with rfl | room
+    · rw [Nat.sub_self]; exact len
+    · omega
+  generalize hF : go ((A.chunk f d m0).from k0) 0 (K - k0) p = F at *
+  have e := e (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+  have g := (e.go (k := 0) (m := K - k0) (p := p) (by omega) (hF ▸ ⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _⟩)).1.trans hF
+  obtain ⟨t1, t2, t3⟩ := E.top; have rc := E.record; have t6 := E.dst; have t9 := E.dc; have t5 := E.st
+  refine ⟨?_, by rw [g]; exact top, fun hr => ?_, fun hr => ?_, p1, p2, p3, p4, by rw [g]; exact s3, fun m h => ?_⟩
+  · rw [M W.lo (by omega)]; exact e.sound hF.symm S
+  · rw [g] at hr ⊢
+    refine ⟨⟨t1, t2⟩, E.st, E.apart, fun a w r h => ?_, by omega, fun a w h h' => E.tok a w ?_ ?_, fun a w h h' => E.ll a w h ?_, fun a w h h' => E.sym a w h ?_, fun a w h h' => E.esc a w h ?_, fun a w h h' => E.raw a w h ?_, fun a w h h' => E.lit a w h ?_⟩
+    · have := E.sep a w r h; exact ⟨this.1, this.2.1, this.2.2.1⟩
+    all_goals dsimp only at h h'; omega
+  · rw [g] at hr; omega
+  · unfold Run.Final; rw [← hp, hF]
+    exact .inr ⟨hk, hK, by omega, m1, M, cut, e.final hF.symm h⟩
+
+theorem at_byte {m m0 : Nat → Byte} {a B i : Nat} {v : Byte} (hm : m = m0) (h : a = B + i) (hv : m0 (B + i) = v) : le m a 1 = v.toNat := by rw [hm, h, le_one, hv]
+/-- The load of a byte of a stream, or of a number of the table: the address is in a buffer, and `v` is what is there. -/
+macro "xq" r:term "," v:term : tactic => `(tactic| (
+  refine Run.i ?_ ?_
+  · run_ok; try simp only [Fin.isValue, Fin.reduceEq, ite_true, ite_false]
+    nw; exact .inr (.inr $r)
+  run_next; try simp only [Fin.isValue, Fin.reduceEq, ite_true, ite_false]
+  nw; rw [$v:term]))
+/-- The load of a number of the record, or a compare with it. -/
+macro "xc" h:term : tactic => `(tactic| (
+  refine Run.i ?_ ?_
+  · run_ok; nw; exact .inl (.inr (.inr ⟨by omega, by omega, by omega⟩))
+  run_next; nw; rw [$h:term]))
 end Run
 
 /-! ### What the result's slot has -/
@@ -271,9 +361,6 @@ theorem next_rt (W : World) (s : St) (i : I) (h : ∀ x, i ≠ .result x) : (nex
   case result x => exact absurd rfl (h x)
   case dec z d => cases z <;> exact set_rt ..
   all_goals simp only [next, set_rt, setx_rt]
-theorem _root_.Minlz.Asm.Run.mono {L : Type} {code : L → List (Ln L)} {W : World} {P Q : St → Prop} {c t} (h : Asm.Run code W P c t) (k : ∀ u, P u → Q u) : Asm.Run code W Q c t := by
-  induction h with
-  | ret h => exact .ret (k _ h) | i o _ ih => exact .i o ih | jmp _ ih => exact .jmp ih | taken o _ ih => exact .taken o ih | not o _ ih => exact .not o ih
 theorem _root_.Minlz.Asm.Run.still {L : Type} {code : L → List (Ln L)} {S : L → Bool} (hS : ∀ l, S l = true → (code l).all (quiet S) = true) {W : World} {Q : St → Prop} {c t} (h : Asm.Run code W Q c t) :
     c.all (quiet S) = true → Asm.Run code W (fun u => Q u ∧ u.rt = t.rt) c t := by
   induction h with

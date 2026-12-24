@@ -23,6 +23,7 @@ structure Regs (W : World) (A : Adrs) (N : Nat) (d : Nat) (p : Pos) (s : St) : P
 /-- The two tables: `simdOffTab`, whose symbol 0 is never asked for, and `simdPatternTab`, whose rows have for each of 32 bytes the byte that it copies. -/
 structure Tabs (W : World) (m0 : Nat → Byte) : Prop where
   off : ∀ s, s < 256 → W.ro (W.glob 0 + 4 * s) 4
+  top : ∀ s, s < 256 → W.ro (W.glob 0 + 4 * s + 3) 1
   offv : ∀ s, 1 ≤ s → s ≤ 175 → le m0 (W.glob 0 + 4 * s) 4 = symBase s + symBits s * 16777216
   pat : ∀ r, r ≤ 32 → W.ro (W.glob 1 + 32 * r) 32
   patv : ∀ r j, r ≤ 32 → j < 32 → (m0 (W.glob 1 + 32 * r + j)).toNat = 128 ∧ j = ix r j ∨
@@ -48,18 +49,18 @@ def endI (flat : Bool) : L := if flat then [.i (.shr .q .r12 .r12 2), .i (.cmp .
 def finI (flat esc : Bool) : L := if esc then [.i (.cmp .q .r13 (.i 33)), .jcc .e .litlong, .jmp .litback] else addI ++ (offI ++ endI flat)
 /-- What follows the first literals. -/
 def litI (flat esc : Bool) : L := .i (.sty ⟨.ax, some .r10, 0, 0, .x1⟩ .x0) :: (lenI ++ finI flat esc)
-theorem litback_eq (f d) : code f d true .litback = addI ++ (offI ++ endI f) := by cases f <;> cases d <;> rfl
-theorem loop_plain (f e) : code f false e .loop = .i (.ld 1 .r12 ⟨.dx, none, 0, 0, .x1⟩) :: .i (.ldy .x0 ⟨.cx, none, 0, 0, .x1⟩) :: litI f e := by
-  cases f <;> cases e <;> rfl
+theorem litback_eq (ρ f d) : code ρ f d true .litback = addI ++ (offI ++ endI f) := by cases ρ <;> cases f <;> cases d <;> rfl
+theorem loop_plain (ρ f e) : code ρ f false e .loop = .i (.ld 1 .r12 ⟨.dx, none, 0, 0, .x1⟩) :: .i (.ldy .x0 ⟨.cx, none, 0, 0, .x1⟩) :: litI f e := by
+  cases ρ <;> cases f <;> cases e <;> rfl
 /-- With literals that are differences: the offset of what they are added to. -/
-theorem loop_delta (e) : code false true e .loop = [.i (.ld 1 .r12 ⟨.dx, none, 0, 0, .x1⟩), .i (.ldy .x0 ⟨.cx, none, 0, 0, .x1⟩), .i (.mov .q .r13 (.r .r9)),
+theorem loop_delta (ρ e) : code ρ false true e .loop = [.i (.ld 1 .r12 ⟨.dx, none, 0, 0, .x1⟩), .i (.ldy .x0 ⟨.cx, none, 0, 0, .x1⟩), .i (.mov .q .r13 (.r .r9)),
     .i (.cmp .q .r13 (.r .r10)), .i (.csel .a .q .r13 .r10 .r13), .i (.mov .q .r14 (.r .r10)), .i (.subs .r14 .r14 (.r .r13)), .i (.cmp .q .r13 (.i 32)),
-    .jcc .b .dpattern, .i (.ldy .x1 ⟨.ax, some .r14, 0, 0, .x1⟩), .jmp .dadd] := by cases e <;> rfl
-theorem dadd_eq (e) : code false true e .dadd = .i (.vadd .x0 .x0 .x1) :: litI false e := by cases e <;> rfl
-theorem loop_flat_delta (e) : code true true e .loop = [.i (.ld 1 .r12 ⟨.dx, none, 0, 0, .x1⟩), .i (.ldy .x0 ⟨.cx, none, 0, 0, .x1⟩), .i (.mov .q .r13 (.r .r9)),
+    .jcc .b .dpattern, .i (.ldy .x1 ⟨.ax, some .r14, 0, 0, .x1⟩), .jmp .dadd] := by cases ρ <;> cases e <;> rfl
+theorem dadd_eq (ρ e) : code ρ false true e .dadd = .i (.vadd .x0 .x0 .x1) :: litI false e := by cases ρ <;> cases e <;> rfl
+theorem loop_flat_delta (ρ e) : code ρ true true e .loop = [.i (.ld 1 .r12 ⟨.dx, none, 0, 0, .x1⟩), .i (.ldy .x0 ⟨.cx, none, 0, 0, .x1⟩), .i (.mov .q .r13 (.r .r9)),
     .i (.mov .d .r14 (.i 32)), .i (.cmp .q .r13 (.r .r14)), .i (.csel .b .q .r13 .r14 .r13),
     .i (.cmp .q .r13 (.r .r10)), .i (.csel .a .q .r13 .r10 .r13), .i (.mov .q .r14 (.r .r10)), .i (.subs .r14 .r14 (.r .r13)),
-    .i (.ldy .x1 ⟨.ax, some .r14, 0, 0, .x1⟩), .i (.vadd .x0 .x0 .x1)] ++ litI true e := by cases e <;> rfl
+    .i (.ldy .x1 ⟨.ax, some .r14, 0, 0, .x1⟩), .i (.vadd .x0 .x0 .x1)] ++ litI true e := by cases ρ <;> cases e <;> rfl
 
 theorem and_ones {x : Nat} (h : x < W64) : x &&& 18446744073709551615 = x := by
   rw [show (18446744073709551615 : Nat) = 2 ^ 64 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]; exact Nat.mod_eq_of_lt h
@@ -68,12 +69,12 @@ theorem neg_and {x b : Nat} (h : x < W64) (hb : b = 0 ∨ b = 1) : x &&& ((((0 :
   · simp
   · exact and_ones h
 
-variable {W : World} {A : Adrs} {N : Nat} {F : Pos} {m0 : Nat → Byte} {Q : St → Prop} {c' : L} {f d e : Bool} {c : Chunk}
+variable {W : World} {A : Adrs} {N : Nat} {F : Pos} {m0 : Nat → Byte} {Q : St → Prop} {c' : L} {ρ f d e : Bool} {c : Chunk}
 
 theorem len_ok {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c) (C : Cur c N F k p) (ht : (c.tok k).toNat = t) (h12 : s.r12 = t)
     (hs : s.bx = A.ll + p.ll) (K : Kept W m0 s.m)
-    (g : ∀ a b x z cf l, a = llc c t p → b = A.ll + (p.ll + t / 2 % 2) → Run (code f d e) W Q c' { s with r13 := a, bx := b, r14 := x, zf := z, cf := cf, lf := l }) :
-    Run (code f d e) W Q (lenI ++ c') s := by
+    (g : ∀ a b x z cf l, a = llc c t p → b = A.ll + (p.ll + t / 2 % 2) → Run (code ρ f d e) W Q c' { s with r13 := a, bx := b, r14 := x, zf := z, cf := cf, lf := l }) :
+    Run (code ρ f d e) W Q (lenI ++ c') s := by
   have t256 : t < 256 := ht ▸ (c.tok k).isLt
   have l1 := C.le.ll; simp only [adv, ht] at l1
   have r := E.ll (A.ll + p.ll) 1 (by omega) (by omega)
@@ -92,8 +93,8 @@ theorem len_ok {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c)
 theorem off_ok {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c) (T : Tabs W m0) (C : Cur c N F k p) (ht : (c.tok k).toNat = t) (h12 : s.r12 = t)
     (R : Regs W A N k { litd c t p with lit := p.lit, len := p.len } s) (h13 : s.r13 = (litLen c t p).1) (K : Kept W m0 s.m)
     (_ : p.last < W64)
-    (g : ∀ u : St, Regs W A N k (offd c t p) u → u.r12 = t → u.r13 = offset c t p → u.m = s.m → Run (code f d e) W Q c' u) :
-    Run (code f d e) W Q (addI ++ (offI ++ c')) s := by
+    (g : ∀ u : St, Regs W A N k (offd c t p) u → u.r12 = t → u.r13 = offset c t p → u.m = s.m → Run (code ρ f d e) W Q c' u) :
+    Run (code ρ f d e) W Q (addI ++ (offI ++ c')) s := by
   obtain ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt⟩ := R
   dsimp only [litd] at *
   have t256 : t < 256 := ht ▸ (c.tok k).isLt

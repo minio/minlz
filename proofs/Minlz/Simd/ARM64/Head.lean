@@ -8,7 +8,7 @@ variable {W : World} {A : Adrs} {L : Lens} {C n k0 : Nat} {m0 : Nat → Byte} {f
 
 set_option maxHeartbeats 3000000 in
 /-- One operation of those before `k0`. -/
-theorem before_ok (E : Run.Env W m0 A L C n k0) (H : A.Has m0 c) (T : Tabs W m0) (v : Valid c n) (Z : Fits W L c n) (h' : k0 ≤ n) (hp : p.len ≤ W.hi - W.lo) (big : (upto c n).len < 2305843009213693952) {B i : Nat}
+theorem before_ok (E : Run.Env W m0 A L C n k0) (H : A.Has m0 c) (T : Tabs W m0) (v : Valid c n) (Z : Fits L c n) (h' : k0 ≤ n) (hp : p.len ≤ W.hi - W.lo) (big : (upto c n).len < 2305843009213693952) {B i : Nat}
     (hB : (upto c n).lit ≤ B) (hB' : B < 2305843009213693952)
     (k : ∀ s, Fx W A C k0 p s → Hd (upto c k0) s → Tl c p k0 n s → s.t2 + (upto c k0).lit = B → s.m = m0 → Asm.Run (code true true d) W Q (code true true d .headdone) s) :
     i < k0 → (i + 1 < k0 → ∀ s, s.ax = i + 1 → Fx W A C k0 p s → Hd (upto c (i + 1)) s → Ptrs A s → Tl c p (i + 1) n s → s.t2 + (upto c (i + 1)).lit = B → s.m = m0 →
@@ -28,12 +28,7 @@ theorem before_ok (E : Run.Env W m0 A L C n k0) (H : A.Has m0 c) (T : Tabs W m0)
   have lc := litLen_cases g; have mc := matchLen_cases (c := c) (q := upto c i) gt
   dsimp only at lc
   have hs := g.sym
-  have e1 : (upto c (i + 1)).ll = (upto c i).ll + (c.tok i).toNat / 2 % 2 := by rw [upto_succ]; rfl
-  have e2 : (upto c (i + 1)).sym = if (c.tok i).toNat % 2 = 1 then (upto c i).sym else (upto c i).sym + 1 := by rw [upto_succ]; rfl
-  have e3 : (upto c (i + 1)).esc = (matchLen c (c.tok i).toNat (upto c i)).2 := by rw [upto_succ]; rfl
-  have e4 : (upto c (i + 1)).bit = if (c.tok i).toNat % 2 = 1 then (upto c i).bit else (upto c i).bit + symBits (c.sym (upto c i).sym).toNat := by rw [upto_succ]; rfl
-  have e5 : (upto c (i + 1)).len = (upto c i).len + (litLen c (c.tok i).toNat (upto c i)).1 + (matchLen c (c.tok i).toNat (upto c i)).1 := by rw [upto_succ]; rfl
-  have e6 : (upto c (i + 1)).lit = (upto c i).lit + (litLen c (c.tok i).toNat (upto c i)).1 := by rw [upto_succ]; rfl
+  obtain ⟨e1, e2, e3, e4, e5, e6⟩ := upto_step c i
   generalize ht : (c.tok i).toNat = t at *
   have next : ∀ s, s.ax = i → Fx W A C k0 p s → Hd (upto c (i + 1)) s → Ptrs A s → Tl c p (i + 1) n s → s.t2 + (upto c (i + 1)).lit = B → s.m = m0 →
       Asm.Run (code true true d) W Q (code true true d .headnext) s := by
@@ -104,7 +99,7 @@ theorem before_ok (E : Run.Env W m0 A L C n k0) (H : A.Has m0 c) (T : Tabs W m0)
     iterate 3 x1
     exact .jmp (lit _ ax ⟨x1', x2, x3, x4, x5, x6, x7, x8⟩ ⟨p1, p2, p3⟩ r1 r2 r3 r4 r5 rfl (by dsimp only; omega) y2 (by dsimp only; omega) y4 (by dsimp only; simp; omega) (by dsimp only; omega) hm)
 /-- The operations before `k0`, from the first one on. -/
-theorem head_ok (E : Run.Env W m0 A L C n k0) (H : A.Has m0 c) (T : Tabs W m0) (v : Valid c n) (Z : Fits W L c n) (h' : k0 ≤ n) (hp : p.len ≤ W.hi - W.lo) (big : (upto c n).len < 2305843009213693952) {B : Nat}
+theorem head_ok (E : Run.Env W m0 A L C n k0) (H : A.Has m0 c) (T : Tabs W m0) (v : Valid c n) (Z : Fits L c n) (h' : k0 ≤ n) (hp : p.len ≤ W.hi - W.lo) (big : (upto c n).len < 2305843009213693952) {B : Nat}
     (hB : (upto c n).lit ≤ B) (hB' : B < 2305843009213693952)
     (k : ∀ s, Fx W A C k0 p s → Hd (upto c k0) s → Tl c p k0 n s → s.t2 + (upto c k0).lit = B → s.m = m0 → Asm.Run (code true true d) W Q (code true true d .headdone) s) :
     ∀ j i, i + (j + 1) = k0 → ∀ s, s.ax = i → Fx W A C k0 p s → Hd (upto c i) s → Ptrs A s → Tl c p i n s → s.t2 + (upto c i).lit = B → s.m = m0 →

@@ -4,7 +4,7 @@ namespace Minlz.Simd.AMD64
 open Minlz.Asm
 set_option maxHeartbeats 1000000
 set_option linter.unusedSimpArgs false
-variable {W : World} {A : Adrs} {N : Nat} {F : Pos} {m0 : Nat → Byte} {Q : St → Prop} {f d e : Bool} {c : Chunk}
+variable {W : World} {A : Adrs} {N : Nat} {F : Pos} {m0 : Nat → Byte} {Q : St → Prop} {ρ f d e : Bool} {c : Chunk}
 
 /-- The literals after the first 32, of which `q` are written, from `m` on. -/
 structure Long (W : World) (A : Adrs) (N k : Nat) (c : Chunk) (p : Pos) (t n q : Nat) (m : Nat → Byte) (s : St) : Prop where
@@ -32,9 +32,9 @@ macro "lits64" : tactic => `(tactic|
     intro m1 hP; try dsimp only))
 
 theorem litloop_ok {k t n : Nat} {p : Pos} {m : Nat → Byte} (E : Env W A N F) (H : A.Has m0 c) (k1 : Kept W m0 m) (h1 : p.lit + n ≤ F.lit) (h2 : p.len + n ≤ F.len)
-    (g : ∀ u, Long W A N k c p t n n m u → Run (code f d true) W Q (code f d true .litback) u) :
+    (g : ∀ u, Long W A N k c p t n n m u → Run (code ρ f d true) W Q (code ρ f d true .litback) u) :
     ∀ (x q : Nat) (s : St), s.r14 = x → 0 < x → Long W A N k c p t n q m s → q + x = n → s.r15 = A.lit + p.lit + q → s.bp = p.len + q →
-      Run (code f d true) W Q (code f d true .litloop) s := by
+      Run (code ρ f d true) W Q (code ρ f d true .litloop) s := by
   intro x
   induction x using Nat.strongRecOn with
   | _ x ih =>
@@ -42,7 +42,7 @@ theorem litloop_ok {k t n : Nat} {p : Pos} {m : Nat → Byte} (E : Env W A N F) 
   obtain ⟨⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt⟩, r12, r13, hP, h32⟩ := L
   have top := E.top; have room := E.room
   have bl := E.bnd (E.lit (A.lit + F.lit) 64 (by omega) (by omega)) (by decide)
-  rw [show code f d true .litloop = code false false true .litloop by cases f <;> cases d <;> rfl]
+  rw [show code ρ f d true .litloop = code false false false true .litloop by cases ρ <;> cases f <;> cases d <;> rfl]
   uc
   lits64
   dsimp only at *
@@ -53,9 +53,9 @@ theorem litloop_ok {k t n : Nat} {p : Pos} {m : Nat → Byte} (E : Env W A N F) 
 
 theorem litlong_ok {k t : Nat} {p : Pos} {m : Nat → Byte} (E : Env W A N F) (H : A.Has m0 c) (k1 : Kept W m0 m) (h1 : p.lit + (33 + (c.esc p.esc).toNat) ≤ F.lit)
     (h2 : p.len + (33 + (c.esc p.esc).toNat) ≤ F.len) (h3 : p.esc < F.esc)
-    (g : ∀ u, Long W A N k c p t (33 + (c.esc p.esc).toNat) (33 + (c.esc p.esc).toNat) m u → Run (code f d true) W Q (code f d true .litback) u)
+    (g : ∀ u, Long W A N k c p t (33 + (c.esc p.esc).toNat) (33 + (c.esc p.esc).toNat) m u → Run (code ρ f d true) W Q (code ρ f d true .litback) u)
     (s : St) (R : Regs W A N k { p with ll := p.ll + t / 2 % 2 } s) (r12 : s.r12 = t)
-    (hP : Ag m s.m (lit W c p m) (W.lo + p.len) W.hi (W.lo + p.len + 32)) : Run (code f d true) W Q (code f d true .litlong) s := by
+    (hP : Ag m s.m (lit W c p m) (W.lo + p.len) W.hi (W.lo + p.len + 32)) : Run (code ρ f d true) W Q (code ρ f d true .litlong) s := by
   obtain ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt⟩ := R
   have top := E.top; have room := E.room
   have bl := E.bnd (E.lit (A.lit + F.lit) 64 (by omega) (by omega)) (by decide)
@@ -63,7 +63,7 @@ theorem litlong_ok {k t : Nat} {p : Pos} {m : Nat → Byte} (E : Env W A N F) (H
   have be := E.bnd ge (by decide)
   have b1 := (c.esc p.esc).isLt
   dsimp only at *
-  rw [show code f d true .litlong = code false false true .litlong by cases f <;> cases d <;> rfl]
+  rw [show code ρ f d true .litlong = code false false false true .litlong by cases ρ <;> cases f <;> cases d <;> rfl]
   uc
   x1
   xr (by rw [rt]; exact ge)
@@ -81,8 +81,8 @@ theorem litlong_ok {k t : Nat} {p : Pos} {m : Nat → Byte} (E : Env W A N F) (H
 theorem lit_ok {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c) (T : Tabs W m0) (C : Cur c N F k p) (ht : (c.tok k).toNat = t) (r12 : s.r12 = t)
     (R : Regs W A N k p s) (hx : ∀ j, j < 32 → s.x0 j = lit W c p s.m (W.lo + p.len + j)) (K : Kept W m0 s.m) (hl : p.last < W64) (ne : e = false → llc c t p ≠ 33)
     (g : ∀ u : St, Regs W A N k (offd c t p) u → u.r12 = t → u.r13 = offset c t p → Litd W c p (litLen c t p).1 s.m u.m → Kept W m0 u.m → bad W u.m = bad W s.m →
-      Run (code f d e) W Q (endI f) u) :
-    Run (code f d e) W Q (litI f e) s := by
+      Run (code ρ f d e) W Q (endI f) u) :
+    Run (code ρ f d e) W Q (litI f e) s := by
   have ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt⟩ := R
   have top := E.top; have room := E.room
   have l3 := C.le.lit; have l4 := C.le.len; have l5 := C.le.esc
@@ -106,12 +106,12 @@ theorem lit_ok {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c)
   refine len_ok E H C ht r12 bx (K.trans K1) fun a b x z cf l ea eb => ?_
   dsimp only
   have fin : ∀ u : St, Regs W A N k { litd c t p with lit := p.lit, len := p.len } u → u.r12 = t → u.r13 = (litLen c t p).1 →
-      Ag s.m u.m (lit W c p s.m) (W.lo + p.len) W.hi (W.lo + p.len + (litLen c t p).1) → Run (code f d e) W Q (addI ++ (offI ++ endI f)) u := by
+      Ag s.m u.m (lit W c p s.m) (W.lo + p.len) W.hi (W.lo + p.len + (litLen c t p).1) → Run (code ρ f d e) W Q (addI ++ (offI ++ endI f)) u := by
     intro u R' h12 h13 hP2
     refine off_ok E H T C ht h12 R' h13 (K.trans (hP2.kept (by omega) (Nat.le_refl _))) hl fun v R2 v12 v13 em => ?_
     exact g v R2 v12 v13 (em ▸ hP2.litd (Nat.le_refl _)) (em ▸ K.trans (hP2.kept (by omega) (Nat.le_refl _))) (em ▸ E.bad hP2 (by omega) (Nat.le_refl _))
   have short : llc c t p ≠ 33 → litLen c t p = (llc c t p, p.esc) := fun q => by rw [litLen_eq, length, ite_eq_left (by omega)]
-  have goS : llc c t p ≠ 33 → ∀ z cf l, Run (code f d e) W Q (addI ++ (offI ++ endI f)) { s with r13 := a, bx := b, r14 := x, zf := z, cf := cf, lf := l, m := m1 } := by
+  have goS : llc c t p ≠ 33 → ∀ z cf l, Run (code ρ f d e) W Q (addI ++ (offI ++ endI f)) { s with r13 := a, bx := b, r14 := x, zf := z, cf := cf, lf := l, m := m1 } := by
     intro q z cf l
     have := short q
     refine fin _ ⟨ax, cx, dx, eb, si, di, r8, r9, r10, r11, by simp only [litd, this]; exact rt⟩ r12 (by rw [this]; exact ea) (hP1.to (by rw [this]; dsimp only; omega))

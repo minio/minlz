@@ -69,11 +69,6 @@ theorem esc_does : Does W Q code escI oneS f M (fun a i s => Wide id f a i (s.v 
   sums H e1 e2 e3 e4 := e1 ▸ H
 
 /-! ### The ends -/
-/-- The load of a number of the record, or a store. -/
-macro "xf" h:ident : tactic => `(tactic| (
-  refine Run.i ?_ ?_
-  · run_ok; nw; first | exact .inl (.inr (.inr ⟨by omega, by omega, by omega⟩)) | exact .inr (.inr ⟨by omega, by omega, by omega⟩)
-  run_next; nw; try simp only [$h:ident]))
 /-- The last instructions of three functions: `counted` becomes `b` if no byte is above `t`, and otherwise 0. -/
 def belowI (t b : Nat) : List I := [.vimm (.v 0) t, .vop .minu 16 (.v 0) (.v 1) (.v 0), .vop .eq 16 (.v 0) (.v 1) (.v 0), .movl 8 0 .dx (.v 0), .movl 8 1 .bx (.v 0), .and .q .dx .dx .bx,
   .mov .q .bx (.i b), .mov .q (.g 0) (.i 0), .cmp .q .dx (.i 18446744073709551615), .csel .e .q .dx .bx (.g 0), .st 8 ⟨.f2, none, 224, 0, .x1⟩ .dx]
@@ -90,9 +85,6 @@ theorem below_ok {q : Nat → Byte} {t b : Nat} {s : St} {A : Prop} [Decidable A
   by_cases a : A
   · rw [ite_eq_left a, ite_eq_left (by rw [decide_eq_true (o.2 a)])]
   · rw [ite_eq_right a, ite_eq_right fun x => a (o.1 (of_decide_eq_true (Option.some.inj x)))]; rfl
-
-/-- Each number that is stored has its place, and is below 2^64. -/
-macro "stored" : tactic => `(tactic| exact ⟨by simp [Part.sets], by dsimp only, by dsimp only; first | omega | (split <;> decide)⟩)
 
 theorem tok_end {s : St} {r : Nat} (hr : s.rt = r) (E : Record.Env W m0 .tok C B len) {a i : Nat} (hi : a + i = rows len) (f2 : s.f2 = C) (g3 : s.g 3 = len) (hm : s.m = put m0 (C + 224) 8 (byteOf 0))
     (V : ARM64.Tok (padded (fun k => m0 (B + k)) len 0) a i s) (T : TokS (padded (fun k => m0 (B + k)) len 0) (rows len) s) :
@@ -116,12 +108,9 @@ theorem tok_end {s : St} {r : Nat} (hr : s.rt = r) (E : Record.Env W m0 .tok C B
   xf f2
   xf f2
   refine below_ok (code := Record.code .tok) (t := 135) (b := 1) (A := TokOk f len) x1 x2 ct rfl v1 (by decide) (padded_all (P := fun b => b.toNat ≤ 135) (by decide)).symm fun u rt um => ⟨?_, rt.trans hr⟩
-  refine Record.Final.of (L := [(224, if TokOk f len then 1 else 0), (184, total (one (· / 4 = 33)) f len), (176, total (one (· % 2 = 0)) f len), (168, total (one (· / 2 % 2 = 1)) f len), (160, total (· / 4) f len), (224, 0)])
-    ⟨.inl rfl, by rw [hn]; exact Nat.le_refl _⟩ ?_ ?_ ?_
-  · rw [um]; simp only [puts, hm, ite_true, g3]
-    rw [t1, t4, show s.di / 2 = total (one (· / 2 % 2 = 1)) f len by omega, show len - s.r8 = total (one (· % 2 = 0)) f len by omega]
-  · intro p hp; simp only [List.mem_cons, List.not_mem_nil, or_false] at hp; rcases hp with rfl | rfl | rfl | rfl | rfl | rfl <;> stored
-  · rw [hf, hn]; exact ⟨rfl, rfl, rfl, fun _ => rfl, rfl⟩
+  refine Record.tok_final hn hf (by omega) (e := total (one (· / 4 = 33)) f len) (pre := [(224, 0)]) (.inr rfl) (fun _ => rfl) (by omega) ?_
+  rw [um]; simp only [puts, List.cons_append, List.nil_append, hm, ite_true, g3]
+  rw [t1, t4, show s.di / 2 = total (one (· / 2 % 2 = 1)) f len by omega, show len - s.r8 = total (one (· % 2 = 0)) f len by omega]
 
 theorem ll_end {s : St} {r : Nat} (hr : s.rt = r) (E : Record.Env W m0 .ll C B len) (hg : Record.goes m0 .ll C len) {a i : Nat} (hi : a + i = rows n) (hn : Record.num m0 .ll C = n) (f2 : s.f2 = C) (hm : s.m = m0)
     (V : ARM64.LL (padded (fun k => m0 (B + k)) n 1) a i s) (T : LLS (padded (fun k => m0 (B + k)) n 1) (pad n * (16 - n % 16)) (rows n) s) :
@@ -146,11 +135,9 @@ theorem ll_end {s : St} {r : Nat} (hr : s.rt = r) (E : Record.Env W m0 .ll C B l
   xf f2
   refine below_ok (code := Record.code .ll) (t := 32) (b := 3) (A := LLOk f n) x1 x2 ct rfl v1 (by decide)
     (Iff.trans (forall_congr' fun k => forall_congr' fun _ => (wrap_byte (h := 32) (by decide) (f k)).symm) (padded_all (P := fun b => (b - 1#8).toNat ≤ 32) (by decide)).symm) fun u rt um => ⟨?_, rt.trans hr⟩
-  refine Record.Final.of (L := [(224, if LLOk f n then 3 else 0), (184, (le m0 (C + 184) 8 + total (one (· = 33)) f n) % W64), (192, total (one (· = 33)) f n), (200, total id f n)]) hg ?_ ?_ ?_
-  · rw [um]; simp only [puts, hm]
-    rw [t1, t2, le_off (by omega), le_off (by omega)]
-  · intro p hp; simp only [List.mem_cons, List.not_mem_nil, or_false] at hp; rcases hp with rfl | rfl | rfl | rfl <;> stored
-  · rw [hf, hn]; exact ⟨rfl, rfl, rfl, rfl⟩
+  refine Record.ll_final hg hn hf (by omega) ?_
+  rw [um]; simp only [puts, hm]
+  rw [t1, t2, le_off (by omega), le_off (by omega)]
 
 theorem off_end {s : St} {r : Nat} (hr : s.rt = r) (E : Record.Env W m0 .off C B len) (hg : Record.goes m0 .off C len) {a i : Nat} (hi : a + i = rows n) (hn : Record.num m0 .off C = n) (f2 : s.f2 = C) (hm : s.m = m0)
     (V : ARM64.Off (padded (fun k => m0 (B + k)) n 1) a i s) (T : Less (fun s => max (s / 8) 1) (padded (fun k => m0 (B + k)) n 1) (16 * rows n) (rows n) s.si) :
@@ -173,10 +160,8 @@ theorem off_end {s : St} {r : Nat} (hr : s.rt = r) (E : Record.Env W m0 .off C B
   xf f2
   refine below_ok (code := Record.code .off) (t := 174) (b := 7) (A := SymOk f n) x1 x2 ct rfl v1 (by decide)
     (Iff.trans (forall_congr' fun k => forall_congr' fun _ => (wrap_byte (h := 174) (by decide) (f k)).symm) (padded_all (P := fun b => (b - 1#8).toNat ≤ 174) (by decide)).symm) fun u rt um => ⟨?_, rt.trans hr⟩
-  refine Record.Final.of (L := [(224, if SymOk f n then 7 else 0), (216, total symBits f n)]) hg ?_ ?_ ?_
-  · rw [um]; simp only [puts, hm, t1]
-  · intro p hp; simp only [List.mem_cons, List.not_mem_nil, or_false] at hp; rcases hp with rfl | rfl <;> stored
-  · rw [hf, hn]; exact ⟨rfl, rfl⟩
+  refine Record.off_final hg hn hf (by omega) ?_
+  rw [um]; simp only [puts, hm, t1]
 
 theorem esc_end {s : St} {r : Nat} (hr : s.rt = r) (E : Record.Env W m0 .esc C B len) (hg : Record.goes m0 .esc C len) (hn : Record.num m0 .esc C = n) (f2 : s.f2 = C) (hm : s.m = m0) (T : s.si = total id (fun k => m0 (B + k)) n) :
     Run (Record.code .esc) W (fun t => Record.Final m0 .esc C B len t.m ∧ t.rt = r) (Record.code .esc .end) s := by
@@ -187,10 +172,7 @@ theorem esc_end {s : St} {r : Nat} (hr : s.rt = r) (E : Record.Env W m0 .esc C B
   xf f2
   refine Run.i trivial ?_; run_next
   xf f2
-  refine .ret ⟨Record.Final.of (L := [(224, 15), (208, total id (fun k => m0 (B + k)) n)]) hg ?_ ?_ ?_, hr⟩
-  · simp only [puts, hm, T]
-  · intro p hp; simp only [List.mem_cons, List.not_mem_nil, or_false] at hp; rcases hp with rfl | rfl <;> stored
-  · rw [hn]; exact ⟨rfl, rfl⟩
+  exact .ret ⟨Record.esc_final hg hn rfl (by omega) (by simp only [puts, hm, T]), hr⟩
 
 /-! ### The whole functions -/
 theorem bad_ok {s : St} {r : Nat} (hr : s.rt = r) (E : Record.Env W m0 g C B len) (h : g ≠ .tok) (hg : ¬ Record.goes m0 g C len) (f2 : s.f2 = C) (hm : s.m = m0) :

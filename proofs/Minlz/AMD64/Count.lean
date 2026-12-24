@@ -1,5 +1,6 @@
 import Minlz.Simd.Count.Abi
 import Minlz.Simd.Count.AMD64.Whole
+import Minlz.Simd.Count.AMD64.Chunk
 import Minlz.AMD64.Cpu
 /-! The AVX2 functions that count what the streams of a SIMD block use, proved on Verified Garbage's x86-64 machine. -/
 namespace Minlz.AMD64
@@ -15,4 +16,11 @@ theorem simdStats_vg (v : cpu.State) (g : Fn) (b : VG.Addr) (n : Nat) (p : Pre S
   exact p.runs link (by intro l; cases g <;> cases l <;> decide +kernel) hsp fun s h =>
     Simd.Count.AMD64.run (B := b.toNat) (N := N) g ⟨by omega, by omega, rfl, rfl, p.args.1, p.args.2, rfl⟩ s h
 #print axioms simdStats_vg
+
+/-- **minlz's `simdCountTokAVX2`, `simdCountLLAVX2`, `simdCountOffcAVX2` and `simdCountEscAVX2` are right on Verified Garbage's machine.** From any
+state that `Pre` allows, for a stream of any length, the function returns, no instruction having faulted, and there `Done` holds. -/
+theorem simdCount_vg (v : cpu.State) (g : Part) (c b : VG.Addr) (len : Nat) (p : Record.Pre g v.mem v.rd v.wr (cpu.sp v + 8) c b len) (hsp : (cpu.sp v).toNat + 8 < 2 ^ 64) :
+    cpu.Runs (Record.lay 32) (Simd.Count.AMD64.Record.code g) (fun t => Record.Done g v.mem (cpu.mem t) c b len ∧ cpu.Kept v t) .entry v :=
+  p.runs link (.inr rfl) (by intro l; cases g <;> cases l <;> decide +kernel) hsp fun s h => Simd.Count.AMD64.Record.run g p.env s h
+#print axioms simdCount_vg
 end Minlz.AMD64

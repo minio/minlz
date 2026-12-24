@@ -734,7 +734,7 @@ theorem sim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (v
         untr ⟨q, hq, p, hp, rfl⟩
         exact ⟨_, by simp only [vexec, exec, c, ite_true]; rfl, subs_rel h hq (gz h .q hp) (of_lt c (by decide))⟩
       · cases t
-  | movd | dupb | high | swap | mask | zero | inc | dec | cmpb | bt | ldlo | stxa | shlb | ctz | sti | cmpm | xorm | addm | bzhi | bsr | setb | subm | cmpmi | stn | ldy | sty | bcast | shuf | blend | vzero => cases t
+  | movd | dupb | high | swap | mask | zero | inc | dec | cmpb | bt | ldlo | stxa | shlb | ctz | sti | cmpm | xorm | addm | bzhi | bsr | setb | subm | cmpmi | stn | ldy | sty | bcast | shuf | blend | vzero | tsti | cmpr8 | ldz => cases t
   | shr z d n k =>
     simp only [trans] at t; split at t
     · next c =>

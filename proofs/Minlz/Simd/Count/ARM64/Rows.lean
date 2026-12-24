@@ -5,20 +5,12 @@ open Minlz.Asm Minlz.Simd
 set_option linter.unusedSimpArgs false
 variable {W : World}
 
-/-- `xv`, after which what is known of the vector registers is found by their numbers. -/
-macro "xw" : tactic => `(tactic| (xv; try simp only [Fin.isValue, Fin.reduceEq, ite_true, ite_false]))
 /-- The first 16 bytes of a register are `c`. -/
 def All (x : Nat → Byte) (c : Byte) : Prop := ∀ j, j < 16 → x j = c
 theorem zeros {x : Nat → Byte} : All (fun j => if j < 16 then Vop.op x x .eor j else 0) 0 := fun j hj => by dsimp only; rw [ite_eq_left hj]; exact BitVec.xor_self
 theorem const {n : Nat} : All (fun _ => BitVec.ofNat 8 n) (BitVec.ofNat 8 n) := fun _ _ => rfl
 theorem shr_byte {x : Nat → Byte} {k j : Nat} : (lanes 1 (fun i => lane 1 x i / 2 ^ k) j).toNat = (x j).toNat / 2 ^ k := by
   rw [lanes, Nat.div_one, Nat.mod_one, lane_one, byteOf_zero]; exact Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.div_le_self ..) (BitVec.isLt _))
-
-/-- What only the vector registers have changed of. -/
-structure Same (s t : St) : Prop where
-  r : ∀ r, t.get r = s.get r
-  m : t.m = s.m
-  rt : t.rt = s.rt
 
 /-- What the code has at the start of a block, `t`, when it clears the lanes in `s`. -/
 structure Cleared (s t : St) : Prop where

@@ -3,6 +3,7 @@ import Minlz.Encode.Abi
 import Minlz.Simd.Abi
 import Minlz.Simd.Encode.Abi
 import Minlz.Simd.Count.Abi
+import Minlz.Simd.Count.Record
 /-! The text of the proved listings, for check/match.py. `check/DumpAmd64.lean` and `check/DumpArm64.lean` add the text of an instruction. -/
 namespace Minlz.Listing
 open Minlz.Asm
@@ -23,6 +24,9 @@ def all (C : Cpu) (p : {L : Type} → String → (L → String) → List L → L
 /-- The functions that count, whose names end in `k`. -/
 def counts {L : Type} (p : String → (L → String) → List L → Lay → (L → List (Ln L)) → IO Unit) (k : String) (w : L → String) (ls : List L) (vec : Nat) (c : Simd.Fn → L → List (Ln L)) : IO Unit := do
   for (f, g) in [("Tok", Simd.Fn.tok), ("LL", .ll), ("Off", .off)] do p s!"simd{f}Stats{k}" w ls (Simd.Count.lay vec) (c g)
+/-- Those that count the streams of a chunk. The first one lacks a block. -/
+def records {L : Type} (p : String → (L → String) → List L → Lay → (L → List (Ln L)) → IO Unit) (k : String) (w : L → String) (ls : List L) (vec : Nat) (c : Simd.Part → L → List (Ln L)) : IO Unit := do
+  for (f, g) in [("Tok", Simd.Part.tok), ("LL", .ll), ("Offc", .off), ("Esc", .esc)] do p s!"simdCount{f}{k}" w (ls.filter fun l => !(c g l).isEmpty) (Simd.Count.Record.lay vec) (c g)
 /-- Any call of a SIMD loop: the listing depends only on which loop it is. -/
 def call (flat delta : Bool) : Simd.Call := ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, flat, delta⟩
 end Minlz.Listing

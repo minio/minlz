@@ -4,7 +4,7 @@ namespace Minlz.Simd.AMD64
 open Minlz.Asm
 set_option maxHeartbeats 1000000
 set_option linter.unusedSimpArgs false
-variable {W : World} {A : Adrs} {N : Nat} {F : Pos} {m0 : Nat → Byte} {Q : St → Prop} {f d e : Bool} {c : Chunk}
+variable {W : World} {A : Adrs} {N : Nat} {F : Pos} {m0 : Nat → Byte} {Q : St → Prop} {ρ f d e : Bool} {c : Chunk}
 
 /-- On to the next operation. -/
 def nextI : L := [.i (.add .q .r10 .r10 (.r .r12)), .i (.inc .q .dx), .i (.cmp .q .dx (.r .r8)), .jcc .b .loop, .jmp .done]
@@ -34,16 +34,16 @@ macro "copy64" : tactic => `(tactic|
     intro m1 hP; try dsimp only))
 
 theorem longloop_ok {k r n : Nat} {p : Pos} {mb : Nat → Byte} (E : Env W A N F) (h2 : p.len + n ≤ F.len) (hr : 0 < r ∧ r ≤ p.len)
-    (g : ∀ u, Mid W A N k p r n n (32 ≤ r) mb u → Run (code f d true) W Q (code f d true .next) u) :
+    (g : ∀ u, Mid W A N k p r n n (32 ≤ r) mb u → Run (code ρ f d true) W Q (code ρ f d true .next) u) :
     ∀ (x q : Nat) (s : St), s.r13 = x → 0 < x → Mid W A N k p r n q (32 ≤ r) mb s → 32 ≤ q → q + x = n → s.r14 = p.len + q - r → s.r15 = p.len + q →
-      Run (code f d true) W Q (code f d true .longloop) s := by
+      Run (code ρ f d true) W Q (code ρ f d true .longloop) s := by
   intro x
   induction x using Nat.strongRecOn with
   | _ x ih =>
   intro q s h13 h0 L h32 hx h14 h15
   obtain ⟨⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt⟩, r12, hP⟩ := L
   have top := E.top; have room := E.room
-  rw [show code f d true .longloop = code false false true .longloop by cases f <;> cases d <;> rfl]
+  rw [show code ρ f d true .longloop = code false false false true .longloop by cases ρ <;> cases f <;> cases d <;> rfl]
   uc
   copy64
   xs; xj h
@@ -55,15 +55,15 @@ theorem longloop_ok {k r n : Nat} {p : Pos} {mb : Nat → Byte} (E : Env W A N F
 def longl (f : Bool) : Lab := if f then .long else .longok
 theorem longok_ok {k r : Nat} {p : Pos} {mb : Nat → Byte} (E : Env W A N F) (H : A.Has m0 c) (h2 : p.len + (33 + (c.esc p.esc).toNat) ≤ F.len) (h3 : p.esc < F.esc)
     (k1 : Kept W m0 mb) (hr : 0 < r ∧ r ≤ p.len)
-    (g : ∀ u, Mid W A N k { p with esc := p.esc + 1 } r (33 + (c.esc p.esc).toNat) (33 + (c.esc p.esc).toNat) (32 ≤ r) mb u → Run (code f d true) W Q (code f d true .next) u)
+    (g : ∀ u, Mid W A N k { p with esc := p.esc + 1 } r (33 + (c.esc p.esc).toNat) (33 + (c.esc p.esc).toNat) (32 ≤ r) mb u → Run (code ρ f d true) W Q (code ρ f d true .next) u)
     (s : St) (R : Regs W A N k p s) (h14 : s.r14 = p.len - r)
-    (hP : Agb (32 ≤ r) mb s.m (spec mb (W.lo + p.len) r) (W.lo + p.len) W.hi (W.lo + p.len + 32)) : Run (code f d true) W Q (code f d true (longl f)) s := by
+    (hP : Agb (32 ≤ r) mb s.m (spec mb (W.lo + p.len) r) (W.lo + p.len) W.hi (W.lo + p.len + 32)) : Run (code ρ f d true) W Q (code ρ f d true (longl f)) s := by
   obtain ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt⟩ := R
   have top := E.top; have room := E.room
   have ge := E.esc (A.esc + p.esc) 1 (by omega) (by omega)
   have be := E.bnd ge (by decide)
   have b1 := (c.esc p.esc).isLt
-  rw [show code f d true (longl f) = code false false true .longok by cases f <;> cases d <;> rfl]
+  rw [show code ρ f d true (longl f) = code false false false true .longok by cases ρ <;> cases f <;> cases d <;> rfl]
   uc
   x1
   xr (by rw [rt]; exact ge)
@@ -80,12 +80,12 @@ theorem longok_ok {k r : Nat} {p : Pos} {mb : Nat → Byte} (E : Env W A N F) (H
 theorem next_ok {k r n : Nat} {p q : Pos} {mb m1 : Nat → Byte} (E : Env W A N F) (lt : k < N)
     (hq : { q with len := q.len + n } = p) (h2 : q.len + n ≤ F.len)
     (h1 : Kept W m1 mb) (hbad : Bad n r → bad W mb = 1) (hok : ¬ Bad n r → mb = m1) (hn : ¬ Bad n r → n ≤ 32 ∨ 32 ≤ r) (b : Prop) (hbb : b ↔ (n ≤ 32 ∨ 32 ≤ r))
-    (g : ∀ v, Regs W A N (k + 1) p v → Matd W (W.lo + q.len) n r m1 v.m → Run (code f d e) W Q (code f d e (if k + 1 < N then .loop else .done)) v)
-    (s : St) (M : Mid W A N k q r n n b mb s) : Run (code f d e) W Q nextI s := by
+    (g : ∀ v, Regs W A N (k + 1) p v → Matd W (W.lo + q.len) n r m1 v.m → Run (code ρ f d e) W Q (code ρ f d e (if k + 1 < N then .loop else .done)) v)
+    (s : St) (M : Mid W A N k q r n n b mb s) : Run (code ρ f d e) W Q nextI s := by
   obtain ⟨⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt⟩, r12, hP⟩ := M
   have top := E.top; have room := E.room
   have bt := E.bnd (E.tok (A.tok + k) 8 (by omega) (by omega)) (by decide)
-  have G : ∀ v, Regs W A N (k + 1) p v → v.m = s.m → Run (code f d e) W Q (code f d e (if k + 1 < N then .loop else .done)) v := fun v R' em => by
+  have G : ∀ v, Regs W A N (k + 1) p v → v.m = s.m → Run (code ρ f d e) W Q (code ρ f d e (if k + 1 < N then .loop else .done)) v := fun v R' em => by
     exact g v R' (em ▸ hP.matd E (by omega) h1 hbad fun x => ⟨hok x, hbb.2 (hn x)⟩)
   subst hq
   unfold nextI
@@ -97,18 +97,18 @@ theorem next_ok {k r n : Nat} {p q : Pos} {mb m1 : Nat → Byte} (E : Env W A N 
     exact .jmp (G _ ⟨ax, cx, by dsimp only; omega, bx, si, di, r8, r9, by dsimp only; omega, r11, rt⟩ rfl)
 
 /-- The first 32 bytes are copied: what is left is the rest of a long match. -/
-theorem after_ok {k t r bit : Nat} {p : Pos} {m1 : Nat → Byte} (E : Env W A N F) (H : A.Has m0 c) (C : Cur c N F k p) (ht : (c.tok k).toNat = t) (G : Args W A N f bit)
+theorem after_ok {k t r : Nat} {p : Pos} {m1 : Nat → Byte} (E : Env W A N F) (H : A.Has m0 c) (C : Cur c N F k p) (ht : (c.tok k).toNat = t) (hs : f = false → W.args 8 = W.tlo)
     (hr : 0 < r ∧ r ≤ (offd c t p).len) (hf : f = true → 32 < (matchLen c t p).1 → 32 ≤ r) (ne : e = false → t / 4 ≠ 33) (k1 : Kept W m0 m1)
     (g : ∀ v, Regs W A N (k + 1) (adv c t p) v → Matd W (W.lo + (offd c t p).len) (matchLen c t p).1 r m1 v.m →
-      Run (code f d e) W Q (code f d e (if k + 1 < N then .loop else .done)) v)
+      Run (code ρ f d e) W Q (code ρ f d e (if k + 1 < N then .loop else .done)) v)
     (s : St) (R : Regs W A N k (offd c t p) s) (r12 : s.r12 = t / 4) (r14 : s.r14 = (offd c t p).len - r)
     (hP : Ag m1 s.m (spec m1 (W.lo + (offd c t p).len) r) (W.lo + (offd c t p).len) W.hi (W.lo + (offd c t p).len + min (t / 4) 32)) :
-    Run (code f d e) W Q (afterI e) s := by
+    Run (code ρ f d e) W Q (afterI e) s := by
   have t135 := C.good.tok; rw [ht] at t135
   have l4 := C.le.len; have l5 := C.le.esc; simp only [adv, ht] at l4 l5
   have hP0 : ∀ q, q ≤ W.lo + (offd c t p).len + min (t / 4) 32 → ∀ b, Agb b m1 s.m (spec m1 (W.lo + (offd c t p).len) r) (W.lo + (offd c t p).len) W.hi q :=
     fun q hq b => ⟨hP.to (by omega), fun _ => hP.to hq⟩
-  have short : t / 4 ≠ 33 → ∀ u, Regs W A N k (offd c t p) u → u.r12 = t / 4 → u.m = s.m → Run (code f d e) W Q nextI u := by
+  have short : t / 4 ≠ 33 → ∀ u, Regs W A N k (offd c t p) u → u.r12 = t / 4 → u.m = s.m → Run (code ρ f d e) W Q nextI u := by
     intro z u R r12 em
     have e1 : matchLen c t p = (t / 4, (litLen c t p).2) := by rw [matchLen, length, ite_eq_left (by omega)]
     rw [e1] at g l4 l5 hf
@@ -127,10 +127,10 @@ theorem after_ok {k t r bit : Nat} {p : Pos} {m1 : Nat → Byte} (E : Env W A N 
       have fin : ∀ mb u, Regs W A N k (offd c t p) u → u.r14 = (offd c t p).len - r → Kept W m1 mb → (Bad (33 + (c.esc (offd c t p).esc).toNat) r → bad W mb = 1) →
           (¬ Bad (33 + (c.esc (offd c t p).esc).toNat) r → mb = m1) →
           Agb (32 ≤ r) mb u.m (spec mb (W.lo + (offd c t p).len) r) (W.lo + (offd c t p).len) W.hi (W.lo + (offd c t p).len + 32) →
-          Run (code f d true) W Q (code f d true (longl f)) u := by
+          Run (code ρ f d true) W Q (code ρ f d true (longl f)) u := by
         intro mb u R' h14 kb b1 b2 P'
         refine longok_ok E H l4 (show (litLen c t p).2 < F.esc by omega) (k1.trans kb) hr (fun v M => ?_) u R' h14 P'
-        rw [show code f d true .next = nextI by cases f <;> cases d <;> rfl]
+        rw [show code ρ f d true .next = nextI by cases ρ <;> cases f <;> cases d <;> rfl]
         refine next_ok (r := r) (q := { offd c t p with esc := (offd c t p).esc + 1 }) (mb := mb) (m1 := m1) (n := 33 + (c.esc (offd c t p).esc).toNat) E C.lt (p := adv c t p)
           (by simp only [offd, litd, adv, e1]) l4 kb b1 b2 (fun x => ?_) (32 ≤ r) (by omega) g v M
         simp only [Bad] at x; omega
@@ -145,18 +145,18 @@ theorem after_ok {k t r bit : Nat} {p : Pos} {m1 : Nat → Byte} (E : Env W A N 
           have l4' : (offd c t p).len + (33 + (c.esc (offd c t p).esc).toNat) ≤ F.len := l4
           rw [show s.r10 = (offd c t p).len from r10]; have := E.top; have := E.room; omega
         have top := E.top; have room := E.room; have st := E.st
-        rw [show code false d true .long = code false false true .long by cases d <;> rfl]
+        rw [show code ρ false d true .long = code false false false true .long by cases ρ <;> cases d <;> rfl]
         uc
         xs; xj h'
         · exact fin m1 _ ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt⟩ r14 (fun _ _ _ => rfl) (fun x => by simp only [Bad] at x; omega) (fun _ => rfl) (hP0 _ o32 _)
-        · have a8 : W.args 8 = W.tlo := G.st
+        · have a8 : W.args 8 = W.tlo := hs rfl
           x1
           rw [a8]
           x1
           have ⟨r1, r2, r3⟩ := Agb.refuse E hP (h := 32 ≤ r) (by omega)
           exact .jmp (fin (put m1 (W.tlo + 24) 8 (byteOf 1)) _ ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt⟩ r14 r1 (fun _ => r2) (fun x => absurd (.inl ⟨by omega, by omega⟩) x) (r3 _))
     · refine .jmp ?_
-      rw [show code f d true .next = nextI by cases f <;> cases d <;> rfl]
+      rw [show code ρ f d true .next = nextI by cases ρ <;> cases f <;> cases d <;> rfl]
       have ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt⟩ := R
       exact short (by omega) _ ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt⟩ r12 rfl
 end Minlz.Simd.AMD64

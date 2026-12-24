@@ -43,16 +43,16 @@ theorem simdExecBatch_vg (v : cpu.State) (a : Call) (p : Pre v.mem v.rd v.wr (cp
     (Simd.ARM64.run p.env (has a v.mem) T.tabs p.args p.sound' rfl rfl ⟨rfl, rfl, rfl⟩ rfl p.bit p.st)
 #print axioms simdExecBatch_vg
 
-theorem run_all (f d : Bool) : link.Whole (Run.lay 8 16 simdSym) (Simd.ARM64.code true f d) := by
+theorem run_all (f d : Bool) : link.Whole (Run.lay 0 8 16 simdSym) (Simd.ARM64.code true f d) := by
   intro l; cases f <;> cases d <;> cases l <;> first | decide +kernel | (next o => cases o <;> first | decide +kernel | (next i => revert i; decide +kernel))
 
 /-- **minlz's `simdRunNEON`, `simdRunDeltaNEON`, `simdRunFlatNEON` and `simdRunFlatDeltaNEON` are right on Verified Garbage's machine.** They find
 out themselves whether the slices have room for the operations. From any state that `Run.Pre` and `Tables` allow, a loop returns, no instruction
 having faulted, and there `Run.Done` holds. -/
-theorem simdRun_vg (v : cpu.State) (a : Run.Call) (p : Run.Pre v.mem v.rd v.wr (cpu.sp v + 8) a [(v.syms "simdOffTabNEON", 2048), (v.syms "simdPermTabNEON", 1056)])
+theorem simdRun_vg (v : cpu.State) (a : Run.Call) (p : Run.Pre v.mem v.rd v.wr [] 0 (cpu.sp v + 8) a [(v.syms "simdOffTabNEON", 2048), (v.syms "simdPermTabNEON", 1056)])
     (T : Tables v.mem (v.syms "simdOffTabNEON") (v.syms "simdPermTabNEON")) (hsp : (cpu.sp v).toNat + 8 < 2 ^ 64) :
-    cpu.Runs (Run.lay 8 16 simdSym) (Simd.ARM64.code true a.flat a.delta) (fun t => Run.Done v.mem (cpu.mem t) (cpu.sp v + 8) a ∧ cpu.Kept v t) .entry v :=
-  p.runs link (run_all _ _) hsp (fun | 0, _, h => by cases h; rfl | 1, _, h => by cases h; rfl)
-    (Simd.ARM64.room_ok p.env T.tabs p.counted' p.zero' p.k0)
+    cpu.Runs (Run.lay 0 8 16 simdSym) (Simd.ARM64.code true a.flat a.delta) (fun t => Run.Done v.mem (cpu.mem t) [] (cpu.sp v + 8) a ∧ cpu.Kept v t) .entry v :=
+  Run.Pre.runs (L := Run.lay 0 8 16 simdSym) link rfl p (run_all _ _) hsp (fun | 0, _, h => by cases h; rfl | 1, _, h => by cases h; rfl)
+    (Simd.ARM64.room_ok p.env T.tabs p.counted' p.zero' p.k0) ⟨by decide, by decide, by decide, by decide, by decide⟩ (by decide)
 #print axioms simdRun_vg
 end Minlz.ARM64

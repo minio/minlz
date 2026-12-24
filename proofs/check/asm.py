@@ -65,7 +65,7 @@ def flatten(B,F):
     """The blocks `B` with numbers for the fields `F`."""
     f=lambda o:(lambda m:f'{F[m[1]]+int(m[2] or 0)}({m[3]})' if m else o)(re.fullmatch(r'\(?(\w+_\w+?)(?:\+(\d+))?\)?\((R\d+)\)',o))
     return {l:[(o,[f(x) for x in a]) for o,a in b] for l,b in B.items()}
-def num(o): assert o[0]=='$',o; return 2**64-1-int(o[2:],0) if o[1]=='~' else int(o[1:],0)
+def num(o): assert o[0]=='$',o; return 2**64-1-int(o[2:],0) if o[1]=='~' else int(o[1:],0)%2**64
 def bits(o):
     """`k`, where the operand is 2^k-1."""
     n=num(o); k=n.bit_length(); assert k>0 and n==2**k-1,o; return k
@@ -90,7 +90,7 @@ scale=lambda k:f'.x{k or 1}'
 class Amd64(Args):
     N={r:'.'+r.lower() for r in('AX','BX','CX','DX','SI','DI','BP','R8','R9','R10','R11','R12','R13','R14','R15')}|{f'{t}{i}':f'.x{i}' for t in 'XY' for i in range(6)}|{f'{t}{i}':f'(.v {i-6})' for t in 'XY' for i in range(6,16)}
     N|={r+'L':'.'+r.lower()+'x' for r in 'ABCD'}   # Go's names of the low bytes
-    C=dict(JE='e',JEQ='e',JZ='e',JNE='ne',JNZ='ne',JB='b',JC='b',JAE='ae',JNC='ae',JA='a',JBE='be',JNA='be',JL='lt',JGE='ge',JG='gt',JLE='le')
+    C=dict(JE='e',JEQ='e',JZ='e',JNE='ne',JNZ='ne',JB='b',JC='b',JAE='ae',JNC='ae',JA='a',JHI='a',JCS='b',JGT='gt',JBE='be',JNA='be',JL='lt',JGE='ge',JG='gt',JLE='le')
     def reg(s,o): return SLOT[o] if o in SLOT else s.N[o]
     def src(s,o): return f'(.i {num(o)})' if o[0]=='$' else f'(.r {s.reg(o)})'
     def adr(s,o):
@@ -103,12 +103,16 @@ class Amd64(Args):
         if o=='MOVQ' and a[0] in s.saved: return f'.saved {reg(a[1])}'
         if o=='LEAQ' and a[0] in s.tab: return f'.glob {reg(a[1])} {s.tab[a[0]]}'
         if o=='MOVQ' and mem(a[1]) and a[0][0]=='$' and a[1] not in RET: return f'.stn {adr(a[1])} {num(a[0])}'
-        if o=='VMOVDQU': return f'.ldy {reg(a[1])} {adr(a[0])}' if mem(a[0]) else f'.sty {adr(a[1])} {reg(a[0])}'
+        if o=='VMOVDQU' and a[1][0]=='X': return f'.ldz {reg(a[1])} {adr(a[0])}'
+        if o=='VMOVDQU': assert 'X' not in (a[0][0],a[1][0]); return f'.ldy {reg(a[1])} {adr(a[0])}' if mem(a[0]) else f'.sty {adr(a[1])} {reg(a[0])}'
         if o=='VBROADCASTI128': return f'.bcast {reg(a[1])} {adr(a[0])}'
         if o=='VPSHUFB': return f'.shuf {reg(a[2])} {reg(a[1])} {reg(a[0])}'
         if o=='VPADDB': return f'.vadd {reg(a[2])} {reg(a[1])} {reg(a[0])}'
         if o=='VPBLENDVB': return f'.blend {reg(a[3])} {reg(a[0])} {reg(a[2])} {reg(a[1])}'
         if o=='VZEROUPPER': return '.vzero'
+        if o=='VMOVQ': return f'.movxr {reg(a[1])} {reg(a[0])}'
+        if o=='VINSERTI128': assert num(a[0])==1; return f'.vop .join 32 {reg(a[3])} {reg(a[2])} {reg(a[1])}'
+        if o=='VPUNPCKLQDQ': assert a[2][0]=='X'; return f'.vop .pack 16 {reg(a[2])} {reg(a[1])} {reg(a[0])}'
         V=dict(VPXOR='eor',VPAND='and',VPCMPEQB='eq',VPMINUB='minu',VPMAXUB='maxu',VPADDQ='addq',VPSADBW='sad')
         if o in V: return f'.vop .{V[o]} {dict(X=16,Y=32)[a[2][0]]} {reg(a[2])} {reg(a[1])} {reg(a[0])}'
         if o=='VPSRLW': return f'.vsr 2 {num(a[0])} {reg(a[2])} {reg(a[1])}'
@@ -129,9 +133,10 @@ class Amd64(Args):
         if o=='CMPQ' and mem(a[0]) and a[1][0]=='$': return f'.cmpmi {adr(a[0])} {num(a[1])}'
         if o=='ANDQ' and a[0][0]=='$' and num(a[0])&(num(a[0])+1): return f'.andi {reg(a[1])} {reg(a[1])} {num(a[0])}'
         if o=='NEGQ': return f'.neg {reg(a[0])} {reg(a[0])}'
-        if o in('SHRXQ','BZHIQ'): return f'.{dict(S="shrv",B="bzhi")[o[0]]} {reg(a[2])} {reg(a[1])} {reg(a[0])}'
+        if o in('SHRXQ','SHLXQ','BZHIQ'): return f'.{dict(SHRXQ="shrv",SHLXQ="shlv",BZHIQ="bzhi")[o]} {reg(a[2])} {reg(a[1])} {reg(a[0])}'
         if o=='ANDQ' and a[0][0]!='$': return f'.and .q {reg(a[1])} {reg(a[1])} {reg(a[0])}'
         if o=='XORQ' and a[0][0]=='$': return f'.xori {reg(a[1])} {reg(a[1])} {num(a[0])}'
+        if o=='MOVQ' and s.res.get(a[0])==-8: return f'.saved {reg(a[1])}'
         if o=='MOVQ' and a[1] in (*RET,*s.saved): return f'.result {src(a[0])}'
         if o in('MOVQ','MOVL'):
             w,z=dict(MOVQ=(8,'.q'),MOVL=(4,'.d'))[o]
@@ -155,6 +160,7 @@ class Amd64(Args):
         if o=='ADDQ' and mem(a[0]): return f'.addm {reg(a[1])} {adr(a[0])}'
         if o in('ADDQ','ADDL'): return f'.add {z} {reg(a[1])} {reg(a[1])} {src(a[0])}'
         if o in('CMPB','CMPW','CMPL','CMPQ') and mem(a[0]): return f'.cmpm {dict(B=1,W=2,L=4,Q=8)[o[3]]} {reg(a[1])} {adr(a[0])}'
+        if o=='CMPQ' and mem(a[1]): return f'.cmpr8 {reg(a[0])} {adr(a[1])}'
         if o=='CMPB' and not mem(a[1]) and a[1][0]!='$': return f'.cmpb {reg(a[0])} {reg(a[1])}'
         if o=='ORL': return f'.or {reg(a[1])} {reg(a[1])} {reg(a[0])}'
         if o=='SUBL': return f'.subs32 {reg(a[1])} {reg(a[1])} {src(a[0])}'
@@ -170,6 +176,7 @@ class Amd64(Args):
         if o in('SHRQ','SHRL'): return f'.shr {z} {reg(a[1])} {reg(a[1])} {num(a[0])}'
         if o in('ANDQ','ANDL'): assert bits(a[0])<=31; return f'.lows {z} {reg(a[1])} {reg(a[1])} {bits(a[0])}'
         if o in('CMPQ','CMPL'): return f'.cmp {z} {reg(a[0])} {src(a[1])}'
+        if o=='TESTQ' and a[0][0]=='$': return f'.tsti {reg(a[1])} {num(a[0])}'
         if o=='TESTQ' and a[0]!=a[1]: return f'.tsts {reg(a[0])} {reg(a[1])}'
         if o in('TESTQ','TESTL'): assert a[0]==a[1]; return f'.tst {z} {reg(a[0])}'
         if o=='BTL': assert num(a[0])==0; return f'.bt {reg(a[1])}'

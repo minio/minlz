@@ -5,4 +5,4 @@ __pycache__/
 Code.lean
 /Minlz/Encode/Routines.lean
 /Minlz/Simd/Encode/Routines.lean
-/Minlz/Simd/Count/ARM64/RecordCode.lean
+RecordCode.lean

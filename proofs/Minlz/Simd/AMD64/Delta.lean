@@ -4,7 +4,7 @@ namespace Minlz.Simd.AMD64
 open Minlz.Asm
 set_option maxHeartbeats 1000000
 set_option linter.unusedSimpArgs false
-variable {W : World} {A : Adrs} {N : Nat} {F : Pos} {m0 : Nat → Byte} {Q : St → Prop} {f d e : Bool} {c : Chunk}
+variable {W : World} {A : Adrs} {N : Nat} {F : Pos} {m0 : Nat → Byte} {Q : St → Prop} {ρ f d e : Bool} {c : Chunk}
 
 /-- What a shuffle by a row of the table and a blend leave: the byte that the row says, of those from `S` on. -/
 theorem pat_val {T m : Nat → Byte} {S r j : Nat} (h : (T j).toNat = 128 ∧ j = ix r j ∨ (T j).toNat < 16 ∧ (T j).toNat = ix r j) :
@@ -26,7 +26,7 @@ theorem if_min {a b : Nat} : (if some (!(decide (a < b) || decide (a = b))) = so
 theorem start_plain {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c) (T : Tabs W m0) (C : Cur c N F k p) (ht : (c.tok k).toNat = t)
     (S : At W A N m0 false k p s) (hd : c.delta = false) (ne : e = false → llc c t p ≠ 33)
     (g : ∀ u : St, Regs W A N k (offd c t p) u → u.r12 = t → u.r13 = offset c t p → Litd W c p (litLen c t p).1 s.m u.m → Kept W m0 u.m → bad W u.m = bad W s.m →
-      Run (code f false e) W Q (endI f) u) : Run (code f false e) W Q (code f false e .loop) s := by
+      Run (code ρ f false e) W Q (endI f) u) : Run (code ρ f false e) W Q (code ρ f false e .loop) s := by
   obtain ⟨R, K, ⟨hl, h0⟩, z⟩ := S
   have ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt⟩ := R
   have lt := C.lt; have l3 := C.le.lit; simp only [adv, ht] at l3
@@ -43,7 +43,7 @@ theorem start_plain {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has 
 theorem start_flat {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c) (T : Tabs W m0) (C : Cur c N F k p) (ht : (c.tok k).toNat = t)
     (S : At W A N m0 true k p s) (hd : c.delta = true) (hf : c.flat = true) (h32 : 32 ≤ p.len) (ne : e = false → llc c t p ≠ 33)
     (g : ∀ u : St, Regs W A N k (offd c t p) u → u.r12 = t → u.r13 = offset c t p → Litd W c p (litLen c t p).1 s.m u.m → Kept W m0 u.m → bad W u.m = bad W s.m →
-      Run (code true true e) W Q (endI true) u) : Run (code true true e) W Q (code true true e .loop) s := by
+      Run (code ρ true true e) W Q (endI true) u) : Run (code ρ true true e) W Q (code ρ true true e .loop) s := by
   obtain ⟨R, K, ⟨hl, h0⟩, z⟩ := S
   have ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt⟩ := R
   have lt := C.lt; have l3 := C.le.lit; have l4 := C.le.len; simp only [adv, ht] at l3 l4
@@ -73,7 +73,7 @@ theorem start_flat {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m
 theorem start_delta {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c) (T : Tabs W m0) (C : Cur c N F k p) (ht : (c.tok k).toNat = t)
     (S : At W A N m0 true k p s) (hd : c.delta = true) (hf : c.flat = false) (ne : e = false → llc c t p ≠ 33)
     (g : ∀ u : St, Regs W A N k (offd c t p) u → u.r12 = t → u.r13 = offset c t p → Litd W c p (litLen c t p).1 s.m u.m → Kept W m0 u.m → bad W u.m = bad W s.m →
-      Run (code false true e) W Q (endI false) u) : Run (code false true e) W Q (code false true e .loop) s := by
+      Run (code ρ false true e) W Q (endI false) u) : Run (code ρ false true e) W Q (code ρ false true e .loop) s := by
   obtain ⟨R, K, ⟨hl, h0⟩, z⟩ := S
   have ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt⟩ := R
   have lt := C.lt; have l3 := C.le.lit; have l4 := C.le.len; simp only [adv, ht] at l3 l4
@@ -92,7 +92,7 @@ theorem start_delta {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has 
   generalize min p.last p.len = r at *
   have h12 : le s.m s.dx 1 = t := by rw [dx, E.le K gt, le_one, H.tok, ht]
   have fin : ∀ u : St, Regs W A N k p u → u.r12 = t → u.m = s.m → (∀ j, u.x0 j = s.m (s.cx + j)) → (∀ j, j < 32 → u.x1 j = s.m (W.lo + p.len - r + ix r j)) →
-      Run (code false true e) W Q (code false true e .dadd) u := by
+      Run (code ρ false true e) W Q (code ρ false true e .dadd) u := by
     intro u R' u12 um u0 u1
     rw [dadd_eq]
     have ⟨ax', cx', dx', bx', si', di', r8', r9', r10', r11', rt'⟩ := R'
@@ -101,7 +101,7 @@ theorem start_delta {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has 
     dsimp only
     rw [u0, u1 j hj, um, cx, E.byte K gl hj, lit, Nat.add_sub_cancel_left, refm_ix hd hr h0 (z rfl) hj, Nat.add_assoc A.lit, H.lit]
   xs; xj h
-  · rw [show code false true e .dpattern = code false true true .dpattern by cases e <;> rfl]
+  · rw [show code ρ false true e .dpattern = code false false true true .dpattern by cases ρ <;> cases e <;> rfl]
     uc
     have gp := T.pat r (by omega)
     have bp := E.bnd gp (by decide)

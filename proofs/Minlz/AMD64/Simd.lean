@@ -1,7 +1,7 @@
-import Minlz.Simd.Abi
-import Minlz.Simd.AMD64.Whole
+import Minlz.Simd.RunAbi
+import Minlz.Simd.AMD64.Entry
 import Minlz.AMD64.Cpu
-/-! The AVX2 loops that run the operations of SIMD blocks, proved on Verified Garbage's x86-64 machine. -/
+/-! The AVX2 loops that run the operations of SIMD blocks, and those that also check the room for them, proved on Verified Garbage's x86-64 machine. -/
 namespace Minlz.AMD64
 open Minlz.Asm Minlz.Simd
 open VG (Mem Addr)
@@ -27,10 +27,10 @@ theorem Tables.tabs {mem : Mem} {off pat P dst st : Addr} {dlen : Nat} {src x : 
     fun h => tab_ro (b := (off, 1024)) rfl h
   have r1 : ∀ {i w}, i + w ≤ 1056 → (worldOf mem P dst dlen st src bufs [(off, 1024), (pat, 1056)] x).ro ((worldOf mem P dst dlen st src bufs [(off, 1024), (pat, 1056)] x).glob 1 + i) w :=
     fun h => tab_ro (b := (pat, 1056)) rfl h
-  refine ⟨fun _ _ => r0 (by omega), fun s x y => (rd _).trans (T.1 s (by omega) x), fun _ _ => r1 (by omega), fun r j hr hj => ?_⟩
+  refine ⟨fun _ _ => r0 (by omega), fun s h => by rw [Nat.add_assoc]; exact r0 (by omega), fun s x y => (rd _).trans (T.1 s (by omega) x), fun _ _ => r1 (by omega), fun r j hr hj => ?_⟩
   rw [Nat.add_assoc, tab_byte (b := (pat, 1056)) rfl]; exact T.2 r (by omega) j hj
 
-theorem simd_all (a : Call) (d e : Bool) : link.Whole (lay a 24 32 simdSym) (Simd.AMD64.code a.flat d e) := by
+theorem simd_all (a : Call) (d e : Bool) : link.Whole (lay a 24 32 simdSym) (Simd.AMD64.code false a.flat d e) := by
   simp only [lay, Call.size]
   generalize a.flat = f
   intro l; cases f <;> cases d <;> cases e <;> cases l <;> decide +kernel
@@ -40,8 +40,32 @@ returns, no instruction having faulted, and there `Done` holds. `esc` is whether
 are only for chunks that have none. The frame is 8 bytes, below which Go saves BP, so that the arguments begin at 24(SP). -/
 theorem simdExec_vg (v : cpu.State) (a : Call) (esc : Bool) (p : Pre v.mem v.rd v.wr (cpu.sp v + 24) a [(v.syms "simdOffTab", 1024), (v.syms "simdPatternTab", 1056)])
     (T : Tables v.mem (v.syms "simdOffTab") (v.syms "simdPatternTab")) (he : esc = false → (a.fin v.mem).esc = 0) (hsp : (cpu.sp v).toNat + 24 < 2 ^ 64) :
-    cpu.Runs (lay a 24 32 simdSym) (Simd.AMD64.code a.flat a.delta esc) (fun t => Done v.mem (cpu.mem t) (cpu.sp v + 24) a ∧ cpu.Kept v t) .entry v :=
+    cpu.Runs (lay a 24 32 simdSym) (Simd.AMD64.code false a.flat a.delta esc) (fun t => Done v.mem (cpu.mem t) (cpu.sp v + 24) a ∧ cpu.Kept v t) .entry v :=
   p.runs link (simd_all a _ _) hsp (fun | 0, _, h => by cases h; rfl | 1, _, h => by cases h; rfl)
     (Simd.AMD64.run p.env (has a v.mem) T.tabs p.args p.sound' rfl rfl ⟨rfl, rfl, rfl⟩ rfl p.bit he p.st)
 #print axioms simdExec_vg
+
+/-- The use of the stack: a flat loop has four slots. -/
+@[reducible] def runLay (f : Bool) : Lay := if f then Run.lay 4 48 32 simdSym else Run.lay 0 24 32 simdSym
+theorem run_all (f d e : Bool) : link.Whole (runLay f) (Simd.AMD64.code true f d e) := by
+  intro l; cases f <;> cases d <;> cases e <;> cases l <;> decide +kernel
+
+/-- **minlz's eight `simdRun` loops for AVX2 are right on Verified Garbage's machine.** They find out themselves whether the slices have room for the
+operations. From any state that `Run.Pre` and `Tables` allow, a loop returns, no instruction having faulted, and there `Run.Done` holds. `esc` is whether the
+loop is one of those that read escapes. The others run nothing if the chunk has any. -/
+theorem simdRun_vg (v : cpu.State) (a : Run.Call) (esc : Bool) : let L := runLay a.flat; let P := cpu.sp v + BitVec.ofNat 64 L.sp
+    Run.Pre v.mem v.rd v.wr (L.frame (cpu.sp v)) L.low P a [(v.syms "simdOffTab", 1024), (v.syms "simdPatternTab", 1056)] → Tables v.mem (v.syms "simdOffTab") (v.syms "simdPatternTab") →
+    (cpu.sp v).toNat + L.sp < 2 ^ 64 → cpu.Runs L (Simd.AMD64.code true a.flat a.delta esc) (fun t => Run.Done v.mem (cpu.mem t) (L.frame (cpu.sp v)) P a ∧ cpu.Kept v t) .entry v := by
+  intro L P p T hsp
+  have all : link.Whole L _ := run_all a.flat a.delta esc
+  have syms : ∀ k n, simdSym k = some n → (([(v.syms "simdOffTab", 1024), (v.syms "simdPatternTab", 1056)] : List (Addr × Nat))[k]?).map (·.1) = some (cpu.syms v n) :=
+    fun | 0, _, h => by cases h; rfl | 1, _, h => by cases h; rfl
+  have r := fun s h => Simd.AMD64.room_ok (e := esc) p.env T.tabs p.counted' p.zero' p.k0 s h
+  have hL : L = if a.flat then Run.lay 4 48 32 simdSym else Run.lay 0 24 32 simdSym := rfl
+  by_cases f : a.flat = true
+  · rw [ite_eq_left f] at hL
+    exact p.runs link hL all hsp syms r (hL ▸ ⟨by decide, by decide, by decide, by decide, by decide⟩) (by decide)
+  · rw [ite_eq_right f] at hL
+    exact p.runs link hL all hsp syms r (hL ▸ ⟨by decide, by decide, by decide, by decide, by decide⟩) (by decide)
+#print axioms simdRun_vg
 end Minlz.AMD64

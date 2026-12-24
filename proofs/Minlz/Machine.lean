@@ -43,8 +43,9 @@ inductive Cond | e | ne | b | ae | a | be | lt | ge | gt | le | odd (r : R) | ev
 inductive Arg | dstBase | dstLen | srcBase | srcLen | tmp | s0 | r0 | p (k : Nat)
 
 /-- What makes a vector of two: byte by byte, 8 bytes at a time (`VPADDQ`, and `VPSADBW`, which adds up how far 8 bytes are apart), or
-2 bytes at a time, to which `UADDW` adds the low 8 bytes of the second one, and `UADDW2` the high 8. -/
-inductive Vop | and | eor | sub | eq | minu | maxu | addq | sad | addwl | addwh
+2 bytes at a time, to which `UADDW` adds the low 8 bytes of the second one, and `UADDW2` the high 8. `pack` takes the low 8 bytes of each, and
+`join` the low 16. -/
+inductive Vop | and | eor | sub | eq | minu | maxu | addq | sad | addwl | addwh | pack | join
   deriving DecidableEq, Repr
 
 inductive I
@@ -163,6 +164,8 @@ inductive I
   | res (w k : Nat) (s : R)
   /-- `d := n - m / 2^k`; and the 8 bytes of `d` with number `i`, from a register, while the others stay. -/
   | subr (d n m : R) (k : Nat) | insd (i : Nat) (d : X) (n : R)
+  /-- `tst` of the bits that `a` and the number `k` have in common; `cmp` of a register with 8 bytes of memory; and 16 bytes, with zeros above. -/
+  | tsti (a : R) (k : Nat) | cmpr8 (a : R) (m : Adr) | ldz (d : X) (a : Adr)
 
 inductive Ln (Lab : Type) | i (i : I) | jcc (c : Cond) (l : Lab) | jmp (l : Lab) | ret
 
@@ -257,6 +260,7 @@ def Vop.op (x y : Nat → Byte) : Vop → Nat → Byte
   | .addq => lanes 8 fun i => lane 8 x i + lane 8 y i
   | .sad => lanes 8 fun i => sum (fun j => ((x (8 * i + j)).toNat - (y (8 * i + j)).toNat) + ((y (8 * i + j)).toNat - (x (8 * i + j)).toNat)) 8
   | .addwl => lanes 2 fun i => lane 2 x i + (y i).toNat | .addwh => lanes 2 fun i => lane 2 x i + (y (8 + i)).toNat
+  | .pack => fun j => if j < 8 then x j else y (j - 8) | .join => fun j => if j < 16 then x j else y (j - 16)
 /-- `v` in the low `w` bytes of `d`. -/
 @[irreducible] def lower (w d v : Nat) : Nat := d / 256 ^ w * 256 ^ w + v
 
@@ -390,6 +394,9 @@ theorem shut_eq (v : Nat) : shut v = v := Classical.choose_spec (show ∃ x, x =
   | .res w k r => { s with m := put s.m (W.xlo + k) w (byteOf (s.get r)) }
   | .subr d n m k => (s.set d ((((s.get n : Int) - (s.get m / 2 ^ k : Nat)) % W64).toNat)).fl none none
   | .insd i d n => s.setx d fun j => if j / 8 = i then byteOf (s.get n) (j % 8) else s.getx d j
+  | .tsti a k => s.fl (some (decide (s.get a &&& k = 0))) none
+  | .cmpr8 r a => s.fl (some (decide (s.get r = le s.m (s.ea a) 8))) (some (decide (s.get r < le s.m (s.ea a) 8))) (Sz.q.slt (s.get r) (le s.m (s.ea a) 8))
+  | .ldz d a => s.setx d fun j => if j < 16 then s.m (s.ea a + j) else 0
 
 /-- `w` bytes at `a` are inside `dst`, or inside the table or the additional buffer. -/
 @[reducible] def Wr (W : World) (a w : Nat) : Prop := (W.lo ≤ a ∧ a + w ≤ W.hi) ∨ (W.tlo ≤ a ∧ a + w ≤ W.thi ∧ a < W.thi) ∨ W.More a w
@@ -397,11 +404,11 @@ theorem shut_eq (v : Nat) : shut v = v := Classical.choose_spec (show ∃ x, x =
 @[reducible] def Rd (W : World) (a w : Nat) : Prop := Wr W a w ∨ (W.slo ≤ a ∧ a + w ≤ W.shi) ∨ W.ro a w
 @[reducible] def ok (W : World) (s : St) : I → Prop
   | .ld w _ a | .ldlo w _ a => Rd W (s.ea a) w
-  | .ldx _ a => Rd W (s.ea a) 16
+  | .ldx _ a | .ldz _ a => Rd W (s.ea a) 16
   | .st w a _ => Wr W (s.ea a) w
   | .sti a _ => Wr W (s.ea a) 1
   | .cmpm w _ a => Rd W (s.ea a) w
-  | .xorm _ a | .addm _ a | .subm _ a | .cmpmi a _ => Rd W (s.ea a) 8
+  | .xorm _ a | .addm _ a | .subm _ a | .cmpmi a _ | .cmpr8 _ a => Rd W (s.ea a) 8
   | .sar _ n _ => s.get n < 9223372036854775808
   | .ctz _ n | .bsr _ n => s.get n ≠ 0
   | .stx a _ => Wr W (s.ea a) 16

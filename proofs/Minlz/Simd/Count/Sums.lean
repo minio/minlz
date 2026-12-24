@@ -253,8 +253,16 @@ structure Env (W : World) (B n K : Nat) : Prop where
   a1 : W.args 1 = n
   res : W.xhi = W.xlo + K
 
+/-- What only the vector registers have changed of. -/
+structure Same (s t : St) : Prop where
+  r : ∀ r, t.get r = s.get r
+  m : t.m = s.m
+  rt : t.rt = s.rt
+
 /-- An instruction that needs nothing and changes only registers. -/
 macro "xv" : tactic => `(tactic| (refine Run.i trivial ?_; run_next))
+/-- `xv`, after which what is known of the vector registers is found by their numbers. -/
+macro "xw" : tactic => `(tactic| (xv; try simp only [Fin.isValue, Fin.reduceEq, ite_true, ite_false]))
 /-- A store of a result. -/
 macro "xo" h:ident : tactic => `(tactic| (refine Run.i (by dsimp only [ok, World.More]; rw [$h:ident]; omega) ?_; run_next))
 

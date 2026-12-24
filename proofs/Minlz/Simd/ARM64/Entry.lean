@@ -65,7 +65,7 @@ structure Half (W : World) (C n : Nat) (m0 : Nat → Byte) (c : Chunk) (s : St) 
 
 theorem check_ok {c' : List (Ln Lab)} {Q : St → Prop} (E : Run.Env W m0 A L C n k0) (counted : num m0 C 224 = 15 → Counted (A.chunk f d m0) n (num m0 C))
     (no : ∀ s : St, s.m = m0 → Asm.Run (code true f d) W Q (code true f d .refuse) s)
-    (k : ∀ s, Sums (A.chunk f d m0) n (num m0 C) → Fits W L (A.chunk f d m0) n → le m0 (W.tlo + 8) 8 ≤ L.lit → Half W C n m0 (A.chunk f d m0) s → Asm.Run (code true f d) W Q c' s)
+    (k : ∀ s, Sums (A.chunk f d m0) n (num m0 C) → Fits L (A.chunk f d m0) n → le m0 (W.tlo + 8) 8 ≤ L.lit → Half W C n m0 (A.chunk f d m0) s → Asm.Run (code true f d) W Q c' s)
     (s : St) (hm : s.m = m0) : Asm.Run (code true f d) W Q (checkI ++ c') s := by
   obtain ⟨t1, t2, t3⟩ := E.top; obtain ⟨w1, w2, w3, w4, w5, w6⟩ := E.ends; have ln := E.len; have rc := E.record; have st := E.st
   obtain ⟨b0, b1, b2, b3, b4, b5⟩ := E.size

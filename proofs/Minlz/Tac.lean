@@ -65,6 +65,9 @@ theorem Run.br {Lab} {code : Lab → List (Ln Lab)} {W Q s k l c} (b : Bool) (h 
   cases b
   · exact .not h (f rfl)
   · exact .taken h (t rfl)
+theorem Run.mono {L : Type} {code : L → List (Ln L)} {W : World} {P Q : St → Prop} {c t} (h : Run code W P c t) (k : ∀ u, P u → Q u) : Run code W Q c t := by
+  induction h with
+  | ret h => exact .ret (k _ h) | i o _ ih => exact .i o ih | jmp _ ih => exact .jmp ih | taken o _ ih => exact .taken o ih | not o _ ih => exact .not o ih
 /-- A conditional jump, as two goals with the condition or its negation. -/
 macro "xj" h:ident : tactic => `(tactic|
   (refine Run.br _ rfl ?_ ?_ <;> intro $h:ident <;>

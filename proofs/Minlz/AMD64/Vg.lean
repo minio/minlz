@@ -167,7 +167,7 @@ def trans (L : Lay) : I → Option VI
   | .stx a n => do some (.vg (.movdquStore (← adr a) (xreg n)))
   | .stxa a n => do some (.vg (.movdqaStore (← adr a) (xreg n)))
   | .arg d a => do if L.has a then some (.vg (.mov (← reg d) (.mem (spOp (L.sp + a.off))))) else none
-  | .result (.i n) => if n < 2147483648 ∧ L.out = true then some (.vg (.storeImm (spOp (L.sp + L.ret)) (BitVec.ofNat 32 n))) else none
+  | .result (.i n) => if (n < 2147483648 ∨ n = 18446744073709551615) ∧ L.out = true then some (.vg (.storeImm (spOp (L.sp + L.ret)) (BitVec.ofNat 32 n))) else none
   | .result (.r n) => do if L.out = true then some (.vg (.store (spOp (L.sp + L.ret)) (← reg n))) else none
   | .saved d => do if L.out = true then some (.vg (.mov (← reg d) (.mem (spOp (L.sp + L.ret))))) else none
   | .neg d n => do if d = n then some (.vg (.neg (← reg d))) else none
@@ -195,17 +195,20 @@ def trans (L : Lay) : I → Option VI
     else none
   | .andi d n k => do if d = n ∧ k < 2147483648 then some (.vg (.alu .and (← reg d) (.imm (BitVec.ofNat 32 k)))) else none
   | .bsr d n => do some (.vg (.bitScan .bsr (← reg d) (← reg n)))
-  | .shlv d n m => do if d = n ∧ m = .cx then some (.vg (.shiftCl .shl (← reg d))) else none
+  | .shlv d n m => do
+    if L.shx then some (.vg (.shiftx .shlx (← reg d) (← reg n) (← reg m)))
+    else if d = n ∧ m = .cx then some (.vg (.shiftCl .shl (← reg d))) else none
   | .setb c d => do some (.setcc (← ctrans c) (← reg d))
   | .subm d a => do some (.vg (.alu .sub (← reg d) (.mem (← adr a))))
   | .cmpmi a n => do if n < 2147483648 then some (.cmpmi (← adr a) (BitVec.ofNat 32 n)) else none
   | .vop o z d n m => if L.vec ≠ 32 then none
     else if z = 16 ∧ o = .addq then some (.vg (.vop (.vbin .vpaddq .l128 (xreg d) (xreg n) (xreg m))))
+    else if z = 16 ∧ o = .pack then some (.vg (.vop (.vbin .vpunpcklqdq .l128 (xreg d) (xreg n) (xreg m))))
     else if z = 32 then match o with
       | .and => some (.vg (.vop (.vbin .vpand .l256 (xreg d) (xreg n) (xreg m)))) | .eor => some (.vg (.vop (.vbin .vpxor .l256 (xreg d) (xreg n) (xreg m))))
       | .addq => some (.vg (.vop (.vbin .vpaddq .l256 (xreg d) (xreg n) (xreg m)))) | .eq => some (.vb .cmpeqb (xreg d) (xreg n) (xreg m))
       | .minu => some (.vb .minub (xreg d) (xreg n) (xreg m)) | .maxu => some (.vb .maxub (xreg d) (xreg n) (xreg m))
-      | .sad => some (.vb .sadbw (xreg d) (xreg n) (xreg m)) | _ => none
+      | .sad => some (.vb .sadbw (xreg d) (xreg n) (xreg m)) | .join => some (.vg (.vop (.vinserti128 (xreg d) (xreg n) (xreg m) 1))) | _ => none
     else none
   | .vsr w k d n => if L.vec = 32 ∧ w = 2 ∧ k < 16 then some (.vb (.srlw k) (xreg d) (xreg n) (xreg n)) else none
   | .movd d n => do if L.vec = 32 then some (.vmovd (xreg d) (← reg n)) else none
@@ -214,6 +217,10 @@ def trans (L : Lay) : I → Option VI
   | .swap d n => if L.vec = 32 then some (.vg (.vop (.vpshufd .l128 (xreg d) (xreg n) 0x4e))) else none
   | .mask d n => do if L.vec = 32 then some (.vg (.vpmovmskb .l256 (← reg d) (xreg n))) else none
   | .movrx d n => do if L.vec = 32 then some (.vg (.movqR (← reg d) (xreg n))) else none
+  | .movxr d n => do if L.vec = 32 then some (.vg (.vop (.vmovq (xreg d) (← reg n)))) else none
+  | .ldz d a => do if L.vec = 32 then some (.vg (.vmovdquLoad .l128 (xreg d) (← adr a))) else none
+  | .tsti a k => do if k < 2147483648 then some (.vg (.alu .test (← reg a) (.imm (BitVec.ofNat 32 k)))) else none
+  | .cmpr8 n a => do some (.vg (.alu .cmp (← reg n) (.mem (← adr a))))
   | .res w k n => do
     if L.res = true ∧ k ≤ 64 ∧ w = 1 then some (.vg (.store8 (spOp (L.sp + L.ret + 8 + k)) (← reg n)))
     else if L.res = true ∧ k ≤ 64 ∧ w = 8 then some (.vg (.store (spOp (L.sp + L.ret + 8 + k)) (← reg n))) else none

@@ -28,20 +28,6 @@ structure Hd (q : Pos) (s : St) : Prop where
   f0 : s.f0 = q.sym
   f1 : s.f1 = q.esc
   f4 : s.f4 = q.bit
-/-- What the counts say of the room. -/
-structure Fits (W : World) (L : Lens) (c : Chunk) (n : Nat) : Prop where
-  tok : n + 8 ≤ L.tok
-  ll : (upto c n).ll + 8 ≤ L.ll
-  sym : (upto c n).sym + 8 ≤ L.sym
-  esc : (upto c n).esc + 8 ≤ L.esc
-  raw : (upto c n).bit / 8 + 8 ≤ L.raw
-
-/-- The load of a number of the record, or a store. -/
-macro "xc" h:term : tactic => `(tactic| (
-  refine Run.i ?_ ?_
-  · run_ok; nw; exact .inl (.inr (.inr ⟨by omega, by omega, by omega⟩))
-  run_next; nw; rw [$h:term]))
-
 /-- The blocks of the operations, which do not write the result. -/
 def ops : Lab → Bool
   | .loop | .batch | .tail | .done | .op _ | .litback _ | .check _ | .next _ | .litlong _ | .litloop _ | .pattern _ | .clamp _ | .clampcopy _ | .long _ | .longok _ | .longloop _
@@ -51,7 +37,7 @@ theorem ops_quiet (l : Lab) (h : ops l = true) : (code true f d l).all (quiet op
   cases l <;> first | exact absurd h (by decide) | (cases f <;> cases d <;> first | decide | (rename_i o; cases o <;> first | decide | (rename_i i; revert i; decide)))
 
 /-- From where it is known which operations fit: `k0` to `K`. -/
-theorem fits_ok (E : Run.Env W m0 A L C n k0) (T : Tabs W m0) (Z : Fits W L (A.chunk f d m0) n) (hp : p = from_ W (A.chunk f d m0) k0 m0) (hk : k0 ≤ K) (hK : K ≤ n)
+theorem fits_ok (E : Run.Env W m0 A L C n k0) (T : Tabs W m0) (Z : Fits L (A.chunk f d m0) n) (hp : p = from_ W (A.chunk f d m0) k0 m0) (hk : k0 ≤ K) (hK : K ≤ n)
     (len : p.len ≤ W.hi - W.lo) (room : K = k0 ∨ (upto (A.chunk f d m0) K).len + p.len + 64 ≤ W.hi - W.lo + (upto (A.chunk f d m0) k0).len)
     (lit : p.lit + (upto (A.chunk f d m0) K).lit + 64 ≤ L.lit + (upto (A.chunk f d m0) k0).lit)
     (S : Sound ((A.chunk f d m0).from k0) (K - k0) p (m0 W.lo)) (M : Cut C m0 m1)
@@ -59,34 +45,15 @@ theorem fits_ok (E : Run.Env W m0 A L C n k0) (T : Tabs W m0) (Z : Fits W L (A.c
       num m1 C 256 = (upto (A.chunk f d m0) K).bit)
     (s : St) (X : Fx W A C k0 p s) (H : Hd (upto (A.chunk f d m0) k0) s) (r8 : s.r8 = K) (hm : s.m = m1) :
     Asm.Run (code true f d) W (fun t => Run.Final W (A.chunk f d m0) C n k0 m0 t.m t.rt) (code true f d .fits) s := by
-  have e := E.agree M (N := K - k0) (F := go ((A.chunk f d m0).from k0) 0 (K - k0) p) (f := f) (d := d)
-  have ⟨b1, b2, b3⟩ := between (c := A.chunk f d m0) hk (le m0 W.tlo 8) (le m0 (W.tlo + 8) 8) (le m0 (W.tlo + 16) 8)
-  rw [show start (A.chunk f d m0) k0 _ _ _ = p from hp.symm] at b1 b2 b3
-  rw [show le m0 W.tlo 8 = p.len by rw [hp]; rfl] at b2
-  rw [show le m0 (W.tlo + 8) 8 = p.lit by rw [hp]; rfl] at b3
-  have p1 : p.ll = (upto (A.chunk f d m0) k0).ll := by rw [hp]; rfl
-  have p2 : p.sym = (upto (A.chunk f d m0) k0).sym := by rw [hp]; rfl
-  have p3 : p.esc = (upto (A.chunk f d m0) k0).esc := by rw [hp]; rfl
-  have p4 : p.bit = (upto (A.chunk f d m0) k0).bit := by rw [hp]; rfl
-  have u := upto_le (c := A.chunk f d m0) hK
-  have v := upto_le (c := A.chunk f d m0) hk
-  obtain ⟨s1, s2, s3, s4⟩ := b1
-  obtain ⟨z1, z2, z3, z4, z5⟩ := Z
-  have u1 := u.ll; have u2 := u.sym; have u3 := u.esc; have u4 := u.bit
-  have v1 := v.ll; have v2 := v.sym; have v3 := v.esc; have v4 := v.bit; have v5 := v.lit; have v6 := v.len
-  have top : (go ((A.chunk f d m0).from k0) 0 (K - k0) p).len ≤ W.hi - W.lo := by
-    rcases room with rfl | room
-    · rw [Nat.sub_self]; exact len
-    · omega
-  generalize hF : go ((A.chunk f d m0).from k0) 0 (K - k0) p = F at *
-  have e := e (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-  have S' := e.sound hF.symm S
-  have g := e.go (k := 0) (m := K - k0) (p := p) (by omega) (hF ▸ ⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _⟩)
-  rw [hF] at g
+  have B := E.begin Z hp hk hK len room lit S M cut
   have T' := T.cut E M
   have H' := ({ A with tok := A.tok + k0 } : Adrs).has f d m1
-  obtain ⟨t1, t2, t3⟩ := E.top; obtain ⟨t4, t5⟩ := E.record; have t6 := E.dst; have t7 := E.st; have t8 := E.apart; have t9 := E.dc
-  obtain ⟨w1, w2, w3, w4, w5, w6⟩ := E.ends
+  obtain ⟨t1, t2, t3⟩ := E.top; obtain ⟨t4, t5⟩ := E.record; have t6 := E.dst; have t7 := E.st; have t8 := E.apart
+  obtain ⟨w1, w2, w3, w4, w5, w6⟩ := E.ends; have ln := E.len
+  have v := upto_le (c := A.chunk f d m0) hk; have u := upto_le (c := A.chunk f d m0) hK
+  have v1 := v.ll; have v2 := v.sym; have v3 := v.esc; have v5 := v.lit; have u1 := u.ll; have u2 := u.sym; have u3 := u.esc
+  obtain ⟨z1, z2, z3, z4, z5⟩ := Z
+  have p1 := B.ll; have p2 := B.sym; have p3 := B.esc; have p4 := B.bit
   obtain ⟨c0, c1, c2, c3, c4⟩ := E.base
   obtain ⟨a0, a1, a3, a4, a6, a7, a8⟩ := E.args
   obtain ⟨x1, x2, x3, x4, x5, x6, x7, x8⟩ := X
@@ -96,24 +63,18 @@ theorem fits_ok (E : Run.Env W m0 A L C n k0) (T : Tabs W m0) (Z : Fits W L (A.c
       Asm.Run (code true f d) W (fun t => Run.Final W (A.chunk f d m0) C n k0 m0 t.m t.rt) (.jcc (.z .r8) .done :: .i (.ld 8 .r15 ⟨.dx, none, 0, 0, .x1⟩) :: (expI ++ [.jmp .loop])) u := by
     intro u R em udx ubx ug0 u8 ug3 ug4 urt
     have ok : Asm.Run (code true f d) W (fun t => Simd.Final W ({ A with tok := A.tok + k0 }.chunk f d m1) (K - k0) p m1 t.m) (.jcc (.z .r8) .done :: .i (.ld 8 .r15 ⟨.dx, none, 0, 0, .x1⟩) :: (expI ++ [.jmp .loop])) u := by
-      by_cases hr : F.len + 64 ≤ W.hi - W.lo
-      · have E' : Simd.Env W { A with tok := A.tok + k0 } (K - k0) F := by
-          refine ⟨⟨t1, t2⟩, t7, t8, fun a w r h => ?_, by omega, fun a w h h' => E.tok a w ?_ ?_, fun a w h h' => E.ll a w h ?_, fun a w h h' => E.sym a w h ?_, fun a w h h' => E.esc a w h ?_, fun a w h h' => E.raw a w h ?_, fun a w h h' => E.lit a w h ?_⟩
-          · have := E.sep a w r h; exact ⟨this.1, this.2.1, this.2.2.1⟩
-          all_goals dsimp only at h h'; omega
-        have S2 : Sound ({ A with tok := A.tok + k0 }.chunk f d m1) (K - k0) p (m1 W.lo) := by rw [M W.lo (by omega)]; exact S'
-        exact begin_ok (ρ := true) (g.1.symm ▸ E') H' T' (fun _ => a8) (by simpa using a8) a3 S2 rfl rfl u R em udx ubx ug0 u8 ug3 ug4
-      · have : K - k0 = 0 := by omega
+      by_cases hr : (go ({ A with tok := A.tok + k0 }.chunk f d m1) 0 (K - k0) p).len + 64 ≤ W.hi - W.lo
+      · exact begin_ok (ρ := true) (B.env hr) H' T' (fun _ => a8) (by simpa using a8) a3 B.sound rfl rfl u R em udx ubx ug0 u8 ug3 ug4
+      · have : K - k0 = 0 := by have := B.none hr; omega
+        have S' := B.sound
         subst em
         xj h
         · rw [this] at S' ⊢
           exact done_ok (ρ := true) (N := 0) (A := { A with tok := A.tok + k0 }) (b := u) (p := p) t7 t8 ⟨t1, t2⟩ (by show W.lo + p.len ≤ W.hi; omega) (by show A.lit + p.lit < W64; omega) (by simpa using a8) a3 u
-            ⟨R, fun _ _ _ => rfl, S'.last, fun x z => (M W.lo (by omega)).trans (S'.zero x z)⟩ .nil
+            ⟨R, fun _ _ _ => rfl, S'.last, S'.zero⟩ .nil
         · omega
     refine (ok.still (S := ops) ops_quiet (by decide)).mono fun t ⟨h1, h2⟩ => ?_
-    unfold Run.Final
-    rw [h2, urt, ← hp, hF]
-    exact .inr ⟨hk, hK, by omega, m1, M, cut, e.final hF.symm h1⟩
+    rw [h2, urt]; exact B.final _ h1
   have code_eq : code true f d .fits = [.i (.result (.r .r8)), .i (.sub .r8 .r8 (.r (.g 1))), .i (.add .q .dx .dx (.r (.g 1))), .i (.ld 8 .bx ⟨.f2, none, 24, 0, .x1⟩), .i (.add .q .bx .bx (.r .f3)),
       .i (.ld 8 (.g 0) ⟨.f2, none, 48, 0, .x1⟩), .i (.add .q (.g 0) (.g 0) (.r .f0)), .i (.ld 8 .di ⟨.f2, none, 72, 0, .x1⟩), .i (.add .q .di .di (.r .f1)), .i (.mov .q .r12 (.r .f4)),
       .i (.ld 8 .r15 ⟨.f2, none, 96, 0, .x1⟩), .i (.mov .q .f2 (.r .si)), .i (.mov .q .si (.r .r15)), .i (.arg .ax (.p 0)), .i (.add .q .r10 .r10 (.r .ax)), .i (.arg .r15 (.p 3)),

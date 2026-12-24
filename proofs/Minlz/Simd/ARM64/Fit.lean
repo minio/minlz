@@ -11,19 +11,8 @@ theorem refuse_ok (s : St) (hm : s.m = m0) : Asm.Run (code true f d) W (fun t =>
   x1; x1
   exact .ret (.inl ⟨rfl, hm⟩)
 
-/-- What a loop is given besides, which makes the operations sound. -/
-structure Ok (W : World) (c : Chunk) (lits n k0 : Nat) (m0 : Nat → Byte) (p : Pos) : Prop where
-  start : p = from_ W c k0 m0
-  k : k0 ≤ n
-  len : p.len ≤ W.hi - W.lo
-  lit : p.lit ≤ lits
-  last : p.last < W64 ∧ 0 < p.last
-  first : p.len = 0 → 0 < n → (c.tok k0).toNat / 2 % 2 = 1
-  zero : c.delta = true → p.len = 0 → m0 W.lo = 0
-  flat : c.flat = true → 32 ≤ p.len
-
 /-- From where it is known how much the operations before `k0` have read. -/
-theorem headdone_ok (E : Run.Env W m0 A L C n k0) (T : Tabs W m0) {r : Nat → Nat} (S : Sums (A.chunk f d m0) n r) (Z : Fits W L (A.chunk f d m0) n) (O : Ok W (A.chunk f d m0) L.lit n k0 m0 p)
+theorem headdone_ok (E : Run.Env W m0 A L C n k0) (T : Tabs W m0) {r : Nat → Nat} (S : Sums (A.chunk f d m0) n r) (Z : Fits L (A.chunk f d m0) n) (O : Ok W (A.chunk f d m0) L.lit n k0 m0 p)
     (s : St) (X : Fx W A C k0 p s) (Y : Hd (upto (A.chunk f d m0) k0) s) (R : Tl (A.chunk f d m0) p k0 n s)
     (t2 : (upto (A.chunk f d m0) n).lit ≤ s.t2 + (upto (A.chunk f d m0) k0).lit) (t2' : s.t2 < 2305843009213693952) (hm : s.m = m0) :
     Asm.Run (code true f d) W (fun t => Run.Final W (A.chunk f d m0) C n k0 m0 t.m t.rt) (code true f d .headdone) s := by

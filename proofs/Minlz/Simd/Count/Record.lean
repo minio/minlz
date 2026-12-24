@@ -65,6 +65,44 @@ theorem Final.no {m : Nat → Byte} (hg : ¬ goes m0 g C len) (hs : 224 ∈ g.se
   · rw [ite_eq_right hg, e, le_put8 (by decide)]
   · have := ha _ hs; rw [e, put, ite_eq_right (by omega)]
 
+/-- Each number that is stored has its place, and is below 2^64. -/
+macro "stored" : tactic => `(tactic| exact ⟨by simp [Part.sets], by dsimp only, by dsimp only; first | omega | (split <;> decide)⟩)
+section
+variable {m : Nat → Byte} {f : Nat → Byte} {n : Nat}
+/-- The four functions, if they count. `e` is the number of escapes that the first one makes of tokens that are not all valid, too. -/
+theorem tok_final {e : Nat} {pre : List (Nat × Nat)} (hn : num m0 .tok C = len) (hf : (fun k => m0 (B + k)) = f) (top : len < 281474976710656) (hp : pre = [] ∨ pre = [(224, 0)])
+    (he : TokOk f len → e = total (one (· / 4 = 33)) f len) (e64 : e < W64)
+    (h : m = puts C m0 ([(224, if TokOk f len then 1 else 0), (184, e), (176, total (one (· % 2 = 0)) f len), (168, total (one (· / 2 % 2 = 1)) f len), (160, total (· / 4) f len)] ++ pre)) : Final m0 .tok C B len m := by
+  have b1 := room (· / 4) f (by decide +kernel) len; have b2 := room (one (· / 2 % 2 = 1)) f (by decide +kernel) len; have b3 := evens f len
+  refine Final.of ⟨.inl rfl, by rw [hn]; exact Nat.le_refl _⟩ h ?_ ?_
+  · intro p q; rcases hp with rfl | rfl <;> simp only [List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at q
+    · rcases q with rfl | rfl | rfl | rfl | rfl <;> stored
+    · rcases q with rfl | rfl | rfl | rfl | rfl | rfl <;> stored
+  · rw [hf, hn]; rcases hp with rfl | rfl <;> exact ⟨rfl, rfl, rfl, he, rfl⟩
+theorem ll_final (hg : goes m0 .ll C len) (hn : num m0 .ll C = n) (hf : (fun k => m0 (B + k)) = f) (top : n < 281474976710656)
+    (h : m = puts C m0 [(224, if LLOk f n then 3 else 0), (184, (le m0 (C + 184) 8 + total (one (· = 33)) f n) % W64), (192, total (one (· = 33)) f n), (200, total id f n)]) : Final m0 .ll C B len m := by
+  have b1 := room id f (by decide +kernel) n; have b2 := room (one (· = 33)) f (by decide +kernel) n
+  refine Final.of hg h ?_ ?_
+  · intro p hp; simp only [List.mem_cons, List.not_mem_nil, or_false] at hp; rcases hp with rfl | rfl | rfl | rfl <;> stored
+  · rw [hf, hn]; exact ⟨rfl, rfl, rfl, rfl⟩
+theorem off_final (hg : goes m0 .off C len) (hn : num m0 .off C = n) (hf : (fun k => m0 (B + k)) = f) (top : n < 281474976710656)
+    (h : m = puts C m0 [(224, if SymOk f n then 7 else 0), (216, total symBits f n)]) : Final m0 .off C B len m := by
+  have b1 := room (fun s => max (s / 8) 1) f (by decide +kernel) n; have b2 := bits_max f n
+  refine Final.of hg h ?_ ?_
+  · intro p hp; simp only [List.mem_cons, List.not_mem_nil, or_false] at hp; rcases hp with rfl | rfl <;> stored
+  · rw [hf, hn]; exact ⟨rfl, rfl⟩
+theorem esc_final (hg : goes m0 .esc C len) (hn : num m0 .esc C = n) (hf : (fun k => m0 (B + k)) = f) (top : n < 281474976710656)
+    (h : m = puts C m0 [(224, 15), (208, total id f n)]) : Final m0 .esc C B len m := by
+  have b1 := room id f (by decide +kernel) n
+  refine Final.of hg h ?_ ?_
+  · intro p hp; simp only [List.mem_cons, List.not_mem_nil, or_false] at hp; rcases hp with rfl | rfl <;> stored
+  · rw [hf, hn]; exact ⟨rfl, rfl⟩
+end
+/-- The load of a number of the record, or a store. -/
+macro "xf" h:ident : tactic => `(tactic| (
+  refine Run.i ?_ ?_
+  · run_ok; nw; first | exact .inl (.inr (.inr ⟨by omega, by omega, by omega⟩)) | exact .inr (.inr ⟨by omega, by omega, by omega⟩)
+  run_next; nw; try simp only [$h:ident]))
 
 /-! ### In Verified Garbage's terms -/
 open VG (Mem Addr Region)
@@ -104,14 +142,15 @@ def world (P c b : Addr) (len : Nat) : World where
   xlo := c.toNat
   xhi := c.toNat + 264
   args _ := c.toNat
-def lay : Lay := { args := 8, ret := 8, sp := 8, slots := 0, ptrs := true, out := false }
-theorem Pre.fixed (p : Pre g mem rd wr P c b len) : Fixed (world P c b len) lay P.toNat rd wr := by
+/-- The use of the stack, for vectors of `vec` bytes. -/
+def lay (vec : Nat) : Lay := { args := 8, ret := 8, sp := 8, slots := 0, vec, ptrs := true, shx := true, out := false }
+theorem Pre.fixed {vec : Nat} (hv : vec = 16 ∨ vec = 32) (p : Pre g mem rd wr P c b len) : Fixed (world P c b len) (lay vec) P.toNat rd wr := by
   have chi := p.chi; have bhi := p.bhi; have phi := p.phi; have cP := p.cP; have bP := p.bP
   have w : (⟨BitVec.ofNat 64 c.toNat, c.toNat + 264 - c.toNat⟩ : Region) ∈ wr := by rw [p.wr]; simp
-  exact ⟨⟨by simp [lay], by simp [lay], by simp [lay, Lay.low], by simp [lay], .inl rfl⟩, ⟨chi, bhi, by simp [world]⟩, by simp only [lay]; omega, by simp [lay, Lay.low], by rw [p.rd]; simp [world], by rw [p.rd]; simp [lay], w,
+  exact ⟨⟨by simp [lay], by simp [lay], by simp [lay, Lay.low], by simp [lay], hv⟩, ⟨chi, bhi, by simp [world]⟩, by simp only [lay]; omega, by simp [lay, Lay.low], by rw [p.rd]; simp [world], by rw [p.rd]; simp [lay], w,
     fun h => absurd h (by simp [world]), fun h => absurd h (by simp [lay]), fun h => absurd h (by simp [lay]), by simp only [lay, Lay.low, world, ite_true]; omega, by simp only [lay, Lay.low, world, ite_true]; omega,
     fun h => absurd h (by simp [world]), fun _ _ h => h.elim, fun _ => ⟨w, chi, by simp only [lay, Lay.low, world, ite_true]; omega⟩, fun h => absurd h (by simp [lay])⟩
-theorem Pre.mrel (p : Pre g mem rd wr P c b len) : MRel (world P c b len) lay P.toNat mem (flat mem) (mem.read (BitVec.ofNat 64 (P.toNat + 8)) 8).toNat fun _ => 0 := by
+theorem Pre.mrel {vec : Nat} (p : Pre g mem rd wr P c b len) : MRel (world P c b len) (lay vec) P.toNat mem (flat mem) (mem.read (BitVec.ofNat 64 (P.toNat + 8)) 8).toNat fun _ => 0 := by
   refine ⟨fun x _ _ => by simp [flat], fun g hg => ?_, rfl, fun k hk => by simp [lay] at hk⟩
   cases g
   case p k =>
@@ -133,8 +172,8 @@ theorem read_bytes {a x : Addr} (h : (mem'.read a 8).toNat = (mem.read a 8).toNa
   have j := byte_le (flat mem') a.toNat (w := 8) (j := x.toNat - a.toNat) (by omega)
   rw [h, byte_le _ _ (by omega), show a.toNat + (x.toNat - a.toNat) = x.toNat by omega] at j
   simpa [flat] using j.symm
-theorem Pre.done (p : Pre g mem rd wr P c b len) {t : St} {sl : Nat → Nat} {rt : Nat} (hr : rt = (mem.read (BitVec.ofNat 64 (P.toNat + 8)) 8).toNat)
-    (q : Final (flat mem) g c.toNat b.toNat len t.m ∧ t.rt = rt) (h : MRel (world P c b len) lay P.toNat mem' t.m t.rt sl) : Done g mem mem' c b len := by
+theorem Pre.done {vec : Nat} (p : Pre g mem rd wr P c b len) {t : St} {sl : Nat → Nat} {rt : Nat} (hr : rt = (mem.read (BitVec.ofNat 64 (P.toNat + 8)) 8).toNat)
+    (q : Final (flat mem) g c.toNat b.toNat len t.m ∧ t.rt = rt) (h : MRel (world P c b len) (lay vec) P.toNat mem' t.m t.rt sl) : Done g mem mem' c b len := by
   have chi := p.chi; have phi := p.phi; have cP := p.cP; have bhi := p.bhi
   have by' : ∀ a : Addr, ¬ (P.toNat + 8 ≤ a.toNat ∧ a.toNat < P.toNat + 16) → t.m a.toNat = mem' a := fun a ha =>
     h.bytes a (by simp only [lay]; omega) (by simp only [lay]; omega)
@@ -163,10 +202,10 @@ theorem Pre.done (p : Pre g mem rd wr P c b len) {t : St} {sl : Nat → Nat} {rt
         have : k ≤ 224 := by cases g <;> simp [Part.sets] at hk <;> omega
         simp only [Region.Contains] at *; bv_omega
 /-- A function that does this on the proof's machine does what `Done` says on the CPU. -/
-theorem Pre.runs {C : Cpu} (K : C.Link) {v : C.State} (p : Pre g (C.mem v) (C.rd v) (C.wr v) (C.sp v + 8) c b len) {Lab : Type} {code : Lab → List (Ln Lab)} {entry : Lab}
-    (all : K.Whole lay code) (hsp : (C.sp v).toNat + 8 < 2 ^ 64)
+theorem Pre.runs {C : Cpu} (K : C.Link) {v : C.State} {vec : Nat} (hv : vec = 16 ∨ vec = 32) (p : Pre g (C.mem v) (C.rd v) (C.wr v) (C.sp v + 8) c b len) {Lab : Type} {code : Lab → List (Ln Lab)} {entry : Lab}
+    (all : K.Whole (lay vec) code) (hsp : (C.sp v).toNat + 8 < 2 ^ 64)
     (r : ∀ s : St, s.m = flat (C.mem v) → Run code (world (C.sp v + 8) c b len) (fun t => Final (flat (C.mem v)) g c.toNat b.toNat len t.m ∧ t.rt = s.rt) (code entry) s) :
-    C.Runs lay code (fun t => Done g (C.mem v) (C.mem t) c b len ∧ C.Kept v t) entry v :=
-  K.mono (fun _ ⟨⟨_, _, q, h⟩, e⟩ => ⟨p.done rfl q.1 h, e⟩) (K.run (sl := fun _ => 0) all (Nat.zero_le _) rfl hsp p.fixed p.mrel (fun _ _ e => by cases e) fun s h h' => h' ▸ r s h)
+    C.Runs (lay vec) code (fun t => Done g (C.mem v) (C.mem t) c b len ∧ C.Kept v t) entry v :=
+  K.mono (fun _ ⟨⟨_, _, q, h⟩, e⟩ => ⟨p.done rfl q.1 h, e⟩) (K.run (sl := fun _ => 0) all (Nat.zero_le _) rfl hsp (p.fixed hv) p.mrel (fun _ _ e => by cases e) fun s h h' => h' ▸ r s h)
 end Record
 end Minlz.Simd.Count
