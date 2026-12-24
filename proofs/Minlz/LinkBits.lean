@@ -46,4 +46,15 @@ theorem rbit_link (x : BitVec 64) : x.reverse.toNat = rbit x.toNat := by
   rw [BitVec.getLsbD_reverse, BitVec.getMsbD]; rfl
 theorem clz_link (x : BitVec 64) : x.clz.toNat = clz x.toNat := by
   rw [BitVec.clz_eq_reverse_ctz, ctz_link, rbit_link, ctz, clz, rbit, shut_eq, shut_eq, shut_eq]
+theorem bsr_link {x : BitVec 64} (h : x ≠ 0) : (63 - x.clz).toNat = x.toNat.log2 := by
+  have b := (Nat.log2_lt (fun e => h (BitVec.eq_of_toNat_eq e))).mpr x.isLt
+  have c : x.clz.toNat = 63 - x.toNat.log2 := by rw [BitVec.toNat_clz]; simp only [h, ite_false]; omega
+  rw [BitVec.toNat_sub, c]; show (2 ^ 64 - (63 - x.toNat.log2) + 63) % 2 ^ 64 = _; omega
+/-- What Verified Garbage does to the low `w` bits of a register, as an append. -/
+theorem low_or {w : Nat} (h : w ≤ 64) (a : BitVec 64) (b : BitVec w) : (a >>> w) <<< w ||| b.setWidth 64 = (a.extractLsb' w (64 - w) ++ b).setWidth 64 := by
+  apply BitVec.eq_of_getLsbD_eq; intro i hi
+  simp only [BitVec.getLsbD_or, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_ushiftRight, BitVec.getLsbD_setWidth, BitVec.getLsbD_append, BitVec.getLsbD_extractLsb', hi, decide_true, Bool.true_and]
+  by_cases c : i < w
+  · simp [c]
+  · simp [c, show i - w < 64 - w by omega, BitVec.getLsbD_of_ge b i (by omega)]
 end Minlz.Asm

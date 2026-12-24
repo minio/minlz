@@ -18,7 +18,7 @@ import match
 def die(*a): print('FAIL:',*a); sys.exit(1)
 
 # Git names a commit by a hash of its files, so this fixes what the models say.
-VG='a06f8c6bd6f1745f57401365ab24c9b88d92d794'
+VG='22a08b42f3c6193fc57487ef86cad3b5109b4d3b'
 def git(*a): return subprocess.run(['git','-C','.lake/verified-garbage',*a],check=True,capture_output=True,text=True).stdout.strip()
 def have():
     try: return git('rev-parse','--show-prefix','HEAD').split()==[VG] and not git('status','--porcelain')
@@ -53,7 +53,7 @@ SIMD=[f'encode{l}BlockSIMDAsm{n}' for l in('Fast','','Better') for n in('','64K'
 FD=[f+d for f in('','Flat') for d in('','Delta')]
 FUNCS=[('amd64','decodeBlockAsm',8),*(('amd64',f,40) for f in ENCODERS),*(('amd64',f'simdExec{x}AVX2{e}',8) for x in FD for e in('','NoEsc')),*(('amd64',f,88) for f in SIMD),
     ('arm64','decodeBlockAsm',0),*(('arm64',f,64) for f in ENCODERS),*(('arm64',f'simdExecBatch{x}NEON',0) for x in FD),*(('arm64',f,112) for f in SIMD)]
-THEOREMS=[*(f'Minlz.{a}.{f}_vg' for a in('AMD64','ARM64') for f in['decodeBlock',*ENCODERS,*SIMD]),'Minlz.AMD64.simdExec_vg','Minlz.ARM64.simdExecBatch_vg']
+THEOREMS=[f'Minlz.{a}.{t}_vg' for a,loops in(('AMD64','simdExec'),('ARM64','simdExecBatch')) for t in('decodeBlock','encoders',loops,'simdEncoders')]
 MOD='github.com/minio/minlz'
 def go(arch,*a): return subprocess.run(['go',*a],cwd='..',env=dict(os.environ,GOARCH=arch,GOOS='linux',CGO_ENABLED='0'),check=True,stdout=subprocess.PIPE,text=True).stdout
 asm=set()
@@ -88,7 +88,7 @@ mods=sorted(os.path.join(p,f)[:-5].replace(os.sep,'.') for p,_,fs in os.walk('Mi
 with concurrent.futures.ThreadPoolExecutor(min(4,len(os.sched_getaffinity(0)))) as ex:
     for m,r in zip(mods,ex.map(lambda m:subprocess.run(['lake','env','leanchecker',m],capture_output=True,text=True),mods)):
         if r.returncode: ex.shutdown(cancel_futures=True); die('leanchecker:',m,(r.stdout+r.stderr)[-4000:])
-print(f'proofs: Lean accepts all {len(THEOREMS)} theorems, and leanchecker all {len(mods)} modules')
+print(f'proofs: Lean accepts the {len(THEOREMS)} theorems about these functions, and leanchecker all {len(mods)} modules')
 
 # Two of the tables are Go variables, which Go code fills in when a program starts. A test that is not kept prints them. It takes arm64's
 # from the text of its definition, so that any machine can run it. Nothing in the module writes to them later: that is not checked.
@@ -111,6 +111,8 @@ for arch in('amd64','arm64'):
     r=subprocess.run(['lake','env','lean',f'check/Dump{arch.capitalize()}.lean'],capture_output=True,text=True)
     if r.returncode: die(f'Dump{arch.capitalize()}.lean',r.stdout[-2000:]+r.stderr[-2000:])
     dumps=dict(p.split('\n',1) for p in re.split(r'^== ',r.stdout,flags=re.M)[1:])
+    here={f for a,f,_ in FUNCS if a==arch}
+    if set(dumps)!=here: die(arch,'the theorems are about other functions than FUNCS:',some(set(dumps)^here))
     A=dict(amd64=match.Amd64,arm64=match.Arm64)[arch]
     with tempfile.TemporaryDirectory() as T:
         go(arch,'test','-c','-o',f'{T}/test','.')

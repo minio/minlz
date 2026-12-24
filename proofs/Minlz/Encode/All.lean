@@ -5,57 +5,57 @@ import Minlz.Encode.Better.Whole
 namespace Minlz.Encode
 open Minlz.Asm
 
-/-- On both architectures, `code` is right for sources of `lo` to `hi` bytes with a table of `N` entries of `w` bytes: it stops, does nothing
-that is not allowed, and gives back 0 or the length of a block of the source. -/
-def Right {Lab : Type} (code : Arch → Lab → List (Ln Lab)) (entry : Lab) (lo hi w N : Nat) : Prop :=
-  ∀ (a : Arch) {W : World} {src : Asm.Bytes}, Env W src w N → lo ≤ src.length → src.length ≤ hi → ∀ s : St,
-    (∀ i, i < src.length → s.m (W.slo + i) = at' src i) → (∀ i, W.tlo ≤ i → i < W.thi → s.m i = 0) → Run (code a) W (Fin W src) (code a entry) s
+/-- An encoder: its name in Go, its listing with the listing's labels and first label, how long a source must be and may be, and its table, of `N`
+entries of `w` bytes. -/
+structure Fn where
+  name : String
+  Lab : Type
+  labels : List Lab
+  word : Lab → String
+  code : Arch → Lab → List (Ln Lab)
+  entry : Lab
+  (lo hi w N : Nat)
+def fastFn (name : String) (p : Fast.Par) (v : Fast.V) (N : Nat) : Fn := ⟨name, Fast.Lab, Fast.Lab.all, reprStr, Fast.code p v, .entry, 33, v.top, v.w, N⟩
+def midFn (name : String) (p : Mid.Par) (v : Mid.V) (N : Nat) : Fn := ⟨name, Mid.Lab, Mid.Lab.all, reprStr, Mid.code p v, .entry, 17, v.top, v.w, N⟩
+/-- This level has two tables, one behind the other. -/
+def betterFn (name : String) (p : Better.Par) (v : Better.V) (N0 N1 : Nat) : Fn := ⟨name, Better.Lab, Better.Lab.all, reprStr, Better.code p v, .entry, 17, v.top, v.w, N0 + N1⟩
 
-/-! ### The fastest level -/
-theorem encodeFastBlockAsm64K_ok : Right (Fast.code Fast.FastBlockAsm64K .s) .entry 33 65536 2 4096 :=
-  fun a _ _ E h1 h2 => Fast.run _ _ a E (by decide) h1 h2
-theorem encodeFastBlockAsm16K_ok : Right (Fast.code Fast.FastBlockAsm16K .s) .entry 33 65536 2 2048 :=
-  fun a _ _ E h1 h2 => Fast.run _ _ a E (by decide) h1 h2
-theorem encodeFastBlockAsm4K_ok : Right (Fast.code Fast.FastBlockAsm4K .s) .entry 33 65536 2 1024 :=
-  fun a _ _ E h1 h2 => Fast.run _ _ a E (by decide) h1 h2
-theorem encodeFastBlockAsm1K_ok : Right (Fast.code Fast.FastBlockAsm1K .s) .entry 33 65536 2 512 :=
-  fun a _ _ E h1 h2 => Fast.run _ _ a E (by decide) h1 h2
-theorem encodeFastBlockAsm2MB_ok : Right (Fast.code Fast.FastBlockAsm2MB .l) .entry 33 2097152 4 8192 :=
-  fun a _ _ E h1 h2 => Fast.run _ _ a E (by decide) h1 h2
-theorem encodeFastBlockAsm512K_ok : Right (Fast.code Fast.FastBlockAsm512K .l) .entry 33 2097152 4 8192 :=
-  fun a _ _ E h1 h2 => Fast.run _ _ a E (by decide) h1 h2
-theorem encodeFastBlockAsm_ok : Right (Fast.code Fast.FastBlockAsm .x) .entry 33 8388608 4 16384 :=
-  fun a _ _ E h1 h2 => Fast.run _ _ a E (by decide) h1 h2
+/-- All encoders of plain blocks. check/check.py compares the listing of each with the function that has its name. -/
+def encoders : List Fn := [
+  fastFn "encodeFastBlockAsm64K" Fast.FastBlockAsm64K .s 4096,
+  fastFn "encodeFastBlockAsm16K" Fast.FastBlockAsm16K .s 2048,
+  fastFn "encodeFastBlockAsm4K" Fast.FastBlockAsm4K .s 1024,
+  fastFn "encodeFastBlockAsm1K" Fast.FastBlockAsm1K .s 512,
+  fastFn "encodeFastBlockAsm2MB" Fast.FastBlockAsm2MB .l 8192,
+  fastFn "encodeFastBlockAsm512K" Fast.FastBlockAsm512K .l 8192,
+  fastFn "encodeFastBlockAsm" Fast.FastBlockAsm .x 16384,
+  midFn "encodeBlockAsm64K" Mid.BlockAsm64K .s 8192,
+  midFn "encodeBlockAsm16K" Mid.BlockAsm16K .s 4096,
+  midFn "encodeBlockAsm4K" Mid.BlockAsm4K .s 1024,
+  midFn "encodeBlockAsm1K" Mid.BlockAsm1K .s 512,
+  midFn "encodeBlockAsm2MB" Mid.BlockAsm2MB .l 32768,
+  midFn "encodeBlockAsm512K" Mid.BlockAsm512K .l 16384,
+  midFn "encodeBlockAsm" Mid.BlockAsm .x 32768,
+  betterFn "encodeBetterBlockAsm64K" Better.BetterBlockAsm64K .s 32768 4096,
+  betterFn "encodeBetterBlockAsm16K" Better.BetterBlockAsm16K .s 16384 2048,
+  betterFn "encodeBetterBlockAsm4K" Better.BetterBlockAsm4K .s 4096 1024,
+  betterFn "encodeBetterBlockAsm1K" Better.BetterBlockAsm1K .s 2048 256,
+  betterFn "encodeBetterBlockAsm512K" Better.BetterBlockAsm512K .m 65536 8192,
+  betterFn "encodeBetterBlockAsm2MB" Better.BetterBlockAsm2MB .l 131072 16384,
+  betterFn "encodeBetterBlockAsm" Better.BetterBlockAsm .x 131072 16384]
 
-/-! ### The middle level -/
-theorem encodeBlockAsm64K_ok : Right (Mid.code Mid.BlockAsm64K .s) .entry 17 65536 2 8192 :=
-  fun a _ _ E _ h2 => Mid.run _ _ a E (by decide) h2
-theorem encodeBlockAsm16K_ok : Right (Mid.code Mid.BlockAsm16K .s) .entry 17 65536 2 4096 :=
-  fun a _ _ E _ h2 => Mid.run _ _ a E (by decide) h2
-theorem encodeBlockAsm4K_ok : Right (Mid.code Mid.BlockAsm4K .s) .entry 17 65536 2 1024 :=
-  fun a _ _ E _ h2 => Mid.run _ _ a E (by decide) h2
-theorem encodeBlockAsm1K_ok : Right (Mid.code Mid.BlockAsm1K .s) .entry 17 65536 2 512 :=
-  fun a _ _ E _ h2 => Mid.run _ _ a E (by decide) h2
-theorem encodeBlockAsm2MB_ok : Right (Mid.code Mid.BlockAsm2MB .l) .entry 17 2097152 4 32768 :=
-  fun a _ _ E _ h2 => Mid.run _ _ a E (by decide) h2
-theorem encodeBlockAsm512K_ok : Right (Mid.code Mid.BlockAsm512K .l) .entry 17 2097152 4 16384 :=
-  fun a _ _ E _ h2 => Mid.run _ _ a E (by decide) h2
-theorem encodeBlockAsm_ok : Right (Mid.code Mid.BlockAsm .x) .entry 17 8388608 4 32768 :=
-  fun a _ _ E _ h2 => Mid.run _ _ a E (by decide) h2
-
-/-! ### The better level -/
-theorem encodeBetterBlockAsm64K_ok : Right (Better.code Better.BetterBlockAsm64K .s) .entry 17 65536 2 36864 :=
-  fun a _ _ E _ h2 => Better.run _ _ a (N0 := 32768) (N1 := 4096) E ⟨by decide, by decide, rfl⟩ h2
-theorem encodeBetterBlockAsm16K_ok : Right (Better.code Better.BetterBlockAsm16K .s) .entry 17 65536 2 18432 :=
-  fun a _ _ E _ h2 => Better.run _ _ a (N0 := 16384) (N1 := 2048) E ⟨by decide, by decide, rfl⟩ h2
-theorem encodeBetterBlockAsm4K_ok : Right (Better.code Better.BetterBlockAsm4K .s) .entry 17 65536 2 5120 :=
-  fun a _ _ E _ h2 => Better.run _ _ a (N0 := 4096) (N1 := 1024) E ⟨by decide, by decide, rfl⟩ h2
-theorem encodeBetterBlockAsm1K_ok : Right (Better.code Better.BetterBlockAsm1K .s) .entry 17 65536 2 2304 :=
-  fun a _ _ E _ h2 => Better.run _ _ a (N0 := 2048) (N1 := 256) E ⟨by decide, by decide, rfl⟩ h2
-theorem encodeBetterBlockAsm512K_ok : Right (Better.code Better.BetterBlockAsm512K .m) .entry 17 524288 4 73728 :=
-  fun a _ _ E _ h2 => Better.run _ _ a (N0 := 65536) (N1 := 8192) E ⟨by decide, by decide, rfl⟩ h2
-theorem encodeBetterBlockAsm2MB_ok : Right (Better.code Better.BetterBlockAsm2MB .l) .entry 17 2097152 4 147456 :=
-  fun a _ _ E _ h2 => Better.run _ _ a (N0 := 131072) (N1 := 16384) E ⟨by decide, by decide, rfl⟩ h2
-theorem encodeBetterBlockAsm_ok : Right (Better.code Better.BetterBlockAsm .x) .entry 17 8388608 4 147456 :=
-  fun a _ _ E _ h2 => Better.run _ _ a (N0 := 131072) (N1 := 16384) E ⟨by decide, by decide, rfl⟩ h2
+/-- On both architectures an encoder is right for the sources and the table that it takes: it stops, does nothing that is not allowed, and gives
+back 0 or the length of a block of the source. -/
+def Fn.Right (f : Fn) : Prop :=
+  ∀ (a : Arch) {W : World} {src : Asm.Bytes}, Env W src f.w f.N → f.lo ≤ src.length → src.length ≤ f.hi → ∀ s : St,
+    (∀ i, i < src.length → s.m (W.slo + i) = at' src i) → (∀ i, W.tlo ≤ i → i < W.thi → s.m i = 0) → Run (f.code a) W (Fin W src) (f.code a f.entry) s
+theorem fast_ok {n p v N} (h : W64 ≤ N * 2 ^ p.h0) : (fastFn n p v N).Right := fun a _ _ E h1 h2 => Fast.run _ _ a E h h1 h2
+theorem mid_ok {n p v N} (h : W64 ≤ N * 2 ^ p.h0) : (midFn n p v N).Right := fun a _ _ E _ h2 => Mid.run _ _ a E h h2
+/-- A property of each of the encoders. -/
+macro "every" t:tactic : tactic => `(tactic| (simp only [encoders, List.forall_mem_cons]; refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fun _ h => absurd h (List.not_mem_nil)⟩ <;> $t))
+theorem encoders_ok : ∀ f ∈ encoders, f.Right := by
+  every first
+    | exact fast_ok (by decide)
+    | exact mid_ok (by decide)
+    | exact fun a _ _ E _ h2 => Better.run _ _ a E ⟨by decide, by decide, rfl⟩ h2
 end Minlz.Encode

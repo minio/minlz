@@ -1,7 +1,7 @@
 import Minlz.Decode.Whole
-import Minlz.Link
-/-! What `decodeBlockAsm` is given, and what it does, in Verified Garbage's terms: `Pre` and `Done`. Both architectures' theorems
-are about them. -/
+import Minlz.Cpu
+/-! What `decodeBlockAsm` is given, and what it does, in Verified Garbage's terms: `Pre` and `Done`; and that it is right on a CPU,
+`Decoder`. -/
 namespace Minlz.Decode
 open Minlz.Asm
 open VG (Mem Addr Region InRegions)
@@ -102,4 +102,15 @@ theorem Pre.done {P dst src : Addr} {dlen slen : Nat} (p : Pre mem rd wr P dst s
   · simp only [Region.Contains] at h1 h2
     rw [← h.bytes x (by simp only [lay]; bv_omega) (by simp only [lay]; omega), q1 _ (by simp only [world]; bv_omega)]
     simp [flat]
+
+/-- **minlz's decoder of plain blocks is right on the CPU `C`.** From any state that `Pre` allows it returns, no instruction having
+faulted, and there `Done` holds. -/
+def Decoder (C : Cpu) : Prop :=
+  ∀ (v : C.State) (dst src : Addr) (dlen slen : Nat), let P := C.sp v + BitVec.ofNat 64 C.dec
+    Pre (C.mem v) (C.rd v) (C.wr v) P dst src dlen slen → (C.sp v).toNat + C.dec < 2 ^ 64 →
+    C.Runs (lay C.dec) (code C.arch) (fun t => Done (C.mem v) (C.mem t) P dst src dlen slen ∧ C.Kept v t) .entry v
+
+theorem Decoder.of {C : Cpu} (K : C.Link) (all : K.Whole (lay C.dec) (code C.arch)) (h : 8 ≤ C.dec ∧ C.dec ≤ 4096 ∧ C.dec % 8 = 0 := by decide) : Decoder C :=
+  fun v _ _ _ _ p hsp => K.mono (fun _ ⟨⟨_, _, q, g⟩, e⟩ => ⟨p.done q.1 g, e⟩)
+    (K.run (sl := fun _ => 0) all (Nat.zero_le _) rfl hsp (p.fixed h) (p.mrel C.dec _) (fun _ _ h => by cases h) fun s hs _ => p.run C.arch s hs)
 end Minlz.Decode

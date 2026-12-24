@@ -1,7 +1,10 @@
 import Minlz.Tac
+import Lean.Meta.Tactic.Simp.RegisterCommand
 /-! Code that is a copy of other code, with its registers and labels renamed. avo writes out the same routine, such as the one for
 literals, at every place that needs it, with the registers that are free there. Each routine is proved once, and `Run.embed` says
 that what is proved of it holds of its copies. -/
+/-- Which registers a copy of a routine has, for `rn` and `renamed`. -/
+register_simp_attr rens
 namespace Minlz.Asm
 
 theorem get_set (s : St) (d r : R) (n : Nat) : (s.set d n).get r = if r = d then n else s.get r := by
@@ -131,16 +134,16 @@ theorem next_ren (ρ : Ren) (W : World) (s : St) (i : I) : (next W s (i.ren ρ.t
 theorem ok_ren (ρ : R → R) (W : World) (s : St) (i : I) (h : ok W (s.ren ρ) i) : ok W s (i.ren ρ) := by
   cases i <;> simp only [ok, ea_ren, get_ren, holds_ren] at * <;> exact h
 @[reducible] def Ln.goes {L : Type} : Ln L → Bool | .ret => false | _ => true
-/-- **A copy does what the routine does.** `x` is where the routine ends, and the copy goes on. -/
-theorem Run.embed {S L : Type} {sub : S → List (Ln S)} {code : L → List (Ln L)} {f : S → L} (ρ : Ren) (x : S) {W : World} {P Q : St → Prop}
-    (hx : sub x = [.ret]) (hc : ∀ l, l = x ∨ code (f l) = (sub l).map (.ren ρ.to f)) (hr : ∀ l, l = x ∨ (sub l).all Ln.goes = true)
-    {c t} (h : Run sub W P c t) (k : ∀ u : St, P (u.ren ρ.to) → Run code W Q (code (f x)) u) :
+/-- **A copy does what the routine does.** `ex` are the labels where the routine ends, and `hx` says that the copy goes on from each. -/
+theorem Run.embed {S L : Type} {sub : S → List (Ln S)} {code : L → List (Ln L)} {f : S → L} (ρ : Ren) (ex : S → Prop) {W : World} {P Q : St → Prop}
+    (hc : ∀ l, ex l ∨ code (f l) = (sub l).map (.ren ρ.to f)) (hr : ∀ l, ex l ∨ (sub l).all Ln.goes = true)
+    (hx : ∀ l, ex l → ∀ s : St, Run sub W P (sub l) (s.ren ρ.to) → Run code W Q (code (f l)) s) {c t} (h : Run sub W P c t) :
     ∀ s : St, s.ren ρ.to = t → c.all Ln.goes = true → Run code W Q (c.map (.ren ρ.to f)) s := by
   have go : ∀ {l : S} {s : St}, (∀ s' : St, s'.ren ρ.to = s.ren ρ.to → (sub l).all Ln.goes = true → Run code W Q ((sub l).map (.ren ρ.to f)) s') →
       Run sub W P (sub l) (s.ren ρ.to) → Run code W Q (code (f l)) s := by
     intro l s ih h
-    by_cases e : l = x
-    · subst e; rw [hx] at h; cases h with | ret h => exact k s h
+    by_cases e : ex l
+    · exact hx l e s h
     · rw [(hc l).resolve_left e]; exact ih s rfl ((hr l).resolve_left e)
   induction h with
   | ret _ => intro s _ n; simp at n
@@ -150,10 +153,42 @@ theorem Run.embed {S L : Type} {sub : S → List (Ln S)} {code : L → List (Ln 
   | jmp h ih => intro s e _; subst e; exact .jmp (go ih h)
   | taken o h ih => intro s e _; subst e; exact .taken ((holds_ren _ _ _).trans o) (go ih h)
   | not o _ ih => intro s e n; subst e; exact .not ((holds_ren _ _ _).trans o) (ih _ rfl (by simp only [List.all_cons, Bool.and_eq_true] at n; exact n.2))
-/-- The same from a label. -/
-theorem Run.call {S L : Type} {sub : S → List (Ln S)} {code : L → List (Ln L)} {f : S → L} (ρ : Ren) (x : S) {W : World} {P Q : St → Prop}
-    (hx : sub x = [.ret]) (hc : ∀ l, l = x ∨ code (f l) = (sub l).map (.ren ρ.to f)) (hr : ∀ l, l = x ∨ (sub l).all Ln.goes = true)
-    (l : S) (hl : l ≠ x) (s : St) (h : Run sub W P (sub l) (s.ren ρ.to)) (k : ∀ u : St, P (u.ren ρ.to) → Run code W Q (code (f x)) u) :
-    Run code W Q (code (f l)) s := by
-  rw [(hc l).resolve_left hl]; exact h.embed ρ x hx hc hr k s rfl ((hr l).resolve_left hl)
+
+/-- `f` is where a copy of the routine `sub` is in `code`, with the registers `ρ.to`. It ends at `x`. -/
+structure Emb {S L : Type} (sub : S → List (Ln S)) (code : L → List (Ln L)) (f : S → L) (ρ : Ren) (x : S) : Prop where
+  hx : sub x = [.ret]
+  hc : ∀ l, l = x ∨ code (f l) = (sub l).map (.ren ρ.to f)
+  hr : ∀ l, l = x ∨ (sub l).all Ln.goes = true
+theorem Emb.call {S L : Type} {sub : S → List (Ln S)} {code : L → List (Ln L)} {f : S → L} {ρ : Ren} {x : S} (C : Emb sub code f ρ x) {W : World} {P Q : St → Prop} (l : S) (hl : l ≠ x) (s : St)
+    (h : Run sub W P (sub l) (s.ren ρ.to)) (k : ∀ u : St, P (u.ren ρ.to) → Run code W Q (code (f x)) u) : Run code W Q (code (f l)) s := by
+  rw [(C.hc l).resolve_left hl]
+  exact h.embed ρ (· = x) C.hc C.hr (fun l e s h => by subst e; rw [C.hx] at h; cases h with | ret h => exact k s h) s rfl ((C.hr l).resolve_left hl)
+macro "emb" : tactic => `(tactic| exact ⟨rfl, by intro l; cases l <;> first | exact .inl rfl | exact .inr rfl,
+  by intro l; cases l <;> first | exact .inl rfl | exact .inr rfl⟩)
+
+macro "ren_ok" : tactic => `(tactic| (intro r; cases r with | g n => (revert n; decide) | _ => rfl))
+/-- The same for a routine with more than one end. It ends at the labels that `ex` numbers, where it leaves that number as its result. -/
+structure Emb2 {S L : Type} (sub : S → List (Ln S)) (code : L → List (Ln L)) (f : S → L) (ρ : Ren) (ex : S → Option Nat) : Prop where
+  hx : ∀ l k, ex l = some k → sub l = [.i (.result (.i k)), .ret]
+  hc : ∀ l, ex l ≠ none ∨ code (f l) = (sub l).map (.ren ρ.to f)
+  hr : ∀ l, ex l ≠ none ∨ (sub l).all Ln.goes = true
+theorem Emb2.call {S L : Type} {sub : S → List (Ln S)} {code : L → List (Ln L)} {f : S → L} {ρ : Ren} {ex : S → Option Nat} (C : Emb2 sub code f ρ ex) {W : World} {P Q : St → Prop} (l : S) (hl : ex l = none) (s : St)
+    (h : Run sub W P (sub l) (s.ren ρ.to)) (k : ∀ l n, ex l = some n → ∀ u : St, P { u.ren ρ.to with rt := n } → Run code W Q (code (f l)) u) : Run code W Q (code (f l)) s := by
+  rw [(C.hc l).resolve_left (fun h => h hl)]
+  refine h.embed ρ (fun l => ex l ≠ none) C.hc C.hr (fun l e s h => ?_) s rfl ((C.hr l).resolve_left (fun h => h hl))
+  obtain ⟨n, e⟩ := Option.ne_none_iff_exists'.mp e
+  rw [C.hx l n e] at h
+  cases h with | i _ h => cases h with | ret h => exact k l n e s h
+macro "emb2" : tactic => `(tactic| exact ⟨by intro l k h; cases l <;> cases h <;> rfl,
+  by intro l; cases l <;> first | exact .inl (Option.some_ne_none _) | exact .inr rfl,
+  by intro l; cases l <;> first | exact .inl (Option.some_ne_none _) | exact .inr rfl⟩)
+/-- A whole function whose registers are renamed. -/
+theorem Run.moved {L : Type} {code : L → List (Ln L)} (ρ : Ren) {W : World} {P : St → Prop} {c t} (h : Run code W P c t) :
+    ∀ s : St, s.ren ρ.to = t → Run (fun l => (code l).map (.ren ρ.to id)) W (fun u => P (u.ren ρ.to)) (c.map (.ren ρ.to id)) s := by
+  induction h with
+  | ret h => intro s e; subst e; exact .ret h
+  | i o _ ih => intro s e; subst e; exact .i (ok_ren _ _ _ _ o) (ih _ (next_ren ρ W s _))
+  | jmp _ ih => intro s e; exact .jmp (ih s e)
+  | taken o _ ih => intro s e; subst e; exact .taken ((holds_ren _ _ _).trans o) (ih s rfl)
+  | not o _ ih => intro s e; subst e; exact .not ((holds_ren _ _ _).trans o) (ih s rfl)
 end Minlz.Asm

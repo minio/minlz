@@ -14,7 +14,7 @@ jobs:
   # That the block assembly is what the proofs in proofs/ are about, and that they hold. See proofs/README.md.
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 180
     steps:
     - name: Set up Go
       uses: actions/setup-go@v7.1.0
@@ -40,10 +40,10 @@ jobs:
 
     - name: Check
       # Less than the job has, so that a run that is too slow still saves what it has built, and the next one goes on from there.
-      timeout-minutes: 330
+      timeout-minutes: 160
       env:
-        # How many files Lean checks at once. The two largest took over 14 GB together, and the machine has 16.
-        LEAN_NUM_THREADS: 1
+        # How many files Lean checks at once. Two took 8 GB at most, and the machine has 16.
+        LEAN_NUM_THREADS: 2
       run: proofs/check/check.py
 
     - name: Keep what Lean has built

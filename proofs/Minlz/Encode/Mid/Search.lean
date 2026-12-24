@@ -10,7 +10,7 @@ theorem no_repeat (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p
     (H : Blk W src v.w N s.m B s.cx e last) (hB : B ≤ s.dx + 2) (hd : d ≤ s.dx) (he : e ≤ s.dx) (hl : last ≤ s.dx) (f4 : s.dx + 3 ≤ s.f4 ∧ s.f4 < s.f1)
     (cs : Cands v.far N s) (di : s.di = le (at' src) s.dx 8) (cx : s.cx ≤ s.f0 + 9) : Runs p v a W src .no_repeat_found s := by
   obtain ⟨ax, bx, f0, f1, f3⟩ := R
-  have hc : cap src = src.length - 17 - src.length / 32 := rfl
+  have hc := cap_add E.big
   facts E, H
   have b8 := le_lt (at' src) s.dx 8
   have h64' := h64
@@ -35,7 +35,7 @@ theorem repeat_back (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next
     (H : Blk W src v.w N s.m B s.cx e last) (hB : B ≤ s.dx + 2) (hd : d ≤ s.dx) (h1 : e ≤ s.di) (h2 : s.di ≤ s.dx + 1) (h3 : last ≤ s.di)
     (h17 : s.dx + 17 ≤ src.length) (q : Rpt src s.di last (s.dx + 5 - s.di)) (cx : s.cx ≤ s.f0 + 9) : Runs p v a W src .repeat_extend_back_end s := by
   obtain ⟨ax, bx, f0, f1, f3⟩ := R
-  have hc : cap src = src.length - 17 - src.length / 32 := rfl
+  have hc := cap_add E.big
   facts E, H
   have h64' := h64
   cases v <;> cases a <;> (try dsimp only [V.w, V.top] at *) <;>
@@ -46,7 +46,7 @@ theorem repeat_back (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next
       xs
       refine .jmp (Lit.at e0 rfl E (by decide) (s.di - e) _ 16 (by decide) _ (by exact H) (by rn) (by rn) (by omega) (by head_fits) (by om) (by omega) (by omega)
         fun u hu H' cx' => ?_)
-      simp only [List.map, Same, St.get, c0.ren, Lit.keep, and_true] at hu
+      renamed at hu
       dsimp only at H' cx'
       exact repeat_ext E k u ⟨by omega, by omega, by omega, by omega, by omega⟩ (last := last) (B := B)
         (by rw [show u.di = e + (s.di - e) by omega]; exact H') (by omega) (by omega) (by omega) (by omega) (by omega)
@@ -57,7 +57,7 @@ theorem search (E : Env W src v.w N) (hN : W64 ≤ N * 2 ^ p.h0) (h64 : src.leng
     (k : Next p v a W src N s.dx) : Runs p v a W src .search_loop s := by
   obtain ⟨⟨ax, bx, f0, f1, f3⟩, f2, H, ⟨l1, l2, l3⟩, cx⟩ := I
   have := E.big
-  have hc : cap src = src.length - 17 - src.length / 32 := rfl
+  have hc := cap_add E.big
   facts E, H
   have h64' := h64
   cases v <;> cases a <;> (try dsimp only [V.w, V.top] at *) <;>

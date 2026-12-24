@@ -10,22 +10,13 @@ variable {p : Par} {v : V} {a : Arch} {W : World} {src : Bytes} {N0 N1 B D d e l
 /-- How many bytes an entry of the table has, how long a source can be, and how long the header of literals. -/
 @[reducible] def V.w : V → Nat | .s => 2 | _ => 4
 @[reducible] def V.top : V → Nat | .s => 65536 | .m => 524288 | .l => 2097152 | .x => 8388608
-@[reducible] def V.head : V → Nat | .s => 3 | _ => 4
+@[reducible, rens] def V.head : V → Nat | .s => 3 | _ => 4
 /-- How far before its end the search stops, and how much of `dst` is kept free. -/
 @[reducible] def V.back : V → Nat | .s | .m => 8 | _ => 17
 @[reducible] def V.free : V → Nat | .s | .m => 11 | _ => 17
 /-- How many bytes a short copy of literals may take. -/
 @[reducible] def V.pad : V → Nat | .s | .m => 8 | _ => 16
 theorem V.w_pos : 0 < v.w := by cases v <;> decide
-
-theorem e0 : Emb (Lit.code (c0.sh v) a) (code p v a) c0.to (c0.ren v a) .exit := by cases v <;> cases a <;> emb
-theorem e1 : Emb (MatchLen.code a) (code p v a) c1.to (c1.ren v a) .exit := by cases v <;> cases a <;> emb
-theorem e2 : Emb (Rep.code a) (code p v a) c2.to (c2.ren v a) .exit := by cases v <;> cases a <;> emb
-theorem e3 : Emb (MatchLen.code a) (code p v a) c3.to (c3.ren v a) .exit := by cases v <;> cases a <;> emb
-theorem e4 : Emb (Rep.code a) (code p v a) c4.to (c4.ren v a) .exit := by cases v <;> cases a <;> emb
-theorem e5 : Emb (Lit.code (c5.sh v) a) (code p v a) c5.to (c5.ren v a) .exit := by cases v <;> cases a <;> emb
-theorem e6 : Emb (Copy.code (c6.sh v) a) (code p v a) c6.to (c6.ren v a) .exit := by cases v <;> cases a <;> emb
-theorem e7 : Emb (LitEnd.code (c7.sh v) a) (code p v a) c7.to (c7.ren v a) .exit := by cases v <;> cases a <;> emb
 
 /-- Where the encoder gives up, how far it looks for matches, and the position it goes to if it finds nothing. -/
 @[reducible] def lim : Arch → R | .amd64 => .f0 | .arm64 => .f4
@@ -39,8 +30,8 @@ structure Tabs (p : Par) (v : V) (N0 N1 : Nat) : Prop where
 /-- The registers that the main loop keeps. -/
 structure Reg (v : V) (a : Arch) (W : World) (src : Bytes) (s : St) (last : Nat) : Prop where
   dx : s.dx = W.slo
-  lim : s.get (lim a) = W.lo + (src.length - v.free - src.length / 32)
-  f1 : s.get (stop v a) = src.length - v.back
+  lim : s.get (lim a) + v.free + src.length / 32 = W.lo + src.length
+  f1 : s.get (stop v a) + v.back = src.length
   f3 : s.f3 = last
 /-- Looking for a match at `cx`, with the bytes from `e` not yet written. -/
 structure Srch (v : V) (a : Arch) (W : World) (src : Bytes) (N : Nat) (s : St) (e last : Nat) : Prop where
@@ -60,8 +51,6 @@ theorem Next.all {N : Nat} (step : ∀ s e last, Srch v a W src N s e last → N
   | zero => exact fun d hd s e last I h => by have := I.le; omega
   | succ j ih => exact fun d hd s e last I h => step s e last I (ih _ (by omega))
 
-/-- An operand of a copied routine, by the name that the copy has for it. -/
-macro "rn" : tactic => `(tactic| ((try dsimp only [V.head, c0.ren, c1.ren, c2.ren, c3.ren, c4.ren, c5.ren, c6.ren, c7.ren, c0.sh, c5.sh, c6.sh, c7.sh, Lit.base, LitEnd.base, LitEnd.num, Copy.off, St.get]); omega))
 set_option hygiene false in
 /-- One goal for each listing, with what depends on it written out. -/
 macro "each" : tactic => `(tactic| (cases v <;> cases a <;> (try dsimp only [V.w, V.top, V.head, V.back, V.free, V.pad, lim, stop, nxt, St.get] at *)))
@@ -80,7 +69,7 @@ theorem remainder {N : Nat} (E : Env W src v.w N) (h64 : src.length ≤ v.top) (
       xs
       refine .jmp (LitEnd.call e7 E (by decide) (n := src.length - e) (D := s.ax) _ _ rfl (by exact H) (by rn) (by rn) (by omega) (by head_fits) (by om) (by omega)
         fun u _ H' hu => ?_)
-      dsimp only [c7.ren, St.get] at H' hu
+      dsimp only [St.get, rens] at H' hu
       rw [show e + (src.length - e) = src.length by omega] at H'
       have := H'.lo
       uc; xs

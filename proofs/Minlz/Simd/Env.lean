@@ -52,12 +52,6 @@ structure Args (W : World) (A : Adrs) (N : Nat) (f : Bool) (bit : Nat) : Prop wh
 def Kept (W : World) (m0 m : Nat → Byte) : Prop := ∀ a, ¬ (W.lo ≤ a ∧ a < W.hi) → ¬ (W.tlo ≤ a ∧ a < W.thi) → m a = m0 a
 
 variable {W : World} {A : Adrs} {N : Nat} {F : Pos} {m0 m m' : Nat → Byte}
-theorem le_congr {m m' : Nat → Byte} {a w} (h : ∀ j, j < w → m (a + j) = m' (a + j)) : le m a w = le m' a w := by
-  induction w generalizing a with
-  | zero => rfl
-  | succ w ih =>
-    simp only [le]; rw [ih (a := a + 1) fun j hj => by rw [show a + 1 + j = a + (j + 1) by omega]; exact h _ (by omega)]
-    have := h 0 (by omega); simp only [Nat.add_zero] at this; rw [this]
 theorem Kept.trans (h : Kept W m0 m) (h' : Kept W m m') : Kept W m0 m' := fun a x y => (h' a x y).trans (h a x y)
 theorem Env.byte (E : Env W A N F) (k : Kept W m0 m) {a w i : Nat} (h : W.ro a w) (hi : i < w) : m (a + i) = m0 (a + i) := by
   have := E.sep a w h (by omega); exact k _ (by omega) (by omega)
@@ -158,6 +152,23 @@ structure Matd (W : World) (D n r : Nat) (m1 m2 : Nat → Byte) : Prop where
 theorem Matd.opd {c : Chunk} {t n r l : Nat} {p : Pos} {m m1 m2 : Nat → Byte} (M : Matd W (W.lo + p.len + l) n r m1 m2) (hl : (litLen c t p).1 = l) (hn : (matchLen c t p).1 = n)
     (hr : back c (offset c t p) n (p.len + l) = r) (L : Litd W c p l m m1) (e : bad W m1 = bad W m) : Opd W c t p m m2 :=
   .of hl hn hr L e M.refused fun h => ⟨M.same h, fun _ => M.new h, fun z i a b => by rw [M.new h i a (by omega), spec_old b]⟩
+/-- The memory after a match of `n` bytes, that began as `mb`: `m1`, or if the match is refused, `m1` with the word that says so. -/
+theorem Agb.matd (E : Env W A N F) {D n r : Nat} {h : Prop} {m1 mb m2 : Nat → Byte} (hP : Agb h mb m2 (spec mb (W.lo + D) r) (W.lo + D) W.hi (W.lo + D + n)) (hD : W.lo + D ≤ W.hi)
+    (k : Kept W m1 mb) (hbad : Bad n r → bad W mb = 1) (hok : ¬ Bad n r → mb = m1 ∧ h) : Matd W (W.lo + D) n r m1 m2 := by
+  refine ⟨k.trans (hP.1.kept (by omega) (Nat.le_refl _)), fun x => (E.bad hP.1 (by omega) (Nat.le_refl _)).trans (hbad x),
+    fun x => (E.bad hP.1 (by omega) (Nat.le_refl _)).trans (by rw [(hok x).1]), fun x i a l => ?_⟩
+  have := (hP.2 (hok x).2).low (x := i) (by omega)
+  rw [this, (hok x).1]
+/-- A match is refused after some of it is written. -/
+theorem Agb.refuse (E : Env W A N F) {D q r : Nat} {m1 m2 : Nat → Byte} (hP : Ag m1 m2 (spec m1 (W.lo + D) r) (W.lo + D) W.hi q) {h : Prop} (no : ¬ h) :
+    Kept W m1 (put m1 (W.tlo + 24) 8 (byteOf 1)) ∧ bad W (put m1 (W.tlo + 24) 8 (byteOf 1)) = 1 ∧
+    ∀ q', Agb h (put m1 (W.tlo + 24) 8 (byteOf 1)) (put m2 (W.tlo + 24) 8 (byteOf 1)) (spec (put m1 (W.tlo + 24) 8 (byteOf 1)) (W.lo + D) r) (W.lo + D) W.hi q' := by
+  have st := E.st
+  refine ⟨fun i _ x => ?_, le_put, fun _ => ⟨⟨fun _ _ _ => by omega, fun i hi => ?_⟩, fun x => absurd x no⟩⟩
+  · simp only [put]; rw [ite_eq_right (by omega)]
+  · simp only [put]; split
+    · rfl
+    · exact hP.same i hi
 /-- How long the match is, and how far back it copies from: at least 1, and at least 32 for a long match, or it is refused. -/
 theorem back_pos {c : Chunk} {N k t : Nat} {p : Pos} (C : Cur c N F k p) (ht : (c.tok k).toNat = t) (h : p.last < W64 ∧ 0 < p.last) (n : Nat) :
     0 < back c (offset c t p) n (offd c t p).len := by

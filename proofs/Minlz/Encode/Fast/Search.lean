@@ -24,7 +24,7 @@ theorem search (E : Env W src v.w N) (hN : W64 ≤ N * 2 ^ p.h0) (h33 : 32 < src
       xs
       refine .jmp (Lit.at e0 rfl E (by decide) (s.dx + 1 - e) _ 16 (by decide) _ (by exact H) (by rn) (by rn)
         (by omega) (by head_fits) (by rn) (by omega) (by omega) fun v hv H' cx' => ?_)
-      simp only [List.map, Same, St.get, c0.ren, Lit.keep, and_true] at hv
+      renamed at hv
       dsimp only at H' cx'
       refine repeat_ext E k _ ⟨by omega, by omega, by omega, by omega, by omega⟩ (last := last)
         (by rw [show v.dx + 1 = e + (s.dx + 1 - e) by omega]; exact H') (by omega) (by omega) (by omega) (by omega) (by omega) (by rw [show v.dx = s.dx by omega]; exact q) (by omega)

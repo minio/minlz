@@ -32,13 +32,6 @@ structure Mem (W : World) (src : Bytes) (w N : Nat) (m : Nat → Byte) (B : Nat)
 
 variable {W : World} {src b : Bytes} {w N B e last : Nat} {m m' : Nat → Byte}
 
-theorem le_congr {m m' : Nat → Byte} {x y w : Nat} (h : ∀ j, j < w → m (x + j) = m' (y + j)) : le m x w = le m' y w := by
-  induction w generalizing x y with
-  | zero => rfl
-  | succ w ih =>
-    simp only [le]
-    rw [show m x = m' y from h 0 (by omega), ih fun j hj => by
-      have := h (j + 1) (by omega); rwa [show x + (j + 1) = x + 1 + j by omega, show y + (j + 1) = y + 1 + j by omega] at this]
 theorem le_num {m : Nat → Byte} {x w v : Nat} (h : ∀ j, j < w → m (x + j) = byteOf v j) : le m x w = v % 256 ^ w := by
   induction w generalizing x v with
   | zero => simp [le, Nat.mod_one]
@@ -162,16 +155,6 @@ theorem copyB_length {off n : Nat} : (copyB off n).length ≤ 7 := by
     (try simp only [List.length_cons, List.length_nil]) <;> omega
 
 /-! ### Copies of the routines -/
-/-- `f` is where a copy of the routine `sub` is in `code`, with the registers `ρ.to`. It ends at `x`. -/
-structure Emb {S L : Type} (sub : S → List (Ln S)) (code : L → List (Ln L)) (f : S → L) (ρ : Ren) (x : S) : Prop where
-  hx : sub x = [.ret]
-  hc : ∀ l, l = x ∨ code (f l) = (sub l).map (.ren ρ.to f)
-  hr : ∀ l, l = x ∨ (sub l).all Ln.goes = true
-macro "emb" : tactic => `(tactic| exact ⟨rfl, by intro l; cases l <;> first | exact .inl rfl | exact .inr rfl,
-  by intro l; cases l <;> first | exact .inl rfl | exact .inr rfl⟩)
-theorem Emb.call {S L : Type} {sub : S → List (Ln S)} {code : L → List (Ln L)} {f : S → L} {ρ : Ren} {x : S} (C : Emb sub code f ρ x) {P Q : St → Prop} (l : S)
-    (hl : l ≠ x) (s : St) (h : Run sub W P (sub l) (s.ren ρ.to)) (k : ∀ u : St, P (u.ren ρ.to) → Run code W Q (code (f x)) u) : Run code W Q (code (f l)) s :=
-  .call ρ x C.hx C.hc C.hr l hl s h k
 theorem _root_.Minlz.Asm.Same.ren {ρ : R → R} {keep : List R} {s t : St} (h : Same keep (s.ren ρ) (t.ren ρ)) : Same (keep.map ρ) s t := by
   induction keep with
   | nil => trivial
@@ -368,7 +351,7 @@ theorem _root_.Minlz.Asm.Run.clamp {Lab} {code : Lab → List (Ln Lab)} {Q c} {s
 
 theorem le_mod4 {m : Nat → Byte} {a : Nat} : le m a 4 % W32 = le m a 4 := Nat.mod_eq_of_lt (le_lt m a 4)
 theorem le_mod8 {m : Nat → Byte} {a : Nat} : le m a 8 % W64 = le m a 8 := Nat.mod_eq_of_lt (le_lt m a 8)
-macro "ds" : tactic => `(tactic| (dsimp only [next, St.set, St.get, St.setx, St.getx, St.src, St.fl, St.idx, Sc.mul, St.ea, Sz.opd, Sz.res, World.arg]
+macro "ds" : tactic => `(tactic| (run_next
                                   try simp only [Nat.reducePow, le_mod4, le_mod8]
                                   nw))
 macro "od" : tactic => `(tactic| ((try dsimp only [St.set, St.get, St.src, St.fl, St.idx, Sc.mul, St.ea]); nw; omega))
@@ -377,25 +360,25 @@ set_option hygiene false in
 macro "xe1" : tactic => `(tactic|
   first
   | (refine Run.mul_any ?_; intro v hv; ds)
-  | (refine Run.hash hN (by od) ?_; intro v hv; ds)
+  | (refine Run.hash hN ?_ ?_; od; intro v hv; ds)
   | (refine Run.skip ?_; intro v hv; ds; try dsimp only [St.get] at hv)
-  | (refine Run.tld2 E H (by od) (by od) ?_; intro v hv; ds)
-  | (refine Run.tst2 E H (by od) (by od) (by od) ?_; intro m H; ds; try dsimp only [St.get] at H)
-  | (refine Run.tld4 E H (by od) (by od) ?_; intro v hv; ds)
-  | (refine Run.tst4 E H (by od) (by od) (by od) ?_; intro m H; ds; try dsimp only [St.get] at H)
-  | (refine Run.scmp E H (by od) (by od) ?_; ds)
-  | (refine Run.sld E H (by od) (by od) ?_; ds)
-  | (refine Run.sldlo E H (by od) (by od) ?_; ds)
+  | (refine Run.tld2 E H ?_ ?_ ?_; od; od; intro v hv; ds)
+  | (refine Run.tst2 E H ?_ ?_ ?_ ?_; od; od; od; intro m H; ds; try dsimp only [St.get] at H)
+  | (refine Run.tld4 E H ?_ ?_ ?_; od; od; intro v hv; ds)
+  | (refine Run.tst4 E H ?_ ?_ ?_ ?_; od; od; od; intro m H; ds; try dsimp only [St.get] at H)
+  | (refine Run.scmp E H ?_ ?_ ?_; od; od; ds)
+  | (refine Run.sld E H ?_ ?_ ?_; od; od; ds)
+  | (refine Run.sldlo E H ?_ ?_ ?_; od; od; ds)
   | x1)
 macro "xe" : tactic => `(tactic| repeat xe1)
 set_option hygiene false in
 /-- One instruction of an encoder that limits offsets. -/
 macro "xb1" : tactic => `(tactic|
   first
-  | (refine Run.lea_back (K := 2162685) (by dsimp only [St.get]; omega) ?_; intro l hl; dsimp only [St.get, Back] at hl; dsimp only [St.set, St.get])
-  | (refine Run.sub_back (K := 2162685) (by dsimp only [St.get]; omega) ?_; intro l hl; dsimp only [St.get, Back] at hl; dsimp only [St.set, St.get, St.fl])
-  | (refine Run.lea_back (K := 2162687) (by dsimp only [St.get]; omega) ?_; intro l hl; dsimp only [St.get, Back] at hl; dsimp only [St.set, St.get])
-  | (refine Run.sub_back (K := 2162687) (by dsimp only [St.get]; omega) ?_; intro l hl; dsimp only [St.get, Back] at hl; dsimp only [St.set, St.get, St.fl])
+  | (refine Run.lea_back (K := 2162685) ?_ ?_; (dsimp only [St.get]; omega); intro l hl; dsimp only [St.get, Back] at hl; dsimp only [St.set, St.get])
+  | (refine Run.sub_back (K := 2162685) ?_ ?_; (dsimp only [St.get]; omega); intro l hl; dsimp only [St.get, Back] at hl; dsimp only [St.set, St.get, St.fl])
+  | (refine Run.lea_back (K := 2162687) ?_ ?_; (dsimp only [St.get]; omega); intro l hl; dsimp only [St.get, Back] at hl; dsimp only [St.set, St.get])
+  | (refine Run.sub_back (K := 2162687) ?_ ?_; (dsimp only [St.get]; omega); intro l hl; dsimp only [St.get, Back] at hl; dsimp only [St.set, St.get, St.fl])
   | xe1)
 macro "xb" : tactic => `(tactic| repeat xb1)
 
@@ -408,14 +391,14 @@ theorem Rpt.of4 {x y X off : Nat} (h : le (at' src) x 8 / 256 % W32 = le (at' sr
   rw [le_mod4] at h
   rw [← h, ← le_split (k := 4) (n := 7) (by decide)]
   have := (at' src x).isLt
-  rw [show le (at' src) x 8 = (at' src x).toNat + 256 * le (at' src) (x + 1) 7 from rfl]; omega
+  rw [show le (at' src) x 8 = (at' src x).toNat + 256 * le (at' src) (x + 1) 7 from le_succ ..]; omega
 /-- The bytes after the first of what was loaded. -/
 theorem le_div8 {m : Nat → Byte} {x : Nat} : le m x 8 / 256 = le m (x + 1) 7 := by
   have := (m x).isLt
-  rw [show le m x 8 = (m x).toNat + 256 * le m (x + 1) 7 from rfl]; omega
+  rw [show le m x 8 = (m x).toNat + 256 * le m (x + 1) 7 from le_succ ..]; omega
 theorem le_div7 {m : Nat → Byte} {x : Nat} : le m x 7 / 256 = le m (x + 1) 6 := by
   have := (m x).isLt
-  rw [show le m x 7 = (m x).toNat + 256 * le m (x + 1) 6 from rfl]; omega
+  rw [show le m x 7 = (m x).toNat + 256 * le m (x + 1) 6 from le_succ ..]; omega
 theorem le_div16 {m : Nat → Byte} {x : Nat} : le m x 8 / 65536 = le m (x + 1 + 1) 6 := by
   rw [← le_div7, ← le_div8]; omega
 /-- A compare of the low 4 of `n` bytes at `x`. -/

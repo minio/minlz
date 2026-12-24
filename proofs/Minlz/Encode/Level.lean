@@ -4,12 +4,12 @@ namespace Minlz.Encode
 open Minlz.Asm
 variable {Lab : Type}
 
-/-- The registers that a main loop keeps. `f0` is where the encoder gives up, `cap` bytes into `dst`, and `f1` how far it looks for matches. -/
+/-- The registers that a main loop keeps. Limits are written as sums, as `omega` has to look at two cases for each difference. `f0` is where the encoder gives up, `cap` bytes into `dst`, and `f1` how far it looks for matches. -/
 structure Reg (cap : Nat) (W : World) (src : Bytes) (s : St) (last : Nat) : Prop where
   ax : s.ax = W.tlo
   bx : s.bx = W.slo
   f0 : s.f0 = W.lo + cap
-  f1 : s.f1 = src.length - 17
+  f1 : s.f1 + 17 = src.length
   f3 : s.f3 = last
 /-- Looking for a match at `dx`, with the bytes from `e` not yet written. The table has entries of `w` bytes, and the block may have
 gone `K` bytes past `f0`. -/
@@ -68,8 +68,67 @@ theorem LitEnd.at {v : LitEnd.Sh} {f : LitEnd.Lab → Lab} (C : Emb (LitEnd.code
   refine LitEnd.call C E hw (n := n) h s (cx s) H hS hn h1 big hi hr fun u hu H' cx' => ?_
   rw [cx] at H' cx'; exact k u hu H' cx'
 end
+/-- An operand of a copied routine, by the name that the copy has for it. -/
+macro "rn" : tactic => `(tactic| ((try dsimp only [rens, Lit.base, LitEnd.base, LitEnd.num, Copy.off, St.get]); omega))
+/-- What a copied routine keeps, by those names. -/
+macro "renamed" "at" h:ident : tactic => `(tactic| simp only [List.map, Same, St.get, rens, Lit.keep, and_true] at $h:ident)
 /-- Which header the literals have: 3 bytes are enough, or the routine knows 4. -/
 macro "head_fits" : tactic => `(tactic| first | exact .inl ⟨rfl, rfl⟩ | exact .inr ⟨by omega, rfl⟩)
+
+/-! ### What the levels with `Reg` and `Next` do alike -/
+/-- The copy of a match, `n` bytes from `o` back, with all before it written; the main loop goes on behind it. -/
+theorem Next.copy {code : Lab → List (Ln Lab)} {ρ : Ren} {a : Arch} {W : World} {src : Bytes} {sl bl : Lab} {cap K w N B d e last o n : Nat} {v : Copy.Sh} {f : Copy.Lab → Lab}
+    (k : Next code sl bl cap K w W src N d) (C : Emb (Copy.code v a) code f ρ .exit) (hb : f .exit = bl) (hc : ρ.to .cx = .cx)
+    (keep : ∀ s u, Same (Copy.keep.map ρ.to) s u → Same [.ax, .bx, .dx, .f0, .f1, .f2, .f3] s u) (E : Env W src w N) (hw : 0 < w) (s : St) (R : Reg cap W src s o) (f2 : s.f2 = s.dx)
+    (H : Blk W src w N s.m B s.cx e last) (hn : s.get (ρ.to .r11) = n) (ho : s.get (ρ.to .si) = o) (n4 : 4 ≤ n) (hi : s.cx + 8 ≤ W.hi) (en : e + n = s.dx) (hl : s.dx ≤ src.length)
+    (o0 : 0 < o) (o1 : o ≤ e) (o2 : o < 2162688) (far : v.far = true ∨ o < 65600) (q : Rpt src e o n) (hB : B ≤ s.dx) (hd : d < s.dx) (cx : s.cx + 7 ≤ s.f0 + K) :
+    Run code W (Fin W src) (code (f .start)) s := by
+  obtain ⟨ax, bx, f0, f1, f3⟩ := R
+  have := H.pos
+  refine Copy.call C E hw o s (by rw [hc]) H hn ho n4 hi (by omega) o0 o1 o2 far q fun u hu H' cx' => ?_
+  have hu := keep s u hu
+  simp only [Same, St.get, and_true] at hu
+  rw [hc] at H' cx'; dsimp only [St.get] at H' cx'
+  rw [hb]
+  refine k.behind u o ⟨⟨by omega, by omega, by omega, by omega, by omega⟩, by omega, ?_, by omega, by omega⟩ (by omega)
+  rw [show e + n = u.dx by omega] at H'
+  exact H'.up (by omega)
+set_option hygiene false in
+/-- The end of the block, where `C` is the copy of `LitEnd`. -/
+macro "rest_ok" C:term : tactic => `(tactic|
+  (uc; xs; xj c
+   · obtain rfl : e = src.length := by omega
+     uc; xs
+     exact .ret (Blk.fin H (by omega) (by omega) (by om))
+   xs; xj c1
+   · refine LitEnd.at $C rfl E (by decide) (src.length - e) _ _ (by exact H) (by rn) (by rn) (by omega) (by head_fits) (by om) (by om) fun u _ H' hu => ?_
+     dsimp only at H' hu
+     rw [show e + (src.length - e) = src.length by omega] at H'
+     have := H'.lo
+     uc; xs
+     exact .ret (Blk.fin H' (by omega) (by omega) (by om))
+   · xs; exact .ret (.inl rfl)))
+set_option hygiene false in
+/-- Right behind a copy the table gave the candidate `v` for `dx`. A compare, from which `q` makes a repeat, looks at `n` bytes, and `C` is the copy
+of `MatchLen` for what follows. -/
+macro "behind_ok" n:num "," q:tactic "," C:term : tactic => `(tactic|
+  (xe; xj c2
+   · exact k.search _ _ last ⟨⟨by om, by om, by om, by om, by om⟩, by om, H.up (by om), ⟨by om, by om, by om⟩, by om⟩ (by om)
+   have q : Rpt src s.dx (s.dx - v) $n := by $q:tactic
+   xe; xj c3
+   · uc; xs
+     refine .jmp (MatchLen.call $C E (s.dx + $n) (v + $n) (s.dx - v) (src.length - (s.dx + $n)) _ (by exact H) (by rn) (by rn) (by rn) (by omega) (by omega)
+       fun u hu hm q' hq _ => ?_)
+     renamed at hu
+     dsimp only [St.get, rens] at q' hq
+     have q := q.app q'
+     dsimp only at hm
+     rw [← hm] at H
+     uc; xs
+     refine .jmp (copy_ok E h64' k _ ⟨by om, by om, by om, by om, by om⟩ rfl (by rn) (e := s.dx) (last := s.dx - v) (last' := last)
+       (by dsimp only; rw [show u.cx = s.cx by omega]; exact H) (by om) (by om) (by om) (by om) (by om) (by dsimp only; rw [Nat.add_comm u.r11]; exact q)
+       (by omega) (by omega) (by omega) (by om))
+   · xs; exact .ret (.inl rfl)))
 
 /-- A match less its first bytes. -/
 theorem Rpt.tail {src : Bytes} {x y off n k : Nat} (h : Rpt src x off (k + n)) (hy : y = x + k) : Rpt src y off n := by
@@ -89,13 +148,22 @@ macro "facts" E:term "," H:term : tactic => `(tactic|
 /-- `Rpt` from a compare `h` that found the same bytes, on either side. -/
 macro "same_bytes" h:term : tactic => `(tactic| first | exact Rpt.of $h (by om) (by om) | exact Rpt.of (Eq.symm $h) (by om) (by om))
 /-! ### Candidates -/
+set_option hygiene false in
+/-- What `hv` says of the clamped candidate `v` for `p`, without its "or", as `omega` has twice as many cases with each: that it is the old one, if that is
+known to be near enough, or else its bounds. -/
+macro "clamped" p:term : tactic => `(tactic| try
+  (first
+   | have v_eq := Or.elim hv (fun h => h.1) (fun h => by omega)
+   | (have v_lo : $p ≤ v + 2162685 := by omega
+      first | have v_hi : v < $p := by omega | have v_hi : v < $p + 1 := by omega | have v_hi : v < $p + 2 := by omega)
+   clear hv))
 /-- What was loaded of the table for `dx` and `dx + 1`, and the entry for `dx + 2`. Where offsets are limited, `r8` is the limit. -/
 def Cands (far : Bool) (N : Nat) (s : St) : Prop := match far with
   | true => s.si < s.dx ∧ s.r9 ≤ s.dx ∧ s.r11 < N ∧ Back 2162685 s.dx s.r8
   | false => s.si < s.dx ∧ s.r8 ≤ s.dx ∧ s.r10 < N
 set_option hygiene false in
 macro "xl" : tactic => `(tactic| repeat first
-  | (refine Run.clamp 2162685 s.dx (by decide) (by od) (by od) (by dsimp only [St.get]; assumption) ?_; intro v z c l hv; ds; try dsimp only [St.get] at hv)
+  | (refine Run.clamp 2162685 s.dx (by decide) ?_ ?_ ?_ ?_; od; od; (dsimp only [St.get]; assumption); intro v z c l hv; ds; (try dsimp only [St.get] at hv); clamped s.dx)
   | xe1)
 theorem Rpt.low {src : Bytes} {x y X off n : Nat} (h : le (at' src) x n % W32 = le (at' src) y 4) (hn : 4 ≤ n) (hx : x = X) (hy : y + off = X) : Rpt src X off 4 :=
   Rpt.lo (by rw [le_mod4]; exact h) hn hx hy
@@ -152,17 +220,17 @@ from which offsets are limited. -/
 macro "xt1" p:term : tactic => `(tactic|
   first
   | (refine Run.mul_any ?_; intro v hv; ds)
-  | (refine Run.hash hN0 (by od) ?_; intro v hv; ds)
-  | (refine Run.hash hN1 (by od) ?_; intro v hv; ds)
+  | (refine Run.hash hN0 ?_ ?_; od; intro v hv; ds)
+  | (refine Run.hash hN1 ?_ ?_; od; intro v hv; ds)
   | (refine Run.skip ?_; intro v hv; ds; try dsimp only [St.get] at hv)
-  | (refine Run.clamp 2162685 $p (by decide) (by od) (by od) (by dsimp only [St.get]; assumption) ?_; intro v z c l hv; ds; try dsimp only [St.get] at hv)
-  | (refine Run.lea_back (K := 2162685) (by dsimp only [St.get]; omega) ?_; intro l hl; dsimp only [St.get, Back] at hl; dsimp only [St.set, St.get])
-  | (refine Run.sub_back (K := 2162685) (by dsimp only [St.get]; omega) ?_; intro l hl; dsimp only [St.get, Back] at hl; dsimp only [St.set, St.get, St.fl])
-  | (refine Run.tldx E H (by decide) (by od) (by od) ?_; intro v hv; ds)
-  | (refine Run.tstx E H (by decide) (by od) (by od) (by od) ?_; intro m H; ds; try dsimp only [St.get] at H)
-  | (refine Run.scmp E H (by od) (by od) ?_; ds)
-  | (refine Run.sld E H (by od) (by od) ?_; ds)
-  | (refine Run.sldlo E H (by od) (by od) ?_; ds)
+  | (refine Run.clamp 2162685 $p (by decide) ?_ ?_ ?_ ?_; od; od; (dsimp only [St.get]; assumption); intro v z c l hv; ds; (try dsimp only [St.get] at hv); clamped $p)
+  | (refine Run.lea_back (K := 2162685) ?_ ?_; (dsimp only [St.get]; omega); intro l hl; dsimp only [St.get, Back] at hl; dsimp only [St.set, St.get])
+  | (refine Run.sub_back (K := 2162685) ?_ ?_; (dsimp only [St.get]; omega); intro l hl; dsimp only [St.get, Back] at hl; dsimp only [St.set, St.get, St.fl])
+  | (refine Run.tldx E H (by decide) ?_ ?_ ?_; od; od; intro v hv; ds)
+  | (refine Run.tstx E H (by decide) ?_ ?_ ?_ ?_; od; od; od; intro m H; ds; try dsimp only [St.get] at H)
+  | (refine Run.scmp E H ?_ ?_ ?_; od; od; ds)
+  | (refine Run.sld E H ?_ ?_ ?_; od; od; ds)
+  | (refine Run.sldlo E H ?_ ?_ ?_; od; od; ds)
   | x1)
 macro "xt" p:term : tactic => `(tactic| repeat xt1 $p)
 

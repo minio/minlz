@@ -10,7 +10,7 @@ theorem fused2 (E : Env W src v.w N) (k : Next p v a W src N d) (s : St) {last' 
     (near : 64 ≤ last) (far : last < 65600) : Run (code p v a) W (Fin W src) (code p .l a .match_emit_copy2lits) s := by
   have G := F
   obtain ⟨⟨ax, bx, f0, f1, f3⟩, f2, H, hB, hd, n4, ⟨k1, k3⟩, hn, hl, q, o1, _, o, lits, l4, cx⟩ := G
-  have hc : cap src = src.length - 17 - src.length / 32 := rfl
+  have hc := cap_add E.big
   have := E.big
   facts E, H
   cases v <;> cases a <;> dsimp only [Copy.off, St.get] at o <;> (try dsimp only [V.w, V.top] at *) <;>
@@ -24,8 +24,8 @@ theorem fused2 (E : Env W src v.w N) (k : Next p v a W src N d) (s : St) {last' 
       · refine H.fu E (by decide) (n := 11) (o := last) k1 (by omega) (by omega) (by omega) (by omega) near o1 far (q.first 11 (by omega))
           ⟨.app (by rw [fuB_1]; dsimp only; refine Has.app ?_ ?_ <;> has) ?_, by same_mem⟩ (by om)
         dsimp only; rw [lits]; exact Has.lits (by simp only [fuB_1, List.length_append, bytesOf_length]) rfl (by omega) l4
-      · simp only [List.map, Same, St.get, c4.ren, and_true] at hu
-        dsimp only [St.get, c4.ren] at H' cx'
+      · renamed at hu
+        dsimp only [St.get, rens] at H' cx'
         rw [show e + s.r8 + 11 + (s.r11 - 11) = e + s.r8 + s.r11 by omega] at H'
         exact F.behind E k (by simp only [Same, St.get, and_true]; and_intros <;> omega) (by omega) H'
 set_option hygiene false in
@@ -43,7 +43,7 @@ theorem fused3 (E : Env W src v.w N) (k : Next p v a W src N d) (s : St) {last' 
     (far : 65600 ≤ last) : Run (code p v a) W (Fin W src) ((code p .l a .match_nolit_end).drop 15) s := by
   have G := F
   obtain ⟨⟨ax, bx, f0, f1, f3⟩, f2, H, hB, hd, n4, ⟨k1, k3⟩, hn, hl, q, o1, o2, o, lits, l4, cx⟩ := G
-  have hc : cap src = src.length - 17 - src.length / 32 := rfl
+  have hc := cap_add E.big
   have := E.big
   facts E, H
   cases v <;> (first | exact absurd rfl hv | skip) <;> cases a <;> dsimp only [Copy.off, St.get] at o <;> (try dsimp only [V.w, V.top] at *) <;>

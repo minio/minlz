@@ -118,7 +118,7 @@ theorem _root_.Minlz.Asm.Run.sub_back (h : K < W32 ∧ s.get b < W32) (g : ∀ v
 end
 /-- All instructions up to a jump, with a name for the difference of an offset and 65536. -/
 macro "xf" h:ident : tactic => `(tactic| repeat first
-  | (refine Run.lea_far (K := 65536) (by dsimp only [St.get]; omega) ?_; intro g $h:ident; dsimp only [St.get] at $h:ident; dsimp only [St.set, St.get])
-  | (refine Run.sub_far (K := 65536) (by dsimp only [St.get]; omega) ?_; intro g $h:ident; dsimp only [St.get] at $h:ident; dsimp only [St.set, St.get, St.fl])
+  | (refine Run.lea_far (K := 65536) ?_ ?_; (dsimp only [St.get]; omega); intro g $h:ident; dsimp only [St.get] at $h:ident; dsimp only [St.set, St.get])
+  | (refine Run.sub_far (K := 65536) ?_ ?_; (dsimp only [St.get]; omega); intro g $h:ident; dsimp only [St.get] at $h:ident; dsimp only [St.set, St.get, St.fl])
   | x1)
 end Minlz.Encode

@@ -3,7 +3,7 @@ import Minlz.Simd.Encode.State
 namespace Minlz.SimdEnc
 open Minlz.Asm
 open Minlz.Simd (Streams Codes Match rawBits upd raws_acc rawBits_lt)
-open Minlz.Encode (at' le_congr le_num)
+open Minlz.Encode (at' le_num)
 set_option maxHeartbeats 1000000
 variable {W : World} {src : Bytes} {H : Nat → Byte} {w N B : Nat} {m : Nat → Byte} {z z' : Streams}
 
@@ -175,8 +175,9 @@ namespace Minlz.Asm
 macro "gs" : tactic => `(tactic| simp only [Fin.isValue, Fin.reduceEq, reduceIte])
 /-- `x1`, for code that writes to slots. -/
 macro "y1" : tactic => `(tactic|
-  (refine Run.i (by first | exact trivial | exact Option.some_ne_none _ | (dsimp only [ok, Wr, Rd, St.set, St.get, St.setx, St.getx, St.src, St.fl, St.idx, Sc.mul, St.ea]; (try gs); nw; omega)) ?_
-   dsimp only [next, St.set, St.get, St.setx, St.getx, St.src, St.fl, St.idx, Sc.mul, St.ea, Sz.opd, Sz.res, World.arg]
+  (refine Run.i ?_ ?_
+   · first | exact trivial | exact Option.some_ne_none _ | (run_ok; (try gs); nw; omega)
+   run_next
    (try gs)
    nw))
 /-- A flag as a number. -/

@@ -111,12 +111,6 @@ def expI : L := [.i (.shr .q .t1 .r15 1), .i (.and .q .t1 .t1 (.g 3)), .i (.mul 
   .i (.orl .r14 .r14 .t1 7), .i (.movxr (.v 4) .r14), .i (.ldd (.v 5) ⟨(.g 0), none, 0, 0, .x1⟩), .i (.tbl8 (.v 4) (.v 5) (.v 4)), .i (.movrx (.g 2) (.v 4)),
   .i (.addr (.g 0) (.g 0) .t2 56)]
 
-/-- One load, from another buffer than `dst`. -/
-macro "xr" h:term : tactic => `(tactic|
-  (refine Run.i (by dsimp only [ok, Rd, St.set, St.get, St.setx, St.getx, St.src, St.fl, St.idx, Sc.mul, St.ea]; nw; exact Or.inr (Or.inr $h)) ?_
-   dsimp only [next, St.set, St.get, St.setx, St.getx, St.src, St.fl, St.idx, Sc.mul, St.ea, Sz.opd, Sz.res, World.arg]
-   nw))
-
 variable {W : World} {A : Adrs} {N : Nat} {F : Pos} {m0 : Nat → Byte} {Q : St → Prop} {c' : L} {f d : Bool} {c : Chunk}
 /-- What is picked, by the numbers of `exp_ok`, from 8 bytes at `a`. -/
 theorem pick {m : Nat → Byte} {b : Nat → Nat} {a r j : Nat} (hj : j < 8) (hr : bt r j = if b j = 1 then cnt b j else 128 + cnt b j) (h8 : b j = 1 → cnt b j < 8) :

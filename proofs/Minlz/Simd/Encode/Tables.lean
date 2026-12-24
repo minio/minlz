@@ -3,7 +3,7 @@ import Minlz.Simd.Encode.Emits
 namespace Minlz.SimdEnc
 open Minlz.Asm
 open Minlz.Simd (Streams)
-open Minlz.Encode (at' le_congr le_num)
+open Minlz.Encode (at' le_num)
 
 /-- How many bytes an entry has, and how many entries there are. The highest level has two tables, the second right behind the first. -/
 @[reducible] def V.w : V → Nat | .w4 => 4 | .w2 => 2
@@ -72,15 +72,15 @@ macro "xq1" : tactic => `(tactic|
   first
   | (refine Run.mul_any ?_; intro v hv; ds)
   | (refine Run.shl_any ?_; intro v hv; ds)
-  | (refine Run.hash (N := 8192) (k := 51) (by decide) (by od) ?_; intro v hv; ds)
-  | (refine Run.hash (N := 16384) (k := 50) (by decide) (by od) ?_; intro v hv; ds)
-  | (refine Run.hash (N := 32768) (k := 49) (by decide) (by od) ?_; intro v hv; ds)
-  | (refine Run.hash (N := 65536) (k := 48) (by decide) (by od) ?_; intro v hv; ds)
-  | (refine Run.hash (N := 131072) (k := 47) (by decide) (by od) ?_; intro v hv; ds)
-  | (refine Run.etld E M (by decide) (by od) (by od) ?_; intro v hv; ds)
-  | (refine Run.etst E M R (by decide) (by od) (by od) ?_; intro m M; ds; (try dsimp only [St.get] at M); try simp (disch := omega) only [Nat.max_eq_left, Nat.max_eq_right] at M)
-  | (refine Run.escmp E M (by od) (by od) ?_; ds)
-  | (refine Run.esld E M (by od) (by od) ?_; ds)
+  | (refine Run.hash (N := 8192) (k := 51) (by decide) ?_ ?_; od; intro v hv; ds)
+  | (refine Run.hash (N := 16384) (k := 50) (by decide) ?_ ?_; od; intro v hv; ds)
+  | (refine Run.hash (N := 32768) (k := 49) (by decide) ?_ ?_; od; intro v hv; ds)
+  | (refine Run.hash (N := 65536) (k := 48) (by decide) ?_ ?_; od; intro v hv; ds)
+  | (refine Run.hash (N := 131072) (k := 47) (by decide) ?_ ?_; od; intro v hv; ds)
+  | (refine Run.etld E M (by decide) ?_ ?_ ?_; od; od; intro v hv; ds)
+  | (refine Run.etst E M R (by decide) ?_ ?_ ?_; od; od; intro m M; ds; (try dsimp only [St.get] at M); try simp (disch := omega) only [Nat.max_eq_left, Nat.max_eq_right] at M)
+  | (refine Run.escmp E M ?_ ?_ ?_; od; od; ds)
+  | (refine Run.esld E M ?_ ?_ ?_; od; od; ds)
   | x1)
 macro "xq" : tactic => `(tactic| repeat xq1)
 

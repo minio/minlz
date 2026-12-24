@@ -54,7 +54,7 @@ theorem sub_byte {m : Nat → Byte} {A B : Nat} (h : le m A 8 ≠ le m B 8) :
     · rw [← byte_le m A (by omega : j < 8), sub_bytes ha hb c, byte_le m B (by omega)]
     · rw [show j = ctz (((le m A 8 : Int) - le m B 8) % W64).toNat / 8 by omega]; exact e
   have md : le m A 8 % 256 ^ (ctz (((le m A 8 : Int) - le m B 8) % W64).toNat / 8 + 1) = le m B 8 % 256 ^ (ctz (((le m A 8 : Int) - le m B 8) % W64).toNat / 8 + 1) := by
-    rw [Encode.le_split (x := A) (by omega), Encode.le_split (x := B) (by omega)]; exact Encode.le_congr eqs
+    rw [Encode.le_split (x := A) (by omega), Encode.le_split (x := B) (by omega)]; exact Asm.le_congr eqs
   generalize hd : (((le m A 8 : Int) - le m B 8) % W64).toNat = d at *
   generalize le m A 8 = a at *; generalize le m B 8 = b at *
   have dl : d < 2 ^ 64 := by simp only [Nat.reducePow]; omega

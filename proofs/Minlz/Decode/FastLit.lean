@@ -43,15 +43,9 @@ theorem fast_litcopy_done_ok (k : FastOk a W M N) (g : GoL W M last n r out s) (
   cases a <;>
   · ud; xs; xj h
     · exact k.stop' (I _ (by exact ⟨ax, cx, r9, trivial⟩) (by exact rfl) (by om) (by om) (by om))
-    · obtain ⟨b, r', hb⟩ : ∃ b r', r.drop n = b :: r' := by
-        cases q : r.drop n with
-        | nil => have := congrArg List.length q; simp only [List.length_drop, List.length_nil] at this; omega
-        | cons b r' => exact ⟨b, r', rfl⟩
+    · have I' := I { s' with r8 := s'.r8 + s'.r12, si := s'.si + s'.r12, di := s'.di + s'.r12 } ⟨ax, cx, r9, trivial⟩ rfl (by om) (by om) (by om)
+      obtain ⟨b, r', hb, ld⟩ := I'.tag k.bufs fun q => by have := congrArg List.length q; simp only [List.length_drop, List.length_nil] at this; omega
       have hl := congrArg List.length hb; simp only [List.length_drop, List.length_cons] at hl
-      have I' := I { s' with r8 := s'.r8 + s'.r12, si := s'.si + s'.r12, di := s'.di + s'.r12 } ⟨ax, cx, r9, trivial⟩ rfl (by om) (by om) (by om)
-      have ld : le s'.m (s'.r8 + s'.r12) 1 = b.toNat := by
-        have := I'.ld k.bufs (w := 1) (k := 0) (x := s'.r8 + s'.r12) rfl (by simp only [List.length_drop]; omega)
-        rw [hb] at this; exact this
       xs; rw [ld]; xj h'
       · exact k.stop' (I _ (by exact ⟨ax, cx, r9, trivial⟩) (by exact rfl) (by om) (by om) (by om))
       · xs

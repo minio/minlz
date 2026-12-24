@@ -1,0 +1,24 @@
+import Minlz.Decode.Abi
+import Minlz.Encode.Abi
+import Minlz.Simd.Abi
+import Minlz.Simd.Encode.Abi
+/-! The text of the proved listings, for check/match.py. `check/DumpAmd64.lean` and `check/DumpArm64.lean` add the text of an instruction. -/
+namespace Minlz.Listing
+open Minlz.Asm
+
+/-- A label, as one word: that of a routine written out in an encoder has two parts. -/
+def word (l : String) : String :=
+  let one (w : String) := ((w.splitOn ".").getLast!.replace "(" "").replace ")" ""
+  ".".intercalate ((l.split Char.isWhitespace).toList.map (one ·.toString) |>.filter (· ≠ ""))
+/-- One function, whose labels are `ls`. -/
+def print {J C L : Type} (ins : J → String) (cond : C → String) (fn : String) (show' : L → String) (ls : List L) (c : L → List (Vn J C L)) : IO Unit :=
+  let line : Vn J C L → String | .i x => ins x | .jcc c l => s!"jcc {cond c} {word (show' l)}" | .jmp l => s!"jmp {word (show' l)}" | .ret => "ret"
+  IO.print (s!"== {fn}\n" ++ String.join (ls.map fun l => s!"L {word (show' l)}\n" ++ String.join ((c l).map fun x => line x ++ "\n")))
+/-- All functions but the loops of SIMD blocks, given what prints one in the instructions of the CPU `C`. -/
+def all (C : Cpu) (p : {L : Type} → String → (L → String) → List L → Lay → (L → List (Ln L)) → IO Unit) : IO Unit := do
+  p "decodeBlockAsm" reprStr Decode.Lab.all (Decode.lay C.dec) (Decode.code C.arch)
+  for f in Encode.encoders do p f.name f.word f.labels (Encode.lay C.enc C.slots) (f.code C.arch)
+  for f in SimdEnc.encoders do p f.name reprStr (SimdEnc.Lab.all f.l) (f.lay C) (SimdEnc.real f.l f.v C.arch)
+/-- Any call of a SIMD loop: the listing depends only on which loop it is. -/
+def call (flat delta : Bool) : Simd.Call := ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, flat, delta⟩
+end Minlz.Listing

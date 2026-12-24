@@ -6,7 +6,7 @@ import Minlz.Encode.Level
 namespace Minlz.SimdEnc
 open Minlz.Asm
 open Minlz.Simd (Streams Codes rawBits)
-open Minlz.Encode (at' le_congr le_num)
+open Minlz.Encode (at' le_num)
 set_option maxHeartbeats 1000000
 
 /-- Where everything is. `dst` is the struct, the additional buffer is the literals, and the table has `N` entries of `w` bytes. -/

@@ -209,6 +209,9 @@ end St
 def le (m : Nat → Byte) (a : Nat) : Nat → Nat
   | 0 => 0
   | w + 1 => (m a).toNat + 256 * le m (a + 1) w
+theorem le_succ (m : Nat → Byte) (a w : Nat) : le m a (w + 1) = (m a).toNat + 256 * le m (a + 1) w := by simp only [le]
+/-! From here on a load stays closed. To tell whether two numbers are the same, `omega` would unfold it, byte by byte, which takes seconds. -/
+attribute [irreducible] le
 def byteOf (v j : Nat) : Byte := BitVec.ofNat 8 (v / 256 ^ j)
 /-- Memory after storing bytes `0 … w-1` of `v` at `a`. -/
 @[irreducible] def put (m : Nat → Byte) (a w : Nat) (v : Nat → Byte) : Nat → Byte :=

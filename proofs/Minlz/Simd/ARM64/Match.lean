@@ -92,11 +92,8 @@ theorem after_ok {k t r bit : Nat} {p : Pos} {m1 : Nat → Byte} (E : Env W A N 
       ((n ≤ 32 ∨ 32 ≤ r) → h) → Mid W A b { offd c t p with esc := (matchLen c t p).2 } r n n h mb u → Run (code f d) W Q (code f d (.next o)) u := by
     intro n mb h u hn h1 hbad hok hn' hh M
     subst hn
-    have hP := M.P
-    refine g u M.R M.r13 ⟨h1.trans (hP.1.kept (by omega) (Nat.le_refl _)), fun x => (E.bad hP.1 (by omega) (Nat.le_refl _)).trans (hbad x),
-      fun x => (E.bad hP.1 (by omega) (Nat.le_refl _)).trans (by rw [hok x]), fun x i a l => ?_⟩
-    have := (hP.2 (hh (hn' x))).low (x := i) (by dsimp only; omega)
-    rw [this, hok x]
+    have room := E.room
+    exact g u M.R M.r13 (M.P.matd E (by dsimp only; omega) h1 hbad fun x => ⟨hok x, hh (hn' x)⟩)
   unfold afterI
   x1; xj h
   · have z : t / 4 = 33 := by omega
@@ -125,16 +122,11 @@ theorem after_ok {k t r bit : Nat} {p : Pos} {m1 : Nat → Byte} (E : Env W A N 
       xs; xj h'
       · exact fin m1 _ ⟨ax, cx, si, di, r10, r11, r12, f2, f3, dx, bx, r8, r9, f0, f1, f4, hg⟩ r15 (fun _ _ _ => rfl) (fun x => by simp only [Bad] at x; omega) (fun _ => rfl) (hP0 _ o32 _)
       · have a8 : W.args 8 = W.tlo := G.st
-        have ap := E.apart
         x1; x1
         rw [a8]
         x1
-        refine .jmp (fin (put m1 (W.tlo + 24) 8 (byteOf 1)) _ ⟨ax, cx, si, di, r10, r11, r12, f2, f3, dx, bx, r8, r9, f0, f1, f4, hg⟩ r15 ?_ (fun _ => le_put) (fun x => absurd (.inl ⟨by omega, by omega⟩) x) ⟨?_, fun x => by omega⟩)
-        · intro i _ x; simp only [put]; rw [ite_eq_right (by omega)]
-        · refine ⟨fun _ _ _ => by omega, fun i hi => ?_⟩
-          simp only [put]; split
-          · rfl
-          · exact hP.same i hi
+        have ⟨r1, r2, r3⟩ := Agb.refuse E hP (h := 32 ≤ r) (by omega)
+        exact .jmp (fin (put m1 (W.tlo + 24) 8 (byteOf 1)) _ ⟨ax, cx, si, di, r10, r11, r12, f2, f3, dx, bx, r8, r9, f0, f1, f4, hg⟩ r15 r1 (fun _ => r2) (fun x => absurd (.inl ⟨by omega, by omega⟩) x) (r3 _))
   · have e1 : matchLen c t p = (t / 4, (litLen c t p).2) := by rw [matchLen, length, ite_eq_left (by omega)]
     rw [e1] at nx
     refine .jmp ?_

@@ -1,8 +1,8 @@
 import Minlz.Simd.Encode.Whole
 import Minlz.Simd.Encode.Like
-import Minlz.Link
-/-! What an encoder of SIMD blocks is given, and what it does, in Verified Garbage's terms: `Pre` and `Done`. The theorems of both
-architectures are about them. -/
+import Minlz.Cpu
+/-! What an encoder of SIMD blocks is given, and what it does, in Verified Garbage's terms: `Pre` and `Done`; and that all of them are
+right on a CPU, `Encoders`. -/
 namespace Minlz.SimdEnc
 open Minlz.Asm
 open Minlz.Simd (Streams Answer)
@@ -114,6 +114,7 @@ def world (mem : Mem) (P : Addr) (tlen : Nat) (a : Args) : World :=
   { lo := a.st.toNat, hi := a.st.toNat + 295056, slo := a.src.toNat, shi := a.src.toNat + a.slen, tlo := a.tab.toNat, thi := a.tab.toNat + tlen,
     xlo := (mem.readW (a.st + 80) 64).toNat, xhi := (mem.readW (a.st + 80) 64).toNat + a.slen, args := fun k => le (flat mem) (P.toNat + 8 * k) 8 }
 
+section
 variable {mem mem' : Mem} {rd wr fr : List Region} {low ret w tlen sp slots base : Nat} {P : Addr} {a : Args}
 @[reducible] def lay (ret sp slots base : Nat) : Lay := { args := ret, ret := ret, sp := sp, slots := slots, base := base, ptrs := true }
 
@@ -141,7 +142,7 @@ theorem Pre.env (p : Pre mem rd wr fr low P ret w tlen a) {N : Nat} (ht : tlen =
   simp only [Apart] at h1 h2 h3 h4 h5 h6
   refine ⟨by simp [world, bytes_length], rfl, by simp [world, bytes_length], by simp [world, ht], by rw [bytes_length]; exact len.1, by rw [bytes_length]; exact len.2, ?_, h1, by simp only [world]; omega, h2,
     h5, h4, by simp only [world]; omega, ⟨dhi, shi, thi, lhi⟩, ⟨flat_arg p.a0 (by simp) rfl, flat_arg p.a8 (by bv_omega) rfl, ?_, flat_arg p.a32 (by bv_omega) rfl⟩⟩
-  · refine (Minlz.Encode.le_congr (m' := flat mem) (y := a.st.toNat + 80) fun j hj => by simp only [Nat.add_assoc]).trans ?_
+  · refine (Asm.le_congr (m' := flat mem) (y := a.st.toNat + 80) fun j hj => by simp only [Nat.add_assoc]).trans ?_
     exact flat_arg rfl (by bv_omega) rfl
   · rw [bytes_length]; exact flat_arg p.a16 (by bv_omega) (by rw [BitVec.toNat_ofNat]; omega)
 
@@ -209,7 +210,7 @@ theorem Pre.done (p : Pre mem rd wr fr low P ret w tlen a) (hw : 0 < w) (hr : re
   simp only [BitVec.add_zero, Nat.add_zero] at g0
   have ptr : mem'.readW (a.st + 80) 64 = mem.readW (a.st + 80) 64 := by
     refine BitVec.eq_of_toNat_eq ((g 80 (by decide)).trans ?_)
-    refine (Minlz.Encode.le_congr (m' := flat mem) (y := a.st.toNat + 80) fun j hj => ?_).trans (flat_arg rfl (by simp; rfl) rfl)
+    refine (Asm.le_congr (m' := flat mem) (y := a.st.toNat + 80) fun j hj => ?_).trans (flat_arg rfl (by simp; rfl) rfl)
     have := M.hdr (80 + j) (by omega) (by omega)
     simp only [world] at this; rw [Nat.add_assoc, this]
   have rt : (mem'.readW (P + BitVec.ofNat 64 ret) 64).toNat = t.rt := by
@@ -278,6 +279,41 @@ theorem Pre.done (p : Pre mem rd wr fr low P ret w tlen a) (hw : 0 < w) (hr : re
         simp only [Region.Contains] at n5
         bv_omega
       · omega
+
+end
+
+deriving instance DecidableEq for L
+/-- An encoder of SIMD blocks: its name in Go, its level, and how wide the entries of its table are. -/
+structure Fn where
+  name : String
+  l : L
+  v : V
+/-- All of them, without a dictionary. check/check.py compares the listing of each with the function that has its name. -/
+def encoders : List Fn := [⟨"encodeFastBlockSIMDAsm", .fast, .w4⟩, ⟨"encodeFastBlockSIMDAsm64K", .fast, .w2⟩, ⟨"encodeBlockSIMDAsm", .mid, .w4⟩, ⟨"encodeBlockSIMDAsm64K", .mid, .w2⟩,
+  ⟨"encodeBetterBlockSIMDAsm", .better, .w4⟩, ⟨"encodeBetterBlockSIMDAsm64K", .better, .w2⟩]
+/-- The bytes that its arguments take. The highest level has two more, which it does not read without a dictionary. -/
+@[reducible] def Fn.ret (f : Fn) : Nat := if f.l = .better then 56 else 40
+/-- Its use of the stack. -/
+@[reducible] def Fn.lay (f : Fn) (C : Cpu) : Lay := SimdEnc.lay f.ret C.senc (if f.l = .fast then C.few else 11) C.base
+
+/-- **An encoder of SIMD blocks is right on the CPU `C`**: from any state that `Pre` allows it returns, no instruction having faulted, and there
+`Done` holds. -/
+def Encoder (C : Cpu) (f : Fn) : Prop :=
+  ∀ (s : C.State) (a : Args), let L := f.lay C; let P := C.sp s + BitVec.ofNat 64 C.senc
+    Pre (C.mem s) (C.rd s) (C.wr s) (L.frame (C.sp s)) L.low P f.ret f.v.w (f.v.w * size f.l f.v) a → (C.sp s).toNat + C.senc < 2 ^ 64 →
+    C.Runs L (real f.l f.v C.arch) (fun t => Done (C.mem s) (C.mem t) (C.wr s) P f.ret f.v.w (f.v.w * size f.l f.v) a ∧ C.Kept s t) .entry s
+
+theorem Encoder.of {C : Cpu} (K : C.Link) {f : Fn} (all : K.Whole (f.lay C) (real f.l f.v C.arch)) (ok : (f.lay C).Ok) (hb : C.base ≤ C.senc) (hs : (f.lay C).slots ≤ 11) :
+    Encoder C f := by
+  intro s a L P p hsp
+  have fr := fun h => Asm.Lay.in_frame (L := L) (sp := C.sp s) (P := P) rfl hb h
+  have hr : f.ret = 40 ∨ f.ret = 56 := by simp only [Fn.ret]; split <;> simp
+  exact K.mono (fun t ⟨⟨u, _, q, g⟩, e⟩ => ⟨p.done (by cases f.v <;> decide) hr rfl ok.slots fr rfl q g, e⟩)
+    (K.run all hs rfl hsp (p.fixed hr ok rfl fr) (p.mrel rfl) (fun _ _ h => by cases h)
+      fun t ht _ => run (B := max (streams (C.mem s) a.st).pos 1) (p.env rfl) t (by rw [ht]; exact p.given (fun h => ite_eq_right h) rfl))
+theorem Encoder.all {C : Cpu} (K : C.Link) (all : ∀ f ∈ encoders, K.Whole (f.lay C) (real f.l f.v C.arch))
+    (ok : ∀ f ∈ encoders, (f.lay C).Ok) (hb : C.base ≤ C.senc := by decide) (hs : ∀ f ∈ encoders, (f.lay C).slots ≤ 11 := by decide) : ∀ f ∈ encoders, Encoder C f :=
+  fun f hf => .of K (all f hf) (ok f hf) hb (hs f hf)
+/-- A property of each of the encoders. -/
+macro "each_simd" t:tactic : tactic => `(tactic| (simp only [encoders, List.forall_mem_cons]; refine ⟨?_, ?_, ?_, ?_, ?_, ?_, fun _ h => absurd h (List.not_mem_nil)⟩ <;> $t))
 end Minlz.SimdEnc
-/-- Every line of an encoder is an instruction of its architecture. -/
-macro "simd_whole" : tactic => `(tactic| (intro l; cases l <;> first | decide +kernel | (rename_i c l; cases c <;> cases l <;> decide +kernel)))

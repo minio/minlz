@@ -4,7 +4,6 @@ namespace Minlz.Encode.Better
 open Minlz.Asm
 set_option maxHeartbeats 16000000
 -- Lean would unfold loads when it compares them.
-attribute [local irreducible] Minlz.Asm.le
 variable {p : Par} {v : V} {a : Arch} {W : World} {src : Bytes} {N N0 N1 B d e last : Nat}
 
 /-- A repeat from `bx` on, up to `cx + 5` at least; the literals before it are written. -/
@@ -19,16 +18,16 @@ theorem repeat_ext (E : Env W src v.w (N0 + N1)) (h64 : src.length ≤ v.top) (T
   · uc; xs
     refine .jmp (MatchLen.call e1 E (s.cx + 5) (s.cx + 5 - last) last (src.length - (s.cx + 5)) _ (by exact H) (by rn) (by rn) (by rn) (by omega) (by omega)
       fun u hu hm q' hq _ => ?_)
-    simp only [List.map, Same, St.get, c1.ren, and_true] at hu
-    dsimp only [St.get, c1.ren] at q' hq
+    renamed at hu
+    dsimp only [St.get, rens] at q' hq
     have q := q.app (q'.to (by omega) rfl (Nat.le_refl _))
     dsimp only at hm
     rw [← hm] at H
     uc; xs
     refine .jmp (Rep.call e2 E (by decide) (D := u.ax) (n := s.cx + 5 - s.bx + u.r10) (e := s.bx) (last := last) _ rfl (by (try dsimp only); rw [show u.ax = s.ax by omega]; exact H) (by rn) (by og) (by og) (by og)
       (by og) q fun v hv H' cx' => ?_)
-    simp only [List.map, Same, St.get, c2.ren, and_true] at hv
-    dsimp only [St.get, c2.ren] at H' cx'
+    renamed at hv
+    dsimp only [St.get, rens] at H' cx'
     rw [show s.bx + (s.cx + 5 - s.bx + u.r10) = v.cx by omega] at H'
     exact behind_repeat E h64' T k v (last := last) ⟨by omega, by og, by og, by omega⟩ (H'.up (by omega)) (by omega) (by omega) (by og) (by omega)
 
@@ -49,8 +48,8 @@ theorem repeat_back (E : Env W src v.w (N0 + N1)) (h64 : src.length ≤ v.top) (
       xs
       refine .jmp (Lit.call e0 E (by decide) (n := s.bx - e) (D := s.ax) _ y (by subst hy; decide) _ rfl (by exact H) (by rn) (by rn) (by omega) (by head_fits) (by og) (by omega) (by omega)
         fun u hu H' cx' => ?_)
-      simp only [List.map, Same, St.get, c0.ren, Lit.keep, and_true] at hu
-      dsimp only [St.get, c0.ren] at H' cx'
+      renamed at hu
+      dsimp only [St.get, rens] at H' cx'
       exact repeat_ext E h64' T k u (last := last) ⟨by omega, by og, by og, by omega⟩ (B := B)
         (by rw [show u.bx = e + (s.bx - e) by omega]; exact H') (by omega) (by omega) (by omega) (by omega) (by omega)
         (q.to (by omega) rfl (by omega)) (by og)

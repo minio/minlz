@@ -26,14 +26,7 @@ def Ends (P : St → Prop) (W : World) (n : Nat) (s : St) : Prop :=
 theorem Cap.of {w l : Nat} {m : Nat → Byte} {A B : Nat} (h : le m A w ≠ le m B w) : Cap w l m A B := by
   by_cases c : ∃ j, j < w ∧ m (A + j) ≠ m (B + j)
   · exact .inr c
-  · refine absurd ?_ h
-    replace c : ∀ j, j < w → m (A + j) = m (B + j) := fun j hj => Classical.byContradiction fun e => c ⟨j, hj, e⟩
-    clear h
-    induction w generalizing A B with
-    | zero => rfl
-    | succ w ih =>
-      simp only [le]
-      rw [show m A = m B from c 0 (by omega), ih fun j hj => by have := c (j + 1) (by omega); simpa only [show ∀ x, x + (j + 1) = x + 1 + j from fun x => by omega] using this]
+  · exact absurd (le_congr fun j hj => Classical.byContradiction fun e => c ⟨j, hj, e⟩) h
 /-- The first `u` of them are equal. -/
 theorem Cap.on {w l : Nat} {m : Nat → Byte} {A B A' B' l' w' u : Nat} (h : Cap w l m A B) (e : ∀ j, j < u → m (A + j) = m (B + j)) (hA : A' = A + u) (hB : B' = B + u)
     (hl : l' + u = l) (hw : w = w' + u) : Cap w' l' m A' B' := by

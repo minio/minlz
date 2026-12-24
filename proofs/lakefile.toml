@@ -9,3 +9,5 @@ srcDir = ".lake/verified-garbage/lean"
 [[lean_lib]]
 name = "Minlz"
 globs = ["Minlz.+"]
+# One thread for each file: with more, the longest proofs need twice the memory.
+leanOptions = {Elab.async = false}

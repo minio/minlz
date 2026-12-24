@@ -86,10 +86,7 @@ theorem next_ok {k r n : Nat} {p q : Pos} {mb m1 : Nat → Byte} (E : Env W A N 
   have top := E.top; have room := E.room
   have bt := E.bnd (E.tok (A.tok + k) 64 (by omega) (by omega)) (by decide)
   have G : ∀ v, Regs W A N (k + 1) p v → v.m = s.m → Run (code f d e) W Q (code f d e (if k + 1 < N then .loop else .done)) v := fun v R' em => by
-    refine g v R' (em ▸ ⟨h1.trans (hP.1.kept (by omega) (Nat.le_refl _)), fun x => (E.bad hP.1 (by omega) (Nat.le_refl _)).trans (hbad x),
-      fun x => (E.bad hP.1 (by omega) (Nat.le_refl _)).trans (by rw [hok x]), fun x i a l => ?_⟩)
-    have := (hP.2 (hbb.2 (hn x))).low (x := i) (by omega)
-    rw [this, hok x]
+    exact g v R' (em ▸ hP.matd E (by omega) h1 hbad fun x => ⟨hok x, hbb.2 (hn x)⟩)
   subst hq
   unfold nextI
   have e8 : s.r8 = A.tok + N := r8
@@ -153,16 +150,11 @@ theorem after_ok {k t r bit : Nat} {p : Pos} {m1 : Nat → Byte} (E : Env W A N 
         xs; xj h'
         · exact fin m1 _ ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt⟩ r14 (fun _ _ _ => rfl) (fun x => by simp only [Bad] at x; omega) (fun _ => rfl) (hP0 _ o32 _)
         · have a8 : W.args 8 = W.tlo := G.st
-          have ap := E.apart
           x1
           rw [a8]
           x1
-          refine .jmp (fin (put m1 (W.tlo + 24) 8 (byteOf 1)) _ ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt⟩ r14 ?_ (fun _ => le_put) (fun x => absurd (.inl ⟨by omega, by omega⟩) x) ⟨?_, fun x => by omega⟩)
-          · intro i _ x; simp only [put]; rw [ite_eq_right (by omega)]
-          · refine ⟨fun _ _ _ => by omega, fun i hi => ?_⟩
-            simp only [put]; split
-            · rfl
-            · exact hP.same i hi
+          have ⟨r1, r2, r3⟩ := Agb.refuse E hP (h := 32 ≤ r) (by omega)
+          exact .jmp (fin (put m1 (W.tlo + 24) 8 (byteOf 1)) _ ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt⟩ r14 r1 (fun _ => r2) (fun x => absurd (.inl ⟨by omega, by omega⟩) x) (r3 _))
     · refine .jmp ?_
       rw [show code f d true .next = nextI by cases f <;> cases d <;> rfl]
       have ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt⟩ := R

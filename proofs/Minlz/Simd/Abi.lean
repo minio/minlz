@@ -1,7 +1,7 @@
 import Minlz.Simd.Env
-import Minlz.Link
+import Minlz.Cpu
 /-! What the loops of SIMD blocks are given, and what they do, in Verified Garbage's terms: `Pre` and `Done`. The theorems of both
-architectures are about them. -/
+architectures are about them, and `Pre.runs` is what their proofs share. -/
 namespace Minlz.Simd
 open Minlz.Asm
 open VG (Mem Addr Region InRegions)
@@ -203,4 +203,27 @@ theorem Pre.done (p : Pre mem rd wr P a tabs) {sp vec : Nat} {sym : Nat → Opti
   · simp only [Region.Contains] at h1 h2 h3
     rw [← b x (by bv_omega), q.kept _ (by simp only [world]; bv_omega) (by simp only [world]; bv_omega)]
     simp [flat]
+
+/-! ### The tables -/
+theorem tab_byte {k n : Nat} {b : Addr} (hb : tabs[k]? = some (b, n)) (i : Nat) : flat mem ((world mem P a tabs).glob k + i) = mem (b + BitVec.ofNat 64 i) := by
+  simp [world, hb, flat, BitVec.ofNat_add]
+theorem tab_le {k n : Nat} {b : Addr} (hb : tabs[k]? = some (b, n)) (i w : Nat) : le (flat mem) ((world mem P a tabs).glob k + i) w = (mem.read (b + BitVec.ofNat 64 i) w).toNat :=
+  (read_le _ _ _ _ _ fun j _ => by rw [Nat.add_assoc, tab_byte hb, BitVec.ofNat_add, BitVec.add_assoc]).symm
+theorem tab_ro {k n : Nat} {b : Addr} (hb : tabs[k]? = some (b, n)) {i w : Nat} (h : i + w ≤ n) : (world mem P a tabs).ro ((world mem P a tabs).glob k + i) w :=
+  ⟨(b, n), List.mem_append_right _ (List.mem_of_getElem? hb), by simp [world, hb], by simp [world, hb]; omega⟩
+
+/-- A loop that does the operations on the proof's machine does what `Done` says on the CPU. -/
+theorem Pre.runs {C : Cpu} (K : C.Link) {v : C.State} {sp vec : Nat} {sym : Nat → Option String} (p : Pre (C.mem v) (C.rd v) (C.wr v) (C.sp v + BitVec.ofNat 64 sp) a tabs)
+    {Lab : Type} {code : Lab → List (Ln Lab)} {entry : Lab} (all : K.Whole (lay a sp vec sym) code) (hsp : (C.sp v).toNat + sp < 2 ^ 64)
+    (hs : ∀ k n, sym k = some n → (tabs[k]?).map (·.1) = some (C.syms v n))
+    (r : ∀ s : St, s.m = flat (C.mem v) → s.rt = a.esc.toNat → Run code (world (C.mem v) (C.sp v + BitVec.ofNat 64 sp) a tabs)
+      (fun t => Final (world (C.mem v) (C.sp v + BitVec.ofNat 64 sp) a tabs) (a.chunk (C.mem v)) a.n (a.pos (C.mem v)) (flat (C.mem v)) t.m) (code entry) s)
+    (h : 8 ≤ sp ∧ sp ≤ 4096 ∧ sp % 8 = 0 := by decide) (hv : vec = 16 ∨ vec = 32 := by decide) :
+    C.Runs (lay a sp vec sym) code (fun t => Done (C.mem v) (C.mem t) (C.sp v + BitVec.ofNat 64 sp) a ∧ C.Kept v t) entry v :=
+  K.mono (fun _ ⟨⟨_, _, q, g⟩, e⟩ => ⟨p.done q.1 g, e⟩)
+    (K.run (sl := fun _ => 0) all (Nat.zero_le _) rfl hsp (p.fixed h hv) (p.mrel sp vec sym _) (fun k n e => by
+      obtain ⟨b, h1, h2⟩ := Option.map_eq_some_iff.mp (hs k n e); simp [world, h1, h2]) r)
+/-- What the proofs of the loops need of the start state. -/
+theorem Pre.sound' (p : Pre mem rd wr P a tabs) : Sound (a.chunk mem) a.n (a.pos mem) (flat mem (world mem P a tabs).lo) := by
+  have := p.sound; simpa [flat, world] using this
 end Minlz.Simd

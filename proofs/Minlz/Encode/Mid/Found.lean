@@ -11,14 +11,14 @@ theorem lits_copy (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p
     (hn : e + s.r8 + s.r11 = s.dx) (hl : s.dx ≤ src.length) (h16 : e + s.r8 + 16 ≤ src.length) (di : s.di = W.slo + e) (q : Rpt src (e + s.r8) last s.r11)
     (o0 : 0 < last) (o1 : last ≤ e + s.r8) (o2 : last < 2162688) (cx : s.cx < s.f0) : Runs p v a W src .match_emit_lits_copy s := by
   obtain ⟨ax, bx, f0, f1, f3⟩ := R
-  have hc : cap src = src.length - 17 - src.length / 32 := rfl
+  have hc := cap_add E.big
   have := E.big
   facts E, H
   have h64' := h64
   cases v <;> cases a <;> dsimp only [Copy.off, St.get] at o <;> (try dsimp only [V.w, V.top] at *) <;>
   · uc; xs; xj c
     · refine Lit.at e5 rfl E (by decide) s.r8 _ 16 (by decide) _ (by exact H) (by rn) rfl k1 (by head_fits) (by om) (by omega) (by omega) fun u hu H' cx' => ?_
-      simp only [List.map, Same, St.get, c5.ren, Lit.keep, and_true] at hu
+      renamed at hu
       dsimp only at cx'
       refine copy_ok E h64' k _ ⟨by omega, by omega, by omega, by omega, by omega⟩ (by omega) (by dsimp only [Copy.off, St.get]; omega) (e := e + s.r8) (last := last) (last' := last') (B := B)
         H' (by omega) (by omega) (by omega) (by omega) (by omega) (by rw [show u.r11 = s.r11 by omega]; exact q) o0 o1 o2 (by omega)
@@ -30,7 +30,7 @@ theorem nolit_end (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p
     (hl : s.dx + s.r11 ≤ src.length) (h17 : s.r8 + 17 ≤ src.length) (q : Rpt src s.r8 last (4 + s.r11))
     (o0 : 0 < last) (o1 : last ≤ s.r8) (o2 : last < 2162688) (cx : s.cx < s.f0) : Runs p v a W src .match_nolit_end s := by
   obtain ⟨ax, bx, f0, f1, f3⟩ := R
-  have hc : cap src = src.length - 17 - src.length / 32 := rfl
+  have hc := cap_add E.big
   have := E.big
   facts E, H
   have L : ∀ t : St, Same [.ax, .bx, .cx, .f0, .f1, .f3] s t → t.m = s.m → t.dx = s.dx + s.r11 → t.f2 = s.dx + s.r11 → t.r11 = s.r11 + 4 → t.r8 = s.r8 - e → t.di = W.slo + e →
@@ -69,7 +69,7 @@ theorem ext_end (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p v
     (h17 : s.dx + 17 ≤ src.length) (si : s.si + o = s.dx) (o0 : 0 < o) (o2 : o < 2162688) (q : Rpt src s.dx o (X - s.dx)) (cx : s.cx ≤ s.f0 + 9) :
     Runs p v a W src .match_extend_back_end s := by
   obtain ⟨ax, bx, f0, f1, f3⟩ := R
-  have hc : cap src = src.length - 17 - src.length / 32 := rfl
+  have hc := cap_add E.big
   have := E.big
   facts E, H
   have h64' := h64
@@ -78,8 +78,8 @@ theorem ext_end (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p v
     · uc; xs
       refine .jmp (MatchLen.call e3 E (s.dx + 4) (s.si + 4) o (src.length - (s.dx + 4)) _ (by exact H) (by rn) (by rn) (by rn) (by omega) (by omega)
         fun u hu hm q' hq mx => ?_)
-      simp only [List.map, Same, St.get, c3.ren, and_true] at hu
-      dsimp only [St.get, c3.ren] at q' hq mx
+      renamed at hu
+      dsimp only [St.get, rens] at q' hq mx
       have m4 := mx (X - (s.dx + 4)) (by omega) ((q.to (n' := 4 + (X - (s.dx + 4))) rfl rfl (by omega)).tail rfl)
       have q := (q.first 4 (by omega)).app q'
       dsimp only at hm

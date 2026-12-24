@@ -26,6 +26,14 @@ theorem le_lt (m : Nat → Byte) (a w : Nat) : le m a w < 256 ^ w := by
   induction w generalizing a with
   | zero => simp [le]
   | succ w ih => have := ih (a + 1); have := (m a).isLt; rw [Nat.pow_succ]; simp only [le]; omega
+/-- The same bytes make the same number. -/
+theorem le_congr {m m' : Nat → Byte} {x y w : Nat} (h : ∀ j, j < w → m (x + j) = m' (y + j)) : le m x w = le m' y w := by
+  induction w generalizing x y with
+  | zero => simp only [le]
+  | succ w ih =>
+    simp only [le]
+    rw [show m x = m' y from h 0 (by omega), ih fun j hj => by
+      have := h (j + 1) (by omega); rwa [show x + (j + 1) = x + 1 + j by omega, show y + (j + 1) = y + 1 + j by omega] at this]
 theorem le_mod1 {m : Nat → Byte} {a} : le m a 1 % 256 = le m a 1 := Nat.mod_eq_of_lt (le_lt m a 1)
 theorem le_mod2 {m : Nat → Byte} {a} : le m a 2 % 65536 = le m a 2 := Nat.mod_eq_of_lt (le_lt m a 2)
 /-- Drops each `% 2^64` and `% 2^32` that omega shows does nothing. -/
@@ -34,10 +42,21 @@ macro "nw" : tactic => `(tactic| try simp (disch := omega) only [sub_nw, sub_nw3
 /-! ### Running the code -/
 /-- Shows the code of a block. -/
 macro "uc" : tactic => `(tactic| conv => arg 4; whnf)
-/-- One instruction, whose bounds omega proves from the context. -/
+/-- What an instruction needs, and the state after it, in terms of the state before. -/
+macro "run_ok" : tactic => `(tactic| dsimp only [ok, Wr, Rd, St.set, St.get, St.setx, St.getx, St.src, St.fl, St.idx, Sc.mul, St.ea])
+macro "run_next" : tactic => `(tactic| dsimp only [next, St.set, St.get, St.setx, St.getx, St.src, St.fl, St.idx, Sc.mul, St.ea, Sz.opd, Sz.res, World.arg])
+/-- One instruction, whose bounds omega proves from the context. Like every rule for an instruction, it is matched with the code before
+anything about it is proved: `refine Run.i (by …) ?_` would run the proof first, and take most of a second to fail at a jump. -/
 macro "x1" : tactic => `(tactic|
-  (refine Run.i (by first | exact trivial | exact Option.some_ne_none _ | (dsimp only [ok, Wr, Rd, St.set, St.get, St.setx, St.getx, St.src, St.fl, St.idx, Sc.mul, St.ea]; nw; omega)) ?_
-   dsimp only [next, St.set, St.get, St.setx, St.getx, St.src, St.fl, St.idx, Sc.mul, St.ea, Sz.opd, Sz.res, World.arg]
+  (refine Run.i ?_ ?_
+   · first | exact trivial | exact Option.some_ne_none _ | (run_ok; nw; omega)
+   run_next
+   nw))
+/-- One load, from another buffer than `dst`. -/
+macro "xr" h:term : tactic => `(tactic|
+  (refine Run.i ?_ ?_
+   · run_ok; nw; exact Or.inr (Or.inr $h)
+   run_next
    nw))
 /-- All instructions up to a jump. -/
 macro "xs" : tactic => `(tactic| repeat x1)
@@ -80,7 +99,9 @@ structure Cpd (W : World) (m m' : Nat → Byte) (D S n : Nat) : Prop where
 def Same : List R → St → St → Prop
   | [], _, _ => True
   | r :: rs, s, t => t.get r = s.get r ∧ Same rs s t
-macro "same" : tactic => `(tactic| (repeat' first | exact trivial | (refine And.intro ?_ ?_) | rfl | (dsimp only [St.get]; omega)))
+/-- `Same`, register by register. A plain `rfl` comes last, as it may try to compute the numbers in the registers, which takes seconds. -/
+macro "same" : tactic => `(tactic| (repeat' first
+  | exact trivial | (refine And.intro ?_ ?_) | with_reducible rfl | (dsimp only [St.get]; omega) | rfl))
 
 /-- Memory in the middle of a copy that began with `m0`: only `D` to `e` has changed, and where `A` holds is what should be
 there in the end, `G`. -/

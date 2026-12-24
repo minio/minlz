@@ -160,7 +160,7 @@ theorem byteOf_low {w k j : Nat} {n : BitVec (8 * w)} (e : n.toNat = k % 2 ^ (8 
 theorem read_le (m : Nat → Byte) (mem : Mem) (w : Nat) : ∀ (a : Addr) (n : Nat),
     (∀ j, j < w → m (n + j) = mem (a + BitVec.ofNat 64 j)) → (mem.read a w).toNat = le m n w := by
   induction w with
-  | zero => intros; rfl
+  | zero => intros; simp only [le]; rfl
   | succ w ih =>
     intro a n h
     have h0 := h 0 (by omega)
@@ -182,12 +182,6 @@ theorem read_write (m : Mem) (a : Addr) (u : BitVec 64) : (m.write a 8 u).read a
   simp only [BitVec.getLsbD_extractLsb', show i % 8 < 8 by omega, decide_true, Bool.true_and,
     show 8 * (i / 8) + i % 8 = i by omega] at q3
   exact q3
-theorem le_congr {m m' : Nat → Byte} {a w} (h : ∀ j, j < w → m (a + j) = m' (a + j)) : le m a w = le m' a w := by
-  induction w generalizing a with
-  | zero => rfl
-  | succ w ih =>
-    simp only [le]; rw [ih (a := a + 1) fun j hj => by rw [show a + 1 + j = a + (j + 1) by omega]; exact h _ (by omega)]
-    have := h 0 (by omega); simp only [Nat.add_zero] at this; rw [this]
 /-- A register whose low `k` bits are replaced. -/
 theorem low_append {k : Nat} (w : Nat) (hk : k = 8 * w) (hw : k ≤ 64) (g : BitVec 64) (b : BitVec k) :
     (g.extractLsb' k (64 - k) ++ b).toNat = lower w g.toNat b.toNat := by
@@ -197,6 +191,10 @@ theorem low_append {k : Nat} (w : Nat) (hk : k = 8 * w) (hw : k ≤ 64) (g : Bit
     rw [Nat.div_lt_iff_lt_mul (Nat.pow_pos (by decide)), ← Nat.pow_add, Nat.sub_add_cancel hw]; exact hg
   rw [BitVec.toNat_append, BitVec.extractLsb'_toNat, Nat.shiftRight_eq_div_pow, Nat.mod_eq_of_lt this, Nat.shiftLeft_eq, Nat.mul_comm,
     ← Nat.two_pow_add_eq_or_of_lt hb, lower, show 256 ^ w = 2 ^ (8 * w) by rw [Nat.pow_mul], Nat.mul_comm]
+
+set_option hygiene false in
+/-- `t` says what an instruction is translated to: the registers and operands that it has, as `p`. -/
+macro "untr" p:Lean.Parser.Tactic.rcasesPatMed : tactic => `(tactic| (simp only [bind, Option.bind_eq_some_iff, Option.some.injEq] at t; obtain $p := t))
 
 /-! ### Memory -/
 /-- Go's argument at `off(FP)`, the same on both architectures. -/

@@ -23,14 +23,14 @@ theorem _root_.Minlz.SimdEnc.Mm.putx (E : Env W src H w N) (h : Mm W src H w N m
   refine ⟨fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, ?_, fun i h1 h2 => ?_⟩
   · rw [put_same (by omega)]; exact h.src i hi
   · have : w * i + w ≤ w * N := by rw [← Nat.mul_succ]; exact Nat.mul_le_mul_left _ hi
-    rw [Encode.le_congr (m' := m) (y := W.tlo + w * i) fun j hj => put_same (by omega)]; exact h.tab i hi
+    rw [Asm.le_congr (m' := m) (y := W.tlo + w * i) fun j hj => put_same (by omega)]; exact h.tab i hi
   · rw [put_same (by omega)]; exact h.tok i hi
   · rw [put_same (by omega)]; exact h.ll i hi
   · rw [put_same (by omega)]; exact h.sym i hi
   · rw [put_same (by omega)]; exact h.esc i hi
   · rw [put_same (by omega)]; exact h.raw i hi
   · rw [put_same (by omega)]; exact h.lits i hi
-  · rw [Encode.le_congr (m' := m) (y := W.lo + 24) fun j hj => put_same (by omega)]; exact h.nEsc
+  · rw [Asm.le_congr (m' := m) (y := W.lo + 24) fun j hj => put_same (by omega)]; exact h.nEsc
   · rw [put_same (by omega)]; exact h.hdr i h1 h2
 /-- The streams without the literals themselves. -/
 def pre (z : Streams) (l : Nat) : Streams :=

@@ -1,7 +1,7 @@
-import Minlz.Encode.State
-import Minlz.Link
-/-! What an encoder of plain blocks is given, and what it does, in Verified Garbage's terms: `Pre` and `Done`. The theorems of both
-architectures are about them. -/
+import Minlz.Encode.All
+import Minlz.Cpu
+/-! What an encoder of plain blocks is given, and what it does, in Verified Garbage's terms: `Pre` and `Done`; and that all of them are
+right on a CPU, `Encoders`. -/
 namespace Minlz.Encode
 open Minlz.Asm
 open Minlz.Block (Encodes)
@@ -48,13 +48,15 @@ structure Done (mem mem' : VG.Mem) (wr : List Region) (P dst src : Addr) (dlen s
   /-- Nothing has changed but what it may write. -/
   frame : ∀ x : Addr, ¬ InRegions wr x 1 → mem' x = mem x
 
+/-- An encoder's use of the stack: the arguments are `sp` bytes above the stack pointer, and it has `slots` slots of 8 bytes. -/
+@[reducible] def lay (sp slots : Nat) : Lay := { args := 72, ret := 72, sp := sp, slots := slots }
 /-- The world of the proof's machine. -/
 def world (dst src tmp : Addr) (dlen slen tlen : Nat) : World :=
   { lo := dst.toNat, hi := dst.toNat + dlen, slo := src.toNat, shi := src.toNat + slen, tlo := tmp.toNat, thi := tmp.toNat + tlen }
 
 variable {P dst src tmp : Addr} {dlen slen tlen low sp slots : Nat}
-theorem Pre.fixed (p : Pre mem rd wr fr low P dst src tmp dlen slen tlen) (ok : Lay.Ok { args := 72, ret := 72, sp := sp, slots := slots }) (hl : Lay.low { args := 72, ret := 72, sp := sp, slots := slots } = low)
-    (hf : 0 < slots → ⟨P - BitVec.ofNat 64 low, 8 * slots⟩ ∈ fr) : Fixed (world dst src tmp dlen slen tlen) { args := 72, ret := 72, sp := sp, slots := slots } P.toNat rd wr := by
+theorem Pre.fixed (p : Pre mem rd wr fr low P dst src tmp dlen slen tlen) (ok : Lay.Ok (lay sp slots)) (hl : Lay.low (lay sp slots) = low)
+    (hf : 0 < slots → ⟨P - BitVec.ofNat 64 low, 8 * slots⟩ ∈ fr) : Fixed (world dst src tmp dlen slen tlen) (lay sp slots) P.toNat rd wr := by
   obtain ⟨rfl, rfl, _, _, _, _, _, _, _, _, _, dhi, shi, thi, phi, plo, a1, a2, a3, a4, a5, a6⟩ := p
   refine ⟨ok, ⟨dhi, shi, thi⟩, phi, by rw [hl]; exact plo, by simp [world], by simp, by simp [world], fun _ => by simp [world], ?_, fun h => ?_,
     by rw [hl]; simp only [world]; omega, by rw [hl]; simp only [world]; omega, fun _ => by rw [hl]; simp only [world]; omega, fun _ _ h => h.elim, fun h => absurd h (Nat.lt_irrefl 0)⟩
@@ -75,8 +77,8 @@ theorem Pre.table (p : Pre mem rd wr fr low P dst src tmp dlen slen tlen) (i : N
   have := p.thi
   rwa [show tmp + BitVec.ofNat 64 (i - tmp.toNat) = BitVec.ofNat 64 i by bv_omega] at *
 
-theorem Pre.mrel (p : Pre mem rd wr fr low P dst src tmp dlen slen tlen) (hl : Lay.low { args := 72, ret := 72, sp := sp, slots := slots } = low) :
-    MRel (world dst src tmp dlen slen tlen) { args := 72, ret := 72, sp := sp, slots := slots } P.toNat mem (flat mem) ((mem.read (BitVec.ofNat 64 (P.toNat + 72)) 8).toNat)
+theorem Pre.mrel (p : Pre mem rd wr fr low P dst src tmp dlen slen tlen) (hl : Lay.low (lay sp slots) = low) :
+    MRel (world dst src tmp dlen slen tlen) (lay sp slots) P.toNat mem (flat mem) ((mem.read (BitVec.ofNat 64 (P.toNat + 72)) 8).toNat)
       fun k => (mem.read (BitVec.ofNat 64 (P.toNat - low + 8 * k)) 8).toNat := by
   obtain ⟨_, _, a0, a8, a24, a32, a48, s0, r0, _, _, dhi, shi, thi, phi, _⟩ := p
   refine ⟨fun a _ _ => by simp [flat], fun g hg => ?_, rfl, fun k hk => by rw [hl]⟩
@@ -90,10 +92,10 @@ theorem Pre.mrel (p : Pre mem rd wr fr low P dst src tmp dlen slen tlen) (hl : L
   · exact flat_arg r0 (by bv_omega) rfl
   · exact absurd hg.2.2 (by simp)
 
-theorem Pre.done (p : Pre mem rd wr fr low P dst src tmp dlen slen tlen) (hl : Lay.low { args := 72, ret := 72, sp := sp, slots := slots } = low)
+theorem Pre.done (p : Pre mem rd wr fr low P dst src tmp dlen slen tlen) (hl : Lay.low (lay sp slots) = low)
     (hf : 0 < slots → ⟨P - BitVec.ofNat 64 low, 8 * slots⟩ ∈ fr) (hs : 8 * slots ≤ low) {mem' : VG.Mem} {t : St} {sl : Nat → Nat}
     (q : Fin (world dst src tmp dlen slen tlen) (bytes mem src slen) t ∧ ∀ a, ¬ Wr (world dst src tmp dlen slen tlen) a 1 → t.m a = flat mem a)
-    (h : MRel (world dst src tmp dlen slen tlen) { args := 72, ret := 72, sp := sp, slots := slots } P.toNat mem' t.m t.rt sl) : Done mem mem' wr P dst src dlen slen := by
+    (h : MRel (world dst src tmp dlen slen tlen) (lay sp slots) P.toNat mem' t.m t.rt sl) : Done mem mem' wr P dst src dlen slen := by
   obtain ⟨_, rfl, _, _, _, _, _, _, _, _, room, dhi, shi, thi, phi, plo, a1, a2, a3, a4, a5, a6⟩ := p
   obtain ⟨q1, q2⟩ := q
   have rt : (mem'.readW (P + 72) 64).toNat = t.rt := by
@@ -124,4 +126,23 @@ theorem Pre.done (p : Pre mem rd wr fr low P dst src tmp dlen slen tlen) (hl : L
         simp only [Region.Contains] at n4
         bv_omega
       · omega
+
+/-- **An encoder of plain blocks is right on the CPU `C`**: from any state that `Pre` allows, with a source as long as the encoder takes, it
+returns, no instruction having faulted, and there `Done` holds. -/
+def Encoder (C : Cpu) (f : Fn) : Prop :=
+  ∀ (v : C.State) (dst src tmp : Addr) (dlen slen : Nat), let L := lay C.enc C.slots; let P := C.sp v + BitVec.ofNat 64 C.enc
+    Pre (C.mem v) (C.rd v) (C.wr v) (L.frame (C.sp v)) L.low P dst src tmp dlen slen (f.w * f.N) → (C.sp v).toNat + C.enc < 2 ^ 64 → f.lo ≤ slen → slen ≤ f.hi →
+    C.Runs L (f.code C.arch) (fun t => Done (C.mem v) (C.mem t) (C.wr v) P dst src dlen slen ∧ C.Kept v t) f.entry v
+
+theorem Encoder.of {C : Cpu} (K : C.Link) {f : Fn} (all : K.Whole (lay C.enc C.slots) (f.code C.arch)) (h : f.Right)
+    (ok : (lay C.enc C.slots).Ok) (hs : C.slots ≤ 11) (hf : 16 < f.lo ∧ f.hi ≤ 8388608) : Encoder C f := by
+  intro v dst src tmp dlen slen L P p hsp a1 a2
+  have fr := fun h => Asm.Lay.in_frame (L := L) (sp := C.sp v) (P := P) rfl (Nat.zero_le _) h
+  have l := bytes_length (m := C.mem v) (a := src) (n := slen)
+  exact K.mono (fun t ⟨⟨u, _, q, g⟩, e⟩ => ⟨p.done rfl fr ok.slots q g, e⟩)
+    (K.run all hs rfl hsp (p.fixed ok rfl fr) (p.mrel rfl) (fun _ _ h => by cases h)
+      fun s hs _ => h _ (p.env rfl (by omega) (by omega)) (by omega) (by omega) s (hs ▸ p.source) (hs ▸ p.table))
+theorem Encoder.all {C : Cpu} (K : C.Link) (all : ∀ f ∈ encoders, K.Whole (lay C.enc C.slots) (f.code C.arch))
+    (ok : (lay C.enc C.slots).Ok := by exact ⟨by decide, by decide, by decide, by decide, .inl rfl⟩) (hs : C.slots ≤ 11 := by decide) : ∀ f ∈ encoders, Encoder C f :=
+  fun f hf => .of K (all f hf) (encoders_ok f hf) ok hs ((by every decide : ∀ f ∈ encoders, 16 < f.lo ∧ f.hi ≤ 8388608) f hf)
 end Minlz.Encode

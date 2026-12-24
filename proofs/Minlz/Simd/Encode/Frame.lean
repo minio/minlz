@@ -32,7 +32,7 @@ def Post (W : World) (src : Bytes) (H : Nat → Byte) (w N : Nat) (z0 : Streams)
   ∃ z A B, Held W t.m z ∧ Mm W src H w N t.m B z ∧ Room src z ∧ (z.nacc < 32 ∧ z.acc < 2 ^ z.nacc) ∧ (0 < z.rep ∧ z.rep ≤ max z.pos 1) ∧ Simd.Call.Right src z0 z A ∧ Told W t.m t.rt A ∧
     (A.code ≠ 0 → B ≤ max (A.next z) 1) ∧ A.site ≤ 1 ∧ (A.site = 1 → 2 ≤ A.next z)
 theorem le_put_ne {m : Nat → Byte} {x k y n : Nat} {f : Nat → Byte} (h : y + n ≤ x ∨ x + k ≤ y) : Asm.le (Asm.put m x k f) y n = Asm.le m y n :=
-  Encode.le_congr fun j hj => put_same (by omega)
+  Asm.le_congr fun j hj => put_same (by omega)
 theorem le_put_eq {m : Nat → Byte} {x v : Nat} (h : v < W64) : Asm.le (Asm.put m x 8 (byteOf v)) x 8 = v := by
   rw [Encode.le_num (v := v) fun j hj => put_at hj]; exact Nat.mod_eq_of_lt h
 theorem le_put_1 {m : Nat → Byte} {x v : Nat} (h : v < 256) : Asm.le (Asm.put m x 1 (byteOf v)) x 1 = v := by
@@ -63,7 +63,7 @@ theorem ret_block {A : Answer} {code' : Lab → List (Ln Lab)} {c : List (Ln Lab
   have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, a1, a2, _⟩ := E
   have ⟨g1, g2, g3, g4, g5, g6, g7⟩ := G
   have ⟨r1, r2, r3, r4, r5, r6, r7⟩ := room
-  have hp : Asm.le s.m (W.lo + 80) 8 = W.xlo := by rw [← e7]; exact Encode.le_congr fun j hj => mm.hdr (80 + j) (by omega) (by omega) ▸ by rw [Nat.add_assoc]
+  have hp : Asm.le s.m (W.lo + 80) 8 = W.xlo := by rw [← e7]; exact Asm.le_congr fun j hj => mm.hdr (80 + j) (by omega) (by omega) ▸ by rw [Nat.add_assoc]
   have bl := bit_lt (b := z.overlap)
   have a31 : z.acc < 2147483648 := by
     have := Nat.pow_le_pow_right (show 2 > 0 by decide) (show z.nacc ≤ 31 by omega); simp only [Nat.reducePow] at this; omega

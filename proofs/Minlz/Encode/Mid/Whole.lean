@@ -11,7 +11,7 @@ theorem run (p : Par) (v : V) (a : Arch) (E : Env W src v.w N) (hN : W64 ≤ N *
     (hs : ∀ i, i < src.length → s.m (W.slo + i) = at' src i) (ht : ∀ i, W.tlo ≤ i → i < W.thi → s.m i = 0) : Runs p v a W src .entry s := by
   have k : Next p v a W src N 0 := .all (fun s _ _ I => search E hN h64 s I) (fun s _ I => behind E hN h64 s I) 0
   have H := Blk.start E hs ht
-  have hc : cap src = src.length - 17 - src.length / 32 := rfl
+  have hc := cap_add E.big
   have ⟨_, _, _, _, _, _, _, _, _, _⟩ := E
   cases v <;> cases a <;> (try dsimp only [V.w, V.top] at *) <;>
   · uc; xs; simp only [decide_true, ite_true]

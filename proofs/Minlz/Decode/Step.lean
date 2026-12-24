@@ -64,13 +64,18 @@ theorem num'_lt (w : Nat) (r : Bytes) : num' w r < 256 ^ w := by
 theorem Inv.ld (h : Inv W M last r out s) (B : Bufs W) {w k x : Nat} (hx : x = s.r8 + k) (hw : k + w ≤ r.length) :
     le s.m x w = num' w (r.drop k) := by
   induction w generalizing k x with
-  | zero => rfl
+  | zero => simp only [le]; rfl
   | succ w ih =>
     have := h.r8; have := h.slo; have := B.apart
     have e := List.drop_eq_getElem_cons (show k < r.length by omega)
     rw [e, le, num', ih (k := k + 1) (by omega) (by omega), h.keep _ (by omega), hx, h.src k (by omega)]
     simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show k < r.length by omega)]
 
+/-- What is left begins with a tag, which is what a load of a byte gives. -/
+theorem Inv.tag (h : Inv W M last r out s) (B : Bufs W) (hr : r ≠ []) : ∃ b r', r = b :: r' ∧ le s.m s.r8 1 = b.toNat := by
+  cases r with
+  | nil => exact absurd rfl hr
+  | cons b r' => exact ⟨b, r', rfl, h.ld B (w := 1) (k := 0) rfl (by simp)⟩
 /-- `k` bytes of the block are read. -/
 theorem Inv.adv (h : Inv W M last r out s) (k l : Nat) (hk : k ≤ r.length) (r8 : t.r8 = s.r8 + k) (r9 : t.r9 = l) (hl : 0 < l ∧ l < W32)
     (e : Same [.ax, .cx, .si, .di] s t) (m : t.m = s.m) : Inv W M l (r.drop k) out t := by

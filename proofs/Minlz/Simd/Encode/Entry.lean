@@ -54,7 +54,7 @@ theorem load_ok {code' : Lab → List (Ln Lab)} {Q : St → Prop} {c c' : List (
   have ⟨r1, r2, r3, r4, r5, r6, r7⟩ := room
   have ⟨a1, a2, a3, a4⟩ := E.args
   have e1 := E.small; have e2 := E.big; have e3 := E.lits; have e4 := E.len; have e5 := E.st; have ⟨_, _, _, _⟩ := E.top; have e7 := E.tab
-  have hp : Asm.le s.m (W.lo + 80) 8 = W.xlo := by rw [← E.ptr]; exact Encode.le_congr fun j hj => M.hdr (80 + j) (by omega) (by omega) ▸ by rw [Nat.add_assoc]
+  have hp : Asm.le s.m (W.lo + 80) 8 = W.xlo := by rw [← E.ptr]; exact Asm.le_congr fun j hj => M.hdr (80 + j) (by omega) (by omega) ▸ by rw [Nat.add_assoc]
   have a31 : z.acc < 2147483648 := by
     have := Nat.pow_le_pow_right (show 2 > 0 by decide) (show z.nacc ≤ 31 by omega); simp only [Nat.reducePow] at this; omega
   have core : ∀ t : St, t.m = s.m → t.ax = W.slo → t.dx = src.length - 8 → (t.f0 + 32 = src.length ∨ (src.length < 32 ∧ t.f0 + 32 = src.length + W64)) → t.f1 = z.pos →

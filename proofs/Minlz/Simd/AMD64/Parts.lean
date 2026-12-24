@@ -28,12 +28,6 @@ structure Tabs (W : World) (m0 : Nat → Byte) : Prop where
   patv : ∀ r j, r ≤ 32 → j < 32 → (m0 (W.glob 1 + 32 * r + j)).toNat = 128 ∧ j = ix r j ∨
     (m0 (W.glob 1 + 32 * r + j)).toNat < 16 ∧ (m0 (W.glob 1 + 32 * r + j)).toNat = ix r j
 
-/-- One load, from another buffer than `dst`. -/
-macro "xr" h:term : tactic => `(tactic|
-  (refine Run.i (by dsimp only [ok, Rd, St.set, St.get, St.setx, St.getx, St.src, St.fl, St.idx, Sc.mul, St.ea]; nw; exact Or.inr (Or.inr $h)) ?_
-   dsimp only [next, St.set, St.get, St.setx, St.getx, St.src, St.fl, St.idx, Sc.mul, St.ea, Sz.opd, Sz.res, World.arg]
-   nw))
-
 abbrev L := List (Ln Lab)
 /-- The code for the number of literals, to `r13`. -/
 def lenI : L := [.i (.ld 1 .r13 ⟨.bx, none, 0, 0, .x1⟩), .i (.mov .q .r14 (.r .r12)), .i (.shr .q .r14 .r14 1), .i (.lows .q .r14 .r14 1),

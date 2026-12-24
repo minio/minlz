@@ -1,4 +1,5 @@
-import Minlz.Encode.Better.Match
+import Minlz.Encode.Better.Fused2
+import Minlz.Encode.Better.Fused3
 /-! The better level: a match, from finding it to its copy. -/
 namespace Minlz.Encode.Better
 open Minlz.Asm
@@ -78,6 +79,11 @@ structure Cand (v : V) (a : Arch) (W : World) (src : Bytes) (N B d X : Nat) (s :
   n : s.get (nxt v a) < s.get (stop v a) ∧ e ≤ s.get (nxt v a) ∧ last ≤ s.get (nxt v a) ∧ d ≤ s.get (nxt v a) ∧ B ≤ s.get (nxt v a) + 1
   ax : s.ax ≤ s.get (lim a) + 6
 
+/-- `og`, for a goal about a state whose registers `h` gives by those of an earlier one. They are written out first and `h` is dropped, as `omega`
+takes seconds and hundreds of MB to work through so many equations. -/
+macro "og" "[" h:ident "]" : tactic => `(tactic|
+  ((try dsimp only [V.w, V.top, V.head, V.back, V.free, V.pad, lim, stop, nxt, St.get]) <;> (try simp only [$h:ident]) <;> (clear $h:ident; omega)))
+
 theorem ext_end (E : Env W src v.w (N0 + N1)) (h64 : src.length ≤ v.top) (T : Tabs p v N0 N1) (k : Next p v a W src (N0 + N1) d) (s : St) {X last o : Nat}
     (F : Cand v a W src (N0 + N1) B d X s e last o) : Runs p v a W src .match_extend_back_end s := by
   obtain ⟨R, f2, H, hB, hd, he, hX, l1, si, ⟨o0, o2⟩, q, n, ax⟩ := F
@@ -86,21 +92,27 @@ theorem ext_end (E : Env W src v.w (N0 + N1)) (h64 : src.length ≤ v.top) (T : 
   have := E.big
   facts E, H
   have h64' := h64
+  -- What is known of the match, and what is left of the source, as sums.
+  obtain ⟨g, rfl⟩ : ∃ g, X = s.cx + 4 + g := ⟨X - (s.cx + 4), by omega⟩
+  obtain ⟨r, hr⟩ : ∃ r, s.cx + 4 + r = src.length := ⟨src.length - (s.cx + 4), by omega⟩
+  replace q : Rpt src s.cx o (4 + g) := q.to rfl rfl (by omega)
   each <;>
   · uc; xs; xj c
     · uc; xs
-      refine .jmp (MatchLen.call e3 E (s.cx + 4) (s.si + 4) o (src.length - (s.cx + 4)) _ (by exact H) (by rn) (by rn) (by rn) (by omega) (by omega)
+      refine .jmp (MatchLen.call e3 E (s.cx + 4) (s.si + 4) o r _ (by exact H) (by rn) (by rn) (by rn) (by omega) (by omega)
         fun u hu hm q' hq mx => ?_)
-      simp only [List.map, Same, St.get, c3.ren, and_true] at hu
-      dsimp only [St.get, c3.ren] at q' hq mx
-      have m4 := mx (X - (s.cx + 4)) (by omega) ((q.to (n' := 4 + (X - (s.cx + 4))) rfl rfl (by omega)).tail rfl)
+      renamed at hu
+      dsimp only [St.get, rens] at q' hq mx
+      have m4 := mx g (by omega) (q.tail rfl)
+      clear mx
       have q := (q.first 4 (by omega)).app q'
       dsimp only at hm
-      refine nolit_end E h64' T k u (e := e) (B := B) (last := last) (o := o) (fun t ht hm' hd h3 => ?_) (by omega) ⟨by omega, by og, by og, by omega⟩ (by omega) (by omega) o0 (by omega)
-        (by og) (by og)
-      · simp only [Same, St.get, and_true] at ht
-        refine ⟨⟨by omega, by og, by og, h3⟩, ?_, by og, by og, by og, by og, by og, by og, q.to (by omega) rfl (by omega), by omega, hd⟩
-        rw [hm', hm, show t.ax = s.ax by omega]; exact H
+      refine nolit_end E h64' T k u (e := e) (B := B) (last := last) (o := o) (fun t ht hm' hd h3 => ?_) (by og [hu]) ⟨by og [hu], by og [hu], by og [hu], by og [hu]⟩ (by og [hu]) (by og [hu]) o0 (by og [hu])
+        (by og [hu]) (by og [hu])
+      · simp only [Same, St.get, and_true, hu] at ht
+        clear hu
+        refine ⟨⟨by og [ht], by og [ht], by og [ht], h3⟩, ?_, by og [ht], by og [ht], by og [ht], by og [ht], by og [ht], by og [ht], q.to (by og [ht]) rfl (by og [ht]), by omega, hd⟩
+        rw [hm', hm, ht.1]; exact H
     · xs; exact .ret (.inl rfl)
 
 theorem candidate (E : Env W src v.w (N0 + N1)) (h64 : src.length ≤ v.top) (T : Tabs p v N0 N1) (k : Next p v a W src (N0 + N1) d) (s : St) {last o : Nat}

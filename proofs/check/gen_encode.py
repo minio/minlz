@@ -214,8 +214,8 @@ def Lab.all : List Lab := [{', '.join('.'+l for l in labs)}] ++
     for (t,c),(_,n,x,m,sh) in zip(names,S):
         x=f'.{x}' if all(x not in E[q][2] for q in VA) else f'.{names[E[VA[0]][2][x]][1]} .start'
         print(f'/-- {n}: {t} -/\n@[reducible] def {c}.to : {t}.Lab → Lab | .exit => {x} | l => .{c} l')
-        if len(TT[t])>1: print(f'@[reducible] def {c}.sh : V → {t}.Sh '+' '.join(f'| .{v} => .{sh[v]}' for v in G))
-        print(f'def {c}.ren : V → Arch → Ren')
+        if len(TT[t])>1: print(f'@[reducible, rens] def {c}.sh : V → {t}.Sh '+' '.join(f'| .{v} => .{sh[v]}' for v in G))
+        print(f'@[rens] def {c}.ren : V → Arch → Ren')
         for v,a in VA:
             f=lambda M:' '.join(f'| .{p} => .{q}' for p,q in M if p!=q)+' | r => r'
             M=sorted(m[v,a].items(),key=lambda e:REGS.index(e[0]))
@@ -223,5 +223,8 @@ def Lab.all : List Lab := [{', '.join('.'+l for l in labs)}] ++
     P=sorted(par,key=lambda f:([r for r,_ in ROLES].index(f[0]),f))
     print('structure Par where\n  ('+' '.join(P)+' : Nat)')
     for f in fns: print(f'def {re.sub("^encode","",f)} : Par := ⟨'+', '.join(str(par[q].get(f,0)) for q in P)+'⟩')
-    print('\n'.join(body)); print('def code (p : Par) : V → Arch → Lab → List (Ln Lab)\n  '+' '.join(f'| .{v}, .{a} => {a}_{v} p' for v,a in VA)+f'\nend Minlz.Encode.{what}')
+    print('\n'.join(body)); print('def code (p : Par) : V → Arch → Lab → List (Ln Lab)\n  '+' '.join(f'| .{v}, .{a} => {a}_{v} p' for v,a in VA)+'\nvariable {p : Par} {v : V} {a : Arch}')
+    for i,(t,c) in enumerate(names):
+        print(f'theorem e{i} : Emb ({t}.code {f"({c}.sh v) " if len(TT[t])>1 else ""}a) (code p v a) {c}.to ({c}.ren v a) .exit := by cases v <;> cases a <;> emb')
+    print(f'end Minlz.Encode.{what}')
 main()

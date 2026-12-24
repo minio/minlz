@@ -12,16 +12,8 @@ theorem copy_ok (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p v
   obtain ⟨ax, bx, f0, f1, f3⟩ := R
   have hc : cap src = src.length - 17 - src.length / 8 := rfl
   facts E, H
-  have rcx : ∀ s : St, s.get ((c5.ren v a).to .cx) = s.cx := by intro s; cases v <;> cases a <;> rfl
-  have c := Copy.call (Q := Fin W src) (ρ := c5.ren v a) (e5 (p := p)) E V.w_pos (e := e) (last := last') (n := s.r11) last s (rcx s) H (by cases v <;> cases a <;> rfl)
-    (by cases v <;> cases a <;> exact o) (by omega) (by omega) (by omega) o0 o1 o2 (by cases v <;> first | exact .inl rfl | (dsimp only [V.top] at h64; omega)) q
-  refine c fun u hu H' cx' => ?_
-  have hu : u.ax = s.ax ∧ u.bx = s.bx ∧ u.dx = s.dx ∧ u.f0 = s.f0 ∧ u.f1 = s.f1 ∧ u.f2 = s.f2 ∧ u.f3 = s.f3 := by
-    cases v <;> cases a <;> simp only [List.map, Same, St.get, c5.ren, and_true] at hu <;> simp only [hu, and_self]
-  rw [rcx] at H' cx'
-  refine k.behind _ last ⟨⟨by omega, by omega, by omega, by omega, by omega⟩, by omega, ?_, by omega, by omega⟩ (by omega)
-  rw [show e + s.r11 = u.dx by omega] at H'
-  exact H'.up (by omega)
+  exact k.copy (e5 (p := p)) rfl (by cases v <;> cases a <;> rfl) (fun s u h => by cases v <;> cases a <;> renamed at h <;> simp only [Same, St.get, h, and_self]) E V.w_pos s ⟨ax, bx, f0, f1, f3⟩ f2 H
+    (by cases v <;> cases a <;> rfl) (by cases v <;> cases a <;> exact o) (by omega) (by omega) hn hl o0 o1 o2 (by cases v <;> first | exact .inl rfl | (dsimp only [V.top] at h64; omega)) q hB hd (by omega)
 
 /-- A match was found: 8 bytes at `dx` are also at `si`. -/
 theorem candidate (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p v a W src N d) (s : St) (R : Reg (cap src) W src s last) (f2 : s.f2 = e)
@@ -36,8 +28,8 @@ theorem candidate (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p
     · uc; xs
       refine .jmp (MatchLen.call e3 E (s.dx + 8) (s.si + 8) (s.dx - s.si) (src.length - (s.dx + 8)) _ (by exact H) (by rn) (by rn) (by rn) (by omega) (by omega)
         fun u hu hm q' hq _ => ?_)
-      simp only [List.map, Same, St.get, c3.ren, and_true] at hu
-      dsimp only [St.get, c3.ren] at q' hq
+      renamed at hu
+      dsimp only [St.get, rens] at q' hq
       have q := q.app q'
       dsimp only at hm
       rw [← hm] at H
@@ -48,7 +40,7 @@ theorem candidate (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p
       xs; xj c2
       · refine Lit.at e4 rfl E (by decide) (s.dx - e) _ 16 (by decide) _ (by (try dsimp only); rw [show u.cx = s.cx by omega]; exact H) (by rn) (by rn)
           (by omega) (by head_fits) (by rn) (by omega) (by omega) fun v hv H' cx' => ?_
-        simp only [List.map, Same, St.get, c4.ren, Lit.keep, and_true] at hv
+        renamed at hv
         dsimp only at H' cx'
         rw [show e + (s.dx - e) = s.dx by omega] at H'
         refine copy_ok E h64' k _ ⟨by omega, by omega, by omega, by omega, by omega⟩ (by omega) (by dsimp only [Copy.off, St.get]; omega) (e := s.dx) (last := s.dx - s.si) (last' := last) (B := B)
@@ -64,6 +56,7 @@ theorem no_repeat (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p
   obtain ⟨ax, bx, f0, f1, f3⟩ := R
   have hc : cap src = src.length - 17 - src.length / 8 := rfl
   facts E, H
+  replace hc : cap src + 17 + src.length / 8 = src.length := by omega
   have b8 := le_lt (at' src) s.dx 8
   have h64' := h64
   cases v <;> cases a <;> (try dsimp only [V.w, V.top] at *) <;> dsimp only [Cands] at cs <;>
