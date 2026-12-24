@@ -1105,8 +1105,26 @@ func testSIMDExecRandom(t *testing.T) {
 			t.Fatalf("case %d (%d of %d operations, delta %v, flat %v, start %v): state %v, want %v", i, n, len(c.tok), c.delta, c.flat, st0, sg, sw)
 		}
 		end := max(sw[0], sg[0]) + simdSlack + 2*simdMaxLen
-		copy(want[d0:end], base[d0:end])
 		copy(got[d0:end], base[d0:end])
+		if simdCounts() {
+			// These loops find out themselves which operations have room, here with dst ending soon after them.
+			c := c
+			c.tok = c.tok[:n]
+			simdCountTok(&c)
+			simdCountLL(&c)
+			simdCountOffc(&c)
+			simdCountEsc(&c)
+			limit, sr := sw[0]+rng.Intn(2*simdSlack), st0
+			if c.counted != 15 {
+				t.Fatalf("case %d: counted %d", i, c.counted)
+			}
+			c.runChecked(got[:limit], lits, &sr)
+			if sw != sr || !bytes.Equal(want[d0:sw[0]], got[d0:sw[0]]) || !bytes.Equal(got[limit:end], base[limit:end]) {
+				t.Fatalf("case %d (%d operations, delta %v, flat %v, start %v, %d bytes): checked state %v, want %v", i, n, c.delta, c.flat, st0, limit, sr, sw)
+			}
+			copy(got[d0:end], base[d0:end])
+		}
+		copy(want[d0:end], base[d0:end])
 	}
 }
 
