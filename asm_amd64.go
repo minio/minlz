@@ -816,6 +816,26 @@ func simdCountOffcAVX2(c *simdChunk)
 //go:noescape
 func simdCountEscAVX2(c *simdChunk)
 
+// simdCountTokAVX512 counts a stream of c, after those before it, and leaves the counts in c.
+//
+//go:noescape
+func simdCountTokAVX512(c *simdChunk)
+
+// simdCountLLAVX512 counts a stream of c, after those before it, and leaves the counts in c.
+//
+//go:noescape
+func simdCountLLAVX512(c *simdChunk)
+
+// simdCountOffcAVX512 counts a stream of c, after those before it, and leaves the counts in c.
+//
+//go:noescape
+func simdCountOffcAVX512(c *simdChunk)
+
+// simdCountEscAVX512 counts a stream of c, after those before it, and leaves the counts in c.
+//
+//go:noescape
+func simdCountEscAVX512(c *simdChunk)
+
 // simdRunAVX2 runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
 // st holds the output position, the literal position, the repeat offset and an error flag.
 //

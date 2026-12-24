@@ -92719,6 +92719,289 @@ simdCountEscAVX2_bad:
 	MOVQ $0x00000000, 224(AX)
 	RET
 
+// func simdCountTokAVX512(c *simdChunk)
+// Requires: AVX, AVX2, AVX512BW, AVX512F, AVX512VL, BMI2, CMOV
+TEXT ·simdCountTokAVX512(SB), NOSPLIT, $0-8
+	MOVQ         c+0(FP), AX
+	MOVQ         8(AX), DX
+	MOVQ         (AX), CX
+	VPXORD       Z0, Z0, Z0
+	KXORQ        K1, K1, K1
+	VPXORD       Z1, Z1, Z1
+	VPXORD       Z2, Z2, Z2
+	VPXORD       Z3, Z3, Z3
+	VPXORD       Z4, Z4, Z4
+	MOVL         $0x02020202, BX
+	VPBROADCASTD BX, Z5
+	MOVL         $0x01010101, BX
+	VPBROADCASTD BX, Z6
+	MOVL         $0x04040404, BX
+	VPBROADCASTD BX, Z7
+	MOVL         $0x3f3f3f3f, BX
+	VPBROADCASTD BX, Z8
+	MOVL         $0x87878787, BX
+	VPBROADCASTD BX, Z9
+	TESTQ        DX, DX
+	JZ           simdCountTokAVX512_sums
+
+simdCountTokAVX512_loop:
+	MOVL       $0x00000040, BX
+	CMPQ       DX, BX
+	CMOVQLT    DX, BX
+	MOVQ       $-1, SI
+	BZHIQ      BX, SI, SI
+	KMOVQ      SI, K2
+	VMOVDQU8.Z (CX), K2, Z10
+	VPCMPUB    $0x06, Z9, Z10, K2
+	KORQ       K2, K1, K1
+	VPSRLW     $0x02, Z10, Z11
+	VPANDD     Z8, Z11, Z11
+	VPSADBW    Z0, Z11, Z11
+	VPADDQ     Z11, Z1, Z1
+	VPANDD     Z5, Z10, Z11
+	VPSADBW    Z0, Z11, Z11
+	VPADDQ     Z11, Z2, Z2
+	VPANDD     Z6, Z10, Z11
+	VPSADBW    Z0, Z11, Z11
+	VPADDQ     Z11, Z3, Z3
+	VPSRLW     $0x05, Z10, Z11
+	VPANDD     Z10, Z11, Z11
+	VPANDD     Z7, Z11, Z11
+	VPSADBW    Z0, Z11, Z11
+	VPADDQ     Z11, Z4, Z4
+	ADDQ       $0x40, CX
+	SUBQ       $0x40, DX
+	JG         simdCountTokAVX512_loop
+
+simdCountTokAVX512_sums:
+	VEXTRACTI64X4 $0x01, Z1, Y0
+	VPADDQ        Y0, Y1, Y0
+	VEXTRACTI32X4 $0x01, Y0, X1
+	VPADDQ        X1, X0, X1
+	VPSHUFD       $0x4e, X1, X0
+	VPADDQ        X0, X1, X1
+	VMOVQ         X1, CX
+	VEXTRACTI64X4 $0x01, Z2, Y0
+	VPADDQ        Y0, Y2, Y0
+	VEXTRACTI32X4 $0x01, Y0, X1
+	VPADDQ        X1, X0, X1
+	VPSHUFD       $0x4e, X1, X0
+	VPADDQ        X0, X1, X1
+	VMOVQ         X1, DX
+	VEXTRACTI64X4 $0x01, Z3, Y0
+	VPADDQ        Y0, Y3, Y0
+	VEXTRACTI32X4 $0x01, Y0, X1
+	VPADDQ        X1, X0, X1
+	VPSHUFD       $0x4e, X1, X0
+	VPADDQ        X0, X1, X1
+	VMOVQ         X1, BX
+	VEXTRACTI64X4 $0x01, Z4, Y0
+	VPADDQ        Y0, Y4, Y0
+	VEXTRACTI32X4 $0x01, Y0, X1
+	VPADDQ        X1, X0, X1
+	VPSHUFD       $0x4e, X1, X0
+	VPADDQ        X0, X1, X1
+	VMOVQ         X1, SI
+	MOVQ          CX, 160(AX)
+	SHRQ          $0x01, DX
+	MOVQ          DX, 168(AX)
+	MOVQ          8(AX), CX
+	SUBQ          BX, CX
+	MOVQ          CX, 176(AX)
+	SHRQ          $0x02, SI
+	MOVQ          SI, 184(AX)
+	MOVQ          $0x00000001, CX
+	XORQ          DX, DX
+	KORTESTQ      K1, K1
+	CMOVQNE       DX, CX
+	MOVQ          CX, 224(AX)
+	VZEROUPPER
+	RET
+
+// func simdCountLLAVX512(c *simdChunk)
+// Requires: AVX, AVX2, AVX512BW, AVX512F, AVX512VL, BMI2, CMOV, POPCNT
+TEXT ·simdCountLLAVX512(SB), NOSPLIT, $0-8
+	MOVQ         c+0(FP), AX
+	CMPQ         224(AX), $0x01
+	JNE          simdCountLLAVX512_bad
+	MOVQ         168(AX), DX
+	CMPQ         DX, 32(AX)
+	JHI          simdCountLLAVX512_bad
+	MOVQ         24(AX), CX
+	VPXORD       Z0, Z0, Z0
+	KXORQ        K1, K1, K1
+	VPXORD       Z1, Z1, Z1
+	XORQ         BX, BX
+	MOVL         $0x21212121, SI
+	VPBROADCASTD SI, Z2
+	TESTQ        DX, DX
+	JZ           simdCountLLAVX512_sums
+
+simdCountLLAVX512_loop:
+	MOVL       $0x00000040, SI
+	CMPQ       DX, SI
+	CMOVQLT    DX, SI
+	MOVQ       $-1, DI
+	BZHIQ      SI, DI, DI
+	KMOVQ      DI, K2
+	VMOVDQU8.Z (CX), K2, Z3
+	VPCMPUB    $0x06, Z2, Z3, K3
+	KORQ       K3, K1, K1
+	VPTESTNMB  Z3, Z3, K2, K2
+	KORQ       K2, K1, K1
+	VPCMPEQB   Z2, Z3, K2
+	KMOVQ      K2, SI
+	POPCNTQ    SI, SI
+	ADDQ       SI, BX
+	VPSADBW    Z0, Z3, Z3
+	VPADDQ     Z3, Z1, Z1
+	ADDQ       $0x40, CX
+	SUBQ       $0x40, DX
+	JG         simdCountLLAVX512_loop
+
+simdCountLLAVX512_sums:
+	VEXTRACTI64X4 $0x01, Z1, Y0
+	VPADDQ        Y0, Y1, Y0
+	VEXTRACTI32X4 $0x01, Y0, X1
+	VPADDQ        X1, X0, X1
+	VPSHUFD       $0x4e, X1, X0
+	VPADDQ        X0, X1, X1
+	VMOVQ         X1, CX
+	MOVQ          CX, 200(AX)
+	MOVQ          BX, 192(AX)
+	ADDQ          184(AX), BX
+	MOVQ          BX, 184(AX)
+	MOVQ          $0x00000003, CX
+	XORQ          DX, DX
+	KORTESTQ      K1, K1
+	CMOVQNE       DX, CX
+	MOVQ          CX, 224(AX)
+	VZEROUPPER
+	RET
+
+simdCountLLAVX512_bad:
+	MOVQ $0x00000000, 224(AX)
+	RET
+
+// func simdCountOffcAVX512(c *simdChunk)
+// Requires: AVX, AVX2, AVX512BW, AVX512F, AVX512VL, BMI2, CMOV, POPCNT
+TEXT ·simdCountOffcAVX512(SB), NOSPLIT, $0-8
+	MOVQ         c+0(FP), AX
+	CMPQ         224(AX), $0x03
+	JNE          simdCountOffcAVX512_bad
+	MOVQ         176(AX), DX
+	CMPQ         DX, 56(AX)
+	JHI          simdCountOffcAVX512_bad
+	MOVQ         48(AX), CX
+	VPXORD       Z0, Z0, Z0
+	KXORQ        K1, K1, K1
+	VPXORD       Z1, Z1, Z1
+	MOVL         $0x1f1f1f1f, BX
+	VPBROADCASTD BX, Z2
+	XORQ         BX, BX
+	MOVL         $0xafafafaf, SI
+	VPBROADCASTD SI, Z3
+	TESTQ        DX, DX
+	JZ           simdCountOffcAVX512_sums
+
+simdCountOffcAVX512_loop:
+	MOVL       $0x00000040, SI
+	CMPQ       DX, SI
+	CMOVQLT    DX, SI
+	MOVQ       $-1, DI
+	BZHIQ      SI, DI, DI
+	KMOVQ      DI, K2
+	VMOVDQU8.Z (CX), K2, Z4
+	VPCMPUB    $0x06, Z3, Z4, K3
+	KORQ       K3, K1, K1
+	VPTESTNMB  Z4, Z4, K2, K3
+	KORQ       K3, K1, K1
+	VPSRLW     $0x03, Z4, Z4
+	VPANDD     Z2, Z4, Z4
+	VPTESTNMB  Z4, Z4, K2, K2
+	KMOVQ      K2, SI
+	POPCNTQ    SI, SI
+	ADDQ       SI, BX
+	VPSADBW    Z0, Z4, Z4
+	VPADDQ     Z4, Z1, Z1
+	ADDQ       $0x40, CX
+	SUBQ       $0x40, DX
+	JG         simdCountOffcAVX512_loop
+
+simdCountOffcAVX512_sums:
+	VEXTRACTI64X4 $0x01, Z1, Y0
+	VPADDQ        Y0, Y1, Y0
+	VEXTRACTI32X4 $0x01, Y0, X1
+	VPADDQ        X1, X0, X1
+	VPSHUFD       $0x4e, X1, X0
+	VPADDQ        X0, X1, X1
+	VMOVQ         X1, CX
+	ADDQ          BX, CX
+	SUBQ          176(AX), CX
+	MOVQ          CX, 216(AX)
+	MOVQ          $0x00000007, CX
+	XORQ          DX, DX
+	KORTESTQ      K1, K1
+	CMOVQNE       DX, CX
+	MOVQ          CX, 224(AX)
+	VZEROUPPER
+	RET
+
+simdCountOffcAVX512_bad:
+	MOVQ $0x00000000, 224(AX)
+	RET
+
+// func simdCountEscAVX512(c *simdChunk)
+// Requires: AVX, AVX2, AVX512BW, AVX512F, AVX512VL, BMI2, CMOV
+TEXT ·simdCountEscAVX512(SB), NOSPLIT, $0-8
+	MOVQ   c+0(FP), AX
+	CMPQ   224(AX), $0x07
+	JNE    simdCountEscAVX512_bad
+	MOVQ   184(AX), DX
+	CMPQ   DX, 80(AX)
+	JHI    simdCountEscAVX512_bad
+	MOVQ   72(AX), CX
+	VPXORD Z0, Z0, Z0
+	KXORQ  K1, K1, K1
+	VPXORD Z1, Z1, Z1
+	TESTQ  DX, DX
+	JZ     simdCountEscAVX512_sums
+
+simdCountEscAVX512_loop:
+	MOVL       $0x00000040, BX
+	CMPQ       DX, BX
+	CMOVQLT    DX, BX
+	MOVQ       $-1, SI
+	BZHIQ      BX, SI, SI
+	KMOVQ      SI, K2
+	VMOVDQU8.Z (CX), K2, Z2
+	VPSADBW    Z0, Z2, Z2
+	VPADDQ     Z2, Z1, Z1
+	ADDQ       $0x40, CX
+	SUBQ       $0x40, DX
+	JG         simdCountEscAVX512_loop
+
+simdCountEscAVX512_sums:
+	VEXTRACTI64X4 $0x01, Z1, Y0
+	VPADDQ        Y0, Y1, Y0
+	VEXTRACTI32X4 $0x01, Y0, X1
+	VPADDQ        X1, X0, X1
+	VPSHUFD       $0x4e, X1, X0
+	VPADDQ        X0, X1, X1
+	VMOVQ         X1, CX
+	MOVQ          CX, 208(AX)
+	MOVQ          $0x0000000f, CX
+	XORQ          DX, DX
+	KORTESTQ      K1, K1
+	CMOVQNE       DX, CX
+	MOVQ          CX, 224(AX)
+	VZEROUPPER
+	RET
+
+simdCountEscAVX512_bad:
+	MOVQ $0x00000000, 224(AX)
+	RET
+
 // func simdRunAVX2(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
 // Requires: AVX, AVX2, BMI2, CMOV
 TEXT ·simdRunAVX2(SB), NOSPLIT, $8-80

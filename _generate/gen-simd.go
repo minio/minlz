@@ -2122,6 +2122,20 @@ func simdStats512Next(p, rem reg.GPVirtual, loop string) {
 	JG(LabelRef(loop))
 }
 
+// simdHSum512 returns the sum of the quadwords of v.
+func simdHSum512(v reg.VecVirtual) reg.GPVirtual {
+	y, x, x2 := YMM(), XMM(), XMM()
+	VEXTRACTI64X4(U8(1), v, y)
+	VPADDQ(y, v.AsY(), y)
+	VEXTRACTI32X4(U8(1), y, x)
+	VPADDQ(x, y.AsX(), x)
+	VPSHUFD(U8(0x4e), x, x2)
+	VPADDQ(x2, x, x)
+	r := GP64()
+	VMOVQ(x, r)
+	return r
+}
+
 // simdStats512End stores the sums of the quadwords of the accumulators in their results,
 // followed by cnt if not nil, and whether no lane was bad in ok.
 func simdStats512End(bad reg.OpmaskVirtual, cnt reg.GPVirtual, names []string, accs ...reg.VecVirtual) {
@@ -2130,16 +2144,7 @@ func simdStats512End(bad reg.OpmaskVirtual, cnt reg.GPVirtual, names []string, a
 	SETEQ(ok)
 	Store(ok, Return("ok"))
 	for i, v := range accs {
-		y, x, x2 := YMM(), XMM(), XMM()
-		VEXTRACTI64X4(U8(1), v, y)
-		VPADDQ(y, v.AsY(), y)
-		VEXTRACTI32X4(U8(1), y, x)
-		VPADDQ(x, y.AsX(), x)
-		VPSHUFD(U8(0x4e), x, x2)
-		VPADDQ(x2, x, x)
-		r := GP64()
-		VMOVQ(x, r)
-		Store(r, Return(names[i]))
+		Store(simdHSum512(v), Return(names[i]))
 	}
 	if cnt != nil {
 		Store(cnt, Return(names[len(names)-1]))
