@@ -44,7 +44,6 @@ def text : VI → String
   | .strPost ms t n off => (match ms with | .b => s!"t strb {rn .w t}" | .h => s!"t strh {rn .w t}" | .w => s!"t str {rn .w t}" | .x => s!"t str {rn .x t}") ++ s!", [{rn .x n}], #{off}"
   | .csinc d n m c => s!"t csinc {rn .x d}, {rn .x n}, {rn .x m}, {cc c}"
   | .cselZr d m c => s!"t csel {rn .x d}, xzr, {rn .x m}, {cc c}"
-  | .udiv d n m => s!"t udiv {rn .x d}, {rn .x n}, {rn .x m}"
   | .subsLsl d n m k => s!"t subs {rn .x d}, {rn .x n}, {rn .x m}, lsl #{k}"
   | .ldrbSp t o => s!"t ldrb {rn .w t}, [sp, #{o}]"
   | .addpB d n m => s!"t addp v{d.index}.16b, v{n.index}.16b, v{m.index}.16b"

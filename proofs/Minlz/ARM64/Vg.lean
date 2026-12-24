@@ -47,8 +47,6 @@ inductive VI
   | ldrdPost (t : VReg) (n : Reg) (off : Nat) | ld1rH (t : VReg) (n : Reg) | strPost (ms : MemSize) (t n : Reg) (off : Nat)
   /-- `csinc xd, xn, xm, c`, and `csel xd, xzr, xm, c`. -/
   | csinc (d n m : Reg) (c : CondCode) | cselZr (d m : Reg) (c : CondCode)
-  /-- `udiv xd, xn, xm`, which gives 0 where `xm` is 0. -/
-  | udiv (d n m : Reg)
   /-- `subs xd, xn, xm, lsl #k`. -/
   | subsLsl (d n m : Reg) (k : Nat)
   /-- `add xd, xn, xzr`, or `sub` if `sub`. -/
@@ -101,7 +99,6 @@ def vexec : VI → State → Option State
       (s.store (s.gpr n) ms.bytes ((s.gpr t).setWidth _)).map fun s' => s'.write .x n (s.gpr n + BitVec.ofNat 64 off) else none
   | .csinc d n m c, s => some (s.write .x d (if c.holds s then s.read .x n else s.read .x m + 1))
   | .cselZr d m c, s => some (s.write .x d (if c.holds s then 0 else s.read .x m))
-  | .udiv d n m, s => some (s.write .x d (BitVec.ofNat 64 ((s.read .x n).toNat / (s.read .x m).toNat)))
   | .subsLsl d n m k, s => if k < 64 then some (s.addWithCarry .x d (s.read .x n) (~~~(s.read .x m <<< k)) true) else none
   | .addZr sub d n, s => some (s.write .x d (if sub then s.read .x n - 0 else s.read .x n + 0))
   | .ldrbSp t off, s => if off < 4096 then (s.load (s.sp + BitVec.ofNat 64 off) 1).map fun x => s.write .w t (x.setWidth 32) else none
@@ -224,7 +221,6 @@ def ntrans : N → Option VI
   | .csinc c d n m => do some (.csinc (← reg d) (← reg n) (← reg m) (← code c))
   | .czero c d m => do some (.cselZr (← reg d) (← reg m) (← code c))
   | .madd d n m a => do some (.vg (.madd .x (← reg d) (← reg n) (← reg m) (← reg a)))
-  | .div d n m => do some (.udiv (← reg d) (← reg n) (← reg m))
   | .subsl d n m k => do if k < 64 then some (.subsLsl (← reg d) (← reg n) (← reg m) k) else none
   | .subsi d n k => do if k < 4096 then some (.vg (.subsImm (← reg d) (← reg n) k)) else none
   | .add0 b d n => do some (.addZr b (← reg d) (← reg n))

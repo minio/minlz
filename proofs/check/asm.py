@@ -351,7 +351,6 @@ class Arm64(Args):
         if o=='CSINC': return neon('csinc',c(a[0]),reg(a[3]),reg(a[1]),reg(a[2]))
         if o=='CSEL' and a[1]=='ZR': return neon('czero',c(a[0]),reg(a[3]),reg(a[2]))
         if o=='MADD': return neon('madd',reg(a[3]),reg(a[2]),reg(a[0]),reg(a[1]))
-        if o=='UDIV': return neon('div',reg(a[2]),reg(a[1]),reg(a[0]))
         if o=='SUBS' and '<<' in a[0]: m,k=a[0].split('<<'); return neon('subsl',reg(a[2]),reg(a[1]),reg(m),k)
         if o=='SUBS' and a[0][0]=='$' and 'neon' in s.opts: return neon('subsi',reg(a[2]),reg(a[1]),num(a[0]))
         if o in('ADD','SUB') and a[0]=='ZR': return neon('add0',dict(ADD='false',SUB='true')[o],reg(a[2]),reg(a[1]))

@@ -96,9 +96,9 @@ inductive N
   | ldd (d : X) (b : R) (k : Nat) | ldh (d : X) (b : R) (k : Nat) | st (w : Nat) (n b : R) (k : Nat)
   /-- `n` if `c` holds, and `m + 1` if not; and 0 if `c` holds, and `m` if not. -/
   | csinc (c : Cond) (d n m : R) | czero (c : Cond) (d m : R)
-  /-- `d := a + n * m`, `d := n / m`, and `d := n - m * 2^k`, which sets the flags. `subsi` subtracts a number, and
+  /-- `d := a + n * m`, and `d := n - m * 2^k`, which sets the flags. `subsi` subtracts a number, and
   sets the flags of signed numbers too. -/
-  | madd (d n m a : R) | div (d n m : R) | subsl (d n m : R) (k : Nat) | subsi (d n : R) (k : Nat)
+  | madd (d n m a : R) | subsl (d n m : R) (k : Nat) | subsi (d n : R) (k : Nat)
   /-- `d := n`, by adding 0, or by subtracting it if `sub`. -/
   | add0 (sub : Bool) (d n : R)
   -- What the functions that encode Huffman blocks have besides:
@@ -459,7 +459,6 @@ def shs (w n m : Nat) : Nat := if m < 128 then n * 2 ^ m % 256 ^ w else n / 2 ^ 
   | .csinc c d n m => s.set d (if holds s c = some true then s.get n else (s.get m + 1) % W64)
   | .czero c d m => s.set d (if holds s c = some true then 0 else s.get m)
   | .madd d n m a => (s.set d ((s.get a + s.get n * s.get m) % W64)).fl none none
-  | .div d n m => s.set d (s.get n / s.get m)
   | .subsl d n m k => (s.set d ((((s.get n : Int) - (s.get m * 2 ^ k % W64 : Nat)) % W64).toNat)).fl
       (some (decide (s.get n = s.get m * 2 ^ k % W64))) (some (decide (s.get n < s.get m * 2 ^ k % W64)))
   | .subsi d n k => (s.set d ((((s.get n : Int) - k) % W64).toNat)).fl (some (decide (s.get n = k))) (some (decide (s.get n < k))) (Sz.q.slt (s.get n) k)
@@ -656,7 +655,6 @@ def Yf.op (x y : Nat → Byte) : Yf → Nat → Byte
   | .ldh _ b _ => Rd W (s.get b) 2
   | .st w _ b _ => Wr W (s.get b) w
   | .csinc c _ _ _ | .czero c _ _ => holds s c ≠ none
-  | .div _ _ m => s.get m ≠ 0
   | .std a _ => Wr W (s.ea a) 8
   | _ => True
 @[reducible] def Y.ok (W : World) (s : St) : Y → Prop

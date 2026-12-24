@@ -367,12 +367,6 @@ theorem nsim (F : Fixed W L P v.rd v.wr) (h : Rel W L P v0 v s) {o' : N} (o : o'
     nm t; obtain ⟨q, hq, p, hp, r, hr, u, hu, rfl⟩ := t
     refine ⟨_, rfl, (h.set (z := .x) hq ?_).nofl⟩
     rw [rx, rx, rx, BitVec.toNat_add, BitVec.toNat_mul, h.g hp, h.g hr, h.g hu, show Size.x.bits = 64 from rfl]; omega
-  | div d n m =>
-    nm t; obtain ⟨q, hq, p, hp, r, hr, rfl⟩ := t
-    refine ⟨_, rfl, h.set (z := .x) hq ?_⟩
-    rw [rx, rx, BitVec.toNat_ofNat, h.g hp, h.g hr]
-    have := (v.gpr p).isLt; rw [h.g hp] at this
-    exact Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.div_le_self ..) this)
   | subsl d n m k =>
     simp only [ntrans] at t; split at t
     · next c =>

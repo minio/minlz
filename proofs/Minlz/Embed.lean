@@ -51,7 +51,7 @@ theorem Ren.inj (ρ : Ren) {a b : R} : ρ.to a = ρ.to b ↔ a = b :=
   | .orr d n m => .orr d n m | .sel d n m => .sel d n m | .uzp d n m => .uzp d n m | .mov d n => .mov d n | .dup w d n => .dup w d (ρ n) | .lit d l h => .lit d l h
   | .low d n => .low (ρ d) n | .ldm x b k => .ldm x (ρ b) k | .stm x b k => .stm x (ρ b) k | .ldr d b k => .ldr d (ρ b) (ρ k) | .str n b k => .str n (ρ b) (ρ k)
   | .ldd d b k => .ldd d (ρ b) k | .ldh d b k => .ldh d (ρ b) k | .st w n b k => .st w (ρ n) (ρ b) k | .csinc c d n m => .csinc (c.ren ρ) (ρ d) (ρ n) (ρ m)
-  | .czero c d m => .czero (c.ren ρ) (ρ d) (ρ m) | .madd d n m a => .madd (ρ d) (ρ n) (ρ m) (ρ a) | .div d n m => .div (ρ d) (ρ n) (ρ m)
+  | .czero c d m => .czero (c.ren ρ) (ρ d) (ρ m) | .madd d n m a => .madd (ρ d) (ρ n) (ρ m) (ρ a)
   | .subsl d n m k => .subsl (ρ d) (ρ n) (ρ m) k | .add0 b d n => .add0 b (ρ d) (ρ n) | .subsi d n k => .subsi (ρ d) (ρ n) k
   | .gtu d n m => .gtu d n m | .addp d n m => .addp d n m | .sumb d n => .sumb d n | .extr d n m k => .extr d n m k | .getb d n => .getb (ρ d) n
   | .std a n => .std (a.ren ρ) n

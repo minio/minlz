@@ -114,8 +114,6 @@ theorem fail_ok (E : Env W A P ops m0) (K : Kept W m0 m) (hk : k < ops.length) {
   have a1 := argf E K (i := 0) (y := s.f1) F E.args.1 (by decide) rfl
   uc; xr a1.1; rw [a1.2]
   xs
-  xo (show (32 : Nat) ≠ 0 by decide)
-  xs
   refine .ret (h _ rfl ?_)
   dsimp only; omega
 /-- All steps are done. -/

@@ -1269,8 +1269,7 @@ tail_st1:
 fail:
 	MOVD Program_Ops(R22), R7
 	SUB  R7, R23, R7
-	MOVD $Op__size, R8
-	UDIV R8, R7, R7
+	LSR  $5, R7, R7            // Op is 32 bytes, see TestExecLayout.
 	MOVD R7, ret+8(FP)
 	RET
 
