@@ -57,7 +57,7 @@ theorem Pre.fixed (p : Pre x k g mem rd wr P b n) {vec : Nat} (hv : vec = 16 ∨
   have e' : BitVec.ofNat 64 (P.toNat + 24) = P + 24 := by bv_omega
   have d : (⟨BitVec.ofNat 64 (P.toNat + 24), P.toNat + 24 + more x g - (P.toNat + 24)⟩ : Region) ∈ wr := by
     rw [p.wr, e', Nat.add_sub_cancel_left]; simp
-  refine ⟨⟨by simp [lay], by simp [lay], by simp [lay, Lay.low], by simp [lay], hv, Nat.zero_le _⟩, ⟨by simp only [world]; omega, by simp only [world]; omega, by simp [world]⟩, by simp only [lay]; omega, by simp [lay, Lay.low], ?_, ?_, d,
+  refine ⟨⟨by simp [lay], by simp [lay], by simp [lay, Lay.low], by simp [lay], hv, Nat.zero_le _⟩, ⟨by simp only [world]; omega, by simp only [world]; omega, by simp [world]⟩, by simp only [lay]; omega, by simp [lay, Lay.low], fun _ => ?_, ?_, d,
     fun h => absurd h (by simp [world]), fun _ => ?_, fun h => absurd h (by simp [lay]), .inr (by simp only [lay, world]; omega), by simp only [lay, Lay.low, world, ite_true]; omega, fun h => absurd h (by simp [world]),
     fun _ _ h => h.elim, fun _ => ⟨d, by simp only [world]; omega, .inr (by simp only [lay, world]; omega)⟩, fun _ => by simp only [world, lay], rfl⟩
   · rw [p.rd]; simp [world]

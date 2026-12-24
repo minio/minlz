@@ -1,7 +1,7 @@
 import Minlz.Huffman.AMD64.NatGroup
 /-! The Huffman encoder: the code of `packAVX2Asm` for codes that follow each other, of 2 to 8 bits: 32 at a time, then 16, and then those that are left. -/
 namespace Minlz.Huffman.AMD64.Pack
-open Minlz.Asm
+open Minlz.Asm Packs
 set_option linter.unusedSimpArgs false
 variable {W : World} {Q : St → Prop} {c' : List (Ln Lab)} {m0 : Nat → Byte} {D S T n d z base q : Nat} {c : Nat → Byte}
 
@@ -128,28 +128,20 @@ theorem natCode (h2 : 2 ≤ d) (h8 : d ≤ 8) : NatCode d (nl d) := by
   all_goals exact ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩, rfl, ⟨rfl, rfl, rfl⟩, rfl, rfl⟩
 
 /-! ### What is known -/
-/-- The codes, and zeros after them. -/
-def codz (m0 : Nat → Byte) (S n base j : Nat) : Byte := if j < n then cod m0 S base j else 0
 /-- What `avx2EncTab` holds for `packAVX2Asm`: the rows for each number of bits, the table that moves bytes, and the masks for vertical codes. -/
 structure PackOk (t : Nat → Byte) : Prop where
   rows : ∀ d, d < 8 → 2 ≤ d → NatRows d t
   shift : ∀ i, i < 48 → t (53248 + i) = shiftTab i
   masks : ∀ k, k < 8 → ∀ l, Masked l k → ∀ i, i < 32 → t (mask l k + i) = maskByte l k
-/-- `n` ranks at `S`, from `base` on and `2^d` of them, and room for their codes at `D`, which is not at the very start of memory. -/
-structure NIn (W : World) (m0 : Nat → Byte) (D S T n d base : Nat) : Prop where
-  hd : 2 ≤ d ∧ d ≤ 8
-  rd : ∀ a l, S ≤ a → a + l ≤ S + n → Rd W a l
-  buf : W.lo ≤ D ∧ D + (n * d + 7) / 8 ≤ W.hi
-  top : S + n < 281474976710656 ∧ D + (n * d + 7) / 8 < 281474976710656 ∧ T + 54688 < 281474976710656
+/-- The ranks and the table, which is apart from the codes. These are not at the very start of memory. -/
+structure NIn (W : World) (m0 : Nat → Byte) (D S T n d base : Nat) : Prop extends Ranks W m0 D S n d base where
+  ttop : T + 54688 < 281474976710656
   low : 12 ≤ D
-  apart : (S + n ≤ D ∨ D + (n * d + 7) / 8 ≤ S) ∧ (T + 54688 ≤ D ∨ D + (n * d + 7) / 8 ≤ T)
+  tapart : T + 54688 ≤ D ∨ D + (n * d + 7) / 8 ≤ T
   ro : ∀ i w, i + w ≤ 54688 → W.ro (T + i) w
   tab : PackOk fun i => m0 (T + i)
-  bs : base < 256
-  codes : ∀ j, j < n → (m0 (S + j)).toNat < base + 2 ^ d
 theorem NIn.rows (I : NIn W m0 D S T n d base) (h : d ≠ 8) : NatRows d fun i => m0 (T + i) := I.tab.rows d (by have := I.hd; omega) I.hd.1
 theorem NIn.shift (I : NIn W m0 D S T n d base) (i : Nat) (h : i < 48) : m0 (T + 53248 + i) = shiftTab i := by rw [Nat.add_assoc]; exact I.tab.shift i h
-theorem NIn.wr (I : NIn W m0 D S T n d base) (a l : Nat) (h1 : D ≤ a) (h2 : a + l ≤ D + (n * d + 7) / 8) (_ : 0 < l) : Wr W a l := by have := I.buf; exact .inl (by omega)
 /-- `16 q` codes are done. -/
 structure NAt (m0 : Nat → Byte) (D S T n d base q : Nat) (s : St) : Prop where
   ax : s.ax = D + 2 * (q * d)
@@ -157,27 +149,22 @@ structure NAt (m0 : Nat → Byte) (D S T n d base q : Nat) (s : St) : Prop where
   di : s.di = T
   dx : s.dx + 16 * q = n
   x0 : ∀ j, j < 32 → s.x0 j = BitVec.ofNat 8 base
-  x1 : d ≠ 8 → ∀ j, j < 32 → s.x1 j = natTab d 0 j
+  x1 : d ≠ 8 → ∀ j, j < 32 → s.x1 j = mulTab d 0 j
   out : ∀ i, i < 2 * (q * d) → s.m (D + i) = nbyte d (codz m0 S n base) i
   keep : ∀ a, a < D ∨ D + (n * d + 7) / 8 ≤ a → s.m a = m0 a
 theorem NAt.fl {s : St} (h : NAt m0 D S T n d base q s) {z c l : Option Bool} : NAt m0 D S T n d base q { s with zf := z, cf := c, lf := l } := ⟨h.ax, h.cx, h.di, h.dx, h.x0, h.x1, h.out, h.keep⟩
-theorem codz_lt (I : NIn W m0 D S T n d base) (j : Nat) : (codz m0 S n base j).toNat < 2 ^ d := by
-  have p := Nat.two_pow_pos d
-  unfold codz; split
-  · next h => have := I.codes j h; rw [BitVec.toNat_ofNat]; exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) (by omega)
-  · exact p
 /-- The code that makes the bytes, with the register that has the codes. -/
-theorem made_ok (I : NIn W m0 D S T n d base) {t : X} (ht : t = .x3 ∨ t = .x0) (hz : z = 32 ∨ z = 16) {s : St} (di : s.di = T) (x1 : d ≠ 8 → ∀ j, j < 32 → s.x1 j = natTab d 0 j) (keep : ∀ i, i < 54688 → s.m (T + i) = m0 (T + i))
+theorem made_ok (I : NIn W m0 D S T n d base) {t : X} (ht : t = .x3 ∨ t = .x0) (hz : z = 32 ∨ z = 16) {s : St} (di : s.di = T) (x1 : d ≠ 8 → ∀ j, j < 32 → s.x1 j = mulTab d 0 j) (keep : ∀ i, i < 54688 → s.m (T + i) = m0 (T + i))
     (hx : ∀ j, j < z → s.getx (vreg d) j = codz m0 S n base (16 * q + j))
     (g : ∀ u, (∀ r, u.get r = s.get r) → u.m = s.m → (t = .x3 → u.x0 = s.x0) → (d ≠ 8 → u.x1 = s.x1) → (d = 8 → ∀ i, i < z → u.x1 i = nbyte 8 (fun j => codz m0 S n base (16 * q + j)) i) → (d ≠ 8 → Made d z (fun j => codz m0 S n base (16 * q + j)) u.x2) → Run code W Q c' u) :
     Run code W Q (coreI d z t ++ c') s := by
-  have hd := I.hd; have top := I.top
+  have hd := I.hd; have top := I.top; have ttop := I.ttop
   by_cases d8 : d = 8
   · subst d8
     unfold coreI; rw [ite_eq_left rfl]
     exact g s (fun _ => rfl) rfl (fun _ => rfl) (fun _ => rfl) (fun _ i hi => by rw [nbyte8]; exact hx i hi) fun h => absurd rfl h
   · have hx : ∀ j, j < z → s.x2 j = codz m0 S n base (16 * q + j) := by unfold vreg at hx; rw [ite_eq_right d8] at hx; exact hx
-    refine core_ok ht (c := fun j => codz m0 S n base (16 * q + j)) ⟨by omega, hz, by rw [di]; exact I.ro, by omega, fun r hr hr' j hj => ?_, fun j hj => x1 d8 j (by omega), hx, fun j _ => codz_lt I _⟩ fun F R M => ?_
+    refine core_ok ht (c := fun j => codz m0 S n base (16 * q + j)) ⟨by omega, hz, by rw [di]; exact I.ro, by omega, fun r hr hr' j hj => ?_, fun j hj => x1 d8 j (by omega), hx, fun j _ => codz_lt I.toRanks _⟩ fun F R M => ?_
     · dsimp only; rw [di, keep _ (by have := natOff_le d (by omega); omega)]; exact I.rows d8 r hr hr' j hj
     · refine g _ (fun r => get_setx.trans get_setx) (m_setx.trans m_setx) (fun h => by subst h; rfl) (fun _ => by rcases ht with rfl | rfl <;> rfl) (fun h => absurd h d8) fun _ => ?_
       rw [show ((s.setx t F).setx .x2 R).x2 = R from rfl]; exact M
@@ -185,7 +172,7 @@ theorem NIn.fits (I : NIn W m0 D S T n d base) {k : Nat} (h : 16 * k ≤ n) : 2 
   have := Nat.mul_le_mul_right d h; rw [Nat.mul_assoc] at this; omega
 theorem group_ok (I : NIn W m0 D S T n d base) (hz : z = 32 ∨ z = 16) {s : St} (A : NAt m0 D S T n d base q s) (hn : z ≤ s.dx) (room : 2 * (q * d) + span d z ≤ (n * d + 7) / 8)
     (g : ∀ u, NAt m0 D S T n d base (q + z / 16) u → u.bx = s.bx → u.cf = some (decide (u.dx < z)) → Run code W Q c' u) : Run code W Q (groupI d z c') s := by
-  have hd := I.hd; have top := I.top; have ap := I.apart
+  have hd := I.hd; have top := I.top; have ttop := I.ttop; have ap := I.apart; have tap := I.tapart
   obtain ⟨ax, cx, di, dx, x0, x1, out, keep⟩ := A
   have ld : ∀ F : Nat → Byte, (∀ j, j < z → F j = s.m (s.cx + j)) → Run code W Q (.i (.avx2 (.bin .subs z (vreg d) (vreg d) .x0)) ::
     (coreI d z .x3 ++ (storeI d z ++ (.i (.add .q .cx .cx (.i z)) :: .i (.add .q .ax .ax (.i (2 * d * (z / 16)))) :: .i (.avx2 (.subs .dx z)) :: .i (.cmp .q .dx (.i z)) :: c')))) (s.setx (vreg d) F) := fun F hF => by
@@ -243,10 +230,6 @@ theorem group_ok (I : NIn W m0 D S T n d base) (hz : z = 32 ∨ z = 16) {s : St}
     dsimp only [next]; rw [ea]; exact ld _ fun j hj => ite_eq_left hj
 
 /-! ### All of them -/
-/-- All `n` codes are done, and bits after them are zeros. -/
-structure NEnd (m0 : Nat → Byte) (D S n d base : Nat) (m : Nat → Byte) : Prop where
-  out : ∀ i, i < (n * d + 7) / 8 → m (D + i) = nbyte d (codz m0 S n base) i
-  keep : ∀ a, a < D ∨ D + (n * d + 7) / 8 ≤ a → m a = m0 a
 variable {l : NL}
 theorem en_ok (N : NatCode d l) (g : ∀ s, NEnd m0 D S n d base s.m → Run code W Q (code .packdone) s) {s : St} (E : NEnd m0 D S n d base s.m) : Run code W Q (code l.en) s := by rw [N.en]; exact .jmp (g s E)
 theorem done_ok (I : NIn W m0 D S T n d base) (N : NatCode d l) (g : ∀ s, NEnd m0 D S n d base s.m → Run code W Q (code .packdone) s) {s : St} (A : NAt m0 D S T n d base q s) (h : s.dx = 0) : Run code W Q (code l.en) s := by
@@ -255,7 +238,7 @@ theorem done_ok (I : NIn W m0 D S T n d base) (N : NatCode d l) (g : ∀ s, NEnd
   have e : n = 16 * q := by omega
   rw [e, Nat.mul_assoc] at hi; omega
 theorem pt_ok (I : NIn W m0 D S T n d base) (N : NatCode d l) (g : ∀ s, NEnd m0 D S n d base s.m → Run code W Q (code .packdone) s) {s : St} (A : NAt m0 D S T n d base q s) (h : s.dx < 16) : Run code W Q (code l.pt) s := by
-  have hd := I.hd; have top := I.top; have ap := I.apart
+  have hd := I.hd; have top := I.top; have ttop := I.ttop; have ap := I.apart; have tap := I.tapart
   rw [N.pt]
   refine .i trivial ?_
   dsimp only [next, St.fl, St.get, Sz.opd]
@@ -333,7 +316,7 @@ theorem pt_ok (I : NIn W m0 D S T n d base) (N : NatCode d l) (g : ∀ s, NEnd m
     · unfold vreg; rw [ite_eq_right d8]
 theorem n16_ok (I : NIn W m0 D S T n d base) (N : NatCode d l) (g : ∀ s, NEnd m0 D S n d base s.m → Run code W Q (code .packdone) s) : ∀ (μ : Nat) {q : Nat} {s : St}, s.dx = μ → NAt m0 D S T n d base q s →
     (s.dx < 16 → Run code W Q (code l.pt) s) ∧ (16 ≤ s.dx → Run code W Q (code l.lp) s) := by
-  have hd := I.hd; have top := I.top
+  have hd := I.hd; have top := I.top; have ttop := I.ttop
   intro μ
   induction μ using Nat.strongRecOn with
   | _ μ ih =>
@@ -350,7 +333,7 @@ theorem n16_ok (I : NIn W m0 D S T n d base) (N : NatCode d l) (g : ∀ s, NEnd 
   · exact i2 (by simpa using c)
   · exact i1 (by simpa using c)
 theorem n16' (I : NIn W m0 D S T n d base) (N : NatCode d l) (g : ∀ s, NEnd m0 D S n d base s.m → Run code W Q (code .packdone) s) {s : St} (A : NAt m0 D S T n d base q s) : Run code W Q (code l.n16) s := by
-  have top := I.top; have dx := A.dx
+  have top := I.top; have ttop := I.ttop; have dx := A.dx
   rw [N.n16]
   refine .i trivial ?_
   dsimp only [next, St.fl, St.get, St.src, Sz.opd]
@@ -359,7 +342,7 @@ theorem n16' (I : NIn W m0 D S T n d base) (N : NatCode d l) (g : ∀ s, NEnd m0
   · exact (n16_ok I N g _ rfl A.fl).2 (by have := of_decide_eq_false c; dsimp only; omega)
 theorem n32_ok (I : NIn W m0 D S T n d base) (N : NatCode d l) (g : ∀ s, NEnd m0 D S n d base s.m → Run code W Q (code .packdone) s) : ∀ (μ : Nat) {q : Nat} {s : St}, s.dx = μ → NAt m0 D S T n d base q s → 32 ≤ s.dx →
     (¬ Tight d → s.bx + (2 * d + 16) = D + (n * d + 7) / 8) → Run code W Q (code l.n32) s := by
-  have hd := I.hd; have top := I.top
+  have hd := I.hd; have top := I.top; have ttop := I.ttop
   intro μ
   induction μ using Nat.strongRecOn with
   | _ μ ih =>
@@ -389,7 +372,7 @@ theorem n32_ok (I : NIn W m0 D S T n d base) (N : NatCode d l) (g : ∀ s, NEnd 
 /-- From the start. -/
 theorem nat_ok (I : NIn W m0 D S T n d base) (g : ∀ s, NEnd m0 D S n d base s.m → Run code W Q (code .packdone) s) {s : St} (ax : s.ax = D) (cx : s.cx = S) (di : s.di = T) (dx : s.dx = n) (x0 : ∀ j, j < 32 → s.x0 j = BitVec.ofNat 8 base) (hm : s.m = m0) :
     Run code W Q (code (nl d).st) s := by
-  have hd := I.hd; have top := I.top; have low := I.low
+  have hd := I.hd; have top := I.top; have ttop := I.ttop; have low := I.low
   have N := natCode hd.1 hd.2
   generalize nl d = l at *
   rw [N.st]

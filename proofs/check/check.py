@@ -43,7 +43,7 @@ LISTINGS=[('Decode/Code','gen_decode.py',AMD,ARM),('Encode/Routines','gen_encode
     ('Simd/Encode/Routines','gen_simdenc.py',AMD,ARM,'routines'),('Simd/Encode/Code','gen_simdenc.py',AMD,ARM,'levels'),
     ('Huffman/ARM64/Code','gen_huffman.py','../internal/pivco/kernel/neon_arm64.s'),('Huffman/ARM64/EncodeCode','gen_huffman.py','../internal/pivco/kernel/neon_arm64.s','encode'),
     ('Huffman/AMD64/Code','gen_huffman.py','../internal/pivco/kernel/asm_amd64.s'),('Huffman/AMD64/EncodeCode','gen_huffman.py','../internal/pivco/kernel/asm_amd64.s','encode'),
-    ('Huffman/AVX512/Code','gen_huffman.py','../internal/pivco/kernel/asm_amd64.s','512')]
+    ('Huffman/AVX512/Code','gen_huffman.py','../internal/pivco/kernel/asm_amd64.s','512'),('Huffman/AVX512/EncodeCode','gen_huffman.py','../internal/pivco/kernel/asm_amd64.s','encode','512')]
 for out,gen,*a in LISTINGS:
     out=f'Minlz/{out}.lean'; src=[x[3:] for x in a if x.endswith('.s')]
     r=subprocess.run([sys.executable,'-I','check/'+gen,*a],capture_output=True,text=True)
@@ -60,10 +60,10 @@ FD=[f+d for f in('','Flat') for d in('','Delta')]
 PARTS=['partFull','partRight','partNone']; HENC=['gather',*PARTS,'vertPack','natPack']
 FUNCS=[('amd64','decodeBlockAsm',8),*(('amd64',f,40) for f in ENCODERS),*(('amd64',f'{l}{x}AVX2{e}',32 if l=='simdRun' and 'Flat' in x else 8) for l in('simdExec','simdRun') for x in FD for e in('','NoEsc')),*(('amd64',f,88) for f in SIMD),*(('amd64',f+'AVX2',0) for f in STATS),
     *(('amd64',f'simdRun{x}AVX512{e}',680 if e=='Esc' else 424) for x in FD for e in('','NoEsc','Esc')),('amd64','internal/pivco/kernel.execAVX2Asm',16),('amd64','internal/pivco/kernel.execAVX512Asm',0),
-    ('amd64','internal/pivco/kernel.gatherAVX2Asm',512),*(('amd64',f'internal/pivco/kernel.{f}AVX2Asm',0) for f in(*PARTS,'pack')),
+    ('amd64','internal/pivco/kernel.gatherAVX2Asm',512),*(('amd64',f'internal/pivco/kernel.{f}Asm',0) for f in(*(f+'AVX2' for f in(*PARTS,'pack')),'gather',*PARTS,'pack')),
     ('arm64','decodeBlockAsm',0),*(('arm64',f,64) for f in ENCODERS),*(('arm64',f'{l}{x}NEON',0) for l in('simdExecBatch','simdRun') for x in FD),*(('arm64',f,112) for f in SIMD),*(('arm64',f+'NEON',0) for f in STATS),
     *(('arm64',f'internal/pivco/kernel.{f}NEONAsm',0) for f in('exec',*HENC))]
-THEOREMS=[f'Minlz.{a}.{t}_vg' for a,loops in(('AMD64','simdExec'),('ARM64','simdExecBatch')) for t in('decodeBlock','encoders',loops,'simdRun','simdEncoders','simdStats','simdCount')]+['Minlz.AMD64.simdRun512_vg','Minlz.AMD64.execAVX512_vg']+[f'Minlz.AMD64.{f}AVX2_vg' for f in('exec','gather',*PARTS,'pack')]+[f'Minlz.ARM64.{f}NEON_vg' for f in('exec',*HENC)]
+THEOREMS=[f'Minlz.{a}.{t}_vg' for a,loops in(('AMD64','simdExec'),('ARM64','simdExecBatch')) for t in('decodeBlock','encoders',loops,'simdRun','simdEncoders','simdStats','simdCount')]+['Minlz.AMD64.simdRun512_vg']+[f'Minlz.AMD64.{f}{x}_vg' for x in('AVX2','AVX512') for f in('exec','gather',*PARTS,'pack')]+[f'Minlz.ARM64.{f}NEON_vg' for f in('exec',*HENC)]
 MOD='github.com/minio/minlz'
 def go(arch,*a): return subprocess.run(['go',*a],cwd='..',env=dict(os.environ,GOARCH=arch,GOOS='linux',CGO_ENABLED='0'),check=True,stdout=subprocess.PIPE,text=True).stdout
 asm=set()
@@ -129,6 +129,7 @@ TABLES=dict(
     ('TabOk512 (fun s => a0[s]!) (fun r j => a1[32 * r + j]!) (fun j => a2[j]!) (fun i => a3[i]!)',[off['amd64'],b('simdPermTab',1056),b('simdLowByteTab',16),words(b('simdIotaTab',64))]),
     ('HuffTabOk (fun i => .ofNat 8 a0[i]!)',[b('avx2DecTab',9568)]),
     ('HuffTabOk512 '+' '.join(f'(fun i => .ofNat 8 a{i}[i]!)' for i in range(4)),[b('decTernMask',24),b('decPeriodic',256),b('decNatShuf',384),b('decNatCtrl',48)]),
+    ('PackTabOk512 fun k i => .ofNat 8 (match k with | 0 => a0[i]! | 1 => a1[i]! | 2 => a2[i]! | 3 => a3[i]! | _ => a4[i]!)',[b('packMasks',64),b('packShufD2',256),b('packShufD4',128),b('packCompact',256),b('packD3',64)]),
     *((f'Huffman.AMD64.{x} (fun i => .ofNat 8 a0[i]!)',[b('avx2EncTab',54688)]) for x in('Partition.TabOk','Pack.PackOk'))],
   arm64=lambda b:[('TabOk (fun s => a0[s]!) (fun r j => a1[32 * r + j]!)',[off['arm64'],b('simdPermTabNEON',1056)]),
     ('HuffTabOk (fun i => .ofNat 8 a0[i]!) (fun i => .ofNat 8 a1[i]!)',[off['mergeTab'],off['natUnpackTab']]),

@@ -77,12 +77,12 @@ def natPack (dst ranks : Addr) (n z d base : Nat) (w : BitVec 64) (T : Addr) : J
   reads := [(ranks, n), (T, 640)]
   fine mem := (2 ≤ d ∧ d ≤ 8) ∧ (d = 8 → n ≤ z) ∧ Codes mem ranks n d base w ∧ ∀ e q i, 2 ≤ e → e < 8 → q < 5 → i < 16 → buf mem T (80 * e + (16 * q + i)) = packTab e q i
   does mem m r := r ≤ n ∧ r % 16 = 0 ∧ Packed (fun i => m (dst.toNat + i)) (natural d) d base r (buf mem ranks)
-/-- All `n` codes of a region are packed: `a` of them in blocks of 512, `b` in blocks of 128, and the others one after the other. `T` is its table, and `ok` what that has to hold. -/
-def pack (dst ranks : Addr) (n a b d base : Nat) (w : BitVec 64) (T : Addr × Nat) (ok : Mem → Prop) : Job where
+/-- All `n` codes of a region are packed: `a` of them in blocks of 512, `b` in blocks of 128, and the others one after the other. `tabs` are its tables, and `ok` what these have to hold. -/
+def pack (dst ranks : Addr) (n a b d base : Nat) (w : BitVec 64) (tabs : List (Addr × Nat)) (ok : Mem → Prop) : Job where
   args := [dst, ranks, BitVec.ofNat 64 n, BitVec.ofNat 64 a, BitVec.ofNat 64 b, w]
   out := false
   writes := [(dst, (n * d + 7) / 8)]
-  reads := [(ranks, n), T]
+  reads := (ranks, n) :: tabs
   fine mem := (2 ≤ d ∧ d ≤ 8) ∧ (a % 512 = 0 ∧ b % 128 = 0 ∧ a + b ≤ n ∧ (d = 8 → a = 0 ∧ b = 0)) ∧ Codes mem ranks n d base w ∧ ok mem
   does mem m _ := FlatCodes d base n a b (buf mem ranks) fun i => m (dst.toNat + i)
 end Minlz.Huffman

@@ -65,6 +65,16 @@ theorem tops_bit {x : BitVec 512} {j : Nat} (hj : j < 64) : (AMD64.tops x).getLs
   have lt := (el 8 x j).isLt
   refine Eq.trans (b := (el 8 x j).getLsbD 7) (by cases (el 8 x j).getLsbD 7 <;> rfl) ?_
   rw [BitVec.getLsbD, Nat.testBit_eq_decide_div_mod_eq]; exact decide_eq_decide.mpr (by omega)
+/-- A lookup of whole bytes: the four parts of the table, two of them at a time. -/
+theorem look8_at {X a b c d : BitVec 512} {T : Nat → Byte} {j : Nat} (R : ∀ j, j < 64 → el 8 a j = T j ∧ el 8 b j = T (64 + j) ∧ el 8 c j = T (128 + j) ∧ el 8 d j = T (192 + j)) (hj : j < 64) :
+    el 8 (AMD64.pick 8 (AMD64.tops X) (AMD64.permi2b X c d) (AMD64.permi2b X a b)) j = T (el 8 X j).toNat := by
+  have lt := (el 8 X j).isLt
+  refine (el_els (n := 64) (by decide) (by decide) hj).trans ?_
+  refine Eq.trans (b := if (AMD64.tops X).getLsbD j = true then el 8 (AMD64.permi2b X c d) j else el 8 (AMD64.permi2b X a b) j) rfl ?_
+  rw [tops_bit hj, perm2_at (U := T) (fun j h => (R j h).1) (fun j h => (R j h).2.1) hj, perm2_at (U := fun i => T (128 + i)) (fun j h => (R j h).2.2.1) (fun j h => (R j h).2.2.2.trans (congrArg T (by omega))) hj]
+  by_cases t : 128 ≤ (el 8 X j).toNat
+  · rw [ite_eq_left (decide_eq_true t)]; exact congrArg T (by omega)
+  · rw [ite_eq_right (by rw [decide_eq_false t]; decide)]; exact congrArg T (by omega)
 theorem vals_ok {f : Nat → Byte} {need : Nat} (d2 : 2 ≤ d) (d8 : d ≤ 8) (H : Ready d T s.zs.z) (hX : ∀ i, i < need → el 8 (s.zs.z 0) i = f (8 * (q * d) + i))
     (g : ∀ zs, Ready d T zs.z → (∀ r : Fin 8, r.val < 4 → zs.k r = s.zs.k r) → (∀ j, j < 64 → j * d + d ≤ 8 * need → el 8 (zs.z 0) j = T (Huffman.code f (natural d (64 * q + j)) d)) → Run code W Q c' { s with zs := zs }) :
     Run code W Q (valsI d ++ c') s := by
@@ -81,14 +91,7 @@ theorem vals_ok {f : Nat → Byte} {need : Nat} (d2 : 2 ≤ d) (d8 : d ≤ 8) (H
       simp only [Zs.setz, Zs.setk, h4, ite_false]
     · have x := hX j (by omega)
       rw [show 8 * (q * 8) + j = 64 * q + j by omega] at x
-      rw [code8, ← x]
-      have lt := (el 8 (s.zs.z 0) j).isLt
-      refine (el_els (n := 64) (by decide) (by decide) hj).trans ?_
-      refine Eq.trans (b := if (AMD64.tops (s.zs.z 0)).getLsbD j = true then el 8 (AMD64.permi2b (s.zs.z 0) (s.zs.z 12) (s.zs.z 13)) j else el 8 (AMD64.permi2b (s.zs.z 0) (s.zs.z 10) (s.zs.z 11)) j) rfl ?_
-      rw [tops_bit hj, perm2_at (U := T) (fun j h => (R j h).1) (fun j h => (R j h).2.1) hj, perm2_at (U := fun i => T (128 + i)) (fun j h => (R j h).2.2.1) (fun j h => (R j h).2.2.2.trans (congrArg T (by omega))) hj]
-      by_cases t : 128 ≤ (el 8 (s.zs.z 0) j).toNat
-      · rw [ite_eq_left (decide_eq_true t)]; exact congrArg T (by omega)
-      · rw [ite_eq_right (by rw [decide_eq_false t]; decide)]; exact congrArg T (by omega)
+      rw [code8, ← x]; exact look8_at R hj
   · have d7 : d ≤ 7 := by omega
     rw [ite_eq_right c]; simp only [List.cons_append, List.nil_append]
     have R := H; unfold Ready at R; rw [ite_eq_right c] at R

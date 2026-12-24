@@ -147,7 +147,7 @@ def lay (vec : Nat) : Lay := { args := 8, ret := 8, sp := 8, slots := 0, vec, pt
 theorem Pre.fixed {vec : Nat} (hv : vec = 16 ∨ vec = 32 ∨ vec = 0) (p : Pre g mem rd wr P c b len) : Fixed (world P c b len) (lay vec) P.toNat rd wr := by
   have chi := p.chi; have bhi := p.bhi; have phi := p.phi; have cP := p.cP; have bP := p.bP
   have w : (⟨BitVec.ofNat 64 c.toNat, c.toNat + 264 - c.toNat⟩ : Region) ∈ wr := by rw [p.wr]; simp
-  exact ⟨⟨by simp [lay], by simp [lay], by simp [lay, Lay.low], by simp [lay], hv, Nat.zero_le _⟩, ⟨chi, bhi, by simp [world]⟩, by simp only [lay]; omega, by simp [lay, Lay.low], by rw [p.rd]; simp [world], by rw [p.rd]; simp [lay], w,
+  exact ⟨⟨by simp [lay], by simp [lay], by simp [lay, Lay.low], by simp [lay], hv, Nat.zero_le _⟩, ⟨chi, bhi, by simp [world]⟩, by simp only [lay]; omega, by simp [lay, Lay.low], fun _ => by rw [p.rd]; simp [world], by rw [p.rd]; simp [lay], w,
     fun h => absurd h (by simp [world]), fun h => absurd h (by simp [lay]), fun h => absurd h (by simp [lay]), by simp only [lay, Lay.low, world, ite_true]; omega, by simp only [lay, Lay.low, world, ite_true]; omega,
     fun h => absurd h (by simp [world]), fun _ _ h => h.elim, fun _ => ⟨w, chi, by simp only [lay, Lay.low, world, ite_true]; omega⟩, fun h => absurd h (by simp [lay]), rfl⟩
 theorem Pre.mrel {vec : Nat} (p : Pre g mem rd wr P c b len) : MRel (world P c b len) (lay vec) P.toNat mem (flat mem) (mem.read (BitVec.ofNat 64 (P.toNat + 8)) 8).toNat fun _ => 0 := by

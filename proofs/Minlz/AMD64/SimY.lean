@@ -374,6 +374,22 @@ theorem ysim (X : Fixed W L P v0.rd v0.wr) (h : Rel W L P v0 v s) {i : Y} (l : L
       · rw [g, e2]
       · refine (slt_eq64 _ _).trans (Eq.trans ?_ (Option.some.inj hb)); rw [g, e2]
     · cases t
+  | orz d n =>
+    simp only [ytrans] at t
+    untr ⟨q, hq, p, hp, rfl⟩
+    have e : (v.gpr q ||| v.gpr p).toNat = s.get d ||| s.get n := by rw [BitVec.toNat_or, h.g hq, h.g hp]
+    refine ⟨_, by simp only [vexec, exec, execAlu, readSrc, Option.bind_some]; rfl, ?_⟩
+    simp only [Y.next]; rw [set_fl]
+    exact (h.fl (yes (by rw [beq_zero, e])) no).set hq e
+  | addz d k =>
+    simp only [ytrans] at t; split at t
+    · next hk =>
+      untr ⟨q, hq, rfl⟩
+      have e : (v.gpr q + (BitVec.ofNat 32 k).signExtend 64).toNat = (s.get d + k) % W64 := by rw [BitVec.toNat_add, h.g hq, imm_eq hk]
+      refine ⟨_, by simp only [vexec, exec, execAlu, readSrc, Option.bind_some]; rfl, ?_⟩
+      simp only [Y.next]; rw [set_fl]
+      exact (h.fl (yes (by rw [beq_zero, e])) no).set hq e
+    · cases t
   | muli d n k =>
     simp only [ytrans] at t; split at t
     · next hk =>

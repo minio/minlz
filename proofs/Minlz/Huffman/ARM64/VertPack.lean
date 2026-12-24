@@ -193,7 +193,7 @@ theorem hx_ok {b di : Nat} {s : St} (hw : w = 16 ∨ w = 64) (h2 : 2 ≤ d) (h7 
     s.getx (outs d)[i] j = vbyte w d (cod m0 S base) (b * (w * d) + di + (0 + i) * w + j) := by
   obtain ⟨-, len, tg⟩ := tags_ok d (by omega) h2
   have hi : i < d := by omega
-  have r := at_row (b := b) (wide hw) h2 h7 d16 lt hi hj
+  have r := at_row (b := b) (wide hw).fits h2 h7 d16 lt hi hj
   refine bt_ext fun t ht => ?_
   have tg := tg i hi t ht
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h, Option.getD_some] at tg

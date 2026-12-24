@@ -37,6 +37,18 @@ theorem Best.half {r X X' : Nat → Byte} {z w w2 : Nat} (h : Best r n z X w2) (
   · rcases o j hj with q | ⟨i, h1, q⟩
     · exact .inl q
     · rw [q]; exact h.one i h1
+/-- `d` more ranks, of which each is at most one of the first `w` places. -/
+theorem Best.more {r X Y : Nat → Byte} {c d z w : Nat} (h : Best r c z X w) (hw : w ≤ z) (up : ∀ i, c ≤ i → i < c + d → ∃ j, j < w ∧ (r i).toNat ≤ (Y j).toNat) (mono : ∀ j, j < w → (X j).toNat ≤ (Y j).toNat)
+    (one : ∀ j, j < z → Y j = X j ∨ ∃ i, i < c + d ∧ r i = Y j) : Best r (c + d) z Y w := by
+  refine ⟨fun i hi => ?_, fun j hj => ?_⟩
+  · by_cases q : i < c
+    · obtain ⟨j, h1, h2⟩ := h.up i q; exact ⟨j, h1, Nat.le_trans h2 (mono j h1)⟩
+    · exact up i (by omega) hi
+  · rcases one j hj with q | q
+    · rw [q]; exact (h.one j hj).imp_right fun ⟨i, h1, h2⟩ => ⟨i, by omega, h2⟩
+    · exact .inr q
+theorem low_res {rt v : Nat} (h : v < 256) : lower 1 rt (v % 256) % 256 = v := by
+  have := lower_mod (w := 1) (d := rt) (v := v % 256) (by omega); rw [show 256 ^ 1 = 256 from rfl] at this; omega
 /-- The end: the ranks are at `D`, and the result is the largest of them. -/
 theorem Best.left {m X : Nat → Byte} {z rt : Nat} (h : Best (rank m0 S T) n z X 1) (hz : 0 < z) (st : m = put m0 D n (rank m0 S T)) (e : rt % 256 = (X 0).toNat) : Left D S T n m0 m rt := by
   have a : ∀ i, i < n → m (D + i) = rank m0 S T i := fun i hi => by rw [st, put, ite_eq_left (by omega), Nat.add_sub_cancel_left]

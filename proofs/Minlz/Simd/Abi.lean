@@ -138,7 +138,7 @@ theorem Pre.fixed (p : Pre mem rd wr P a tabs) {sp vec : Nat} {sym : Nat → Opt
   have ht : (a.tok, a.n + 8) ∈ a.bufs mem ++ tabs := by simp [Call.bufs]
   have t1 := p.bhi _ ht; have t2 := p.bP _ ht
   simp only [Apart] at t2
-  refine ⟨⟨by simp only [lay]; omega, by simp [lay], by simp [lay, Lay.low], h, hv, Nat.zero_le _⟩, ⟨dhi, by simp only [world]; omega, shi⟩, by simp only [lay]; omega, by simp [lay, Lay.low], ?_, ?_, ?_, fun _ => ?_, fun _ => ?_, by simp [lay],
+  refine ⟨⟨by simp only [lay]; omega, by simp [lay], by simp [lay, Lay.low], h, hv, Nat.zero_le _⟩, ⟨dhi, by simp only [world]; omega, shi⟩, by simp only [lay]; omega, by simp [lay, Lay.low], fun _ => ?_, ?_, ?_, fun _ => ?_, fun _ => ?_, by simp [lay],
     by simp only [lay, Lay.low, world, ite_true]; omega, by simp only [lay, Lay.low, world, ite_true]; omega, fun _ => by simp only [lay, Lay.low, world, ite_true]; omega, ?_, fun h => absurd h (Nat.lt_irrefl 0), fun h => absurd h (by simp [lay]), rfl⟩
   · rw [hr]; exact List.mem_append_left _ (List.mem_map.2 ⟨_, ht, by simp [world]⟩)
   · rw [hr]; exact List.mem_append_right _ (by simp [lay])

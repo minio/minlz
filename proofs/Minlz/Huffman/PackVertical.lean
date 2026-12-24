@@ -15,9 +15,13 @@ set_option hygiene false in
 macro "conc" : tactic => `(tactic| (
   obtain rfl | rfl | rfl | rfl | rfl | rfl : d = 2 ∨ d = 3 ∨ d = 4 ∨ d = 5 ∨ d = 6 ∨ d = 7 := by omega
   all_goals rcases hw with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩))
-theorem at_row {b di q j : Nat} (hw : Wide w z) (h2 : 2 ≤ d) (h7 : d ≤ 7) (dz : di % z = 0) (lt : di < w) (hq : q < d) (hj : j < z) :
+/-- `Wide`, or all 64 lanes. -/
+def Fits (w z : Nat) : Prop := w = 16 ∧ z = 16 ∨ w = 64 ∧ (z = 16 ∨ z = 32 ∨ z = 64)
+theorem Wide.fits (h : Wide w z) : Fits w z := by unfold Wide at h; unfold Fits; omega
+theorem at_row {b di q j : Nat} (hw : Fits w z) (h2 : 2 ≤ d) (h7 : d ≤ 7) (dz : di % z = 0) (lt : di < w) (hq : q < d) (hj : j < z) :
     (b * (w * d) + di + q * w + j) / (w * d) = b ∧ (b * (w * d) + di + q * w + j) % (w * d) / w = q ∧ (b * (w * d) + di + q * w + j) % w = di + j := by
-  conc <;> refine ⟨?_, ?_, ?_⟩ <;> omega
+  obtain rfl | rfl | rfl | rfl | rfl | rfl : d = 2 ∨ d = 3 ∨ d = 4 ∨ d = 5 ∨ d = 6 ∨ d = 7 := by omega
+  all_goals rcases hw with ⟨rfl, rfl⟩ | ⟨rfl, rfl | rfl | rfl⟩ <;> refine ⟨?_, ?_, ?_⟩ <;> omega
 theorem Dom.store {b di q i : Nat} (hw : Wide w z) (h2 : 2 ≤ d) (h7 : d ≤ 7) (dz : di % z = 0) (lt : di < w) (hq : q < d) (h : Dom w d z b di (q + 1) i) :
     Dom w d z b di q i ∨ b * (w * d) + di + q * w ≤ i ∧ i < b * (w * d) + di + q * w + z := by
   unfold Dom at *; conc <;> omega

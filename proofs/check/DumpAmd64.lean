@@ -121,3 +121,11 @@ open Minlz.Huffman Minlz.Huffman.AMD64 in
   dump (p ++ "partRightAVX2Asm") reprStr PartRight.Lab.all (partLay 5) PartRight.code
   dump (p ++ "partNoneAVX2Asm") reprStr PartNone.Lab.all (partLay 4) PartNone.code
   dump (p ++ "packAVX2Asm") reprStr Pack.Lab.all (encLay 0 8 0 32 6 false encSym) Pack.code
+open Minlz.Huffman.AVX512 in
+#eval do
+  let p := "internal/pivco/kernel."
+  dump (p ++ "gatherAsm") reprStr Gather.Lab.all (encLay512 4 true fun _ => none) Gather.code
+  dump (p ++ "partFullAsm") reprStr PartFull.Lab.all (encLay512 5 true fun _ => none) PartFull.code
+  dump (p ++ "partRightAsm") reprStr PartRight.Lab.all (encLay512 5 true fun _ => none) PartRight.code
+  dump (p ++ "partNoneAsm") reprStr PartNone.Lab.all (encLay512 4 true fun _ => none) PartNone.code
+  dump (p ++ "packAsm") reprStr Pack.Lab.all (encLay512 6 false packSym512) Pack.code

@@ -58,12 +58,7 @@ amd64 encodeFastBlockDictBAsm4K
 amd64 encodeFastBlockDictBAsm64K
 amd64 encodeFastBlockSIMDPhrasesAsm
 amd64 encodeFastBlockSIMDPhrasesAsm64K
-amd64 internal/pivco/kernel.gatherAsm
 amd64 internal/pivco/kernel.histAsm
-amd64 internal/pivco/kernel.packAsm
-amd64 internal/pivco/kernel.partFullAsm
-amd64 internal/pivco/kernel.partNoneAsm
-amd64 internal/pivco/kernel.partRightAsm
 amd64 matchLen
 amd64 packBitsAVX2
 amd64 packBitsSSE2

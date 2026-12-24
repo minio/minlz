@@ -248,6 +248,8 @@ def ytrans (L : Lay) : Y → Option VI
   | .tst _ _ _ => none
   | .cmov c d a => do some (.vg (.cmov (← ctrans c) (← reg d) (.mem (← adr a))))
   | .subs d k => do if ((BitVec.ofNat 32 k).signExtend 64).toNat = k then some (.vg (.alu .sub (← reg d) (.imm (BitVec.ofNat 32 k)))) else none
+  | .orz d n => do some (.vg (.alu .or (← reg d) (.reg (← reg n))))
+  | .addz d k => do if k < 2147483648 then some (.vg (.alu .add (← reg d) (.imm (BitVec.ofNat 32 k)))) else none
   | .muli d n k => do if k < 2147483648 then some (.vg (.imul3 (← reg d) (← reg n) (BitVec.ofNat 32 k))) else none
   | .shr d k => do if 1 ≤ k ∧ k ≤ 63 then some (.vg (.shift .shr (← reg d) k)) else none
   | .shq z k d a => do if k < 64 then some (.vg (.vop (.vshift .psrlq (← vlen z) (← xreg d) (← xreg a) (BitVec.ofNat 8 k)))) else none

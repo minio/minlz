@@ -486,6 +486,8 @@ def lines(A,b):
         c=A.jcc(o,a)
         # An `add` of arm64 that comes between a compare and what reads its flags: the machine's `add` leaves them undefined, and `lea` keeps them.
         if isinstance(A,Arm64) and o=='ADD' and re.fullmatch(r'R\d+',a[0]) and b[j+1][0]=='CSEL': r.append(f'.i (.lea .q {A.reg(a[-1])} ⟨{A.reg(a[1])}, some {A.reg(a[0])}, 0, 0, .x1⟩)')
+        elif isinstance(A,Kernel512) and o=='ORQ' and b[j+1][0] in('JZ','JEQ'): r.append(f'.i (.avx2 (.orz {A.reg(a[1])} {A.reg(a[0])}))')
+        elif isinstance(A,Kernel512) and o=='ADDQ' and a[0][0]=='$' and b[j+1][0] in('JZ','JEQ'): r.append(f'.i (.avx2 (.addz {A.reg(a[1])} {num(a[0])}))')
         elif c: r.append(f'.jcc {c[0]} .{c[1]}')
         elif o=='JMP': r.append(f'.jmp .{a[0]}')
         elif o=='RET': r.append('.ret')

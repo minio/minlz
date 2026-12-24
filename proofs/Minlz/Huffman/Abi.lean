@@ -138,7 +138,7 @@ theorem Pre.fixed (p : Pre mem rd wr fr low P a tabs) (ok : (lay slots sp vec sy
   have t1 := p.bhi _ m1; have t2 := p.bP _ m1
   have hr := p.rd; have hw := p.wr
   dsimp only at t1 t2
-  refine ⟨ok, ⟨dhi, t1, ahi⟩, by simp only [lay]; omega, by rw [hl]; exact plo, ?_, ?_, ?_, fun _ => ?_, fun _ => ?_,
+  refine ⟨ok, ⟨dhi, t1, ahi⟩, by simp only [lay]; omega, by rw [hl]; exact plo, fun _ => ?_, ?_, ?_, fun _ => ?_, fun _ => ?_,
     fun h => ?_, by rw [hl]; simp only [lay]; omega, by rw [hl]; simp only [lay]; omega, fun _ => by rw [hl]; simp only [lay]; omega, ?_,
     fun h => absurd h (Nat.lt_irrefl 0), fun h => absurd h (by simp [lay]), rfl⟩
   · rw [hr]; exact List.mem_append_left _ (List.mem_map.2 ⟨_, m1, by simp⟩)

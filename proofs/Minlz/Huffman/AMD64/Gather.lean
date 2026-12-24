@@ -277,8 +277,6 @@ theorem half_ok {c' : List (Ln Lab)} {r : Nat → Byte} {w w2 : Nat} (e2 : w2 = 
         · exact .inr ⟨j, by omega, rfl⟩
         · exact .inl rfl
     · exact .inl (ite_eq_right c)
-theorem low_res {rt v : Nat} (h : v < 256) : lower 1 rt (v % 256) % 256 = v := by
-  have := lower_mod (w := 1) (d := rt) (v := v % 256) (by omega); rw [show 256 ^ 1 = 256 from rfl] at this; omega
 theorem vmax_ok (I : In W D S T n) (n32 : 32 ≤ n) : ∀ (μ : Nat) {c : Nat} {s : St}, n - c = μ → c % 32 = 0 → c + 32 ≤ n → Ranks D S T n m0 s → s.r12 = c → s.r13 = n - 32 → Part (rank m0 S T) n s.x0 c →
     Run code W (fun t => Left D S T n m0 t.m t.rt) (code .gathervmax) s := by
   intro μ

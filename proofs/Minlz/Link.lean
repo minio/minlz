@@ -278,7 +278,7 @@ structure Fixed (W : World) (L : Lay) (P : Nat) (rd wr : List Region) : Prop whe
   hi : W.hi < 281474976710656 ∧ W.shi < 281474976710656 ∧ W.thi < 281474976710656
   top : P + L.ret + 8 < 9223372036854775808
   low : L.low ≤ P
-  src : ⟨BitVec.ofNat 64 W.slo, W.shi - W.slo⟩ ∈ rd
+  src : W.slo < W.shi → ⟨BitVec.ofNat 64 W.slo, W.shi - W.slo⟩ ∈ rd
   args : ⟨BitVec.ofNat 64 P, L.args⟩ ∈ rd
   dst : ⟨BitVec.ofNat 64 W.lo, W.hi - W.lo⟩ ∈ wr
   tab : W.tlo < W.thi → ⟨BitVec.ofNat 64 W.tlo, W.thi - W.tlo⟩ ∈ wr
@@ -324,7 +324,7 @@ theorem MRel.ld (h : MRel W L P mem m rt sl) (X : Fixed W L P rd wr) {a : Addr} 
       exact ⟨⟨_, List.mem_append_right _ (x5 (by omega)), by simp only [Region.Contains]; bv_omega⟩, by omega, by omega⟩
     · obtain ⟨y1, y2, y3⟩ := a5 (by omega)
       exact ⟨⟨_, List.mem_append_right _ y1, by simp only [Region.Contains]; bv_omega⟩, by omega, by omega⟩
-    · exact ⟨⟨_, List.mem_append_left _ x1, by simp only [Region.Contains]; bv_omega⟩, by omega, by omega⟩
+    · exact ⟨⟨_, List.mem_append_left _ (x1 (by omega)), by simp only [Region.Contains]; bv_omega⟩, by omega, by omega⟩
     · obtain ⟨⟨r, y1, y2⟩, y3, y4⟩ := a4 _ _ o1 hw
       rw [BitVec.ofNat_toNat, BitVec.setWidth_eq] at y2
       exact ⟨⟨r, List.mem_append_left _ y1, y2⟩, y3, y4⟩

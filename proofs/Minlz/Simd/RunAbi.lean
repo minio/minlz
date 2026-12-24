@@ -124,7 +124,7 @@ theorem Pre.fixed (p : Pre mem rd wr fr low P a tabs) (ok : (lay slots sp vec sy
   have ht : (a.tok, a.cap.tok) ∈ a.bufs ++ tabs := by simp [Call.bufs]
   have t1 := p.bhi _ ht; have t2 := p.bP _ ht
   dsimp only at t1 t2
-  refine ⟨ok, ⟨dhi, t1, shi⟩, by simp only [lay]; omega, by rw [hl]; exact plo, ?_, ?_, ?_, fun _ => ?_, fun _ => ?_, fun h => ?_,
+  refine ⟨ok, ⟨dhi, t1, shi⟩, by simp only [lay]; omega, by rw [hl]; exact plo, fun _ => ?_, ?_, ?_, fun _ => ?_, fun _ => ?_, fun h => ?_,
     by rw [hl]; simp only [lay]; omega, by rw [hl]; simp only [lay]; omega, fun _ => by rw [hl]; simp only [lay]; omega, ?_, fun _ => ⟨?_, chi, by rw [hl]; simp only [lay]; omega⟩, fun h => absurd h (by simp [lay]), rfl⟩
   · rw [hr]; exact List.mem_append_left _ (List.mem_map.2 ⟨_, ht, by simp⟩)
   · rw [hr]; exact List.mem_append_right _ (by simp [lay])

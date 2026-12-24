@@ -105,8 +105,8 @@ class Amd64:
         if m and p==f'{m[1]}{m[3]},{m[2]}': return ok('test, operands swapped')
         # Without a mask, the size of the elements makes no difference to a move, and the upper half of a register need not be read.
         if '{' not in p and re.sub(r'^vmovdqu(32|64)? ','vmovdqu64 ',g)==p: return ok('vmovdqu, other sizes of elements')
-        m=re.fullmatch(r'vextracti128 \$0x1,%ymm(\d+),(%xmm\d+)',g)
-        if m and p==f'vextracti32x4 $0x1,%zmm{m[1]},{m[2]}': return ok('vextracti128, vextracti32x4')
+        m=re.fullmatch(r'vextracti(?:128|32x4) \$0x1,%ymm(\d+),(%xmm\d+)',g)
+        if m and p==f'vextracti32x4 $0x1,%zmm{m[1]},{m[2]}': return ok('vextracti128 or vextracti32x4 from ymm, vextracti32x4 from zmm')
         return False
     def ins(s,a,k,r):
         t=s.M[a]

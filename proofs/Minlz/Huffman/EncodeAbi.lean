@@ -61,19 +61,25 @@ theorem Given.wrote (p : Given mem rd wr fr low P args out writes reads) (k : Na
     exact ⟨by decide, fun h => absurd h (by decide)⟩
 theorem getD_mem {l : List (Addr × Nat)} (h : 1 ≤ l.length) : l.getD 0 (0, 0) ∈ l := by
   cases l with | nil => simp at h | cons a l => simp
-theorem Given.fixed (p : Given mem rd wr fr low P args out writes reads) (hw : 1 ≤ writes.length ∧ writes.length ≤ 3) (hr : 1 ≤ reads.length) {tab : Nat → Addr} {sym : Nat → Option String}
+/-- And of the first that is only read. -/
+theorem Given.read (p : Given mem rd wr fr low P args out writes reads) : (reads.getD 0 (0, 0)).1.toNat + (reads.getD 0 (0, 0)).2 < 2 ^ 48 ∧ (0 < (reads.getD 0 (0, 0)).2 → reads.getD 0 (0, 0) ∈ reads) := by
+  cases reads with
+  | nil => exact ⟨by decide, fun h => absurd h (by decide)⟩
+  | cons b l => exact ⟨p.hi _ (List.mem_append_right _ (by simp)), fun _ => by simp⟩
+theorem Given.fixed (p : Given mem rd wr fr low P args out writes reads) (hw : 1 ≤ writes.length ∧ writes.length ≤ 3) {tab : Nat → Addr} {sym : Nat → Option String}
     (ok : (encLay slots sp arr vec args.length out sym).Ok) (hl : (encLay slots sp arr vec args.length out sym).low = low) (hf : 0 < slots → (⟨P - BitVec.ofNat 64 low, 8 * slots⟩ : Region) ∈ fr) :
     Asm.Fixed (encWorld mem P writes reads tab arr) (encLay slots sp arr vec args.length out sym) P.toNat rd wr := by
   have phi := p.phi; have plo := p.plo
-  have w0 := getD_mem hw.1; have r0 := getD_mem hr
-  have b0 := (p.wrote 0).1; have b1 := p.wrote 1; have b2 := p.wrote 2; have c0 := p.hi _ (List.mem_append_right _ r0)
-  have o0 := p.own _ (List.mem_append_left _ w0); have q0 := p.own _ (List.mem_append_right _ r0)
+  have w0 := getD_mem hw.1
+  have b0 := (p.wrote 0).1; have b1 := p.wrote 1; have b2 := p.wrote 2; obtain ⟨c0, r0⟩ := p.read
+  have o0 := p.own _ (List.mem_append_left _ w0); have q0 : (reads.getD 0 (0, 0)).1.toNat + (reads.getD 0 (0, 0)).2 + low ≤ P.toNat ∨ P.toNat + (8 * args.length + 8) ≤ (reads.getD 0 (0, 0)).1.toNat := by
+    cases reads with | nil => exact .inl (by simpa using plo) | cons b l => exact p.own b (List.mem_append_right _ (by simp))
   have o1 := fun h => p.own _ (List.mem_append_left _ (b1.2 h)); have o2 := fun h => p.own _ (List.mem_append_left _ (b2.2 h))
   have inw : ∀ b ∈ writes, (⟨BitVec.ofNat 64 b.1.toNat, b.1.toNat + b.2 - b.1.toNat⟩ : Region) ∈ wr := fun b hb => by
     rw [p.wr, Nat.add_sub_cancel_left, BitVec.ofNat_toNat, BitVec.setWidth_eq]; exact List.mem_append_left _ (List.mem_append_left _ (List.mem_map.2 ⟨b, hb, rfl⟩))
   refine ⟨ok, ⟨b0, c0, b1.1⟩, by dsimp only; omega, by rw [hl]; exact plo,
-    ?_, ?_, inw _ w0, fun h => inw _ (b1.2 (by dsimp only at h; omega)), fun h => ?_, fun h => ?_, ?_, ?_, fun h => ?_, ?_, fun h => ⟨inw _ (b2.2 (by dsimp only at h; omega)), b2.1, ?_⟩, fun h => absurd h (by simp), rfl⟩
-  · dsimp only; rw [p.rd, Nat.add_sub_cancel_left, BitVec.ofNat_toNat, BitVec.setWidth_eq]; exact List.mem_append_left _ (List.mem_map.2 ⟨_, r0, rfl⟩)
+    fun h => ?_, ?_, inw _ w0, fun h => inw _ (b1.2 (by dsimp only at h; omega)), fun h => ?_, fun h => ?_, ?_, ?_, fun h => ?_, ?_, fun h => ⟨inw _ (b2.2 (by dsimp only at h; omega)), b2.1, ?_⟩, fun h => absurd h (by simp), rfl⟩
+  · dsimp only; rw [p.rd, Nat.add_sub_cancel_left, BitVec.ofNat_toNat, BitVec.setWidth_eq]; exact List.mem_append_left _ (List.mem_map.2 ⟨_, r0 (by dsimp only at h; omega), rfl⟩)
   · rw [p.rd]; exact List.mem_append_right _ (by simp)
   · have h : out = true := h
     rw [p.wr, ite_eq_left h]; refine List.mem_append_left _ (List.mem_append_right _ (List.mem_singleton.2 ?_))
@@ -134,12 +140,12 @@ theorem Given.leaves (p : Given mem rd wr fr low P args out writes reads) {tab :
 /-- A function that does this on the proof's machine does it on the CPU. -/
 theorem Given.runs {C : Cpu} (K : C.Link) {v : C.State} {L : Lay} {sym : Nat → Option String} (hL : L = encLay slots sp arr vec args.length out sym)
     (p : Given (C.mem v) (C.rd v) (C.wr v) (L.frame (C.sp v)) L.low (C.sp v + BitVec.ofNat 64 L.sp) args out writes reads)
-    (hw : 1 ≤ writes.length ∧ writes.length ≤ 3) (hr : 1 ≤ reads.length) {Lab : Type} {code : Lab → List (Ln Lab)} {entry : Lab} (all : K.Whole L code) (hsp : (C.sp v).toNat + L.sp < 2 ^ 64)
+    (hw : 1 ≤ writes.length ∧ writes.length ≤ 3) {Lab : Type} {code : Lab → List (Ln Lab)} {entry : Lab} (all : K.Whole L code) (hsp : (C.sp v).toNat + L.sp < 2 ^ 64)
     {tab : Nat → Addr} (hs : ∀ k n, sym k = some n → C.syms v n = tab k) {Q : (Nat → Byte) → Nat → Prop}
     (r : ∀ s : St, s.m = flat (C.mem v) → Run code (encWorld (C.mem v) (C.sp v + BitVec.ofNat 64 L.sp) writes reads tab arr) (fun t => Q t.m t.rt) (code entry) s) (ok : L.Ok) (n : slots ≤ arr + 13 := by decide) :
     C.Runs L code (fun t => Leaves (C.mem v) (C.mem t) (L.frame (C.sp v)) (C.sp v + BitVec.ofNat 64 L.sp) args writes Q ∧ C.Kept v t) entry v := by
   subst hL
   have fr := fun h => Asm.Lay.in_frame (L := encLay slots sp arr vec args.length out sym) (sp := C.sp v) rfl (Nat.zero_le _) h
   exact K.mono (fun _ ⟨⟨_, _, q, h⟩, e⟩ => ⟨p.leaves rfl ok.slots fr q.1 q.2 h, e⟩)
-    (K.run all n rfl hsp (p.fixed hw hr ok rfl fr) (p.mrel rfl) (fun k n e => by rw [hs k n e]) fun s h _ => r s h)
+    (K.run all n rfl hsp (p.fixed hw ok rfl fr) (p.mrel rfl) (fun k n e => by rw [hs k n e]) fun s h _ => r s h)
 end Minlz.Huffman

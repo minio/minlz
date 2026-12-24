@@ -132,7 +132,7 @@ inductive Zf
   | sadbw
   /-- `VPMOVZXBD zmm, xmm` and `VPMOVZXBW zmm, ymm` -/
   | zxbd | zxbw
-  /-- `VEXTRACTI32X4 xmm, zmm, imm8` (and `VEXTRACTI128 xmm, ymm, 1`), with `len` 128, and `VEXTRACTI64X4 ymm, zmm, imm8`, with 256. -/
+  /-- `VEXTRACTI32X4 xmm, zmm, imm8` (and `VEXTRACTI32X4` and `VEXTRACTI128 xmm, ymm, 1`), with `len` 128, and `VEXTRACTI64X4 ymm, zmm, imm8`, with 256. -/
   | extract (len n : Nat)
   /-- `VPSHUFD xmm1, xmm2, imm8` -/
   | shufd (n : BitVec 8)

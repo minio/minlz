@@ -62,7 +62,7 @@ theorem Ren.inj (ρ : Ren) {a b : R} : ρ.to a = ρ.to b ↔ a = b :=
   | .bin f z d a b => .bin f z d a b | .binm f z d a m => .binm f z d a (m.ren ρ) | .shi l z k d a => .shi l z k d a | .blend z d m a b => .blend z d m a b
   | .ldq d a => .ldq d (a.ren ρ) | .sto w a n => .sto w (a.ren ρ) n | .ins d a m => .ins d a (m.ren ρ) | .bcd d a => .bcd d (a.ren ρ) | .getq d n => .getq (ρ d) n
   | .ror d n k => .ror (ρ d) (ρ n) k | .popc d n => .popc (ρ d) (ρ n) | .bzl d n m => .bzl (ρ d) (ρ n) (ρ m) | .andl d k => .andl (ρ d) k | .bit n k => .bit (ρ n) k
-  | .tst w a k => .tst w (ρ a) k | .cmov c d a => .cmov (c.ren ρ) (ρ d) (a.ren ρ) | .subs d k => .subs (ρ d) k | .muli d n k => .muli (ρ d) (ρ n) k | .shr d k => .shr (ρ d) k
+  | .tst w a k => .tst w (ρ a) k | .cmov c d a => .cmov (c.ren ρ) (ρ d) (a.ren ρ) | .subs d k => .subs (ρ d) k | .addz d k => .addz (ρ d) k | .orz d n => .orz (ρ d) (ρ n) | .muli d n k => .muli (ρ d) (ρ n) k | .shr d k => .shr (ρ d) k
   | .shq z k d a => .shq z k d a | .shb k d a => .shb k d a | .perm k d a => .perm k d a | .wide d m => .wide d (m.ren ρ) | .sth a n => .sth (a.ren ρ) n
   | .getd d n => .getd (ρ d) n | .mask d n => .mask (ρ d) n | .hi d n => .hi (ρ d) (ρ n) | .notl d => .notl (ρ d) | .xorl d k => .xorl (ρ d) k | .addw d x k o => .addw (ρ d) (ρ x) k o | .sta o n => .sta o n
 @[reducible] def I.ren (ρ : R → R) : I → I

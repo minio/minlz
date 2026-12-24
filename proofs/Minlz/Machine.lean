@@ -147,8 +147,8 @@ inductive Y
   | bit (n : R) (k : Nat) | tst (w : Nat) (a : R) (k : Nat)
   /-- `d :=` 8 bytes of memory if `c` holds. They are read if not, too. -/
   | cmov (c : Cond) (d : R) (a : Adr)
-  /-- `d := d - k`, which sets the flags of signed numbers too; `d := n * k`; and `d := d / 2^k`, which sets the zero flag. -/
-  | subs (d : R) (k : Nat) | muli (d n : R) (k : Nat) | shr (d : R) (k : Nat)
+  /-- `d := d - k`, which sets the flags of signed numbers too; `d := d + k`, `d := d or n` and `d := d / 2^k`, which set the zero flag; and `d := n * k`. -/
+  | subs (d : R) (k : Nat) | addz (d : R) (k : Nat) | orz (d n : R) | muli (d n : R) (k : Nat) | shr (d : R) (k : Nat)
   /-- What the encoders have besides. `d := a / 2^k`, 8 bytes at a time; the low 16 bytes, `k` places further down, with zeros above; 8 bytes at a time, those
   whose numbers are the digits of `k` to the base 4; 16 bytes of memory, as numbers of 2 bytes; and a store of the high half. -/
   | shq (z k : Nat) (d a : X) | shb (k : Nat) (d a : X) | perm (k : Nat) (d a : X) | wide (d : X) (m : Adr) | sth (a : Adr) (n : X)
@@ -517,7 +517,7 @@ def Yf.op (x y : Nat → Byte) : Yf → Nat → Byte
   | .mad2 => lanes 4 fun i => ((sgn 16 (lane 2 x (2 * i)) * sgn 16 (lane 2 y (2 * i)) + sgn 16 (lane 2 x (2 * i + 1)) * sgn 16 (lane 2 y (2 * i + 1))) % W32).toNat
 /-- The steps that have to do with registers for numbers only, and the flags. The code with AVX-512 has these too. -/
 def Y.plain : Y → Bool
-  | .ror .. | .popc .. | .bzl .. | .andl .. | .bit .. | .tst .. | .cmov .. | .subs .. | .muli .. | .shr .. | .hi .. | .notl .. | .xorl .. => true
+  | .ror .. | .popc .. | .bzl .. | .andl .. | .bit .. | .tst .. | .cmov .. | .subs .. | .addz .. | .orz .. | .muli .. | .shr .. | .hi .. | .notl .. | .xorl .. => true
   | _ => false
 @[reducible] def Y.next (s : St) : Y → St
   | .bin f z d a b => s.setx d fun j => if j < z then f.op (s.getx a) (s.getx b) j else 0
@@ -537,6 +537,8 @@ def Y.plain : Y → Bool
   | .tst _ a k => s.fl (some (decide (s.get a &&& k = 0))) none
   | .cmov c d a => s.set d (if holds s c = some true then le s.m (s.ea a) 8 else s.get d)
   | .subs d k => (s.set d ((((s.get d : Int) - k) % W64).toNat)).fl (some (decide (s.get d = k))) (some (decide (s.get d < k))) (Sz.q.slt (s.get d) k)
+  | .addz d k => (s.set d ((s.get d + k) % W64)).fl (some (decide ((s.get d + k) % W64 = 0))) none
+  | .orz d n => (s.set d (s.get d ||| s.get n)).fl (some (decide (s.get d ||| s.get n = 0))) none
   | .muli d n k => (s.set d (s.get n * k % W64)).fl none none
   | .shr d k => (s.set d (s.get d / 2 ^ k)).fl (some (decide (s.get d / 2 ^ k = 0))) none
   | .shq z k d a => s.setx d fun j => if j < z then lanes 8 (fun i => lane 8 (s.getx a) i / 2 ^ k) j else 0
