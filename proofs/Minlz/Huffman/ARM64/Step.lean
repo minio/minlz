@@ -5,13 +5,6 @@ open Minlz.Asm
 set_option linter.unusedSimpArgs false
 variable {W : World} {A : Adrs} {P : Prog} {ops : List Op} {k : Nat} {m0 m : Nat → Byte} {Q : St → Prop} {o : Op}
 
-/-- What comes after a step, which the code may only go on from if it is fine: it wrote its values, and these are right if its children were out of the way. -/
-abbrev Did (W : World) (Q : St → Prop) (A : Adrs) (P : Prog) (n k : Nat) (m : Nat → Byte) (o : Op) : Prop :=
-  o.Fine P → ∀ v, (o.Clear P → ∀ j, j < o.k → v j = o.val P (inner A m) j) → Goes W Q A P n k (put m (o.at A) o.k v)
-/-- What comes after a step that is not. -/
-abbrev Fails (W : World) (Q : St → Prop) (A : Adrs) (P : Prog) (n k : Nat) (m0 : Nat → Byte) (o : Op) : Prop :=
-  ¬ o.Fine P → ∀ u, Fixed A P n k u → Kept W m0 u.m → Run code W Q (code .fail) u
-
 /-- The registers once the kind of the step is known. -/
 structure Begun (A : Adrs) (P : Prog) (n k : Nat) (m : Nat → Byte) (o : Op) (s : St) : Prop where
   F : Fixed A P n k s
@@ -22,19 +15,10 @@ structure Begun (A : Adrs) (P : Prog) (n k : Nat) (m : Nat → Byte) (o : Op) (s
   r12 : s.r12 = o.bm
   m : s.m = m
 
-/-- Bounds of a step's numbers. -/
-theorem _root_.Minlz.Huffman.Rec.lt {m : Nat → Byte} {x : Nat} (R : Rec m x o) :
-    o.kind < 256 ∧ o.flags < 256 ∧ o.d < 256 ∧ o.p < 256 ∧ o.q < 256 ∧ o.k < 4294967296 ∧ o.bm < 4294967296 ∧ o.out < 4294967296 ∧ o.l < 4294967296 ∧ o.r < 4294967296 := by
-  have a := fun x => le_lt m x 1; have b := fun x => le_lt m x 4
-  have := R.kind ▸ a _; have := R.flags ▸ a _; have := R.d ▸ a _; have := R.p ▸ a _; have := R.q ▸ a _
-  have := R.k ▸ b _; have := R.bm ▸ b _; have := R.out ▸ b _; have := R.l ▸ b _; have := R.r ▸ b _
-  omega
-
 /-- One of the step's numbers, where the code loads it. -/
 theorem fld (E : Env W A P ops m0) (K : Kept W m0 m) (hk : k < ops.length) {n i w v y : Nat} {s : St} (F : Fixed A P n k s) (h : le m0 (A.ops + 32 * k + i) w = v)
-    (hi : i + w ≤ 32) (hy : y = s.f4 + i) : W.ro y w ∧ le m y w = v := by
-  have q : W.ro y w := E.opsro _ _ (by rw [hy, F.f4]; omega) (by rw [hy, F.f4]; omega)
-  exact ⟨q, by rw [E.le K q, hy, F.f4]; exact h⟩
+    (hi : i + w ≤ 32) (hy : y = s.f4 + i) : W.ro y w ∧ le m y w = v :=
+  E.fld K hk h hi (by rw [hy, F.f4])
 
 /-- The step with the values that are in the block. -/
 theorem copy_ok (E : Env W A P ops m0) (K : Kept W m0 m) (hk : k < ops.length) (R : Rec m0 (A.ops + 32 * k) o) (fits : o.Fits P) (kd : o.kind = 6)
@@ -64,9 +48,8 @@ theorem copy_ok (E : Env W A P ops m0) (K : Kept W m0 m) (hk : k < ops.length) (
 
 /-- One of the numbers in Go's record of the arguments, where the code loads it. -/
 theorem argf (E : Env W A P ops m0) (K : Kept W m0 m) {n i v y : Nat} {s : St} (F : Fixed A P n k s) (h : le m0 (A.args + i) 8 = v)
-    (hi : i + 8 ≤ 104) (hy : y = s.f1 + i) : W.ro y 8 ∧ le m y 8 = v := by
-  have q : W.ro y 8 := E.argsro _ _ (by rw [hy, F.f1]; omega) (by rw [hy, F.f1]; omega)
-  exact ⟨q, by rw [E.le K q, hy, F.f1]; exact h⟩
+    (hi : i + 8 ≤ 104) (hy : y = s.f1 + i) : W.ro y 8 ∧ le m y 8 = v :=
+  E.argf K h hi (by rw [hy, F.f1])
 /-- Where the code for a kind of step is. -/
 def at_ : Nat → Lab | 0 => .vv | 1 => .cv | 2 => .cc | 3 => .v512 | 4 => .v128 | 5 => .nat | 6 => .copy | _ => .fail
 
@@ -94,7 +77,6 @@ theorem outarena_ok (E : Env W A P ops m0) (K : Kept W m0 m) (hk : k < ops.lengt
     have := f.2; rw [hkd] at this
     split at this <;> first | omega | exact this
 
-theorem and_one {n : Nat} : n &&& 1 = n % 2 := by simp [Nat.and_one_is_mod]
 /-- From the beginning of step `k` to the code for its kind. -/
 theorem next_ok (E : Env W A P ops m0) (K : Kept W m0 m) (hk : k < ops.length) (R : Rec m0 (A.ops + 32 * k) o) (b : Fails W Q A P ops.length k m0 o)
     (h : o.Fits P → o.kind < 7 → ∀ u, Begun A P ops.length k m o u → Run code W Q (code (at_ o.kind)) u) {s : St} (F : Fixed A P ops.length k s) (hm : s.m = m) :
@@ -137,6 +119,13 @@ theorem fail_ok (E : Env W A P ops m0) (K : Kept W m0 m) (hk : k < ops.length) {
   refine .ret (h _ rfl ?_)
   dsimp only; omega
 /-- All steps are done. -/
-theorem done_ok {s : St} (h : ∀ u : St, u.m = s.m → u.rt = 18446744073709551615 → Q u) : Run code W Q (code .ok) s := by
-  uc; xs; exact .ret (h _ rfl rfl)
+theorem done_ok (E : Env W A P ops m0) {s : St} (F : Fixed A P ops.length ops.length s) (h : ∀ u : St, u.m = s.m → u.rt = 18446744073709551615 → Q u) : Run code W Q (code .next) s := by
+  have f4 := F.f4; have g1 := F.g1; have top := E.top
+  uc; x1; xj c
+  · uc; xs; exact .ret (h _ rfl rfl)
+  · omega
+theorem more_ok (E : Env W A P ops m0) {s : St} (hk : k < ops.length) (F : Fixed A P ops.length k s) (h : ∀ u, Fixed A P ops.length (k + 1) u → u.m = s.m → Run code W Q (code .next) u) : Run code W Q (code .advance) s := by
+  have f4 := F.f4; have top := E.top
+  uc; x1
+  exact .jmp (h _ ⟨F.f1, by dsimp only; omega, F.g1, F.g2, F.t1⟩ rfl)
 end Minlz.Huffman.ARM64

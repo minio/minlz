@@ -125,6 +125,10 @@ theorem next_same {W : World} {s : St} {i : I} (o : ok W s i) {a : Nat} (h : ¬ 
     case st => simp only [next, N.next, (set_same _ _ _).2.2.2.1]; exact key o
     case std => exact key o
     all_goals simp only [next, N.next, (set_same _ _ _).2.2.2.1, setx_m, ldm_m]
+  case avx2 o' =>
+    cases o'
+    case sto => exact key o
+    all_goals simp only [next, Y.next, (set_same _ _ _).2.2.2.1, setx_m]
   case dec z d => cases z <;> simp only [next, (set_same _ _ _).2.2.2.1]
   all_goals simp only [next, (set_same _ _ _).2.2.2.1, setx_m]
 theorem Run.same {Lab : Type} {code : Lab → List (Ln Lab)} {W : World} {Q : St → Prop} {c s} (r : Run code W Q c s) :

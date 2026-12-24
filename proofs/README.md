@@ -28,9 +28,9 @@ they are given: not one byte past a buffer.
 - **The six encoders of SIMD blocks** without a dictionary: `encodeFastBlockSIMDAsm`, `encodeBlockSIMDAsm` and
   `encodeBetterBlockSIMDAsm`, and each with the suffix `64K`. If the operations written before a call decode to the input up to
   the current position, so do those after it, with every value in the range that the format allows.
-- **The decoder of Huffman blocks for arm64**, `execNEONAsm` in `internal/pivco/kernel`. Go code turns a block into a list of steps, and this runs
-  them. Whatever the list and the block say, it stays inside its buffers. If a step does not fit, or a bitmap has another number of
-  ones than the list says, it returns the number of the first such step. Otherwise it returns -1, and the output has the values that the steps give.
+- **The decoders of Huffman blocks for arm64 and AVX2**, `execNEONAsm` and `execAVX2Asm` in `internal/pivco/kernel`. Go code turns a block into a list of steps, and either of
+  these runs them. Whatever the list and the block say, they stay inside their buffers. If a step does not fit, or a bitmap has another number of
+  ones than the list says, the result is the number of the first such step. Otherwise it is -1, and the output has the values that the steps give.
 - **The functions that encode Huffman blocks for arm64**, `gatherNEONAsm`, `partFullNEONAsm`, `partRightNEONAsm`, `partNoneNEONAsm`,
   `vertPackNEONAsm` and `natPackNEONAsm` in the same package. They look up the rank of each byte, split ranks at a node of the coding tree, and pack
   codes. What they write is what the decoder reads back: its merge of the bitmap and the two halves gives the ranks again, and the codes are where it looks for them.
@@ -44,7 +44,7 @@ matter most:
 
 - the older loops for AVX-512, `simdExecAVX512` and those like it, and the functions that count for them. Go code still uses them for
   some blocks with a dictionary, and `simdRunAVX512` for all blocks without one;
-- the Huffman decoders for amd64, and the functions that encode Huffman blocks there;
+- the Huffman decoder for AVX-512, and the functions that encode Huffman blocks on amd64;
 - the other functions that decompress the streams of a SIMD block;
 - everything about dictionaries, and about searching.
 
@@ -116,7 +116,7 @@ both architectures. What is specific to an architecture is only that its instruc
 | `Minlz/Simd/AVX512` | The loops for AVX-512, which work out up to 64 operations at once and then copy. Their check of the room is that of the AVX2 loops, and so is its proof |
 | `Minlz/Simd/Count` | The functions that count. Each architecture has its own loops, and `Sums.lean` has the arithmetic on lanes that they share |
 | `Minlz/Simd/Encode` | The encoders of SIMD blocks: one proof for all levels and sizes and both architectures |
-| `Minlz/Huffman` | The Huffman decoder and encoder. What the merges, splits and packed codes are is in `Merge.lean`, `Unpack.lean`, `Part.lean` and `Pack.lean`, apart from the NEON code in `ARM64` |
+| `Minlz/Huffman` | The Huffman decoder and encoder. What the merges, splits and packed codes are is in `Merge.lean`, `Unpack.lean`, `Part.lean` and `Pack.lean`. The run over all steps of the decoder is in `Steps.lean`, and what its steps read and write in `Merging.lean`, `Vertical.lean` and `Natural.lean`: both architectures share these, and `AMD64` and `ARM64` have the proofs about their code |
 | `Minlz/Link.lean`, `LinkBits.lean`, `Bits.lean`, `Cpu.lean` | That the small model is a true picture of a CPU: what the two architectures share |
 | `Minlz/AMD64`, `Minlz/ARM64` | The rest of that for each architecture, in `Sim.lean`, and the theorems about its functions |
 

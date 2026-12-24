@@ -13,17 +13,6 @@ structure Copying (W : World) (A : Adrs) (P : Prog) (n k : Nat) (m : Nat → Byt
   g0 : c + s.g 0 % w = z
   m : s.m = put m a c f
 
-/-- What is copied. -/
-structure Source (W : World) (m : Nat → Byte) (a S z : Nat) (f : Nat → Byte) : Prop where
-  out : Out W a z
-  top : a + z < 281474976710656 ∧ S + z < 281474976710656
-  ro : ∀ x w, S ≤ x → x + w ≤ S + z → W.ro x w
-  val : ∀ j, j < z → m (S + j) = f j
-  apart : z = 0 ∨ S + z ≤ a ∨ a + z ≤ S
-theorem Source.at (h : Source W m a S z f) {c j : Nat} (hj : c + j < z) (hc : c ≤ z) : put m a c f (S + c + j) = f (c + j) := by
-  have := h.apart
-  rw [put_out (by omega), Nat.add_assoc, h.val _ hj]
-
 theorem copy1_ok (H : Source W m a S z f) (g : Goes W Q A P n k (put m a z f)) {s : St} (L : Copying W A P n k m a S c z 2 f s) : Run code W Q (code .copy1) s := by
   obtain ⟨F, ax, cx, g0, hm⟩ := L; have top := H.top
   uc; xj h

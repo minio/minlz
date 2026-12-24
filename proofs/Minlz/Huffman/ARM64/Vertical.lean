@@ -1,5 +1,5 @@
 import Minlz.Huffman.ARM64.Step
-import Minlz.Huffman.Unpack
+import Minlz.Huffman.Vertical
 /-! The Huffman decoder: vertical flat codes. Each number of bits has its own loop. They differ only in how they get the codes from the rows. -/
 namespace Minlz.Huffman.ARM64
 open Minlz.Asm
@@ -64,9 +64,6 @@ theorem looks_ok {K : Fin 26 → List (Ln Lab)} {c' : List (Ln Lab)} {tab : Byte
           rw [h4 x hx' j hj]; dsimp only; rw [q]
 
 /-! ### The loops -/
-/-- All values of the blocks before `b`, and of block `b` those in the first `di` lanes, are in memory. -/
-def Filled (A : Adrs) (o : Op) (w b di : Nat) (v m m' : Nat → Byte) : Prop :=
-  (∀ j, j < o.k → (j < 8 * w * b ∨ j < 8 * w * b + 8 * w ∧ j % w < di) → m' (o.at A + j) = v j) ∧ ∀ i, i < o.at A ∨ o.at A + o.k ≤ i → m' i = m i
 /-- The values of the codes, in 64 bytes or, for 7 bits, in 128. -/
 structure Table (d : Nat) (T : Nat → Byte) (V : Fin 26 → Nat → Byte) : Prop where
   v2 : ∀ j, j < 16 → V 2 j = T j
@@ -105,20 +102,10 @@ structure Vt (A : Adrs) (P : Prog) (n k : Nat) (m : Nat → Byte) (o : Op) (w : 
   tb : Table o.d T s.v
   v9 : ∀ j, s.v 9 j = BitVec.ofNat 8 (2 ^ o.d - 1)
   st : Filled A o w b di v m s.m
-/-- What all vertical steps have in common. `K` is the number of blocks. -/
-structure Flat (W : World) (A : Adrs) (P : Prog) (ops : List Op) (m0 m : Nat → Byte) (o : Op) (w K : Nat) : Prop where
-  E : Env W A P ops m0
-  kp : Kept W m0 m
-  fits : o.Fits P
-  hw : w = 16 ∨ w = 64
-  k : o.k = 8 * w * K
-  lt : o.k < 4294967296
-  d : o.d < 8
-  bm : o.bm + o.k * o.d / 8 ≤ P.blockLen
 def endI (L : Lab) : List (Ln Lab) := [.i (.add .q .di .di (.i 16)), .i (.cmp .q .di (.r .si)), .jcc .lt L, .i (.mov .q .di (.i 0)), .i (.add .q .cx .cx (.r .r10)), .i (.adds .ax .ax .si 3),
   .i (.neon (.subsl (.g 0) (.g 0) .si 3)), .jcc .ne L, .jmp .advance]
 /-- 8 rows of 16 values are stored. -/
-theorem Filled.more {m' : Nat → Byte} {l : List (Nat → Byte)} (hw : w = 16 ∨ w = 64) (F : Filled A o w b di v m m') (hl : l.length = 8) (d16 : di % 16 = 0) (lt : di < w) (hk : 8 * w * b + 8 * w ≤ o.k)
+theorem filled_more {m' : Nat → Byte} {l : List (Nat → Byte)} (hw : w = 16 ∨ w = 64) (F : Filled A o w b di v m m') (hl : l.length = 8) (d16 : di % 16 = 0) (lt : di < w) (hk : 8 * w * b + 8 * w ≤ o.k)
     (h : ∀ t (q : t < l.length) x, x < 16 → l[t] x = v (8 * w * b + t * w + (di + x))) : Filled A o w b (di + 16) v m (puts w l m' (o.at A + 8 * w * b + di)) := by
   refine ⟨fun j hj c => ?_, fun i hi => ?_⟩
   · by_cases c' : 8 * w * b ≤ j ∧ di ≤ j % w
@@ -129,13 +116,6 @@ theorem Filled.more {m' : Nat → Byte} {l : List (Nat → Byte)} (hw : w = 16 �
       rw [hl] at ht; rcases hw with rfl | rfl <;> omega
   · rw [puts_miss fun t ht => ?_, F.2 i hi]
     rw [hl] at ht; rcases hw with rfl | rfl <;> omega
-theorem Filled.next {m' : Nat → Byte} (hw : w = 16 ∨ w = 64) (F : Filled A o w b w v m m') : Filled A o w (b + 1) 0 v m m' :=
-  ⟨fun j hj c => F.1 j hj (by rcases hw with rfl | rfl <;> omega), F.2⟩
-theorem Filled.all {m' : Nat → Byte} (F : Filled A o w b 0 v m m') (h : o.k ≤ 8 * w * b) : m' = put m (o.at A) o.k v := by
-  funext i
-  by_cases c : i < o.at A ∨ o.at A + o.k ≤ i
-  · rw [put_out c, F.2 i c]
-  · rw [put, ite_eq_left (by omega), ← F.1 (i - o.at A) (by omega) (.inl (by omega)), show o.at A + (i - o.at A) = i by omega]
 /-- The values of 8 rows are in the registers. -/
 def Codes (w b di : Nat) (v : Nat → Byte) (V : Fin 26 → Nat → Byte) : Prop := ∀ t x, t < 8 → x < 16 → V (rg t) x = v (8 * w * b + t * w + (di + x))
 theorem vloop_ok {K : Nat} (H : Flat W A P ops m0 m o w K) {L : Lab} (g : Goes W Q A P n k (put m (o.at A) o.k v))
@@ -158,7 +138,7 @@ theorem vloop_ok {K : Nat} (H : Flat W A P ops m0 m o w K) {L : Lab} (g : Goes W
     congr 1 <;> ac_rfl
   rw [Nat.succ_mul] at cb
   refine strs_ok out top (by omega) (by omega) si (by omega) (by simp only [regs, List.length_cons, List.length_nil]; omega) fun r8' => ?_
-  have more := st.more hw (l := regs.map u.v) rfl d16 dl room fun t q x hx => by rw [List.getElem_map, rg_at]; exact c t x q hx
+  have more := filled_more hw st (l := regs.map u.v) rfl d16 dl room fun t q x hx => by rw [List.getElem_map, rg_at]; exact c t x q hx
   rw [← ax, ← r8] at more
   unfold endI
   x1; x1; xj h
@@ -181,7 +161,7 @@ theorem vloop_ok {K : Nat} (H : Flat W A P ops m0 m o w K) {L : Lab} (g : Goes W
 def adr (a w : Nat) : Nat → Nat | 0 => a | r + 1 => adr a w r + w
 theorem adr_eq {a w : Nat} : ∀ {r : Nat}, adr a w r = a + r * w | 0 => by simp [adr] | r + 1 => by rw [adr, adr_eq, Nat.succ_mul, Nat.add_assoc]
 /-- The rows can be read. -/
-theorem Flat.rows {K : Nat} {s : St} (H : Flat W A P ops m0 m o w K) (V : Vt A P n k m o w v T b di s) : (s.cx + s.di + 8 * s.si + 16 < 18446744073709551616 ∧ s.ax + s.di < 18446744073709551616) ∧
+theorem rows_ok {K : Nat} {s : St} (H : Flat W A P ops m0 m o w K) (V : Vt A P n k m o w v T b di s) : (s.cx + s.di + 8 * s.si + 16 < 18446744073709551616 ∧ s.ax + s.di < 18446744073709551616) ∧
     ∀ r, r < o.d → W.ro (adr (s.cx + s.di) s.si r) 16 ∧ ∀ j, j < 16 → s.m (adr (s.cx + s.di) s.si r + j) = row (o.region P) w o.d b (di + j) r := by
   obtain ⟨F, ax, cx, g0, gp, si, dh, d16, dl, r10, tb, v9, st⟩ := V
   have hw := H.hw; have hk := H.k; have lt := H.lt; have out := H.E.out H.fits; have bt := H.E.top; have bm := H.bm; have d8 := H.d; have ot := H.E.outTop H.fits
@@ -207,8 +187,6 @@ theorem lane1 {x : Nat → Byte} {j : Nat} : lane 1 x j = (x j).toNat := by simp
 theorem masked {a b : Byte} {d : Nat} (h : b = BitVec.ofNat 8 (2 ^ d - 1)) (d8 : d < 8) : (a &&& b).toNat = a.toNat % 2 ^ d := by
   have p := Nat.pow_le_pow_right (n := 2) (by decide) (show d ≤ 8 by omega)
   rw [h, BitVec.toNat_and, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega), Nat.and_two_pow_sub_one_eq_mod]
-/-- The value of code `j`. -/
-def vals (P : Prog) (o : Op) (w : Nat) (T : Nat → Byte) (j : Nat) : Byte := T (Huffman.code (o.region P) (vert w o.d j) o.d)
 /-- The value for a code, where there are `z` of them. -/
 def pickT (z : Nat) (T : Nat → Byte) (c : Byte) : Byte := if c.toNat < z then T c.toNat else 0
 theorem codes_ok (hw : w = 16 ∨ w = 64) (d16 : di % 16 = 0) (dl : di < w) {z : Nat} (hz : 2 ^ o.d ≤ z) {R : Nat → Nat → Byte} {V V' : Fin 26 → Nat → Byte}

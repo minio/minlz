@@ -22,35 +22,12 @@ theorem kind_ok (E : Env W A P ops m0) (T : Tab W m0) (N : NatTab W m0) (K : Kep
   · exact nat_ok E N K hk R fits h g b B
   · exact copy_ok E K hk R fits h g b B
 
-theorem steps_ok (E : Env W A P ops m0) (T : Tab W m0) (N : NatTab W m0) : ∀ (l : List Op) {k : Nat} {m : Nat → Byte} {b : Bufs} {s : St}, ops.drop k = l → k + l.length = ops.length → Kept W m0 m →
-    ∀ (C : Prop), (C → Holds A P m b) → (∀ u, Kept W m0 u.m → (u.rt = match bad P l with | none => 18446744073709551615 | some i => k + i) →
-      (bad P l = none → C → (∀ o ∈ l, o.Clear P) → Holds A P u.m (run P l b)) → Q u) → Fixed A P ops.length k s → s.m = m → Run code W Q (code .next) s
-  | [], k, m, b, s, _, hl, K, C, H, q, F, hm => by
-    have f4 := F.f4; have g1 := F.g1; have top := E.top
-    simp only [List.length_nil] at hl
-    uc; x1; xj c
-    · exact done_ok fun u h1 h2 => q u (by rw [h1, hm]; exact K) h2 fun _ c _ => by rw [h1, hm]; exact H c
-    · omega
-  | o :: l, k, m, b, s, hd, hl, K, C, H, q, F, hm => by
-    simp only [List.length_cons] at hl
-    have hk : k < ops.length := by omega
-    obtain ⟨e1, e2⟩ := List.cons.inj ((List.drop_eq_getElem_cons hk).symm.trans hd)
-    have R := E.recs k hk; rw [e1] at R
-    have b' : Fails W Q A P ops.length k m0 o := fun nf u F K => fail_ok E K hk F rfl fun t h1 h2 => by
-      have e : bad P (o :: l) = some 0 := by simp only [bad]; rw [ite_eq_right nf]
-      exact q t (by rw [h1]; exact K) (by rw [e]; exact h2) fun h => by rw [e] at h; cases h
-    refine next_ok E K hk R b' (fun fits lt u B => kind_ok E T N K hk R fits lt (fun fine v hv u F' hm' => ?_) b' B) F hm
-    have e : bad P (o :: l) = (bad P l).map (· + 1) := by simp only [bad]; rw [ite_eq_left fine]
-    have f4 := F'.f4; have top := E.top
-    uc; x1
-    refine .jmp (steps_ok E T N l (k := k + 1) (b := o.next P b) e2 (by omega) ((E.out fits).kept K (Nat.le_refl _)) (C ∧ o.Clear P)
-      (fun c => (H c.1).next E fine (hv c.2)) (fun t K r H' => q t K ?_ fun h c cl => ?_) ⟨F'.f1, ?_, F'.g1, F'.g2, F'.t1⟩ hm')
-    · rw [e, r]; cases bad P l with
-      | none => rfl
-      | some i => exact Nat.add_right_comm .. |>.trans (Nat.add_assoc ..)
-    · rw [e, Option.map_eq_none_iff] at h
-      exact H' h ⟨c, cl o (List.mem_cons_self ..)⟩ fun x hx => cl x (List.mem_cons_of_mem _ hx)
-    · dsimp only; omega
+/-- All steps, one after the other. -/
+theorem all_ok (E : Env W A P ops m0) (T : Tab W m0) (N : NatTab W m0) {b : Bufs} (H : Holds A P m0 b) {s : St} (hm : s.m = m0) (F : Fixed A P ops.length 0 s) :
+    Run code W (Final W A P m0 ops 0 b) (code .next) s :=
+  Huffman.steps_ok (code := code) (nx := .next) (ad := .advance) (fl := .fail) (I := Fixed A P ops.length) (Q := Final W A P m0 ops 0 b) E
+    (fun K hk R g b _ F hm => next_ok E K hk R b (fun fits lt _ B => kind_ok E T N K hk R fits lt g b B) F hm) (fun hk F h => more_ok E hk F h) (fun K hk F h => fail_ok E K hk F rfl h) (fun F h => done_ok E F h)
+    ops (k := 0) (m := m0) (b := b) rfl (Nat.zero_add _) (fun _ _ _ => rfl) True (fun _ => H) (fun _ K r h => ⟨K, r, fun e c => h e trivial c⟩) F hm
 
 theorem slt128 {n : Nat} (h : n < 281474976710656) : Sz.q.slt n 128 = some (decide (n < 128)) := by
   refine congrArg some (decide_eq_decide.mpr ?_); omega
@@ -70,7 +47,7 @@ theorem exec_ok (E : Env W A P ops m0) (T : Tab W m0) (N : NatTab W m0) {b : Buf
   xr rd a.2.2.2.2.1 (by decide); rw [a.2.2.2.2.1]
   xr rd a.2.2.2.2.2.1 (by decide); rw [a.2.2.2.2.2.1]
   x1; x1
-  refine .jmp (steps_ok E T N ops (k := 0) (b := b) rfl (by omega) (fun _ _ _ => rfl) True (fun _ => H) (fun u K r h => ⟨K, r, fun e c => h e trivial c⟩) ⟨rfl, ?_, ?_, ?_, ?_⟩ rfl)
+  refine .jmp (all_ok E T N H rfl ⟨rfl, ?_, ?_, ?_, ?_⟩)
   · dsimp only; omega
   · show A.ops + ops.length * 32 = _; omega
   · rfl

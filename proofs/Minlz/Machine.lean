@@ -110,6 +110,31 @@ inductive N
   /-- Stores the low 8 bytes. -/
   | std (a : Adr) (n : X)
 
+/-- What makes a vector of two in amd64's Huffman decoder with AVX2: byte by byte; in each half, the bytes of `x` that the low bits of `y` pick, and zeros
+where the top bit of `y` is set; the low halves of products of 2 bytes each; and in each half the numbers of 2 bytes of `x` and then of `y`, as bytes. -/
+inductive Yf | and | or | xor | add | eq | shuf | mul | pack
+  deriving DecidableEq, Repr
+/-- What that decoder has besides. Vectors are of `z` bytes, 16 or 32, with zeros above, and `binm` has the second one in memory. -/
+inductive Y
+  | bin (f : Yf) (z : Nat) (d a b : X) | binm (f : Yf) (z : Nat) (d a : X) (m : Adr)
+  /-- 2 bytes at a time, `d := a * 2^k` if `left`, and `a / 2^k` if not. -/
+  | shi (left : Bool) (z k : Nat) (d a : X)
+  /-- Bytes of `b` where the top bit of `m` is set, and of `a` where not. -/
+  | blend (z : Nat) (d m a b : X)
+  /-- 8 bytes, with zeros above; a store of the low `w` bytes, 8 or 16; the low half of `a` below 16 bytes of memory; and 4 bytes in all places. -/
+  | ldq (d : X) (a : Adr) | sto (w : Nat) (a : Adr) (n : X) | ins (d a : X) (m : Adr) | bcd (d : X) (a : Adr)
+  /-- The low 8 bytes. -/
+  | getq (d : R) (n : X)
+  /-- In 32 bits: the bits of `n`, `k` places further down, where those that fall out come in at the top; how many bits are 1; `d := n % 2^m`, where
+  `m` is taken modulo 256; and `d := d and k`. -/
+  | ror (d n : R) (k : Nat) | popc (d n : R) | bzl (d n m : R) | andl (d : R) (k : Nat)
+  /-- The carry is bit `k` of `n`; and `tst` of the bits that the low `w` bytes of `a` have in common with the number `k`. -/
+  | bit (n : R) (k : Nat) | tst (w : Nat) (a : R) (k : Nat)
+  /-- `d :=` 8 bytes of memory if `c` holds. They are read if not, too. -/
+  | cmov (c : Cond) (d : R) (a : Adr)
+  /-- `d := d - k`, which sets the flags of signed numbers too; `d := n * k`; and `d := d / 2^k`, which sets the zero flag. -/
+  | subs (d : R) (k : Nat) | muli (d n : R) (k : Nat) | shr (d : R) (k : Nat)
+
 inductive I
   | mov (z : Sz) (d : R) (s : Src)
   /-- `d := 0`, by `XORQ d, d` or `XORL d, d`. -/
@@ -230,7 +255,7 @@ inductive I
   | tsti (a : R) (k : Nat) | cmpr8 (a : R) (m : Adr) | ldz (d : X) (a : Adr)
   /-- Byte `k` of argument `a`, for arguments of one byte; and a result of one byte, the lowest one of the result's slot. -/
   | argb (d : R) (a k : Nat) | resb (r : R)
-  | avx (o : Z) | neon (o : N)
+  | avx (o : Z) | neon (o : N) | avx2 (o : Y)
 
 inductive Ln (Lab : Type) | i (i : I) | jcc (c : Cond) (l : Lab) | jmp (l : Lab) | ret
 
@@ -437,6 +462,34 @@ def shs (w n m : Nat) : Nat := if m < 128 then n * 2 ^ m % 256 ^ w else n / 2 ^ 
   | .getb d n => s.set d (s.getx n 0).toNat
   | .std a n => { s with m := put s.m (s.ea a) 8 (s.getx n) }
 
+/-- A signed number of 2 bytes as a byte, where 0 and 255 stand for what is too small or too large. -/
+def sat8 (v : Nat) : Byte := if v < 32768 then (if v < 256 then BitVec.ofNat 8 v else 255) else 0
+def Yf.op (x y : Nat → Byte) : Yf → Nat → Byte
+  | .and => fun j => x j &&& y j | .or => fun j => x j ||| y j | .xor => fun j => x j ^^^ y j | .add => fun j => x j + y j | .eq => fun j => if x j = y j then 255 else 0
+  | .shuf => fun j => if (y j).toNat < 128 then x (j / 16 * 16 + (y j).toNat % 16) else 0
+  | .mul => lanes 2 fun i => lane 2 x i * lane 2 y i
+  | .pack => fun j => sat8 (lane 2 (if j % 16 < 8 then x else y) (j / 16 * 8 + j % 8))
+@[reducible] def Y.next (s : St) : Y → St
+  | .bin f z d a b => s.setx d fun j => if j < z then f.op (s.getx a) (s.getx b) j else 0
+  | .binm f z d a m => s.setx d fun j => if j < z then f.op (s.getx a) (fun i => s.m (s.ea m + i)) j else 0
+  | .shi left z k d a => s.setx d fun j => if j < z then lanes 2 (fun i => if left then lane 2 (s.getx a) i * 2 ^ k else lane 2 (s.getx a) i / 2 ^ k) j else 0
+  | .blend z d m a b => s.setx d fun j => if j < z then (if (s.getx m j).toNat < 128 then s.getx a j else s.getx b j) else 0
+  | .ldq d a => s.setx d fun j => if j < 8 then s.m (s.ea a + j) else 0
+  | .sto w a n => { s with m := put s.m (s.ea a) w (s.getx n) }
+  | .ins d a m => s.setx d fun j => if j < 16 then s.getx a j else s.m (s.ea m + (j - 16))
+  | .bcd d a => s.setx d fun j => s.m (s.ea a + j % 4)
+  | .getq d n => s.set d (le (s.getx n) 0 8)
+  | .ror d n k => s.set d ((s.get n % W32 / 2 ^ k + s.get n * 2 ^ (32 - k)) % W32)
+  | .popc d n => (s.set d (pop 32 (s.get n))).fl none none
+  | .bzl d n m => (s.set d (s.get n % W32 % 2 ^ (s.get m % 256))).fl none none
+  | .andl d k => (s.set d (s.get d &&& k)).fl none none
+  | .bit n k => s.fl none (some (decide (s.get n / 2 ^ k % 2 = 1)))
+  | .tst _ a k => s.fl (some (decide (s.get a &&& k = 0))) none
+  | .cmov c d a => s.set d (if holds s c = some true then le s.m (s.ea a) 8 else s.get d)
+  | .subs d k => (s.set d ((((s.get d : Int) - k) % W64).toNat)).fl (some (decide (s.get d = k))) (some (decide (s.get d < k))) (Sz.q.slt (s.get d) k)
+  | .muli d n k => (s.set d (s.get n * k % W64)).fl none none
+  | .shr d k => (s.set d (s.get d / 2 ^ k)).fl (some (decide (s.get d / 2 ^ k = 0))) none
+
 /-- What an instruction does where it is allowed. -/
 @[reducible] noncomputable def next (W : World) (s : St) : I → St
   | .mov z d x => s.set d (z.opd (s.src x))
@@ -550,6 +603,7 @@ def shs (w n m : Nat) : Nat := if m < 128 then n * 2 ^ m % 256 ^ w else n / 2 ^ 
   | .resb r => { s with rt := lower 1 s.rt (s.get r % 256) }
   | .avx o => o.next W s
   | .neon o => o.next s
+  | .avx2 o => o.next s
 
 /-- `w` bytes at `a` are inside `dst`, or inside the table or the additional buffer. -/
 @[reducible] def Wr (W : World) (a w : Nat) : Prop := (W.lo ≤ a ∧ a + w ≤ W.hi) ∨ (W.tlo ≤ a ∧ a + w ≤ W.thi ∧ a < W.thi) ∨ W.More a w
@@ -577,6 +631,14 @@ def shs (w n m : Nat) : Nat := if m < 128 then n * 2 ^ m % 256 ^ w else n / 2 ^ 
   | .div _ _ m => s.get m ≠ 0
   | .std a _ => Wr W (s.ea a) 8
   | _ => True
+@[reducible] def Y.ok (W : World) (s : St) : Y → Prop
+  | .binm _ z _ _ m => Rd W (s.ea m) z
+  | .ldq _ a => Rd W (s.ea a) 8
+  | .sto w a _ => Wr W (s.ea a) w
+  | .ins _ _ m => Rd W (s.ea m) 16
+  | .bcd _ a => Rd W (s.ea a) 4
+  | .cmov c _ a => Rd W (s.ea a) 8 ∧ holds s c ≠ none
+  | _ => True
 @[reducible] def ok (W : World) (s : St) : I → Prop
   | .ld w _ a | .ldlo w _ a => Rd W (s.ea a) w
   | .ldx _ a | .ldz _ a => Rd W (s.ea a) 16
@@ -602,6 +664,7 @@ def shs (w n m : Nat) : Nat := if m < 128 then n * 2 ^ m % 256 ^ w else n / 2 ^ 
   | .res w k _ => W.More (W.xlo + k) w
   | .avx o => o.ok W s
   | .neon o => o.ok W s
+  | .avx2 o => o.ok W s
   | _ => True
 
 /-- Run from here, the code reaches `RET`, never having done what is not allowed, in a state for which `Q` holds. That

@@ -55,6 +55,11 @@ theorem Ren.inj (ρ : Ren) {a b : R} : ρ.to a = ρ.to b ↔ a = b :=
   | .subsl d n m k => .subsl (ρ d) (ρ n) (ρ m) k | .add0 b d n => .add0 b (ρ d) (ρ n) | .subsi d n k => .subsi (ρ d) (ρ n) k
   | .gtu d n m => .gtu d n m | .addp d n m => .addp d n m | .sumb d n => .sumb d n | .extr d n m k => .extr d n m k | .getb d n => .getb (ρ d) n
   | .std a n => .std (a.ren ρ) n
+@[reducible] def Y.ren (ρ : R → R) : Y → Y
+  | .bin f z d a b => .bin f z d a b | .binm f z d a m => .binm f z d a (m.ren ρ) | .shi l z k d a => .shi l z k d a | .blend z d m a b => .blend z d m a b
+  | .ldq d a => .ldq d (a.ren ρ) | .sto w a n => .sto w (a.ren ρ) n | .ins d a m => .ins d a (m.ren ρ) | .bcd d a => .bcd d (a.ren ρ) | .getq d n => .getq (ρ d) n
+  | .ror d n k => .ror (ρ d) (ρ n) k | .popc d n => .popc (ρ d) (ρ n) | .bzl d n m => .bzl (ρ d) (ρ n) (ρ m) | .andl d k => .andl (ρ d) k | .bit n k => .bit (ρ n) k
+  | .tst w a k => .tst w (ρ a) k | .cmov c d a => .cmov (c.ren ρ) (ρ d) (a.ren ρ) | .subs d k => .subs (ρ d) k | .muli d n k => .muli (ρ d) (ρ n) k | .shr d k => .shr (ρ d) k
 @[reducible] def I.ren (ρ : R → R) : I → I
   | .mov z d s => .mov z (ρ d) (s.ren ρ) | .zero z d => .zero z (ρ d) | .lea z d a => .lea z (ρ d) (a.ren ρ)
   | .add z d n s => .add z (ρ d) (ρ n) (s.ren ρ) | .sub d n s => .sub (ρ d) (ρ n) (s.ren ρ) | .subs d n s => .subs (ρ d) (ρ n) (s.ren ρ)
@@ -84,7 +89,7 @@ theorem Ren.inj (ρ : Ren) {a b : R} : ρ.to a = ρ.to b ↔ a = b :=
   | .vop o z d n m => .vop o z d n m | .vsr w k d n => .vsr w k d n | .vimm d b => .vimm d b | .movd d n => .movd d (ρ n) | .dupb d n => .dupb d n
   | .high d n => .high d n | .swap d n => .swap d n | .mask d n => .mask (ρ d) n | .addv w d n => .addv w d n | .movl w i d n => .movl w i (ρ d) n
   | .res w k r => .res w k (ρ r) | .subr d n m k => .subr (ρ d) (ρ n) (ρ m) k | .insd i d n => .insd i d (ρ n)
-  | .tsti a k => .tsti (ρ a) k | .cmpr8 r a => .cmpr8 (ρ r) (a.ren ρ) | .ldz d a => .ldz d (a.ren ρ) | .argb d a k => .argb (ρ d) a k | .resb r => .resb (ρ r) | .avx o => .avx (o.ren ρ) | .neon o => .neon (o.ren ρ)
+  | .tsti a k => .tsti (ρ a) k | .cmpr8 r a => .cmpr8 (ρ r) (a.ren ρ) | .ldz d a => .ldz d (a.ren ρ) | .argb d a k => .argb (ρ d) a k | .resb r => .resb (ρ r) | .avx o => .avx (o.ren ρ) | .neon o => .neon (o.ren ρ) | .avx2 o => .avx2 (o.ren ρ)
 @[reducible] def Ln.ren {S L : Type} (ρ : R → R) (f : S → L) : Ln S → Ln L
   | .i j => .i (j.ren ρ) | .jcc c l => .jcc (c.ren ρ) (f l) | .jmp l => .jmp (f l) | .ret => .ret
 
@@ -183,6 +188,11 @@ theorem next_ren (ρ : Ren) (W : World) (s : St) (i : I) : (next W s (i.ren ρ.t
     case csinc c d n m => have := holds_ren ρ.to s c; simp only [next, N.next, set_ren, get_ren, this]
     case czero c d m => have := holds_ren ρ.to s c; simp only [next, N.next, set_ren, get_ren, this]
     all_goals simp only [next, N.next, fl_ren, set_ren, setx_ren, ldm_ren, get_ren, getx_ren]; try rfl
+  case avx2 o =>
+    cases o
+    case sto w a n => exact (m _).trans (by rw [ea_ren])
+    case cmov c d a => have := holds_ren ρ.to s c; simp only [next, Y.next, set_ren, get_ren, ea_ren, this]
+    all_goals simp only [next, Y.next, fl_ren, set_ren, setx_ren, ea_ren, get_ren, getx_ren]; try rfl
   case dec z d => cases z <;> simp only [next, fl_ren, set_ren, get_ren]
   case csel c z d n m => have := holds_ren ρ.to s c; simp only [next, set_ren, get_ren, this]
   case setb c d => have := holds_ren ρ.to s c; simp only [next, set_ren, get_ren, this]
@@ -192,6 +202,7 @@ theorem ok_ren (ρ : R → R) (W : World) (s : St) (i : I) (h : ok W (s.ren ρ) 
   cases i
   case avx o => cases o <;> simp only [ok, Z.ok, ea_ren, get_ren] at * <;> exact h
   case neon o => cases o <;> simp only [ok, N.ok, ea_ren, get_ren, holds_ren] at * <;> exact h
+  case avx2 o => cases o <;> simp only [ok, Y.ok, ea_ren, get_ren, holds_ren] at * <;> exact h
   all_goals simp only [ok, ea_ren, get_ren, holds_ren] at * <;> exact h
 @[reducible] def Ln.goes {L : Type} : Ln L → Bool | .ret => false | _ => true
 /-- **A copy does what the routine does.** `ex` are the labels where the routine ends, and `hx` says that the copy goes on from each. -/

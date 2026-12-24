@@ -1,4 +1,5 @@
 import Minlz.AMD64.SimZ
+import Minlz.AMD64.SimY
 /-! Each step of the proof's machine is one of Verified Garbage's x86-64 machine, so that a run of the one is a run of the other:
 `run_vg`, at the end. -/
 set_option linter.unusedSimpArgs false
@@ -880,6 +881,10 @@ theorem sim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (v
   | avx o' =>
     simp only [trans] at t; split at t
     · next l0 => exact zsim X gl h l0 o t
+    · cases t
+  | avx2 o' =>
+    simp only [trans] at t; split at t
+    · next l => exact ysim X h l o t
     · cases t
 
 /-- A machine of the proof's model that describes `v`, whose slots hold `sl`. -/

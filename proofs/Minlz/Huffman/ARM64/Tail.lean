@@ -1,4 +1,4 @@
-import Minlz.Huffman.Env
+import Minlz.Huffman.Steps
 import Minlz.Huffman.ARM64.Code
 /-! The Huffman decoder: the last bytes of a step, fewer than 16, and the copy. -/
 namespace Minlz.Huffman.ARM64
@@ -10,9 +10,10 @@ macro "xb" h:ident : tactic => `(tactic| (xj $h <;> simp only [Nat.reducePow, be
 
 variable {W : World} {A : Adrs} {P : Prog} {n k : Nat} {m : Nat → Byte} {Q : St → Prop} {a c z : Nat} {f : Nat → Byte}
 
-/-- What comes after a step that leaves `z` bytes at `a`. -/
-abbrev Goes (W : World) (Q : St → Prop) (A : Adrs) (P : Prog) (n k : Nat) (m' : Nat → Byte) : Prop :=
-  ∀ u, Fixed A P n k u → u.m = m' → Run code W Q (code .advance) u
+/-- What comes after a step, as `Huffman/Steps.lean` says, with the registers and the labels of this code. -/
+abbrev Goes (W : World) (Q : St → Prop) (A : Adrs) (P : Prog) (n k : Nat) (m' : Nat → Byte) : Prop := Huffman.Goes code W Q .advance (Fixed A P n k) m'
+abbrev Did (W : World) (Q : St → Prop) (A : Adrs) (P : Prog) (n k : Nat) (m : Nat → Byte) (o : Op) : Prop := Huffman.Did code W Q .advance (Fixed A P n k) A P m o
+abbrev Fails (W : World) (Q : St → Prop) (A : Adrs) (P : Prog) (n k : Nat) (m0 : Nat → Byte) (o : Op) : Prop := Huffman.Fails code W Q .fail (Fixed A P n k) P m0 o
 
 /-- The bytes `f` are stored up to `c`, where `r` are left, of which the next ones are in `r8`. -/
 structure Left (A : Adrs) (P : Prog) (n k : Nat) (m : Nat → Byte) (a c z w : Nat) (f : Nat → Byte) (s : St) : Prop where
@@ -21,9 +22,6 @@ structure Left (A : Adrs) (P : Prog) (n k : Nat) (m : Nat → Byte) (a c z w : N
   g0 : c + s.g 0 % w = z
   r8 : ∀ j, j < s.g 0 % w → byteOf s.r8 j = f (c + j)
   m : s.m = put m a c f
-
-theorem byteOf_shr {v i j : Nat} : byteOf (v / 256 ^ i) j = byteOf v (i + j) := by
-  simp only [byteOf, Nat.div_div_eq_div_mul, ← Nat.pow_add]
 
 theorem tailst1_ok (O : Out W a z) (hi : a + z < 281474976710656) (g : Goes W Q A P n k (put m a z f)) {s : St} (L : Left A P n k m a c z 2 f s) : Run code W Q (code .tailst1) s := by
   obtain ⟨F, ax, g0, r8, hm⟩ := L

@@ -1,5 +1,5 @@
 import Minlz.Huffman.ARM64.Both
-import Minlz.Huffman.Merge
+import Minlz.Huffman.Merging
 /-! The Huffman decoder: a merge of two children, or of a child and a value. -/
 namespace Minlz.Huffman.ARM64
 open Minlz.Asm
@@ -34,7 +34,6 @@ theorem ix_ok (E : Env W A P ops m0) (T : Tab W m0) {s : St} (K : Kept W m0 s.m)
   rw [ite_eq_left hj, E.byte K r0 hj, E.byte K r1 hj, v0 j hj, v1 j hj, ← rows hj, Nat.pow_add, ← Nat.div_div_eq_div_mul]
 
 /-- 16 values: the next ones of the right child, which are in `x4`, and those of the left one, which are in the register `l`. -/
-def two (R L : Nat → Byte) (w j : Nat) : Byte := if w / 2 ^ j % 2 = 1 then R (pop j w) else L (j - pop j w)
 def takeI (d l : X) : List (Ln Lab) := [.i (.neon (.tbl false d .x2 [l])), .i (.neon (.tbl true d .x1 [.x4]))]
 theorem take_ok {d l : X} (hd : d = .x5 ∧ l = .x3 ∨ d = .x3 ∧ l = .x5) {s : St} {w : Nat} (h1 : ∀ j, j < 16 → (s.x1 j).toNat = pick w j) (h2 : ∀ j, j < 16 → s.x2 j = 240 - s.x1 j) {c' : List (Ln Lab)}
     (g : ∀ Y, (∀ j, j < 16 → Y j = two s.x4 (s.getx l) w j) → Run code W Q c' (s.setx d Y)) : Run code W Q (takeI d l ++ c') s := by
@@ -78,90 +77,10 @@ theorem over_ok {d : X} (hd : d = .x5 ∨ d = .x3) {s : St} {w : Nat} {b : Byte}
     · rw [ite_eq_right c] at e1 ⊢
       simp only [e1, show ¬ (240 + pop j w - j) / 16 < 0 + 1 by omega, dite_false, ite_true, h9]
 
-/-! ### What a merge reads and writes -/
-/-- A step that merges, whose numbers passed the tests at its beginning. -/
-structure Merge (W : World) (A : Adrs) (P : Prog) (ops : List Op) (m0 m : Nat → Byte) (o : Op) : Prop where
-  E : Env W A P ops m0
+/-- A step that merges, and the table for it. -/
+structure Merge (W : World) (A : Adrs) (P : Prog) (ops : List Op) (m0 m : Nat → Byte) (o : Op) : Prop extends Huffman.Merge W A P ops m0 m o where
   T : Tab W m0
-  K : Kept W m0 m
-  fits : o.Fits P
-  kd : o.kind = 0 ∨ o.kind = 1
-  map : o.bm + (o.k + 7) / 8 ≤ P.blockLen
-  r : o.r + o.k ≤ P.room
-  l : o.kind = 0 → o.l + o.k ≤ P.room
-  lt : o.k < 4294967296
-/-- Where the next values of the children are, after `c` values of the step. -/
-abbrev rt (A : Adrs) (P : Prog) (o : Op) (c : Nat) : Nat := A.arena + o.r + ones (o.region P) c
-abbrev lf (A : Adrs) (P : Prog) (o : Op) (c : Nat) : Nat := A.arena + o.l + (c - ones (o.region P) c)
-/-- The first `c` values are in memory. They are right if the children were out of the way. -/
-def Stored (A : Adrs) (P : Prog) (m : Nat → Byte) (o : Op) (c : Nat) (m' : Nat → Byte) : Prop :=
-  ∃ v, (o.Clear P → ∀ j, j < c → v j = o.val P (inner A m) j) ∧ m' = put m (o.at A) c v
-theorem Stored.zero : Stored A P m o 0 m := ⟨fun _ => 0, fun _ j h => by omega, put_nil.symm⟩
-theorem Stored.more {c n : Nat} {m' g : Nat → Byte} (S : Stored A P m o c m')
-    (h : ∀ v, m' = put m (o.at A) c v → o.Clear P → ∀ x, x < n → g x = o.val P (inner A m) (c + x)) : Stored A P m o (c + n) (put m' (o.at A + c) n g) := by
-  obtain ⟨v, hv, e⟩ := S
-  refine ⟨fun j => if j < c then v j else g (j - c), fun C j hj => ?_, ?_⟩
-  · dsimp only; split
-    · exact hv C j ‹_›
-    · rw [h v e C _ (by omega), show c + (j - c) = j by omega]
-  · rw [e, put_vals (v := v) (v' := fun j => if j < c then v j else g (j - c)) fun x hx => (ite_eq_left hx).symm]
-    exact put_app fun x _ => by rw [ite_eq_right (by omega), Nat.add_sub_cancel_left]
-
 variable {c : Nat}
-theorem Merge.kept (H : Merge W A P ops m0 m o) {m' : Nat → Byte} (S : Stored A P m o c m') (hc : c ≤ o.k) : Kept W m0 m' := by
-  obtain ⟨v, -, rfl⟩ := S; exact (H.E.out H.fits).kept H.K hc
-theorem Merge.mapE (H : Merge W A P ops m0 m o) : Map W (A.blk + o.bm) o.k m0 (o.region P) := Env.map H.E H.map
-/-- 16 bytes at a child's next value can be read, as the last 128 bytes of the scratch buffer are spare. -/
-theorem Merge.rdR (H : Merge W A P ops m0 m o) (h : c < o.k) : Rd W (rt A P o c) 16 ∧ rt A P o c + 16 < 281474976710656 := by
-  have := H.r; have := H.E.arena; have := H.E.top; have := ones_le (f := o.region P) (n := c)
-  unfold Prog.room at *; unfold rt; exact ⟨.inl (.inr (.inl (by omega))), by omega⟩
-theorem Merge.rdL (H : Merge W A P ops m0 m o) (k0 : o.kind = 0) (h : c < o.k) : Rd W (lf A P o c) 16 ∧ lf A P o c + 16 < 281474976710656 := by
-  have := H.l k0; have := H.E.arena; have := H.E.top; have := ones_le (f := o.region P) (n := c)
-  unfold Prog.room at *; unfold lf; exact ⟨.inl (.inr (.inl (by omega))), by omega⟩
-/-- A child's value that is still to come was not overwritten. -/
-theorem Merge.right (H : Merge W A P ops m0 m o) (C : o.Clear P) {x : Nat} (h : c ≤ x) (hx : x < o.k) (b : bit (o.region P) x = 1) {v : Nat → Byte} :
-    put m (o.at A) c v (A.arena + o.r + ones (o.region P) x) = inner A m (o.r + ones (o.region P) x) := by
-  have a := H.E.apart; have r := H.r; have ar := H.E.arena; have out := H.E.out H.fits; have f := H.fits; have ds := H.E.dst; have kd := H.kd
-  have s : ones (o.region P) (x + 1) = ones (o.region P) x + 1 := by rw [ones, b]
-  have q := ones_mono (f := o.region P) (a := x + 1) (b := o.k - (x + 1)); have l := ones_le (f := o.region P) (n := x)
-  rw [show x + 1 + (o.k - (x + 1)) = o.k by omega] at q
-  rw [put_out ?_, inner, Nat.add_assoc]
-  unfold Op.Clear Huffman.Clear at C; unfold Op.Fits Prog.room at f; unfold Op.at; unfold Prog.room at r; dsimp only at C
-  by_cases d : o.flags % 2 = 1
-  · rw [ite_eq_left d] at f ⊢; omega
-  · rw [ite_eq_right d] at f ⊢; replace C := C (by omega)
-    rcases kd with kd | kd
-    · have := (C.1 kd).2; omega
-    · have := C.2 kd; omega
-theorem Merge.left (H : Merge W A P ops m0 m o) (C : o.Clear P) (k0 : o.kind = 0) {x : Nat} (h : c ≤ x) (hx : x < o.k) (b : bit (o.region P) x = 0) {v : Nat → Byte} :
-    put m (o.at A) c v (A.arena + o.l + (x - ones (o.region P) x)) = inner A m (o.l + (x - ones (o.region P) x)) := by
-  have a := H.E.apart; have r := H.l k0; have ar := H.E.arena; have out := H.E.out H.fits; have f := H.fits; have ds := H.E.dst
-  have s : ones (o.region P) (x + 1) = ones (o.region P) x := by rw [ones, b]; rfl
-  have q := ones_mono (f := o.region P) (a := x + 1) (b := o.k - (x + 1)); have l := ones_le (f := o.region P) (n := x)
-  rw [show x + 1 + (o.k - (x + 1)) = o.k by omega] at q
-  rw [put_out ?_, inner, Nat.add_assoc]
-  unfold Op.Clear Huffman.Clear at C; unfold Op.Fits Prog.room at f; unfold Op.at; unfold Prog.room at r; dsimp only at C
-  by_cases d : o.flags % 2 = 1
-  · rw [ite_eq_left d] at f ⊢; omega
-  · rw [ite_eq_right d] at f ⊢; replace C := C (by omega)
-    have := (C.1 k0).1; omega
-/-- The values that a merge picks are right. -/
-theorem Merge.value (H : Merge W A P ops m0 m o) {v R L : Nat → Byte} {n w : Nat} (C : o.Clear P) (B : Bits (o.region P) c n w) (n16 : n ≤ 16)
-    (hR : ∀ i, i < 16 → R i = put m (o.at A) c v (rt A P o c + i)) (hL : o.kind = 0 → ∀ i, i < 16 → L i = put m (o.at A) c v (lf A P o c + i))
-    (hp : o.kind = 1 → ∀ i, L i = BitVec.ofNat 8 o.p) {j : Nat} (hj : j < n) (hk : c + j < o.k) : two R L w j = o.val P (inner A m) (c + j) := by
-  have e := B.ones (j := j) (by omega); have p := pop_le (n := j) (v := w); have b := B j hj; have l := ones_le (f := o.region P) (n := c)
-  unfold two; rw [b]
-  by_cases d : bit (o.region P) (c + j) = 1
-  · have := H.right (c := c) C (by omega) hk d (v := v)
-    rw [ite_eq_left d, hR _ (by omega), Nat.add_assoc, ← e, this]
-    rcases H.kd with kd | kd <;> simp only [Op.val, kd, d, ite_true]
-  · have := bit_lt (f := o.region P) (i := c + j)
-    rw [ite_eq_right d]
-    rcases H.kd with kd | kd
-    · have := H.left (c := c) C kd (by omega) hk (by omega) (v := v)
-      rw [hL kd _ (by omega), show lf A P o c + (j - pop j w) = A.arena + o.l + (c + j - ones (o.region P) (c + j)) by unfold lf; omega, this]
-      simp only [Op.val, kd, d, ite_false]
-    · rw [hp kd]; simp only [Op.val, kd, d, ite_false]
 
 /-! ### 16 values -/
 /-- The registers that a merge does not change. -/
@@ -226,10 +145,6 @@ theorem vvput_ok (H : Merge W A P ops m0 m o) (k0 : o.kind = 0) {N i : Nat} (hi 
   rw [hY x hx]
   exact H.value C' (w.part i hi) (Nat.le_refl 16) (fun j _ => by rw [r15, e]) (fun _ j _ => by rw [e]) (fun k1 => by omega) hx (by omega)
 
-/-- A pointer that was moved back may be below 0 until the load adds `i` again. -/
-theorem wrap {a f i b : Nat} (h : f ≤ i) (e : b + f = a + i) (hb : b < 18446744073709551616) : ((((a : Int) - f) % 18446744073709551616).toNat + i) % 18446744073709551616 = b := by omega
-theorem moves {f : Nat → Byte} {N i w a l : Nat} (B : Bits f c N w) (h : i ≤ N) : a + ones f (c + i) = a + ones f c + pop i w ∧ l + (c + i - ones f (c + i)) + pop i w = l + (c - ones f c) + i := by
-  have := B.ones h; have := ones_le (f := f) (n := c); have := pop_le (n := i) (v := w); omega
 /-- Where the children's next values are, and all 16 values. -/
 def vvad : Nat → List (Ln Lab)
   | 0 => [.i (.neon (.add0 true .r14 .dx)), .i (.neon (.add0 false .r15 .bx))]

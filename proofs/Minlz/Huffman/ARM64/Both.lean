@@ -6,16 +6,6 @@ open Minlz.Asm
 set_option linter.unusedSimpArgs false
 variable {W : World} {A : Adrs} {P : Prog} {ops : List Op} {k : Nat} {m0 m : Nat → Byte} {Q : St → Prop} {o : Op}
 
-/-- The region of a step's bitmap, in memory. -/
-structure Map (W : World) (S n : Nat) (m0 : Nat → Byte) (f : Nat → Byte) : Prop where
-  ro : ∀ x w, S ≤ x → x + w ≤ S + (n + 7) / 8 → W.ro x w
-  val : ∀ i, m0 (S + i) = f i
-  top : S + (n + 7) / 8 < 281474976710656
-theorem Env.map (E : Env W A P ops m0) (h : o.bm + (o.k + 7) / 8 ≤ P.blockLen) : Map W (A.blk + o.bm) o.k m0 (o.region P) :=
-  ⟨fun x w h1 h2 => E.blk x w (by omega) (by omega), fun i => by rw [Op.region, E.block, Nat.add_assoc], by have := E.top; omega⟩
-theorem Map.byte {S n : Nat} {f : Nat → Byte} (M : Map W S n m0 f) (E : Env W A P ops m0) (K : Kept W m0 m) {i : Nat} (h : i < (n + 7) / 8) : m (S + i) = f i := by
-  rw [← M.val]; exact E.byte K (M.ro (S + i) 1 (by omega) (by omega)) (j := 0) (by decide)
-
 /-- The last bits, fewer than 16. The code loads the last byte twice if there are up to 8 of them. -/
 def restI : List (Ln Lab) := [.i (.cmp .q (.g 0) (.i 8)), .i (.neon (.csinc .le .r12 .cx .cx)), .i (.ld 1 .r10 ⟨.cx, none, 0, 0, .x1⟩), .i (.ld 1 .r12 ⟨.r12, none, 0, 0, .x1⟩),
   .i (.orl .r10 .r10 .r12 8), .i (.mov .q .r12 (.i 1)), .i (.shlv .r12 .r12 (.g 0)), .i (.sub .r12 .r12 (.i 1)), .i (.and .q .r10 .r10 .r12)]

@@ -370,6 +370,7 @@ theorem next_rt (W : World) (s : St) (i : I) (h : leaves i = true) : (next W s i
       induction x with | nil => intro _ _; rfl | cons _ _ ih => intro s a; exact (ih _ _).trans (setx_rt ..)
     cases o <;> simp only [next, N.next, set_rt, setx_rt, l]
   case avx z => cases z <;> first | rfl | exact set_rt ..
+  case avx2 o => cases o <;> simp only [next, Y.next, set_rt, setx_rt]
   all_goals simp only [next, set_rt, setx_rt]
 theorem _root_.Minlz.Asm.Run.still {L : Type} {code : L → List (Ln L)} {S : L → Bool} (hS : ∀ l, S l = true → (code l).all (quiet S) = true) {W : World} {Q : St → Prop} {c t} (h : Asm.Run code W Q c t) :
     c.all (quiet S) = true → Asm.Run code W (fun u => Q u ∧ u.rt = t.rt) c t := by

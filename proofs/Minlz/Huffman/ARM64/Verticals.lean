@@ -86,7 +86,7 @@ macro "code1" M:ident hx:ident : tactic => `(tactic|
   (simp only [rgs, Fin.reduceEq, ite_true, ite_false, $hx:ident, $M:ident, lanes1, lane1, BitVec.toNat_ofNat, le, adr, Nat.reduceAdd, Nat.reducePow, Nat.reduceMul, Nat.mul_zero, Nat.add_zero, Nat.div_one]; omega))
 theorem body2 (H : Flat W A P ops m0 m o w K) (e : o.d = 2) {b di : Nat} {s : St} (V : Vt A P n k m o w (vals P o w T) T b di s)
     (g : ∀ u, Vt A P n k m o w (vals P o w T) T b di u → u.r8 = u.ax + di → Codes w b di (vals P o w T) u.v → Run code W Q (strs regs ++ endI .vunpack2) u) : Run code W Q (code .vunpack2) s := by
-  have ⟨⟨top, top'⟩, R⟩ := H.rows V
+  have ⟨⟨top, top'⟩, R⟩ := rows_ok H V
   have r : ∀ r, r < 2 → Rd W (adr (s.cx + s.di) s.si r) 16 := fun r h => .inr (.inr (R r (by omega)).1)
   uc; x1; x1
   xo r 0 (by decide)
@@ -101,7 +101,7 @@ theorem body2 (H : Flat W A P ops m0 m o w K) (e : o.d = 2) {b di : Nat} {s : St
     rcases q with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> code1 M hx
 theorem body3 (H : Flat W A P ops m0 m o w K) (e : o.d = 3) {b di : Nat} {s : St} (V : Vt A P n k m o w (vals P o w T) T b di s)
     (g : ∀ u, Vt A P n k m o w (vals P o w T) T b di u → u.r8 = u.ax + di → Codes w b di (vals P o w T) u.v → Run code W Q (strs regs ++ endI .vunpack3) u) : Run code W Q (code .vunpack3) s := by
-  have ⟨⟨top, top'⟩, R⟩ := H.rows V
+  have ⟨⟨top, top'⟩, R⟩ := rows_ok H V
   have r : ∀ r, r < 3 → Rd W (adr (s.cx + s.di) s.si r) 16 := fun r h => .inr (.inr (R r (by omega)).1)
   uc; x1; x1
   xo r 0 (by decide)
@@ -117,7 +117,7 @@ theorem body3 (H : Flat W A P ops m0 m o w K) (e : o.d = 3) {b di : Nat} {s : St
     rcases q with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> code1 M hx
 theorem body4 (H : Flat W A P ops m0 m o w K) (e : o.d = 4) {b di : Nat} {s : St} (V : Vt A P n k m o w (vals P o w T) T b di s)
     (g : ∀ u, Vt A P n k m o w (vals P o w T) T b di u → u.r8 = u.ax + di → Codes w b di (vals P o w T) u.v → Run code W Q (strs regs ++ endI .vunpack4) u) : Run code W Q (code .vunpack4) s := by
-  have ⟨⟨top, top'⟩, R⟩ := H.rows V
+  have ⟨⟨top, top'⟩, R⟩ := rows_ok H V
   have r : ∀ r, r < 4 → Rd W (adr (s.cx + s.di) s.si r) 16 := fun r h => .inr (.inr (R r (by omega)).1)
   uc; x1; x1
   xo r 0 (by decide)
@@ -134,7 +134,7 @@ theorem body4 (H : Flat W A P ops m0 m o w K) (e : o.d = 4) {b di : Nat} {s : St
     rcases q with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> code1 M hx
 theorem body5 (H : Flat W A P ops m0 m o w K) (e : o.d = 5) {b di : Nat} {s : St} (V : Vt A P n k m o w (vals P o w T) T b di s)
     (g : ∀ u, Vt A P n k m o w (vals P o w T) T b di u → u.r8 = u.ax + di → Codes w b di (vals P o w T) u.v → Run code W Q (strs regs ++ endI .vunpack5) u) : Run code W Q (code .vunpack5) s := by
-  have ⟨⟨top, top'⟩, R⟩ := H.rows V
+  have ⟨⟨top, top'⟩, R⟩ := rows_ok H V
   have r : ∀ r, r < 5 → Rd W (adr (s.cx + s.di) s.si r) 16 := fun r h => .inr (.inr (R r (by omega)).1)
   uc; x1; x1
   xo r 0 (by decide)
@@ -152,7 +152,7 @@ theorem body5 (H : Flat W A P ops m0 m o w K) (e : o.d = 5) {b di : Nat} {s : St
     rcases q with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> code1 M hx
 theorem body6 (H : Flat W A P ops m0 m o w K) (e : o.d = 6) {b di : Nat} {s : St} (V : Vt A P n k m o w (vals P o w T) T b di s)
     (g : ∀ u, Vt A P n k m o w (vals P o w T) T b di u → u.r8 = u.ax + di → Codes w b di (vals P o w T) u.v → Run code W Q (strs regs ++ endI .vunpack6) u) : Run code W Q (code .vunpack6) s := by
-  have ⟨⟨top, top'⟩, R⟩ := H.rows V
+  have ⟨⟨top, top'⟩, R⟩ := rows_ok H V
   have r : ∀ r, r < 6 → Rd W (adr (s.cx + s.di) s.si r) 16 := fun r h => .inr (.inr (R r (by omega)).1)
   uc; x1; x1
   xo r 0 (by decide)
@@ -171,7 +171,7 @@ theorem body6 (H : Flat W A P ops m0 m o w K) (e : o.d = 6) {b di : Nat} {s : St
     rcases q with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> code1 M hx
 theorem body7 (H : Flat W A P ops m0 m o w K) (e : o.d = 7) {b di : Nat} {s : St} (V : Vt A P n k m o w (vals P o w T) T b di s)
     (g : ∀ u, Vt A P n k m o w (vals P o w T) T b di u → u.r8 = u.ax + di → Codes w b di (vals P o w T) u.v → Run code W Q (strs regs ++ endI .vunpack7) u) : Run code W Q (code .vunpack7) s := by
-  have ⟨⟨top, top'⟩, R⟩ := H.rows V
+  have ⟨⟨top, top'⟩, R⟩ := rows_ok H V
   have r : ∀ r, r < 7 → Rd W (adr (s.cx + s.di) s.si r) 16 := fun r h => .inr (.inr (R r (by omega)).1)
   uc; x1; x1
   xo r 0 (by decide)
@@ -191,19 +191,6 @@ theorem body7 (H : Flat W A P ops m0 m o w K) (e : o.d = 7) {b di : Nat} {s : St
     rcases q with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> code1 M hx
 
 /-! ### The beginning -/
-theorem _root_.Minlz.Huffman.code_lt {f : Nat → Byte} {p : Nat → Nat} : ∀ {d : Nat}, Huffman.code f p d < 2 ^ d
-  | 0 => by rw [Huffman.code]; decide
-  | d + 1 => by
-    rw [Huffman.code, Nat.pow_succ]; have := code_lt (f := f) (p := p) (d := d); have b := bit_lt (f := f) (i := p d)
-    obtain h | h : bit f (p d) = 0 ∨ bit f (p d) = 1 := by omega
-    all_goals rw [h]; omega
-/-- The table of the values, from the step's first one on. -/
-abbrev tabOf (A : Adrs) (o : Op) (m0 : Nat → Byte) (c : Nat) : Byte := m0 (A.rank + o.p + c)
-/-- Its values are those of the specification. -/
-theorem value_eq (E : Env W A P ops m0) (h : o.table P) {c : Nat} (hc : c < 2 ^ o.d) : tabOf A o m0 c = o.value P c := by
-  obtain ⟨h1, h2⟩ := h
-  obtain ⟨t, ht⟩ := Option.isSome_iff_exists.mp h1
-  simp only [Op.value, ht, tabOf]; rw [(E.some t ht).2 _ (by omega), Nat.add_assoc]
 /-- The registers before the bounds of a flat step are checked. -/
 structure Flats (A : Adrs) (P : Prog) (n k : Nat) (m : Nat → Byte) (o : Op) (w : Nat) (s : St) : Prop where
   B : Begun A P n k m o s

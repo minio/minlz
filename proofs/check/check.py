@@ -41,7 +41,8 @@ LISTINGS=[('Decode/Code','gen_decode.py',AMD,ARM),('Encode/Routines','gen_encode
     ('Simd/Count/AMD64/Code','gen_count.py','AVX2',AMD),('Simd/Count/AMD64/RecordCode','gen_count.py','AVX2',AMD,'../decode-simd.go'),('Simd/Count/ARM64/Code','gen_count.py','NEON','../decode-simd_arm64.s'),
     ('Simd/Count/ARM64/RecordCode','gen_count.py','NEON','../decode-simd-count_arm64.s','../decode-simd.go'),
     ('Simd/Encode/Routines','gen_simdenc.py',AMD,ARM,'routines'),('Simd/Encode/Code','gen_simdenc.py',AMD,ARM,'levels'),
-    ('Huffman/ARM64/Code','gen_huffman.py','../internal/pivco/kernel/neon_arm64.s'),('Huffman/ARM64/EncodeCode','gen_huffman.py','../internal/pivco/kernel/neon_arm64.s','encode')]
+    ('Huffman/ARM64/Code','gen_huffman.py','../internal/pivco/kernel/neon_arm64.s'),('Huffman/ARM64/EncodeCode','gen_huffman.py','../internal/pivco/kernel/neon_arm64.s','encode'),
+    ('Huffman/AMD64/Code','gen_huffman.py','../internal/pivco/kernel/asm_amd64.s')]
 for out,gen,*a in LISTINGS:
     out=f'Minlz/{out}.lean'; src=[x[3:] for x in a if x.endswith('.s')]
     r=subprocess.run([sys.executable,'-I','check/'+gen,*a],capture_output=True,text=True)
@@ -57,10 +58,10 @@ STATS=[f'simd{s}Stats' for s in('Tok','LL','Off')]+[f'simdCount{s}' for s in('To
 FD=[f+d for f in('','Flat') for d in('','Delta')]
 HENC=['gather','partFull','partRight','partNone','vertPack','natPack']
 FUNCS=[('amd64','decodeBlockAsm',8),*(('amd64',f,40) for f in ENCODERS),*(('amd64',f'{l}{x}AVX2{e}',32 if l=='simdRun' and 'Flat' in x else 8) for l in('simdExec','simdRun') for x in FD for e in('','NoEsc')),*(('amd64',f,88) for f in SIMD),*(('amd64',f+'AVX2',0) for f in STATS),
-    *(('amd64',f'simdRun{x}AVX512{e}',680 if e=='Esc' else 424) for x in FD for e in('','NoEsc','Esc')),
+    *(('amd64',f'simdRun{x}AVX512{e}',680 if e=='Esc' else 424) for x in FD for e in('','NoEsc','Esc')),('amd64','internal/pivco/kernel.execAVX2Asm',16),
     ('arm64','decodeBlockAsm',0),*(('arm64',f,64) for f in ENCODERS),*(('arm64',f'{l}{x}NEON',0) for l in('simdExecBatch','simdRun') for x in FD),*(('arm64',f,112) for f in SIMD),*(('arm64',f+'NEON',0) for f in STATS),
     *(('arm64',f'internal/pivco/kernel.{f}NEONAsm',0) for f in('exec',*HENC))]
-THEOREMS=[f'Minlz.{a}.{t}_vg' for a,loops in(('AMD64','simdExec'),('ARM64','simdExecBatch')) for t in('decodeBlock','encoders',loops,'simdRun','simdEncoders','simdStats','simdCount')]+['Minlz.AMD64.simdRun512_vg']+[f'Minlz.ARM64.{f}NEON_vg' for f in('exec',*HENC)]
+THEOREMS=[f'Minlz.{a}.{t}_vg' for a,loops in(('AMD64','simdExec'),('ARM64','simdExecBatch')) for t in('decodeBlock','encoders',loops,'simdRun','simdEncoders','simdStats','simdCount')]+['Minlz.AMD64.simdRun512_vg','Minlz.AMD64.execAVX2_vg']+[f'Minlz.ARM64.{f}NEON_vg' for f in('exec',*HENC)]
 MOD='github.com/minio/minlz'
 def go(arch,*a): return subprocess.run(['go',*a],cwd='..',env=dict(os.environ,GOARCH=arch,GOOS='linux',CGO_ENABLED='0'),check=True,stdout=subprocess.PIPE,text=True).stdout
 asm=set()
@@ -123,11 +124,12 @@ def words(b): return [int.from_bytes(bytes(b[i:i+4]),'little') for i in range(0,
 # What the theorems assume of the tables: a proposition for Lean to decide, and the numbers in it.
 TABLES=dict(
   amd64=lambda b:[('TabOk (fun s => a0[s]!) (fun r j => a1[32 * r + j]!)',[off['amd64'],b('simdPatternTab',1056)]),
-    ('TabOk512 (fun s => a0[s]!) (fun r j => a1[32 * r + j]!) (fun j => a2[j]!) (fun i => a3[i]!)',[off['amd64'],b('simdPermTab',1056),b('simdLowByteTab',16),words(b('simdIotaTab',64))])],
+    ('TabOk512 (fun s => a0[s]!) (fun r j => a1[32 * r + j]!) (fun j => a2[j]!) (fun i => a3[i]!)',[off['amd64'],b('simdPermTab',1056),b('simdLowByteTab',16),words(b('simdIotaTab',64))]),
+    ('HuffTabOk (fun i => .ofNat 8 a0[i]!)',[b('avx2DecTab',9568)])],
   arm64=lambda b:[('TabOk (fun s => a0[s]!) (fun r j => a1[32 * r + j]!)',[off['arm64'],b('simdPermTabNEON',1056)]),
     ('HuffTabOk (fun i => .ofNat 8 a0[i]!) (fun i => .ofNat 8 a1[i]!)',[off['mergeTab'],off['natUnpackTab']]),
     ('Huffman.P16Ok (fun i => .ofNat 8 a0[i]!) (fun i => .ofNat 8 a1[i]!)',[off['p16A'],off['p16B']]),('Huffman.CtabOk (fun i => .ofNat 8 a0[i]!)',[off['ctab']]),('PackOk (fun i => .ofNat 8 a0[i]!)',[off['natPackTab']])])
-IMPORTS=dict(amd64=('AMD64.Simd512',),arm64=('ARM64.Simd','ARM64.Huffman','ARM64.HuffmanEncode'))
+IMPORTS=dict(amd64=('AMD64.Simd512','AMD64.Huffman'),arm64=('ARM64.Simd','ARM64.Huffman','ARM64.HuffmanEncode'))
 for arch in('amd64','arm64'):
     r=subprocess.run(['lake','env','lean',f'check/Dump{arch.capitalize()}.lean'],capture_output=True,text=True)
     if r.returncode: die(f'Dump{arch.capitalize()}.lean',r.stdout[-2000:]+r.stderr[-2000:])

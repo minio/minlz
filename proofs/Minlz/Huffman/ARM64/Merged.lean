@@ -276,7 +276,7 @@ theorem vv_ok (E : Env W A P ops m0) (T : Tab W m0) (K : Kept W m0 m) (hk : k < 
     · exact b (by rw [fine]; omega) _ ⟨F.f1, F.f4, F.g1, F.g2, F.t1⟩ K
     · x1; x1; x1; xj h3
       · exact b (by rw [fine]; omega) _ ⟨F.f1, F.f4, F.g1, F.g2, F.t1⟩ K
-      · have H : Merge W A P ops m0 s.m o := ⟨E, T, K, fits, .inl kd, by omega, by omega, fun _ => by omega, by omega⟩
+      · have H : Merge W A P ops m0 s.m o := ⟨⟨E, K, fits, .inl kd, by omega, by omega, fun _ => by omega, by omega⟩, T⟩
         x1; x1; x1; x1; x1; x1
         refine .jmp (vvloop64_ok H (k := k) kd (fun c u L z => vvloop16_ok H kd (fun c u L z => vvtail_ok H kd hk R g b L z) _ rfl L) o.k (c := 0) g0
           ⟨⟨⟨F.f1, F.f4, F.g1, F.g2, F.t1⟩, rfl, rfl, rfl, ?_, fun _ _ => rfl, fun k1 => by omega⟩, by exact ax, ?_, ?_, rfl, ?_, fun _ => ?_, .zero⟩)
@@ -299,7 +299,7 @@ theorem cv_ok (E : Env W A P ops m0) (T : Tab W m0) (K : Kept W m0 m) (hk : k < 
   · x1; xr d1.1; rw [d1.2]
     x1; x1; xj h2
     · exact b (by rw [fine]; omega) _ ⟨F.f1, F.f4, F.g1, F.g2, F.t1⟩ K
-    · have H : Merge W A P ops m0 s.m o := ⟨E, T, K, fits, .inr kd, by omega, by omega, fun _ => by omega, by omega⟩
+    · have H : Merge W A P ops m0 s.m o := ⟨⟨E, K, fits, .inr kd, by omega, by omega, fun _ => by omega, by omega⟩, T⟩
       x1; x1; x1; x1; x1
       xr d2.1; rw [d2.2]
       xo trivial

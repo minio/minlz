@@ -203,6 +203,37 @@ class Amd64(Args):
         if o[:4]=='CMOV': return f'.csel .{dict(EQ="e",NE="ne",HI="a",CS="b",LT="lt",GE="ge",LE="le",GT="gt")[o[5:]]} {dict(Q=".q",L=".d")[o[4]]} {reg(a[1])} {reg(a[0])} {reg(a[1])}'
         assert 0,(o,a)
 
+class Avx2(Amd64):
+    """What the Huffman decoder with AVX2 has besides. All vectors of 16 bytes are of these steps, as the others mean 32."""
+    def ins(s,o,a):
+        reg,adr,mem,n=s.reg,s.adr,s.mem,[s.N.get(x) for x in a]; z=lambda x:dict(X=16,Y=32)[x[0]]; vec=lambda x:x in s.N and x[0] in 'XY'
+        y=lambda *x:f'.avx2 (.{" ".join(map(str,x))})'
+        V=dict(VPAND='and',VPOR='or',VPXOR='xor',VPADDB='add',VPCMPEQB='eq',VPSHUFB='shuf',VPMULLW='mul',VPACKUSWB='pack')
+        if o in V:
+            assert z(a[1])==z(a[2]); c=(V[o],z(a[2]),n[2],n[1])
+            if mem(a[0]): return y('binm','.'+c[0],*c[1:],adr(a[0]))
+            assert z(a[0])==z(a[2]); return y('bin','.'+c[0],*c[1:],n[0])
+        if o in('VPSLLW','VPSRLW'): assert z(a[1])==z(a[2]); return y('shi',dict(L='true',R='false')[o[3]],z(a[2]),num(a[0]),n[2],n[1])
+        if o=='VPBLENDVB': assert len({z(x) for x in a})==1; return y('blend',z(a[3]),n[3],n[0],n[2],n[1])
+        if o=='VMOVDQU' and a[0][0]=='X': return y('sto',16,adr(a[1]),n[0])
+        if o=='VMOVQ':
+            if mem(a[0]): return y('ldq',n[1],adr(a[0]))
+            if mem(a[1]): return y('sto',8,adr(a[1]),n[0])
+            return y('getq',n[1],n[0]) if vec(a[0]) else f'.movxr {n[1]} {n[0]}'
+        if o=='VINSERTI128' and mem(a[1]): assert num(a[0])==1 and z(a[2])==z(a[3])==32; return y('ins',n[3],n[2],adr(a[1]))
+        if o=='VPBROADCASTD': assert z(a[1])==32; return y('bcd',n[1],adr(a[0]))
+        if o=='RORXL': return y('ror',n[2],n[1],num(a[0]))
+        if o=='POPCNTL': return y('popc',n[1],n[0])
+        if o=='BZHIL': return y('bzl',n[2],n[1],n[0])
+        if o=='ANDL' and a[0][0]=='$' and num(a[0])&(num(a[0])+1): return y('andl',n[1],num(a[0]))
+        if o=='BTL': return y('bit',n[1],num(a[0]))
+        if o in('TESTB','TESTL') and a[0][0]=='$': return y('tst',dict(B=1,L=4)[o[-1]],s.N[a[1][0]+'X'] if o=='TESTB' else n[1],num(a[0]))
+        if o=='CMOVQNE' and mem(a[0]): return y('cmov','.ne',n[1],adr(a[0]))
+        if o=='SUBQ' and a[0][0]=='$': return y('subs',n[1],num(a[0]))
+        if o=='SHRQ' and a[0][0]=='$': return y('shr',n[1],num(a[0]))
+        if o=='IMUL3Q': return y('muli',n[2],n[1],num(a[0]))
+        return super().ins(o,a)
+
 class Avx512(Amd64):
     """The loops with AVX-512, whose vectors and masks are apart from the others, and whose frame begins with arrays of 8 bytes, `arr` of them."""
     N={k:v for k,v in Amd64.N.items() if k[0] not in 'XY'}|{f'{t}{i}':str(i) for t in 'XYZ' for i in range(32)}|{f'K{i}':str(i) for i in range(8)}
