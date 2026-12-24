@@ -40,7 +40,8 @@ LISTINGS=[('Decode/Code','gen_decode.py',AMD,ARM),('Encode/Routines','gen_encode
     ('Simd/AMD64/Code','gen_simd.py','AVX2',AMD),('Simd/AVX512/Code','gen_simd.py','AVX512',AMD),('Simd/ARM64/Code','gen_simd.py','NEON','../decode-simd-batch_arm64.s','../decode-simd.go'),
     ('Simd/Count/AMD64/Code','gen_count.py','AVX2',AMD),('Simd/Count/AMD64/RecordCode','gen_count.py','AVX2',AMD,'../decode-simd.go'),('Simd/Count/ARM64/Code','gen_count.py','NEON','../decode-simd_arm64.s'),
     ('Simd/Count/ARM64/RecordCode','gen_count.py','NEON','../decode-simd-count_arm64.s','../decode-simd.go'),
-    ('Simd/Encode/Routines','gen_simdenc.py',AMD,ARM,'routines'),('Simd/Encode/Code','gen_simdenc.py',AMD,ARM,'levels')]
+    ('Simd/Encode/Routines','gen_simdenc.py',AMD,ARM,'routines'),('Simd/Encode/Code','gen_simdenc.py',AMD,ARM,'levels'),
+    ('Huffman/ARM64/Code','gen_huffman.py','../internal/pivco/kernel/neon_arm64.s')]
 for out,gen,*a in LISTINGS:
     out=f'Minlz/{out}.lean'; src=[x[3:] for x in a if x.endswith('.s')]
     r=subprocess.run([sys.executable,'-I','check/'+gen,*a],capture_output=True,text=True)
@@ -56,8 +57,9 @@ STATS=[f'simd{s}Stats' for s in('Tok','LL','Off')]+[f'simdCount{s}' for s in('To
 FD=[f+d for f in('','Flat') for d in('','Delta')]
 FUNCS=[('amd64','decodeBlockAsm',8),*(('amd64',f,40) for f in ENCODERS),*(('amd64',f'{l}{x}AVX2{e}',32 if l=='simdRun' and 'Flat' in x else 8) for l in('simdExec','simdRun') for x in FD for e in('','NoEsc')),*(('amd64',f,88) for f in SIMD),*(('amd64',f+'AVX2',0) for f in STATS),
     *(('amd64',f'simdRun{x}AVX512{e}',680 if e=='Esc' else 424) for x in FD for e in('','NoEsc','Esc')),
-    ('arm64','decodeBlockAsm',0),*(('arm64',f,64) for f in ENCODERS),*(('arm64',f'{l}{x}NEON',0) for l in('simdExecBatch','simdRun') for x in FD),*(('arm64',f,112) for f in SIMD),*(('arm64',f+'NEON',0) for f in STATS)]
-THEOREMS=[f'Minlz.{a}.{t}_vg' for a,loops in(('AMD64','simdExec'),('ARM64','simdExecBatch')) for t in('decodeBlock','encoders',loops,'simdRun','simdEncoders','simdStats','simdCount')]+['Minlz.AMD64.simdRun512_vg']
+    ('arm64','decodeBlockAsm',0),*(('arm64',f,64) for f in ENCODERS),*(('arm64',f'{l}{x}NEON',0) for l in('simdExecBatch','simdRun') for x in FD),*(('arm64',f,112) for f in SIMD),*(('arm64',f+'NEON',0) for f in STATS),
+    ('arm64','internal/pivco/kernel.execNEONAsm',0)]
+THEOREMS=[f'Minlz.{a}.{t}_vg' for a,loops in(('AMD64','simdExec'),('ARM64','simdExecBatch')) for t in('decodeBlock','encoders',loops,'simdRun','simdEncoders','simdStats','simdCount')]+['Minlz.AMD64.simdRun512_vg','Minlz.ARM64.execNEON_vg']
 MOD='github.com/minio/minlz'
 def go(arch,*a): return subprocess.run(['go',*a],cwd='..',env=dict(os.environ,GOARCH=arch,GOOS='linux',CGO_ENABLED='0'),check=True,stdout=subprocess.PIPE,text=True).stdout
 asm=set()
@@ -94,15 +96,19 @@ with concurrent.futures.ThreadPoolExecutor(min(4,len(os.sched_getaffinity(0)))) 
         if r.returncode: ex.shutdown(cancel_futures=True); die('leanchecker:',m,(r.stdout+r.stderr)[-4000:])
 print(f'proofs: Lean accepts the {len(THEOREMS)} theorems about these functions, and leanchecker all {len(mods)} modules')
 
-# Two of the tables are Go variables, which Go code fills in when a program starts. A test that is not kept prints them. It takes arm64's
-# from the text of its definition, so that any machine can run it. Nothing in the module writes to them later: that is not checked.
+# Four of the tables are Go variables, which Go code fills in when a program starts. A test that is not kept prints them. It takes arm64's
+# from the text of their definitions, so that any machine can run it. Nothing in the module writes to them later: that is not checked.
 def tables(T):
     neon=re.search(r'^var simdOffTabNEON = (func\(\) .*?^\}\(\))$',open('../decode_arm64.go').read(),re.M|re.S)
     if not neon: die('no simdOffTabNEON in decode_arm64.go')
-    open(f'{T}/t.go','w').write('package minlz\nimport ("fmt";"testing")\nfunc TestProofTables(t *testing.T){\nneon := '+neon[1]+'\nfmt.Println("amd64",simdOffTab)\nfmt.Println("arm64",neon)\n}\n')
+    huff=open('../internal/pivco/kernel/neon_tables_arm64.go').read(); names={'mergeTab':'mergeTabs','natUnpackTab':'natUnpackTabs'}
+    funcs=[re.search(rf'^func {f}\(\) .*?^\}}$',huff,re.M|re.S) for f in names.values()]
+    if None in funcs or any(not re.search(rf'^\t{v} = {f}\(\)$',huff,re.M) for v,f in names.items()): die('no',' or '.join(names),'in neon_tables_arm64.go')
+    open(f'{T}/t.go','w').write('package minlz\nimport ("fmt";"testing")\n'+'\n'.join(m[0] for m in funcs)+'\nfunc TestProofTables(t *testing.T){\nneon := '+neon[1]+'\nfmt.Println("amd64",simdOffTab)\nfmt.Println("arm64",neon)\n'
+        +''.join(f'fmt.Println("{v}",{f}())\n' for v,f in names.items())+'}\n')
     json.dump({'Replace':{os.path.abspath('../zz_proof_tables_test.go'):f'{T}/t.go'}},open(f'{T}/o.json','w'))
     out=subprocess.run(['go','test','-count=1','-overlay',f'{T}/o.json','-run','^TestProofTables$','-v','.'],cwd='..',check=True,stdout=subprocess.PIPE,text=True).stdout
-    return {a:[int(x) for x in v.split()] for a,v in re.findall(r'^(amd64|arm64) \[([\d ]+)\]$',out,re.M)}
+    return {a:[int(x) for x in re.findall(r'\d+',v)] for a,v in re.findall(r'^(\w+) (\[[\d \[\]]+\])$',out,re.M)}
 def data(objdump,f,at,n):
     """The `n` bytes at `at` in the file."""
     out=subprocess.run([objdump,'-s',f'--start-address={at}',f'--stop-address={at+n}',f],check=True,capture_output=True,text=True).stdout
@@ -110,13 +116,16 @@ def data(objdump,f,at,n):
     if len(b)!=n: die('cannot read',hex(at),'of the program')
     return list(b)
 with tempfile.TemporaryDirectory() as T: off=tables(T)
+if {k:len(v) for k,v in off.items()}!={'amd64':256,'arm64':256,'mergeTab':8192,'natUnpackTab':512}: die('the tables that Go fills in have other sizes')
 def bytes_of(arch,T,syms,n,size): return data(dict(amd64=match.Amd64,arm64=match.Arm64)[arch].objdump,f'{T}/test',syms[n],size)
 def words(b): return [int.from_bytes(bytes(b[i:i+4]),'little') for i in range(0,len(b),4)]
 # What the theorems assume of the tables: a proposition for Lean to decide, and the numbers in it.
 TABLES=dict(
   amd64=lambda b:[('TabOk (fun s => a0[s]!) (fun r j => a1[32 * r + j]!)',[off['amd64'],b('simdPatternTab',1056)]),
     ('TabOk512 (fun s => a0[s]!) (fun r j => a1[32 * r + j]!) (fun j => a2[j]!) (fun i => a3[i]!)',[off['amd64'],b('simdPermTab',1056),b('simdLowByteTab',16),words(b('simdIotaTab',64))])],
-  arm64=lambda b:[('TabOk (fun s => a0[s]!) (fun r j => a1[32 * r + j]!)',[off['arm64'],b('simdPermTabNEON',1056)])])
+  arm64=lambda b:[('TabOk (fun s => a0[s]!) (fun r j => a1[32 * r + j]!)',[off['arm64'],b('simdPermTabNEON',1056)]),
+    ('HuffTabOk (fun i => .ofNat 8 a0[i]!) (fun i => .ofNat 8 a1[i]!)',[off['mergeTab'],off['natUnpackTab']])])
+IMPORTS=dict(amd64=('AMD64.Simd512',),arm64=('ARM64.Simd','ARM64.Huffman'))
 for arch in('amd64','arm64'):
     r=subprocess.run(['lake','env','lean',f'check/Dump{arch.capitalize()}.lean'],capture_output=True,text=True)
     if r.returncode: die(f'Dump{arch.capitalize()}.lean',r.stdout[-2000:]+r.stderr[-2000:])
@@ -126,17 +135,20 @@ for arch in('amd64','arm64'):
     A=dict(amd64=match.Amd64,arm64=match.Arm64)[arch]
     with tempfile.TemporaryDirectory() as T:
         go(arch,'test','-c','-o',f'{T}/test','.')
-        syms={n.removeprefix(MOD+'.'):int(a,16) for a,n in re.findall(r'^ *([0-9a-f]+) \w (\S+)$',go(arch,'tool','nm',f'{T}/test'),re.M)}
-        if len(off[arch])!=256: die(arch,'has no table of 256 offsets')
+        # A function's symbols are named without its package, and the tables in assembly files have none.
+        linked=re.findall(r'^ *([0-9a-f]+) \w (\S+)$',go(arch,'tool','nm',f'{T}/test'),re.M)
+        def symbols(pkg): return {n.removeprefix(pkg+'.'):int(a,16) for a,n in linked}
+        syms=symbols(MOD)
         for ok,arrs in TABLES[arch](lambda n,size:bytes_of(arch,T,syms,n,size)):
-            open(f'{T}/t.lean','w').write(f'import Minlz.{arch.upper()}.Simd{"512" if arch=="amd64" else ""}\n'+''.join(f'def a{i} : Array Nat := #{a}\n' for i,a in enumerate(arrs))+f'#eval decide (Minlz.{arch.upper()}.{ok})\n')
+            open(f'{T}/t.lean','w').write(''.join(f'import Minlz.{m}\n' for m in IMPORTS[arch])+''.join(f'def a{i} : Array Nat := (("{" ".join(map(str,a))}".splitOn " ").map (·.toNat!)).toArray\n' for i,a in enumerate(arrs))+f'#eval decide (Minlz.{arch.upper()}.{ok})\n')
             r=subprocess.run(['lake','env','lean',f'{T}/t.lean'],capture_output=True,text=True)
-            if r.returncode or r.stdout.strip()!='true': die(arch,'tables of the SIMD loops are not what the theorem assumes:',r.stdout[-2000:]+r.stderr[-2000:])
-        print(f'tables: {arch} has what the theorems of its SIMD loops assume')
+            if r.returncode or r.stdout.strip()!='true': die(arch,'tables are not what the theorem assumes:',r.stdout[-2000:]+r.stderr[-2000:])
+        print(f'tables: {arch} has what the theorems assume')
         for a,fn,frame in FUNCS:
             if a!=arch: continue
-            code=subprocess.run([A.objdump,'-d','-z',f'--disassemble={MOD}.{fn}.abi0',f'{T}/test'],capture_output=True,text=True,check=True).stdout
-            try: l,n=match.match(A,match.listing(dumps[fn]),code,frame,syms)
+            full=MOD+('/' if '/' in fn else '.')+fn
+            code=subprocess.run([A.objdump,'-d','-z',f'--disassemble={full}.abi0',f'{T}/test'],capture_output=True,text=True,check=True).stdout
+            try: l,n=match.match(A,match.listing(dumps[fn]),code,frame,symbols(full.rpartition('.')[0]),lambda at,n:data(A.objdump,f'{T}/test',at,n))
             except match.Mismatch as e: die(arch,fn,'is not the proved listing:',*e.args)
             print(f'machine code: {arch} {fn}, {l} labels and {n} instructions, with padding, agree')
 print('ok')

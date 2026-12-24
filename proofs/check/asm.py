@@ -3,22 +3,35 @@ each instruction. Refuses what it does not know. The gen_*.py that print the lis
 import re
 
 def expand(path):
-    """The lines of a file, with its macros of whole lines written out, and those that stand for a number replaced."""
+    """The lines of a file, with its macros of whole lines written out, and those that stand for a number or a field replaced. An instruction
+    that Go's assembler does not have is a `WORD` whose comment says what it is, and check.py compares that with the machine code too."""
     out,src=[],iter(open(path)); macros,numbers={},{}
     def put(l):
-        t=l.partition('//')[0].strip(); m=re.fullmatch(r'(\w+)(?:\((.*)\))?',t)
+        l=re.sub(r'WORD\s+\$0x[0-9a-f]+\s*/\*\s*(.*?)\s*\*/',lambda m:said(m[1]),l)
+        c=l.partition('//'); w=re.fullmatch(r'\s*WORD\s+\$0x[0-9a-f]+\s*',c[0])
+        if w and re.match(r'\s*ushl ',c[2]): l=said(c[2].strip())
+        t=l.partition('//')[0].strip()
+        if ';' in t:
+            for x in t.split(';'): put(x)
+            return
+        m=re.fullmatch(r'(\w+)(?:\((.*)\))?',t)
         if m and m[1] in macros:
             names,body=macros[m[1]]; vals=[x.strip() for x in m[2].split(',')] if m[2] else []; assert len(names)==len(vals),l
             for b in body: put(re.sub(r'\b[A-Za-z_]\w*\b',lambda x:dict(zip(names,vals)).get(x[0],x[0]),b))
-        else: out.append(re.sub(r'\b[A-Z]\w*\b',lambda x:numbers.get(x[0],x[0]),l) if numbers else l)
+        else:
+            l=re.sub(r'\$(\([-+()0-9]+\))',lambda x:f'${eval(x[1])}',l)
+            out.append(re.sub(r'\b[A-Z]\w*\b',lambda x:numbers.get(x[0],x[0]),l) if numbers else l)
     for l in src:
-        m=re.match(r'#define\s+(\w+)(?:\(([^)]*)\))?\s+(.*)',l)
+        m=re.match(r'\s*#define\s+(\w+)(?:\(([^)]*)\))?\s+(.*)',l)
         if not m or re.fullmatch(r'R\d+',m[3].strip()): put(l); continue
         b=[m[3]]
         while b[-1].rstrip().endswith('\\'): b[-1]=b[-1].rstrip()[:-1]; b.append(next(src))
-        if len(b)==1 and m[2] is None and re.fullmatch(r'\$\w+',b[0].strip()): numbers[m[1]]=b[0].strip()
+        if len(b)==1 and m[2] is None and re.fullmatch(r'\$\w+|\(\w+\+\d+\)',b[0].strip()): numbers[m[1]]=b[0].strip()
         else: macros[m[1]]=([x.strip() for x in (m[2] or '').split(',') if x.strip()],[x for x in b if x.strip()])
     return out
+def said(t):
+    """GNU as's `op vd.t, vn.t, vm.t` in the order and the names of Go's assembler."""
+    o,a=t.split(None,1); return f'V{o.upper()} '+', '.join(re.sub(r'v(\d+)\.(\d+)(\w)',lambda m:f'V{m[1]}.{m[3].upper()}{m[2]}',x.strip()) for x in reversed(a.split(',')))
 
 def parse(path,fn,split=()):
     """The blocks of the function `fn`, by label, and the labels in order. A comment that is in `split` starts a block too."""
@@ -79,6 +92,8 @@ class Args:
     """How a function names its arguments, and its tables: `names` are the arguments, in order, and `saved` is the one that it also writes.
     `results` are the names of results of 8 bytes each, of which the first one follows the arguments, and the last one may be shorter."""
     slot=SLOT
+    # What a listing has said in the newer steps, where the older ones could say it too.
+    opts=()
     def __init__(s,names=(),saved=None,tables=(),results=()):
         s.res={f'{n}+{8*(len(names)+i)}(FP)':8*i-8 for i,n in enumerate(results)}
         s.arg={f'{n}+{8*i}(FP)':f'(.p {i})' for i,n in enumerate(names) if n!=saved} if names else {k:'.'+v for k,v in ARG.items()}
@@ -236,7 +251,7 @@ class Avx512(Amd64):
 class Arm64(Args):
     N=dict(zip([f'R{i}' for i in(0,1,2,3,5,6,7,8,9,10,11,12,13,14,15,16)],
       ['.'+r for r in('ax','cx','dx','bx','si','di','r8','r9','r10','r11','r12','r13','r14','r15','t1','t2')]))|dict(R19='.f2',R20='.f3',R21='.f0',R22='.f1',R23='.f4',R4='(.g 0)',R24='(.g 1)',R25='(.g 2)',R26='(.g 3)',R17='(.g 4)')
-    N|={f'{t}{i}{e}':x for i,x in [(i,f'.x{i}') for i in range(6)]+[(i,f'(.v {k})') for k,i in enumerate((6,7,16,17,18,19,20,27,29,30))] for t,e in(('F',''),('V',''),('V','.B8'),('V','.B16'),('V','.H8'))}
+    N|={f'{t}{i}{e}':x for i,x in [(i,f'.x{i}') for i in range(6)]+[(i,f'(.v {k})') for k,i in enumerate((6,7,16,17,18,19,20,27,29,30,8,9,10,11,12,13,14,15,21,22,23,24,25,26,28,31))] for t,e in(('F',''),('V',''),('V','.B8'),('V','.B16'),('V','.H8'))}
     C=dict(BEQ='e',BNE='ne',BLO='b',BHS='ae',BHI='a',BLS='be',BLT='lt',BGE='ge',BGT='gt',BLE='le')
     reg=Amd64.reg; src=Amd64.src
     def adr(s,o):
@@ -255,6 +270,38 @@ class Arm64(Args):
         if o=='MOVD' and a[0] in s.tab: return f'.glob {reg(a[1])} {s.tab[a[0]]}'
         if o=='MOVD' and a[0]=='ZR': a=['$0',a[1]]
         if o=='MOVD' and a[0][:2]=='$-': a=[f'${num(a[0])%2**64}',a[1]]
+        # What the Huffman decoder has besides.
+        neon=lambda *x:f'.neon (.{" ".join(map(str,x))})'
+        regs=lambda o:'['+', '.join(reg(x.strip()) for x in o.strip('[]').split(','))+']'
+        post=lambda o:re.fullmatch(r'(\d+)?\((R\d+)\)(?:\((R\d+)\))?',o)
+        kind=lambda o:o.strip('[]').rsplit('.',1)[-1]
+        if o in('VTBL','VTBX') and kind(a[0])=='B16' and (o=='VTBX' or a[1].count('V')!=2 or 'neon' in s.opts): return neon('tbl',dict(VTBL='false',VTBX='true')[o],reg(a[2]),reg(a[0]),regs(a[1]))
+        if o in('VLD1','VST1','VLD1.P','VST1.P') and 'neon' in s.opts:
+            m,v=a if o[1]=='L' else a[::-1]; m=post(m); n=v.count('V'); assert all(x.strip(' []').endswith('.B16') for x in v.split(','))
+            if m[3]: assert n==1 and o[-1]=='P'; return neon(dict(L='ldr',S='str')[o[1]],reg(v.strip('[]')),reg(m[2]),reg(m[3]))
+            assert (o[-1]=='P')==(m[1] is not None) and int(m[1] or 16*n)==16*n; return neon(dict(L='ldm',S='stm')[o[1]],regs(v),reg(m[2]),m[1] or 0)
+        if o=='VLD1R.P': m=post(a[0]); assert kind(a[1])=='H8' and m[1]=='2'; return neon('ldh',reg(a[1].strip('[]')),reg(m[2]),2)
+        if o=='FMOVD.P': m=post(a[0]); return neon('ldd',reg(a[1]),reg(m[2]),m[1])
+        if o in('MOVD.P','MOVW.P','MOVH.P','MOVB.P') and a[0][0]=='R': m=post(a[1]); return neon('st',dict(D=8,W=4,H=2,B=1)[o[3]],reg(a[0]),reg(m[2]),m[1])
+        if o in('MOVWU.P','MOVHU.P'): m=post(a[0]); return f'.ldp {dict(W=4,H=2)[o[3]]} {reg(a[1])} {reg(m[2])} {m[1]}'
+        if o=='VCNT': assert kind(a[0])==kind(a[1])=='B8'; return neon('cnt',reg(a[1]),reg(a[0]))
+        if o=='VUADDLV' and kind(a[0])=='B8': return neon('sum8',reg(a[1]),reg(a[0]))
+        if o=='VSLI': assert kind(a[1])==kind(a[2])=='B16'; return neon('sli',reg(a[2]),reg(a[1]),num(a[0]))
+        V3=dict(VUSHL=('ushl','H8'),VCMTST=('tst','B16'),VORR=('orr','B16'),VBSL=('sel','B16'),VUZP1=('uzp','B16'))
+        if o in V3: assert all(kind(x)==V3[o][1] for x in a); return neon(V3[o][0],reg(a[2]),reg(a[1]),reg(a[0]))
+        if o=='VMOV' and a[0].endswith('.B16') and a[1].endswith('.B16'): return neon('mov',reg(a[1]),reg(a[0]))
+        if o=='VDUP' and a[0][0]=='R': return neon('dup',dict(B16=1,H8=2)[kind(a[1])],reg(a[1]),reg(a[0]))
+        if o=='VMOVQ': return neon('lit',reg(a[2]),num(a[0]),num(a[1]))
+        if o=='FMOVS': return f'.movd {reg(a[1])} {reg(a[0])}' if a[0][0]=='R' else neon('low',reg(a[1]),reg(a[0]))
+        c=lambda o:'.'+dict(EQ="e",NE="ne",HI="a",HS="ae",LO="b",LT="lt",GE="ge",LE="le",GT="gt")[o]
+        if o=='CSINC': return neon('csinc',c(a[0]),reg(a[3]),reg(a[1]),reg(a[2]))
+        if o=='CSEL' and a[1]=='ZR': return neon('czero',c(a[0]),reg(a[3]),reg(a[2]))
+        if o=='MADD': return neon('madd',reg(a[3]),reg(a[2]),reg(a[0]),reg(a[1]))
+        if o=='UDIV': return neon('div',reg(a[2]),reg(a[1]),reg(a[0]))
+        if o=='SUBS' and '<<' in a[0]: m,k=a[0].split('<<'); return neon('subsl',reg(a[2]),reg(a[1]),reg(m),k)
+        if o=='SUBS' and a[0][0]=='$' and 'neon' in s.opts: return neon('subsi',reg(a[2]),reg(a[1]),num(a[0]))
+        if o in('ADD','SUB') and a[0]=='ZR': return neon('add0',dict(ADD='false',SUB='true')[o],reg(a[2]),reg(a[1]))
+        if o=='TST' and a[0][0]=='$': return f'.tsti {reg(a[1])} {num(a[0])}'
         if o in('MOVD.P','MOVBU.P'):
             w=dict(D=8,B=1)[o[3]]; m=re.fullmatch(r'(\d+)\((R\d+)\)',a[0]); return f'.ldp {w} {reg(a[1])} {reg(m[2])} {m[1]}'
         pair=lambda o:' '.join(reg(x.strip()) for x in o.strip('()').split(','))

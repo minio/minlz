@@ -240,7 +240,7 @@ theorem start_ok {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 
         have et : ∀ i, i < 32 → (s.m (s.f3 + r * 32 + i)).toNat = ix r i := fun i hi => by
           rw [f3, Nat.mul_comm, E.byte K gp hi]; exact T.patv r i (by omega) hi
         rw [lit, Nat.add_sub_cancel_left, refm_ix hd hr hl0 z hj, ← lv j hj, ← r10]
-        simp only [ite_true, show ((0 : Fin 10) = 1) = False from by decide, ite_false]
+        simp only [ite_true, show ((0 : Fin 26) = 1) = False from by decide, ite_false]
         by_cases q : j < 16
         · rw [ite_eq_left q, tbl_val (et j hj) hj]
         · rw [ite_eq_right q]; exact congr (congrArg HAdd.hAdd (by rw [sh16 q])) (tbl_val (by rw [sh16 q]; exact et j hj) hj)

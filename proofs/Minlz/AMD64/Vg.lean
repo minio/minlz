@@ -72,10 +72,10 @@ def reg : R → Option Reg
   | .r8 => some .r8 | .r9 => some .r9 | .r10 => some .r10 | .r11 => some .r11 | .r12 => some .r12 | .r13 => some .r13
   | .r14 => some .r14 | .r15 => some .r15 | .bp => some .rbp | _ => none
 def slot : R → Option Nat | .f0 => some 0 | .f1 => some 1 | .f2 => some 2 | .f3 => some 3 | .f4 => some 4 | .g n => some (5 + n) | _ => none
-def xreg : X → XReg
-  | .x0 => .xmm0 | .x1 => .xmm1 | .x2 => .xmm2 | .x3 => .xmm3 | .x4 => .xmm4 | .x5 => .xmm5
-  | .v 0 => .xmm6 | .v 1 => .xmm7 | .v 2 => .xmm8 | .v 3 => .xmm9 | .v 4 => .xmm10 | .v 5 => .xmm11 | .v 6 => .xmm12 | .v 7 => .xmm13
-  | .v 8 => .xmm14 | .v 9 => .xmm15
+/-- There are 16 vector registers. The others of the proof's machine are arm64's. -/
+def xreg : X → Option XReg
+  | .x0 => some .xmm0 | .x1 => some .xmm1 | .x2 => some .xmm2 | .x3 => some .xmm3 | .x4 => some .xmm4 | .x5 => some .xmm5
+  | .v n => ([.xmm6, .xmm7, .xmm8, .xmm9, .xmm10, .xmm11, .xmm12, .xmm13, .xmm14, .xmm15] : List XReg)[n.val]?
 /-- The vectors and masks of AVX-512. -/
 def zreg (n : Fin 32) : VReg := match n.val with
   | 0 => .lo .xmm0 | 1 => .lo .xmm1 | 2 => .lo .xmm2 | 3 => .lo .xmm3 | 4 => .lo .xmm4 | 5 => .lo .xmm5 | 6 => .lo .xmm6 | 7 => .lo .xmm7
@@ -205,9 +205,9 @@ def trans (L : Lay) : I → Option VI
   | .st 4 a n => do some (.vg (.store32 (← adr a) (← reg n)))
   | .st 8 a n => do some (.vg (.store (← adr a) (← reg n)))
   | .sti a n => do some (.vg (.storeImm8 (← adr a) (BitVec.ofNat 8 n)))
-  | .ldx d a => do if L.vec = 16 then some (.vg (.movdquLoad (xreg d) (← adr a))) else none
-  | .stx a n => do if L.vec ≠ 0 then some (.vg (.movdquStore (← adr a) (xreg n))) else none
-  | .stxa a n => do if L.vec ≠ 0 then some (.vg (.movdqaStore (← adr a) (xreg n))) else none
+  | .ldx d a => do if L.vec = 16 then some (.vg (.movdquLoad (← xreg d) (← adr a))) else none
+  | .stx a n => do if L.vec ≠ 0 then some (.vg (.movdquStore (← adr a) (← xreg n))) else none
+  | .stxa a n => do if L.vec ≠ 0 then some (.vg (.movdqaStore (← adr a) (← xreg n))) else none
   | .arg d a => do if L.has a then some (.vg (.mov (← reg d) (.mem (spOp (L.sp + a.off))))) else none
   | .result (.i n) => if (n < 2147483648 ∨ n = 18446744073709551615) ∧ L.out = true then some (.vg (.storeImm (spOp (L.sp + L.ret)) (BitVec.ofNat 32 n))) else none
   | .result (.r n) => do if L.out = true then some (.vg (.store (spOp (L.sp + L.ret)) (← reg n))) else none
@@ -221,12 +221,12 @@ def trans (L : Lay) : I → Option VI
   | .bzhi d n m => do some (.bzhi (← reg d) (← reg n) (← reg m))
   | .glob d k => do some (.vg (.leaSym (← reg d) (← L.sym k)))
   | .stn a n => do if n < 2147483648 then some (.vg (.storeImm (← adr a) (BitVec.ofNat 32 n))) else none
-  | .ldy d a => do if L.vec = 32 then some (.vg (.vmovdquLoad .l256 (xreg d) (← adr a))) else none
-  | .sty a n => do if L.vec = 32 then some (.vg (.vmovdquStore .l256 (← adr a) (xreg n))) else none
-  | .bcast d a => do if L.vec = 32 then some (.vg (.vbroadcasti128 (xreg d) (← adr a))) else none
-  | .vadd d n m => if L.vec = 32 then some (.vg (.vop (.vbin .vpaddb .l256 (xreg d) (xreg n) (xreg m)))) else none
-  | .shuf d t i => if L.vec = 32 then some (.vg (.vop (.vbin .vpshufb .l256 (xreg d) (xreg t) (xreg i)))) else none
-  | .blend d m a b => if L.vec = 32 then some (.vg (.vop (.vpblendvb .l256 (xreg d) (xreg a) (xreg b) (xreg m)))) else none
+  | .ldy d a => do if L.vec = 32 then some (.vg (.vmovdquLoad .l256 (← xreg d) (← adr a))) else none
+  | .sty a n => do if L.vec = 32 then some (.vg (.vmovdquStore .l256 (← adr a) (← xreg n))) else none
+  | .bcast d a => do if L.vec = 32 then some (.vg (.vbroadcasti128 (← xreg d) (← adr a))) else none
+  | .vadd d n m => do if L.vec = 32 then some (.vg (.vop (.vbin .vpaddb .l256 (← xreg d) (← xreg n) (← xreg m)))) else none
+  | .shuf d t i => do if L.vec = 32 then some (.vg (.vop (.vbin .vpshufb .l256 (← xreg d) (← xreg t) (← xreg i)))) else none
+  | .blend d m a b => do if L.vec = 32 then some (.vg (.vop (.vpblendvb .l256 (← xreg d) (← xreg a) (← xreg b) (← xreg m)))) else none
   | .vzero => if L.vec ≠ 0 then some (.vg (.vop .vzeroupper)) else none
   | .orq d n x => do
     if d = n then
@@ -243,24 +243,25 @@ def trans (L : Lay) : I → Option VI
   | .setb c d => do some (.setcc (← ctrans c) (← reg d))
   | .subm d a => do some (.vg (.alu .sub (← reg d) (.mem (← adr a))))
   | .cmpmi a n => do if n < 2147483648 then some (.cmpmi (← adr a) (BitVec.ofNat 32 n)) else none
-  | .vop o z d n m => if L.vec ≠ 32 then none
-    else if z = 16 ∧ o = .addq then some (.vg (.vop (.vbin .vpaddq .l128 (xreg d) (xreg n) (xreg m))))
-    else if z = 16 ∧ o = .pack then some (.vg (.vop (.vbin .vpunpcklqdq .l128 (xreg d) (xreg n) (xreg m))))
+  | .vop o z d n m => do
+    if L.vec ≠ 32 then none
+    else if z = 16 ∧ o = .addq then some (.vg (.vop (.vbin .vpaddq .l128 (← xreg d) (← xreg n) (← xreg m))))
+    else if z = 16 ∧ o = .pack then some (.vg (.vop (.vbin .vpunpcklqdq .l128 (← xreg d) (← xreg n) (← xreg m))))
     else if z = 32 then match o with
-      | .and => some (.vg (.vop (.vbin .vpand .l256 (xreg d) (xreg n) (xreg m)))) | .eor => some (.vg (.vop (.vbin .vpxor .l256 (xreg d) (xreg n) (xreg m))))
-      | .addq => some (.vg (.vop (.vbin .vpaddq .l256 (xreg d) (xreg n) (xreg m)))) | .eq => some (.vb .cmpeqb (xreg d) (xreg n) (xreg m))
-      | .minu => some (.vb .minub (xreg d) (xreg n) (xreg m)) | .maxu => some (.vb .maxub (xreg d) (xreg n) (xreg m))
-      | .sad => some (.vb .sadbw (xreg d) (xreg n) (xreg m)) | .join => some (.vg (.vop (.vinserti128 (xreg d) (xreg n) (xreg m) 1))) | _ => none
+      | .and => some (.vg (.vop (.vbin .vpand .l256 (← xreg d) (← xreg n) (← xreg m)))) | .eor => some (.vg (.vop (.vbin .vpxor .l256 (← xreg d) (← xreg n) (← xreg m))))
+      | .addq => some (.vg (.vop (.vbin .vpaddq .l256 (← xreg d) (← xreg n) (← xreg m)))) | .eq => some (.vb .cmpeqb (← xreg d) (← xreg n) (← xreg m))
+      | .minu => some (.vb .minub (← xreg d) (← xreg n) (← xreg m)) | .maxu => some (.vb .maxub (← xreg d) (← xreg n) (← xreg m))
+      | .sad => some (.vb .sadbw (← xreg d) (← xreg n) (← xreg m)) | .join => some (.vg (.vop (.vinserti128 (← xreg d) (← xreg n) (← xreg m) 1))) | _ => none
     else none
-  | .vsr w k d n => if L.vec = 32 ∧ w = 2 ∧ k < 16 then some (.vb (.srlw k) (xreg d) (xreg n) (xreg n)) else none
-  | .movd d n => do if L.vec = 32 then some (.vmovd (xreg d) (← reg n)) else none
-  | .dupb d n => if L.vec = 32 then some (.vpbroadcastb (xreg d) (xreg n)) else none
-  | .high d n => if L.vec = 32 then some (.vg (.vop (.vextracti128 (xreg d) (xreg n) 1))) else none
-  | .swap d n => if L.vec = 32 then some (.vg (.vop (.vpshufd .l128 (xreg d) (xreg n) 0x4e))) else none
-  | .mask d n => do if L.vec = 32 then some (.vg (.vpmovmskb .l256 (← reg d) (xreg n))) else none
-  | .movrx d n => do if L.vec = 32 then some (.vg (.movqR (← reg d) (xreg n))) else none
-  | .movxr d n => do if L.vec = 32 then some (.vg (.vop (.vmovq (xreg d) (← reg n)))) else none
-  | .ldz d a => do if L.vec = 32 then some (.vg (.vmovdquLoad .l128 (xreg d) (← adr a))) else none
+  | .vsr w k d n => do if L.vec = 32 ∧ w = 2 ∧ k < 16 then some (.vb (.srlw k) (← xreg d) (← xreg n) (← xreg n)) else none
+  | .movd d n => do if L.vec = 32 then some (.vmovd (← xreg d) (← reg n)) else none
+  | .dupb d n => do if L.vec = 32 then some (.vpbroadcastb (← xreg d) (← xreg n)) else none
+  | .high d n => do if L.vec = 32 then some (.vg (.vop (.vextracti128 (← xreg d) (← xreg n) 1))) else none
+  | .swap d n => do if L.vec = 32 then some (.vg (.vop (.vpshufd .l128 (← xreg d) (← xreg n) 0x4e))) else none
+  | .mask d n => do if L.vec = 32 then some (.vg (.vpmovmskb .l256 (← reg d) (← xreg n))) else none
+  | .movrx d n => do if L.vec = 32 then some (.vg (.movqR (← reg d) (← xreg n))) else none
+  | .movxr d n => do if L.vec = 32 then some (.vg (.vop (.vmovq (← xreg d) (← reg n)))) else none
+  | .ldz d a => do if L.vec = 32 then some (.vg (.vmovdquLoad .l128 (← xreg d) (← adr a))) else none
   | .tsti a k => do if k < 2147483648 then some (.vg (.alu .test (← reg a) (.imm (BitVec.ofNat 32 k)))) else none
   | .cmpr8 n a => do some (.vg (.alu .cmp (← reg n) (.mem (← adr a))))
   | .res w k n => do

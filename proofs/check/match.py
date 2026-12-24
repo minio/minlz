@@ -1,7 +1,8 @@
 """Compares a proved listing with the machine code that Go linked. Both are walked together from the first instruction after the
 prologue, and every instruction, branch condition, branch target and return has to agree. What is linked and not reached is an
 error. A listing is printed by a Dump*.lean: "L" starts a label, "i" is an instruction, "t" one that GNU as assembles, "sym" puts the
-address of a symbol in a register, "rip" is an instruction whose operand in memory is a symbol, and the rest are jumps.
+address of a symbol in a register, "rip" is an instruction whose operand in memory is a symbol, and the rest are jumps. A symbol
+"const.l.h" is a constant of 16 bytes that Go's linker placed: whatever its address is, those bytes have to be there.
 
 It follows match.py of lz4's proofs (pierrec/lz4#353)."""
 import collections,os,re,subprocess,tempfile
@@ -56,10 +57,10 @@ class Arm64:
             s.used.add(a); return a+4*s.sx(w>>5&0x3fff,14)
         if w>>24!=0x54 or w&31!=int(c): raise bad
         s.used.add(a); return a+4*s.sx(w>>5&0x7ffff,19)
-    def sym(s,a,r,at):   # adrp and add
+    def sym(s,a,r,ok):   # adrp and add
         r=int(r); w=s.M.get(a,0); x=s.M.get(a+4,0)
-        if w&0x9f00001f!=0x90000000|r or x&0xffc003ff!=0x91000000|r<<5|r or (a>>12<<12)+(s.sx((w>>5&0x7ffff)<<2|w>>29&3,21)<<12)+(x>>10&0xfff)!=at:
-            raise Mismatch('address',hex(a),hex(w),hex(x),hex(at))
+        if w&0x9f00001f!=0x90000000|r or x&0xffc003ff!=0x91000000|r<<5|r or not ok((a>>12<<12)+(s.sx((w>>5&0x7ffff)<<2|w>>29&3,21)<<12)+(x>>10&0xfff)):
+            raise Mismatch('address',hex(a),hex(w),hex(x))
         s.used|={a,a+4}; return a+8
     def jmp(s,a):
         w=s.M[a]
@@ -115,9 +116,9 @@ class Amd64:
         t=s.clean(s.M[a]).split()
         if t[0]!='j'+c: raise Mismatch('branch',hex(a),t,c)
         s.used.add(a); return int(t[1],16)
-    def sym(s,a,r,at):
+    def sym(s,a,r,ok):
         m=re.fullmatch(r'lea +-?0x[0-9a-f]+\(%rip\),%(\w+) +# ([0-9a-f]+) <.*',s.M[a])
-        if not m or m[1]!=r or int(m[2],16)!=at: raise Mismatch('address',hex(a),s.M[a],r,hex(at))
+        if not m or m[1]!=r or not ok(int(m[2],16)): raise Mismatch('address',hex(a),s.M[a],r)
         s.used.add(a); return s.nx(a)
     def rip(s,a,r,at):
         m=re.fullmatch(r'(.*?)(-?0x[0-9a-f]+)\(%rip\)(.*?) +# ([0-9a-f]+) <.*',s.M[a])
@@ -128,8 +129,8 @@ class Amd64:
         if t[0]!='jmp': return a
         s.used.add(a); return int(t[1],16)
 
-def match(arch,B,code,frame,syms,entry='entry'):
-    """`syms` has the addresses of the symbols. Returns the numbers of labels and of instructions that agree, or raises Mismatch."""
+def match(arch,B,code,frame,syms,data=None,entry='entry'):
+    """`syms` has the addresses of the symbols, and `data` gives bytes of the program: `data(at, n)`. Returns the numbers of labels and of instructions that agree, or raises Mismatch."""
     A=arch(B,code,frame); A.used=set(); seen=set(); silent={}; work=[(entry,A.pro(A.first))]
     while work:
         l,a=work.pop()
@@ -146,8 +147,9 @@ def match(arch,B,code,frame,syms,entry='entry'):
             elif k=='ret': A.epi(a); break
             elif k=='sym':
                 r,n=r.split()
+                if n.startswith('const.'): x,y=map(int,n.split('.')[1:]); a=A.sym(a,r,lambda at:bytes(data(at,16))==(x|y<<64).to_bytes(16,'little')); continue
                 if n not in syms: raise Mismatch(l,'no symbol',n)
-                a=A.sym(a,r,syms[n])
+                a=A.sym(a,r,lambda at:at==syms[n])
             elif k=='rip':
                 n,r=r.split(' ',1)
                 if n not in syms: raise Mismatch(l,'no symbol',n)

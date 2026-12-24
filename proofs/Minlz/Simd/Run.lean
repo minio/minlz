@@ -362,6 +362,10 @@ theorem next_rt (W : World) (s : St) (i : I) (h : ∀ x, i ≠ .result x) : (nex
   cases i
   case result x => exact absurd rfl (h x)
   case dec z d => cases z <;> exact set_rt ..
+  case neon o =>
+    have l : ∀ (m : Nat → Byte) (x : List X) (s : St) (a : Nat), (s.ldm m x a).rt = s.rt := fun m x => by
+      induction x with | nil => intro _ _; rfl | cons _ _ ih => intro s a; exact (ih _ _).trans (setx_rt ..)
+    cases o <;> simp only [next, N.next, set_rt, setx_rt, l]
   case avx z => cases z <;> first | rfl | exact set_rt ..
   all_goals simp only [next, set_rt, setx_rt]
 theorem _root_.Minlz.Asm.Run.still {L : Type} {code : L → List (Ln L)} {S : L → Bool} (hS : ∀ l, S l = true → (code l).all (quiet S) = true) {W : World} {Q : St → Prop} {c t} (h : Asm.Run code W Q c t) :

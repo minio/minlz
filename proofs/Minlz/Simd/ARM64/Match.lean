@@ -291,7 +291,7 @@ theorem match_ok {k t : Nat} {p : Pos} {m : Nat → Byte} (E : Env W A N F) (H :
         refine start.stgq (min (t / 4) 32) (by rw [e10]) (by omega) (by omega) (by omega) (by omega) (fun j hj => ?_)
         rw [e10, ← gl j (by omega)]
         have t1 := fun i hi => tb s.f3 r i rfl (by omega) f3 hi
-        simp only [ite_true, show ((0 : Fin 10) = 1) = False from by decide, ite_false, Nat.reducePow, hc.1] at t1 ⊢
+        simp only [ite_true, show ((0 : Fin 26) = 1) = False from by decide, ite_false, Nat.reducePow, hc.1] at t1 ⊢
         by_cases q : j < 16
         · rw [ite_eq_left q, tbl_val (t1 j (by omega)) (by omega)]
         · rw [ite_eq_right q]; exact tbl_val (by rw [sh16 q]; exact t1 j (by omega)) (by omega)

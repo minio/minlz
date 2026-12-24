@@ -157,7 +157,6 @@ arm64 encodeFastBlockDictBAsm4K
 arm64 encodeFastBlockDictBAsm64K
 arm64 encodeFastBlockSIMDPhrasesAsm
 arm64 encodeFastBlockSIMDPhrasesAsm64K
-arm64 internal/pivco/kernel.execNEONAsm
 arm64 internal/pivco/kernel.gatherNEONAsm
 arm64 internal/pivco/kernel.natPackNEONAsm
 arm64 internal/pivco/kernel.partFullNEONAsm

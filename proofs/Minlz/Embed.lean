@@ -46,6 +46,13 @@ theorem Ren.inj (ρ : Ren) {a b : R} : ρ.to a = ρ.to b ↔ a = b :=
   | .ld w d a => .ld w d (a.ren ρ) | .ldg w d t => .ldg w d t | .bcm w d a => .bcm w d (a.ren ρ) | .bcg w d t => .bcg w d t | .ldk d k a => .ldk d k (a.ren ρ)
   | .expand d k a => .expand d k (a.ren ρ) | .permbm d i a => .permbm d i (a.ren ρ) | .st w a s => .st w (a.ren ρ) s | .lda w d x k o => .lda w (ρ d) (ρ x) k o
   | .sta o s => .sta o s | .vzero => .vzero
+@[reducible] def N.ren (ρ : R → R) : N → N
+  | .tbl k d i t => .tbl k d i t | .cnt d n => .cnt d n | .sum8 d n => .sum8 d n | .sli d n k => .sli d n k | .ushl d n m => .ushl d n m | .tst d n m => .tst d n m
+  | .orr d n m => .orr d n m | .sel d n m => .sel d n m | .uzp d n m => .uzp d n m | .mov d n => .mov d n | .dup w d n => .dup w d (ρ n) | .lit d l h => .lit d l h
+  | .low d n => .low (ρ d) n | .ldm x b k => .ldm x (ρ b) k | .stm x b k => .stm x (ρ b) k | .ldr d b k => .ldr d (ρ b) (ρ k) | .str n b k => .str n (ρ b) (ρ k)
+  | .ldd d b k => .ldd d (ρ b) k | .ldh d b k => .ldh d (ρ b) k | .st w n b k => .st w (ρ n) (ρ b) k | .csinc c d n m => .csinc (c.ren ρ) (ρ d) (ρ n) (ρ m)
+  | .czero c d m => .czero (c.ren ρ) (ρ d) (ρ m) | .madd d n m a => .madd (ρ d) (ρ n) (ρ m) (ρ a) | .div d n m => .div (ρ d) (ρ n) (ρ m)
+  | .subsl d n m k => .subsl (ρ d) (ρ n) (ρ m) k | .add0 b d n => .add0 b (ρ d) (ρ n) | .subsi d n k => .subsi (ρ d) (ρ n) k
 @[reducible] def I.ren (ρ : R → R) : I → I
   | .mov z d s => .mov z (ρ d) (s.ren ρ) | .zero z d => .zero z (ρ d) | .lea z d a => .lea z (ρ d) (a.ren ρ)
   | .add z d n s => .add z (ρ d) (ρ n) (s.ren ρ) | .sub d n s => .sub (ρ d) (ρ n) (s.ren ρ) | .subs d n s => .subs (ρ d) (ρ n) (s.ren ρ)
@@ -75,7 +82,7 @@ theorem Ren.inj (ρ : Ren) {a b : R} : ρ.to a = ρ.to b ↔ a = b :=
   | .vop o z d n m => .vop o z d n m | .vsr w k d n => .vsr w k d n | .vimm d b => .vimm d b | .movd d n => .movd d (ρ n) | .dupb d n => .dupb d n
   | .high d n => .high d n | .swap d n => .swap d n | .mask d n => .mask (ρ d) n | .addv w d n => .addv w d n | .movl w i d n => .movl w i (ρ d) n
   | .res w k r => .res w k (ρ r) | .subr d n m k => .subr (ρ d) (ρ n) (ρ m) k | .insd i d n => .insd i d (ρ n)
-  | .tsti a k => .tsti (ρ a) k | .cmpr8 r a => .cmpr8 (ρ r) (a.ren ρ) | .ldz d a => .ldz d (a.ren ρ) | .avx o => .avx (o.ren ρ)
+  | .tsti a k => .tsti (ρ a) k | .cmpr8 r a => .cmpr8 (ρ r) (a.ren ρ) | .ldz d a => .ldz d (a.ren ρ) | .avx o => .avx (o.ren ρ) | .neon o => .neon (o.ren ρ)
 @[reducible] def Ln.ren {S L : Type} (ρ : R → R) (f : S → L) : Ln S → Ln L
   | .i j => .i (j.ren ρ) | .jcc c l => .jcc (c.ren ρ) (f l) | .jmp l => .jmp (f l) | .ret => .ret
 
@@ -128,6 +135,10 @@ theorem zs_ren (ρ : R → R) (s : St) (z) : { s with zs := z }.ren ρ = { s.ren
 
 theorem holds_ren (ρ : R → R) (s : St) (c : Cond) : holds s (c.ren ρ) = holds (s.ren ρ) c := by
   cases c <;> simp only [holds, get_ren]
+theorem ldm_ren (ρ : R → R) (m : Nat → Byte) (x : List X) : ∀ (s : St) (a : Nat), (s.ldm m x a).ren ρ = (s.ren ρ).ldm m x a := by
+  induction x with
+  | nil => intro s a; rfl
+  | cons x l ih => intro s a; simp only [St.ldm, ih, setx_ren]
 theorem next_ren (ρ : Ren) (W : World) (s : St) (i : I) : (next W s (i.ren ρ.to)).ren ρ.to = next W (s.ren ρ.to) i := by
   have m := fun v => m_ren ρ.to s v s.rt
   cases i
@@ -161,6 +172,14 @@ theorem next_ren (ρ : Ren) (W : World) (s : St) (i : I) : (next W s (i.ren ρ.t
     case pdep => simp only [next, Z.next, set_ren, get_ren]
     case lda => simp only [next, Z.next, set_ren, get_ren]
     all_goals exact z _
+  case neon o =>
+    cases o
+    case stm x b k => simp only [next, N.next, set_ren, get_ren]
+    case str n b k => simp only [next, N.next, set_ren, get_ren]
+    case st w n b k => simp only [next, N.next, set_ren, get_ren]
+    case csinc c d n m => have := holds_ren ρ.to s c; simp only [next, N.next, set_ren, get_ren, this]
+    case czero c d m => have := holds_ren ρ.to s c; simp only [next, N.next, set_ren, get_ren, this]
+    all_goals simp only [next, N.next, fl_ren, set_ren, setx_ren, ldm_ren, get_ren, getx_ren]; try rfl
   case dec z d => cases z <;> simp only [next, fl_ren, set_ren, get_ren]
   case csel c z d n m => have := holds_ren ρ.to s c; simp only [next, set_ren, get_ren, this]
   case setb c d => have := holds_ren ρ.to s c; simp only [next, set_ren, get_ren, this]
@@ -169,6 +188,7 @@ theorem next_ren (ρ : Ren) (W : World) (s : St) (i : I) : (next W s (i.ren ρ.t
 theorem ok_ren (ρ : R → R) (W : World) (s : St) (i : I) (h : ok W (s.ren ρ) i) : ok W s (i.ren ρ) := by
   cases i
   case avx o => cases o <;> simp only [ok, Z.ok, ea_ren, get_ren] at * <;> exact h
+  case neon o => cases o <;> simp only [ok, N.ok, get_ren, holds_ren] at * <;> exact h
   all_goals simp only [ok, ea_ren, get_ren, holds_ren] at * <;> exact h
 @[reducible] def Ln.goes {L : Type} : Ln L → Bool | .ret => false | _ => true
 /-- **A copy does what the routine does.** `ex` are the labels where the routine ends, and `hx` says that the copy goes on from each. -/

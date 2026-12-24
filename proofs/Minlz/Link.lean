@@ -88,6 +88,10 @@ theorem VRun.mono {S J C Lab : Type} {step : J → S → Option S} {cond : C →
   | not o _ ih => exact .not o ih
 
 theorem setx_m (s : St) (x : X) (f) : (s.setx x f).m = s.m := by cases x <;> rfl
+theorem ldm_m (m : Nat → Byte) (x : List X) : ∀ (s : St) (a : Nat), (s.ldm m x a).m = s.m := by
+  induction x with
+  | nil => intro s a; rfl
+  | cons x l ih => intro s a; simp only [St.ldm, ih, setx_m]
 /-- A run changes nothing but `dst`, the table and the additional buffer. -/
 theorem next_same {W : World} {s : St} {i : I} (o : ok W s i) {a : Nat} (h : ¬ Wr W a 1) : (next W s i).m a = s.m a := by
   have key : ∀ {b w : Nat} {f}, Wr W b w → put s.m b w f a = s.m a := by
@@ -113,6 +117,12 @@ theorem next_same {W : World} {s : St} {i : I} (o : ok W s i) {a : Nat} (h : ¬ 
     cases o'
     case st => exact key o
     all_goals simp only [next, Z.next, (set_same _ _ _).2.2.2.1]
+  case neon o' =>
+    cases o'
+    case stm => simp only [next, N.next, (set_same _ _ _).2.2.2.1]; exact key o
+    case str => simp only [next, N.next, (set_same _ _ _).2.2.2.1]; exact key o
+    case st => simp only [next, N.next, (set_same _ _ _).2.2.2.1]; exact key o
+    all_goals simp only [next, N.next, (set_same _ _ _).2.2.2.1, setx_m, ldm_m]
   case dec z d => cases z <;> simp only [next, (set_same _ _ _).2.2.2.1]
   all_goals simp only [next, (set_same _ _ _).2.2.2.1, setx_m]
 theorem Run.same {Lab : Type} {code : Lab → List (Ln Lab)} {W : World} {Q : St → Prop} {c s} (r : Run code W Q c s) :
