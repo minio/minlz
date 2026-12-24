@@ -12,11 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//go:build !arm64 || appengine || noasm || !gc || purego
+//go:build !(amd64 || arm64) || appengine || noasm || !gc || purego
 
 package minlz
 
-// simdCounts reports whether chunks are counted for loops that check them. Only arm64 has those.
+// simdCounts reports whether chunks are counted for loops that check them. Go code has none.
 func simdCounts() bool { return false }
 
 func simdCountTok(c *simdChunk)  {}

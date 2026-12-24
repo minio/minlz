@@ -1,0 +1,48 @@
+// Copyright 2026 MinIO Inc.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+//go:build !appengine && !noasm && gc && !purego
+
+package minlz
+
+import "github.com/minio/minlz/internal/cpu"
+
+// simdCounts reports whether chunks are counted for the loops that check them. The AVX-512 loops don't check them yet.
+func simdCounts() bool { return simdUseRun && cpu.AVX2 && !cpu.AVX512 }
+
+func simdCountTok(c *simdChunk)  { simdCountTokAVX2(c) }
+func simdCountLL(c *simdChunk)   { simdCountLLAVX2(c) }
+func simdCountOffc(c *simdChunk) { simdCountOffcAVX2(c) }
+func simdCountEsc(c *simdChunk)  { simdCountEscAVX2(c) }
+
+// simdRunChunk runs operations of c from k0 on, see simdRunAVX2.
+func simdRunChunk(dst, lits []byte, c *simdChunk, k0 int, st *[4]int) int {
+	switch {
+	case c.flat && c.delta && c.cEsc == 0:
+		return simdRunFlatDeltaAVX2NoEsc(dst, lits, c, k0, st)
+	case c.flat && c.delta:
+		return simdRunFlatDeltaAVX2(dst, lits, c, k0, st)
+	case c.flat && c.cEsc == 0:
+		return simdRunFlatAVX2NoEsc(dst, lits, c, k0, st)
+	case c.flat:
+		return simdRunFlatAVX2(dst, lits, c, k0, st)
+	case c.delta && c.cEsc == 0:
+		return simdRunDeltaAVX2NoEsc(dst, lits, c, k0, st)
+	case c.delta:
+		return simdRunDeltaAVX2(dst, lits, c, k0, st)
+	case c.cEsc == 0:
+		return simdRunAVX2NoEsc(dst, lits, c, k0, st)
+	}
+	return simdRunAVX2(dst, lits, c, k0, st)
+}

@@ -92120,6 +92120,3209 @@ simdEntStatsAVX512_loop:
 	VZEROUPPER
 	RET
 
+// func simdCountTokAVX2(c *simdChunk)
+// Requires: AVX, AVX2, BMI2, CMOV, SSE2
+TEXT ·simdCountTokAVX2(SB), NOSPLIT, $0-8
+	MOVQ         c+0(FP), AX
+	MOVQ         8(AX), DX
+	MOVQ         (AX), CX
+	VPXOR        Y0, Y0, Y0
+	VPXOR        Y2, Y2, Y2
+	VPXOR        Y3, Y3, Y3
+	VPXOR        Y4, Y4, Y4
+	VPXOR        Y5, Y5, Y5
+	MOVL         $0x0000003f, BX
+	VMOVD        BX, X1
+	VPBROADCASTB X1, Y6
+	MOVL         $0x00000004, BX
+	VMOVD        BX, X1
+	VPBROADCASTB X1, Y7
+	MOVL         $0x00000002, BX
+	VMOVD        BX, X1
+	VPBROADCASTB X1, Y8
+	MOVL         $0x00000001, BX
+	VMOVD        BX, X1
+	VPBROADCASTB X1, Y9
+	MOVL         $0x00000087, BX
+	VMOVD        BX, X1
+	VPBROADCASTB X1, Y10
+	VPCMPEQB     Y1, Y1, Y1
+	MOVQ         DX, SI
+	ANDQ         $0x0f, SI
+	JZ           simdCountTokAVX2_row16
+	SUBQ         SI, DX
+	LEAQ         (CX)(DX*1), DI
+	CMPQ         SI, $0x08
+	JAE          simdCountTokAVX2_tail8
+	CMPQ         SI, $0x04
+	JAE          simdCountTokAVX2_tail4
+	MOVBQZX      (DI), R8
+	MOVQ         SI, R9
+	SHRQ         $0x01, R9
+	MOVBQZX      (DI)(R9*1), R10
+	SHLQ         $0x03, R9
+	SHLXQ        R9, R10, R10
+	ORQ          R10, R8
+	MOVBQZX      -1(DI)(SI*1), R10
+	LEAQ         -1(SI), R9
+	SHLQ         $0x03, R9
+	SHLXQ        R9, R10, R10
+	ORQ          R10, R8
+	XORQ         DI, DI
+	JMP          simdCountTokAVX2_tail
+
+simdCountTokAVX2_tail4:
+	MOVL  (DI), R8
+	MOVL  -4(DI)(SI*1), R10
+	LEAQ  -4(SI), R9
+	SHLQ  $0x03, R9
+	SHLXQ R9, R10, R10
+	ORQ   R10, R8
+	XORQ  DI, DI
+	JMP   simdCountTokAVX2_tail
+
+simdCountTokAVX2_tail8:
+	MOVQ  (DI), R8
+	MOVQ  -8(DI)(SI*1), DI
+	MOVQ  $0x0000000f, R9
+	SUBQ  SI, R9
+	SHLQ  $0x03, R9
+	SHRXQ R9, DI, DI
+	SHRQ  $0x08, DI
+
+simdCountTokAVX2_tail:
+	VMOVQ       R8, X11
+	VMOVQ       DI, X12
+	VPUNPCKLQDQ X12, X11, X11
+	VPMINUB     Y10, Y11, Y12
+	VPCMPEQB    Y11, Y12, Y12
+	VPAND       Y12, Y1, Y1
+	VPSRLW      $0x02, Y11, Y12
+	VPAND       Y6, Y12, Y12
+	VPSADBW     Y0, Y12, Y12
+	VPADDQ      Y12, Y2, Y2
+	VPAND       Y8, Y11, Y12
+	VPSADBW     Y0, Y12, Y12
+	VPADDQ      Y12, Y3, Y3
+	VPAND       Y9, Y11, Y12
+	VPSADBW     Y0, Y12, Y12
+	VPADDQ      Y12, Y4, Y4
+	VPSRLW      $0x05, Y11, Y12
+	VPAND       Y11, Y12, Y12
+	VPAND       Y7, Y12, Y12
+	VPSADBW     Y0, Y12, Y12
+	VPADDQ      Y12, Y5, Y5
+
+simdCountTokAVX2_row16:
+	TESTQ    $0x00000010, DX
+	JZ       simdCountTokAVX2_rows
+	VMOVDQU  (CX), X11
+	VPMINUB  Y10, Y11, Y12
+	VPCMPEQB Y11, Y12, Y12
+	VPAND    Y12, Y1, Y1
+	VPSRLW   $0x02, Y11, Y12
+	VPAND    Y6, Y12, Y12
+	VPSADBW  Y0, Y12, Y12
+	VPADDQ   Y12, Y2, Y2
+	VPAND    Y8, Y11, Y12
+	VPSADBW  Y0, Y12, Y12
+	VPADDQ   Y12, Y3, Y3
+	VPAND    Y9, Y11, Y12
+	VPSADBW  Y0, Y12, Y12
+	VPADDQ   Y12, Y4, Y4
+	VPSRLW   $0x05, Y11, Y12
+	VPAND    Y11, Y12, Y12
+	VPAND    Y7, Y12, Y12
+	VPSADBW  Y0, Y12, Y12
+	VPADDQ   Y12, Y5, Y5
+	ADDQ     $0x10, CX
+	SUBQ     $0x10, DX
+
+simdCountTokAVX2_rows:
+	TESTQ DX, DX
+	JZ    simdCountTokAVX2_sums
+
+simdCountTokAVX2_loop:
+	VMOVDQU  (CX), Y11
+	VPMINUB  Y10, Y11, Y12
+	VPCMPEQB Y11, Y12, Y12
+	VPAND    Y12, Y1, Y1
+	VPSRLW   $0x02, Y11, Y12
+	VPAND    Y6, Y12, Y12
+	VPSADBW  Y0, Y12, Y12
+	VPADDQ   Y12, Y2, Y2
+	VPAND    Y8, Y11, Y12
+	VPSADBW  Y0, Y12, Y12
+	VPADDQ   Y12, Y3, Y3
+	VPAND    Y9, Y11, Y12
+	VPSADBW  Y0, Y12, Y12
+	VPADDQ   Y12, Y4, Y4
+	VPSRLW   $0x05, Y11, Y12
+	VPAND    Y11, Y12, Y12
+	VPAND    Y7, Y12, Y12
+	VPSADBW  Y0, Y12, Y12
+	VPADDQ   Y12, Y5, Y5
+	ADDQ     $0x20, CX
+	SUBQ     $0x20, DX
+	JNZ      simdCountTokAVX2_loop
+
+simdCountTokAVX2_sums:
+	VEXTRACTI128 $0x01, Y2, X0
+	VPADDQ       X0, X2, X0
+	VPSHUFD      $0x4e, X0, X2
+	VPADDQ       X2, X0, X0
+	MOVQ         X0, CX
+	VEXTRACTI128 $0x01, Y3, X0
+	VPADDQ       X0, X3, X0
+	VPSHUFD      $0x4e, X0, X2
+	VPADDQ       X2, X0, X0
+	MOVQ         X0, DX
+	VEXTRACTI128 $0x01, Y4, X0
+	VPADDQ       X0, X4, X0
+	VPSHUFD      $0x4e, X0, X2
+	VPADDQ       X2, X0, X0
+	MOVQ         X0, BX
+	VEXTRACTI128 $0x01, Y5, X0
+	VPADDQ       X0, X5, X0
+	VPSHUFD      $0x4e, X0, X2
+	VPADDQ       X2, X0, X0
+	MOVQ         X0, SI
+	MOVQ         CX, 160(AX)
+	SHRQ         $0x01, DX
+	MOVQ         DX, 168(AX)
+	MOVQ         8(AX), CX
+	SUBQ         BX, CX
+	MOVQ         CX, 176(AX)
+	SHRQ         $0x02, SI
+	MOVQ         SI, 184(AX)
+	VPMOVMSKB    Y1, DX
+	MOVQ         $0x00000001, CX
+	XORQ         BX, BX
+	CMPL         DX, $0xffffffff
+	CMOVQNE      BX, CX
+	MOVQ         CX, 224(AX)
+	VZEROUPPER
+	RET
+
+// func simdCountLLAVX2(c *simdChunk)
+// Requires: AVX, AVX2, BMI2, CMOV, SSE2
+TEXT ·simdCountLLAVX2(SB), NOSPLIT, $0-8
+	MOVQ         c+0(FP), AX
+	CMPQ         224(AX), $0x01
+	JNE          simdCountLLAVX2_bad
+	MOVQ         168(AX), DX
+	CMPQ         DX, 32(AX)
+	JHI          simdCountLLAVX2_bad
+	MOVQ         24(AX), CX
+	VPXOR        Y0, Y0, Y0
+	VPXOR        Y2, Y2, Y2
+	VPXOR        Y3, Y3, Y3
+	MOVL         $0x00000001, BX
+	VMOVD        BX, X1
+	VPBROADCASTB X1, Y4
+	MOVL         $0x00000021, BX
+	VMOVD        BX, X1
+	VPBROADCASTB X1, Y5
+	VPCMPEQB     Y1, Y1, Y1
+	XORQ         BX, BX
+	MOVQ         DX, SI
+	ANDQ         $0x0f, SI
+	JZ           simdCountLLAVX2_row16
+	SUBQ         SI, DX
+	LEAQ         (CX)(DX*1), DI
+	LEAQ         -32(SI), BX
+	MOVQ         $0x0101010101010101, R11
+	CMPQ         SI, $0x08
+	JAE          simdCountLLAVX2_tail8
+	CMPQ         SI, $0x04
+	JAE          simdCountLLAVX2_tail4
+	MOVBQZX      (DI), R8
+	MOVQ         SI, R9
+	SHRQ         $0x01, R9
+	MOVBQZX      (DI)(R9*1), R10
+	SHLQ         $0x03, R9
+	SHLXQ        R9, R10, R10
+	ORQ          R10, R8
+	MOVBQZX      -1(DI)(SI*1), R10
+	LEAQ         -1(SI), R9
+	SHLQ         $0x03, R9
+	SHLXQ        R9, R10, R10
+	ORQ          R10, R8
+	MOVQ         SI, R9
+	SHLQ         $0x03, R9
+	SHLXQ        R9, R11, R10
+	ORQ          R10, R8
+	MOVQ         R11, DI
+	JMP          simdCountLLAVX2_tail
+
+simdCountLLAVX2_tail4:
+	MOVL  (DI), R8
+	MOVL  -4(DI)(SI*1), R10
+	LEAQ  -4(SI), R9
+	SHLQ  $0x03, R9
+	SHLXQ R9, R10, R10
+	ORQ   R10, R8
+	MOVQ  SI, R9
+	SHLQ  $0x03, R9
+	SHLXQ R9, R11, R10
+	ORQ   R10, R8
+	MOVQ  R11, DI
+	JMP   simdCountLLAVX2_tail
+
+simdCountLLAVX2_tail8:
+	MOVQ  (DI), R8
+	MOVQ  -8(DI)(SI*1), DI
+	MOVQ  $0x0000000f, R9
+	SUBQ  SI, R9
+	SHLQ  $0x03, R9
+	SHRXQ R9, DI, DI
+	SHRQ  $0x08, DI
+	MOVQ  SI, R9
+	SHLQ  $0x03, R9
+	SHLXQ R9, R11, R10
+	ORQ   R10, DI
+
+simdCountLLAVX2_tail:
+	VMOVQ       R8, X6
+	VMOVQ       DI, X7
+	VPUNPCKLQDQ X7, X6, X6
+	VINSERTI128 $0x01, X4, Y6, Y6
+	VPMAXUB     Y4, Y6, Y7
+	VPMINUB     Y5, Y7, Y7
+	VPCMPEQB    Y6, Y7, Y7
+	VPAND       Y7, Y1, Y1
+	VPCMPEQB    Y5, Y6, Y7
+	VPAND       Y4, Y7, Y7
+	VPSADBW     Y0, Y7, Y7
+	VPADDQ      Y7, Y3, Y3
+	VPSADBW     Y0, Y6, Y6
+	VPADDQ      Y6, Y2, Y2
+
+simdCountLLAVX2_row16:
+	TESTQ       $0x00000010, DX
+	JZ          simdCountLLAVX2_rows
+	VMOVDQU     (CX), X6
+	VINSERTI128 $0x01, X4, Y6, Y6
+	SUBQ        $0x10, BX
+	VPMAXUB     Y4, Y6, Y7
+	VPMINUB     Y5, Y7, Y7
+	VPCMPEQB    Y6, Y7, Y7
+	VPAND       Y7, Y1, Y1
+	VPCMPEQB    Y5, Y6, Y7
+	VPAND       Y4, Y7, Y7
+	VPSADBW     Y0, Y7, Y7
+	VPADDQ      Y7, Y3, Y3
+	VPSADBW     Y0, Y6, Y6
+	VPADDQ      Y6, Y2, Y2
+	ADDQ        $0x10, CX
+	SUBQ        $0x10, DX
+
+simdCountLLAVX2_rows:
+	TESTQ DX, DX
+	JZ    simdCountLLAVX2_sums
+
+simdCountLLAVX2_loop:
+	VMOVDQU  (CX), Y6
+	VPMAXUB  Y4, Y6, Y7
+	VPMINUB  Y5, Y7, Y7
+	VPCMPEQB Y6, Y7, Y7
+	VPAND    Y7, Y1, Y1
+	VPCMPEQB Y5, Y6, Y7
+	VPAND    Y4, Y7, Y7
+	VPSADBW  Y0, Y7, Y7
+	VPADDQ   Y7, Y3, Y3
+	VPSADBW  Y0, Y6, Y6
+	VPADDQ   Y6, Y2, Y2
+	ADDQ     $0x20, CX
+	SUBQ     $0x20, DX
+	JNZ      simdCountLLAVX2_loop
+
+simdCountLLAVX2_sums:
+	VEXTRACTI128 $0x01, Y2, X0
+	VPADDQ       X0, X2, X0
+	VPSHUFD      $0x4e, X0, X2
+	VPADDQ       X2, X0, X0
+	MOVQ         X0, CX
+	VEXTRACTI128 $0x01, Y3, X0
+	VPADDQ       X0, X3, X0
+	VPSHUFD      $0x4e, X0, X2
+	VPADDQ       X2, X0, X0
+	MOVQ         X0, DX
+	ADDQ         BX, CX
+	MOVQ         CX, 200(AX)
+	MOVQ         DX, 192(AX)
+	ADDQ         184(AX), DX
+	MOVQ         DX, 184(AX)
+	VPMOVMSKB    Y1, DX
+	MOVQ         $0x00000003, CX
+	XORQ         BX, BX
+	CMPL         DX, $0xffffffff
+	CMOVQNE      BX, CX
+	MOVQ         CX, 224(AX)
+	VZEROUPPER
+	RET
+
+simdCountLLAVX2_bad:
+	MOVQ $0x00000000, 224(AX)
+	RET
+
+// func simdCountOffcAVX2(c *simdChunk)
+// Requires: AVX, AVX2, BMI2, CMOV, SSE2
+TEXT ·simdCountOffcAVX2(SB), NOSPLIT, $0-8
+	MOVQ         c+0(FP), AX
+	CMPQ         224(AX), $0x03
+	JNE          simdCountOffcAVX2_bad
+	MOVQ         176(AX), DX
+	CMPQ         DX, 56(AX)
+	JHI          simdCountOffcAVX2_bad
+	MOVQ         48(AX), CX
+	VPXOR        Y0, Y0, Y0
+	VPXOR        Y2, Y2, Y2
+	MOVL         $0x00000001, BX
+	VMOVD        BX, X1
+	VPBROADCASTB X1, Y3
+	MOVL         $0x000000af, BX
+	VMOVD        BX, X1
+	VPBROADCASTB X1, Y4
+	MOVL         $0x0000001f, BX
+	VMOVD        BX, X1
+	VPBROADCASTB X1, Y5
+	VPCMPEQB     Y1, Y1, Y1
+	XORQ         BX, BX
+	MOVQ         DX, SI
+	ANDQ         $0x0f, SI
+	JZ           simdCountOffcAVX2_row16
+	SUBQ         SI, DX
+	LEAQ         (CX)(DX*1), DI
+	LEAQ         -32(SI), BX
+	MOVQ         $0x0101010101010101, R11
+	CMPQ         SI, $0x08
+	JAE          simdCountOffcAVX2_tail8
+	CMPQ         SI, $0x04
+	JAE          simdCountOffcAVX2_tail4
+	MOVBQZX      (DI), R8
+	MOVQ         SI, R9
+	SHRQ         $0x01, R9
+	MOVBQZX      (DI)(R9*1), R10
+	SHLQ         $0x03, R9
+	SHLXQ        R9, R10, R10
+	ORQ          R10, R8
+	MOVBQZX      -1(DI)(SI*1), R10
+	LEAQ         -1(SI), R9
+	SHLQ         $0x03, R9
+	SHLXQ        R9, R10, R10
+	ORQ          R10, R8
+	MOVQ         SI, R9
+	SHLQ         $0x03, R9
+	SHLXQ        R9, R11, R10
+	ORQ          R10, R8
+	MOVQ         R11, DI
+	JMP          simdCountOffcAVX2_tail
+
+simdCountOffcAVX2_tail4:
+	MOVL  (DI), R8
+	MOVL  -4(DI)(SI*1), R10
+	LEAQ  -4(SI), R9
+	SHLQ  $0x03, R9
+	SHLXQ R9, R10, R10
+	ORQ   R10, R8
+	MOVQ  SI, R9
+	SHLQ  $0x03, R9
+	SHLXQ R9, R11, R10
+	ORQ   R10, R8
+	MOVQ  R11, DI
+	JMP   simdCountOffcAVX2_tail
+
+simdCountOffcAVX2_tail8:
+	MOVQ  (DI), R8
+	MOVQ  -8(DI)(SI*1), DI
+	MOVQ  $0x0000000f, R9
+	SUBQ  SI, R9
+	SHLQ  $0x03, R9
+	SHRXQ R9, DI, DI
+	SHRQ  $0x08, DI
+	MOVQ  SI, R9
+	SHLQ  $0x03, R9
+	SHLXQ R9, R11, R10
+	ORQ   R10, DI
+
+simdCountOffcAVX2_tail:
+	VMOVQ       R8, X6
+	VMOVQ       DI, X7
+	VPUNPCKLQDQ X7, X6, X6
+	VINSERTI128 $0x01, X3, Y6, Y6
+	VPMAXUB     Y3, Y6, Y7
+	VPMINUB     Y4, Y7, Y7
+	VPCMPEQB    Y6, Y7, Y7
+	VPAND       Y7, Y1, Y1
+	VPSRLW      $0x03, Y6, Y7
+	VPAND       Y5, Y7, Y7
+	VPMAXUB     Y3, Y7, Y7
+	VPSADBW     Y0, Y7, Y7
+	VPADDQ      Y7, Y2, Y2
+
+simdCountOffcAVX2_row16:
+	TESTQ       $0x00000010, DX
+	JZ          simdCountOffcAVX2_rows
+	VMOVDQU     (CX), X6
+	VINSERTI128 $0x01, X3, Y6, Y6
+	SUBQ        $0x10, BX
+	VPMAXUB     Y3, Y6, Y7
+	VPMINUB     Y4, Y7, Y7
+	VPCMPEQB    Y6, Y7, Y7
+	VPAND       Y7, Y1, Y1
+	VPSRLW      $0x03, Y6, Y7
+	VPAND       Y5, Y7, Y7
+	VPMAXUB     Y3, Y7, Y7
+	VPSADBW     Y0, Y7, Y7
+	VPADDQ      Y7, Y2, Y2
+	ADDQ        $0x10, CX
+	SUBQ        $0x10, DX
+
+simdCountOffcAVX2_rows:
+	TESTQ DX, DX
+	JZ    simdCountOffcAVX2_sums
+
+simdCountOffcAVX2_loop:
+	VMOVDQU  (CX), Y6
+	VPMAXUB  Y3, Y6, Y7
+	VPMINUB  Y4, Y7, Y7
+	VPCMPEQB Y6, Y7, Y7
+	VPAND    Y7, Y1, Y1
+	VPSRLW   $0x03, Y6, Y7
+	VPAND    Y5, Y7, Y7
+	VPMAXUB  Y3, Y7, Y7
+	VPSADBW  Y0, Y7, Y7
+	VPADDQ   Y7, Y2, Y2
+	ADDQ     $0x20, CX
+	SUBQ     $0x20, DX
+	JNZ      simdCountOffcAVX2_loop
+
+simdCountOffcAVX2_sums:
+	VEXTRACTI128 $0x01, Y2, X0
+	VPADDQ       X0, X2, X0
+	VPSHUFD      $0x4e, X0, X2
+	VPADDQ       X2, X0, X0
+	MOVQ         X0, CX
+	ADDQ         BX, CX
+	SUBQ         176(AX), CX
+	MOVQ         CX, 216(AX)
+	VPMOVMSKB    Y1, DX
+	MOVQ         $0x00000007, CX
+	XORQ         BX, BX
+	CMPL         DX, $0xffffffff
+	CMOVQNE      BX, CX
+	MOVQ         CX, 224(AX)
+	VZEROUPPER
+	RET
+
+simdCountOffcAVX2_bad:
+	MOVQ $0x00000000, 224(AX)
+	RET
+
+// func simdCountEscAVX2(c *simdChunk)
+// Requires: AVX, AVX2, BMI2, SSE2
+TEXT ·simdCountEscAVX2(SB), NOSPLIT, $0-8
+	MOVQ    c+0(FP), AX
+	CMPQ    224(AX), $0x07
+	JNE     simdCountEscAVX2_bad
+	MOVQ    184(AX), DX
+	CMPQ    DX, 80(AX)
+	JHI     simdCountEscAVX2_bad
+	MOVQ    72(AX), CX
+	VPXOR   Y0, Y0, Y0
+	VPXOR   Y1, Y1, Y1
+	MOVQ    DX, SI
+	ANDQ    $0x0f, SI
+	JZ      simdCountEscAVX2_row16
+	SUBQ    SI, DX
+	LEAQ    (CX)(DX*1), DI
+	CMPQ    SI, $0x08
+	JAE     simdCountEscAVX2_tail8
+	CMPQ    SI, $0x04
+	JAE     simdCountEscAVX2_tail4
+	MOVBQZX (DI), R8
+	MOVQ    SI, R9
+	SHRQ    $0x01, R9
+	MOVBQZX (DI)(R9*1), R10
+	SHLQ    $0x03, R9
+	SHLXQ   R9, R10, R10
+	ORQ     R10, R8
+	MOVBQZX -1(DI)(SI*1), R10
+	LEAQ    -1(SI), R9
+	SHLQ    $0x03, R9
+	SHLXQ   R9, R10, R10
+	ORQ     R10, R8
+	XORQ    DI, DI
+	JMP     simdCountEscAVX2_tail
+
+simdCountEscAVX2_tail4:
+	MOVL  (DI), R8
+	MOVL  -4(DI)(SI*1), R10
+	LEAQ  -4(SI), R9
+	SHLQ  $0x03, R9
+	SHLXQ R9, R10, R10
+	ORQ   R10, R8
+	XORQ  DI, DI
+	JMP   simdCountEscAVX2_tail
+
+simdCountEscAVX2_tail8:
+	MOVQ  (DI), R8
+	MOVQ  -8(DI)(SI*1), DI
+	MOVQ  $0x0000000f, R9
+	SUBQ  SI, R9
+	SHLQ  $0x03, R9
+	SHRXQ R9, DI, DI
+	SHRQ  $0x08, DI
+
+simdCountEscAVX2_tail:
+	VMOVQ       R8, X2
+	VMOVQ       DI, X3
+	VPUNPCKLQDQ X3, X2, X2
+	VPSADBW     Y0, Y2, Y2
+	VPADDQ      Y2, Y1, Y1
+
+simdCountEscAVX2_row16:
+	TESTQ   $0x00000010, DX
+	JZ      simdCountEscAVX2_rows
+	VMOVDQU (CX), X2
+	VPSADBW Y0, Y2, Y2
+	VPADDQ  Y2, Y1, Y1
+	ADDQ    $0x10, CX
+	SUBQ    $0x10, DX
+
+simdCountEscAVX2_rows:
+	TESTQ DX, DX
+	JZ    simdCountEscAVX2_sums
+
+simdCountEscAVX2_loop:
+	VMOVDQU (CX), Y2
+	VPSADBW Y0, Y2, Y2
+	VPADDQ  Y2, Y1, Y1
+	ADDQ    $0x20, CX
+	SUBQ    $0x20, DX
+	JNZ     simdCountEscAVX2_loop
+
+simdCountEscAVX2_sums:
+	VEXTRACTI128 $0x01, Y1, X0
+	VPADDQ       X0, X1, X0
+	VPSHUFD      $0x4e, X0, X1
+	VPADDQ       X1, X0, X0
+	MOVQ         X0, CX
+	MOVQ         CX, 208(AX)
+	MOVQ         $0x0000000f, CX
+	MOVQ         CX, 224(AX)
+	VZEROUPPER
+	RET
+
+simdCountEscAVX2_bad:
+	MOVQ $0x00000000, 224(AX)
+	RET
+
+// func simdRunAVX2(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+// Requires: AVX, AVX2, BMI2, CMOV
+TEXT ·simdRunAVX2(SB), NOSPLIT, $8-80
+	MOVQ c+48(FP), AX
+
+	// All streams are counted, and hold only valid values.
+	CMPQ 224(AX), $0x0f
+	JNE  simdRunAVX2_refuse
+
+	// Every stream is readable for 8 bytes past its values.
+	MOVQ 8(AX), SI
+	LEAQ 8(SI), CX
+	CMPQ CX, 16(AX)
+	JGT  simdRunAVX2_refuse
+	MOVQ 168(AX), CX
+	ADDQ $0x08, CX
+	CMPQ CX, 32(AX)
+	JGT  simdRunAVX2_refuse
+	MOVQ 176(AX), CX
+	ADDQ $0x08, CX
+	CMPQ CX, 56(AX)
+	JGT  simdRunAVX2_refuse
+	MOVQ 184(AX), CX
+	ADDQ $0x08, CX
+	CMPQ CX, 80(AX)
+	JGT  simdRunAVX2_refuse
+	MOVQ 216(AX), CX
+	SHRQ $0x03, CX
+	ADDQ $0x08, CX
+	CMPQ CX, 104(AX)
+	JGT  simdRunAVX2_refuse
+
+	// lim is the most literals that the operations use: escapes are at most 255 each. e is where the output ends.
+	MOVQ    192(AX), CX
+	MOVQ    CX, DI
+	SHLQ    $0x08, DI
+	SUBQ    CX, DI
+	MOVQ    208(AX), BX
+	CMPQ    DI, BX
+	CMOVQHI BX, DI
+	MOVQ    160(AX), R8
+	ADDQ    BX, R8
+	MOVQ    200(AX), BX
+	ADDQ    BX, DI
+	ADDQ    BX, R8
+	MOVQ    (AX), DX
+	MOVQ    st+64(FP), R9
+	MOVQ    8(R9), CX
+	MOVQ    lits_len+32(FP), BX
+	CMPQ    CX, BX
+	JHI     simdRunAVX2_refuse
+	ADDQ    CX, DI
+	CMPQ    16(R9), $0x00
+	JEQ     simdRunAVX2_refuse
+	MOVQ    (R9), CX
+	MOVQ    dst_len+8(FP), BX
+	CMPQ    CX, BX
+	JHI     simdRunAVX2_refuse
+	ADDQ    CX, R8
+	MOVQ    k0+56(FP), R9
+	TESTQ   R9, R9
+	JNZ     simdRunAVX2_refuse
+	TESTQ   CX, CX
+	JZ      simdRunAVX2_first
+
+simdRunAVX2_firstok:
+	// 64 bytes past the literals are readable.
+	ADDQ $0x40, DI
+	MOVQ lits_len+32(FP), BX
+	CMPQ DI, BX
+	JHI  simdRunAVX2_refuse
+	MOVQ dst_len+8(FP), DI
+	SUBQ $0x40, DI
+	CMPQ R8, DI
+	JGT  simdRunAVX2_split
+
+simdRunAVX2_fits:
+	// The operations from k0 to n run.
+	LEAQ (DX)(SI*1), R8
+	XORQ R11, R11
+	MOVQ 24(AX), BX
+	MOVQ 48(AX), SI
+	MOVQ 96(AX), DI
+	MOVQ 72(AX), CX
+	MOVQ CX, ret+72(FP)
+	MOVQ dst_base+0(FP), AX
+	MOVQ lits_base+24(FP), CX
+	MOVQ st+64(FP), R9
+	MOVQ (R9), R10
+	ADDQ 8(R9), CX
+	MOVQ 16(R9), R9
+	JMP  simdRunAVX2_start
+
+simdRunAVX2_refuse:
+	MOVQ $-1, ret+72(FP)
+	RET
+
+// The first operation of a block has literals.
+simdRunAVX2_first:
+	MOVBQZX (DX), CX
+	TESTQ   $0x00000002, CX
+	JZ      simdRunAVX2_refuse
+	JMP     simdRunAVX2_firstok
+
+// Operations from the last back are left to the caller until the others end early enough.
+simdRunAVX2_split:
+	MOVQ 168(AX), R10
+	MOVQ 176(AX), R11
+	MOVQ 184(AX), R12
+	MOVQ 216(AX), R13
+
+simdRunAVX2_splitloop:
+	CMPQ    SI, R9
+	JEQ     simdRunAVX2_splitdone
+	DECQ    SI
+	MOVBQZX (DX)(SI*1), CX
+	MOVQ    CX, BX
+	SHRQ    $0x02, BX
+	SUBQ    BX, R8
+	CMPQ    CX, $0x84
+	JCS     simdRunAVX2_splitlit
+	DECQ    R12
+	MOVQ    72(AX), BX
+	MOVBQZX (BX)(R12*1), BX
+	SUBQ    BX, R8
+
+simdRunAVX2_splitlit:
+	TESTQ   $0x00000002, CX
+	JZ      simdRunAVX2_splitoff
+	DECQ    R10
+	MOVQ    24(AX), BX
+	MOVBQZX (BX)(R10*1), BX
+	SUBQ    BX, R8
+	CMPQ    BX, $0x21
+	JNE     simdRunAVX2_splitoff
+	DECQ    R12
+	MOVQ    72(AX), BX
+	MOVBQZX (BX)(R12*1), BX
+	SUBQ    BX, R8
+
+simdRunAVX2_splitoff:
+	TESTQ   $0x00000001, CX
+	JNZ     simdRunAVX2_splitnext
+	DECQ    R11
+	MOVQ    48(AX), BX
+	MOVBQZX (BX)(R11*1), CX
+	LEAQ    ·simdOffTab+0(SB), BX
+	MOVBQZX 3(BX)(CX*4), BX
+	SUBQ    BX, R13
+
+simdRunAVX2_splitnext:
+	CMPQ R8, DI
+	JGT  simdRunAVX2_splitloop
+
+simdRunAVX2_splitdone:
+	MOVQ R10, 232(AX)
+	MOVQ R11, 240(AX)
+	MOVQ R12, 248(AX)
+	MOVQ R13, 256(AX)
+	JMP  simdRunAVX2_fits
+
+simdRunAVX2_start:
+	CMPQ    DX, R8
+	JAE     simdRunAVX2_done
+	PCALIGN $0x40
+
+simdRunAVX2_loop:
+	MOVBQZX (DX), R12
+	VMOVDQU (CX), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	MOVBQZX (BX), R13
+	MOVQ    R12, R14
+	SHRQ    $0x01, R14
+	ANDQ    $0x01, R14
+	ADDQ    R14, BX
+	NEGQ    R14
+	ANDQ    R14, R13
+	CMPQ    R13, $0x21
+	JE      simdRunAVX2_litlong
+
+simdRunAVX2_litback:
+	ADDQ    R13, R10
+	ADDQ    R13, CX
+	MOVBQZX (SI), R13
+	LEAQ    ·simdOffTab+0(SB), R14
+	MOVL    (R14)(R13*4), R13
+	MOVQ    R12, R14
+	ANDQ    $0x01, R14
+	XORQ    $0x01, R14
+	ADDQ    R14, SI
+	MOVQ    R11, R15
+	SHRQ    $0x03, R15
+	MOVQ    (DI)(R15*1), R15
+	MOVQ    R11, BP
+	ANDQ    $0x07, BP
+	SHRXQ   BP, R15, R15
+	MOVL    R13, BP
+	SHRL    $0x18, BP
+	BZHIQ   BP, R15, R15
+	ANDL    $0x00ffffff, R13
+	ADDQ    R15, R13
+	NEGQ    R14
+	ANDQ    R14, BP
+	ADDQ    BP, R11
+	TESTQ   R14, R14
+	CMOVQNE R13, R9
+	MOVQ    R9, R13
+	CMPQ    R13, R10
+	JA      simdRunAVX2_clamp
+
+simdRunAVX2_clamped:
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	SHRQ    $0x02, R12
+	CMPQ    R13, R12
+	JB      simdRunAVX2_pattern
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+
+simdRunAVX2_check:
+	CMPQ R12, $0x21
+	JE   simdRunAVX2_long
+
+simdRunAVX2_next:
+	ADDQ R12, R10
+	INCQ DX
+	CMPQ DX, R8
+	JB   simdRunAVX2_loop
+
+simdRunAVX2_done:
+	VZEROUPPER
+	MOVQ st+64(FP), AX
+	MOVQ R10, (AX)
+	MOVQ lits_base+24(FP), BX
+	SUBQ BX, CX
+	MOVQ CX, 8(AX)
+	MOVQ R9, 16(AX)
+	MOVQ c+48(FP), AX
+	SUBQ (AX), DX
+	MOVQ DX, ret+72(FP)
+	RET
+	PCALIGN $0x40
+
+simdRunAVX2_pattern:
+	LEAQ           simdPatternTab<>+0(SB), R15
+	SHLQ           $0x05, R13
+	VMOVDQU        (AX)(R14*1), Y0
+	VBROADCASTI128 (AX)(R14*1), Y1
+	VMOVDQU        (R15)(R13*1), Y2
+	VPSHUFB        Y2, Y1, Y1
+	VPBLENDVB      Y2, Y0, Y1, Y0
+	VMOVDQU        Y0, (AX)(R10*1)
+	JMP            simdRunAVX2_check
+	PCALIGN $0x40
+
+simdRunAVX2_clamp:
+	MOVQ R10, R13
+	JMP  simdRunAVX2_clamped
+	PCALIGN $0x40
+
+simdRunAVX2_litlong:
+	MOVQ    ret+72(FP), R13
+	MOVBQZX (R13), R14
+	INCQ    R13
+	MOVQ    R13, ret+72(FP)
+	LEAQ    33(R14), R13
+	LEAQ    32(CX), R15
+	LEAQ    32(R10), BP
+	VMOVDQU (R15), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	VMOVDQU 32(R15), Y0
+	VMOVDQU Y0, 32(AX)(BP*1)
+	SUBQ    $0x3f, R14
+	JBE     simdRunAVX2_litback
+	ADDQ    $0x40, R15
+	ADDQ    $0x40, BP
+
+simdRunAVX2_litloop:
+	VMOVDQU (R15), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	VMOVDQU 32(R15), Y0
+	VMOVDQU Y0, 32(AX)(BP*1)
+	ADDQ    $0x40, R15
+	ADDQ    $0x40, BP
+	SUBQ    $0x40, R14
+	JA      simdRunAVX2_litloop
+	JMP     simdRunAVX2_litback
+	PCALIGN $0x40
+
+simdRunAVX2_long:
+	MOVQ R10, R12
+	SUBQ R14, R12
+	CMPQ R12, $0x20
+	JAE  simdRunAVX2_longok
+	MOVQ st+64(FP), R12
+	MOVQ $0x00000001, 24(R12)
+
+simdRunAVX2_longok:
+	MOVQ    ret+72(FP), R12
+	MOVBQZX (R12), R13
+	INCQ    R12
+	MOVQ    R12, ret+72(FP)
+	LEAQ    33(R13), R12
+	LEAQ    32(R14), R14
+	LEAQ    32(R10), R15
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (AX)(R15*1)
+	VMOVDQU 32(AX)(R14*1), Y0
+	VMOVDQU Y0, 32(AX)(R15*1)
+	SUBQ    $0x3f, R13
+	JBE     simdRunAVX2_next
+	ADDQ    $0x40, R14
+	ADDQ    $0x40, R15
+
+simdRunAVX2_longloop:
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (AX)(R15*1)
+	VMOVDQU 32(AX)(R14*1), Y0
+	VMOVDQU Y0, 32(AX)(R15*1)
+	ADDQ    $0x40, R14
+	ADDQ    $0x40, R15
+	SUBQ    $0x40, R13
+	JA      simdRunAVX2_longloop
+	JMP     simdRunAVX2_next
+
+// func simdRunAVX2NoEsc(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+// Requires: AVX, AVX2, BMI2, CMOV
+TEXT ·simdRunAVX2NoEsc(SB), NOSPLIT, $8-80
+	MOVQ c+48(FP), AX
+
+	// All streams are counted, and hold only valid values.
+	CMPQ 224(AX), $0x0f
+	JNE  simdRunAVX2NoEsc_refuse
+	CMPQ 184(AX), $0x00
+	JNE  simdRunAVX2NoEsc_refuse
+
+	// Every stream is readable for 8 bytes past its values.
+	MOVQ 8(AX), SI
+	LEAQ 8(SI), CX
+	CMPQ CX, 16(AX)
+	JGT  simdRunAVX2NoEsc_refuse
+	MOVQ 168(AX), CX
+	ADDQ $0x08, CX
+	CMPQ CX, 32(AX)
+	JGT  simdRunAVX2NoEsc_refuse
+	MOVQ 176(AX), CX
+	ADDQ $0x08, CX
+	CMPQ CX, 56(AX)
+	JGT  simdRunAVX2NoEsc_refuse
+	MOVQ 184(AX), CX
+	ADDQ $0x08, CX
+	CMPQ CX, 80(AX)
+	JGT  simdRunAVX2NoEsc_refuse
+	MOVQ 216(AX), CX
+	SHRQ $0x03, CX
+	ADDQ $0x08, CX
+	CMPQ CX, 104(AX)
+	JGT  simdRunAVX2NoEsc_refuse
+
+	// lim is the most literals that the operations use: escapes are at most 255 each. e is where the output ends.
+	MOVQ    192(AX), CX
+	MOVQ    CX, DI
+	SHLQ    $0x08, DI
+	SUBQ    CX, DI
+	MOVQ    208(AX), BX
+	CMPQ    DI, BX
+	CMOVQHI BX, DI
+	MOVQ    160(AX), R8
+	ADDQ    BX, R8
+	MOVQ    200(AX), BX
+	ADDQ    BX, DI
+	ADDQ    BX, R8
+	MOVQ    (AX), DX
+	MOVQ    st+64(FP), R9
+	MOVQ    8(R9), CX
+	MOVQ    lits_len+32(FP), BX
+	CMPQ    CX, BX
+	JHI     simdRunAVX2NoEsc_refuse
+	ADDQ    CX, DI
+	CMPQ    16(R9), $0x00
+	JEQ     simdRunAVX2NoEsc_refuse
+	MOVQ    (R9), CX
+	MOVQ    dst_len+8(FP), BX
+	CMPQ    CX, BX
+	JHI     simdRunAVX2NoEsc_refuse
+	ADDQ    CX, R8
+	MOVQ    k0+56(FP), R9
+	TESTQ   R9, R9
+	JNZ     simdRunAVX2NoEsc_refuse
+	TESTQ   CX, CX
+	JZ      simdRunAVX2NoEsc_first
+
+simdRunAVX2NoEsc_firstok:
+	// 64 bytes past the literals are readable.
+	ADDQ $0x40, DI
+	MOVQ lits_len+32(FP), BX
+	CMPQ DI, BX
+	JHI  simdRunAVX2NoEsc_refuse
+	MOVQ dst_len+8(FP), DI
+	SUBQ $0x40, DI
+	CMPQ R8, DI
+	JGT  simdRunAVX2NoEsc_split
+
+simdRunAVX2NoEsc_fits:
+	// The operations from k0 to n run.
+	LEAQ (DX)(SI*1), R8
+	XORQ R11, R11
+	MOVQ 24(AX), BX
+	MOVQ 48(AX), SI
+	MOVQ 96(AX), DI
+	MOVQ 72(AX), CX
+	MOVQ CX, ret+72(FP)
+	MOVQ dst_base+0(FP), AX
+	MOVQ lits_base+24(FP), CX
+	MOVQ st+64(FP), R9
+	MOVQ (R9), R10
+	ADDQ 8(R9), CX
+	MOVQ 16(R9), R9
+	JMP  simdRunAVX2NoEsc_start
+
+simdRunAVX2NoEsc_refuse:
+	MOVQ $-1, ret+72(FP)
+	RET
+
+// The first operation of a block has literals.
+simdRunAVX2NoEsc_first:
+	MOVBQZX (DX), CX
+	TESTQ   $0x00000002, CX
+	JZ      simdRunAVX2NoEsc_refuse
+	JMP     simdRunAVX2NoEsc_firstok
+
+// Operations from the last back are left to the caller until the others end early enough.
+simdRunAVX2NoEsc_split:
+	MOVQ 168(AX), R10
+	MOVQ 176(AX), R11
+	MOVQ 184(AX), R12
+	MOVQ 216(AX), R13
+
+simdRunAVX2NoEsc_splitloop:
+	CMPQ    SI, R9
+	JEQ     simdRunAVX2NoEsc_splitdone
+	DECQ    SI
+	MOVBQZX (DX)(SI*1), CX
+	MOVQ    CX, BX
+	SHRQ    $0x02, BX
+	SUBQ    BX, R8
+	CMPQ    CX, $0x84
+	JCS     simdRunAVX2NoEsc_splitlit
+	DECQ    R12
+	MOVQ    72(AX), BX
+	MOVBQZX (BX)(R12*1), BX
+	SUBQ    BX, R8
+
+simdRunAVX2NoEsc_splitlit:
+	TESTQ   $0x00000002, CX
+	JZ      simdRunAVX2NoEsc_splitoff
+	DECQ    R10
+	MOVQ    24(AX), BX
+	MOVBQZX (BX)(R10*1), BX
+	SUBQ    BX, R8
+	CMPQ    BX, $0x21
+	JNE     simdRunAVX2NoEsc_splitoff
+	DECQ    R12
+	MOVQ    72(AX), BX
+	MOVBQZX (BX)(R12*1), BX
+	SUBQ    BX, R8
+
+simdRunAVX2NoEsc_splitoff:
+	TESTQ   $0x00000001, CX
+	JNZ     simdRunAVX2NoEsc_splitnext
+	DECQ    R11
+	MOVQ    48(AX), BX
+	MOVBQZX (BX)(R11*1), CX
+	LEAQ    ·simdOffTab+0(SB), BX
+	MOVBQZX 3(BX)(CX*4), BX
+	SUBQ    BX, R13
+
+simdRunAVX2NoEsc_splitnext:
+	CMPQ R8, DI
+	JGT  simdRunAVX2NoEsc_splitloop
+
+simdRunAVX2NoEsc_splitdone:
+	MOVQ R10, 232(AX)
+	MOVQ R11, 240(AX)
+	MOVQ R12, 248(AX)
+	MOVQ R13, 256(AX)
+	JMP  simdRunAVX2NoEsc_fits
+
+simdRunAVX2NoEsc_start:
+	CMPQ    DX, R8
+	JAE     simdRunAVX2NoEsc_done
+	PCALIGN $0x40
+
+simdRunAVX2NoEsc_loop:
+	MOVBQZX (DX), R12
+	VMOVDQU (CX), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	MOVBQZX (BX), R13
+	MOVQ    R12, R14
+	SHRQ    $0x01, R14
+	ANDQ    $0x01, R14
+	ADDQ    R14, BX
+	NEGQ    R14
+	ANDQ    R14, R13
+	ADDQ    R13, R10
+	ADDQ    R13, CX
+	MOVBQZX (SI), R13
+	LEAQ    ·simdOffTab+0(SB), R14
+	MOVL    (R14)(R13*4), R13
+	MOVQ    R12, R14
+	ANDQ    $0x01, R14
+	XORQ    $0x01, R14
+	ADDQ    R14, SI
+	MOVQ    R11, R15
+	SHRQ    $0x03, R15
+	MOVQ    (DI)(R15*1), R15
+	MOVQ    R11, BP
+	ANDQ    $0x07, BP
+	SHRXQ   BP, R15, R15
+	MOVL    R13, BP
+	SHRL    $0x18, BP
+	BZHIQ   BP, R15, R15
+	ANDL    $0x00ffffff, R13
+	ADDQ    R15, R13
+	NEGQ    R14
+	ANDQ    R14, BP
+	ADDQ    BP, R11
+	TESTQ   R14, R14
+	CMOVQNE R13, R9
+	MOVQ    R9, R13
+	CMPQ    R13, R10
+	JA      simdRunAVX2NoEsc_clamp
+
+simdRunAVX2NoEsc_clamped:
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	SHRQ    $0x02, R12
+	CMPQ    R13, R12
+	JB      simdRunAVX2NoEsc_pattern
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+
+simdRunAVX2NoEsc_check:
+	ADDQ R12, R10
+	INCQ DX
+	CMPQ DX, R8
+	JB   simdRunAVX2NoEsc_loop
+
+simdRunAVX2NoEsc_done:
+	VZEROUPPER
+	MOVQ st+64(FP), AX
+	MOVQ R10, (AX)
+	MOVQ lits_base+24(FP), BX
+	SUBQ BX, CX
+	MOVQ CX, 8(AX)
+	MOVQ R9, 16(AX)
+	MOVQ c+48(FP), AX
+	SUBQ (AX), DX
+	MOVQ DX, ret+72(FP)
+	RET
+	PCALIGN $0x40
+
+simdRunAVX2NoEsc_pattern:
+	LEAQ           simdPatternTab<>+0(SB), R15
+	SHLQ           $0x05, R13
+	VMOVDQU        (AX)(R14*1), Y0
+	VBROADCASTI128 (AX)(R14*1), Y1
+	VMOVDQU        (R15)(R13*1), Y2
+	VPSHUFB        Y2, Y1, Y1
+	VPBLENDVB      Y2, Y0, Y1, Y0
+	VMOVDQU        Y0, (AX)(R10*1)
+	JMP            simdRunAVX2NoEsc_check
+	PCALIGN $0x40
+
+simdRunAVX2NoEsc_clamp:
+	MOVQ R10, R13
+	JMP  simdRunAVX2NoEsc_clamped
+
+// func simdRunDeltaAVX2(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+// Requires: AVX, AVX2, BMI2, CMOV
+TEXT ·simdRunDeltaAVX2(SB), NOSPLIT, $8-80
+	MOVQ c+48(FP), AX
+
+	// All streams are counted, and hold only valid values.
+	CMPQ 224(AX), $0x0f
+	JNE  simdRunDeltaAVX2_refuse
+
+	// Every stream is readable for 8 bytes past its values.
+	MOVQ 8(AX), SI
+	LEAQ 8(SI), CX
+	CMPQ CX, 16(AX)
+	JGT  simdRunDeltaAVX2_refuse
+	MOVQ 168(AX), CX
+	ADDQ $0x08, CX
+	CMPQ CX, 32(AX)
+	JGT  simdRunDeltaAVX2_refuse
+	MOVQ 176(AX), CX
+	ADDQ $0x08, CX
+	CMPQ CX, 56(AX)
+	JGT  simdRunDeltaAVX2_refuse
+	MOVQ 184(AX), CX
+	ADDQ $0x08, CX
+	CMPQ CX, 80(AX)
+	JGT  simdRunDeltaAVX2_refuse
+	MOVQ 216(AX), CX
+	SHRQ $0x03, CX
+	ADDQ $0x08, CX
+	CMPQ CX, 104(AX)
+	JGT  simdRunDeltaAVX2_refuse
+
+	// lim is the most literals that the operations use: escapes are at most 255 each. e is where the output ends.
+	MOVQ    192(AX), CX
+	MOVQ    CX, DI
+	SHLQ    $0x08, DI
+	SUBQ    CX, DI
+	MOVQ    208(AX), BX
+	CMPQ    DI, BX
+	CMOVQHI BX, DI
+	MOVQ    160(AX), R8
+	ADDQ    BX, R8
+	MOVQ    200(AX), BX
+	ADDQ    BX, DI
+	ADDQ    BX, R8
+	MOVQ    (AX), DX
+	MOVQ    st+64(FP), R9
+	MOVQ    8(R9), CX
+	MOVQ    lits_len+32(FP), BX
+	CMPQ    CX, BX
+	JHI     simdRunDeltaAVX2_refuse
+	ADDQ    CX, DI
+	CMPQ    16(R9), $0x00
+	JEQ     simdRunDeltaAVX2_refuse
+	MOVQ    (R9), CX
+	MOVQ    dst_len+8(FP), BX
+	CMPQ    CX, BX
+	JHI     simdRunDeltaAVX2_refuse
+	ADDQ    CX, R8
+	MOVQ    k0+56(FP), R9
+	TESTQ   R9, R9
+	JNZ     simdRunDeltaAVX2_refuse
+	TESTQ   CX, CX
+	JZ      simdRunDeltaAVX2_first
+
+simdRunDeltaAVX2_firstok:
+	// 64 bytes past the literals are readable.
+	ADDQ $0x40, DI
+	MOVQ lits_len+32(FP), BX
+	CMPQ DI, BX
+	JHI  simdRunDeltaAVX2_refuse
+	MOVQ dst_len+8(FP), DI
+	SUBQ $0x40, DI
+	CMPQ R8, DI
+	JGT  simdRunDeltaAVX2_split
+
+simdRunDeltaAVX2_fits:
+	// The operations from k0 to n run.
+	LEAQ (DX)(SI*1), R8
+	XORQ R11, R11
+	MOVQ 24(AX), BX
+	MOVQ 48(AX), SI
+	MOVQ 96(AX), DI
+	MOVQ 72(AX), CX
+	MOVQ CX, ret+72(FP)
+	MOVQ dst_base+0(FP), AX
+	MOVQ lits_base+24(FP), CX
+	MOVQ st+64(FP), R9
+	MOVQ (R9), R10
+	ADDQ 8(R9), CX
+	MOVQ 16(R9), R9
+	JMP  simdRunDeltaAVX2_start
+
+simdRunDeltaAVX2_refuse:
+	MOVQ $-1, ret+72(FP)
+	RET
+
+// The first operation of a block has literals.
+simdRunDeltaAVX2_first:
+	MOVBQZX (DX), CX
+	TESTQ   $0x00000002, CX
+	JZ      simdRunDeltaAVX2_refuse
+	JMP     simdRunDeltaAVX2_firstok
+
+// Operations from the last back are left to the caller until the others end early enough.
+simdRunDeltaAVX2_split:
+	MOVQ 168(AX), R10
+	MOVQ 176(AX), R11
+	MOVQ 184(AX), R12
+	MOVQ 216(AX), R13
+
+simdRunDeltaAVX2_splitloop:
+	CMPQ    SI, R9
+	JEQ     simdRunDeltaAVX2_splitdone
+	DECQ    SI
+	MOVBQZX (DX)(SI*1), CX
+	MOVQ    CX, BX
+	SHRQ    $0x02, BX
+	SUBQ    BX, R8
+	CMPQ    CX, $0x84
+	JCS     simdRunDeltaAVX2_splitlit
+	DECQ    R12
+	MOVQ    72(AX), BX
+	MOVBQZX (BX)(R12*1), BX
+	SUBQ    BX, R8
+
+simdRunDeltaAVX2_splitlit:
+	TESTQ   $0x00000002, CX
+	JZ      simdRunDeltaAVX2_splitoff
+	DECQ    R10
+	MOVQ    24(AX), BX
+	MOVBQZX (BX)(R10*1), BX
+	SUBQ    BX, R8
+	CMPQ    BX, $0x21
+	JNE     simdRunDeltaAVX2_splitoff
+	DECQ    R12
+	MOVQ    72(AX), BX
+	MOVBQZX (BX)(R12*1), BX
+	SUBQ    BX, R8
+
+simdRunDeltaAVX2_splitoff:
+	TESTQ   $0x00000001, CX
+	JNZ     simdRunDeltaAVX2_splitnext
+	DECQ    R11
+	MOVQ    48(AX), BX
+	MOVBQZX (BX)(R11*1), CX
+	LEAQ    ·simdOffTab+0(SB), BX
+	MOVBQZX 3(BX)(CX*4), BX
+	SUBQ    BX, R13
+
+simdRunDeltaAVX2_splitnext:
+	CMPQ R8, DI
+	JGT  simdRunDeltaAVX2_splitloop
+
+simdRunDeltaAVX2_splitdone:
+	MOVQ R10, 232(AX)
+	MOVQ R11, 240(AX)
+	MOVQ R12, 248(AX)
+	MOVQ R13, 256(AX)
+	JMP  simdRunDeltaAVX2_fits
+
+simdRunDeltaAVX2_start:
+	CMPQ    DX, R8
+	JAE     simdRunDeltaAVX2_done
+	PCALIGN $0x40
+
+simdRunDeltaAVX2_loop:
+	MOVBQZX (DX), R12
+	VMOVDQU (CX), Y0
+	MOVQ    R9, R13
+	CMPQ    R13, R10
+	CMOVQHI R10, R13
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	CMPQ    R13, $0x20
+	JB      simdRunDeltaAVX2_dpattern
+	VMOVDQU (AX)(R14*1), Y1
+
+simdRunDeltaAVX2_dadd:
+	VPADDB  Y1, Y0, Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	MOVBQZX (BX), R13
+	MOVQ    R12, R14
+	SHRQ    $0x01, R14
+	ANDQ    $0x01, R14
+	ADDQ    R14, BX
+	NEGQ    R14
+	ANDQ    R14, R13
+	CMPQ    R13, $0x21
+	JE      simdRunDeltaAVX2_litlong
+
+simdRunDeltaAVX2_litback:
+	ADDQ    R13, R10
+	ADDQ    R13, CX
+	MOVBQZX (SI), R13
+	LEAQ    ·simdOffTab+0(SB), R14
+	MOVL    (R14)(R13*4), R13
+	MOVQ    R12, R14
+	ANDQ    $0x01, R14
+	XORQ    $0x01, R14
+	ADDQ    R14, SI
+	MOVQ    R11, R15
+	SHRQ    $0x03, R15
+	MOVQ    (DI)(R15*1), R15
+	MOVQ    R11, BP
+	ANDQ    $0x07, BP
+	SHRXQ   BP, R15, R15
+	MOVL    R13, BP
+	SHRL    $0x18, BP
+	BZHIQ   BP, R15, R15
+	ANDL    $0x00ffffff, R13
+	ADDQ    R15, R13
+	NEGQ    R14
+	ANDQ    R14, BP
+	ADDQ    BP, R11
+	TESTQ   R14, R14
+	CMOVQNE R13, R9
+	MOVQ    R9, R13
+	CMPQ    R13, R10
+	JA      simdRunDeltaAVX2_clamp
+
+simdRunDeltaAVX2_clamped:
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	SHRQ    $0x02, R12
+	CMPQ    R13, R12
+	JB      simdRunDeltaAVX2_pattern
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+
+simdRunDeltaAVX2_check:
+	CMPQ R12, $0x21
+	JE   simdRunDeltaAVX2_long
+
+simdRunDeltaAVX2_next:
+	ADDQ R12, R10
+	INCQ DX
+	CMPQ DX, R8
+	JB   simdRunDeltaAVX2_loop
+
+simdRunDeltaAVX2_done:
+	VZEROUPPER
+	MOVQ st+64(FP), AX
+	MOVQ R10, (AX)
+	MOVQ lits_base+24(FP), BX
+	SUBQ BX, CX
+	MOVQ CX, 8(AX)
+	MOVQ R9, 16(AX)
+	MOVQ c+48(FP), AX
+	SUBQ (AX), DX
+	MOVQ DX, ret+72(FP)
+	RET
+	PCALIGN $0x40
+
+simdRunDeltaAVX2_pattern:
+	LEAQ           simdPatternTab<>+0(SB), R15
+	SHLQ           $0x05, R13
+	VMOVDQU        (AX)(R14*1), Y0
+	VBROADCASTI128 (AX)(R14*1), Y1
+	VMOVDQU        (R15)(R13*1), Y2
+	VPSHUFB        Y2, Y1, Y1
+	VPBLENDVB      Y2, Y0, Y1, Y0
+	VMOVDQU        Y0, (AX)(R10*1)
+	JMP            simdRunDeltaAVX2_check
+	PCALIGN $0x40
+
+simdRunDeltaAVX2_dpattern:
+	LEAQ           simdPatternTab<>+0(SB), R15
+	SHLQ           $0x05, R13
+	VMOVDQU        (AX)(R14*1), Y1
+	VBROADCASTI128 (AX)(R14*1), Y2
+	VMOVDQU        (R15)(R13*1), Y3
+	VPSHUFB        Y3, Y2, Y2
+	VPBLENDVB      Y3, Y1, Y2, Y1
+	JMP            simdRunDeltaAVX2_dadd
+	PCALIGN $0x40
+
+simdRunDeltaAVX2_clamp:
+	MOVQ R10, R13
+	JMP  simdRunDeltaAVX2_clamped
+	PCALIGN $0x40
+
+simdRunDeltaAVX2_litlong:
+	MOVQ    ret+72(FP), R13
+	MOVBQZX (R13), R14
+	INCQ    R13
+	MOVQ    R13, ret+72(FP)
+	LEAQ    33(R14), R13
+	LEAQ    32(CX), R15
+	LEAQ    32(R10), BP
+	VMOVDQU (R15), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	VMOVDQU 32(R15), Y0
+	VMOVDQU Y0, 32(AX)(BP*1)
+	SUBQ    $0x3f, R14
+	JBE     simdRunDeltaAVX2_litback
+	ADDQ    $0x40, R15
+	ADDQ    $0x40, BP
+
+simdRunDeltaAVX2_litloop:
+	VMOVDQU (R15), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	VMOVDQU 32(R15), Y0
+	VMOVDQU Y0, 32(AX)(BP*1)
+	ADDQ    $0x40, R15
+	ADDQ    $0x40, BP
+	SUBQ    $0x40, R14
+	JA      simdRunDeltaAVX2_litloop
+	JMP     simdRunDeltaAVX2_litback
+	PCALIGN $0x40
+
+simdRunDeltaAVX2_long:
+	MOVQ R10, R12
+	SUBQ R14, R12
+	CMPQ R12, $0x20
+	JAE  simdRunDeltaAVX2_longok
+	MOVQ st+64(FP), R12
+	MOVQ $0x00000001, 24(R12)
+
+simdRunDeltaAVX2_longok:
+	MOVQ    ret+72(FP), R12
+	MOVBQZX (R12), R13
+	INCQ    R12
+	MOVQ    R12, ret+72(FP)
+	LEAQ    33(R13), R12
+	LEAQ    32(R14), R14
+	LEAQ    32(R10), R15
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (AX)(R15*1)
+	VMOVDQU 32(AX)(R14*1), Y0
+	VMOVDQU Y0, 32(AX)(R15*1)
+	SUBQ    $0x3f, R13
+	JBE     simdRunDeltaAVX2_next
+	ADDQ    $0x40, R14
+	ADDQ    $0x40, R15
+
+simdRunDeltaAVX2_longloop:
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (AX)(R15*1)
+	VMOVDQU 32(AX)(R14*1), Y0
+	VMOVDQU Y0, 32(AX)(R15*1)
+	ADDQ    $0x40, R14
+	ADDQ    $0x40, R15
+	SUBQ    $0x40, R13
+	JA      simdRunDeltaAVX2_longloop
+	JMP     simdRunDeltaAVX2_next
+
+// func simdRunDeltaAVX2NoEsc(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+// Requires: AVX, AVX2, BMI2, CMOV
+TEXT ·simdRunDeltaAVX2NoEsc(SB), NOSPLIT, $8-80
+	MOVQ c+48(FP), AX
+
+	// All streams are counted, and hold only valid values.
+	CMPQ 224(AX), $0x0f
+	JNE  simdRunDeltaAVX2NoEsc_refuse
+	CMPQ 184(AX), $0x00
+	JNE  simdRunDeltaAVX2NoEsc_refuse
+
+	// Every stream is readable for 8 bytes past its values.
+	MOVQ 8(AX), SI
+	LEAQ 8(SI), CX
+	CMPQ CX, 16(AX)
+	JGT  simdRunDeltaAVX2NoEsc_refuse
+	MOVQ 168(AX), CX
+	ADDQ $0x08, CX
+	CMPQ CX, 32(AX)
+	JGT  simdRunDeltaAVX2NoEsc_refuse
+	MOVQ 176(AX), CX
+	ADDQ $0x08, CX
+	CMPQ CX, 56(AX)
+	JGT  simdRunDeltaAVX2NoEsc_refuse
+	MOVQ 184(AX), CX
+	ADDQ $0x08, CX
+	CMPQ CX, 80(AX)
+	JGT  simdRunDeltaAVX2NoEsc_refuse
+	MOVQ 216(AX), CX
+	SHRQ $0x03, CX
+	ADDQ $0x08, CX
+	CMPQ CX, 104(AX)
+	JGT  simdRunDeltaAVX2NoEsc_refuse
+
+	// lim is the most literals that the operations use: escapes are at most 255 each. e is where the output ends.
+	MOVQ    192(AX), CX
+	MOVQ    CX, DI
+	SHLQ    $0x08, DI
+	SUBQ    CX, DI
+	MOVQ    208(AX), BX
+	CMPQ    DI, BX
+	CMOVQHI BX, DI
+	MOVQ    160(AX), R8
+	ADDQ    BX, R8
+	MOVQ    200(AX), BX
+	ADDQ    BX, DI
+	ADDQ    BX, R8
+	MOVQ    (AX), DX
+	MOVQ    st+64(FP), R9
+	MOVQ    8(R9), CX
+	MOVQ    lits_len+32(FP), BX
+	CMPQ    CX, BX
+	JHI     simdRunDeltaAVX2NoEsc_refuse
+	ADDQ    CX, DI
+	CMPQ    16(R9), $0x00
+	JEQ     simdRunDeltaAVX2NoEsc_refuse
+	MOVQ    (R9), CX
+	MOVQ    dst_len+8(FP), BX
+	CMPQ    CX, BX
+	JHI     simdRunDeltaAVX2NoEsc_refuse
+	ADDQ    CX, R8
+	MOVQ    k0+56(FP), R9
+	TESTQ   R9, R9
+	JNZ     simdRunDeltaAVX2NoEsc_refuse
+	TESTQ   CX, CX
+	JZ      simdRunDeltaAVX2NoEsc_first
+
+simdRunDeltaAVX2NoEsc_firstok:
+	// 64 bytes past the literals are readable.
+	ADDQ $0x40, DI
+	MOVQ lits_len+32(FP), BX
+	CMPQ DI, BX
+	JHI  simdRunDeltaAVX2NoEsc_refuse
+	MOVQ dst_len+8(FP), DI
+	SUBQ $0x40, DI
+	CMPQ R8, DI
+	JGT  simdRunDeltaAVX2NoEsc_split
+
+simdRunDeltaAVX2NoEsc_fits:
+	// The operations from k0 to n run.
+	LEAQ (DX)(SI*1), R8
+	XORQ R11, R11
+	MOVQ 24(AX), BX
+	MOVQ 48(AX), SI
+	MOVQ 96(AX), DI
+	MOVQ 72(AX), CX
+	MOVQ CX, ret+72(FP)
+	MOVQ dst_base+0(FP), AX
+	MOVQ lits_base+24(FP), CX
+	MOVQ st+64(FP), R9
+	MOVQ (R9), R10
+	ADDQ 8(R9), CX
+	MOVQ 16(R9), R9
+	JMP  simdRunDeltaAVX2NoEsc_start
+
+simdRunDeltaAVX2NoEsc_refuse:
+	MOVQ $-1, ret+72(FP)
+	RET
+
+// The first operation of a block has literals.
+simdRunDeltaAVX2NoEsc_first:
+	MOVBQZX (DX), CX
+	TESTQ   $0x00000002, CX
+	JZ      simdRunDeltaAVX2NoEsc_refuse
+	JMP     simdRunDeltaAVX2NoEsc_firstok
+
+// Operations from the last back are left to the caller until the others end early enough.
+simdRunDeltaAVX2NoEsc_split:
+	MOVQ 168(AX), R10
+	MOVQ 176(AX), R11
+	MOVQ 184(AX), R12
+	MOVQ 216(AX), R13
+
+simdRunDeltaAVX2NoEsc_splitloop:
+	CMPQ    SI, R9
+	JEQ     simdRunDeltaAVX2NoEsc_splitdone
+	DECQ    SI
+	MOVBQZX (DX)(SI*1), CX
+	MOVQ    CX, BX
+	SHRQ    $0x02, BX
+	SUBQ    BX, R8
+	CMPQ    CX, $0x84
+	JCS     simdRunDeltaAVX2NoEsc_splitlit
+	DECQ    R12
+	MOVQ    72(AX), BX
+	MOVBQZX (BX)(R12*1), BX
+	SUBQ    BX, R8
+
+simdRunDeltaAVX2NoEsc_splitlit:
+	TESTQ   $0x00000002, CX
+	JZ      simdRunDeltaAVX2NoEsc_splitoff
+	DECQ    R10
+	MOVQ    24(AX), BX
+	MOVBQZX (BX)(R10*1), BX
+	SUBQ    BX, R8
+	CMPQ    BX, $0x21
+	JNE     simdRunDeltaAVX2NoEsc_splitoff
+	DECQ    R12
+	MOVQ    72(AX), BX
+	MOVBQZX (BX)(R12*1), BX
+	SUBQ    BX, R8
+
+simdRunDeltaAVX2NoEsc_splitoff:
+	TESTQ   $0x00000001, CX
+	JNZ     simdRunDeltaAVX2NoEsc_splitnext
+	DECQ    R11
+	MOVQ    48(AX), BX
+	MOVBQZX (BX)(R11*1), CX
+	LEAQ    ·simdOffTab+0(SB), BX
+	MOVBQZX 3(BX)(CX*4), BX
+	SUBQ    BX, R13
+
+simdRunDeltaAVX2NoEsc_splitnext:
+	CMPQ R8, DI
+	JGT  simdRunDeltaAVX2NoEsc_splitloop
+
+simdRunDeltaAVX2NoEsc_splitdone:
+	MOVQ R10, 232(AX)
+	MOVQ R11, 240(AX)
+	MOVQ R12, 248(AX)
+	MOVQ R13, 256(AX)
+	JMP  simdRunDeltaAVX2NoEsc_fits
+
+simdRunDeltaAVX2NoEsc_start:
+	CMPQ    DX, R8
+	JAE     simdRunDeltaAVX2NoEsc_done
+	PCALIGN $0x40
+
+simdRunDeltaAVX2NoEsc_loop:
+	MOVBQZX (DX), R12
+	VMOVDQU (CX), Y0
+	MOVQ    R9, R13
+	CMPQ    R13, R10
+	CMOVQHI R10, R13
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	CMPQ    R13, $0x20
+	JB      simdRunDeltaAVX2NoEsc_dpattern
+	VMOVDQU (AX)(R14*1), Y1
+
+simdRunDeltaAVX2NoEsc_dadd:
+	VPADDB  Y1, Y0, Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	MOVBQZX (BX), R13
+	MOVQ    R12, R14
+	SHRQ    $0x01, R14
+	ANDQ    $0x01, R14
+	ADDQ    R14, BX
+	NEGQ    R14
+	ANDQ    R14, R13
+	ADDQ    R13, R10
+	ADDQ    R13, CX
+	MOVBQZX (SI), R13
+	LEAQ    ·simdOffTab+0(SB), R14
+	MOVL    (R14)(R13*4), R13
+	MOVQ    R12, R14
+	ANDQ    $0x01, R14
+	XORQ    $0x01, R14
+	ADDQ    R14, SI
+	MOVQ    R11, R15
+	SHRQ    $0x03, R15
+	MOVQ    (DI)(R15*1), R15
+	MOVQ    R11, BP
+	ANDQ    $0x07, BP
+	SHRXQ   BP, R15, R15
+	MOVL    R13, BP
+	SHRL    $0x18, BP
+	BZHIQ   BP, R15, R15
+	ANDL    $0x00ffffff, R13
+	ADDQ    R15, R13
+	NEGQ    R14
+	ANDQ    R14, BP
+	ADDQ    BP, R11
+	TESTQ   R14, R14
+	CMOVQNE R13, R9
+	MOVQ    R9, R13
+	CMPQ    R13, R10
+	JA      simdRunDeltaAVX2NoEsc_clamp
+
+simdRunDeltaAVX2NoEsc_clamped:
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	SHRQ    $0x02, R12
+	CMPQ    R13, R12
+	JB      simdRunDeltaAVX2NoEsc_pattern
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+
+simdRunDeltaAVX2NoEsc_check:
+	ADDQ R12, R10
+	INCQ DX
+	CMPQ DX, R8
+	JB   simdRunDeltaAVX2NoEsc_loop
+
+simdRunDeltaAVX2NoEsc_done:
+	VZEROUPPER
+	MOVQ st+64(FP), AX
+	MOVQ R10, (AX)
+	MOVQ lits_base+24(FP), BX
+	SUBQ BX, CX
+	MOVQ CX, 8(AX)
+	MOVQ R9, 16(AX)
+	MOVQ c+48(FP), AX
+	SUBQ (AX), DX
+	MOVQ DX, ret+72(FP)
+	RET
+	PCALIGN $0x40
+
+simdRunDeltaAVX2NoEsc_pattern:
+	LEAQ           simdPatternTab<>+0(SB), R15
+	SHLQ           $0x05, R13
+	VMOVDQU        (AX)(R14*1), Y0
+	VBROADCASTI128 (AX)(R14*1), Y1
+	VMOVDQU        (R15)(R13*1), Y2
+	VPSHUFB        Y2, Y1, Y1
+	VPBLENDVB      Y2, Y0, Y1, Y0
+	VMOVDQU        Y0, (AX)(R10*1)
+	JMP            simdRunDeltaAVX2NoEsc_check
+	PCALIGN $0x40
+
+simdRunDeltaAVX2NoEsc_dpattern:
+	LEAQ           simdPatternTab<>+0(SB), R15
+	SHLQ           $0x05, R13
+	VMOVDQU        (AX)(R14*1), Y1
+	VBROADCASTI128 (AX)(R14*1), Y2
+	VMOVDQU        (R15)(R13*1), Y3
+	VPSHUFB        Y3, Y2, Y2
+	VPBLENDVB      Y3, Y1, Y2, Y1
+	JMP            simdRunDeltaAVX2NoEsc_dadd
+	PCALIGN $0x40
+
+simdRunDeltaAVX2NoEsc_clamp:
+	MOVQ R10, R13
+	JMP  simdRunDeltaAVX2NoEsc_clamped
+
+// func simdRunFlatAVX2(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+// Requires: AVX, BMI2, CMOV
+TEXT ·simdRunFlatAVX2(SB), NOSPLIT, $32-80
+	MOVQ c+48(FP), AX
+
+	// All streams are counted, and hold only valid values.
+	CMPQ 224(AX), $0x0f
+	JNE  simdRunFlatAVX2_refuse
+
+	// Every stream is readable for 8 bytes past its values.
+	MOVQ 8(AX), SI
+	LEAQ 8(SI), CX
+	CMPQ CX, 16(AX)
+	JGT  simdRunFlatAVX2_refuse
+	MOVQ 168(AX), CX
+	ADDQ $0x08, CX
+	CMPQ CX, 32(AX)
+	JGT  simdRunFlatAVX2_refuse
+	MOVQ 176(AX), CX
+	ADDQ $0x08, CX
+	CMPQ CX, 56(AX)
+	JGT  simdRunFlatAVX2_refuse
+	MOVQ 184(AX), CX
+	ADDQ $0x08, CX
+	CMPQ CX, 80(AX)
+	JGT  simdRunFlatAVX2_refuse
+	MOVQ 216(AX), CX
+	SHRQ $0x03, CX
+	ADDQ $0x08, CX
+	CMPQ CX, 104(AX)
+	JGT  simdRunFlatAVX2_refuse
+
+	// lim is the most literals that the operations use: escapes are at most 255 each. e is where the output ends.
+	MOVQ    192(AX), CX
+	MOVQ    CX, DI
+	SHLQ    $0x08, DI
+	SUBQ    CX, DI
+	MOVQ    208(AX), BX
+	CMPQ    DI, BX
+	CMOVQHI BX, DI
+	MOVQ    160(AX), R8
+	ADDQ    BX, R8
+	MOVQ    200(AX), BX
+	ADDQ    BX, DI
+	ADDQ    BX, R8
+	MOVQ    (AX), DX
+	MOVQ    st+64(FP), R9
+	MOVQ    8(R9), CX
+	MOVQ    lits_len+32(FP), BX
+	CMPQ    CX, BX
+	JHI     simdRunFlatAVX2_refuse
+	ADDQ    CX, DI
+	CMPQ    16(R9), $0x00
+	JEQ     simdRunFlatAVX2_refuse
+	MOVQ    (R9), CX
+	MOVQ    dst_len+8(FP), BX
+	CMPQ    CX, BX
+	JHI     simdRunFlatAVX2_refuse
+	ADDQ    CX, R8
+	MOVQ    k0+56(FP), R9
+	CMPQ    CX, $0x20
+	JCS     simdRunFlatAVX2_refuse
+
+	// li, oi, gi and pos are the stream positions of operation k0.
+	XORQ  R10, R10
+	XORQ  R12, R12
+	XORQ  R13, R13
+	XORQ  R11, R11
+	TESTQ R9, R9
+	JNZ   simdRunFlatAVX2_head
+
+simdRunFlatAVX2_headdone:
+	// 64 bytes past the literals are readable.
+	ADDQ $0x40, DI
+	MOVQ lits_len+32(FP), BX
+	CMPQ DI, BX
+	JHI  simdRunFlatAVX2_refuse
+	MOVQ dst_len+8(FP), DI
+	SUBQ $0x40, DI
+	CMPQ R8, DI
+	JGT  simdRunFlatAVX2_split
+
+simdRunFlatAVX2_fits:
+	// The operations from k0 to n run.
+	LEAQ (DX)(SI*1), R8
+	MOVQ 24(AX), BX
+	MOVQ 48(AX), SI
+	MOVQ 96(AX), DI
+	MOVQ 72(AX), CX
+	ADDQ R9, DX
+	ADDQ R10, BX
+	ADDQ R12, SI
+	ADDQ R13, CX
+	MOVQ CX, ret+72(FP)
+	MOVQ dst_base+0(FP), AX
+	MOVQ lits_base+24(FP), CX
+	MOVQ st+64(FP), R9
+	MOVQ (R9), R10
+	ADDQ 8(R9), CX
+	MOVQ 16(R9), R9
+	JMP  simdRunFlatAVX2_start
+
+simdRunFlatAVX2_refuse:
+	MOVQ $-1, ret+72(FP)
+	RET
+
+// Operations before k0 have run: their output and literals are not in the rest.
+simdRunFlatAVX2_head:
+	CMPQ R9, SI
+	JHI  simdRunFlatAVX2_refuse
+	XORQ R14, R14
+
+simdRunFlatAVX2_headloop:
+	MOVBQZX (DX)(R14*1), CX
+	TESTQ   $0x00000002, CX
+	JZ      simdRunFlatAVX2_headlit
+	MOVQ    24(AX), BX
+	MOVBQZX (BX)(R10*1), BX
+	INCQ    R10
+	SUBQ    BX, R8
+	SUBQ    BX, DI
+	CMPQ    BX, $0x21
+	JNE     simdRunFlatAVX2_headlit
+	MOVQ    72(AX), BX
+	MOVBQZX (BX)(R13*1), BX
+	INCQ    R13
+	SUBQ    BX, R8
+	SUBQ    BX, DI
+
+simdRunFlatAVX2_headlit:
+	MOVQ    CX, BX
+	SHRQ    $0x02, BX
+	SUBQ    BX, R8
+	CMPQ    CX, $0x84
+	JCS     simdRunFlatAVX2_headoff
+	MOVQ    72(AX), BX
+	MOVBQZX (BX)(R13*1), BX
+	INCQ    R13
+	SUBQ    BX, R8
+
+simdRunFlatAVX2_headoff:
+	TESTQ   $0x00000001, CX
+	JNZ     simdRunFlatAVX2_headnext
+	MOVQ    48(AX), BX
+	MOVBQZX (BX)(R12*1), CX
+	LEAQ    ·simdOffTab+0(SB), BX
+	MOVBQZX 3(BX)(CX*4), BX
+	INCQ    R12
+	ADDQ    BX, R11
+
+simdRunFlatAVX2_headnext:
+	INCQ R14
+	CMPQ R14, R9
+	JCS  simdRunFlatAVX2_headloop
+	JMP  simdRunFlatAVX2_headdone
+
+// Operations from the last back are left to the caller until the others end early enough.
+simdRunFlatAVX2_split:
+	MOVQ R10, (SP)
+	MOVQ R12, 8(SP)
+	MOVQ R13, 16(SP)
+	MOVQ R11, 24(SP)
+	MOVQ 168(AX), R10
+	MOVQ 176(AX), R11
+	MOVQ 184(AX), R12
+	MOVQ 216(AX), R13
+
+simdRunFlatAVX2_splitloop:
+	CMPQ    SI, R9
+	JEQ     simdRunFlatAVX2_splitdone
+	DECQ    SI
+	MOVBQZX (DX)(SI*1), CX
+	MOVQ    CX, BX
+	SHRQ    $0x02, BX
+	SUBQ    BX, R8
+	CMPQ    CX, $0x84
+	JCS     simdRunFlatAVX2_splitlit
+	DECQ    R12
+	MOVQ    72(AX), BX
+	MOVBQZX (BX)(R12*1), BX
+	SUBQ    BX, R8
+
+simdRunFlatAVX2_splitlit:
+	TESTQ   $0x00000002, CX
+	JZ      simdRunFlatAVX2_splitoff
+	DECQ    R10
+	MOVQ    24(AX), BX
+	MOVBQZX (BX)(R10*1), BX
+	SUBQ    BX, R8
+	CMPQ    BX, $0x21
+	JNE     simdRunFlatAVX2_splitoff
+	DECQ    R12
+	MOVQ    72(AX), BX
+	MOVBQZX (BX)(R12*1), BX
+	SUBQ    BX, R8
+
+simdRunFlatAVX2_splitoff:
+	TESTQ   $0x00000001, CX
+	JNZ     simdRunFlatAVX2_splitnext
+	DECQ    R11
+	MOVQ    48(AX), BX
+	MOVBQZX (BX)(R11*1), CX
+	LEAQ    ·simdOffTab+0(SB), BX
+	MOVBQZX 3(BX)(CX*4), BX
+	SUBQ    BX, R13
+
+simdRunFlatAVX2_splitnext:
+	CMPQ R8, DI
+	JGT  simdRunFlatAVX2_splitloop
+
+simdRunFlatAVX2_splitdone:
+	MOVQ R10, 232(AX)
+	MOVQ R11, 240(AX)
+	MOVQ R12, 248(AX)
+	MOVQ R13, 256(AX)
+	MOVQ (SP), R10
+	MOVQ 8(SP), R12
+	MOVQ 16(SP), R13
+	MOVQ 24(SP), R11
+	JMP  simdRunFlatAVX2_fits
+
+simdRunFlatAVX2_start:
+	CMPQ    DX, R8
+	JAE     simdRunFlatAVX2_done
+	PCALIGN $0x40
+
+simdRunFlatAVX2_loop:
+	MOVBQZX (DX), R12
+	VMOVDQU (CX), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	MOVBQZX (BX), R13
+	MOVQ    R12, R14
+	SHRQ    $0x01, R14
+	ANDQ    $0x01, R14
+	ADDQ    R14, BX
+	NEGQ    R14
+	ANDQ    R14, R13
+	CMPQ    R13, $0x21
+	JE      simdRunFlatAVX2_litlong
+
+simdRunFlatAVX2_litback:
+	ADDQ    R13, R10
+	ADDQ    R13, CX
+	MOVBQZX (SI), R13
+	LEAQ    ·simdOffTab+0(SB), R14
+	MOVL    (R14)(R13*4), R13
+	MOVQ    R12, R14
+	ANDQ    $0x01, R14
+	XORQ    $0x01, R14
+	ADDQ    R14, SI
+	MOVQ    R11, R15
+	SHRQ    $0x03, R15
+	MOVQ    (DI)(R15*1), R15
+	MOVQ    R11, BP
+	ANDQ    $0x07, BP
+	SHRXQ   BP, R15, R15
+	MOVL    R13, BP
+	SHRL    $0x18, BP
+	BZHIQ   BP, R15, R15
+	ANDL    $0x00ffffff, R13
+	ADDQ    R15, R13
+	NEGQ    R14
+	ANDQ    R14, BP
+	ADDQ    BP, R11
+	TESTQ   R14, R14
+	CMOVQNE R13, R9
+	MOVQ    R9, R13
+	SHRQ    $0x02, R12
+	CMPQ    R13, R12
+	JB      simdRunFlatAVX2_raise
+
+simdRunFlatAVX2_raised:
+	CMPQ R13, R10
+	JA   simdRunFlatAVX2_clamp
+
+simdRunFlatAVX2_clamped:
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	CMPQ    R12, $0x21
+	JE      simdRunFlatAVX2_long
+
+simdRunFlatAVX2_next:
+	ADDQ R12, R10
+	INCQ DX
+	CMPQ DX, R8
+	JB   simdRunFlatAVX2_loop
+
+simdRunFlatAVX2_done:
+	VZEROUPPER
+	MOVQ st+64(FP), AX
+	MOVQ R10, (AX)
+	MOVQ lits_base+24(FP), BX
+	SUBQ BX, CX
+	MOVQ CX, 8(AX)
+	MOVQ R9, 16(AX)
+	MOVQ c+48(FP), AX
+	SUBQ (AX), DX
+	MOVQ DX, ret+72(FP)
+	RET
+	PCALIGN $0x40
+
+simdRunFlatAVX2_raise:
+	CMPQ R12, $0x21
+	JNE  simdRunFlatAVX2_raiseml
+	CMPQ R13, $0x20
+	JAE  simdRunFlatAVX2_raised
+	MOVQ $0x00000020, R13
+	JMP  simdRunFlatAVX2_raised
+
+simdRunFlatAVX2_raiseml:
+	MOVQ R12, R13
+	JMP  simdRunFlatAVX2_raised
+	PCALIGN $0x40
+
+simdRunFlatAVX2_clamp:
+	MOVQ R10, R13
+	JMP  simdRunFlatAVX2_clamped
+	PCALIGN $0x40
+
+simdRunFlatAVX2_litlong:
+	MOVQ    ret+72(FP), R13
+	MOVBQZX (R13), R14
+	INCQ    R13
+	MOVQ    R13, ret+72(FP)
+	LEAQ    33(R14), R13
+	LEAQ    32(CX), R15
+	LEAQ    32(R10), BP
+	VMOVDQU (R15), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	VMOVDQU 32(R15), Y0
+	VMOVDQU Y0, 32(AX)(BP*1)
+	SUBQ    $0x3f, R14
+	JBE     simdRunFlatAVX2_litback
+	ADDQ    $0x40, R15
+	ADDQ    $0x40, BP
+
+simdRunFlatAVX2_litloop:
+	VMOVDQU (R15), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	VMOVDQU 32(R15), Y0
+	VMOVDQU Y0, 32(AX)(BP*1)
+	ADDQ    $0x40, R15
+	ADDQ    $0x40, BP
+	SUBQ    $0x40, R14
+	JA      simdRunFlatAVX2_litloop
+	JMP     simdRunFlatAVX2_litback
+	PCALIGN $0x40
+
+simdRunFlatAVX2_long:
+	MOVQ    ret+72(FP), R12
+	MOVBQZX (R12), R13
+	INCQ    R12
+	MOVQ    R12, ret+72(FP)
+	LEAQ    33(R13), R12
+	LEAQ    32(R14), R14
+	LEAQ    32(R10), R15
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (AX)(R15*1)
+	VMOVDQU 32(AX)(R14*1), Y0
+	VMOVDQU Y0, 32(AX)(R15*1)
+	SUBQ    $0x3f, R13
+	JBE     simdRunFlatAVX2_next
+	ADDQ    $0x40, R14
+	ADDQ    $0x40, R15
+
+simdRunFlatAVX2_longloop:
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (AX)(R15*1)
+	VMOVDQU 32(AX)(R14*1), Y0
+	VMOVDQU Y0, 32(AX)(R15*1)
+	ADDQ    $0x40, R14
+	ADDQ    $0x40, R15
+	SUBQ    $0x40, R13
+	JA      simdRunFlatAVX2_longloop
+	JMP     simdRunFlatAVX2_next
+
+// func simdRunFlatAVX2NoEsc(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+// Requires: AVX, BMI2, CMOV
+TEXT ·simdRunFlatAVX2NoEsc(SB), NOSPLIT, $32-80
+	MOVQ c+48(FP), AX
+
+	// All streams are counted, and hold only valid values.
+	CMPQ 224(AX), $0x0f
+	JNE  simdRunFlatAVX2NoEsc_refuse
+	CMPQ 184(AX), $0x00
+	JNE  simdRunFlatAVX2NoEsc_refuse
+
+	// Every stream is readable for 8 bytes past its values.
+	MOVQ 8(AX), SI
+	LEAQ 8(SI), CX
+	CMPQ CX, 16(AX)
+	JGT  simdRunFlatAVX2NoEsc_refuse
+	MOVQ 168(AX), CX
+	ADDQ $0x08, CX
+	CMPQ CX, 32(AX)
+	JGT  simdRunFlatAVX2NoEsc_refuse
+	MOVQ 176(AX), CX
+	ADDQ $0x08, CX
+	CMPQ CX, 56(AX)
+	JGT  simdRunFlatAVX2NoEsc_refuse
+	MOVQ 184(AX), CX
+	ADDQ $0x08, CX
+	CMPQ CX, 80(AX)
+	JGT  simdRunFlatAVX2NoEsc_refuse
+	MOVQ 216(AX), CX
+	SHRQ $0x03, CX
+	ADDQ $0x08, CX
+	CMPQ CX, 104(AX)
+	JGT  simdRunFlatAVX2NoEsc_refuse
+
+	// lim is the most literals that the operations use: escapes are at most 255 each. e is where the output ends.
+	MOVQ    192(AX), CX
+	MOVQ    CX, DI
+	SHLQ    $0x08, DI
+	SUBQ    CX, DI
+	MOVQ    208(AX), BX
+	CMPQ    DI, BX
+	CMOVQHI BX, DI
+	MOVQ    160(AX), R8
+	ADDQ    BX, R8
+	MOVQ    200(AX), BX
+	ADDQ    BX, DI
+	ADDQ    BX, R8
+	MOVQ    (AX), DX
+	MOVQ    st+64(FP), R9
+	MOVQ    8(R9), CX
+	MOVQ    lits_len+32(FP), BX
+	CMPQ    CX, BX
+	JHI     simdRunFlatAVX2NoEsc_refuse
+	ADDQ    CX, DI
+	CMPQ    16(R9), $0x00
+	JEQ     simdRunFlatAVX2NoEsc_refuse
+	MOVQ    (R9), CX
+	MOVQ    dst_len+8(FP), BX
+	CMPQ    CX, BX
+	JHI     simdRunFlatAVX2NoEsc_refuse
+	ADDQ    CX, R8
+	MOVQ    k0+56(FP), R9
+	CMPQ    CX, $0x20
+	JCS     simdRunFlatAVX2NoEsc_refuse
+
+	// li, oi, gi and pos are the stream positions of operation k0.
+	XORQ  R10, R10
+	XORQ  R12, R12
+	XORQ  R13, R13
+	XORQ  R11, R11
+	TESTQ R9, R9
+	JNZ   simdRunFlatAVX2NoEsc_head
+
+simdRunFlatAVX2NoEsc_headdone:
+	// 64 bytes past the literals are readable.
+	ADDQ $0x40, DI
+	MOVQ lits_len+32(FP), BX
+	CMPQ DI, BX
+	JHI  simdRunFlatAVX2NoEsc_refuse
+	MOVQ dst_len+8(FP), DI
+	SUBQ $0x40, DI
+	CMPQ R8, DI
+	JGT  simdRunFlatAVX2NoEsc_split
+
+simdRunFlatAVX2NoEsc_fits:
+	// The operations from k0 to n run.
+	LEAQ (DX)(SI*1), R8
+	MOVQ 24(AX), BX
+	MOVQ 48(AX), SI
+	MOVQ 96(AX), DI
+	MOVQ 72(AX), CX
+	ADDQ R9, DX
+	ADDQ R10, BX
+	ADDQ R12, SI
+	ADDQ R13, CX
+	MOVQ CX, ret+72(FP)
+	MOVQ dst_base+0(FP), AX
+	MOVQ lits_base+24(FP), CX
+	MOVQ st+64(FP), R9
+	MOVQ (R9), R10
+	ADDQ 8(R9), CX
+	MOVQ 16(R9), R9
+	JMP  simdRunFlatAVX2NoEsc_start
+
+simdRunFlatAVX2NoEsc_refuse:
+	MOVQ $-1, ret+72(FP)
+	RET
+
+// Operations before k0 have run: their output and literals are not in the rest.
+simdRunFlatAVX2NoEsc_head:
+	CMPQ R9, SI
+	JHI  simdRunFlatAVX2NoEsc_refuse
+	XORQ R14, R14
+
+simdRunFlatAVX2NoEsc_headloop:
+	MOVBQZX (DX)(R14*1), CX
+	TESTQ   $0x00000002, CX
+	JZ      simdRunFlatAVX2NoEsc_headlit
+	MOVQ    24(AX), BX
+	MOVBQZX (BX)(R10*1), BX
+	INCQ    R10
+	SUBQ    BX, R8
+	SUBQ    BX, DI
+	CMPQ    BX, $0x21
+	JNE     simdRunFlatAVX2NoEsc_headlit
+	MOVQ    72(AX), BX
+	MOVBQZX (BX)(R13*1), BX
+	INCQ    R13
+	SUBQ    BX, R8
+	SUBQ    BX, DI
+
+simdRunFlatAVX2NoEsc_headlit:
+	MOVQ    CX, BX
+	SHRQ    $0x02, BX
+	SUBQ    BX, R8
+	CMPQ    CX, $0x84
+	JCS     simdRunFlatAVX2NoEsc_headoff
+	MOVQ    72(AX), BX
+	MOVBQZX (BX)(R13*1), BX
+	INCQ    R13
+	SUBQ    BX, R8
+
+simdRunFlatAVX2NoEsc_headoff:
+	TESTQ   $0x00000001, CX
+	JNZ     simdRunFlatAVX2NoEsc_headnext
+	MOVQ    48(AX), BX
+	MOVBQZX (BX)(R12*1), CX
+	LEAQ    ·simdOffTab+0(SB), BX
+	MOVBQZX 3(BX)(CX*4), BX
+	INCQ    R12
+	ADDQ    BX, R11
+
+simdRunFlatAVX2NoEsc_headnext:
+	INCQ R14
+	CMPQ R14, R9
+	JCS  simdRunFlatAVX2NoEsc_headloop
+	JMP  simdRunFlatAVX2NoEsc_headdone
+
+// Operations from the last back are left to the caller until the others end early enough.
+simdRunFlatAVX2NoEsc_split:
+	MOVQ R10, (SP)
+	MOVQ R12, 8(SP)
+	MOVQ R13, 16(SP)
+	MOVQ R11, 24(SP)
+	MOVQ 168(AX), R10
+	MOVQ 176(AX), R11
+	MOVQ 184(AX), R12
+	MOVQ 216(AX), R13
+
+simdRunFlatAVX2NoEsc_splitloop:
+	CMPQ    SI, R9
+	JEQ     simdRunFlatAVX2NoEsc_splitdone
+	DECQ    SI
+	MOVBQZX (DX)(SI*1), CX
+	MOVQ    CX, BX
+	SHRQ    $0x02, BX
+	SUBQ    BX, R8
+	CMPQ    CX, $0x84
+	JCS     simdRunFlatAVX2NoEsc_splitlit
+	DECQ    R12
+	MOVQ    72(AX), BX
+	MOVBQZX (BX)(R12*1), BX
+	SUBQ    BX, R8
+
+simdRunFlatAVX2NoEsc_splitlit:
+	TESTQ   $0x00000002, CX
+	JZ      simdRunFlatAVX2NoEsc_splitoff
+	DECQ    R10
+	MOVQ    24(AX), BX
+	MOVBQZX (BX)(R10*1), BX
+	SUBQ    BX, R8
+	CMPQ    BX, $0x21
+	JNE     simdRunFlatAVX2NoEsc_splitoff
+	DECQ    R12
+	MOVQ    72(AX), BX
+	MOVBQZX (BX)(R12*1), BX
+	SUBQ    BX, R8
+
+simdRunFlatAVX2NoEsc_splitoff:
+	TESTQ   $0x00000001, CX
+	JNZ     simdRunFlatAVX2NoEsc_splitnext
+	DECQ    R11
+	MOVQ    48(AX), BX
+	MOVBQZX (BX)(R11*1), CX
+	LEAQ    ·simdOffTab+0(SB), BX
+	MOVBQZX 3(BX)(CX*4), BX
+	SUBQ    BX, R13
+
+simdRunFlatAVX2NoEsc_splitnext:
+	CMPQ R8, DI
+	JGT  simdRunFlatAVX2NoEsc_splitloop
+
+simdRunFlatAVX2NoEsc_splitdone:
+	MOVQ R10, 232(AX)
+	MOVQ R11, 240(AX)
+	MOVQ R12, 248(AX)
+	MOVQ R13, 256(AX)
+	MOVQ (SP), R10
+	MOVQ 8(SP), R12
+	MOVQ 16(SP), R13
+	MOVQ 24(SP), R11
+	JMP  simdRunFlatAVX2NoEsc_fits
+
+simdRunFlatAVX2NoEsc_start:
+	CMPQ    DX, R8
+	JAE     simdRunFlatAVX2NoEsc_done
+	PCALIGN $0x40
+
+simdRunFlatAVX2NoEsc_loop:
+	MOVBQZX (DX), R12
+	VMOVDQU (CX), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	MOVBQZX (BX), R13
+	MOVQ    R12, R14
+	SHRQ    $0x01, R14
+	ANDQ    $0x01, R14
+	ADDQ    R14, BX
+	NEGQ    R14
+	ANDQ    R14, R13
+	ADDQ    R13, R10
+	ADDQ    R13, CX
+	MOVBQZX (SI), R13
+	LEAQ    ·simdOffTab+0(SB), R14
+	MOVL    (R14)(R13*4), R13
+	MOVQ    R12, R14
+	ANDQ    $0x01, R14
+	XORQ    $0x01, R14
+	ADDQ    R14, SI
+	MOVQ    R11, R15
+	SHRQ    $0x03, R15
+	MOVQ    (DI)(R15*1), R15
+	MOVQ    R11, BP
+	ANDQ    $0x07, BP
+	SHRXQ   BP, R15, R15
+	MOVL    R13, BP
+	SHRL    $0x18, BP
+	BZHIQ   BP, R15, R15
+	ANDL    $0x00ffffff, R13
+	ADDQ    R15, R13
+	NEGQ    R14
+	ANDQ    R14, BP
+	ADDQ    BP, R11
+	TESTQ   R14, R14
+	CMOVQNE R13, R9
+	MOVQ    R9, R13
+	SHRQ    $0x02, R12
+	CMPQ    R13, R12
+	JB      simdRunFlatAVX2NoEsc_raise
+
+simdRunFlatAVX2NoEsc_raised:
+	CMPQ R13, R10
+	JA   simdRunFlatAVX2NoEsc_clamp
+
+simdRunFlatAVX2NoEsc_clamped:
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	ADDQ    R12, R10
+	INCQ    DX
+	CMPQ    DX, R8
+	JB      simdRunFlatAVX2NoEsc_loop
+
+simdRunFlatAVX2NoEsc_done:
+	VZEROUPPER
+	MOVQ st+64(FP), AX
+	MOVQ R10, (AX)
+	MOVQ lits_base+24(FP), BX
+	SUBQ BX, CX
+	MOVQ CX, 8(AX)
+	MOVQ R9, 16(AX)
+	MOVQ c+48(FP), AX
+	SUBQ (AX), DX
+	MOVQ DX, ret+72(FP)
+	RET
+	PCALIGN $0x40
+
+simdRunFlatAVX2NoEsc_raise:
+	CMPQ R12, $0x21
+	JNE  simdRunFlatAVX2NoEsc_raiseml
+	CMPQ R13, $0x20
+	JAE  simdRunFlatAVX2NoEsc_raised
+	MOVQ $0x00000020, R13
+	JMP  simdRunFlatAVX2NoEsc_raised
+
+simdRunFlatAVX2NoEsc_raiseml:
+	MOVQ R12, R13
+	JMP  simdRunFlatAVX2NoEsc_raised
+	PCALIGN $0x40
+
+simdRunFlatAVX2NoEsc_clamp:
+	MOVQ R10, R13
+	JMP  simdRunFlatAVX2NoEsc_clamped
+
+// func simdRunFlatDeltaAVX2(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+// Requires: AVX, AVX2, BMI2, CMOV
+TEXT ·simdRunFlatDeltaAVX2(SB), NOSPLIT, $32-80
+	MOVQ c+48(FP), AX
+
+	// All streams are counted, and hold only valid values.
+	CMPQ 224(AX), $0x0f
+	JNE  simdRunFlatDeltaAVX2_refuse
+
+	// Every stream is readable for 8 bytes past its values.
+	MOVQ 8(AX), SI
+	LEAQ 8(SI), CX
+	CMPQ CX, 16(AX)
+	JGT  simdRunFlatDeltaAVX2_refuse
+	MOVQ 168(AX), CX
+	ADDQ $0x08, CX
+	CMPQ CX, 32(AX)
+	JGT  simdRunFlatDeltaAVX2_refuse
+	MOVQ 176(AX), CX
+	ADDQ $0x08, CX
+	CMPQ CX, 56(AX)
+	JGT  simdRunFlatDeltaAVX2_refuse
+	MOVQ 184(AX), CX
+	ADDQ $0x08, CX
+	CMPQ CX, 80(AX)
+	JGT  simdRunFlatDeltaAVX2_refuse
+	MOVQ 216(AX), CX
+	SHRQ $0x03, CX
+	ADDQ $0x08, CX
+	CMPQ CX, 104(AX)
+	JGT  simdRunFlatDeltaAVX2_refuse
+
+	// lim is the most literals that the operations use: escapes are at most 255 each. e is where the output ends.
+	MOVQ    192(AX), CX
+	MOVQ    CX, DI
+	SHLQ    $0x08, DI
+	SUBQ    CX, DI
+	MOVQ    208(AX), BX
+	CMPQ    DI, BX
+	CMOVQHI BX, DI
+	MOVQ    160(AX), R8
+	ADDQ    BX, R8
+	MOVQ    200(AX), BX
+	ADDQ    BX, DI
+	ADDQ    BX, R8
+	MOVQ    (AX), DX
+	MOVQ    st+64(FP), R9
+	MOVQ    8(R9), CX
+	MOVQ    lits_len+32(FP), BX
+	CMPQ    CX, BX
+	JHI     simdRunFlatDeltaAVX2_refuse
+	ADDQ    CX, DI
+	CMPQ    16(R9), $0x00
+	JEQ     simdRunFlatDeltaAVX2_refuse
+	MOVQ    (R9), CX
+	MOVQ    dst_len+8(FP), BX
+	CMPQ    CX, BX
+	JHI     simdRunFlatDeltaAVX2_refuse
+	ADDQ    CX, R8
+	MOVQ    k0+56(FP), R9
+	CMPQ    CX, $0x20
+	JCS     simdRunFlatDeltaAVX2_refuse
+
+	// li, oi, gi and pos are the stream positions of operation k0.
+	XORQ  R10, R10
+	XORQ  R12, R12
+	XORQ  R13, R13
+	XORQ  R11, R11
+	TESTQ R9, R9
+	JNZ   simdRunFlatDeltaAVX2_head
+
+simdRunFlatDeltaAVX2_headdone:
+	// 64 bytes past the literals are readable.
+	ADDQ $0x40, DI
+	MOVQ lits_len+32(FP), BX
+	CMPQ DI, BX
+	JHI  simdRunFlatDeltaAVX2_refuse
+	MOVQ dst_len+8(FP), DI
+	SUBQ $0x40, DI
+	CMPQ R8, DI
+	JGT  simdRunFlatDeltaAVX2_split
+
+simdRunFlatDeltaAVX2_fits:
+	// The operations from k0 to n run.
+	LEAQ (DX)(SI*1), R8
+	MOVQ 24(AX), BX
+	MOVQ 48(AX), SI
+	MOVQ 96(AX), DI
+	MOVQ 72(AX), CX
+	ADDQ R9, DX
+	ADDQ R10, BX
+	ADDQ R12, SI
+	ADDQ R13, CX
+	MOVQ CX, ret+72(FP)
+	MOVQ dst_base+0(FP), AX
+	MOVQ lits_base+24(FP), CX
+	MOVQ st+64(FP), R9
+	MOVQ (R9), R10
+	ADDQ 8(R9), CX
+	MOVQ 16(R9), R9
+	JMP  simdRunFlatDeltaAVX2_start
+
+simdRunFlatDeltaAVX2_refuse:
+	MOVQ $-1, ret+72(FP)
+	RET
+
+// Operations before k0 have run: their output and literals are not in the rest.
+simdRunFlatDeltaAVX2_head:
+	CMPQ R9, SI
+	JHI  simdRunFlatDeltaAVX2_refuse
+	XORQ R14, R14
+
+simdRunFlatDeltaAVX2_headloop:
+	MOVBQZX (DX)(R14*1), CX
+	TESTQ   $0x00000002, CX
+	JZ      simdRunFlatDeltaAVX2_headlit
+	MOVQ    24(AX), BX
+	MOVBQZX (BX)(R10*1), BX
+	INCQ    R10
+	SUBQ    BX, R8
+	SUBQ    BX, DI
+	CMPQ    BX, $0x21
+	JNE     simdRunFlatDeltaAVX2_headlit
+	MOVQ    72(AX), BX
+	MOVBQZX (BX)(R13*1), BX
+	INCQ    R13
+	SUBQ    BX, R8
+	SUBQ    BX, DI
+
+simdRunFlatDeltaAVX2_headlit:
+	MOVQ    CX, BX
+	SHRQ    $0x02, BX
+	SUBQ    BX, R8
+	CMPQ    CX, $0x84
+	JCS     simdRunFlatDeltaAVX2_headoff
+	MOVQ    72(AX), BX
+	MOVBQZX (BX)(R13*1), BX
+	INCQ    R13
+	SUBQ    BX, R8
+
+simdRunFlatDeltaAVX2_headoff:
+	TESTQ   $0x00000001, CX
+	JNZ     simdRunFlatDeltaAVX2_headnext
+	MOVQ    48(AX), BX
+	MOVBQZX (BX)(R12*1), CX
+	LEAQ    ·simdOffTab+0(SB), BX
+	MOVBQZX 3(BX)(CX*4), BX
+	INCQ    R12
+	ADDQ    BX, R11
+
+simdRunFlatDeltaAVX2_headnext:
+	INCQ R14
+	CMPQ R14, R9
+	JCS  simdRunFlatDeltaAVX2_headloop
+	JMP  simdRunFlatDeltaAVX2_headdone
+
+// Operations from the last back are left to the caller until the others end early enough.
+simdRunFlatDeltaAVX2_split:
+	MOVQ R10, (SP)
+	MOVQ R12, 8(SP)
+	MOVQ R13, 16(SP)
+	MOVQ R11, 24(SP)
+	MOVQ 168(AX), R10
+	MOVQ 176(AX), R11
+	MOVQ 184(AX), R12
+	MOVQ 216(AX), R13
+
+simdRunFlatDeltaAVX2_splitloop:
+	CMPQ    SI, R9
+	JEQ     simdRunFlatDeltaAVX2_splitdone
+	DECQ    SI
+	MOVBQZX (DX)(SI*1), CX
+	MOVQ    CX, BX
+	SHRQ    $0x02, BX
+	SUBQ    BX, R8
+	CMPQ    CX, $0x84
+	JCS     simdRunFlatDeltaAVX2_splitlit
+	DECQ    R12
+	MOVQ    72(AX), BX
+	MOVBQZX (BX)(R12*1), BX
+	SUBQ    BX, R8
+
+simdRunFlatDeltaAVX2_splitlit:
+	TESTQ   $0x00000002, CX
+	JZ      simdRunFlatDeltaAVX2_splitoff
+	DECQ    R10
+	MOVQ    24(AX), BX
+	MOVBQZX (BX)(R10*1), BX
+	SUBQ    BX, R8
+	CMPQ    BX, $0x21
+	JNE     simdRunFlatDeltaAVX2_splitoff
+	DECQ    R12
+	MOVQ    72(AX), BX
+	MOVBQZX (BX)(R12*1), BX
+	SUBQ    BX, R8
+
+simdRunFlatDeltaAVX2_splitoff:
+	TESTQ   $0x00000001, CX
+	JNZ     simdRunFlatDeltaAVX2_splitnext
+	DECQ    R11
+	MOVQ    48(AX), BX
+	MOVBQZX (BX)(R11*1), CX
+	LEAQ    ·simdOffTab+0(SB), BX
+	MOVBQZX 3(BX)(CX*4), BX
+	SUBQ    BX, R13
+
+simdRunFlatDeltaAVX2_splitnext:
+	CMPQ R8, DI
+	JGT  simdRunFlatDeltaAVX2_splitloop
+
+simdRunFlatDeltaAVX2_splitdone:
+	MOVQ R10, 232(AX)
+	MOVQ R11, 240(AX)
+	MOVQ R12, 248(AX)
+	MOVQ R13, 256(AX)
+	MOVQ (SP), R10
+	MOVQ 8(SP), R12
+	MOVQ 16(SP), R13
+	MOVQ 24(SP), R11
+	JMP  simdRunFlatDeltaAVX2_fits
+
+simdRunFlatDeltaAVX2_start:
+	CMPQ    DX, R8
+	JAE     simdRunFlatDeltaAVX2_done
+	PCALIGN $0x40
+
+simdRunFlatDeltaAVX2_loop:
+	MOVBQZX (DX), R12
+	VMOVDQU (CX), Y0
+	MOVQ    R9, R13
+	MOVL    $0x00000020, R14
+	CMPQ    R13, R14
+	CMOVQCS R14, R13
+	CMPQ    R13, R10
+	CMOVQHI R10, R13
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	VMOVDQU (AX)(R14*1), Y1
+	VPADDB  Y1, Y0, Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	MOVBQZX (BX), R13
+	MOVQ    R12, R14
+	SHRQ    $0x01, R14
+	ANDQ    $0x01, R14
+	ADDQ    R14, BX
+	NEGQ    R14
+	ANDQ    R14, R13
+	CMPQ    R13, $0x21
+	JE      simdRunFlatDeltaAVX2_litlong
+
+simdRunFlatDeltaAVX2_litback:
+	ADDQ    R13, R10
+	ADDQ    R13, CX
+	MOVBQZX (SI), R13
+	LEAQ    ·simdOffTab+0(SB), R14
+	MOVL    (R14)(R13*4), R13
+	MOVQ    R12, R14
+	ANDQ    $0x01, R14
+	XORQ    $0x01, R14
+	ADDQ    R14, SI
+	MOVQ    R11, R15
+	SHRQ    $0x03, R15
+	MOVQ    (DI)(R15*1), R15
+	MOVQ    R11, BP
+	ANDQ    $0x07, BP
+	SHRXQ   BP, R15, R15
+	MOVL    R13, BP
+	SHRL    $0x18, BP
+	BZHIQ   BP, R15, R15
+	ANDL    $0x00ffffff, R13
+	ADDQ    R15, R13
+	NEGQ    R14
+	ANDQ    R14, BP
+	ADDQ    BP, R11
+	TESTQ   R14, R14
+	CMOVQNE R13, R9
+	MOVQ    R9, R13
+	SHRQ    $0x02, R12
+	CMPQ    R13, R12
+	JB      simdRunFlatDeltaAVX2_raise
+
+simdRunFlatDeltaAVX2_raised:
+	CMPQ R13, R10
+	JA   simdRunFlatDeltaAVX2_clamp
+
+simdRunFlatDeltaAVX2_clamped:
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	CMPQ    R12, $0x21
+	JE      simdRunFlatDeltaAVX2_long
+
+simdRunFlatDeltaAVX2_next:
+	ADDQ R12, R10
+	INCQ DX
+	CMPQ DX, R8
+	JB   simdRunFlatDeltaAVX2_loop
+
+simdRunFlatDeltaAVX2_done:
+	VZEROUPPER
+	MOVQ st+64(FP), AX
+	MOVQ R10, (AX)
+	MOVQ lits_base+24(FP), BX
+	SUBQ BX, CX
+	MOVQ CX, 8(AX)
+	MOVQ R9, 16(AX)
+	MOVQ c+48(FP), AX
+	SUBQ (AX), DX
+	MOVQ DX, ret+72(FP)
+	RET
+	PCALIGN $0x40
+
+simdRunFlatDeltaAVX2_raise:
+	CMPQ R12, $0x21
+	JNE  simdRunFlatDeltaAVX2_raiseml
+	CMPQ R13, $0x20
+	JAE  simdRunFlatDeltaAVX2_raised
+	MOVQ $0x00000020, R13
+	JMP  simdRunFlatDeltaAVX2_raised
+
+simdRunFlatDeltaAVX2_raiseml:
+	MOVQ R12, R13
+	JMP  simdRunFlatDeltaAVX2_raised
+	PCALIGN $0x40
+
+simdRunFlatDeltaAVX2_clamp:
+	MOVQ R10, R13
+	JMP  simdRunFlatDeltaAVX2_clamped
+	PCALIGN $0x40
+
+simdRunFlatDeltaAVX2_litlong:
+	MOVQ    ret+72(FP), R13
+	MOVBQZX (R13), R14
+	INCQ    R13
+	MOVQ    R13, ret+72(FP)
+	LEAQ    33(R14), R13
+	LEAQ    32(CX), R15
+	LEAQ    32(R10), BP
+	VMOVDQU (R15), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	VMOVDQU 32(R15), Y0
+	VMOVDQU Y0, 32(AX)(BP*1)
+	SUBQ    $0x3f, R14
+	JBE     simdRunFlatDeltaAVX2_litback
+	ADDQ    $0x40, R15
+	ADDQ    $0x40, BP
+
+simdRunFlatDeltaAVX2_litloop:
+	VMOVDQU (R15), Y0
+	VMOVDQU Y0, (AX)(BP*1)
+	VMOVDQU 32(R15), Y0
+	VMOVDQU Y0, 32(AX)(BP*1)
+	ADDQ    $0x40, R15
+	ADDQ    $0x40, BP
+	SUBQ    $0x40, R14
+	JA      simdRunFlatDeltaAVX2_litloop
+	JMP     simdRunFlatDeltaAVX2_litback
+	PCALIGN $0x40
+
+simdRunFlatDeltaAVX2_long:
+	MOVQ    ret+72(FP), R12
+	MOVBQZX (R12), R13
+	INCQ    R12
+	MOVQ    R12, ret+72(FP)
+	LEAQ    33(R13), R12
+	LEAQ    32(R14), R14
+	LEAQ    32(R10), R15
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (AX)(R15*1)
+	VMOVDQU 32(AX)(R14*1), Y0
+	VMOVDQU Y0, 32(AX)(R15*1)
+	SUBQ    $0x3f, R13
+	JBE     simdRunFlatDeltaAVX2_next
+	ADDQ    $0x40, R14
+	ADDQ    $0x40, R15
+
+simdRunFlatDeltaAVX2_longloop:
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (AX)(R15*1)
+	VMOVDQU 32(AX)(R14*1), Y0
+	VMOVDQU Y0, 32(AX)(R15*1)
+	ADDQ    $0x40, R14
+	ADDQ    $0x40, R15
+	SUBQ    $0x40, R13
+	JA      simdRunFlatDeltaAVX2_longloop
+	JMP     simdRunFlatDeltaAVX2_next
+
+// func simdRunFlatDeltaAVX2NoEsc(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+// Requires: AVX, AVX2, BMI2, CMOV
+TEXT ·simdRunFlatDeltaAVX2NoEsc(SB), NOSPLIT, $32-80
+	MOVQ c+48(FP), AX
+
+	// All streams are counted, and hold only valid values.
+	CMPQ 224(AX), $0x0f
+	JNE  simdRunFlatDeltaAVX2NoEsc_refuse
+	CMPQ 184(AX), $0x00
+	JNE  simdRunFlatDeltaAVX2NoEsc_refuse
+
+	// Every stream is readable for 8 bytes past its values.
+	MOVQ 8(AX), SI
+	LEAQ 8(SI), CX
+	CMPQ CX, 16(AX)
+	JGT  simdRunFlatDeltaAVX2NoEsc_refuse
+	MOVQ 168(AX), CX
+	ADDQ $0x08, CX
+	CMPQ CX, 32(AX)
+	JGT  simdRunFlatDeltaAVX2NoEsc_refuse
+	MOVQ 176(AX), CX
+	ADDQ $0x08, CX
+	CMPQ CX, 56(AX)
+	JGT  simdRunFlatDeltaAVX2NoEsc_refuse
+	MOVQ 184(AX), CX
+	ADDQ $0x08, CX
+	CMPQ CX, 80(AX)
+	JGT  simdRunFlatDeltaAVX2NoEsc_refuse
+	MOVQ 216(AX), CX
+	SHRQ $0x03, CX
+	ADDQ $0x08, CX
+	CMPQ CX, 104(AX)
+	JGT  simdRunFlatDeltaAVX2NoEsc_refuse
+
+	// lim is the most literals that the operations use: escapes are at most 255 each. e is where the output ends.
+	MOVQ    192(AX), CX
+	MOVQ    CX, DI
+	SHLQ    $0x08, DI
+	SUBQ    CX, DI
+	MOVQ    208(AX), BX
+	CMPQ    DI, BX
+	CMOVQHI BX, DI
+	MOVQ    160(AX), R8
+	ADDQ    BX, R8
+	MOVQ    200(AX), BX
+	ADDQ    BX, DI
+	ADDQ    BX, R8
+	MOVQ    (AX), DX
+	MOVQ    st+64(FP), R9
+	MOVQ    8(R9), CX
+	MOVQ    lits_len+32(FP), BX
+	CMPQ    CX, BX
+	JHI     simdRunFlatDeltaAVX2NoEsc_refuse
+	ADDQ    CX, DI
+	CMPQ    16(R9), $0x00
+	JEQ     simdRunFlatDeltaAVX2NoEsc_refuse
+	MOVQ    (R9), CX
+	MOVQ    dst_len+8(FP), BX
+	CMPQ    CX, BX
+	JHI     simdRunFlatDeltaAVX2NoEsc_refuse
+	ADDQ    CX, R8
+	MOVQ    k0+56(FP), R9
+	CMPQ    CX, $0x20
+	JCS     simdRunFlatDeltaAVX2NoEsc_refuse
+
+	// li, oi, gi and pos are the stream positions of operation k0.
+	XORQ  R10, R10
+	XORQ  R12, R12
+	XORQ  R13, R13
+	XORQ  R11, R11
+	TESTQ R9, R9
+	JNZ   simdRunFlatDeltaAVX2NoEsc_head
+
+simdRunFlatDeltaAVX2NoEsc_headdone:
+	// 64 bytes past the literals are readable.
+	ADDQ $0x40, DI
+	MOVQ lits_len+32(FP), BX
+	CMPQ DI, BX
+	JHI  simdRunFlatDeltaAVX2NoEsc_refuse
+	MOVQ dst_len+8(FP), DI
+	SUBQ $0x40, DI
+	CMPQ R8, DI
+	JGT  simdRunFlatDeltaAVX2NoEsc_split
+
+simdRunFlatDeltaAVX2NoEsc_fits:
+	// The operations from k0 to n run.
+	LEAQ (DX)(SI*1), R8
+	MOVQ 24(AX), BX
+	MOVQ 48(AX), SI
+	MOVQ 96(AX), DI
+	MOVQ 72(AX), CX
+	ADDQ R9, DX
+	ADDQ R10, BX
+	ADDQ R12, SI
+	ADDQ R13, CX
+	MOVQ CX, ret+72(FP)
+	MOVQ dst_base+0(FP), AX
+	MOVQ lits_base+24(FP), CX
+	MOVQ st+64(FP), R9
+	MOVQ (R9), R10
+	ADDQ 8(R9), CX
+	MOVQ 16(R9), R9
+	JMP  simdRunFlatDeltaAVX2NoEsc_start
+
+simdRunFlatDeltaAVX2NoEsc_refuse:
+	MOVQ $-1, ret+72(FP)
+	RET
+
+// Operations before k0 have run: their output and literals are not in the rest.
+simdRunFlatDeltaAVX2NoEsc_head:
+	CMPQ R9, SI
+	JHI  simdRunFlatDeltaAVX2NoEsc_refuse
+	XORQ R14, R14
+
+simdRunFlatDeltaAVX2NoEsc_headloop:
+	MOVBQZX (DX)(R14*1), CX
+	TESTQ   $0x00000002, CX
+	JZ      simdRunFlatDeltaAVX2NoEsc_headlit
+	MOVQ    24(AX), BX
+	MOVBQZX (BX)(R10*1), BX
+	INCQ    R10
+	SUBQ    BX, R8
+	SUBQ    BX, DI
+	CMPQ    BX, $0x21
+	JNE     simdRunFlatDeltaAVX2NoEsc_headlit
+	MOVQ    72(AX), BX
+	MOVBQZX (BX)(R13*1), BX
+	INCQ    R13
+	SUBQ    BX, R8
+	SUBQ    BX, DI
+
+simdRunFlatDeltaAVX2NoEsc_headlit:
+	MOVQ    CX, BX
+	SHRQ    $0x02, BX
+	SUBQ    BX, R8
+	CMPQ    CX, $0x84
+	JCS     simdRunFlatDeltaAVX2NoEsc_headoff
+	MOVQ    72(AX), BX
+	MOVBQZX (BX)(R13*1), BX
+	INCQ    R13
+	SUBQ    BX, R8
+
+simdRunFlatDeltaAVX2NoEsc_headoff:
+	TESTQ   $0x00000001, CX
+	JNZ     simdRunFlatDeltaAVX2NoEsc_headnext
+	MOVQ    48(AX), BX
+	MOVBQZX (BX)(R12*1), CX
+	LEAQ    ·simdOffTab+0(SB), BX
+	MOVBQZX 3(BX)(CX*4), BX
+	INCQ    R12
+	ADDQ    BX, R11
+
+simdRunFlatDeltaAVX2NoEsc_headnext:
+	INCQ R14
+	CMPQ R14, R9
+	JCS  simdRunFlatDeltaAVX2NoEsc_headloop
+	JMP  simdRunFlatDeltaAVX2NoEsc_headdone
+
+// Operations from the last back are left to the caller until the others end early enough.
+simdRunFlatDeltaAVX2NoEsc_split:
+	MOVQ R10, (SP)
+	MOVQ R12, 8(SP)
+	MOVQ R13, 16(SP)
+	MOVQ R11, 24(SP)
+	MOVQ 168(AX), R10
+	MOVQ 176(AX), R11
+	MOVQ 184(AX), R12
+	MOVQ 216(AX), R13
+
+simdRunFlatDeltaAVX2NoEsc_splitloop:
+	CMPQ    SI, R9
+	JEQ     simdRunFlatDeltaAVX2NoEsc_splitdone
+	DECQ    SI
+	MOVBQZX (DX)(SI*1), CX
+	MOVQ    CX, BX
+	SHRQ    $0x02, BX
+	SUBQ    BX, R8
+	CMPQ    CX, $0x84
+	JCS     simdRunFlatDeltaAVX2NoEsc_splitlit
+	DECQ    R12
+	MOVQ    72(AX), BX
+	MOVBQZX (BX)(R12*1), BX
+	SUBQ    BX, R8
+
+simdRunFlatDeltaAVX2NoEsc_splitlit:
+	TESTQ   $0x00000002, CX
+	JZ      simdRunFlatDeltaAVX2NoEsc_splitoff
+	DECQ    R10
+	MOVQ    24(AX), BX
+	MOVBQZX (BX)(R10*1), BX
+	SUBQ    BX, R8
+	CMPQ    BX, $0x21
+	JNE     simdRunFlatDeltaAVX2NoEsc_splitoff
+	DECQ    R12
+	MOVQ    72(AX), BX
+	MOVBQZX (BX)(R12*1), BX
+	SUBQ    BX, R8
+
+simdRunFlatDeltaAVX2NoEsc_splitoff:
+	TESTQ   $0x00000001, CX
+	JNZ     simdRunFlatDeltaAVX2NoEsc_splitnext
+	DECQ    R11
+	MOVQ    48(AX), BX
+	MOVBQZX (BX)(R11*1), CX
+	LEAQ    ·simdOffTab+0(SB), BX
+	MOVBQZX 3(BX)(CX*4), BX
+	SUBQ    BX, R13
+
+simdRunFlatDeltaAVX2NoEsc_splitnext:
+	CMPQ R8, DI
+	JGT  simdRunFlatDeltaAVX2NoEsc_splitloop
+
+simdRunFlatDeltaAVX2NoEsc_splitdone:
+	MOVQ R10, 232(AX)
+	MOVQ R11, 240(AX)
+	MOVQ R12, 248(AX)
+	MOVQ R13, 256(AX)
+	MOVQ (SP), R10
+	MOVQ 8(SP), R12
+	MOVQ 16(SP), R13
+	MOVQ 24(SP), R11
+	JMP  simdRunFlatDeltaAVX2NoEsc_fits
+
+simdRunFlatDeltaAVX2NoEsc_start:
+	CMPQ    DX, R8
+	JAE     simdRunFlatDeltaAVX2NoEsc_done
+	PCALIGN $0x40
+
+simdRunFlatDeltaAVX2NoEsc_loop:
+	MOVBQZX (DX), R12
+	VMOVDQU (CX), Y0
+	MOVQ    R9, R13
+	MOVL    $0x00000020, R14
+	CMPQ    R13, R14
+	CMOVQCS R14, R13
+	CMPQ    R13, R10
+	CMOVQHI R10, R13
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	VMOVDQU (AX)(R14*1), Y1
+	VPADDB  Y1, Y0, Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	MOVBQZX (BX), R13
+	MOVQ    R12, R14
+	SHRQ    $0x01, R14
+	ANDQ    $0x01, R14
+	ADDQ    R14, BX
+	NEGQ    R14
+	ANDQ    R14, R13
+	ADDQ    R13, R10
+	ADDQ    R13, CX
+	MOVBQZX (SI), R13
+	LEAQ    ·simdOffTab+0(SB), R14
+	MOVL    (R14)(R13*4), R13
+	MOVQ    R12, R14
+	ANDQ    $0x01, R14
+	XORQ    $0x01, R14
+	ADDQ    R14, SI
+	MOVQ    R11, R15
+	SHRQ    $0x03, R15
+	MOVQ    (DI)(R15*1), R15
+	MOVQ    R11, BP
+	ANDQ    $0x07, BP
+	SHRXQ   BP, R15, R15
+	MOVL    R13, BP
+	SHRL    $0x18, BP
+	BZHIQ   BP, R15, R15
+	ANDL    $0x00ffffff, R13
+	ADDQ    R15, R13
+	NEGQ    R14
+	ANDQ    R14, BP
+	ADDQ    BP, R11
+	TESTQ   R14, R14
+	CMOVQNE R13, R9
+	MOVQ    R9, R13
+	SHRQ    $0x02, R12
+	CMPQ    R13, R12
+	JB      simdRunFlatDeltaAVX2NoEsc_raise
+
+simdRunFlatDeltaAVX2NoEsc_raised:
+	CMPQ R13, R10
+	JA   simdRunFlatDeltaAVX2NoEsc_clamp
+
+simdRunFlatDeltaAVX2NoEsc_clamped:
+	MOVQ    R10, R14
+	SUBQ    R13, R14
+	VMOVDQU (AX)(R14*1), Y0
+	VMOVDQU Y0, (AX)(R10*1)
+	ADDQ    R12, R10
+	INCQ    DX
+	CMPQ    DX, R8
+	JB      simdRunFlatDeltaAVX2NoEsc_loop
+
+simdRunFlatDeltaAVX2NoEsc_done:
+	VZEROUPPER
+	MOVQ st+64(FP), AX
+	MOVQ R10, (AX)
+	MOVQ lits_base+24(FP), BX
+	SUBQ BX, CX
+	MOVQ CX, 8(AX)
+	MOVQ R9, 16(AX)
+	MOVQ c+48(FP), AX
+	SUBQ (AX), DX
+	MOVQ DX, ret+72(FP)
+	RET
+	PCALIGN $0x40
+
+simdRunFlatDeltaAVX2NoEsc_raise:
+	CMPQ R12, $0x21
+	JNE  simdRunFlatDeltaAVX2NoEsc_raiseml
+	CMPQ R13, $0x20
+	JAE  simdRunFlatDeltaAVX2NoEsc_raised
+	MOVQ $0x00000020, R13
+	JMP  simdRunFlatDeltaAVX2NoEsc_raised
+
+simdRunFlatDeltaAVX2NoEsc_raiseml:
+	MOVQ R12, R13
+	JMP  simdRunFlatDeltaAVX2NoEsc_raised
+	PCALIGN $0x40
+
+simdRunFlatDeltaAVX2NoEsc_clamp:
+	MOVQ R10, R13
+	JMP  simdRunFlatDeltaAVX2NoEsc_clamped
+
 // func encodeFastBlockSIMDAsm(st *simdStreams, src []byte, tab *[32768]byte) int
 // Requires: BMI, CMOV, SSE2
 TEXT ·encodeFastBlockSIMDAsm(SB), $88-48
