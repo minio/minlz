@@ -1,0 +1,79 @@
+import Minlz.Huffman.EncodeAbi
+import Minlz.Huffman.Pack
+/-! The contracts of the functions that encode Huffman blocks, for both architectures: what each is called with, and what it does. -/
+namespace Minlz.Huffman
+open Minlz.Asm
+open VG (Mem Addr)
+
+/-- The bytes from `A` on. -/
+def buf (mem : Mem) (A : Addr) (i : Nat) : Byte := mem (A + BitVec.ofNat 64 i)
+theorem flat_buf {mem : Mem} {A : Addr} {i : Nat} : flat mem (A.toNat + i) = buf mem A i := by simp [flat, buf, BitVec.ofNat_add]
+
+/-- A call. `fine` is what has to hold of the numbers, and `does mem m r` says that the memory `m` and the result `r` are right, if the call began with `mem`. -/
+structure Job where
+  args : List (BitVec 64)
+  out : Bool
+  writes : List (Addr × Nat)
+  reads : List (Addr × Nat)
+  fine : Mem → Prop
+  does : Mem → (Nat → Byte) → Nat → Prop
+/-- **The code does the job on the CPU `C`.** From any state that `Given` allows, for numbers that are `fine`, it returns, no instruction having faulted,
+nothing has changed that it may not write, and what it wrote is right. `tab` has the addresses of its tables. -/
+def Job.Done (J : Job) (C : Cpu) (sym : Nat → Option String) {Lab : Type} (code : Lab → List (Ln Lab)) (entry : Lab) (v : C.State) : Prop :=
+  Given (C.mem v) (C.rd v) (C.wr v) (C.sp v + 8) J.args J.out J.writes J.reads → J.fine (C.mem v) → (C.sp v).toNat + 8 < 2 ^ 64 →
+    C.Runs (encLay J.args.length J.out sym) code (fun t => Leaves (C.mem v) (C.mem t) (C.sp v + 8) J.args J.writes (J.does (C.mem v)) ∧ C.Kept v t) entry v
+
+/-! ### The functions -/
+/-- The `n` bytes at `src` are ranked by the table `s2r`, and the result is the largest rank. -/
+def gather (ranks src s2r : Addr) (n : Nat) : Job where
+  args := [ranks, src, BitVec.ofNat 64 n, s2r]
+  out := true
+  writes := [(ranks, n)]
+  reads := [(src, n), (s2r, 256)]
+  fine _ := n % 16 = 0 ∧ 0 < n
+  does mem m r := Ranked (buf mem s2r) (buf mem src) n (fun i => m (ranks.toNat + i)) (r % 256)
+/-- `n` ranks are split at `thr`, the low byte of `w`: the larger ones go to `right`, the others stay. The result is how many are larger. `A` and `B` are its tables. -/
+def partFull (ranks right bm : Addr) (n thr : Nat) (w : BitVec 64) (A B : Addr) : Job where
+  args := [ranks, right, bm, BitVec.ofNat 64 n, w]
+  out := true
+  writes := [(ranks, n), (right, n), (bm, n / 8)]
+  reads := [(A, 4096), (B, 8192)]
+  fine mem := n % 64 = 0 ∧ 0 < n ∧ w.toNat % 256 = thr ∧ P16Ok (buf mem A) (buf mem B)
+  does mem m r := Split thr n (buf mem ranks) (fun i => m (bm.toNat + i)) (some fun i => m (right.toNat + i)) (some fun i => m (ranks.toNat + i)) ∧ r = ones (fun i => m (bm.toNat + i)) n
+/-- The same if only the larger ones are wanted. -/
+def partRight (ranks right bm : Addr) (n thr : Nat) (w : BitVec 64) (T : Addr) : Job where
+  args := [ranks, right, bm, BitVec.ofNat 64 n, w]
+  out := true
+  writes := [(right, n), (bm, n / 8)]
+  reads := [(ranks, n), (T, 4096)]
+  fine mem := n % 8 = 0 ∧ w.toNat % 256 = thr ∧ CtabOk (buf mem T)
+  does mem m r := Split thr n (buf mem ranks) (fun i => m (bm.toNat + i)) (some fun i => m (right.toNat + i)) none ∧ r = ones (fun i => m (bm.toNat + i)) n
+/-- The same if only the bitmap is wanted. -/
+def partNone (ranks bm : Addr) (n thr : Nat) (w : BitVec 64) : Job where
+  args := [ranks, bm, BitVec.ofNat 64 n, w]
+  out := true
+  writes := [(bm, n / 8)]
+  reads := [(ranks, n)]
+  fine _ := n % 8 = 0 ∧ w.toNat % 256 = thr
+  does mem m r := Split thr n (buf mem ranks) (fun i => m (bm.toNat + i)) none none ∧ r = ones (fun i => m (bm.toNat + i)) n
+/-- The ranks fit `d` bits, less `base`. These are the two low bytes of `w`. -/
+def Codes (mem : Mem) (ranks : Addr) (n d base : Nat) (w : BitVec 64) : Prop :=
+  w.toNat % 256 = d ∧ w.toNat / 256 % 256 = base ∧ ∀ j, j < n → base ≤ (buf mem ranks j).toNat ∧ (buf mem ranks j).toNat < base + 2 ^ d
+/-- `n` codes are packed vertically, in lanes of `ln` bytes. -/
+def vertPack (dst ranks : Addr) (n ln d base : Nat) (w : BitVec 64) : Job where
+  args := [dst, ranks, BitVec.ofNat 64 n, BitVec.ofNat 64 ln, w]
+  out := false
+  writes := [(dst, n * d / 8)]
+  reads := [(ranks, n)]
+  fine mem := (ln = 16 ∨ ln = 64) ∧ (2 ≤ d ∧ d ≤ 7) ∧ (n % (8 * ln) = 0 ∧ 0 < n) ∧ Codes mem ranks n d base w
+  does mem m _ := Packed (fun i => m (dst.toNat + i)) (vert ln d) d base n (buf mem ranks)
+/-- Codes are packed one after the other, into at most `z` bytes. The result is how many, a multiple of 16, and Go code packs the rest. If they have 8 bits,
+there has to be room for all. `T` is its table. -/
+def natPack (dst ranks : Addr) (n z d base : Nat) (w : BitVec 64) (T : Addr) : Job where
+  args := [dst, ranks, BitVec.ofNat 64 n, BitVec.ofNat 64 z, w]
+  out := true
+  writes := [(dst, z)]
+  reads := [(ranks, n), (T, 640)]
+  fine mem := (2 ≤ d ∧ d ≤ 8) ∧ (d = 8 → n ≤ z) ∧ Codes mem ranks n d base w ∧ ∀ e q i, 2 ≤ e → e < 8 → q < 5 → i < 16 → buf mem T (80 * e + (16 * q + i)) = packTab e q i
+  does mem m r := r ≤ n ∧ r % 16 = 0 ∧ Packed (fun i => m (dst.toNat + i)) (natural d) d base r (buf mem ranks)
+end Minlz.Huffman

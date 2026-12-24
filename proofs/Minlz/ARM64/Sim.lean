@@ -694,8 +694,40 @@ theorem sim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (v
     have : (0 + BitVec.ofNat 64 (i / 8)).toNat = i / 8 := by simp; omega
     simp only [f, this, BitVec.getLsbD_extractLsb', show i % 8 < 8 by omega, decide_true, Bool.true_and, show 8 * (i / 8) + i % 8 = i by omega] at q
     rw [BitVec.getLsbD_extractLsb']; simp only [hi, decide_true, Bool.true_and, Nat.zero_add]; exact q.symm
-  | ldd d a =>
+  | argb d a k =>
     simp only [trans] at t; split at t
+    · next c =>
+      obtain ⟨c, hk, hr⟩ := c
+      untr ⟨q, hq, rfl⟩
+      have := h.sp; have := X.top; have := c.1
+      obtain ⟨p, r⟩ := h.mr.getb X' _ c hk (a := v.sp + BitVec.ofNat 64 (L.sp + 8 * a + k)) (by
+        rw [BitVec.toNat_add, BitVec.toNat_ofNat]; simp only [Arg.off] at *; omega)
+      refine ⟨_, by simp only [vexec, hr, State.load, p, ite_true, Option.map_some]; rfl, h.set (z := .w) hq ?_⟩
+      have e : (v.mem.read (v.sp + BitVec.ofNat 64 (L.sp + 8 * a + k)) 1).toNat = (v.mem (v.sp + BitVec.ofNat 64 (L.sp + 8 * a + k))).toNat := by simp [Mem.read]
+      rw [BitVec.toNat_setWidth, e, r]; exact Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le (Nat.mod_lt _ (by decide)) (by decide))
+    · cases t
+  | resb r =>
+    simp only [trans] at t; split at t
+    · next c =>
+      untr ⟨q, hq, rfl⟩
+      have := h.sp; have := X.top
+      obtain ⟨p, r'⟩ := h.mr.retb X' c.1 (a := v.sp + BitVec.ofNat 64 (L.sp + L.ret)) (by rw [BitVec.toNat_add, BitVec.toNat_ofNat]; omega) ((v.read .w q).setWidth 8)
+      refine ⟨_, by simp only [vexec, c.2, State.store, p, ite_true]; rfl, ?_⟩
+      have e : ((v.read .w q).setWidth 8).toNat = s.get r % 256 := by simp only [State.read, Size.bits, BitVec.toNat_setWidth, h.g hq]; omega
+      rw [e] at r'; exact h.mem r'
+    · cases t
+  | ldd d a =>
+    simp only [trans, lddI] at t; split at t
+    · next b x =>
+      untr ⟨p, hp, q, hq, rfl⟩
+      obtain ⟨pr, r⟩ := h.mr.ld X' (a := v.gpr p + v.gpr q <<< 3) (n := s.ea ⟨b, some x, 0, 0, .x8⟩) (by
+        have := h.g hp; have := h.g hq
+        simp only [St.ea, St.idx, Asm.Sc.mul, BitVec.toNat_add, BitVec.toNat_shiftLeft, Nat.shiftLeft_eq, *]; omega) o (by decide)
+      refine ⟨_, by simp only [vexec, State.load, pr, ite_true, Option.map_some]; rfl, h.setx d fun j hj => ?_⟩
+      rw [wide8]; split
+      · next c => rw [r j c]; exact (read_byte v.mem _ c).symm
+      · rfl
+    split at t
     · next c =>
       obtain ⟨c1, c2, c3⟩ := c
       untr ⟨p, hp, rfl⟩

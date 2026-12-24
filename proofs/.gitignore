@@ -6,3 +6,4 @@ Code.lean
 /Minlz/Encode/Routines.lean
 /Minlz/Simd/Encode/Routines.lean
 RecordCode.lean
+EncodeCode.lean

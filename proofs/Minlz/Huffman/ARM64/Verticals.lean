@@ -20,9 +20,7 @@ theorem rgs : rg 0 = 10 ∧ rg 1 = 11 ∧ rg 2 = 12 ∧ rg 3 = 13 ∧ rg 4 = 14 
 /-- What a lookup in 16 bytes for each register of `l` gives, where these have the values from `t` on. -/
 theorem lookup {l : List X} {t z : Nat} (u : St) (h : ∀ q (hq : q < l.length) j, j < 16 → u.getx l[q] j = T (t + (16 * q + j))) {e : Byte} :
     (if h : z / 16 < l.length then u.getx l[z / 16] (z % 16) else if false = true then e else 0) = if z < 16 * l.length then T (t + z) else 0 := by
-  by_cases c : z / 16 < l.length
-  · rw [dite_eq_left c, h _ c _ (Nat.mod_lt _ (by decide)), ite_eq_left (by omega), Nat.div_add_mod]
-  · rw [dite_eq_right c]; exact (ite_eq_right (by decide)).trans (ite_eq_right (by omega)).symm
+  rw [picked u h]; simp only [Bool.false_eq_true, ite_false]
 /-- The registers of the table's lower and upper 64 values. -/
 def lo : List X := [.v 2, .v 3, .v 4, .v 5]
 def hi : List X := [.v 6, .v 18, .v 19, .v 20]

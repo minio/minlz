@@ -74,20 +74,20 @@ theorem mul_ones {b0 b1 b2 b3 b4 b5 b6 b7 : Nat} :
       18446744073709551616 * (b1 + b2 + b3 + b4 + b5 + b6 + b7 + 256 * (b2 + b3 + b4 + b5 + b6 + b7 + 256 * (b3 + b4 + b5 + b6 + b7 + 256 * (b4 + b5 + b6 + b7 + 256 * (b5 + b6 + b7 + 256 * (b6 + b7 + 256 * b7)))))) := by
   omega
 theorem mul_ones_bytes {s0 s1 s2 s3 s4 s5 s6 s7 : Nat} (l0 : s0 ≤ 64) (l1 : s1 ≤ 64) (l2 : s2 ≤ 64) (l3 : s3 ≤ 64) (l4 : s4 ≤ 64) (l5 : s5 ≤ 64) (l6 : s6 ≤ 64) (l7 : s7 ≤ 64) {p : Nat}
-   (h : p = s0 + 256 * (s1 + 256 * (s2 + 256 * (s3 + 256 * (s4 + 256 * (s5 + 256 * (s6 + 256 * s7))))))) :
-   p < 18446744073709551616 ∧ p / 256 % 256 = s1 ∧ p / 16777216 % 256 = s3 ∧ p / 1099511627776 % 256 = s5 ∧ p / 72057594037927936 = s7 := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> omega
+   (h : p = s0 + 256 * (s1 + 256 * (s2 + 256 * (s3 + 256 * (s4 + 256 * (s5 + 256 * (s6 + 256 * (s7)))))))) :
+   p < 18446744073709551616 ∧ p % 256 = s0 ∧ p / 256 % 256 = s1 ∧ p / 65536 % 256 = s2 ∧ p / 16777216 % 256 = s3 ∧ p / 4294967296 % 256 = s4 ∧ p / 1099511627776 % 256 = s5 ∧ p / 281474976710656 % 256 = s6 ∧ p / 72057594037927936 = s7 := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> omega
 theorem byte_sums {b0 b1 b2 b3 b4 b5 b6 b7 : Nat} (l0 : b0 ≤ 8) (l1 : b1 ≤ 8) (l2 : b2 ≤ 8) (l3 : b3 ≤ 8) (l4 : b4 ≤ 8) (l5 : b5 ≤ 8) (l6 : b6 ≤ 8) (l7 : b7 ≤ 8) {x p : Nat}
     (q : x = b0 + 256 * (b1 + 256 * (b2 + 256 * (b3 + 256 * (b4 + 256 * (b5 + 256 * (b6 + 256 * b7))))))) (hp : p = x * 72340172838076673 % 18446744073709551616) :
-    p / 256 % 256 = b0 + b1 ∧ p / 16777216 % 256 = b0 + b1 + b2 + b3 ∧ p / 1099511627776 % 256 = b0 + b1 + b2 + b3 + b4 + b5 ∧ p / 72057594037927936 = b0 + b1 + b2 + b3 + b4 + b5 + b6 + b7 := by
+    p % 256 = b0 ∧ p / 256 % 256 = b0 + b1 ∧ p / 65536 % 256 = b0 + b1 + b2 ∧ p / 16777216 % 256 = b0 + b1 + b2 + b3 ∧ p / 4294967296 % 256 = b0 + b1 + b2 + b3 + b4 ∧ p / 1099511627776 % 256 = b0 + b1 + b2 + b3 + b4 + b5 ∧ p / 281474976710656 % 256 = b0 + b1 + b2 + b3 + b4 + b5 + b6 ∧ p / 72057594037927936 = b0 + b1 + b2 + b3 + b4 + b5 + b6 + b7 := by
   have r := mul_ones_bytes (s0 := b0) (s1 := b0 + b1) (s2 := b0 + b1 + b2) (s3 := b0 + b1 + b2 + b3) (s4 := b0 + b1 + b2 + b3 + b4) (s5 := b0 + b1 + b2 + b3 + b4 + b5)
     (s6 := b0 + b1 + b2 + b3 + b4 + b5 + b6) (s7 := b0 + b1 + b2 + b3 + b4 + b5 + b6 + b7) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) rfl
   rw [q, mul_ones, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt r.1] at hp
   rw [← hp] at r; exact r.2
 /-- The counts of 8 bytes, multiplied so that each byte has the sum of those up to it. -/
-theorem count64 {m X : Nat → Byte} {a : Nat} (h : ∀ j, j < 8 → X j = BitVec.ofNat 8 (pop 8 (m (a + j)).toNat)) :
+theorem counts64 {m X : Nat → Byte} {a : Nat} (h : ∀ j, j < 8 → X j = BitVec.ofNat 8 (pop 8 (m (a + j)).toNat)) :
     let T := le X 0 8 * 72340172838076673 % 18446744073709551616
-    T / 256 % 256 = pop 16 (le m a 8) ∧ T / 16777216 % 256 = pop 32 (le m a 8) ∧ T / 1099511627776 % 256 = pop 48 (le m a 8) ∧ T / 72057594037927936 = pop 64 (le m a 8) := by
+    T % 256 = pop 8 (le m a 8) ∧ T / 256 % 256 = pop 16 (le m a 8) ∧ T / 65536 % 256 = pop 24 (le m a 8) ∧ T / 16777216 % 256 = pop 32 (le m a 8) ∧ T / 4294967296 % 256 = pop 40 (le m a 8) ∧ T / 1099511627776 % 256 = pop 48 (le m a 8) ∧ T / 281474976710656 % 256 = pop 56 (le m a 8) ∧ T / 72057594037927936 = pop 64 (le m a 8) := by
   have l : ∀ j, pop 8 (m (a + j)).toNat ≤ 8 := fun _ => pop_le
   have e : ∀ j, j < 8 → (X j).toNat = pop 8 (m (a + j)).toNat := fun j hj => by rw [h j hj, BitVec.toNat_ofNat]; have := l j; omega
   have s := fun i (h : i < 8) => pop_byte (m := m) (a := a) h
@@ -104,11 +104,19 @@ theorem count64 {m X : Nat → Byte} {a : Nat} (h : ∀ j, j < 8 → X j = BitVe
   generalize pop 8 (m (a + 4)).toNat = b4 at *; generalize pop 8 (m (a + 5)).toNat = b5 at *; generalize pop 8 (m (a + 6)).toNat = b6 at *; generalize pop 8 (m (a + 7)).toNat = b7 at *
   have r := byte_sums l0 l1 l2 l3 l4 l5 l6 l7 q rfl
   intro T
-  refine ⟨r.1.trans ?_, r.2.1.trans ?_, r.2.2.1.trans ?_, r.2.2.2.trans ?_⟩
+  refine ⟨r.1.trans ?_, r.2.1.trans ?_, r.2.2.1.trans ?_, r.2.2.2.1.trans ?_, r.2.2.2.2.1.trans ?_, r.2.2.2.2.2.1.trans ?_, r.2.2.2.2.2.2.1.trans ?_, r.2.2.2.2.2.2.2.trans ?_⟩
+  · rw [s0, z, Nat.zero_add]
   · rw [s1, s0, z, Nat.zero_add]
+  · rw [s2, s1, s0, z, Nat.zero_add]
   · rw [s3, s2, s1, s0, z, Nat.zero_add]
+  · rw [s4, s3, s2, s1, s0, z, Nat.zero_add]
   · rw [s5, s4, s3, s2, s1, s0, z, Nat.zero_add]
+  · rw [s6, s5, s4, s3, s2, s1, s0, z, Nat.zero_add]
   · rw [s7, s6, s5, s4, s3, s2, s1, s0, z, Nat.zero_add]
+theorem count64 {m X : Nat → Byte} {a : Nat} (h : ∀ j, j < 8 → X j = BitVec.ofNat 8 (pop 8 (m (a + j)).toNat)) :
+    let T := le X 0 8 * 72340172838076673 % 18446744073709551616
+    T / 256 % 256 = pop 16 (le m a 8) ∧ T / 16777216 % 256 = pop 32 (le m a 8) ∧ T / 1099511627776 % 256 = pop 48 (le m a 8) ∧ T / 72057594037927936 = pop 64 (le m a 8) :=
+  have r := counts64 h; ⟨r.2.1, r.2.2.2.1, r.2.2.2.2.2.1, r.2.2.2.2.2.2.2⟩
 /-- The count of 16 bits. -/
 theorem count16 {w : Nat} {X : Nat → Byte} (hw : w < 65536) (h : ∀ j, j < 8 → X j = BitVec.ofNat 8 (pop 8 (if j < 4 then byteOf w j else 0).toNat)) :
     sum (fun i => (X i).toNat) 8 = pop 16 w := by

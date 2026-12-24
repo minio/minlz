@@ -4,6 +4,21 @@ import Minlz.Tac
 namespace Minlz.Huffman
 open Minlz.Asm
 
+/-- One instruction, of which `h` says that it is allowed. -/
+macro "xo" h:term : tactic => `(tactic|
+  (refine Run.i ?_ ?_
+   · run_ok; nw; exact $h
+   run_next
+   try dsimp only [N.next, St.ldm, St.set, St.get, St.setx, St.getx, List.length_cons, List.length_nil]
+   nw))
+
+/-- The byte that `tbl` picks: the registers `l` have the bytes of `T` from `t` on. -/
+theorem picked {T : Nat → Byte} {l : List X} {t z : Nat} (u : St) (h : ∀ q (hq : q < l.length) j, j < 16 → u.getx l[q] j = T (t + (16 * q + j))) {e : Byte} :
+    (if h : z / 16 < l.length then u.getx l[z / 16] (z % 16) else e) = if z < 16 * l.length then T (t + z) else e := by
+  by_cases c : z / 16 < l.length
+  · rw [dite_eq_left c, ite_eq_left (by omega), h _ c _ (by omega)]; congr 1; omega
+  · rw [dite_eq_right c, ite_eq_right (by omega)]
+
 /-! ### Memory -/
 /-- More of the values `v`, stored after the first `j`. -/
 theorem put_app {m : Nat → Byte} {a j w : Nat} {v f : Nat → Byte} (h : ∀ x, x < w → f x = v (j + x)) :
@@ -23,6 +38,17 @@ theorem put_vals {m : Nat → Byte} {a w : Nat} {v v' : Nat → Byte} (h : ∀ x
   funext i; simp only [put]; split
   · exact h _ (by omega)
   · rfl
+
+/-- A store of one register. -/
+theorem st1_ok {Lab : Type} {code : Lab → List (Ln Lab)} {W : World} {Q : St → Prop} {c : List (Ln Lab)} {s : St} {x : X} {b : R} {k : Nat} (o : Wr W (s.get b) 16)
+    (g : Run code W Q c ({ s with m := put s.m (s.get b) 16 (s.getx x) }.set b ((s.get b + k) % W64))) : Run code W Q (.i (.neon (.stm [x] b k)) :: c) s := by
+  refine .i o ?_
+  dsimp only [next, N.next]
+  rw [put_vals (v' := s.getx x) fun j hj => ?_]
+  · exact g
+  · have hj : j < 16 := hj
+    rw [dite_eq_left (show j / 16 < [x].length by simp only [List.length_cons, List.length_nil]; omega)]
+    simp only [show j / 16 = 0 by omega, Nat.mod_eq_of_lt hj, List.getElem_cons_zero]
 
 /-! ### The buffers -/
 /-- Where things are: Go's record of the arguments, the steps, the block, the scratch buffer, the output and the table of values. -/

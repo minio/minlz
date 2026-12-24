@@ -13,9 +13,9 @@ structure Rows (d : Nat) (V : Fin 26 → Nat → Byte) : Prop where
   v23 : ∀ i, i < 16 → V 23 i = natTab d 2 i
   v7 : ∀ i, i < 16 → V 7 i = natTab d 3 i
 /-- The codes of 16 values, from the bytes in `x0`. -/
-def natI : List (Ln Lab) := [.i (.neon (.tbl false .x1 (.v 21) [.x0])), .i (.neon (.tbl false .x2 (.v 22) [.x0])), .i (.neon (.ushl .x1 .x1 (.v 23))), .i (.neon (.ushl .x2 .x2 (.v 23))),
+def natI : List (Ln Lab) := [.i (.neon (.tbl false .x1 (.v 21) [.x0])), .i (.neon (.tbl false .x2 (.v 22) [.x0])), .i (.neon (.ushl 2 .x1 .x1 (.v 23))), .i (.neon (.ushl 2 .x2 .x2 (.v 23))),
   .i (.neon (.uzp .x3 .x1 .x2)), .i (.vop .and 16 .x3 .x3 (.v 7))]
-theorem shs_down {x r : Nat} (h : r < 8) (hx : x < 65536) : shs x (BitVec.ofNat 8 (256 - r)).toNat = x / 2 ^ r := by
+theorem shs_down {x r : Nat} (h : r < 8) (hx : x < 65536) : shs 2 x (BitVec.ofNat 8 (256 - r)).toNat = x / 2 ^ r := by
   rw [BitVec.toNat_ofNat, shs]
   by_cases c : r = 0
   · subst c; simp only [Nat.sub_zero, Nat.reducePow, Nat.mod_self, Nat.reduceLT, ite_true, Nat.pow_zero, Nat.mul_one, Nat.div_one]; exact Nat.mod_eq_of_lt hx
@@ -33,7 +33,7 @@ theorem gather_ok {d : X} (hd : d = .x1 ∨ d = .x2) {a : Fin 26} {s : St} (lt :
 /-- The two bytes of a code, and the move down. -/
 theorem pair {X V V' Y : Nat → Byte} {b r i : Nat} (hi : i < 8) (hb : b + 1 < 16) (hY : ∀ i, i < 16 → Y i = X (V i).toNat) (h0 : V (2 * i) = BitVec.ofNat 8 b) (h1 : V (2 * i + 1) = BitVec.ofNat 8 (b + 1)) (hr : r < 8)
     (h2 : V' (2 * i) = BitVec.ofNat 8 (256 - r)) :
-    (lanes 2 (fun i => shs (lane 2 Y i) (V' (2 * i)).toNat) (2 * i)).toNat = ((X b).toNat + 256 * (X (b + 1)).toNat) / 2 ^ r % 256 := by
+    (lanes 2 (fun i => shs 2 (lane 2 Y i) (V' (2 * i)).toNat) (2 * i)).toNat = ((X b).toNat + 256 * (X (b + 1)).toNat) / 2 ^ r % 256 := by
   have t0 : (V (2 * i)).toNat = b := by rw [h0, BitVec.toNat_ofNat]; omega
   have t1 : (V (2 * i + 1)).toNat = b + 1 := by rw [h1, BitVec.toNat_ofNat]; omega
   have l0 := (X b).isLt; have l1 := (X (b + 1)).isLt

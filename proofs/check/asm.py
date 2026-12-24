@@ -90,11 +90,13 @@ RET=('ret+40(FP)','ret+48(FP)','ret+56(FP)','ret+72(FP)')
 SLOT={'(SP)':'.f0','8(SP)':'.f1','16(SP)':'.f2','24(SP)':'.f3','32(SP)':'.f4'}|{f'{40+8*i}(SP)':f'(.g {i})' for i in range(6)}|{'8(RSP)':'.bp','80(RSP)':'(.g 5)','88(RSP)':'(.g 5)'}
 class Args:
     """How a function names its arguments, and its tables: `names` are the arguments, in order, and `saved` is the one that it also writes.
-    `results` are the names of results of 8 bytes each, of which the first one follows the arguments, and the last one may be shorter."""
+    `results` are the names of results of 8 bytes each, of which the first one follows the arguments, and the last one may be shorter. Arguments of one
+    byte that are next to each other stand together in `names`, as a tuple."""
     slot=SLOT
     # What a listing has said in the newer steps, where the older ones could say it too.
     opts=()
     def __init__(s,names=(),saved=None,tables=(),results=()):
+        s.byte={f'{n}+{8*i+k}(FP)':(i,k) for i,t in enumerate(names) if type(t) is tuple for k,n in enumerate(t)}
         s.res={f'{n}+{8*(len(names)+i)}(FP)':8*i-8 for i,n in enumerate(results)}
         s.arg={f'{n}+{8*i}(FP)':f'(.p {i})' for i,n in enumerate(names) if n!=saved} if names else {k:'.'+v for k,v in ARG.items()}
         s.saved=[f'{n}+{8*i}(FP)' for i,n in enumerate(names) if n==saved]
@@ -251,7 +253,7 @@ class Avx512(Amd64):
 class Arm64(Args):
     N=dict(zip([f'R{i}' for i in(0,1,2,3,5,6,7,8,9,10,11,12,13,14,15,16)],
       ['.'+r for r in('ax','cx','dx','bx','si','di','r8','r9','r10','r11','r12','r13','r14','r15','t1','t2')]))|dict(R19='.f2',R20='.f3',R21='.f0',R22='.f1',R23='.f4',R4='(.g 0)',R24='(.g 1)',R25='(.g 2)',R26='(.g 3)',R17='(.g 4)')
-    N|={f'{t}{i}{e}':x for i,x in [(i,f'.x{i}') for i in range(6)]+[(i,f'(.v {k})') for k,i in enumerate((6,7,16,17,18,19,20,27,29,30,8,9,10,11,12,13,14,15,21,22,23,24,25,26,28,31))] for t,e in(('F',''),('V',''),('V','.B8'),('V','.B16'),('V','.H8'))}
+    N|={f'{t}{i}{e}':x for i,x in [(i,f'.x{i}') for i in range(6)]+[(i,f'(.v {k})') for k,i in enumerate((6,7,16,17,18,19,20,27,29,30,8,9,10,11,12,13,14,15,21,22,23,24,25,26,28,31))] for t,e in(('F',''),('V',''),('V','.B8'),('V','.B16'),('V','.H8'),('V','.S4'),('V','.D2'))}
     C=dict(BEQ='e',BNE='ne',BLO='b',BHS='ae',BHI='a',BLS='be',BLT='lt',BGE='ge',BGT='gt',BLE='le')
     reg=Amd64.reg; src=Amd64.src
     def adr(s,o):
@@ -266,6 +268,7 @@ class Arm64(Args):
         reg,src,adr,mem=s.reg,s.src,s.adr,s.mem
         if len(a)==2 and o in('ADD','SUB','SUBS','AND','EOR','ORR','LSR','LSL'): a=[a[0],a[1],a[1]]
         if o=='MOVD' and a[0] in s.arg: return f'.arg {reg(a[1])} {s.arg[a[0]]}'
+        if o=='MOVBU' and a[0] in s.byte: return f'.argb {reg(a[1])} {s.byte[a[0]][0]} {s.byte[a[0]][1]}'
         if o=='MOVD' and a[0] in s.saved: return f'.saved {reg(a[1])}'
         if o=='MOVD' and a[0] in s.tab: return f'.glob {reg(a[1])} {s.tab[a[0]]}'
         if o=='MOVD' and a[0]=='ZR': a=['$0',a[1]]
@@ -287,8 +290,13 @@ class Arm64(Args):
         if o=='VCNT': assert kind(a[0])==kind(a[1])=='B8'; return neon('cnt',reg(a[1]),reg(a[0]))
         if o=='VUADDLV' and kind(a[0])=='B8': return neon('sum8',reg(a[1]),reg(a[0]))
         if o=='VSLI': assert kind(a[1])==kind(a[2])=='B16'; return neon('sli',reg(a[2]),reg(a[1]),num(a[0]))
-        V3=dict(VUSHL=('ushl','H8'),VCMTST=('tst','B16'),VORR=('orr','B16'),VBSL=('sel','B16'),VUZP1=('uzp','B16'))
+        V3=dict(VCMHI=('gtu','B16'),VADDP=('addp','B16'),VCMTST=('tst','B16'),VORR=('orr','B16'),VBSL=('sel','B16'),VUZP1=('uzp','B16'))
         if o in V3: assert all(kind(x)==V3[o][1] for x in a); return neon(V3[o][0],reg(a[2]),reg(a[1]),reg(a[0]))
+        if o=='VUSHL': w=dict(B16=1,H8=2,S4=4,D2=8)[kind(a[0])]; assert len({kind(x) for x in a})==1; return neon('ushl',w,reg(a[2]),reg(a[1]),reg(a[0]))
+        if o=='VADDV': assert kind(a[0])=='B8'; return neon('sumb',reg(a[1]),reg(a[0]))
+        if o=='VEXT': assert all(kind(x)=='B16' for x in a[1:]); return neon('extr',reg(a[3]),reg(a[2]),reg(a[1]),num(a[0]))
+        if o=='VMOV' and a[0].endswith('.B[0]'): return neon('getb',reg(a[1]),reg(a[0][:-5]))
+        if o=='FMOVD' and a[0][0]=='F' and mem(a[1]): return neon('std',adr(a[1].removesuffix('(ZR)')),reg(a[0]))
         if o=='VMOV' and a[0].endswith('.B16') and a[1].endswith('.B16'): return neon('mov',reg(a[1]),reg(a[0]))
         if o=='VDUP' and a[0][0]=='R': return neon('dup',dict(B16=1,H8=2)[kind(a[1])],reg(a[1]),reg(a[0]))
         if o=='VMOVQ': return neon('lit',reg(a[2]),num(a[0]),num(a[1]))
@@ -317,7 +325,7 @@ class Arm64(Args):
             t=[reg(x.strip()) for x in a[1].strip('[]').split(',')]
             assert a[0].endswith('.B8')==a[2].endswith('.B8')==(len(t)==1)
             return f'.{"tbl8" if len(t)==1 else "tbl"} {reg(a[2])} {" ".join(t)} {reg(a[0])}'
-        if o=='MOVB' and a[1] in s.res and s.res[a[1]]>=0: return f'.res 1 {s.res[a[1]]} {reg(a[0])}'
+        if o=='MOVB' and a[1] in s.res: k=s.res[a[1]]; return f'.resb {reg(a[0])}' if k<0 else f'.res 1 {k} {reg(a[0])}'
         if o=='MOVD' and a[1] in s.res: k=s.res[a[1]]; return f'.result {src(a[0])}' if k<0 else f'.res 8 {k} {reg(a[0])}'
         if o=='VLD1.P': m=re.fullmatch(r'16\((R\d+)\)',a[0]); return f'.ldxp {reg(a[1].strip("[]"))} {reg(m[1])} 16'
         if o=='VMOVI': assert a[1].endswith('.B16'); return f'.vimm {reg(a[1])} {num(a[0])}'

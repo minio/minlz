@@ -5,14 +5,6 @@ namespace Minlz.Huffman.ARM64
 open Minlz.Asm
 set_option linter.unusedSimpArgs false
 
-/-- One instruction, of which `h` says that it is allowed. -/
-macro "xo" h:term : tactic => `(tactic|
-  (refine Run.i ?_ ?_
-   · run_ok; nw; exact $h
-   run_next
-   try dsimp only [N.next, St.ldm, St.set, St.get, St.setx, St.getx, List.length_cons, List.length_nil]
-   nw))
-
 /-- A jump on a bit of a register, as two goals. -/
 macro "xb" h:ident : tactic => `(tactic| (xj $h <;> simp only [Nat.reducePow, beq_iff_eq, beq_false, Bool.not_eq_true', Bool.not_eq_false', decide_eq_false_iff_not, decide_eq_true_eq] at $h:ident))
 

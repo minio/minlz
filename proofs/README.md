@@ -31,6 +31,9 @@ they are given: not one byte past a buffer.
 - **The decoder of Huffman blocks for arm64**, `execNEONAsm` in `internal/pivco/kernel`. Go code turns a block into a list of steps, and this runs
   them. Whatever the list and the block say, it stays inside its buffers. If a step does not fit, or a bitmap has another number of
   ones than the list says, it returns the number of the first such step. Otherwise it returns -1, and the output has the values that the steps give.
+- **The functions that encode Huffman blocks for arm64**, `gatherNEONAsm`, `partFullNEONAsm`, `partRightNEONAsm`, `partNoneNEONAsm`,
+  `vertPackNEONAsm` and `natPackNEONAsm` in the same package. They look up the rank of each byte, split ranks at a node of the coding tree, and pack
+  codes. What they write is what the decoder reads back: its merge of the bitmap and the two halves gives the ranks again, and the codes are where it looks for them.
 
 How well an encoder compresses is not proved: one that always gives up would satisfy the same statements.
 
@@ -41,7 +44,7 @@ matter most:
 
 - the older loops for AVX-512, `simdExecAVX512` and those like it, and the functions that count for them. Go code still uses them for
   some blocks with a dictionary, and `simdRunAVX512` for all blocks without one;
-- the Huffman decoders for amd64, and the functions that encode Huffman blocks;
+- the Huffman decoders for amd64, and the functions that encode Huffman blocks there;
 - the other functions that decompress the streams of a SIMD block;
 - everything about dictionaries, and about searching.
 
@@ -51,16 +54,18 @@ counts that they assume.
 
 For Huffman blocks, Go code reads the lengths of the codes, finds the regions of the block, and writes the steps. That these steps are the right ones
 for a block is not proved, nor that no step writes over a child that a merge still has to read (`Clear`): the output is only proved right if none does. Memory is safe in either case.
+The encoder's Go code chooses the lengths of the codes and the layout, ranks and packs what is left after the last whole vectors, and calls the assembly with
+what `fine` asks for in `Minlz/Huffman/Jobs.lean`. That is not proved either. The largest part of it is that no rank is too large for its number of bits.
 
 ## What to trust
 
 A proof is worth no more than the statement it proves. Lean checks everything else, so these are the parts to read:
 
 - What a block means: `Minlz/Spec/Block.lean`, which follows [SPEC.md](../SPEC.md) 2 to 2.5.2, and `Minlz/Spec/Simd.lean`, which
-  follows [SPEC_SIMD.md](../SPEC_SIMD.md) 4.2 to 4.5. What the counting functions count: `Minlz/Spec/Count.lean`. What the steps of a Huffman block mean: `Minlz/Spec/Huffman.lean`, which follows [SPEC_PIVCO.md](../SPEC_PIVCO.md) 3 and 5. What an encoder
+  follows [SPEC_SIMD.md](../SPEC_SIMD.md) 4.2 to 4.5. What the counting functions count: `Minlz/Spec/Count.lean`. What the steps of a Huffman block mean: `Minlz/Spec/Huffman.lean`, which follows [SPEC_PIVCO.md](../SPEC_PIVCO.md) 3 and 5, and what its encoder has to leave: `Minlz/Spec/HuffmanEncode.lean`. What an encoder
   must give back: `Encodes`, in `Minlz/Spec/Encode.lean`, and `Call.Right`, in `Minlz/Spec/SimdEncode.lean`.
 - What a function is given and promises: `Pre` and `Done`, in the `Abi.lean` of `Minlz/Decode`, `Encode`, `Simd`, `Simd/Encode`
-  and `Simd/Count`, in `Simd/Count/Record.lean`, in `Simd/RunAbi.lean`, and in `Huffman/Abi.lean`. They assume that the buffers, the arguments and the stack do not overlap, and that the buffers lie where an
+  and `Simd/Count`, in `Simd/Count/Record.lean`, in `Simd/RunAbi.lean`, in `Huffman/Abi.lean`, and, for the Huffman encoder, `Given` and `Leaves` in `Huffman/EncodeAbi.lean` with the calls in `Huffman/Jobs.lean`. They assume that the buffers, the arguments and the stack do not overlap, and that the buffers lie where an
   operating system puts them, ending below 2^48. The decoder's `dst` is shorter than 4 GiB, and neither of its buffers starts in
   the first 20 bytes. An encoder of plain blocks gets an empty table and a `dst` at most 3 bytes shorter than its `src`. The SIMD
   loops that do not check the room may read 8 bytes past what they use of each stream, or 64 past the literals, and their output ends at least 64 bytes
@@ -111,7 +116,7 @@ both architectures. What is specific to an architecture is only that its instruc
 | `Minlz/Simd/AVX512` | The loops for AVX-512, which work out up to 64 operations at once and then copy. Their check of the room is that of the AVX2 loops, and so is its proof |
 | `Minlz/Simd/Count` | The functions that count. Each architecture has its own loops, and `Sums.lean` has the arithmetic on lanes that they share |
 | `Minlz/Simd/Encode` | The encoders of SIMD blocks: one proof for all levels and sizes and both architectures |
-| `Minlz/Huffman` | The Huffman decoder. What the merges and the flat codes compute is in `Merge.lean` and `Unpack.lean`, apart from the NEON code in `ARM64` |
+| `Minlz/Huffman` | The Huffman decoder and encoder. What the merges, splits and packed codes are is in `Merge.lean`, `Unpack.lean`, `Part.lean` and `Pack.lean`, apart from the NEON code in `ARM64` |
 | `Minlz/Link.lean`, `LinkBits.lean`, `Bits.lean`, `Cpu.lean` | That the small model is a true picture of a CPU: what the two architectures share |
 | `Minlz/AMD64`, `Minlz/ARM64` | The rest of that for each architecture, in `Sim.lean`, and the theorems about its functions |
 

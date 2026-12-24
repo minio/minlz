@@ -82,8 +82,8 @@ inductive N
   | cnt (d n : X) | sum8 (d n : X)
   /-- `d := n * 2^k`, byte by byte, where the low `k` bits of `d` stay. -/
   | sli (d n : X) (k : Nat)
-  /-- 2 bytes at a time, `d := n * 2^m`, or `n / 2^-m`, by the low byte of `m` as a signed number. -/
-  | ushl (d n m : X)
+  /-- `w` bytes at a time, `d := n * 2^m`, or `n / 2^-m`, by the low byte of `m` as a signed number. -/
+  | ushl (w : Nat) (d n m : X)
   /-- 255 where `n` and `m` have a bit in common, and 0 elsewhere; `d := n or m`; and `n` where a bit of `d` is 1, `m` where it is 0. -/
   | tst (d n m : X) | orr (d n m : X) | sel (d n m : X)
   /-- The bytes of `n` and then of `m` that have even numbers. -/
@@ -101,6 +101,14 @@ inductive N
   | madd (d n m a : R) | div (d n m : R) | subsl (d n m : R) (k : Nat) | subsi (d n : R) (k : Nat)
   /-- `d := n`, by adding 0, or by subtracting it if `sub`. -/
   | add0 (sub : Bool) (d n : R)
+  -- What the functions that encode Huffman blocks have besides:
+  /-- 255 where `n` is larger than `m`, and 0 elsewhere; the sums of neighbouring bytes, of `n` and then of `m`; and the sum of the low 8 bytes, in
+  one, with zeros above. -/
+  | gtu (d n m : X) | addp (d n m : X) | sumb (d n : X)
+  /-- The 16 bytes from byte `k` on of `n` and then `m`; and the lowest byte of a vector. -/
+  | extr (d n m : X) (k : Nat) | getb (d : R) (n : X)
+  /-- Stores the low 8 bytes. -/
+  | std (a : Adr) (n : X)
 
 inductive I
   | mov (z : Sz) (d : R) (s : Src)
@@ -220,6 +228,8 @@ inductive I
   | subr (d n m : R) (k : Nat) | insd (i : Nat) (d : X) (n : R)
   /-- `tst` of the bits that `a` and the number `k` have in common; `cmp` of a register with 8 bytes of memory; and 16 bytes, with zeros above. -/
   | tsti (a : R) (k : Nat) | cmpr8 (a : R) (m : Adr) | ldz (d : X) (a : Adr)
+  /-- Byte `k` of argument `a`, for arguments of one byte; and a result of one byte, the lowest one of the result's slot. -/
+  | argb (d : R) (a k : Nat) | resb (r : R)
   | avx (o : Z) | neon (o : N)
 
 inductive Ln (Lab : Type) | i (i : I) | jcc (c : Cond) (l : Lab) | jmp (l : Lab) | ret
@@ -384,8 +394,8 @@ def Zs.setk (s : Zs) (d : Fin 8) (v : BitVec 64) : Zs := { s with k := fun r => 
 def pop : Nat → Nat → Nat
   | 0, _ => 0
   | n + 1, v => v % 2 + pop n (v / 2)
-/-- `n * 2^m`, or `n / 2^-m`, in 16 bits, where `m` is a signed byte. -/
-def shs (n m : Nat) : Nat := if m < 128 then n * 2 ^ m % 65536 else n / 2 ^ (256 - m)
+/-- `n * 2^m`, or `n / 2^-m`, in `w` bytes, where `m` is a signed byte. -/
+def shs (w n m : Nat) : Nat := if m < 128 then n * 2 ^ m % 256 ^ w else n / 2 ^ (256 - m)
 /-- The registers `x`, from memory at `a`. -/
 @[reducible] def St.ldm (s : St) (m : Nat → Byte) : List X → Nat → St
   | [], _ => s
@@ -396,7 +406,7 @@ def shs (n m : Nat) : Nat := if m < 128 then n * 2 ^ m % 65536 else n / 2 ^ (256
   | .cnt d n => s.setx d fun j => if j < 8 then BitVec.ofNat 8 (pop 8 (s.getx n j).toNat) else 0
   | .sum8 d n => s.setx d fun j => if j < 2 then byteOf (sum (fun i => (s.getx n i).toNat) 8) j else 0
   | .sli d n k => s.setx d fun j => BitVec.ofNat 8 ((s.getx n j).toNat * 2 ^ k % 256 + (s.getx d j).toNat % 2 ^ k)
-  | .ushl d n m => s.setx d (lanes 2 fun i => shs (lane 2 (s.getx n) i) (s.getx m (2 * i)).toNat)
+  | .ushl w d n m => s.setx d (lanes w fun i => shs w (lane w (s.getx n) i) (s.getx m (w * i)).toNat)
   | .tst d n m => s.setx d fun j => if s.getx n j &&& s.getx m j = 0 then 0 else 255
   | .orr d n m => s.setx d fun j => s.getx n j ||| s.getx m j
   | .sel d n m => s.setx d fun j => s.getx n j &&& s.getx d j ||| s.getx m j &&& ~~~s.getx d j
@@ -420,6 +430,12 @@ def shs (n m : Nat) : Nat := if m < 128 then n * 2 ^ m % 65536 else n / 2 ^ (256
       (some (decide (s.get n = s.get m * 2 ^ k % W64))) (some (decide (s.get n < s.get m * 2 ^ k % W64)))
   | .subsi d n k => (s.set d ((((s.get n : Int) - k) % W64).toNat)).fl (some (decide (s.get n = k))) (some (decide (s.get n < k))) (Sz.q.slt (s.get n) k)
   | .add0 _ d n => s.set d (s.get n)
+  | .gtu d n m => s.setx d fun j => if (s.getx m j).toNat < (s.getx n j).toNat then 255 else 0
+  | .addp d n m => s.setx d fun j => if j < 8 then s.getx n (2 * j) + s.getx n (2 * j + 1) else s.getx m (2 * (j - 8)) + s.getx m (2 * (j - 8) + 1)
+  | .sumb d n => s.setx d fun j => if j < 1 then byteOf (sum (fun i => (s.getx n i).toNat) 8) j else 0
+  | .extr d n m k => s.setx d fun j => if j + k < 16 then s.getx n (j + k) else s.getx m (j + k - 16)
+  | .getb d n => s.set d (s.getx n 0).toNat
+  | .std a n => { s with m := put s.m (s.ea a) 8 (s.getx n) }
 
 /-- What an instruction does where it is allowed. -/
 @[reducible] noncomputable def next (W : World) (s : St) : I → St
@@ -530,6 +546,8 @@ def shs (n m : Nat) : Nat := if m < 128 then n * 2 ^ m % 65536 else n / 2 ^ (256
   | .tsti a k => s.fl (some (decide (s.get a &&& k = 0))) none
   | .cmpr8 r a => s.fl (some (decide (s.get r = le s.m (s.ea a) 8))) (some (decide (s.get r < le s.m (s.ea a) 8))) (Sz.q.slt (s.get r) (le s.m (s.ea a) 8))
   | .ldz d a => s.setx d fun j => if j < 16 then s.m (s.ea a + j) else 0
+  | .argb d a k => s.set d (W.args a / 256 ^ k % 256)
+  | .resb r => { s with rt := lower 1 s.rt (s.get r % 256) }
   | .avx o => o.next W s
   | .neon o => o.next s
 
@@ -557,6 +575,7 @@ def shs (n m : Nat) : Nat := if m < 128 then n * 2 ^ m % 65536 else n / 2 ^ (256
   | .st w _ b _ => Wr W (s.get b) w
   | .csinc c _ _ _ | .czero c _ _ => holds s c ≠ none
   | .div _ _ m => s.get m ≠ 0
+  | .std a _ => Wr W (s.ea a) 8
   | _ => True
 @[reducible] def ok (W : World) (s : St) : I → Prop
   | .ld w _ a | .ldlo w _ a => Rd W (s.ea a) w

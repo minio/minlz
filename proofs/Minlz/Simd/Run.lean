@@ -353,14 +353,17 @@ macro "xc" h:term : tactic => `(tactic| (
 end Run
 
 /-! ### What the result's slot has -/
+/-- Whether an instruction leaves the result alone. -/
+def leaves : I → Bool | .result _ | .resb _ => false | _ => true
 /-- Whether code from the labels `S` never writes the result, and stays there. -/
 def quiet {L : Type} (S : L → Bool) : Ln L → Bool
-  | .i (.result _) => false | .i _ => true | .jcc _ l | .jmp l => S l | .ret => true
+  | .i i => leaves i | .jcc _ l | .jmp l => S l | .ret => true
 theorem set_rt (s : St) (d : R) (v : Nat) : (s.set d v).rt = s.rt := (set_same s d v).2.2.2.2.1
 theorem setx_rt (s : St) (d : X) (v : Nat → Byte) : (s.setx d v).rt = s.rt := by cases d <;> rfl
-theorem next_rt (W : World) (s : St) (i : I) (h : ∀ x, i ≠ .result x) : (next W s i).rt = s.rt := by
+theorem next_rt (W : World) (s : St) (i : I) (h : leaves i = true) : (next W s i).rt = s.rt := by
   cases i
-  case result x => exact absurd rfl (h x)
+  case result x => cases h
+  case resb r => cases h
   case dec z d => cases z <;> exact set_rt ..
   case neon o =>
     have l : ∀ (m : Nat → Byte) (x : List X) (s : St) (a : Nat), (s.ldm m x a).rt = s.rt := fun m x => by
@@ -375,7 +378,7 @@ theorem _root_.Minlz.Asm.Run.still {L : Type} {code : L → List (Ln L)} {S : L 
   | i o _ ih =>
     intro a; simp only [List.all_cons, Bool.and_eq_true] at a
     have := ih a.2
-    rw [next_rt _ _ _ (fun x e => by subst e; exact absurd a.1 (by simp [quiet]))] at this
+    rw [next_rt _ _ _ a.1] at this
     exact .i o this
   | jmp _ ih => intro a; simp only [List.all_cons, Bool.and_eq_true] at a; exact .jmp (ih (hS _ a.1))
   | taken o _ ih => intro a; simp only [List.all_cons, Bool.and_eq_true] at a; exact .taken o (ih (hS _ a.1))

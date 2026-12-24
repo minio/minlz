@@ -4,6 +4,7 @@ import Minlz.ARM64.Simd
 import Minlz.ARM64.SimdEncode
 import Minlz.ARM64.Count
 import Minlz.ARM64.Huffman
+import Minlz.ARM64.HuffmanEncode
 import Minlz.Listing
 import VerifiedGarbage.TCB.AArch64.Encode
 /-! Verified Garbage's encoding of each proved arm64 instruction, and GNU assembly for those that we add, for check/match.py. -/
@@ -30,7 +31,7 @@ def text : VI → String
   | .neg d m => s!"t neg {rn .x d}, {rn .x m}"
   | .cntB d n => s!"t cnt v{d.index}.8b, v{n.index}.8b"
   | .uaddlvB d n => s!"t uaddlv h{d.index}, v{n.index}.8b"
-  | .ushlH d n m => s!"t ushl v{d.index}.8h, v{n.index}.8h, v{m.index}.8h"
+  | .ushl a d n m => let a := ((reprStr a).splitOn ".").getLast!; let w := (a.drop 1).toString ++ (a.take 1).toString; s!"t ushl v{d.index}.{w}, v{n.index}.{w}, v{m.index}.{w}"
   | .cmtstB d n m => s!"t cmtst v{d.index}.16b, v{n.index}.16b, v{m.index}.16b"
   | .fmovWS d n => s!"t fmov {rn .w d}, s{n.index}"
   | .fmovSW d n => s!"t fmov s{d.index}, {rn .w n}"
@@ -45,6 +46,13 @@ def text : VI → String
   | .cselZr d m c => s!"t csel {rn .x d}, xzr, {rn .x m}, {cc c}"
   | .udiv d n m => s!"t udiv {rn .x d}, {rn .x n}, {rn .x m}"
   | .subsLsl d n m k => s!"t subs {rn .x d}, {rn .x n}, {rn .x m}, lsl #{k}"
+  | .ldrbSp t o => s!"t ldrb {rn .w t}, [sp, #{o}]"
+  | .addpB d n m => s!"t addp v{d.index}.16b, v{n.index}.16b, v{m.index}.16b"
+  | .addvB d n => s!"t addv b{d.index}, v{n.index}.8b"
+  | .umovB d n i => s!"t umov {rn .w d}, v{n.index}.b[{i}]"
+  | .ldrdR t n m => s!"t ldr d{t.index}, [{rn .x n}, {rn .x m}, lsl #3]"
+  | .strdR t n m => s!"t str d{t.index}, [{rn .x n}, {rn .x m}]"
+  | .strdZr t n => s!"t str d{t.index}, [{rn .x n}, xzr]"
   | .addZr sub d n => s!"t {if sub then "sub" else "add"} {rn .x d}, {rn .x n}, xzr"
 def jump : VC → String | .c c => toString (Enc.cond c) | .tb nz k r => s!"tb{if nz then "nz" else "z"},{r.index},{k}" | .cbz r => s!"cbz,{r.index}" | .cbnz r => s!"cbnz,{r.index}"
 def dump {L : Type} (fn : String) (w : L → String) (ls : List L) (lay : Lay) (c : L → List (Ln L)) : IO Unit := Minlz.Listing.print text jump fn w ls (vcode lay c)
@@ -59,3 +67,12 @@ open Minlz.Simd.ARM64 in
       dump s!"simdExecBatch{f}{d}NEON" reprStr (c false).1 (Minlz.Simd.lay (Minlz.Listing.call flat delta) 8 16 simdSym) (c false).2
       dump s!"simdRun{f}{d}NEON" reprStr (c true).1 (Minlz.Simd.Run.lay 0 8 16 simdSym) (c true).2
 #eval dump "internal/pivco/kernel.execNEONAsm" reprStr Minlz.Huffman.ARM64.Lab.all (Minlz.Huffman.lay 16 huffSym) Minlz.Huffman.ARM64.code
+open Minlz.Huffman Minlz.Huffman.ARM64 in
+#eval do
+  let p := "internal/pivco/kernel."
+  dump (p ++ "gatherNEONAsm") reprStr Gather.Lab.all (encLay 4 true fun _ => none) Gather.code
+  dump (p ++ "partFullNEONAsm") reprStr PartFull.Lab.all (encLay 5 true fullSym) PartFull.code
+  dump (p ++ "partRightNEONAsm") reprStr PartRight.Lab.all (encLay 5 true rightSym) PartRight.code
+  dump (p ++ "partNoneNEONAsm") reprStr PartNone.Lab.all (encLay 4 true fun _ => none) PartNone.code
+  dump (p ++ "vertPackNEONAsm") reprStr VertPack.Lab.all (encLay 5 false fun _ => none) VertPack.code
+  dump (p ++ "natPackNEONAsm") reprStr NatPack.Lab.all (encLay 5 true packSym) NatPack.code

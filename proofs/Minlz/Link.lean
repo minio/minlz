@@ -107,6 +107,7 @@ theorem next_same {W : World} {s : St} {i : I} (o : ok W s i) {a : Nat} (h : ¬ 
   case stx => exact key o
   case stxa => exact key o.1
   case result => rfl
+  case resb => rfl
   case stn => exact key o
   case sty => exact key o
   case st2 => exact key o
@@ -122,6 +123,7 @@ theorem next_same {W : World} {s : St} {i : I} (o : ok W s i) {a : Nat} (h : ¬ 
     case stm => simp only [next, N.next, (set_same _ _ _).2.2.2.1]; exact key o
     case str => simp only [next, N.next, (set_same _ _ _).2.2.2.1]; exact key o
     case st => simp only [next, N.next, (set_same _ _ _).2.2.2.1]; exact key o
+    case std => exact key o
     all_goals simp only [next, N.next, (set_same _ _ _).2.2.2.1, setx_m, ldm_m]
   case dec z d => cases z <;> simp only [next, (set_same _ _ _).2.2.2.1]
   all_goals simp only [next, (set_same _ _ _).2.2.2.1, setx_m]
@@ -358,6 +360,17 @@ theorem MRel.get (h : MRel W L P mem m rt sl) (X : Fixed W L P rd wr) (g : Arg) 
   have q : (a + BitVec.ofNat 64 j).toNat = P + g.off + j := by bv_omega
   rw [← h.bytes _ (by omega) (by omega), q]
 
+theorem le_div {m : Nat → Byte} : ∀ {w k a : Nat}, k < w → le m a w / 256 ^ k % 256 = (m (a + k)).toNat := by
+  intro w k a h
+  have e := congrArg BitVec.toNat (byte_le m a h)
+  rwa [byteOf, BitVec.toNat_ofNat] at e
+/-- A load of one byte of an argument. -/
+theorem MRel.getb (h : MRel W L P mem m rt sl) (X : Fixed W L P rd wr) (g : Arg) (hg : L.has g) {k : Nat} (hk : k < 8) {a : Addr} (e : a.toNat = P + g.off + k) :
+    InRegions (rd ++ wr) a 1 ∧ (mem a).toNat = W.arg g / 256 ^ k % 256 := by
+  obtain ⟨⟨l1, l2, l3, l4, -, -⟩, ⟨t1, t2, t3⟩, top, low, x1, x2, x3, x5, x4, x6, a1, a2, a3, a4, a5, -, -⟩ := X
+  refine ⟨⟨_, List.mem_append_left _ x2, by simp only [Region.Contains]; bv_omega⟩, ?_⟩
+  rw [← h.arg g hg, le_div hk, ← e, h.bytes a (by omega) (by omega)]
+
 /-- A load of the result. -/
 theorem MRel.sav (h : MRel W L P mem m rt sl) (X : Fixed W L P rd wr) (o : L.out = true) {a : Addr} (e : a.toNat = P + L.ret) :
     InRegions (rd ++ wr) a 8 ∧ (mem.read a 8).toNat = rt := by
@@ -373,6 +386,23 @@ theorem MRel.ret (h : MRel W L P mem m rt sl) (X : Fixed W L P rd wr) (o : L.out
   refine ⟨⟨_, x4 o, by simp only [Region.Contains]; bv_omega⟩, fun x hx hx' => ?_, h.arg, ?_, fun k hk => ?_⟩
   · simp only [Mem.write]; rw [ite_eq_right (by bv_omega)]; exact h.bytes x hx hx'
   · rw [← ea]; exact congrArg _ (read_write ..)
+  · rw [← h.slot k hk, read_other (by omega) (by omega) (by omega)]
+
+/-- The store of a result of one byte. -/
+theorem MRel.retb (h : MRel W L P mem m rt sl) (X : Fixed W L P rd wr) (o : L.out = true) {a : Addr} (e : a.toNat = P + L.ret) (u : BitVec (8 * 1)) :
+    InRegions wr a 1 ∧ MRel W L P (mem.write a 1 u) m (lower 1 rt u.toNat) sl := by
+  obtain ⟨⟨l1, l2, l3, l4, -, -⟩, ⟨t1, t2, t3⟩, top, low, x1, x2, x3, x5, x4, x6, a1, a2, a3, a4, a5, -, -⟩ := X
+  have ea : a = BitVec.ofNat 64 (P + L.ret) := by bv_omega
+  refine ⟨⟨_, x4 o, by simp only [Region.Contains]; bv_omega⟩, fun x hx hx' => ?_, h.arg, ?_, fun k hk => ?_⟩
+  · simp only [Mem.write]; rw [ite_eq_right (by bv_omega)]; exact h.bytes x hx hx'
+  · rw [← h.rt, read_le (fun n => mem (BitVec.ofNat 64 n)) mem 8 _ (P + L.ret) fun j _ => by simp only [BitVec.ofNat_add],
+      read_le (fun n => mem.write a 1 u (BitVec.ofNat 64 n)) (mem.write a 1 u) 8 _ (P + L.ret) fun j _ => by simp only [BitVec.ofNat_add], le_succ, le_succ _ _ 7,
+      le_congr (m := fun n => mem.write a 1 u (BitVec.ofNat 64 n)) (m' := fun n => mem (BitVec.ofNat 64 n)) (x := P + L.ret + 1) (y := P + L.ret + 1) (w := 7) fun j hj => by
+        simp only [Mem.write]; rw [ite_eq_right (by bv_omega)]]
+    have q : (mem.write a 1 u (BitVec.ofNat 64 (P + L.ret))).toNat = u.toNat := by
+      rw [← ea]; simp [Mem.write]
+    have := (mem (BitVec.ofNat 64 (P + L.ret))).isLt
+    rw [q, lower]; omega
   · rw [← h.slot k hk, read_other (by omega) (by omega) (by omega)]
 
 /-- A load of a slot. -/

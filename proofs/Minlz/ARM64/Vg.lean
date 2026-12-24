@@ -35,8 +35,8 @@ inductive VI
   /-- `neg xd, xm`: SUB (shifted register) from the zero register, 64-bit. -/
   | neg (d m : Reg)
   -- What the Huffman decoder has besides:
-  /-- `cnt vd.8b, vn.8b`, `uaddlv hd, vn.8b`, `ushl vd.8h, vn.8h, vm.8h` and `cmtst vd.16b, vn.16b, vm.16b`. -/
-  | cntB (d n : VReg) | uaddlvB (d n : VReg) | ushlH (d n m : VReg) | cmtstB (d n m : VReg)
+  /-- `cnt vd.8b, vn.8b`, `uaddlv hd, vn.8b`, `ushl vd.T, vn.T, vm.T` and `cmtst vd.16b, vn.16b, vm.16b`. -/
+  | cntB (d n : VReg) | uaddlvB (d n : VReg) | ushl (a : VArr) (d n m : VReg) | cmtstB (d n m : VReg)
   /-- `fmov wd, sn` and `fmov sd, wn`. -/
   | fmovWS (d : Reg) (n : VReg) | fmovSW (d : VReg) (n : Reg)
   /-- `ld1 {vt.16b, …}, [xn]` of `len` registers in a row, 1 to 4, and `st1`; if `post`, with post-index `#(16 * len)`. -/
@@ -53,6 +53,13 @@ inductive VI
   | subsLsl (d n m : Reg) (k : Nat)
   /-- `add xd, xn, xzr`, or `sub` if `sub`. -/
   | addZr (sub : Bool) (d n : Reg)
+  -- What the functions that encode Huffman blocks have besides:
+  /-- `ldrb wt, [sp, #off]`: LDRB (immediate), unsigned offset. -/
+  | ldrbSp (t : Reg) (off : Nat)
+  /-- `addp vd.16b, vn.16b, vm.16b`, `addv bd, vn.8b` and `umov wd, vn.b[i]`. -/
+  | addpB (d n m : VReg) | addvB (d n : VReg) | umovB (d : Reg) (n : VReg) (i : Nat)
+  /-- `ldr dt, [xn, xm, lsl #3]`, `str dt, [xn, xm]`, and `str dt, [xn, xzr]`. -/
+  | ldrdR (t : VReg) (n m : Reg) | strdR (t : VReg) (n m : Reg) | strdZr (t : VReg) (n : Reg)
 /-- Loads and stores of `len` registers in a row, the first one at `a`. -/
 def ldN (s : State) (t : VReg) (a : Addr) : Nat → Option State
   | 0 => some s
@@ -76,9 +83,9 @@ def vexec : VI → State → Option State
   | .neg d m, s => some (s.write .x d (0 - s.read .x m))
   | .cntB d n, s => some (s.setV d (ofVBytes fun e => if e < 8 then BitVec.ofNat 8 (((List.range 8).map fun k => ((vbyte (s.v n) e).getLsbD k).toNat).sum) else 0))
   | .uaddlvB d n, s => some (s.setV d (BitVec.ofNat 128 (((List.range 8).map fun e => (vbyte (s.v n) e).toNat).sum % 65536)))
-  | .ushlH d n m, s => some (s.setV d (ofVHalves fun e =>
-      let k := ((vhalf (s.v m) e).setWidth 8).toInt
-      if 0 ≤ k then vhalf (s.v n) e <<< k.toNat else vhalf (s.v n) e >>> (-k).toNat))
+  | .ushl a d n m, s => some (s.setV d (a.map2 (fun _ x y =>
+      let k := (y.setWidth 8).toInt
+      if 0 ≤ k then x <<< k.toNat else x >>> (-k).toNat) (s.v n) (s.v m)))
   | .cmtstB d n m, s => some (s.setV d (ofVBytes fun e => if vbyte (s.v n) e &&& vbyte (s.v m) e = 0 then 0 else BitVec.allOnes 8))
   | .fmovWS d n, s => some (s.write .w d ((s.v n).setWidth 32))
   | .fmovSW d n, s => some (s.setV d ((s.read .w n).setWidth 128))
@@ -97,6 +104,14 @@ def vexec : VI → State → Option State
   | .udiv d n m, s => some (s.write .x d (BitVec.ofNat 64 ((s.read .x n).toNat / (s.read .x m).toNat)))
   | .subsLsl d n m k, s => if k < 64 then some (s.addWithCarry .x d (s.read .x n) (~~~(s.read .x m <<< k)) true) else none
   | .addZr sub d n, s => some (s.write .x d (if sub then s.read .x n - 0 else s.read .x n + 0))
+  | .ldrbSp t off, s => if off < 4096 then (s.load (s.sp + BitVec.ofNat 64 off) 1).map fun x => s.write .w t (x.setWidth 32) else none
+  | .addpB d n m, s => some (s.setV d (ofVBytes fun e =>
+      if e < 8 then vbyte (s.v n) (2 * e) + vbyte (s.v n) (2 * e + 1) else vbyte (s.v m) (2 * (e - 8)) + vbyte (s.v m) (2 * (e - 8) + 1)))
+  | .addvB d n, s => some (s.setV d (BitVec.ofNat 128 (((List.range 8).map fun e => (vbyte (s.v n) e).toNat).sum % 256)))
+  | .umovB d n i, s => if i < 16 then some (s.write .w d ((vbyte (s.v n) i).setWidth 32)) else none
+  | .ldrdR t n m, s => (s.load (s.gpr n + s.gpr m <<< 3) 8).map fun x => s.setV t (x.setWidth 128)
+  | .strdR t n m, s => s.store (s.gpr n + s.gpr m) 8 ((s.v t).setWidth 64)
+  | .strdZr t n, s => s.store (s.gpr n + 0) 8 ((s.v t).setWidth 64)
 
 /-- A condition of `B.cond`, or bit `k` of a register: `TBNZ` if `nz`, and `TBZ` if not; `CBZ`; or `CBNZ`. -/
 inductive VC | c (c : CondCode) | tb (nz : Bool) (k : Nat) (r : Reg) | cbz (r : Reg) | cbnz (r : Reg)
@@ -187,7 +202,10 @@ def ntrans : N → Option VI
   | .cnt d n => some (.cntB (xreg d) (xreg n))
   | .sum8 d n => some (.uaddlvB (xreg d) (xreg n))
   | .sli d n k => if k < 8 then some (.vg (.vop (.shift .sli .b16 (xreg d) (xreg n) k))) else none
-  | .ushl d n m => some (.ushlH (xreg d) (xreg n) (xreg m))
+  | .ushl 1 d n m => some (.ushl .b16 (xreg d) (xreg n) (xreg m))
+  | .ushl 2 d n m => some (.ushl .h8 (xreg d) (xreg n) (xreg m))
+  | .ushl 4 d n m => some (.ushl .s4 (xreg d) (xreg n) (xreg m))
+  | .ushl 8 d n m => some (.ushl .d2 (xreg d) (xreg n) (xreg m))
   | .tst d n m => some (.cmtstB (xreg d) (xreg n) (xreg m))
   | .orr d n m => some (.vg (.vop (.logic .orr (xreg d) (xreg n) (xreg m))))
   | .sel d n m => some (.vg (.vop (.bsel .bsl (xreg d) (xreg n) (xreg m))))
@@ -210,7 +228,18 @@ def ntrans : N → Option VI
   | .subsl d n m k => do if k < 64 then some (.subsLsl (← reg d) (← reg n) (← reg m) k) else none
   | .subsi d n k => do if k < 4096 then some (.vg (.subsImm (← reg d) (← reg n) k)) else none
   | .add0 b d n => do some (.addZr b (← reg d) (← reg n))
+  | .gtu d n m => some (.vg (.vop (.cmp .hi .b16 (xreg d) (xreg n) (xreg m))))
+  | .addp d n m => some (.addpB (xreg d) (xreg n) (xreg m))
+  | .sumb d n => some (.addvB (xreg d) (xreg n))
+  | .extr d n m k => if k < 16 then some (.vg (.vop (.ext (xreg d) (xreg n) (xreg m) k))) else none
+  | .getb d n => do some (.umovB (← reg d) (xreg n) 0)
+  | .std ⟨b, some x, 0, 0, .x1⟩ n => do some (.strdR (xreg n) (← reg b) (← reg x))
+  | .std ⟨b, none, 0, 0, .x1⟩ n => do some (.strdZr (xreg n) (← reg b))
   | _ => none
+/-- A load of 8 bytes into a vector: from a register, or from that plus 8 times another one. -/
+def lddI (d : X) (a : Adr) : Option VI := match a with
+  | ⟨b, some x, 0, 0, .x8⟩ => do some (.ldrdR (xreg d) (← reg b) (← reg x))
+  | a => do if a.x.isNone ∧ a.n = 0 ∧ a.d = 0 then some (.vg (.ldrd (xreg d) (← reg a.b) 0)) else none
 /-- What the instruction is, in a function that uses the stack as `L` says. -/
 def trans (L : Lay) : I → Option VI
   | .mov .q d (.r n) => match slot L d, slot L n with
@@ -266,6 +295,8 @@ def trans (L : Lay) : I → Option VI
     | .u o => some (.vg (.strq (xreg n) (← reg a.b) o)) | .s i => some (.vg (.sturq (xreg n) (← reg a.b) i)) | _ => none
   | .arg d a => do if L.has a then some (.vg (.ldrSp (← reg d) (L.sp + a.off))) else none
   | .result (.r n) => do if L.ret % 8 = 0 ∧ L.out = true then some (.vg (.strSp (← reg n) (L.sp + L.ret))) else none
+  | .argb d a k => do if L.has (.p a) ∧ k < 8 ∧ L.sp + 8 * a + k < 4096 then some (.ldrbSp (← reg d) (L.sp + 8 * a + k)) else none
+  | .resb r => do if L.out = true ∧ L.sp + L.ret < 4096 then some (.strbSp (← reg r) (L.sp + L.ret)) else none
   | .saved d => do if L.ret % 8 = 0 ∧ L.out = true then some (.vg (.ldrSp (← reg d) (L.sp + L.ret))) else none
   | .and z d n m => do some (.vg (.logic .and (size z) (← reg d) (← reg n) (← reg m)))
   | .bic d n m => do some (.vg (.bic .x (← reg d) (← reg n) (← reg m)))
@@ -293,7 +324,7 @@ def trans (L : Lay) : I → Option VI
   | .st2 a x y => do if a.x.isNone ∧ a.n = 0 ∧ a.d % 16 = 0 ∧ a.d ≤ 1008 then some (.vg (.stpq (xreg x) (xreg y) (← reg a.b) a.d)) else none
   | .movxr d n => do some (.vg (.fmovDX (xreg d) (← reg n)))
   | .movrx d n => do some (.vg (.fmovXD (← reg d) (xreg n)))
-  | .ldd d a => do if a.x.isNone ∧ a.n = 0 ∧ a.d = 0 then some (.vg (.ldrd (xreg d) (← reg a.b) 0)) else none
+  | .ldd d a => lddI d a
   | .tbl8 d t i => some (.vg (.vop (.tbl8 (xreg d) (xreg t) (xreg i))))
   | .tbl d t u i => if succ t = some u then some (.vg (.vop (.tblN false 2 (xreg d) (xreg t) (xreg i)))) else none
   | .vadd d n m => some (.vg (.vop (.add .b16 (xreg d) (xreg n) (xreg m))))

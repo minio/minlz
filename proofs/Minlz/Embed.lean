@@ -47,12 +47,14 @@ theorem Ren.inj (ρ : Ren) {a b : R} : ρ.to a = ρ.to b ↔ a = b :=
   | .expand d k a => .expand d k (a.ren ρ) | .permbm d i a => .permbm d i (a.ren ρ) | .st w a s => .st w (a.ren ρ) s | .lda w d x k o => .lda w (ρ d) (ρ x) k o
   | .sta o s => .sta o s | .vzero => .vzero
 @[reducible] def N.ren (ρ : R → R) : N → N
-  | .tbl k d i t => .tbl k d i t | .cnt d n => .cnt d n | .sum8 d n => .sum8 d n | .sli d n k => .sli d n k | .ushl d n m => .ushl d n m | .tst d n m => .tst d n m
+  | .tbl k d i t => .tbl k d i t | .cnt d n => .cnt d n | .sum8 d n => .sum8 d n | .sli d n k => .sli d n k | .ushl w d n m => .ushl w d n m | .tst d n m => .tst d n m
   | .orr d n m => .orr d n m | .sel d n m => .sel d n m | .uzp d n m => .uzp d n m | .mov d n => .mov d n | .dup w d n => .dup w d (ρ n) | .lit d l h => .lit d l h
   | .low d n => .low (ρ d) n | .ldm x b k => .ldm x (ρ b) k | .stm x b k => .stm x (ρ b) k | .ldr d b k => .ldr d (ρ b) (ρ k) | .str n b k => .str n (ρ b) (ρ k)
   | .ldd d b k => .ldd d (ρ b) k | .ldh d b k => .ldh d (ρ b) k | .st w n b k => .st w (ρ n) (ρ b) k | .csinc c d n m => .csinc (c.ren ρ) (ρ d) (ρ n) (ρ m)
   | .czero c d m => .czero (c.ren ρ) (ρ d) (ρ m) | .madd d n m a => .madd (ρ d) (ρ n) (ρ m) (ρ a) | .div d n m => .div (ρ d) (ρ n) (ρ m)
   | .subsl d n m k => .subsl (ρ d) (ρ n) (ρ m) k | .add0 b d n => .add0 b (ρ d) (ρ n) | .subsi d n k => .subsi (ρ d) (ρ n) k
+  | .gtu d n m => .gtu d n m | .addp d n m => .addp d n m | .sumb d n => .sumb d n | .extr d n m k => .extr d n m k | .getb d n => .getb (ρ d) n
+  | .std a n => .std (a.ren ρ) n
 @[reducible] def I.ren (ρ : R → R) : I → I
   | .mov z d s => .mov z (ρ d) (s.ren ρ) | .zero z d => .zero z (ρ d) | .lea z d a => .lea z (ρ d) (a.ren ρ)
   | .add z d n s => .add z (ρ d) (ρ n) (s.ren ρ) | .sub d n s => .sub (ρ d) (ρ n) (s.ren ρ) | .subs d n s => .subs (ρ d) (ρ n) (s.ren ρ)
@@ -82,7 +84,7 @@ theorem Ren.inj (ρ : Ren) {a b : R} : ρ.to a = ρ.to b ↔ a = b :=
   | .vop o z d n m => .vop o z d n m | .vsr w k d n => .vsr w k d n | .vimm d b => .vimm d b | .movd d n => .movd d (ρ n) | .dupb d n => .dupb d n
   | .high d n => .high d n | .swap d n => .swap d n | .mask d n => .mask (ρ d) n | .addv w d n => .addv w d n | .movl w i d n => .movl w i (ρ d) n
   | .res w k r => .res w k (ρ r) | .subr d n m k => .subr (ρ d) (ρ n) (ρ m) k | .insd i d n => .insd i d (ρ n)
-  | .tsti a k => .tsti (ρ a) k | .cmpr8 r a => .cmpr8 (ρ r) (a.ren ρ) | .ldz d a => .ldz d (a.ren ρ) | .avx o => .avx (o.ren ρ) | .neon o => .neon (o.ren ρ)
+  | .tsti a k => .tsti (ρ a) k | .cmpr8 r a => .cmpr8 (ρ r) (a.ren ρ) | .ldz d a => .ldz d (a.ren ρ) | .argb d a k => .argb (ρ d) a k | .resb r => .resb (ρ r) | .avx o => .avx (o.ren ρ) | .neon o => .neon (o.ren ρ)
 @[reducible] def Ln.ren {S L : Type} (ρ : R → R) (f : S → L) : Ln S → Ln L
   | .i j => .i (j.ren ρ) | .jcc c l => .jcc (c.ren ρ) (f l) | .jmp l => .jmp (f l) | .ret => .ret
 
@@ -177,6 +179,7 @@ theorem next_ren (ρ : Ren) (W : World) (s : St) (i : I) : (next W s (i.ren ρ.t
     case stm x b k => simp only [next, N.next, set_ren, get_ren]
     case str n b k => simp only [next, N.next, set_ren, get_ren]
     case st w n b k => simp only [next, N.next, set_ren, get_ren]
+    case std a n => exact (m _).trans (by rw [ea_ren])
     case csinc c d n m => have := holds_ren ρ.to s c; simp only [next, N.next, set_ren, get_ren, this]
     case czero c d m => have := holds_ren ρ.to s c; simp only [next, N.next, set_ren, get_ren, this]
     all_goals simp only [next, N.next, fl_ren, set_ren, setx_ren, ldm_ren, get_ren, getx_ren]; try rfl
@@ -188,7 +191,7 @@ theorem next_ren (ρ : Ren) (W : World) (s : St) (i : I) : (next W s (i.ren ρ.t
 theorem ok_ren (ρ : R → R) (W : World) (s : St) (i : I) (h : ok W (s.ren ρ) i) : ok W s (i.ren ρ) := by
   cases i
   case avx o => cases o <;> simp only [ok, Z.ok, ea_ren, get_ren] at * <;> exact h
-  case neon o => cases o <;> simp only [ok, N.ok, get_ren, holds_ren] at * <;> exact h
+  case neon o => cases o <;> simp only [ok, N.ok, ea_ren, get_ren, holds_ren] at * <;> exact h
   all_goals simp only [ok, ea_ren, get_ren, holds_ren] at * <;> exact h
 @[reducible] def Ln.goes {L : Type} : Ln L → Bool | .ret => false | _ => true
 /-- **A copy does what the routine does.** `ex` are the labels where the routine ends, and `hx` says that the copy goes on from each. -/
