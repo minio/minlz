@@ -2,6 +2,7 @@ import Minlz.Decode.Abi
 import Minlz.Encode.Abi
 import Minlz.Simd.Abi
 import Minlz.Simd.Encode.Abi
+import Minlz.Simd.Count.Abi
 /-! The text of the proved listings, for check/match.py. `check/DumpAmd64.lean` and `check/DumpArm64.lean` add the text of an instruction. -/
 namespace Minlz.Listing
 open Minlz.Asm
@@ -19,6 +20,9 @@ def all (C : Cpu) (p : {L : Type} → String → (L → String) → List L → L
   p "decodeBlockAsm" reprStr Decode.Lab.all (Decode.lay C.dec) (Decode.code C.arch)
   for f in Encode.encoders do p f.name f.word f.labels (Encode.lay C.enc C.slots) (f.code C.arch)
   for f in SimdEnc.encoders do p f.name reprStr (SimdEnc.Lab.all f.l) (f.lay C) (SimdEnc.real f.l f.v C.arch)
+/-- The functions that count, whose names end in `k`. -/
+def counts {L : Type} (p : String → (L → String) → List L → Lay → (L → List (Ln L)) → IO Unit) (k : String) (w : L → String) (ls : List L) (vec : Nat) (c : Simd.Fn → L → List (Ln L)) : IO Unit := do
+  for (f, g) in [("Tok", Simd.Fn.tok), ("LL", .ll), ("Off", .off)] do p s!"simd{f}Stats{k}" w ls (Simd.Count.lay vec) (c g)
 /-- Any call of a SIMD loop: the listing depends only on which loop it is. -/
 def call (flat delta : Bool) : Simd.Call := ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, flat, delta⟩
 end Minlz.Listing

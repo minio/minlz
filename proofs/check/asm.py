@@ -2,6 +2,24 @@
 each instruction. Refuses what it does not know. The gen_*.py that print the listings use it."""
 import re
 
+def expand(path):
+    """The lines of a file, with its macros of whole lines written out, and those that stand for a number replaced."""
+    out,src=[],iter(open(path)); macros,numbers={},{}
+    def put(l):
+        t=l.partition('//')[0].strip(); m=re.fullmatch(r'(\w+)(?:\((.*)\))?',t)
+        if m and m[1] in macros:
+            names,body=macros[m[1]]; vals=[x.strip() for x in m[2].split(',')] if m[2] else []; assert len(names)==len(vals),l
+            for b in body: put(re.sub(r'\b[A-Za-z_]\w*\b',lambda x:dict(zip(names,vals)).get(x[0],x[0]),b))
+        else: out.append(re.sub(r'\b[A-Z]\w*\b',lambda x:numbers.get(x[0],x[0]),l) if numbers else l)
+    for l in src:
+        m=re.match(r'#define\s+(\w+)(?:\(([^)]*)\))?\s+(.*)',l)
+        if not m or re.fullmatch(r'R\d+',m[3].strip()): put(l); continue
+        b=[m[3]]
+        while b[-1].rstrip().endswith('\\'): b[-1]=b[-1].rstrip()[:-1]; b.append(next(src))
+        if len(b)==1 and m[2] is None and re.fullmatch(r'\$\w+',b[0].strip()): numbers[m[1]]=b[0].strip()
+        else: macros[m[1]]=([x.strip() for x in (m[2] or '').split(',') if x.strip()],[x for x in b if x.strip()])
+    return out
+
 def parse(path,fn,split=()):
     """The blocks of the function `fn`, by label, and the labels in order. A comment that is in `split` starts a block too."""
     B,cur,order={},None,[]
@@ -12,7 +30,7 @@ def parse(path,fn,split=()):
         assert n not in B,n
         cur=n; order.append(n); B[n]=[]
     on=False; n=0; names={}
-    for l in open(path):
+    for l in expand(path):
         l,_,c=l.partition('//'); l=l.strip()
         d=re.fullmatch(r'#define\s+(\w+)\s+(R\d+)',l)
         if d: names[d[1]]=d[2]
@@ -42,8 +60,10 @@ ARG={'dst_base+0(FP)':'dstBase','dst_len+8(FP)':'dstLen','src_base+24(FP)':'srcB
   's0+56(FP)':'s0','r0+64(FP)':'r0'}
 RET=('ret+40(FP)','ret+48(FP)','ret+56(FP)','ret+72(FP)')
 class Args:
-    """How a function names its arguments, and its tables: `names` are the arguments, in order, and `saved` is the one that it also writes."""
-    def __init__(s,names=(),saved=None,tables=()):
+    """How a function names its arguments, and its tables: `names` are the arguments, in order, and `saved` is the one that it also writes.
+    `results` are the names of results of 8 bytes each, of which the first one follows the arguments, and the last one may be shorter."""
+    def __init__(s,names=(),saved=None,tables=(),results=()):
+        s.res={f'{n}+{8*(len(names)+i)}(FP)':8*i-8 for i,n in enumerate(results)}
         s.arg={f'{n}+{8*i}(FP)':f'(.p {i})' for i,n in enumerate(names) if n!=saved} if names else {k:'.'+v for k,v in ARG.items()}
         s.saved=[f'{n}+{8*i}(FP)' for i,n in enumerate(names) if n==saved]
         s.tab={x:i for i,t in enumerate(tables) for x in (f'·{t}+0(SB)',f'{t}<>+0(SB)',f'$·{t}(SB)')}
@@ -55,7 +75,7 @@ mem=lambda o:'(' in o and o not in SLOT
 scale=lambda k:f'.x{k or 1}'
 
 class Amd64(Args):
-    N={r:'.'+r.lower() for r in('AX','BX','CX','DX','SI','DI','BP','R8','R9','R10','R11','R12','R13','R14','R15')}|{f'{t}{i}':f'.x{i}' for t in 'XY' for i in range(6)}
+    N={r:'.'+r.lower() for r in('AX','BX','CX','DX','SI','DI','BP','R8','R9','R10','R11','R12','R13','R14','R15')}|{f'{t}{i}':f'.x{i}' for t in 'XY' for i in range(6)}|{f'{t}{i}':f'(.v {i-6})' for t in 'XY' for i in range(6,16)}
     N|={r+'L':'.'+r.lower()+'x' for r in 'ABCD'}   # Go's names of the low bytes
     C=dict(JE='e',JEQ='e',JZ='e',JNE='ne',JNZ='ne',JB='b',JC='b',JAE='ae',JNC='ae',JA='a',JBE='be',JNA='be',JL='lt',JGE='ge',JG='gt',JLE='le')
     def reg(s,o): return SLOT[o] if o in SLOT else s.N[o]
@@ -76,8 +96,20 @@ class Amd64(Args):
         if o=='VPADDB': return f'.vadd {reg(a[2])} {reg(a[1])} {reg(a[0])}'
         if o=='VPBLENDVB': return f'.blend {reg(a[3])} {reg(a[0])} {reg(a[2])} {reg(a[1])}'
         if o=='VZEROUPPER': return '.vzero'
+        V=dict(VPXOR='eor',VPAND='and',VPCMPEQB='eq',VPMINUB='minu',VPMAXUB='maxu',VPADDQ='addq',VPSADBW='sad')
+        if o in V: return f'.vop .{V[o]} {dict(X=16,Y=32)[a[2][0]]} {reg(a[2])} {reg(a[1])} {reg(a[0])}'
+        if o=='VPSRLW': return f'.vsr 2 {num(a[0])} {reg(a[2])} {reg(a[1])}'
+        if o=='VMOVD': return f'.movd {reg(a[1])} {reg(a[0])}'
+        if o=='VPBROADCASTB': return f'.dupb {reg(a[1])} {reg(a[0])}'
+        if o=='VEXTRACTI128': assert num(a[0])==1; return f'.high {reg(a[2])} {reg(a[1])}'
+        if o=='VPSHUFD': assert num(a[0])==0x4e and a[1][0]==a[2][0]=='X'; return f'.swap {reg(a[2])} {reg(a[1])}'
+        if o=='VPMOVMSKB': assert a[0][0]=='Y'; return f'.mask {reg(a[1])} {reg(a[0])}'
+        if o=='MOVQ' and a[0][0]=='X': return f'.movrx {reg(a[1])} {reg(a[0])}'
+        if o in('MOVQ','MOVB') and a[1] in s.res:
+            k=s.res[a[1]]; assert (o=='MOVQ')>=(k<0)
+            return f'.result {src(a[0])}' if k<0 else f'.res {dict(MOVQ=8,MOVB=1)[o]} {k} {reg(a[0])}'
         if o=='BSRQ': return f'.bsr {reg(a[1])} {reg(a[0])}'
-        if o in('SETNE','SETCS'): return f'.setb .{dict(NE="ne",CS="b")[o[3:]]} {reg(a[0])}'
+        if o in('SETNE','SETCS','SETEQ'): return f'.setb .{dict(NE="ne",CS="b",EQ="e")[o[3:]]} {reg(a[0])}'
         if o in('SHLQ','SHRQ') and a[0]=='CL': return f'.{dict(L="shlv",R="shrv")[o[2]]} {reg(a[1])} {reg(a[1])} .cx'
         if o=='ORQ': return f'.orq {reg(a[1])} {reg(a[1])} {src(a[0])}'
         if o=='SUBQ' and mem(a[0]): return f'.subm {reg(a[1])} {adr(a[0])}'
@@ -136,14 +168,14 @@ class Amd64(Args):
 class Arm64(Args):
     N=dict(zip([f'R{i}' for i in(0,1,2,3,5,6,7,8,9,10,11,12,13,14,15,16)],
       ['.'+r for r in('ax','cx','dx','bx','si','di','r8','r9','r10','r11','r12','r13','r14','r15','t1','t2')]))|dict(R19='.f2',R20='.f3',R21='.f0',R22='.f1',R23='.f4',R4='(.g 0)',R24='(.g 1)',R25='(.g 2)',R26='(.g 3)',R17='(.g 4)')
-    N|={f'{t}{i}{e}':f'.x{i}' if i<6 else f'(.v {i-6 if i<8 else i-14})' for i in (*range(8),*range(16,20)) for t,e in(('F',''),('V','.B8'),('V','.B16'))}
+    N|={f'{t}{i}{e}':x for i,x in [(i,f'.x{i}') for i in range(6)]+[(i,f'(.v {k})') for k,i in enumerate((6,7,16,17,18,19,20,27,29,30))] for t,e in(('F',''),('V',''),('V','.B8'),('V','.B16'),('V','.H8'))}
     C=dict(BEQ='e',BNE='ne',BLO='b',BHS='ae',BHI='a',BLS='be',BLT='lt',BGE='ge',BGT='gt',BLE='le')
     reg=Amd64.reg; src=Amd64.src
     def adr(s,o):
         m=re.fullmatch(r'(-?\d+)?\((R\d+)\)(?:\((R\d+)(?:<<([123]))?\))?',o); assert m and not(m[1] and m[3]),o
         return f'⟨{s.reg(m[2])}, {"some "+s.reg(m[3]) if m[3] else "none"}, {disp(m[1])}, {scale(m[4] and 1<<int(m[4]))}⟩'
     def jcc(s,o,a):
-        if o=='CBZ': return f'(.z {s.reg(a[0])})',a[1]
+        if o in('CBZ','CBNZ'): return f'(.{dict(CBZ="z",CBNZ="nz")[o]} {s.reg(a[0])})',a[1]
         if o in('TBZ','TBNZ'): assert num(a[0])==0; return f'(.{dict(TBZ="even",TBNZ="odd")[o]} {s.reg(a[1])})',a[2]
         return (f'.{s.C[o]}',a[0]) if o in s.C else None
     def ins(s,o,a):
@@ -168,13 +200,26 @@ class Arm64(Args):
             t=[reg(x.strip()) for x in a[1].strip('[]').split(',')]
             assert a[0].endswith('.B8')==a[2].endswith('.B8')==(len(t)==1)
             return f'.{"tbl8" if len(t)==1 else "tbl"} {reg(a[2])} {" ".join(t)} {reg(a[0])}'
+        if o=='MOVB' and a[1] in s.res and s.res[a[1]]>=0: return f'.res 1 {s.res[a[1]]} {reg(a[0])}'
+        if o=='MOVD' and a[1] in s.res: k=s.res[a[1]]; return f'.result {src(a[0])}' if k<0 else f'.res 8 {k} {reg(a[0])}'
+        if o=='VLD1.P': m=re.fullmatch(r'16\((R\d+)\)',a[0]); return f'.ldxp {reg(a[1].strip("[]"))} {reg(m[1])} 16'
+        if o=='VMOVI': assert a[1].endswith('.B16'); return f'.vimm {reg(a[1])} {num(a[0])}'
+        V=dict(VEOR='eor',VAND='and',VSUB='sub',VCMEQ='eq',VUMIN='minu',VUMAX='maxu')
+        if o in V: assert all(x.endswith('.B16') for x in a); return f'.vop .{V[o]} 16 {reg(a[2])} {reg(a[1])} {reg(a[0])}'
+        if o in('VUADDW','VUADDW2'):
+            assert a[0].endswith('.B8' if o=='VUADDW' else '.B16') and a[1].endswith('.H8') and a[2].endswith('.H8')
+            return f'.vop .{dict(VUADDW="addwl",VUADDW2="addwh")[o]} 16 {reg(a[2])} {reg(a[1])} {reg(a[0])}'
+        if o=='VUSHR': assert all(x.endswith('.B16') for x in a[1:]); return f'.vsr 1 {num(a[0])} {reg(a[2])} {reg(a[1])}'
+        if o=='VUADDLV': return f'.addv {dict(B16=1,H8=2)[a[0].split(".")[1]]} {reg(a[1])} {reg(a[0])}'
+        if o=='VMOV': m=re.fullmatch(r'(V\d+)\.([HSD])\[(\d)\]',a[0]); return f'.movl {dict(H=2,S=4,D=8)[m[2]]} {m[3]} {reg(a[1])} {reg(m[1])}'
+        if o=='CMN': assert num(a[0])==1; return f'.cmp .q {reg(a[1])} (.i {2**64-1})'
         if o=='VADD': assert all(x.endswith('.B16') for x in a); return f'.vadd {reg(a[2])} {reg(a[1])} {reg(a[0])}'
         if o=='UBFX': return f'.bfx {reg(a[3])} {reg(a[1])} {num(a[0])} {num(a[2])}'
         if o=='BIC': return f'.bic {reg(a[2])} {reg(a[1])} {reg(a[0])}'
         if o=='ORR' and '<<' in a[0]: m,k=a[0].split('<<'); return f'.orl {reg(a[2])} {reg(a[1])} {reg(m)} {k}'
         if o in('ADD','ADDS') and '>>' in a[0]: m,k=a[0].split('>>'); return f'.{dict(ADD="addr",ADDS="addrs")[o]} {reg(a[2])} {reg(a[1])} {reg(m)} {k}'
         if o=='CMP' and '>>' in a[0]: m,k=a[0].split('>>'); return f'.cmpr {reg(a[1])} {reg(m)} {k}'
-        if o=='CSET': return f'.cset .{dict(NE="ne",LO="b")[a[0]]} {reg(a[1])}'
+        if o=='CSET': return f'.cset .{dict(NE="ne",LO="b",EQ="e")[a[0]]} {reg(a[1])}'
         if o=='ORR': return f'.orq {reg(a[2])} {reg(a[1])} {src(a[0])}'
         if o=='EOR' and a[0][0]=='$': return f'.xori {reg(a[2])} {reg(a[1])} {num(a[0])}'
         if o=='LSL' and a[0][0]!='$': return f'.shlv {reg(a[2])} {reg(a[1])} {reg(a[0])}'

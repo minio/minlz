@@ -84,7 +84,7 @@ theorem next_ok {k r n : Nat} {p q : Pos} {mb m1 : Nat → Byte} (E : Env W A N 
     (s : St) (M : Mid W A N k q r n n b mb s) : Run (code f d e) W Q nextI s := by
   obtain ⟨⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt⟩, r12, hP⟩ := M
   have top := E.top; have room := E.room
-  have bt := E.bnd (E.tok (A.tok + k) 64 (by omega) (by omega)) (by decide)
+  have bt := E.bnd (E.tok (A.tok + k) 8 (by omega) (by omega)) (by decide)
   have G : ∀ v, Regs W A N (k + 1) p v → v.m = s.m → Run (code f d e) W Q (code f d e (if k + 1 < N then .loop else .done)) v := fun v R' em => by
     exact g v R' (em ▸ hP.matd E (by omega) h1 hbad fun x => ⟨hok x, hbb.2 (hn x)⟩)
   subst hq

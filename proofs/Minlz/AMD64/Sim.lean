@@ -264,6 +264,85 @@ theorem byte_ex {w k j : Nat} {x : BitVec w} (hj : j < 16) : byte (x.extractLsb'
 theorem vb_lo {x : XReg} {j : Nat} (hj : j < 16) : vb v x j = byte (v.lane x 0) j := by simp only [vb, hj, ite_true]; rfl
 theorem vb_hi {x : XReg} {j : Nat} : vb v x (16 + j) = byte (v.lane x 1) j := by
   simp only [vb, show ¬ 16 + j < 16 by omega, ite_false, Nat.add_sub_cancel_left]; rfl
+/-- 16 bytes, and zeros above. -/
+theorem Rel.setl (h : Rel W L P v0 v s) (l : L.vec = 32) (d : X) {a b : BitVec 128} {f : Nat → Asm.Byte}
+    (e : ∀ j, j < 16 → f j = byte a j ∧ f (16 + j) = 0) : Rel W L P v0 (v.setV .l128 (xreg d) a b) (s.setx d f) :=
+  h.setv d (fun j hj => by
+      simp only [vb, State.setV, ite_true]; split
+      · next c => exact (e j c).1
+      · next c => rw [l] at hj; have := (e (j - 16) (by omega)).2; rw [show 16 + (j - 16) = j by omega] at this; rw [this]; simp [byte])
+    (fun x j q => by simp only [vb, State.setV, q, ite_false]) rfl rfl ⟨rfl, rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl⟩
+/-- A byte of two numbers of 64 bits. -/
+theorem byte_two {a b : BitVec 64} {j : Nat} (hj : j < 16) : byte (b ++ a) j = if j < 8 then a.extractLsb' (8 * j) 8 else b.extractLsb' (8 * (j - 8)) 8 := by
+  apply BitVec.eq_of_getLsbD_eq; intro i hi
+  simp only [byte, BitVec.getLsbD_extractLsb', BitVec.getLsbD_append, hi, decide_true, Bool.true_and]
+  split
+  · next c => rw [ite_eq_left (by omega)]; simp [hi]
+  · next c => rw [ite_eq_right (by omega)]; simp only [BitVec.getLsbD_extractLsb', hi, decide_true, Bool.true_and]; congr 1; omega
+/-- 8 bytes of a half. -/
+theorem lane_q {f : Nat → Asm.Byte} {a : BitVec 128} {i k : Nat} (h : ∀ j, j < 8 → f (8 * i + j) = byte a (8 * k + j)) : lane 8 f i = (qword a k).toNat := by
+  rw [lane, le_bits (v := a) (k := 8 * k) h, qword, show 8 * (8 * k) = 64 * k by omega]
+theorem lane_w {f : Nat → Asm.Byte} {a : BitVec 128} {i k : Nat} (h : ∀ j, j < 2 → f (2 * i + j) = byte a (2 * k + j)) : lane 2 f i = (a.extractLsb' (16 * k) 16).toNat := by
+  rw [lane, le_bits (v := a) (k := 2 * k) h, show 8 * (2 * k) = 16 * k by omega]
+/-- A vector of numbers of 64 bits, by halves: `o` is 0 or 16. -/
+theorem lanes_q {g : Nat → Nat} {a b : BitVec 64} {o : Nat} (o0 : o % 16 = 0) (h0 : a.toNat = g (o / 8) % 2 ^ 64) (h1 : b.toNat = g (o / 8 + 1) % 2 ^ 64) {j : Nat} (hj : j < 16) :
+    lanes 8 g (o + j) = byte (b ++ a) j := by
+  rw [byte_two hj, lanes]; split
+  · next c => rw [show (o + j) / 8 = o / 8 by omega, show (o + j) % 8 = j by omega]; exact byteOf_low (w := 8) h0 c
+  · next c => rw [show (o + j) / 8 = o / 8 + 1 by omega, show (o + j) % 8 = j - 8 by omega]; exact byteOf_low (w := 8) h1 (by omega)
+/-- The top bits of bytes, as a number. -/
+theorem mask_eq {x : BitVec 256} {f : Nat → Asm.Byte} : ∀ {n : Nat}, n ≤ 32 → (∀ i, i < n → f i = x.extractLsb' (8 * i) 8) →
+    (byteMask x n).toNat = sum (fun i => (f i).toNat / 128 * 2 ^ i) n ∧ (byteMask x n).toNat < 2 ^ n
+  | 0, _, _ => ⟨rfl, show 0 < 1 by decide⟩
+  | n + 1, hn, h => by
+    obtain ⟨a, b⟩ := mask_eq (x := x) (n := n) (by omega) fun i hi => h i (by omega)
+    have e : byteMask x (n + 1) = if x.getLsbD (8 * n + 7) then byteMask x n ||| BitVec.twoPow 64 n else byteMask x n := by
+      simp only [byteMask, List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    have q : x.getLsbD (8 * n + 7) = decide ((f n).toNat / 128 = 1) := by
+      have := (f n).isLt
+      have r : (f n).getLsbD 7 = x.getLsbD (8 * n + 7) := by rw [h n (by omega), BitVec.getLsbD_extractLsb']; rfl
+      rw [← r, BitVec.getLsbD, Nat.testBit_eq_decide_div_mod_eq]; exact decide_eq_decide.mpr (by omega)
+    have p : 2 ^ n < 2 ^ 64 := Nat.pow_lt_pow_right (by decide) (by omega)
+    have := (f n).isLt
+    rw [e, sum, ← a, q]
+    by_cases c : (f n).toNat / 128 = 1
+    · rw [ite_eq_left (by simp [c]), BitVec.toNat_or, BitVec.toNat_twoPow, Nat.mod_eq_of_lt p, Nat.or_comm, show 2 ^ n = 2 ^ n * 1 by omega, ← Nat.two_pow_add_eq_or_of_lt b, c, Nat.pow_succ]; omega
+    · rw [ite_eq_right (by simp [c]), show (f n).toNat / 128 = 0 by omega, Nat.pow_succ]; omega
+theorem shuf_swap (x : BitVec 128) : shufDwords x 0x4e = qword x 0 ++ qword x 1 := by
+  have e : shufDwords x 0x4e = ofDwords (dword x 2) (dword x 3) (dword x 0) (dword x 1) := rfl
+  rw [e]; apply BitVec.eq_of_getLsbD_eq; intro i hi
+  simp only [ofDwords, dword, qword, BitVec.getLsbD_append, BitVec.getLsbD_extractLsb']
+  by_cases a : i < 32
+  · simp only [a, show i < 64 by omega, ite_true, decide_true, Bool.true_and]
+  by_cases b : i < 64
+  · simp only [a, b, show i - 32 < 32 by omega, ite_true, ite_false, decide_true, Bool.true_and]; congr 1 <;> omega
+  by_cases c : i < 96
+  · simp only [a, b, show ¬ i - 32 < 32 by omega, show i - 32 - 32 < 32 by omega, show i - 64 < 64 by omega, ite_true, ite_false, decide_true, Bool.true_and]; congr 1 <;> omega
+  · simp only [a, b, show ¬ i - 32 < 32 by omega, show ¬ i - 32 - 32 < 32 by omega, show i - 32 - 32 - 32 < 32 by omega, show i - 64 < 64 by omega, ite_false, decide_true, Bool.true_and]; congr 1 <;> omega
+theorem byte_q {x : BitVec 128} {k j : Nat} (hj : j < 8) : (qword x k).extractLsb' (8 * j) 8 = byte x (8 * k + j) := by
+  apply BitVec.eq_of_getLsbD_eq; intro i hi
+  simp only [qword, byte, BitVec.getLsbD_extractLsb', hi, show 8 * j + i < 64 by omega, decide_true, Bool.true_and]; congr 1; omega
+/-- `VPADDQ` and `VPSADBW` on a half, whose bytes are those from `o` on, which is 0 or 16. -/
+theorem addq_half {f g : Nat → Asm.Byte} {x y : BitVec 128} {o j : Nat} (o0 : o % 16 = 0) (hf : ∀ i, i < 16 → f (o + i) = byte x i) (hg : ∀ i, i < 16 → g (o + i) = byte y i) (hj : j < 16) :
+    lanes 8 (fun i => lane 8 f i + lane 8 g i) (o + j) = byte ((qword x 1 + qword y 1) ++ (qword x 0 + qword y 0)) j := by
+  have e : ∀ {f : Nat → Asm.Byte} {x : BitVec 128}, (∀ i, i < 16 → f (o + i) = byte x i) → ∀ k, k < 2 → lane 8 f (o / 8 + k) = (qword x k).toNat := fun hf k hk =>
+    lane_q fun i hi => by rw [show 8 * (o / 8 + k) + i = o + (8 * k + i) by omega]; exact hf _ (by omega)
+  refine lanes_q o0 ?_ ?_ hj
+  · rw [BitVec.toNat_add, ← e hf 0 (by decide), ← e hg 0 (by decide)]; rfl
+  · rw [BitVec.toNat_add, ← e hf 1 (by decide), ← e hg 1 (by decide)]
+theorem sad_half {f g : Nat → Asm.Byte} {x y : BitVec 128} {o j : Nat} (o0 : o % 16 = 0) (hf : ∀ i, i < 16 → f (o + i) = byte x i) (hg : ∀ i, i < 16 → g (o + i) = byte y i) (hj : j < 16) :
+    lanes 8 (fun i => sum (fun j => ((f (8 * i + j)).toNat - (g (8 * i + j)).toNat) + ((g (8 * i + j)).toNat - (f (8 * i + j)).toNat)) 8) (o + j) = byte (Vb.half x y .sadbw) j := by
+  have e : ∀ k, k < 2 → sum (fun j => ((f (8 * (o / 8 + k) + j)).toNat - (g (8 * (o / 8 + k) + j)).toNat) + ((g (8 * (o / 8 + k) + j)).toNat - (f (8 * (o / 8 + k) + j)).toNat)) 8 =
+      sum (fun j => ((byte x (8 * k + j)).toNat - (byte y (8 * k + j)).toNat) + ((byte y (8 * k + j)).toNat - (byte x (8 * k + j)).toNat)) 8 := fun k hk => by
+    have c : ∀ {n : Nat} {u v : Nat → Nat}, (∀ i, i < n → u i = v i) → sum u n = sum v n := by
+      intro n; induction n with
+      | zero => intros; rfl
+      | succ n ih => intro u v h; rw [sum, sum, ih fun i hi => h i (by omega), h n (by omega)]
+    refine c fun i hi => ?_
+    rw [show 8 * (o / 8 + k) + i = o + (8 * k + i) by omega, hf _ (by omega), hg _ (by omega)]
+  refine lanes_q o0 ?_ ?_ hj
+  · rw [← Nat.add_zero (o / 8), e 0 (by decide), BitVec.toNat_ofNat]; simp only [sum, Nat.mul_zero, Nat.zero_add, Nat.add_zero]
+  · rw [e 1 (by decide), BitVec.toNat_ofNat]; simp only [sum, Nat.mul_one, Nat.zero_add, Nat.add_zero]
 theorem msb8 (b : BitVec 8) : (b.msb = true) = ¬ b.toNat < 128 := by rw [BitVec.msb_eq_decide]; simp
 
 /-- **The link.** What `next` says of an allowed instruction is what Verified Garbage's machine does, without a fault. -/
@@ -336,7 +415,7 @@ theorem sim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (v
       obtain ⟨w, e1, e2⟩ := src_eq h X hy
       refine ⟨_, by simp only [vexec, exec, execAlu, e1, Option.bind_some]; rfl, (h.fl no no).set hq ?_⟩
       rw [BitVec.toNat_add, h.g hq, e2]
-  | cset | sub | sub32 | adds | low | clz | rbit | bfi | bic | orl | bfx | addr | addrs | cmpr | ccmp | ldp | ld2p | st2p | ld2 | st2 | movxr | ldd | movrx | tbl8 | tbl => cases t
+  | cset | sub | sub32 | adds | low | clz | rbit | bfi | bic | orl | bfx | addr | addrs | cmpr | ccmp | ldp | ldxp | ld2p | st2p | ld2 | st2 | movxr | ldd | tbl8 | tbl | vimm | addv | movl => cases t
   | mul d n m =>
     simp only [trans] at t; split at t
     · next e =>
@@ -516,7 +595,13 @@ theorem sim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (v
       exact ⟨_, rfl, h.set hq (by simp only [BitVec.toNat_setWidth, h.g hp]; omega)⟩
   | cmp z a x =>
     cases z <;> simp only [trans, bind, Option.bind_eq_some_iff, Option.some.injEq] at t <;> obtain ⟨p, hq, y, hy, rfl⟩ := t
-    · obtain ⟨w, e1, e2⟩ := src_eq32 h X hy
+    · obtain ⟨w, e1, e2⟩ : ∃ w, readSrc32 v y = some w ∧ w.toNat = s.src x % W32 := by
+        cases x with
+        | r r => exact src_eq32 h X hy
+        | i n =>
+          simp only [src32] at hy; split at hy
+          · next c => cases hy; exact ⟨_, rfl, by simp only [St.src, c]; rfl⟩
+          · exact src_eq32 h X hy
       refine ⟨_, by simp only [vexec, exec, execAlu32, e1, Option.bind_some]; rfl, ?_⟩
       have g := g32 h hq
       have b1 := ((v.gpr p).setWidth 32).isLt; have b2 := w.isLt
@@ -903,6 +988,133 @@ theorem sim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (v
       cases t
       refine ⟨_, rfl, h.sety l d fun j hj => ?_⟩
       simp only [VBinOp.sse, XBinOp.eval, byte_ofBytes hj, h.x _ _ (show j < L.vec by omega), h.x _ _ (show 16 + j < L.vec by omega), vb_lo hj, vb_hi, and_self]
+    · cases t
+  | movrx d n =>
+    simp only [trans] at t; split at t
+    · next l =>
+      untr ⟨q, hq, rfl⟩
+      refine ⟨_, rfl, h.set hq ?_⟩
+      exact (le_bits (v := v.xmm (xreg n)) (f := s.getx n) (w := 8) (a := 0) (k := 0) fun j hj => by rw [h.x n _ (by omega), Nat.zero_add, vb_lo (by omega)]; rfl).symm
+    · cases t
+  | movd d n =>
+    simp only [trans] at t; split at t
+    · next l =>
+      untr ⟨q, hq, rfl⟩
+      refine ⟨_, rfl, h.setl l d fun j hj => ⟨?_, by rw [ite_eq_right (by omega)]⟩⟩
+      split
+      · next c =>
+        rw [byteOf_ext (h.g hq)]
+        apply BitVec.eq_of_getLsbD_eq; intro i hi
+        simp only [byte, BitVec.getLsbD_extractLsb', BitVec.getLsbD_setWidth, hi, decide_true, Bool.true_and, show 8 * j + i < 32 by omega, show 8 * j + i < 128 by omega]
+      · next c =>
+        apply BitVec.eq_of_getLsbD_eq; intro i hi
+        simp only [byte, BitVec.getLsbD_extractLsb', BitVec.getLsbD_setWidth, hi, decide_true, Bool.true_and, show ¬ 8 * j + i < 32 by omega, decide_false, Bool.false_and, Bool.and_false]; simp
+    · cases t
+  | dupb d n =>
+    simp only [trans] at t; split at t
+    · next l =>
+      cases t
+      have e : s.getx n 0 = byte (v.lane (xreg n) 0) 0 := by rw [h.x n 0 (by omega), vb_lo (by omega)]
+      exact ⟨_, rfl, h.sety l d fun j hj => by rw [byte_ofBytes hj]; exact ⟨e, e⟩⟩
+    · cases t
+  | high d n =>
+    simp only [trans] at t; split at t
+    · next l =>
+      cases t
+      refine ⟨_, rfl, h.setl (b := 0) l d fun j hj => ⟨?_, by rw [ite_eq_right (by omega)]⟩⟩
+      rw [ite_eq_left hj, h.x n _ (by omega), vb_hi]; rfl
+    · cases t
+  | swap d n =>
+    simp only [trans] at t; split at t
+    · next l =>
+      cases t
+      refine ⟨_, rfl, h.setl (b := shufDwords (v.lane (xreg n) 1) 0x4e) l d fun j hj => ⟨?_, by rw [ite_eq_right (by omega)]⟩⟩
+      have e := shuf_swap
+      rw [ite_eq_left hj, e, byte_two hj, h.x n _ (by omega), vb_lo (by omega)]; split
+      · next c => rw [show (j + 8) % 16 = 8 * 1 + j by omega]; exact (byte_q (by omega)).symm
+      · next c => rw [show (j + 8) % 16 = j - 8 by omega]; exact ((byte_q (by omega)).trans (by rw [Nat.mul_zero, Nat.zero_add])).symm
+    · cases t
+  | mask d n =>
+    simp only [trans] at t; split at t
+    · next l =>
+      untr ⟨q, hq, rfl⟩
+      refine ⟨_, rfl, h.set hq ?_⟩
+      exact (mask_eq (Nat.le_refl 32) fun i hi => by
+        rw [h.x n i (by omega), show (vb v (xreg n) i) = (v.ymm (xreg n)).extractLsb' (8 * i) 8 from ?_]
+        simp only [vb, State.ymm, byte]; split
+        · next c => rw [BitVec.extractLsb'_append_eq_of_add_le (by omega)]
+        · next c => rw [BitVec.extractLsb'_append_eq_of_le (by omega), show 8 * i - 128 = 8 * (i - 16) by omega]).1
+    · cases t
+  | vsr w k d n =>
+    simp only [trans] at t; split at t
+    · next c =>
+      cases t
+      obtain ⟨c1, rfl, c3⟩ := c
+      refine ⟨_, rfl, h.sety c1 d fun j hj => ?_⟩
+      have hx := h.x n
+      rw [c1] at hx
+      constructor
+      · rw [Vb.half, byte_ofBytes hj, lanes, lane_w (a := v.lane (xreg n) 0) (k := j / 2) fun i hi => by rw [hx _ (by omega), vb_lo (by omega)], ← Nat.shiftRight_eq_div_pow, ← BitVec.toNat_ushiftRight]
+        exact byteOf_ext rfl
+      · rw [Vb.half, byte_ofBytes hj, lanes, show (16 + j) / 2 = 8 + j / 2 by omega, show (16 + j) % 2 = j % 2 by omega,
+          lane_w (a := v.lane (xreg n) 1) (k := j / 2) fun i hi => by rw [hx _ (by omega), show 2 * (8 + j / 2) + i = 16 + (2 * (j / 2) + i) by omega, vb_hi], ← Nat.shiftRight_eq_div_pow, ← BitVec.toNat_ushiftRight]
+        exact byteOf_ext rfl
+    · cases t
+  | res w k r =>
+    have sto : L.res = true → k ≤ 64 → 0 < w → (v.ea (spOp (L.sp + L.ret + 8 + k))).toNat = W.xlo + k := fun c hk _ => by
+      have l := X.lay; have l2 := l.sp; have l3 := l.ret; have := h.sp; have x := X.res c
+      rw [sp_ea h X (by omega), x]; omega
+    simp only [trans] at t; split at t
+    · next c =>
+      obtain ⟨c, hk, rfl⟩ := c
+      untr ⟨q, hq, rfl⟩
+      obtain ⟨p, r⟩ := h.mr.st X' (sto c hk (by decide)) (.inr (.inr o)) (by decide)
+      refine ⟨_, by simp only [vexec, exec, State.store8, p, ite_true]; rfl, h.mem (r _ _ fun j hj => byteOf_low ?_ hj)⟩
+      simp only [BitVec.toNat_setWidth, h.g hq]; exact Nat.mod_mod ..
+    · split at t
+      · next c =>
+        obtain ⟨c, hk, rfl⟩ := c
+        untr ⟨q, hq, rfl⟩
+        obtain ⟨p, r⟩ := h.mr.st X' (sto c hk (by decide)) (.inr (.inr o)) (by decide)
+        refine ⟨_, by simp only [vexec, exec, State.store64, p, ite_true]; rfl, h.mem (r _ _ fun j hj => byteOf_low ?_ hj)⟩
+        have := (v.gpr q).isLt; rw [BitVec.toNat_setWidth, ← h.g hq]
+      · cases t
+  | vop p z d n m =>
+    simp only [trans] at t; split at t
+    · cases t
+    next l =>
+    have l : L.vec = 32 := Decidable.not_not.mp l
+    have x0 : ∀ x j, j < 16 → s.getx x j = byte (v.lane (xreg x) 0) j := fun x j hj => by rw [h.x x _ (by omega), vb_lo hj]
+    have x1 : ∀ x j, j < 16 → s.getx x (16 + j) = byte (v.lane (xreg x) 1) j := fun x j hj => by rw [h.x x _ (by omega), vb_hi]
+    have y0 : ∀ x j, j < 16 → s.getx x (0 + j) = byte (v.lane (xreg x) 0) j := fun x j hj => by rw [Nat.zero_add]; exact x0 x j hj
+    split at t
+    · next c =>
+      obtain ⟨rfl, rfl⟩ := c
+      cases t
+      refine ⟨_, rfl, h.setl (b := (qword (v.lane (xreg n) 1) 1 + qword (v.lane (xreg m) 1) 1) ++ (qword (v.lane (xreg n) 1) 0 + qword (v.lane (xreg m) 1) 0)) l d fun j hj => ⟨?_, by rw [ite_eq_right (by omega)]⟩⟩
+      have := addq_half (o := 0) rfl (y0 n) (y0 m) hj
+      rw [Nat.zero_add] at this
+      rw [ite_eq_left hj]; exact this
+    split at t
+    · subst_vars
+      have fin : ∀ {a b : BitVec 128}, (∀ j, j < 16 → p.op (s.getx n) (s.getx m) j = byte a j ∧ p.op (s.getx n) (s.getx m) (16 + j) = byte b j) →
+          Rel W L P v0 (v.setV .l256 (xreg d) a b) (next W s (.vop p 32 d n m)) := fun e =>
+        h.sety l d fun j hj => by rw [ite_eq_left (by omega), ite_eq_left (by omega)]; exact e j hj
+      cases p <;> first | (cases t; done) | skip
+      all_goals (cases t; refine ⟨_, rfl, fin fun j hj => ?_⟩)
+      · simp only [Vop.op, x0 _ _ hj, x1 _ _ hj, VBinOp.sse, XBinOp.eval, byte, BitVec.extractLsb'_and, and_self]
+      · simp only [Vop.op, x0 _ _ hj, x1 _ _ hj, VBinOp.sse, XBinOp.eval, byte, BitVec.extractLsb'_xor, and_self]
+      · refine ⟨?_, ?_⟩ <;> rw [Vb.half, byte_ofBytes hj, Vop.op]
+        · dsimp only; rw [x0 _ _ hj, x0 _ _ hj]
+        · dsimp only; rw [x1 _ _ hj, x1 _ _ hj]
+      · simp only [Vop.op, x0 _ _ hj, x1 _ _ hj, Vb.half, byte_ofBytes hj, and_self]
+      · simp only [Vop.op, x0 _ _ hj, x1 _ _ hj, Vb.half, byte_ofBytes hj, and_self]
+      · have := addq_half (o := 0) rfl (y0 n) (y0 m) hj
+        rw [Nat.zero_add] at this
+        exact ⟨this, addq_half rfl (x1 n) (x1 m) hj⟩
+      · have := sad_half (o := 0) rfl (y0 n) (y0 m) hj
+        rw [Nat.zero_add] at this
+        exact ⟨this, sad_half rfl (x1 n) (x1 m) hj⟩
     · cases t
   | shuf d t' i =>
     simp only [trans] at t; split at t

@@ -195,7 +195,7 @@ theorem run {bit : Nat} {p : Pos} (E : Env W A N (go c 0 N p)) (H : A.Has m0 c) 
   obtain ⟨p1, p2, p3⟩ := p0; obtain ⟨st1, st2, st3⟩ := st
   have top := E.top; have room := E.room; have hst := E.st; have ap := E.apart
   have bl := E.bnd (E.lit (A.lit + (go c 0 N p).lit) 64 (by omega) (by omega)) (by decide)
-  have bt := E.bnd (E.tok (A.tok + N) 64 (by omega) (by omega)) (by decide)
+  have bt := E.bnd (E.tok (A.tok + N) 8 (by omega) (by omega)) (by decide)
   have l1 := l.lit
   have fin : ∀ u : St, Regs W A N 0 p u → u.m = m0 → (0 < N → Run (code f d e) W (fun t => Final W c N p m0 t.m) (code f d e .loop) u) ∧
       (N = 0 → Run (code f d e) W (fun t => Final W c N p m0 t.m) (code f d e .done) u) := by

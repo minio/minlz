@@ -46,8 +46,9 @@ class Arm64:
     def sx(v,b): return v-(1<<b) if v>>(b-1)&1 else v
     def jcc(s,a,c):
         w=s.M[a]; bad=Mismatch('branch',hex(a),hex(w),c)
-        if c[0]=='c':   # CBZ of 64 bits
-            if w&0xff00001f!=0xb4000000|int(c.split(',')[1]): raise bad
+        if c[0]=='c':   # CBZ and CBNZ of 64 bits
+            op,r=c.split(',')
+            if w&0xff00001f!=dict(cbz=0xb4000000,cbnz=0xb5000000)[op]|int(r): raise bad
             s.used.add(a); return a+4*s.sx(w>>5&0x7ffff,19)
         if c[0]=='t':   # TBZ and TBNZ of bit 0
             op,r=c.split(',')
@@ -84,8 +85,8 @@ class Amd64:
             if s.clean(s.M[a])!=w: raise Mismatch(what,hex(a),s.M[a],w)
             s.used.add(a); a=s.nx(a)
         return a
-    def pro(s,a): return s.seq(a,['push %rbp','mov %rsp,%rbp',f'sub ${s.frame:#x},%rsp'],'prologue')
-    def epi(s,a): return s.seq(a,[f'add ${s.frame:#x},%rsp','pop %rbp','ret'],'ret')
+    def pro(s,a): return s.seq(a,['push %rbp','mov %rsp,%rbp',f'sub ${s.frame:#x},%rsp'] if s.frame else [],'prologue')
+    def epi(s,a): return s.seq(a,[f'add ${s.frame:#x},%rsp','pop %rbp','ret'] if s.frame else ['ret'],'ret')
     def same(s,p,g):
         """Whether the proved `p` and Go's `g` are the same instruction. The spellings that Go picks are counted."""
         if p==g: return True

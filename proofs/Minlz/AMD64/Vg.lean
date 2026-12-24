@@ -8,6 +8,21 @@ open Minlz.Asm
 open VG hiding Byte
 open VG.X86_64 hiding Src Cond
 
+/-- `VPMINUB` and `VPMAXUB` ("a SIMD compare of the packed unsigned byte integers in the second source operand and the first source operand and
+returns the minimum value for each pair"), `VPCMPEQB` ("If a pair of data elements is equal, the corresponding data element in the destination
+operand is set to all 1s; otherwise, it is set to all 0s"), `VPSADBW` ("the absolute value of the difference of 8 unsigned byte integers [...]
+summed to produce an unsigned word integer", with zeros above it in each quadword), and `VPSRLW` by an immediate, which has no second source. -/
+inductive Vb | minub | maxub | cmpeqb | sadbw | srlw (k : Nat)
+def Vb.half (a b : BitVec 128) : Vb → BitVec 128
+  | .minub => ofBytes fun j => if (byte a j).toNat < (byte b j).toNat then byte a j else byte b j
+  | .maxub => ofBytes fun j => if (byte b j).toNat < (byte a j).toNat then byte a j else byte b j
+  | .cmpeqb => ofBytes fun j => if byte a j = byte b j then 0xff else 0
+  | .sadbw =>
+    let dist j := ((byte a j).toNat - (byte b j).toNat) + ((byte b j).toNat - (byte a j).toNat)
+    let word i := BitVec.ofNat 64 (dist i + dist (i + 1) + dist (i + 2) + dist (i + 3) + dist (i + 4) + dist (i + 5) + dist (i + 6) + dist (i + 7))
+    word 8 ++ word 0
+  | .srlw k => ofBytes fun j => (a.extractLsb' (16 * (j / 2)) 16 >>> k).extractLsb' (8 * (j % 2)) 8
+
 /-- Verified Garbage's instructions, and the ones it lacks. -/
 inductive VI
   | vg (i : Instr)
@@ -24,6 +39,12 @@ inductive VI
   /-- `ADD m64, r64`, `INC m64`, `OR m64, r64` and `OR m64, imm32`, whose immediate is sign-extended: the result goes back to memory. We
   leave all flags undefined. -/
   | addm (m : MemOp) (n : Reg) | incm (m : MemOp) | orm (m : MemOp) (n : Reg) | ormi (m : MemOp) (n : BitVec 32)
+  /-- `op ymm1, ymm2, ymm3`, which does the same in both halves. -/
+  | vb (op : Vb) (d a b : XReg)
+  /-- `VPBROADCASTB ymm1, xmm2`: "Broadcast a byte integer in the source operand to thirty-two locations in ymm1." -/
+  | vpbroadcastb (d a : XReg)
+  /-- `VMOVD xmm1, r32`: `DEST[31:0] := SRC[31:0]; DEST[MAXVL-1:32] := 0`. -/
+  | vmovd (d : XReg) (a : Reg)
 
 /-- An instruction that changes 8 bytes of memory. -/
 def change (s : State) (m : MemOp) (f : BitVec 64 → BitVec 64) : Option State :=
@@ -38,6 +59,9 @@ def vexec : VI → State → Option State
   | .incm m, s => change s m (· + 1)
   | .orm m n, s => change s m (· ||| s.gpr n)
   | .ormi m n, s => change s m (· ||| n.signExtend 64)
+  | .vb op d a b, s => some (s.setV .l256 d (op.half (s.lane a 0) (s.lane b 0)) (op.half (s.lane a 1) (s.lane b 1)))
+  | .vpbroadcastb d a, s => let v := ofBytes fun _ => byte (s.lane a 0) 0; some (s.setV .l256 d v v)
+  | .vmovd d a, s => some (s.setV .l128 d (((s.gpr a).setWidth 32).setWidth 128) 0)
 
 /-- `arm64`'s scratch registers have no counterpart, and `trans` refuses them. `f0` to `f4` and `g` are slots of the stack. -/
 def reg : R → Option Reg
@@ -62,6 +86,10 @@ def src (L : Lay) : Src → Option X86_64.Src
     | some k => if k < L.slots then some (.mem (spOp (L.base + 8 * k))) else none
     | none => (reg q).map .reg
   | .i n => if n < 2147483648 then some (.imm (BitVec.ofNat 32 n)) else none
+/-- The same for a compare of 32 bits, which can have all of them set. -/
+def src32 (L : Lay) : Src → Option X86_64.Src
+  | .i n => if n = 4294967295 then some (.imm 0xffffffff) else src L (.i n)
+  | x => src L x
 
 def ctrans : Asm.Cond → Option X86_64.Cond
   | .e => some .e | .ne => some .ne | .b => some .b | .ae => some .ae | .a => some .a | .be => some .be
@@ -111,7 +139,7 @@ def trans (L : Lay) : I → Option VI
   | .ext d n 8 => do some (.vg (.movzx8r (← reg d) (← reg n)))
   | .ext d n 16 => do some (.vg (.movzx16r (← reg d) (← reg n)))
   | .cmp .q a x => do some (.vg (.alu .cmp (← reg a) (← src L x)))
-  | .cmp .d a x => do some (.vg (.alu32 .cmp (← reg a) (← src L x)))
+  | .cmp .d a x => do some (.vg (.alu32 .cmp (← reg a) (← src32 L x)))
   | .tst .q a => do some (.vg (.alu .test (← reg a) (.reg (← reg a))))
   | .tst .d a => do some (.vg (.alu32 .test (← reg a) (.reg (← reg a))))
   | .bt n => do some (.vg (.bt32 (← reg n) 0))
@@ -171,6 +199,24 @@ def trans (L : Lay) : I → Option VI
   | .setb c d => do some (.setcc (← ctrans c) (← reg d))
   | .subm d a => do some (.vg (.alu .sub (← reg d) (.mem (← adr a))))
   | .cmpmi a n => do if n < 2147483648 then some (.cmpmi (← adr a) (BitVec.ofNat 32 n)) else none
+  | .vop o z d n m => if L.vec ≠ 32 then none
+    else if z = 16 ∧ o = .addq then some (.vg (.vop (.vbin .vpaddq .l128 (xreg d) (xreg n) (xreg m))))
+    else if z = 32 then match o with
+      | .and => some (.vg (.vop (.vbin .vpand .l256 (xreg d) (xreg n) (xreg m)))) | .eor => some (.vg (.vop (.vbin .vpxor .l256 (xreg d) (xreg n) (xreg m))))
+      | .addq => some (.vg (.vop (.vbin .vpaddq .l256 (xreg d) (xreg n) (xreg m)))) | .eq => some (.vb .cmpeqb (xreg d) (xreg n) (xreg m))
+      | .minu => some (.vb .minub (xreg d) (xreg n) (xreg m)) | .maxu => some (.vb .maxub (xreg d) (xreg n) (xreg m))
+      | .sad => some (.vb .sadbw (xreg d) (xreg n) (xreg m)) | _ => none
+    else none
+  | .vsr w k d n => if L.vec = 32 ∧ w = 2 ∧ k < 16 then some (.vb (.srlw k) (xreg d) (xreg n) (xreg n)) else none
+  | .movd d n => do if L.vec = 32 then some (.vmovd (xreg d) (← reg n)) else none
+  | .dupb d n => if L.vec = 32 then some (.vpbroadcastb (xreg d) (xreg n)) else none
+  | .high d n => if L.vec = 32 then some (.vg (.vop (.vextracti128 (xreg d) (xreg n) 1))) else none
+  | .swap d n => if L.vec = 32 then some (.vg (.vop (.vpshufd .l128 (xreg d) (xreg n) 0x4e))) else none
+  | .mask d n => do if L.vec = 32 then some (.vg (.vpmovmskb .l256 (← reg d) (xreg n))) else none
+  | .movrx d n => do if L.vec = 32 then some (.vg (.movqR (← reg d) (xreg n))) else none
+  | .res w k n => do
+    if L.res = true ∧ k ≤ 64 ∧ w = 1 then some (.vg (.store8 (spOp (L.sp + L.ret + 8 + k)) (← reg n)))
+    else if L.res = true ∧ k ≤ 64 ∧ w = 8 then some (.vg (.store (spOp (L.sp + L.ret + 8 + k)) (← reg n))) else none
   | _ => none
 
 /-- Every step is one instruction. -/

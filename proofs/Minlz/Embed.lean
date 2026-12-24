@@ -38,7 +38,7 @@ theorem Ren.inj (ρ : Ren) {a b : R} : ρ.to a = ρ.to b ↔ a = b :=
 @[reducible] def Src.ren (ρ : R → R) : Src → Src | .r q => .r (ρ q) | .i n => .i n
 @[reducible] def Adr.ren (ρ : R → R) (a : Adr) : Adr := { a with b := ρ a.b, x := match a.x with | none => none | some x => some (ρ x) }
 @[reducible] def Cond.ren (ρ : R → R) : Cond → Cond
-  | .odd r => .odd (ρ r) | .even r => .even (ρ r) | .z r => .z (ρ r) | .e => .e | .ne => .ne | .b => .b | .ae => .ae | .a => .a | .be => .be
+  | .odd r => .odd (ρ r) | .even r => .even (ρ r) | .z r => .z (ρ r) | .nz r => .nz (ρ r) | .e => .e | .ne => .ne | .b => .b | .ae => .ae | .a => .a | .be => .be
   | .lt => .lt | .ge => .ge | .gt => .gt | .le => .le
 @[reducible] def I.ren (ρ : R → R) : I → I
   | .mov z d s => .mov z (ρ d) (s.ren ρ) | .zero z d => .zero z (ρ d) | .lea z d a => .lea z (ρ d) (a.ren ρ)
@@ -59,13 +59,16 @@ theorem Ren.inj (ρ : Ren) {a b : R} : ρ.to a = ρ.to b ↔ a = b :=
   | .xori d n k => .xori (ρ d) (ρ n) k | .orl d n m k => .orl (ρ d) (ρ n) (ρ m) k | .shrv d n m => .shrv (ρ d) (ρ n) (ρ m)
   | .bzhi d n m => .bzhi (ρ d) (ρ n) (ρ m) | .bfx d n l w => .bfx (ρ d) (ρ n) l w | .addr d n m k => .addr (ρ d) (ρ n) (ρ m) k
   | .addrs d n m k => .addrs (ρ d) (ρ n) (ρ m) k | .cmpr a m k => .cmpr (ρ a) (ρ m) k | .ccmp a b => .ccmp (ρ a) (ρ b)
-  | .glob d k => .glob (ρ d) k | .stn a n => .stn (a.ren ρ) n | .ldp w d b k => .ldp w (ρ d) (ρ b) k
+  | .glob d k => .glob (ρ d) k | .stn a n => .stn (a.ren ρ) n | .ldp w d b k => .ldp w (ρ d) (ρ b) k | .ldxp x b k => .ldxp x (ρ b) k
   | .ld2p x y b k => .ld2p x y (ρ b) k | .st2p x y b k => .st2p x y (ρ b) k | .ld2 x y a => .ld2 x y (a.ren ρ) | .st2 a x y => .st2 (a.ren ρ) x y
   | .movxr d n => .movxr d (ρ n) | .ldd d a => .ldd d (a.ren ρ) | .movrx d n => .movrx (ρ d) n | .tbl8 d t i => .tbl8 d t i
   | .tbl d t u i => .tbl d t u i | .vadd d n m => .vadd d n m | .ldy d a => .ldy d (a.ren ρ) | .sty a x => .sty (a.ren ρ) x
   | .bcast d a => .bcast d (a.ren ρ) | .shuf d t i => .shuf d t i | .blend d m a b => .blend d m a b | .vzero => .vzero
   | .orq d n s => .orq (ρ d) (ρ n) (s.ren ρ) | .andi d n k => .andi (ρ d) (ρ n) k | .bsr d n => .bsr (ρ d) (ρ n) | .shlv d n m => .shlv (ρ d) (ρ n) (ρ m)
   | .setb c d => .setb (c.ren ρ) (ρ d) | .cset c d => .cset (c.ren ρ) (ρ d) | .subm d a => .subm (ρ d) (a.ren ρ) | .cmpmi a n => .cmpmi (a.ren ρ) n
+  | .vop o z d n m => .vop o z d n m | .vsr w k d n => .vsr w k d n | .vimm d b => .vimm d b | .movd d n => .movd d (ρ n) | .dupb d n => .dupb d n
+  | .high d n => .high d n | .swap d n => .swap d n | .mask d n => .mask (ρ d) n | .addv w d n => .addv w d n | .movl w i d n => .movl w i (ρ d) n
+  | .res w k r => .res w k (ρ r)
 @[reducible] def Ln.ren {S L : Type} (ρ : R → R) (f : S → L) : Ln S → Ln L
   | .i j => .i (j.ren ρ) | .jcc c l => .jcc (c.ren ρ) (f l) | .jmp l => .jmp (f l) | .ret => .ret
 
@@ -123,6 +126,7 @@ theorem next_ren (ρ : Ren) (W : World) (s : St) (i : I) : (next W s (i.ren ρ.t
   case sty a x => exact (m _).trans (by rw [ea_ren])
   case st2 a x y => exact (m _).trans (by rw [ea_ren])
   case st2p x y b k => simp only [next, set_ren, get_ren]
+  case res w k r => exact (m _).trans (by rw [← get_ren ρ.to s r])
   case vzero =>
     refine St.same (fun r => ?_) (fun x => by cases x <;> rfl) rfl rfl rfl rfl rfl
     rw [get_ren]

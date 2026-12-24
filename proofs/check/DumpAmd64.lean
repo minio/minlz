@@ -2,11 +2,13 @@ import Minlz.AMD64.Decode
 import Minlz.AMD64.Encode
 import Minlz.AMD64.Simd
 import Minlz.AMD64.SimdEncode
+import Minlz.AMD64.Count
 import Minlz.Listing
 import VerifiedGarbage.TCB.X86_64.Print
 /-! The Intel text of each proved amd64 instruction, for check/match.py: Verified Garbage's own, and ours for those that we add. -/
 open Minlz.Asm Minlz.AMD64
 open VG.X86_64 hiding Src Cond
+def y (x : XReg) : String := s!"ymm{x.num}"
 def text : VI → String
   | .vg (.leaSym d n) => s!"sym {d.name} {n}"
   | .vg i => "i " ++ "; ".intercalate (i.ins.map Ins.intel)
@@ -17,8 +19,13 @@ def text : VI → String
   | .incm m => "i " ++ s!"inc QWORD PTR {m.addr}"
   | .orm m n => "i " ++ s!"or QWORD PTR {m.addr}, {n.name}"
   | .ormi m n => "i " ++ s!"or QWORD PTR {m.addr}, {n.toInt}"
+  | .vb (.srlw k) d n _ => "i " ++ s!"vpsrlw {y d}, {y n}, {k}"
+  | .vb op d a b => "i " ++ (match op with | .minub => "vpminub" | .maxub => "vpmaxub" | .cmpeqb => "vpcmpeqb" | _ => "vpsadbw") ++ s!" {y d}, {y a}, {y b}"
+  | .vpbroadcastb d a => "i " ++ s!"vpbroadcastb {y d}, xmm{a.num}"
+  | .vmovd d a => "i " ++ s!"vmovd xmm{d.num}, {a.name32}"
 def dump {L : Type} (fn : String) (w : L → String) (ls : List L) (lay : Lay) (c : L → List (Ln L)) : IO Unit := Minlz.Listing.print text (·.name) fn w ls (vcode lay c)
 #eval Minlz.Listing.all cpu dump
+#eval Minlz.Listing.counts dump "AVX2" reprStr Minlz.Simd.Count.AMD64.Lab.all 32 Minlz.Simd.Count.AMD64.code
 open Minlz.Simd.AMD64 in
 #eval do
   for (f, flat) in [("", false), ("Flat", true)] do

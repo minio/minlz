@@ -23,9 +23,9 @@ def pos : Pos :=
   { ll := 0, sym := 0, esc := 0, bit := a.bit, len := (mem.readW a.st 64).toNat, lit := (mem.readW (a.st + 8) 64).toNat, last := (mem.readW (a.st + 16) 64).toNat }
 /-- Where they end. -/
 def fin : Pos := go (a.chunk mem) 0 a.n (a.pos mem)
-/-- What may be read of each stream: what the operations use of it, and 64 bytes more. -/
+/-- What may be read of each stream: what the operations use of it, and 8 bytes more, or 64 of the literals. -/
 def bufs : List (Addr × Nat) :=
-  [(a.tok, a.n + 64), (a.ll, (a.fin mem).ll + 64), (a.offc, (a.fin mem).sym + 64), (a.esc, (a.fin mem).esc + 64), (a.raw, (a.fin mem).bit / 8 + 64),
+  [(a.tok, a.n + 8), (a.ll, (a.fin mem).ll + 8), (a.offc, (a.fin mem).sym + 8), (a.esc, (a.fin mem).esc + 8), (a.raw, (a.fin mem).bit / 8 + 8),
     (a.lits, (a.fin mem).lit + 64)]
 /-- The bytes that the arguments take: `bit` is only there in chunks without overlap. -/
 def size : Nat := if a.flat then 80 else 72
@@ -87,7 +87,7 @@ def world (mem : Mem) (P : Addr) (a : Call) (tabs : List (Addr × Nat)) : World 
   lo := a.dst.toNat
   hi := a.dst.toNat + a.dlen
   slo := a.tok.toNat
-  shi := a.tok.toNat + (a.n + 64)
+  shi := a.tok.toNat + (a.n + 8)
   tlo := a.st.toNat
   thi := a.st.toNat + 32
   ro x w := ∃ b ∈ a.bufs mem ++ tabs, b.1.toNat ≤ x ∧ x + w ≤ b.1.toNat + b.2
@@ -110,11 +110,11 @@ theorem Pre.env (p : Pre mem rd wr P a tabs) : Env (world mem P a tabs) (adrs a)
     have a1 := p.bhi b hb; have a2 := p.bd b hb; have a3 := p.bs b hb
     simp only [Apart] at a2 a3; simp only [world]; omega
   · simp only [world]; omega
-  · intro x w h1 h2; exact h (a.tok, a.n + 64) (by simp [Call.bufs]) x w h1 (by simp only [adrs] at h2; omega)
-  · intro x w h1 h2; exact h (a.ll, (a.fin mem).ll + 64) (by simp [Call.bufs]) x w h1 (by simp only [adrs] at h2; omega)
-  · intro x w h1 h2; exact h (a.offc, (a.fin mem).sym + 64) (by simp [Call.bufs]) x w h1 (by simp only [adrs] at h2; omega)
-  · intro x w h1 h2; exact h (a.esc, (a.fin mem).esc + 64) (by simp [Call.bufs]) x w h1 (by simp only [adrs] at h2; omega)
-  · intro x w h1 h2; exact h (a.raw, (a.fin mem).bit / 8 + 64) (by simp [Call.bufs]) x w h1 (by simp only [adrs] at h2; omega)
+  · intro x w h1 h2; exact h (a.tok, a.n + 8) (by simp [Call.bufs]) x w h1 (by simp only [adrs] at h2; omega)
+  · intro x w h1 h2; exact h (a.ll, (a.fin mem).ll + 8) (by simp [Call.bufs]) x w h1 (by simp only [adrs] at h2; omega)
+  · intro x w h1 h2; exact h (a.offc, (a.fin mem).sym + 8) (by simp [Call.bufs]) x w h1 (by simp only [adrs] at h2; omega)
+  · intro x w h1 h2; exact h (a.esc, (a.fin mem).esc + 8) (by simp [Call.bufs]) x w h1 (by simp only [adrs] at h2; omega)
+  · intro x w h1 h2; exact h (a.raw, (a.fin mem).bit / 8 + 8) (by simp [Call.bufs]) x w h1 (by simp only [adrs] at h2; omega)
   · intro x w h1 h2; exact h (a.lits, (a.fin mem).lit + 64) (by simp [Call.bufs]) x w h1 (by simp only [adrs] at h2; omega)
 
 theorem Pre.fixed (p : Pre mem rd wr P a tabs) {sp vec : Nat} {sym : Nat → Option String} (h : 8 ≤ sp ∧ sp ≤ 4096 ∧ sp % 8 = 0) (hv : vec = 16 ∨ vec = 32) :
@@ -124,11 +124,11 @@ theorem Pre.fixed (p : Pre mem rd wr P a tabs) {sp vec : Nat} {sym : Nat → Opt
   have sz : a.size ≤ 80 := by unfold Call.size; split <;> omega
   have e : BitVec.ofNat 64 (P.toNat + 48) = P + 48 := by bv_omega
   have hr := p.rd; have hw := p.wr
-  have ht : (a.tok, a.n + 64) ∈ a.bufs mem ++ tabs := by simp [Call.bufs]
+  have ht : (a.tok, a.n + 8) ∈ a.bufs mem ++ tabs := by simp [Call.bufs]
   have t1 := p.bhi _ ht; have t2 := p.bP _ ht
   simp only [Apart] at t2
   refine ⟨⟨by simp only [lay]; omega, by simp [lay], by simp [lay, Lay.low], h, hv⟩, ⟨dhi, by simp only [world]; omega, shi⟩, by simp only [lay]; omega, by simp [lay, Lay.low], ?_, ?_, ?_, fun _ => ?_, ?_, by simp [lay],
-    by simp only [lay, Lay.low, world, ite_true]; omega, by simp only [lay, Lay.low, world, ite_true]; omega, fun _ => by simp only [lay, Lay.low, world, ite_true]; omega, ?_, fun h => absurd h (Nat.lt_irrefl 0)⟩
+    by simp only [lay, Lay.low, world, ite_true]; omega, by simp only [lay, Lay.low, world, ite_true]; omega, fun _ => by simp only [lay, Lay.low, world, ite_true]; omega, ?_, fun h => absurd h (Nat.lt_irrefl 0), fun h => absurd h (by simp [lay])⟩
   · rw [hr]; exact List.mem_append_left _ (List.mem_map.2 ⟨_, ht, by simp [world]⟩)
   · rw [hr]; exact List.mem_append_right _ (by simp [lay])
   · rw [hw]; simp [world]
@@ -153,8 +153,8 @@ theorem Pre.mrel (p : Pre mem rd wr P a tabs) (sp vec : Nat) (sym : Nat → Opti
 
 theorem Pre.args (p : Pre mem rd wr P a tabs) : Args (world mem P a tabs) (adrs a) a.n a.flat a.bit := by
   have phi := p.phi; have E := p.env
-  have n48 := E.bnd (E.tok (a.tok.toNat + a.n) 64 (by simp [adrs]) (by simp only [adrs]; omega)) (by decide)
-  have b48 := E.bnd (E.raw (a.raw.toNat + (a.fin mem).bit / 8) 64 (by simp [adrs]) (by simp only [adrs]; omega)) (by decide)
+  have n48 := E.bnd (E.tok (a.tok.toNat + a.n) 8 (by simp [adrs]) (by simp only [adrs]; omega)) (by decide)
+  have b48 := E.bnd (E.raw (a.raw.toNat + (a.fin mem).bit / 8) 8 (by simp [adrs]) (by simp only [adrs]; omega)) (by decide)
   have bl : a.bit ≤ (a.fin mem).bit := (go_le (a.chunk mem) 0 a.n (a.pos mem)).bit
   refine ⟨flat_arg p.a0 (by bv_omega) rfl, flat_arg p.a8 (by bv_omega) rfl, flat_arg p.a16 (by bv_omega) rfl, flat_arg p.a24 (by bv_omega) rfl, flat_arg p.a32 (by bv_omega) rfl,
     flat_arg p.a40 (by bv_omega) rfl, flat_arg p.a56 (by bv_omega) (by rw [BitVec.toNat_ofNat]; omega), ?_, fun h => flat_arg (p.a64 h) (by bv_omega) (by rw [BitVec.toNat_ofNat]; omega)⟩

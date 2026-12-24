@@ -216,13 +216,13 @@ theorem loop_ok {bit : Nat} (E : Env W A N F) (H : A.Has m0 c) (T : Tabs W m0) (
     (∀ b v, At W A b m0 d F v → Opds W c k n p s.m v.m → Run (code f d) W Q (code f d .done) v) →
     Run (code f d) W Q (code f d .loop) s := by
   have top := E.top; have room := E.room
-  have bt' := E.bnd (E.tok (A.tok + N) 64 (by omega) (by omega)) (by decide)
+  have bt' := E.bnd (E.tok (A.tok + N) 8 (by omega) (by omega)) (by decide)
   induction n using Nat.strongRecOn with
   | _ n ih =>
   intro k p s hk hg hF h32 ⟨S, dx, r8, g3, g4, more⟩ g
   have K := S.K
   have ⟨ax, cx, si, di, r10, r11, r12, f2, f3, _, _, _, _, _, _, _, _⟩ := S.R
-  have tk : ∀ (a j : Nat), a + 8 ≤ N + 64 → j < 8 → bt (le s.m (A.tok + a) 8) j = (c.tok (a + j)).toNat := fun a j h hj => by
+  have tk : ∀ (a j : Nat), a ≤ N → j < 8 → bt (le s.m (A.tok + a) 8) j = (c.tok (a + j)).toNat := fun a j h hj => by
     rw [bt_le hj, E.byte K (E.tok (A.tok + a) 8 (by omega) (by omega)) hj, Nat.add_assoc, H.tok]
   show Run _ _ _ (.i (.cmp .q .r8 (.i 8)) :: .jcc .b Lab.tail :: .i (.ldp 8 .f0 .dx 8) :: .i (.mov .q .f1 (.r (.g 1))) :: .i (.mov .q .f4 (.r (.g 2))) :: .i (.subs .r8 .r8 (.i 8)) ::
     .jcc .e Lab.batch :: .i (.ld 8 .r15 ⟨.dx, none, 0, 0, .x1⟩) :: (expI ++ [.jmp Lab.batch])) s
@@ -310,7 +310,7 @@ theorem run {bit : Nat} {p : Pos} (E : Env W A N (go c 0 N p)) (H : A.Has m0 c) 
   obtain ⟨p1, p2, p3⟩ := p0; obtain ⟨st1, st2, st3⟩ := st
   have top := E.top; have room := E.room; have hst := E.st; have ap := E.apart
   have bl := E.bnd (E.lit (A.lit + (go c 0 N p).lit) 64 (by omega) (by omega)) (by decide)
-  have bt' := E.bnd (E.tok (A.tok + N) 64 (by omega) (by omega)) (by decide)
+  have bt' := E.bnd (E.tok (A.tok + N) 8 (by omega) (by omega)) (by decide)
   have l1 := l.lit; have l2 := l.len
   subst hm
   have fin : ∀ u : St, Regs W A u p u → u.m = s.m → u.dx = A.tok → u.bx = A.ll → u.g 0 = A.sym → u.r8 = N → u.g 3 = ones → (f = true → d = true → u.g 4 = 32) →

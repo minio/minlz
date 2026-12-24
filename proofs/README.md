@@ -14,10 +14,13 @@ they are given: not one byte past a buffer.
   If not, it returns 1.
 - **The 21 encoders of plain blocks**: `encodeFastBlockAsm`, `encodeBlockAsm` and `encodeBetterBlockAsm`, and each of them with
   the suffix `2MB`, `512K`, `64K`, `16K`, `4K` and `1K`. They return 0, or the length of a block that decodes to the input, is not
-  larger than it, and has every length in its shortest form. `encoders`, in `Minlz/Encode/All.lean`, has the shortest and longest input of each.
+  larger than it, and has every length in its shortest form. `encoders`, in `Minlz/Encode/All.lean`, has the shortest and longest
+  input of each.
 - **The loops that run the operations of a SIMD block**: for amd64 the eight for AVX2 (`simdExecAVX2`, with `Flat`, `Delta` and
   `NoEsc`), and for arm64 the four batched ones for NEON (`simdExecBatchNEON`, with `Flat` and `Delta`). They leave in `dst` what
   the operations output, or say that one of them is not valid.
+- **The functions that count what the streams of a SIMD block use**: `simdTokStats`, `simdLLStats` and `simdOffStats`, each with the
+  suffix `AVX2` or `NEON`. The Go code decides from these numbers whether the streams and `dst` have room for a chunk's operations.
 - **The six encoders of SIMD blocks** without a dictionary: `encodeFastBlockSIMDAsm`, `encodeBlockSIMDAsm` and
   `encodeBetterBlockSIMDAsm`, and each with the suffix `64K`. If the operations written before a call decode to the input up to
   the current position, so do those after it, with every value in the range that the format allows.
@@ -29,8 +32,9 @@ How well an encoder compresses is not proved: one that always gives up would sat
 `check/unproved.txt` names every other assembly function, and `check.py` fails if there is one that it does not name. The ones that
 matter most:
 
-- the loops for AVX-512, which run the operations of a SIMD block on an amd64 processor that has it;
-- the functions that find out how much the streams of a SIMD block use, and those that decompress the streams;
+- the loops for AVX-512, which run the operations of a SIMD block on an amd64 processor that has it, and the functions that count
+  for them;
+- the functions that decompress the streams of a SIMD block;
 - everything about dictionaries, and about searching.
 
 The Go code around the assembly is not covered either. It reads the header of a block, checks the streams of a SIMD block before the
@@ -41,20 +45,21 @@ loops run, and writes what the SIMD encoders leave to it.
 A proof is worth no more than the statement it proves. Lean checks everything else, so these are the parts to read:
 
 - What a block means: `Minlz/Spec/Block.lean`, which follows [SPEC.md](../SPEC.md) 2 to 2.5.2, and `Minlz/Spec/Simd.lean`, which
-  follows [SPEC_SIMD.md](../SPEC_SIMD.md) 4.2 to 4.5. What an encoder must give back: `Encodes`, in `Minlz/Spec/Encode.lean`, and
-  `Call.Right`, in `Minlz/Spec/SimdEncode.lean`.
-- What a function is given and promises: `Pre` and `Done`, in the `Abi.lean` of `Minlz/Decode`, `Encode`, `Simd` and `Simd/Encode`.
-  They assume that the buffers, the arguments and the stack do not overlap, and that the buffers lie where an operating system puts
-  them, ending below 2^48. The decoder's `dst` is shorter than 4 GiB, and neither of its buffers starts in the first 20 bytes. An
-  encoder of plain blocks gets an empty table and a `dst` at most 3 bytes shorter than its `src`. The SIMD loops may read 64 bytes past
-  what they use of each stream, and their output ends at least 64 bytes before the end of `dst`; `Sound` says what the Go code has
-  checked before them. `Fit` says how full the streams of a SIMD encoder may be, and its table has only positions that it has passed.
-- What the instructions do: the models of x86-64 and arm64 in
-  [pyca/verified-garbage](https://github.com/pyca/verified-garbage), which `check.py` fetches at the commit that it names. The
-  instructions that they lack (`VI` and `VC`, in the `Vg.lean` of each architecture) and the rules for jumps (`VRun`, in
-  `Minlz/Link.lean`) are ours, and `cpu`, in each `Cpu.lean`, puts them together.
-  Their model of `TZCNT` is for a processor with BMI1. An older one runs it as `BSF`, which gives the same result for any number but 0,
-  and the proofs show that the operand is never 0. What the two do to the flags differs, and no proof uses it.
+  follows [SPEC_SIMD.md](../SPEC_SIMD.md) 4.2 to 4.5. What the counting functions count: `Minlz/Spec/Count.lean`. What an encoder
+  must give back: `Encodes`, in `Minlz/Spec/Encode.lean`, and `Call.Right`, in `Minlz/Spec/SimdEncode.lean`.
+- What a function is given and promises: `Pre` and `Done`, in the `Abi.lean` of `Minlz/Decode`, `Encode`, `Simd`, `Simd/Encode`
+  and `Simd/Count`. They assume that the buffers, the arguments and the stack do not overlap, and that the buffers lie where an
+  operating system puts them, ending below 2^48. The decoder's `dst` is shorter than 4 GiB, and neither of its buffers starts in
+  the first 20 bytes. An encoder of plain blocks gets an empty table and a `dst` at most 3 bytes shorter than its `src`. The SIMD
+  loops may read 8 bytes past what they use of each stream, or 64 past the literals, and their output ends at least 64 bytes
+  before the end of `dst`; `Sound` says what the Go code has checked before them, and that the numbers it checks are the ones that
+  `Counts` describes is not proved. The counting functions get a whole number of vectors, at least one; Go counts the rest. `Fit`
+  says how full the streams of a SIMD encoder may be, and its table has only positions that it has passed.
+- What the instructions do: the models of x86-64 and arm64 in [pyca/verified-garbage](https://github.com/pyca/verified-garbage),
+  which `check.py` fetches at the commit that it names. The instructions that they lack (`VI` and `VC`, in the `Vg.lean` of each
+  architecture) and the rules for jumps (`VRun`, in `Minlz/Link.lean`) are ours, and `cpu`, in each `Cpu.lean`, puts them
+  together. Their model of `TZCNT` is for a processor with BMI1. An older one runs it as `BSF`, which gives the same result for
+  any number but 0, and the proofs show that the operand is never 0. What the two do to the flags differs, and no proof uses it.
 - That the proved listing is the assembly: `check/`, which compares it with the machine code that Go links.
 
 Not covered: the time that anything takes; Go's assembler for other versions of Go than the one that `check.py` ran with; and
@@ -88,6 +93,7 @@ both architectures. What is specific to an architecture is only that its instruc
 | `Minlz/Embed.lean` | Routines that avo writes out in many places: each is proved once, for all of its copies |
 | `Minlz/Decode`, `Minlz/Encode` | Plain blocks. `Encode/Fast`, `Mid` and `Better` are the main loops of the three levels, each for all of its sizes, and `Encode/Level.lean` is what they share |
 | `Minlz/Simd` | The loops for SIMD blocks. Each architecture has its own proof, as the loops differ, and `Op.lean`, `Env.lean` and `Abi.lean` are what they share |
+| `Minlz/Simd/Count` | The functions that count. Each architecture has its own loops, and `Sums.lean` has the arithmetic on lanes that they share |
 | `Minlz/Simd/Encode` | The encoders of SIMD blocks: one proof for all levels and sizes and both architectures |
 | `Minlz/Link.lean`, `LinkBits.lean`, `Bits.lean`, `Cpu.lean` | That the small model is a true picture of a CPU: what the two architectures share |
 | `Minlz/AMD64`, `Minlz/ARM64` | The rest of that for each architecture, in `Sim.lean`, and the theorems about its functions |

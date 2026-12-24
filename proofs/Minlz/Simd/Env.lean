@@ -29,11 +29,11 @@ structure Env (W : World) (A : Adrs) (N : Nat) (F : Pos) : Prop where
   apart : W.hi ≤ W.tlo ∨ W.thi ≤ W.lo
   sep : ∀ a w, W.ro a w → 0 < w → a + w < 281474976710656 ∧ (a + w ≤ W.lo ∨ W.hi ≤ a) ∧ (a + w ≤ W.tlo ∨ W.thi ≤ a)
   room : W.lo + F.len + 64 ≤ W.hi
-  tok : ∀ a w, A.tok ≤ a → a + w ≤ A.tok + N + 64 → W.ro a w
-  ll : ∀ a w, A.ll ≤ a → a + w ≤ A.ll + F.ll + 64 → W.ro a w
-  sym : ∀ a w, A.sym ≤ a → a + w ≤ A.sym + F.sym + 64 → W.ro a w
-  esc : ∀ a w, A.esc ≤ a → a + w ≤ A.esc + F.esc + 64 → W.ro a w
-  raw : ∀ a w, A.raw ≤ a → a + w ≤ A.raw + F.bit / 8 + 64 → W.ro a w
+  tok : ∀ a w, A.tok ≤ a → a + w ≤ A.tok + N + 8 → W.ro a w
+  ll : ∀ a w, A.ll ≤ a → a + w ≤ A.ll + F.ll + 8 → W.ro a w
+  sym : ∀ a w, A.sym ≤ a → a + w ≤ A.sym + F.sym + 8 → W.ro a w
+  esc : ∀ a w, A.esc ≤ a → a + w ≤ A.esc + F.esc + 8 → W.ro a w
+  raw : ∀ a w, A.raw ≤ a → a + w ≤ A.raw + F.bit / 8 + 8 → W.ro a w
   lit : ∀ a w, A.lit ≤ a → a + w ≤ A.lit + F.lit + 64 → W.ro a w
 
 /-- The arguments, by their order. -/

@@ -108,6 +108,7 @@ theorem next_same {W : World} {s : St} {i : I} (o : ok W s i) {a : Nat} (h : ¬ 
   case st2 => exact key o
   case st2p => simp only [next, (set_same _ _ _).2.2.2.1]; exact key o
   case vzero => rfl
+  case res => exact key (.inr (.inr o))
   case dec z d => cases z <;> simp only [next, (set_same _ _ _).2.2.2.1]
   all_goals simp only [next, (set_same _ _ _).2.2.2.1, setx_m]
 theorem Run.same {Lab : Type} {code : Lab → List (Ln Lab)} {W : World} {Q : St → Prop} {c s} (r : Run code W Q c s) :
@@ -147,6 +148,16 @@ theorem read_byte (m : Mem) (a : Addr) {n j : Nat} (hj : j < n) :
       ext i hi
       simp only [BitVec.getElem_extractLsb', BitVec.getLsbD_append, show ¬ (8 * (j + 1) + i < 8) by omega, ite_false]
       congr 1; omega
+/-- The number in `w` bytes of a value, from byte `k` on. -/
+theorem le_bits {n : Nat} {v : BitVec n} {f : Nat → Byte} : ∀ {w a k : Nat}, (∀ j, j < w → f (a + j) = v.extractLsb' (8 * (k + j)) 8) →
+    le f a w = (v.extractLsb' (8 * k) (8 * w)).toNat
+  | 0, a, k, _ => by simp only [le]; rw [BitVec.extractLsb'_toNat]; simp [Nat.mod_one]
+  | w + 1, a, k, h => by
+    have h0 := h 0 (by omega)
+    rw [le_succ, le_bits (w := w) (a := a + 1) (k := k + 1) fun j hj => by rw [show a + 1 + j = a + (j + 1) by omega, h _ (by omega)]; congr 1; omega]
+    rw [Nat.add_zero, Nat.add_zero] at h0
+    rw [h0]; simp only [BitVec.extractLsb'_toNat, Nat.shiftRight_eq_div_pow]
+    rw [show 8 * (k + 1) = 8 * k + 8 by omega, Nat.pow_add, ← Nat.div_div_eq_div_mul, show 8 * (w + 1) = 8 + 8 * w by omega, Nat.pow_add 2 8, Nat.mod_mul]
 theorem byteOf_ext {n : Nat} {w : BitVec n} {k j : Nat} (e : w.toNat = k) : byteOf k j = w.extractLsb' (8 * j) 8 := by
   apply BitVec.eq_of_toNat_eq
   rw [BitVec.extractLsb'_toNat, e, byteOf, BitVec.toNat_ofNat, Nat.shiftRight_eq_div_pow, Nat.pow_mul]
@@ -217,6 +228,8 @@ structure Lay where
   sym : Nat → Option String := fun _ => none
   /-- Whether amd64 code shifts by a register with SHRX, and not SHR. -/
   shx : Bool := false
+  /-- Whether there are more results after the first one. -/
+  res : Bool := false
 /-- The arguments, without one that is the result. -/
 @[reducible] def Lay.has (L : Lay) (a : Arg) : Prop := a.off + 8 ≤ L.args ∧ (a.off + 8 ≤ L.ret ∨ L.ret + 8 ≤ a.off) ∧
   L.ptrs = match a with | .p _ => true | _ => false
@@ -247,6 +260,7 @@ structure Fixed (W : World) (L : Lay) (P : Nat) (rd wr : List Region) : Prop whe
   ro : ∀ a w, W.ro a w → 0 < w → InRegions rd (BitVec.ofNat 64 a) w ∧ a + w < 281474976710656 ∧ (a + w + L.low ≤ P ∨ (P + L.ret + 8 ≤ a ∧ P + L.args ≤ a))
   more : W.xlo < W.xhi → ⟨BitVec.ofNat 64 W.xlo, W.xhi - W.xlo⟩ ∈ wr ∧ W.xhi < 281474976710656 ∧
     (W.xhi + L.low ≤ P ∨ (P + L.ret + 8 ≤ W.xlo ∧ P + L.args ≤ W.xlo)) := by exact fun h => absurd h (Nat.lt_irrefl 0)
+  res : L.res = true → W.xlo = P + L.ret + 8 := by exact fun h => absurd h (by decide)
 
 /-- `m`, and apart from it the result `rt` and the slots `sl`, describe `mem`. -/
 structure MRel (W : World) (L : Lay) (P : Nat) (mem : Mem) (m : Nat → Byte) (rt : Nat) (sl : Nat → Nat) : Prop where
@@ -270,7 +284,7 @@ theorem read_other {a : Addr} {w n : Nat} {u : BitVec (8 * w)} (h : n + 8 ≤ a.
 /-- A load that the proof's machine allows. -/
 theorem MRel.ld (h : MRel W L P mem m rt sl) (X : Fixed W L P rd wr) {a : Addr} {n w : Nat} (e : a.toNat = n) (o : Rd W n w) (hw : 0 < w) :
     InRegions (rd ++ wr) a w ∧ ∀ j, j < w → m (n + j) = mem (a + BitVec.ofNat 64 j) := by
-  obtain ⟨⟨l1, l2, l3, l4, l5⟩, ⟨t1, t2, t3⟩, top, low, x1, x2, x3, x5, x4, x6, a1, a2, a3, a4, a5⟩ := X
+  obtain ⟨⟨l1, l2, l3, l4, l5⟩, ⟨t1, t2, t3⟩, top, low, x1, x2, x3, x5, x4, x6, a1, a2, a3, a4, a5, _⟩ := X
   subst e
   have key : (InRegions (rd ++ wr) a w) ∧ (a.toNat + w < 281474976710656) ∧ (a.toNat + w + L.low ≤ P ∨ (P + L.ret + 8 ≤ a.toNat ∧ P + L.args ≤ a.toNat)) := by
     rcases o with (⟨o1, o2⟩ | ⟨o1, o2, o3⟩ | ⟨o1, o2, o3⟩) | ⟨o1, o2⟩ | o1
@@ -293,7 +307,7 @@ theorem MRel.le (h : MRel W L P mem m rt sl) (X : Fixed W L P rd wr) {a : Addr} 
 theorem MRel.st (h : MRel W L P mem m rt sl) (X : Fixed W L P rd wr) {a : Addr} {n w : Nat} (e : a.toNat = n) (o : Wr W n w) (hw : 0 < w) :
     InRegions wr a w ∧ ∀ (u : BitVec (8 * w)) (f : Nat → Byte), (∀ j, j < w → f j = u.extractLsb' (8 * j) 8) →
       MRel W L P (mem.write a w u) (put m n w f) rt sl := by
-  obtain ⟨⟨l1, l2, l3, l4, l5⟩, ⟨t1, t2, t3⟩, top, low, x1, x2, x3, x5, x4, x6, a1, a2, a3, a4, a5⟩ := X
+  obtain ⟨⟨l1, l2, l3, l4, l5⟩, ⟨t1, t2, t3⟩, top, low, x1, x2, x3, x5, x4, x6, a1, a2, a3, a4, a5, _⟩ := X
   subst e
   have key : (InRegions wr a w) ∧ (a.toNat + w < 281474976710656) ∧ (a.toNat + w + L.low ≤ P ∨ (P + L.ret + 8 ≤ a.toNat ∧ P + L.args ≤ a.toNat)) := by
     rcases o with ⟨o1, o2⟩ | ⟨o1, o2, o3⟩ | ⟨o1, o2, o3⟩
@@ -317,7 +331,7 @@ theorem MRel.st (h : MRel W L P mem m rt sl) (X : Fixed W L P rd wr) {a : Addr} 
 /-- A load of an argument. -/
 theorem MRel.get (h : MRel W L P mem m rt sl) (X : Fixed W L P rd wr) (g : Arg) (hg : L.has g) {a : Addr} (e : a.toNat = P + g.off) :
     InRegions (rd ++ wr) a 8 ∧ (mem.read a 8).toNat = W.arg g := by
-  obtain ⟨⟨l1, l2, l3, l4, l5⟩, ⟨t1, t2, t3⟩, top, low, x1, x2, x3, x5, x4, x6, a1, a2, a3, a4, a5⟩ := X
+  obtain ⟨⟨l1, l2, l3, l4, l5⟩, ⟨t1, t2, t3⟩, top, low, x1, x2, x3, x5, x4, x6, a1, a2, a3, a4, a5, _⟩ := X
   refine ⟨⟨_, List.mem_append_left _ x2, by simp only [Region.Contains]; bv_omega⟩, ?_⟩
   rw [← h.arg g hg]
   refine read_le _ _ _ _ _ fun j hj => ?_
@@ -334,7 +348,7 @@ theorem MRel.sav (h : MRel W L P mem m rt sl) (X : Fixed W L P rd wr) {a : Addr}
 /-- The store of the result. -/
 theorem MRel.ret (h : MRel W L P mem m rt sl) (X : Fixed W L P rd wr) {a : Addr} (e : a.toNat = P + L.ret) (u : BitVec 64) :
     InRegions wr a 8 ∧ MRel W L P (mem.write a 8 u) m u.toNat sl := by
-  obtain ⟨⟨l1, l2, l3, l4, l5⟩, ⟨t1, t2, t3⟩, top, low, x1, x2, x3, x5, x4, x6, a1, a2, a3, a4, a5⟩ := X
+  obtain ⟨⟨l1, l2, l3, l4, l5⟩, ⟨t1, t2, t3⟩, top, low, x1, x2, x3, x5, x4, x6, a1, a2, a3, a4, a5, _⟩ := X
   have ea : a = BitVec.ofNat 64 (P + L.ret) := by bv_omega
   refine ⟨⟨_, x4, by simp only [Region.Contains]; bv_omega⟩, fun x hx hx' => ?_, h.arg, ?_, fun k hk => ?_⟩
   · simp only [Mem.write]; rw [ite_eq_right (by bv_omega)]; exact h.bytes x hx hx'
@@ -344,7 +358,7 @@ theorem MRel.ret (h : MRel W L P mem m rt sl) (X : Fixed W L P rd wr) {a : Addr}
 /-- A load of a slot. -/
 theorem MRel.sld (h : MRel W L P mem m rt sl) (X : Fixed W L P rd wr) {k : Nat} (hk : k < L.slots) {a : Addr} (e : a.toNat = P - L.low + 8 * k) :
     InRegions (rd ++ wr) a 8 ∧ (mem.read a 8).toNat = sl k := by
-  obtain ⟨⟨l1, l2, l3, l4, l5⟩, ⟨t1, t2, t3⟩, top, low, x1, x2, x3, x5, x4, x6, a1, a2, a3, a4, a5⟩ := X
+  obtain ⟨⟨l1, l2, l3, l4, l5⟩, ⟨t1, t2, t3⟩, top, low, x1, x2, x3, x5, x4, x6, a1, a2, a3, a4, a5, _⟩ := X
   have ea : a = BitVec.ofNat 64 (P - L.low + 8 * k) := by bv_omega
   exact ⟨⟨_, List.mem_append_right _ (x6 (by omega)), by simp only [Region.Contains]; bv_omega⟩, by rw [ea]; exact h.slot k hk⟩
 /-- The low half of a slot. -/
@@ -355,7 +369,7 @@ theorem read4 {a : Addr} : (mem.read a 4).toNat = (mem.read a 8).toNat % 4294967
 /-- A store to a slot. -/
 theorem MRel.sst (h : MRel W L P mem m rt sl) (X : Fixed W L P rd wr) {k : Nat} (hk : k < L.slots) {a : Addr} (e : a.toNat = P - L.low + 8 * k) (u : BitVec 64) :
     InRegions wr a 8 ∧ MRel W L P (mem.write a 8 u) m rt (fun j => if j = k then u.toNat else sl j) := by
-  obtain ⟨⟨l1, l2, l3, l4, l5⟩, ⟨t1, t2, t3⟩, top, low, x1, x2, x3, x5, x4, x6, a1, a2, a3, a4, a5⟩ := X
+  obtain ⟨⟨l1, l2, l3, l4, l5⟩, ⟨t1, t2, t3⟩, top, low, x1, x2, x3, x5, x4, x6, a1, a2, a3, a4, a5, _⟩ := X
   have ea : a = BitVec.ofNat 64 (P - L.low + 8 * k) := by bv_omega
   refine ⟨⟨_, x6 (by omega), by simp only [Region.Contains]; bv_omega⟩, fun x hx hx' => ?_, h.arg, ?_, fun j hj => ?_⟩
   · simp only [Mem.write]; rw [ite_eq_right (by bv_omega)]; exact h.bytes x hx hx'

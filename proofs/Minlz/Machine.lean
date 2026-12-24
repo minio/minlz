@@ -34,11 +34,16 @@ structure Adr where
   k : Sc
 /-- 32 or 64 bits. A 32-bit operation looks at the low half of its operands and clears the high half of its result. -/
 inductive Sz | d | q
-/-- `odd r` is arm64's `TBNZ` of bit 0, `even r` its `TBZ`, and `z r` its `CBZ`. The others are of flags, and `lt`, `ge`,
+/-- `odd r` is arm64's `TBNZ` of bit 0, `even r` its `TBZ`, `z r` its `CBZ`, and `nz r` its `CBNZ`. The others are of flags, and `lt`, `ge`,
 `gt` and `le` take numbers of 32 bits as signed. -/
-inductive Cond | e | ne | b | ae | a | be | lt | ge | gt | le | odd (r : R) | even (r : R) | z (r : R)
+inductive Cond | e | ne | b | ae | a | be | lt | ge | gt | le | odd (r : R) | even (r : R) | z (r : R) | nz (r : R)
 /-- The arguments that the code loads. `p k` is argument `k` of a function whose arguments are of 8 bytes each. -/
 inductive Arg | dstBase | dstLen | srcBase | srcLen | tmp | s0 | r0 | p (k : Nat)
+
+/-- What makes a vector of two: byte by byte, 8 bytes at a time (`VPADDQ`, and `VPSADBW`, which adds up how far 8 bytes are apart), or
+2 bytes at a time, to which `UADDW` adds the low 8 bytes of the second one, and `UADDW2` the high 8. -/
+inductive Vop | and | eor | sub | eq | minu | maxu | addq | sad | addwl | addwh
+  deriving DecidableEq, Repr
 
 inductive I
   | mov (z : Sz) (d : R) (s : Src)
@@ -108,6 +113,8 @@ inductive I
   | stn (a : Adr) (n : Nat)
   /-- A load and a store that then add to the base: `w` bytes, and two registers of 16 bytes. -/
   | ldp (w : Nat) (d b : R) (k : Nat) | ld2p (x y : X) (b : R) (k : Nat) | st2p (x y : X) (b : R) (k : Nat)
+  /-- The same load, of one register of 16 bytes. -/
+  | ldxp (x : X) (b : R) (k : Nat)
   /-- Two registers of 16 bytes. -/
   | ld2 (x y : X) (a : Adr) | st2 (a : Adr) (x y : X)
   /-- 8 bytes, with zeros above: from a register, and from memory. `movrx` is the way back. -/
@@ -135,6 +142,23 @@ inductive I
   | setb (c : Cond) (d : R) | cset (c : Cond) (d : R)
   /-- `d := d` less 8 bytes of memory, which sets the flags. `cmpmi` compares 8 bytes of memory with `n`. -/
   | subm (d : R) (a : Adr) | cmpmi (a : Adr) (n : Nat)
+  -- And what the functions that count have:
+  /-- In the low `z` bytes, with zeros above. -/
+  | vop (o : Vop) (z : Nat) (d n m : X)
+  /-- `d := n / 2^k` in each `w` bytes. -/
+  | vsr (w k : Nat) (d n : X)
+  /-- The byte `b` in all places; 4 bytes of a register, with zeros above; and the lowest byte in all places. -/
+  | vimm (d : X) (b : Nat) | movd (d : X) (n : R) | dupb (d n : X)
+  /-- The high 16 bytes of 32, and the low 16 with their halves the other way round, with zeros above. -/
+  | high (d n : X) | swap (d n : X)
+  /-- The top bits of 32 bytes. -/
+  | mask (d : R) (n : X)
+  /-- The sum of 16 bytes, in 2, or of 8 times 2 bytes, in 4. -/
+  | addv (w : Nat) (d n : X)
+  /-- `d :=` the `w` bytes with number `i`. -/
+  | movl (w i : Nat) (d : R) (n : X)
+  /-- Stores `w` bytes in the result area, `k` bytes after the end of the first result. -/
+  | res (w k : Nat) (s : R)
 
 inductive Ln (Lab : Type) | i (i : I) | jcc (c : Cond) (l : Lab) | jmp (l : Lab) | ret
 
@@ -216,6 +240,19 @@ def byteOf (v j : Nat) : Byte := BitVec.ofNat 8 (v / 256 ^ j)
 /-- Memory after storing bytes `0 … w-1` of `v` at `a`. -/
 @[irreducible] def put (m : Nat → Byte) (a w : Nat) (v : Nat → Byte) : Nat → Byte :=
   fun i => if a ≤ i ∧ i < a + w then v (i - a) else m i
+/-- `h 0 + … + h (n - 1)` -/
+def sum (h : Nat → Nat) : Nat → Nat
+  | 0 => 0
+  | n + 1 => sum h n + h n
+/-- Lane `i` of `k` bytes, and the vector with the lanes `g`. -/
+def lane (k : Nat) (x : Nat → Byte) (i : Nat) : Nat := le x (k * i) k
+def lanes (k : Nat) (g : Nat → Nat) (j : Nat) : Byte := byteOf (g (j / k)) (j % k)
+def Vop.op (x y : Nat → Byte) : Vop → Nat → Byte
+  | .and => fun j => x j &&& y j | .eor => fun j => x j ^^^ y j | .sub => fun j => x j - y j | .eq => fun j => if x j = y j then 255 else 0
+  | .minu => fun j => if (x j).toNat < (y j).toNat then x j else y j | .maxu => fun j => if (y j).toNat < (x j).toNat then x j else y j
+  | .addq => lanes 8 fun i => lane 8 x i + lane 8 y i
+  | .sad => lanes 8 fun i => sum (fun j => ((x (8 * i + j)).toNat - (y (8 * i + j)).toNat) + ((y (8 * i + j)).toNat - (x (8 * i + j)).toNat)) 8
+  | .addwl => lanes 2 fun i => lane 2 x i + (y i).toNat | .addwh => lanes 2 fun i => lane 2 x i + (y (8 + i)).toNat
 /-- `v` in the low `w` bytes of `d`. -/
 @[irreducible] def lower (w d v : Nat) : Nat := d / 256 ^ w * 256 ^ w + v
 
@@ -241,6 +278,7 @@ theorem shut_eq (v : Nat) : shut v = v := Classical.choose_spec (show ∃ x, x =
   | .lt => s.lf | .ge => s.lf.map (!·)
   | .le => s.lf.bind fun l => s.zf.map (l || ·) | .gt => s.lf.bind fun l => s.zf.map fun z => !(l || z)
   | .odd r => some (decide (s.get r % 2 = 1)) | .even r => some (!decide (s.get r % 2 = 1)) | .z r => some (decide (s.get r = 0))
+  | .nz r => some (!decide (s.get r = 0))
 
 /-- What an instruction does where it is allowed. -/
 @[reducible] noncomputable def next (W : World) (s : St) : I → St
@@ -305,6 +343,7 @@ theorem shut_eq (v : Nat) : shut v = v := Classical.choose_spec (show ∃ x, x =
   | .glob d k => s.set d (W.glob k)
   | .stn a n => { s with m := put s.m (s.ea a) 8 (byteOf n) }
   | .ldp w d b k => (s.set d (le s.m (s.get b) w)).set b ((s.get b + k) % W64)
+  | .ldxp x b k => (s.setx x fun j => s.m (s.get b + j)).set b ((s.get b + k) % W64)
   | .ld2p x y b k => ((s.setx x fun j => s.m (s.get b + j)).setx y fun j => s.m (s.get b + 16 + j)).set b ((s.get b + k) % W64)
   | .st2p x y b k => { s with m := put s.m (s.get b) 32 fun j => if j < 16 then s.getx x j else s.getx y (j - 16) }.set b ((s.get b + k) % W64)
   | .ld2 x y a => (s.setx x fun j => s.m (s.ea a + j)).setx y fun j => s.m (s.ea a + 16 + j)
@@ -334,6 +373,17 @@ theorem shut_eq (v : Nat) : shut v = v := Classical.choose_spec (show ∃ x, x =
   | .subm d a => (s.set d ((((s.get d : Int) - le s.m (s.ea a) 8) % W64).toNat)).fl
       (some (decide (s.get d = le s.m (s.ea a) 8))) (some (decide (s.get d < le s.m (s.ea a) 8)))
   | .cmpmi a n => s.fl (some (decide (le s.m (s.ea a) 8 = n))) (some (decide (le s.m (s.ea a) 8 < n)))
+  | .vop o z d n m => s.setx d fun j => if j < z then o.op (s.getx n) (s.getx m) j else 0
+  | .vsr w k d n => s.setx d (lanes w fun i => lane w (s.getx n) i / 2 ^ k)
+  | .vimm d b => s.setx d fun _ => BitVec.ofNat 8 b
+  | .movd d n => s.setx d fun j => if j < 4 then byteOf (s.get n) j else 0
+  | .dupb d n => s.setx d fun _ => s.getx n 0
+  | .high d n => s.setx d fun j => if j < 16 then s.getx n (16 + j) else 0
+  | .swap d n => s.setx d fun j => if j < 16 then s.getx n ((j + 8) % 16) else 0
+  | .mask d n => s.set d (sum (fun i => (s.getx n i).toNat / 128 * 2 ^ i) 32)
+  | .addv w d n => s.setx d fun j => if j < 2 * w then byteOf (sum (lane w (s.getx n)) (16 / w)) j else 0
+  | .movl w i d n => s.set d (lane w (s.getx n) i)
+  | .res w k r => { s with m := put s.m (W.xlo + k) w (byteOf (s.get r)) }
 
 /-- `w` bytes at `a` are inside `dst`, or inside the table or the additional buffer. -/
 @[reducible] def Wr (W : World) (a w : Nat) : Prop := (W.lo ≤ a ∧ a + w ≤ W.hi) ∨ (W.tlo ≤ a ∧ a + w ≤ W.thi ∧ a < W.thi) ∨ W.More a w
@@ -354,12 +404,14 @@ theorem shut_eq (v : Nat) : shut v = v := Classical.choose_spec (show ∃ x, x =
   | .ccmp _ _ => s.cf ≠ none
   | .stn a _ => Wr W (s.ea a) 8
   | .ldp w _ b _ => Rd W (s.get b) w
+  | .ldxp _ b _ => Rd W (s.get b) 16
   | .ld2p _ _ b _ => Rd W (s.get b) 32
   | .st2p _ _ b _ => Wr W (s.get b) 32
   | .ld2 _ _ a | .ldy _ a => Rd W (s.ea a) 32
   | .st2 a _ _ | .sty a _ => Wr W (s.ea a) 32
   | .ldd _ a => Rd W (s.ea a) 8
   | .bcast _ a => Rd W (s.ea a) 16
+  | .res w k _ => W.More (W.xlo + k) w
   | _ => True
 
 /-- Run from here, the code reaches `RET`, never having done what is not allowed, in a state for which `Q` holds. That

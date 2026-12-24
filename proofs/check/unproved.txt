@@ -100,11 +100,8 @@ amd64 simdExecRelocAVX2
 amd64 simdExecRelocDeltaAVX2
 amd64 simdExecRelocFlatAVX2
 amd64 simdExecRelocFlatDeltaAVX2
-amd64 simdLLStatsAVX2
 amd64 simdLLStatsAVX512
-amd64 simdOffStatsAVX2
 amd64 simdOffStatsAVX512
-amd64 simdTokStatsAVX2
 amd64 simdTokStatsAVX512
 arm64 decodeBlockDictAsm
 arm64 decodeBlockDictBookAsm
@@ -181,6 +178,3 @@ arm64 simdExecRelocDeltaNEON
 arm64 simdExecRelocFlatDeltaNEON
 arm64 simdExecRelocFlatNEON
 arm64 simdExecRelocNEON
-arm64 simdLLStatsNEON
-arm64 simdOffStatsNEON
-arm64 simdTokStatsNEON
