@@ -2345,6 +2345,63 @@ func testSIMDStats(t *testing.T) {
 		if a, ok := simdOffStats(b); ok != offOK || ok && a != nb {
 			t.Fatalf("%x: offsets %v %v, want %v", b, a, ok, nb)
 		}
+		if !simdCounts() {
+			continue
+		}
+		tok, ll, offc, esc := simdTestCounts(b, len(b))
+		if (tok.counted == 1) != tokOK || tokOK && (tok.cOut != out || tok.cLit != nLit || tok.cOff != nOff || tok.cEsc != nEsc) {
+			t.Fatalf("%x: counted tokens %v %v %v %v %v", b, tok.cOut, tok.cLit, tok.cOff, tok.cEsc, tok.counted)
+		}
+		if (ll.counted == 3) != llOK || llOK && (ll.cSumLL != sum || ll.cLLEsc != nLLEsc || ll.cEsc != 7+nLLEsc) {
+			t.Fatalf("%x: counted literal lengths %v %v %v %v", b, ll.cSumLL, ll.cLLEsc, ll.cEsc, ll.counted)
+		}
+		if (offc.counted == 7) != offOK || offOK && offc.cBits != nb {
+			t.Fatalf("%x: counted offsets %v %v, want %v", b, offc.cBits, offc.counted, nb)
+		}
+		if esc.counted != 15 || esc.cSumEsc != sum {
+			t.Fatalf("%x: counted escapes %v %v, want %v", b, esc.cSumEsc, esc.counted, sum)
+		}
+	}
+}
+
+// simdTestCounts returns what the simdCount functions find in the first n bytes of b, as each stream of a chunk.
+func simdTestCounts(b []byte, n int) (tok, ll, offc, esc simdChunk) {
+	tok = simdChunk{tok: b[:n]}
+	simdCountTok(&tok)
+	ll = simdChunk{ll: b, cLit: n, cEsc: 7, counted: 1}
+	simdCountLL(&ll)
+	offc = simdChunk{offc: b, cOff: n, counted: 3}
+	simdCountOffc(&offc)
+	esc = simdChunk{esc: b, cEsc: n, counted: 7}
+	simdCountEsc(&esc)
+	return tok, ll, offc, esc
+}
+
+// TestSIMDCountOrder checks that a stream only counts after those before it, and if it is long enough.
+func TestSIMDCountOrder(t *testing.T) { simdTiers(t, testSIMDCountOrder) }
+
+func testSIMDCountOrder(t *testing.T) {
+	if !simdCounts() {
+		t.Skip("no loops that count")
+	}
+	b := bytes.Repeat([]byte{1}, 40)
+	for _, f := range []struct {
+		name   string
+		count  func(*simdChunk)
+		before int
+	}{{"literal lengths", simdCountLL, 1}, {"offset symbols", simdCountOffc, 3}, {"escapes", simdCountEsc, 7}} {
+		for n := 39; n <= 41; n++ {
+			for before := range 16 {
+				c := simdChunk{ll: b, offc: b, esc: b, cLit: n, cOff: n, cEsc: n, counted: before}
+				want := 0
+				if before == f.before && n <= len(b) {
+					want = 2*f.before + 1
+				}
+				if f.count(&c); c.counted != want {
+					t.Errorf("%s: %d of %d values, after %d: counted %d, want %d", f.name, n, len(b), before, c.counted, want)
+				}
+			}
+		}
 	}
 }
 
@@ -2368,6 +2425,13 @@ func testSIMDStatsTail(t *testing.T) {
 			t.Fatalf("length %d: tokens %v %v %v %v %v, literal lengths %v %v %v, offsets %v %v",
 				n, out, nLit, nOff, nEsc, tokOK, sum, nLLEsc, llOK, nb, offOK)
 		}
+		if simdCounts() {
+			tok, ll, offc, esc := simdTestCounts(buf, n)
+			if tok.counted != 1 || ll.counted != 3 || offc.counted != 7 || esc.counted != 15 ||
+				tok.cOut+tok.cLit+tok.cOff+tok.cEsc+ll.cLLEsc+offc.cBits != 0 || ll.cSumLL != n || esc.cSumEsc != n {
+				t.Fatalf("length %d: counted tokens %+v, literal lengths %+v, offsets %+v, escapes %+v", n, tok, ll, offc, esc)
+			}
+		}
 		for i := range b {
 			b[i] = 0xff
 			_, _, _, _, tokOK = simdTokStats(b)
@@ -2375,6 +2439,11 @@ func testSIMDStatsTail(t *testing.T) {
 			_, offOK = simdOffStats(b)
 			if tokOK || llOK || offOK {
 				t.Fatalf("length %d: bad byte at %d not found: %v %v %v", n, i, tokOK, llOK, offOK)
+			}
+			if simdCounts() {
+				if tok, ll, offc, _ := simdTestCounts(buf, n); tok.counted+ll.counted+offc.counted != 0 {
+					t.Fatalf("length %d: bad byte at %d counted: %v %v %v", n, i, tok.counted, ll.counted, offc.counted)
+				}
 			}
 			b[i] = 1
 		}

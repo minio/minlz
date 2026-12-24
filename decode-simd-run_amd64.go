@@ -21,10 +21,37 @@ import "github.com/minio/minlz/internal/cpu"
 // simdCounts reports whether chunks are counted for the loops that check them.
 func simdCounts() bool { return simdUseRun && cpu.AVX2 }
 
-func simdCountTok(c *simdChunk)  { simdCountTokAVX2(c) }
-func simdCountLL(c *simdChunk)   { simdCountLLAVX2(c) }
-func simdCountOffc(c *simdChunk) { simdCountOffcAVX2(c) }
-func simdCountEsc(c *simdChunk)  { simdCountEscAVX2(c) }
+func simdCountTok(c *simdChunk) {
+	if cpu.AVX512 {
+		simdCountTokAVX512(c)
+		return
+	}
+	simdCountTokAVX2(c)
+}
+
+func simdCountLL(c *simdChunk) {
+	if cpu.AVX512 {
+		simdCountLLAVX512(c)
+		return
+	}
+	simdCountLLAVX2(c)
+}
+
+func simdCountOffc(c *simdChunk) {
+	if cpu.AVX512 {
+		simdCountOffcAVX512(c)
+		return
+	}
+	simdCountOffcAVX2(c)
+}
+
+func simdCountEsc(c *simdChunk) {
+	if cpu.AVX512 {
+		simdCountEscAVX512(c)
+		return
+	}
+	simdCountEscAVX2(c)
+}
 
 // simdRunChunk runs operations of c from k0 on, see simdRunAVX2.
 func simdRunChunk(dst, lits []byte, c *simdChunk, k0 int, st *[4]int) int {
