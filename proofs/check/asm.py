@@ -52,7 +52,20 @@ def parse(path,fn,split=()):
             if o in('JMP','RET'): del b[k+1:]; break
     return B,order
 
-def num(o): assert o[0]=='$',o; return int(o[1:],0)
+def fields(path,name):
+    """Where the fields of the Go struct `name` are, as Go's assembler calls them. check.py finds a wrong one, as the machine code has the numbers."""
+    s=open(path).read(); i=s.index(f'type {name} struct {{'); r,at={},0
+    for l in s[i:s.index('\n}',i)].split('\n')[1:]:
+        m=re.fullmatch(r'(\w+(?:, \w+)*) +(\[\]byte|int|bool|\[4\]int)',l.partition('//')[0].strip())
+        if not m: assert not l.partition('//')[0].strip(),l; continue
+        z,al={'[]byte':(24,8),'int':(8,8),'bool':(1,1),'[4]int':(32,8)}[m[2]]
+        for n in m[1].split(', '): at=-(-at//al)*al; r[f'{name}_{n}']=at; at+=z
+    return r
+def flatten(B,F):
+    """The blocks `B` with numbers for the fields `F`."""
+    f=lambda o:(lambda m:f'{F[m[1]]+int(m[2] or 0)}({m[3]})' if m else o)(re.fullmatch(r'\(?(\w+_\w+?)(?:\+(\d+))?\)?\((R\d+)\)',o))
+    return {l:[(o,[f(x) for x in a]) for o,a in b] for l,b in B.items()}
+def num(o): assert o[0]=='$',o; return 2**64-1-int(o[2:],0) if o[1]=='~' else int(o[1:],0)
 def bits(o):
     """`k`, where the operand is 2^k-1."""
     n=num(o); k=n.bit_length(); assert k>0 and n==2**k-1,o; return k
@@ -176,7 +189,8 @@ class Arm64(Args):
         return f'⟨{s.reg(m[2])}, {"some "+s.reg(m[3]) if m[3] else "none"}, {disp(m[1])}, {scale(m[4] and 1<<int(m[4]))}⟩'
     def jcc(s,o,a):
         if o in('CBZ','CBNZ'): return f'(.{dict(CBZ="z",CBNZ="nz")[o]} {s.reg(a[0])})',a[1]
-        if o in('TBZ','TBNZ'): assert num(a[0])==0; return f'(.{dict(TBZ="even",TBNZ="odd")[o]} {s.reg(a[1])})',a[2]
+        if o in('TBZ','TBNZ'):
+            k=num(a[0]); return (f'(.{dict(TBZ="even",TBNZ="odd")[o]} {s.reg(a[1])})' if k==0 else f'(.bit {dict(TBZ="false",TBNZ="true")[o]} {k} {s.reg(a[1])})'),a[2]
         return (f'.{s.C[o]}',a[0]) if o in s.C else None
     def ins(s,o,a):
         reg,src,adr=s.reg,s.src,s.adr
@@ -185,6 +199,7 @@ class Arm64(Args):
         if o=='MOVD' and a[0] in s.saved: return f'.saved {reg(a[1])}'
         if o=='MOVD' and a[0] in s.tab: return f'.glob {reg(a[1])} {s.tab[a[0]]}'
         if o=='MOVD' and a[0]=='ZR': a=['$0',a[1]]
+        if o=='MOVD' and a[0][:2]=='$-': a=[f'${num(a[0])%2**64}',a[1]]
         if o in('MOVD.P','MOVBU.P'):
             w=dict(D=8,B=1)[o[3]]; m=re.fullmatch(r'(\d+)\((R\d+)\)',a[0]); return f'.ldp {w} {reg(a[1])} {reg(m[2])} {m[1]}'
         pair=lambda o:' '.join(reg(x.strip()) for x in o.strip('()').split(','))
@@ -211,6 +226,9 @@ class Arm64(Args):
             return f'.vop .{dict(VUADDW="addwl",VUADDW2="addwh")[o]} 16 {reg(a[2])} {reg(a[1])} {reg(a[0])}'
         if o=='VUSHR': assert all(x.endswith('.B16') for x in a[1:]); return f'.vsr 1 {num(a[0])} {reg(a[2])} {reg(a[1])}'
         if o=='VUADDLV': return f'.addv {dict(B16=1,H8=2)[a[0].split(".")[1]]} {reg(a[1])} {reg(a[0])}'
+        if o=='VMOV' and a[0][0]=='R': m=re.fullmatch(r'(V\d+)\.D\[([01])\]',a[1]); return f'.insd {m[2]} {reg(m[1])} {reg(a[0])}'
+        if o=='NEG': return f'.neg {reg(a[1])} {reg(a[0])}'
+        if o=='SUB' and '>>' in a[0]: m,k=a[0].split('>>'); return f'.subr {reg(a[2])} {reg(a[1])} {reg(m)} {k}'
         if o=='VMOV': m=re.fullmatch(r'(V\d+)\.([HSD])\[(\d)\]',a[0]); return f'.movl {dict(H=2,S=4,D=8)[m[2]]} {m[3]} {reg(a[1])} {reg(m[1])}'
         if o=='CMN': assert num(a[0])==1; return f'.cmp .q {reg(a[1])} (.i {2**64-1})'
         if o=='VADD': assert all(x.endswith('.B16') for x in a); return f'.vadd {reg(a[2])} {reg(a[1])} {reg(a[0])}'

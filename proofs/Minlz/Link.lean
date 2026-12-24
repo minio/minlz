@@ -230,6 +230,8 @@ structure Lay where
   shx : Bool := false
   /-- Whether there are more results after the first one. -/
   res : Bool := false
+  /-- Whether there is a result at all, or an argument that the function writes to. -/
+  out : Bool := true
 /-- The arguments, without one that is the result. -/
 @[reducible] def Lay.has (L : Lay) (a : Arg) : Prop := a.off + 8 ≤ L.args ∧ (a.off + 8 ≤ L.ret ∨ L.ret + 8 ≤ a.off) ∧
   L.ptrs = match a with | .p _ => true | _ => false
@@ -252,7 +254,7 @@ structure Fixed (W : World) (L : Lay) (P : Nat) (rd wr : List Region) : Prop whe
   args : ⟨BitVec.ofNat 64 P, L.args⟩ ∈ rd
   dst : ⟨BitVec.ofNat 64 W.lo, W.hi - W.lo⟩ ∈ wr
   tab : W.tlo < W.thi → ⟨BitVec.ofNat 64 W.tlo, W.thi - W.tlo⟩ ∈ wr
-  ret : ⟨BitVec.ofNat 64 (P + L.ret), 8⟩ ∈ wr
+  ret : L.out = true → ⟨BitVec.ofNat 64 (P + L.ret), 8⟩ ∈ wr
   slots : 0 < L.slots → ⟨BitVec.ofNat 64 (P - L.low), 8 * L.slots⟩ ∈ wr
   adst : W.hi + L.low ≤ P ∨ (P + L.ret + 8 ≤ W.lo ∧ P + L.args ≤ W.lo)
   asrc : W.shi + L.low ≤ P ∨ (P + L.ret + 8 ≤ W.slo ∧ P + L.args ≤ W.slo)
@@ -339,18 +341,18 @@ theorem MRel.get (h : MRel W L P mem m rt sl) (X : Fixed W L P rd wr) (g : Arg) 
   rw [← h.bytes _ (by omega) (by omega), q]
 
 /-- A load of the result. -/
-theorem MRel.sav (h : MRel W L P mem m rt sl) (X : Fixed W L P rd wr) {a : Addr} (e : a.toNat = P + L.ret) :
+theorem MRel.sav (h : MRel W L P mem m rt sl) (X : Fixed W L P rd wr) (o : L.out = true) {a : Addr} (e : a.toNat = P + L.ret) :
     InRegions (rd ++ wr) a 8 ∧ (mem.read a 8).toNat = rt := by
   have := X.top
   have ea : a = BitVec.ofNat 64 (P + L.ret) := by bv_omega
-  exact ⟨⟨_, List.mem_append_right _ X.ret, by simp only [Region.Contains]; bv_omega⟩, by rw [ea]; exact h.rt⟩
+  exact ⟨⟨_, List.mem_append_right _ (X.ret o), by simp only [Region.Contains]; bv_omega⟩, by rw [ea]; exact h.rt⟩
 
 /-- The store of the result. -/
-theorem MRel.ret (h : MRel W L P mem m rt sl) (X : Fixed W L P rd wr) {a : Addr} (e : a.toNat = P + L.ret) (u : BitVec 64) :
+theorem MRel.ret (h : MRel W L P mem m rt sl) (X : Fixed W L P rd wr) (o : L.out = true) {a : Addr} (e : a.toNat = P + L.ret) (u : BitVec 64) :
     InRegions wr a 8 ∧ MRel W L P (mem.write a 8 u) m u.toNat sl := by
   obtain ⟨⟨l1, l2, l3, l4, l5⟩, ⟨t1, t2, t3⟩, top, low, x1, x2, x3, x5, x4, x6, a1, a2, a3, a4, a5, _⟩ := X
   have ea : a = BitVec.ofNat 64 (P + L.ret) := by bv_omega
-  refine ⟨⟨_, x4, by simp only [Region.Contains]; bv_omega⟩, fun x hx hx' => ?_, h.arg, ?_, fun k hk => ?_⟩
+  refine ⟨⟨_, x4 o, by simp only [Region.Contains]; bv_omega⟩, fun x hx hx' => ?_, h.arg, ?_, fun k hk => ?_⟩
   · simp only [Mem.write]; rw [ite_eq_right (by bv_omega)]; exact h.bytes x hx hx'
   · rw [← ea]; exact congrArg _ (read_write ..)
   · rw [← h.slot k hk, read_other (by omega) (by omega) (by omega)]

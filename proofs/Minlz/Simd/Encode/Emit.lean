@@ -69,10 +69,6 @@ theorem go_congr {p : Pos} (h : Agree c c' (k + n) (go c k n p)) : go c' k n p =
     refine ⟨?_, fun out => ?_⟩
     · rw [go, go, h.tok k (by omega), adv_congr a]; exact b.1
     · rw [run, run, h.tok k (by omega), adv_congr a, step_congr a, funext b.2]
-theorem go_snoc (c : Chunk) (k n : Nat) (p : Pos) : go c k (n + 1) p = adv c (c.tok (k + n)).toNat (go c k n p) := by
-  induction n generalizing k p with
-  | zero => rfl
-  | succ n ih => rw [go, ih, show k + 1 + n = k + (n + 1) by omega]; rfl
 theorem run_snoc (c : Chunk) (k n : Nat) (p : Pos) (out : Bytes) :
     run c k (n + 1) p out = (run c k n p out).bind (step c (c.tok (k + n)).toNat (go c k n p)) := by
   induction n generalizing k p out with

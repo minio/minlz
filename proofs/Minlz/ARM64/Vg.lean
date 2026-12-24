@@ -30,6 +30,10 @@ inductive VI
   | moviB (d : VReg) (b : Nat)
   /-- `umov wd, vn.h[i]`. -/
   | umovH (d : Reg) (n : VReg) (i : Nat)
+  /-- `sub xd, xn, xm, lsr #k`: SUB (shifted register), 64-bit. -/
+  | subLsr (d n m : Reg) (k : Nat)
+  /-- `neg xd, xm`: SUB (shifted register) from the zero register, 64-bit. -/
+  | neg (d m : Reg)
 def vexec : VI → State → Option State
   | .vg i, s => exec i s
   | .eorImm d n b r i, s => if decodeBitMaskValid b r i then some (s.write .x d (s.read .x n ^^^ decodeBitMask b r i)) else none
@@ -42,12 +46,14 @@ def vexec : VI → State → Option State
   | .uaddw hi d n m, s => some (s.setV d (ofVHalves fun e => vhalf (s.v n) e + (vbyte (s.v m) (if hi then 8 + e else e)).setWidth 16))
   | .moviB d b, s => if b < 256 then some (s.setV d (ofVBytes fun _ => BitVec.ofNat 8 b)) else none
   | .umovH d n i, s => if i < 8 then some (s.write .w d ((vhalf (s.v n) i).setWidth 32)) else none
+  | .subLsr d n m k, s => if k < 64 then some (s.write .x d (s.read .x n - s.read .x m >>> k)) else none
+  | .neg d m, s => some (s.write .x d (0 - s.read .x m))
 
-/-- A condition of `B.cond`, or bit 0 of a register: `TBNZ` if `nz`, and `TBZ` if not; `CBZ`; or `CBNZ`. -/
-inductive VC | c (c : CondCode) | tb (nz : Bool) (r : Reg) | cbz (r : Reg) | cbnz (r : Reg)
+/-- A condition of `B.cond`, or bit `k` of a register: `TBNZ` if `nz`, and `TBZ` if not; `CBZ`; or `CBNZ`. -/
+inductive VC | c (c : CondCode) | tb (nz : Bool) (k : Nat) (r : Reg) | cbz (r : Reg) | cbnz (r : Reg)
 def eval : VC → State → Option Bool
   | .c c, s => some (c.holds s)
-  | .tb nz r, s => some ((s.gpr r).getLsbD 0 == nz)
+  | .tb nz k r, s => some ((s.gpr r).getLsbD k == nz)
   | .cbz r, s => some (decide (s.gpr r = 0))
   | .cbnz r, s => some (!decide (s.gpr r = 0))
 
@@ -99,7 +105,7 @@ def rot (n : Nat) : Nat := (64 - (List.range 64).findIdx fun i => n.testBit i) %
 def top (n : Nat) : Nat := (n / 2 ^ (List.range 64).findIdx fun i => n.testBit i).log2
 def mask (n : Nat) : Bool := n < 18446744073709551616 ∧ decodeBitMaskValid 1 (rot n) (top n) = true ∧ decodeBitMask 1 (rot n) (top n) = BitVec.ofNat 64 n
 /-- `d := n`, as Go's assembler does it: from the zero register; with ORR if the instruction can hold `n`, which it can if the bits of `n`
-that are set are in a row, or if `n` is 8 times the byte 1; and otherwise 16 bits at a time, leaving out those that are 0. -/
+that are set are in a row, or if `n` is 8 times the byte 1; as the complement of 0; and otherwise 16 bits at a time, leaving out those that are 0. -/
 def const (d : Reg) (n : Nat) : Option (List VI) :=
   let a := (List.range 64).findIdx fun i => n.testBit i
   let b := (n / 2 ^ a).log2
@@ -108,6 +114,7 @@ def const (d : Reg) (n : Nat) : Option (List VI) :=
   else if n < 18446744073709551616 ∧ decodeBitMaskValid 1 ((64 - a) % 64) b = true ∧ decodeBitMask 1 ((64 - a) % 64) b = BitVec.ofNat 64 n then
     some [.vg (.movBitmask d 1 ((64 - a) % 64) b)]
   else if n = 0x0101010101010101 ∧ decodeBitMaskValid 0 0 48 = true ∧ decodeBitMask 0 0 48 = BitVec.ofNat 64 n then some [.vg (.movBitmask d 0 0 48)]
+  else if n = 18446744073709551615 then some [.vg (.movn .x d 0 0)]
   else if n < 18446744073709551616 ∧ part 0 ≠ 0 then some (.vg (.movz .x d (BitVec.ofNat 16 (part 0)) 0) ::
     ([1, 2, 3].filter fun i => part i ≠ 0).map fun i => .vg (.movk .x d (BitVec.ofNat 16 (part i)) i))
   else none
@@ -117,7 +124,7 @@ def code : Asm.Cond → Option CondCode
   | .e => some .eq | .ne => some .ne | .b => some .lo | .ae => some .hs | .a => some .hi | .be => some .ls
   | .lt => some .lt | .ge => some .ge | .gt => some .gt | .le => some .le | _ => none
 def ctrans : Asm.Cond → Option VC
-  | .odd r => (reg r).map (.tb true) | .even r => (reg r).map (.tb false) | .z r => (reg r).map .cbz | .nz r => (reg r).map .cbnz | c => (code c).map .c
+  | .odd r => (reg r).map (.tb true 0) | .even r => (reg r).map (.tb false 0) | .bit b k r => if k < 64 then (reg r).map (.tb b k) else none | .z r => (reg r).map .cbz | .nz r => (reg r).map .cbnz | c => (code c).map .c
 
 /-- What the instruction is, in a function that uses the stack as `L` says. -/
 def trans (L : Lay) : I → Option VI
@@ -173,14 +180,17 @@ def trans (L : Lay) : I → Option VI
   | .stx a n => do match ← acc 16 a with
     | .u o => some (.vg (.strq (xreg n) (← reg a.b) o)) | .s i => some (.vg (.sturq (xreg n) (← reg a.b) i)) | _ => none
   | .arg d a => do if L.has a then some (.vg (.ldrSp (← reg d) (L.sp + a.off))) else none
-  | .result (.r n) => do if L.ret % 8 = 0 then some (.vg (.strSp (← reg n) (L.sp + L.ret))) else none
-  | .saved d => do if L.ret % 8 = 0 then some (.vg (.ldrSp (← reg d) (L.sp + L.ret))) else none
+  | .result (.r n) => do if L.ret % 8 = 0 ∧ L.out = true then some (.vg (.strSp (← reg n) (L.sp + L.ret))) else none
+  | .saved d => do if L.ret % 8 = 0 ∧ L.out = true then some (.vg (.ldrSp (← reg d) (L.sp + L.ret))) else none
   | .and z d n m => do some (.vg (.logic .and (size z) (← reg d) (← reg n) (← reg m)))
   | .bic d n m => do some (.vg (.bic .x (← reg d) (← reg n) (← reg m)))
   | .orl d n m k => do if k < 64 then some (.vg (.logicShift .orr .lsl .x (← reg d) (← reg n) (← reg m) k)) else none
   | .shrv d n m => do some (.vg (.shiftv .lsr .x (← reg d) (← reg n) (← reg m)))
   | .bfx d n l w => do if 1 ≤ w ∧ l + w ≤ 64 then some (.vg (.ubfx (← reg d) (← reg n) l w)) else none
   | .addr d n m k => do if k < 64 then some (.vg (.addShift .lsr .x (← reg d) (← reg n) (← reg m) k)) else none
+  | .subr d n m k => do if k < 64 then some (.subLsr (← reg d) (← reg n) (← reg m) k) else none
+  | .neg d n => do some (.neg (← reg d) (← reg n))
+  | .insd i d n => do if i < 2 then some (.vg (.vop (.ins .d2 (xreg d) i (← reg n)))) else none
   | .addrs d n m k => do if k < 64 then some (.vg (.addsShift .lsr .x (← reg d) (← reg n) (← reg m) k)) else none
   | .cmpr a m k => do if k < 64 then some (.vg (.cmpShift .lsr .x (← reg a) (← reg m) k)) else none
   | .ccmp a b => do some (.vg (.ccmpR .x (← reg a) (← reg b) 0 .hs))

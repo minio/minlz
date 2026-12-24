@@ -58,7 +58,7 @@ variable {P dst src tmp : Addr} {dlen slen tlen low sp slots : Nat}
 theorem Pre.fixed (p : Pre mem rd wr fr low P dst src tmp dlen slen tlen) (ok : Lay.Ok (lay sp slots)) (hl : Lay.low (lay sp slots) = low)
     (hf : 0 < slots → ⟨P - BitVec.ofNat 64 low, 8 * slots⟩ ∈ fr) : Fixed (world dst src tmp dlen slen tlen) (lay sp slots) P.toNat rd wr := by
   obtain ⟨rfl, rfl, _, _, _, _, _, _, _, _, _, dhi, shi, thi, phi, plo, a1, a2, a3, a4, a5, a6⟩ := p
-  refine ⟨ok, ⟨dhi, shi, thi⟩, phi, by rw [hl]; exact plo, by simp [world], by simp, by simp [world], fun _ => by simp [world], ?_, fun h => ?_,
+  refine ⟨ok, ⟨dhi, shi, thi⟩, phi, by rw [hl]; exact plo, by simp [world], by simp, by simp [world], fun _ => by simp [world], fun _ => ?_, fun h => ?_,
     by rw [hl]; simp only [world]; omega, by rw [hl]; simp only [world]; omega, fun _ => by rw [hl]; simp only [world]; omega, fun _ _ h => h.elim, fun h => absurd h (Nat.lt_irrefl 0), fun h => absurd h (by simp [lay])⟩
   · rw [show BitVec.ofNat 64 (P.toNat + 72) = P + 72 by bv_omega]; simp
   · rw [hl, show BitVec.ofNat 64 (P.toNat - low) = P - BitVec.ofNat 64 low by bv_omega]; simp [hf h]

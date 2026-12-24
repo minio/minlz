@@ -167,9 +167,9 @@ def trans (L : Lay) : I → Option VI
   | .stx a n => do some (.vg (.movdquStore (← adr a) (xreg n)))
   | .stxa a n => do some (.vg (.movdqaStore (← adr a) (xreg n)))
   | .arg d a => do if L.has a then some (.vg (.mov (← reg d) (.mem (spOp (L.sp + a.off))))) else none
-  | .result (.i n) => if n < 2147483648 then some (.vg (.storeImm (spOp (L.sp + L.ret)) (BitVec.ofNat 32 n))) else none
-  | .result (.r n) => do some (.vg (.store (spOp (L.sp + L.ret)) (← reg n)))
-  | .saved d => do some (.vg (.mov (← reg d) (.mem (spOp (L.sp + L.ret)))))
+  | .result (.i n) => if n < 2147483648 ∧ L.out = true then some (.vg (.storeImm (spOp (L.sp + L.ret)) (BitVec.ofNat 32 n))) else none
+  | .result (.r n) => do if L.out = true then some (.vg (.store (spOp (L.sp + L.ret)) (← reg n))) else none
+  | .saved d => do if L.out = true then some (.vg (.mov (← reg d) (.mem (spOp (L.sp + L.ret))))) else none
   | .neg d n => do if d = n then some (.vg (.neg (← reg d))) else none
   | .and .q d n m => do if d = n then some (.vg (.alu .and (← reg d) (.reg (← reg m)))) else none
   | .xori d n k => do if d = n ∧ k < 2147483648 then some (.vg (.alu .xor (← reg d) (.imm (BitVec.ofNat 32 k)))) else none

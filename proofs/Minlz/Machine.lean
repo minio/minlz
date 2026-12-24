@@ -34,9 +34,11 @@ structure Adr where
   k : Sc
 /-- 32 or 64 bits. A 32-bit operation looks at the low half of its operands and clears the high half of its result. -/
 inductive Sz | d | q
-/-- `odd r` is arm64's `TBNZ` of bit 0, `even r` its `TBZ`, `z r` its `CBZ`, and `nz r` its `CBNZ`. The others are of flags, and `lt`, `ge`,
+/-- `odd r` is arm64's `TBNZ` of bit 0, `even r` its `TBZ`, `z r` its `CBZ`, and `nz r` its `CBNZ`. `bit true k r` is
+`TBNZ` of bit `k`, and `bit false k r` its `TBZ`. The others are of flags, and `lt`, `ge`,
 `gt` and `le` take numbers of 32 bits as signed. -/
 inductive Cond | e | ne | b | ae | a | be | lt | ge | gt | le | odd (r : R) | even (r : R) | z (r : R) | nz (r : R)
+  | bit (b : Bool) (k : Nat) (r : R)
 /-- The arguments that the code loads. `p k` is argument `k` of a function whose arguments are of 8 bytes each. -/
 inductive Arg | dstBase | dstLen | srcBase | srcLen | tmp | s0 | r0 | p (k : Nat)
 
@@ -159,6 +161,8 @@ inductive I
   | movl (w i : Nat) (d : R) (n : X)
   /-- Stores `w` bytes in the result area, `k` bytes after the end of the first result. -/
   | res (w k : Nat) (s : R)
+  /-- `d := n - m / 2^k`; and the 8 bytes of `d` with number `i`, from a register, while the others stay. -/
+  | subr (d n m : R) (k : Nat) | insd (i : Nat) (d : X) (n : R)
 
 inductive Ln (Lab : Type) | i (i : I) | jcc (c : Cond) (l : Lab) | jmp (l : Lab) | ret
 
@@ -278,7 +282,7 @@ theorem shut_eq (v : Nat) : shut v = v := Classical.choose_spec (show ∃ x, x =
   | .lt => s.lf | .ge => s.lf.map (!·)
   | .le => s.lf.bind fun l => s.zf.map (l || ·) | .gt => s.lf.bind fun l => s.zf.map fun z => !(l || z)
   | .odd r => some (decide (s.get r % 2 = 1)) | .even r => some (!decide (s.get r % 2 = 1)) | .z r => some (decide (s.get r = 0))
-  | .nz r => some (!decide (s.get r = 0))
+  | .nz r => some (!decide (s.get r = 0)) | .bit b k r => some (decide (s.get r / 2 ^ k % 2 = 1) == b)
 
 /-- What an instruction does where it is allowed. -/
 @[reducible] noncomputable def next (W : World) (s : St) : I → St
@@ -384,6 +388,8 @@ theorem shut_eq (v : Nat) : shut v = v := Classical.choose_spec (show ∃ x, x =
   | .addv w d n => s.setx d fun j => if j < 2 * w then byteOf (sum (lane w (s.getx n)) (16 / w)) j else 0
   | .movl w i d n => s.set d (lane w (s.getx n) i)
   | .res w k r => { s with m := put s.m (W.xlo + k) w (byteOf (s.get r)) }
+  | .subr d n m k => (s.set d ((((s.get n : Int) - (s.get m / 2 ^ k : Nat)) % W64).toNat)).fl none none
+  | .insd i d n => s.setx d fun j => if j / 8 = i then byteOf (s.get n) (j % 8) else s.getx d j
 
 /-- `w` bytes at `a` are inside `dst`, or inside the table or the additional buffer. -/
 @[reducible] def Wr (W : World) (a w : Nat) : Prop := (W.lo ≤ a ∧ a + w ≤ W.hi) ∨ (W.tlo ≤ a ∧ a + w ≤ W.thi ∧ a < W.thi) ∨ W.More a w

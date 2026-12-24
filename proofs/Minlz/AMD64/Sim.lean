@@ -415,7 +415,7 @@ theorem sim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (v
       obtain ⟨w, e1, e2⟩ := src_eq h X hy
       refine ⟨_, by simp only [vexec, exec, execAlu, e1, Option.bind_some]; rfl, (h.fl no no).set hq ?_⟩
       rw [BitVec.toNat_add, h.g hq, e2]
-  | cset | sub | sub32 | adds | low | clz | rbit | bfi | bic | orl | bfx | addr | addrs | cmpr | ccmp | ldp | ldxp | ld2p | st2p | ld2 | st2 | movxr | ldd | tbl8 | tbl | vimm | addv | movl => cases t
+  | cset | sub | sub32 | adds | low | clz | rbit | bfi | bic | orl | bfx | addr | addrs | cmpr | ccmp | ldp | ldxp | ld2p | st2p | ld2 | st2 | movxr | ldd | tbl8 | tbl | vimm | addv | movl | subr | insd => cases t
   | mul d n m =>
     simp only [trans] at t; split at t
     · next e =>
@@ -775,28 +775,34 @@ theorem sim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (v
     have ea := sp_ea h X (k := L.sp + L.ret) (by omega)
     cases x with
     | r n =>
-      simp only [trans, bind, Option.bind_eq_some_iff, Option.some.injEq] at t; obtain ⟨q, hq, rfl⟩ := t
-      obtain ⟨p, r⟩ := h.mr.ret X' (a := v.ea (spOp (L.sp + L.ret))) (by rw [ea]; omega) (v.gpr q)
-      rw [h.g hq] at r
-      refine ⟨_, by simp only [vexec, exec, State.store64, p, ite_true]; rfl, ?_⟩
-      simp only [Mem.writeW, BitVec.setWidth_eq]
-      exact h.mem r
+      simp only [trans] at t; split at t
+      · next c =>
+        untr ⟨q, hq, rfl⟩
+        obtain ⟨p, r⟩ := h.mr.ret X' c (a := v.ea (spOp (L.sp + L.ret))) (by rw [ea]; omega) (v.gpr q)
+        rw [h.g hq] at r
+        refine ⟨_, by simp only [vexec, exec, State.store64, p, ite_true]; rfl, ?_⟩
+        simp only [Mem.writeW, BitVec.setWidth_eq]
+        exact h.mem r
+      · cases t
     | i n =>
       simp only [trans] at t; split at t
       · next hn =>
         cases t
-        obtain ⟨p, r⟩ := h.mr.ret X' (a := v.ea (spOp (L.sp + L.ret))) (by rw [ea]; omega) ((BitVec.ofNat 32 n).signExtend 64)
-        rw [imm_eq hn] at r
+        obtain ⟨p, r⟩ := h.mr.ret X' hn.2 (a := v.ea (spOp (L.sp + L.ret))) (by rw [ea]; omega) ((BitVec.ofNat 32 n).signExtend 64)
+        rw [imm_eq hn.1] at r
         refine ⟨_, by simp only [vexec, exec, State.store64, p, ite_true]; rfl, ?_⟩
         simp only [Mem.writeW, BitVec.setWidth_eq]
         exact h.mem r
       · cases t
   | saved d =>
-    simp only [trans, bind, Option.bind_eq_some_iff, Option.some.injEq] at t; obtain ⟨q, hq, rfl⟩ := t
-    have l := X.lay; have l2 := l.sp; have l3 := l.ret; have := h.sp
-    obtain ⟨p, r⟩ := h.mr.sav X' (a := v.ea (spOp (L.sp + L.ret))) (by rw [sp_ea h X (by omega)]; omega)
-    refine ⟨_, by simp only [vexec, exec, readSrc, State.load64, p, ite_true]; rfl, h.set hq ?_⟩
-    simp only [Mem.readW, BitVec.setWidth_eq]; exact r
+    simp only [trans] at t; split at t
+    · next c =>
+      untr ⟨q, hq, rfl⟩
+      have l := X.lay; have l2 := l.sp; have l3 := l.ret; have := h.sp
+      obtain ⟨p, r⟩ := h.mr.sav X' c (a := v.ea (spOp (L.sp + L.ret))) (by rw [sp_ea h X (by omega)]; omega)
+      refine ⟨_, by simp only [vexec, exec, readSrc, State.load64, p, ite_true]; rfl, h.set hq ?_⟩
+      simp only [Mem.readW, BitVec.setWidth_eq]; exact r
+    · cases t
   | neg d n =>
     simp only [trans] at t; split at t
     · next e =>

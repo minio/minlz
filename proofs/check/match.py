@@ -50,9 +50,9 @@ class Arm64:
             op,r=c.split(',')
             if w&0xff00001f!=dict(cbz=0xb4000000,cbnz=0xb5000000)[op]|int(r): raise bad
             s.used.add(a); return a+4*s.sx(w>>5&0x7ffff,19)
-        if c[0]=='t':   # TBZ and TBNZ of bit 0
-            op,r=c.split(',')
-            if w&0xfff8001f!=dict(tbz=0x36000000,tbnz=0x37000000)[op]|int(r): raise bad
+        if c[0]=='t':   # TBZ and TBNZ, whose bit number is in b5:b40
+            op,r,k=c.split(','); k=int(k)
+            if w&0xfff8001f!=dict(tbz=0x36000000,tbnz=0x37000000)[op]|int(r)|(k>>5)<<31|(k&31)<<19: raise bad
             s.used.add(a); return a+4*s.sx(w>>5&0x3fff,14)
         if w>>24!=0x54 or w&31!=int(c): raise bad
         s.used.add(a); return a+4*s.sx(w>>5&0x7ffff,19)

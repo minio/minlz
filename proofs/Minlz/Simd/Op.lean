@@ -136,4 +136,13 @@ theorem go_le (c : Chunk) (k n : Nat) (p : Pos) : Le p (go c k n p) := by
   | succ n ih =>
     have a := adv_le c (c.tok k).toNat p; have b := ih (k + 1) (adv c (c.tok k).toNat p)
     exact ⟨Nat.le_trans a.ll b.ll, Nat.le_trans a.sym b.sym, Nat.le_trans a.esc b.esc, Nat.le_trans a.bit b.bit, Nat.le_trans a.lit b.lit, Nat.le_trans a.len b.len⟩
+/-- One more operation, at the end. -/
+theorem go_add (c : Chunk) (k a n : Nat) (p : Pos) : go c k (a + n) p = go c (k + a) n (go c k a p) := by
+  induction a generalizing k p with
+  | zero => simp [go]
+  | succ a ih => rw [Nat.add_right_comm, go, ih, go]; congr 1; omega
+theorem go_snoc (c : Chunk) (k n : Nat) (p : Pos) : go c k (n + 1) p = adv c (c.tok (k + n)).toNat (go c k n p) := by
+  induction n generalizing k p with
+  | zero => rfl
+  | succ n ih => rw [go, ih, show k + 1 + n = k + (n + 1) by omega]; rfl
 end Minlz.Simd

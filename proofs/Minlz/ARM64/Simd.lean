@@ -1,7 +1,7 @@
-import Minlz.Simd.Abi
-import Minlz.Simd.ARM64.Whole
+import Minlz.Simd.RunAbi
+import Minlz.Simd.ARM64.Entry
 import Minlz.ARM64.Cpu
-/-! The batched NEON loops that run the operations of SIMD blocks, proved on Verified Garbage's arm64 machine. -/
+/-! The batched NEON loops that run the operations of SIMD blocks, and those that also check the room for them, proved on Verified Garbage's arm64 machine. -/
 namespace Minlz.ARM64
 open Minlz.Asm Minlz.Simd
 open VG (Mem Addr)
@@ -18,7 +18,18 @@ instance (off : Nat → Nat) (pat : Nat → Nat → Nat) : Decidable (TabOk off 
 def Tables (mem : Mem) (off pat : Addr) : Prop :=
   TabOk (fun s => (mem.readW (off + BitVec.ofNat 64 (8 * s)) 64).toNat) (fun r j => (mem (pat + BitVec.ofNat 64 (32 * r + j))).toNat)
 
-theorem simd_all (a : Call) (d : Bool) : link.Whole (lay a 8 16 simdSym) (Simd.ARM64.code a.flat d) := by
+/-- The tables, as the proof's machine reads them. -/
+theorem Tables.tabs {mem : Mem} {off pat P dst st : Addr} {dlen : Nat} {src x : Addr × Nat} {bufs : List (Addr × Nat)} (T : Tables mem off pat) :
+    Simd.ARM64.Tabs (worldOf mem P dst dlen st src bufs [(off, 2048), (pat, 1056)] x) (flat mem) := by
+  have rd : ∀ i, le (flat mem) ((worldOf mem P dst dlen st src bufs [(off, 2048), (pat, 1056)] x).glob 0 + i) 8 = (mem.readW (off + BitVec.ofNat 64 i) 64).toNat := fun i => by
+    rw [Mem.readW, BitVec.setWidth_eq]; exact tab_le (b := (off, 2048)) rfl _ _
+  have r0 : ∀ {i w}, i + w ≤ 2048 → (worldOf mem P dst dlen st src bufs [(off, 2048), (pat, 1056)] x).ro ((worldOf mem P dst dlen st src bufs [(off, 2048), (pat, 1056)] x).glob 0 + i) w :=
+    fun h => tab_ro (b := (off, 2048)) rfl h
+  have r1 : ∀ {i w}, i + w ≤ 1056 → (worldOf mem P dst dlen st src bufs [(off, 2048), (pat, 1056)] x).ro ((worldOf mem P dst dlen st src bufs [(off, 2048), (pat, 1056)] x).glob 1 + i) w :=
+    fun h => tab_ro (b := (pat, 1056)) rfl h
+  refine ⟨fun _ _ => r0 (by omega), (rd 0).trans T.1, fun s x y => (rd _).trans (T.2.1 s (by omega) x), fun _ _ => r1 (by omega), fun r j hr hj => ?_⟩
+  rw [Nat.add_assoc, tab_byte (b := (pat, 1056)) rfl]; exact T.2.2 r (by omega) j hj
+theorem simd_all (a : Call) (d : Bool) : link.Whole (lay a 8 16 simdSym) (Simd.ARM64.code false a.flat d) := by
   simp only [lay, Call.size]
   generalize a.flat = f
   intro l; cases f <;> cases d <;> cases l <;> first | decide +kernel | (next o => cases o <;> first | decide +kernel | (next i => revert i; decide +kernel))
@@ -27,17 +38,21 @@ theorem simd_all (a : Call) (d : Bool) : link.Whole (lay a 8 16 simdSym) (Simd.A
 loop returns, no instruction having faulted, and there `Done` holds. There is no frame, so the arguments begin at 8(SP). -/
 theorem simdExecBatch_vg (v : cpu.State) (a : Call) (p : Pre v.mem v.rd v.wr (cpu.sp v + 8) a [(v.syms "simdOffTabNEON", 2048), (v.syms "simdPermTabNEON", 1056)])
     (T : Tables v.mem (v.syms "simdOffTabNEON") (v.syms "simdPermTabNEON")) (hsp : (cpu.sp v).toNat + 8 < 2 ^ 64) :
-    cpu.Runs (lay a 8 16 simdSym) (Simd.ARM64.code a.flat a.delta) (fun t => Done v.mem (cpu.mem t) (cpu.sp v + 8) a ∧ cpu.Kept v t) .entry v :=
-by
-  have rd : ∀ i, le (flat v.mem) ((world v.mem (cpu.sp v + 8) a [(v.syms "simdOffTabNEON", 2048), (v.syms "simdPermTabNEON", 1056)]).glob 0 + i) 8 =
-      (v.mem.readW (v.syms "simdOffTabNEON" + BitVec.ofNat 64 i) 64).toNat := fun i => by
-    rw [Mem.readW, BitVec.setWidth_eq]; exact tab_le (k := 0) rfl _ _
-  have T' : Simd.ARM64.Tabs (world v.mem (cpu.sp v + 8) a [(v.syms "simdOffTabNEON", 2048), (v.syms "simdPermTabNEON", 1056)]) (flat v.mem) := by
-    refine ⟨fun _ _ => tab_ro (k := 0) rfl (by omega), ?_, fun s x y => ?_, fun _ _ => tab_ro (k := 1) rfl (by omega), fun r j hr hj => ?_⟩
-    · exact (rd 0).trans T.1
-    · exact (rd _).trans (T.2.1 s (by omega) x)
-    · rw [Nat.add_assoc, tab_byte (k := 1) rfl]; exact T.2.2 r (by omega) j hj
-  exact p.runs link (simd_all a _) hsp (fun | 0, _, h => by cases h; rfl | 1, _, h => by cases h; rfl)
-    (Simd.ARM64.run p.env (has a v.mem) T' p.args p.sound' rfl rfl ⟨rfl, rfl, rfl⟩ rfl p.bit p.st)
+    cpu.Runs (lay a 8 16 simdSym) (Simd.ARM64.code false a.flat a.delta) (fun t => Done v.mem (cpu.mem t) (cpu.sp v + 8) a ∧ cpu.Kept v t) .entry v :=
+  p.runs link (simd_all a _) hsp (fun | 0, _, h => by cases h; rfl | 1, _, h => by cases h; rfl)
+    (Simd.ARM64.run p.env (has a v.mem) T.tabs p.args p.sound' rfl rfl ⟨rfl, rfl, rfl⟩ rfl p.bit p.st)
 #print axioms simdExecBatch_vg
+
+theorem run_all (f d : Bool) : link.Whole (Run.lay 8 16 simdSym) (Simd.ARM64.code true f d) := by
+  intro l; cases f <;> cases d <;> cases l <;> first | decide +kernel | (next o => cases o <;> first | decide +kernel | (next i => revert i; decide +kernel))
+
+/-- **minlz's `simdRunNEON`, `simdRunDeltaNEON`, `simdRunFlatNEON` and `simdRunFlatDeltaNEON` are right on Verified Garbage's machine.** They find
+out themselves whether the slices have room for the operations. From any state that `Run.Pre` and `Tables` allow, a loop returns, no instruction
+having faulted, and there `Run.Done` holds. -/
+theorem simdRun_vg (v : cpu.State) (a : Run.Call) (p : Run.Pre v.mem v.rd v.wr (cpu.sp v + 8) a [(v.syms "simdOffTabNEON", 2048), (v.syms "simdPermTabNEON", 1056)])
+    (T : Tables v.mem (v.syms "simdOffTabNEON") (v.syms "simdPermTabNEON")) (hsp : (cpu.sp v).toNat + 8 < 2 ^ 64) :
+    cpu.Runs (Run.lay 8 16 simdSym) (Simd.ARM64.code true a.flat a.delta) (fun t => Run.Done v.mem (cpu.mem t) (cpu.sp v + 8) a ∧ cpu.Kept v t) .entry v :=
+  p.runs link (run_all _ _) hsp (fun | 0, _, h => by cases h; rfl | 1, _, h => by cases h; rfl)
+    (Simd.ARM64.room_ok p.env T.tabs p.counted' p.zero' p.k0)
+#print axioms simdRun_vg
 end Minlz.ARM64

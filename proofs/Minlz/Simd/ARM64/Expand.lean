@@ -65,10 +65,6 @@ theorem exp_ok (b : Nat → Nat) (hb : ∀ j, j < 8 → b j ≤ 1) : let t := pk
   dsimp only; rw [cnt_congr j fun i hi => e i (by omega)]; simp only [e j hj]
 
 /-! ### The positions of 8 operations -/
-theorem go_succ (c : Chunk) (k n : Nat) (p : Pos) : go c k (n + 1) p = adv c (c.tok (k + n)).toNat (go c k n p) := by
-  induction n generalizing k p with
-  | zero => rfl
-  | succ n ih => rw [go, ih, go, Nat.add_right_comm, Nat.add_assoc]
 /-- What is read as the code of the offset: 0 if the offset is the last one. -/
 def esy (c : Chunk) (t : Nat) (p : Pos) : Nat := if t % 2 = 1 then 0 else (c.sym p.sym).toNat
 theorem go_cnt (c : Chunk) (k : Nat) (p : Pos) (j : Nat) : (go c k j p).ll = p.ll + cnt (fun j => (c.tok (k + j)).toNat / 2 % 2) j ∧
@@ -76,7 +72,7 @@ theorem go_cnt (c : Chunk) (k : Nat) (p : Pos) (j : Nat) : (go c k j p).ll = p.l
   induction j with
   | zero => exact ⟨rfl, rfl⟩
   | succ j ih =>
-    rw [go_succ]; simp only [adv, cnt, ih.1, ih.2]
+    rw [go_snoc]; simp only [adv, cnt, ih.1, ih.2]
     refine ⟨by omega, ?_⟩
     split <;> omega
 /-- The two numbers with a byte for each operation from `k` on. -/
@@ -111,7 +107,7 @@ def expI : L := [.i (.shr .q .t1 .r15 1), .i (.and .q .t1 .t1 (.g 3)), .i (.mul 
   .i (.orl .r14 .r14 .t1 7), .i (.movxr (.v 4) .r14), .i (.ldd (.v 5) ⟨(.g 0), none, 0, 0, .x1⟩), .i (.tbl8 (.v 4) (.v 5) (.v 4)), .i (.movrx (.g 2) (.v 4)),
   .i (.addr (.g 0) (.g 0) .t2 56)]
 
-variable {W : World} {A : Adrs} {N : Nat} {F : Pos} {m0 : Nat → Byte} {Q : St → Prop} {c' : L} {f d : Bool} {c : Chunk}
+variable {W : World} {A : Adrs} {N : Nat} {F : Pos} {m0 : Nat → Byte} {Q : St → Prop} {c' : L} {ρ f d : Bool} {c : Chunk}
 /-- What is picked, by the numbers of `exp_ok`, from 8 bytes at `a`. -/
 theorem pick {m : Nat → Byte} {b : Nat → Nat} {a r j : Nat} (hj : j < 8) (hr : bt r j = if b j = 1 then cnt b j else 128 + cnt b j) (h8 : b j = 1 → cnt b j < 8) :
     (if j < 8 ∧ (if j < 8 then byteOf r j else 0).toNat < 16 then if (if j < 8 then byteOf r j else 0).toNat < 8 then m (a + (if j < 8 then byteOf r j else 0).toNat) else 0 else 0) =
@@ -149,7 +145,7 @@ def halfI (g : R) (b : R) (x y : X) : L := [.i (.mul .t2 .t1 (.g 3)), .i (.sub .
   .i (.orl .r14 .r14 .t1 7), .i (.movxr x .r14), .i (.ldd y ⟨b, none, 0, 0, .x1⟩), .i (.tbl8 x y x), .i (.movrx g x), .i (.addr b b .t2 56)]
 theorem half1 {b : Nat → Nat} {T U V X R a : Nat} {s : St} (E : Env W A N F) (h : Hf b T U V X R) (h1 : s.t1 = T) (h3 : s.g 3 = ones) (hb : s.bx = a) (ro : W.ro a 8)
     (g : ∀ u, Frm s u → u.r15 = s.r15 → u.bx = a + V → u.g 0 = s.g 0 → u.g 2 = s.g 2 → (∀ j, j < 8 → bt (u.g 1) j = if b j = 1 then (s.m (a + cnt b j)).toNat else 0) →
-      Run (code f d) W Q c' u) : Run (code f d) W Q (halfI (.g 1) .bx (.v 2) (.v 3) ++ c') s := by
+      Run (code ρ f d) W Q c' u) : Run (code ρ f d) W Q (halfI (.g 1) .bx (.v 2) (.v 3) ++ c') s := by
   have ba := E.bnd ro (by decide)
   obtain ⟨hu, le, lt, hx, hr, hv, hn, hbt⟩ := h
   unfold halfI; simp only [List.cons_append, List.nil_append]
@@ -168,7 +164,7 @@ theorem half1 {b : Nat → Nat} {T U V X R a : Nat} {s : St} (E : Env W A N F) (
   split <;> rfl
 theorem half2 {b : Nat → Nat} {T U V X R a : Nat} {s : St} (E : Env W A N F) (h : Hf b T U V X R) (h1 : s.t1 = T) (h3 : s.g 3 = ones) (hb : s.g 0 = a) (ro : W.ro a 8)
     (g : ∀ u, Frm s u → u.r15 = s.r15 → u.g 0 = a + V → u.bx = s.bx → u.g 1 = s.g 1 → (∀ j, j < 8 → bt (u.g 2) j = if b j = 1 then (s.m (a + cnt b j)).toNat else 0) →
-      Run (code f d) W Q c' u) : Run (code f d) W Q (halfI (.g 2) (.g 0) (.v 4) (.v 5) ++ c') s := by
+      Run (code ρ f d) W Q c' u) : Run (code ρ f d) W Q (halfI (.g 2) (.g 0) (.v 4) (.v 5) ++ c') s := by
   have ba := E.bnd ro (by decide)
   obtain ⟨hu, le, lt, hx, hr, hv, hn, hbt⟩ := h
   unfold halfI; simp only [List.cons_append, List.nil_append]
@@ -187,8 +183,8 @@ theorem half2 {b : Nat → Nat} {T U V X R a : Nat} {s : St} (E : Env W A N F) (
   split <;> rfl
 theorem expand_ok {k : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c) (hll : p.ll ≤ F.ll) (hsym : p.sym ≤ F.sym) (hb : s.bx = A.ll + p.ll) (hg : s.g 0 = A.sym + p.sym)
     (h15 : ∀ j, j < 8 → bt s.r15 j = (c.tok (k + j)).toNat) (h3 : s.g 3 = ones) (K : Kept W m0 s.m)
-    (g : ∀ u, Frm s u → u.bx = A.ll + (go c k 8 p).ll → u.g 0 = A.sym + (go c k 8 p).sym → Exp c k p (u.g 1) (u.g 2) → Run (code f d) W Q c' u) :
-    Run (code f d) W Q (expI ++ c') s := by
+    (g : ∀ u, Frm s u → u.bx = A.ll + (go c k 8 p).ll → u.g 0 = A.sym + (go c k 8 p).sym → Exp c k p (u.g 1) (u.g 2) → Run (code ρ f d) W Q c' u) :
+    Run (code ρ f d) W Q (expI ++ c') s := by
   have r1 := E.ll (A.ll + p.ll) 8 (by omega) (by omega)
   have r2 := E.sym (A.sym + p.sym) 8 (by omega) (by omega)
   have b1 := E.bnd r1 (by decide); have b2 := E.bnd r2 (by decide)

@@ -274,6 +274,11 @@ theorem odds (f : Nat → Byte) (n : Nat) : total (· % 2) f n = total (one (· 
   induction n with
   | zero => rfl
   | succ n ih => simp only [total, ih, one, decide_eq_true_eq]; split <;> omega
+/-- An operation either has a new offset or repeats one. -/
+theorem evens (f : Nat → Byte) (n : Nat) : total (one (· % 2 = 0)) f n + total (one (· % 2 = 1)) f n = n := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simp only [total, one, decide_eq_true_eq] at *; split <;> split <;> omega
 theorem mono {Lab : Type} {code : Lab → List (Ln Lab)} {P P' : St → Prop} (hp : ∀ t, P t → P' t) {c s} (h : Run code W P c s) : Run code W P' c s := by
   induction h with
   | ret h => exact .ret (hp _ h)
@@ -302,7 +307,7 @@ theorem Wide.zero (h : ∀ j, j < 16 → y j = 0) : Wide g f a 0 y := by
   exact ⟨by rw [tot, sum_zero e]; simp, fun k hk => by rw [e k hk]; omega⟩
 theorem Narrow.zero (h : ∀ j, j < 16 → y j = 0) : Narrow g c f a 0 y :=
   ⟨by rw [sum_zero fun j hj => by rw [h j hj]; rfl]; simp, fun j hj => by rw [h j hj]; exact Nat.zero_le _⟩
-theorem Wide.step (h : Wide g f a i y) (e : ∀ j, j < 16 → (x j).toNat = g (f (16 * (a + i) + j)).toNat) (hi : i < 126) :
+theorem Wide.step (h : Wide g f a i y) (e : ∀ j, j < 16 → (x j).toNat = g (f (16 * (a + i) + j)).toNat) (hi : i < 127) :
     Wide g f a (i + 1) (fun j => if j < 16 then Vop.op (fun j => if j < 16 then Vop.op y x .addwl j else 0) x .addwh j else 0) := by
   obtain ⟨p, q⟩ := tot_wide (x := y) (y := x) (b := 510 * i) h.2 (by omega)
   have k : ∀ j, j < 16 → (fun j => if j < 16 then Vop.op (fun j => if j < 16 then Vop.op y x .addwl j else 0) x .addwh j else 0) j =
@@ -324,7 +329,7 @@ theorem sub_mask {a : Byte} {p : Prop} [Decidable p] (h : a.toNat < 255) : (a - 
   · rw [BitVec.toNat_sub, show (255 : Byte).toNat = 255 from rfl]; omega
   · simp
 /-- `UADDLV`, and the move of its result to a register. -/
-theorem Wide.out (h : Wide g f a i y) (hi : i ≤ 126) : lane 4 (fun j => if j < 2 * 2 then byteOf (sum (lane 2 y) (16 / 2)) j else 0) 0 + total g f (16 * a) = total g f (16 * (a + i)) := by
+theorem Wide.out (h : Wide g f a i y) (hi : i ≤ 127) : lane 4 (fun j => if j < 2 * 2 then byteOf (sum (lane 2 y) (16 / 2)) j else 0) 0 + total g f (16 * a) = total g f (16 * (a + i)) := by
   have b := sum_le (h := lane 2 y) (n := 8) h.2
   rw [← h.1, lane, le_of (v := tot 2 8 y) fun j hj => by rw [Nat.mul_zero, Nat.zero_add, ite_eq_left (show j < 2 * 2 by omega)]; rfl]
   rw [show tot 2 8 y % 256 ^ 4 = tot 2 8 y from Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt b (by omega))]

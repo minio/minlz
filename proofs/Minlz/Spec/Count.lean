@@ -46,4 +46,50 @@ def Counts (x : Form) (f : Nat → Byte) (n : Nat) (r : Nat → Nat) (ok : Nat) 
   | .ll => r 0 = total id f n ∧ r 1 = total (one (· = 33)) f n ∧ ok = if LLOk f n then 1 else 0
   /- The raw bits of all symbols. -/
   | .off => (if x.two then r 0 + r 1 = n + total symBits f n else r 0 = total symBits f n) ∧ ok = if SymOk f n then 1 else 0
+
+/-! ### Counts that stay with a chunk
+Newer functions for arm64 take Go's record of a chunk. Each counts all that one stream has for the operations, and leaves the numbers in the
+record, for a loop that checks the room itself. A record is seen here as numbers of 8 bytes, by their offsets in it. -/
+/-- The functions, in the order in which they are called. -/
+inductive Part | tok | ll | off | esc
+  deriving Repr, DecidableEq
+/-- Where the record has the address of the stream. Its length follows. -/
+def Part.at : Part → Nat | .tok => 0 | .ll => 24 | .off => 48 | .esc => 72
+/-- How many bytes of the stream to count: all tokens, and of the others what the counts before say. -/
+def Part.need : Part → Nat | .tok => 8 | .ll => 168 | .off => 176 | .esc => 184
+/-- The number that says which streams have been counted, at 224, before each function. -/
+def Part.before : Part → Nat | .tok => 0 | .ll => 1 | .off => 3 | .esc => 7
+/-- The numbers that a function sets. -/
+def Part.sets : Part → List Nat | .tok => [160, 168, 176, 184, 224] | .ll => [184, 192, 200, 224] | .off => [216, 224] | .esc => [208, 224]
+/-- What the numbers of the record become, from `r` to `r'`, for the stream `f` of `n` bytes that a function counts. -/
+def Tally (f : Nat → Byte) (n : Nat) (r r' : Nat → Nat) : Part → Prop
+  /- The match length codes added up, how many operations have literals, how many have a new offset, and how many the code 33. -/
+  | .tok => r' 160 = total (· / 4) f n ∧ r' 168 = total (one (· / 2 % 2 = 1)) f n ∧ r' 176 = total (one (· % 2 = 0)) f n ∧
+      (TokOk f n → r' 184 = total (one (· / 4 = 33)) f n) ∧ r' 224 = if TokOk f n then 1 else 0
+  /- The literal lengths added up, and how many are 33, which is also added to the escapes so far. -/
+  | .ll => r' 200 = total id f n ∧ r' 192 = total (one (· = 33)) f n ∧ r' 184 = (r 184 + total (one (· = 33)) f n) % 2 ^ 64 ∧
+      r' 224 = if LLOk f n then 3 else 0
+  /- The raw bits of the offset symbols. -/
+  | .off => r' 216 = total symBits f n ∧ r' 224 = if SymOk f n then 7 else 0
+  /- The escapes added up. -/
+  | .esc => r' 208 = total id f n ∧ r' 224 = 15
+
+/-! ### What a loop knows that has all the counts -/
+/-- What the record says, seen as numbers by their offsets, when all of `n` operations are counted and all of their values are valid. -/
+structure Counted (c : Chunk) (n : Nat) (r : Nat → Nat) : Prop where
+  valid : TokOk c.tok n ∧ LLOk c.ll (r 168) ∧ SymOk c.sym (r 176)
+  out : r 160 = total (· / 4) c.tok n
+  lit : r 168 = total (one (· / 2 % 2 = 1)) c.tok n
+  off : r 176 = total (one (· % 2 = 0)) c.tok n
+  esc : r 184 = total (one (· / 4 = 33)) c.tok n + total (one (· = 33)) c.ll (r 168)
+  llEsc : r 192 = total (one (· = 33)) c.ll (r 168)
+  sumLL : r 200 = total id c.ll (r 168)
+  sumEsc : r 208 = total id c.esc (r 184)
+  bits : r 216 = total symBits c.sym (r 176)
+
+/-- The operations of a chunk from operation `k` on. -/
+def Chunk.from (c : Chunk) (k : Nat) : Chunk := { c with tok := fun i => c.tok (k + i) }
+/-- The start of a chunk, and the position of operation `k` in the streams, with `len` bytes output, `lit` literals read, and the repeat offset `last`. -/
+def nil : Pos := { ll := 0, sym := 0, esc := 0, bit := 0, lit := 0, last := 1, len := 0 }
+def start (c : Chunk) (k len lit last : Nat) : Pos := { go c 0 k nil with len, lit, last }
 end Minlz.Simd

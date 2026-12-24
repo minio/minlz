@@ -171,7 +171,7 @@ theorem done_ok {bit : Nat} {p : Pos} (E : Env W A N (go c 0 N p)) (G : Args W A
   have bl := E.bnd (E.lit (A.lit + (go c 0 N p).lit) 64 (by omega) (by omega)) (by decide)
   have a8 := G.st; have a1 := G.lit
   generalize hF : go c 0 N p = F at *
-  have fin := fun m => o.fin (m := m) (by rw [hF]; exact E) K (by rw [hF]; exact hl)
+  have fin := fun m => o.fin (m := m) st ap (by rw [hF]; omega) (by rw [hF]; omega) K (by rw [hF]; exact hl)
   rw [hF] at fin
   rw [show code f d e .done = code f false false .done by cases f <;> cases d <;> cases e <;> rfl]
   cases f <;>

@@ -4,7 +4,7 @@ namespace Minlz.Simd.ARM64
 open Minlz.Asm
 set_option maxHeartbeats 1000000
 set_option linter.unusedSimpArgs false
-variable {W : World} {A : Adrs} {N : Nat} {F : Pos} {m0 : Nat → Byte} {Q : St → Prop} {f d : Bool} {c : Chunk} {o : O} {b : St}
+variable {W : World} {A : Adrs} {N : Nat} {F : Pos} {m0 : Nat → Byte} {Q : St → Prop} {ρ f d : Bool} {c : Chunk} {o : O} {b : St}
 
 /-- What an operation leaves of the registers that it does not own. -/
 structure Aft (o : O) (b b' : St) : Prop where
@@ -17,11 +17,11 @@ structure Aft (o : O) (b b' : St) : Prop where
   g : b'.g = b.g
 
 /-- One operation, up to where the length of its match is added. -/
-theorem op_ok {k bit : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c) (T : Tabs W m0) (G : Args W A N f bit) (hf : c.flat = f) (hd : c.delta = d)
+theorem op_ok {k : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c) (T : Tabs W m0) (hs : f = false → W.args 8 = W.tlo) (hf : c.flat = f) (hd : c.delta = d)
     (C : Cur c N F k p) (h32 : f = true → 32 ≤ p.len) (hc : f = true → d = true → b.g 4 = 32) (S : At W A b m0 d p s) (hi : In N o k 0) (V : Win c N o k p b) (hr : Rw c o p.bit b.r9)
     (g : ∀ b' v, Aft o b b' → Rw' c o (adv c (c.tok k).toNat p).bit b'.r9 → Regs W A b' { offd c (c.tok k).toNat p with esc := (matchLen c (c.tok k).toNat p).2 } v →
-      v.r13 / 2 ^ 2 = (matchLen c (c.tok k).toNat p).1 → Kept W m0 v.m → Opd W c (c.tok k).toNat p s.m v.m → Run (code f d) W Q (code f d (.next o)) v) :
-    Run (code f d) W Q (code f d (.op o)) s := by
+      v.r13 / 2 ^ 2 = (matchLen c (c.tok k).toNat p).1 → Kept W m0 v.m → Opd W c (c.tok k).toNat p s.m v.m → Run (code ρ f d) W Q (code ρ f d (.next o)) v) :
+    Run (code ρ f d) W Q (code ρ f d (.op o)) s := by
   have v0 := V.tok 0 hi; have v1 := V.ll 0 hi; have v2 := V.sym 0 hi
   simp only [Nat.add_zero, go] at v0 v1 v2
   refine start_ok E H T C rfl S hd hf h32 hc v0 v1 fun u R r13 r14 P => ?_
@@ -30,14 +30,10 @@ theorem op_ok {k bit : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c
   have room := E.room
   have K := S.K.trans (P.kept (by omega) (Nat.le_refl _))
   refine off_ok E H T C rfl r13 R r14 K (by rw [R.f4]; exact v2) (by rw [R.r9]; exact hr) fun b' v X hr' R' v13 em => ?_
-  refine match_ok E H T C rfl G hf h32 S.last (fun w R2 w13 K' o' => ?_) v R' v13 (em ▸ P.litd (Nat.le_refl _)) (em ▸ K) (em ▸ E.bad P (by omega) (Nat.le_refl _))
+  refine match_ok E H T C rfl hs hf h32 S.last (fun w R2 w13 K' o' => ?_) v R' v13 (em ▸ P.litd (Nat.le_refl _)) (em ▸ K) (em ▸ E.bad P (by omega) (Nat.le_refl _))
   exact g b' w ⟨X.dx, X.bx, X.r8, X.f0, X.f1, X.f4, X.g⟩ hr' R2 w13 K' o'
 
 /-! ### Several operations -/
-theorem go_add (c : Chunk) (k a n : Nat) (p : Pos) : go c k (a + n) p = go c (k + a) n (go c k a p) := by
-  induction a generalizing k p with
-  | zero => simp [go]
-  | succ a ih => rw [Nat.add_right_comm, go, ih, go]; congr 1; omega
 theorem run_add (c : Chunk) (k a n : Nat) (p : Pos) (out : Bytes) : Simd.run c k (a + n) p out = (Simd.run c k a p out).bind (Simd.run c (k + a) n (go c k a p)) := by
   induction a generalizing k p out with
   | zero => simp [go, Simd.run]
@@ -95,18 +91,18 @@ theorem next_regs8 {t x : Nat} {p : Pos} {v : St} (R : Regs W A b { offd c t p w
   exact ⟨ax, cx, si, di, rfl, r11, r12, f2, f3, dx, bx, rfl, r9, f0, f1, f4, hg⟩
 
 /-- `n + 1` operations of eight, up to the last. -/
-theorem batch_ok {bit : Nat} (E : Env W A N F) (H : A.Has m0 c) (T : Tabs W m0) (G : Args W A N f bit) (hf : c.flat = f) (hd : c.delta = d) (n : Nat) :
+theorem batch_ok (E : Env W A N F) (H : A.Has m0 c) (T : Tabs W m0) (hs : f = false → W.args 8 = W.tlo) (hf : c.flat = f) (hd : c.delta = d) (n : Nat) :
     ∀ (o : O) (k : Nat) (p : Pos) (b s : St), o ≠ .t → o.num + (n + 1) = 8 → k + (n + 1) ≤ N → Goods c k (n + 1) p → Le (go c k (n + 1) p) F → (f = true → 32 ≤ p.len) →
     (f = true → d = true → b.g 4 = 32) → At W A b m0 d p s → Win c N o k p b → Rw c o p.bit b.r9 →
-    (∀ b' v, b'.dx = b.dx → b'.bx = b.bx → b'.r8 = b.r8 → b'.g = b.g → At W A b' m0 d (go c k (n + 1) p) v → Opds W c k (n + 1) p s.m v.m → Run (code f d) W Q (code f d .loop) v) →
-    Run (code f d) W Q (code f d (.op o)) s := by
+    (∀ b' v, b'.dx = b.dx → b'.bx = b.bx → b'.r8 = b.r8 → b'.g = b.g → At W A b' m0 d (go c k (n + 1) p) v → Opds W c k (n + 1) p s.m v.m → Run (code ρ f d) W Q (code ρ f d .loop) v) →
+    Run (code ρ f d) W Q (code ρ f d (.op o)) s := by
   have top := E.top; have room := E.room
   induction n with
   | zero =>
     intro o k p b s ho hn hk hg hF h32 hc S V hr g
     have g0 := hg 0 (by omega)
     have C : Cur c N F k p := ⟨by omega, g0.1, hF, g0.2⟩
-    refine op_ok E H T G hf hd C h32 hc S (by cases o <;> simp only [In] <;> first | omega | exact absurd rfl ho) V hr fun b' v X hr' R v13 K o' => ?_
+    refine op_ok E H T hs hf hd C h32 hc S (by cases o <;> simp only [In] <;> first | omega | exact absurd rfl ho) V hr fun b' v X hr' R v13 K o' => ?_
     have l4 := C.le.len; simp only [adv] at l4
     have r10 := R.r10; dsimp only [offd, litd] at r10
     have lp : 0 < (adv c (c.tok k).toNat p).len := len_pos g0.1 g0.2
@@ -125,13 +121,13 @@ theorem batch_ok {bit : Nat} (E : Env W A N F) (H : A.Has m0 c) (T : Tabs W m0) 
     have hF' : Le (go c (k + 1) (n + 1) (adv c (c.tok k).toNat p)) F := hF
     have C : Cur c N F k p := ⟨by omega, g0.1, ⟨Nat.le_trans l'.ll hF'.ll, Nat.le_trans l'.sym hF'.sym, Nat.le_trans l'.esc hF'.esc, Nat.le_trans l'.bit hF'.bit, Nat.le_trans l'.lit hF'.lit,
       Nat.le_trans l'.len hF'.len⟩, g0.2⟩
-    refine op_ok E H T G hf hd C h32 hc S (by cases o <;> simp only [In] <;> first | omega | exact absurd rfl ho) V hr fun b' v X hr' R v13 K o' => ?_
+    refine op_ok E H T hs hf hd C h32 hc S (by cases o <;> simp only [In] <;> first | omega | exact absurd rfl ho) V hr fun b' v X hr' R v13 K o' => ?_
     have l4 := C.le.len; simp only [adv] at l4
     have r10 := R.r10; dsimp only [offd, litd] at r10
     have lp : 0 < (adv c (c.tok k).toNat p).len := len_pos g0.1 g0.2
     have l := adv_le c (c.tok k).toNat p
     have fin : ∀ (o1 : O) (v' : St), o1 ≠ .t → o1.num = o.num + 1 → Rw c o1 (adv c (c.tok k).toNat p).bit b'.r9 → Regs W A b' (adv c (c.tok k).toNat p) v' → v'.m = v.m →
-        Run (code f d) W Q (code f d (.op o1)) v' := by
+        Run (code ρ f d) W Q (code ρ f d (.op o1)) v' := by
       intro o1 v' h1 h2 h3 R' em
       refine ih o1 (k + 1) _ b' v' h1 (by omega) (by omega) hg.tail hF' (fun x => Nat.le_trans (h32 x) l.len) (fun x y => by rw [X.g]; exact hc x y) ⟨R', em ▸ K, offset_lt C S.last, fun _ z => by omega⟩
         (V.next X (.inr ⟨ho, h1, h2⟩)) h3 fun b2 w w1 w2 w3 w4 S' o2 => ?_
@@ -150,18 +146,18 @@ theorem batch_ok {bit : Nat} (E : Env W A N F) (H : A.Has m0 c) (T : Tabs W m0) 
       exact .jmp (fin _ _ (by simp) (by simp only [O.num]; omega) (fun j h => by cases h) (next_regs R (by rw [r10, v13]; simp only [adv, Nat.add_assoc])) rfl)
 
 /-- The last `n + 1` operations. -/
-theorem tail_ok {bit : Nat} (E : Env W A N F) (H : A.Has m0 c) (T : Tabs W m0) (G : Args W A N f bit) (hf : c.flat = f) (hd : c.delta = d) (n : Nat) :
+theorem tail_ok (E : Env W A N F) (H : A.Has m0 c) (T : Tabs W m0) (hs : f = false → W.args 8 = W.tlo) (hf : c.flat = f) (hd : c.delta = d) (n : Nat) :
     ∀ (k : Nat) (p : Pos) (b s : St), k + (n + 1) = N → Goods c k (n + 1) p → F = go c k (n + 1) p → (f = true → 32 ≤ p.len) →
     (f = true → d = true → b.g 4 = 32) → b.r8 = n + 1 → n < 8 → At W A b m0 d p s → Win c N .t k p b →
-    (∀ b' v, At W A b' m0 d F v → Opds W c k (n + 1) p s.m v.m → Run (code f d) W Q (code f d .done) v) →
-    Run (code f d) W Q (code f d (.op .t)) s := by
+    (∀ b' v, At W A b' m0 d F v → Opds W c k (n + 1) p s.m v.m → Run (code ρ f d) W Q (code ρ f d .done) v) →
+    Run (code ρ f d) W Q (code ρ f d (.op .t)) s := by
   have top := E.top; have room := E.room
   induction n with
   | zero =>
     intro k p b s hk hg hF h32 hc h8 hn S V g
     have g0 := hg 0 (by omega)
     have C : Cur c N F k p := ⟨by omega, g0.1, hF ▸ go_le c (k + 1) 0 _, g0.2⟩
-    refine op_ok E H T G hf hd C h32 hc S (by simp only [In]; omega) V (fun _ h => by cases h) fun b' v X hr' R v13 K o' => ?_
+    refine op_ok E H T hs hf hd C h32 hc S (by simp only [In]; omega) V (fun _ h => by cases h) fun b' v X hr' R v13 K o' => ?_
     have l4 := C.le.len; simp only [adv] at l4
     have r10 := R.r10; dsimp only [offd, litd] at r10
     have lp : 0 < (adv c (c.tok k).toNat p).len := len_pos g0.1 g0.2
@@ -177,7 +173,7 @@ theorem tail_ok {bit : Nat} (E : Env W A N F) (H : A.Has m0 c) (T : Tabs W m0) (
     have g0 := hg 0 (by omega)
     have l := adv_le c (c.tok k).toNat p
     have C : Cur c N F k p := ⟨by omega, g0.1, hF ▸ go_le c (k + 1) (n + 1) _, g0.2⟩
-    refine op_ok E H T G hf hd C h32 hc S (by simp only [In]; omega) V (fun _ h => by cases h) fun b' v X hr' R v13 K o' => ?_
+    refine op_ok E H T hs hf hd C h32 hc S (by simp only [In]; omega) V (fun _ h => by cases h) fun b' v X hr' R v13 K o' => ?_
     have l4 := C.le.len; simp only [adv] at l4
     have r10 := R.r10; dsimp only [offd, litd] at r10
     have lp : 0 < (adv c (c.tok k).toNat p).len := len_pos g0.1 g0.2
@@ -211,10 +207,10 @@ theorem win_of {k : Nat} {p : Pos} {s : St} (h0 : ∀ j, j < 8 → bt s.f0 j = (
   · rw [h1]; exact (X j (by omega)).1
   · rw [h2]; exact (X j (by omega)).2
 
-theorem loop_ok {bit : Nat} (E : Env W A N F) (H : A.Has m0 c) (T : Tabs W m0) (G : Args W A N f bit) (hf : c.flat = f) (hd : c.delta = d)
+theorem loop_ok (E : Env W A N F) (H : A.Has m0 c) (T : Tabs W m0) (hs : f = false → W.args 8 = W.tlo) (hf : c.flat = f) (hd : c.delta = d)
     (n : Nat) : ∀ (k : Nat) (p : Pos) (s : St), k + n = N → Goods c k n p → F = go c k n p → (f = true → 32 ≤ p.len) → Lp W A c N f d m0 k p s →
-    (∀ b v, At W A b m0 d F v → Opds W c k n p s.m v.m → Run (code f d) W Q (code f d .done) v) →
-    Run (code f d) W Q (code f d .loop) s := by
+    (∀ b v, At W A b m0 d F v → Opds W c k n p s.m v.m → Run (code ρ f d) W Q (code ρ f d .done) v) →
+    Run (code ρ f d) W Q (code ρ f d .loop) s := by
   have top := E.top; have room := E.room
   have bt' := E.bnd (E.tok (A.tok + N) 8 (by omega) (by omega)) (by decide)
   induction n using Nat.strongRecOn with
@@ -239,7 +235,7 @@ theorem loop_ok {bit : Nat} (E : Env W A N F) (H : A.Has m0 c) (T : Tabs W m0) (
       xr (by rw [dx]; exact E.tok _ _ (by omega) (by omega))
       rw [dx]
       x1; x1
-      refine .jmp (tail_ok (n := n) E H T G hf hd k p _ _ hk hg hF h32 (by exact g4) (by dsimp only; omega) (by omega)
+      refine .jmp (tail_ok (n := n) E H T hs hf hd k p _ _ hk hg hF h32 (by exact g4) (by dsimp only; omega) (by omega)
         ⟨⟨ax, cx, si, di, r10, r11, r12, f2, f3, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, K, S.last, S.zero⟩ (win_of (fun j hj => tk k j (by omega) hj) rfl rfl m3 (.inr ⟨rfl, by omega⟩)) fun b' v S' o' => g b' v S' o')
   · obtain ⟨a, rfl⟩ : ∃ a, n = 8 + a := ⟨n - 8, by omega⟩
     obtain ⟨m1, m2, m3⟩ := more (by omega)
@@ -252,9 +248,9 @@ theorem loop_ok {bit : Nat} (E : Env W A N F) (H : A.Has m0 c) (T : Tabs W m0) (
     have fin : ∀ u : St, Regs W A u p u → u.m = s.m → (∀ j, j < 8 → bt u.f0 j = (c.tok (k + j)).toNat) → u.f1 = s.g 1 → u.f4 = s.g 2 → Exp c k p u.f1 u.f4 →
         u.dx = A.tok + (k + 8) → u.r8 = N - (k + 8) → u.g 3 = ones → (f = true → d = true → u.g 4 = 32) →
         (k + 8 < N → u.bx = A.ll + (go c (k + 8) 8 (go c k 8 p)).ll ∧ u.g 0 = A.sym + (go c (k + 8) 8 (go c k 8 p)).sym ∧ Exp c (k + 8) (go c k 8 p) (u.g 1) (u.g 2)) →
-        Run (code f d) W Q (code f d .batch) u := by
+        Run (code ρ f d) W Q (code ρ f d .batch) u := by
       intro u R' em u0 u1 u4 X udx u8 ug3 ug4 um
-      refine .jmp (batch_ok (n := 7) E H T G hf hd (.e 0) k p u u (by simp) (by simp [O.num]) (by omega) (Goods.low hg) hle h32 ug4 ⟨R', em ▸ K, S.last, em ▸ S.zero⟩ ?_ (fun _ h => by cases h) fun b' v w1 w2 w3 w4 S' o' => ?_)
+      refine .jmp (batch_ok (n := 7) E H T hs hf hd (.e 0) k p u u (by simp) (by simp [O.num]) (by omega) (Goods.low hg) hle h32 ug4 ⟨R', em ▸ K, S.last, em ▸ S.zero⟩ ?_ (fun _ h => by cases h) fun b' v w1 w2 w3 w4 S' o' => ?_)
       · refine ⟨fun j hj => ?_, fun j hj => ?_, fun j hj => ?_⟩ <;> simp only [In, O.num] at hj ⊢ <;> rw [show 2 * (0 : Fin 4).val + j = j from Nat.zero_add j] at *
         · exact u0 j hj
         · exact (X j hj).1
@@ -273,17 +269,16 @@ theorem loop_ok {bit : Nat} (E : Env W A N F) (H : A.Has m0 c) (T : Tabs W m0) (
           (fun j hj => by rw [X.f0]; exact tk k j (by omega) hj) X.f1 X.f4 (by rw [X.f1, X.f4]; exact m3) (by rw [X.dx]; dsimp only; omega) (by rw [X.r8]; dsimp only; omega) (X.g3.trans g3) (fun x y => X.g4.trans (g4 x y))
           fun _ => ⟨bx, g0, X'⟩)
 
-theorem done_ok {bit : Nat} {p : Pos} (E : Env W A N (go c 0 N p)) (G : Args W A N f bit) (s : St) (S : At W A b m0 d (go c 0 N p) s)
-    (o : Opds W c 0 N p m0 s.m) : Run (code f d) W (fun t => Final W c N p m0 t.m) (code f d .done) s := by
+/-- The end: `st` and the literals are arguments, in two places. -/
+theorem done_ok {p : Pos} (hst : W.thi = W.tlo + 32) (ap : W.hi ≤ W.tlo ∨ W.thi ≤ W.lo) (top : W.hi < 281474976710656 ∧ W.thi < 281474976710656)
+    (room : W.lo + (go c 0 N p).len ≤ W.hi) (bl : A.lit + (go c 0 N p).lit < W64) (a8 : W.args (if f && !ρ then 9 else 8) = W.tlo) (a1 : W.args (if ρ then 3 else 1) = A.lit)
+    (s : St) (S : At W A b m0 d (go c 0 N p) s) (o : Opds W c 0 N p m0 s.m) : Run (code ρ f d) W (fun t => Final W c N p m0 t.m) (code ρ f d .done) s := by
   obtain ⟨⟨ax, cx, _, _, r10, r11, _⟩, K, ⟨hl, _⟩, _⟩ := S
-  have top := E.top; have room := E.room; have st := E.st; have ap := E.apart
-  have bl := E.bnd (E.lit (A.lit + (go c 0 N p).lit) 64 (by omega) (by omega)) (by decide)
-  have a8 := G.st; have a1 := G.lit
-  have fin := fun m => o.fin (m := m) E K hl
+  have fin := fun m => o.fin (m := m) hst ap room ⟨by omega, by omega⟩ K hl
   generalize hF : go c 0 N p = F at *
-  rw [show code f d .done = code f false .done by cases f <;> cases d <;> rfl]
-  cases f <;>
-  · simp only [Bool.false_eq_true, ite_false, ite_true] at a8
+  rw [show code ρ f d .done = code ρ f false .done by cases ρ <;> cases f <;> cases d <;> rfl]
+  cases ρ <;> cases f <;>
+  · simp only [Bool.false_eq_true, Bool.not_false, Bool.not_true, Bool.and_true, Bool.and_false, ite_false, ite_true] at a8 a1
     uc
     iterate 2 x1
     rw [a8]
@@ -294,18 +289,43 @@ theorem done_ok {bit : Nat} {p : Pos} (E : Env W A N (go c 0 N p)) (G : Args W A
     dsimp only
     rw [show s.r10 - s.ax = F.len by omega, show s.cx - A.lit = F.lit by omega, r11]
 
+/-- From where the first tokens are read, with all registers set. -/
+theorem begin_ok {p : Pos} (E : Env W A N (go c 0 N p)) (H : A.Has m0 c) (T : Tabs W m0) (hs : f = false → W.args 8 = W.tlo) (a8 : W.args (if f && !ρ then 9 else 8) = W.tlo)
+    (a1 : W.args (if ρ then 3 else 1) = A.lit) (S : Sound c N p (m0 W.lo)) (hf : c.flat = f) (hd : c.delta = d)
+    (u : St) (R : Regs W A u p u) (em : u.m = m0) (udx : u.dx = A.tok) (ubx : u.bx = A.ll + p.ll) (ug0 : u.g 0 = A.sym + p.sym) (u8 : u.r8 = N)
+    (ug3 : u.g 3 = ones) (ug4 : f = true → d = true → u.g 4 = 32) :
+    Run (code ρ f d) W (fun t => Final W c N p m0 t.m) (.jcc (.z .r8) .done :: .i (.ld 8 .r15 ⟨.dx, none, 0, 0, .x1⟩) :: (expI ++ [.jmp .loop])) u := by
+  have l := go_le c 0 N p
+  have top := E.top; have room := E.room; have hst := E.st; have ap := E.apart
+  have bl := E.bnd (E.lit (A.lit + (go c 0 N p).lit) 64 (by omega) (by omega)) (by decide)
+  subst em
+  have S' : At W A u u.m d p u := ⟨R, fun _ _ _ => rfl, S.last, fun x z => S.zero (hd.trans x) z⟩
+  xj h
+  · have : N = 0 := by omega
+    subst this
+    exact done_ok (b := u) hst ap top (by omega) (by omega) a8 a1 u S' .nil
+  · have tr := E.tok A.tok 8 (by omega) (by omega)
+    have bt' := E.bnd tr (by decide)
+    xr (by rw [udx]; exact tr)
+    refine expand_ok (k := 0) (p := p) E H l.ll l.sym (by exact ubx) (by exact ug0) (fun j hj => ?_) ug3 S'.K fun v X bx g0 X' => ?_
+    · dsimp only; rw [bt_le hj, udx, Nat.zero_add, H.tok]
+    · refine .jmp (loop_ok E H T hs hf hd N 0 p v (by omega) S.goods rfl (fun x => S.flat (hf.trans x))
+        ⟨⟨⟨X.ax.trans R.ax, X.cx.trans R.cx, X.si.trans R.si, X.di.trans R.di, X.r10.trans R.r10, X.r11.trans R.r11, X.r12.trans R.r12, X.f2.trans R.f2, X.f3.trans R.f3, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+          X.m ▸ S'.K, S.last, by rw [X.m]; exact S'.zero⟩, X.dx.trans udx, X.r8.trans u8, X.g3.trans ug3, fun x y => X.g4.trans (ug4 x y), fun _ => ⟨bx, g0, X'⟩⟩
+        fun b w S2 o => done_ok hst ap top (by omega) (by omega) a8 a1 w S2 (by rw [X.m] at o; exact o))
+
 /-- Before the first tokens are read. -/
 def headI (f d : Bool) : L := [.i (.arg .ax (.p 0)), .i (.arg .cx (.p 1)), .i (.arg .dx (.p 2)), .i (.arg .bx (.p 3)), .i (.arg (.g 0) (.p 4)), .i (.arg .si (.p 5)), .i (.saved .di),
   .i (.arg .r8 (.p 7)), .i (.mov .q .r12 (.i 0)), .i (.arg .r9 (.p (if f then 9 else 8)))] ++ (if f then [.i (.arg .r12 (.p 8))] else []) ++
   [.i (.ld 8 .r10 ⟨.r9, none, 0, 0, .x1⟩), .i (.add .q .r10 .r10 (.r .ax)), .i (.ld 8 .r15 ⟨.r9, none, 8, 0, .x1⟩), .i (.add .q .cx .cx (.r .r15)),
   .i (.ld 8 .r11 ⟨.r9, none, 16, 0, .x1⟩), .i (.glob .f2 0), .i (.glob .f3 1), .i (.mov .q (.g 3) (.i 72340172838076673))] ++ (if f && d then [.i (.mov .q (.g 4) (.i 32))] else [])
-theorem entry_eq (f d) : code f d .entry = headI f d ++ (.jcc (.z .r8) .done :: .i (.ld 8 .r15 ⟨.dx, none, 0, 0, .x1⟩) :: (expI ++ [.jmp .loop])) := by cases f <;> cases d <;> rfl
+theorem entry_eq (f d) : code false f d .entry = headI f d ++ (.jcc (.z .r8) .done :: .i (.ld 8 .r15 ⟨.dx, none, 0, 0, .x1⟩) :: (expI ++ [.jmp .loop])) := by cases f <;> cases d <;> rfl
 
 /-- **The loops do the operations.** -/
 theorem run {bit : Nat} {p : Pos} (E : Env W A N (go c 0 N p)) (H : A.Has m0 c) (T : Tabs W m0) (G : Args W A N f bit) (S : Sound c N p (m0 W.lo)) (hf : c.flat = f) (hd : c.delta = d)
     (p0 : p.ll = 0 ∧ p.sym = 0 ∧ p.esc = 0) (hb : p.bit = bit) (b0 : f = false → bit = 0)
     (st : le m0 W.tlo 8 = p.len ∧ le m0 (W.tlo + 8) 8 = p.lit ∧ le m0 (W.tlo + 16) 8 = p.last)
-    (s : St) (hm : s.m = m0) (hrt : s.rt = A.esc) : Run (code f d) W (fun t => Final W c N p m0 t.m) (code f d .entry) s := by
+    (s : St) (hm : s.m = m0) (hrt : s.rt = A.esc) : Run (code false f d) W (fun t => Final W c N p m0 t.m) (code false f d .entry) s := by
   have l := go_le c 0 N p
   obtain ⟨p1, p2, p3⟩ := p0; obtain ⟨st1, st2, st3⟩ := st
   have top := E.top; have room := E.room; have hst := E.st; have ap := E.apart
@@ -313,22 +333,7 @@ theorem run {bit : Nat} {p : Pos} (E : Env W A N (go c 0 N p)) (H : A.Has m0 c) 
   have bt' := E.bnd (E.tok (A.tok + N) 8 (by omega) (by omega)) (by decide)
   have l1 := l.lit; have l2 := l.len
   subst hm
-  have fin : ∀ u : St, Regs W A u p u → u.m = s.m → u.dx = A.tok → u.bx = A.ll → u.g 0 = A.sym → u.r8 = N → u.g 3 = ones → (f = true → d = true → u.g 4 = 32) →
-      Run (code f d) W (fun t => Final W c N p s.m t.m) (.jcc (.z .r8) .done :: .i (.ld 8 .r15 ⟨.dx, none, 0, 0, .x1⟩) :: (expI ++ [.jmp .loop])) u := by
-    intro u R em udx ubx ug0 u8 ug3 ug4
-    have S' : At W A u s.m d p u := ⟨R, em ▸ fun _ _ _ => rfl, S.last, fun x z => em ▸ S.zero (hd.trans x) z⟩
-    xj h
-    · have : N = 0 := by omega
-      subst this
-      exact done_ok (b := u) E G u S' (em ▸ .nil)
-    · have tr := E.tok A.tok 8 (by omega) (by omega)
-      xr (by rw [udx]; exact tr)
-      refine expand_ok (k := 0) (p := p) E H l.ll l.sym (by exact ubx.trans (by rw [p1]; rfl)) (by exact ug0.trans (by rw [p2]; rfl)) (fun j hj => ?_) ug3 S'.K fun v X bx g0 X' => ?_
-      · dsimp only; rw [bt_le hj, udx, em, Nat.zero_add, H.tok]
-      · refine .jmp (loop_ok E H T G hf hd N 0 p v (by omega) S.goods rfl (fun x => S.flat (hf.trans x))
-          ⟨⟨⟨X.ax.trans R.ax, X.cx.trans R.cx, X.si.trans R.si, X.di.trans R.di, X.r10.trans R.r10, X.r11.trans R.r11, X.r12.trans R.r12, X.f2.trans R.f2, X.f3.trans R.f3, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-            X.m ▸ S'.K, S.last, by rw [X.m]; exact S'.zero⟩, X.dx.trans udx, X.r8.trans u8, X.g3.trans ug3, fun x y => X.g4.trans (ug4 x y), fun _ => ⟨bx, g0, X'⟩⟩
-          fun b w S2 o => done_ok E G w S2 (by rw [X.m] at o; exact em ▸ o))
+  have fin := fun u => begin_ok (ρ := false) E H T (fun x => by have := G.st; rwa [x] at this) (by have := G.st; simpa using this) G.lit S hf hd u
   obtain ⟨g0, g1, g2, g3, g4, g5, g7, g8, g9⟩ := G
   rw [entry_eq]
   cases f with
@@ -345,7 +350,7 @@ theorem run {bit : Nat} {p : Pos} (E : Env W A N (go c 0 N p)) (H : A.Has m0 c) 
     rw [st3]
     iterate 3 x1
     rw [g0, g1, g2, g3, g4, g5, g7]
-    refine fin _ ⟨rfl, ?_, rfl, ?_, ?_, rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl rfl (fun h => by cases h) <;> dsimp only <;> omega
+    refine fin _ ⟨rfl, ?_, rfl, ?_, ?_, rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl (by rw [p1]; rfl) (by rw [p2]; rfl) rfl rfl (fun h => by cases h) <;> dsimp only <;> omega
   | true =>
     have g9 := g9 rfl
     simp only [ite_true] at g8
@@ -360,5 +365,5 @@ theorem run {bit : Nat} {p : Pos} (E : Env W A N (go c 0 N p)) (H : A.Has m0 c) 
       rw [st3]
       xs
       rw [g0, g1, g2, g3, g4, g5, g7, g9]
-      refine fin _ ⟨rfl, ?_, rfl, ?_, ?_, rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl rfl (fun h h' => by first | (cases h'; done) | rfl) <;> dsimp only <;> omega
+      refine fin _ ⟨rfl, ?_, rfl, ?_, ?_, rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl (by rw [p1]; rfl) (by rw [p2]; rfl) rfl rfl (fun h h' => by first | (cases h'; done) | rfl) <;> dsimp only <;> omega
 end Minlz.Simd.ARM64

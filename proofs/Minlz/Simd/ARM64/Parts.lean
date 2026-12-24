@@ -56,7 +56,7 @@ theorem bt_sh {o : O} {x j : Nat} : bt x (o.num + (j + 1)) = bt (o.sh x) (if o =
   | t => simp only [O.num, O.sh, bt, ite_true, Nat.zero_add, Nat.pow_succ, Nat.mul_comm _ 256, Nat.div_div_eq_div_mul]
   | e i | o i => simp only [O.sh, reduceCtorEq, ite_false]; congr 1; omega
 
-variable {W : World} {A : Adrs} {N : Nat} {F : Pos} {m0 : Nat → Byte} {Q : St → Prop} {c' : L} {f d : Bool} {c : Chunk} {o : O} {b : St}
+variable {W : World} {A : Adrs} {N : Nat} {F : Pos} {m0 : Nat → Byte} {Q : St → Prop} {c' : L} {ρ f d : Bool} {c : Chunk} {o : O} {b : St}
 
 /-- One byte, to a register. -/
 def tokI (o : O) : L := match o with
@@ -74,12 +74,12 @@ macro "one_byte" h:ident : tactic => `(tactic|
      x1; simp only [O.num, bt, p256] at $h:ident
      refine g _ _ _ _ _ (Eq.trans ?_ $h:ident) rfl
      congr 3; omega))
-theorem tok_ok {v : Nat} {s : St} (h : bt s.f0 o.num = v) (g : ∀ a x z cf l, a = v → x = o.sh s.f0 → Run (code f d) W Q c' { s with r13 := a, f0 := x, zf := z, cf := cf, lf := l }) :
-    Run (code f d) W Q (tokI o ++ c') s := by one_byte h
-theorem len_ok {v : Nat} {s : St} (h : bt s.f1 o.num = v) (g : ∀ a x z cf l, a = v → x = o.sh s.f1 → Run (code f d) W Q c' { s with r14 := a, f1 := x, zf := z, cf := cf, lf := l }) :
-    Run (code f d) W Q (lenI o ++ c') s := by one_byte h
-theorem sym_ok {v : Nat} {s : St} (h : bt s.f4 o.num = v) (g : ∀ a x z cf l, a = v → x = o.sh s.f4 → Run (code f d) W Q c' { s with r15 := a, f4 := x, zf := z, cf := cf, lf := l }) :
-    Run (code f d) W Q (symI o ++ c') s := by one_byte h
+theorem tok_ok {v : Nat} {s : St} (h : bt s.f0 o.num = v) (g : ∀ a x z cf l, a = v → x = o.sh s.f0 → Run (code ρ f d) W Q c' { s with r13 := a, f0 := x, zf := z, cf := cf, lf := l }) :
+    Run (code ρ f d) W Q (tokI o ++ c') s := by one_byte h
+theorem len_ok {v : Nat} {s : St} (h : bt s.f1 o.num = v) (g : ∀ a x z cf l, a = v → x = o.sh s.f1 → Run (code ρ f d) W Q c' { s with r14 := a, f1 := x, zf := z, cf := cf, lf := l }) :
+    Run (code ρ f d) W Q (lenI o ++ c') s := by one_byte h
+theorem sym_ok {v : Nat} {s : St} (h : bt s.f4 o.num = v) (g : ∀ a x z cf l, a = v → x = o.sh s.f4 → Run (code ρ f d) W Q c' { s with r15 := a, f4 := x, zf := z, cf := cf, lf := l }) :
+    Run (code ρ f d) W Q (symI o ++ c') s := by one_byte h
 
 /-! ### The offset -/
 /-- Later raw bits of the same load. -/
@@ -106,8 +106,8 @@ def Rw (c : Chunk) (o : O) (bit r9 : Nat) : Prop := ∀ i, o = .o i → ∀ n, n
 def Rw' (c : Chunk) (o : O) (bit r9 : Nat) : Prop := ∀ i, o = .e i → ∀ n, n ≤ 20 → r9 % 2 ^ n = bits c.raw bit n
 theorem raw_ok {p : Pos} {s : St} {n v : Nat} (E : Env W A N F) (H : A.Has m0 c) (K : Kept W m0 s.m) (hb : p.bit ≤ F.bit) (si : s.si = A.raw) (r12 : s.r12 = p.bit) (hr : Rw c o p.bit s.r9)
     (r15 : s.r15 = v) (h1 : v % W32 = 2 ^ n - 1) (h2 : v / 2 ^ 32 % 2 ^ 8 = n) (hn : n ≤ 20)
-    (g : ∀ a e x z cf l, a = bits c.raw p.bit n → e = n → Rw' c o (p.bit + n) x → Run (code f d) W Q c' { s with t1 := a, t2 := e, r9 := x, zf := z, cf := cf, lf := l }) :
-    Run (code f d) W Q (rawI o ++ c') s := by
+    (g : ∀ a e x z cf l, a = bits c.raw p.bit n → e = n → Rw' c o (p.bit + n) x → Run (code ρ f d) W Q c' { s with t1 := a, t2 := e, r9 := x, zf := z, cf := cf, lf := l }) :
+    Run (code ρ f d) W Q (rawI o ++ c') s := by
   have rr : W.ro (A.raw + p.bit / 8) 8 := E.raw _ _ (by omega) (by omega)
   have b2 := E.bnd rr (by decide)
   have vr := E.le K rr
@@ -143,7 +143,7 @@ def offI (o : O) : L := [.i (.add .q .r10 .r10 (.r .r14)), .i (.add .q .cx .cx (
 def endI (f : Bool) (o : O) : L := if f then [.i (.cmpr .r11 .r13 2), .jcc .b (.raise o), .jmp (.clampcheck o)]
   else [.i (.subs .r15 .r10 (.r .r11)), .i (.ccmp .r15 .ax), .jcc .b (.clamp o), .i (.cmpr .r11 .r13 2), .jcc .b (.pattern o),
     .i (.ld2 .x2 .x3 ⟨.r15, none, 0, 0, .x1⟩), .i (.st2 ⟨.r10, none, 0, 0, .x1⟩ .x2 .x3), .jmp (.check o)]
-theorem litback_eq (f d) (o) : code f d (.litback o) = offI o ++ endI f o := by cases f <;> cases d <;> cases o <;> rfl
+theorem litback_eq (f d) (o) : code ρ f d (.litback o) = offI o ++ endI f o := by cases f <;> cases d <;> cases o <;> rfl
 
 /-- What does not change between an operation's beginning and its match. -/
 structure Fix (o : O) (b b' : St) : Prop where
@@ -159,8 +159,8 @@ structure Fix (o : O) (b b' : St) : Prop where
 theorem off_ok {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c) (T : Tabs W m0) (C : Cur c N F k p) (ht : (c.tok k).toNat = t) (h13 : s.r13 = t)
     (R : Regs W A b { litd c t p with lit := p.lit, len := p.len } s) (h14 : s.r14 = (litLen c t p).1) (K : Kept W m0 s.m)
     (hs : bt s.f4 o.num = esy c t p) (hr : Rw c o p.bit s.r9)
-    (g : ∀ (b' : St) (u : St), Fix o b b' → Rw' c o (offd c t p).bit b'.r9 → Regs W A b' (offd c t p) u → u.r13 = t → u.m = s.m → Run (code f d) W Q c' u) :
-    Run (code f d) W Q (offI o ++ c') s := by
+    (g : ∀ (b' : St) (u : St), Fix o b b' → Rw' c o (offd c t p).bit b'.r9 → Regs W A b' (offd c t p) u → u.r13 = t → u.m = s.m → Run (code ρ f d) W Q c' u) :
+    Run (code ρ f d) W Q (offI o ++ c') s := by
   obtain ⟨ax, cx, si, di, r10, r11, r12, f2, f3, dx, bx, r8, r9, f0, f1, f4, hg⟩ := R
   dsimp only [litd] at cx di r10 r11 r12
   have t256 : t < 256 := ht ▸ (c.tok k).isLt

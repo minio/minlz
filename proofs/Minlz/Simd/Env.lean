@@ -245,10 +245,9 @@ structure Final (W : World) (c : Chunk) (N : Nat) (p : Pos) (m m' : Nat → Byte
     | some o => Out W m' (go c 0 N p).len o ∧ bad W m' = bad W m
     | none => bad W m' = 1
 /-- What the last instructions store. -/
-theorem Opds.fin {c : Chunk} {p : Pos} {m1 : Nat → Byte} (o : Opds W c 0 N p m0 m1) (E : Env W A N (go c 0 N p)) (K : Kept W m0 m1) (hl : (go c 0 N p).last < W64)
+theorem Opds.fin {c : Chunk} {p : Pos} {m1 : Nat → Byte} (o : Opds W c 0 N p m0 m1) (st : W.thi = W.tlo + 32) (ap : W.hi ≤ W.tlo ∨ W.thi ≤ W.lo) (room : W.lo + (go c 0 N p).len ≤ W.hi)
+    (big : (go c 0 N p).len < W64 ∧ (go c 0 N p).lit < W64) (K : Kept W m0 m1) (hl : (go c 0 N p).last < W64)
     (hm : m = put (put (put m1 W.tlo 8 (byteOf (go c 0 N p).len)) (W.tlo + 8) 8 (byteOf (go c 0 N p).lit)) (W.tlo + 16) 8 (byteOf (go c 0 N p).last)) : Final W c N p m0 m := by
-  have top := E.top; have room := E.room; have st := E.st; have ap := E.apart
-  have bl := E.bnd (E.lit (A.lit + (go c 0 N p).lit) 64 (by omega) (by omega)) (by decide)
   generalize hF : go c 0 N p = F at *
   have same : ∀ i, ¬ (W.tlo ≤ i ∧ i < W.tlo + 24) → m i = m1 i := fun i hi => by
     rw [hm]; simp only [put]; rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]

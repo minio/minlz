@@ -37,8 +37,9 @@ print('models: Verified Garbage at',VG[:12])
 AMD,ARM='../asm_amd64.s','../asm_arm64.s'
 LISTINGS=[('Decode/Code','gen_decode.py',AMD,ARM),('Encode/Routines','gen_encode.py',AMD,ARM,'routines'),
     *((f'Encode/{l}/Code','gen_encode.py',AMD,ARM,l) for l in('Fast','Mid','Better')),
-    ('Simd/AMD64/Code','gen_simd.py','AVX2',AMD),('Simd/ARM64/Code','gen_simd.py','NEON','../decode-simd-batch_arm64.s'),
+    ('Simd/AMD64/Code','gen_simd.py','AVX2',AMD),('Simd/ARM64/Code','gen_simd.py','NEON','../decode-simd-batch_arm64.s','../decode-simd.go'),
     ('Simd/Count/AMD64/Code','gen_count.py','AVX2',AMD),('Simd/Count/ARM64/Code','gen_count.py','NEON','../decode-simd_arm64.s'),
+    ('Simd/Count/ARM64/RecordCode','gen_count.py','NEON','../decode-simd-count_arm64.s','../decode-simd.go'),
     ('Simd/Encode/Routines','gen_simdenc.py',AMD,ARM,'routines'),('Simd/Encode/Code','gen_simdenc.py',AMD,ARM,'levels')]
 for out,gen,*a in LISTINGS:
     out=f'Minlz/{out}.lean'; src=[x[3:] for x in a if x.endswith('.s')]
@@ -54,8 +55,8 @@ SIMD=[f'encode{l}BlockSIMDAsm{n}' for l in('Fast','','Better') for n in('','64K'
 STATS=[f'simd{s}Stats' for s in('Tok','LL','Off')]
 FD=[f+d for f in('','Flat') for d in('','Delta')]
 FUNCS=[('amd64','decodeBlockAsm',8),*(('amd64',f,40) for f in ENCODERS),*(('amd64',f'simdExec{x}AVX2{e}',8) for x in FD for e in('','NoEsc')),*(('amd64',f,88) for f in SIMD),*(('amd64',f+'AVX2',0) for f in STATS),
-    ('arm64','decodeBlockAsm',0),*(('arm64',f,64) for f in ENCODERS),*(('arm64',f'simdExecBatch{x}NEON',0) for x in FD),*(('arm64',f,112) for f in SIMD),*(('arm64',f+'NEON',0) for f in STATS)]
-THEOREMS=[f'Minlz.{a}.{t}_vg' for a,loops in(('AMD64','simdExec'),('ARM64','simdExecBatch')) for t in('decodeBlock','encoders',loops,'simdEncoders','simdStats')]
+    ('arm64','decodeBlockAsm',0),*(('arm64',f,64) for f in ENCODERS),*(('arm64',f'{l}{x}NEON',0) for l in('simdExecBatch','simdRun') for x in FD),*(('arm64',f,112) for f in SIMD),*(('arm64',f+'NEON',0) for f in STATS),*(('arm64',f'simdCount{s}NEON',0) for s in('Tok','LL','Offc','Esc'))]
+THEOREMS=[f'Minlz.{a}.{t}_vg' for a,loops in(('AMD64','simdExec'),('ARM64','simdExecBatch')) for t in('decodeBlock','encoders',loops,'simdEncoders','simdStats')]+['Minlz.ARM64.simdCount_vg','Minlz.ARM64.simdRun_vg']
 MOD='github.com/minio/minlz'
 def go(arch,*a): return subprocess.run(['go',*a],cwd='..',env=dict(os.environ,GOARCH=arch,GOOS='linux',CGO_ENABLED='0'),check=True,stdout=subprocess.PIPE,text=True).stdout
 asm=set()

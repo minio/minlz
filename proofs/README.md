@@ -20,7 +20,11 @@ they are given: not one byte past a buffer.
   `NoEsc`), and for arm64 the four batched ones for NEON (`simdExecBatchNEON`, with `Flat` and `Delta`). They leave in `dst` what
   the operations output, or say that one of them is not valid.
 - **The functions that count what the streams of a SIMD block use**: `simdTokStats`, `simdLLStats` and `simdOffStats`, each with the
-  suffix `AVX2` or `NEON`. The Go code decides from these numbers whether the streams and `dst` have room for a chunk's operations.
+  suffix `AVX2` or `NEON`. On amd64 the Go code decides from these numbers whether there is room for a chunk's operations.
+- **On arm64, the check that there is room**. `simdCountTokNEON`, `simdCountLLNEON`, `simdCountOffcNEON` and `simdCountEscNEON` count
+  all that a chunk's streams use, and `simdRunNEON`, with `Flat` and `Delta`, compares the counts with its slices before it runs the
+  operations. It leaves out those that end too close to the end of `dst`, and runs none if something does not fit. No count that
+  Go code adds up or compares can make these loops write outside `dst`.
 - **The six encoders of SIMD blocks** without a dictionary: `encodeFastBlockSIMDAsm`, `encodeBlockSIMDAsm` and
   `encodeBetterBlockSIMDAsm`, and each with the suffix `64K`. If the operations written before a call decode to the input up to
   the current position, so do those after it, with every value in the range that the format allows.
@@ -37,8 +41,10 @@ matter most:
 - the functions that decompress the streams of a SIMD block;
 - everything about dictionaries, and about searching.
 
-The Go code around the assembly is not covered either. It reads the header of a block, checks the streams of a SIMD block before the
-loops run, and writes what the SIMD encoders leave to it.
+The Go code around the assembly is not covered either. It reads the header of a block, writes what the SIMD encoders leave to it, and
+on amd64 checks that there is room before the loops for SIMD blocks run. On arm64 it has to call the four counting functions in their
+order, on streams that do not change afterwards. `Counted.of`, in `Minlz/Simd/Counted.lean`, proves that the loops then have the
+counts that they assume.
 
 ## What to trust
 
@@ -48,12 +54,14 @@ A proof is worth no more than the statement it proves. Lean checks everything el
   follows [SPEC_SIMD.md](../SPEC_SIMD.md) 4.2 to 4.5. What the counting functions count: `Minlz/Spec/Count.lean`. What an encoder
   must give back: `Encodes`, in `Minlz/Spec/Encode.lean`, and `Call.Right`, in `Minlz/Spec/SimdEncode.lean`.
 - What a function is given and promises: `Pre` and `Done`, in the `Abi.lean` of `Minlz/Decode`, `Encode`, `Simd`, `Simd/Encode`
-  and `Simd/Count`. They assume that the buffers, the arguments and the stack do not overlap, and that the buffers lie where an
+  and `Simd/Count`, in `Simd/Count/Record.lean`, and in `Simd/RunAbi.lean`. They assume that the buffers, the arguments and the stack do not overlap, and that the buffers lie where an
   operating system puts them, ending below 2^48. The decoder's `dst` is shorter than 4 GiB, and neither of its buffers starts in
   the first 20 bytes. An encoder of plain blocks gets an empty table and a `dst` at most 3 bytes shorter than its `src`. The SIMD
-  loops may read 8 bytes past what they use of each stream, or 64 past the literals, and their output ends at least 64 bytes
+  loops that do not check the room may read 8 bytes past what they use of each stream, or 64 past the literals, and their output ends at least 64 bytes
   before the end of `dst`; `Sound` says what the Go code has checked before them, and that the numbers it checks are the ones that
-  `Counts` describes is not proved. The counting functions get a whole number of vectors, at least one; Go counts the rest. `Fit`
+  `Counts` describes is not proved. The loops that check it are given slices, and assume that the record's counts are right if it says
+  that all four streams are counted, and that Go has set the first byte of a block to 0 if its literals are differences. The counting functions
+  whose names end in `Stats` and the vector size get a whole number of vectors, at least one; Go counts the rest. `Fit`
   says how full the streams of a SIMD encoder may be, and its table has only positions that it has passed.
 - What the instructions do: the models of x86-64 and arm64 in [pyca/verified-garbage](https://github.com/pyca/verified-garbage),
   which `check.py` fetches at the commit that it names. The instructions that they lack (`VI` and `VC`, in the `Vg.lean` of each
@@ -92,7 +100,7 @@ both architectures. What is specific to an architecture is only that its instruc
 | `Minlz/Machine.lean`, `Tac.lean`, `Loops.lean`, `Copied.lean` | The small model, and what the proofs about it share |
 | `Minlz/Embed.lean` | Routines that avo writes out in many places: each is proved once, for all of its copies |
 | `Minlz/Decode`, `Minlz/Encode` | Plain blocks. `Encode/Fast`, `Mid` and `Better` are the main loops of the three levels, each for all of its sizes, and `Encode/Level.lean` is what they share |
-| `Minlz/Simd` | The loops for SIMD blocks. Each architecture has its own proof, as the loops differ, and `Op.lean`, `Env.lean` and `Abi.lean` are what they share |
+| `Minlz/Simd` | The loops for SIMD blocks. Each architecture has its own proof, as the loops differ, and `Op.lean`, `Env.lean`, `Abi.lean` and, for the check of the room, `Run.lean` and `RunAbi.lean` are what they share |
 | `Minlz/Simd/Count` | The functions that count. Each architecture has its own loops, and `Sums.lean` has the arithmetic on lanes that they share |
 | `Minlz/Simd/Encode` | The encoders of SIMD blocks: one proof for all levels and sizes and both architectures |
 | `Minlz/Link.lean`, `LinkBits.lean`, `Bits.lean`, `Cpu.lean` | That the small model is a true picture of a CPU: what the two architectures share |
