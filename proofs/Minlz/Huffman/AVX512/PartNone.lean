@@ -15,9 +15,9 @@ structure Upto (m0 : Nat → Byte) (R B n thr c : Nat) (s : St) : Prop where
   t : Thr thr s
   c64 : c % 64 = 0 ∧ c ≤ n
   mem : Sofar (rk m0 R n) thr R B n none false c s.m
-theorem done_ok {s : St} (bx : s.bx = ones (marks thr (rk m0 R n)) n) (h : Sofar (rk m0 R n) thr R B n none false n s.m) : Run code W (fun t => Done R B n thr none false m0 t.m t.rt) (code .done) s := by
+theorem done_ok {s : St} (bx : s.bx = ones (marks thr (rk m0 R n)) n) (h : Sofar (rk m0 R n) thr R B n none false n s.m) : Run code W (fun t => Parted R B n thr none false m0 t.m t.rt) (code .done) s := by
   uc; exact .i trivial (.i trivial (.ret (h.done bx)))
-theorem tail_ok (I : In W R B n nb thr) (P : Room R B n (n + 63) nb none) {s : St} (U : Upto m0 R B n thr c s) (hc : n < c + 64) : Run code W (fun t => Done R B n thr none false m0 t.m t.rt) (code .tail) s := by
+theorem tail_ok (I : In W R B n nb thr) (P : Room R B n (n + 63) nb none) {s : St} (U : Upto m0 R B n thr c s) (hc : n < c + 64) : Run code W (fun t => Parted R B n thr none false m0 t.m t.rt) (code .tail) s := by
   obtain ⟨ax, cx, bx, dx, t, c64, mem⟩ := U
   have top := I.top; have nb' := P.nb
   uc; z1; rw [dx.1]; xj h
@@ -39,7 +39,7 @@ theorem tail_ok (I : In W R B n nb thr) (P : Room R B n (n + 63) nb none) {s : S
     have M := mem.more (f := fun _ => 0) (g := fun _ => 0) (z := z) P c64.1 (by omega) (fun h => absurd rfl h) fun h => by cases h
     rw [show c + z = n by omega] at M
     dsimp only; rw [cx]; exact M
-theorem loop_ok (I : In W R B n nb thr) (P : Room R B n (n + 63) nb none) : ∀ (r : Nat) {c : Nat} {s : St}, n - c = r → Upto m0 R B n thr c s → c + 64 ≤ n → Run code W (fun t => Done R B n thr none false m0 t.m t.rt) (code .loop) s := by
+theorem loop_ok (I : In W R B n nb thr) (P : Room R B n (n + 63) nb none) : ∀ (r : Nat) {c : Nat} {s : St}, n - c = r → Upto m0 R B n thr c s → c + 64 ≤ n → Run code W (fun t => Parted R B n thr none false m0 t.m t.rt) (code .loop) s := by
   intro r
   induction r using Nat.strongRecOn with
   | _ r ih =>
@@ -62,7 +62,7 @@ theorem loop_ok (I : In W R B n nb thr) (P : Room R B n (n + 63) nb none) : ∀ 
   · exact .jmp (tail_ok I P (c := c + 64) (U _ rfl rfl rfl rfl rfl rfl) (by omega))
 /-- **It writes the bitmap, and its result is how many ones that has.** -/
 theorem none_ok (I : In W R B n nb thr) (P : Room R B n (n + 63) nb none) (arg : W.args 0 = R ∧ W.args 1 = B ∧ W.args 2 = n ∧ W.args 3 % 256 = thr) {s : St} (hs : s.m = m0) :
-    Run code W (fun t => Done R B n thr none false m0 t.m t.rt) (code .entry) s := by
+    Run code W (fun t => Parted R B n thr none false m0 t.m t.rt) (code .entry) s := by
   obtain ⟨a0, a1, a2, a3⟩ := arg
   have top := I.top; have nb' := P.nb
   uc

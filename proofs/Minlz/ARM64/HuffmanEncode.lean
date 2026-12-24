@@ -52,7 +52,7 @@ theorem partFullNEON_vg (ranks right bm : Addr) (n thr : Nat) (w : BitVec 64) :
   · have s0 := p.sep (ranks, n) (by simp [partFull]) b hb; have s1 := p.sep (right, n) (by simp [partFull]) b hb; have s2 := p.sep (bm, n / 8) (by simp [partFull]) b hb
     have := p.hi b (List.mem_append_right _ hb)
     dsimp only [Simd.Apart] at s0 s1 s2; simp only [partFull, List.getD_cons_zero, List.getD_cons_succ]; omega
-  · unfold PartFull.Done PartFull.ranks at q; simp only [flat_buf] at q; exact q
+  · unfold Parted at q; simp only [flat_buf] at q; exact q
 #print axioms partFullNEON_vg
 
 theorem partRightNEON_vg (ranks right bm : Addr) (n thr : Nat) (w : BitVec 64) : (partRight ranks right bm n n (n / 8) thr w [(v.syms "ctab", 4096)] fun mem => n % 8 = 0 ∧ CtabOk (buf mem (v.syms "ctab"))).Done cpu (neonLay 5 true rightSym) PartRight.code .entry v := fun p f hsp => by
@@ -71,7 +71,7 @@ theorem partRightNEON_vg (ranks right bm : Addr) (n thr : Nat) (w : BitVec 64) :
       ⟨rfl, rfl, rfl, rfl⟩, by dsimp only; omega, n8, fun a w h1 h2 => ⟨(ranks, n), by simp [partRight], h1, h2⟩, ⟨by omega, by omega, ap, by omega⟩,
       fun a w h1 h2 => ⟨(v.syms "ctab", 4096), by simp [partRight], h1, h2⟩, ?_, by dsimp only; omega⟩ h).mono fun u q => ?_
   · simp only [flat_buf]; exact T
-  · unfold PartRight.Done at q; simp only [flat_buf] at q; exact q
+  · unfold Parted at q; simp only [flat_buf] at q; exact q
 #print axioms partRightNEON_vg
 
 theorem partNoneNEON_vg (ranks bm : Addr) (n thr : Nat) (w : BitVec 64) : (partNone ranks bm n (n / 8) thr w [] fun _ => n % 8 = 0).Done cpu (neonLay 4 true fun _ => none) PartNone.code .entry v := fun p f hsp => by
@@ -83,7 +83,7 @@ theorem partNoneNEON_vg (ranks bm : Addr) (n thr : Nat) (w : BitVec 64) : (partN
   refine (PartNone.none_ok (R := ranks.toNat) (B := bm.toNat) (n := n) (thr := thr)
     ⟨⟨p.arg (k := 0) (by simp [partNone]), p.arg (k := 1) (by simp [partNone]), (p.arg (k := 2) (by simp [partNone])).trans en, (congrArg (· % 256) (p.arg (k := 3) (by simp [partNone]))).trans f.1⟩, ⟨rfl, rfl⟩, by omega, f.2,
       fun a w h1 h2 => ⟨(ranks, n), by simp [partNone], h1, h2⟩, by omega⟩ h).mono fun u q => ?_
-  unfold PartNone.Done at q; simp only [flat_buf] at q; exact q
+  unfold Parted at q; simp only [flat_buf] at q; exact q
 #print axioms partNoneNEON_vg
 
 theorem vertPackNEON_vg (dst ranks : Addr) (n ln d base : Nat) (w : BitVec 64) : (vertPack dst ranks n ln d base w).Done cpu (neonLay 5 false fun _ => none) VertPack.code .entry v := fun p f hsp => by

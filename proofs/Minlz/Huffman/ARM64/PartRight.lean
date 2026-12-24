@@ -35,10 +35,7 @@ structure Loop (W : World) (m0 : Nat → Byte) (R Rt B n thr k : Nat) (s : St) :
   bits : Marked thr (fun j => m0 (R + j)) B s.m k
   right : Rights (marks thr fun j => m0 (R + j)) (fun j => m0 (R + j)) Rt s.m k
   src : Src W m0 R n s.m
-/-- What it leaves. -/
-def Done (R Rt B n thr : Nat) (m0 m : Nat → Byte) (rt : Nat) : Prop :=
-  Split thr n (fun j => m0 (R + j)) (fun i => m (B + i)) (some fun i => m (Rt + i)) none ∧ rt = ones (fun i => m (B + i)) n
-theorem Loop.done {s : St} (h : Loop W m0 R Rt B n thr n s) : Done R Rt B n thr m0 s.m (s.di - Rt) :=
+theorem Loop.done {s : St} (h : Loop W m0 R Rt B n thr n s) : Parted R B n thr (some Rt) false m0 s.m (s.di - Rt) :=
   ⟨split_of (G := some Rt) (L := none) (fun j h1 h2 => by have := h.k8; omega) (fun i hi => h.bits i (by have := h.k8; omega)) (fun _ h' => by cases h'; exact h.right) (fun _ h => by cases h),
     by rw [h.di, Nat.add_sub_cancel_left]; exact ones_congr fun i hi => (h.bits i (by have := h.k8; omega)).symm⟩
 
@@ -90,7 +87,7 @@ theorem right_ok (I : In W m0 R Rt B n thr) {s : St} {i h c e : Nat} {b : Asm.R}
   rcases hx with rfl | rfl | rfl | rfl <;> exact g _ _ _ _ _ _ (fun m hm => by simp only [ite_eq_right hm]) f.1 f.2.1 f.2.2
 
 /-! ### The loops -/
-theorem loop8_ok (I : In W m0 R Rt B n thr) (lt : thr < 256) : ∀ (μ : Nat) {k : Nat} {s : St}, s.bx = μ → Loop W m0 R Rt B n thr k s → Run code W (fun t => Done R Rt B n thr m0 t.m t.rt) (code .rightloop8) s := by
+theorem loop8_ok (I : In W m0 R Rt B n thr) (lt : thr < 256) : ∀ (μ : Nat) {k : Nat} {s : St}, s.bx = μ → Loop W m0 R Rt B n thr k s → Run code W (fun t => Parted R B n thr (some Rt) false m0 t.m t.rt) (code .rightloop8) s := by
   intro μ
   induction μ using Nat.strongRecOn with
   | _ μ ih =>
@@ -120,7 +117,7 @@ theorem loop8_ok (I : In W m0 R Rt B n thr) (lt : thr < 256) : ∀ (μ : Nat) {k
   rw [le_byte fun j hj h0 => by rw [ite_eq_left (by omega), x4' j h0]; rfl, ite_eq_left (by decide), x4, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (show pop 8 _ < 2 ^ 8 by omega)]
   exact .jmp (ih (s.bx - 8) (by omega) (k := k + 8) (by dsimp only; omega) ⟨by dsimp only; omega, by dsimp only; omega, by dsimp only; omega, by omega, by dsimp only; omega, cx, r8, r9, r15,
     fun j => (congrFun (hV 25 (by decide)) j).trans (v25 j), fun j hj => (congrFun (hV 9 (by decide)) j).trans (v9 j hj), M, T, S⟩)
-theorem loop64_ok (I : In W m0 R Rt B n thr) (lt : thr < 256) : ∀ (μ : Nat) {k : Nat} {s : St}, s.bx = μ → Loop W m0 R Rt B n thr k s → Run code W (fun t => Done R Rt B n thr m0 t.m t.rt) (code .rightloop64) s := by
+theorem loop64_ok (I : In W m0 R Rt B n thr) (lt : thr < 256) : ∀ (μ : Nat) {k : Nat} {s : St}, s.bx = μ → Loop W m0 R Rt B n thr k s → Run code W (fun t => Parted R B n thr (some Rt) false m0 t.m t.rt) (code .rightloop64) s := by
   intro μ
   induction μ using Nat.strongRecOn with
   | _ μ ih =>
@@ -183,7 +180,7 @@ theorem loop64_ok (I : In W m0 R Rt B n thr) (lt : thr < 256) : ∀ (μ : Nat) {
   rw [t8]
   exact .jmp (ih (s.bx - 64) (by omega) (k := k + 64) (by dsimp only; omega) ⟨by dsimp only; omega, by dsimp only; omega, by dsimp only; omega, by omega, rfl, cx, r8, r9, r15,
     fun j => (congrFun ((hV' 25 (by decide)).trans (hV 25 (by decide) (by decide))) j).trans (v25 j), fun j hj => (congrFun ((hV' 9 (by decide)).trans (hV 9 (by decide) (by decide))) j).trans (v9 j hj), M8, T8, S8⟩)
-theorem right64_ok (I : In W m0 R Rt B n thr) {s : St} (hs : s.m = m0) : Run code W (fun t => Done R Rt B n thr m0 t.m t.rt) (code .entry) s := by
+theorem right64_ok (I : In W m0 R Rt B n thr) {s : St} (hs : s.m = m0) : Run code W (fun t => Parted R B n thr (some Rt) false m0 t.m t.rt) (code .entry) s := by
   have I' := I
   obtain ⟨⟨a0, a1, a2, a3, a4⟩, -, top, -, -, -, -, -, -⟩ := I
   subst hs

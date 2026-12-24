@@ -54,7 +54,7 @@ theorem partFullAVX2_vg (ranks right bm : Addr) (n thr : Nat) (w : BitVec 64) : 
   refine (PartFull.part_ok (R := ranks.toNat) (B := bm.toNat) (T := T.toNat) (n := n) (nb := (n + 7) / 8 + 1) (thr := thr)
     ⟨fun a w h1 h2 => by exact .inl (.inl ⟨h1, h2⟩), fun a w h1 h2 h3 => by exact .inr (.inr ⟨h1, h2, Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right h3) h2⟩), by omega, by omega, n0, by omega, fun a w h1 h2 => by exact ⟨(T, 54688), (by simp [partFull]), h1, h2⟩, by simp only [flat_buf]; exact tab, by simp only [partFull, List.getD_cons_zero, List.getD_cons_succ]; omega⟩
     (Rt := right.toNat) (nr := n + 15) ⟨⟨by omega, by omega, by omega, by omega⟩, fun a w h1 h2 h3 => by exact .inr (.inl ⟨h1, h2, Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right h3) h2⟩), by omega, by omega⟩ (fun a w h1 h2 => by exact .inl ⟨h1, h2⟩) ⟨p.arg (k := 0) (by simp [partFull]), p.arg (k := 1) (by simp [partFull]), p.arg (k := 2) (by simp [partFull]), (p.arg (k := 3) (by simp [partFull])).trans en, (congrArg (· % 256) (p.arg (k := 4) (by simp [partFull]))).trans hw⟩ rfl h).mono fun u q => ?_
-  unfold PartFull.Done at q; simp only [flat_buf] at q; exact q
+  unfold Parted at q; simp only [flat_buf] at q; exact q
 #print axioms partFullAVX2_vg
 theorem partRightAVX2_vg (ranks right bm : Addr) (n thr : Nat) (w : BitVec 64) : (partRight ranks right bm n (n + 15) ((n + 7) / 8 + 1) thr w [(v.syms "avx2EncTab", 54688)] fun mem => 0 < n ∧ Partition.TabOk (buf mem (v.syms "avx2EncTab"))).Done cpu (partLay 5) PartRight.code .entry v := fun p f hsp => by
   have all : link.Whole (partLay 5) PartRight.code := by whole
@@ -77,7 +77,7 @@ theorem partRightAVX2_vg (ranks right bm : Addr) (n thr : Nat) (w : BitVec 64) :
   refine (PartRight.part_ok (R := ranks.toNat) (B := bm.toNat) (T := T.toNat) (n := n) (nb := (n + 7) / 8 + 1) (thr := thr)
     ⟨fun a w h1 h2 => by exact .inr (.inr ⟨(ranks, n), (by simp [partRight]), h1, h2⟩), fun a w h1 h2 h3 => by exact .inr (.inl ⟨h1, h2, Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right h3) h2⟩), by omega, by omega, n0, by omega, fun a w h1 h2 => by exact ⟨(T, 54688), (by simp [partRight]), h1, h2⟩, by simp only [flat_buf]; exact tab, by simp only [partRight, List.getD_cons_zero, List.getD_cons_succ, List.getD_nil, show (0 : Addr).toNat = 0 from rfl]; omega⟩
     (Rt := right.toNat) (nr := n + 15) ⟨⟨by omega, by omega, by omega, by omega⟩, fun a w h1 h2 h3 => by exact .inl ⟨h1, h2⟩, by omega, by omega⟩ ⟨p.arg (k := 0) (by simp [partRight]), p.arg (k := 1) (by simp [partRight]), p.arg (k := 2) (by simp [partRight]), (p.arg (k := 3) (by simp [partRight])).trans en, (congrArg (· % 256) (p.arg (k := 4) (by simp [partRight]))).trans hw⟩ rfl h).mono fun u q => ?_
-  unfold PartRight.Done at q; simp only [flat_buf] at q; exact q
+  unfold Parted at q; simp only [flat_buf] at q; exact q
 #print axioms partRightAVX2_vg
 theorem partNoneAVX2_vg (ranks bm : Addr) (n thr : Nat) (w : BitVec 64) : (partNone ranks bm n ((n + 7) / 8 + 1) thr w [(v.syms "avx2EncTab", 54688)] fun mem => 0 < n ∧ Partition.TabOk (buf mem (v.syms "avx2EncTab"))).Done cpu (partLay 4) PartNone.code .entry v := fun p f hsp => by
   have all : link.Whole (partLay 4) PartNone.code := by whole
@@ -95,7 +95,7 @@ theorem partNoneAVX2_vg (ranks bm : Addr) (n thr : Nat) (w : BitVec 64) : (partN
   refine (PartNone.none_ok (R := ranks.toNat) (B := bm.toNat) (T := T.toNat) (n := n) (nb := (n + 7) / 8 + 1) (thr := thr)
     ⟨fun a w h1 h2 => by exact .inr (.inr ⟨(ranks, n), (by simp [partNone]), h1, h2⟩), fun a w h1 h2 h3 => by exact .inl ⟨h1, h2⟩, by omega, by omega, n0, by omega, fun a w h1 h2 => by exact ⟨(T, 54688), (by simp [partNone]), h1, h2⟩, by simp only [flat_buf]; exact tab, by simp only [partNone, List.getD_cons_zero, List.getD_cons_succ, List.getD_nil, show (0 : Addr).toNat = 0 from rfl]; omega⟩
     (by omega) ⟨p.arg (k := 0) (by simp [partNone]), p.arg (k := 1) (by simp [partNone]), (p.arg (k := 2) (by simp [partNone])).trans en, (congrArg (· % 256) (p.arg (k := 3) (by simp [partNone]))).trans hw⟩ rfl h).mono fun u q => ?_
-  unfold PartNone.Done at q; simp only [flat_buf] at q; exact q
+  unfold Parted at q; simp only [flat_buf] at q; exact q
 #print axioms partNoneAVX2_vg
 /-- `dst` must not be one of the first 12 addresses of memory, as the code subtracts up to 12 from it. -/
 theorem packAVX2_vg (dst ranks : Addr) (n a b d base : Nat) (w : BitVec 64) :
@@ -152,7 +152,7 @@ theorem partFullAVX512_vg (ranks right bm : Addr) (n thr : Nat) (w : BitVec 64) 
     (.inl ⟨Nat.le_refl _, Nat.le_refl _⟩) (.inr ⟨Nat.le_refl _, Nat.le_refl _⟩) (by omega)
     ⟨by omega, fun A e => by cases e; omega, Nat.le_refl _, Nat.le_refl _⟩
     ⟨p.arg (k := 0) (by simp [partFull]), p.arg (k := 1) (by simp [partFull]), p.arg (k := 2) (by simp [partFull]), (p.arg (k := 3) (by simp [partFull])).trans en, (congrArg (· % 256) (p.arg (k := 4) (by simp [partFull]))).trans f.1⟩ h).mono fun u q => ?_
-  unfold AVX512.Done at q; simp only [flat_buf] at q; exact q
+  unfold Parted at q; simp only [flat_buf] at q; exact q
 #print axioms partFullAVX512_vg
 theorem partRightAVX512_vg (ranks right bm : Addr) (n thr : Nat) (w : BitVec 64) : (partRight ranks right bm n (n + 63) ((n + 7) / 8 + 7) thr w [] fun _ => True).Done cpu (encLay512 5 true fun _ => none) AVX512.PartRight.code .entry v := fun p f hsp => by
   have all : link.Whole (encLay512 5 true fun _ => none) AVX512.PartRight.code := by whole
@@ -170,7 +170,7 @@ theorem partRightAVX512_vg (ranks right bm : Addr) (n thr : Nat) (w : BitVec 64)
     ⟨fun a w h1 h2 => by exact .inr (.inr ⟨(ranks, n), by simp [partRight], h1, h2⟩), fun a w h1 h2 h3 => .inr (.inl ⟨h1, h2, Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right h3) h2⟩), by omega, by have := f.1; omega⟩
     (.inl ⟨Nat.le_refl _, Nat.le_refl _⟩) (by omega) ⟨by omega, fun A e => by cases e; omega, Nat.le_refl _, Nat.le_refl _⟩
     ⟨p.arg (k := 0) (by simp [partRight]), p.arg (k := 1) (by simp [partRight]), p.arg (k := 2) (by simp [partRight]), (p.arg (k := 3) (by simp [partRight])).trans en, (congrArg (· % 256) (p.arg (k := 4) (by simp [partRight]))).trans f.1⟩ h).mono fun u q => ?_
-  unfold AVX512.Done at q; simp only [flat_buf] at q; exact q
+  unfold Parted at q; simp only [flat_buf] at q; exact q
 #print axioms partRightAVX512_vg
 theorem partNoneAVX512_vg (ranks bm : Addr) (n thr : Nat) (w : BitVec 64) : (partNone ranks bm n ((n + 7) / 8 + 7) thr w [] fun _ => True).Done cpu (encLay512 4 true fun _ => none) AVX512.PartNone.code .entry v := fun p f hsp => by
   have all : link.Whole (encLay512 4 true fun _ => none) AVX512.PartNone.code := by whole
@@ -184,7 +184,7 @@ theorem partNoneAVX512_vg (ranks bm : Addr) (n thr : Nat) (w : BitVec 64) : (par
     ⟨fun a w h1 h2 => by exact .inr (.inr ⟨(ranks, n), by simp [partNone], h1, h2⟩), fun a w h1 h2 h3 => .inl ⟨h1, h2⟩, by omega, by have := f.1; omega⟩
     ⟨by omega, fun A e => by (cases e), Nat.le_refl _, Nat.le_refl _⟩
     ⟨p.arg (k := 0) (by simp [partNone]), p.arg (k := 1) (by simp [partNone]), (p.arg (k := 2) (by simp [partNone])).trans en, (congrArg (· % 256) (p.arg (k := 3) (by simp [partNone]))).trans f.1⟩ h).mono fun u q => ?_
-  unfold AVX512.Done at q; simp only [flat_buf] at q; exact q
+  unfold Parted at q; simp only [flat_buf] at q; exact q
 #print axioms partNoneAVX512_vg
 
 /-- The names of the tables for packing. `tabAt` says what they hold, and check/check.py checks this of the tables that the assembly has. -/

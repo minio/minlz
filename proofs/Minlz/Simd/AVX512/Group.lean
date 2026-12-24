@@ -1,13 +1,11 @@
 import Minlz.Simd.AVX512.Batch
+import Minlz.Zmm
 /-! Masks, expanded streams, where the raw bits of each of 64 operations begin, and the offsets of a group of 16, with repeats. -/
 namespace Minlz.AMD64
-open Minlz.Asm (sum)
+open Minlz.Asm (sum bits_bit)
 open Minlz.Simd (sum_add sum_le sum_congr sum_rows)
 open Minlz.Simd (Chunk Pos go symBase symBits cnt hasOff symOf bitOf offOf go_batch last_congr last_none)
 
-theorem bits_bit {f : Nat → Bool} {i : Nat} (h : i < 64) : (bits f).getLsbD i = f i := by
-  rw [bits, BitVec.getLsbD_setWidth, els_bit 1 _ (by decide) 64 i (by decide)]
-  simp only [Nat.one_mul, h, decide_true, Bool.true_and, Nat.div_one, Nat.mod_one, BitVec.getLsbD_ofBool]
 /-- Bytes with a bit, or without it, of those that a mask has. -/
 theorem test_and : ∀ (t : BitVec 8), (t &&& 2 != 0) = decide (t.toNat / 2 % 2 = 1) ∧ (t &&& 1 == 0) = decide (t.toNat % 2 = 0) := by decide +kernel
 theorem and_comm8 (a b : BitVec 8) : a &&& b = b &&& a := BitVec.and_comm ..

@@ -1,11 +1,11 @@
 import Minlz.Simd.Encode.Whole
 import Minlz.Simd.Encode.Like
-import Minlz.Cpu
+import Minlz.Simd.Abi
 /-! What an encoder of SIMD blocks is given, and what it does, in Verified Garbage's terms: `Pre` and `Done`; and that all of them are
 right on a CPU, `Encoders`. -/
 namespace Minlz.SimdEnc
 open Minlz.Asm
-open Minlz.Simd (Streams Answer)
+open Minlz.Simd (Streams Answer Apart)
 open VG (Mem Addr Region InRegions)
 set_option maxHeartbeats 2000000
 
@@ -53,9 +53,6 @@ structure Fit (src : List Byte) (s : Streams) : Prop where
   rep : 0 < s.rep ∧ s.rep ≤ max s.pos 1
 /-- All entries of a table, of `w` bytes each, are positions before `b`. -/
 def Before (mem : Mem) (tab : Addr) (w tlen b : Nat) : Prop := ∀ i, w * i + w ≤ tlen → (mem.read (tab + BitVec.ofNat 64 (w * i)) w).toNat < b
-/-- `n` bytes from `a` and `m` bytes from `b` have none in common. -/
-def Apart (a : Addr) (n : Nat) (b : Addr) (m : Nat) : Prop := a.toNat + n ≤ b.toNat ∨ b.toNat + m ≤ a.toNat
-
 /-- What an encoder, such as `encodeBlockSIMDAsm(s *simdStreams, src []byte, tab *[128 << 10]byte) int`, is given at its first instruction
 after Go's prologue. Its arguments take `ret` bytes from `P`, and the result is behind them. It may read `src` and its arguments, may read and
 write the struct, the table, as many bytes of `lits` as `src` has, its result and its own frame, `fr`, which is in the `low` bytes below `P`, and

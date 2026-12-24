@@ -24,15 +24,12 @@ structure Loop (m0 : Nat → Byte) (R B n thr k : Nat) (s : St) : Prop where
   v9 : ∀ j, j < 16 → s.v 9 j = BitVec.ofNat 8 (2 ^ (j % 8))
   bits : Marked thr (fun j => m0 (R + j)) B s.m k
   src : ∀ j, j < n → s.m (R + j) = m0 (R + j)
-/-- What it leaves. -/
-def Done (R B n thr : Nat) (m0 m : Nat → Byte) (rt : Nat) : Prop :=
-  Split thr n (fun j => m0 (R + j)) (fun i => m (B + i)) none none ∧ rt = ones (fun i => m (B + i)) n
-theorem Loop.done {s : St} (h : Loop m0 R B n thr n s) : Done R B n thr m0 s.m s.di := by
+theorem Loop.done {s : St} (h : Loop m0 R B n thr n s) : Parted R B n thr none false m0 s.m s.di := by
   have e : ∀ i, i < n / 8 → s.m (B + i) = marks thr (fun j => m0 (R + j)) i := h.bits
   have k8 := h.k8
   refine ⟨split_of (G := none) (L := none) (fun j h1 h2 => by omega) (fun i hi => e i (by omega)) (fun _ h => by cases h) (fun _ h => by cases h), h.di.trans (ones_congr fun i hi => (e i (by omega)).symm)⟩
 
-theorem loop8_ok (I : In W m0 R B n thr) (lt : thr < 256) : ∀ (μ : Nat) {k : Nat} {s : St}, s.bx = μ → Loop m0 R B n thr k s → Run code W (fun t => Done R B n thr m0 t.m t.rt) (code .noneloop8) s := by
+theorem loop8_ok (I : In W m0 R B n thr) (lt : thr < 256) : ∀ (μ : Nat) {k : Nat} {s : St}, s.bx = μ → Loop m0 R B n thr k s → Run code W (fun t => Parted R B n thr none false m0 t.m t.rt) (code .noneloop8) s := by
   intro μ
   induction μ using Nat.strongRecOn with
   | _ μ ih =>
@@ -56,7 +53,7 @@ theorem loop8_ok (I : In W m0 R B n thr) (lt : thr < 256) : ∀ (μ : Nat) {k : 
   refine .jmp (ih (s.bx - 8) (by omega) (k := k + 8) (by dsimp only; omega) ⟨by dsimp only; omega, by dsimp only; omega, by dsimp only; omega, by omega, by dsimp only; omega, v25, v9, ?_, fun j hj => ?_⟩)
   · dsimp only; rw [dx]; exact bits.more k8 (by decide)
   · dsimp only; rw [put_out (by omega)]; exact src j hj
-theorem loop64_ok (I : In W m0 R B n thr) (lt : thr < 256) : ∀ (μ : Nat) {k : Nat} {s : St}, s.bx = μ → Loop m0 R B n thr k s → Run code W (fun t => Done R B n thr m0 t.m t.rt) (code .noneloop64) s := by
+theorem loop64_ok (I : In W m0 R B n thr) (lt : thr < 256) : ∀ (μ : Nat) {k : Nat} {s : St}, s.bx = μ → Loop m0 R B n thr k s → Run code W (fun t => Parted R B n thr none false m0 t.m t.rt) (code .noneloop64) s := by
   intro μ
   induction μ using Nat.strongRecOn with
   | _ μ ih =>
@@ -88,7 +85,7 @@ theorem loop64_ok (I : In W m0 R B n thr) (lt : thr < 256) : ∀ (μ : Nat) {k :
   · split
     · rw [show j = 1 by omega, byteOf, Nat.div_eq_of_lt (show pop 64 _ < 256 ^ 1 by omega)]; rfl
     · rfl
-theorem none_ok (I : In W m0 R B n thr) {s : St} (hs : s.m = m0) : Run code W (fun t => Done R B n thr m0 t.m t.rt) (code .entry) s := by
+theorem none_ok (I : In W m0 R B n thr) {s : St} (hs : s.m = m0) : Run code W (fun t => Parted R B n thr none false m0 t.m t.rt) (code .entry) s := by
   have I' := I
   obtain ⟨⟨a0, a1, a2, a3⟩, -, top, -, -, -⟩ := I
   subst hs

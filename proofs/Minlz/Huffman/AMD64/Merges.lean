@@ -59,7 +59,6 @@ theorem ix_ok (E : Env W A P ops m0) (T : Tab W m0) {s : St} (K : Kept W m0 s.m)
       rw [ite_eq_left hj, Yf.op]; dsimp only; rw [ite_eq_left hj, v0 j hj, v1 j hj]; exact rows hj
 
 /-! ### The values -/
-theorem pick_lt {w j : Nat} (h : j < 16) : pick w j < 256 := by have := pop_le (n := j) (v := w); unfold pick; split <;> omega
 /-- A value from the right child, and none from the left one, or the other way round. -/
 theorem from_two {R L X Y : Nat → Byte} {w j : Nat} (hX : (X j).toNat = pick w (j % 16)) (hY : Y j = X j ^^^ 255) :
     Yf.op R X .shuf j ||| Yf.op L Y .shuf j = two (fun i => R (j / 16 * 16 + i)) (fun i => L (j / 16 * 16 + i)) w (j % 16) := by

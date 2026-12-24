@@ -125,10 +125,7 @@ theorem group_ok (I : In W m0 R Rt B n thr) {s : St} {i : Nat} {x : X} {p : Opti
 def countI : List (Ln Lab) := [.i (.movrx .r11 .x5), .i (.mul .r12 .r11 .r15), .i (.bfx .f2 .r12 8 8), .i (.bfx .f3 .r12 24 8), .i (.bfx .f0 .r12 40 8)]
 def endI : List (Ln Lab) := [.i (.shr .q .r12 .r12 56), .i (.add .q .di .di (.r .r12)), .i (.sub .si .si (.r .r12)), .i (.add .q .si .si (.i 64)), .i (.neon (.subsi .bx .bx 64)), .jcc .ne .fullloop,
   .i (.sub .di .di (.r .cx)), .i (.result (.r .di)), .ret]
-/-- What it leaves. -/
-def Done (R Rt B n thr : Nat) (m0 m : Nat → Byte) (rt : Nat) : Prop :=
-  Split thr n (ranks m0 R) (fun i => m (B + i)) (some fun i => m (Rt + i)) (some fun i => m (R + i)) ∧ rt = ones (fun i => m (B + i)) n
-theorem loop_ok (I : In W m0 R Rt B n thr) (lt : thr < 256) : ∀ (μ : Nat) {k : Nat} {s : St}, s.bx = μ → Loop W m0 R Rt B n thr k s → Run code W (fun t => Done R Rt B n thr m0 t.m t.rt) (code .fullloop) s := by
+theorem loop_ok (I : In W m0 R Rt B n thr) (lt : thr < 256) : ∀ (μ : Nat) {k : Nat} {s : St}, s.bx = μ → Loop W m0 R Rt B n thr k s → Run code W (fun t => Parted R B n thr (some Rt) true m0 t.m t.rt) (code .fullloop) s := by
   intro μ
   induction μ using Nat.strongRecOn with
   | _ μ ih =>
@@ -188,7 +185,7 @@ theorem loop_ok (I : In W m0 R Rt B n thr) (lt : thr < 256) : ∀ (μ : Nat) {k 
     rw [cx, sub_nw (by omega) (by omega), Nat.add_sub_cancel_left]
     exact ones_congr fun i hi => (m5.bits i (by omega)).symm
 theorem lit_back : ∀ j, j < 16 → (if j < 8 then byteOf 579005069656919567 j else byteOf 283686952306183 (j - 8)) = BitVec.ofNat 8 (15 - j) := by decide
-theorem full_ok (I : In W m0 R Rt B n thr) {s : St} (hs : s.m = m0) : Run code W (fun t => Done R Rt B n thr m0 t.m t.rt) (code .entry) s := by
+theorem full_ok (I : In W m0 R Rt B n thr) {s : St} (hs : s.m = m0) : Run code W (fun t => Parted R B n thr (some Rt) true m0 t.m t.rt) (code .entry) s := by
   have I' := I
   obtain ⟨⟨a0, a1, a2, a3, a4⟩, -, top, -, n64, -, -, -, -⟩ := I
   subst hs

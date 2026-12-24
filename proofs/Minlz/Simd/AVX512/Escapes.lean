@@ -1,7 +1,7 @@
 import Minlz.Simd.AVX512.Begin
 /-! The escapes of 64 operations at once. Each operation may have one for its literals and one for its match: they are places `2 * i` and `2 * i + 1`. -/
 namespace Minlz.Simd
-open Minlz.Asm (sum le put World St Run)
+open Minlz.Asm (sum le put World St Run bits_bit)
 open Minlz.AMD64
 variable {c : Chunk} {k n : Nat} {p : Pos}
 

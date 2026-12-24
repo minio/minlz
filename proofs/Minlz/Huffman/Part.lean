@@ -267,4 +267,7 @@ theorem Marked.keep {thr B k w a : Nat} {r m v : Nat → Byte} (h : Marked thr r
 /-- A byte of an argument, in all lanes. -/
 theorem dup_arg {a k t j : Nat} (h : a / 256 ^ k % 256 = t) : byteOf (a / 256 ^ k % 256) (j % 1) = BitVec.ofNat 8 t := by
   rw [Nat.mod_one, byteOf, Nat.pow_zero, Nat.div_one, h]
+/-- What a split of `n` ranks at `R` leaves: the bitmap at `B`, the right child at `G` and, with `l`, the left one at `R`, if the function writes them; and it returns how many ranks go right. -/
+def Parted (R B n thr : Nat) (G : Option Nat) (l : Bool) (m0 m : Nat → Byte) (rt : Nat) : Prop :=
+  Split thr n (fun j => m0 (R + j)) (fun i => m (B + i)) (G.map fun A i => m (A + i)) (if l then some fun i => m (R + i) else none) ∧ rt = ones (fun i => m (B + i)) n
 end Minlz.Huffman

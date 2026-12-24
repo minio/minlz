@@ -108,12 +108,9 @@ theorem Sofar.more (P : Room R B n nr nb G) (h : Sofar r thr R B n G l c m) (c64
       simp only [ite_true]
       refine ⟨fun j h1 h2 => by rw [put_out (by omega)]; exact s2 j h1 h2, fun _ e => ?_, fun _ => ((l1 rfl).keep (by omega)).more (hg rfl), fun i hi => by rw [put_out (by omega)]; exact b2 i hi⟩
       cases e; exact fun j hj => (r2.keep (by omega)) j (by omega)
-/-- What a function leaves: the ranks that were there are split, and the result is how many are larger. -/
-def Done (R B n thr : Nat) (G : Option Nat) (l : Bool) (m0 m : Nat → Byte) (rt : Nat) : Prop :=
-  Split thr n (fun j => m0 (R + j)) (fun i => m (B + i)) (G.map fun A i => m (A + i)) (if l then some fun i => m (R + i) else none) ∧ rt = ones (fun i => m (B + i)) n
 /-- The ranks that a function is given, and 0 after them. -/
 abbrev rk (m0 : Nat → Byte) (R n : Nat) : Nat → Byte := pad n fun j => m0 (R + j)
-theorem Sofar.done (h : Sofar (rk m0 R n) thr R B n G l n m) {rt : Nat} (e : rt = ones (marks thr (rk m0 R n)) n) : Done R B n thr G l m0 m rt := by
+theorem Sofar.done (h : Sofar (rk m0 R n) thr R B n G l n m) {rt : Nat} (e : rt = ones (marks thr (rk m0 R n)) n) : Parted R B n thr G l m0 m rt := by
   have z : ∀ j, n ≤ j → (rk m0 R n j).toNat = 0 := fun j hj => pad_zero hj
   refine ⟨?_, e.trans (count_of z (Nat.le_refl _) h.bits)⟩
   cases l with

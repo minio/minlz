@@ -68,7 +68,6 @@ theorem rank_ok {fl : Lab} (E : Env W A P ops m0) (hk : k < ops.length) (R : Rec
       · have := g (by omega) ⟨by rw [ht]; rfl, by omega⟩ o.p (2 ^ o.d + o.p)
         rw [show s.si + s.r14 = A.blk + o.bm by rw [si, r14], ← r11]; rw [← r11] at this
         exact this _ _ _
-theorem and_low {x n : Nat} : x &&& (2 ^ n - 1) = x % 2 ^ n := Nat.and_two_pow_sub_one_eq_mod x n
 
 /-! ### Vertical codes -/
 /-- The tests of a step whose blocks have `2 ^ q` codes. -/
@@ -87,7 +86,7 @@ theorem vertI_ok {fl ad : Lab} {I : St → Prop} (E : Env W A P ops m0) (K : Kep
     unfold Op.Fine
     rcases kd with ⟨kd, rfl, _⟩ | ⟨kd, rfl, _⟩ <;> rw [kd] <;> exact ⟨fun h => h.2, fun h => ⟨fits, h⟩⟩
   have d1 := E.fld K hk R.d (y := s.bx + 2) (by decide) (by omega)
-  have md : s.cx &&& (2 ^ q - 1) = o.k % (8 * w) := by rw [and_low, q8, cx]
+  have md : s.cx &&& (2 ^ q - 1) = o.k % (8 * w) := by rw [Nat.and_two_pow_sub_one_eq_mod, q8, cx]
   unfold vertI; simp only [List.cons_append, List.nil_append, List.append_assoc]
   xr d1.1; rw [d1.2]
   x1; x1; xj h1

@@ -16,9 +16,9 @@ structure Upto (m0 : Nat → Byte) (R B A n thr c : Nat) (s : St) : Prop where
   t : Thr thr s
   c64 : c % 64 = 0 ∧ c ≤ n
   mem : Sofar (rk m0 R n) thr R B n (some A) false c s.m
-theorem done_ok {s : St} (si : s.si = ones (marks thr (rk m0 R n)) n) (h : Sofar (rk m0 R n) thr R B n (some A) false n s.m) : Run code W (fun t => Done R B n thr (some A) false m0 t.m t.rt) (code .done) s := by
+theorem done_ok {s : St} (si : s.si = ones (marks thr (rk m0 R n)) n) (h : Sofar (rk m0 R n) thr R B n (some A) false n s.m) : Run code W (fun t => Parted R B n thr (some A) false m0 t.m t.rt) (code .done) s := by
   uc; exact .i trivial (.i trivial (.ret (h.done si)))
-theorem tail_ok (I : In W R B n nb thr) (O : Out W A nr) (top' : A + nr < 281474976710656) (P : Room R B n nr nb (some A)) {s : St} (U : Upto m0 R B A n thr c s) (hc : n < c + 64) : Run code W (fun t => Done R B n thr (some A) false m0 t.m t.rt) (code .tail) s := by
+theorem tail_ok (I : In W R B n nb thr) (O : Out W A nr) (top' : A + nr < 281474976710656) (P : Room R B n nr nb (some A)) {s : St} (U : Upto m0 R B A n thr c s) (hc : n < c + 64) : Run code W (fun t => Parted R B n thr (some A) false m0 t.m t.rt) (code .tail) s := by
   obtain ⟨ax, cx, dx, si, bx, t, c64, mem⟩ := U
   have top := I.top; have nb' := P.nb; have nr' := P.nr
   have oc := ones_le (f := marks thr (rk m0 R n)) (n := c)
@@ -43,7 +43,7 @@ theorem tail_ok (I : In W R B n nb thr) (O : Out W A nr) (top' : A + nr < 281474
     refine .jmp (done_ok (by dsimp only; omega) ?_)
     dsimp only; zv; rw [cx, dx, si]
     exact (mem.more (z := z) (g := fun _ => 0) P c64.1 (by omega) (fun _ _ ht b => right_at rfl hx ht b) fun h => by cases h).to (by omega)
-theorem loop_ok (I : In W R B n nb thr) (O : Out W A nr) (top' : A + nr < 281474976710656) (P : Room R B n nr nb (some A)) : ∀ (r : Nat) {c : Nat} {s : St}, n - c = r → Upto m0 R B A n thr c s → c + 64 ≤ n → Run code W (fun t => Done R B n thr (some A) false m0 t.m t.rt) (code .loop) s := by
+theorem loop_ok (I : In W R B n nb thr) (O : Out W A nr) (top' : A + nr < 281474976710656) (P : Room R B n nr nb (some A)) : ∀ (r : Nat) {c : Nat} {s : St}, n - c = r → Upto m0 R B A n thr c s → c + 64 ≤ n → Run code W (fun t => Parted R B n thr (some A) false m0 t.m t.rt) (code .loop) s := by
   intro r
   induction r using Nat.strongRecOn with
   | _ r ih =>
@@ -67,7 +67,7 @@ theorem loop_ok (I : In W R B n nb thr) (O : Out W A nr) (top' : A + nr < 281474
   · exact .jmp (tail_ok I O top' P (c := c + 64) ⟨by dsimp only; omega, cx, by dsimp only; omega, by dsimp only; omega, by dsimp only; omega, t, by omega, by dsimp only; rw [cx, dx, si]; exact M _⟩ (by omega))
 /-- **It writes the bitmap and the larger ranks, and its result is how many they are.** -/
 theorem right_ok (I : In W R B n nb thr) (O : Out W A nr) (top' : A + nr < 281474976710656) (P : Room R B n nr nb (some A)) (arg : W.args 0 = R ∧ W.args 1 = A ∧ W.args 2 = B ∧ W.args 3 = n ∧ W.args 4 % 256 = thr) {s : St} (hs : s.m = m0) :
-    Run code W (fun t => Done R B n thr (some A) false m0 t.m t.rt) (code .entry) s := by
+    Run code W (fun t => Parted R B n thr (some A) false m0 t.m t.rt) (code .entry) s := by
   obtain ⟨a0, a1, a2, a3, a4⟩ := arg
   have top := I.top; have nb' := P.nb
   uc

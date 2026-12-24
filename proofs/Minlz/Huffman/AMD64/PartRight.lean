@@ -72,9 +72,6 @@ theorem right_ok (I : In W m0 R B T n nb thr) {g : RowR} (hg : g ∈ RowR.all) {
     exact fin (fun j => if j < 16 then Yf.op _ _ .shuf j else 0) fun j hj => ite_eq_left hj
 
 /-! ### The function -/
-/-- What it leaves. -/
-def Done (R Rt B n thr : Nat) (m0 m : Nat → Byte) (rt : Nat) : Prop :=
-  Split thr n (fun j => m0 (R + j)) (fun i => m (B + i)) (some fun i => m (Rt + i)) none ∧ rt = ones (fun i => m (B + i)) n
 /-- What it knows after `k` ranks, besides `Common`. -/
 structure Upto (m0 : Nat → Byte) (R Rt B T n thr k : Nat) (s : St) : Prop where
   bx : s.bx = B + k / 8
@@ -93,12 +90,12 @@ def body (z : Nat) : List (Ln Lab) := if z = 32 then .i (.ldy .x2 ⟨.ax, none, 
     (.i (.avx2 (.sto 16 ⟨.dx, some .r8, 0, 0, .x1⟩ .x3)) :: endI 16))))
 theorem names : Names code regs body .go .loop .n16 .tail .ld20lt8 .ld20lt4 .ld20lt2 .ld20one .ld20done .shift .have .done := ⟨rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
 theorem done_ok {s : St} {e : Nat} (he : n ≤ e) (r8 : s.r8 = ones (marks thr (rk m0 R n)) e) (hb : ∀ i, i < (n + 7) / 8 → s.m (B + i) = marks thr (rk m0 R n) i) (hr : Rights (marks thr (rk m0 R n)) (rk m0 R n) Rt s.m e) :
-    Run code W (fun t => Done R Rt B n thr m0 t.m t.rt) (code .done) s := by
+    Run code W (fun t => Parted R B n thr (some Rt) false m0 t.m t.rt) (code .done) s := by
   uc
   exact .i trivial (.i trivial (.ret ⟨(split_of (G := some Rt) (L := none) (fun j h _ => pad_zero h) hb (fun _ h => by cases h; exact fun j hj => hr j (by omega)) (fun _ h => by cases h)).pad, r8.trans (count_of (fun j h => pad_zero h) he hb)⟩))
 /-- 16 lanes, the first of which are the ranks that are left. -/
 theorem have_ok (I : In W m0 R B T n nb thr) (D : Dst W R Rt B n nr nb) {s : St} (hk : k % 16 = 0 ∧ k < n ∧ n < k + 16) (x1 : ∀ j, j < 16 → s.x1 j = rk m0 R n (k + j)) (K : Kept3 W m0 s.m) (U : Upto m0 R Rt B T n thr k s) :
-    Run code W (fun t => Done R Rt B n thr m0 t.m t.rt) (code .have) s := by
+    Run code W (fun t => Parted R B n thr (some Rt) false m0 t.m t.rt) (code .have) s := by
   obtain ⟨bx, dx, di, r8, x0, bits, right⟩ := U
   obtain ⟨⟨p1, p2, p3, p4⟩, wrD, topD, roomD⟩ := D
   have top := I.top; have room := I.room
@@ -204,11 +201,11 @@ theorem step32 (I : In W m0 R B T n nb thr) (D : Dst W R Rt B n nr nb) {s : St} 
     · exact (ite_eq_left ht).trans ((congrArg s.m (by omega)).trans ((rs (16 + t) (by omega)).trans (congrArg _ (by omega))))
 /-- **It writes the bitmap and the larger ranks, and its result is how many those are.** -/
 theorem part_ok (I : In W m0 R B T n nb thr) (D : Dst W R Rt B n nr nb) (arg : W.args 0 = R ∧ W.args 1 = Rt ∧ W.args 2 = B ∧ W.args 3 = n ∧ W.args 4 % 256 = thr) (tb : W.glob 0 = T) {s : St} (hs : s.m = m0) :
-    Run code W (fun t => Done R Rt B n thr m0 t.m t.rt) (code .entry) s := by
+    Run code W (fun t => Parted R B n thr (some Rt) false m0 t.m t.rt) (code .entry) s := by
   obtain ⟨a0, a1, a2, a3, a4⟩ := arg
   have top := I.top
   subst hs
-  have go : ∀ v : St, Common W s.m R T n regs 0 v → Upto s.m R Rt B T n thr 0 v → v.si = n → Run code W (fun t => Done R Rt B n thr s.m t.m t.rt) (code .go) v := fun v C U hn =>
+  have go : ∀ v : St, Common W s.m R T n regs 0 v → Upto s.m R Rt B T n thr 0 v → v.si = n → Run code W (fun t => Parted R B n thr (some Rt) false s.m t.m t.rt) (code .go) v := fun v C U hn =>
     go_ok I ⟨by decide, by decide, by decide⟩ names (E := Upto s.m R Rt B T n thr)
       ⟨fun K U => ⟨(K.r .bx (by decide) (by decide) (by decide) (by decide)).trans U.bx, (K.r .dx (by decide) (by decide) (by decide) (by decide)).trans U.dx,
         (K.r .di (by decide) (by decide) (by decide) (by decide)).trans U.di, (K.r .r8 (by decide) (by decide) (by decide) (by decide)).trans U.r8,

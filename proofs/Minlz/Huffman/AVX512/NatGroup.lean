@@ -25,7 +25,6 @@ theorem lane_el {k i : Nat} {x : BitVec 512} : lane k (el 8 x) i = (el (8 * k) x
     rw [el_bit ht, byteOf, BitVec.getLsbD_ofNat, decide_eq_true ht, Bool.true_and, show 256 ^ j = 2 ^ (8 * j) by rw [Nat.pow_mul], Nat.testBit_div_two_pow, ← BitVec.getLsbD, el, BitVec.getLsbD_extractLsb',
       decide_eq_true (show t + 8 * j < 8 * k by omega), Bool.true_and, Nat.mul_add, ← Nat.mul_assoc]; congr 1; omega
 theorem lanes_congr {k : Nat} {f g : Nat → Nat} {j : Nat} (h : f (j / k) = g (j / k)) : lanes k f j = lanes k g j := by unfold lanes; rw [h]
-theorem low512 {x : BitVec 512} : AMD64.low 512 x = x := by simp [AMD64.low]
 /-- One value in all places. -/
 theorem all_byte {k n v j : Nat} (hk : 0 < k) (h : k * n = 64) (e : 512 / (8 * k) = n) (hj : j < 64) : el 8 (AMD64.all (8 * k) (BitVec.ofNat _ v)) j = byteOf v (j % k) := by
   have m := Nat.mod_lt j hk
@@ -42,7 +41,7 @@ theorem sgn_int {w : Nat} (hw : 0 < w) (x : BitVec w) : x.toInt = sgn w x.toNat 
   · rw [ite_eq_left c, ite_eq_left (by omega)]
   · rw [ite_eq_right c, ite_eq_right (by omega)]; push_cast; rfl
 theorem mad1_byte {x y : BitVec 512} {j : Nat} (hj : j < 64) : el 8 (AMD64.bin .maddubsw 512 x y) j = Yf.op (el 8 x) (el 8 y) .mad1 j := by
-  rw [AMD64.bin, low512]; dsimp only [Yf.op]
+  rw [AMD64.bin, low_512]; dsimp only [Yf.op]
   refine (els_byte (k := 2) (n := 32) (by decide) (by decide) hj).trans (lanes_congr ?_)
   have a : ∀ v : BitVec 512, (el 16 v (j / 2)).extractLsb' 0 8 = el 8 v (2 * (j / 2)) := fun v => (el_el (w := 16) (v := 8) (j := 0) (by decide)).trans (congrArg (fun k => v.extractLsb' k 8) (by omega))
   have b : ∀ v : BitVec 512, (el 16 v (j / 2)).extractLsb' 8 8 = el 8 v (2 * (j / 2) + 1) := fun v => (el_el (w := 16) (v := 8) (j := 1) (by decide)).trans (congrArg (fun k => v.extractLsb' k 8) (by omega))
@@ -52,7 +51,7 @@ theorem mad1_byte {x y : BitVec 512} {j : Nat} (hj : j < 64) : el 8 (AMD64.bin .
   repeat' split
   all_goals omega
 theorem mad2_byte {x y : BitVec 512} {j : Nat} (hj : j < 64) : el 8 (AMD64.bin .maddwd 512 x y) j = Yf.op (el 8 y) (el 8 x) .mad2 j := by
-  rw [AMD64.bin, low512]; dsimp only [Yf.op]
+  rw [AMD64.bin, low_512]; dsimp only [Yf.op]
   refine (els_byte (k := 4) (n := 16) (by decide) (by decide) hj).trans (lanes_congr ?_)
   have a : ∀ v : BitVec 512, (el 32 v (j / 4)).extractLsb' 0 16 = el 16 v (2 * (j / 4)) := fun v => (el_el (w := 32) (v := 16) (j := 0) (by decide)).trans (congrArg (fun k => v.extractLsb' k 16) (by omega))
   have b : ∀ v : BitVec 512, (el 32 v (j / 4)).extractLsb' 16 16 = el 16 v (2 * (j / 4) + 1) := fun v => (el_el (w := 32) (v := 16) (j := 1) (by decide)).trans (congrArg (fun k => v.extractLsb' k 16) (by omega))
@@ -94,7 +93,7 @@ theorem or3_bit {D a M : BitVec 512} {j i : Nat} (hj : j < 64) (hi : i < 8) : (e
   rw [Nat.div_one, Nat.mod_one, decide_eq_true (show 8 * j + i < 1 * 512 by omega), Bool.true_and]
   cases D.getLsbD (8 * j + i) <;> cases a.getLsbD (8 * j + i) <;> cases M.getLsbD (8 * j + i) <;> rfl
 theorem ord_bit {x y : BitVec 512} {j i : Nat} (hj : j < 64) (hi : i < 8) : (el 8 (AMD64.bin .ord 512 x y) j).getLsbD i = ((el 8 x j).getLsbD i || (el 8 y j).getLsbD i) := by
-  rw [AMD64.bin, low512, el_bit hi, el_bit hi, el_bit hi]
+  rw [AMD64.bin, low_512, el_bit hi, el_bit hi, el_bit hi]
   refine (els_bit 32 _ (by decide) (512 / 32) _ (by decide)).trans ?_
   simp only [AMD64.Bin.op, el, BitVec.getLsbD_or, BitVec.getLsbD_extractLsb']
   rw [decide_eq_true (show 8 * j + i < 32 * (512 / 32) by omega), decide_eq_true (show (8 * j + i) % 32 < 32 by omega), Nat.div_add_mod]; simp only [Bool.true_and]
@@ -149,7 +148,7 @@ theorem three_ok : ∀ b, b < 3 → ∀ t, t < 8 → (∀ k, k < 4 → (three (3
     ((three (((three (32 + b)).toNat + t) / 8)).getLsbD (((three (32 + b)).toNat + t) % 8) || (three (8 + ((three (40 + b)).toNat + t) / 8)).getLsbD (((three (40 + b)).toNat + t) % 8) ||
       (three (16 + ((three (48 + b)).toNat + t) / 8)).getLsbD (((three (48 + b)).toNat + t) % 8) || (three (24 + ((three (56 + b)).toNat + t) / 8)).getLsbD (((three (56 + b)).toNat + t) % 8)) = true := by decide +kernel
 theorem andq_at {x y : BitVec 512} {j : Nat} (hj : j < 64) : el 8 (AMD64.bin .andq 512 x y) j = el 8 x j &&& el 8 y j := by
-  rw [AMD64.bin, low512]
+  rw [AMD64.bin, low_512]
   apply BitVec.eq_of_getLsbD_eq; intro i hi
   rw [el_bit hi, BitVec.getLsbD_and, el_bit hi, el_bit hi]
   refine (els_bit 64 _ (by decide) (512 / 64) _ (by decide)).trans ?_

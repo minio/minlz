@@ -5,9 +5,6 @@ open Minlz.Asm Partition
 set_option linter.unusedSimpArgs false
 variable {W : World} {Q : St → Prop} {m0 : Nat → Byte} {R B T n nb thr k : Nat}
 
-/-- What it leaves. -/
-def Done (R B n thr : Nat) (m0 m : Nat → Byte) (rt : Nat) : Prop :=
-  Split thr n (fun j => m0 (R + j)) (fun i => m (B + i)) none none ∧ rt = ones (fun i => m (B + i)) n
 /-- What it knows after `k` ranks, besides `Common`. -/
 structure Upto (m0 : Nat → Byte) (R B n thr k : Nat) (s : St) : Prop where
   dx : s.dx = B + k / 8
@@ -20,12 +17,12 @@ def body (z : Nat) : List (Ln Lab) := maskI z (.avx2 (.binm .maxu z .x2 .x0 ⟨.
 theorem names : Names code regs body .go .loop .n16 .tail .ld21lt8 .ld21lt4 .ld21lt2 .ld21one .ld21done .shift .have .done := ⟨rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
 
 theorem done_ok {s : St} {e : Nat} (he : n ≤ e) (di : s.di = ones (marks thr (rk m0 R n)) e) (hb : ∀ i, i < (n + 7) / 8 → s.m (B + i) = marks thr (rk m0 R n) i) :
-    Run code W (fun t => Done R B n thr m0 t.m t.rt) (code .done) s := by
+    Run code W (fun t => Parted R B n thr none false m0 t.m t.rt) (code .done) s := by
   uc
   exact .i trivial (.i trivial (.ret ⟨(split_of (G := none) (L := none) (fun j h _ => pad_zero h) hb (fun _ h => by cases h) (fun _ h => by cases h)).pad, di.trans (count_of (fun j h => pad_zero h) he hb)⟩))
 /-- 16 lanes, the first of which are the ranks that are left. -/
 theorem have_ok (I : In W m0 R B T n nb thr) {s : St} (hk : k % 16 = 0 ∧ k < n ∧ n < k + 16) (x1 : ∀ j, j < 16 → s.x1 j = rk m0 R n (k + j)) (U : Upto m0 R B n thr k s) :
-    Run code W (fun t => Done R B n thr m0 t.m t.rt) (code .have) s := by
+    Run code W (fun t => Parted R B n thr none false m0 t.m t.rt) (code .have) s := by
   obtain ⟨dx, di, x0, bits⟩ := U
   have top := I.top; have room := I.room
   have e : code .have = maskI 16 (.avx2 (.bin .maxu 16 .x1 .x0 .x1)) .x1 .ax ++ [.i (.st 2 ⟨.dx, none, 0, 0, .x1⟩ .ax), .i (.avx2 (.popc .ax .ax)), .i (.add .q .di .di (.r .ax)), .jmp .done] := rfl
@@ -65,11 +62,11 @@ theorem step_ok (I : In W m0 R B T n nb thr) (ap : R + n ≤ B ∨ B + nb ≤ R)
   · dsimp only; rw [put_vals G.byte, dx]; exact bits.more (by omega) (by omega)
 /-- **It writes the bitmap, and its result is how many ones that has.** -/
 theorem none_ok (I : In W m0 R B T n nb thr) (ap : R + n ≤ B ∨ B + nb ≤ R) (arg : W.args 0 = R ∧ W.args 1 = B ∧ W.args 2 = n ∧ W.args 3 % 256 = thr) (tb : W.glob 0 = T) {s : St} (hs : s.m = m0) :
-    Run code W (fun t => Done R B n thr m0 t.m t.rt) (code .entry) s := by
+    Run code W (fun t => Parted R B n thr none false m0 t.m t.rt) (code .entry) s := by
   obtain ⟨a0, a1, a2, a3⟩ := arg
   have top := I.top
   subst hs
-  have go : ∀ v : St, Common W s.m R T n regs 0 v → Upto s.m R B n thr 0 v → v.bx = n → Run code W (fun t => Done R B n thr s.m t.m t.rt) (code .go) v := fun v C U hn =>
+  have go : ∀ v : St, Common W s.m R T n regs 0 v → Upto s.m R B n thr 0 v → v.bx = n → Run code W (fun t => Parted R B n thr none false s.m t.m t.rt) (code .go) v := fun v C U hn =>
     go_ok I ⟨by decide, by decide, by decide⟩ names (E := Upto s.m R B n thr)
       ⟨fun K U => ⟨(K.r .dx (by decide) (by decide) (by decide) (by decide)).trans U.dx, (K.r .di (by decide) (by decide) (by decide) (by decide)).trans U.di,
         fun j => (congrFun (K.x .x0 (by decide) (by decide)) j).trans (U.x0 j), by rw [K.m]; exact U.bits⟩,

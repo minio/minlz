@@ -281,12 +281,11 @@ theorem vert_ok (E : Env W A P ops m0) (K : Kept W m0 m) (hk : k < ops.length) (
                       refine .jmp (vloop_ok H g1 (fun V g => body7 H d7 V g) _ rfl (mk _ ⟨F.f1, F.f4, F.g1, F.g2, F.t1⟩ rfl rfl rfl rfl rfl rfl rfl t9
                         ⟨v2, v3, v4, v5, fun _ => ⟨fun _ => ?_, fun j hj => w 0 j hj (by decide), fun j hj => w 16 j hj (by decide), fun j hj => w 32 j hj (by decide), fun j hj => w 48 j hj (by decide)⟩⟩))
                       rfl
-theorem and_low {x n : Nat} : x &&& (2 ^ n - 1) = x % 2 ^ n := Nat.and_two_pow_sub_one_eq_mod x n
 /-- Blocks of 64 lanes, and of 16. -/
 theorem v512_ok (E : Env W A P ops m0) (K : Kept W m0 m) (hk : k < ops.length) (R : Rec m0 (A.ops + 32 * k) o) (fits : o.Fits P) (kd : o.kind = 3)
     (g : Did W Q A P ops.length k m o) (b : Fails W Q A P ops.length k m0 o) {s : St} (B : Begun A P ops.length k m o s) : Run code W Q (code .v512) s := by
   have ⟨F, ax, g0, cx, r11, r12, hm⟩ := B
-  have a : s.g 0 &&& 511 = o.k % 512 := by rw [g0]; exact and_low (n := 9)
+  have a : s.g 0 &&& 511 = o.k % 512 := by rw [g0]; exact Nat.and_two_pow_sub_one_eq_mod _ 9
   uc; x1; x1; rw [a]
   xj h
   · refine b (fun f => ?_) _ ⟨F.f1, F.f4, F.g1, F.g2, F.t1⟩ (by dsimp only; rw [hm]; exact K)
@@ -295,7 +294,7 @@ theorem v512_ok (E : Env W A P ops m0) (K : Kept W m0 m) (hk : k < ops.length) (
 theorem v128_ok (E : Env W A P ops m0) (K : Kept W m0 m) (hk : k < ops.length) (R : Rec m0 (A.ops + 32 * k) o) (fits : o.Fits P) (kd : o.kind = 4)
     (g : Did W Q A P ops.length k m o) (b : Fails W Q A P ops.length k m0 o) {s : St} (B : Begun A P ops.length k m o s) : Run code W Q (code .v128) s := by
   have ⟨F, ax, g0, cx, r11, r12, hm⟩ := B
-  have a : s.g 0 &&& 127 = o.k % 128 := by rw [g0]; exact and_low (n := 7)
+  have a : s.g 0 &&& 127 = o.k % 128 := by rw [g0]; exact Nat.and_two_pow_sub_one_eq_mod _ 7
   uc; x1; x1; rw [a]
   xj h
   · refine b (fun f => ?_) _ ⟨F.f1, F.f4, F.g1, F.g2, F.t1⟩ (by dsimp only; rw [hm]; exact K)
