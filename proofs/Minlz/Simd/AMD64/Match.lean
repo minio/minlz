@@ -15,24 +15,74 @@ def afterI (e : Bool) : L := if e then [.i (.cmp .q .r12 (.i 33)), .jcc .e .long
 def patI (x : Bool) : L := .i (.glob .r15 1) :: ((if x then [.i (.mov .q .bp (.r .r13)), .i (.shl .q .bp .bp 5)] else [.i (.shl .q .r13 .r13 5)]) ++
   [.i (.ldy .x0 ⟨.ax, some .r14, 0, 0, .x1⟩), .i (.bcast .x1 ⟨.ax, some .r14, 0, 0, .x1⟩), .i (.ldy .x2 ⟨.r15, some (if x then .bp else .r13), 0, 0, .x1⟩), .i (.shuf .x1 .x1 .x2),
     .i (.blend .x0 .x2 .x1 .x0), .i (.sty ⟨.ax, some .r10, 0, 0, .x1⟩ .x0), .jmp .check])
+/-- The blocks that raise and clamp the offset. -/
+structure HasClamp (κ : Lab → L) (f : Bool) : Prop where
+  clamp : κ .clamp = [.i (.mov .q .r13 (.r .r10)), .jmp .clamped]
+  raised : f = true → κ .raised = [.i (.cmp .q .r13 (.r .r10)), .jcc .a .clamp, .jmp .clamped]
+  raise : f = true → κ .raise = [.i (.cmp .q .r12 (.i 33)), .jcc .ne .raiseml, .i (.cmp .q .r13 (.i 32)), .jcc .ae .raised, .i (.mov .q .r13 (.i 32)), .jmp .raised]
+  raiseml : f = true → κ .raiseml = [.i (.mov .q .r13 (.r .r12)), .jmp .raised]
 /-- The blocks for the first 32 bytes of a match, which go on at `aft`. -/
 structure HasMatch (κ : Lab → L) (f x : Bool) (aft : L) : Prop where
-  clamp : κ .clamp = [.i (.mov .q .r13 (.r .r10)), .jmp .clamped]
   clamped : κ .clamped = .i (.mov .q .r14 (.r .r10)) :: .i (.subs .r14 .r14 (.r .r13)) ::
     if f then .i (.ldy .x0 ⟨.ax, some .r14, 0, 0, .x1⟩) :: .i (.sty ⟨.ax, some .r10, 0, 0, .x1⟩ .x0) :: aft
     else [.i (.shr .q .r12 .r12 2), .i (.cmp .q .r13 (.r .r12)), .jcc .b .pattern, .i (.ldy .x0 ⟨.ax, some .r14, 0, 0, .x1⟩), .i (.sty ⟨.ax, some .r10, 0, 0, .x1⟩ .x0), .jmp .check]
   check : f = false → κ .check = aft
   pattern : f = false → κ .pattern = patI x
-  raised : f = true → κ .raised = [.i (.cmp .q .r13 (.r .r10)), .jcc .a .clamp, .jmp .clamped]
-  raise : f = true → κ .raise = [.i (.cmp .q .r12 (.i 33)), .jcc .ne .raiseml, .i (.cmp .q .r13 (.i 32)), .jcc .ae .raised, .i (.mov .q .r13 (.i 32)), .jmp .raised]
-  raiseml : f = true → κ .raiseml = [.i (.mov .q .r13 (.r .r12)), .jmp .raised]
+theorem hasClamp (ρ f d e) : HasClamp (code ρ f d e) f := by
+  constructor <;> cases f <;> first | (intro h; cases h; done) | (try intro _) <;> cases ρ <;> cases d <;> cases e <;> rfl
 theorem hasMatch (ρ f d e) : HasMatch (code ρ f d e) f false (afterI e) := by
   constructor <;> cases f <;> first | (intro h; cases h; done) | (try intro _) <;> cases ρ <;> cases d <;> cases e <;> rfl
 
+/-- From the offset to how far back the match copies from. -/
+theorem clamp_ok {κ : Lab → L} {F' : Pos} {k t B : Nat} {p : Pos} (H : HasClamp κ f) (C : Cur c N F' k p) (ht : (c.tok k).toNat = t) (hf : c.flat = f) (hl : p.last < W64 ∧ 0 < p.last)
+    (s : St) (R : Regs (W.at B) A N k (offd c t p) s) (r12 : s.r12 = t) (r13 : s.r13 = offset c t p)
+    (g : ∀ u : St, Regs (W.at B) A N k (offd c t p) u → u.r12 = (if f then t / 4 else t) → u.r13 = back c (offset c t p) (matchLen c t p).1 (offd c t p).len → u.m = s.m → Run κ W Q (κ .clamped) u) :
+    Run κ W Q (endI f) s := by
+  have t135 := C.good.tok; rw [ht] at t135
+  have olt := offset_lt C hl; rw [ht] at olt
+  have ml : (t / 4 < 33 ∧ (matchLen c t p).1 = t / 4) ∨ (t / 4 = 33 ∧ 33 ≤ (matchLen c t p).1) := by
+    rw [matchLen, length]; split <;> dsimp only <;> omega
+  have ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt, kp⟩ := R
+  have hoff : s.r13 < W64 := r13 ▸ olt.1
+  have e10 : s.r10 = (offd c t p).len := r10
+  cases f with
+  | true =>
+    have hr2 : min (max s.r13 (min (matchLen c t p).1 32)) s.r10 = back c (offset c t p) (matchLen c t p).1 (offd c t p).len := by rw [r13, e10]; simp only [back, hf, ite_true]
+    generalize back c (offset c t p) (matchLen c t p).1 (offd c t p).len = r at *
+    simp only [ite_true] at g
+    have rs : ∀ u : St, Regs (W.at B) A N k (offd c t p) u → u.r12 = t / 4 → u.r13 = max s.r13 (min (matchLen c t p).1 32) → u.m = s.m → Run κ W Q (κ .raised) u := by
+      intro u R' h12 h13 em
+      have ⟨ax', cx', dx', bx', si', di', r8', r9', r10', r11', rt', kp'⟩ := R'
+      have e10' : u.r10 = (offd c t p).len := r10'
+      rw [H.raised rfl]
+      x1; xj h
+      · rw [H.clamp]
+        xs; exact .jmp (g _ ⟨ax', cx', dx', bx', si', di', r8', r9', r10', r11', rt', kp'⟩ h12 (by dsimp only; omega) em)
+      · exact .jmp (g _ ⟨ax', cx', dx', bx', si', di', r8', r9', r10', r11', rt', kp'⟩ h12 (by dsimp only; omega) em)
+    unfold endI; simp only [ite_true]
+    xs; xj h
+    · rw [H.raise rfl]
+      x1; xj h1
+      · rw [H.raiseml rfl]
+        xs; exact .jmp (rs _ ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt, kp⟩ (by dsimp only; omega) (by dsimp only; omega) rfl)
+      · x1; xj h2
+        · exact rs _ ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt, kp⟩ (by dsimp only; omega) (by dsimp only; omega) rfl
+        · xs; exact .jmp (rs _ ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt, kp⟩ (by dsimp only; omega) (by dsimp only; omega) rfl)
+    · exact .jmp (rs _ ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt, kp⟩ (by dsimp only; omega) (by dsimp only; omega) rfl)
+  | false =>
+    have hr2 : min s.r13 s.r10 = back c (offset c t p) (matchLen c t p).1 (offd c t p).len := by rw [r13, e10]; simp only [back, hf]; rfl
+    generalize back c (offset c t p) (matchLen c t p).1 (offd c t p).len = r at *
+    simp only [Bool.false_eq_true, ite_false] at g
+    unfold endI; simp only [Bool.false_eq_true, ite_false]
+    x1; xj h
+    · rw [H.clamp]
+      xs; exact .jmp (g _ ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt, kp⟩ r12 (by dsimp only; omega) rfl)
+    · exact .jmp (g _ ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt, kp⟩ r12 (by dsimp only; omega) rfl)
+
 /-- From the offset to the first 32 bytes of the match. -/
-theorem first32_ok {κ : Lab → L} {aft : L} {x : Bool} {F' : Pos} {k t : Nat} {p : Pos} (B : HasMatch κ f x aft) (E : Env W A N F) (T : Tabs W m0) (C : Cur c N F' k p) (ht : (c.tok k).toNat = t)
+theorem first32_ok {κ : Lab → L} {aft : L} {x : Bool} {F' : Pos} {k t : Nat} {p : Pos} (B : HasMatch κ f x aft) (H : HasClamp κ f) (E : Env W A N F) (T : Tabs W m0) (C : Cur c N F' k p) (ht : (c.tok k).toNat = t)
     (l4 : (offd c t p).len ≤ F.len) (hf : c.flat = f) (h32 : f = true → 32 ≤ p.len) (hl : p.last < W64 ∧ 0 < p.last)
-    (s : St) (R : Regs W A N k (offd c t p) s) (r12 : s.r12 = t) (r13 : s.r13 = offset c t p) (K : Kept W m0 s.m)
+    (s : St) (R : Regs W A N k (offd c t p) s) (r12 : s.r12 = t) (r13 : s.r13 = offset c t p) (K : Still W m0 s.m)
     (g : ∀ u : St, Regs W A N k (offd c t p) u → u.r12 = t / 4 → (x = true → u.r13 = back c (offset c t p) (matchLen c t p).1 (offd c t p).len) →
       u.r14 = (offd c t p).len - back c (offset c t p) (matchLen c t p).1 (offd c t p).len →
       Ag s.m u.m (spec s.m (W.lo + (offd c t p).len) (back c (offset c t p) (matchLen c t p).1 (offd c t p).len)) (W.lo + (offd c t p).len) W.hi (W.lo + (offd c t p).len + min (t / 4) 32) →
@@ -41,7 +91,6 @@ theorem first32_ok {κ : Lab → L} {aft : L} {x : Bool} {F' : Pos} {k t : Nat} 
   have hr := back_pos C ht hl (matchLen c t p).1
   have hr' : back c (offset c t p) (matchLen c t p).1 (offd c t p).len ≤ (offd c t p).len := Nat.min_le_right ..
   have top := E.top; have room := E.room
-  have olt := offset_lt C hl; rw [ht] at olt
   have h32' : f = true → 32 ≤ (offd c t p).len := fun x => Nat.le_trans (h32 x) (Nat.le_add_right ..)
   have ml : (t / 4 < 33 ∧ (matchLen c t p).1 = t / 4) ∨ (t / 4 = 33 ∧ 33 ≤ (matchLen c t p).1) := by
     rw [matchLen, length]; split <;> dsimp only <;> omega
@@ -50,92 +99,65 @@ theorem first32_ok {κ : Lab → L} {aft : L} {x : Bool} {F' : Pos} {k t : Nat} 
     intro j h1 h2
     rw [spec_mod hr (by omega), Nat.mod_eq_of_lt (by omega)]; congr 1; omega
   have start : Ag s.m s.m (spec s.m (W.lo + (offd c t p).len) r) (W.lo + (offd c t p).len) W.hi (W.lo + (offd c t p).len) := .start
-  have ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt, kp⟩ := R
-  have hoff : s.r13 < W64 := r13 ▸ olt.1
-  have e10 : s.r10 = (offd c t p).len := r10
+  refine clamp_ok H C ht hf hl s R r12 r13 fun u R' h12 h13 em => ?_
+  have R' : Regs W A N k (offd c t p) u := R'
+  rw [hrr] at h13
   cases f with
   | true =>
     have h32 := h32' rfl
-    have hr2 : min (max s.r13 (min (matchLen c t p).1 32)) s.r10 = r := by rw [r13, e10, ← hrr]; simp only [back, hf, ite_true]
-    have cl : ∀ u : St, Regs W A N k (offd c t p) u → u.r12 = t / 4 → u.r13 = r → u.m = s.m → Run κ W Q (κ .clamped) u := by
-      intro u R' h12 h13 em
-      have ⟨ax', cx', dx', bx', si', di', r8', r9', r10', r11', rt', kp'⟩ := R'
-      have e10' : u.r10 = (offd c t p).len := r10'
-      rw [B.clamped]; simp only [ite_true]
-      rw [← em] at start g go32
+    simp only [ite_true] at h12
+    have r32 : min (t / 4) 32 ≤ r := by rw [← hrr, back, ite_eq_left hf]; omega
+    have ⟨ax', cx', dx', bx', si', di', r8', r9', r10', r11', rt', kp'⟩ := R'
+    have e10' : u.r10 = (offd c t p).len := r10'
+    rw [B.clamped]; simp only [ite_true]
+    rw [← em] at start g go32
+    iterate 4 x1
+    refine g _ ⟨ax', cx', dx', bx', si', di', r8', r9', r10', r11', rt', kp'⟩ h12 (fun _ => h13) (by dsimp only; rw [e10', h13]) ?_
+    dsimp only
+    refine start.stgq (min (t / 4) 32) (by rw [ax', e10']) (by omega) (by omega) (by omega) (by omega) (fun j hj => ?_)
+    rw [ax', e10', h13]; exact go32 j hj (by omega)
+  | false =>
+    simp only [Bool.false_eq_true, ite_false] at h12
+    have ⟨ax', cx', dx', bx', si', di', r8', r9', r10', r11', rt', kp'⟩ := R'
+    have e10' : u.r10 = (offd c t p).len := r10'
+    rw [B.clamped]; simp only [Bool.false_eq_true, ite_false]
+    rw [← em] at start g go32 K
+    have ce := B.check rfl
+    iterate 4 x1
+    xj h
+    · rw [B.pattern rfl]
+      have gp := T.pat r (by omega)
+      have bp := E.bnd gp (by decide)
+      have et : ∀ j, j < 32 → u.m (W.glob 1 + r * 32 + j) = m0 (W.glob 1 + 32 * r + j) := fun j hj => by
+        rw [show W.glob 1 + r * 32 = W.glob 1 + 32 * r by omega]; exact K.byte gp hj
+      have val : ∀ j, j < min (t / 4) 32 → (if (m0 (W.glob 1 + 32 * r + j)).toNat < 128 then
+          (if (m0 (W.glob 1 + 32 * r + j)).toNat < 128 then u.m (W.lo + (offd c t p).len - r + (j / 16 * 16 + (m0 (W.glob 1 + 32 * r + j)).toNat % 16) % 16) else 0)
+          else u.m (W.lo + (offd c t p).len - r + j)) = spec u.m (W.lo + (offd c t p).len) r (W.lo + (offd c t p).len + j) := fun j hj => by
+        rw [pat_val (m := u.m) (S := W.lo + (offd c t p).len - r) (T := fun j => m0 (W.glob 1 + 32 * r + j)) (T.patv r j (by omega) (by omega)), spec_mod hr (by omega), ix, ite_eq_right (by omega)]
+      unfold patI
+      cases x <;> simp only [Bool.false_eq_true, ite_false, ite_true, List.cons_append, List.nil_append]
       iterate 4 x1
-      refine g _ ⟨ax', cx', dx', bx', si', di', r8', r9', r10', r11', rt', kp'⟩ h12 (fun _ => h13) (by dsimp only; rw [e10', h13]) ?_
+      rotate_left
+      iterate 5 x1
+      all_goals
+        xr (by rw [h13, show W.glob 1 + r * 32 = W.glob 1 + 32 * r by omega]; exact gp)
+        iterate 3 x1
+        refine .jmp ?_
+        rw [ce]
+        refine g _ ⟨ax', cx', dx', bx', si', di', r8', r9', r10', r11', rt', kp'⟩ (by dsimp only; omega) (fun h => by first | (cases h; done) | exact h13) (by dsimp only; rw [e10', h13]) ?_
+        dsimp only
+        refine start.stgq (min (t / 4) 32) (by rw [ax', e10']) (by omega) (by omega) (by omega) (by omega) (fun j hj => ?_)
+        rw [ax', e10', h13]
+        simp only [et j (by omega)]
+        rw [show W.lo + ((offd c t p).len - r) = W.lo + (offd c t p).len - r by omega]
+        exact val j hj
+    · iterate 2 x1
+      refine .jmp ?_
+      rw [ce]
+      refine g _ ⟨ax', cx', dx', bx', si', di', r8', r9', r10', r11', rt', kp'⟩ (by dsimp only; omega) (fun _ => h13) (by dsimp only; rw [e10', h13]) ?_
       dsimp only
       refine start.stgq (min (t / 4) 32) (by rw [ax', e10']) (by omega) (by omega) (by omega) (by omega) (fun j hj => ?_)
       rw [ax', e10', h13]; exact go32 j hj (by omega)
-    have rs : ∀ u : St, Regs W A N k (offd c t p) u → u.r12 = t / 4 → u.r13 = max s.r13 (min (matchLen c t p).1 32) → u.m = s.m → Run κ W Q (κ .raised) u := by
-      intro u R' h12 h13 em
-      have ⟨ax', cx', dx', bx', si', di', r8', r9', r10', r11', rt', kp'⟩ := R'
-      have e10' : u.r10 = (offd c t p).len := r10'
-      rw [B.raised rfl]
-      x1; xj h
-      · rw [B.clamp]
-        xs; exact .jmp (cl _ ⟨ax', cx', dx', bx', si', di', r8', r9', r10', r11', rt', kp'⟩ h12 (by dsimp only; omega) em)
-      · exact .jmp (cl _ ⟨ax', cx', dx', bx', si', di', r8', r9', r10', r11', rt', kp'⟩ h12 (by dsimp only; omega) em)
-    unfold endI; simp only [ite_true]
-    xs; xj h
-    · rw [B.raise rfl]
-      x1; xj h1
-      · rw [B.raiseml rfl]
-        xs; exact .jmp (rs _ ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt, kp⟩ (by dsimp only; omega) (by dsimp only; omega) rfl)
-      · x1; xj h2
-        · exact rs _ ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt, kp⟩ (by dsimp only; omega) (by dsimp only; omega) rfl
-        · xs; exact .jmp (rs _ ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt, kp⟩ (by dsimp only; omega) (by dsimp only; omega) rfl)
-    · exact .jmp (rs _ ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt, kp⟩ (by dsimp only; omega) (by dsimp only; omega) rfl)
-  | false =>
-    have hr2 : min s.r13 s.r10 = r := by rw [r13, e10, ← hrr]; simp only [back, hf]; rfl
-    have cl : ∀ u : St, Regs W A N k (offd c t p) u → u.r12 = t → u.r13 = r → u.m = s.m → Run κ W Q (κ .clamped) u := by
-      intro u R' h12 h13 em
-      have ⟨ax', cx', dx', bx', si', di', r8', r9', r10', r11', rt', kp'⟩ := R'
-      have e10' : u.r10 = (offd c t p).len := r10'
-      rw [B.clamped]; simp only [Bool.false_eq_true, ite_false]
-      rw [← em] at start g go32 K
-      have ce := B.check rfl
-      iterate 4 x1
-      xj h
-      · rw [B.pattern rfl]
-        have gp := T.pat r (by omega)
-        have bp := E.bnd gp (by decide)
-        have et : ∀ j, j < 32 → u.m (W.glob 1 + r * 32 + j) = m0 (W.glob 1 + 32 * r + j) := fun j hj => by
-          rw [show W.glob 1 + r * 32 = W.glob 1 + 32 * r by omega]; exact E.byte K gp hj
-        have val : ∀ j, j < min (t / 4) 32 → (if (m0 (W.glob 1 + 32 * r + j)).toNat < 128 then
-            (if (m0 (W.glob 1 + 32 * r + j)).toNat < 128 then u.m (W.lo + (offd c t p).len - r + (j / 16 * 16 + (m0 (W.glob 1 + 32 * r + j)).toNat % 16) % 16) else 0)
-            else u.m (W.lo + (offd c t p).len - r + j)) = spec u.m (W.lo + (offd c t p).len) r (W.lo + (offd c t p).len + j) := fun j hj => by
-          rw [pat_val (m := u.m) (S := W.lo + (offd c t p).len - r) (T := fun j => m0 (W.glob 1 + 32 * r + j)) (T.patv r j (by omega) (by omega)), spec_mod hr (by omega), ix, ite_eq_right (by omega)]
-        unfold patI
-        cases x <;> simp only [Bool.false_eq_true, ite_false, ite_true, List.cons_append, List.nil_append]
-        iterate 4 x1
-        rotate_left
-        iterate 5 x1
-        all_goals
-          xr (by rw [h13, show W.glob 1 + r * 32 = W.glob 1 + 32 * r by omega]; exact gp)
-          iterate 3 x1
-          refine .jmp ?_
-          rw [ce]
-          refine g _ ⟨ax', cx', dx', bx', si', di', r8', r9', r10', r11', rt', kp'⟩ (by dsimp only; omega) (fun h => by first | (cases h; done) | exact h13) (by dsimp only; rw [e10', h13]) ?_
-          dsimp only
-          refine start.stgq (min (t / 4) 32) (by rw [ax', e10']) (by omega) (by omega) (by omega) (by omega) (fun j hj => ?_)
-          rw [ax', e10', h13]
-          simp only [et j (by omega)]
-          rw [show W.lo + ((offd c t p).len - r) = W.lo + (offd c t p).len - r by omega]
-          exact val j hj
-      · iterate 2 x1
-        refine .jmp ?_
-        rw [ce]
-        refine g _ ⟨ax', cx', dx', bx', si', di', r8', r9', r10', r11', rt', kp'⟩ (by dsimp only; omega) (fun _ => h13) (by dsimp only; rw [e10', h13]) ?_
-        dsimp only
-        refine start.stgq (min (t / 4) 32) (by rw [ax', e10']) (by omega) (by omega) (by omega) (by omega) (fun j hj => ?_)
-        rw [ax', e10', h13]; exact go32 j hj (by omega)
-    unfold endI; simp only [Bool.false_eq_true, ite_false]
-    x1; xj h
-    · rw [B.clamp]
-      xs; exact .jmp (cl _ ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt, kp⟩ r12 (by dsimp only; omega) rfl)
-    · exact .jmp (cl _ ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt, kp⟩ r12 (by dsimp only; omega) rfl)
 
 /-- After a match of `n` bytes, `q` of them written. `mb` is the memory from before, but for the word that says that a match is refused. -/
 structure Mid (W : World) (A : Adrs) (N k : Nat) (p : Pos) (r n q : Nat) (b : Prop) (mb : Nat → Byte) (s : St) : Prop where

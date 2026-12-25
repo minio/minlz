@@ -207,7 +207,10 @@ def trans (L : Lay) : I → Option Instr
   | .addrs d n m k => do if k < 64 then some (.addsShift .lsr .x (← reg d) (← reg n) (← reg m) k) else none
   | .cmpr a m k => do if k < 64 then some (.cmpShift .lsr .x (← reg a) (← reg m) k) else none
   | .ccmp a b => do some (.ccmpR .x (← reg a) (← reg b) 0 .hs)
-  | .glob d k => do some (.adrSym (← reg d) (← L.sym k))
+  | .glob d k => match L.sym k, L.buf with
+    | some n, _ => do some (.adrSym (← reg d) n)
+    | none, some (j, o) => do if k = j ∧ o < 4096 then some (.addSp (← reg d) o) else none
+    | none, none => none
   | .ldp 1 d b k => do if k < 256 ∧ d ≠ b then some (.ldrPost .b (← reg d) (← reg b) k) else none
   | .ldp 8 d b k => do if k < 256 ∧ d ≠ b then some (.ldrPost .x (← reg d) (← reg b) k) else none
   | .ldp 2 d b k => do if k < 256 ∧ d ≠ b then some (.ldrPost .h (← reg d) (← reg b) k) else none

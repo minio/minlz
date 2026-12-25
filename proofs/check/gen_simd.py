@@ -14,7 +14,8 @@ ARGS512=lambda flat:tuple(x for a in ARGS(flat) for x in((a,'nraw') if a=='raw' 
 RUN=(('dst_base','dst_len','dst_cap','lits_base','lits_len','lits_cap','c','k0','st'),('ret',))
 # The loops for blocks with a phrase book. Their label `entry` is where an operation copies one: here it is `book`, as all functions begin at `entry`.
 UPS=('n','pos','st','book','dir','end','cont','cl','ret'); ENT=('dst','lits','tok','ll','offc','raw','esc')+UPS
-ENTS=lambda kind:[((f,d),f'simdExecEnt{"Flat"*f}{"Delta"*d}{kind}') for f,d in FLAGS]
+# Those named Reloc read the content of a dictionary from its own buffer.
+ENTS=lambda kind:[((r,f,d),f'simdExec{("Ent","Reloc")[r]}{"Flat"*f}{"Delta"*d}{kind}') for r in(0,1) for f,d in FLAGS]
 # Each kind of loop: the architecture, its tables, and its functions with their flags.
 KINDS=dict(
   AVX2=(Amd64,('simdOffTab','simdPatternTab'),[((r,f,d,e),f'simd{("Exec","Run")[r]}{"Flat"*f}{"Delta"*d}AVX2{"" if e else "NoEsc"}') for r in(0,1) for f,d in FLAGS for e in(0,1)]),
@@ -25,7 +26,7 @@ KINDS=dict(
 def parts(B,order,ent=False):
     """Names the blocks of operation `i` by what they do and `i`, and gives an operation a block `op` where it begins. The loops for blocks with a phrase
     book have two ends of an operation: `next` adds the length of the match, and `nxt` goes on."""
-    ren=lambda l:'opt' if l=='tailloop' else re.sub('^next2(?=.)','nxt',re.sub('^entry(?=.)','book',l)) if ent else l
+    ren=lambda l:'opt' if l=='tailloop' else re.sub('^crossb([123])(?=.)',lambda m:'cross'+dict(zip('123',('one','two','end')))[m[1]],re.sub('^next2(?=.)','nxt',re.sub('^entry(?=.)','book',l))) if ent else l
     B={ren(l):[(o,[ren(x) for x in a]) for o,a in b] for l,b in B.items()}; r=[]
     for l in map(ren,order):
         r.append(l); i=0 if l=='batch' else int(l[-1])+1 if re.fullmatch('nxt[0-6]' if ent else 'next[0-6]',l) else None
@@ -102,7 +103,7 @@ def O.after : O → Lab
                 for p,x in zip(('(.e i)','(.o i)','.t'),c): print('    | '+', '.join([*map(b,q),p])+' => '+x.replace('○.after','(O'+p.strip('()')+').after' if p!='.t' else 'O.t.after').replace('○',p))
         if not all(has(l) for l in one) or not all(has(l+'0') for l in fam): print('  | _ => []')
     table('code',names,L,fns,'next')
-    print('/-- The loops for blocks with a phrase book. -/'); table('ent',['flat','delta'],E,ents,'nxt')
+    print('/-- The loops for blocks with a phrase book. -/'); table('ent',['rel','flat','delta'],E,ents,'nxt')
 def main():
     kind,path=sys.argv[1:3]; A,tabs,fns=KINDS[kind]; ns='AVX512' if kind=='AVX512' else A.__name__.upper()
     L={}; order=[]; F=fields(sys.argv[3],'simdChunk') if kind=='NEON' else {}
@@ -150,6 +151,6 @@ def Lab.all : List Lab := [{', '.join('.'+l for l in order)}]""")
         if any(not any(L[k].get(l) for k,_ in fns) for l in order): print('  | _ => []')
     print(f'def code ({" ".join(names)} : Bool) : Lab → List (Ln Lab)' if kind!='AVX512' else 'def code (run flat delta : Bool) (esc : Esc) : Lab → List (Ln Lab)')
     show(L,fns,names)
-    if ents: print('/-- The loops for blocks with a phrase book. -/\ndef ent (flat delta : Bool) : Lab → List (Ln Lab)'); show(E,ents,['flat','delta'])
+    if ents: print('/-- The loops for blocks with a phrase book. -/\ndef ent (rel flat delta : Bool) : Lab → List (Ln Lab)'); show(E,ents,['rel','flat','delta'])
     print(f'end Minlz.Simd.{ns}')
 main()

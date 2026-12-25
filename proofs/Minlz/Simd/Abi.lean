@@ -109,7 +109,7 @@ variable {mem mem' : Mem} {rd wr fr : List Region} {P : Addr} {a : Call} {tabs :
   xhi := x.1.toNat + x.2
   ro x w := ∃ b ∈ bufs ++ tabs, b.1.toNat ≤ x ∧ x + w ≤ b.1.toNat + b.2
   args k := le (flat mem) (P.toNat + 8 * k) 8
-  glob k := ((tabs[k]?).getD (0, 0)).1.toNat
+  glob k := ((tabs[k]?).getD x).1.toNat
 @[reducible] def world (mem : Mem) (P : Addr) (a : Call) (tabs : List (Addr × Nat)) (arr : Nat := 0) : World :=
   { worldOf mem P a.dst a.dlen a.st (a.tok, a.n + 8) (a.bufs mem) tabs with arr }
 def lay (a : Call) (sp vec : Nat) (sym : Nat → Option String) (slots arr ups upa : Nat := 0) : Lay := { args := a.size, ret := 48 + a.more, sp, slots, arr, vec, sym, ptrs := true, shx := true, ups, upa }

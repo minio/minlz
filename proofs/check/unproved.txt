@@ -43,10 +43,6 @@ amd64 simdExecEntAVX512
 amd64 simdExecEntDeltaAVX512
 amd64 simdExecEntFlatAVX512
 amd64 simdExecEntFlatDeltaAVX512
-amd64 simdExecRelocAVX2
-amd64 simdExecRelocDeltaAVX2
-amd64 simdExecRelocFlatAVX2
-amd64 simdExecRelocFlatDeltaAVX2
 arm64 encodeBetterBlockDictA5Asm
 arm64 encodeBetterBlockDictA5Asm2MB
 arm64 encodeBetterBlockDictA5Asm512K
@@ -86,10 +82,6 @@ arm64 encodeBlockSIMDPhrasesAsm64K
 arm64 encodeFastBlockSIMDPhrasesAsm
 arm64 encodeFastBlockSIMDPhrasesAsm64K
 arm64 packBitsNEON
-arm64 simdExecRelocDeltaNEON
-arm64 simdExecRelocFlatDeltaNEON
-arm64 simdExecRelocFlatNEON
-arm64 simdExecRelocNEON
 
 # Left out on purpose: only tests run these. Go code calls them if simdBatchNEON is false, and nothing but a test sets it to false.
 arm64 simdExecNEON

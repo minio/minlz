@@ -143,30 +143,32 @@ theorem Final.past {top j : Nat} (K : Kept W m m2) (hk : k ≤ n) (hj : j < n) (
 /-- Where the operations may end that end at `F`, by the room in `dst`. -/
 def cap (W : World) (F : Pos) : Pos := { F with len := W.hi - W.lo - 64 }
 theorem Le.cap {p F : Pos} (h : Le p F) (l : p.len + 64 ≤ W.hi - W.lo) : Le p (cap W F) := ⟨h.ll, h.sym, h.esc, h.bit, h.lit, by show p.len ≤ W.hi - W.lo - 64; omega⟩
-/-- `N` operations from `p0` on. There is room for the output up to `top`, or for all that the operations output and 64 bytes more. -/
-structure Given (W : World) (A : Adrs) (N top : Nat) (m0 : Nat → Byte) (b : Book) (c : Chunk) (p0 : Pos) (bk dir : Nat) : Prop where
+/-- `N` operations from `p0` on. There is room for the output up to `top`, or for all that the operations output and 64 bytes more. Positions count from the start of a
+content of `cl` bytes that is not in `dst`. -/
+structure Given (W : World) (A : Adrs) (N top : Nat) (m0 : Nat → Byte) (b : Book) (c : Chunk) (p0 : Pos) (bk dir : Nat) (cl : Nat := 0) : Prop where
   env : Env W A N (cap W (go b c 0 N p0))
   has : A.Has m0 c
   good : ∀ i, i < N → Good c i (go b c 0 i p0)
   first : 0 < p0.len ∧ (c.flat = true → 32 ≤ p0.len)
   last : p0.last < W64 ∧ 0 < p0.last
   lib : ∀ i, i < N → ¬ (c.tok i).toNat < 136 → Lib W m0 b bk dir
-  room : top ≤ W.hi - W.lo ∨ (go b c 0 N p0).len + 64 ≤ W.hi - W.lo
+  room : top ≤ W.hi - W.lo + cl ∨ (go b c 0 N p0).len + 64 ≤ W.hi - W.lo + cl
   top : top < 4611686018427387905
-  start : p0.len ≤ W.hi - W.lo
+  start : cl ≤ p0.len ∧ p0.len ≤ W.hi - W.lo + cl
 section
-variable {A : Adrs} {top bk dir : Nat} {m0 : Nat → Byte} {p0 : Pos}
-theorem Given.fits (G : Given W A N top m0 b c p0 bk dir) {x : Nat} (h : x ≤ top) (h' : x ≤ (go b c 0 N p0).len + 64) : x ≤ W.hi - W.lo := by
+variable {A : Adrs} {top bk dir cl : Nat} {m0 : Nat → Byte} {p0 : Pos}
+theorem Given.fits (G : Given W A N top m0 b c p0 bk dir cl) {x : Nat} (h : x ≤ top) (h' : x ≤ (go b c 0 N p0).len + 64) : x ≤ W.hi - W.lo + cl := by
   rcases G.room with r | r <;> omega
-theorem Given.pos (G : Given W A N top m0 b c p0 bk dir) (k : Nat) : 0 < (go b c 0 k p0).len ∧ (c.flat = true → 32 ≤ (go b c 0 k p0).len) := by
+theorem Given.after (G : Given W A N top m0 b c p0 bk dir cl) (k : Nat) : cl ≤ (go b c 0 k p0).len := Nat.le_trans G.start.1 (go_le b c 0 k p0).len
+theorem Given.pos (G : Given W A N top m0 b c p0 bk dir cl) (k : Nat) : 0 < (go b c 0 k p0).len ∧ (c.flat = true → 32 ≤ (go b c 0 k p0).len) := by
   have := (go_le b c 0 k p0).len
   exact ⟨by have := G.first.1; omega, fun h => by have := G.first.2 h; omega⟩
-theorem Given.next (G : Given W A N top m0 b c p0 bk dir) (hk : k < N) : Le (adv b c (c.tok k).toNat (go b c 0 k p0)) (go b c 0 N p0) := by
+theorem Given.next (G : Given W A N top m0 b c p0 bk dir cl) (hk : k < N) : Le (adv b c (c.tok k).toNat (go b c 0 k p0)) (go b c 0 N p0) := by
   rw [← go_snoc]; exact upto_le b c p0 hk
-theorem Given.cur (G : Given W A N top m0 b c p0 bk dir) (hk : k < N) (h : (c.tok k).toNat < 136) :
+theorem Given.cur (G : Given W A N top m0 b c p0 bk dir cl) (hk : k < N) (h : (c.tok k).toNat < 136) :
     Cur c N (Simd.adv c (c.tok k).toNat (go b c 0 k p0)) k (go b c 0 k p0) :=
   ⟨hk, (G.good k hk).plain h, ⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _⟩, fun z => by have := (G.pos k).1; omega⟩
-theorem Given.lasts (G : Given W A N top m0 b c p0 bk dir) (hk : k ≤ N) : (go b c 0 k p0).last < W64 ∧ 0 < (go b c 0 k p0).last := by
+theorem Given.lasts (G : Given W A N top m0 b c p0 bk dir cl) (hk : k ≤ N) : (go b c 0 k p0).last < W64 ∧ 0 < (go b c 0 k p0).last := by
   induction k with
   | zero => exact G.last
   | succ k ih =>

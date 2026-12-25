@@ -263,6 +263,8 @@ structure Lay where
   out : Bool := true
   /-- Arguments that the code uses as slots, after the others: how many, next to each other, and the offset of the first one. -/
   (ups upa : Nat := 0)
+  /-- A buffer in the frame of arm64 code, as the number of a table, and how far it is above the stack pointer. -/
+  buf : Option (Nat × Nat) := none
 /-- How far slot `k` is above the stack pointer. -/
 def Lay.at (L : Lay) (k : Nat) : Nat := if k < L.slots then L.base + 8 * k else L.sp + L.upa + 8 * (k - L.slots)
 /-- The arguments, without those that are slots, and one that is the result. -/

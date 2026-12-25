@@ -13,7 +13,7 @@ theorem match_ok {k t : Nat} {p : Pos} {m : Nat → Byte} (E : Env W A N F) (H :
     (s : St) (R : Regs W A N k (offd c t p) s) (r12 : s.r12 = t) (r13 : s.r13 = offset c t p) (L : Litd W c p (litLen c t p).1 m s.m) (K : Kept W m0 s.m) (hb : bad W s.m = bad W m) :
     Run (code ρ f d e) W Q (endI f) s := by
   have l4 : (offd c t p).len + (matchLen c t p).1 ≤ F.len := by have := C.le.len; rwa [ht] at this
-  refine first32_ok (hasMatch ρ f d e) E T C ht (by omega) hf h32 hl s R r12 r13 K fun u R' h12 _ h14 hP => ?_
+  refine first32_ok (hasMatch ρ f d e) (hasClamp ρ f d e) E T C ht (by omega) hf h32 hl s R r12 r13 (E.still K) fun u R' h12 _ h14 hP => ?_
   refine after_ok E H C ht hs ⟨back_pos C ht hl _, Nat.min_le_right ..⟩ (fun x y => ?_) ne K
     (fun v R2 M => g v R2 (K.trans M.kept) ((show Matd W (W.lo + p.len + (litLen c t p).1) _ _ s.m v.m by rw [Nat.add_assoc]; exact M).opd rfl rfl rfl L hb)) u R' h12 h14 hP
   have : 32 ≤ p.len + (litLen c t p).1 := Nat.le_trans (h32 x) (Nat.le_add_right ..)
@@ -37,7 +37,7 @@ theorem op_ok {k : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c) (T
       Kept W m0 u.m → bad W u.m = bad W s.m → Run (code ρ f d e) W Q (endI f) u := fun u R r12 r13 L K b => match_ok E H T C rfl hs hf h32 S.last n2 g u R r12 r13 L K b
   have l3 := C.le.lit; have l4 := C.le.len; simp only [adv] at l3 l4
   rw [loop_eq]
-  refine x0_ok E H T C.lt (by omega) (by omega) rfl S hf hd h32 (fun x y => by subst x; subst y; exact hasDelta ρ e) fun u R r12 em hx => ?_
+  refine x0_ok E H T C.lt (by omega) (by omega) rfl S.R (E.still S.K) S.last S.zero hf hd h32 (fun x y => by subst x; subst y; exact hasDelta ρ e) fun u R r12 em hx => ?_
   exact lit_ok E H T C rfl r12 R hx (em ▸ S.K) n1 (em ▸ go')
 
 /-- `n + 1` operations, from `k` on. -/

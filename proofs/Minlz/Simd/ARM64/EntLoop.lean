@@ -1,38 +1,38 @@
 import Minlz.Simd.ARM64.EntRun
-/-! The NEON loops for SIMD blocks with a phrase book: eight operations at once, and the whole loop. -/
+/-! The NEON loops for SIMD blocks with a phrase book, or with a content in a buffer of its own: eight operations at once, and the whole loop. -/
 namespace Minlz.Simd.ARM64
 open Minlz.Asm
 set_option maxHeartbeats 1000000
 set_option linter.unusedSimpArgs false
-variable {W : World} {A : Adrs} {N top bk dir : Nat} {m0 : Nat → Byte} {Q : St → Prop} {f d : Bool} {b : Ent.Book} {c : Chunk} {p0 : Pos} {F : Pos} {o : O} {r : St} {κ : Lab → L} {c' : L}
+variable {W : World} {A : Adrs} {N top bk dir cl ct B : Nat} {m0 : Nat → Byte} {Q : St → Prop} {rel f d : Bool} {b : Ent.Book} {c : Chunk} {p0 : Pos} {F : Pos} {o : O} {r : St} {κ : Lab → L} {c' : L}
 
 /-! ### Several operations -/
 /-- `n + 1` operations of eight, up to the last. -/
-theorem ent_batch (G : Ent.Given W A N top m0 b c p0 bk dir) (T : Tabs W m0) (I : Again W A N bk dir) (hf : c.flat = f) (hd : c.delta = d) (n : Nat) :
-    ∀ (o : O) (k : Nat) (r s : St), o ≠ .t → o.num + (n + 1) = 8 → r.r8 + 8 - o.num + k = N → r.g 4 + 96 = W.lo + top → Upto W A m0 b c p0 k r s → Wine b c N p0 o k r → Rw c o (Ent.go b c 0 k p0).bit r.r9 →
-    (∀ r' v, r'.dx = r.dx → r'.bx = r.bx → r'.r8 = r.r8 → r'.g = r.g → Upto W A m0 b c p0 (k + (n + 1)) r' v → Run (ent f d) W (Ended W b c N top p0 m0) (ent f d .loop) v) →
-    Run (ent f d) W (Ended W b c N top p0 m0) (ent f d (.op o)) s := by
+theorem ent_batch (G : Ent.Given W A N top m0 b c p0 bk dir cl) (T : Tabs W m0) (C : Cont W rel cl ct B) (I : Again W A N bk dir rel B) (hf : c.flat = f) (hd : c.delta = d) (n : Nat) :
+    ∀ (o : O) (k : Nat) (r s : St), o ≠ .t → o.num + (n + 1) = 8 → r.r8 + 8 - o.num + k = N → Hold W top rel ct B r → Upto W A m0 cl ct B b c p0 k r s → Wine b c N p0 o k r → Rw c o (Ent.go b c 0 k p0).bit r.r9 →
+    (∀ r' v, r'.dx = r.dx → r'.bx = r.bx → r'.r8 = r.r8 → r'.f3 = r.f3 → r'.g = r.g → Upto W A m0 cl ct B b c p0 (k + (n + 1)) r' v → Run (ent rel f d) W (Ended W cl ct b c N top p0 m0) (ent rel f d .loop) v) →
+    Run (ent rel f d) W (Ended W cl ct b c N top p0 m0) (ent rel f d (.op o)) s := by
   induction n with
   | zero =>
-    intro o k r s ho hn hl g4 U V hr g
-    refine ent_op G T I hf hd (by omega) g4 (by cases o <;> simp only [O.left, O.num] at * <;> first | omega | exact absurd rfl ho) (by cases o <;> simp only [In] <;> first | omega | exact absurd rfl ho) V hr
+    intro o k r s ho hn hl Hd U V hr g
+    refine ent_op G T C I hf hd (by omega) Hd (by cases o <;> simp only [O.left, O.num] at * <;> first | omega | exact absurd rfl ho) (by cases o <;> simp only [In] <;> first | omega | exact absurd rfl ho) V hr
       (fun r' v X hr' U' => ?_) s U
     match o, ho, hn with
     | .o i, _, hn =>
       have hi : i.val = 3 := by simp only [O.num] at hn; omega
       show Run _ _ _ [.jmp (O.after (.o i))] v
       rw [show (O.o i).after = .loop by simp only [O.after]; rw [dite_eq_right (by omega)]]
-      exact .jmp (g r' v X.dx X.bx X.r8 X.g U')
+      exact .jmp (g r' v X.dx X.bx X.r8 X.f3 X.g U')
     | .e i, _, hn => simp only [O.num] at hn; omega
   | succ n ih =>
-    intro o k r s ho hn hl g4 U V hr g
-    refine ent_op G T I hf hd (by omega) g4 (by cases o <;> simp only [O.left, O.num] at * <;> first | omega | exact absurd rfl ho) (by cases o <;> simp only [In] <;> first | omega | exact absurd rfl ho) V hr
+    intro o k r s ho hn hl Hd U V hr g
+    refine ent_op G T C I hf hd (by omega) Hd (by cases o <;> simp only [O.left, O.num] at * <;> first | omega | exact absurd rfl ho) (by cases o <;> simp only [In] <;> first | omega | exact absurd rfl ho) V hr
       (fun r' v X hr' U' => ?_) s U
-    have fin : ∀ (o1 : O), o1 ≠ .t → o1.num = o.num + 1 → Rw c o1 (Ent.go b c 0 (k + 1) p0).bit r'.r9 → Run (ent f d) W (Ended W b c N top p0 m0) (ent f d (.op o1)) v := by
+    have fin : ∀ (o1 : O), o1 ≠ .t → o1.num = o.num + 1 → Rw c o1 (Ent.go b c 0 (k + 1) p0).bit r'.r9 → Run (ent rel f d) W (Ended W cl ct b c N top p0 m0) (ent rel f d (.op o1)) v := by
       intro o1 h1 h2 h3
       have x8 := X.r8
-      refine ih o1 (k + 1) r' v h1 (by omega) (by omega) (by rw [X.g]; exact g4) U' (V.next X (.inr ⟨ho, h1, h2⟩)) h3 fun r2 w w1 w2 w3 w4 S' => ?_
-      exact g r2 w (w1.trans X.dx) (w2.trans X.bx) (w3.trans X.r8) (w4.trans X.g) (by rw [show k + (n + 1 + 1) = k + 1 + (n + 1) by omega]; exact S')
+      refine ih o1 (k + 1) r' v h1 (by omega) (by omega) (Hd.to X.f3 X.g) U' (V.next X (.inr ⟨ho, h1, h2⟩)) h3 fun r2 w w1 w2 w3 wf w4 S' => ?_
+      exact g r2 w (w1.trans X.dx) (w2.trans X.bx) (w3.trans X.r8) (wf.trans X.f3) (w4.trans X.g) (by rw [show k + (n + 1 + 1) = k + 1 + (n + 1) by omega]; exact S')
     match o, ho, hn with
     | .e i, _, hn => exact .jmp (fin (.o i) (by simp) rfl (fun j h => hr' i rfl))
     | .o i, _, hn =>
@@ -42,31 +42,31 @@ theorem ent_batch (G : Ent.Given W A N top m0 b c p0 bk dir) (T : Tabs W m0) (I 
       exact .jmp (fin _ (by simp) (by simp only [O.num]; omega) (fun j h => by cases h))
 
 /-- One operation less is left. -/
-theorem Upto.count {k x : Nat} {s s' : St} (U : Upto W A m0 b c p0 k r s) (h : s' = { s with r8 := x, zf := s'.zf, cf := s'.cf, lf := s'.lf }) : Upto W A m0 b c p0 k { r with r8 := x } s' := by
+theorem Upto.count {k x : Nat} {s s' : St} (U : Upto W A m0 cl ct B b c p0 k r s) (h : s' = { s with r8 := x, zf := s'.zf, cf := s'.cf, lf := s'.lf }) : Upto W A m0 cl ct B b c p0 k { r with r8 := x } s' := by
   obtain ⟨⟨ax, cx, si, di, r10, r11, r12, f2, f3, dx, bx, r8, r9, f0, f1, f4, hg⟩, K, o, room⟩ := U
   rw [h]; exact ⟨⟨ax, cx, si, di, r10, r11, r12, f2, f3, dx, bx, rfl, r9, f0, f1, f4, hg⟩, K, o, room⟩
 /-- The last `n + 1` operations. -/
-theorem ent_tail (G : Ent.Given W A N top m0 b c p0 bk dir) (T : Tabs W m0) (I : Again W A N bk dir) (hf : c.flat = f) (hd : c.delta = d) (n : Nat) :
-    ∀ (k : Nat) (r s : St), k + (n + 1) = N → r.r8 = n + 1 → r.g 4 + 96 = W.lo + top → Upto W A m0 b c p0 k r s → Wine b c N p0 .t k r →
-    Run (ent f d) W (Ended W b c N top p0 m0) (ent f d (.op .t)) s := by
+theorem ent_tail (G : Ent.Given W A N top m0 b c p0 bk dir cl) (T : Tabs W m0) (C : Cont W rel cl ct B) (I : Again W A N bk dir rel B) (hf : c.flat = f) (hd : c.delta = d) (n : Nat) :
+    ∀ (k : Nat) (r s : St), k + (n + 1) = N → r.r8 = n + 1 → Hold W top rel ct B r → Upto W A m0 cl ct B b c p0 k r s → Wine b c N p0 .t k r →
+    Run (ent rel f d) W (Ended W cl ct b c N top p0 m0) (ent rel f d (.op .t)) s := by
   have bt' := G.env.bnd (G.env.tok (A.tok + N) 8 (by omega) (by omega)) (by decide)
   induction n with
   | zero =>
-    intro k r s hk h8 g4 U V
-    refine ent_op G T I hf hd (by omega) g4 (by simp only [O.left]; omega) (by simp only [In]; omega) V (fun _ h => by cases h) (fun r' v X _ U' => ?_) s U
+    intro k r s hk h8 Hd U V
+    refine ent_op G T C I hf hd (by omega) Hd (by simp only [O.left]; omega) (by simp only [In]; omega) V (fun _ h => by cases h) (fun r' v X _ U' => ?_) s U
     have r8 := U'.R.r8; have x8 := X.r8
     show Run _ _ _ [.i (.subs .r8 .r8 (.i 1)), .jcc .ne (Lab.op .t), .jmp Lab.done] v
     x1; xj h
     · omega
-    · exact .jmp (ent_done G I (by omega) _ (U'.count rfl))
+    · exact .jmp (ent_done G C I (by omega) _ (U'.count rfl))
   | succ n ih =>
-    intro k r s hk h8 g4 U V
-    refine ent_op G T I hf hd (by omega) g4 (by simp only [O.left]; omega) (by simp only [In]; omega) V (fun _ h => by cases h) (fun r' v X _ U' => ?_) s U
+    intro k r s hk h8 Hd U V
+    refine ent_op G T C I hf hd (by omega) Hd (by simp only [O.left]; omega) (by simp only [In]; omega) V (fun _ h => by cases h) (fun r' v X _ U' => ?_) s U
     have r8 := U'.R.r8; have x8 := X.r8
     show Run _ _ _ [.i (.subs .r8 .r8 (.i 1)), .jcc .ne (Lab.op .t), .jmp Lab.done] v
     x1; xj h
     · have V' := V.next X (.inl ⟨rfl, rfl⟩)
-      exact ih (k + 1) _ _ (by omega) (by dsimp only; omega) (by dsimp only; rw [X.g]; exact g4) (U'.count rfl) ⟨V'.tok, V'.ll, V'.sym⟩
+      exact ih (k + 1) { r' with r8 := v.r8 - 1 } _ (by omega) (by dsimp only; omega) (Hd.to X.f3 X.g) (U'.count rfl) ⟨V'.tok, V'.ll, V'.sym⟩
     · omega
 
 /-! ### The codes of eight operations -/
@@ -150,7 +150,7 @@ def entI : L := .i (.mov .q .r13 (.i ones)) :: .i (.shr .q .t1 .r15 1) :: .i (.a
 /-- What `entI` leaves: for each operation from `k` on, the codes that it reads. -/
 def Expe (b : Ent.Book) (c : Chunk) (p0 : Pos) (k l y : Nat) : Prop := ∀ j, j < 8 → bt l j = llf b c p0 (k + j) ∧ bt y j = syf b c p0 (k + j)
 theorem ent_expand {k : Nat} {s : St} (E : Env W A N F) (H : A.Has m0 c) (hll : (Ent.go b c 0 k p0).ll ≤ F.ll) (hsym : (Ent.go b c 0 k p0).sym ≤ F.sym) (hb : s.bx = A.ll + (Ent.go b c 0 k p0).ll)
-    (hg : s.g 0 = A.sym + (Ent.go b c 0 k p0).sym) (h15 : ∀ j, j < 8 → bt s.r15 j = (c.tok (k + j)).toNat) (l15 : s.r15 < W64) (K : Kept W m0 s.m)
+    (hg : s.g 0 = A.sym + (Ent.go b c 0 k p0).sym) (h15 : ∀ j, j < 8 → bt s.r15 j = (c.tok (k + j)).toNat) (l15 : s.r15 < W64) (K : Still W m0 s.m)
     (g : ∀ u, Frm s u → u.bx = A.ll + (Ent.go b c 0 (k + 8) p0).ll → u.g 0 = A.sym + (Ent.go b c 0 (k + 8) p0).sym → Expe b c p0 k (u.g 1) (u.g 2) → Run κ W Q c' u) :
     Run κ W Q (entI ++ c') s := by
   have r1 := E.ll (A.ll + (Ent.go b c 0 k p0).ll) 8 (by omega) (by omega)
@@ -184,7 +184,7 @@ theorem ent_expand {k : Nat} {s : St} (E : Env W A N F) (H : A.Has m0 c) (hll : 
   refine half2 E h2 ?_ (by rfl) (by exact g0.trans hg) r2 fun v f' _ _ g0' bx' g1' b2 => ?_
   · rfl
   have cc := ent_cnt b c k p0
-  have ld : ∀ {a j : Nat} (_ : W.ro a 8) (_ : j < 8), s.m (a + j) = m0 (a + j) := fun h hj => E.byte K h hj
+  have ld : ∀ {a j : Nat} (_ : W.ro a 8) (_ : j < 8), s.m (a + j) = m0 (a + j) := fun h hj => K.byte h hj
   refine g v ⟨f'.ax.trans f.ax, f'.cx.trans f.cx, f'.dx.trans f.dx, f'.si.trans f.si, f'.di.trans f.di, f'.r8.trans f.r8, f'.r9.trans f.r9, f'.r10.trans f.r10, f'.r11.trans f.r11,
     f'.r12.trans f.r12, f'.f0.trans f.f0, f'.f1.trans f.f1, f'.f2.trans f.f2, f'.f3.trans f.f3, f'.f4.trans f.f4, f'.g3.trans f.g3, f'.g4.trans f.g4, f'.m.trans f.m, f'.rt.trans f.rt⟩
     (by rw [bx', (cc 8).1, ← Nat.add_assoc, ← h1.n.1]; exact bx) (by rw [g0', (cc 8).2, ← Nat.add_assoc, ← h2.n.1]) fun j hj => ⟨?_, ?_⟩
@@ -202,11 +202,11 @@ theorem ent_expand {k : Nat} {s : St} (E : Env W A N F) (H : A.Has m0 c) (hll : 
 
 /-! ### The loop -/
 /-- What the loop knows when it looks at how many operations are left. -/
-structure Lpe (W : World) (A : Adrs) (N top : Nat) (m0 : Nat → Byte) (b : Ent.Book) (c : Chunk) (p0 : Pos) (k : Nat) (s : St) : Prop where
-  U : Upto W A m0 b c p0 k s s
+structure Lpe (W : World) (A : Adrs) (N top : Nat) (m0 : Nat → Byte) (rel : Bool) (cl ct B : Nat) (b : Ent.Book) (c : Chunk) (p0 : Pos) (k : Nat) (s : St) : Prop where
+  U : Upto W A m0 cl ct B b c p0 k s s
   dx : s.dx = A.tok + k
   r8 : s.r8 = N - k
-  g4 : s.g 4 + 96 = W.lo + top
+  hold : Hold W top rel ct B s
   more : k < N → s.bx = A.ll + (Ent.go b c 0 (k + 8) p0).ll ∧ s.g 0 = A.sym + (Ent.go b c 0 (k + 8) p0).sym ∧ Expe b c p0 k (s.g 1) (s.g 2)
 theorem wine_of {k : Nat} {s : St} (h0 : ∀ j, j < 8 → bt s.f0 j = tokf c (k + j)) (h1 : s.f1 = s.g 1) (h2 : s.f4 = s.g 2) (X : Expe b c p0 k (s.g 1) (s.g 2))
     (ho : o = .e 0 ∨ o = .t ∧ N < k + 8) : Wine b c N p0 o k s := by
@@ -219,31 +219,35 @@ theorem wine_of {k : Nat} {s : St} (h0 : ∀ j, j < 8 → bt s.f0 j = tokf c (k 
   · exact h0 j (by omega)
   · rw [h1]; exact (X j (by omega)).1
   · rw [h2]; exact (X j (by omega)).2
-theorem ent_loop_eq : ent f d .loop = .i (.cmp .q .r8 (.i 8)) :: .jcc .b Lab.tail :: .i (.ldp 8 .f0 .dx 8) :: .i (.mov .q .f1 (.r (.g 1))) :: .i (.mov .q .f4 (.r (.g 2))) :: .i (.subs .r8 .r8 (.i 8)) ::
-    .jcc .e Lab.batch :: .i (.ld 8 .r15 ⟨.dx, none, 0, 0, .x1⟩) :: (entI ++ [.jmp Lab.batch]) := by cases f <;> cases d <;> rfl
+theorem ent_loop_eq : ent rel f d .loop = .i (.cmp .q .r8 (.i 8)) :: .jcc .b Lab.tail :: .i (.ldp 8 .f0 .dx 8) :: .i (.mov .q .f1 (.r (.g 1))) :: .i (.mov .q .f4 (.r (.g 2))) :: .i (.subs .r8 .r8 (.i 8)) ::
+    .jcc .e Lab.batch :: .i (.ld 8 .r15 ⟨.dx, none, 0, 0, .x1⟩) :: (entI ++ [.jmp Lab.batch]) := by cases rel <;> cases f <;> cases d <;> rfl
 
-theorem ent_whole (G : Ent.Given W A N top m0 b c p0 bk dir) (T : Tabs W m0) (I : Again W A N bk dir) (hf : c.flat = f) (hd : c.delta = d) (n : Nat) :
-    ∀ (k : Nat) (s : St), k + n = N → Lpe W A N top m0 b c p0 k s → Run (ent f d) W (Ended W b c N top p0 m0) (ent f d .loop) s := by
+theorem ent_whole (G : Ent.Given W A N top m0 b c p0 bk dir cl) (T : Tabs W m0) (C : Cont W rel cl ct B) (I : Again W A N bk dir rel B) (hf : c.flat = f) (hd : c.delta = d) (n : Nat) :
+    ∀ (k : Nat) (s : St), k + n = N → Lpe W A N top m0 rel cl ct B b c p0 k s → Run (ent rel f d) W (Ended W cl ct b c N top p0 m0) (ent rel f d .loop) s := by
   have E := G.env; have H := G.has
   have bt' := E.bnd (E.tok (A.tok + N) 8 (by omega) (by omega)) (by decide)
   induction n using Nat.strongRecOn with
   | _ n ih =>
-  intro k s hk ⟨U, dx, r8, g4, more⟩
+  intro k s hk ⟨U, dx, r8, Hd, more⟩
   have ⟨⟨ax, cx, si, di, r10, r11, r12, f2, _, _, _, _, _, _, _, _, _⟩, K, Oo, rm⟩ := U
   have tk : ∀ (a j : Nat), a ≤ N → j < 8 → bt (le s.m (A.tok + a) 8) j = (c.tok (a + j)).toNat := fun a j h hj => by
-    rw [bt_le hj, E.byte K (E.tok (A.tok + a) 8 (by omega) (by omega)) hj, Nat.add_assoc, H.tok]
+    rw [bt_le hj, K.byte (E.tok (A.tok + a) 8 (by omega) (by omega)) hj, Nat.add_assoc, H.tok]
   rw [ent_loop_eq]
   x1; xj h
-  · rw [show ent f d .tail = [.jcc (.z .r8) Lab.done, .i (.ld 8 .f0 ⟨.dx, none, 0, 0, .x1⟩), .i (.mov .q .f1 (.r (.g 1))), .i (.mov .q .f4 (.r (.g 2))), .jmp (Lab.op .t)] by cases f <;> cases d <;> rfl]
+  · rw [show ent rel f d .tail = [.jcc (.z .r8) Lab.done, .i (.ld 8 .f0 ⟨.dx, none, 0, 0, .x1⟩), .i (.mov .q .f1 (.r (.g 1))), .i (.mov .q .f4 (.r (.g 2))), .jmp (Lab.op .t)] by cases rel <;> cases f <;> cases d <;> rfl]
     xj h0
-    · exact ent_done (r := s) G I (by omega) _ ⟨⟨ax, cx, si, di, r10, r11, r12, f2, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, K, Oo, rm⟩
+    · exact ent_done (r := s) G C I (by omega) _ ⟨⟨ax, cx, si, di, r10, r11, r12, f2, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, K, Oo, rm⟩
     · obtain ⟨n, rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, by omega⟩
       obtain ⟨m1, m2, m3⟩ := more (by omega)
       xr (by rw [dx]; exact E.tok _ _ (by omega) (by omega))
       rw [dx]
       x1; x1
-      exact .jmp (ent_tail (n := n) G T I hf hd k _ _ hk (by dsimp only; omega) (by exact g4)
-        ⟨⟨ax, cx, si, di, r10, r11, r12, f2, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, K, Oo, rm⟩ (wine_of (fun j hj => tk k j (by omega) hj) rfl rfl m3 (.inr ⟨rfl, by omega⟩)))
+      have tl := fun u : St => ent_tail (n := n) G T C I hf hd k u u hk
+      refine .jmp (tl _ ?_ ?_ ?_ ?_)
+      · dsimp only; omega
+      · exact Hd.to rfl rfl
+      · exact ⟨⟨ax, cx, si, di, r10, r11, r12, f2, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, K, Oo, rm⟩
+      · exact wine_of (fun j hj => tk k j (by omega) hj) rfl rfl m3 (.inr ⟨rfl, by omega⟩)
   · obtain ⟨a, rfl⟩ : ∃ a, n = 8 + a := ⟨n - 8, by omega⟩
     obtain ⟨m1, m2, m3⟩ := more (by omega)
     xr (by rw [dx]; exact E.tok _ _ (by omega) (by omega))
@@ -251,13 +255,13 @@ theorem ent_whole (G : Ent.Given W A N top m0 b c p0 bk dir) (T : Tabs W m0) (I 
     iterate 3 x1
     have hle := Ent.upto_le b c p0 (k := k + 8) (n := N) (by omega)
     -- The eight operations, with what the next eight need.
-    have fin : ∀ u : St, Upto W A m0 b c p0 k u u → (∀ j, j < 8 → bt u.f0 j = tokf c (k + j)) → u.f1 = s.g 1 → u.f4 = s.g 2 → Expe b c p0 k u.f1 u.f4 →
-        u.dx = A.tok + (k + 8) → u.r8 = N - (k + 8) → u.g 4 + 96 = W.lo + top →
+    have fin : ∀ u : St, Upto W A m0 cl ct B b c p0 k u u → (∀ j, j < 8 → bt u.f0 j = tokf c (k + j)) → u.f1 = s.g 1 → u.f4 = s.g 2 → Expe b c p0 k u.f1 u.f4 →
+        u.dx = A.tok + (k + 8) → u.r8 = N - (k + 8) → Hold W top rel ct B u →
         (k + 8 < N → u.bx = A.ll + (Ent.go b c 0 (k + 8 + 8) p0).ll ∧ u.g 0 = A.sym + (Ent.go b c 0 (k + 8 + 8) p0).sym ∧ Expe b c p0 (k + 8) (u.g 1) (u.g 2)) →
-        Run (ent f d) W (Ended W b c N top p0 m0) (ent f d .batch) u := by
+        Run (ent rel f d) W (Ended W cl ct b c N top p0 m0) (ent rel f d .batch) u := by
       intro u U' u0 u1 u4 X udx u8 ug4 um
-      rw [show ent f d .batch = [.jmp (.op (.e 0))] by cases f <;> cases d <;> rfl]
-      refine .jmp (ent_batch (n := 7) G T I hf hd (.e 0) k u u (by simp) (by simp [O.num]) (by simp only [O.num]; simp; omega) ug4 U' ?_ (fun _ h => by cases h) fun r' v w1 w2 w3 w4 S' => ?_)
+      rw [show ent rel f d .batch = [.jmp (.op (.e 0))] by cases rel <;> cases f <;> cases d <;> rfl]
+      refine .jmp (ent_batch (n := 7) G T C I hf hd (.e 0) k u u (by simp) (by simp [O.num]) (by simp only [O.num]; simp; omega) ug4 U' ?_ (fun _ h => by cases h) fun r' v w1 w2 w3 wf w4 S' => ?_)
       · refine ⟨fun j hj => ?_, fun j hj => ?_, fun j hj => ?_⟩ <;> simp only [In, O.num] at hj ⊢ <;> rw [show 2 * (0 : Fin 4).val + j = j from Nat.zero_add j] at *
         · exact u0 j hj
         · exact (X j hj).1
@@ -265,60 +269,95 @@ theorem ent_whole (G : Ent.Given W A N top m0 b c p0 bk dir) (T : Tabs W m0) (I 
       · obtain ⟨R2, K2, O2, rm2⟩ := S'
         have gg := R2.g.trans w4
         exact ih a (by omega) (k + 8) v (by omega) ⟨⟨⟨R2.ax, R2.cx, R2.si, R2.di, R2.r10, R2.r11, R2.r12, R2.f2, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, K2, O2, rm2⟩, R2.dx.trans (w1.trans udx), R2.r8.trans (w3.trans u8),
-          by rw [gg]; exact ug4, by rw [gg, R2.bx, w2]; exact um⟩
+          ug4.to (R2.f3.trans wf) gg, by rw [gg, R2.bx, w2]; exact um⟩
     xj h1
-    · exact fin _ ⟨⟨ax, cx, si, di, r10, r11, r12, f2, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, K, Oo, rm⟩ (fun j hj => tk k j (by omega) hj) rfl rfl m3 (by dsimp only; omega) (by dsimp only; omega) g4 (fun h => by omega)
+    · exact fin _ ⟨⟨ax, cx, si, di, r10, r11, r12, f2, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, K, Oo, rm⟩ (fun j hj => tk k j (by omega) hj) rfl rfl m3 (by dsimp only; omega) (by dsimp only; omega) (Hd.to rfl rfl) (fun h => by omega)
     · xr (by exact E.tok _ _ (by omega) (by omega))
       refine ent_expand (k := k + 8) (p0 := p0) (b := b) E H hle.ll hle.sym m1 m2 (fun j hj => ?_) (le_lt ..) K fun u X bx g0 X' => ?_
       · dsimp only; rw [Nat.add_assoc]; exact tk (k + 8) j (by omega) hj
       · have em := X.m
         dsimp only at em
         refine .jmp (fin u ⟨⟨X.ax.trans ax, X.cx.trans cx, X.si.trans si, X.di.trans di, X.r10.trans r10, X.r11.trans r11, X.r12.trans r12, X.f2.trans f2, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, em ▸ K, em ▸ Oo, rm⟩
-          (fun j hj => by rw [X.f0]; exact tk k j (by omega) hj) X.f1 X.f4 (by rw [X.f1, X.f4]; exact m3) (by rw [X.dx]; dsimp only; omega) (by rw [X.r8]; dsimp only; omega) (by rw [X.g4]; exact g4) fun _ => ⟨bx, g0, X'⟩)
+          (fun j hj => by rw [X.f0]; exact tk k j (by omega) hj) X.f1 X.f4 (by rw [X.f1, X.f4]; exact m3) (by rw [X.dx]; dsimp only; omega) (by rw [X.r8]; dsimp only; omega) ⟨by rw [X.g4]; exact Hd.g4, fun x => by rw [X.f3, X.g3]; exact Hd.rel x⟩ fun _ => ⟨bx, g0, X'⟩)
+
+/-- The first instructions: the arguments, and in a loop with a content where it is. -/
+def argsI : L := [.i (.arg .ax (.p 0)), .i (.arg .cx (.p 1)), .i (.arg .dx (.p 2)), .i (.arg .bx (.p 3)), .i (.arg (.g 0) (.p 4)), .i (.arg .si (.p 5)), .i (.arg .di (.p 6)), .i (.arg .r8 (.p 7)), .i (.arg .r12 (.p 8)), .i (.arg .r9 (.p 9))]
+def contI : L := [.i (.mov .q (.g 3) (.r .ax)), .i (.arg .r15 (.p 14)), .i (.sub .ax .ax (.r .r15)), .i (.arg .r15 (.p 13)), .i (.sub .f3 .r15 (.r .ax))]
+def beginI : L := [.i (.arg .r15 (.p 12)), .i (.sub .r15 .r15 (.i 96)), .i (.add .q (.g 4) .r15 (.r .ax)), .i (.ld 8 .r10 ⟨.r9, none, 0, 0, .x1⟩), .i (.add .q .r10 .r10 (.r .ax)), .i (.ld 8 .r15 ⟨.r9, none, 8, 0, .x1⟩),
+    .i (.add .q .cx .cx (.r .r15)), .i (.ld 8 .r11 ⟨.r9, none, 16, 0, .x1⟩), .i (.glob .f2 0)] ++ (.jcc (.z .r8) .done :: .i (.ld 8 .r15 ⟨.dx, none, 0, 0, .x1⟩) :: (entI ++ [.jmp .loop]))
+theorem ent_entry : ent rel f d .entry = argsI ++ ((if rel then contI else []) ++ beginI) := by cases rel <;> rfl
 
 /-- **The loops do the operations**, up to one that they may stop at. -/
-theorem ent_run (G : Ent.Given W A N top m0 b c p0 bk dir) (T : Tabs W m0) (I : Again W A N bk dir)
-    (hA : W.args 0 = W.lo ∧ W.args 2 = A.tok ∧ W.args 3 = A.ll ∧ W.args 4 = A.sym ∧ W.args 5 = A.raw ∧ W.args 6 = A.esc ∧ W.args 8 = p0.bit ∧ W.args 12 = top) (hf : c.flat = f) (hd : c.delta = d)
-    (z : p0.ll = 0 ∧ p0.sym = 0 ∧ p0.esc = 0) (st : le m0 W.tlo 8 = p0.len ∧ le m0 (W.tlo + 8) 8 = p0.lit ∧ le m0 (W.tlo + 16) 8 = p0.last)
-    (s : St) (hm : s.m = m0) : Run (ent f d) W (Ended W b c N top p0 m0) (ent f d .entry) s := by
-  have E := G.env; have l := Ent.go_le b c 0 N p0; have H := G.has
-  have etop := E.top; have room := E.room; have hst := E.st; have tb := G.top; have lo := I.lo; have start := G.start
+theorem ent_run (G : Ent.Given W A N top m0 b c p0 bk dir cl) (T : Tabs W m0) (C : Cont W rel cl ct B) (I : Again W A N bk dir rel B)
+    (hA : W.args 0 = W.lo ∧ W.args 2 = A.tok ∧ W.args 3 = A.ll ∧ W.args 4 = A.sym ∧ W.args 5 = A.raw ∧ W.args 6 = A.esc ∧ W.args 8 = p0.bit ∧ W.args 12 = top) (hc : rel = true → W.args 13 = ct ∧ W.args 14 = cl)
+    (hf : c.flat = f) (hd : c.delta = d) (z : p0.ll = 0 ∧ p0.sym = 0 ∧ p0.esc = 0) (st : le m0 W.tlo 8 = p0.len ∧ le m0 (W.tlo + 8) 8 = p0.lit ∧ le m0 (W.tlo + 16) 8 = p0.last)
+    (s : St) (hm : s.m = m0) : Run (ent rel f d) W (Ended W cl ct b c N top p0 m0) (ent rel f d .entry) s := by
+  have E := G.env; have l := Ent.go_le b c 0 N p0; have H := G.has; have base := C.base; have Li := C.lies E
+  have etop := E.top; have room := E.room; have hst := E.st; have tb := G.top; have lo := I.lo; have start := G.start; have dl := Li.dst
   have bl := E.bnd (E.lit (A.lit + (Ent.go b c 0 N p0).lit) 64 (by omega) (Nat.le_refl _)) (by decide)
   have bt := E.bnd (E.tok (A.tok + N) 8 (by omega) (by omega)) (by decide)
   have l1 := l.lit
   obtain ⟨a0, a2, a3, a4, a5, a6, a8, a12⟩ := hA; obtain ⟨p1, p2, p3⟩ := z; obtain ⟨st1, st2, st3⟩ := st
   subst hm
-  have K : Kept W s.m s.m := fun _ _ _ => rfl
-  rw [show ent f d .entry = [.i (.arg .ax (.p 0)), .i (.arg .cx (.p 1)), .i (.arg .dx (.p 2)), .i (.arg .bx (.p 3)), .i (.arg (.g 0) (.p 4)), .i (.arg .si (.p 5)), .i (.arg .di (.p 6)), .i (.arg .r8 (.p 7)), .i (.arg .r12 (.p 8)),
-    .i (.arg .r9 (.p 9)), .i (.arg .r15 (.p 12)), .i (.sub .r15 .r15 (.i 96)), .i (.add .q (.g 4) .r15 (.r .ax)), .i (.ld 8 .r10 ⟨.r9, none, 0, 0, .x1⟩), .i (.add .q .r10 .r10 (.r .ax)), .i (.ld 8 .r15 ⟨.r9, none, 8, 0, .x1⟩),
-    .i (.add .q .cx .cx (.r .r15)), .i (.ld 8 .r11 ⟨.r9, none, 16, 0, .x1⟩), .i (.glob .f2 0)] ++ (.jcc (.z .r8) .done :: .i (.ld 8 .r15 ⟨.dx, none, 0, 0, .x1⟩) :: (entI ++ [.jmp .loop])) by cases f <;> cases d <;> rfl]
-  simp only [List.cons_append, List.nil_append]
-  iterate 11 x1
-  rw [a0, I.lit, a2, a3, a4, a5, a6, I.n, a8, I.st, a12]
-  have lim : (((((top : Int) - (96 : Nat)) % W64).toNat) + W.lo) % W64 = W.lo + top - 96 := by omega
-  iterate 2 x1
-  x1; rw [st1]
-  iterate 2 x1
-  rw [st2]
-  iterate 2 x1
-  rw [st3]
-  x1
+  have K : Still W s.m s.m := .start
   -- With all registers set.
-  have go' : ∀ u : St, Regs W A u p0 u → u.m = s.m → u.dx = A.tok → u.bx = A.ll → u.g 0 = A.sym → u.r8 = N → u.g 4 + 96 = W.lo + top →
-      Run (ent f d) W (Ended W b c N top p0 s.m) (.jcc (.z .r8) .done :: .i (.ld 8 .r15 ⟨.dx, none, 0, 0, .x1⟩) :: (entI ++ [.jmp .loop])) u := by
-    intro u R em udx ubx ug0 u8 ug4
+  have go' : ∀ u : St, Regs (W.at B) A u p0 u → u.m = s.m → u.dx = A.tok → u.bx = A.ll → u.g 0 = A.sym → u.r8 = N → Hold W top rel ct B u →
+      Run (ent rel f d) W (Ended W cl ct b c N top p0 s.m) (.jcc (.z .r8) .done :: .i (.ld 8 .r15 ⟨.dx, none, 0, 0, .x1⟩) :: (entI ++ [.jmp .loop])) u := by
+    intro u R em udx ubx ug0 u8 Hd
     have ⟨ax, cx, si, di, r10, r11, r12, f2, _, _, _, _, _, _, _, _, _⟩ := R
-    have U : Upto W A s.m b c p0 0 u u := ⟨R, em ▸ K, em ▸ .nil, start⟩
+    have U : Upto W A s.m cl ct B b c p0 0 u u := ⟨R, em ▸ K, em ▸ .nil, start.2⟩
     xj h
-    · exact ent_done (r := u) G I (by omega) _ U
+    · exact ent_done (r := u) G C I (by omega) _ U
     · have tr := E.tok A.tok 8 (by omega) (by omega)
       xr (by rw [udx]; exact tr)
       refine ent_expand (k := 0) (p0 := p0) (b := b) E H l.ll l.sym (by dsimp only; rw [ubx]; show _ = A.ll + p0.ll; omega) (by dsimp only; rw [ug0]; show _ = A.sym + p0.sym; omega) (fun j hj => ?_) (le_lt ..) (by dsimp only; exact em ▸ K) fun v X bx g0 X' => ?_
       · dsimp only; rw [bt_le hj, udx, em, Nat.zero_add, H.tok]
       · have e2 := X.m
         dsimp only at e2
-        refine .jmp (ent_whole G T I hf hd N 0 v (by omega)
-          ⟨⟨⟨X.ax.trans ax, X.cx.trans cx, X.si.trans si, X.di.trans di, X.r10.trans r10, X.r11.trans r11, X.r12.trans r12, X.f2.trans f2, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, by rw [e2]; exact U.K, by rw [e2]; exact U.o, start⟩,
-            X.dx.trans udx, X.r8.trans u8, by rw [X.g4]; exact ug4, fun _ => ⟨bx, g0, X'⟩⟩)
-  refine go' _ ⟨rfl, ?_, rfl, ?_, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl ?_ <;> dsimp only <;> first | omega | (simp; omega)
+        refine .jmp (ent_whole G T C I hf hd N 0 v (by omega)
+          ⟨⟨⟨X.ax.trans ax, X.cx.trans cx, X.si.trans si, X.di.trans di, X.r10.trans r10, X.r11.trans r11, X.r12.trans r12, X.f2.trans f2, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, by rw [e2]; exact U.K, by rw [e2]; exact U.o, start.2⟩,
+            X.dx.trans udx, X.r8.trans u8, ⟨by rw [X.g4]; exact Hd.g4, fun x => by rw [X.f3, X.g3]; exact Hd.rel x⟩, fun _ => ⟨bx, g0, X'⟩⟩)
+  -- With the arguments read.
+  have rest : ∀ u : St, u.ax = B → u.cx = A.lit → u.dx = A.tok → u.bx = A.ll → u.g 0 = A.sym → u.si = A.raw → u.di = A.esc → u.r8 = N → u.r12 = p0.bit → u.r9 = W.tlo → u.m = s.m →
+      (rel = true → u.f3 = (ct + 18446744073709551616 - B) % 18446744073709551616 ∧ u.g 3 = W.lo) → Run (ent rel f d) W (Ended W cl ct b c N top p0 s.m) beginI u := by
+    intro u uax ucx udx ubx ug0 usi udi u8 u12 u9 em ur
+    unfold beginI; simp only [List.cons_append, List.nil_append]
+    x1; rw [a12]
+    have lim : (((((top : Int) - (96 : Nat)) % W64).toNat) + B) % W64 = B + top - 96 := by omega
+    iterate 2 x1
+    x1; rw [u9, em, st1]
+    iterate 2 x1
+    rw [st2]
+    iterate 2 x1
+    rw [st3]
+    x1
+    refine go' _ ⟨uax, ?_, usi, ?_, ?_, rfl, u12, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl udx ubx ?_ u8 ⟨?_, fun x => ⟨(ur x).1, ?_⟩⟩
+    all_goals try dsimp only
+    · omega
+    · omega
+    · omega
+    · simp; exact ug0
+    · simp; omega
+    · simp; exact (ur x).2
+  rw [ent_entry]
+  unfold argsI; simp only [List.cons_append, List.nil_append]
+  iterate 10 x1
+  rw [a0, I.lit, a2, a3, a4, a5, a6, I.n, a8, I.st]
+  cases rel with
+  | false =>
+    obtain rfl := C.none rfl
+    obtain rfl : B = W.lo := base
+    simp only [Bool.false_eq_true, ite_false, List.nil_append]
+    exact rest _ rfl rfl rfl rfl (by simp) rfl rfl rfl rfl rfl rfl (fun h => nomatch h)
+  | true =>
+    obtain ⟨a13, a14⟩ := hc rfl
+    have cs := C.some rfl
+    have cb := (E.sep _ _ (C.ro rfl ct cl (Nat.le_refl _) (by omega)) cs).1
+    simp only [ite_true, contI, List.cons_append, List.nil_append]
+    iterate 2 x1
+    rw [a14]
+    iterate 2 x1
+    rw [a13]
+    x1
+    refine rest _ ?_ rfl rfl rfl (by simp) rfl rfl rfl rfl rfl rfl (fun _ => ⟨?_, by simp⟩) <;> dsimp only <;> omega
 end Minlz.Simd.ARM64

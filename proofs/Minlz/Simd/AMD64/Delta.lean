@@ -25,24 +25,21 @@ theorem if_min {a b : Nat} : (if some (!(decide (a < b) || decide (a = b))) = so
   simp only [Option.some.injEq, Bool.not_eq_true', Bool.or_eq_false_iff, decide_eq_false_iff_not]; split <;> omega
 /-- To the first 32 literals, with what is added to them. -/
 theorem x0_ok {κ : Lab → L} {c' : L} {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c) (T : Tabs W m0) (lt : k < N) (l3 : p.lit ≤ F.lit) (l4 : p.len ≤ F.len)
-    (ht : (c.tok k).toNat = t) (S : At W A N m0 d k p s) (hf : c.flat = f) (hd : c.delta = d) (h32 : f = true → 32 ≤ p.len) (hx : f = false → d = true → HasDelta κ c')
+    (ht : (c.tok k).toNat = t) (R : Regs W A N k p s) (K : Still W m0 s.m) (hl : p.last < W64 ∧ 0 < p.last) (z : d = true → p.len = 0 → s.m W.lo = 0) (hf : c.flat = f) (hd : c.delta = d) (h32 : f = true → 32 ≤ p.len) (hx : f = false → d = true → HasDelta κ c')
     (g : ∀ u : St, Regs W A N k p u → u.r12 = t → u.m = s.m → (∀ j, j < 32 → u.x0 j = lit W c p u.m (W.lo + p.len + j)) → Run κ W Q c' u) : Run κ W Q (x0I f d c') s := by
-  obtain ⟨R, K, ⟨hl, h0⟩, z⟩ := S
-  have ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt, kp⟩ := R
+  obtain ⟨hl, h0⟩ := hl
   have top := E.top; have room := E.room
-  have gt := E.tok (A.tok + k) 1 (by omega) (by omega)
-  have gl := E.lit (A.lit + p.lit) 32 (by omega) (by omega)
-  have bt := E.bnd gt (by decide); have bl := E.bnd gl (by decide)
-  have h12 : le s.m s.dx 1 = t := by rw [dx, E.le K gt, le_one, H.tok, ht]
   unfold x0I
-  xr (by rw [dx]; exact gt)
-  xr (by rw [cx]; exact gl)
+  refine lits_ok E H lt l3 ht R K fun v R h12 em hv' => ?_
+  have R : Regs W A N k p v := R
+  rw [← em] at K z
+  have ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt, kp⟩ := R
+  have g : ∀ u : St, Regs W A N k p u → u.r12 = t → u.m = v.m → (∀ j, j < 32 → u.x0 j = lit W c p u.m (W.lo + p.len + j)) → Run κ W Q c' u := fun u a b e => g u a b (e.trans em)
   cases d with
   | false =>
     simp only [Bool.false_eq_true, ite_false]
     refine g _ ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt, kp⟩ h12 rfl (fun j hj => ?_)
-    dsimp only
-    rw [cx, E.byte K gl hj, lit, Nat.add_sub_cancel_left, refm, ite_eq_left (.inl hd), Nat.add_assoc, H.lit]; simp
+    rw [hv' j hj, lit, Nat.add_sub_cancel_left, refm, ite_eq_left (.inl hd)]; simp
   | true =>
     cases f with
     | true =>
@@ -59,7 +56,7 @@ theorem x0_ok {κ : Lab → L} {c' : L} {k t : Nat} {p : Pos} {s : St} (E : Env 
       iterate 4 x1
       refine g _ ⟨ax, cx, dx, bx, si, di, r8, by first | rfl | exact r9, by first | rfl | exact r10, r11, rt, kp⟩ h12 rfl (fun j hj => ?_)
       dsimp only
-      rw [cx, E.byte K gl hj, lit, Nat.add_sub_cancel_left, refm_ix hd hr h0 (z rfl) hj, Nat.add_assoc A.lit, H.lit, ax]
+      rw [hv' j hj, lit, Nat.add_sub_cancel_left, refm_ix hd hr h0 (z rfl) hj, ax]
       congr 2; simp only [ix]; rw [ite_eq_right (by omega), Nat.mod_eq_of_lt (by omega)]; omega
     | false =>
       obtain ⟨hadd, hpat⟩ := hx rfl rfl
@@ -70,7 +67,7 @@ theorem x0_ok {κ : Lab → L} {c' : L} {k t : Nat} {p : Pos} {s : St} (E : Env 
       have hr : min p.last p.len = min (if c.flat then max p.last 32 else p.last) p.len := by rw [hf]; rfl
       have h1 : min p.last p.len ≤ p.len := by omega
       generalize min p.last p.len = r at *
-      have fin : ∀ u : St, Regs W A N k p u → u.r12 = t → u.m = s.m → (∀ j, u.x0 j = s.m (s.cx + j)) → (∀ j, j < 32 → u.x1 j = s.m (W.lo + p.len - r + ix r j)) →
+      have fin : ∀ u : St, Regs W A N k p u → u.r12 = t → u.m = v.m → (∀ j, j < 32 → u.x0 j = c.lits (p.lit + j)) → (∀ j, j < 32 → u.x1 j = v.m (W.lo + p.len - r + ix r j)) →
           Run κ W Q (κ .dadd) u := by
         intro u R' u12 um u0 u1
         rw [hadd]
@@ -78,7 +75,7 @@ theorem x0_ok {κ : Lab → L} {c' : L} {k t : Nat} {p : Pos} {s : St} (E : Env 
         x1
         refine g _ ⟨ax', cx', dx', bx', si', di', r8', r9', r10', r11', rt', kp'⟩ u12 um (fun j hj => ?_)
         dsimp only
-        rw [u0, u1 j hj, um, cx, E.byte K gl hj, lit, Nat.add_sub_cancel_left, refm_ix hd hr h0 (z rfl) hj, Nat.add_assoc A.lit, H.lit]
+        rw [u0 j hj, u1 j hj, um, lit, Nat.add_sub_cancel_left, refm_ix hd hr h0 (z rfl) hj]
       xs; xj h
       · rw [hpat]
         have gp := T.pat r (by omega)
@@ -86,14 +83,14 @@ theorem x0_ok {κ : Lab → L} {c' : L} {k t : Nat} {p : Pos} {s : St} (E : Env 
         xs
         xr (by rw [show W.glob 1 + r * 32 = W.glob 1 + 32 * r by omega]; exact gp)
         xs
-        refine .jmp (fin _ ⟨ax, cx, dx, bx, si, di, r8, by first | rfl | exact r9, by first | rfl | exact r10, r11, rt, kp⟩ h12 rfl (fun _ => rfl) (fun j hj => ?_))
+        refine .jmp (fin _ ⟨ax, cx, dx, bx, si, di, r8, by first | rfl | exact r9, by first | rfl | exact r10, r11, rt, kp⟩ h12 rfl hv' (fun j hj => ?_))
         dsimp only
-        have e : s.m (W.glob 1 + r * 32 + j) = m0 (W.glob 1 + 32 * r + j) := by rw [show W.glob 1 + r * 32 = W.glob 1 + 32 * r by omega]; exact E.byte K gp hj
+        have e : v.m (W.glob 1 + r * 32 + j) = m0 (W.glob 1 + 32 * r + j) := by rw [show W.glob 1 + r * 32 = W.glob 1 + 32 * r by omega]; exact K.byte gp hj
         simp only [e]
-        rw [show s.ax + (p.len - r) = W.lo + p.len - r by omega]
+        rw [show v.ax + (p.len - r) = W.lo + p.len - r by omega]
         exact pat_val (T := fun j => m0 (W.glob 1 + 32 * r + j)) (T.patv r j (by omega) hj)
       · xs
-        refine .jmp (fin _ ⟨ax, cx, dx, bx, si, di, r8, by first | rfl | exact r9, by first | rfl | exact r10, r11, rt, kp⟩ h12 rfl (fun _ => rfl) (fun j hj => ?_))
+        refine .jmp (fin _ ⟨ax, cx, dx, bx, si, di, r8, by first | rfl | exact r9, by first | rfl | exact r10, r11, rt, kp⟩ h12 rfl hv' (fun j hj => ?_))
         dsimp only
         congr 1; simp only [ix]; rw [ite_eq_right (by omega), Nat.mod_eq_of_lt (by omega)]; omega
 end Minlz.Simd.AMD64

@@ -121,7 +121,7 @@ class Amd64(Args):
     def src(s,o): return f'(.i {num(o)})' if o[0]=='$' else f'(.r {s.reg(o)})'
     def adr(s,o):
         m=re.fullmatch(r'(-?\d+)?\((\w+)\)(?:\((\w+)\*([1248])\))?',o); assert m,o
-        return f'⟨{s.reg(m[2])}, {"some "+s.reg(m[3]) if m[3] else "none"}, {disp(m[1])}, {scale(m[4])}⟩'
+        return f'⟨{'.t2' if m[2]=='SP' else s.reg(m[2])}, {"some "+s.reg(m[3]) if m[3] else "none"}, {disp(m[1])}, {scale(m[4])}⟩'
     def jcc(s,o,a): return (f'.{s.C[o]}',a[0]) if o in s.C else None
     @classmethod
     def ups(cls,ups,names,*a,**k):
@@ -385,6 +385,7 @@ class Arm64(Args):
         if o=='MOVBU' and a[0] in s.byte: return f'.argb {reg(a[1])} {s.byte[a[0]][0]} {s.byte[a[0]][1]}'
         if o=='MOVD' and a[0] in s.saved: return f'.saved {reg(a[1])}'
         if o=='MOVD' and a[0] in s.tab: return f'.glob {reg(a[1])} {s.tab[a[0]]}'
+        if o=='MOVD' and re.fullmatch(r'\$\w+-\d+\(SP\)',a[0]): return f'.glob {reg(a[1])} {len(s.tabs)}'
         if o=='MOVD' and a[0]=='ZR': a=['$0',a[1]]
         if o=='MOVD' and a[0][:2]=='$-': a=[f'${num(a[0])%2**64}',a[1]]
         # What the Huffman decoder has besides.

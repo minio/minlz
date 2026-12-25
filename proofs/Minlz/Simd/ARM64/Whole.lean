@@ -29,11 +29,12 @@ theorem op_ok {k : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c) (T
   rw [litback_eq]
   have l4 := C.le.len; have l3 := C.le.lit; simp only [adv] at l4 l3
   have room := E.room
+  have top := E.top
   have K := S.K.trans (P.kept (by omega) (Nat.le_refl _))
   refine add_ok E l3 (by omega) ⟨rfl, rfl⟩ R r14 fun u2 R2 e13 e2 => ?_
   have r13 := e13.trans r13
   rw [← e2] at K P
-  refine off_ok E H T C (C.offd rfl) rfl r13 R2 K (by rw [R2.f4]; exact v2) (by rw [R2.r9]; exact hr) fun b' v X hr' R' v13 em => ?_
+  refine off_ok E H T C (C.offd rfl) rfl r13 R2 (E.still K) (by rw [R2.f4]; exact v2) (by rw [R2.r9]; exact hr) fun b' v X hr' R' v13 em => ?_
   refine match_ok E H T C rfl hs hf h32 S.last (Cst.to (b := b) hc X.f3 X.g) (fun w R2 w13 K' o' => ?_) v R' v13 (em ▸ P.litd (Nat.le_refl _)) (em ▸ K) (em ▸ E.bad P (by omega) (Nat.le_refl _))
   exact g b' w ⟨X.dx, X.bx, X.r8, X.f0, X.f1, X.f4, X.f3, X.g⟩ hr' R2 w13 K' o'
 

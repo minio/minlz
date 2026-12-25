@@ -1,4 +1,4 @@
-import Minlz.Simd.Env
+import Minlz.Simd.Virt
 import Minlz.Simd.AMD64.Code
 /-! The AVX2 loops of SIMD blocks: the parts that all of them have, and the registers. -/
 namespace Minlz.Simd.AMD64
@@ -6,6 +6,8 @@ open Minlz.Asm
 set_option maxHeartbeats 1000000
 set_option linter.unusedSimpArgs false
 
+/-- What a loop keeps in slots, and in 7 the stack pointer, which some code has a buffer at. -/
+@[reducible] def _root_.Minlz.Asm.St.slots (s : St) : Fin 8 → Nat := fun i => if i = 7 then s.t2 else s.g i
 /-- The registers between two parts of an operation: `d` is where its token is, and `p` how far the streams are read. -/
 structure Regs (W : World) (A : Adrs) (N : Nat) (d : Nat) (p : Pos) (s : St) : Prop where
   ax : s.ax = W.lo
@@ -19,7 +21,7 @@ structure Regs (W : World) (A : Adrs) (N : Nat) (d : Nat) (p : Pos) (s : St) : P
   r10 : s.r10 = p.len
   r11 : s.r11 = p.bit
   rt : s.rt = A.esc + p.esc
-  kp : W.keep s.g s.f0 s.f1
+  kp : W.keep s.slots s.f0 s.f1
 
 /-- The table `simdOffTab`, whose symbol 0 is never asked for. -/
 structure OffTab (W : World) (m0 : Nat → Byte) : Prop where
@@ -81,7 +83,7 @@ theorem neg_and {x b : Nat} (h : x < W64) (hb : b = 0 ∨ b = 1) : x &&& ((((0 :
 variable {κ : Lab → L} {W : World} {A : Adrs} {N : Nat} {F F' : Pos} {m0 : Nat → Byte} {Q : St → Prop} {c' : L} {f d e : Bool} {c : Chunk}
 
 theorem len_ok {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c) (hl : p.ll ≤ F.ll) (ht : (c.tok k).toNat = t) (h12 : s.r12 = t)
-    (hs : s.bx = A.ll + p.ll) (K : Kept W m0 s.m)
+    (hs : s.bx = A.ll + p.ll) (K : Still W m0 s.m)
     (g : ∀ a b x z cf l, a = llc c t p → b = A.ll + (p.ll + t / 2 % 2) → Run κ W Q c' { s with r13 := a, bx := b, r14 := x, zf := z, cf := cf, lf := l }) :
     Run κ W Q (lenI ++ c') s := by
   have t256 : t < 256 := ht ▸ (c.tok k).isLt
@@ -89,7 +91,7 @@ theorem len_ok {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c)
   have b := E.bnd r (by decide)
   unfold lenI; simp only [List.cons_append, List.nil_append]
   xr (by rw [hs]; exact r)
-  have v : le s.m s.bx 1 = (c.ll p.ll).toNat := by rw [hs, E.le K r, le_one, H.ll]
+  have v : le s.m s.bx 1 = (c.ll p.ll).toNat := by rw [hs, K.le r, le_one, H.ll]
   have := (c.ll p.ll).isLt
   rw [v]
   xs
@@ -98,9 +100,9 @@ theorem len_ok {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c)
   · omega
 
 /-- `addI`, from the position after the literals but for their number, which is in `r13`. -/
-theorem add_ok {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (lit : p.lit + (litLen c t p).1 ≤ F.lit) (len : p.len + (litLen c t p).1 ≤ F.len)
-    (R : Regs W A N k { litd c t p with lit := p.lit, len := p.len } s) (h13 : s.r13 = (litLen c t p).1)
-    (g : ∀ u : St, Regs W A N k (litd c t p) u → u.r12 = s.r12 → u.m = s.m → Run κ W Q c' u) : Run κ W Q (addI ++ c') s := by
+theorem add_ok {k t B : Nat} {p : Pos} {s : St} (E : Env W A N F) (lit : p.lit + (litLen c t p).1 ≤ F.lit) (len : B + p.len + (litLen c t p).1 ≤ W.hi)
+    (R : Regs (W.at B) A N k { litd c t p with lit := p.lit, len := p.len } s) (h13 : s.r13 = (litLen c t p).1)
+    (g : ∀ u : St, Regs (W.at B) A N k (litd c t p) u → u.r12 = s.r12 → u.m = s.m → Run κ W Q c' u) : Run κ W Q (addI ++ c') s := by
   obtain ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt, kp⟩ := R
   dsimp only [litd] at *
   have top := E.top; have room := E.room
@@ -109,15 +111,15 @@ theorem add_ok {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (lit : p.lit + (
   xs
   exact g _ ⟨ax, by dsimp only; omega, dx, bx, si, di, r8, r9, by dsimp only; omega, r11, rt, kp⟩ rfl rfl
 /-- `offI`, from the position after the literals. -/
-theorem off_ok {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c) (T : OffTab W m0) (C : Cur c N F' k p) (hl : Le (offd c t p) F) (ht : (c.tok k).toNat = t) (h12 : s.r12 = t)
-    (R : Regs W A N k (litd c t p) s) (K : Kept W m0 s.m)
-    (g : ∀ u : St, Regs W A N k (offd c t p) u → u.r12 = t → u.r13 = offset c t p → u.m = s.m → Run κ W Q c' u) :
+theorem off_ok {k t B n : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c) (T : OffTab W m0) (C : Cur c N F' k p) (hl : Le (offd c t p) { F with len := n }) (ht : (c.tok k).toNat = t) (h12 : s.r12 = t)
+    (R : Regs (W.at B) A N k (litd c t p) s) (K : Still W m0 s.m)
+    (g : ∀ u : St, Regs (W.at B) A N k (offd c t p) u → u.r12 = t → u.r13 = offset c t p → u.m = s.m → Run κ W Q c' u) :
     Run κ W Q (offI ++ c') s := by
   obtain ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt, kp⟩ := R
   dsimp only [litd] at *
   have t256 : t < 256 := ht ▸ (c.tok k).isLt
-  have l1 := hl.sym; have l2 := hl.bit; have l3 := hl.lit; have l4 := hl.len
-  simp only [offd, litd, adv] at l1 l2 l3 l4
+  have l1 := hl.sym; have l2 := hl.bit; have l3 := hl.lit
+  simp only [offd, litd, adv] at l1 l2 l3
   have top := E.top; have room := E.room
   have rs : W.ro (A.sym + p.sym) 1 := E.sym _ _ (by omega) (by split at l1 <;> omega)
   have rr : W.ro (A.raw + p.bit / 8) 8 := E.raw _ _ (by omega) (by split at l2 <;> omega)
@@ -126,9 +128,9 @@ theorem off_ok {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c)
   have vb := (c.sym p.sym).isLt
   have ro := T.off _ vb
   have b4 := E.bnd ro (by decide)
-  have vs : le s.m (A.sym + p.sym) 1 = (c.sym p.sym).toNat := by rw [E.le K rs, le_one, H.sym]
-  have vr := E.le K rr
-  have vo := E.le K ro
+  have vs : le s.m (A.sym + p.sym) 1 = (c.sym p.sym).toNat := by rw [K.le rs, le_one, H.sym]
+  have vr := K.le rr
+  have vo := K.le ro
   have v32 : le m0 (W.glob 0 + 4 * (c.sym p.sym).toNat) 4 < W32 := le_lt ..
   have v64 : le m0 (A.raw + p.bit / 8) 8 < W64 := le_lt ..
   unfold offI; simp only [List.cons_append, List.nil_append]

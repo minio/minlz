@@ -58,21 +58,83 @@ theorem simdRun_vg (v : cpu.State) (a : Run.Call) (p : Run.Pre v.mem v.rd v.wr [
     (Simd.ARM64.room_ok p.env T.tabs p.counted' p.zero' p.k0) ⟨by decide, by decide, by decide, by decide, by decide, Nat.zero_le _⟩ (by decide)
 #print axioms simdRun_vg
 
-theorem ent_whole (f d : Bool) : link.Whole (Ent.lay64 8 simdSym) (Simd.ARM64.ent f d) := by
-  intro l; cases f <;> cases d <;> cases l <;> first | decide +kernel | (next o => cases o <;> first | decide +kernel | (next i => revert i; decide +kernel))
+/-- How far the arguments are above the stack pointer, and what of the frame a loop writes to. One that has the content in a buffer of its own has 64 bytes there. -/
+@[reducible] def entSp (r : Bool) : Nat := if r then 88 else 8
+@[reducible] def entFr (r : Bool) (sp : Addr) : List VG.Region := if r then [⟨sp + 8, 64⟩] else []
+@[reducible] def entBuf (r : Bool) : Option (Nat × Nat) := if r then some (2, 8) else none
+theorem ent_whole (r f d : Bool) : link.Whole (Ent.lay64 (entSp r) simdSym (entBuf r)) (Simd.ARM64.ent r f d) := by
+  intro l; cases r <;> cases f <;> cases d <;> cases l <;> first | decide +kernel | (next o => cases o <;> first | decide +kernel | (next i => revert i; decide +kernel))
 
-/-- **minlz's NEON loops for SIMD blocks with a phrase book are right on Verified Garbage's machine.** From any state that `Ent.Pre` and `Tables` allow, a loop returns, no instruction having
-faulted, and there `Ent.Done` holds: it says how many operations it ran, and these did what the spec says, or it reports an error. The loops take 96 from an address in `dst`, so that `dst`
-may not be in the first 96 bytes of memory. -/
-theorem simdExecEnt_vg (v : cpu.State) (a : Ent.Call) (p : Ent.Pre v.mem v.rd v.wr (cpu.sp v + 8) a [(v.syms "simdOffTabNEON", 2048), (v.syms "simdPermTabNEON", 1056)])
-    (T : Tables v.mem (v.syms "simdOffTabNEON") (v.syms "simdPermTabNEON")) (lo : 96 ≤ a.dst.toNat) (hsp : (cpu.sp v).toNat + 8 < 2 ^ 64) :
-    cpu.Runs (Ent.lay64 8 simdSym) (Simd.ARM64.ent a.flat a.delta) (fun t => Ent.Done v.mem (cpu.mem t) (cpu.sp v + 8) a ∧ cpu.Kept v t) .entry v := by
+/-- **minlz's NEON loops for SIMD blocks with a dictionary or a phrase book are right on Verified Garbage's machine**: `simdExecEnt`, and where `a` has a content in a buffer of its own,
+`simdExecReloc`. From any state that `Ent.Pre` and `Tables` allow, a loop returns, no instruction having faulted, and there `Ent.Done` holds: it says how many operations it ran, and
+these did what the spec says, or it reports an error. The loops take 96 from an address in the output, so that `dst`, or the content if it were before `dst`, may not begin in the first
+96 bytes of memory. -/
+theorem simdExecEnt_vg (v : cpu.State) (a : Ent.Call) : let r := a.cont.isSome; let P := cpu.sp v + BitVec.ofNat 64 (entSp r)
+    Ent.Pre v.mem v.rd v.wr P a [(v.syms "simdOffTabNEON", 2048), (v.syms "simdPermTabNEON", 1056)] (entFr r (cpu.sp v)) (if r then 80 else 0) → Tables v.mem (v.syms "simdOffTabNEON") (v.syms "simdPermTabNEON") →
+    a.cl + 96 ≤ a.dst.toNat → (cpu.sp v).toNat + entSp r < 2 ^ 64 →
+    cpu.Runs (Ent.lay64 (entSp r) simdSym (entBuf r)) (Simd.ARM64.ent r a.flat a.delta) (fun t => Ent.Done v.mem (cpu.mem t) P a (entFr r (cpu.sp v)) ∧ cpu.Kept v t) .entry v := by
+  intro r P p T lo hsp
   have num : ∀ {x : Nat}, x < 2 ^ 64 → (BitVec.ofNat 64 x).toNat = x := fun h => by rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt h]
-  have t : Simd.ARM64.Tabs (worldOf v.mem (cpu.sp v + 8) a.dst a.dlen a.st (a.tok, a.n + 8) (a.bufs v.mem) [(v.syms "simdOffTabNEON", 2048), (v.syms "simdPermTabNEON", 1056)]) (flat v.mem) := T.tabs
-  exact p.runs64 link (ent_whole _ _) hsp (fun | 0, _, h => by cases h; rfl | 1, _, h => by cases h; rfl) ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩
-    fun s h => Simd.ARM64.ent_run p.given ⟨t.1, t.2, t.3, t.4, t.5⟩
-      ⟨p.arg 1 (show 1 < 13 by decide), (p.arg 7 (show 7 < 13 by decide)).trans (num p.nums.1), p.arg 9 (show 9 < 13 by decide), p.arg 10 (show 10 < 13 by decide), p.arg 11 (show 11 < 13 by decide), lo⟩
-      ⟨p.arg 0 (show 0 < 13 by decide), p.arg 2 (show 2 < 13 by decide), p.arg 3 (show 3 < 13 by decide), p.arg 4 (show 4 < 13 by decide), p.arg 5 (show 5 < 13 by decide), p.arg 6 (show 6 < 13 by decide), (p.arg 8 (show 8 < 13 by decide)).trans (num p.nums.2.1),
-        (p.arg 12 (show 12 < 13 by decide)).trans (num p.nums.2.2)⟩ rfl rfl ⟨rfl, rfl, rfl⟩ p.st s h
+  let x : Addr × Nat := if r then (cpu.sp v + 8, 64) else (0, 0)
+  have hr : r = a.cont.isSome := rfl
+  have hP : P.toNat = (cpu.sp v).toNat + entSp r := by
+    have : entSp r < 2 ^ 64 := by unfold entSp; split <;> decide
+    show (cpu.sp v + BitVec.ofNat 64 (entSp r)).toNat = _
+    rw [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt this, Nat.mod_eq_of_lt hsp]
+  have low : r = true → P.toNat < 2 ^ 48 ∧ (cpu.sp v + 8).toNat = (cpu.sp v).toNat + 8 := fun h => by
+    obtain ⟨c, e⟩ := Option.isSome_iff_exists.1 h
+    refine ⟨(p.cont c e).2.2, ?_⟩
+    have hs : (cpu.sp v).toNat + entSp r < 2 ^ 64 := hsp
+    rw [show entSp r = 88 from if_pos h] at hs; bv_omega
+  have eP : r = true → P.toNat = (cpu.sp v).toNat + 88 := fun h => hP.trans (by rw [show entSp r = 88 from if_pos h])
+  have eX : r = true → x = (cpu.sp v + 8, 64) := fun h => if_pos h
+  have t : Simd.ARM64.Tabs (worldOf v.mem P a.dst a.dlen a.st (a.tok, a.n + 8) (a.bufs v.mem) [(v.syms "simdOffTabNEON", 2048), (v.syms "simdPermTabNEON", 1056)] x) (flat v.mem) := T.tabs
+  have C := p.content (K := fun _ _ _ => True) (arr := 0) (x := x) fun h => by
+    have h : r = true := by rw [hr]; exact Option.isSome_iff_ne_none.2 h
+    have := (low h).2
+    have e := eP h
+    show x.2 = 64 ∧ P.toNat ≤ x.1.toNat + (if r then 80 else 0) ∧ x.1.toNat + 64 ≤ P.toNat
+    rw [eX h, if_pos h]; dsimp only; omega
+  have ar := fun k (h : k < 13) => p.arg k (a.lt_args h)
+  refine p.runs64 link (x := x) (ent_whole _ _ _) hsp (fun k o h => ?_) (fun | 0, _, h => by cases h; rfl | 1, _, h => by cases h; rfl) (by cases r <;> exact ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩) ?_ ?_
+    fun s h => Simd.ARM64.ent_run p.given ⟨t.1, t.2, t.3, t.4, t.5⟩ C
+      ⟨ar 1 (by decide), (ar 7 (by decide)).trans (num p.nums.1), ar 9 (by decide), ar 10 (by decide), ar 11 (by decide), by omega, fun _ => rfl⟩
+      ⟨ar 0 (by decide), ar 2 (by decide), ar 3 (by decide), ar 4 (by decide), ar 5 (by decide), ar 6 (by decide), (ar 8 (by decide)).trans (num p.nums.2.1), (ar 12 (by decide)).trans (num p.nums.2.2)⟩ (fun h => ?_) rfl rfl ⟨rfl, rfl, rfl⟩ p.st s h
+  · have h : entBuf r = some (k, o) := h
+    by_cases c : r = true
+    · have := (low c).2
+      rw [show entBuf r = some (2, 8) from if_pos c] at h
+      cases h
+      show x.1.toNat = _
+      rw [eX c]; exact this
+    · rw [show entBuf r = none from if_neg c] at h; cases h
+  · intro h
+    have h : 0 < x.2 := h
+    by_cases c : r = true
+    · have := low c; have e := eP c
+      show (⟨x.1, x.2⟩ : VG.Region) ∈ entFr r (cpu.sp v) ∧ x.1.toNat + x.2 < 2 ^ 48 ∧ x.1.toNat + x.2 ≤ P.toNat
+      rw [eX c, show entFr r (cpu.sp v) = _ from if_pos c]
+      exact ⟨List.mem_cons_self .., by dsimp only; omega, by dsimp only; omega⟩
+    · rw [show x = (0, 0) from if_neg c] at h; exact absurd h (Nat.lt_irrefl 0)
+  · intro q hq y hy
+    have hq : q ∈ entFr r (cpu.sp v) := hq
+    by_cases c : r = true
+    · have := low c; have e := eP c
+      rw [show entFr r (cpu.sp v) = _ from if_pos c, List.mem_singleton] at hq
+      subst hq
+      show P.toNat ≤ y.toNat + (if r then 80 else 0) ∧ y.toNat < P.toNat
+      rw [if_pos c]
+      simp only [VG.Region.Contains] at hy
+      obtain ⟨n, hn⟩ : ∃ n, n = P.toNat := ⟨_, rfl⟩
+      rw [← hn] at e this ⊢
+      bv_omega
+    · rw [show entFr r (cpu.sp v) = _ from if_neg c] at hq; cases hq
+  · obtain ⟨c, e⟩ := Option.isSome_iff_exists.1 h
+    have l : a.args.length = 15 := by simp [Ent.Call.args, e]
+    have q := (p.cont c e).2.1; have dhi := p.dhi
+    have a13 := p.arg 13 (by omega); have a14 := p.arg 14 (by omega)
+    unfold Ent.Call.ct Ent.Call.cl
+    simp only [Ent.Call.args, e] at a13 a14 ⊢
+    exact ⟨a13, a14.trans (num (by omega))⟩
 #print axioms simdExecEnt_vg
 end Minlz.ARM64

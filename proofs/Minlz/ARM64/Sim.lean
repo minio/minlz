@@ -141,7 +141,7 @@ theorem sim_res (h : Rel W L P v0 v s) (X : Fixed W L P v.rd v.wr) {w k : Nat} {
     · cases t
 
 /-- **The link.** What `next` says of an allowed instruction is what Verified Garbage's machine does, without a fault. -/
-theorem sim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (v0.syms n).toNat = W.glob k) (h : Rel W L P v0 v s) {i : I} (o : ok W s i) {j} (t : trans L i = some j) :
+theorem sim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (v0.syms n).toNat = W.glob k) (bf : ∀ k o, L.buf = some (k, o) → W.glob k = P - L.sp + o) (h : Rel W L P v0 v s) {i : I} (o : ok W s i) {j} (t : trans L i = some j) :
     ∃ v', exec j v = some v' ∧ Rel W L P v0 v' (next W s i) := by
   have X' : Fixed W L P v.rd v.wr := by rw [h.k.1, h.k.2.1]; exact X
   have l := X.lay; have l1 := l.args; have l2 := l.sp; have l3 := l.ret
@@ -637,8 +637,23 @@ theorem sim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (v
     · simp only [Bool.not_true, Bool.false_eq_true, ite_false, Option.some.injEq]
       exact h.fl no (yes' rfl)
   | glob d k =>
-    nm t; obtain ⟨q, hq, n, hn, rfl⟩ := t
-    exact ⟨_, rfl, h.set (z := .x) hq (by rw [h.sy]; exact gl _ _ hn)⟩
+    simp only [trans] at t; split at t
+    · next n hn =>
+      untr ⟨q, hq, rfl⟩
+      exact ⟨_, rfl, h.set (z := .x) hq (by rw [h.sy]; exact gl _ _ hn)⟩
+    · next j o _ hb =>
+      simp only [bind, Option.bind_eq_some_iff] at t
+      split at t
+      · next c =>
+        obtain ⟨rfl, c⟩ := c
+        untr ⟨q, hq, rfl⟩
+        have e := bf _ _ hb; have sp := h.sp; have tp := X'.top; have l := X'.lay.sp
+        refine ⟨_, by simp only [exec, c, ite_true]; rfl, h.set (z := .x) hq ?_⟩
+        rw [e, BitVec.toNat_add, BitVec.toNat_ofNat]
+        show (_ + _ % 18446744073709551616) % 18446744073709551616 = _
+        omega
+      · cases t
+    · cases t
   | ldp w d b k =>
     match w, t, o with
     | 1, t, o | 2, t, o | 4, t, o | 8, t, o =>
@@ -990,13 +1005,13 @@ theorem st_two (X : Fixed W L P v.rd v.wr) (h : Rel W L P v0 v s) {w : Nat} {n :
   refine (h.tmp (z := .x)).mem (r u _ fun j hj => byteOf_low ?_ hj)
   rw [e2]; simp only [State.write, reg_tmp hq, ite_false, h.g hq]
 /-- The same of a step that may be several instructions. -/
-theorem sims (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (v0.syms n).toNat = W.glob k) (h : Rel W L P v0 v s) {i : I} (o : ok W s i) {js} (t : multi L i = some js) :
+theorem sims (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (v0.syms n).toNat = W.glob k) (bf : ∀ k o, L.buf = some (k, o) → W.glob k = P - L.sp + o) (h : Rel W L P v0 v s) {i : I} (o : ok W s i) {js} (t : multi L i = some js) :
     ∃ v', many exec js v = some v' ∧ Rel W L P v0 v' (next W s i) := by
   have X' : Fixed W L P v.rd v.wr := by rw [h.k.1, h.k.2.1]; exact X
   have single : ∀ {i : I}, ok W s i → (trans L i).map ([·]) = some js → ∃ v', many exec js v = some v' ∧ Rel W L P v0 v' (next W s i) := by
     intro i o t
     obtain ⟨j, t', rfl⟩ := Option.map_eq_some_iff.mp t
-    obtain ⟨v', e, r⟩ := sim X gl h o t'
+    obtain ⟨v', e, r⟩ := sim X gl bf h o t'
     exact ⟨v', by simp only [many, e, Option.bind_some], r⟩
   unfold multi at t
   split at t
@@ -1159,7 +1174,7 @@ def Kept (v t : State) : Prop := t.sp = v.sp ∧ t.gpr .x28 = v.gpr .x28 ∧ t.g
 /-- **A run of the proof's machine is one of Verified Garbage's.** Both start with what `X` and `mr` say of the memory. -/
 theorem run_vg {Lab : Type} {code : Lab → List (Ln Lab)} (all : Whole L code) {l : Lab} {Q : St → Prop} {v : State} {rt : Nat} {sl : Nat → Nat}
     (hu : L.ups = 0) (hP : v.sp.toNat + L.sp = P) (X : Fixed W L P v.rd v.wr) (mr : MRel W L P v.mem (flat v.mem) rt sl)
-    (gl : ∀ k n, L.sym k = some n → (v.syms n).toNat = W.glob k)
+    (gl : ∀ k n, L.sym k = some n → (v.syms n).toNat = W.glob k) (bf : ∀ k o, L.buf = some (k, o) → W.glob k = P - L.sp + o)
     (r : Run code W Q (code l) (absSt v rt (sl 0) (sl (L.slots - 1)))) :
     VRun exec eval (vcode L code) (fun t => ∃ u sl, Q u ∧ MRel W L P t.mem u.m u.rt sl ∧ Kept v t) (vcode L code l) v := by
   have h : Rel W L P v v (absSt v rt (sl 0) (sl (L.slots - 1))) :=
@@ -1173,7 +1188,7 @@ theorem run_vg {Lab : Type} {code : Lab → List (Ln Lab)} (all : Whole L code) 
           · next e => rw [e]
           · exact (mr.slot k (by omega)).symm, yes rfl, yes' (by simp [absSt]), fun _ q => (by cases q),
       hP, ⟨rfl, rfl, rfl, fun _ _ _ => rfl⟩, rfl⟩
-  exact (Run.link (R := Rel W L P v) (fun h o t => sims X gl h o t) (fun h e t => csim h e t) all r h (all _)).mono
+  exact (Run.link (R := Rel W L P v) (fun h o t => sims X gl bf h o t) (fun h e t => csim h e t) all r h (all _)).mono
     fun t ⟨u, q, g⟩ => ⟨u, _, q, g.mr, g.k.2.2.1, g.k.2.2.2 _ (fun r hr => by have := un_reg hr; simp at this) (by decide),
       g.k.2.2.2 _ (fun r hr => by have := un_reg hr; simp at this) (by decide), g.k.2.2.2 _ (fun r hr => by have := un_reg hr; simp at this) (by decide)⟩
 end Minlz.ARM64

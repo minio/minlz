@@ -1,3 +1,4 @@
+import Minlz.Simd.Virt
 import Minlz.Simd.ARM64.Expand
 /-! The NEON loops of SIMD blocks: the parts that all of them have, and the registers. -/
 namespace Minlz.Simd.ARM64
@@ -113,13 +114,13 @@ def rawI (o : O) : L := match o with
 /-- The odd operations of eight find their raw bits in `r9`. -/
 def Rw (c : Chunk) (o : O) (bit r9 : Nat) : Prop := ∀ i, o = .o i → ∀ n, n ≤ 20 → r9 % 2 ^ n = bits c.raw bit n
 def Rw' (c : Chunk) (o : O) (bit r9 : Nat) : Prop := ∀ i, o = .e i → ∀ n, n ≤ 20 → r9 % 2 ^ n = bits c.raw bit n
-theorem raw_ok {p : Pos} {s : St} {n v : Nat} (E : Env W A N F) (H : A.Has m0 c) (K : Kept W m0 s.m) (hb : p.bit ≤ F.bit) (si : s.si = A.raw) (r12 : s.r12 = p.bit) (hr : Rw c o p.bit s.r9)
+theorem raw_ok {p : Pos} {s : St} {n v : Nat} (E : Env W A N F) (H : A.Has m0 c) (K : Still W m0 s.m) (hb : p.bit ≤ F.bit) (si : s.si = A.raw) (r12 : s.r12 = p.bit) (hr : Rw c o p.bit s.r9)
     (r15 : s.r15 = v) (h1 : v % W32 = 2 ^ n - 1) (h2 : v / 2 ^ 32 % 2 ^ 8 = n) (hn : n ≤ 20)
     (g : ∀ a e x z cf l, a = bits c.raw p.bit n → e = n → Rw' c o (p.bit + n) x → Run κ W Q c' { s with t1 := a, t2 := e, r9 := x, zf := z, cf := cf, lf := l }) :
     Run κ W Q (rawI o ++ c') s := by
   have rr : W.ro (A.raw + p.bit / 8) 8 := E.raw _ _ (by omega) (by omega)
   have b2 := E.bnd rr (by decide)
-  have vr := E.le K rr
+  have vr := K.le rr
   have v64 : le m0 (A.raw + p.bit / 8) 8 < W64 := le_lt ..
   subst r15
   have ea : s.si + s.r12 / 2 ^ 3 = A.raw + p.bit / 8 := by rw [si, r12]
@@ -167,8 +168,8 @@ structure Fix (o : O) (b b' : St) : Prop where
   f3 : b'.f3 = b.f3
   g : b'.g = b.g
 
-theorem add_ok {n : Nat} {p q : Pos} {s : St} (E : Env W A N F) (h1 : p.lit + n ≤ F.lit) (h2 : p.len + n ≤ F.len) (hq : q.lit = p.lit + n ∧ q.len = p.len + n)
-    (R : Regs W A b { q with lit := p.lit, len := p.len } s) (h14 : s.r14 = n) (g : ∀ u, Regs W A b q u → u.r13 = s.r13 → u.m = s.m → Run κ W Q c' u) : Run κ W Q (addI ++ c') s := by
+theorem add_ok {n B : Nat} {p q : Pos} {s : St} (E : Env W A N F) (h1 : p.lit + n ≤ F.lit) (h2 : B + p.len + n ≤ W.hi) (hq : q.lit = p.lit + n ∧ q.len = p.len + n)
+    (R : Regs (W.at B) A b { q with lit := p.lit, len := p.len } s) (h14 : s.r14 = n) (g : ∀ u, Regs (W.at B) A b q u → u.r13 = s.r13 → u.m = s.m → Run κ W Q c' u) : Run κ W Q (addI ++ c') s := by
   obtain ⟨ax, cx, si, di, r10, r11, r12, f2, f3, dx, bx, r8, r9, f0, f1, f4, hg⟩ := R
   have top := E.top; have room := E.room
   have b3 := E.bnd (E.lit (A.lit + F.lit) 1 (by omega) (by omega)) (by decide)
@@ -182,12 +183,13 @@ theorem _root_.Minlz.Simd.Cur.offd {k t : Nat} {p : Pos} (C : Cur c N F k p) (ht
   exact ⟨l.ll, l.sym, Nat.le_trans (length_le ..) l.esc, l.bit, l.lit, Nat.le_trans (Nat.le_add_right ..) l.len⟩
 
 /-- The offset, from the position after the literals. -/
-theorem off_ok {F' : Pos} {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c) (T : Tabs W m0) (C : Cur c N F' k p) (hle : Le (offd c t p) F) (ht : (c.tok k).toNat = t) (h13 : s.r13 = t)
-    (R : Regs W A b (litd c t p) s) (K : Kept W m0 s.m)
+theorem off_ok {F' : Pos} {k t n B : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c) (T : Tabs W m0) (C : Cur c N F' k p) (hle : Le (offd c t p) { F with len := n }) (ht : (c.tok k).toNat = t) (h13 : s.r13 = t)
+    (R : Regs (W.at B) A b (litd c t p) s) (K : Still W m0 s.m)
     (hs : bt s.f4 o.num = esy c t p) (hr : Rw c o p.bit s.r9)
-    (g : ∀ (b' : St) (u : St), Fix o b b' → Rw' c o (offd c t p).bit b'.r9 → Regs W A b' (offd c t p) u → u.r13 = t → u.m = s.m → Run κ W Q c' u) :
+    (g : ∀ (b' : St) (u : St), Fix o b b' → Rw' c o (offd c t p).bit b'.r9 → Regs (W.at B) A b' (offd c t p) u → u.r13 = t → u.m = s.m → Run κ W Q c' u) :
     Run κ W Q (offI o ++ c') s := by
   obtain ⟨ax, cx, si, di, r10, r11, r12, f2, f3, dx, bx, r8, r9, f0, f1, f4, hg⟩ := R
+  have f2 : s.f2 = W.glob 0 := f2
   dsimp only [litd] at cx di r10 r11 r12
   have t256 : t < 256 := ht ▸ (c.tok k).isLt
   have l2 := hle.bit
@@ -200,7 +202,7 @@ theorem off_ok {F' : Pos} {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : 
     · exact (c.sym p.sym).isLt
   have ro := T.off _ vb
   have b4 := E.bnd ro (by decide)
-  have vo := E.le K ro
+  have vo := K.le ro
   unfold offI
   simp only [List.cons_append, List.nil_append, List.append_assoc]
   refine sym_ok (by exact hs) fun a x z cf l ha hx => ?_

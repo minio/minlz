@@ -27,7 +27,8 @@ they are given: not one byte past a buffer.
 - **The loops that run the operations of a SIMD block**: for amd64 the eight for AVX2 (`simdExecAVX2`, with `Flat`, `Delta` and
   `NoEsc`) and twelve older ones for AVX-512 (`simdExecAVX512`, with the same and `Esc`), and for arm64 the four batched ones for NEON (`simdExecBatchNEON`, with `Flat` and `Delta`). They leave in `dst` what
   the operations output, or say that one of them is not valid.
-- **The loops that run the operations of a SIMD block with a phrase book**: `simdExecEntAVX2` and `simdExecEntNEON`, each with `Delta`, `Flat` and `FlatDelta`. They return how many
+- **The loops that run the operations of a SIMD block with a phrase book or a dictionary**: `simdExecEntAVX2` and `simdExecEntNEON`, and `simdExecRelocAVX2` and `simdExecRelocNEON`,
+  which read the content of a dictionary where it is, each with `Delta`, `Flat` and `FlatDelta`. They return how many
   operations they ran, which left in `dst` what they output, or report an error, which they only do if an operation is not valid or ends after the block's output does.
 - **The functions that count what the streams of a SIMD block use**: `simdTokStats`, `simdLLStats`, `simdOffStats` and, for the tokens of a block that
   uses a phrase book, `simdEntStats`, each with the suffix `AVX2`, `AVX512` or `NEON`.
@@ -122,7 +123,8 @@ A proof is worth no more than the statement it proves. Lean checks everything el
   assume that it is less than 2^32: Go gives them an offset of the block, less than 2^25, or that of a dictionary, at most 128 KB. The older ones also get the length of the raw bits,
   which Go takes from the slice that it has checked. The loops for blocks with a phrase book are given the end of the output, or a number that is out of reach if Go has checked that all
   operations end at least 64 bytes before the end of `dst`. They assume that `dst` has at least 64 bytes, that Go has run the first operations itself, up to position 1, or 32 for `Flat`, and that it has
-  checked each value of the streams and set the word for errors in `st` to 0. `simdExecEntNEON` and those like it also assume that `dst` does not begin in the first 96 bytes of memory. The counting functions
+  checked each value of the streams and set the word for errors in `st` to 0. `simdExecEntNEON` and those like it also assume that `dst` does not begin in the first 96 bytes of memory. The loops
+  that read a content where it is assume that it is not empty, that it would not begin below address 0 if it were before `dst`, or for arm64 below 96, and that the stack is below 2^48. The counting functions
   whose names end in `Stats` and the vector size get a whole number of vectors, at least one, and those for AVX-512 at least one byte; Go counts the rest. `Fit`
   says how full the streams of a SIMD encoder may be, and its table has only positions that it has passed.
 - What the instructions do: the models of x86-64 and arm64 in [pyca/verified-garbage](https://github.com/pyca/verified-garbage),
@@ -163,7 +165,7 @@ both architectures. What is specific to an architecture is only that its instruc
 | `Minlz/Machine.lean`, `Tac.lean`, `Loops.lean`, `Copied.lean` | The small model, and what the proofs about it share |
 | `Minlz/Embed.lean` | Routines that avo writes out in many places: each is proved once, for all of its copies |
 | `Minlz/Decode`, `Minlz/Encode` | Plain blocks. The five decoders come from one template and have one proof. avo gives two of them other registers, and `Decode/Roles.lean` says which. `Encode/Fast`, `Mid` and `Better` are the main loops of the three levels, each for all of its sizes, and `Encode/Level.lean` is what they share |
-| `Minlz/Simd` | The loops for SIMD blocks. Each architecture has its own proof, as the loops differ, and `Op.lean`, `Env.lean`, `Abi.lean` for the check of the room, `Run.lean` and `RunAbi.lean`, and for a phrase book, `Ent.lean` and `EntAbi.lean` are what they share |
+| `Minlz/Simd` | The loops for SIMD blocks. Each architecture has its own proof, as the loops differ, and `Op.lean`, `Env.lean`, `Abi.lean` for the check of the room, `Run.lean` and `RunAbi.lean`, and for a phrase book or a dictionary, `Ent.lean`, `EntAbi.lean`, `Virt.lean` and `Cont.lean` are what they share. The last two are about a dictionary's content that is in a buffer of its own |
 | `Minlz/Simd/AVX512` | The loops for AVX-512, which work out up to 64 operations at once and then copy. Their check of the room is that of the AVX2 loops, and so is its proof |
 | `Minlz/Simd/Count` | The functions that count. AVX2, AVX-512 and NEON have their own loops. `Sums.lean` has the arithmetic on lanes that they share, and `Record.lean` and `Begin.lean` what those that take a chunk's record do |
 | `Minlz/Simd/Encode` | The encoders of SIMD blocks: one proof for all levels and sizes and both architectures |
