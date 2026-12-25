@@ -9,6 +9,6 @@ def lab : AMD64.Lab → Lab
   | .entry => .entry | .fits => .fits | .refuse => .refuse | .split => .split | .splitloop => .splitloop | .splitlit => .splitlit | .splitoff => .splitoff
   | .splitnext => .splitnext | .splitdone => .splitdone | .firstok => .firstok | .first => .first | .headdone => .headdone | .head => .head
   | .headloop => .headloop | .headlit => .headlit | .headoff => .headoff | .headnext => .headnext | _ => .start
-theorem chk {f d : Bool} {e : Esc} : AMD64.Chk (code f d e) lab f d (e != .no) := fun l h => by
+theorem chk {f d : Bool} {e : Esc} : AMD64.Chk (code true f d e) lab f d (e != .no) := fun l h => by
   cases f <;> cases d <;> cases e <;> cases l <;> first | rfl | exact absurd h (by decide)
 end Minlz.Simd.AVX512

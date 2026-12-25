@@ -59,13 +59,13 @@ theorem Pre.fixed (p : Pre x k g mem rd wr P b n) {vec : Nat} (hv : vec = 16 ∨
     rw [p.wr, e', Nat.add_sub_cancel_left]; simp
   refine ⟨⟨by simp [lay], by simp [lay], by simp [lay, Lay.low], by simp [lay], hv, Nat.zero_le _⟩, ⟨by simp only [world]; omega, by simp only [world]; omega, by simp [world]⟩, by simp only [lay]; omega, by simp [lay, Lay.low], fun _ => ?_, ?_, d,
     fun h => absurd h (by simp [world]), fun _ => ?_, fun h => absurd h (by simp [lay]), .inr (by simp only [lay, world]; omega), by simp only [lay, Lay.low, world, ite_true]; omega, fun h => absurd h (by simp [world]),
-    fun _ _ h => h.elim, fun _ => ⟨d, by simp only [world]; omega, .inr (by simp only [lay, world]; omega)⟩, fun _ => by simp only [world, lay], rfl⟩
+    fun _ _ h => h.elim, fun _ => ⟨d, by simp only [world]; omega, .inr (by simp only [lay, world]; omega)⟩, fun _ => by simp only [world, lay], rfl, fun h => absurd h (Nat.lt_irrefl 0), ⟨Nat.zero_le _, .inl (Nat.zero_le _)⟩⟩
   · rw [p.rd]; simp [world]
   · rw [p.rd]; simp [lay]
   · rw [p.wr, show (lay vec).ret = 16 from rfl, e]; simp
 theorem Pre.mrel (p : Pre x k g mem rd wr P b n) (vec : Nat) : MRel (world x g mem P b n) (lay vec) P.toNat mem (flat mem) (mem.read (P + 16) 8).toNat fun _ => 0 := by
   have phi := p.phi
-  refine ⟨fun x _ _ => by simp [flat], fun g hg => ?_, ?_, fun k hk => by simp [lay] at hk⟩
+  refine ⟨fun x _ _ _ => by simp [flat], fun g hg => ?_, ?_, fun k hk => by simp [lay] at hk, fun _ h => absurd h (Nat.not_lt_zero _)⟩
   · cases g
     case p k => rfl
     all_goals exact absurd hg.2.2 (by simp [lay])

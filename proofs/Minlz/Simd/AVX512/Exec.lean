@@ -4,7 +4,7 @@ namespace Minlz.Simd.AVX512
 open Minlz.Asm Minlz.AMD64
 set_option maxHeartbeats 1000000
 set_option linter.unusedSimpArgs false
-variable {W : World} {A : Adrs} {m0 : Nat → Byte} {Q : St → Prop} {c : Chunk} {N k n nr : Nat} {p : Pos} {f d : Bool} {e : Esc}
+variable {W : World} {A : Adrs} {m0 : Nat → Byte} {Q : St → Prop} {c : Chunk} {N k n nr : Nat} {p : Pos} {f d : Bool} {e : Esc} {ρ : Bool}
 
 /-! ### The largest of 16 numbers -/
 theorem el_low {len w i : Nat} {x : BitVec 512} (h : w * i + w ≤ len) (h' : len ≤ 512) : el w (low len x) i = el w x i := by
@@ -94,13 +94,13 @@ structure Copy (mn fl dl : Bool) (W : World) (A : Adrs) (c : Chunk) (N k n : Nat
 /-- The first block of the loop that clamps, or of the one that does not. -/
 @[reducible] def loopl (cl : Bool) : Lab := if cl then .c_loop else .loop
 def execI (d fl : Bool) : List (Ln Lab) := (maxI fl).map V.ln ++ [.i (.avx (.low 4 (rg d 1) (vl fl))), .i (.cmp .q (rg d 1) (.r .di)), .jcc .a .execc, .i (.zero .q (rg d 1)), .jmp .loop]
-theorem code_exec : ∀ (f d : Bool) (e : Esc), code f d e .exec = execI d (fla f d) ∧ code f d e .execc = [.i (.zero .q (rg d 1)), .jmp .c_loop] := by
-  intro f d e; cases e <;> cases f <;> cases d <;> exact ⟨rfl, rfl⟩
+theorem code_exec : ∀ (ρ : Bool) (f d : Bool) (e : Esc), code ρ f d e .exec = execI d (fla f d) ∧ code ρ f d e .execc = [.i (.zero .q (rg d 1)), .jmp .c_loop] := by
+  intro ρ f d e; cases ρ <;> cases e <;> cases f <;> cases d <;> exact ⟨rfl, rfl⟩
 theorem exec_ok {s0 s : St} (B : Batched (many e) (fla f d) d A c N k n p nr s0 s) (n64 : n ≤ 64) (cx : s0.cx = W.lo) (dx : s0.dx = A.lit + p.lit) (di : s0.di = p.len) (si : d = true → s0.si = p.last)
-    (next : ∀ cl t, Copy (many e) (fla f d) d W A c N k n p nr 0 t → t.m = s0.m → (cl = false → ∀ i, i ≤ n → (go c k i p).last ≤ p.len) → Asm.Run (code f d e) W Q (code f d e (loopl cl)) t) :
-    Asm.Run (code f d e) W Q (code f d e .exec) s := by
+    (next : ∀ cl t, Copy (many e) (fla f d) d W A c N k n p nr 0 t → t.m = s0.m → (cl = false → ∀ i, i ≤ n → (go c k i p).last ≤ p.len) → Asm.Run (code ρ f d e) W Q (code ρ f d e (loopl cl)) t) :
+    Asm.Run (code ρ f d e) W Q (code ρ f d e .exec) s := by
   obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, C, G, L⟩ := B
-  rw [(code_exec f d e).1]
+  rw [(code_exec ρ f d e).1]
   generalize fla f d = fl at *
   unfold execI
   refine vs_ok _ ?_
@@ -115,7 +115,7 @@ theorem exec_ok {s0 s : St} (B : Batched (many e) (fla f d) d A c N k n p nr s0 
   have hl : ∀ i, i < 16 → el 32 (z.z 0) i = BitVec.ofNat 32 (go c k n p).last := fun i hi => by rw [K 0 rfl, G.last i hi, show min (16 * 4) n = n by omega]
   have C' : Const fl z.z := C.of fun r h1 h2 => K r (by simp [h1, h2])
   have mk : ∀ cl t, t = { s with si := t.si, r8 := t.r8, zf := t.zf, cf := t.cf, lf := t.lf, zs := z } → ix d t = 0 → (d = true → t.si = s.si) →
-      (cl = false → (z.z (vl fl)).toNat % 256 ^ 4 ≤ s.di) → Asm.Run (code f d e) W Q (code f d e (loopl cl)) t := by
+      (cl = false → (z.z (vl fl)).toNat % 256 ^ 4 ≤ s.di) → Asm.Run (code ρ f d e) W Q (code ρ f d e (loopl cl)) t := by
     intro cl t ht h0 hs hc
     refine next cl t ⟨by rw [ht]; exact b1, by rw [ht]; exact b2, by rw [ht]; exact b3.trans cx, by rw [ht]; exact b4.trans dx, by rw [ht]; exact b5.trans di, h0, fun h => (hs h).trans ((b6 h).trans (si h)),
       by rw [ht]; exact b7, by rw [ht]; exact b8, by rw [ht]; exact b9, by rw [ht]; exact b10, by rw [ht]; exact b11, by rw [ht]; exact b12, ?_, by rw [ht]; exact C', by rw [ht]; exact hl,
@@ -127,7 +127,7 @@ theorem exec_ok {s0 s : St} (B : Batched (many e) (fla f d) d A c N k n p nr s0 
   · intro mk
     simp only [rg]
     z1; z1; xj h
-    · rw [(code_exec _ _ _).2]
+    · rw [(code_exec ρ _ _ _).2]
       simp only [rg]
       z1
       exact .jmp (mk true _ rfl rfl (fun h => by first | rfl | cases h) (fun h => by cases h))

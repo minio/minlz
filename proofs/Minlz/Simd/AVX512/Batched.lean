@@ -4,11 +4,13 @@ namespace Minlz.Simd.AVX512
 open Minlz.Asm Minlz.AMD64
 set_option maxHeartbeats 1000000
 set_option linter.unusedSimpArgs false
-variable {W : World} {A : Adrs} {m0 : Nat → Byte} {Q : St → Prop} {c : Chunk} {N k n nr : Nat} {p : Pos} {f d : Bool} {e : Esc}
+variable {W : World} {A : Adrs} {m0 : Nat → Byte} {Q : St → Prop} {c : Chunk} {N k n nr : Nat} {p : Pos} {f d : Bool} {e : Esc} {ρ : Bool}
 
 /-- Whether the loop is for blocks with many escapes, and whether it has the registers and the code for flat blocks: one for differences does not. -/
 @[reducible] def many : Esc → Bool | .many => true | _ => false
 @[reducible] def fla (f d : Bool) : Bool := f && !d
+/-- Which argument `st` is: a loop that checks the room itself has others before it, and so does one for flat blocks. -/
+def stArg : Bool → Bool → Nat | true, _ => 8 | false, false => 9 | false, true => 10
 /-- What a batch of `n` operations from `k` on, which begin at `p`, leaves for its copies. -/
 structure Batched (mn fl dl : Bool) (A : Adrs) (c : Chunk) (N k n : Nat) (p : Pos) (nr : Nat) (s0 s : St) : Prop where
   ax : s.ax = n
@@ -30,12 +32,12 @@ structure Batched (mn fl dl : Bool) (A : Adrs) (c : Chunk) (N k n : Nat) (p : Po
   lens : Lens mn c k n p s.zs.a
 
 set_option maxRecDepth 20000 in
-theorem code_batch : ∀ (f d : Bool) (e : Esc), code f d e .batch = if many e then batchM d (fla f d) else batchI d (fla f d) := by
-  intro f d e; cases e <;> cases f <;> cases d <;> rfl
+theorem code_batch : ∀ (ρ : Bool) (f d : Bool) (e : Esc), code ρ f d e .batch = if many e then batchM d (fla f d) else batchI d (fla f d) := by
+  intro ρ f d e; cases ρ <;> cases e <;> cases f <;> cases d <;> rfl
 theorem wid_same {dl : Bool} {s : St} {x y : Nat} : (wid dl s x y).m = s.m ∧ (wid dl s x y).g = s.g ∧ (wid dl s x y).ax = s.ax := by cases dl <;> exact ⟨rfl, rfl, rfl⟩
 theorem batched_ok {F : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c) (K : Kept W m0 s.m) (P : Pre c k n p A.raw nr W s.m) (harr : (if many e then 576 else 320) ≤ 8 * W.arr)
     (hg : ∀ i, i < n → Good c (k + i) (go c k i p)) (hn : n = min (N - k) 64) (hk : k ≤ N) (le : Le (go c k n p) F) (R : Ready (fla f d) A N k p nr s) (hrt : s.rt = A.esc + p.esc)
-    (ex : ∀ t, Batched (many e) (fla f d) d A c N k n p nr s t → Asm.Run (code f d e) W Q (code f d e .exec) t) : Asm.Run (code f d e) W Q (code f d e .batch) s := by
+    (ex : ∀ t, Batched (many e) (fla f d) d A c N k n p nr s t → Asm.Run (code ρ f d e) W Q (code ρ f d e .exec) t) : Asm.Run (code ρ f d e) W Q (code ρ f d e .batch) s := by
   rw [code_batch]
   cases hm : many e with
   | false =>

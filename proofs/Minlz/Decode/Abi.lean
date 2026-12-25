@@ -143,7 +143,7 @@ theorem Given.fixed (p : Given k mem rd wr fr low P c) (hsp : 8 ≤ sp ∧ sp �
   have dhi := p.dhi; have shi := p.shi; have phi := p.phi; have plo := p.plo; have := p.apartD; have := p.apartS
   refine ⟨⟨by dsimp only; omega, by dsimp only; omega, by rw [hl]; exact hs, hsp, .inl rfl, Nat.zero_le _⟩, ⟨dhi, shi, by simp [world]⟩, by dsimp only; omega, by rw [hl]; exact plo,
     fun _ => by rw [p.rd]; simp [world], by rw [p.rd]; simp, by rw [p.wr]; simp [world], fun h => absurd h (Nat.lt_irrefl 0), fun _ => ?_, fun h => ?_,
-    by rw [hl]; simp only [world]; omega, by rw [hl]; simp only [world]; omega, fun h => absurd h (Nat.lt_irrefl 0), ?_, fun h => absurd h (Nat.lt_irrefl 0), fun h => absurd h (by simp), rfl⟩
+    by rw [hl]; simp only [world]; omega, by rw [hl]; simp only [world]; omega, fun h => absurd h (Nat.lt_irrefl 0), ?_, fun h => absurd h (Nat.lt_irrefl 0), fun h => absurd h (by simp), rfl, fun h => absurd h (Nat.lt_irrefl 0), ⟨Nat.zero_le _, .inl (Nat.zero_le _)⟩⟩
   · rw [show BitVec.ofNat 64 (P.toNat + (lay k sp slots).ret) = P + BitVec.ofNat 64 k.ret by dsimp only; bv_omega, p.wr]; simp
   · rw [hl, show BitVec.ofNat 64 (P.toNat - low) = P - BitVec.ofNat 64 low by bv_omega, p.wr]; exact List.mem_append_right _ (hf h)
   · rintro x w (⟨hk, h⟩ | ⟨hk, h⟩) hw
@@ -159,7 +159,7 @@ theorem Given.fixed (p : Given k mem rd wr fr low P c) (hsp : 8 ≤ sp ∧ sp �
 theorem Given.mrel (_ : Given k mem rd wr fr low P c) (hl : Lay.low (lay k sp slots) = low) :
     MRel (world k mem P c) (lay k sp slots) P.toNat mem (flat mem) ((mem.read (BitVec.ofNat 64 (P.toNat + k.ret)) 8).toNat)
       fun j => (mem.read (BitVec.ofNat 64 (P.toNat - low + 8 * j)) 8).toNat := by
-  refine ⟨fun a _ _ => by simp [flat], fun g hg => ?_, rfl, fun j _ => by rw [hl]⟩
+  refine ⟨fun a _ _ _ => by simp [flat], fun g hg => ?_, rfl, fun j _ => by rw [hl], fun _ h => absurd h (Nat.not_lt_zero _)⟩
   cases g
   case p j => rfl
   all_goals exact absurd hg.2.2 (by simp)

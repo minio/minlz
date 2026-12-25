@@ -32,8 +32,8 @@ theorem Tables.tabs {mem : Mem} {off pat P dst st : Addr} {dlen : Nat} {src x : 
   refine ⟨off_tab rfl T.1, fun _ _ => r1 (by omega), fun r j hr hj => ?_⟩
   rw [Nat.add_assoc, tab_byte (b := (pat, 1056)) rfl]; exact T.2 r (by omega) j hj
 
-theorem simd_all (a : Call) (d e : Bool) : link.Whole (lay a 24 32 simdSym) (Simd.AMD64.code false a.flat d e) := by
-  simp only [lay, Call.size]
+theorem simd_all (a : Call) (d e : Bool) (hn : a.nraw = none) : link.Whole (lay a 24 32 simdSym) (Simd.AMD64.code false a.flat d e) := by
+  simp only [lay, Call.size, Call.more, hn, Option.isSome_none, Bool.false_eq_true, ite_false, Nat.add_zero]
   generalize a.flat = f
   intro l; cases f <;> cases d <;> cases e <;> cases l <;> decide +kernel
 
@@ -41,10 +41,10 @@ theorem simd_all (a : Call) (d e : Bool) : link.Whole (lay a 24 32 simdSym) (Sim
 returns, no instruction having faulted, and there `Done` holds. `esc` is whether the loop is one of those that read escapes; the others
 are only for chunks that have none. The frame is 8 bytes, below which Go saves BP, so that the arguments begin at 24(SP). -/
 theorem simdExec_vg (v : cpu.State) (a : Call) (esc : Bool) (p : Pre v.mem v.rd v.wr (cpu.sp v + 24) a [(v.syms "simdOffTab", 1024), (v.syms "simdPatternTab", 1056)])
-    (T : Tables v.mem (v.syms "simdOffTab") (v.syms "simdPatternTab")) (he : esc = false → (a.fin v.mem).esc = 0) (hsp : (cpu.sp v).toNat + 24 < 2 ^ 64) :
+    (T : Tables v.mem (v.syms "simdOffTab") (v.syms "simdPatternTab")) (hn : a.nraw = none) (he : esc = false → (a.fin v.mem).esc = 0) (hsp : (cpu.sp v).toNat + 24 < 2 ^ 64) :
     cpu.Runs (lay a 24 32 simdSym) (Simd.AMD64.code false a.flat a.delta esc) (fun t => Done v.mem (cpu.mem t) (cpu.sp v + 24) a ∧ cpu.Kept v t) .entry v :=
-  p.runs link (simd_all a _ _) hsp (fun | 0, _, h => by cases h; rfl | 1, _, h => by cases h; rfl)
-    (Simd.AMD64.run p.env (has a v.mem) T.tabs p.args p.sound' rfl rfl ⟨rfl, rfl, rfl⟩ rfl p.bit he p.st)
+  p.runs link (simd_all a _ _ hn) hsp (fun | 0, _, h => by cases h; rfl | 1, _, h => by cases h; rfl)
+    (Simd.AMD64.run p.env (has a v.mem) T.tabs (p.args hn) p.sound' rfl rfl ⟨rfl, rfl, rfl⟩ rfl p.bit he p.st)
 #print axioms simdExec_vg
 
 /-- The use of the stack: a flat loop has four slots. -/

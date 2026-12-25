@@ -121,13 +121,13 @@ theorem Pre.fixed (p : Pre mem rd wr fr low P ret w tlen a) (hr : ret = 40 ∨ r
   have h1 := p.dP; have h2 := p.sP; have h3 := p.tP; have h4 := p.lP
   have hr1 := p.rd; have hw := p.wr
   refine ⟨ok, ⟨dhi, shi, thi⟩, by show P.toNat + ret + 8 < _; omega, by rw [hl]; exact plo, fun _ => by rw [hr1]; simp [world], by rw [hr1]; simp, by rw [hw]; simp [world], fun _ => by rw [hw]; simp [world], fun _ => ?_, fun h => ?_,
-    by rw [hl]; simp only [world]; omega, by rw [hl]; simp only [world]; omega, fun _ => by rw [hl]; simp only [world]; omega, fun _ _ h => h.elim, fun h => ⟨by rw [hw]; simp [world], lhi, by rw [hl]; simp only [world]; omega⟩, fun h => absurd h (by simp [lay]), rfl⟩
+    by rw [hl]; simp only [world]; omega, by rw [hl]; simp only [world]; omega, fun _ => by rw [hl]; simp only [world]; omega, fun _ _ h => h.elim, fun h => ⟨by rw [hw]; simp [world], lhi, by rw [hl]; simp only [world]; omega⟩, fun h => absurd h (by simp [lay]), rfl, fun h => absurd h (Nat.lt_irrefl 0), ⟨Nat.zero_le _, .inl (Nat.zero_le _)⟩⟩
   · rw [hw, show (lay ret sp slots base).ret = ret from rfl, BitVec.ofNat_add]; simp
   · rw [hl, show BitVec.ofNat 64 (P.toNat - low) = P - BitVec.ofNat 64 low by bv_omega, hw]; simp [hf h]
 theorem Pre.mrel (p : Pre mem rd wr fr low P ret w tlen a) (hl : (lay ret sp slots base).low = low) :
     MRel (world mem P tlen a) (lay ret sp slots base) P.toNat mem (flat mem) ((mem.read (BitVec.ofNat 64 (P.toNat + ret)) 8).toNat)
       fun k => (mem.read (BitVec.ofNat 64 (P.toNat - low + 8 * k)) 8).toNat := by
-  refine ⟨fun x _ _ => by simp [flat], fun g hg => ?_, rfl, fun k hk => by rw [hl]⟩
+  refine ⟨fun x _ _ _ => by simp [flat], fun g hg => ?_, rfl, fun k hk => by rw [hl], fun _ h => absurd h (Nat.not_lt_zero _)⟩
   cases g
   case p k => rfl
   all_goals exact absurd hg.2.2 (by simp)

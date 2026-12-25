@@ -1,6 +1,6 @@
 import Minlz.AMD64.Simd
-import Minlz.Simd.AVX512.Loops
-/-! The AVX-512 loops that run the operations of SIMD blocks and check the room for them, proved on Verified Garbage's x86-64 machine, to which `Minlz.AMD64.Avx512`
+import Minlz.Simd.AVX512.Whole
+/-! The AVX-512 loops that run the operations of SIMD blocks, and those that also check the room for them, proved on Verified Garbage's x86-64 machine, to which `Minlz.AMD64.Avx512`
 adds the instructions with AVX-512. -/
 namespace Minlz.AMD64
 open Minlz.Asm Minlz.Simd
@@ -31,9 +31,59 @@ theorem Tables512.tabs {mem : Mem} {off perm low iota P dst st : Addr} {dlen : N
     show _ = (mem.readW (iota + BitVec.ofNat 64 (4 * i)) 32).toNat
     rw [Mem.readW, BitVec.setWidth_eq]
 
+theorem _root_.Minlz.Simd.AVX512.Tabs.arr {W : World} {m : Nat → Byte} (t : Simd.AVX512.Tabs W m) (arr : Nat) : Simd.AVX512.Tabs { W with arr } m :=
+  ⟨⟨t.off, t.top, t.offv⟩, t.pat, t.patv, t.low, t.lowv, t.iota, t.iotav⟩
+
+/-- The use of the stack by the loops that do not check the room: 320 bytes of arrays, or 576 in those for many escapes, and two slots. Four arguments are slots too. -/
+@[reducible] def execLay512 (a : Call) : Esc → Lay | .many => lay a 608 0 simdSym512 74 72 4 24 | _ => lay a 352 0 simdSym512 42 40 4 24
+theorem exec_all512 (a : Call) (d : Bool) (e : Esc) {k : Nat} (hn : a.nraw = some k) : link.Whole (execLay512 a e) (Simd.AVX512.code false a.flat d e) := by
+  cases e <;>
+  · simp only [execLay512, lay, Call.size, Call.more, hn, Option.isSome_some, ite_true]
+    generalize a.flat = f
+    intro l; cases f <;> cases d <;> cases l <;> decide +kernel
+theorem exec_lay512 (a : Call) (e : Esc) : (execLay512 a e).Ok := by
+  have mo := a.more_le
+  have sz : a.size ≤ 120 := by unfold Call.size; split <;> omega
+  have rt : 48 + a.more ≤ 120 := by omega
+  cases e with
+  | many => exact ⟨sz, rt, (by decide : 8 * 74 ≤ if 74 = 0 then 0 else 608 - 0), (by decide : 8 ≤ 608 ∧ 608 ≤ 4096 ∧ 608 % 8 = 0), .inr (.inr rfl), (by decide : 72 ≤ 74)⟩
+  | _ => exact ⟨sz, rt, (by decide : 8 * 42 ≤ if 42 = 0 then 0 else 352 - 0), (by decide : 8 ≤ 352 ∧ 352 ≤ 4096 ∧ 352 % 8 = 0), .inr (.inr rfl), (by decide : 40 ≤ 42)⟩
+
+/-- **minlz's twelve older loops for AVX-512, `simdExecAVX512` and those like it, are right on Verified Garbage's machine**, as `simdExec_vg` says it of those for AVX2.
+They take the length of the raw bits as well, write to their frame and to the arguments from `ll` to that length, and read no more than 32 bits of the repeat offset in
+`st`. `esc` is which loop it is: one that reads no escapes, for operations that have none, one for few of them, or one for many. -/
+theorem simdExec512_vg (v : cpu.State) (a : Call) (esc : Esc) (k : Nat) : let L := execLay512 a esc; let P := cpu.sp v + BitVec.ofNat 64 L.sp
+    let tabs := tabs512 (v.syms "simdOffTab") (v.syms "simdPermTab") (v.syms "simdLowByteTab") (v.syms "simdIotaTab"); let fr := [⟨cpu.sp v, 8 * L.slots⟩, ⟨P + 24, 32⟩]
+    Pre v.mem v.rd v.wr P a tabs fr L.sp → Tables512 v.mem (v.syms "simdOffTab") (v.syms "simdPermTab") (v.syms "simdLowByteTab") (v.syms "simdIotaTab") → a.nraw = some k →
+    (esc = .no → (a.fin v.mem).esc = 0) → (v.mem.readW (a.st + 16) 64).toNat < 2 ^ 32 → (cpu.sp v).toNat + L.sp < 2 ^ 64 →
+    cpu.Runs L (Simd.AVX512.code false a.flat a.delta esc) (fun t => Done v.mem (cpu.mem t) P a fr ∧ cpu.Kept v t) .entry v := by
+  intro L P tabs fr p T hn he rep hsp
+  have all : link.Whole L _ := exec_all512 a a.delta esc hn
+  have syms : ∀ k n, simdSym512 k = some n → (tabs[k]?).map (·.1) = some (cpu.syms v n) :=
+    fun | 0, _, h => by cases h; rfl | 1, _, h => by cases h; rfl | 2, _, h => by cases h; rfl | 3, _, h => by cases h; rfl
+  have T' : ∀ arr, Simd.AVX512.Tabs (world v.mem P a tabs arr) (flat v.mem) := fun arr =>
+    (T.tabs (P := P) (dst := a.dst) (dlen := a.dlen) (st := a.st) (src := (a.tok, a.n + 8)) (bufs := a.bufs v.mem) (x := (0, 0))).arr arr
+  have ⟨r1, r2⟩ := p.raw k hn
+  have hb : (a.raw, max ((a.fin v.mem).bit / 8 + 8) (a.nraw.getD 0)) ∈ a.bufs v.mem ++ tabs := by simp [Call.bufs]
+  have top := p.bhi _ hb
+  simp only [hn, Option.getD_some] at top hb
+  have ro : ∀ arr x, a.raw.toNat ≤ x → x < a.raw.toNat + k → (world v.mem P a tabs arr).ro x 1 := fun arr x h h' => ⟨_, hb, h, by dsimp only; omega⟩
+  have rd : ∀ {x y : Addr}, v.mem.readW x 64 = y → (v.mem.read x 8).toNat = y.toNat := fun h => by rw [← h, Mem.readW, BitVec.setWidth_eq]
+  have r := fun arr h s h1 h2 (g : ∀ k : Fin 4, s.g ⟨k.val + 2, by omega⟩ = (v.mem.read (P + BitVec.ofNat 64 (24 + 8 * k.val)) 8).toNat) =>
+    Simd.AVX512.run (e := esc) (p.env arr) (has a v.mem) (T' arr) (p.args512 hn arr) p.sound' h rfl rfl ⟨rfl, rfl, rfl⟩ rfl p.bit he p.st rep r2 (by show a.raw.toNat + k < _; omega) (ro arr) s h1 h2
+      ((g 0).trans (rd p.a24)) ((g 1).trans (rd p.a32)) ((g 2).trans (rd p.a40)) ((g 3).trans ((rd r1).trans (show (BitVec.ofNat 64 k).toNat = k from Nat.mod_eq_of_lt (by omega))))
+  have e : P - BitVec.ofNat 64 L.sp = cpu.sp v := BitVec.add_sub_cancel ..
+  have ok := exec_lay512 a esc
+  cases esc
+  all_goals
+    exact p.runsUps link all hsp syms ok rfl
+      (fun _ => by rw [e]; exact List.mem_cons_self) (fun _ => List.mem_cons_of_mem _ List.mem_cons_self) (by simp only [Call.more, hn, Option.isSome_some, ite_true]; decide) (by decide) (fun h => by cases h)
+      fun s h1 h2 g => r _ (Nat.le_of_ble_eq_true rfl) s h1 h2 (g rfl (by decide) rfl)
+#print axioms simdExec512_vg
+
 /-- The use of the stack: 320 bytes of arrays, or 576 in the loops for many escapes, and 13 slots. Above them are BP and the return address. -/
 @[reducible] def runLay512 : Esc → Lay | .many => Run.lay 85 696 0 simdSym512 72 | _ => Run.lay 53 440 0 simdSym512 40
-theorem run_all512 (f d : Bool) (e : Esc) : link.Whole (runLay512 e) (Simd.AVX512.code f d e) := by
+theorem run_all512 (f d : Bool) (e : Esc) : link.Whole (runLay512 e) (Simd.AVX512.code true f d e) := by
   intro l; cases f <;> cases d <;> cases e <;> cases l <;> decide +kernel
 
 /-- **minlz's twelve `simdRun` loops for AVX-512 are right on Verified Garbage's machine**, as `simdRun_vg` says it of those for AVX2, if the repeat offset in `st` is
@@ -43,16 +93,15 @@ theorem simdRun512_vg (v : cpu.State) (a : Run.Call) (esc : Esc) : let L := runL
     let tabs := tabs512 (v.syms "simdOffTab") (v.syms "simdPermTab") (v.syms "simdLowByteTab") (v.syms "simdIotaTab")
     Run.Pre v.mem v.rd v.wr (L.frame (cpu.sp v)) L.low P a tabs → Tables512 v.mem (v.syms "simdOffTab") (v.syms "simdPermTab") (v.syms "simdLowByteTab") (v.syms "simdIotaTab") →
     (v.mem.readW (a.st + 16) 64).toNat < 2 ^ 32 → (cpu.sp v).toNat + L.sp < 2 ^ 64 →
-    cpu.Runs L (Simd.AVX512.code a.flat a.delta esc) (fun t => Run.Done v.mem (cpu.mem t) (L.frame (cpu.sp v)) P a ∧ cpu.Kept v t) .entry v := by
+    cpu.Runs L (Simd.AVX512.code true a.flat a.delta esc) (fun t => Run.Done v.mem (cpu.mem t) (L.frame (cpu.sp v)) P a ∧ cpu.Kept v t) .entry v := by
   intro L P tabs p T rep hsp
   have all : link.Whole L _ := run_all512 a.flat a.delta esc
   have syms : ∀ k n, simdSym512 k = some n → (tabs[k]?).map (·.1) = some (cpu.syms v n) :=
     fun | 0, _, h => by cases h; rfl | 1, _, h => by cases h; rfl | 2, _, h => by cases h; rfl | 3, _, h => by cases h; rfl
   have rep' : le (flat v.mem) (a.st.toNat + 16) 8 < W32 := by
     have := p.shi; rw [flat_arg (mem := v.mem) (A := a.st + 16) rfl (n := a.st.toNat + 16) (by bv_omega) rfl]; exact rep
-  have T' : ∀ arr, Simd.AVX512.Tabs (Run.world v.mem P a tabs arr) (flat v.mem) := fun arr => by
-    have t := T.tabs (P := P) (dst := a.dst) (dlen := a.dlen) (st := a.st) (src := (a.tok, a.cap.tok)) (bufs := a.bufs) (x := (a.c, 264))
-    exact ⟨⟨t.off, t.top, t.offv⟩, t.pat, t.patv, t.low, t.lowv, t.iota, t.iotav⟩
+  have T' : ∀ arr, Simd.AVX512.Tabs (Run.world v.mem P a tabs arr) (flat v.mem) := fun arr =>
+    (T.tabs (P := P) (dst := a.dst) (dlen := a.dlen) (st := a.st) (src := (a.tok, a.cap.tok)) (bufs := a.bufs) (x := (a.c, 264))).arr arr
   have r := fun arr h s h' => Simd.AVX512.room_ok (e := esc) (p.env arr) (T' arr) h rep' p.counted' p.zero' p.k0 s h'
   cases esc
   all_goals exact p.runs link rfl all hsp syms (r _ (Nat.le_of_ble_eq_true rfl)) ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩ (by decide)

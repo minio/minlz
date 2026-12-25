@@ -26,7 +26,7 @@ def cpu : Cpu where
 
 def link : cpu.Link where
   Whole := Whole
-  runSp {_ _ _ _ P _ _ v _ _} all hs hP h X mr gl r :=
-    (run_vg all hs (by subst hP; rw [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.add_mod_mod]; exact (Nat.mod_eq_of_lt h).symm) X mr gl (r _ rfl rfl fun _ => rfl).same).mono fun _ ⟨u, sl, q, g, e⟩ => ⟨⟨u, sl, q, g⟩, e⟩
+  runSp {_ _ _ _ P _ _ v _ _} all hs _ hP h X mr gl r :=
+    (run_vg all hs (by subst hP; rw [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.add_mod_mod]; exact (Nat.mod_eq_of_lt h).symm) X mr gl (r _ rfl rfl fun _ => ⟨rfl, fun hu => by simp only [absSt, Lay.up, hu, decide_true]; exact ⟨rfl, rfl, rfl, rfl⟩⟩).same).mono fun _ ⟨u, sl, q, g, e⟩ => ⟨⟨u, sl, q, g⟩, e⟩
   mono h := VRun.mono h
 end Minlz.AMD64

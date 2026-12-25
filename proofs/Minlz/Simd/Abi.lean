@@ -12,6 +12,8 @@ structure Call where
   /-- The size of `dst`, the number of operations, and the first bit of `raw` that they use. -/
   (dlen n bit : Nat)
   (flat delta : Bool)
+  /-- The length of `raw`, for the loops with AVX-512: they take it after `raw`, and read nothing after it. -/
+  nraw : Option Nat := none
 /-- A chunk that is in memory: where its streams and its literals begin. -/
 def chunkAt (mem : Mem) (flat delta : Bool) (tok ll offc esc raw lits : Addr) : Chunk :=
   let s (b : Addr) (i : Nat) : Byte := mem (b + BitVec.ofNat 64 i)
@@ -27,44 +29,51 @@ def pos : Pos :=
 def fin : Pos := go (a.chunk mem) 0 a.n (a.pos mem)
 /-- What may be read of each stream: what the operations use of it, and 8 bytes more, or 64 of the literals. -/
 def bufs : List (Addr × Nat) :=
-  [(a.tok, a.n + 8), (a.ll, (a.fin mem).ll + 8), (a.offc, (a.fin mem).sym + 8), (a.esc, (a.fin mem).esc + 8), (a.raw, (a.fin mem).bit / 8 + 8),
+  [(a.tok, a.n + 8), (a.ll, (a.fin mem).ll + 8), (a.offc, (a.fin mem).sym + 8), (a.esc, (a.fin mem).esc + 8), (a.raw, max ((a.fin mem).bit / 8 + 8) (a.nraw.getD 0)),
     (a.lits, (a.fin mem).lit + 64)]
+/-- How much further the arguments after `raw` are if there is its length. -/
+def more : Nat := if a.nraw.isSome then 8 else 0
 /-- The bytes that the arguments take: `bit` is only there in chunks without overlap. -/
-def size : Nat := if a.flat then 80 else 72
+def size : Nat := (if a.flat then 80 else 72) + a.more
+theorem more_le : a.more = 0 ∨ a.more = 8 := by unfold more; split <;> simp
 end Call
 
 /-- `n` bytes from `a` and `m` bytes from `b` have none in common. -/
 def Apart (a : Addr) (n : Nat) (b : Addr) (m : Nat) : Prop := a.toNat + n ≤ b.toNat ∨ b.toNat + m ≤ a.toNat
 
 /-- What a loop is given, at its first instruction after Go's prologue. Its arguments are at `P`. It may read the streams, its tables
-`tabs` and its arguments, may read and write `dst`, `st` and the argument `esc`, and may touch nothing else, not even its frame. -/
-structure Pre (mem : Mem) (rd wr : List Region) (P : Addr) (a : Call) (tabs : List (Addr × Nat)) : Prop where
+`tabs` and its arguments, may read and write `dst`, `st`, the argument `esc` and `fr`, and may touch nothing else. Nothing is in `fr` but for the loops with
+AVX-512: there it is their frame, in the `low` bytes below `P`, and the arguments from `ll` to the length of `raw`, of which they change the first two. -/
+structure Pre (mem : Mem) (rd wr : List Region) (P : Addr) (a : Call) (tabs : List (Addr × Nat)) (fr : List Region := []) (low : Nat := 0) : Prop where
   rd : rd = (a.bufs mem ++ tabs).map (fun b => ⟨b.1, b.2⟩) ++ [⟨P, a.size⟩]
-  wr : wr = [⟨a.dst, a.dlen⟩, ⟨a.st, 32⟩, ⟨P + 48, 8⟩]
+  wr : wr = [⟨a.dst, a.dlen⟩, ⟨a.st, 32⟩, ⟨P + BitVec.ofNat 64 (48 + a.more), 8⟩] ++ fr
   a0 : mem.readW P 64 = a.dst
   a8 : mem.readW (P + 8) 64 = a.lits
   a16 : mem.readW (P + 16) 64 = a.tok
   a24 : mem.readW (P + 24) 64 = a.ll
   a32 : mem.readW (P + 32) 64 = a.offc
   a40 : mem.readW (P + 40) 64 = a.raw
-  a48 : mem.readW (P + 48) 64 = a.esc
-  a56 : mem.readW (P + 56) 64 = BitVec.ofNat 64 a.n
-  a64 : a.flat = true → mem.readW (P + 64) 64 = BitVec.ofNat 64 a.bit
-  ast : mem.readW (P + if a.flat then 72 else 64) 64 = a.st
+  a48 : mem.readW (P + BitVec.ofNat 64 (48 + a.more)) 64 = a.esc
+  a56 : mem.readW (P + BitVec.ofNat 64 (56 + a.more)) 64 = BitVec.ofNat 64 a.n
+  a64 : a.flat = true → mem.readW (P + BitVec.ofNat 64 (64 + a.more)) 64 = BitVec.ofNat 64 a.bit
+  ast : mem.readW (P + BitVec.ofNat 64 ((if a.flat then 72 else 64) + a.more)) 64 = a.st
+  /-- The length of `raw`: it has all bits that the operations use. -/
+  raw : ∀ k, a.nraw = some k → mem.readW (P + 48) 64 = BitVec.ofNat 64 k ∧ (a.fin mem).bit ≤ 8 * k
   /-- Without `bit` among the arguments, the first bit is 0. -/
   bit : a.flat = false → a.bit = 0
   /-- User addresses. -/
   dhi : a.dst.toNat + a.dlen < 2 ^ 48
   shi : a.st.toNat + 32 < 2 ^ 48
   bhi : ∀ b ∈ a.bufs mem ++ tabs, b.1.toNat + b.2 < 2 ^ 48
-  phi : P.toNat + 80 < 2 ^ 63
+  phi : P.toNat + 88 < 2 ^ 63
+  plo : low ≤ P.toNat
   /-- What is written is apart from everything else. -/
   ds : Apart a.dst a.dlen a.st 32
   bd : ∀ b ∈ a.bufs mem ++ tabs, Apart b.1 b.2 a.dst a.dlen
   bs : ∀ b ∈ a.bufs mem ++ tabs, Apart b.1 b.2 a.st 32
-  dP : Apart a.dst a.dlen P 80
-  sP : Apart a.st 32 P 80
-  bP : ∀ b ∈ a.bufs mem ++ tabs, Apart b.1 b.2 P 80
+  dP : a.dst.toNat + a.dlen + low ≤ P.toNat ∨ P.toNat + 88 ≤ a.dst.toNat
+  sP : a.st.toNat + 32 + low ≤ P.toNat ∨ P.toNat + 88 ≤ a.st.toNat
+  bP : ∀ b ∈ a.bufs mem ++ tabs, b.1.toNat + b.2 + low ≤ P.toNat ∨ P.toNat + 88 ≤ b.1.toNat
   /-- The operations end at least 64 bytes before the end of `dst`, and Go code has checked the streams. -/
   room : (a.fin mem).len + 64 ≤ a.dlen
   sound : Sound (a.chunk mem) a.n (a.pos mem) (mem a.dst)
@@ -80,12 +89,13 @@ structure Ran (mem mem' : Mem) (dst st : Addr) (c : Chunk) (n : Nat) (p : Pos) :
     | some o => bytes mem' dst (go c 0 n p).len = o ∧ mem'.readW (st + 24) 64 = mem.readW (st + 24) 64
     | none => mem'.readW (st + 24) 64 = 1
 /-- What holds when it returns. -/
-structure Done (mem mem' : Mem) (P : Addr) (a : Call) : Prop where
+structure Done (mem mem' : Mem) (P : Addr) (a : Call) (fr : List Region := []) : Prop where
   ran : Ran mem mem' a.dst a.st (a.chunk mem) a.n (a.pos mem)
-  /-- Nothing has changed but `dst`, `st` and the argument `esc`. -/
-  frame : ∀ x : Addr, ¬ (⟨a.dst, a.dlen⟩ : Region).Contains x 1 → ¬ (⟨a.st, 32⟩ : Region).Contains x 1 → ¬ (⟨P + 48, 8⟩ : Region).Contains x 1 → mem' x = mem x
+  /-- Nothing has changed but `dst`, `st`, the argument `esc` and `fr`. -/
+  frame : ∀ x : Addr, ¬ (⟨a.dst, a.dlen⟩ : Region).Contains x 1 → ¬ (⟨a.st, 32⟩ : Region).Contains x 1 → ¬ (⟨P + BitVec.ofNat 64 (48 + a.more), 8⟩ : Region).Contains x 1 →
+    (∀ r ∈ fr, ¬ r.Contains x 1) → mem' x = mem x
 
-variable {mem mem' : Mem} {rd wr : List Region} {P : Addr} {a : Call} {tabs : List (Addr × Nat)}
+variable {mem mem' : Mem} {rd wr fr : List Region} {P : Addr} {a : Call} {tabs : List (Addr × Nat)} {low sp vec slots arr ups upa : Nat} {sym : Nat → Option String}
 
 /-- The world of the proof's machine, for loops that read `src`, `bufs` and `tabs`, and write `dst`, `st` and `x`. -/
 @[reducible] def worldOf (mem : Mem) (P dst : Addr) (dlen : Nat) (st : Addr) (src : Addr × Nat) (bufs tabs : List (Addr × Nat)) (x : Addr × Nat := (0, 0)) : World where
@@ -100,8 +110,9 @@ variable {mem mem' : Mem} {rd wr : List Region} {P : Addr} {a : Call} {tabs : Li
   ro x w := ∃ b ∈ bufs ++ tabs, b.1.toNat ≤ x ∧ x + w ≤ b.1.toNat + b.2
   args k := le (flat mem) (P.toNat + 8 * k) 8
   glob k := ((tabs[k]?).getD (0, 0)).1.toNat
-@[reducible] def world (mem : Mem) (P : Addr) (a : Call) (tabs : List (Addr × Nat)) : World := worldOf mem P a.dst a.dlen a.st (a.tok, a.n + 8) (a.bufs mem) tabs
-def lay (a : Call) (sp vec : Nat) (sym : Nat → Option String) : Lay := { args := a.size, ret := 48, sp, slots := 0, vec, sym, ptrs := true, shx := true }
+@[reducible] def world (mem : Mem) (P : Addr) (a : Call) (tabs : List (Addr × Nat)) (arr : Nat := 0) : World :=
+  { worldOf mem P a.dst a.dlen a.st (a.tok, a.n + 8) (a.bufs mem) tabs with arr }
+def lay (a : Call) (sp vec : Nat) (sym : Nat → Option String) (slots arr ups upa : Nat := 0) : Lay := { args := a.size, ret := 48 + a.more, sp, slots, arr, vec, sym, ptrs := true, shx := true, ups, upa }
 def adrs (a : Call) : Adrs := ⟨a.tok.toNat, a.ll.toNat, a.offc.toNat, a.esc.toNat, a.raw.toNat, a.lits.toNat⟩
 
 theorem chunkAt_eq {mem : Mem} {f d : Bool} {tok ll offc esc raw lits : Addr} :
@@ -111,8 +122,8 @@ theorem chunkAt_eq {mem : Mem} {f d : Bool} {tok ll offc esc raw lits : Addr} :
 theorem has (a : Call) (mem : Mem) : (adrs a).Has (flat mem) (a.chunk mem) := by
   rw [Call.chunk, chunkAt_eq]; exact Adrs.has ..
 
-theorem Pre.env (p : Pre mem rd wr P a tabs) : Env (world mem P a tabs) (adrs a) a.n (a.fin mem) := by
-  have h : ∀ b ∈ a.bufs mem, ∀ x w, b.1.toNat ≤ x → x + w ≤ b.1.toNat + b.2 → (world mem P a tabs).ro x w := fun b hb x w h1 h2 =>
+theorem Pre.env (p : Pre mem rd wr P a tabs fr low) (arr : Nat := 0) : Env (world mem P a tabs arr) (adrs a) a.n (a.fin mem) := by
+  have h : ∀ b ∈ a.bufs mem, ∀ x w, b.1.toNat ≤ x → x + w ≤ b.1.toNat + b.2 → (world mem P a tabs arr).ro x w := fun b hb x w h1 h2 =>
     ⟨b, List.mem_append_left _ hb, h1, h2⟩
   have ds := p.ds; have dhi := p.dhi; have shi := p.shi; have room := p.room
   simp only [Apart] at ds
@@ -125,55 +136,78 @@ theorem Pre.env (p : Pre mem rd wr P a tabs) : Env (world mem P a tabs) (adrs a)
   · intro x w h1 h2; exact h (a.ll, (a.fin mem).ll + 8) (by simp [Call.bufs]) x w h1 (by simp only [adrs] at h2; omega)
   · intro x w h1 h2; exact h (a.offc, (a.fin mem).sym + 8) (by simp [Call.bufs]) x w h1 (by simp only [adrs] at h2; omega)
   · intro x w h1 h2; exact h (a.esc, (a.fin mem).esc + 8) (by simp [Call.bufs]) x w h1 (by simp only [adrs] at h2; omega)
-  · intro x w h1 h2; exact h (a.raw, (a.fin mem).bit / 8 + 8) (by simp [Call.bufs]) x w h1 (by simp only [adrs] at h2; omega)
+  · intro x w h1 h2; exact h (a.raw, max ((a.fin mem).bit / 8 + 8) (a.nraw.getD 0)) (by simp [Call.bufs]) x w h1 (by simp only [adrs] at h2; dsimp only; omega)
   · intro x w h1 h2; exact h (a.lits, (a.fin mem).lit + 64) (by simp [Call.bufs]) x w h1 (by simp only [adrs] at h2; omega)
 
-theorem Pre.fixed (p : Pre mem rd wr P a tabs) {sp vec : Nat} {sym : Nat → Option String} (h : 8 ≤ sp ∧ sp ≤ 4096 ∧ sp % 8 = 0) (hv : vec = 16 ∨ vec = 32 ∨ vec = 0) :
-    Fixed (world mem P a tabs) (lay a sp vec sym) P.toNat rd wr := by
-  have dhi := p.dhi; have shi := p.shi; have phi := p.phi; have dP := p.dP; have sP := p.sP
-  simp only [Apart] at dP sP
-  have sz : a.size ≤ 80 := by unfold Call.size; split <;> omega
-  have e : BitVec.ofNat 64 (P.toNat + 48) = P + 48 := by bv_omega
+theorem Pre.fixed (p : Pre mem rd wr P a tabs fr low) (ok : (lay a sp vec sym slots arr ups upa).Ok) (hl : (lay a sp vec sym slots arr ups upa).low = low)
+    (hf : 0 < slots → (⟨P - BitVec.ofNat 64 low, 8 * slots⟩ : Region) ∈ fr) (hu : 0 < ups → (⟨P + BitVec.ofNat 64 upa, 8 * ups⟩ : Region) ∈ fr) (hu' : upa + 8 * ups ≤ 48 + a.more) :
+    Fixed (world mem P a tabs arr) (lay a sp vec sym slots arr ups upa) P.toNat rd wr := by
+  have dhi := p.dhi; have shi := p.shi; have phi := p.phi; have plo := p.plo; have dP := p.dP; have sP := p.sP; have mo := a.more_le
+  have sz : 72 ≤ a.size ∧ a.size ≤ 88 := by unfold Call.size; split <;> omega
   have hr := p.rd; have hw := p.wr
   have ht : (a.tok, a.n + 8) ∈ a.bufs mem ++ tabs := by simp [Call.bufs]
   have t1 := p.bhi _ ht; have t2 := p.bP _ ht
-  simp only [Apart] at t2
-  refine ⟨⟨by simp only [lay]; omega, by simp [lay], by simp [lay, Lay.low], h, hv, Nat.zero_le _⟩, ⟨dhi, by simp only [world]; omega, shi⟩, by simp only [lay]; omega, by simp [lay, Lay.low], fun _ => ?_, ?_, ?_, fun _ => ?_, fun _ => ?_, by simp [lay],
-    by simp only [lay, Lay.low, world, ite_true]; omega, by simp only [lay, Lay.low, world, ite_true]; omega, fun _ => by simp only [lay, Lay.low, world, ite_true]; omega, ?_, fun h => absurd h (Nat.lt_irrefl 0), fun h => absurd h (by simp [lay]), rfl⟩
-  · rw [hr]; exact List.mem_append_left _ (List.mem_map.2 ⟨_, ht, by simp [world]⟩)
+  dsimp only at t1 t2
+  refine ⟨ok, ⟨dhi, t1, shi⟩, by simp only [lay]; omega, by rw [hl]; exact plo, fun _ => ?_, ?_, ?_, fun _ => ?_, fun _ => ?_, fun h => ?_,
+    by rw [hl]; simp only [lay]; omega, by rw [hl]; simp only [lay]; omega, fun _ => by rw [hl]; simp only [lay]; omega, ?_, fun h => absurd h (Nat.lt_irrefl 0), fun h => absurd h (by simp [lay]), rfl,
+    fun h => ?_, ⟨by simp only [lay]; omega, .inl (by simp only [lay]; omega)⟩⟩
+  · rw [hr]; exact List.mem_append_left _ (List.mem_map.2 ⟨_, ht, by simp⟩)
   · rw [hr]; exact List.mem_append_right _ (by simp [lay])
-  · rw [hw]; simp [world]
-  · rw [hw]; simp [world]
-  · rw [hw, show (lay a sp vec sym).ret = 48 from rfl, e]; simp
+  · rw [hw]; simp
+  · rw [hw]; simp
+  · rw [show (lay a sp vec sym slots arr ups upa).ret = 48 + a.more from rfl, BitVec.ofNat_add, BitVec.ofNat_toNat, BitVec.setWidth_eq, hw]; simp
+  · rw [hl, show BitVec.ofNat 64 (P.toNat - low) = P - BitVec.ofNat 64 low by bv_omega, hw]; exact List.mem_append_right _ (hf h)
   · rintro x w ⟨b, hb, h1, h2⟩ hw
     have b1 := p.bhi b hb; have b2 := p.bP b hb
-    simp only [Apart] at b2
-    refine ⟨⟨⟨b.1, b.2⟩, ?_, ?_⟩, by omega, by simp only [lay, Lay.low, ite_true]; omega⟩
+    refine ⟨⟨⟨b.1, b.2⟩, ?_, ?_⟩, by omega, by rw [hl]; simp only [lay]; omega⟩
     · rw [hr]; exact List.mem_append_left _ (List.mem_map.2 ⟨b, hb, rfl⟩)
     · simp only [Region.Contains]; bv_omega
+  · rw [BitVec.ofNat_add, BitVec.ofNat_toNat, BitVec.setWidth_eq, hw]; exact List.mem_append_right _ (hu h)
 
-theorem Pre.mrel (p : Pre mem rd wr P a tabs) (sp vec : Nat) (sym : Nat → Option String) (sl : Nat → Nat) :
-    MRel (world mem P a tabs) (lay a sp vec sym) P.toNat mem (flat mem) (a.esc.toNat) sl := by
-  have phi := p.phi
-  refine ⟨fun x _ _ => by simp [flat], fun g hg => ?_, ?_, fun k hk => by simp [lay] at hk⟩
+theorem Pre.mrel (p : Pre mem rd wr P a tabs fr low) (hl : (lay a sp vec sym slots arr ups upa).low = low) :
+    MRel (world mem P a tabs arr) (lay a sp vec sym slots arr ups upa) P.toNat mem (flat mem) (a.esc.toNat)
+      fun k => if k < slots then (mem.read (BitVec.ofNat 64 (P.toNat - low + 8 * k)) 8).toNat else (mem.read (BitVec.ofNat 64 (P.toNat + upa + 8 * (k - slots))) 8).toNat := by
+  have phi := p.phi; have mo := a.more_le
+  refine ⟨fun x _ _ _ => by simp [flat], fun g hg => ?_, ?_, fun k hk => by rw [hl]; exact (ite_eq_left (show k < slots from hk)).symm, fun k hk => by rw [ite_eq_right (by simp only [lay]; omega), show (lay a sp vec sym slots arr ups upa).slots + k - slots = k by simp only [lay]; omega]; rfl⟩
   · cases g
     case p k => rfl
     all_goals exact absurd hg.2.2 (by simp [lay])
   · have := p.a48
-    rw [show BitVec.ofNat 64 (P.toNat + (lay a sp vec sym).ret) = P + 48 by simp only [lay]; bv_omega, ← this, Mem.readW, BitVec.setWidth_eq]
+    rw [show BitVec.ofNat 64 (P.toNat + (lay a sp vec sym slots arr ups upa).ret) = P + BitVec.ofNat 64 (48 + a.more) by simp only [lay]; bv_omega, ← this, Mem.readW, BitVec.setWidth_eq]
 
-theorem Pre.args (p : Pre mem rd wr P a tabs) : Args (world mem P a tabs) (adrs a) a.n a.flat a.bit := by
+theorem Pre.args (p : Pre mem rd wr P a tabs) (hn : a.nraw = none) : Args (world mem P a tabs) (adrs a) a.n a.flat a.bit := by
   have phi := p.phi; have E := p.env
   have n48 := E.bnd (E.tok (a.tok.toNat + a.n) 8 (by simp [adrs]) (by simp only [adrs]; omega)) (by decide)
   have b48 := E.bnd (E.raw (a.raw.toNat + (a.fin mem).bit / 8) 8 (by simp [adrs]) (by simp only [adrs]; omega)) (by decide)
   have bl : a.bit ≤ (a.fin mem).bit := (go_le (a.chunk mem) 0 a.n (a.pos mem)).bit
+  have m0 : a.more = 0 := by simp [Call.more, hn]
+  have a56 := p.a56; have a64 := p.a64; have := p.ast
+  rw [m0] at a56 a64 this
   refine ⟨flat_arg p.a0 (by bv_omega) rfl, flat_arg p.a8 (by bv_omega) rfl, flat_arg p.a16 (by bv_omega) rfl, flat_arg p.a24 (by bv_omega) rfl, flat_arg p.a32 (by bv_omega) rfl,
-    flat_arg p.a40 (by bv_omega) rfl, flat_arg p.a56 (by bv_omega) (by rw [BitVec.toNat_ofNat]; omega), ?_, fun h => flat_arg (p.a64 h) (by bv_omega) (by rw [BitVec.toNat_ofNat]; omega)⟩
-  have := p.ast
+    flat_arg p.a40 (by bv_omega) rfl, flat_arg a56 (by bv_omega) (by rw [BitVec.toNat_ofNat]; omega), ?_, fun h => flat_arg (a64 h) (by bv_omega) (by rw [BitVec.toNat_ofNat]; omega)⟩
+  cases h : a.flat <;> rw [h] at this <;> exact flat_arg this (by simp; bv_omega) rfl
+/-- The arguments of the loops with AVX-512 that they do not change. -/
+structure Args512 (W : World) (A : Adrs) (N : Nat) (f : Bool) (bit : Nat) : Prop where
+  dst : W.args 0 = W.lo
+  lit : W.args 1 = A.lit
+  tok : W.args 2 = A.tok
+  n : W.args 8 = N
+  st : W.args (if f then 10 else 9) = W.tlo
+  pos : f = true → W.args 9 = bit
+theorem Pre.args512 (p : Pre mem rd wr P a tabs fr low) {k : Nat} (hn : a.nraw = some k) (arr : Nat) : Args512 (world mem P a tabs arr) (adrs a) a.n a.flat a.bit := by
+  have phi := p.phi; have E := p.env
+  have n48 := E.bnd (E.tok (a.tok.toNat + a.n) 8 (by simp [adrs]) (by simp only [adrs]; omega)) (by decide)
+  have b48 := E.bnd (E.raw (a.raw.toNat + (a.fin mem).bit / 8) 8 (by simp [adrs]) (by simp only [adrs]; omega)) (by decide)
+  have bl : a.bit ≤ (a.fin mem).bit := (go_le (a.chunk mem) 0 a.n (a.pos mem)).bit
+  have m0 : a.more = 8 := by simp [Call.more, hn]
+  have a56 := p.a56; have a64 := p.a64; have := p.ast
+  rw [m0] at a56 a64 this
+  refine ⟨flat_arg p.a0 (by bv_omega) rfl, flat_arg p.a8 (by bv_omega) rfl, flat_arg p.a16 (by bv_omega) rfl,
+    flat_arg a56 (by bv_omega) (by rw [BitVec.toNat_ofNat]; omega), ?_, fun h => flat_arg (a64 h) (by bv_omega) (by rw [BitVec.toNat_ofNat]; omega)⟩
   cases h : a.flat <;> rw [h] at this <;> exact flat_arg this (by simp; bv_omega) rfl
 
 /-- What `st` has at first. -/
-theorem Pre.st (p : Pre mem rd wr P a tabs) : le (flat mem) a.st.toNat 8 = (a.pos mem).len ∧ le (flat mem) (a.st.toNat + 8) 8 = (a.pos mem).lit ∧
+theorem Pre.st (p : Pre mem rd wr P a tabs fr low) : le (flat mem) a.st.toNat 8 = (a.pos mem).len ∧ le (flat mem) (a.st.toNat + 8) 8 = (a.pos mem).lit ∧
     le (flat mem) (a.st.toNat + 16) 8 = (a.pos mem).last := by
   have := p.shi
   exact ⟨flat_arg rfl (by simp) rfl, flat_arg rfl (by bv_omega) rfl, flat_arg rfl (by bv_omega) rfl⟩
@@ -213,16 +247,26 @@ theorem Final.ran {W : World} {c : Chunk} {n dlen : Nat} {p : Pos} {m1 m' : Nat 
       rw [← (h _ (.inl (by rw [at_ i (by omega)]; omega))).2, at_ i (by omega), ← lo]
       simpa [List.getD_eq_getElem?_getD, h2] using this
     | none => exact BitVec.eq_of_toNat_eq ((w 3 (by decide)).1.trans (show _ = (1 : BitVec 64).toNat from this))
-theorem Pre.done (p : Pre mem rd wr P a tabs) {sp vec : Nat} {sym : Nat → Option String} {t : St} {sl : Nat → Nat}
-    (q : Final (world mem P a tabs) (a.chunk mem) a.n (a.pos mem) (flat mem) t.m) (h : MRel (world mem P a tabs) (lay a sp vec sym) P.toNat mem' t.m t.rt sl) :
-    Done mem mem' P a := by
-  have dhi := p.dhi; have shi := p.shi; have phi := p.phi; have dP := p.dP; have sP := p.sP; have room := p.room
-  simp only [Apart] at dP sP
-  have b : ∀ x : Addr, ¬ (P.toNat + 48 ≤ x.toNat ∧ x.toNat < P.toNat + 56) → t.m x.toNat = mem' x := fun x hx =>
-    h.bytes x (by simp only [lay]; omega) (by simp only [lay]; omega)
-  refine ⟨q.ran rfl rfl dhi shi (Nat.le_of_add_right_le room) fun x hx => ⟨by simp [flat], b x (by omega)⟩, fun x h1 h2 h3 => ?_⟩
+theorem Pre.done (p : Pre mem rd wr P a tabs fr low) (hl : (lay a sp vec sym slots arr ups upa).low = low) (hs : 8 * slots ≤ low)
+    (hf : 0 < slots → (⟨P - BitVec.ofNat 64 low, 8 * slots⟩ : Region) ∈ fr) (hu : 0 < ups → (⟨P + BitVec.ofNat 64 upa, 8 * ups⟩ : Region) ∈ fr) (hu' : upa + 8 * ups ≤ 48 + a.more) {t : St} {sl : Nat → Nat}
+    (q : Final (world mem P a tabs arr) (a.chunk mem) a.n (a.pos mem) (flat mem) t.m) (h : MRel (world mem P a tabs arr) (lay a sp vec sym slots arr ups upa) P.toNat mem' t.m t.rt sl) :
+    Done mem mem' P a fr := by
+  have dhi := p.dhi; have shi := p.shi; have phi := p.phi; have plo := p.plo; have dP := p.dP; have sP := p.sP; have room := p.room; have mo := a.more_le
+  have b : ∀ x : Addr, ¬ (P.toNat + 48 + a.more ≤ x.toNat ∧ x.toNat < P.toNat + 56 + a.more) → ¬ (P.toNat - low ≤ x.toNat ∧ x.toNat < P.toNat - low + 8 * slots) →
+      ¬ (P.toNat + upa ≤ x.toNat ∧ x.toNat < P.toNat + upa + 8 * ups) → t.m x.toNat = mem' x := fun x hx hy hz =>
+    h.byte x (by simp only [lay]; omega) (by rw [hl]; exact hy) hz
+  refine ⟨q.ran rfl rfl dhi shi (Nat.le_of_add_right_le room) fun x hx => ⟨by simp [flat], b x (by omega) (by omega) (by omega)⟩, fun x h1 h2 h3 h4 => ?_⟩
   simp only [Region.Contains] at h1 h2 h3
-  rw [← b x (by bv_omega), q.kept _ (by dsimp only; bv_omega) (by dsimp only; bv_omega)]
+  have s1 : ¬ (P.toNat - low ≤ x.toNat ∧ x.toNat < P.toNat - low + 8 * slots) := by
+    by_cases c : 0 < slots
+    · have := h4 _ (hf c); simp only [Region.Contains] at this; bv_omega
+    · omega
+  have s2 : ¬ (P.toNat + upa ≤ x.toNat ∧ x.toNat < P.toNat + upa + 8 * ups) := by
+    by_cases c : 0 < ups
+    · have := h4 _ (hu c); simp only [Region.Contains] at this; bv_omega
+    · omega
+  have s3 : ¬ (P.toNat + 48 + a.more ≤ x.toNat ∧ x.toNat < P.toNat + 56 + a.more) := by rcases mo with e | e <;> rw [e] at h3 ⊢ <;> bv_omega
+  rw [← b x s3 s1 s2, q.kept _ (by dsimp only; bv_omega) (by dsimp only; bv_omega)]
   simp [flat]
 
 /-! ### The tables -/
@@ -236,18 +280,42 @@ theorem tab_ro (hb : tabs[k]? = some b) {i w : Nat} (h : i + w ≤ b.2) : (world
   ⟨b, List.mem_append_right _ (List.mem_of_getElem? hb), by simp [hb], by simp [hb]; omega⟩
 end
 
-/-- A loop that does the operations on the proof's machine does what `Done` says on the CPU. -/
-theorem Pre.runs {C : Cpu} (K : C.Link) {v : C.State} {sp vec : Nat} {sym : Nat → Option String} (p : Pre (C.mem v) (C.rd v) (C.wr v) (C.sp v + BitVec.ofNat 64 sp) a tabs)
+/-- A loop that does the operations on the proof's machine does what `Done` says on the CPU. A loop whose arguments are slots knows what they are. -/
+theorem Pre.runsUps {C : Cpu} (K : C.Link) {v : C.State} (p : Pre (C.mem v) (C.rd v) (C.wr v) (C.sp v + BitVec.ofNat 64 sp) a tabs fr low)
+    {Lab : Type} {code : Lab → List (Ln Lab)} {entry : Lab} (all : K.Whole (lay a sp vec sym slots arr ups upa) code) (hsp : (C.sp v).toNat + sp < 2 ^ 64)
+    (hs : ∀ k n, sym k = some n → (tabs[k]?).map (·.1) = some (C.syms v n)) (ok : (lay a sp vec sym slots arr ups upa).Ok) (hl : (lay a sp vec sym slots arr ups upa).low = low)
+    (hf : 0 < slots → (⟨C.sp v + BitVec.ofNat 64 sp - BitVec.ofNat 64 low, 8 * slots⟩ : Region) ∈ fr) (hu : 0 < ups → (⟨C.sp v + BitVec.ofNat 64 sp + BitVec.ofNat 64 upa, 8 * ups⟩ : Region) ∈ fr)
+    (hu' : upa + 8 * ups ≤ 48 + a.more) (hn : slots + ups ≤ arr + 13) (arm : C.arch = .arm64 → ups = 0)
+    (r : ∀ s : St, s.m = flat (C.mem v) → s.rt = a.esc.toNat →
+      (C.arch = .amd64 → 0 < ups → slots = arr + 2 → ∀ k : Fin 4, s.g ⟨k.val + 2, by omega⟩ = ((C.mem v).read (C.sp v + BitVec.ofNat 64 sp + BitVec.ofNat 64 (upa + 8 * k.val)) 8).toNat) →
+      Run code (world (C.mem v) (C.sp v + BitVec.ofNat 64 sp) a tabs arr)
+        (fun t => Final (world (C.mem v) (C.sp v + BitVec.ofNat 64 sp) a tabs arr) (a.chunk (C.mem v)) a.n (a.pos (C.mem v)) (flat (C.mem v)) t.m) (code entry) s) :
+    C.Runs (lay a sp vec sym slots arr ups upa) code (fun t => Done (C.mem v) (C.mem t) (C.sp v + BitVec.ofNat 64 sp) a fr ∧ C.Kept v t) entry v :=
+  K.mono (fun _ ⟨⟨_, _, q, g⟩, e⟩ => ⟨p.done hl (hl ▸ ok.slots) hf hu hu' q.1 g, e⟩)
+    (K.runSp all hn arm rfl hsp (p.fixed ok hl hf hu hu') (p.mrel hl) (fun k n e => by
+      obtain ⟨b, h1, h2⟩ := Option.map_eq_some_iff.mp (hs k n e); simp [h1, h2]) fun s h1 h2 h3 => r s h1 h2 fun x y z k => by
+        have e := (h3 x).2 y
+        have a : ∀ j, j < 4 → (if arr + (j + 2) < slots then ((C.mem v).read (BitVec.ofNat 64 ((C.sp v + BitVec.ofNat 64 sp).toNat - low + 8 * (arr + (j + 2)))) 8).toNat else
+            ((C.mem v).read (BitVec.ofNat 64 ((C.sp v + BitVec.ofNat 64 sp).toNat + upa + 8 * (arr + (j + 2) - slots))) 8).toNat) =
+            ((C.mem v).read (C.sp v + BitVec.ofNat 64 sp + BitVec.ofNat 64 (upa + 8 * j)) 8).toNat := fun j hj => by
+          rw [ite_eq_right (by omega), show arr + (j + 2) - slots = j by omega, Nat.add_assoc, BitVec.ofNat_add, BitVec.ofNat_toNat, BitVec.setWidth_eq]
+        obtain ⟨e1, e2, e3, e4⟩ := e
+        match k with
+        | 0 => exact e1.trans (a 0 (by decide))
+        | 1 => exact e2.trans (a 1 (by decide))
+        | 2 => exact e3.trans (a 2 (by decide))
+        | 3 => exact e4.trans (a 3 (by decide)))
+/-- The same for a loop that has no frame and no such arguments. -/
+theorem Pre.runs {C : Cpu} (K : C.Link) {v : C.State} (p : Pre (C.mem v) (C.rd v) (C.wr v) (C.sp v + BitVec.ofNat 64 sp) a tabs)
     {Lab : Type} {code : Lab → List (Ln Lab)} {entry : Lab} (all : K.Whole (lay a sp vec sym) code) (hsp : (C.sp v).toNat + sp < 2 ^ 64)
     (hs : ∀ k n, sym k = some n → (tabs[k]?).map (·.1) = some (C.syms v n))
     (r : ∀ s : St, s.m = flat (C.mem v) → s.rt = a.esc.toNat → Run code (world (C.mem v) (C.sp v + BitVec.ofNat 64 sp) a tabs)
       (fun t => Final (world (C.mem v) (C.sp v + BitVec.ofNat 64 sp) a tabs) (a.chunk (C.mem v)) a.n (a.pos (C.mem v)) (flat (C.mem v)) t.m) (code entry) s)
     (h : 8 ≤ sp ∧ sp ≤ 4096 ∧ sp % 8 = 0 := by decide) (hv : vec = 16 ∨ vec = 32 ∨ vec = 0 := by decide) :
     C.Runs (lay a sp vec sym) code (fun t => Done (C.mem v) (C.mem t) (C.sp v + BitVec.ofNat 64 sp) a ∧ C.Kept v t) entry v :=
-  K.mono (fun _ ⟨⟨_, _, q, g⟩, e⟩ => ⟨p.done q.1 g, e⟩)
-    (K.run (sl := fun _ => 0) all (Nat.zero_le _) rfl hsp (p.fixed h hv) (p.mrel sp vec sym _) (fun k n e => by
-      obtain ⟨b, h1, h2⟩ := Option.map_eq_some_iff.mp (hs k n e); simp [world, h1, h2]) r)
+  p.runsUps K all hsp hs ⟨by have := a.more_le; simp only [lay, Call.size]; split <;> omega, by have := a.more_le; simp only [lay]; omega, by simp [lay, Lay.low], h, hv, Nat.zero_le _⟩ rfl
+    (fun h => absurd h (Nat.lt_irrefl 0)) (fun h => absurd h (Nat.lt_irrefl 0)) (Nat.zero_le _) (by omega) (fun _ => rfl) fun s h1 h2 _ => r s h1 h2
 /-- What the proofs of the loops need of the start state. -/
-theorem Pre.sound' (p : Pre mem rd wr P a tabs) : Sound (a.chunk mem) a.n (a.pos mem) (flat mem (world mem P a tabs).lo) := by
+theorem Pre.sound' (p : Pre mem rd wr P a tabs fr low) : Sound (a.chunk mem) a.n (a.pos mem) (flat mem (world mem P a tabs arr).lo) := by
   have := p.sound; simpa [flat, world] using this
 end Minlz.Simd

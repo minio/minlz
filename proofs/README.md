@@ -22,8 +22,10 @@ they are given: not one byte past a buffer.
   of the content. Then the block decodes to the rest of the input with that dictionary.
 - **12 encoders of plain blocks that are only for blocks with a dictionary**: `encodeFastBlockDictBAsm`, `encodeBlockDictBAsm` and `encodeBetterBlockDictBAsm`, each with the suffix
   `64K`, `16K`, `4K` and `1K`. They also read one or two tables of the content that the dictionary has, and promise the same. `dictOnly`, in the same file, has their sizes.
+- **The six small functions for amd64 that the encoders in Go call**: `emitLiteral`, `emitRepeat`, `emitCopy`, `emitCopyLits2`, `emitCopyLits3` and `matchLen`. The first five
+  write one operation, or a copy and a repeat, that decodes to what they are asked for and has every length in its shortest form, and return its size. `matchLen` returns in how many bytes from the start two buffers agree.
 - **The loops that run the operations of a SIMD block**: for amd64 the eight for AVX2 (`simdExecAVX2`, with `Flat`, `Delta` and
-  `NoEsc`), and for arm64 the four batched ones for NEON (`simdExecBatchNEON`, with `Flat` and `Delta`). They leave in `dst` what
+  `NoEsc`) and twelve older ones for AVX-512 (`simdExecAVX512`, with the same and `Esc`), and for arm64 the four batched ones for NEON (`simdExecBatchNEON`, with `Flat` and `Delta`). They leave in `dst` what
   the operations output, or say that one of them is not valid.
 - **The functions that count what the streams of a SIMD block use**: `simdTokStats`, `simdLLStats` and `simdOffStats`, each with the
   suffix `AVX2`, `AVX512` or `NEON`.
@@ -52,8 +54,6 @@ How well an encoder compresses is not proved: one that always gives up would sat
 `check/unproved.txt` names every other assembly function, and `check.py` fails if there is one that it does not name. The ones that
 matter most:
 
-- the older loops for AVX-512, `simdExecAVX512` and those like it. Go code still uses them for
-  some blocks with a dictionary, and `simdRunAVX512` for all blocks without one;
 - the other functions that decompress the streams of a SIMD block;
 - most of what is about dictionaries: the encoders that use the phrase book, those of SIMD blocks with a dictionary, and the loops that run the operations of those blocks;
 - everything about searching.
@@ -81,6 +81,9 @@ finds in a table, without checking it. The theorems assume these conditions, and
 | each entry of a table that the dictionary has is 0 or a position in the content | `dictBContent` |
 | the length of such a table is a power of two, at least 2, and both have the same | `dictBBits`, which gives at least 2^8 and at most 2^16 |
 
+Of the small functions, `emitCopyLits2` can only write offsets from 64 to 65599 with 1 to 4 literals, and `emitCopyLits3` offsets from 65536 with 1 to 3. Go's comments on them allow smaller
+offsets, for which they would write a wrong one. Each caller in Go checks that first, and the theorems assume it, as well as room in `dst` for one byte more than what is written.
+
 These conditions of the Huffman encoder's functions are Go's to check, and the theorems assume them:
 
 | Function | Condition | Where Go sees to it |
@@ -104,7 +107,7 @@ A proof is worth no more than the statement it proves. Lean checks everything el
   follows [SPEC_SIMD.md](../SPEC_SIMD.md) 4.2 to 4.5. What the counting functions count: `Minlz/Spec/Count.lean`. What the steps of a Huffman block mean: `Minlz/Spec/Huffman.lean`, which follows [SPEC_PIVCO.md](../SPEC_PIVCO.md) 3 and 5, and what its encoder has to leave: `Minlz/Spec/HuffmanEncode.lean`. What `histAsm` counts: `Minlz/Spec/Histogram.lean`. What an encoder
   must give back: `Encodes`, in `Minlz/Spec/Encode.lean`, and `Call.Right`, in `Minlz/Spec/SimdEncode.lean`.
 - What a function is given and promises: `Given` and `Did` for the decoders with a dictionary, in `Minlz/Decode/Abi.lean`, and `Pre` and `Done`, in the `Abi.lean` of `Minlz/Decode`, `Encode`, `Simd`, `Simd/Encode`
-  and `Simd/Count`, in `Simd/Count/Record.lean`, in `Simd/RunAbi.lean`, in `Huffman/Abi.lean`, and, for the Huffman encoder, `Given` and `Leaves` in `Huffman/EncodeAbi.lean` with the calls in `Huffman/Jobs.lean`. They assume that the buffers, the arguments and the stack do not overlap, and that the buffers lie where an
+  and `Simd/Count`, in `Simd/Count/Record.lean`, in `Simd/RunAbi.lean`, in `Huffman/Abi.lean`, and, for the Huffman encoder, `Given` and `Leaves` in `Huffman/EncodeAbi.lean` with the calls in `Huffman/Jobs.lean` and, for the six small functions, in `Encode/HelperJobs.lean`. They assume that the buffers, the arguments and the stack do not overlap, and that the buffers lie where an
   operating system puts them, ending below 2^48. The decoder's `dst` is shorter than 4 GiB, and neither of its buffers starts in
   the first 20 bytes. With a dictionary, Go has checked that the repeat offset is at least 1, and `Phrases` says what `parseDictPhrases` makes of the phrase book:
   no entry is longer than 64 bytes, and 64 bytes can be read from the start of each. A content in a buffer of its own is apart from `dst` and the stack, and 64 bytes after it can
@@ -113,8 +116,9 @@ A proof is worth no more than the statement it proves. Lean checks everything el
   loops that do not check the room may read 8 bytes past what they use of each stream, or 64 past the literals, and their output ends at least 64 bytes
   before the end of `dst`; `Sound` says what the Go code has checked before them, and that the numbers it checks are the ones that
   `Counts` describes is not proved. The loops that check it are given slices, and assume that the record's counts are right if it says
-  that all four streams are counted, and that Go has set the first byte of a block to 0 if its literals are differences. Those for AVX-512 read 4 bytes of the repeat offset, and
-  assume that it is less than 2^32: Go gives them an offset of the block, less than 2^25, or that of a dictionary, at most 128 KB. The counting functions
+  that all four streams are counted, and that Go has set the first byte of a block to 0 if its literals are differences. All loops for AVX-512 read 4 bytes of the repeat offset, and
+  assume that it is less than 2^32: Go gives them an offset of the block, less than 2^25, or that of a dictionary, at most 128 KB. The older ones also get the length of the raw bits,
+  which Go takes from the slice that it has checked. The counting functions
   whose names end in `Stats` and the vector size get a whole number of vectors, at least one, and those for AVX-512 at least one byte; Go counts the rest. `Fit`
   says how full the streams of a SIMD encoder may be, and its table has only positions that it has passed.
 - What the instructions do: the models of x86-64 and arm64 in [pyca/verified-garbage](https://github.com/pyca/verified-garbage),

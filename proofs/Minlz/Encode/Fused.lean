@@ -121,4 +121,10 @@ macro "xf" h:ident : tactic => `(tactic| repeat first
   | (refine Run.lea_far (K := 65536) ?_ ?_; (dsimp only [St.get]; omega); intro g $h:ident; dsimp only [St.get] at $h:ident; dsimp only [St.set, St.get])
   | (refine Run.sub_far (K := 65536) ?_ ?_; (dsimp only [St.get]; omega); intro g $h:ident; dsimp only [St.get] at $h:ident; dsimp only [St.set, St.get, St.fl])
   | x1)
+/-- One of two registers. -/
+theorem _root_.Minlz.Asm.Run.sel {Lab} {code : Lab → List (Ln Lab)} {W : World} {Q : St → Prop} {c} {s : St} {q : Cond} {z : Sz} {d n m : R} {b : Bool} (h : holds s q = some b)
+    (g : ∀ v, (b = true ∧ v = z.opd (s.get n)) ∨ (b = false ∧ v = z.opd (s.get m)) → Run code W Q c (s.set d v)) :
+    Run code W Q (.i (.csel q z d n m) :: c) s := by
+  refine .i (by dsimp only [ok]; rw [h]; exact Option.some_ne_none _) (g _ ?_)
+  rw [h]; cases b <;> simp
 end Minlz.Encode

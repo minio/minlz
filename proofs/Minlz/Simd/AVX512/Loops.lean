@@ -64,13 +64,13 @@ theorem const_ok {fl : Bool} {z : Fin 32 → BitVec 512} {a x : BitVec 512} {m :
 @[reducible] def saveI (d : Bool) : L := [.i (.mov .q (.g 6) (.r .ax)), .i (.mov .q (.g 7) (.r .cx)), .i (.mov .q (.g 1) (.r .dx)), .i (.mov .q (.g 2) (.r .bx)), .i (.mov .q (.g 3) (.r .si)),
   .i (.mov .q (.g 4) (.r .di)), .i (.mov .q .f4 (.r .r8)), .i (.mov .q (.g 0) (.r .r11)), .i (.arg .ax (.p 6)), .i (.mov .q .cx (.r (.g 6))), .i (.mov .q .dx (.r (.g 7))), .i (.mov .q .bx (.r (.g 1))),
   .i (.arg .si (.p 8)), .i (.mov .q .di (.r .r10)), .i (.avx (.bcm 4 0 (a1 .si 16)))] ++ (if d then [.i (.mov .q .si (.r .r9))] else []) ++ [.i (.ld 8 .ax (a1 .ax 104)), .i (.mov .q (.g 5) (.r .ax))]
-theorem code_start : ∀ f d e, code f d e .start = .i (.cmp .q .dx (.r .r8)) :: .jcc .ae .none :: (saveI d ++ (constI (fla f d) ++ [.jmp .batch])) := by
+theorem code_start : ∀ f d e, code true f d e .start = .i (.cmp .q .dx (.r .r8)) :: .jcc .ae .none :: (saveI d ++ (constI (fla f d) ++ [.jmp .batch])) := by
   intro f d e; cases e <;> cases f <;> cases d <;> rfl
-theorem code_none : ∀ f d e, code f d e .none = [.i (.arg .ax (.p 7)), .i (.result (.r .ax)), .ret] := by
+theorem code_none : ∀ f d e, code true f d e .none = [.i (.arg .ax (.p 7)), .i (.result (.r .ax)), .ret] := by
   intro f d e; cases e <;> cases f <;> cases d <;> rfl
 
-theorem consts_ok {fl : Bool} {c' : L} (T : Tabs W m0) (K : ∀ a w i, W.ro a w → i < w → s.m (a + i) = m0 (a + i))
-    (k : ∀ a zs, Const fl zs.z → zs.z 0 = s.zs.z 0 → Asm.Run (code f d e) W Q c' { s with ax := a, zs := zs }) : Asm.Run (code f d e) W Q (constI fl ++ c') s := by
+theorem consts_ok {ρ fl : Bool} {c' : L} (T : Tabs W m0) (K : ∀ a w i, W.ro a w → i < w → s.m (a + i) = m0 (a + i))
+    (k : ∀ a zs, Const fl zs.z → zs.z 0 = s.zs.z 0 → Asm.Run (code ρ f d e) W Q c' { s with ax := a, zs := zs }) : Asm.Run (code ρ f d e) W Q (constI fl ++ c') s := by
   cases fl <;> simp only [constI, Bool.false_eq_true, ite_true, ite_false, List.cons_append, List.nil_append]
   all_goals
     z1; z1
@@ -90,9 +90,9 @@ theorem Tabs.cut (E : Run.Env W m0 A L' C n k0) (h : Cut C m0 m1) (T : Tabs W m0
     T.iota, fun i hi => (le_congr fun j hj => by rw [Nat.add_assoc]; exact E.byte h T.iota (by omega)).trans (T.iotav i hi)⟩
 
 theorem start_ok (E : Run.Env W m0 A L' C n k0) (T : Tabs W m0) (arr : (if many e then 576 else 320) ≤ 8 * W.arr) (rep : le m0 (W.tlo + 16) 8 < W32) :
-    AMD64.Starts (code f d e) lab W A L' C n k0 f d (e != .no) m0 := by
+    AMD64.Starts (code true f d e) lab W A L' C n k0 f d (e != .no) m0 := by
   intro K m1 p u ⟨B, M, hk, hK, len, lit, raw, ne, R, em⟩
-  show Asm.Run (code f d e) W _ (code f d e .start) u
+  show Asm.Run (code true f d e) W _ (code true f d e .start) u
   have T' := T.cut E M
   have H' := ({ A with tok := A.tok + k0 } : Adrs).has f d m1
   obtain ⟨t1, t2, t3⟩ := E.top; obtain ⟨t4, t5⟩ := E.record; have t6 := E.dst; have t7 := E.st; have t8 := E.apart; have t9 := E.sc; have t10 := E.dc
@@ -128,7 +128,7 @@ theorem start_ok (E : Run.Env W m0 A L' C n k0) (T : Tabs W m0) (arr : (if many 
     have l4 : le u.m (W.tlo + 16) 4 = p.last := by
       rw [le_of (m := u.m) (w := 4) (v := le u.m (W.tlo + 16) 8) fun j hj => (byte_le _ _ (by omega)).symm, em, ld]; exact Nat.mod_eq_of_lt hl
     have key : ∀ v : St, v.m = u.m → v.rt = u.rt → v.bx = u.dx → v.f4 = u.r8 → v.g 0 = u.r11 → v.g 2 = u.bx → v.g 3 = u.si → v.g 4 = u.di → v.g 5 = L'.raw → v.cx = u.ax → v.dx = u.cx → v.di = u.r10 →
-        (d = true → v.si = u.r9) → v.zs.z 0 = all 32 (BitVec.ofNat 32 p.last) → Asm.Run (code f d e) W (fun t => Run.Final W (A.chunk f d m0) C n k0 m0 t.m t.rt) (constI (fla f d) ++ [.jmp .batch]) v := by
+        (d = true → v.si = u.r9) → v.zs.z 0 = all 32 (BitVec.ofNat 32 p.last) → Asm.Run (code true f d e) W (fun t => Run.Final W (A.chunk f d m0) C n k0 m0 t.m t.rt) (constI (fla f d) ++ [.jmp .batch]) v := by
       intro v e0 e1 e2 e3 e4 e5 e6 e7 e8 e9 e10 e11 e12 e13
       refine consts_ok T' (fun a w i h h' => by rw [e0, em]) fun a zs Cz z0 => .jmp ?_
       have esc : (go ({ A with tok := A.tok + k0 }.chunk f d m1) 0 (K - k0) p).esc = p.esc ∨ e ≠ .no := by
@@ -136,7 +136,7 @@ theorem start_ok (E : Run.Env W m0 A L' C n k0) (T : Tabs W m0) (arr : (if many 
         · have := ne (by rw [h]; rfl); have := (upto_le (c := A.chunk f d m0) hK).esc; have := (upto_le (c := A.chunk f d m0) hk).esc; exact .inl (by rw [B.esc', B.esc]; omega)
         · exact .inr h
       have hb : (go ({ A with tok := A.tok + k0 }.chunk f d m1) 0 (K - k0) p).bit ≤ 8 * L'.raw := by rw [B.bit']; omega
-      refine batches_ok (Q := fun t => Run.Final W (A.chunk f d m0) C n k0 m0 t.m t.rt) (nr := L'.raw) (N := K - k0) (m0 := m1) ⟨E', H', T', arr, fun _ => a8, rfl, rfl, hb, w5, fun a h h' => E.raw a 1 h (by dsimp only at h'; omega)⟩ (K - k0) 0 p _ (Nat.zero_add _) (by omega) B.sound.goods rfl
+      refine batches_ok (ρ := true) (Q := fun t => Run.Final W (A.chunk f d m0) C n k0 m0 t.m t.rt) (nr := L'.raw) (N := K - k0) (m0 := m1) ⟨E', H', T', arr, fun _ => a8, rfl, rfl, hb, w5, fun a h h' => E.raw a 1 h (by dsimp only at h'; omega)⟩ (K - k0) 0 p _ (Nat.zero_add _) (by omega) B.sound.goods rfl
         B.sound.flat ⟨hl, hl0⟩ (fun h => esc.resolve_right (fun x => x h)) (fun h h' => by dsimp only; rw [e0, em]; exact B.sound.zero h h') (fun _ _ _ => by dsimp only; rw [e0, em])
         ⟨⟨by dsimp only; omega, by dsimp only; omega, e4.trans r11, e5.trans bx, e6.trans si, e7.trans di, e8, Cz, fun i hi => by dsimp only; rw [z0, e13]; exact el_all (by decide) rfl hi⟩, e9.trans ax, e10.trans cx, e11.trans r10, fun h => (e12 h).trans r9, e1.trans rt⟩
         fun y y1 y2 y3 y4 y5 y6 Ky o => ?_
@@ -144,7 +144,7 @@ theorem start_ok (E : Run.Env W m0 A L' C n k0) (T : Tabs W m0) (arr : (if many 
       have em' : v.m = m1 := e0.trans em
       dsimp only at o
       rw [em'] at o
-      refine (end_ok (f := f) (d := d) (e := e) (A := { A with tok := A.tok + k0 }) (N := K - k0) t7 t8 ⟨t1, t2⟩ (by omega) (by dsimp only; omega) (by dsimp only; omega) a8 a3 rcd Ky o y1 y2 y3 y4 y5 y6).mono fun t h => ?_
+      refine (end_ok (ρ := true) (f := f) (d := d) (e := e) (A := { A with tok := A.tok + k0 }) (N := K - k0) t7 t8 ⟨t1, t2⟩ (by omega) (by dsimp only; omega) (by dsimp only; omega) a8 a3 (fun _ => rcd) Ky o y1 y2 y3 y4 y5 y6).mono fun t h => ?_
       rw [h.2 rfl, Nat.add_sub_cancel' hk]; exact B.final _ h.1
     cases d <;> simp only [saveI, Bool.false_eq_true, ite_true, ite_false, List.cons_append, List.nil_append]
     all_goals
@@ -166,6 +166,6 @@ theorem start_ok (E : Run.Env W m0 A L' C n k0) (T : Tabs W m0) (arr : (if many 
 
 /-- **The loops with AVX-512 run the operations that fit**, or none. Go code knows that the offset in `st` is less than 2^32: these loops read only that much of it. -/
 theorem room_ok (E : Run.Env W m0 A L' C n k0) (T : Tabs W m0) (arr : (if many e then 576 else 320) ≤ 8 * W.arr) (rep : le m0 (W.tlo + 16) 8 < W32) (counted : num m0 C 224 = 15 → Counted (A.chunk f d m0) n (num m0 C))
-    (zero : d = true → le m0 W.tlo 8 = 0 → m0 W.lo = 0) (hk : k0 < W64) (s : St) (hm : s.m = m0) : Asm.Run (code f d e) W (fun t => Run.Final W (A.chunk f d m0) C n k0 m0 t.m t.rt) (code f d e .entry) s :=
+    (zero : d = true → le m0 W.tlo 8 = 0 → m0 W.lo = 0) (hk : k0 < W64) (s : St) (hm : s.m = m0) : Asm.Run (code true f d e) W (fun t => Run.Final W (A.chunk f d m0) C n k0 m0 t.m t.rt) (code true f d e .entry) s :=
   AMD64.check_ok chk (start_ok E T arr rep) E T.toOffTab counted zero hk s hm
 end Minlz.Simd.AVX512

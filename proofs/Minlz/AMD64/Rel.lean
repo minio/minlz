@@ -9,12 +9,14 @@ open VG hiding Byte
 open VG.X86_64 hiding Src Cond
 
 /-- The register of the proof's machine that slot `k` is. -/
-def slotR : Nat → R
+def slotR (u : Bool) (k : Nat) : R := if u then match k with
+  | 0 => .f4 | 1 => .g 0 | 2 => .g 2 | 3 => .g 3 | 4 => .g 4 | 5 => .g 5 | 6 => .f0 | 7 => .f1 | 8 => .f2 | 9 => .f3 | 10 => .g 1 | 11 => .g 6 | _ => .g 7
+  else match k with
   | 0 => .f0 | 1 => .f1 | 2 => .f2 | 3 => .f3 | 4 => .f4 | 5 => .g 0 | 6 => .g 1 | 7 => .g 2 | 8 => .g 3 | 9 => .g 4 | 10 => .g 5 | 11 => .g 6 | _ => .g 7
 /-- What is in slot `k`: first come the arrays. -/
-def slv (L : Lay) (s : St) (k : Nat) : Nat := if k < L.arr then le s.zs.a (8 * k) 8 else s.get (slotR (k - L.arr))
-theorem slv_congr {L : Lay} {s t : St} (g : ∀ k, s.get (slotR k) = t.get (slotR k)) (z : s.zs = t.zs) (k : Nat) : slv L s k = slv L t k := by simp only [slv, g, z]
-theorem slv_at {L : Lay} {s : St} {k : Nat} : slv L s (L.arr + k) = s.get (slotR k) := by rw [slv, ite_eq_right (by omega), Nat.add_sub_cancel_left]
+def slv (L : Lay) (s : St) (k : Nat) : Nat := if k < L.arr then le s.zs.a (8 * k) 8 else s.get (slotR L.up (k - L.arr))
+theorem slv_congr {L : Lay} {s t : St} (g : ∀ k, s.get (slotR L.up k) = t.get (slotR L.up k)) (z : s.zs = t.zs) (k : Nat) : slv L s k = slv L t k := by simp only [slv, g, z]
+theorem slv_at {L : Lay} {s : St} {k : Nat} : slv L s (L.arr + k) = s.get (slotR L.up k) := by rw [slv, ite_eq_right (by omega), Nat.add_sub_cancel_left]
 /-- Byte `j` of a vector register, of the low 32. -/
 def vb (v : State) (x : XReg) (j : Nat) : Asm.Byte := if j < 16 then byte (v.xmm x) j else byte (v.ymmHi x) (j - 16)
 /-- `s` describes the machine `v`, which began as `v0`. Go's arguments are at `P`. -/
@@ -37,14 +39,14 @@ theorem reg_inj {a b : R} {p q : Reg} (h : reg a = some p) (h' : reg b = some q)
   subst e; cases a <;> cases h <;> cases b <;> first | rfl | cases h'
 theorem reg_sp {a : R} {q : Reg} (h : reg a = some q) : ¬ Reg.rsp = q := by
   intro e; subst e; cases a <;> cases h
-theorem slot_reg {a : R} {q : Reg} (h : reg a = some q) (k : Nat) : slotR k ≠ a := by
-  intro e; subst e; revert h; unfold slotR; split <;> intro h <;> cases h
-theorem slot_eq {a : R} {k : Nat} (h : slot a = some k) : slotR k = a ∧ k < 13 := by
+theorem slot_reg {u : Bool} {a : R} {q : Reg} (h : reg a = some q) (k : Nat) : slotR u k ≠ a := by
+  intro e; subst e; revert h; unfold slotR; split <;> split <;> intro h <;> cases h
+theorem slot_eq {u : Bool} {a : R} {k : Nat} (h : slot u a = some k) : slotR u k = a ∧ k < 13 := by
   cases a
-  case g n => cases h; revert n; decide
-  all_goals cases h <;> exact ⟨rfl, by decide⟩
-theorem slot_inj {j k : Nat} (hj : j < 13) (hk : k < 13) : slotR j = slotR k ↔ j = k := by
-  have : ∀ a < 13, ∀ b < 13, (slotR a = slotR b ↔ a = b) := by decide
+  case g n => cases h; revert n; cases u <;> decide
+  all_goals cases h <;> cases u <;> exact ⟨rfl, by decide⟩
+theorem slot_inj {u : Bool} {j k : Nat} (hj : j < 13) (hk : k < 13) : slotR u j = slotR u k ↔ j = k := by
+  have : ∀ a < 13, ∀ b < 13, (slotR u a = slotR u b ↔ a = b) := by cases u <;> decide
   exact this j hj k hk
 def unx : XReg → X
   | .xmm0 => .x0 | .xmm1 => .x1 | .xmm2 => .x2 | .xmm3 => .x3 | .xmm4 => .x4 | .xmm5 => .x5 | .xmm6 => .v 0 | .xmm7 => .v 1 | .xmm8 => .v 2
@@ -73,7 +75,7 @@ theorem Rel.set32 (h : Rel W L P v0 v s) {d : R} {q : Reg} (hd : reg d = some q)
 theorem Rel.fls (h : Rel W L P v0 v s) {z c l z' c' o g : Option Bool} (hz : ∀ b, z = some b → z' = some b)
     (hc : ∀ b, c = some b → c' = some b) (hl : ∀ b, l = some b → ∃ g1 o1, g = some g1 ∧ o = some o1 ∧ (g1 != o1) = b) :
     Rel W L P v0 (v.setFlags c' o z' g) (s.fl z c l) :=
-  ⟨fun {r q} hr => (h.g hr).trans (by cases r <;> rfl), fun {x q} hx j hj => Eq.trans (by cases x <;> rfl) (h.x hx j hj), h.mr.slots fun k _ => slv_congr (fun k => by cases slotR k <;> rfl) rfl k, hz, hc, hl, h.sp, h.k, h.sy, h.zr⟩
+  ⟨fun {r q} hr => (h.g hr).trans (by cases r <;> rfl), fun {x q} hx j hj => Eq.trans (by cases x <;> rfl) (h.x hx j hj), h.mr.slots fun k _ => slv_congr (fun k => by cases slotR L.up k <;> rfl) rfl k, hz, hc, hl, h.sp, h.k, h.sy, h.zr⟩
 theorem Rel.fl (h : Rel W L P v0 v s) {z c z' c' o g : Option Bool} (hz : ∀ b, z = some b → z' = some b)
     (hc : ∀ b, c = some b → c' = some b) : Rel W L P v0 (v.setFlags c' o z' g) (s.fl z c) := h.fls hz hc fun _ q => by cases q
 theorem set_fl {d n z c} : (s.set d n).fl z c = (s.fl z c).set d n := by cases d <;> rfl
@@ -108,17 +110,17 @@ theorem Rel.sety (h : Rel W L P v0 v s) (l : L.vec = 32) {d : X} {r : XReg} (hd 
 
 theorem Rel.mem (h : Rel W L P v0 v s) {mem : Mem} {m : Nat → Asm.Byte} {rt : Nat} (mr : MRel W L P mem m rt (slv L s)) :
     Rel W L P v0 { v with mem := mem } { s with m := m, rt := rt } :=
-  ⟨fun {r q} hr => (h.g hr).trans (by cases r <;> rfl), fun {x q} hx j hj => Eq.trans (by cases x <;> rfl) (h.x hx j hj), mr.slots fun k _ => slv_congr (fun k => by cases slotR k <;> rfl) rfl k, h.zf, h.cf, h.lf, h.sp, h.k, h.sy, h.zr⟩
+  ⟨fun {r q} hr => (h.g hr).trans (by cases r <;> rfl), fun {x q} hx j hj => Eq.trans (by cases x <;> rfl) (h.x hx j hj), mr.slots fun k _ => slv_congr (fun k => by cases slotR L.up k <;> rfl) rfl k, h.zf, h.cf, h.lf, h.sp, h.k, h.sy, h.zr⟩
 /-- A store to a slot. -/
-theorem Rel.slot (h : Rel W L P v0 v s) (X : Fixed W L P v.rd v.wr) {d : R} {k : Nat} (hd : slot d = some k) (hk : L.arr + k < L.slots) (hL : L.slots ≤ L.arr + 13) {w : BitVec 64} {n : Nat}
-    (e : w.toNat = n) {a : Addr} (ha : a.toNat = P - L.low + 8 * (L.arr + k)) :
+theorem Rel.slot (h : Rel W L P v0 v s) (X : Fixed W L P v.rd v.wr) {d : R} {k : Nat} (hd : slot L.up d = some k) (hk : L.arr + k < L.slots + L.ups) (hL : L.slots + L.ups ≤ L.arr + 13) {w : BitVec 64} {n : Nat}
+    (e : w.toNat = n) {a : Addr} (ha : a.toNat = P - L.sp + L.at (L.arr + k)) :
     InRegions v.wr a 8 ∧ Rel W L P v0 { v with mem := v.mem.write a 8 w } (s.set d n) := by
   obtain ⟨e1, k5⟩ := slot_eq hd
   subst e1
-  have nr : ∀ {r q}, reg r = some q → ¬ r = slotR k := fun hr e => slot_reg hr k e.symm
-  obtain ⟨c0, c3, c4, c1, c2, c5⟩ := set_same s (slotR k) n
-  obtain ⟨p, r⟩ := h.mr.sst X hk ha w
-  refine ⟨p, fun {r q} hr => ?_, fun {x q} hx j hj => (congrFun (c0 x) j).trans (h.x hx j hj), ?_, c3 ▸ h.zf, c4 ▸ h.cf, c5 ▸ h.lf, ⟨h.sp.1, h.sp.2.trans (by unfold slotR; split <;> rfl)⟩, h.k, h.sy, fun e => by rw [set_zs]; exact h.zr e⟩
+  have nr : ∀ {r q}, reg r = some q → ¬ r = slotR L.up k := fun hr e => slot_reg hr k e.symm
+  obtain ⟨c0, c3, c4, c1, c2, c5⟩ := set_same s (slotR L.up k) n
+  obtain ⟨p, r⟩ := h.mr.st8 X (by have := h.sp; omega) hk ha w
+  refine ⟨p, fun {r q} hr => ?_, fun {x q} hx j hj => (congrFun (c0 x) j).trans (h.x hx j hj), ?_, c3 ▸ h.zf, c4 ▸ h.cf, c5 ▸ h.lf, ⟨h.sp.1, h.sp.2.trans (by unfold slotR; split <;> split <;> rfl)⟩, h.k, h.sy, fun e => by rw [set_zs]; exact h.zr e⟩
   · rw [get_set, ite_eq_right (nr hr)]; exact h.g hr
   · rw [c1, c2]
     refine r.slots fun j hj => ?_
@@ -155,12 +157,11 @@ theorem sp_ea (h : Rel W L P v0 v s) (X : Fixed W L P v0.rd v0.wr) {k : Nat} (h2
   simp only [State.ea, spOp, BitVec.toNat_add, BitVec.toNat_ofInt] at *
   simp at *; omega
 /-- A slot that an operand reads. -/
-theorem slot_ld (h : Rel W L P v0 v s) (X : Fixed W L P v0.rd v0.wr) {k : Nat} (hk : L.arr + k < L.slots) :
-    InRegions (v.rd ++ v.wr) (v.ea (spOp (L.base + 8 * (L.arr + k)))) 8 ∧ (v.mem.read (v.ea (spOp (L.base + 8 * (L.arr + k)))) 8).toNat = s.get (slotR k) := by
-  have l := X.lay; have l1 := l.slots; have l2 := l.sp; have lo : L.low = L.sp - L.base := ite_eq_right (by omega); have := h.sp
+theorem slot_ld (h : Rel W L P v0 v s) (X : Fixed W L P v0.rd v0.wr) {k : Nat} (hk : L.arr + k < L.slots + L.ups) :
+    InRegions (v.rd ++ v.wr) (v.ea (spOp (L.at (L.arr + k)))) 8 ∧ (v.mem.read (v.ea (spOp (L.at (L.arr + k)))) 8).toNat = s.get (slotR L.up k) := by
   have X' : Fixed W L P v.rd v.wr := by rw [h.k.1, h.k.2.1]; exact X
   rw [← slv_at (L := L) (s := s)]
-  exact h.mr.sld X' hk (by rw [sp_ea h X (by omega), lo]; omega)
+  exact h.mr.ld8 X' (by have := h.sp; omega) hk (sp_ea h X (by have := X.at_le hk; omega))
 theorem imm_fits {n : Nat} (h : Fits n) : ((BitVec.ofNat 32 n).signExtend 64).toNat = n := by
   rcases h with h | ⟨h1, h2⟩
   · exact imm_eq h
@@ -185,17 +186,16 @@ theorem src_eq (h : Rel W L P v0 v s) (X : Fixed W L P v0.rd v0.wr) {x : Src} {y
     · next hn => cases e; exact ⟨_, rfl, imm_fits hn⟩
     · cases e
 /-- An instruction that changes a slot, and the flags. -/
-theorem slot_ch (h : Rel W L P v0 v s) (X : Fixed W L P v0.rd v0.wr) (hL : L.slots ≤ L.arr + 13) {d : R} {k : Nat} (hd : slot d = some k) (hk : L.arr + k < L.slots) {f : BitVec 64 → BitVec 64} {n : Nat}
+theorem slot_ch (h : Rel W L P v0 v s) (X : Fixed W L P v0.rd v0.wr) (hL : L.slots + L.ups ≤ L.arr + 13) {d : R} {k : Nat} (hd : slot L.up d = some k) (hk : L.arr + k < L.slots + L.ups) {f : BitVec 64 → BitVec 64} {n : Nat}
     {c o z g : BitVec 64 → Option Bool} (hf : ∀ w, w.toNat = s.get d → (f w).toNat = n) :
-    ∃ v', ((v.load64 (v.ea (spOp (L.base + 8 * (L.arr + k))))).bind fun a => (v.setFlags (c a) (o a) (z a) (g a)).store64 (v.ea (spOp (L.base + 8 * (L.arr + k)))) (f a)) = some v' ∧
+    ∃ v', ((v.load64 (v.ea (spOp (L.at (L.arr + k))))).bind fun a => (v.setFlags (c a) (o a) (z a) (g a)).store64 (v.ea (spOp (L.at (L.arr + k)))) (f a)) = some v' ∧
       Rel W L P v0 v' ((s.set d n).fl none none) := by
-  have l := X.lay; have l1 := l.slots; have l2 := l.sp; have lo : L.low = L.sp - L.base := ite_eq_right (by omega); have := h.sp
   have X' : Fixed W L P v.rd v.wr := by rw [h.k.1, h.k.2.1]; exact X
   obtain ⟨p, q⟩ := slot_ld h X hk
   rw [(slot_eq hd).1] at q
-  generalize hu : v.mem.read (v.ea (spOp (L.base + 8 * (L.arr + k)))) 8 = u at q
+  generalize hu : v.mem.read (v.ea (spOp (L.at (L.arr + k)))) 8 = u at q
   have h' := h.fl (z := none) (c := none) (z' := z u) (c' := c u) (o := o u) (g := g u) no no
-  obtain ⟨p', r⟩ := h'.slot (n := n) X' hd hk hL (hf _ q) (a := v.ea (spOp (L.base + 8 * (L.arr + k)))) (by rw [sp_ea h X (by omega), lo]; omega)
+  obtain ⟨p', r⟩ := h'.slot (n := n) X' hd hk hL (hf _ q) (a := v.ea (spOp (L.at (L.arr + k)))) (sp_ea h X (by have := X.at_le hk; omega))
   refine ⟨_, by simp only [State.load64, p, ite_true, Option.bind_some, State.store64, Mem.readW, BitVec.setWidth_eq, hu]; exact ite_eq_left p', ?_⟩
   rw [set_fl]; simp only [Mem.writeW, BitVec.setWidth_eq]; exact r
 theorem region4 {R : List Region} {a : Addr} (h : InRegions R a 8) (ha : a.toNat + 8 < 2 ^ 64) : InRegions R a 4 := by
@@ -209,8 +209,8 @@ theorem src_eq32 (h : Rel W L P v0 v s) (X : Fixed W L P v0.rd v0.wr) {x : Src} 
       · next hs =>
         cases e
         obtain ⟨p, q⟩ := slot_ld h X hs
-        have l := X.lay; have l1 := l.slots; have l2 := l.sp; have lo : L.low = L.sp - L.base := ite_eq_right (by omega)
-        have := sp_ea h X (k := L.base + 8 * (L.arr + k)) (by omega); have := X.top; have := h.sp
+        have := X.at_le hs; have := X.lay.sp
+        have := sp_ea h X (k := L.at (L.arr + k)) (by omega); have := X.top; have := h.sp
         refine ⟨_, by simp only [readSrc32, State.load32, region4 p (by omega), ite_true]; rfl, ?_⟩
         rw [← (slot_eq hk).1]; simp only [Mem.readW, BitVec.setWidth_eq]; exact read4.trans (congrArg (· % W32) q)
       · cases e
@@ -439,8 +439,8 @@ theorem Rel.sta (h : Rel W L P v0 v s) (X : Fixed W L P v0.rd v0.wr) {o w : Nat}
   have l := X.lay.arr; have := X.top; have := X.low; have := X.lay.slots
   have g : ∀ r, ({ s with zs := { s.zs with a := put s.zs.a o w f } } : St).get r = s.get r := fun r => by cases r <;> rfl
   refine ⟨⟨_, by rw [h.k.2.1]; exact X.slots (by omega), by simp only [Region.Contains]; bv_omega⟩,
-    fun {r q} hr => by rw [g]; exact h.g hr, fun {x q} hx j hj => Eq.trans (by cases x <;> rfl) (h.x hx j hj), ⟨fun x hx hx' => ?_, h.mr.arg, ?_, fun k hk => ?_⟩, h.zf, h.cf, h.lf, h.sp, h.k, h.sy, h.zr⟩
-  · simp only [Mem.write]; rw [ite_eq_right (by bv_omega)]; exact h.mr.bytes x hx hx'
+    fun {r q} hr => by rw [g]; exact h.g hr, fun {x q} hx j hj => Eq.trans (by cases x <;> rfl) (h.x hx j hj), ⟨fun x hx hx' hx2 => ?_, h.mr.arg, ?_, fun k hk => ?_, fun k hk => ?_⟩, h.zf, h.cf, h.lf, h.sp, h.k, h.sy, h.zr⟩
+  · simp only [Mem.write]; rw [ite_eq_right (by bv_omega)]; exact h.mr.byte x hx hx' hx2
   · rw [← h.mr.rt, read_other (by omega) (by omega) (by omega)]
   · by_cases c : k < L.arr
     · simp only [slv, c, ite_true]
@@ -453,4 +453,6 @@ theorem Rel.sta (h : Rel W L P v0 v s) (X : Fixed W L P v0.rd v0.wr) {o w : Nat}
         rw [ite_eq_right (by bv_omega), ← h.arr X (by omega : 8 * k + j < 8 * L.arr), Nat.add_assoc]
     · rw [show slv L { s with zs := { s.zs with a := put s.zs.a o w f } } k = slv L s k by simp only [slv, c, ite_false, g], ← h.mr.slot k hk,
         read_other (by omega) (by omega) (by omega)]
+  · rw [show slv L { s with zs := { s.zs with a := put s.zs.a o w f } } (L.slots + k) = slv L s (L.slots + k) by simp only [slv, show ¬ L.slots + k < L.arr by omega, ite_false, g], ← h.mr.up k hk,
+      read_other (by have := X.upa; omega) (by have := X.upa; have := X.lay.args; omega) (by omega)]
 end Minlz.AMD64

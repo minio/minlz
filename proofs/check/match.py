@@ -170,7 +170,10 @@ def match(arch,B,code,frame,syms,data=None,entry='entry'):
     end=max(A.used); n=len(A.used)
     rest=[a for a in A.M if a not in A.used and not A.nop(a) and not (a>end and A.M[a]==0)]   # zeros up to the next function
     # Go sends a branch to a block that is only a jump on to where that jump goes. The jump itself can stay behind, where nothing reaches it.
-    on={a for _,a in silent}; rest=[hex(a) for a in rest if A.jmp(a) not in on]
+    # avo can write the same jump twice in a row, and nothing reaches the second one.
+    on={a for _,a in silent}; reached=set(A.used); jump=lambda a:A.jmp(a)!=a
+    def again(a): b=max((x for x in A.M if x<a),default=a); return b in reached and jump(a) and jump(b) and A.jmp(a)==A.jmp(b)
+    rest=[hex(a) for a in rest if A.jmp(a) not in on and not again(a)]
     if rest: raise Mismatch('linked but not proved',rest[:20])
     left={l for l in B if B[l]}-{l for l,_ in seen}
     if left: raise Mismatch('proved but not linked',sorted(left))

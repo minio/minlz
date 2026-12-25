@@ -130,7 +130,7 @@ theorem Given.fixed (p : Given mem rd wr fr low P c w d) (ok : Lay.Ok (lay d sp 
   obtain ⟨rfl, rfl, _, _, _, _, _, _, _, _, _, _, dict, -, -, dhi, shi, thi, phi, plo, a1, a2, a3, a4, a5, a6⟩ := p
   have := size_le d
   refine ⟨ok, ⟨dhi, shi, thi⟩, phi, by rw [hl]; exact plo, fun _ => by simp [world], by simp, by simp [world], fun _ => by simp [world], fun _ => ?_, fun h => ?_,
-    by rw [hl]; simp only [world]; omega, by rw [hl]; simp only [world]; omega, fun _ => by rw [hl]; simp only [world]; omega, ?_, fun h => absurd h (Nat.lt_irrefl 0), fun h => absurd h (by simp [lay]), rfl⟩
+    by rw [hl]; simp only [world]; omega, by rw [hl]; simp only [world]; omega, fun _ => by rw [hl]; simp only [world]; omega, ?_, fun h => absurd h (Nat.lt_irrefl 0), fun h => absurd h (by simp [lay]), rfl, fun h => absurd h (Nat.lt_irrefl 0), ⟨Nat.zero_le _, .inl (Nat.zero_le _)⟩⟩
   · rw [show BitVec.ofNat 64 (P.toNat + (lay d sp slots).ret) = P + BitVec.ofNat 64 (size d) by dsimp only; bv_omega]; simp
   · rw [hl, show BitVec.ofNat 64 (P.toNat - low) = P - BitVec.ofNat 64 low by bv_omega]; simp [hf h]
   · rintro x n ⟨t, ht, i, hi, rfl, rfl⟩ _
@@ -189,7 +189,7 @@ theorem Given.mrel (p : Given mem rd wr fr low P c w d) (hl : Lay.low (lay d sp 
       fun k => (mem.read (BitVec.ofNat 64 (P.toNat - low + 8 * k)) 8).toNat := by
   obtain ⟨_, _, a0, a8, a24, a32, a48, as0, ar0, s0, r0, _, _, -, _, dhi, shi, thi, phi, _⟩ := p
   have := size_le d
-  refine ⟨fun a _ _ => by simp [flat], fun g hg => ?_, rfl, fun k hk => by rw [hl]⟩
+  refine ⟨fun a _ _ _ => by simp [flat], fun g hg => ?_, rfl, fun k hk => by rw [hl], fun _ h => absurd h (Nat.not_lt_zero _)⟩
   cases g
   case p k => cases d with
     | zero => exact absurd hg.2.2 (by simp)

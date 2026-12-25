@@ -257,6 +257,12 @@ class Avx512(Amd64):
     BIN='VPADDB VPADDW VPADDD VPADDQ VPSUBB VPSUBD VPSUBQ VPSUBUSB VPANDD VPANDND VPXORD VPMAXSD VPMAXUD VPMINUD VPSLLVD VPSRLVD'.split()
     def __init__(s,arr,*a,**k):
         super().__init__(*a,**k); s.slot={f'{8*(arr+i)}(SP)':x for i,x in enumerate([f'.f{i}' for i in range(5)]+[f'(.g {i})' for i in range(8)])}
+    @classmethod
+    def ups(cls,arr,ups,*a,**k):
+        """The loops that change some of their arguments, `ups`: those are slots, and two more follow the arrays."""
+        s=cls(arr,*a,**k); at={o:p for o,p in s.arg.items() if o.split('+')[0] in ups}; assert len(at)==len(ups)==4
+        s.arg={o:p for o,p in s.arg.items() if o not in at}; s.slot={f'{8*arr}(SP)':'.f4',f'{8*arr+8}(SP)':'(.g 0)'}|{o:f'(.g {2+i})' for i,o in enumerate(at)}
+        return s
     def ins(s,o,a):
         adr,n=s.adr,[s.N.get(x) for x in a]; size=lambda x:dict(X=128,Y=256,Z=512)[x[0]]; z=lambda x:x[0] in 'XYZ' and x in s.N; k=lambda x:x[0]=='K' and x in s.N
         f=lambda f,d,a,b='0',k='0':f'.avx (.reg {f} {d} {a} {b} {k})'

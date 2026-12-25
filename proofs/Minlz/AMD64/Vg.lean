@@ -26,7 +26,11 @@ def reg : R → Option Reg
   | .ax => some .rax | .bx => some .rbx | .cx => some .rcx | .dx => some .rdx | .si => some .rsi | .di => some .rdi
   | .r8 => some .r8 | .r9 => some .r9 | .r10 => some .r10 | .r11 => some .r11 | .r12 => some .r12 | .r13 => some .r13
   | .r14 => some .r14 | .r15 => some .r15 | .bp => some .rbp | _ => none
-def slot : R → Option Nat | .f0 => some 0 | .f1 => some 1 | .f2 => some 2 | .f3 => some 3 | .f4 => some 4 | .g n => some (5 + n) | _ => none
+def slot (u : Bool) : R → Option Nat
+  | .f0 => some (if u then 6 else 0) | .f1 => some (if u then 7 else 1) | .f2 => some (if u then 8 else 2) | .f3 => some (if u then 9 else 3) | .f4 => some (if u then 0 else 4)
+  | .g n => some (if u then match n with | 0 => 1 | 1 => 10 | 2 => 2 | 3 => 3 | 4 => 4 | 5 => 5 | 6 => 11 | 7 => 12 else 5 + n) | _ => none
+/-- Whether arguments are slots. The code that has them has only six slots after its arrays: `f4`, `g 0`, and the arguments `g 2` to `g 5`. -/
+@[reducible] def _root_.Minlz.Asm.Lay.up (L : Lay) : Bool := decide (0 < L.ups)
 /-- There are 16 vector registers. The others of the proof's machine are arm64's. -/
 def xreg : X → Option XReg
   | .x0 => some .xmm0 | .x1 => some .xmm1 | .x2 => some .xmm2 | .x3 => some .xmm3 | .x4 => some .xmm4 | .x5 => some .xmm5
@@ -51,8 +55,8 @@ def spOp (k : Nat) : MemOp := ⟨.rsp, none, 1, (k : Int)⟩
 @[reducible] def Fits (n : Nat) : Prop := n < 2147483648 ∨ 18446744071562067968 ≤ n ∧ n < 18446744073709551616
 /-- An operand. -/
 def src (L : Lay) : Src → Option X86_64.Src
-  | .r q => match slot q with
-    | some k => if L.arr + k < L.slots then some (.mem (spOp (L.base + 8 * (L.arr + k)))) else none
+  | .r q => match slot L.up q with
+    | some k => if L.arr + k < L.slots + L.ups then some (.mem (spOp (L.at (L.arr + k)))) else none
     | none => (reg q).map .reg
   | .i n => if Fits n then some (.imm (BitVec.ofNat 32 n)) else none
 /-- The same for a move or a compare of 32 bits, which can have any number of them. -/
@@ -75,8 +79,8 @@ def ztrans (L : Lay) : Z → Option VI
   | .low 4 d a => do some (.avx (.movd (← reg d) (zreg a)))
   | .low 8 d a => do some (.avx (.movq (← reg d) (zreg a)))
   | .bcast 4 d n => do some (.avx (.bcast (zreg d) (← reg n)))
-  | .bcast 8 d n => match slot n with
-    | some k => if L.arr + k < L.slots then some (.avx (.bcastm 8 (zreg d) (.mem (spOp (L.base + 8 * (L.arr + k)))))) else none
+  | .bcast 8 d n => match slot L.up n with
+    | some k => if L.arr + k < L.slots + L.ups then some (.avx (.bcastm 8 (zreg d) (.mem (spOp (L.at (L.arr + k)))))) else none
     | none => do some (.avx (.bcastr 64 (zreg d) (← reg n)))
   | .bcast 1 d n => do some (.avx (.bcastr 8 (zreg d) (← reg n)))
   | .bcast 2 d n => do some (.avx (.bcastr 16 (zreg d) (← reg n)))
@@ -169,8 +173,8 @@ def ytrans (L : Lay) : Y → Option VI
 /-- What the instruction is, in a function that uses the stack as `L` says. -/
 def trans (L : Lay) : I → Option VI
   | .mov .q d (.i n) => do if n < 18446744073709551616 then some (.vg (.movImm64 (← reg d) (BitVec.ofNat 64 n))) else none
-  | .mov .q d (.r n) => match slot d with
-    | some k => do if L.arr + k < L.slots then some (.vg (.store (spOp (L.base + 8 * (L.arr + k))) (← reg n))) else none
+  | .mov .q d (.r n) => match slot L.up d with
+    | some k => do if L.arr + k < L.slots + L.ups then some (.vg (.store (spOp (L.at (L.arr + k))) (← reg n))) else none
     | none => do some (.vg (.mov (← reg d) (← src L (.r n))))
   | .mov .d d x => do some (.vg (.mov32 (← reg d) (← src32 L x)))
   | .zero .q d => do some (.vg (.alu .xor (← reg d) (.reg (← reg d))))
@@ -179,8 +183,8 @@ def trans (L : Lay) : I → Option VI
   | .lea .d d a => do some (.vg (.lea32 (← reg d) (← adr a)))
   | .add .q d n x => do
     if d = n then
-      match slot d, x with
-      | some k, .r m => if L.arr + k < L.slots then some (.vg (.aluStore .add (spOp (L.base + 8 * (L.arr + k))) (← reg m))) else none
+      match slot L.up d, x with
+      | some k, .r m => if L.arr + k < L.slots + L.ups then some (.vg (.aluStore .add (spOp (L.at (L.arr + k))) (← reg m))) else none
       | some _, .i _ => none
       | none, x => some (.vg (.alu .add (← reg d) (← src L x)))
     else none
@@ -188,8 +192,8 @@ def trans (L : Lay) : I → Option VI
   | .subs d n x => do if d = n then some (.vg (.alu .sub (← reg d) (← src L x))) else none
   | .sub d n x => do
     if d = n then
-      match slot d, x with
-      | some k, .r m => if L.arr + k < L.slots then some (.vg (.aluStore .sub (spOp (L.base + 8 * (L.arr + k))) (← reg m))) else none
+      match slot L.up d, x with
+      | some k, .r m => if L.arr + k < L.slots + L.ups then some (.vg (.aluStore .sub (spOp (L.at (L.arr + k))) (← reg m))) else none
       | _, _ => none
     else none
   | .subs32 d n x => do if d = n then some (.vg (.alu32 .sub (← reg d) (← src L x))) else none
@@ -199,8 +203,8 @@ def trans (L : Lay) : I → Option VI
   | .shlb d k => do if 1 ≤ k ∧ k ≤ 7 then some (.vg (.shl8 (← reg d) k)) else none
   | .sar d n k => do if d = n ∧ 1 ≤ k ∧ k ≤ 63 then some (.vg (.shift .sar (← reg d) k)) else none
   | .ctz d n => do some (.vg (.bitScan .tzcnt (← reg d) (← reg n)))
-  | .inc .q d => match slot d with
-    | some k => if L.arr + k < L.slots then some (.vg (.incMem (spOp (L.base + 8 * (L.arr + k))))) else none
+  | .inc .q d => match slot L.up d with
+    | some k => if L.arr + k < L.slots + L.ups then some (.vg (.incMem (spOp (L.at (L.arr + k))))) else none
     | none => do some (.vg (.inc (← reg d)))
   | .inc .d d => do some (.vg (.inc32 (← reg d)))
   | .dec .q d => do some (.vg (.dec (← reg d)))
@@ -267,9 +271,9 @@ def trans (L : Lay) : I → Option VI
   | .vzero => if L.vec ≠ 0 then some (.vg (.vop .vzeroupper)) else none
   | .orq d n x => do
     if d = n then
-      match slot d, x with
-      | some k, .r m => if L.arr + k < L.slots then some (.vg (.aluStore .or (spOp (L.base + 8 * (L.arr + k))) (← reg m))) else none
-      | some k, .i i => if L.arr + k < L.slots ∧ i < 2147483648 then some (.vg (.orStoreImm (spOp (L.base + 8 * (L.arr + k))) (BitVec.ofNat 32 i))) else none
+      match slot L.up d, x with
+      | some k, .r m => if L.arr + k < L.slots + L.ups then some (.vg (.aluStore .or (spOp (L.at (L.arr + k))) (← reg m))) else none
+      | some k, .i i => if L.arr + k < L.slots + L.ups ∧ i < 2147483648 then some (.vg (.orStoreImm (spOp (L.at (L.arr + k))) (BitVec.ofNat 32 i))) else none
       | none, x => some (.vg (.alu .or (← reg d) (← src L x)))
     else none
   | .andi d n k => do if d = n ∧ Fits k then some (.vg (.alu .and (← reg d) (.imm (BitVec.ofNat 32 k)))) else none

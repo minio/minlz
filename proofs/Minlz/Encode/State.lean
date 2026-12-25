@@ -224,7 +224,7 @@ theorem MatchLen.call {f : MatchLen.Lab → L} (C : Emb (MatchLen.code a) code f
   have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, _, _⟩ := E
   refine C.call .start (fun h => nomatch h) s (P := fun v => Same keep (s.ren ρ.to) v ∧ v.m = s.m ∧
     At W s.m (W.slo + x) (W.slo + y) n v.r11 ∧ Cap 1 (n - v.r11) s.m (W.slo + x + v.r11) (W.slo + y + v.r11))
-    (MatchLen.run a _ h9 hsi h8 ⟨by omega, by omega, by omega, by omega, by omega, fun i hi => by omega⟩
+    (MatchLen.run a _ h9 hsi h8 ⟨fun a w _ _ => .inr (.inl (by omega)), fun a w _ _ => .inr (.inl (by omega)), by omega, by omega, by omega, fun i hi => by omega⟩
       fun t h1 h2 h3 h4 => ⟨h1, h2, h3, h4⟩) fun u ⟨h1, h2, h3, h4⟩ => ?_
   obtain ⟨b, g, d, m⟩ := H
   refine k u h1.ren h2 (m.at_eq h3 hx hy) h3.le fun j hj q => ?_
@@ -352,12 +352,6 @@ theorem _root_.Minlz.Asm.Run.sldlo {Lab} {code : Lab → List (Ln Lab)} {Q c} {s
   have q := h.le (x := s.ea a - W.slo) (k := k) (by omega)
   rw [Nat.add_sub_cancel' ha] at q
   exact .i (.inr (by omega)) (by dsimp only [next]; rw [q]; exact g)
-/-- One of two registers. -/
-theorem _root_.Minlz.Asm.Run.sel {Lab} {code : Lab → List (Ln Lab)} {Q c} {s : St} {q : Cond} {z : Sz} {d n m : R} {b : Bool} (h : holds s q = some b)
-    (g : ∀ v, (b = true ∧ v = z.opd (s.get n)) ∨ (b = false ∧ v = z.opd (s.get m)) → Run code W Q c (s.set d v)) :
-    Run code W Q (.i (.csel q z d n m) :: c) s := by
-  refine .i (by dsimp only [ok]; rw [h]; exact Option.some_ne_none _) (g _ ?_)
-  rw [h]; cases b <;> simp
 theorem _root_.Minlz.Asm.Run.scmp {Lab} {code : Lab → List (Ln Lab)} {Q c} {s : St} {k : Nat} {d : R} {a : Adr} (E : Env W src w N) (H : Blk W src w N s.m B D e last)
     (ha : W.slo ≤ s.ea a) (hx : s.ea a + k ≤ W.slo + src.length)
     (g : Run code W Q c (s.fl (some (decide (s.get d % 256 ^ k = le (at' src) (s.ea a - W.slo) k)))

@@ -4,7 +4,7 @@ namespace Minlz.Simd.AVX512
 open Minlz.Asm Minlz.AMD64
 set_option maxHeartbeats 1000000
 set_option linter.unusedSimpArgs false
-variable {q : Par} {m0 m : Nat → Byte} {Q : St → Prop} {p : Pos} {f d mn tk cl : Bool} {e : Esc} {F : Pos} {x o t X w : Nat} {s : St}
+variable {q : Par} {m0 m : Nat → Byte} {Q : St → Prop} {p : Pos} {f d mn tk cl : Bool} {e : Esc} {ρ : Bool} {F : Pos} {x o t X w : Nat} {s : St}
 
 /-- `w` bytes are written of the literals of an operation at `p`; `x` is in the register for their number, `o` in the one for the offset, and if `tk`, `t` in the one for the token. -/
 structure LitB (d mn tk : Bool) (q : Par) (p : Pos) (m : Nat → Byte) (x o t X w : Nat) (s : St) : Prop where
@@ -31,13 +31,13 @@ theorem lit_src (E : Env q.W q.A q.N F) (H : q.A.Has m0 q.c) (k1 : Kept q.W m0 m
   [.i (.saved (LR d false)), .i (.ld 1 .r11 (a1 (LR d false))), .i (.inc .q (LR d false)), .i (.result (.r (LR d false))), .i (.lea .q (LR d false) (a1 .r11 33)),
    .i (.lea .q .r12 (a1 .dx 32)), .i (.lea .q .r13 (a1 .di 32))] ++ two (a1 .r12 ·) (a2 .cx .r13 ·)
   [.i (.subs .r11 .r11 (.i 63)), .jcc .be (cq cl .litback), .i (.add .q .r12 .r12 (.i 64)), .i (.add .q .r13 .r13 (.i 64)), .jmp (cq cl .litloop)]
-theorem code_litF : ∀ f d cl, code f d .few (cq cl .litlong) = litlongF d cl ∧ code f d .few (cq cl .litloop) = litloopF cl := by
-  intro f d cl; cases f <;> cases d <;> cases cl <;> exact ⟨rfl, rfl⟩
+theorem code_litF : ∀ ρ f d cl, code ρ f d .few (cq cl .litlong) = litlongF d cl ∧ code ρ f d .few (cq cl .litloop) = litloopF cl := by
+  intro ρ f d cl; cases ρ <;> cases f <;> cases d <;> cases cl <;> exact ⟨rfl, rfl⟩
 
 theorem litlongF_ok (E : Env q.W q.A q.N F) (H : q.A.Has m0 q.c) (k1 : Kept q.W m0 m) (h1 : p.lit + (33 + (q.c.esc p.esc).toNat) ≤ F.lit) (h2 : p.len + (33 + (q.c.esc p.esc).toNat) ≤ F.len)
     (h3 : p.esc < F.esc) (B : LitB d false true q p m 33 o t p.esc 32 s)
-    (g : ∀ u, LitB d false true q p m (33 + (q.c.esc p.esc).toNat) o t (p.esc + 1) (33 + (q.c.esc p.esc).toNat) u → Asm.Run (code f d .few) q.W Q (code f d .few (cq cl .litback)) u) :
-    Asm.Run (code f d .few) q.W Q (code f d .few (cq cl .litlong)) s := by
+    (g : ∀ u, LitB d false true q p m (33 + (q.c.esc p.esc).toNat) o t (p.esc + 1) (33 + (q.c.esc p.esc).toNat) u → Asm.Run (code ρ f d .few) q.W Q (code ρ f d .few (cq cl .litback)) u) :
+    Asm.Run (code ρ f d .few) q.W Q (code ρ f d .few (cq cl .litlong)) s := by
   have top := E.top; have room := E.room
   have bl := E.bnd (E.lit (q.A.lit + F.lit) 64 (by omega) (by omega)) (by decide)
   have ge := E.esc (q.A.esc + p.esc) 1 (by omega) (by omega)
@@ -45,11 +45,11 @@ theorem litlongF_ok (E : Env q.W q.A q.N F) (H : q.A.Has m0 q.c) (k1 : Kept q.W 
   have b1 := (q.c.esc p.esc).isLt
   have src := @lit_src q m0 m p F E H k1 True
   generalize hb : (q.c.esc p.esc).toNat = b at *
-  have L := rounds (code' := code f d .few) (W := q.W) (Q := Q) (l := cq cl .litloop) (l' := cq cl .litback) (fun j s => LitB d false true q p m (33 + b) o t (p.esc + 1) (96 + 64 * j) s ∧
+  have L := rounds (code' := code ρ f d .few) (W := q.W) (Q := Q) (l := cq cl .litloop) (l' := cq cl .litback) (fun j s => LitB d false true q p m (33 + b) o t (p.esc + 1) (96 + 64 * j) s ∧
     (j < b / 64 → s.r11 = b - 63 - 64 * j) ∧ s.r12 = q.A.lit + p.lit + (96 + 64 * j) ∧ s.r13 = p.len + (96 + 64 * j)) (b / 64) (fun j s hj ⟨⟨R, lr, or, mr, P⟩, h11, h12, h13⟩ g => ?_)
     (fun u ⟨⟨R, lr, or, mr, P⟩, _⟩ => g u ⟨R, lr, or, mr, P.to (by omega)⟩)
   rotate_left
-  · rw [(code_litF f d cl).2]
+  · rw [(code_litF ρ f d cl).2]
     have cx := R.cx
     have h11 := h11 hj
     refine mv_ok (S := q.A.lit + p.lit + (96 + 64 * j)) (D' := q.W.lo + p.len + (96 + 64 * j)) (g := 32) (by ad) (by ad) (by decide) (by decide) (.inr (.inr (E.lit _ _ (by omega) (by omega)))) P (by omega) (by omega) (by omega) (by omega)
@@ -62,7 +62,7 @@ theorem litlongF_ok (E : Env q.W q.A q.N F) (H : q.A.Has m0 q.c) (k1 : Kept q.W 
     · rw [ite_eq_right (by omega)] at g
       exact .jmp (g _ ⟨⟨R.z13.z13, by cases d <;> exact lr, by cases d <;> exact or, by cases d <;> exact mr, P.to (by omega)⟩, fun _ => by og, by og, by og⟩)
   obtain ⟨R, lr, or, mr, P⟩ := B
-  rw [(code_litF f d cl).1]
+  rw [(code_litF ρ f d cl).1]
   have ⟨ax, bx, cx, dx, di, ix', si, f4, g0, g2, g3, g4, g5, rt, C, hl, arr, len⟩ := R
   simp only [Bool.false_eq_true, ite_false] at rt
   cases d <;>
@@ -87,20 +87,20 @@ theorem litlongF_ok (E : Env q.W q.A q.N F) (H : q.A.Has m0 q.c) (k1 : Kept q.W 
   [.i (.add .q (SL f d) (SL f d) (.i 64)), .i (.add .q (DL f d) (DL f d) (.i 64)), .i (.dec .q (CL f d)), .jcc .ne (cq cl .litloop), .jmp (cq cl .litback)]
 @[reducible] def litlongM (f d cl : Bool) : L :=
   [.i (.lea .q (CL f d) ⟨LR d true, none, 0, 1, .x1⟩), .i (.shr .q (CL f d) (CL f d) 6), .i (.lea .q (SL f d) (a1 .dx 64)), .i (.lea .q (DL f d) (a1 .di 64)), .jmp (cq cl .litloop)]
-theorem code_litM : ∀ f d cl, code f d .many (cq cl .litlong) = litlongM f d cl ∧ code f d .many (cq cl .litloop) = litloopM f d cl := by
-  intro f d cl; cases f <;> cases d <;> cases cl <;> exact ⟨rfl, rfl⟩
+theorem code_litM : ∀ ρ f d cl, code ρ f d .many (cq cl .litlong) = litlongM f d cl ∧ code ρ f d .many (cq cl .litloop) = litloopM f d cl := by
+  intro ρ f d cl; cases ρ <;> cases f <;> cases d <;> cases cl <;> exact ⟨rfl, rfl⟩
 
 theorem litlongM_ok (E : Env q.W q.A q.N F) (H : q.A.Has m0 q.c) (k1 : Kept q.W m0 m) (h1 : p.lit + x ≤ F.lit) (h2 : p.len + x ≤ F.len) (hx : 64 < x) (B : LitB d true (f && d) q p m x o t X 64 s)
-    (g : ∀ u, LitB d true (f && d) q p m x o t X x u → Asm.Run (code f d .many) q.W Q (code f d .many (cq cl .litback)) u) :
-    Asm.Run (code f d .many) q.W Q (code f d .many (cq cl .litlong)) s := by
+    (g : ∀ u, LitB d true (f && d) q p m x o t X x u → Asm.Run (code ρ f d .many) q.W Q (code ρ f d .many (cq cl .litback)) u) :
+    Asm.Run (code ρ f d .many) q.W Q (code ρ f d .many (cq cl .litlong)) s := by
   have top := E.top; have room := E.room
   have bl := E.bnd (E.lit (q.A.lit + F.lit) 64 (by omega) (by omega)) (by decide)
   have src := @lit_src q m0 m p F E H k1 True
-  have L := rounds (code' := code f d .many) (W := q.W) (Q := Q) (l := cq cl .litloop) (l' := cq cl .litback) (fun j s => LitB d true (f && d) q p m x o t X (64 + 64 * j) s ∧
+  have L := rounds (code' := code ρ f d .many) (W := q.W) (Q := Q) (l := cq cl .litloop) (l' := cq cl .litback) (fun j s => LitB d true (f && d) q p m x o t X (64 + 64 * j) s ∧
     s.get (CL f d) = (x - 1) / 64 - j ∧ s.get (SL f d) = q.A.lit + p.lit + (64 + 64 * j) ∧ s.get (DL f d) = p.len + (64 + 64 * j)) ((x - 1) / 64) (fun j s hj ⟨⟨R, lr, or, mr, P⟩, h11, h12, h13⟩ g => ?_)
     (fun u ⟨⟨R, lr, or, mr, P⟩, _⟩ => g u ⟨R, lr, or, mr, P.to (by omega)⟩)
   rotate_left
-  · rw [(code_litM f d cl).2]
+  · rw [(code_litM ρ f d cl).2]
     have cx := R.cx
     cases f <;> cases d <;>
     · rn
@@ -112,7 +112,7 @@ theorem litlongM_ok (E : Env q.W q.A q.N F) (H : q.A.Has m0 q.c) (k1 : Kept q.W 
       · rw [ite_eq_right (by omega)] at g
         exact .jmp (g _ ⟨⟨R.z13, lr, or, by first | exact mr | (intro h; cases h; done), P.to (by omega)⟩, by og, by og, by og⟩)
   obtain ⟨R, lr, or, mr, P⟩ := B
-  rw [(code_litM f d cl).1]
+  rw [(code_litM ρ f d cl).1]
   have dx := R.dx; have di := R.di
   cases f <;> cases d <;>
   · rn

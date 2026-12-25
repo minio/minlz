@@ -1163,7 +1163,7 @@ def Kept (v t : State) : Prop := t.sp = v.sp ∧ t.gpr .x28 = v.gpr .x28 ∧ t.g
 
 /-- **A run of the proof's machine is one of Verified Garbage's.** Both start with what `X` and `mr` say of the memory. -/
 theorem run_vg {Lab : Type} {code : Lab → List (Ln Lab)} (all : Whole L code) {l : Lab} {Q : St → Prop} {v : State} {rt : Nat} {sl : Nat → Nat}
-    (hP : v.sp.toNat + L.sp = P) (X : Fixed W L P v.rd v.wr) (mr : MRel W L P v.mem (flat v.mem) rt sl)
+    (hu : L.ups = 0) (hP : v.sp.toNat + L.sp = P) (X : Fixed W L P v.rd v.wr) (mr : MRel W L P v.mem (flat v.mem) rt sl)
     (gl : ∀ k n, L.sym k = some n → (v.syms n).toNat = W.glob k)
     (r : Run code W Q (code l) (absSt v rt (sl 0) (sl (L.slots - 1)))) :
     VRun exec eval (vcode L code) (fun t => ∃ u sl, Q u ∧ MRel W L P t.mem u.m u.rt sl ∧ Kept v t) (vcode L code l) v := by
@@ -1176,7 +1176,7 @@ theorem run_vg {Lab : Type} {code : Lab → List (Ln Lab)} (all : Whole L code) 
         · next e => rw [e]
         · split
           · next e => rw [e]
-          · exact (mr.slot k hk).symm, yes rfl, yes' (by simp [absSt]), fun _ q => (by cases q),
+          · exact (mr.slot k (by omega)).symm, yes rfl, yes' (by simp [absSt]), fun _ q => (by cases q),
       hP, ⟨rfl, rfl, rfl, fun _ _ _ => rfl⟩, rfl⟩
   exact (Run.link (R := Rel W L P v) (fun h o t => sims X gl h o t) (fun h e t => csim h e t) all r h (all _)).mono
     fun t ⟨u, q, g⟩ => ⟨u, _, q, g.mr, g.k.2.2.1, g.k.2.2.2 _ (fun r hr => by have := un_reg hr; simp at this) (by decide),

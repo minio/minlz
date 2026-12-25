@@ -140,7 +140,7 @@ theorem Pre.fixed (p : Pre mem rd wr fr low P a tabs) (ok : (lay slots sp vec sy
   dsimp only at t1 t2
   refine ⟨ok, ⟨dhi, t1, ahi⟩, by simp only [lay]; omega, by rw [hl]; exact plo, fun _ => ?_, ?_, ?_, fun _ => ?_, fun _ => ?_,
     fun h => ?_, by rw [hl]; simp only [lay]; omega, by rw [hl]; simp only [lay]; omega, fun _ => by rw [hl]; simp only [lay]; omega, ?_,
-    fun h => absurd h (Nat.lt_irrefl 0), fun h => absurd h (by simp [lay]), rfl⟩
+    fun h => absurd h (Nat.lt_irrefl 0), fun h => absurd h (by simp [lay]), rfl, fun h => absurd h (Nat.lt_irrefl 0), ⟨Nat.zero_le _, .inl (Nat.zero_le _)⟩⟩
   · rw [hr]; exact List.mem_append_left _ (List.mem_map.2 ⟨_, m1, by simp⟩)
   · rw [hr]; exact List.mem_append_right _ (by simp [lay])
   · rw [hw]; simp
@@ -155,7 +155,7 @@ theorem Pre.fixed (p : Pre mem rd wr fr low P a tabs) (ok : (lay slots sp vec sy
 theorem Pre.mrel (p : Pre mem rd wr fr low P a tabs) (hl : (lay slots sp vec sym).low = low) :
     MRel (world mem P a tabs) (lay slots sp vec sym) P.toNat mem (flat mem) (mem.read (P + 8) 8).toNat fun k => (mem.read (BitVec.ofNat 64 (P.toNat - low + 8 * k)) 8).toNat := by
   have phi := p.phi
-  refine ⟨fun x _ _ => by simp [flat], fun g hg => ?_, ?_, fun k hk => by rw [hl]⟩
+  refine ⟨fun x _ _ _ => by simp [flat], fun g hg => ?_, ?_, fun k hk => by rw [hl], fun _ h => absurd h (Nat.not_lt_zero _)⟩
   · cases g
     case p k => rfl
     all_goals exact absurd hg.2.2 (by simp [lay])

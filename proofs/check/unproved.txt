@@ -1,9 +1,4 @@
 # Assembly functions that have no proof. check.py fails if one is neither proved nor here.
-amd64 emitCopy
-amd64 emitCopyLits2
-amd64 emitCopyLits3
-amd64 emitLiteral
-amd64 emitRepeat
 amd64 encodeBetterBlockDictA5Asm
 amd64 encodeBetterBlockDictA5Asm2MB
 amd64 encodeBetterBlockDictA5Asm512K
@@ -42,17 +37,10 @@ amd64 encodeBlockSIMDPhrasesAsm
 amd64 encodeBlockSIMDPhrasesAsm64K
 amd64 encodeFastBlockSIMDPhrasesAsm
 amd64 encodeFastBlockSIMDPhrasesAsm64K
-amd64 matchLen
 amd64 packBitsAVX2
 amd64 packBitsSSE2
 amd64 simdEntStatsAVX2
 amd64 simdEntStatsAVX512
-amd64 simdExecAVX512
-amd64 simdExecAVX512Esc
-amd64 simdExecAVX512NoEsc
-amd64 simdExecDeltaAVX512
-amd64 simdExecDeltaAVX512Esc
-amd64 simdExecDeltaAVX512NoEsc
 amd64 simdExecEntAVX2
 amd64 simdExecEntAVX512
 amd64 simdExecEntDeltaAVX2
@@ -61,12 +49,6 @@ amd64 simdExecEntFlatAVX2
 amd64 simdExecEntFlatAVX512
 amd64 simdExecEntFlatDeltaAVX2
 amd64 simdExecEntFlatDeltaAVX512
-amd64 simdExecFlatAVX512
-amd64 simdExecFlatAVX512Esc
-amd64 simdExecFlatAVX512NoEsc
-amd64 simdExecFlatDeltaAVX512
-amd64 simdExecFlatDeltaAVX512Esc
-amd64 simdExecFlatDeltaAVX512NoEsc
 amd64 simdExecRelocAVX2
 amd64 simdExecRelocDeltaAVX2
 amd64 simdExecRelocFlatAVX2

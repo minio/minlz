@@ -149,9 +149,9 @@ theorem Pre.fixed {vec : Nat} (hv : vec = 16 ∨ vec = 32 ∨ vec = 0) (p : Pre 
   have w : (⟨BitVec.ofNat 64 c.toNat, c.toNat + 264 - c.toNat⟩ : Region) ∈ wr := by rw [p.wr]; simp
   exact ⟨⟨by simp [lay], by simp [lay], by simp [lay, Lay.low], by simp [lay], hv, Nat.zero_le _⟩, ⟨chi, bhi, by simp [world]⟩, by simp only [lay]; omega, by simp [lay, Lay.low], fun _ => by rw [p.rd]; simp [world], by rw [p.rd]; simp [lay], w,
     fun h => absurd h (by simp [world]), fun h => absurd h (by simp [lay]), fun h => absurd h (by simp [lay]), by simp only [lay, Lay.low, world, ite_true]; omega, by simp only [lay, Lay.low, world, ite_true]; omega,
-    fun h => absurd h (by simp [world]), fun _ _ h => h.elim, fun _ => ⟨w, chi, by simp only [lay, Lay.low, world, ite_true]; omega⟩, fun h => absurd h (by simp [lay]), rfl⟩
+    fun h => absurd h (by simp [world]), fun _ _ h => h.elim, fun _ => ⟨w, chi, by simp only [lay, Lay.low, world, ite_true]; omega⟩, fun h => absurd h (by simp [lay]), rfl, fun h => absurd h (Nat.lt_irrefl 0), ⟨Nat.zero_le _, .inl (Nat.zero_le _)⟩⟩
 theorem Pre.mrel {vec : Nat} (p : Pre g mem rd wr P c b len) : MRel (world P c b len) (lay vec) P.toNat mem (flat mem) (mem.read (BitVec.ofNat 64 (P.toNat + 8)) 8).toNat fun _ => 0 := by
-  refine ⟨fun x _ _ => by simp [flat], fun g hg => ?_, rfl, fun k hk => by simp [lay] at hk⟩
+  refine ⟨fun x _ _ _ => by simp [flat], fun g hg => ?_, rfl, fun k hk => by simp [lay] at hk, fun _ h => absurd h (Nat.not_lt_zero _)⟩
   cases g
   case p k =>
     obtain rfl : k = 0 := by have := hg.1; simp only [lay, Arg.off] at this; omega

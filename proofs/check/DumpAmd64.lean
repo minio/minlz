@@ -1,5 +1,6 @@
 import Minlz.AMD64.Decode
 import Minlz.AMD64.Encode
+import Minlz.AMD64.Helpers
 import Minlz.AMD64.Simd512
 import Minlz.AMD64.SimdEncode
 import Minlz.AMD64.Count
@@ -83,7 +84,17 @@ open Minlz.Simd.AVX512 in
   for (f, flat) in [("", false), ("Flat", true)] do
     for (d, delta) in [("", false), ("Delta", true)] do
       for (e, esc) in [("", Esc.few), ("NoEsc", .no), ("Esc", .many)] do
-        dump s!"simdRun{f}{d}AVX512{e}" reprStr (Lab.all.filter fun l => !(code flat delta esc l).isEmpty) (runLay512 esc) (code flat delta esc)
+        let c run := (Lab.all.filter fun l => !(code run flat delta esc l).isEmpty, code run flat delta esc)
+        dump s!"simdExec{f}{d}AVX512{e}" reprStr (c false).1 (execLay512 (Minlz.Listing.call flat delta (some 0)) esc) (c false).2
+        dump s!"simdRun{f}{d}AVX512{e}" reprStr (c true).1 (runLay512 esc) (c true).2
+open Minlz.Encode.Helper in
+#eval do
+  dump "emitLiteral" reprStr EmitLiteral.Lab.all (helpLay 6) EmitLiteral.code
+  dump "emitRepeat" reprStr EmitRepeat.Lab.all (helpLay 4) EmitRepeat.code
+  dump "emitCopy" reprStr EmitCopy.Lab.all (helpLay 5) EmitCopy.code
+  dump "emitCopyLits2" reprStr EmitCopyLits2.Lab.all (helpLay 8) EmitCopyLits2.code
+  dump "emitCopyLits3" reprStr EmitCopyLits3.Lab.all (helpLay 8) EmitCopyLits3.code
+  dump "matchLen" reprStr MatchLen.Lab.all (helpLay 6) MatchLen.code
 #eval dump "internal/pivco/kernel.execAVX2Asm" reprStr Minlz.Huffman.AMD64.Lab.all huffLay Minlz.Huffman.AMD64.code
 #eval dump "internal/pivco/kernel.execAVX512Asm" reprStr Minlz.Huffman.AVX512.Lab.all huffLay512 Minlz.Huffman.AVX512.code
 open Minlz.Huffman Minlz.Huffman.AMD64 in

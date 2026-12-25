@@ -31,5 +31,5 @@ def counts {L : Type} (p : String → (L → String) → List L → Lay → (L �
 def records {L : Type} (p : String → (L → String) → List L → Lay → (L → List (Ln L)) → IO Unit) (k : String) (w : L → String) (ls : List L) (vec : Nat) (c : Simd.Part → L → List (Ln L)) : IO Unit := do
   for (f, g) in [("Tok", Simd.Part.tok), ("LL", .ll), ("Offc", .off), ("Esc", .esc)] do p s!"simdCount{f}{k}" w (ls.filter fun l => !(c g l).isEmpty) (Simd.Count.Record.lay vec) (c g)
 /-- Any call of a SIMD loop: the listing depends only on which loop it is. -/
-def call (flat delta : Bool) : Simd.Call := ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, flat, delta⟩
+def call (flat delta : Bool) (nraw : Option Nat := none) : Simd.Call := ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, flat, delta, nraw⟩
 end Minlz.Listing

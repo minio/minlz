@@ -29,18 +29,18 @@ theorem Tables.tabs {mem : Mem} {off pat P dst st : Addr} {dlen : Nat} {src x : 
     fun h => tab_ro (b := (pat, 1056)) rfl h
   refine ⟨fun _ _ => r0 (by omega), (rd 0).trans T.1, fun s x y => (rd _).trans (T.2.1 s (by omega) x), fun _ _ => r1 (by omega), fun r j hr hj => ?_⟩
   rw [Nat.add_assoc, tab_byte (b := (pat, 1056)) rfl]; exact T.2.2 r (by omega) j hj
-theorem simd_all (a : Call) (d : Bool) : link.Whole (lay a 8 16 simdSym) (Simd.ARM64.code false a.flat d) := by
-  simp only [lay, Call.size]
+theorem simd_all (a : Call) (d : Bool) (hn : a.nraw = none) : link.Whole (lay a 8 16 simdSym) (Simd.ARM64.code false a.flat d) := by
+  simp only [lay, Call.size, Call.more, hn, Option.isSome_none, Bool.false_eq_true, ite_false, Nat.add_zero]
   generalize a.flat = f
   intro l; cases f <;> cases d <;> cases l <;> first | decide +kernel | (next o => cases o <;> first | decide +kernel | (next i => revert i; decide +kernel))
 
 /-- **minlz's batched NEON loops for SIMD blocks are right on Verified Garbage's machine.** From any state that `Pre` and `Tables` allow, a
 loop returns, no instruction having faulted, and there `Done` holds. There is no frame, so the arguments begin at 8(SP). -/
 theorem simdExecBatch_vg (v : cpu.State) (a : Call) (p : Pre v.mem v.rd v.wr (cpu.sp v + 8) a [(v.syms "simdOffTabNEON", 2048), (v.syms "simdPermTabNEON", 1056)])
-    (T : Tables v.mem (v.syms "simdOffTabNEON") (v.syms "simdPermTabNEON")) (hsp : (cpu.sp v).toNat + 8 < 2 ^ 64) :
+    (T : Tables v.mem (v.syms "simdOffTabNEON") (v.syms "simdPermTabNEON")) (hn : a.nraw = none) (hsp : (cpu.sp v).toNat + 8 < 2 ^ 64) :
     cpu.Runs (lay a 8 16 simdSym) (Simd.ARM64.code false a.flat a.delta) (fun t => Done v.mem (cpu.mem t) (cpu.sp v + 8) a ∧ cpu.Kept v t) .entry v :=
-  p.runs link (simd_all a _) hsp (fun | 0, _, h => by cases h; rfl | 1, _, h => by cases h; rfl)
-    (Simd.ARM64.run p.env (has a v.mem) T.tabs p.args p.sound' rfl rfl ⟨rfl, rfl, rfl⟩ rfl p.bit p.st)
+  p.runs link (simd_all a _ hn) hsp (fun | 0, _, h => by cases h; rfl | 1, _, h => by cases h; rfl)
+    (Simd.ARM64.run p.env (has a v.mem) T.tabs (p.args hn) p.sound' rfl rfl ⟨rfl, rfl, rfl⟩ rfl p.bit p.st)
 #print axioms simdExecBatch_vg
 
 theorem run_all (f d : Bool) : link.Whole (Run.lay 0 8 16 simdSym) (Simd.ARM64.code true f d) := by
