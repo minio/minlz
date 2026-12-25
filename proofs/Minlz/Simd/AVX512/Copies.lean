@@ -65,6 +65,7 @@ macro "og" : tactic => `(tactic| ((try dsimp only [St.get, ix, LR, OR, MR, BR, T
   | true, .loop => .c_loop | true, .check => .c_check | true, .pattern => .c_pattern | true, .litback => .c_litback | true, .next => .c_next | true, .litlong => .c_litlong
   | true, .litloop => .c_litloop | true, .long => .c_long | true, .longok => .c_longok | true, .longloop => .c_longloop | true, .slow => .c_slow | true, .slowlong => .c_slowlong
   | true, .slowloop => .c_slowloop | true, .dadd => .c_dadd | true, .dpattern => .c_dpattern | true, .raised => .c_raised | true, .raise => .c_raise | true, .raiseml => .c_raiseml
+  | true, .stop => .c_stop | true, .longlooplast => .c_longlooplast | true, .slowlooplast => .c_slowlooplast
   | true, l => l
 theorem loopl_eq (cl) : loopl cl = cq cl .loop := by cases cl <;> rfl
 

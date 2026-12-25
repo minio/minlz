@@ -59,10 +59,11 @@ theorem std_zxbw : std.zxbw = zx 16 := (rfl)
 theorem std_extract (len n : Nat) (x : BV) : std.extract len n x = (el len x n).setWidth 512 := (rfl)
 theorem std_shufd : std.shufd = AMD64.shufd := (rfl)
 theorem std_zero : std.zero = 0 := (rfl)
+theorem std_other : std.other = Zf.op := (rfl)
 end
 /-- What the names stand for. -/
 macro "names" "at" h:ident : tactic => `(tactic| simp only [std_bin, std_shi, std_pick, std_shufb, std_permb, std_permd, std_sadbw, std_permi2d, std_ternlog, std_align, std_zxbd, std_zxbw,
-  std_extract, std_shufd, std_zero] at $h:ident)
+  std_extract, std_shufd, std_zero, std_other] at $h:ident)
 
 /-- An instruction that has only vectors and a mask for operands. -/
 structure V where
@@ -138,39 +139,47 @@ theorem Const.base {fl : Bool} {g : Nat} {z z' : Fin 32 → BitVec 512} (h : Con
     subst this; rfl
 
 /-! ### The positions of the raw bits -/
-/-- From the symbols: how many raw bits each has, and their sums. -/
+/-- From the symbols: how many raw bits each has. -/
+def bitsI (fl : Bool) : List V := [⟨.shi .srlw 3, v fl 15, v fl 13, 0, 0⟩, ⟨.bin .andd 512, v fl 15, v fl 15, 5, 0⟩, ⟨.bin .subusb 512, v fl 14, v fl 15, 3, 0⟩]
+/-- And their sums. -/
 def sumsI (fl : Bool) : List V :=
-  [⟨.shi .srlw 3, v fl 15, v fl 13, 0, 0⟩, ⟨.bin .andd 512, v fl 15, v fl 15, 5, 0⟩, ⟨.bin .subusb 512, v fl 14, v fl 15, 3, 0⟩, ⟨.mov, v fl 15, v fl 14, 0, 0⟩,
+  [⟨.mov, v fl 15, v fl 14, 0, 0⟩,
    ⟨.shi .sllq 8, v fl 18, v fl 15, 0, 0⟩, ⟨.bin .addb 512, v fl 15, v fl 15, v fl 18, 0⟩, ⟨.shi .sllq 16, v fl 18, v fl 15, 0, 0⟩, ⟨.bin .addb 512, v fl 15, v fl 15, v fl 18, 0⟩,
    ⟨.shi .sllq 32, v fl 18, v fl 15, 0, 0⟩, ⟨.bin .addb 512, v fl 15, v fl 15, v fl 18, 0⟩, ⟨.bin .subb 512, v fl 15, v fl 15, v fl 14, 0⟩, ⟨.sadbw, v fl 16, v fl 14, 1, 0⟩,
    ⟨.mov, v fl 19, v fl 16, 0, 0⟩, ⟨.align 64 7, v fl 18, v fl 19, 1, 0⟩, ⟨.bin .addq 512, v fl 19, v fl 19, v fl 18, 0⟩, ⟨.align 64 6, v fl 18, v fl 19, 1, 0⟩,
    ⟨.bin .addq 512, v fl 19, v fl 19, v fl 18, 0⟩, ⟨.align 64 4, v fl 18, v fl 19, 1, 0⟩, ⟨.bin .addq 512, v fl 19, v fl 19, v fl 18, 0⟩, ⟨.bin .subq 512, v fl 16, v fl 19, v fl 16, 0⟩]
 theorem sadbw_comm (x y : BitVec 512) : sadbw x y = sadbw y x := by
   simp only [sadbw]; congr 1; funext i; congr 2; refine List.map_congr_left fun j _ => ?_; omega
-theorem sums_ok {fl : Bool} {z : Zs} {f : Nat → Nat} (C : Const fl z.z) (h : Has 8 64 (z.z (v fl 13)) f) (hf : ∀ i, i < 64 → f i < 176) : let z' := runs (sumsI fl) z
-    Has 8 64 (z'.z (v fl 14)) (fun i => symBits (f i)) ∧ Has 8 64 (z'.z (v fl 15)) (fun j => sum (fun i => symBits (f (j / 8 * 8 + i))) (j % 8)) ∧
-    Has 64 8 (z'.z (v fl 16)) (fun i => sum (fun i => symBits (f i)) (8 * i)) ∧ Has 64 8 (z'.z (v fl 19)) (fun i => sum (fun i => symBits (f i)) (8 * (i + 1))) := by
-  intro z'
-  have key : ∀ O : Ops, let z' := runsO O (sumsI fl) z; let b := O.bin .subusb 512 (O.bin .andd 512 (O.shi .srlw (z.z (v fl 13)) 3) (z.z 5)) (z.z 3)
-      let a := O.bin .addb 512 b (O.shi .sllq b 8); let a2 := O.bin .addb 512 a (O.shi .sllq a 16); let q := O.sadbw b (z.z 1)
-      let c := O.bin .addq 512 q (O.align 64 7 q (z.z 1)); let c2 := O.bin .addq 512 c (O.align 64 6 c (z.z 1)); let c3 := O.bin .addq 512 c2 (O.align 64 4 c2 (z.z 1))
-      z'.z (v fl 14) = b ∧ z'.z (v fl 15) = O.bin .subb 512 (O.bin .addb 512 a2 (O.shi .sllq a2 32)) b ∧ z'.z (v fl 19) = c3 ∧ z'.z (v fl 16) = O.bin .subq 512 c3 q := by
-    intro O; cases fl <;> exact ⟨rfl, rfl, rfl, rfl⟩
+theorem bits_ok {fl : Bool} {z : Zs} {f : Nat → Nat} (C : Const fl z.z) (h : Has 8 64 (z.z (v fl 13)) f) (hf : ∀ i, i < 64 → f i < 176) :
+    Has 8 64 ((runs (bitsI fl) z).z (v fl 14)) fun i => symBits (f i) := by
+  have key : ∀ O : Ops, (runsO O (bitsI fl) z).z (v fl 14) = O.bin .subusb 512 (O.bin .andd 512 (O.shi .srlw (z.z (v fl 13)) 3) (z.z 5)) (z.z 3) := by
+    intro O; cases fl <;> rfl
   have key := key std
   names at key
-  obtain ⟨k14, k15, k19, k16⟩ := key
   have h1 := nbits_ok C.z5 C.z3 h hf
-  rw [nbits] at h1
-  generalize bin .subusb 512 (bin .andd 512 (shi .srlw (z.z (v fl 13)) 3) (z.z 5)) (z.z 3) = b at *
+  rw [nbits, ← key] at h1; exact h1
+theorem sums_ok {fl : Bool} {z : Zs} {f : Nat → Nat} (C : Const fl z.z) (h1 : Has 8 64 (z.z (v fl 14)) f) (hf : ∀ i, i < 64 → f i ≤ 20) : let z' := runs (sumsI fl) z
+    Has 8 64 (z'.z (v fl 15)) (fun j => sum (fun i => f (j / 8 * 8 + i)) (j % 8)) ∧
+    Has 64 8 (z'.z (v fl 16)) (fun i => sum f (8 * i)) ∧ Has 64 8 (z'.z (v fl 19)) (fun i => sum f (8 * (i + 1))) := by
+  intro z'
+  have key : ∀ O : Ops, let z' := runsO O (sumsI fl) z; let b := z.z (v fl 14)
+      let a := O.bin .addb 512 b (O.shi .sllq b 8); let a2 := O.bin .addb 512 a (O.shi .sllq a 16); let q := O.sadbw b (z.z 1)
+      let c := O.bin .addq 512 q (O.align 64 7 q (z.z 1)); let c2 := O.bin .addq 512 c (O.align 64 6 c (z.z 1)); let c3 := O.bin .addq 512 c2 (O.align 64 4 c2 (z.z 1))
+      z'.z (v fl 15) = O.bin .subb 512 (O.bin .addb 512 a2 (O.shi .sllq a2 32)) b ∧ z'.z (v fl 19) = c3 ∧ z'.z (v fl 16) = O.bin .subq 512 c3 q := by
+    intro O; cases fl <;> exact ⟨rfl, rfl, rfl⟩
+  have key := key std
+  names at key
+  obtain ⟨k15, k19, k16⟩ := key
+  generalize z.z (v fl 14) = b at *
   have h2 := sums8 h1
-  have h3 := sadbw_sum C.z1 h1 fun j hj => by have := symBits_le (hf j hj); omega
+  have h3 := sadbw_sum C.z1 h1 fun j hj => by have := hf j hj; omega
   rw [sadbw_comm] at h3
   generalize sadbw b (z.z 1) = q at *
   have h4 := sums64 C.z1 h3
   dsimp only at h2 h4
   rw [← k15] at h2; rw [← k19] at h4 k16
-  have h4 := h4.congr fun i _ => (sum_rows (fun i => symBits (f i)) 8 (i + 1)).symm
-  refine ⟨k14 ▸ h1, h2, fun i hi => ?_, h4⟩
+  have h4 := h4.congr fun i _ => (sum_rows f 8 (i + 1)).symm
+  refine ⟨h2, fun i hi => ?_, h4⟩
   rw [k16, el_bin (w := 64) (n := 8) rfl rfl (by decide) hi, h4 i hi, h3 i hi]
   show _ - _ = _
   dsimp only
@@ -239,30 +248,38 @@ theorem parts_ok {fl : Bool} {g : Nat} {z : Zs} (hg : g < 4) : let z' := runs (p
   simp only [e, e'] at key
   exact key
 
-/-- From there, and 64 bytes of raw bits, to the offsets, and to the largest so far. -/
-def coreI (fl : Bool) (g : Nat) : List V :=
+/-- The register for what the raw bits are added to. Where there is a phrase book, the other one is still in use. -/
+@[reducible] def gx (fl en : Bool) (g : Nat) : Fin 32 := if en then gr fl g 23 else gr fl g 21
+/-- From there, and 64 bytes of raw bits, to the offsets, and to the largest so far. With a phrase book, a mask has the operations that copy an entry. -/
+def coreI (fl en : Bool) (g : Nat) : List V :=
   [⟨.bin .subd 512, gr fl g 23, gr fl g 21, gr fl g 23, 0⟩, ⟨.shi .srld 3, gr fl g 23, gr fl g 23, 0, 0⟩, ⟨.shufb, gr fl g 23, gr fl g 23, 12, 0⟩, ⟨.bin .addb 512, gr fl g 23, gr fl g 23, 11, 0⟩,
    ⟨.permb, gr fl g 22, gr fl g 23, gr fl g 22, 0⟩, ⟨.bin .andd 512, gr fl g 21, gr fl g 21, 6, 0⟩, ⟨.bin .srlvd 512, gr fl g 22, gr fl g 22, gr fl g 21, 0⟩, ⟨.bin .sllvd 512, gr fl g 21, 2, gr fl g 20, 0⟩,
-   ⟨.bin .andnd 512, gr fl g 22, gr fl g 21, gr fl g 22, 0⟩, ⟨.bin .minud 512, gr fl g 21, gr fl g 19, 7, 0⟩, ⟨.ternlog 216, gr fl g 21, gr fl g 19, 6, 0⟩, ⟨.bin .sllvd 512, gr fl g 21, gr fl g 21, gr fl g 20, 0⟩,
-   ⟨.bin .addd 512, gr fl g 22, gr fl g 21, gr fl g 22, 0⟩, ⟨.permi2d, v fl 18, gr fl g 22, 0, 0⟩, ⟨.bin .maxud 512, v fl 17, v fl 17, v fl 18, 0⟩]
-theorem core_ok {fl : Bool} {g : Nat} {z : Zs} (hg : g < 4) : let z' := runs (coreI fl g) z
-    z'.z (v fl 18) = permi2d (z.z (v fl 18)) (offsets (z.z (gr fl g 21)) (z.z (gr fl g 19)) (z.z (gr fl g 20)) (z.z (gr fl g 22)) (z.z (gr fl g 23)) (z.z 12) (z.z 11) (z.z 6) (z.z 7) (z.z 2)) (z.z 0) ∧
-    z'.z (v fl 17) = bin .maxud 512 (z.z (v fl 17)) (z'.z (v fl 18)) := by
+   ⟨.bin .andnd 512, gr fl g 22, gr fl g 21, gr fl g 22, 0⟩, ⟨.bin .minud 512, gx fl en g, gr fl g 19, 7, 0⟩, ⟨.ternlog 216, gx fl en g, gr fl g 19, 6, 0⟩, ⟨.bin .sllvd 512, gx fl en g, gx fl en g, gr fl g 20, 0⟩]
+@[reducible] def gk (g : Nat) : Fin 8 := if g = 0 then 3 else 1
+def lastI (fl en : Bool) (g : Nat) : List V :=
+  (if en then [⟨.bink .andnd false, gx fl en g, gr fl g 21, 2, gk g⟩] else []) ++
+  [⟨.bin .addd 512, gr fl g 22, gx fl en g, gr fl g 22, 0⟩, ⟨.permi2d, v fl 18, gr fl g 22, 0, 0⟩, ⟨.bin .maxud 512, v fl 17, v fl 17, v fl 18, 0⟩]
+theorem core_ok {fl en : Bool} {g : Nat} {z z4 : Zs} {k : Fin 8 → BitVec 64} (hg : g < 4) (hz : runs (coreI fl en g) z = z4) : let z' := runs (lastI fl en g) { z4 with k := k }
+    z'.z (gr fl g 22) = offsets en (k (gk g)) (z.z (gr fl g 21)) (z.z (gr fl g 19)) (z.z (gr fl g 20)) (z.z (gr fl g 22)) (z.z (gr fl g 23)) (z.z 12) (z.z 11) (z.z 6) (z.z 7) (z.z 2) ∧
+    z'.z (v fl 18) = permi2d (z.z (v fl 18)) (z'.z (gr fl g 22)) (z.z 0) ∧ z'.z (v fl 17) = bin .maxud 512 (z.z (v fl 17)) (z'.z (v fl 18)) := by
   intro z'
-  have key : ∀ O : Ops, let z' := runsO O (coreI fl g) z; let P := z.z (gr fl g 21); let S := z.z (gr fl g 19); let B := z.z (gr fl g 20)
+  subst hz
+  have key : ∀ O : Ops, let z' := runsO O (lastI fl en g) { runsO O (coreI fl en g) z with k := k }; let P := z.z (gr fl g 21); let S := z.z (gr fl g 19); let B := z.z (gr fl g 20)
       let x := O.bin .addb 512 (O.shufb (O.shi .srld (O.bin .subd 512 P (z.z (gr fl g 23))) 3) (z.z 12)) (z.z 11)
       let y := O.bin .andnd 512 (O.bin .sllvd 512 (z.z 2) B) (O.bin .srlvd 512 (O.permb x (z.z (gr fl g 22))) (O.bin .andd 512 P (z.z 6)))
-      z'.z (v fl 18) = O.permi2d (z.z (v fl 18)) (O.bin .addd 512 (O.bin .sllvd 512 (O.ternlog 0xd8 (O.bin .minud 512 S (z.z 7)) S (z.z 6)) B) y) (z.z 0) ∧
-      z'.z (v fl 17) = O.bin .maxud 512 (z.z (v fl 17)) (z'.z (v fl 18)) := by
+      let q := O.bin .sllvd 512 (O.ternlog 0xd8 (O.bin .minud 512 S (z.z 7)) S (z.z 6)) B
+      z'.z (gr fl g 22) = O.bin .addd 512 (if en then O.other (.bink .andnd false) q (O.bin .sllvd 512 (z.z 2) B) (z.z 2) (k (gk g)) else q) y ∧
+      z'.z (v fl 18) = O.permi2d (z.z (v fl 18)) (z'.z (gr fl g 22)) (z.z 0) ∧ z'.z (v fl 17) = O.bin .maxud 512 (z.z (v fl 17)) (z'.z (v fl 18)) := by
     intro O
     match g, hg with
-    | 0, _ => cases fl <;> exact ⟨rfl, rfl⟩
-    | 1, _ => cases fl <;> exact ⟨rfl, rfl⟩
-    | 2, _ => cases fl <;> exact ⟨rfl, rfl⟩
-    | 3, _ => cases fl <;> exact ⟨rfl, rfl⟩
+    | 0, _ => cases fl <;> cases en <;> exact ⟨rfl, rfl, rfl⟩
+    | 1, _ => cases fl <;> cases en <;> exact ⟨rfl, rfl, rfl⟩
+    | 2, _ => cases fl <;> cases en <;> exact ⟨rfl, rfl, rfl⟩
+    | 3, _ => cases fl <;> cases en <;> exact ⟨rfl, rfl, rfl⟩
   have key := key std
   names at key
-  exact key
+  obtain ⟨k1, k2⟩ := key
+  exact ⟨k1, k2⟩
 
 /-- With a flat block, an offset is at least as large as the match is long, or 32: the tokens are still in register 13. -/
 def flatI (g : Nat) : List V := (if g = 0 then [⟨.zxbd, 0, 13, 0, 0⟩] else [⟨.extract 128 g, 0, 13, 0, 0⟩, ⟨.zxbd, 0, 0, 0, 0⟩]) ++

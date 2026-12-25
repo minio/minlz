@@ -65,4 +65,48 @@ theorem last_none {f : Nat → Bool} {m n : Nat} (hm : m ≤ n) (h : ∀ j, m �
   induction d with
   | zero => rfl
   | succ d ih => rw [← Nat.add_assoc, last, h _ (by omega) (by omega)]; exact ih (by omega) fun j a b => h j a (by omega)
+
+/-! ### What the code that finds the offsets knows -/
+/-- Up to 64 operations: the raw bits; for each operation the offset symbol, 0 if it has none, how many raw bits it reads, its token, whether it has an offset, and whether it copies an
+entry of a phrase book; and where the raw bits of the first one begin, and the last offset before it. -/
+structure Bat where
+  raw : Nat → Block.Byte
+  (S B T : Nat → Nat)
+  (O E : Nat → Bool)
+  (bit last : Nat)
+namespace Bat
+/-- Where the raw bits of operation `i` begin. -/
+def pos (b : Bat) (i : Nat) : Nat := b.bit + sum b.B i
+/-- Its offset, or the number of its entry. -/
+def val (b : Bat) (i : Nat) : Nat := (if b.E i then 2 ^ b.B i - 1 else symBase (b.S i)) + bits b.raw (b.pos i) (b.B i)
+/-- The last offset before it. -/
+def off (b : Bat) (i : Nat) : Nat := if AMD64.last b.O i = 0 then b.last else b.val (AMD64.last b.O i - 1)
+/-- The offset that the array has for it: in a flat block it is at least as large as the match is long, or 32. -/
+def arr (fl : Bool) (b : Bat) (i : Nat) : Nat := if fl then max (min (b.T i / 4) 32) (b.off (i + 1)) else b.off (i + 1)
+/-- What holds if there are `n`. -/
+structure Ok (b : Bat) (n : Nat) : Prop where
+  s176 : ∀ i, b.S i < 176
+  b20 : ∀ i, b.B i ≤ 20
+  plain : ∀ i, b.E i = false → b.B i = symBits (b.S i)
+  far : ∀ i, n ≤ i → b.B i = 0 ∧ b.O i = false
+  tok : ∀ i, b.T i < 256
+theorem Ok.pos {b : Bat} {n : Nat} (h : b.Ok n) (i : Nat) : b.pos i ≤ b.pos n := by
+  unfold Bat.pos
+  by_cases c : i ≤ n
+  · have := AMD64.sum_mono b.B c; omega
+  · obtain ⟨d, rfl⟩ : ∃ d, i = n + d := ⟨i - n, by omega⟩
+    rw [sum_add]
+    have : sum (fun j => b.B (n + j)) d ≤ d * 0 := sum_le fun j _ => Nat.le_of_eq (h.far _ (by omega)).1
+    omega
+theorem Ok.off {b : Bat} {n : Nat} (h : b.Ok n) (i : Nat) : b.off (min i n) = b.off i := by
+  unfold Bat.off
+  rw [last_none (f := b.O) (Nat.min_le_left i n) fun j h1 h2 => (h.far j (by omega)).2]
+theorem base_lt : ∀ s : Fin 176, symBase s.val < 2 ^ 24 := by decide +kernel
+/-- None is large. -/
+theorem Ok.val_lt {b : Bat} {n : Nat} (h : b.Ok n) (i : Nat) : b.val i < 4294967296 := by
+  unfold Bat.val
+  have a := base_lt ⟨_, h.s176 i⟩; have c := bits_lt b.raw (b.pos i) (b.B i)
+  have := Nat.pow_le_pow_right (show 2 > 0 by decide) (h.b20 i)
+  dsimp only at a; split <;> omega
+end Bat
 end Minlz.Simd

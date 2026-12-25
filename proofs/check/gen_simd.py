@@ -15,7 +15,8 @@ RUN=(('dst_base','dst_len','dst_cap','lits_base','lits_len','lits_cap','c','k0',
 # The loops for blocks with a phrase book. Their label `entry` is where an operation copies one: here it is `book`, as all functions begin at `entry`.
 UPS=('n','pos','st','book','dir','end','cont','cl','ret'); ENT=('dst','lits','tok','ll','offc','raw','esc')+UPS
 # Those named Reloc read the content of a dictionary from its own buffer.
-ENTS=lambda kind:[((r,f,d),f'simdExec{("Ent","Reloc")[r]}{"Flat"*f}{"Delta"*d}{kind}') for r in(0,1) for f,d in FLAGS]
+UPS512=('ll','offc','raw','nraw','esc','n','pos','st','book','dir','end')
+ENTS=lambda kind:[((r,f,d),f'simdExec{("Ent","Reloc")[r]}{"Flat"*f}{"Delta"*d}{kind}') for r in((0,) if kind=='AVX512' else (0,1)) for f,d in FLAGS]
 # Each kind of loop: the architecture, its tables, and its functions with their flags.
 KINDS=dict(
   AVX2=(Amd64,('simdOffTab','simdPatternTab'),[((r,f,d,e),f'simd{("Exec","Run")[r]}{"Flat"*f}{"Delta"*d}AVX2{"" if e else "NoEsc"}') for r in(0,1) for f,d in FLAGS for e in(0,1)]),
@@ -114,10 +115,12 @@ def main():
         a=(A(arr,RUN[0],None,tabs,RUN[1]) if k[0] else A.ups(arr,('ll','offc','raw','nraw'),ARGS512(k[1]),'esc',tabs)) if kind=='AVX512' else A(RUN[0],None,tabs,RUN[1]) if k[0] else A(ARGS(k[1]),'esc',tabs)
         L[k]={l:lines(a,B[l]) for l in o}
         order+=[l for l in o if l not in order]
-    E={}; ents=[] if kind=='AVX512' else ENTS(kind)
+    E={}; ents=ENTS(kind)
     for k,fn in ents:
         if kind=='NEON': B,o=parse(path,fn); B,o=parts(flatten(B,F),o,True); a=A(ENT[:-1],None,tabs,('ret',))
-        else: B,o=parse(path,fn,names=dict(entry='book')); a=A.ups(UPS,ENT,'esc',tabs)
+        else:
+            B,o=parse(path,fn,names=dict(entry='book'))
+            a=A.entries(146,UPS512,('dst','lits','tok')+UPS512+('ret',),'ret',tabs+('simdEntTab',)) if kind=='AVX512' else A.ups(UPS,ENT,'esc',tabs)
         E[k]={l:lines(a,B[l]) for l in o}
         order+=[l for l in o if l not in order]
     b=lambda x:'true' if x else 'false'

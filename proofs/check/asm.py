@@ -86,12 +86,13 @@ ARG={'dst_base+0(FP)':'dstBase','dst_len+8(FP)':'dstLen','src_base+24(FP)':'srcB
   's0+56(FP)':'s0','r0+64(FP)':'r0',
   # with a dictionary's own tables
   'dt_base+56(FP)':'(.p 7)','dt_len+64(FP)':'(.p 8)','s0+80(FP)':'(.p 10)','r0+88(FP)':'(.p 11)','dts_base+80(FP)':'(.p 10)','dts_len+88(FP)':'(.p 11)','s0+104(FP)':'(.p 13)','r0+112(FP)':'(.p 14)'}
-RET=('ret+120(FP)','ret+40(FP)','ret+48(FP)','ret+56(FP)','ret+64(FP)','ret+72(FP)','ret+80(FP)','ret+96(FP)')
+RET=('ret+112(FP)','ret+120(FP)','ret+40(FP)','ret+48(FP)','ret+56(FP)','ret+64(FP)','ret+72(FP)','ret+80(FP)','ret+96(FP)')
 # The stack slots of the encoders. arm64 has most of them in registers, and in the encoders of SIMD blocks two on the stack: the first
 # and the last, which is at 80(RSP) or at 88(RSP).
 SLOT={'(SP)':'.f0','8(SP)':'.f1','16(SP)':'.f2','24(SP)':'.f3','32(SP)':'.f4'}|{f'{40+8*i}(SP)':f'(.g {i})' for i in range(6)}|{'8(RSP)':'.bp','80(RSP)':'(.g 5)','88(RSP)':'(.g 5)'}
 # The slots that are arguments, in their order: Vg.lean's `slot` has the numbers.
-UPS=('.f4','(.g 0)','(.g 2)','(.g 3)','(.g 4)','(.g 5)','.f0','.f1','.f2')
+UPS512=('.f4','(.g 0)','(.g 2)','(.g 3)','(.g 4)','(.g 5)','.f0','.f1','.f2','.f3','(.g 1)','(.g 6)','(.g 7)')
+UPS=UPS512[:9]
 class Args:
     """How a function names its arguments, and its tables: `names` are the arguments, in order, and `saved` is the one that it also writes.
     `results` are the names of results of 8 bytes each, of which the first one follows the arguments, and the last one may be shorter. Arguments of one
@@ -275,7 +276,32 @@ class Avx512(Amd64):
         s=cls(arr,*a,**k); at={o:p for o,p in s.arg.items() if o.split('+')[0] in ups}; assert len(at)==len(ups)==4
         s.arg={o:p for o,p in s.arg.items() if o not in at}; s.slot={f'{8*arr}(SP)':'.f4',f'{8*arr+8}(SP)':'(.g 0)'}|{o:f'(.g {2+i})' for i,o in enumerate(at)}
         return s
+    @classmethod
+    def entries(cls,arr,ups,*a,**k):
+        """The loops for blocks with a phrase book: their arguments after the first three are slots, and so are the last two numbers in the frame. The arrays are what is before them."""
+        s=cls(arr,*a,**k); at=[o for o in s.arg if o.split('+')[0] in ups]; assert len(at)==len(ups)==11
+        s.arg={o:p for o,p in s.arg.items() if o not in at}; s.slot=dict(zip([f'{8*arr}(SP)',f'{8*arr+8}(SP)']+at,UPS512)); s.ent=8*arr; return s
+    ent=0
+    def entry(s,o,a):
+        """The steps that only these loops have."""
+        n=[s.N.get(x) for x in a]; f=lambda f,d,a,b='0',k='0':f'.avx (.reg {f} {d} {a} {b} {k})'; x=lambda *p:f'.avx (.{" ".join(map(str,p))})'; t=next(filter(None,map(s.tabat,a[:2])),None)
+        at=lambda o:(lambda m:m and int(m[1])<s.ent and int(m[1]))(re.fullmatch(r'(\d+)\(SP\)',o)); size=lambda x:dict(X=128,Y=256,Z=512)[x[0]]
+        if o in('VPANDD','VPSUBB') and t: assert size(a[2])==size(a[1])==512; return x('bing','.'+o[2:].lower(),n[2],n[1],*t)
+        if o=='VPCMPUB' and t: assert num(a[0])==5 and size(a[2])==512; return x('cmpg','.geu',n[4],f'(some {n[3]})',n[2],*t)
+        if o=='KANDNQ': return x('kandn',n[2],n[1],n[0])
+        if o=='KNOTQ': return x('knot',n[1],n[0])
+        if o in('VMOVDQU8','VMOVDQU8.Z') and len(a)==3 and a[0][0]=='Z': assert size(a[2])==512; return f(f'(.movb {"true" if o[-1]=="Z" else "false"})',n[2],n[0],k=n[1])
+        if o=='VPANDND' and len(a)==4: assert all(size(y)==512 for y in(a[0],a[1],a[3])); return f('(.bink .andnd false)',n[3],n[1],n[0],n[2])
+        if o=='BSFQ': return x('bsf',s.reg(a[1]),s.reg(a[0]))
+        if o=='MOVL' and (m:=re.fullmatch(r'(\d+)\(SP\)\((\w+)\*(\d)\)',a[1])): return x('stx',4,s.reg(m[2]),scale(m[3]),m[1],s.reg(a[0]))
+        if len(a)==2 and type(q:=at(a[1])) is int:
+            if o=='VMOVD': assert size(a[0])==128; return x('stv',4,q,n[0])
+            if o in('MOVQ','MOVL'): return x('sts',dict(Q=8,L=4)[o[-1]],q,s.reg(a[0]))
+        if len(a)==2 and type(q:=at(a[0])) is int:
+            if o in('MOVQ','MOVL'): return x('lds',dict(Q=8,L=4)[o[-1]],s.reg(a[1]),q)
+            if o=='SUBQ': return x('subs',s.reg(a[1]),q)
     def ins(s,o,a):
+        if s.ent and (r:=s.entry(o,a)): return r
         adr,n=s.adr,[s.N.get(x) for x in a]; size=lambda x:dict(X=128,Y=256,Z=512)[x[0]]; z=lambda x:x[0] in 'XYZ' and x in s.N; k=lambda x:x[0]=='K' and x in s.N
         f=lambda f,d,a,b='0',k='0':f'.avx (.reg {f} {d} {a} {b} {k})'
         arr=lambda x:re.fullmatch(r'(\d+)?\(SP\)(?:\((\w+)\*([124])\))?',x)
@@ -508,6 +534,7 @@ def lines(A,b):
         if isinstance(A,Arm64) and o=='ADD' and re.fullmatch(r'R\d+',a[0]) and b[j+1][0]=='CSEL': r.append(f'.i (.lea .q {A.reg(a[-1])} ⟨{A.reg(a[1])}, some {A.reg(a[0])}, 0, 0, .x1⟩)')
         elif isinstance(A,Kernel512) and o=='ORQ' and b[j+1][0] in('JZ','JEQ'): r.append(f'.i (.avx2 (.orz {A.reg(a[1])} {A.reg(a[0])}))')
         elif isinstance(A,Kernel512) and o=='ADDQ' and a[0][0]=='$' and b[j+1][0] in('JZ','JEQ'): r.append(f'.i (.avx2 (.addz {A.reg(a[1])} {num(a[0])}))')
+        elif isinstance(A,Avx512) and o=='ANDQ' and a[0][0]!='$' and b[j+1][0] in('JNZ','JNE'): r.append(f'.i (.avx2 (.andz {A.reg(a[1])} {A.reg(a[0])}))')
         # A shift whose result a `JZ` asks for, with nothing but address computations between them.
         elif isinstance(A,Amd64) and o=='SHRQ' and a[0][0]=='$' and next((x for x,_ in b[j+1:] if x!='LEAQ'),'') in('JZ','JEQ'): r.append(f'.i (.avx2 (.shr {A.reg(a[1])} {num(a[0])}))')
         elif c: r.append(f'.jcc {c[0]} .{c[1]}')

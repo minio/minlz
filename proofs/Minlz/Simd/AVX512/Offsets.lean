@@ -60,25 +60,27 @@ theorem bits_cut {raw : Nat → BitVec 8} {n i k : Nat} (h : i + k ≤ 8 * n) : 
   · rw [ite_eq_left (by omega)]
   · simp [c]
 
-/-- The instructions, from the bit positions `p`, the symbols `s`, their numbers of raw bits `b`, and 64 bytes of raw bits. -/
-def offsets (p s b r r8 low cnt six ei on : BitVec 512) : BitVec 512 :=
+/-- The raw bits, from the bit positions `p`, the numbers of raw bits `b`, and 64 bytes `r` that have them, which begin at bit `r8`. -/
+def rawOf (p b r r8 low cnt six on : BitVec 512) : BitVec 512 :=
   let x := bin .addb 512 (shufb (shi .srld (bin .subd 512 p r8) 3) low) cnt
-  let y := bin .andnd 512 (bin .sllvd 512 on b) (bin .srlvd 512 (perm 8 64 x r) (bin .andd 512 p six))
-  bin .addd 512 (bin .sllvd 512 (ternlog 0xd8 (bin .minud 512 s ei) s six) b) y
+  bin .andnd 512 (bin .sllvd 512 on b) (bin .srlvd 512 (perm 8 64 x r) (bin .andd 512 p six))
+/-- What they are added to, from the symbols `s`. For the elements that `k` has, which copy an entry of a phrase book, it is another number, if there are such. -/
+def baseOf (en : Bool) (k : BitVec 64) (s b six ei on : BitVec 512) : BitVec 512 :=
+  let y := bin .sllvd 512 (ternlog 0xd8 (bin .minud 512 s ei) s six) b
+  if en then pick 32 k (bin .andnd 512 (bin .sllvd 512 on b) on) y else y
+/-- The offsets, and the numbers of the entries. -/
+def offsets (en : Bool) (k : BitVec 64) (p s b r r8 low cnt six ei on : BitVec 512) : BitVec 512 := bin .addd 512 (baseOf en k s b six ei on) (rawOf p b r r8 low cnt six on)
 
-theorem offsets_ok {raw : Nat → BitVec 8} {p s b r r8 low cnt six ei on : BitVec 512} {B n i P S : Nat} (hi : i < 16)
+theorem ones_mod : ∀ b : Fin 21, 4294967295 % 2 ^ b.val = 2 ^ b.val - 1 := by decide
+theorem offsets_ok {raw : Nat → BitVec 8} {en : Bool} {k : BitVec 64} {p s b r r8 low cnt six ei on : BitVec 512} {R n i P S B : Nat} {E : Bool} (hi : i < 16)
     (hl : ∀ j, j < 64 → el 8 low j = BitVec.ofNat 8 (j % 16 / 4 * 4)) (hc : ∀ j, j < 64 → el 8 cnt j = BitVec.ofNat 8 (j % 4))
     (h7 : ∀ i, i < 16 → el 32 six i = 7) (h8 : ∀ i, i < 16 → el 32 ei i = 8) (h1 : ∀ i, i < 16 → el 32 on i = BitVec.allOnes 32)
-    (hr8 : el 32 r8 i = BitVec.ofNat 32 (8 * B)) (hr : ∀ j, j < 64 → el 8 r j = if B + j < n then raw (B + j) else 0)
-    (hp : el 32 p i = BitVec.ofNat 32 P) (hP : 8 * B ≤ P ∧ P < 8 * B + 480) (hs : el 32 s i = BitVec.ofNat 32 S) (hS : S < 176)
-    (hb : el 32 b i = BitVec.ofNat 32 (S / 8 % 32 - 1)) (hn : P + symBits S ≤ 8 * n ∨ symBits S = 0) :
-    el 32 (offsets p s b r r8 low cnt six ei on) i = BitVec.ofNat 32 (symBase S + Simd.bits raw P (symBits S)) := by
-  have sv := sym_vals ⟨S, hS⟩
-  dsimp only at sv
-  obtain ⟨s1, s2⟩ := sv
-  have s20 : symBits S ≤ 20 := (by decide +kernel : ∀ s : Fin 176, symBits s.val ≤ 20) ⟨S, hS⟩
-  have nb : (BitVec.ofNat 32 (S / 8 % 32 - 1)).toNat = symBits S := by rw [BitVec.toNat_ofNat, ← s2]; omega
-  have ix : (el 32 (shi .srld (bin .subd 512 p r8) 3) i).toNat = P / 8 - B := by
+    (hr8 : el 32 r8 i = BitVec.ofNat 32 (8 * R)) (hr : ∀ j, j < 64 → el 8 r j = if R + j < n then raw (R + j) else 0)
+    (hp : el 32 p i = BitVec.ofNat 32 P) (hP : 8 * R ≤ P ∧ P < 8 * R + 480) (hs : el 32 s i = BitVec.ofNat 32 S) (hS : S < 176)
+    (hb : el 32 b i = BitVec.ofNat 32 B) (hB : B ≤ 20) (hk : (en && k.getLsbD i) = E) (hE : E = false → B = symBits S) (hn : P + B ≤ 8 * n ∨ B = 0) :
+    el 32 (offsets en k p s b r r8 low cnt six ei on) i = BitVec.ofNat 32 ((if E then 2 ^ B - 1 else symBase S) + Simd.bits raw P B) := by
+  have nb : (BitVec.ofNat 32 B).toNat = B := by rw [BitVec.toNat_ofNat]; omega
+  have ix : (el 32 (shi .srld (bin .subd 512 p r8) 3) i).toNat = P / 8 - R := by
     rw [el_srld hi, el_subd hi, hp, hr8]
     rw [BitVec.toNat_ushiftRight, BitVec.toNat_sub, BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.shiftRight_eq_div_pow]; omega
   -- The 4 bytes that have the raw bits.
@@ -86,21 +88,38 @@ theorem offsets_ok {raw : Nat → BitVec 8} {p s b r r8 low cnt six ei on : BitV
       ((fun a => if a < n then raw a else 0) (P / 8 + j / 8)).toNat.testBit (j % 8) := by
     intro j hj
     rw [el32_bit hi hj, perm, el_els (by decide) (by decide) (by omega), count4 hl hc hi (by omega) ix (by omega), Nat.mod_eq_of_lt (by omega), hr _ (by omega),
-      show B + (P / 8 - B + j / 8) = P / 8 + j / 8 by omega]; rfl
+      show R + (P / 8 - R + j / 8) = P / 8 + j / 8 by omega]; rfl
   have a7 : (BitVec.ofNat 32 P &&& 7).toNat = P % 8 := by
     rw [BitVec.toNat_and, BitVec.toNat_ofNat, show (7 : BitVec 32).toNat = 2 ^ 3 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]; omega
-  have w : ~~~(BitVec.allOnes 32 <<< symBits S) &&& el 32 (perm 8 64 (bin .addb 512 (shufb (shi .srld (bin .subd 512 p r8) 3) low) cnt) r) i >>> (P % 8) =
-      BitVec.ofNat 32 (Simd.bits raw P (symBits S)) := by
-    have : Simd.bits raw P (symBits S) = Simd.bits (fun a => if a < n then raw a else 0) P (symBits S) := by
+  have w : ~~~(BitVec.allOnes 32 <<< B) &&& el 32 (perm 8 64 (bin .addb 512 (shufb (shi .srld (bin .subd 512 p r8) 3) low) cnt) r) i >>> (P % 8) = BitVec.ofNat 32 (Simd.bits raw P B) := by
+    have : Simd.bits raw P B = Simd.bits (fun a => if a < n then raw a else 0) P B := by
       rcases hn with h | h
       · exact (bits_cut h).symm
       · rw [h]; rfl
     rw [this]
     apply BitVec.eq_of_getLsbD_eq; intro j hj
     simp only [BitVec.getLsbD_and, BitVec.getLsbD_not, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_ushiftRight, BitVec.getLsbD_allOnes, BitVec.getLsbD_ofNat, Simd.bits_testBit, hj, decide_true, Bool.true_and]
-    by_cases c : j < symBits S
+    by_cases c : j < B
     · rw [rd _ (by omega), show P / 8 + (P % 8 + j) / 8 = (P + j) / 8 by omega, show (P % 8 + j) % 8 = (P + j) % 8 by omega]; simp [c]
-    · simp [c, show j - symBits S < 32 by omega]
-  rw [offsets]; dsimp only
-  rw [el_addd hi, el_sllvd hi, el_ternlog hi, el_minud hi, el_andnd hi, el_sllvd hi, el_srlvd hi, el_andd hi, h7 i hi, h8 i hi, h1 i hi, hs, hb, hp, nb, a7, w, ← s2, s1, s2, BitVec.ofNat_add]
+    · simp [c, show j - B < 32 by omega]
+  have y : el 32 (rawOf p b r r8 low cnt six on) i = BitVec.ofNat 32 (Simd.bits raw P B) := by
+    rw [rawOf]; dsimp only
+    rw [el_andnd hi, el_sllvd hi, el_srlvd hi, el_andd hi, h7 i hi, h1 i hi, hb, hp, nb, a7, w]
+  have z : E = false → el 32 (bin .sllvd 512 (ternlog 0xd8 (bin .minud 512 s ei) s six) b) i = BitVec.ofNat 32 (symBase S) := fun e => by
+    obtain ⟨s1, s2⟩ := sym_vals ⟨S, hS⟩
+    dsimp only at s1 s2
+    rw [el_sllvd hi, el_ternlog hi, el_minud hi, h7 i hi, h8 i hi, hs, hb, nb, hE e, ← s2, s1]
+  rw [offsets, el_addd hi, y, BitVec.ofNat_add]; congr 1
+  cases en with
+  | false => subst hk; exact z rfl
+  | true =>
+    simp only [Bool.true_and] at hk
+    show el 32 (pick 32 k _ _) i = _
+    rw [pick, el_els (by decide) (by decide) hi, hk]
+    cases E with
+    | false => exact z rfl
+    | true =>
+      simp only [ite_true]
+      rw [el_andnd hi, el_sllvd hi, h1 i hi, hb, nb, ← ones_mod ⟨B, by omega⟩]
+      exact raw_add (v := 0) (w := 4294967295) hB
 end Minlz.AMD64

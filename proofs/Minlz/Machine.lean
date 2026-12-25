@@ -86,6 +86,13 @@ inductive Z
   | ldkx (d : Fin 32) (k : Fin 8) (a : Adr) | stk (a : Adr) (k : Fin 8) (s : Fin 32) | zxq (d : Fin 32) (a : Adr) | ldal (d : Fin 32) (a : Adr)
   /-- `d := -d`, in 32 bits. -/
   | negl (d : R)
+  -- What the loops for SIMD blocks with a phrase book have besides:
+  /-- `op` of 64 bytes, and a compare, whose second source is `o` bytes after the start of table `t`. -/
+  | bing (op : AMD64.Bin) (d a : Fin 32) (t o : Nat) | cmpg (op : AMD64.Cmp) (d : Fin 8) (k : Option (Fin 8)) (a : Fin 32) (t o : Nat)
+  /-- `w` bytes of the arrays, from byte `o` on: to a register, from one, and from the low bytes of a vector; and `d := d -` 8 bytes of them. -/
+  | lds (w : Nat) (d : R) (o : Nat) | sts (w o : Nat) (n : R) | stv (w o : Nat) (s : Fin 32) | subs (d : R) (o : Nat) | stx (w : Nat) (x : R) (k : Sc) (o : Nat) (n : R)
+  /-- The number of the lowest bit that is 1, of which there has to be one. -/
+  | bsf (d n : R)
 
 /-- What the Huffman decoder has besides, which only arm64 has. Vectors are of 16 bytes. -/
 inductive N
@@ -149,8 +156,8 @@ inductive Y
   | bit (n : R) (k : Nat) | tst (w : Nat) (a : R) (k : Nat)
   /-- `d :=` 8 bytes of memory if `c` holds. They are read if not, too. -/
   | cmov (c : Cond) (d : R) (a : Adr)
-  /-- `d := d - k`, which sets the flags of signed numbers too; `d := d + k`, `d := d or n` and `d := d / 2^k`, which set the zero flag; and `d := n * k`. -/
-  | subs (d : R) (k : Nat) | addz (d : R) (k : Nat) | orz (d n : R) | muli (d n : R) (k : Nat) | shr (d : R) (k : Nat)
+  /-- `d := d - k`, which sets the flags of signed numbers too; `d := d + k`, `d := d or n`, `d := d and n` and `d := d / 2^k`, which set the zero flag; and `d := n * k`. -/
+  | subs (d : R) (k : Nat) | addz (d : R) (k : Nat) | orz (d n : R) | andz (d n : R) | muli (d n : R) (k : Nat) | shr (d : R) (k : Nat)
   /-- What the encoders have besides. `d := a / 2^k`, 8 bytes at a time; the low 16 bytes, `k` places further down, with zeros above; 8 bytes at a time, those
   whose numbers are the digits of `k` to the base 4; 16 bytes of memory, as numbers of 2 bytes; and a store of the high half. -/
   | shq (z k : Nat) (d a : X) | shb (k : Nat) (d a : X) | perm (k : Nat) (d a : X) | wide (d : X) (m : Adr) | sth (a : Adr) (n : X)
@@ -427,7 +434,7 @@ def Zs.setz (s : Zs) (d : Fin 32) (v : BitVec 512) : Zs := { s with z := fun r =
 def Zs.setk (s : Zs) (d : Fin 8) (v : BitVec 64) : Zs := { s with k := fun r => if r = d then v else s.k r }
 @[reducible] def St.setz (s : St) (d : Fin 32) (v : BitVec 512) : St := { s with zs := s.zs.setz d v }
 @[reducible] def St.setk (s : St) (d : Fin 8) (v : BitVec 64) : St := { s with zs := s.zs.setk d v }
-@[reducible] def Z.next (W : World) (s : St) : Z → St
+@[reducible] noncomputable def Z.next (W : World) (s : St) : Z → St
   | .reg f d a b k => s.setz d (f.op (s.zs.z d) (s.zs.z a) (s.zs.z b) (s.zs.k k))
   | .cmp op d k a b => s.setk d (AMD64.cmpb op (match k with | none => BitVec.allOnes 64 | some k => s.zs.k k) (s.zs.z a) (s.zs.z b))
   | .kshr d a n => s.setk d (s.zs.k a >>> n)
@@ -465,6 +472,14 @@ def Zs.setk (s : Zs) (d : Fin 8) (v : BitVec 64) : Zs := { s with k := fun r => 
   | .zxq d a => s.setz d (AMD64.zx 64 (vec 8 fun i => s.m (s.ea a + i)))
   | .ldal d a => s.setz d (vec 64 fun i => s.m (s.ea a + i))
   | .negl d => (s.set d ((W32 - s.get d % W32) % W32)).fl none none
+  | .bing op d a t o => s.setz d (AMD64.bin op 512 (s.zs.z a) (vec 64 fun i => s.m (W.glob t + o + i)))
+  | .cmpg op d k a t o => s.setk d (AMD64.cmpb op (match k with | none => BitVec.allOnes 64 | some k => s.zs.k k) (s.zs.z a) (vec 64 fun i => s.m (W.glob t + o + i)))
+  | .lds w d o => s.set d (le s.zs.a o w)
+  | .sts w o n => { s with zs := { s.zs with a := put s.zs.a o w (byteOf (s.get n)) } }
+  | .stx w x k o n => { s with zs := { s.zs with a := put s.zs.a (k.mul (s.get x) + o) w (byteOf (s.get n)) } }
+  | .stv w o r => { s with zs := { s.zs with a := put s.zs.a o w (AMD64.el 8 (s.zs.z r)) } }
+  | .subs d o => (s.set d (((s.get d : Int) - le s.zs.a o 8) % W64).toNat).fl none none
+  | .bsf d n => (s.set d (ctz (s.get n))).fl none none
 
 /-- How many of the low `n` bits are 1. -/
 def pop : Nat → Nat → Nat
@@ -529,7 +544,7 @@ def Yf.op (x y : Nat → Byte) : Yf → Nat → Byte
   | .mad2 => lanes 4 fun i => ((sgn 16 (lane 2 x (2 * i)) * sgn 16 (lane 2 y (2 * i)) + sgn 16 (lane 2 x (2 * i + 1)) * sgn 16 (lane 2 y (2 * i + 1))) % W32).toNat
 /-- The steps that have to do with registers for numbers only, and the flags. The code with AVX-512 has these too. -/
 def Y.plain : Y → Bool
-  | .ror .. | .popc .. | .bzl .. | .andl .. | .bit .. | .tst .. | .cmov .. | .subs .. | .addz .. | .orz .. | .muli .. | .shr .. | .hi .. | .notl .. | .xorl .. => true
+  | .ror .. | .popc .. | .bzl .. | .andl .. | .bit .. | .tst .. | .cmov .. | .subs .. | .addz .. | .orz .. | .andz .. | .muli .. | .shr .. | .hi .. | .notl .. | .xorl .. => true
   | _ => false
 @[reducible] def Y.next (s : St) : Y → St
   | .bin f z d a b => s.setx d fun j => if j < z then f.op (s.getx a) (s.getx b) j else 0
@@ -551,6 +566,7 @@ def Y.plain : Y → Bool
   | .subs d k => (s.set d ((((s.get d : Int) - k) % W64).toNat)).fl (some (decide (s.get d = k))) (some (decide (s.get d < k))) (Sz.q.slt (s.get d) k)
   | .addz d k => (s.set d ((s.get d + k) % W64)).fl (some (decide ((s.get d + k) % W64 = 0))) none
   | .orz d n => (s.set d (s.get d ||| s.get n)).fl (some (decide (s.get d ||| s.get n = 0))) none
+  | .andz d n => (s.set d (s.get d &&& s.get n)).fl (some (decide (s.get d &&& s.get n = 0))) none
   | .muli d n k => (s.set d (s.get n * k % W64)).fl none none
   | .shr d k => (s.set d (s.get d / 2 ^ k)).fl (some (decide (s.get d / 2 ^ k = 0))) none
   | .shq z k d a => s.setx d fun j => if j < z then lanes 8 (fun i => lane 8 (s.getx a) i / 2 ^ k) j else 0
@@ -693,7 +709,7 @@ def Y.plain : Y → Bool
   | .expand _ k a => ∀ i, i < AMD64.ones (s.zs.k k) 64 → Rd W (s.ea a + i) 1
   | .permbm _ _ a => Rd W (s.ea a) 32
   | .st w a _ => Wr W (s.ea a) w
-  | .lda w _ x k o => k.mul (s.get x) + o + w ≤ 8 * W.arr
+  | .lda w _ x k o | .stx w x k o _ => k.mul (s.get x) + o + w ≤ 8 * W.arr
   | .sta o _ => o + 64 ≤ 8 * W.arr
   | .kld _ a | .zxq _ a => Rd W (s.ea a) 8
   | .kst a _ => Wr W (s.ea a) 8
@@ -703,6 +719,10 @@ def Y.plain : Y → Bool
   | .ldkx _ k a => ∀ i, i < 16 → (s.zs.k k).getLsbD i = true → Rd W (s.ea a + i) 1
   | .stk a k _ => ∀ i, i < 64 → (s.zs.k k).getLsbD i = true → Wr W (s.ea a + i) 1
   | .ldal _ a => Rd W (s.ea a) 64 ∧ s.ea a % 64 = 0
+  | .bing _ _ _ t o | .cmpg _ _ _ _ t o => Rd W (W.glob t + o) 64
+  | .lds w _ o | .sts w o _ | .stv w o _ => o + w ≤ 8 * W.arr
+  | .subs _ o => o + 8 ≤ 8 * W.arr
+  | .bsf _ n => s.get n ≠ 0
   | _ => True
 @[reducible] def N.ok (W : World) (s : St) : N → Prop
   | .ldm x b _ => Rd W (s.get b) (16 * x.length)

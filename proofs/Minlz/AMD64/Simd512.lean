@@ -1,5 +1,6 @@
 import Minlz.AMD64.Simd
 import Minlz.Simd.AVX512.Whole
+import Minlz.Simd.AVX512.EntLoop
 /-! The AVX-512 loops that run the operations of SIMD blocks, and those that also check the room for them, proved on Verified Garbage's x86-64 machine, to which `Minlz.AMD64.Avx512`
 adds the instructions with AVX-512. -/
 namespace Minlz.AMD64
@@ -20,8 +21,8 @@ def Tables512 (mem : Mem) (off perm low iota : Addr) : Prop :=
     (fun j => (mem (low + BitVec.ofNat 64 j)).toNat) fun i => (mem.readW (iota + BitVec.ofNat 64 (4 * i)) 32).toNat
 @[reducible] def tabs512 (off perm low iota : Addr) : List (Addr × Nat) := [(off, 1024), (perm, 1056), (low, 16), (iota, 64)]
 
-theorem Tables512.tabs {mem : Mem} {off perm low iota P dst st : Addr} {dlen : Nat} {src x : Addr × Nat} {bufs : List (Addr × Nat)} (T : Tables512 mem off perm low iota) :
-    Simd.AVX512.Tabs (worldOf mem P dst dlen st src bufs (tabs512 off perm low iota) x) (flat mem) := by
+theorem Tables512.tabs {mem : Mem} {off perm low iota P dst st : Addr} {dlen : Nat} {src x : Addr × Nat} {bufs more : List (Addr × Nat)} (T : Tables512 mem off perm low iota) :
+    Simd.AVX512.Tabs (worldOf mem P dst dlen st src bufs (tabs512 off perm low iota ++ more) x) (flat mem) := by
   refine ⟨off_tab rfl T.1, fun r h => tab_ro (b := (perm, 1056)) rfl (by dsimp only; omega), fun r j hr hj => ?_, ?_, fun j hj => ?_, ?_, fun i hi => ?_⟩
   · rw [Nat.add_assoc, tab_byte (b := (perm, 1056)) rfl]; exact T.2.1 r (by omega) j hj
   · exact tab_ro (b := (low, 16)) (i := 0) rfl (Nat.le_refl 16)
@@ -62,7 +63,7 @@ theorem simdExec512_vg (v : cpu.State) (a : Call) (esc : Esc) (k : Nat) : let L 
   have syms : ∀ k n, simdSym512 k = some n → (tabs[k]?).map (·.1) = some (cpu.syms v n) :=
     fun | 0, _, h => by cases h; rfl | 1, _, h => by cases h; rfl | 2, _, h => by cases h; rfl | 3, _, h => by cases h; rfl
   have T' : ∀ arr, Simd.AVX512.Tabs (world v.mem P a tabs arr) (flat v.mem) := fun arr =>
-    (T.tabs (P := P) (dst := a.dst) (dlen := a.dlen) (st := a.st) (src := (a.tok, a.n + 8)) (bufs := a.bufs v.mem) (x := (0, 0))).arr arr
+    (T.tabs (P := P) (dst := a.dst) (dlen := a.dlen) (st := a.st) (src := (a.tok, a.n + 8)) (bufs := a.bufs v.mem) (x := (0, 0)) (more := [])).arr arr
   have ⟨r1, r2⟩ := p.raw k hn
   have hb : (a.raw, max ((a.fin v.mem).bit / 8 + 8) (a.nraw.getD 0)) ∈ a.bufs v.mem ++ tabs := by simp [Call.bufs]
   have top := p.bhi _ hb
@@ -101,9 +102,47 @@ theorem simdRun512_vg (v : cpu.State) (a : Run.Call) (esc : Esc) : let L := runL
   have rep' : le (flat v.mem) (a.st.toNat + 16) 8 < W32 := by
     have := p.shi; rw [flat_arg (mem := v.mem) (A := a.st + 16) rfl (n := a.st.toNat + 16) (by bv_omega) rfl]; exact rep
   have T' : ∀ arr, Simd.AVX512.Tabs (Run.world v.mem P a tabs arr) (flat v.mem) := fun arr =>
-    (T.tabs (P := P) (dst := a.dst) (dlen := a.dlen) (st := a.st) (src := (a.tok, a.cap.tok)) (bufs := a.bufs) (x := (a.c, 264))).arr arr
+    (T.tabs (P := P) (dst := a.dst) (dlen := a.dlen) (st := a.st) (src := (a.tok, a.cap.tok)) (bufs := a.bufs) (x := (a.c, 264)) (more := [])).arr arr
   have r := fun arr h s h' => Simd.AVX512.room_ok (e := esc) (p.env arr) (T' arr) h rep' p.counted' p.zero' p.k0 s h'
   cases esc
   all_goals exact p.runs link rfl all hsp syms (r _ (Nat.le_of_ble_eq_true rfl)) ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩ (by decide)
 #print axioms simdRun512_vg
+
+/-- The loops for blocks with a phrase book have one more table, `simdEntTab`: 64 bytes each of the first token for an entry, of what is taken from a fourth of such a token for
+the number of raw bits, and of the bits that a fourth of it has. -/
+def entSym512 (k : Nat) : Option String := if k = 4 then some "simdEntTab" else simdSym512 k
+def EntTabOk512 (t : Nat → Nat) : Prop := ∀ r, r < 3 → ∀ j, j < 64 → t (64 * r + j) = [136, 34, 63].getD r 0
+instance (t : Nat → Nat) : Decidable (EntTabOk512 t) := by unfold EntTabOk512; infer_instance
+theorem ent_whole512 (f d : Bool) : link.Whole (Ent.lay512 entSym512) (Simd.AVX512.ent false f d) := by
+  intro l; cases f <;> cases d <;> cases l <;> decide +kernel
+
+/-- **minlz's four loops with AVX-512 for SIMD blocks with a phrase book, `simdExecEntAVX512` and those like it, are right on Verified Garbage's machine**, as `simdExecEnt_vg` says
+it of those for AVX2, if the repeat offset in `st` is less than 2^32: they read no more of it. They take the length of the raw bits as well, and write to their frame and to the arguments from
+`ll` on. -/
+theorem simdExecEnt512_vg (v : cpu.State) (a : Ent.Call) (nr : Nat) : let P := cpu.sp v + BitVec.ofNat 64 1200
+    let tabs := tabs512 (v.syms "simdOffTab") (v.syms "simdPermTab") (v.syms "simdLowByteTab") (v.syms "simdIotaTab") ++ [(v.syms "simdEntTab", 192)]
+    Ent.Pre v.mem v.rd v.wr P a tabs (Ent.fr512 (cpu.sp v)) 1200 → Tables512 v.mem (v.syms "simdOffTab") (v.syms "simdPermTab") (v.syms "simdLowByteTab") (v.syms "simdIotaTab") →
+    EntTabOk512 (fun i => (v.mem (v.syms "simdEntTab" + BitVec.ofNat 64 i)).toNat) → a.nraw = some nr → a.cont = none → (v.mem.readW (a.st + 16) 64).toNat < 2 ^ 32 → (cpu.sp v).toNat + 1200 < 2 ^ 64 →
+    cpu.Runs (Ent.lay512 entSym512) (Simd.AVX512.ent false a.flat a.delta) (fun t => Ent.Done v.mem (cpu.mem t) P a (Ent.fr512 (cpu.sp v)) ∧ cpu.Kept v t) .entry v := by
+  intro P tabs p T TE hn hc rep hsp
+  have c0 : a.cl = 0 := by unfold Ent.Call.cl; rw [hc]
+  obtain ⟨lim, hlim⟩ : ∃ lim, (128 ≤ a.top ∧ lim + 128 = a.top) ∨ (a.top < 128 ∧ lim + 128 = 18446744073709551616 + a.top) := by
+    by_cases h : 128 ≤ a.top
+    · exact ⟨a.top - 128, .inl ⟨h, by omega⟩⟩
+    · exact ⟨18446744073709551616 + a.top - 128, .inr ⟨by omega, by omega⟩⟩
+  have t := T.tabs (P := P) (dst := a.dst) (dlen := a.dlen) (st := a.st) (src := (a.tok, a.n + 8)) (bufs := a.bufs v.mem) (x := (0, 0)) (more := [(v.syms "simdEntTab", 192)])
+  have hb : (a.raw, max ((a.fin v.mem).bit / 8 + 8) (a.nraw.getD 0)) ∈ a.bufs v.mem ++ tabs := by simp [Ent.Call.bufs]
+  have top := p.bhi _ hb
+  simp only [hn, Option.getD_some] at top hb
+  have ar := fun k h => p.arg (a.args_some hn) k h
+  have te : ∀ r, r < 3 → ∀ j, j < 64 → flat v.mem ((v.syms "simdEntTab").toNat + 64 * r + j) = BitVec.ofNat 8 ([136, 34, 63].getD r 0) := fun r hr j hj => by
+    rw [Nat.add_assoc, ← TE r hr j hj]; simp [flat, BitVec.ofNat_add]
+  have G := p.given (K := fun _ _ _ => True) (arr := 146) (x := (0, 0))
+  rw [c0] at G
+  exact p.runs512 link rfl hn hc (ent_whole512 _ _) hsp (fun | 0, _, h => by cases h; rfl | 1, _, h => by cases h; rfl | 2, _, h => by cases h; rfl | 3, _, h => by cases h; rfl | 4, _, h => by cases h; rfl)
+    fun s hm ⟨g2, g3, g4, g5, f0, f1, f2, f3, g1, g6, g7⟩ => Simd.AVX512.erun (lim := lim)
+      ⟨G, ⟨⟨t.off, t.top, t.offv⟩, t.pat, t.patv, t.low, t.lowv, t.iota, t.iotav⟩, ⟨fun a h h' => ⟨(v.syms "simdEntTab", 192), by simp [tabs], h, h'⟩, te 0 (by decide), te 1 (by decide), te 2 (by decide)⟩, by show 1168 ≤ 8 * 146; decide, rfl, rfl,
+        ⟨ar 0 ln, ar 1 ln, ar 2 ln⟩, rep, hlim, p.raw nr hn, by show a.raw.toNat + nr < _; omega, fun x h h' => ⟨_, hb, h, by have : (Simd.adrs a.toCall).raw = a.raw.toNat := rfl; dsimp only; omega⟩⟩
+      ⟨rfl, rfl, rfl⟩ p.st (BitVec.isLt _) s hm g2 g3 g4 g5 f0 f1 f2 f3 g1 g6 g7
+#print axioms simdExecEnt512_vg
 end Minlz.AMD64

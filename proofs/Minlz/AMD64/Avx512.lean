@@ -22,7 +22,8 @@ inductive Zi
   | bcast (d : VReg) (a : Reg)
   /-- `VPBROADCASTD zmm, m32`, `VPBROADCASTQ zmm, m64` and `VBROADCASTI32X4 zmm, m128`, by the number of bytes. -/
   | bcastm (k : Nat) (d : VReg) (m : Loc)
-  /-- `VMOVDQU64 zmm, m512` or `VMOVDQU64 ymm, m256` (or with 32), and the stores. `k` is the number of bytes. -/
+  /-- `VMOVDQU64 zmm, m512` or `VMOVDQU64 ymm, m256` (or with 32), and the stores. `k` is the number of bytes. A store of 4 is
+  `VMOVD m32, xmm`: "the low doubleword". -/
   | load (k : Nat) (d : VReg) (m : Loc) | store (k : Nat) (m : MemOp) (a : VReg)
   /-- `VMOVDQU8 zmm {k}{z}, m512`: only the bytes whose bit of `k` is 1 are read, and the others become 0. -/
   | loadk (d : VReg) (k : KReg) (m : MemOp)
@@ -33,6 +34,8 @@ inductive Zi
   | permbm (d i : VReg) (m : MemOp)
   /-- `op k1 {k2}, zmm2, zmm3`, where `k2` may be missing: a bit that is 0 in `k2` becomes 0. -/
   | cmp (op : Cmp) (d : KReg) (k : Option KReg) (a b : VReg)
+  /-- The same with `m512` as the second source. -/
+  | cmpm (op : Cmp) (d : KReg) (k : Option KReg) (a : VReg) (m : Loc)
   /-- `KMOVQ k, r64`, `KMOVQ r64, k`, `KMOVW k, r32` and `KSHIFTRQ k1, k2, imm8`. -/
   | kq (d : KReg) (a : Reg) | qk (d : Reg) (a : KReg) | kw (d : KReg) (a : Reg) | kshr (d a : KReg) (n : Nat)
   /-- `VMOVD r32, xmm` and `VMOVQ r64, xmm`. -/
@@ -101,6 +104,7 @@ def zexec : Zi → State → Option State
     else none
   | .permbm d i m, s => (loadN s 32 (s.ea m)).map fun v => setZmm s d (perm 8 32 (zmm s i) v)
   | .cmp op d k a b, s => some (s.setK d (cmpb op (match k with | none => BitVec.allOnes 64 | some k => s.kreg k) (zmm s a) (zmm s b)))
+  | .cmpm op d k a m, s => (loadN s 64 (m.at s)).map fun v => s.setK d (cmpb op (match k with | none => BitVec.allOnes 64 | some k => s.kreg k) (zmm s a) v)
   | .kq d a, s => some (s.setK d (s.gpr a))
   | .qk d a, s => some (s.setReg d (s.kreg a))
   | .kw d a, s => some (s.setK d (((s.gpr a).setWidth 16).setWidth 64))

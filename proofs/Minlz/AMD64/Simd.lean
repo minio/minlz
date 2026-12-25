@@ -84,9 +84,10 @@ theorem ent_whole (r f d : Bool) : link.Whole (Ent.lay (entSp r) 32 simdSym) (Si
 these did what the spec says, or it reports an error. -/
 theorem simdExecEnt_vg (v : cpu.State) (a : Ent.Call) : let r := a.cont.isSome; let P := cpu.sp v + BitVec.ofNat 64 (entSp r)
     Ent.Pre v.mem v.rd v.wr P a [(v.syms "simdOffTab", 1024), (v.syms "simdPatternTab", 1056)] (entFr r (cpu.sp v)) (if r then 80 else 0) → Tables v.mem (v.syms "simdOffTab") (v.syms "simdPatternTab") →
-    (cpu.sp v).toNat + entSp r < 2 ^ 64 →
+    (cpu.sp v).toNat + entSp r < 2 ^ 64 → a.nraw = none →
     cpu.Runs (Ent.lay (entSp r) 32 simdSym) (Simd.AMD64.ent r a.flat a.delta) (fun t => Ent.Done v.mem (cpu.mem t) P a (entFr r (cpu.sp v)) ∧ cpu.Kept v t) .entry v := by
-  intro r P p T hsp
+  intro r P p T hsp hn
+  have ar := fun k h => p.arg (a.args_none hn) k h
   obtain ⟨lim, hlim⟩ : ∃ lim, (96 ≤ a.top ∧ lim + 96 = a.top) ∨ (a.top < 96 ∧ lim + 96 = 18446744073709551616 + a.top) := by
     by_cases h : 96 ≤ a.top
     · exact ⟨a.top - 96, .inl ⟨h, by omega⟩⟩
@@ -100,8 +101,8 @@ theorem simdExecEnt_vg (v : cpu.State) (a : Ent.Call) : let r := a.cont.isSome; 
   have low : r = true → P.toNat < 2 ^ 48 ∧ True := fun h => by
     obtain ⟨c, e⟩ := Option.isSome_iff_exists.1 h
     exact ⟨(p.cont c e).2.2, trivial⟩
-  have eP : r = true → P.toNat = (cpu.sp v).toNat + 80 := fun h => hP.trans (by rw [show entSp r = 80 from if_pos h])
-  have eX : r = true → x = (cpu.sp v, 64) := fun h => if_pos h
+  have eP : r = true → P.toNat = (cpu.sp v).toNat + 80 := fun h => hP.trans (by rw [show entSp r = 80 from ite_eq_left h])
+  have eX : r = true → x = (cpu.sp v, 64) := fun h => ite_eq_left h
   let keep := fun (g : Fin 8 → Nat) (y z : Nat) => g 2 = a.st.toNat ∧ g 3 = a.book.toNat ∧ g 4 = a.dir.toNat ∧ g 5 = lim ∧
     (r = true → y = (a.ct.toNat + 18446744073709551616 - (a.dst.toNat - a.cl)) % 18446744073709551616 ∧ z = a.cl - 1 ∧ g 7 = x.1.toNat)
   have t : Simd.AMD64.Tabs (worldOf v.mem P a.dst a.dlen a.st (a.tok, a.n + 8) (a.bufs v.mem) [(v.syms "simdOffTab", 1024), (v.syms "simdPatternTab", 1056)] x) (flat v.mem) := T.tabs
@@ -109,32 +110,32 @@ theorem simdExecEnt_vg (v : cpu.State) (a : Ent.Call) : let r := a.cont.isSome; 
     have h : r = true := by rw [hr]; exact Option.isSome_iff_ne_none.2 h
     have e := eP h
     show x.2 = 64 ∧ P.toNat ≤ x.1.toNat + (if r then 80 else 0) ∧ x.1.toNat + 64 ≤ P.toNat
-    rw [eX h, if_pos h]; dsimp only; omega
-  refine p.runs link rfl (x := x) (keep := keep) (ent_whole _ _ _) hsp (fun | 0, _, h => by cases h; rfl | 1, _, h => by cases h; rfl)
+    rw [eX h, ite_eq_left h]; dsimp only; omega
+  refine p.runs link rfl hn (x := x) (keep := keep) (ent_whole _ _ _) hsp (fun | 0, _, h => by cases h; rfl | 1, _, h => by cases h; rfl)
     ⟨by dsimp only; decide, by dsimp only; decide, Nat.zero_le _, by dsimp only [entSp]; split <;> decide, by dsimp only; decide, Nat.zero_le _⟩ (Nat.zero_le _) (fun h => absurd h (Nat.lt_irrefl 0)) ?_ ?_
     fun s h1 h2 h3 h4 h5 => Simd.AMD64.ent_run (p.given (K := keep)) ⟨⟨t.off, t.top, t.offv⟩, t.pat, t.patv⟩ C ⟨fun _ _ _ => Iff.rfl, hlim⟩
-      ⟨p.arg 0 (a.lt_args (by decide)), p.arg 1 (a.lt_args (by decide)), p.arg 2 (a.lt_args (by decide)), p.arg 3 (a.lt_args (by decide)), p.arg 4 (a.lt_args (by decide)), p.arg 5 (a.lt_args (by decide))⟩ rfl rfl ⟨rfl, rfl, rfl⟩ p.st s h1 h2 h4
+      ⟨ar 0 ln, ar 1 ln, ar 2 ln, ar 3 ln, ar 4 ln, ar 5 ln⟩ rfl rfl ⟨rfl, rfl, rfl⟩ p.st s h1 h2 h4
       fun h => ⟨(h5 h).1, (h5 h).2, h3.trans (by have h : r = true := h; show _ = x.1.toNat; rw [eX h])⟩
   · intro h
     have h : 0 < x.2 := h
     by_cases c : r = true
     · have := (low c).1; have e := eP c
       show (⟨x.1, x.2⟩ : VG.Region) ∈ entFr r (cpu.sp v) ∧ x.1.toNat + x.2 < 2 ^ 48 ∧ x.1.toNat + x.2 + 0 ≤ P.toNat
-      rw [eX c, show entFr r (cpu.sp v) = _ from if_pos c]
+      rw [eX c, show entFr r (cpu.sp v) = _ from ite_eq_left c]
       exact ⟨List.mem_cons_self .., by dsimp only; omega, by dsimp only; omega⟩
-    · rw [show x = (0, 0) from if_neg c] at h; exact absurd h (Nat.lt_irrefl 0)
+    · rw [show x = (0, 0) from ite_eq_right c] at h; exact absurd h (Nat.lt_irrefl 0)
   · intro q hq y hy
     have hq : q ∈ entFr r (cpu.sp v) := hq
     by_cases c : r = true
     · have := low c; have e := eP c
-      rw [show entFr r (cpu.sp v) = _ from if_pos c, List.mem_singleton] at hq
+      rw [show entFr r (cpu.sp v) = _ from ite_eq_left c, List.mem_singleton] at hq
       subst hq
       show P.toNat ≤ y.toNat + (if r then 80 else 0) ∧ y.toNat < P.toNat
-      rw [if_pos c]
+      rw [ite_eq_left c]
       simp only [VG.Region.Contains] at hy
       obtain ⟨n, hn⟩ : ∃ n, n = P.toNat := ⟨_, rfl⟩
       rw [← hn] at e this ⊢
       bv_omega
-    · rw [show entFr r (cpu.sp v) = _ from if_neg c] at hq; cases hq
+    · rw [show entFr r (cpu.sp v) = _ from ite_eq_right c] at hq; cases hq
 #print axioms simdExecEnt_vg
 end Minlz.AMD64

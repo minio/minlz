@@ -25,7 +25,7 @@ theorem last_small (g : Goods c k n p) (h : p.last < W32) : ∀ i, i ≤ n → (
       have := Nat.pow_le_pow_right (show 2 > 0 by decide) a.2
       omega
 theorem pre_ok (E : Env W A N F) (H : A.Has m0 c) (K : Kept W m0 m) (g : Goods c k n p) (le : Le (go c k n p) F) (n64 : n ≤ 64) (h : p.last < W32) (hb : F.bit ≤ 8 * nr) (top : A.raw + nr < 281474976710656)
-    (ro : ∀ a, A.raw ≤ a → a < A.raw + nr → W.ro a 1) : Pre c k n p A.raw nr W m := by
+    (ro : ∀ a, A.raw ≤ a → a < A.raw + nr → W.ro a 1) : Reads c k n p A.raw nr W m := by
   refine ⟨n64, fun i hi => ?_, last_small g h, ?_, top, ro, fun i hi => ?_⟩
   · rw [symOf]; split
     · next x =>

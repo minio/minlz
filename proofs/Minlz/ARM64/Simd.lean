@@ -71,9 +71,9 @@ these did what the spec says, or it reports an error. The loops take 96 from an 
 96 bytes of memory. -/
 theorem simdExecEnt_vg (v : cpu.State) (a : Ent.Call) : let r := a.cont.isSome; let P := cpu.sp v + BitVec.ofNat 64 (entSp r)
     Ent.Pre v.mem v.rd v.wr P a [(v.syms "simdOffTabNEON", 2048), (v.syms "simdPermTabNEON", 1056)] (entFr r (cpu.sp v)) (if r then 80 else 0) → Tables v.mem (v.syms "simdOffTabNEON") (v.syms "simdPermTabNEON") →
-    a.cl + 96 ≤ a.dst.toNat → (cpu.sp v).toNat + entSp r < 2 ^ 64 →
+    a.cl + 96 ≤ a.dst.toNat → (cpu.sp v).toNat + entSp r < 2 ^ 64 → a.nraw = none →
     cpu.Runs (Ent.lay64 (entSp r) simdSym (entBuf r)) (Simd.ARM64.ent r a.flat a.delta) (fun t => Ent.Done v.mem (cpu.mem t) P a (entFr r (cpu.sp v)) ∧ cpu.Kept v t) .entry v := by
-  intro r P p T lo hsp
+  intro r P p T lo hsp nn
   have num : ∀ {x : Nat}, x < 2 ^ 64 → (BitVec.ofNat 64 x).toNat = x := fun h => by rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt h]
   let x : Addr × Nat := if r then (cpu.sp v + 8, 64) else (0, 0)
   have hr : r = a.cont.isSome := rfl
@@ -95,11 +95,11 @@ theorem simdExecEnt_vg (v : cpu.State) (a : Ent.Call) : let r := a.cont.isSome; 
     have e := eP h
     show x.2 = 64 ∧ P.toNat ≤ x.1.toNat + (if r then 80 else 0) ∧ x.1.toNat + 64 ≤ P.toNat
     rw [eX h, if_pos h]; dsimp only; omega
-  have ar := fun k (h : k < 13) => p.arg k (a.lt_args h)
-  refine p.runs64 link (x := x) (ent_whole _ _ _) hsp (fun k o h => ?_) (fun | 0, _, h => by cases h; rfl | 1, _, h => by cases h; rfl) (by cases r <;> exact ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩) ?_ ?_
+  have ar := fun k h => p.arg (a.args_none nn) k h
+  refine p.runs64 link nn (x := x) (ent_whole _ _ _) hsp (fun k o h => ?_) (fun | 0, _, h => by cases h; rfl | 1, _, h => by cases h; rfl) (by cases r <;> exact ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩) ?_ ?_
     fun s h => Simd.ARM64.ent_run p.given ⟨t.1, t.2, t.3, t.4, t.5⟩ C
-      ⟨ar 1 (by decide), (ar 7 (by decide)).trans (num p.nums.1), ar 9 (by decide), ar 10 (by decide), ar 11 (by decide), by omega, fun _ => rfl⟩
-      ⟨ar 0 (by decide), ar 2 (by decide), ar 3 (by decide), ar 4 (by decide), ar 5 (by decide), ar 6 (by decide), (ar 8 (by decide)).trans (num p.nums.2.1), (ar 12 (by decide)).trans (num p.nums.2.2)⟩ (fun h => ?_) rfl rfl ⟨rfl, rfl, rfl⟩ p.st s h
+      ⟨ar 1 ln, (ar 7 ln).trans (num p.nums.1), ar 9 ln, ar 10 ln, ar 11 ln, by omega, fun _ => rfl⟩
+      ⟨ar 0 ln, ar 2 ln, ar 3 ln, ar 4 ln, ar 5 ln, ar 6 ln, (ar 8 ln).trans (num p.nums.2.1), (ar 12 ln).trans (num p.nums.2.2)⟩ (fun h => ?_) rfl rfl ⟨rfl, rfl, rfl⟩ p.st s h
   · have h : entBuf r = some (k, o) := h
     by_cases c : r = true
     · have := (low c).2
@@ -130,11 +130,10 @@ theorem simdExecEnt_vg (v : cpu.State) (a : Ent.Call) : let r := a.cont.isSome; 
       bv_omega
     · rw [show entFr r (cpu.sp v) = _ from if_neg c] at hq; cases hq
   · obtain ⟨c, e⟩ := Option.isSome_iff_exists.1 h
-    have l : a.args.length = 15 := by simp [Ent.Call.args, e]
     have q := (p.cont c e).2.1; have dhi := p.dhi
-    have a13 := p.arg 13 (by omega); have a14 := p.arg 14 (by omega)
+    have a13 := p.arg (a.args_cont nn e) 13 ln; have a14 := p.arg (a.args_cont nn e) 14 ln
     unfold Ent.Call.ct Ent.Call.cl
-    simp only [Ent.Call.args, e] at a13 a14 ⊢
+    simp only [e]
     exact ⟨a13, a14.trans (num (by omega))⟩
 #print axioms simdExecEnt_vg
 end Minlz.ARM64

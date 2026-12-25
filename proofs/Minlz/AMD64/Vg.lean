@@ -121,6 +121,21 @@ def ztrans (L : Lay) : Z → Option VI
   | .zxq d a => do some (.avx (.zxbqm (zreg d) (← adr a)))
   | .ldal d a => do some (.avx (.loada (zreg d) (← adr a)))
   | .negl d => do some (.neg32 (← reg d))
+  | .bing op d a t o => do some (.avx (.binm op 512 (zreg d) (zreg a) (.symo (← L.sym t) o)))
+  | .cmpg op d k a t o => do some (.avx (.cmpm op (kreg d) (k.map kreg) (zreg a) (.symo (← L.sym t) o)))
+  | .lds w d o => do
+    if 4096 ≤ o then none else match w with
+    | 4 => some (.vg (.mov32 (← reg d) (.mem (spOp (L.base + o))))) | 8 => some (.vg (.mov (← reg d) (.mem (spOp (L.base + o))))) | _ => none
+  | .sts w o n => do
+    if o % 8 = 0 ∧ o < 4096 then match w with
+    | 4 => some (.vg (.store32 (spOp (L.base + o)) (← reg n))) | 8 => some (.vg (.store (spOp (L.base + o)) (← reg n))) | _ => none
+    else none
+  | .stx w x k o n => do
+    if 4096 ≤ o then none else match w with
+    | 4 => some (.vg (.store32 ⟨.rsp, some (← reg x), k.mul 1, ((L.base + o : Nat) : Int)⟩ (← reg n))) | _ => none
+  | .stv w o n => if w = 4 ∧ o % 8 = 0 ∧ o < 4096 then some (.avx (.store 4 (spOp (L.base + o)) (zreg n))) else none
+  | .subs d o => do if o < 4096 then some (.vg (.alu .sub (← reg d) (.mem (spOp (L.base + o))))) else none
+  | .bsf d n => do some (.vg (.bitScan .bsf (← reg d) (← reg n)))
   | _ => none
 
 def vlen : Nat → Option VLen | 16 => some .l128 | 32 => some .l256 | _ => none
@@ -152,6 +167,7 @@ def ytrans (L : Lay) : Y → Option VI
   | .cmov c d a => do some (.vg (.cmov (← ctrans c) (← reg d) (.mem (← adr a))))
   | .subs d k => do if ((BitVec.ofNat 32 k).signExtend 64).toNat = k then some (.vg (.alu .sub (← reg d) (.imm (BitVec.ofNat 32 k)))) else none
   | .orz d n => do some (.vg (.alu .or (← reg d) (.reg (← reg n))))
+  | .andz d n => do some (.vg (.alu .and (← reg d) (.reg (← reg n))))
   | .addz d k => do if k < 2147483648 then some (.vg (.alu .add (← reg d) (.imm (BitVec.ofNat 32 k)))) else none
   | .muli d n k => do if k < 2147483648 then some (.vg (.imul3 (← reg d) (← reg n) (BitVec.ofNat 32 k))) else none
   | .shr d k => do if 1 ≤ k ∧ k ≤ 63 then some (.vg (.shift .shr (← reg d) k)) else none

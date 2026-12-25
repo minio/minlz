@@ -25,6 +25,8 @@ def at_ (n : Nat) (f : String → String) : Loc → String
   | .symo t o => s!"rip {t}+{o} " ++ f (ptr n ++ "[rip]")
   | .mem m => "i " ++ f (ptr n ++ m.addr)
   | .sym t => s!"rip {t} " ++ f (ptr n ++ "[rip]")
+def cmpName : Cmp → String | .testm => "vptestmb" | .testnm => "vptestnmb" | .eq => "vpcmpeqb" | .geu => "vpcmpnltub" | .gtu => "vpcmpnleub"
+def under (d : KReg) : Option KReg → String | some m => k d ++ "{" ++ k m ++ "}" | none => k d
 def ztext : Zi → String
   | .reg f d a b m => "i " ++ match f with
     | .bin op len => s!"{binName op} {z d len}, {z a len}, {z b len}"
@@ -44,12 +46,12 @@ def ztext : Zi → String
   | .bcast d a => "i " ++ s!"vpbroadcastd {z d}, {a.name32}"
   | .bcastm n d m => at_ n (fun x => s!"{match n with | 4 => "vpbroadcastd" | 8 => "vpbroadcastq" | _ => "vbroadcasti32x4"} {z d}, {x}") m
   | .load n d m => at_ n (fun x => s!"vmovdqu64 {z d (8 * n)}, {x}") m
+  | .store 4 m a => "i " ++ s!"vmovd {ptr 4}{m.addr}, {z a 128}"
   | .store n m a => "i " ++ s!"vmovdqu64 {ptr n}{m.addr}, {z a (8 * n)}"
   | .loadk d m a => "i " ++ s!"vmovdqu8 {z d}\{{k m}}" ++ "{z}" ++ s!", {ptr 64}{a.addr}"
   | .expand d m a => "i " ++ s!"vpexpandb {z d}\{{k m}}" ++ "{z}" ++ s!", {ptr 64}{a.addr}"
   | .permbm d i m => "i " ++ s!"vpermb {z d 256}, {z i 256}, {ptr 32}{m.addr}"
-  | .cmp op d m a b => "i " ++ (match op with | .testm => "vptestmb" | .testnm => "vptestnmb" | .eq => "vpcmpeqb" | .geu => "vpcmpnltub" | .gtu => "vpcmpnleub") ++
-    s!" {k d}{match m with | some m => "{" ++ k m ++ "}" | none => ""}, {z a}, {z b}"
+  | .cmp op d m a b => "i " ++ s!"{cmpName op} {under d m}, {z a}, {z b}" | .cmpm op d q a m => at_ 64 (fun x => s!"{cmpName op} {under d q}, {z a}, {x}") m
   | .kq d a => "i " ++ s!"kmovq {k d}, {a.name}" | .qk d a => "i " ++ s!"kmovq {d.name}, {k a}" | .kw d a => "i " ++ s!"kmovw {k d}, {a.name32}"
   | .kshr d a n => "i " ++ s!"kshiftrq {k d}, {k a}, {n}"
   | .movd d a => "i " ++ s!"vmovd {d.name32}, {z a 128}" | .movq d a => "i " ++ s!"vmovq {d.name}, {z a 128}"
@@ -87,6 +89,7 @@ open Minlz.Simd.AVX512 in
 #eval do
   for (f, flat) in [("", false), ("Flat", true)] do
     for (d, delta) in [("", false), ("Delta", true)] do
+      dump s!"simdExecEnt{f}{d}AVX512" reprStr (Lab.all.filter fun l => !(ent false flat delta l).isEmpty) (Minlz.Simd.Ent.lay512 entSym512) (ent false flat delta)
       for (e, esc) in [("", Esc.few), ("NoEsc", .no), ("Esc", .many)] do
         let c run := (Lab.all.filter fun l => !(code run flat delta esc l).isEmpty, code run flat delta esc)
         dump s!"simdExec{f}{d}AVX512{e}" reprStr (c false).1 (execLay512 (Minlz.Listing.call flat delta (some 0)) esc) (c false).2

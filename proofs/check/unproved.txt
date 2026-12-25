@@ -39,10 +39,6 @@ amd64 encodeFastBlockSIMDPhrasesAsm
 amd64 encodeFastBlockSIMDPhrasesAsm64K
 amd64 packBitsAVX2
 amd64 packBitsSSE2
-amd64 simdExecEntAVX512
-amd64 simdExecEntDeltaAVX512
-amd64 simdExecEntFlatAVX512
-amd64 simdExecEntFlatDeltaAVX512
 arm64 encodeBetterBlockDictA5Asm
 arm64 encodeBetterBlockDictA5Asm2MB
 arm64 encodeBetterBlockDictA5Asm512K

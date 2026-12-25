@@ -433,7 +433,7 @@ theorem Rel.lda (h : Rel W L P v0 v s) (X : Fixed W L P v0.rd v0.wr) {i w : Nat}
   refine ⟨⟨_, List.mem_append_right _ (by rw [h.k.2.1]; exact X.slots (by omega)), by simp only [Region.Contains]; bv_omega⟩, read_le _ _ _ _ _ fun j hj => ?_⟩
   rw [← h.arr X (by omega : i + j < 8 * L.arr)]; congr 1; bv_omega
 /-- A store to them. -/
-theorem Rel.sta (h : Rel W L P v0 v s) (X : Fixed W L P v0.rd v0.wr) {o w : Nat} (w0 : 0 < w) (w8 : w ≤ 64) (o8 : o % 8 = 0) (hi : o + w ≤ 8 * L.arr) {a : Addr} (e : a.toNat = P - L.low + o)
+theorem Rel.sta (h : Rel W L P v0 v s) (X : Fixed W L P v0.rd v0.wr) {o w : Nat} (w0 : 0 < w) (w8 : w ≤ 64) (hi : o + w ≤ 8 * L.arr) {a : Addr} (e : a.toNat = P - L.low + o)
     {u : BitVec (8 * w)} {f : Nat → Asm.Byte} (hu : ∀ j, j < w → f j = u.extractLsb' (8 * j) 8) :
     InRegions v.wr a w ∧ Rel W L P v0 { v with mem := v.mem.write a w u } { s with zs := { s.zs with a := put s.zs.a o w f } } := by
   have l := X.lay.arr; have := X.top; have := X.low; have := X.lay.slots

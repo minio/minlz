@@ -117,6 +117,9 @@ theorem zx_bcastm {k : Nat} {d : VReg} {m : Loc} {x : BitVec 512} (e : loadN v k
   show (loadN v k (m.at v)).map (fun x => setZmm v d (all (8 * k) (x.setWidth (8 * k)))) = _; rw [e, Option.map_some]
 theorem zx_binm {op : Bin} {n : Nat} {d a : VReg} {m : Loc} {x : BitVec 512} (e : loadN v (n / 8) (m.at v) = some x) : vexec (.avx (.binm op n d a m)) v = some (setZmm v d (bin op n (zmm v a) x)) := by
   show (loadN v (n / 8) (m.at v)).map (fun x => setZmm v d (bin op n (zmm v a) x)) = _; rw [e, Option.map_some]
+theorem zx_cmpm {op : Cmp} {d : KReg} {k : Option KReg} {a : VReg} {m : Loc} {x : BitVec 512} (e : loadN v 64 (m.at v) = some x) :
+    vexec (.avx (.cmpm op d k a m)) v = some (v.setK d (cmpb op (match k with | none => BitVec.allOnes 64 | some k => v.kreg k) (zmm v a) x)) := by
+  show (loadN v 64 (m.at v)).map (fun x => v.setK d (cmpb op _ (zmm v a) x)) = _; rw [e, Option.map_some]; cases k <;> rfl
 theorem zx_tern {n : Nat} {i : BitVec 8} {d a : VReg} {m : Loc} {x : BitVec 512} (e : loadN v 4 (m.at v) = some x) :
     vexec (.avx (.ternm n i d a m)) v = some (setZmm v d (low n (ternlog i (zmm v d) (zmm v a) (all 32 (x.setWidth 32))))) := by
   show (loadN v 4 (m.at v)).map (fun x => setZmm v d (low n (ternlog i (zmm v d) (zmm v a) (all 32 (x.setWidth 32))))) = _; rw [e, Option.map_some]
@@ -177,6 +180,9 @@ theorem zsim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (
     obtain ⟨p, r⟩ := h.mr.ld X' (a := a + BitVec.ofNat 64 i) (by bv_omega) o (by decide)
     have := r 0 (by decide); simp only [Nat.add_zero, BitVec.add_zero] at this
     exact ⟨p, this.symm⟩
+  have fr : ∀ {o' w : Nat}, o' + w ≤ 8 * L.arr → 0 < w → o' < 4096 → (v.ea (spOp (L.base + o'))).toNat = P - L.low + o' := fun {o' w} o hw c => by
+    have lo : L.low = L.sp - L.base := ite_eq_right (by omega)
+    rw [sp_ea h X (by omega), lo]; omega
   cases i with
   | reg f d a b k => cases t; exact ⟨_, rfl, h.setz l0 (by rw [hz, hz, hz, hk])⟩
   | cmp op d k a b =>
@@ -334,7 +340,7 @@ theorem zsim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (
       have o : o' + 64 ≤ 8 * W.arr := o
       rw [X.arr] at o
       have lo : L.low = L.sp - L.base := ite_eq_right (by omega)
-      obtain ⟨p, r⟩ := h.sta X (w := 64) (by decide) (by decide) c o (a := v.ea (spOp (L.base + o'))) (u := zmm v (zreg n)) (f := el 8 (zmm v (zreg n))) (by rw [sp_ea h X (by omega), lo]; omega) fun _ _ => rfl
+      obtain ⟨p, r⟩ := h.sta X (w := 64) (by decide) (by decide) o (a := v.ea (spOp (L.base + o'))) (u := zmm v (zreg n)) (f := el 8 (zmm v (zreg n))) (by rw [sp_ea h X (by omega), lo]; omega) fun _ _ => rfl
       rw [hz] at r
       refine ⟨_, zx_store p, ?_⟩
       rw [hz]; exact r
@@ -422,6 +428,94 @@ theorem zsim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (
   | zxq d a =>
     simp only [ztrans] at t; untr ⟨m, hm, rfl⟩
     exact ⟨_, zx_zxbq (ld (ea_eq h hm) o (by decide) (by decide)), h.setz l0 rfl⟩
+  | bing op d a g o' =>
+    simp only [ztrans] at t; untr ⟨m, hm, rfl⟩
+    exact ⟨_, zx_binm (m := .symo m o') (ld (sy hm o (by decide)) o (by decide) (by decide)), h.setz l0 (by rw [hz])⟩
+  | cmpg op d k a g o' =>
+    simp only [ztrans] at t; untr ⟨m, hm, rfl⟩
+    refine ⟨_, zx_cmpm (m := .symo m o') (ld (sy hm o (by decide)) o (by decide) (by decide)), h.setk l0 ?_⟩
+    rw [hz]; cases k <;> simp only [Option.map, hk]
+  | lds w d o' =>
+    simp only [ztrans] at t
+    split at t
+    · cases t
+    next c =>
+    have o : o' + w ≤ 8 * L.arr := X.arr ▸ o
+    match w, t with
+    | 4, t | 8, t =>
+      untr ⟨q, hq, rfl⟩
+      obtain ⟨p, r⟩ := h.lda X o (by decide) (a := v.ea (spOp (L.base + o'))) (fr o (by decide) (by omega))
+      first
+        | (refine ⟨_, by simp only [vexec, exec, readSrc32, State.load32, p, ite_true]; rfl, h.set hq ?_⟩
+           have l4 := le_lt s.zs.a o' 4
+           simp only [Mem.readW, BitVec.toNat_setWidth]; rw [r]; omega)
+        | (refine ⟨_, by simp only [vexec, exec, readSrc, State.load64, p, ite_true]; rfl, h.set hq ?_⟩
+           simp only [Mem.readW, BitVec.setWidth_eq]; exact r)
+  | sts w o' n =>
+    simp only [ztrans] at t; split at t
+    · next c =>
+      have o : o' + w ≤ 8 * L.arr := X.arr ▸ o
+      match w, t with
+      | 4, t =>
+        untr ⟨q, hq, rfl⟩
+        obtain ⟨p, r⟩ := h.sta X (w := 4) (by decide) (by decide) o (a := v.ea (spOp (L.base + o'))) (u := (v.gpr q).setWidth 32) (f := byteOf (s.get n)) (fr o (by decide) (by omega))
+          fun j hj => byteOf_low (w := 4) (by rw [BitVec.toNat_setWidth, h.g hq]) hj
+        exact ⟨_, by simp only [vexec, exec, State.store32, p, ite_true]; rfl, by simp only [Mem.writeW]; exact r⟩
+      | 8, t =>
+        untr ⟨q, hq, rfl⟩
+        obtain ⟨p, r⟩ := h.sta X (w := 8) (by decide) (by decide) o (a := v.ea (spOp (L.base + o'))) (u := v.gpr q) (f := byteOf (s.get n)) (fr o (by decide) (by omega))
+          fun j _ => byteOf_ext (h.g hq)
+        exact ⟨_, by simp only [vexec, exec, State.store64, p, ite_true]; rfl, by simp only [Mem.writeW, BitVec.setWidth_eq]; exact r⟩
+    · cases t
+  | stx w x k o' n =>
+    simp only [ztrans] at t
+    split at t
+    · cases t
+    next c =>
+    have o : k.mul (s.get x) + o' + w ≤ 8 * W.arr := o
+    rw [X.arr] at o
+    match w, t with
+    | 4, t =>
+      untr ⟨p, hp, q, hq, rfl⟩
+      have lo : L.low = L.sp - L.base := ite_eq_right (by omega)
+      have ea : (v.ea ⟨.rsp, some p, k.mul 1, ((L.base + o' : Nat) : Int)⟩).toNat = P - L.low + (k.mul (s.get x) + o') := by
+        have hx := h.g hp
+        simp only [State.ea, BitVec.toNat_add, BitVec.toNat_mul, BitVec.toNat_ofInt, BitVec.toNat_ofNat, hx]
+        cases k <;> simp only [Sc.mul] at o ⊢ <;> omega
+      obtain ⟨p, r⟩ := h.sta X (w := 4) (by decide) (by decide) o (u := (v.gpr q).setWidth 32) (f := byteOf (s.get n)) ea
+        fun j hj => byteOf_low (w := 4) (by rw [BitVec.toNat_setWidth, h.g hq]) hj
+      exact ⟨_, by simp only [vexec, exec, State.store32, p, ite_true]; rfl, by simp only [Mem.writeW]; exact r⟩
+  | stv w o' n =>
+    simp only [ztrans] at t; split at t
+    · next c =>
+      obtain ⟨rfl, c1, c2⟩ := c
+      cases t
+      have o : o' + 4 ≤ 8 * L.arr := X.arr ▸ o
+      obtain ⟨p, r⟩ := h.sta X (w := 4) (by decide) (by decide) o (a := v.ea (spOp (L.base + o'))) (u := (zmm v (zreg n)).setWidth (8 * 4)) (f := el 8 (s.zs.z n)) (fr o (by decide) (by omega))
+        fun j hj => by
+          rw [hz]; apply BitVec.eq_of_getLsbD_eq; intro i hi
+          simp only [el, BitVec.getLsbD_extractLsb', BitVec.getLsbD_setWidth, hi, show 8 * j + i < 8 * 4 by omega, decide_true, Bool.true_and]
+      exact ⟨_, zx_store p, r⟩
+    · cases t
+  | subs d o' =>
+    simp only [ztrans] at t; split at t
+    · next c =>
+      untr ⟨q, hq, rfl⟩
+      have o : o' + 8 ≤ 8 * L.arr := X.arr ▸ o
+      obtain ⟨p, r⟩ := h.lda X o (by decide) (a := v.ea (spOp (L.base + o'))) (fr o (by decide) (by omega))
+      refine ⟨_, by simp only [vexec, exec, execAlu, readSrc, State.load64, p, ite_true, Option.bind_some]; rfl, ?_⟩
+      simp only [Z.next]; rw [set_fl]
+      refine (h.fl no no).set hq ?_
+      have b := (v.gpr q).isLt; have b2 := le_lt s.zs.a o' 8
+      simp only [Mem.readW, BitVec.setWidth_eq]
+      rw [BitVec.toNat_sub, r, h.g hq] at *; omega
+    · cases t
+  | bsf d n =>
+    simp only [ztrans] at t; untr ⟨q, hq, p, hp, rfl⟩
+    have nz : v.gpr p ≠ 0 := fun e => o (by rw [← h.g hp, e]; rfl)
+    refine ⟨_, by simp only [vexec, exec, execBitScan]; exact ite_eq_right (by simpa using nz), ?_⟩
+    simp only [Z.next]; rw [set_fl]
+    exact (h.fl no no).set hq (by rw [ctz_link, h.g hp])
   | ldal d a =>
     simp only [ztrans] at t; untr ⟨m, hm, rfl⟩
     exact ⟨_, zx_loada (by rw [ea_eq h hm]; exact o.2) (ld (ea_eq h hm) o.1 (by decide) (by decide)), h.setz l0 rfl⟩

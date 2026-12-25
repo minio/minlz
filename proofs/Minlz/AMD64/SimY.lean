@@ -402,6 +402,13 @@ theorem ysim (X : Fixed W L P v0.rd v0.wr) (h : Rel W L P v0 v s) {i : Y} (l : L
     refine ⟨_, by simp only [vexec, exec, execAlu, readSrc, Option.bind_some]; rfl, ?_⟩
     simp only [Y.next]; rw [set_fl]
     exact (h.fl (yes (by rw [beq_zero, e])) no).set hq e
+  | andz d n =>
+    simp only [ytrans] at t
+    untr ⟨q, hq, p, hp, rfl⟩
+    have e : (v.gpr q &&& v.gpr p).toNat = s.get d &&& s.get n := by rw [BitVec.toNat_and, h.g hq, h.g hp]
+    refine ⟨_, by simp only [vexec, exec, execAlu, readSrc, Option.bind_some]; rfl, ?_⟩
+    simp only [Y.next]; rw [set_fl]
+    exact (h.fl (yes (by rw [beq_zero, e])) no).set hq e
   | addz d k =>
     simp only [ytrans] at t; split at t
     · next hk =>
@@ -584,7 +591,7 @@ theorem ysim (X : Fixed W L P v0.rd v0.wr) (h : Rel W L P v0 v s) {i : Y} (l : L
       rw [X.arr] at o
       have lo : L.low = L.sp - L.base := ite_eq_right (by have := X.lay.arr; omega)
       have l2 := X.lay.arr; have l3 := X.lay.slots; have l4 := X.lay.sp; have l5 := X.low; have l6 := X.top; have l7 := h.sp
-      obtain ⟨p, r⟩ := h.sta X (w := 32) (by decide) (by decide) c o (a := v.ea (spOp (L.base + o'))) (u := v.ymm q) (f := s.getx n) (by rw [sp_ea h X (by omega), lo]; omega) fun j hj => by
+      obtain ⟨p, r⟩ := h.sta X (w := 32) (by decide) (by decide) o (a := v.ea (spOp (L.base + o'))) (u := v.ymm q) (f := s.getx n) (by rw [sp_ea h X (by omega), lo]; omega) fun j hj => by
         rw [h.x hn j (by omega)]; simp only [vb, State.ymm, byte, State.lane]
         split
         · next c => rw [BitVec.extractLsb'_append_eq_of_add_le (by omega)]

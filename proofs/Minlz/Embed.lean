@@ -49,6 +49,8 @@ theorem Ren.inj (ρ : Ren) {a b : R} : ρ.to a = ρ.to b ↔ a = b :=
   | .kandn d a b => .kandn d a b | .kor d a b => .kor d a b | .kxor d a b => .kxor d a b | .knot d a => .knot d a | .b2m d a => .b2m d a | .kld d a => .kld d (a.ren ρ) | .kst a k => .kst (a.ren ρ) k | .ktst a b => .ktst a b
   | .binm op w d a m => .binm op w d a (m.ren ρ) | .tern w n d a t o => .tern w n d a t o | .ldgo w d t o => .ldgo w d t o | .bcgo w d t o => .bcgo w d t o
   | .ldkx d k a => .ldkx d k (a.ren ρ) | .stk a k s => .stk (a.ren ρ) k s | .zxq d a => .zxq d (a.ren ρ) | .ldal d a => .ldal d (a.ren ρ) | .negl d => .negl (ρ d)
+  | .bing op d a t o => .bing op d a t o | .cmpg op d k a t o => .cmpg op d k a t o | .lds w d o => .lds w (ρ d) o | .sts w o n => .sts w o (ρ n) | .stv w o s => .stv w o s | .stx w x k o n => .stx w (ρ x) k o (ρ n)
+  | .subs d o => .subs (ρ d) o | .bsf d n => .bsf (ρ d) (ρ n)
 @[reducible] def N.ren (ρ : R → R) : N → N
   | .tbl k d i t => .tbl k d i t | .cnt d n => .cnt d n | .sum8 d n => .sum8 d n | .sli d n k => .sli d n k | .ushl w d n m => .ushl w d n m | .tst d n m => .tst d n m
   | .orr d n m => .orr d n m | .sel d n m => .sel d n m | .uzp d n m => .uzp d n m | .mov d n => .mov d n | .dup w d n => .dup w d (ρ n) | .lit d l h => .lit d l h
@@ -62,7 +64,7 @@ theorem Ren.inj (ρ : Ren) {a b : R} : ρ.to a = ρ.to b ↔ a = b :=
   | .bin f z d a b => .bin f z d a b | .binm f z d a m => .binm f z d a (m.ren ρ) | .shi l z k d a => .shi l z k d a | .blend z d m a b => .blend z d m a b
   | .ldq d a => .ldq d (a.ren ρ) | .sto w a n => .sto w (a.ren ρ) n | .ins d a m => .ins d a (m.ren ρ) | .bcd d a => .bcd d (a.ren ρ) | .getq d n => .getq (ρ d) n
   | .ror d n k => .ror (ρ d) (ρ n) k | .popc d n => .popc (ρ d) (ρ n) | .bzl d n m => .bzl (ρ d) (ρ n) (ρ m) | .andl d k => .andl (ρ d) k | .bit n k => .bit (ρ n) k
-  | .tst w a k => .tst w (ρ a) k | .cmov c d a => .cmov (c.ren ρ) (ρ d) (a.ren ρ) | .subs d k => .subs (ρ d) k | .addz d k => .addz (ρ d) k | .orz d n => .orz (ρ d) (ρ n) | .muli d n k => .muli (ρ d) (ρ n) k | .shr d k => .shr (ρ d) k
+  | .tst w a k => .tst w (ρ a) k | .cmov c d a => .cmov (c.ren ρ) (ρ d) (a.ren ρ) | .subs d k => .subs (ρ d) k | .addz d k => .addz (ρ d) k | .orz d n => .orz (ρ d) (ρ n) | .andz d n => .andz (ρ d) (ρ n) | .muli d n k => .muli (ρ d) (ρ n) k | .shr d k => .shr (ρ d) k
   | .shq z k d a => .shq z k d a | .shb k d a => .shb k d a | .perm k d a => .perm k d a | .wide d m => .wide d (m.ren ρ) | .sth a n => .sth (a.ren ρ) n
   | .getd d n => .getd (ρ d) n | .mask d n => .mask (ρ d) n | .hi d n => .hi (ρ d) (ρ n) | .notl d => .notl (ρ d) | .xorl d k => .xorl (ρ d) k | .addw d x k o => .addw (ρ d) (ρ x) k o | .sta o n => .sta o n
 @[reducible] def I.ren (ρ : R → R) : I → I
@@ -192,6 +194,11 @@ theorem next_ren (ρ : Ren) (W : World) (s : St) (i : I) : (next W s (i.ren ρ.t
     case popcnt => simp only [next, Z.next, fl_ren, set_ren, get_ren]
     case pdep => simp only [next, Z.next, set_ren, get_ren]
     case lda => simp only [next, Z.next, set_ren, get_ren]
+    case lds => simp only [next, Z.next, set_ren]
+    case sts w o n => exact (z _).trans (by rw [← get_ren ρ.to s n])
+    case stx w x k o n => exact (z _).trans (by rw [← get_ren ρ.to s n, ← get_ren ρ.to s x])
+    case subs => simp only [next, Z.next, fl_ren, set_ren, get_ren]
+    case bsf => simp only [next, Z.next, fl_ren, set_ren, get_ren]
     all_goals exact z _
   case neon o =>
     cases o

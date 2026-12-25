@@ -4,7 +4,7 @@ import Minlz.Zmm
 namespace Minlz.AMD64
 open Minlz.Asm (sum bits_bit)
 open Minlz.Simd (sum_add sum_le sum_congr sum_rows)
-open Minlz.Simd (Chunk Pos go symBase symBits cnt hasOff symOf bitOf offOf go_batch last_congr last_none)
+open Minlz.Simd (Chunk Pos Bat go symBase symBits cnt hasOff symOf bitOf offOf go_batch last_congr last_none)
 
 /-- Bytes with a bit, or without it, of those that a mask has. -/
 theorem test_and : ∀ (t : BitVec 8), (t &&& 2 != 0) = decide (t.toNat / 2 % 2 = 1) ∧ (t &&& 1 == 0) = decide (t.toNat % 2 = 0) := by decide +kernel
@@ -101,18 +101,16 @@ theorem last_go (c : Chunk) (k : Nat) (p : Pos) (n j : Nat) :
     (go c k (min j n) p).last = if last (offs c k n) j = 0 then p.last else offOf c k p (last (offs c k n) j - 1) := by
   rw [last_offs]; exact (go_batch c k p (min j n)).2.2.2
 
-theorem group_ok {c : Chunk} {k n g : Nat} {p : Pos} {x v y : BitVec 512} (hv : ∀ i, i < 16 → offs c k n (16 * g + i) = true → el 32 v i = BitVec.ofNat 32 (offOf c k p (16 * g + i)))
-    (hx : Pred x fun i => last (fun i => offs c k n (16 * g + i)) (i + 1)) (hy : ∀ i, i < 16 → el 32 y i = BitVec.ofNat 32 (go c k (min (16 * g) n) p).last) {i : Nat} (hi : i < 16) :
-    el 32 (permi2d x v y) i = BitVec.ofNat 32 (go c k (min (16 * g + (i + 1)) n) p).last := by
-  rw [el_permi2d hx (fun _ _ => rfl) hy hi, last_go c k p n (16 * g + (i + 1)), last_go c k p n (16 * g), last_add (offs c k n) (16 * g) (i + 1)]
-  have b := last_le (fun i => offs c k n (16 * g + i)) (i + 1)
-  have m := fun z => last_mem (f := fun i => offs c k n (16 * g + i)) (n := i + 1) z
-  generalize last (fun i => offs c k n (16 * g + i)) (i + 1) = L at *
+theorem group_ok {b : Bat} {g : Nat} {x v y : BitVec 512} (hv : ∀ i, i < 16 → el 32 v i = BitVec.ofNat 32 (b.val (16 * g + i)))
+    (hx : Pred x fun i => last (fun i => b.O (16 * g + i)) (i + 1)) (hy : ∀ i, i < 16 → el 32 y i = BitVec.ofNat 32 (b.off (16 * g))) {i : Nat} (hi : i < 16) :
+    el 32 (permi2d x v y) i = BitVec.ofNat 32 (b.off (16 * g + (i + 1))) := by
+  rw [el_permi2d hx hv hy hi, Bat.off, Bat.off, last_add b.O (16 * g) (i + 1)]
+  generalize last (fun i => b.O (16 * g + i)) (i + 1) = L at *
   cases L with
   | zero => rfl
   | succ L =>
-    have e : (if L + 1 = 0 then last (offs c k n) (16 * g) else 16 * g + (L + 1)) = 16 * g + (L + 1) := rfl
-    rw [e, ite_eq_right (by omega), ite_eq_right (by omega), hv _ (by omega) (m (by omega))]; congr 2
+    have e : (if L + 1 = 0 then last b.O (16 * g) else 16 * g + (L + 1)) = 16 * g + (L + 1) := rfl
+    rw [e, ite_eq_right (by omega), ite_eq_right (by omega)]; congr 2
 
 /-- The symbols and the bit positions, with zeros after the `n` operations. -/
 def syms (c : Chunk) (k n : Nat) (p : Pos) (i : Nat) : Nat := if i < n then symOf c k p i else 0
@@ -148,30 +146,51 @@ theorem quarter_ok {v : BitVec 512} {f : Nat → Nat} (h : Has 8 64 v f) (b : �
   rw [BitVec.toNat_setWidth, h.toNat (by omega) (by omega), BitVec.toNat_ofNat]
 theorem symBits_le {s : Nat} (h : s < 176) : symBits s ≤ 20 := (by decide +kernel : ∀ s : Fin 176, symBits s.val ≤ 20) ⟨s, h⟩
 
-theorem group16_ok {c : Chunk} {k n g nr B : Nat} {p : Pos} {s b a q t r r8 low cnt six ei on x y : BitVec 512} (hg : g < 4) (hn : n ≤ 64)
-    (hs : Has 8 64 s (syms c k n p)) (s176 : ∀ i, i < n → symOf c k p i < 176) (hb : Has 8 64 b fun i => symBits (syms c k n p i))
-    (ha : Has 8 64 a fun j => sum (fun i => symBits (syms c k n p (j / 8 * 8 + i))) (j % 8)) (hq : Has 64 8 q fun i => p.bit + sum (fun i => symBits (syms c k n p i)) (8 * i))
-    (ht : ∀ i, i < 16 → (el 32 t i).toNat % 16 = i / 8 * 2)
-    (hB : B = (p.bit + sum (fun i => symBits (syms c k n p i)) (16 * g)) / 8) (hr8 : ∀ i, i < 16 → el 32 r8 i = BitVec.ofNat 32 (8 * B))
-    (hr : ∀ j, j < 64 → el 8 r j = if B + j < nr then c.raw (B + j) else 0) (room : bitOf c k p n ≤ 8 * nr)
+theorem group16_ok {b : Bat} {n g nr R : Nat} {en : Bool} {k : BitVec 64} {s nb a q t r r8 low cnt six ei on x y : BitVec 512} (ok : b.Ok n) (hg : g < 4)
+    (hs : Has 8 64 s b.S) (hb : Has 8 64 nb b.B) (ha : Has 8 64 a fun j => sum (fun i => b.B (j / 8 * 8 + i)) (j % 8)) (hq : Has 64 8 q fun i => b.bit + sum b.B (8 * i))
+    (ht : ∀ i, i < 16 → (el 32 t i).toNat % 16 = i / 8 * 2) (hk : ∀ i, i < 16 → (en && k.getLsbD i) = b.E (16 * g + i))
+    (hR : R = b.pos (16 * g) / 8) (hr8 : ∀ i, i < 16 → el 32 r8 i = BitVec.ofNat 32 (8 * R))
+    (hr : ∀ j, j < 64 → el 8 r j = if R + j < nr then b.raw (R + j) else 0) (room : b.pos n ≤ 8 * nr)
     (hl : ∀ j, j < 64 → el 8 low j = BitVec.ofNat 8 (j % 16 / 4 * 4)) (hc : ∀ j, j < 64 → el 8 cnt j = BitVec.ofNat 8 (j % 4))
     (h7 : ∀ i, i < 16 → el 32 six i = 7) (h8 : ∀ i, i < 16 → el 32 ei i = 8) (h1 : ∀ i, i < 16 → el 32 on i = BitVec.allOnes 32)
-    (hx : Pred x fun i => last (fun i => offs c k n (16 * g + i)) (i + 1)) (hy : ∀ i, i < 16 → el 32 y i = BitVec.ofNat 32 (go c k (min (16 * g) n) p).last) {i : Nat} (hi : i < 16) :
-    el 32 (permi2d x (offsets (bin .addd 512 (quarter a g) (perm 32 16 t (align 64 (2 * g) q q))) (quarter s g) (quarter b g) r r8 low cnt six ei on) y) i =
-      BitVec.ofNat 32 (go c k (min (16 * g + (i + 1)) n) p).last := by
+    (hx : Pred x fun i => last (fun i => b.O (16 * g + i)) (i + 1)) (hy : ∀ i, i < 16 → el 32 y i = BitVec.ofNat 32 (b.off (16 * g))) :
+    let v := offsets en k (bin .addd 512 (quarter a g) (perm 32 16 t (align 64 (2 * g) q q))) (quarter s g) (quarter nb g) r r8 low cnt six ei on
+    ∀ i, i < 16 → el 32 v i = BitVec.ofNat 32 (b.val (16 * g + i)) ∧ el 32 (permi2d x v y) i = BitVec.ofNat 32 (b.off (16 * g + (i + 1))) := by
+  intro v
+  have hv : ∀ i, i < 16 → el 32 v i = BitVec.ofNat 32 (b.val (16 * g + i)) := fun i hi => by
+    have d := sum_add b.B (16 * g) i
+    have u : sum (fun j => b.B (16 * g + j)) i ≤ i * 20 := sum_le fun j _ => ok.b20 _
+    have m := ok.pos (16 * g + i + 1)
+    rw [Bat.pos, sum, ← Nat.add_assoc] at m
+    unfold Bat.pos at hR
+    have hP := bitpos_ok (f := b.B) (B := b.bit) hg hi ha (fun j _ => ok.b20 j) hq ht
+    exact offsets_ok (raw := b.raw) (P := b.bit + sum b.B (16 * g + i)) hi hl hc h7 h8 h1 (hr8 i hi) hr hP ⟨by omega, by omega⟩ (quarter_ok hs (fun j _ => by have := ok.s176 j; omega) hg hi) (ok.s176 _)
+      (quarter_ok hb (fun j _ => by have := ok.b20 j; omega) hg hi) (ok.b20 _) (hk i hi) (ok.plain _) (.inl (by omega))
+  exact fun i hi => ⟨hv i hi, group_ok hv hx hy hi⟩
+
+/-! ### The operations of a block without a phrase book -/
+/-- The tokens, with zeros after the `n` operations. -/
+def toks (c : Chunk) (k n i : Nat) : Nat := if i < n then (c.tok (k + i)).toNat else 0
+def ofPlain (c : Chunk) (k n : Nat) (p : Pos) : Bat := ⟨c.raw, syms c k n p, fun i => symBits (syms c k n p i), toks c k n, offs c k n, fun _ => false, p.bit, p.last⟩
+variable {c : Chunk} {k n : Nat} {p : Pos}
+theorem plain_ok (s176 : ∀ i, i < n → symOf c k p i < 176) : (ofPlain c k n p).Ok n := by
   have s1 : ∀ i, syms c k n p i < 176 := fun i => by rw [syms]; split
                                                      · next h => exact s176 i h
                                                      · decide
-  have s2 := fun i => symBits_le (s1 i)
-  refine group_ok (fun i hi o => ?_) hx hy hi
-  have lt : 16 * g + i < n := by simp only [offs, Bool.and_eq_true, decide_eq_true_eq] at o; exact o.1
-  have e : syms c k n p (16 * g + i) = symOf c k p (16 * g + i) := by rw [syms, ite_eq_left lt]
-  have d := sum_add (fun i => symBits (syms c k n p i)) (16 * g) i
-  have u : sum (fun j => symBits (syms c k n p (16 * g + j))) i ≤ i * 20 := sum_le fun j _ => s2 _
-  have m := sum_mono (fun i => symBits (syms c k n p i)) (show 16 * g + i + 1 ≤ n by omega)
-  rw [sum] at m
-  have hP := bitpos_ok hg hi ha (fun j _ => s2 j) hq ht
-  have w := offsets_ok (raw := c.raw) (S := symOf c k p (16 * g + i)) hi hl hc h7 h8 h1 (hr8 i hi) hr hP ⟨by omega, by omega⟩ (by rw [quarter_ok hs (fun j _ => by have := s1 j; omega) hg hi, e]) (s176 _ lt)
-    (by rw [quarter_ok hb (fun j _ => by have := s2 j; omega) hg hi, e, ← (sym_vals ⟨_, s176 _ lt⟩).2]) (.inl (by rw [← syms_bit (Nat.le_refl n)] at room; rw [← e]; omega))
-  rw [quarter, w, offOf, syms_bit (by omega)]
+  refine ⟨s1, fun i => symBits_le (s1 i), fun _ _ => rfl, fun i hi => ⟨?_, ?_⟩, fun i => ?_⟩
+  · show symBits (syms c k n p i) = 0; rw [syms, ite_eq_right (by omega)]; rfl
+  · show offs c k n i = false; rw [offs, decide_eq_false (by omega), Bool.false_and]
+  · show toks c k n i < 256; unfold toks; split <;> omega
+theorem plain_pos {i : Nat} (h : i ≤ n) : (ofPlain c k n p).pos i = bitOf c k p i := syms_bit h
+theorem plain_off (i : Nat) : (ofPlain c k n p).off i = (go c k (min i n) p).last := by
+  rw [last_go, Bat.off]; show (if last (offs c k n) i = 0 then _ else (ofPlain c k n p).val (last (offs c k n) i - 1)) = _
+  have m := last_mem (f := offs c k n) (n := i)
+  split
+  · rfl
+  · next z =>
+    have m := m z
+    generalize last (offs c k n) i - 1 = j at *
+    have lt : j < n := by simp only [offs, Bool.and_eq_true, decide_eq_true_eq] at m; exact m.1
+    show symBase (syms c k n p j) + Simd.bits c.raw ((ofPlain c k n p).pos j) (symBits (syms c k n p j)) = _
+    rw [plain_pos (Nat.le_of_lt lt), offOf, syms, ite_eq_left lt]
 end Minlz.AMD64

@@ -27,7 +27,7 @@ they are given: not one byte past a buffer.
 - **The loops that run the operations of a SIMD block**: for amd64 the eight for AVX2 (`simdExecAVX2`, with `Flat`, `Delta` and
   `NoEsc`) and twelve older ones for AVX-512 (`simdExecAVX512`, with the same and `Esc`), and for arm64 the four batched ones for NEON (`simdExecBatchNEON`, with `Flat` and `Delta`). They leave in `dst` what
   the operations output, or say that one of them is not valid.
-- **The loops that run the operations of a SIMD block with a phrase book or a dictionary**: `simdExecEntAVX2` and `simdExecEntNEON`, and `simdExecRelocAVX2` and `simdExecRelocNEON`,
+- **The loops that run the operations of a SIMD block with a phrase book or a dictionary**: `simdExecEntAVX2`, `simdExecEntAVX512` and `simdExecEntNEON`, and `simdExecRelocAVX2` and `simdExecRelocNEON`,
   which read the content of a dictionary where it is, each with `Delta`, `Flat` and `FlatDelta`. They return how many
   operations they ran, which left in `dst` what they output, or report an error, which they only do if an operation is not valid or ends after the block's output does.
 - **The functions that count what the streams of a SIMD block use**: `simdTokStats`, `simdLLStats`, `simdOffStats` and, for the tokens of a block that
@@ -58,7 +58,7 @@ How well an encoder compresses is not proved: one that always gives up would sat
 matter most:
 
 - the other functions that decompress the streams of a SIMD block;
-- most of what is about dictionaries: the encoders that use the phrase book, those of SIMD blocks with a dictionary, and the other loops that run the operations of those blocks;
+- most of what is about dictionaries: the encoders that use the phrase book, and those of SIMD blocks with a dictionary;
 - everything about searching.
 
 Four older loops for NEON, `simdExecNEON` and those like it, are left out on purpose. Only tests run them: Go code calls them if `simdBatchNEON` is false, and nothing but a
@@ -120,7 +120,7 @@ A proof is worth no more than the statement it proves. Lean checks everything el
   before the end of `dst`; `Sound` says what the Go code has checked before them, and that the numbers it checks are the ones that
   `Counts` describes is not proved. The loops that check it are given slices, and assume that the record's counts are right if it says
   that all four streams are counted, and that Go has set the first byte of a block to 0 if its literals are differences. All loops for AVX-512 read 4 bytes of the repeat offset, and
-  assume that it is less than 2^32: Go gives them an offset of the block, less than 2^25, or that of a dictionary, at most 128 KB. The older ones also get the length of the raw bits,
+  assume that it is less than 2^32: Go gives them an offset of the block, less than 2^25, or that of a dictionary, at most 128 KB. The older ones and those for blocks with a phrase book also get the length of the raw bits,
   which Go takes from the slice that it has checked. The loops for blocks with a phrase book are given the end of the output, or a number that is out of reach if Go has checked that all
   operations end at least 64 bytes before the end of `dst`. They assume that `dst` has at least 64 bytes, that Go has run the first operations itself, up to position 1, or 32 for `Flat`, and that it has
   checked each value of the streams and set the word for errors in `st` to 0. `simdExecEntNEON` and those like it also assume that `dst` does not begin in the first 96 bytes of memory. The loops

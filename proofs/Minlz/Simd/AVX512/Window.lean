@@ -5,7 +5,7 @@ namespace Minlz.Simd.AVX512
 open Minlz.Asm Minlz.AMD64
 set_option maxHeartbeats 1000000
 set_option linter.unusedSimpArgs false
-variable {W : World} {A : Adrs} {m0 : Nat → Byte} {Q : St → Prop} {code : Lab → List (Ln Lab)} {c' : List (Ln Lab)} {fl dl : Bool}
+variable {W : World} {A : Adrs} {m0 : Nat → Byte} {Q : St → Prop} {code : Lab → List (Ln Lab)} {c' : List (Ln Lab)} {fl : Bool}
 
 /-- What a step needs, and the state after it, for the steps that only AVX-512 has too. -/
 macro "zr_ok" : tactic => `(tactic| dsimp only [ok, Z.ok, Wr, Rd, St.set, St.get, St.src, St.fl, St.idx, Sc.mul, St.ea, St.setz, St.setk])
@@ -16,13 +16,21 @@ macro "z1" : tactic => `(tactic|
    zr_next
    nw))
 
-/-- The registers that the code before the copies uses for anything. Loops for differences have the last offset in the first one that the others use. -/
-@[reducible] def rg (dl : Bool) (n : Nat) : R := match dl, n with
-  | false, 1 => .si | false, 2 => .r8 | false, _ => .r9 | true, 1 => .r8 | true, 2 => .r9 | true, _ => .r10
+/-- Which registers a loop has for anything before the copies. Loops for differences have the last offset in the first one that the others use. Those for blocks with a phrase book
+leave `R8` alone, and have an own choice too. -/
+inductive Rs | o | d | eo | ed
+@[reducible] def rgs (en d : Bool) : Rs := match en, d with | false, false => .o | false, true => .d | true, false => .eo | true, true => .ed
+instance : Coe Bool Rs := ⟨rgs false⟩
+variable {dl : Rs}
+@[reducible] def rg (dl : Rs) (n : Nat) : R := match dl, n with
+  | .o, 1 => .si | .o, 2 => .r8 | .o, _ => .r9 | .d, 1 => .r8 | .d, 2 => .r9 | .d, _ => .r10
+  | .eo, 1 => .si | .eo, 2 => .r9 | .eo, _ => .r10 | .ed, 1 => .r9 | .ed, 2 => .r10 | .ed, _ => .r11
 /-- `s` but for them, the flags, the vectors and the masks. -/
-@[reducible] def scr (dl : Bool) (s : St) (a b c : Nat) (zf cf lf : Option Bool) (zs : Zs) : St := match dl with
-  | false => { s with si := a, r8 := b, r9 := c, zf := zf, cf := cf, lf := lf, zs := zs }
-  | true => { s with r8 := a, r9 := b, r10 := c, zf := zf, cf := cf, lf := lf, zs := zs }
+@[reducible] def scr (dl : Rs) (s : St) (a b c : Nat) (zf cf lf : Option Bool) (zs : Zs) : St := match dl with
+  | .o => { s with si := a, r8 := b, r9 := c, zf := zf, cf := cf, lf := lf, zs := zs }
+  | .d => { s with r8 := a, r9 := b, r10 := c, zf := zf, cf := cf, lf := lf, zs := zs }
+  | .eo => { s with si := a, r9 := b, r10 := c, zf := zf, cf := cf, lf := lf, zs := zs }
+  | .ed => { s with r9 := a, r10 := b, r11 := c, zf := zf, cf := cf, lf := lf, zs := zs }
 
 /-- A mask of the first `w` places, as `BZHI` of all ones makes it. -/
 theorem mask_bits {w i : Nat} (hi : i < 64) (hw : w ≤ 64) : (BitVec.ofNat 64 (18446744073709551615 % 2 ^ (w % 256) % 256 ^ 8)).getLsbD i = decide (i < w) := by
@@ -32,7 +40,7 @@ theorem el_all {w : Nat} {x : BitVec w} {n i : Nat} (hw : 0 < w) (hn : w * n = 5
   rw [all, show 512 / w = n by rw [← hn, Nat.mul_div_cancel_left _ hw], el_els hw (by omega) hi]
 
 /-- 64 bytes of raw bits, or as many as there are, from the byte where the bit position of the group is. -/
-def windowI (dl fl : Bool) (g : Nat) : List (Ln Lab) :=
+def windowI (dl : Rs) (fl : Bool) (g : Nat) : List (Ln Lab) :=
   [.i (.avx (.low 8 (rg dl 2) (gq fl g))), .i (.shr .q (rg dl 2) (rg dl 2) 3), .i (.mov .q (rg dl 1) (.r (.g 5))), .i (.subs (rg dl 1) (rg dl 1) (.r (rg dl 2))),
    .i (.mov .d (rg dl 3) (.i 64)), .i (.cmp .q (rg dl 1) (.r (rg dl 3))), .i (.csel .gt .q (rg dl 1) (rg dl 3) (rg dl 1)), .i (.mov .q (rg dl 3) (.i 18446744073709551615)),
    .i (.bzhi (rg dl 3) (rg dl 3) (rg dl 1)), .i (.avx (.kset 8 1 (rg dl 3))), .i (.mov .q (rg dl 3) (.r (.g 4))), .i (.avx (.ldk (gr fl g 22) 1 ⟨rg dl 3, some (rg dl 2), 0, 0, .x1⟩)),

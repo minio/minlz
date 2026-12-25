@@ -36,7 +36,8 @@ structure Cpu.Link (C : Cpu) where
   runUp : ∀ {Lab : Type} {code : Lab → List (Ln Lab)} {L : Lay} {W : World} {P : Addr} {l : Lab} {Q : St → Prop} {v : C.State} {rt : Nat} {sl : Nat → Nat},
     Whole L code → L.slots + L.ups ≤ L.arr + 13 → (C.arch = .arm64 → L.ups = 0) → P = C.sp v + BitVec.ofNat 64 L.sp → (C.sp v).toNat + L.sp < 2 ^ 64 → Fixed W L P.toNat (C.rd v) (C.wr v) →
     MRel W L P.toNat (C.mem v) (flat (C.mem v)) rt sl → (∀ k n, L.sym k = some n → (C.syms v n).toNat = W.glob k) → (∀ k o, L.buf = some (k, o) → W.glob k = P.toNat - L.sp + o) →
-    (∀ s : St, s.m = flat (C.mem v) → s.rt = rt → (C.arch = .amd64 → s.t2 = (C.sp v).toNat ∧ (0 < L.ups → s.f4 = sl L.arr ∧ s.g 0 = sl (L.arr + 1) ∧ s.g 2 = sl (L.arr + 2) ∧ s.g 3 = sl (L.arr + 3) ∧ s.g 4 = sl (L.arr + 4) ∧ s.g 5 = sl (L.arr + 5) ∧ s.f0 = sl (L.arr + 6) ∧ s.f1 = sl (L.arr + 7))) →
+    (∀ s : St, s.m = flat (C.mem v) → s.rt = rt → (C.arch = .amd64 → s.t2 = (C.sp v).toNat ∧ (0 < L.ups → s.f4 = sl L.arr ∧ s.g 0 = sl (L.arr + 1) ∧ s.g 2 = sl (L.arr + 2) ∧ s.g 3 = sl (L.arr + 3) ∧ s.g 4 = sl (L.arr + 4) ∧ s.g 5 = sl (L.arr + 5) ∧ s.f0 = sl (L.arr + 6) ∧ s.f1 = sl (L.arr + 7) ∧
+        s.f2 = sl (L.arr + 8) ∧ s.f3 = sl (L.arr + 9) ∧ s.g 1 = sl (L.arr + 10) ∧ s.g 6 = sl (L.arr + 11) ∧ s.g 7 = sl (L.arr + 12))) →
       Run code W Q (code l) s) →
     C.Runs L code (fun t => (∃ u sl, (Q u ∧ ∀ a, ¬ Wr W a 1 → u.m a = flat (C.mem v) a) ∧ MRel W L P.toNat (C.mem t) u.m u.rt sl ∧ (C.arch = .amd64 → 0 < L.ups → sl (L.arr + 8) = u.f2)) ∧ C.Kept v t) l v
   mono : ∀ {Lab : Type} {code : Lab → List (Ln Lab)} {L : Lay} {l : Lab} {Q Q' : C.State → Prop} {v : C.State}, (∀ t, Q t → Q' t) → C.Runs L code Q l v → C.Runs L code Q' l v

@@ -69,8 +69,8 @@ theorem code_start : ∀ f d e, code true f d e .start = .i (.cmp .q .dx (.r .r8
 theorem code_none : ∀ f d e, code true f d e .none = [.i (.arg .ax (.p 7)), .i (.result (.r .ax)), .ret] := by
   intro f d e; cases e <;> cases f <;> cases d <;> rfl
 
-theorem consts_ok {ρ fl : Bool} {c' : L} (T : Tabs W m0) (K : ∀ a w i, W.ro a w → i < w → s.m (a + i) = m0 (a + i))
-    (k : ∀ a zs, Const fl zs.z → zs.z 0 = s.zs.z 0 → Asm.Run (code ρ f d e) W Q c' { s with ax := a, zs := zs }) : Asm.Run (code ρ f d e) W Q (constI fl ++ c') s := by
+theorem consts_ok {code' : Lab → L} {fl : Bool} {c' : L} (T : Tabs W m0) (K : ∀ a w i, W.ro a w → i < w → s.m (a + i) = m0 (a + i))
+    (k : ∀ a zs, Const fl zs.z → zs.z 0 = s.zs.z 0 → Asm.Run code' W Q c' { s with ax := a, zs := zs }) : Asm.Run code' W Q (constI fl ++ c') s := by
   cases fl <;> simp only [constI, Bool.false_eq_true, ite_true, ite_false, List.cons_append, List.nil_append]
   all_goals
     z1; z1

@@ -105,30 +105,30 @@ theorem exec_ok {s0 s : St} (B : Batched (many e) (fla f d) d A c N k n p nr s0 
   unfold execI
   refine vs_ok _ ?_
   have hm : ∀ i, i ≤ n → (go c k i p).last ≤ ((runs (maxI fl) s.zs).z (vl fl)).toNat % 256 ^ 4 := fun i hi => by
-    obtain ⟨l, hl, h⟩ := G.most i (by omega)
+    obtain ⟨l, hl, h⟩ := G.most i hi
     have := max_ok (fl := fl) (z := s.zs) hl
     rw [el_nat (w := 32) (i := 0)] at this; simp only [Nat.mul_zero, Nat.pow_zero, Nat.div_one] at this
     exact Nat.le_trans h this
   have K := fun r h => runs_keep (K := fun r => decide (r = 0) || (decide (1 ≤ r.val) && (decide (r.val < 13) || (fl && decide (r.val = 14))))) (l := maxI fl) (z := s.zs) (r := r) (by cases fl <;> rfl) h
   have ⟨kk, ka⟩ := runs_ka (maxI fl) s.zs
   generalize runs (maxI fl) s.zs = z at *
-  have hl : ∀ i, i < 16 → el 32 (z.z 0) i = BitVec.ofNat 32 (go c k n p).last := fun i hi => by rw [K 0 rfl, G.last i hi, show min (16 * 4) n = n by omega]
+  have hl : ∀ i, i < 16 → el 32 (z.z 0) i = BitVec.ofNat 32 (go c k n p).last := fun i hi => by rw [K 0 rfl, G.last i hi]
   have C' : Const fl z.z := C.of fun r h1 h2 => K r (by simp [h1, h2])
   have mk : ∀ cl t, t = { s with si := t.si, r8 := t.r8, zf := t.zf, cf := t.cf, lf := t.lf, zs := z } → ix d t = 0 → (d = true → t.si = s.si) →
       (cl = false → (z.z (vl fl)).toNat % 256 ^ 4 ≤ s.di) → Asm.Run (code ρ f d e) W Q (code ρ f d e (loopl cl)) t := by
     intro cl t ht h0 hs hc
     refine next cl t ⟨by rw [ht]; exact b1, by rw [ht]; exact b2, by rw [ht]; exact b3.trans cx, by rw [ht]; exact b4.trans dx, by rw [ht]; exact b5.trans di, h0, fun h => (hs h).trans ((b6 h).trans (si h)),
       by rw [ht]; exact b7, by rw [ht]; exact b8, by rw [ht]; exact b9, by rw [ht]; exact b10, by rw [ht]; exact b11, by rw [ht]; exact b12, ?_, by rw [ht]; exact C', by rw [ht]; exact hl,
-      by rw [ht]; show ∀ i, i < n → le z.a _ 4 = _; rw [ka]; exact fun i hi => G.arr i (by omega), by rw [ht]; show Lens _ _ _ _ _ z.a; rw [ka]; exact L⟩ (by rw [ht]; exact b14) (fun h i hi => ?_)
+      by rw [ht]; show ∀ i, i < n → le z.a _ 4 = _; rw [ka]; exact fun i hi => G.arr i hi, by rw [ht]; show Lens _ _ _ _ _ z.a; rw [ka]; exact L⟩ (by rw [ht]; exact b14) (fun h i hi => ?_)
     · rw [ht]; refine b13.trans ?_; cases many e <;> rfl
     · have := hm i hi; have := hc h; omega
   revert mk
   cases d <;>
   · intro mk
-    simp only [rg]
+    simp only [rg, rgs]
     z1; z1; xj h
     · rw [(code_exec ρ _ _ _).2]
-      simp only [rg]
+      simp only [rg, rgs]
       z1
       exact .jmp (mk true _ rfl rfl (fun h => by first | rfl | cases h) (fun h => by cases h))
     · z1
