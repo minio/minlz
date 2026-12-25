@@ -6,7 +6,7 @@ set_option maxHeartbeats 8000000
 variable {p : Par} {v : V} {a : Arch} {W : World} {src : Bytes} {N B d e last : Nat}
 
 /-- No repeat: look at what the table has for `dx`, `dx + 1` and `dx + 2`. -/
-theorem no_repeat (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p v a W src N d) (s : St) (R : Reg (cap src) W src s last) (f2 : s.f2 = e)
+theorem no_repeat (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p v a W src N d) (s : St) (R : Reg (cap W src) W src s last) (f2 : s.f2 = e)
     (H : Blk W src v.w N s.m B s.cx e last) (hB : B ≤ s.dx + 2) (hd : d ≤ s.dx) (he : e ≤ s.dx) (hl : last ≤ s.dx) (f4 : s.dx + 3 ≤ s.f4 ∧ s.f4 < s.f1)
     (cs : Cands v.far N s) (di : s.di = le (at' src) s.dx 8) (cx : s.cx ≤ s.f0 + 9) : Runs p v a W src .no_repeat_found s := by
   obtain ⟨ax, bx, f0, f1, f3⟩ := R
@@ -31,7 +31,7 @@ theorem no_repeat (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p
     exact .jmp (k.search _ _ last ⟨⟨by om, by om, by om, by om, by om⟩, by om, H.up (by om), ⟨by om, by om, by om⟩, by om⟩ (by om))
 
 /-- A repeat, extended backwards to `di`: its literals are written, then the repeat. -/
-theorem repeat_back (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p v a W src N d) (s : St) (R : Reg (cap src) W src s last) (f2 : s.f2 = e)
+theorem repeat_back (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p v a W src N d) (s : St) (R : Reg (cap W src) W src s last) (f2 : s.f2 = e)
     (H : Blk W src v.w N s.m B s.cx e last) (hB : B ≤ s.dx + 2) (hd : d ≤ s.dx) (h1 : e ≤ s.di) (h2 : s.di ≤ s.dx + 1) (h3 : last ≤ s.di)
     (h17 : s.dx + 17 ≤ src.length) (q : Rpt src s.di last (s.dx + 5 - s.di)) (cx : s.cx ≤ s.f0 + 9) : Runs p v a W src .repeat_extend_back_end s := by
   obtain ⟨ax, bx, f0, f1, f3⟩ := R
@@ -53,7 +53,7 @@ theorem repeat_back (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next
         (q.to (by omega) rfl (by omega)) (by omega)
     · xs; exact .ret (.inl rfl)
 
-theorem search (E : Env W src v.w N) (hN : W64 ≤ N * 2 ^ p.h0) (h64 : src.length ≤ v.top) (s : St) (I : Srch (cap src) 9 v.w W src N s e last)
+theorem search (E : Env W src v.w N) (hN : W64 ≤ N * 2 ^ p.h0) (h64 : src.length ≤ v.top) (s : St) (I : Srch (cap W src) 9 v.w W src N s e last)
     (k : Next p v a W src N s.dx) : Runs p v a W src .search_loop s := by
   obtain ⟨⟨ax, bx, f0, f1, f3⟩, f2, H, ⟨l1, l2, l3⟩, cx⟩ := I
   have := E.big

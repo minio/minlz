@@ -6,7 +6,7 @@ set_option maxHeartbeats 4000000
 variable {p : Par} {v : V} {a : Arch} {W : World} {src : Bytes} {N B d e last : Nat}
 
 /-- Literals and then the copy: `r8` literals at `di`, and `r11` bytes that end at `dx`. -/
-theorem lits_copy (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p v a W src N d) (s : St) (R : Reg (cap src) W src s last) (f2 : s.f2 = s.dx)
+theorem lits_copy (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p v a W src N d) (s : St) (R : Reg (cap W src) W src s last) (f2 : s.f2 = s.dx)
     (o : s.get (Copy.off a) = last) {last' : Nat} (H : Blk W src v.w N s.m B s.cx e last') (hB : B ≤ s.dx) (hd : d < s.dx) (n4 : 4 ≤ s.r11) (k1 : 1 ≤ s.r8)
     (hn : e + s.r8 + s.r11 = s.dx) (hl : s.dx ≤ src.length) (h16 : e + s.r8 + 16 ≤ src.length) (di : s.di = W.slo + e) (q : Rpt src (e + s.r8) last s.r11)
     (o0 : 0 < last) (o1 : last ≤ e + s.r8) (o2 : last < 2162688) (cx : s.cx < s.f0) : Runs p v a W src .match_emit_lits_copy s := by
@@ -25,7 +25,7 @@ theorem lits_copy (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p
     · xs; exact .ret (.inl rfl)
 
 /-- Where a match from `r8` to `dx + r11` is written, in the shortest way for its literals and its offset. -/
-theorem nolit_end (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p v a W src N d) (s : St) (R : Reg (cap src) W src s last) (f2 : s.f2 = e)
+theorem nolit_end (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p v a W src N d) (s : St) (R : Reg (cap W src) W src s last) (f2 : s.f2 = e)
     {last' : Nat} (H : Blk W src v.w N s.m B s.cx e last') (hB : B ≤ s.dx + s.r11) (hd : d < s.dx + s.r11) (hdx : s.r8 + 4 = s.dx) (he : e ≤ s.r8)
     (hl : s.dx + s.r11 ≤ src.length) (h17 : s.r8 + 17 ≤ src.length) (q : Rpt src s.r8 last (4 + s.r11))
     (o0 : 0 < last) (o1 : last ≤ s.r8) (o2 : last < 2162688) (cx : s.cx < s.f0) : Runs p v a W src .match_nolit_end s := by
@@ -64,7 +64,7 @@ theorem nolit_end (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p
        · exact fused3 E k _ (F _ (by same) rfl rfl rfl (by om) (by om) (by dsimp only; congr 1; omega) (by dsimp only [Copy.off, St.get]; exact f3) (by omega) (by omega)) (nofun) (by omega))
 
 /-- A match at `dx`, extended backwards; it is known up to `X`. -/
-theorem ext_end (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p v a W src N d) (s : St) (R : Reg (cap src) W src s last) (f2 : s.f2 = e)
+theorem ext_end (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p v a W src N d) (s : St) (R : Reg (cap W src) W src s last) (f2 : s.f2 = e)
     (H : Blk W src v.w N s.m B s.cx e last) {X o : Nat} (hB : B ≤ X) (hd : d < X) (he : e ≤ s.dx) (hX : s.dx + 4 ≤ X ∧ X ≤ src.length)
     (h17 : s.dx + 17 ≤ src.length) (si : s.si + o = s.dx) (o0 : 0 < o) (o2 : o < 2162688) (q : Rpt src s.dx o (X - s.dx)) (cx : s.cx ≤ s.f0 + 9) :
     Runs p v a W src .match_extend_back_end s := by
@@ -90,7 +90,7 @@ theorem ext_end (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p v
     · xs; exact .ret (.inl rfl)
 
 /-- A match was found: 4 bytes at `dx` are also at `si`. -/
-theorem candidate (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p v a W src N d) (s : St) (R : Reg (cap src) W src s last) (f2 : s.f2 = e)
+theorem candidate (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p v a W src N d) (s : St) (R : Reg (cap W src) W src s last) (f2 : s.f2 = e)
     (H : Blk W src v.w N s.m B s.cx e last) (hB : B ≤ s.dx + 4) (hd : d ≤ s.dx) (he : e ≤ s.dx) (hl : s.dx + 17 ≤ src.length) (lt : s.si < s.dx)
     (q : Rpt src s.dx (s.dx - s.si) 4) (o2 : s.dx < s.si + 2162688) (cx : s.cx ≤ s.f0 + 9) : Runs p v a W src .candidate_match s := by
   obtain ⟨ax, bx, f0, f1, f3⟩ := R

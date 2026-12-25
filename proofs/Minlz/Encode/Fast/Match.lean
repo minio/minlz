@@ -6,21 +6,21 @@ set_option maxHeartbeats 2000000
 variable {p : Par} {v : V} {a : Arch} {W : World} {src : Bytes} {N B d e last : Nat}
 
 /-- The copy, with all before it written: `r11` bytes from `f3` back. -/
-theorem copy_ok (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p v a W src N d) (s : St) (R : Reg (cap src) W src s last) (f2 : s.f2 = s.dx)
+theorem copy_ok (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p v a W src N d) (s : St) (R : Reg (cap W src) W src s last) (f2 : s.f2 = s.dx)
     (o : s.get (Copy.off a) = last) {last' : Nat} (H : Blk W src v.w N s.m B s.cx e last') (hB : B ≤ s.dx) (hd : d < s.dx) (n4 : 8 ≤ s.r11) (hn : e + s.r11 = s.dx)
     (hl : s.dx ≤ src.length) (q : Rpt src e last s.r11) (o0 : 0 < last) (o1 : last ≤ e) (o2 : last < 2162688) (cx : s.cx < s.f0) : Runs p v a W src (c5.to .start) s := by
   obtain ⟨ax, bx, f0, f1, f3⟩ := R
-  have hc : cap src = src.length - 17 - src.length / 8 := rfl
+  have hc : cap W src = blen W src - 17 - blen W src / 8 := rfl
   facts E, H
   exact k.copy (e5 (p := p)) rfl (by cases v <;> cases a <;> rfl) (fun s u h => by cases v <;> cases a <;> renamed at h <;> simp only [Same, St.get, h, and_self]) E V.w_pos s ⟨ax, bx, f0, f1, f3⟩ f2 H
     (by cases v <;> cases a <;> rfl) (by cases v <;> cases a <;> exact o) (by omega) (by omega) hn hl o0 o1 o2 (by cases v <;> first | exact .inl rfl | (dsimp only [V.top] at h64; omega)) q hB hd (by omega)
 
 /-- A match was found: 8 bytes at `dx` are also at `si`. -/
-theorem candidate (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p v a W src N d) (s : St) (R : Reg (cap src) W src s last) (f2 : s.f2 = e)
+theorem candidate (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p v a W src N d) (s : St) (R : Reg (cap W src) W src s last) (f2 : s.f2 = e)
     (H : Blk W src v.w N s.m B s.cx e last) (hB : B ≤ s.dx + 2) (hd : d ≤ s.dx) (he : e ≤ s.dx) (hl : s.dx + 17 ≤ src.length) (lt : s.si < s.dx)
     (q : Rpt src s.dx (s.dx - s.si) 8) (o2 : s.dx < s.si + 2162688) (cx : s.cx ≤ s.f0 + 7) : Runs p v a W src .candidate_match s := by
   obtain ⟨ax, bx, f0, f1, f3⟩ := R
-  have hc : cap src = src.length - 17 - src.length / 8 := rfl
+  have hc : cap W src = blen W src - 17 - blen W src / 8 := rfl
   facts E, H
   have h64' := h64
   cases v <;> cases a <;> (try dsimp only [V.w, V.top] at *) <;>
@@ -50,13 +50,13 @@ theorem candidate (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p
 
 set_option maxHeartbeats 8000000 in
 /-- No repeat: look at what the table has for `dx`, `dx + 1` and `dx + 2`. -/
-theorem no_repeat (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p v a W src N d) (s : St) (R : Reg (cap src) W src s last) (f2 : s.f2 = e)
+theorem no_repeat (E : Env W src v.w N) (h33 : 32 < blen W src) (h64 : src.length ≤ v.top) (k : Next p v a W src N d) (s : St) (R : Reg (cap W src) W src s last) (f2 : s.f2 = e)
     (H : Blk W src v.w N s.m B s.cx e last) (hB : B ≤ s.dx + 2) (hd : d ≤ s.dx) (he : e ≤ s.dx) (hl : last ≤ s.dx) (f4 : s.dx + 4 ≤ s.f4 ∧ s.f4 < s.f1)
     (cs : Cands v.far N s) (di : s.di = le (at' src) s.dx 8) (cx : s.cx ≤ s.f0 + 7) : Runs p v a W src .no_repeat_found s := by
   obtain ⟨ax, bx, f0, f1, f3⟩ := R
-  have hc : cap src = src.length - 17 - src.length / 8 := rfl
+  have hc : cap W src = blen W src - 17 - blen W src / 8 := rfl
   facts E, H
-  replace hc : cap src + 17 + src.length / 8 = src.length := by omega
+  replace hc : cap W src + 17 + blen W src / 8 = blen W src := by omega
   have b8 := le_lt (at' src) s.dx 8
   have h64' := h64
   cases v <;> cases a <;> (try dsimp only [V.w, V.top] at *) <;> dsimp only [Cands] at cs <;>

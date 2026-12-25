@@ -294,14 +294,17 @@ structure World where
   glob : Nat → Nat := fun _ => 0
   /-- How many numbers of 8 bytes the arrays in the frame have. -/
   arr : Nat := 0
+  /-- Where an encoder of plain blocks starts in `src`, which is behind the content of a dictionary, and the offset for a repeat there. -/
+  (s0 : Nat := 0)
+  (r0 : Nat := 1)
 
 /-- `w` bytes at `a` are inside the additional buffer. A definition of its own, so that proofs about code without one never look inside. -/
 def World.More (W : World) (a w : Nat) : Prop := W.xlo ≤ a ∧ a + w ≤ W.xhi ∧ a < W.xhi
 
-/-- An encoder is called without a dictionary, so with `s0` = 0 and `r0` = 1. -/
+/-- What an argument is. -/
 @[reducible] def World.arg (W : World) : Arg → Nat
   | .dstBase => W.lo | .dstLen => W.hi - W.lo | .srcBase => W.slo | .srcLen => W.shi - W.slo
-  | .tmp => W.tlo | .s0 => 0 | .r0 => 1 | .p k => W.args k
+  | .tmp => W.tlo | .s0 => W.s0 | .r0 => W.r0 | .p k => W.args k
 
 /-- The vectors and masks of AVX-512, and the arrays in the frame, byte by byte. -/
 structure Zs where

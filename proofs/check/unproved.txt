@@ -135,15 +135,17 @@ arm64 encodeFastBlockSIMDPhrasesAsm
 arm64 encodeFastBlockSIMDPhrasesAsm64K
 arm64 packBitsNEON
 arm64 simdEntStatsNEON
-arm64 simdExecDeltaNEON
 arm64 simdExecEntDeltaNEON
 arm64 simdExecEntFlatDeltaNEON
 arm64 simdExecEntFlatNEON
 arm64 simdExecEntNEON
-arm64 simdExecFlatDeltaNEON
-arm64 simdExecFlatNEON
-arm64 simdExecNEON
 arm64 simdExecRelocDeltaNEON
 arm64 simdExecRelocFlatDeltaNEON
 arm64 simdExecRelocFlatNEON
 arm64 simdExecRelocNEON
+
+# Left out on purpose: only tests run these. Go code calls them if simdBatchNEON is false, and nothing but a test sets it to false.
+arm64 simdExecNEON
+arm64 simdExecDeltaNEON
+arm64 simdExecFlatNEON
+arm64 simdExecFlatDeltaNEON

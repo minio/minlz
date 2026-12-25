@@ -9,7 +9,7 @@ variable {p : Par} {v : V} {a : Arch} {W : World} {src : Bytes} {N0 N1 B D d e l
 
 /-- How many bytes an entry of the table has, how long a source can be, and how long the header of literals. -/
 @[reducible] def V.w : V → Nat | .s => 2 | _ => 4
-@[reducible] def V.top : V → Nat | .s => 65536 | .m => 524288 | .l => 2097152 | .x => 8388608
+@[reducible] def V.top : V → Nat | .s => 65536 | .m => 524288 | .l => 2097152 | .x => 8519680
 @[reducible, rens] def V.head : V → Nat | .s => 3 | _ => 4
 /-- How far before its end the search stops, and how much of `dst` is kept free. -/
 @[reducible] def V.back : V → Nat | .s | .m => 8 | _ => 17
@@ -30,7 +30,7 @@ structure Tabs (p : Par) (v : V) (N0 N1 : Nat) : Prop where
 /-- The registers that the main loop keeps. -/
 structure Reg (v : V) (a : Arch) (W : World) (src : Bytes) (s : St) (last : Nat) : Prop where
   dx : s.dx = W.slo
-  lim : s.get (lim a) + v.free + src.length / 32 = W.lo + src.length
+  lim : s.get (lim a) + v.free + blen W src / 32 = W.lo + blen W src
   f1 : s.get (stop v a) + v.back = src.length
   f3 : s.f3 = last
 /-- Looking for a match at `cx`, with the bytes from `e` not yet written. -/
@@ -65,7 +65,7 @@ theorem remainder {N : Nat} (E : Env W src v.w N) (h64 : src.length ≤ v.top) (
     · uc; xs; xj c1
       · obtain rfl : e = src.length := by omega
         uc; xs
-        exact .ret (Blk.fin H (by omega) (by omega) (by om))
+        exact .ret (Blk.fin E H (by omega) (by omega) (by om))
       xs
       refine .jmp (LitEnd.call e7 E (by decide) (n := src.length - e) (D := s.ax) _ _ rfl (by exact H) (by rn) (by rn) (by omega) (by head_fits) (by om) (by omega)
         fun u _ H' hu => ?_)
@@ -73,7 +73,7 @@ theorem remainder {N : Nat} (E : Env W src v.w N) (h64 : src.length ≤ v.top) (
       rw [show e + (src.length - e) = src.length by omega] at H'
       have := H'.lo
       uc; xs
-      exact .ret (Blk.fin H' (by omega) (by omega) (by om))
+      exact .ret (Blk.fin E H' (by omega) (by omega) (by om))
     · xs; exact .ret (.inl rfl)
 
 /-! ### Backwards -/

@@ -38,9 +38,9 @@ end Rep
 /-- A copy of `n` bytes from `off` back, as `emitCopy` writes it: a long one from near is a Copy1 of 18 bytes and a repeat. -/
 def copyB (off n : Nat) : Bytes :=
   if 65599 < off then c3B 0 off n else if 1024 < off then c2B off n else if n < 274 then c1B off n else c1B off 18 ++ repB (n - 18)
-theorem Good.copy {src b : Bytes} {e last n off : Nat} (h : Good src b e last) (h1 : 4 ≤ n) (h2 : n < 16777216) (h3 : e + n ≤ src.length)
+theorem Good.copy {s0 r0 : Nat} {src b : Bytes} {e last n off : Nat} (h : Good s0 r0 src b e last) (h1 : 4 ≤ n) (h2 : n < 16777216) (h3 : e + n ≤ src.length)
     (o0 : 0 < off) (o1 : off ≤ e) (o2 : off < 2162688) (m : ∀ i, i < n → src.getD (e + i) 0 = src.getD (e + i - off) 0) :
-    Good src (b ++ copyB off n) (e + n) off := by
+    Good s0 r0 src (b ++ copyB off n) (e + n) off := by
   unfold copyB; split
   · have := h.c3 (k := 0) (by omega) h1 h2 h3 (by omega) o1 o2 m
     simpa only [List.take_zero, List.append_nil, Nat.add_zero] using this

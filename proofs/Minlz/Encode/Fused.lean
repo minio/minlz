@@ -36,9 +36,9 @@ theorem c3B_op {k : Nat} (k2 : k ≤ 3) (h1 : 4 ≤ n) (h2 : n < 16777216) (o1 :
   exact op_c3 (x := w / 256) (by rw [BitVec.toNat_ofNat]; omega) (by rw [BitVec.toNat_ofNat]; omega) (num_bytesOf (by omega)) (by rw [BitVec.toNat_ofNat]; omega)
     (by rw [BitVec.toNat_ofNat]; omega) (by rw [BitVec.toNat_ofNat]; omega) e s
 /-- The same of an operation that starts with `k` literals. -/
-theorem Good.fused {k : Nat} (h : Good src b e last) (t : BitVec 8) (q : Bytes) (h1 : 0 < n) (h3 : e + k + n ≤ src.length) (o0 : 0 < off) (o1 : off ≤ e + k)
+theorem Good.fused {k : Nat} (h : Good s0 r0 src b e last) (t : BitVec 8) (q : Bytes) (h1 : 0 < n) (h3 : e + k + n ≤ src.length) (o0 : 0 < off) (o1 : off ≤ e + k)
     (o : ∀ l r, op l (t :: q ++ r) = some (⟨k, off, n⟩, r)) (s : ∀ r, shortOp (t :: q ++ r) = true)
-    (m : ∀ i, i < n → src.getD (e + k + i) 0 = src.getD (e + k + i - off) 0) : Good src (b ++ (t :: q ++ (src.drop e).take k)) (e + k + n) off := by
+    (m : ∀ i, i < n → src.getD (e + k + i) 0 = src.getD (e + k + i - off) 0) : Good s0 r0 src (b ++ (t :: q ++ (src.drop e).take k)) (e + k + n) off := by
   refine h.step h3 o0 (fun r => ?_) fun r => ?_
   · have o := o last ((src.drop e).take k ++ r)
     simp only [List.cons_append, List.append_assoc] at o ⊢
@@ -47,14 +47,14 @@ theorem Good.fused {k : Nat} (h : Good src b e last) (t : BitVec 8) (q : Bytes) 
     have s := s ((src.drop e).take k ++ r)
     simp only [List.cons_append, List.append_assoc] at o s ⊢
     rw [sh_op o s]; exact congrArg _ (drop_good (k := k) (by omega))
-theorem Good.fu {k : Nat} (h : Good src b e last) (k1 : 1 ≤ k) (k2 : k ≤ 4) (h1 : 4 ≤ n) (h2 : n ≤ 11) (h3 : e + k + n ≤ src.length) (o0 : 64 ≤ off)
+theorem Good.fu {k : Nat} (h : Good s0 r0 src b e last) (k1 : 1 ≤ k) (k2 : k ≤ 4) (h1 : 4 ≤ n) (h2 : n ≤ 11) (h3 : e + k + n ≤ src.length) (o0 : 64 ≤ off)
     (o1 : off ≤ e + k) (o2 : off < 65600) (m : ∀ i, i < n → src.getD (e + k + i) 0 = src.getD (e + k + i - off) 0) :
-    Good src (b ++ (fuB k off n ++ (src.drop e).take k)) (e + k + n) off :=
+    Good s0 r0 src (b ++ (fuB k off n ++ (src.drop e).take k)) (e + k + n) off :=
   h.fused _ _ (by omega) h3 (by omega) o1 (fun l _ => (fuB_op k1 k2 h1 h2 o0 o2 l).1) (fun _ => (fuB_op k1 k2 h1 h2 o0 o2 0).2) m
 theorem c3B_cons {k : Nat} : ∃ t q, c3B k off n = t :: q := ⟨_, _, rfl⟩
-theorem Good.c3 {k : Nat} (h : Good src b e last) (k2 : k ≤ 3) (h1 : 4 ≤ n) (h2 : n < 16777216) (h3 : e + k + n ≤ src.length) (o0 : 65536 ≤ off)
+theorem Good.c3 {k : Nat} (h : Good s0 r0 src b e last) (k2 : k ≤ 3) (h1 : 4 ≤ n) (h2 : n < 16777216) (h3 : e + k + n ≤ src.length) (o0 : 65536 ≤ off)
     (o1 : off ≤ e + k) (o2 : off < 2162688) (m : ∀ i, i < n → src.getD (e + k + i) 0 = src.getD (e + k + i - off) 0) :
-    Good src (b ++ (c3B k off n ++ (src.drop e).take k)) (e + k + n) off := by
+    Good s0 r0 src (b ++ (c3B k off n ++ (src.drop e).take k)) (e + k + n) off := by
   obtain ⟨t, q, x⟩ := c3B_cons (k := k) (off := off) (n := n)
   have o := fun l r => c3B_op (r := r) k2 h1 h2 o0 o2 l
   rw [x] at o ⊢

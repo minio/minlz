@@ -9,20 +9,20 @@ variable {p : Par} {v : V} {a : Arch} {W : World} {src : Bytes} {N B d e last : 
 
 /-- How many bytes an entry of the table has, how long a source can be, and how long the header of literals. -/
 @[reducible] def V.w : V → Nat | .s => 2 | _ => 4
-@[reducible] def V.top : V → Nat | .s => 65536 | .l => 2097152 | .x => 8388608
+@[reducible] def V.top : V → Nat | .s => 65536 | .l => 2097152 | .x => 8519680
 @[reducible, rens] def V.head : V → Nat | .s => 3 | _ => 4
 /-- Whether a source can be longer than the furthest offset. -/
 @[reducible] def V.far : V → Bool | .x => true | _ => false
 theorem V.w_pos : 0 < v.w := by cases v <;> decide
 
 /-- Where the encoder gives up. -/
-def cap (src : Bytes) : Nat := src.length - 17 - src.length / 32
-theorem cap_add (h : 16 < src.length) : cap src + 17 + src.length / 32 = src.length := by unfold cap; omega
+def cap (W : World) (src : Bytes) : Nat := blen W src - 17 - blen W src / 32
+theorem cap_add (h : 16 < blen W src) : cap W src + 17 + blen W src / 32 = blen W src := by unfold cap; omega
 abbrev Runs (p : Par) (v : V) (a : Arch) (W : World) (src : Bytes) (l : Lab) (s : St) : Prop := Run (code p v a) W (Fin W src) (code p v a l) s
 abbrev Next (p : Par) (v : V) (a : Arch) (W : World) (src : Bytes) (N d : Nat) : Prop :=
-  Encode.Next (code p v a) .search_loop .match_nolit_emitcopy_end (cap src) 9 v.w W src N d
+  Encode.Next (code p v a) .search_loop .match_nolit_emitcopy_end (cap W src) 9 v.w W src N d
 
-theorem remainder (E : Env W src v.w N) (h64 : src.length ≤ v.top) (s : St) (R : Reg (cap src) W src s last) (f2 : s.f2 = e)
+theorem remainder (E : Env W src v.w N) (h64 : src.length ≤ v.top) (s : St) (R : Reg (cap W src) W src s last) (f2 : s.f2 = e)
     (H : Blk W src v.w N s.m B s.cx e last) (cx : s.cx ≤ s.f0 + 9) : Runs p v a W src .emit_remainder s := by
   obtain ⟨ax, bx, f0, f1, f3⟩ := R
   have hc := cap_add E.big

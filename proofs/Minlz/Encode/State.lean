@@ -6,21 +6,25 @@ import Minlz.Embed
 backwards. Then the instructions that need more than omega, and the calls of the routines. -/
 namespace Minlz.Encode
 open Minlz.Asm
-open Minlz.Block (Encodes)
+open Minlz.Block (DictEncodes)
 set_option maxHeartbeats 1000000
 
+/-- How long the block is: what is in `src` before it is the content of a dictionary. -/
+def blen (W : World) (src : Bytes) : Nat := src.length - W.s0
 /-- Where everything is. `lim` is how much of `dst` an encoder may fill before it gives up, `N` is how many entries of `w` bytes the
 table has, and no position reaches `top`. -/
 structure Env (W : World) (src : Bytes) (w N : Nat) : Prop where
   len : W.shi = W.slo + src.length
-  dst : W.lo + src.length ≤ W.hi + 3
+  dst : W.lo + blen W src ≤ W.hi + 3
   tab : W.thi = W.tlo + w * N
-  big : 16 < src.length
-  small : src.length ≤ 8388608
+  big : 16 < blen W src
+  small : src.length ≤ 8519680
   ds : W.hi ≤ W.slo ∨ W.shi ≤ W.lo
   dt : W.hi ≤ W.tlo ∨ W.thi ≤ W.lo
   st : W.shi ≤ W.tlo ∨ W.thi ≤ W.slo
   top : W.hi < 281474976710656 ∧ W.shi < 281474976710656 ∧ W.thi < 281474976710656
+  s0 : blen W src + W.s0 = src.length
+  r0 : 0 < W.r0 ∧ W.r0 ≤ max W.s0 1
 
 /-- The bytes of the source by position. -/
 def at' (src : Bytes) (i : Nat) : Byte := src.getD i 0
@@ -47,7 +51,7 @@ theorem Mem.up (h : Mem W src w N m B b) {B' : Nat} (k : B ≤ B') : Mem W src w
 /-- A store into the table. -/
 theorem Mem.put (E : Env W src w N) (h : Mem W src w N m B b) {i v : Nat} (hi : i < N) (hw : 0 < w) (hb : W.lo + b.length ≤ W.hi) {B' : Nat} (hv : v < B') (hB : B ≤ B') :
     Mem W src w N (put m (W.tlo + w * i) w (byteOf v)) B' b := by
-  have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := E
+  have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, _⟩ := E
   have a1 : w * i + w ≤ w * N := by rw [← Nat.mul_succ]; exact Nat.mul_le_mul_left _ hi
   refine ⟨fun j hj => ?_, h.has.skip (by omega), fun j hj => ?_⟩
   · simp only [Asm.put]; rw [ite_eq_right (by omega)]; exact h.src j hj
@@ -65,7 +69,7 @@ theorem Mem.put (E : Env W src w N) (h : Mem W src w N m B b) {i v : Nat} (hi : 
 theorem Mem.wrote (E : Env W src w N) (h : Mem W src w N m B b) {D : Nat} {cs : Bytes} (hw : 0 < w) (hD : D = W.lo + b.length) (k : Wrote W m m' D cs) :
     Mem W src w N m' B (b ++ cs) := by
   subst hD
-  have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := E
+  have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, _⟩ := E
   refine ⟨fun j hj => (k.same _ (by omega)).trans (h.src j hj), (h.has.of fun i h1 h2 => k.same i (by omega)).app k.new, fun j hj => ?_⟩
   have : w * j + w ≤ w * N := by rw [← Nat.mul_succ]; exact Nat.mul_le_mul_left _ hj
   rw [le_congr (m' := m) (y := W.tlo + w * j) fun i hi => k.same _ (by omega)]
@@ -101,7 +105,7 @@ theorem Mem.stretch (h : Mem W src w N m B b) {S x n : Nat} (hS : S = W.slo + x)
 
 /-- The block so far ends at `D`, holds the first `e` bytes of the source, and would repeat `last`. -/
 def Blk (W : World) (src : Bytes) (w N : Nat) (m : Nat → Byte) (B D e last : Nat) : Prop :=
-  ∃ b, Good src b e last ∧ D = W.lo + b.length ∧ Mem W src w N m B b
+  ∃ b, Good W.s0 W.r0 src b e last ∧ D = W.lo + b.length ∧ Mem W src w N m B b
 variable {D : Nat}
 theorem Blk.lo (h : Blk W src w N m B D e last) : W.lo ≤ D := by obtain ⟨b, _, rfl, _⟩ := h; omega
 theorem Blk.pos (h : Blk W src w N m B D e last) : 0 < last := h.choose_spec.1.pos
@@ -167,7 +171,7 @@ theorem Lit.call {v : Lit.Sh} {f : Lit.Lab → L} (C : Emb (Lit.code v a) code f
     (big : (v.big = true ∧ h = 4) ∨ (n < 65566 ∧ h = 3)) (hi : D + h + max n x ≤ W.hi) (hr : e + n ≤ src.length) (hr' : e + x ≤ src.length)
     (k : ∀ u : St, Same ((keep a).map ρ.to) s u → Blk W src w N u.m B (u.get (ρ.to .cx)) (e + n) last → u.get (ρ.to .cx) ≤ D + n + h → Run code W Q (code (f .exit)) u) :
     Run code W Q (code (f .start)) s := by
-  have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := E
+  have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, _⟩ := E
   have lo := H.lo
   have c1 : ∀ s : St, (s.ren ρ.to).cx = s.get (ρ.to .cx) := fun _ => rfl
   have hl := litB_length (n := n) (h := h) (by omega)
@@ -186,7 +190,7 @@ theorem LitEnd.call {v : LitEnd.Sh} {f : LitEnd.Lab → L} (C : Emb (LitEnd.code
     (big : (v.big = true ∧ h = 4) ∨ (n < 65566 ∧ h = 3)) (hi : D + h + n ≤ W.hi) (hr : e + n ≤ src.length) 
     (k : ∀ u : St, Same (keep.map ρ.to) s u → Blk W src w N u.m B (u.get (ρ.to .cx)) (e + n) last → u.get (ρ.to .cx) ≤ D + n + h → Run code W Q (code (f .exit)) u) :
     Run code W Q (code (f .start)) s := by
-  have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := E
+  have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, _⟩ := E
   have lo := H.lo
   have c1 : ∀ s : St, (s.ren ρ.to).cx = s.get (ρ.to .cx) := fun _ => rfl
   have hl := litB_length (n := n) (h := h) (by omega)
@@ -206,7 +210,7 @@ theorem MatchLen.call {f : MatchLen.Lab → L} (C : Emb (MatchLen.code a) code f
     (k : ∀ u : St, Same (keep.map ρ.to) s u → u.m = s.m → Rpt src x off (u.get (ρ.to .r11)) → u.get (ρ.to .r11) ≤ n →
       (∀ j, j ≤ n → Rpt src x off j → j ≤ u.get (ρ.to .r11)) → Run code W Q (code (f .exit)) u) :
     Run code W Q (code (f .start)) s := by
-  have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := E
+  have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, _⟩ := E
   refine C.call .start (fun h => nomatch h) s (P := fun v => Same keep (s.ren ρ.to) v ∧ v.m = s.m ∧
     At W s.m (W.slo + x) (W.slo + y) n v.r11 ∧ Cap 1 (n - v.r11) s.m (W.slo + x + v.r11) (W.slo + y + v.r11))
     (MatchLen.run a _ h9 hsi h8 ⟨by omega, by omega, by omega, by omega, by omega, fun i hi => by omega⟩
@@ -227,7 +231,7 @@ theorem Rep.call {f : Rep.Lab → L} (C : Emb (Rep.code a) code f ρ .exit) (E :
     (o : last ≤ e) (q : Rpt src e last n)
     (k : ∀ u : St, Same (keep.map ρ.to) s u → Blk W src w N u.m B (u.get (ρ.to .cx)) (e + n) last → u.get (ρ.to .cx) ≤ D + 4 → Run code W Q (code (f .exit)) u) :
     Run code W Q (code (f .start)) s := by
-  have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := E
+  have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, _⟩ := E
   have lo := H.lo
   have c1 : ∀ s : St, (s.ren ρ.to).cx = s.get (ρ.to .cx) := fun _ => rfl
   have hl := repB_length (n := n)
@@ -244,7 +248,7 @@ theorem Copy.call {v : Copy.Sh} {f : Copy.Lab → L} (C : Emb (Copy.code v a) co
     (hr : e + n ≤ src.length) (o0 : 0 < o) (o1 : o ≤ e) (o2 : o < 2162688) (far : v.far = true ∨ o < 65600) (q : Rpt src e o n)
     (k : ∀ u : St, Same (keep.map ρ.to) s u → Blk W src w N u.m B (u.get (ρ.to .cx)) (e + n) o → u.get (ρ.to .cx) ≤ D + 7 → Run code W Q (code (f .exit)) u) :
     Run code W Q (code (f .start)) s := by
-  have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := E
+  have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, _⟩ := E
   have lo := H.lo
   have c1 : ∀ s : St, (s.ren ρ.to).cx = s.get (ρ.to .cx) := fun _ => rfl
   have hl := copyB_length (off := o) (n := n)
@@ -412,9 +416,10 @@ theorem byte_eq {x y d d' : Nat} (h : lower 1 d (le (at' src) x 1) % 256 = lower
   exact BitVec.eq_of_toNat_eq h
 theorem Blk.le (h : Blk W src w N m B D e last) : e ≤ src.length := h.choose_spec.1.le
 
-/-- What an encoder gives back: 0, or the length of a block of `src` that it wrote to `dst`. -/
-def Fin (W : World) (src : Bytes) (u : St) : Prop := u.rt = 0 ∨ ∃ b, Encodes src b ∧ W.lo + b.length ≤ W.hi ∧ u.rt = b.length ∧ Has u.m W.lo b
-theorem Blk.fin {u : St} (h : Blk W src w N u.m B D src.length last) (hl : D ≤ W.lo + src.length) (hi : D ≤ W.hi) (hr : u.rt = D - W.lo) : Fin W src u := by
+/-- What an encoder gives back: 0, or the length of a block that it wrote to `dst`, of what follows the content in `src`. -/
+def Fin (W : World) (src : Bytes) (u : St) : Prop := u.rt = 0 ∨ ∃ b, DictEncodes (src.take W.s0) W.r0 (src.drop W.s0) b ∧ W.lo + b.length ≤ W.hi ∧ u.rt = b.length ∧ Has u.m W.lo b
+theorem Blk.fin {u : St} (E : Env W src w N) (h : Blk W src w N u.m B D src.length last) (hl : D ≤ W.lo + blen W src) (hi : D ≤ W.hi) (hr : u.rt = D - W.lo) : Fin W src u := by
   obtain ⟨b, g, d, m⟩ := h
-  exact .inr ⟨b, g.done (by omega), by omega, by omega, m.has⟩
+  have := E.s0
+  exact .inr ⟨b, g.done (by omega) (by omega), by omega, by omega, m.has⟩
 end Minlz.Encode

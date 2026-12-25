@@ -47,15 +47,16 @@ def encoders : List Fn := [
 /-- On both architectures an encoder is right for the sources and the table that it takes: it stops, does nothing that is not allowed, and gives
 back 0 or the length of a block of the source. -/
 def Fn.Right (f : Fn) : Prop :=
-  ∀ (a : Arch) {W : World} {src : Asm.Bytes}, Env W src f.w f.N → f.lo ≤ src.length → src.length ≤ f.hi → ∀ s : St,
-    (∀ i, i < src.length → s.m (W.slo + i) = at' src i) → (∀ i, W.tlo ≤ i → i < W.thi → s.m i = 0) → Run (f.code a) W (Fin W src) (f.code a f.entry) s
+  ∀ (a : Arch) {W : World} {src : Asm.Bytes}, Env W src f.w f.N → f.lo ≤ blen W src → src.length ≤ f.hi → ∀ s : St,
+    (∀ i, i < src.length → s.m (W.slo + i) = at' src i) → (∀ i, i < f.N → le s.m (W.tlo + f.w * i) f.w < max W.s0 1) → Run (f.code a) W (Fin W src) (f.code a f.entry) s
 theorem fast_ok {n p v N} (h : W64 ≤ N * 2 ^ p.h0) : (fastFn n p v N).Right := fun a _ _ E h1 h2 => Fast.run _ _ a E h h1 h2
 theorem mid_ok {n p v N} (h : W64 ≤ N * 2 ^ p.h0) : (midFn n p v N).Right := fun a _ _ E _ h2 => Mid.run _ _ a E h h2
+theorem better_ok {n p v N0 N1} (T : Better.Tabs p v N0 N1) : (betterFn n p v N0 N1).Right := fun a _ _ E _ h2 => Better.run _ _ a E T h2
 /-- A property of each of the encoders. -/
 macro "every" t:tactic : tactic => `(tactic| (simp only [encoders, List.forall_mem_cons]; refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fun _ h => absurd h (List.not_mem_nil)⟩ <;> $t))
 theorem encoders_ok : ∀ f ∈ encoders, f.Right := by
   every first
     | exact fast_ok (by decide)
     | exact mid_ok (by decide)
-    | exact fun a _ _ E _ h2 => Better.run _ _ a E ⟨by decide, by decide, rfl⟩ h2
+    | exact better_ok ⟨by decide, by decide, rfl⟩
 end Minlz.Encode

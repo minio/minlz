@@ -7,7 +7,7 @@ variable {p : Par} {v : V} {a : Arch} {W : World} {src : Bytes} {N B d e last : 
 
 /-! ### Repeats -/
 /-- A repeat from `di` on, for at least the 5 bytes less one to `dx + 5`; the literals before it are written. -/
-theorem repeat_ext (E : Env W src v.w N) (k : Next p v a W src N d) (s : St) (R : Reg (cap src) W src s last)
+theorem repeat_ext (E : Env W src v.w N) (k : Next p v a W src N d) (s : St) (R : Reg (cap W src) W src s last)
     (H : Blk W src v.w N s.m B s.cx s.di last) (hB : B ≤ s.dx + 2) (hd : d ≤ s.dx) (hl : last ≤ s.di) (di : s.di ≤ s.dx + 1)
     (h5 : s.dx + 5 ≤ src.length) (q : Rpt src s.di last (s.dx + 5 - s.di)) (cx : s.cx ≤ s.f0 + 4) : Runs p v a W src .repeat_emit_lits_end s := by
   obtain ⟨ax, bx, f0, f1, f3⟩ := R
@@ -36,7 +36,7 @@ theorem repeat_ext (E : Env W src v.w N) (k : Next p v a W src N d) (s : St) (R 
 
 /-! ### Copies -/
 /-- The copy, with all before it written: `r11` bytes from `last` back. -/
-theorem copy_ok (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p v a W src N d) (s : St) (R : Reg (cap src) W src s last) (f2 : s.f2 = s.dx)
+theorem copy_ok (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p v a W src N d) (s : St) (R : Reg (cap W src) W src s last) (f2 : s.f2 = s.dx)
     (o : s.get (Copy.off a) = last) {last' : Nat} (H : Blk W src v.w N s.m B s.cx e last') (hB : B ≤ s.dx) (hd : d < s.dx) (n4 : 4 ≤ s.r11) (hn : e + s.r11 = s.dx)
     (hl : s.dx ≤ src.length) (q : Rpt src e last s.r11) (o0 : 0 < last) (o1 : last ≤ e) (o2 : last < 2162688) (cx : s.cx ≤ s.f0 + 1) : Runs p v a W src (c6.to .start) s := by
   obtain ⟨ax, bx, f0, f1, f3⟩ := R
@@ -48,7 +48,7 @@ theorem copy_ok (E : Env W src v.w N) (h64 : src.length ≤ v.top) (k : Next p v
 
 /-- What a block that writes a copy together with its `r8` literals starts from: the literals are in `di`, the match has `r11` bytes. -/
 structure Fused (a : Arch) (v : V) (W : World) (src : Bytes) (N B d : Nat) (s : St) (e last last' : Nat) : Prop where
-  reg : Reg (cap src) W src s last
+  reg : Reg (cap W src) W src s last
   f2 : s.f2 = s.dx
   dst : Blk W src v.w N s.m B s.cx e last'
   B : B ≤ s.dx

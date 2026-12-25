@@ -40,13 +40,10 @@ theorem Next.all {code : Lab → List (Ln Lab)} {sl bl : Lab} {cap K w N : Nat} 
   induction j with
   | zero => exact fun d hd => ⟨fun s e last I h => by have := I.le; omega, fun s last I h => by have := I.dst.le; omega⟩
   | succ j ih => exact fun d hd => ⟨fun s e last I h => h1 s e last I (ih _ (by omega)), fun s last I h => h2 s last I (ih _ (by omega))⟩
-/-- Before the first instruction of the loop: nothing is written, and the table is empty. -/
+/-- Before the first instruction of the loop: nothing is written, and the table has only positions before the start, or zeros. -/
 theorem Blk.start {W : World} {src : Bytes} {w N : Nat} {m : Nat → Byte} (E : Env W src w N) (hs : ∀ i, i < src.length → m (W.slo + i) = at' src i)
-    (ht : ∀ i, W.tlo ≤ i → i < W.thi → m i = 0) : Blk W src w N m 1 W.lo 0 1 :=
-  ⟨[], .start, by simp, hs, .nil, fun i hi => by
-    have := E.tab
-    have a1 : w * i + w ≤ w * N := by rw [← Nat.mul_succ]; exact Nat.mul_le_mul_left _ hi
-    rw [le_num (v := 0) fun j hj => by rw [ht _ (by omega) (by omega)]; simp [byteOf]]; simp⟩
+    (ht : ∀ i, i < N → Asm.le m (W.tlo + w * i) w < max W.s0 1) : Blk W src w N m (max W.s0 1) W.lo W.s0 W.r0 :=
+  ⟨[], .start (by have := E.s0; omega) E.r0.1, by simp, hs, .nil, ht⟩
 
 /-! ### Literals, where the copy of the routine has the end of the block in `cx` as well -/
 section
@@ -99,14 +96,14 @@ macro "rest_ok" C:term : tactic => `(tactic|
   (uc; xs; xj c
    · obtain rfl : e = src.length := by omega
      uc; xs
-     exact .ret (Blk.fin H (by omega) (by omega) (by om))
+     exact .ret (Blk.fin E H (by omega) (by omega) (by om))
    xs; xj c1
    · refine LitEnd.at $C rfl E (by decide) (src.length - e) _ _ (by exact H) (by rn) (by rn) (by omega) (by head_fits) (by om) (by om) fun u _ H' hu => ?_
      dsimp only at H' hu
      rw [show e + (src.length - e) = src.length by omega] at H'
      have := H'.lo
      uc; xs
-     exact .ret (Blk.fin H' (by omega) (by omega) (by om))
+     exact .ret (Blk.fin E H' (by omega) (by omega) (by om))
    · xs; exact .ret (.inl rfl)))
 set_option hygiene false in
 /-- Right behind a copy the table gave the candidate `v` for `dx`. A compare, from which `q` makes a repeat, looks at `n` bytes, and `C` is the copy
@@ -144,7 +141,7 @@ macro "xc" : tactic => `(tactic| repeat xc1)
 
 /-- The facts about `Env` and the block, for omega. -/
 macro "facts" E:term "," H:term : tactic => `(tactic|
-  (have := Env.len $E; have := Env.dst $E; have := Env.small $E; have ⟨_, _, _⟩ := Env.top $E; have := Blk.lo $H; have := Blk.le $H; have := Blk.pos $H))
+  (have := Env.len $E; have := Env.dst $E; have := Env.small $E; have := Env.s0 $E; have ⟨_, _, _⟩ := Env.top $E; have := Blk.lo $H; have := Blk.le $H; have := Blk.pos $H))
 /-- `Rpt` from a compare `h` that found the same bytes, on either side. -/
 macro "same_bytes" h:term : tactic => `(tactic| first | exact Rpt.of $h (by om) (by om) | exact Rpt.of (Eq.symm $h) (by om) (by om))
 /-! ### Candidates -/

@@ -1,4 +1,4 @@
-import Minlz.Spec.Block
+import Minlz.Spec.Dict
 /-! # What an encoder of plain blocks must give back
 
 `encodeBlockAsm` and its kin turn `src` into the operations of a block, or return 0 where they find nothing to gain. A decoder
@@ -36,6 +36,12 @@ structure Encodes (src b : List Byte) : Prop where
   /-- `SPEC.md` 1.1: a block is not larger than what it decodes to. -/
   small : b.length ≤ src.length
   /-- Every length is in its shortest form. -/
+  short : shorts b.length b = true
+
+/-- The same with a dictionary of this `content`, and `last` as the offset for a repeat at the start: the block follows the content. -/
+structure DictEncodes (content : List Byte) (last : Nat) (src b : List Byte) : Prop where
+  decodes : dictDecode none content last src.length b = some src
+  small : b.length ≤ src.length
   short : shorts b.length b = true
 
 /-- A literal "xab", then 4 bytes from 2 back. -/

@@ -5,7 +5,7 @@ open Minlz.Asm
 set_option maxHeartbeats 8000000
 variable {p : Par} {v : V} {a : Arch} {W : World} {src : Bytes} {N B d e last : Nat}
 
-theorem behind (E : Env W src v.w N) (hN : W64 ≤ N * 2 ^ p.h0) (h64 : src.length ≤ v.top) (s : St) (I : Encode.Behind (cap src) 9 v.w W src N s last)
+theorem behind (E : Env W src v.w N) (hN : W64 ≤ N * 2 ^ p.h0) (h64 : src.length ≤ v.top) (s : St) (I : Encode.Behind (cap W src) 9 v.w W src N s last)
     (k : Next p v a W src N s.dx) : Runs p v a W src .match_nolit_emitcopy_end s := by
   obtain ⟨⟨ax, bx, f0, f1, f3⟩, f2, H, ⟨l1, l2⟩, cx⟩ := I
   have := E.big
