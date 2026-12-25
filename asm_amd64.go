@@ -478,7 +478,8 @@ func emitCopy(dst []byte, offset int, length int) int
 // It assumes that:
 //
 //	dst has room for the encoded bytes and one more: 3-byte lengths are stored with 4 bytes
-//	1 <= offset && offset <= 65536
+//	1 <= len(lits) && len(lits) <= 4
+//	64 <= offset && offset <= 65599
 //	4 <= length && length <= MaxBlockSize
 //
 //go:noescape
@@ -489,7 +490,8 @@ func emitCopyLits2(dst []byte, lits []byte, offset int, length int) int
 // It assumes that:
 //
 //	dst has room for the encoded bytes and one more: 3-byte lengths are stored with 4 bytes
-//	1 <= offset && offset <= (1<<21)
+//	1 <= len(lits) && len(lits) <= 3
+//	65536 <= offset && offset <= 2162687
 //	4 <= length && length <= MaxBlockSize
 //
 //go:noescape
