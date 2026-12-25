@@ -22,15 +22,15 @@ theorem index1 (E : Env W src v.w (N0 + N1)) (T : Tabs p v N0 N1) (k : Next p v 
   induction j using Nat.strongRecOn generalizing s with
   | _ j ih =>
   have I' := I
-  obtain ⟨⟨dx, li, f1, f3⟩, f2, H, ⟨l1, l2⟩, ax⟩ := I
+  obtain ⟨⟨dx, li, f1, f3, look⟩, f2, H, ⟨l1, l2⟩, ax⟩ := I
   obtain ⟨hN0, hN1, ht⟩ := T
   have := E.big
   facts E, H; have := E.tab
   each <;>
   · uc; xs; xj c
-    · exact Behind.go (x := x) ⟨⟨by om, by om, by om, by om⟩, by om, by exact H, ⟨by om, by om⟩, by om⟩ k (by om)
+    · exact Behind.go (x := x) ⟨⟨by om, by om, by om, by om, look.of (by om)⟩, by om, by exact H, ⟨by om, by om⟩, by om⟩ k (by om)
     xt s.cx
-    refine .jmp (ih _ ?_ _ ⟨⟨by om, by om, by om, by om⟩, by om, H.up (by om), ⟨by om, by om⟩, by om⟩ (by om) (by om) (by om) (by om) (by om) rfl)
+    refine .jmp (ih _ ?_ _ ⟨⟨by om, by om, by om, by om, look.of (by om)⟩, by om, H.up (by om), ⟨by om, by om⟩, by om⟩ (by om) (by om) (by om) (by om) (by om) rfl)
     om
 
 theorem index2 (E : Env W src v.w (N0 + N1)) (T : Tabs p v N0 N1) (k : Next p v a W src (N0 + N1) d) {x : Nat} (s : St)
@@ -39,43 +39,43 @@ theorem index2 (E : Env W src v.w (N0 + N1)) (T : Tabs p v N0 N1) (k : Next p v 
   generalize hj : s.r9 - s.r10 = j
   induction j using Nat.strongRecOn generalizing s with
   | _ j ih =>
-  obtain ⟨⟨dx, li, f1, f3⟩, f2, H, ⟨l1, l2⟩, ax⟩ := I
+  obtain ⟨⟨dx, li, f1, f3, look⟩, f2, H, ⟨l1, l2⟩, ax⟩ := I
   obtain ⟨hN0, hN1, ht⟩ := T
   have := E.big
   facts E, H; have := E.tab
   each <;>
   · uc; xs; xj c
-    · exact Behind.go (x := x) ⟨⟨by om, by om, by om, by om⟩, by om, by exact H, ⟨by om, by om⟩, by om⟩ k (by om)
+    · exact Behind.go (x := x) ⟨⟨by om, by om, by om, by om, look.of (by om)⟩, by om, by exact H, ⟨by om, by om⟩, by om⟩ k (by om)
     xt s.cx
-    refine .jmp (ih _ ?_ _ ⟨⟨by om, by om, by om, by om⟩, by om, H.up (by om), ⟨by om, by om⟩, by om⟩ (by om) (by om) (by om) (by om) (by om) rfl)
+    refine .jmp (ih _ ?_ _ ⟨⟨by om, by om, by om, by om, look.of (by om)⟩, by om, H.up (by om), ⟨by om, by om⟩, by om⟩ (by om) (by om) (by om) (by om) (by om) rfl)
     om
 
 /-- Right after a copy that started at `bx`. -/
-theorem behind (E : Env W src v.w (N0 + N1)) (h64 : src.length ≤ v.top) (T : Tabs p v N0 N1) (k : Next p v a W src (N0 + N1) d) (s : St)
+theorem behind (E : Env W src v.w (N0 + N1)) (h64 : Fits v W src) (T : Tabs p v N0 N1) (k : Next p v a W src (N0 + N1) d) (s : St)
     (I : Behind v a W src (N0 + N1) s s.bx last) (hd : d < s.cx) : Runs p v a W src .match_nolit_emitcopy_end s := by
   have T' := T
-  obtain ⟨⟨dx, li, f1, f3⟩, f2, H, ⟨l1, l2⟩, ax⟩ := I
+  obtain ⟨⟨dx, li, f1, f3, look⟩, f2, H, ⟨l1, l2⟩, ax⟩ := I
   obtain ⟨hN0, hN1, ht⟩ := T
   have := E.big
   facts E, H; have := E.tab
   each <;>
   · uc; xs; xj c
-    · exact remainder E h64 _ ⟨by om, by om, by om, by om⟩ rfl (by dsimp only; rw [f2]; exact H) (by om)
+    · exact remainder E h64 _ ⟨by om, by om, by om, by om, look.of (by om)⟩ rfl (by dsimp only; rw [f2]; exact H) (by om)
     xs; xj c1
     · uc; xt s.cx
-      exact .jmp (index2 E T' k (x := s.bx) _ ⟨⟨by om, by om, by om, by om⟩, by om, H.up (by om), ⟨by om, by om⟩, by om⟩ (by om) (by om) (by om) (by om) (by om))
+      exact .jmp (index2 E T' k (x := s.bx) _ ⟨⟨by om, by om, by om, by om, look.of (by om)⟩, by om, H.up (by om), ⟨by om, by om⟩, by om⟩ (by om) (by om) (by om) (by om) (by om))
     · xs; exact .ret (.inl rfl)
 /-- Right after a repeat that started at `bx`. -/
-theorem behind_repeat (E : Env W src v.w (N0 + N1)) (h64 : src.length ≤ v.top) (T : Tabs p v N0 N1) (k : Next p v a W src (N0 + N1) d) (s : St)
+theorem behind_repeat (E : Env W src v.w (N0 + N1)) (h64 : Fits v W src) (T : Tabs p v N0 N1) (k : Next p v a W src (N0 + N1) d) (s : St)
     (R : Reg v a W src s last) (H : Blk W src v.w (N0 + N1) s.m s.cx s.ax s.cx last) (l1 : last ≤ s.cx) (l2 : s.bx + 4 ≤ s.cx) (ax : s.ax ≤ s.get (lim a) + 6)
     (hd : d < s.cx) : Runs p v a W src .repeat_end_emit s := by
   have T' := T
-  obtain ⟨dx, li, f1, f3⟩ := R
+  obtain ⟨dx, li, f1, f3, look⟩ := R
   have := E.big
   facts E, H; have := E.tab
   each <;>
   · uc; xs; xj c
-    · exact remainder E h64 _ ⟨by om, by om, by om, by om⟩ rfl (by exact H) (by om)
+    · exact remainder E h64 _ ⟨by om, by om, by om, by om, look.of (by om)⟩ rfl (by exact H) (by om)
     xs
-    exact .jmp (index1 E T' k (x := s.bx) _ ⟨⟨by om, by om, by om, by om⟩, by om, by exact H, ⟨by om, by om⟩, by om⟩ (by om) (by om) (by om) (by om) (by om))
+    exact .jmp (index1 E T' k (x := s.bx) _ ⟨⟨by om, by om, by om, by om, look.of (by om)⟩, by om, by exact H, ⟨by om, by om⟩, by om⟩ (by om) (by om) (by om) (by om) (by om))
 end Minlz.Encode.Better

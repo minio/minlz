@@ -83,8 +83,10 @@ def bits(o):
     """`k`, where the operand is 2^k-1."""
     n=num(o); k=n.bit_length(); assert k>0 and n==2**k-1,o; return k
 ARG={'dst_base+0(FP)':'dstBase','dst_len+8(FP)':'dstLen','src_base+24(FP)':'srcBase','src_len+32(FP)':'srcLen','tmp+48(FP)':'tmp',
-  's0+56(FP)':'s0','r0+64(FP)':'r0'}
-RET=('ret+40(FP)','ret+48(FP)','ret+56(FP)','ret+64(FP)','ret+72(FP)','ret+80(FP)','ret+96(FP)')
+  's0+56(FP)':'s0','r0+64(FP)':'r0',
+  # with a dictionary's own tables
+  'dt_base+56(FP)':'(.p 7)','dt_len+64(FP)':'(.p 8)','s0+80(FP)':'(.p 10)','r0+88(FP)':'(.p 11)','dts_base+80(FP)':'(.p 10)','dts_len+88(FP)':'(.p 11)','s0+104(FP)':'(.p 13)','r0+112(FP)':'(.p 14)'}
+RET=('ret+120(FP)','ret+40(FP)','ret+48(FP)','ret+56(FP)','ret+64(FP)','ret+72(FP)','ret+80(FP)','ret+96(FP)')
 # The stack slots of the encoders. arm64 has most of them in registers, and in the encoders of SIMD blocks two on the stack: the first
 # and the last, which is at 80(RSP) or at 88(RSP).
 SLOT={'(SP)':'.f0','8(SP)':'.f1','16(SP)':'.f2','24(SP)':'.f3','32(SP)':'.f4'}|{f'{40+8*i}(SP)':f'(.g {i})' for i in range(6)}|{'8(RSP)':'.bp','80(RSP)':'(.g 5)','88(RSP)':'(.g 5)'}
@@ -98,7 +100,7 @@ class Args:
     def __init__(s,names=(),saved=None,tables=(),results=()):
         s.byte={f'{n}+{8*i+k}(FP)':(i,k) for i,t in enumerate(names) if type(t) is tuple for k,n in enumerate(t)}
         s.res={f'{n}+{8*(len(names)+i)}(FP)':8*i-8 for i,n in enumerate(results)}
-        s.arg={f'{n}+{8*i}(FP)':f'(.p {i})' for i,n in enumerate(names) if n!=saved} if names else {k:'.'+v for k,v in ARG.items()}
+        s.arg={f'{n}+{8*i}(FP)':f'(.p {i})' for i,n in enumerate(names) if n!=saved} if names else {k:v if v[0]=='(' else '.'+v for k,v in ARG.items()}
         s.saved=[f'{n}+{8*i}(FP)' for i,n in enumerate(names) if n==saved]
         s.mem=lambda o:'(' in o and o not in s.slot
         s.tab={x:i for i,t in enumerate(tables) for x in (f'·{t}+0(SB)',f'{t}<>+0(SB)',f'$·{t}(SB)')}

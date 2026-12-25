@@ -46,9 +46,10 @@ theorem rbit_link (x : BitVec 64) : x.reverse.toNat = rbit x.toNat := by
   rw [BitVec.getLsbD_reverse, BitVec.getMsbD]; rfl
 theorem clz_link (x : BitVec 64) : x.clz.toNat = clz x.toNat := by
   rw [BitVec.clz_eq_reverse_ctz, ctz_link, rbit_link, ctz, clz, rbit, shut_eq, shut_eq, shut_eq]
+theorem bsr_clz {x : BitVec 64} (h : x ≠ 0) : x.clz.toNat = 63 - x.toNat.log2 := by rw [BitVec.toNat_clz]; simp only [h, ite_false]; omega
 theorem bsr_link {x : BitVec 64} (h : x ≠ 0) : (63 - x.clz).toNat = x.toNat.log2 := by
   have b := (Nat.log2_lt (fun e => h (BitVec.eq_of_toNat_eq e))).mpr x.isLt
-  have c : x.clz.toNat = 63 - x.toNat.log2 := by rw [BitVec.toNat_clz]; simp only [h, ite_false]; omega
+  have c := bsr_clz h
   rw [BitVec.toNat_sub, c]; show (2 ^ 64 - (63 - x.toNat.log2) + 63) % 2 ^ 64 = _; omega
 theorem beq_zero {n : Nat} (r : BitVec n) : (r == 0) = decide (r.toNat = 0) := by
   by_cases h : r = 0

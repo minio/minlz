@@ -17,19 +17,19 @@ macro "with3" e:term : tactic => `(tactic|
    try dsimp only
    exact Has.lits (by rw [← hg, $e:term] <;> simp only [bytesOf_length, List.length_append]) rfl (by omega) (by omega)))
 /-- A copy from 65600 or more back, with up to 3 literals. -/
-theorem fused3 (E : Env W src v.w (N0 + N1)) (h64 : src.length ≤ v.top) (T : Tabs p v N0 N1) (k : Next p v a W src (N0 + N1) d) (hv : v ≠ .s) (s : St) {last o : Nat}
+theorem fused3 (E : Env W src v.w (N0 + N1)) (h64 : Fits v W src) (T : Tabs p v N0 N1) (k : Next p v a W src (N0 + N1) d) (hv : v ≠ .s) (s : St) {last o : Nat}
     (F : Hit v a W src (N0 + N1) B d s e last o) (f2 : s.f2 = e) (r8 : s.r8 = e) (si : s.si = s.bx - e) (h1 : 1 ≤ s.si) (far : 65600 ≤ o)
     (ax : s.ax + s.si + v.head < s.get (lim a)) : Runs p v a W src .match_emit_copy3 s := by
   have F' := F
-  obtain ⟨⟨dx, li, f1, f3⟩, H, hB, hd, hx, he, hl, l1, q, ⟨o0, o1, o2⟩, di⟩ := F
+  obtain ⟨⟨dx, li, f1, f3, look⟩, H, hB, hd, hx, he, hl, l1, q, ⟨o0, o1, o2⟩, di⟩ := F
   have := E.big
   facts E, H
   have h64' := h64
   have L : le (at' src) (s.dx + s.f2 - W.slo) 4 = le (at' src) e 4 := by congr 1; omega
   replace q : Rpt src (e + s.si) o (4 + s.r11) := q.to (by omega) rfl (Nat.le_refl _)
-  cases v <;> (first | exact absurd rfl hv | skip) <;> cases a <;> (try dsimp only [V.w, V.top, V.head, V.back, V.free, V.pad, lim, stop, nxt, St.get] at *) <;>
+  cases v <;> (first | exact absurd rfl hv | skip) <;> cases a <;> (try dsimp only [V.w, V.top, Fits, V.head, V.back, V.free, V.pad, lim, stop, nxt, St.get] at *) <;>
   · uc; xs; xj c0
-    · exact lits E h64' T k _ (e := e) (last := last) (o := o) ⟨⟨by og, by og, by og, by og⟩, by exact H, by og, by og, by og, by og, by og, by og, F'.q, by og, by og⟩ (by og) (by og) (by og) (by og)
+    · exact lits E h64' T k _ (e := e) (last := last) (o := o) ⟨⟨by og, by og, by og, by og, look.of (by om)⟩, by exact H, by og, by og, by og, by og, by og, by og, F'.q, by og, by og⟩ (by og) (by og) (by og) (by og)
     xe1; xe1; rw [L]
     xf hg; replace hg := hg.trans di; xj c
     · uc; xs; rw [or_add (by omega) (by omega) (by omega)]; refine .jmp ?_

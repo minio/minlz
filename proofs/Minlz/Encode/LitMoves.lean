@@ -9,8 +9,8 @@ namespace Lit
 /-- Where the literals come from. -/
 @[reducible] def base : Arch → R | .amd64 => .r8 | .arm64 => .f2
 abbrev keep : Arch → List R
-  | .amd64 => [.ax, .bx, .dx, .si, .di, .r14, .r15, .bp, .f0, .f1, .f2, .f3, .f4]
-  | .arm64 => [.ax, .bx, .dx, .si, .di, .r8, .r15, .bp, .f0, .f1, .f3, .f4]
+  | .amd64 => [.ax, .bx, .dx, .si, .di, .r14, .r15, .bp, .f0, .f1, .f2, .f3, .f4, .g 0]
+  | .arm64 => [.ax, .bx, .dx, .si, .di, .r8, .r15, .bp, .f0, .f1, .f3, .f4, .g 0]
 variable {v : Sh} {a : Arch} {C : Lab → List (Ln Lab)}
 /-- What the block at `l` is: in the shape `s`, or in `b`. -/
 abbrev Is (C : Lab → List (Ln Lab)) (a : Arch) (l : Lab) : Prop := C l = code .s a l ∨ C l = code .b a l

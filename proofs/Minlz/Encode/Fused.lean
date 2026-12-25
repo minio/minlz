@@ -39,7 +39,7 @@ theorem c3B_op {k : Nat} (k2 : k ≤ 3) (h1 : 4 ≤ n) (h2 : n < 16777216) (o1 :
 theorem Good.fused {k : Nat} (h : Good s0 r0 src b e last) (t : BitVec 8) (q : Bytes) (h1 : 0 < n) (h3 : e + k + n ≤ src.length) (o0 : 0 < off) (o1 : off ≤ e + k)
     (o : ∀ l r, op l (t :: q ++ r) = some (⟨k, off, n⟩, r)) (s : ∀ r, shortOp (t :: q ++ r) = true)
     (m : ∀ i, i < n → src.getD (e + k + i) 0 = src.getD (e + k + i - off) 0) : Good s0 r0 src (b ++ (t :: q ++ (src.drop e).take k)) (e + k + n) off := by
-  refine h.step h3 o0 (fun r => ?_) fun r => ?_
+  refine h.step (by omega) h3 o0 (fun r => ?_) fun r => ?_
   · have o := o last ((src.drop e).take k ++ r)
     simp only [List.cons_append, List.append_assoc] at o ⊢
     rw [Decode.dec_op (.inl rfl) o, lits_good (by omega), ite_eq_right (by omega), cpy_good o0 o1 h3 m]

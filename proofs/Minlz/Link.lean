@@ -252,6 +252,8 @@ structure Lay where
   vec : Nat := 16
   /-- Whether the arguments are those of `Arg.p`, and not the others. -/
   ptrs : Bool := false
+  /-- Whether `dstBase` to `tmp` are arguments then as well. -/
+  both : Bool := false
   sym : Nat → Option String := fun _ => none
   /-- Whether amd64 code shifts by a register with SHRX, and not SHR. -/
   shx : Bool := false
@@ -261,12 +263,12 @@ structure Lay where
   out : Bool := true
 /-- The arguments, without one that is the result. -/
 @[reducible] def Lay.has (L : Lay) (a : Arg) : Prop := a.off + 8 ≤ L.args ∧ (a.off + 8 ≤ L.ret ∨ L.ret + 8 ≤ a.off) ∧
-  L.ptrs = match a with | .p _ => true | _ => false
+  (match a with | .p _ => L.ptrs | .s0 | .r0 => !L.ptrs | _ => !L.ptrs || L.both) = true
 /-- The bytes below the arguments that the code uses. -/
 @[reducible] def Lay.low (L : Lay) : Nat := if L.slots = 0 then 0 else L.sp - L.base
 structure Lay.Ok (L : Lay) : Prop where
-  args : L.args ≤ 96
-  ret : L.ret ≤ 96
+  args : L.args ≤ 120
+  ret : L.ret ≤ 120
   slots : 8 * L.slots ≤ L.low
   sp : 8 ≤ L.sp ∧ L.sp ≤ 4096 ∧ L.sp % 8 = 0
   vec : L.vec = 16 ∨ L.vec = 32 ∨ L.vec = 0 := by decide

@@ -12,10 +12,6 @@ amd64 encodeBetterBlockDictB5Asm16K
 amd64 encodeBetterBlockDictB5Asm1K
 amd64 encodeBetterBlockDictB5Asm4K
 amd64 encodeBetterBlockDictB5Asm64K
-amd64 encodeBetterBlockDictBAsm16K
-amd64 encodeBetterBlockDictBAsm1K
-amd64 encodeBetterBlockDictBAsm4K
-amd64 encodeBetterBlockDictBAsm64K
 amd64 encodeBetterBlockSIMDDictBAsm16K
 amd64 encodeBetterBlockSIMDDictBAsm1K
 amd64 encodeBetterBlockSIMDDictBAsm4K
@@ -34,10 +30,6 @@ amd64 encodeBlockDictB5Asm16K
 amd64 encodeBlockDictB5Asm1K
 amd64 encodeBlockDictB5Asm4K
 amd64 encodeBlockDictB5Asm64K
-amd64 encodeBlockDictBAsm16K
-amd64 encodeBlockDictBAsm1K
-amd64 encodeBlockDictBAsm4K
-amd64 encodeBlockDictBAsm64K
 amd64 encodeBlockSIMDDictBAsm16K
 amd64 encodeBlockSIMDDictBAsm1K
 amd64 encodeBlockSIMDDictBAsm4K
@@ -48,10 +40,6 @@ amd64 encodeBlockSIMDDictBPhrasesAsm4K
 amd64 encodeBlockSIMDDictBPhrasesAsm64K
 amd64 encodeBlockSIMDPhrasesAsm
 amd64 encodeBlockSIMDPhrasesAsm64K
-amd64 encodeFastBlockDictBAsm16K
-amd64 encodeFastBlockDictBAsm1K
-amd64 encodeFastBlockDictBAsm4K
-amd64 encodeFastBlockDictBAsm64K
 amd64 encodeFastBlockSIMDPhrasesAsm
 amd64 encodeFastBlockSIMDPhrasesAsm64K
 amd64 matchLen
@@ -91,10 +79,6 @@ arm64 encodeBetterBlockDictB5Asm16K
 arm64 encodeBetterBlockDictB5Asm1K
 arm64 encodeBetterBlockDictB5Asm4K
 arm64 encodeBetterBlockDictB5Asm64K
-arm64 encodeBetterBlockDictBAsm16K
-arm64 encodeBetterBlockDictBAsm1K
-arm64 encodeBetterBlockDictBAsm4K
-arm64 encodeBetterBlockDictBAsm64K
 arm64 encodeBetterBlockSIMDDictBAsm16K
 arm64 encodeBetterBlockSIMDDictBAsm1K
 arm64 encodeBetterBlockSIMDDictBAsm4K
@@ -113,10 +97,6 @@ arm64 encodeBlockDictB5Asm16K
 arm64 encodeBlockDictB5Asm1K
 arm64 encodeBlockDictB5Asm4K
 arm64 encodeBlockDictB5Asm64K
-arm64 encodeBlockDictBAsm16K
-arm64 encodeBlockDictBAsm1K
-arm64 encodeBlockDictBAsm4K
-arm64 encodeBlockDictBAsm64K
 arm64 encodeBlockSIMDDictBAsm16K
 arm64 encodeBlockSIMDDictBAsm1K
 arm64 encodeBlockSIMDDictBAsm4K
@@ -127,10 +107,6 @@ arm64 encodeBlockSIMDDictBPhrasesAsm4K
 arm64 encodeBlockSIMDDictBPhrasesAsm64K
 arm64 encodeBlockSIMDPhrasesAsm
 arm64 encodeBlockSIMDPhrasesAsm64K
-arm64 encodeFastBlockDictBAsm16K
-arm64 encodeFastBlockDictBAsm1K
-arm64 encodeFastBlockDictBAsm4K
-arm64 encodeFastBlockDictBAsm64K
 arm64 encodeFastBlockSIMDPhrasesAsm
 arm64 encodeFastBlockSIMDPhrasesAsm64K
 arm64 packBitsNEON

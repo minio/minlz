@@ -7,7 +7,7 @@ set_option maxHeartbeats 1000000
 variable {a : Arch} {W : World} {P : St → Prop}
 
 /-- What the routine leaves alone. -/
-abbrev keep : List R := [.ax, .bx, .cx, .dx, .si, .di, .r9, .r13, .r14, .r15, .bp, .f0, .f1, .f2, .f3, .f4]
+abbrev keep : List R := [.ax, .bx, .cx, .dx, .si, .di, .r9, .r13, .r14, .r15, .bp, .f0, .f1, .f2, .f3, .f4, .g 0]
 /-- Of the `n` bytes at `A` and at `B`, the first `k` agree. -/
 structure At (W : World) (m : Nat → Byte) (A B n k : Nat) : Prop where
   a : W.slo ≤ A ∧ A + n ≤ W.shi

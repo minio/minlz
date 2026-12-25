@@ -4,13 +4,14 @@ namespace Minlz.Encode
 open Minlz.Asm
 variable {Lab : Type}
 
-/-- The registers that a main loop keeps. Limits are written as sums, as `omega` has to look at two cases for each difference. `f0` is where the encoder gives up, `cap` bytes into `dst`, and `f1` how far it looks for matches. -/
+/-- The registers that a main loop keeps, and the shift for the table of a dictionary. Limits are written as sums, as `omega` has to look at two cases for each difference. `f0` is where the encoder gives up, `cap` bytes into `dst`, and `f1` how far it looks for matches. -/
 structure Reg (cap : Nat) (W : World) (src : Bytes) (s : St) (last : Nat) : Prop where
   ax : s.ax = W.tlo
   bx : s.bx = W.slo
   f0 : s.f0 = W.lo + cap
   f1 : s.f1 + 17 = src.length
   f3 : s.f3 = last
+  look : Look W 7 8 (s.g 0)
 /-- Looking for a match at `dx`, with the bytes from `e` not yet written. The table has entries of `w` bytes, and the block may have
 gone `K` bytes past `f0`. -/
 structure Srch (cap K w : Nat) (W : World) (src : Bytes) (N : Nat) (s : St) (e last : Nat) : Prop where
@@ -40,11 +41,18 @@ theorem Next.all {code : Lab → List (Ln Lab)} {sl bl : Lab} {cap K w N : Nat} 
   induction j with
   | zero => exact fun d hd => ⟨fun s e last I h => by have := I.le; omega, fun s last I h => by have := I.dst.le; omega⟩
   | succ j ih => exact fun d hd => ⟨fun s e last I h => h1 s e last I (ih _ (by omega)), fun s last I h => h2 s last I (ih _ (by omega))⟩
-/-- Before the first instruction of the loop: nothing is written, and the table has only positions before the start, or zeros. -/
+/-- Before the first instruction of the loop: nothing is written, and the tables have only positions before the start, or zeros. -/
 theorem Blk.start {W : World} {src : Bytes} {w N : Nat} {m : Nat → Byte} (E : Env W src w N) (hs : ∀ i, i < src.length → m (W.slo + i) = at' src i)
-    (ht : ∀ i, i < N → Asm.le m (W.tlo + w * i) w < max W.s0 1) : Blk W src w N m (max W.s0 1) W.lo W.s0 W.r0 :=
-  ⟨[], .start (by have := E.s0; omega) E.r0.1, by simp, hs, .nil, ht⟩
+    (ht : ∀ i, i < N → Asm.le m (W.tlo + w * i) w < max W.s0 1) (hr : ∀ a, W.ro a 4 → Asm.le m a 4 < max W.s0 1) :
+    Blk W src w N m (max W.s0 1) W.lo W.s0 W.r0 :=
+  ⟨[], .start (by have := E.s0; omega) E.r0.1, by simp, hs, .nil, ht, hr⟩
 
+/-- What an encoder that is only for blocks with a dictionary gets besides: where it starts and the offset for a repeat there, and one or two tables of the positions of the
+content, of the same length. The others get none. -/
+def Tables (W : World) : Nat → Prop
+  | 0 => W.args 8 = 0
+  | 1 => Lookup W 7 8 ∧ W.args 10 = W.s0 ∧ W.args 11 = W.r0
+  | _ => Lookup W 7 8 ∧ Lookup W 10 8 ∧ W.args 13 = W.s0 ∧ W.args 14 = W.r0
 /-! ### Literals, where the copy of the routine has the end of the block in `cx` as well -/
 section
 variable {code : Lab → List (Ln Lab)} {ρ : Ren} {Q : St → Prop} {a : Arch} {W : World} {src : Bytes} {w N B e last : Nat}
@@ -66,7 +74,7 @@ theorem LitEnd.at {v : LitEnd.Sh} {f : LitEnd.Lab → Lab} (C : Emb (LitEnd.code
   rw [cx] at H' cx'; exact k u hu H' cx'
 end
 /-- An operand of a copied routine, by the name that the copy has for it. -/
-macro "rn" : tactic => `(tactic| ((try dsimp only [rens, Lit.base, LitEnd.base, LitEnd.num, Copy.off, St.get]); omega))
+macro "rn" : tactic => `(tactic| ((try dsimp only [rens, Lit.base, LitEnd.base, LitEnd.num, St.get]); omega))
 /-- What a copied routine keeps, by those names. -/
 macro "renamed" "at" h:ident : tactic => `(tactic| simp only [List.map, Same, St.get, rens, Lit.keep, and_true] at $h:ident)
 /-- Which header the literals have: 3 bytes are enough, or the routine knows 4. -/
@@ -76,18 +84,18 @@ macro "head_fits" : tactic => `(tactic| first | exact .inl ⟨rfl, rfl⟩ | exac
 /-- The copy of a match, `n` bytes from `o` back, with all before it written; the main loop goes on behind it. -/
 theorem Next.copy {code : Lab → List (Ln Lab)} {ρ : Ren} {a : Arch} {W : World} {src : Bytes} {sl bl : Lab} {cap K w N B d e last o n : Nat} {v : Copy.Sh} {f : Copy.Lab → Lab}
     (k : Next code sl bl cap K w W src N d) (C : Emb (Copy.code v a) code f ρ .exit) (hb : f .exit = bl) (hc : ρ.to .cx = .cx)
-    (keep : ∀ s u, Same (Copy.keep.map ρ.to) s u → Same [.ax, .bx, .dx, .f0, .f1, .f2, .f3] s u) (E : Env W src w N) (hw : 0 < w) (s : St) (R : Reg cap W src s o) (f2 : s.f2 = s.dx)
+    (keep : ∀ s u, Same (Copy.keep.map ρ.to) s u → Same [.ax, .bx, .dx, .f0, .f1, .f2, .f3, .g 0] s u) (E : Env W src w N) (hw : 0 < w) (s : St) (R : Reg cap W src s o) (f2 : s.f2 = s.dx)
     (H : Blk W src w N s.m B s.cx e last) (hn : s.get (ρ.to .r11) = n) (ho : s.get (ρ.to .si) = o) (n4 : 4 ≤ n) (hi : s.cx + 8 ≤ W.hi) (en : e + n = s.dx) (hl : s.dx ≤ src.length)
     (o0 : 0 < o) (o1 : o ≤ e) (o2 : o < 2162688) (far : v.far = true ∨ o < 65600) (q : Rpt src e o n) (hB : B ≤ s.dx) (hd : d < s.dx) (cx : s.cx + 7 ≤ s.f0 + K) :
     Run code W (Fin W src) (code (f .start)) s := by
-  obtain ⟨ax, bx, f0, f1, f3⟩ := R
+  obtain ⟨ax, bx, f0, f1, f3, look⟩ := R
   have := H.pos
   refine Copy.call C E hw o s (by rw [hc]) H hn ho n4 hi (by omega) o0 o1 o2 far q fun u hu H' cx' => ?_
   have hu := keep s u hu
   simp only [Same, St.get, and_true] at hu
   rw [hc] at H' cx'; dsimp only [St.get] at H' cx'
   rw [hb]
-  refine k.behind u o ⟨⟨by omega, by omega, by omega, by omega, by omega⟩, by omega, ?_, by omega, by omega⟩ (by omega)
+  refine k.behind u o ⟨⟨by omega, by omega, by omega, by omega, by omega, look.of (by omega)⟩, by omega, ?_, by omega, by omega⟩ (by omega)
   rw [show e + n = u.dx by omega] at H'
   exact H'.up (by omega)
 set_option hygiene false in
@@ -106,15 +114,11 @@ macro "rest_ok" C:term : tactic => `(tactic|
      exact .ret (Blk.fin E H' (by omega) (by omega) (by om))
    · xs; exact .ret (.inl rfl)))
 set_option hygiene false in
-/-- Right behind a copy the table gave the candidate `v` for `dx`. A compare, from which `q` makes a repeat, looks at `n` bytes, and `C` is the copy
-of `MatchLen` for what follows. -/
-macro "behind_ok" n:num "," q:tactic "," C:term : tactic => `(tactic|
-  (xe; xj c2
-   · exact k.search _ _ last ⟨⟨by om, by om, by om, by om, by om⟩, by om, H.up (by om), ⟨by om, by om, by om⟩, by om⟩ (by om)
-   have q : Rpt src s.dx (s.dx - v) $n := by $q:tactic
-   xe; xj c3
+/-- A match of `n` bytes at `x` with the candidate `v`, right behind a copy: `q` says so, and `C` is the copy of `MatchLen` for what follows. -/
+macro "found_ok" n:num "," x:term "," v:term "," C:term : tactic => `(tactic|
+  (xe; xj c3
    · uc; xs
-     refine .jmp (MatchLen.call $C E (s.dx + $n) (v + $n) (s.dx - v) (src.length - (s.dx + $n)) _ (by exact H) (by rn) (by rn) (by rn) (by omega) (by omega)
+     refine .jmp (MatchLen.call $C E ($x + $n) ($v + $n) ($x - $v) (src.length - ($x + $n)) _ (by exact H) (by rn) (by rn) (by rn) (by omega) (by omega)
        fun u hu hm q' hq _ => ?_)
      renamed at hu
      dsimp only [St.get, rens] at q' hq
@@ -122,10 +126,18 @@ macro "behind_ok" n:num "," q:tactic "," C:term : tactic => `(tactic|
      dsimp only at hm
      rw [← hm] at H
      uc; xs
-     refine .jmp (copy_ok E h64' k _ ⟨by om, by om, by om, by om, by om⟩ rfl (by rn) (e := s.dx) (last := s.dx - v) (last' := last)
+     refine .jmp (copy_ok E h64' k _ ⟨by om, by om, by om, by om, by om, look.of (by om)⟩ rfl (by rn) (e := $x) (last := $x - $v) (last' := last)
        (by dsimp only; rw [show u.cx = s.cx by omega]; exact H) (by om) (by om) (by om) (by om) (by om) (by dsimp only; rw [Nat.add_comm u.r11]; exact q)
        (by omega) (by omega) (by omega) (by om))
    · xs; exact .ret (.inl rfl)))
+set_option hygiene false in
+/-- Right behind a copy the table gave the candidate `v` for `dx`. A compare, from which `q` makes a repeat, looks at `n` bytes, and `C` is the copy
+of `MatchLen` for what follows. -/
+macro "behind_ok" n:num "," q:tactic "," C:term : tactic => `(tactic|
+  (xe; xj c2
+   · exact k.search _ _ last ⟨⟨by om, by om, by om, by om, by om, look.of (by om)⟩, by om, H.up (by om), ⟨by om, by om, by om⟩, by om⟩ (by om)
+   have q : Rpt src s.dx (s.dx - v) $n := by $q:tactic
+   found_ok $n, s.dx, v, $C))
 
 /-- A match less its first bytes. -/
 theorem Rpt.tail {src : Bytes} {x y off n k : Nat} (h : Rpt src x off (k + n)) (hy : y = x + k) : Rpt src y off n := by
@@ -138,10 +150,13 @@ macro "xc1" : tactic => `(tactic|
      simp only [Bool.not_eq_true', Bool.not_eq_false', decide_eq_true_eq, decide_eq_false_iff_not, Sz.opd, St.get] at hv)
   | xe1)
 macro "xc" : tactic => `(tactic| repeat xc1)
+set_option hygiene false in
+/-- One instruction before the loop of such an encoder, which computes the shift for the table. `hz` is what `clz_log2` says. -/
+macro "xg1" : tactic => `(tactic| (xc1; try simp only [hz, ↓reduceIte]; nw))
 
 /-- The facts about `Env` and the block, for omega. -/
 macro "facts" E:term "," H:term : tactic => `(tactic|
-  (have := Env.len $E; have := Env.dst $E; have := Env.small $E; have := Env.s0 $E; have ⟨_, _, _⟩ := Env.top $E; have := Blk.lo $H; have := Blk.le $H; have := Blk.pos $H))
+  (have := Env.len $E; have := Env.dst $E; have := Env.small $E; have := Env.s0 $E; have ⟨_, _, _⟩ := Env.top $E; have := Blk.lo $H; have := Blk.le $H; have := Blk.pos $H; have := Blk.s0 $H))
 /-- `Rpt` from a compare `h` that found the same bytes, on either side. -/
 macro "same_bytes" h:term : tactic => `(tactic| first | exact Rpt.of $h (by om) (by om) | exact Rpt.of (Eq.symm $h) (by om) (by om))
 /-! ### Candidates -/
@@ -162,6 +177,15 @@ set_option hygiene false in
 macro "xl" : tactic => `(tactic| repeat first
   | (refine Run.clamp 2162685 s.dx (by decide) ?_ ?_ ?_ ?_; od; od; (dsimp only [St.get]; assumption); intro v z c l hv; ds; (try dsimp only [St.get] at hv); clamped s.dx)
   | xe1)
+/-- What a register is, where that may be so by definition. -/
+macro "sd" : tactic => `(tactic| first | rfl | od)
+set_option hygiene false in
+/-- One instruction of a lookup in the table of a dictionary, of which `hK`, `hT` and `hR` say what `Look` does, and in which all is below `M`. -/
+macro "xd1" M:term : tactic => `(tactic| first
+  | (refine Run.dhash hK ?_ ?_ ?_; sd; od; intro v hv; ds)
+  | (refine Run.dld (M := $M) H hT hR ?_ ?_ ?_ ?_; omega; sd; od; intro v hv; ds)
+  | xe1)
+macro "xd" M:term : tactic => `(tactic| repeat xd1 $M)
 theorem Rpt.low {src : Bytes} {x y X off n : Nat} (h : le (at' src) x n % W32 = le (at' src) y 4) (hn : 4 ≤ n) (hx : x = X) (hy : y + off = X) : Rpt src X off 4 :=
   Rpt.lo (by rw [le_mod4]; exact h) hn hx hy
 /-- `Rpt` from a compare `h` of the low 4 bytes of what was loaded, as `l` says, on either side. -/
@@ -230,6 +254,13 @@ macro "xt1" p:term : tactic => `(tactic|
   | (refine Run.sldlo E H ?_ ?_ ?_; od; od; ds)
   | x1)
 macro "xt" p:term : tactic => `(tactic| repeat xt1 $p)
+
+set_option hygiene false in
+/-- The same with a lookup in a table of a dictionary, as in `xd`. -/
+macro "xk" M:term : tactic => `(tactic| repeat first
+  | (refine Run.dhash hK ?_ ?_ ?_; sd; od; intro v hv; ds)
+  | (refine Run.dld (M := $M) H hT hR ?_ ?_ ?_ ?_; omega; sd; od; intro v hv; ds)
+  | xt1 $M)
 
 /-! ### Backwards, byte by byte -/
 theorem byte_eq' {src : Bytes} {x y X Y d d' : Nat} (h : lower 1 d (Asm.le (at' src) x 1) % 256 = lower 1 d' (Asm.le (at' src) y 1) % 256) (hx : x = X) (hy : y = Y) :

@@ -7,7 +7,7 @@ variable {p : Par} {v : V} {a : Arch} {W : World} {src : Bytes} {N N0 N1 B d e l
 
 /-- `omega`, for a goal that names registers and limits by variant and architecture. The names go first: an `omega` that fails has looked at
 every case before, which can take GBs of memory. -/
-macro "og" : tactic => `(tactic| ((try dsimp only [V.w, V.top, V.head, V.back, V.free, V.pad, lim, stop, nxt, St.get]) <;> omega))
+macro "og" : tactic => `(tactic| ((try dsimp only [V.w, V.top, Fits, V.head, V.back, V.free, V.pad, lim, stop, nxt, St.get]) <;> omega))
 
 /-- What the blocks that write a match share. It starts at `bx`, `o` behind what it repeats, and has `4 + r11` bytes; `cx` is 4 bytes into it.
 Its literals, `si` of them, start at `r8`. -/
@@ -25,9 +25,9 @@ structure Hit (v : V) (a : Arch) (W : World) (src : Bytes) (N B d : Nat) (s : St
   di : s.di = o
 
 /-- The copy, with all before it written. -/
-theorem nolits (E : Env W src v.w (N0 + N1)) (h64 : src.length ≤ v.top) (T : Tabs p v N0 N1) (k : Next p v a W src (N0 + N1) d) (s : St) {last o : Nat}
+theorem nolits (E : Env W src v.w (N0 + N1)) (h64 : Fits v W src) (T : Tabs p v N0 N1) (k : Next p v a W src (N0 + N1) d) (s : St) {last o : Nat}
     (F : Hit v a W src (N0 + N1) B d s s.bx last o) (ax : s.ax < s.get (lim a)) : Runs p v a W src .match_emit_nolits s := by
-  obtain ⟨⟨dx, li, f1, f3⟩, H, hB, hd, hx, he, hl, l1, q, ⟨o0, o1, o2⟩, di⟩ := F
+  obtain ⟨⟨dx, li, f1, f3, look⟩, H, hB, hd, hx, he, hl, l1, q, ⟨o0, o1, o2⟩, di⟩ := F
   have := E.big
   facts E, H
   have h64' := h64
@@ -38,15 +38,15 @@ theorem nolits (E : Env W src v.w (N0 + N1)) (h64 : src.length ≤ v.top) (T : T
       fun u hu H' cx' => ?_)
     renamed at hu
     dsimp only [St.get, rens] at H' cx'
-    refine behind E h64' T k u (last := o) ⟨⟨by omega, by og, by og, by omega⟩, by omega, ?_, by omega, by og⟩ (by omega)
+    refine behind E h64' T k u (last := o) ⟨⟨by omega, by og, by og, by omega, look.of (by om)⟩, by omega, ?_, by omega, by og⟩ (by omega)
     rw [show u.cx = s.bx + (s.r11 + 4) by omega]
     exact H'.up (by omega)
 
 /-- Literals, and then the copy. -/
-theorem lits (E : Env W src v.w (N0 + N1)) (h64 : src.length ≤ v.top) (T : Tabs p v N0 N1) (k : Next p v a W src (N0 + N1) d) (s : St) {last o : Nat}
+theorem lits (E : Env W src v.w (N0 + N1)) (h64 : Fits v W src) (T : Tabs p v N0 N1) (k : Next p v a W src (N0 + N1) d) (s : St) {last o : Nat}
     (F : Hit v a W src (N0 + N1) B d s e last o) (r8 : s.r8 = e) (si : s.si = s.bx - e) (h1 : 1 ≤ s.si) (ax : s.ax + s.si + v.head < s.get (lim a)) :
     Runs p v a W src .match_emit_lits s := by
-  obtain ⟨⟨dx, li, f1, f3⟩, H, hB, hd, hx, he, hl, l1, q, ho, di⟩ := F
+  obtain ⟨⟨dx, li, f1, f3, look⟩, H, hB, hd, hx, he, hl, l1, q, ho, di⟩ := F
   have := E.big
   facts E, H
   have h64' := h64
@@ -57,12 +57,12 @@ theorem lits (E : Env W src v.w (N0 + N1)) (h64 : src.length ≤ v.top) (T : Tab
       fun u hu H' cx' => ?_)
     renamed at hu
     dsimp only [St.get, rens] at H' cx'
-    refine nolits E h64' T k u (B := B) (last := last) (o := o) ⟨⟨by omega, by og, by og, by omega⟩, ?_, by og, by og, by og, by og, by og, by og,
+    refine nolits E h64' T k u (B := B) (last := last) (o := o) ⟨⟨by omega, by og, by og, by omega, look.of (by om)⟩, ?_, by og, by og, by og, by og, by og, by og,
       q.to (by omega) rfl (by omega), by omega, by omega⟩ (by og)
     rw [show u.bx = e + s.si by omega]; exact H'
 
 set_option hygiene false in
 /-- After an operation that took the literals along, in the state `t`. -/
 macro "over" t:term : tactic => `(tactic|
-  refine behind E h64' T k $t (last := o) ⟨⟨by og, by og, by og, by og⟩, by og, ?_, ⟨by og, by og⟩, by og⟩ (by og))
+  refine behind E h64' T k $t (last := o) ⟨⟨by og, by og, by og, by og, look.of (by om)⟩, by og, ?_, ⟨by og, by og⟩, by og⟩ (by og))
 end Minlz.Encode.Better

@@ -15,9 +15,10 @@ from asm import Amd64,Arm64,lines,parse
 # The levels, and the sizes that share a listing: `s` has a table with entries of 2 bytes, and `x` limits offsets, as its blocks can be
 # longer than a Copy3 can reach.
 def fns(level,v): return [f'encode{level}BlockAsm{x}' for x in v]
+def fnb(level): return [f'encode{level}BlockDictBAsm{x}' for x in S]
 S,M,L,X=['64K','16K','4K','1K'],['512K'],['2MB'],['']
-GROUPS={'Fast':{'s':fns('Fast',S),'l':fns('Fast',L+M),'x':fns('Fast',X)},'Mid':{'s':fns('',S),'l':fns('',L+M),'x':fns('',X)},
-  'Better':{'s':fns('Better',S),'m':fns('Better',M),'l':fns('Better',L),'x':fns('Better',X)}}
+GROUPS={'Fast':{'s':fns('Fast',S),'b':fnb('Fast'),'l':fns('Fast',L+M),'x':fns('Fast',X)},'Mid':{'s':fns('',S),'b':fnb(''),'l':fns('',L+M),'x':fns('',X)},
+  'Better':{'s':fns('Better',S),'b':fnb('Better'),'m':fns('Better',M),'l':fns('Better',L),'x':fns('Better',X)}}
 # The numbers that depend on the size, by where they are used: shifts of the hashes, their factors, how fast the search speeds up, and
 # where a second table starts.
 ROLES=[('h',re.compile(r'(\.shr \.q (\.\w+) \.\w+ )([45]\d)\b()')),('m',re.compile(r'(\.mov \.q ()\.\w+ \(\.i )(?!1099511627520)(\d{10,})(\))')),
@@ -27,7 +28,7 @@ ROLES=[('h',re.compile(r'(\.shr \.q (\.\w+) \.\w+ )([45]\d)\b()')),('m',re.compi
 KIND={'emitLiteral':r'one_byte_(.*)','matchLen':r'matchlen_loopback_16_(.*)','emitRepeat':r'repeat_one_(.*)','emitCopy':r'two_byte_(?!offset_)(.*)'}
 # The routines, by avo's names, and their shapes with the first copy of each, which is the one printed.
 ROUTINES={'Lit':('emitLiteral',{'s':('encodeFastBlockAsm1K',0),'l':('encodeFastBlockAsm2MB',0),'b':('encodeBetterBlockAsm1K',0),'c':('encodeBetterBlockAsm512K',0)}),
-  'LitEnd':('emitLiteral',{'s':('encodeFastBlockAsm1K',2),'l':('encodeFastBlockAsm2MB',2),'b':('encodeBetterBlockAsm1K',2),'c':('encodeBetterBlockAsm512K',2)}),
+  'LitEnd':('emitLiteral',{'s':('encodeFastBlockAsm1K',2),'l':('encodeFastBlockAsm2MB',2),'b':('encodeBetterBlockAsm1K',2),'c':('encodeBetterBlockAsm512K',2),'d':('encodeFastBlockDictBAsm1K',2)}),
   'MatchLen':('matchLen',{'s':('encodeFastBlockAsm1K',0)}),'Rep':('emitRepeat',{'s':('encodeFastBlockAsm1K',0)}),
   'Copy':('emitCopy',{'s':('encodeFastBlockAsm1K',0),'l':('encodeFastBlockAsm2MB',0),'b':('encodeBetterBlockAsm1K',0),'c':('encodeBetterBlockAsm512K',0)})}
 REGS='ax bx cx dx si di r8 r9 r10 r11 r12 r13 r14 r15 bp t1 t2 f0 f1 f2 f3 f4'.split()
@@ -98,12 +99,21 @@ def unify(T,R,F):
     reg|=dict(zip(left,free)); return reg
 
 ARCH=('amd64','arm64')
+# avo gives the encoders that are only for blocks with a dictionary four registers in another order, and the shift for the dictionary's tables one that
+# depends on the architecture. They are printed with the names that the others have, and with that shift in `g 0`.
+TURN={'.si':'.bx','.cx':'.si','.dx':'.cx','.bx':'.dx'}
+def turns(a,fn):
+    if a=='amd64': return TURN
+    return TURN|({'.f4':'(.g 0)','(.g 1)':'.f4','(.g 0)':'(.g 1)'} if 'Better' in fn else {'(.g 1)':'(.g 0)','(.g 0)':'(.g 1)'})
+def turned(a,fn,q): T=turns(a,fn); return re.sub(r'\(\.g \d\)|(?<![\w.])\.\w+\b',lambda m:T.get(m[0],m[0]),q)
 def load(paths,fns):
     for p in paths: comments(p,fns)
     FF={}
     for fn in fns:
         for a,p in zip(ARCH,paths):
-            F=Fn(a,p,fn); F.sites=sites(p,fn,F); FF[fn,a]=F
+            F=Fn(a,p,fn)
+            if 'Dict' in fn: F.B={l:[turned(a,fn,q) for q in b] for l,b in F.B.items()}
+            F.sites=sites(p,fn,F); FF[fn,a]=F
     return FF
 def routine(FF,name,sh):
     k=ROUTINES[name][0]; fn,i=ROUTINES[name][1][sh]; T={}
@@ -140,13 +150,15 @@ def routines(TT):
         labs=union([T[a][0] for T in TS.values() for a in ARCH])+['exit']; one=len(TS)==1
         print(f'\nnamespace {n}\ninductive Lab\n  '+' '.join('| '+l for l in labs)+'\n  deriving Repr\ndef Lab.all : List Lab := ['+', '.join('.'+l for l in labs)+']')
         if not one: print('inductive Sh '+' '.join('| '+s for s in TS))
+        of={(s,a):next(q for q in TS if TS[q][a]==TS[s][a]) for s in TS for a in ARCH}
         for s,T in TS.items():
             for a in ARCH:
+                if of[s,a]!=s: continue
                 print(f'def {a}{"" if one else "_"+s} : Lab → List (Ln Lab)')
                 for l in T[a][0]: print(f'  | .{l} => {show(T[a][2][l])}')
                 print('  | .exit => [.ret]'+('\n  | _ => []' if len(T[a][0])+1<len(labs) else ''))
         if one: print('def code : Arch → Lab → List (Ln Lab) | .amd64 => amd64 | .arm64 => arm64')
-        else: print('def code : Sh → Arch → Lab → List (Ln Lab)\n  '+' '.join(f'| .{s}, .{a} => {a}_{s}' for s in TS for a in ARCH))
+        else: print('def code : Sh → Arch → Lab → List (Ln Lab)\n  '+' '.join(f'| .{s}, .{a} => {a}_{of[s,a]}' for s in TS for a in ARCH))
         print(f'end {n}')
     print('\nend Minlz.Encode')
 
@@ -158,14 +170,16 @@ def main():
         for t in list(TS)[n!='Copy':]: TS[t]={a:canon(TS[t][a],TS['s'][a],n,a) for a in ARCH}
     if what=='routines': return routines(TT)
     E={}; S=[]; VA=[(v,a) for v in G for a in ARCH]
+    def fits(v,a,i):
+        k,_,R,x=FF[G[v][0],a].sites[i]
+        return [(t,s) for t in ROUTINES if ROUTINES[t][0]==k for s in TT[t] if unify(TT[t][s][a],(R,x),FF[G[v][0],a])]
     for v,a in VA:
         Fs=[FF[f,a] for f in G[v]]; F=Fs[0]; inside={}
         assert all(g.order==F.order for g in Fs),(what,v)
         for i,(k,n,R,x) in enumerate(F.sites):
-            for t,s in [(t,s) for t in ROUTINES if ROUTINES[t][0]==k for s in TT[t]]:
-                m=unify(TT[t][s][a],(R,x),F)
-                if m: break
-            else: raise SystemExit(f'{a} {G[v][0]}: {k} {n} is no routine that is known')
+            both=[q for q in fits(v,'amd64',i) if q in fits(v,'arm64',i)]
+            if not both: raise SystemExit(f'{a} {G[v][0]}: {k} {n} is no routine that is known')
+            t,s=both[0]; m=unify(TT[t][s][a],(R,x),F)
             for g in Fs[1:]: assert all(g.B[l]==F.B[l] for l in R),(n,'differs with the size')
             for l in R: inside[l]=i
             if len(S)==i: S.append((t,n,x,{},{}))
@@ -195,7 +209,7 @@ def main():
             assert all(len(g.B[l])==len(Fs[0].B[l]) for g in Fs)
             body.append(f'  | .{l} => '+show([to(merge(v,list(x))) for x in zip(*(g.B[l] for g in Fs))]))
         for (t,c),(*_,sh) in zip(names,S):
-            q=f'{t}.{a}' if len(TT[t])==1 else f'{t}.{a}_{sh[v]}'
+            q=f'{t}.{a}' if len(TT[t])==1 else f'{t}.{a}_{next(q for q in TT[t] if TT[t][q][a]==TT[t][sh[v]][a])}'
             body.append(f'  | .{c} l => ({q} l).map (.ren ({c}.ren .{v} .{a}).to {c}.to)')
         if len(mine)<len(labs): body.append('  | _ => []')
     fns=[f for v in G.values() for f in v]

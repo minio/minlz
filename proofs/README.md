@@ -20,6 +20,8 @@ they are given: not one byte past a buffer.
   larger than it, and has every length in its shortest form. `encoders`, in `Minlz/Encode/All.lean`, has the shortest and longest
   input of each. Go code also calls these functions for some blocks with a dictionary, from the end of its content on and with a table that has positions
   of the content. Then the block decodes to the rest of the input with that dictionary.
+- **12 encoders of plain blocks that are only for blocks with a dictionary**: `encodeFastBlockDictBAsm`, `encodeBlockDictBAsm` and `encodeBetterBlockDictBAsm`, each with the suffix
+  `64K`, `16K`, `4K` and `1K`. They also read one or two tables of the content that the dictionary has, and promise the same. `dictOnly`, in the same file, has their sizes.
 - **The loops that run the operations of a SIMD block**: for amd64 the eight for AVX2 (`simdExecAVX2`, with `Flat`, `Delta` and
   `NoEsc`), and for arm64 the four batched ones for NEON (`simdExecBatchNEON`, with `Flat` and `Delta`). They leave in `dst` what
   the operations output, or say that one of them is not valid.
@@ -53,7 +55,7 @@ matter most:
 - the older loops for AVX-512, `simdExecAVX512` and those like it. Go code still uses them for
   some blocks with a dictionary, and `simdRunAVX512` for all blocks without one;
 - the other functions that decompress the streams of a SIMD block;
-- most of what is about dictionaries: the encoders that are only for blocks with one, whose names have `Dict` in them, and the loops for SIMD blocks with one;
+- most of what is about dictionaries: the encoders that use the phrase book, those of SIMD blocks with a dictionary, and the loops that run the operations of those blocks;
 - everything about searching.
 
 Four older loops for NEON, `simdExecNEON` and those like it, are left out on purpose. Only tests run them: Go code calls them if `simdBatchNEON` is false, and nothing but a
@@ -68,14 +70,16 @@ for a block is not proved, nor that no step writes over a child that a merge sti
 The encoder's Go code chooses the lengths of the codes and the layout, ranks and packs what is left after the last whole vectors, and calls the assembly with
 what `fine` asks for in `Minlz/Huffman/Jobs.lean`. That is not proved either. The largest part of it is that no rank is too large for its number of bits.
 
-For a block with a dictionary, Go code fills the table of an encoder of plain blocks. **Memory safety rests on it**: the assembly reads its source at each position that it
-finds in the table, without checking it. The theorems assume these conditions, and nothing checks them yet. They are to be proved of the Go code later:
+For a block with a dictionary, Go code fills the table of an encoder of plain blocks, or gives it tables of the dictionary. **Memory safety rests on it**: the assembly reads its source at each position that it
+finds in a table, without checking it. The theorems assume these conditions, and nothing checks them yet. They are to be proved of the Go code later:
 
 | Condition | Where Go sees to it |
 |---|---|
 | each entry of the table is 0 or a position before the start of the block | `dictPrepare` copies a table of the content alone, and `insert` adds the last positions of the content |
 | the offset for the first repeat is at least 1 and at most the length of the content, or 1 without content | `ParseDict` and `NewDict` |
 | the content and the block together are no longer than the encoder takes | the methods of `Dict` in `encode_asm.go` that call the encoders, and `dictBlockFits` |
+| each entry of a table that the dictionary has is 0 or a position in the content | `dictBContent` |
+| the length of such a table is a power of two, at least 2, and both have the same | `dictBBits`, which gives at least 2^8 and at most 2^16 |
 
 These conditions of the Huffman encoder's functions are Go's to check, and the theorems assume them:
 

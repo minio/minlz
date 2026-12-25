@@ -7,13 +7,13 @@ variable {p : Par} {v : V} {a : Arch} {W : World} {src : Bytes} {N B d e last : 
 
 /-- A copy of up to 11 bytes from up to 65599 back, with literals, and what is left as a repeat. -/
 theorem fused2 (E : Env W src v.w N) (k : Next p v a W src N d) (s : St) {last' : Nat} (F : Fused a v W src N B d s e last last')
-    (near : 64 ≤ last) (far : last < 65600) : Run (code p v a) W (Fin W src) (code p .l a .match_emit_copy2lits) s := by
+    (near : 64 ≤ last) (far : last < 65600) : Run (code p v a) W (Fin W src) (code p v.twin a .match_emit_copy2lits) s := by
   have G := F
-  obtain ⟨⟨ax, bx, f0, f1, f3⟩, f2, H, hB, hd, n4, ⟨k1, k3⟩, hn, hl, q, o1, _, o, lits, l4, cx⟩ := G
+  obtain ⟨⟨ax, bx, f0, f1, f3, look⟩, f2, H, hB, hd, n4, ⟨k1, k3⟩, hn, hl, q, o1, _, o, lits, l4, cx⟩ := G
   have hc := cap_add E.big
   have := E.big
   facts E, H
-  cases v <;> cases a <;> dsimp only [Copy.off, St.get] at o <;> (try dsimp only [V.w, V.top] at *) <;>
+  cases v <;> cases a <;> dsimp only [V.off, St.get] at o <;> (try dsimp only [V.w, V.top, Fits] at *) <;>
   · uc; xc; xj c
     · refine F.behind E k (by same) (by om) ?_
       refine H.fu E (by decide) (n := s.r11) (o := last) k1 (by omega) (by omega) (by omega) (by omega) near o1 far q
@@ -40,13 +40,13 @@ macro "with3" e:term : tactic => `(tactic|
    exact Has.lits (by rw [← hg, $e:term] <;> simp only [bytesOf_length, List.length_append]) rfl (by omega) l4))
 /-- A copy from 65600 or more back, with literals: the rest of `match_nolit_end`. -/
 theorem fused3 (E : Env W src v.w N) (k : Next p v a W src N d) (s : St) {last' : Nat} (F : Fused a v W src N B d s e last last') (hv : v ≠ .s)
-    (far : 65600 ≤ last) : Run (code p v a) W (Fin W src) ((code p .l a .match_nolit_end).drop 15) s := by
+    (far : 65600 ≤ last) : Run (code p v a) W (Fin W src) ((code p v.twin a .match_nolit_end).drop 15) s := by
   have G := F
-  obtain ⟨⟨ax, bx, f0, f1, f3⟩, f2, H, hB, hd, n4, ⟨k1, k3⟩, hn, hl, q, o1, o2, o, lits, l4, cx⟩ := G
+  obtain ⟨⟨ax, bx, f0, f1, f3, look⟩, f2, H, hB, hd, n4, ⟨k1, k3⟩, hn, hl, q, o1, o2, o, lits, l4, cx⟩ := G
   have hc := cap_add E.big
   have := E.big
   facts E, H
-  cases v <;> (first | exact absurd rfl hv | skip) <;> cases a <;> dsimp only [Copy.off, St.get] at o <;> (try dsimp only [V.w, V.top] at *) <;>
+  cases v <;> (first | exact absurd rfl hv | skip) <;> cases a <;> dsimp only [V.off, St.get] at o <;> (try dsimp only [V.w, V.top, Fits] at *) <;>
   · uc; xf hg; replace hg := hg.trans o; xj c
     · uc; xs; rw [or_add (by omega) (by omega) (by omega)]; refine .jmp ?_
       with3 (c3B_1 (by omega))

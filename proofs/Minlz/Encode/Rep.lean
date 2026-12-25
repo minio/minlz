@@ -15,7 +15,7 @@ macro "wrote" k:term "," e:term : tactic => `(tactic|
    all_goals has))
 
 namespace Rep
-abbrev keep : List R := [.ax, .bx, .dx, .si, .r8, .r9, .r10, .r11, .r12, .r13, .r14, .r15, .bp, .f0, .f1, .f2, .f3, .f4]
+abbrev keep : List R := [.ax, .bx, .dx, .si, .r8, .r9, .r10, .r11, .r12, .r13, .r14, .r15, .bp, .f0, .f1, .f2, .f3, .f4, .g 0]
 /-- **`emitRepeat`** writes a repeat of `n` bytes, in its shortest form. -/
 theorem run (a : Arch) {n : Nat} (s : St) (hn : s.si = n) (h1 : 1 ≤ n) (h2 : n < 16777216) (lo : W.lo ≤ s.cx) (hi : s.cx + 5 ≤ W.hi)
     (top : W.hi < 281474976710656) (k : ∀ t, Same keep s t → t.cx = s.cx + (repB n).length → Wrote W s.m t.m s.cx (repB n) → P t) :
@@ -57,9 +57,7 @@ theorem Good.copy {s0 r0 : Nat} {src b : Bytes} {e last n off : Nat} (h : Good s
 /-- The shapes that know offsets from 65600. -/
 @[reducible] def Copy.Sh.far : Copy.Sh → Bool | .l | .c => true | _ => false
 namespace Copy
-/-- Where the fast and the middle level keep the offset that they give to `emitCopy`. -/
-@[reducible] def off : Arch → R | .amd64 => .si | .arm64 => .f4
-abbrev keep : List R := [.ax, .bx, .dx, .r8, .r9, .r10, .r12, .r13, .r14, .r15, .bp, .f0, .f1, .f2, .f3, .f4]
+abbrev keep : List R := [.ax, .bx, .dx, .r8, .r9, .r10, .r12, .r13, .r14, .r15, .bp, .f0, .f1, .f2, .f3, .f4, .g 0]
 /-- **`emitCopy`** writes a copy of `n` bytes from `o` back. -/
 theorem run (v : Sh) (a : Arch) {n o : Nat} (s : St) (hn : s.r11 = n) (ho : s.si = o) (h1 : 4 ≤ n) (h2 : n < 16777216) (o1 : 1 ≤ o) (o2 : o < 2162688)
     (far : v.far = true ∨ o < 65600) (lo : W.lo ≤ s.cx) (hi : s.cx + 8 ≤ W.hi) (top : W.hi < 281474976710656)

@@ -8,7 +8,7 @@ variable {W : World} {P : St → Prop}
 namespace LitEnd
 /-- Where the literals come from, and how many they are. -/
 @[reducible] def base : Arch → R | .amd64 => .dx | .arm64 => .f2
-@[reducible] def num : Sh → R | .s | .l => .ax | .b | .c => .si
+@[reducible] def num : Sh → R | .s | .l | .d => .ax | .b | .c => .si
 abbrev keep : List R := [.r11, .r12, .r13, .r14, .r15, .bp, .f0, .f1, .f2, .f3]
 variable {v : Sh} {a : Arch} {C : Lab → List (Ln Lab)}
 abbrev Is (C : Lab → List (Ln Lab)) (a : Arch) (l : Lab) : Prop := C l = code .s a l ∨ C l = code .b a l
@@ -43,7 +43,7 @@ theorem long {S n w x : Nat} {s t : St} {hs : Bytes} (h : Mid keep W S n s t hs)
   have L := @loop (code v .amd64) (by cases v <;> rfl)
   have L16 := @loop16 (code v .arm64) (by cases v <;> rfl)
   cases a <;> dsimp only [base, St.get] at hS <;> subst hS <;> cases v <;> dsimp only [num, St.get] at hn <;> subst hn
-  case amd64.s | amd64.l | amd64.b | amd64.c =>
+  case amd64.s | amd64.l | amd64.b | amd64.c | amd64.d =>
     uc; xs; xj c1
     · refine L t.m _ _ ?_ ?_ (c.start t.m) ?_ ?_ ?_ ?_ (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) ?_
       · exact c

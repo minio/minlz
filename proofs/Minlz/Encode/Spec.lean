@@ -39,16 +39,17 @@ theorem sh_op {t b o r} (h : op 0 (t :: b) = some (o, r)) (s : shortOp (t :: b) 
 structure Good (s0 r0 : Nat) (src b : Bytes) (e last : Nat) : Prop where
   le : e ≤ src.length
   pos : 0 < last
+  behind : s0 ≤ e
   dec : ∀ r, Decode.dec .none src.length r0 (b ++ r) (src.take s0) = Decode.dec .none src.length last r (src.take e)
   sh : ∀ r, sh (b ++ r) = sh r
 
 variable {s0 r0 : Nat} {src b p : Bytes} {e e' last last' n k off size : Nat} {r : Bytes} {F : Bytes → Bytes → Option Bytes}
 
-theorem Good.start (h : s0 ≤ src.length) (h' : 0 < r0) : Good s0 r0 src [] s0 r0 := ⟨h, h', fun r => by simp, fun r => rfl⟩
-theorem Good.step (h : Good s0 r0 src b e last) (h1 : e' ≤ src.length) (h2 : 0 < last')
+theorem Good.start (h : s0 ≤ src.length) (h' : 0 < r0) : Good s0 r0 src [] s0 r0 := ⟨h, h', Nat.le_refl _, fun r => by simp, fun r => rfl⟩
+theorem Good.step (h : Good s0 r0 src b e last) (h0 : e ≤ e') (h1 : e' ≤ src.length) (h2 : 0 < last')
     (hd : ∀ r, Decode.dec .none src.length last (p ++ r) (src.take e) = Decode.dec .none src.length last' r (src.take e'))
     (hs : ∀ r, Encode.sh (p ++ r) = Encode.sh r) : Good s0 r0 src (b ++ p) e' last' :=
-  ⟨h1, h2, fun r => by rw [List.append_assoc, h.dec, hd], fun r => by rw [List.append_assoc, h.sh, hs]⟩
+  ⟨h1, h2, Nat.le_trans h.behind h0, fun r => by rw [List.append_assoc, h.dec, hd], fun r => by rw [List.append_assoc, h.sh, hs]⟩
 theorem Good.done (h : Good s0 r0 src b src.length last) (hs : s0 ≤ src.length) (hl : b.length ≤ src.length - s0) : DictEncodes (src.take s0) r0 (src.drop s0) b := by
   have lt : (src.take s0).length = s0 := by simp; omega
   refine ⟨?_, by simpa using hl, ?_⟩
@@ -232,7 +233,7 @@ theorem c2B_op (h1 : 4 ≤ n) (h2 : n < 16777216) (o1 : 64 ≤ off) (o2 : off < 
 /-- An operation that a good block can go on with. -/
 theorem Good.lit (h : Good s0 r0 src b e last) (h1 : 0 < n) (h2 : n < 16777216) (h3 : e + n ≤ src.length) :
     Good s0 r0 src (b ++ (litB n ++ (src.drop e).take n)) (e + n) last := by
-  refine h.step h3 h.pos (fun r => ?_) fun r => ?_
+  refine h.step (by omega) h3 h.pos (fun r => ?_) fun r => ?_
   · have o := (litB_op (r := (src.drop e).take n ++ r) h1 h2 last).1
     rw [List.append_assoc]; simp only [litB, List.cons_append] at o ⊢
     rw [Decode.dec_op (.inl rfl) o, lits_good h3, ite_eq_left rfl]
@@ -243,7 +244,7 @@ theorem Good.cp (h : Good s0 r0 src b e last) (t : BitVec 8) (q : Bytes) (h1 : 0
     (o : ∀ r, op last (t :: q ++ r) = some (⟨0, off, n⟩, r)) (o' : ∀ r, ∃ off', op 0 (t :: q ++ r) = some (⟨0, off', n⟩, r))
     (s : ∀ r, shortOp (t :: q ++ r) = true)
     (m : ∀ i, i < n → src.getD (e + i) 0 = src.getD (e + i - off) 0) : Good s0 r0 src (b ++ t :: q) (e + n) off := by
-  refine h.step h3 o0 (fun r => ?_) fun r => ?_
+  refine h.step (by omega) h3 o0 (fun r => ?_) fun r => ?_
   · have o := o r
     simp only [List.cons_append] at o ⊢
     rw [Decode.dec_op (.inl rfl) o, Decode.lits_zero (by simp; omega), ite_eq_right (by omega), cpy_good o0 o1 h3 m]
