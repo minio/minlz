@@ -15,7 +15,8 @@ they are given: not one byte past a buffer.
 - **The 21 encoders of plain blocks**: `encodeFastBlockAsm`, `encodeBlockAsm` and `encodeBetterBlockAsm`, and each of them with
   the suffix `2MB`, `512K`, `64K`, `16K`, `4K` and `1K`. They return 0, or the length of a block that decodes to the input, is not
   larger than it, and has every length in its shortest form. `encoders`, in `Minlz/Encode/All.lean`, has the shortest and longest
-  input of each.
+  input of each. That is for calls without a dictionary, with an empty table and from the first byte on. Go code also calls these functions for some blocks
+  with a dictionary, with a table that has positions of its content, and that is not proved.
 - **The loops that run the operations of a SIMD block**: for amd64 the eight for AVX2 (`simdExecAVX2`, with `Flat`, `Delta` and
   `NoEsc`), and for arm64 the four batched ones for NEON (`simdExecBatchNEON`, with `Flat` and `Delta`). They leave in `dst` what
   the operations output, or say that one of them is not valid.
