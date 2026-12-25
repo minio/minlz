@@ -10,8 +10,6 @@ import VerifiedGarbage.TCB.X86_64.Print
 /-! The Intel text of each proved amd64 instruction, for check/match.py: Verified Garbage's own, and ours for those that we add. -/
 open Minlz.Asm Minlz.AMD64
 open VG.X86_64 hiding Src Cond
-def y (x : XReg) : String := s!"ymm{x.num}"
-def vn (l : VLen) (x : XReg) : String := match l with | .l128 => s!"xmm{x.num}" | .l256 => y x
 /-- The low `len` bits of a register for vectors, and a register for masks, with the braces of a write mask. -/
 def z (r : VReg) (len : Nat := 512) : String := (match len with | 128 => "xmm" | 256 => "ymm" | _ => "zmm") ++ toString r.num
 def k : KReg → String | .k0 => "k0" | .k1 => "k1" | .k2 => "k2" | .k3 => "k3" | .k4 => "k4" | .k5 => "k5" | .k6 => "k6" | .k7 => "k7"
@@ -61,38 +59,11 @@ def ztext : Zi → String
   | .loadkx d m a => "i " ++ s!"vmovdqu8 {z d 128}\{{k m}}" ++ "{z}" ++ s!", {ptr 16}{a.addr}" | .storek m q a => "i " ++ s!"vmovdqu8 {ptr 64}{m.addr}\{{k q}}, {z a}"
   | .zxbqm d m => "i " ++ s!"vpmovzxbq {z d}, {ptr 8}{m.addr}" | .kload d m => "i " ++ s!"kmovq {k d}, {ptr 8}{m.addr}" | .kstore m a => "i " ++ s!"kmovq {ptr 8}{m.addr}, {k a}"
   | .kandn d a b => "i " ++ s!"kandnq {k d}, {k a}, {k b}" | .kor d a b => "i " ++ s!"korq {k d}, {k a}, {k b}" | .kxor d a b => "i " ++ s!"kxorq {k d}, {k a}, {k b}" | .knot d a => "i " ++ s!"knotq {k d}, {k a}" | .kortest a b => "i " ++ s!"kortestq {k a}, {k b}" | .b2m d a => "i " ++ s!"vpmovb2m {k d}, {z a}"
-def vbName : Vb → String
-  | .minub => "vpminub" | .maxub => "vpmaxub" | .cmpeqb => "vpcmpeqb" | .sadbw => "vpsadbw" | .srlw _ => "vpsrlw" | .packuswb => "vpackuswb" | .subusb => "vpsubusb" | .maddubsw => "vpmaddubsw"
 def text : VI → String
   | .avx i => ztext i
   | .vg (.leaSym d n) => s!"sym {d.name} {n}"
   | .vg i => "i " ++ "; ".intercalate (i.ins.map Ins.intel)
-  | .bzhi d n m => "i " ++ s!"bzhi {d.name}, {n.name}, {m.name}"
-  | .setcc c d => "i " ++ s!"set{c.name} {d.name8}"
-  | .cmpmi m n => "i " ++ s!"cmp QWORD PTR {m.addr}, {n.toInt}"
-  | .addm m n => "i " ++ s!"add QWORD PTR {m.addr}, {n.name}"
-  | .incm m => "i " ++ s!"inc QWORD PTR {m.addr}"
-  | .orm m n => "i " ++ s!"or QWORD PTR {m.addr}, {n.name}"
-  | .ormi m n => "i " ++ s!"or QWORD PTR {m.addr}, {n.toInt}"
-  | .vb (.srlw k) l d n _ => "i " ++ s!"vpsrlw {vn l d}, {vn l n}, {k}"
-  | .vb op l d a b => "i " ++ s!"{vbName op} {vn l d}, {vn l a}, {vn l b}"
-  | .popcnt32 d n => "i " ++ s!"popcnt {d.name32}, {n.name32}"
-  | .bzhi32 d n m => "i " ++ s!"bzhi {d.name32}, {n.name32}, {m.name32}"
-  | .vinserti128m d a m => "i " ++ s!"vinserti128 {y d}, {y a}, XMMWORD PTR {m.addr}, 1"
-  | .vmovqStore m a => "i " ++ s!"vmovq QWORD PTR {m.addr}, xmm{a.num}"
-  | .vmovqR d a => "i " ++ s!"vmovq {d.name}, xmm{a.num}"
-  | .vpbroadcastdm d m => "i " ++ s!"vpbroadcastd {y d}, DWORD PTR {m.addr}"
-  | .test8 a n => "i " ++ s!"test {a.name8}, {n.toNat}"
-  | .vpbroadcastb d a => "i " ++ s!"vpbroadcastb {y d}, xmm{a.num}"
-  | .vmovd d a => "i " ++ s!"vmovd xmm{d.num}, {a.name32}"
-  | .vbm op l d a m => "i " ++ s!"{vbName op} {vn l d}, {vn l a}, {ptr (match l with | .l128 => 16 | .l256 => 32)}{m.addr}"
-  | .vpmovzxbwm d m => "i " ++ s!"vpmovzxbw {y d}, XMMWORD PTR {m.addr}"
-  | .vextracti128m m a => "i " ++ s!"vextracti128 XMMWORD PTR {m.addr}, {y a}, 1"
-  | .vmovdStore m a => "i " ++ s!"vmovd DWORD PTR {m.addr}, xmm{a.num}"
-  | .vmovdR d a => "i " ++ s!"vmovd {d.name32}, xmm{a.num}"
-  | .movzx8h d n => "i " ++ s!"movzx {d.name32}, {(n.name8.take 1)}h"
-  | .not32 d => "i " ++ s!"not {d.name32}" | .neg32 d => "i " ++ s!"neg {d.name32}"
-  | .addw d m => "i " ++ s!"add {d.name16}, WORD PTR {m.addr}"
+  | .neg32 d => "i " ++ s!"neg {d.name32}"
 def dump {L : Type} (fn : String) (w : L → String) (ls : List L) (lay : Lay) (c : L → List (Ln L)) : IO Unit := Minlz.Listing.print text (·.name) fn w ls (vcode lay c)
 #eval Minlz.Listing.all cpu dump
 #eval Minlz.Listing.counts dump "AVX2" reprStr Minlz.Simd.Count.AMD64.Lab.all 32 Minlz.Simd.Count.AMD64.code

@@ -50,6 +50,11 @@ theorem bsr_link {x : BitVec 64} (h : x ≠ 0) : (63 - x.clz).toNat = x.toNat.lo
   have b := (Nat.log2_lt (fun e => h (BitVec.eq_of_toNat_eq e))).mpr x.isLt
   have c : x.clz.toNat = 63 - x.toNat.log2 := by rw [BitVec.toNat_clz]; simp only [h, ite_false]; omega
   rw [BitVec.toNat_sub, c]; show (2 ^ 64 - (63 - x.toNat.log2) + 63) % 2 ^ 64 = _; omega
+theorem beq_zero {n : Nat} (r : BitVec n) : (r == 0) = decide (r.toNat = 0) := by
+  by_cases h : r = 0
+  · subst h; simp
+  · rw [beq_eq_false_iff_ne.mpr h, eq_comm, decide_eq_false_iff_not]
+    exact fun e => h (BitVec.eq_of_toNat_eq (by simpa using e))
 /-- What Verified Garbage does to the low `w` bits of a register, as an append. -/
 theorem low_or {w : Nat} (h : w ≤ 64) (a : BitVec 64) (b : BitVec w) : (a >>> w) <<< w ||| b.setWidth 64 = (a.extractLsb' w (64 - w) ++ b).setWidth 64 := by
   apply BitVec.eq_of_getLsbD_eq; intro i hi

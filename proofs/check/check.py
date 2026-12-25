@@ -18,7 +18,7 @@ import match
 def die(*a): print('FAIL:',*a); sys.exit(1)
 
 # Git names a commit by a hash of its files, so this fixes what the models say.
-VG='22a08b42f3c6193fc57487ef86cad3b5109b4d3b'
+VG='d18c1070fe73d2106cdf6316e5c309b1740e17ac'
 def git(*a): return subprocess.run(['git','-C','.lake/verified-garbage',*a],check=True,capture_output=True,text=True).stdout.strip()
 def have():
     try: return git('rev-parse','--show-prefix','HEAD').split()==[VG] and not git('status','--porcelain')

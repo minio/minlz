@@ -6,7 +6,7 @@ set_option linter.unusedSimpArgs false
 namespace Minlz.ARM64
 open Minlz.Asm
 open VG hiding Byte
-open VG.AArch64 hiding Cond eval
+open VG.AArch64 hiding Cond
 
 /-- What the slots hold: two of the registers of the proof's machine, and what they held at the start. -/
 def sls (L : Lay) (P : Nat) (v0 : State) (s : St) (k : Nat) : Nat :=
@@ -319,20 +319,17 @@ theorem csim (h : Rel W L P v0 v s) {k : Asm.Cond} {c b} (e : holds s k = some b
   cases k
   case z r | nz r =>
     simp only [ctrans, Option.map_eq_some_iff] at t; simp only [holds, Option.some.injEq] at e
-    obtain ⟨q, hq, rfl⟩ := t; subst e; simp only [eval, dec_zero, h.g hq]
+    obtain ⟨q, hq, rfl⟩ := t; subst e; simp only [eval, rx, bne, beq_zero, dec_zero, h.g hq]
   case odd | even =>
     simp only [ctrans, Option.map_eq_some_iff] at t; simp only [holds, Option.some.injEq] at e
-    obtain ⟨q, hq, rfl⟩ := t; subst e; simp only [eval, BitVec.getLsbD, Nat.testBit_zero, h.g hq]; simp
+    obtain ⟨q, hq, rfl⟩ := t; subst e; simp only [eval, rx, show 0 < 64 by decide, ite_true, BitVec.getLsbD, Nat.testBit_zero, h.g hq]; try simp
   case bit b k r =>
     simp only [ctrans] at t; split at t
-    · obtain ⟨q, hq, rfl⟩ := Option.map_eq_some_iff.mp t; simp only [holds, Option.some.injEq] at e
-      subst e; simp only [eval, BitVec.getLsbD, Nat.testBit_eq_decide_div_mod_eq, h.g hq]
+    · next c =>
+      obtain ⟨q, hq, rfl⟩ := Option.map_eq_some_iff.mp t; simp only [holds, Option.some.injEq] at e
+      subst e; cases b <;> simp [eval, rx, c, BitVec.getLsbD, Nat.testBit_eq_decide_div_mod_eq, h.g hq]
     · cases t
-  all_goals
-    simp only [ctrans, Option.map_eq_some_iff] at t
-    obtain ⟨q, hq, rfl⟩ := t
-    exact congrArg some (flsim h e hq)
-
+  all_goals first | (cases t; done) | (cases t; exact congrArg some (flsim h e rfl))
 
 theorem sub_region {rs : List Region} {a : Addr} (h : InRegions rs a 32) (l : a.toNat + 32 < 2 ^ 64) : InRegions rs a 16 ∧ InRegions rs (a + 16) 16 := by
   obtain ⟨r, h1, h2⟩ := h

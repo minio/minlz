@@ -1,6 +1,6 @@
 """Compares a proved listing with the machine code that Go linked. Both are walked together from the first instruction after the
 prologue, and every instruction, branch condition, branch target and return has to agree. What is linked and not reached is an
-error. A listing is printed by a Dump*.lean: "L" starts a label, "i" is an instruction, "t" one that GNU as assembles, "sym" puts the
+error. A listing is printed by a Dump*.lean: "L" starts a label, "i" is an instruction, "sym" puts the
 address of a symbol in a register, "rip" is an instruction whose operand in memory is a symbol, or some bytes after it, and the rest are jumps. A symbol
 "const.l.h" is a constant of 16 bytes that Go's linker placed: whatever its address is, those bytes have to be there.
 
@@ -22,16 +22,12 @@ def assemble(gas,objdump,src):
 class Mismatch(Exception): pass
 
 class Arm64:
-    objdump='aarch64-linux-gnu-objdump'; gas='aarch64-linux-gnu-as'; NOP=0xd503201f
+    objdump='aarch64-linux-gnu-objdump'; NOP=0xd503201f
     RET=0xd65f03c0
     @staticmethod
     def words(t): return {int(m[1],16):int(m[2],16) for m in re.finditer(r'^ +([0-9a-f]+):\t([0-9a-f]{8})',t,re.M)}
     def __init__(s,B,code,frame):
         s.M=s.words(code); s.frame=frame; s.first=min(s.M); s.nx=lambda a:a+4
-        u=sorted({r for b in B.values() for k,r in b if k=='t'}); s.T={}
-        if u:
-            d=s.words(assemble(s.gas,s.objdump,''.join(x+'\n' for x in u))); assert len(d)==len(u)
-            s.T={x:d[4*i] for i,x in enumerate(u)}
     def nop(s,a): return s.M.get(a)==s.NOP
     def seq(s,a,W,what):
         for w in W:
@@ -42,7 +38,7 @@ class Arm64:
     # `sub x29, sp, #8`; and at the end `add x29, sp, #frame-8` and `add sp, sp, #frame`. Nothing to one without.
     def pro(s,a): return s.seq(a,[0xf8000ffe|(-s.frame&0x1ff)<<12,0xf81f83fd,0xd10023fd] if s.frame else [],'prologue')
     def epi(s,a): return s.seq(a,[0x910003fd|(s.frame-8)<<10,0x910003ff|s.frame<<10,s.RET] if s.frame else [s.RET],'ret')
-    def ins(s,a,k,r): return s.seq(a,[s.T[r]] if k=='t' else [int(x) for x in r.split()],r)
+    def ins(s,a,k,r): return s.seq(a,[int(x) for x in r.split()],r)
     @staticmethod
     def sx(v,b): return v-(1<<b) if v>>(b-1)&1 else v
     def jcc(s,a,c):

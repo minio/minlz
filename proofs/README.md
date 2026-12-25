@@ -93,9 +93,9 @@ A proof is worth no more than the statement it proves. Lean checks everything el
   whose names end in `Stats` and the vector size get a whole number of vectors, at least one, and those for AVX-512 at least one byte; Go counts the rest. `Fit`
   says how full the streams of a SIMD encoder may be, and its table has only positions that it has passed.
 - What the instructions do: the models of x86-64 and arm64 in [pyca/verified-garbage](https://github.com/pyca/verified-garbage),
-  which `check.py` fetches at the commit that it names. The instructions that they lack (`VI` and `VC`, in the `Vg.lean` of each
-  architecture) and the rules for jumps (`VRun`, in `Minlz/Link.lean`) are ours, and `cpu`, in each `Cpu.lean`, puts them
-  together. Most instructions with AVX-512 are among them, in `Minlz/Avx512.lean` and `Minlz/AMD64/Avx512.lean`. Their model of `TZCNT` is for a processor with BMI1. An older one runs it as `BSF`, which gives the same result for
+  which `check.py` fetches at the commit that it names. The model of arm64 has every instruction that the code uses. That of x86-64 lacks a `NEG` of
+  32 bits (`VI`, in `Minlz/AMD64/Vg.lean`) and most instructions with AVX-512 (`Minlz/Avx512.lean` and `Minlz/AMD64/Avx512.lean`). Those are ours, and so are
+  the rules for jumps (`VRun`, in `Minlz/Link.lean`). `cpu`, in each `Cpu.lean`, puts them together. Their model of `TZCNT` is for a processor with BMI1. An older one runs it as `BSF`, which gives the same result for
   any number but 0, and the proofs show that the operand is never 0. What the two do to the flags differs, and no proof uses it.
 - That the proved listing is the assembly: `check/`, which compares it with the machine code that Go links. Go puts code before `histAsm` that has the runtime
   make the stack larger if the frame has no room. `check/` compares that too, but what the runtime does then is not proved.

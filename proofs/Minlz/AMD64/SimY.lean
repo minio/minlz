@@ -17,15 +17,15 @@ theorem pop_link : ∀ {n v : Nat}, (List.range n).countP v.testBit = Asm.pop n 
     · simp [c]
     · simp [c, show v % 2 = 0 by omega]
 theorem pop32_lt {n v : Nat} : Asm.pop n v ≤ n := by rw [← pop_link]; exact Nat.le_trans List.countP_le_length (by simp)
-theorem toInt16 (w : BitVec 16) : (if w.toInt < 0 then (0 : BitVec 8) else if 255 < w.toInt then 255 else BitVec.ofInt 8 w.toInt) = sat8 w.toNat := by
+theorem toInt16 (w : BitVec 16) : satUnsignedByte w = sat8 w.toNat := by
   have := w.isLt
-  rw [BitVec.toInt_eq_toNat_cond, sat8]
+  rw [satUnsignedByte, BitVec.toInt_eq_toNat_cond, sat8]
   by_cases c : w.toNat < 32768
-  · rw [ite_eq_left (show 2 * w.toNat < 2 ^ 16 by omega), ite_eq_left c, ite_eq_right (by omega)]
+  · rw [ite_eq_left (show 2 * w.toNat < 2 ^ 16 by omega), ite_eq_left c]
     by_cases d : w.toNat < 256
-    · rw [ite_eq_right (by omega), ite_eq_left d, BitVec.ofInt_natCast]
+    · rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left d]; exact (BitVec.ofNat_toNat ..).symm
     · rw [ite_eq_left (by omega), ite_eq_right d]
-  · rw [ite_eq_right (show ¬ 2 * w.toNat < 2 ^ 16 by omega), ite_eq_right c, ite_eq_left (by omega)]
+  · rw [ite_eq_right (show ¬ 2 * w.toNat < 2 ^ 16 by omega), ite_eq_right c, ite_eq_right (by omega), ite_eq_left (by omega)]
 
 theorem and_mod {n x k : Nat} (h : k < 2 ^ n) : x % 2 ^ n &&& k = x &&& k := by
   have e : x &&& k = (x &&& k) % 2 ^ n := (Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt Nat.and_le_right h)).symm
@@ -44,10 +44,7 @@ theorem byte_ofWords {f : Nat → BitVec 16} {j : Nat} (hj : j < 16) : byte (ofW
       | (rw [ite_eq_right (by omega)])
     all_goals (congr 1 <;> omega)
 /-- What an operation does to a half. -/
-def _root_.Minlz.Asm.Yf.half (a b : BitVec 128) : Yf → BitVec 128
-  | .and => a &&& b | .or => a ||| b | .xor => a ^^^ b | .add => XBinOp.eval .paddb a b | .eq => Vb.half a b .cmpeqb | .shuf => XBinOp.eval .pshufb a b
-  | .mul => XBinOp.eval .pmullw a b | .pack => Vb.half a b .packuswb
-  | .subs => Vb.half a b .subusb | .minu => Vb.half a b .minub | .maxu => Vb.half a b .maxub | .mad1 => Vb.half a b .maddubsw | .mad2 => XBinOp.eval .pmaddwd a b
+@[reducible] def _root_.Minlz.Asm.Yf.half (a b : BitVec 128) (f : Yf) : BitVec 128 := (Yf.vg f).sse.eval a b
 /-- The bytes of a vector from `o` on, which is 0 or 16, are those of `a`. -/
 def Hf (o : Nat) (f : Nat → Asm.Byte) (a : BitVec 128) : Prop := ∀ j, j < 16 → f (o + j) = byte a j
 theorem Hf.lane {o : Nat} {f : Nat → Asm.Byte} {a : BitVec 128} (h : Hf o f a) (o0 : o % 16 = 0) {i : Nat} (hi : i < 8) : lane 2 f (o / 2 + i) = (word a i).toNat :=
@@ -88,6 +85,32 @@ theorem sat16_toNat (w : Int) : (BitVec.ofInt 16 (if w < -32768 then -32768 else
   split
   · rfl
   · omega
+theorem satw (x : BitVec 32) : satSignedWord x = BitVec.ofInt 16 (if x.toInt < -32768 then -32768 else if 32767 < x.toInt then 32767 else x.toInt) := by
+  rw [satSignedWord]
+  by_cases a : x.toInt < -32768
+  · rw [ite_eq_right (by omega), ite_eq_left a, ite_eq_left a]; rfl
+  by_cases b : 32767 < x.toInt
+  · rw [ite_eq_left b, ite_eq_right a, ite_eq_left b]; rfl
+  · rw [ite_eq_right b, ite_eq_right a, ite_eq_right a, ite_eq_right b, low_int (by decide)]
+/-- `VPMADDUBSW`, with numbers: no sum of two products leaves 32 bits. -/
+theorem ev_mad (a b : BitVec 128) : XBinOp.eval .pmaddubsw a b = ofWords fun i =>
+    let w := (byte a (2 * i)).toNat * (byte b (2 * i)).toInt + (byte a (2 * i + 1)).toNat * (byte b (2 * i + 1)).toInt
+    BitVec.ofInt 16 (if w < -32768 then -32768 else if 32767 < w then 32767 else w) := by
+  simp only [XBinOp.eval]
+  refine congrArg ofWords (funext fun i => ?_)
+  have p : ∀ x y : BitVec 8, x.setWidth 32 * y.signExtend 32 = BitVec.ofInt 32 (x.toNat * y.toInt) := fun x y => by
+    rw [BitVec.ofInt_mul, BitVec.ofInt_natCast]; congr 1; exact (BitVec.ofNat_toNat ..).symm
+  have q : ∀ x y : BitVec 8, -32640 ≤ (x.toNat : Int) * y.toInt ∧ (x.toNat : Int) * y.toInt ≤ 32385 := fun x y => by
+    have := x.isLt; have h1 := BitVec.toInt_lt (x := y); have h2 := BitVec.le_toInt (x := y)
+    simp only [Nat.reduceSub, Nat.reducePow] at h1 h2
+    have a1 : (x.toNat : Int) * y.toInt ≤ x.toNat * 127 := Int.mul_le_mul_of_nonneg_left (by omega) (by omega)
+    have a2 : (x.toNat : Int) * (-128) ≤ x.toNat * y.toInt := Int.mul_le_mul_of_nonneg_left (by omega) (by omega)
+    omega
+  have q1 := q (byte a (2 * i)) (byte b (2 * i)); have q2 := q (byte a (2 * i + 1)) (byte b (2 * i + 1))
+  simp only [satw, p, ← BitVec.ofInt_add]
+  generalize ((byte a (2 * i)).toNat : Int) * (byte b (2 * i)).toInt = u at *
+  generalize ((byte a (2 * i + 1)).toNat : Int) * (byte b (2 * i + 1)).toInt = w at *
+  rw [BitVec.toInt_ofInt, Int.bmod_eq_of_le (by omega) (by omega)]
 theorem mad32 (a b c d : BitVec 16) : (mulWordsSigned a b + mulWordsSigned c d).toNat = ((a.toInt * b.toInt + c.toInt * d.toInt) % W32).toNat := by
   have e : ∀ x y : BitVec 16, mulWordsSigned x y = BitVec.ofInt 32 (x.toInt * y.toInt) := fun x y => by rw [mulWordsSigned, BitVec.ofInt_mul]; rfl
   rw [e, e, ← BitVec.ofInt_add, BitVec.toNat_ofInt]; rfl
@@ -98,21 +121,22 @@ theorem Yf.hf {o : Nat} (o0 : o = 0 ∨ o = 16) {x y : Nat → Asm.Byte} {a b : 
     show Hf o (lanes 2 fun i => lane 2 x i * lane 2 y i) (ofWords fun i => (mulWordsSigned (word a i) (word b i)).extractLsb' 0 16)
     exact Hf.lanes m0 (g := fun i => lane 2 x i * lane 2 y i) (f := fun i => (mulWordsSigned (word a i) (word b i)).extractLsb' 0 16) fun i hi => by rw [mul16, hx.lane m0 hi, hy.lane m0 hi]
   case mad1 =>
-    simp only [Yf.op, Yf.half, Vb.half]
+    simp only [Yf.op, Yf.half, Yf.vg, VBinOp.sse, ev_mad]
     refine Hf.lanes m0 fun i hi => ?_
     have e : ∀ {f : Nat → Asm.Byte} {c}, Hf o f c → f (2 * (o / 2 + i)) = byte c (2 * i) ∧ f (2 * (o / 2 + i) + 1) = byte c (2 * i + 1) := fun h => by
       rw [show 2 * (o / 2 + i) = o + 2 * i by omega, Nat.add_assoc]; exact ⟨h _ (by omega), h _ (by omega)⟩
     rw [sat16_toNat]
     rw [(e hx).1, (e hx).2, (e hy).1, (e hy).2, sgn_int (by decide), sgn_int (by decide)]
   case mad2 =>
-    simp only [Yf.op, Yf.half, XBinOp.eval]
+    simp only [Yf.op, Yf.half, Yf.vg, VBinOp.sse, XBinOp.eval]
     refine Hf.dwords o0 (f := fun i => mulWordsSigned (word a (2 * i)) (word b (2 * i)) + mulWordsSigned (word a (2 * i + 1)) (word b (2 * i + 1))) fun i hi => ?_
     rw [mad32, show 2 * (o / 4 + i) = o / 2 + 2 * i by omega, Nat.add_assoc, hx.lane m0 (by omega), hx.lane m0 (by omega), hy.lane m0 (by omega), hy.lane m0 (by omega),
       sgn_int (by decide), sgn_int (by decide), sgn_int (by decide), sgn_int (by decide)]
     omega
   all_goals
     intro j hj
-    simp only [Yf.op, Yf.half, Vb.half, XBinOp.eval, byte_ofBytes hj, hx j hj, hy j hj]
+    simp only [Yf.op, Yf.half, Yf.vg, VBinOp.sse, ev_min, ev_max, ev_eq, ev_subs, ev_pack]
+    simp only [XBinOp.eval, byte_ofBytes hj, hx j hj, hy j hj]
   · simp only [byte, BitVec.extractLsb'_and]
   · simp only [byte, BitVec.extractLsb'_or]
   · simp only [byte, BitVec.extractLsb'_xor]
@@ -124,6 +148,13 @@ theorem Yf.hf {o : Nat} (o0 : o = 0 ∨ o = 16) {x y : Nat → Asm.Byte} {a b : 
     split
     · exact congrArg sat8 (hx.lane m0 (i := j % 8) (by omega))
     · exact congrArg sat8 (hy.lane m0 (i := j % 8) (by omega))
+theorem Hf.srlw {o k : Nat} {x : Nat → Asm.Byte} {y : BitVec 128} (o0 : o = 0 ∨ o = 16) (hk : k < 16) (hx : Hf o x y) :
+    Hf o (Asm.lanes 2 fun i => Asm.lane 2 x i / 2 ^ k) (XShiftOp.eval .psrlw y (BitVec.ofNat 8 k)) := by
+  have nk : (BitVec.ofNat 8 k).toNat = k := by rw [BitVec.toNat_ofNat]; omega
+  simp only [XShiftOp.eval, nk, show ¬ 15 < k by omega, ite_false]
+  refine Hf.lanes (by omega) fun i hi => ?_
+  rw [BitVec.toNat_ushiftRight, hx.lane (by omega) hi, Nat.shiftRight_eq_div_pow]
+  exact (Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.div_le_self ..) (BitVec.isLt _))).symm
 /-- A new vector of 16 or 32 bytes, with zeros above. -/
 theorem Rel.setn (h : Rel W L P v0 v s) (l : L.vec = 32) {d : X} {r : XReg} (hd : xreg d = some r) {z : Nat} {len : VLen} (hz : vlen z = some len) {a b : BitVec 128} {f : Nat → Asm.Byte}
     (h0 : Hf 0 f a) (h1 : z = 32 → Hf 16 f b) : Rel W L P v0 (v.setV len r a b) (s.setx d fun j => if j < z then f j else 0) := by
@@ -144,9 +175,8 @@ theorem ysim (X : Fixed W L P v0.rd v0.wr) (h : Rel W L P v0 v s) {i : Y} (l : L
     have go : ∀ {len q qa qb}, vlen z = some len → xreg d = some q → xreg a = some qa → xreg b = some qb →
         Rel W L P v0 (v.setV len q (f.half (v.lane qa 0) (v.lane qb 0)) (f.half (v.lane qa 1) (v.lane qb 1))) (Y.next s (.bin f z d a b)) := fun hz hd ha hb =>
       h.setn l hd hz (Yf.hf (.inl rfl) (h.hf l ha).1 (h.hf l hb).1 f) fun _ => Yf.hf (.inr rfl) (h.hf l ha).2 (h.hf l hb).2 f
-    cases f <;> simp only [ytrans, Yf.vb, Yf.vg] at t
-    case eq | pack | subs | minu | maxu | mad1 => untr ⟨len, hz, q, hd, qa, ha, qb, hb, rfl⟩; exact ⟨_, rfl, go hz hd ha hb⟩
-    all_goals untr ⟨_, rfl, len, hz, q, hd, qa, ha, qb, hb, rfl⟩; exact ⟨_, rfl, go hz hd ha hb⟩
+    simp only [ytrans] at t
+    untr ⟨len, hz, q, hd, qa, ha, qb, hb, rfl⟩; exact ⟨_, rfl, go hz hd ha hb⟩
   | binm f z d a m =>
     replace l := l.resolve_right Bool.false_ne_true
     have mem : ∀ {z len q qa mo}, vlen z = some len → xreg d = some q → xreg a = some qa → adr m = some mo → Rd W (s.ea m) z →
@@ -168,24 +198,9 @@ theorem ysim (X : Fixed W L P v0.rd v0.wr) (h : Rel W L P v0 v s) {i : Y} (l : L
         · rw [Nat.zero_add, r j (by omega), ← read_byte v.mem (n := 32) _ (by omega), byte_ex hj, Nat.zero_add]; simp only [Mem.readW, BitVec.setWidth_eq]
         · rw [r (16 + j) (by omega), ← read_byte v.mem (n := 32) _ (by omega), byte_ex hj, show 128 + 8 * j = 8 * (16 + j) by omega]; simp only [Mem.readW, BitVec.setWidth_eq]
       · cases hz
-    have go : ∀ {op len q qa mo}, Yf.vg f = some op → vlen z = some len → xreg d = some q → xreg a = some qa → adr m = some mo →
-        ∃ v', exec (.vbinLoad op len q qa mo) v = some v' ∧ Rel W L P v0 v' (Y.next s (.binm f z d a m)) := by
-      intro op len q qa mo hf hz hd ha hm
-      have e : ∀ x y, op.sse.eval x y = f.half x y := fun x y => by cases f <;> cases hf <;> rfl
-      obtain ⟨x, _, rfl, p, r⟩ | ⟨x, rfl, p, r⟩ := mem hz hd ha hm o
-      · exact ⟨_, by simp only [exec, p, Option.map_some]; rfl, by rw [e]; exact r⟩
-      · exact ⟨_, by simp only [exec, p, Option.map_some]; rfl, by rw [e, e]; exact r⟩
-    have go' : ∀ {op len q qa mo}, Yf.vb f = some op → vlen z = some len → xreg d = some q → xreg a = some qa → adr m = some mo →
-        ∃ v', vexec (.vbm op len q qa mo) v = some v' ∧ Rel W L P v0 v' (Y.next s (.binm f z d a m)) := by
-      intro op len q qa mo hf hz hd ha hm
-      have e : ∀ x y, op.half x y = f.half x y := fun x y => by cases f <;> cases hf <;> rfl
-      obtain ⟨x, _, rfl, p, r⟩ | ⟨x, rfl, p, r⟩ := mem hz hd ha hm o
-      · exact ⟨_, by simp only [vexec, p, Option.map_some]; rfl, by rw [e]; exact r⟩
-      · exact ⟨_, by simp only [vexec, p, Option.map_some]; rfl, by rw [e, e]; exact r⟩
     simp only [ytrans] at t
-    split at t
-    · next op hf => untr ⟨len, hz, q, hd, qa, ha, mo, hm, rfl⟩; exact go' hf hz hd ha hm
-    · untr ⟨op, hf, len, hz, q, hd, qa, ha, mo, hm, rfl⟩; exact go hf hz hd ha hm
+    untr ⟨len, hz, q, hd, qa, ha, mo, hm, rfl⟩
+    obtain ⟨x, _, rfl, p, r⟩ | ⟨x, rfl, p, r⟩ := mem hz hd ha hm o <;> exact ⟨_, by simp only [vexec, exec, p, Option.map_some], r⟩
   | shi left z k d a =>
     replace l := l.resolve_right Bool.false_ne_true
     simp only [ytrans] at t; split at t
@@ -195,10 +210,11 @@ theorem ysim (X : Fixed W L P v0.rd v0.wr) (h : Rel W L P v0 v s) {i : Y} (l : L
       have go : ∀ {o x y}, (o = 0 ∨ o = 16) → Hf o x y → Hf o (lanes 2 fun i => if left then lane 2 x i * 2 ^ k else lane 2 x i / 2 ^ k)
           (XShiftOp.eval (if left then .psllw else .psrlw) y (BitVec.ofNat 8 k)) := by
         intro o x y o0 hx
-        cases left <;> simp only [Bool.false_eq_true, ite_true, ite_false, XShiftOp.eval, nk, show ¬ 15 < k by omega] <;> refine Hf.lanes (by omega) fun i hi => ?_
-        · rw [BitVec.toNat_ushiftRight, hx.lane (by omega) hi, Nat.shiftRight_eq_div_pow]
-          exact (Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.div_le_self ..) (BitVec.isLt _))).symm
-        · rw [BitVec.toNat_shiftLeft, hx.lane (by omega) hi, Nat.shiftLeft_eq]
+        cases left
+        · exact hx.srlw o0 hk
+        · simp only [ite_true, XShiftOp.eval, nk, show ¬ 15 < k by omega, ite_false]
+          refine Hf.lanes (by omega) fun i hi => ?_
+          rw [BitVec.toNat_shiftLeft, hx.lane (by omega) hi, Nat.shiftLeft_eq]
       exact ⟨_, rfl, h.setn l hd hz (go (.inl rfl) (h.hf l ha).1) fun _ => go (.inr rfl) (h.hf l ha).2⟩
     · cases t
   | blend z d m a b =>
@@ -224,7 +240,7 @@ theorem ysim (X : Fixed W L P v0.rd v0.wr) (h : Rel W L P v0 v s) {i : Y} (l : L
     | 8, t, o =>
       simp only [ytrans] at t; untr ⟨m, hm, q, hn, rfl⟩
       obtain ⟨p, r⟩ := h.mr.st X' (ea_eq h hm) o (by decide)
-      refine ⟨_, by simp only [vexec, State.store64, p, ite_true]; rfl, h.mem (r _ _ fun j hj => ?_)⟩
+      refine ⟨_, by simp only [vexec, exec, State.store64, p, ite_true]; rfl, h.mem (r _ _ fun j hj => ?_)⟩
       rw [h.x hn j (by omega), vb_lo (by omega)]; simp only [BitVec.setWidth_eq]
       rw [byte_q hj, Nat.mul_zero, Nat.zero_add]; rfl
     | 16, t, o =>
@@ -235,7 +251,7 @@ theorem ysim (X : Fixed W L P v0.rd v0.wr) (h : Rel W L P v0 v s) {i : Y} (l : L
     | 4, t, o =>
       simp only [ytrans] at t; untr ⟨m, hm, q, hn, rfl⟩
       obtain ⟨p, r⟩ := h.mr.st X' (ea_eq h hm) o (by decide)
-      refine ⟨_, by simp only [vexec, State.store32, p, ite_true]; rfl, h.mem (r _ _ fun j hj => ?_)⟩
+      refine ⟨_, by simp only [vexec, exec, State.store32, p, ite_true]; rfl, h.mem (r _ _ fun j hj => ?_)⟩
       rw [h.x hn j (by omega), vb_lo (by omega)]; simp only [BitVec.setWidth_eq, dword]
       apply BitVec.eq_of_getLsbD_eq; intro i hi
       simp only [byte, BitVec.getLsbD_extractLsb', hi, show 8 * j + i < 32 by omega, decide_true, Bool.true_and, State.lane, Nat.mul_zero, Nat.zero_add, ite_true]
@@ -243,9 +259,9 @@ theorem ysim (X : Fixed W L P v0.rd v0.wr) (h : Rel W L P v0 v s) {i : Y} (l : L
     replace l := l.resolve_right Bool.false_ne_true
     simp only [ytrans] at t; untr ⟨q, hd, qa, ha, mo, hm, rfl⟩
     obtain ⟨p, r⟩ := h.mr.ld X' (ea_eq h hm) o (by decide)
-    refine ⟨_, by simp only [vexec, State.load128, p, ite_true, Option.map_some]; rfl, h.sety l hd fun j hj => ⟨?_, ?_⟩⟩
+    refine ⟨_, by simp only [vexec, exec, State.load128, p, ite_true, Option.map_some]; rfl, h.sety l hd fun j hj => ⟨?_, ?_⟩⟩
     · rw [ite_eq_left hj]; have := (h.hf l ha).1 j hj; rwa [Nat.zero_add] at this
-    · rw [ite_eq_right (by omega), Nat.add_sub_cancel_left, r j hj, ← read_byte v.mem _ hj]; simp only [Mem.readW, BitVec.setWidth_eq, byte]
+    · rw [ite_eq_right (by omega), Nat.add_sub_cancel_left, r j hj, ← read_byte v.mem _ hj]; simp only [Mem.readW, BitVec.setWidth_eq, byte, show (1 : BitVec 8).getLsbD 0 = true from rfl, ite_true]
   | bcd d a =>
     replace l := l.resolve_right Bool.false_ne_true
     simp only [ytrans] at t; untr ⟨q, hd, m, hm, rfl⟩
@@ -261,7 +277,7 @@ theorem ysim (X : Fixed W L P v0.rd v0.wr) (h : Rel W L P v0 v s) {i : Y} (l : L
       split <;> (congr 1; omega)
     have g : ∀ j, j < 16 → s.m (s.ea a + j % 4) = byte (ofDwords (v.mem.readW (v.ea m) 32) (v.mem.readW (v.ea m) 32) (v.mem.readW (v.ea m) 32) (v.mem.readW (v.ea m) 32)) j := fun j hj => by
       rw [e hj, r _ (by omega), ← read_byte v.mem (n := 4) _ (by omega)]; simp only [Mem.readW, BitVec.setWidth_eq]
-    refine ⟨_, by simp only [vexec, State.load32, p, ite_true, Option.map_some]; rfl, h.sety l hd fun j hj => ⟨g j hj, ?_⟩⟩
+    refine ⟨_, by simp only [vexec, exec, State.load32, p, ite_true, Option.map_some]; rfl, h.sety l hd fun j hj => ⟨g j hj, ?_⟩⟩
     rw [show (16 + j) % 4 = j % 4 by omega]; exact g j hj
   | getq d n =>
     replace l := l.resolve_right Bool.false_ne_true
@@ -297,7 +313,7 @@ theorem ysim (X : Fixed W L P v0.rd v0.wr) (h : Rel W L P v0 v s) {i : Y} (l : L
     simp only [ytrans] at t; untr ⟨q, hq, p, hp, rfl⟩
     refine ⟨_, rfl, ?_⟩
     simp only [Y.next]; rw [set_fl]
-    refine (h.fl no no).set hq ?_
+    refine (h.fl no no).set32 hq ?_
     have := pop32_lt (n := 32) (v := s.get n)
     rw [show (fun i => (v.gpr p).getLsbD i) = (s.get n).testBit from funext fun i => by rw [← h.g hp]; rfl, pop_link, BitVec.toNat_ofNat]; omega
   | bzl d n m =>
@@ -307,9 +323,7 @@ theorem ysim (X : Fixed W L P v0.rd v0.wr) (h : Rel W L P v0 v s) {i : Y} (l : L
     refine (h.fl no no).set32 hq ?_
     have g := g32 h hp
     rw [h.g hr]; split
-    · next c =>
-      rw [BitVec.toNat_setWidth, BitVec.toNat_setWidth, g]
-      exact Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le (Nat.mod_lt _ (Nat.two_pow_pos _)) (Nat.pow_le_pow_right (by decide) (Nat.le_of_lt c)))
+    · next c => rw [and_low _ c, g]
     · next c =>
       rw [g]; exact (Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le (Nat.mod_lt _ (by decide)) (Nat.pow_le_pow_right (n := 2) (by decide) (show 32 ≤ s.get m % 256 by omega)))).symm
   | andl d k =>
@@ -485,7 +499,7 @@ theorem ysim (X : Fixed W L P v0.rd v0.wr) (h : Rel W L P v0 v s) {i : Y} (l : L
       · next c => rw [show j % 2 = 1 by omega]; simp [hi]
     have g : ∀ i, i < 16 → s.m (s.ea m + i) = byte (v.mem.readW (v.ea mo) 128) i := fun i hi => by
       rw [r i hi, ← read_byte v.mem _ hi]; simp only [Mem.readW, BitVec.setWidth_eq, byte]
-    refine ⟨_, by simp only [vexec, State.load128, p, ite_true, Option.map_some]; rfl, h.sety l hd fun j hj => ⟨?_, ?_⟩⟩
+    refine ⟨_, by simp only [vexec, exec, State.load128, p, ite_true, Option.map_some]; rfl, h.sety l hd fun j hj => ⟨?_, ?_⟩⟩
     · rw [e hj]; split
       · exact g _ (by omega)
       · rfl
@@ -496,8 +510,8 @@ theorem ysim (X : Fixed W L P v0.rd v0.wr) (h : Rel W L P v0 v s) {i : Y} (l : L
     replace l := l.resolve_right Bool.false_ne_true
     simp only [ytrans] at t; untr ⟨m, hm, q, hn, rfl⟩
     obtain ⟨p, r⟩ := h.mr.st X' (ea_eq h hm) o (by decide)
-    refine ⟨_, by simp only [vexec, State.store128, p, ite_true]; rfl, h.mem (r _ _ fun j hj => ?_)⟩
-    rw [h.x hn _ (by omega), vb_hi]; simp only [byte, BitVec.setWidth_eq]
+    refine ⟨_, by simp only [vexec, exec, State.store128, p, ite_true]; rfl, h.mem (r _ _ fun j hj => ?_)⟩
+    rw [h.x hn _ (by omega), vb_hi]; simp only [byte, BitVec.setWidth_eq, show (1 : BitVec 8).getLsbD 0 = true from rfl, ite_true]
   | getd d n =>
     replace l := l.resolve_right Bool.false_ne_true
     simp only [ytrans] at t; untr ⟨q, hq, p, hn, rfl⟩
@@ -510,10 +524,13 @@ theorem ysim (X : Fixed W L P v0.rd v0.wr) (h : Rel W L P v0 v s) {i : Y} (l : L
     exact (mask_eq (n := 16) (by decide) fun i hi => by
       rw [h.x hn i (by omega), vb_lo hi]; simp only [State.ymm, byte, State.lane]; rw [BitVec.extractLsb'_append_eq_of_add_le (by omega)]; rfl).1
   | hi d n =>
-    simp only [ytrans] at t; split at t
-    · untr ⟨q, hq, p, hp, rfl⟩
-      refine ⟨_, rfl, h.set hq ?_⟩
-      rw [BitVec.toNat_setWidth, BitVec.extractLsb'_toNat, h.g hp, Nat.shiftRight_eq_div_pow]; omega
+    simp only [ytrans] at t; untr ⟨q, hq, t⟩; split at t
+    · next c =>
+      have e : ∀ {a : BitVec 64}, (a >>> 8 &&& 0xFF).toNat = a.toNat / 256 % 256 := fun {a} => by
+        rw [BitVec.toNat_and, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]; exact Nat.and_two_pow_sub_one_eq_mod _ 8
+      split at t <;> cases t
+      · exact ⟨_, ite_eq_left c, h.set hq (by rw [e, h.g (show reg .ax = some .rax from rfl)])⟩
+      · exact ⟨_, ite_eq_left c, h.set hq (by rw [e, h.g (show reg .bx = some .rbx from rfl)])⟩
     · cases t
   | notl d =>
     simp only [ytrans] at t; untr ⟨q, hq, rfl⟩
@@ -542,11 +559,12 @@ theorem ysim (X : Fixed W L P v0.rd v0.wr) (h : Rel W L P v0 v s) {i : Y} (l : L
         simp only [State.ea, BitVec.toNat_add, BitVec.toNat_mul, BitVec.toNat_ofInt, BitVec.toNat_ofNat, hx]
         cases k <;> simp only [Sc.mul] at o ⊢ <;> omega
       obtain ⟨p', r⟩ := h.lda X o (by decide) ea
-      refine ⟨_, by simp only [vexec, State.load16, p', ite_true, Option.map_some]; rfl, ?_⟩
+      refine ⟨_, by simp only [vexec, exec, State.load16, p', ite_true, Option.map_some]; rfl, ?_⟩
       simp only [Y.next]; rw [set_fl]
       refine (h.fl no no).set hq ?_
       have g := h.g hq
       have r : (v.mem.readW (v.ea ⟨.rsp, some p, k.mul 1, ((L.base + o' : Nat) : Int)⟩) 16).toNat = le s.zs.a (k.mul (s.get x) + o') 2 := by rw [← r]; simp only [Mem.readW, BitVec.setWidth_eq]
+      rw [low_or (by decide), BitVec.toNat_setWidth, Nat.mod_eq_of_lt (BitVec.isLt _), show ∀ r c o, (arithFlags (w := 16) v r c o).gpr q = v.gpr q from fun _ _ _ => rfl]
       rw [BitVec.toNat_append, BitVec.toNat_add, r, BitVec.toNat_setWidth, g, BitVec.extractLsb'_toNat, g, Nat.shiftRight_eq_div_pow, ← Nat.shiftLeft_add_eq_or_of_lt (Nat.mod_lt _ (by decide)), Nat.shiftLeft_eq]
       have := (v.gpr q).isLt; rw [g] at this; omega
     · cases t
