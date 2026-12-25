@@ -15,11 +15,11 @@ structure GoL (dc : Dct) (W : World) (M : Nat → Byte) (last n : Nat) (r out : 
   has : n ≤ r.length
   fits : W.lo + out.length + n ≤ W.hi
 
-theorem FastOk.stop' (k : FastOk dc a W M N) (h : Inv dc W M last r out s) : Does dc a W M (dec dc.bk W.size last r out) .fast_end_done s := by
+theorem FastOk.stop' (k : FastOk dc a W M N) (h : Inv dc W M last r out s) : Does dc a W M (dec dc.dict W.size last r out) .fast_end_done s := by
   cases a <;> (ud; exact .jmp (k.rest h))
 
 theorem fast_litcopy_done_ok (k : FastOk dc a W M N) (g : GoL dc W M last n r out s) (hr : r.length ≤ N) (e : Same keepL s s')
-    (c : Cpd W s.m s'.m s.si s.r8 n) : Does dc a W M (dec dc.bk W.size last (r.drop n) (out ++ r.take n)) .fast_litcopy_done s' := by
+    (c : Cpd W s.m s'.m s.si s.r8 n) : Does dc a W M (dec dc.dict W.size last (r.drop n) (out ++ r.take n)) .fast_litcopy_done s' := by
   obtain ⟨ax, cx, dx, bx, si, di, r8, r9, r12, fr⟩ := e
   dsimp only [St.get] at *
   have hsi := g.inv.si; have hdi := g.inv.di; have hf := g.fits; have := k.bufs.hi; have hz := k.bufs.size; have h12 := g.r12
@@ -49,24 +49,24 @@ theorem GoL.cp (g : GoL dc W M last n r out s) (B : Bufs W) (w : Nat) (h : n ≤
 /-- Literals of up to 29 bytes, and repeats as short. -/
 theorem fast_lit_0_ok (k : FastOk dc a W M N) (h : Inv dc W M last (t :: r) out s) (f : Fm W s) (hr : r.length ≤ N) (h1 : s.r8 < s.dx)
     (h2 : s.si < s.bx) (h3 : s.r11 = t.toNat / 4) (h4 : s.r12 = t.toNat / 8) (h5 : t.toNat % 4 = 0) (h6 : t.toNat / 8 < 29) :
-    Does dc a W M (dec dc.bk W.size last (t :: r) out) .fast_lit_0 s := by
+    Does dc a W M (dec dc.dict W.size last (t :: r) out) .fast_lit_0 s := by
   facts; have f1 := f.dx; have f2 := f.bx
   simp only [List.length_cons] at h8
   have I := fun u e m (e8 : u.r8 = s.r8 + 1) e9 => h.adv (t := u) 1 last (by simp only [List.length_cons]; omega) e8 e9 hl e m
-  have hr' := fun u (hk : dc.kind = .book) (c : s.r11 % 2 = 1) q1 q2 q3 q4 => fast_repeat_ok (s := u) (last := last) (out := out) (b0 := t) hk k q1 q2 hr (by omega) q3 q4 (by omega) h6
-  have hp := fun (hk : dc.kind ≠ .book) (q : t.toNat % 8 = 4) (ho : out.length ≤ W.size) =>
-    rep_0 (bk := dc.bk) (last := last) (r := r) (n := t.toNat / 8 + 1) q (.inl (Dct.bk_none hk)) ho h6 rfl
+  have hr' := fun u (hk : dc.kind.booked = true) (c : s.r11 % 2 = 1) q1 q2 q3 q4 => fast_repeat_ok (s := u) (last := last) (out := out) (b0 := t) hk k q1 q2 hr (by omega) q3 q4 (by omega) h6
+  have hp := fun (hk : dc.kind.booked = false) (q : t.toNat % 8 = 4) (ho : out.length ≤ W.size) =>
+    rep_0 (dt := dc.dict) (last := last) (r := r) (n := t.toNat / 8 + 1) q (.inl (Dct.no_book hk)) ho h6 rfl
   have g : ∀ u : St, t.toNat / 8 + 1 ≤ r.length → W.lo + out.length + (t.toNat / 8 + 1) ≤ W.hi →
       Same [.ax, .cx, .si, .di, .dx, .bx, .f0, .f1, .f2, .f3] s u → u.m = s.m → u.r8 = s.r8 + 1 → u.r9 = last → u.r12 = s.r12 + 1 →
       GoL dc W M last (t.toNat / 8 + 1) r out u := fun u q1 q2 e m e8 e9 e12 =>
     ⟨I u ⟨e.1, e.2.1, e.2.2.1, e.2.2.2.1, e.2.2.2.2.2.2⟩ m e8 e9, ⟨(congrArg (· + 20) e.2.2.2.2.1).trans f1, (congrArg (· + 20) e.2.2.2.2.2.1).trans f2⟩,
       by omega, by omega, q1, q2⟩
-  obtain ⟨kd, ent, fr⟩ := dc
-  cases a <;> cases kd <;>
+  obtain ⟨⟨kt, kb, kr⟩, ent, fr, cont, cend⟩ := dc
+  cases a <;> cases kb <;>
   · ud; xs; xj c
     · first
         | exact hr' _ rfl (by omega) (I _ (by same) rfl rfl h9) ⟨f1, f2⟩ h2 (by om)
-        | (rw [hp (by simp) (by omega) (by omega)]
+        | (rw [hp rfl (by omega) (by omega)]
            exact fast_copy_exec_short_ok k ⟨I _ (by same) rfl rfl h9, ⟨f1, f2⟩, by om, by omega, by omega, by om, by omega⟩ hr (by omega))
     · rw [lit_0 (n := t.toNat / 8 + 1) (by omega) h6 rfl]
       xs; xj c1
@@ -88,7 +88,7 @@ theorem fast_lit_0_ok (k : FastOk dc a W M N) (h : Inv dc W M last (t :: r) out 
           fun t e c => fast_litcopy_done_ok k g hr e (by rw [← g.r12]; exact c))
 
 theorem fast_lit_long (k : FastOk dc a W M N) (g : GoL dc W M last n r out s) (hr : r.length ≤ N) (h1 : 16 < n) (h2 : n ≤ 64) :
-    Does dc a W M (dec dc.bk W.size last (r.drop n) (out ++ r.take n)) .fast_litcopy_short_reduced s := by
+    Does dc a W M (dec dc.dict W.size last (r.drop n) (out ++ r.take n)) .fast_litcopy_short_reduced s := by
   have := g.r12; have := g.inv.si; have := g.inv.r8; have := g.has; have := g.fits; have := k.bufs.hi
   have g' : ∀ z c l, GoL dc W M last n r out { s with zf := z, cf := c, lf := l } := fun _ _ _ => ⟨g.inv.same (by same) rfl, ⟨g.f.dx, g.f.bx⟩, g.r12, g.n0, g.has, g.fits⟩
   cases a <;>
@@ -103,8 +103,8 @@ theorem fast_lit_long (k : FastOk dc a W M N) (g : GoL dc W M last n r out s) (h
 /-- From 30 bytes on: `n` literals, or a repeat of `n` bytes. -/
 theorem fast_litcopy_long_ok (k : FastOk dc a W M N) (h : Inv dc W M last r out s) (f : Fm W s) (hr : r.length ≤ N) (h1 : 0 < r.length)
     (h2 : s.si + 16 ≤ W.hi) (h4 : s.r12 + 30 = n) (h5 : n < 33554432) :
-    (s.r11 % 2 = 1 → Does dc a W M (cpy dc.bk W.size n last r out) .fast_litcopy_long s) ∧
-    (s.r11 % 2 = 0 → Does dc a W M (lits W.size n r out (dec dc.bk W.size last)) .fast_litcopy_long s) := by
+    (s.r11 % 2 = 1 → Does dc a W M (cpy dc.dict W.size n last r out) .fast_litcopy_long s) ∧
+    (s.r11 % 2 = 0 → Does dc a W M (lits W.size n r out (dec dc.dict W.size last)) .fast_litcopy_long s) := by
   facts; have f1 := f.dx; have f2 := f.bx
   refine ⟨fun h3 => ?_, fun h3 => ?_⟩
   · cases a <;>
@@ -143,6 +143,6 @@ theorem fast_litcopy_long_ok (k : FastOk dc a W M N) (h : Inv dc W M last r out 
       · xs
         have g := g { s with r12 := s.r12 + 30 } (by omega) (by omega) (by same) rfl rfl rfl rfl
         have cp := g.cp k.bufs (s.r12 + 30) (by omega) (by om) (by om)
-        exact .jmp (fast_litcopy_by32 s.m _ _ ⟨cp, rfl⟩ cp.lo cp.hi bhi (by om) .start (Nat.le_refl _) (by om) (by om) (by om)
+        exact .jmp (fast_litcopy_by32 s.m _ _ (.inr ⟨cp, rfl⟩) cp.lo cp.hi bhi (by om) .start (Nat.le_refl _) (by om) (by om) (by om)
           fun t e p => fast_litcopy_done_ok k g hr e (by rw [← h4]; exact p.cpd cp.lo cp.hi))
 end Minlz.Decode

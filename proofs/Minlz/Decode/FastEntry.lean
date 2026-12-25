@@ -13,7 +13,7 @@ theorem BookOk.load (B : BookOk dc a W M) (h : Inv dc W M last r out s) (he : e 
 /-- An entry is copied, and its length is in `r12`. -/
 theorem fast_entered (k : FastOk dc a W M N) (h : Inv dc W M last r out s) (f : Fm W s) (hr : r.length ≤ N) {A : Nat} (E : EntOk W M (dc.ent e) A)
     (hs : s.si + (dc.ent e).length ≤ W.hi) (q : Same [.ax, .cx, .dx, .bx, .si, .di, .r8, .r9, .f0, .f1, .f2, .f3] s t) (r12 : t.r12 = (dc.ent e).length)
-    (r10 : t.r10 = num' 1 r) (c : Cpd W s.m t.m s.si A (dc.ent e).length) : Does dc a W M (dec dc.bk W.size last r (out ++ dc.ent e)) .fast_copy_done t := by
+    (r10 : t.r10 = num' 1 r) (c : Cpd W s.m t.m s.si A (dc.ent e).length) : Does dc a W M (dec dc.dict W.size last r (out ++ dc.ent e)) .fast_copy_done t := by
   obtain ⟨ax, cx, dx, bx, si, di, r8, r9, fr⟩ := q
   dsimp only [St.get] at *
   facts; have f1 := f.dx; have f2 := f.bx
@@ -26,34 +26,34 @@ theorem fast_entered (k : FastOk dc a W M N) (h : Inv dc W M last r out s) (f : 
 
 theorem Cpd.zero {W m D S} : Cpd W m m D S 0 := ⟨fun _ h => absurd h (Nat.not_lt_zero _), fun _ _ _ => rfl, fun _ _ => rfl⟩
 
-theorem fast_entry_ok (hk : dc.kind = .book) (k : FastOk dc a W M N) (h : Inv dc W M last r out s) (f : Fm W s) (hr : r.length ≤ N) (h1 : 0 < r.length)
-    (h11 : s.r11 = e) (he : e < 65536) : Does dc a W M (enter dc.bk dc.ent W.size e last r out) .fast_entry s := by
+theorem fast_entry_ok (hk : dc.kind.booked = true) (k : FastOk dc a W M N) (h : Inv dc W M last r out s) (f : Fm W s) (hr : r.length ≤ N) (h1 : 0 < r.length)
+    (h11 : s.r11 = e) (he : e < 65536) : Does dc a W M (enter dc.dict dc.ent W.size e last r out) .fast_entry s := by
   have B := k.book hk
   obtain ⟨o, o1, o2, E⟩ := B.ent e he
   have hL := (B.load h he).trans o2
   have hro := B.ro e he
   have done := fun t c => fast_entered (t := t) k h f hr E c
   have hfr := h.fr
-  obtain ⟨kd, ent, fr⟩ := dc
-  obtain rfl : kd = .book := hk
+  obtain ⟨⟨kt, kb, kr⟩, ent, fr, cont, cend⟩ := dc
+  obtain rfl : kb = true := hk
   facts; have f1 := f.dx; have f2 := f.bx; have hE := E.len; have hoff := E.off; have htop := E.top; have hT := B.top
   have ro := E.ro'
   have tag : le s.m s.r8 1 = num' 1 r := h.ld k.bufs (w := 1) (k := 0) rfl (by omega)
   dsimp only at *
   generalize hl : (ent e).length = l at *
-  have sizes : ∀ u : St, Same [.ax, .cx, .dx, .bx, .si, .di, .r8, .r9, .f0, .f1, .f2, .f3] s u → u.m = s.m → u.r11 = Dct.base ⟨.book, ent, fr⟩ a + o → u.r12 = l →
-      u.r10 = num' 1 r → s.si + l ≤ W.hi → 0 < l → ∀ {x y l'}, Enters a keepF (·.r11) (·.r12) x y l' .fast_copy_done → x ≤ u.r12 → u.r12 ≤ y →
-        Does ⟨.book, ent, fr⟩ a W M (enter (some ent) ent W.size e last r out) l' u := by
+  have sizes : ∀ u : St, Same [.ax, .cx, .dx, .bx, .si, .di, .r8, .r9, .f0, .f1, .f2, .f3] s u → u.m = s.m → u.r11 = Dct.base ⟨⟨kt, true, kr⟩, ent, fr, cont, cend⟩ a + o → u.r12 = l →
+      u.r10 = num' 1 r → s.si + l ≤ W.hi → 0 < l → ∀ {x y l'}, Copies .fast ⟨kt, true, kr⟩ a keepF (·.r11) (·.r12) (·.r12) x y l' .fast_copy_done → x ≤ u.r12 → u.r12 ≤ y →
+        Does ⟨⟨kt, true, kr⟩, ent, fr, cont, cend⟩ a W M (enter (Dct.dict ⟨⟨kt, true, kr⟩, ent, fr, cont, cend⟩) ent W.size e last r out) l' u := by
     intro u q m e11 e12 e10 fit l0 x y l' L hx hy
     obtain ⟨ax, cx, dx, bx, si, di, r8, r9, fr'⟩ := q
     dsimp only [St.get] at *
-    refine L u ⟨by omega, by dsimp only; omega, by dsimp only; omega, by dsimp only; omega, fun x w a1 a2 => ro x w (by dsimp only at a1; omega) (by dsimp only at a2; omega), by dsimp only; omega, by dsimp only; omega⟩ hx hy fun v q c => ?_
+    refine L u ⟨by om, by om, by om, by om, .inr (.inr fun x w a1 a2 => .inr (.inr (ro x w (by dsimp only at a1; omega) (by dsimp only at a2; omega)))), by om, by om⟩ hx hy fun v q c => ?_
     obtain ⟨ax', cx', dx', bx', si', di', r8', r9', r10', r12', fr''⟩ := q
     dsimp only [St.get] at *
     rw [enter_some (by omega)]
     rw [m, si, e11, e12] at c
     exact done v fit ⟨ax'.trans ax, cx'.trans cx, dx'.trans dx, bx'.trans bx, si'.trans si, di'.trans di, r8'.trans r8, r9'.trans r9, fr'.trans fr''⟩ (by omega) (by omega) c
-  have hP : Pt s.m s.m (fun i => s.m (i - s.si + (Dct.base ⟨.book, ent, fr⟩ a + o))) s.si (s.si + 64) (fun _ => False) := .start
+  have hP : Pt s.m s.m (fun i => s.m (i - s.si + (Dct.base ⟨⟨kt, true, kr⟩, ent, fr, cont, cend⟩ a + o))) s.si (s.si + 64) (fun _ => False) := .start
   cases a <;>
   · have hf0 := hfr.1; have hf1 := hfr.2.1; have hf2 := hfr.2.2.1; have hf3 := hfr.2.2.2.1
     dsimp only [St.get, Dct.dir, Dct.base] at *
@@ -69,10 +69,10 @@ theorem fast_entry_ok (hk : dc.kind = .book) (k : FastOk dc a W M N) (h : Inv dc
       · exact h.none_ (enter_none (by omega)) rfl
       xs; rw [tag]; xj c2
       · have l0 : l = 0 := by omega
-        rw [show (Dct.bk ⟨.book, ent, fr⟩) = some ent from rfl, enter_some (by omega)]
+        rw [enter_some (by omega)]
         refine done _ (by omega) (by same) (by om) (by om) ?_
         rw [l0]; exact Cpd.zero
-      have S := fun u {x y l'} (L : Enters _ keepF (·.r11) (·.r12) x y l' .fast_copy_done) q m a b c => sizes u q m a b c (by omega) (by omega) L
+      have S := fun u {x y l'} (L : Copies .fast ⟨kt, true, kr⟩ _ keepF (·.r11) (·.r12) (·.r12) x y l' .fast_copy_done) q m a b c => sizes u q m a b c (by omega) (by omega) L
       xs; xj c3
       · exact S _ fast_entry_1or2 (by same) rfl (by om) (by om) (by om) (by om) (by om)
       xj c3
@@ -85,33 +85,34 @@ theorem fast_entry_ok (hk : dc.kind = .book) (k : FastOk dc a W M N) (h : Inv dc
       · exact S _ fast_entry_17through32 (by same) rfl (by om) (by om) (by om) (by om) (by om)
       · exact .jmp (S _ fast_entry_33through64 (by same) rfl (by om) (by om) (by om) (by om) (by om))
     · -- 64 bytes at once
-      rw [show (Dct.bk ⟨.book, ent, fr⟩) = some ent from rfl, enter_some (by omega)]
+      rw [enter_some (by omega)]
       xs; rw [tag]
-      xme
+      have rd : Rds W _ 64 := fun x w a1 a2 => .inr (.inr (ro x w a1 a2))
+      xm
       refine .jmp (done _ (by omega) (by same) (by om) (by om) (Cpd.of hP (by omega) (by omega) fun i a b => ?_))
       omega
 
 /-- Up to 4 literals before an entry. The code always copies 4 bytes. -/
-theorem fast_entry_lits_ok (hk : dc.kind = .book) (k : FastOk dc a W M N) (h : Inv dc W M last r out s) (f : Fm W s) (hr : r.length ≤ N) (h1 : 4 < r.length)
+theorem fast_entry_lits_ok (hk : dc.kind.booked = true) (k : FastOk dc a W M N) (h : Inv dc W M last r out s) (f : Fm W s) (hr : r.length ≤ N) (h1 : 4 < r.length)
     (h2 : s.si + 4 ≤ W.hi) (h11 : s.r11 = e) (he : e < 65536) (h10 : s.r10 + 1 = n) (hn : n ≤ 4) :
-    Does dc a W M (lits W.size n r out (enter dc.bk dc.ent W.size e last)) .fast_entry_lits s := by
+    Does dc a W M (lits W.size n r out (enter dc.dict dc.ent W.size e last)) .fast_entry_lits s := by
   have fin := fun u q1 q2 q3 q4 => fast_entry_ok (s := u) (last := last) (r := r.drop n) (out := out ++ r.take n) (e := e) hk k q1 q2 (by simp only [List.length_drop]; omega)
     (by simp only [List.length_drop]; omega) q3 q4
-  obtain ⟨kd, ent, fr⟩ := dc
-  obtain rfl : kd = .book := hk
+  obtain ⟨⟨kt, kb, kr⟩, ent, fr, cont, cend⟩ := dc
+  obtain rfl : kb = true := hk
   facts; have f1 := f.dx; have f2 := f.bx; have ap := k.bufs.apart
   rw [lits_some (by omega) (by omega)]
   have hP : Pt s.m s.m (fun i => s.m (i - s.si + s.r8)) s.si (s.si + 4) (fun _ => False) := .start
-  cases a <;>
+  cases a <;> cases kr <;>
   · ud; xm
     refine .jmp (fin _ (h.lits k.bufs (n := n) (by omega) (by omega) (Cpd.of hP (by omega) (by omega) fun i a b => ?_) (by same) rfl (by om) (by om) (by om)) ⟨by om, by om⟩ (by om) he)
     omega
 
 /-- A repeat of 1 to 29 bytes in a block that can have entries, `b0` being its tag. -/
-theorem fast_repeat_ok (hk : dc.kind = .book) (k : FastOk dc a W M N) (h : Inv dc W M last r out s) (f : Fm W s) (hr : r.length ≤ N) (h1 : 19 ≤ r.length)
+theorem fast_repeat_ok (hk : dc.kind.booked = true) (k : FastOk dc a W M N) (h : Inv dc W M last r out s) (f : Fm W s) (hr : r.length ≤ N) (h1 : 19 ≤ r.length)
     (h2 : s.si < s.bx) (h12 : s.r12 = b0.toNat / 8 + 1) (h5 : b0.toNat % 8 = 4) (h6 : b0.toNat / 8 < 29) :
-    Does dc a W M (dec dc.bk W.size last (b0 :: r) out) .fast_repeat s := by
-  have hb := Dct.bk_some hk
+    Does dc a W M (dec dc.dict W.size last (b0 :: r) out) .fast_repeat s := by
+  have hb := Dct.has_book hk
   obtain ⟨b1, b2, r', rfl⟩ : ∃ b1 b2 r', r = b1 :: b2 :: r' := by
     match r, h1 with
     | b1 :: b2 :: r', _ => exact ⟨_, _, _, rfl⟩
@@ -129,8 +130,8 @@ theorem fast_repeat_ok (hk : dc.kind = .book) (k : FastOk dc a W M N) (h : Inv d
   have L2 : le s.m s.r8 2 = b1.toNat + 256 * (b2.toNat + 256 * 0) := h.ld k.bufs (w := 2) (k := 0) rfl (by simp only [List.length_cons]; omega)
   have I1 := fun u q m (e8 : u.r8 = s.r8 + 1) e9 => h.adv (t := u) 1 last (by simp) e8 e9 hl q m
   have I2 := fun u q m (e8 : u.r8 = s.r8 + 2) e9 => h.adv (t := u) 2 last (by simp) e8 e9 hl q m
-  obtain ⟨kd, ent, fr⟩ := dc
-  obtain rfl : kd = .book := hk
+  obtain ⟨⟨kt, kb, kr⟩, ent, fr, cont, cend⟩ := dc
+  obtain rfl : kb = true := hk
   cases a <;>
   · ud; xs; xj c
     · rw [rep_0 (n := b0.toNat / 8 + 1) h5 (not_entry (by omega)) (by omega) h6 rfl]

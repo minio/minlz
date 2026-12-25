@@ -186,6 +186,12 @@ def trans (L : Lay) : I → Option VI
     else none
   | .add .d d n x => do if d = n then some (.vg (.alu32 .add (← reg d) (← src L x))) else none
   | .subs d n x => do if d = n then some (.vg (.alu .sub (← reg d) (← src L x))) else none
+  | .sub d n x => do
+    if d = n then
+      match slot d, x with
+      | some k, .r m => if L.arr + k < L.slots then some (.vg (.aluStore .sub (spOp (L.base + 8 * (L.arr + k))) (← reg m))) else none
+      | _, _ => none
+    else none
   | .subs32 d n x => do if d = n then some (.vg (.alu32 .sub (← reg d) (← src L x))) else none
   | .mul d n m => do if d = n then some (.vg (.imul (← reg d) (← reg m))) else none
   | .shl .q d n k => do if d = n ∧ 1 ≤ k ∧ k ≤ 63 then some (.vg (.shift .shl (← reg d) k)) else none

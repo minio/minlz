@@ -145,15 +145,24 @@ macro "src_eq" : tactic => `(tactic|
      | (refine (Pt.same (by assumption) _ (by omega)).trans ?_; congr 1; omega)
      | (rw [v0 j hj]; congr 1; omega) | (rw [v1 j hj]; congr 1; omega) | (rw [v2 j hj]; congr 1; omega) | (rw [v3 j hj]; congr 1; omega)))
 set_option hygiene false in
+/-- `x1`, where `rd`, if it is there, says that the source of a copy may be read. -/
+macro "x1s" : tactic => `(tactic|
+  (refine Run.i ?_ ?_
+   · first | exact trivial | exact Option.some_ne_none _ | (run_ok; nw; first | exact rd _ _ (by omega) (by omega) | omega)
+   run_next
+   nw))
+set_option hygiene false in
 /-- Runs to the next jump, and after each store keeps only what `hP` says of the memory. -/
 macro "xm" : tactic => `(tactic|
-  repeat (x1; try (refine Run.cut (Pt.st hP ?_ ?_ ?_) ?_
-                   · omega
-                   · omega
-                   · src_eq
-                   intro m hP; dsimp only)))
+  repeat (x1s; try (refine Run.cut (Pt.st hP ?_ ?_ ?_) ?_
+                    · omega
+                    · omega
+                    · src_eq
+                    intro m hP; dsimp only)))
 
 /-! ### Copies of a fixed size -/
+/-- The `w` bytes at `S` may be read. -/
+def Rds (W : World) (S w : Nat) : Prop := ∀ x k, S ≤ x → x + k ≤ S + w → Rd W x k
 /-- `n` bytes, from `S` to `D`, and `w` bytes from each can be used. Up to 16 bytes are all loaded before the first store,
 so only a longer copy must not overlap. -/
 structure Cp (W : World) (D S n w : Nat) : Prop where
@@ -161,15 +170,25 @@ structure Cp (W : World) (D S n w : Nat) : Prop where
   hi : D + w ≤ W.hi
   pos : 0 < n
   le : n ≤ w
-  src : (W.lo ≤ S ∧ S + w ≤ W.hi) ∨ (W.slo ≤ S ∧ S + w ≤ W.shi)
+  src : (W.lo ≤ S ∧ S + w ≤ W.hi) ∨ (W.slo ≤ S ∧ S + w ≤ W.shi) ∨ Rds W S w
   off : n ≤ 16 ∨ S + w ≤ D ∨ D + w ≤ S
   top : D + w < 281474976710656 ∧ S + w < 281474976710656
 theorem Cpd.of {W m m' D S n e A} (h : Pt m m' (fun i => m (i - D + S)) D e A) (l : W.lo ≤ D) (l' : e ≤ W.hi)
     (c : ∀ i, D ≤ i → i < D + n → A i) : Cpd W m m' D S n :=
   ⟨fun i hi => (h.new _ (c _ (by omega) (by omega))).trans (congrArg m (by omega)), fun i _ h2 => h.same i (by omega), fun i h1 => h.same i (by omega)⟩
+theorem Cp.rds {W D S n w} (c : Cp W D S n w) : Rds W S w := by
+  intro x k h1 h2
+  rcases c.src with h | h | h
+  · exact .inl (.inl (by omega))
+  · exact .inr (.inl (by omega))
+  · exact h x k h1 h2
 /-- Nothing is copied yet. -/
 theorem Cp.start {W D S n w} (_ : Cp W D S n w) (m : Nat → Byte) :
     Pt m m (fun i => m (i - D + S)) D (D + w) (fun _ => False) := .start
+theorem Same.trans {keep : List R} {s t u : St} (h : Same keep s t) (h' : Same keep t u) : Same keep s u := by
+  induction keep with
+  | nil => trivial
+  | cons r rs ih => exact ⟨h'.1.trans h.1, ih h.2 h'.2⟩
 /-- The code from `l` copies `n` bytes, between `x` and `y`, from `S` to `D`, and goes on at `l'`. `keep` are the registers that it
 leaves alone. -/
 abbrev CopiesTo {Lab : Type} (code : Lab → List (Ln Lab)) (keep : List R) (D S n w : St → Nat) (x y : Nat) (l l' : Lab) : Prop :=
@@ -179,7 +198,8 @@ set_option hygiene false in
 macro "copies" : tactic => `(tactic|
   (intro W Q s c h1 h2 k
    have hP := c.start s.m
-   obtain ⟨lo, hi, n0, nw, src, off, top⟩ := c
+   have rd := c.rds
+   obtain ⟨lo, hi, n0, nw, _, off, top⟩ := c
    dsimp only at *
    cases a <;>
    · uc; xm

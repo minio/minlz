@@ -12,8 +12,9 @@ they are given: not one byte past a buffer.
 
 - **The decoder of plain blocks**, `decodeBlockAsm`. If the block is valid it returns 0 and `dst` holds what the block decodes to.
   If not, it returns 1.
-- **The decoders of plain blocks that use a dictionary** whose content Go has put in front of the output: `decodeBlockDictAsm`, and `decodeBlockDictBookAsm`
-  for blocks that use the phrase book too. What follows the content is then what the block decodes to with that dictionary, and the results are the same.
+- **The decoders of plain blocks that use a dictionary**: `decodeBlockDictAsm`, whose content Go has put in front of the output, `decodeBlockRelocAsm`, which reads
+  the content where it is, and `decodeBlockDictBookAsm` and `decodeBlockRelocBookAsm`, for blocks that use the phrase book too. The output, less the content if that is
+  in front, is then what the block decodes to with that dictionary, and the results are the same.
 - **The 21 encoders of plain blocks**: `encodeFastBlockAsm`, `encodeBlockAsm` and `encodeBetterBlockAsm`, and each of them with
   the suffix `2MB`, `512K`, `64K`, `16K`, `4K` and `1K`. They return 0, or the length of a block that decodes to the input, is not
   larger than it, and has every length in its shortest form. `encoders`, in `Minlz/Encode/All.lean`, has the shortest and longest
@@ -52,8 +53,7 @@ matter most:
 - the older loops for AVX-512, `simdExecAVX512` and those like it. Go code still uses them for
   some blocks with a dictionary, and `simdRunAVX512` for all blocks without one;
 - the other functions that decompress the streams of a SIMD block;
-- most of what is about dictionaries: the decoders that read the content where it is, `decodeBlockRelocAsm` and `decodeBlockRelocBookAsm`, all encoders that use one, and the
-  loops for SIMD blocks with one;
+- most of what is about dictionaries: all encoders that use one, and the loops for SIMD blocks with one;
 - everything about searching.
 
 The Go code around the assembly is not covered either. It reads the header of a block, and writes what the SIMD encoders leave to it.
@@ -91,7 +91,8 @@ A proof is worth no more than the statement it proves. Lean checks everything el
   and `Simd/Count`, in `Simd/Count/Record.lean`, in `Simd/RunAbi.lean`, in `Huffman/Abi.lean`, and, for the Huffman encoder, `Given` and `Leaves` in `Huffman/EncodeAbi.lean` with the calls in `Huffman/Jobs.lean`. They assume that the buffers, the arguments and the stack do not overlap, and that the buffers lie where an
   operating system puts them, ending below 2^48. The decoder's `dst` is shorter than 4 GiB, and neither of its buffers starts in
   the first 20 bytes. With a dictionary, Go has checked that the repeat offset is at least 1, and `Phrases` says what `parseDictPhrases` makes of the phrase book:
-  no entry is longer than 64 bytes, and 64 bytes can be read from the start of each. An encoder of plain blocks gets an empty table and a `dst` at most 3 bytes shorter than its `src`. The SIMD
+  no entry is longer than 64 bytes, and 64 bytes can be read from the start of each. A content in a buffer of its own is apart from `dst` and the stack, and 64 bytes after it can
+  be read: Go keeps `dictPad` bytes there. An encoder of plain blocks gets an empty table and a `dst` at most 3 bytes shorter than its `src`. The SIMD
   loops that do not check the room may read 8 bytes past what they use of each stream, or 64 past the literals, and their output ends at least 64 bytes
   before the end of `dst`; `Sound` says what the Go code has checked before them, and that the numbers it checks are the ones that
   `Counts` describes is not proved. The loops that check it are given slices, and assume that the record's counts are right if it says
@@ -136,7 +137,7 @@ both architectures. What is specific to an architecture is only that its instruc
 | `Minlz/Spec` | What a block means, and what an encoder must give back |
 | `Minlz/Machine.lean`, `Tac.lean`, `Loops.lean`, `Copied.lean` | The small model, and what the proofs about it share |
 | `Minlz/Embed.lean` | Routines that avo writes out in many places: each is proved once, for all of its copies |
-| `Minlz/Decode`, `Minlz/Encode` | Plain blocks. `Encode/Fast`, `Mid` and `Better` are the main loops of the three levels, each for all of its sizes, and `Encode/Level.lean` is what they share |
+| `Minlz/Decode`, `Minlz/Encode` | Plain blocks. The five decoders come from one template and have one proof. avo gives two of them other registers, and `Decode/Roles.lean` says which. `Encode/Fast`, `Mid` and `Better` are the main loops of the three levels, each for all of its sizes, and `Encode/Level.lean` is what they share |
 | `Minlz/Simd` | The loops for SIMD blocks. Each architecture has its own proof, as the loops differ, and `Op.lean`, `Env.lean`, `Abi.lean` and, for the check of the room, `Run.lean` and `RunAbi.lean` are what they share |
 | `Minlz/Simd/AVX512` | The loops for AVX-512, which work out up to 64 operations at once and then copy. Their check of the room is that of the AVX2 loops, and so is its proof |
 | `Minlz/Simd/Count` | The functions that count. AVX2, AVX-512 and NEON have their own loops. `Sums.lean` has the arithmetic on lanes that they share, and `Record.lean` and `Begin.lean` what those that take a chunk's record do |

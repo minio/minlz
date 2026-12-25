@@ -26,7 +26,7 @@ macro "ate_" : tactic => `(tactic|
    simp only [List.length_cons] at h8 L))
 
 theorem remain_copy_1_ok (k : ExactOk dc a W M N) (g : AtE dc W M last t r out s) (hr : r.length ≤ N) (h5 : t.toNat % 4 = 1) :
-    Does dc a W M (dec dc.bk W.size last (t :: r) out) .remain_copy_1 s := by
+    DoesE dc a W M (dec dc.dict W.size last (t :: r) out) .remain_copy_1 s := by
   ate_
   by_cases q : r.length = 0
   · obtain rfl := List.eq_nil_of_length_eq_zero q
@@ -61,9 +61,9 @@ theorem remain_copy_1_ok (k : ExactOk dc a W M N) (g : AtE dc W M last t r out s
         (by simp only [List.length_drop]; omega))
 
 theorem remain_copy_2_ok (k : ExactOk dc a W M N) (g : AtE dc W M last t r out s) (hr : r.length ≤ N) (h5 : t.toNat % 4 = 2) :
-    Does dc a W M (dec dc.bk W.size last (t :: r) out) .remain_copy_2 s := by
+    DoesE dc a W M (dec dc.dict W.size last (t :: r) out) .remain_copy_2 s := by
   ate_
-  have cut : ∀ w, t.toNat / 4 = 60 + w → 0 < w → r.length < 2 + w → dec dc.bk W.size last (t :: r) out = none := by
+  have cut : ∀ w, t.toNat / 4 = 60 + w → 0 < w → r.length < 2 + w → dec dc.dict W.size last (t :: r) out = none := by
     intro w hv w0 c
     match r, c with
     | [], _ => exact c2_nil h5 (by omega) (by simp)
@@ -71,7 +71,7 @@ theorem remain_copy_2_ok (k : ExactOk dc a W M N) (g : AtE dc W M last t r out s
     | b1 :: b2 :: r, c => simp only [List.length_cons] at c; rw [c2_x w h5 (by omega) hv w0 rfl, num_cut (by omega)]; rfl
   have B0 : num' 2 r < 65536 := num'_lt 2 r
   have fin0 : ∀ (u : St), 2 ≤ r.length → t.toNat / 4 < 61 → Same [.ax, .cx, .si, .di, .f0, .f1, .f2, .f3] s u → u.m = s.m → u.r8 = s.r8 + 3 → u.r9 = 64 + num' 2 r →
-      u.dx = 4 + t.toNat / 4 → Does dc a W M (dec dc.bk W.size last (t :: r) out) .remain_copy_short_no_ol u := by
+      u.dx = 4 + t.toNat / 4 → DoesE dc a W M (dec dc.dict W.size last (t :: r) out) .remain_copy_short_no_ol u := by
     intro u c hv e m e8 e9 e12
     obtain ⟨b1, b2, r, rfl⟩ := take2 r c
     · have l1 := b1.isLt; have l2 := b2.isLt
@@ -82,7 +82,7 @@ theorem remain_copy_2_ok (k : ExactOk dc a W M N) (g : AtE dc W M last t r out s
         (by omega) (by omega) (by omega) (by omega)
   have fin : ∀ (w : Nat) (u : St), 0 < w → w ≤ 3 → 2 + w ≤ r.length → t.toNat / 4 = 60 + w → Same [.ax, .cx, .si, .di, .f0, .f1, .f2, .f3] s u → u.m = s.m →
       u.r8 = s.r8 + (3 + w) → u.r9 = 64 + num' 2 r → u.dx = 64 + num' w (r.drop 2) →
-      Does dc a W M (dec dc.bk W.size last (t :: r) out) .remain_copy_exec_long_long u := by
+      DoesE dc a W M (dec dc.dict W.size last (t :: r) out) .remain_copy_exec_long_long u := by
     intro w u w0 w3 c hv e m e8 e9 e12
     obtain ⟨b1, b2, r, rfl⟩ := take2 r (by omega)
     · have l1 := b1.isLt; have l2 := b2.isLt
@@ -132,10 +132,10 @@ theorem remain_copy_2_ok (k : ExactOk dc a W M N) (g : AtE dc W M last t r out s
       exact .jmp (fin 3 _ (by decide) (by decide) (by omega) (by omega) (by same) (by exact rfl) (by om) (by om) (by om))
 
 theorem remain_copy_3_ok (k : ExactOk dc a W M N) (g : AtE dc W M last t r out s) (hr : r.length ≤ N) (h5 : t.toNat % 4 = 3) :
-    Does dc a W M (dec dc.bk W.size last (t :: r) out) .remain_copy_3 s := by
+    DoesE dc a W M (dec dc.dict W.size last (t :: r) out) .remain_copy_3 s := by
   ate_
   by_cases q : r.length < 3
-  · have cut : dec dc.bk W.size last (t :: r) out = none := by
+  · have cut : dec dc.dict W.size last (t :: r) out = none := by
       by_cases c : t.toNat % 8 = 7
       · exact c3_nil c q
       · match r, q with
@@ -164,12 +164,12 @@ theorem remain_copy_3_ok (k : ExactOk dc a W M N) (g : AtE dc W M last t r out s
   have B3 : num' 3 r' < 16777216 := num'_lt 3 _
   obtain ⟨o3, ho3⟩ : ∃ o, o = 65536 + (t.toNat + 256 * b1.toNat + 65536 * b2.toNat + 16777216 * b3.toNat) / 2048 := ⟨_, rfl⟩
   have cut : ∀ w, t.toNat % 8 = 7 → (t.toNat + 256 * b1.toNat) / 32 % 64 = 60 + w → 0 < w → r'.length < w →
-      dec dc.bk W.size last (t :: b1 :: b2 :: b3 :: r') out = none := by
+      dec dc.dict W.size last (t :: b1 :: b2 :: b3 :: r') out = none := by
     intro w h7 hv w0 c
     rw [c3_x w h7 hv w0 rfl ho3, num_cut c]; rfl
   have fin : ∀ (w : Nat) (u : St), 0 < w → w ≤ 3 → w ≤ r'.length → t.toNat % 8 = 7 → (t.toNat + 256 * b1.toNat) / 32 % 64 = 60 + w →
       Same [.ax, .cx, .si, .di, .f0, .f1, .f2, .f3] s u → u.m = s.m → u.r8 = s.r8 + (4 + w) → u.r9 = o3 → u.r10 = t.toNat / 8 % 4 → u.dx = 64 + num' w r' →
-      Does dc a W M (dec dc.bk W.size last (t :: b1 :: b2 :: b3 :: r') out) .remain_copy_fused_long u := by
+      DoesE dc a W M (dec dc.dict W.size last (t :: b1 :: b2 :: b3 :: r') out) .remain_copy_fused_long u := by
     intro w u w0 w3 wr h7 hv e m e8 e9 e10 e12
     have hb := num'_lt w r'
     have hw : 256 ^ w ≤ 16777216 := Nat.pow_le_pow_right (by decide) w3
@@ -184,7 +184,7 @@ theorem remain_copy_3_ok (k : ExactOk dc a W M N) (g : AtE dc W M last t r out s
   have fin2 : 1 + t.toNat / 8 % 4 ≤ (b3 :: r').length → W.lo + out.length + (1 + t.toNat / 8 % 4) ≤ W.hi → ∀ u : St,
       Same keepU { s with r8 := s.r8 + 4 - 1, r10 := s.bx / 2 % 4 + 1, dx := s.bx / 8 % 8 + 4, r9 := le s.m (s.r8 + 4 - 3) 2 } u →
       Cpd W s.m u.m s.si (s.r8 + 4 - 1) (s.bx / 2 % 4 + 1) →
-      Does dc a W M (cpy dc.bk W.size (4 + t.toNat / 32) (64 + b1.toNat + 256 * b2.toNat) ((b3 :: r').drop (1 + t.toNat / 8 % 4))
+      DoesE dc a W M (cpy dc.dict W.size (4 + t.toNat / 32) (64 + b1.toNat + 256 * b2.toNat) ((b3 :: r').drop (1 + t.toNat / 8 % 4))
         (out ++ (b3 :: r').take (1 + t.toNat / 8 % 4))) .remain_copy2_fused_lits_done u := by
     intro q1 q2 u e c
     have c := c.to (S' := s.r8 + 3) (n' := 1 + t.toNat / 8 % 4) (by omega) (by omega)
@@ -234,11 +234,13 @@ theorem remain_copy_3_ok (k : ExactOk dc a W M N) (g : AtE dc W M last t r out s
       have cp : Cp W s.si (s.r8 + 4 - 1) (s.bx / 2 % 4 + 1) (s.bx / 2 % 4 + 1) := ⟨by omega, by omega, by omega, by omega, .inr (by omega), by omega, by omega⟩
       fuse fuse2_3 fuse2_4
 
-theorem remain_copy_ok (k : ExactOk dc a W M N) (g : AtE dc W M last t r out s) (hr : r.length ≤ N) (h5 : t.toNat % 4 ≠ 0) (hd : s.dx = t.toNat % 4) :
-    Does dc a W M (dec dc.bk W.size last (t :: r) out) .remain_copy s := by
+theorem remain_copy_ok (k : ExactOk dc a W M N) (g : AtE dc W M last t r out s) (hr : r.length ≤ N) (h5 : t.toNat % 4 ≠ 0) (hd : s.get (dc.kind.tag a) = t.toNat % 4) :
+    DoesE dc a W M (dec dc.dict W.size last (t :: r) out) .remain_copy s := by
   have G : ∀ z c l, AtE dc W M last t r out { s with zf := z, cf := c, lf := l } := fun _ _ _ => ⟨g.h.same (by same) rfl, g.bx⟩
-  cases a <;>
-  · ud; xs; xj c
+  obtain ⟨⟨kt, kb, kr⟩, ent, fr, cont, cend⟩ := dc
+  cases a <;> cases kr <;>
+  · dsimp only [Kind.tag, St.get] at hd
+    ud; xs; xj c
     · exact remain_copy_1_ok k (G _ _ _) hr (by omega)
     xj c1
     · exact remain_copy_2_ok k (G _ _ _) hr (by omega)

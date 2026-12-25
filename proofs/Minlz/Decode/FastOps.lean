@@ -25,7 +25,7 @@ macro "at_" : tactic => `(tactic|
    simp only [List.length_cons] at h8))
 
 theorem fast_lits_ok (k : FastOk dc a W M N) (g : At dc W M last t r out s) (hr : r.length ≤ N) (h5 : t.toNat % 4 = 0) :
-    Does dc a W M (dec dc.bk W.size last (t :: r) out) .fast_lits s := by
+    Does dc a W M (dec dc.dict W.size last (t :: r) out) .fast_lits s := by
   at_
   have L (j w) (hw : w + j ≤ r.length + 1) : le s.m (s.r8 + j) w = num' w ((t :: r).drop j) :=
     h.ld k.bufs rfl (by simp only [List.length_cons]; omega)
@@ -37,7 +37,7 @@ theorem fast_lits_ok (k : FastOk dc a W M N) (g : At dc W M last t r out s) (hr 
   have B3 : num' 3 r < 16777216 := num'_lt 3 r
   -- After the length: `w` bytes of it.
   have fin : ∀ (w : Nat) (u : St), 0 < w → w ≤ 3 → t.toNat / 8 = 28 + w → Same [.ax, .cx, .si, .di, .r9, .dx, .bx, .r11, .f0, .f1, .f2, .f3] s u → u.m = s.m →
-      u.r8 = s.r8 + (w + 1) → u.r12 = num' w r → Does dc a W M (dec dc.bk W.size last (t :: r) out) .fast_litcopy_long u := by
+      u.r8 = s.r8 + (w + 1) → u.r12 = num' w r → Does dc a W M (dec dc.dict W.size last (t :: r) out) .fast_litcopy_long u := by
     intro w u w0 w3 hv e m e8 e12
     have hb := num'_lt w r
     have hw : 256 ^ w ≤ 16777216 := Nat.pow_le_pow_right (by decide) w3
@@ -65,7 +65,7 @@ theorem fast_lits_ok (k : FastOk dc a W M N) (g : At dc W M last t r out s) (hr 
 /-- The bytes after a tag, where there are at least 6. -/
 theorem fast_copy_1_ok (k : FastOk dc a W M N) (g : At dc W M last t (b1 :: b2 :: b3 :: r) out s) (hr : r.length + 3 ≤ N) (h5 : t.toNat % 4 = 1)
     (h6 : s.r13 = t.toNat + 256 * (b1.toNat + 256 * (b2.toNat + 256 * b3.toNat))) :
-    Does dc a W M (dec dc.bk W.size last (t :: b1 :: b2 :: b3 :: r) out) .fast_copy_1 s := by
+    Does dc a W M (dec dc.dict W.size last (t :: b1 :: b2 :: b3 :: r) out) .fast_copy_1 s := by
   at_
   have l1 := b1.isLt; have l2 := b2.isLt; have l3 := b3.isLt
   have I := fun u j (_ : j ≤ 4) e m e8 e9 => h.adv (t := u) j (1 + t.toNat / 64 + 4 * b1.toNat) (by simp only [List.length_cons]; omega) e8 e9 (by omega) e m
@@ -83,7 +83,7 @@ theorem fast_copy_1_ok (k : FastOk dc a W M N) (g : At dc W M last t (b1 :: b2 :
 
 theorem fast_copy_2_ok (k : FastOk dc a W M N) (g : At dc W M last t (b1 :: b2 :: b3 :: r) out s) (hr : r.length + 3 ≤ N) (h5 : t.toNat % 4 = 2)
     (h6 : s.r13 = t.toNat + 256 * (b1.toNat + 256 * (b2.toNat + 256 * b3.toNat))) :
-    Does dc a W M (dec dc.bk W.size last (t :: b1 :: b2 :: b3 :: r) out) .fast_copy_2 s := by
+    Does dc a W M (dec dc.dict W.size last (t :: b1 :: b2 :: b3 :: r) out) .fast_copy_2 s := by
   at_
   have l1 := b1.isLt; have l2 := b2.isLt; have l3 := b3.isLt
   have L (j w) (hw : w + j ≤ r.length + 4) : le s.m (s.r8 + j) w = num' w ((t :: b1 :: b2 :: b3 :: r).drop j) :=
@@ -97,7 +97,7 @@ theorem fast_copy_2_ok (k : FastOk dc a W M N) (g : At dc W M last t (b1 :: b2 :
   have I := fun u j (_ : j ≤ 6) e m e8 e9 => h.adv (t := u) j (64 + b1.toNat + 256 * b2.toNat) (by simp only [List.length_cons]; omega) e8 e9 (by omega) e m
   have fin : ∀ (w : Nat) (u : St), 0 < w → w ≤ 3 → t.toNat / 4 = 60 + w → Same [.ax, .cx, .si, .di, .dx, .bx, .f0, .f1, .f2, .f3] s u → u.m = s.m →
       u.r8 = s.r8 + (3 + w) → u.r9 = 64 + b1.toNat + 256 * b2.toNat → u.r12 = 64 + num' w (b3 :: r) →
-      Does dc a W M (dec dc.bk W.size last (t :: b1 :: b2 :: b3 :: r) out) .fast_copy_exec_long_long u := by
+      Does dc a W M (dec dc.dict W.size last (t :: b1 :: b2 :: b3 :: r) out) .fast_copy_exec_long_long u := by
     intro w u w0 w3 hv e m e8 e9 e12
     have hb := num'_lt w (b3 :: r)
     have hw : 256 ^ w ≤ 16777216 := Nat.pow_le_pow_right (by decide) w3
@@ -141,7 +141,7 @@ theorem Inv.ask (h : Inv dc W M off r out s) (B : Bufs W) {S j : Nat} (hj : j �
 
 theorem fast_copy_fused_long_ok {j : Nat} (k : FastOk dc a W M N) (h : Inv dc W M off r out s) (f : Fm W s) (hr : r.length ≤ N) (hj : 4 ≤ r.length)
     (hs : s.si + 21 ≤ W.hi) (h10 : s.r10 = j) (j3 : j ≤ 3) (h12 : s.r12 = n) (hn : 64 ≤ n) (nh : n < 33554432) (ho : 64 ≤ off) :
-    Does dc a W M (lits W.size j r out (cpy dc.bk W.size n off)) .fast_copy_fused_long s := by
+    Does dc a W M (lits W.size j r out (cpy dc.dict W.size n off)) .fast_copy_fused_long s := by
   facts; have f1 := f.dx; have f2 := f.bx
   rw [lits_some (by omega) (by omega)]
   cases a <;>
@@ -152,7 +152,7 @@ theorem fast_copy_fused_long_ok {j : Nat} (k : FastOk dc a W M N) (h : Inv dc W 
 
 theorem fast_copy_3_ok (k : FastOk dc a W M N) (g : At dc W M last t (b1 :: b2 :: b3 :: r) out s) (hr : r.length + 3 ≤ N) (h5 : t.toNat % 4 = 3)
     (h6 : s.r13 = t.toNat + 256 * (b1.toNat + 256 * (b2.toNat + 256 * b3.toNat))) :
-    Does dc a W M (dec dc.bk W.size last (t :: b1 :: b2 :: b3 :: r) out) .fast_copy_3 s := by
+    Does dc a W M (dec dc.dict W.size last (t :: b1 :: b2 :: b3 :: r) out) .fast_copy_3 s := by
   at_
   have l1 := b1.isLt; have l2 := b2.isLt; have l3 := b3.isLt
   have L (j w) (hw : w + j ≤ r.length + 4) : le s.m (s.r8 + j) w = num' w ((t :: b1 :: b2 :: b3 :: r).drop j) :=
@@ -166,7 +166,7 @@ theorem fast_copy_3_ok (k : FastOk dc a W M N) (g : At dc W M last t (b1 :: b2 :
   obtain ⟨o3, ho3⟩ : ∃ o, o = 65536 + (t.toNat + 256 * b1.toNat + 65536 * b2.toNat + 16777216 * b3.toNat) / 2048 := ⟨_, rfl⟩
   have fin : ∀ (w : Nat) (u : St), 0 < w → w ≤ 3 → t.toNat % 8 = 7 → (t.toNat + 256 * b1.toNat) / 32 % 64 = 60 + w →
       Same [.ax, .cx, .si, .di, .dx, .bx, .f0, .f1, .f2, .f3] s u → u.m = s.m → u.r8 = s.r8 + (4 + w) → u.r9 = o3 → u.r10 = t.toNat / 8 % 4 → u.r12 = 64 + num' w r →
-      Does dc a W M (dec dc.bk W.size last (t :: b1 :: b2 :: b3 :: r) out) .fast_copy_fused_long u := by
+      Does dc a W M (dec dc.dict W.size last (t :: b1 :: b2 :: b3 :: r) out) .fast_copy_fused_long u := by
     intro w u w0 w3 h7 hv e m e8 e9 e10 e12
     have hb := num'_lt w r
     have hw : 256 ^ w ≤ 16777216 := Nat.pow_le_pow_right (by decide) w3
@@ -201,7 +201,7 @@ theorem fast_copy_3_ok (k : FastOk dc a W M N) (g : At dc W M last t (b1 :: b2 :
         (by same) ⟨f1, f2⟩ (by exact rfl) (by om) (by om) (by om) (by om) (by omega) (by omega)) (by simp only [List.length_drop, List.length_cons]; omega) (by omega) (by omega))
 
 theorem fast_copy_ok (k : FastOk dc a W M N) (g : At dc W M last t r out s) (hr : r.length ≤ N) (h5 : t.toNat % 4 ≠ 0) (h10 : s.r10 = t.toNat % 4) :
-    Does dc a W M (dec dc.bk W.size last (t :: r) out) .fast_copy s := by
+    Does dc a W M (dec dc.dict W.size last (t :: r) out) .fast_copy s := by
   at_
   obtain ⟨b1, b2, b3, b4, b5, b6, r', rfl⟩ := take6 r (by omega)
   have L : le s.m s.r8 4 = t.toNat + 256 * (b1.toNat + 256 * (b2.toNat + 256 * (b3.toNat + 256 * 0))) :=

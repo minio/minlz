@@ -84,7 +84,7 @@ def bits(o):
     n=num(o); k=n.bit_length(); assert k>0 and n==2**k-1,o; return k
 ARG={'dst_base+0(FP)':'dstBase','dst_len+8(FP)':'dstLen','src_base+24(FP)':'srcBase','src_len+32(FP)':'srcLen','tmp+48(FP)':'tmp',
   's0+56(FP)':'s0','r0+64(FP)':'r0'}
-RET=('ret+40(FP)','ret+48(FP)','ret+56(FP)','ret+64(FP)','ret+72(FP)','ret+80(FP)')
+RET=('ret+40(FP)','ret+48(FP)','ret+56(FP)','ret+64(FP)','ret+72(FP)','ret+80(FP)','ret+96(FP)')
 # The stack slots of the encoders. arm64 has most of them in registers, and in the encoders of SIMD blocks two on the stack: the first
 # and the last, which is at 80(RSP) or at 88(RSP).
 SLOT={'(SP)':'.f0','8(SP)':'.f1','16(SP)':'.f2','24(SP)':'.f3','32(SP)':'.f4'}|{f'{40+8*i}(SP)':f'(.g {i})' for i in range(6)}|{'8(RSP)':'.bp','80(RSP)':'(.g 5)','88(RSP)':'(.g 5)'}
@@ -188,7 +188,7 @@ class Amd64(Args):
         if o=='SARQ': return f'.sar {reg(a[1])} {reg(a[1])} {num(a[0])}'
         if o=='TZCNTQ': return f'.ctz {reg(a[1])} {reg(a[0])}'
         if o=='XORQ' and mem(a[0]): return f'.xorm {reg(a[1])} {adr(a[0])}'
-        if o=='SUBQ': return f'.subs {reg(a[1])} {reg(a[1])} {src(a[0])}'
+        if o=='SUBQ': return f'.sub{"" if a[1] in s.slot else "s"} {reg(a[1])} {reg(a[1])} {src(a[0])}'
         if o in('INCQ','INCL'): return f'.inc {z} {reg(a[0])}'
         if o in('DECQ','DECL'): return f'.dec {z} {reg(a[0])}'
         if o in('SHRQ','SHRL'): return f'.shr {z} {reg(a[1])} {reg(a[1])} {num(a[0])}'
@@ -200,7 +200,7 @@ class Amd64(Args):
         if o=='BTL': assert num(a[0])==0; return f'.bt {reg(a[1])}'
         if o=='XORQ' and a[0]!=a[1]: return f'.xor {reg(a[1])} {reg(a[1])} {reg(a[0])}'
         if o in('XORQ','XORL'): assert a[0]==a[1]; return f'.zero {z} {reg(a[0])}'
-        if o[:4]=='CMOV': return f'.csel .{dict(EQ="e",NE="ne",HI="a",CS="b",LT="lt",GE="ge",LE="le",GT="gt")[o[5:]]} {dict(Q=".q",L=".d")[o[4]]} {reg(a[1])} {reg(a[0])} {reg(a[1])}'
+        if o[:4]=='CMOV': return f'.csel .{dict(EQ="e",NE="ne",HI="a",CS="b",LT="lt",GE="ge",LE="le",GT="gt",CC="ae")[o[5:]]} {dict(Q=".q",L=".d")[o[4]]} {reg(a[1])} {reg(a[0])} {reg(a[1])}'
         assert 0,(o,a)
 
 class Avx2(Amd64):

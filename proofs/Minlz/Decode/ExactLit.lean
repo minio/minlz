@@ -13,8 +13,8 @@ theorem bind_none' {α β} {x : Option α} {f : α → Option β} (h : ∀ y, x 
   | some y => exact h y rfl
 
 /-- Without a phrase book every operation appends something, so none fits once `dst` is full. -/
-theorem dec_full {bk size} (hb : bk = none) (h : out.length = size) : dec bk size last (t :: r) out = none := by
-  have c : ∀ n off r, 0 < n → cpy bk size n off r out = none := fun n off r n0 => cpy_none (.inl (by omega))
+theorem dec_full {dt size} (hb : dt.book = none) (h : out.length = size) : dec dt size last (t :: r) out = none := by
+  have c : ∀ n off r, 0 < n → cpy dt size n off r out = none := fun n off r n0 => cpy_none (.inl (by omega))
   rcases (by omega : t.toNat % 8 = 0 ∨ t.toNat % 8 = 4 ∨ t.toNat % 4 = 1 ∨ t.toNat % 4 = 2 ∨ t.toNat % 8 = 3 ∨ t.toNat % 8 = 7)
     with q | q | q | q | q | q
   · rw [dec_lits q]
@@ -33,14 +33,15 @@ theorem dec_full {bk size} (hb : bk = none) (h : out.length = size) : dec bk siz
     · rw [z, lits_zero (by omega)]; exact c _ _ _ n0
     · exact lits_none (.inr (by omega))
 
-theorem remain_end_done_ok (B : Bufs W) (h : Inv dc W M last r out s) (e : W.shi ≤ s.r8 ∨ dc.bk = none ∧ W.hi ≤ s.si) :
-    Does dc a W M (dec dc.bk W.size last r out) .remain_end_done s := by
+theorem remain_end_done_ok (B : Bufs W) (h : Inv dc W M last r out s) (e : W.shi ≤ s.r8 ∨ dc.dict.book = none ∧ W.hi ≤ s.si) :
+    DoesE dc a W M (dec dc.dict W.size last r out) .remain_end_done s := by
   have hsi := h.si; have h8 := h.r8; have hw := h.hi; have hsl := h.slo; have hax := h.ax; have hcx := h.cx
   have hz : W.size = W.hi - W.lo := rfl
   have b1 := B.dst; have b2 := B.src; have b3 := B.hi; have b4 := B.shi
   have ⟨a0, a1, a3, a4⟩ := B.args
+  obtain ⟨⟨kt, kb, kr⟩, ent, fr, cont, cend⟩ := dc
   have nil : r.length = 0 → r = [] := List.eq_nil_of_length_eq_zero
-  cases a <;>
+  cases a <;> cases kr <;>
   · ud; xs; xj c
     · obtain rfl := nil (by omega)
       exact h.none_ (by rw [dec_nil, ite_eq_right (by omega)]) rfl
@@ -53,22 +54,22 @@ theorem remain_end_done_ok (B : Bufs W) (h : Inv dc W M last r out s) (e : W.shi
       rw [dec_nil, ite_eq_left (by omega)]
       exact .ret ⟨h.keep, rfl, h.out⟩
 
-theorem remain_end_copy_ok (B : Bufs W) (h : Inv dc W M last r out s) (e : W.shi ≤ s.r8 ∨ dc.bk = none ∧ W.hi ≤ s.si) :
-    Does dc a W M (dec dc.bk W.size last r out) .remain_end_copy s := by
+theorem remain_end_copy_ok (B : Bufs W) (h : Inv dc W M last r out s) (e : W.shi ≤ s.r8 ∨ dc.dict.book = none ∧ W.hi ≤ s.si) :
+    DoesE dc a W M (dec dc.dict W.size last r out) .remain_end_copy s := by
   cases a <;> (ud; exact .jmp (remain_end_done_ok B h e))
 
 /-- `ExactOk.op`, for one block. -/
 abbrev OpE (dc : Dct) (a : Arch) (W : World) (M : Nat → Byte) (last : Nat) (t : Byte) (r out : Bytes) (s : St) : Prop :=
-  (t.toNat % 4 = 0 → Does dc a W M (dec dc.bk W.size last (t :: r) out) .remain_lits s) ∧
-  (t.toNat % 4 ≠ 0 → s.dx = t.toNat % 4 → Does dc a W M (dec dc.bk W.size last (t :: r) out) .remain_copy s)
+  (t.toNat % 4 = 0 → DoesE dc a W M (dec dc.dict W.size last (t :: r) out) .remain_lits s) ∧
+  (t.toNat % 4 ≠ 0 → s.get (dc.kind.tag a) = t.toNat % 4 → DoesE dc a W M (dec dc.dict W.size last (t :: r) out) .remain_copy s)
 
 theorem remain_loop_ok (B : Bufs W) (h : Inv dc W M last r out s)
     (op : ∀ t r' u, r = t :: r' → Inv dc W M last (t :: r') out u → u.bx = t.toNat / 4 → OpE dc a W M last t r' out u) :
-    Does dc a W M (dec dc.bk W.size last r out) .remain_loop s := by
+    DoesE dc a W M (dec dc.dict W.size last r out) .remain_loop s := by
   have hsi := h.si; have h8 := h.r8; have hax := h.ax; have hcx := h.cx; have b4 := B.shi; have hsl := h.slo
   have ec := fun u e m => remain_end_copy_ok (a := a) B (h.same (t := u) e m)
-  obtain ⟨kd, ent, fr⟩ := dc
-  cases a <;> cases kd <;>
+  obtain ⟨⟨kt, kb, kr⟩, ent, fr, cont, cend⟩ := dc
+  cases a <;> cases kb <;> cases kr <;>
   · ud; xs; xj c
     · exact ec _ (by same) (by exact rfl) (.inl (by om))
     cases r with
@@ -83,10 +84,10 @@ theorem remain_loop_ok (B : Bufs W) (h : Inv dc W M last r out s)
         | (xj c1
            · exact ec _ (by same) (by exact rfl) (.inr ⟨rfl, by om⟩)
            xs; xj c2
-           · exact (q _ (by same) (by exact rfl) (by om)).2 (by omega) (by om)
+           · exact (q _ (by same) (by exact rfl) (by om)).2 (by omega) (by omt)
            · exact .jmp ((q _ (by same) (by exact rfl) (by om)).1 (by omega)))
         | (xj c2
-           · exact (q _ (by same) (by exact rfl) (by om)).2 (by omega) (by om)
+           · exact (q _ (by same) (by exact rfl) (by om)).2 (by omega) (by omt)
            · exact .jmp ((q _ (by same) (by exact rfl) (by om)).1 (by omega)))
 
 /-! ### Literals -/
@@ -104,7 +105,7 @@ theorem GoLE.cp (g : GoLE dc W M last n r out s) (B : Bufs W) : Cp W s.si s.r8 s
   exact ⟨by omega, by omega, by omega, by omega, .inr (by omega), by omega, by omega⟩
 
 theorem remain_litcopy_done_ok (k : ExactOk dc a W M N) (g : GoLE dc W M last n r out s) (hr : r.length ≤ N) (e : Same keepR s s')
-    (c : Cpd W s.m s'.m s.si s.r8 s.dx) : Does dc a W M (dec dc.bk W.size last (r.drop n) (out ++ r.take n)) .remain_litcopy_done s' := by
+    (c : Cpd W s.m s'.m s.si s.r8 s.dx) : DoesE dc a W M (dec dc.dict W.size last (r.drop n) (out ++ r.take n)) .remain_litcopy_done s' := by
   rw [g.dx] at c
   obtain ⟨ax, cx, si, di, r8, r9, dx, fr⟩ := e
   dsimp only [St.get] at *
@@ -114,8 +115,8 @@ theorem remain_litcopy_done_ok (k : ExactOk dc a W M N) (g : GoLE dc W M last n 
   have I : ∀ u : St, Same [.ax, .cx, .r9, .f0, .f1, .f2, .f3] s u → u.m = s'.m → u.r8 = s.r8 + n → u.si = s.si + n → u.di = s.di + n →
       Inv dc W M last (r.drop n) (out ++ r.take n) u := fun u e hm h1 h2 h3 => g.inv.lits k.bufs hn (by omega) c e hm h1 h2 h3
   have ed := fun u e hm h1 h2 h3 => remain_end_done_ok (a := a) k.bufs (I u e hm h1 h2 h3)
-  obtain ⟨kd, ent, fr'⟩ := dc
-  cases a <;> cases kd <;>
+  obtain ⟨⟨kt, kb, kr⟩, ent, fr', cont, cend⟩ := dc
+  cases a <;> cases kb <;> cases kr <;>
   · ud; xs; xj h
     · exact ed _ (by exact ⟨ax, cx, r9, fr⟩) (by exact rfl) (by om) (by om) (by om) (.inl (by om))
     · have I' := I { s' with r8 := s'.r8 + s'.dx, si := s'.si + s'.dx, di := s'.di + s'.dx } ⟨ax, cx, r9, fr⟩ rfl (by om) (by om) (by om)
@@ -128,13 +129,13 @@ theorem remain_litcopy_done_ok (k : ExactOk dc a W M N) (g : GoLE dc W M last n 
            · exact ed _ (by exact ⟨ax, cx, r9, fr⟩) (by exact rfl) (by om) (by om) (by om) (.inr ⟨rfl, by om⟩)
            xs; rw [hb]; xj c'
            · exact (q _ (by exact ⟨ax, cx, r9, fr⟩) (by exact rfl) (by om) (by om) (by om) (by om)).1 (by omega)
-           · exact .jmp ((q _ (by exact ⟨ax, cx, r9, fr⟩) (by exact rfl) (by om) (by om) (by om) (by om)).2 (by omega) (by om)))
+           · exact .jmp ((q _ (by exact ⟨ax, cx, r9, fr⟩) (by exact rfl) (by om) (by om) (by om) (by om)).2 (by omega) (by omt)))
         | (rw [hb]; xj c'
            · exact (q _ (by exact ⟨ax, cx, r9, fr⟩) (by exact rfl) (by om) (by om) (by om) (by om)).1 (by omega)
-           · exact .jmp ((q _ (by exact ⟨ax, cx, r9, fr⟩) (by exact rfl) (by om) (by om) (by om) (by om)).2 (by omega) (by om)))
+           · exact .jmp ((q _ (by exact ⟨ax, cx, r9, fr⟩) (by exact rfl) (by om) (by om) (by om) (by om)).2 (by omega) (by omt)))
 
 theorem remain_lit_long (k : ExactOk dc a W M N) (g : GoLE dc W M last n r out s) (hr : r.length ≤ N) (h1 : 16 < n) (h2 : n ≤ 64) :
-    Does dc a W M (dec dc.bk W.size last (r.drop n) (out ++ r.take n)) .remain_litcopy_short_reduced s := by
+    DoesE dc a W M (dec dc.dict W.size last (r.drop n) (out ++ r.take n)) .remain_litcopy_short_reduced s := by
   have := g.dx
   have cn := g.cp k.bufs
   have fin := fun t e c => remain_litcopy_done_ok (s' := t) k g hr e c
@@ -146,23 +147,23 @@ theorem remain_lit_long (k : ExactOk dc a W M N) (g : GoLE dc W M last n r out s
 /-- Literals of up to 29 bytes, and repeats as short. -/
 theorem remain_lit_0_ok (k : ExactOk dc a W M N) (h : Inv dc W M last (t :: r) out s) (hr : r.length ≤ N) (h3 : s.bx = t.toNat / 4)
     (h4 : s.dx = t.toNat / 8) (h5 : t.toNat % 4 = 0) (h6 : t.toNat / 8 < 29) :
-    Does dc a W M (dec dc.bk W.size last (t :: r) out) .remain_lit_0 s := by
+    DoesE dc a W M (dec dc.dict W.size last (t :: r) out) .remain_lit_0 s := by
   facts; have hdst := k.bufs.dst
   simp only [List.length_cons] at h8
   have I := fun u e m (e8 : u.r8 = s.r8 + 1) e9 => h.adv (t := u) 1 last (by simp only [List.length_cons]; omega) e8 e9 hl e m
-  have hr' := fun u (hk : dc.kind = .book) (c : s.bx % 2 = 1) q1 q2 => remain_repeat_ok (s := u) (last := last) (r := r) (out := out) (b0 := t) hk k q1 hr q2 (by omega) h6
-  have hp := fun (hk : dc.kind ≠ .book) (q : t.toNat % 8 = 4) (ho : out.length ≤ W.size) =>
-    rep_0 (bk := dc.bk) (last := last) (r := r) (n := t.toNat / 8 + 1) q (.inl (Dct.bk_none hk)) ho h6 rfl
+  have hr' := fun u (hk : dc.kind.booked = true) (c : s.bx % 2 = 1) q1 q2 => remain_repeat_ok (s := u) (last := last) (r := r) (out := out) (b0 := t) hk k q1 hr q2 (by omega) h6
+  have hp := fun (hk : dc.kind.booked = false) (q : t.toNat % 8 = 4) (ho : out.length ≤ W.size) =>
+    rep_0 (dt := dc.dict) (last := last) (r := r) (n := t.toNat / 8 + 1) q (.inl (Dct.no_book hk)) ho h6 rfl
   have g : ∀ u : St, t.toNat / 8 + 1 ≤ r.length → W.lo + out.length + (t.toNat / 8 + 1) ≤ W.hi →
       Same [.ax, .cx, .si, .di, .f0, .f1, .f2, .f3] s u → u.m = s.m → u.r8 = s.r8 + 1 → u.r9 = last → u.dx = s.dx + 1 →
       GoLE dc W M last (t.toNat / 8 + 1) r out u := fun u q1 q2 e m e8 e9 d =>
     ⟨I u e m e8 e9, by omega, by omega, q1, q2⟩
-  obtain ⟨kd, ent, fr⟩ := dc
-  cases a <;> cases kd <;>
+  obtain ⟨⟨kt, kb, kr⟩, ent, fr, cont, cend⟩ := dc
+  cases a <;> cases kb <;>
   · ud; xs; xj c
     · first
         | exact hr' _ rfl (by omega) (I _ (by same) rfl rfl h9) (by om)
-        | (rw [hp (by simp) (by omega) (by omega)]
+        | (rw [hp rfl (by omega) (by omega)]
            exact remain_copy_exec_short_ok k ⟨I _ (by same) rfl rfl h9, by om, by omega, by omega⟩ hr (by omega))
     · rw [lit_0 (n := t.toNat / 8 + 1) (by omega) h6 rfl]
       xs; xj c1
@@ -187,8 +188,8 @@ theorem remain_lit_0_ok (k : ExactOk dc a W M N) (h : Inv dc W M last (t :: r) o
 
 /-- From 30 bytes on: `n` literals, or a repeat of `n` bytes. -/
 theorem remain_litcopy_long_ok (k : ExactOk dc a W M N) (h : Inv dc W M last r out s) (hr : r.length ≤ N) (h4 : s.dx + 30 = n) (h5 : n < 33554432) :
-    (s.bx % 2 = 1 → Does dc a W M (cpy dc.bk W.size n last r out) .remain_litcopy_long s) ∧
-    (s.bx % 2 = 0 → Does dc a W M (lits W.size n r out (dec dc.bk W.size last)) .remain_litcopy_long s) := by
+    (s.bx % 2 = 1 → DoesE dc a W M (cpy dc.dict W.size n last r out) .remain_litcopy_long s) ∧
+    (s.bx % 2 = 0 → DoesE dc a W M (lits W.size n r out (dec dc.dict W.size last)) .remain_litcopy_long s) := by
   facts; have hdst := k.bufs.dst
   refine ⟨fun h3 => ?_, fun h3 => ?_⟩
   · cases a <;>
@@ -226,7 +227,7 @@ theorem remain_litcopy_long_ok (k : ExactOk dc a W M N) (h : Inv dc W M last r o
       · xs
         have g := g { s with dx := s.dx + 30 } (by omega) (by omega) (by same) rfl rfl
         have cp := g.cp k.bufs
-        exact .jmp (remain_litcopy_by32 s.m _ _ ⟨cp, rfl⟩ cp.lo cp.hi bhi (by om) .start (Nat.le_refl _) (by om) (by om) (by om)
+        exact .jmp (remain_litcopy_by32 s.m _ _ (.inr ⟨cp, rfl⟩) cp.lo cp.hi bhi (by om) .start (Nat.le_refl _) (by om) (by om) (by om)
           fun t e p => remain_litcopy_done_ok k g hr e (p.cpd cp.lo cp.hi))
 
 /-! ### From the tag -/
@@ -237,7 +238,7 @@ theorem num'_tail (w : Nat) (r : Bytes) : num' (w + 1) r / 256 = num' w (r.drop 
   | cons b r => have := b.isLt; simp only [num', List.drop_succ_cons, List.drop_zero]; omega
 
 theorem remain_lits_ok (k : ExactOk dc a W M N) (h : Inv dc W M last (t :: r) out s) (hr : r.length ≤ N) (h3 : s.bx = t.toNat / 4) (h5 : t.toNat % 4 = 0) :
-    Does dc a W M (dec dc.bk W.size last (t :: r) out) .remain_lits s := by
+    DoesE dc a W M (dec dc.dict W.size last (t :: r) out) .remain_lits s := by
   facts; have hdst := k.bufs.dst; have tl := t.isLt
   simp only [List.length_cons] at h8
   have L (x j w) (hx : x = s.r8 + j) (hw : w + j ≤ r.length + 1) : le s.m x w = num' w ((t :: r).drop j) :=
@@ -245,13 +246,13 @@ theorem remain_lits_ok (k : ExactOk dc a W M N) (h : Inv dc W M last (t :: r) ou
   have L1 : 1 ≤ r.length → le s.m (s.r8 + 2 - 1) 1 = num' 1 r := fun _ => L _ 1 1 (by omega) (by omega)
   have L2 : 2 ≤ r.length → le s.m (s.r8 + 3 - 2) 2 = num' 2 r := fun _ => L _ 1 2 (by omega) (by omega)
   have L3 : 3 ≤ r.length → le s.m (s.r8 + 4 - 4) 4 = t.toNat + 256 * num' 3 r := fun _ => L _ 0 4 (by omega) (by omega)
-  have cut : ∀ w, t.toNat / 8 = 28 + w → 0 < w → r.length < w → dec dc.bk W.size last (t :: r) out = none := by
+  have cut : ∀ w, t.toNat / 8 = 28 + w → 0 < w → r.length < w → dec dc.dict W.size last (t :: r) out = none := by
     intro w hv w0 c
     by_cases e : t.toNat % 8 = 0
     · rw [lit_x w e hv w0, num_cut c]; rfl
     · rw [rep_x w (by omega) (by omega) hv w0, num_cut c]; rfl
   have fin : ∀ (w : Nat) (u : St), 0 < w → w ≤ 3 → w ≤ r.length → t.toNat / 8 = 28 + w → Same [.ax, .cx, .si, .di, .r9, .bx, .f0, .f1, .f2, .f3] s u → u.m = s.m →
-      u.r8 = s.r8 + (w + 1) → u.dx = num' w r → Does dc a W M (dec dc.bk W.size last (t :: r) out) .remain_litcopy_long u := by
+      u.r8 = s.r8 + (w + 1) → u.dx = num' w r → DoesE dc a W M (dec dc.dict W.size last (t :: r) out) .remain_litcopy_long u := by
     intro w u w0 w3 wr hv e m e8 e12
     have hb := num'_lt w r
     have hw : 256 ^ w ≤ 16777216 := Nat.pow_le_pow_right (by decide) w3

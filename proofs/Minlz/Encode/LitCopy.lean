@@ -44,10 +44,6 @@ structure Mid (keep : List R) (W : World) (S n : Nat) (s t : St) (hs : Bytes) : 
   cx : t.cx = s.cx + hs.length
   wr : Wrote W s.m t.m s.cx hs
   eq : litB n = hs
-theorem _root_.Minlz.Asm.Same.trans {keep : List R} {s t u : St} (h : Same keep s t) (h' : Same keep t u) : Same keep s u := by
-  induction keep with
-  | nil => trivial
-  | cons r rs ih => exact ⟨h'.1.trans h.1, ih h.2 h'.2⟩
 theorem Mid.hl {keep : List R} {S n w x : Nat} {s t : St} {hs : Bytes} (h : Mid keep W S n s t hs) (l : Lits W S s.cx n w x) : hs.length ≤ x := by
   have := l.head; rw [h.eq] at this; exact this.1
 theorem Mid.ends {keep : List R} {S n w x : Nat} {s t u : St} {hs : Bytes} (h : Mid keep W S n s t hs) (l : Lits W S s.cx n w x)
@@ -65,7 +61,8 @@ macro "moves" b:ident : tactic => `(tactic|
   (intro W Q s c h1 h2 k
    cases a <;> dsimp only [$b:ident, St.get] at * <;> rcases hC with hC | hC <;> (try exact hC.elim) <;> rw [hC] <;>
    · have hP := c.start s.m
-     obtain ⟨lo, hi, n0, nw, src, off, top⟩ := c
+     have rd := c.rds
+     obtain ⟨lo, hi, n0, nw, _, off, top⟩ := c
      uc; xm
      refine .jmp (k _ (by same) (Cpd.of hP lo hi fun i a b => ?_))
      omega))
@@ -85,7 +82,8 @@ macro "by16" j:term : tactic => `(tactic|
    generalize hj : $j s = j
    induction j using Nat.strongRecOn generalizing s with
    | _ j ih =>
-   have ⟨lo, hi, n0, nw, src, off, top⟩ := c
+   have rd := c.rds
+   have ⟨lo, hi, n0, nw, _, off, top⟩ := c
    dsimp only at *
    rw [hC]; uc; xg apart; xj h
    · refine ih _ ?_ _ c h1 (hP.to ?_) ?_ ?_ ?_ ?_ h6 k rfl <;> om

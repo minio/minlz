@@ -1,5 +1,5 @@
 import Minlz.Loops
-import Minlz.Decode.Code
+import Minlz.Decode.Roles
 import Minlz.Decode.Spec
 /-! What the proofs about blocks of the decoder share. A theorem here is about both architectures, and its proof runs the code of each. -/
 namespace Minlz.Decode
@@ -17,19 +17,22 @@ theorem _root_.Minlz.Asm.Cpd.mtd {W m m' D off n} (h : Cpd W m m' D (D - off) n)
     have := h.new (i - D) (by omega)
     rw [show D + (i - D) = i by omega] at this; rw [this]; congr 1; omega
 
-/-- What a proof is about: which decoder, the entries of the phrase book if it uses one, and a state whose slots the code leaves as they are. That
-decoder has the address of the phrase book, and of the directory of its entries, in two of them. -/
+/-- What a proof is about: which decoder; the entries of the phrase book, if it uses one; a state whose slots the code leaves as they are; and the content of the
+dictionary with the address where it ends, if it is in a buffer of its own. -/
 structure Dct where
   kind : Kind
   ent : Block.Book
   fr : St
-def Dct.bk (dc : Dct) : Option Block.Book := match dc.kind with | .book => some dc.ent | _ => none
-theorem Dct.bk_none {dc : Dct} (h : dc.kind ≠ .book) : dc.bk = none := by unfold bk; split <;> first | contradiction | rfl
-theorem Dct.bk_some {dc : Dct} (h : dc.kind = .book) : dc.bk = some dc.ent := by unfold bk; rw [h]
-theorem _root_.Minlz.Asm.Same.trans {l : List R} {s t u : St} (h : Same l s t) (h' : Same l t u) : Same l s u := by
-  induction l with
-  | nil => trivial
-  | cons r l ih => exact ⟨h'.1.trans h.1, ih h.2 h'.2⟩
+  cont : Bytes
+  cend : Nat
+/-- What the block can use. -/
+def Dct.dict (dc : Dct) : Dict := ⟨match dc.kind.booked with | true => some dc.ent | false => none, match dc.kind.rel with | true => dc.cont | false => []⟩
+theorem Dct.no_book {dc : Dct} (h : dc.kind.booked = false) : dc.dict.book = none := by unfold dict; rw [h]
+theorem Dct.has_book {dc : Dct} (h : dc.kind.booked = true) : dc.dict.book = some dc.ent := by unfold dict; rw [h]
+theorem Dct.no_cont {dc : Dct} (h : dc.kind.rel = false) : dc.dict.cont.length = 0 := by unfold dict; rw [h]; rfl
+theorem Dct.has_cont {dc : Dct} (h : dc.kind.rel = true) : dc.dict.cont = dc.cont := by unfold dict; rw [h]
+/-- Where the exact loop has the lowest two bits of a tag. -/
+def Kind.tag (k : Kind) : Arch → R | .amd64 => .dx | .arm64 => match k.rel with | true => .f4 | false => .dx
 
 /-- What a copy in the fast loop leaves alone. For literals `r10` is free. -/
 abbrev keepL : List R := [.ax, .cx, .dx, .bx, .si, .di, .r8, .r9, .r12, .f0, .f1, .f2, .f3]
@@ -39,5 +42,5 @@ abbrev keepR : List R := [.ax, .cx, .si, .di, .r8, .r9, .dx, .f0, .f1, .f2, .f3]
 abbrev keepU : List R := [.ax, .cx, .si, .di, .r8, .r9, .dx, .r10, .f0, .f1, .f2, .f3]
 abbrev keepP : List R := [.ax, .cx, .si, .di, .r8, .r9, .dx, .bx, .r10, .r11, .f0, .f1, .f2, .f3]
 /-- The same for the decoder, which copies to where `si` points. -/
-abbrev Copies (kd : Kind) (a : Arch) (keep : List R) (S n w : St → Nat) (x y : Nat) (l l' : Lab) : Prop := CopiesTo (code kd a) keep (·.si) S n w x y l l'
+abbrev Copies (v : Loop) (kd : Kind) (a : Arch) (keep : List R) (S n w : St → Nat) (x y : Nat) (l l' : Lab) : Prop := CopiesTo (code v kd a) keep (·.si) S n w x y l l'
 end Minlz.Decode

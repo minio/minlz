@@ -21,8 +21,9 @@ macro "aligned" d:term "," n:term "," ix:term : tactic => `(tactic|
    generalize hj : $n s + 32 - $ix s = j
    induction j using Nat.strongRecOn generalizing s A with
    | _ j ih =>
-   have ⟨lo, hi, n0, nw, src, off, top⟩ := c
-   dsimp only at hj
+   have rd := c.rds
+   have ⟨lo, hi, n0, nw, _, off, top⟩ := c
+   dsimp only at hj rd
    (try rw [hC]); uc; xm; xj h
    · refine ih _ ?_ _ _ c h1 hP (fun i a b => ?_) ?_ ?_ ?_ v0 v1 v2 v3 k rfl <;> dsimp only at * <;> try omega
      by_cases e : i + 32 < $d s + $ix s <;> dsimp only at e
@@ -73,12 +74,12 @@ macro "part" : tactic => `(tactic|
 set_option hygiene false in
 /-- Runs to the next jump, and after each store keeps only what `hP` says of the memory. `v` proves the bytes stored. -/
 macro "xg" v:tactic : tactic => `(tactic|
-  repeat (x1; try (refine Run.cutg (Ag.st hP ?_ ?_ ?_ ?_) ?_
-                   · omega
-                   · omega
-                   · omega
-                   · intro j hj; part; $v
-                   intro m hP; dsimp only)))
+  repeat (x1s; try (refine Run.cutg (Ag.st hP ?_ ?_ ?_ ?_) ?_
+                    · omega
+                    · omega
+                    · omega
+                    · intro j hj; part; $v
+                    intro m hP; dsimp only)))
 /-- The source is apart from where the copy goes. -/
 macro "apart" : tactic => `(tactic| (refine (Ag.same (by assumption) _ (by omega)).trans ?_; congr 1; omega))
 end Minlz.Asm

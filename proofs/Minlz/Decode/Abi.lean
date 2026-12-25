@@ -38,21 +38,27 @@ structure Done (mem mem' : Mem) (P dst src : Addr) (dlen slen : Nat) : Prop wher
   frame : ∀ x : Addr, ¬ (⟨dst, dlen⟩ : Region).Contains x 1 → ¬ (⟨P + 48, 8⟩ : Region).Contains x 1 → mem' x = mem x
 
 /-! ### With a dictionary -/
-/-- The arguments of a decoder that uses a dictionary, whose content is at the start of `dst`. -/
+/-- The arguments of a decoder that uses a dictionary. -/
 structure Call where
-  /-- `dst`, the block, the phrase book, and the directory of its entries. -/
-  (dst src book dir : Addr)
-  /-- The sizes of `dst` with the content, of the block, and of the content; the offset for a repeat at the start; and the size of the phrase book
-  with the 64 bytes that follow it. -/
+  /-- `dst`, the block, the phrase book, the directory of its entries, and the content of the dictionary, for a decoder that has that in a buffer of
+  its own. For the others the content is at the start of `dst`. -/
+  (dst src book dir cont : Addr)
+  /-- The sizes of `dst`, of the block, and of the content; the offset for a repeat at the start; and the size of the phrase book with the 64 bytes
+  that follow it. -/
   (dlen slen d0 last blen : Nat)
   /-- The entries of the phrase book. -/
   ent : Block.Book
 
 /-- How many bytes the arguments take, and where the result is. -/
-def Kind.args : Kind → Nat | .plain => 40 | .dict => 64 | .book => 80
-def Kind.ret : Kind → Nat | .plain => 48 | .dict => 64 | .book => 80
+def Kind.args (k : Kind) : Nat := match k.rel, k.booked, k.dict with | true, true, _ => 96 | true, false, _ => 80 | false, true, _ => 80 | false, false, true => 64 | false, false, false => 40
+def Kind.ret (k : Kind) : Nat := match k.rel, k.booked, k.dict with | true, true, _ => 96 | true, false, _ => 80 | false, true, _ => 80 | false, false, true => 64 | false, false, false => 48
+theorem Kind.sizes (k : Kind) : k.args ≤ k.ret ∧ k.ret ≤ 96 ∧ (k.rel = true → 80 ≤ k.ret) ∧ (k ≠ .plain → 64 ≤ k.ret) ∧ (k.booked = true → (if k.rel then 96 else 80) ≤ k.ret) := by
+  obtain ⟨d, b, r⟩ := k; cases d <;> cases b <;> cases r <;> decide
 /-- The phrase book, for a block of type 5. -/
-def Kind.uses (k : Kind) (ent : Block.Book) : Option Block.Book := match k with | .book => some ent | _ => none
+def Kind.uses (k : Kind) (ent : Block.Book) : Option Block.Book := match k.booked with | true => some ent | false => none
+/-- Where the content is, and how much of `dst` it takes. -/
+def Kind.from' (k : Kind) (c : Call) : Addr := match k.rel with | true => c.cont | false => c.dst
+def Kind.skip (k : Kind) (c : Call) : Nat := match k.rel with | true => 0 | false => c.d0
 
 /-- What Go's `parseDictPhrases` makes: for each number, the directory has where the entry begins and, in the top byte, its length, which is at most 64. The
 entry is there in the phrase book, and 64 bytes from where it begins are. -/
@@ -60,10 +66,11 @@ def Phrases (mem : Mem) (c : Call) : Prop :=
   ∀ e, e < 65536 → ∃ o, (mem.readW (c.dir + BitVec.ofNat 64 (4 * e)) 32).toNat = o + 2 ^ 24 * (c.ent e).length ∧ (c.ent e).length ≤ 64 ∧ o < 2 ^ 24 ∧
     o + 64 ≤ c.blen ∧ bytes mem (c.book + BitVec.ofNat 64 o) (c.ent e).length = c.ent e
 
-/-- What a decoder is given at its first instruction after Go's prologue, `k` says which. Its arguments are at `P`. It may read the block, its arguments and
-the phrase book, may read and write `dst`, its result and its own frame, `fr`, which is in the `low` bytes below `P`, and may touch nothing else. -/
+/-- What a decoder is given at its first instruction after Go's prologue, `k` says which. Its arguments are at `P`. It may read the block, its arguments,
+the phrase book, and the content in a buffer of its own with the 64 bytes after it; may read and write `dst`, its result and its own frame, `fr`, which is in the
+`low` bytes below `P`; and may touch nothing else. -/
 structure Given (k : Kind) (mem : Mem) (rd wr fr : List Region) (low : Nat) (P : Addr) (c : Call) : Prop where
-  rd : rd = [⟨c.src, c.slen⟩, ⟨P, k.args⟩] ++ if k = .book then [⟨c.dir, 262144⟩, ⟨c.book, c.blen⟩] else []
+  rd : rd = [⟨c.src, c.slen⟩, ⟨P, k.args⟩] ++ (if k.booked then [⟨c.dir, 262144⟩, ⟨c.book, c.blen⟩] else []) ++ if k.rel then [⟨c.cont, c.d0 + 64⟩] else []
   wr : wr = [⟨c.dst, c.dlen⟩, ⟨P + BitVec.ofNat 64 k.ret, 8⟩] ++ fr
   a0 : mem.readW P 64 = c.dst
   a8 : mem.readW (P + 8) 64 = BitVec.ofNat 64 c.dlen
@@ -71,44 +78,51 @@ structure Given (k : Kind) (mem : Mem) (rd wr fr : List Region) (low : Nat) (P :
   a32 : mem.readW (P + 32) 64 = BitVec.ofNat 64 c.slen
   /-- Without a dictionary there is no content, and the offset for a repeat is 1. -/
   plain : k = .plain → c.d0 = 0 ∧ c.last = 1
-  dict : k ≠ .plain → mem.readW (P + 48) 64 = BitVec.ofNat 64 c.d0 ∧ mem.readW (P + 56) 64 = BitVec.ofNat 64 c.last
-  book : k = .book → mem.readW (P + 64) 64 = c.book ∧ mem.readW (P + 72) 64 = c.dir ∧ Phrases mem c
-  d0 : c.d0 ≤ c.dlen
+  dict : k ≠ .plain → k.rel = false → mem.readW (P + 48) 64 = BitVec.ofNat 64 c.d0 ∧ mem.readW (P + 56) 64 = BitVec.ofNat 64 c.last
+  cont : k.rel = true → mem.readW (P + 48) 64 = c.cont ∧ mem.readW (P + 56) 64 = BitVec.ofNat 64 c.d0 ∧ mem.readW (P + 72) 64 = BitVec.ofNat 64 c.last
+  book : k.booked = true → mem.readW (P + if k.rel then 80 else 64) 64 = c.book ∧ mem.readW (P + if k.rel then 88 else 72) 64 = c.dir ∧ Phrases mem c
+  d0 : k.rel = false → c.d0 ≤ c.dlen
   last : 0 < c.last ∧ c.last < 2 ^ 32
   /-- User addresses, and none in the first 20 bytes. -/
   dlo : 20 ≤ c.dst.toNat
   slo : 20 ≤ c.src.toNat
   dhi : c.dst.toNat + c.dlen < 2 ^ 48
   shi : c.src.toNat + c.slen < 2 ^ 48
-  bhi : k = .book → c.dir.toNat + 262144 < 2 ^ 48 ∧ c.book.toNat + c.blen < 2 ^ 48
+  bhi : k.booked = true → c.dir.toNat + 262144 < 2 ^ 48 ∧ c.book.toNat + c.blen < 2 ^ 48
+  chi : k.rel = true → c.cont.toNat + c.d0 + 64 < 2 ^ 48
   phi : P.toNat + k.ret + 8 < 2 ^ 63
   plo : low ≤ P.toNat
   len : c.dlen < 2 ^ 32
   /-- `dst`, and the stack from the frame to the result, are apart from each other and from what is read. -/
   apart : c.dst.toNat + c.dlen ≤ c.src.toNat ∨ c.src.toNat + c.slen ≤ c.dst.toNat
-  apartB : k = .book → (c.dst.toNat + c.dlen ≤ c.dir.toNat ∨ c.dir.toNat + 262144 ≤ c.dst.toNat) ∧ (c.dst.toNat + c.dlen ≤ c.book.toNat ∨ c.book.toNat + c.blen ≤ c.dst.toNat)
+  apartB : k.booked = true → (c.dst.toNat + c.dlen ≤ c.dir.toNat ∨ c.dir.toNat + 262144 ≤ c.dst.toNat) ∧ (c.dst.toNat + c.dlen ≤ c.book.toNat ∨ c.book.toNat + c.blen ≤ c.dst.toNat)
+  apartC : k.rel = true → c.dst.toNat + c.dlen ≤ c.cont.toNat ∨ c.cont.toNat + c.d0 + 64 ≤ c.dst.toNat
   apartD : c.dst.toNat + c.dlen + low ≤ P.toNat ∨ P.toNat + k.ret + 8 ≤ c.dst.toNat
   apartS : c.src.toNat + c.slen + low ≤ P.toNat ∨ P.toNat + k.ret + 8 ≤ c.src.toNat
-  apartP : k = .book → (c.dir.toNat + 262144 + low ≤ P.toNat ∨ P.toNat + k.ret + 8 ≤ c.dir.toNat) ∧ (c.book.toNat + c.blen + low ≤ P.toNat ∨ P.toNat + k.ret + 8 ≤ c.book.toNat)
+  apartP : k.booked = true → (c.dir.toNat + 262144 + low ≤ P.toNat ∨ P.toNat + k.ret + 8 ≤ c.dir.toNat) ∧ (c.book.toNat + c.blen + low ≤ P.toNat ∨ P.toNat + k.ret + 8 ≤ c.book.toNat)
+  apartQ : k.rel = true → c.cont.toNat + c.d0 + 64 + low ≤ P.toNat ∨ P.toNat + k.ret + 8 ≤ c.cont.toNat
 
 /-- What holds when it returns. -/
 structure Did (k : Kind) (mem mem' : Mem) (wr : List Region) (P : Addr) (c : Call) : Prop where
-  /-- The result is 0 and what follows the content in `dst` is what the block decodes to, or the result is 1. -/
-  result : match Block.dictDecode (k.uses c.ent) (bytes mem c.dst c.d0) c.last (c.dlen - c.d0) (bytes mem c.src c.slen) with
-    | some out => mem'.readW (P + BitVec.ofNat 64 k.ret) 64 = 0 ∧ bytes mem' (c.dst + BitVec.ofNat 64 c.d0) (c.dlen - c.d0) = out
+  /-- The result is 0 and `dst`, from where the content ends if it is there, is what the block decodes to, or the result is 1. -/
+  result : match Block.dictDecode (k.uses c.ent) (bytes mem (k.from' c) c.d0) c.last (c.dlen - k.skip c) (bytes mem c.src c.slen) with
+    | some out => mem'.readW (P + BitVec.ofNat 64 k.ret) 64 = 0 ∧ bytes mem' (c.dst + BitVec.ofNat 64 (k.skip c)) (c.dlen - k.skip c) = out
     | none => mem'.readW (P + BitVec.ofNat 64 k.ret) 64 = 1
   /-- Nothing has changed but what it may write. -/
   frame : ∀ x : Addr, ¬ InRegions wr x 1 → mem' x = mem x
 
-theorem dec_dict {bk : Option Block.Book} {cont src : Bytes} {last size : Nat} :
-    Block.dictDecode bk cont last size src = (dec bk (cont.length + size) last src cont).map (·.drop cont.length) := by
-  simp only [Block.dictDecode, dec, Option.map_bind]
-  congr 1; funext out; simp only [Function.comp]; split <;> rfl
-theorem dec_length {bk : Option Block.Book} {last size : Nat} {r out o : Bytes} (h : dec bk size last r out = some o) : o.length = size := by
-  rw [dec, Option.bind_eq_some_iff] at h
+/-- What the block can use, for the proof. -/
+def Kind.dt (k : Kind) (ent : Block.Book) (cont : Bytes) : Dict := ⟨k.uses ent, match k.rel with | true => cont | false => []⟩
+theorem dec_dict {k : Kind} {ent : Block.Book} {cont src : Bytes} {last size : Nat} :
+    Block.dictDecode (k.uses ent) cont last size src = (dec (k.dt ent cont) ((k.before cont).length + size) last src (k.before cont)).map (·.drop (k.before cont).length) := by
+  unfold Kind.dt Kind.before
+  cases k.rel <;> simp only [Block.dictDecode, dec, rest, Option.map_bind, List.length_nil, List.nil_append, List.append_nil, Nat.zero_add, List.drop_zero] <;>
+    (congr 1; funext out; simp only [Function.comp]; split <;> rfl)
+theorem dec_length {dt : Dict} {last size : Nat} {r out o : Bytes} (h : dec dt size last r out = some o) : o.length = size := by
+  rw [dec, rest, Option.bind_eq_some_iff] at h
   obtain ⟨o', _, h⟩ := h
   split at h
-  · next c => cases h; exact c
+  · next c => cases h; rw [List.length_drop]; omega
   · cases h
 
 /-- A decoder's use of the stack: the arguments are `sp` bytes above the stack pointer, and it has `slots` slots of 8 bytes. -/
@@ -116,25 +130,29 @@ theorem dec_length {bk : Option Block.Book} {last size : Nat} {r out o : Bytes} 
 /-- The world of the proof's machine. -/
 def world (k : Kind) (mem : Mem) (P : Addr) (c : Call) : World :=
   { lo := c.dst.toNat, hi := c.dst.toNat + c.dlen, slo := c.src.toNat, shi := c.src.toNat + c.slen
-    ro := fun x w => k = .book ∧ ((c.dir.toNat ≤ x ∧ x + w ≤ c.dir.toNat + 262144) ∨ (c.book.toNat ≤ x ∧ x + w ≤ c.book.toNat + c.blen))
+    ro := fun x w => (k.booked = true ∧ ((c.dir.toNat ≤ x ∧ x + w ≤ c.dir.toNat + 262144) ∨ (c.book.toNat ≤ x ∧ x + w ≤ c.book.toNat + c.blen))) ∨
+      (k.rel = true ∧ c.cont.toNat ≤ x ∧ x + w ≤ c.cont.toNat + c.d0 + 64)
     args := fun i => le (flat mem) (P.toNat + 8 * i) 8 }
 
 variable {k : Kind} {P : Addr} {c : Call} {low sp slots : Nat}
 theorem Given.fixed (p : Given k mem rd wr fr low P c) (hsp : 8 ≤ sp ∧ sp ≤ 4096 ∧ sp % 8 = 0) (hs : 8 * slots ≤ low) (hl : Lay.low (lay k sp slots) = low)
     (hf : 0 < slots → ⟨P - BitVec.ofNat 64 low, 8 * slots⟩ ∈ fr) : Fixed (world k mem P c) (lay k sp slots) P.toNat rd wr := by
-  have ar : k.args ≤ k.ret ∧ k.ret ≤ 80 := by cases k <;> decide
+  have ar := k.sizes
   have dhi := p.dhi; have shi := p.shi; have phi := p.phi; have plo := p.plo; have := p.apartD; have := p.apartS
   refine ⟨⟨by dsimp only; omega, by dsimp only; omega, by rw [hl]; exact hs, hsp, .inl rfl, Nat.zero_le _⟩, ⟨dhi, shi, by simp [world]⟩, by dsimp only; omega, by rw [hl]; exact plo,
     fun _ => by rw [p.rd]; simp [world], by rw [p.rd]; simp, by rw [p.wr]; simp [world], fun h => absurd h (Nat.lt_irrefl 0), fun _ => ?_, fun h => ?_,
     by rw [hl]; simp only [world]; omega, by rw [hl]; simp only [world]; omega, fun h => absurd h (Nat.lt_irrefl 0), ?_, fun h => absurd h (Nat.lt_irrefl 0), fun h => absurd h (by simp), rfl⟩
   · rw [show BitVec.ofNat 64 (P.toNat + (lay k sp slots).ret) = P + BitVec.ofNat 64 k.ret by dsimp only; bv_omega, p.wr]; simp
   · rw [hl, show BitVec.ofNat 64 (P.toNat - low) = P - BitVec.ofNat 64 low by bv_omega, p.wr]; exact List.mem_append_right _ (hf h)
-  · rintro x w ⟨hk, h⟩ hw
-    have ⟨b1, b2⟩ := p.bhi hk; have ⟨b3, b4⟩ := p.apartP hk
-    rw [p.rd, ite_eq_left hk, hl]; dsimp only
-    rcases h with h | h
-    · exact ⟨⟨⟨c.dir, 262144⟩, by simp, by simp only [Region.Contains]; bv_omega⟩, by omega, by omega⟩
-    · exact ⟨⟨⟨c.book, c.blen⟩, by simp, by simp only [Region.Contains]; bv_omega⟩, by omega, by omega⟩
+  · rintro x w (⟨hk, h⟩ | ⟨hk, h⟩) hw
+    · have ⟨b1, b2⟩ := p.bhi hk; have ⟨b3, b4⟩ := p.apartP hk
+      rw [p.rd, hl]; dsimp only
+      rcases h with h | h
+      · exact ⟨⟨⟨c.dir, 262144⟩, by simp [hk], by simp only [Region.Contains]; bv_omega⟩, by omega, by omega⟩
+      · exact ⟨⟨⟨c.book, c.blen⟩, by simp [hk], by simp only [Region.Contains]; bv_omega⟩, by omega, by omega⟩
+    · have b1 := p.chi hk; have b2 := p.apartQ hk
+      rw [p.rd, hl]; dsimp only
+      exact ⟨⟨⟨c.cont, c.d0 + 64⟩, by simp [hk], by simp only [Region.Contains]; bv_omega⟩, by omega, by omega⟩
 
 theorem Given.mrel (_ : Given k mem rd wr fr low P c) (hl : Lay.low (lay k sp slots) = low) :
     MRel (world k mem P c) (lay k sp slots) P.toNat mem (flat mem) ((mem.read (BitVec.ofNat 64 (P.toNat + k.ret)) 8).toNat)
@@ -152,22 +170,38 @@ theorem Given.bufs (p : Given k mem rd wr fr low P c) : Bufs (world k mem P c) :
   · exact flat_arg p.a24 (by bv_omega) rfl
   · exact flat_arg p.a32 (by bv_omega) (by rw [BitVec.toNat_ofNat]; omega)
 
-theorem Given.start (p : Given k mem rd wr fr low P c) (a : Arch) : Start k c.ent a (world k mem P c) (flat mem) c.last (bytes mem c.dst c.d0) := by
-  have phi := p.phi; have dhi := p.dhi; have d0 := p.d0; have la := p.last
-  refine ⟨la, by rw [bytes_length]; simp only [world]; omega, fun i hi => ?_, fun h => by rw [bytes_length]; exact p.plain h, fun h => ?_, fun h fr e1 e2 => ?_⟩
-  · rw [bytes_length] at hi; rw [bytes_getD hi]; simp [flat, world, BitVec.ofNat_add]
-  · obtain ⟨a1, a2⟩ := p.dict h
-    have : 64 ≤ k.ret := by cases k <;> first | exact absurd rfl h | decide
+theorem Given.start (p : Given k mem rd wr fr low P c) (a : Arch) :
+    Start k c.ent a (world k mem P c) (flat mem) c.last (bytes mem (k.from' c) c.d0) (c.cont.toNat + c.d0) := by
+  have phi := p.phi; have dhi := p.dhi; have d0 := p.d0; have la := p.last; have ⟨_, _, s1, s2, s3⟩ := k.sizes
+  refine ⟨la, fun h => by rw [bytes_length]; have := d0 h; simp only [world]; omega, fun h i hi => ?_, fun h => by rw [bytes_length]; exact p.plain h, fun h hr => ?_, fun h => ?_,
+    fun h fr e1 e2 => ?_, fun h fr e1 e2 => ?_⟩
+  · rw [bytes_length] at hi; rw [bytes_getD hi]; unfold Kind.from'; rw [h]; simp [flat, world, BitVec.ofNat_add]
+  · obtain ⟨a1, a2⟩ := p.dict h hr
+    have := s2 h; have := d0 hr
     rw [bytes_length]
     exact ⟨flat_arg a1 (by bv_omega) (by rw [BitVec.toNat_ofNat]; omega), flat_arg a2 (by bv_omega) (by rw [BitVec.toNat_ofNat]; omega)⟩
+  · obtain ⟨a1, a2, a3⟩ := p.cont h
+    have := s1 h; have := p.chi h
+    have a1 : (world k mem P c).args 6 = c.cont.toNat := flat_arg a1 (by bv_omega) rfl
+    rw [bytes_length, a1]
+    exact ⟨rfl, flat_arg a2 (by bv_omega) (by rw [BitVec.toNat_ofNat]; omega), flat_arg a3 (by bv_omega) (by rw [BitVec.toNat_ofNat]; omega), by omega⟩
+  · have b1 := p.chi h; have b2 := p.apartC h
+    rw [bytes_length] at e1
+    refine ⟨by rw [bytes_length]; dsimp only; omega, fun x w h1 h2 => ?_, fun i hi => ?_, ?_, by dsimp only; omega, by rw [bytes_length]; exact e1, e2⟩
+    · rw [bytes_length] at h1 h2; dsimp only at h1 h2
+      exact .inr (.inr (.inr ⟨h, by omega, by omega⟩))
+    · dsimp only at hi ⊢
+      rw [bytes_length] at hi ⊢; rw [bytes_getD hi, Nat.add_sub_cancel]; unfold Kind.from'; rw [h]; simp [flat, BitVec.ofNat_add]
+    · rw [bytes_length]; simp only [world]; omega
   · obtain ⟨a1, a2, ph⟩ := p.book h
     obtain ⟨b1, b2⟩ := p.bhi h; obtain ⟨b3, b4⟩ := p.apartB h
-    have : k.ret = 80 := by rw [h]; rfl
-    have a1 : (world k mem P c).args 8 = c.book.toNat := flat_arg a1 (by bv_omega) rfl
-    have a2 : (world k mem P c).args 9 = c.dir.toNat := flat_arg a2 (by bv_omega) rfl
+    have := s3 h
+    have ⟨a1, a2⟩ : (world k mem P c).args (if k.rel then 10 else 8) = c.book.toNat ∧ (world k mem P c).args (if k.rel then 11 else 9) = c.dir.toNat := by
+      revert a1 a2 this
+      cases k.rel <;> (intro a1 a2 this; simp only [ite_true, ite_false, Bool.false_eq_true] at a1 a2 this ⊢; exact ⟨flat_arg a1 (by bv_omega) rfl, flat_arg a2 (by bv_omega) rfl⟩)
     rw [a1] at e1; rw [a2] at e2
     refine ⟨fun e he => ?_, fun e he => ?_, ?_, fun e he => ?_⟩ <;> rw [e2]
-    · exact ⟨h, .inl ⟨by omega, by omega⟩⟩
+    · exact .inl ⟨h, .inl ⟨by omega, by omega⟩⟩
     · simp only [world]; omega
     · exact b1
     · obtain ⟨o, h1, h2, h3, h4, h5⟩ := ph e he
@@ -178,28 +212,35 @@ theorem Given.start (p : Given k mem rd wr fr low P c) (a : Arch) : Start k c.en
       · have q := bytes_getD (m := mem) (a := c.book + BitVec.ofNat 64 o) hi
         rw [h5] at q
         rw [q]; simp [flat, BitVec.ofNat_add]
-      · exact ⟨h, .inr ⟨by omega, by omega⟩⟩
+      · exact .inl ⟨h, .inr ⟨by omega, by omega⟩⟩
       · simp only [world]; omega
       · omega
 
 theorem Given.run (p : Given k mem rd wr fr low P c) (a : Arch) (s : St) (hs : s.m = flat mem) :
-    Run (code k a) (world k mem P c) (Post (world k mem P c) (flat mem) (dec (k.uses c.ent) c.dlen c.last (bytes mem c.src c.slen) (bytes mem c.dst c.d0))) (code k a .entry) s := by
+    Run (real k a) (world k mem P c) (Post (world k mem P c) (flat mem) (dec (k.dt c.ent (bytes mem (k.from' c) c.d0)) c.dlen c.last (bytes mem c.src c.slen) (k.before (bytes mem (k.from' c) c.d0))))
+      (real k a .entry) s := by
   have := decode_run k a p.bufs (p.start a) (bytes mem c.src c.slen) (by simp [bytes_length, world]) (fun i hi => by
-    rw [bytes_length] at hi; rw [bytes_getD hi]; simp [flat, world, BitVec.ofNat_add]) s hs
+    rw [bytes_length] at hi; rw [bytes_getD hi]; simp [flat, world, BitVec.ofNat_add]) (s.ren (k.regs a).to) hs
   rw [show (world k mem P c).size = c.dlen by simp [World.size, world]] at this
-  cases k <;> exact this
+  exact Decode.Run.real rfl this fun _ _ h => h
 
 theorem Given.done (p : Given k mem rd wr fr low P c) (hs : 8 * slots ≤ low) (hl : Lay.low (lay k sp slots) = low) (hf : 0 < slots → ⟨P - BitVec.ofNat 64 low, 8 * slots⟩ ∈ fr)
     {mem' : Mem} {t : St} {sl : Nat → Nat}
-    (q : Post (world k mem P c) (flat mem) (dec (k.uses c.ent) c.dlen c.last (bytes mem c.src c.slen) (bytes mem c.dst c.d0)) t)
+    (q : Post (world k mem P c) (flat mem) (dec (k.dt c.ent (bytes mem (k.from' c) c.d0)) c.dlen c.last (bytes mem c.src c.slen) (k.before (bytes mem (k.from' c) c.d0))) t)
     (h : MRel (world k mem P c) (lay k sp slots) P.toNat mem' t.m t.rt sl) : Did k mem mem' wr P c := by
-  have dhi := p.dhi; have phi := p.phi; have plo := p.plo; have d0 := p.d0; have ad := p.apartD
+  have dhi := p.dhi; have phi := p.phi; have plo := p.plo; have ad := p.apartD
+  have ⟨d0, kl⟩ : k.skip c ≤ c.dlen ∧ (k.before (bytes mem (k.from' c) c.d0)).length = k.skip c := by
+    have := p.d0; unfold Kind.skip Kind.before; revert this
+    cases k.rel <;> intro d0
+    · exact ⟨d0 rfl, bytes_length ..⟩
+    · exact ⟨Nat.zero_le _, rfl⟩
   have by' := h.bytes; rw [hl] at by'; dsimp only at by'
   obtain ⟨q1, q2⟩ := q
   have rt : (mem'.readW (P + BitVec.ofNat 64 k.ret) 64).toNat = t.rt := by
     rw [← h.rt, Mem.readW, BitVec.setWidth_eq, show P + BitVec.ofNat 64 k.ret = BitVec.ofNat 64 (P.toNat + k.ret) by bv_omega]
   refine ⟨?_, fun x hx => ?_⟩
-  · rw [dec_dict, bytes_length, show c.d0 + (c.dlen - c.d0) = c.dlen by omega]
+  · rw [dec_dict, kl, show k.skip c + (c.dlen - k.skip c) = c.dlen by omega]
+    generalize k.skip c = d at *
     generalize e : dec _ _ _ _ _ = o at q2 ⊢
     cases o with
     | none => exact BitVec.eq_of_toNat_eq (rt.trans q2)
@@ -209,11 +250,11 @@ theorem Given.done (p : Given k mem rd wr fr low P c) (hs : 8 * slots ≤ low) (
       apply List.ext_getElem (by rw [bytes_length, List.length_drop, hl])
       intro i h1 h2
       rw [bytes_length] at h1
-      have := q2.2 (c.d0 + i) (by omega)
-      have e : (c.dst + BitVec.ofNat 64 c.d0 + BitVec.ofNat 64 i).toNat = c.dst.toNat + (c.d0 + i) := by bv_omega
+      have := q2.2 (d + i) (by omega)
+      have e : (c.dst + BitVec.ofNat 64 d + BitVec.ofNat 64 i).toNat = c.dst.toNat + (d + i) := by bv_omega
       simp only [bytes, List.getElem_map, List.getElem_range, List.getElem_drop]
       rw [← by' _ (by omega) (by omega), e]
-      simpa [world, List.getD_eq_getElem?_getD, show c.d0 + i < out.length by omega] using this
+      simpa [world, List.getD_eq_getElem?_getD, show d + i < out.length by omega] using this
   · rw [p.wr] at hx
     have no : ∀ r ∈ ([⟨c.dst, c.dlen⟩, ⟨P + BitVec.ofNat 64 k.ret, 8⟩] ++ fr : List Region), ¬ r.Contains x 1 := fun r h1 h2 => hx ⟨r, h1, h2⟩
     have n1 := no ⟨c.dst, c.dlen⟩ (by simp)
@@ -227,20 +268,22 @@ theorem Given.done (p : Given k mem rd wr fr low P c) (hs : 8 * slots ≤ low) (
         bv_omega
       · omega
 
-/-- How far above the stack pointer Go's prologue leaves the arguments, and how many slots of 8 bytes the code has from the stack pointer up: only amd64's keeps
-the two addresses of the phrase book there. -/
-def Kind.frame (C : Cpu) (k : Kind) : Nat × Nat := match k, C.arch with | .book, .amd64 => (32, 2) | .book, .arm64 => (40, 0) | _, _ => (C.dec, 0)
+/-- How far above the stack pointer Go's prologue leaves the arguments, and how many slots of 8 bytes the code has from the stack pointer up. Only amd64's keeps
+something there: the two addresses of the phrase book, two numbers about the content in a buffer of its own, and with those how much of a copy is left. -/
+def Kind.frame (C : Cpu) (k : Kind) : Nat × Nat := match k.rel, k.booked, C.arch with
+  | true, true, .amd64 => (56, 5) | true, true, .arm64 => (72, 0) | true, false, .amd64 => (40, 3) | true, false, .arm64 => (56, 0)
+  | false, true, .amd64 => (32, 2) | false, true, .arm64 => (40, 0) | false, false, _ => (C.dec, 0)
 /-- **A decoder `k` that uses a dictionary is right on the CPU `C`.** From any state that `Given` allows it returns, no instruction having faulted, and there `Did`
 holds. -/
 def DictDecoder (C : Cpu) (k : Kind) : Prop :=
   ∀ (v : C.State) (c : Call), let L := lay k (k.frame C).1 (k.frame C).2; let P := C.sp v + BitVec.ofNat 64 (k.frame C).1
     Given k (C.mem v) (C.rd v) (C.wr v) (L.frame (C.sp v)) L.low P c → (C.sp v).toNat + (k.frame C).1 < 2 ^ 64 →
-    C.Runs L (code k C.arch) (fun t => Did k (C.mem v) (C.mem t) (C.wr v) P c ∧ C.Kept v t) .entry v
+    C.Runs L (real k C.arch) (fun t => Did k (C.mem v) (C.mem t) (C.wr v) P c ∧ C.Kept v t) .entry v
 
 /-- What a frame must be. -/
 def FrameOk (sp slots : Nat) : Prop := (8 ≤ sp ∧ sp ≤ 4096 ∧ sp % 8 = 0) ∧ 8 * slots ≤ sp ∧ slots ≤ 13
 instance {sp slots} : Decidable (FrameOk sp slots) := inferInstanceAs (Decidable (_ ∧ _))
-theorem DictDecoder.of {C : Cpu} {k : Kind} (K : C.Link) (all : K.Whole (lay k (k.frame C).1 (k.frame C).2) (code k C.arch))
+theorem DictDecoder.of {C : Cpu} {k : Kind} (K : C.Link) (all : K.Whole (lay k (k.frame C).1 (k.frame C).2) (real k C.arch))
     (h : FrameOk (k.frame C).1 (k.frame C).2 := by decide) : DictDecoder C k := by
   intro v c L P p hsp
   have fr := fun h => Asm.Lay.in_frame (L := L) (sp := C.sp v) (P := P) rfl (Nat.zero_le _) h
@@ -255,21 +298,22 @@ faulted, and there `Done` holds. -/
 def Decoder (C : Cpu) : Prop :=
   ∀ (v : C.State) (dst src : Addr) (dlen slen : Nat), let P := C.sp v + BitVec.ofNat 64 C.dec
     Pre (C.mem v) (C.rd v) (C.wr v) P dst src dlen slen → (C.sp v).toNat + C.dec < 2 ^ 64 →
-    C.Runs (lay .plain C.dec 0) (code .plain C.arch) (fun t => Done (C.mem v) (C.mem t) P dst src dlen slen ∧ C.Kept v t) .entry v
+    C.Runs (lay .plain C.dec 0) (real .plain C.arch) (fun t => Done (C.mem v) (C.mem t) P dst src dlen slen ∧ C.Kept v t) .entry v
 
 
 /-- `decodeBlockAsm` is the case without content. -/
 theorem Pre.given {P dst src : Addr} {dlen slen : Nat} (p : Pre mem rd wr P dst src dlen slen) :
-    Given .plain mem rd wr [] 0 P ⟨dst, src, 0, 0, dlen, slen, 0, 1, 0, fun _ => []⟩ := by
+    Given .plain mem rd wr [] 0 P ⟨dst, src, 0, 0, 0, dlen, slen, 0, 1, 0, fun _ => []⟩ := by
   obtain ⟨h1, h2, a0, a8, a24, a32, dlo, slo, dhi, shi, phi, len, b1, b2, b3⟩ := p
-  exact ⟨by simpa [Kind.args] using h1, by simpa [Kind.ret] using h2, a0, a8, a24, a32, fun _ => ⟨rfl, rfl⟩, fun h => absurd rfl h, fun h => (by cases h), Nat.zero_le _, show 0 < 1 ∧ 1 < 2 ^ 32 by decide,
-    dlo, slo, dhi, shi, fun h => (by cases h), by simpa [Kind.ret] using phi, Nat.zero_le _, len, b1, fun h => (by cases h), by simpa [Kind.ret] using b2, by simpa [Kind.ret] using b3, fun h => (by cases h)⟩
+  exact ⟨by simpa [Kind.args] using h1, by simpa [Kind.ret] using h2, a0, a8, a24, a32, fun _ => ⟨rfl, rfl⟩, fun h => absurd rfl h, fun h => (by cases h), fun h => (by cases h), fun _ => Nat.zero_le _,
+    show 0 < 1 ∧ 1 < 2 ^ 32 by decide, dlo, slo, dhi, shi, fun h => (by cases h), fun h => (by cases h), by simpa [Kind.ret] using phi, Nat.zero_le _, len, b1, fun h => (by cases h), fun h => (by cases h),
+    by simpa [Kind.ret] using b2, by simpa [Kind.ret] using b3, fun h => (by cases h), fun h => (by cases h)⟩
 
-theorem Decoder.of {C : Cpu} (K : C.Link) (all : K.Whole (lay .plain C.dec 0) (code .plain C.arch)) (h : 8 ≤ C.dec ∧ C.dec ≤ 4096 ∧ C.dec % 8 = 0 := by decide) : Decoder C := by
+theorem Decoder.of {C : Cpu} (K : C.Link) (all : K.Whole (lay .plain C.dec 0) (real .plain C.arch)) (h : 8 ≤ C.dec ∧ C.dec ≤ 4096 ∧ C.dec % 8 = 0 := by decide) : Decoder C := by
   intro v dst src dlen slen P p hsp
   refine K.mono (fun t ⟨⟨r, f⟩, e⟩ => ⟨⟨?_, fun x h1 h2 => f x ?_⟩, e⟩) (DictDecoder.of (k := .plain) K all ⟨h, Nat.zero_le _, Nat.zero_le _⟩ v _ p.given hsp)
   · rw [show C.sp v + BitVec.ofNat 64 (Kind.plain.frame C).1 = P from rfl] at r
-    simpa [Kind.uses, Kind.ret, bytes, Block.dictDecode_none] using r
+    simpa [Kind.uses, Kind.ret, Kind.skip, bytes, Block.dictDecode_none] using r
   · rw [p.wr]; rintro ⟨r, hr, c⟩
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
     rcases hr with rfl | rfl

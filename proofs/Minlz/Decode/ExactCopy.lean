@@ -9,11 +9,15 @@ variable {dc : Dct} {a : Arch} {W : World} {Q : St → Prop} {M m0 : Nat → Byt
 fewer than `N` follow its tag. -/
 structure ExactOk (dc : Dct) (a : Arch) (W : World) (M : Nat → Byte) (N : Nat) : Prop where
   bufs : Bufs W
-  book : dc.kind = .book → BookOk dc a W M
-  loop : ∀ {r last out s}, r.length ≤ N → Inv dc W M last r out s → Does dc a W M (dec dc.bk W.size last r out) .remain_loop s
+  book : dc.kind.booked = true → BookOk dc a W M
+  cont : dc.kind.rel = true → ContOk dc a W M
+  loop : ∀ {r last out s}, r.length ≤ N → Inv dc W M last r out s → DoesE dc a W M (dec dc.dict W.size last r out) .remain_loop s
   op : ∀ {t : Byte} {r last out s}, r.length < N → Inv dc W M last (t :: r) out s → s.bx = t.toNat / 4 →
-    (t.toNat % 4 = 0 → Does dc a W M (dec dc.bk W.size last (t :: r) out) .remain_lits s) ∧
-    (t.toNat % 4 ≠ 0 → s.dx = t.toNat % 4 → Does dc a W M (dec dc.bk W.size last (t :: r) out) .remain_copy s)
+    (t.toNat % 4 = 0 → DoesE dc a W M (dec dc.dict W.size last (t :: r) out) .remain_lits s) ∧
+    (t.toNat % 4 ≠ 0 → s.get (dc.kind.tag a) = t.toNat % 4 → DoesE dc a W M (dec dc.dict W.size last (t :: r) out) .remain_copy s)
+
+/-- `om`, for the register that has the lowest bits of a tag. -/
+macro "omt" : tactic => `(tactic| first | omega | (dsimp only [Kind.tag, St.get]; done) | (dsimp only [Kind.tag, St.get]; omega))
 
 /-- Before the checks: `n` bytes are to be copied from `off` back. -/
 structure AskE (dc : Dct) (W : World) (M : Nat → Byte) (off n : Nat) (r out : Bytes) (s : St) : Prop where
@@ -25,16 +29,15 @@ structure AskE (dc : Dct) (W : World) (M : Nat → Byte) (off n : Nat) (r out : 
 /-- After them. -/
 structure GoE (dc : Dct) (W : World) (M : Nat → Byte) (off n : Nat) (r out : Bytes) (s : St) : Prop extends AskE dc W M off n r out s where
   fits : W.lo + out.length + n ≤ W.hi
-  back : off ≤ out.length
-  bx : s.bx + off = s.si
+  src : Src dc off n out s.bx s.si
 
 theorem copied_e (k : ExactOk dc a W M N) (g : GoE dc W M off n r out s) (hr : r.length ≤ N) (e : Same [.ax, .cx, .r8, .r9, .f0, .f1, .f2, .f3] s t)
-    (si : t.si = s.si + n) (di : t.di = s.di + n) (c : Mtd W s.m t.m s.si off n) :
-    Does dc a W M (dec dc.bk W.size off r (Block.copy off n out)) .remain_loop t :=
-  k.loop hr (g.inv.copy g.back (by have := g.inv.si; have := g.fits; omega) c e rfl si di)
+    (si : t.si = s.si + n) (di : t.di = s.di + n) (c : Grown dc.dict W s.m t.m off n out) :
+    DoesE dc a W M (dec dc.dict W.size off r (grow dc.dict off n out)) .remain_loop t :=
+  k.loop hr (g.inv.copy (by have := g.inv.si; have := g.fits; omega) c e rfl si di)
 
 theorem remain_copy_done_ok (k : ExactOk dc a W M N) (g : GoE dc W M off n r out s) (hr : r.length ≤ N) (e : Same keepR s t)
-    (c : Mtd W s.m t.m s.si off n) : Does dc a W M (dec dc.bk W.size off r (Block.copy off n out)) .remain_copy_done t := by
+    (c : Grown dc.dict W s.m t.m off n out) : DoesE dc a W M (dec dc.dict W.size off r (grow dc.dict off n out)) .remain_copy_done t := by
   obtain ⟨ax, cx, si, di, r8, r9, dx, fr⟩ := e
   dsimp only [St.get] at *
   have := g.inv.si; have := g.inv.di; have := g.fits; have := k.bufs.hi; have := k.bufs.size; have := g.dx
@@ -42,19 +45,17 @@ theorem remain_copy_done_ok (k : ExactOk dc a W M N) (g : GoE dc W M off n r out
   · ud; xs
     exact .jmp (copied_e k g hr (by exact ⟨ax, cx, r8, r9, fr⟩) (by om) (by om) (by exact c))
 
-theorem GoE.cp (g : GoE dc W M off n r out s) (B : Bufs W) (h2 : n ≤ off) : Cp W s.si s.bx s.dx s.dx := by
-  have := g.inv.si; have := g.bx; have := B.hi; have := g.dx; have := g.n0; have := g.back; have := g.fits
-  exact ⟨by omega, by omega, by omega, by omega, .inl (by omega), by omega, by omega⟩
-
-theorem GoE.fin (g : GoE dc W M off n r out s) (k : ExactOk dc a W M N) (hr : r.length ≤ N) (h : n ≤ off) :
-    ∀ t, Same keepR s t → Cpd W s.m t.m s.si s.bx s.dx → Does dc a W M (dec dc.bk W.size off r (Block.copy off n out)) .remain_copy_done t :=
-  fun t e c => remain_copy_done_ok k g hr e (Cpd.mtd (by rw [g.dx, show s.bx = s.si - off by have := g.bx; omega] at c; exact c)
-    (by have := g.inv.last; omega) (by have := g.bx; omega) h)
+theorem GoE.cp (g : GoE dc W M off n r out s) (k : ExactOk dc a W M N) (h2 : n ≤ off) : Cp W s.si s.bx s.dx s.dx := by
+  have := g.inv.si; have := g.fits
+  rw [g.dx]; exact g.src.cp g.inv k.bufs k.cont g.n0 (Nat.le_refl _) (by omega) (.inr h2) (.inr rfl)
+theorem GoE.fin (g : GoE dc W M off n r out s) (k : ExactOk dc a W M N) (hr : r.length ≤ N) (h : n ≤ off) (t : St) (e : Same keepR s t) (c : Cpd W s.m t.m s.si s.bx s.dx) :
+    DoesE dc a W M (dec dc.dict W.size off r (grow dc.dict off n out)) .remain_copy_done t :=
+  remain_copy_done_ok k g hr e (g.src.grown g.inv k.cont h (g.dx ▸ c))
 
 theorem remain_short (k : ExactOk dc a W M N) (g : GoE dc W M off n r out s) (hr : r.length ≤ N) (hn : n ≤ 64) (ho : n ≤ off) :
-    Does dc a W M (dec dc.bk W.size off r (Block.copy off n out)) .remain_copy_short s := by
+    DoesE dc a W M (dec dc.dict W.size off r (grow dc.dict off n out)) .remain_copy_short s := by
   have := g.dx; have := g.n0
-  have cn := g.cp k.bufs ho
+  have cn := g.cp k ho
   have fin := g.fin k hr ho
   cases a <;>
   · ud; xs; xj h
@@ -70,24 +71,26 @@ theorem remain_short (k : ExactOk dc a W M N) (g : GoE dc W M off n r out s) (hr
     · exact .jmp (remain_copy_short_memmove_move_33through64 _ cn (by om) (by om) fin)
 
 theorem remain_long (k : ExactOk dc a W M N) (g : GoE dc W M off n r out s) (hr : r.length ≤ N) (hn : 64 ≤ n) (ho : n ≤ off) :
-    Does dc a W M (dec dc.bk W.size off r (Block.copy off n out)) .remain_copy_long s := by
-  have hsi := g.inv.si; have h12 := g.dx; have h11 := g.bx; have := g.fits; have hb := g.back; have ht := k.bufs.hi
-  have cn := g.cp k.bufs ho
-  have ⟨lo, hi, n0, nw, src, off', top⟩ := cn
+    DoesE dc a W M (dec dc.dict W.size off r (grow dc.dict off n out)) .remain_copy_long s := by
+  have hsi := g.inv.si; have h12 := g.dx; have := g.fits; have ht := k.bufs.hi
+  have cn := g.cp k ho
+  have rd := cn.rds
+  have ⟨lo, hi, n0, nw, _, off', top⟩ := cn
   have fin := g.fin k hr ho
   cases a
-  · ud; xs; xj h
+  · ud; repeat x1s
+    xj h
     · exact remain_copy_aligned s.m _ _ cn (by om) (cn.start s.m) (fun i h1 h2 => by dsimp only at h1 h2; omega) (by om)
         (by om) (by om) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => by dsimp only) (fun _ _ => by dsimp only) fin
     · omega
   · ud; xs
-    exact .jmp (remain_copy_by32 s.m _ _ ⟨cn, rfl⟩ lo hi ht (by om) .start (Nat.le_refl _) (by om) rfl (by om)
+    exact .jmp (remain_copy_by32 s.m _ _ (.inr ⟨cn, rfl⟩) lo hi ht (by om) .start (Nat.le_refl _) (by om) rfl (by om)
       fun t e p => fin t e (p.cpd lo hi))
 
 /-! ### Copies that overlap -/
 /-- What the code does after one. -/
 abbrev AfterE (kd : Kind) (a : Arch) (W : World) (Q : St → Prop) (m0 : Nat → Byte) (D off n : Nat) (s : St) : Prop :=
-  ∀ t, Same [.ax, .cx, .r8, .r9, .di, .f0, .f1, .f2, .f3] s t → t.si = D + n → Mtd W m0 t.m D off n → Run (code kd a) W Q (code kd a .remain_loop) t
+  ∀ t, Same [.ax, .cx, .r8, .r9, .di, .f0, .f1, .f2, .f3] s t → t.si = D + n → Mtd W m0 t.m D off n → Run (code .exact kd a) W Q (code .exact kd a .remain_loop) t
 
 /-- `dx` bytes to go of the copy that began at `D`, from `p` before `si`, a multiple of `off`. -/
 structure OvE (W : World) (m0 : Nat → Byte) (D off n p : Nat) (s : St) : Prop where
@@ -103,7 +106,7 @@ structure OvE (W : World) (m0 : Nat → Byte) (D off n p : Nat) (s : St) : Prop 
   mul : Mul off p
 
 theorem simple_ok {p : Nat} (s : St) (h : OvE W m0 D off n p s) (h0 : 0 < s.dx) (hp : 0 < p) (k : AfterE dc.kind a W Q m0 D off n s) :
-    Run (code dc.kind a) W Q (code dc.kind a .remain_copy_overlap_simple) s := by
+    Run (code .exact dc.kind a) W Q (code .exact dc.kind a .remain_copy_overlap_simple) s := by
   generalize hj : s.dx = j
   induction j using Nat.strongRecOn generalizing s with
   | _ j ih =>
@@ -117,7 +120,7 @@ theorem simple_ok {p : Nat} (s : St) (h : OvE W m0 D off n p s) (h0 : 0 < s.dx) 
            exact .jmp (k _ (by same) (by om) ((hP.to (by omega)).mtd (by omega) (Nat.le_refl _))))
 
 theorem exact16_ok {p : Nat} (s : St) (h : OvE W m0 D off n p s) (h0 : 16 ≤ s.dx) (hp : 16 ≤ p) (k : AfterE dc.kind .amd64 W Q m0 D off n s) :
-    Run (code dc.kind .amd64) W Q (code dc.kind .amd64 .remain_copy_overlap_exact16) s := by
+    Run (code .exact dc.kind .amd64) W Q (code .exact dc.kind .amd64 .remain_copy_overlap_exact16) s := by
   generalize hj : s.dx = j
   induction j using Nat.strongRecOn generalizing s with
   | _ j ih =>
@@ -134,17 +137,18 @@ set_option hygiene false in
 macro "copies1" : tactic => `(tactic|
   (intro W Q s c h1 h2 k
    have hP := c.start s.m
-   obtain ⟨lo, hi, n0, nw, src, off, top⟩ := c
+   have rd := c.rds
+   obtain ⟨lo, hi, n0, nw, _, off, top⟩ := c
    dsimp only at *
    uc; xm
    refine .jmp (k _ (by same) (Cpd.of hP lo hi fun i a b => ?_))
    omega))
-theorem prefix_1or2 : Copies dc.kind .amd64 keepP (·.bx) (·.r11) (·.r11) 1 2 .remain_overlap_prefix_memmove_move_1or2 .remain_copy_overlap_prefix_done := by copies1
-theorem prefix_3 : Copies dc.kind .amd64 keepP (·.bx) (·.r11) (·.r11) 3 3 .remain_overlap_prefix_memmove_move_3 .remain_copy_overlap_prefix_done := by copies1
-theorem prefix_4through8 : Copies dc.kind .amd64 keepP (·.bx) (·.r11) (·.r11) 4 8 .remain_overlap_prefix_memmove_move_4through8 .remain_copy_overlap_prefix_done := by copies1
-theorem prefix_8through16 : Copies dc.kind .amd64 keepP (·.bx) (·.r11) (·.r11) 8 16 .remain_overlap_prefix_memmove_move_8through16 .remain_copy_overlap_prefix_done := by copies1
-theorem prefix_17through32 : Copies dc.kind .amd64 keepP (·.bx) (·.r11) (·.r11) 17 32 .remain_overlap_prefix_memmove_move_17through32 .remain_copy_overlap_prefix_done := by copies1
-theorem prefix_33through64 : Copies dc.kind .amd64 keepP (·.bx) (·.r11) (·.r11) 33 64 .remain_overlap_prefix_memmove_move_33through64 .remain_copy_overlap_prefix_done := by copies1
+theorem prefix_1or2 : Copies .exact dc.kind .amd64 keepP (·.bx) (·.r11) (·.r11) 1 2 .remain_overlap_prefix_memmove_move_1or2 .remain_copy_overlap_prefix_done := by copies1
+theorem prefix_3 : Copies .exact dc.kind .amd64 keepP (·.bx) (·.r11) (·.r11) 3 3 .remain_overlap_prefix_memmove_move_3 .remain_copy_overlap_prefix_done := by copies1
+theorem prefix_4through8 : Copies .exact dc.kind .amd64 keepP (·.bx) (·.r11) (·.r11) 4 8 .remain_overlap_prefix_memmove_move_4through8 .remain_copy_overlap_prefix_done := by copies1
+theorem prefix_8through16 : Copies .exact dc.kind .amd64 keepP (·.bx) (·.r11) (·.r11) 8 16 .remain_overlap_prefix_memmove_move_8through16 .remain_copy_overlap_prefix_done := by copies1
+theorem prefix_17through32 : Copies .exact dc.kind .amd64 keepP (·.bx) (·.r11) (·.r11) 17 32 .remain_overlap_prefix_memmove_move_17through32 .remain_copy_overlap_prefix_done := by copies1
+theorem prefix_33through64 : Copies .exact dc.kind .amd64 keepP (·.bx) (·.r11) (·.r11) 33 64 .remain_overlap_prefix_memmove_move_33through64 .remain_copy_overlap_prefix_done := by copies1
 
 /-- `c` more bytes are right after they are copied from `p` back, a multiple of `off`. -/
 theorem _root_.Minlz.Asm.Ag.grow {m m' p c q} (h : Ag m0 m (spec m0 D off) D W.hi q) (g : Mtd W m m' q p c) (o : 0 < off) (lo : W.lo ≤ D) (hD : D ≤ q)
@@ -160,14 +164,14 @@ theorem _root_.Minlz.Asm.Ag.grow {m m' p c q} (h : Ag m0 m (spec m0 D off) D W.h
     · rw [g.keep i c1]; exact h.same i h1
 
 theorem prefix_ok (s : St) (h : OvE W m0 D off n s.r10 s) (h0 : 0 < s.dx) (h1 : 0 < s.r10) (k : AfterE dc.kind .amd64 W Q m0 D off n s) :
-    Run (code dc.kind .amd64) W Q (code dc.kind .amd64 .remain_copy_overlap_prefix_loop) s := by
+    Run (code .exact dc.kind .amd64) W Q (code .exact dc.kind .amd64 .remain_copy_overlap_prefix_loop) s := by
   generalize hj : s.dx = j
   induction j using Nat.strongRecOn generalizing s with
   | _ j ih =>
   have ⟨o0, lo, hi, top, hP, hD, hl, hb, hs, hk⟩ := h
   have done : ∀ u t : St, u.m = s.m → Same [.ax, .cx, .si, .di, .r8, .r9, .dx, .bx, .r10, .f0, .f1, .f2, .f3] s u → u.r11 ≤ s.r10 → 0 < u.r11 → u.r11 ≤ s.dx →
       (s.r10 ≤ s.dx → u.r11 = s.r10) → (s.dx ≤ s.r10 → u.r11 = s.dx) →
-      Same keepP u t → Mtd W u.m t.m u.si u.r10 u.r11 → Run (code dc.kind .amd64) W Q (code dc.kind .amd64 .remain_copy_overlap_prefix_done) t := by
+      Same keepP u t → Mtd W u.m t.m u.si u.r10 u.r11 → Run (code .exact dc.kind .amd64) W Q (code .exact dc.kind .amd64 .remain_copy_overlap_prefix_done) t := by
     intro u t um e' u1 u2 u3 u4 u5 e c
     obtain ⟨ax', cx', si', di', r8', r9', dx', bx', r10', fr'⟩ := e'
     obtain ⟨ax, cx, si, di, r8, r9, dx, bx, r10, r11, fr⟩ := e
@@ -187,13 +191,13 @@ theorem prefix_ok (s : St) (h : OvE W m0 D off n s.r10 s) (h0 : 0 < s.dx) (h1 : 
         exact k v ⟨a1.trans (ax.trans ax'), a2.trans (cx.trans cx'), a3.trans (r8.trans r8'), a4.trans (r9.trans r9'), a5.trans (di.trans di'), (fr'.trans fr).trans fr1⟩
   have size : ∀ u : St, u.m = s.m → Same [.ax, .cx, .si, .di, .r8, .r9, .dx, .bx, .r10, .f0, .f1, .f2, .f3] s u → u.r11 ≤ s.r10 → 0 < u.r11 → u.r11 ≤ s.dx →
       (s.r10 ≤ s.dx → u.r11 = s.r10) → (s.dx ≤ s.r10 → u.r11 = s.dx) →
-      Run (code dc.kind .amd64) W Q (code dc.kind .amd64 .remain_copy_overlap_prefix_size) u := by
+      Run (code .exact dc.kind .amd64) W Q (code .exact dc.kind .amd64 .remain_copy_overlap_prefix_size) u := by
     intro u um e' u1 u2 u3 u4 u5
     have done := fun t => done u t um e' u1 u2 u3 u4 u5
     obtain ⟨ax', cx', si', di', r8', r9', dx', bx', r10', fr'⟩ := e'
     dsimp only [St.get] at *
     have cn : Cp W u.si u.bx u.r11 u.r11 := ⟨by omega, by omega, by omega, by omega, .inl (by omega), by omega, by omega⟩
-    have fin : ∀ t, Same keepP u t → Cpd W u.m t.m u.si u.bx u.r11 → Run (code dc.kind .amd64) W Q (code dc.kind .amd64 .remain_copy_overlap_prefix_done) t :=
+    have fin : ∀ t, Same keepP u t → Cpd W u.m t.m u.si u.bx u.r11 → Run (code .exact dc.kind .amd64) W Q (code .exact dc.kind .amd64 .remain_copy_overlap_prefix_done) t :=
       fun t e c => done t e (Cpd.mtd (by rw [show u.bx = u.si - u.r10 by omega] at c; exact c) (by omega) (by omega) (by omega))
     uc; xs; xj h
     · uc; xs; xj h
@@ -208,24 +212,25 @@ theorem prefix_ok (s : St) (h : OvE W m0 D off n s.r10 s) (h0 : 0 < s.dx) (h1 : 
       · exact prefix_17through32 _ cn (by om) (by om) fin
       · exact .jmp (prefix_33through64 _ cn (by om) (by om) fin)
     · xs
-      exact .jmp (remain_prefix_by64 u.m _ (by om) (by om) (by om) top (by om) .start (Nat.le_refl _) (by om) (by om) (by om) (by om) (by om)
-        fun t e c => done t e (c.mtd (by om) (by om)))
+      exact .jmp (remain_prefix_by64 u.m _ u.bx _ (.inl ⟨s.r10, by om, by om, by om, rfl⟩) (by om) (by om) top (by om) .start (Nat.le_refl _) (by om) (by om) (by om) (by om) (by om)
+        fun t e c => done t e (by rw [show u.r10 = s.r10 from r10']; exact c.mtd (by om) (by om)))
   uc; xs; xj h2
   · exact size _ rfl (by same) (by om) (by om) (by om) (by om) (by om)
   · xs
     exact .jmp (size _ rfl (by same) (by om) (by om) (by om) (by om) (by om))
 
 theorem remain_overlap (k : ExactOk dc a W M N) (g : GoE dc W M off n r out s) (hr : r.length ≤ N) (ho : off < n) :
-    Does dc a W M (dec dc.bk W.size off r (Block.copy off n out)) .remain_copy_overlap s := by
-  have hsi := g.inv.si; have hdi := g.inv.di; have h12 := g.dx; have h11 := g.bx; have hf := g.fits; have hb := g.back
+    DoesE dc a W M (dec dc.dict W.size off r (grow dc.dict off n out)) .remain_copy_overlap s := by
+  have hsi := g.inv.si; have hdi := g.inv.di; have h12 := g.dx; have hf := g.fits
+  have ⟨hb, h11⟩ : off ≤ out.length ∧ s.bx + off = s.si := by rcases g.src with q | ⟨_, q, _⟩ <;> first | exact q | omega
   have ht := k.bufs.hi; have hz := k.bufs.size; have o0 := g.inv.last; have h9 := g.inv.r9; have o1 := o0.1
   have O : ∀ u : St, u.m = s.m → u.si = s.si → u.dx = s.dx → u.bx = s.bx → OvE W s.m s.si off n off u := fun u m si dx bx =>
     ⟨o1, by omega, by omega, ht, by rw [m, si]; exact .start, by omega, by omega, by omega, by omega, .one⟩
-  have kk : ∀ u : St, Same [.ax, .cx, .r8, .r9, .f0, .f1, .f2, .f3] s u → u.di = s.di + n → AfterE dc.kind a W (Post W M (dec dc.bk W.size off r (Block.copy off n out))) s.m s.si off n u := by
+  have kk : ∀ u : St, Same [.ax, .cx, .r8, .r9, .f0, .f1, .f2, .f3] s u → u.di = s.di + n → AfterE dc.kind a W (Post W M (dec dc.dict W.size off r (grow dc.dict off n out))) s.m s.si off n u := by
     intro u e di t e' si c
     obtain ⟨ax, cx, r8, r9, fr⟩ := e
     obtain ⟨ax', cx', r8', r9', di', fr'⟩ := e'
-    exact copied_e k g hr ⟨ax'.trans ax, cx'.trans cx, r8'.trans r8, r9'.trans r9, fr.trans fr'⟩ si (di'.trans di) c
+    exact copied_e k g hr ⟨ax'.trans ax, cx'.trans cx, r8'.trans r8, r9'.trans r9, fr.trans fr'⟩ si (di'.trans di) (g.inv.grown hb c)
   cases a
   · ud; xs; xj h
     · uc; xs

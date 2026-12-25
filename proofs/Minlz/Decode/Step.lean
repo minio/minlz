@@ -32,6 +32,19 @@ structure BookOk (dc : Dct) (a : Arch) (W : World) (M : Nat → Byte) : Prop whe
   top : dc.dir a + 262144 < 281474976710656
   ent : ∀ e, e < 65536 → ∃ o, o < 16777216 ∧ le M (dc.dir a + e * 4) 4 = o + 16777216 * (dc.ent e).length ∧ EntOk W M (dc.ent e) (dc.base a + o)
 
+/-- Where the content's length is, and its end less the start of `dst`, if it is in a buffer of its own. -/
+def lenR : Arch → R | .amd64 => .f2 | .arm64 => .f0
+def endR : Arch → R | .amd64 => .f3 | .arm64 => .f1
+/-- What Go guarantees of the content in a buffer of its own: 64 bytes that follow it can be read too. -/
+structure ContOk (dc : Dct) (a : Arch) (W : World) (M : Nat → Byte) : Prop where
+  lo : dc.cont.length ≤ dc.cend
+  rds : Rds W (dc.cend - dc.cont.length) (dc.cont.length + 64)
+  has : ∀ i, i < dc.cont.length → M (dc.cend - dc.cont.length + i) = dc.cont.getD i 0
+  off : dc.cend + 64 ≤ W.lo ∨ W.hi ≤ dc.cend - dc.cont.length
+  top : dc.cend + 64 < 281474976710656
+  len : dc.fr.get (lenR a) = dc.cont.length
+  end' : dc.fr.get (endR a) = (((dc.cend : Int) - (W.lo : Int)) % W64).toNat
+
 /-- Between operations: `r` is left of the block, `out` is written, and `last` is the offset for a repeat. `M` is memory at
 the start. -/
 structure Inv (dc : Dct) (W : World) (M : Nat → Byte) (last : Nat) (r out : Bytes) (s : St) : Prop where
@@ -58,7 +71,10 @@ def Post (W : World) (M : Nat → Byte) (o : Option Bytes) (s : St) : Prop :=
 
 /-- The code from `l` on does what `o` says. -/
 abbrev Does (dc : Dct) (a : Arch) (W : World) (M : Nat → Byte) (o : Option Bytes) (l : Lab) (s : St) : Prop :=
-  Run (code dc.kind a) W (Post W M o) (code dc.kind a l) s
+  Run (code .fast dc.kind a) W (Post W M o) (code .fast dc.kind a l) s
+/-- The same by the names of the exact loop. -/
+abbrev DoesE (dc : Dct) (a : Arch) (W : World) (M : Nat → Byte) (o : Option Bytes) (l : Lab) (s : St) : Prop :=
+  Run (code .exact dc.kind a) W (Post W M o) (code .exact dc.kind a l) s
 
 variable {dc : Dct} {a : Arch} {W : World} {M : Nat → Byte} {last : Nat} {r out : Bytes} {s t : St}
 
@@ -148,23 +164,59 @@ theorem Inv.enter (h : Inv dc W M last r out s) {e : Bytes} {A : Nat} (E : EntOk
       rw [show s.si + (i - out.length) = W.lo + i by omega] at this
       rw [this, h.keep _ (by omega), E.has _ (by omega)]
 
+/-- After `n` bytes were copied from `off` back to the end of the output `out`, `m'` has the longer output. -/
+structure Grown (dt : Dict) (W : World) (m m' : Nat → Byte) (off n : Nat) (out : Bytes) : Prop where
+  new : ∀ i, i < out.length + n → m' (W.lo + i) = (grow dt off n out).getD i 0
+  keep : ∀ i, ¬ (W.lo ≤ i ∧ i < W.hi) → m' i = m i
+theorem Inv.grown (h : Inv dc W M last r out s) {n : Nat} {m : Nat → Byte} (ho : last ≤ out.length) (c : Mtd W s.m m s.si last n) : Grown dc.dict W s.m m last n out := by
+  refine ⟨fun i hi => ?_, c.keep⟩
+  have hsi := h.si
+  rw [c.new _ (by omega) (by omega), hsi, grow_near h.last.1 ho i hi]; exact spec_copy h.out h.last.1 ho n i (by omega)
 /-- `n` bytes are copied from `last` back. -/
-theorem Inv.copy (h : Inv dc W M last r out s) {n : Nat} {m : Nat → Byte} (ho : last ≤ out.length) (hs : s.si + n ≤ W.hi)
-    (c : Mtd W s.m m s.si last n) (e : Same [.ax, .cx, .r8, .r9, .f0, .f1, .f2, .f3] s t) (hm : t.m = m) (si : t.si = s.si + n)
-    (di : t.di = s.di + n) : Inv dc W M last r (Block.copy last n out) t := by
+theorem Inv.copy (h : Inv dc W M last r out s) {n : Nat} {m : Nat → Byte} (hs : s.si + n ≤ W.hi)
+    (c : Grown dc.dict W s.m m last n out) (e : Same [.ax, .cx, .r8, .r9, .f0, .f1, .f2, .f3] s t) (hm : t.m = m) (si : t.si = s.si + n)
+    (di : t.di = s.di + n) : Inv dc W M last r (grow dc.dict last n out) t := by
   obtain ⟨ax, cx, r8, r9, fr⟩ := e
   dsimp only [St.get] at *
   have h8 := h.r8; have hsl := h.slo; have hsi := h.si; have hdi := h.di
-  have hl := Block.copy_length last n out
+  have hl := grow_length (dt := dc.dict) (off := last) (n := n) (out := out)
   refine ⟨ax.trans h.ax, cx.trans h.cx, by omega, by omega, by omega, r9.trans h.r9, h.last, by omega, by omega, ?_, ?_, ?_, h.fr.trans fr⟩
   · rw [r8]; exact h.src
   · intro x hx; rw [hm, c.keep x hx]; exact h.keep x hx
-  · intro i hi
-    rw [hm, c.new _ (by omega) (by omega), hsi]; exact spec_copy h.out h.last.1 ho n i (by omega)
+  · intro i hi; rw [hm]; exact c.new i (by omega)
 
-theorem corrupt (h : ∀ x, ¬ (W.lo ≤ x ∧ x < W.hi) → s.m x = M x) : Does dc a W M none .corrupt s := by
-  cases a <;> (ud; xs; exact .ret ⟨h, rfl⟩)
-theorem Inv.none_ {o : Option Bytes} (h : Inv dc W M last r out s) (ho : o = none) (m : t.m = s.m) : Does dc a W M o .corrupt t := by
+/-- Where a copy of `n` bytes from `off` back to `D`, the end of the output `out`, reads: from `S` on, in the output, or in the content if that is in a buffer
+of its own, and has them all. -/
+def Src (dc : Dct) (off n : Nat) (out : Bytes) (S D : Nat) : Prop :=
+  (off ≤ out.length ∧ S + off = D) ∨ (dc.kind.rel = true ∧ out.length + n ≤ off ∧ off ≤ dc.cont.length + out.length ∧ S + off = dc.cend + out.length)
+theorem Src.cp {off n S w : Nat} (g : Src dc off n out S s.si) (h : Inv dc W M off r out s) (B : Bufs W) (K : dc.kind.rel = true → ContOk dc a W M)
+    (n0 : 0 < n) (nw : n ≤ w) (hw : s.si + w ≤ W.hi) (h1 : n ≤ 16 ∨ w ≤ off) (h2 : w ≤ 64 ∨ w = n) : Cp W s.si S n w := by
+  have := h.si; have := B.hi; have := h.last
+  rcases g with ⟨g1, g2⟩ | ⟨g0, g1, g2, g3⟩
+  · exact ⟨by omega, by omega, by omega, by omega, .inl (by omega), by omega, by omega⟩
+  · have K := K g0
+    have k1 := K.lo; have k2 := K.off; have k3 := K.top
+    exact ⟨by omega, by omega, by omega, by omega, .inr (.inr fun x k a b => K.rds x k (by omega) (by omega)), by omega, by omega⟩
+theorem Src.grown {off n S : Nat} {m : Nat → Byte} (g : Src dc off n out S s.si) (h : Inv dc W M off r out s) (K : dc.kind.rel = true → ContOk dc a W M)
+    (h1 : n ≤ off) (c : Cpd W s.m m s.si S n) : Grown dc.dict W s.m m off n out := by
+  have hsi := h.si; have o0 := h.last.1
+  rcases g with ⟨g1, g2⟩ | ⟨g0, g1, g2, g3⟩
+  · exact h.grown g1 (Cpd.mtd (by rw [show s.si - off = S by omega]; exact c) o0 (by omega) h1)
+  · have K := K g0
+    have k1 := K.lo; have k2 := K.off
+    have hc := Dct.has_cont g0
+    refine ⟨fun i hi => ?_, c.keep⟩
+    by_cases q : i < out.length
+    · rw [c.old _ (by omega) (by omega), grow_lt q]; exact h.out i q
+    · obtain ⟨j, rfl⟩ : ∃ j, i = out.length + j := ⟨i - out.length, by omega⟩
+      have := c.new j (by omega)
+      rw [show s.si + j = W.lo + (out.length + j) by omega] at this
+      rw [this, h.keep _ (by omega), grow_cont (by rw [hc]; exact g2) (by omega) (by omega), hc, ← K.has _ (by omega)]; congr 1; omega
+
+theorem corrupt {v : Loop} {k : Kind} (h : ∀ x, ¬ (W.lo ≤ x ∧ x < W.hi) → s.m x = M x) : Run (code v k a) W (Post W M none) (code v k a .corrupt) s := by
+  cases a <;> cases v <;> (uc; xs; exact .ret ⟨h, rfl⟩)
+theorem Inv.none_ {v : Loop} {k : Kind} {o : Option Bytes} (h : Inv dc W M last r out s) (ho : o = none) (m : t.m = s.m) :
+    Run (code v k a) W (Post W M o) (code v k a .corrupt) t := by
   subst ho; exact corrupt (m ▸ h.keep)
 
 theorem take6 (r : Bytes) (h : 6 ≤ r.length) : ∃ b1 b2 b3 b4 b5 b6 r', r = b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: r' := by

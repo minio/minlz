@@ -1,6 +1,6 @@
 """Compares a proved listing with the machine code that Go linked. Both are walked together from the first instruction after the
 prologue, and every instruction, branch condition, branch target and return has to agree. What is linked and not reached is an
-error. A listing is printed by a Dump*.lean: "L" starts a label, "i" is an instruction, "sym" puts the
+error, but for a jump that Go has sent others around. A listing is printed by a Dump*.lean: "L" starts a label, "i" is an instruction, "sym" puts the
 address of a symbol in a register, "rip" is an instruction whose operand in memory is a symbol, or some bytes after it, and the rest are jumps. A symbol
 "const.l.h" is a constant of 16 bytes that Go's linker placed: whatever its address is, those bytes have to be there.
 
@@ -167,9 +167,11 @@ def match(arch,B,code,frame,syms,data=None,entry='entry'):
         while (l,a) in silent:
             l=silent[l,a]; n+=1
             if n>len(B): raise Mismatch(l,'the listing loops here, and the code does not')
-    end=max(A.used)
-    rest=[hex(a) for a in A.M if a not in A.used and not A.nop(a) and not (a>end and A.M[a]==0)]   # zeros up to the next function
+    end=max(A.used); n=len(A.used)
+    rest=[a for a in A.M if a not in A.used and not A.nop(a) and not (a>end and A.M[a]==0)]   # zeros up to the next function
+    # Go sends a branch to a block that is only a jump on to where that jump goes. The jump itself can stay behind, where nothing reaches it.
+    on={a for _,a in silent}; rest=[hex(a) for a in rest if A.jmp(a) not in on]
     if rest: raise Mismatch('linked but not proved',rest[:20])
     left={l for l in B if B[l]}-{l for l,_ in seen}
     if left: raise Mismatch('proved but not linked',sorted(left))
-    return len({l for l,_ in seen}),len(A.used)
+    return len({l for l,_ in seen}),n

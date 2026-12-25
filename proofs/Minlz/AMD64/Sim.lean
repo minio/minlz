@@ -79,7 +79,22 @@ theorem sim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (v
       obtain ⟨w, e1, e2⟩ := src_eq h X hy
       refine ⟨_, by simp only [vexec, exec, execAlu, e1, Option.bind_some]; rfl, (h.fl no no).set hq ?_⟩
       rw [BitVec.toNat_add, h.g hq, e2]
-  | cset | sub | sub32 | adds | low | clz | rbit | bfi | bic | orl | bfx | addr | addrs | cmpr | ccmp | ldp | ldxp | ld2p | st2p | ld2 | st2 | ldd | tbl8 | tbl | vimm | addv | movl | subr | insd | neon => cases t
+  | sub d n x =>
+    simp only [trans] at t; split at t
+    · next e =>
+      subst e
+      split at t
+      · next k m hk =>
+        split at t
+        · next hs =>
+          untr ⟨q, hq, rfl⟩
+          exact slot_ch h X hL hk hs fun w hw => by
+            have := w.isLt; have := (v.gpr q).isLt
+            rw [BitVec.toNat_sub, hw, h.g hq]; simp only [St.src]; have := h.g hq; omega
+        · cases t
+      · cases t
+    · cases t
+  | cset | sub32 | adds | low | clz | rbit | bfi | bic | orl | bfx | addr | addrs | cmpr | ccmp | ldp | ldxp | ld2p | st2p | ld2 | st2 | ldd | tbl8 | tbl | vimm | addv | movl | subr | insd | neon => cases t
   | mul d n m =>
     simp only [trans] at t; split at t
     · next e =>
