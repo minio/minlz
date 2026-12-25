@@ -241,4 +241,4 @@ def Lab.all : List Lab := [{', '.join('.'+l for l in labs)}] ++
     for i,(t,c) in enumerate(names):
         print(f'theorem e{i} : Emb ({t}.code {f"({c}.sh v) " if len(TT[t])>1 else ""}a) (code p v a) {c}.to ({c}.ren v a) .exit := by cases v <;> cases a <;> emb')
     print(f'end Minlz.Encode.{what}')
-main()
+if __name__=="__main__": main()

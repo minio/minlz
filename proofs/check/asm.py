@@ -86,10 +86,10 @@ ARG={'dst_base+0(FP)':'dstBase','dst_len+8(FP)':'dstLen','src_base+24(FP)':'srcB
   's0+56(FP)':'s0','r0+64(FP)':'r0',
   # with a dictionary's own tables
   'dt_base+56(FP)':'(.p 7)','dt_len+64(FP)':'(.p 8)','s0+80(FP)':'(.p 10)','r0+88(FP)':'(.p 11)','dts_base+80(FP)':'(.p 10)','dts_len+88(FP)':'(.p 11)','s0+104(FP)':'(.p 13)','r0+112(FP)':'(.p 14)'}
-RET=('ret+112(FP)','ret+120(FP)','ret+40(FP)','ret+48(FP)','ret+56(FP)','ret+64(FP)','ret+72(FP)','ret+80(FP)','ret+96(FP)')
+RET=('ret+104(FP)','ret+112(FP)','ret+120(FP)','ret+40(FP)','ret+48(FP)','ret+56(FP)','ret+64(FP)','ret+72(FP)','ret+80(FP)','ret+96(FP)')
 # The stack slots of the encoders. arm64 has most of them in registers, and in the encoders of SIMD blocks two on the stack: the first
 # and the last, which is at 80(RSP) or at 88(RSP).
-SLOT={'(SP)':'.f0','8(SP)':'.f1','16(SP)':'.f2','24(SP)':'.f3','32(SP)':'.f4'}|{f'{40+8*i}(SP)':f'(.g {i})' for i in range(6)}|{'8(RSP)':'.bp','80(RSP)':'(.g 5)','88(RSP)':'(.g 5)'}
+SLOT={'(SP)':'.f0','8(SP)':'.f1','16(SP)':'.f2','24(SP)':'.f3','32(SP)':'.f4'}|{f'{40+8*i}(SP)':f'(.g {i})' for i in range(7)}|{'8(RSP)':'.bp','80(RSP)':'(.g 5)','88(RSP)':'(.g 5)','96(RSP)':'(.g 6)'}
 # The slots that are arguments, in their order: Vg.lean's `slot` has the numbers.
 UPS512=('.f4','(.g 0)','(.g 2)','(.g 3)','(.g 4)','(.g 5)','.f0','.f1','.f2','.f3','(.g 1)','(.g 6)','(.g 7)')
 UPS=UPS512[:9]

@@ -36,9 +36,11 @@ they are given: not one byte past a buffer.
   count all that a chunk's streams use. `simdRunAVX2`, with `Flat`, `Delta` and `NoEsc`, `simdRunAVX512`, with the same and `Esc`, and
   `simdRunNEON`, with `Flat` and `Delta`, compare the counts with their slices before they run the operations. They leave out those that end too close to the end of `dst`,
   and run none if something does not fit. No count that Go code adds up or compares can make these loops write outside `dst`.
-- **The six encoders of SIMD blocks** without a dictionary: `encodeFastBlockSIMDAsm`, `encodeBlockSIMDAsm` and
+- **The six encoders of SIMD blocks** that know nothing of a dictionary's own tables: `encodeFastBlockSIMDAsm`, `encodeBlockSIMDAsm` and
   `encodeBetterBlockSIMDAsm`, and each with the suffix `64K`. If the operations written before a call decode to the input up to
-  the current position, so do those after it, with every value in the range that the format allows.
+  the current position, so do those after it, with every value in the range that the format allows. `src` may begin with the content of a dictionary, which is not encoded.
+- **Eight encoders of SIMD blocks with a dictionary**: `encodeBlockSIMDDictBAsm` and `encodeBetterBlockSIMDDictBAsm`, each with the suffix `64K`, `16K`, `4K` and `1K`. `src` begins with the
+  content, and they also read one or two tables of it that the dictionary has. They promise the same.
 - **The decoders of Huffman blocks**, `execNEONAsm` for arm64 and `execAVX2Asm` and `execAVX512Asm` for amd64, in `internal/pivco/kernel`. Go code turns a block into a list of steps, and each of
   these runs them. Whatever the list and the block say, they stay inside their buffers. If a step does not fit, or a bitmap has another number of
   ones than the list says, the result is the number of the first such step. Otherwise it is -1, and the output has the values that the steps give.
@@ -58,7 +60,7 @@ How well an encoder compresses is not proved: one that always gives up would sat
 matter most:
 
 - the other functions that decompress the streams of a SIMD block;
-- most of what is about dictionaries: the encoders that use the phrase book, and those of SIMD blocks with a dictionary;
+- the encoders that use the phrase book of a dictionary;
 - everything about searching.
 
 Four older loops for NEON, `simdExecNEON` and those like it, are left out on purpose. Only tests run them: Go code calls them if `simdBatchNEON` is false, and nothing but a
@@ -83,6 +85,9 @@ finds in a table, without checking it. The theorems assume these conditions, and
 | the content and the block together are no longer than the encoder takes | the methods of `Dict` in `encode_asm.go` that call the encoders, and `dictBlockFits` |
 | each entry of a table that the dictionary has is 0 or a position in the content | `dictBContent` |
 | the length of such a table is a power of two, at least 2, and both have the same | `dictBBits`, which gives at least 2^8 and at most 2^16 |
+
+The encoders of SIMD blocks with a dictionary's own tables assume the last two of these too. All encoders of SIMD blocks assume that a call goes on behind the content, with no more literals stored than there
+are bytes between the two, and that the buffer for literals has a byte for each byte of `src` behind the content: `reset` in `encode-simd.go` starts a block that way.
 
 Of the small functions, `emitCopyLits2` can only write offsets from 64 to 65599 with 1 to 4 literals, and `emitCopyLits3` offsets from 65536 with 1 to 3. Go's comments on them allow smaller
 offsets, for which they would write a wrong one. Each caller in Go checks that first, and the theorems assume it, as well as room in `dst` for one byte more than what is written.

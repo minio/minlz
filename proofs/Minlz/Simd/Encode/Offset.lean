@@ -33,14 +33,14 @@ open Minlz.Asm
 open Minlz.Simd (Streams rawBits rawBits_lt)
 set_option maxHeartbeats 1000000
 variable {a : Arch} {W : World} {P : St → Prop} {src : Bytes} {H : Nat → Byte} {w N B : Nat} {z : Streams}
-@[reducible] def keep : List R := [.ax, .bx, .dx, .si, .di, .r8, .r9, .r10, .r14, .r15, .f0, .f1, .f2, .f3, .f4, .g 2, .g 4]
+@[reducible] def keep : List R := [.ax, .bx, .dx, .si, .di, .r8, .r9, .r10, .r14, .r15, .f0, .f1, .f2, .f3, .f4, .g 2, .g 4, .g 6]
 theorem and32 {x : Nat} (h : x < 64) : x &&& 32 = 32 * (x / 32) := by
   have : ∀ x : Fin 64, x.val &&& 32 = 32 * (x.val / 32) := by decide
   exact this ⟨x, h⟩
 theorem run (v : Sh) (E : Env W src H w N) (s : St) (M : Mm W src H w N s.m B z) (G : Regs W z s) (o0 : 0 < s.r8) (o1 : s.r8 < 16777216)
     (b1 : z.nTok ≤ 32768 ∧ z.nLL ≤ 32768 ∧ z.nSym < 32768 ∧ z.nEsc ≤ 65536 ∧ W.xlo + z.nLits ≤ W.xhi) (b2 : z.nRaw ≤ 130000) (c1 : z.nacc < 32 ∧ z.acc < 2 ^ z.nacc)
     (k : ∀ t, Same keep s t → Mm W src H w N t.m B (z.offs s.r8) → Regs W (z.offs s.r8) t → P { t with rt := 0 }) : Run (code v a) W P (code v a .start) s := by
-  have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, _⟩ := E
+  have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, er, _⟩ := E
   obtain ⟨g1, g2, g3, g4, g5, g6, g7⟩ := G
   have or1 : s.r8 / 8 ||| 1 ≠ 0 := by intro e; simp at e
   have or2 : s.r8 / 8 ||| 1 < 2 ^ 21 := Nat.or_lt_two_pow (by omega) (by decide)

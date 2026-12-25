@@ -6,8 +6,8 @@ open Minlz.Simd (Streams)
 open Minlz.SimdEnc.Fits (Enough)
 set_option maxHeartbeats 1000000
 variable {a : Arch} {W : World} {P : St → Prop} {src : Bytes} {H : Nat → Byte} {w N B : Nat} {z z0 zh : Streams} {l o M : Nat} {r : Bool} {s0 : St}
-@[reducible] def keep : List R := [.ax, .bx, .dx, .si, .di, .r12, .r13, .r14, .r15, .f0, .f2, .f4, .g 0, .g 1, .g 2, .g 3, .g 5]
-@[reducible] def Sh.any : Sh → Bool | .s2 | .s3 => true | _ => false
+@[reducible] def keep : List R := [.ax, .bx, .dx, .si, .di, .r13, .r14, .r15, .f0, .f2, .f4, .g 0, .g 1, .g 2, .g 3, .g 5, .g 6]
+@[reducible] def Sh.any : Sh → Bool | .s0 | .s1 => false | _ => true
 def bit (b : Bool) : Nat := if b then 1 else 0
 theorem or_bit {p q : Bool} : bit p ||| bit q = bit (p || q) := by cases p <;> cases q <;> rfl
 /-- The low bits of a token. -/
@@ -19,21 +19,21 @@ theorem low_eq {t n : Nat} (h : t = low l r + 4 * min n 33) : t = 2 * (if l = 0 
 /-- What a call must go on right from: `z'` has all operations of the match. -/
 structure Fin (W : World) (src : Bytes) (H : Nat → Byte) (w N B : Nat) (P : St → Prop) (z0 : Streams) (o : Nat) (s0 : St) : Prop where
   E : Env W src H w N
-  k : ∀ t n z', Same keep s0 t → Mm W src H w N t.m B z' → Regs W z' t → t.g 4 = bit z'.overlap → t.f1 = z'.pos → z'.pos = s0.bx → z'.rep = o → Room src z' →
+  k : ∀ t n z', Same keep s0 t → Mm W src H w N t.m B z' → Regs W z' t → t.g 4 = bit z'.overlap → t.f1 = z'.pos → z'.pos = s0.bx → z'.rep = o → Room W src z' →
     z'.nacc < 32 ∧ z'.acc < 2 ^ z'.nacc → Keeps src z0 z' → n ≤ 1 → (n = 0 → z'.nTok < 32768) → (n = 1 → z'.nTok = 32768) → P { t with rt := n }
 /-- In the middle of it: `M` bytes are left, after `z` and `l` literals. -/
 structure Cur (W : World) (src : Bytes) (H : Nat → Byte) (w N B : Nat) (z0 : Streams) (o : Nat) (s0 : St) (any : Bool) (zh z : Streams) (l : Nat) (r : Bool) (M : Nat) (s : St) : Prop where
   same : Same keep s0 s
   mm : Mm W src H w N s.m B zh
   G : Regs W zh s
-  hf : Half src z0 zh z l o r M
+  hf : Half W src z0 zh z l o r M
   r10 : s.r10 = M
   bx : s.bx = z.pos + l + M
   cx : s.cx = low l r
   en : Enough any M o (32768 - z.nTok)
 theorem Mm.fin {m : Nat → Byte} (h : Mm W src H w N m B z) (d o n : Nat) : Mm W src H w N m B (z.fin d o n) := { h with }
 
-theorem half_n {z0 zh : Streams} (h : Half src z0 zh z l o r M) : zh.nTok = z.nTok ∧ zh.nLL ≤ 32768 ∧ zh.nSym ≤ 32768 ∧ zh.nEsc ≤ 2 * z.nTok + 1 ∧ zh.nLits ≤ src.length := by
+theorem half_n {z0 zh : Streams} (h : Half W src z0 zh z l o r M) : zh.nTok = z.nTok ∧ zh.nLL ≤ 32768 ∧ zh.nSym ≤ 32768 ∧ zh.nEsc ≤ 2 * z.nTok + 1 ∧ zh.nLits + W.s0 ≤ src.length := by
   have := h.mt.le
   obtain ⟨r1, r2, r3, r4, r5, r6, r7⟩ := h.room
   have := h.lt
@@ -48,11 +48,11 @@ theorem regs_op {n t : Nat} {s s' : St} (h : Regs W zh s) (f3 : s'.f3 = zh.nTok 
   split <;> exact ⟨f3, e1.trans g2, e2.trans g3, e3.trans g4, e4.trans g5, e5.trans g6, e6.trans g7⟩
 
 /-- The last token. -/
-theorem tok (v : Sh) (F : Fin W src H w N B P z0 o s0) (s : St) (same : Same keep s0 s) (hf : Half src z0 zh z l o r M)
+theorem tok (v : Sh) (F : Fin W src H w N B P z0 o s0) (s : St) (same : Same keep s0 s) (hf : Half W src z0 zh z l o r M)
     (mm : Mm W src H w N s.m B (if 32 < M then zh.escd (M - 33) else zh)) (G : Regs W zh s) (bx : s.bx = z.pos + l + M) (cx : s.cx = low l r + 4 * min M 33)
     (h288 : M ≤ 288) (h32 : 32 < M → 32 ≤ o) (ov : s.g 4 = bit (z.overlap || decide (o < min M 32))) : Run (code v a) W P (code v a .match_tok) s := by
   obtain ⟨E, k⟩ := F
-  have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, a1, _⟩ := E
+  have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, er, a1, _⟩ := E
   have ⟨n1, n2, n3, n4, n5⟩ := half_n hf
   have lt := hf.lt
   have g1 := G.tok
@@ -91,7 +91,7 @@ theorem esc (v : Sh) (F : Fin W src H w N B P z0 o s0) (s : St) (C : Cur W src H
     (ov : s.g 4 = bit z.overlap) : Run (code v a) W P (code v a .match_esc) s := by
   obtain ⟨same, mm, G, hf, r10, bx, cx, en⟩ := C
   have E := F.E
-  have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, a1, _⟩ := E
+  have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, er, a1, _⟩ := E
   have ⟨n1, n2, n3, n4, n5⟩ := half_n hf
   have lt := hf.lt
   have e := mm.nEsc
@@ -156,7 +156,7 @@ theorem big (v : Sh) (F : Fin W src H w N B P z0 o s0) (s : St) (C : Cur W src H
   | _ M ih =>
   have ⟨same, mm, G, hf, r10, bx, cx, en⟩ := C
   have E := F.E
-  have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, a1, _⟩ := E
+  have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, er, a1, _⟩ := E
   have ⟨n1, n2, n3, n4, n5⟩ := half_n hf
   have lt := hf.lt
   have e := mm.nEsc
@@ -199,7 +199,7 @@ theorem short (v : Sh) (hv : v.any = true) (F : Fin W src H w N B P z0 o s0) (s 
   | _ M ih =>
   have ⟨same, mm, G, hf, r10, bx, cx, en⟩ := C
   have E := F.E
-  have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, a1, _⟩ := E
+  have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, er, a1, _⟩ := E
   have ⟨n1, n2, n3, n4, n5⟩ := half_n hf
   have lt := hf.lt
   have g1 := G.tok

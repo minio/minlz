@@ -9,11 +9,12 @@ open Minlz.Simd (Streams Codes rawBits)
 open Minlz.Encode (at' le_num)
 set_option maxHeartbeats 1000000
 
-/-- Where everything is. `dst` is the struct, the additional buffer is the literals, and the table has `N` entries of `w` bytes. -/
+/-- Where everything is. `dst` is the struct, the table has `N` entries of `w` bytes, and the additional buffer is the literals: it has room for all that is behind the
+content of a dictionary, which `src` begins with. -/
 structure Env (W : World) (src : Bytes) (H : Nat → Byte) (w N : Nat) : Prop where
   len : W.shi = W.slo + src.length
   st : W.hi = W.lo + 295056
-  lits : W.xlo + src.length ≤ W.xhi
+  lits : W.xlo + src.length ≤ W.xhi + W.s0
   tab : W.thi = W.tlo + w * N
   big : 16 ≤ src.length
   small : src.length ≤ 8388608
@@ -25,9 +26,11 @@ structure Env (W : World) (src : Bytes) (H : Nat → Byte) (w N : Nat) : Prop wh
   rt : W.shi ≤ W.tlo ∨ W.thi ≤ W.slo
   lt : W.xhi ≤ W.tlo ∨ W.thi ≤ W.xlo
   top : W.hi < 281474976710656 ∧ W.shi < 281474976710656 ∧ W.thi < 281474976710656 ∧ W.xhi < 281474976710656
+  /-- The tables of a dictionary, which are only read. -/
+  ro : ∀ a, W.ro a 4 → (a + 4 ≤ W.lo ∨ W.hi ≤ a) ∧ (a + 4 ≤ W.xlo ∨ W.xhi ≤ a) ∧ (a + 4 ≤ W.tlo ∨ W.thi ≤ a)
   args : W.args 0 = W.lo ∧ W.args 1 = W.slo ∧ W.args 2 = src.length ∧ W.args 4 = W.tlo
 
-/-- Memory: the source, a table whose entries are all below `B`, and the streams `z`. -/
+/-- Memory: the source, a table whose entries are all below `B`, the streams `z`, and the tables of a dictionary, which have only positions in its content. -/
 structure Mm (W : World) (src : Bytes) (H : Nat → Byte) (w N : Nat) (m : Nat → Byte) (B : Nat) (z : Streams) : Prop where
   src : ∀ i, i < src.length → m (W.slo + i) = at' src i
   tab : ∀ i, i < N → le m (W.tlo + w * i) w < B
@@ -39,14 +42,15 @@ structure Mm (W : World) (src : Bytes) (H : Nat → Byte) (w N : Nat) (m : Nat �
   lits : ∀ i, i < z.nLits → m (W.xlo + i) = z.lits i
   nEsc : le m (W.lo + 24) 8 = z.nEsc
   hdr : ∀ i, 80 ≤ i → i < 104 → m (W.lo + i) = H i
-/-- How much of its arrays the struct has filled. -/
-structure Room (src : Bytes) (z : Streams) : Prop where
+  ro : ∀ a, W.ro a 4 → le m a 4 < max W.s0 1
+/-- How much of its arrays the struct has filled. The content of a dictionary, `W.s0` bytes, is never copied to the literals. -/
+structure Room (W : World) (src : Bytes) (z : Streams) : Prop where
   tok : z.nTok ≤ 32768
   ll : z.nLL ≤ z.nTok
   sym : z.nSym ≤ z.nTok
   esc : z.nEsc ≤ 2 * z.nTok
   raw : 8 * z.nRaw + z.nacc ≤ 20 * z.nTok + 32
-  lits : z.nLits ≤ z.pos
+  lits : z.nLits + W.s0 ≤ z.pos
   pos : z.pos ≤ src.length
 /-- The slots that point into the streams. -/
 structure Regs (W : World) (z : Streams) (s : St) : Prop where
@@ -69,7 +73,7 @@ theorem Mm.eqv (h : Mm W src H w N m B z) (a : Minlz.Simd.Ext z z') (n : z'.nTok
   exact ⟨h.src, h.tab, fun i hi => (h.tok i (by omega)).trans (a.tok i (by omega)).symm, fun i hi => (h.ll i (by omega)).trans (a.ll i (by simp only [Streams.at]; omega)).symm,
     fun i hi => (h.sym i (by omega)).trans (a.sym i (by simp only [Streams.at]; omega)).symm, fun i hi => (h.esc i (by omega)).trans (a.esc i (by simp only [Streams.at]; omega)).symm,
     fun i hi => (h.raw i (by omega)).trans (r i (by omega)).symm, fun i hi => (h.lits i (by omega)).trans (a.lits i (by simp only [Streams.at]; omega)).symm,
-    h.nEsc.trans e3.symm, h.hdr⟩
+    h.nEsc.trans e3.symm, h.hdr, h.ro⟩
 
 /-! ### Stores -/
 /-- `k` bytes at `a` are in the struct, where the streams `z` are not. -/
@@ -80,9 +84,9 @@ def Free (W : World) (z : Streams) (a k : Nat) : Prop :=
 theorem put_same {a k i : Nat} {v : Nat → Byte} (h : i < a ∨ a + k ≤ i) : put m a k v i = m i := by simp only [put]; exact ite_eq_right (by omega)
 theorem put_at {a k j : Nat} {v : Nat → Byte} (h : j < k) : put m a k v (a + j) = v j := by simp only [put]; rw [ite_eq_left (by omega)]; congr 1; omega
 theorem Mm.put (E : Env W src H w N) (h : Mm W src H w N m B z) {a k : Nat} {v : Nat → Byte} (f : Free W z a k) : Mm W src H w N (put m a k v) B z := by
-  have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, _⟩ := E
+  have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, er, _⟩ := E
   obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8⟩ := f
-  refine ⟨fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, ?_, fun i h1 h2 => ?_⟩
+  refine ⟨fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, ?_, fun i h1 h2 => ?_, fun a ha => ?_⟩
   · rw [put_same (by omega)]; exact h.src i hi
   · have : w * i + w ≤ w * N := by rw [← Nat.mul_succ]; exact Nat.mul_le_mul_left _ hi
     rw [le_congr (m' := m) (y := W.tlo + w * i) fun j hj => put_same (by omega)]; exact h.tab i hi
@@ -94,4 +98,6 @@ theorem Mm.put (E : Env W src H w N) (h : Mm W src H w N m B z) {a k : Nat} {v :
   · rw [put_same (by omega)]; exact h.lits i hi
   · rw [le_congr (m' := m) (y := W.lo + 24) fun j hj => put_same (by omega)]; exact h.nEsc
   · rw [put_same (by omega)]; exact h.hdr i h1 h2
+  · have := E.ro a ha
+    rw [le_congr (m' := m) (y := a) fun j hj => put_same (by omega)]; exact h.ro a ha
 end Minlz.SimdEnc

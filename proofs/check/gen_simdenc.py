@@ -14,14 +14,24 @@ from asm import Amd64,Arm64,lines,parse
 
 LAB={}
 LEVELS={'fast':'Fast','mid':'','better':'Better'}; SIZES={'w4':'','w2':'64K'}; ARCH=('amd64','arm64')
-fn=lambda L,v:f'encode{LEVELS[L]}BlockSIMDAsm{SIZES[v]}'
-REGS=[f'.{r}' for r in 'ax bx cx dx si di r8 r9 r10 r11 r12 r13 r14 r15 bp t1 t2 f0 f1 f2 f3 f4'.split()]+[f'(.g {i})' for i in range(6)]
+# The encoders that also look into the tables of a dictionary. All of their sizes have one listing: the numbers that depend on the size are functions of `Z`.
+DICT={'dmid':'','dbetter':'Better'}; ZS={'k64':'64K','k16':'16K','k4':'4K','k1':'1K'}; ALL=[*LEVELS,*DICT]
+NUMS={'dmid':{'mul':None,'pre':None,'hash':None},'dbetter':{'tab2':None,'hash1':None,'hash2':None}}
+def fn(L,v): return f'encode{DICT[L]}BlockSIMDDictBAsm{ZS[v]}' if L in DICT else f'encode{LEVELS[L]}BlockSIMDAsm{SIZES[v]}'
+# These have some registers in another order than the encoders without a dictionary. `code` has the names that the others have.
+TURN={'dmid':{'.cx':'.r9','.r8':'.cx','.r9':'.r8'},'dbetter':{'.cx':'.r11','.r8':'.si','.r9':'.di','.r10':'.cx','.r11':'.r12','.r12':'.r8','.si':'.r9','.di':'.r10'}}
+# Where a site of `Fits` has the number of literals, the length of the match and its offset, if not in r9, r10 and r8, which is where the routine has them. `Mtch` has the token in cx instead of the
+# number of literals.
+AT={('Fits',L,'post'):('.r10','.r9','.r8') for L in LEVELS}|{('Fits','dmid','copy'):('.r10','.r11','.r8'),('Fits','dbetter','rep'):('.r11','.r9','.r12')}
+AT|={('Mtch',L,c):({'dmid':'.r9','dbetter':'.r11'}.get(L,'.cx'),*AT.get(('Fits',L,c),('','.r10','.r8'))[1:]) for L in ALL for c in('copy','post','rep')}
+REGS=[f'.{r}' for r in 'ax bx cx dx si di r8 r9 r10 r11 r12 r13 r14 r15 bp t1 t2 f0 f1 f2 f3 f4'.split()]+[f'(.g {i})' for i in range(7)]
 REG=re.compile(r'(?<![\w.])(\.(?:ax|bx|cx|dx|si|di|r8|r9|r10|r11|r12|r13|r14|r15|bp|t1|t2|f0|f1|f2|f3|f4)\b|\(\.g \d\))')
 ren=lambda M,x:REG.sub(lambda m:M[m[1]],x)
 # Where each level has the slots: litLimit nextEmit repSrc nTok ll offc raw lits nacc ov acc, which `code` has in `slots`.
-slots=[f'.f{i}' for i in range(5)]+[f'(.g {i})' for i in range(6)]
+slots=[f'.f{i}' for i in range(5)]+[f'(.g {i})' for i in range(7)]
 HOME={'mid':'8 R20 R23 R19 R24 R25 R26 R17 R21 R22 88','fast':'8 R20 R22 R19 R23 R24 R25 R26 R21 80 R17','better':'8 R20 R21 R19 R22 R26 R17 R23 R25 R24 88'}
 def homes(L):
+    L=L[1:] if L in DICT else L
     f=lambda o:'.bp' if o=='8' else '(.g 5)' if o in('80','88') else Arm64.N[o]
     M=dict(zip(map(f,HOME[L].split()),slots)); left=[r for r in REGS if r not in M]; free=[r for r in REGS if r not in M.values()]
     for r in list(left):
@@ -38,7 +48,7 @@ def rename(order):
         seen.setdefault(b,[]).append(l)
     for b,ls in seen.items():
         two=('copy','post') if b=='exit2_1' else ('copy','rep')
-        if b in('match_back','match_back_end','rep_back','rep_back_end','near','five','short'): assert len(ls)==1; ctx=('',)
+        if b in('match_back','match_back_end','rep_back','rep_back_end','near','five','short','post_found'): assert len(ls)==1; ctx=('',)
         elif b in('exit0_0','exit1_1','exit1_0','exit3_0'): assert len(ls)==1; new[ls[0]]={'exit0_0':'done','exit1_1':'full1','exit1_0':'full0','exit3_0':'slow_rep'}[b]; continue
         elif len(ls)==1: ctx=('copy',)
         else: ctx={2:two,3:('copy','post','rep')}[len(ls)]
@@ -48,11 +58,22 @@ def rename(order):
 
 class Fn:
     def __init__(s,a,path,L,v):
-        A=dict(amd64=Amd64,arm64=Arm64)[a](('st','src_base','src_len','_','tab')+(('maxOff4','maxOff5') if L=='better' else ()))
-        B,order=parse(path,fn(L,v)); N=rename(order); M=homes(L) if a=='arm64' else {r:r for r in REGS}
-        lab=lambda x:re.sub(r'\.(\w+)$',lambda m:'.'+N[m[1]],x) if x.startswith(('.jcc','.jmp')) else x
-        s.B={N[l]:[ren(M,lab(x)) for x in lines(A,b)] for l,b in B.items()}; s.order=[N[l] for l in order]; s.M=M
-        s.cut(a)
+        """The encoder for level `L` and size `v`, or for all sizes at once if there is a dictionary."""
+        ps=('st','src_base','src_len','_','tab')+(('maxOff4','maxOff5') if 'better' in L else ())+(('dt_base','dt_len','_','dts_base','dts_len')[:5 if 'better' in L else 2] if L in DICT else ())
+        A=dict(amd64=Amd64,arm64=Arm64)[a](ps); M=homes(L) if a=='arm64' else {r:r for r in REGS}; r=[]
+        for z in ZS if L in DICT else [v]:
+            B,order=parse(path,fn(L,z)); N=rename(order)
+            lab=lambda x:re.sub(r'\.(\w+)$',lambda m:'.'+N[m[1]],x) if x.startswith(('.jcc','.jmp')) else x
+            r.append(({N[l]:[ren(M,lab(x)) for x in lines(A,b)] for l,b in B.items()},[N[l] for l in order]))
+        s.B,s.order=r[0]; assert all(o==s.order for _,o in r)
+        if L in DICT: s.B={l:[s.merge(L,x) for x in zip(*(b[l] for b,_ in r),strict=True)] for l in s.order}
+        s.cut(a); T={r:r for r in REGS}|TURN.get(L,{}); s.M={p:T[q] for p,q in M.items()}; s.B={l:[ren(T,x) for x in b] for l,b in s.B.items()}
+    def merge(s,L,x):
+        """An instruction that has another number for each size."""
+        if len(set(x))==1: return x[0]
+        k=[re.findall(r'\d+',q) for q in x]; i,=[i for i,t in enumerate(zip(*k,strict=True)) if len(set(t))>1]; t=tuple(q[i] for q in k)
+        n=next(n for n,u in NUMS[L].items() if u in(None,t)); NUMS[L][n]=t
+        out={(m:=list(re.finditer(r'\d+',q))[i]) and q[:m.start()]+'z.'+n+q[m.end():] for q in x}; r,=out; return r
     def split(s,l,i,n):
         """Cuts the block `l` before its instruction `i`. The rest is block `n`."""
         assert n not in s.B,n
@@ -64,14 +85,14 @@ class Fn:
         for c in('copy','post','rep'):
             if 'ext_end_'+c not in s.B: continue
             l='ext_end_'+c if 'indexed_'+c not in s.B else 'indexed_'+c
-            i=s.find(l,lambda x,y:(F(r'\.i \(\.mov \.q (\S+) \(\.r \.(cx|bx)\)\)',x) and F(r'\.i \(\.subs (\S+) \1 \(\.r \.(f1|cx)\)\)',y)) if amd else F(r'\.i \(\.sub \S+ \.(cx|bx) \(\.r \.(f1|cx)\)\)',x)); s.split(l,i,'fits_'+c)
+            i=s.find(l,lambda x,y:(F(r'\.i \(\.mov \.q (\S+) \(\.r \.(cx|bx|r8|r10)\)\)',x) and F(r'\.i \(\.subs (\S+) \1 \(\.r \.(f1|cx|r8|r10)\)\)',y)) if amd else F(r'\.i \(\.sub \S+ \.(cx|bx|r8|r10) \(\.r \.(f1|cx|r8|r10)\)\)',x)); s.split(l,i,'fits_'+c)
             l='one_op_'+c
             if c!='rep':
                 i=s.find(l,lambda x,y:F(r'\.i \(\.mov \.q \.cx \(\.r \S+\)\)',x) and y=='.i (.shr .q .cx .cx 3)' if amd else F(r'\.i \(\.shr \.q \.cx \S+ 3\)',x)); assert i==0
                 i=s.find(l,lambda x,y:x.startswith('.i (.mov .q (.g 3) ')); n='lits_'+c if c=='copy' else 'join_'+c; s.split(l,i+1,n)
             if c!='post':
                 if c=='rep': s.B['lits_rep']=s.B.pop(l); s.order[s.order.index(l)]='lits_rep'; [s.B.__setitem__(q,[x.replace('.one_op_rep','.lits_rep') for x in b]) for q,b in s.B.items()]
-                assert s.B['lits_'+c][0]=='.i (.mov .q .cx (.i 33))'
+                assert F(r'\.i \(\.mov \.q \.\w+ \(\.i 33\)\)',s.B['lits_'+c][0])
                 l='lits_done_'+c; assert F(r'\.i \(\.add \.q \(\.g 2\) \(\.g 2\) \(\.r \S+\)\)',s.B[l][0]); s.split(l,1,'join_'+c)
             i=s.find('join_'+c,lambda x,y:F(r'\.i \(\.cmp \.q \S+ \(\.i 32\)\)',x) and y=='.jcc .a .match_long_'+c); s.split('join_'+c,i,'mtch_'+c)
             i=s.find('match_tok_'+c,lambda x,y:F(r'\.jcc \.e \.full\d',x)); s.split('match_tok_'+c,i+1,'next_'+c)
@@ -115,10 +136,16 @@ def unify(T,B,F,b0,xs):
     for r in list(left):
         if r in free: reg[r]=r; free.remove(r); left.remove(r)
     return lab,reg|dict(zip(left,free))
-def routine(F,R,b0,xs,post):
-    """The blocks at a site as a routine: its labels are without the site, and end in `x0` and `x1`. Behind a match, there is no number of
-    literals in r9, and the length of the match is there; `post` moves it to r10, where the other copies have it."""
-    if post: W={r:r for r in REGS}|{'.r9':'.r10','.r10':'.r9'}; F=type('',(),{'B':{l:[ren(W,x) for x in F.B[l]] for l in R}})
+def perm(M):
+    """`M` as a permutation of all registers."""
+    left=[r for r in REGS if r not in M]; free=[r for r in REGS if r not in M.values()]; M=dict(M)
+    for r in list(left):
+        if r in free: M[r]=r; left.remove(r); free.remove(r)
+    return M|dict(zip(left,free))
+def routine(F,R,b0,xs,at):
+    """The blocks at a site as a routine: its labels are without the site, and end in `x0` and `x1`. `at` is where the site has the number of literals, the length of the match, and
+    its offset, which the routine has in r9, r10 and r8."""
+    if at: W=perm(dict(zip(at,('.cx' if 'match_tok' in str(R) else '.r9','.r10','.r8')))); F=type('',(),{'B':{l:[ren(W,x) for x in F.B[l]] for l in R}})
     f=lambda l:f'x{xs.index(l)}' if l in xs else 'start' if l==b0 else re.sub('_(copy|post|rep)$','',l)
     return 'start',{f(l):[re.sub(r'\.(\w+)$',lambda m:'.'+f(m[1]),x) if x.startswith(('.jcc','.jmp')) else x for x in F.B[l]] for l in R}
 
@@ -127,6 +154,8 @@ def union(P): r=[]; [r.append(l) for p in P for l in p if l not in r]; return r
 def main():
     paths=dict(zip(ARCH,sys.argv[1:3])); what=sys.argv[3]
     FF={(L,v,a):Fn(a,paths[a],L,v) for L in LEVELS for v in SIZES for a in ARCH}
+    for L in DICT:
+        for a in ARCH: FF[L,'w4',a]=FF[L,'w2',a]=Fn(a,paths[a],L,None)
     T={}; M={}   # T[routine][arch] are its shapes. M has the shape and the renaming at each site.
     for (L,v,a),F in FF.items():
         F.inside={}
@@ -135,7 +164,7 @@ def main():
             for i,t0 in enumerate(S):
                 m=unify(t0,None,F,b0,xs)
                 if m: break
-            else: S.append(routine(F,R,b0,xs,c=='post' and t in('Fits','Mtch'))); i=len(S)-1; m=unify(S[i],None,F,b0,xs); assert m,(t,c,L,a)
+            else: S.append(routine(F,R,b0,xs,AT.get((t,L,c)))); i=len(S)-1; m=unify(S[i],None,F,b0,xs); assert m,(t,c,L,a)
             M[t,c,L,v,a]=(i,m,xs); F.inside|={l:(t,c) for l in R}
     # A routine's shapes are named by the first site that has each: the pair of its shapes in amd64 and arm64.
     SH={}; at={}
@@ -167,16 +196,20 @@ def routines(T,SH):
     print('\nend Minlz.SimdEnc')
 def levels(FF,M,SH,at):
     CT=('copy','post','rep'); ctor=lambda t:t[0].lower()+t[1:]
-    starts={L:{SITES[t][0].format(c):(t,c) for (t,c,l,v,a) in M if l==L} for L in LEVELS}
+    starts={L:{SITES[t][0].format(c):(t,c) for (t,c,l,v,a) in M if l==L} for L in ALL}
     lab=lambda L,l:f'(.{ctor(starts[L][l][0])} .{starts[L][l][1]} .start)' if l in starts[L] else '.'+l
     jump=lambda L,x:re.sub(r'\.(\w+)$',lambda m:lab(L,m[1]),x) if x.startswith(('.jcc','.jmp')) else x
     own=union([[l for l in F.order if l not in F.inside] for F in FF.values()])
+    pat=lambda L:f'.{L} _' if L in DICT else f'.{L}'
+    nums='\n'.join(f'@[reducible] def Z.{n} : Z → Nat '+' '.join(f'| .{z} => {k}' for z,k in zip(ZS,t)) for q in NUMS.values() for n,t in q.items())
     print(f"""import Minlz.Simd.Encode.Routines
-/-! Generated by check/gen_simdenc.py from asm_amd64.s and asm_arm64.s: {', '.join(fn(L,v) for L in LEVELS for v in SIZES)}.
-`V` is the size of a table's entries. `C` is which copy of a routine it is: for a match, for one right behind it, or for a repeat. -/
+/-! Generated by check/gen_simdenc.py from asm_amd64.s and asm_arm64.s: {', '.join([fn(L,v) for L in LEVELS for v in SIZES]+[fn(L,z) for L in DICT for z in ZS])}.
+`V` is the size of a table's entries. `Z` is the size of the blocks, for those that also look into the tables of a dictionary: they have entries of 4 bytes, and no `V`. `C` is which copy of a routine it is: for a match, for one right behind it, or for a repeat. -/
 namespace Minlz.SimdEnc
 open Minlz.Asm
-inductive L {' '.join('| '+l for l in LEVELS)}
+inductive Z {' '.join('| '+z for z in ZS)}
+{nums}
+inductive L {' '.join('| '+l for l in LEVELS)} {' '.join(f'| {l} (z : Z)' for l in DICT)}
 inductive V {' '.join('| '+v for v in SIZES)}
 inductive C {' '.join('| '+c for c in CT)}
   deriving Repr
@@ -187,32 +220,40 @@ inductive Lab
     for t,(_,xs) in SITES.items():
         sh={(L,c):i for (u,c,L),i in at.items() if u==t}
         # A copy that a level does not have is one of a shape that it has, so that all of `code` has instructions.
-        for L in LEVELS:
+        for L in ALL:
             for c in CT:
                 if (L,c) not in sh: sh[L,c]=next((sh[L,d] for d in CT if (L,d) in sh),0)
-        print(f'def {t}.sh : L → C → Sh '+' '.join(f'| .{L}, .{c} => .s{i}' for (L,c),i in sh.items() if i)+(' | _, _ => .s0' if 0 in sh.values() else ''))
+        print(f'def {t}.sh : L → C → Sh '+' '.join(f'| {pat(L)}, .{c} => .s{i}' for (L,c),i in sh.items() if i)+(' | _, _ => .s0' if 0 in sh.values() else ''))
         print(f'def {t}.to (l : L) (c : C) : {t}.Lab → SimdEnc.Lab')
-        for i in range(len(xs)): print(f'  | .x{i} => match l, c with '+' '.join(f'| .{L}, .{c} => {lab(L,m[2][i])}' for (u,c,L,v,a),m in M.items() if u==t and v=='w4' and a=='amd64')+(' | _, _ => .entry' if len([1 for u in at if u[0]==t])<9 else ''))
+        for i in range(len(xs)): print(f'  | .x{i} => match l, c with '+' '.join(f'| {pat(L)}, .{c} => {lab(L,m[2][i])}' for (u,c,L,v,a),m in M.items() if u==t and v=='w4' and a=='amd64')+(' | _, _ => .entry' if len([1 for u in at if u[0]==t])<15 else ''))
         print(f'  | l => .{ctor(t)} c l')
         print(f'def {t}.ren : L → C → Arch → Ren')
         for (u,c,L,v,a),(_,m,_) in M.items():
             assert u!=t or m[1]==M[t,c,L,'w4',a][1][1]
-            if u==t and v=='w4' and any(x!=y for x,y in m[1].items()): print(f'  | .{L}, .{c}, .{a} => {lean_ren(m[1])}')
+            if u==t and v=='w4' and any(x!=y for x,y in m[1].items()): print(f'  | {pat(L)}, .{c}, .{a} => {lean_ren(m[1])}')
+        # The registers of a copy that a level with a dictionary does not have are those of one that it has: amd64's shifts want one register.
+        for L in DICT:
+            for a in ARCH:
+                for c in CT:
+                    d=next((d for d in CT if (t,d,L,'w4',a) in M),None)
+                    if (t,c,L,'w4',a) not in M and d and any(x!=y for x,y in M[t,d,L,'w4',a][1][1].items()): print(f'  | {pat(L)}, .{c}, .{a} => {lean_ren(M[t,d,L,"w4",a][1][1])}')
         print('  | _, _, _ => ⟨id, id, fun _ => rfl⟩')
     for (L,v,a),F in FF.items():
-        print(f'def {L}_{v}_{a} : Lab → List (Ln Lab)')
+        if L in DICT and v!='w4': continue
+        print(f'def {L}_{a} (z : Z) : Lab → List (Ln Lab)' if L in DICT else f'def {L}_{v}_{a} : Lab → List (Ln Lab)'); l_=f'(.{L} z)' if L in DICT else f'.{L}'
         for l in own:
             if l in F.B and l not in F.inside: print(f'  | .{l} => '+show([jump(L,x) for x in F.B[l]]))
         print('  '+' '.join(f'| .{ctor(t)} _ .x{i}' for t in SITES for i in range(2 if t in ('Fits','Mtch') else 1))+' => []')  # The code is not there: it goes on at `to`.
-        for t in SITES: print(f'  | .{ctor(t)} c l => ({t}.code ({t}.sh .{L} c) .{a} l).map (.ren ({t}.ren .{L} c .{a}).to ({t}.to .{L} c))')
+        for t in SITES: print(f'  | .{ctor(t)} c l => ({t}.code ({t}.sh {l_} c) .{a} l).map (.ren ({t}.ren {l_} c .{a}).to ({t}.to {l_} c))')
         print('  | _ => []')
-    print('/-- The encoders, all with the same things in the same registers. -/\ndef code : L → V → Arch → Lab → List (Ln Lab)\n  '+'\n  '.join(f'| .{L}, .{v}, .{a} => {L}_{v}_{a}' for L,v,a in FF))
+    print('/-- The encoders, all with the same things in the same registers. -/\ndef code : L → V → Arch → Lab → List (Ln Lab)\n  '+'\n  '.join([f'| .{L}, .{v}, .{a} => {L}_{v}_{a}' for L,v,a in FF if L in LEVELS]+[f'| .{L} z, _, .{a} => {L}_{a} z' for L in DICT for a in ARCH]))
     print('/-- Where the assembly has them. -/\ndef home : L → Arch → Ren')
-    for L in LEVELS: print(f'  | .{L}, .arm64 => {lean_ren({y:x for x,y in FF[L,"w4","arm64"].M.items()})}')
+    for L in ALL:
+        for a in ARCH[L not in DICT:]: print(f'  | {pat(L)}, .{a} => {lean_ren({y:x for x,y in FF[L,"w4",a].M.items()})}')
     print('  | _, _ => ⟨id, id, fun _ => rfl⟩\ndef real (l : L) (v : V) (a : Arch) (b : Lab) : List (Ln Lab) := (code l v a b).map (.ren (home l a).to id)')
     print('/-- The blocks that a level has. -/\ndef Lab.all : L → List Lab')
-    for L in LEVELS:
+    for L in ALL:
         has=[f'.{ctor(t)} .{c} .{l}' for t in SITES for c in CT if (t,c,L,'w4','amd64') in M for l in LAB[t]]
-        print(f'  | .{L} => ['+', '.join(['.'+l for l in own if any(l in F.B and l not in F.inside for (q,_,_),F in FF.items() if q==L)]+has)+']')
+        print(f'  | {pat(L)} => ['+', '.join(['.'+l for l in own if any(l in F.B and l not in F.inside for (q,_,_),F in FF.items() if q==L)]+has)+']')
     print('end Minlz.SimdEnc')
 if __name__=='__main__': main()

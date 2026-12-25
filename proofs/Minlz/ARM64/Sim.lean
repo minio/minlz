@@ -1130,7 +1130,7 @@ theorem sims (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (
   · exact single o t
 
 /-- A machine of the proof's model that describes `v`. -/
-def absSt (v : State) (rt : Nat) (first : Nat := 0) (last : Nat := 0) : St where
+def absSt (v : State) (rt : Nat) (first : Nat := 0) (g5 : Nat := 0) (g6 : Nat := 0) : St where
   ax := (v.gpr .x0).toNat
   cx := (v.gpr .x1).toNat
   dx := (v.gpr .x2).toNat
@@ -1153,7 +1153,7 @@ def absSt (v : State) (rt : Nat) (first : Nat := 0) (last : Nat := 0) : St where
   f2 := (v.gpr .x19).toNat
   f3 := (v.gpr .x20).toNat
   f4 := (v.gpr .x23).toNat
-  g := fun n => if n = 5 then last else ((reg (.g n)).elim 0 fun q => (v.gpr q).toNat)
+  g := fun n => if n = 5 then g5 else if n = 6 then g6 else ((reg (.g n)).elim 0 fun q => (v.gpr q).toNat)
   v := fun n j => (v.v (xreg (.v n))).extractLsb' (8 * j) 8
   x0 := fun j => (v.v .v0).extractLsb' (8 * j) 8
   x1 := fun j => (v.v .v1).extractLsb' (8 * j) 8
@@ -1175,16 +1175,18 @@ def Kept (v t : State) : Prop := t.sp = v.sp ∧ t.gpr .x28 = v.gpr .x28 ∧ t.g
 theorem run_vg {Lab : Type} {code : Lab → List (Ln Lab)} (all : Whole L code) {l : Lab} {Q : St → Prop} {v : State} {rt : Nat} {sl : Nat → Nat}
     (hu : L.ups = 0) (hP : v.sp.toNat + L.sp = P) (X : Fixed W L P v.rd v.wr) (mr : MRel W L P v.mem (flat v.mem) rt sl)
     (gl : ∀ k n, L.sym k = some n → (v.syms n).toNat = W.glob k) (bf : ∀ k o, L.buf = some (k, o) → W.glob k = P - L.sp + o)
-    (r : Run code W Q (code l) (absSt v rt (sl 0) (sl (L.slots - 1)))) :
+    (r : Run code W Q (code l) (absSt v rt (sl 0) (sl (last L)) (sl 11))) :
     VRun exec eval (vcode L code) (fun t => ∃ u sl, Q u ∧ MRel W L P t.mem u.m u.rt sl ∧ Kept v t) (vcode L code l) v := by
-  have h : Rel W L P v v (absSt v rt (sl 0) (sl (L.slots - 1))) :=
+  have h : Rel W L P v v (absSt v rt (sl 0) (sl (last L)) (sl 11)) :=
     ⟨fun {r q} hr => by
         cases r
-        case g n => simp only [St.get, absSt, hr, Option.elim]; exact (ite_eq_right (fun e => by subst e; cases hr)).symm
+        case g n => simp only [St.get, absSt, hr, Option.elim]; rw [ite_eq_right (fun e => by subst e; cases hr), ite_eq_right (fun e => by subst e; cases hr)]
         all_goals cases hr <;> rfl, fun x j _ => by cases x <;> rfl, mr.slots fun k hk => by
-        simp only [sls, absSt, ite_true]; split
+        simp only [sls, absSt, Fin.isValue, Fin.reduceEq, ite_true, ite_false]; split
         · next e => rw [e]
         · split
+          · next e => rw [e]
+          split
           · next e => rw [e]
           · exact (mr.slot k (by omega)).symm, yes rfl, yes' (by simp [absSt]), fun _ q => (by cases q),
       hP, ⟨rfl, rfl, rfl, fun _ _ _ => rfl⟩, rfl⟩

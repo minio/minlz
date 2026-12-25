@@ -15,8 +15,10 @@ def reg : R → Option Reg
   | .r15 => some .x14 | .t1 => some .x15 | .t2 => some .x16 | .bp => none
   | .f0 => some .x21 | .f1 => some .x22 | .f2 => some .x19 | .f3 => some .x20 | .f4 => some .x23
   | .g 0 => some .x4 | .g 1 => some .x24 | .g 2 => some .x25 | .g 3 => some .x26 | .g 4 => some .x17 | .g _ => none
-/-- Two that are slots here: the first and the last one that the code has. -/
-def slot (L : Lay) : R → Option Nat | .bp => some 0 | .g 5 => some (L.slots - 1) | _ => none
+/-- Which slot `g 5` is: the last one, or the last before that of an encoder with a dictionary, `g 6`. -/
+@[reducible] def last (L : Lay) : Nat := min (L.slots - 1) 10
+/-- Those that are slots here: the first, and one or two behind all that are registers. -/
+def slot (L : Lay) : R → Option Nat | .bp => some 0 | .g 5 => some (last L) | .g 6 => if 12 ≤ L.slots then some 11 else none | _ => none
 def xreg : X → VReg
   | .x0 => .v0 | .x1 => .v1 | .x2 => .v2 | .x3 => .v3 | .x4 => .v4 | .x5 => .v5
   | .v n => [.v6, .v7, .v16, .v17, .v18, .v19, .v20, .v27, .v29, .v30, .v8, .v9, .v10, .v11, .v12, .v13,

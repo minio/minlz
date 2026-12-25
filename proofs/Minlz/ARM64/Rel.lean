@@ -8,9 +8,9 @@ open Minlz.Asm
 open VG hiding Byte
 open VG.AArch64 hiding Cond
 
-/-- What the slots hold: two of the registers of the proof's machine, and what they held at the start. -/
+/-- What the slots hold: three of the registers of the proof's machine, and what they held at the start. -/
 def sls (L : Lay) (P : Nat) (v0 : State) (s : St) (k : Nat) : Nat :=
-  if k = 0 then s.bp else if k = L.slots - 1 then s.g 5 else (v0.mem.read (BitVec.ofNat 64 (P - L.low + 8 * k)) 8).toNat
+  if k = 0 then s.bp else if k = last L then s.g 5 else if k = 11 then s.g 6 else (v0.mem.read (BitVec.ofNat 64 (P - L.low + 8 * k)) 8).toNat
 /-- `s` describes the machine `v`, which began as `v0`. Go's arguments are at `P`. -/
 structure Rel (W : World) (L : Lay) (P : Nat) (v0 v : State) (s : St) : Prop where
   g : ∀ {r q}, reg r = some q → (v.gpr q).toNat = s.get r
@@ -59,11 +59,11 @@ theorem Rel.set (h : Rel W L P v0 v s) {d : R} {q : Reg} (hd : reg d = some q) {
   obtain ⟨c0, c1, c2, c3, c4, c5⟩ := c
   have c6 : sls L P v0 (s.set d n) = sls L P v0 s := by
     have e1 : (s.set d n).bp = s.bp := by cases d <;> first | rfl | cases hd
-    have e2 : (s.set d n).g 5 = s.g 5 := by
+    have e2 : (s.set d n).g 5 = s.g 5 ∧ (s.set d n).g 6 = s.g 6 := by
       cases d
-      case g m => exact ite_eq_right fun e => by subst e; cases hd
-      all_goals rfl
-    funext k; unfold sls; rw [e1, e2]
+      case g m => exact ⟨ite_eq_right (fun e => (by subst e; cases hd)), ite_eq_right (fun e => (by subst e; cases hd))⟩
+      all_goals exact ⟨rfl, rfl⟩
+    funext k; unfold sls; rw [e1, e2.1, e2.2]
   refine ⟨fun {r p} hr => ?_, fun x j hj => c0 x ▸ h.x x j hj, by rw [c1, c2, c6]; exact h.mr, c3 ▸ h.zf, c4 ▸ h.cf, c5 ▸ h.lf, h.sp,
     ⟨h.k.1, h.k.2.1, h.k.2.2.1, fun p hp hq => ?_⟩, h.sy⟩
   · rw [get_set]; simp only [State.write, reg_inj hr hd]; split
@@ -99,25 +99,29 @@ theorem Rel.mem (h : Rel W L P v0 v s) {mem : Mem} {m : Nat → Asm.Byte} {rt : 
     Rel W L P v0 { v with mem := mem } { s with m := m, rt := rt } :=
   ⟨fun {r q} hr => (h.g hr).trans (by cases r <;> rfl), fun x j hj => Eq.trans (by cases x <;> rfl) (h.x x j hj), mr, h.zf, h.cf, h.lf, h.sp, h.k, h.sy⟩
 
-/-- The two slots that the machine names. -/
+/-- The slots that the machine names. -/
+theorem slot_g {k : Nat} : ∀ {n : Fin 8}, slot L (.g n) = some k → (n = 5 ∧ k = last L) ∨ (n = 6 ∧ k = 11 ∧ 12 ≤ L.slots)
+  | 0, h | 1, h | 2, h | 3, h | 4, h | 7, h => by cases h
+  | 5, h => by cases h; exact .inl ⟨rfl, rfl⟩
+  | 6, h => by
+    simp only [slot] at h; split at h
+    · next c => cases h; exact .inr ⟨rfl, rfl, c⟩
+    · cases h
 theorem slot_eq {a : R} {k : Nat} (h : slot L a = some k) (hL : 2 ≤ L.slots) : sls L P v0 s k = s.get a ∧ k < L.slots ∧ reg a = none := by
+  have l0 : last L = min (L.slots - 1) 10 := rfl
   cases a
   case bp => cases h; exact ⟨by simp [sls], by omega, rfl⟩
   case g n =>
-    revert h; revert n
-    have : ∀ n : Fin 8, n ≠ 5 → slot L (.g n) = none := fun n hn => by
-      match n, hn with | 0, _ => rfl | 1, _ => rfl | 2, _ => rfl | 3, _ => rfl | 4, _ => rfl | 5, h => exact absurd rfl h | 6, _ => rfl | 7, _ => rfl
-    intro n h
-    by_cases e : n = 5
-    · subst e; cases h
-      exact ⟨by unfold sls; rw [ite_eq_right (by omega), ite_eq_left rfl], by omega, rfl⟩
-    · rw [this n e] at h; cases h
+    rcases slot_g h with ⟨rfl, rfl⟩ | ⟨rfl, rfl, c⟩
+    · exact ⟨by unfold sls; rw [ite_eq_right (by omega), ite_eq_left rfl], by omega, rfl⟩
+    · exact ⟨by unfold sls; rw [ite_eq_right (by decide), ite_eq_right (by omega), ite_eq_left rfl], by omega, rfl⟩
   all_goals cases h
 /-- A store to a slot. -/
 theorem Rel.slt (h : Rel W L P v0 v s) (X : Fixed W L P v.rd v.wr) (hL : 2 ≤ L.slots) {d : R} {k : Nat} (hd : slot L d = some k) {w : BitVec 64} {n : Nat}
     (e : w.toNat = n) {a : Addr} (ha : a.toNat = P - L.low + 8 * k) :
     InRegions v.wr a 8 ∧ Rel W L P v0 { v with mem := v.mem.write a 8 w } (s.set d n) := by
   obtain ⟨_, k1, dn⟩ := slot_eq (s := s) (P := P) (v0 := v0) hd hL
+  have l0 : last L = min (L.slots - 1) 10 := rfl
   obtain ⟨p, r⟩ := h.mr.sst X k1 ha w
   have c : (∀ x, (s.set d n).getx x = s.getx x) ∧ (s.set d n).m = s.m ∧ (s.set d n).rt = s.rt ∧ (s.set d n).zf = s.zf ∧ (s.set d n).cf = s.cf ∧ (s.set d n).lf = s.lf := by
     cases d <;> exact ⟨fun x => by cases x <;> rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -127,16 +131,13 @@ theorem Rel.slt (h : Rel W L P v0 v s) (X : Fixed W L P v.rd v.wr) (hL : 2 ≤ L
   · rw [c1, c2]
     refine r.slots fun j hj => ?_
     rw [e]
-    have g5 : ∀ m : Fin 8, slot L (.g m) = some k → m = 5 := fun m hm => by
-      match m, hm with | 0, h => cases h | 1, h => cases h | 2, h => cases h | 3, h => cases h | 4, h => cases h | 5, _ => rfl | 6, h => cases h | 7, h => cases h
     cases d
     case bp => cases hd; simp only [sls]; by_cases c : j = 0 <;> simp only [c, ite_true, ite_false]
     case g =>
-      obtain rfl := g5 _ hd; cases hd
-      simp only [sls, ite_true]
-      by_cases c : j = L.slots - 1
-      · rw [ite_eq_left c, ite_eq_right (by omega), ite_eq_left c]
-      · rw [ite_eq_right c]; by_cases c' : j = 0 <;> simp only [c, c', ite_true, ite_false]
+      rcases slot_g hd with ⟨rfl, rfl⟩ | ⟨rfl, rfl, c⟩ <;>
+      · simp only [sls, Fin.isValue, Fin.reduceEq, ite_true, ite_false]
+        repeat' split
+        all_goals first | rfl | omega
     all_goals cases hd
 /-- Where a slot is. -/
 theorem slot_at (h : Rel W L P v0 v s) (X : Fixed W L P v0.rd v0.wr) (hL : 2 ≤ L.slots) {k : Nat} (hk : k < L.slots) (hb : L.base % 8 = 0) :

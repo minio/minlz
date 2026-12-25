@@ -19,8 +19,8 @@ theorem Lt.st {n p q e k q' : Nat} {v : Nat → Byte} (h : Lt W src n p m q) (h1
 /-- A store behind the literals changes nothing that counts. -/
 theorem _root_.Minlz.SimdEnc.Mm.putx (E : Env W src H w N) (h : Mm W src H w N m B z) (b1 : z.nTok ≤ 32768 ∧ z.nLL ≤ 32768 ∧ z.nSym ≤ 32768 ∧ z.nEsc ≤ 65536 ∧ z.nRaw ≤ 131000)
     {e k : Nat} {v : Nat → Byte} (h1 : W.xlo + z.nLits ≤ e) (h2 : e + k ≤ W.xhi) : Mm W src H w N (Asm.put m e k v) B z := by
-  have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, _⟩ := E
-  refine ⟨fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, ?_, fun i h1 h2 => ?_⟩
+  have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, er, _⟩ := E
+  refine ⟨fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, ?_, fun i h1 h2 => ?_, fun a ha => ?_⟩
   · rw [put_same (by omega)]; exact h.src i hi
   · have : w * i + w ≤ w * N := by rw [← Nat.mul_succ]; exact Nat.mul_le_mul_left _ hi
     rw [Asm.le_congr (m' := m) (y := W.tlo + w * i) fun j hj => put_same (by omega)]; exact h.tab i hi
@@ -32,6 +32,8 @@ theorem _root_.Minlz.SimdEnc.Mm.putx (E : Env W src H w N) (h : Mm W src H w N m
   · rw [put_same (by omega)]; exact h.lits i hi
   · rw [Asm.le_congr (m' := m) (y := W.lo + 24) fun j hj => put_same (by omega)]; exact h.nEsc
   · rw [put_same (by omega)]; exact h.hdr i h1 h2
+  · have := E.ro a ha
+    rw [Asm.le_congr (m' := m) (y := a) fun j hj => put_same (by omega)]; exact h.ro a ha
 /-- The streams without the literals themselves. -/
 def pre (z : Streams) (l : Nat) : Streams :=
   { z with ll := upd z.ll z.nLL (min l 33), nLL := z.nLL + if l = 0 then 0 else 1, esc := if 32 < l then upd z.esc z.nEsc (l - 33) else z.esc, nEsc := z.nEsc + if 32 < l then 1 else 0 }
@@ -57,21 +59,23 @@ theorem ll_mm (E : Env W src H w N) (h : Mm W src H w N m B z) (b1 : z.nTok ≤ 
     rw [Simd.upd_ne (by omega)]; exact this.ll i hi
   · have := h.ll1 E (v := min l 33) he f
     rw [ite_eq_right c]; exact this
-/-- 32 bytes, from the source to the literals. -/
-@[reducible] def keep : List R := [.ax, .bx, .dx, .si, .di, .r8, .r9, .r10, .f0, .f2, .f3, .g 0, .g 1, .g 3, .g 4, .g 5]
+/-- What it leaves as it is. arm64 has no need of `r11`. -/
+@[reducible] def keep : Arch → List R
+  | .amd64 => [.ax, .bx, .dx, .si, .di, .r8, .r9, .r10, .f0, .f2, .f3, .g 0, .g 1, .g 3, .g 4, .g 5, .g 6]
+  | .arm64 => [.r11, .ax, .bx, .dx, .si, .di, .r8, .r9, .r10, .f0, .f2, .f3, .g 0, .g 1, .g 3, .g 4, .g 5, .g 6]
 /-- Where a copy reads: arm64 has the slot itself there. -/
 @[reducible] def rd : Arch → St → Nat | .amd64, s => s.r11 | .arm64, s => s.f1
 /-- What a call is given. -/
-structure Giv (W : World) (src : Bytes) (H : Nat → Byte) (w N B : Nat) (P : St → Prop) (z : Streams) (l : Nat) (s0 : St) : Prop where
+structure Giv (a : Arch) (W : World) (src : Bytes) (H : Nat → Byte) (w N B : Nat) (P : St → Prop) (z : Streams) (l : Nat) (s0 : St) : Prop where
   E : Env W src H w N
   G : Regs W z s0
   b1 : z.nTok ≤ 32768 ∧ z.nLL < 32768 ∧ z.nSym ≤ 32768 ∧ z.nEsc < 65536 ∧ z.nRaw ≤ 131000
   l1 : l ≤ 288
-  p1 : z.nLits ≤ z.pos ∧ z.pos + 32 ≤ src.length ∧ z.pos + l ≤ src.length
-  k : ∀ t, Same keep s0 t → Mm W src H w N t.m B (z.lit src l) → Regs W (z.lit src l) t → t.cx = (if l = 0 then 0 else 1) → P { t with rt := 0 }
+  p1 : z.nLits + W.s0 ≤ z.pos ∧ z.pos + 32 ≤ src.length ∧ z.pos + l ≤ src.length
+  k : ∀ t, Same (keep a) s0 t → Mm W src H w N t.m B (z.lit src l) → Regs W (z.lit src l) t → t.cx = (if l = 0 then 0 else 1) → P { t with rt := 0 }
 /-- In the middle of it: the first `q` literals are there, and `f4` and `cx` are done. -/
-structure Mid (W : World) (src : Bytes) (H : Nat → Byte) (w N B : Nat) (z : Streams) (l : Nat) (s0 s : St) (q : Nat) : Prop where
-  same : Same keep s0 s
+structure Mid (a : Arch) (W : World) (src : Bytes) (H : Nat → Byte) (w N B : Nat) (z : Streams) (l : Nat) (s0 s : St) (q : Nat) : Prop where
+  same : Same (keep a) s0 s
   M : Mm W src H w N s.m B (pre z l)
   L : Lt W src z.nLits z.pos s.m q
   f4 : s.f4 = s0.f4 + if l = 0 then 0 else 1
@@ -81,21 +85,20 @@ structure Mid (W : World) (src : Bytes) (H : Nat → Byte) (w N B : Nat) (z : St
 variable {l q : Nat} {s0 : St}
 macro "ge" : tactic => `(tactic| (dsimp only [St.ea, St.get, St.idx, Sc.mul]; (try gs); nw; omega))
 /-- A store of 16 literals. -/
-theorem st16 {code : Lab → List (Ln Lab)} {c : List (Ln Lab)} {s : St} {x : X} {e : Adr} {z1 : Streams} (I : Giv W src H w N B P z l s0) {q' : Nat}
+theorem st16 {code : Lab → List (Ln Lab)} {c : List (Ln Lab)} {s : St} {x : X} {e : Adr} {z1 : Streams} (I : Giv a W src H w N B P z l s0) {q' : Nat}
     (hz : z1.nTok = z.nTok ∧ z1.nLL ≤ 32768 ∧ z1.nSym = z.nSym ∧ z1.nEsc ≤ 65536 ∧ z1.nRaw = z.nRaw ∧ z1.nLits = z.nLits)
     (M : Mm W src H w N s.m B z1) (L : Lt W src z.nLits z.pos s.m q) (h1 : W.xlo + z.nLits ≤ s.ea e) (h2 : s.ea e ≤ W.xlo + z.nLits + q)
-    (hx : s.ea e + 16 ≤ W.xlo + src.length) (hv : ∀ j, j < 16 → s.getx x j = at' src (z.pos + (s.ea e - (W.xlo + z.nLits) + j))) (hq : q' ≤ max q (s.ea e - (W.xlo + z.nLits) + 16))
+    (hx : s.ea e + 16 + W.s0 ≤ W.xlo + src.length) (hv : ∀ j, j < 16 → s.getx x j = at' src (z.pos + (s.ea e - (W.xlo + z.nLits) + j))) (hq : q' ≤ max q (s.ea e - (W.xlo + z.nLits) + 16))
     (g : ∀ m, Mm W src H w N m B z1 → Lt W src z.nLits z.pos m q' → Run code W P c { s with m := m }) : Run code W P (.i (.stx e x) :: c) s := by
   have := I.E.lits; have := I.b1
   exact .i (.inr (.inr ⟨by omega, by omega, by omega⟩)) (g _ (M.putx I.E (by omega) (by omega) (by omega)) (L.st h1 h2 hv hq))
-theorem done (s : St) (I : Giv W src H w N B P z l s0) (D : Mid W src H w N B z l s0 s l) : Run (code .s0 a) W P (code .s0 a .lits_done) s := by
+theorem done (s : St) (I : Giv a W src H w N B P z l s0) (D : Mid a W src H w N B z l s0 s l) : Run (code .s0 a) W P (code .s0 a .lits_done) s := by
   obtain ⟨E, ⟨g1, g2, g3, g4, g5, g6, g7⟩, b1, l1, p1, k⟩ := I
   obtain ⟨sm, M, L, f4, cx, g2', r9⟩ := D
   have := E.lits; have ⟨_, _, _, _⟩ := E.top
-  simp only [Same, St.get, and_true] at sm
-  have sm' := sm
   cases a <;>
-  · uc; ys
+  · simp only [Same, St.get, and_true] at sm
+    uc; ys
     refine .jmp (.i trivial (.ret (k _ (by simp only [Same, St.get, and_true]; (try gs); simp only [sm, and_self]) (fin_mm E M L) ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ cx)))
     · simp only [sm]; exact g1
     · dsimp only; rw [f4, g2, Nat.add_assoc]; rfl
@@ -107,7 +110,7 @@ theorem done (s : St) (I : Giv W src H w N B P z l s0) (D : Mid W src H w N B z 
 /-- The bytes that a load of the source gives. -/
 theorem ld16 (M : Mm W src H w N m B z) {e o j : Nat} (he : e = W.slo + o) (h : o + j < src.length) : m (e + j) = at' src (o + j) := by
   subst he; rw [Nat.add_assoc]; exact M.src _ h
-theorem loop (s : St) (I : Giv W src H w N B P z l s0) (D : Mid W src H w N B z l s0 s (q + 32)) (h1 : rd a s = W.slo + z.pos + q) (h2 : s.r12 = W.xlo + z.nLits + q)
+theorem loop (s : St) (I : Giv a W src H w N B P z l s0) (D : Mid a W src H w N B z l s0 s (q + 32)) (h1 : rd a s = W.slo + z.pos + q) (h2 : s.r12 = W.xlo + z.nLits + q)
     (h3 : s.r13 + q + 32 = l) (h4 : 0 < s.r13) : Run (code .s0 a) W P (code .s0 a .lits_loop) s := by
   generalize hj : s.r13 = j
   induction j using Nat.strongRecOn generalizing s q with
@@ -169,7 +172,7 @@ macro "lits_tail" : tactic => `(tactic|
        rw [hl, show W.lo + z.nEsc + 98409 = W.lo + 98409 + z.nEsc by omega]; exact L3
    · refine .jmp (done _ I ⟨by same, ?_, fun i hi => L i (by omega), by dsimp only; omega, cx, rfl, hl⟩)
      rw [show pre z l = z1 by rw [← hz1]; simp only [pre, show ¬ 32 < l by omega, ite_false, Nat.add_zero]]; exact M2))
-theorem run (v : Sh) (s : St) (M : Mm W src H w N s.m B z) (I : Giv W src H w N B P z s.r9 s) (f1 : s.f1 = z.pos) (ax : s.ax = W.slo) :
+theorem run (v : Sh) (s : St) (M : Mm W src H w N s.m B z) (I : Giv a W src H w N B P z s.r9 s) (f1 : s.f1 = z.pos) (ax : s.ax = W.slo) :
     Run (code v a) W P (code v a .start) s := by
   have ⟨E, ⟨g1, g2, g3, g4, g5, g6, g7⟩, b1, l1, p1, k⟩ := I
   have e0 := E.len; have e00 := E.small; have e1 := E.lits; have e2 := E.st; have ⟨_, _, _, _⟩ := E.top
