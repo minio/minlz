@@ -118,7 +118,7 @@ They encode two values: The _offset_, saying how many bytes back
 from the current position to read, and the _length_, how many bytes
 to copy.
 
-Backreferences that go past the end of the block 
+Backreferences to before the start of the block's decompressed data
 (offset > current decompressed position) are not allowed.
 
 As in most LZ77-based compressors, the length can be larger than the offset,
@@ -132,7 +132,8 @@ the number of bytes to be copied (length), and how far back the
 data to be copied is (offset).
 
 Furthermore, a "repeat" can be emitted, which will use the last offset for a copy,
-but with a new length. Initial repeat offset is 1. So an initial RLE can be encoded as
+but with a new length. Every copy sets the repeat offset. Literals and repeats leave it unchanged.
+Initial repeat offset is 1. So an initial RLE can be encoded as
 
 `<start of block> <literal: "x"> <repeat: length=4>`
 
@@ -143,10 +144,10 @@ Longer offset representations have minimum offsets, mainly to help decompression
 
 #### 2.2.1 Fused Literals+Copy
 
-Copies with 2 or 3 byte offset can contain up to 4 literals in their encoding.
+Copies can contain literals in their encoding: 1 to 4 with a 2 byte offset, or up to 3 with a 3 byte offset.
 The literals must be emitted before the copy. 
 
-The offset is the offset of the destination *after* the copy, 
+The offset counts back from the position after the literals, where the copy starts,
 so the copy offset is the same as if the literals were emitted separately.
 
 See section 2.5.1 and 2.5.2 for details on fused copy operations.
