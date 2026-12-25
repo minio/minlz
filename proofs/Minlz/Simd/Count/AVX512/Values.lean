@@ -224,6 +224,74 @@ theorem OffV.row {r : Bool} (lt : 64 * i < n) (top : n < 281474976710656) (H : O
     rw [← h3, ← h4] at n2
     exact k _ ⟨by simp only [cnt, ite_true, St.get]; rw [Nat.mul_succ]; omega, by zv; exact z0, by simp only [rLo, ite_true]; zv; exact cl, by simp only [rHi, ite_true]; zv; exact ch, by zv; exact n1, by zv; exact n2⟩ (by kept)
 
+/-! ### Tokens of a block with a phrase book -/
+/-- `v` is how many have the code 33, and `w` how many copy an entry. -/
+structure EntV (F : Nat → Byte) (i : Nat) (z : Zs) (v w : Nat) : Prop where
+  v : v = total (one (· / 4 = 33)) F (64 * i)
+  w : w = total (one (136 ≤ ·)) F (64 * i)
+  z0 : z.z 0 = 0
+  c5 : Const (z.z 5) 63
+  c6 : Const (z.z 6) 2
+  c7 : Const (z.z 7) 1
+  c8 : Const (z.z 8) 33
+  c9 : Const (z.z 9) 136
+  c10 : Const (z.z 10) 199
+  k1 : Clean (fun k => (F k).toNat ≤ 199 ∧ (136 ≤ (F k).toNat → (F k).toNat % 2 = 0)) (z.k 1) i
+  z1 : quads (z.z 1) = total (· / 4) F (64 * i)
+  z2 : quads (z.z 2) = total (· / 2 % 2 * 2) F (64 * i)
+  z3 : quads (z.z 3) = total (· % 2) F (64 * i)
+  z4 : quads (z.z 4) = total entCode F (64 * i)
+/-- How many bytes a compare picks. -/
+theorem ones_mask {m : BitVec 64} {F : Nat → Byte} {p : Nat → Bool} (h : ∀ j, j < 64 → m.getLsbD j = p (F (64 * i + j)).toNat) :
+    _root_.Minlz.AMD64.ones (BitVec.ofNat 64 m.toNat) 64 = sum (fun j => one p (F (64 * i + j)).toNat) 64 := by
+  rw [BitVec.ofNat_toNat, BitVec.setWidth_eq]; exact ones_sum h fun _ _ => rfl
+def entI : List (Ln Lab) := [.i (.avx (.cmp .gtu 2 none 11 10)), .i (.avx (.kor 1 1 2)), .i (.avx (.cmp .geu 3 none 11 9)), .i (.avx (.cmp .testm 2 (some 3) 11 7)), .i (.avx (.kor 1 1 2)), .i (.avx (.kget .si 3)),
+  .i (.avx (.popcnt .si .si)), .i (.add .q .bx .bx (.r .si)), .i (.avx (.reg (.shi .srlw 2) 12 11 0 0)), .i (.avx (.reg (.bin .andd 512) 12 12 5 0)), .i (.avx (.cmp .eq 2 none 12 8)), .i (.avx (.kget .si 2)),
+  .i (.avx (.popcnt .si .si)), .i (.add .q .dx .dx (.r .si)), .i (.avx (.reg (.movb true) 13 12 0 3)), .i (.avx (.reg .sadbw 13 13 0 0)), .i (.avx (.reg (.bin .addq 512) 4 4 13 0)), .i (.avx (.reg .sadbw 12 12 0 0)),
+  .i (.avx (.reg (.bin .addq 512) 1 1 12 0)), .i (.avx (.reg (.bin .andd 512) 12 11 6 0)), .i (.avx (.reg .sadbw 12 12 0 0)), .i (.avx (.reg (.bin .addq 512) 2 2 12 0)), .i (.avx (.reg (.bin .andd 512) 12 11 7 0)),
+  .i (.avx (.reg .sadbw 12 12 0 0)), .i (.avx (.reg (.bin .addq 512) 3 3 12 0))]
+theorem EntV.row (lt : 64 * i < n) (top : n < 281474976710656) (H : EntV F i s.zs s.dx s.bx) (ud : u.dx = s.dx) (ub : u.bx = s.bx) (uz : ∀ r, r ≠ 11 → u.zs.z r = s.zs.z r) (uk : u.zs.k 1 = s.zs.k 1)
+    (ld : ∀ j, j < 64 → el 8 (u.zs.z 11) j = F (64 * i + j)) (k : ∀ t, EntV F (i + 1) t.zs t.dx t.bx → Kept [.dx, .bx, .si] u t → Run co W Q c' t) : Run co W Q (entI ++ c') u := by
+  obtain ⟨v, w, z0, c5, c6, c7, c8, c9, c10, k1, z1, z2, z3, z4⟩ := H
+  rw [← ud] at v; rw [← ub] at w; rw [← uk] at k1
+  rw [← uz _ (by decide)] at z0 c5 c6 c7 c8 c9 c10 z1 z2 z3 z4
+  have t33 := total_more (one (· / 4 = 33)) F (64 * i) 64; have r33 := room (one (· / 4 = 33)) F (by decide +kernel) (64 * i + 64)
+  have t136 := total_more (one (136 ≤ ·)) F (64 * i) 64; have r136 := room (one (136 ≤ ·)) F (by decide +kernel) (64 * i + 64)
+  have ge : ∀ j, j < 64 → (AMD64.cmpb .geu (BitVec.allOnes 64) (u.zs.z 11) (u.zs.z 9)).getLsbD j = decide (136 ≤ (F (64 * i + j)).toNat) := fun j hj => by
+    rw [cmp_bit hj, BitVec.getLsbD_allOnes, decide_eq_true hj, Bool.and_true, AMD64.Cmp.op, c9 j hj, ld j hj]
+  have n1 := k1.step (m := AMD64.cmpb .gtu (BitVec.allOnes 64) (u.zs.z 11) (u.zs.z 10) |||
+      AMD64.cmpb .testm (AMD64.cmpb .geu (BitVec.allOnes 64) (u.zs.z 11) (u.zs.z 9)) (u.zs.z 11) (u.zs.z 7)) fun j hj => by
+    rw [BitVec.getLsbD_or, Bool.or_eq_false_iff, gtu_bit c10 hj, cmp_bit hj, ge j hj, ld j hj, AMD64.Cmp.op, show el 8 (u.zs.z 7) j = 1#8 from BitVec.eq_of_toNat_eq (c7 j hj)]
+    generalize F (64 * i + j) = b
+    revert b; decide +kernel
+  rw [← BitVec.or_assoc] at n1
+  simp only [entI, List.cons_append, List.nil_append]
+  z1; z1; z1; z1; z1; z1; z1
+  zv; z1
+  rw [ones_mask (F := F) (p := (136 ≤ ·)) ge]
+  zg a1 h1; zg a2 h2
+  have q : ∀ j, j < 64 → (el 8 a2 j).toNat = (F (64 * i + j)).toNat / 4 := fun j hj => by
+    rw [h2, and_const (k := 6) c5 rfl (by decide) hj, h1]; exact (srlw_low (k := 2) (by decide) hj).trans (by rw [ld j hj])
+  z1; z1; z1
+  zv; z1
+  rw [ones_mask (F := F) (p := (· / 4 = 33)) fun j hj => by
+    rw [cmp_bit hj, BitVec.getLsbD_allOnes, decide_eq_true hj, Bool.and_true, AMD64.Cmp.op, show el 8 (u.zs.z 8) j = 33#8 from BitVec.eq_of_toNat_eq (c8 j hj), ← q j hj]
+    generalize el 8 a2 j = b
+    revert b; decide +kernel]
+  zg a3 h3; zg a4 h4; zg a5 h5; zg a6 h6; zg a7 h7; zg a8 h8; zg a9 h9; zg a10 h10; zg a11 h11; zg a12 h12; zg a13 h13
+  have n2 := more (x := a2) z1 z0 q (by decide +kernel) (by omega)
+  have n3 := more (x := a8) z2 z0 (fun j hj => by
+    rw [h8, andd_at hj, show el 8 (u.zs.z 6) j = 2#8 from BitVec.eq_of_toNat_eq (c6 j hj), ld j hj]; exact lit_byte _) (by decide +kernel) (by omega)
+  have n4 := more (x := a11) z3 z0 (fun j hj => by rw [h11, and_const (k := 1) c7 rfl (by decide) hj, ld j hj]) (by decide +kernel) (by omega)
+  have n5 := more (x := a3) (g := entCode) z4 z0 (fun j hj => by
+    rw [h3, AMD64.pick, el_els (by decide) (by decide) hj, ge j hj, entCode]
+    by_cases c : 136 ≤ (F (64 * i + j)).toNat
+    · rw [ite_eq_left c, ite_eq_left (decide_eq_true c)]; exact q j hj
+    · rw [ite_eq_right c, ite_eq_right (by simpa using c)]; simp only [ite_true, zero_el]; rfl) (by decide +kernel) (by omega)
+  rw [← h6, ← h7] at n2; rw [← h9, ← h10] at n3; rw [← h12, ← h13] at n4; rw [← h4, ← h5] at n5
+  exact k _ ⟨by dsimp only; rw [Nat.mul_succ]; omega, by dsimp only; rw [Nat.mul_succ]; omega, by zv; exact z0, by zv; exact c5, by zv; exact c6, by zv; exact c7, by zv; exact c8, by zv; exact c9, by zv; exact c10,
+    by zv; exact n1, by zv; exact n2, by zv; exact n3, by zv; exact n4, by zv; exact n5⟩ (by kept)
+
 /-! ### Escapes -/
 structure EscV (F : Nat → Byte) (i : Nat) (z : Zs) : Prop where
   z0 : z.z 0 = 0

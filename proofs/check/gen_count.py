@@ -8,14 +8,14 @@ import os,re,sys
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from asm import Amd64,Arm64,Kernel512,fields,flatten,lines,parse
 # The results of each function, after its two arguments, and what the blocks are called here.
-RESULTS=dict(Tok=('out','lit','rep','esc','ok'),LL=('sum','esc','ok'),Off=('sum','zeros','ok'))
+RESULTS=dict(Tok=('out','lit','rep','esc','ok'),LL=('sum','esc','ok'),Off=('sum','zeros','ok'),Ent=('codes','lit','rep','esc','ent','entc','ok'))
 KIND=dict(AVX2=(Amd64,'AMD64',{}),AVX512=(Kernel512,'AVX512',{}),NEON=(Arm64,'ARM64',dict(Off=('bits','ok'))))
 def show(kind,path):
     A,_,other=KIND[kind]; order=None; r=[]
     for f,res in (RESULTS|other).items():
-        B,o=parse(path,f'simd{f}Stats{kind}'); a=A(('b','n'),results=res)
+        B,o=parse(path,f'simd{f}Stats{kind}'); a=A(('b','n'),results=res,tables=('simdEntStatsTab',))
         # In arm64's code the names begin with that of the function.
-        short=lambda l:l.removeprefix(f.lower())
+        short=lambda l:l if l=='entry' else l.removeprefix(f.lower())
         names=[short(l) for l in o]; assert order in(None,names),names; order=names
         r+=[f'  | .{f.lower()}, .{short(l)} => ['+',\n      '.join(re.sub(rf'(?<= \.){f.lower()}(?=(block|loop)$)','',x) for x in lines(a,B[l]))+']' for l in o]
     return order,r

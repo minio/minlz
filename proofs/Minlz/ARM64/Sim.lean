@@ -309,7 +309,7 @@ theorem sim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (v
       refine ⟨_, by simp only [exec, c1, ite_true]; rfl, h.fl (yes ?_) no⟩
       rw [dec_zero, BitVec.toNat_and, c2, rx, h.g hp, show (BitVec.ofNat 64 k).toNat = k from Nat.mod_eq_of_lt c0]
     · cases t
-  | dupb | high | swap | mask | zero | inc | dec | cmpb | bt | ldlo | stxa | shlb | ctz | sti | cmpm | xorm | addm | bzhi | bsr | setb | subm | cmpmi | stn | ldy | sty | bcast | shuf | blend | vzero | cmpr8 | ldz | avx | avx2 => cases t
+  | dupb | high | swap | mask | zero | inc | dec | cmpb | bt | ldlo | stxa | shlb | ctz | sti | cmpm | xorm | addm | bzhi | bsr | setb | subm | cmpmi | stn | ldy | sty | bcast | shuf | blend | vzero | cmpr8 | ldz | avx | avx2 | vopg => cases t
   | shr z d n k =>
     simp only [trans] at t; split at t
     · next c =>

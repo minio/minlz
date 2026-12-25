@@ -27,8 +27,8 @@ they are given: not one byte past a buffer.
 - **The loops that run the operations of a SIMD block**: for amd64 the eight for AVX2 (`simdExecAVX2`, with `Flat`, `Delta` and
   `NoEsc`) and twelve older ones for AVX-512 (`simdExecAVX512`, with the same and `Esc`), and for arm64 the four batched ones for NEON (`simdExecBatchNEON`, with `Flat` and `Delta`). They leave in `dst` what
   the operations output, or say that one of them is not valid.
-- **The functions that count what the streams of a SIMD block use**: `simdTokStats`, `simdLLStats` and `simdOffStats`, each with the
-  suffix `AVX2`, `AVX512` or `NEON`.
+- **The functions that count what the streams of a SIMD block use**: `simdTokStats`, `simdLLStats`, `simdOffStats` and, for the tokens of a block that
+  uses a phrase book, `simdEntStats`, each with the suffix `AVX2`, `AVX512` or `NEON`.
 - **The check that there is room**. `simdCountTok`, `simdCountLL`, `simdCountOffc` and `simdCountEsc`, with the suffix `AVX2`, `AVX512` or `NEON`,
   count all that a chunk's streams use. `simdRunAVX2`, with `Flat`, `Delta` and `NoEsc`, `simdRunAVX512`, with the same and `Esc`, and
   `simdRunNEON`, with `Flat` and `Delta`, compare the counts with their slices before they run the operations. They leave out those that end too close to the end of `dst`,
@@ -104,7 +104,7 @@ A proof is worth no more than the statement it proves. Lean checks everything el
 
 - What a block means: `Minlz/Spec/Block.lean`, which follows [SPEC.md](../SPEC.md) 2 to 2.5.2, `Minlz/Spec/Dict.lean`, which adds dictionaries to
   it and follows [SPEC_DICT.md](../SPEC_DICT.md) 2.1 and 2.5, and `Minlz/Spec/Simd.lean`, which
-  follows [SPEC_SIMD.md](../SPEC_SIMD.md) 4.2 to 4.5. What the counting functions count: `Minlz/Spec/Count.lean`. What the steps of a Huffman block mean: `Minlz/Spec/Huffman.lean`, which follows [SPEC_PIVCO.md](../SPEC_PIVCO.md) 3 and 5, and what its encoder has to leave: `Minlz/Spec/HuffmanEncode.lean`. What `histAsm` counts: `Minlz/Spec/Histogram.lean`. What an encoder
+  follows [SPEC_SIMD.md](../SPEC_SIMD.md) 4.2 to 4.5. What the counting functions count: `Minlz/Spec/Count.lean`, which has the tokens of a phrase book from SPEC_DICT.md 2.4. What the steps of a Huffman block mean: `Minlz/Spec/Huffman.lean`, which follows [SPEC_PIVCO.md](../SPEC_PIVCO.md) 3 and 5, and what its encoder has to leave: `Minlz/Spec/HuffmanEncode.lean`. What `histAsm` counts: `Minlz/Spec/Histogram.lean`. What an encoder
   must give back: `Encodes`, in `Minlz/Spec/Encode.lean`, and `Call.Right`, in `Minlz/Spec/SimdEncode.lean`.
 - What a function is given and promises: `Given` and `Did` for the decoders with a dictionary, in `Minlz/Decode/Abi.lean`, and `Pre` and `Done`, in the `Abi.lean` of `Minlz/Decode`, `Encode`, `Simd`, `Simd/Encode`
   and `Simd/Count`, in `Simd/Count/Record.lean`, in `Simd/RunAbi.lean`, in `Huffman/Abi.lean`, and, for the Huffman encoder, `Given` and `Leaves` in `Huffman/EncodeAbi.lean` with the calls in `Huffman/Jobs.lean` and, for the six small functions, in `Encode/HelperJobs.lean`. They assume that the buffers, the arguments and the stack do not overlap, and that the buffers lie where an
@@ -123,7 +123,7 @@ A proof is worth no more than the statement it proves. Lean checks everything el
   says how full the streams of a SIMD encoder may be, and its table has only positions that it has passed.
 - What the instructions do: the models of x86-64 and arm64 in [pyca/verified-garbage](https://github.com/pyca/verified-garbage),
   which `check.py` fetches at the commit that it names. The model of arm64 has every instruction that the code uses. That of x86-64 lacks a `NEG` of
-  32 bits (`VI`, in `Minlz/AMD64/Vg.lean`) and most instructions with AVX-512 (`Minlz/Avx512.lean` and `Minlz/AMD64/Avx512.lean`). Those are ours, and so are
+  32 bits, operands for vectors that are a table of the program (both in `VI`, in `Minlz/AMD64/Vg.lean`) and most instructions with AVX-512 (`Minlz/Avx512.lean` and `Minlz/AMD64/Avx512.lean`). Those are ours, and so are
   the rules for jumps (`VRun`, in `Minlz/Link.lean`). `cpu`, in each `Cpu.lean`, puts them together. Their model of `TZCNT` is for a processor with BMI1. An older one runs it as `BSF`, which gives the same result for
   any number but 0, and the proofs show that the operand is never 0. What the two do to the flags differs, and no proof uses it.
 - That the proved listing is the assembly: `check/`, which compares it with the machine code that Go links. Go puts code before `histAsm` that has the runtime

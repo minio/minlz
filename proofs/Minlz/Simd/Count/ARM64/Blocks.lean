@@ -63,7 +63,7 @@ theorem blocks_ok {m0 : Nat → Byte} {B p : Nat} (H : Shape code rowI sumI) (D 
       exact e a i _ rfl (D.same v w) S1 tk
     · simp only [zeroI, List.map_cons, List.map_nil, List.cons_append, List.nil_append]
       iterate 4 xw
-      refine .jmp (hb (by omega) _ (D.zero v ⟨fun j hj => ⟨zeros j hj, zeros j hj, zeros j hj, zeros j hj⟩, w 1 (by decide), w 7 (by decide), w 8 (by decide), w 9 (by decide)⟩)
+      refine .jmp (hb (by omega) _ (D.zero v ⟨fun j hj => ⟨zeros j hj, zeros j hj, zeros j hj, zeros j hj⟩, w 1 (by decide), w 7 (by decide), w 8 (by decide), w 9 (by decide), fun k hk => Eq.trans (far hk) (w k (by rintro rfl; exact absurd hk (by decide)))⟩)
         (D.sums S1 rfl rfl rfl rfl) tcx tax ⟨tk.f2, tk.g3, tk.m, tk.rt⟩)
   have loop : ∀ (d a i l : Nat) (s : St), (a + l < M → ∀ t, V (a + l) 0 t → S (a + l) t → t.cx + 16 * (a + l) = 16 * M → t.ax + 16 * p = B + 16 * (a + l) → Kept s0 t → Run code W Q (code .blocks) t) →
       l - i = d → i < l → l ≤ 127 → p ≤ a + i → V a i s → S a s → s.bx + 16 * i = 16 * l → s.cx + 16 * (a + l) = 16 * M → s.ax + 16 * p = B + 16 * (a + i) → Kept s0 s → Run code W Q (code .loop) s := by

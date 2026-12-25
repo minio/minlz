@@ -864,6 +864,14 @@ theorem sim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (v
       · refine ⟨by dsimp only [Vop.op]; rw [ite_eq_left hj]; exact x0 hn j hj, ?_⟩
         dsimp only [Vop.op]; rw [ite_eq_right (by omega), Nat.add_sub_cancel_left]; exact x0 hm j hj
     · cases t
+  | vopg f d n g k =>
+    simp only [trans] at t; split at t
+    · next l =>
+      untr ⟨q, hd, qn, hn, m, hm, rfl⟩
+      have b := rd_lt X' o (by decide); have g := gl _ _ hm
+      obtain ⟨x, p, r⟩ := h.binm32 X' l hd hn (e := v.syms m + BitVec.ofNat 64 k) (by simp only [h.sy, BitVec.toNat_add, BitVec.toNat_ofNat, g]; omega) o f
+      exact ⟨_, by simp only [vexec, p, Option.map_some], r⟩
+    · cases t
   | shuf d t' i =>
     simp only [trans] at t; split at t
     · next l =>

@@ -91,7 +91,7 @@ theorem Ren.inj (ρ : Ren) {a b : R} : ρ.to a = ρ.to b ↔ a = b :=
   | .bcast d a => .bcast d (a.ren ρ) | .shuf d t i => .shuf d t i | .blend d m a b => .blend d m a b | .vzero => .vzero
   | .orq d n s => .orq (ρ d) (ρ n) (s.ren ρ) | .andi d n k => .andi (ρ d) (ρ n) k | .bsr d n => .bsr (ρ d) (ρ n) | .shlv d n m => .shlv (ρ d) (ρ n) (ρ m)
   | .setb c d => .setb (c.ren ρ) (ρ d) | .cset c d => .cset (c.ren ρ) (ρ d) | .subm d a => .subm (ρ d) (a.ren ρ) | .cmpmi a n => .cmpmi (a.ren ρ) n
-  | .vop o z d n m => .vop o z d n m | .vsr w k d n => .vsr w k d n | .vimm d b => .vimm d b | .movd d n => .movd d (ρ n) | .dupb d n => .dupb d n
+  | .vop o z d n m => .vop o z d n m | .vopg f d n t k => .vopg f d n t k | .vsr w k d n => .vsr w k d n | .vimm d b => .vimm d b | .movd d n => .movd d (ρ n) | .dupb d n => .dupb d n
   | .high d n => .high d n | .swap d n => .swap d n | .mask d n => .mask (ρ d) n | .addv w d n => .addv w d n | .movl w i d n => .movl w i (ρ d) n
   | .res w k r => .res w k (ρ r) | .subr d n m k => .subr (ρ d) (ρ n) (ρ m) k | .insd i d n => .insd i d (ρ n)
   | .tsti a k => .tsti (ρ a) k | .cmpr8 r a => .cmpr8 (ρ r) (a.ren ρ) | .ldz d a => .ldz d (a.ren ρ) | .argb d a k => .argb (ρ d) a k | .resb r => .resb (ρ r) | .avx o => .avx (o.ren ρ) | .neon o => .neon (o.ren ρ) | .avx2 o => .avx2 (o.ren ρ)

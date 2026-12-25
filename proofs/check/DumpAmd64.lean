@@ -34,6 +34,7 @@ def ztext : Zi → String
     | .spread => s!"vpexpandb {z d}\{{k m}}, {z a}" | .squeeze => s!"vpcompressb {z d}\{{k m}}, {z a}" | .popb => s!"vpopcntb {z d}, {z a}"
     | .affine => s!"vgf2p8affineqb {z d}, {z a}, {z b}, 0" | .ternlogl len n => s!"vpternlogd {z d len}, {z a len}, {z b len}, {n.toNat}" | .ternlogq n => s!"vpternlogq {z d}, {z a}, {z b}, {n.toNat}"
     | .mov => s!"vmovdqa64 {z d}, {z a}"
+    | .movb c => s!"vmovdqu8 {z d}\{{k m}}" ++ (if c then "{z}" else "") ++ s!", {z a}"
     | .movk c => s!"vmovdqa32 {z d}\{{k m}}" ++ (if c then "{z}" else "") ++ s!", {z a}"
     | .shufb => s!"vpshufb {z d}, {z a}, {z b}" | .permb => s!"vpermb {z d}, {z a}, {z b}" | .permd => s!"vpermd {z d}, {z a}, {z b}"
     | .permi2d => s!"vpermi2d {z d}, {z a}, {z b}" | .ternlog n => s!"vpternlogd {z d}, {z a}, {z b}, {n.toNat}"
@@ -65,9 +66,10 @@ def text : VI → String
   | .vg (.leaSym d n) => s!"sym {d.name} {n}"
   | .vg i => "i " ++ "; ".intercalate (i.ins.map Ins.intel)
   | .neg32 d => "i " ++ s!"neg {d.name32}"
+  | .vbinSym op d a n k => s!"rip {n}+{k} {op.name} ymm{d.num}, ymm{a.num}, {ptr 32}[rip]"
 def dump {L : Type} (fn : String) (w : L → String) (ls : List L) (lay : Lay) (c : L → List (Ln L)) : IO Unit := Minlz.Listing.print text (·.name) fn w ls (vcode lay c)
 #eval Minlz.Listing.all cpu dump
-#eval Minlz.Listing.counts dump "AVX2" reprStr Minlz.Simd.Count.AMD64.Lab.all 32 Minlz.Simd.Count.AMD64.code
+#eval Minlz.Listing.counts dump "AVX2" reprStr Minlz.Simd.Count.AMD64.Lab.all 32 Minlz.Simd.Count.AMD64.code statsSym
 #eval Minlz.Listing.records dump "AVX2" reprStr Minlz.Simd.Count.AMD64.Record.Lab.all 32 Minlz.Simd.Count.AMD64.Record.code
 #eval Minlz.Listing.counts dump "AVX512" reprStr Minlz.Simd.Count.AVX512.Lab.all 0 Minlz.Simd.Count.AVX512.code
 #eval Minlz.Listing.records dump "AVX512" reprStr Minlz.Simd.Count.AVX512.Record.Lab.all 0 Minlz.Simd.Count.AVX512.Record.code

@@ -133,6 +133,49 @@ theorem tok_loop (E : Env W B (32 * N) 25) : ∀ (d i : Nat) (s : St), N - i = d
     · exact le_put8 (by omega)
     · rw [le_off (by omega), le_off (by omega), le_off (by omega)]; exact hk
 
+/-! ### Tokens of a block with a phrase book -/
+theorem ent_loop (E : Env W B (32 * N) 41) (T : EntTab W m0) : ∀ (d i : Nat) (s : St), N - i = d → i < N → At m0 B N i s → EntV (fun k => m0 (B + k)) i s →
+    Run (code .ent) W (Post ⟨2, 4, true⟩ .ent W (fun k => m0 (B + k)) (32 * N)) (code .ent .loop) s := by
+  have top := E.top; have slo := E.slo; have shi := E.shi
+  intro d
+  induction d with
+  | zero => intro i s h h'; omega
+  | succ d ih =>
+  intro i s hd hi ⟨ax, cx, hm⟩ v
+  show Run (code .ent) _ _ (.i (.ldy (.v 2) ⟨.ax, none, 0, 0, .x1⟩) :: (entI.map .i ++ .i (.add .q .ax .ax (.i 32)) :: .i (.cmp .q .ax (.r .cx)) :: .jcc .b .loop :: _)) s
+  refine Run.i (by run_ok; nw; exact .inr (.inl ⟨by omega, by omega⟩)) ?_
+  run_next; nw
+  refine EntV.row (f := fun k => m0 (B + k)) (i := i) (by dsimp only; rw [hm]; exact T) (⟨v.x0, v.x1, v.x2, v.x3, v.x4, v.x5, v.v0, v.v1⟩) (by omega) (fun j hj => by simp only [ite_true]; rw [hm, ax]; congr 1; omega) fun t v' e => ?_
+  have e1 := e.r .ax; have e3 := e.r .cx; have em := e.m; dsimp only [St.get] at e1 e3 em
+  x1; x1; xj h
+  · exact ih (i + 1) _ (by omega) (by omega) ⟨by dsimp only; omega, by dsimp only; omega, em.trans hm⟩ (⟨v'.x0, v'.x1, v'.x2, v'.x3, v'.x4, v'.x5, v'.v0, v'.v1⟩)
+  · obtain rfl : N = i + 1 := by omega
+    have hx := E.res
+    have r2 := room (· / 4) (fun k => m0 (B + k)) (by decide +kernel) (32 * (i + 1)); have r3 := room (· / 2 % 2 * 2) (fun k => m0 (B + k)) (by decide +kernel) (32 * (i + 1))
+    have r4 := room (· % 2) (fun k => m0 (B + k)) (by decide +kernel) (32 * (i + 1)); have r5 := room (one (· / 4 = 33)) (fun k => m0 (B + k)) (by decide +kernel) (32 * (i + 1))
+    have r6 := room (one (136 ≤ ·)) (fun k => m0 (B + k)) (by decide +kernel) (32 * (i + 1)); have r7 := room entCode (fun k => m0 (B + k)) (by decide +kernel) (32 * (i + 1))
+    refine ok_ok 40 (A := EntOk (fun k => m0 (B + k)) (32 * (i + 1))) v'.x1 Iff.rfl E.res fun _ _ _ _ m hk => ?_
+    refine sum_ok .x2 .x1 .ax (by decide) (.inl rfl) (S := total (· / 4) (fun k => m0 (B + k)) (32 * (i + 1))) v'.x2 (by omega) fun _ _ => ?_
+    refine Run.i trivial ?_; run_next
+    refine sum_ok .x3 .x1 .ax (by decide) (.inl rfl) (S := total (· / 2 % 2 * 2) (fun k => m0 (B + k)) (32 * (i + 1))) v'.x3 (by omega) fun _ _ => ?_
+    refine Run.i (by dsimp only [ok, World.More]; omega) ?_; run_next
+    refine sum_ok .x4 .x1 .ax (by decide) (.inl rfl) (S := total (· % 2) (fun k => m0 (B + k)) (32 * (i + 1))) v'.x4 (by omega) fun _ _ => ?_
+    refine Run.i (by dsimp only [ok, World.More]; omega) ?_; run_next
+    refine sum_ok .x5 .x1 .ax (by decide) (.inl rfl) (S := total (one (· / 4 = 33)) (fun k => m0 (B + k)) (32 * (i + 1))) v'.x5 (by omega) fun _ _ => ?_
+    refine Run.i (by dsimp only [ok, World.More]; omega) ?_; run_next
+    refine sum_ok (.v 0) .x1 .ax (by decide) (.inl rfl) (S := total (one (136 ≤ ·)) (fun k => m0 (B + k)) (32 * (i + 1))) v'.v0 (by omega) fun _ _ => ?_
+    refine Run.i (by dsimp only [ok, World.More]; omega) ?_; run_next
+    refine sum_ok (.v 1) .x1 .ax (by decide) (.inl rfl) (S := total entCode (fun k => m0 (B + k)) (32 * (i + 1))) v'.v1 (by omega) fun _ _ => ?_
+    refine Run.i (by dsimp only [ok, World.More]; omega) ?_; run_next
+    refine Run.i trivial ?_; run_next
+    refine .ret ⟨rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> dsimp only
+    · rw [le_off (by omega), le_off (by omega), le_off (by omega), le_off (by omega)]; exact (le_put8 (by omega)).trans (twice _ _)
+    · rw [le_off (by omega), le_off (by omega), le_off (by omega)]; exact (le_put8 (by omega)).trans (odds _ _)
+    · rw [le_off (by omega), le_off (by omega)]; exact le_put8 (by omega)
+    · rw [le_off (by omega)]; exact le_put8 (by omega)
+    · exact le_put8 (by omega)
+    · change le _ (W.xlo + 40) 1 = _; rw [le_off (by omega), le_off (by omega), le_off (by omega), le_off (by omega), le_off (by omega)]; exact hk
+
 /-! ### The whole functions -/
 /-- How amd64 gives its counts. -/
 def form : Form := ⟨2, 4, true⟩
@@ -141,7 +184,7 @@ theorem Res2.ll {f : Nat → Byte} {n : Nat} {t : St} (h : Res2 id (one (· = 33
 theorem Res2.off {f : Nat → Byte} {n : Nat} {t : St} (h : Res2 (· / 8) (one (· / 8 = 0)) (SymOk f n) W f n t) : Post form .off W f n t := ⟨by
   have := bits_sum f n; have := h.sum; have := h.cnt
   change t.rt + le t.m W.xlo 8 = _; omega, h.ok⟩
-theorem run (g : Fn) (E : Env W B (32 * N) (8 * (g.outs form - 1) + 1)) (s : St) (hm : s.m = m0) :
+theorem run (g : Fn) (E : Env W B (32 * N) (8 * (g.outs form - 1) + 1)) (T : g = .ent → EntTab W m0) (s : St) (hm : s.m = m0) :
     Run (code g) W (Post form g W (fun k => m0 (B + k)) (32 * N)) (code g .entry) s := by
   have a0 := E.a0; have a1 := E.a1; have top := E.top; have pos : 0 < N := by have := E.pos; omega
   cases g
@@ -151,6 +194,11 @@ theorem run (g : Fn) (E : Env W B (32 * N) (8 * (g.outs form - 1) + 1)) (s : St)
     iterate 24 xv
     rw [a0, a1]; nw
     refine .jmp (tok_loop E _ 0 _ rfl pos ⟨rfl, by dsimp only; omega, hm⟩ ⟨zeros, const, const, const, const, const, flag_zero ones, tot_zero zeros, tot_zero zeros, tot_zero zeros, tot_zero zeros⟩)
+  case ent =>
+    uc
+    iterate 11 xv
+    rw [a0, a1]; nw
+    exact .jmp (ent_loop E (T rfl) _ 0 _ rfl pos ⟨rfl, by dsimp only; omega, hm⟩ ⟨zeros, flag_zero ones, tot_zero zeros, tot_zero zeros, tot_zero zeros, tot_zero zeros, tot_zero zeros, tot_zero zeros⟩)
   case ll =>
     refine mono (P := Res2 id (one (· = 33)) (LLOk (fun k => m0 (B + k)) (32 * N)) W (fun k => m0 (B + k)) (32 * N)) (fun _ => Res2.ll) ?_
     uc

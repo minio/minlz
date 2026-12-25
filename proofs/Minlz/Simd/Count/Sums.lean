@@ -192,6 +192,7 @@ theorem Flag.step {P : Nat → Prop} {y x : Nat → Byte} {i : Nat} (h : Flag P 
       · exact p
     · exact .inr ⟨by rw [(e j hj).2 p]; exact BitVec.and_zero, i, by omega, p⟩
   · exact .inr ⟨by rw [a]; exact BitVec.zero_and, r, by omega, c⟩
+theorem Flag.congr {P : Nat → Prop} {y z : Nat → Byte} {i : Nat} (h : Flag P y i) (e : ∀ j, j < 32 → z j = y j) : Flag P z i := fun j hj => by rw [e j hj]; exact h j hj
 theorem Flag.lt {P : Nat → Prop} {y : Nat → Byte} {i : Nat} (_ : Flag P y i) : sum (fun j => (y j).toNat / 128 * 2 ^ j) 32 < 4294967296 := by
   have key : ∀ n, sum (fun j => (y j).toNat / 128 * 2 ^ j) n < 2 ^ n := by
     intro n
@@ -271,6 +272,8 @@ theorem le_off {m : Nat → Byte} {a w k n : Nat} {v : Nat → Byte} (h : k + n 
   le_congr fun j hj => by simp only [put]; rw [ite_eq_right (by omega)]
 theorem le_put8 {m : Nat → Byte} {a v : Nat} (h : v < W64) : le (put m a 8 (byteOf v)) a 8 = v := le_put.trans (Nat.mod_eq_of_lt h)
 
+/-- The length code of a token that copies an entry of the phrase book. -/
+abbrev entCode (t : Nat) : Nat := if 136 ≤ t then t / 4 else 0
 /-- `g` of each byte is at most 255, so that a sum has room in 64 bits. -/
 theorem room (g : Nat → Nat) (f : Nat → Byte) (h : ∀ b : Byte, g b.toNat ≤ 255) (n : Nat) : total g f n ≤ n * 255 := by
   rw [total_eq]; exact sum_le fun i _ => h _
@@ -359,6 +362,32 @@ theorem Max.step {r : Nat} (h : Max q r y) (e : ∀ j, j < 16 → x j = q (16 * 
   rcases Nat.lt_succ_iff_lt_or_eq.1 hk with l | rfl
   · exact a k l
   · exact b
+/-- Byte `j` of `y` is 0 if `P` holds for all the bytes in place `j` of the first `r` rows. -/
+def Nul (P : Nat → Prop) (r : Nat) (y : Nat → Byte) : Prop := ∀ j, j < 16 → (y j = 0 ↔ ∀ k, k < r → P (16 * k + j))
+theorem Nul.zero {P : Nat → Prop} (h : ∀ j, j < 16 → y j = 0) : Nul P 0 y := fun j hj => ⟨fun _ k hk => absurd hk (by omega), fun _ => h j hj⟩
+theorem Nul.step {P : Nat → Prop} {r : Nat} (h : Nul P r y) (e : ∀ j, j < 16 → (x j = 0 ↔ P (16 * r + j))) (hz : ∀ j, j < 16 → z j = y j ||| x j) : Nul P (r + 1) z := by
+  intro j hj
+  rw [hz j hj]
+  refine (BitVec.or_eq_zero_iff.trans (and_congr (h j hj) (e j hj))).trans ⟨fun ⟨a, b⟩ k hk => ?_, fun a => ⟨fun k hk => a k (by omega), a r (by omega)⟩⟩
+  rcases Nat.lt_succ_iff_lt_or_eq.1 hk with l | rfl
+  · exact a k l
+  · exact b
+theorem le_nil {m : Nat → Byte} {b : Nat} : le m b 8 = 0 ↔ ∀ j, j < 8 → m (b + j) = 0 := by
+  refine ⟨fun h j hj => ?_, fun h => (le_congr (m' := fun _ => 0) (y := 0) fun j hj => h j hj).trans (by decide +kernel)⟩
+  rw [← byte_le m b hj, h]; exact by rw [byteOf, Nat.zero_div]; rfl
+theorem Nul.all {P : Nat → Prop} {r : Nat} (h : Nul P r y) : (lane 8 y 0 ||| lane 8 y 1) = 0 ↔ ∀ k, k < 16 * r → P k := by
+  rw [Nat.or_eq_zero_iff, lane, lane, le_nil, le_nil]
+  constructor
+  · intro ⟨a, b⟩ k hk
+    have : y (k % 16) = 0 := by
+      by_cases c : k % 16 < 8
+      · have := a _ c; rwa [Nat.mul_zero, Nat.zero_add] at this
+      · have := b (k % 16 - 8) (by omega); rwa [show 8 * 1 + (k % 16 - 8) = k % 16 by omega] at this
+    have := (h _ (by omega)).1 this (k / 16) (by omega)
+    rwa [show 16 * (k / 16) + k % 16 = k by omega] at this
+  · intro a
+    have : ∀ j, j < 16 → y j = 0 := fun j hj => (h j hj).2 fun k hk => a _ (by omega)
+    exact ⟨fun j hj => this _ (by omega), fun j hj => this _ (by omega)⟩
 theorem le_ones {m : Nat → Byte} {b : Nat} : le m b 8 = 18446744073709551615 ↔ ∀ j, j < 8 → m (b + j) = 255 := by
   refine ⟨fun h j hj => ?_, fun h => (le_congr (m' := fun _ => 255) (y := 0) fun j hj => h j hj).trans (by decide +kernel)⟩
   rw [← byte_le m b hj, h]

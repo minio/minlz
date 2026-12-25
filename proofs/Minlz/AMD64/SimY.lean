@@ -166,6 +166,16 @@ theorem Rel.setn (h : Rel W L P v0 v s) (l : L.vec = 32) {d : X} {r : XReg} (hd 
 theorem Rel.hf (h : Rel W L P v0 v s) (l : L.vec = 32) {x : X} {q : XReg} (hx : xreg x = some q) : Hf 0 (s.getx x) (v.lane q 0) ∧ Hf 16 (s.getx x) (v.lane q 1) :=
   ⟨fun j hj => by rw [Nat.zero_add, h.x hx _ (by omega), vb_lo hj], fun j hj => by rw [h.x hx _ (by omega), vb_hi]⟩
 
+/-- An operation whose second operand is 32 bytes of memory. -/
+theorem Rel.binm32 (h : Rel W L P v0 v s) (X' : Fixed W L P v.rd v.wr) (l : L.vec = 32) {d a : X} {q qa : XReg} (hd : xreg d = some q) (ha : xreg a = some qa) {e : Addr} {A : Nat} (ea : e.toNat = A) (o : Rd W A 32) (f : Yf) :
+    ∃ x, v.load256 e = some x ∧ Rel W L P v0 (v.setV .l256 q (f.half (v.lane qa 0) (x.extractLsb' 0 128)) (f.half (v.lane qa 1) (x.extractLsb' 128 128)))
+      (s.setx d fun j => if j < 32 then f.op (s.getx a) (fun i => s.m (A + i)) j else 0) := by
+  obtain ⟨p, r⟩ := h.mr.ld X' ea o (by decide)
+  refine ⟨_, ite_eq_left p, ?_⟩
+  refine h.setn (z := 32) l hd rfl (Yf.hf (.inl rfl) (h.hf l ha).1 (fun j hj => ?_) f) fun _ => Yf.hf (.inr rfl) (h.hf l ha).2 (fun j hj => ?_) f
+  · rw [Nat.zero_add, r j (by omega), ← read_byte v.mem (n := 32) _ (by omega), byte_ex hj, Nat.zero_add]; simp only [Mem.readW, BitVec.setWidth_eq]
+  · rw [r (16 + j) (by omega), ← read_byte v.mem (n := 32) _ (by omega), byte_ex hj, show 128 + 8 * j = 8 * (16 + j) by omega]; simp only [Mem.readW, BitVec.setWidth_eq]
+
 theorem ysim (X : Fixed W L P v0.rd v0.wr) (h : Rel W L P v0 v s) {i : Y} (l : L.vec = 32 ∨ i.plain = true) (o : i.ok W s) {j} (t : ytrans L i = some j) :
     ∃ v', vexec j v = some v' ∧ Rel W L P v0 v' (i.next s) := by
   have X' : Fixed W L P v.rd v.wr := by rw [h.k.1, h.k.2.1]; exact X
@@ -192,11 +202,8 @@ theorem ysim (X : Fixed W L P v0.rd v0.wr) (h : Rel W L P v0 v s) {i : Y} (l : L
           dsimp only; rw [Nat.zero_add, r j hj, ← read_byte v.mem _ hj]; simp only [Mem.readW, BitVec.setWidth_eq, byte]
         exact .inl ⟨_, ea.symm, rfl, ite_eq_left p, h.setn (z := 16) l hd rfl (Yf.hf (.inl rfl) (h.hf l ha).1 hy f) fun c => absurd c (by decide)⟩
       · cases hz
-        obtain ⟨p, r⟩ := h.mr.ld X' ea o (by decide)
-        refine .inr ⟨_, rfl, ite_eq_left p, ?_⟩
-        refine h.setn (z := 32) l hd rfl (Yf.hf (.inl rfl) (h.hf l ha).1 (fun j hj => ?_) f) fun _ => Yf.hf (.inr rfl) (h.hf l ha).2 (fun j hj => ?_) f
-        · rw [Nat.zero_add, r j (by omega), ← read_byte v.mem (n := 32) _ (by omega), byte_ex hj, Nat.zero_add]; simp only [Mem.readW, BitVec.setWidth_eq]
-        · rw [r (16 + j) (by omega), ← read_byte v.mem (n := 32) _ (by omega), byte_ex hj, show 128 + 8 * j = 8 * (16 + j) by omega]; simp only [Mem.readW, BitVec.setWidth_eq]
+        obtain ⟨x, p, r⟩ := h.binm32 X' l hd ha ea o f
+        exact .inr ⟨x, rfl, p, r⟩
       · cases hz
     simp only [ytrans] at t
     untr ⟨len, hz, q, hd, qa, ha, mo, hm, rfl⟩

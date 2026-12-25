@@ -115,6 +115,8 @@ inductive Zf
   | mov
   /-- `VMOVDQA32 zmm1 {k1}, zmm2`, and with `{z}`: an element whose bit of `k` is 0 stays, or becomes 0. -/
   | movk (zero : Bool)
+  /-- `VMOVDQU8 zmm1 {k1}, zmm2`, and with `{z}`: the same for bytes. -/
+  | movb (zero : Bool)
   /-- `VPSHUFB zmm1, zmm2, zmm3`: in each 16 bytes, "if the most significant bit (bit[7]) of a byte of the shuffle control mask is set, then
   constant zero is written in the result byte", and otherwise byte `b[3:0]` of `a`. -/
   | shufb
@@ -137,7 +139,7 @@ inductive Zf
   /-- `VPSHUFD xmm1, xmm2, imm8` -/
   | shufd (n : BitVec 8)
   -- What the functions of Huffman blocks have besides:
-  /-- `op zmm1 {k1}, zmm2, zmm3`, and with `{z}`, on bytes: where the bit of `k` is 0, the byte stays, or becomes 0. -/
+  /-- `op zmm1 {k1}, zmm2, zmm3`, and with `{z}`: an element of the size that `op` has stays, or becomes 0, where its bit of `k` is 0. -/
   | bink (op : Bin) (zero : Bool)
   /-- `shi`, on vectors of `len` bits; and `VPSRLDQ xmm1, xmm2, imm8`: "shifts the destination operand (first operand) to the right by the number of
   bytes specified in the count operand (second operand)". -/
@@ -163,6 +165,7 @@ def Zf.op : Zf → (d a b : BitVec 512) → (k : BitVec 64) → BitVec 512
   | .shi op n, _, a, _, _ => AMD64.shi op a n
   | .mov, _, a, _, _ => a
   | .movk zero, d, a, _, k => pick 32 k a (if zero then 0 else d)
+  | .movb zero, d, a, _, k => pick 8 k a (if zero then 0 else d)
   | .shufb, _, a, b, _ => AMD64.shufb a b
   | .permb, _, a, b, _ => perm 8 64 a b
   | .permd, _, a, b, _ => perm 32 16 a b
@@ -174,7 +177,7 @@ def Zf.op : Zf → (d a b : BitVec 512) → (k : BitVec 64) → BitVec 512
   | .zxbw, _, a, _, _ => zx 16 a
   | .extract len n, _, a, _, _ => (el len a n).setWidth 512
   | .shufd n, _, a, _, _ => AMD64.shufd n a
-  | .bink op zero, d, a, b, k => pick 8 k (AMD64.bin op 512 a b) (if zero then 0 else d)
+  | .bink op zero, d, a, b, k => pick op.op.1 k (AMD64.bin op 512 a b) (if zero then 0 else d)
   | .shil op len n, _, a, _, _ => low len (AMD64.shi op a n)
   | .shrb n, _, a, _, _ => low 128 a >>> (8 * n)
   | .blendb, _, a, b, k => pick 8 k b a

@@ -257,6 +257,8 @@ inductive I
   -- And what the functions that count have:
   /-- In the low `z` bytes, with zeros above. -/
   | vop (o : Vop) (z : Nat) (d n m : X)
+  /-- An operation of 32 bytes whose second operand is in table `t`, from byte `k` on. -/
+  | vopg (f : Yf) (d n : X) (t k : Nat)
   /-- `d := n / 2^k` in each `w` bytes. -/
   | vsr (w k : Nat) (d n : X)
   /-- The byte `b` in all places; 4 bytes of a register, with zeros above; and the lowest byte in all places. -/
@@ -653,6 +655,7 @@ def Y.plain : Y → Bool
       (some (decide (s.get d = le s.m (s.ea a) 8))) (some (decide (s.get d < le s.m (s.ea a) 8)))
   | .cmpmi a n => s.fl (some (decide (le s.m (s.ea a) 8 = n))) (some (decide (le s.m (s.ea a) 8 < n)))
   | .vop o z d n m => s.setx d fun j => if j < z then o.op (s.getx n) (s.getx m) j else 0
+  | .vopg f d n t k => s.setx d fun j => if j < 32 then f.op (s.getx n) (fun i => s.m (W.glob t + k + i)) j else 0
   | .vsr w k d n => s.setx d (lanes w fun i => lane w (s.getx n) i / 2 ^ k)
   | .vimm d b => s.setx d fun _ => BitVec.ofNat 8 b
   | .movd d n => s.setx d fun j => if j < 4 then byteOf (s.get n) j else 0
@@ -742,6 +745,7 @@ def Y.plain : Y → Bool
   | .ldd _ a => Rd W (s.ea a) 8
   | .bcast _ a => Rd W (s.ea a) 16
   | .res w k _ => W.More (W.xlo + k) w
+  | .vopg _ _ _ t k => Rd W (W.glob t + k) 32
   | .avx o => o.ok W s
   | .neon o => o.ok W s
   | .avx2 o => o.ok W s

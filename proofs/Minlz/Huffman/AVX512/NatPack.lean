@@ -191,7 +191,8 @@ theorem tail_ok (I : Ranks W m0 D S n d base) (N : NatCode d st l t en) (g : ∀
   · have ne : r ≠ cb d := fun e => by subst e; omega
     simp only [z_setz, z_setk, ne, ite_false]
   · have z0 : (0 : Fin 32) ≠ cb d := by unfold cb; split <;> decide
-    simp only [z_setz, k_setz, k_setk, z_setk, z0, ite_true, ite_false, AMD64.Zf.op, AMD64.pick]
+    have bytes : ∀ k x y, AMD64.pick AMD64.Bin.addb.op.1 k x y = AMD64.pick 8 k x y := fun _ _ _ => rfl
+    simp only [z_setz, k_setz, k_setk, z_setk, z0, ite_true, ite_false, AMD64.Zf.op, bytes]; simp only [AMD64.pick]
     rw [el_els (by decide) (by decide) hj, lo j hj]
     by_cases c : j < r
     · rw [ite_eq_left (decide_eq_true c), show AMD64.bin .addb 512 = AMD64.bin .addb (8 * 64) from rfl, add_at (by decide) hj, regs.z0 j hj, el_els (by decide) (by decide) hj, lo j hj, ite_eq_left (decide_eq_true c), show s.m (s.cx + j) = m0 (S + (64 * q + j)) from (keep _ (by omega)).trans (congrArg m0 (by omega)), codz, ite_eq_left (show 64 * q + j < n by omega)]

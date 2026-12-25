@@ -13,12 +13,16 @@ inductive VI
   | vg (i : Instr)
   /-- `NEG r32`: "Replaces the value of operand (the destination operand) with its two's complement." We leave all flags undefined. -/
   | neg32 (d : Reg)
+  /-- `op ymm1, ymm2, m256` with the operand in memory `k` bytes after the symbol `n`: Verified Garbage's `vbinLoad`, whose addresses are only made of registers. -/
+  | vbinSym (op : VBinOp) (d a : XReg) (n : String) (k : Nat)
   /-- Those of AVX-512. -/
   | avx (i : Zi)
 
 def vexec : VI → State → Option State
   | .vg i, s => exec i s
   | .neg32 d, s => some ((s.setFlags none none none none).setReg32 d (-(s.gpr d).setWidth 32))
+  | .vbinSym op d a n k, s => (s.load256 (s.syms n + BitVec.ofNat 64 k)).map fun v =>
+    s.setV .l256 d (op.sse.eval (s.lane a 0) (v.extractLsb' 0 128)) (op.sse.eval (s.lane a 1) (v.extractLsb' 128 128))
   | .avx i, s => zexec i s
 
 /-- `arm64`'s scratch registers have no counterpart, and `trans` refuses them. `f0` to `f4` and `g` are slots of the stack. -/
@@ -294,6 +298,7 @@ def trans (L : Lay) : I → Option VI
       | .minu => some (.vg (.vop (.vbin .vpminub .l256 (← xreg d) (← xreg n) (← xreg m)))) | .maxu => some (.vg (.vop (.vbin .vpmaxub .l256 (← xreg d) (← xreg n) (← xreg m))))
       | .sad => some (.vg (.vop (.vbin .vpsadbw .l256 (← xreg d) (← xreg n) (← xreg m)))) | .join => some (.vg (.vop (.vinserti128 (← xreg d) (← xreg n) (← xreg m) 1))) | _ => none
     else none
+  | .vopg f d n t k => do if L.vec = 32 then some (.vbinSym (Yf.vg f) (← xreg d) (← xreg n) (← L.sym t) k) else none
   | .vsr w k d n => do if L.vec = 32 ∧ w = 2 ∧ k < 16 then some (.vg (.vop (.vshift .psrlw .l256 (← xreg d) (← xreg n) (BitVec.ofNat 8 k)))) else none
   | .movd d n => do if L.vec = 32 then some (.vg (.vop (.vmovd (← xreg d) (← reg n)))) else none
   | .dupb d n => do if L.vec = 32 then some (.vg (.vop (.vpbroadcastb .l256 (← xreg d) (← xreg n)))) else none

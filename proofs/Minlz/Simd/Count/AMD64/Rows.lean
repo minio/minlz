@@ -114,6 +114,73 @@ theorem TokV.row (H : TokV f i s) (hi : 32 * i ≤ 281474976710656) (ld : ∀ j,
     simp only [hj, ite_true, Vop.op, v1 j hj, ← ld j hj]; exact escBits_byte (s.v 5) j) (by decide +kernel) hi
   exact k _ ⟨x0, v0, v1, v2, v3, v4, n1, n2, n3, n4, n5⟩ ⟨fun r => by cases r <;> rfl, rfl, rfl⟩
 
+/-- What `simdEntStatsTab` has: 32 times each of six numbers. -/
+structure EntTab (W : World) (m : Nat → Byte) : Prop where
+  rd : ∀ k, k + 32 ≤ 192 → W.ro (W.glob 0 + k) 32
+  c0 : ∀ j, j < 32 → m (W.glob 0 + 0 + j) = 63#8
+  c1 : ∀ j, j < 32 → m (W.glob 0 + 32 + j) = 2#8
+  c2 : ∀ j, j < 32 → m (W.glob 0 + 64 + j) = 1#8
+  c3 : ∀ j, j < 32 → m (W.glob 0 + 96 + j) = 33#8
+  c4 : ∀ j, j < 32 → m (W.glob 0 + 128 + j) = 136#8
+  c5 : ∀ j, j < 32 → m (W.glob 0 + 160 + j) = 199#8
+/-- With a phrase book. -/
+structure EntV (f : Nat → Byte) (i : Nat) (s : St) : Prop where
+  x0 : All s.x0 0
+  x1 : Flag (fun k => (f k).toNat ≤ 199 ∧ (136 ≤ (f k).toNat → (f k).toNat % 2 = 0)) s.x1 i
+  x2 : tot 8 4 s.x2 = total (· / 4) f (32 * i)
+  x3 : tot 8 4 s.x3 = total (· / 2 % 2 * 2) f (32 * i)
+  x4 : tot 8 4 s.x4 = total (· % 2) f (32 * i)
+  x5 : tot 8 4 s.x5 = total (one (· / 4 = 33)) f (32 * i)
+  v0 : tot 8 4 (s.v 0) = total (one (136 ≤ ·)) f (32 * i)
+  v1 : tot 8 4 (s.v 1) = total entCode f (32 * i)
+def entI : List I := [.vopg .minu (.v 3) (.v 2) 0 160, .vop .eq 32 (.v 3) (.v 3) (.v 2), .vop .and 32 .x1 .x1 (.v 3), .vopg .maxu (.v 4) (.v 2) 0 128, .vop .eq 32 (.v 4) (.v 4) (.v 2),
+  .vopg .and (.v 3) (.v 2) 0 64, .vop .and 32 (.v 5) (.v 3) (.v 4), .vop .eq 32 (.v 5) (.v 5) .x0, .vop .and 32 .x1 .x1 (.v 5), .vop .sad 32 (.v 3) (.v 3) .x0, .vop .addq 32 .x4 .x4 (.v 3),
+  .vopg .and (.v 3) (.v 2) 0 32, .vop .sad 32 (.v 3) (.v 3) .x0, .vop .addq 32 .x3 .x3 (.v 3), .vopg .and (.v 3) (.v 4) 0 64, .vop .sad 32 (.v 3) (.v 3) .x0, .vop .addq 32 (.v 0) (.v 0) (.v 3),
+  .vsr 2 2 (.v 3) (.v 2), .vopg .and (.v 3) (.v 3) 0 0, .vop .and 32 (.v 5) (.v 4) (.v 3), .vop .sad 32 (.v 5) (.v 5) .x0, .vop .addq 32 (.v 1) (.v 1) (.v 5),
+  .vopg .eq (.v 5) (.v 3) 0 96, .vopg .and (.v 5) (.v 5) 0 64, .vop .sad 32 (.v 5) (.v 5) .x0, .vop .addq 32 .x5 .x5 (.v 5), .vop .sad 32 (.v 3) (.v 3) .x0, .vop .addq 32 .x2 .x2 (.v 3)]
+macro "xg" T:ident : tactic => `(tactic| (refine Run.i (.inr (.inr (($T).rd _ (by decide)))) ?_; run_next; try simp only [Fin.isValue, Fin.reduceEq, ite_true, ite_false]))
+theorem EntV.row (T : EntTab W s.m) (H : EntV f i s) (hi : 32 * i ≤ 281474976710656) (ld : ∀ j, j < 32 → s.v 2 j = f (32 * i + j)) (k : ∀ t, EntV f (i + 1) t → Same s t → Run code W Q c t) :
+    Run code W Q (entI.map .i ++ c) s := by
+  obtain ⟨x0, x1, x2, x3, x4, x5, v0, v1⟩ := H
+  simp only [entI, List.map_cons, List.map_nil, List.cons_append, List.nil_append]
+  xg T; xw; xw; xg T; xw; xg T; xw; xw; xw; xw; xw; xg T; xw; xw; xg T; xw; xw; xw; xg T; xw; xw; xw; xg T; xg T; xw; xw; xw; xw
+  -- The bytes that are at least 136, and the length codes.
+  have ge : ∀ j, j < 32 → (if (if (s.m (W.glob 0 + 128 + j)).toNat < (s.v 2 j).toNat then s.v 2 j else s.m (W.glob 0 + 128 + j)) = s.v 2 j then (255 : Byte) else 0) = if 136 ≤ (s.v 2 j).toNat then 255 else 0 := fun j hj => by
+    rw [T.c4 j hj]; generalize s.v 2 j = b; revert b; decide +kernel
+  have q : ∀ j, j < 32 → (srlw 2 (s.v 2) j &&& s.m (W.glob 0 + 0 + j)).toNat = (f (32 * i + j)).toNat / 4 := fun j hj => by rw [T.c0 j hj, ← ld j hj]; exact quarter_byte (s.v 2) j
+  have n1 := x1.step (x := fun j => (if (if (s.v 2 j).toNat < (s.m (W.glob 0 + 160 + j)).toNat then s.v 2 j else s.m (W.glob 0 + 160 + j)) = s.v 2 j then (255 : Byte) else 0) &&&
+      if s.v 2 j &&& s.m (W.glob 0 + 64 + j) &&& (if 136 ≤ (s.v 2 j).toNat then 255 else 0) = 0 then (255 : Byte) else 0) fun j hj => by
+    rw [T.c5 j hj, T.c2 j hj, ← ld j hj]
+    generalize s.v 2 j = b
+    revert b; decide +kernel
+  have n2 := more (x := fun j => if j < 32 then Yf.op (srlw 2 (s.v 2)) (fun i => s.m (W.glob 0 + 0 + i)) .and j else 0) x2 x0 (fun j hj => by
+    simp only [hj, ite_true, Yf.op]; exact q j hj) (by decide +kernel) hi
+  have n3 := more (x := fun j => if j < 32 then Yf.op (s.v 2) (fun i => s.m (W.glob 0 + 32 + i)) .and j else 0) x3 x0 (fun j hj => by
+    simp only [hj, ite_true, Yf.op, T.c1 j hj, ← ld j hj]; exact lit_byte (s.v 2 j)) (by decide +kernel) hi
+  have n4 := more (x := fun j => if j < 32 then Yf.op (s.v 2) (fun i => s.m (W.glob 0 + 64 + i)) .and j else 0) x4 x0 (fun j hj => by
+    simp only [hj, ite_true, Yf.op, T.c2 j hj, ← ld j hj]; exact rep_byte (s.v 2 j)) (by decide +kernel) hi
+  have n5 := more (x := fun j => if j < 32 then Yf.op (fun j => if j < 32 then Yf.op (fun j => if j < 32 then Yf.op (srlw 2 (s.v 2)) (fun i => s.m (W.glob 0 + 0 + i)) .and j else 0)
+      (fun i => s.m (W.glob 0 + 96 + i)) .eq j else 0) (fun i => s.m (W.glob 0 + 64 + i)) .and j else 0) x5 x0 (fun j hj => by
+    have q := q j hj
+    simp only [hj, ite_true, Yf.op, T.c3 j hj, T.c2 j hj]
+    generalize srlw 2 (s.v 2) j &&& s.m (W.glob 0 + 0 + j) = u at q ⊢
+    rw [one, ← q]; clear q; revert u; decide +kernel) (by decide +kernel) hi
+  have n6 := more (x := fun j => if j < 32 then Yf.op (fun j => if j < 32 then Vop.op (fun j => if j < 32 then Yf.op (s.v 2) (fun i => s.m (W.glob 0 + 128 + i)) .maxu j else 0) (s.v 2) .eq j else 0)
+      (fun i => s.m (W.glob 0 + 64 + i)) .and j else 0) v0 x0 (fun j hj => by
+    simp only [hj, ite_true, Yf.op, Vop.op, ge j hj, T.c2 j hj, ← ld j hj]
+    generalize s.v 2 j = b
+    revert b; decide +kernel) (by decide +kernel) hi
+  have n7 := more (x := fun j => if j < 32 then Vop.op (fun j => if j < 32 then Vop.op (fun j => if j < 32 then Yf.op (s.v 2) (fun i => s.m (W.glob 0 + 128 + i)) .maxu j else 0) (s.v 2) .eq j else 0)
+      (fun j => if j < 32 then Yf.op (srlw 2 (s.v 2)) (fun i => s.m (W.glob 0 + 0 + i)) .and j else 0) .and j else 0) v1 x0 (fun j hj => by
+    have q := q j hj
+    simp only [hj, ite_true, Yf.op, Vop.op, ge j hj]
+    rw [ld j hj, entCode]
+    split
+    · rw [show (255 : Byte) = BitVec.allOnes 8 from rfl, BitVec.allOnes_and]; exact q
+    · rw [show (0 : Byte) = 0#8 from rfl, BitVec.zero_and]; rfl) (by decide +kernel) hi
+  refine k _ ⟨x0, n1.congr fun j hj => ?_, n2, n3, n4, n5, n6, n7⟩ ⟨fun r => by cases r <;> rfl, rfl, rfl⟩
+  simp only [hj, ite_true, Yf.op, Vop.op, ge j hj, x0 j hj, BitVec.and_assoc]
+
 structure LLV (f : Nat → Byte) (i : Nat) (s : St) : Prop where
   x0 : All s.x0 0
   x4 : All s.x4 1

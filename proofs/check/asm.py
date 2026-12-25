@@ -104,6 +104,10 @@ class Args:
         s.saved=[f'{n}+{8*i}(FP)' for i,n in enumerate(names) if n==saved]
         s.mem=lambda o:'(' in o and o not in s.slot
         s.tab={x:i for i,t in enumerate(tables) for x in (f'·{t}+0(SB)',f'{t}<>+0(SB)',f'$·{t}(SB)')}
+        s.tabs={t:i for i,t in enumerate(tables)}
+    def tabat(s,o):
+        """The table and the offset of `name<>+8(SB)`."""
+        m=re.fullmatch(r'·?(\w+)(?:<>)?\+(\d+)\(SB\)',o); return m and m[1] in s.tabs and (s.tabs[m[1]],int(m[2]))
 def disp(d): d=int(d or 0); return f'{max(d,0)}, {max(-d,0)}'
 scale=lambda k:f'.x{k or 1}'
 
@@ -134,6 +138,7 @@ class Amd64(Args):
         if o=='VINSERTI128': assert num(a[0])==1; return f'.vop .join 32 {reg(a[3])} {reg(a[2])} {reg(a[1])}'
         if o=='VPUNPCKLQDQ': assert a[2][0]=='X'; return f'.vop .pack 16 {reg(a[2])} {reg(a[1])} {reg(a[0])}'
         V=dict(VPXOR='eor',VPAND='and',VPCMPEQB='eq',VPMINUB='minu',VPMAXUB='maxu',VPADDQ='addq',VPSADBW='sad')
+        if o in V and (t:=s.tabat(a[0])): assert a[1][0]==a[2][0]=='Y'; return f'.vopg .{V[o]} {reg(a[2])} {reg(a[1])} {t[0]} {t[1]}'
         if o in V: return f'.vop .{V[o]} {dict(X=16,Y=32)[a[2][0]]} {reg(a[2])} {reg(a[1])} {reg(a[0])}'
         if o=='VPSRLW': return f'.vsr 2 {num(a[0])} {reg(a[2])} {reg(a[1])}'
         if o=='VMOVD': return f'.movd {reg(a[1])} {reg(a[0])}'
@@ -307,10 +312,7 @@ class Avx512(Amd64):
 class Kernel512(Avx512):
     """The Huffman code with AVX-512: `Avx512`, what it has besides, and the steps with numbers of `Avx2`. Its frame has no slots."""
     PLAIN=Avx2(('x',))
-    def __init__(s,*a,**k): super().__init__(0,*a,**k); s.slot={}; s.tabs={k.split('<>')[0].strip('·$').split('+')[0]:i for k,i in s.tab.items()}
-    def tabat(s,o):
-        """The table and the offset of `name<>+8(SB)`."""
-        m=re.fullmatch(r'·?(\w+)(?:<>)?\+(\d+)\(SB\)',o); return m and m[1] in s.tabs and (s.tabs[m[1]],int(m[2]))
+    def __init__(s,*a,**k): super().__init__(0,*a,**k); s.slot={}
     def ins(s,o,a):
         adr,n=s.adr,[s.N.get(x) for x in a]; size=lambda x:dict(X=128,Y=256,Z=512)[x[0]]; z=lambda x:x[0] in 'XYZ' and x in s.N; k=lambda x:x[0]=='K' and x in s.N
         f=lambda f,d,a,b='0',k='0':f'.avx (.reg {f} {d} {a} {b} {k})'; x=lambda *p:f'.avx (.{" ".join(map(str,p))})'; t=s.tabat(a[0]) if a else None
@@ -335,7 +337,7 @@ class Kernel512(Avx512):
         if o=='VPTERNLOGD.BCST': w=size(a[3]); return x('tern',w//8,num(a[0]),n[3],n[2],*s.tabat(a[1]))
         if op=='VPTERNLOGQ': assert size(a[3])==512; return f(f'(.ternlogq {num(a[0])})',n[3],n[2],n[1])
         if op=='VPTERNLOGD' and size(a[3])<512: return f(f'(.ternlogl {size(a[3])} {num(a[0])})',n[3],n[2],n[1])
-        if o=='VPCMPUB': assert num(a[0])==6 and size(a[1])==512; return x('cmp','.gtu',n[-1],f'(some {n[3]})' if len(a)==5 else 'none',n[2],n[1])
+        if o=='VPCMPUB': assert size(a[1])==512; return x('cmp',{5:'.geu',6:'.gtu'}[num(a[0])],n[-1],f'(some {n[3]})' if len(a)==5 else 'none',n[2],n[1])
         if o=='VPMOVB2M': return x('b2m',n[1],n[0])
         if o in('KANDNQ','KORQ','KXORQ'): return x(o[:-1].lower(),n[2],n[1],n[0])
         if o=='KNOTQ': return x('knot',n[1],n[0])
@@ -343,6 +345,7 @@ class Kernel512(Avx512):
         if o=='KMOVQ' and s.mem(a[0]): return x('kld',n[1],adr(a[0]))
         if o=='KMOVQ' and s.mem(a[1]): return x('kst',adr(a[1]),n[0])
         if o=='VMOVDQU8.Z' and size(a[2])==128: return x('ldkx',n[2],n[1],adr(a[0]))
+        if op=='VMOVDQU8' and z(a[0]) and z(a[-1]) and len(a)==3: assert size(a[0])==size(a[2])==512 and k(a[1]); return f(f'(.movb {str(q=="Z").lower()})',n[2],n[0],k=n[1])
         if o=='VMOVDQU8': assert size(a[0])==512 and k(a[1]); return x('stk',adr(a[2]),n[1],n[0])
         if o=='VMOVDQU64' and t: assert size(a[1])==512; return x('ldgo',64,n[1],*t)
         if o=='VMOVDQA64' and s.mem(a[0]): assert size(a[1])==512; return x('ldal',n[1],adr(a[0]))

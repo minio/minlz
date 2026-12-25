@@ -21,12 +21,15 @@ def TokOk (f : Nat → Byte) (n : Nat) : Prop := ∀ i, i < n → (f i).toNat �
 def LLOk (f : Nat → Byte) (n : Nat) : Prop := ∀ i, i < n → 1 ≤ (f i).toNat ∧ (f i).toNat ≤ 33
 /-- An offset symbol is 1 to 175. -/
 def SymOk (f : Nat → Byte) (n : Nat) : Prop := ∀ i, i < n → 1 ≤ (f i).toNat ∧ (f i).toNat ≤ 175
+/-- `SPEC_DICT.md` 2.4: with a phrase book a token is at most 199, and one from 136 up copies an entry of the book and has bit 0 clear. -/
+def EntOk (f : Nat → Byte) (n : Nat) : Prop := ∀ i, i < n → (f i).toNat ≤ 199 ∧ (136 ≤ (f i).toNat → (f i).toNat % 2 = 0)
 instance (f : Nat → Byte) (n : Nat) : Decidable (TokOk f n) := inferInstanceAs (Decidable (∀ i, i < n → _))
+instance (f : Nat → Byte) (n : Nat) : Decidable (EntOk f n) := inferInstanceAs (Decidable (∀ i, i < n → _))
 instance (f : Nat → Byte) (n : Nat) : Decidable (LLOk f n) := inferInstanceAs (Decidable (∀ i, i < n → _))
 instance (f : Nat → Byte) (n : Nat) : Decidable (SymOk f n) := inferInstanceAs (Decidable (∀ i, i < n → _))
 
-/-- The functions that count, of tokens, of literal lengths and of offset symbols. -/
-inductive Fn | tok | ll | off
+/-- The functions that count, of tokens, of literal lengths, of offset symbols, and of the tokens of a block with a phrase book. -/
+inductive Fn | tok | ll | off | ent
   deriving Repr, DecidableEq
 /-- How a function gives what it counts. The code for amd64 leaves some of the arithmetic to its Go caller. -/
 structure Form where
@@ -35,7 +38,7 @@ structure Form where
   /-- It gives the raw bits as two numbers, whose sum is too large by the number of symbols. -/
   two : Bool
 /-- How many numbers a function gives, before `ok`. -/
-def Fn.outs (x : Form) : Fn → Nat | .tok => 4 | .ll => 2 | .off => if x.two then 2 else 1
+def Fn.outs (x : Form) : Fn → Nat | .tok => 4 | .ll => 2 | .off => if x.two then 2 else 1 | .ent => 6
 /-- What the numbers `r 0`, `r 1`, … and `ok` have to be for the stream `f` of `n` bytes. -/
 def Counts (x : Form) (f : Nat → Byte) (n : Nat) (r : Nat → Nat) (ok : Nat) : Fn → Prop
   /- The match length codes added up, how many operations have literals, how many repeat an offset, and how many have the code 33, for an
@@ -46,6 +49,10 @@ def Counts (x : Form) (f : Nat → Byte) (n : Nat) (r : Nat → Nat) (ok : Nat) 
   | .ll => r 0 = total id f n ∧ r 1 = total (one (· = 33)) f n ∧ ok = if LLOk f n then 1 else 0
   /- The raw bits of all symbols. -/
   | .off => (if x.two then r 0 + r 1 = n + total symBits f n else r 0 = total symBits f n) ∧ ok = if SymOk f n then 1 else 0
+  /- The match length codes added up, those of entries too, twice how many operations have literals, how many repeat an offset, how many have the
+  code 33, how many copy an entry, and the length codes of these added up. -/
+  | .ent => r 0 = total (· / 4) f n ∧ r 1 = 2 * total (one (· / 2 % 2 = 1)) f n ∧ r 2 = total (one (· % 2 = 1)) f n ∧ r 3 = total (one (· / 4 = 33)) f n ∧
+      r 4 = total (one (136 ≤ ·)) f n ∧ r 5 = total (fun t => if 136 ≤ t then t / 4 else 0) f n ∧ ok = if EntOk f n then 1 else 0
 
 /-! ### Counts that stay with a chunk
 Newer functions take Go's record of a chunk. Each counts all that one stream has for the operations, and leaves the numbers in the

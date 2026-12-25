@@ -8,7 +8,7 @@ set_option linter.unusedSimpArgs false
 variable {Lab : Type} {code : Lab → List (Ln Lab)} {W : World} {Q : St → Prop} {c' : List (Ln Lab)} {f : Nat → Byte} {B n i : Nat} {s : St}
 
 /-- The registers of a loop: the address, how many bytes are left, and two that it overwrites. -/
-def Regs (p c a b : R) : Prop := (p = .cx ∧ c = .dx ∧ (a = .bx ∧ b = .si ∨ a = .si ∧ b = .di)) ∨ (p = .ax ∧ c = .cx ∧ (a = .dx ∧ b = .bx ∨ a = .bx ∧ b = .si))
+def Regs (p c a b : R) : Prop := (p = .cx ∧ c = .dx ∧ (a = .bx ∧ b = .si ∨ a = .si ∧ b = .di)) ∨ (p = .ax ∧ c = .cx ∧ (a = .dx ∧ b = .bx ∨ a = .bx ∧ b = .si ∨ a = .si ∧ b = .di))
 def loadI (p c a b : R) (v : Fin 32) : List (Ln Lab) := [.i (.mov .d a (.i 64)), .i (.cmp .q c (.r a)), .i (.csel .lt .q a c a), .i (.mov .q b (.i 18446744073709551615)), .i (.bzhi b b a), .i (.avx (.kset 8 2 b)),
   .i (.avx (.ldk v 2 ⟨p, none, 0, 0, .x1⟩))]
 /-- What the load leaves: the mask has a 1 for each byte of the stream, and the vector has these, and 0 elsewhere. -/
@@ -26,7 +26,7 @@ theorem load_ok {p c a b : R} (R : Regs p c a b) {v : Fin 32} (hp : s.get p = B 
   have lo : Low (BitVec.ofNat 64 (18446744073709551615 % 2 ^ z)) z := low_ok
   have mk : ∀ j, j < 64 → (BitVec.ofNat 64 (18446744073709551615 % 2 ^ z)).getLsbD j = decide (64 * i + j < n) := fun j hj => (lo j hj).trans (by rw [decide_eq_decide]; omega)
   simp only [loadI, List.cons_append, List.nil_append]
-  rcases R with ⟨rfl, rfl, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩⟩ | ⟨rfl, rfl, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩⟩ <;> dsimp only [St.get] at hp hc <;>
+  rcases R with ⟨rfl, rfl, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩⟩ | ⟨rfl, rfl, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩⟩ <;> dsimp only [St.get] at hp hc <;>
   · z1; z1; x1
     simp only [holds, Option.some.injEq, decide_eq_true_eq]
     rw [hc, show ∀ x : Nat, (if (n - 64 * i + 9223372036854775808) % W64 < (64 + 9223372036854775808) % W64 then n - 64 * i else x) = if (n - 64 * i + 9223372036854775808) % W64 < (64 + 9223372036854775808) % W64 then n - 64 * i else x from fun _ => rfl,
@@ -72,7 +72,7 @@ theorem loop_ok {p c a b : R} (R : Regs p c a b) {v : Fin 32} {lp : Lab} {rowI :
   | _ r ih =>
   intro i s hr lt A
   obtain ⟨hp, hc, am, art, av⟩ := A
-  have pa : p ≠ a ∧ p ≠ b ∧ c ≠ a ∧ c ≠ b := by rcases R with ⟨rfl, rfl, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩⟩ | ⟨rfl, rfl, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩⟩ <;> decide
+  have pa : p ≠ a ∧ p ≠ b ∧ c ≠ a ∧ c ≠ b := by rcases R with ⟨rfl, rfl, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩⟩ | ⟨rfl, rfl, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩⟩ <;> decide
   rw [e]
   refine load_ok R hp hc lt top rd (fun k hk => by rw [am]; exact hm k hk) fun u L => row lt av L fun t V' tp tc tm trt => ?_
   replace tp := tp.trans ((L.r p pa.1 pa.2.1).trans hp); replace tc := tc.trans ((L.r c pa.2.2.1 pa.2.2.2).trans hc)

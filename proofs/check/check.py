@@ -57,7 +57,7 @@ print('listings: up to date with the assembly')
 ENCODERS=[f'encode{l}BlockAsm{n}' for l in('Fast','','Better') for n in('64K','16K','4K','1K','2MB','512K','')]
 DICTB=[f'encode{l}BlockDictBAsm{n}' for l in('Fast','','Better') for n in('64K','16K','4K','1K')]
 SIMD=[f'encode{l}BlockSIMDAsm{n}' for l in('Fast','','Better') for n in('','64K')]
-STATS=[f'simd{s}Stats' for s in('Tok','LL','Off')]+[f'simdCount{s}' for s in('Tok','LL','Offc','Esc')]
+STATS=[f'simd{s}Stats' for s in('Tok','LL','Off','Ent')]+[f'simdCount{s}' for s in('Tok','LL','Offc','Esc')]
 FD=[f+d for f in('','Flat') for d in('','Delta')]
 PARTS=['partFull','partRight','partNone']; HENC=['gather',*PARTS,'vertPack','natPack']
 HELPERS=['emitLiteral','emitRepeat','emitCopy','emitCopyLits2','emitCopyLits3','matchLen']
@@ -133,12 +133,12 @@ TABLES=dict(
     ('HuffTabOk (fun i => .ofNat 8 a0[i]!)',[b('avx2DecTab',9568)]),
     ('HuffTabOk512 '+' '.join(f'(fun i => .ofNat 8 a{i}[i]!)' for i in range(4)),[b('decTernMask',24),b('decPeriodic',256),b('decNatShuf',384),b('decNatCtrl',48)]),
     ('PackTabOk512 fun k i => .ofNat 8 (match k with | 0 => a0[i]! | 1 => a1[i]! | 2 => a2[i]! | 3 => a3[i]! | _ => a4[i]!)',[b('packMasks',64),b('packShufD2',256),b('packShufD4',128),b('packCompact',256),b('packD3',64)]),
-    ('HistTabOk (fun i => .ofNat 8 a0[i]!)',[b('histTranspose',64)]),
+    ('HistTabOk (fun i => .ofNat 8 a0[i]!)',[b('histTranspose',64)]),('EntTabOk (fun i => a0[i]!)',[b('simdEntStatsTab',192)]),
     *((f'Huffman.AMD64.{x} (fun i => .ofNat 8 a0[i]!)',[b('avx2EncTab',54688)]) for x in('Partition.TabOk','Pack.PackOk'))],
   arm64=lambda b:[('TabOk (fun s => a0[s]!) (fun r j => a1[32 * r + j]!)',[off['arm64'],b('simdPermTabNEON',1056)]),
     ('HuffTabOk (fun i => .ofNat 8 a0[i]!) (fun i => .ofNat 8 a1[i]!)',[off['mergeTab'],off['natUnpackTab']]),
     ('Huffman.P16Ok (fun i => .ofNat 8 a0[i]!) (fun i => .ofNat 8 a1[i]!)',[off['p16A'],off['p16B']]),('Huffman.CtabOk (fun i => .ofNat 8 a0[i]!)',[off['ctab']]),('PackOk (fun i => .ofNat 8 a0[i]!)',[off['natPackTab']])])
-IMPORTS=dict(amd64=('AMD64.Simd512','AMD64.Huffman','AMD64.HuffmanEncode'),arm64=('ARM64.Simd','ARM64.Huffman','ARM64.HuffmanEncode'))
+IMPORTS=dict(amd64=('AMD64.Simd512','AMD64.Count','AMD64.Huffman','AMD64.HuffmanEncode'),arm64=('ARM64.Simd','ARM64.Huffman','ARM64.HuffmanEncode'))
 for arch in('amd64','arm64'):
     r=subprocess.run(['lake','env','lean',f'check/Dump{arch.capitalize()}.lean'],capture_output=True,text=True)
     if r.returncode: die(f'Dump{arch.capitalize()}.lean',r.stdout[-2000:]+r.stderr[-2000:])
