@@ -796,6 +796,166 @@ func simdEntStatsAVX2(b *byte, n int) (codes int, lit int, rep int, esc int, ent
 //go:noescape
 func simdEntStatsAVX512(b *byte, n int) (codes int, lit int, rep int, esc int, ent int, entc int, ok bool)
 
+// simdCountTokAVX2 counts a stream of c, after those before it, and leaves the counts in c.
+//
+//go:noescape
+func simdCountTokAVX2(c *simdChunk)
+
+// simdCountLLAVX2 counts a stream of c, after those before it, and leaves the counts in c.
+//
+//go:noescape
+func simdCountLLAVX2(c *simdChunk)
+
+// simdCountOffcAVX2 counts a stream of c, after those before it, and leaves the counts in c.
+//
+//go:noescape
+func simdCountOffcAVX2(c *simdChunk)
+
+// simdCountEscAVX2 counts a stream of c, after those before it, and leaves the counts in c.
+//
+//go:noescape
+func simdCountEscAVX2(c *simdChunk)
+
+// simdCountTokAVX512 counts a stream of c, after those before it, and leaves the counts in c.
+//
+//go:noescape
+func simdCountTokAVX512(c *simdChunk)
+
+// simdCountLLAVX512 counts a stream of c, after those before it, and leaves the counts in c.
+//
+//go:noescape
+func simdCountLLAVX512(c *simdChunk)
+
+// simdCountOffcAVX512 counts a stream of c, after those before it, and leaves the counts in c.
+//
+//go:noescape
+func simdCountOffcAVX512(c *simdChunk)
+
+// simdCountEscAVX512 counts a stream of c, after those before it, and leaves the counts in c.
+//
+//go:noescape
+func simdCountEscAVX512(c *simdChunk)
+
+// simdRunAVX2 runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunAVX2(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunAVX2NoEsc runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunAVX2NoEsc(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunDeltaAVX2 runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunDeltaAVX2(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunDeltaAVX2NoEsc runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunDeltaAVX2NoEsc(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunFlatAVX2 runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunFlatAVX2(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunFlatAVX2NoEsc runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunFlatAVX2NoEsc(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunFlatDeltaAVX2 runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunFlatDeltaAVX2(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunFlatDeltaAVX2NoEsc runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunFlatDeltaAVX2NoEsc(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunAVX512 runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunAVX512(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunAVX512NoEsc runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunAVX512NoEsc(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunAVX512Esc runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunAVX512Esc(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunDeltaAVX512 runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunDeltaAVX512(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunDeltaAVX512NoEsc runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunDeltaAVX512NoEsc(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunDeltaAVX512Esc runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunDeltaAVX512Esc(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunFlatAVX512 runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunFlatAVX512(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunFlatAVX512NoEsc runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunFlatAVX512NoEsc(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunFlatAVX512Esc runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunFlatAVX512Esc(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunFlatDeltaAVX512 runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunFlatDeltaAVX512(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunFlatDeltaAVX512NoEsc runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunFlatDeltaAVX512NoEsc(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
+// simdRunFlatDeltaAVX512Esc runs the operations of c from k0 on, and returns where it stopped, or -1 if they do not fit.
+// st holds the output position, the literal position, the repeat offset and an error flag.
+//
+//go:noescape
+func simdRunFlatDeltaAVX512Esc(dst []byte, lits []byte, c *simdChunk, k0 int, st *[4]int) int
+
 // encodeFastBlockSIMDAsm parses src into st until it returns to Go, see parseAsm.
 //
 //go:noescape
