@@ -19,7 +19,7 @@ set_option hygiene false in
 macro "goec" : tactic => `(tactic| exact ⟨⟨g.inv.same (by same) rfl, h12, g.n0, hn⟩, by omega, .inr ⟨rfl, by omega, by om, by om⟩⟩)
 
 /-- What follows the checks. -/
-theorem exec_okE (k : ExactOk dc a W M N) (g : GoE dc W M off n r out s) (hr : r.length ≤ N) : Run (code .exact dc.kind a) W (Post W M (dec dc.dict W.size off r (grow dc.dict off n out)))
+theorem exec_okE (k : ExactOk dc a W M N) (g : GoE dc W M off n r out s) (hr : r.length ≤ N) : Run (code .exact dc.kind a) W (Post dc.had W M (dec dc.dict W.size off r (grow dc.dict off n out)))
     [.i (.cmp .d .r9 (.r .dx)), .jcc .b .remain_copy_overlap, .i (.cmp .d .dx (.i 64)), .jcc .ae .remain_copy_long, .jmp .remain_copy_short] s := by
   have h9 := g.inv.r9; have o0 := g.inv.last; have h12 := g.dx; have hn := g.nh
   have G : ∀ z c l, GoE dc W M off n r out { s with zf := z, cf := c, lf := l } := fun _ _ _ => ⟨⟨g.inv.same (by same) rfl, g.dx, g.n0, hn⟩, g.fits, g.src⟩
@@ -29,14 +29,14 @@ theorem exec_okE (k : ExactOk dc a W M N) (g : GoE dc W M off n r out s) (hr : r
   · exact remain_long k (G _ _ _) hr (by omega) (by omega)
   · exact .jmp (remain_short k (G _ _ _) hr (by omega) (by omega))
 theorem exec_short_okE (k : ExactOk dc a W M N) (g : GoE dc W M off n r out s) (hr : r.length ≤ N) (hn' : n ≤ 64) :
-    Run (code .exact dc.kind a) W (Post W M (dec dc.dict W.size off r (grow dc.dict off n out))) [.i (.cmp .d .r9 (.r .dx)), .jcc .b .remain_copy_overlap, .jmp .remain_copy_short] s := by
+    Run (code .exact dc.kind a) W (Post dc.had W M (dec dc.dict W.size off r (grow dc.dict off n out))) [.i (.cmp .d .r9 (.r .dx)), .jcc .b .remain_copy_overlap, .jmp .remain_copy_short] s := by
   have h9 := g.inv.r9; have o0 := g.inv.last; have h12 := g.dx; have hn := g.nh
   have G : ∀ z c l, GoE dc W M off n r out { s with zf := z, cf := c, lf := l } := fun _ _ _ => ⟨⟨g.inv.same (by same) rfl, g.dx, g.n0, hn⟩, g.fits, g.src⟩
   xs; xj h3
   · exact remain_overlap k (G _ _ _) hr (by omega)
   · exact .jmp (remain_short k (G _ _ _) hr (by omega) (by omega))
 theorem no_ol_okE (k : ExactOk dc a W M N) (g : GoE dc W M off n r out s) (hr : r.length ≤ N) (hn' : n ≤ 64) (h4 : 4 ≤ n) (ho : 64 ≤ off) :
-    Run (code .exact dc.kind a) W (Post W M (dec dc.dict W.size off r (grow dc.dict off n out))) [.i (.cmp .q .dx (.i 8)), .jcc .be .remain_copy_short_no_ol_memmove_move_4through8,
+    Run (code .exact dc.kind a) W (Post dc.had W M (dec dc.dict W.size off r (grow dc.dict off n out))) [.i (.cmp .q .dx (.i 8)), .jcc .be .remain_copy_short_no_ol_memmove_move_4through8,
       .i (.cmp .q .dx (.i 16)), .jcc .be .remain_copy_short_no_ol_memmove_move_8through16, .i (.cmp .q .dx (.i 32)), .jcc .be .remain_copy_short_no_ol_memmove_move_17through32,
       .jmp .remain_copy_short_no_ol_memmove_move_33through64] s := by
   have h12 := g.dx

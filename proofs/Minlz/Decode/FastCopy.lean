@@ -96,7 +96,7 @@ theorem copied (k : FastOk dc a W M N) (g : Go dc W M off n r out s) (hr : r.len
   exact ⟨fun c => k.nofetch hr h ⟨by omega, by omega⟩ c (by omega) r11, fun _ => k.stop h⟩
 
 theorem after (k : FastOk dc a W M N) (g : Go dc W M off n r out s) (hr : r.length ≤ N) (hb : off ≤ out.length) (e : Same [.ax, .cx, .dx, .bx, .r8, .r9, .r10, .f0, .f1, .f2, .f3] s t)
-    (di : t.di = s.di + n) : After dc.kind a W (Post W M (dec dc.dict W.size off r (grow dc.dict off n out))) s.m s.si off n t := by
+    (di : t.di = s.di + n) : After dc.kind a W (Post dc.had W M (dec dc.dict W.size off r (grow dc.dict off n out))) s.m s.si off n t := by
   intro u e' si' r11 c
   obtain ⟨ax, cx, dx, bx, r8, r9, r10, fr⟩ := e
   obtain ⟨ax', cx', dx', bx', r8', r9', r10', di', fr'⟩ := e'

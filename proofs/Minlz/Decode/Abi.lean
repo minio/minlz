@@ -108,6 +108,8 @@ structure Did (k : Kind) (mem mem' : Mem) (wr : List Region) (P : Addr) (c : Cal
   result : match Block.dictDecode (k.uses c.ent) (bytes mem (k.from' c) c.d0) c.last (c.dlen - k.skip c) (bytes mem c.src c.slen) with
     | some out => mem'.readW (P + BitVec.ofNat 64 k.ret) 64 = 0 ∧ bytes mem' (c.dst + BitVec.ofNat 64 (k.skip c)) (c.dlen - k.skip c) = out
     | none => mem'.readW (P + BitVec.ofNat 64 k.ret) 64 = 1
+  /-- The content of the dictionary is still at the start of `dst`, if it was there, also when the result is 1. Go's `Reader` uses it again for the next block. -/
+  kept : bytes mem' c.dst (k.skip c) = bytes mem c.dst (k.skip c)
   /-- Nothing has changed but what it may write. -/
   frame : ∀ x : Addr, ¬ InRegions wr x 1 → mem' x = mem x
 
@@ -217,7 +219,7 @@ theorem Given.start (p : Given k mem rd wr fr low P c) (a : Arch) :
       · omega
 
 theorem Given.run (p : Given k mem rd wr fr low P c) (a : Arch) (s : St) (hs : s.m = flat mem) :
-    Run (real k a) (world k mem P c) (Post (world k mem P c) (flat mem) (dec (k.dt c.ent (bytes mem (k.from' c) c.d0)) c.dlen c.last (bytes mem c.src c.slen) (k.before (bytes mem (k.from' c) c.d0))))
+    Run (real k a) (world k mem P c) (Post (k.before (bytes mem (k.from' c) c.d0)).length (world k mem P c) (flat mem) (dec (k.dt c.ent (bytes mem (k.from' c) c.d0)) c.dlen c.last (bytes mem c.src c.slen) (k.before (bytes mem (k.from' c) c.d0))))
       (real k a .entry) s := by
   have := decode_run k a p.bufs (p.start a) (bytes mem c.src c.slen) (by simp [bytes_length, world]) (fun i hi => by
     rw [bytes_length] at hi; rw [bytes_getD hi]; simp [flat, world, BitVec.ofNat_add]) (s.ren (k.regs a).to) hs
@@ -226,7 +228,7 @@ theorem Given.run (p : Given k mem rd wr fr low P c) (a : Arch) (s : St) (hs : s
 
 theorem Given.done (p : Given k mem rd wr fr low P c) (hs : 8 * slots ≤ low) (hl : Lay.low (lay k sp slots) = low) (hf : 0 < slots → ⟨P - BitVec.ofNat 64 low, 8 * slots⟩ ∈ fr)
     {mem' : Mem} {t : St} {sl : Nat → Nat}
-    (q : Post (world k mem P c) (flat mem) (dec (k.dt c.ent (bytes mem (k.from' c) c.d0)) c.dlen c.last (bytes mem c.src c.slen) (k.before (bytes mem (k.from' c) c.d0))) t)
+    (q : Post (k.before (bytes mem (k.from' c) c.d0)).length (world k mem P c) (flat mem) (dec (k.dt c.ent (bytes mem (k.from' c) c.d0)) c.dlen c.last (bytes mem c.src c.slen) (k.before (bytes mem (k.from' c) c.d0))) t)
     (h : MRel (world k mem P c) (lay k sp slots) P.toNat mem' t.m t.rt sl) : Did k mem mem' wr P c := by
   have dhi := p.dhi; have phi := p.phi; have plo := p.plo; have ad := p.apartD
   have ⟨d0, kl⟩ : k.skip c ≤ c.dlen ∧ (k.before (bytes mem (k.from' c) c.d0)).length = k.skip c := by
@@ -235,10 +237,11 @@ theorem Given.done (p : Given k mem rd wr fr low P c) (hs : 8 * slots ≤ low) (
     · exact ⟨d0 rfl, bytes_length ..⟩
     · exact ⟨Nat.zero_le _, rfl⟩
   have by' := h.bytes; rw [hl] at by'; dsimp only at by'
-  obtain ⟨q1, q2⟩ := q
+  obtain ⟨q1, qk, q2⟩ := q
+  rw [kl] at qk
   have rt : (mem'.readW (P + BitVec.ofNat 64 k.ret) 64).toNat = t.rt := by
     rw [← h.rt, Mem.readW, BitVec.setWidth_eq, show P + BitVec.ofNat 64 k.ret = BitVec.ofNat 64 (P.toNat + k.ret) by bv_omega]
-  refine ⟨?_, fun x hx => ?_⟩
+  refine ⟨?_, ?_, fun x hx => ?_⟩
   · rw [dec_dict, kl, show k.skip c + (c.dlen - k.skip c) = c.dlen by omega]
     generalize k.skip c = d at *
     generalize e : dec _ _ _ _ _ = o at q2 ⊢
@@ -255,6 +258,14 @@ theorem Given.done (p : Given k mem rd wr fr low P c) (hs : 8 * slots ≤ low) (
       simp only [bytes, List.getElem_map, List.getElem_range, List.getElem_drop]
       rw [← by' _ (by omega) (by omega), e]
       simpa [world, List.getD_eq_getElem?_getD, show d + i < out.length by omega] using this
+  · apply List.ext_getElem (by rw [bytes_length, bytes_length])
+    intro i h1 h2
+    rw [bytes_length] at h1
+    have := qk i h1
+    have e : (c.dst + BitVec.ofNat 64 i).toNat = c.dst.toNat + i := by bv_omega
+    simp only [bytes, List.getElem_map, List.getElem_range]
+    rw [← by' _ (by omega) (by omega), e]
+    simpa [world, flat, BitVec.ofNat_add] using this
   · rw [p.wr] at hx
     have no : ∀ r ∈ ([⟨c.dst, c.dlen⟩, ⟨P + BitVec.ofNat 64 k.ret, 8⟩] ++ fr : List Region), ¬ r.Contains x 1 := fun r h1 h2 => hx ⟨r, h1, h2⟩
     have n1 := no ⟨c.dst, c.dlen⟩ (by simp)
@@ -311,7 +322,7 @@ theorem Pre.given {P dst src : Addr} {dlen slen : Nat} (p : Pre mem rd wr P dst 
 
 theorem Decoder.of {C : Cpu} (K : C.Link) (all : K.Whole (lay .plain C.dec 0) (real .plain C.arch)) (h : 8 ≤ C.dec ∧ C.dec ≤ 4096 ∧ C.dec % 8 = 0 := by decide) : Decoder C := by
   intro v dst src dlen slen P p hsp
-  refine K.mono (fun t ⟨⟨r, f⟩, e⟩ => ⟨⟨?_, fun x h1 h2 => f x ?_⟩, e⟩) (DictDecoder.of (k := .plain) K all ⟨h, Nat.zero_le _, Nat.zero_le _⟩ v _ p.given hsp)
+  refine K.mono (fun t ⟨⟨r, _, f⟩, e⟩ => ⟨⟨?_, fun x h1 h2 => f x ?_⟩, e⟩) (DictDecoder.of (k := .plain) K all ⟨h, Nat.zero_le _, Nat.zero_le _⟩ v _ p.given hsp)
   · rw [show C.sp v + BitVec.ofNat 64 (Kind.plain.frame C).1 = P from rfl] at r
     simpa [Kind.uses, Kind.ret, Kind.skip, bytes, Block.dictDecode_none] using r
   · rw [p.wr]; rintro ⟨r, hr, c⟩

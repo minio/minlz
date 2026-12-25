@@ -45,6 +45,15 @@ structure ContOk (dc : Dct) (a : Arch) (W : World) (M : Nat → Byte) : Prop whe
   len : dc.fr.get (lenR a) = dc.cont.length
   end' : dc.fr.get (endR a) = (((dc.cend : Int) - (W.lo : Int)) % W64).toNat
 
+/-- What there is of the output at the start. -/
+def Kind.before (k : Kind) (cont : Bytes) : Bytes := match k.rel with | true => [] | false => cont
+/-- How much that is. -/
+abbrev Dct.had (dc : Dct) : Nat := (dc.kind.before dc.cont).length
+/-- The output `out` still begins with the `n` bytes that were there at the start. -/
+def Kept (W : World) (M : Nat → Byte) (n : Nat) (out : Bytes) : Prop := n ≤ out.length ∧ ∀ i, i < n → out.getD i 0 = M (W.lo + i)
+theorem Kept.on {W : World} {M : Nat → Byte} {n : Nat} {o o' : Bytes} (h : Kept W M n o) (l : o.length ≤ o'.length) (e : ∀ i, i < o.length → o'.getD i 0 = o.getD i 0) :
+    Kept W M n o' := ⟨Nat.le_trans h.1 l, fun i hi => (e i (Nat.lt_of_lt_of_le hi h.1)).trans (h.2 i hi)⟩
+
 /-- Between operations: `r` is left of the block, `out` is written, and `last` is the offset for a repeat. `M` is memory at
 the start. -/
 structure Inv (dc : Dct) (W : World) (M : Nat → Byte) (last : Nat) (r out : Bytes) (s : St) : Prop where
@@ -59,24 +68,29 @@ structure Inv (dc : Dct) (W : World) (M : Nat → Byte) (last : Nat) (r out : By
   slo : W.slo ≤ s.r8
   src : ∀ i, i < r.length → M (s.r8 + i) = r.getD i 0
   keep : ∀ a, ¬ (W.lo ≤ a ∧ a < W.hi) → s.m a = M a
+  was : Kept W M dc.had out
   out : ∀ i, i < out.length → s.m (W.lo + i) = out.getD i 0
   fr : Same [.f0, .f1, .f2, .f3] dc.fr s
 
-/-- What the function returns and leaves. -/
-def Post (W : World) (M : Nat → Byte) (o : Option Bytes) (s : St) : Prop :=
-  (∀ a, ¬ (W.lo ≤ a ∧ a < W.hi) → s.m a = M a) ∧
+/-- What the function returns and leaves. The first `n` bytes of the output, which were there at the start, stay as they were. -/
+def Post (n : Nat) (W : World) (M : Nat → Byte) (o : Option Bytes) (s : St) : Prop :=
+  (∀ a, ¬ (W.lo ≤ a ∧ a < W.hi) → s.m a = M a) ∧ (∀ i, i < n → s.m (W.lo + i) = M (W.lo + i)) ∧
   match o with
   | some out => s.rt = 0 ∧ ∀ i, i < out.length → s.m (W.lo + i) = out.getD i 0
   | none => s.rt = 1
 
 /-- The code from `l` on does what `o` says. -/
 abbrev Does (dc : Dct) (a : Arch) (W : World) (M : Nat → Byte) (o : Option Bytes) (l : Lab) (s : St) : Prop :=
-  Run (code .fast dc.kind a) W (Post W M o) (code .fast dc.kind a l) s
+  Run (code .fast dc.kind a) W (Post dc.had W M o) (code .fast dc.kind a l) s
 /-- The same by the names of the exact loop. -/
 abbrev DoesE (dc : Dct) (a : Arch) (W : World) (M : Nat → Byte) (o : Option Bytes) (l : Lab) (s : St) : Prop :=
-  Run (code .exact dc.kind a) W (Post W M o) (code .exact dc.kind a l) s
+  Run (code .exact dc.kind a) W (Post dc.had W M o) (code .exact dc.kind a l) s
 
 variable {dc : Dct} {a : Arch} {W : World} {M : Nat → Byte} {last : Nat} {r out : Bytes} {s t : St}
+
+/-- What was there at the start still is. -/
+theorem Inv.still (h : Inv dc W M last r out s) : ∀ i, i < dc.had → s.m (W.lo + i) = M (W.lo + i) :=
+  fun i hi => (h.out i (Nat.lt_of_lt_of_le hi h.was.1)).trans (h.was.2 i hi)
 
 /-- `uc`, for `Does`. -/
 macro "ud" : tactic => `(tactic| (show Run _ _ _ _ _; uc))
@@ -117,7 +131,7 @@ theorem Inv.adv (h : Inv dc W M last r out s) (k l : Nat) (hk : k ≤ r.length) 
   obtain ⟨ax, cx, si, di, fr⟩ := e
   dsimp only [St.get] at *
   have := h.r8; have := h.slo
-  refine ⟨ax.trans h.ax, cx.trans h.cx, si.trans h.si, h.hi, di.trans h.di, r9, hl, ?_, by omega, ?_, ?_, ?_, h.fr.trans fr⟩
+  refine ⟨ax.trans h.ax, cx.trans h.cx, si.trans h.si, h.hi, di.trans h.di, r9, hl, ?_, by omega, ?_, ?_, h.was, ?_, h.fr.trans fr⟩
   · simp only [List.length_drop]; omega
   · intro i hi; simp only [List.length_drop] at hi
     rw [r8, Nat.add_assoc, h.src _ (by omega)]; simp [List.getD_eq_getElem?_getD]
@@ -132,7 +146,8 @@ theorem Inv.lits (h : Inv dc W M last r out s) (B : Bufs W) {n : Nat} {m : Nat �
   dsimp only [St.get] at *
   have h8 := h.r8; have hsl := h.slo; have hsi := h.si; have hdi := h.di; have := B.apart
   have hl : (out ++ r.take n).length = out.length + n := by simp; omega
-  refine ⟨ax.trans h.ax, cx.trans h.cx, by omega, by omega, by omega, r9.trans h.r9, h.last, ?_, by omega, ?_, ?_, ?_, h.fr.trans fr⟩
+  refine ⟨ax.trans h.ax, cx.trans h.cx, by omega, by omega, by omega, r9.trans h.r9, h.last, ?_, by omega, ?_, ?_,
+    h.was.on (by rw [hl]; exact Nat.le_add_right ..) fun i q => by rw [getD_app, ite_eq_left q], ?_, h.fr.trans fr⟩
   · simp only [List.length_drop]; omega
   · intro i hi; simp only [List.length_drop] at hi
     rw [r8, Nat.add_assoc, h.src _ (by omega)]; simp [List.getD_eq_getElem?_getD]
@@ -154,7 +169,8 @@ theorem Inv.enter (h : Inv dc W M last r out s) {e : Bytes} {A : Nat} (E : EntOk
   dsimp only [St.get] at *
   have h8 := h.r8; have hsl := h.slo; have hsi := h.si; have hdi := h.di; have := E.len; have := E.off
   have hl : (out ++ e).length = out.length + e.length := List.length_append
-  refine ⟨ax.trans h.ax, cx.trans h.cx, by omega, by omega, by omega, r9.trans h.r9, h.last, by omega, by omega, by rw [r8]; exact h.src, ?_, ?_, h.fr.trans fr⟩
+  refine ⟨ax.trans h.ax, cx.trans h.cx, by omega, by omega, by omega, r9.trans h.r9, h.last, by omega, by omega, by rw [r8]; exact h.src, ?_,
+    h.was.on (by rw [hl]; exact Nat.le_add_right ..) fun i q => by rw [getD_app, ite_eq_left q], ?_, h.fr.trans fr⟩
   · intro x hx; rw [c.keep x hx]; exact h.keep x hx
   · intro i hi
     rw [getD_app]; split
@@ -180,7 +196,8 @@ theorem Inv.copy (h : Inv dc W M last r out s) {n : Nat} {m : Nat → Byte} (hs 
   dsimp only [St.get] at *
   have h8 := h.r8; have hsl := h.slo; have hsi := h.si; have hdi := h.di
   have hl := grow_length (dt := dc.dict) (off := last) (n := n) (out := out)
-  refine ⟨ax.trans h.ax, cx.trans h.cx, by omega, by omega, by omega, r9.trans h.r9, h.last, by omega, by omega, ?_, ?_, ?_, h.fr.trans fr⟩
+  refine ⟨ax.trans h.ax, cx.trans h.cx, by omega, by omega, by omega, r9.trans h.r9, h.last, by omega, by omega, ?_, ?_,
+    h.was.on (by rw [hl]; exact Nat.le_add_right ..) fun i q => grow_lt q, ?_, h.fr.trans fr⟩
   · rw [r8]; exact h.src
   · intro x hx; rw [hm, c.keep x hx]; exact h.keep x hx
   · intro i hi; rw [hm]; exact c.new i (by omega)
@@ -213,11 +230,12 @@ theorem Src.grown {off n S : Nat} {m : Nat → Byte} (g : Src dc off n out S s.s
       rw [show s.si + j = W.lo + (out.length + j) by omega] at this
       rw [this, h.keep _ (by omega), grow_cont (by rw [hc]; exact g2) (by omega) (by omega), hc, ← K.has _ (by omega)]; congr 1; omega
 
-theorem corrupt {v : Loop} {k : Kind} (h : ∀ x, ¬ (W.lo ≤ x ∧ x < W.hi) → s.m x = M x) : Run (code v k a) W (Post W M none) (code v k a .corrupt) s := by
-  cases a <;> cases v <;> (uc; xs; exact .ret ⟨h, rfl⟩)
+theorem corrupt {v : Loop} {k : Kind} {n : Nat} (h : ∀ x, ¬ (W.lo ≤ x ∧ x < W.hi) → s.m x = M x) (h' : ∀ i, i < n → s.m (W.lo + i) = M (W.lo + i)) :
+    Run (code v k a) W (Post n W M none) (code v k a .corrupt) s := by
+  cases a <;> cases v <;> (uc; xs; exact .ret ⟨h, h', rfl⟩)
 theorem Inv.none_ {v : Loop} {k : Kind} {o : Option Bytes} (h : Inv dc W M last r out s) (ho : o = none) (m : t.m = s.m) :
-    Run (code v k a) W (Post W M o) (code v k a .corrupt) t := by
-  subst ho; exact corrupt (m ▸ h.keep)
+    Run (code v k a) W (Post dc.had W M o) (code v k a .corrupt) t := by
+  subst ho; exact corrupt (m ▸ h.keep) (m ▸ h.still)
 
 theorem take6 (r : Bytes) (h : 6 ≤ r.length) : ∃ b1 b2 b3 b4 b5 b6 r', r = b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: r' := by
   match r, h with

@@ -132,7 +132,7 @@ macro "goc" : tactic => `(tactic|
 /-- Runs up to where `t` applies, which is what is left of the block of a copy. -/
 macro "run_until" t:tacticSeq : tactic => `(tactic| repeat first | ($t) | x1)
 /-- What follows the checks. -/
-theorem exec_ok (k : FastOk dc a W M N) (g : Go dc W M off n r out s) (hr : r.length ≤ N) : Run (code .fast dc.kind a) W (Post W M (dec dc.dict W.size off r (grow dc.dict off n out)))
+theorem exec_ok (k : FastOk dc a W M N) (g : Go dc W M off n r out s) (hr : r.length ≤ N) : Run (code .fast dc.kind a) W (Post dc.had W M (dec dc.dict W.size off r (grow dc.dict off n out)))
     [.i (.cmp .d .r9 (.r .r12)), .jcc .b .fast_copy_overlap, .i (.cmp .d .r12 (.i 64)), .jcc .ae .fast_copy_long, .jmp .fast_copy_short] s := by
   have h9 := g.inv.r9; have o0 := g.inv.last; have h12 := g.r12; have hn := g.nh
   have G : ∀ z c l, Go dc W M off n r out { s with zf := z, cf := c, lf := l } := fun _ _ _ => ⟨g.inv.same (by same) rfl, ⟨g.f.dx, g.f.bx⟩, g.r12, g.n0, hn, g.fits, g.room, g.src, g.r10⟩
@@ -142,14 +142,14 @@ theorem exec_ok (k : FastOk dc a W M N) (g : Go dc W M off n r out s) (hr : r.le
   · exact fast_long k (G _ _ _) hr (by omega) (by omega)
   · exact .jmp (fast_short k (G _ _ _) hr (by omega) (by omega))
 theorem exec_short_ok (k : FastOk dc a W M N) (g : Go dc W M off n r out s) (hr : r.length ≤ N) (hn' : n ≤ 64) :
-    Run (code .fast dc.kind a) W (Post W M (dec dc.dict W.size off r (grow dc.dict off n out))) [.i (.cmp .d .r9 (.r .r12)), .jcc .b .fast_copy_overlap, .jmp .fast_copy_short] s := by
+    Run (code .fast dc.kind a) W (Post dc.had W M (dec dc.dict W.size off r (grow dc.dict off n out))) [.i (.cmp .d .r9 (.r .r12)), .jcc .b .fast_copy_overlap, .jmp .fast_copy_short] s := by
   have h9 := g.inv.r9; have o0 := g.inv.last; have h12 := g.r12; have hn := g.nh
   have G : ∀ z c l, Go dc W M off n r out { s with zf := z, cf := c, lf := l } := fun _ _ _ => ⟨g.inv.same (by same) rfl, ⟨g.f.dx, g.f.bx⟩, g.r12, g.n0, hn, g.fits, g.room, g.src, g.r10⟩
   xs; xj h3
   · exact fast_overlap k (G _ _ _) hr (by omega)
   · exact .jmp (fast_short k (G _ _ _) hr (by omega) (by omega))
 theorem no_ol_ok (k : FastOk dc a W M N) (g : Go dc W M off n r out s) (hr : r.length ≤ N) (hn' : n ≤ 64) (ho : 64 ≤ off) :
-    Run (code .fast dc.kind a) W (Post W M (dec dc.dict W.size off r (grow dc.dict off n out))) [.i (.cmp .q .r12 (.i 16)), .jcc .be .fast_copy_short_no_ol_memmove_move_8through16,
+    Run (code .fast dc.kind a) W (Post dc.had W M (dec dc.dict W.size off r (grow dc.dict off n out))) [.i (.cmp .q .r12 (.i 16)), .jcc .be .fast_copy_short_no_ol_memmove_move_8through16,
       .i (.cmp .q .r12 (.i 32)), .jcc .be .fast_copy_short_no_ol_memmove_move_17through32, .jmp .fast_copy_short_no_ol_memmove_move_33through64] s := by
   have h12 := g.r12
   have G : ∀ z c l, Go dc W M off n r out { s with zf := z, cf := c, lf := l } := fun _ _ _ => ⟨g.inv.same (by same) rfl, ⟨g.f.dx, g.f.bx⟩, g.r12, g.n0, g.nh, g.fits, g.room, g.src, g.r10⟩

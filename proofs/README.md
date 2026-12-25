@@ -14,7 +14,7 @@ they are given: not one byte past a buffer.
   If not, it returns 1.
 - **The decoders of plain blocks that use a dictionary**: `decodeBlockDictAsm`, whose content Go has put in front of the output, `decodeBlockRelocAsm`, which reads
   the content where it is, and `decodeBlockDictBookAsm` and `decodeBlockRelocBookAsm`, for blocks that use the phrase book too. The output, less the content if that is
-  in front, is then what the block decodes to with that dictionary, and the results are the same.
+  in front, is then what the block decodes to with that dictionary, and the results are the same. A content in front stays as it was, also when the block is not valid.
 - **The 21 encoders of plain blocks**: `encodeFastBlockAsm`, `encodeBlockAsm` and `encodeBetterBlockAsm`, and each of them with
   the suffix `2MB`, `512K`, `64K`, `16K`, `4K` and `1K`. They return 0, or the length of a block that decodes to the input, is not
   larger than it, and has every length in its shortest form. `encoders`, in `Minlz/Encode/All.lean`, has the shortest and longest

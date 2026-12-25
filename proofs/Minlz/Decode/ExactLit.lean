@@ -52,7 +52,7 @@ theorem remain_end_done_ok (B : Bufs W) (h : Inv dc W M last r out s) (e : W.shi
     · xs
       obtain rfl := nil (by omega)
       rw [dec_nil, ite_eq_left (by omega)]
-      exact .ret ⟨h.keep, rfl, h.out⟩
+      exact .ret ⟨h.keep, h.still, rfl, h.out⟩
 
 theorem remain_end_copy_ok (B : Bufs W) (h : Inv dc W M last r out s) (e : W.shi ≤ s.r8 ∨ dc.dict.book = none ∧ W.hi ≤ s.si) :
     DoesE dc a W M (dec dc.dict W.size last r out) .remain_end_copy s := by

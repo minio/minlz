@@ -226,7 +226,7 @@ theorem remain_overlap (k : ExactOk dc a W M N) (g : GoE dc W M off n r out s) (
   have ht := k.bufs.hi; have hz := k.bufs.size; have o0 := g.inv.last; have h9 := g.inv.r9; have o1 := o0.1
   have O : ∀ u : St, u.m = s.m → u.si = s.si → u.dx = s.dx → u.bx = s.bx → OvE W s.m s.si off n off u := fun u m si dx bx =>
     ⟨o1, by omega, by omega, ht, by rw [m, si]; exact .start, by omega, by omega, by omega, by omega, .one⟩
-  have kk : ∀ u : St, Same [.ax, .cx, .r8, .r9, .f0, .f1, .f2, .f3] s u → u.di = s.di + n → AfterE dc.kind a W (Post W M (dec dc.dict W.size off r (grow dc.dict off n out))) s.m s.si off n u := by
+  have kk : ∀ u : St, Same [.ax, .cx, .r8, .r9, .f0, .f1, .f2, .f3] s u → u.di = s.di + n → AfterE dc.kind a W (Post dc.had W M (dec dc.dict W.size off r (grow dc.dict off n out))) s.m s.si off n u := by
     intro u e di t e' si c
     obtain ⟨ax, cx, r8, r9, fr⟩ := e
     obtain ⟨ax', cx', r8', r9', di', fr'⟩ := e'
