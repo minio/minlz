@@ -107,7 +107,7 @@ def expI : L := [.i (.shr .q .t1 .r15 1), .i (.and .q .t1 .t1 (.g 3)), .i (.mul 
   .i (.orl .r14 .r14 .t1 7), .i (.movxr (.v 4) .r14), .i (.ldd (.v 5) ⟨(.g 0), none, 0, 0, .x1⟩), .i (.tbl8 (.v 4) (.v 5) (.v 4)), .i (.movrx (.g 2) (.v 4)),
   .i (.addr (.g 0) (.g 0) .t2 56)]
 
-variable {W : World} {A : Adrs} {N : Nat} {F : Pos} {m0 : Nat → Byte} {Q : St → Prop} {c' : L} {ρ f d : Bool} {c : Chunk}
+variable {W : World} {A : Adrs} {N : Nat} {F : Pos} {m0 : Nat → Byte} {Q : St → Prop} {c' : L} {ρ f d : Bool} {c : Chunk} {κ : Lab → L}
 /-- What is picked, by the numbers of `exp_ok`, from 8 bytes at `a`. -/
 theorem pick {m : Nat → Byte} {b : Nat → Nat} {a r j : Nat} (hj : j < 8) (hr : bt r j = if b j = 1 then cnt b j else 128 + cnt b j) (h8 : b j = 1 → cnt b j < 8) :
     (if j < 8 ∧ (if j < 8 then byteOf r j else 0).toNat < 16 then if (if j < 8 then byteOf r j else 0).toNat < 8 then m (a + (if j < 8 then byteOf r j else 0).toNat) else 0 else 0) =
@@ -141,50 +141,60 @@ theorem hf {b : Nat → Nat} {T : Nat} (hb : ∀ j, j < 8 → b j ≤ 1) (e : T 
   subst e
   have ⟨p1, p2, p3, p4, p5, p6⟩ := exp_ok b hb
   exact ⟨_, _, _, _, rfl, p1, p2, rfl, rfl, rfl, ⟨p4, p4 ▸ p5⟩, p6⟩
-def halfI (g : R) (b : R) (x y : X) : L := [.i (.mul .t2 .t1 (.g 3)), .i (.sub .r14 .t2 (.r .t1)), .i (.xor .t1 .t1 (.g 3)),
+/-- The register with `ones`. The loops for blocks with a phrase book load it each time. -/
+@[reducible] def oner : Bool → R | true => .r13 | false => .g 3
+def halfI (e : Bool) (g : R) (b : R) (x y : X) : L := [.i (.mul .t2 .t1 (oner e)), .i (.sub .r14 .t2 (.r .t1)), .i (.xor .t1 .t1 (oner e)),
   .i (.orl .r14 .r14 .t1 7), .i (.movxr x .r14), .i (.ldd y ⟨b, none, 0, 0, .x1⟩), .i (.tbl8 x y x), .i (.movrx g x), .i (.addr b b .t2 56)]
-theorem half1 {b : Nat → Nat} {T U V X R a : Nat} {s : St} (E : Env W A N F) (h : Hf b T U V X R) (h1 : s.t1 = T) (h3 : s.g 3 = ones) (hb : s.bx = a) (ro : W.ro a 8)
-    (g : ∀ u, Frm s u → u.r15 = s.r15 → u.bx = a + V → u.g 0 = s.g 0 → u.g 2 = s.g 2 → (∀ j, j < 8 → bt (u.g 1) j = if b j = 1 then (s.m (a + cnt b j)).toNat else 0) →
-      Run (code ρ f d) W Q c' u) : Run (code ρ f d) W Q (halfI (.g 1) .bx (.v 2) (.v 3) ++ c') s := by
+theorem half1 {e : Bool} {b : Nat → Nat} {T U V X R a : Nat} {s : St} (E : Env W A N F) (h : Hf b T U V X R) (h1 : s.t1 = T) (h3 : s.get (oner e) = ones) (hb : s.bx = a) (ro : W.ro a 8)
+    (g : ∀ u, Frm s u → u.r13 = s.r13 → u.r15 = s.r15 → u.bx = a + V → u.g 0 = s.g 0 → u.g 2 = s.g 2 → (∀ j, j < 8 → bt (u.g 1) j = if b j = 1 then (s.m (a + cnt b j)).toNat else 0) →
+      Run κ W Q c' u) : Run κ W Q (halfI e (.g 1) .bx (.v 2) (.v 3) ++ c') s := by
   have ba := E.bnd ro (by decide)
   obtain ⟨hu, le, lt, hx, hr, hv, hn, hbt⟩ := h
-  unfold halfI; simp only [List.cons_append, List.nil_append]
-  x1; rw [h1, h3, hu]
-  x1; x1; rw [h3, hx]
-  x1; rw [hr]
-  x1
-  xr (by rw [hb]; exact ro)
-  x1
-  x1
-  x1; rw [hv]
-  refine g _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl (by rw [hb]) rfl rfl fun j hj => ?_
-  dsimp only
-  simp only [ite_true, show ((2 : Fin 26) = 3) = False from by decide, ite_false]
-  rw [bt_le hj, Nat.zero_add, pick (m := s.m) (b := b) hj (hbt j hj) fun h => Nat.lt_of_lt_of_le (cnt_lt hj h) (hn.1 ▸ hn.2), hb]
-  split <;> rfl
-theorem half2 {b : Nat → Nat} {T U V X R a : Nat} {s : St} (E : Env W A N F) (h : Hf b T U V X R) (h1 : s.t1 = T) (h3 : s.g 3 = ones) (hb : s.g 0 = a) (ro : W.ro a 8)
-    (g : ∀ u, Frm s u → u.r15 = s.r15 → u.g 0 = a + V → u.bx = s.bx → u.g 1 = s.g 1 → (∀ j, j < 8 → bt (u.g 2) j = if b j = 1 then (s.m (a + cnt b j)).toNat else 0) →
-      Run (code ρ f d) W Q c' u) : Run (code ρ f d) W Q (halfI (.g 2) (.g 0) (.v 4) (.v 5) ++ c') s := by
+  cases e
+  all_goals
+    dsimp only [oner, St.get] at h3
+    unfold halfI; simp only [oner, List.cons_append, List.nil_append]
+    x1; rw [h1, h3, hu]
+    x1; x1; try rw [h3]
+    rw [hx]
+    x1; rw [hr]
+    x1
+    xr (by rw [hb]; exact ro)
+    x1
+    x1
+    x1; rw [hv]
+    refine g _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ (by first | rfl | exact h3.symm) rfl (by rw [hb]) rfl rfl fun j hj => ?_
+    dsimp only
+    simp only [ite_true, show ((2 : Fin 26) = 3) = False from by decide, ite_false]
+    rw [bt_le hj, Nat.zero_add, pick (m := s.m) (b := b) hj (hbt j hj) fun h => Nat.lt_of_lt_of_le (cnt_lt hj h) (hn.1 ▸ hn.2), hb]
+    split <;> rfl
+theorem half2 {e : Bool} {b : Nat → Nat} {T U V X R a : Nat} {s : St} (E : Env W A N F) (h : Hf b T U V X R) (h1 : s.t1 = T) (h3 : s.get (oner e) = ones) (hb : s.g 0 = a) (ro : W.ro a 8)
+    (g : ∀ u, Frm s u → u.r13 = s.r13 → u.r15 = s.r15 → u.g 0 = a + V → u.bx = s.bx → u.g 1 = s.g 1 → (∀ j, j < 8 → bt (u.g 2) j = if b j = 1 then (s.m (a + cnt b j)).toNat else 0) →
+      Run κ W Q c' u) : Run κ W Q (halfI e (.g 2) (.g 0) (.v 4) (.v 5) ++ c') s := by
   have ba := E.bnd ro (by decide)
   obtain ⟨hu, le, lt, hx, hr, hv, hn, hbt⟩ := h
-  unfold halfI; simp only [List.cons_append, List.nil_append]
-  x1; rw [h1, h3, hu]
-  x1; x1; rw [h3, hx]
-  x1; rw [hr]
-  x1
-  xr (by rw [hb]; exact ro)
-  x1
-  x1
-  x1; rw [hv]
-  refine g _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl (by simp only [ite_true, show ((0 : Fin 8) = 2) = False from by decide, ite_false]; omega) rfl rfl fun j hj => ?_
-  dsimp only
-  simp only [ite_true, show ((2 : Fin 8) = 0) = False from by decide, show ((4 : Fin 26) = 5) = False from by decide, ite_false]
-  rw [bt_le hj, Nat.zero_add, pick (m := s.m) (b := b) hj (hbt j hj) fun h => Nat.lt_of_lt_of_le (cnt_lt hj h) (hn.1 ▸ hn.2), hb]
-  split <;> rfl
+  cases e
+  all_goals
+    dsimp only [oner, St.get] at h3
+    unfold halfI; simp only [oner, List.cons_append, List.nil_append]
+    x1; rw [h1, h3, hu]
+    x1; x1; try rw [h3]
+    rw [hx]
+    x1; rw [hr]
+    x1
+    xr (by rw [hb]; exact ro)
+    x1
+    x1
+    x1; rw [hv]
+    refine g _ ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ (by first | rfl | exact h3.symm) rfl (by simp only [ite_true, show ((0 : Fin 8) = 2) = False from by decide, ite_false]; omega) rfl rfl fun j hj => ?_
+    dsimp only
+    simp only [ite_true, show ((2 : Fin 8) = 0) = False from by decide, show ((4 : Fin 26) = 5) = False from by decide, ite_false]
+    rw [bt_le hj, Nat.zero_add, pick (m := s.m) (b := b) hj (hbt j hj) fun h => Nat.lt_of_lt_of_le (cnt_lt hj h) (hn.1 ▸ hn.2), hb]
+    split <;> rfl
 theorem expand_ok {k : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c) (hll : p.ll ≤ F.ll) (hsym : p.sym ≤ F.sym) (hb : s.bx = A.ll + p.ll) (hg : s.g 0 = A.sym + p.sym)
     (h15 : ∀ j, j < 8 → bt s.r15 j = (c.tok (k + j)).toNat) (h3 : s.g 3 = ones) (K : Kept W m0 s.m)
-    (g : ∀ u, Frm s u → u.bx = A.ll + (go c k 8 p).ll → u.g 0 = A.sym + (go c k 8 p).sym → Exp c k p (u.g 1) (u.g 2) → Run (code ρ f d) W Q c' u) :
-    Run (code ρ f d) W Q (expI ++ c') s := by
+    (g : ∀ u, Frm s u → u.bx = A.ll + (go c k 8 p).ll → u.g 0 = A.sym + (go c k 8 p).sym → Exp c k p (u.g 1) (u.g 2) → Run κ W Q c' u) :
+    Run κ W Q (expI ++ c') s := by
   have r1 := E.ll (A.ll + p.ll) 8 (by omega) (by omega)
   have r2 := E.sym (A.sym + p.sym) 8 (by omega) (by omega)
   have b1 := E.bnd r1 (by decide); have b2 := E.bnd r2 (by decide)
@@ -198,12 +208,12 @@ theorem expand_ok {k : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c
       rw [not_bit j hj, ← this]; omega
   obtain ⟨U, V, X, R, h1⟩ := hf (fun j _ => by omega) e1
   obtain ⟨U', V', X', R', h2⟩ := hf (fun j _ => by omega) e2
-  show Run _ _ _ (.i (.shr .q .t1 .r15 1) :: .i (.and .q .t1 .t1 (.g 3)) :: (halfI (.g 1) .bx (.v 2) (.v 3) ++ (.i (.bic .t1 (.g 3) .r15) :: (halfI (.g 2) (.g 0) (.v 4) (.v 5) ++ c')))) s
+  show Run _ _ _ (.i (.shr .q .t1 .r15 1) :: .i (.and .q .t1 .t1 (.g 3)) :: (halfI false (.g 1) .bx (.v 2) (.v 3) ++ (.i (.bic .t1 (.g 3) .r15) :: (halfI false (.g 2) (.g 0) (.v 4) (.v 5) ++ c')))) s
   x1; x1; rw [h3]
-  refine half1 E h1 rfl h3 hb r1 fun u f r15 bx g0 g2 b1 => ?_
+  refine half1 E h1 rfl h3 hb r1 fun u f _ r15 bx g0 g2 b1 => ?_
   have f3 := f.g3
   x1; rw [f3, h3, r15]
-  refine half2 E h2 rfl (f3.trans h3) (g0.trans hg) r2 fun v f' _ g0' bx' g1' b2 => ?_
+  refine half2 E h2 rfl (f3.trans h3) (g0.trans hg) r2 fun v f' _ _ g0' bx' g1' b2 => ?_
   have cc := go_cnt c k p
   have ld : ∀ {a j : Nat} (_ : W.ro a 8) (_ : j < 8), s.m (a + j) = m0 (a + j) := fun h hj => E.byte K h hj
   refine g v ⟨f'.ax.trans f.ax, f'.cx.trans f.cx, f'.dx.trans f.dx, f'.si.trans f.si, f'.di.trans f.di, f'.r8.trans f.r8, f'.r9.trans f.r9, f'.r10.trans f.r10, f'.r11.trans f.r11,

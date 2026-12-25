@@ -271,7 +271,7 @@ def Lay.at (L : Lay) (k : Nat) : Nat := if k < L.slots then L.base + 8 * k else 
 /-- The bytes below the arguments that the code uses. -/
 @[reducible] def Lay.low (L : Lay) : Nat := if L.slots = 0 then 0 else L.sp - L.base
 structure Lay.Ok (L : Lay) : Prop where
-  args : L.args ≤ 120
+  args : L.args ≤ 128
   ret : L.ret ≤ 120
   slots : 8 * L.slots ≤ L.low
   sp : 8 ≤ L.sp ∧ L.sp ≤ 4096 ∧ L.sp % 8 = 0

@@ -106,7 +106,7 @@ theorem Pre.env (p : Pre mem rd wr fr low P a tabs) (arr : Nat := 0) : Env (worl
     h (a.esc, a.cap.esc) (by simp [Call.bufs]),
     h (a.raw, a.cap.raw) (by simp [Call.bufs]),
     h (a.lits, a.cap.lit) (by simp [Call.bufs]), ⟨q1, q2, q3, q4, q5, q6⟩, p.len, ⟨e (by decide) c0, e (by decide) c1, e (by decide) c2, e (by decide) c3, e (by decide) c4⟩,
-    ⟨e (by decide) z0, e (by decide) z1, e (by decide) z2, e (by decide) z3, e (by decide) z4, e (by decide) z5⟩, ?_⟩
+    ⟨e (by decide) z0, e (by decide) z1, e (by decide) z2, e (by decide) z3, e (by decide) z4, e (by decide) z5⟩, ?_, fun _ _ _ => trivial⟩
   · rintro x w ⟨b, hb, h1, h2⟩ hw
     have a1 := p.bhi b hb; have a2 := p.bd b hb; have a3 := p.bs b hb; have a4 := p.bc b hb
     simp only [Apart] at a2 a3 a4; dsimp only; omega

@@ -27,6 +27,8 @@ they are given: not one byte past a buffer.
 - **The loops that run the operations of a SIMD block**: for amd64 the eight for AVX2 (`simdExecAVX2`, with `Flat`, `Delta` and
   `NoEsc`) and twelve older ones for AVX-512 (`simdExecAVX512`, with the same and `Esc`), and for arm64 the four batched ones for NEON (`simdExecBatchNEON`, with `Flat` and `Delta`). They leave in `dst` what
   the operations output, or say that one of them is not valid.
+- **The loops that run the operations of a SIMD block with a phrase book**: `simdExecEntAVX2` and `simdExecEntNEON`, each with `Delta`, `Flat` and `FlatDelta`. They return how many
+  operations they ran, which left in `dst` what they output, or report an error, which they only do if an operation is not valid or ends after the block's output does.
 - **The functions that count what the streams of a SIMD block use**: `simdTokStats`, `simdLLStats`, `simdOffStats` and, for the tokens of a block that
   uses a phrase book, `simdEntStats`, each with the suffix `AVX2`, `AVX512` or `NEON`.
 - **The check that there is room**. `simdCountTok`, `simdCountLL`, `simdCountOffc` and `simdCountEsc`, with the suffix `AVX2`, `AVX512` or `NEON`,
@@ -55,7 +57,7 @@ How well an encoder compresses is not proved: one that always gives up would sat
 matter most:
 
 - the other functions that decompress the streams of a SIMD block;
-- most of what is about dictionaries: the encoders that use the phrase book, those of SIMD blocks with a dictionary, and the loops that run the operations of those blocks;
+- most of what is about dictionaries: the encoders that use the phrase book, those of SIMD blocks with a dictionary, and the other loops that run the operations of those blocks;
 - everything about searching.
 
 Four older loops for NEON, `simdExecNEON` and those like it, are left out on purpose. Only tests run them: Go code calls them if `simdBatchNEON` is false, and nothing but a
@@ -104,10 +106,10 @@ A proof is worth no more than the statement it proves. Lean checks everything el
 
 - What a block means: `Minlz/Spec/Block.lean`, which follows [SPEC.md](../SPEC.md) 2 to 2.5.2, `Minlz/Spec/Dict.lean`, which adds dictionaries to
   it and follows [SPEC_DICT.md](../SPEC_DICT.md) 2.1 and 2.5, and `Minlz/Spec/Simd.lean`, which
-  follows [SPEC_SIMD.md](../SPEC_SIMD.md) 4.2 to 4.5. What the counting functions count: `Minlz/Spec/Count.lean`, which has the tokens of a phrase book from SPEC_DICT.md 2.4. What the steps of a Huffman block mean: `Minlz/Spec/Huffman.lean`, which follows [SPEC_PIVCO.md](../SPEC_PIVCO.md) 3 and 5, and what its encoder has to leave: `Minlz/Spec/HuffmanEncode.lean`. What `histAsm` counts: `Minlz/Spec/Histogram.lean`. What an encoder
+  follows [SPEC_SIMD.md](../SPEC_SIMD.md) 4.2 to 4.5. The operations of a SIMD block with a phrase book: `Minlz/Spec/SimdDict.lean`, which follows SPEC_DICT.md 2.4. What the counting functions count: `Minlz/Spec/Count.lean`, which has the tokens of a phrase book from SPEC_DICT.md 2.4. What the steps of a Huffman block mean: `Minlz/Spec/Huffman.lean`, which follows [SPEC_PIVCO.md](../SPEC_PIVCO.md) 3 and 5, and what its encoder has to leave: `Minlz/Spec/HuffmanEncode.lean`. What `histAsm` counts: `Minlz/Spec/Histogram.lean`. What an encoder
   must give back: `Encodes`, in `Minlz/Spec/Encode.lean`, and `Call.Right`, in `Minlz/Spec/SimdEncode.lean`.
 - What a function is given and promises: `Given` and `Did` for the decoders with a dictionary, in `Minlz/Decode/Abi.lean`, and `Pre` and `Done`, in the `Abi.lean` of `Minlz/Decode`, `Encode`, `Simd`, `Simd/Encode`
-  and `Simd/Count`, in `Simd/Count/Record.lean`, in `Simd/RunAbi.lean`, in `Huffman/Abi.lean`, and, for the Huffman encoder, `Given` and `Leaves` in `Huffman/EncodeAbi.lean` with the calls in `Huffman/Jobs.lean` and, for the six small functions, in `Encode/HelperJobs.lean`. They assume that the buffers, the arguments and the stack do not overlap, and that the buffers lie where an
+  and `Simd/Count`, in `Simd/Count/Record.lean`, in `Simd/RunAbi.lean`, in `Simd/EntAbi.lean`, in `Huffman/Abi.lean`, and, for the Huffman encoder, `Given` and `Leaves` in `Huffman/EncodeAbi.lean` with the calls in `Huffman/Jobs.lean` and, for the six small functions, in `Encode/HelperJobs.lean`. They assume that the buffers, the arguments and the stack do not overlap, and that the buffers lie where an
   operating system puts them, ending below 2^48. The decoder's `dst` is shorter than 4 GiB, and neither of its buffers starts in
   the first 20 bytes. With a dictionary, Go has checked that the repeat offset is at least 1, and `Phrases` says what `parseDictPhrases` makes of the phrase book:
   no entry is longer than 64 bytes, and 64 bytes can be read from the start of each. A content in a buffer of its own is apart from `dst` and the stack, and 64 bytes after it can
@@ -118,7 +120,9 @@ A proof is worth no more than the statement it proves. Lean checks everything el
   `Counts` describes is not proved. The loops that check it are given slices, and assume that the record's counts are right if it says
   that all four streams are counted, and that Go has set the first byte of a block to 0 if its literals are differences. All loops for AVX-512 read 4 bytes of the repeat offset, and
   assume that it is less than 2^32: Go gives them an offset of the block, less than 2^25, or that of a dictionary, at most 128 KB. The older ones also get the length of the raw bits,
-  which Go takes from the slice that it has checked. The counting functions
+  which Go takes from the slice that it has checked. The loops for blocks with a phrase book are given the end of the output, or a number that is out of reach if Go has checked that all
+  operations end at least 64 bytes before the end of `dst`. They assume that `dst` has at least 64 bytes, that Go has run the first operations itself, up to position 1, or 32 for `Flat`, and that it has
+  checked each value of the streams and set the word for errors in `st` to 0. `simdExecEntNEON` and those like it also assume that `dst` does not begin in the first 96 bytes of memory. The counting functions
   whose names end in `Stats` and the vector size get a whole number of vectors, at least one, and those for AVX-512 at least one byte; Go counts the rest. `Fit`
   says how full the streams of a SIMD encoder may be, and its table has only positions that it has passed.
 - What the instructions do: the models of x86-64 and arm64 in [pyca/verified-garbage](https://github.com/pyca/verified-garbage),
@@ -159,7 +163,7 @@ both architectures. What is specific to an architecture is only that its instruc
 | `Minlz/Machine.lean`, `Tac.lean`, `Loops.lean`, `Copied.lean` | The small model, and what the proofs about it share |
 | `Minlz/Embed.lean` | Routines that avo writes out in many places: each is proved once, for all of its copies |
 | `Minlz/Decode`, `Minlz/Encode` | Plain blocks. The five decoders come from one template and have one proof. avo gives two of them other registers, and `Decode/Roles.lean` says which. `Encode/Fast`, `Mid` and `Better` are the main loops of the three levels, each for all of its sizes, and `Encode/Level.lean` is what they share |
-| `Minlz/Simd` | The loops for SIMD blocks. Each architecture has its own proof, as the loops differ, and `Op.lean`, `Env.lean`, `Abi.lean` and, for the check of the room, `Run.lean` and `RunAbi.lean` are what they share |
+| `Minlz/Simd` | The loops for SIMD blocks. Each architecture has its own proof, as the loops differ, and `Op.lean`, `Env.lean`, `Abi.lean` for the check of the room, `Run.lean` and `RunAbi.lean`, and for a phrase book, `Ent.lean` and `EntAbi.lean` are what they share |
 | `Minlz/Simd/AVX512` | The loops for AVX-512, which work out up to 64 operations at once and then copy. Their check of the room is that of the AVX2 loops, and so is its proof |
 | `Minlz/Simd/Count` | The functions that count. AVX2, AVX-512 and NEON have their own loops. `Sums.lean` has the arithmetic on lanes that they share, and `Record.lean` and `Begin.lean` what those that take a chunk's record do |
 | `Minlz/Simd/Encode` | The encoders of SIMD blocks: one proof for all levels and sizes and both architectures |

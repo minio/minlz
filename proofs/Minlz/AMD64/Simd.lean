@@ -1,5 +1,7 @@
 import Minlz.Simd.RunAbi
 import Minlz.Simd.AMD64.Loops
+import Minlz.Simd.AMD64.EntRun
+import Minlz.Simd.EntAbi
 import Minlz.AMD64.Cpu
 /-! The AVX2 loops that run the operations of SIMD blocks, and those that also check the room for them, proved on Verified Garbage's x86-64 machine. -/
 namespace Minlz.AMD64
@@ -44,7 +46,7 @@ theorem simdExec_vg (v : cpu.State) (a : Call) (esc : Bool) (p : Pre v.mem v.rd 
     (T : Tables v.mem (v.syms "simdOffTab") (v.syms "simdPatternTab")) (hn : a.nraw = none) (he : esc = false → (a.fin v.mem).esc = 0) (hsp : (cpu.sp v).toNat + 24 < 2 ^ 64) :
     cpu.Runs (lay a 24 32 simdSym) (Simd.AMD64.code false a.flat a.delta esc) (fun t => Done v.mem (cpu.mem t) (cpu.sp v + 24) a ∧ cpu.Kept v t) .entry v :=
   p.runs link (simd_all a _ _ hn) hsp (fun | 0, _, h => by cases h; rfl | 1, _, h => by cases h; rfl)
-    (Simd.AMD64.run p.env (has a v.mem) T.tabs (p.args hn) p.sound' rfl rfl ⟨rfl, rfl, rfl⟩ rfl p.bit he p.st)
+    (Simd.AMD64.run p.env (has a v.mem) T.tabs (p.args hn) p.sound' rfl rfl ⟨rfl, rfl, rfl⟩ rfl p.bit he p.st fun _ _ _ => trivial)
 #print axioms simdExec_vg
 
 /-- The use of the stack: a flat loop has four slots. -/
@@ -70,4 +72,23 @@ theorem simdRun_vg (v : cpu.State) (a : Run.Call) (esc : Bool) : let L := runLay
   · rw [ite_eq_right f] at hL
     exact p.runs link hL all hsp syms r (hL ▸ ⟨by decide, by decide, by decide, by decide, by decide, Nat.zero_le _⟩) (by decide)
 #print axioms simdRun_vg
+
+theorem ent_whole (f d : Bool) : link.Whole (Ent.lay 24 32 simdSym) (Simd.AMD64.ent f d) := by
+  intro l; cases f <;> cases d <;> cases l <;> decide +kernel
+
+/-- **minlz's AVX2 loops for SIMD blocks with a phrase book are right on Verified Garbage's machine.** From any state that `Ent.Pre` and `Tables` allow, a loop returns, no instruction having
+faulted, and there `Ent.Done` holds: it says how many operations it ran, and these did what the spec says, or it reports an error. -/
+theorem simdExecEnt_vg (v : cpu.State) (a : Ent.Call) (p : Ent.Pre v.mem v.rd v.wr (cpu.sp v + 24) a [(v.syms "simdOffTab", 1024), (v.syms "simdPatternTab", 1056)])
+    (T : Tables v.mem (v.syms "simdOffTab") (v.syms "simdPatternTab")) (hsp : (cpu.sp v).toNat + 24 < 2 ^ 64) :
+    cpu.Runs (Ent.lay 24 32 simdSym) (Simd.AMD64.ent a.flat a.delta) (fun t => Ent.Done v.mem (cpu.mem t) (cpu.sp v + 24) a ∧ cpu.Kept v t) .entry v := by
+  obtain ⟨lim, hlim⟩ : ∃ lim, (96 ≤ a.top ∧ lim + 96 = a.top) ∨ (a.top < 96 ∧ lim + 96 = 18446744073709551616 + a.top) := by
+    by_cases h : 96 ≤ a.top
+    · exact ⟨a.top - 96, .inl ⟨h, by omega⟩⟩
+    · exact ⟨18446744073709551616 + a.top - 96, .inr ⟨by omega, by omega⟩⟩
+  let keep := fun (g : Fin 8 → Nat) (_ _ : Nat) => g 2 = a.st.toNat ∧ g 3 = a.book.toNat ∧ g 4 = a.dir.toNat ∧ g 5 = lim
+  have t : Simd.AMD64.Tabs (worldOf v.mem (cpu.sp v + 24) a.dst a.dlen a.st (a.tok, a.n + 8) (a.bufs v.mem) [(v.syms "simdOffTab", 1024), (v.syms "simdPatternTab", 1056)]) (flat v.mem) := T.tabs
+  refine p.runs link rfl (keep := keep) (ent_whole _ _) hsp (fun | 0, _, h => by cases h; rfl | 1, _, h => by cases h; rfl) ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩ rfl rfl
+    fun s h1 h2 h3 => Simd.AMD64.ent_run (p.given (K := keep)) ⟨⟨t.off, t.top, t.offv⟩, t.pat, t.patv⟩ ⟨fun _ _ _ => Iff.rfl, hlim⟩
+      ⟨p.arg 0 (show 0 < 13 by decide), p.arg 1 (show 1 < 13 by decide), p.arg 2 (show 2 < 13 by decide), p.arg 3 (show 3 < 13 by decide), p.arg 4 (show 4 < 13 by decide), p.arg 5 (show 5 < 13 by decide)⟩ rfl rfl ⟨rfl, rfl, rfl⟩ p.st s h1 h2 h3
+#print axioms simdExecEnt_vg
 end Minlz.AMD64

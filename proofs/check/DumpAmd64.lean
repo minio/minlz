@@ -77,6 +77,7 @@ open Minlz.Simd.AMD64 in
 #eval do
   for (f, flat) in [("", false), ("Flat", true)] do
     for (d, delta) in [("", false), ("Delta", true)] do
+      dump s!"simdExecEnt{f}{d}AVX2" reprStr (Lab.all.filter fun l => !(ent flat delta l).isEmpty) (Minlz.Simd.Ent.lay 24 32 simdSym) (ent flat delta)
       for (e, esc) in [("", true), ("NoEsc", false)] do
         let c run := (Lab.all.filter fun l => !(code run flat delta esc l).isEmpty, code run flat delta esc)
         dump s!"simdExec{f}{d}AVX2{e}" reprStr (c false).1 (Minlz.Simd.lay (Minlz.Listing.call flat delta) 24 32 simdSym) (c false).2

@@ -76,6 +76,18 @@ theorem ref_mem (h : Out W m p.len out) (j : Nat) : ref c p.last out j = refm c 
   · have := Nat.mod_lt j (show 0 < r by omega)
     rw [ite_eq_right z, ite_eq_right z, ← h.bytes _ (by omega)]; congr 1; omega
 
+/-- The output with the literals. -/
+theorem Litd.output {l : Nat} (hl : (litLen c t p).1 = l) (L : Litd W c p l m m1) (h : Out W m p.len out) :
+    Out W m1 (p.len + l) (out ++ (List.range (litLen c t p).1).map fun j => c.lits (p.lit + j) + ref c p.last out j) := by
+  rw [hl]
+  refine ⟨by simp [h.len], fun i hi => ?_⟩
+  rw [getD_app, h.len]; split
+  · next q => rw [L.old _ (by omega) (by omega), h.bytes _ q]
+  · next q =>
+    have := L.new (i - p.len) (by omega)
+    rw [show W.lo + p.len + (i - p.len) = W.lo + i by omega] at this
+    rw [this, ← ref_mem h, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range (by omega)]; rfl
+
 /-- Whether a match is refused. -/
 abbrev Bad (n r : Nat) : Prop := (32 < n ∧ r < 32) ∨ (0 < n ∧ r = 0)
 
@@ -85,14 +97,8 @@ theorem Opd.of {n r l : Nat} (hl : (litLen c t p).1 = l) (hn : (matchLen c t p).
     (good : ¬ Bad n r → bad W m2 = bad W m1 ∧ (0 < n → ∀ i, W.lo ≤ i → i < W.lo + p.len + l + n → m2 i = spec m1 (W.lo + p.len + l) r i) ∧
       (n = 0 → ∀ i, W.lo ≤ i → i < W.lo + p.len + l → m2 i = m1 i)) : Opd W c t p m m2 := by
   refine ⟨fun out h => ?_, fun h => ?_⟩
-  · have h1 : Out W m1 (p.len + l) (out ++ (List.range l).map fun j => c.lits (p.lit + j) + ref c p.last out j) := by
-      refine ⟨by simp [h.len], fun i hi => ?_⟩
-      rw [getD_app, h.len]; split
-      · next q => rw [L.old _ (by omega) (by omega), h.bytes _ q]
-      · next q =>
-        have := L.new (i - p.len) (by omega)
-        rw [show W.lo + p.len + (i - p.len) = W.lo + i by omega] at this
-        rw [this, ← ref_mem h, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range (by omega)]; rfl
+  · have h1 := L.output hl h
+    rw [hl] at h1
     simp only [step, hl, hn, h1.len, hr, adv]
     generalize out ++ _ = o1 at h1
     by_cases b : Bad n r

@@ -4,7 +4,7 @@ namespace Minlz.Simd.ARM64
 open Minlz.Asm
 set_option maxHeartbeats 1000000
 set_option linter.unusedSimpArgs false
-variable {W : World} {A : Adrs} {N : Nat} {F : Pos} {m0 : Nat → Byte} {Q : St → Prop} {ρ f d : Bool} {c : Chunk} {o : O} {b : St}
+variable {W : World} {A : Adrs} {N : Nat} {F : Pos} {m0 : Nat → Byte} {Q : St → Prop} {ρ f d : Bool} {c : Chunk} {o : O} {b : St} {κ : Lab → L}
 
 /-- After a match of `n` bytes, `q` of them written. `mb` is the memory from before, but for the word that says that a match is refused. -/
 structure Mid (W : World) (A : Adrs) (b : St) (p : Pos) (r n q : Nat) (h : Prop) (mb : Nat → Byte) (s : St) : Prop where
@@ -13,21 +13,24 @@ structure Mid (W : World) (A : Adrs) (b : St) (p : Pos) (r n q : Nat) (h : Prop)
   P : Agb h mb s.m (spec mb (W.lo + p.len) r) (W.lo + p.len) W.hi (W.lo + p.len + q)
 
 set_option hygiene false in
-/-- Two loads of 32 bytes from `r` back, and their stores. -/
+/-- After a store of 32 bytes that were loaded `r` back. -/
+macro "cut32" : tactic => `(tactic|
+  (refine Run.cutb (Agb.st hP ?_ ?_ ?_ ?_) ?_
+   · omega
+   · omega
+   · omega
+   · intro b hP j hj; try dsimp only
+     rw [ld2_eq]
+     have hk : Mul r r := .one
+     have hr0 : 0 < r := by omega
+     back hk
+   intro m1 hP; try dsimp only))
+/-- Two such loads and their stores. -/
 macro "copy64" : tactic => `(tactic|
   (iterate 2
     x1
     x1
-    refine Run.cutb (Agb.st hP ?_ ?_ ?_ ?_) ?_
-    · omega
-    · omega
-    · omega
-    · intro b hP j hj; try dsimp only
-      rw [ld2_eq]
-      have hk : Mul r r := .one
-      have hr0 : 0 < r := by omega
-      back hk
-    intro m1 hP; try dsimp only))
+    cut32))
 
 theorem longloop_ok {r n : Nat} {p : Pos} {mb : Nat → Byte} (E : Env W A N F) (h2 : p.len + n ≤ F.len) (hr : 0 < r ∧ r ≤ p.len)
     (g : ∀ u, Mid W A b p r n n (32 ≤ r) mb u → Run (code ρ f d) W Q (code ρ f d (.next o)) u) :
@@ -133,14 +136,35 @@ theorem after_ok {k t r : Nat} {p : Pos} {m1 : Nat → Byte} (E : Env W A N F) (
     exact nx (t / 4) m1 True _ rfl (fun _ _ _ => rfl) (fun x => by simp only [Bad] at x; omega) (fun _ => rfl) (fun _ => .inl (by omega)) (fun _ => trivial)
       ⟨⟨ax, cx, si, di, r10, r11, r12, f2, f3, dx, bx, r8, r9, f0, f1, f4, hg⟩, by dsimp only; omega, hP0 _ (by dsimp only; omega) _⟩
 
-/-- From the offset to the next operation. -/
-theorem match_ok {k t : Nat} {p : Pos} {m : Nat → Byte} (E : Env W A N F) (H : A.Has m0 c) (T : Tabs W m0) (C : Cur c N F k p) (ht : (c.tok k).toNat = t) (hs : f = false → W.args 8 = W.tlo)
-    (hf : c.flat = f) (h32 : f = true → 32 ≤ p.len) (hl : p.last < W64 ∧ 0 < p.last)
-    (g : ∀ v, Regs W A b { offd c t p with esc := (matchLen c t p).2 } v → v.r13 / 2 ^ 2 = (matchLen c t p).1 → Kept W m0 v.m → Opd W c t p m v.m → Run (code ρ f d) W Q (code ρ f d (.next o)) v)
-    (s : St) (R : Regs W A b (offd c t p) s) (r13 : s.r13 = t) (L : Litd W c p (litLen c t p).1 m s.m) (K : Kept W m0 s.m) (hb : bad W s.m = bad W m) :
-    Run (code ρ f d) W Q (endI f o) s := by
+/-- The blocks for the first 32 bytes of a match in chunks without overlap. -/
+structure HasFlat (κ : Lab → L) (o : O) : Prop where
+  copy : κ (.copy o) = .i (.ld2 .x2 .x3 ⟨.r15, none, 0, 0, .x1⟩) :: .i (.st2 ⟨.r10, none, 0, 0, .x1⟩ .x2 .x3) :: afterI o
+  clampcheck : κ (.clampcheck o) = code false true false (.clampcheck o)
+  clamp : κ (.clamp o) = code false true false (.clamp o)
+  raise : κ (.raise o) = code false true false (.raise o)
+  raised : κ (.raised o) = code false true false (.raised o)
+/-- The blocks for the first 32 bytes of a match. -/
+structure HasMatch (κ : Lab → L) (e f : Bool) (o : O) : Prop where
+  flat : f = true → HasFlat κ o
+  check : f = false → κ (.check o) = afterI o
+  clampcopy : f = false → κ (.clampcopy o) = [.i (.st2 ⟨.r10, none, 0, 0, .x1⟩ .x2 .x3), .jmp (.check o)]
+  clamp : f = false → κ (.clamp o) = [.i (.mov .q .r15 (.r .ax)), .i (.sub .t2 .r10 (.r .ax)), .i (.ld2 .x2 .x3 ⟨.r15, none, 0, 0, .x1⟩), .i (.cmpr .t2 .r13 2), .jcc .ae (.clampcopy o)] ++
+    (rowI e .t1 .t2 ++ [.i (.tbl .x2 .x2 .x3 .x4), .i (.tbl .x3 .x2 .x3 .x5), .jmp (.clampcopy o)])
+  pattern : f = false → κ (.pattern o) = .i (.ld2 .x2 .x3 ⟨.r15, none, 0, 0, .x1⟩) :: (rowI e (if e then .t2 else .t1) .r11 ++
+    [.i (.tbl (.v 0) .x2 .x3 .x4), .i (.tbl (.v 1) .x2 .x3 .x5), .i (.st2 ⟨.r10, none, 0, 0, .x1⟩ (.v 0) (.v 1)), .jmp (.check o)])
+theorem hasMatch (ρ f d o) : HasMatch (code ρ f d) false f o := by
+  constructor
+  · intro h; subst h; constructor <;> cases ρ <;> cases d <;> cases o <;> rfl
+  all_goals intro h; subst h; cases ρ <;> cases d <;> cases o <;> rfl
+
+/-- From the offset to the first 32 bytes of the match. -/
+theorem first32_ok {e : Bool} {F' : Pos} {k t : Nat} {p : Pos} (B : HasMatch κ e f o) (E : Env W A N F) (T : Tabs W m0) (C : Cur c N F' k p) (ht : (c.tok k).toNat = t)
+    (l4 : (offd c t p).len ≤ F.len) (hf : c.flat = f) (h32 : f = true → 32 ≤ p.len) (hl : p.last < W64 ∧ 0 < p.last) (cst : Cst e f d W b)
+    (s : St) (R : Regs W A b (offd c t p) s) (r13 : s.r13 = t) (K : Kept W m0 s.m)
+    (fin : ∀ u : St, Regs W A b (offd c t p) u → u.r13 = t → u.r15 = W.lo + (offd c t p).len - back c (offset c t p) (matchLen c t p).1 (offd c t p).len →
+      Ag s.m u.m (spec s.m (W.lo + (offd c t p).len) (back c (offset c t p) (matchLen c t p).1 (offd c t p).len)) (W.lo + (offd c t p).len) W.hi (W.lo + (offd c t p).len + min (t / 4) 32) →
+      Run κ W Q (afterI o) u) : Run κ W Q (endI f o) s := by
   have t135 := C.good.tok; rw [ht] at t135
-  have l4 : (offd c t p).len + (matchLen c t p).1 ≤ F.len := by have := C.le.len; rwa [ht] at this
   have hr := back_pos C ht hl (matchLen c t p).1
   have hr' : back c (offset c t p) (matchLen c t p).1 (offd c t p).len ≤ (offd c t p).len := Nat.min_le_right ..
   have top := E.top; have room := E.room
@@ -148,14 +172,6 @@ theorem match_ok {k t : Nat} {p : Pos} {m : Nat → Byte} (E : Env W A N F) (H :
   have h32' : f = true → 32 ≤ (offd c t p).len := fun x => Nat.le_trans (h32 x) (Nat.le_add_right ..)
   have ml : (t / 4 < 33 ∧ (matchLen c t p).1 = t / 4) ∨ (t / 4 = 33 ∧ 33 ≤ (matchLen c t p).1) := by
     rw [matchLen, length]; split <;> dsimp only <;> omega
-  -- With the match in memory.
-  have fin : ∀ u : St, Regs W A b (offd c t p) u → u.r13 = t → u.r15 = W.lo + (offd c t p).len - back c (offset c t p) (matchLen c t p).1 (offd c t p).len →
-      Ag s.m u.m (spec s.m (W.lo + (offd c t p).len) (back c (offset c t p) (matchLen c t p).1 (offd c t p).len)) (W.lo + (offd c t p).len) W.hi (W.lo + (offd c t p).len + min (t / 4) 32) →
-      Run (code ρ f d) W Q (afterI o) u := by
-    intro u R' h13 h15 hP
-    refine after_ok E H C ht hs ⟨hr, hr'⟩ (fun x y => ?_) K (fun v R2 h M => g v R2 h (K.trans M.kept) ((show Matd W (W.lo + p.len + (litLen c t p).1) _ _ s.m v.m by rw [Nat.add_assoc]; exact M).opd rfl rfl rfl L hb)) u R' h13 h15 hP
-    have : 32 ≤ p.len + (litLen c t p).1 := h32' x
-    simp only [back, hf, x, ite_true]; omega
   have hoffset : (offd c t p).last = offset c t p := rfl
   have hlen : (offd c t p).len = p.len + (litLen c t p).1 := rfl
   generalize hrr : back c (offset c t p) (matchLen c t p).1 (offd c t p).len = r at *
@@ -168,30 +184,31 @@ theorem match_ok {k t : Nat} {p : Pos} {m : Nat → Byte} (E : Env W A N F) (H :
   have e11 : s.r11 = offset c t p := r11
   cases f with
   | true =>
+    have B' := B.flat rfl
     have h32 := h32' rfl
     have hr2 : min (max s.r11 (min (matchLen c t p).1 32)) (offd c t p).len = r := by rw [e11, ← hrr]; simp only [back, hf, ite_true]
     -- With where it copies from in a register.
-    have cp : ∀ u : St, Regs W A b (offd c t p) u → u.r13 = t → u.r15 = W.lo + (offd c t p).len - r → u.m = s.m → Run (code ρ true d) W Q (code ρ true d (.copy o)) u := by
+    have cp : ∀ u : St, Regs W A b (offd c t p) u → u.r13 = t → u.r15 = W.lo + (offd c t p).len - r → u.m = s.m → Run κ W Q (κ (.copy o)) u := by
       intro u R' h13 h15 em
       have ⟨ax', cx', si', di', r10', r11', r12', f2', f3', dx', bx', r8', r9', f0', f1', f4', hg'⟩ := R'
       have e10' : u.r10 = W.lo + (offd c t p).len := r10'
-      rw [show code ρ true d (.copy o) = .i (.ld2 .x2 .x3 ⟨.r15, none, 0, 0, .x1⟩) :: .i (.st2 ⟨.r10, none, 0, 0, .x1⟩ .x2 .x3) :: afterI o by cases d <;> rfl]
+      rw [B'.copy]
       rw [← em] at start fin go32
       iterate 2 x1
       refine fin _ ⟨ax', cx', si', di', r10', r11', r12', f2', f3', dx', bx', r8', r9', f0', f1', f4', hg'⟩ h13 h15 ?_
       dsimp only
       refine start.stgq (min (t / 4) 32) (by rw [e10']) (by omega) (by omega) (by omega) (by omega) (fun j hj => ?_)
       rw [ld2_eq, e10', h15]; exact go32 j hj (by omega)
-    have cc : ∀ u : St, Regs W A b (offd c t p) u → u.r13 = t → u.m = s.m → min s.r11 (offd c t p).len = r → Run (code ρ true d) W Q (code ρ true d (.clampcheck o)) u := by
+    have cc : ∀ u : St, Regs W A b (offd c t p) u → u.r13 = t → u.m = s.m → min s.r11 (offd c t p).len = r → Run κ W Q (κ (.clampcheck o)) u := by
       intro u R' h13 em hh
       have ⟨ax', cx', si', di', r10', r11', r12', f2', f3', dx', bx', r8', r9', f0', f1', f4', hg'⟩ := R'
       have e10' : u.r10 = W.lo + (offd c t p).len := r10'
       have e11' : u.r11 = offset c t p := r11'
-      rw [show code ρ true d (.clampcheck o) = code ρ true false (.clampcheck o) by cases d <;> rfl]
+      rw [B'.clampcheck]
       uc
       iterate 2 x1
       xj h
-      · rw [show code ρ true d (.clamp o) = code ρ true false (.clamp o) by cases d <;> rfl]
+      · rw [B'.clamp]
         uc; x1
         refine .jmp (cp _ ⟨ax', cx', si', di', r10', r11', r12', f2', f3', dx', bx', r8', r9', f0', f1', f4', hg'⟩ h13 ?_ em)
         dsimp only; split at h <;> simp at * <;> omega
@@ -199,13 +216,13 @@ theorem match_ok {k t : Nat} {p : Pos} {m : Nat → Byte} (E : Env W A N F) (H :
         dsimp only; split at h <;> simp at * <;> omega
     unfold endI; simp only [ite_true]
     x1; xj h
-    · rw [show code ρ true d (.raise o) = code ρ true false (.raise o) by cases d <;> rfl]
+    · rw [B'.raise]
       have rs : ∀ u : St, Regs W A b (offd c t p) u → u.r13 = t → u.m = s.m → W.lo + (offd c t p).len - u.t2 = W.lo + (offd c t p).len - r → u.t2 ≤ W.lo + (offd c t p).len →
-          Run (code ρ true d) W Q (code ρ true d (.raised o)) u := by
+          Run κ W Q (κ (.raised o)) u := by
         intro u R' h13 em h2 h2'
         have ⟨ax', cx', si', di', r10', r11', r12', f2', f3', dx', bx', r8', r9', f0', f1', f4', hg'⟩ := R'
         have e10' : u.r10 = W.lo + (offd c t p).len := r10'
-        rw [show code ρ true d (.raised o) = code ρ true false (.raised o) by cases d <;> rfl]
+        rw [B'.raised]
         uc; x1
         exact .jmp (cp _ ⟨ax', cx', si', di', r10', r11', r12', f2', f3', dx', bx', r8', r9', f0', f1', f4', hg'⟩ h13 (by dsimp only; rw [e10', h2]) em)
       uc; iterate 2 x1
@@ -218,7 +235,6 @@ theorem match_ok {k t : Nat} {p : Pos} {m : Nat → Byte} (E : Env W A N F) (H :
     · exact .jmp (cc _ ⟨ax, cx, si, di, r10, r11, r12, f2, f3, dx, bx, r8, r9, f0, f1, f4, hg⟩ r13 rfl (by omega))
   | false =>
     have hr2 : min s.r11 (offd c t p).len = r := by rw [e11, ← hrr]; simp only [back, hf]; rfl
-    have ce : code ρ false d (.check o) = afterI o := by cases d <;> rfl
     -- The bytes that a row of the table picks.
     have tb : ∀ (a r' j : Nat), r' = r → r ≤ 32 → a = W.glob 1 → j < 32 → (s.m (a + r' * 2 ^ 5 + j)).toNat = ix r j := by
       intro a r' j e h ea hj
@@ -230,45 +246,40 @@ theorem match_ok {k t : Nat} {p : Pos} {m : Nat → Byte} (E : Env W A N F) (H :
     xj h
     · have hc : (offd c t p).len = r ∧ (offd c t p).len ≤ s.r11 := by
         split at h <;> simp at * <;> omega
-      rw [show code ρ false d (.clamp o) = code ρ false false (.clamp o) by cases d <;> rfl]
       -- The pair that is written last.
       have cc : ∀ u : St, Regs W A b (offd c t p) u → u.r13 = t → u.r15 = W.lo → u.m = s.m →
           (∀ j, j < min (t / 4) 32 → (if j < 16 then u.x2 j else u.x3 (j - 16)) = spec s.m (W.lo + (offd c t p).len) r (W.lo + (offd c t p).len + j)) →
-          Run (code ρ false d) W Q (code ρ false d (.clampcopy o)) u := by
+          Run κ W Q (κ (.clampcopy o)) u := by
         intro u R' h13 h15 em hx
         have ⟨ax', cx', si', di', r10', r11', r12', f2', f3', dx', bx', r8', r9', f0', f1', f4', hg'⟩ := R'
         have e10' : u.r10 = W.lo + (offd c t p).len := r10'
-        rw [show code ρ false d (.clampcopy o) = code ρ false false (.clampcopy o) by cases d <;> rfl]
         rw [← em] at start fin
-        uc; x1
+        rw [B.clampcopy rfl]
+        x1
         refine .jmp ?_
-        rw [ce]
+        rw [B.check rfl]
         refine fin _ ⟨ax', cx', si', di', r10', r11', r12', f2', f3', dx', bx', r8', r9', f0', f1', f4', hg'⟩ h13 (by dsimp only; omega) ?_
         dsimp only
         refine start.stgq (min (t / 4) 32) (by rw [e10']) (by omega) (by omega) (by omega) (by omega) (fun j hj => ?_)
         rw [hx j hj, em, e10']
-      uc
+      rw [B.clamp rfl]; simp only [List.cons_append, List.nil_append]
       iterate 4 x1
       xj h1
       · refine cc _ ⟨ax, cx, si, di, r10, r11, r12, f2, f3, dx, bx, r8, r9, f0, f1, f4, hg⟩ r13 ax rfl fun j hj => ?_
         dsimp only
         rw [ld2_eq, ← go32 j hj (by omega)]; congr 1; omega
       · have e2 : s.r10 - s.ax = r := by omega
-        have gp := T.pat r (by omega)
-        have bp := E.bnd gp (by decide)
-        rw [e2]
-        x1
-        xr (by rw [f3, Nat.mul_comm]; exact gp)
+        refine row_ok (v := r) (.inl ⟨rfl, .inr rfl⟩) E T e2 (by omega) (fun x => f3.trans (cst.f3 x)) fun a1 a2 z1 z2 z3 => ?_
         iterate 2 x1
         refine .jmp (cc _ ⟨ax, cx, si, di, r10, r11, r12, f2, f3, dx, bx, r8, r9, f0, f1, f4, hg⟩ r13 ax rfl fun j hj => ?_)
         dsimp only
-        have t1 := fun i hi => tb s.f3 r i rfl (by omega) f3 hi
+        have t1 := fun i hi => tb (W.glob 1) r i rfl (by omega) rfl hi
         rw [← gl j (by omega), show W.lo + (offd c t p).len - r = s.ax by omega]
         simp only [Nat.reducePow] at t1 ⊢
         by_cases q : j < 16
         · rw [ite_eq_left q, tbl_val (t1 j (by omega)) (by omega)]
         · rw [ite_eq_right q]
-          have e5 : (s.m (s.f3 + r * 32 + 16 + (j - 16))).toNat = ix r j := by rw [sh16 q]; exact t1 j (by omega)
+          have e5 : (s.m (W.glob 1 + r * 32 + 16 + (j - 16))).toNat = ix r j := by rw [sh16 q]; exact t1 j (by omega)
           have lr : ix r j < r := by rw [ix, ite_eq_right (by omega)]; exact Nat.mod_lt _ hr
           rw [e5]
           by_cases q1 : ix r j < 16
@@ -277,29 +288,37 @@ theorem match_ok {k t : Nat} {p : Pos} {m : Nat → Byte} (E : Env W A N F) (H :
     · have hc : s.r11 = r ∧ (((s.r10 : Int) - (s.r11 : Nat)) % W64).toNat = W.lo + (offd c t p).len - r := by split at h <;> simp at * <;> omega
       rw [hc.2]
       x1; xj h1
-      · rw [show code ρ false d (.pattern o) = code ρ false false (.pattern o) by cases d <;> rfl]
-        have gp := T.pat r (by omega)
-        have bp := E.bnd gp (by decide)
-        uc
-        iterate 2 x1
-        xr (by rw [f3, hc.1, Nat.mul_comm]; exact gp)
+      · rw [B.pattern rfl]
+        x1
+        refine row_ok (v := r) (by cases e <;> simp) E T hc.1 (by omega) (fun x => f3.trans (cst.f3 x)) fun a1 a2 z1 z2 z3 => ?_
         iterate 3 x1
         refine .jmp ?_
-        rw [ce]
+        rw [B.check rfl]
         refine fin _ ⟨ax, cx, si, di, r10, r11, r12, f2, f3, dx, bx, r8, r9, f0, f1, f4, hg⟩ r13 rfl ?_
         dsimp only
         refine start.stgq (min (t / 4) 32) (by rw [e10]) (by omega) (by omega) (by omega) (by omega) (fun j hj => ?_)
         rw [e10, ← gl j (by omega)]
-        have t1 := fun i hi => tb s.f3 r i rfl (by omega) f3 hi
+        have t1 := fun i hi => tb (W.glob 1) r i rfl (by omega) rfl hi
         simp only [ite_true, show ((0 : Fin 26) = 1) = False from by decide, ite_false, Nat.reducePow, hc.1] at t1 ⊢
         by_cases q : j < 16
         · rw [ite_eq_left q, tbl_val (t1 j (by omega)) (by omega)]
         · rw [ite_eq_right q]; exact tbl_val (by rw [sh16 q]; exact t1 j (by omega)) (by omega)
       · iterate 2 x1
         refine .jmp ?_
-        rw [ce]
+        rw [B.check rfl]
         refine fin _ ⟨ax, cx, si, di, r10, r11, r12, f2, f3, dx, bx, r8, r9, f0, f1, f4, hg⟩ r13 rfl ?_
         dsimp only
         refine start.stgq (min (t / 4) 32) (by rw [e10]) (by omega) (by omega) (by omega) (by omega) (fun j hj => ?_)
         rw [ld2_eq, e10]; exact go32 j hj (by omega)
+
+/-- From the offset to the next operation. -/
+theorem match_ok {k t : Nat} {p : Pos} {m : Nat → Byte} (E : Env W A N F) (H : A.Has m0 c) (T : Tabs W m0) (C : Cur c N F k p) (ht : (c.tok k).toNat = t) (hs : f = false → W.args 8 = W.tlo)
+    (hf : c.flat = f) (h32 : f = true → 32 ≤ p.len) (hl : p.last < W64 ∧ 0 < p.last) (cst : Cst false f d W b)
+    (g : ∀ v, Regs W A b { offd c t p with esc := (matchLen c t p).2 } v → v.r13 / 2 ^ 2 = (matchLen c t p).1 → Kept W m0 v.m → Opd W c t p m v.m → Run (code ρ f d) W Q (code ρ f d (.next o)) v)
+    (s : St) (R : Regs W A b (offd c t p) s) (r13 : s.r13 = t) (L : Litd W c p (litLen c t p).1 m s.m) (K : Kept W m0 s.m) (hb : bad W s.m = bad W m) :
+    Run (code ρ f d) W Q (endI f o) s := by
+  refine first32_ok (hasMatch ρ f d o) E T C ht (C.offd ht).len hf h32 hl cst s R r13 K fun u R' h13 h15 hP => ?_
+  refine after_ok E H C ht hs ⟨back_pos C ht hl _, Nat.min_le_right ..⟩ (fun x y => ?_) K (fun v R2 h M => g v R2 h (K.trans M.kept) ((show Matd W (W.lo + p.len + (litLen c t p).1) _ _ s.m v.m by rw [Nat.add_assoc]; exact M).opd rfl rfl rfl L hb)) u R' h13 h15 hP
+  have : 32 ≤ p.len + (litLen c t p).1 := Nat.le_trans (h32 x) (Nat.le_add_right ..)
+  simp only [back, hf, x, ite_true]; omega
 end Minlz.Simd.ARM64

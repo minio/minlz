@@ -961,7 +961,7 @@ theorem run_vg {Lab : Type} {code : Lab → List (Ln Lab)} (all : Whole L code) 
     (hL : L.slots + L.ups ≤ L.arr + 13) (hP : (v.gpr .rsp).toNat + L.sp = P) (X : Fixed W L P v.rd v.wr) (mr : MRel W L P v.mem (flat v.mem) rt sl)
     (gl : ∀ k n, L.sym k = some n → (v.syms n).toNat = W.glob k)
     (r : Run code W Q (code l) (absSt L v rt sl)) :
-    VRun vexec eval (vcode L code) (fun t => ∃ u sl, Q u ∧ MRel W L P t.mem u.m u.rt sl ∧ t.gpr .rsp = v.gpr .rsp) (vcode L code l) v := by
+    VRun vexec eval (vcode L code) (fun t => ∃ u sl, Q u ∧ MRel W L P t.mem u.m u.rt sl ∧ t.gpr .rsp = v.gpr .rsp ∧ sl = slv L u) (vcode L code l) v := by
   have h : Rel W L P v v (absSt L v rt sl) :=
     ⟨fun {r q} hr => by cases r <;> cases hr <;> rfl, fun {x q} hx j _ => by cases x <;> first | (cases hx; rfl) | (simp only [St.getx, absSt, hx, Option.elim_some]),
       mr.slots fun k hk => by
@@ -980,5 +980,5 @@ theorem run_vg {Lab : Type} {code : Lab → List (Ln Lab)} (all : Whole L code) 
       obtain ⟨j, t', rfl⟩ := Option.map_eq_some_iff.mp t
       obtain ⟨v', e, r⟩ := sim X gl h hL o t'
       exact ⟨v', by simp only [many, e, Option.bind_some], r⟩) (fun h e t => csim h e t) all r h (all _)).mono
-    fun t ⟨u, q, g⟩ => ⟨u, _, q, g.mr, g.k.2.2⟩
+    fun t ⟨u, q, g⟩ => ⟨u, _, q, g.mr, g.k.2.2, rfl⟩
 end Minlz.AMD64

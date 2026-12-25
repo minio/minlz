@@ -200,6 +200,7 @@ structure Env (W : World) (m0 : Nat → Byte) (A : Adrs) (L : Lens) (C n k0 : Na
   base : num m0 C 0 = A.tok ∧ num m0 C 24 = A.ll ∧ num m0 C 48 = A.sym ∧ num m0 C 72 = A.esc ∧ num m0 C 96 = A.raw
   size : num m0 C 8 = n ∧ num m0 C 16 = L.tok ∧ num m0 C 32 = L.ll ∧ num m0 C 56 = L.sym ∧ num m0 C 80 = L.esc ∧ num m0 C 104 = L.raw
   args : W.args 0 = W.lo ∧ W.args 1 = W.hi - W.lo ∧ W.args 3 = A.lit ∧ W.args 4 = L.lit ∧ W.args 6 = C ∧ W.args 7 = k0 ∧ W.args 8 = W.tlo
+  keep : ∀ g a b, W.keep g a b
 
 /-- Memory that differs only where the record has the positions that are left. -/
 def Cut (C : Nat) (m0 m1 : Nat → Byte) : Prop := ∀ a, ¬ (C + 232 ≤ a ∧ a < C + 264) → m1 a = m0 a

@@ -39,13 +39,9 @@ amd64 encodeFastBlockSIMDPhrasesAsm
 amd64 encodeFastBlockSIMDPhrasesAsm64K
 amd64 packBitsAVX2
 amd64 packBitsSSE2
-amd64 simdExecEntAVX2
 amd64 simdExecEntAVX512
-amd64 simdExecEntDeltaAVX2
 amd64 simdExecEntDeltaAVX512
-amd64 simdExecEntFlatAVX2
 amd64 simdExecEntFlatAVX512
-amd64 simdExecEntFlatDeltaAVX2
 amd64 simdExecEntFlatDeltaAVX512
 amd64 simdExecRelocAVX2
 amd64 simdExecRelocDeltaAVX2
@@ -90,10 +86,6 @@ arm64 encodeBlockSIMDPhrasesAsm64K
 arm64 encodeFastBlockSIMDPhrasesAsm
 arm64 encodeFastBlockSIMDPhrasesAsm64K
 arm64 packBitsNEON
-arm64 simdExecEntDeltaNEON
-arm64 simdExecEntFlatDeltaNEON
-arm64 simdExecEntFlatNEON
-arm64 simdExecEntNEON
 arm64 simdExecRelocDeltaNEON
 arm64 simdExecRelocFlatDeltaNEON
 arm64 simdExecRelocFlatNEON

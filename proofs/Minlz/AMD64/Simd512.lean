@@ -43,7 +43,7 @@ theorem exec_all512 (a : Call) (d : Bool) (e : Esc) {k : Nat} (hn : a.nraw = som
     intro l; cases f <;> cases d <;> cases l <;> decide +kernel
 theorem exec_lay512 (a : Call) (e : Esc) : (execLay512 a e).Ok := by
   have mo := a.more_le
-  have sz : a.size ≤ 120 := by unfold Call.size; split <;> omega
+  have sz : a.size ≤ 128 := by unfold Call.size; split <;> omega
   have rt : 48 + a.more ≤ 120 := by omega
   cases e with
   | many => exact ⟨sz, rt, (by decide : 8 * 74 ≤ if 74 = 0 then 0 else 608 - 0), (by decide : 8 ≤ 608 ∧ 608 ≤ 4096 ∧ 608 % 8 = 0), .inr (.inr rfl), (by decide : 72 ≤ 74)⟩

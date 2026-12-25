@@ -403,6 +403,13 @@ theorem nsim (F : Fixed W L P v.rd v.wr) (h : Rel W L P v0 v s) {o' : N} (o : o'
       untr ⟨q, hq, p, hp, r, hr, rfl⟩
       exact ⟨_, by simp only [exec, RegShift.eval, Size.bits, c, ite_true]; rfl, subs_rel h hq (gz h .q hp) (by rw [rx, BitVec.toNat_shiftLeft, h.g hr, Nat.shiftLeft_eq])⟩
     · cases t
+  | orsr d n m k =>
+    simp only [ntrans] at t; split at t
+    · next c =>
+      untr ⟨q, hq, p, hp, r, hr, rfl⟩
+      refine ⟨_, by simp only [exec, RegShift.eval, Size.bits, c, ite_true]; rfl, (h.set (z := .x) hq ?_).nofl⟩
+      rw [rx, rx, BitVec.toNat_or, BitVec.toNat_ushiftRight, h.g hp, h.g hr, Nat.shiftRight_eq_div_pow]
+    · cases t
   | subsi d n k =>
     simp only [ntrans] at t; split at t
     · next c =>

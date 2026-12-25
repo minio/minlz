@@ -29,6 +29,7 @@ open Minlz.Simd.ARM64 in
       let c run := (Lab.all.filter fun l => !(code run flat delta l).isEmpty, code run flat delta)
       dump s!"simdExecBatch{f}{d}NEON" reprStr (c false).1 (Minlz.Simd.lay (Minlz.Listing.call flat delta) 8 16 simdSym) (c false).2
       dump s!"simdRun{f}{d}NEON" reprStr (c true).1 (Minlz.Simd.Run.lay 0 8 16 simdSym) (c true).2
+      dump s!"simdExecEnt{f}{d}NEON" reprStr (Lab.all.filter fun l => !(ent flat delta l).isEmpty) (Minlz.Simd.Ent.lay64 8 simdSym) (ent flat delta)
 #eval dump "internal/pivco/kernel.execNEONAsm" reprStr Minlz.Huffman.ARM64.Lab.all (Minlz.Huffman.lay 0 8 16 huffSym) Minlz.Huffman.ARM64.code
 open Minlz.Huffman Minlz.Huffman.ARM64 in
 #eval do

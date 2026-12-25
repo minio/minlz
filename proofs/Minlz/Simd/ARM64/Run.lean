@@ -59,7 +59,7 @@ theorem fits_ok (E : Run.Env W m0 A L C n k0) (T : Tabs W m0) (Z : Fits L (A.chu
   obtain ⟨x1, x2, x3, x4, x5, x6, x7, x8⟩ := X
   obtain ⟨y1, y2, y3, y4⟩ := H
   have f1 : ∀ k v, k + 8 ≤ 232 → num m0 C k = v → le s.m (s.f2 + k) 8 = v := fun k v h h' => by rw [hm, x1]; exact (M.num h).trans h'
-  have st : ∀ u : St, Regs W { A with tok := A.tok + k0 } u p u → u.m = m1 → u.dx = A.tok + k0 → u.bx = A.ll + p.ll → u.g 0 = A.sym + p.sym → u.r8 = K - k0 → u.g 3 = ones → (f = true → d = true → u.g 4 = 32) → u.rt = K →
+  have st : ∀ u : St, Regs W { A with tok := A.tok + k0 } u p u → u.m = m1 → u.dx = A.tok + k0 → u.bx = A.ll + p.ll → u.g 0 = A.sym + p.sym → u.r8 = K - k0 → u.g 3 = ones → Cst false f d W u → u.rt = K →
       Asm.Run (code true f d) W (fun t => Run.Final W (A.chunk f d m0) C n k0 m0 t.m t.rt) (.jcc (.z .r8) .done :: .i (.ld 8 .r15 ⟨.dx, none, 0, 0, .x1⟩) :: (expI ++ [.jmp .loop])) u := by
     intro u R em udx ubx ug0 u8 ug3 ug4 urt
     have ok : Asm.Run (code true f d) W (fun t => Simd.Final W ({ A with tok := A.tok + k0 }.chunk f d m1) (K - k0) p m1 t.m) (.jcc (.z .r8) .done :: .i (.ld 8 .r15 ⟨.dx, none, 0, 0, .x1⟩) :: (expI ++ [.jmp .loop])) u := by
@@ -95,10 +95,10 @@ theorem fits_ok (E : Run.Env W m0 A L C n k0) (T : Tabs W m0) (Z : Fits L (A.chu
   iterate 2 x1
   rw [a3]
   iterate 3 x1
-  have done : ∀ u : St, Regs W { A with tok := A.tok + k0 } u p u ∧ u.m = m1 ∧ u.dx = A.tok + k0 ∧ u.bx = A.ll + p.ll ∧ u.g 0 = A.sym + p.sym ∧ u.r8 = K - k0 ∧ u.g 3 = ones ∧ (f = true → d = true → u.g 4 = 32) ∧ u.rt = K →
+  have done : ∀ u : St, Regs W { A with tok := A.tok + k0 } u p u ∧ u.m = m1 ∧ u.dx = A.tok + k0 ∧ u.bx = A.ll + p.ll ∧ u.g 0 = A.sym + p.sym ∧ u.r8 = K - k0 ∧ u.g 3 = ones ∧ Cst false f d W u ∧ u.rt = K →
       Asm.Run (code true f d) W (fun t => Run.Final W (A.chunk f d m0) C n k0 m0 t.m t.rt) (.jcc (.z .r8) .done :: .i (.ld 8 .r15 ⟨.dx, none, 0, 0, .x1⟩) :: (expI ++ [.jmp .loop])) u :=
     fun u ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ => st u h1 h2 h3 h4 h5 h6 h7 h8 h9
   cases f <;> cases d <;> simp only [Bool.and_false, Bool.and_true, Bool.false_eq_true, ite_true, ite_false, List.nil_append, List.cons_append] <;> (try x1) <;>
-  · refine done _ ⟨⟨rfl, ?_, rfl, ?_, ?_, ?_, ?_, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, hm, ?_, ?_, ?_, ?_, rfl, fun x y => ?_, r8⟩
+  · refine done _ ⟨⟨rfl, ?_, rfl, ?_, ?_, ?_, ?_, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, hm, ?_, ?_, ?_, ?_, rfl, ⟨fun _ => rfl, fun _ x y => ?_⟩, r8⟩
     all_goals first | (dsimp only; omega) | rfl | (cases x; done) | (cases y; done) | (simp; omega)
 end Minlz.Simd.ARM64

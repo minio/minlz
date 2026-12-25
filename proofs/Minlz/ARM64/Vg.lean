@@ -57,20 +57,18 @@ def stI (w : Nat) (d n : Reg) (c : Acc) : Option Instr := match w, c with
   | w, .r m k => (msize w).bind fun z => if k = 0 then some (.strR z d n m false) else if k = z.log then some (.strR z d n m true) else none
   | _, _ => none
 
-/-- The fields of a bitmask whose bits are in a row, and whether they encode it. -/
-def rot (n : Nat) : Nat := (64 - (List.range 64).findIdx fun i => n.testBit i) % 64
-def top (n : Nat) : Nat := (n / 2 ^ (List.range 64).findIdx fun i => n.testBit i).log2
-def mask (n : Nat) : Bool := n < 18446744073709551616 ∧ decodeBitMaskValid 1 (rot n) (top n) = true ∧ decodeBitMask 1 (rot n) (top n) = BitVec.ofNat 64 n
-/-- `d := n`, as Go's assembler does it: from the zero register; with ORR if the instruction can hold `n`, which it can if the bits of `n`
-that are set are in a row, or if `n` is 8 times the byte 1; as the complement of 0; and otherwise 16 bits at a time, leaving out those that are 0. -/
+/-- The three fields of a bitmask, for a number whose set bits are in a row or that repeats one byte whose set bits are; and whether they encode it. -/
+def mfld (n : Nat) : Nat × Nat × Nat :=
+  let f (w x : Nat) : Nat × Nat := let a := (List.range w).findIdx fun i => x.testBit i; ((w - a) % w, (x / 2 ^ a).log2)
+  if n = n % 256 * 0x0101010101010101 then (0, (f 8 (n % 256)).1, 48 + (f 8 (n % 256)).2) else (1, f 64 n)
+def mask (n : Nat) : Bool := n < 18446744073709551616 ∧ decodeBitMaskValid (mfld n).1 (mfld n).2.1 (mfld n).2.2 = true ∧
+  decodeBitMask (mfld n).1 (mfld n).2.1 (mfld n).2.2 = BitVec.ofNat 64 n
+/-- `d := n`, as Go's assembler does it: from the zero register; with ORR if the instruction can hold `n`; as the complement of 0; and otherwise 16 bits at a
+time, leaving out those that are 0. -/
 def const (d : Reg) (n : Nat) : Option (List Instr) :=
-  let a := (List.range 64).findIdx fun i => n.testBit i
-  let b := (n / 2 ^ a).log2
   let part i := n / 65536 ^ i % 65536
   if n = 0 then some [.movZr d]
-  else if n < 18446744073709551616 ∧ decodeBitMaskValid 1 ((64 - a) % 64) b = true ∧ decodeBitMask 1 ((64 - a) % 64) b = BitVec.ofNat 64 n then
-    some [.movBitmask d 1 ((64 - a) % 64) b]
-  else if n = 0x0101010101010101 ∧ decodeBitMaskValid 0 0 48 = true ∧ decodeBitMask 0 0 48 = BitVec.ofNat 64 n then some [.movBitmask d 0 0 48]
+  else if mask n then some [.movBitmask d (mfld n).1 (mfld n).2.1 (mfld n).2.2]
   else if n = 18446744073709551615 then some [.movn .x d 0 0]
   else if n < 18446744073709551616 ∧ part 0 ≠ 0 then some (.movz .x d (BitVec.ofNat 16 (part 0)) 0 ::
     ([1, 2, 3].filter fun i => part i ≠ 0).map fun i => .movk .x d (BitVec.ofNat 16 (part i)) i)
@@ -126,6 +124,7 @@ def ntrans : N → Option Instr
     let q ← reg d
     let p ← reg n
     some (if b then .subZr q p else .addZr q p)
+  | .orsr d n m k => do if k < 64 then some (.logicShift .orr .lsr .x (← reg d) (← reg n) (← reg m) k) else none
   | .gtu d n m => some (.vop (.cmp .hi .b16 (xreg d) (xreg n) (xreg m)))
   | .addp d n m => some (.vop (.addpB (xreg d) (xreg n) (xreg m)))
   | .sumb d n => some (.vop (.addv8 (xreg d) (xreg n)))
@@ -213,7 +212,7 @@ def trans (L : Lay) : I → Option Instr
   | .ldp 8 d b k => do if k < 256 ∧ d ≠ b then some (.ldrPost .x (← reg d) (← reg b) k) else none
   | .ldp 2 d b k => do if k < 256 ∧ d ≠ b then some (.ldrPost .h (← reg d) (← reg b) k) else none
   | .ldp 4 d b k => do if k < 256 ∧ d ≠ b then some (.ldrPost .w (← reg d) (← reg b) k) else none
-  | .tsti a k => do if mask k then some (.tstImm (← reg a) 1 (rot k) (top k)) else none
+  | .tsti a k => do if mask k then some (.tstImm (← reg a) (mfld k).1 (mfld k).2.1 (mfld k).2.2) else none
   | .movd d n => do some (.fmovSW (xreg d) (← reg n))
   | .neon o => ntrans o
   | .ld2p x y b k => do if x ≠ y ∧ k % 16 = 0 ∧ k ≤ 1008 then some (.ldpqPost (xreg x) (xreg y) (← reg b) k) else none
@@ -227,9 +226,9 @@ def trans (L : Lay) : I → Option Instr
   | .tbl d t u i => if succ t = some u then some (.vop (.tblN false 2 (xreg d) (xreg t) (xreg i))) else none
   | .vadd d n m => some (.vop (.add .b16 (xreg d) (xreg n) (xreg m)))
   | .orq d n (.r m) => do some (.logic .orr .x (← reg d) (← reg n) (← reg m))
-  | .orq d n (.i k) => do if mask k then some (.orrImm (← reg d) (← reg n) 1 (rot k) (top k)) else none
-  | .xori d n k => do if mask k then some (.eorImm (← reg d) (← reg n) 1 (rot k) (top k)) else none
-  | .andi d n k => do if mask k then some (.andImm (← reg d) (← reg n) 1 (rot k) (top k)) else none
+  | .orq d n (.i k) => do if mask k then some (.orrImm (← reg d) (← reg n) (mfld k).1 (mfld k).2.1 (mfld k).2.2) else none
+  | .xori d n k => do if mask k then some (.eorImm (← reg d) (← reg n) (mfld k).1 (mfld k).2.1 (mfld k).2.2) else none
+  | .andi d n k => do if mask k then some (.andImm (← reg d) (← reg n) (mfld k).1 (mfld k).2.1 (mfld k).2.2) else none
   | .shlv d n m => do some (.shiftv .lsl .x (← reg d) (← reg n) (← reg m))
   | .cset c d => do some (.cset (← reg d) (← code c))
   | .ldxp x b k => do if k = 16 then some (.ld1Post (xreg x) (← reg b)) else none

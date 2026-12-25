@@ -34,14 +34,14 @@ theorem start_ok (E : Run.Env W m0 A L C n k0) (T : Tabs W m0) : Starts (code tr
     have := ne x; have := (upto_le (c := A.chunk f d m0) hK).esc; have := (upto_le (c := A.chunk f d m0) hk).esc; rw [B.esc', B.esc]; omega
   · have z : K - k0 = 0 := by have := B.none hr; omega
     have S' := B.sound
-    have ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt⟩ := R
+    have ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt, kp⟩ := R
     unfold startI
     dsimp only at dx r8
     x1; xj h
     · rw [z] at S' post r8
       refine Asm.Run.mono ?_ post
       exact done_ok (ρ := true) (f := f) (d := d) (e := e) (N := 0) (A := { A with tok := A.tok + k0 }) (p := p) t7 t8 ⟨t1, t2⟩ (by show W.lo + p.len ≤ W.hi; omega) (by show A.lit + p.lit < W64; omega) (by dsimp only; omega) (by simpa using a8) a3 rcd _
-        ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt⟩ (em ▸ fun _ _ _ => rfl) S'.last.1 (em ▸ .nil)
+        ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt, kp⟩ (em ▸ fun _ _ _ => rfl) S'.last.1 (em ▸ .nil)
     · omega
 
 /-- **The loops run the operations that fit**, or none. What they need to know of the first operation and of `st` they find out themselves, but for the first

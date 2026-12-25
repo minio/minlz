@@ -33,10 +33,10 @@ def said(t):
     """GNU as's `op vd.t, vn.t, vm.t` in the order and the names of Go's assembler."""
     o,a=t.split(None,1); return f'V{o.upper()} '+', '.join(re.sub(r'v(\d+)\.(\d+)(\w)',lambda m:f'V{m[1]}.{m[3].upper()}{m[2]}',x.strip()) for x in reversed(a.split(',')))
 
-def parse(path,fn,split=()):
-    """The blocks of the function `fn`, by label, and the labels in order. A comment that is in `split` starts a block too."""
+def parse(path,fn,split=(),names={}):
+    """The blocks of the function `fn`, by label, and the labels in order. A comment that is in `split` starts a block too. `names` renames labels."""
     B,cur,order={},None,[]
-    strip=lambda l:re.sub(rf'_?{fn}(?![0-9])_?','_',l).strip('_')
+    ren=names; strip=lambda l:(lambda x:ren.get(x,x))(re.sub(rf'_?{fn}(?![0-9])_?','_',l).strip('_'))
     def start(n):
         nonlocal cur
         if cur is not None: B[cur].append(('JMP',[n]))
@@ -90,6 +90,8 @@ RET=('ret+120(FP)','ret+40(FP)','ret+48(FP)','ret+56(FP)','ret+64(FP)','ret+72(F
 # The stack slots of the encoders. arm64 has most of them in registers, and in the encoders of SIMD blocks two on the stack: the first
 # and the last, which is at 80(RSP) or at 88(RSP).
 SLOT={'(SP)':'.f0','8(SP)':'.f1','16(SP)':'.f2','24(SP)':'.f3','32(SP)':'.f4'}|{f'{40+8*i}(SP)':f'(.g {i})' for i in range(6)}|{'8(RSP)':'.bp','80(RSP)':'(.g 5)','88(RSP)':'(.g 5)'}
+# The slots that are arguments, in their order: Vg.lean's `slot` has the numbers.
+UPS=('.f4','(.g 0)','(.g 2)','(.g 3)','(.g 4)','(.g 5)','.f0','.f1','.f2')
 class Args:
     """How a function names its arguments, and its tables: `names` are the arguments, in order, and `saved` is the one that it also writes.
     `results` are the names of results of 8 bytes each, of which the first one follows the arguments, and the last one may be shorter. Arguments of one
@@ -121,6 +123,11 @@ class Amd64(Args):
         m=re.fullmatch(r'(-?\d+)?\((\w+)\)(?:\((\w+)\*([1248])\))?',o); assert m,o
         return f'⟨{s.reg(m[2])}, {"some "+s.reg(m[3]) if m[3] else "none"}, {disp(m[1])}, {scale(m[4])}⟩'
     def jcc(s,o,a): return (f'.{s.C[o]}',a[0]) if o in s.C else None
+    @classmethod
+    def ups(cls,ups,names,*a,**k):
+        """A function that changes some of its arguments, and has its result after them: `ups`, in the order in which they are the slots of such a function."""
+        s=cls(names,*a,**k); at={o:p for o,p in s.arg.items() if o.split('+')[0] in ups}; assert len(at)==len(ups)<=9
+        s.arg={o:p for o,p in s.arg.items() if o not in at}; s.slot=dict(zip(at,UPS)); return s
     def ins(s,o,a):
         reg,src,adr,mem=s.reg,s.src,s.adr,s.mem
         if o=='MOVQ' and a[0] in s.arg: return f'.arg {reg(a[1])} {s.arg[a[0]]}'
@@ -162,7 +169,7 @@ class Amd64(Args):
         if o=='ANDQ' and a[0][0]!='$': return f'.and .q {reg(a[1])} {reg(a[1])} {reg(a[0])}'
         if o=='XORQ' and a[0][0]=='$': return f'.xori {reg(a[1])} {reg(a[1])} {num(a[0])}'
         if o=='MOVQ' and s.res.get(a[0])==-8: return f'.saved {reg(a[1])}'
-        if o=='MOVQ' and a[1] in (*RET,*s.saved): return f'.result {src(a[0])}'
+        if o=='MOVQ' and a[1] in (*RET,*s.saved) and a[1] not in s.slot: return f'.result {src(a[0])}'
         if o in('MOVQ','MOVL'):
             w,z=dict(MOVQ=(8,'.q'),MOVL=(4,'.d'))[o]
             if mem(a[0]): return f'.ld {w} {reg(a[1])} {adr(a[0])}'
@@ -450,6 +457,7 @@ class Arm64(Args):
         if o=='VADD': assert all(x.endswith('.B16') for x in a); return f'.vadd {reg(a[2])} {reg(a[1])} {reg(a[0])}'
         if o=='UBFX': return f'.bfx {reg(a[3])} {reg(a[1])} {num(a[0])} {num(a[2])}'
         if o=='BIC': return f'.bic {reg(a[2])} {reg(a[1])} {reg(a[0])}'
+        if o=='ORR' and '>>' in a[0]: m,k=a[0].split('>>'); return neon('orsr',reg(a[2]),reg(a[1]),reg(m),k)
         if o=='ORR' and '<<' in a[0]: m,k=a[0].split('<<'); return f'.orl {reg(a[2])} {reg(a[1])} {reg(m)} {k}'
         if o in('ADD','ADDS') and '>>' in a[0]: m,k=a[0].split('>>'); return f'.{dict(ADD="addr",ADDS="addrs")[o]} {reg(a[2])} {reg(a[1])} {reg(m)} {k}'
         if o=='CMP' and '>>' in a[0]: m,k=a[0].split('>>'); return f'.cmpr {reg(a[1])} {reg(m)} {k}'
@@ -499,6 +507,8 @@ def lines(A,b):
         if isinstance(A,Arm64) and o=='ADD' and re.fullmatch(r'R\d+',a[0]) and b[j+1][0]=='CSEL': r.append(f'.i (.lea .q {A.reg(a[-1])} ⟨{A.reg(a[1])}, some {A.reg(a[0])}, 0, 0, .x1⟩)')
         elif isinstance(A,Kernel512) and o=='ORQ' and b[j+1][0] in('JZ','JEQ'): r.append(f'.i (.avx2 (.orz {A.reg(a[1])} {A.reg(a[0])}))')
         elif isinstance(A,Kernel512) and o=='ADDQ' and a[0][0]=='$' and b[j+1][0] in('JZ','JEQ'): r.append(f'.i (.avx2 (.addz {A.reg(a[1])} {num(a[0])}))')
+        # A shift whose result a `JZ` asks for, with nothing but address computations between them.
+        elif isinstance(A,Amd64) and o=='SHRQ' and a[0][0]=='$' and next((x for x,_ in b[j+1:] if x!='LEAQ'),'') in('JZ','JEQ'): r.append(f'.i (.avx2 (.shr {A.reg(a[1])} {num(a[0])}))')
         elif c: r.append(f'.jcc {c[0]} .{c[1]}')
         elif o=='JMP': r.append(f'.jmp .{a[0]}')
         elif o=='RET': r.append('.ret')

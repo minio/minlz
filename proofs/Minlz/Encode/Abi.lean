@@ -260,7 +260,7 @@ structure Fn.Fine (C : Cpu) (f : Fn) : Prop where
   len : 16 < f.lo ∧ f.hi ≤ 8519680
 theorem DictEncoder.of {C : Cpu} (K : C.Link) {f : Fn} (all : K.Whole (lay f.dict (f.frame C).1 (f.frame C).2) (f.code C.arch)) (h : f.Right) (o : f.Fine C) : DictEncoder C f := by
   intro v c L P p hsp ht a1 a2 a3
-  have ok : L.Ok := ⟨(size_le _).2, (size_le _).2, o.slots.1, o.sp, .inl rfl, Nat.zero_le _⟩
+  have ok : L.Ok := ⟨Nat.le_trans (size_le _).2 (by decide), (size_le _).2, o.slots.1, o.sp, .inl rfl, Nat.zero_le _⟩
   have fr := fun h => Asm.Lay.in_frame (L := L) (sp := C.sp v) (P := P) rfl (Nat.zero_le _) h
   have l := bytes_length (m := C.mem v) (a := c.src) (n := c.slen)
   have hf := o.len

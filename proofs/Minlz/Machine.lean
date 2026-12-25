@@ -114,6 +114,8 @@ inductive N
   | madd (d n m a : R) | subsl (d n m : R) (k : Nat) | subsi (d n : R) (k : Nat)
   /-- `d := n`, by adding 0, or by subtracting it if `sub`. -/
   | add0 (sub : Bool) (d n : R)
+  /-- `d := n | m / 2^k`. -/
+  | orsr (d n m : R) (k : Nat)
   -- What the functions that encode Huffman blocks have besides:
   /-- 255 where `n` is larger than `m`, and 0 elsewhere; the sums of neighbouring bytes, of `n` and then of `m`; and the sum of the low 8 bytes, in
   one, with zeros above. -/
@@ -299,6 +301,8 @@ structure World where
   /-- Where an encoder of plain blocks starts in `src`, which is behind the content of a dictionary, and the offset for a repeat there. -/
   (s0 : Nat := 0)
   (r0 : Nat := 1)
+  /-- What a loop keeps in its slots of the stack: in `g`, `f0` and `f1` of the state. -/
+  keep : (Fin 8 → Nat) → Nat → Nat → Prop := fun _ _ _ => True
 
 /-- `w` bytes at `a` are inside the additional buffer. A definition of its own, so that proofs about code without one never look inside. -/
 def World.More (W : World) (a w : Nat) : Prop := W.xlo ≤ a ∧ a + w ≤ W.xhi ∧ a < W.xhi
@@ -501,6 +505,7 @@ def shs (w n m : Nat) : Nat := if m < 128 then n * 2 ^ m % 256 ^ w else n / 2 ^ 
       (some (decide (s.get n = s.get m * 2 ^ k % W64))) (some (decide (s.get n < s.get m * 2 ^ k % W64)))
   | .subsi d n k => (s.set d ((((s.get n : Int) - k) % W64).toNat)).fl (some (decide (s.get n = k))) (some (decide (s.get n < k))) (Sz.q.slt (s.get n) k)
   | .add0 _ d n => s.set d (s.get n)
+  | .orsr d n m k => (s.set d (s.get n ||| s.get m / 2 ^ k)).fl none none
   | .gtu d n m => s.setx d fun j => if (s.getx m j).toNat < (s.getx n j).toNat then 255 else 0
   | .addp d n m => s.setx d fun j => if j < 8 then s.getx n (2 * j) + s.getx n (2 * j + 1) else s.getx m (2 * (j - 8)) + s.getx m (2 * (j - 8) + 1)
   | .sumb d n => s.setx d fun j => if j < 1 then byteOf (sum (fun i => (s.getx n i).toNat) 8) j else 0

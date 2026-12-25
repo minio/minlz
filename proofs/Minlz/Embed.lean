@@ -57,7 +57,7 @@ theorem Ren.inj (ρ : Ren) {a b : R} : ρ.to a = ρ.to b ↔ a = b :=
   | .czero c d m => .czero (c.ren ρ) (ρ d) (ρ m) | .madd d n m a => .madd (ρ d) (ρ n) (ρ m) (ρ a)
   | .subsl d n m k => .subsl (ρ d) (ρ n) (ρ m) k | .add0 b d n => .add0 b (ρ d) (ρ n) | .subsi d n k => .subsi (ρ d) (ρ n) k
   | .gtu d n m => .gtu d n m | .addp d n m => .addp d n m | .sumb d n => .sumb d n | .extr d n m k => .extr d n m k | .getb d n => .getb (ρ d) n
-  | .std a n => .std (a.ren ρ) n
+  | .std a n => .std (a.ren ρ) n | .orsr d n m k => .orsr (ρ d) (ρ n) (ρ m) k
 @[reducible] def Y.ren (ρ : R → R) : Y → Y
   | .bin f z d a b => .bin f z d a b | .binm f z d a m => .binm f z d a (m.ren ρ) | .shi l z k d a => .shi l z k d a | .blend z d m a b => .blend z d m a b
   | .ldq d a => .ldq d (a.ren ρ) | .sto w a n => .sto w (a.ren ρ) n | .ins d a m => .ins d a (m.ren ρ) | .bcd d a => .bcd d (a.ren ρ) | .getq d n => .getq (ρ d) n

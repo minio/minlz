@@ -19,6 +19,7 @@ structure Regs (W : World) (A : Adrs) (N : Nat) (d : Nat) (p : Pos) (s : St) : P
   r10 : s.r10 = p.len
   r11 : s.r11 = p.bit
   rt : s.rt = A.esc + p.esc
+  kp : W.keep s.g s.f0 s.f1
 
 /-- The table `simdOffTab`, whose symbol 0 is never asked for. -/
 structure OffTab (W : World) (m0 : Nat → Byte) : Prop where
@@ -52,17 +53,22 @@ def finI (flat esc : Bool) : L := if esc then [.i (.cmp .q .r13 (.i 33)), .jcc .
 /-- What follows the first literals. -/
 def litI (flat esc : Bool) : L := .i (.sty ⟨.ax, some .r10, 0, 0, .x1⟩ .x0) :: (lenI ++ finI flat esc)
 theorem litback_eq (ρ f d) : code ρ f d true .litback = addI ++ (offI ++ endI f) := by cases ρ <;> cases f <;> cases d <;> rfl
-theorem loop_plain (ρ f e) : code ρ f false e .loop = .i (.ld 1 .r12 ⟨.dx, none, 0, 0, .x1⟩) :: .i (.ldy .x0 ⟨.cx, none, 0, 0, .x1⟩) :: litI f e := by
-  cases ρ <;> cases f <;> cases e <;> rfl
-/-- With literals that are differences: the offset of what they are added to. -/
-theorem loop_delta (ρ e) : code ρ false true e .loop = [.i (.ld 1 .r12 ⟨.dx, none, 0, 0, .x1⟩), .i (.ldy .x0 ⟨.cx, none, 0, 0, .x1⟩), .i (.mov .q .r13 (.r .r9)),
-    .i (.cmp .q .r13 (.r .r10)), .i (.csel .a .q .r13 .r10 .r13), .i (.mov .q .r14 (.r .r10)), .i (.subs .r14 .r14 (.r .r13)), .i (.cmp .q .r13 (.i 32)),
-    .jcc .b .dpattern, .i (.ldy .x1 ⟨.ax, some .r14, 0, 0, .x1⟩), .jmp .dadd] := by cases ρ <;> cases e <;> rfl
-theorem dadd_eq (ρ e) : code ρ false true e .dadd = .i (.vadd .x0 .x0 .x1) :: litI false e := by cases ρ <;> cases e <;> rfl
-theorem loop_flat_delta (ρ e) : code ρ true true e .loop = [.i (.ld 1 .r12 ⟨.dx, none, 0, 0, .x1⟩), .i (.ldy .x0 ⟨.cx, none, 0, 0, .x1⟩), .i (.mov .q .r13 (.r .r9)),
-    .i (.mov .d .r14 (.i 32)), .i (.cmp .q .r13 (.r .r14)), .i (.csel .b .q .r13 .r14 .r13),
-    .i (.cmp .q .r13 (.r .r10)), .i (.csel .a .q .r13 .r10 .r13), .i (.mov .q .r14 (.r .r10)), .i (.subs .r14 .r14 (.r .r13)),
-    .i (.ldy .x1 ⟨.ax, some .r14, 0, 0, .x1⟩), .i (.vadd .x0 .x0 .x1)] ++ litI true e := by cases ρ <;> cases e <;> rfl
+/-- The first bytes of the literals, to `x0`, with what is added to them: from the start of an operation to `c'`. -/
+def x0I (flat delta : Bool) (c' : L) : L := .i (.ld 1 .r12 ⟨.dx, none, 0, 0, .x1⟩) :: .i (.ldy .x0 ⟨.cx, none, 0, 0, .x1⟩) ::
+  if delta then .i (.mov .q .r13 (.r .r9)) ::
+    if flat then [.i (.mov .d .r14 (.i 32)), .i (.cmp .q .r13 (.r .r14)), .i (.csel .b .q .r13 .r14 .r13),
+      .i (.cmp .q .r13 (.r .r10)), .i (.csel .a .q .r13 .r10 .r13), .i (.mov .q .r14 (.r .r10)), .i (.subs .r14 .r14 (.r .r13)),
+      .i (.ldy .x1 ⟨.ax, some .r14, 0, 0, .x1⟩), .i (.vadd .x0 .x0 .x1)] ++ c'
+    else [.i (.cmp .q .r13 (.r .r10)), .i (.csel .a .q .r13 .r10 .r13), .i (.mov .q .r14 (.r .r10)), .i (.subs .r14 .r14 (.r .r13)), .i (.cmp .q .r13 (.i 32)),
+      .jcc .b .dpattern, .i (.ldy .x1 ⟨.ax, some .r14, 0, 0, .x1⟩), .jmp .dadd]
+  else c'
+/-- In a chunk that is not flat, what is added can overlap the literals. -/
+structure HasDelta (κ : Lab → L) (c' : L) : Prop where
+  add : κ .dadd = .i (.vadd .x0 .x0 .x1) :: c'
+  pat : κ .dpattern = [.i (.glob .r15 1), .i (.shl .q .r13 .r13 5), .i (.ldy .x1 ⟨.ax, some .r14, 0, 0, .x1⟩), .i (.bcast .x2 ⟨.ax, some .r14, 0, 0, .x1⟩),
+    .i (.ldy .x3 ⟨.r15, some .r13, 0, 0, .x1⟩), .i (.shuf .x2 .x2 .x3), .i (.blend .x1 .x3 .x2 .x1), .jmp .dadd]
+theorem loop_eq (ρ f d e) : code ρ f d e .loop = x0I f d (litI f e) := by cases ρ <;> cases f <;> cases d <;> cases e <;> rfl
+theorem hasDelta (ρ e) : HasDelta (code ρ false true e) (litI false e) := by constructor <;> cases ρ <;> cases e <;> rfl
 
 theorem and_ones {x : Nat} (h : x < W64) : x &&& 18446744073709551615 = x := by
   rw [show (18446744073709551615 : Nat) = 2 ^ 64 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]; exact Nat.mod_eq_of_lt h
@@ -71,14 +77,14 @@ theorem neg_and {x b : Nat} (h : x < W64) (hb : b = 0 ∨ b = 1) : x &&& ((((0 :
   · simp
   · exact and_ones h
 
-variable {W : World} {A : Adrs} {N : Nat} {F : Pos} {m0 : Nat → Byte} {Q : St → Prop} {c' : L} {ρ f d e : Bool} {c : Chunk}
+/- What is proved here is about any listing `κ` that has these instructions: the loops for blocks with a phrase book have them too. -/
+variable {κ : Lab → L} {W : World} {A : Adrs} {N : Nat} {F F' : Pos} {m0 : Nat → Byte} {Q : St → Prop} {c' : L} {f d e : Bool} {c : Chunk}
 
-theorem len_ok {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c) (C : Cur c N F k p) (ht : (c.tok k).toNat = t) (h12 : s.r12 = t)
+theorem len_ok {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c) (hl : p.ll ≤ F.ll) (ht : (c.tok k).toNat = t) (h12 : s.r12 = t)
     (hs : s.bx = A.ll + p.ll) (K : Kept W m0 s.m)
-    (g : ∀ a b x z cf l, a = llc c t p → b = A.ll + (p.ll + t / 2 % 2) → Run (code ρ f d e) W Q c' { s with r13 := a, bx := b, r14 := x, zf := z, cf := cf, lf := l }) :
-    Run (code ρ f d e) W Q (lenI ++ c') s := by
+    (g : ∀ a b x z cf l, a = llc c t p → b = A.ll + (p.ll + t / 2 % 2) → Run κ W Q c' { s with r13 := a, bx := b, r14 := x, zf := z, cf := cf, lf := l }) :
+    Run κ W Q (lenI ++ c') s := by
   have t256 : t < 256 := ht ▸ (c.tok k).isLt
-  have l1 := C.le.ll; simp only [adv, ht] at l1
   have r := E.ll (A.ll + p.ll) 1 (by omega) (by omega)
   have b := E.bnd r (by decide)
   unfold lenI; simp only [List.cons_append, List.nil_append]
@@ -91,17 +97,27 @@ theorem len_ok {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c)
   · rw [neg_and (by omega) (by omega)]; unfold llc; rw [h12]
   · omega
 
-/-- `addI` and `offI`, from the position after the literals but for their number, which is in `r13`. -/
-theorem off_ok {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c) (T : Tabs W m0) (C : Cur c N F k p) (ht : (c.tok k).toNat = t) (h12 : s.r12 = t)
-    (R : Regs W A N k { litd c t p with lit := p.lit, len := p.len } s) (h13 : s.r13 = (litLen c t p).1) (K : Kept W m0 s.m)
-    (_ : p.last < W64)
-    (g : ∀ u : St, Regs W A N k (offd c t p) u → u.r12 = t → u.r13 = offset c t p → u.m = s.m → Run (code ρ f d e) W Q c' u) :
-    Run (code ρ f d e) W Q (addI ++ (offI ++ c')) s := by
-  obtain ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt⟩ := R
+/-- `addI`, from the position after the literals but for their number, which is in `r13`. -/
+theorem add_ok {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (lit : p.lit + (litLen c t p).1 ≤ F.lit) (len : p.len + (litLen c t p).1 ≤ F.len)
+    (R : Regs W A N k { litd c t p with lit := p.lit, len := p.len } s) (h13 : s.r13 = (litLen c t p).1)
+    (g : ∀ u : St, Regs W A N k (litd c t p) u → u.r12 = s.r12 → u.m = s.m → Run κ W Q c' u) : Run κ W Q (addI ++ c') s := by
+  obtain ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt, kp⟩ := R
+  dsimp only [litd] at *
+  have top := E.top; have room := E.room
+  have b3 := E.bnd (E.lit (A.lit + F.lit) 1 (by omega) (by omega)) (by decide)
+  unfold addI; simp only [List.cons_append, List.nil_append]
+  xs
+  exact g _ ⟨ax, by dsimp only; omega, dx, bx, si, di, r8, r9, by dsimp only; omega, r11, rt, kp⟩ rfl rfl
+/-- `offI`, from the position after the literals. -/
+theorem off_ok {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c) (T : OffTab W m0) (C : Cur c N F' k p) (hl : Le (offd c t p) F) (ht : (c.tok k).toNat = t) (h12 : s.r12 = t)
+    (R : Regs W A N k (litd c t p) s) (K : Kept W m0 s.m)
+    (g : ∀ u : St, Regs W A N k (offd c t p) u → u.r12 = t → u.r13 = offset c t p → u.m = s.m → Run κ W Q c' u) :
+    Run κ W Q (offI ++ c') s := by
+  obtain ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt, kp⟩ := R
   dsimp only [litd] at *
   have t256 : t < 256 := ht ▸ (c.tok k).isLt
-  have l1 := C.le.sym; have l2 := C.le.bit; have l3 := C.le.lit; have l4 := C.le.len
-  simp only [adv, ht] at l1 l2 l3 l4
+  have l1 := hl.sym; have l2 := hl.bit; have l3 := hl.lit; have l4 := hl.len
+  simp only [offd, litd, adv] at l1 l2 l3 l4
   have top := E.top; have room := E.room
   have rs : W.ro (A.sym + p.sym) 1 := E.sym _ _ (by omega) (by split at l1 <;> omega)
   have rr : W.ro (A.raw + p.bit / 8) 8 := E.raw _ _ (by omega) (by split at l2 <;> omega)
@@ -115,8 +131,7 @@ theorem off_ok {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c)
   have vo := E.le K ro
   have v32 : le m0 (W.glob 0 + 4 * (c.sym p.sym).toNat) 4 < W32 := le_lt ..
   have v64 : le m0 (A.raw + p.bit / 8) 8 < W64 := le_lt ..
-  unfold addI offI; simp only [List.cons_append, List.nil_append]
-  xs
+  unfold offI; simp only [List.cons_append, List.nil_append]
   xr (by rw [si]; exact rs)
   rw [show s.si = A.sym + p.sym from si, vs]
   xs
@@ -140,7 +155,7 @@ theorem off_ok {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c)
   by_cases o : t % 2 = 1
   · have x : s.r12 % 2 ^^^ 1 = 0 := by rw [h12, o]; rfl
     rw [ite_eq_left o] at o1
-    refine g _ ⟨ax, by dsimp only; omega, dx, bx, ?_, di, r8, ?_, by dsimp only; omega, ?_, rt⟩ h12 ?_ rfl <;>
+    refine g _ ⟨ax, by dsimp only; omega, dx, bx, ?_, di, r8, ?_, by dsimp only; omega, ?_, rt, kp⟩ h12 ?_ rfl <;>
       simp only [offd, litd, adv, x, n0, holds, Int.toNat_zero, Nat.and_zero, Nat.add_zero, ite_eq_left o, decide_true, Option.map_some, Bool.not_true, Option.some.injEq,
         Bool.false_eq_true, ite_false, o1, r9, e11]
     · omega
@@ -154,7 +169,7 @@ theorem off_ok {k t : Nat} {p : Pos} {s : St} (E : Env W A N F) (H : A.Has m0 c)
     have eb : v % 16777216 = symBase (c.sym p.sym).toNat := by omega
     have q3 := Nat.mod_lt (w / 2 ^ (p.bit % 8)) (Nat.pow_pos (n := symBits (c.sym p.sym).toNat) (show 0 < 2 by decide))
     rw [ite_eq_right o] at o1 l1 l2
-    refine g _ ⟨ax, by dsimp only; omega, dx, bx, ?_, di, r8, ?_, by dsimp only; omega, ?_, rt⟩ h12 ?_ rfl <;>
+    refine g _ ⟨ax, by dsimp only; omega, dx, bx, ?_, di, r8, ?_, by dsimp only; omega, ?_, rt, kp⟩ h12 ?_ rfl <;>
       simp only [offd, litd, adv, x, n1, holds, ite_eq_right o, Option.map_some, o1, e11, ev, eb, show (18446744073709551615 : Int).toNat = 18446744073709551615 from rfl,
         show p.bit % 8 % 64 = p.bit % 8 by omega, show symBits (c.sym p.sym).toNat % 256 = symBits (c.sym p.sym).toNat by omega,
         show decide ((18446744073709551615 : Nat) = 0) = false from rfl, Bool.not_false, ite_true, and_ones (show symBits (c.sym p.sym).toNat < W64 by omega)] <;> omega

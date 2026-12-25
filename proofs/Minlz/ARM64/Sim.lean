@@ -899,15 +899,10 @@ theorem const_ok (h : Rel W L P v0 v s) {d : R} {q : Reg} (hq : reg d = some q) 
   · next c => cases t; subst c; exact ⟨_, rfl, h.set (z := .x) hq rfl⟩
   · split at t
     · next c =>
-      cases t
-      refine ⟨_, by simp only [many, exec, c.2.1, ite_true, Option.bind_some]; rfl, h.set (z := .x) hq ?_⟩
-      rw [c.2.2, BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt c.1
+      cases t; obtain ⟨c0, c1, c2⟩ := of_decide_eq_true c
+      refine ⟨_, by simp only [many, exec, c1, ite_true, Option.bind_some]; rfl, h.set (z := .x) hq ?_⟩
+      rw [c2, BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt c0
     · split at t
-      · next c =>
-        cases t; obtain ⟨rfl, c1, c2⟩ := c
-        refine ⟨_, by simp only [many, exec, c1, ite_true, Option.bind_some]; rfl, h.set (z := .x) hq ?_⟩
-        rw [c2]; rfl
-      split at t
       · next c => cases t; subst c; exact ⟨_, rfl, h.set (z := .x) hq rfl⟩
       split at t
       · next c =>

@@ -69,7 +69,7 @@ theorem fits_ok (G : Chk κ γ f d e) (go : Starts κ γ W A L C n k0 f d e m0) 
     x1; rw [show le s.m W.tlo 8 = p.len from g1 0 _ (by omega) l1]
     x1; rw [g1 8 _ (by omega) l2]
     x1; rw [g1 16 _ (by omega) l3]
-    refine .jmp (st _ ⟨rfl, ?_, ?_, ?_, ?_, rfl, ?_, rfl, rfl, ?_, ?_⟩ hm)
+    refine .jmp (st _ ⟨rfl, ?_, ?_, ?_, ?_, rfl, ?_, rfl, rfl, ?_, ?_, E.keep _ _ _⟩ hm)
     all_goals first | om | (rw [p1]; rfl) | (rw [p2]; rfl) | (rw [p3]; rfl) | (rw [p4]; rfl)
   | true =>
     obtain ⟨y1, y2, y3, y4⟩ := H rfl
@@ -90,6 +90,6 @@ theorem fits_ok (G : Chk κ γ f d e) (go : Starts κ γ W A L C n k0 f d e m0) 
     x1; rw [show le s.m W.tlo 8 = p.len from g1 0 _ (by omega) l1]
     x1; rw [g1 8 _ (by omega) l2]
     x1; rw [g1 16 _ (by omega) l3]
-    refine .jmp (st _ ⟨rfl, ?_, ?_, ?_, ?_, rfl, ?_, rfl, rfl, ?_, ?_⟩ hm)
+    refine .jmp (st _ ⟨rfl, ?_, ?_, ?_, ?_, rfl, ?_, rfl, rfl, ?_, ?_, E.keep _ _ _⟩ hm)
     all_goals om
 end Minlz.Simd.AMD64
