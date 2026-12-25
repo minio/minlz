@@ -4,7 +4,7 @@ import Minlz.Spec.Encode
 namespace Minlz.Encode
 open Minlz.Block (num length op short shortOp shorts copy Encodes)
 open Minlz.Asm (Bytes)
-open Minlz.Decode (dec lits cpy)
+open Minlz.Decode (lits)
 
 /-! ### Whether all lengths are short, without fuel -/
 def sh (b : Bytes) : Bool := shorts b.length b
@@ -39,20 +39,20 @@ theorem sh_op {t b o r} (h : op 0 (t :: b) = some (o, r)) (s : shortOp (t :: b) 
 structure Good (src b : Bytes) (e last : Nat) : Prop where
   le : e ≤ src.length
   pos : 0 < last
-  dec : ∀ r, dec src.length 1 (b ++ r) [] = dec src.length last r (src.take e)
+  dec : ∀ r, Decode.dec none src.length 1 (b ++ r) [] = Decode.dec none src.length last r (src.take e)
   sh : ∀ r, sh (b ++ r) = sh r
 
 variable {src b p : Bytes} {e e' last last' n k off size : Nat} {r : Bytes} {F : Bytes → Bytes → Option Bytes}
 
 theorem Good.start : Good src [] 0 1 := ⟨by omega, by decide, fun r => by simp, fun r => rfl⟩
 theorem Good.step (h : Good src b e last) (h1 : e' ≤ src.length) (h2 : 0 < last')
-    (hd : ∀ r, Decode.dec src.length last (p ++ r) (src.take e) = Decode.dec src.length last' r (src.take e'))
+    (hd : ∀ r, Decode.dec none src.length last (p ++ r) (src.take e) = Decode.dec none src.length last' r (src.take e'))
     (hs : ∀ r, Encode.sh (p ++ r) = Encode.sh r) : Good src (b ++ p) e' last' :=
   ⟨h1, h2, fun r => by rw [List.append_assoc, h.dec, hd], fun r => by rw [List.append_assoc, h.sh, hs]⟩
 theorem Good.done (h : Good src b src.length last) (hl : b.length ≤ src.length) : Encodes src b := by
   refine ⟨?_, hl, ?_⟩
   · have := h.dec []
-    rw [List.append_nil, Decode.dec_decode, Decode.dec_nil, List.take_length, ite_eq_left rfl] at this; exact this
+    rw [List.append_nil, show Decode.dec none src.length 1 b [] = Block.decode src.length b by rw [Decode.dec, Block.dictSteps_none]; rfl, Decode.dec_nil, List.take_length, ite_eq_left rfl] at this; exact this
   · have := h.sh []; rw [List.append_nil] at this; exact this
 
 /-! ### Lengths -/
@@ -132,9 +132,9 @@ theorem copy_take (h0 : 0 < off) (h1 : off ≤ e) (h2 : e + n ≤ src.length)
   simpa [List.getD_eq_getElem?_getD, h1, List.getElem?_eq_getElem, show i < src.length by omega] using this
 theorem cpy_good (h0 : 0 < off) (h1 : off ≤ e) (h2 : e + n ≤ src.length)
     (h : ∀ i, i < n → src.getD (e + i) 0 = src.getD (e + i - off) 0) :
-    cpy src.length n off r (src.take e) = dec src.length off r (src.take (e + n)) := by
+    Decode.cpy none src.length n off r (src.take e) = Decode.dec none src.length off r (src.take (e + n)) := by
   have l : (src.take e).length = e := by simp; omega
-  rw [cpy, ite_eq_right (by omega), copy_take h0 h1 h2 h]
+  rw [Decode.cpy, ite_eq_right (by omega), copy_take h0 h1 h2 h]
 theorem lits_good (h2 : e + k ≤ src.length) :
     lits src.length k ((src.drop e).take k ++ r) (src.take e) F = F r (src.take (e + k)) := by
   have l : (src.take e).length = e := by simp; omega
@@ -228,7 +228,7 @@ theorem Good.lit (h : Good src b e last) (h1 : 0 < n) (h2 : n < 16777216) (h3 : 
   refine h.step h3 h.pos (fun r => ?_) fun r => ?_
   · have o := (litB_op (r := (src.drop e).take n ++ r) h1 h2 last).1
     rw [List.append_assoc]; simp only [litB, List.cons_append] at o ⊢
-    rw [Decode.dec_op o, lits_good h3, ite_eq_left rfl]
+    rw [Decode.dec_op (.inl rfl) o, lits_good h3, ite_eq_left rfl]
   · have o := litB_op (r := (src.drop e).take n ++ r) h1 h2 0
     rw [List.append_assoc]; simp only [litB, List.cons_append] at o ⊢
     rw [sh_op o.1 o.2, drop_good h3]
@@ -239,7 +239,7 @@ theorem Good.cp (h : Good src b e last) (t : BitVec 8) (q : Bytes) (h1 : 0 < n) 
   refine h.step h3 o0 (fun r => ?_) fun r => ?_
   · have o := o r
     simp only [List.cons_append] at o ⊢
-    rw [Decode.dec_op o, Decode.lits_zero (by simp; omega), ite_eq_right (by omega), cpy_good o0 o1 h3 m]
+    rw [Decode.dec_op (.inl rfl) o, Decode.lits_zero (by simp; omega), ite_eq_right (by omega), cpy_good o0 o1 h3 m]
   · obtain ⟨_, o⟩ := o' r
     have s := s r
     simp only [List.cons_append] at o s ⊢

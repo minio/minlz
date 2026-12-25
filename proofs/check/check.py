@@ -59,12 +59,12 @@ SIMD=[f'encode{l}BlockSIMDAsm{n}' for l in('Fast','','Better') for n in('','64K'
 STATS=[f'simd{s}Stats' for s in('Tok','LL','Off')]+[f'simdCount{s}' for s in('Tok','LL','Offc','Esc')]
 FD=[f+d for f in('','Flat') for d in('','Delta')]
 PARTS=['partFull','partRight','partNone']; HENC=['gather',*PARTS,'vertPack','natPack']
-FUNCS=[('amd64','decodeBlockAsm',8),*(('amd64',f,40) for f in ENCODERS),*(('amd64',f'{l}{x}AVX2{e}',32 if l=='simdRun' and 'Flat' in x else 8) for l in('simdExec','simdRun') for x in FD for e in('','NoEsc')),*(('amd64',f,88) for f in SIMD),*(('amd64',f+x,0) for x in('AVX2','AVX512') for f in STATS),
+FUNCS=[('amd64','decodeBlockAsm',8),('amd64','decodeBlockDictAsm',8),('amd64','decodeBlockDictBookAsm',16),*(('amd64',f,40) for f in ENCODERS),*(('amd64',f'{l}{x}AVX2{e}',32 if l=='simdRun' and 'Flat' in x else 8) for l in('simdExec','simdRun') for x in FD for e in('','NoEsc')),*(('amd64',f,88) for f in SIMD),*(('amd64',f+x,0) for x in('AVX2','AVX512') for f in STATS),
     *(('amd64',f'simdRun{x}AVX512{e}',680 if e=='Esc' else 424) for x in FD for e in('','NoEsc','Esc')),('amd64','internal/pivco/kernel.execAVX2Asm',16),('amd64','internal/pivco/kernel.execAVX512Asm',0),
     ('amd64','internal/pivco/kernel.gatherAVX2Asm',512),*(('amd64',f'internal/pivco/kernel.{f}Asm',0) for f in(*(f+'AVX2' for f in(*PARTS,'pack')),'gather',*PARTS,'pack')),('amd64','internal/pivco/kernel.histAsm',584),
-    ('arm64','decodeBlockAsm',0),*(('arm64',f,64) for f in ENCODERS),*(('arm64',f'{l}{x}NEON',0) for l in('simdExecBatch','simdRun') for x in FD),*(('arm64',f,112) for f in SIMD),*(('arm64',f+'NEON',0) for f in STATS),
+    ('arm64','decodeBlockAsm',0),('arm64','decodeBlockDictAsm',0),('arm64','decodeBlockDictBookAsm',32),*(('arm64',f,64) for f in ENCODERS),*(('arm64',f'{l}{x}NEON',0) for l in('simdExecBatch','simdRun') for x in FD),*(('arm64',f,112) for f in SIMD),*(('arm64',f+'NEON',0) for f in STATS),
     *(('arm64',f'internal/pivco/kernel.{f}NEONAsm',0) for f in('exec',*HENC))]
-THEOREMS=[f'Minlz.{a}.{t}_vg' for a,loops in(('AMD64','simdExec'),('ARM64','simdExecBatch')) for t in('decodeBlock','encoders',loops,'simdRun','simdEncoders','simdStats','simdCount')]+[f'Minlz.AMD64.{t}_vg' for t in('simdRun512','simdStatsAVX512','simdCountAVX512')]+[f'Minlz.AMD64.{f}{x}_vg' for x in('AVX2','AVX512') for f in('exec','gather',*PARTS,'pack')]+['Minlz.AMD64.histAVX512_vg']+[f'Minlz.ARM64.{f}NEON_vg' for f in('exec',*HENC)]
+THEOREMS=[f'Minlz.{a}.{t}_vg' for a,loops in(('AMD64','simdExec'),('ARM64','simdExecBatch')) for t in('decodeBlock','decodeBlockDict','decodeBlockDictBook','encoders',loops,'simdRun','simdEncoders','simdStats','simdCount')]+[f'Minlz.AMD64.{t}_vg' for t in('simdRun512','simdStatsAVX512','simdCountAVX512')]+[f'Minlz.AMD64.{f}{x}_vg' for x in('AVX2','AVX512') for f in('exec','gather',*PARTS,'pack')]+['Minlz.AMD64.histAVX512_vg']+[f'Minlz.ARM64.{f}NEON_vg' for f in('exec',*HENC)]
 MOD='github.com/minio/minlz'
 def go(arch,*a): return subprocess.run(['go',*a],cwd='..',env=dict(os.environ,GOARCH=arch,GOOS='linux',CGO_ENABLED='0'),check=True,stdout=subprocess.PIPE,text=True).stdout
 asm=set()

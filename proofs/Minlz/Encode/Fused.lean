@@ -42,7 +42,7 @@ theorem Good.fused {k : Nat} (h : Good src b e last) (t : BitVec 8) (q : Bytes) 
   refine h.step h3 o0 (fun r => ?_) fun r => ?_
   · have o := o last ((src.drop e).take k ++ r)
     simp only [List.cons_append, List.append_assoc] at o ⊢
-    rw [Decode.dec_op o, lits_good (by omega), ite_eq_right (by omega), cpy_good o0 o1 h3 m]
+    rw [Decode.dec_op (.inl rfl) o, lits_good (by omega), ite_eq_right (by omega), cpy_good o0 o1 h3 m]
   · have o := o 0 ((src.drop e).take k ++ r)
     have s := s ((src.drop e).take k ++ r)
     simp only [List.cons_append, List.append_assoc] at o s ⊢

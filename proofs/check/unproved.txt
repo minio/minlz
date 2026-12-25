@@ -1,6 +1,4 @@
 # Assembly functions that have no proof. check.py fails if one is neither proved nor here.
-amd64 decodeBlockDictAsm
-amd64 decodeBlockDictBookAsm
 amd64 decodeBlockRelocAsm
 amd64 decodeBlockRelocBookAsm
 amd64 emitCopy
@@ -87,8 +85,6 @@ amd64 simdExecRelocAVX2
 amd64 simdExecRelocDeltaAVX2
 amd64 simdExecRelocFlatAVX2
 amd64 simdExecRelocFlatDeltaAVX2
-arm64 decodeBlockDictAsm
-arm64 decodeBlockDictBookAsm
 arm64 decodeBlockRelocAsm
 arm64 decodeBlockRelocBookAsm
 arm64 encodeBetterBlockDictA5Asm

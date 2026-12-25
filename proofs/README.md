@@ -12,6 +12,8 @@ they are given: not one byte past a buffer.
 
 - **The decoder of plain blocks**, `decodeBlockAsm`. If the block is valid it returns 0 and `dst` holds what the block decodes to.
   If not, it returns 1.
+- **The decoders of plain blocks that use a dictionary** whose content Go has put in front of the output: `decodeBlockDictAsm`, and `decodeBlockDictBookAsm`
+  for blocks that use the phrase book too. What follows the content is then what the block decodes to with that dictionary, and the results are the same.
 - **The 21 encoders of plain blocks**: `encodeFastBlockAsm`, `encodeBlockAsm` and `encodeBetterBlockAsm`, and each of them with
   the suffix `2MB`, `512K`, `64K`, `16K`, `4K` and `1K`. They return 0, or the length of a block that decodes to the input, is not
   larger than it, and has every length in its shortest form. `encoders`, in `Minlz/Encode/All.lean`, has the shortest and longest
@@ -50,7 +52,9 @@ matter most:
 - the older loops for AVX-512, `simdExecAVX512` and those like it. Go code still uses them for
   some blocks with a dictionary, and `simdRunAVX512` for all blocks without one;
 - the other functions that decompress the streams of a SIMD block;
-- everything about dictionaries, and about searching.
+- most of what is about dictionaries: the decoders that read the content where it is, `decodeBlockRelocAsm` and `decodeBlockRelocBookAsm`, all encoders that use one, and the
+  loops for SIMD blocks with one;
+- everything about searching.
 
 The Go code around the assembly is not covered either. It reads the header of a block, and writes what the SIMD encoders leave to it.
 Before it runs the operations of a SIMD block without a dictionary it has to call the four counting functions in their order, on streams that do not change afterwards. `Counted.of`, in `Minlz/Simd/Counted.lean`, proves that the loops then have the
@@ -79,13 +83,15 @@ These conditions of the Huffman encoder's functions are Go's to check, and the t
 
 A proof is worth no more than the statement it proves. Lean checks everything else, so these are the parts to read:
 
-- What a block means: `Minlz/Spec/Block.lean`, which follows [SPEC.md](../SPEC.md) 2 to 2.5.2, and `Minlz/Spec/Simd.lean`, which
+- What a block means: `Minlz/Spec/Block.lean`, which follows [SPEC.md](../SPEC.md) 2 to 2.5.2, `Minlz/Spec/Dict.lean`, which adds dictionaries to
+  it and follows [SPEC_DICT.md](../SPEC_DICT.md) 2.1 and 2.5, and `Minlz/Spec/Simd.lean`, which
   follows [SPEC_SIMD.md](../SPEC_SIMD.md) 4.2 to 4.5. What the counting functions count: `Minlz/Spec/Count.lean`. What the steps of a Huffman block mean: `Minlz/Spec/Huffman.lean`, which follows [SPEC_PIVCO.md](../SPEC_PIVCO.md) 3 and 5, and what its encoder has to leave: `Minlz/Spec/HuffmanEncode.lean`. What `histAsm` counts: `Minlz/Spec/Histogram.lean`. What an encoder
   must give back: `Encodes`, in `Minlz/Spec/Encode.lean`, and `Call.Right`, in `Minlz/Spec/SimdEncode.lean`.
-- What a function is given and promises: `Pre` and `Done`, in the `Abi.lean` of `Minlz/Decode`, `Encode`, `Simd`, `Simd/Encode`
+- What a function is given and promises: `Given` and `Did` for the decoders with a dictionary, in `Minlz/Decode/Abi.lean`, and `Pre` and `Done`, in the `Abi.lean` of `Minlz/Decode`, `Encode`, `Simd`, `Simd/Encode`
   and `Simd/Count`, in `Simd/Count/Record.lean`, in `Simd/RunAbi.lean`, in `Huffman/Abi.lean`, and, for the Huffman encoder, `Given` and `Leaves` in `Huffman/EncodeAbi.lean` with the calls in `Huffman/Jobs.lean`. They assume that the buffers, the arguments and the stack do not overlap, and that the buffers lie where an
   operating system puts them, ending below 2^48. The decoder's `dst` is shorter than 4 GiB, and neither of its buffers starts in
-  the first 20 bytes. An encoder of plain blocks gets an empty table and a `dst` at most 3 bytes shorter than its `src`. The SIMD
+  the first 20 bytes. With a dictionary, Go has checked that the repeat offset is at least 1, and `Phrases` says what `parseDictPhrases` makes of the phrase book:
+  no entry is longer than 64 bytes, and 64 bytes can be read from the start of each. An encoder of plain blocks gets an empty table and a `dst` at most 3 bytes shorter than its `src`. The SIMD
   loops that do not check the room may read 8 bytes past what they use of each stream, or 64 past the literals, and their output ends at least 64 bytes
   before the end of `dst`; `Sound` says what the Go code has checked before them, and that the numbers it checks are the ones that
   `Counts` describes is not proved. The loops that check it are given slices, and assume that the record's counts are right if it says

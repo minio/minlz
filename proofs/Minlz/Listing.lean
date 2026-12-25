@@ -18,7 +18,10 @@ def print {J C L : Type} (ins : J → String) (cond : C → String) (fn : String
   IO.print (s!"== {fn}\n" ++ String.join (ls.map fun l => s!"L {word (show' l)}\n" ++ String.join ((c l).map fun x => line x ++ "\n")))
 /-- All functions but the loops of SIMD blocks, given what prints one in the instructions of the CPU `C`. -/
 def all (C : Cpu) (p : {L : Type} → String → (L → String) → List L → Lay → (L → List (Ln L)) → IO Unit) : IO Unit := do
-  p "decodeBlockAsm" reprStr Decode.Lab.all (Decode.lay C.dec) (Decode.code C.arch)
+  -- Each decoder lacks some of the blocks.
+  for (f, k) in [("", Decode.Kind.plain), ("Dict", .dict), ("DictBook", .book)] do
+    let c := Decode.code k C.arch
+    p s!"decodeBlock{f}Asm" reprStr (Decode.Lab.all.filter fun l => !(c l).isEmpty) (Decode.lay k (k.frame C).1 (k.frame C).2) c
   for f in Encode.encoders do p f.name f.word f.labels (Encode.lay C.enc C.slots) (f.code C.arch)
   for f in SimdEnc.encoders do p f.name reprStr (SimdEnc.Lab.all f.l) (f.lay C) (SimdEnc.real f.l f.v C.arch)
 /-- The functions that count, whose names end in `k`. -/
