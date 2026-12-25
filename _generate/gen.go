@@ -3314,7 +3314,8 @@ func (o options) genEmitCopyLits2() {
 	Doc("emitCopyLits2 writes a copy chunk and returns the number of bytes written.", "",
 		"It assumes that:",
 		"  dst has room for the encoded bytes and one more: 3-byte lengths are stored with 4 bytes",
-		"  1 <= offset && offset <= 65536",
+		"  1 <= len(lits) && len(lits) <= 4",
+		"  64 <= offset && offset <= 65599",
 		"  4 <= length && length <= MaxBlockSize", "")
 	Pragma("noescape")
 
@@ -3350,7 +3351,8 @@ func (o options) genEmitCopyLits3() {
 	Doc("emitCopyLits3 writes a copy chunk and returns the number of bytes written.", "",
 		"It assumes that:",
 		"  dst has room for the encoded bytes and one more: 3-byte lengths are stored with 4 bytes",
-		"  1 <= offset && offset <= (1<<21)",
+		"  1 <= len(lits) && len(lits) <= 3",
+		"  65536 <= offset && offset <= 2162687",
 		"  4 <= length && length <= MaxBlockSize", "")
 	Pragma("noescape")
 
