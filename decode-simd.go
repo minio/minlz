@@ -308,6 +308,9 @@ func decodeSIMDDict(dst, block []byte, d *Dict, ent, inPlace, hash bool) (uint64
 	}
 	race.ReadSlice(block)
 	race.WriteSlice(dst)
+	// The loops read past the end of a stream, up to its capacity. What follows block isn't the decoder's to read:
+	// the caller may be writing to it.
+	block = block[:len(block):len(block)]
 	var h *xxh3.Hasher
 	if hash {
 		if s.h == nil {
