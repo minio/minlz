@@ -73,7 +73,7 @@ theorem ent_litloop {n Z : Nat} (E : Env W A N F) (H : A.Has m0 c) (ks : Still W
 theorem ent_litlong (E : Env W A N F) (H : A.Has m0 c) (hr : Hold W top rel ct B r) (ks : Still W m0 m) (far : ∀ j, 32 ≤ j → G (B + p.len + j) = c.lits (p.lit + j)) (hB : W.lo ≤ B + p.len)
     (h1 : p.lit + (33 + (c.esc p.esc).toNat) ≤ F.lit) (h2 : B + p.len ≤ W.hi) (h3 : p.esc < F.esc)
     (fit : p.len + (c.esc p.esc).toNat + 97 ≤ top → B + p.len + ((c.esc p.esc).toNat + 64) ≤ W.hi)
-    (gd : ∀ u : St, Regs (W.at B) A r p u → Ag m u.m G (B + p.len) W.hi (B + p.len) → Run (ent rel f d) W Q (ent rel f d (.stop o)) u)
+    (gd : top < p.len + (c.esc p.esc).toNat + 97 → ∀ u : St, Regs (W.at B) A r p u → Ag m u.m G (B + p.len) W.hi (B + p.len) → Run (ent rel f d) W Q (ent rel f d (.stop o)) u)
     (g : p.len + (c.esc p.esc).toNat + 97 ≤ top → ∀ u, Long W B G A r p t (33 + (c.esc p.esc).toNat) (33 + (c.esc p.esc).toNat) m u → Run (ent rel f d) W Q (ent rel f d (.litback o)) u)
     (s : St) (R : Regs (W.at B) A r p s) (r13 : s.r13 = t)
     (hP : Ag m s.m G (B + p.len) W.hi (B + p.len + 32)) : Run (ent rel f d) W Q (ent rel f d (.litlong o)) s := by
@@ -91,7 +91,7 @@ theorem ent_litlong (E : Env W A N F) (H : A.Has m0 c) (hr : Hold W top rel ct B
   generalize (c.esc p.esc).toNat = b at *
   xs
   xj h
-  · exact gd _ ⟨ax, cx, si, di, r10, r11, r12, f2, f3, dx, bx, r8, r9, f0, f1, f4, hg⟩ (hP.to (by omega))
+  · exact gd (by omega) _ ⟨ax, cx, si, di, r10, r11, r12, f2, f3, dx, bx, r8, r9, f0, f1, f4, hg⟩ (hP.to (by omega))
   · have ht : p.len + b + 97 ≤ top := by omega
     have ft := fit ht
     xs

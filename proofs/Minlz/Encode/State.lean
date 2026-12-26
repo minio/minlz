@@ -179,11 +179,6 @@ theorem MatchLen.spares (a : Arch) : ∀ l, (MatchLen.code a l).all (Ln.spares R
 theorem Rep.spares (a : Arch) : ∀ l, (Rep.code a l).all (Ln.spares R.slot) = true := by cases a <;> spares
 theorem Copy.spares (v : Copy.Sh) (a : Arch) : ∀ l, (Copy.code v a l).all (Ln.spares R.slot) = true := by cases v <;> cases a <;> spares
 
-theorem _root_.Minlz.Asm.Same.ren {ρ : R → R} {keep : List R} {s t : St} (h : Same keep (s.ren ρ) (t.ren ρ)) : Same (keep.map ρ) s t := by
-  induction keep with
-  | nil => trivial
-  | cons r rs ih => exact ⟨by simpa only [get_ren] using h.1, ih h.2⟩
-
 section
 variable {L : Type} {code : L → List (Ln L)} {ρ : Ren} {Q : St → Prop} {a : Arch}
 theorem Lit.call {v : Lit.Sh} {f : Lit.Lab → L} (C : Emb (Lit.code v a) code f ρ .exit) (E : Env W src w N) (hw : 0 < w) {n : Nat} (h x : Nat) (hx : v.pad ≤ x) (s : St) (hD : s.get (ρ.to .cx) = D)

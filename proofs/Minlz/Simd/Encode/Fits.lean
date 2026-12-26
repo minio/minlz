@@ -4,7 +4,7 @@ namespace Minlz.SimdEnc.Fits
 open Minlz.Asm
 set_option maxHeartbeats 20000000
 variable {a : Arch} {W : World} {P : St → Prop}
-@[reducible] def keep : List R := [.ax, .bx, .cx, .dx, .si, .di, .r12, .r13, .r14, .r15, .f0, .f1, .f2, .f3, .f4, .g 0, .g 1, .g 2, .g 3, .g 4, .g 5, .g 6]
+@[reducible] def keep : List R := [.ax, .bx, .cx, .dx, .si, .di, .r12, .r13, .r14, .r15, .f0, .f1, .f2, .f3, .f4, .g 0, .g 1, .g 2, .g 3, .g 4, .g 5, .g 6, .g 12, .g 13, .g 14, .g 15, .g 19]
 /-- The highest and the middle level take matches that overlap, and all but the copy right behind a match have literals. -/
 @[reducible] def Sh.any : Sh → Bool | .s3 | .s4 | .s5 => true | _ => false
 /-- Whether the offset is lost. -/

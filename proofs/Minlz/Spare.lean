@@ -100,4 +100,14 @@ theorem Emb.calls {S L : Type} {sub : S → List (Ln S)} {code : L → List (Ln 
   C.call l hl s (h.spare R.slot hs (s.ren ρ.to) (hs l) fun _ _ => rfl) fun u ⟨p, e⟩ => k u p fun n => by simpa only [get_ren] using e (.g n) rfl
 /-- By a look at each block. -/
 macro "spares" : tactic => `(tactic| (intro l; cases l <;> rfl))
+/-- The result's slot is no register. -/
+theorem Same.rt {keep : List R} {s t : St} {n : Nat} : Same keep s { t with rt := n } ↔ Same keep s t := by
+  induction keep with
+  | nil => exact Iff.rfl
+  | cons r rs ih => exact and_congr (by rw [show ({ t with rt := n } : St).get r = t.get r from get_m t t.m n r]) ih
+/-- The same registers, by the names that the copy of a routine has for them. -/
+theorem Same.ren {ρ : R → R} {keep : List R} {s t : St} (h : Same keep (s.ren ρ) (t.ren ρ)) : Same (keep.map ρ) s t := by
+  induction keep with
+  | nil => trivial
+  | cons r rs ih => exact ⟨by simpa only [get_ren] using h.1, ih h.2⟩
 end Minlz.Asm

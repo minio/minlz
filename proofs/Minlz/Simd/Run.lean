@@ -97,8 +97,6 @@ structure Alike (c c' : Chunk) (n : Nat) (F : Pos) : Prop where
   esc : ∀ i, i < F.esc → c'.esc i = c.esc i
   raw : ∀ i, 8 * i < F.bit → c'.raw i = c.raw i
   lits : ∀ i, i < F.lit → c'.lits i = c.lits i
-theorem Le.trans {p q r : Pos} (h : Le p q) (h' : Le q r) : Le p r :=
-  ⟨Nat.le_trans h.ll h'.ll, Nat.le_trans h.sym h'.sym, Nat.le_trans h.esc h'.esc, Nat.le_trans h.bit h'.bit, Nat.le_trans h.lit h'.lit, Nat.le_trans h.len h'.len⟩
 section
 variable {c' : Chunk} {n : Nat} {F : Pos}
 theorem Alike.length (a : Alike c c' n F) {code e : Nat} (h : (length c code e).2 ≤ F.esc) : length c' code e = length c code e := by

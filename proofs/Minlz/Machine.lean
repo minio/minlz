@@ -19,7 +19,7 @@ notation "W64" => 18446744073709551616
 inductive Arch | amd64 | arm64
 
 inductive R | ax | bx | cx | dx | si | di | r8 | r9 | r10 | r11 | r12 | r13 | r14 | r15 | bp | t1 | t2 | f0 | f1 | f2 | f3 | f4
-  | g (n : Fin 16)
+  | g (n : Fin 26)
   deriving DecidableEq
 inductive X | x0 | x1 | x2 | x3 | x4 | x5 | v (n : Fin 26)
   deriving DecidableEq
@@ -311,7 +311,7 @@ structure World where
   (s0 : Nat := 0)
   (r0 : Nat := 1)
   /-- What a loop keeps in its slots of the stack: in `g`, `f0` and `f1` of the state. -/
-  keep : (Fin 16 → Nat) → Nat → Nat → Prop := fun _ _ _ => True
+  keep : (Fin 26 → Nat) → Nat → Nat → Prop := fun _ _ _ => True
   /-- What a block may be decoded with, each a phrase book or none. No step of the machine depends on it: it is there for what the proofs of an encoder say. -/
   bks : List (Option (Nat → List Byte)) := [none]
   /-- What is known of the memory that is only read, such as the tables of a dictionary. This too is there only for the proofs. -/
@@ -333,7 +333,7 @@ structure Zs where
 
 structure St where
   (ax bx cx dx si di r8 r9 r10 r11 r12 r13 r14 r15 bp t1 t2 f0 f1 f2 f3 f4 : Nat)
-  g : Fin 16 → Nat
+  g : Fin 26 → Nat
   /-- The bytes of each vector register, of which there are 32, each of 16 bytes, or 32 where the code uses that many. -/
   (x0 x1 x2 x3 x4 x5 : Nat → Byte)
   v : Fin 26 → Nat → Byte

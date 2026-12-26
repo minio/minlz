@@ -47,7 +47,7 @@ theorem ent_exit {k : Nat} (E : Env W A N F) (I : Again W A N bk dir rel B) (s :
   dsimp only [Ended]
   rw [r15]; exact g
 /-- It stops between two operations. -/
-theorem ent_between {k : Nat} (G : Ent.Given W A N top m0 b c p0 bk dir cl) (C : Cont W rel cl ct B) (I : Again W A N bk dir rel B) (hk : k ≤ N) (s : St) (U : Upto W A m0 cl ct B b c p0 k r s) (r15 : s.r15 = k) :
+theorem ent_between {k : Nat} (G : Ent.Given W A N top m0 b c p0 bk dir cl) (C : Cont W rel cl ct B) (I : Again W A N bk dir rel B) (hk : k ≤ N) (why : k = N ∨ top < (Ent.go b c 0 (k + 1) p0).len + 128) (s : St) (U : Upto W A m0 cl ct B b c p0 k r s) (r15 : s.r15 = k) :
     Run (ent rel f d) W (Ended W cl ct b c N top p0 m0) (ent rel f d .exit) s := by
   obtain ⟨R, K, o, room⟩ := U
   have E := G.env; have base := C.base; have Li := C.lies E
@@ -56,7 +56,7 @@ theorem ent_between {k : Nat} (G : Ent.Given W A N top m0 b c p0 bk dir cl) (C :
   have r10 : s.r10 = B + (Ent.go b c 0 k p0).len := R.r10
   have cx := R.cx
   refine ent_exit E I s R.ax (by omega) (by omega) r15 ?_
-  exact o.fin rfl hk rfl (.inl (Nat.le_refl _)) (by dsimp only; omega) ⟨by omega, by omega, la.1⟩ vw_kept
+  exact o.fin rfl hk rfl (.inl (Nat.le_refl _)) (by dsimp only; omega) ⟨by omega, by omega, la.1⟩ vw_kept why
     (by rw [vw_puts Li, R.r11, show s.r10 - B = (Ent.go b c 0 k p0).len by omega, show s.cx - A.lit = (Ent.go b c 0 k p0).lit by omega])
 theorem Upto.st {k : Nat} {s s' : St} (U : Upto W A m0 cl ct B b c p0 k r s) (h : s' = { s with r15 := s'.r15, t1 := s'.t1, t2 := s'.t2, zf := s'.zf, cf := s'.cf, lf := s'.lf }) : Upto W A m0 cl ct B b c p0 k r s' := by
   obtain ⟨⟨ax, cx, si, di, r10, r11, r12, f2, f3, dx, bx, r8, r9, f0, f1, f4, hg⟩, K, o, room⟩ := U
@@ -68,8 +68,8 @@ theorem ent_done {k : Nat} (G : Ent.Given W A N top m0 b c p0 bk dir cl) (C : Co
   rw [ent_done_eq]
   uc
   x1
-  exact .jmp (ent_between G C I (Nat.le_refl _) _ (U.st rfl) I.n)
-theorem ent_stop {k : Nat} (G : Ent.Given W A N top m0 b c p0 bk dir cl) (C : Cont W rel cl ct B) (I : Again W A N bk dir rel B) (hk : k ≤ N) (hl : r.r8 + o.left + k = N) (s : St) (U : Upto W A m0 cl ct B b c p0 k r s) :
+  exact .jmp (ent_between G C I (Nat.le_refl _) (.inl rfl) _ (U.st rfl) I.n)
+theorem ent_stop {k : Nat} (G : Ent.Given W A N top m0 b c p0 bk dir cl) (C : Cont W rel cl ct B) (I : Again W A N bk dir rel B) (hk : k ≤ N) (why : k = N ∨ top < (Ent.go b c 0 (k + 1) p0).len + 128) (hl : r.r8 + o.left + k = N) (s : St) (U : Upto W A m0 cl ct B b c p0 k r s) :
     Run (ent rel f d) W (Ended W cl ct b c N top p0 m0) (ent rel f d (.stop o)) s := by
   have r8 := U.R.r8
   have bt' := G.env.bnd (G.env.tok (A.tok + N) 8 (by omega) (by omega)) (by decide)
@@ -79,17 +79,17 @@ theorem ent_stop {k : Nat} (G : Ent.Given W A N top m0 b c p0 bk dir cl) (C : Co
     simp only [O.left] at hl
     show Run _ _ _ [.i (.arg .r15 (.p 7)), .i (.sub .r15 .r15 (.r .r8)), .jmp Lab.exit] s
     x1; rw [n]; x1
-    exact .jmp (ent_between G C I hk _ (U.st rfl) (by dsimp only; omega))
+    exact .jmp (ent_between G C I hk why _ (U.st rfl) (by dsimp only; omega))
   | e i =>
     simp only [O.left] at hl
     show Run _ _ _ [.i (.arg .r15 (.p 7)), .i (.sub .r15 .r15 (.r .r8)), .i (.sub .r15 .r15 (.i (8 - 2 * i.val))), .jmp Lab.exit] s
     x1; rw [n]; x1; x1
-    exact .jmp (ent_between G C I hk _ (U.st rfl) (by dsimp only; omega))
+    exact .jmp (ent_between G C I hk why _ (U.st rfl) (by dsimp only; omega))
   | o i =>
     simp only [O.left] at hl
     show Run _ _ _ [.i (.arg .r15 (.p 7)), .i (.sub .r15 .r15 (.r .r8)), .i (.sub .r15 .r15 (.i (7 - 2 * i.val))), .jmp Lab.exit] s
     x1; rw [n]; x1; x1
-    exact .jmp (ent_between G C I hk _ (U.st rfl) (by dsimp only; omega))
+    exact .jmp (ent_between G C I hk why _ (U.st rfl) (by dsimp only; omega))
 
 /-! ### One operation -/
 /-- A long match: it is refused if it copies from less than 32 back, or if it ends after `top`. -/
@@ -175,7 +175,7 @@ theorem ent_op {k : Nat} (G : Ent.Given W A N top m0 b c p0 bk dir cl) (T : Tabs
     (s : St) (U : Upto W A m0 cl ct B b c p0 k r s) : Run (ent rel f d) W (Ended W cl ct b c N top p0 m0) (ent rel f d (.op o)) s := by
   have E := G.env; have nx := G.next hk; have gd := G.good k hk; have ps := G.pos k; have la := G.lasts (Nat.le_of_lt hk); have cu := G.cur hk; have cD := G.after k
   have ld := Ent.litd_le b c (c.tok k).toNat (Ent.go b c 0 k p0)
-  have stop := fun r' (e : r'.r8 = r.r8) => ent_stop (f := f) (d := d) (r := r') (o := o) G C I (Nat.le_of_lt hk) (by rw [e]; exact hl)
+  have stop := fun r' (e : r'.r8 = r.r8) (y : top < (Ent.go b c 0 (k + 1) p0).len + 128) => ent_stop (f := f) (d := d) (r := r') (o := o) G C I (Nat.le_of_lt hk) (.inr y) (by rw [e]; exact hl)
   have lib := fun x => G.lib k hk x
   have v0 := V.tok 0 hi; have v1 := V.ll 0 hi; have v2 := V.sym 0 hi
   simp only [Nat.add_zero, tokf, llf, syf] at v0 v1 v2
@@ -200,15 +200,16 @@ theorem ent_op {k : Nat} (G : Ent.Given W A N top m0 b c p0 bk dir cl) (T : Tabs
   have g4' : s.g 4 + 96 = B + top := by rw [R.g]; exact Hd.g4
   have s10 : s.r10 = B + p.len := R.r10
   -- It stops where nothing of the operation was done but for literals after the output.
-  have halt : ∀ (r' u : St) (m : Nat → Byte), r'.r8 = r.r8 → Regs (W.at B) A r' p u → vw W cl ct m = vw W cl ct s.m → Still W m0 m → Ag m u.m (litv W cl ct B c p m) (B + p.len) W.hi (B + p.len) →
-      Run (ent rel f d) W (Ended W cl ct b c N top p0 m0) (ent rel f d (.stop o)) u := fun r' u m e R' em Km P => stop r' e u
+  have snoc : (Ent.go b c 0 (k + 1) p0).len = (Ent.adv b c t p).len := by rw [Ent.go_snoc, hp, ht]
+  have halt : top < (Ent.adv b c t p).len + 128 → ∀ (r' u : St) (m : Nat → Byte), r'.r8 = r.r8 → Regs (W.at B) A r' p u → vw W cl ct m = vw W cl ct s.m → Still W m0 m → Ag m u.m (litv W cl ct B c p m) (B + p.len) W.hi (B + p.len) →
+      Run (ent rel f d) W (Ended W cl ct b c N top p0 m0) (ent rel f d (.stop o)) u := fun y r' u m e R' em Km P => stop r' e (by rw [snoc]; exact y) u
     ⟨by rw [hp]; exact R', Km.ag E P (by omega) (Nat.le_refl _), O.same (vw_bad.trans ((E.bad P (by omega) (Nat.le_refl _)).trans (vw_bad.symm.trans (congrArg (bad (W.virt cl)) em))))
       fun i hi => (vw_same Li base cD P.same (.inl (by rw [hp] at hi; show 0 + i < _; omega))).trans (congrFun em _), by rw [hp]; exact rm⟩
   rw [ent_op_eq]
   x1
   have ⟨ax, cx, si, di, r10, r11, r12, f2, f3, dx, bx, r8, r9, f0, f1, f4, hg⟩ := R
   xj h
-  · exact halt r _ s.m rfl ⟨ax, cx, si, di, r10, r11, r12, f2, f3, dx, bx, r8, r9, f0, f1, f4, hg⟩ rfl K .start
+  · exact halt (by omega) r _ s.m rfl ⟨ax, cx, si, di, r10, r11, r12, f2, f3, dx, bx, r8, r9, f0, f1, f4, hg⟩ rfl K .start
   have h0 : p.len + 96 ≤ top := by omega
   have r1 := fits (p.len + 64) (by omega) (by omega)
   have bl := E.bnd (E.lit (A.lit + (Ent.go b c 0 N p0).lit) 64 (by omega) (Nat.le_refl _)) (by decide)
@@ -275,7 +276,7 @@ theorem ent_op {k : Nat} (G : Ent.Given W A N top m0 b c p0 bk dir cl) (T : Tabs
     rw [lg] at back d1 d2 d3
     dsimp only at back d1 d2 d3
     refine ent_litlong (r := { r with f0 := o.sh r.f0, f1 := o.sh r.f1 }) (top := top) (p := p) (m := u.m) E G.has (Hd.to rfl rfl) Ku (fun j hj => litv_far hj) (by omega) (by show _ ≤ (Ent.go b c 0 N p0).lit; omega) (by omega)
-      (by show _ < (Ent.go b c 0 N p0).esc; omega) (fun x => ?_) (fun w Rw Pw => halt _ w u.m (by exact rfl) Rw ev Ku Pw) (fun x w L => ?_) _
+      (by show _ < (Ent.go b c 0 N p0).esc; omega) (fun x => ?_) (fun x w Rw Pw => halt (by omega) _ w u.m (by exact rfl) Rw ev Ku Pw) (fun x w L => ?_) _
       ⟨ax', cx', si', di', r10', r11', r12', f2', f3', dx', bx', r8', r9', f0', f1', f4', hg'⟩ h13 hP1
     · have := fits (p.len + (c.esc p.esc).toNat + 64) (by omega) (by omega); omega
     · exact back w (.inr (by omega)) (L.R.pos (by simp [litd, lg])) L.r13 L.r14 (L.P.to (by omega))

@@ -10,7 +10,7 @@ again, with the machine code that Go links.
 Usage: gen_encode.py asm_amd64.s asm_arm64.s routines|GROUP"""
 import os,re,sys
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from asm import Amd64,Arm64,LOW,lines,parse
+from asm import Amd64,Arm64,LOW,lines,parse,simd_book
 
 # The levels, and the sizes that share a listing: `s` has a table with entries of 2 bytes, and `x` limits offsets, as its blocks can be
 # longer than a Copy3 can reach.
@@ -30,7 +30,8 @@ ROLES=[('h',re.compile(r'(\.shr \.q (\.\w+|\(\.g \d+\)) (?:\.\w+|\(\.g \d+\)) )(
   ('t',re.compile(r'(⟨\.\w+, (none|some \.\w+), )(\d{4,})(, 0,)'))]
 # avo's comment at the start of each routine, and a label in it that ends in the name of the copy.
 KIND={'emitLiteral':r'one_byte_(.*)','matchLen':r'matchlen_loopback_16_(.*)','emitRepeat':r'repeat_one_(.*)','emitCopy':r'two_byte_(?!offset_)(.*)'}
-# The two that are not routines in avo's comments: the comparison with a phrase, and what an entry would cost; and where they end.
+# The two that are not routines in avo's comments: the comparison with a phrase, and what an entry would cost; and where they end. The encoders of SIMD blocks have
+# both too: the comparison's shapes `d` and `e` and the cost's `d` are theirs.
 PHRASE={'phrase':r'dictb5_check_eq_\d+','cost':r'dictb5_cost_\d+'}
 # The routines, by avo's names, and their shapes with the first copy of each, which is the one printed.
 ROUTINES={'Lit':('emitLiteral',{'s':('encodeFastBlockAsm1K',0),'l':('encodeFastBlockAsm2MB',0),'b':('encodeBetterBlockAsm1K',0),'c':('encodeBetterBlockAsm512K',0),
@@ -38,12 +39,15 @@ ROUTINES={'Lit':('emitLiteral',{'s':('encodeFastBlockAsm1K',0),'l':('encodeFastB
   'LitEnd':('emitLiteral',{'s':('encodeFastBlockAsm1K',2),'l':('encodeFastBlockAsm2MB',2),'b':('encodeBetterBlockAsm1K',2),'c':('encodeBetterBlockAsm512K',2),'d':('encodeFastBlockDictBAsm1K',2),'e':('encodeBlockDictA5Asm2MB',3)}),
   'MatchLen':('matchLen',{'s':('encodeFastBlockAsm1K',0)}),'Rep':('emitRepeat',{'s':('encodeFastBlockAsm1K',0)}),
   'Copy':('emitCopy',{'s':('encodeFastBlockAsm1K',0),'l':('encodeFastBlockAsm2MB',0),'b':('encodeBetterBlockAsm1K',0),'c':('encodeBetterBlockAsm512K',0),'d':('encodeBetterBlockDictA5Asm2MB',0)}),
-  'Phrase':('phrase',{'a':('encodeBlockDictA5Asm64K',0),'b':('encodeBlockDictA5Asm64K',3),'c':('encodeBetterBlockDictA5Asm64K',0)}),
-  'Cost':('cost',{'a':('encodeBlockDictA5Asm64K',0),'b':('encodeBetterBlockDictA5Asm64K',0),'c':('encodeBetterBlockDictA5Asm64K',1)})}
+  'Phrase':('phrase',{'a':('encodeBlockDictA5Asm64K',0),'b':('encodeBlockDictA5Asm64K',3),'c':('encodeBetterBlockDictA5Asm64K',0),
+    'd':('encodeBlockSIMDPhrasesAsm',0),'e':('encodeBetterBlockSIMDPhrasesAsm',0)}),
+  'Cost':('cost',{'a':('encodeBlockDictA5Asm64K',0),'b':('encodeBetterBlockDictA5Asm64K',0),'c':('encodeBetterBlockDictA5Asm64K',1),
+    'd':('encodeBlockSIMDPhrasesAsm',0)})}
 # What the registers of these are called, in the order in which each shape first has them, so that one proof goes through all shapes. They also use slots.
 NAMES={('Phrase','amd64'):'cx g12 r8 r9 r10 si bx r11',('Phrase','arm64','a'):'f0 f1 r8 r9 r10 cx t2 si bx r11 t1',('Phrase','arm64','b'):'cx f1 r8 r9 r10 t2 si bx r11 t1',
-  ('Phrase','arm64','c'):'f1 r8 r9 r10 cx t2 si bx r11 t1',('Cost','amd64'):'cx g12 r8 di r9',('Cost','arm64','a'):'r8 di r9 f1 f4',('Cost','arm64','b'):'f0 f1 r8 di r9 f4',
-  ('Cost','arm64','c'):'r8 di r9 f1'}
+  ('Phrase','arm64','c'):'f1 r8 r9 r10 cx t2 si bx r11 t1',('Phrase','amd64','d'):'r9 g12 r8 r10 cx si bx r11',('Phrase','amd64','e'):'r9 g12 r8 r10 cx si bx t1 r11',
+  ('Phrase','arm64','d'):'r9 f1 r8 r10 cx t2 si bx r11 t1',('Phrase','arm64','e'):'r9 f1 r8 r10 cx t2 si bx f0 r11 t1',('Cost','amd64'):'cx g12 r8 di r9',('Cost','arm64','a'):'r8 di r9 f1 f4',('Cost','arm64','b'):'f0 f1 r8 di r9 f4',
+  ('Cost','arm64','c'):'r8 di r9 f1',('Cost','arm64','d'):'f0 f1 r8 di r9'}
 REGS='ax bx cx dx si di r8 r9 r10 r11 r12 r13 r14 r15 bp t1 t2 f0 f1 f2 f3 f4'.split()
 REG=re.compile(r'(?<![\w.])\.('+'|'.join(REGS)+r')\b')
 SLOT=re.compile(r'\(\.g (\d+)\)|'+REG.pattern)
@@ -52,9 +56,9 @@ def reg(x): return f'(.g {x[1:]})' if x[0]=='g' else '.'+x
 
 class Fn:
     def __init__(s,arch,path,fn):
-        A=dict(amd64=Amd64,arm64=Arm64)[arch]()
+        simd='SIMD' in fn; A=simd_book(arch,fn) if simd else dict(amd64=Amd64,arm64=Arm64)[arch]()
         if arch=='arm64' and (m:=re.fullmatch(r'encode(Better)?Block(Dict[AB]5)Asm\w*',fn)): A.slot=LOW[(m[1] or '')+m[2]]
-        B,s.order=parse(path,fn,KIND); s.B={l:lines(A,b) for l,b in B.items()}; n=0; s.args={}
+        B,s.order=parse(path,fn,() if simd else KIND,{'entry':'book'} if simd else {}); s.B={l:lines(A,b) for l,b in B.items()}; n=0; s.args={}
         for l in list(s.order):   # the comparison with a phrase starts inside a block, where its number is made
             k=next((i for i,x in enumerate(s.B[l]) if x.startswith('.i (.avx2 (.xorl')),None)
             if k is not None:
@@ -173,7 +177,7 @@ def routine(FF,name,sh):
     return T
 def canon(T,B,name,a,sh=None):
     """The routine `T` with its registers named as in the first shape, `B`: by the blocks that both have, or for a copy by what is in them."""
-    if N:=NAMES.get((name,a)) or NAMES.get((name,a,sh)):
+    if N:=NAMES.get((name,a,sh)) or NAMES.get((name,a)):
         used=[]; [used.append(x) for l in T[0] for q in T[2][l] for x in regs(q) if x not in used]; to=dict(zip(used,N.split(),strict=True))
         return T[0],T[1],{l:[SLOT.sub(lambda m:reg(to[regs(m[0])[0]]),q) for q in b] for l,b in T[2].items()}
     ren={}

@@ -219,12 +219,12 @@ theorem ebatches_ok (B : Eall W A N top m0 b c p0 bk dir nr lim f d) : ∀ (x k 
     | true =>
       subst hd
       simp only [ite_true]
-      exact .jmp (eend_at B (k := k + n) (by omega) f3 (by dsimp only; omega) Rv.di Rv.dx (by simpa using Rv.si rfl) Kv ov rv)
+      exact .jmp (eend_at B (k := k + n) (by omega) (.inl (by omega)) f3 (by dsimp only; omega) Rv.di Rv.dx (by simpa using Rv.si rfl) Kv ov rv)
     | false =>
       subst hd
       simp only [Bool.false_eq_true, ite_false]
       z1
-      refine .jmp (eend_at B (k := k + n) (by omega) f3 (by dsimp only; omega) Rv.di Rv.dx ?_ Kv ov rv)
+      refine .jmp (eend_at B (k := k + n) (by omega) (.inl (by omega)) f3 (by dsimp only; omega) Rv.di Rv.dx ?_ Kv ov rv)
       have l0 := Rv.sl.last 0 (by decide)
       dsimp only at l0
       rw [go_at] at l0
@@ -267,7 +267,7 @@ theorem erun (B : Eall W A N top m0 b c p0 bk dir nr lim f d) (z : p0.ll = 0 ∧
   x1; x1; xj h
   · rw [(code_entryE rel f d).2]
     x1
-    refine .ret ⟨fun _ _ _ => by dsimp only; rw [hm], Nat.zero_le _, .inr (by show W.lo + p0.len ≤ _; omega), fun out h => .inl ?_⟩
+    refine .ret ⟨fun _ _ _ => by dsimp only; rw [hm], Nat.zero_le _, .inr (by show W.lo + p0.len ≤ _; omega), .inr (.inl (by dsimp only; omega)), fun out h => .inl ?_⟩
     dsimp only
     rw [hm]
     exact ⟨rfl, st1, st2, st3, out, rfl, h⟩

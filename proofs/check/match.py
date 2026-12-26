@@ -90,7 +90,7 @@ class Amd64:
         u=sorted({r for b in B.values() for k,r in b if k=='i'}|{r.split(' ',1)[1] for b in B.values() for k,r in b if k=='rip'})
         d=[t for _,t in s.dis(assemble(s.gas,s.objdump,'.intel_syntax noprefix\n'+''.join(x+'\n' for x in u))) if t]; assert len(d)==len(u),(len(d),len(u))
         s.X=dict(zip(u,map(s.clean,d)))
-    def nop(s,a): c=s.clean(s.M[a]) if a in s.M else ''; return bool(re.match(r'nop|cs nopw|data16',c)) or c=='xchg %ax,%ax'
+    def nop(s,a): c=s.clean(s.M[a]) if a in s.M else ''; return bool(re.fullmatch(r'(data16 )*(cs )?nop[wl]?( [^ ]+)?|xchg %ax,%ax',c))
     def seq(s,a,W,what):
         for w in W:
             if s.clean(s.M[a])!=w: raise Mismatch(what,hex(a),s.M[a],w)
@@ -129,6 +129,8 @@ class Amd64:
         return False
     def ins(s,a,k,r):
         t=s.M[a]
+        # The theorems don't say that BP is kept. Go saves and restores it in a function with a frame, so one without may not touch it.
+        if not s.frame and re.search(r'%[re]?bpl?\b|\bleave|\benter',t): raise Mismatch('BP in a function without a frame',hex(a),t)
         if k!='i' or not s.same(s.X[r],s.clean(t)): raise Mismatch(hex(a),t,r)
         s.used.add(a); return s.nx(a)
     def jcc(s,a,c):

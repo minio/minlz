@@ -25,7 +25,7 @@ structure Looked (d : Bool) (q : EPar) (a : Nat → Byte) : Prop where
 /-- The number of the operation has no part in it. -/
 theorem Looked.at {d : Bool} {q : EPar} {a : Nat → Byte} {i : Nat} (h : Looked d q a) : Looked d { q with i := i } a := ⟨h.off, h.desc, h.lit, h.mat, h.tok, h.last⟩
 /-- The slots, the constants, and the arrays, for the next batch and for all operations of this one. -/
-structure Slot (d : Bool) (q : EPar) (f0 f3 f4 : Nat) (g : Fin 16 → Nat) (zs : Zs) : Prop where
+structure Slot (d : Bool) (q : EPar) (f0 f3 f4 : Nat) (g : Fin 26 → Nat) (zs : Zs) : Prop where
   f0 : f0 = q.A.esc + (Ent.go q.b q.c q.k q.n q.p).esc
   f3 : f3 = q.W.tlo
   f4 : f4 = q.A.tok + q.N
@@ -41,7 +41,7 @@ structure Slot (d : Bool) (q : EPar) (f0 f3 f4 : Nat) (g : Fin 16 → Nat) (zs :
   last : ∀ i, i < 16 → el 32 (zs.z 0) i = BitVec.ofNat 32 (Ent.go q.b q.c q.k q.n q.p).last
   arr : Looked d q zs.a
 /-- The registers that all parts of an operation keep, `L` literals being read, `D` bytes written, and `S` the last offset in loops for differences. `bo` is how far the phrase book is from `dst`. -/
-structure Eg (d : Bool) (q : EPar) (L D S : Nat) (ax bx cx dx di x bo si f0 f3 f4 : Nat) (g : Fin 16 → Nat) (zs : Zs) : Prop where
+structure Eg (d : Bool) (q : EPar) (L D S : Nat) (ax bx cx dx di x bo si f0 f3 f4 : Nat) (g : Fin 26 → Nat) (zs : Zs) : Prop where
   ax : ax = q.n
   bx : bx = q.A.tok + q.k
   cx : cx = q.W.lo
@@ -56,7 +56,7 @@ structure Eg (d : Bool) (q : EPar) (L D S : Nat) (ax bx cx dx di x bo si f0 f3 f
 @[reducible] def eB : Bool → R | false => .r9 | true => .r10
 @[reducible] def EgS (d : Bool) (q : EPar) (L D S : Nat) (s : St) : Prop := Eg d q L D S s.ax s.bx s.cx s.dx s.di (s.get (eX d)) (s.get (eB d)) s.si s.f0 s.f3 s.f4 s.g s.zs
 section
-variable {d : Bool} {q : EPar} {L D S ax bx cx dx di x bo si f0 f3 f4 : Nat} {g : Fin 16 → Nat} {zs : Zs}
+variable {d : Bool} {q : EPar} {L D S ax bx cx dx di x bo si f0 f3 f4 : Nat} {g : Fin 26 → Nat} {zs : Zs}
 theorem Slot.zr (h : Slot d q f0 f3 f4 g zs) {r : Fin 32} {y : BitVec 512} (hr : r = 13 ∨ r = 14) : Slot d q f0 f3 f4 g (zs.setz r y) :=
   { h with const := h.const.setz (by rcases hr with rfl | rfl <;> exact ⟨by decide, fun h => by cases h⟩), last := fun i hi => by rw [setz_ne (by rcases hr with rfl | rfl <;> decide)]; exact h.last i hi }
 theorem Eg.z13 (h : Eg d q L D S ax bx cx dx di x bo si f0 f3 f4 g zs) {y : BitVec 512} : Eg d q L D S ax bx cx dx di x bo si f0 f3 f4 g (zs.setz 13 y) := { h with sl := h.sl.zr (.inl rfl) }
@@ -319,7 +319,7 @@ end
 
 /-! ### Many literals -/
 theorem elitlong_ok (O : Enow q F top f d cl e t) (K : Kept q.W q.m0 m) (hx : x = (litLen q.c t e).1) (x64 : 64 < x) (B : LitE f d q e m x o t 64 s) (si : d = true → s.si = e.last)
-    (gs : ∀ u, EgS d q e.lit e.len e.last u → Ag m u.m (lit q.W q.c e m) (q.W.lo + e.len) q.W.hi (q.W.lo + e.len) → Asm.Run (ent rel f d) q.W Q (ent rel f d (cq cl .stop)) u)
+    (gs : top < e.len + x + 64 → ∀ u, EgS d q e.lit e.len e.last u → Ag m u.m (lit q.W q.c e m) (q.W.lo + e.len) q.W.hi (q.W.lo + e.len) → Asm.Run (ent rel f d) q.W Q (ent rel f d (cq cl .stop)) u)
     (g : ∀ u, e.len + x + 64 ≤ top → LitE f d q e m x o t x u → Asm.Run (ent rel f d) q.W Q (ent rel f d (cq cl .litback)) u) : Asm.Run (ent rel f d) q.W Q (ent rel f d (cq cl .litlong)) s := by
   have E := O.E; have ls := O.lits; have etop := E.top; have rm := E.room; have tb := O.tb; have lim := O.lim; have rm' := O.room
   have lF : (Ent.cap q.W F).lit = F.lit := rfl
@@ -347,7 +347,7 @@ theorem elitlong_ok (O : Enow q F top f d cl e t) (K : Kept q.W q.m0 m) (hx : x 
   cases f <;> cases d <;>
   · rne
     x1; x1; xj h
-    · exact gs _ (R.to R.dx R.di (by first | exact si | (intro h; cases h; done))) P.1
+    · exact gs (by omega) _ (R.to R.dx R.di (by first | exact si | (intro h; cases h; done))) P.1
     · have L := L (by omega) (ft (by omega) (by omega))
       xs
       exact .jmp (L ((x - 1) / 64) 0 _ (by omega) (by omega) ⟨⟨R.to R.dx R.di (fun _ => rfl), lr, or, by first | exact mr | (intro h; cases h; done), P⟩, by oge, by oge, by oge⟩)

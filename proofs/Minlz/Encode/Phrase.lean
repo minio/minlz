@@ -1,4 +1,5 @@
 import Minlz.Encode.Routines
+import Minlz.Spare
 import Minlz.Bits
 /-! Whether an entry of the phrase book is what comes next in the source. The hash table only proposes a number. The routine compares all bytes, so that no
 number that the table may hold makes an encoder wrong. -/
@@ -38,12 +39,17 @@ theorem shl_eq {m : Nat → Byte} {A B A' B' n e : Nat} (h : (le m A 8 ^^^ le m 
 namespace Phrase
 variable {v : Sh} {a : Arch} {d k : Nat} {W : World} {P : St → Prop} {K : Nat → List Byte}
 /-- Where the number comes in, still inverted, and where it goes out. -/
-@[reducible] def raw : Sh → Arch → R | _, .amd64 => .cx | .a, .arm64 => .f0 | .b, .arm64 => .cx | .c, .arm64 => .f1
+@[reducible] def raw : Sh → Arch → R | .d, _ | .e, _ => .r9 | _, .amd64 => .cx | .a, .arm64 => .f0 | .b, .arm64 => .cx | .c, .arm64 => .f1
 @[reducible] def num : Arch → R | .amd64 => .g 12 | .arm64 => .f1
+/-- What has the address in the source, if more than 8 bytes are compared. In the shape `d` this is the register that had the position. -/
+@[reducible] def ptr : Sh → Arch → R | .d, _ => .bx | .e, .amd64 => .t1 | .e, .arm64 => .f0 | _, _ => .cx
+/-- The encoders of SIMD blocks, with the shapes `d` and `e`, have the source's length in another place. -/
+def Len (W : World) : Sh → Prop | .d | .e => W.args 2 = W.shi - W.slo | _ => True
 /-- What the routine leaves alone. -/
 @[reducible] def keep (v : Sh) (a : Arch) : List R :=
-  [.ax, .bx, .dx, .si, .di, .r12, .r13, .r14, .r15, .bp, .f2, .f3, .f4, .g 0, .g 1, .g 2, .g 3, .g 4, .g 5, .g 6, .g 7, .g 8, .g 9, .g 10, .g 11, .g 13] ++
-  match v, a with | _, .amd64 => [.f0, .f1] | .a, .arm64 => [] | _, .arm64 => [.f0]
+  [.ax, .dx, .si, .di, .r12, .r13, .r14, .r15, .bp, .f2, .f3, .f4, .g 0, .g 1, .g 2, .g 3, .g 4, .g 5, .g 6, .g 7, .g 8, .g 9, .g 10, .g 11, .g 13] ++
+  match v, a with
+  | .d, .amd64 => [.f0, .f1] | .d, .arm64 => [.f0] | _, .amd64 => [.bx, .f0, .f1] | .a, .arm64 | .e, .arm64 => [.bx] | _, .arm64 => [.bx, .f0]
 /-- What it says at its two ends. -/
 structure Ends (P : St → Prop) (W : World) (K : Nat → List Byte) (v : Sh) (a : Arch) (e : Nat) (s : St) : Prop where
   none : ∀ t, Same (keep v a) s t → t.m = s.m → P { t with rt := 0 }
@@ -67,7 +73,7 @@ theorem eq_ok {e} {s t : St} (E : Ends P W K v a e s) (h : Same (keep v a) s t) 
 /-- Of the entry's `n` bytes at `O`, the first `r11` agree with the source, and more than 8 are left. -/
 theorem loop {e n O} {s0 : St} (E : Ends P W K v a e s0) (he : e < 65536) (hl : (K e).length = n) (n0 : 8 < n) (n1 : n ≤ 64) (hO : O + 64 < 281474976710656) (hb : Rds W O 64)
     (hs : Rds W (W.slo + s0.bx) n) (fit : W.slo + s0.bx + n ≤ W.shi) (st : W.shi < 281474976710656) (hK : ∀ j (h : j < (K e).length), s0.m (O + j) = (K e)[j]) :
-    ∀ s : St, Same (keep v a) s0 s → s.m = s0.m → s.get (num a) = e → s.cx = W.slo + s0.bx → s.r9 = O → s.r10 = n → s.r11 + 8 < n →
+    ∀ s : St, Same (keep v a) s0 s → s.m = s0.m → s.get (num a) = e → s.get (ptr v a) = W.slo + s0.bx → s.r9 = O → s.r10 = n → s.r11 + 8 < n →
       (∀ i, i < s.r11 → s0.m (W.slo + s0.bx + i) = s0.m (O + i)) → Run (code d k v a) W P (code d k v a .loop) s := by
   intro s; generalize hj : n - s.r11 = j
   induction j using Nat.strongRecOn generalizing s with
@@ -75,14 +81,15 @@ theorem loop {e n O} {s0 : St} (E : Ends P W K v a e s0) (he : e < 65536) (hl : 
   intro h m hn c9 c1 c2 c3 g
   have hd := hb
   have b := fun x => le_lt s.m x 8
-  have x1 := b (s.cx + s.r11); have x2 := b (s.r9 + s.r11); have x3 := b (s.cx + s.r10 - 8); have x4 := b (s.r9 + s.r10 - 8)
-  have step : ∀ x, x + 8 ≤ n → le s.m (s.cx + x) 8 = le s.m (s.r9 + x) 8 → ∀ i, i < 8 → s0.m (W.slo + s0.bx + (x + i)) = s0.m (O + (x + i)) := by
+  have x1 := b (s.get (ptr v a) + s.r11); have x2 := b (s.r9 + s.r11); have x3 := b (s.get (ptr v a) + s.r10 - 8); have x4 := b (s.r9 + s.r10 - 8)
+  have step : ∀ x, x + 8 ≤ n → le s.m (s.get (ptr v a) + x) 8 = le s.m (s.r9 + x) 8 → ∀ i, i < 8 → s0.m (W.slo + s0.bx + (x + i)) = s0.m (O + (x + i)) := by
     intro x _ q i hi
     have := le_bytes q i hi
     rw [m, c9, c1] at this
     rw [← Nat.add_assoc, ← Nat.add_assoc]; exact this
   cases v <;> cases a <;>
-  · uc; xp; xj c
+  · dsimp only [ptr, St.get] at c9 x1 x3 step
+    uc; xp; xj c
     · exact none_ok E (h.trans (by same)) m
     have g' : ∀ i, i < s.r11 + 8 → s0.m (W.slo + s0.bx + i) = s0.m (O + i) := by
       intro i hi
@@ -103,7 +110,7 @@ theorem loop {e n O} {s0 : St} (E : Ends P W K v a e s0) (he : e < 65536) (hl : 
 
 /-- **The comparison.** At the end `eq`, the entry whose number is in `num` is what the source has at `bx`. At the end `none`, nothing is claimed. -/
 theorem run (v : Sh) (a : Arch) (s : St) (B : Book W s.m K (W.args d) (W.args k)) (hsi : s.si = W.slo) (st : W.shi < 281474976710656) (hp : W.slo + s.bx + 8 ≤ W.shi)
-    (hr : s.get (raw v a) < 65536) (E : Ends P W K v a (s.get (raw v a) ^^^ 65535) s) : Run (code d k v a) W P (code d k v a .start) s := by
+    (hr : s.get (raw v a) < 65536) (ln : Len W v) (E : Ends P W K v a (s.get (raw v a) ^^^ 65535) s) : Run (code d k v a) W P (code d k v a .start) s := by
   have he : s.get (raw v a) ^^^ 65535 < 65536 := Nat.xor_lt_two_pow (n := 16) hr (by decide)
   obtain ⟨hd, t1, ent⟩ := B
   obtain ⟨o, e1, e2, e3, ⟨hb, t2⟩, e5⟩ := ent _ he
@@ -116,6 +123,7 @@ theorem run (v : Sh) (a : Arch) (s : St) (B : Book W s.m K (W.args d) (W.args k)
   have b1 := le_lt s.m (W.slo + s.bx) 8; have b2 := le_lt s.m (W.args k + o) 8
   cases v <;> cases a <;>
   · dsimp only [raw, St.get] at mr hq
+    dsimp only [Len] at ln
     uc
     refine Run.i trivial ?_
     run_next; dsimp only [Y.next, St.set, St.get, St.fl]; rw [mr, ← hq]
@@ -125,10 +133,43 @@ theorem run (v : Sh) (a : Arch) (s : St) (B : Book W s.m K (W.args d) (W.args k)
     · uc; xp; xj c2
       · exact none_ok E (by same) rfl
       xp
-      refine .jmp (loop E he hn.symm (by omega) e2 (by omega) hb (fun x k h1 h2 => .inr (.inl (by omega))) (by omega) st e5 _ (by same) rfl rfl (by om) (by om) (by om) (by om) ?_)
+      refine .jmp (loop E he hn.symm (by omega) e2 (by omega) hb (fun x k h1 h2 => .inr (.inl (by omega))) (by omega) st e5 _ (by same) rfl rfl (by dsimp only [ptr, St.get]; om) (by om) (by om) (by om) ?_)
       intro i hi; exact absurd hi (Nat.not_lt_zero i)
     xp; xj c2
     · exact none_ok E (by same) rfl
     have z := shl_eq (n := n) (A' := W.args k + o) (B' := W.slo + s.bx) c2 (by omega) (by omega) (by omega) (by omega)
     exact .jmp (eq_ok E (by same) rfl rfl ⟨he, by om, by om, by om, fun j hj => (z j (by omega)).symm.trans (e5 j hj)⟩)
+
+/-- The slots that it leaves alone. On amd64, it keeps a number in one. -/
+@[reducible] def spare : Arch → R → Bool | .amd64, .g n => n != 12 | .arm64, .g _ => true | _, _ => false
+theorem spares (v : Sh) (a : Arch) : ∀ l, (code d k v a l).all (Ln.spares (spare a)) = true := by cases v <;> cases a <;> spares
+/-- A copy of the routine in an encoder. -/
+theorem uses {L : Type} {co : L → List (Ln L)} {ρ : Ren} {Q : St → Prop} {f : Lab → L} (C : Emb2 (code d k v a) co f ρ ends) (s : St) (B : Book W s.m K (W.args d) (W.args k))
+    (hS : s.get (ρ.to .si) = W.slo) (st : W.shi < 281474976710656) (hp : W.slo + s.get (ρ.to .bx) + 8 ≤ W.shi) (hr : s.get (ρ.to (raw v a)) < 65536) (ln : Len W v)
+    (none : ∀ u : St, Same ((keep v a).map ρ.to) s u → u.m = s.m → (∀ n, (a = .amd64 → n ≠ 12) → u.get (ρ.to (.g n)) = s.get (ρ.to (.g n))) → Run co W Q (co (f .none)) u)
+    (eq : ∀ u : St, Same ((keep v a).map ρ.to) s u → u.m = s.m → (∀ n, (a = .amd64 → n ≠ 12) → u.get (ρ.to (.g n)) = s.get (ρ.to (.g n))) → Found W s.m K (s.get (ρ.to .bx)) (u.get (ρ.to (num a))) (u.get (ρ.to .r10)) → Run co W Q (co (f .eq)) u) :
+    Run co W Q (co (f .start)) s := by
+  have R : Run (code d k v a) W (fun v' => Same (keep v a) (s.ren ρ.to) v' ∧ v'.m = s.m ∧
+      (v'.rt = 0 ∨ v'.rt = 1 ∧ Found W s.m K (s.get (ρ.to .bx)) (v'.get (num a)) (v'.get .r10))) (code d k v a .start) (s.ren ρ.to) :=
+    run v a _ B (by rw [← hS, ← get_ren]) st (by rw [← get_ren] at hp; exact hp) (by rw [get_ren]; exact hr) ln
+      ⟨fun t h m => ⟨Same.rt.mpr h, m, .inl rfl⟩, fun t h m n g => ⟨Same.rt.mpr h, m, .inr ⟨rfl, by
+        have e : ∀ r, ({ t with rt := 1 } : St).get r = t.get r := fun r => get_m t t.m 1 r
+        rw [e, e, n, ← get_ren]; exact g⟩⟩⟩
+  refine C.call .start rfl s (R.spare (spare a) (spares v a) _ (spares v a _) fun _ _ => rfl) ?_
+  · intro l n hl u ⟨⟨h, m, r⟩, sl⟩
+    have e : ∀ r, ({ u.ren ρ.to with rt := n } : St).get r = u.get (ρ.to r) := fun r => (get_m (u.ren ρ.to) u.m n r).trans (get_ren _ _ _)
+    have sl' : ∀ n, (a = .amd64 → n ≠ 12) → u.get (ρ.to (.g n)) = s.get (ρ.to (.g n)) := fun n hn => by
+      have := sl (.g n) (by cases a <;> simp [spare] at hn ⊢ <;> exact hn); rwa [e, get_ren] at this
+    cases l <;> cases hl
+    · exact none u (Same.rt.mp h).ren m sl'
+    · obtain r | ⟨_, g⟩ := r
+      · cases r
+      rw [e, e] at g
+      exact eq u (Same.rt.mp h).ren m sl' g
+theorem use {L : Type} {co : L → List (Ln L)} {ρ : Ren} {Q : St → Prop} {f : Lab → L} (C : Emb2 (code d k v a) co f ρ ends) (s : St) (B : Book W s.m K (W.args d) (W.args k))
+    (hS : s.get (ρ.to .si) = W.slo) (st : W.shi < 281474976710656) (hp : W.slo + s.get (ρ.to .bx) + 8 ≤ W.shi) (hr : s.get (ρ.to (raw v a)) < 65536) (ln : Len W v)
+    (none : ∀ u : St, Same ((keep v a).map ρ.to) s u → u.m = s.m → Run co W Q (co (f .none)) u)
+    (eq : ∀ u : St, Same ((keep v a).map ρ.to) s u → u.m = s.m → Found W s.m K (s.get (ρ.to .bx)) (u.get (ρ.to (num a))) (u.get (ρ.to .r10)) → Run co W Q (co (f .eq)) u) :
+    Run co W Q (co (f .start)) s :=
+  uses C s B hS st hp hr ln (fun u h m _ => none u h m) fun u h m _ g => eq u h m g
 end Minlz.Encode.Phrase

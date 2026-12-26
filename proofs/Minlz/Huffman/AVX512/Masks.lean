@@ -7,6 +7,8 @@ open _root_.Minlz.AMD64 (el els el_els els_bit el_vec)
 set_option linter.unusedSimpArgs false
 variable {W : World} {A : Adrs} {P : Prog} {ops : List Op} {k : Nat} {m0 m : Nat → Byte} {Q : St → Prop} {o : Op}
 
+/-- Bit `b` of byte `i`. -/
+theorem el_bit {x : BitVec 512} {i b : Nat} (h : b < 8) : (el 8 x i).getLsbD b = x.getLsbD (8 * i + b) := by rw [el, BitVec.getLsbD_extractLsb', decide_eq_true h, Bool.true_and]
 /-! ### Masks -/
 theorem mask_bit {w i : Nat} : (BitVec.ofNat 64 w).getLsbD i = true ↔ i < 64 ∧ w / 2 ^ i % 2 = 1 := by
   rw [BitVec.getLsbD_ofNat, ← Nat.toNat_testBit]; cases w.testBit i <;> simp

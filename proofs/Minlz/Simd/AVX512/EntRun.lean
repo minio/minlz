@@ -12,7 +12,7 @@ variable {W : World} {A : Adrs} {N top bk dir nr lim k n i : Nat} {m0 m : Nat �
 section
 variable {q : EPar} {F : Pos} {Q : St → Prop} {e : Pos} {t : Nat}
 theorem eop_ok (O : Enow q F top f d cl e t) (K : Kept q.W q.m0 s.m) (R : EgS d q e.lit e.len e.last s)
-    (gs : ∀ u, EgS d q e.lit e.len e.last u → (∀ i, ¬ (q.W.lo + e.len ≤ i ∧ i < q.W.hi) → u.m i = s.m i) → Asm.Run (ent rel f d) q.W Q (ent rel f d (cq cl .stop)) u)
+    (gs : top < (Ent.adv q.b q.c t e).len + 128 → ∀ u, EgS d q e.lit e.len e.last u → (∀ i, ¬ (q.W.lo + e.len ≤ i ∧ i < q.W.hi) → u.m i = s.m i) → Asm.Run (ent rel f d) q.W Q (ent rel f d (cq cl .stop)) u)
     (gp : ∀ u : St, top < (Ent.adv q.b q.c t e).len → u.f3 = q.W.tlo → u.bx = q.A.tok + q.k → Kept q.W q.m0 u.m → Asm.Run (ent rel f d) q.W Q (ent rel f d .past) u)
     (g : ∀ v, EgS d { q with i := q.i + 1 } (Ent.adv q.b q.c t e).lit (Ent.adv q.b q.c t e).len (Ent.adv q.b q.c t e).last v → Kept q.W q.m0 v.m → Ent.Opd q.W q.b q.c t e s.m v.m → (Ent.adv q.b q.c t e).len ≤ q.W.hi - q.W.lo →
       Asm.Run (ent rel f d) q.W Q (ent rel f d (if q.i + 1 < q.n then cq cl .loop else .bend)) v) : Asm.Run (ent rel f d) q.W Q (headE f d cl) s := by
@@ -48,7 +48,7 @@ theorem eop_ok (O : Enow q F top f d cl e t) (K : Kept q.W q.m0 s.m) (R : EgS d 
       refine g u ?_ (K1.trans (M.kept (by omega) (Nat.le_refl _))) (Ent.Opd.entry ht L1 B1 (E.bad M (by omega) (Nat.le_refl _)) (fun i hi => M.same _ (by omega)) fun j hj => ?_) (by omega)
       · rw [l0, show (Ent.adv q.b q.c t e).lit = e.lit + (litLen q.c t e).1 by rw [ad]]; exact Ru
       · rw [M.new _ (by omega) (by omega)]; congr 1; omega
-  exact ehead_ok O K (fun u x64 B si => elitlong_ok O K rfl x64 B si (fun u R A => gs u R A.same) back) (fun u x64 B => back u (by omega) B) R
+  exact ehead_ok O K (fun u x64 B si => elitlong_ok O K rfl x64 B si (fun h u R A => gs (by have := (Ent.litd_le q.b q.c t e).len; dsimp only [litd] at this; omega) u R A.same) back) (fun u x64 B => back u (by omega) B) R
 end
 
 /-! ### All of a call -/
@@ -152,7 +152,7 @@ theorem eend_ok (hk : k ≤ N) (f3 : s.f3 = W.tlo) (bx : s.bx = A.tok + k)
     rw [show s.bx - A.tok = k by omega]
     exact g _ (by first | rfl | (nw; omega) | omega)
 /-- It ends where operation `k` begins. -/
-theorem eend_at (hk : k ≤ N) (f3 : s.f3 = W.tlo) (bx : s.bx = A.tok + k) (di : s.di = (Ent.go b c 0 k p0).len) (dx : s.dx = A.lit + (Ent.go b c 0 k p0).lit)
+theorem eend_at (hk : k ≤ N) (why : k = N ∨ top < (Ent.go b c 0 (k + 1) p0).len + 128) (f3 : s.f3 = W.tlo) (bx : s.bx = A.tok + k) (di : s.di = (Ent.go b c 0 k p0).len) (dx : s.dx = A.lit + (Ent.go b c 0 k p0).lit)
     (si : (if d then s.si else le s.zs.a 1160 4) = (Ent.go b c 0 k p0).last) (K : Kept W m0 s.m) (o : Ent.Opds W b c k p0 m0 s.m) (room : (Ent.go b c 0 k p0).len ≤ W.hi - W.lo) :
     Asm.Run (ent rel f d) W (Epost W N top m0 b c p0) (ent rel f d .end) s := by
   have E := B.G.env; have etop := E.top; have rm := E.room
@@ -160,7 +160,7 @@ theorem eend_at (hk : k ≤ N) (f3 : s.f3 = W.tlo) (bx : s.bx = A.tok + k) (di :
   have bl := E.bnd (E.lit (A.lit + (Ent.go b c 0 N p0).lit) 64 (by omega) (Nat.le_refl _)) (by decide)
   refine eend_ok B hk f3 bx fun y hy => ?_
   rw [si, di, show y = (Ent.go b c 0 k p0).lit by omega]
-  exact o.fin rfl hk E.st E.apart (by omega) ⟨by omega, by omega, la.1⟩ K rfl
+  exact o.fin rfl hk E.st E.apart (by omega) ⟨by omega, by omega, la.1⟩ K why rfl
 /-- It reports an error because operation `j` ends after `top`. -/
 theorem epast_ok {j : Nat} (hk : k ≤ N) (hj : j < N) (h : top < (Ent.go b c 0 (j + 1) p0).len) (f3 : s.f3 = W.tlo) (bx : s.bx = A.tok + k) (K : Kept W m0 s.m) :
     Asm.Run (ent rel f d) W (Epost W N top m0 b c p0) (ent rel f d .past) s := by
@@ -171,7 +171,7 @@ theorem epast_ok {j : Nat} (hk : k ≤ N) (hj : j < N) (h : top < (Ent.go b c 0 
   · simp only [put]; rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]; exact K a x y
   · simp only [put]; rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
 /-- It stops before operation `i` of a batch. -/
-theorem estop_ok (hi : i < n) (hk : k + n ≤ N) (n64 : n ≤ 64) (R : EgS d (bat0 W A N m0 b c p0 bk dir nr lim k n i) (Ent.go b c 0 (k + i) p0).lit (Ent.go b c 0 (k + i) p0).len (Ent.go b c 0 (k + i) p0).last s) (K : Kept W m0 s.m)
+theorem estop_ok (hi : i < n) (hk : k + n ≤ N) (why : k + i = N ∨ top < (Ent.go b c 0 (k + i + 1) p0).len + 128) (n64 : n ≤ 64) (R : EgS d (bat0 W A N m0 b c p0 bk dir nr lim k n i) (Ent.go b c 0 (k + i) p0).lit (Ent.go b c 0 (k + i) p0).len (Ent.go b c 0 (k + i) p0).last s) (K : Kept W m0 s.m)
     (o : Ent.Opds W b c (k + i) p0 m0 s.m) (room : (Ent.go b c 0 (k + i) p0).len ≤ W.hi - W.lo) : Asm.Run (ent rel f d) W (Epost W N top m0 b c p0) (ent rel f d (cq cl .stop)) s := by
   have E := B.G.env; have harr := B.arr
   have bt := E.bnd (E.tok (A.tok + N) 8 (by omega) (by omega)) (by decide)
@@ -184,18 +184,18 @@ theorem estop_ok (hi : i < n) (hk : k + n ≤ N) (n64 : n ≤ 64) (R : EgS d (ba
     simp only [ite_true]
     rne
     x1
-    exact .jmp (eend_at B (k := k + i) (by omega) f3 (by dsimp only; omega) di dx (by simpa using si) K o room)
+    exact .jmp (eend_at B (k := k + i) (by omega) why f3 (by dsimp only; omega) di dx (by simpa using si) K o room)
   | false =>
     simp only [Bool.false_eq_true, ite_false]
     rne
     x1; x1; xj h
     · obtain rfl : i = 0 := by omega
-      exact eend_at B (k := k + 0) (by omega) f3 (by dsimp only; omega) di dx (by simpa using R.sl.arr.last rfl) K o room
+      exact eend_at B (k := k + 0) (by omega) why f3 (by dsimp only; omega) di dx (by simpa using R.sl.arr.last rfl) K o room
     · have a := R.sl.arr.off (i - 1) (by dsimp only; omega)
       dsimp only at a
       rw [show i - 1 + 1 = i by omega, go_at, show 64 + 4 * (i - 1) = s.si * 4 + 60 by omega] at a
       z1; z1
-      refine .jmp (eend_at B (k := k + i) (by omega) f3 (by dsimp only; omega) di dx ?_ K o room)
+      refine .jmp (eend_at B (k := k + i) (by omega) why f3 (by dsimp only; omega) di dx ?_ K o room)
       have := B.small (k := k + i) (by omega)
       simp only [Bool.false_eq_true, ite_false]
       rw [a, le_put]; exact Nat.mod_eq_of_lt this
@@ -228,8 +228,8 @@ theorem elot_ok (hk : k + n ≤ N) (n64 : n ≤ 64) (ncl : cl = false → (∀ i
         Asm.Run (ent rel f d) W (Epost W N top m0 b c p0) (headE f d cl) u := by
       intro room u R em
       rw [← em] at K o
-      refine eop_ok (q := bat0 W A N m0 b c p0 bk dir nr lim k n i) (B.now (by omega) hk n64 room fun h => (ncl h).1) K R (fun v Rv ev => ?_) (fun v hp f3 bx Kv => ?_) fun v Rv Kv oo ft => ?_
-      · refine estop_ok B (by omega) hk n64 Rv (fun a x y => (ev a (by dsimp only at x ⊢; omega)).trans (K a x y)) (o.same (le_congr fun j hj => ev _ (by dsimp only; omega)) fun i hi => ev _ (by dsimp only; omega)) rm
+      refine eop_ok (q := bat0 W A N m0 b c p0 bk dir nr lim k n i) (B.now (by omega) hk n64 room fun h => (ncl h).1) K R (fun y v Rv ev => ?_) (fun v hp f3 bx Kv => ?_) fun v Rv Kv oo ft => ?_
+      · refine estop_ok B (by omega) hk (.inr (by rw [Ent.go_snoc]; exact y)) n64 Rv (fun a x y => (ev a (by dsimp only at x ⊢; omega)).trans (K a x y)) (o.same (le_congr fun j hj => ev _ (by dsimp only; omega)) fun i hi => ev _ (by dsimp only; omega)) rm
       · refine epast_ok B (k := k) (j := k + i) (by omega) (by omega) ?_ f3 bx Kv
         rw [Ent.go_snoc]; exact hp
       · have s' := Ent.go_snoc b c (k + i) p0
@@ -256,7 +256,7 @@ theorem elot_ok (hk : k + n ≤ N) (n64 : n ≤ 64) (ncl : cl = false → (∀ i
       have di := R.di; have g7 := R.sl.g7; have tb := B.G.top; have lm := B.lim
       dsimp only at g7
       x1; xj h
-      · exact estop_ok (cl := true) B (by omega) hk n64 R K o rm
+      · exact estop_ok (cl := true) B (by omega) hk (.inr (by have := (Ent.upto_le b c p0 (show k + i ≤ k + i + 1 by omega)).len; omega)) n64 R K o rm
       · exact go' (by omega) _ R rfl
 end
 end Minlz.Simd.AVX512

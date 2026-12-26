@@ -20,7 +20,7 @@ theorem Lt.st {n p q e k q' : Nat} {v : Nat → Byte} (h : Lt W src n p m q) (h1
 theorem _root_.Minlz.SimdEnc.Mm.putx (E : Env W src H w N) (h : Mm W src H w N m B z) (b1 : z.nTok ≤ 32768 ∧ z.nLL ≤ 32768 ∧ z.nSym ≤ 32768 ∧ z.nEsc ≤ 65536 ∧ z.nRaw ≤ 131000)
     {e k : Nat} {v : Nat → Byte} (h1 : W.xlo + z.nLits ≤ e) (h2 : e + k ≤ W.xhi) : Mm W src H w N (Asm.put m e k v) B z := by
   have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, er, _⟩ := E
-  refine ⟨fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, ?_, fun i h1 h2 => ?_, fun a ha => ?_⟩
+  refine ⟨fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, ?_, fun i h1 h2 => ?_, E.given m _ (fun a h1 h2 h3 => put_same (by omega)) h.given⟩
   · rw [put_same (by omega)]; exact h.src i hi
   · have : w * i + w ≤ w * N := by rw [← Nat.mul_succ]; exact Nat.mul_le_mul_left _ hi
     rw [Asm.le_congr (m' := m) (y := W.tlo + w * i) fun j hj => put_same (by omega)]; exact h.tab i hi
@@ -32,8 +32,6 @@ theorem _root_.Minlz.SimdEnc.Mm.putx (E : Env W src H w N) (h : Mm W src H w N m
   · rw [put_same (by omega)]; exact h.lits i hi
   · rw [Asm.le_congr (m' := m) (y := W.lo + 24) fun j hj => put_same (by omega)]; exact h.nEsc
   · rw [put_same (by omega)]; exact h.hdr i h1 h2
-  · have := E.ro a ha
-    rw [Asm.le_congr (m' := m) (y := a) fun j hj => put_same (by omega)]; exact h.ro a ha
 /-- The streams without the literals themselves. -/
 def pre (z : Streams) (l : Nat) : Streams :=
   { z with ll := upd z.ll z.nLL (min l 33), nLL := z.nLL + if l = 0 then 0 else 1, esc := if 32 < l then upd z.esc z.nEsc (l - 33) else z.esc, nEsc := z.nEsc + if 32 < l then 1 else 0 }
@@ -61,8 +59,8 @@ theorem ll_mm (E : Env W src H w N) (h : Mm W src H w N m B z) (b1 : z.nTok ≤ 
     rw [ite_eq_right c]; exact this
 /-- What it leaves as it is. arm64 has no need of `r11`. -/
 @[reducible] def keep : Arch → List R
-  | .amd64 => [.ax, .bx, .dx, .si, .di, .r8, .r9, .r10, .f0, .f2, .f3, .g 0, .g 1, .g 3, .g 4, .g 5, .g 6]
-  | .arm64 => [.r11, .ax, .bx, .dx, .si, .di, .r8, .r9, .r10, .f0, .f2, .f3, .g 0, .g 1, .g 3, .g 4, .g 5, .g 6]
+  | .amd64 => [.bp, .ax, .bx, .dx, .si, .di, .r8, .r9, .r10, .f0, .f2, .f3, .g 0, .g 1, .g 3, .g 4, .g 5, .g 6, .g 12, .g 13, .g 14, .g 15, .g 19]
+  | .arm64 => [.r11, .ax, .bx, .dx, .si, .di, .r8, .r9, .r10, .f0, .f2, .f3, .g 0, .g 1, .g 3, .g 4, .g 5, .g 6, .g 12, .g 13, .g 14, .g 15, .g 19]
 /-- Where a copy reads: arm64 has the slot itself there. -/
 @[reducible] def rd : Arch → St → Nat | .amd64, s => s.r11 | .arm64, s => s.f1
 /-- What a call is given. -/

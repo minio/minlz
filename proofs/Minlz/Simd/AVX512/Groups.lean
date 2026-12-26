@@ -13,7 +13,7 @@ theorem scr_scr : scr dl (scr dl s a b c1 zf cf lf zs) a' b' c2 zf' cf' lf' zs' 
 theorem scr_g : (scr dl s a b c1 zf cf lf zs).g = s.g := by cases dl <;> rfl
 theorem scr_m : (scr dl s a b c1 zf cf lf zs).m = s.m := by cases dl <;> rfl
 theorem scr_ax : (scr dl s a b c1 zf cf lf zs).ax = s.ax := by cases dl <;> rfl
-theorem scr_setg {j : Fin 16} {x : Nat} : scr dl (setg (scr dl s a b c1 zf cf lf zs) j x) a' b' c2 zf' cf' lf' zs' = scr dl (setg s j x) a' b' c2 zf' cf' lf' zs' := by cases dl <;> rfl
+theorem scr_setg {j : Fin 26} {x : Nat} : scr dl (setg (scr dl s a b c1 zf cf lf zs) j x) a' b' c2 zf' cf' lf' zs' = scr dl (setg s j x) a' b' c2 zf' cf' lf' zs' := by cases dl <;> rfl
 end
 /-- Registers that hold no constant. -/
 theorem Const.setz {z : Zs} (h : Const fl z.z) {d : Fin 32} {x : BitVec 512} (hd : 13 ≤ d.val ∧ (fl = true → d.val ≠ 14)) : Const fl (z.setz d x).z := h.of fun r a b => by

@@ -23,42 +23,18 @@ theorem Found.ent {m : Nat → Byte} {b : Bytes} (E : Env W src w N) (M : Mem W 
   rw [f.eq j h2, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by rw [stretch_length]; exact h1), Option.getD_some] at a
   exact a
 
-/-- The result's slot is no register. -/
-theorem Same.rt {keep : List R} {s t : St} {n : Nat} : Same keep s { t with rt := n } ↔ Same keep s t := by
-  induction keep with
-  | nil => exact Iff.rfl
-  | cons r rs ih => exact and_congr (by rw [show ({ t with rt := n } : St).get r = t.get r from get_m t t.m n r]) ih
-
 section
 variable {L : Type} {code : L → List (Ln L)} {ρ : Ren} {Q : St → Prop} {a : Arch}
 theorem Phrase.call {v : Phrase.Sh} {d k : Nat} {f : Phrase.Lab → L} (C : Emb2 (Phrase.code d k v a) code f ρ Phrase.ends) (E : Env W src w N) (s : St)
     (H : Blk W src w N s.m B D e last) (hK : ∀ m, W.given m → Book W m K (W.args d) (W.args k)) {x : Nat} (hS : s.get (ρ.to .si) = W.slo) (hx : s.get (ρ.to .bx) = x)
     (h8 : x + 8 ≤ src.length) (hr : s.get (ρ.to (raw v a)) < 65536)
     (none : ∀ u : St, Same ((keep v a).map ρ.to) s u → u.m = s.m → Run code W Q (code (f .none)) u)
-    (eq : ∀ u : St, Same ((keep v a).map ρ.to) s u → u.m = s.m → Ent src K x (u.get (ρ.to (num a))) (u.get (ρ.to .r10)) → Run code W Q (code (f .eq)) u) :
+    (eq : ∀ u : St, Same ((keep v a).map ρ.to) s u → u.m = s.m → Ent src K x (u.get (ρ.to (num a))) (u.get (ρ.to .r10)) → Run code W Q (code (f .eq)) u) (ln : Len W v := by trivial) :
     Run code W Q (code (f .start)) s := by
   have ⟨_, _, _, M⟩ := H
   have l := E.len; have t := E.top
   subst hx
-  refine C.call .start rfl s (P := fun v' => Same (keep v a) (s.ren ρ.to) v' ∧ v'.m = s.m ∧
-      (v'.rt = 0 ∨ v'.rt = 1 ∧ Found W s.m K (s.get (ρ.to .bx)) (v'.get (num a)) (v'.get .r10)))
-    (Phrase.run v a _ (hK _ M.given) hS (by omega) (by show W.slo + s.get (ρ.to .bx) + 8 ≤ _; omega) (by rw [get_ren]; exact hr)
-      ⟨fun t h m => ⟨Same.rt.mpr h, m, .inl rfl⟩, fun t h m n g => ⟨Same.rt.mpr h, m, .inr ⟨rfl, ?_⟩⟩⟩) ?_
-  · have e : ∀ r, ({ t with rt := 1 } : St).get r = t.get r := fun r => get_m t t.m 1 r
-    rw [e, e, n]; exact g
-  · intro l n hl u ⟨h, m, r⟩
-    have e : ∀ r, ({ u.ren ρ.to with rt := n } : St).get r = u.get (ρ.to r) := fun r => (get_m (u.ren ρ.to) u.m n r).trans (get_ren _ _ _)
-    cases l <;> cases hl
-    · exact none u (Same.rt.mp h).ren m
-    · obtain r | ⟨_, g⟩ := r
-      · cases r
-      rw [e, e] at g
-      exact eq u (Same.rt.mp h).ren m (g.ent E M)
-theorem Cost.call {v : Cost.Sh} {f : Cost.Lab → L} (C : Emb (Cost.code v a) code f ρ .exit) (s : St)
-    (k : ∀ u : St, Same ((keep v a).map ρ.to) s u → u.m = s.m → u.get (ρ.to (also v a)) = s.get (ρ.to (Phrase.num a)) → Run code W Q (code (f .exit)) u) :
-    Run code W Q (code (f .start)) s :=
-  C.call .start (fun h => nomatch h) s (P := fun u => Same (keep v a) (s.ren ρ.to) u ∧ u.m = s.m ∧ u.get (also v a) = s.get (ρ.to (Phrase.num a)))
-    (Cost.run v a _ fun t h m n => ⟨h, m, by rw [n, get_ren]⟩) fun u ⟨h, m, n⟩ => k u h.ren m (by rwa [get_ren] at n)
+  exact Phrase.use C s (hK _ M.given) hS (by omega) (by omega) hr ln none fun u h m g => eq u h m (g.ent E M)
 end
 
 /-! ### A block that needs the phrase book, and one that does not yet -/

@@ -1,4 +1,5 @@
 import Minlz.Simd.Encode.State
+import Minlz.Simd.Encode.EmitEnt
 /-! What each store of an encoder of SIMD blocks leaves: the streams with one value more. Then one operation, in the middle of it and after it. -/
 namespace Minlz.SimdEnc
 open Minlz.Asm
@@ -33,7 +34,7 @@ theorem Mm.escd (E : Env W src H w N) (h : Mm W src H w N m B z) {a v b n : Nat}
   obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8⟩ := f
   have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, er, _⟩ := E
   subst ha hb hn
-  refine ⟨fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, ?_, fun i h1 h2 => ?_, fun a ha => ?_⟩
+  refine ⟨fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, ?_, fun i h1 h2 => ?_, E.given _ _ (fun a h1 h2 h3 => put_same (by omega)) k.given⟩
   · rw [put_same (by omega)]; exact k.src i hi
   · have : w * i + w ≤ w * N := by rw [← Nat.mul_succ]; exact Nat.mul_le_mul_left _ hi
     rw [le_congr (m' := Asm.put m _ 1 (byteOf v)) (y := W.tlo + w * i) fun j hj => put_same (by omega)]; exact k.tab i hi
@@ -48,8 +49,6 @@ theorem Mm.escd (E : Env W src H w N) (h : Mm W src H w N m B z) {a v b n : Nat}
   · show _ = z.nEsc + 1
     rw [le_num (v := z.nEsc + 1) fun j hj => put_at hj]; exact Nat.mod_eq_of_lt (by omega)
   · rw [put_same (by omega)]; exact k.hdr i h1 h2
-  · have := E.ro a ha
-    rw [le_congr (m' := Asm.put m _ 1 (byteOf v)) (y := a) fun j hj => put_same (by omega)]; exact k.ro a ha
 /-- An offset's symbol, and then its raw bits. -/
 theorem Mm.offs (E : Env W src H w N) (h : Mm W src H w N m B z) {a b o x y : Nat} (ha : a = W.lo + 65641 + z.nSym) (f : Free W z a 1) (hb : b = W.lo + 163945 + z.nRaw)
     (hr : z.nRaw ≤ 131000) (hs : z.nSym < 32768) (hy : y % 256 = (o / 2 ^ rawBits o + rawBits o * 8) % 256) (hx : x = z.acc + o % 2 ^ rawBits o * 2 ^ z.nacc) (b32 : z.nacc + rawBits o < 64) :
@@ -75,7 +74,7 @@ theorem Mm.lits' (h : Mm W src H w N m B z) (E : Env W src H w N) {m' : Nat → 
     Mm W src H w N m' B z' := by
   have ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, er, _⟩ := E
   subst hz
-  refine ⟨fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, ?_, fun i h1 h2 => ?_, fun a ha => ?_⟩
+  refine ⟨fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, ?_, fun i h1 h2 => ?_, E.given m _ (fun a h1 h2 h3 => old _ (by omega)) h.given⟩
   · rw [old _ (by omega)]; exact h.src i hi
   · have : w * i + w ≤ w * N := by rw [← Nat.mul_succ]; exact Nat.mul_le_mul_left _ hi
     rw [le_congr (m' := m) (y := W.tlo + w * i) fun j hj => old _ (by omega)]; exact h.tab i hi
@@ -91,8 +90,6 @@ theorem Mm.lits' (h : Mm W src H w N m B z) (E : Env W src H w N) {m' : Nat → 
     · next c => rw [old _ (by omega)]; exact h.lits i (by omega)
   · rw [le_congr (m' := m) (y := W.lo + 24) fun j hj => old _ (by omega)]; exact h.nEsc
   · rw [old _ (by omega)]; exact h.hdr i h1 h2
-  · have := E.ro a ha
-    rw [le_congr (m' := m) (y := a) fun j hj => old _ (by omega)]; exact h.ro a ha
 
 /-! ### Operations -/
 /-- Whatever `z` was right for, `z'` is too, and it is no shorter. -/
@@ -100,9 +97,10 @@ structure Keeps (src : Bytes) (z z' : Streams) : Prop where
   codes : ∀ k p, Codes src k p z → Codes src k p z'
   pos : z.pos ≤ z'.pos
   tok : z.nTok ≤ z'.nTok
-theorem Keeps.rfl : Keeps src z z := ⟨fun _ _ h => h, Nat.le_refl _, Nat.le_refl _⟩
+  grow : Simd.Ent.Grow z z'
+theorem Keeps.rfl : Keeps src z z := ⟨fun _ _ h => h, Nat.le_refl _, Nat.le_refl _, .rfl⟩
 theorem Keeps.trans {z0 : Streams} (h : Keeps src z0 z) (h' : Keeps src z z') : Keeps src z0 z' :=
-  ⟨fun k p c => h'.codes k p (h.codes k p c), Nat.le_trans h.pos h'.pos, Nat.le_trans h.tok h'.tok⟩
+  ⟨fun k p c => h'.codes k p (h.codes k p c), Nat.le_trans h.pos h'.pos, Nat.le_trans h.tok h'.tok, h.grow.trans h'.grow⟩
 /-- An operation of `l` literals and a match of `M` bytes, or the first part of it, after `z`. `zh` has everything but the token and the rest of the match. -/
 structure Half (W : World) (src : Bytes) (z0 zh z : Streams) (l o : Nat) (r : Bool) (M : Nat) : Prop where
   eq : zh = (if r then z else z.offs o).lit src l
@@ -147,7 +145,7 @@ theorem Half.op {z0 zh : Streams} {l o M : Nat} {r : Bool} (h : Half W src z0 zh
     Nat.le_trans h.keep.pos (by
       have a := Simd.op_at (s := z) (src := src) (l := l) (n := n) (o := o) (r := r)
       simp only [Streams.at, Simd.Pos.mk.injEq] at a; omega),
-    Nat.le_trans h.keep.tok (by rw [Simd.op_nTok]; omega)⟩, h.room.op h.lt (by have := h.mt.le; omega) h.near⟩
+    Nat.le_trans h.keep.tok (by rw [Simd.op_nTok]; omega), h.keep.grow.trans (Simd.Ent.op_grow (by have := h.mt.pos; omega) (by omega) fun e => by have := rawBits_lt (h.near e); have := h.acc; omega)⟩, h.room.op h.lt (by have := h.mt.le; omega) h.near⟩
 theorem op_acc' {l n o : Nat} {r : Bool} (h : z.nacc < 32 ∧ z.acc < 2 ^ z.nacc) : (z.op src l n o r).nacc < 32 ∧ (z.op src l n o r).acc < 2 ^ (z.op src l n o r).nacc := by
   rw [Simd.op_acc.1, Simd.op_acc.2]
   cases r with

@@ -48,10 +48,11 @@ structure Good (c : Chunk) (k : Nat) (p : Pos) : Prop where
   sym : (c.tok k).toNat < 136 → (c.tok k).toNat % 2 = 0 → 1 ≤ (c.sym p.sym).toNat ∧ (c.sym p.sym).toNat ≤ 175
 
 /-- What a loop that has run `k` of `n` operations from `p` says of them. `flag` is whether it reports an error, and `out'` is the output that it leaves.
-Without an error these are the output of the `k` operations. It reports one only if an operation is refused, or ends after `top`, which is where the output of
+Without an error these are the output of the `k` operations, and it ran all of them, or the next one ends less than 128 bytes before `top`: with a `top` that
+is out of reach, it runs them all. It reports an error only if an operation is refused, or ends after `top`, which is where the output of
 the block ends. How many operations it has run says nothing then. -/
 def Stops (b : Book) (c : Chunk) (n top k : Nat) (p : Pos) (out out' : List Byte) (flag : Prop) : Prop :=
-  (¬ flag ∧ run b c 0 k p out = some out') ∨ (flag ∧ ∃ j, j ≤ n ∧ (run b c 0 j p out = none ∨ (j < n ∧ top < (go b c 0 (j + 1) p).len)))
+  (¬ flag ∧ run b c 0 k p out = some out' ∧ (k = n ∨ top < (go b c 0 (k + 1) p).len + 128)) ∨ (flag ∧ ∃ j, j ≤ n ∧ (run b c 0 j p out = none ∨ (j < n ∧ top < (go b c 0 (j + 1) p).len)))
 
 /-! Examples of `SPEC_DICT.md` 2.4: entry codes 34, 35 and 36, and 49. -/
 example : (List.range 1).map (fun r => num ⟨false, false, of [], of [], of [], of [], of [r], of []⟩ (4 * 34) ⟨0, 0, 0, 0, 0, 1, 0⟩) = [0] := by decide

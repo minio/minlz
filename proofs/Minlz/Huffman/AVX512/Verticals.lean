@@ -8,7 +8,6 @@ set_option linter.unusedSimpArgs false
 variable {W : World} {A : Adrs} {P : Prog} {ops : List Op} {n k : Nat} {m0 m : Nat → Byte} {Q : St → Prop} {o : Op} {c' : List (Ln Lab)} {s : St} {T : Nat → Byte} {d w t b : Nat} {z : Fin 32 → BitVec 512}
 
 /-! ### Bits of bytes -/
-theorem el_bit {x : BitVec 512} {j i : Nat} (h : i < 8) : (el 8 x j).getLsbD i = x.getLsbD (8 * j + i) := by simp [el, h]
 theorem low_el {x : BitVec 512} {w j : Nat} (h : j < w) : el 8 (AMD64.low (8 * w) x) j = el 8 x j := by
   apply BitVec.eq_of_getLsbD_eq; intro i hi
   rw [el_bit hi, el_bit hi, AMD64.low, BitVec.getLsbD_setWidth, BitVec.getLsbD_setWidth]

@@ -33,6 +33,12 @@ def said(t):
     """GNU as's `op vd.t, vn.t, vm.t` in the order and the names of Go's assembler."""
     o,a=t.split(None,1); return f'V{o.upper()} '+', '.join(re.sub(r'v(\d+)\.(\d+)(\w)',lambda m:f'V{m[1]}.{m[3].upper()}{m[2]}',x.strip()) for x in reversed(a.split(',')))
 
+def simd_book(arch,fn):
+    """What reads the encoder of SIMD blocks `fn`, which has a phrase book: its arguments and slots by their names. amd64's first five slots are `f0` to `f4`, and arm64's are named
+    from the last one, `g 5`, down, as in Minlz/ARM64/Vg.lean."""
+    b,d='Better' in fn,'Dict' in fn; s3=lambda n:[n+'_base',n+'_len',n+'_cap']
+    A=dict(amd64=Amd64,arm64=Arm64)[arch](['st',*s3('src'),'tab']+['maxOff4','maxOff5']*b+s3('dt')*d+s3('dts')*(b and d)+s3('pt')+s3('pts')*b+['dir',*s3('book')])
+    A.slot=dict(A.slot)|({f'{40+8*i}(SP)':f'(.g {i})' for i in range(20)} if arch=='amd64' else {f'{8*i}(RSP)':f'(.g {29+d-i})' for i in range(5,25+d)}); return A
 def parse(path,fn,split=(),names={}):
     """The blocks of the function `fn`, by label, and the labels in order. A comment that is in `split` starts a block too. `names` renames labels."""
     B,cur,order={},None,[]
@@ -90,7 +96,7 @@ ARG={'dst_base+0(FP)':'dstBase','dst_len+8(FP)':'dstLen','src_base+24(FP)':'srcB
   'pt_base+56(FP)':'(.p 7)','dir+80(FP)':'(.p 10)','book_base+88(FP)':'(.p 11)','s0+112(FP)':'(.p 14)','r0+120(FP)':'(.p 15)',
   'pt_base+80(FP)':'(.p 10)','pts_base+80(FP)':'(.p 10)','dir+104(FP)':'(.p 13)','book_base+112(FP)':'(.p 14)','s0+136(FP)':'(.p 17)','r0+144(FP)':'(.p 18)',
   'pt_base+104(FP)':'(.p 13)','pts_base+128(FP)':'(.p 16)','dir+152(FP)':'(.p 19)','book_base+160(FP)':'(.p 20)','s0+184(FP)':'(.p 23)','r0+192(FP)':'(.p 24)'}
-RET=('ret+128(FP)','ret+152(FP)','ret+200(FP)','ret+104(FP)','ret+112(FP)','ret+120(FP)','ret+40(FP)','ret+48(FP)','ret+56(FP)','ret+64(FP)','ret+72(FP)','ret+80(FP)','ret+96(FP)')
+RET=('ret+128(FP)','ret+136(FP)','ret+184(FP)','ret+152(FP)','ret+200(FP)','ret+104(FP)','ret+112(FP)','ret+120(FP)','ret+40(FP)','ret+48(FP)','ret+56(FP)','ret+64(FP)','ret+72(FP)','ret+80(FP)','ret+96(FP)')
 # The stack slots of the encoders. arm64 has most of them in registers, and in the encoders of SIMD blocks two on the stack: the first
 # and the last, which is at 80(RSP) or at 88(RSP).
 SLOT={'(SP)':'.f0','8(SP)':'.f1','16(SP)':'.f2','24(SP)':'.f3','32(SP)':'.f4'}|{f'{40+8*i}(SP)':f'(.g {i})' for i in range(16)}|{'8(RSP)':'.bp','80(RSP)':'(.g 5)','88(RSP)':'(.g 5)','96(RSP)':'(.g 6)'}
@@ -182,6 +188,7 @@ class Amd64(Args):
         if o=='MOVQ' and s.res.get(a[0])==-8: return f'.saved {reg(a[1])}'
         if o=='MOVQ' and a[1] in (*RET,*s.saved) and a[1] not in s.slot: return f'.result {src(a[0])}'
         if o in('MOVQ','MOVL'):
+            if o=='MOVL' and a[1] in s.slot: return f'.bfi 4 {reg(a[1])} {reg(a[0])}'   # the slot keeps its high half
             w,z=dict(MOVQ=(8,'.q'),MOVL=(4,'.d'))[o]
             if mem(a[0]): return f'.ld {w} {reg(a[1])} {adr(a[0])}'
             if mem(a[1]): return f'.st {w} {adr(a[1])} {reg(a[0])}'
@@ -515,6 +522,7 @@ class Arm64(Args):
         if o in('AND','ANDW') and a[0][0]!='$': return f'.and {".d" if o=="ANDW" else ".q"} {reg(a[2])} {reg(a[1])} {reg(a[0])}'
         if o=='MOVD' and a[1] in (*RET,*s.saved): return f'.result {src(a[0])}'
         if o=='MOVD' and not mem(a[0]) and not mem(a[1]): return f'.mov .q {reg(a[1])} {src(a[0])}'
+        if o=='MOVW' and a[1] in s.slot: return f'.bfi 4 {reg(a[1])} {reg(a[0])}'   # the slot keeps its high half
         W=dict(MOVBU=1,MOVB=1,MOVHU=2,MOVH=2,MOVWU=4,MOVW=4,MOVD=8)
         if o in W:
             w=W[o]

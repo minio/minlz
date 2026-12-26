@@ -1,33 +1,4 @@
 # Assembly functions that have no proof. check.py fails if one is neither proved nor here.
-amd64 encodeBetterBlockSIMDDictBPhrasesAsm16K
-amd64 encodeBetterBlockSIMDDictBPhrasesAsm1K
-amd64 encodeBetterBlockSIMDDictBPhrasesAsm4K
-amd64 encodeBetterBlockSIMDDictBPhrasesAsm64K
-amd64 encodeBetterBlockSIMDPhrasesAsm
-amd64 encodeBetterBlockSIMDPhrasesAsm64K
-amd64 encodeBlockSIMDDictBPhrasesAsm16K
-amd64 encodeBlockSIMDDictBPhrasesAsm1K
-amd64 encodeBlockSIMDDictBPhrasesAsm4K
-amd64 encodeBlockSIMDDictBPhrasesAsm64K
-amd64 encodeBlockSIMDPhrasesAsm
-amd64 encodeBlockSIMDPhrasesAsm64K
-amd64 encodeFastBlockSIMDPhrasesAsm
-amd64 encodeFastBlockSIMDPhrasesAsm64K
-arm64 encodeBetterBlockSIMDDictBPhrasesAsm16K
-arm64 encodeBetterBlockSIMDDictBPhrasesAsm1K
-arm64 encodeBetterBlockSIMDDictBPhrasesAsm4K
-arm64 encodeBetterBlockSIMDDictBPhrasesAsm64K
-arm64 encodeBetterBlockSIMDPhrasesAsm
-arm64 encodeBetterBlockSIMDPhrasesAsm64K
-arm64 encodeBlockSIMDDictBPhrasesAsm16K
-arm64 encodeBlockSIMDDictBPhrasesAsm1K
-arm64 encodeBlockSIMDDictBPhrasesAsm4K
-arm64 encodeBlockSIMDDictBPhrasesAsm64K
-arm64 encodeBlockSIMDPhrasesAsm
-arm64 encodeBlockSIMDPhrasesAsm64K
-arm64 encodeFastBlockSIMDPhrasesAsm
-arm64 encodeFastBlockSIMDPhrasesAsm64K
-
 # Left out on purpose: only tests run these. Go code calls them if simdBatchNEON is false, and nothing but a test sets it to false.
 arm64 simdExecNEON
 arm64 simdExecDeltaNEON

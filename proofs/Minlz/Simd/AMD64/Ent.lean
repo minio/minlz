@@ -218,9 +218,9 @@ theorem ent_tail (G : Ent.Given W A N top m0 b c p0 bk dir cl) (T : Tabs W m0) (
     rw [lg] at back d1 d2 d3 D1
     dsimp only at back d1 d2 d3 D1
     refine ent_litlong (p := p) (m := u.m) E G.has S tb K (fun j hj => litv_far hj) (by omega) (by show _ ≤ (Ent.go b c 0 N p0).lit; omega) (by omega) (by show _ < (Ent.go b c 0 N p0).esc; omega) (fun x => ?_)
-      (fun w Pw w10 wc wd w9 kw => ?_) (fun x w L => ?_) _ ⟨ax', cx', dx', bx', si', di', r8', r9', r10', r11', rt', kp'⟩ h12 hP1
+      (fun x w Pw w10 wc wd w9 kw => ?_) (fun x w L => ?_) _ ⟨ax', cx', dx', bx', si', di', r8', r9', r10', r11', rt', kp'⟩ h12 hP1
     · have := fits (p.len + (c.esc p.esc).toNat + 64) (by omega) (by omega); omega
-    · exact stop w (O.same (vw_bad.trans ((E.bad Pw (by omega) (Nat.le_refl _)).trans vw_bad.symm)) fun i hi => vw_same Li base cD Pw.same (.inl (by rw [hp] at hi; show 0 + i < _; omega))) rm w10 wc wd w9 kw
+    · exact stop (.inr (by rw [Ent.go_snoc, hp, ht]; omega)) w (O.same (vw_bad.trans ((E.bad Pw (by omega) (Nat.le_refl _)).trans vw_bad.symm)) fun i hi => vw_same Li base cD Pw.same (.inl (by rw [hp] at hi; show 0 + i < _; omega))) rm w10 wc wd w9 kw
     · exact back w (.inr (by omega)) (by simp only [litd, lg]; exact L.R) L.r12 L.r13 (L.P.to (by omega))
   · have l33 : llc c t p ≤ 33 := by
       unfold llc; split
@@ -244,7 +244,7 @@ theorem ent_op (G : Ent.Given W A N top m0 b c p0 bk dir cl) (T : Tabs W m0) (C 
   x1
   have ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt, kp⟩ := R
   xj h
-  · exact ent_stop G C S hA (Nat.le_of_lt hk) _ O rm r10 cx dx r9 kp
+  · exact ent_stop G C S hA (Nat.le_of_lt hk) (.inr (by have := (Ent.upto_le b c p0 (show k ≤ k + 1 by omega)).len; omega)) _ O rm r10 cx dx r9 kp
   · have h0 : (Ent.go b c 0 k p0).len + 96 ≤ top := by omega
     have := G.fits (x := (Ent.go b c 0 k p0).len + 64) (by omega) (by omega)
     refine ent_x0 (t := (c.tok k).toNat) (p := Ent.go b c 0 k p0) T E G.has C S hk (by show _ ≤ (Ent.go b c 0 N p0).lit; exact l1) (by show _ ≤ W.lo + (W.hi - W.lo - 64); omega) cD (by omega) rfl hf hd ps.1 (fun x => ps.2 (hf.trans x)) la _

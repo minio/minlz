@@ -202,6 +202,9 @@ def trans (L : Lay) : I → Option VI
     | some k => do if L.arr + k < L.slots + L.ups then some (.vg (.store (spOp (L.at (L.arr + k))) (← reg n))) else none
     | none => do some (.vg (.mov (← reg d) (← src L (.r n))))
   | .mov .d d x => do some (.vg (.mov32 (← reg d) (← src32 L x)))
+  | .bfi 4 d n => match slot L.up d with
+    | some k => do if L.arr + k < L.slots + L.ups then some (.vg (.store32 (spOp (L.at (L.arr + k))) (← reg n))) else none
+    | none => none
   | .zero .q d => do some (.vg (.alu .xor (← reg d) (.reg (← reg d))))
   | .zero .d d => do some (.vg (.alu32 .xor (← reg d) (.reg (← reg d))))
   | .lea .q d a => do some (.vg (.lea (← reg d) (← adr a)))

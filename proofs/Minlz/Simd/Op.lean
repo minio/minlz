@@ -128,6 +128,8 @@ theorem litLen_le (c : Chunk) (t : Nat) (p : Pos) : p.esc ≤ (litLen c t p).2 :
   unfold litLen; split
   · exact length_le ..
   · exact Nat.le_refl _
+theorem Le.trans {p q r : Pos} (h : Le p q) (h' : Le q r) : Le p r :=
+  ⟨Nat.le_trans h.ll h'.ll, Nat.le_trans h.sym h'.sym, Nat.le_trans h.esc h'.esc, Nat.le_trans h.bit h'.bit, Nat.le_trans h.lit h'.lit, Nat.le_trans h.len h'.len⟩
 theorem adv_le (c : Chunk) (t : Nat) (p : Pos) : Le p (adv c t p) := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> simp only [adv]
   · omega

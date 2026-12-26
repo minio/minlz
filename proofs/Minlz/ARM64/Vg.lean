@@ -330,6 +330,9 @@ def own (L : Lay) : I → Option VI
   | .mov .d d (.r n) => match slot L n with
     | some k => do if 2 ≤ L.slots ∧ L.base % 8 = 0 ∧ L.base + 8 * k < 16384 then some (.ldrSp32 (← reg d) (L.base + 8 * k)) else none
     | none => none
+  | .bfi 4 d n => match slot L d with
+    | some k => do if 2 ≤ L.slots ∧ L.base % 8 = 0 ∧ L.base + 8 * k < 16384 then some (.strSp32 (← reg n) (L.base + 8 * k)) else none
+    | none => none
   | _ => none
 def steps (L : Lay) (i : I) : Option (List VI) := match own L i with | some j => some [j] | none => (multi L i).map (·.map .vg)
 

@@ -70,16 +70,24 @@ def Answer.Ok (a : Answer) (src : List Block.Byte) (s : Streams) : Prop :=
   | 0 => True
   /- The chunk is full: it has 32768 operations. -/
   | 1 => s.nTok = 32768
-  /- Literals up to `base`, and a copy. -/
-  | 2 => s.pos ≤ a.base ∧ Match src a.base a.len a.off
+  /- Literals up to `base`, and a copy. There is room in the chunk for one more operation. -/
+  | 2 => s.nTok < 32768 ∧ s.pos ≤ a.base ∧ Match src a.base a.len a.off
   /- Literals up to `base`, and a copy from the offset for a repeat. -/
-  | 3 => s.pos ≤ a.base ∧ Match src a.base a.len s.rep
+  | 3 => s.nTok < 32768 ∧ s.pos ≤ a.base ∧ Match src a.base a.len s.rep
   | _ => False
+
+/-- 4.2: a chunk outputs at least as many bytes as it has operations. What a call adds does so by itself: each of its operations has a match, or copies an entry, and
+outputs something. A match cannot begin at position 0, as `run` refuses it, so if the first operation of a block is one of these, it has literals (4.3).
+`Codes` does not ask this of the operations before the call, as Go code adds some without output, only to set the offset for a repeat. -/
+structure Grows (s s' : Streams) : Prop where
+  each : ∀ i, s.nTok ≤ i → i < s'.nTok → 4 ≤ (s'.tok i).toNat
+  all : s'.nTok + s.pos ≤ s'.pos + s.nTok
 
 /-- **What a call must do.** Whatever chunk the streams were in the middle of, they still are, further on. -/
 structure Call.Right (src : List Block.Byte) (s s' : Streams) (a : Answer) : Prop where
   codes : ∀ k p, Codes src k p s → Codes src k p s'
   on : s.pos ≤ s'.pos ∧ s.nTok ≤ s'.nTok ∧ s'.nTok ≤ 32768
+  grows : Grows s s'
   answer : a.Ok src s'
 
 /-- An empty chunk is right, at the start of a block. -/

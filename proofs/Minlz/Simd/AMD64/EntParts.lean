@@ -65,7 +65,7 @@ theorem ent_litlong (E : Env W A N F) (H : A.Has m0 c) (S : Slots W rel top lim 
     (far : ∀ j, 32 ≤ j → G (B + p.len + j) = c.lits (p.lit + j)) (hB : W.lo ≤ B + p.len)
     (h1 : p.lit + (33 + (c.esc p.esc).toNat) ≤ F.lit) (h2 : B + p.len ≤ W.hi) (h3 : p.esc < F.esc)
     (fit : p.len + (c.esc p.esc).toNat + 97 ≤ top → B + p.len + ((c.esc p.esc).toNat + 64) ≤ W.hi)
-    (gd : ∀ u : St, Ag m u.m G (B + p.len) W.hi (B + p.len) → u.r10 = p.len → u.cx = A.lit + p.lit → u.dx = A.tok + k → u.r9 = p.last → W.keep u.slots u.f0 u.f1 →
+    (gd : top < p.len + (c.esc p.esc).toNat + 97 → ∀ u : St, Ag m u.m G (B + p.len) W.hi (B + p.len) → u.r10 = p.len → u.cx = A.lit + p.lit → u.dx = A.tok + k → u.r9 = p.last → W.keep u.slots u.f0 u.f1 →
       Run (ent rel f d) W Q (ent rel f d .done) u)
     (g : p.len + (c.esc p.esc).toNat + 97 ≤ top → ∀ u, Long W B G A N k p t (33 + (c.esc p.esc).toNat) (33 + (c.esc p.esc).toNat) m u → Run (ent rel f d) W Q (ent rel f d .litback) u)
     (s : St) (R : Regs (W.at B) A N k { p with ll := p.ll + t / 2 % 2 } s) (r12 : s.r12 = t)
@@ -86,7 +86,7 @@ theorem ent_litlong (E : Env W A N F) (H : A.Has m0 c) (S : Slots W rel top lim 
   generalize (c.esc p.esc).toNat = b at *
   xs
   xj h
-  · exact gd _ (hP.to (by omega)) r10 cx dx r9 kp
+  · exact gd (by omega) _ (hP.to (by omega)) r10 cx dx r9 kp
   · have ht : p.len + b + 97 ≤ top := by omega
     have ft := fit ht
     xs
@@ -119,7 +119,7 @@ theorem ent_done {k : Nat} (st : W.thi = W.tlo + 32) (big : W.thi < 281474976710
   rw [show s.dx - A.tok = k by omega]; exact g
 
 /-- It stops between two operations. -/
-theorem ent_stop {k : Nat} (G : Ent.Given W A N top m0 b c p0 bk dir cl) (C : Cont W rel cl ct B) (S : Slots W rel top lim bk dir cl ct B) (hA : W.args 1 = A.lit ∧ W.args 2 = A.tok) (hk : k ≤ N)
+theorem ent_stop {k : Nat} (G : Ent.Given W A N top m0 b c p0 bk dir cl) (C : Cont W rel cl ct B) (S : Slots W rel top lim bk dir cl ct B) (hA : W.args 1 = A.lit ∧ W.args 2 = A.tok) (hk : k ≤ N) (why : k = N ∨ top < (Ent.go b c 0 (k + 1) p0).len + 128)
     (s : St) (o : Ent.Opds (W.virt cl) b c k p0 (vw W cl ct m0) (vw W cl ct s.m)) (room : (Ent.go b c 0 k p0).len ≤ W.hi - W.lo + cl) (r10 : s.r10 = (Ent.go b c 0 k p0).len)
     (cx : s.cx = A.lit + (Ent.go b c 0 k p0).lit) (dx : s.dx = A.tok + k) (r9 : s.r9 = (Ent.go b c 0 k p0).last) (kp : W.keep s.slots s.f0 s.f1) :
     Run (ent rel f d) W (Ended W cl ct b c N top p0 m0) (ent rel f d .done) s := by
@@ -129,6 +129,6 @@ theorem ent_stop {k : Nat} (G : Ent.Given W A N top m0 b c p0 bk dir cl) (C : Co
   have bt := E.bnd (E.tok (A.tok + N) 8 (by omega) (by omega)) (by decide)
   have bl := E.bnd (E.lit (A.lit + (Ent.go b c 0 N p0).lit) 64 (by omega) (Nat.le_refl _)) (by decide)
   refine ent_done E.st top.2 hA S (by omega) s dx (by omega) (by omega) kp ?_
-  exact o.fin rfl hk rfl (.inl (Nat.le_refl _)) (by dsimp only; omega) ⟨by omega, by omega, la.1⟩ vw_kept
+  exact o.fin rfl hk rfl (.inl (Nat.le_refl _)) (by dsimp only; omega) ⟨by omega, by omega, la.1⟩ vw_kept why
     (by rw [vw_puts (C.lies E), r10, r9, show s.cx - A.lit = (Ent.go b c 0 k p0).lit by omega])
 end Minlz.Simd.AMD64

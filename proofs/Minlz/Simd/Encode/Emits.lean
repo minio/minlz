@@ -29,6 +29,7 @@ structure Next (W : World) (src : Bytes) (H : Nat → Byte) (w N B : Nat) (z : S
   si : u.si = s.si
   di : u.di = s.di
   g6 : u.g 6 = s.g 6
+  g19 : u.g 19 = s.g 19
 /-- Nothing has changed, and the offset is where it was. -/
 structure Slow (l : L) (c : C) (s u : St) : Prop where
   same : Same (.ax :: .bx :: .cx :: .dx :: .f1 :: slots) s u
@@ -48,15 +49,15 @@ theorem Core.up {B' : Nat} {s : St} (C : Core W src H w N B z s) (h : B ≤ B') 
 theorem Enough.k {any : Bool} {n o k : Nat} (h : Fits.Enough any n o k) : n ≤ 32 ∨ (32 ≤ o ∧ n ≤ 288 * k) ∨ (o < 32 ∧ n ≤ 32 * k) := h.k
 /-- The token, and the escapes of a long match. `x` is where the offset and the literals are written. -/
 theorem emit_end (h : Here l c) (E : Env W src H w N) {s x : St} (C : Core W src H w N B z s) {zh : Streams} {n o M : Nat} {r : Bool} (mm : Mm W src H w N x.m B zh) (G : Regs W zh x)
-    (hf : Half W src z zh z n o r M) (hM : s.bx = z.pos + n + M) (bx : x.bx = s.bx) (hl : x.get (ln l c) = M) (cx : x.get (tk l) = Mtch.low n r) (en : Fits.Enough l.any M o (32768 - z.nTok))
-    (r8 : l.any = true → x.get (off l c) = o) (ov : x.g 4 = s.g 4) (hs : Same [.ax, .dx, .si, .di, .f0, .g 6] s x) (f2 : (x.f2 + o) % W64 = W.slo + 1 ∧ x.f2 < W64)
+    (hf : Half W src z zh z n o r M) (hM : s.bx = z.pos + n + M) (bx : x.bx = s.bx) (hl : x.get (ln l c) = M) (cx : x.get (tk l c) = Mtch.low n r) (en : Fits.Enough l.any M o (32768 - z.nTok))
+    (r8 : l.any = true → x.get (off l c) = o) (ov : x.g 4 = s.g 4) (hs : Same [.ax, .dx, .si, .di, .f0, .g 6, .g 12, .g 13, .g 14, .g 15, .g 19] s x) (f2 : (x.f2 + o) % W64 = W.slo + 1 ∧ x.f2 < W64)
     (next : ∀ u z', Next W src H w N B z s u z' → z'.nTok < 32768 → Run (code l v a) W Q (code l v a (Mtch.to l c .x0)) u)
     (full : ∀ u z', Next W src H w N B z s u z' → z'.nTok = 32768 → Run (code l v a) W Q (code l v a (Mtch.to l c .x1)) u) : Run (code l v a) W Q (code l v a (.mtch c .start)) x := by
   have ax := C.ax; have dx := C.dx; have f0 := C.f0; have e := hf.mt.back; have p := hf.mt.pos; have e6 := E.len; have ⟨_, _, _, _⟩ := E.top
   simp only [Same, St.get, and_true] at hs
   refine mtch_site h E x (z := z) (z0 := z) (n := n) (o := o) (M := M) (r := r) (B := B) mm G hf hl (by omega) cx en r8 (ov.trans C.ov) fun u z' x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 => ?_
   simp only [Same, St.get, and_true] at x1
-  have nx : Next W src H w N B z s u z' := ⟨⟨x2, x3, x8, x9, x4, by omega, by omega, by omega, x5, by rw [x7, x1.2.2.2.2.2.2.1]; exact f2, by omega⟩, x10, by omega, by omega, by omega, by omega, by omega⟩
+  have nx : Next W src H w N B z s u z' := ⟨⟨x2, x3, x8, x9, x4, by omega, by omega, by omega, x5, by rw [x7, x1.2.2.2.2.2.2.1]; exact f2, by omega⟩, x10, by omega, by omega, by omega, by omega, by omega, by omega⟩
   exact ⟨next u z' nx, full u z' nx⟩
 set_option hygiene false in
 /-- The facts that omega needs of what holds before an operation. -/
@@ -93,7 +94,7 @@ theorem emit_copy (E : Env W src H w N) (s : St) (C : Core W src H w N B z s) (l
         show z.nRaw + 4 * ((z.nacc + Simd.rawBits s.r8) / 32) ≤ 131000; omega
       simp only [Same, St.get, off, and_true] at t1
       have t2 : r.r8 = s.r8 := by rcases t2 with h | h; (cases l <;> cases h); exact h.trans (q1.2.2.2.2.2.1.trans p3)
-      have go : ∀ x : St, Same [.ax, .bx, .dx, .si, .di, .r8, ln l .copy, .f0, .f3, .f4, .g 0, .g 1, .g 2, .g 3, .g 4, .g 5, .g 6] r x → x.m = r.m → ((x.f2 + s.r8) % W64 = W.slo + 1 ∧ x.f2 < W64) → x.get (tk l) = 2 * r.get (fl l .copy) →
+      have go : ∀ x : St, Same [.ax, .bx, .dx, .si, .di, .r8, ln l .copy, .f0, .f3, .f4, .g 0, .g 1, .g 2, .g 3, .g 4, .g 5, .g 6, .g 12, .g 13, .g 14, .g 15, .g 19] r x → x.m = r.m → ((x.f2 + s.r8) % W64 = W.slo + 1 ∧ x.f2 < W64) → x.get (tk l .copy) = 2 * r.get (fl l .copy) →
           Run (code l v a) W Q (code l v a (.mtch .copy .start)) x := fun x y1 y2 y3 y4 => by
         simp only [Same, St.get, off, and_true] at y1
         obtain ⟨y5, y6, y7, y8, y9, y10, y11, y12, y13, y14, y15, y16, y17, y18, y19, y20, y21⟩ := y1
@@ -125,7 +126,7 @@ theorem emit_post (hh : Here l .post) (E : Env W src H w N) (s : St) (C : Core W
   have go : Run (code l v a) W Q (code l v a (.offs .post .start)) u := by
     refine offs_site hi E u C'.mm C'.G p3 (by omega) (by omega) (by omega) (by omega) acc fun t q1 q2 q5 q3 q4 => ?_
     simp only [Same, St.get, off, and_true] at q1
-    have go : ∀ x : St, Same [.ax, .bx, .dx, .si, .di, .r8, ln l .post, .f0, .f3, .f4, .g 0, .g 1, .g 2, .g 3, .g 4, .g 5, .g 6] t x → x.m = t.m → ((x.f2 + s.r8) % W64 = W.slo + 1 ∧ x.f2 < W64) → x.get (tk l) = 0 →
+    have go : ∀ x : St, Same [.ax, .bx, .dx, .si, .di, .r8, ln l .post, .f0, .f3, .f4, .g 0, .g 1, .g 2, .g 3, .g 4, .g 5, .g 6, .g 12, .g 13, .g 14, .g 15, .g 19] t x → x.m = t.m → ((x.f2 + s.r8) % W64 = W.slo + 1 ∧ x.f2 < W64) → x.get (tk l .post) = 0 →
         Run (code l v a) W Q (code l v a (.mtch .post .start)) x := fun x y1 y2 y3 y4 => by
       simp only [Same, St.get, off, and_true] at y1
       obtain ⟨y5, y6, y7, y8, y9, y10, y11, y12, y13, y14, y15, y16, y17, y18, y19, y20, y21⟩ := y1
@@ -157,7 +158,7 @@ theorem emit_rep (E : Env W src H w N) (s : St) (C : Core W src H w N B z s) (lt
   have go : Run (code l v a) W Q (code l v a (.lits .rep .start)) u := by
     refine lits_site hj E u C'.mm C'.G (n := s.cx - z.pos) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) fun r t1 t2 t3 t4 t5 => ?_
     simp only [Same, St.get, off, and_true] at t1
-    have go : ∀ x : St, Same [.ax, .bx, .dx, .si, .di, l.rep, ln l .rep, .f0, .f2, .f3, .f4, .g 0, .g 1, .g 2, .g 3, .g 4, .g 5, .g 6] r x → x.m = r.m → x.get (tk l) = 2 * r.get (fl l .rep) + 1 →
+    have go : ∀ x : St, Same [.ax, .bx, .dx, .si, .di, l.rep, ln l .rep, .f0, .f2, .f3, .f4, .g 0, .g 1, .g 2, .g 3, .g 4, .g 5, .g 6, .g 12, .g 13, .g 14, .g 15, .g 19] r x → x.m = r.m → x.get (tk l .rep) = 2 * r.get (fl l .rep) + 1 →
         Run (code l v a) W Q (code l v a (.mtch .rep .start)) x := fun x y1 y2 y4 => by
       simp only [Same, St.get, off, and_true] at y1
       obtain ⟨y5, y6, y7, y8, y9, y10, y11, y12, yf, y13, y14, y15, y16, y17, y18, y19, y20, y21⟩ := y1

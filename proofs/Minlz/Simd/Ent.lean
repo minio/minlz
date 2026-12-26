@@ -31,8 +31,6 @@ theorem litd_le (b : Book) (c : Chunk) (t : Nat) (p : Pos) : Le (litd c t p) (ad
   unfold adv; split
   · exact ⟨Nat.le_refl _, (Simd.adv_le c t p).sym, length_le .., (Simd.adv_le c t p).bit, Nat.le_refl _, by simp only [Simd.adv]; omega⟩
   · exact ⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, Nat.le_add_right .., Nat.le_refl _, by dsimp only; omega⟩
-theorem _root_.Minlz.Simd.Le.trans {p q r : Pos} (a : Le p q) (b : Le q r) : Le p r :=
-  ⟨Nat.le_trans a.ll b.ll, Nat.le_trans a.sym b.sym, Nat.le_trans a.esc b.esc, Nat.le_trans a.bit b.bit, Nat.le_trans a.lit b.lit, Nat.le_trans a.len b.len⟩
 theorem go_le (b : Book) (c : Chunk) (k n : Nat) (p : Pos) : Le p (go b c k n p) := by
   induction n generalizing k p with
   | zero => exact ⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _⟩
@@ -112,19 +110,20 @@ structure Final (W : World) (b : Book) (c : Chunk) (n top k : Nat) (p : Pos) (m 
   kept : Kept W m m'
   le : k ≤ n
   room : bad W m' = 1 ∨ W.lo + (go b c 0 k p).len ≤ W.hi
+  why : bad W m' = 1 ∨ k = n ∨ top < (go b c 0 (k + 1) p).len + 128
   out : ∀ out, Out W m p.len out → (bad W m' = bad W m ∧ Asm.le m' W.tlo 8 = (go b c 0 k p).len ∧ Asm.le m' (W.tlo + 8) 8 = (go b c 0 k p).lit ∧ Asm.le m' (W.tlo + 16) 8 = (go b c 0 k p).last ∧
       ∃ o, run b c 0 k p out = some o ∧ Out W m' (go b c 0 k p).len o) ∨
     (bad W m' = 1 ∧ ∃ j, j ≤ n ∧ (run b c 0 j p out = none ∨ (j < n ∧ top < (go b c 0 (j + 1) p).len)))
 /-- What the last instructions store, `p'` being where the loop stopped. -/
 theorem Opds.fin {p' : Pos} (o : Opds W b c k p m m1) (hp : p' = go b c 0 k p) (hk : k ≤ n) (st : W.thi = W.tlo + 32) (ap : W.hi ≤ W.tlo ∨ W.thi ≤ W.lo) (room : W.lo + p'.len ≤ W.hi)
-    (big : p'.len < W64 ∧ p'.lit < W64 ∧ p'.last < W64) (K : Kept W m m1) {top : Nat}
+    (big : p'.len < W64 ∧ p'.lit < W64 ∧ p'.last < W64) (K : Kept W m m1) {top : Nat} (why : k = n ∨ top < (go b c 0 (k + 1) p).len + 128)
     (hm : m2 = put (put (put m1 W.tlo 8 (byteOf p'.len)) (W.tlo + 8) 8 (byteOf p'.lit)) (W.tlo + 16) 8 (byteOf p'.last)) : Final W b c n top k p m m2 := by
   subst hp
   have same : ∀ i, ¬ (W.tlo ≤ i ∧ i < W.tlo + 24) → m2 i = m1 i := fun i hi => by
     rw [hm]; simp only [put]; rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
   have wr : ∀ x : Nat, x < W64 → x % 256 ^ 8 = x := fun x h => Nat.mod_eq_of_lt h
   have o2 := o.same (m2 := m2) (le_congr fun j hj => same _ (by omega)) fun i hi => same _ (by omega)
-  refine ⟨fun a x y => (same a (by omega)).trans (K a x y), hk, .inr room, fun out h => ?_⟩
+  refine ⟨fun a x y => (same a (by omega)).trans (K a x y), hk, .inr room, .inr why, fun out h => ?_⟩
   have := o2.out out h
   split at this
   · next e =>
@@ -137,7 +136,7 @@ theorem Opds.fin {p' : Pos} (o : Opds W b c k p m m1) (hp : p' = go b c 0 k p) (
   · next e => exact .inr ⟨this, k, hk, .inl e⟩
 /-- It reports an error because operation `j` ends after `top`. -/
 theorem Final.past {top j : Nat} (K : Kept W m m2) (hk : k ≤ n) (hj : j < n) (e : bad W m2 = 1) (h : top < (go b c 0 (j + 1) p).len) : Final W b c n top k p m m2 :=
-  ⟨K, hk, .inl e, fun _ _ => .inr ⟨e, j, by omega, .inr ⟨hj, h⟩⟩⟩
+  ⟨K, hk, .inl e, .inl e, fun _ _ => .inr ⟨e, j, by omega, .inr ⟨hj, h⟩⟩⟩
 
 /-! ### What the loops are given -/
 /-- Where the operations may end that end at `F`, by the room in `dst`. -/

@@ -11,7 +11,7 @@ open VG.AArch64 hiding Cond
 /-- What the slots hold: registers of the proof's machine, and what they held at the start. -/
 def sls (L : Lay) (P : Nat) (v0 : State) (s : St) (k : Nat) : Nat :=
   if k = 0 then s.bp else if k = last L then s.g 5 else if k = 11 ∧ L.slots = 12 then s.g 6
-  else if h : k < last L ∧ last L ≤ k + 10 ∧ ¬ (L.slots = 12 ∧ k + 1 = last L) then s.g ⟨last L + 5 - k, by omega⟩ else (v0.mem.read (BitVec.ofNat 64 (P - L.low + 8 * k)) 8).toNat
+  else if h : k < last L ∧ last L ≤ k + 20 ∧ ¬ (L.slots = 12 ∧ k + 1 = last L) then s.g ⟨last L + 5 - k, by omega⟩ else (v0.mem.read (BitVec.ofNat 64 (P - L.low + 8 * k)) 8).toNat
 /-- `s` describes the machine `v`, which began as `v0`. Go's arguments are at `P`. -/
 structure Rel (W : World) (L : Lay) (P : Nat) (v0 v : State) (s : St) : Prop where
   g : ∀ {r q}, reg r = some q → (v.gpr q).toNat = s.get r
@@ -33,11 +33,11 @@ def un : Reg → R
 /-- Which registers the model has. -/
 theorem un_reg {a : R} {q : Reg} (h : reg a = some q) : un q = a ∧ q ≠ tmp ∧ q ≠ .x28 ∧ q ≠ .x29 ∧ q ≠ .x30 := by
   cases a
-  case g n => revert n; have : ∀ n : Fin 16, ∀ q, reg (.g n) = some q → un q = .g n ∧ q ≠ tmp ∧ q ≠ .x28 ∧ q ≠ .x29 ∧ q ≠ .x30 := by
+  case g n => revert n; have : ∀ n : Fin 26, ∀ q, reg (.g n) = some q → un q = .g n ∧ q ≠ tmp ∧ q ≠ .x28 ∧ q ≠ .x29 ∧ q ≠ .x30 := by
                 intro n q; cases q <;> revert n <;> decide
               intro n h; exact this n q h
   all_goals cases h <;> decide
-theorem reg_none : ∀ {n : Fin 16}, 5 ≤ n.val → reg (.g n) = none := by decide
+theorem reg_none : ∀ {n : Fin 26}, 5 ≤ n.val → reg (.g n) = none := by decide
 theorem reg_inj {a b : R} {p q : Reg} (h : reg a = some p) (h' : reg b = some q) : p = q ↔ a = b := by
   refine ⟨fun e => ?_, fun e => by subst e; exact Option.some.inj (h.symm.trans h')⟩
   subst e; rw [← (un_reg h).1, (un_reg h').1]
@@ -61,7 +61,7 @@ theorem Rel.set (h : Rel W L P v0 v s) {d : R} {q : Reg} (hd : reg d = some q) {
   obtain ⟨c0, c1, c2, c3, c4, c5⟩ := c
   have c6 : sls L P v0 (s.set d n) = sls L P v0 s := by
     have e1 : (s.set d n).bp = s.bp := by cases d <;> first | rfl | cases hd
-    have e2 : ∀ m : Fin 16, 5 ≤ m.val → (s.set d n).g m = s.g m := fun m hm => by
+    have e2 : ∀ m : Fin 26, 5 ≤ m.val → (s.set d n).g m = s.g m := fun m hm => by
       cases d
       case g j => exact ite_eq_right (fun e => (by subst e; rw [reg_none hm] at hd; cases hd))
       all_goals rfl
@@ -108,7 +108,7 @@ theorem Rel.mem (h : Rel W L P v0 v s) {mem : Mem} {m : Nat → Asm.Byte} {rt : 
   ⟨fun {r q} hr => (h.g hr).trans (by cases r <;> rfl), fun x j hj => Eq.trans (by cases x <;> rfl) (h.x x j hj), mr, h.zf, h.cf, h.lf, h.sp, h.k, h.sy⟩
 
 /-- The slots that the machine names. -/
-theorem slot_g {k : Nat} {n : Fin 16} (h : slot L (.g n) = some k) : (n = 5 ∧ k = last L) ∨ (n = 6 ∧ k = 11 ∧ L.slots = 12) ∨
+theorem slot_g {k : Nat} {n : Fin 26} (h : slot L (.g n) = some k) : (n = 5 ∧ k = last L) ∨ (n = 6 ∧ k = 11 ∧ L.slots = 12) ∨
     (6 ≤ n.val ∧ ¬ (n.val = 6 ∧ L.slots = 12) ∧ n.val ≤ last L + 4 ∧ k = last L + 5 - n.val) := by
   simp only [slot] at h; split at h
   · cases h
@@ -151,7 +151,7 @@ theorem Rel.slt (h : Rel W L P v0 v s) (X : Fixed W L P v.rd v.wr) (hL : 2 ≤ L
     cases d
     case bp => cases hd; simp only [sls]; by_cases c : j = 0 <;> simp only [c, ite_true, ite_false]
     case g m _ =>
-      have := m.isLt; have f5 : ((5 : Fin 16) : Nat) = 5 := rfl; have f6 : ((6 : Fin 16) : Nat) = 6 := rfl
+      have := m.isLt; have f5 : ((5 : Fin 26) : Nat) = 5 := rfl; have f6 : ((6 : Fin 26) : Nat) = 6 := rfl
       rcases slot_g hd with ⟨rfl, rfl⟩ | ⟨rfl, rfl, c⟩ | ⟨c1, c2, c3, rfl⟩ <;>
       · simp only [sls, Fin.ext_iff, Fin.isValue]
         repeat' split

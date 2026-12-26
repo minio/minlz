@@ -92,11 +92,11 @@ theorem tok_ok {T N : Nat} {s : St} (C : Const fl s.zs.z) (hf : s.f4 = T + N) (h
     · cases fl <;> rfl
 
 /-- The next bytes of a stream, to the places of mask `m`, and over them. Slot `j` has where the stream is read. -/
-def takeI (dl : Rs) (d : Fin 32) (m : Fin 8) (j : Fin 16) : List (Ln Lab) :=
+def takeI (dl : Rs) (d : Fin 32) (m : Fin 8) (j : Fin 26) : List (Ln Lab) :=
   [.i (.avx (.kget (rg dl 1) m)), .i (.avx (.popcnt (rg dl 1) (rg dl 1))), .i (.mov .q (rg dl 2) (.r (.g j))), .i (.avx (.expand d m ⟨rg dl 2, none, 0, 0, .x1⟩)),
    .i (.add .q (rg dl 2) (rg dl 2) (.r (rg dl 1))), .i (.mov .q (.g j) (.r (rg dl 2)))]
-@[reducible] def setg (s : St) (j : Fin 16) (x : Nat) : St := { s with g := fun r => if r = j then x else s.g r }
-theorem take_ok {d : Fin 32} {m : Fin 8} {j : Fin 16} {B q : Nat} {f : Nat → Byte} {h : Nat → Bool} {s : St} (n64 : n ≤ 64) (hs : s.g j = B + q) (hm : ∀ i, i < 64 → (s.zs.k m).getLsbD i = (decide (i < n) && h i))
+@[reducible] def setg (s : St) (j : Fin 26) (x : Nat) : St := { s with g := fun r => if r = j then x else s.g r }
+theorem take_ok {d : Fin 32} {m : Fin 8} {j : Fin 26} {B q : Nat} {f : Nat → Byte} {h : Nat → Bool} {s : St} (n64 : n ≤ 64) (hs : s.g j = B + q) (hm : ∀ i, i < 64 → (s.zs.k m).getLsbD i = (decide (i < n) && h i))
     (top : B + (q + cnt h n) < 281474976710656) (ro : ∀ i, i < cnt h n → W.ro (B + (q + i)) 1) (hf : ∀ i, i < cnt h n → s.m (B + (q + i)) = f (q + i))
     (next : ∀ a b c1 zf cf lf x, (∀ i, i < 64 → el 8 x i = if i < n ∧ h i = true then f (q + cnt h i) else 0) →
       Asm.Run code W Q c' (scr dl (setg s j (B + (q + cnt h n))) a b c1 zf cf lf (s.zs.setz d x))) :

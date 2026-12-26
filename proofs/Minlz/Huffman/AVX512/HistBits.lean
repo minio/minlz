@@ -92,7 +92,6 @@ theorem lanes_eq {x : BitVec 512} {j : Nat} : lanes x j = bt x (64 * 0 + j) + bt
 def turn (i : Nat) : Byte := BitVec.ofNat 8 (i % 8 * 8 + i / 8)
 theorem gf_bit : ∀ (x : BitVec 8) (j : Nat), j < 8 → ((List.range 8).countP ((0x8040201008040201#64).extractLsb' (8 * j) 8 &&& x).getLsbD % 2 == 1) = x.getLsbD j := by decide +kernel
 theorem pop_bits : ∀ x : BitVec 8, (List.range 8).countP x.getLsbD = cnt (fun l => x.getLsbD (7 - l)) 8 := by decide +kernel
-theorem el_bit {x : BitVec 512} {i b : Nat} (h : b < 8) : (el 8 x i).getLsbD b = x.getLsbD (8 * i + b) := by rw [el, BitVec.getLsbD_extractLsb', decide_eq_true h, Bool.true_and]
 theorem els8_bit {f : Nat → Bool} {i : Nat} (h : i < 8) : (AMD64.affine.els8 f).getLsbD i = f i := by
   rw [AMD64.affine.els8, BitVec.getLsbD_setWidth, els_bit 1 _ (by decide) 8 _ (by decide), Nat.div_one, Nat.mod_one]; simp [h]
 theorem pops_ok {x tp : BitVec 512} (ht : ∀ i, i < 64 → el 8 tp i = turn i) {j : Nat} (hj : j < 64) :

@@ -366,7 +366,7 @@ theorem DictEncoder.of {C : Cpu} (K : C.Link) {f : Fn} (all : K.Whole (f.lay C) 
   have l := bytes_length (m := C.mem v) (a := c.src) (n := c.slen)
   have hf := o.len
   exact K.mono (fun t ⟨⟨u, _, q, g⟩, e⟩ => ⟨p.done hk rfl fr ok.slots (by omega) q g, e⟩)
-    (K.run all (Nat.le_trans o.slots.2.1 (show 21 ≤ 0 + 21 by decide)) rfl hsp (p.fixed hk ok rfl fr) (p.mrel hk rfl) (fun _ _ h => by cases h)
+    (K.run all (Nat.le_trans o.slots.2.1 (show 21 ≤ 0 + 31 by decide)) rfl hsp (p.fixed hk ok rfl fr) (p.mrel hk rfl) (fun _ _ h => by cases h)
       fun s hs _ => h _ (p.env hk ht (by omega) (by omega)) (by simp only [world, blen, l]; exact a1) (by omega) (by simp only [world, blen, l]; exact a3) (p.start hk) s (hs ▸ p.source) (hs ▸ p.table ht)
         (hs ▸ p.books hk))
 

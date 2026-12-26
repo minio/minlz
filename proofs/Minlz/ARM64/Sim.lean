@@ -1198,6 +1198,23 @@ theorem sim_own (X : Fixed W L P v0.rd v0.wr) (h : Rel W L P v0 v s) {i : I} {j 
         exact (read4 (mem := v.mem)).trans (by rw [r, e0])
       · cases t
     · cases t
+  · next d n =>
+    split at t
+    · next k hk =>
+      split at t
+      · next c =>
+        untr ⟨q, hq, rfl⟩
+        obtain ⟨e0, k1, _⟩ := slot_eq (s := s) (P := P) (v0 := v0) hk c.1
+        obtain ⟨e, o1, _⟩ := slot_at h X c.1 k1 c.2.1
+        obtain ⟨_, r⟩ := h.mr.sld X' k1 e
+        obtain ⟨w, e1, e2⟩ := write4 v.mem (v.sp + BitVec.ofNat 64 (L.base + 8 * k)) (v.read .w q)
+        obtain ⟨p, r'⟩ := h.slt (n := lower 4 (s.get d) (s.get n % 256 ^ 4)) X' c.1 hk (w := w) (by rw [e2, r, e0, g hq]; congr 1; omega) e
+        have := X.top; have := X.low
+        have p4 := region4 p (by have := X'.lay.slots; rw [e]; omega)
+        refine ⟨_, by simp only [vexec, show (L.base + 8 * k) % 4 = 0 by omega, c.2.2, and_self, State.store, ite_true]; exact ite_eq_left p4, ?_⟩
+        simp only [next]; rw [e1]; exact r'
+      · cases t
+    · cases t
   · cases t
 theorem many_vg : ∀ (js : List Instr) (v : State), many vexec (js.map .vg) v = many exec js v
   | [], _ => rfl
@@ -1212,7 +1229,7 @@ theorem steps_ok (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n �
     rw [many_vg]; exact sims X gl bf h o hk
 
 /-- A machine of the proof's model that describes `v`. -/
-def absSt (v : State) (rt : Nat) (first : Nat := 0) (hi : Fin 16 → Nat := fun _ => 0) : St where
+def absSt (v : State) (rt : Nat) (first : Nat := 0) (hi : Fin 26 → Nat := fun _ => 0) : St where
   ax := (v.gpr .x0).toNat
   cx := (v.gpr .x1).toNat
   dx := (v.gpr .x2).toNat
@@ -1265,7 +1282,7 @@ theorem run_vg {Lab : Type} {code : Lab → List (Ln Lab)} (all : Whole L code) 
         case g n => simp only [St.get, absSt, hr, Option.elim]
         all_goals cases hr <;> rfl, fun x j _ => by cases x <;> rfl, mr.slots fun k hk => by
         have l0 : last L = if L.slots = 12 then 10 else L.slots - 1 := rfl
-        have hg : ∀ n : Fin 16, 5 ≤ n.val → slot L (.g n) = some k → (absSt v rt (sl 0) fun n => sl ((slot L (.g n)).getD 0)).g n = sl k := fun n hn e => by
+        have hg : ∀ n : Fin 26, 5 ≤ n.val → slot L (.g n) = some k → (absSt v rt (sl 0) fun n => sl ((slot L (.g n)).getD 0)).g n = sl k := fun n hn e => by
           simp only [absSt, reg_none hn, Option.elim, e, Option.getD]
         simp only [sls]; split
         · next e => rw [e]; rfl

@@ -12,7 +12,7 @@ structure Par where
   (fl : Bool) (W : World) (A : Adrs) (c : Chunk) (N k n : Nat) (p : Pos) (nr i : Nat)
 /-- The registers that all parts of an operation keep: `L` literals are read, `D` bytes are written, `S` is the last offset in loops for differences, and
 `X` escapes are read, which loops for many of them do not count. It is about numbers, so that it still holds as it is when other registers change. -/
-structure Rg (dl mn : Bool) (q : Par) (L D S X : Nat) (ax bx cx dx di x si f4 rt : Nat) (g : Fin 16 → Nat) (zs : Zs) : Prop where
+structure Rg (dl mn : Bool) (q : Par) (L D S X : Nat) (ax bx cx dx di x si f4 rt : Nat) (g : Fin 26 → Nat) (zs : Zs) : Prop where
   ax : ax = q.n
   bx : bx = q.A.tok + q.k
   cx : cx = q.W.lo
@@ -33,7 +33,7 @@ structure Rg (dl mn : Bool) (q : Par) (L D S X : Nat) (ax bx cx dx di x si f4 rt
   lens : Lens mn q.c q.k q.n q.p zs.a
 @[reducible] def RgS (dl mn : Bool) (q : Par) (L D S X : Nat) (s : St) : Prop := Rg dl mn q L D S X s.ax s.bx s.cx s.dx s.di (ix dl s) s.si s.f4 s.rt s.g s.zs
 section
-variable {dl mn : Bool} {q : Par} {L D S X ax bx cx dx di x si f4 rt : Nat} {g : Fin 16 → Nat} {zs : Zs}
+variable {dl mn : Bool} {q : Par} {L D S X ax bx cx dx di x si f4 rt : Nat} {g : Fin 26 → Nat} {zs : Zs}
 theorem Rg.zr (h : Rg dl mn q L D S X ax bx cx dx di x si f4 rt g zs) {r : Fin 32} {y : BitVec 512} (hr : 13 ≤ r.val ∧ (q.fl = true → r.val ≠ 14)) :
     Rg dl mn q L D S X ax bx cx dx di x si f4 rt g (zs.setz r y) :=
   { h with const := h.const.setz hr, last := fun i hi => by rw [setz_ne (show (0 : Fin 32) ≠ r from fun e => by subst e; exact absurd hr.1 (by decide))]; exact h.last i hi }

@@ -108,7 +108,7 @@ structure Done (mem mem' : Mem) (P : Addr) (a : Call) (fr : List Region := []) :
 variable {mem mem' : Mem} {rd wr fr : List Region} {P : Addr} {a : Call} {tabs : List (Addr × Nat)} {low sp vec slots arr : Nat} {x : Addr × Nat} {sym : Nat → Option String}
 
 /-- The world of the proof's machine. `x` is a buffer in the frame. -/
-@[reducible] def world (mem : Mem) (P : Addr) (a : Call) (tabs : List (Addr × Nat)) (keep : (Fin 16 → Nat) → Nat → Nat → Prop := fun _ _ _ => True) (arr : Nat := 0) (x : Addr × Nat := (0, 0)) : World :=
+@[reducible] def world (mem : Mem) (P : Addr) (a : Call) (tabs : List (Addr × Nat)) (keep : (Fin 26 → Nat) → Nat → Nat → Prop := fun _ _ _ => True) (arr : Nat := 0) (x : Addr × Nat := (0, 0)) : World :=
   { worldOf mem P a.dst a.dlen a.st (a.tok, a.n + 8) (a.bufs mem) tabs x with keep, arr }
 /-- How amd64's loops use the stack. All arguments after `esc` are slots, and so is the result; `esc` is what `Lay.ret` is for. The frame has a buffer of `slots` numbers. -/
 @[reducible] def lay (sp vec : Nat) (sym : Nat → Option String) (slots : Nat := 0) : Lay :=
@@ -313,7 +313,8 @@ theorem Pre.done (p : Pre mem rd wr P a tabs fr low) {K} {m' : Nat → Byte} {k 
       have v0 := (vw_le (W := world mem P a tabs K arr x) (cl := a.cl) (ct := a.ct.toNat) (m := m') (k := 0) (w := 8) (by decide)).symm.trans o3
       have v1 := (vw_le (W := world mem P a tabs K arr x) (cl := a.cl) (ct := a.ct.toNat) (m := m') (k := 8) (w := 8) (by decide)).symm.trans o4
       have v2 := (vw_le (W := world mem P a tabs K arr x) (cl := a.cl) (ct := a.ct.toNat) (m := m') (k := 16) (w := 8) (by decide)).symm.trans o5
-      refine ⟨Or.inl ⟨fun h => h z, e.trans (congrArg some ((a.out_iff ⟨rfl, rfl⟩ dhi (by omega) chi (by omega) l (fun x l r => in_ x (.inl ⟨l, r⟩)) (fun x l r => in_ x (.inr (.inr ⟨l, r⟩)))).1 o1).symm)⟩,
+      refine ⟨Or.inl ⟨fun h => h z, e.trans (congrArg some ((a.out_iff ⟨rfl, rfl⟩ dhi (by omega) chi (by omega) l (fun x l r => in_ x (.inl ⟨l, r⟩)) (fun x l r => in_ x (.inr (.inr ⟨l, r⟩)))).1 o1).symm),
+          q.why.resolve_left fun h => by rw [vw_bad, o2, f0] at h; exact absurd h (by decide)⟩,
         fun _ => ⟨?_, (w 1 (by decide)).trans v1, (w 2 (by decide)).trans v2⟩⟩
       have := (w 0 (by decide)).trans v0; simpa using this
     · exact ⟨Or.inr ⟨ne o1, o2⟩, fun h => absurd h (ne o1)⟩
@@ -332,7 +333,7 @@ theorem Final.virt {W : World} {b : Book} {c : Chunk} {n top k ct : Nat} {p : Po
   have o : ∀ (m : Nat → Byte) (x : Nat) (o : Bytes), x ≤ W.hi - W.lo → (Out (W.virt 0) (vw W 0 ct m) x o ↔ Out W m x o) := fun m x o hx => by
     have e : ∀ i, i < x → vw W 0 ct m (0 + i) = m (W.lo + i) := fun i hi => by rw [Nat.zero_add]; exact vw_dst (B := W.lo) (Nat.add_zero _) (Nat.zero_le _) (by omega)
     exact ⟨fun ⟨l, h⟩ => ⟨l, fun i hi => (e i hi).symm.trans (h i hi)⟩, fun ⟨l, h⟩ => ⟨l, fun i hi => (e i hi).trans (h i hi)⟩⟩
-  refine ⟨vw_kept, q.le, ?_, fun out h => ?_⟩
+  refine ⟨vw_kept, q.le, ?_, by rw [vw_bad]; exact q.why, fun out h => ?_⟩
   · rw [vw_bad]; exact q.room.imp id fun h => by show 0 + _ ≤ W.hi - W.lo + 0; omega
   · rcases q.out out ((o _ _ _ st).1 h) with ⟨a1, a2, a3, a4, o', e', a5⟩ | ⟨a1, a2⟩
     · refine .inl ⟨by rw [vw_bad, vw_bad]; exact a1, (vw_le (k := 0) (by decide)).trans a2, (vw_le (k := 8) (by decide)).trans a3, (vw_le (k := 16) (by decide)).trans a4, o', e', (o _ _ _ ?_).2 a5⟩
@@ -343,7 +344,7 @@ theorem Final.virt {W : World} {b : Book} {c : Chunk} {n top k ct : Nat} {p : Po
 
 /-- An amd64 loop that does the operations on the proof's machine does what `Done` says on the CPU. `x` is the buffer in its frame, if it has one, and `slots` how many numbers the arrays there have. -/
 theorem Pre.runs {C : Cpu} (K : C.Link) (amd : C.arch = .amd64) {v : C.State} (p : Pre (C.mem v) (C.rd v) (C.wr v) (C.sp v + BitVec.ofNat 64 sp) a tabs fr low) (hn : a.nraw = none)
-    {Lab : Type} {code : Lab → List (Ln Lab)} {entry : Lab} {keep : (Fin 16 → Nat) → Nat → Nat → Prop} (all : K.Whole (lay sp vec sym slots) code) (hsp : (C.sp v).toNat + sp < 2 ^ 64)
+    {Lab : Type} {code : Lab → List (Ln Lab)} {entry : Lab} {keep : (Fin 26 → Nat) → Nat → Nat → Prop} (all : K.Whole (lay sp vec sym slots) code) (hsp : (C.sp v).toNat + sp < 2 ^ 64)
     (hs : ∀ k n, sym k = some n → (tabs[k]?).map (·.1) = some (C.syms v n)) (ok : (lay sp vec sym slots).Ok) (hl : (lay sp vec sym slots).low ≤ low)
     (hf : 0 < slots → (⟨C.sp v + BitVec.ofNat 64 sp - BitVec.ofNat 64 (lay sp vec sym slots).low, 8 * slots⟩ : Region) ∈ fr)
     (hx : 0 < x.2 → (⟨x.1, x.2⟩ : Region) ∈ fr ∧ x.1.toNat + x.2 < 2 ^ 48 ∧ x.1.toNat + x.2 + (lay sp vec sym slots).low ≤ (C.sp v + BitVec.ofNat 64 sp).toNat)

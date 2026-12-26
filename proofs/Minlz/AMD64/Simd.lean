@@ -103,7 +103,7 @@ theorem simdExecEnt_vg (v : cpu.State) (a : Ent.Call) : let r := a.cont.isSome; 
     exact ⟨(p.cont c e).2.2, trivial⟩
   have eP : r = true → P.toNat = (cpu.sp v).toNat + 80 := fun h => hP.trans (by rw [show entSp r = 80 from ite_eq_left h])
   have eX : r = true → x = (cpu.sp v, 64) := fun h => ite_eq_left h
-  let keep := fun (g : Fin 16 → Nat) (y z : Nat) => g 2 = a.st.toNat ∧ g 3 = a.book.toNat ∧ g 4 = a.dir.toNat ∧ g 5 = lim ∧
+  let keep := fun (g : Fin 26 → Nat) (y z : Nat) => g 2 = a.st.toNat ∧ g 3 = a.book.toNat ∧ g 4 = a.dir.toNat ∧ g 5 = lim ∧
     (r = true → y = (a.ct.toNat + 18446744073709551616 - (a.dst.toNat - a.cl)) % 18446744073709551616 ∧ z = a.cl - 1 ∧ g 7 = x.1.toNat)
   have t : Simd.AMD64.Tabs (worldOf v.mem P a.dst a.dlen a.st (a.tok, a.n + 8) (a.bufs v.mem) [(v.syms "simdOffTab", 1024), (v.syms "simdPatternTab", 1056)] x) (flat v.mem) := T.tabs
   have C := p.content (K := keep) (arr := 0) (x := x) fun h => by

@@ -29,8 +29,8 @@ def entries (tok : Nat → Block.Byte) (k n : Nat) : Nat := (List.range n).count
 /-- What each result means, after a call that leaves `s`. -/
 def _root_.Minlz.Simd.Answer.EntOk (a : Answer) (b : Book) (src : List Block.Byte) (s : Streams) : Prop :=
   a.Ok src s ∨
-  /- 4: literals up to `base`, and the entry with the number `off`, which has `len` bytes. -/
-  (a.code = 4 ∧ s.pos ≤ a.base ∧ 0 < a.len ∧ a.base + a.len ≤ src.length ∧ b a.off = (src.drop a.base).take a.len)
+  /- 4: literals up to `base`, and the entry with the number `off`, which has `len` bytes. There is room in the chunk for one more operation. -/
+  (a.code = 4 ∧ s.nTok < 32768 ∧ a.off < 65535 ∧ s.pos ≤ a.base ∧ 0 < a.len ∧ a.base + a.len ≤ src.length ∧ b a.off = (src.drop a.base).take a.len)
 
 /-- **What a call must do.** `ents` and `ents'` are the count of entries before and after it. -/
 structure Call.Right (b : Book) (src : List Block.Byte) (s s' : Streams) (ents ents' : Nat) (a : Answer) : Prop where
@@ -39,6 +39,7 @@ structure Call.Right (b : Book) (src : List Block.Byte) (s s' : Streams) (ents e
   plain : entries s'.tok s.nTok (s'.nTok - s.nTok) = 0 → ∀ k p, Simd.Codes src k p s → Simd.Codes src k p s'
   count : ents' = (ents + entries s'.tok s.nTok (s'.nTok - s.nTok)) % 2 ^ 64
   on : s.pos ≤ s'.pos ∧ s.nTok ≤ s'.nTok ∧ s'.nTok ≤ 32768
+  grows : Simd.Grows s s'
   answer : a.EntOk b src s'
 
 /-- Two literals and entry 2: the token is 136 + 2 + 4, with the raw bit 1. -/

@@ -14,7 +14,7 @@ theorem ent_all (G : Ent.Given W A N top m0 b c p0 bk dir cl) (T : Tabs W m0) (C
     intro k s hk U
     refine ent_op G T C S hA hf hd (by omega) (fun v V => ?_) s U
     rw [ite_eq_right (by omega)]
-    exact ent_stop G C S hA (by omega) v V.o V.room V.R.r10 V.R.cx V.R.dx V.R.r9 V.R.kp
+    exact ent_stop G C S hA (by omega) (.inl (by omega)) v V.o V.room V.R.r10 V.R.cx V.R.dx V.R.r9 V.R.kp
   | succ n ih =>
     intro k s hk U
     refine ent_op G T C S hA hf hd (by omega) (fun v V => ?_) s U
@@ -39,7 +39,7 @@ theorem ent_run (G : Ent.Given W A N top m0 b c p0 bk dir cl) (T : Tabs W m0) (C
     have o : Ent.Opds (W.virt cl) b c 0 p0 (vw W cl ct m0) (vw W cl ct v.m) := em ▸ .nil
     have ⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt, kp⟩ := R
     x1; xj h
-    · exact ent_stop G C S ⟨a1, a2⟩ (Nat.zero_le _) _ o G.start.2 r10 cx dx r9 kp
+    · exact ent_stop G C S ⟨a1, a2⟩ (Nat.zero_le _) (.inl (by omega)) _ o G.start.2 r10 cx dx r9 kp
     · obtain ⟨n, rfl⟩ : ∃ n, N = n + 1 := ⟨N - 1, by omega⟩
       exact .jmp (ent_all G T C S ⟨a1, a2⟩ hf hd n 0 _ (by omega) ⟨⟨ax, cx, dx, bx, si, di, r8, r9, r10, r11, rt, kp⟩, K, o, G.start.2⟩)
   cases rel with
@@ -51,13 +51,13 @@ theorem ent_run (G : Ent.Given W A N top m0 b c p0 bk dir cl) (T : Tabs W m0) (C
     iterate 5 x1
     rw [a0, a1, a2, a3, a4, a5]
     x1; x1; x1
-    simp only [show ((2 : Fin 16) = 5) = False from by decide, ite_false]
+    simp only [show ((2 : Fin 26) = 5) = False from by decide, ite_false]
     rw [g2, u4]
     x1; rw [hm, st1]
     x1; rw [st2]
     x1; rw [st3]
     x1
-    simp only [show ((0 : Fin 16) = 5) = False from by decide, ite_false]
+    simp only [show ((0 : Fin 26) = 5) = False from by decide, ite_false]
     refine go' _ ⟨?_, ?_, ?_, ?_, ?_, rfl, ?_, rfl, rfl, ?_, ?_, (S.keep _ _ _).2 ⟨g2, g3, g4, ?_, fun h => nomatch h⟩⟩ rfl <;> (try dsimp only) <;> first | omega | (simp [St.slots]; omega)
   | true =>
     obtain ⟨c0, c1, c2⟩ := hc rfl
@@ -71,12 +71,12 @@ theorem ent_run (G : Ent.Given W A N top m0 b c p0 bk dir cl) (T : Tabs W m0) (C
     iterate 5 x1
     rw [a1, a2, a3, a4, a5]
     x1; x1; x1
-    simp only [show ((2 : Fin 16) = 5) = False from by decide, ite_false]
+    simp only [show ((2 : Fin 26) = 5) = False from by decide, ite_false]
     rw [g2, u4]
     x1; rw [hm, st1]
     x1; rw [st2]
     x1; rw [st3]
     x1
-    simp only [show ((0 : Fin 16) = 5) = False from by decide, ite_false]
+    simp only [show ((0 : Fin 26) = 5) = False from by decide, ite_false]
     refine go' _ ⟨?_, ?_, ?_, ?_, ?_, rfl, ?_, rfl, rfl, ?_, ?_, (S.keep _ _ _).2 ⟨g2, g3, g4, ?_, fun _ => ⟨?_, ?_, c2⟩⟩⟩ rfl <;> (try dsimp only) <;> first | omega | (simp [St.slots]; omega)
 end Minlz.Simd.AMD64

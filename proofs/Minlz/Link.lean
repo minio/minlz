@@ -496,6 +496,33 @@ theorem read4 {a : Addr} : (mem.read a 4).toNat = (mem.read a 8).toNat % 4294967
   omega
 theorem region4 {R : List Region} {a : Addr} (h : InRegions R a 8) (ha : a.toNat + 8 < 2 ^ 64) : InRegions R a 4 := by
   obtain ⟨r, h1, h2⟩ := h; exact ⟨r, h1, by simp only [Region.Contains] at *; omega⟩
+/-- A store of 4 bytes is one of 8 that puts the upper 4 back. -/
+theorem write4 (m : Mem) (a : Addr) (u : BitVec 32) : ∃ w : BitVec 64, m.write a 4 u = m.write a 8 w ∧ w.toNat = lower 4 (m.read a 8).toNat (u.toNat % 256 ^ 4) := by
+  have b1 := (m.read a 8).isLt; have b2 := u.isLt
+  have e : (BitVec.ofNat 64 (lower 4 (m.read a 8).toNat (u.toNat % 256 ^ 4))).toNat = lower 4 (m.read a 8).toNat (u.toNat % 256 ^ 4) := by
+    rw [BitVec.toNat_ofNat]; unfold lower; omega
+  refine ⟨_, ?_, e⟩
+  funext x
+  simp only [Mem.write]
+  obtain ⟨i, hi⟩ : ∃ i, i = (x - a).toNat := ⟨_, rfl⟩
+  have hx : x = a + BitVec.ofNat 64 i := by rw [hi]; bv_omega
+  rw [← hi]
+  by_cases c : i < 8
+  · have q := congrArg BitVec.toNat (read_byte m a (n := 8) c)
+    rw [← hx, BitVec.extractLsb'_toNat, Nat.shiftRight_eq_div_pow] at q
+    rw [ite_eq_left c]
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.extractLsb'_toNat, e, Nat.shiftRight_eq_div_pow]
+    split
+    · next c4 =>
+      rw [BitVec.extractLsb'_toNat, Nat.shiftRight_eq_div_pow]; unfold lower
+      obtain h | h | h | h : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 := by omega
+      all_goals (rw [h]; omega)
+    · next c4 =>
+      rw [← q]; unfold lower
+      obtain h | h | h | h : i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by omega
+      all_goals (rw [h]; omega)
+  · rw [ite_eq_right c, ite_eq_right (by omega)]
 /-- A store to a slot. -/
 theorem MRel.sst (h : MRel W L P mem m rt sl) (X : Fixed W L P rd wr) {k : Nat} (hk : k < L.slots) {a : Addr} (e : a.toNat = P - L.low + 8 * k) (u : BitVec 64) :
     InRegions wr a 8 ∧ MRel W L P (mem.write a 8 u) m rt (fun j => if j = k then u.toNat else sl j) := by

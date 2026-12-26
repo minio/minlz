@@ -6,8 +6,8 @@ open Minlz.Simd (Streams)
 open Minlz.SimdEnc.Fits (Enough)
 set_option maxHeartbeats 1000000
 variable {a : Arch} {W : World} {P : St → Prop} {src : Bytes} {H : Nat → Byte} {w N B : Nat} {z z0 zh : Streams} {l o M : Nat} {r : Bool} {s0 : St}
-@[reducible] def keep : List R := [.ax, .bx, .dx, .si, .di, .r13, .r14, .r15, .f0, .f2, .f4, .g 0, .g 1, .g 2, .g 3, .g 5, .g 6]
-@[reducible] def Sh.any : Sh → Bool | .s0 | .s1 => false | _ => true
+@[reducible] def keep : List R := [.ax, .bx, .dx, .si, .di, .r13, .r14, .r15, .f0, .f2, .f4, .g 0, .g 1, .g 2, .g 3, .g 5, .g 6, .g 12, .g 13, .g 14, .g 15, .g 19]
+@[reducible] def Sh.any : Sh → Bool | .s0 | .s1 | .s8 => false | _ => true
 def bit (b : Bool) : Nat := if b then 1 else 0
 theorem or_bit {p q : Bool} : bit p ||| bit q = bit (p || q) := by cases p <;> cases q <;> rfl
 /-- The low bits of a token. -/
@@ -238,7 +238,7 @@ theorem run (v : Sh) (F : Fin W src H w N B P z0 o s) (C : Cur W src H w N B z0 
     all_goals simp only [h1]; first | exact G.ll | exact G.sym | exact G.raw | exact G.lits | exact G.nacc | exact G.acc
   have l3 := (low_or l r).2.2
   cases v
-  case s0 | s1 =>
+  case s0 | s1 | s8 =>
     replace near := near rfl
     cases a <;>
     · uc; ys; xj c

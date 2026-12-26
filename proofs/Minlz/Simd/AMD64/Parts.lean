@@ -7,7 +7,7 @@ set_option maxHeartbeats 1000000
 set_option linter.unusedSimpArgs false
 
 /-- What a loop keeps in slots, and in 7 the stack pointer, which some code has a buffer at. -/
-@[reducible] def _root_.Minlz.Asm.St.slots (s : St) : Fin 16 → Nat := fun i => if i = 7 then s.t2 else s.g i
+@[reducible] def _root_.Minlz.Asm.St.slots (s : St) : Fin 26 → Nat := fun i => if i = 7 then s.t2 else s.g i
 /-- The registers between two parts of an operation: `d` is where its token is, and `p` how far the streams are read. -/
 structure Regs (W : World) (A : Adrs) (N : Nat) (d : Nat) (p : Pos) (s : St) : Prop where
   ax : s.ax = W.lo

@@ -300,7 +300,7 @@ theorem Pre.runsUps {C : Cpu} (K : C.Link) {v : C.State} (p : Pre (C.mem v) (C.r
     {Lab : Type} {code : Lab → List (Ln Lab)} {entry : Lab} (all : K.Whole (lay a sp vec sym slots arr ups upa) code) (hsp : (C.sp v).toNat + sp < 2 ^ 64)
     (hs : ∀ k n, sym k = some n → (tabs[k]?).map (·.1) = some (C.syms v n)) (ok : (lay a sp vec sym slots arr ups upa).Ok) (hl : (lay a sp vec sym slots arr ups upa).low = low)
     (hf : 0 < slots → (⟨C.sp v + BitVec.ofNat 64 sp - BitVec.ofNat 64 low, 8 * slots⟩ : Region) ∈ fr) (hu : 0 < ups → (⟨C.sp v + BitVec.ofNat 64 sp + BitVec.ofNat 64 upa, 8 * ups⟩ : Region) ∈ fr)
-    (hu' : upa + 8 * ups ≤ 48 + a.more) (hn : slots + ups ≤ arr + 21) (arm : C.arch = .arm64 → ups = 0)
+    (hu' : upa + 8 * ups ≤ 48 + a.more) (hn : slots + ups ≤ arr + 31) (arm : C.arch = .arm64 → ups = 0)
     (r : ∀ s : St, s.m = flat (C.mem v) → s.rt = a.esc.toNat →
       (C.arch = .amd64 → 0 < ups → slots = arr + 2 → ∀ k : Fin 4, s.g ⟨k.val + 2, by omega⟩ = ((C.mem v).read (C.sp v + BitVec.ofNat 64 sp + BitVec.ofNat 64 (upa + 8 * k.val)) 8).toNat) →
       Run code (world (C.mem v) (C.sp v + BitVec.ofNat 64 sp) a tabs arr)

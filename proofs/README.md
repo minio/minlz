@@ -33,7 +33,8 @@ they are given: not one byte past a buffer.
   the operations output, or say that one of them is not valid.
 - **The loops that run the operations of a SIMD block with a phrase book or a dictionary**: `simdExecEntAVX2`, `simdExecEntAVX512` and `simdExecEntNEON`, and `simdExecRelocAVX2` and `simdExecRelocNEON`,
   which read the content of a dictionary where it is, each with `Delta`, `Flat` and `FlatDelta`. They return how many
-  operations they ran, which left in `dst` what they output, or report an error, which they only do if an operation is not valid or ends after the block's output does.
+  operations they ran, which left in `dst` what they output. If those are not all, the next one ends less than 128 bytes before the end of the output that they are given. Or they
+  report an error, which they only do if an operation is not valid or ends after the block's output does.
 - **The functions that count what the streams of a SIMD block use**: `simdTokStats`, `simdLLStats`, `simdOffStats` and, for the tokens of a block that
   uses a phrase book, `simdEntStats`, each with the suffix `AVX2`, `AVX512` or `NEON`.
 - **The check that there is room**. `simdCountTok`, `simdCountLL`, `simdCountOffc` and `simdCountEsc`, with the suffix `AVX2`, `AVX512` or `NEON`,
@@ -42,9 +43,12 @@ they are given: not one byte past a buffer.
   and run none if something does not fit. No count that Go code adds up or compares can make these loops write outside `dst`.
 - **The six encoders of SIMD blocks** that know nothing of a dictionary's own tables: `encodeFastBlockSIMDAsm`, `encodeBlockSIMDAsm` and
   `encodeBetterBlockSIMDAsm`, and each with the suffix `64K`. If the operations written before a call decode to the input up to
-  the current position, so do those after it, with every value in the range that the format allows. `src` may begin with the content of a dictionary, which is not encoded.
+  the current position, so do those after it, with every value in the range that the format allows. Each operation that a call adds outputs something, and a chunk has at most 32768. The literals of earlier chunks, and the pointer, length and capacity of the slice that has them, stay as they were. `src` may begin with the content of a dictionary, which is not encoded.
 - **Eight encoders of SIMD blocks with a dictionary**: `encodeBlockSIMDDictBAsm` and `encodeBetterBlockSIMDDictBAsm`, each with the suffix `64K`, `16K`, `4K` and `1K`. `src` begins with the
   content, and they also read one or two tables of it that the dictionary has. They promise the same.
+- **14 encoders of SIMD blocks that also use the phrase book of a dictionary**: `encodeFastBlockSIMDPhrasesAsm`, `encodeBlockSIMDPhrasesAsm` and `encodeBetterBlockSIMDPhrasesAsm`, and each with the suffix
+  `64K`, and `encodeBlockSIMDDictBPhrasesAsm` and `encodeBetterBlockSIMDDictBPhrasesAsm`, each with `64K`, `16K`, `4K` and `1K`. They promise the same for a decoder that has the phrase book,
+  and add the number of entries that they have written to the count in `ents`. If a call adds none, what it wrote needs no phrase book. An entry that they leave to Go code is what the input has there.
 - **The decoders of Huffman blocks**, `execNEONAsm` for arm64 and `execAVX2Asm` and `execAVX512Asm` for amd64, in `internal/pivco/kernel`. Go code turns a block into a list of steps, and each of
   these runs them. Whatever the list and the block say, they stay inside their buffers. If a step does not fit, or a bitmap has another number of
   ones than the list says, the result is the number of the first such step. Otherwise it is -1, and the output has the values that the steps give.
@@ -62,17 +66,13 @@ How well an encoder compresses is not proved: one that always gives up would sat
 
 ## What is not proved
 
-`check/unproved.txt` names every other assembly function, and `check.py` fails if there is one that it does not name. The ones that
-matter most:
-
-- the other functions that decompress the streams of a SIMD block;
-- the encoders of SIMD blocks that use the phrase book of a dictionary;
-- the rest of searching, which is Go code.
-
-Four older loops for NEON, `simdExecNEON` and those like it, are left out on purpose. Only tests run them: Go code calls them if `simdBatchNEON` is false, and nothing but a
+Four assembly functions have no proof. `check/unproved.txt` names them, and `check.py` fails if there is one that it does not name.
+They are the older loops for NEON, `simdExecNEON` and those like it, and are left out on purpose. Only tests run them: Go code calls them if `simdBatchNEON` is false, and nothing but a
 test sets it to false.
 
-The Go code around the assembly is not covered either. It reads the header of a block, and writes what the SIMD encoders leave to it.
+If a loop for SIMD blocks reports an error, nothing is said of what it leaves in `dst`, not even of a dictionary's content at the start of it. The decoders of plain blocks keep that. We found no Go code that uses either after an error.
+
+The Go code around the assembly is not covered, and neither is searching, except for the functions that pack its table. The Go code reads the header of a block, and writes what the SIMD encoders leave to it.
 Before it runs the operations of a SIMD block without a dictionary it has to call the four counting functions in their order, on streams that do not change afterwards. `Counted.of`, in `Minlz/Simd/Counted.lean`, proves that the loops then have the
 counts that they assume.
 
@@ -94,8 +94,7 @@ finds in a table, without checking it. The theorems assume these conditions, and
 
 The encoders of SIMD blocks with a dictionary's own tables assume the last two of these too. The encoders with a phrase book assume of it what `parseDictPhrases` makes: `Phrases`, in `Minlz/Phrases.lean`, which the decoders
 assume too. The table in which they look for an entry can hold anything, as they compare the entry with the source. It must have as many elements as they index:
-`keyTab` in
-`encode_phrase.go` sees to that. All encoders of SIMD blocks assume that a call goes on behind the content, with no more literals stored than there
+`keyTab` in `encode_phrase.go` sees to that. Those of SIMD blocks also assume that the phrase book has no entry 65535, which no token can name: `dictMaxEntries` is 65535, so the last number is 65534. All encoders of SIMD blocks assume that a call goes on behind the content, with no more literals stored than there
 are bytes between the two, and that the buffer for literals has a byte for each byte of `src` behind the content: `reset` in `encode-simd.go` starts a block that way.
 
 Of the small functions, `emitCopyLits2` can only write offsets from 64 to 65599 with 1 to 4 literals, and `emitCopyLits3` offsets from 65536 with 1 to 3. Go's comments on them allow smaller
@@ -126,7 +125,7 @@ fails if a theorem states something else. It does not notice if a definition in 
 - What a block means: `Minlz/Spec/Block.lean`, which follows [SPEC.md](../SPEC.md) 2 to 2.5.2, `Minlz/Spec/Dict.lean`, which adds dictionaries to
   it and follows [SPEC_DICT.md](../SPEC_DICT.md) 2.1 and 2.5, and `Minlz/Spec/Simd.lean`, which
   follows [SPEC_SIMD.md](../SPEC_SIMD.md) 4.2 to 4.5. The operations of a SIMD block with a phrase book: `Minlz/Spec/SimdDict.lean`, which follows SPEC_DICT.md 2.4. What the counting functions count: `Minlz/Spec/Count.lean`, which has the tokens of a phrase book from SPEC_DICT.md 2.4. What the steps of a Huffman block mean: `Minlz/Spec/Huffman.lean`, which follows [SPEC_PIVCO.md](../SPEC_PIVCO.md) 3 and 5, and what its encoder has to leave: `Minlz/Spec/HuffmanEncode.lean`. What `histAsm` counts: `Minlz/Spec/Histogram.lean`. What the table of a search holds: `Minlz/Spec/SearchTable.lean`. What an encoder
-  must give back: `Encodes`, in `Minlz/Spec/Encode.lean`, `BookEncodes`, in `Minlz/Spec/EncodePhrases.lean`, and `Call.Right`, in `Minlz/Spec/SimdEncode.lean`.
+  must give back: `Encodes`, in `Minlz/Spec/Encode.lean`, `BookEncodes`, in `Minlz/Spec/EncodePhrases.lean`, and `Call.Right`, in `Minlz/Spec/SimdEncode.lean` and, with a phrase book, in `Minlz/Spec/SimdEncodePhrases.lean`.
 - What a function is given and promises: `Given` and `Did` for the decoders with a dictionary, in `Minlz/Decode/Abi.lean`, and `Pre` and `Done`, in the `Abi.lean` of `Minlz/Decode`, `Encode`, `Simd`, `Simd/Encode`
   and `Simd/Count`, in `Simd/Count/Record.lean`, in `Simd/RunAbi.lean`, in `Simd/EntAbi.lean`, in `Huffman/Abi.lean`, and, for the Huffman encoder, `Given` and `Leaves` in `Huffman/EncodeAbi.lean` with the calls in `Huffman/Jobs.lean` and, for the six small functions, in `Encode/HelperJobs.lean`. They assume that the buffers, the arguments and the stack do not overlap, and that the buffers lie where an
   operating system puts them, ending below 2^48. The decoder's `dst` is shorter than 4 GiB, and neither of its buffers starts in
@@ -136,7 +135,8 @@ fails if a theorem states something else. It does not notice if a definition in 
   that `Given` in `Minlz/Encode/Abi.lean` describes. The SIMD
   loops that do not check the room may read 8 bytes past what they use of each stream, or 64 past the literals, and their output ends at least 64 bytes
   before the end of `dst`; `Sound` says what the Go code has checked before them, and that the numbers it checks are the ones that
-  `Counts` describes is not proved. The loops that check it are given slices, and assume that the record's counts are right if it says
+  `Counts` describes is not proved. The loops that check it are given slices, may read up to the capacity of each, and assume that all of that is apart from `dst`: Go first
+  cuts the capacity of a block to its length. They also assume that the record's counts are right if it says
   that all four streams are counted, and that Go has set the first byte of a block to 0 if its literals are differences. All loops for AVX-512 read 4 bytes of the repeat offset, and
   assume that it is less than 2^32: Go gives them an offset of the block, less than 2^25, or that of a dictionary, at most 128 KB. The older ones and those for blocks with a phrase book also get the length of the raw bits,
   which Go takes from the slice that it has checked. The loops for blocks with a phrase book are given the end of the output, or a number that is out of reach if Go has checked that all
@@ -148,11 +148,13 @@ fails if a theorem states something else. It does not notice if a definition in 
 - What the instructions do: the models of x86-64 and arm64 in [pyca/verified-garbage](https://github.com/pyca/verified-garbage),
   which `check.py` fetches at the commit that it names. That of arm64 lacks five instructions on 32 bits: `ORR` and `EOR` with an immediate, `NEG`, and a
   load and a store at the stack pointer (`VI`, in `Minlz/ARM64/Vg.lean`). We compared ours with a Neoverse N1. That of x86-64 lacks a `NEG` of
-  32 bits, `PMOVMSKB` for SSE2, operands for vectors that are a table of the program (both in `VI`, in `Minlz/AMD64/Vg.lean`) and most instructions with AVX-512 (`Minlz/Avx512.lean` and `Minlz/AMD64/Avx512.lean`). Those are ours, and so are
+  32 bits, `PMOVMSKB` for SSE2, operands for vectors that are a table of the program (both in `VI`, in `Minlz/AMD64/Vg.lean`) and most instructions with AVX-512 (`Minlz/Avx512.lean` and `Minlz/AMD64/Avx512.lean`). Those are ours. We compared the AVX-512 ones with a Xeon 6975P-C, except for operands in memory that
+  fault or are not aligned, and `PMOVMSKB` with a Ryzen 5 5600X. Also ours are
   the rules for jumps (`VRun`, in `Minlz/Link.lean`). `cpu`, in each `Cpu.lean`, puts them together. Their model of `TZCNT` is for a processor with BMI1. An older one runs it as `BSF`, which gives the same result for
   any number but 0, and the proofs show that the operand is never 0. What the two do to the flags differs, and no proof uses it.
 - That the proved listing is the assembly: `check/`, which compares it with the machine code that Go links. Go puts code before `histAsm` and the plain encoders with a phrase book that has the runtime
-  make the stack larger if the frame has no room. `check/` compares that too, but what the runtime does then is not proved.
+  make the stack larger if the frame has no room. `check/` compares that too, but what the runtime does then is not proved. The theorems for amd64 do not say that BP is kept: Go saves it in a function with a frame, and
+  `check/` fails if one without a frame uses it.
 
 Not covered: the time that anything takes; Go's assembler for other versions of Go than the one that `check.py` ran with; and
 faults in Lean or in the processor.

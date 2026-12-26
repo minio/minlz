@@ -10,7 +10,7 @@ open VG.X86_64 hiding Src Cond
 variable {W : World} {L : Lay} {P : Nat} {v0 v : State} {s : St}
 
 /-- **The link.** What `next` says of an allowed instruction is what Verified Garbage's machine does, without a fault. -/
-theorem sim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (v0.syms n).toNat = W.glob k) (h : Rel W L P v0 v s) {i : I} (hL : L.slots + L.ups ≤ L.arr + 21) (o : ok W s i) {j} (t : trans L i = some j) :
+theorem sim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (v0.syms n).toNat = W.glob k) (h : Rel W L P v0 v s) {i : I} (hL : L.slots + L.ups ≤ L.arr + 31) (o : ok W s i) {j} (t : trans L i = some j) :
     ∃ v', vexec j v = some v' ∧ Rel W L P v0 v' (next W s i) := by
   have hw := h.k.1; have hw' := h.k.2.1
   have X' : Fixed W L P v.rd v.wr := by rw [hw, hw']; exact X
@@ -102,7 +102,20 @@ theorem sim (X : Fixed W L P v0.rd v0.wr) (gl : ∀ k n, L.sym k = some n → (v
         · cases t
       · cases t
     · cases t
-  | cset | sub32 | adds | low | clz | rbit | bfi | bic | orl | bfx | addr | addrs | cmpr | ccmp | ldp | ldxp | ld2p | st2p | ld2 | st2 | ldd | tbl8 | tbl | vimm | addv | movl | subr | insd | neon => cases t
+  | bfi w d n =>
+    match w, t with
+    | 0, t | 1, t | 2, t | 3, t | _ + 5, t => cases t
+    | 4, t =>
+      simp only [trans] at t; split at t
+      · next k hk =>
+        split at t
+        · next hs =>
+          untr ⟨q, hq, rfl⟩
+          obtain ⟨p, r⟩ := slot_st4 h X hL hk hs (u := (v.gpr q).setWidth 32) (n := s.get n) (by rw [BitVec.toNat_setWidth, h.g hq])
+          exact ⟨_, by simp only [vexec, exec, State.store32, p, ite_true]; rfl, r⟩
+        · cases t
+      · cases t
+  | cset | sub32 | adds | low | clz | rbit | bic | orl | bfx | addr | addrs | cmpr | ccmp | ldp | ldxp | ld2p | st2p | ld2 | st2 | ldd | tbl8 | tbl | vimm | addv | movl | subr | insd | neon => cases t
   | mul d n m =>
     simp only [trans] at t; split at t
     · next e =>
@@ -1013,7 +1026,7 @@ def absSt (L : Lay) (v : State) (rt : Nat) (sl : Nat → Nat) : St where
 
 /-- **A run of the proof's machine is one of Verified Garbage's.** Both start with what `X` and `mr` say of the memory. -/
 theorem run_vg {Lab : Type} {code : Lab → List (Ln Lab)} (all : Whole L code) {l : Lab} {Q : St → Prop} {v : State} {rt : Nat} {sl : Nat → Nat}
-    (hL : L.slots + L.ups ≤ L.arr + 21) (hP : (v.gpr .rsp).toNat + L.sp = P) (X : Fixed W L P v.rd v.wr) (mr : MRel W L P v.mem (flat v.mem) rt sl)
+    (hL : L.slots + L.ups ≤ L.arr + 31) (hP : (v.gpr .rsp).toNat + L.sp = P) (X : Fixed W L P v.rd v.wr) (mr : MRel W L P v.mem (flat v.mem) rt sl)
     (gl : ∀ k n, L.sym k = some n → (v.syms n).toNat = W.glob k)
     (r : Run code W Q (code l) (absSt L v rt sl)) :
     VRun vexec eval (vcode L code) (fun t => ∃ u sl, Q u ∧ MRel W L P t.mem u.m u.rt sl ∧ t.gpr .rsp = v.gpr .rsp ∧ sl = slv L u) (vcode L code l) v := by
@@ -1026,9 +1039,9 @@ theorem run_vg {Lab : Type} {code : Lab → List (Ln Lab)} (all : Whole L code) 
           exact ((le_of fun j hj => by dsimp only [absSt]; rw [show (8 * k + j) / 8 = k by omega, show (8 * k + j) % 8 = j by omega]).trans (Nat.mod_eq_of_lt b)).symm
         · next c =>
           obtain ⟨j, rfl⟩ : ∃ j, k = L.arr + j := ⟨k - L.arr, by omega⟩
-          have : j < 21 := by omega
+          have : j < 31 := by omega
           rw [Nat.add_sub_cancel_left]
-          obtain h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 ∨ j = 10 ∨ j = 11 ∨ j = 12 ∨ j = 13 ∨ j = 14 ∨ j = 15 ∨ j = 16 ∨ j = 17 ∨ j = 18 ∨ j = 19 ∨ j = 20 := by omega
+          obtain h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 ∨ j = 10 ∨ j = 11 ∨ j = 12 ∨ j = 13 ∨ j = 14 ∨ j = 15 ∨ j = 16 ∨ j = 17 ∨ j = 18 ∨ j = 19 ∨ j = 20 ∨ j = 21 ∨ j = 22 ∨ j = 23 ∨ j = 24 ∨ j = 25 ∨ j = 26 ∨ j = 27 ∨ j = 28 ∨ j = 29 ∨ j = 30 := by omega
           all_goals (subst h; simp only [absSt]; generalize L.up = u; cases u <;> rfl),
       fun _ q => q, fun _ q => q, fun _ q => (by cases q), ⟨hP, rfl⟩, ⟨rfl, rfl, rfl⟩, rfl, fun _ => ⟨fun _ => rfl, fun _ => rfl⟩⟩
   exact (Run.link (R := Rel W L P v) (fun h o t => by

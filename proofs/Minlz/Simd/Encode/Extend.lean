@@ -123,8 +123,8 @@ variable {a : Arch} {W : World} {src : Bytes} {P : St → Prop} {o : Nat}
 /-- Where the bytes to compare with are, and what the routine leaves alone. -/
 @[reducible] def cand : Sh → St → Nat | .s0, s => s.r9 | .s1, s => s.r11
 @[reducible] def keep : Sh → List R
-  | .s0 => [.ax, .cx, .dx, .si, .di, .r8, .r11, .r12, .r13, .r14, .r15, .f0, .f1, .f2, .f3, .f4, .g 0, .g 1, .g 2, .g 3, .g 4, .g 5, .g 6]
-  | .s1 => [.ax, .cx, .dx, .si, .di, .r8, .r9, .r10, .r12, .f0, .f1, .f2, .f3, .f4, .g 0, .g 1, .g 2, .g 3, .g 4, .g 5, .g 6]
+  | .s0 => [.ax, .cx, .dx, .si, .di, .r8, .r11, .r12, .r13, .r14, .r15, .f0, .f1, .f2, .f3, .f4, .g 0, .g 1, .g 2, .g 3, .g 4, .g 5, .g 6, .g 12, .g 13, .g 14, .g 15, .g 19]
+  | .s1 => [.ax, .cx, .dx, .si, .di, .r8, .r9, .r10, .r12, .f0, .f1, .f2, .f3, .f4, .g 0, .g 1, .g 2, .g 3, .g 4, .g 5, .g 6, .g 12, .g 13, .g 14, .g 15, .g 19]
 /-- One looks at 8 bytes at a time, and the other then at each byte. -/
 @[reducible] def gap : Sh → Nat | .s0 => 8 | .s1 => 1
 /-- What it is given, and that it goes on right from everything that it may leave. -/
@@ -224,7 +224,7 @@ namespace MBack
 variable {a : Arch} {W : World} {src : Bytes} {P : St → Prop} {o : Nat}
 /-- Where it stops: arm64 has the slot in a register. -/
 @[reducible] def lim : Arch → St → Nat | .amd64, s => s.cx | .arm64, s => s.f1
-@[reducible] def keep : List R := [.ax, .cx, .dx, .si, .di, .r11, .r12, .r13, .r14, .r15, .f0, .f1, .f2, .f3, .f4, .g 0, .g 1, .g 2, .g 3, .g 4, .g 5, .g 6]
+@[reducible] def keep : List R := [.ax, .cx, .dx, .si, .di, .r11, .r12, .r13, .r14, .r15, .f0, .f1, .f2, .f3, .f4, .g 0, .g 1, .g 2, .g 3, .g 4, .g 5, .g 6, .g 12, .g 13, .g 14, .g 15, .g 19]
 /-- `y` is where the match is known to go. -/
 theorem run (s : St) (S : Srcd W src s.m) (ax : s.ax = W.slo) (l : s.bx ≤ src.length) (e : lim a s ≤ s.bx) (c : s.r9 + o = s.bx) {y : Nat} (r : Rp src o s.bx y)
     (k : ∀ t, Same keep s t → t.m = s.m → t.bx ≤ s.bx → lim a s ≤ t.bx → t.r9 + o = t.bx → Rp src o t.bx y → P { t with rt := 0 }) :
@@ -257,7 +257,7 @@ end MBack
 namespace RBack
 variable {a : Arch} {W : World} {src : Bytes} {P : St → Prop} {o : Nat}
 @[reducible] def lim : Arch → St → Nat | .amd64, s => s.r9 | .arm64, s => s.f1
-@[reducible] def keep : List R := [.ax, .bx, .dx, .si, .di, .r8, .r9, .r13, .r14, .r15, .f0, .f1, .f2, .f3, .f4, .g 0, .g 1, .g 2, .g 3, .g 4, .g 5, .g 6]
+@[reducible] def keep : List R := [.ax, .bx, .dx, .si, .di, .r8, .r9, .r13, .r14, .r15, .f0, .f1, .f2, .f3, .f4, .g 0, .g 1, .g 2, .g 3, .g 4, .g 5, .g 6, .g 12, .g 13, .g 14, .g 15, .g 19]
 theorem run (s : St) (S : Srcd W src s.m) (ax : s.ax = W.slo) (l : s.cx ≤ src.length) (e : lim a s ≤ s.cx) (c : s.r10 + o = s.cx) {y : Nat} (r : Rp src o s.cx y)
     (k : ∀ t, Same keep s t → t.m = s.m → t.cx ≤ s.cx → lim a s ≤ t.cx → t.r10 + o = t.cx → Rp src o t.cx y → P { t with rt := 0 }) :
     Run (code .s0 a) W P (code .s0 a .start) s := by

@@ -1,4 +1,4 @@
-import Minlz.Simd.Encode.Emit
+import Minlz.Simd.Encode.EmitEnt
 /-! Streams that are the same as far as they are filled are right for the same source. -/
 namespace Minlz.Simd
 open Minlz.Asm
@@ -32,19 +32,33 @@ structure Like (s s' : Streams) : Prop where
   esc : ∀ i, i < s.nEsc → s'.esc i = s.esc i
   raw : ∀ i, i < s.nRaw → s'.raw i = s.raw i
   lits : ∀ i, i < s.nLits → s'.lits i = s.lits i
-theorem Codes.like (H : Codes src k p s) (h : Like s s') : Codes src k p s' := by
+/-- What the operations read is then the same. -/
+theorem Like.ext (h : Like s s') : Ext s s' ∧ s'.at = s.at := by
   obtain ⟨⟨n1, n2, n3, n4, n5, n6, n7, n8, n9, n10⟩, ov, t, l, y, x, r, i⟩ := h
+  refine ⟨⟨rfl, rfl, t, l, y, x, i, fun j _ => ?_⟩, by simp only [Streams.at, n2, n3, n4, n5, n6, n7, n9, n10]⟩
+  simp only [Streams.chunk]; rw [n5, n8]; split
+  · next c => rw [r _ c]
+  · rfl
+theorem Codes.like (H : Codes src k p s) (h : Like s s') : Codes src k p s' := by
+  have ⟨e, at'⟩ := h.ext
+  obtain ⟨⟨n1, n2, n3, n4, n5, n6, n7, n8, n9, n10⟩, ov, _⟩ := h
   obtain ⟨le, out, all, good, flat, bits, rep⟩ := H
-  have e : Ext s s' := ⟨rfl, rfl, t, l, y, x, i, fun j _ => by
-    simp only [Streams.chunk]; rw [n5, n8]; split
-    · next c => rw [r _ c]
-    · rfl⟩
   have kn : k + (s.nTok - k) = s.nTok := by omega
   have e0 : Agree (s.chunk false) (s'.chunk false) (k + (s.nTok - k)) (go (s.chunk false) k (s.nTok - k) p) := by rw [all, kn]; exact e
   have g0 := go_congr e0
   have g1 := go_congr (c := s.chunk true) (c' := s'.chunk true) (k := k) (n := s.nTok - k) (p := p) (by rw [go_flat, all, kn]; exact e.flat true)
-  refine ⟨by rw [n1, n9]; exact le, by rw [n1, n9, g0.2]; exact out, ?_, fun i hi => ?_, fun h => ?_, by rw [n7, n8]; exact bits, by rw [n10]; exact rep⟩
-  · rw [n1, g0.1, all]; simp only [Streams.at, n2, n3, n4, n5, n6, n7, n9, n10]
+  refine ⟨by rw [n1, n9]; exact le, by rw [n1, n9, g0.2]; exact out, by rw [n1, g0.1, all, at'], fun i hi => ?_, fun h => ?_, by rw [n7, n8]; exact bits, by rw [n10]; exact rep⟩
   · rw [n1] at hi; exact goods_congr e0 good hi
+  · rw [n1, n9, g1.2]; exact flat (ov ▸ h)
+theorem Ent.Codes.like {b : Ent.Book} (H : Ent.Codes b src k p s) (h : Like s s') : Ent.Codes b src k p s' := by
+  have ⟨e, at'⟩ := h.ext
+  obtain ⟨⟨n1, n2, n3, n4, n5, n6, n7, n8, n9, n10⟩, ov, _⟩ := h
+  obtain ⟨le, out, all, good, flat, bits, rep⟩ := H
+  have kn : k + (s.nTok - k) = s.nTok := by omega
+  have e0 : Agree (s.chunk false) (s'.chunk false) (k + (s.nTok - k)) (Ent.go b (s.chunk false) k (s.nTok - k) p) := by rw [all, kn]; exact e
+  have g0 := Ent.go_congr e0
+  have g1 := Ent.go_congr (b := b) (c := s.chunk true) (c' := s'.chunk true) (k := k) (n := s.nTok - k) (p := p) (by rw [Ent.go_flat, all, kn]; exact e.flat true)
+  refine ⟨by rw [n1, n9]; exact le, by rw [n1, n9, g0.2]; exact out, by rw [n1, g0.1, all, at'], fun i hi => ?_, fun h => ?_, by rw [n7, n8]; exact bits, by rw [n10]; exact rep⟩
+  · rw [n1] at hi; exact Ent.goods_congr e0 good hi
   · rw [n1, n9, g1.2]; exact flat (ov ▸ h)
 end Minlz.Simd

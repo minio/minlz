@@ -33,7 +33,7 @@ open Minlz.Asm
 open Minlz.Simd (Streams rawBits rawBits_lt)
 set_option maxHeartbeats 1000000
 variable {a : Arch} {W : World} {P : St → Prop} {src : Bytes} {H : Nat → Byte} {w N B : Nat} {z : Streams}
-@[reducible] def keep : List R := [.ax, .bx, .dx, .si, .di, .r8, .r9, .r10, .r14, .r15, .f0, .f1, .f2, .f3, .f4, .g 2, .g 4, .g 6]
+@[reducible] def keep : List R := [.ax, .bx, .dx, .si, .di, .r8, .r9, .r10, .r14, .r15, .f0, .f1, .f2, .f3, .f4, .g 2, .g 4, .g 6, .g 12, .g 13, .g 14, .g 15, .g 19]
 theorem and32 {x : Nat} (h : x < 64) : x &&& 32 = 32 * (x / 32) := by
   have : ∀ x : Fin 64, x.val &&& 32 = 32 * (x.val / 32) := by decide
   exact this ⟨x, h⟩
@@ -91,8 +91,12 @@ theorem run (v : Sh) (E : Env W src H w N) (s : St) (M : Mm W src H w N s.m B z)
     · uc; y1; y1; y1; y1; rw [lz]; y1; y1
       rw [ite_eq_left (by simp)]
       refine Run.shrv' b (by rfl) (by omega) ?_; dsimp only [St.set, St.get, St.fl]; (try gs); rw [hq]
-      iterate 3 y1
-      refine Run.shlv' b qb (by rfl) (by omega) (by exact hqb) (by omega) ?_; dsimp only [St.set, St.get, St.fl]; try gs
+      first
+      | (iterate 3 y1
+         refine Run.shlv' b qb (by rfl) (by omega) (by exact hqb) (by omega) ?_)
+      | (iterate 6 y1
+         refine Run.shlv' b qb (by rfl) (by omega) (by exact hqb) (by omega) ?_)
+      dsimp only [St.set, St.get, St.fl]; try gs
       iterate 3 y1
       refine Run.shlv' z.nacc x (by dsimp only [St.get]; gm) (by omega) (by dsimp only [St.get]; rw [show s.r8 - qb = r by omega]; exact hx) (by omega) ?_; dsimp only [St.set, St.get, St.fl]; try gs
       (first | (y1; rw [g7, orr]) | (y1; y1; rw [g7, orr])); y1; y1; rw [g6, a3]
