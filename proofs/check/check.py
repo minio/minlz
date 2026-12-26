@@ -51,6 +51,8 @@ for out,gen,*a in LISTINGS:
     r=subprocess.run([sys.executable,'-I','check/'+gen,*a],capture_output=True,text=True)
     if r.returncode: die(f'{gen} does not know something in {" or ".join(src)}:',r.stderr.strip().split('\n')[-1])
     if os.path.exists(out) and r.stdout==open(out).read(): continue
+    # Git has no directory for a listing that is alone in its own.
+    os.makedirs(os.path.dirname(out),exist_ok=True)
     open(out,'w').write(r.stdout); print('wrote',out,'from',*src)
 print('listings: up to date with the assembly')
 
