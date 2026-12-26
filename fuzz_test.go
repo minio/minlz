@@ -451,10 +451,9 @@ func FuzzDictDecodeSIMD(f *testing.F) {
 		testJunk(cont[cl:], extra)
 		var book []byte
 		if p := d.phrases; p != nil {
-			book = bookG.Slice(len(p.buf)+dictPad, true)
+			book = bookG.Slice(len(p.buf), true)
 			copy(book, p.buf)
-			testJunk(book[len(p.buf):], extra)
-			book = book[:len(p.buf)]
+			testJunk(book[len(p.buf)-dictPad:], extra)
 		}
 		gd := testDictAt(d, cont[:cl], book)
 		defer func(p int) { dictDecodePlace = p }(dictDecodePlace)
@@ -1135,12 +1134,12 @@ func FuzzParseDict(f *testing.F) {
 			t.Fatal("repeat offset", d.repeat, len(d.content))
 		}
 		if p := d.phrases; p != nil {
-			if cap(p.buf) < len(p.buf)+dictPad {
+			if len(p.buf) < dictPad {
 				t.Fatal("phrase book padding")
 			}
 			for i, e := range p.dir {
 				off, n := int(e&(1<<24-1)), int(e>>24)
-				if i >= p.count && e != 0 || n > dictMaxEntry || off+n > len(p.buf) {
+				if i >= p.count && e != 0 || n > dictMaxEntry || off+n > len(p.buf)-dictPad {
 					t.Fatal("entry", i, off, n)
 				}
 			}
@@ -1185,7 +1184,7 @@ func FuzzDictDecodeMinLZ(f *testing.F) {
 	}
 
 	srcG, dstG := fuzzGuard(f, MaxEncodedLen(MaxBlockSize)), fuzzGuard(f, MaxBlockSize)
-	g := testDictGuards{src: srcG, dst: dstG, cont: fuzzGuard(f, MaxDictContentSize+dictPad), book: fuzzGuard(f, len(d.phrases.buf)+dictPad)}
+	g := testDictGuards{src: srcG, dst: dstG, cont: fuzzGuard(f, MaxDictContentSize+dictPad), book: fuzzGuard(f, len(d.phrases.buf))}
 	f.Fuzz(func(t *testing.T, data []byte, which uint8) {
 		d, rd := dicts[int(which)%len(dicts)], rds[int(which)%len(dicts)]
 		cl := len(d.content)

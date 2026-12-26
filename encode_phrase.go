@@ -105,7 +105,7 @@ func newPhraseChains(p *dictPhrases) *phraseChains {
 		}
 	}
 	b := uint8(min(16, max(8, bits.Len(uint(len(order)))+1)))
-	c := &phraseChains{buf: p.buf[:cap(p.buf)], bits: b, start: make([]uint16, 1<<b+1), ents: make([]phraseLink, len(order))}
+	c := &phraseChains{buf: p.buf, bits: b, start: make([]uint16, 1<<b+1), ents: make([]phraseLink, len(order))}
 	hash := func(i uint16) uint32 { return hash4(load64(c.buf, int(p.dir[i]&(1<<24-1))), b) }
 	slices.SortFunc(order, func(x, y uint16) int {
 		if hx, hy := hash(x), hash(y); hx != hy {
@@ -168,21 +168,23 @@ type phraseTab struct {
 	buf []byte
 }
 
-func newPhraseTab(p *dictPhrases, hash, b uint8) phraseTab {
-	x := phraseTab{t: make([]uint64, 1<<b), dir: p.dir, buf: p.buf[:cap(p.buf)]}
+// newPhraseSlots returns the slots of the phrase book with the parts buf, dir and count, for a hash of hash bytes and
+// b bits.
+func newPhraseSlots(buf []byte, dir *[65536]uint32, count int, hash, b uint8) []uint64 {
+	t := make([]uint64, 1<<b)
 	h := newDictHasher(hash, b)
-	for i := range p.count {
-		e := p.dir[i]
+	for i := range count {
+		e := dir[i]
 		if int(e>>24) < max(phraseKeyMin, int(hash)) {
 			continue
 		}
 		// The hash reads no bytes past the entry.
-		first := load64(x.buf, int(e&(1<<24-1)))
-		if k := h.hash(first); x.t[k] == 0 {
-			x.t[k] = first&(1<<48-1) | uint64(0xffff-i)<<48
+		first := load64(buf, int(e&(1<<24-1)))
+		if k := h.hash(first); t[k] == 0 {
+			t[k] = first&(1<<48-1) | uint64(0xffff-i)<<48
 		}
 	}
-	return x
+	return t
 }
 
 // at returns the number and length of the entry of slot v if it is at src[s:], whose first 8 bytes are cv,

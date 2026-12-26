@@ -1234,7 +1234,7 @@ func simdExecEnt(dst, cont, lits []byte, c *simdChunk, book *dictPhrases, k, n i
 	li, oi, gi, pos := cur[0], cur[1], cur[2], cur[3]
 	var buf []byte
 	if book != nil {
-		buf = book.buf[:cap(book.buf)]
+		buf = book.buf
 	}
 	for ; k < n && d < stop; k++ {
 		t := c.tok[k]

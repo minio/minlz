@@ -1249,11 +1249,11 @@ func testSIMDExecEntRandom(t *testing.T) {
 		t.Cleanup(b.Free)
 		return b
 	}
-	dstG, contG, bookG := g(MaxDictContentSize+maxOut), g(MaxDictContentSize+dictPad), g(len(ph.buf)+dictPad)
-	bk := bookG.Slice(len(ph.buf)+dictPad, true)
+	dstG, contG, bookG := g(MaxDictContentSize+maxOut), g(MaxDictContentSize+dictPad), g(len(ph.buf))
+	bk := bookG.Slice(len(ph.buf), true)
 	copy(bk, ph.buf)
-	testJunk(bk[len(ph.buf):], 1)
-	book := &dictPhrases{buf: bk[:len(ph.buf)], dir: ph.dir, count: ph.count}
+	testJunk(bk[len(ph.buf)-dictPad:], 1)
+	book := &dictPhrases{buf: bk, dir: ph.dir, count: ph.count}
 	lits := make([]byte, 200*simdMaxLong+simdPad)
 	pad := func(b []byte) []byte { return append(b, make([]byte, simdPad)...) }
 	// ran counts the chunks that runEnt runs operations of with the assembly loops, with the content copied and in place:

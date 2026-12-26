@@ -100,9 +100,15 @@ type Dict struct {
 	enc     *dictEnc
 }
 
+// phraseKeyed is one of the tables of dictPhrases, which is built once.
+type phraseKeyed struct {
+	once sync.Once
+	t    phraseTab
+}
+
 // dictPhrases is a decoded phrase book (SPEC_DICT.md 1.4).
 type dictPhrases struct {
-	// buf holds the decoded phrase book, with dictPad zero bytes of capacity after it.
+	// buf holds the decoded phrase book, and dictPad zero bytes after it.
 	buf []byte
 	// dir gives each entry number its offset in buf, or'ed with its length<<24.
 	// Numbers from the count up have length 0, as the format says.
@@ -114,10 +120,7 @@ type dictPhrases struct {
 	chainOnce sync.Once
 	chains    *phraseChains
 	// keyed has the tables of the fast levels by the bytes and bits of their hash, from 4 and 8.
-	keyed [5][10]struct {
-		once sync.Once
-		t    phraseTab
-	}
+	keyed [5][10]phraseKeyed
 }
 
 // chainIndex returns the index of Smallest and Ultra.
@@ -129,7 +132,7 @@ func (p *dictPhrases) chainIndex() *phraseChains {
 // keyTab returns the table of the parsers whose match table hashes hash bytes to bits bits.
 func (p *dictPhrases) keyTab(hash, bits uint8) *phraseTab {
 	k := &p.keyed[hash-4][bits-8]
-	k.once.Do(func() { k.t = newPhraseTab(p, hash, bits) })
+	k.once.Do(func() { k.t = phraseTab{t: newPhraseSlots(p.buf, p.dir, p.count, hash, bits), dir: p.dir, buf: p.buf} })
 	return &k.t
 }
 
@@ -288,7 +291,7 @@ func (d *Dict) Info() DictInfo {
 		i.RepeatPosition = len(d.content) - d.repeat
 	}
 	if p := d.phrases; p != nil {
-		i.PhraseEntries, i.PhraseBytes = p.count, len(p.buf)-2-p.count
+		i.PhraseEntries, i.PhraseBytes = p.count, len(p.buf)-p.count-(dictPad+2)
 	}
 	if d.tabs != nil {
 		i.Tables = d.tabs.n
@@ -448,26 +451,35 @@ func parseDictPhrases(b []byte) (*dictPhrases, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(buf) < 2 {
+	buf = buf[:len(buf)+dictPad]
+	dir, count, ok := dictPhraseDir(buf)
+	if !ok {
 		return nil, ErrCorrupt
 	}
-	count := int(binary.LittleEndian.Uint16(buf))
-	if len(buf) < 2+count {
-		return nil, ErrCorrupt
+	return &dictPhrases{buf: buf, dir: dir, count: count}, nil
+}
+
+// dictPhraseDir checks a phrase book, which has dictPad more bytes after it in b, and returns the offset and length of
+// each entry, as dictPhrases has them, and the number of entries.
+func dictPhraseDir(b []byte) (dir *[65536]uint32, count int, ok bool) {
+	size := len(b) - dictPad
+	if size < 2 {
+		return nil, 0, false
 	}
-	p := dictPhrases{buf: buf, dir: new([65536]uint32), count: count}
+	count = int(binary.LittleEndian.Uint16(b))
+	if size < 2+count {
+		return nil, 0, false
+	}
+	dir = new([65536]uint32)
 	off := 2 + count
-	for i, l := range buf[2 : 2+count] {
+	for i, l := range b[2 : 2+count] {
 		if l > dictMaxEntry {
-			return nil, ErrCorrupt
+			return nil, 0, false
 		}
-		p.dir[i] = uint32(off) | uint32(l)<<24
+		dir[i] = uint32(off) | uint32(l)<<24
 		off += int(l)
 	}
-	if off != len(buf) {
-		return nil, ErrCorrupt
-	}
-	return &p, nil
+	return dir, count, off == size
 }
 
 // checkTables checks the dictionary tables (SPEC_DICT.md 1.3), and builds them.

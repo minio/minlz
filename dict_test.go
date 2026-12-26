@@ -304,7 +304,7 @@ func TestParseDict(t *testing.T) {
 			t.Fatalf("repeat %d, ID %x", d.repeat, d.ID())
 		}
 		p := d.phrases
-		if p == nil || p.count != 4 || cap(p.buf) < len(p.buf)+dictPad {
+		if p == nil || p.count != 4 || len(p.buf) < dictPad {
 			t.Fatal("phrase book missing")
 		}
 		for i, want := range []string{"first", "", "second entry", string(bytes.Repeat([]byte{'x'}, dictMaxEntry)), "", ""} {
@@ -2252,8 +2252,8 @@ func testDictDecode(t testing.TB, d *Dict, block, want []byte) {
 	testDictReference(t, d, block, want)
 }
 
-// testDictAt returns d with its content in cont and its phrase book in book, which both need dictPad bytes of
-// capacity after them. They must hold what d holds.
+// testDictAt returns d with its content in cont and its phrase book in book. They must hold what d holds, and
+// cont needs dictPad bytes of capacity after it.
 func testDictAt(d *Dict, cont, book []byte) *Dict {
 	c := &Dict{stored: d.stored, bare: d.bare, id: d.id, comment: d.comment, content: cont, repeat: d.repeat, tables: d.tables, tabs: d.tabs}
 	if p := d.phrases; p != nil {
@@ -2294,9 +2294,9 @@ func testDictMinLZ(t testing.TB, d *Dict, block, want []byte, g *testDictGuards)
 		cont = g.cont.Slice(cl+dictPad, !g.before)[:cl]
 		copy(cont, d.content)
 		if ph != nil {
-			b := g.book.Slice(len(ph.buf)+dictPad, true)
+			b := g.book.Slice(len(ph.buf), true)
 			copy(b, ph.buf)
-			ph = &dictPhrases{buf: b[:len(ph.buf)], dir: ph.dir, count: ph.count}
+			ph = &dictPhrases{buf: b, dir: ph.dir, count: ph.count}
 		}
 	}
 	var first []byte
@@ -3215,7 +3215,7 @@ func TestDictPhraseTab(t *testing.T) {
 				for i := range p.count {
 					e := p.dir[i]
 					if n := int(e >> 24); n >= max(phraseKeyMin, int(hash)) {
-						if k := h.at(p.buf[:cap(p.buf)], int(e&(1<<24-1))); slot[k] == 0 {
+						if k := h.at(p.buf, int(e&(1<<24-1))); slot[k] == 0 {
 							slot[k] = i + 1
 						}
 					}
