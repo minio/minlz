@@ -85,14 +85,23 @@ def bits(o):
 ARG={'dst_base+0(FP)':'dstBase','dst_len+8(FP)':'dstLen','src_base+24(FP)':'srcBase','src_len+32(FP)':'srcLen','tmp+48(FP)':'tmp',
   's0+56(FP)':'s0','r0+64(FP)':'r0',
   # with a dictionary's own tables
-  'dt_base+56(FP)':'(.p 7)','dt_len+64(FP)':'(.p 8)','s0+80(FP)':'(.p 10)','r0+88(FP)':'(.p 11)','dts_base+80(FP)':'(.p 10)','dts_len+88(FP)':'(.p 11)','s0+104(FP)':'(.p 13)','r0+112(FP)':'(.p 14)'}
-RET=('ret+104(FP)','ret+112(FP)','ret+120(FP)','ret+40(FP)','ret+48(FP)','ret+56(FP)','ret+64(FP)','ret+72(FP)','ret+80(FP)','ret+96(FP)')
+  'dt_base+56(FP)':'(.p 7)','dt_len+64(FP)':'(.p 8)','s0+80(FP)':'(.p 10)','r0+88(FP)':'(.p 11)','dts_base+80(FP)':'(.p 10)','dts_len+88(FP)':'(.p 11)','s0+104(FP)':'(.p 13)','r0+112(FP)':'(.p 14)',
+  # with a phrase book: its tables, its directory and its entries. The names tell the levels apart, as the places overlap.
+  'pt_base+56(FP)':'(.p 7)','dir+80(FP)':'(.p 10)','book_base+88(FP)':'(.p 11)','s0+112(FP)':'(.p 14)','r0+120(FP)':'(.p 15)',
+  'pt_base+80(FP)':'(.p 10)','pts_base+80(FP)':'(.p 10)','dir+104(FP)':'(.p 13)','book_base+112(FP)':'(.p 14)','s0+136(FP)':'(.p 17)','r0+144(FP)':'(.p 18)',
+  'pt_base+104(FP)':'(.p 13)','pts_base+128(FP)':'(.p 16)','dir+152(FP)':'(.p 19)','book_base+160(FP)':'(.p 20)','s0+184(FP)':'(.p 23)','r0+192(FP)':'(.p 24)'}
+RET=('ret+128(FP)','ret+152(FP)','ret+200(FP)','ret+104(FP)','ret+112(FP)','ret+120(FP)','ret+40(FP)','ret+48(FP)','ret+56(FP)','ret+64(FP)','ret+72(FP)','ret+80(FP)','ret+96(FP)')
 # The stack slots of the encoders. arm64 has most of them in registers, and in the encoders of SIMD blocks two on the stack: the first
 # and the last, which is at 80(RSP) or at 88(RSP).
-SLOT={'(SP)':'.f0','8(SP)':'.f1','16(SP)':'.f2','24(SP)':'.f3','32(SP)':'.f4'}|{f'{40+8*i}(SP)':f'(.g {i})' for i in range(7)}|{'8(RSP)':'.bp','80(RSP)':'(.g 5)','88(RSP)':'(.g 5)','96(RSP)':'(.g 6)'}
+SLOT={'(SP)':'.f0','8(SP)':'.f1','16(SP)':'.f2','24(SP)':'.f3','32(SP)':'.f4'}|{f'{40+8*i}(SP)':f'(.g {i})' for i in range(16)}|{'8(RSP)':'.bp','80(RSP)':'(.g 5)','88(RSP)':'(.g 5)','96(RSP)':'(.g 6)'}
 # The slots that are arguments, in their order: Vg.lean's `slot` has the numbers.
 UPS512=('.f4','(.g 0)','(.g 2)','(.g 3)','(.g 4)','(.g 5)','.f0','.f1','.f2','.f3','(.g 1)','(.g 6)','(.g 7)')
 UPS=UPS512[:9]
+def low(base,n):
+    """arm64's `n` slots from `base` up, in the encoders of plain blocks with a phrase book: the first is `bp`, and `g 5` on are the others, from the last one down."""
+    return {f'{base}(RSP)':'.bp'}|{f'{base+8*(n-1-i)}(RSP)':f'(.g {5+i})' for i in range(min(n-1,11))}
+# By name: whether both CPUs' tables are 2 or 4 bytes wide, `B5` and `A5`, and the level.
+LOW={'DictA5':low(16,7),'DictB5':low(16,8),'BetterDictA5':low(48,10),'BetterDictB5':low(8,16)}
 class Args:
     """How a function names its arguments, and its tables: `names` are the arguments, in order, and `saved` is the one that it also writes.
     `results` are the names of results of 8 bytes each, of which the first one follows the arguments, and the last one may be shorter. Arguments of one
@@ -154,6 +163,7 @@ class Amd64(Args):
         if o=='VEXTRACTI128': assert num(a[0])==1; return f'.high {reg(a[2])} {reg(a[1])}'
         if o=='VPSHUFD': assert num(a[0])==0x4e and a[1][0]==a[2][0]=='X'; return f'.swap {reg(a[2])} {reg(a[1])}'
         if o=='VPMOVMSKB': assert a[0][0]=='Y'; return f'.mask {reg(a[1])} {reg(a[0])}'
+        if o=='PMOVMSKB': return f'.avx2 (.mask {reg(a[1])} {reg(a[0])})'
         if o=='MOVQ' and a[0][0]=='X': return f'.movrx {reg(a[1])} {reg(a[0])}'
         if o in('MOVQ','MOVB') and a[1] in s.res:
             k=s.res[a[1]]; assert (o=='MOVQ')>=(k<0)
@@ -195,6 +205,7 @@ class Amd64(Args):
         if o in('CMPB','CMPW','CMPL','CMPQ') and mem(a[0]): return f'.cmpm {dict(B=1,W=2,L=4,Q=8)[o[3]]} {reg(a[1])} {adr(a[0])}'
         if o=='CMPQ' and mem(a[1]): return f'.cmpr8 {reg(a[0])} {adr(a[1])}'
         if o=='CMPB' and not mem(a[1]) and a[1][0]!='$': return f'.cmpb {reg(a[0])} {reg(a[1])}'
+        if o=='ORL' and a[0][0]=='$': return f'.ori {reg(a[1])} {reg(a[1])} {num(a[0])}'
         if o=='ORL': return f'.or {reg(a[1])} {reg(a[1])} {reg(a[0])}'
         if o=='SUBL': return f'.subs32 {reg(a[1])} {reg(a[1])} {src(a[0])}'
         if o=='IMULQ': return f'.mul {reg(a[1])} {reg(a[1])} {reg(a[0])}'
@@ -214,6 +225,9 @@ class Amd64(Args):
         if o in('TESTQ','TESTL'): assert a[0]==a[1]; return f'.tst {z} {reg(a[0])}'
         if o=='BTL': assert num(a[0])==0; return f'.bt {reg(a[1])}'
         if o=='XORQ' and a[0]!=a[1]: return f'.xor {reg(a[1])} {reg(a[1])} {reg(a[0])}'
+        if o=='NEGL': return f'.avx (.negl {reg(a[0])})'
+        if o=='XORL' and a[0][0]=='$': return f'.avx2 (.xorl {reg(a[1])} {num(a[0])})'
+        if o in('XORQ','XORL') and a[0]!=a[1] and not mem(a[0]): return f'.xor{"32" if o=="XORL" else ""} {reg(a[1])} {reg(a[1])} {reg(a[0])}'
         if o in('XORQ','XORL'): assert a[0]==a[1]; return f'.zero {z} {reg(a[0])}'
         if o[:4]=='CMOV': return f'.csel .{dict(EQ="e",NE="ne",HI="a",CS="b",LT="lt",GE="ge",LE="le",GT="gt",CC="ae")[o[5:]]} {dict(Q=".q",L=".d")[o[4]]} {reg(a[1])} {reg(a[0])} {reg(a[1])}'
         assert 0,(o,a)
@@ -439,7 +453,7 @@ class Arm64(Args):
         if o=='VMOV' and a[0].endswith('.B[0]'): return neon('getb',reg(a[1]),reg(a[0][:-5]))
         if o=='FMOVD' and a[0][0]=='F' and mem(a[1]): return neon('std',adr(a[1].removesuffix('(ZR)')),reg(a[0]))
         if o=='VMOV' and a[0].endswith('.B16') and a[1].endswith('.B16'): return neon('mov',reg(a[1]),reg(a[0]))
-        if o=='VDUP' and a[0][0]=='R': return neon('dup',dict(B16=1,H8=2)[kind(a[1])],reg(a[1]),reg(a[0]))
+        if o=='VDUP' and a[0][0]=='R': return neon('dup',dict(B16=1,H8=2,D2=8)[kind(a[1])],reg(a[1]),reg(a[0]))
         if o=='VMOVQ': return neon('lit',reg(a[2]),num(a[0]),num(a[1]))
         if o=='FMOVS': return f'.movd {reg(a[1])} {reg(a[0])}' if a[0][0]=='R' else neon('low',reg(a[1]),reg(a[0]))
         c=lambda o:'.'+dict(EQ="e",NE="ne",HI="a",HS="ae",LO="b",LT="lt",GE="ge",LE="le",GT="gt")[o]
@@ -490,6 +504,9 @@ class Arm64(Args):
         if o=='CMP' and '>>' in a[0]: m,k=a[0].split('>>'); return f'.cmpr {reg(a[1])} {reg(m)} {k}'
         if o=='CSET': return f'.cset .{dict(NE="ne",LO="b",EQ="e")[a[0]]} {reg(a[1])}'
         if o=='ORR': return f'.orq {reg(a[2])} {reg(a[1])} {src(a[0])}'
+        if o=='NEGW': assert a[0]==a[-1]; return f'.avx (.negl {reg(a[-1])})'
+        if o=='EORW' and a[0][0]=='$': assert a[1]==a[-1]; return f'.avx2 (.xorl {reg(a[-1])} {num(a[0])})'
+        if o=='ORRW' and a[0][0]=='$': return f'.ori {reg(a[-1])} {reg(a[1])} {num(a[0])}'
         if o=='EOR' and a[0][0]=='$': return f'.xori {reg(a[2])} {reg(a[1])} {num(a[0])}'
         if o=='LSL' and a[0][0]!='$': return f'.shlv {reg(a[2])} {reg(a[1])} {reg(a[0])}'
         if o=='AND' and a[0][0]=='$' and num(a[0])&(num(a[0])+1): return f'.andi {reg(a[2])} {reg(a[1])} {num(a[0])}'

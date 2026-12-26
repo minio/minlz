@@ -32,7 +32,7 @@ theorem Books.of {W : World} {n g : Nat} : ∀ {ts : List Nat}, (∀ t ∈ ts, L
     refine ⟨2 ^ k, fun x hx => Nat.div_lt_of_lt_mul (Nat.lt_of_lt_of_eq hx ?_), fun u hu => ?_⟩
     · rw [← Nat.pow_add, show g % 64 + k = 64 by omega]
     · obtain ⟨j, _, _, e', hT, hR⟩ := T u hu
-      rw [← e, e']; exact ⟨hT, hR⟩
+      rw [← e, e']; exact ⟨hT, fun i hi => (hR i hi).1⟩
 
 section
 variable {Lab : Type} {code : Lab → List (Ln Lab)} {Q : St → Prop} {cs : List (Ln Lab)} {s : St} {d n : R}

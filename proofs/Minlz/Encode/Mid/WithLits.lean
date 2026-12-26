@@ -3,7 +3,7 @@ import Minlz.Encode.Mid.Match
 namespace Minlz.Encode.Mid
 open Minlz.Asm
 set_option maxHeartbeats 4000000
-variable {p : Par} {v : V} {a : Arch} {W : World} {src : Bytes} {N B d e last : Nat}
+variable {p : Par} {v : V} {a : Arch} {W : World} [NoBook W] {src : Bytes} {N B d e last : Nat}
 
 /-- A copy of up to 11 bytes from up to 65599 back, with literals, and what is left as a repeat. -/
 theorem fused2 (E : Env W src v.w N) (k : Next p v a W src N d) (s : St) {last' : Nat} (F : Fused a v W src N B d s e last last')
@@ -20,7 +20,7 @@ theorem fused2 (E : Env W src v.w N) (k : Next p v a W src N d) (s : St) {last' 
         ⟨.app (by rw [fuB_1]; dsimp only; refine Has.app ?_ ?_ <;> has) ?_, by same_mem⟩ (by om)
       dsimp only; rw [lits]; exact Has.lits (by simp only [fuB_1, List.length_append, bytesOf_length]) rfl (by omega) l4
     · refine .jmp (Rep.call e4 E (by decide) (D := s.cx + 3 + s.r8) (n := s.r11 - 11) (e := e + s.r8 + 11) (last := last) (B := B) _ rfl ?_
-        (by rn) (by omega) (by omega) (by omega) (by omega) ((q.to (n' := 11 + (s.r11 - 11)) rfl rfl (by omega)).tail rfl) fun u hu H' cx' => ?_)
+        (.inl NoBook.bks) (by rn) (by omega) (by omega) (by omega) (by omega) ((q.to (n' := 11 + (s.r11 - 11)) rfl rfl (by omega)).tail rfl) fun u hu H' cx' _ => ?_)
       · refine H.fu E (by decide) (n := 11) (o := last) k1 (by omega) (by omega) (by omega) (by omega) near o1 far (q.first 11 (by omega))
           ⟨.app (by rw [fuB_1]; dsimp only; refine Has.app ?_ ?_ <;> has) ?_, by same_mem⟩ (by om)
         dsimp only; rw [lits]; exact Has.lits (by simp only [fuB_1, List.length_append, bytesOf_length]) rfl (by omega) l4

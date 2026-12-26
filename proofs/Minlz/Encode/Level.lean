@@ -4,49 +4,57 @@ namespace Minlz.Encode
 open Minlz.Asm
 variable {Lab : Type}
 
-/-- The registers that a main loop keeps, and the shift for the table of a dictionary. Limits are written as sums, as `omega` has to look at two cases for each difference. `f0` is where the encoder gives up, `cap` bytes into `dst`, and `f1` how far it looks for matches. -/
-structure Reg (cap : Nat) (W : World) (src : Bytes) (s : St) (last : Nat) : Prop where
+/-- The registers that a main loop keeps, and two slots, of which `L` says what is known: with a dictionary, the first one has the shift for its table. Limits are written as sums, as `omega` has to look at two cases for each difference. `f0` is where the encoder gives up, `cap` bytes into `dst`, and `f1` how far it looks for matches. -/
+structure Reg (cap : Nat) (L : Nat → Nat → Prop) (W : World) (src : Bytes) (s : St) (last : Nat) : Prop where
   ax : s.ax = W.tlo
   bx : s.bx = W.slo
   f0 : s.f0 = W.lo + cap
   f1 : s.f1 + 17 = src.length
   f3 : s.f3 = last
-  look : Look W 7 8 (s.g 0)
+  look : L (s.g 0) (s.g 1)
 /-- Looking for a match at `dx`, with the bytes from `e` not yet written. The table has entries of `w` bytes, and the block may have
 gone `K` bytes past `f0`. -/
-structure Srch (cap K w : Nat) (W : World) (src : Bytes) (N : Nat) (s : St) (e last : Nat) : Prop where
-  reg : Reg cap W src s last
+structure Srch (cap K w : Nat) (L : Nat → Nat → Prop) (W : World) (src : Bytes) (N : Nat) (s : St) (e last : Nat) : Prop where
+  reg : Reg cap L W src s last
   f2 : s.f2 = e
   dst : Blk W src w N s.m s.dx s.cx e last
   le : e ≤ s.dx ∧ last ≤ s.dx ∧ s.dx ≤ src.length + 1
   cx : s.cx ≤ s.f0 + K
 /-- Behind a copy: all up to `dx` is written. -/
-structure Behind (cap K w : Nat) (W : World) (src : Bytes) (N : Nat) (s : St) (last : Nat) : Prop where
-  reg : Reg cap W src s last
+structure Behind (cap K w : Nat) (L : Nat → Nat → Prop) (W : World) (src : Bytes) (N : Nat) (s : St) (last : Nat) : Prop where
+  reg : Reg cap L W src s last
   f2 : s.f2 = s.dx
   dst : Blk W src w N s.m s.dx s.cx s.dx last
   le : last ≤ s.dx ∧ 4 ≤ s.dx
   cx : s.cx ≤ s.f0 + K
 /-- The main loop is right from every position behind `d`: where it looks for a match, at `sl`, and right after a copy, at `bl`. -/
-structure Next (code : Lab → List (Ln Lab)) (sl bl : Lab) (cap K w : Nat) (W : World) (src : Bytes) (N d : Nat) : Prop where
-  search : ∀ s e last, Srch cap K w W src N s e last → d < s.dx → Run code W (Fin W src) (code sl) s
-  behind : ∀ s last, Behind cap K w W src N s last → d < s.dx → Run code W (Fin W src) (code bl) s
-/-- By induction on what is left of the source: each step goes on from a later position. -/
-theorem Next.all {code : Lab → List (Ln Lab)} {sl bl : Lab} {cap K w N : Nat} {W : World} {src : Bytes}
-    (h1 : ∀ s e last, Srch cap K w W src N s e last → Next code sl bl cap K w W src N s.dx → Run code W (Fin W src) (code sl) s)
-    (h2 : ∀ s last, Behind cap K w W src N s last → Next code sl bl cap K w W src N s.dx → Run code W (Fin W src) (code bl) s)
-    (d : Nat) : Next code sl bl cap K w W src N d := by
-  suffices ∀ j d, src.length + 1 ≤ d + j → Next code sl bl cap K w W src N d from this (src.length + 1) d (by omega)
+structure Next (code : Lab → List (Ln Lab)) (sl bl : Lab) (cap K w : Nat) (L : Nat → Nat → Prop) (Q : St → Prop) (W : World) (src : Bytes) (N d : Nat) : Prop where
+  search : ∀ s e last, Srch cap K w L W src N s e last → d < s.dx → Run code W Q (code sl) s
+  behind : ∀ s last, Behind cap K w L W src N s last → d < s.dx → Run code W Q (code bl) s
+/-- By induction on what is left of the source: each step goes on from a later position, and maybe in another of the states `i`. -/
+theorem Next.all {code : Lab → List (Ln Lab)} {sl bl : Lab} {cap K w N : Nat} {src : Bytes} {ι : Type} {L : ι → Nat → Nat → Prop} {Q : St → Prop} {W : ι → World}
+    (h1 : ∀ i s e last, Srch cap K w (L i) (W i) src N s e last → (∀ i, Next code sl bl cap K w (L i) Q (W i) src N s.dx) → Run code (W i) Q (code sl) s)
+    (h2 : ∀ i s last, Behind cap K w (L i) (W i) src N s last → (∀ i, Next code sl bl cap K w (L i) Q (W i) src N s.dx) → Run code (W i) Q (code bl) s)
+    (d : Nat) : ∀ i, Next code sl bl cap K w (L i) Q (W i) src N d := by
+  suffices ∀ j d, src.length + 1 ≤ d + j → ∀ i, Next code sl bl cap K w (L i) Q (W i) src N d from this (src.length + 1) d (by omega)
   intro j
   induction j with
-  | zero => exact fun d hd => ⟨fun s e last I h => by have := I.le; omega, fun s last I h => by have := I.dst.le; omega⟩
-  | succ j ih => exact fun d hd => ⟨fun s e last I h => h1 s e last I (ih _ (by omega)), fun s last I h => h2 s last I (ih _ (by omega))⟩
+  | zero => exact fun d hd i => ⟨fun s e last I h => by have := I.le; omega, fun s last I h => by have := I.dst.le; omega⟩
+  | succ j ih => exact fun d hd i => ⟨fun s e last I h => h1 i s e last I (ih _ (by omega)), fun s last I h => h2 i s last I (ih _ (by omega))⟩
+/-- For an encoder that is always in the same state. -/
+theorem Next.one {code : Lab → List (Ln Lab)} {sl bl : Lab} {cap K w N : Nat} {W : World} {src : Bytes} {L : Nat → Nat → Prop} {Q : St → Prop}
+    (h1 : ∀ s e last, Srch cap K w L W src N s e last → Next code sl bl cap K w L Q W src N s.dx → Run code W Q (code sl) s)
+    (h2 : ∀ s last, Behind cap K w L W src N s last → Next code sl bl cap K w L Q W src N s.dx → Run code W Q (code bl) s)
+    (d : Nat) : Next code sl bl cap K w L Q W src N d :=
+  Next.all (ι := Unit) (fun _ s e last I k => h1 s e last I (k ())) (fun _ s last I k => h2 s last I (k ())) d ()
 /-- Before the first instruction of the loop: nothing is written, and the tables have only positions before the start, or zeros. -/
 theorem Blk.start {W : World} {src : Bytes} {w N : Nat} {m : Nat → Byte} (E : Env W src w N) (hs : ∀ i, i < src.length → m (W.slo + i) = at' src i)
-    (ht : ∀ i, i < N → Asm.le m (W.tlo + w * i) w < max W.s0 1) (hr : ∀ a, W.ro a 4 → Asm.le m a 4 < max W.s0 1) :
+    (ht : ∀ i, i < N → Asm.le m (W.tlo + w * i) w < max W.s0 1) (hr : W.given m) :
     Blk W src w N m (max W.s0 1) W.lo W.s0 W.r0 :=
   ⟨[], .start (by have := E.s0; omega) E.r0.1, by simp, hs, .nil, ht, hr⟩
 
+/-- What the slots of those encoders have. -/
+abbrev Shift (W : World) (g _ : Nat) : Prop := Look W 7 8 g
 /-- What an encoder that is only for blocks with a dictionary gets besides: where it starts and the offset for a repeat there, and one or two tables of the positions of the
 content, of the same length. The others get none. -/
 def Tables (W : World) : Nat → Prop
@@ -59,22 +67,22 @@ variable {code : Lab → List (Ln Lab)} {ρ : Ren} {Q : St → Prop} {a : Arch} 
 theorem Lit.at {v : Lit.Sh} {f : Lit.Lab → Lab} (C : Emb (Lit.code v a) code f ρ .exit) (hc : ρ.to .cx = .cx) (E : Env W src w N) (hw : 0 < w) (n h x : Nat) (hx : v.pad ≤ x) (s : St)
     (H : Blk W src w N s.m B s.cx e last) (hS : s.get (ρ.to (base a)) = W.slo + e) (hn : s.get (ρ.to .si) = n) (h1 : 1 ≤ n)
     (big : (v.big = true ∧ h = 4) ∨ (n < 65566 ∧ h = 3)) (hi : s.cx + h + max n x ≤ W.hi) (hr : e + n ≤ src.length) (hr' : e + x ≤ src.length)
-    (k : ∀ u : St, Same ((keep a).map ρ.to) s u → Blk W src w N u.m B u.cx (e + n) last → u.cx ≤ s.cx + n + h → Run code W Q (code (f .exit)) u) :
+    (k : ∀ u : St, Same ((keep a).map ρ.to) s u → Blk W src w N u.m B u.cx (e + n) last → u.cx ≤ s.cx + n + h → Slots ρ.to s u → Run code W Q (code (f .exit)) u) :
     Run code W Q (code (f .start)) s := by
   have cx : ∀ s : St, s.get (ρ.to .cx) = s.cx := fun s => by rw [hc]
-  refine Lit.call C E hw (n := n) h x hx s (cx s) H hS hn h1 big hi hr hr' fun u hu H' cx' => ?_
-  rw [cx] at H' cx'; exact k u hu H' cx'
+  refine Lit.call C E hw (n := n) h x hx s (cx s) H hS hn h1 big hi hr hr' fun u hu H' cx' sl => ?_
+  rw [cx] at H' cx'; exact k u hu H' cx' sl
 theorem LitEnd.at {v : LitEnd.Sh} {f : LitEnd.Lab → Lab} (C : Emb (LitEnd.code v a) code f ρ .exit) (hc : ρ.to .cx = .cx) (E : Env W src w N) (hw : 0 < w) (n h : Nat) (s : St)
     (H : Blk W src w N s.m B s.cx e last) (hS : s.get (ρ.to (base a)) = W.slo + e) (hn : s.get (ρ.to (num v)) = n) (h1 : 1 ≤ n)
     (big : (v.big = true ∧ h = 4) ∨ (n < 65566 ∧ h = 3)) (hi : s.cx + h + n ≤ W.hi) (hr : e + n ≤ src.length)
-    (k : ∀ u : St, Same (keep.map ρ.to) s u → Blk W src w N u.m B u.cx (e + n) last → u.cx ≤ s.cx + n + h → Run code W Q (code (f .exit)) u) :
+    (k : ∀ u : St, Same (keep.map ρ.to) s u → Blk W src w N u.m B u.cx (e + n) last → u.cx ≤ s.cx + n + h → Slots ρ.to s u → Run code W Q (code (f .exit)) u) :
     Run code W Q (code (f .start)) s := by
   have cx : ∀ s : St, s.get (ρ.to .cx) = s.cx := fun s => by rw [hc]
-  refine LitEnd.call C E hw (n := n) h s (cx s) H hS hn h1 big hi hr fun u hu H' cx' => ?_
-  rw [cx] at H' cx'; exact k u hu H' cx'
+  refine LitEnd.call C E hw (n := n) h s (cx s) H hS hn h1 big hi hr fun u hu H' cx' sl => ?_
+  rw [cx] at H' cx'; exact k u hu H' cx' sl
 end
 /-- An operand of a copied routine, by the name that the copy has for it. -/
-macro "rn" : tactic => `(tactic| ((try dsimp only [rens, Lit.base, LitEnd.base, LitEnd.num, St.get]); omega))
+macro "rn" : tactic => `(tactic| ((try dsimp only [rens, Lit.base, LitEnd.base, LitEnd.num, St.get]) <;> first | omega | (simp only [Fin.isValue, Fin.reduceEq, ↓reduceIte] <;> omega)))
 /-- What a copied routine keeps, by those names. -/
 macro "renamed" "at" h:ident : tactic => `(tactic| simp only [List.map, Same, St.get, rens, Lit.keep, and_true] at $h:ident)
 /-- Which header the literals have: 3 bytes are enough, or the routine knows 4. -/
@@ -82,20 +90,21 @@ macro "head_fits" : tactic => `(tactic| first | exact .inl ⟨rfl, rfl⟩ | exac
 
 /-! ### What the levels with `Reg` and `Next` do alike -/
 /-- The copy of a match, `n` bytes from `o` back, with all before it written; the main loop goes on behind it. -/
-theorem Next.copy {code : Lab → List (Ln Lab)} {ρ : Ren} {a : Arch} {W : World} {src : Bytes} {sl bl : Lab} {cap K w N B d e last o n : Nat} {v : Copy.Sh} {f : Copy.Lab → Lab}
-    (k : Next code sl bl cap K w W src N d) (C : Emb (Copy.code v a) code f ρ .exit) (hb : f .exit = bl) (hc : ρ.to .cx = .cx)
-    (keep : ∀ s u, Same (Copy.keep.map ρ.to) s u → Same [.ax, .bx, .dx, .f0, .f1, .f2, .f3, .g 0] s u) (E : Env W src w N) (hw : 0 < w) (s : St) (R : Reg cap W src s o) (f2 : s.f2 = s.dx)
+theorem Next.copy {code : Lab → List (Ln Lab)} {ρ : Ren} {a : Arch} {W : World} {src : Bytes} {sl bl : Lab} {cap K w N B d e last o n : Nat} {L : Nat → Nat → Prop} {Q : St → Prop} {v : Copy.Sh} {f : Copy.Lab → Lab}
+    (k : Next code sl bl cap K w L Q W src N d) (C : Emb (Copy.code v a) code f ρ .exit) (hb : f .exit = bl) (hc : ρ.to .cx = .cx)
+    (keep : ∀ s u, Same (Copy.keep.map ρ.to) s u → Same [.ax, .bx, .dx, .f0, .f1, .f2, .f3] s u) (g : ρ.to (.g 0) = .g 0 ∧ ρ.to (.g 1) = .g 1) (E : Env W src w N) (hw : 0 < w) (s : St) (R : Reg cap L W src s o) (f2 : s.f2 = s.dx)
     (H : Blk W src w N s.m B s.cx e last) (hn : s.get (ρ.to .r11) = n) (ho : s.get (ρ.to .si) = o) (n4 : 4 ≤ n) (hi : s.cx + 8 ≤ W.hi) (en : e + n = s.dx) (hl : s.dx ≤ src.length)
     (o0 : 0 < o) (o1 : o ≤ e) (o2 : o < 2162688) (far : v.far = true ∨ o < 65600) (q : Rpt src e o n) (hB : B ≤ s.dx) (hd : d < s.dx) (cx : s.cx + 7 ≤ s.f0 + K) :
-    Run code W (Fin W src) (code (f .start)) s := by
+    Run code W Q (code (f .start)) s := by
   obtain ⟨ax, bx, f0, f1, f3, look⟩ := R
   have := H.pos
-  refine Copy.call C E hw o s (by rw [hc]) H hn ho n4 hi (by omega) o0 o1 o2 far q fun u hu H' cx' => ?_
+  refine Copy.call C E hw o s (by rw [hc]) H hn ho n4 hi (by omega) o0 o1 o2 far q fun u hu H' cx' sl => ?_
   have hu := keep s u hu
+  have g0 := sl 0; have g1 := sl 1; rw [g.1] at g0; rw [g.2] at g1; dsimp only [St.get] at g0 g1
   simp only [Same, St.get, and_true] at hu
   rw [hc] at H' cx'; dsimp only [St.get] at H' cx'
   rw [hb]
-  refine k.behind u o ⟨⟨by omega, by omega, by omega, by omega, by omega, look.of (by omega)⟩, by omega, ?_, by omega, by omega⟩ (by omega)
+  refine k.behind u o ⟨⟨by omega, by omega, by omega, by omega, by omega, by rw [g0, g1]; exact look⟩, by omega, ?_, by omega, by omega⟩ (by omega)
   rw [show e + n = u.dx by omega] at H'
   exact H'.up (by omega)
 set_option hygiene false in
@@ -106,7 +115,7 @@ macro "rest_ok" C:term : tactic => `(tactic|
      uc; xs
      exact .ret (Blk.fin E H (by omega) (by omega) (by om))
    xs; xj c1
-   · refine LitEnd.at $C rfl E (by decide) (src.length - e) _ _ (by exact H) (by rn) (by rn) (by omega) (by head_fits) (by om) (by om) fun u _ H' hu => ?_
+   · refine LitEnd.at $C rfl E (by decide) (src.length - e) _ _ (by exact H) (by rn) (by rn) (by omega) (by head_fits) (by om) (by om) fun u _ H' hu _ => ?_
      dsimp only at H' hu
      rw [show e + (src.length - e) = src.length by omega] at H'
      have := H'.lo
@@ -119,7 +128,7 @@ macro "found_ok" n:num "," x:term "," v:term "," C:term : tactic => `(tactic|
   (xe; xj c3
    · uc; xs
      refine .jmp (MatchLen.call $C E ($x + $n) ($v + $n) ($x - $v) (src.length - ($x + $n)) _ (by exact H) (by rn) (by rn) (by rn) (by omega) (by omega)
-       fun u hu hm q' hq _ => ?_)
+       fun u hu hm q' hq _ _ => ?_)
      renamed at hu
      dsimp only [St.get, rens] at q' hq
      have q := q.app q'

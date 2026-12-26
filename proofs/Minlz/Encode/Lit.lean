@@ -9,7 +9,7 @@ variable {W : World} {P : St → Prop}
 
 namespace Lit
 /-- How many bytes a short copy may take from the source and leave in `dst`, however few the literals are. -/
-@[reducible] def Sh.pad : Sh → Nat | .b | .c => 8 | _ => 16
+@[reducible] def Sh.pad : Sh → Nat | .b | .c | .bm | .cm => 8 | _ => 16
 /-- **`emitLiteral`** writes `n` literals, their header in its shortest form. It may read `w` bytes and write as many behind the header, even if there are fewer literals. -/
 theorem run (v : Sh) (a : Arch) {S n h w : Nat} (hw : v.pad ≤ w) (s : St) (hS : s.get (base a) = S) (hn : s.si = n) (l : Lits W S s.cx n (max n w) h)
     (big : v.big = true ∨ n < 65566) (k : LitEnds (keep a) P W S n s) : Run (code v a) W P (code v a .start) s := by

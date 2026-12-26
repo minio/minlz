@@ -56,10 +56,10 @@ theorem Mid.ends {keep : List R} {S n w x : Nat} {s t u : St} {hs : Bytes} (h : 
 macro "mid" e:term : term => `(⟨by same, by simp only [bytesOf_length, List.length_append], ⟨by (repeat' refine Has.app ?_ ?_) <;> has, by same_mem⟩, $e⟩)
 
 set_option hygiene false in
-/-- Proves `CopiesTo` for a copy in a block of its own, which is as in one of two shapes. `base` says where the source is. -/
+/-- Proves `CopiesTo` for a copy in a block of its own, which is as in one of a few shapes. `base` says where the source is. -/
 macro "moves" b:ident : tactic => `(tactic|
   (intro W Q s c h1 h2 k
-   cases a <;> dsimp only [$b:ident, St.get] at * <;> rcases hC with hC | hC <;> (try exact hC.elim) <;> rw [hC] <;>
+   cases a <;> dsimp only [$b:ident, St.get] at * <;> (repeat' refine Or.elim hC (fun hC => ?_) (fun hC => ?_)) <;> (try exact hC.elim) <;> rw [hC] <;>
    · have hP := c.start s.m
      have rd := c.rds
      obtain ⟨lo, hi, n0, nw, _, off, top⟩ := c
@@ -67,7 +67,7 @@ macro "moves" b:ident : tactic => `(tactic|
      refine .jmp (k _ (by same) (Cpd.of hP lo hi fun i a b => ?_))
      omega))
 /-- A block of a shape is as in `s` or in `b`. -/
-macro "blk" v:ident a:ident : term => `(by cases $v:ident <;> cases $a:ident <;> first | exact Or.inl rfl | exact Or.inr rfl)
+macro "blk" v:ident a:ident : term => `(by cases $v:ident <;> cases $a:ident <;> first | exact Or.inl rfl | exact Or.inr rfl | exact Or.inl (Or.inl rfl) | exact Or.inl (Or.inr rfl))
 
 /-- arm64's loop, in steps of 16 bytes: it reads at `p`, writes at `q`, and has `j` bytes left. `fin` is where the copy ends. -/
 abbrev By16 {Lab : Type} (code : Lab → List (Ln Lab)) (keep : List R) (n p q j fin : St → Nat) (l l' : Lab) : Prop :=
@@ -91,8 +91,8 @@ macro "by16" j:term : tactic => `(tactic|
      refine .jmp (k _ (by om) (by same) ((hP.to (by om)).cpd (by om) (by om)))))
 
 /-- The shapes whose header has room for lengths from 65566. -/
-@[reducible] def Lit.Sh.big : Lit.Sh → Bool | .l | .c => true | _ => false
-@[reducible] def LitEnd.Sh.big : LitEnd.Sh → Bool | .l | .c => true | _ => false
+@[reducible] def Lit.Sh.big : Lit.Sh → Bool | .l | .c | .lm | .cm => true | _ => false
+@[reducible] def LitEnd.Sh.big : LitEnd.Sh → Bool | .l | .c | .e => true | _ => false
 /-- The shapes that copy up to 16 bytes in two halves of 8. -/
-@[reducible] def Lit.Sh.halves : Lit.Sh → Bool | .b | .c => true | _ => false
+@[reducible] def Lit.Sh.halves : Lit.Sh → Bool | .b | .c | .bm | .cm => true | _ => false
 end Minlz.Encode

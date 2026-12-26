@@ -108,7 +108,7 @@ structure Done (mem mem' : Mem) (P : Addr) (a : Call) (fr : List Region := []) :
 variable {mem mem' : Mem} {rd wr fr : List Region} {P : Addr} {a : Call} {tabs : List (Addr × Nat)} {low sp vec slots arr : Nat} {x : Addr × Nat} {sym : Nat → Option String}
 
 /-- The world of the proof's machine. `x` is a buffer in the frame. -/
-@[reducible] def world (mem : Mem) (P : Addr) (a : Call) (tabs : List (Addr × Nat)) (keep : (Fin 8 → Nat) → Nat → Nat → Prop := fun _ _ _ => True) (arr : Nat := 0) (x : Addr × Nat := (0, 0)) : World :=
+@[reducible] def world (mem : Mem) (P : Addr) (a : Call) (tabs : List (Addr × Nat)) (keep : (Fin 16 → Nat) → Nat → Nat → Prop := fun _ _ _ => True) (arr : Nat := 0) (x : Addr × Nat := (0, 0)) : World :=
   { worldOf mem P a.dst a.dlen a.st (a.tok, a.n + 8) (a.bufs mem) tabs x with keep, arr }
 /-- How amd64's loops use the stack. All arguments after `esc` are slots, and so is the result; `esc` is what `Lay.ret` is for. The frame has a buffer of `slots` numbers. -/
 @[reducible] def lay (sp vec : Nat) (sym : Nat → Option String) (slots : Nat := 0) : Lay :=
@@ -343,7 +343,7 @@ theorem Final.virt {W : World} {b : Book} {c : Chunk} {n top k ct : Nat} {p : Po
 
 /-- An amd64 loop that does the operations on the proof's machine does what `Done` says on the CPU. `x` is the buffer in its frame, if it has one, and `slots` how many numbers the arrays there have. -/
 theorem Pre.runs {C : Cpu} (K : C.Link) (amd : C.arch = .amd64) {v : C.State} (p : Pre (C.mem v) (C.rd v) (C.wr v) (C.sp v + BitVec.ofNat 64 sp) a tabs fr low) (hn : a.nraw = none)
-    {Lab : Type} {code : Lab → List (Ln Lab)} {entry : Lab} {keep : (Fin 8 → Nat) → Nat → Nat → Prop} (all : K.Whole (lay sp vec sym slots) code) (hsp : (C.sp v).toNat + sp < 2 ^ 64)
+    {Lab : Type} {code : Lab → List (Ln Lab)} {entry : Lab} {keep : (Fin 16 → Nat) → Nat → Nat → Prop} (all : K.Whole (lay sp vec sym slots) code) (hsp : (C.sp v).toNat + sp < 2 ^ 64)
     (hs : ∀ k n, sym k = some n → (tabs[k]?).map (·.1) = some (C.syms v n)) (ok : (lay sp vec sym slots).Ok) (hl : (lay sp vec sym slots).low ≤ low)
     (hf : 0 < slots → (⟨C.sp v + BitVec.ofNat 64 sp - BitVec.ofNat 64 (lay sp vec sym slots).low, 8 * slots⟩ : Region) ∈ fr)
     (hx : 0 < x.2 → (⟨x.1, x.2⟩ : Region) ∈ fr ∧ x.1.toNat + x.2 < 2 ^ 48 ∧ x.1.toNat + x.2 + (lay sp vec sym slots).low ≤ (C.sp v + BitVec.ofNat 64 sp).toNat)

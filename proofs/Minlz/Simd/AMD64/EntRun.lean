@@ -51,13 +51,13 @@ theorem ent_run (G : Ent.Given W A N top m0 b c p0 bk dir cl) (T : Tabs W m0) (C
     iterate 5 x1
     rw [a0, a1, a2, a3, a4, a5]
     x1; x1; x1
-    simp only [show ((2 : Fin 8) = 5) = False from by decide, ite_false]
+    simp only [show ((2 : Fin 16) = 5) = False from by decide, ite_false]
     rw [g2, u4]
     x1; rw [hm, st1]
     x1; rw [st2]
     x1; rw [st3]
     x1
-    simp only [show ((0 : Fin 8) = 5) = False from by decide, ite_false]
+    simp only [show ((0 : Fin 16) = 5) = False from by decide, ite_false]
     refine go' _ ⟨?_, ?_, ?_, ?_, ?_, rfl, ?_, rfl, rfl, ?_, ?_, (S.keep _ _ _).2 ⟨g2, g3, g4, ?_, fun h => nomatch h⟩⟩ rfl <;> (try dsimp only) <;> first | omega | (simp [St.slots]; omega)
   | true =>
     obtain ⟨c0, c1, c2⟩ := hc rfl
@@ -71,12 +71,12 @@ theorem ent_run (G : Ent.Given W A N top m0 b c p0 bk dir cl) (T : Tabs W m0) (C
     iterate 5 x1
     rw [a1, a2, a3, a4, a5]
     x1; x1; x1
-    simp only [show ((2 : Fin 8) = 5) = False from by decide, ite_false]
+    simp only [show ((2 : Fin 16) = 5) = False from by decide, ite_false]
     rw [g2, u4]
     x1; rw [hm, st1]
     x1; rw [st2]
     x1; rw [st3]
     x1
-    simp only [show ((0 : Fin 8) = 5) = False from by decide, ite_false]
+    simp only [show ((0 : Fin 16) = 5) = False from by decide, ite_false]
     refine go' _ ⟨?_, ?_, ?_, ?_, ?_, rfl, ?_, rfl, rfl, ?_, ?_, (S.keep _ _ _).2 ⟨g2, g3, g4, ?_, fun _ => ⟨?_, ?_, c2⟩⟩⟩ rfl <;> (try dsimp only) <;> first | omega | (simp [St.slots]; omega)
 end Minlz.Simd.AMD64

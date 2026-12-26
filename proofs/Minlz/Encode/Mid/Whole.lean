@@ -4,13 +4,13 @@ import Minlz.Encode.Mid.Behind
 namespace Minlz.Encode.Mid
 open Minlz.Asm
 set_option maxHeartbeats 8000000
-variable {p : Par} {v : V} {a : Arch} {W : World} {src : Bytes} {N B d e last : Nat}
+variable {p : Par} {v : V} {a : Arch} {W : World} [NoBook W] {src : Bytes} {N B d e last : Nat}
 
 /-- **From its first instruction, each of these encoders stops, touches only what it may, and gives back 0 or a block of `src`.** -/
 theorem run (p : Par) (v : V) (a : Arch) (E : Env W src v.w N) (hN : W64 ≤ N * 2 ^ p.h0) (h64 : Fits v W src) (s : St)
     (hs : ∀ i, i < src.length → s.m (W.slo + i) = at' src i) (ht : ∀ i, i < N → le s.m (W.tlo + v.w * i) v.w < max W.s0 1)
-    (hr : ∀ a, W.ro a 4 → le s.m a 4 < max W.s0 1) (hd : Tables W v.dict) : Runs p v a W src .entry s := by
-  have k : Next p v a W src N 0 := .all (fun s _ _ I => search E hN h64 s I) (fun s _ I => behind E hN h64 s I) 0
+    (hr : W.given s.m) (hd : Tables W v.dict) : Runs p v a W src .entry s := by
+  have k : Next p v a W src N 0 := .one (fun s _ _ I => search E hN h64 s I) (fun s _ I => behind E hN h64 s I) 0
   have H := Blk.start E hs ht hr
   have hc := cap_add E.big
   facts E, H

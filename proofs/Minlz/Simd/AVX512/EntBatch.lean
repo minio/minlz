@@ -305,7 +305,7 @@ theorem batE_ok {d : Bool} {N nr : Nat} {F : Pos} {s : St} (E : Env W A N F) (H 
     rcases h with rfl | rfl
     · rw [z6r 0 (by decide) (by decide), kp 0 rfl, f4' 0 (by decide), z02, z0]
     · rw [z6r 17 (by decide) (by decide), kp 17 rfl, f4' 17 (by decide), show zs2.z 17 = zs.z 17 from z172, z17]
-  have gs : ∀ j : Fin 8, j ≠ 0 → j ≠ 2 → j ≠ 3 → (eafter dl s A n (Ent.go b c k n p) x y).g j = s.g j := fun j h0 h2 h3 => by
+  have gs : ∀ j : Fin 16, j ≠ 0 → j ≠ 2 → j ≠ 3 → (eafter dl s A n (Ent.go b c k n p) x y).g j = s.g j := fun j h0 h2 h3 => by
     show (if j = 0 then _ else if j = 3 then _ else (wid dl _ x y).g j) = _
     rw [ite_eq_right h0, ite_eq_right h3, (wm _).2.1]; exact ite_eq_right h2
   refine groups_ok (en := true) (s := eafter dl s A n (Ent.go b c k n p) x y) (R := A.raw) (nr := nr) (a0 := a3) (b := bat c k n p) (n := n) ⟨ok, n64, small', pn ▸ room, top, P.ro, ?_⟩ ((gs 4 (by decide) (by decide) (by decide)).trans g4)

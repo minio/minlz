@@ -35,7 +35,7 @@ theorem nolits (E : Env W src v.w (N0 + N1)) (h64 : Fits v W src) (T : Tabs p v 
   · uc; xs
     refine .jmp (Copy.call e6 E (by decide) (e := s.bx) (last := last) (n := s.r11 + 4) (D := s.ax) o _ rfl (by exact H) rfl
       (by exact di) (by omega) (by og) (by og) o0 o1 o2 (by first | exact .inl rfl | exact .inr (by omega)) (q.to rfl rfl (by omega))
-      fun u hu H' cx' => ?_)
+      fun u hu H' cx' _ => ?_)
     renamed at hu
     dsimp only [St.get, rens] at H' cx'
     refine behind E h64' T k u (last := o) ⟨⟨by omega, by og, by og, by omega, look.of (by om)⟩, by omega, ?_, by omega, by og⟩ (by omega)
@@ -54,7 +54,7 @@ theorem lits (E : Env W src v.w (N0 + N1)) (h64 : Fits v W src) (T : Tabs p v N0
   each <;>
   · uc; xs
     refine .jmp (Lit.call e5 E (by decide) (n := s.si) (D := s.ax) _ y (by subst hy; decide) _ rfl (by exact H) (by rn) rfl h1 (by head_fits) (by og) (by omega) (by omega)
-      fun u hu H' cx' => ?_)
+      fun u hu H' cx' _ => ?_)
     renamed at hu
     dsimp only [St.get, rens] at H' cx'
     refine nolits E h64' T k u (B := B) (last := last) (o := o) ⟨⟨by omega, by og, by og, by omega, look.of (by om)⟩, ?_, by og, by og, by og, by og, by og, by og,

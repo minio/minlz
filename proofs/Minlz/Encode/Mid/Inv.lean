@@ -5,7 +5,7 @@ import Minlz.Encode.Mid.Code
 namespace Minlz.Encode.Mid
 open Minlz.Asm
 set_option maxHeartbeats 2000000
-variable {p : Par} {v : V} {a : Arch} {W : World} {src : Bytes} {N B d e last : Nat}
+variable {p : Par} {v : V} {a : Arch} {W : World} [NoBook W] {src : Bytes} {N B d e last : Nat}
 
 /-- How many bytes an entry of the table has, how long a source can be, and how long the header of literals. -/
 @[reducible] def V.w : V → Nat | .s => 2 | _ => 4
@@ -23,6 +23,7 @@ variable {p : Par} {v : V} {a : Arch} {W : World} {src : Bytes} {N B d e last : 
   | _ => src.length ≤ v.top
 /-- What the block of such an encoder can have at most. -/
 @[reducible] def V.most : V → Nat | .b => 65536 | v => v.top
+omit [NoBook W] in
 theorem Fits.of {W : World} {src : Bytes} (h : src.length ≤ v.top) (h' : blen W src ≤ v.most) (d : Tables W v.dict) : Fits v W src := by
   cases v
   case b => exact ⟨h, h', d.1.log.1⟩
@@ -31,12 +32,13 @@ theorem V.w_pos : 0 < v.w := by cases v <;> decide
 
 /-- Where the encoder gives up. -/
 def cap (W : World) (src : Bytes) : Nat := blen W src - 17 - blen W src / 32
+omit [NoBook W] in
 theorem cap_add (h : 16 < blen W src) : cap W src + 17 + blen W src / 32 = blen W src := by unfold cap; omega
 abbrev Runs (p : Par) (v : V) (a : Arch) (W : World) (src : Bytes) (l : Lab) (s : St) : Prop := Run (code p v a) W (Fin W src) (code p v a l) s
 abbrev Next (p : Par) (v : V) (a : Arch) (W : World) (src : Bytes) (N d : Nat) : Prop :=
-  Encode.Next (code p v a) .search_loop .match_nolit_emitcopy_end (cap W src) 9 v.w W src N d
+  Encode.Next (code p v a) .search_loop .match_nolit_emitcopy_end (cap W src) 9 v.w (Shift W) (Fin W src) W src N d
 
-theorem remainder (E : Env W src v.w N) (h64 : Fits v W src) (s : St) (R : Reg (cap W src) W src s last) (f2 : s.f2 = e)
+theorem remainder (E : Env W src v.w N) (h64 : Fits v W src) (s : St) (R : Reg (cap W src) (Shift W) W src s last) (f2 : s.f2 = e)
     (H : Blk W src v.w N s.m B s.cx e last) (cx : s.cx ≤ s.f0 + 9) : Runs p v a W src .emit_remainder s := by
   obtain ⟨ax, bx, f0, f1, f3, look⟩ := R
   have hc := cap_add E.big

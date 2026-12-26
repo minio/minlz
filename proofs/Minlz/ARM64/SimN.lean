@@ -299,6 +299,10 @@ theorem nsim (F : Fixed W L P v.rd v.wr) (h : Rel W L P v0 v s) {o' : N} (o : o'
       nm t; obtain ⟨p, hp, rfl⟩ := t
       refine ⟨_, rfl, h.setx d fun j hj => ?_⟩
       rw [byte_ofVHalves hj]; exact byteOf_low (w := 2) (by rw [BitVec.toNat_setWidth, h.g hp]) (by omega)
+    | 8, t =>
+      nm t; obtain ⟨p, hp, rfl⟩ := t
+      refine ⟨_, rfl, h.setx d fun j hj => ?_⟩
+      rw [byte_ofVDwords (f := fun _ => v.gpr p) hj]; exact byteOf_low (w := 8) (by rw [← h.g hp]; exact (Nat.mod_eq_of_lt (BitVec.isLt _)).symm) (by omega)
   | lit d l h' => cases t
   | low d n =>
     nm t; obtain ⟨p, hp, rfl⟩ := t

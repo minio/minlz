@@ -1,4 +1,5 @@
 import Minlz.Decode.Whole
+import Minlz.Phrases
 import Minlz.Cpu
 /-! What the decoders of plain blocks are given, and what they do, in Verified Garbage's terms: `Pre` and `Done` for `decodeBlockAsm`, `Given` and
 `Does` for those that use a dictionary; and that they are right on a CPU, `Decoder` and `DictDecoder`. -/
@@ -60,12 +61,6 @@ def Kind.uses (k : Kind) (ent : Block.Book) : Option Block.Book := match k.booke
 def Kind.from' (k : Kind) (c : Call) : Addr := match k.rel with | true => c.cont | false => c.dst
 def Kind.skip (k : Kind) (c : Call) : Nat := match k.rel with | true => 0 | false => c.d0
 
-/-- What Go's `parseDictPhrases` makes: for each number, the directory has where the entry begins and, in the top byte, its length, which is at most 64. The
-entry is there in the phrase book, and 64 bytes from where it begins are. -/
-def Phrases (mem : Mem) (c : Call) : Prop :=
-  ∀ e, e < 65536 → ∃ o, (mem.readW (c.dir + BitVec.ofNat 64 (4 * e)) 32).toNat = o + 2 ^ 24 * (c.ent e).length ∧ (c.ent e).length ≤ 64 ∧ o < 2 ^ 24 ∧
-    o + 64 ≤ c.blen ∧ bytes mem (c.book + BitVec.ofNat 64 o) (c.ent e).length = c.ent e
-
 /-- What a decoder is given at its first instruction after Go's prologue, `k` says which. Its arguments are at `P`. It may read the block, its arguments,
 the phrase book, and the content in a buffer of its own with the 64 bytes after it; may read and write `dst`, its result and its own frame, `fr`, which is in the
 `low` bytes below `P`; and may touch nothing else. -/
@@ -80,7 +75,7 @@ structure Given (k : Kind) (mem : Mem) (rd wr fr : List Region) (low : Nat) (P :
   plain : k = .plain → c.d0 = 0 ∧ c.last = 1
   dict : k ≠ .plain → k.rel = false → mem.readW (P + 48) 64 = BitVec.ofNat 64 c.d0 ∧ mem.readW (P + 56) 64 = BitVec.ofNat 64 c.last
   cont : k.rel = true → mem.readW (P + 48) 64 = c.cont ∧ mem.readW (P + 56) 64 = BitVec.ofNat 64 c.d0 ∧ mem.readW (P + 72) 64 = BitVec.ofNat 64 c.last
-  book : k.booked = true → mem.readW (P + if k.rel then 80 else 64) 64 = c.book ∧ mem.readW (P + if k.rel then 88 else 72) 64 = c.dir ∧ Phrases mem c
+  book : k.booked = true → mem.readW (P + if k.rel then 80 else 64) 64 = c.book ∧ mem.readW (P + if k.rel then 88 else 72) 64 = c.dir ∧ Phrases mem c.ent c.dir c.book c.blen
   d0 : k.rel = false → c.d0 ≤ c.dlen
   last : 0 < c.last ∧ c.last < 2 ^ 32
   /-- User addresses, and none in the first 20 bytes. -/
@@ -206,14 +201,9 @@ theorem Given.start (p : Given k mem rd wr fr low P c) (a : Arch) :
     · exact .inl ⟨h, .inl ⟨by omega, by omega⟩⟩
     · simp only [world]; omega
     · exact b1
-    · obtain ⟨o, h1, h2, h3, h4, h5⟩ := ph e he
-      refine ⟨o, h3, ?_, h2, fun i hi => ?_, fun x w hx => ?_, ?_, ?_⟩ <;> try rw [e1]
-      · refine Eq.trans ?_ h1
-        rw [Mem.readW, BitVec.setWidth_eq, show c.dir + BitVec.ofNat 64 (4 * e) = BitVec.ofNat 64 (c.dir.toNat + e * 4) by bv_omega]
-        exact (read_le _ _ _ _ _ fun j _ => by simp only [flat, BitVec.ofNat_add]).symm
-      · have q := bytes_getD (m := mem) (a := c.book + BitVec.ofNat 64 o) hi
-        rw [h5] at q
-        rw [q]; simp [flat, BitVec.ofNat_add]
+    · obtain ⟨o, h1, h2, h3, h4, h5⟩ := ph.listed b1 e he
+      refine ⟨o, h3, h1, h2, fun i hi => ?_, fun x w hx => ?_, ?_, ?_⟩ <;> try rw [e1]
+      · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]; exact h5 i hi
       · exact .inl ⟨h, .inr ⟨by omega, by omega⟩⟩
       · simp only [world]; omega
       · omega

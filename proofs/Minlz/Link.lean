@@ -273,8 +273,8 @@ def Lay.at (L : Lay) (k : Nat) : Nat := if k < L.slots then L.base + 8 * k else 
 /-- The bytes below the arguments that the code uses. -/
 @[reducible] def Lay.low (L : Lay) : Nat := if L.slots = 0 then 0 else L.sp - L.base
 structure Lay.Ok (L : Lay) : Prop where
-  args : L.args ≤ 128
-  ret : L.ret ≤ 120
+  args : L.args ≤ 200
+  ret : L.ret ≤ 200
   slots : 8 * L.slots ≤ L.low
   sp : 8 ≤ L.sp ∧ L.sp ≤ 4096 ∧ L.sp % 8 = 0
   vec : L.vec = 16 ∨ L.vec = 32 ∨ L.vec = 0 := by decide
@@ -494,6 +494,8 @@ theorem read4 {a : Addr} : (mem.read a 4).toNat = (mem.read a 8).toNat % 4294967
   have e := fun w => read_le (fun j => mem (a + BitVec.ofNat 64 j)) mem w a 0 fun j _ => by rw [Nat.zero_add]
   rw [e 4, e 8]; simp only [Asm.le]
   omega
+theorem region4 {R : List Region} {a : Addr} (h : InRegions R a 8) (ha : a.toNat + 8 < 2 ^ 64) : InRegions R a 4 := by
+  obtain ⟨r, h1, h2⟩ := h; exact ⟨r, h1, by simp only [Region.Contains] at *; omega⟩
 /-- A store to a slot. -/
 theorem MRel.sst (h : MRel W L P mem m rt sl) (X : Fixed W L P rd wr) {k : Nat} (hk : k < L.slots) {a : Addr} (e : a.toNat = P - L.low + 8 * k) (u : BitVec 64) :
     InRegions wr a 8 ∧ MRel W L P (mem.write a 8 u) m rt (fun j => if j = k then u.toNat else sl j) := by

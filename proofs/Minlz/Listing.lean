@@ -1,4 +1,5 @@
 import Minlz.Decode.Abi
+import Minlz.Encode.All
 import Minlz.Encode.Abi
 import Minlz.Simd.Abi
 import Minlz.Simd.Encode.Abi
@@ -22,7 +23,7 @@ def all (C : Cpu) (p : {L : Type} → String → (L → String) → List L → L
   for (f, k) in [("", Decode.Kind.plain), ("Dict", .withDict), ("DictBook", .book), ("Reloc", .reloc), ("RelocBook", .relocBook)] do
     let c := Decode.real k C.arch
     p s!"decodeBlock{f}Asm" reprStr (Decode.Lab.all.filter fun l => !(c l).isEmpty) (Decode.lay k (k.frame C).1 (k.frame C).2) c
-  for f in Encode.encoders ++ Encode.dictOnly do p f.name f.word f.labels (Encode.lay f.dict (f.frame C).1 (f.frame C).2) (f.code C.arch)
+  for f in Encode.encoders ++ Encode.dictOnly ++ Encode.bookOnes do p f.name f.word (f.labels.filter fun l => !(f.code C.arch l).isEmpty) (f.lay C) (f.code C.arch)
   for f in SimdEnc.encoders do p f.name reprStr (SimdEnc.Lab.all f.l) (f.lay C) (SimdEnc.real f.l f.v C.arch)
 /-- The functions that count, whose names end in `k`. -/
 def counts {L : Type} (p : String → (L → String) → List L → Lay → (L → List (Ln L)) → IO Unit) (k : String) (w : L → String) (ls : List L) (vec : Nat) (c : Simd.Fn → L → List (Ln L)) (sym : Simd.Fn → Nat → Option String := fun _ _ => none) : IO Unit := do

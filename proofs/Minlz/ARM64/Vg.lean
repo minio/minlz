@@ -1,12 +1,29 @@
 import Minlz.Link
 import VerifiedGarbage.TCB.AArch64.Isa
-/-! Verified Garbage's arm64 machine: its `State`, `exec` and `eval`, unmodified. It has every instruction and every condition of a branch that
-the code has. Trusted here: `trans`, which names the instructions of the steps of `Minlz.Machine`. That the names are right is checked again
+/-! Verified Garbage's arm64 machine: its `State`, `exec` and `eval`, unmodified. It has every condition of a branch that the code has.
+Trusted here: the instructions it does not have (`VI`), from the Arm Architecture Reference Manual (DDI 0487, C6.2), and `own` and `trans`, which name the instructions of the steps of `Minlz.Machine`. That the names are right is checked again
 by check/check.py, which compares them with the machine code. `Minlz.Machine` is only a means of proof. -/
 namespace Minlz.ARM64
 open Minlz.Asm
 open VG hiding Byte
 open VG.AArch64 hiding Cond
+
+/-- Verified Garbage's instructions, and the ones it lacks: forms of 32 bits of instructions that it has in 64. -/
+inductive VI
+  | vg (i : Instr)
+  /-- `orr wd, wn, #imm` and `eor wd, wn, #imm`: ORR and EOR (immediate), 32-bit, of the bitmask that the fields encode, as for `andImm32`. -/
+  | orrImm32 (d n : Reg) (immr imms : Nat) | eorImm32 (d n : Reg) (immr imms : Nat)
+  /-- `neg wd, wm`: SUB (shifted register) from the zero register, 32-bit. -/
+  | neg32 (d m : Reg)
+  /-- `ldr wt, [sp, #off]` and `str wt, [sp, #off]`: LDR and STR (immediate), 32-bit, unsigned offset. -/
+  | ldrSp32 (t : Reg) (off : Nat) | strSp32 (t : Reg) (off : Nat)
+def vexec : VI → State → Option State
+  | .vg i, s => exec i s
+  | .orrImm32 d n r i, s => if decodeBitMaskValid 0 r i then some (s.write .w d (s.read .w n ||| (decodeBitMask 0 r i).setWidth 32)) else none
+  | .eorImm32 d n r i, s => if decodeBitMaskValid 0 r i then some (s.write .w d (s.read .w n ^^^ (decodeBitMask 0 r i).setWidth 32)) else none
+  | .neg32 d m, s => some (s.write .w d (-s.read .w m))
+  | .ldrSp32 t off, s => if off % 4 = 0 ∧ off < 16384 then (s.load (s.sp + BitVec.ofNat 64 off) 4).map fun v => s.write .w t v else none
+  | .strSp32 t off, s => if off % 4 = 0 ∧ off < 16384 then s.store (s.sp + BitVec.ofNat 64 off) 4 (s.read .w t) else none
 
 /-- `f0` to `f4` and the first of `g`, which are slots of the stack on amd64, are registers here. `slot` has the others. -/
 def reg : R → Option Reg
@@ -15,10 +32,14 @@ def reg : R → Option Reg
   | .r15 => some .x14 | .t1 => some .x15 | .t2 => some .x16 | .bp => none
   | .f0 => some .x21 | .f1 => some .x22 | .f2 => some .x19 | .f3 => some .x20 | .f4 => some .x23
   | .g 0 => some .x4 | .g 1 => some .x24 | .g 2 => some .x25 | .g 3 => some .x26 | .g 4 => some .x17 | .g _ => none
-/-- Which slot `g 5` is: the last one, or the last before that of an encoder with a dictionary, `g 6`. -/
-@[reducible] def last (L : Lay) : Nat := min (L.slots - 1) 10
-/-- Those that are slots here: the first, and one or two behind all that are registers. -/
-def slot (L : Lay) : R → Option Nat | .bp => some 0 | .g 5 => some (last L) | .g 6 => if 12 ≤ L.slots then some 11 else none | _ => none
+/-- Which slot `g 5` is: the last one. An encoder of SIMD blocks with a dictionary has 12 slots, and there `g 6` is behind it. The others of `g` come below it, from there down. -/
+@[reducible] def last (L : Lay) : Nat := if L.slots = 12 then 10 else L.slots - 1
+/-- Those that are slots here. -/
+def slot (L : Lay) : R → Option Nat
+  | .bp => some 0
+  | .g n => if n.val < 5 then none else if n.val = 5 then some (last L) else if n.val = 6 ∧ L.slots = 12 then some 11
+    else if n.val ≤ last L + 4 then some (last L + 5 - n.val) else none
+  | _ => none
 def xreg : X → VReg
   | .x0 => .v0 | .x1 => .v1 | .x2 => .v2 | .x3 => .v3 | .x4 => .v4 | .x5 => .v5
   | .v n => [.v6, .v7, .v16, .v17, .v18, .v19, .v20, .v27, .v29, .v30, .v8, .v9, .v10, .v11, .v12, .v13,
@@ -109,6 +130,7 @@ def ntrans : N → Option Instr
   | .mov d n => some (.vop (.mov (xreg d) (xreg n)))
   | .dup 1 d n => do some (.vop (.dup .b16 (xreg d) (← reg n)))
   | .dup 2 d n => do some (.vop (.dup .h8 (xreg d) (← reg n)))
+  | .dup 8 d n => do some (.vop (.dup .d2 (xreg d) (← reg n)))
   | .low d n => do some (.fmovWS (← reg d) (xreg n))
   | .ldm (t :: l) b k => do if l.length < 4 ∧ row (t :: l) = true ∧ (k = 0 ∨ k = 16 * (l.length + 1)) then ldm (l.length + 1) (k ≠ 0) (xreg t) (← reg b) else none
   | .stm (t :: l) b k => do if l.length < 4 ∧ row (t :: l) = true ∧ (k = 0 ∨ k = 16 * (l.length + 1)) then stm (l.length + 1) (k ≠ 0) (xreg t) (← reg b) else none
@@ -269,6 +291,10 @@ def multi (L : Lay) : I → Option (List Instr)
     if 65536 < k ∧ k < 4294967296 ∧ k % 65536 ≠ 0 then do
       some [.movz .w tmp (BitVec.ofNat 16 (k % 65536)) 0, .movk .w tmp (BitVec.ofNat 16 (k / 65536)) 1, .cmp32 (← reg a) tmp]
     else (trans L (.cmp .d a (.i k))).map ([·])
+  | .cmp .q a (.i k) =>
+    if 65536 < k ∧ k < 4294967296 ∧ k % 4096 ≠ 0 then do
+      some [.movz .x tmp (BitVec.ofNat 16 (k % 65536)) 0, .movk .x tmp (BitVec.ofNat 16 (k / 65536)) 1, .cmp (← reg a) tmp]
+    else (trans L (.cmp .q a (.i k))).map ([·])
   | .add .q d n (.i k) =>
     if 4096 < k ∧ k < 65536 ∧ k % 4096 ≠ 0 then do some [.movz .x tmp (BitVec.ofNat 16 k) 0, .add .x (← reg d) (← reg n) tmp]
     else if 65536 < k ∧ k < 16777216 ∧ k % 4096 ≠ 0 then do
@@ -290,9 +316,24 @@ def multi (L : Lay) : I → Option (List Instr)
     else (trans L (.st w a n)).map ([·])
   | .neon (.lit d l h) => if l < 2 ^ 64 ∧ h < 2 ^ 64 then
       some [.adrSym tmp (constSym l h), .ldrqTbl (xreg d) tmp 0 (constSym l h) [BitVec.ofNat 64 l, BitVec.ofNat 64 h]] else none
+  | .result (.i k) => if k < 65536 ∧ L.ret % 8 = 0 ∧ L.out = true then some [.movz .x tmp (BitVec.ofNat 16 k) 0, .strSp tmp (L.sp + L.ret)] else none
   | i => (trans L i).map ([·])
 
-/-- A listing in Verified Garbage's instructions, and that every line has them. -/
-def vcode {Lab : Type} (L : Lay) (code : Lab → List (Ln Lab)) (l : Lab) : List (Vn Instr VG.AArch64.Cond Lab) := trs (multi L) ctrans (code l)
-def Whole {Lab : Type} (L : Lay) (code : Lab → List (Ln Lab)) : Prop := ∀ l, ((code l).all fun x => (x.tr (multi L) ctrans).isSome) = true
+/-- The two fields of a bitmask of 32 bits whose set bits are in a row; and whether they encode it. -/
+def mfld32 (n : Nat) : Nat × Nat := let a := (List.range 32).findIdx fun i => n.testBit i; ((32 - a) % 32, (n / 2 ^ a).log2)
+def mask32 (n : Nat) : Bool := n < 4294967296 ∧ decodeBitMaskValid 0 (mfld32 n).1 (mfld32 n).2 = true ∧ (decodeBitMask 0 (mfld32 n).1 (mfld32 n).2).setWidth 32 = BitVec.ofNat 32 n
+/-- The steps whose instruction Verified Garbage lacks. -/
+def own (L : Lay) : I → Option VI
+  | .ori d n k => do if mask32 k then some (.orrImm32 (← reg d) (← reg n) (mfld32 k).1 (mfld32 k).2) else none
+  | .avx2 (.xorl d k) => do if mask32 k then some (.eorImm32 (← reg d) (← reg d) (mfld32 k).1 (mfld32 k).2) else none
+  | .avx (.negl d) => do some (.neg32 (← reg d) (← reg d))
+  | .mov .d d (.r n) => match slot L n with
+    | some k => do if 2 ≤ L.slots ∧ L.base % 8 = 0 ∧ L.base + 8 * k < 16384 then some (.ldrSp32 (← reg d) (L.base + 8 * k)) else none
+    | none => none
+  | _ => none
+def steps (L : Lay) (i : I) : Option (List VI) := match own L i with | some j => some [j] | none => (multi L i).map (·.map .vg)
+
+/-- A listing in these instructions, and that every line has them. -/
+def vcode {Lab : Type} (L : Lay) (code : Lab → List (Ln Lab)) (l : Lab) : List (Vn VI VG.AArch64.Cond Lab) := trs (steps L) ctrans (code l)
+def Whole {Lab : Type} (L : Lay) (code : Lab → List (Ln Lab)) : Prop := ∀ l, ((code l).all fun x => (x.tr (steps L) ctrans).isSome) = true
 end Minlz.ARM64

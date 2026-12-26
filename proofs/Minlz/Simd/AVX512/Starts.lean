@@ -110,7 +110,7 @@ theorem delta_ok (hd : d = true) (hf : f = false) (zero : p.len = 0 → s.m q.W.
       exact ad' _ u Ru em mr hz h14
     have hp := (code_dadd ρ cl e).2
     have z13 : ∀ (zs : Zs) {y : BitVec 512} {j : Nat}, el 8 ((zs.setz 14 y).z 13) j = el 8 (zs.z 13) j := fun zs y j => by rw [setz_ne (by decide)]
-    have R14 : ∀ {S ax bx cx dx di x si f4 rt : Nat} {g : Fin 8 → Nat} {zs : Zs} {y : BitVec 512}, Rg true (many e) q p.lit p.len S p.esc ax bx cx dx di x si f4 rt g zs →
+    have R14 : ∀ {S ax bx cx dx di x si f4 rt : Nat} {g : Fin 16 → Nat} {zs : Zs} {y : BitVec 512}, Rg true (many e) q p.lit p.len S p.esc ax bx cx dx di x si f4 rt g zs →
         Rg true (many e) q p.lit p.len S p.esc ax bx cx dx di x si f4 rt g (zs.setz 14 y) := fun h => h.zr ⟨by decide, fun h => by rw [O.fl] at h; cases h⟩
     clear add ad'
     generalize many e = mn at *
@@ -153,7 +153,7 @@ theorem flatd_ok (hd : d = true) (hf : f = true) (R : RgS d (many e) q p.lit p.l
   refine head_ok O K g R fun u R' em mr hz => ?_
   have add := fun r hr S u => add_ok (r := r) (S := S) O K g rfl hr (fun z => by omega) (u := u)
   clear g
-  have R14 : ∀ {S ax bx cx dx di x si f4 rt : Nat} {g : Fin 8 → Nat} {zs : Zs} {y : BitVec 512}, Rg true (many e) q p.lit p.len S p.esc ax bx cx dx di x si f4 rt g zs →
+  have R14 : ∀ {S ax bx cx dx di x si f4 rt : Nat} {g : Fin 16 → Nat} {zs : Zs} {y : BitVec 512}, Rg true (many e) q p.lit p.len S p.esc ax bx cx dx di x si f4 rt g zs →
       Rg true (many e) q p.lit p.len S p.esc ax bx cx dx di x si f4 rt g (zs.setz 14 y) := fun h => h.zr ⟨by decide, fun h => by rw [O.fl] at h; cases h⟩
   have Rz : ∀ S, RgS true (many e) q p.lit p.len S p.esc { u with si := S } := fun S => R'.to R'.dx R'.di (fun _ => rfl) R'.rt
   have go : ∀ r, r = min (max p.last 32) p.len → ∀ v, v.si = r → (∀ S, RgS true (many e) q p.lit p.len S p.esc { v with si := S }) → v.m = s.m → ((!many e || true && true) = true → v.r9 = t) → (∀ j, j < wd (many e) → el 8 (v.zs.z 13) j = q.c.lits (p.lit + j)) →

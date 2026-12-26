@@ -38,9 +38,9 @@ end Rep
 /-- A copy of `n` bytes from `off` back, as `emitCopy` writes it: a long one from near is a Copy1 of 18 bytes and a repeat. -/
 def copyB (off n : Nat) : Bytes :=
   if 65599 < off then c3B 0 off n else if 1024 < off then c2B off n else if n < 274 then c1B off n else c1B off 18 ++ repB (n - 18)
-theorem Good.copy {s0 r0 : Nat} {src b : Bytes} {e last n off : Nat} (h : Good s0 r0 src b e last) (h1 : 4 ≤ n) (h2 : n < 16777216) (h3 : e + n ≤ src.length)
+theorem Good.copy {ks : List (Option Block.Book)} {s0 r0 : Nat} {src b : Bytes} {e last n off : Nat} (h : Good ks s0 r0 src b e last) (h1 : 4 ≤ n) (h2 : n < 16777216) (h3 : e + n ≤ src.length)
     (o0 : 0 < off) (o1 : off ≤ e) (o2 : off < 2162688) (m : ∀ i, i < n → src.getD (e + i) 0 = src.getD (e + i - off) 0) :
-    Good s0 r0 src (b ++ copyB off n) (e + n) off := by
+    Good ks s0 r0 src (b ++ copyB off n) (e + n) off := by
   unfold copyB; split
   · have := h.c3 (k := 0) (by omega) h1 h2 h3 (by omega) o1 o2 m
     simpa only [List.take_zero, List.append_nil, Nat.add_zero] using this
@@ -49,15 +49,15 @@ theorem Good.copy {s0 r0 : Nat} {src b : Bytes} {e last n off : Nat} (h : Good s
   · split
     · exact h.c1 h1 (by omega) h3 o0 o1 (by omega) m
     · rw [← List.append_assoc, show e + n = e + 18 + (n - 18) by omega]
-      refine (h.c1 (n := 18) (by omega) (by omega) (by omega) o0 o1 (by omega) fun i hi => m i (by omega)).rep (by omega) (by omega) (by omega)
+      refine (h.c1 (n := 18) (by omega) (by omega) (by omega) o0 o1 (by omega) fun i hi => m i (by omega)).rep (.inr (.inr (by omega))) (by omega) (by omega) (by omega)
         (by omega) fun i hi => ?_
       have := m (18 + i) (by omega)
       rwa [← Nat.add_assoc] at this
 
 /-- The shapes that know offsets from 65600. -/
-@[reducible] def Copy.Sh.far : Copy.Sh → Bool | .l | .c => true | _ => false
+@[reducible] def Copy.Sh.far : Copy.Sh → Bool | .l | .c | .d => true | _ => false
 namespace Copy
-abbrev keep : List R := [.ax, .bx, .dx, .r8, .r9, .r10, .r12, .r13, .r14, .r15, .bp, .f0, .f1, .f2, .f3, .f4, .g 0]
+abbrev keep : List R := [.ax, .bx, .dx, .r8, .r9, .r12, .r13, .r14, .r15, .bp, .f0, .f1, .f2, .f3, .f4, .g 0]
 /-- **`emitCopy`** writes a copy of `n` bytes from `o` back. -/
 theorem run (v : Sh) (a : Arch) {n o : Nat} (s : St) (hn : s.r11 = n) (ho : s.si = o) (h1 : 4 ≤ n) (h2 : n < 16777216) (o1 : 1 ≤ o) (o2 : o < 2162688)
     (far : v.far = true ∨ o < 65600) (lo : W.lo ≤ s.cx) (hi : s.cx + 8 ≤ W.hi) (top : W.hi < 281474976710656)

@@ -1,10 +1,16 @@
-import Minlz.Encode.Better.Fused2
-import Minlz.Encode.Better.Fused3
+import Minlz.Encode.Better.Fused2AMD64
+import Minlz.Encode.Better.Fused2ARM64
+import Minlz.Encode.Better.Fused3AMD64
+import Minlz.Encode.Better.Fused3ARM64
 /-! The better level: a match, from finding it to its copy. -/
 namespace Minlz.Encode.Better
 open Minlz.Asm
+set_option Elab.async false
 set_option maxHeartbeats 8000000
-variable {p : Par} {v : V} {a : Arch} {W : World} {src : Bytes} {N N0 N1 B d e last : Nat}
+variable {p : Par} {v : V} {a : Arch} {W : World} [NoBook W] {src : Bytes} {N N0 N1 B d e last : Nat}
+
+theorem fused2 : Fused2 v a := by cases a; exact fused2_amd64; exact fused2_arm64
+theorem fused3 : Fused3 v a := by cases a; exact fused3_amd64; exact fused3_arm64
 
 /-- Which way a match is written, by its literals and its offset: the blocks from `match_length_ok` on. -/
 theorem length_ok (E : Env W src v.w (N0 + N1)) (h64 : Fits v W src) (T : Tabs p v N0 N1) (k : Next p v a W src (N0 + N1) d) (hv : v ≠ .s) (s : St) {last o : Nat}
@@ -100,7 +106,7 @@ theorem ext_end (E : Env W src v.w (N0 + N1)) (h64 : Fits v W src) (T : Tabs p v
   · uc; xs; xj c
     · uc; xs
       refine .jmp (MatchLen.call e3 E (s.cx + 4) (s.si + 4) o r _ (by exact H) (by rn) (by rn) (by rn) (by omega) (by omega)
-        fun u hu hm q' hq mx => ?_)
+        fun u hu hm q' hq mx _ => ?_)
       renamed at hu
       dsimp only [St.get, rens] at q' hq mx
       have m4 := mx g (by omega) (q.tail rfl)

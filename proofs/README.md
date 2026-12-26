@@ -22,6 +22,10 @@ they are given: not one byte past a buffer.
   of the content. Then the block decodes to the rest of the input with that dictionary.
 - **12 encoders of plain blocks that are only for blocks with a dictionary**: `encodeFastBlockDictBAsm`, `encodeBlockDictBAsm` and `encodeBetterBlockDictBAsm`, each with the suffix
   `64K`, `16K`, `4K` and `1K`. They also read one or two tables of the content that the dictionary has, and promise the same. `dictOnly`, in the same file, has their sizes.
+- **16 encoders of plain blocks that also use the phrase book of a dictionary**: `encodeBlockDictA5Asm` and `encodeBetterBlockDictA5Asm`, each with the suffix `2MB`, `512K` and `64K` and
+  without one, whose table Go has filled, and `encodeBlockDictB5Asm` and `encodeBetterBlockDictB5Asm`, each with `64K`, `16K`, `4K` and `1K`, which read tables that the dictionary has.
+  They return 0, or a block that decodes to the rest of the input with that dictionary. The result has 2^32 added to it if the block has entries of the phrase book. If it has not,
+  a decoder needs no phrase book for it. `bookOnes`, in the same file, has their sizes.
 - **The six small functions for amd64 that the encoders in Go call**: `emitLiteral`, `emitRepeat`, `emitCopy`, `emitCopyLits2`, `emitCopyLits3` and `matchLen`. The first five
   write one operation, or a copy and a repeat, that decodes to what they are asked for and has every length in its shortest form, and return its size. `matchLen` returns in how many bytes from the start two buffers agree.
 - **The loops that run the operations of a SIMD block**: for amd64 the eight for AVX2 (`simdExecAVX2`, with `Flat`, `Delta` and
@@ -51,6 +55,8 @@ they are given: not one byte past a buffer.
 
 - **`histAsm`**, in the same package, which counts with AVX-512 how often each byte occurs. It adds each count to the one that the caller has, modulo 2^32, reads nothing but its input
   and its table, and writes nothing but the counts, its scratch buffer and its frame.
+- **The functions that pack the table of a search**: `packBitsSSE2` and `packBitsAVX2` for amd64 and `packBitsNEON` for arm64. They turn a table with a byte for each entry, 0 or 255, into
+  one with a bit for each.
 
 How well an encoder compresses is not proved: one that always gives up would satisfy the same statements.
 
@@ -60,8 +66,8 @@ How well an encoder compresses is not proved: one that always gives up would sat
 matter most:
 
 - the other functions that decompress the streams of a SIMD block;
-- the encoders that use the phrase book of a dictionary;
-- everything about searching.
+- the encoders of SIMD blocks that use the phrase book of a dictionary;
+- the rest of searching, which is Go code.
 
 Four older loops for NEON, `simdExecNEON` and those like it, are left out on purpose. Only tests run them: Go code calls them if `simdBatchNEON` is false, and nothing but a
 test sets it to false.
@@ -86,7 +92,10 @@ finds in a table, without checking it. The theorems assume these conditions, and
 | each entry of a table that the dictionary has is 0 or a position in the content | `dictBContent` |
 | the length of such a table is a power of two, at least 2, and both have the same | `dictBBits`, which gives at least 2^8 and at most 2^16 |
 
-The encoders of SIMD blocks with a dictionary's own tables assume the last two of these too. All encoders of SIMD blocks assume that a call goes on behind the content, with no more literals stored than there
+The encoders of SIMD blocks with a dictionary's own tables assume the last two of these too. The encoders with a phrase book assume of it what `parseDictPhrases` makes: `Phrases`, in `Minlz/Phrases.lean`, which the decoders
+assume too. The table in which they look for an entry can hold anything, as they compare the entry with the source. It must have as many elements as they index:
+`keyTab` in
+`encode_phrase.go` sees to that. All encoders of SIMD blocks assume that a call goes on behind the content, with no more literals stored than there
 are bytes between the two, and that the buffer for literals has a byte for each byte of `src` behind the content: `reset` in `encode-simd.go` starts a block that way.
 
 Of the small functions, `emitCopyLits2` can only write offsets from 64 to 65599 with 1 to 4 literals, and `emitCopyLits3` offsets from 65536 with 1 to 3. Go's comments on them allow smaller
@@ -106,14 +115,18 @@ These conditions of the Huffman encoder's functions are Go's to check, and the t
 | `histAsm` | `n > 0`, and 65600 bytes of scratch | `histogramAVX512`, which returns before if there is nothing to count, and counts in Go code if the scratch buffer is shorter |
 | `packAVX2Asm` | `dst` is not one of the first 12 addresses of memory | no operating system puts a buffer there |
 
+`packBitsSSE2`, `packBitsAVX2` and `packBitsNEON` assume that each entry is 0 or 255, that the number of entries is a multiple of 256, or of 128 for NEON, and that `dst` has a bit for each: `buildSearchTable` in
+`search_index.go` writes nothing else, and `searchTableMinLog2` is 8.
+
 ## What to trust
 
-A proof is worth no more than the statement it proves. Lean checks everything else, so these are the parts to read:
+A proof is worth no more than the statement it proves. Lean checks everything else. `check/Statements.lean` has the statement of each theorem in full, and `check.py`
+fails if a theorem states something else. It does not notice if a definition in a statement changes, so these are the parts to read as well:
 
 - What a block means: `Minlz/Spec/Block.lean`, which follows [SPEC.md](../SPEC.md) 2 to 2.5.2, `Minlz/Spec/Dict.lean`, which adds dictionaries to
   it and follows [SPEC_DICT.md](../SPEC_DICT.md) 2.1 and 2.5, and `Minlz/Spec/Simd.lean`, which
-  follows [SPEC_SIMD.md](../SPEC_SIMD.md) 4.2 to 4.5. The operations of a SIMD block with a phrase book: `Minlz/Spec/SimdDict.lean`, which follows SPEC_DICT.md 2.4. What the counting functions count: `Minlz/Spec/Count.lean`, which has the tokens of a phrase book from SPEC_DICT.md 2.4. What the steps of a Huffman block mean: `Minlz/Spec/Huffman.lean`, which follows [SPEC_PIVCO.md](../SPEC_PIVCO.md) 3 and 5, and what its encoder has to leave: `Minlz/Spec/HuffmanEncode.lean`. What `histAsm` counts: `Minlz/Spec/Histogram.lean`. What an encoder
-  must give back: `Encodes`, in `Minlz/Spec/Encode.lean`, and `Call.Right`, in `Minlz/Spec/SimdEncode.lean`.
+  follows [SPEC_SIMD.md](../SPEC_SIMD.md) 4.2 to 4.5. The operations of a SIMD block with a phrase book: `Minlz/Spec/SimdDict.lean`, which follows SPEC_DICT.md 2.4. What the counting functions count: `Minlz/Spec/Count.lean`, which has the tokens of a phrase book from SPEC_DICT.md 2.4. What the steps of a Huffman block mean: `Minlz/Spec/Huffman.lean`, which follows [SPEC_PIVCO.md](../SPEC_PIVCO.md) 3 and 5, and what its encoder has to leave: `Minlz/Spec/HuffmanEncode.lean`. What `histAsm` counts: `Minlz/Spec/Histogram.lean`. What the table of a search holds: `Minlz/Spec/SearchTable.lean`. What an encoder
+  must give back: `Encodes`, in `Minlz/Spec/Encode.lean`, `BookEncodes`, in `Minlz/Spec/EncodePhrases.lean`, and `Call.Right`, in `Minlz/Spec/SimdEncode.lean`.
 - What a function is given and promises: `Given` and `Did` for the decoders with a dictionary, in `Minlz/Decode/Abi.lean`, and `Pre` and `Done`, in the `Abi.lean` of `Minlz/Decode`, `Encode`, `Simd`, `Simd/Encode`
   and `Simd/Count`, in `Simd/Count/Record.lean`, in `Simd/RunAbi.lean`, in `Simd/EntAbi.lean`, in `Huffman/Abi.lean`, and, for the Huffman encoder, `Given` and `Leaves` in `Huffman/EncodeAbi.lean` with the calls in `Huffman/Jobs.lean` and, for the six small functions, in `Encode/HelperJobs.lean`. They assume that the buffers, the arguments and the stack do not overlap, and that the buffers lie where an
   operating system puts them, ending below 2^48. The decoder's `dst` is shorter than 4 GiB, and neither of its buffers starts in
@@ -133,11 +146,12 @@ A proof is worth no more than the statement it proves. Lean checks everything el
   whose names end in `Stats` and the vector size get a whole number of vectors, at least one, and those for AVX-512 at least one byte; Go counts the rest. `Fit`
   says how full the streams of a SIMD encoder may be, and its table has only positions that it has passed.
 - What the instructions do: the models of x86-64 and arm64 in [pyca/verified-garbage](https://github.com/pyca/verified-garbage),
-  which `check.py` fetches at the commit that it names. The model of arm64 has every instruction that the code uses. That of x86-64 lacks a `NEG` of
-  32 bits, operands for vectors that are a table of the program (both in `VI`, in `Minlz/AMD64/Vg.lean`) and most instructions with AVX-512 (`Minlz/Avx512.lean` and `Minlz/AMD64/Avx512.lean`). Those are ours, and so are
+  which `check.py` fetches at the commit that it names. That of arm64 lacks five instructions on 32 bits: `ORR` and `EOR` with an immediate, `NEG`, and a
+  load and a store at the stack pointer (`VI`, in `Minlz/ARM64/Vg.lean`). We compared ours with a Neoverse N1. That of x86-64 lacks a `NEG` of
+  32 bits, `PMOVMSKB` for SSE2, operands for vectors that are a table of the program (both in `VI`, in `Minlz/AMD64/Vg.lean`) and most instructions with AVX-512 (`Minlz/Avx512.lean` and `Minlz/AMD64/Avx512.lean`). Those are ours, and so are
   the rules for jumps (`VRun`, in `Minlz/Link.lean`). `cpu`, in each `Cpu.lean`, puts them together. Their model of `TZCNT` is for a processor with BMI1. An older one runs it as `BSF`, which gives the same result for
   any number but 0, and the proofs show that the operand is never 0. What the two do to the flags differs, and no proof uses it.
-- That the proved listing is the assembly: `check/`, which compares it with the machine code that Go links. Go puts code before `histAsm` that has the runtime
+- That the proved listing is the assembly: `check/`, which compares it with the machine code that Go links. Go puts code before `histAsm` and the plain encoders with a phrase book that has the runtime
   make the stack larger if the frame has no room. `check/` compares that too, but what the runtime does then is not proved.
 
 Not covered: the time that anything takes; Go's assembler for other versions of Go than the one that `check.py` ran with; and
@@ -149,9 +163,9 @@ faults in Lean or in the processor.
 
 needs [elan](https://github.com/leanprover/elan) (or the Lean of `lean-toolchain`), Go, and GNU binutils for x86-64 and aarch64.
 It fetches Verified Garbage's models, generates the listings from the assembly, has Lean check the proofs twice, allowing only its
-three standard axioms, and compares the listings with the linked functions. The second time is `leanchecker`, which catches a proof
-that a compiler option let through. Run `check.py` once before opening the proofs in an editor, and again after changing the
-assembly: the models and the listings are not in git.
+three standard axioms, in every theorem and not only in those that the statements above name, and compares the listings with the
+linked functions. The second time is `leanchecker`, which catches a proof that a compiler option let through. Run `check.py` once
+before opening the proofs in an editor, and again after changing the assembly: the models and the listings are not in git.
 
 ## Changing the assembly
 
@@ -169,12 +183,13 @@ both architectures. What is specific to an architecture is only that its instruc
 | `Minlz/Spec` | What a block means, and what an encoder must give back |
 | `Minlz/Machine.lean`, `Tac.lean`, `Loops.lean`, `Copied.lean` | The small model, and what the proofs about it share |
 | `Minlz/Embed.lean` | Routines that avo writes out in many places: each is proved once, for all of its copies |
-| `Minlz/Decode`, `Minlz/Encode` | Plain blocks. The five decoders come from one template and have one proof. avo gives two of them other registers, and `Decode/Roles.lean` says which. `Encode/Fast`, `Mid` and `Better` are the main loops of the three levels, each for all of its sizes, and `Encode/Level.lean` is what they share |
+| `Minlz/Decode`, `Minlz/Encode` | Plain blocks. The five decoders come from one template and have one proof. avo gives two of them other registers, and `Decode/Roles.lean` says which. `Encode/Fast`, `Mid` and `Better` are the main loops of the three levels, each for all of its sizes, `MidBook` and `BetterBook` those that use a phrase book, and `Encode/Level.lean` is what they share |
 | `Minlz/Simd` | The loops for SIMD blocks. Each architecture has its own proof, as the loops differ, and `Op.lean`, `Env.lean`, `Abi.lean` for the check of the room, `Run.lean` and `RunAbi.lean`, and for a phrase book or a dictionary, `Ent.lean`, `EntAbi.lean`, `Virt.lean` and `Cont.lean` are what they share. The last two are about a dictionary's content that is in a buffer of its own |
 | `Minlz/Simd/AVX512` | The loops for AVX-512, which work out up to 64 operations at once and then copy. Their check of the room is that of the AVX2 loops, and so is its proof |
 | `Minlz/Simd/Count` | The functions that count. AVX2, AVX-512 and NEON have their own loops. `Sums.lean` has the arithmetic on lanes that they share, and `Record.lean` and `Begin.lean` what those that take a chunk's record do |
 | `Minlz/Simd/Encode` | The encoders of SIMD blocks: one proof for all levels and sizes and both architectures |
 | `Minlz/Huffman` | The Huffman decoder and encoder. What the merges, splits and packed codes are is in `Merge.lean`, `Unpack.lean`, `Part.lean` and `Pack.lean`. The run over all steps of the decoder is in `Steps.lean`, and what its steps read and write in `Merging.lean`, `Vertical.lean` and `Natural.lean`: both architectures share these, and `AMD64` and `ARM64` have the proofs about their code |
+| `Minlz/Search` | `packBits`: one proof for each of its three listings |
 | `Minlz/Link.lean`, `LinkBits.lean`, `Bits.lean`, `Cpu.lean` | That the small model is a true picture of a CPU: what the two architectures share |
 | `Minlz/AMD64`, `Minlz/ARM64` | The rest of that for each architecture, in `Sim.lean`, and the theorems about its functions |
 

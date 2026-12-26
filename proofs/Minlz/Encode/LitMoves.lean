@@ -39,22 +39,23 @@ theorem loop16 (hC : C .emit_lit_memmove_long_large_big_loop_back = code .s .arm
     By16 C (keep .arm64) (·.si) (·.r12) (·.r13) (·.r14) (·.r9) .emit_lit_memmove_long_large_big_loop_back .exit := by
   by16 (·.r14)
 
-theorem out {u : St} (h : P u) : Run (code v a) W P (code v a .exit) u := by cases v <;> cases a <;> exact .ret h
 theorem long {S n w x : Nat} {s t : St} {hs : Bytes} (h : Mid (keep a) W S n s t hs) (l : Lits W S s.cx n w x) (k : LitEnds (keep a) P W S n s)
     (hS : t.get (base a) = S) (hn : t.si = n) (h1 : 64 ≤ n) : Run (code v a) W P (code v a .memmove_long) t := by
   have ⟨lo, hi, hx, src, pos, nn, wn, ap, top⟩ := l
   have cx := h.cx; have hl := h.hl l
   subst hn
   have c : Cp W t.cx S t.si t.si := ⟨by omega, by omega, by omega, by omega, by omega, by omega, by omega⟩
+  have L := @loop (code v .amd64) (by cases v <;> rfl)
+  have L16 := @loop16 (code v .arm64) (by cases v <;> rfl)
   cases a <;> dsimp only [base, St.get] at hS <;> subst hS
-  · rw [show code v .amd64 .memmove_long = code .s .amd64 .memmove_long by cases v <;> rfl]
-    uc; xs; xj c1
-    · refine loop (C := code v .amd64) (by cases v <;> rfl) t.m _ _ c (by om) (c.start t.m) (fun i h1 h2 => by dsimp only at h1 h2; omega) (by om) (by om)
-        (by om) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) fun u ⟨e1, e2⟩ c => out (h.ends l k e2 c e1)
-    · omega
-  · rw [show code v .arm64 .memmove_long = code .s .arm64 .memmove_long by cases v <;> rfl]
-    uc; xs
-    exact .jmp (loop16 (C := code v .arm64) (by cases v <;> rfl) t.m _ c (by om) .start (by om) (by om) (by om) (by om) (by om)
-      fun u e1 e2 c => out (h.ends l k e2 c e1))
+  · cases v <;>
+    · uc; xs; xj c1
+      · refine L t.m _ _ c (by om) (c.start t.m) (fun i h1 h2 => by dsimp only at h1 h2; omega) (by om) (by om)
+          (by om) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) fun u ⟨e1, e2⟩ c => .ret (h.ends l k e2 c e1)
+      · omega
+  · cases v <;>
+    · uc; xs
+      exact .jmp (L16 t.m _ c (by om) .start (by om) (by om) (by om) (by om) (by om)
+        fun u e1 e2 c => .ret (h.ends l k e2 c e1))
 end Lit
 end Minlz.Encode

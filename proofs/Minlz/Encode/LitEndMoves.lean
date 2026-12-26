@@ -8,15 +8,17 @@ variable {W : World} {P : St → Prop}
 namespace LitEnd
 /-- Where the literals come from, and how many they are. -/
 @[reducible] def base : Arch → R | .amd64 => .dx | .arm64 => .f2
-@[reducible] def num : Sh → R | .s | .l | .d => .ax | .b | .c => .si
+@[reducible] def num : Sh → R | .b | .c => .si | _ => .ax
 abbrev keep : List R := [.r11, .r12, .r13, .r14, .r15, .bp, .f0, .f1, .f2, .f3]
 variable {v : Sh} {a : Arch} {C : Lab → List (Ln Lab)}
 abbrev Is (C : Lab → List (Ln Lab)) (a : Arch) (l : Lab) : Prop := C l = code .s a l ∨ C l = code .b a l
 /-- A copy that ends at `l'`. -/
 abbrev Moves (C : Lab → List (Ln Lab)) (a : Arch) (x y : Nat) (l l' : Lab) : Prop :=
   CopiesTo C (.bx :: .cx :: keep) (·.cx) (·.get (base a)) (·.ax) (·.ax) x y l l'
-theorem move2 (hC : Is C a .emit_lit_memmove_memmove_move_1or2) : Moves C a 1 2 .emit_lit_memmove_memmove_move_1or2 .memmove_end_copy := by moves base
-theorem move3 (hC : Is C a .emit_lit_memmove_memmove_move_3) : Moves C a 3 3 .emit_lit_memmove_memmove_move_3 .memmove_end_copy := by moves base
+/-- The shapes for a phrase book use other registers here. -/
+abbrev Is' (C : Lab → List (Ln Lab)) (a : Arch) (l : Lab) : Prop := Is C a l ∨ C l = code .e a l
+theorem move2 (hC : Is' C a .emit_lit_memmove_memmove_move_1or2) : Moves C a 1 2 .emit_lit_memmove_memmove_move_1or2 .memmove_end_copy := by moves base
+theorem move3 (hC : Is' C a .emit_lit_memmove_memmove_move_3) : Moves C a 3 3 .emit_lit_memmove_memmove_move_3 .memmove_end_copy := by moves base
 theorem move8 (hC : Is C a .emit_lit_memmove_memmove_move_4through8) :
     Moves C a 4 8 .emit_lit_memmove_memmove_move_4through8 .memmove_end_copy := by moves base
 theorem move16 (hC : Is C a .emit_lit_memmove_memmove_move_8through16) :
@@ -43,7 +45,7 @@ theorem long {S n w x : Nat} {s t : St} {hs : Bytes} (h : Mid keep W S n s t hs)
   have L := @loop (code v .amd64) (by cases v <;> rfl)
   have L16 := @loop16 (code v .arm64) (by cases v <;> rfl)
   cases a <;> dsimp only [base, St.get] at hS <;> subst hS <;> cases v <;> dsimp only [num, St.get] at hn <;> subst hn
-  case amd64.s | amd64.l | amd64.b | amd64.c | amd64.d =>
+  case amd64.s | amd64.l | amd64.b | amd64.c | amd64.d | amd64.e =>
     uc; xs; xj c1
     · refine L t.m _ _ ?_ ?_ (c.start t.m) ?_ ?_ ?_ ?_ (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) ?_
       · exact c

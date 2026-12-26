@@ -19,7 +19,7 @@ notation "W64" => 18446744073709551616
 inductive Arch | amd64 | arm64
 
 inductive R | ax | bx | cx | dx | si | di | r8 | r9 | r10 | r11 | r12 | r13 | r14 | r15 | bp | t1 | t2 | f0 | f1 | f2 | f3 | f4
-  | g (n : Fin 8)
+  | g (n : Fin 16)
   deriving DecidableEq
 inductive X | x0 | x1 | x2 | x3 | x4 | x5 | v (n : Fin 26)
   deriving DecidableEq
@@ -255,6 +255,8 @@ inductive I
   -- And what the encoders of SIMD blocks have:
   /-- `d := n or s`, and `d := n and k`. -/
   | orq (d n : R) (s : Src) | andi (d n : R) (k : Nat)
+  /-- `d := n or k`, in 32 bits. -/
+  | ori (d n : R) (k : Nat)
   /-- The place of the highest one bit of a number that is not 0. -/
   | bsr (d n : R)
   /-- `d := n * 2^m`, where `m` is taken modulo 64. -/
@@ -309,7 +311,11 @@ structure World where
   (s0 : Nat := 0)
   (r0 : Nat := 1)
   /-- What a loop keeps in its slots of the stack: in `g`, `f0` and `f1` of the state. -/
-  keep : (Fin 8 → Nat) → Nat → Nat → Prop := fun _ _ _ => True
+  keep : (Fin 16 → Nat) → Nat → Nat → Prop := fun _ _ _ => True
+  /-- What a block may be decoded with, each a phrase book or none. No step of the machine depends on it: it is there for what the proofs of an encoder say. -/
+  bks : List (Option (Nat → List Byte)) := [none]
+  /-- What is known of the memory that is only read, such as the tables of a dictionary. This too is there only for the proofs. -/
+  given : (Nat → Byte) → Prop := fun _ => True
 
 /-- `w` bytes at `a` are inside the additional buffer. A definition of its own, so that proofs about code without one never look inside. -/
 def World.More (W : World) (a w : Nat) : Prop := W.xlo ≤ a ∧ a + w ≤ W.xhi ∧ a < W.xhi
@@ -327,7 +333,7 @@ structure Zs where
 
 structure St where
   (ax bx cx dx si di r8 r9 r10 r11 r12 r13 r14 r15 bp t1 t2 f0 f1 f2 f3 f4 : Nat)
-  g : Fin 8 → Nat
+  g : Fin 16 → Nat
   /-- The bytes of each vector register, of which there are 32, each of 16 bytes, or 32 where the code uses that many. -/
   (x0 x1 x2 x3 x4 x5 : Nat → Byte)
   v : Fin 26 → Nat → Byte
@@ -668,6 +674,7 @@ def Y.plain : Y → Bool
       v := fun n j => if j < 16 then s.v n j else 0 }
   | .orq d n x => (s.set d (s.get n ||| s.src x)).fl none none
   | .andi d n k => (s.set d (s.get n &&& k)).fl none none
+  | .ori d n k => (s.set d ((s.get n ||| k) % W32)).fl none none
   | .bsr d n => (s.set d (Nat.log2 (s.get n))).fl none none
   | .shlv d n m => (s.set d (s.get n * 2 ^ (s.get m % 64) % W64)).fl none none
   | .setb c d => s.set d (lower 1 (s.get d) (if holds s c = some true then 1 else 0))
@@ -784,5 +791,15 @@ inductive Run {Lab : Type} (code : Lab → List (Ln Lab)) (W : World) (Q : St �
   | jmp {s l c} : Run code W Q (code l) s → Run code W Q (.jmp l :: c) s
   | taken {s k l c} : holds s k = some true → Run code W Q (code l) s → Run code W Q (.jcc k l :: c) s
   | not {s k l c} : holds s k = some false → Run code W Q c s → Run code W Q (.jcc k l :: c) s
+
+/-- What a block may be decoded with makes no difference to a run. -/
+theorem Run.ghost {Lab : Type} {code : Lab → List (Ln Lab)} {W : World} {Q : St → Prop} {x : List (Option (Nat → List Byte))} {c : List (Ln Lab)} {s : St}
+    (h : Run code { W with bks := x } Q c s) : Run code W Q c s := by
+  induction h with
+  | ret q => exact .ret q
+  | i o _ ih => exact .i o ih
+  | jmp _ ih => exact .jmp ih
+  | taken e _ ih => exact .taken e ih
+  | not e _ ih => exact .not e ih
 
 end Minlz.Asm

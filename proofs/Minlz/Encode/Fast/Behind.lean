@@ -3,10 +3,10 @@ import Minlz.Encode.Fast.Match
 namespace Minlz.Encode.Fast
 open Minlz.Asm
 set_option maxHeartbeats 2000000
-variable {p : Par} {v : V} {a : Arch} {W : World} {src : Bytes} {N B d e last : Nat}
+variable {p : Par} {v : V} {a : Arch} {W : World} [NoBook W] {src : Bytes} {N B d e last : Nat}
 
 /-- A match at `r8`, right behind a copy, with the candidate `si`. -/
-theorem found (E : Env W src V.b.w N) (h64 : Fits .b W src) (k : Next p .b a W src N d) (s : St) (R : Reg (cap W src) W src s last) (f2 : s.f2 = s.r8)
+theorem found (E : Env W src V.b.w N) (h64 : Fits .b W src) (k : Next p .b a W src N d) (s : St) (R : Reg (cap W src) (Shift W) W src s last) (f2 : s.f2 = s.r8)
     (H : Blk W src V.b.w N s.m B s.cx s.r8 last) (hB : B ≤ s.r8 + 1) (hd : d ≤ s.r8) (dx : s.dx = s.r8 + 1) (hl : s.r8 + 17 ≤ src.length) (lt : s.si < s.r8)
     (q : Rpt src s.r8 (s.r8 - s.si) 8) (cx : s.cx ≤ s.f0 + 7) : Runs p .b a W src .match_nolit_found s := by
   obtain ⟨ax, bx, f0, f1, f3, look⟩ := R
@@ -16,7 +16,7 @@ theorem found (E : Env W src V.b.w N) (h64 : Fits .b W src) (k : Next p .b a W s
   cases a <;> dsimp only [V.w, V.top, Fits] at * <;>
   · uc; found_ok 8, s.r8, s.si, e6
 
-theorem behind (E : Env W src v.w N) (hN : W64 ≤ N * 2 ^ p.h0) (h33 : 18 < blen W src) (h64 : Fits v W src) (s : St) (I : Encode.Behind (cap W src) 7 v.w W src N s last)
+theorem behind (E : Env W src v.w N) (hN : W64 ≤ N * 2 ^ p.h0) (h33 : 18 < blen W src) (h64 : Fits v W src) (s : St) (I : Encode.Behind (cap W src) 7 v.w (Shift W) W src N s last)
     (k : Next p v a W src N s.dx) : Runs p v a W src .match_nolit_emitcopy_end s := by
   obtain ⟨⟨ax, bx, f0, f1, f3, look⟩, f2, H, ⟨l1, l2⟩, cx⟩ := I
   have hc : cap W src = blen W src - 17 - blen W src / 8 := rfl

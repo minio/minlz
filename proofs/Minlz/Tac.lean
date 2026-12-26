@@ -86,7 +86,7 @@ macro "xj" h:ident : tactic => `(tactic|
    try dsimp only))
 
 /-- `omega`, for a goal about the registers of a later state. -/
-macro "om" : tactic => `(tactic| first | omega | (dsimp only; done) | (dsimp only; omega))
+macro "om" : tactic => `(tactic| first | omega | (dsimp only; done) | (dsimp only; omega) | ((try dsimp only); simp only [Fin.isValue, Fin.reduceEq, ↓reduceIte] <;> omega))
 
 /-! ### Registers in part -/
 /-- The low bytes of a register after a load that keeps the rest. -/

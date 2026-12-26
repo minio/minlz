@@ -84,7 +84,7 @@ theorem remainder {N : Nat} (E : Env W src v.w N) (h64 : Fits v W src) (s : St) 
         exact .ret (Blk.fin E H (by omega) (by omega) (by om))
       xs
       refine .jmp (LitEnd.call e7 E (by decide) (n := src.length - e) (D := s.ax) _ _ rfl (by exact H) (by rn) (by rn) (by omega) (by head_fits) (by om) (by omega)
-        fun u _ H' hu => ?_)
+        fun u _ H' hu _ => ?_)
       dsimp only [St.get, rens] at H' hu
       rw [show e + (src.length - e) = src.length by omega] at H'
       have := H'.lo

@@ -202,7 +202,7 @@ theorem Pre.runs {C : Cpu} (K : C.Link) {v : C.State} {L : Lay} (hL : L = lay sl
     (hs : ∀ k n, sym k = some n → (tabs[k]?).map (·.1) = some (C.syms v n))
     (r : ∀ s : St, s.m = flat (C.mem v) → Asm.Run code (world (C.mem v) (C.sp v + BitVec.ofNat 64 L.sp) a tabs arr)
       (fun t => Final (world (C.mem v) (C.sp v + BitVec.ofNat 64 L.sp) a tabs arr) ((adrs a).chunk a.flat a.delta (flat (C.mem v))) a.c.toNat a.n a.k0 (flat (C.mem v)) t.m t.rt) (code entry) s)
-    (ok : L.Ok) (n : slots ≤ arr + 13) :
+    (ok : L.Ok) (n : slots ≤ arr + 21) :
     C.Runs L code (fun t => Done (C.mem v) (C.mem t) (L.frame (C.sp v)) (C.sp v + BitVec.ofNat 64 L.sp) a ∧ C.Kept v t) entry v := by
   subst hL
   have fr := fun h => Asm.Lay.in_frame (L := lay slots sp vec sym arr) (sp := C.sp v) rfl (Nat.zero_le _) h

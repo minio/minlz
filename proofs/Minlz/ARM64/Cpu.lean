@@ -14,7 +14,7 @@ def cpu : Cpu where
   sp := State.sp
   syms := State.syms
   Kept := Kept
-  Runs L code Q l v := VRun exec eval (vcode L code) Q (vcode L code l) v
+  Runs L code Q l v := VRun vexec eval (vcode L code) Q (vcode L code l) v
   -- The decoder has no frame. The others have 64 and 112 bytes, of which the first 8 have the return address. The arguments begin 8 above a frame.
   dec := 8
   enc := 72

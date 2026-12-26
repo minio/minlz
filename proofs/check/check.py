@@ -4,8 +4,8 @@
   0. Fetches Verified Garbage's instruction models, at the commit VG, into .lake/verified-garbage.
   1. Writes the listings, the files *Code.lean, from the assembly. Git does not keep them.
   2. Every assembly function in the module is proved, or named in check/unproved.txt.
-  3. Lean accepts every proof, from Lean's three standard axioms alone, and so does leanchecker, which gives each one to
-     Lean's kernel again.
+  3. The theorems state what Statements.lean has in full. Lean accepts every proof, from Lean's three standard axioms alone,
+     and so does leanchecker, which gives each one to Lean's kernel again.
   4. The proved listings are, instruction by instruction, the machine code that Go links.
   5. The tables that the code reads hold what the theorems assume.
 
@@ -36,7 +36,7 @@ print('models: Verified Garbage at',VG[:12])
 # Each listing, and what writes it from which files.
 AMD,ARM='../asm_amd64.s','../asm_arm64.s'
 LISTINGS=[('Decode/Code','gen_decode.py',AMD,ARM),('Encode/Routines','gen_encode.py',AMD,ARM,'routines'),('Encode/AMD64/HelperCode','gen_helpers.py',AMD),
-    *((f'Encode/{l}/Code','gen_encode.py',AMD,ARM,l) for l in('Fast','Mid','Better')),
+    *((f'Encode/{l}/Code','gen_encode.py',AMD,ARM,l) for l in('Fast','Mid','Better','MidBook','BetterBook')),
     ('Simd/AMD64/Code','gen_simd.py','AVX2',AMD),('Simd/AVX512/Code','gen_simd.py','AVX512',AMD),('Simd/ARM64/Code','gen_simd.py','NEON','../decode-simd-batch_arm64.s','../decode-simd.go'),
     ('Simd/Count/AMD64/Code','gen_count.py','AVX2',AMD),('Simd/Count/AMD64/RecordCode','gen_count.py','AVX2',AMD,'../decode-simd.go'),('Simd/Count/AVX512/Code','gen_count.py','AVX512',AMD),('Simd/Count/AVX512/RecordCode','gen_count.py','AVX512',AMD,'../decode-simd.go'),('Simd/Count/ARM64/Code','gen_count.py','NEON','../decode-simd_arm64.s'),
     ('Simd/Count/ARM64/RecordCode','gen_count.py','NEON','../decode-simd-count_arm64.s','../decode-simd.go'),
@@ -44,7 +44,8 @@ LISTINGS=[('Decode/Code','gen_decode.py',AMD,ARM),('Encode/Routines','gen_encode
     ('Huffman/ARM64/Code','gen_huffman.py','../internal/pivco/kernel/neon_arm64.s'),('Huffman/ARM64/EncodeCode','gen_huffman.py','../internal/pivco/kernel/neon_arm64.s','encode'),
     ('Huffman/AMD64/Code','gen_huffman.py','../internal/pivco/kernel/asm_amd64.s'),('Huffman/AMD64/EncodeCode','gen_huffman.py','../internal/pivco/kernel/asm_amd64.s','encode'),
     ('Huffman/AVX512/Code','gen_huffman.py','../internal/pivco/kernel/asm_amd64.s','512'),('Huffman/AVX512/EncodeCode','gen_huffman.py','../internal/pivco/kernel/asm_amd64.s','encode','512'),
-    ('Huffman/AVX512/HistCode','gen_huffman.py','../internal/pivco/kernel/asm_amd64.s','hist','512')]
+    ('Huffman/AVX512/HistCode','gen_huffman.py','../internal/pivco/kernel/asm_amd64.s','hist','512'),
+    ('Search/Code','gen_search.py','../search_asm_amd64.s','../search_asm_arm64.s')]
 for out,gen,*a in LISTINGS:
     out=f'Minlz/{out}.lean'; src=[x[3:] for x in a if x.endswith('.s')]
     r=subprocess.run([sys.executable,'-I','check/'+gen,*a],capture_output=True,text=True)
@@ -56,18 +57,19 @@ print('listings: up to date with the assembly')
 # The proved functions: the architecture, the name, and the size of the frame that Go adds.
 ENCODERS=[f'encode{l}BlockAsm{n}' for l in('Fast','','Better') for n in('64K','16K','4K','1K','2MB','512K','')]
 DICTB=[f'encode{l}BlockDictBAsm{n}' for l in('Fast','','Better') for n in('64K','16K','4K','1K')]
+DICTA5=[f'encode{l}BlockDictA5Asm{n}' for l in('','Better') for n in('64K','512K','2MB','')]
+DICTB5=[f'encode{l}BlockDictB5Asm{n}' for l in('','Better') for n in('64K','16K','4K','1K')]
 SIMD=[f'encode{l}BlockSIMDAsm{n}' for l in('Fast','','Better') for n in('','64K')]
 SIMDB=[f'encode{l}BlockSIMDDictBAsm{n}' for l in('','Better') for n in('64K','16K','4K','1K')]
 STATS=[f'simd{s}Stats' for s in('Tok','LL','Off','Ent')]+[f'simdCount{s}' for s in('Tok','LL','Offc','Esc')]
 FD=[f+d for f in('','Flat') for d in('','Delta')]
 PARTS=['partFull','partRight','partNone']; HENC=['gather',*PARTS,'vertPack','natPack']
 HELPERS=['emitLiteral','emitRepeat','emitCopy','emitCopyLits2','emitCopyLits3','matchLen']
-FUNCS=[*(('amd64',f,0) for f in HELPERS),('amd64','decodeBlockAsm',8),('amd64','decodeBlockDictAsm',8),('amd64','decodeBlockDictBookAsm',16),('amd64','decodeBlockRelocAsm',24),('amd64','decodeBlockRelocBookAsm',40),*(('amd64',f,40) for f in ENCODERS),*(('amd64',f,48) for f in DICTB),*(('amd64',f'{l}{x}AVX2{e}',32 if l=='simdRun' and 'Flat' in x else 8) for l in('simdExec','simdRun') for x in FD for e in('','NoEsc')),*(('amd64',f'simdExec{r}{x}AVX2',n) for r,n in(('Ent',8),('Reloc',64)) for x in FD),*(('amd64',f'simdExecEnt{x}AVX512',1184) for x in FD),*(('amd64',f,88) for f in SIMD),*(('amd64',f,96) for f in SIMDB),*(('amd64',f+x,0) for x in('AVX2','AVX512') for f in STATS),
+FUNCS=[*(('amd64',f,0) for f in HELPERS),('amd64','decodeBlockAsm',8),('amd64','decodeBlockDictAsm',8),('amd64','decodeBlockDictBookAsm',16),('amd64','decodeBlockRelocAsm',24),('amd64','decodeBlockRelocBookAsm',40),*(('amd64',f,40) for f in ENCODERS),*(('amd64',f,48) for f in DICTB),*(('amd64',f,144) for f in DICTA5),*(('amd64',f,152) for f in DICTB5),*(('amd64',f'{l}{x}AVX2{e}',32 if l=='simdRun' and 'Flat' in x else 8) for l in('simdExec','simdRun') for x in FD for e in('','NoEsc')),*(('amd64',f'simdExec{r}{x}AVX2',n) for r,n in(('Ent',8),('Reloc',64)) for x in FD),*(('amd64',f'simdExecEnt{x}AVX512',1184) for x in FD),*(('amd64',f,88) for f in SIMD),*(('amd64',f,96) for f in SIMDB),*(('amd64',f+x,0) for x in('AVX2','AVX512') for f in STATS),
     *(('amd64',f'{l}{x}AVX512{e}',n[e=='Esc']) for l,n in(('simdRun',(424,680)),('simdExec',(336,592))) for x in FD for e in('','NoEsc','Esc')),('amd64','internal/pivco/kernel.execAVX2Asm',16),('amd64','internal/pivco/kernel.execAVX512Asm',0),
-    ('amd64','internal/pivco/kernel.gatherAVX2Asm',512),*(('amd64',f'internal/pivco/kernel.{f}Asm',0) for f in(*(f+'AVX2' for f in(*PARTS,'pack')),'gather',*PARTS,'pack')),('amd64','internal/pivco/kernel.histAsm',584),
-    ('arm64','decodeBlockAsm',0),('arm64','decodeBlockDictAsm',0),('arm64','decodeBlockDictBookAsm',32),('arm64','decodeBlockRelocAsm',48),('arm64','decodeBlockRelocBookAsm',64),*(('arm64',f,64) for f in ENCODERS+DICTB),*(('arm64',f'{l}{x}NEON',0) for l in('simdExecBatch','simdRun','simdExecEnt') for x in FD),*(('arm64',f'simdExecReloc{x}NEON',80) for x in FD),*(('arm64',f,112) for f in SIMD+SIMDB),*(('arm64',f+'NEON',0) for f in STATS),
-    *(('arm64',f'internal/pivco/kernel.{f}NEONAsm',0) for f in('exec',*HENC))]
-THEOREMS=[f'Minlz.AMD64.{f}_vg' for f in HELPERS]+[f'Minlz.{a}.{t}_vg' for a,loops in(('AMD64','simdExec'),('ARM64','simdExecBatch')) for t in('decodeBlock','decodeBlockDict','decodeBlockDictBook','decodeBlockReloc','decodeBlockRelocBook','dictEncoders','dictOnly','encoders',loops,'simdRun','simdExecEnt','simdEncoders','simdStats','simdCount')]+[f'Minlz.AMD64.{t}_vg' for t in('simdExec512','simdRun512','simdExecEnt512','simdStatsAVX512','simdCountAVX512')]+[f'Minlz.AMD64.{f}{x}_vg' for x in('AVX2','AVX512') for f in('exec','gather',*PARTS,'pack')]+['Minlz.AMD64.histAVX512_vg']+[f'Minlz.ARM64.{f}NEON_vg' for f in('exec',*HENC)]
+    ('amd64','internal/pivco/kernel.gatherAVX2Asm',512),*(('amd64',f'internal/pivco/kernel.{f}Asm',0) for f in(*(f+'AVX2' for f in(*PARTS,'pack')),'gather',*PARTS,'pack')),('amd64','internal/pivco/kernel.histAsm',584),('amd64','packBitsSSE2',0),('amd64','packBitsAVX2',0),
+    ('arm64','decodeBlockAsm',0),('arm64','decodeBlockDictAsm',0),('arm64','decodeBlockDictBookAsm',32),('arm64','decodeBlockRelocAsm',48),('arm64','decodeBlockRelocBookAsm',64),*(('arm64',f,64) for f in ENCODERS+DICTB),*(('arm64',f,160) for f in DICTA5),*(('arm64',f,176) for f in DICTB5),*(('arm64',f'{l}{x}NEON',0) for l in('simdExecBatch','simdRun','simdExecEnt') for x in FD),*(('arm64',f'simdExecReloc{x}NEON',80) for x in FD),*(('arm64',f,112) for f in SIMD+SIMDB),*(('arm64',f+'NEON',0) for f in STATS),
+    *(('arm64',f'internal/pivco/kernel.{f}NEONAsm',0) for f in('exec',*HENC)),('arm64','packBitsNEON',0)]
 MOD='github.com/minio/minlz'
 def go(arch,*a): return subprocess.run(['go',*a],cwd='..',env=dict(os.environ,GOARCH=arch,GOOS='linux',CGO_ENABLED='0'),check=True,stdout=subprocess.PIPE,text=True).stdout
 asm=set()
@@ -93,16 +95,20 @@ if r.returncode:
     # A signal, as when memory runs out, leaves no error to print.
     print('\n'.join(re.findall(r'^error: .*(?:\n(?!\S+ \[|\w+: ).*){0,20}',out,re.M))[:8000] or out[-2000:])
     die(f'lake build, exit status {r.returncode}. If the assembly has changed, the proofs about what changed need repair')
-ax=dict(re.findall(r"'([\w.]+)' depends on axioms: \[([^\]]*)\]",out))
-for t in THEOREMS:
-    if t not in ax: die('no report of the axioms of',t)
-    if set(re.split(r',\s*',ax[t]))-{'propext','Classical.choice','Quot.sound'}: die(t,'depends on',ax[t])
+# Lean only warns about a gap in a proof, and Lake repeats the warnings of modules that it does not build again. No other check sees one in an `example`.
+if gap:=re.search(r'.*declaration uses .?sorry.*',out): die('a proof has a gap:',gap.group())
+r=subprocess.run(['lake','env','lean','check/Statements.lean'],capture_output=True,text=True)
+if r.returncode: die('check/Statements.lean:','\n'.join(re.findall(r'^\S+ error.*(?:\n(?!\S+: ).*){0,20}',r.stdout,re.M))[:4000] or (r.stdout+r.stderr)[-4000:])
+stated=len(re.findall(r'^proved: ',r.stdout,re.M))
+# The axioms of every other theorem in the compiled modules.
+r=subprocess.run(['lake','env','lean','check/Axioms.lean'],capture_output=True,text=True)
+if r.returncode: die('check/Axioms.lean:',(r.stdout+r.stderr)[:4000])
 mods=sorted(os.path.join(p,f)[:-5].replace(os.sep,'.') for p,_,fs in os.walk('Minlz') for f in fs if f.endswith('.lean'))
 # One process for each, as one for all of them needs several GB of memory.
 with concurrent.futures.ThreadPoolExecutor(min(4,len(os.sched_getaffinity(0)))) as ex:
     for m,r in zip(mods,ex.map(lambda m:subprocess.run(['lake','env','leanchecker',m],capture_output=True,text=True),mods)):
         if r.returncode: ex.shutdown(cancel_futures=True); die('leanchecker:',m,(r.stdout+r.stderr)[-4000:])
-print(f'proofs: Lean accepts the {len(THEOREMS)} theorems about these functions, and leanchecker all {len(mods)} modules')
+print(f'proofs: the {stated} theorems about these functions state what check/Statements.lean has, Lean accepts them, and leanchecker all {len(mods)} modules')
 
 # Some of the tables are Go variables, which Go code fills in when a program starts. A test that is not kept prints them. It takes arm64's
 # from the text of their definitions, so that any machine can run it. Nothing in the module writes to them later: that is not checked.

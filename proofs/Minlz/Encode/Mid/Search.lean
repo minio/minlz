@@ -3,7 +3,7 @@ import Minlz.Encode.Mid.Found
 namespace Minlz.Encode.Mid
 open Minlz.Asm
 set_option maxHeartbeats 8000000
-variable {p : Par} {v : V} {a : Arch} {W : World} {src : Bytes} {N B d e last : Nat}
+variable {p : Par} {v : V} {a : Arch} {W : World} [NoBook W] {src : Bytes} {N B d e last : Nat}
 
 set_option hygiene false in
 /-- What an encoder without a dictionary looks at. -/
@@ -21,7 +21,7 @@ macro "probes" : tactic => `(tactic|
      refine .jmp (candidate E h64' k _ ⟨by om, by om, by om, by om, by om, look.of (by om)⟩ (by om) H (by om) (by om) (by om) (by om) (by om)
        (by four_bytes di, c2) (by om) (by om))))
 /-- No repeat: look at what the table has for `dx`, `dx + 1` and `dx + 2`. -/
-theorem no_repeat (E : Env W src v.w N) (h64 : Fits v W src) (k : Next p v a W src N d) (s : St) (R : Reg (cap W src) W src s last) (f2 : s.f2 = e)
+theorem no_repeat (E : Env W src v.w N) (h64 : Fits v W src) (k : Next p v a W src N d) (s : St) (R : Reg (cap W src) (Shift W) W src s last) (f2 : s.f2 = e)
     (H : Blk W src v.w N s.m B s.cx e last) (hB : B ≤ s.dx + 2) (hd : d ≤ s.dx) (he : e ≤ s.dx) (hl : last ≤ s.dx) (f4 : s.dx + 3 ≤ s.f4 ∧ s.f4 < s.f1)
     (cs : Cands v.far N s) (di : s.di = le (at' src) s.dx 8) (cx : s.cx ≤ s.f0 + 9) : Runs p v a W src .no_repeat_found s := by
   obtain ⟨ax, bx, f0, f1, f3, look⟩ := R
@@ -53,7 +53,7 @@ theorem no_repeat (E : Env W src v.w N) (h64 : Fits v W src) (k : Next p v a W s
       exact .jmp (k.search _ _ last ⟨⟨by om, by om, by om, by om, by om, look.of (by om)⟩, by om, H.up (by om), ⟨by om, by om, by om⟩, by om⟩ (by om))
 
 /-- A repeat, extended backwards to `di`: its literals are written, then the repeat. -/
-theorem repeat_back (E : Env W src v.w N) (h64 : Fits v W src) (k : Next p v a W src N d) (s : St) (R : Reg (cap W src) W src s last) (f2 : s.f2 = e)
+theorem repeat_back (E : Env W src v.w N) (h64 : Fits v W src) (k : Next p v a W src N d) (s : St) (R : Reg (cap W src) (Shift W) W src s last) (f2 : s.f2 = e)
     (H : Blk W src v.w N s.m B s.cx e last) (hB : B ≤ s.dx + 2) (hd : d ≤ s.dx) (h1 : e ≤ s.di) (h2 : s.di ≤ s.dx + 1) (h3 : last ≤ s.di)
     (h17 : s.dx + 17 ≤ src.length) (q : Rpt src s.di last (s.dx + 5 - s.di)) (cx : s.cx ≤ s.f0 + 9) : Runs p v a W src .repeat_extend_back_end s := by
   obtain ⟨ax, bx, f0, f1, f3, look⟩ := R
@@ -67,7 +67,7 @@ theorem repeat_back (E : Env W src v.w N) (h64 : Fits v W src) (k : Next p v a W
         exact repeat_ext E k _ ⟨by om, by om, by om, by om, by om, look.of (by om)⟩ (last := last) (B := B) (by exact H) (by om) (by om) (by om) (by om) (by om) (by exact q) (by om)
       xs
       refine .jmp (Lit.at e0 rfl E (by decide) (s.di - e) _ 16 (by decide) _ (by exact H) (by rn) (by rn) (by omega) (by head_fits) (by om) (by omega) (by omega)
-        fun u hu H' cx' => ?_)
+        fun u hu H' cx' _ => ?_)
       renamed at hu
       dsimp only at H' cx'
       exact repeat_ext E k u ⟨by omega, by omega, by omega, by omega, by omega, look.of (by omega)⟩ (last := last) (B := B)
@@ -75,7 +75,7 @@ theorem repeat_back (E : Env W src v.w N) (h64 : Fits v W src) (k : Next p v a W
         (q.to (by omega) rfl (by omega)) (by omega)
     · xs; exact .ret (.inl rfl)
 
-theorem search (E : Env W src v.w N) (hN : W64 ≤ N * 2 ^ p.h0) (h64 : Fits v W src) (s : St) (I : Srch (cap W src) 9 v.w W src N s e last)
+theorem search (E : Env W src v.w N) (hN : W64 ≤ N * 2 ^ p.h0) (h64 : Fits v W src) (s : St) (I : Srch (cap W src) 9 v.w (Shift W) W src N s e last)
     (k : Next p v a W src N s.dx) : Runs p v a W src .search_loop s := by
   obtain ⟨⟨ax, bx, f0, f1, f3, look⟩, f2, H, ⟨l1, l2, l3⟩, cx⟩ := I
   have := E.big

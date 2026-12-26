@@ -6,6 +6,7 @@ import Minlz.AMD64.SimdEncode
 import Minlz.AMD64.Count
 import Minlz.AMD64.HuffmanEncode
 import Minlz.AMD64.Huffman
+import Minlz.AMD64.Search
 import Minlz.Listing
 import VerifiedGarbage.TCB.X86_64.Print
 /-! The Intel text of each proved amd64 instruction, for check/match.py: Verified Garbage's own, and ours for those that we add. -/
@@ -68,6 +69,7 @@ def text : VI → String
   | .vg (.leaSym d n) => s!"sym {d.name} {n}"
   | .vg i => "i " ++ "; ".intercalate (i.ins.map Ins.intel)
   | .neg32 d => "i " ++ s!"neg {d.name32}"
+  | .pmovmskb d a => "i " ++ s!"pmovmskb {d.name32}, xmm{a.num}"
   | .vbinSym op d a n k => s!"rip {n}+{k} {op.name} ymm{d.num}, ymm{a.num}, {ptr 32}[rip]"
 def dump {L : Type} (fn : String) (w : L → String) (ls : List L) (lay : Lay) (c : L → List (Ln L)) : IO Unit := Minlz.Listing.print text (·.name) fn w ls (vcode lay c)
 #eval Minlz.Listing.all cpu dump
@@ -121,3 +123,7 @@ open Minlz.Huffman.AVX512 in
   dump (p ++ "partNoneAsm") reprStr PartNone.Lab.all (encLay512 4 true fun _ => none) PartNone.code
   dump (p ++ "packAsm") reprStr Pack.Lab.all (encLay512 6 false packSym512) Pack.code
   dump (p ++ "histAsm") reprStr Hist.Lab.all histLay Hist.code
+open Minlz.Search in
+#eval do
+  dump "packBitsSSE2" reprStr SSE2.Lab.all (packBitsLay 16) SSE2.code
+  dump "packBitsAVX2" reprStr AVX2.Lab.all (packBitsLay 32) AVX2.code

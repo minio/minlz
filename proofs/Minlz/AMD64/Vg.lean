@@ -13,6 +13,8 @@ inductive VI
   | vg (i : Instr)
   /-- `NEG r32`: "Replaces the value of operand (the destination operand) with its two's complement." We leave all flags undefined. -/
   | neg32 (d : Reg)
+  /-- `PMOVMSKB r32, xmm`. The SDM gives it and `VPMOVMSKB r32, xmm`, which Verified Garbage has, the same operation. -/
+  | pmovmskb (d : Reg) (a : XReg)
   /-- `op ymm1, ymm2, m256` with the operand in memory `k` bytes after the symbol `n`: Verified Garbage's `vbinLoad`, whose addresses are only made of registers. -/
   | vbinSym (op : VBinOp) (d a : XReg) (n : String) (k : Nat)
   /-- Those of AVX-512. -/
@@ -21,6 +23,7 @@ inductive VI
 def vexec : VI → State → Option State
   | .vg i, s => exec i s
   | .neg32 d, s => some ((s.setFlags none none none none).setReg32 d (-(s.gpr d).setWidth 32))
+  | .pmovmskb d a, s => exec (.vpmovmskb .l128 d a) s
   | .vbinSym op d a n k, s => (s.load256 (s.syms n + BitVec.ofNat 64 k)).map fun v =>
     s.setV .l256 d (op.sse.eval (s.lane a 0) (v.extractLsb' 0 128)) (op.sse.eval (s.lane a 1) (v.extractLsb' 128 128))
   | .avx i, s => zexec i s
@@ -32,7 +35,7 @@ def reg : R → Option Reg
   | .r14 => some .r14 | .r15 => some .r15 | .bp => some .rbp | _ => none
 def slot (u : Bool) : R → Option Nat
   | .f0 => some (if u then 6 else 0) | .f1 => some (if u then 7 else 1) | .f2 => some (if u then 8 else 2) | .f3 => some (if u then 9 else 3) | .f4 => some (if u then 0 else 4)
-  | .g n => some (if u then match n with | 0 => 1 | 1 => 10 | 2 => 2 | 3 => 3 | 4 => 4 | 5 => 5 | 6 => 11 | 7 => 12 else 5 + n) | _ => none
+  | .g n => some (if u ∧ n.val < 6 then (if n.val = 0 then 1 else if n.val = 1 then 10 else n.val) else 5 + n.val) | _ => none
 /-- Whether arguments are slots. The code that has them has only six slots after its arrays: `f4`, `g 0`, and the arguments `g 2` to `g 5`. -/
 @[reducible] def _root_.Minlz.Asm.Lay.up (L : Lay) : Bool := decide (0 < L.ups)
 /-- There are 16 vector registers. The others of the proof's machine are arm64's. -/
@@ -192,7 +195,9 @@ def ytrans (L : Lay) : Y → Option VI
 
 /-- What the instruction is, in a function that uses the stack as `L` says. -/
 def trans (L : Lay) : I → Option VI
-  | .mov .q d (.i n) => do if n < 18446744073709551616 then some (.vg (.movImm64 (← reg d) (BitVec.ofNat 64 n))) else none
+  | .mov .q d (.i n) => match slot L.up d with
+    | some k => if L.arr + k < L.slots + L.ups ∧ Fits n then some (.vg (.storeImm (spOp (L.at (L.arr + k))) (BitVec.ofNat 32 n))) else none
+    | none => do if n < 18446744073709551616 then some (.vg (.movImm64 (← reg d) (BitVec.ofNat 64 n))) else none
   | .mov .q d (.r n) => match slot L.up d with
     | some k => do if L.arr + k < L.slots + L.ups then some (.vg (.store (spOp (L.at (L.arr + k))) (← reg n))) else none
     | none => do some (.vg (.mov (← reg d) (← src L (.r n))))
@@ -239,7 +244,12 @@ def trans (L : Lay) : I → Option VI
   | .lows .d d n k => do if d = n ∧ k < 32 then some (.vg (.alu32 .and (← reg d) (.imm (BitVec.ofNat 32 (2 ^ k - 1))))) else none
   | .ext d n 8 => do some (.vg (.movzx8r (← reg d) (← reg n)))
   | .ext d n 16 => do some (.vg (.movzx16r (← reg d) (← reg n)))
-  | .cmp .q a x => do some (.vg (.alu .cmp (← reg a) (← src L x)))
+  | .cmp .q a x => match slot L.up a with
+    | some k => if L.arr + k < L.slots + L.ups then match x with
+        | .i n => if Fits n then some (.vg (.cmpMemImm (spOp (L.at (L.arr + k))) (BitVec.ofNat 32 n))) else none
+        | .r r => do some (.vg (.cmpMem .q (spOp (L.at (L.arr + k))) (← reg r)))
+      else none
+    | none => do some (.vg (.alu .cmp (← reg a) (← src L x)))
   | .cmp .d a x => do some (.vg (.alu32 .cmp (← reg a) (← src32 L x)))
   | .tst .q a => do some (.vg (.alu .test (← reg a) (.reg (← reg a))))
   | .tst .d a => do some (.vg (.alu32 .test (← reg a) (.reg (← reg a))))
@@ -297,6 +307,7 @@ def trans (L : Lay) : I → Option VI
       | none, x => some (.vg (.alu .or (← reg d) (← src L x)))
     else none
   | .andi d n k => do if d = n ∧ Fits k then some (.vg (.alu .and (← reg d) (.imm (BitVec.ofNat 32 k)))) else none
+  | .ori d n k => do if d = n ∧ k < 2147483648 then some (.vg (.alu32 .or (← reg d) (.imm (BitVec.ofNat 32 k)))) else none
   | .bsr d n => do some (.vg (.bitScan .bsr (← reg d) (← reg n)))
   | .shlv d n m => do
     if L.shx then some (.vg (.shiftx .shlx (← reg d) (← reg n) (← reg m)))
@@ -329,8 +340,11 @@ def trans (L : Lay) : I → Option VI
   | .res w k n => do
     if L.res = true ∧ k ≤ 64 ∧ w = 1 then some (.vg (.store8 (spOp (L.sp + L.ret + 8 + k)) (← reg n)))
     else if L.res = true ∧ k ≤ 64 ∧ w = 8 then some (.vg (.store (spOp (L.sp + L.ret + 8 + k)) (← reg n))) else none
+  | .avx (.negl d) => do some (.neg32 (← reg d))
   | .avx o => if L.vec = 0 then ztrans L o else none
-  | .avx2 o => if L.vec = 32 ∨ o.plain = true then ytrans L o else none
+  | .avx2 o => if L.vec = 32 ∨ o.plain = true then ytrans L o else match o with
+    | .mask d n => do if L.vec = 16 then some (.pmovmskb (← reg d) (← xreg n)) else none
+    | _ => none
   | _ => none
 
 /-- Every step is one instruction. -/

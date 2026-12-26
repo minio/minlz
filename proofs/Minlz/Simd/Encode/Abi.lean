@@ -134,7 +134,8 @@ structure Done (mem mem' : Mem) (wr : List Region) (P : Addr) (l : L) (w tlen : 
 def world (mem : Mem) (P : Addr) (l : L) (tlen : Nat) (a : Args) : World :=
   { lo := a.st.toNat, hi := a.st.toNat + 295056, slo := a.src.toNat, shi := a.src.toNat + a.slen, tlo := a.tab.toNat, thi := a.tab.toNat + tlen,
     xlo := (mem.readW (a.st + 80) 64).toNat, xhi := (mem.readW (a.st + 80) 64).toNat + a.cap, args := fun k => le (flat mem) (P.toNat + 8 * k) 8
-    s0 := a.s0, ro := fun x w => ∃ t ∈ a.tables l, ∃ i, i < a.n ∧ x = t.2.toNat + 4 * i ∧ w = 4 }
+    s0 := a.s0, ro := fun x w => ∃ t ∈ a.tables l, ∃ i, i < a.n ∧ x = t.2.toNat + 4 * i ∧ w = 4
+    given := fun m => ∀ t ∈ a.tables l, ∀ i, i < a.n → le m (t.2.toNat + 4 * i) 4 < max a.s0 1 }
 
 section
 variable {mem mem' : Mem} {rd wr fr : List Region} {low w tlen sp slots base : Nat} {l : L} {P : Addr} {a : Args}
@@ -191,7 +192,7 @@ theorem Pre.lookup (p : Pre mem rd wr fr low P l w tlen a) (i : Nat) (hi : i ∈
   have m : (world mem P l tlen a).args l.blen = a.n := by
     have : a.n ≤ 4294967296 := by rw [e]; exact Nat.pow_le_pow_right (n := 2) (by decide) k2
     exact flat_arg n (by bv_omega) (by rw [BitVec.toNat_ofNat]; omega)
-  exact ⟨k, k1, k2, m.trans e, by rw [g, ← e]; exact T.hi, fun j hj => ⟨t, ht, j, by rw [e]; exact hj, by rw [g], rfl⟩⟩
+  exact ⟨k, k1, k2, m.trans e, by rw [g, ← e]; exact T.hi, fun j hj => ⟨⟨t, ht, j, by rw [e]; exact hj, by rw [g], rfl⟩, fun m h => by rw [g]; exact h t ht j (by rw [e]; exact hj)⟩⟩
 theorem Pre.given (p : Pre mem rd wr fr low P l w tlen a) {N : Nat} (ht : tlen = w * N) :
     Given l (world mem P l tlen a) (bytes mem a.src a.slen) (fun i => flat mem (a.st.toNat + i)) w N (flat mem) (max (streams mem a.st).pos 1) (streams mem a.st) := by
   have dhi := p.dhi; have shi := p.shi; have thi := p.thi; have lhi := p.lhi
@@ -360,7 +361,7 @@ theorem Encoder.of {C : Cpu} (K : C.Link) {f : Fn} (all : K.Whole (f.lay C) (rea
   intro s a L P p hsp
   have fr := fun h => Asm.Lay.in_frame (L := L) (sp := C.sp s) (P := P) rfl hb h
   exact K.mono (fun t ⟨⟨u, _, q, g⟩, e⟩ => ⟨p.done (by cases f.l <;> cases f.v <;> exact Nat.zero_lt_succ _) rfl ok.slots fr rfl q g, e⟩)
-    (K.run all (Nat.le_trans hs (show 12 ≤ 0 + 13 by decide)) rfl hsp (p.fixed ok rfl fr) (p.mrel rfl) (fun _ _ h => by cases h)
+    (K.run all (Nat.le_trans hs (show 12 ≤ 0 + 21 by decide)) rfl hsp (p.fixed ok rfl fr) (p.mrel rfl) (fun _ _ h => by cases h)
       fun t ht _ => run hv (B := max (streams (C.mem s) a.st).pos 1) (p.env rfl) t (by rw [ht]; exact p.given rfl))
 theorem Encoder.all {C : Cpu} (K : C.Link) (all : ∀ f ∈ encoders, K.Whole (f.lay C) (real f.l f.v C.arch))
     (ok : ∀ f ∈ encoders, (f.lay C).Ok) (hb : ∀ f ∈ encoders, C.base ≤ (f.frame C).1 := by decide) (hs : ∀ f ∈ encoders, (f.lay C).slots ≤ 12 := by decide) : ∀ f ∈ encoders, Encoder C f :=
