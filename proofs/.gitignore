@@ -1,0 +1,11 @@
+/.lake/
+/lake-manifest.json
+__pycache__/
+# check/check.py generates these from the assembly.
+Code.lean
+/Minlz/Encode/Routines.lean
+/Minlz/Simd/Encode/Routines.lean
+RecordCode.lean
+EncodeCode.lean
+HelperCode.lean
+HistCode.lean

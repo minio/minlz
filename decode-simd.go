@@ -261,6 +261,15 @@ type simdChunk struct {
 	// flat is set for chunks with the no-overlap flag. Their offsets are raised to the match length or 32,
 	// so copying 32 bytes at a time needs no overlap test. Longer matches can still overlap their output.
 	flat bool
+
+	// What the simdCount functions found in the streams: the sum of the match length codes, how many operations have
+	// literals and new offsets, how many lengths and literal lengths have an escape, the sums of the literal lengths
+	// and the escapes, and the raw bits of the offset symbols.
+	cOut, cLit, cOff, cEsc, cLLEsc, cSumLL, cSumEsc, cBits int
+	// counted has a bit for each of tok, ll, offc and esc that is counted and holds only valid values.
+	counted int
+	// cut holds the stream positions at which a run loop stopped.
+	cut [4]int
 }
 
 // simdLitRun is a run of consecutive stored literal blocks: the literals at to at+n, stored at litSec[off:off+n].
@@ -299,6 +308,9 @@ func decodeSIMDDict(dst, block []byte, d *Dict, ent, inPlace, hash bool) (uint64
 	}
 	race.ReadSlice(block)
 	race.WriteSlice(dst)
+	// The loops read past the end of a stream, up to its capacity. What follows block isn't the decoder's to read:
+	// the caller may be writing to it.
+	block = block[:len(block):len(block)]
 	var h *xxh3.Hasher
 	if hash {
 		if s.h == nil {
@@ -506,12 +518,18 @@ func (s *simdDecoder) ops(dst, body []byte, end, limit, size int, st *[4]int, lr
 			return false
 		}
 		c.tok = tok[:nTok]
+		counts := s.ent == nil && simdCounts()
 		var out, nLit, nOff, nEsc, nEnt, entBits int
 		if s.ent != nil {
 			// Tokens above 135 copy entries, which only blocks of type 4 have.
 			out, nLit, nOff, nEsc, nEnt, entBits, ok = simdEntStats(c.tok)
 		} else {
-			out, nLit, nOff, nEsc, ok = simdTokStats(c.tok)
+			if counts {
+				simdCountTok(&c)
+				out, nLit, nOff, nEsc, ok = c.cOut, c.cLit, c.cOff, c.cEsc, c.counted&1 != 0
+			} else {
+				out, nLit, nOff, nEsc, ok = simdTokStats(c.tok)
+			}
 		}
 		// Only blocks with a dictionary may start with an operation without literals (SPEC_DICT.md 2.1).
 		// Without content, the kernels' stores past such operations at position 0 could overwrite the 0 there
@@ -523,14 +541,26 @@ func (s *simdDecoder) ops(dst, body []byte, end, limit, size int, st *[4]int, lr
 		if c.ll, c.nLL, _, ok = s.stream(&r, simdLL, nLit, nLit, s.ll[:]); !ok {
 			return false
 		}
-		sumLL, nLLEsc, ok := simdLLStats(c.ll[:nLit])
+		var sumLL, nLLEsc int
+		if counts {
+			simdCountLL(&c)
+			sumLL, nLLEsc, ok = c.cSumLL, c.cLLEsc, c.counted&2 != 0
+		} else {
+			sumLL, nLLEsc, ok = simdLLStats(c.ll[:nLit])
+		}
 		if !ok {
 			return false
 		}
 		if c.offc, c.nOff, _, ok = s.stream(&r, simdOffc, nOff, nOff, s.offc[:]); !ok {
 			return false
 		}
-		if c.bits, ok = simdOffStats(c.offc[:nOff]); !ok {
+		if counts {
+			simdCountOffc(&c)
+			c.bits, ok = c.cBits, c.counted&4 != 0
+		} else {
+			c.bits, ok = simdOffStats(c.offc[:nOff])
+		}
+		if !ok {
 			return false
 		}
 		nEsc += nLLEsc
@@ -538,7 +568,13 @@ func (s *simdDecoder) ops(dst, body []byte, end, limit, size int, st *[4]int, lr
 			return false
 		}
 		// Escapes may be any value, so only their sum is used.
-		sumEsc, _, _ := simdLLStats(c.esc[:nEsc])
+		var sumEsc int
+		if counts {
+			simdCountEsc(&c)
+			sumEsc = c.cSumEsc
+		} else {
+			sumEsc, _, _ = simdLLStats(c.esc[:nEsc])
+		}
 		out += sumLL + sumEsc
 		e, m := binary.Uvarint(r.recs)
 		// Entry numbers are raw bits too. Entries only add output, so out is exact without them (SPEC_DICT.md 2.4).
@@ -904,6 +940,10 @@ var simdEntTab = func() (tab [256]uint64) {
 
 // run executes the operations of c, which output out bytes.
 func (c *simdChunk) run(dst, lits []byte, out int, st *[4]int) {
+	if c.counted == 15 {
+		c.runChecked(dst, lits, st)
+		return
+	}
 	k, cur := len(c.tok), [4]int{c.nLL, c.nOff, c.nEsc, c.bits}
 	if end := st[0] + out; end+simdSlack > len(dst) {
 		k, cur = c.split(end, len(dst))

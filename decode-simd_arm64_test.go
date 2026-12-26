@@ -25,20 +25,21 @@ import (
 )
 
 // simdTiers runs f as a subtest for each SIMD block tier, with that tier forced.
-// The neon tier runs the per-operation loops, and neon-batch the batched loops.
+// The neon tier runs the per-operation loops, neon-batch the batched loops, and neon-run those that check the room.
 func simdTiers(t *testing.T, f func(t *testing.T)) {
-	neon, batch := cpu.NEON, simdBatchNEON
-	defer func() { cpu.NEON, simdBatchNEON = neon, batch }()
+	neon, batch, run := cpu.NEON, simdBatchNEON, simdUseRun
+	defer func() { cpu.NEON, simdBatchNEON, simdUseRun = neon, batch, run }()
 	for _, tier := range []struct {
-		name        string
-		neon, batch bool
-		pv          kernel.Tier
-	}{{"go", false, false, kernel.TierGeneric}, {"neon", true, false, kernel.TierNEON}, {"neon-batch", true, true, kernel.TierNEON}} {
-		// The tests run on one goroutine, so under race the Go code and the batched loops are enough.
-		if race.Enabled && tier.name == "neon" {
+		name             string
+		neon, batch, run bool
+		pv               kernel.Tier
+	}{{"go", false, false, false, kernel.TierGeneric}, {"neon", true, false, false, kernel.TierNEON},
+		{"neon-batch", true, true, false, kernel.TierNEON}, {"neon-run", true, true, true, kernel.TierNEON}} {
+		// The tests run on one goroutine, so under race the Go code and the default loops are enough.
+		if race.Enabled && (tier.name == "neon" || tier.name == "neon-batch") {
 			continue
 		}
-		cpu.NEON, simdBatchNEON = tier.neon, tier.batch
+		cpu.NEON, simdBatchNEON, simdUseRun = tier.neon, tier.batch, tier.run
 		simdTier(t, tier.name, tier.pv, f)
 	}
 }

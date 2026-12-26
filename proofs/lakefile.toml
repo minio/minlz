@@ -1,0 +1,13 @@
+name = "minlzproofs"
+defaultTargets = ["Minlz"]
+
+# check/check.py fetches it.
+[[lean_lib]]
+name = "VerifiedGarbage"
+srcDir = ".lake/verified-garbage/lean"
+
+[[lean_lib]]
+name = "Minlz"
+globs = ["Minlz.+"]
+# One thread for each file: with more, the longest proofs need twice the memory.
+leanOptions = {Elab.async = false}
