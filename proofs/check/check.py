@@ -99,7 +99,9 @@ if asm-proved-others: die('assembly with no proof:',some(asm-proved-others),'- p
 if (proved|others)-asm: die('assembly that is not in the module any more:',some((proved|others)-asm))
 print(f'functions: {len(proved)} of {len(asm)} in assembly are proved, and check/unproved.txt names the rest')
 # The four loops without a proof run only if this variable is false.
-sets=[l for f in sorted(os.listdir('..')) if f.endswith('.go') and not f.endswith('_test.go') for l in open('../'+f).read().split('\n') if re.match(r'[^/]*\bsimdBatchNEON\b[^=/]*(?<![=!])=(?!=)|[^/]*&simdBatchNEON\b',l)]
+def bare(t): return re.sub(r'"(?:\\.|[^"\\\n])*"|`[^`]*`|\'(?:\\.|[^\'\\\n])+\'|//[^\n]*|/\*.*?\*/',lambda m:' ' if m[0][0]=='/' else '""',t,flags=re.S)   # without comments and strings
+def writes(t): return [t[t.rfind('\n',0,m.start())+1:(t+'\n').index('\n',m.end())].strip() for m in re.finditer(r'\bsimdBatchNEON\b(?:,\s*\n|[^=\n])*(?<![=!<>])=(?!=)|(?<!&)&\s*simdBatchNEON\b',t)]
+sets=[l for f in sorted(os.listdir('..')) if f.endswith('.go') and not f.endswith('_test.go') for l in writes(bare(open('../'+f).read()))]
 if sets!=['var simdBatchNEON = true']: die('simdBatchNEON has to be true, or loops without a proof run:',sets)
 
 for p,_,fs in os.walk('Minlz'):

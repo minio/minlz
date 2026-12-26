@@ -127,10 +127,12 @@ class Amd64:
         m=re.fullmatch(r'vextracti(?:128|32x4) \$0x1,%ymm(\d+),(%xmm\d+)',g)
         if m and p==f'vextracti32x4 $0x1,%zmm{m[1]},{m[2]}': return ok('vextracti128 or vextracti32x4 from ymm, vextracti32x4 from zmm')
         return False
+    def text(s,a):
+        """The instruction at `a`. The theorems don't say that BP is kept. Go saves and restores it in a function with a frame, so one without may not touch it."""
+        if not s.frame and re.search(r'%[re]?bpl?\b|\bleave|\benter',s.M[a]): raise Mismatch('BP in a function without a frame',hex(a),s.M[a])
+        return s.M[a]
     def ins(s,a,k,r):
-        t=s.M[a]
-        # The theorems don't say that BP is kept. Go saves and restores it in a function with a frame, so one without may not touch it.
-        if not s.frame and re.search(r'%[re]?bpl?\b|\bleave|\benter',t): raise Mismatch('BP in a function without a frame',hex(a),t)
+        t=s.text(a)
         if k!='i' or not s.same(s.X[r],s.clean(t)): raise Mismatch(hex(a),t,r)
         s.used.add(a); return s.nx(a)
     def jcc(s,a,c):
@@ -138,11 +140,11 @@ class Amd64:
         if t[0]!='j'+c: raise Mismatch('branch',hex(a),t,c)
         s.used.add(a); return int(t[1],16)
     def sym(s,a,r,ok):
-        m=re.fullmatch(r'lea +-?0x[0-9a-f]+\(%rip\),%(\w+) +# ([0-9a-f]+) <.*',s.M[a])
+        m=re.fullmatch(r'lea +-?0x[0-9a-f]+\(%rip\),%(\w+) +# ([0-9a-f]+) <.*',s.text(a))
         if not m or m[1]!=r or not ok(int(m[2],16)): raise Mismatch('address',hex(a),s.M[a],r)
         s.used.add(a); return s.nx(a)
     def rip(s,a,r,at):
-        m=re.fullmatch(r'(.*?)(-?0x[0-9a-f]+)\(%rip\)(.*?) +# ([0-9a-f]+) <.*',s.M[a])
+        m=re.fullmatch(r'(.*?)(-?0x[0-9a-f]+)\(%rip\)(.*?) +# ([0-9a-f]+) <.*',s.text(a))
         if not m or int(m[4],16)!=at or not s.same(s.X[r],s.clean(f'{m[1]}0x0(%rip){m[3]}')): raise Mismatch('table',hex(a),s.M[a],r,hex(at))
         s.used.add(a); return s.nx(a)
     def jmp(s,a):
