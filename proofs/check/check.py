@@ -267,7 +267,7 @@ if (sets:=writes('dictSetup'))!=['var dictSetup = dictSetupDefault']: die('only 
 
 for p,_,fs in os.walk('Minlz'):
     for f in fs:
-        if f.endswith('.lean') and re.search(r'\b(sorry|admit|native_decide|axiom|unsafe|implemented_by|extern|skipKernelTC)\b',open(os.path.join(p,f)).read()): die('not allowed in a proof:',os.path.join(p,f))
+        if f.endswith('.lean') and re.search(r'\b(sorry|sorryAx|admit|native_decide|axiom|unsafe|implemented_by|extern|skipKernelTC)\b',open(os.path.join(p,f)).read()): die('not allowed in a proof:',os.path.join(p,f))
 out=build('Minlz','VerifiedGarbage.TCB.X86_64.Print','VerifiedGarbage.TCB.AArch64.Encode')
 # Lean only warns about a gap in a proof, and Lake repeats the warnings of modules that it does not build again. No other check sees one in an `example`.
 if gap:=re.search(r'.*declaration uses .?sorry.*',out): die('a proof has a gap:',gap.group())
@@ -285,8 +285,10 @@ def proofs_of(out): return re.findall(r'^proved: ([^\s,]+)(?:, given .*)?$',out,
 stated=prove('check/Statements.lean',modules()); about={f'Minlz.{a.upper()}.{t}' for a,l in THEOREMS.items() for ts,_,_ in l for t in ts.split()}|{*GO_ASM,*GO_DOES,*FORMAT}
 if set(stated)!=about: die('Statements.lean and THEOREMS in check.py have different theorems:',some(set(stated)^about))
 # The axioms of every other theorem in the compiled modules.
-r=subprocess.run(['lake','env','lean','check/Axioms.lean'],capture_output=True,text=True)
-if r.returncode: die('check/Axioms.lean:',(r.stdout+r.stderr)[:4000])
+def axioms(cwd='.',**env):
+    r=subprocess.run(['lake','env','lean',os.path.abspath('check/Axioms.lean')],cwd=cwd,env=dict(os.environ,**env),capture_output=True,text=True)
+    if r.returncode: die('check/Axioms.lean:' if cwd=='.' else 'check/Axioms.lean, for arm64:',(r.stdout+r.stderr)[:4000])
+axioms()
 proves_contracts('amd64',GO)
 # Every definition of ours that they are made of is in Minlz/TCB.
 open('.lake/theorems.txt','w').write('\n'.join(sorted(about))+'\n')
@@ -302,7 +304,7 @@ if r.returncode or 'declaration uses' in out: die('the proofs do not hold for th
 text=open('check/Statements.lean').read(); syntax=text[text.index('/-- Says what a theorem states'):text.index('/-! ## AMD64')]; go_part=text[text.index('/-! ### What it does -/'):]
 open('.lake/arm64/Statements.lean','w').write(''.join(f'import {m}\n' for m in roots)+syntax+go_part)
 if set(prove('Statements.lean',GO,'.lake/arm64'))!=set(GO_DOES): die('check/Statements.lean, with the Go code that arm64 has, does not have the theorems in GO_DOES')
-proves_contracts('arm64',GO,'.lake/arm64')
+axioms('.lake/arm64',MODULES=' '.join(GO)); proves_contracts('arm64',GO,'.lake/arm64')
 kernel(GO+roots,'.lake/arm64')
 print(f"Go code: the {len(GO_DOES)} theorems about what it does also hold for the files that arm64 has")
 
