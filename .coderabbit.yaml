@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# Keep the settings of the web interface for all that is not set here.
+inheritance: true
+reviews:
+  # CI checks these: Lean the proofs, and check.py the listings that gen_*.py write, against the machine code that Go links.
+  # Left to review is what a person has to trust: the folder TCB and the other files in check. See proofs/README.md.
+  path_filters:
+    - "!proofs/Minlz/*.lean"
+    - "!proofs/Minlz/{AMD64,ARM64,Decode,Encode,Format,Go,Huffman,Search,Simd}/**"
+    - "!proofs/check/gen_*.py"
+    - "!proofs/check/pins.txt"
