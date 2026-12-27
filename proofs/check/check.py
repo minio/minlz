@@ -144,9 +144,10 @@ leanOptions = {{ Elab.async = false }}
 ''')
 print('models: up to date with the Go code')
 # The lines for go2lean that the code has. go2lean takes a mistyped one, such as `// lean:requires`, for a comment and says nothing: then a contract that is trusted has a condition less.
+# It also leaves out what is in a comment inside the line, but for a def, which is Lean, and what is on the next line. gofmt can move that one to the top of the comment.
 # Those for concurrent programs, such as system and always, make no contract that proves_contracts would find.
 KINDS='requires|ensures|on_panic|trusted|def|invariant|decreases|import|same_pointers'
-MEANT=re.compile(rf'(?i)\blean\s*:|(?://|/\*)\s*(?:lean\s+|\w+\s*:\s*)(?:{KINDS}|system|always)\b')
+MEANT=re.compile(rf'(?i)\blean\s*:|(?://|/\*)\W*(?:(?:l\w{{0,4}}\W*|\w+\s*:\s*)(?:{KINDS}|system|always)|(?:requires|ensures|on_panic))\b')
 def contracts(arch):
     """The functions that have a contract in their comment, but for those whose contract is trusted. go2lean writes one for each other function too, which says only that it ends without a panic."""
     r=set()
@@ -158,7 +159,8 @@ def contracts(arch):
             if not f.endswith('.go') or f.endswith(('_test.go',f'_{dict(amd64="arm64",arm64="amd64")[arch]}.go')): continue
             t=open(os.path.join(p,f)).read(); lean=[l.strip() for l in t.split('\n') if MEANT.search(l)]; n=len(re.findall(r'^\s*//lean:(?:requires|ensures|on_panic)\b',t,re.M))
             for l in lean:
-                if not re.match(rf'//lean:(?:{KINDS})\b',l): die('go2lean may not read this line as it is meant, or check.py does not know its kind:',os.path.join(p,f),l)
+                if not re.match(rf'//lean:(?:{KINDS})\b',l) or not l.startswith('//lean:def') and re.search(r'//|/\*',l[2:]): die('go2lean may not read this line as it is meant, or check.py does not know its kind:',os.path.join(p,f),l)
+            if x:=re.search(r'^\s*//lean:.*\n\s*(//(?!lean:)\s*\S.*)|^\s*(//\s*(?:&&|\|\||==>).*)',t,re.M): die('go2lean does not read this line as a part of a contract:',os.path.join(p,f),x[1] or x[2])
             if lean and os.path.realpath(os.path.join(p,f)) not in read: die('a line for go2lean in a file that it does not read:',os.path.join(p,f))
             for c,ty,name in re.findall(r'^((?://.*\n)+)func (?:\((?:\w+ +)?\*?(\w+)[^()]*\) *)?(\w+)',t,re.M):
                 if k:=len(re.findall(r'^//lean:(?:requires|ensures|on_panic)\b',c,re.M)):
