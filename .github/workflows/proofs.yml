@@ -1,0 +1,115 @@
+name: Proofs
+
+on:
+  push:
+    branches: [ main ]
+    paths: &paths [ 'proofs/**', '**.s', '**.go', 'go.mod', '.github/workflows/proofs.yml' ]
+  pull_request:
+    branches: [ main ]
+    paths: *paths
+
+permissions: read-all
+
+jobs:
+  # Lean checks the proofs in four parts at once, as all of them take over an hour on one machine. check.py says what is in each. What has not changed since the last run is not built again, but leanchecker
+  # goes through all of it each time.
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [ plain, simd, other, arm64 ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7.0.1
+
+    - name: Set up Go
+      uses: actions/setup-go@v7.1.0
+      with:
+        go-version: 1.27.x
+
+    - name: Get what Lean has built before
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: proofs/.lake
+        key: proofs-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          proofs-${{ matrix.part }}-${{ github.run_id }}-
+          proofs-${{ matrix.part }}-
+
+    - name: Install Lean
+      run: &lean |
+        curl -sSfL https://raw.githubusercontent.com/leanprover/elan/v4.5.0/elan-init.sh | sh -s -- -y --default-toolchain none
+        echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+    - name: Build
+      # Less than the job has, so that a run that is too slow still saves what it has built, and the next one goes on from there.
+      timeout-minutes: 160
+      env:
+        # How many files Lean checks at once. Two took 8 GB at most, and the machine has 16.
+        LEAN_NUM_THREADS: 2
+      run: proofs/check/check.py build ${{ matrix.part }}
+
+    - name: Keep what Lean has built
+      if: always()
+      uses: actions/cache/save@v6.1.0
+      with:
+        path: proofs/.lake
+        key: proofs-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+  # That the block assembly is what the proofs in proofs/ are about, and that they hold. See proofs/README.md. It builds and checks what is missing, so it needs the parts only to be faster.
+  check:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7.0.1
+
+    - name: Set up Go
+      uses: actions/setup-go@v7.1.0
+      with:
+        go-version: 1.27.x
+
+    # Each has the files of its part, and the same ones where two parts need a module.
+    - name: Get the part plain
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: proofs/.lake
+        key: proofs-plain-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: proofs-plain-${{ github.run_id }}-
+
+    - name: Get the part simd
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: proofs/.lake
+        key: proofs-simd-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: proofs-simd-${{ github.run_id }}-
+
+    - name: Get the part other
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: proofs/.lake
+        key: proofs-other-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: proofs-other-${{ github.run_id }}-
+
+    - name: Get the part arm64
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: proofs/.lake
+        key: proofs-arm64-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: proofs-arm64-${{ github.run_id }}-
+
+    - name: Install binutils for arm64
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq binutils-aarch64-linux-gnu
+
+    - name: Install Lean
+      run: *lean
+
+    - name: Check
+      env:
+        LEAN_NUM_THREADS: 2
+      run: proofs/check/check.py rest
