@@ -21,7 +21,8 @@ The spec versioning follows [semantic versioning](https://semver.org/).
     the rest of the block is literals, and at least one byte must follow it (1.1). In chunks 0x02 and 0x03 the size must not be 0 (4.4, 4.5).
   * The checksum of chunk 0x03 covers the block after its size, not the size (4.5).
   * No non-skippable chunk other than an EOF chunk may follow an EOF chunk before the next stream identifier (4.6).
-  * Encoders must always emit the EOF chunk (4.6).
+  * Encoders must always emit the EOF chunk (4.6). A stream without it is not valid, but decoders may accept it.
+  * A file may start with an EOF chunk, and a file of 0 bytes is valid (Stream Format, 1).
   * An index covers the data from its compressed offset 0, a stream identifier, up to the index chunk,
     including padding and skippable chunks after the last EOF chunk. CompressedSize is the size of that data if known, and -1 otherwise (4.12, 4.12.1).
 
@@ -297,8 +298,11 @@ then a three-byte little-endian length of the chunk in bytes (from 0 to
 16,777,215 inclusive), and then the data if any. The four bytes of chunk
 header is not counted in the data length.
 
-The different chunk types are listed below. The first chunk must always
-be the stream identifier chunk (see section 4.1, below).
+The different chunk types are listed below. The first chunk must be the
+stream identifier chunk (see section 4.1, below), or an EOF chunk, which is
+then an empty stream (see section 4.6, below).
+
+A file of 0 bytes has no chunks. It is valid, and its output is empty.
 
 ### 2. File type identification
 
@@ -488,7 +492,9 @@ It is allowed to add an empty block to not validate size.
 Maximum chunk size is 10 bytes (64 bit varint encoded).
 
 Encoders must always emit this chunk. 
-Decoders can optionally reject streams that do not have this chunk.
+A stream that does not have it is truncated and not valid, also when another stream follows it.
+Decoders can optionally reject such a stream.
+A decoder that accepts it outputs the data of its chunks, and can't tell whether data is missing.
 
 If this is the first chunk in the stream, the stream is empty.
 An EOF chunk directly after another EOF chunk, with no Stream identifier between them, is also an empty stream: if it has a size, the size must be 0.
