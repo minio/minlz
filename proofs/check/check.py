@@ -5,7 +5,7 @@
   1. Writes the listings, the files *Code.lean, from the assembly, and has go2lean write a model in Lean of the Go code into
      .lake/model. Git keeps neither.
   2. Every assembly function in the module is proved, or named in check/unproved.txt.
-  3. The theorems state what Statements.lean has in full. Lean accepts every proof, from Lean's three standard axioms and,
+  3. Lean's kernel takes the theorems as proofs of what Statements.lean has in full. Lean accepts every proof, from Lean's three standard axioms and,
      for Go code, the contracts of the functions marked //lean:trusted that it names, and so does leanchecker, which gives each one to Lean's kernel again.
   4. The proved listings are, instruction by instruction, the machine code that Go links.
   5. The tables that the code reads hold what the theorems assume.
@@ -239,35 +239,36 @@ for p,_,fs in os.walk('Minlz'):
 out=build('Minlz','VerifiedGarbage.TCB.X86_64.Print','VerifiedGarbage.TCB.AArch64.Encode')
 # Lean only warns about a gap in a proof, and Lake repeats the warnings of modules that it does not build again. No other check sees one in an `example`.
 if gap:=re.search(r'.*declaration uses .?sorry.*',out): die('a proof has a gap:',gap.group())
-def reads_as_written(statements,cwd='.'):
-    """No file of proofs changes how this file reads. That has to be known first, because Lean reads it with the proofs imported."""
-    r=subprocess.run(['lake','env','lean','--run',os.path.abspath('check/Reading.lean'),statements],cwd=cwd,capture_output=True,text=True)
-    if r.returncode or not r.stdout.startswith('reading: '): die('check/Reading.lean, for the statements in',cwd+':',(r.stdout+r.stderr)[:4000])
-reads_as_written('check/Statements.lean')
-r=subprocess.run(['lake','env','lean','check/Statements.lean'],capture_output=True,text=True)
-if r.returncode: die('check/Statements.lean:','\n'.join(re.findall(r'^\S+ error.*(?:\n(?!\S+: ).*){0,20}',r.stdout,re.M))[:4000] or (r.stdout+r.stderr)[-4000:])
+# What the statements speak of is in Minlz/TCB, or in the listings.
+open('.lake/listings.txt','w').write('\n'.join('Minlz.'+l[0].replace('/','.') for l in LISTINGS)+'\n')
+def prove(statements,mods,cwd='.'):
+    """Compiles the statements without the proofs, and has Lean's kernel compare them with the theorems in these modules. Returns the names of those."""
+    os.makedirs(cwd+'/.lake/build/lib/lean',exist_ok=True)
+    r=subprocess.run(['lake','env','lean','--root='+os.path.dirname(os.path.abspath(cwd+'/'+statements)),'-o','.lake/build/lib/lean/Stated.olean',statements],cwd=cwd,capture_output=True,text=True)
+    if r.returncode: die('check/Statements.lean:',(r.stdout+r.stderr)[:4000])
+    r=subprocess.run(['lake','env','lean','--run',os.path.abspath('check/Proved.lean'),os.path.abspath('.lake/listings.txt'),*mods],cwd=cwd,capture_output=True,text=True)
+    if r.returncode: die('check/Proved.lean:',(r.stderr or r.stdout)[-4000:])
+    return proofs_of(r.stdout)
 def proofs_of(out): return re.findall(r'^proved: ([^\s,]+)(?:, given .*)?$',out,re.M)
-stated=proofs_of(r.stdout); about={f'Minlz.{a.upper()}.{t}' for a,l in THEOREMS.items() for ts,_,_ in l for t in ts.split()}|{*GO_ASM,*GO_DOES}
+stated=prove('check/Statements.lean',modules()); about={f'Minlz.{a.upper()}.{t}' for a,l in THEOREMS.items() for ts,_,_ in l for t in ts.split()}|{*GO_ASM,*GO_DOES}
 if set(stated)!=about: die('Statements.lean and THEOREMS in check.py have different theorems:',some(set(stated)^about))
 # The axioms of every other theorem in the compiled modules.
 r=subprocess.run(['lake','env','lean','check/Axioms.lean'],capture_output=True,text=True)
 if r.returncode: die('check/Axioms.lean:',(r.stdout+r.stderr)[:4000])
-# What the statements speak of is in Minlz/TCB.
-open('.lake/theorems.txt','w').write('\n'.join(sorted(about))+'\n'); open('.lake/listings.txt','w').write('\n'.join('Minlz.'+l[0].replace('/','.') for l in LISTINGS)+'\n')
+# Every definition of ours that they are made of is in Minlz/TCB.
+open('.lake/theorems.txt','w').write('\n'.join(sorted(about))+'\n')
 r=subprocess.run(['lake','env','lean','check/Trusted.lean'],capture_output=True,text=True)
 if r.returncode: die('check/Trusted.lean:',(r.stdout+r.stderr)[:4000])
 mods=modules()+roots
 kernel(mods)
 print(f'proofs: the {len(stated)} theorems about these functions state what check/Statements.lean has, Lean accepts them, and leanchecker all {len(mods)} modules')
 
-# The same for the model of arm64: the statements in Statements.lean from "What it does" on, and what comes before the first statement, so that `proved` is the same.
+# The same for the model of arm64: the statements in Statements.lean from "What it does" on.
 r=subprocess.run(['lake','build'],cwd='.lake/arm64',capture_output=True,text=True); out=r.stdout+r.stderr
 if r.returncode or 'declaration uses' in out: die('the proofs do not hold for the Go code that arm64 has:',out[-4000:])
-text=open('check/Statements.lean').read(); syntax=text[text.index('section\nopen Lean\n/-- What a definition'):text.index('/-! ## AMD64')]; go_part=text[text.index('/-! ### What it does -/'):]
-open('.lake/arm64/Statements.lean','w').write('import Lean\n'+''.join(f'import {m}\n' for m in GO)+syntax+go_part)
-reads_as_written('Statements.lean','.lake/arm64')
-r=subprocess.run(['lake','env','lean','Statements.lean'],cwd='.lake/arm64',capture_output=True,text=True)
-if r.returncode or set(proofs_of(r.stdout))!=set(GO_DOES): die('check/Statements.lean, with the Go code that arm64 has:',(r.stdout+r.stderr)[-4000:])
+text=open('check/Statements.lean').read(); syntax=text[text.index('/-- Says what a theorem states'):text.index('/-! ## AMD64')]; go_part=text[text.index('/-! ### What it does -/'):]
+open('.lake/arm64/Statements.lean','w').write(''.join(f'import {m}\n' for m in roots)+syntax+go_part)
+if set(prove('Statements.lean',GO,'.lake/arm64'))!=set(GO_DOES): die('check/Statements.lean, with the Go code that arm64 has, does not have the theorems in GO_DOES')
 kernel(GO+roots,'.lake/arm64')
 print(f"Go code: the {len(GO_DOES)} theorems about what it does also hold for the files that arm64 has")
 

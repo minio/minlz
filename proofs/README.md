@@ -153,10 +153,10 @@ done what the contract of `buildThroughBytes` asks for: the configuration is val
 
 ## What to trust
 
-A proof is worth no more than the statement it proves. Lean checks everything else. `check/Statements.lean` has the statement of each theorem in full, and `check.py`
-fails if a theorem states something else. The definitions that the statements speak of are in `Minlz/TCB`, and in the comments of the Go code that start with `//lean:`. `check/Trusted.lean` follows them from each theorem and
-fails if it finds one of ours anywhere else, but for the listings, the notation that they are in, and `vcode`, which has their instructions: `check.py` compares those with the machine code. `check/Reading.lean` fails if a file of proofs has something that could change how the statements read: an `export`, new syntax, a macro for syntax that is not its own, an
-instance such as a coercion, or code that runs when a file imports it. It is a program that reads the compiled proofs and never runs anything in them, so they can't switch it off, but it only looks for these. Lean compares the statements with the proofs imported, so someone who wants to deceive `check/Statements.lean` still can. No check can tell if a definition says what it should, so these are the parts to read:
+A proof is worth no more than the statement it proves. Lean checks everything else. `check/Statements.lean` has the statement of each theorem in full. It imports
+no proofs, so that no notation, macro or instance in one can change how a statement reads, and Lean compiles it on its own. The exceptions are `Machine.lean`, `Tac.lean` and `Embed.lean`, which the listings of the encoders import for their short proofs. `check/Proved.lean` then has Lean's kernel take each theorem as a proof of its statement, and fails if one
+states something else or rests on an axiom that it should not. The definitions that the statements speak of are in `Minlz/TCB`, and in the comments of the Go code that start with `//lean:`. `check/Trusted.lean` follows them from each theorem and
+fails if it finds one of ours anywhere else, but for the listings, the notation that they are in, and `vcode`, which has their instructions: `check.py` compares those with the machine code. No check can tell if a definition says what it should, so these are the parts to read:
 
 - What a block means: `Minlz/TCB/Block.lean`, which follows [SPEC.md](../SPEC.md) 2 to 2.5.2, `Minlz/TCB/Dict.lean`, which adds dictionaries to
   it and follows [SPEC_DICT.md](../SPEC_DICT.md) 2.1 and 2.5, and `Minlz/TCB/Simd.lean`, which
