@@ -73,6 +73,9 @@ var simdCodeBytes = [...]int{simdTok: 68, simdLL: 17, simdOffc: 88, simdEsc: 128
 var simdOffTab [256]uint32
 
 func init() {
+	//lean:invariant len(simdOffTab) == 256
+	//lean:invariant forall i int :: 0 <= i && i < s && 16 <= i && i <= 175 ==> int(simdOffTab[i])/16777216 == (i+16)/8-3
+	//lean:invariant forall i int :: 0 <= i && i < s && (i < 16 || 175 < i) ==> simdOffTab[i] < 16777216
 	for s := range simdOffTab {
 		switch {
 		case s == 0 || s > 175:
@@ -806,6 +809,10 @@ func simdComplete(l []uint8) bool {
 
 // simdTokStats returns the summed match length codes of tok, and the number of operations with
 // literals, with new offsets and with escaped matches. ok is false for tokens above 135.
+//
+//lean:trusted
+//lean:requires len(tok) <= simdMaxChunk
+//lean:ensures same(tok, old(tok)) && (ok ==> matches(tok) && tokCounts(tok, out, nLit, nOff, nEsc))
 func simdTokStats(tok []byte) (out, nLit, nOff, nEsc int, ok bool) {
 	const lo, hi = 0x0101010101010101, 0x8080808080808080
 	out, nLit, nRep, nEsc, i, ok := simdTokStatsAsm(tok)
@@ -836,6 +843,10 @@ func simdTokStats(tok []byte) (out, nLit, nOff, nEsc int, ok bool) {
 
 // simdLLStats returns the sum of the literal lengths ll, and the number of escapes.
 // ok is false for lengths outside 1-33.
+//
+//lean:trusted
+//lean:requires len(ll) <= 2*simdMaxChunk
+//lean:ensures same(ll, old(ll)) && llCounts(ll, sum, nEsc, ok)
 func simdLLStats(ll []byte) (sum, nEsc int, ok bool) {
 	const lo7, hi = 0x7f7f7f7f7f7f7f7f, 0x8080808080808080
 	sum, nEsc, i, ok := simdLLStatsAsm(ll)
@@ -865,6 +876,10 @@ func simdLLStats(ll []byte) (sum, nEsc int, ok bool) {
 
 // simdOffStats returns the number of raw bits of the offset symbols offc.
 // ok is false for symbols outside 1-175.
+//
+//lean:trusted
+//lean:requires len(offc) <= simdMaxChunk
+//lean:ensures same(offc, old(offc)) && offCounts(offc, n, ok)
 func simdOffStats(offc []byte) (n int, ok bool) {
 	const lo7, hi = 0x7f7f7f7f7f7f7f7f, 0x8080808080808080
 	n, i, ok := simdOffStatsAsm(offc)
@@ -889,60 +904,17 @@ func simdOffStats(offc []byte) (n int, ok bool) {
 	return n, bad&hi == 0
 }
 
-// simdEntStats is simdTokStats for the tokens of a block of type 4, 0-199, whose match length codes 34-49
-// copy entries (SPEC_DICT.md 2.4). It also returns the number of entries, and the raw bits of their numbers.
-// out doesn't count the entries. ok is false for tokens above 199, and for entries with bit 0 set.
-func simdEntStats(tok []byte) (out, nLit, nOff, nEsc, nEnt, bits int, ok bool) {
-	out, nLit, nOff, nEsc, nEnt, bits, i, ok := simdEntStatsAsm(tok)
-	bad := 0
-	if !ok {
-		bad = 1
-	}
-	for tok = tok[i:]; len(tok) > 0; {
-		// The fields of 64 tokens don't carry into each other.
-		var acc uint64
-		n := min(len(tok), 64)
-		for _, t := range tok[:n] {
-			acc += simdEntTab[t]
-		}
-		tok = tok[n:]
-		out += int(acc & 0xfff)
-		nLit += int(acc >> 12 & 0x7f)
-		nOff += int(acc >> 19 & 0x7f)
-		nEsc += int(acc >> 26 & 0x7f)
-		nEnt += int(acc >> 33 & 0x7f)
-		bits += int(acc >> 40 & 0x3ff)
-		bad += int(acc >> 50 & 0x7f)
-	}
-	return out, nLit, nOff, nEsc, nEnt, bits, bad == 0
-}
-
-// simdEntTab holds what each token adds to the results of simdEntStats, in fields of 12 bits for out,
-// 7 bits for nLit, nOff, nEsc and nEnt, 10 bits for the raw bits of entries and 7 bits for bad tokens.
-var simdEntTab = func() (tab [256]uint64) {
-	for t := range tab {
-		ml := t >> 2
-		v := uint64(t>>1&1) << 12
-		switch {
-		case t > 199 || ml > 33 && t&1 != 0:
-			v |= 1 << 50
-		case ml > 33:
-			v |= 1<<33 | uint64(ml-34)<<40
-		default:
-			v |= uint64(ml) | uint64(t&1^1)<<19
-			if ml == simdMaxLen+1 {
-				v |= 1 << 26
-			}
-		}
-		tab[t] = v
-	}
-	return tab
-}()
-
 // simdOffBits is the number of raw bits of offset symbol s.
+//
+//lean:ensures result == offBits(s)
 func simdOffBits(s byte) int { return int(simdOffTab[s] >> 24) }
 
 // run executes the operations of c, which output out bytes.
+//
+//lean:requires c != nil && lastOk(st) && counted(c) && valid(c) && plain(c) && padded(c) && 0 < len(c.tok) && out == lenAll(c) && 0 < len(dst) && len(dst) <= 1<<40
+//lean:requires 0 <= st[0] && st[0]+out <= len(dst) && 0 <= st[1] && st[1]+readAll(c)+simdPad <= len(lits)
+//lean:requires (st[0] == 0 ==> dst[0] == 0 && litsTo(c, 1) == 1) && (c.counted == 15 ==> tallied(c))
+//lean:ensures len(dst) == len(old(dst)) && lastOk(st) && recut(c, old(c)) && movedAll(st, old(st), c)
 func (c *simdChunk) run(dst, lits []byte, out int, st *[4]int) {
 	if c.counted == 15 {
 		c.runChecked(dst, lits, st)
@@ -976,8 +948,14 @@ func (c *simdChunk) run(dst, lits []byte, out int, st *[4]int) {
 
 // head returns how many of the first k operations of c start before position simdMaxLen,
 // with the chunk starting at output position d, and the stream positions after them.
+//
+//lean:requires counted(c) && plain(c) && lenAll(c) <= 1<<40 && 0 <= k && k <= len(c.tok) && 0 <= d && d <= 1<<40
+//lean:ensures 0 <= n && n <= k && at(c, n, cur) && (n == k || d+lenTo(c, n) >= simdMaxLen)
 func (c *simdChunk) head(d, k int) (n int, cur [4]int) {
 	li, oi, gi, pos := 0, 0, 0, 0
+	//lean:invariant 0 <= n && n <= k && li == litsTo(c, n) && oi == offsTo(c, n) && gi == escsTo(c, n) && pos == bitsTo(c, n)
+	//lean:invariant d == old(d)+lenTo(c, n)
+	//lean:decreases k - n
 	for ; n < k && d < simdMaxLen; n++ {
 		t := c.tok[n]
 		if t&2 != 0 {
@@ -1005,8 +983,14 @@ func (c *simdChunk) head(d, k int) (n int, cur [4]int) {
 
 // split returns how many operations of c end at least simdSlack bytes before limit,
 // and the stream positions after them. end is the output position after c.
+//
+//lean:requires counted(c) && plain(c) && lenAll(c) <= end && end <= 1<<40
+//lean:ensures 0 <= k && k <= len(c.tok) && at(c, k, cur) && (k == 0 || end-lenAll(c)+lenTo(c, k)+simdSlack <= limit)
 func (c *simdChunk) split(end, limit int) (k int, cur [4]int) {
 	li, oi, gi, pos := c.nLL, c.nOff, c.nEsc, c.bits
+	//lean:invariant 0 <= k && k <= len(c.tok) && li == litsTo(c, k) && oi == offsTo(c, k) && gi == escsTo(c, k) && pos == bitsTo(c, k)
+	//lean:invariant end == old(end)-lenAll(c)+lenTo(c, k)
+	//lean:decreases k
 	for k = len(c.tok); k > 0 && end+simdSlack > limit; {
 		k--
 		t := c.tok[k]
@@ -1036,6 +1020,11 @@ func (c *simdChunk) split(end, limit int) (k int, cur [4]int) {
 
 // simdExecGo runs the first n operations of c.
 // They must end at least simdSlack bytes before the end of dst.
+//
+//lean:trusted
+//lean:requires c != nil && lastOk(st) && counted(c) && valid(c) && plain(c) && padded(c) && !c.flat && 0 < n && n <= len(c.tok)
+//lean:requires 0 <= st[0] && st[0]+lenTo(c, n)+simdSlack <= len(dst) && 0 <= st[1] && st[1]+readTo(c, n)+simdPad <= len(lits) && (st[0] == 0 ==> dst[0] == 0 && litsTo(c, 1) == 1)
+//lean:ensures len(dst) == len(old(dst)) && same(lits, old(lits)) && kept(c, old(c)) && lastOk(st) && moved(st, old(st), c, 0, n)
 func simdExecGo(dst, lits []byte, c *simdChunk, n int, st *[4]int) {
 	d, l, last := st[0], st[1], st[2]
 	li, oi, gi, pos := 0, 0, 0, 0
@@ -1091,6 +1080,11 @@ func simdExecGo(dst, lits []byte, c *simdChunk, n int, st *[4]int) {
 
 // simdExecFlatGo runs operations k0 to k of c, which has the no-overlap flag, from stream positions cur.
 // They must end at least simdSlack bytes before the end of dst, and start at simdMaxLen or later.
+//
+//lean:trusted
+//lean:requires c != nil && lastOk(st) && counted(c) && valid(c) && plain(c) && padded(c) && c.flat && 0 <= k0 && k0 < k && k <= len(c.tok) && at(c, k0, cur)
+//lean:requires simdMaxLen <= st[0] && st[0]+lenTo(c, k)-lenTo(c, k0)+simdSlack <= len(dst) && 0 <= st[1] && st[1]+readTo(c, k)-readTo(c, k0)+simdPad <= len(lits)
+//lean:ensures len(dst) == len(old(dst)) && same(lits, old(lits)) && kept(c, old(c)) && lastOk(st) && moved(st, old(st), c, k0, k)
 func simdExecFlatGo(dst, lits []byte, c *simdChunk, k0, k int, cur [4]int, st *[4]int) {
 	d, l, last := st[0], st[1], st[2]
 	li, oi, gi, pos := cur[0], cur[1], cur[2], cur[3]
@@ -1141,6 +1135,9 @@ func simdExecFlatGo(dst, lits []byte, c *simdChunk, k0, k int, cur [4]int, st *[
 }
 
 // simdDeltaRef adds the delta references of literals at d to lv, for repeat offset r.
+//
+//lean:trusted
+//lean:ensures len(dst) == len(old(dst))
 func simdDeltaRef(lv *[32]byte, dst []byte, d, r int) {
 	if r >= 32 {
 		ref := load256(dst, d-r)
@@ -1161,6 +1158,11 @@ func simdDeltaRef(lv *[32]byte, dst []byte, d, r int) {
 
 // simdExecExact runs operations k to end of c, from stream positions cur.
 // It writes nothing past the operations.
+//
+//lean:trusted
+//lean:requires c != nil && lastOk(st) && counted(c) && valid(c) && plain(c) && padded(c) && 0 <= k && k <= end && end <= len(c.tok) && at(c, k, cur)
+//lean:requires 0 <= st[0] && st[0]+lenTo(c, end)-lenTo(c, k) <= len(dst) && 0 <= st[1] && st[1]+readTo(c, end)-readTo(c, k) <= len(lits)
+//lean:ensures len(dst) == len(old(dst)) && lastOk(st) && moved(st, old(st), c, k, end)
 func simdExecExact(dst, lits []byte, c *simdChunk, k, end int, cur [4]int, st *[4]int) {
 	d, l, last := st[0], st[1], st[2]
 	li, oi, gi, pos := cur[0], cur[1], cur[2], cur[3]
@@ -1220,170 +1222,6 @@ func simdExecExact(dst, lits []byte, c *simdChunk, k, end int, cur [4]int, st *[
 	st[0], st[1], st[2] = d, l, last
 }
 
-// simdWin is the output of a block: position p is dst[p-o]. With the content in place, o is its size,
-// and the positions before o are in cont, which holds dictPad bytes after the content.
-type simdWin struct {
-	dst, cont []byte
-	o         int
-}
-
-// at returns the byte at position p.
-func (w *simdWin) at(p int) byte {
-	if p < w.o {
-		return w.cont[p]
-	}
-	return w.dst[p-w.o]
-}
-
-// load returns the 32 bytes from position p, which must be at least 32 bytes before the end of dst.
-func (w *simdWin) load(p int) [32]byte {
-	switch {
-	case p >= w.o:
-		return load256(w.dst, p-w.o)
-	case p+32 <= w.o:
-		return load256(w.cont, p)
-	}
-	var v [32]byte
-	copy(v[copy(v[:], w.cont[p:w.o]):], w.dst)
-	return v
-}
-
-// deltaRef adds the delta references of literals at d to lv, for repeat offset r above 0.
-func (w *simdWin) deltaRef(lv *[32]byte, d, r int) {
-	if r >= 32 {
-		ref := w.load(d - r)
-		for j := range lv {
-			lv[j] += ref[j]
-		}
-		return
-	}
-	for j, k := 0, 0; j < len(lv); j++ {
-		lv[j] += w.at(d - r + k)
-		if k++; k == r {
-			k = 0
-		}
-	}
-}
-
-// simdExecEnt runs operations k to n of c from stream positions cur, and returns where it stopped and the stream
-// positions there. It stops before an operation that starts at position stop or later. It runs the chunks of blocks
-// of type 4, with entries of book (SPEC_DICT.md 2.4), and the chunks of blocks whose content cont stays in place:
-// then dst holds the output from position len(cont) on. Otherwise cont is nil, and dst holds all positions.
-// The lengths of entries are only known as they run, so it flags an operation that would end past dst.
-// Operations that start far enough from the end copy 32 bytes at a time, and entries 64.
-func simdExecEnt(dst, cont, lits []byte, c *simdChunk, book *dictPhrases, k, n int, cur [4]int, stop int, st *[4]int) (int, [4]int) {
-	w := simdWin{dst: dst, cont: cont[:cap(cont)], o: len(cont)}
-	end := w.o + len(dst)
-	d, l, last := st[0], st[1], st[2]
-	li, oi, gi, pos := cur[0], cur[1], cur[2], cur[3]
-	var buf []byte
-	if book != nil {
-		buf = book.buf
-	}
-	for ; k < n && d < stop; k++ {
-		t := c.tok[k]
-		// Literals and a match of up to simdMaxLong bytes each, rounded up to 32.
-		fast := d+2*simdMaxLong+simdSlack <= end
-		ll := 0
-		if t&2 != 0 {
-			ll = int(c.ll[li])
-			li++
-			if ll > simdMaxLen {
-				ll += int(c.esc[gi])
-				gi++
-			}
-		}
-		r := min(last, d)
-		if c.flat {
-			r = min(max(last, simdMaxLen), d)
-		}
-		// Without content, entries of no bytes and their 64 byte stores can come before the first output byte,
-		// so position 0 needn't hold 0: skip the references at r = 0, which are 0.
-		if fast {
-			lv := load256(lits, l)
-			if c.delta && r > 0 {
-				w.deltaRef(&lv, d, r)
-			}
-			store256(dst, d-w.o, lv)
-			for j := 32; j < ll; j += 32 {
-				store256(dst, d-w.o+j, load256(lits, l+j))
-			}
-		} else {
-			if d+ll > end {
-				st[3] = 1
-				break
-			}
-			copy(dst[d-w.o:d-w.o+ll], lits[l:l+ll])
-			if c.delta && r > 0 {
-				for j := range min(ll, simdMaxLen) {
-					dst[d-w.o+j] += w.at(d - r + j%r)
-				}
-			}
-		}
-		d += ll
-		l += ll
-		ml := int(t >> 2)
-		if ml > simdMaxLen+1 {
-			// An entry: n raw bits of its number, and no offset or escape. The repeat offset stays.
-			nb := ml - 34
-			e := book.dir[1<<nb-1+int(load64(c.raw, pos>>3)>>(pos&7)&(1<<nb-1))]
-			pos += nb
-			from, m := int(e&(1<<24-1)), int(e>>24)
-			if fast {
-				store256(dst, d-w.o, load256(buf, from))
-				store256(dst, d-w.o+32, load256(buf, from+32))
-			} else {
-				if d+m > end {
-					st[3] = 1
-					break
-				}
-				copy(dst[d-w.o:d-w.o+m], buf[from:from+m])
-			}
-			d += m
-			continue
-		}
-		if t&1 == 0 {
-			ot := simdOffTab[c.offc[oi]]
-			oi++
-			nb := int(ot >> 24)
-			last = int(ot&0xffffff) + int(load64(c.raw, pos>>3)>>(pos&7)&(1<<nb-1))
-			pos += nb
-		}
-		r = min(last, d)
-		if c.flat {
-			r = min(max(last, min(ml, simdMaxLen)), d)
-		}
-		if ml > simdMaxLen {
-			ml += int(c.esc[gi])
-			gi++
-			if r < simdMaxLen {
-				st[3] = 1
-			}
-		}
-		if r == 0 && ml > 0 {
-			st[3] = 1
-		}
-		switch {
-		case fast && r >= min(ml, simdMaxLen):
-			for j := 0; j < ml; j += 32 {
-				store256(dst, d-w.o+j, w.load(d-r+j))
-			}
-		case d+ml > end:
-			st[3] = 1
-		default:
-			for j := range ml {
-				dst[d-w.o+j] = w.at(d - r + j)
-			}
-		}
-		if st[3] != 0 {
-			break
-		}
-		d += ml
-	}
-	st[0], st[1], st[2] = d, l, last
-	return k, [4]int{li, oi, gi, pos}
-}
-
 // simdUnlimited is the end that lets the assembly loops for entries run every operation. It is far past any block,
 // and fits an int on 32-bit platforms.
 const simdUnlimited = 1 << (bits.UintSize - 2)
@@ -1392,6 +1230,10 @@ const simdUnlimited = 1 << (bits.UintSize - 2)
 // or in a block whose content cont stays in place: then dst holds the output from position len(cont) on.
 // The assembly loops run the operations that end far enough before the end of the output, and simdExecEnt the others.
 // It returns how many operations the assembly loops ran.
+//
+//lean:requires c != nil && lastOk(st) && counted(c) && valid(c) && padded(c) && booked(book, c) && 0 < len(c.tok) && len(c.tok) <= simdMaxChunk && out == lenAll(c) && nEnt == entsAll(c)
+//lean:requires len(cont) <= st[0] && st[0]+out <= len(cont)+len(dst) && 0 <= st[1] && st[1]+readAll(c)+simdPad <= len(lits) && st[3] == 0 && simdPad <= len(dst) && len(cont)+len(dst) <= 1<<40
+//lean:ensures len(dst) == len(old(dst)) && same(cont, old(cont)) && keptBook(book, old(book)) && kept(c, old(c)) && four(st) && (st[3] == 0 ==> lastOk(st) && movedEntAll(st, old(st), c) && st[0] <= len(cont)+len(dst))
 func (c *simdChunk) runEnt(dst, cont, lits []byte, book *dictPhrases, out, nEnt int, st *[4]int) (asm int) {
 	n, k, cur := len(c.tok), 0, [4]int{}
 	end, chunkEnd := len(cont)+len(dst), st[0]+out
@@ -1434,6 +1276,9 @@ func (c *simdChunk) runEnt(dst, cont, lits []byte, book *dictPhrases, out, nEnt 
 }
 
 // advance returns the stream positions after operations k to kk of c, from the positions cur before them.
+//
+//lean:requires counted(c) && valid(c) && 0 <= k && k <= kk && kk <= len(c.tok) && len(c.tok) <= simdMaxChunk && at(c, k, cur)
+//lean:ensures at(c, kk, result) && kept(c, old(c))
 func (c *simdChunk) advance(k, kk int, cur [4]int) [4]int {
 	_, nLit, nOff, nEsc, _, bits, _ := simdEntStats(c.tok[k:kk])
 	li, oi := cur[0]+nLit, cur[1]+nOff

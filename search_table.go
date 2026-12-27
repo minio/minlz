@@ -295,6 +295,9 @@ func (c *SearchTableConfig) prefixSize() int {
 
 // HashValue returns a table index for the lowest matchLen bytes of val.
 // tableSize is the number of output bits (8-23). matchLen must be 1-8.
+//
+//lean:requires buildable(tableSize, matchLen)
+//lean:ensures int(result) < entries(tableSize)
 func hashValue(val uint64, tableSize, matchLen uint8) uint32 {
 	switch matchLen {
 	case 1:
@@ -321,24 +324,47 @@ func hashValue(val uint64, tableSize, matchLen uint8) uint32 {
 }
 
 // Per-matchLen hash helpers for branchless inner loops.
-func hashValue1(v uint64) uint32           { return uint32(v & 0xff) }
+//
+//lean:ensures result < 256
+func hashValue1(v uint64) uint32 { return uint32(v & 0xff) }
+
+//lean:requires buildable(ts, 2)
+//lean:ensures int(result) < entries(ts)
 func hashValue2(v uint64, ts uint8) uint32 { return (uint32(v<<16) * prime2bytes) >> (32 - ts) }
+
+//lean:requires buildable(ts, 3)
+//lean:ensures int(result) < entries(ts)
 func hashValue3(v uint64, ts uint8) uint32 { return (uint32(v<<8) * prime3bytes) >> (32 - ts) }
+
+//lean:requires buildable(ts, 4)
+//lean:ensures int(result) < entries(ts)
 func hashValue4(v uint64, ts uint8) uint32 { return (uint32(v) * prime4bytes) >> (32 - ts) }
+
+//lean:requires buildable(ts, 5)
+//lean:ensures int(result) < entries(ts)
 func hashValue5(v uint64, ts uint8) uint32 {
 	return uint32(((v << 24) * prime5bytes) >> (64 - uint64(ts)))
 }
 
+//lean:requires buildable(ts, 6)
+//lean:ensures int(result) < entries(ts)
 func hashValue6(v uint64, ts uint8) uint32 {
 	return uint32(((v << 16) * prime6bytes) >> (64 - uint64(ts)))
 }
 
+//lean:requires buildable(ts, 7)
+//lean:ensures int(result) < entries(ts)
 func hashValue7(v uint64, ts uint8) uint32 {
 	return uint32(((v << 8) * prime7bytes) >> (64 - uint64(ts)))
 }
+
+//lean:requires buildable(ts, 8)
+//lean:ensures int(result) < entries(ts)
 func hashValue8(v uint64, ts uint8) uint32 { return uint32((v * prime8bytes) >> (64 - uint64(ts))) }
 
 // hashValue2Full handles the special case where tableSize >= 16 for matchLen 2.
+//
+//lean:ensures result < 65536
 func hashValue2Full(v uint64) uint32 { return uint32(v & 0xffff) }
 
 func (c *SearchTableConfig) appendPrefix(dst []byte) []byte {

@@ -170,9 +170,13 @@ type phraseTab struct {
 
 // newPhraseSlots returns the slots of the phrase book with the parts buf, dir and count, for a hash of hash bytes and
 // b bits.
+//
+//lean:requires phrases(buf, dir, count) && 4 <= hash && hash <= 8 && 8 <= b && b <= 17
+//lean:ensures len(result) == slots(b)
 func newPhraseSlots(buf []byte, dir *[65536]uint32, count int, hash, b uint8) []uint64 {
 	t := make([]uint64, 1<<b)
 	h := newDictHasher(hash, b)
+	//lean:invariant len(t) == slots(b) && phrases(buf, dir, count)
 	for i := range count {
 		e := dir[i]
 		if int(e>>24) < max(phraseKeyMin, int(hash)) {

@@ -21,6 +21,11 @@ var simdUseRun = true
 
 // runChecked runs all operations of c. The loop checks that they fit, and leaves those that end too close to the
 // end of dst, or all if they don't fit, to simdExecExact.
+//
+//lean:requires c != nil && lastOk(st) && counted(c) && valid(c) && plain(c) && padded(c) && 0 < len(c.tok) && 0 < len(dst) && len(dst) <= 1<<40
+//lean:requires 0 <= st[0] && st[0]+lenAll(c) <= len(dst) && 0 <= st[1] && st[1]+readAll(c)+simdPad <= len(lits)
+//lean:requires (st[0] == 0 ==> dst[0] == 0) && (c.counted == 15 ==> tallied(c))
+//lean:ensures len(dst) == len(old(dst)) && lastOk(st) && recut(c, old(c)) && movedAll(st, old(st), c)
 func (c *simdChunk) runChecked(dst, lits []byte, st *[4]int) {
 	var k0 int
 	var cur [4]int

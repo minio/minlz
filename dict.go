@@ -463,6 +463,8 @@ func parseDictPhrases(b []byte) (*dictPhrases, error) {
 
 // dictPhraseDir checks a phrase book, which has dictPad more bytes after it in b, and returns the offset and length of
 // each entry, as dictPhrases has them, and the number of entries.
+//
+//lean:ensures ok ==> phrases(b, dir, count)
 func dictPhraseDir(b []byte) (dir *[65536]uint32, count int, ok bool) {
 	size := len(b) - dictPad
 	if size < 2 {
@@ -474,6 +476,7 @@ func dictPhraseDir(b []byte) (dir *[65536]uint32, count int, ok bool) {
 	}
 	dir = new([65536]uint32)
 	off := 2 + count
+	//lean:invariant 0 <= count && count <= 65535 && 2+count <= off && off <= 2+count+dictMaxEntry*i && listed(dir, i, off)
 	for i, l := range b[2 : 2+count] {
 		if l > dictMaxEntry {
 			return nil, 0, false

@@ -1278,10 +1278,55 @@ func TestDictEncodeConcurrent(t *testing.T) {
 	wg.Wait()
 }
 
+// TestDictParserClasses checks what the proofs take for granted of the tables of the SIMD parsers in assembly with a dictionary: classOf and classB in contract_lean.go.
+func TestDictParserClasses(t *testing.T) {
+	if want := [6]int{8, 14, 21, 31, 32, 33}; dictSIMDClasses[1] != want {
+		t.Errorf("classes %v, want %v", dictSIMDClasses[1], want)
+	}
+	for k, want := range [6]int{32768, 131072, 589824, 16384, 32768, 147456} {
+		cl, kind, size := &dictClasses[dictSIMDClasses[1][k]], uint8(dictB32), 4
+		if k >= 3 {
+			kind, size = dictB16, 2
+		}
+		n := size << cl.tabs[0].bits
+		if cl.tabs[1].bits != 0 {
+			n += size << cl.tabs[1].bits
+		}
+		if cl.kind != kind || n != want {
+			t.Errorf("parser %d: kind %d and %d bytes, want %d and %d", k, cl.kind, n, kind, want)
+		}
+	}
+	for i, sizes := range [2][4]int{{512, 1024, 4096, 8192}, {4608, 10240, 36864, 73728}} {
+		for c, want := range sizes {
+			b := dictBClasses[dictBFastestSIMD+i][c].bits
+			n := 1 << b[0]
+			if b[1] != 0 {
+				n += 1 << b[1]
+			}
+			if b[0] >= 32 || b[1] >= 32 || n != want {
+				t.Errorf("level %d, class %d: bits %v, want %d entries", dictBFastestSIMD+i, c, b, want)
+			}
+			// The tables of phrases take the same bits.
+			keys := [2][4][2]uint8{{{9}, {10}, {12}, {13}}, {{12, 9}, {13, 11}, {15, 12}, {16, 13}}}[i][c]
+			if h := dictBClasses[dictBFastestSIMD+i][c].hash; b != keys || h < 4 || h > 8 {
+				t.Errorf("level %d, class %d: bits %v and a hash of %d bytes, want bits %v", dictBFastestSIMD+i, c, b, h, keys)
+			}
+		}
+	}
+}
+
 // TestDictClassTables checks dictClasses against the encoders: after a block with setup C, every position
 // in the tables of a size class hashes to its slot as dictClasses says. Masters and the restore of setup F
 // hash the same way. On one P with the GC off, the pool returns the tables of the last block.
 func TestDictClassTables(t *testing.T) {
+	// The proofs take this for granted of the classes with byte arrays: shaped in contract_lean.go.
+	for c, cl := range dictClasses {
+		for i, tab := range cl.tabs {
+			if cl.kind >= dictB16 && (i == 0 || tab.bits != 0) && (tab.bits < 8 || tab.bits > 17 || tab.hash < 4 || tab.hash > 8) {
+				t.Errorf("class %d, table %d: %d bits, hash of %d bytes", c, i, tab.bits, tab.hash)
+			}
+		}
+	}
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	defer debug.SetGCPercent(debug.SetGCPercent(-1))
 	defer func(s int) { dictSetup = s }(dictSetup)

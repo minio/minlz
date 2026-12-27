@@ -64,6 +64,7 @@ var simdOffTabNEON [256]uint64
 // The init function in decode-simd.go, which fills simdOffTab, runs first: Go runs those of a
 // package in the order of the file names.
 func init() {
+	//lean:invariant len(simdOffTabNEON) == 256
 	for s, v := range simdOffTab {
 		if s > 0 {
 			nb := uint64(v >> 24)
@@ -78,6 +79,11 @@ func init() {
 var simdBatchNEON = true
 
 // simdExec runs the first n operations of c. See simdExecGo.
+//
+//lean:trusted
+//lean:requires c != nil && lastOk(st) && counted(c) && valid(c) && plain(c) && padded(c) && !c.flat && 0 < n && n <= len(c.tok)
+//lean:requires 0 <= st[0] && st[0]+lenTo(c, n)+simdSlack <= len(dst) && 0 <= st[1] && st[1]+readTo(c, n)+simdPad <= len(lits) && (st[0] == 0 ==> dst[0] == 0 && litsTo(c, 1) == 1)
+//lean:ensures len(dst) == len(old(dst)) && same(lits, old(lits)) && kept(c, old(c)) && lastOk(st) && moved(st, old(st), c, 0, n)
 func simdExec(dst, lits []byte, c *simdChunk, n int, st *[4]int) {
 	switch {
 	case !cpu.NEON:
@@ -95,6 +101,11 @@ func simdExec(dst, lits []byte, c *simdChunk, n int, st *[4]int) {
 
 // simdExecFlat runs operations k0 to k of c, which has the no-overlap flag, from stream positions cur.
 // See simdExecFlatGo.
+//
+//lean:trusted
+//lean:requires c != nil && lastOk(st) && counted(c) && valid(c) && plain(c) && padded(c) && c.flat && 0 <= k0 && k0 < k && k <= len(c.tok) && at(c, k0, cur)
+//lean:requires simdMaxLen <= st[0] && st[0]+lenTo(c, k)-lenTo(c, k0)+simdSlack <= len(dst) && 0 <= st[1] && st[1]+readTo(c, k)-readTo(c, k0)+simdPad <= len(lits)
+//lean:ensures len(dst) == len(old(dst)) && same(lits, old(lits)) && kept(c, old(c)) && lastOk(st) && moved(st, old(st), c, k0, k)
 func simdExecFlat(dst, lits []byte, c *simdChunk, k0, k int, cur [4]int, st *[4]int) {
 	tok, ll, offc, esc, n := &c.tok[k0], &c.ll[cur[0]], &c.offc[cur[1]], &c.esc[cur[2]], k-k0
 	switch {
@@ -154,6 +165,8 @@ func simdExecBatchFlatNEON(dst, lits, tok, ll, offc, raw, esc *byte, n, pos int,
 func simdExecBatchFlatDeltaNEON(dst, lits, tok, ll, offc, raw, esc *byte, n, pos int, st *[4]int)
 
 // simdTokStatsAsm returns the statistics of a prefix of tok, and its length. See simdTokStats.
+//
+//lean:trusted
 func simdTokStatsAsm(tok []byte) (out, nLit, nRep, nEsc, n int, ok bool) {
 	if n = len(tok) &^ 15; !cpu.NEON || n == 0 {
 		return 0, 0, 0, 0, 0, true
@@ -163,6 +176,8 @@ func simdTokStatsAsm(tok []byte) (out, nLit, nRep, nEsc, n int, ok bool) {
 }
 
 // simdLLStatsAsm returns the statistics of a prefix of ll, and its length. See simdLLStats.
+//
+//lean:trusted
 func simdLLStatsAsm(ll []byte) (sum, nEsc, n int, ok bool) {
 	if n = len(ll) &^ 15; !cpu.NEON || n == 0 {
 		return 0, 0, 0, true
@@ -172,6 +187,8 @@ func simdLLStatsAsm(ll []byte) (sum, nEsc, n int, ok bool) {
 }
 
 // simdOffStatsAsm returns the raw bits of a prefix of offc, and its length. See simdOffStats.
+//
+//lean:trusted
 func simdOffStatsAsm(offc []byte) (bits, n int, ok bool) {
 	if n = len(offc) &^ 15; !cpu.NEON || n == 0 {
 		return 0, 0, true
@@ -199,6 +216,8 @@ func simdOffStatsNEON(b *byte, n int) (bits int, ok bool)
 
 // simdEntStatsAsm returns the statistics of a prefix of tok, the tokens of a chunk of a block of type 4,
 // and its length. See simdEntStats.
+//
+//lean:trusted
 func simdEntStatsAsm(tok []byte) (out, nLit, nOff, nEsc, nEnt, bits, n int, ok bool) {
 	if n = len(tok) &^ 15; !cpu.NEON || n == 0 {
 		return 0, 0, 0, 0, 0, 0, 0, true
@@ -218,6 +237,13 @@ func simdEntStatsNEON(b *byte, n int) (codes, lit, rep, esc, ent, entc int, ok b
 // simdEntAsm runs operations k to n of c, from stream positions cur, with the loops for chunks with entries of book,
 // or with the content cont in place, and returns where they stopped: before an operation that could write at
 // position end or later. It runs none without NEON. See simdExecEnt.
+//
+//lean:trusted
+//lean:requires c != nil && lastOk(st) && counted(c) && valid(c) && padded(c) && booked(book, c) && 0 <= k && k <= n && n <= len(c.tok) && at(c, k, cur)
+//lean:requires 0 < st[0] && (c.flat ==> simdMaxLen <= st[0]) && len(cont) <= st[0] && st[0] <= len(cont)+len(dst) && 0 <= st[1] && st[1]+readTo(c, n)-readTo(c, k)+simdPad <= len(lits)
+//lean:requires st[3] == 0 && simdPad <= len(dst) && 0 <= end && (end <= len(cont)+len(dst) || end == simdUnlimited && within(c, st, k, n, cont, dst))
+//lean:ensures len(dst) == len(old(dst)) && same(cont, old(cont)) && same(lits, old(lits)) && kept(c, old(c)) && keptBook(book, old(book)) && k <= result && result <= n
+//lean:ensures four(st) && (st[3] == 0 ==> lastOk(st) && movedEnt(st, old(st), c, k, result) && st[0] <= len(cont)+len(dst) && (end == simdUnlimited ==> result == n || result == k && movedEnt(st, old(st), c, k, k)))
 func simdEntAsm(dst, cont, lits []byte, c *simdChunk, book *dictPhrases, k, n int, cur [4]int, end int, st *[4]int) int {
 	if !cpu.NEON || k >= n {
 		return k

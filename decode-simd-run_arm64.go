@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//go:build arm64 && !appengine && !noasm && gc && !purego
+//go:build arm64 && !appengine && !noasm && gc && !purego && !lean
 
 package minlz
 
