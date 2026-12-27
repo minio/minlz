@@ -40,7 +40,8 @@ jobs:
 
     - name: Install Lean
       run: &lean |
-        curl -sSfL https://raw.githubusercontent.com/leanprover/elan/v4.5.0/elan-init.sh | sh -s -- -y --default-toolchain none
+        curl -sSfL --retry 8 --retry-all-errors -o "$RUNNER_TEMP/elan-init.sh" https://raw.githubusercontent.com/leanprover/elan/v4.5.0/elan-init.sh
+        sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
         echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
     - name: Build
