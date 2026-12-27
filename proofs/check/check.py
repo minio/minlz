@@ -7,6 +7,7 @@
   2. Every assembly function in the module is proved, or named in check/unproved.txt.
   3. Lean's kernel takes the theorems as proofs of what Statements.lean has in full. Lean accepts every proof, from Lean's three standard axioms and,
      for Go code, the contracts of the functions marked //lean:trusted that it names, and so does leanchecker, which gives each one to Lean's kernel again.
+     Each other contract that somebody wrote for a Go function has a theorem.
   4. The proved listings are, instruction by instruction, the machine code that Go links.
   5. The tables that the code reads hold what the theorems assume.
 
@@ -142,6 +143,35 @@ roots = {json.dumps(['Minlz.TCB.HuffmanTree','Minlz.Huffman.Tree','Minlz.Huffman
 leanOptions = {{ Elab.async = false }}
 ''')
 print('models: up to date with the Go code')
+# The lines for go2lean that the code has. go2lean takes a mistyped one, such as `// lean:requires`, for a comment and says nothing: then a contract that is trusted has a condition less.
+# Those for concurrent programs, such as system and always, make no contract that proves_contracts would find.
+KINDS='requires|ensures|on_panic|trusted|def|invariant|decreases|import|same_pointers'
+MEANT=re.compile(rf'(?i)\blean\s*:|(?://|/\*)\s*(?:lean\s+|\w+\s*:\s*)(?:{KINDS}|system|always)\b')
+def contracts(arch):
+    """The functions that have a contract in their comment, but for those whose contract is trusted. go2lean writes one for each other function too, which says only that it ends without a panic."""
+    r=set()
+    # What go2lean reads. A contract in another file says nothing, even if a function of that name has a theorem.
+    read={os.path.realpath(x) for x in subprocess.run(['go','list','-tags=lean','-f','{{$d:=.Dir}}{{range .GoFiles}}{{$d}}/{{.}}\n{{end}}','./...'],cwd='..',env=dict(os.environ,GOOS='linux',GOARCH=arch,CGO_ENABLED='0'),check=True,stdout=subprocess.PIPE,text=True).stdout.split('\n') if x}
+    for p,ds,fs in os.walk('..'):
+        ds[:]=[d for d in ds if d not in('testdata','_generate','proofs') and d[0]!='.']
+        for f in fs:
+            if not f.endswith('.go') or f.endswith(('_test.go',f'_{dict(amd64="arm64",arm64="amd64")[arch]}.go')): continue
+            t=open(os.path.join(p,f)).read(); lean=[l.strip() for l in t.split('\n') if MEANT.search(l)]; n=len(re.findall(r'^\s*//lean:(?:requires|ensures|on_panic)\b',t,re.M))
+            for l in lean:
+                if not re.match(rf'//lean:(?:{KINDS})\b',l): die('go2lean may not read this line as it is meant, or check.py does not know its kind:',os.path.join(p,f),l)
+            if lean and os.path.realpath(os.path.join(p,f)) not in read: die('a line for go2lean in a file that it does not read:',os.path.join(p,f))
+            for c,ty,name in re.findall(r'^((?://.*\n)+)func (?:\((?:\w+ +)?\*?(\w+)[^()]*\) *)?(\w+)',t,re.M):
+                if k:=len(re.findall(r'^//lean:(?:requires|ensures|on_panic)\b',c,re.M)):
+                    n-=k
+                    if not re.search(r'^//lean:trusted\b',c,re.M): r.add('.'.join(x for x in(*(['minlz'] if p=='..' else p[3:].split(os.sep)),ty,name) if x))
+            if n: die('a contract that is not in the comment of a function:',os.path.join(p,f))
+    return sorted(r)
+def proves_contracts(arch,mods,cwd='.'):
+    """Every contract that somebody wrote has a theorem in these modules, or is marked as trusted."""
+    names=contracts(arch); open(f'.lake/contracts-{arch}.txt','w').write(''.join(x+'\n' for x in names))
+    r=subprocess.run(['lake','env','lean','--run',os.path.abspath('check/Contracts.lean'),os.path.abspath(f'.lake/contracts-{arch}.txt'),*roots,'--',*mods],cwd=cwd,capture_output=True,text=True)
+    if r.returncode: die(f'contracts of Go code, for {arch}:',(r.stderr or r.stdout)[-4000:])
+    print(f'contracts: {arch} has a theorem for each of the {len(names)} in Go code that are not trusted')
 
 # Lake writes it, and it pins nothing here. Lake refuses one from before the proofs required go2lean.
 if os.path.exists('lake-manifest.json'): os.remove('lake-manifest.json')
@@ -257,6 +287,7 @@ if set(stated)!=about: die('Statements.lean and THEOREMS in check.py have differ
 # The axioms of every other theorem in the compiled modules.
 r=subprocess.run(['lake','env','lean','check/Axioms.lean'],capture_output=True,text=True)
 if r.returncode: die('check/Axioms.lean:',(r.stdout+r.stderr)[:4000])
+proves_contracts('amd64',GO)
 # Every definition of ours that they are made of is in Minlz/TCB.
 open('.lake/theorems.txt','w').write('\n'.join(sorted(about))+'\n')
 r=subprocess.run(['lake','env','lean','check/Trusted.lean'],capture_output=True,text=True)
@@ -271,6 +302,7 @@ if r.returncode or 'declaration uses' in out: die('the proofs do not hold for th
 text=open('check/Statements.lean').read(); syntax=text[text.index('/-- Says what a theorem states'):text.index('/-! ## AMD64')]; go_part=text[text.index('/-! ### What it does -/'):]
 open('.lake/arm64/Statements.lean','w').write(''.join(f'import {m}\n' for m in roots)+syntax+go_part)
 if set(prove('Statements.lean',GO,'.lake/arm64'))!=set(GO_DOES): die('check/Statements.lean, with the Go code that arm64 has, does not have the theorems in GO_DOES')
+proves_contracts('arm64',GO,'.lake/arm64')
 kernel(GO+roots,'.lake/arm64')
 print(f"Go code: the {len(GO_DOES)} theorems about what it does also hold for the files that arm64 has")
 

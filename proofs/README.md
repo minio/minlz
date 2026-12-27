@@ -62,7 +62,7 @@ they are given: not one byte past a buffer.
 - **The functions that pack the table of a search**: `packBitsSSE2` and `packBitsAVX2` for amd64 and `packBitsNEON` for arm64. They turn a table with a byte for each entry, 0 or 255, into
   one with a bit for each.
 - **Go code that calls some of these**, by way of a model of it in Lean that [go2lean](https://github.com/lizthegrey/go2lean), of which `check.py` names the commit, writes. The contract of each function is in the
-  comment that starts with `//lean:`. Each of these is proved, but for those marked `//lean:trusted`, which "What to trust" is about. `check.py` does not notice a new one without a theorem.
+  comment that starts with `//lean:`. Each of these is proved, but for those marked `//lean:trusted`, which "What to trust" is about. `check.py` fails if one has no theorem.
   In the model, go2lean also writes a contract for each function that has none in Go. It says no more than that the function ends without a panic. Most of those have no theorem, and nothing here rests on one that has none.
   - The statements of `buildSearchTable` that make the table of a search without a prefix, and what they call: they give `packBits` what that assumes, and `load64` and `store8`, which do not check their index, stay inside
     their slices.
