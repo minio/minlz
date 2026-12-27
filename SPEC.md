@@ -23,7 +23,7 @@ The spec versioning follows [semantic versioning](https://semver.org/).
   * No non-skippable chunk other than an EOF chunk may follow an EOF chunk before the next stream identifier (4.6).
   * Encoders must always emit the EOF chunk (4.6). A stream without it is not valid, but decoders may accept it.
   * A file may start with an EOF chunk, and a file of 0 bytes is valid (Stream Format, 1).
-  * An index covers the data from its compressed offset 0, a stream identifier, up to the index chunk,
+  * An index covers the data from its compressed offset 0, the start of a stream, up to the index chunk,
     including padding and skippable chunks after the last EOF chunk. CompressedSize is the size of that data if known, and -1 otherwise (4.12, 4.12.1).
 
 # BLOCK FORMAT
@@ -366,10 +366,11 @@ be extended in the future.
 
 ### 4.1. Stream identifier (chunk type 0xff)
 
-The stream identifier is always the first element in the stream.
+The stream identifier is always the first element in the stream,
+except in an empty stream that is only an EOF chunk (4.6).
 It holds "MinLz" in ASCII, a stream info byte, and the extension bytes that the info byte announces (4.1.2):
 six bytes, plus one byte per extension byte.
-This means that a valid MinLZ framed stream without extension bytes always starts with the bytes:
+This means that any other valid MinLZ framed stream without extension bytes always starts with the bytes:
 
     (type) (length)        M    i    n    L    z
     0xff   0x06 0x00 0x00  0x4d 0x69 0x6e 0x4c 0x7a <stream info>
@@ -592,7 +593,8 @@ In fact there is a maximum of 65536 block entries in an index.
 
 The writer can use any method to reduce the number of entries.
 An implicit block start at 0,0 can be assumed.
-Compressed offset 0 is the start of the data the index covers, a stream identifier, where that implicit entry points.
+Compressed offset 0 is the start of the data the index covers, where that implicit entry points.
+A stream starts there: with a stream identifier, or with the EOF chunk of an empty stream (4.6), whose size must be 0 if it has one.
 
 ### Decoding entries:
 
