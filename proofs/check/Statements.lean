@@ -14,6 +14,7 @@ import Minlz.TCB.Dict
 import Minlz.TCB.Encode
 import Minlz.TCB.EncodeAbi
 import Minlz.TCB.EncodePhrases
+import Minlz.TCB.Format.File
 import Minlz.TCB.Go.Calls
 import Minlz.TCB.Go.Simd
 import Minlz.TCB.Go.SimdEncode
@@ -347,6 +348,20 @@ open VG (Mem Addr)
 proved Minlz.ARM64.packBitsNEON_vg : ∀ (v : cpu.State) (dst src : Addr) (n : Nat) (c c' : BitVec 64),
     (packBits 128 dst src n c c').Done cpu (packBitsLay) NEON.code .entry v
 end
+end
+
+/-! ## The format
+What a block and a file can be read as is defined in Minlz/TCB/Format, from the documents of the format. There is one reading at most. -/
+section
+open Minlz.Fmt
+open Minlz.Block (Byte Book)
+/- In a file, a block is without the indicator byte: it also has one type only. -/
+proved Minlz.Fmt.Body.unique : ∀ {dict : Option Dict} {type type' : Nat} {b out out' : List Byte}, Body dict type b out → Body dict type' b out' → type = type' ∧ out = out'
+proved Minlz.Fmt.Block.unique : ∀ {dict : Option Dict} {b out out' : List Byte}, Minlz.Fmt.Block dict b out → Minlz.Fmt.Block dict b out' → out = out'
+proved Minlz.Fmt.File.unique : ∀ {e : Env} {b out out' : List Byte}, File e b out → File e b out' → out = out'
+/- What the decoders of plain blocks are proved to find is that reading, and they find it whenever there is one. -/
+proved Minlz.Fmt.decode_iff : ∀ {book : Option Book} {content : List Byte} {last size : Nat} {src out : List Byte},
+    Minlz.Block.dictDecode book content last size src = some out ↔ Ops book last content src (content ++ out) ∧ out.length = size
 end
 
 /-! ## The Go code

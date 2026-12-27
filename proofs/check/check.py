@@ -122,6 +122,8 @@ GO=['Minlz.Go.'+m for m in('Table','Book',*('Dict.'+x for x in('Tables','Prepare
 # The theorems in Statements.lean about Go code: what it and the assembly assume of each other, and what it does.
 GO_ASM=['minlz.'+t for t in('packBits.contract','phrases.book','words',*(f+'.contract' for f in('simdCountTok','simdCountLL','simdCountOffc','simdCountEsc','simdRunChunk','simdExec','simdExecFlat','simdEntAsm','asmEncoder.callAsm','asmEncoder.callAsmB')))]; GO_DOES=[f'minlz.{f}.correct' for f in('SearchTableConfig.buildThroughBytes','autoTableSize','dictPhraseDir','newPhraseSlots',
   *('dictClass.'+x for x in('insertBytes','masterBytes','prepareBytes')),'dictBBits','dictBTable','parseCopy','dictPhrases.keyTabCopy',*('simdChunk.'+x for x in('run','runChecked','runEnt')),'opsCopy','asmEncoder.parse','asmEncoder.runAsmB')]+[f'internal.pivco.tree.{f}.correct' for f in('unusedCopy','Table.buildCopy','encodeCopy')]
+# Those about the format, of which none is about code.
+FORMAT=['Minlz.Fmt.'+t for t in('Body.unique','Block.unique','File.unique','decode_iff')]
 roots=[m[:-5].replace('/','.') for m in MODELS]
 shutil.copy('lean-toolchain','.lake/arm64/lean-toolchain')
 open('.lake/arm64/lakefile.toml','w').write(f'''name = "arm64"
@@ -250,7 +252,7 @@ def prove(statements,mods,cwd='.'):
     if r.returncode: die('check/Proved.lean:',(r.stderr or r.stdout)[-4000:])
     return proofs_of(r.stdout)
 def proofs_of(out): return re.findall(r'^proved: ([^\s,]+)(?:, given .*)?$',out,re.M)
-stated=prove('check/Statements.lean',modules()); about={f'Minlz.{a.upper()}.{t}' for a,l in THEOREMS.items() for ts,_,_ in l for t in ts.split()}|{*GO_ASM,*GO_DOES}
+stated=prove('check/Statements.lean',modules()); about={f'Minlz.{a.upper()}.{t}' for a,l in THEOREMS.items() for ts,_,_ in l for t in ts.split()}|{*GO_ASM,*GO_DOES,*FORMAT}
 if set(stated)!=about: die('Statements.lean and THEOREMS in check.py have different theorems:',some(set(stated)^about))
 # The axioms of every other theorem in the compiled modules.
 r=subprocess.run(['lake','env','lean','check/Axioms.lean'],capture_output=True,text=True)
@@ -261,7 +263,7 @@ r=subprocess.run(['lake','env','lean','check/Trusted.lean'],capture_output=True,
 if r.returncode: die('check/Trusted.lean:',(r.stdout+r.stderr)[:4000])
 mods=modules()+roots
 kernel(mods)
-print(f'proofs: the {len(stated)} theorems about these functions state what check/Statements.lean has, Lean accepts them, and leanchecker all {len(mods)} modules')
+print(f'proofs: the {len(stated)} theorems about these functions and the format state what check/Statements.lean has, Lean accepts them, and leanchecker all {len(mods)} modules')
 
 # The same for the model of arm64: the statements in Statements.lean from "What it does" on.
 r=subprocess.run(['lake','build'],cwd='.lake/arm64',capture_output=True,text=True); out=r.stdout+r.stderr

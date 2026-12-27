@@ -1,7 +1,7 @@
 # Proofs of the block assembly
 
 These are machine-checked proofs, in [Lean](https://lean-lang.org), that MinLZ's assembly does what the format needs of it, for
-every input and not only those that a test or a fuzzer tries. They are here so that the assembly can be made faster without
+every input and not only those that a test or a fuzzer tries. They also prove that the format gives a block and a file only one reading. They are here so that the assembly can be made faster without
 fear: a change that breaks what is proved fails `check/check.py`. The directory has its own `go.mod` so that `go get` does not
 download it.
 
@@ -76,6 +76,15 @@ they are given: not one byte past a buffer.
   - `parse`, `parseAsm`, `parseDict`, `parseDictB`, `parsePhrases`, `runAsm` and `runAsmB`, which call the encoders of SIMD blocks, and what adds to the streams between two calls: `reset`, `emitLiterals`, `emitCopyLits`, `emitRepeatLits`, `emitEntryLits`, `emitLong`, and what
     `endChunk` does to the counts. Each call gets streams, tables and a buffer for literals that are as the encoder assumes, and Go never panics. With a dictionary, that includes the statements of `dictRun` and `dictBRun` that choose and fill the tables, and with a phrase book, that its tables have as many elements as the encoder reads. This is about memory: that the operations which Go adds decode to the input is not proved.
 
+**The format has one reading.** This is about the format itself and not about code: no block, and no file, can be read in two ways. So two decoders that follow the format give the same output for each file that both accept, if they have the same dictionary for an ID and the file's streams have their end chunks.
+[SPEC.md](../SPEC.md) 4.6 lets a decoder accept a stream without one, and nothing is proved about such a file.
+
+- `Block.unique`: a block has at most one output, for a given dictionary. `Body.unique` says the same of a block in a file, which has no indicator byte, and that it has one type.
+- `File.unique`: a file has at most one output. That covers the chunks of its streams, the dictionaries that it stores, and streams one after the other.
+- `decode_iff`: what the decoders of plain blocks are proved to find is that reading, and they find it whenever there is one.
+
+A definition that allows too little, or somewhat too much, could also have one reading at most. That the definitions say what the format says rests on reading them next to its documents, and on comparing them with Go on blocks and files that were made for it. `check.py` doesn't run that comparison.
+
 How well an encoder compresses is not proved: one that always gives up would satisfy the same statements.
 
 ## Where the proofs stop
@@ -103,6 +112,10 @@ test sets it to false.
 If a loop for SIMD blocks reports an error, nothing is said of what it leaves in `dst`, not even of a dictionary's content at the start of it. The decoders of plain blocks keep that. We found no Go code that uses either after an error.
 
 No theorem says that a whole block, as Go code returns it, decodes to its input. What is proved of the encoders is about each call of the assembly: that the bytes or the values that it writes stand for the input, for a type of block, tables and sizes that Go code has to put into the block as they were.
+
+That a file has one reading says nothing of whether the Go code finds it: `Reader` and `Writer` are not covered. The definitions in `Minlz/TCB/Format` take the checksums and XXH3 as functions that they know nothing of, and a dictionary
+that a stream names by its ID as what the application has for that ID. Every stream has to have an end chunk there, as Go's `Reader` asks for, though [SPEC.md](../SPEC.md) lets a decoder accept a stream without one. A file of 0 bytes has no output there, as in `Reader`; SPEC.md doesn't say what such a file is. What is in an index or a search table is not covered, as a decoder skips those chunks, nor are
+the sidecar of a stream with a dictionary, and streams of Snappy and S2.
 
 Most of the Go code around the assembly is not covered, and of searching, only the functions that make and pack its table are. The Go code reads the header of a block, and writes what the SIMD encoders leave to it.
 Before it runs the operations of a SIMD block without a dictionary it has to call the four counting functions in their order, on streams that do not change afterwards. `opsCopy.correct` proves the order, and `Counted.of`, in
@@ -162,6 +175,8 @@ fails if it finds one of ours anywhere else, but for the listings, the notation 
   it and follows [SPEC_DICT.md](../SPEC_DICT.md) 2.1 and 2.5, and `Minlz/TCB/Simd.lean`, which
   follows [SPEC_SIMD.md](../SPEC_SIMD.md) 4.2 to 4.5. The operations of a SIMD block with a phrase book: `Minlz/TCB/SimdDict.lean`, which follows SPEC_DICT.md 2.4. What the counting functions count: `Minlz/TCB/Count.lean`, which has the tokens of a phrase book from SPEC_DICT.md 2.4. What the steps of a Huffman block mean: `Minlz/TCB/Huffman.lean`, which follows [SPEC_PIVCO.md](../SPEC_PIVCO.md) 3 and 5, and what its encoder has to leave: `Minlz/TCB/HuffmanEncode.lean`. What `histAsm` counts: `Minlz/TCB/Histogram.lean`. What the table of a search holds: `Minlz/TCB/SearchTable.lean`. What an encoder
   must give back: `Encodes`, in `Minlz/TCB/Encode.lean`, `BookEncodes`, in `Minlz/TCB/EncodePhrases.lean`, and `Call.Right`, in `Minlz/TCB/SimdEncode.lean` and, with a phrase book, in `Minlz/TCB/SimdEncodePhrases.lean`.
+- What a block and a file can be read as: the six files of `Minlz/TCB/Format`, which only the theorems about the format need. They are written from the four documents of the format, and each part names its section. `read`, in `Minlz/Format/Read.lean`, is a program that reads a block, and `readFile`, in
+  `ReadFile.lean`, one that reads a file. `read_iff` and `readFile_iff` prove that they find what the definitions allow and nothing else, if each table of a dictionary that comes from outside is one that a decoder can use. So the definitions can be compared with Go code by running these programs. These two theorems are not in `check/Statements.lean`, so `check.py` would not notice if they said less.
 - What a function is given and promises, in the files of `Minlz/TCB` whose names end in `Abi.lean`, and in `Jobs.lean` and `Helpers.lean`: `Given` and `Did` for the plain decoders and encoders with a dictionary, `Pre` and `Done` for those without one and for the loops, encoders and counting functions of
   SIMD blocks, and `Given` and `Leaves` for the Huffman encoder, `packBits` and the six small functions. They assume that the buffers, the arguments and the stack do not overlap, and that the buffers lie where an
   operating system puts them, ending below 2^48. The decoder's `dst` is shorter than 4 GiB, and neither of its buffers starts in
@@ -248,6 +263,7 @@ both architectures. What is specific to an architecture is only that its instruc
 | `Minlz/Simd/Count` | The functions that count. AVX2, AVX-512 and NEON have their own loops. `Sums.lean` has the arithmetic on lanes that they share, and `Record.lean` and `Begin.lean` what those that take a chunk's record do |
 | `Minlz/Simd/Encode` | The encoders of SIMD blocks: one proof for all levels and sizes and both architectures |
 | `Minlz/Huffman` | The Huffman decoder and encoder. What the merges, splits and packed codes are is in `Merge.lean`, `Unpack.lean`, `Part.lean` and `Pack.lean`. The run over all steps of the decoder is in `Steps.lean`, and what its steps read and write in `Merging.lean`, `Vertical.lean` and `Natural.lean`: both architectures share these, and `AMD64` and `ARM64` have the proofs about their code |
+| `Minlz/Format` | That a block and a file have one reading: `Block.lean` and `File.lean` end in these theorems. `Read.lean` and `ReadFile.lean` are programs that read a block and a file, and the other files prove that they find every reading, and `Only.lean` and `OnlyFile.lean` that they find nothing else |
 | `Minlz/Search` | `packBits`: one proof for each of its three listings |
 | `Minlz/Go` | The Go code: `Table.lean` for the table of a search, `Book.lean` for the phrase book, `Dict` for the tables of a dictionary, `Simd` for the chunks of SIMD blocks, `Enc` for the encoders of SIMD blocks, `Huffman` for the tree of a table of codes and the encoder's walk over it, and `Trusted.lean` for the contract of `packBits` |
 | `Minlz/Link.lean`, `LinkBits.lean`, `Bits.lean`, `Cpu.lean` | That the small model is a true picture of a CPU: what the two architectures share |
