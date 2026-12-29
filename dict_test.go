@@ -555,7 +555,7 @@ func testEncodeDict(d *Dict, src []byte) []byte {
 		if s > nextEmit {
 			t.lits(string(buf[nextEmit:s]))
 		}
-		n := 4 + matchLen(buf[c+4:], buf[s+4:])
+		n := 4 + matchLen(buf[s+4:], buf[c+4:])
 		t.copy(s-c, n)
 		s += n
 		nextEmit = s
