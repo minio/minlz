@@ -203,18 +203,18 @@ def kernel(mods,cwd='.',part=None):
             if r.returncode: ex.shutdown(cancel_futures=True); die('leanchecker:' if cwd=='.' else 'leanchecker, for arm64:',m,(r.stdout+r.stderr)[-4000:])
     if part: open(f'.lake/checked-{part}.txt','w').write(''.join(line[m]+'\n' for m in mods))
     if REST: print(f'leanchecker: {len(mods)-len(todo)} of {len(mods)} modules were done with the parts, {len(todo)} now')
-# `check.py build PART` only builds, and runs leanchecker. CI does that for all four parts at once, each on a machine of its own, and then runs `check.py rest` with what they
+# `check.py build PART` only builds, and runs leanchecker. CI does that for all five parts at once, each on a machine of its own, and then runs `check.py rest` with what they
 # have built, which does everything else: see .github/workflows/proofs.yml.
-# A module that no pattern matches is in `other`, but for Listing.lean, which needs those of the other parts. The part `arm64` is what Lean checks again for the Go code that arm64 has.
-PARTS=dict(plain=r'Minlz\.(Encode\.|(AMD64|ARM64)\.Encode(Whole)?$)',simd=r'Minlz\.(Simd\.Encode\.|(AMD64|ARM64)\.SimdEncode(Whole)?$|Go\.Enc\.Calls$)')
+# A module is in the first part whose pattern it matches. One that no pattern matches is in `other`, but for Listing.lean, which needs those of the other parts. The part `arm64` is what Lean checks again for the Go code that arm64 has.
+PARTS=dict(plain=r'Minlz\.(Encode\.|(AMD64|ARM64)\.Encode(Whole)?$)',simd=r'Minlz\.(Simd\.Encode\.|(AMD64|ARM64)\.SimdEncode(Whole)?$|Go\.Enc\.Calls$)',go=r'Minlz\.Go\.')
 REST=sys.argv[1:]==['rest']
 if sys.argv[1:] and not REST:
     part=sys.argv[2:]
     if sys.argv[1]!='build' or part not in([p] for p in(*PARTS,'other','arm64')): die('the only arguments are rest, or build and one of',*PARTS,'other arm64')
     if part==['arm64']: build(cwd='.lake/arm64'); kernel(GO+roots,'.lake/arm64','arm64')
     else:
-        mods=[m for m in modules() if m!='Minlz.Listing' and part==([p for p,x in PARTS.items() if re.match(x,m)] or ['other'])]
-        build(*mods); kernel(mods+(roots if part==['other'] else []),part=part[0])
+        mods=[m for m in modules() if m!='Minlz.Listing' and part[0]==next((p for p,x in PARTS.items() if re.match(x,m)),'other')]
+        build(*mods); kernel(mods+(roots if part==['go'] else []),part=part[0])
     print('built and checked with leanchecker:',*part); sys.exit()
 
 # The proved functions, by the theorem or theorems in Statements.lean that are about them, with the size of the frame that Go adds.

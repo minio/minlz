@@ -11,13 +11,13 @@ on:
 permissions: read-all
 
 jobs:
-  # Lean checks the proofs in four parts at once, as all of them take over an hour on one machine. check.py says what is in each. What has not changed since the last run is not built again, but leanchecker
+  # Lean checks the proofs in five parts at once, as all of them take over an hour on one machine. check.py says what is in each. What has not changed since the last run is not built again, but leanchecker
   # goes through all of it each time.
   build:
     strategy:
       fail-fast: false
       matrix:
-        part: [ plain, simd, other, arm64 ]
+        part: [ plain, simd, go, other, arm64 ]
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -87,6 +87,13 @@ jobs:
         path: proofs/.lake
         key: proofs-simd-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: proofs-simd-${{ github.run_id }}-
+
+    - name: Get the part go
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: proofs/.lake
+        key: proofs-go-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: proofs-go-${{ github.run_id }}-
 
     - name: Get the part other
       uses: actions/cache/restore@v6.1.0
