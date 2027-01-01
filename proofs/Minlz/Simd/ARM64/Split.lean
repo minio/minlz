@@ -66,6 +66,7 @@ theorem split_ok (E : Run.Env W m0 A L C n k0) (H : A.Has m0 c) (T : Tabs W m0) 
     generalize ht : (c.tok i).toNat = t at *
     have next : ∀ s, Fx W A C k0 p s → Hd (upto c k0) s → Ptrs A s → Tl c p k0 i s → s.m = m0 → Asm.Run (code true f d) W Q (code true f d .splitnext) s := by
       intro s X Y P R hm
+      clear lc mc -- `omega` would go through their cases each time.
       have x8 := X.g3; have r6 := R.g2
       show Asm.Run (code true f d) _ _ [.i (.cmp .q (.g 2) (.r (.g 3))), .jcc .gt .splitloop, .jmp .splitdone] s
       x1; xj h1
@@ -74,6 +75,7 @@ theorem split_ok (E : Run.Env W m0 A L C n k0) (H : A.Has m0 c) (T : Tabs W m0) 
     have off : ∀ s, Fx W A C k0 p s → Hd (upto c k0) s → Ptrs A s → s.r15 = t → s.r8 = i → s.bx = (upto c i).ll → s.g 0 = (upto c (i + 1)).sym → s.di = (upto c i).esc →
         s.r12 = (upto c (i + 1)).bit → s.g 2 + (upto c k0).len = (upto c i).len + p.len → s.m = m0 → Asm.Run (code true f d) W Q (code true f d .splitoff) s := by
       intro s X Y P r15 r1 r2 r3 r4 r5 r6 hm
+      clear lc mc
       have g4 := P.g4; have si := X.si
       show Asm.Run (code true f d) _ _ (.jcc (.odd .r15) .splitnext :: .i (.sub (.g 0) (.g 0) (.i 1)) :: .i (.ld 1 .t1 ⟨(.g 4), some (.g 0), 0, 0, .x1⟩) :: .i (.ld 8 .t1 ⟨.si, some .t1, 0, 0, .x8⟩) ::
         .i (.bfx .t1 .t1 32 8) :: .i (.sub .r12 .r12 (.r .t1)) :: [.jmp .splitnext]) s
@@ -94,6 +96,7 @@ theorem split_ok (E : Run.Env W m0 A L C n k0) (H : A.Has m0 c) (T : Tabs W m0) 
     have lit : ∀ s, Fx W A C k0 p s → Hd (upto c k0) s → Ptrs A s → s.r15 = t → s.r8 = i → s.bx = (upto c (i + 1)).ll → s.g 0 = (upto c (i + 1)).sym → s.di = (litLen c t (upto c i)).2 →
         s.r12 = (upto c (i + 1)).bit → s.g 2 + (upto c k0).len = (upto c i).len + (litLen c t (upto c i)).1 + p.len → s.m = m0 → Asm.Run (code true f d) W Q (code true f d .splitlit) s := by
       intro s X Y P r15 r1 r2 r3 r4 r5 r6 hm
+      clear mc
       have r13 := P.r13; have r14 := P.r14
       have le1 : (litLen c t (upto c i)).2 ≤ (upto c (i + 1)).esc := e3 ▸ length_le ..
       show Asm.Run (code true f d) _ _ (.jcc (.bit false 1 .r15) .splitoff :: .i (.sub .bx .bx (.i 1)) :: .i (.ld 1 .t1 ⟨.r13, some .bx, 0, 0, .x1⟩) :: .i (.sub (.g 2) (.g 2) (.r .t1)) :: .i (.cmp .q .t1 (.i 33)) ::
@@ -113,6 +116,7 @@ theorem split_ok (E : Run.Env W m0 A L C n k0) (H : A.Has m0 c) (T : Tabs W m0) 
         xq (by exact E.esc _ _ (by omega) (by omega)), at_byte hm (show s.r14 + (s.di - 1) = A.esc + (upto c i).esc by omega) (H.esc _)
         x1
         exact .jmp (off _ ⟨X.f2, X.si, X.dx, X.r10, X.cx, X.r11, X.g1, X.g3⟩ ⟨Y.f3, Y.f0, Y.f1, Y.f4⟩ ⟨P.r13, P.r14, P.g4⟩ r15 r1 (by dsimp only; omega) r3 (by dsimp only; omega) r5 (by dsimp only; simp; omega) hm)
+    clear lc
     x1
     xq (by exact E.tok _ _ (by omega) (by omega)), at_byte hm (show s.dx + (s.r8 - 1) = A.tok + i by omega) (H.tok _)
     rw [ht]

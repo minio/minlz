@@ -169,7 +169,8 @@ theorem ent_first32 {F' : Pos} (E : Env W A N F) (C : Cont W rel cl ct B) (S : S
       x1; xj h
       · have hc : D - r < cl ∧ cl - 1 - (D - r) < t / 4 := by omega
         refine cross _ O K ⟨ax, cx, dx, bx, si, di, r8, r9, r10.trans hD.symm, r11, rt, kp⟩ h12 h13 hc.1 ?_ (by dsimp only; omega) ?_ hc.2 <;>
-        · rcases h14' with ⟨_, y, z⟩ | ⟨y, _⟩
+        each_goal
+          rcases h14' with ⟨_, y, z⟩ | ⟨y, _⟩
           · first | exact y | exact z
           · omega
       · have nc : ¬ (D - r < cl ∧ cl - 1 - (D - r) < t / 4) := by omega
@@ -190,7 +191,8 @@ theorem ent_first32 {F' : Pos} (E : Env W A N F) (C : Cont W rel cl ct B) (S : S
       x1; xj h
       · have hc : D - r < cl ∧ cl - 1 - (D - r) < t / 4 := by omega
         refine cross _ O K ⟨ax, cx, dx, bx, si, di, r8, r9, r10.trans hD.symm, r11, rt, kp⟩ (by dsimp only; omega) h13 hc.1 ?_ (by dsimp only; omega) ?_ hc.2 <;>
-        · rcases h14' with ⟨_, y, z⟩ | ⟨y, _⟩
+        each_goal
+          rcases h14' with ⟨_, y, z⟩ | ⟨y, _⟩
           · first | exact y | exact z
           · omega
       have nc : ¬ (D - r < cl ∧ cl - 1 - (D - r) < t / 4) := by omega

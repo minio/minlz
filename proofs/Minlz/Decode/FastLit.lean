@@ -27,7 +27,8 @@ theorem fast_litcopy_done_ok (k : FastOk dc a W M N) (g : GoL dc W M last n r ou
   have I : ∀ u : St, Same [.ax, .cx, .r9, .f0, .f1, .f2, .f3] s u → u.m = s'.m → u.r8 = s.r8 + n → u.si = s.si + n → u.di = s.di + n →
       Inv dc W M last (r.drop n) (out ++ r.take n) u := fun u e hm h1 h2 h3 => g.inv.lits k.bufs hn (by omega) c e hm h1 h2 h3
   cases a <;>
-  · ud; xs; xj h
+  each_goal
+    ud; xs; xj h
     · exact k.stop' (I _ (by exact ⟨ax, cx, r9, fr⟩) (by exact rfl) (by om) (by om) (by om))
     · have I' := I { s' with r8 := s'.r8 + s'.r12, si := s'.si + s'.r12, di := s'.di + s'.r12 } ⟨ax, cx, r9, fr⟩ rfl (by om) (by om) (by om)
       obtain ⟨b, r', hb, ld⟩ := I'.tag k.bufs fun q => by have := congrArg List.length q; simp only [List.length_drop, List.length_nil] at this; omega
@@ -63,7 +64,8 @@ theorem fast_lit_0_ok (k : FastOk dc a W M N) (h : Inv dc W M last (t :: r) out 
       by omega, by omega, q1, q2⟩
   obtain ⟨⟨kt, kb, kr⟩, ent, fr, cont, cend⟩ := dc
   cases a <;> cases kb <;>
-  · ud; xs; xj c
+  each_goal
+    ud; xs; xj c
     · first
         | exact hr' _ rfl (by omega) (I _ (by same) rfl rfl h9) ⟨f1, f2⟩ h2 (by om)
         | (rw [hp rfl (by omega) (by omega)]
@@ -92,7 +94,8 @@ theorem fast_lit_long (k : FastOk dc a W M N) (g : GoL dc W M last n r out s) (h
   have := g.r12; have := g.inv.si; have := g.inv.r8; have := g.has; have := g.fits; have := k.bufs.hi
   have g' : ∀ z c l, GoL dc W M last n r out { s with zf := z, cf := c, lf := l } := fun _ _ _ => ⟨g.inv.same (by same) rfl, ⟨g.f.dx, g.f.bx⟩, g.r12, g.n0, g.has, g.fits⟩
   cases a <;>
-  · ud; xs; xj c4
+  each_goal
+    ud; xs; xj c4
     · have g := g' (some (decide (s.r12 = 32))) (some (decide (s.r12 < 32))) none
       exact fast_lit_longer_copy_memmove_move_17through32 _ (g.cp k.bufs _ (by om) (by om) (by om)) (by om) (by om)
         fun t e c => fast_litcopy_done_ok k g hr e (by rw [← g.r12]; exact c)
@@ -108,7 +111,8 @@ theorem fast_litcopy_long_ok (k : FastOk dc a W M N) (h : Inv dc W M last r out 
   facts; have f1 := f.dx; have f2 := f.bx
   refine ⟨fun h3 => ?_, fun h3 => ?_⟩
   · cases a <;>
-    · ud; xs; xj c
+    each_goal
+      ud; xs; xj c
       · exact fast_copy_exec_ok k ⟨h.same (by same) rfl, ⟨f1, f2⟩, by om, by omega, h5, h2, h1⟩ hr
       · omega
   · have g : ∀ u : St, n ≤ r.length → W.lo + out.length + n ≤ W.hi → Same [.ax, .cx, .si, .di, .r8, .r9, .f0, .f1, .f2, .f3] s u → u.m = s.m → u.dx = s.dx → u.bx = s.bx → u.r12 = s.r12 + 30 →

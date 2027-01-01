@@ -109,8 +109,9 @@ theorem asmEncoder.putOffset.correct : asmEncoder.putOffset.spec := by
   all_goals try exact ⟨_, _, rfl⟩
   all_goals unfold lenOffc Slice.size at *
   all_goals first
-    | assumption
+    | with_reducible assumption
     | omega
+    | assumption
     | rfl
     | exact (or8 (by assumption) (by assumption)).1
     | exact (or8 (by assumption) (by assumption)).2
@@ -132,8 +133,9 @@ theorem asmEncoder.putBits.correct : asmEncoder.putBits.spec := by
   all_goals have S := shifts (n := n + d.simdStreams.nacc) (by omega) (by omega)
   all_goals have K := mask (n := d.simdStreams.nacc) (by assumption) (by assumption)
   all_goals first
-    | assumption
+    | with_reducible assumption
     | omega
+    | assumption
     | (rw [bmod_of_range (by omega) (by omega)]; omega)
     | (dsimp only; omega)
     | skip
@@ -161,8 +163,9 @@ macro "enc_conds" : tactic => `(tactic| (
   all_goals try and_intros))
 /-- What `conds` leaves. -/
 macro "enc_done" : tactic => `(tactic| first
-    | assumption
+    | with_reducible assumption
     | omega
+    | assumption
     | trivial
     | exact Nat.two_pow_pos _
     | (rw [bmod_of_range (by omega) (by omega)]; omega)
@@ -247,8 +250,9 @@ macro "enc_count" : tactic => `(tactic| (
   (try simp (disch := omega) only [add_one] at *)
   omega))
 macro "enc_close" : tactic => `(tactic| first
-    | assumption
+    | with_reducible assumption
     | omega
+    | assumption
     | exact options_goal (by assumption) rfl
     | exact (counts.more (by assumption)).1
     | exact .inr trivial
@@ -265,8 +269,9 @@ macro "enc_know" : tactic => `(tactic| (
   repeat (rename counts _ _ => C; have := counts.all C; revert C)
   intros))
 macro "enc_finish" : tactic => `(tactic| first
-    | assumption
+    | with_reducible assumption
     | omega
+    | assumption
     | (simp (disch := omega) only [add_toInt, minus] at *; omega)
     | (constructor <;> simp (disch := omega) only [add_toInt, minus] at * <;> omega)
     | (simp only [counts, options, Slice.size, Int64.reduceToInt, Int64.toInt_zero, Int64.toInt_one] at *; simp (disch := omega) only [add_one, add_toInt, minus] at *; omega)

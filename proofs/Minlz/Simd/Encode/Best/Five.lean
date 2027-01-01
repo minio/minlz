@@ -19,7 +19,8 @@ theorem five_ok (ht : l.top = true) (E : Env W src H (ew l v) (size l v)) (t : S
   have a4 := E.args.2.2.2; have e7 := E.tab
   tops
     dsimp only [ew, size, second] at E M e7 <;>
-    · uc; xs; xi c
+    each_goal
+      uc; xs; xi c
       · exact near' _ (by same) rfl
       xs; xi c1
       · exact near' _ (by same) rfl
@@ -33,7 +34,7 @@ theorem ended_match_ok (ht : l.top = true) (E : Env W src H (ew l v) (size l v))
     (r12 : z.pos ≤ t.r12 ∧ B ≤ t.r12 + 1 ∧ d ≤ t.r12 ∧ t.r12 ≤ src.length) (k : Goes l v a W src H z0 d) :
     Run (code l v a) W (Post l W src H (ew l v) (size l v) z0) (code l v a (if l.book then .closed_copy else .ext_end_copy)) t := by
   have five : ∀ x : St, Same (.ax :: .bx :: .dx :: .cx :: .r8 :: .r9 :: .r10 :: .r12 :: .f1 :: held) t x → x.m = t.m → Run (code l v a) W (Post l W src H (ew l v) (size l v) z0) (code l v a .five) x := fun x x1 x2 =>
-    five_ok ht E x (G.on x (by simp only [Same, St.get, and_true] at x1 ⊢; simp only [x1, and_self]) x2) (by simp only [Same, St.get, and_true] at x1; omega) (by simp only [Same, St.get, and_true] at x1; omega) k
+    five_ok ht E x (G.on x x1.sub x2) (by simp only [Same, St.get, and_true] at x1; omega) (by simp only [Same, St.get, and_true] at x1; omega) k
   have near : ∀ x : St, Same (.ax :: .bx :: .dx :: .cx :: .r8 :: .r9 :: .r10 :: .f1 :: held) t x → x.m = t.m → Run (code l v a) W (Post l W src H (ew l v) (size l v) z0) (code l v a .near) x := fun x x1 x2 =>
     near_ok ht E x (G.on x x1 x2) (by simp only [Same, St.get, and_true] at x1; omega) k
   tops

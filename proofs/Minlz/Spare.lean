@@ -1,4 +1,6 @@
+import Lean.Elab.Tactic.Basic
 import Minlz.Embed
+import Minlz.Omega
 /-! What a routine never writes stays as it was. That needs no proof for each routine: a look at its instructions is enough. -/
 namespace Minlz.Asm
 
@@ -95,6 +97,46 @@ theorem Emb.calls {S L : Type} {sub : S → List (Ln S)} {code : L → List (Ln 
   C.call l hl s (h.spare R.slot hs (s.ren ρ.to) (hs l) fun _ _ => rfl) fun u ⟨p, e⟩ => k u p fun n => by simpa only [get_ren] using e (.g n) rfl
 /-- By a look at each block. -/
 macro "spares" : tactic => `(tactic| (intro l; cases l <;> rfl))
+open Lean Elab Tactic in
+/-- `rfl`, for two terms that only Lean's kernel compares, as `decide +kernel` does. The kernel computes with numbers at once, but only in terms without variables. -/
+elab "kernel_rfl" : tactic => do
+  let g ← getMainGoal
+  let t ← instantiateMVars (← g.getType)
+  if t.hasFVar || t.hasMVar then throwError "kernel_rfl: there are variables in{indentExpr t}"
+  let some (_, x, _) := t.eq? | throwError "kernel_rfl: not an equation"
+  g.assign (← Meta.mkEqRefl x)
+/-- `Same`, for each register. -/
+theorem Same.all {rs : List R} {s t : St} : Same rs s t ↔ ∀ r ∈ rs, t.get r = s.get r := by
+  induction rs with
+  | nil => simp [Same]
+  | cons r rs ih => simp [Same, ih]
+/-! Lists of registers as numbers with a bit for each, as Lean's kernel computes with numbers at once. -/
+def R.ix : R → Nat
+  | .ax => 0 | .bx => 1 | .cx => 2 | .dx => 3 | .si => 4 | .di => 5 | .r8 => 6 | .r9 => 7 | .r10 => 8 | .r11 => 9 | .r12 => 10 | .r13 => 11 | .r14 => 12 | .r15 => 13 | .bp => 14
+  | .t1 => 15 | .t2 => 16 | .f0 => 17 | .f1 => 18 | .f2 => 19 | .f3 => 20 | .f4 => 21 | .g n => 22 + n.val
+def R.of (n : Nat) : R :=
+  if h : 22 ≤ n ∧ n < 48 then .g ⟨n - 22, by omega⟩ else [R.ax, .bx, .cx, .dx, .si, .di, .r8, .r9, .r10, .r11, .r12, .r13, .r14, .r15, .bp, .t1, .t2, .f0, .f1, .f2, .f3, .f4].getD n .ax
+theorem R.of_ix (r : R) : R.of r.ix = r := by
+  cases r with
+  | g n => simp only [R.of, R.ix, show 22 ≤ 22 + n.val ∧ 22 + n.val < 48 by omega, and_self, dite_true, Nat.add_sub_cancel_left]
+  | _ => rfl
+theorem R.ix_inj {r q : R} (h : r.ix = q.ix) : r = q := by rw [← R.of_ix r, h, R.of_ix]
+def R.mask : List R → Nat
+  | [] => 0
+  | r :: rs => 2 ^ r.ix ||| R.mask rs
+theorem R.mask_bit {rs : List R} {r : R} : (R.mask rs).testBit r.ix = true ↔ r ∈ rs := by
+  induction rs with
+  | nil => simp [R.mask]
+  | cons q rs ih =>
+    rw [R.mask, Nat.testBit_or, Bool.or_eq_true, ih, Nat.testBit_two_pow, decide_eq_true_eq, List.mem_cons]
+    exact or_congr ⟨fun h => (R.ix_inj h).symm, fun h => by rw [h]⟩ Iff.rfl
+/-- Some of the registers that are the same. Only their names are looked at, which takes much less time than a `simp` with what each of them has. -/
+theorem Same.sub {rs rs' : List R} {s t : St} (h : Same rs s t) (e : Nat.beq (R.mask rs' ||| R.mask rs) (R.mask rs) = true := by kernel_rfl) : Same rs' s t :=
+  Same.all.mpr fun r hr => Same.all.mp h r (R.mask_bit.mp (by rw [← Nat.eq_of_beq_eq_true e, Nat.testBit_or, R.mask_bit.mpr hr, Bool.true_or]))
+theorem Same.append {rs rs' : List R} {s t : St} (h : Same rs s t) (h' : Same rs' s t) : Same (rs ++ rs') s t :=
+  Same.all.mpr fun r hr => (List.mem_append.mp hr).elim (Same.all.mp h r) (Same.all.mp h' r)
+theorem Same.slots {ρ : R → R} {ns : List (Fin 26)} {s t : St} (h : ∀ n ∈ ns, t.get (ρ (.g n)) = s.get (ρ (.g n))) : Same (ns.map fun n => ρ (.g n)) s t :=
+  Same.all.mpr fun r hr => by obtain ⟨n, hn, rfl⟩ := List.mem_map.mp hr; exact h n hn
 /-- The result's slot is no register. -/
 theorem Same.rt {keep : List R} {s t : St} {n : Nat} : Same keep s { t with rt := n } ↔ Same keep s t := by
   induction keep with

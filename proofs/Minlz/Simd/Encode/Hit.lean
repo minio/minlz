@@ -1,4 +1,4 @@
-import Minlz.Simd.Encode.Weigh
+import Minlz.Simd.Encode.Ended
 /-! What the two fastest levels do with a match that they have found. They have one table, and look for a match right behind another. -/
 namespace Minlz.SimdEnc
 open Minlz.Asm
@@ -18,12 +18,12 @@ theorem copy_ext (hl : l.top = false) (E : Env W src H (ew l v) (size l v)) (t :
     Run (code l v a) W (Post l W src H (ew l v) (size l v) z0) (code l v a (.ext .copy .start)) t := by
   have C := I.core
   refine ext_site (c := .copy) (by cases l <;> trivial) t (C.mm.srcd E) C.ax C.dx le hc fun u p1 p2 p3 p4 p5 p6 p7 => ?_
-  have I' := I.on (u := u) (by simp only [Same, St.get, and_true] at p1 ⊢; simp only [p1, and_self]) (by rw [p2]; exact C.mm)
+  have I' := I.on (u := u) (show Same (.cx :: .r8 :: main) t u from p1).sub (by rw [p2]; exact C.mm)
   simp only [Same, St.get, and_true] at p1
   have j := r.join p6
   have yu : y ≤ u.bx := hy.elim (fun h => by omega) fun h => p7.le r' (by omega) (by cases l <;> first | (cases hl; done) | (dsimp only [gap] <;> omega))
   have go : ∀ x, Same (.bx :: .cx :: .r8 :: .ax :: .dx :: .f1 :: held) u x → x.m = u.m → x.si = W.tlo → Run (code l v a) W (Post l W src H (ew l v) (size l v) z0) (code l v a (.fits .copy .start)) x := fun x x1 x2 x3 => by
-    have I' := I'.on (u := x) (by simp only [Same, St.get, and_true] at x1 ⊢; simp only [x1, and_self]) (by rw [x2]; exact I'.core.mm)
+    have I' := I'.on (u := x) x1.sub (by rw [x2]; exact I'.core.mm)
     simp only [Same, St.get, and_true] at x1
     exact copy_ok E x I' (fun _ => x3) (by omega) (by omega) (by omega) k (by omega) (by
       rw [show x.cx = t.cx by omega, show x.r8 = o by omega, show x.bx = u.bx by omega]; exact j.mt rfl (by omega) (by omega) (by omega) p5)
@@ -41,7 +41,8 @@ theorem hit_fast (hf : l = .fast ∨ l = .pfast) (E : Env W src H (ew l v) (size
   have C := I.core; have M := C.mm; have S := M.srcd E
   core E, C
   rcases hf with rfl | rfl <;> cases v <;> cases a <;> dsimp only [ew, size] at E M <;>
-  · uc; xs
+  each_goal
+    uc; xs
     refine .jmp (copy_ext (y := s.bx + 8) (o := s.bx - s.r9) hl E _ (I.on (by same) M) (by exact tabs) (by om) (by om) (by om) (by om) (by dsimp only; omega) (by dsimp only [cand] <;> omega) (by exact r) (by exact r)
       (.inl (by om)) (by om) (by om) (by om) (by om) (fun hb e => by have := hat hb; dsimp only at e ⊢; omega) k)
 theorem hit_mid (hl : l.top = false) (hf : l ≠ .fast ∧ l ≠ .pfast) (E : Env W src H (ew l v) (size l v)) (s : St) (I : Walk l v W src H z0 z B s) (tabs : s.si = W.tlo) (l1 : z.pos ≤ s.bx) (le : s.bx + 10 ≤ src.length)
@@ -64,13 +65,15 @@ theorem hit_mid (hl : l.top = false) (hf : l ≠ .fast ∧ l ≠ .pfast) (E : En
     cases l <;> first | (cases hl; done) | exact absurd rfl hf.1 | exact absurd rfl hf.2 | skip
     all_goals
       cv v <;> cases a <;> dsimp only [ew, size] at E M' <;>
-      · uc; xs
+      each_goal
+        uc; xs
         refine .jmp (copy_ext (y := s.bx + 3) (o := s.bx - s.r9) hl E _ (I'.on (by same) M') (by om) (by om) (by om) (by om) (by om) (by dsimp only; omega) (by dsimp only [cand] <;> omega)
           (by dsimp only; exact p7.cut (Nat.le_refl _) (by omega)) (by exact p7.cut (Nat.le_refl _) (by omega)) (.inr (by omega)) (by omega) (by omega) (by omega) (by om) (fun hb e => by have := hat hb; dsimp only at e ⊢; omega) k)
   cases l <;> first | (cases hl; done) | exact absurd rfl hf.1 | exact absurd rfl hf.2 | skip
   all_goals
     cv v <;> cases a <;>
-    · uc; xs
+    each_goal
+      uc; xs
       exact .jmp (go _ (by same) rfl rfl rfl (by first | (intro e; cases e; done) | (intro _; rfl)))
 /-- The candidate in `r9` is right: the bytes that a compare looks at are the same. -/
 theorem hit_ok (hl : l.top = false) (E : Env W src H (ew l v) (size l v)) (s : St) (I : Walk l v W src H z0 z B s) (tabs : s.si = W.tlo) (l1 : z.pos ≤ s.bx) (le : s.bx + 10 ≤ src.length)

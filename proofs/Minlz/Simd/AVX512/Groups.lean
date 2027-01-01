@@ -46,7 +46,8 @@ theorem next_ok {R nr g : Nat} {a0 : Nat → Byte} {s : St} (P : Pre b n R nr W 
   simp only [nextI, List.cons_append]
   revert ex go'
   cases dl <;>
-  · intro ex go'
+  each_goal
+    intro ex go'
     z1
     by_cases h : n ≤ 16 * g
     · refine .taken ?_ (ex _ _ _ _ _ _ _ C (G.all P.ok h (by omega)))

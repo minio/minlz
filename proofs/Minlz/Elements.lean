@@ -1,6 +1,7 @@
 import Minlz.Avx512
 import Minlz.Machine
 import Minlz.Tac
+import Minlz.Omega
 /-! What the elements of the results of the AVX-512 instructions are. -/
 namespace Minlz.AMD64
 

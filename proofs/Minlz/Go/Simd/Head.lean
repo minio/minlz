@@ -13,18 +13,19 @@ set_option maxHeartbeats 4000000 in
 theorem simdChunk.head.correct : simdChunk.head.spec := by
   intro c d k
   vcgen [simdChunk.head]
-  all_goals go_norm
-  all_goals go_split_ands
-  all_goals try omega
-  all_goals try with_reducible assumption
-  all_goals try (show ¬ _ = none; rintro rfl; obtain ⟨_, h, _⟩ := ‹minlz.counted none›; cases h; done)
-  all_goals try exact ⟨rfl, by assumption, by assumption, by assumption, by assumption⟩
-  all_goals try (have S := start c; omega)
-  all_goals
-    obtain ⟨⟨g1, g2, g3⟩, ⟨A1, A2, A3⟩, ⟨B1, B2, B3⟩, ⟨C1, C2, C3, C4, C5⟩, ⟨D1, D2, D3, D4⟩, E1, E2, E3⟩ := next (by with_reducible assumption) (by with_reducible assumption) (by with_reducible assumption) (by with_reducible assumption) (by omega) (by with_reducible assumption) (by with_reducible assumption) (Slice.size_lt _) (Slice.size_lt _) (Slice.size_lt _) (Slice.size_lt _)
-    simp only [g1, g2, g3, and1, and2] at *
-    try simp only [show (gi.toInt + 1).bmod (2 ^ 64) = gi.toInt + 1 from bm (by omega) (by omega)] at *
-    try simp only [show (gi.toInt + 1 + 1).bmod (2 ^ 64) = gi.toInt + 1 + 1 from bm (by omega) (by omega)] at *
-    (try simp (disch := omega) only [bm]); omega
+  each_goal
+    all_goals go_norm
+    all_goals go_split_ands
+    all_goals try omega
+    all_goals try with_reducible assumption
+    all_goals try (show ¬ _ = none; rintro rfl; obtain ⟨_, h, _⟩ := ‹minlz.counted none›; cases h; done)
+    all_goals try exact ⟨rfl, by assumption, by assumption, by assumption, by assumption⟩
+    all_goals try (have S := start c; omega)
+    all_goals
+      obtain ⟨⟨g1, g2, g3⟩, ⟨A1, A2, A3⟩, ⟨B1, B2, B3⟩, ⟨C1, C2, C3, C4, C5⟩, ⟨D1, D2, D3, D4⟩, E1, E2, E3⟩ := next (by with_reducible assumption) (by with_reducible assumption) (by with_reducible assumption) (by with_reducible assumption) (by omega) (by with_reducible assumption) (by with_reducible assumption) (Slice.size_lt _) (Slice.size_lt _) (Slice.size_lt _) (Slice.size_lt _)
+      simp only [g1, g2, g3, and1, and2] at *
+      try simp only [show (gi.toInt + 1).bmod (2 ^ 64) = gi.toInt + 1 from bm (by omega) (by omega)] at *
+      try simp only [show (gi.toInt + 1 + 1).bmod (2 ^ 64) = gi.toInt + 1 + 1 from bm (by omega) (by omega)] at *
+      (try simp (disch := omega) only [bm]); omega
 go_spec simdChunk.head.correct
 end minlz

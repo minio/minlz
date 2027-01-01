@@ -16,7 +16,8 @@ theorem lits_copy (E : Env W src v.w N) (h64 : Fits v W src) (k : Next p v a W s
   facts E, H
   have h64' := h64
   cases v <;> cases a <;> dsimp only [V.off, St.get] at o <;> (try dsimp only [V.w, V.top, Fits] at *) <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · refine Lit.at e5 rfl E (by decide) s.r8 _ 16 (by decide) _ (by exact H) (by rn) rfl k1 (by head_fits) (by om) (by omega) (by omega) fun u hu H' cx' _ => ?_
       renamed at hu
       dsimp only at cx'
@@ -49,7 +50,8 @@ theorem nolit_end (E : Env W src v.w N) (h64 : Fits v W src) (k : Next p v a W s
     · rw [show e + t.r8 = s.r8 by omega, h3, Nat.add_comm s.r11]; exact q
   have h64' := h64
   cases v <;> cases a <;> (try dsimp only [V.w, V.top, Fits] at *) <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · refine copy_ok E h64' k _ ⟨by om, by om, by om, by om, by om, look.of (by om)⟩ rfl (by dsimp only [V.off, St.get]; exact f3) (e := s.r8) (last := last) (last' := last') (B := B)
         (by rw [show s.r8 = e by omega]; exact H) (by om) (by om) (by om) (by om) (by om) (by dsimp only; rw [Nat.add_comm s.r11]; exact q) (by omega) (by omega) (by omega) (by om)
     xs; xj c1
@@ -74,7 +76,8 @@ theorem ext_end (E : Env W src v.w N) (h64 : Fits v W src) (k : Next p v a W src
   facts E, H
   have h64' := h64
   cases v <;> cases a <;> (try dsimp only [V.w, V.top, Fits] at *) <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · uc; xs
       refine .jmp (MatchLen.call e3 E (s.dx + 4) (s.si + 4) o (src.length - (s.dx + 4)) _ (by exact H) (by rn) (by rn) (by rn) (by omega) (by omega)
         fun u hu hm q' hq mx _ => ?_)
@@ -97,7 +100,8 @@ theorem candidate (E : Env W src v.w N) (h64 : Fits v W src) (k : Next p v a W s
   facts E, H
   have h64' := h64
   cases v <;> cases a <;> (try dsimp only [V.w, V.top, Fits] at *) <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · exact ext_end E h64' k _ ⟨by om, by om, by om, by om, by om, look.of (by om)⟩ (by om) (X := s.dx + 4) (o := s.dx - s.si) (by exact H) (by om) (by om) (by om) (by om) (by om)
         (by om) (by om) (by om) (by exact q.to rfl rfl (by om)) (by om)
     · refine .jmp (back2 E _ (by exact H) (by om) (by om) (fun h => by first | (cases h; done) | om) (o := s.dx - s.si) (by om) (by om) (by om) (by om)

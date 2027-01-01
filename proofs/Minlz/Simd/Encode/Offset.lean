@@ -1,4 +1,4 @@
-import Minlz.Simd.Encode.Extend
+import Minlz.Simd.Encode.Step
 /-! An offset, as its symbol and raw bits: `Offs`. -/
 namespace Minlz.Asm
 /-- How many zeros there are above the highest one bit. -/
@@ -76,7 +76,8 @@ theorem run (v : Sh) (E : Env W src H w N) (s : St) (M : Mm W src H w N s.m B z)
   cases a with
   | amd64 =>
     cases v <;>
-    · uc; y1; y1; y1; y1; rw [lg]
+    each_goal
+      uc; y1; y1; y1; y1; rw [lg]
       y1; refine Run.shrv' b (by rfl) (by omega) ?_; dsimp only [St.set, St.get, St.fl]; (try gs); rw [hq]
       iterate 4 y1
       refine Run.shlv' b qb (by rfl) (by omega) (by exact hqb) (by omega) ?_; dsimp only [St.set, St.get, St.fl]; try gs
@@ -88,7 +89,8 @@ theorem run (v : Sh) (E : Env W src H w N) (s : St) (M : Mm W src H w N s.m B z)
       exact .jmp (.i trivial (.ret (done _ (by same) (by gm) (by gm) (by gm) (by gm) (by gm))))
   | arm64 =>
     cases v <;>
-    · uc; y1; y1; y1; y1; rw [lz]; y1; y1
+    each_goal
+      uc; y1; y1; y1; y1; rw [lz]; y1; y1
       rw [ite_eq_left (by simp)]
       refine Run.shrv' b (by rfl) (by omega) ?_; dsimp only [St.set, St.get, St.fl]; (try gs); rw [hq]
       first

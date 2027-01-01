@@ -50,7 +50,8 @@ theorem fast_overlap (k : FastOk dc a W M N) (g : Go dc W M off n r out s) (hr :
   have P0 : ∀ e, Ag s.m s.m (spec s.m s.si off) s.si e s.si := fun _ => .start
   have old : ∀ x, x < s.si → s.m x = spec s.m s.si off x := fun x h => (spec_old h).symm
   cases a <;>
-  · ud; xs; xj h1
+  each_goal
+    ud; xs; xj h1
     · ud; xs
       exact .jmp (loop_16 (D := s.si) (off := off) (n := n) _ ⟨o0.1, by omega, by omega, ht, P0 _, Nat.le_refl _, by om, tag⟩
         (by om) (by omega) h11 (kk _ (by same) (by om)))
@@ -189,11 +190,13 @@ theorem fast_copy_cross_ok (k : FastOk dc a W M N) (g : Ask dc W M off n r out s
     have tag : le t.m t.r8 1 = num' 1 r := I.ld k.bufs (w := 1) (k := 0) rfl (by omega)
     have := num'_lt 1 r
     cases a <;>
-    · ud; xs; xj h
+    each_goal
+      ud; xs; xj h
       · exact k.nofetch hr (I.same (by same) rfl) ⟨by om, by om⟩ h (by dsimp only; exact tag) (by om)
       · exact .jmp (k.stop (I.same (by same) rfl))
   cases a <;>
-  · ud; xs; xj h1
+  each_goal
+    ud; xs; xj h1
     · exact g.inv.none_ (cpy_none (.inl (by omega))) rfl
     xs
     exact .jmp (done _ (by omega) rfl rfl (by same) (by ox) (by ox))
@@ -228,7 +231,8 @@ set_option hygiene false in
 /-- A copy without content of its own, on both architectures: the two checks, and `t` for the rest. -/
 macro "alone" t:tacticSeq : tactic => `(tactic|
   (cases a <;>
-   · ud; xs; xj h1
+   each_goal
+     ud; xs; xj h1
      · exact g.inv.none_ (cpy_none (.inr (by have := Dct.no_cont (dc := ⟨⟨kt, kb, false⟩, ent, fr, cont, cend⟩) rfl; omega))) rfl
      xs; xj h2
      · exact g.inv.none_ (cpy_none (.inl (by omega))) rfl
@@ -252,7 +256,8 @@ theorem fast_copy_exec_ok (k : FastOk dc a W M N) (g : Ask dc W M off n r out s)
       run_until (refine exec_ok k ?_ hr; go)
   · conts
     cases a <;>
-    · dsimp only [St.get, lenR, endR] at hlen he
+    each_goal
+      dsimp only [St.get, lenR, endR] at hlen he
       ud; xs; xj h2
       · exact g.inv.none_ (cpy_none (.inl (by omega))) rfl
       checks
@@ -268,7 +273,8 @@ theorem fast_copy_exec_short_ok (k : FastOk dc a W M N) (g : Ask dc W M off n r 
       run_until (refine exec_short_ok k ?_ hr hn'; go)
   · conts
     cases a <;>
-    · dsimp only [St.get, lenR, endR] at hlen he
+    each_goal
+      dsimp only [St.get, lenR, endR] at hlen he
       ud; xs; xj h2
       · exact g.inv.none_ (cpy_none (.inl (by omega))) rfl
       checks
@@ -284,7 +290,8 @@ theorem fast_copy_short_no_ol_ok (k : FastOk dc a W M N) (g : Ask dc W M off n r
       run_until (refine no_ol_ok k ?_ hr hn' ho; go)
   · conts
     cases a <;>
-    · dsimp only [St.get, lenR, endR] at hlen he
+    each_goal
+      dsimp only [St.get, lenR, endR] at hlen he
       ud
       checks
         xs; xj h2
@@ -317,7 +324,8 @@ theorem fast_copy_exec_long_long_ok (k : FastOk dc a W M N) (g : Ask dc W M off 
         | (refine fast_from32 k ?_ hr hn' ho (by om) (by om) (by om); go)
   · conts
     cases a <;>
-    · dsimp only [St.get, lenR, endR] at hlen he
+    each_goal
+      dsimp only [St.get, lenR, endR] at hlen he
       ud
       checks
         xs; xj h2

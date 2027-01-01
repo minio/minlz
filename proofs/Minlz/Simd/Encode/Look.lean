@@ -1,4 +1,5 @@
-import Minlz.Simd.Encode.Book
+import Minlz.Encode.Cost
+import Minlz.Simd.Encode.Fits
 /-! Whether an entry of the phrase book fits at a position. Whether it saves something only decides which way an encoder goes, and both ways are right. -/
 namespace Minlz.SimdEnc
 open Minlz.Asm
@@ -30,25 +31,14 @@ theorem Cost.at {p : P} (h : P.In l p) : Emb (Encode.Cost.code (Cost.sh l p) a) 
 @[reducible] def P.more (l : L) : P → List R
   | .search => if l.top then [.bx, .r12] else [.r8] | .search2 => [.r12] | .copy => if l.top then [.bx, .cx, .r12] else [.bx] | .copy2 => [.bx, .r12] | .post => [.bx] | .none => []
 @[reducible] def looks : List R := [.ax, .dx, .f0, .f1, .f2, .f3, .f4, .g 0, .g 1, .g 2, .g 3, .g 4, .g 5, .g 6, .g 10, .g 12, .g 13, .g 14, .g 15, .g 17, .g 19]
+/-- The slots that the comparison leaves alone. -/
+@[reducible] def kept : Arch → List (Fin 26) | .amd64 => [14, 15, 16, 17, 18, 19] | .arm64 => [12, 14, 15, 16, 17, 18, 19]
 theorem look_same {p : P} (h : P.In l p) {s u : St} (k : Same ((Encode.Phrase.keep (Phrase.sh l p) a).map (Phrase.ren l p a).to) s u)
     (sl : ∀ n, (a = .amd64 → n ≠ 12) → u.get ((Phrase.ren l p a).to (.g n)) = s.get ((Phrase.ren l p a).to (.g n))) : Same (.g 7 :: .g 8 :: .g 16 :: (P.more l p ++ looks)) s u := by
-  have s12 := sl 12; have s14 := sl 14 (by intro _; decide); have s15 := sl 15 (by intro _; decide); have s16 := sl 16 (by intro _; decide); have s17 := sl 17 (by intro _; decide); have s18 := sl 18 (by intro _; decide)
-  have s19 := sl 19 (by intro _; decide)
-  clear sl
-  cases l <;> cases p <;> first
-  | exact h.elim
-  | (cases h; done)
-  | (cases a
-     · clear s12
-       simp only [Same, List.map, List.cons_append, List.nil_append, List.append, P.more, Phrase.ren, Phrase.sh, St.get, and_true, reduceIte, Bool.false_eq_true] at k s14 s15 s16 s17 s18 s19 ⊢; simp only [k, s14, s15, s16, s17, s18, s19, and_self]
-     · replace s12 := s12 (fun e => nomatch e)
-       simp only [Same, List.map, List.cons_append, List.nil_append, List.append, P.more, Phrase.ren, Phrase.sh, St.get, and_true, reduceIte, Bool.false_eq_true] at k s12 s14 s15 s16 s17 s18 s19 ⊢; simp only [k, s12, s14, s15, s16, s17, s18, s19, and_self])
+  have q := k.append (Same.slots (ρ := (Phrase.ren l p a).to) (ns := kept a) fun n hn => sl n fun e => by subst e; rintro rfl; simp [kept] at hn)
+  rcases l with _ | _ | _ | _ | _ | _ | _ | _ | zz | zz <;> cases p <;> first | exact h.elim | (cases h; done) | ((try cases zz) <;> cases a <;> exact q.sub)
 theorem cost_same {p : P} (h : P.In l p) {s u : St} (k : Same ((Encode.Cost.keep (Cost.sh l p) a).map (Cost.ren l p a).to) s u) (sl : Slots (Cost.ren l p a).to s u) :
     Same (P.len l p :: .g 7 :: .g 8 :: .g 16 :: (P.more l p ++ looks)) s u := by
-  have s14 := sl 14; have s15 := sl 15; have s16 := sl 16; have s17 := sl 17; have s18 := sl 18; have s19 := sl 19
-  clear sl
-  cases l <;> cases p <;> first
-  | exact h.elim
-  | (cases h; done)
-  | (cases a <;> (simp only [Same, List.map, List.cons_append, List.nil_append, List.append, P.more, P.len, Cost.ren, Cost.sh, St.get, and_true, reduceIte, Bool.false_eq_true] at k s14 s15 s16 s17 s18 s19 ⊢; simp only [k, s14, s15, s16, s17, s18, s19, and_self]))
+  have q := k.append (Same.slots (ρ := (Cost.ren l p a).to) (ns := [14, 15, 16, 17, 18, 19]) fun n _ => sl n)
+  rcases l with _ | _ | _ | _ | _ | _ | _ | _ | zz | zz <;> cases p <;> first | exact h.elim | (cases h; done) | ((try cases zz) <;> cases a <;> exact q.sub)
 end Minlz.SimdEnc

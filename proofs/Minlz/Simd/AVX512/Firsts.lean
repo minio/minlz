@@ -78,14 +78,16 @@ theorem first_ok (O : Now ρ q F m0 f d cl e p t) (K : Kept q.W m0 s.m) (R : RgS
         rw [code_litback ρ f d cl .many (by decide)]; exact g v Bv
       obtain ⟨Ru, lu, ou, mu, Pu⟩ := B
       cases d <;>
-      · rn
+      each_goal
+        rn
         x1; xj h
         · exact litlongM_ok O.E O.H K n1 (by omega) (by omega) ⟨Ru, lu, ou, mu, Pu⟩ g'
         · exact .jmp (g' _ ⟨Ru, lu, ou, mu, Pu.to (by omega)⟩)
     simp only [firstI, restI, many, ite_true]
     refine st_ok (D' := q.W.lo + p.len) (g := 64) (by ad) (by decide) (by decide) P (by omega) (by omega) (by simp only [wd, ite_true]; omega) (by omega) (fun _ _ => hz) fun m1 P1 => ?_
     cases d <;>
-    · rn
+    each_goal
+      rn
       rw [show 320 + 2 * q.i = q.i * 2 + 320 by omega, ← ix'] at hl
       rw [show 64 + 4 * q.i = q.i * 4 + 64 by omega, ← ix'] at ho
       z1; z1
@@ -101,7 +103,8 @@ theorem first_ok (O : Now ρ q F m0 f d cl e p t) (K : Kept q.W m0 s.m) (R : RgS
     refine st_ok (D' := q.W.lo + p.len) (g := 32) (by ad) (by decide) (by decide) P (by omega) (by omega) (by simp only [wd, Bool.false_eq_true, ite_false]; omega) (by omega) (fun _ _ => hz) fun m1 P1 => ?_
     have mr := mr rfl
     cases d <;>
-    · rn
+    each_goal
+      rn
       rw [show 64 + 4 * q.i = q.i * 4 + 64 by omega, ← ix'] at ho
       rw [← ix'] at hl
       z1; z1
@@ -117,13 +120,15 @@ theorem first_ok (O : Now ρ q F m0 f d cl e p t) (K : Kept q.W m0 s.m) (R : RgS
       · rw [hm, y2 z] at g' n1 n2 n4
         rw [z] at Ru lu
         cases d <;>
-        · rn
+        each_goal
+          rn
           x1; xj h
           · exact litlongF_ok O.E O.H K n1 (by omega) (by omega) ⟨Ru, lu, ou, mu, Pu⟩ g'
           · omega
       · rw [hm, y1 z] at g' n1 n2
         cases d <;>
-        · rn
+        each_goal
+          rn
           x1; xj h
           · omega
           · exact .jmp (g' _ ⟨Ru, lu, ou, mu, Pu.to (by omega)⟩)
@@ -134,7 +139,8 @@ theorem first_ok (O : Now ρ q F m0 f d cl e p t) (K : Kept q.W m0 s.m) (R : RgS
     refine st_ok (D' := q.W.lo + p.len) (g := 32) (by ad) (by decide) (by decide) P (by omega) (by omega) (by simp only [wd, Bool.false_eq_true, ite_false]; omega) (by omega) (fun _ _ => hz) fun m1 P1 => ?_
     have mr := mr rfl
     cases d <;>
-    · rn
+    each_goal
+      rn
       rw [show 64 + 4 * q.i = q.i * 4 + 64 by omega, ← ix'] at ho
       rw [← ix'] at hl
       z1; z1

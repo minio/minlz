@@ -24,7 +24,8 @@ theorem book_low (ht : l.top = false) (bx : s.bx = x) (e : Encode.Ent src W.book
   | (cases hb; done)
   | (cases ht; done)
   | (cv v <;> cases a <;>
-    · uc; ys; xj c
+    each_goal
+      uc; ys; xj c
       · exact (go _ (by same) (by rfl) (by gm) (by gm) (by gm) (by gm)).1
       ys; xj c1
       · exact (go _ (by same) (by rfl) (by gm) (by gm) (by gm) (by gm)).1

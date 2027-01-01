@@ -1,3 +1,4 @@
+import Minlz.Encode.MidBook.Take
 import Minlz.Encode.BetterBook.Match
 /-! The better level with a phrase book: what is written for a repeat. -/
 namespace Minlz.Encode.BetterBook
@@ -18,7 +19,8 @@ theorem repeat_end (c : Ctx p v a W src K N0 N1 d f) (s : St) (R : Reg v f W src
   have := E.big
   facts E, H
   cases v <;> cases a <;> (try dsimp only [Better.V.w, Better.V.top, Better.V.back, Better.V.free, more, rs, St.get] at *) <;>
-  · uc; xs; xj c0
+  each_goal
+    uc; xs; xj c0
     · refine Rep.call e2 E (by decide) (D := s.ax) (n := n) (e := x) (last := last) (B := B) _ rfl (by exact H) (.inr (by omega)) (by rn) (by omega) (by om) (by omega) hl q
         fun u hu H' cx' sl => ?_
       renamed at hu
@@ -42,7 +44,8 @@ theorem repeat_ext (c : Ctx p v a W src K N0 N1 d f) (s : St) (R : Reg v f W src
   facts E, H
   have h64' := c.h64
   cases v <;> cases a <;> (try dsimp only [Better.V.w, Better.V.top, Fits, Better.V.back, Better.V.free, rs, St.get] at *) <;>
-  · uc; xs
+  each_goal
+    uc; xs
     refine .jmp (MatchLen.call e1 E (s.cx + 5) (s.cx + 5 - last) last (src.length - (s.cx + 5)) _ (by exact H) (by rn) (by rn) (by rn) (by omega) (by omega)
       fun u hu hm q' hq _ sl => ?_)
     renamed at hu
@@ -65,7 +68,8 @@ theorem repeat_back (c : Ctx p v a W src K N0 N1 d f) (s : St) (R : Reg v f W sr
   have h64' := c.h64
   obtain ⟨y, hy⟩ : ∃ y, y = v.pad := ⟨_, rfl⟩
   cases v <;> cases a <;> (try dsimp only [Better.V.w, Better.V.top, Fits, Better.V.back, Better.V.free, Better.V.pad, rs, St.get] at *) <;>
-  · uc; xs; xj c0
+  each_goal
+    uc; xs; xj c0
     · uc; xs; xj c1
       · obtain rfl : x = e := by omega
         exact repeat_ext c _ (last := last) ⟨by og, by og, by og, by og, look.of (by om), g1⟩ (B := B) (x := x) hx (by exact H) (by og) (by og) (by og) (by og) (by og) (by exact q) (by og)

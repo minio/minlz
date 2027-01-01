@@ -59,7 +59,8 @@ set_option hygiene false in
 macro "moves" b:ident : tactic => `(tactic|
   (intro W Q s c h1 h2 k
    cases a <;> dsimp only [$b:ident, St.get] at * <;> (repeat' refine Or.elim hC (fun hC => ?_) (fun hC => ?_)) <;> (try exact hC.elim) <;> rw [hC] <;>
-   · have hP := c.start s.m
+   each_goal
+     have hP := c.start s.m
      have rd := c.rds
      obtain ⟨lo, hi, n0, nw, _, off, top⟩ := c
      uc; xm

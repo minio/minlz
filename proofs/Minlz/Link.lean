@@ -1,6 +1,7 @@
 import Minlz.Tac
 import Minlz.Embed
 import Minlz.TCB.Run
+import Minlz.Omega
 /-! What the links to Verified Garbage's two machines share: facts about its memory
 and about `Minlz.Machine`. -/
 namespace Minlz.Asm

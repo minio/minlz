@@ -78,8 +78,9 @@ theorem popCopy.correct : popCopy.spec := by
   all_goals try simp only [Bool.not_eq_true', Bool.not_eq_false'] at *
   all_goals try (have B := placed.frame (by assumption) P h (by assumption) rfl (by assumption); have S := (by assumption : ranked _ rank 0).2.1)
   all_goals first
-    | assumption
+    | with_reducible assumption
     | omega
+    | assumption
     | exact (by assumption : 0 < Int64.toInt _ → ready _ _ _ _ _ _ _ _ _) (by assumption)
     | exact (by assumption : Int64.toInt _ = 0 → placed _ _ _ _ _ _ _) (by assumption)
     | exact (by assumption : placed _ _ _ _ _ _ _).2.1

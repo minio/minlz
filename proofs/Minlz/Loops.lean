@@ -1,4 +1,5 @@
 import Minlz.Tac
+import Minlz.Omega
 /-! Copies of any length, in loops. -/
 namespace Minlz.Asm
 set_option maxHeartbeats 1000000

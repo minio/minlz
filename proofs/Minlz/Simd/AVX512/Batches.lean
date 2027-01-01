@@ -148,7 +148,8 @@ theorem end_ok {C B : Nat} (hst : W.thi = W.tlo + 32) (ap : W.hi ≤ W.tlo ∨ W
     simp only [Nat.mul_zero, Nat.pow_zero, Nat.div_one] at this
     rw [show (256 : Nat) ^ 4 = 2 ^ 32 from rfl, this]; omega
   cases ρ <;> cases d <;>
-  · simp only [endI, Bool.false_eq_true, ite_false, ite_true, List.cons_append, List.nil_append] at a3 ⊢
+  each_goal
+    simp only [endI, Bool.false_eq_true, ite_false, ite_true, List.cons_append, List.nil_append] at a3 ⊢
     x1; rw [a8]
     x1; x1; rw [a3]
     x1; x1

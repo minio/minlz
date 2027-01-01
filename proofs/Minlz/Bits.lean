@@ -1,4 +1,5 @@
 import Minlz.Tac
+import Minlz.Omega
 /-! Where two numbers differ first: the lowest one bit of their `xor`. -/
 namespace Minlz.Asm
 theorem tz_dvd (k v : Nat) : v % 2 ^ tz k v = 0 := by

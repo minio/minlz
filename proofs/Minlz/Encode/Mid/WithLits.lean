@@ -14,7 +14,8 @@ theorem fused2 (E : Env W src v.w N) (k : Next p v a W src N d) (s : St) {last' 
   have := E.big
   facts E, H
   cases v <;> cases a <;> dsimp only [V.off, St.get] at o <;> (try dsimp only [V.w, V.top, Fits] at *) <;>
-  · uc; xc; xj c
+  each_goal
+    uc; xc; xj c
     · refine F.behind E k (by same) (by om) ?_
       refine H.fu E (by decide) (n := s.r11) (o := last) k1 (by omega) (by omega) (by omega) (by omega) near o1 far q
         ⟨.app (by rw [fuB_1]; dsimp only; refine Has.app ?_ ?_ <;> has) ?_, by same_mem⟩ (by om)
@@ -46,5 +47,6 @@ theorem fused3 (E : Env W src v.w N) (k : Next p v a W src N d) (s : St) {last' 
   have := E.big
   facts E, H
   cases v <;> (first | exact absurd rfl hv | skip) <;> cases a <;> dsimp only [V.off, St.get] at o <;> (try dsimp only [V.w, V.top, Fits] at *) <;>
-  · uc; xf hg; replace hg := hg.trans o; far_ends
+  each_goal
+    uc; xf hg; replace hg := hg.trans o; far_ends
 end Minlz.Encode.Mid

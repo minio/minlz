@@ -166,5 +166,12 @@ theorem Run.cset' {Lab} {code : Lab → List (Ln Lab)} {W : World} {Q : St → P
   refine .i (by dsimp only [ok]; rw [h]; exact Option.some_ne_none _) (g _ ?_)
   rw [h]; cases b <;> simp
 macro "ys" : tactic => `(tactic| repeat y1)
-macro "gm" : tactic => `(tactic| first | omega | (dsimp only; done) | (dsimp only; omega) | (dsimp only; gs; done) | (dsimp only; gs; omega) | (gs; done) | (gs; omega))
+/-- Like `ys`, but without a try at each step to show that nothing overflows. For code that subtracts what nothing bounds: that try would take long and fail each time. Without it, more is left to the end of the block, which can take much more memory. -/
+macro "yf" : tactic => `(tactic| repeat
+  (refine Run.i ?_ ?_
+   · first | exact trivial | exact Option.some_ne_none _ | (run_ok; (try gs); nw; omega)
+   run_next
+   (try gs)))
+/-- An equation between registers after some steps. The steps are worked out first: `omega` takes them for unknowns, and can spend long on a goal that it has no chance with. -/
+macro "gm" : tactic => `(tactic| first | ((try dsimp only); (try gs); first | done | omega) | omega)
 end Minlz.Asm

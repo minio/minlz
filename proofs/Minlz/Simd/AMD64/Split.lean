@@ -78,6 +78,7 @@ theorem split_ok (G : Chk κ γ f d e) (E : Run.Env W m0 A L C n k0) (H : A.Has 
     generalize ht : (c.tok i).toNat = t at *
     have next : ∀ s, Fx A C k0 s → (f = true → Sv (upto c k0) s) → Tl W c p k0 i s → s.m = m0 → Asm.Run κ W Q (κ (γ .splitnext)) s := by
       intro s X Y R hm
+      clear lc mc -- `omega` would go through their cases each time.
       have r8 := R.r8; have di := R.di
       blk
       show Asm.Run κ _ _ [.i (.cmp .q .r8 (.r .di)), .jcc .gt (γ .splitloop), .jmp (γ .splitdone)] s
@@ -88,6 +89,7 @@ theorem split_ok (G : Chk κ γ f d e) (E : Run.Env W m0 A L C n k0) (H : A.Has 
         s.r13 = (upto c (i + 1)).bit → s.r8 + (upto c k0).len = (upto c i).len + p.len → s.di = (W.hi - W.lo + 18446744073709551552) % W64 → s.m = m0 →
         Asm.Run κ W Q (κ (γ .splitoff)) s := by
       intro s X Y cx r1 r2 r3 r4 r5 r6 r7 hm
+      clear lc mc
       have ax := X.ax
       blk
       show Asm.Run κ _ _ [.i (.tsti .cx 1), .jcc .ne (γ .splitnext), .i (.dec .q .r11), .i (.ld 8 .bx ⟨.ax, none, 48, 0, .x1⟩), .i (.ld 1 .cx ⟨.bx, some .r11, 0, 0, .x1⟩), .i (.glob .bx 0),
@@ -114,6 +116,7 @@ theorem split_ok (G : Chk κ γ f d e) (E : Run.Env W m0 A L C n k0) (H : A.Has 
         s.r13 = (upto c (i + 1)).bit → s.r8 + (upto c k0).len = (upto c i).len + (litLen c t (upto c i)).1 + p.len → s.di = (W.hi - W.lo + 18446744073709551552) % W64 → s.m = m0 →
         Asm.Run κ W Q (κ (γ .splitlit)) s := by
       intro s X Y cx r1 r2 r3 r4 r5 r6 r7 hm
+      clear mc
       have ax := X.ax
       have le1 : (litLen c t (upto c i)).2 ≤ (upto c (i + 1)).esc := e3 ▸ length_le ..
       blk
@@ -140,6 +143,7 @@ theorem split_ok (G : Chk κ γ f d e) (E : Run.Env W m0 A L C n k0) (H : A.Has 
         xq (by exact E.esc _ _ (by omega) (by omega)), at_byte hm (show A.esc + (s.r12 - 1) = A.esc + (upto c i).esc by omega) (H.esc _)
         x1
         exact .jmp (off _ ⟨X.ax, X.dx, X.r9⟩ (fun x => ⟨(Y x).f0, (Y x).f1, (Y x).f2, (Y x).f3⟩) cx r1 (by dsimp only; omega) r3 (by dsimp only; omega) r5 (by dsimp only; omega) r7 hm)
+    clear lc
     x1
     xq (by exact E.tok _ _ (by omega) (by omega)), at_byte hm (show s.dx + (s.si - 1) = A.tok + i by omega) (H.tok _)
     rw [ht]

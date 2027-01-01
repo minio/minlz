@@ -1,3 +1,4 @@
+import Minlz.Encode.MidBook.Repeat
 import Minlz.Encode.MidBook.Found
 /-! The middle level with a phrase book: the search for a match, a repeat or an entry. -/
 namespace Minlz.Encode.MidBook
@@ -27,7 +28,8 @@ theorem none_ok (E : Env W src v.w N) (k : Own p v a W src K N d f) (s : St) (F 
   obtain ⟨⟨ax, bx, f0, f1, f3, look⟩, f2, H, hB, hd, le, f4, cx⟩ := F
   have := E.small
   cases v <;> cases a <;>
-  · uc; xs
+  each_goal
+    uc; xs
     exact .jmp (k.search _ _ last ⟨⟨ax, bx, f0, f1, f3, look⟩, f2, H.up (by om), ⟨by om, by om, by om⟩, cx⟩ (by om))
 /-- Where the length of the entry is. -/
 @[reducible] def len6 : V → R | .b => .r11 | _ => .r10
@@ -37,7 +39,8 @@ theorem cost6_ok (E : Env W src v.w N) (h64 : Fits v W src) (hf : W.bks = books 
   have ⟨⟨ax, bx, f0, f1, f3, look⟩, f2, H, hB, hd, le, f4, cx⟩ := F
   have := E.small; have := h.six
   cases v <;> cases a <;> dsimp only [no, len6, St.get] at * <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · exact none_ok E (Next.own k hf) _ (F.to (by same) rfl)
     · exact .jmp (take_ok E h64 hf k _ ⟨ax, bx, f0, f1, f3, look⟩ f2 H h (by om) (by om) le.1 le.2 (by om) cx)
 
@@ -50,13 +53,6 @@ def Cands : V → Nat → St → Prop
 /-- The 8 bytes at `dx`, and what the other table has for them. -/
 @[reducible] def data : V → R | .b => .r9 | _ => .r8
 @[reducible] def ptr : V → Arch → R | .b, _ => .r8 | _, .amd64 => .si | _, .arm64 => .g 7
-set_option hygiene false in
-/-- One instruction of a search, with the loads from the table for entries. -/
-macro "xw1" : tactic => `(tactic| first
-  | (refine Run.pld gv.pt ?_ ?_ ?_; sd; od; intro v hv; ds)
-  | (refine Run.clamp 2162685 s.dx (by decide) ?_ ?_ ?_ ?_; od; od; (dsimp only [St.get]; assumption); intro v z c l hv; ds; (try dsimp only [St.get] at hv); clamped s.dx)
-  | xb1)
-macro "xw" : tactic => `(tactic| repeat xw1)
 set_option hygiene false in
 /-- A candidate for `dx` was found by the compare `h`; the block in between looks up what the other table has there. -/
 macro "cand_ok" l:term "," h:ident : tactic => `(tactic|
@@ -80,8 +76,8 @@ macro "entry6" : tactic => `(tactic|
    xw
    refine .jmp ?_
    refine go _ _ (fun G => Phrase.call e3 E _ G.dst hk (x := s.dx) (by rn) rfl (by omega) (by rn)
-     (fun u hu hm => none_ok E (Next.own k hf) u (G.to (hu.sub (by decide)) hm)) fun u hu hm h => Cost.call e4 u fun w hw hm' hn => ?_) (I _ _ (by same) (by exact H) (by om))
-   exact cost6_ok E h64' hf k w ((G.to (hu.sub (by decide)) hm).to (hw.sub (by decide)) hm')
+     (fun u hu hm => none_ok E (Next.own k hf) u (G.to hu.sub hm)) fun u hu hm h => Cost.call e4 u fun w hw hm' hn => ?_) (I _ _ (by same) (by exact H) (by om))
+   exact cost6_ok E h64' hf k w ((G.to hu.sub hm).to hw.sub hm')
      (h.to ((hw.mem (r := .dx) (by decide)).trans (hu.mem (r := .dx) (by decide))) hn (hw.mem (r := len6 _) (by decide)))))
 /-- No repeat: look at what the table has for `dx`, `dx + 1` and `dx + 2`, and then at the entry for `dx`. -/
 theorem no_repeat (E : Env W src v.w N) (hN : W64 ≤ N * 2 ^ p.h0) (h64 : Fits v W src) (hf : W.bks = books K f) (gv : Given v W K N) (k : ∀ f, Next p v a W src K N d f) (s : St)
@@ -105,7 +101,8 @@ theorem no_repeat (E : Env W src v.w N) (hN : W64 ≤ N * 2 ^ p.h0) (h64 : Fits 
     · dsimp only [Fits] at h64; omega
     have hM : max W.s0 1 ≤ s.dx := by omega
     cases a <;> dsimp only [Mid.V.w, Mid.V.top, Fits, data, ptr, Cands, St.get] at * <;>
-    · three
+    each_goal
+      three
       xd s.dx; xj c3
       · cand_ok trivial, c3
       xd s.dx; xj c4
@@ -113,7 +110,8 @@ theorem no_repeat (E : Env W src v.w N) (hN : W64 ≤ N * 2 ^ p.h0) (h64 : Fits 
       entry6
   all_goals
     cases a <;> dsimp only [Mid.V.w, Mid.V.top, Fits, data, ptr, Cands, St.get] at * <;>
-    · try have hb := cs.2.2.2
+    each_goal
+      try have hb := cs.2.2.2
       three
       entry6
 
@@ -125,7 +123,8 @@ theorem search (E : Env W src v.w N) (hN : W64 ≤ N * 2 ^ p.h0) (h64 : Fits v W
   facts E, H
   have h64' := h64
   cases v <;> cases a <;> (try dsimp only [Mid.V.w, Mid.V.top, Fits] at *) <;>
-  · uc; xw; xj c
+  each_goal
+    uc; xw; xj c
     · exact remainder E h64' hp hf _ ⟨ax, bx, f0, f1, f3, look⟩ f2 H cx
     xw; xj c1
     · exact no_repeat E hN h64' hf gv k _ ⟨ax, bx, f0, f1, f3, look⟩ f2 H (by om) (by om) (by om) (by om) ⟨by om, by om⟩ (by dsimp only [Cands]; and_intros <;> first | omega | exact hl)

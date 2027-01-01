@@ -44,7 +44,8 @@ theorem clamp_ok {D L S v : Nat} (R : RgS d (many e) q L D S X s) (hr : r = min 
     simp only [clampI, ite_true]
     generalize hmn : many e = mn at *
     cases d <;> cases mn <;>
-    · rn
+    each_goal
+      rn
       x1; xj h
       · rw [(code_clamp ρ f _ e).2, hmn]
         x1
@@ -94,7 +95,8 @@ theorem litback_ok {X t D L : Nat} (R : RgS d (many e) q p.lit p.len x X s) (lr 
     simp only [litbackI, Bool.and_false, Bool.false_eq_true, ite_false, List.nil_append]
     generalize many e = mn at *
     cases mn <;>
-    · rn
+    each_goal
+      rn
       x1; x1
       exact K _ (R.to (by og) (by og) (fun h => by cases h) rt) or (fun h => by first | (cases h; done) | exact mr (by simp)) rfl
   | true =>

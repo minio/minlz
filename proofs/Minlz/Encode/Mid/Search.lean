@@ -36,7 +36,8 @@ theorem no_repeat (E : Env W src v.w N) (h64 : Fits v W src) (k : Next p v a W s
     · dsimp only [Fits] at h64; omega
     have hM : max W.s0 1 ≤ s.dx := by omega
     cases a <;> dsimp only [V.w, V.top, Fits] at * <;> dsimp only [Cands] at cs <;>
-    · probes
+    each_goal
+      probes
       xd s.dx; xj c3
       · exact candidate E h64' k _ ⟨by om, by om, by om, by om, by om, look.of (by om)⟩ (by om) H (by om) (by om) (by om) (by om) (by om)
           (by four_bytes trivial, c3) (by om) (by om)
@@ -48,7 +49,8 @@ theorem no_repeat (E : Env W src v.w N) (h64 : Fits v W src) (k : Next p v a W s
       exact .jmp (k.search _ _ last ⟨⟨by om, by om, by om, by om, by om, look.of (by om)⟩, by om, H.up (by om), ⟨by om, by om, by om⟩, by om⟩ (by om))
   all_goals
     cases a <;> dsimp only [V.w, V.top, Fits] at * <;> dsimp only [Cands] at cs <;>
-    · probes
+    each_goal
+      probes
       xl
       exact .jmp (k.search _ _ last ⟨⟨by om, by om, by om, by om, by om, look.of (by om)⟩, by om, H.up (by om), ⟨by om, by om, by om⟩, by om⟩ (by om))
 
@@ -61,7 +63,8 @@ theorem repeat_back (E : Env W src v.w N) (h64 : Fits v W src) (k : Next p v a W
   facts E, H
   have h64' := h64
   cases v <;> cases a <;> (try dsimp only [V.w, V.top, Fits] at *) <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · uc; xs; xj c1
       · obtain rfl : s.di = e := by omega
         exact repeat_ext E k _ ⟨by om, by om, by om, by om, by om, look.of (by om)⟩ (last := last) (B := B) (by exact H) (by om) (by om) (by om) (by om) (by om) (by exact q) (by om)
@@ -83,7 +86,8 @@ theorem search (E : Env W src v.w N) (hN : W64 ≤ N * 2 ^ p.h0) (h64 : Fits v W
   facts E, H
   have h64' := h64
   cases v <;> cases a <;> (try dsimp only [V.w, V.top, Fits] at *) <;>
-  · uc; xb; xj c
+  each_goal
+    uc; xb; xj c
     · exact remainder E h64' _ ⟨by om, by om, by om, by om, by om, look.of (by om)⟩ (by om) H (by om)
     xb; xj c1
     · exact no_repeat E h64' k _ ⟨by om, by om, by om, by om, by om, look.of (by om)⟩ (by om) H (by om) (by om) (by om) (by om) ⟨by om, by om⟩ (by dsimp only [Cands]; and_intros <;> first | omega | exact hl)

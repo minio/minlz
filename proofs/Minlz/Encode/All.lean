@@ -1,4 +1,5 @@
 import Minlz.TCB.EncodeAbi
+import Minlz.Encode.Every
 import Minlz.Encode.Fn
 import Minlz.Encode.Fast.Whole
 import Minlz.Encode.Mid.Whole
@@ -29,15 +30,6 @@ theorem betterBook_ok {n p v N0 N1} (T : BetterBook.Tabs p v N0 N1) (hp : p.Flag
   Fn.moved _ _ _ _ s (booked (by exact List.cons_ne_nil _ _) (BetterBook.run p v a (K := K) (E.bks _) T
     (by cases v <;> first | exact ⟨h2, h3, (l1 (by exact Nat.succ_pos _)).log.1⟩ | exact h2) hp rfl
     (.at (W := W) (by cases v <;> exact ⟨bk, pt 0 (by exact Nat.succ_pos _), pt 1 (by exact Nat.lt_succ_self 1)⟩) false) _ x y z (by cases v <;> first | exact ⟨l1 (by exact Nat.succ_pos _), l2 (by exact Nat.lt_succ_self 1), e1, e2⟩ | exact ⟨e1, e2⟩)))
-/-- A property of each of the encoders. -/
-macro "every" t:tactic : tactic => `(tactic|
-  (simp only [encoders, dictOnly, bookOnes, List.forall_mem_cons]
-   first
-   | refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fun _ h => absurd h (List.not_mem_nil)⟩ <;> $t
-   | refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fun _ h => absurd h (List.not_mem_nil)⟩ <;> $t
-   | refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fun _ h => absurd h (List.not_mem_nil)⟩ <;> $t))
-/-- What an encoder's frame is, by computing it. -/
-macro "fine" : tactic => `(tactic| (every exact ⟨by decide, by decide, by decide, by decide⟩))
 theorem encoders_ok : ∀ f ∈ encoders, f.Right := by
   every first
     | exact fast_ok (by decide) ⟨rfl, rfl⟩

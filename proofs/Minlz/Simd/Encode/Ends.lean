@@ -1,3 +1,5 @@
+import Minlz.Simd.Encode.Emits
+import Minlz.Simd.Encode.Tables
 import Minlz.Simd.Encode.ReturnAMD64
 import Minlz.Simd.Encode.ReturnARM64
 /-! The ways to end a call. -/
@@ -33,7 +35,8 @@ theorem done_ok (E : Env W src H w N) (s : St) (C : Core W src H w N B z s) (K :
   core E, C
   have e2 := E.st; have a1 := E.args.1
   cases l <;> cv v <;> cases a <;>
-  · uc; ys
+  each_goal
+    uc; ys
     left (⟨0, 0, 0, 0, 0⟩)
     · exact .inl trivial
     · rfl

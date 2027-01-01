@@ -41,7 +41,8 @@ theorem nolit_end (c : Ctx p v a W src K N0 N1 d f) (s : St) (R : Reg v f W src 
   have L : ∀ t : St, Same [.ax, .bx, .cx, .dx, .r11, .f0, .f1, .f2, .f3, .g 0, .g 1] s t → t.m = s.m → t.di = o → Same [.g 7, .g 8, .g 9, .g 10] s t →
       Run (code p v a) W (Out W src K) (long p v a) t := fun t h m hdi hm => length_ok c t (G t h m hdi) (M.to hm)
   cases v <;> cases a <;> (try dsimp only [Better.V.w, Better.V.top, Better.V.back, Better.V.free, Better.V.head, cand, St.get] at *) <;>
-  · uc
+  each_goal
+    uc
     first
     | (xe1; xe1; exact L _ (by same) rfl (by om) (by same))
     | (xs; xj c0
@@ -64,7 +65,8 @@ theorem ext_end (c : Ctx p v a W src K N0 N1 d f) (s : St) {X : Nat} (F : Cand v
   obtain ⟨r, hr⟩ : ∃ r, s.cx + 4 + r = src.length := ⟨src.length - (s.cx + 4), by omega⟩
   replace q : Rpt src s.cx o (4 + g) := q.to rfl rfl (by omega)
   cases v <;> cases a <;> (try dsimp only [Better.V.w, Better.V.top, Fits, Better.V.back, Better.V.free, Better.V.head, cand, St.get] at *) <;>
-  · uc; xs; xj c0
+  each_goal
+    uc; xs; xj c0
     · uc; xs
       refine .jmp (MatchLen.call e7 E (s.cx + 4) (s.cx - o + 4) o r _ (by exact H) (by rn) (by rn) (by rn) (by omega) (by omega)
         fun u hu hm q' hq mx sl => ?_)
@@ -86,12 +88,13 @@ theorem candidate (c : Ctx p v a W src K N0 N1 d f) (s : St) (F : Cand v f W src
   have E := c.E
   facts E, H
   cases v <;> cases a <;> (try dsimp only [Better.V.w, Better.V.top, Better.V.back, Better.V.free, cand, St.get] at *) <;>
-  · uc; xs; xj c0
+  each_goal
+    uc; xs; xj c0
     · exact ext_end c _ (B := B) (e := e) (last := last) (X := s.cx + 4) (o := o)
         ⟨⟨by og, by og, by og, by og, look.of (by om), g1⟩, by og, by exact H, by og, by og, by og, by og, by og, by dsimp only [cand, St.get]; omega, ho, by exact q, by og, by og, M.to (by same)⟩
     · refine .jmp (back2 E _ (by exact H) (by og) (j := s.cx) rfl (by dsimp only [low, St.get]; first | exact f2 | rfl | omega) (o := o) (by dsimp only [cand, St.get]; omega)
         (by dsimp only [cand, St.get]; omega) ho.1 he (X := s.cx + 4) (by og) (by exact q) fun t hu hm h1 h2 h3 q' => ?_)
-      have M' := M.to (t := t) (Same.trans (by same) (hu.sub (by decide)))
+      have M' := M.to (t := t) (Same.trans (by same) hu.sub)
       simp only [Same, St.get, and_true] at hu
       dsimp only at hm h2
       rw [← hm] at H

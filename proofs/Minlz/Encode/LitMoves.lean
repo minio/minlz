@@ -49,12 +49,14 @@ theorem long {S n w x : Nat} {s t : St} {hs : Bytes} (h : Mid (keep a) W S n s t
   have L16 := @loop16 (code v .arm64) (by cases v <;> rfl)
   cases a <;> dsimp only [base, St.get] at hS <;> subst hS
   · cases v <;>
-    · uc; xs; xj c1
+    each_goal
+      uc; xs; xj c1
       · refine L t.m _ _ c (by om) (c.start t.m) (fun i h1 h2 => by dsimp only at h1 h2; omega) (by om) (by om)
           (by om) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) fun u ⟨e1, e2⟩ c => .ret (h.ends l k e2 c e1)
       · omega
   · cases v <;>
-    · uc; xs
+    each_goal
+      uc; xs
       exact .jmp (L16 t.m _ c (by om) .start (by om) (by om) (by om) (by om) (by om)
         fun u e1 e2 c => .ret (h.ends l k e2 c e1))
 end Lit

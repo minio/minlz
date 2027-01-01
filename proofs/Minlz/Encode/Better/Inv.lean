@@ -71,7 +71,8 @@ theorem remainder {N : Nat} (E : Env W src v.w N) (h64 : Fits v W src) (s : St) 
   have := E.big
   facts E, H
   each <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · uc; xs; xj c1
       · obtain rfl : e = src.length := by omega
         uc; xs
@@ -97,7 +98,8 @@ theorem back1 {N : Nat} (E : Env W src v.w N) (s : St) (H : Blk W src v.w N s.m 
   induction j using Nat.strongRecOn generalizing s with
   | _ j ih =>
   cases v <;> cases a <;> (try dsimp only [V.w, V.top, Fits] at *) <;>
-  · try have si := si rfl
+  each_goal
+    try have si := si rfl
     ext_back s.bx
 /-- The same for a match at `cx`, which is `o` behind its candidate `si`. -/
 theorem back2 {N : Nat} (E : Env W src v.w N) (s : St) (H : Blk W src v.w N s.m B D e last) (dx : s.dx = W.slo) (f2 : s.f2 = e) (bx : a = .amd64 → s.bx = e) {o : Nat}
@@ -109,6 +111,7 @@ theorem back2 {N : Nat} (E : Env W src v.w N) (s : St) (H : Blk W src v.w N s.m 
   induction j using Nat.strongRecOn generalizing s with
   | _ j ih =>
   cases v <;> cases a <;> (try dsimp only [V.w, V.top, Fits] at *) <;>
-  · try have bx := bx rfl
+  each_goal
+    try have bx := bx rfl
     ext_back s.cx
 end Minlz.Encode.Better

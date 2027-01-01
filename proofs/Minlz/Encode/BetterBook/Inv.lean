@@ -67,13 +67,15 @@ theorem remainder (E : Env W src v.w N) (h64 : Fits v W src) (hp : p.Flag) (hf :
     have := H.lo
     unfold Par.Flag at hp
     cases v <;> cases a <;>
-    · uc; xs
+    each_goal
+      uc; xs
       refine .ret (Blk.out E hf H h1 h2 ?_)
       simp only [hp, g, show (2 : Nat) ^ 32 = 4294967296 from rfl]
       exact or_flag (by omega)
   have h64' := h64
   each_v <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · uc; xs; xj c1
       · obtain rfl : e = src.length := by omega
         exact fin _ (by exact g1) (by exact H) (by om) (by om)
@@ -103,7 +105,8 @@ theorem back1 (E : Env W src v.w N) (s : St) (H : Blk W src v.w N s.m B D e last
   induction j using Nat.strongRecOn generalizing s with
   | _ j ih =>
   cases v <;> cases a <;> (try dsimp only [Better.V.w, Better.V.top, rs, rl, rc, St.get] at *) <;>
-  · uc; xe; xj c
+  each_goal
+    uc; xe; xj c
     · exact k _ (by same) rfl (by om) (by om) (by om) (q.to (by om) rfl (by om))
     xe; xj c1
     · exact k _ (by same) rfl (by om) (by om) (by om) (q.to (by om) rfl (by om))
@@ -123,7 +126,8 @@ theorem back2 (E : Env W src v.w N) (s : St) (H : Blk W src v.w N s.m B D e last
   induction j using Nat.strongRecOn generalizing s with
   | _ j ih =>
   cases v <;> cases a <;> (try dsimp only [Better.V.w, Better.V.top, cand, low, St.get] at *) <;>
-  · uc; xe; xj c
+  each_goal
+    uc; xe; xj c
     · exact k _ (by same) rfl (by om) (by om) (by om) (q.to (by om) rfl (by om))
     xe; xj c1
     · exact k _ (by same) rfl (by om) (by om) (by om) (q.to (by om) rfl (by om))

@@ -1,4 +1,5 @@
-import Minlz.Encode.MidBook.Search
+import Minlz.Encode.MidBook.Match
+import Minlz.Encode.MidBook.Cost
 /-! The middle level with a phrase book: right after a copy or an entry. -/
 namespace Minlz.Encode.MidBook
 open Minlz.Asm
@@ -12,7 +13,8 @@ theorem post_copy (E : Env W src v.w N) (h64 : Fits v W src) (k : Own p v a W sr
     Runs p v a W src K .dict_post_copy s := by
   obtain ⟨⟨ax, bx, f0, f1, f3, look⟩, f2, H, hB, hd, n4, hn, le, hl, h17, q, o0, o1, o2, g5, cx⟩ := F
   cases v <;> cases a <;>
-  · uc; xs
+  each_goal
+    uc; xs
     exact .jmp (copy_ok E h64 k _ ⟨ax, bx, f0, f1, g5, look⟩ rfl g5 (e := s.r8) (last' := last) (B := B) (by rw [← he]; exact H) hB hd n4 hn hl q o0 o1 o2 (by om))
 
 /-- The match at `r8`, right behind a copy, has 4 bytes and `r11` more. -/
@@ -33,15 +35,16 @@ theorem nolit2_end (E : Env W src v.w N) (h64 : Fits v W src) (hf : W.bks = book
       by rw [r4, h2, Nat.add_comm s.r11]; exact q, o0, by omega, o2, by omega, by omega⟩
   have go : ∀ {Q : Prop} (t : St), (Hit v f W src N B d t x last o → Q) → Hit v f W src N B d t x last o → Q := fun _ g h => g h
   cases v <;> cases a <;> (try dsimp only [Mid.V.w] at *) <;>
-  · uc; xs; xj c1
+  each_goal
+    uc; xs; xj c1
     · exact copy _ (F _ (by same) rfl (by om) (by om)) hx.symm
     xs
     refine .jmp ?_
     refine go _ (fun G => Phrase.call e12 E _ G.dst hk (x := s.r8) (by rn) rfl (by omega) (by rn)
-      (fun u hu hm => copy u (G.to (hu.sub (by decide)) hm) ((hu.mem (r := .r8) (by decide)).trans hx.symm))
+      (fun u hu hm => copy u (G.to hu.sub hm) ((hu.mem (r := .r8) (by decide)).trans hx.symm))
       fun u hu hm h => Cost.call e13 u fun w hw hm' hn => ?_) (F _ (by same) rfl (by om) (by om))
     have e1 : w.r8 = s.r8 := (hw.mem (r := .r8) (by decide)).trans (hu.mem (r := .r8) (by decide))
-    exact cost_ok (z := true) E h64 hf k copy w ((G.to (hu.sub (by decide)) hm).to (hw.sub (by decide)) hm')
+    exact cost_ok (z := true) E h64 hf k copy w ((G.to hu.sub hm).to hw.sub hm')
       (h.to e1 hn (hw.mem (r := .r12) (by decide))) (by omega)
 
 /-- Such a match, where 4 bytes are known, and `o` is in its slot. -/
@@ -55,7 +58,8 @@ theorem found (E : Env W src v.w N) (h64 : Fits v W src) (hf : W.bks = books K f
   facts E, H
   have h64' := h64
   cases v <;> cases a <;> (try dsimp only [Mid.V.w, Mid.V.top, Fits, cand, St.get] at *) <;>
-  · uc; xs
+  each_goal
+    uc; xs
     refine .jmp (MatchLen.call e11 E (s.r8 + 4) (c0 + 4) (s.r8 - c0) (src.length - (s.r8 + 4)) _ (by exact H) (by rn) (by rn) (by rn) (by omega) (by omega)
       fun u hu hm q' hq _ sl => ?_)
     dsimp only [St.get, rens] at q' hq
@@ -67,7 +71,7 @@ theorem found (E : Env W src v.w N) (h64 : Fits v W src) (hf : W.bks = books K f
     have g5' : u.g 5 = s.g 5 := sl 5
     have g7' : u.g 7 = s.g 7 := sl 7
     have dx := hu.mem (r := .dx) (by decide)
-    have hu := hu.sub (l := [.ax, .bx, .cx, .r8, .f0, .f1, .f2, .f3]) (by decide)
+    have hu := hu.sub (rs' := [.ax, .bx, .cx, .r8, .f0, .f1, .f2, .f3])
     simp only [Same, St.get, and_true] at hu dx
     have r8 : u.r8 = s.r8 := by omega
     exact nolit2_end E h64' hf gv k u ⟨by omega, by omega, by omega, by omega, by omega, look.of ⟨g0, g1⟩⟩ (by omega) (last := last) (B := B) (o := s.r8 - c0)
@@ -99,7 +103,8 @@ theorem cost37_ok (E : Env W src v.w N) (h64 : Fits v W src) (hf : W.bks = books
   have ⟨⟨ax, bx, f0, f1, f3, look⟩, f2, H, hB, hd, dx, l1, h17, cx⟩ := F
   have := E.small; have := h.six
   cases v <;> cases a <;> dsimp only [no, len37, St.get] at * <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · exact Miss.go (Next.own k hf) (F.to (by same) rfl)
     · xs
       exact .jmp (take_ok E h64 hf k _ ⟨ax, bx, f0, f1, f3, look⟩ f2 H h (by om) (by om) (Nat.le_refl _) l1 (by om) cx)
@@ -110,13 +115,14 @@ theorem miss_ok (E : Env W src v.w N) (h64 : Fits v W src) (hf : W.bks = books K
   have := E.small; have := E.len; have ⟨_, _, _⟩ := E.top
   have go : ∀ {Q : Prop} (t : St), (Miss v f W src N B d t last → Q) → Miss v f W src N B d t last → Q := fun _ g h => g h
   cases v <;> cases a <;> (try dsimp only [Mid.V.w] at *) <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · exact Miss.go (Next.own k hf) (F.to (by same) rfl)
     xs
     refine .jmp ?_
     refine go _ (fun G => Phrase.call e14 E _ G.dst hk (x := s.r8) (by rn) rfl (by omega) (by rn)
-      (fun u hu hm => Miss.go (Next.own k hf) (G.to (hu.sub (by decide)) hm)) fun u hu hm h => Cost.call e15 u fun w hw hm' hn => ?_) (F.to (by same) rfl)
-    exact cost37_ok E h64 hf k w ((G.to (hu.sub (by decide)) hm).to (hw.sub (by decide)) hm')
+      (fun u hu hm => Miss.go (Next.own k hf) (G.to hu.sub hm)) fun u hu hm h => Cost.call e15 u fun w hw hm' hn => ?_) (F.to (by same) rfl)
+    exact cost37_ok E h64 hf k w ((G.to hu.sub hm).to hw.sub hm')
       (h.to ((hw.mem (r := .r8) (by decide)).trans (hu.mem (r := .r8) (by decide))) hn (hw.mem (r := len37 _) (by decide)))
 
 set_option hygiene false in
@@ -140,7 +146,8 @@ theorem behind (E : Env W src v.w N) (hN : W64 ≤ N * 2 ^ p.h0) (h64 : Fits v W
     · dsimp only [Fits] at h64; omega
     have hM : max W.s0 1 ≤ s.dx := by omega
     cases a <;> dsimp only [Mid.V.w, Mid.V.top, Fits] at * <;>
-    · uc; xe; xj c
+    each_goal
+      uc; xe; xj c
       · exact remainder E h64' hp hf _ ⟨ax, bx, f0, f1, f3, look⟩ f2 H cx
       xe; rw [show s.bx + s.dx - 2 - W.slo = s.dx - 2 by omega]; xj c1
       · uc; xw; xj c2
@@ -152,7 +159,8 @@ theorem behind (E : Env W src v.w N) (hN : W64 ≤ N * 2 ^ p.h0) (h64 : Fits v W
       · xs; exact .ret (.inl rfl)
   case x =>
     cases a <;> dsimp only [Mid.V.w, Mid.V.top, Fits] at * <;>
-    · uc; xw; xj c
+    each_goal
+      uc; xw; xj c
       · exact remainder E h64' hp hf _ ⟨ax, bx, f0, f1, f3, look⟩ f2 H cx
       xw; rw [show s.bx + s.dx - 2 - W.slo = s.dx - 2 by omega]; xj c1
       · uc; xw; xj c4
@@ -163,7 +171,8 @@ theorem behind (E : Env W src v.w N) (hN : W64 ≤ N * 2 ^ p.h0) (h64 : Fits v W
       · xs; exact .ret (.inl rfl)
   all_goals
     cases a <;> dsimp only [Mid.V.w, Mid.V.top, Fits] at * <;>
-    · uc; xw; xj c
+    each_goal
+      uc; xw; xj c
       · exact remainder E h64' hp hf _ ⟨ax, bx, f0, f1, f3, look⟩ f2 H cx
       xw; rw [show s.bx + s.dx - 2 - W.slo = s.dx - 2 by omega]; xj c1
       · uc; xw; xj c2

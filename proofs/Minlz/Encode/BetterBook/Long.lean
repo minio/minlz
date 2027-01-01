@@ -13,12 +13,14 @@ variable {p : Par} {v : V} {a : Arch} {W : World} {src : Bytes} {N N0 N1 B d e l
 theorem take30 (c : Ctx p v a W src K N0 N1 d f) (s : St) (F : Met v f W src (N0 + N1) B d s e last o) (h : Good src K B d last s.bx (s.get (no a)) s.r12) :
     Runs p v a W src K .dictb5_check_take_30 s := by
   cases v <;> cases a <;> dsimp only [no, St.get] at h <;>
-  · uc; xs
+  each_goal
+    uc; xs
     exact .jmp (best c _ (F.to (by same) rfl) (.inr h))
 theorem cost28 (c : Ctx p v a W src K N0 N1 d f) (s : St) (F : Met v f W src (N0 + N1) B d s e last o) (h : Good src K B d last s.bx (s.get (no a)) s.r12)
     (P : s.g 3 = 0 ∨ Good src K B d last s.bx (s.g 2) (s.g 3)) : Runs p v a W src K .dictb5_cost_28 s := by
   cases v <;> cases a <;>
-  · uc; xs; xj c0
+  each_goal
+    uc; xs; xj c0
     · exact take30 c _ (F.to (by same) rfl) h
     xs; xj c1
     · exact best c _ (F.to (by same) rfl) P
@@ -45,7 +47,8 @@ theorem short (c : Ctx p v a W src K N0 N1 d f) (s : St) (F : Met v f W src (N0 
   have hn : s.g 10 = s.bx → Near B d last s.bx := fun h => h ▸ M.g10
   have go : ∀ {Q : Prop} (t : St), (Met v f W src (N0 + N1) B d t e last o → Q) → Met v f W src (N0 + N1) B d t e last o → Q := fun _ g h => g h
   cases v <;> cases a <;> (try dsimp only [Better.V.w, Better.V.back] at *) <;>
-  · uc; xs; xj c0
+  each_goal
+    uc; xs; xj c0
     · exact best c _ (F.to (by same) rfl) P
     replace h9 := h9 c0; replace hn := hn c0
     xs; xj c1
@@ -53,18 +56,19 @@ theorem short (c : Ctx p v a W src K N0 N1 d f) (s : St) (F : Met v f W src (N0 
     xs
     refine .jmp ?_
     refine go _ (fun G => Phrase.call e10 E _ G.hit.dst hk (x := s.bx) (by rn) rfl (by omega) (by rn)
-      (fun u hu hm => best c u (G.to (hu.sub (by decide)) hm) ?_) fun u hu hm h => Cost.call e11 u fun w hw hm' hn' => ?_) (F.to (by same) rfl)
+      (fun u hu hm => best c u (G.to hu.sub hm) ?_) fun u hu hm h => Cost.call e11 u fun w hw hm' hn' => ?_) (F.to (by same) rfl)
     · have b := hu.mem (r := .bx) (by decide); have g2 := hu.mem (r := .g 2) (by decide); have g3 := hu.mem (r := .g 3) (by decide)
       exact P.imp (fun z => g3.trans z) fun z => z.to b g2 g3
     · have b : w.bx = s.bx := (hw.mem (r := .bx) (by decide)).trans (hu.mem (r := .bx) (by decide))
       have g2 : w.g 2 = s.g 2 := (hw.mem (r := .g 2) (by decide)).trans (hu.mem (r := .g 2) (by decide))
       have g3 : w.g 3 = s.g 3 := (hw.mem (r := .g 3) (by decide)).trans (hu.mem (r := .g 3) (by decide))
-      exact cost28 c w ((G.to (hu.sub (by decide)) hm).to (hw.sub (by decide)) hm') ⟨h.to b hn' (hw.mem (r := .r12) (by decide)), b ▸ hn⟩
+      exact cost28 c w ((G.to hu.sub hm).to hw.sub hm') ⟨h.to b hn' (hw.mem (r := .r12) (by decide)), b ▸ hn⟩
         (P.imp (fun z => g3.trans z) fun z => z.to b g2 g3)
 theorem cost21 (c : Ctx p v a W src K N0 N1 d f) (s : St) (F : Met v f W src (N0 + N1) B d s e last o) (M : Marks B d last s)
     (h : Good src K B d last s.bx (s.get (no1 a)) s.r12) : Runs p v a W src K .dictb5_cost_21 s := by
   cases v <;> cases a <;> dsimp only [no1, St.get] at h <;>
-  · uc; xs
+  each_goal
+    uc; xs
     exact .jmp (short c _ (F.to (by same) rfl) (M.to (by same)) (.inr h))
 /-- The first entry, which the table for the longer hash had: the smallest encoders have this as a part of `match_nolit_end`. -/
 def long (p : Par) : V → Arch → List (Ln Lab)
@@ -79,7 +83,8 @@ theorem length_ok (c : Ctx p v a W src K N0 N1 d f) (s : St) (F : Met v f W src 
   have hn : s.g 8 = s.bx → Near B d last s.bx := fun h => h ▸ h8
   have go : ∀ {Q : Prop} (t : St), (Met v f W src (N0 + N1) B d t e last o → Marks B d last t → Q) → Met v f W src (N0 + N1) B d t e last o → Marks B d last t → Q := fun _ g h => g h
   cases v <;> cases a <;> (try dsimp only [Better.V.w, Better.V.back] at *) <;>
-  · uc; xs; xj c0
+  each_goal
+    uc; xs; xj c0
     · exact short c _ (F.to (by same) rfl) (M.to (by same)) (.inl rfl)
     replace hn := hn c0
     xs; xj c1
@@ -87,9 +92,9 @@ theorem length_ok (c : Ctx p v a W src K N0 N1 d f) (s : St) (F : Met v f W src 
     xs
     refine .jmp ?_
     refine go _ (fun G M' => Phrase.call e8 E _ G.hit.dst hk (x := s.bx) (by rn) rfl (by omega) (by rn)
-      (fun u hu hm => short c u (G.to (hu.sub (by decide)) hm) (M'.to (hu.sub (by decide))) (.inl (hu.mem (r := .g 3) (by decide)))) fun u hu hm h => Cost.call e9 u fun w hw hm' hn' => ?_)
+      (fun u hu hm => short c u (G.to hu.sub hm) (M'.to hu.sub) (.inl (hu.mem (r := .g 3) (by decide)))) fun u hu hm h => Cost.call e9 u fun w hw hm' hn' => ?_)
       (F.to (by same) rfl) (M.to (by same))
     have b : w.bx = s.bx := (hw.mem (r := .bx) (by decide)).trans (hu.mem (r := .bx) (by decide))
-    exact cost21 c w ((G.to (hu.sub (by decide)) hm).to (hw.sub (by decide)) hm') ((M'.to (hu.sub (by decide))).to (hw.sub (by decide)))
+    exact cost21 c w ((G.to hu.sub hm).to hw.sub hm') ((M'.to hu.sub).to hw.sub)
       ⟨h.to b hn' (hw.mem (r := .r12) (by decide)), b ▸ hn⟩
 end Minlz.Encode.BetterBook

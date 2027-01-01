@@ -42,7 +42,8 @@ theorem remain_copy_done_ok (k : ExactOk dc a W M N) (g : GoE dc W M off n r out
   dsimp only [St.get] at *
   have := g.inv.si; have := g.inv.di; have := g.fits; have := k.bufs.hi; have := k.bufs.size; have := g.dx
   cases a <;>
-  · ud; xs
+  each_goal
+    ud; xs
     exact .jmp (copied_e k g hr (by exact ⟨ax, cx, r8, r9, fr⟩) (by om) (by om) (by exact c))
 
 theorem GoE.cp (g : GoE dc W M off n r out s) (k : ExactOk dc a W M N) (h2 : n ≤ off) : Cp W s.si s.bx s.dx s.dx := by
@@ -58,7 +59,8 @@ theorem remain_short (k : ExactOk dc a W M N) (g : GoE dc W M off n r out s) (hr
   have cn := g.cp k ho
   have fin := g.fin k hr ho
   cases a <;>
-  · ud; xs; xj h
+  each_goal
+    ud; xs; xj h
     · exact remain_copy_short_memmove_move_1or2 _ cn (by om) (by om) fin
     xj h
     · exact remain_copy_short_memmove_move_3 _ cn (by om) (by om) fin
@@ -112,7 +114,8 @@ theorem simple_ok {p : Nat} (s : St) (h : OvE W m0 D off n p s) (h0 : 0 < s.dx) 
   | _ j ih =>
   have ⟨o0, lo, hi, top, hP, hD, hl, hb, hs, hk⟩ := h
   cases a <;>
-  · uc; xg (back hk); xj h'
+  each_goal
+    uc; xg (back hk); xj h'
     · refine ih _ ?_ _ ⟨o0, lo, hi, top, hP.to ?_, ?_, ?_, ?_, ?_, hk⟩ ?_ k rfl <;> dsimp only <;> omega
     · first
         | exact .jmp (k _ (by same) (by om) ((hP.to (by omega)).mtd (by omega) (Nat.le_refl _)))

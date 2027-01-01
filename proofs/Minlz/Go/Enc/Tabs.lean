@@ -14,8 +14,9 @@ theorem dictPhrases.tabFor.correct : dictPhrases.tabFor.spec := by
   all_goals try subst_vars
   all_goals have S := slot_count (b := bits) (by omega) (by omega)
   all_goals first
-    | assumption
+    | with_reducible assumption
     | omega
+    | assumption
     | (intro z; obtain ⟨_, q, _⟩ : phrases d.buf d.dir d.count := ‹bookOk (some d)›; rw [z] at q; cases q)
     | (have B : phrases d.buf d.dir d.count := ‹bookOk (some d)›
        rw [‹d.dir = some _›] at B

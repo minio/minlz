@@ -139,7 +139,7 @@ leanOptions = {{ autoImplicit = false, experimental.vcgen = true, experimental.i
 [[lean_lib]]
 name = "Minlz"
 srcDir = "../.."
-roots = {json.dumps(['Minlz.TCB.HuffmanTree','Minlz.Huffman.Tree','Minlz.Huffman.Split']+GO)}
+roots = {json.dumps(['Minlz.Quiet','Minlz.TCB.HuffmanTree','Minlz.Huffman.Tree','Minlz.Huffman.Split']+GO)}
 leanOptions = {{ Elab.async = false }}
 ''')
 print('models: up to date with the Go code')
@@ -205,7 +205,7 @@ def kernel(mods,cwd='.',part=None):
 # `check.py build PART` only builds, and runs leanchecker. CI does that for all four parts at once, each on a machine of its own, and then runs `check.py rest` with what they
 # have built, which does everything else: see .github/workflows/proofs.yml.
 # A module that no pattern matches is in `other`, but for Listing.lean, which needs those of the other parts. The part `arm64` is what Lean checks again for the Go code that arm64 has.
-PARTS=dict(plain=r'Minlz\.(Encode\.|(AMD64|ARM64)\.Encode$)',simd=r'Minlz\.(Simd\.Encode\.|(AMD64|ARM64)\.SimdEncode$|Go\.Enc\.Calls$)')
+PARTS=dict(plain=r'Minlz\.(Encode\.|(AMD64|ARM64)\.Encode(Whole)?$)',simd=r'Minlz\.(Simd\.Encode\.|(AMD64|ARM64)\.SimdEncode(Whole)?$|Go\.Enc\.Calls$)')
 REST=sys.argv[1:]==['rest']
 if sys.argv[1:] and not REST:
     part=sys.argv[2:]

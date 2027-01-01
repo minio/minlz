@@ -66,7 +66,8 @@ theorem litlongF_ok (E : Env q.W q.A q.N F) (H : q.A.Has m0 q.c) (k1 : Kept q.W 
   have ⟨ax, bx, cx, dx, di, ix', si, f4, g0, g2, g3, g4, g5, rt, C, hl, arr, len⟩ := R
   simp only [Bool.false_eq_true, ite_false] at rt
   cases d <;>
-  · rn
+  each_goal
+    rn
     simp only [List.cons_append, List.nil_append]
     x1
     xr (by rw [rt]; exact ge)
@@ -103,7 +104,8 @@ theorem litlongM_ok (E : Env q.W q.A q.N F) (H : q.A.Has m0 q.c) (k1 : Kept q.W 
   · rw [(code_litM ρ f d cl).2]
     have cx := R.cx
     cases f <;> cases d <;>
-    · rn
+    each_goal
+      rn
       refine mv_ok (S := q.A.lit + p.lit + (64 + 64 * j)) (D' := q.W.lo + p.len + (64 + 64 * j)) (g := 64) (by ad) (by ad) (by decide) (by decide) (.inr (.inr (E.lit _ _ (by omega) (by omega)))) P (by omega) (by omega) (by omega) (by omega)
         (fun _ _ => src P (by omega) rfl rfl (by omega)) fun m1 y1 P => ?_
       x1; x1; x1; xj h
@@ -115,7 +117,8 @@ theorem litlongM_ok (E : Env q.W q.A q.N F) (H : q.A.Has m0 q.c) (k1 : Kept q.W 
   rw [(code_litM ρ f d cl).1]
   have dx := R.dx; have di := R.di
   cases f <;> cases d <;>
-  · rn
+  each_goal
+    rn
     xs
     exact .jmp (L ((x - 1) / 64) 0 _ (by omega) (by omega) ⟨⟨R, lr, or, by first | exact mr | (intro h; cases h; done), P⟩, by og, by og, by og⟩)
 end Minlz.Simd.AVX512

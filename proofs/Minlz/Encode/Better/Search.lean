@@ -28,7 +28,8 @@ theorem look_ok (E : Env W src v.w (N0 + N1)) (h64 : Fits v W src) (T : Tabs p v
   have L : le (at' src) (s.dx + s.cx - W.slo) 8 = le (at' src) s.cx 8 := by congr 1; omega
   dsimp only [tmp] at n
   each <;>
-  · uc; xt s.cx; xj c
+  each_goal
+    uc; xt s.cx; xj c
     · exact remainder E h64' _ ⟨by og, by og, by og, by og, look.of (by om)⟩ (by og) H (by og)
     xt1 s.cx; rw [L]
     xt s.cx; xj c1
@@ -71,7 +72,8 @@ theorem search (E : Env W src v.w (N0 + N1)) (h64 : Fits v W src) (T : Tabs p v 
       exact look_ok E h64' T _ ⟨⟨by og, by og, by og, by og, look.of (by om)⟩, by og, H, ⟨by og, by og, by og⟩, by og⟩ k rfl (by og)
   all_goals
     cases a <;> dsimp only [V.w, V.top, Fits, V.back, V.free, lim, stop, St.get] at * <;>
-    · uc; xe; xj c
+    each_goal
+      uc; xe; xj c
       · uc; xe
         exact .jmp (look_ok E h64' T _ ⟨⟨by og, by og, by og, by og, look.of (by om)⟩, by og, H, ⟨by og, by og, by og⟩, by og⟩ k (by og) (by og))
       · xe

@@ -27,7 +27,8 @@ theorem entry_done (E : Env W src v.w N) (k : ∀ f, Next p v a W src K N d f) (
   obtain ⟨ax, bx, f0, f1, f3, look, g1⟩ := R
   have := E.small; have := H.le
   cases v <;> cases a <;>
-  · uc; xs
+  each_goal
+    uc; xs
     refine .jmp (Run.ghost (x := books K true) ((k true).behind _ last ⟨⟨ax, bx, f0, f1, f3, look, rfl⟩, rfl, ?_, ⟨by om, by om⟩, by om⟩ (by om)))
     exact H.up hB
 
@@ -42,7 +43,8 @@ theorem entry_op (E : Env W src v.w N) (h64 : Fits v W src) (hf : W.bks = books 
   have hb := has_book hf
   have h64' := h64
   cases v <;> cases a <;> (try dsimp only [Mid.V.w, Mid.V.top, Fits] at *) <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · uc; xs
       refine .jmp (entry_done (f := f) E k _ ⟨ax, bx, f0, f1, f3, look, g1⟩ ?_ hB hd hl (by om) (by om))
       refine H.en E (by decide) hb (k := 0) (.inl rfl) h ⟨?_, by same_mem⟩ ?_
@@ -64,7 +66,8 @@ theorem entry_lits (E : Env W src v.w N) (h64 : Fits v W src) (hf : W.bks = book
   facts E, H
   have h64' := h64
   cases v <;> cases a <;> (try dsimp only [Mid.V.w, Mid.V.top, Mid.V.head, Fits] at *) <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · obtain rfl : e = s.dx := by omega
       exact entry_op E h64' hf k _ ⟨ax, bx, f0, f1, f3, look⟩ H h hB hd hl (by om)
     · xs
@@ -90,7 +93,8 @@ theorem take_ok (E : Env W src v.w N) (h64 : Fits v W src) (hf : W.bks = books K
   have h' : Ent src K (e + (s.dx - e)) (s.g 2) (s.g 3) := by rw [Nat.add_sub_cancel' he]; exact h
   have h64' := h64
   cases v <;> cases a <;> (try dsimp only [Mid.V.w, Mid.V.top, Fits] at *) <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · uc; xs; xj c1
       · exact entry_lits E h64' hf k _ ⟨ax, bx, f0, f1, f3, look, g1⟩ (by om) (by om) H h hB hd hl h16 (by dsimp only [Mid.V.head]; omega)
       xs; xj c2

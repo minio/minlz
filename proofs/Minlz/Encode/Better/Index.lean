@@ -27,7 +27,8 @@ theorem index1 (E : Env W src v.w (N0 + N1)) (T : Tabs p v N0 N1) (k : Next p v 
   have := E.big
   facts E, H; have := E.tab
   each <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · exact Behind.go (x := x) ⟨⟨by om, by om, by om, by om, look.of (by om)⟩, by om, by exact H, ⟨by om, by om⟩, by om⟩ k (by om)
     xt s.cx
     refine .jmp (ih _ ?_ _ ⟨⟨by om, by om, by om, by om, look.of (by om)⟩, by om, H.up (by om), ⟨by om, by om⟩, by om⟩ (by om) (by om) (by om) (by om) (by om) rfl)
@@ -44,7 +45,8 @@ theorem index2 (E : Env W src v.w (N0 + N1)) (T : Tabs p v N0 N1) (k : Next p v 
   have := E.big
   facts E, H; have := E.tab
   each <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · exact Behind.go (x := x) ⟨⟨by om, by om, by om, by om, look.of (by om)⟩, by om, by exact H, ⟨by om, by om⟩, by om⟩ k (by om)
     xt s.cx
     refine .jmp (ih _ ?_ _ ⟨⟨by om, by om, by om, by om, look.of (by om)⟩, by om, H.up (by om), ⟨by om, by om⟩, by om⟩ (by om) (by om) (by om) (by om) (by om) rfl)
@@ -59,7 +61,8 @@ theorem behind (E : Env W src v.w (N0 + N1)) (h64 : Fits v W src) (T : Tabs p v 
   have := E.big
   facts E, H; have := E.tab
   each <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · exact remainder E h64 _ ⟨by om, by om, by om, by om, look.of (by om)⟩ rfl (by dsimp only; rw [f2]; exact H) (by om)
     xs; xj c1
     · uc; xt s.cx
@@ -74,7 +77,8 @@ theorem behind_repeat (E : Env W src v.w (N0 + N1)) (h64 : Fits v W src) (T : Ta
   have := E.big
   facts E, H; have := E.tab
   each <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · exact remainder E h64 _ ⟨by om, by om, by om, by om, look.of (by om)⟩ rfl (by exact H) (by om)
     xs
     exact .jmp (index1 E T' k (x := s.bx) _ ⟨⟨by om, by om, by om, by om, look.of (by om)⟩, by om, by exact H, ⟨by om, by om⟩, by om⟩ (by om) (by om) (by om) (by om) (by om))

@@ -27,7 +27,8 @@ theorem load_ok {p c a b : R} (R : Regs p c a b) {v : Fin 32} (hp : s.get p = B 
   have mk : ∀ j, j < 64 → (BitVec.ofNat 64 (18446744073709551615 % 2 ^ z)).getLsbD j = decide (64 * i + j < n) := fun j hj => (lo j hj).trans (by rw [decide_eq_decide]; omega)
   simp only [loadI, List.cons_append, List.nil_append]
   rcases R with ⟨rfl, rfl, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩⟩ | ⟨rfl, rfl, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩⟩ <;> dsimp only [St.get] at hp hc <;>
-  · z1; z1; x1
+  each_goal
+    z1; z1; x1
     simp only [holds, Option.some.injEq, decide_eq_true_eq]
     rw [hc, show ∀ x : Nat, (if (n - 64 * i + 9223372036854775808) % W64 < (64 + 9223372036854775808) % W64 then n - 64 * i else x) = if (n - 64 * i + 9223372036854775808) % W64 < (64 + 9223372036854775808) % W64 then n - 64 * i else x from fun _ => rfl,
       slt_min (by omega) (by omega), ← hz]
@@ -83,7 +84,8 @@ theorem loop_ok {p c a b : R} (R : Regs p c a b) {v : Fin 32} {lp : Lab} {rowI :
     fun h u h3 h4 h5 h6 => done (i + 1) u (by omega) (by omega) (same V' h3 h6) (h4.trans tm) (h5.trans trt)
   simp only [nextI, List.cons_append, List.nil_append]
   rcases R with ⟨rfl, rfl, -⟩ | ⟨rfl, rfl, -⟩ <;> dsimp only [St.get] at tp tc <;>
-  · z1; z1
+  each_goal
+    z1; z1
     refine Run.br _ rfl ?_ ?_ <;> intro h <;>
       simp only [Option.map_some, Option.bind_some, Bool.not_eq_true', Bool.not_eq_false', Bool.or_eq_true, Bool.or_eq_false_iff, decide_eq_true_eq, decide_eq_false_iff_not] at h
     · refine go (by omega) _ (by dsimp only [St.get]; omega) (by dsimp only [St.get]; omega) rfl rfl rfl fun r h1 h2 => ?_

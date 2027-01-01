@@ -9,11 +9,12 @@ theorem asmEncoder.putLL.correct : asmEncoder.putLL.spec := by
   · enc_nil [asmEncoder.putLL]
   simp only [asmEncoder.putLL, modify_eq, get_some, bind_assoc, pure_bind]
   vcgen
-  all_goals have R := and_range d.simdStreams.nLL 32767 (by decide)
-  all_goals have Q := and_range d.simdStreams.nEsc 65535 (by decide)
-  all_goals have M : (min ll 1).toInt = min ll.toInt 1 := min_toInt ..
-  enc_conds
-  all_goals try enc_done
+  each_goal
+    all_goals have R := and_range d.simdStreams.nLL 32767 (by decide)
+    all_goals have Q := and_range d.simdStreams.nEsc 65535 (by decide)
+    all_goals have M : (min ll 1).toInt = min ll.toInt 1 := min_toInt ..
+    enc_conds
+    all_goals try enc_done
 go_spec asmEncoder.putLL.correct
 /-- An entry takes as many bits as its number plus 1 has after the first one, 16 at most. -/
 theorem entry_bits {i : Int64} {n : Nat} (n16 : n < 16) (i0 : 0 ≤ i.toInt) (i1 : i.toInt < 65535) (l : ((2 ^ n : Nat) : Int) ≤ i.toInt + 1) (u : i.toInt + 1 < 2 * ((2 ^ n : Nat) : Int)) :
@@ -32,18 +33,19 @@ theorem len8_pow : ∀ i : Nat, i < 256 → 0 < i → 2 ^ ((Bits.len8tab.data[i]
 def oneMore (n : Int64) (x : UInt64) : Prop := ∃ k : Nat, k < 16 ∧ n.toInt = (k : Int) + 1 ∧ 2 ^ k ≤ x.toNat ∧ x.toNat < 2 * 2 ^ k
 theorem len_entry (x : UInt64) : ⦃ 1 ≤ x.toNat ∧ x.toNat < 2 ^ 16 ⦄ Bits.Len x ⦃ fun n => oneMore n x ⦄ := by
   vcgen [Bits.Len, Bits.Len64]
-  all_goals try unfold oneMore
-  all_goals go_norm
-  all_goals have L := fun e : Nat => len8_pow ((e % 256 : Nat) : Int).toNat (by omega)
-  all_goals first
-    | omega
-    | (have P := L (x.toNat / 2 ^ 8) (by omega)
-       generalize (Bits.len8tab.data[((x.toNat / 2 ^ 8 % 256 : Nat) : Int).toNat]!).toNat = t at *
-       refine ⟨8 + (t - 1), by omega, by omega, ?_⟩
-       rw [Nat.pow_add]; omega)
-    | (have P := L x.toNat (by omega)
-       generalize (Bits.len8tab.data[((x.toNat % 256 : Nat) : Int).toNat]!).toNat = t at *
-       exact ⟨t - 1, by omega, by omega, by omega⟩)
+  each_goal
+    all_goals try unfold oneMore
+    all_goals go_norm
+    all_goals have L := fun e : Nat => len8_pow ((e % 256 : Nat) : Int).toNat (by omega)
+    all_goals first
+      | omega
+      | (have P := L (x.toNat / 2 ^ 8) (by omega)
+         generalize (Bits.len8tab.data[((x.toNat / 2 ^ 8 % 256 : Nat) : Int).toNat]!).toNat = t at *
+         refine ⟨8 + (t - 1), by omega, by omega, ?_⟩
+         rw [Nat.pow_add]; omega)
+      | (have P := L x.toNat (by omega)
+         generalize (Bits.len8tab.data[((x.toNat % 256 : Nat) : Int).toNat]!).toNat = t at *
+         exact ⟨t - 1, by omega, by omega, by omega⟩)
 theorem oneMore.first {n : Int64} {x : UInt64} (h : oneMore n x) : ∃ k : Nat, k < 16 ∧ (n - 1).toInt = k ∧ 2 ^ k ≤ x.toNat ∧ x.toNat < 2 * 2 ^ k := by
   obtain ⟨k, k16, e, l, u⟩ := h
   have o : (1 : Int64).toInt = 1 := rfl
@@ -59,15 +61,16 @@ theorem asmEncoder.putEntry.correct : asmEncoder.putEntry.spec := by
   · vcgen [asmEncoder.putEntry, len_entry] <;> simp_all
   simp only [asmEncoder.putEntry, modify_eq, get_some, bind_assoc, pure_bind]
   vcgen [len_entry]
-  all_goals have I := idx_toNat (i := idx) (by omega) (by omega)
-  all_goals have R := and_range d.simdStreams.nTok 32767 (by decide)
-  all_goals try (rename oneMore _ _ => O; obtain ⟨k, k16, B, kl, ku⟩ := O.first)
-  all_goals first
-    | omega
-    | (unfold fits; rw [B, Int.toNat_natCast]; exact entry_bits k16 (by omega) (by omega) (by omega) (by omega))
-    | skip
-  enc_conds
-  all_goals enc_done
+  each_goal
+    all_goals have I := idx_toNat (i := idx) (by omega) (by omega)
+    all_goals have R := and_range d.simdStreams.nTok 32767 (by decide)
+    all_goals try (rename oneMore _ _ => O; obtain ⟨k, k16, B, kl, ku⟩ := O.first)
+    all_goals first
+      | omega
+      | (unfold fits; rw [B, Int.toNat_natCast]; exact entry_bits k16 (by omega) (by omega) (by omega) (by omega))
+      | skip
+    enc_conds
+    all_goals enc_done
 go_spec asmEncoder.putEntry.correct
 set_option maxHeartbeats 4000000 in
 theorem asmEncoder.entryLits.correct : asmEncoder.entryLits.spec := by
@@ -76,9 +79,10 @@ theorem asmEncoder.entryLits.correct : asmEncoder.entryLits.spec := by
   · enc_nil [asmEncoder.entryLits]
   simp only [asmEncoder.entryLits, modify_eq, get_some, bind_assoc, pure_bind]
   vcgen
-  enc_opens
-  enc_conds
-  all_goals enc_done
+  each_goal
+    enc_opens
+    enc_conds
+    all_goals enc_done
 go_spec asmEncoder.entryLits.correct
 theorem counts.raw {s : simdStreams} (h : counts s 0) : 8 * s.nRaw.toInt + s.nacc.toInt ≤ 20 * s.nTok.toInt + 32 := by
   have z : (0 : Int64).toInt = 0 := rfl
@@ -90,23 +94,25 @@ theorem asmEncoder.emitEntryLits.correct : asmEncoder.emitEntryLits.spec := by
   · enc_nil [asmEncoder.emitEntryLits]
   simp only [asmEncoder.emitEntryLits, modify_eq, get_some, bind_assoc, pure_bind]
   vcgen
-  enc_clean
-  enc_opens
-  all_goals try enc_clean
-  all_goals first
-    | assumption
-    | omega
-    | exact options_goal (by assumption) rfl
-    | exact (counts.more (by assumption)).1
-    | exact .inr trivial
-    | exact absurd trivial (by assumption)
-    | skip
-  all_goals enc_know
-  all_goals enc_finish
-  all_goals enc_bools
-  all_goals first
-    | (simp only [Bool.not_eq_false', decide_eq_true_eq] at *; omega)
-    | (repeat (rename counts _ 0 => C; have := C.raw; clear C)
-       omega)
+  each_goal
+    enc_clean
+    enc_opens
+    all_goals try enc_clean
+    all_goals first
+      | with_reducible assumption
+      | omega
+      | assumption
+      | exact options_goal (by assumption) rfl
+      | exact (counts.more (by assumption)).1
+      | exact .inr trivial
+      | exact absurd trivial (by assumption)
+      | skip
+    all_goals enc_know
+    all_goals enc_finish
+    all_goals enc_bools
+    all_goals first
+      | (simp only [Bool.not_eq_false', decide_eq_true_eq] at *; omega)
+      | (repeat (rename counts _ 0 => C; have := C.raw; clear C)
+         omega)
 go_spec asmEncoder.emitEntryLits.correct
 end minlz

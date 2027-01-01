@@ -164,7 +164,8 @@ theorem elits_ok {u : St} (R : EgS d q e.lit e.len e.last u) (mr : f = true → 
   rw [Ent.go_snoc', ← O.ht, ← O.he] at a2
   have ix' := R.ix; have hi := O.hi; have harr := O.arr; have si := R.si
   cases f <;> cases d <;>
-  · rne
+  each_goal
+    rne
     rw [show 320 + 2 * q.i = q.i * 2 + 320 by omega, ← ix'] at a1
     rw [show 64 + 4 * q.i = q.i * 4 + 64 by omega, ← ix'] at a2
     z1; z1
@@ -308,7 +309,8 @@ theorem ehead_ok (R : EgS d q e.lit e.len e.last s) : Asm.Run (ent rel f d) q.W 
     rw [← O.ht] at a1
     have ix' := R.ix; have hi := O.hi; have harr := O.arr; have t199 := ls.2.2.2
     cases d <;>
-    · rne
+    each_goal
+      rne
       rw [← ix', Nat.add_comm] at a1
       simp only [List.cons_append, List.nil_append]
       z1
@@ -333,7 +335,8 @@ theorem elitlong_ok (O : Enow q F top f d cl e t) (K : Kept q.W q.m0 m) (hx : x 
       rw [(ent_litlong rel f d cl).2]
       have cx := R.cx
       cases f <;> cases d <;>
-      · rne
+      each_goal
+        rne
         refine mv_ok (S := q.A.lit + e.lit + (64 + 64 * j)) (D' := q.W.lo + e.len + (64 + 64 * j)) (g := 64) (by ad) (by ad) (by decide) (by decide) (.inr (.inr (E.lit _ _ (by omega) (by omega)))) P (by omega) (by omega) (by omega) (by omega)
           (fun _ _ => src P (by omega) rfl rfl (by omega)) fun m1 y1 P => ?_
         x1; x1; x1; xj h
@@ -345,7 +348,8 @@ theorem elitlong_ok (O : Enow q F top f d cl e t) (K : Kept q.W q.m0 m) (hx : x 
   rw [(ent_litlong rel f d cl).1]
   have dx := R.dx; have di := R.di; have g7 := R.sl.g7
   cases f <;> cases d <;>
-  · rne
+  each_goal
+    rne
     x1; x1; xj h
     · exact gs (by omega) _ (R.to R.dx R.di (by first | exact si | (intro h; cases h; done))) P.1
     · have L := L (by omega) (ft (by omega) (by omega))

@@ -115,37 +115,37 @@ macro "fill" : tactic => `(tactic| (
 theorem buildML2Byte.correct : buildML2Byte.spec := by
   intro table data n ts
   vcgen [buildML2Byte]
-  all_goals fill
+  each_goal fill
 go_spec buildML2Byte.correct
 theorem buildML3Byte.correct : buildML3Byte.spec := by
   intro table data n ts
   vcgen [buildML3Byte]
-  all_goals fill
+  each_goal fill
 go_spec buildML3Byte.correct
 theorem buildML4Byte.correct : buildML4Byte.spec := by
   intro table data n ts
   vcgen [buildML4Byte]
-  all_goals fill
+  each_goal fill
 go_spec buildML4Byte.correct
 theorem buildML5Byte.correct : buildML5Byte.spec := by
   intro table data n ts
   vcgen [buildML5Byte]
-  all_goals fill
+  each_goal fill
 go_spec buildML5Byte.correct
 theorem buildML6Byte.correct : buildML6Byte.spec := by
   intro table data n ts
   vcgen [buildML6Byte]
-  all_goals fill
+  each_goal fill
 go_spec buildML6Byte.correct
 theorem buildML7Byte.correct : buildML7Byte.spec := by
   intro table data n ts
   vcgen [buildML7Byte]
-  all_goals fill
+  each_goal fill
 go_spec buildML7Byte.correct
 theorem buildML8Byte.correct : buildML8Byte.spec := by
   intro table data n ts
   vcgen [buildML8Byte]
-  all_goals fill
+  each_goal fill
 go_spec buildML8Byte.correct
 
 theorem small_entries {ts m : UInt8} (b : buildable ts m) : 256 ≤ entries ts := by
@@ -202,7 +202,7 @@ set_option maxHeartbeats 0 in
 theorem buildTableNoPrefixByte.correct : buildTableNoPrefixByte.spec := by
   intro table data np ts ml
   vcgen [buildTableNoPrefixByte]
-  all_goals
+  each_goal
     have pre := ‹((buildable ts ml ∧ _) ∧ _) ∧ _›
     have b := pre.1.1.1
     have eb := small_entries b
@@ -213,8 +213,7 @@ theorem buildTableNoPrefixByte.correct : buildTableNoPrefixByte.spec := by
     try clear_value mainEnd
     try clear_value safeEnd
     try clear_value n
-  all_goals first
-    | (fill; done)
+    fill
 go_spec buildTableNoPrefixByte.correct
 
 theorem toNat_min (a b : UInt8) : (min a b).toNat = min a.toNat b.toNat := by
@@ -246,14 +245,15 @@ set_option maxHeartbeats 4000000 in
 theorem SearchTableConfig.buildThroughBytes.correct : SearchTableConfig.buildThroughBytes.spec := by
   intro c table bt block overlap
   vcgen [SearchTableConfig.buildThroughBytes]
-  all_goals first
-    | exact marks_zero ‹_›
-    | (fill; done)
-    | (splits <;> first
-        | go_nodeep assumption
-        | (have b := (‹buildable _ _› : _ ∧ _ ∧ _ ∧ _).2.2.2; go_nodeep omega)
-        | fail "splits")
-    | (refine table_mod (‹((_ ∧ buildable _ _) ∧ _) ∧ _›).1.1.2 ?_
-       splits <;> go_nodeep omega)
+  each_goal
+    first
+      | exact marks_zero ‹_›
+      | (fill; done)
+      | (splits <;> first
+          | go_nodeep assumption
+          | (have b := (‹buildable _ _› : _ ∧ _ ∧ _ ∧ _).2.2.2; go_nodeep omega)
+          | fail "splits")
+      | (refine table_mod (‹((_ ∧ buildable _ _) ∧ _) ∧ _›).1.1.2 ?_
+         splits <;> go_nodeep omega)
 
 end minlz

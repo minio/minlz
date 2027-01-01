@@ -56,7 +56,8 @@ theorem wide1 (I : Own W T P) (H : Heads W T P D) {v : Nat} (hv : v < 8) {e : Fi
   have top := I.top; have topD := H.top; have ap := H.frm
   have R : ∀ a w, D ≤ a → a + w ≤ D + 1024 → 0 < w → Rd W a w := fun a w h1 h2 h3 => .inl (H.wr a w h1 h2 h3)
   rcases he with rfl | rfl <;>
-  · simp only [wideI, List.cons_append, List.nil_append]
+  each_goal
+    simp only [wideI, List.cons_append, List.nil_append]
     zo .inl (I.frm _ 64 (by omega) (by omega) (by decide))
     z1; z1
     zo R _ 64 (by omega) (by omega) (by decide)

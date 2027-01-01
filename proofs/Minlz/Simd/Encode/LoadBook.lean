@@ -19,7 +19,8 @@ theorem load_book {code' : Lab → List (Ln Lab)} {Q : St → Prop} {c c' : List
   have ⟨_, hi, cnt⟩ := bk hb
   clear bk
   rcases hc with rfl | rfl | rfl | rfl | rfl <;>
-  · loaded
+  each_goal
+    loaded
     ent_en
     refine k _ (core _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_) rfl rfl ?_ <;> gf
 end Minlz.SimdEnc

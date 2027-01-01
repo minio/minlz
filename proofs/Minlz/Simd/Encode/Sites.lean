@@ -1,3 +1,4 @@
+import Minlz.Simd.Encode.Extend
 import Minlz.Simd.Encode.Token
 import Minlz.Simd.Encode.Offset
 import Minlz.Simd.Encode.Literals

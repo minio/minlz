@@ -87,16 +87,17 @@ theorem ent_x0R (T : Tabs W m0) (E : Env W A N F) (H : A.Has m0 c) (C : Cont W t
   have cb := (E.sep _ _ (C.ro rfl ct cl (Nat.le_refl _) (by omega)) cs).1
   have fin : ∀ (r : Nat) (u : St), r = min (if c.flat then max p.last 32 else p.last) p.len → Regs (W.at B) A N k p u → u.r12 = t → (∀ i, ¬ (W.xlo ≤ i ∧ i < W.xhi) → u.m i = v.m i) → u.x0 = v.x0 →
       (∀ j, j < 32 → u.x1 j = vw W cl ct v.m (p.len - r + ix r j)) → Run (ent true f true) W Q (ent true f true .dadd) u := by
-    intro r u hr R' u12 um u0 u1
-    rw [ent_dadd]
-    have ⟨ax', cx', dx', bx', si', di', r8', r9', r10', r11', rt', kp'⟩ := R'
-    x1
-    refine g _ ⟨ax', cx', dx', bx', si', di', r8', r9', r10', r11', rt', kp'⟩ u12 um fun j hj => ?_
-    try dsimp only
-    rw [u0, hv' j hj, u1 j hj]
-    show _ = lit (W.virt cl) c p (vw W cl ct v.m) (B + p.len + j - B)
-    rw [lit, show B + p.len + j - B - ((W.virt cl).lo + p.len) = j by first | omega | (dsimp only; omega), refm_ix (W := W.virt cl) hdl hr hl.2 (fun z => by omega) hj]
-    congr 2; first | omega | (dsimp only; omega)
+    each_goal
+      intro r u hr R' u12 um u0 u1
+      rw [ent_dadd]
+      have ⟨ax', cx', dx', bx', si', di', r8', r9', r10', r11', rt', kp'⟩ := R'
+      x1
+      refine g _ ⟨ax', cx', dx', bx', si', di', r8', r9', r10', r11', rt', kp'⟩ u12 um fun j hj => ?_
+      try dsimp only
+      rw [u0, hv' j hj, u1 j hj]
+      show _ = lit (W.virt cl) c p (vw W cl ct v.m) (B + p.len + j - B)
+      rw [lit, show B + p.len + j - B - ((W.virt cl).lo + p.len) = j by first | omega | (dsimp only; omega), refm_ix (W := W.virt cl) hdl hr hl.2 (fun z => by omega) hj]
+      congr 2; first | omega | (dsimp only; omega)
   cases f with
   | true =>
     have h32 := h32 rfl

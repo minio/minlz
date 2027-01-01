@@ -81,7 +81,8 @@ theorem remain_copy_cross_ok (k : ExactOk dc a W M N) (g : AskE dc W M off n r o
     have I := g.inv.copy (n := n) (m := t.m) (t := t) (by omega) ⟨new, keep⟩ (by exact ⟨ax'.trans ax, cx'.trans cx, r8'.trans r8, r9'.trans r9, f0'.trans f0, f1''.trans f1', f2''.trans f2', f3'.trans f3, trivial⟩) rfl (by omega) (by omega)
     cases a <;> (ud; exact .jmp (k.loop hr I))
   cases a <;>
-  · ud; xs; xj h1
+  each_goal
+    ud; xs; xj h1
     · exact g.inv.none_ (cpy_none (.inl (by omega))) rfl
     xs
     exact .jmp (done _ (by omega) rfl rfl (by same) (by oxe) (by oxe))
@@ -100,7 +101,8 @@ theorem remain_copy_exec_ok (k : ExactOk dc a W M N) (g : AskE dc W M off n r ou
       run_until (refine exec_okE k ?_ hr; goe)
   · conts
     cases a <;>
-    · dsimp only [St.get, lenR, endR] at hlen he
+    each_goal
+      dsimp only [St.get, lenR, endR] at hlen he
       ud; xs; xj h2
       · exact g.inv.none_ (cpy_none (.inl (by omega))) rfl
       checkse
@@ -116,7 +118,8 @@ theorem remain_copy_exec_short_ok (k : ExactOk dc a W M N) (g : AskE dc W M off 
       run_until (refine exec_short_okE k ?_ hr hn'; goe)
   · conts
     cases a <;>
-    · dsimp only [St.get, lenR, endR] at hlen he
+    each_goal
+      dsimp only [St.get, lenR, endR] at hlen he
       ud; xs; xj h2
       · exact g.inv.none_ (cpy_none (.inl (by omega))) rfl
       checkse
@@ -132,7 +135,8 @@ theorem remain_copy_short_no_ol_ok (k : ExactOk dc a W M N) (g : AskE dc W M off
       run_until (refine no_ol_okE k ?_ hr hn' h4 ho; goe)
   · conts
     cases a <;>
-    · dsimp only [St.get, lenR, endR] at hlen he
+    each_goal
+      dsimp only [St.get, lenR, endR] at hlen he
       ud
       checkse
         xs; xj h2
@@ -165,7 +169,8 @@ theorem remain_copy_exec_long_long_ok (k : ExactOk dc a W M N) (g : AskE dc W M 
         | (refine remain_from32 k ?_ hr hn' ho (by om) (by om) (by om); goe)
   · conts
     cases a <;>
-    · dsimp only [St.get, lenR, endR] at hlen he
+    each_goal
+      dsimp only [St.get, lenR, endR] at hlen he
       ud
       checkse
         xs; xj h2
@@ -213,12 +218,14 @@ theorem remain_copy_fused_long_ok (k : ExactOk dc a W M N) (h : Inv dc W M off r
     dsimp only [St.get] at *
     rw [h10] at c
     cases a <;>
-    · ud; xs
+    each_goal
+      ud; xs
       refine .jmp (remain_copy_exec_long_long_ok k ?_ ?_ hn ho)
       · exact h.askE k.bufs l1 (by omega) c (by exact ⟨ax, cx, r9, fr⟩) (by om) (by om) (by om) (by om) (by omega) nh
       · simp only [List.length_drop]; omega
   cases a <;>
-  · ud; xs; xj z
+  each_goal
+    ud; xs; xj z
     · have z : j = 0 := by omega
       subst z; rw [lits_zero (by omega)]
       exact remain_copy_exec_long_long_ok k ⟨h.same (by same) rfl, h12, by omega, nh⟩ hr hn ho
@@ -242,12 +249,14 @@ theorem remain_copy_3_0_extra_ok (k : ExactOk dc a W M N) (h : Inv dc W M off r 
     dsimp only [St.get] at *
     rw [h10] at c
     cases a <;>
-    · ud; xs
+    each_goal
+      ud; xs
       refine .jmp (remain_copy_short_no_ol_ok k ?_ ?_ hn (by omega) ho)
       · exact h.askE k.bufs l1 (by omega) c (by exact ⟨ax, cx, r9, fr⟩) (by om) (by om) (by om) (by om) (by omega) (by omega)
       · simp only [List.length_drop]; omega
   cases a <;>
-  · ud; xs; xj z
+  each_goal
+    ud; xs; xj z
     · have z : j = 0 := by omega
       subst z; rw [lits_zero (by omega)]
       exact remain_copy_short_no_ol_ok k ⟨h.same (by same) rfl, h12, by omega, by omega⟩ hr hn (by omega) ho

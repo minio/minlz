@@ -23,7 +23,8 @@ theorem run (a : Arch) {n : Nat} (s : St) (hn : s.si = n) (h1 : 1 ≤ n) (h2 : n
     Run (code a) W P (code a .start) s := by
   subst hn
   cases a <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · uc; xs; refine .jmp (.ret ?_)
       wrote k, repB_1 (by omega)
     xs; xj c1
@@ -71,7 +72,8 @@ theorem run (v : Sh) (a : Arch) {n o : Nat} (s : St) (hn : s.r11 = n) (ho : s.si
     clear e n' cx' m'
     rw [copyB, ite_eq_right (by omega)] at k
     cases a <;> subst ho' <;> cases v <;> (obtain ⟨rfl, hl⟩ | ⟨rfl, hl⟩ := hl <;> cases hl) <;>
-    · uc; xs; xj c
+    each_goal
+      uc; xs; xj c
       · rw [ite_eq_left (by omega)] at k
         uc; xs; xj c1
         · uc; xs; refine .jmp (.ret ?_)
@@ -106,7 +108,8 @@ theorem run (v : Sh) (a : Arch) {n o : Nat} (s : St) (hn : s.r11 = n) (ho : s.si
   · exact near (far.resolve_left (by rw [hv]; decide)) s (by cases a <;> same) rfl ho rfl rfl .start (.inl ⟨rfl, hv⟩)
   have hv : v.far = true := by simpa using hv
   cases a <;> subst ho <;> cases v <;> cases hv <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · refine near (by omega) _ ?_ ?_ ?_ ?_ ?_ .two_byte_offset (.inr ⟨rfl, rfl⟩)
       · same
       all_goals rfl

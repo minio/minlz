@@ -1,4 +1,4 @@
-import Minlz.Simd.Encode.Extend
+import Minlz.Simd.Encode.Step
 /-! Whether the encoder's own code can add an operation, or leaves it to Go code: `Fits`. -/
 namespace Minlz.SimdEnc.Fits
 open Minlz.Asm
@@ -36,5 +36,6 @@ theorem run (v : Sh) (s : St) (h1 : s.cx ≤ s.bx) (h2 : s.bx ≤ 8388608) (h3 :
   clear k0 k1
   replace h3 : v.lit = true → s.f1 ≤ s.cx := h3
   cases v <;> (first | replace h3 := h3 rfl | clear h3) <;> cases a <;>
-  · fits
+  each_goal
+    fits
 end Minlz.SimdEnc.Fits

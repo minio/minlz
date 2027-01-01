@@ -42,7 +42,8 @@ theorem no_repeat (E : Env W src v.w (N0 + N1)) (h64 : Fits v W src) (T : Tabs p
     · dsimp only [Fits] at h64; omega
     have hM : max W.s0 1 ≤ s.cx := by omega
     cases a <;> dsimp only [V.w, V.top, Fits, V.head, V.back, V.free, V.pad, lim, stop, nxt, St.get] at * <;> dsimp only [Cands] at cs <;>
-    · have c5 := cs.1; have c6 := cs.2
+    each_goal
+      have c5 := cs.1; have c6 := cs.2
       have far := h64'.1
       uc; xt s.cx; xj c
       · rw [c5] at c
@@ -63,7 +64,8 @@ theorem no_repeat (E : Env W src v.w (N0 + N1)) (h64 : Fits v W src) (T : Tabs p
       exact .jmp (k _ e last ⟨⟨by og, by og, by og, by og, look.of (by om)⟩, by og, H.up (by og), ⟨by og, by og, by og⟩, by og⟩ (by og))
   all_goals
   cases a <;> dsimp only [V.w, V.top, Fits, V.head, V.back, V.free, V.pad, lim, stop, nxt, St.get] at * <;> dsimp only [Cands] at cs <;>
-  · have c5 := cs.1
+  each_goal
+    have c5 := cs.1
     first
     | (have c6 := cs.2.1; have hb := cs.2.2.1; have h5 := cs.2.2.2)
     | have c6 := cs.2

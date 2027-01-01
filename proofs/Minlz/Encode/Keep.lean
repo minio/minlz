@@ -10,10 +10,6 @@ theorem _root_.Minlz.Asm.Same.mem {keep : List R} {s t : St} (h : Same keep s t)
     cases m with
     | head => exact h.1
     | tail _ m => exact ih h.2 m
-theorem _root_.Minlz.Asm.Same.sub {keep l : List R} {s t : St} (h : Same keep s t) (m : ∀ r, r ∈ l → r ∈ keep) : Same l s t := by
-  induction l with
-  | nil => trivial
-  | cons x xs ih => exact ⟨h.mem (m x (.head _)), ih fun r q => m r (.tail _ q)⟩
 theorem Ent.to {src : Bytes} {K : Nat → List Byte} {x q n x' q' n' : Nat} (h : Ent src K x q n) (h1 : x' = x) (h2 : q' = q) (h3 : n' = n) : Ent src K x' q' n' := by
   subst h1 h2 h3; exact h
 /-- The two bytes of a short repeat were stored after the literals before it, behind them. -/

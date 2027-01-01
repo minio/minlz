@@ -17,6 +17,9 @@ abbrev Reg (v : V) (f : Bool) (W : World) (src : Bytes) (s : St) (last : Nat) : 
 /-- The main loop, for a block that needs the phrase book if `f`. -/
 abbrev Next (p : Par) (v : V) (a : Arch) (W : World) (src : Bytes) (K : Nat → List Byte) (N d : Nat) (f : Bool) : Prop :=
   Encode.Next (code p v a) .search_loop .match_nolit_emitcopy_end (cap W src) 9 v.w (Slot W (v = .b) f) (Out W src K) (W.booked K f) src N d
+/-- The main loop, for a block in the state that it is in. -/
+abbrev Own (p : Par) (v : V) (a : Arch) (W : World) (src : Bytes) (K : Nat → List Byte) (N d : Nat) (f : Bool) : Prop :=
+  Encode.Next (code p v a) .search_loop .match_nolit_emitcopy_end (cap W src) 9 v.w (Slot W (v = .b) f) (Out W src K) W src N d
 theorem Next.own (k : ∀ f, Next p v a W src K N d f) (h : W.bks = books K f) :
     Encode.Next (code p v a) .search_loop .match_nolit_emitcopy_end (cap W src) 9 v.w (Slot W (v = .b) f) (Out W src K) W src N d := by
   have := k f; unfold Next at this; rwa [World.booked_eq h] at this
@@ -31,12 +34,14 @@ theorem remainder (E : Env W src v.w N) (h64 : Fits v W src) (hp : p.Flag v) (hf
     intro t g H h1 h2
     have := H.lo
     cases v <;> dsimp only [Par.Flag] at hp <;> cases a <;>
-    · uc; xs
+    each_goal
+      uc; xs
       refine .ret (Blk.out E hf H h1 h2 ?_)
       simp only [hp, g, show (2 : Nat) ^ 32 = 4294967296 from rfl]
       exact or_flag (by omega)
   have h64' := h64; cases v <;> cases a <;> (try dsimp only [Mid.V.w, Mid.V.top, Fits] at *) <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · obtain rfl : e = src.length := by omega
       exact fin _ (by exact g1) (by exact H) (by om) (by om)
     xs; xj c1
@@ -64,7 +69,8 @@ theorem back1 (E : Env W src v.w N) (s : St) (H : Blk W src v.w N s.m B D e last
   induction j using Nat.strongRecOn generalizing s with
   | _ j ih =>
   cases v <;> cases a <;> (try dsimp only [Mid.V.w, Mid.V.top, Fits, pos, low, St.get] at *) <;>
-  · uc; xe; xj c
+  each_goal
+    uc; xe; xj c
     · exact k _ (by same) rfl (by om) (by om) (by om) (q.to (by om) rfl (by om))
     xe; xj c1
     · exact k _ (by same) rfl (by om) (by om) (by om) (q.to (by om) rfl (by om))
@@ -84,7 +90,8 @@ theorem back2 (E : Env W src v.w N) (s : St) (H : Blk W src v.w N s.m B D e last
   induction j using Nat.strongRecOn generalizing s with
   | _ j ih =>
   cases v <;> cases a <;> (try dsimp only [Mid.V.w, Mid.V.top, Fits, cand, low2, St.get] at *) <;>
-  · uc; xe; xj c
+  each_goal
+    uc; xe; xj c
     · exact k _ (by same) rfl (by om) (by om) (by om) (q.to (by om) rfl (by om))
     xe; xj c1
     · exact k _ (by same) rfl (by om) (by om) (by om) (q.to (by om) rfl (by om))

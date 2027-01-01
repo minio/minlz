@@ -1,3 +1,4 @@
+import Minlz.Encode.BetterBook.Take
 import Minlz.Encode.BetterBook.Copies
 import Minlz.Encode.Keep
 /-! The better level with a phrase book: whether a match is copied, or an entry is taken for it. -/
@@ -19,7 +20,7 @@ theorem Met.to {s t : St} (F : Met v f W src N B d s e last o) (h : Same [.ax, .
   have h' := h
   simp only [Same, St.get, and_true] at h'
   obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12⟩ := h'
-  exact ⟨F.hit.to (h.sub (by decide)) m (by omega), by omega, by rw [r1, r2, r7]; exact ax⟩
+  exact ⟨F.hit.to h.sub m (by omega), by omega, by rw [r1, r2, r7]; exact ax⟩
 
 /-- Position `x` is not behind what is known of the block, so that an entry there gets the main loop further. -/
 structure Near (B d last x : Nat) : Prop where
@@ -45,7 +46,8 @@ theorem sized (c : Ctx p v a W src K N0 N1 d f) : Go p v a W src K (N0 + N1) B d
   have := h.ent.six; have := h.ent.fit; have := c.E.small; have := c.E.len; have ⟨_, _, _⟩ := c.E.top
   have := c.E.big
   each_v <;>
-  · uc; xs; xj c0
+  each_goal
+    uc; xs; xj c0
     · exact copy_ok c _ (F.hit.to (by same) rfl F.hit.reg.f3) f2 ax
     · xs
       exact .jmp (take_ok c _ ⟨dx, li, f1, f3, look, g1⟩ f2 H (Good.taken h) he l1 (by dsimp only; omega))
@@ -55,14 +57,16 @@ macro "on" g:term : tactic => `(tactic| exact $g _ (F.to (by same) rfl) h)
 theorem two (g : Go p v a W src K N B d f e last o .dictb5_copy_sized_32) : Go p v a W src K N B d f e last o .dictb5_copy_two_35 := by
   intro s F h
   cases v <;> cases a <;>
-  · uc; xs; xj c0
+  each_goal
+    uc; xs; xj c0
     · on g
     · xs; refine .jmp ?_; on g
 theorem near (g : Go p v a W src K N B d f e last o .dictb5_copy_sized_32) : Go p v a W src K N B d f e last o .dictb5_copy_near_34 := by
   intro s F h
   have t := two g
   cases v <;> cases a <;>
-  · uc; xs; xj c0
+  each_goal
+    uc; xs; xj c0
     · on t
     xs; xj c1
     · on g
@@ -71,7 +75,8 @@ theorem size_add (g : Go p v a W src K N B d f e last o .dictb5_copy_sized_32) :
   intro s F h
   have t := near g
   cases v <;> cases a <;>
-  · uc; xs; xj c0
+  each_goal
+    uc; xs; xj c0
     · on t
     xs; xj c1
     · on g
@@ -80,12 +85,14 @@ theorem size (g : Go p v a W src K N B d f e last o .dictb5_copy_sized_32) : Go 
   intro s F h
   have t := size_add g
   cases v <;> cases a <;>
-  · uc; xs; refine .jmp ?_; on t
+  each_goal
+    uc; xs; refine .jmp ?_; on t
 theorem size_lits (g : Go p v a W src K N B d f e last o .dictb5_copy_sized_32) : Go p v a W src K N B d f e last o .dictb5_copy_lits_33 := by
   intro s F h
   have t := size_add g
   cases v <;> cases a <;>
-  · uc; xs; xj c0
+  each_goal
+    uc; xs; xj c0
     · on t
     xs; xj c1
     · on t
@@ -98,7 +105,8 @@ theorem size_copy3 (g : Go p v a W src K N B d f e last o .dictb5_copy_sized_32)
   intro s F h
   have t := size g; have t' := size_lits g
   cases v <;> cases a <;>
-  · uc; xs; xj c0
+  each_goal
+    uc; xs; xj c0
     · on t
     · refine .jmp ?_; on t'
 /-- The best entry for the start of the match, if there is one: it is taken if the copy saves less. -/
@@ -107,7 +115,8 @@ theorem best (c : Ctx p v a W src K N0 N1 d f) (s : St) (F : Met v f W src (N0 +
   have g := sized (B := B) (e := e) (last := last) (o := o) c
   have t := size g; have t1 := size_lits g; have t2 := size_copy3 g
   each_v <;>
-  · uc; xs; xj c0
+  each_goal
+    uc; xs; xj c0
     · exact copy_ok c _ (F.hit.to (by same) rfl F.hit.reg.f3) F.f2 F.ax
     replace h := h.resolve_left c0
     xs; xj c1

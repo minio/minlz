@@ -1,5 +1,6 @@
 import Minlz.TCB.Huffman
 import Minlz.Tac
+import Minlz.Omega
 /-! What the proofs about the Huffman decoder share: memory after a step wrote its first values, and what holds between two steps. -/
 namespace Minlz.Huffman
 open Minlz.Asm

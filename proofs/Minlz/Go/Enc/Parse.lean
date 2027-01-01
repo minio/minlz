@@ -23,8 +23,9 @@ macro "level_ok" : tactic => `(tactic| (
   all_goals try simp only [Option.some.injEq, Option.getD_some, forall_const, true_implies] at *
   all_goals go_split_ands
   all_goals first
-    | assumption
+    | with_reducible assumption
     | omega
+    | assumption
     | exact absurd ‹true = false› (by decide)
     | contradiction
     | (simp only [Bool.true_and, decide_eq_false_iff_not] at *; omega)
@@ -33,19 +34,22 @@ set_option maxHeartbeats 4000000 in
 theorem asmEncoder.superFast.correct : asmEncoder.superFast.spec := by
   intro e src level asm content
   vcgen [asmEncoder.superFast]
-  level_ok
+  each_goal
+    level_ok
 go_spec asmEncoder.superFast.correct
 set_option maxHeartbeats 4000000 in
 theorem asmEncoder.fastest.correct : asmEncoder.fastest.spec := by
   intro e src level asm content
   vcgen [asmEncoder.fastest]
-  level_ok
+  each_goal
+    level_ok
 go_spec asmEncoder.fastest.correct
 set_option maxHeartbeats 4000000 in
 theorem asmEncoder.balanced.correct : asmEncoder.balanced.spec := by
   intro e src level asm content
   vcgen [asmEncoder.balanced]
-  level_ok
+  each_goal
+    level_ok
 go_spec asmEncoder.balanced.correct
 theorem level_at {level l : Int64} {n : Int} (h : (level &&& -257).toInt = n) (e : l.toInt = n) (k : l = 4 ∨ l = 5 ∨ l = 6) : atLevel level l :=
   atLevel_of ((show ~~~(256 : Int64) = -257 by decide) ▸ Int64.toInt_inj.1 (h.trans e.symm)) k
@@ -80,19 +84,21 @@ theorem level_run {F} {l : Int64} {n : Int} (S : levelSpec F l n) {d : asmEncode
         else pure (r_1.1, r_1.2)
       else pure (r_1.1, r_1.2) : GoIO (Option asmEncoder × Slice UInt8)) ⦃ fun r _ => ¬ r.1 = none ⦄ := by
   vcgen [S]
-  all_goals go_split_ands
-  all_goals first
-    | assumption
-    | omega
-    | exact Option.some_ne_none _
-    | exact O.1.1
-    | exact O.1.2
-    | exact O.2
-    | exact (‹sameBook _ _›).opened fun k => (K k).1
-    | exact (‹sameBook _ _›).keyed (by assumption) fun k => (K k).2
-    | exact And.left (‹D.toInt = 0 → _› (A (by assumption)))
-    | exact And.right (‹D.toInt = 0 → _› (A (by assumption)))
-    | (simp_all; done)
+  each_goal
+    all_goals go_split_ands
+    all_goals first
+      | with_reducible assumption
+      | omega
+      | assumption
+      | exact Option.some_ne_none _
+      | exact O.1.1
+      | exact O.1.2
+      | exact O.2
+      | exact (‹sameBook _ _›).opened fun k => (K k).1
+      | exact (‹sameBook _ _›).keyed (by assumption) fun k => (K k).2
+      | exact And.left (‹D.toInt = 0 → _› (A (by assumption)))
+      | exact And.right (‹D.toInt = 0 → _› (A (by assumption)))
+      | (simp_all; done)
 /-- The same without assembly, where `endChunk` is not called. -/
 theorem level_off {F : Option asmEncoder → Slice UInt8 → Int64 → Bool → Slice UInt8 → GoIO (Option asmEncoder × Slice UInt8)} {d : asmEncoder} {src content : Slice UInt8} {level D s0 rep : Int64} {o : encodeOpts}
     (h : ⦃ fun _ => True ⦄ (do

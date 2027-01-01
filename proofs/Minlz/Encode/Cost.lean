@@ -18,7 +18,8 @@ theorem exit_ok {s t : St} (E : Ends P v a s) (h : Same (keep v a) s t) (m : t.m
 theorem lits {s0 : St} (E : Ends P v a s0) (s : St) (h : Same (keep v a) s0 s) (m : s.m = s0.m) (n : s.get (also v a) = s0.get (Phrase.num a)) :
     Run (code v a) W P (code v a .lits) s := by
   cases v <;> cases a <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · exact exit_ok E (h.trans (by same)) m n
     xs; xj c
     · exact exit_ok E (h.trans (by same)) m n
@@ -30,12 +31,14 @@ theorem lits {s0 : St} (E : Ends P v a s0) (s : St) (h : Same (keep v a) s0 s) (
 theorem unfused {s0 : St} (E : Ends P v a s0) (s : St) (h : Same (keep v a) s0 s) (m : s.m = s0.m) (n : s.get (also v a) = s0.get (Phrase.num a)) :
     Run (code v a) W P (code v a .unfused) s := by
   cases v <;> cases a <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · exact lits E _ (h.trans (by same)) m n
     xs; exact .jmp (lits E _ (h.trans (by same)) m n)
 theorem run (v : Sh) (a : Arch) (s : St) (E : Ends P v a s) : Run (code v a) W P (code v a .start) s := by
   cases v <;> cases a <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · exact unfused E _ (by same) rfl rfl
     xs; xj c
     · exact unfused E _ (by same) rfl rfl

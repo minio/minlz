@@ -15,7 +15,8 @@ theorem remain_entered (k : ExactOk dc a W M N) (h : Inv dc W M last r out s) (h
   facts
   have I := fun u m (c' : Cpd W s.m m s.si A (dc.ent e).length) (hm : u.m = m) q si di => h.enter (t := u) E hs (hm ▸ c') q si di
   cases a <;>
-  · ud; xs
+  each_goal
+    ud; xs
     exact .jmp (k.loop hr (I _ _ c rfl (by exact ⟨ax, cx, r8, r9, fr⟩) (by om) (by om)))
 
 theorem remain_entry_ok (hk : dc.kind.booked = true) (k : ExactOk dc a W M N) (h : Inv dc W M last r out s) (hr : r.length ≤ N)
@@ -46,7 +47,8 @@ theorem remain_entry_ok (hk : dc.kind.booked = true) (k : ExactOk dc a W M N) (h
     exact done v fit ⟨ax'.trans ax, cx'.trans cx, si'.trans si, di'.trans di, r8'.trans r8, r9'.trans r9, fr'.trans fr''⟩ (by omega) c
   have hP : Pt s.m s.m (fun i => s.m (i - s.si + (Dct.base ⟨⟨kt, true, kr⟩, ent, fr, cont, cend⟩ a + o))) s.si (s.si + 64) (fun _ => False) := .start
   cases a <;>
-  · have hf0 := hfr.1; have hf1 := hfr.2.1; have hf2 := hfr.2.2.1; have hf3 := hfr.2.2.2.1
+  each_goal
+    have hf0 := hfr.1; have hf1 := hfr.2.1; have hf2 := hfr.2.2.1; have hf3 := hfr.2.2.2.1
     dsimp only [St.get, Dct.dir, Dct.base] at *
     ud
     try (x1; try dsimp only)
@@ -102,11 +104,13 @@ theorem remain_entry_lits_ok (hk : dc.kind.booked = true) (k : ExactOk dc a W M 
     obtain ⟨ax, cx, si, di, r8, r9, bx, fr⟩ := q
     dsimp only [St.get] at ax cx si di r8 r9 bx
     cases a <;> cases kr <;>
-    · dsimp only [Kind.tag, St.get] at un
+    each_goal
+      dsimp only [Kind.tag, St.get] at un
       ud; xs
       exact .jmp (go _ (h.lits k.bufs l1 (by omega) c (by exact ⟨ax, cx, r9, fr⟩) rfl (by om) (by om) (by om)) (by om) he)
   cases a <;> cases kr <;>
-  · dsimp only [Kind.tag, St.get] at hdx fin
+  each_goal
+    dsimp only [Kind.tag, St.get] at hdx fin
     ud; xs; xj c1
     · exact h.none_ (lits_none (by omega)) rfl
     xs; xj c2
@@ -142,7 +146,8 @@ theorem remain_repeat_ok (hk : dc.kind.booked = true) (k : ExactOk dc a W M N) (
   obtain ⟨⟨kt, kb, kr⟩, ent, fr, cont, cend⟩ := dc
   obtain rfl : kb = true := hk
   cases a <;> cases kr <;>
-  · ud; xs; xj c
+  each_goal
+    ud; xs; xj c
     · rw [rep_0 (n := b0.toNat / 8 + 1) h5 (not_entry (by omega)) (by omega) h6 rfl]
       exact rp _ (by omega) (h.same (by same) rfl) (by om)
     xs; xj c1

@@ -1,5 +1,4 @@
-import Minlz.Simd.Encode.Weigh
-import Minlz.Simd.Encode.Repeats
+import Minlz.Simd.Encode.Walk
 /-! The highest of the levels, `encodeBetterBlockSIMDAsm`, without and with a dictionary: two tables, and positions inside each match go into them. -/
 namespace Minlz.SimdEnc
 open Minlz.Asm
@@ -38,12 +37,13 @@ theorem index_copy (ht : l.top = true) (E : Env W src H (ew l v) (size l v)) (s 
   core E, C
   have e7 := E.tab
   have go : ∀ t : St, Same (.ax :: .bx :: .cx :: .dx :: .r8 :: .f1 :: held) s t → t.m = s.m → Run (code l v a) W (Post l W src H (ew l v) (size l v) z0) (code l v a (.fits .copy .start)) t := fun t t1 t2 => by
-    have I' : Walk l v W src H z0 z B t := I.on (by simp only [Same, St.get, and_true] at t1 ⊢; simp only [t1, and_self]) (by rw [t2]; exact C.mm)
+    have I' : Walk l v W src H z0 z B t := I.on t1.sub (by rw [t2]; exact C.mm)
     simp only [Same, St.get, and_true] at t1
     exact copy_ok E t I' (fun h => nomatch ht.symm.trans h) (by omega) (by omega) (by omega) k (by omega) (by rw [t1.2.1, t1.2.2.1, t1.2.2.2.2.1]; exact m)
   tops
     dsimp only [ew, size] at E M e7 <;> dsimp only [low', high'] at h ih <;>
-    · uc; xs; xi c
+    each_goal
+      uc; xs; xi c
       · exact .jmp (go _ (by same) rfl)
       xq
       exact .jmp (ih _ (by om) _ (I.on (by same) M) (by exact r9) (by exact l1) (by exact mt) (by dsimp only; omega) (by dsimp only [low', high']; omega) rfl)
@@ -59,13 +59,14 @@ theorem index_rep (ht : l.top = true) (E : Env W src H (ew l v) (size l v)) (s :
   have e7 := E.tab
   obtain ⟨r9, r10⟩ := tabs
   have go : ∀ t : St, Same (.ax :: .bx :: .cx :: .dx :: l.rep :: .f1 :: held) s t → t.m = s.m → Run (code l v a) W (Post l W src H (ew l v) (size l v) z0) (code l v a (.fits .rep .start)) t := fun t t1 t2 => by
-    have I' : Walk l v W src H z0 z B t := I.on (by simp only [Same, St.get, and_true] at t1 ⊢; simp only [t1, and_self]) (by rw [t2]; exact C.mm)
+    have I' : Walk l v W src H z0 z B t := I.on (show Same (.ax :: .bx :: .cx :: .dx :: .f1 :: held) s t from ⟨t1.1, t1.2.1, t1.2.2.1, t1.2.2.2.1, t1.2.2.2.2.2⟩).sub (by rw [t2]; exact C.mm)
     have t8 : t.get l.rep = s.get l.rep := t1.2.2.2.2.1
     simp only [Same, St.get, and_true] at t1
     exact rep_copy_ok E t I' (fun h => nomatch ht.symm.trans h) (by omega) (by omega) (by omega) k (by omega) (by rw [t1.2.1, t1.2.2.1]; exact m) (t8.trans r8)
   tops
     dsimp only [ew, size, second] at E M e7 r10 <;> dsimp only [cand'] at h hj ih <;>
-    · uc; xs; xi c
+    each_goal
+      uc; xs; xi c
       · exact .jmp (go _ (by same) rfl)
       xq
       exact .jmp (ih _ (by om) _ (I.on (by same) M) ⟨by exact r9, by exact r10⟩ (by exact l1) (by exact mt) (by exact r8) (by dsimp only; omega) (by dsimp only [cand']; omega) rfl)

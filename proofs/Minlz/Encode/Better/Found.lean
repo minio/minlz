@@ -19,7 +19,8 @@ theorem length_ok (E : Env W src v.w (N0 + N1)) (h64 : Fits v W src) (T : Tabs p
   have G := F { s with f3 := o } (by same) rfl rfl
   have he := G.he; have ho := G.ho; dsimp only at he
   cases v <;> (first | exact absurd rfl hv | skip) <;> cases a <;> (try dsimp only [V.w, V.top, Fits, V.head, lim, stop, St.get] at *) <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · refine nolits E h64 T k _ (B := B) (last := last) (o := o) ?_ (by og)
       obtain rfl : e = s.bx := by omega
       exact F _ (by same) rfl di
@@ -49,7 +50,8 @@ theorem nolit_end (E : Env W src v.w (N0 + N1)) (h64 : Fits v W src) (T : Tabs p
     simp only [Same, St.get, and_true] at hu
     exact F u (by simp only [Same, St.get, and_true]; and_intros <;> omega) (hm'.trans hm) (by omega) h3
   each <;>
-  · uc; xs
+  each_goal
+    uc; xs
     first
     | (xj c
        · refine nolits E h64 T k _ (B := B) (last := last) (o := o) ?_ (by og)
@@ -103,7 +105,8 @@ theorem ext_end (E : Env W src v.w (N0 + N1)) (h64 : Fits v W src) (T : Tabs p v
   obtain ⟨r, hr⟩ : ∃ r, s.cx + 4 + r = src.length := ⟨src.length - (s.cx + 4), by omega⟩
   replace q : Rpt src s.cx o (4 + g) := q.to rfl rfl (by omega)
   each <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · uc; xs
       refine .jmp (MatchLen.call e3 E (s.cx + 4) (s.si + 4) o r _ (by exact H) (by rn) (by rn) (by rn) (by omega) (by omega)
         fun u hu hm q' hq mx _ => ?_)
@@ -128,7 +131,8 @@ theorem candidate (E : Env W src v.w (N0 + N1)) (h64 : Fits v W src) (T : Tabs p
   facts E, H
   have h64' := h64
   each <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · exact ext_end E h64' T k _ (B := B) (e := e) (last := last) (X := s.cx + 4) (o := o) ⟨⟨by og, by og, by og, by og, look.of (by om)⟩, by og, by exact H, by og, by og, by og, by og, by og, by og, ho, by exact q, by og, by og⟩
     · refine .jmp (back2 E _ (by exact H) (by og) (by og) (fun h => by first | (cases h; done) | om) (o := o) (by og) (by og) (by og) (by og)
         (X := s.cx + 4) (by og) (by exact q) fun t hu hm h1 h2 h3 q' => ?_)

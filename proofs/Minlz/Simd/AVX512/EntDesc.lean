@@ -118,7 +118,8 @@ theorem descloop_ok {dir n : Nat} {K : Nat → Bool} {G : Nat → Nat} {a0 : Nat
       · exact .taken (by cases d <;> simp [holds, h]) (ih (j + 1) _ _ _ _ _ _ _ (by omega) h lt' hv' ha' ho')
     revert fin
     cases d <;>
-    · intro fin
+    each_goal
+      intro fin
       have hd : _ = dir := hd
       dsimp only [dirR, St.get] at hd
       uc

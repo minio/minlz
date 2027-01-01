@@ -206,8 +206,9 @@ macro "tables" : tactic => `(tactic| (
      all_goals first
        | contradiction
        | ((repeat' apply And.intro) <;> first
-         | assumption
+         | with_reducible assumption
          | omega
+         | assumption
          | exact before_next (by assumption) (by assumption) (by assumption) nz (by omega) (by rw [ite_eq_left (by omega), h9]; first | exact shl2 _ h7 h6 | exact shl4 _ h7 h6)
          | (have rh := ‹Int64.toInt _ < hashes _›
             obtain ⟨k, k1, k2⟩ := h8 _ _ (by assumption) (by assumption) rh; rw [h9] at k1 k2; simp only [Int.cast_ofNat_Int] at k1

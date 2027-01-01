@@ -32,7 +32,8 @@ theorem index1 (E : Env W src v.w (N0 + N1)) (T : Tabs p v N0 N1) (k : Own p v a
   have := E.big
   facts E, H; have := E.tab
   cases v <;> cases a <;> (try dsimp only [Better.V.w, Better.V.top, Better.V.back, Better.V.free, tab, fin, rs, St.get] at *) <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · exact Behind.go (x := x) ⟨⟨by om, by om, by om, by om, look.of (by om), by om⟩, by om, by exact H, ⟨by om, by om⟩, by om⟩ k (by om)
     xt s.cx
     refine .jmp (ih (j - 2) (by om) _ ⟨⟨by om, by om, by om, by om, look.of (by om), by om⟩, by om, H.up (by om), ⟨by om, by om⟩, by om⟩ (by om) (by om) (by om) (by om) (by om) (by om))
@@ -47,7 +48,8 @@ theorem index2 (E : Env W src v.w (N0 + N1)) (T : Tabs p v N0 N1) (k : Own p v a
   have := E.big
   facts E, H; have := E.tab
   cases v <;> cases a <;> (try dsimp only [Better.V.w, Better.V.top, Better.V.back, Better.V.free, fin, half, St.get] at *) <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · exact Behind.go (x := x) ⟨⟨by om, by om, by om, by om, look.of (by om), by om⟩, by om, by exact H, ⟨by om, by om⟩, by om⟩ k (by om)
     xt s.cx
     refine .jmp (ih (j - 1) (by om) _ ⟨⟨by om, by om, by om, by om, look.of (by om), by om⟩, by om, H.up (by om), ⟨by om, by om⟩, by om⟩ (by om) (by om) (by om) (by om) (by om) (by om) (by om))
@@ -61,7 +63,8 @@ theorem behind (E : Env W src v.w (N0 + N1)) (h64 : Fits v W src) (hp : p.Flag) 
   have := E.big
   facts E, H; have := E.tab
   each_v <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · exact remainder E h64 hp hf _ ⟨by om, by om, by om, by om, look.of (by om), by om⟩ rfl (by dsimp only; rw [f2]; exact H) (by om)
     xs; xj c1
     · uc; xt s.cx
@@ -77,7 +80,8 @@ theorem behind_repeat (E : Env W src v.w (N0 + N1)) (h64 : Fits v W src) (hp : p
   have := E.big
   facts E, H; have := E.tab
   cases v <;> cases a <;> (try dsimp only [Better.V.w, Better.V.top, Better.V.back, Better.V.free, rs, St.get] at *) <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · exact remainder E h64 hp hf _ ⟨by om, by om, by om, by om, look.of (by om), by om⟩ rfl (by exact H) (by om)
     xs
     exact .jmp (index1 E T' k (x := s.cx - 4) (j := s.cx - 2) _ ⟨⟨by om, by om, by om, by om, look.of (by om), by om⟩, by om, by exact H, ⟨by om, by om⟩, by om⟩ (by om) (by om)

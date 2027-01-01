@@ -16,7 +16,8 @@ theorem repeat_ext (E : Env W src v.w (N0 + N1)) (h64 : Fits v W src) (T : Tabs 
   facts E, H; have := E.tab
   have h64' := h64
   each <;>
-  · uc; xs
+  each_goal
+    uc; xs
     refine .jmp (MatchLen.call e1 E (s.cx + 5) (s.cx + 5 - last) last (src.length - (s.cx + 5)) _ (by exact H) (by rn) (by rn) (by rn) (by omega) (by omega)
       fun u hu hm q' hq _ _ => ?_)
     renamed at hu
@@ -42,7 +43,8 @@ theorem repeat_back (E : Env W src v.w (N0 + N1)) (h64 : Fits v W src) (T : Tabs
   have h64' := h64
   obtain ⟨y, hy⟩ : ∃ y, y = v.pad := ⟨_, rfl⟩
   each <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · uc; xs; xj c1
       · obtain rfl : s.bx = e := by omega
         exact repeat_ext E h64' T k _ (last := last) ⟨by og, by og, by og, by og, look.of (by om)⟩ (B := B) (by exact H) (by og) (by og) (by og) (by og) (by og) (by exact q) (by og)

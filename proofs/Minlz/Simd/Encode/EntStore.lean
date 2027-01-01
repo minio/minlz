@@ -4,6 +4,8 @@ namespace Minlz.SimdEnc
 open Minlz.Asm
 open Minlz.Simd (Streams)
 open Minlz.Encode (at')
+-- Lean's own `omega`, which takes less time for the goals here.
+attribute [-tactic] Minlz.Near.omega
 set_option maxHeartbeats 4000000
 variable {W : World} {src : Bytes} {H : Nat → Byte} {w N B : Nat} {m : Nat → Byte} {z : Streams}
 
@@ -161,5 +163,6 @@ theorem ent_ok (hb : l.book = true) (E : Env W src H (ew l v) (size l v)) (s : S
   cases l <;> first
   | (cases hb; done)
   | (cases v <;> cases a <;>
-    · uc; ent_run)
+    each_goal
+      uc; ent_run)
 end Minlz.SimdEnc

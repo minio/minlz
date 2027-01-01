@@ -1,3 +1,4 @@
+import Minlz.Quiet
 import minlz_gen
 /-! # The phrase book of a dictionary
 

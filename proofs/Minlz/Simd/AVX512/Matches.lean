@@ -21,7 +21,8 @@ theorem pat_ok {code' : Lab → L} {l : Lab} {w : Nat} (E : Env q.W q.A q.N F) (
   have bp := E.bnd gp (by decide)
   have P : Agb True s.m s.m (spec s.m (q.W.lo + D) r) (q.W.lo + D) q.W.hi (q.W.lo + D) := ⟨.start, fun _ => .start⟩
   cases d <;> cases mn <;>
-  · rn
+  each_goal
+    rn
     x1; x1
     zl (by rw [or, Nat.mul_comm]; exact gp)
     z1
@@ -73,7 +74,8 @@ theorem longokF_ok {mb : Nat → Byte} (E : Env q.W q.A q.N F) (H : q.A.Has m0 q
     have cx := R.cx
     have h11 := h11 hj
     cases d <;>
-    · rn
+    each_goal
+      rn
       refine mv_ok (S := q.W.lo + (D - r) + (96 + 64 * j)) (D' := q.W.lo + D + (96 + 64 * j)) (g := 32) (by ad) (by ad) (by decide) (by decide) (.inl (.inl (by omega))) P (by omega) (by omega) (by omega) (by omega)
         (back_src hr id (by omega) rfl rfl) fun m1 y1 P => ?_
       refine mv_ok (S := q.W.lo + (D - r) + (128 + 64 * j)) (D' := q.W.lo + D + (128 + 64 * j)) (g := 32) (by ad) (by ad) (by decide) (by decide) (.inl (.inl (by omega))) P (by omega) (by omega) (by omega) (by omega)
@@ -87,7 +89,8 @@ theorem longokF_ok {mb : Nat → Byte} (E : Env q.W q.A q.N F) (H : q.A.Has m0 q
   have dx := R.dx; have di := R.di; have cx := R.cx; have si := R.si; have rt := R.rt
   simp only [Bool.false_eq_true, ite_false] at rt
   cases d <;>
-  · rn
+  each_goal
+    rn
     simp only [List.cons_append, List.nil_append]
     x1
     xr (by rw [rt]; exact ge)
@@ -133,7 +136,8 @@ theorem after_ok {X' : Nat} {m1 : Nat → Byte} (E : Env q.W q.A q.N F) (H : q.A
       simp only [Bad] at x; omega
     have di := R.di
     cases d <;>
-    · rn
+    each_goal
+      rn
       x1; xj h
       · have w : ∀ b, Agb b m1 s.m (spec m1 (q.W.lo + D) r) (q.W.lo + D) q.W.hi (q.W.lo + D + 32) := fun b => ⟨P.1, fun _ => (P.2 trivial).to (by omega)⟩
         have n33 := (long (by omega)).1
@@ -177,11 +181,13 @@ theorem matF_ok {X' : Nat} (E : Env q.W q.A q.N F) (H : q.A.Has m0 q.c) (T : Tab
       have cx := R'.cx; have di := R'.di
       rw [← em] at fin P
       cases d <;>
-      · rn
+      each_goal
+        rn
         refine mv_ok (S := q.W.lo + (D - r)) (D' := q.W.lo + D) (g := min (t / 4) 32) (by ad) (by ad) (by decide) (by omega) (.inl (.inl (by omega))) P (by omega) (by omega) (by omega) (by omega)
           (fun _ _ j hj => spec_src hr (by omega)) fun m1 y1 P => fin _ R'.z13 h1 h2 P
     cases d <;>
-    · simp only [Bool.true_and, Bool.false_eq_true, ite_false, ite_true, List.cons_append, List.nil_append] at mr ⊢
+    each_goal
+      simp only [Bool.true_and, Bool.false_eq_true, ite_false, ite_true, List.cons_append, List.nil_append] at mr ⊢
       rn
       xs
       exact mv _ R (by og) (by og) rfl
@@ -190,7 +196,8 @@ theorem matF_ok {X' : Nat} (E : Env q.W q.A q.N F) (H : q.A.Has m0 q.c) (T : Tab
     have ck : ∀ u, RgS d false q Li D S X u → u.get (MR d) = t / 4 → u.get (BR d false) = D - r → Agb True s.m u.m (spec s.m (q.W.lo + D) r) (q.W.lo + D) q.W.hi (q.W.lo + D + min (t / 4) 32) →
       Asm.Run (code ρ false d e) q.W Q (code ρ false d e (cq cl .check)) u := by rw [((code_next ρ false d cl e).2 he).1]; exact fin
     cases d <;>
-    · rn
+    each_goal
+      rn
       x1; x1; x1; x1; xj h
       · rw [((code_next ρ false _ cl e).2 he).2]
         refine pat_ok (n := t / 4) (w := min (t / 4) 32) E T k1 R (by og) (by og) (by og) hr (by omega) (by omega) ck
@@ -222,7 +229,8 @@ theorem blocks_ok {big : Bool} {o x : Nat} {b : Prop} {mb : Nat → Byte} (E : E
   rw [(code_longM ρ f d cl big).1]
   have cx := R.cx
   cases big <;> cases d <;>
-  · simp only [blocksI, wd, Bool.false_eq_true, ite_false, ite_true] at *
+  each_goal
+    simp only [blocksI, wd, Bool.false_eq_true, ite_false, ite_true] at *
     rn
     refine mv_ok (S := q.W.lo + (D - r) + (o + _ * j)) (D' := q.W.lo + D + (o + _ * j)) (g := _) (by ad) (by ad) (by decide) (Nat.le_refl _) (.inl (.inl (by omega))) P (by omega) (by omega) (by omega) (by omega)
       (back_src hr hb (by omega) rfl rfl) fun m1 y1 P => ?_
@@ -253,7 +261,8 @@ theorem matM_ok (E : Env q.W q.A q.N F) (T : Tabs q.W m0) (hs : f = false → q.
     have B := fun s' => @blocks_ok q Q f d cl ρ F D Li S X r n s' false 0 ((n + 31) / 32) b mb
     rw [(code_longM ρ f d cl false).2.2.1]
     cases d <;>
-    · simp only [wd, Bool.false_eq_true, ite_false] at B
+    each_goal
+      simp only [wd, Bool.false_eq_true, ite_false] at B
       rn
       xs
       exact .jmp (B _ E h2 hr (by omega) hb ⟨R', mr, P'⟩ (by og) (by og) (by og) (fin b mb kb b1 b2))
@@ -264,13 +273,15 @@ theorem matM_ok (E : Env q.W q.A q.N F) (T : Tabs q.W m0) (hs : f = false → q.
     have B := fun s' => @blocks_ok q Q f d cl ρ F D Li S X r n s' true 64 ((n - 1) / 64) True s.m
     rw [(code_longM ρ f d cl true).2.1]
     cases d <;>
-    · simp only [wd, ite_true] at B
+    each_goal
+      simp only [wd, ite_true] at B
       rn
       xs
       exact .jmp (B _ E h2 hr (by omega) (by omega) ⟨R', mr, P'⟩ (by og) (by og) (by og) (fin True s.m (fun _ _ _ => rfl) (fun x => by simp only [Bad] at x; omega) (fun _ => ⟨rfl, trivial⟩)))
   simp only [matI, copyI, many, ite_true]
   cases d <;>
-  · rn
+  each_goal
+    rn
     x1; x1; z1
     rw [show 448 + 2 * q.i = q.i * 2 + 448 by omega, ← ix'] at ln
     rw [ln]

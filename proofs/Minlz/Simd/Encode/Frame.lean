@@ -1,5 +1,5 @@
+import Minlz.Simd.Encode.Sites
 import Minlz.TCB.SimdEncodeAbi
-import Minlz.Simd.Encode.Tables
 /-! Where a call begins and ends: `simdStreams` in memory, its fields into registers, and back. -/
 namespace Minlz.SimdEnc
 open Minlz.Asm
@@ -102,7 +102,8 @@ theorem ret_done {A : Answer} (E : Env W src H w N) (s : St) (mm : Mm W src H w 
   obtain ⟨t1, t2, t3, t4⟩ := T
   clear K
   cases hb : l.book <;> simp only [written, cond_true, cond_false] <;>
-  · refine ⟨z, A, B, ?_, ?_, room, acc, rep, ⟨S' _ fun b => ?_, S⟩, ⟨t1, ?_, fun h => ⟨?_, ?_⟩, fun h => ?_⟩, hB, hs, hs1⟩
+  each_goal
+    refine ⟨z, A, B, ?_, ?_, room, acc, rep, ⟨S' _ fun b => ?_, S⟩, ⟨t1, ?_, fun h => ⟨?_, ?_⟩, fun h => ?_⟩, hB, hs, hs1⟩
     · constructor <;> (repeat first | rw [le_put_eq (by omega)] | rw [le_put_1 (by omega)] | rw [le_off (by omega)])
     · (repeat' refine F _ _ _ _ ?_ (by first | omega | exact .inr (.inr (.inr ⟨rfl, rfl, (g64 hb).2⟩))))
       exact mm

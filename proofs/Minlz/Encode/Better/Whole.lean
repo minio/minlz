@@ -19,11 +19,13 @@ theorem run (p : Par) (v : V) (a : Arch) (E : Env W src v.w (N0 + N1)) (T : Tabs
     have ⟨l1, l2, l3⟩ := L.log
     have hz := clz_log2 l1 l3
     cases a <;> dsimp only [V.w, V.top, Fits, V.back, V.free, lim, stop, nxt, St.get] at * <;>
-    · uc; repeat xg1
+    each_goal
+      uc; repeat xg1
       exact .jmp (k _ W.s0 W.r0 ⟨⟨by og, by og, by og, by og, L.look (by simp only [↓reduceIte] <;> omega), L'.look (by simp only [↓reduceIte] <;> omega)⟩, by og, H.up (by og), ⟨by og, by og, by og⟩, by og⟩ (by og))
   all_goals
   have look : Looks W (s.g 0) := ⟨.inl hd, .inl hd⟩
   cases a <;> dsimp only [V.w, V.top, Fits, V.back, V.free, lim, stop, nxt, St.get] at * <;>
-  · uc; xc
+  each_goal
+    uc; xc
     exact .jmp (k _ W.s0 W.r0 ⟨⟨by og, by og, by og, by og, look.of (by om)⟩, by og, H.up (by og), ⟨by og, by og, by og⟩, by og⟩ (by og))
 end Minlz.Encode.Better

@@ -1,5 +1,6 @@
 import Minlz.Encode.Better.Each
 import Minlz.Encode.BetterBook.Match
+import Minlz.Encode.MidBook.Take
 /-! The better level with a phrase book: a short copy with its literals in one operation. -/
 namespace Minlz.Encode.BetterBook
 open Minlz.Asm

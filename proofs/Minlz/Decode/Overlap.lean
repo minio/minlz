@@ -34,7 +34,8 @@ theorem loop_1 (s : St) (h : Ov W m0 D 1 n s s.r12) (h0 : 0 < s.r12) (hv : ∀ x
   | _ j ih =>
   have ⟨o0, lo, hi, top, hP, hD, hl, ht⟩ := h
   cases a <;>
-  · uc; xg (have z : j = 0 := by omega
+  each_goal
+    uc; xg (have z : j = 0 := by omega
             subst z; exact hv _ (by omega)); xj h'
     · refine ih _ ?_ _ ⟨o0, lo, hi, top, hP.to ?_, ?_, ?_, ht⟩ ?_ hv k rfl <;> dsimp only <;> omega
     · after
@@ -47,7 +48,8 @@ theorem loop_2 (s : St) (h : Ov W m0 D 2 n s s.r12) (h0 : 0 < s.r12) (he : s.r12
   | _ j ih =>
   have ⟨o0, lo, hi, top, hP, hD, hl, ht⟩ := h
   cases a <;>
-  · uc; xg (exact hv _ hj); xj h'
+  each_goal
+    uc; xg (exact hv _ hj); xj h'
     · refine ih _ ?_ _ ⟨o0, lo, hi, top, hP.to ?_, ?_, ?_, ht⟩ ?_ ?_ (fun j hj => (hv j hj).trans ?_) k rfl <;> dsimp only <;> first
         | omega
         | exact spec_per o0 .one (by omega) (by omega)
@@ -61,7 +63,8 @@ theorem loop_4 (s : St) (h : Ov W m0 D off n s (s.r12 + 4)) (h0 : 0 < s.r12) (h4
   have ⟨o0, lo, hi, top, hP, hD, hl, ht⟩ := h
   have hk : Mul off off := .one
   cases a <;>
-  · uc; xg (back hk); xj h'
+  each_goal
+    uc; xg (back hk); xj h'
     · refine ih _ ?_ _ ⟨o0, lo, hi, top, hP.to ?_, ?_, ?_, ht⟩ ?_ ?_ k rfl <;> dsimp only <;> omega
     · xg (back hk); after
 
@@ -73,7 +76,8 @@ theorem loop_16 (s : St) (h : Ov W m0 D off n s (s.r12 + 16)) (h0 : 0 < s.r12) (
   have ⟨o0, lo, hi, top, hP, hD, hl, ht⟩ := h
   have hk : Mul off off := .one
   cases a <;>
-  · uc; xg (back hk); xj h'
+  each_goal
+    uc; xg (back hk); xj h'
     · refine ih _ ?_ _ ⟨o0, lo, hi, top, hP.to ?_, ?_, ?_, ht⟩ ?_ ?_ k rfl <;> dsimp only <;> omega
     · xg (back hk); after
 
@@ -87,7 +91,8 @@ theorem loop_3 (s : St) (z : Nat) (h : Ov W m0 D 3 n s (s.r12 + 3)) (h0 : 0 < s.
   have ⟨o0, lo, hi, top, hP, hD, hl, ht⟩ := h
   have hk : Mul 3 (z + 3) := hm.add .one
   cases a <;>
-  · uc; x1; refine Run.cutgg hP 3 rfl ?_ ?_ (by decide) hv ?_
+  each_goal
+    uc; x1; refine Run.cutgg hP 3 rfl ?_ ?_ (by decide) hv ?_
     · omega
     · omega
     intro m hP; dsimp only

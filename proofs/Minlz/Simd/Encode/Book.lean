@@ -24,7 +24,8 @@ theorem indexed_ok (ht : l.top = true) (cx : s.cx = x) (bx : s.bx = x + n) (e : 
   | (cases hb; done)
   | (cases ht; done)
   | (cv v <;> cases a <;>
-    · uc; ys; xj c
+    each_goal
+      uc; ys; xj c
       · exact (go _ (by same) (by rfl) (by gm) (by gm) (by gm)).1
       ys; xj c1
       · exact (go _ (by same) (by rfl) (by gm) (by gm) (by gm)).1
@@ -43,7 +44,8 @@ theorem index_ent (hb : l.book = true) (ht : l.top = true) (E : Env W src H (ew 
   | (cases hb; done)
   | (cases ht; done)
   | ((first | have zf := zz.fit | skip); cv v <;> cases a <;> dsimp only [ew, size] at E M e7 <;>
-    · uc; xs; xi c
+    each_goal
+      uc; xs; xi c
       · exact indexed_ok rfl E _ (I.on (by same) C.mm) rfl (by exact cx) (by exact bx) (by exact e) l1 hB hd k
       have c : s.r10 < s.r12 := by omega
       xq
@@ -58,7 +60,8 @@ theorem book_top (hb : l.book = true) (ht : l.top = true) (E : Env W src H (ew l
   | (cases hb; done)
   | (cases ht; done)
   | ((first | have zf := zz.fit | skip); (first | have zt := zf.2.2.2 | skip); cv v <;> cases a <;> dsimp only [ew, size] at E M e7 <;>
-    · uc; xq; xi c
+    each_goal
+      uc; xq; xi c
       · exact indexed_ok rfl E _ (I.on (by same) M) rfl (by exact bx) (by om) (by exact e) l1 (Nat.le_refl _) (by omega) k
       xq
       exact .jmp (index_ent (n := s.g 8) rfl rfl E _ (I.on (by same) M) (by exact a4) (by exact bx) (by om) (by exact e) l1 (by omega) (by omega) (by dsimp only; omega) k))

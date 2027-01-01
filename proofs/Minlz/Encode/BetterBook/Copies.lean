@@ -20,7 +20,8 @@ theorem copy_ok (c : Ctx p v a W src K N0 N1 d f) (s : St) (F : Hit v f W src (N
   have := c.E.small; have := c.E.len; have ⟨_, _, _⟩ := c.E.top
   have h64' := c.h64
   each_v <;>
-  · uc; xs; xj c0
+  each_goal
+    uc; xs; xj c0
     · refine nolits c _ (B := B) (last := last) (o := o) ?_ (by og)
       obtain rfl : e = s.bx := by omega
       exact F.to (by same) rfl di

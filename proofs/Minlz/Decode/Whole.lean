@@ -82,7 +82,8 @@ theorem decode_run (k : Kind) (a : Arch) (B : Bufs W) {ent : Block.Book} {last c
       ⟨fun ⟨x, y⟩ => g4 (by rw [x, y]), fun x => g5 (fun e => x (by cases e; exact ⟨rfl, rfl⟩)) rfl⟩
     cases bk <;> cases d <;> simp only [and_self, and_false, and_true, reduceCtorEq, not_false_eq_true, not_true_eq_false, false_imp_iff, forall_const] at p1 p2 <;>
     cases a <;>
-    · ud; xs; xj c
+    each_goal
+      ud; xs; xj c
       · exact stop _ (fun h => by first | exact g8 rfl _ rfl rfl | cases h) (fun h => by cases h) (by exact rfl) (by om) (by om) (by om) (by om) (by om) (by om)
       · have ld := ld (by omega)
         xs
@@ -92,7 +93,8 @@ theorem decode_run (k : Kind) (a : Arch) (B : Bufs W) {ent : Block.Book} {last c
     obtain ⟨p1, p2, p3, p4⟩ := g6 rfl
     have p5 : (((cend : Int) - (W.lo : Int)) % W64).toNat = ((((W.args 6 + W.args 7 : Nat) : Int) - (W.args 0 : Int)) % W64).toNat := by rw [a0, p2, p1]
     cases bk <;> cases d <;> cases a <;>
-    · ud; xs; xj c
+    each_goal
+      ud; xs; xj c
       · exact stop _ (fun h => by first | exact g8 rfl _ rfl rfl | cases h) (fun _ => g7 rfl _ (by exact p2) (by exact p5.symm)) (by exact rfl) (by om) (by om) (by om) (by om) (by om) (by om)
       · have ld := ld (by omega)
         xs

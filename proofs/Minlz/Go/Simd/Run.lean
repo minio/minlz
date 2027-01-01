@@ -19,21 +19,21 @@ theorem simdChunk.run.correct : simdChunk.run.spec := by
     all_goals go_norm
     all_goals go_split_ands
     all_goals try with_reducible assumption
-    all_goals try exact lastOk.some (by assumption)
-    all_goals try exact at_zero
+    all_goals try with_reducible exact lastOk.some (by assumption)
+    all_goals try with_reducible exact at_zero
     all_goals try exact ⟨_, _, rfl, rfl, rfl⟩
     all_goals repeat ((with_reducible rename kept _ _ => K); replace K : _ = _ := K; first | (injection K with K; subst K) | subst K)
     all_goals repeat ((with_reducible rename same _ _ => K); replace K : _ = _ := K; first | subst K | clear K)
     all_goals try with_reducible assumption
-    all_goals try exact Option.some_ne_none _
+    all_goals try with_reducible exact Option.some_ne_none _
     all_goals try exact ⟨_, _, rfl, rfl, rfl⟩
-    all_goals try exact at_zero
+    all_goals try with_reducible exact at_zero
     all_goals try ((with_reducible rename (Bool.not _) = _ => F); first | (simp; done) | simpa using F)
     all_goals try (have := lastOk.size (by assumption); omega)
     all_goals try omega
-    all_goals try exact (by assumption : _ → tallied _) (by omega)
-    all_goals try exact ((by assumption : _ → _ ∧ litsTo _ 1 = 1) (by assumption)).1
-    all_goals try exact ((by assumption : _ → _ ∧ litsTo _ 1 = 1) (by assumption)).2
+    all_goals try with_reducible exact (by assumption : _ → tallied _) (by omega)
+    all_goals try with_reducible exact ((by assumption : _ → _ ∧ litsTo _ 1 = 1) (by assumption)).1
+    all_goals try with_reducible exact ((by assumption : _ → _ ∧ litsTo _ 1 = 1) (by assumption)).2
     all_goals try refine movedAll.of (by with_reducible assumption) (by with_reducible assumption) ⟨?_, ?_⟩
     all_goals
       (try have := zero_facts (by with_reducible assumption))

@@ -54,7 +54,8 @@ theorem back1 (E : Env W src v.w N) (s : St) (H : Blk W src v.w N s.m B D e last
   induction j using Nat.strongRecOn generalizing s with
   | _ j ih =>
   cases v <;> cases a <;> (try dsimp only [V.w, V.top, Fits] at *) <;>
-  · try have si := si rfl
+  each_goal
+    try have si := si rfl
     ext_back s.di
 abbrev kept2 : List R := [.ax, .bx, .cx, .f0, .f1, .f2, .f3, .f4, .g 0]
 /-- The same for a match at `dx`, which is `o` behind its candidate `si`. -/
@@ -67,6 +68,7 @@ theorem back2 (E : Env W src v.w N) (s : St) (H : Blk W src v.w N s.m B D e last
   induction j using Nat.strongRecOn generalizing s with
   | _ j ih =>
   cases v <;> cases a <;> (try dsimp only [V.w, V.top, Fits] at *) <;>
-  · try have di := di rfl
+  each_goal
+    try have di := di rfl
     ext_back s.dx
 end Minlz.Encode.Mid

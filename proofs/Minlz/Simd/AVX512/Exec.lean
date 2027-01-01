@@ -124,7 +124,8 @@ theorem exec_ok {s0 s : St} (B : Batched (many e) (fla f d) d A c N k n p nr s0 
     · have := hm i hi; have := hc h; omega
   revert mk
   cases d <;>
-  · intro mk
+  each_goal
+    intro mk
     simp only [rg, rgs]
     z1; z1; xj h
     · rw [(code_exec ρ _ _ _).2]

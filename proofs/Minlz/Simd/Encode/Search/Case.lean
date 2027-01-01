@@ -1,4 +1,5 @@
 import Minlz.Simd.Encode.Hit
+import Minlz.Simd.Encode.Seek
 import Minlz.Simd.Encode.Repeats
 /-! The search for a match, for the two fastest levels. -/
 namespace Minlz.SimdEnc

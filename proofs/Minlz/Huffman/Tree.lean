@@ -1,3 +1,4 @@
+import Minlz.Quiet
 import Minlz.TCB.HuffmanTree
 /-! # The tree of a table of codes
 

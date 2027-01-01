@@ -90,8 +90,9 @@ theorem nodeCopy.below : ∀ b, nodeCopy.specBelow b := by
     all_goals go_norm
     all_goals go_split_ands
     all_goals first
-      | assumption
+      | with_reducible assumption
       | omega
+      | assumption
       | exact W.flat (kind_is (by assumption))
       | exact W.leaf (kind_is (by assumption)) (by assumption)
       | (have F := W.full (kind_not (k := 1) (by assumption)) (kind_not (k := 2) (by assumption)) (kind_not (k := 3) (by assumption)) (by assumption) (by assumption)
@@ -127,8 +128,9 @@ theorem encodeCopy.correct : encodeCopy.spec := by
   all_goals go_norm
   all_goals go_split_ands
   all_goals first
-    | assumption
+    | with_reducible assumption
     | omega
+    | assumption
     | exact B.within T (by assumption) (Slice.toInt_len _) (fun _ => by omega)
     | exact B.within T (by assumption) (Slice.toInt_len _) (fun e => absurd (UInt8.toNat_inj.1 e) (by assumption))
 go_spec encodeCopy.correct

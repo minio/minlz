@@ -286,7 +286,8 @@ theorem done_ok {p : Pos} (hst : W.thi = W.tlo + 32) (ap : W.hi ≤ W.tlo ∨ W.
   generalize hF : go c 0 N p = F at *
   rw [show code ρ f d .done = code ρ f false .done by cases ρ <;> cases f <;> cases d <;> rfl]
   cases ρ <;> cases f <;>
-  · simp only [Bool.false_eq_true, Bool.not_false, Bool.not_true, Bool.and_true, Bool.and_false, ite_false, ite_true] at a8 a1
+  each_goal
+    simp only [Bool.false_eq_true, Bool.not_false, Bool.not_true, Bool.and_true, Bool.and_false, ite_false, ite_true] at a8 a1
     uc
     iterate 2 x1
     rw [a8]
@@ -363,7 +364,8 @@ theorem run {bit : Nat} {p : Pos} (E : Env W A N (go c 0 N p)) (H : A.Has m0 c) 
     have g9 := g9 rfl
     simp only [ite_true] at g8
     cases d <;>
-    · simp only [headI, Bool.false_eq_true, ite_true, ite_false, Bool.and_false, Bool.and_true, List.append_nil, List.cons_append, List.nil_append]
+    each_goal
+      simp only [headI, Bool.false_eq_true, ite_true, ite_false, Bool.and_false, Bool.and_true, List.append_nil, List.cons_append, List.nil_append]
       iterate 11 x1
       rw [g8]
       x1; rw [st1]

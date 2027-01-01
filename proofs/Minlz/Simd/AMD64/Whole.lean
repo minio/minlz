@@ -88,7 +88,8 @@ theorem done_ok {C B : Nat} {p : Pos} (hst : W.thi = W.tlo + 32) (ap : W.hi ≤ 
   cases ρ with
   | false =>
     cases f <;>
-    · simp only [Bool.false_eq_true, Bool.not_false, Bool.and_true, Bool.and_false, ite_false, ite_true] at a8 a1
+    each_goal
+      simp only [Bool.false_eq_true, Bool.not_false, Bool.and_true, Bool.and_false, ite_false, ite_true] at a8 a1
       uc
       iterate 2 x1
       rw [a8]

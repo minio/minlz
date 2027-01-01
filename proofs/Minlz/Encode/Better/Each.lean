@@ -1,5 +1,6 @@
 import Minlz.Embed
 import Minlz.Encode.Better.Code
+import Minlz.Omega
 /-! One proof for all listings of the better level, with a phrase book or without. -/
 namespace Minlz.Encode.Better
 open Lean in

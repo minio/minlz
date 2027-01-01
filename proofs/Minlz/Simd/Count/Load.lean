@@ -1,4 +1,5 @@
 import Minlz.Tac
+import Minlz.Omega
 /-! The bytes that are left over after the last whole row of a stream, 1 to 15 of them, in two registers of 8 bytes each: two or three loads that overlap,
 put together with shifts, and perhaps the byte 1 in the other places. These are facts about numbers, for both architectures. -/
 namespace Minlz.Simd.Count

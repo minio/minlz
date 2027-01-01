@@ -12,7 +12,8 @@ theorem search (E : Env W src v.w N) (hN : W64 ≤ N * 2 ^ p.h0) (h33 : 18 < ble
   facts E, H
   have h64' := h64
   cases v <;> cases a <;> (try dsimp only [V.w, V.top, Fits] at *) <;>
-  · uc; xb; xj c
+  each_goal
+    uc; xb; xj c
     · exact remainder E h33 (by exact h64') _ ⟨by om, by om, by om, by om, by om, look.of (by om)⟩ (by om) H (by om)
     xb; xj c1
     · exact no_repeat E h33 (by exact h64') k _ ⟨by om, by om, by om, by om, by om, look.of (by om)⟩ (by om) H (by om) (by om) (by om) (by om) ⟨by om, by om⟩ (by dsimp only [Cands]; and_intros <;> first | omega | exact hl)

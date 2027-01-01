@@ -1,3 +1,4 @@
+import Minlz.Encode.BetterBook.Repeat
 import Minlz.Encode.BetterBook.NoRepeat
 /-! The better level with a phrase book: the search for a match, a repeat or an entry. -/
 namespace Minlz.Encode.BetterBook
@@ -26,7 +27,8 @@ theorem look_ok (c : Ctx p v a W src K N0 N1 d f) (s : St) (I : Srch v f W src (
   have h64' := c.h64
   have L : le (at' src) (s.dx + s.cx - W.slo) 8 = le (at' src) s.cx 8 := by congr 1; omega
   cases v <;> cases a <;> dsimp only [Better.V.w, Better.V.top, Fits, Better.V.back, Better.V.free, tp, tmp, St.get] at * <;>
-  · uc; xt s.cx; xj c1
+  each_goal
+    uc; xt s.cx; xj c1
     · exact remainder E h64' C.hp C.hf _ ⟨by og, by og, by og, by og, look.of (by om), g1⟩ (by og) H (by og)
     xt1 s.cx; rw [L]
     xq s.cx; xj c2
@@ -67,7 +69,8 @@ theorem search (c : Ctx p v a W src K N0 N1 d f) (s : St) (I : Srch v f W src (N
       exact look_ok C _ ⟨⟨by og, by og, by og, by og, look.of (by om), g1⟩, by og, H, ⟨by og, by og, by og⟩, by og⟩ hd rfl (by dsimp only [tmp, St.get]; omega)
   all_goals
     cases a <;> dsimp only [Better.V.w, Better.V.top, Better.V.back, Better.V.free, St.get] at * <;>
-    · uc; xe; xj c1
+    each_goal
+      uc; xe; xj c1
       · uc; xe
         exact .jmp (look_ok C _ ⟨⟨by og, by og, by og, by og, look.of (by om), g1⟩, by og, H, ⟨by og, by og, by og⟩, by og⟩ hd rfl (by dsimp only [tmp, St.get]; omega))
       · xe

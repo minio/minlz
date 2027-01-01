@@ -35,8 +35,9 @@ theorem rankCopy.correct : rankCopy.spec := by
   all_goals go_norm
   all_goals go_split_ands
   all_goals first
-    | assumption
+    | with_reducible assumption
     | omega
+    | assumption
     | exact rfl
     | (have e : n = ‹Int64› := Int64.toInt_inj.1 (by omega); rw [e]; assumption)
     | (rw [show items.data.size = 256 by assumption]; omega)
@@ -92,8 +93,9 @@ theorem pushCopy.correct : pushCopy.spec := by
   all_goals go_split_ands
   all_goals try (have G := (by assumption : ready t _ _ _ rank _ chunks j 0).now P (by assumption))
   all_goals first
-    | assumption
+    | with_reducible assumption
     | omega
+    | assumption
     | (rw [succ_byte (by omega)]; omega)
     | exact ready.push (by assumption) P (by assumption) (by omega) (by assumption) (by assumption)
 go_spec pushCopy.correct
@@ -183,8 +185,9 @@ theorem placeCopy.correct : placeCopy.spec := by
     all_goals go_norm
     all_goals go_split_ands
     all_goals first
-      | assumption
+      | with_reducible assumption
       | omega
+      | assumption
       | (rw [T.1]; omega)
       | exact ranked.leaf T (by omega) (by omega) (by assumption) (by assumption)
   · have G := G b
@@ -193,8 +196,9 @@ theorem placeCopy.correct : placeCopy.spec := by
     all_goals go_norm
     all_goals go_split_ands
     all_goals first
-      | assumption
+      | with_reducible assumption
       | omega
+      | assumption
       | (rw [T.2.1]; omega)
       | exact ranked.recs T (by assumption)
       | exact ranked.sum (by assumption) (by omega) (by omega) (by omega)

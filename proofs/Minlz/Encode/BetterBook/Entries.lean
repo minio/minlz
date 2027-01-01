@@ -1,4 +1,4 @@
-import Minlz.Encode.BetterBook.Found
+import Minlz.Encode.BetterBook.Long
 /-! The better level with a phrase book: no match and no repeat was found at a position. What the two tables for entries have for it may be entries. -/
 namespace Minlz.Encode.BetterBook
 open Minlz.Asm
@@ -28,13 +28,15 @@ theorem none_ok (c : Ctx p v a W src K N0 N1 d f) (s : St) (F : Idle v f W src (
   obtain ⟨⟨dx, li, f1, f3, look, g1⟩, f2, H, hB, hd, le, f4, ax⟩ := F
   have := c.E.small
   cases v <;> cases a <;>
-  · uc; xs
+  each_goal
+    uc; xs
     exact .jmp (c.own _ _ last ⟨⟨dx, li, f1, f3, look, g1⟩, f2, H.up (by om), ⟨by om, by om, by om⟩, ax⟩ (by om))
 /-- The best entry for `cx`, if there is one: it is taken if that saves something. -/
 theorem best_ok (c : Ctx p v a W src K N0 N1 d f) (s : St) (F : Idle v f W src (N0 + N1) B d s e last) (h : s.g 3 = 0 ∨ Good src K B d last s.cx (s.g 2) (s.g 3)) :
     Runs p v a W src K .dict_search_best s := by
   cases v <;> cases a <;>
-  · uc; xs; xj c0
+  each_goal
+    uc; xs; xj c0
     · exact none_ok c _ (F.to (by same) rfl)
     replace h := h.resolve_left c0
     xs; xj c1
@@ -47,12 +49,14 @@ theorem best_ok (c : Ctx p v a W src K N0 N1 d f) (s : St) (F : Idle v f W src (
 theorem take15 (c : Ctx p v a W src K N0 N1 d f) (s : St) (F : Idle v f W src (N0 + N1) B d s e last) (h : Good src K B d last s.cx (s.get (no a)) (s.get (len2 v))) :
     Runs p v a W src K .dictb5_check_take_15 s := by
   cases v <;> cases a <;> dsimp only [no, len2, St.get] at h <;>
-  · uc; xs
+  each_goal
+    uc; xs
     exact .jmp (best_ok c _ (F.to (by same) rfl) (.inr h))
 theorem cost13 (c : Ctx p v a W src K N0 N1 d f) (s : St) (F : Idle v f W src (N0 + N1) B d s e last) (h : Good src K B d last s.cx (s.get (no a)) (s.get (len2 v)))
     (P : s.g 3 = 0 ∨ Good src K B d last s.cx (s.g 2) (s.g 3)) : Runs p v a W src K .dictb5_cost_13 s := by
   cases v <;> cases a <;>
-  · uc; xs; xj c0
+  each_goal
+    uc; xs; xj c0
     · exact take15 c _ (F.to (by same) rfl) h
     xs; xj c1
     · exact best_ok c _ (F.to (by same) rfl) P
@@ -65,22 +69,24 @@ theorem short_ok (c : Ctx p v a W src K N0 N1 d f) (s : St) (F : Idle v f W src 
   have n := F.near
   have go : ∀ {Q : Prop} (t : St), (Idle v f W src (N0 + N1) B d t e last → Q) → Idle v f W src (N0 + N1) B d t e last → Q := fun _ g h => g h
   cases v <;> cases a <;> (try dsimp only [Better.V.w, Better.V.back, shrt, St.get] at *) <;>
-  · uc; xs; xj c0
+  each_goal
+    uc; xs; xj c0
     · exact best_ok c _ (F.to (by same) rfl) P
     xs
     refine .jmp ?_
     refine go _ (fun G => Phrase.call e5 E _ G.dst hk (x := s.cx) (by rn) rfl (by omega) (by rn)
-      (fun u hu hm => best_ok c u (G.to (hu.sub (by decide)) hm) ?_) fun u hu hm h => Cost.call e6 u fun w hw hm' hn' => ?_) (F.to (by same) rfl)
+      (fun u hu hm => best_ok c u (G.to hu.sub hm) ?_) fun u hu hm h => Cost.call e6 u fun w hw hm' hn' => ?_) (F.to (by same) rfl)
     · have b := hu.mem (r := .cx) (by decide); have g2 := hu.mem (r := .g 2) (by decide); have g3 := hu.mem (r := .g 3) (by decide)
       exact P.imp (fun z => g3.trans z) fun z => z.to b g2 g3
     · have b : w.cx = s.cx := (hw.mem (r := .cx) (by decide)).trans (hu.mem (r := .cx) (by decide))
       have g2 : w.g 2 = s.g 2 := (hw.mem (r := .g 2) (by decide)).trans (hu.mem (r := .g 2) (by decide))
       have g3 : w.g 3 = s.g 3 := (hw.mem (r := .g 3) (by decide)).trans (hu.mem (r := .g 3) (by decide))
-      exact cost13 c w ((G.to (hu.sub (by decide)) hm).to (hw.sub (by decide)) hm') ⟨h.to b hn' (hw.mem (r := len2 _) (by decide)), b ▸ n⟩
+      exact cost13 c w ((G.to hu.sub hm).to hw.sub hm') ⟨h.to b hn' (hw.mem (r := len2 _) (by decide)), b ▸ n⟩
         (P.imp (fun z => g3.trans z) fun z => z.to b g2 g3)
 theorem cost6 (c : Ctx p v a W src K N0 N1 d f) (s : St) (F : Idle v f W src (N0 + N1) B d s e last) (hs : s.get (shrt v) < W64)
     (h : Good src K B d last s.cx (s.get (no1 a)) s.r9) : Runs p v a W src K .dictb5_cost_6 s := by
   cases v <;> cases a <;> dsimp only [no1, St.get] at h <;>
-  · uc; xs
+  each_goal
+    uc; xs
     exact .jmp (short_ok c _ (F.to (by same) rfl) hs (.inr h))
 end Minlz.Encode.BetterBook

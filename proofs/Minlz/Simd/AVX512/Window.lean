@@ -59,7 +59,8 @@ theorem window_ok {raw : Nat → Byte} {R nr P g : Nat} {s : St} (h4 : s.g 4 = R
   have lt : P < 256 ^ 8 := hP ▸ Nat.mod_lt _ (by decide)
   have big : R + P / 8 < W64 := by omega
   cases dl <;>
-  · simp only [windowI, rg, List.cons_append, List.nil_append]
+  each_goal
+    simp only [windowI, rg, List.cons_append, List.nil_append]
     z1; rw [hP]
     z1; z1; rw [h5]
     iterate 4 z1

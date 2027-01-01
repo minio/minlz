@@ -1,3 +1,4 @@
+import Minlz.Quiet
 import minlz_gen
 /-! # How many raw bits an offset symbol has
 

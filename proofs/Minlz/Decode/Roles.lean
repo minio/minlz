@@ -1,6 +1,7 @@
 import Minlz.TCB.DecodeAbi
 import Minlz.Embed
 import Minlz.Decode.Code
+import Minlz.Omega
 /-! The registers of the decoders that keep the content of the dictionary in a buffer of its own. avo has given them others than the rest, and arm64's exact
 loop has yet others than its fast loop. The listing has the blocks of each loop with the names that they have in the other decoders. Here is what the code of a
 decoder is by the names of either loop, which is what the proofs are about, and what it is by those of the machine, which the theorems are about. -/

@@ -67,7 +67,8 @@ theorem edesc_ok (hE : (Ent.go q.b q.c q.k q.n q.p).esc < 281474976710656) (n64 
     intro si hs
     cases d <;> exact ⟨b1, b2, b3, b4, b5, rfl, b11, (fun h => by first | exact (hs h).trans (b6 h) | cases h), ⟨b7, b8, b9, b10, b11, b12, b13, b14, b15, b16, b17, C', hl', ⟨L.1, L.2, L.3, L.4, L.5, L.6⟩⟩⟩
   cases d <;>
-  · simp only [Bool.false_eq_true, ite_true, ite_false] at mk
+  each_goal
+    simp only [Bool.false_eq_true, ite_true, ite_false] at mk
     rne
     z1; z1; xj h
     · rw [(code_desc rel f _).2.1]
@@ -142,7 +143,8 @@ theorem eexec_ok (E : Env q.W q.A q.N F) (K : Kept q.W q.m0 s.m) (lib : ∀ i, i
   have loop := fun s' B' em hd x t zf cf lf (nz : v ≠ 0) => loop s' B' em hd v x t zf cf lf s.zs.a (by omega) nz lt (fun i => by rw [tb, decide_eq_true (Nat.zero_le _), Bool.true_and])
     (fun i hi => by rw [a.zero i hi, decide_eq_false (by omega), Bool.false_and]; rfl) fun _ _ => rfl
   cases d <;>
-  · rne
+  each_goal
+    rne
     refine .i trivial ?_
     zr_next
     rw [hv]

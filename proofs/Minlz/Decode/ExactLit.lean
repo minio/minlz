@@ -42,7 +42,8 @@ theorem remain_end_done_ok (B : Bufs W) (h : Inv dc W M last r out s) (e : W.shi
   obtain ⟨⟨kt, kb, kr⟩, ent, fr, cont, cend⟩ := dc
   have nil : r.length = 0 → r = [] := List.eq_nil_of_length_eq_zero
   cases a <;> cases kr <;>
-  · ud; xs; xj c
+  each_goal
+    ud; xs; xj c
     · obtain rfl := nil (by omega)
       exact h.none_ (by rw [dec_nil, ite_eq_right (by omega)]) rfl
     xs; xj c2
@@ -70,7 +71,8 @@ theorem remain_loop_ok (B : Bufs W) (h : Inv dc W M last r out s)
   have ec := fun u e m => remain_end_copy_ok (a := a) B (h.same (t := u) e m)
   obtain ⟨⟨kt, kb, kr⟩, ent, fr, cont, cend⟩ := dc
   cases a <;> cases kb <;> cases kr <;>
-  · ud; xs; xj c
+  each_goal
+    ud; xs; xj c
     · exact ec _ (by same) (by exact rfl) (.inl (by om))
     cases r with
     | nil => simp only [List.length_nil] at h8; omega
@@ -117,7 +119,8 @@ theorem remain_litcopy_done_ok (k : ExactOk dc a W M N) (g : GoLE dc W M last n 
   have ed := fun u e hm h1 h2 h3 => remain_end_done_ok (a := a) k.bufs (I u e hm h1 h2 h3)
   obtain ⟨⟨kt, kb, kr⟩, ent, fr', cont, cend⟩ := dc
   cases a <;> cases kb <;> cases kr <;>
-  · ud; xs; xj h
+  each_goal
+    ud; xs; xj h
     · exact ed _ (by exact ⟨ax, cx, r9, fr⟩) (by exact rfl) (by om) (by om) (by om) (.inl (by om))
     · have I' := I { s' with r8 := s'.r8 + s'.dx, si := s'.si + s'.dx, di := s'.di + s'.dx } ⟨ax, cx, r9, fr⟩ rfl (by om) (by om) (by om)
       obtain ⟨b, r', hb, ld⟩ := I'.tag k.bufs fun q => by have := congrArg List.length q; simp only [List.length_drop, List.length_nil] at this; omega
@@ -140,7 +143,8 @@ theorem remain_lit_long (k : ExactOk dc a W M N) (g : GoLE dc W M last n r out s
   have cn := g.cp k.bufs
   have fin := fun t e c => remain_litcopy_done_ok (s' := t) k g hr e c
   cases a <;>
-  · ud; xs; xj h
+  each_goal
+    ud; xs; xj h
     · exact remain_lit_longer_copy_memmove_move_17through32 _ cn (by om) (by om) fin
     · exact .jmp (remain_lit_longer_copy_memmove_move_33through64 _ cn (by om) (by om) fin)
 
@@ -160,7 +164,8 @@ theorem remain_lit_0_ok (k : ExactOk dc a W M N) (h : Inv dc W M last (t :: r) o
     ⟨I u e m e8 e9, by omega, by omega, q1, q2⟩
   obtain ⟨⟨kt, kb, kr⟩, ent, fr, cont, cend⟩ := dc
   cases a <;> cases kb <;>
-  · ud; xs; xj c
+  each_goal
+    ud; xs; xj c
     · first
         | exact hr' _ rfl (by omega) (I _ (by same) rfl rfl h9) (by om)
         | (rw [hp rfl (by omega) (by omega)]
@@ -193,7 +198,8 @@ theorem remain_litcopy_long_ok (k : ExactOk dc a W M N) (h : Inv dc W M last r o
   facts; have hdst := k.bufs.dst
   refine ⟨fun h3 => ?_, fun h3 => ?_⟩
   · cases a <;>
-    · ud; xs; xj c
+    each_goal
+      ud; xs; xj c
       · exact remain_copy_exec_ok k ⟨h.same (by same) rfl, by om, by omega, h5⟩ hr
       · omega
   · have g : ∀ u : St, n ≤ r.length → W.lo + out.length + n ≤ W.hi → Same [.ax, .cx, .si, .di, .r8, .r9, .f0, .f1, .f2, .f3] s u → u.m = s.m → u.dx = s.dx + 30 →
@@ -264,7 +270,8 @@ theorem remain_lits_ok (k : ExactOk dc a W M N) (h : Inv dc W M last (t :: r) ou
     · rw [lit_x w c hv w0, num_eq wr]; exact q.2 (by omega)
     · rw [rep_x w (by omega) (by omega) hv w0, num_eq wr]; exact q.1 (by omega)
   cases a <;>
-  · ud; xs; xj c
+  each_goal
+    ud; xs; xj c
     · exact remain_lit_0_ok k (h.same (by same) rfl) hr h3 (by om) h5 (by omega)
     xs; xj c1
     · ud; xs; xj q

@@ -50,7 +50,8 @@ theorem fast_lits_ok (k : FastOk dc a W M N) (g : At dc W M last t r out s) (hr 
     · rw [lit_x w c hv w0, num_eq (by omega)]; exact q.2 (by omega)
     · rw [rep_x w (by omega) (by omega) hv w0, num_eq (by omega)]; exact q.1 (by omega)
   cases a <;>
-  · ud; xs; xj c
+  each_goal
+    ud; xs; xj c
     · exact fast_lit_0_ok k (h.same (by same) rfl) ⟨f1, f2⟩ hr h1 h2 h3 (by om) h5 (by omega)
     xs; xj c1
     · ud; xs
@@ -70,7 +71,8 @@ theorem fast_copy_1_ok (k : FastOk dc a W M N) (g : At dc W M last t (b1 :: b2 :
   have l1 := b1.isLt; have l2 := b2.isLt; have l3 := b3.isLt
   have I := fun u j (_ : j ≤ 4) e m e8 e9 => h.adv (t := u) j (1 + t.toNat / 64 + 4 * b1.toNat) (by simp only [List.length_cons]; omega) e8 e9 (by omega) e m
   cases a <;>
-  · ud; xs
+  each_goal
+    ud; xs
     by_cases c : t.toNat / 4 % 16 = 15
     · simp only [csel_t (show s.r11 % 16 + 4 = 19 by omega)]
       rw [c1_x h5 (by omega) c]
@@ -109,7 +111,8 @@ theorem fast_copy_2_ok (k : FastOk dc a W M N) (g : At dc W M last t (b1 :: b2 :
     exact fast_copy_exec_long_long_ok k ⟨I, ⟨by omega, by omega⟩, e12, by omega, by omega, by omega, by simp only [List.length_drop, List.length_cons]; omega⟩
       (by simp only [List.length_drop, List.length_cons]; omega) (by omega) (by omega)
   cases a <;>
-  · ud; xs; xj c
+  each_goal
+    ud; xs; xj c
     · ud; xs
       rw [c2_0 h5 (by omega) (by omega) rfl rfl]
       exact .jmp (fast_copy_short_no_ol_ok k ⟨I _ 3 (by decide) (by same) rfl (by om) (by om), ⟨f1, f2⟩, by om, by omega, by omega, by om, by simp only [List.length_cons]; omega⟩
@@ -145,7 +148,8 @@ theorem fast_copy_fused_long_ok {j : Nat} (k : FastOk dc a W M N) (h : Inv dc W 
   facts; have f1 := f.dx; have f2 := f.bx
   rw [lits_some (by omega) (by omega)]
   cases a <;>
-  · ud; xs
+  each_goal
+    ud; xs
     refine .jmp (fast_copy_exec_long_long_ok k ?_ ?_ hn ho)
     · exact h.ask k.bufs (j := j) (by omega) (by omega) hs rfl (by same) ⟨f1, f2⟩ rfl (by om) (by om) (by om) h12 (by omega) nh
     · simp only [List.length_drop]; omega
@@ -180,7 +184,8 @@ theorem fast_copy_3_ok (k : FastOk dc a W M N) (g : At dc W M last t (b1 :: b2 :
   -- The state once the tag is read, on paper: the literals begin `j` bytes on.
   have I := fun j o (_ : j ≤ 4) ho => h.adv (t := { s with r8 := s.r8 + j, r9 := o }) j o (by simp only [List.length_cons]; omega) rfl rfl ho (by same) rfl
   cases a <;>
-  · ud; xs; xj c
+  each_goal
+    ud; xs; xj c
     · ud; xs; xj c1
       · ud; xs
         rw [c3_0 (by omega) (by omega) rfl rfl ho3, lits_some (by omega) (by omega)]
@@ -210,7 +215,8 @@ theorem fast_copy_ok (k : FastOk dc a W M N) (g : At dc W M last t r out s) (hr 
   have G : ∀ z c l, At dc W M last t (b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: r') out { s with r13 := le s.m s.r8 4, zf := z, cf := c, lf := l } :=
     fun _ _ _ => ⟨h.same (by same) rfl, ⟨f1, f2⟩, h1, h2, h3⟩
   cases a <;>
-  · ud; xs; xj c
+  each_goal
+    ud; xs; xj c
     · exact fast_copy_1_ok k (G _ _ _) (by simp only [List.length_cons]; omega) (by omega) L
     xj c1
     · exact fast_copy_2_ok k (G _ _ _) (by simp only [List.length_cons]; omega) (by omega) L

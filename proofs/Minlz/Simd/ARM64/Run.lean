@@ -99,6 +99,7 @@ theorem fits_ok (E : Run.Env W m0 A L C n k0) (T : Tabs W m0) (Z : Fits L (A.chu
       Asm.Run (code true f d) W (fun t => Run.Final W (A.chunk f d m0) C n k0 m0 t.m t.rt) (.jcc (.z .r8) .done :: .i (.ld 8 .r15 ⟨.dx, none, 0, 0, .x1⟩) :: (expI ++ [.jmp .loop])) u :=
     fun u ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ => st u h1 h2 h3 h4 h5 h6 h7 h8 h9
   cases f <;> cases d <;> simp only [Bool.and_false, Bool.and_true, Bool.false_eq_true, ite_true, ite_false, List.nil_append, List.cons_append] <;> (try x1) <;>
-  · refine done _ ⟨⟨rfl, ?_, rfl, ?_, ?_, ?_, ?_, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, hm, ?_, ?_, ?_, ?_, rfl, ⟨fun _ => rfl, fun _ x y => ?_⟩, r8⟩
+  each_goal
+    refine done _ ⟨⟨rfl, ?_, rfl, ?_, ?_, ?_, ?_, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, hm, ?_, ?_, ?_, ?_, rfl, ⟨fun _ => rfl, fun _ x y => ?_⟩, r8⟩
     all_goals first | (dsimp only; omega) | rfl | (cases x; done) | (cases y; done) | (simp; omega)
 end Minlz.Simd.ARM64

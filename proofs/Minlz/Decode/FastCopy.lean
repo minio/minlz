@@ -64,7 +64,8 @@ theorem FastOk.nofetch (k : FastOk dc a W M N) (hr : r.length ≤ N) (h : Inv dc
     simp only [num', Nat.mul_zero, Nat.add_zero] at h2
     simp only [List.length_cons] at hr
     cases a <;>
-    · ud; xs; xj c
+    each_goal
+      ud; xs; xj c
       · exact k.stop (h.same (by same) rfl)
       · xs; have q := k.op (s := { s with r10 := s.r10 % 4, zf := some (decide (s.r10 % 4 = 0)), cf := none, lf := none }) (by omega)
           (h.same (by same) rfl) ⟨f.dx, f.bx⟩ h1 (by om) (by om)
@@ -110,7 +111,8 @@ theorem fast_copy_done_ok (k : FastOk dc a W M N) (g : Go dc W M off n r out s) 
   have := g.inv.si; have := g.inv.di; have := g.fits; have := k.bufs.hi; have := k.bufs.size; have h12 := g.r12
   have := g.inv.r8; have := g.f.dx; have := k.bufs.shi
   cases a <;>
-  · ud; xs; xj h
+  each_goal
+    ud; xs; xj h
     · exact (copied k g hr (by exact ⟨ax, cx, dx, bx, r8, r9, r10, fr⟩) (by om) (by om) rfl (by exact c)).1 h
     · exact .jmp ((copied k g hr (by exact ⟨ax, cx, dx, bx, r8, r9, r10, fr⟩) (by om) (by om) rfl (by exact c)).2
         (by om))
@@ -129,7 +131,8 @@ theorem fast_short (k : FastOk dc a W M N) (g : Go dc W M off n r out s) (hr : r
   have cn := g.cp k s.r12 (by omega) (by omega) (by omega) (by omega)
   have fin := g.fin k hr ho
   cases a <;>
-  · ud; xs; xj h
+  each_goal
+    ud; xs; xj h
     · exact fast_copy_short_memmove_move_8through16 _ (c16 (by omega) (by omega) (by omega) (by omega)) (by om) (by om) fin
     · xs; xj h'
       · exact fast_copy_short_memmove_move_17through32 _ cn (by om) (by om) fin

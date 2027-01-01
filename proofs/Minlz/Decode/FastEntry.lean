@@ -20,7 +20,8 @@ theorem fast_entered (k : FastOk dc a W M N) (h : Inv dc W M last r out s) (f : 
   have I := fun u m (c' : Cpd W s.m m s.si A (dc.ent e).length) (hm : u.m = m) q si di => h.enter (t := u) E hs (hm ▸ c') q si di
   have := num'_lt 1 r
   cases a <;>
-  · ud; xs; xj h'
+  each_goal
+    ud; xs; xj h'
     · exact k.nofetch hr (I _ _ c rfl (by exact ⟨ax, cx, r8, r9, fr⟩) (by om) (by om)) ⟨by om, by om⟩ h' (by om) (by om)
     · exact .jmp (k.stop (I _ _ c rfl (by exact ⟨ax, cx, r8, r9, fr⟩) (by om) (by om)))
 
@@ -55,7 +56,8 @@ theorem fast_entry_ok (hk : dc.kind.booked = true) (k : FastOk dc a W M N) (h : 
     exact done v fit ⟨ax'.trans ax, cx'.trans cx, dx'.trans dx, bx'.trans bx, si'.trans si, di'.trans di, r8'.trans r8, r9'.trans r9, fr'.trans fr''⟩ (by omega) (by omega) c
   have hP : Pt s.m s.m (fun i => s.m (i - s.si + (Dct.base ⟨⟨kt, true, kr⟩, ent, fr, cont, cend⟩ a + o))) s.si (s.si + 64) (fun _ => False) := .start
   cases a <;>
-  · have hf0 := hfr.1; have hf1 := hfr.2.1; have hf2 := hfr.2.2.1; have hf3 := hfr.2.2.2.1
+  each_goal
+    have hf0 := hfr.1; have hf1 := hfr.2.1; have hf2 := hfr.2.2.1; have hf3 := hfr.2.2.2.1
     dsimp only [St.get, Dct.dir, Dct.base] at *
     ud
     try (x1; try dsimp only)
@@ -104,7 +106,8 @@ theorem fast_entry_lits_ok (hk : dc.kind.booked = true) (k : FastOk dc a W M N) 
   rw [lits_some (by omega) (by omega)]
   have hP : Pt s.m s.m (fun i => s.m (i - s.si + s.r8)) s.si (s.si + 4) (fun _ => False) := .start
   cases a <;> cases kr <;>
-  · ud; xm
+  each_goal
+    ud; xm
     refine .jmp (fin _ (h.lits k.bufs (n := n) (by omega) (by omega) (Cpd.of hP (by omega) (by omega) fun i a b => ?_) (by same) rfl (by om) (by om) (by om)) ⟨by om, by om⟩ (by om) he)
     omega
 
@@ -133,7 +136,8 @@ theorem fast_repeat_ok (hk : dc.kind.booked = true) (k : FastOk dc a W M N) (h :
   obtain ⟨⟨kt, kb, kr⟩, ent, fr, cont, cend⟩ := dc
   obtain rfl : kb = true := hk
   cases a <;>
-  · ud; xs; xj c
+  each_goal
+    ud; xs; xj c
     · rw [rep_0 (n := b0.toNat / 8 + 1) h5 (not_entry (by omega)) (by omega) h6 rfl]
       exact rp _ (by omega) (h.same (by same) rfl) ⟨by om, by om⟩ (by om)
     xs; xj c1

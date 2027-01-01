@@ -16,7 +16,8 @@ theorem load_ok {code' : Lab → List (Ln Lab)} {Q : St → Prop} {c c' : List (
   given_fields
   clear bk
   rcases hc with rfl | rfl | rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;>
-  · loaded
+  each_goal
+    loaded
     en
     refine k _ (core _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_) rfl rfl <;> gf
 end Minlz.SimdEnc

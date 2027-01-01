@@ -15,7 +15,8 @@ theorem repeat_ext (E : Env W src v.w N) (k : Next p v a W src N d) (s : St) (R 
   have := E.big
   facts E, H
   cases v <;> cases a <;> (try dsimp only [V.w, V.top, Fits] at *) <;>
-  · uc; xs
+  each_goal
+    uc; xs
     refine .jmp (MatchLen.call e1 E (s.dx + 5) (s.dx + 5 - last) last (src.length - (s.dx + 5)) _ (by exact H) (by rn) (by rn) (by rn) (by omega) (by omega)
       fun u hu hm q' hq _ _ => ?_)
     renamed at hu

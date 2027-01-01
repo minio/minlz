@@ -1,4 +1,4 @@
-import Minlz.Encode.BetterBook.Repeat
+import Minlz.Encode.BetterBook.Found
 import Minlz.Encode.BetterBook.Entries
 /-! The better level with a phrase book: the search for a match of 4 bytes or an entry. -/
 namespace Minlz.Encode.BetterBook
@@ -42,7 +42,8 @@ theorem at_s (c : Ctx p v a W src K N0 N1 d f) (s : St) (F : At v f W src (N0 + 
     Runs p v a W src K .candidate_match_at_s s := by
   have n : Near B d last s.cx := ⟨by have := F.tab; omega, F.prog, F.hl⟩
   cases v <;> cases a <;> dsimp only [long1, shrt, St.get] at h1 h2 <;>
-  · uc; xs
+  each_goal
+    uc; xs
     exact .jmp (candidate c _ (At.met (F.to (by same) rfl) ⟨h1, n, fun _ => h2, n⟩))
 theorem at_s1 (c : Ctx p v a W src K N0 N1 d f) (s : St) (F : At v f W src (N0 + N1) B d s e last (s.get (cand v))) (h1 : s.get (long2 v) < W64) :
     Runs p v a W src K .candidate_match_at_s1 s := by
@@ -51,7 +52,8 @@ theorem at_s1 (c : Ctx p v a W src K N0 N1 d f) (s : St) (F : At v f W src (N0 +
     have := F.tab; have := F.prog; have := F.hl; have := F.l1; have := c.E.small
     exact ⟨by omega, by omega, by omega⟩
   cases v <;> cases a <;> dsimp only [long2, St.get] at h1 <;>
-  · uc; xs
+  each_goal
+    uc; xs
     exact .jmp (candidate c _ (At.met (F.to (by same) rfl) ⟨h1, n, fun h => absurd h (by dsimp only; simp only [Fin.isValue, Fin.reduceEq, ↓reduceIte] <;> omega), m⟩))
 
 /-- The other candidate, for the shorter hash, and where the main table is. -/
@@ -91,10 +93,10 @@ macro "entries" : tactic => `(tactic|
    xt s.cx
    refine .jmp ?_
    refine go _ _ (fun G => Phrase.call e3 E _ G.dst hk (x := s.cx) (by rn) rfl (by omega) (by rn)
-     (fun u hu hm => short_ok C u (G.to (hu.sub (by decide)) hm) (by rw [hu.mem (r := shrt _) (by decide)]; given_ok) (.inl (hu.mem (r := .g 3) (by decide)))) fun u hu hm h =>
+     (fun u hu hm => short_ok C u (G.to hu.sub hm) (by rw [hu.mem (r := shrt _) (by decide)]; given_ok) (.inl (hu.mem (r := .g 3) (by decide)))) fun u hu hm h =>
        Cost.call e4 u fun w hw hm' hn' => ?_) (I _ _ (by same) (by exact H) (by om))
    have b : w.cx = s.cx := (hw.mem (r := .cx) (by decide)).trans (hu.mem (r := .cx) (by decide))
-   exact cost6 C w ((G.to (hu.sub (by decide)) hm).to (hw.sub (by decide)) hm')
+   exact cost6 C w ((G.to hu.sub hm).to hw.sub hm')
      (by rw [hw.mem (r := shrt _) (by decide), hu.mem (r := shrt _) (by decide)]; given_ok) ⟨h.to b hn' (hw.mem (r := .r9) (by decide)), b ▸ G.near⟩))
 
 /-- No repeat, and neither candidate has 8 bytes: look for 4, and then for an entry. -/
@@ -124,7 +126,8 @@ theorem no_repeat (c : Ctx p v a W src K N0 N1 d f) (s : St) (R : Reg v f W src 
     · dsimp only [Fits] at h64'; omega
     have hM : max W.s0 1 ≤ s.cx := by omega
     cases a <;> dsimp only [Better.V.w, Better.V.top, Fits, Better.V.back, Better.V.free, cand, cand2, tp, long1, shrt, St.get] at * <;> dsimp only [Cands] at cs <;>
-    · have c5 := cs.1; have c6 := cs.2
+    each_goal
+      have c5 := cs.1; have c6 := cs.2
       have far := h64'.1
       uc; xt s.cx; xj c1
       · rw [c5] at c1
@@ -144,7 +147,8 @@ theorem no_repeat (c : Ctx p v a W src K N0 N1 d f) (s : St) (R : Reg v f W src 
       entries
   all_goals
   cases a <;> dsimp only [Better.V.w, Better.V.top, Fits, Better.V.back, Better.V.free, cand, cand2, tp, long1, shrt, St.get] at * <;> dsimp only [Cands] at cs <;>
-  · have c5 := cs.1
+  each_goal
+    have c5 := cs.1
     first
     | (have c6 := cs.2.1; have hb := cs.2.2.1; have h5 := cs.2.2.2)
     | have c6 := cs.2

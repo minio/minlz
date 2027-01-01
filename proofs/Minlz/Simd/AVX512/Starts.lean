@@ -52,7 +52,8 @@ theorem head_ok {c' : L} (R : RgS d (many e) q p.lit p.len p.last p.esc s)
     have bx := R.bx; have ix' : s.get (XR d) = q.i := by have := R.ix; cases d <;> exact this
     have v : le s.m (s.bx + s.get (XR d)) 1 = t := by rw [bx, ix', Nat.add_assoc, E.le K gt, le_one, O.H.tok, O.ht]
     cases d <;>
-    · rn
+    each_goal
+      rn
       xr (by rw [bx, ix', Nat.add_assoc]; exact gt)
       rw [v]
       exact ld _ (R.to R.dx R.di R.si R.rt) rfl fun _ => rfl
@@ -115,7 +116,8 @@ theorem delta_ok (hd : d = true) (hf : f = false) (zero : p.len = 0 → s.m q.W.
     clear add ad'
     generalize many e = mn at *
     cases mn <;>
-    · dsimp only [GR, GT] at *
+    each_goal
+      dsimp only [GR, GT] at *
       x1; x1; x1; xj h
       · rw [hp]
         have gp := O.T.pat r (by omega)

@@ -1,4 +1,5 @@
 import Minlz.Tac
+import Minlz.Omega
 /-! Steps through the Huffman code for AVX2. -/
 namespace Minlz.Huffman.AMD64
 open Minlz.Asm

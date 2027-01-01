@@ -20,8 +20,9 @@ theorem asmEncoder.reset.correct : asmEncoder.reset.spec := by
   all_goals have C := below_ok o.noOverlap.toNat (by omega)
   all_goals have D := below_max o.noOverlap.toNat (by omega)
   all_goals first
-    | assumption
+    | with_reducible assumption
     | omega
+    | assumption
     | exact ⟨rfl, rfl⟩
     | skip
   all_goals try simp only [cast_eq, Int.toNat_natCast] at *

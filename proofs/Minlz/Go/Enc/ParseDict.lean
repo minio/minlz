@@ -46,22 +46,24 @@ theorem asmEncoder.parseDictB.correct : asmEncoder.parseDictB.spec := by
   have hb : dictBBits d.simdStreams.pos = pure b := hb
   simp only [asmEncoder.parseDictB, get_some, pure_bind, hb, liftM_pure]
   vcgen
-  all_goals go_norm
-  all_goals go_split_ands
-  all_goals try subst_vars
-  all_goals try simp only [Option.some.injEq, Option.getD_some, forall_const, true_implies] at *
-  all_goals go_split_ands
-  all_goals first
-    | assumption
-    | omega
-    | exact absurd ‹true = false› (by decide)
-    | contradiction
-    | exact wordsBefore.later (by assumption)
-    | exact held_of (by assumption) (by assumption) b0 b1 (by assumption)
-    | (have e : k = 4 - 2 := Int64.toInt_inj.1 ‹k.toInt = 2›
-       rw [e]; assumption)
-    | (have e : k = 3 - 2 := Int64.toInt_inj.1 (show k.toInt = 1 by omega)
-       rw [e]; assumption)
+  each_goal
+    all_goals go_norm
+    all_goals go_split_ands
+    all_goals try subst_vars
+    all_goals try simp only [Option.some.injEq, Option.getD_some, forall_const, true_implies] at *
+    all_goals go_split_ands
+    all_goals first
+      | with_reducible assumption
+      | omega
+      | assumption
+      | exact absurd ‹true = false› (by decide)
+      | contradiction
+      | exact wordsBefore.later (by assumption)
+      | exact held_of (by assumption) (by assumption) b0 b1 (by assumption)
+      | (have e : k = 4 - 2 := Int64.toInt_inj.1 ‹k.toInt = 2›
+         rw [e]; assumption)
+      | (have e : k = 3 - 2 := Int64.toInt_inj.1 (show k.toInt = 1 by omega)
+         rw [e]; assumption)
 go_spec asmEncoder.parseDictB.correct
 /-- The class that parser `j` takes in assembly. -/
 theorem class_at : ∀ j : Nat, j < 6 → (dictSIMDClasses.data[1]!.data[j]!).toInt = [8, 14, 21, 31, 32, 33][j]! := by decide
@@ -84,30 +86,32 @@ theorem asmEncoder.parseDict.correct : asmEncoder.parseDict.spec := by
   · enc_nil [asmEncoder.parseDict]
   simp only [asmEncoder.parseDict, get_some, pure_bind]
   vcgen
-  all_goals go_norm
-  all_goals go_split_ands
-  all_goals try subst_vars
-  all_goals try simp only [Option.some.injEq, Option.getD_some, forall_const, true_implies] at *
-  all_goals go_split_ands
-  all_goals first
-    | assumption
-    | omega
-    | exact absurd ‹true = false› (by decide)
-    | (rcases ‹(_ ∧ atLevel level 4 ∨ _) ∨ _› with (h | h) | h
-       · exact .inl (.inl h.2)
-       · exact .inl (.inr h.2)
-       · exact .inr h.2)
-    | (rcases ‹(_ ∧ atLevel level 4 ∨ _) ∨ _› with (h | h) | h
-       · have := ‹atLevel level 4 → _› h.2; omega
-       · omega
-       · omega)
-    | (show k.toInt + 3 < (6 : Int); omega)
-    | (show k.toInt < (6 : Int); omega)
-    | with_reducible exact asmClass_at (by omega) (by omega)
-    | with_reducible exact (loaded_at (add3 (by omega) (by omega)) (by omega) (by omega) ‹loaded _ _ _›).1
-    | with_reducible exact (loaded_at (add3 (by omega) (by omega)) (by omega) (by omega) ‹loaded _ _ _›).2
-    | with_reducible exact (loaded_at rfl (by omega) (by omega) ‹loaded _ _ _›).1
-    | with_reducible exact (loaded_at rfl (by omega) (by omega) ‹loaded _ _ _›).2
-    | (rw [add3 ‹_› ‹_›]; omega)
+  each_goal
+    all_goals go_norm
+    all_goals go_split_ands
+    all_goals try subst_vars
+    all_goals try simp only [Option.some.injEq, Option.getD_some, forall_const, true_implies] at *
+    all_goals go_split_ands
+    all_goals first
+      | with_reducible assumption
+      | omega
+      | assumption
+      | exact absurd ‹true = false› (by decide)
+      | (rcases ‹(_ ∧ atLevel level 4 ∨ _) ∨ _› with (h | h) | h
+         · exact .inl (.inl h.2)
+         · exact .inl (.inr h.2)
+         · exact .inr h.2)
+      | (rcases ‹(_ ∧ atLevel level 4 ∨ _) ∨ _› with (h | h) | h
+         · have := ‹atLevel level 4 → _› h.2; omega
+         · omega
+         · omega)
+      | (show k.toInt + 3 < (6 : Int); omega)
+      | (show k.toInt < (6 : Int); omega)
+      | with_reducible exact asmClass_at (by omega) (by omega)
+      | with_reducible exact (loaded_at (add3 (by omega) (by omega)) (by omega) (by omega) ‹loaded _ _ _›).1
+      | with_reducible exact (loaded_at (add3 (by omega) (by omega)) (by omega) (by omega) ‹loaded _ _ _›).2
+      | with_reducible exact (loaded_at rfl (by omega) (by omega) ‹loaded _ _ _›).1
+      | with_reducible exact (loaded_at rfl (by omega) (by omega) ‹loaded _ _ _›).2
+      | (rw [add3 ‹_› ‹_›]; omega)
 go_spec asmEncoder.parseDict.correct
 end minlz

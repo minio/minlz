@@ -1,4 +1,4 @@
-import Minlz.Encode.BetterBook.Take
+import Minlz.Encode.BetterBook.Index
 import Minlz.Encode.Keep
 /-! The better level with a phrase book: what is written for a match. -/
 namespace Minlz.Encode.BetterBook
@@ -34,7 +34,8 @@ theorem nolits (c : Ctx p v a W src K N0 N1 d f) (s : St) (F : Hit v f W src (N0
   facts E, H
   have h64' := c.h64
   each_v <;>
-  · uc; xs
+  each_goal
+    uc; xs
     refine .jmp (Copy.call e14 E (by decide) (e := s.bx) (last := last) (n := s.r11 + 4) (D := s.ax) o _ rfl (by exact H) rfl
       (by exact di) (by omega) (by og) (by og) o0 o1 o2 (by first | exact .inl rfl | exact .inr (by omega)) (q.to rfl rfl (by omega))
       fun u hu H' cx' sl => ?_)
@@ -54,7 +55,8 @@ theorem lits (c : Ctx p v a W src K N0 N1 d f) (s : St) (F : Hit v f W src (N0 +
   have h64' := c.h64
   obtain ⟨y, hy⟩ : ∃ y, y = v.pad := ⟨_, rfl⟩
   each_v <;>
-  · uc; xs
+  each_goal
+    uc; xs
     refine .jmp (Lit.call e13 E (by decide) (n := s.si) (D := s.ax) _ y (by subst hy; decide) _ rfl (by exact H) (by rn) rfl h1 (by head_fits) (by og) (by omega) (by omega)
       fun u hu H' cx' sl => ?_)
     renamed at hu

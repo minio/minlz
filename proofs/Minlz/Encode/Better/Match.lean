@@ -32,7 +32,8 @@ theorem nolits (E : Env W src v.w (N0 + N1)) (h64 : Fits v W src) (T : Tabs p v 
   facts E, H
   have h64' := h64
   each <;>
-  · uc; xs
+  each_goal
+    uc; xs
     refine .jmp (Copy.call e6 E (by decide) (e := s.bx) (last := last) (n := s.r11 + 4) (D := s.ax) o _ rfl (by exact H) rfl
       (by exact di) (by omega) (by og) (by og) o0 o1 o2 (by first | exact .inl rfl | exact .inr (by omega)) (q.to rfl rfl (by omega))
       fun u hu H' cx' _ => ?_)
@@ -52,7 +53,8 @@ theorem lits (E : Env W src v.w (N0 + N1)) (h64 : Fits v W src) (T : Tabs p v N0
   have h64' := h64
   obtain ⟨y, hy⟩ : ∃ y, y = v.pad := ⟨_, rfl⟩
   each <;>
-  · uc; xs
+  each_goal
+    uc; xs
     refine .jmp (Lit.call e5 E (by decide) (n := s.si) (D := s.ax) _ y (by subst hy; decide) _ rfl (by exact H) (by rn) rfl h1 (by head_fits) (by og) (by omega) (by omega)
       fun u hu H' cx' _ => ?_)
     renamed at hu

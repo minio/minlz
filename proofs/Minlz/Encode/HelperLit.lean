@@ -65,13 +65,15 @@ theorem one (_ : litB n = hs) (h : Mid W m D S n hs t) (f : Fits W D S n) :
     (16 < n → n ≤ 32 → Run code W (Goal W m D S n) (code .emit_lit_memmove_memmove_move_17through32) t) := by
   have c := h.cp f; have k := h.fin f; have h4 := h.dx; have small := f.small
   refine ⟨fun h1 => ?_, fun h1 => ?_, fun h1 h2 => ?_, fun h1 h2 => ?_, fun h1 h2 => ?_⟩ <;>
-  · uc; short_move t.m, c, k
+  each_goal
+    uc; short_move t.m, c, k
 theorem two (_ : litB n = hs) (h : Mid W m D S n hs t) (f : Fits W D S n) :
     (17 ≤ n → n ≤ 32 → Run code W (Goal W m D S n) (code .emit_lit_memmove_mid_memmove_move_17through32) t) ∧
     (32 < n → n ≤ 64 → Run code W (Goal W m D S n) (code .emit_lit_memmove_mid_memmove_move_33through64) t) := by
   have c := h.cp f; have k := h.fin f; have h4 := h.dx; have small := f.small
   refine ⟨fun h1 h2 => ?_, fun h1 h2 => ?_⟩ <;>
-  · uc; short_move t.m, c, k
+  each_goal
+    uc; short_move t.m, c, k
 
 /-- `Mid`, by running the stores of the header, whose bytes `e` gives. -/
 macro "mid" e:term : tactic => `(tactic|

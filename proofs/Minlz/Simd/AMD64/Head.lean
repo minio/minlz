@@ -36,6 +36,7 @@ theorem before_ok (G : Chk κ γ true d e) (E : Run.Env W m0 A L C n k0) (H : A.
   generalize ht : (c.tok i).toNat = t at *
   have next : ∀ s, s.r14 = i → Fx A C k0 s → Hd (upto c (i + 1)) s → Lf c p n B (i + 1) s → s.m = m0 → Asm.Run κ W Q (κ (γ .headnext)) s := by
     intro s r14 X Y R hm
+    clear lc mc -- `omega` would go through their cases each time.
     have r9 := X.r9
     blk
     show Asm.Run κ _ _ [.i (.inc .q .r14), .i (.cmp .q .r14 (.r .r9)), .jcc .b (γ .headloop), .jmp (γ .headdone)] s
@@ -47,6 +48,7 @@ theorem before_ok (G : Chk κ γ true d e) (E : Run.Env W m0 A L C n k0) (H : A.
   have off : ∀ s, s.r14 = i → Fx A C k0 s → s.cx = t → s.r10 = (upto c (i + 1)).ll → s.r12 = (upto c i).sym → s.r13 = (upto c (i + 1)).esc → s.r11 = (upto c i).bit → Lf c p n B (i + 1) s → s.m = m0 →
       Asm.Run κ W Q (κ (γ .headoff)) s := by
     intro s r14 X cx y1 y2 y3 y4 R hm
+    clear lc mc
     have ax := X.ax
     blk
     show Asm.Run κ _ _ [.i (.tsti .cx 1), .jcc .ne (γ .headnext), .i (.ld 8 .bx ⟨.ax, none, 48, 0, .x1⟩), .i (.ld 1 .cx ⟨.bx, some .r12, 0, 0, .x1⟩), .i (.glob .bx 0),
@@ -71,6 +73,7 @@ theorem before_ok (G : Chk κ γ true d e) (E : Run.Env W m0 A L C n k0) (H : A.
   have lit : ∀ s, s.r14 = i → Fx A C k0 s → s.cx = t → s.r10 = (upto c (i + 1)).ll → s.r12 = (upto c i).sym → s.r13 = (litLen c t (upto c i)).2 → s.r11 = (upto c i).bit → s.si = n →
       s.r8 + (upto c i).len + (litLen c t (upto c i)).1 = (upto c n).len + p.len → s.di + (upto c (i + 1)).lit = B → s.m = m0 → Asm.Run κ W Q (κ (γ .headlit)) s := by
     intro s r14 X cx y1 y2 y3 y4 si r8 di hm
+    clear lc
     have ax := X.ax
     blk
     show Asm.Run κ _ _ [.i (.mov .q .bx (.r .cx)), .i (.shr .q .bx .bx 2), .i (.subs .r8 .r8 (.r .bx)), .i (.cmp .q .cx (.i 132)), .jcc .b (γ .headoff),

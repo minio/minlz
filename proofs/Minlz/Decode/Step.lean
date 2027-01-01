@@ -116,9 +116,10 @@ theorem Inv.ld (h : Inv dc W M last r out s) (B : Bufs W) {w k x : Nat} (hx : x 
   | zero => simp only [le]; rfl
   | succ w ih =>
     have := h.r8; have := h.slo; have := B.apart
-    have e := List.drop_eq_getElem_cons (show k < r.length by omega)
+    have hk : k < r.length := by omega
+    have e := List.drop_eq_getElem_cons hk
     rw [e, le, num', ih (k := k + 1) (by omega) (by omega), h.keep _ (by omega), hx, h.src k (by omega)]
-    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show k < r.length by omega)]
+    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk]
 
 /-- What is left begins with a tag, which is what a load of a byte gives. -/
 theorem Inv.tag (h : Inv dc W M last r out s) (B : Bufs W) (hr : r ≠ []) : ∃ b r', r = b :: r' ∧ le s.m s.r8 1 = b.toNat := by

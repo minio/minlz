@@ -1,3 +1,6 @@
+import Minlz.Simd.Encode.Ended
+import Minlz.Simd.Encode.SeekTop
+import Minlz.Simd.Encode.Repeats
 import Minlz.Simd.Encode.Best.Five
 /-! The highest of the levels: matches, and the steps of the search. -/
 namespace Minlz.SimdEnc
@@ -26,11 +29,11 @@ theorem better_match (ht : l.top = true) (E : Env W src H (ew l v) (size l v)) (
     rw [hc] at p6
     have ext : ∀ x : St, Same main u x → x.m = u.m → x.r9 = u.r9 → x.r10 = u.r10 → x.r12 = u.r12 → x.cx = u.bx → x.r8 = s.bx - s.r11 → x.bx = u.bx + 4 → x.r11 = u.r11 + 4 →
         Run (code l v a) W (Post l W src H (ew l v) (size l v) z0) (code l v a (.ext .copy .start)) x := fun x x1 x2 x3 x4 x5 x6 x7 x8 x9 => by
-      have I2 : Walk l v W src H z0 z B x := I'.on (by simp only [Same, St.get, and_true] at x1 ⊢; simp only [x1, and_self]) (by rw [x2]; exact I'.core.mm)
+      have I2 : Walk l v W src H z0 z B x := I'.on x1.sub (by rw [x2]; exact I'.core.mm)
       refine ext_site (c := .copy) (o := s.bx - s.r11) (by cases l <;> first | (cases ht; done) | trivial) x (I2.core.mm.srcd E) I2.core.ax I2.core.dx (by omega) (by rw [hc]; omega) fun y q1 q2 q3 q4 q5 q6 q7 => ?_
       have q3 := q3 ht
       have q8 := q3.2.2 rfl
-      have I3 : Walk l v W src H z0 z B y := I2.on (by simp only [Same, St.get, and_true] at q1 ⊢; simp only [q1, and_self]) (by rw [q2]; exact I2.core.mm)
+      have I3 : Walk l v W src H z0 z B y := I2.on (show Same (.cx :: .r8 :: main) x y from q1).sub (by rw [q2]; exact I2.core.mm)
       simp only [Same, St.get, and_true] at q1
       have j : Rp src (s.bx - s.r11) u.bx y.bx := (p7.cut (Nat.le_refl _) (by omega)).join (x8 ▸ q6)
       have far : s.bx + 4 ≤ y.bx := q7.le (p7.cut (Nat.le_refl _) (by omega)) (by omega) (by rw [hg]; omega)

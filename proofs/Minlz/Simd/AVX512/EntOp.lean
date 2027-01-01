@@ -70,7 +70,8 @@ theorem ebound_ok (R : EgS d q Li D S s) (hr : r = min o D) (ncl : cl = false �
     have c := ent_litback rel f d true
     simp only [boundE, ite_true]
     cases f <;> cases d <;>
-    · rne
+    each_goal
+      rne
       x1; xj h
       · rw [c.2.2.2]
         x1
@@ -105,7 +106,8 @@ theorem elitback_ok (O : Enow q F top f d cl e t) (B : LitE f d q e m x o t w s)
     have c := ent_raise rel d cl
     generalize tkv t = tk' at *
     cases d <;>
-    · rne
+    each_goal
+      rne
       x1; x1; xj h
       · rw [c.2.2]
         x1; xj h1
@@ -120,7 +122,8 @@ theorem elitback_ok (O : Enow q F top f d cl e t) (B : LitE f d q e m x o t w s)
     have go := go rfl
     have mr := mr rfl
     cases d <;>
-    · simp only [litbackE, Bool.false_eq_true, ite_true, ite_false, List.cons_append, List.nil_append]
+    each_goal
+      simp only [litbackE, Bool.false_eq_true, ite_true, ite_false, List.cons_append, List.nil_append]
       rne
       first
       | (x1; x1; x1; exact go _ (R.to (by oge) (by oge) fun _ => or) or mr rfl)
@@ -129,7 +132,8 @@ theorem elitback_ok (O : Enow q F top f d cl e t) (B : LitE f d q e m x o t w s)
     clear go
     simp only [Bool.false_eq_true, ite_false] at hr
     cases d <;>
-    · simp only [litbackE, Bool.false_eq_true, ite_true, ite_false, List.cons_append, List.nil_append]
+    each_goal
+      simp only [litbackE, Bool.false_eq_true, ite_true, ite_false, List.cons_append, List.nil_append]
       rne
       x1; x1; try x1
       exact ebound_ok (R.to (by oge) (by oge) (by first | exact fun _ => or | exact (fun h => by cases h))) hr (fun h => by have := (ncl h).2; omega) or fun v a b c => g v a b c
@@ -155,7 +159,8 @@ theorem ebig_ok {b : Prop} {mb : Nat → Byte} (E : Env q.W q.A q.N F) (lim : q.
     have cx := R.cx; have di := R.di
     obtain ⟨z, hz⟩ : ∃ z, z = n - wd big := ⟨_, rfl⟩
     cases big <;> cases f <;> cases d <;>
-    · simp only [lastE, wd, Bool.false_eq_true, ite_false, ite_true] at *
+    each_goal
+      simp only [lastE, wd, Bool.false_eq_true, ite_false, ite_true] at *
       rne
       x1; x1
       refine mv_ok (S := q.W.lo + (D - r) + z) (D' := q.W.lo + D + z) (g := _) (by ad) (by ad) (by decide) (Nat.le_refl _) (.inl (.inl (by omega))) P (by omega) (by omega) (by omega) (by omega)
@@ -166,7 +171,8 @@ theorem ebig_ok {b : Prop} {mb : Nat → Byte} (E : Env q.W q.A q.N F) (lim : q.
       have cx := R.cx
       obtain ⟨z, hz⟩ : ∃ z, z = w + wd big * j := ⟨_, rfl⟩
       cases big <;> cases f <;> cases d <;>
-      · simp only [blocksE, wd, Bool.false_eq_true, ite_false, ite_true] at *
+      each_goal
+        simp only [blocksE, wd, Bool.false_eq_true, ite_false, ite_true] at *
         rne
         refine mv_ok (S := q.W.lo + (D - r) + z) (D' := q.W.lo + D + z) (g := _) (by ad) (by ad) (by decide) (Nat.le_refl _) (.inl (.inl (by omega))) P (by omega) (by omega) (by omega) (by omega)
           (back_src hr hb (by omega) rfl rfl) fun m1 y1 P => ?_
@@ -180,7 +186,8 @@ theorem ebig_ok {b : Prop} {mb : Nat → Byte} (E : Env q.W q.A q.N F) (lim : q.
   have di := R.di; have g7 := R.sl.g7
   obtain ⟨T, hT⟩ : ∃ T, T = (n - (if big then 65 else 1)) / wd big := ⟨_, rfl⟩
   cases big <;> cases f <;> cases d <;>
-  · simp only [bigE, wd, Bool.false_eq_true, ite_false, ite_true] at *
+  each_goal
+    simp only [bigE, wd, Bool.false_eq_true, ite_false, ite_true] at *
     rne
     x1; x1; xj h
     · exact gp (by omega) _ R.sl.f3 R.bx (P.to (by omega))
@@ -198,7 +205,8 @@ theorem epat_ok (E : Env q.W q.A q.N F) (T : Tabs q.W q.m0) (K : Kept q.W q.m0 s
   have gp := T.pat r hn.1
   have bp := E.bnd gp (by decide)
   cases d <;>
-  · rne
+  each_goal
+    rne
     x1; x1
     zl (by rw [or, Nat.mul_comm]; exact gp)
     z1

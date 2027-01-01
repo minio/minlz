@@ -1,6 +1,7 @@
 import Minlz.TCB.SimdEncodeAbi
 import Minlz.Embed
 import Minlz.Simd.Encode.Code
+import Minlz.Omega
 /-! Where the encoders of SIMD blocks have the copies of the routines, and what in them depends on the level. -/
 namespace Minlz.SimdEnc
 open Minlz.Asm

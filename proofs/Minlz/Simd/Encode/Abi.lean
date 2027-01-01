@@ -1,4 +1,5 @@
 import Minlz.TCB.SimdEncodeAbi
+import Minlz.Simd.Encode.Every
 import Minlz.Simd.Encode.Whole
 import Minlz.Simd.Encode.Like
 import Minlz.Simd.Abi
@@ -289,6 +290,4 @@ theorem Encoder.of {C : Cpu} (K : C.Link) {f : Fn} (all : K.Whole (f.lay C) (rea
 theorem Encoder.all {C : Cpu} (K : C.Link) (all : ∀ f ∈ encoders, K.Whole (f.lay C) (real f.l f.v C.arch))
     (ok : ∀ f ∈ encoders, (f.lay C).Ok) (hb : ∀ f ∈ encoders, C.base ≤ (f.frame C).1 := by decide) (hs : ∀ f ∈ encoders, (f.lay C).slots ≤ 25 := by decide) : ∀ f ∈ encoders, Encoder C f :=
   fun f hf => .of K (all f hf) (ok f hf) (hb f hf) (hs f hf) ((by simp only [encoders, List.forall_mem_cons, L.has]; simp : ∀ f ∈ encoders, f.l.has f.v) f hf)
-/-- A property of each of the encoders. -/
-macro "each_simd" t:tactic : tactic => `(tactic| (simp only [encoders, List.forall_mem_cons]; refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fun _ h => absurd h (List.not_mem_nil)⟩ <;> $t))
 end Minlz.SimdEnc

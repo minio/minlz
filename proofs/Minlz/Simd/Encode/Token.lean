@@ -70,7 +70,7 @@ theorem tok (v : Sh) (F : Fin W src H w N B P z0 o s0) (s : St) (same : Same kee
     have h1' := h1
     simp only [Same, St.get, and_true] at h1
     refine k t n (z.op src l M o r) ?_ (by rw [h2]; exact mm') ?_ ?_ ?_ ?_ at'.2.2.2.2.2.1 op.2 (op_acc' hf.acc) op.1 h6 (fun h => ?_) (fun h => ?_)
-    · simp only [Same, St.get, and_true] at same h1' ⊢; simp only [same, h1', and_self]
+    · exact same.trans h1'
     · rw [← eq]; exact regs_op G (by omega) (by simp only [h1, and_self])
     · rw [h4, ov, Simd.op_ov]
     · rw [h5, bx, at'.2.2.2.2.2.2]; omega
@@ -80,7 +80,8 @@ theorem tok (v : Sh) (F : Fin W src H w N B P z0 o s0) (s : St) (same : Same kee
   clear mm' op eq
   rw [n1] at g1
   cases v <;> cases a <;>
-  · uc; ys
+  each_goal
+    uc; ys
     rw [show ∀ x y, (x + y) + 105 = x + 105 + y from fun x y => by omega, a1, g1]
     ys; xj c
     · exact .i trivial (.ret (fin _ 1 (by same) (by dsimp only) (by dsimp only) (by dsimp only) (by dsimp only) (by omega) (fun h => nomatch h) (fun _ => by omega)))
@@ -103,11 +104,12 @@ theorem esc (v : Sh) (F : Fin W src H w N B P z0 o s0) (s : St) (C : Cur W src H
     have h1' := h1
     simp only [Same, St.get, and_true] at h1
     refine tok v F t ?_ hf (by rw [ite_eq_left h, h2]; exact M3) ⟨h3.trans G.tok, ?_, ?_, ?_, ?_, ?_, ?_⟩ (by simp only [h1]; exact bx) (by rw [h5, cx, l1]; omega) h288 (fun _ => h32) ?_
-    · simp only [Same, St.get, and_true] at same h1' ⊢; simp only [same, h1', and_self]
+    · exact same.trans h1'
     all_goals try (simp only [h1]; first | exact G.ll | exact G.sym | exact G.raw | exact G.lits | exact G.nacc | exact G.acc)
     rw [h4, ov, show decide (o < min M 32) = false by simp; omega, Bool.or_false]
   cases v <;> cases a <;>
-  · uc; iterate 3 y1
+  each_goal
+    uc; iterate 3 y1
     rw [a1, e]
     ys
     refine .jmp (go _ (by same) ?_ (by dsimp only) (by dsimp only) (by dsimp only))
@@ -128,7 +130,7 @@ theorem Cur.next {any : Bool} {s t : St} (C : Cur W src H w N B z0 o s0 any zh z
   simp only [Same, St.get, and_true] at h1
   have lt := hf.lt
   refine ⟨?_, h2.lit0, ?_, hf.next h0 hn h288 h32 (by omega) rfl, h5, ?_, h4, ⟨fun h => by have := b h; omega, ?_⟩⟩
-  · simp only [Same, St.get, and_true] at same h1' ⊢; simp only [same, h1', and_self]
+  · exact same.trans h1'
   · refine Regs.lit0 ?_
     rw [← eq]; exact regs_op G (by rw [h3, G.tok]) (by simp only [h1, and_self])
   · rw [at'.2.2.2.2.2.2]; simp only [h1]; omega
@@ -143,7 +145,8 @@ theorem rest (v : Sh) (F : Fin W src H w N B P z0 o s0) (s : St) (C : Cur W src 
   obtain ⟨same, mm, G, hf, r10, bx, cx, en⟩ := C
   have l3 := (low_or l r).2.2
   cases a <;>
-  · ys
+  each_goal
+    ys
     refine .jmp (tok v F _ (by exact same) hf (by rw [ite_eq_right (by omega)]; exact mm) ?_ (by exact bx) (by dsimp only; omega) (by omega) (by omega)
       (by dsimp only; rw [ov, show min M 32 = M by omega]))
     exact ⟨G.tok, G.ll, G.sym, G.raw, G.lits, G.nacc, G.acc⟩
@@ -176,7 +179,8 @@ theorem big (v : Sh) (F : Fin W src H w N B P z0 o s0) (s : St) (C : Cur W src H
   clear M3 M4 f f'
   rw [n1] at g1
   cases v <;> cases a <;>
-  · uc; iterate 3 y1
+  each_goal
+    uc; iterate 3 y1
     rw [a1, e]
     ys
     rw [a1, g1, show W.lo + zh.nEsc + 98409 = W.lo + 98409 + zh.nEsc by omega]
@@ -241,7 +245,8 @@ theorem run (v : Sh) (F : Fin W src H w N B P z0 o s) (C : Cur W src H w N B z0 
   case s0 | s1 | s8 =>
     replace near := near rfl
     cases a <;>
-    · uc; ys; xj c
+    each_goal
+      uc; ys; xj c
       · uc; ys; xj c1
         · exact big _ F _ (cur _ (by same) rfl rfl rfl rfl) (by omega) (by omega) (by exact ov)
         · exact .jmp (esc _ F _ (cur _ (by same) rfl rfl rfl rfl) (by omega) (by omega) (by omega) (by exact ov))

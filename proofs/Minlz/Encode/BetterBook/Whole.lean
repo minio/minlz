@@ -29,12 +29,14 @@ theorem run (p : Par) (v : V) (a : Arch) (E : Env W src v.w (N0 + N1)) (T : Tabs
     have ⟨l1, l2, l3⟩ := L.log
     have hz := clz_log2 l1 l3
     cases a <;> dsimp only [Better.V.w, Better.V.top, Fits, Better.V.back, Better.V.free, St.get] at * <;>
-    · uc; repeat xg1
+    each_goal
+      uc; repeat xg1
       exact .jmp (k _ W.s0 W.r0 ⟨⟨by og, by og, by og, by og, fun _ => ⟨L.look (by om), L'.look (by om)⟩, rfl⟩, by og, H.up (by og),
         ⟨by og, by og, by og⟩, by og⟩ (by og))
   all_goals
   obtain ⟨h13, h14⟩ := hd
   cases a <;> dsimp only [Better.V.w, Better.V.top, Fits, Better.V.back, Better.V.free, St.get] at * <;>
-  · uc; xc
+  each_goal
+    uc; xc
     exact .jmp (k _ W.s0 W.r0 ⟨⟨by og, by og, by og, by og, nofun, rfl⟩, by og, H.up (by og), ⟨by og, by og, by og⟩, by og⟩ (by og))
 end Minlz.Encode.BetterBook

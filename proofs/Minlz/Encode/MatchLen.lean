@@ -65,7 +65,8 @@ theorem match1 {n} (s : St) (h : Here W n s) (h1 : 1 ≤ s.r8) (q : Cap 2 s.r8 s
   have ⟨h2, h3, h4, h5, _, _⟩ := h
   have b := le_lt s.m (s.r9 + s.r11) 1
   cases a <;>
-  · uc; xa; xj c
+  each_goal
+    uc; xa; xj c
     · refine exit_ok k (by same) rfl h (.of ?_)
       simp only [lower_mod b] at c
       have b' := le_lt s.m (s.si + s.r11) 1
@@ -84,7 +85,8 @@ theorem match2 {n} (s : St) (h : Here W n s) (q : Cap 4 s.r8 s.m (s.r9 + s.r11) 
   have b := le_lt s.m (s.r9 + s.r11) 2
   have b' := le_lt s.m (s.si + s.r11) 2
   cases a <;>
-  · uc; xa; xj c
+  each_goal
+    uc; xa; xj c
     · exact match1 _ ⟨h, l⟩ (by om) (.inl (by om)) k
     xj c
     · exact exit_ok k (by same) rfl h (.inl (by om))
@@ -106,7 +108,8 @@ theorem match4 {n} (s : St) (h : Here W n s) (q : Cap 8 s.r8 s.m (s.r9 + s.r11) 
   have b := le_lt s.m (s.r9 + s.r11) 4
   have b' := le_lt s.m (s.si + s.r11) 4
   cases a <;>
-  · uc; xa; xj c
+  each_goal
+    uc; xa; xj c
     · exact match2 _ ⟨h, l⟩ (.inl (by om)) k
     xa; xj c
     · exact match2 _ ⟨by exact h, l⟩ (.of (by dsimp only; omega)) k
@@ -128,7 +131,8 @@ theorem bsf_8 {n} (s : St) (h : Here W n s) (h1 : 8 ≤ s.r8) (hx : s.r10 = le s
   have q := tz_rbit (v := s.r10) (by rw [hx]; exact xor_lt (le_lt _ _ 8) (le_lt _ _ 8))
   rw [← hx] at z h' y
   cases a <;>
-  · uc; xa; first | rw [q] | skip
+  each_goal
+    uc; xa; first | rw [q] | skip
     xa; refine .jmp (exit_ok k (by same) rfl (h'.to (by om)) (.inr ⟨0, by omega, ?_⟩))
     intro z; refine y ((congrArg s.m ?_).trans (z.trans (congrArg s.m ?_))) <;> dsimp only <;> omega
 theorem bsf_16 {n} (s : St) (h : Here W n s) (h1 : 16 ≤ s.r8) (hx : s.r12 = le s.m (s.r9 + (s.r11 + 8)) 8 ^^^ le s.m (s.si + (s.r11 + 8)) 8)
@@ -143,7 +147,8 @@ theorem bsf_16 {n} (s : St) (h : Here W n s) (h1 : 16 ≤ s.r8) (hx : s.r12 = le
   have q := tz_rbit (v := s.r12) (by rw [hx]; exact xor_lt (le_lt _ _ 8) (le_lt _ _ 8))
   rw [← hx] at z h' y
   cases a <;>
-  · uc; xa; first | rw [q] | skip
+  each_goal
+    uc; xa; first | rw [q] | skip
     xa; refine .jmp (exit_ok k (by same) rfl (h'.to (by om)) (.inr ⟨0, by omega, ?_⟩))
     intro z; refine y ((congrArg s.m ?_).trans (z.trans (congrArg s.m ?_))) <;> dsimp only <;> omega
 
@@ -154,7 +159,8 @@ theorem match8 {n} (s : St) (h : Here W n s) (h16 : s.r8 < 16) (k : Ends P W n s
   have b' := le_lt s.m (s.si + s.r11) 8
   have xl := xor_lt b b'
   cases a <;>
-  · uc; xa; xj c
+  each_goal
+    uc; xa; xj c
     · exact match4 _ ⟨h, l⟩ (.inl (by om)) k
     xa; xj c' <;> try simp only [xor_eq] at c'
     · exact bsf_8 _ ⟨by exact h, l⟩ (by om) rfl (by exact c') k
@@ -173,7 +179,8 @@ theorem loop {n} (s : St) (h : Here W n s) (k : Ends P W n s) : Run (code a) W P
   have b2 := le_lt s.m (s.r9 + s.r11 + 8) 8
   have b2' := le_lt s.m (s.si + s.r11 + 8) 8
   cases a <;>
-  · uc; xa; xj c
+  each_goal
+    uc; xa; xj c
     · uc; xa; xj c' <;> try simp only [xor_eq] at c'
       · exact bsf_8 _ ⟨by exact h1, l⟩ (by om) rfl (by exact c') k
       have e := (c' : le s.m (s.r9 + s.r11) 8 = le s.m (s.si + s.r11) 8)
@@ -190,6 +197,7 @@ theorem run (a : Arch) {n A B : Nat} (s : St) (h9 : s.r9 = A) (hsi : s.si = B) (
     (k : ∀ t, Same keep s t → t.m = s.m → At W s.m A B n t.r11 → Cap 1 (n - t.r11) s.m (A + t.r11) (B + t.r11) → P t) : Run (code a) W P (code a .start) s := by
   subst h9 hsi
   cases a <;>
-  · uc; xa
+  each_goal
+    uc; xa
     exact .jmp (loop _ ⟨h, by om⟩ k)
 end Minlz.Encode.MatchLen

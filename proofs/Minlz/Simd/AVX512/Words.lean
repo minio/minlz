@@ -99,7 +99,8 @@ theorem sav_ok {s : St} {a b c1 : Nat} {zf cf lf : Option Bool} {zs : Zs} (h : e
   | true =>
     have h := h rfl
     cases dl <;>
-    · simp only [savI, rg, ite_true, List.cons_append, List.nil_append]
+    each_goal
+      simp only [savI, rg, ite_true, List.cons_append, List.nil_append]
       z1; z1; exact next ..
 def manyI (dl : Rs) (fl en : Bool) : List (Ln Lab) :=
   takeI dl (vl fl) 1 2 ++ (savI dl en ++ (marksI dl fl en ++ (pairI dl fl en false ++ (lensI fl en false ++ (pairI dl fl en true ++ (lensI fl en true ++ [.i (if en then .mov .q .f0 (.r (rs dl)) else .result (.r (rs dl)))]))))))

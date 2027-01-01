@@ -19,8 +19,9 @@ theorem unusedCopy.correct : unusedCopy.spec := by
   all_goals go_split_ands
   all_goals try have S := (by assumption : unset _ _).1
   all_goals first
-    | assumption
+    | with_reducible assumption
     | omega
+    | assumption
     | exact ⟨rfl, fun _ _ h => absurd h (Nat.not_lt_zero _)⟩
     | exact unset.next (by assumption) (by assumption) (by assumption) (by assumption) (by assumption)
     | (rw [show (256 : Int64) = i from Int64.toInt_inj.1 (by show 256 = _; omega)]; assumption)
@@ -56,8 +57,9 @@ theorem Table.buildCopy.correct : Table.buildCopy.spec := by
   all_goals go_norm
   all_goals go_split_ands
   all_goals first
-    | assumption
+    | with_reducible assumption
     | omega
+    | assumption
     | (rw [G.1]; decide)
     | (rw [G.2 _ (by decide)]; decide)
     | (rw [show items.data.size = 256 from I]; decide)

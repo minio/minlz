@@ -21,7 +21,8 @@ theorem entry_done (c : Ctx p v a W src K N0 N1 d f) (s : St) (R : Reg v f W src
   obtain ⟨h, hB, hd, hl⟩ := t
   have := c.E.small; have := H.le; have := h.six
   cases v <;> cases a <;>
-  · uc; xs
+  each_goal
+    uc; xs
     exact .jmp (c.after _ ⟨Reg.at ⟨dx, li, f1, f3, look, rfl⟩, by om, Blk.up (B := B) (by exact H) (by om), ⟨by om, by om⟩, by om⟩ (by om))
 
 /-- An entry with nothing before it. -/
@@ -34,7 +35,8 @@ theorem entry_op (c : Ctx p v a W src K N0 N1 d f) (s : St) (R : Reg v f W src s
   facts E, H
   have hb := MidBook.has_book c.hf
   each_v <;>
-  · uc; xs; xj c0
+  each_goal
+    uc; xs; xj c0
     · uc; xs
       refine .jmp (entry_done c _ ⟨by om, by om, by om, by om, look.of (by om), g1⟩ ?_ ⟨h, hB, hd, hl⟩ bx (by om))
       refine H.en E (by decide) hb (k := 0) (.inl rfl) h ⟨?_, by same_mem⟩ ?_
@@ -57,7 +59,8 @@ theorem entry_lits (c : Ctx p v a W src K N0 N1 d f) (s : St) (R : Reg v f W src
   have h64' := c.h64
   obtain ⟨y, hy⟩ : ∃ y, y = v.pad := ⟨_, rfl⟩
   each_v <;>
-  · uc; xs; xj c0
+  each_goal
+    uc; xs; xj c0
     · obtain rfl : e = s.cx := by omega
       exact entry_op c _ ⟨by om, by om, by om, by om, look.of (by om), g1⟩ H ⟨h, hB, hd, hl⟩ bx (by om)
     · xs
@@ -85,7 +88,8 @@ theorem take_ok (c : Ctx p v a W src K N0 N1 d f) (s : St) (R : Reg v f W src s 
   have h' : Ent src K (e + (s.cx - e)) (s.g 2) (s.g 3) := by rw [Nat.add_sub_cancel' he]; exact h
   have h64' := c.h64
   each_v <;>
-  · uc; xs; xj c0
+  each_goal
+    uc; xs; xj c0
     · uc; xs; xj c1
       · exact entry_lits c _ ⟨by om, by om, by om, by om, look.of (by om), g1⟩ (by om) (by om) H ⟨h, hB, hd, hl⟩ (by om) (by om) (by om)
       xs; xj c2

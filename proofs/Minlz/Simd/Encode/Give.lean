@@ -46,7 +46,8 @@ theorem give_ok (hb : l.book = true) (E : Env W src H w N) (s : St) (C : Core W 
   cases l <;> first
   | (cases hb; done)
   | (cv v <;> cases a <;>
-    · uc; ys
+    each_goal
+      uc; ys
       left (⟨4, n', s.cx, s.bx - s.cx, s.r9⟩)
       · exact .inr ⟨rfl, rfl, lt, he, by dsimp only; omega, by dsimp only; omega, by dsimp only; omega, by dsimp only; rw [cx, show s.bx - x = n by omega]; exact e.eq.symm⟩
       · rfl

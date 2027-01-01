@@ -31,7 +31,8 @@ theorem remain_copy_1_ok (k : ExactOk dc a W M N) (g : AtE dc W M last t r out s
   by_cases q : r.length = 0
   · obtain rfl := List.eq_nil_of_length_eq_zero q
     cases a <;>
-    · ud; xs; xj c
+    each_goal
+      ud; xs; xj c
       · exact h.none_ (c1_nil h5 (by omega)) rfl
       · omega
   obtain ⟨b1, r, rfl⟩ : ∃ b r', r = b :: r' := by
@@ -45,7 +46,8 @@ theorem remain_copy_1_ok (k : ExactOk dc a W M N) (g : AtE dc W M last t r out s
   have B1 : num' 1 r < 256 := num'_lt 1 r
   have I := fun u j (_ : j ≤ r.length + 2) e m e8 e9 => h.adv (t := u) j (1 + t.toNat / 64 + 4 * b1.toNat) (by simp only [List.length_cons]; omega) e8 e9 (by omega) e m
   cases a <;>
-  · ud; xs; xj c
+  each_goal
+    ud; xs; xj c
     · omega
     xs; rw [L1]; xj c1
     · ud; xs
@@ -107,7 +109,8 @@ theorem remain_copy_2_ok (k : ExactOk dc a W M N) (g : AtE dc W M last t r out s
   have B2 : num' 2 (r.drop 2) < 65536 := num'_lt 2 _
   have B3 : num' 3 (r.drop 2) < 16777216 := num'_lt 3 _
   cases a <;>
-  · ud; xs; xj c
+  each_goal
+    ud; xs; xj c
     · ud; xs; xj q
       · exact h.none_ (c2_nil h5 (by omega) (by omega)) rfl
       · have L0 := L0 (by omega)
@@ -143,7 +146,8 @@ theorem remain_copy_3_ok (k : ExactOk dc a W M N) (g : AtE dc W M last t r out s
         | [_], _ => exact fu_nil (by omega) (by simp)
         | [b1, b2], _ => rw [fu (by omega) rfl rfl rfl]; exact lits_none (.inl (by simp only [List.length_nil]; omega))
     cases a <;>
-    · ud; xs; xj c
+    each_goal
+      ud; xs; xj c
       · exact h.none_ cut rfl
       · omega
   obtain ⟨b1, b2, b3, r', rfl⟩ : ∃ b1 b2 b3 r', r = b1 :: b2 :: b3 :: r' := by
@@ -192,13 +196,15 @@ theorem remain_copy_3_ok (k : ExactOk dc a W M N) (g : AtE dc W M last t r out s
     dsimp only [St.get] at *
     rw [Lf] at r9
     cases a <;>
-    · ud; xs
+    each_goal
+      ud; xs
       refine .jmp (remain_copy_short_no_ol_ok k ?_ ?_ (by omega) (by omega) (by omega))
       · exact I3.askE k.bufs q1 (by om) c (by exact ⟨ax, cx, by dsimp only [St.get]; omega, fr⟩) (by om) (by om) (by om) (by om) (by omega) (by omega)
       · simp only [List.length_drop, List.length_cons]; omega
   have ap := k.bufs.apart
   cases a <;>
-  · ud; xs; xj c
+  each_goal
+    ud; xs; xj c
     · omega
     xs; xj c0
     · ud; xs; rw [L0]; xj c1
@@ -239,7 +245,8 @@ theorem remain_copy_ok (k : ExactOk dc a W M N) (g : AtE dc W M last t r out s) 
   have G : ∀ z c l, AtE dc W M last t r out { s with zf := z, cf := c, lf := l } := fun _ _ _ => ⟨g.h.same (by same) rfl, g.bx⟩
   obtain ⟨⟨kt, kb, kr⟩, ent, fr, cont, cend⟩ := dc
   cases a <;> cases kr <;>
-  · dsimp only [Kind.tag, St.get] at hd
+  each_goal
+    dsimp only [Kind.tag, St.get] at hd
     ud; xs; xj c
     · exact remain_copy_1_ok k (G _ _ _) hr (by omega)
     xj c1

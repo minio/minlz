@@ -52,8 +52,9 @@ theorem walkCopy.correct : walkCopy.spec := by
   all_goals go_norm
   all_goals go_split_ands
   all_goals first
-    | assumption
+    | with_reducible assumption
     | omega
+    | assumption
     | exact walking.start P
     | exact (walking.whole (by assumption) (by assumption) (by assumption)).1
     | exact (walking.whole (by assumption) (by assumption) (by assumption)).2.1

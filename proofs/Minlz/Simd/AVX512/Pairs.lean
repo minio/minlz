@@ -53,7 +53,8 @@ theorem marks_ok {s : St} (next : ∀ y a b c1 zf cf lf zs (u w : BitVec 64), a 
       (fun i hi => by rw [hw, cmpb, bits_bit hi, all_132 hi, BitVec.getLsbD_allOnes, decide_eq_true hi, Bool.and_true]; rfl) h3 h4 h5 h6
   revert fin
   cases en <;> cases dl <;>
-  · intro fin
+  each_goal
+    intro fin
     simp only [rg, rs, me, escI, ite_true, ite_false, Bool.false_eq_true, List.cons_append, List.nil_append]
     iterate 11 z1
     refine fin _ _ _ _ _ _ _ _ _ _ ?_ ?_ rfl rfl ?_ ?_ ?_ ⟨?_, fun h => ?_⟩
@@ -91,7 +92,8 @@ theorem pair_ok {u w : BitVec 64} {B y c1 : Nat} {e : Nat → Bool} {f : Nat →
   unfold pairI
   generalize vx fl en = X at *
   cases h <;> cases dl <;>
-  · simp only [rg, rs, rm, List.cons_append, List.nil_append, ite_true, ite_false, Bool.false_eq_true]
+  each_goal
+    simp only [rg, rs, rm, List.cons_append, List.nil_append, ite_true, ite_false, Bool.false_eq_true]
     iterate 5 z1
     simp only [ofNat_nat, show BitVec.ofNat 64 (6148914691236517205 * 2) = 0xAAAAAAAAAAAAAAAA from rfl, show 6148914691236517205#64 = 0x5555555555555555 from rfl, ← BitVec.toNat_or]
     rw [hM]

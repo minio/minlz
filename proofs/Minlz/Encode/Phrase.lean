@@ -89,7 +89,8 @@ theorem loop {e n O} {s0 : St} (E : Ends P W K v a e s0) (he : e < 65536) (hl : 
     rw [m, c9, c1] at this
     rw [← Nat.add_assoc, ← Nat.add_assoc]; exact this
   cases v <;> cases a <;>
-  · dsimp only [ptr, St.get] at c9 x1 x3 step
+  each_goal
+    dsimp only [ptr, St.get] at c9 x1 x3 step
     uc; xp; xj c
     · exact none_ok E (h.trans (by same)) m
     have g' : ∀ i, i < s.r11 + 8 → s0.m (W.slo + s0.bx + i) = s0.m (O + i) := by
@@ -123,7 +124,8 @@ theorem run (v : Sh) (a : Arch) (s : St) (B : Book W s.m K (W.args d) (W.args k)
   rw [← hn] at e1 e2
   have b1 := le_lt s.m (W.slo + s.bx) 8; have b2 := le_lt s.m (W.args k + o) 8
   cases v <;> cases a <;>
-  · dsimp only [raw, St.get] at mr hq
+  each_goal
+    dsimp only [raw, St.get] at mr hq
     dsimp only [Len] at ln
     uc
     refine Run.i trivial ?_

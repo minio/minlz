@@ -15,7 +15,8 @@ theorem found (E : Env W src V.b.w N) (h64 : Fits .b W src) (k : Next p .b a W s
   facts E, H
   have h64' := h64
   cases a <;> dsimp only [V.w, V.top, Fits] at * <;>
-  · uc; found_ok 4, s.r8, s.si, e7
+  each_goal
+    uc; found_ok 4, s.r8, s.si, e7
 
 theorem behind (E : Env W src v.w N) (hN : W64 ≤ N * 2 ^ p.h0) (h64 : Fits v W src) (s : St) (I : Encode.Behind (cap W src) 9 v.w (Shift W) W src N s last)
     (k : Next p v a W src N s.dx) : Runs p v a W src .match_nolit_emitcopy_end s := by
@@ -32,7 +33,8 @@ theorem behind (E : Env W src v.w N) (hN : W64 ≤ N * 2 ^ p.h0) (h64 : Fits v W
     · dsimp only [Fits] at h64; omega
     have hM : max W.s0 1 ≤ s.dx := by omega
     cases a <;> dsimp only [V.w, V.top, Fits] at * <;>
-    · uc; xe; xj c
+    each_goal
+      uc; xe; xj c
       · exact remainder E h64' _ ⟨by om, by om, by om, by om, by om, look.of (by om)⟩ (by om) H (by om)
       xe; rw [show s.bx + s.dx - 2 - W.slo = s.dx - 2 by omega]; xj c1
       · uc; xe; xj c2
@@ -43,7 +45,8 @@ theorem behind (E : Env W src v.w N) (hN : W64 ≤ N * 2 ^ p.h0) (h64 : Fits v W
       · xs; exact .ret (.inl rfl)
   case x =>
     cases a <;> dsimp only [V.w, V.top, Fits] at * <;>
-    · uc; xb; xj c
+    each_goal
+      uc; xb; xj c
       · exact remainder E h64' _ ⟨by om, by om, by om, by om, by om, look.of (by om)⟩ (by om) H (by om)
       xb; rw [show s.bx + s.dx - 2 - W.slo = s.dx - 2 by omega]; xj c1
       · uc; xb; xj c4
@@ -52,7 +55,8 @@ theorem behind (E : Env W src v.w N) (hN : W64 ≤ N * 2 ^ p.h0) (h64 : Fits v W
       · xs; exact .ret (.inl rfl)
   all_goals
     cases a <;> dsimp only [V.w, V.top, Fits] at * <;>
-    · uc; xe; xj c
+    each_goal
+      uc; xe; xj c
       · exact remainder E h64' _ ⟨by om, by om, by om, by om, by om, look.of (by om)⟩ (by om) H (by om)
       xe; rw [show s.bx + s.dx - 2 - W.slo = s.dx - 2 by omega]; xj c1
       · uc; behind_ok 4, (four_bytes trivial, c2), e7

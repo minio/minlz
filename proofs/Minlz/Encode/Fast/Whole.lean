@@ -21,11 +21,13 @@ theorem run (p : Par) (v : V) (a : Arch) (E : Env W src v.w N) (hN : W64 ≤ N *
     have ⟨l1, l2, l3⟩ := L.log
     have hz := clz_log2 l1 l3
     cases a <;> dsimp only [V.w, V.top, Fits] at * <;>
-    · uc; repeat xg1
+    each_goal
+      uc; repeat xg1
       refine .jmp (k.search _ W.s0 W.r0 ⟨⟨by om, by om, by om, by om, by om, L.look (by simp only [↓reduceIte] <;> omega)⟩, by om, H.up (by om), ⟨by om, by om, by om⟩, by om⟩ (by om))
   all_goals
   have look : Look W 7 8 (s.g 0) := .inl hd
   cases a <;> dsimp only [V.w, V.top, Fits] at * <;>
-  · uc; xc
+  each_goal
+    uc; xc
     refine .jmp (k.search _ W.s0 W.r0 ⟨⟨by om, by om, by om, by om, by om, look.of (by om)⟩, by om, H.up (by om), ⟨by om, by om, by om⟩, by om⟩ (by om))
 end Minlz.Encode.Fast

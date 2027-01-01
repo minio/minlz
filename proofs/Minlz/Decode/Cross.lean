@@ -18,7 +18,8 @@ set_option hygiene false in
 macro "pieces" : tactic => `(tactic|
   (intro W Q s c h1 h2 k
    cases a <;>
-   · have hP := c.start s.m
+   each_goal
+     have hP := c.start s.m
      have rd := c.rds
      obtain ⟨lo, hi, n0, nw, _, off, top⟩ := c
      dsimp only [pieceR, St.get] at *
@@ -146,7 +147,8 @@ theorem cross_ok {N : Nat} (per : ∀ i, off ≤ i → i < N → G i = G (i - of
       · exact .inr (by rw [up, p3]; exact ml.add ml)
   have hsz : W.lo + (q + p) + l ≤ W.hi := by omega
   cases a <;>
-  · dsimp only [pieceR, leftR, St.get] at *
+  each_goal
+    dsimp only [pieceR, leftR, St.get] at *
     uc; xs; xj z
     · have z : l = 0 := by omega
       uc

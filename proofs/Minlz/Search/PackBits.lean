@@ -97,6 +97,7 @@ macro "pack8" b:num "," z:num : tactic => `(tactic| (
   mk k + ($b + 0 * $z); mk k + ($b + 1 * $z); mk k + ($b + 2 * $z); mk k + ($b + 3 * $z); mk k + ($b + 4 * $z); mk k + ($b + 5 * $z); mk k + ($b + 6 * $z); mk k + ($b + 7 * $z)
   pk k + ($b + 0 * $z); pk k + ($b + 1 * $z); pk k + ($b + 2 * $z); pk k + ($b + 3 * $z); pk k + ($b + 4 * $z); pk k + ($b + 5 * $z); pk k + ($b + 6 * $z); pk k + ($b + 7 * $z)))
 
+set_option maxHeartbeats 400000 in
 theorem sse2_loop (I : In W m0 D S n 256) : ∀ (μ : Nat) {k : Nat} {s : St}, s.cx = μ → s.di = D + k / 8 → s.si = S + k → k + 256 * s.cx = n → 0 < s.cx → Upto m0 D S n k s.m →
     Run SSE2.code W (fun t => Left m0 D S n t.m) (SSE2.code .sse2loop) s := by
   intro μ

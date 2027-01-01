@@ -1,4 +1,4 @@
-import Minlz.Simd.Encode.Extend
+import Minlz.Simd.Encode.Step
 /-! The literals of an operation: `Lits`. -/
 namespace Minlz.SimdEnc.Lits
 open Minlz.Asm
@@ -95,7 +95,8 @@ theorem done (s : St) (I : Giv a W src H w N B P z l s0) (D : Mid a W src H w N 
   obtain ⟨sm, M, L, f4, cx, g2', r9⟩ := D
   have := E.lits; have ⟨_, _, _, _⟩ := E.top
   cases a <;>
-  · simp only [Same, St.get, and_true] at sm
+  each_goal
+    simp only [Same, St.get, and_true] at sm
     uc; ys
     refine .jmp (.i trivial (.ret (k _ (by simp only [Same, St.get, and_true]; (try gs); simp only [sm, and_self]) (fin_mm E M L) ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ cx)))
     · simp only [sm]; exact g1
@@ -119,7 +120,8 @@ theorem loop (s : St) (I : Giv a W src H w N B P z l s0) (D : Mid a W src H w N 
   have hz : (pre z l).nTok = z.nTok ∧ (pre z l).nLL ≤ 32768 ∧ (pre z l).nSym = z.nSym ∧ (pre z l).nEsc ≤ 65536 ∧ (pre z l).nRaw = z.nRaw ∧ (pre z l).nLits = z.nLits := by
     simp only [pre]; refine ⟨trivial, ?_, trivial, ?_, trivial, trivial⟩ <;> split <;> omega
   cases a <;> dsimp only [rd] at h1 ih <;>
-  · uc; ys; xj c
+  each_goal
+    uc; ys; xj c
     · uc; ys
       refine st16 I hz M L (q' := l - 16) (by ge) (by ge) (by ge) (fun j hj => ?_) (by ge) fun m M L => ?_
       · dsimp only [St.getx, St.ea, St.get, St.idx, Sc.mul]; nw

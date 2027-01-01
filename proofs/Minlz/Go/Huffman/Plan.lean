@@ -90,8 +90,9 @@ theorem splitCopy.correct : splitCopy.spec := by
   all_goals try (have F := splitting.facts (by assumption) W (by omega) (by assumption); have e := e (by assumption) F.2.2.1)
   all_goals try have s := W.1
   all_goals first
-    | assumption
+    | with_reducible assumption
     | omega
+    | assumption
     | exact splitUpTo.start
     | exact splitUpTo.done (by assumption) W (by omega)
     | exact splitUpTo.enter (by assumption) W (by assumption) (by omega)
@@ -167,8 +168,9 @@ theorem sortCopy.correct : sortCopy.spec := by
   all_goals try have H := (by assumption : shifting _ _ _ _ _).facts
   all_goals try simp only [bmod_eq (show 0 ≤ (‹Int64› : Int64).toInt - 1 by omega) (by omega)] at *
   all_goals first
-    | assumption
+    | with_reducible assumption
     | omega
+    | assumption
     | exact sorting.done (by assumption) (by omega)
     | exact sorting.begin (by assumption) (by omega)
     | exact shifting.down (by assumption) (by assumption) rfl (by assumption) (by assumption) (by assumption)
@@ -233,8 +235,9 @@ theorem countCopy.correct : countCopy.spec := by
   all_goals try have H := (by assumption : grid _)
   all_goals try have S := (by assumption : counted _ _ _ _).1
   all_goals first
-    | assumption
+    | with_reducible assumption
     | omega
+    | assumption
     | (rw [H.1]; decide)
     | (rw [H.2 _ (by decide)]; omega)
     | exact counted.start

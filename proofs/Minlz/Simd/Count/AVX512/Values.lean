@@ -83,7 +83,8 @@ theorem TokV.row {q l p e : Fin 32} (R : (q = 8 ∧ l = 5 ∧ p = 6 ∧ e = 7) �
   obtain ⟨z0, cq, cl, cp, ce, c9, k1, z1, z2, z3, z4⟩ := H
   rw [← uk] at k1
   rcases R with ⟨rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl⟩ <;>
-  · rw [← uz _ (by decide)] at z0 cq cl cp ce c9 z1 z2 z3 z4
+  each_goal
+    rw [← uz _ (by decide)] at z0 cq cl cp ce c9 z1 z2 z3 z4
     simp only [tokI, List.cons_append, List.nil_append]
     z1; z1
     zg a1 h1; zg a2 h2; zg a3 h3; zg a4 h4; zg a5 h5; zg a6 h6; zg a7 h7; zg a8 h8; zg a9 h9; zg a10 h10; zg a11 h11; zg a12 h12; zg a13 h13; zg a14 h14; zg a15 h15

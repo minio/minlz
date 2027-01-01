@@ -34,7 +34,8 @@ macro "repeat_proof" a:term:max : tactic => `(tactic|
      have j := t10.join (t4 ▸ p6)
      exact j.mt (by omega) (by omega) (by omega) (by omega) p5
    cases l <;> cv v <;> dsimp only [ew, size] at E M <;>
-   · uc; xs
+   each_goal
+     uc; xs
      refine .jmp (rback_site (o := z.rep) (y := s.bx + 5) trivial _ (by exact S) (by om) (by om) (by om) (by first | (intro e; cases e; done) | (intro _; dsimp only [cand] <;> omega)) (by dsimp only [cand'] <;> omega)
        (by exact r) fun u p1 p2 p3 p4 p5 p6 p7 => ?_)
      simp only [Same, St.get, and_true] at p1

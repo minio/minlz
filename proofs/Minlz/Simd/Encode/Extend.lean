@@ -137,7 +137,7 @@ theorem In.on {v : Sh} {s s' : St} (h : In v W src P o s) (hs : Same (keep v) s 
   refine ⟨hm ▸ S, ?_, ?_, l', c, fun t h1 h2 h3 h4 h5 h6 => k t ?_ (h2.trans hm) (by omega) h4 (fun i hi hi' => ?_) h6⟩
   · cases v <;> (simp only [Same, St.get] at hs; omega)
   · cases v <;> (simp only [Same, St.get] at hs; omega)
-  · cases v <;> (simp only [Same, St.get, and_true] at hs h1 ⊢; simp only [hs, h1, and_self])
+  · exact hs.trans h1
   · by_cases c : i < s'.bx
     · have := r (i - s.bx) (by omega); rwa [show s.bx + (i - s.bx) = i by omega] at this
     · exact h5 i (by omega) hi'
@@ -154,7 +154,8 @@ theorem tail (s : St) (h : In .s1 W src P o s) (h13 : s.r13 = src.length) : Run 
   have b2 := le_lt s.m (s.ax + s.r11) 1
   dsimp only [cand] at c
   cases a <;>
-  · uc; xs; xj c1
+  each_goal
+    uc; xs; xj c1
     · exact fin h (by same) rfl (Nat.le_refl _) l (fun j hj => by dsimp only at hj; omega) fun h => by dsimp only [gap] at h; omega
     have c1 : s.bx < src.length := by omega
     xs; xj c2
@@ -193,7 +194,8 @@ theorem run (v : Sh) (s : St) (h : In v W src P o s) : Run (code v a) W P (code 
   | _ j ih =>
   have ⟨⟨s1, s2, ⟨s3, s4⟩, s5, s6⟩, ax, dx, l, c, _⟩ := h
   cases v <;> dsimp only [cand] at c <;> cases a <;>
-  · uc; xs; xj c1
+  each_goal
+    uc; xs; xj c1
     · first
       | exact fin h (by same) rfl (Nat.le_refl _) l (fun j hj => by dsimp only at hj; omega) fun h => by dsimp only [gap] at h; omega
       | (uc; xs; exact .jmp (tail _ (h.on (by same) rfl (Nat.le_refl _) l (by dsimp only [cand]; omega) fun j hj => by dsimp only at hj; omega) (by om)))
@@ -230,7 +232,8 @@ theorem run (s : St) (S : Srcd W src s.m) (ax : s.ax = W.slo) (l : s.bx ≤ src.
   | zero =>
     have ⟨s1, s2, ⟨s3, s4⟩, s5, s6⟩ := S
     cases a <;>
-    · uc; xs; xj c1
+    each_goal
+      uc; xs; xj c1
       · exact .i trivial (.ret (k _ (by same) rfl (Nat.le_refl _) e c r))
       · omega
   | succ j ih =>
@@ -238,7 +241,8 @@ theorem run (s : St) (S : Srcd W src s.m) (ax : s.ax = W.slo) (l : s.bx ≤ src.
   have b1 := le_lt s.m (s.ax + s.r9 - 1) 1
   have b2 := le_lt s.m (s.ax + s.bx - 1) 1
   cases a <;> dsimp only [lim] at e k ih <;>
-  · uc; xs; xj c1
+  each_goal
+    uc; xs; xj c1
     · exact .i trivial (.ret (k _ (by same) rfl (Nat.le_refl _) e c r))
     have c1 : 0 < s.r9 := by omega
     xs; xj c2
@@ -262,7 +266,8 @@ theorem run (s : St) (S : Srcd W src s.m) (ax : s.ax = W.slo) (l : s.cx ≤ src.
   | zero =>
     have ⟨s1, s2, ⟨s3, s4⟩, s5, s6⟩ := S
     cases a <;> dsimp only [lim] at e <;>
-    · uc; xs; xj c1
+    each_goal
+      uc; xs; xj c1
       · exact .i trivial (.ret (k _ (by same) rfl (Nat.le_refl _) e c r))
       · omega
   | succ j ih =>
@@ -270,7 +275,8 @@ theorem run (s : St) (S : Srcd W src s.m) (ax : s.ax = W.slo) (l : s.cx ≤ src.
   have b1 := le_lt s.m (s.ax + s.r10 - 1) 1
   have b2 := le_lt s.m (s.ax + s.cx - 1) 1
   cases a <;> dsimp only [lim] at e k ih <;>
-  · uc; xs; xj c1
+  each_goal
+    uc; xs; xj c1
     · exact .i trivial (.ret (k _ (by same) rfl (Nat.le_refl _) e c r))
     xs; xj c2
     · exact .i trivial (.ret (k _ (by same) rfl (Nat.le_refl _) e c r))

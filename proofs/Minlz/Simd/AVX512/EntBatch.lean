@@ -82,7 +82,8 @@ theorem tokE_ok {d : Bool} {T N : Nat} {s : St} (X : Tab W s.m) (C : Const false
     · rfl
   revert fin
   cases dl <;> cases d <;>
-  · intro fin
+  each_goal
+    intro fin
     simp only [tokE, rg, V.ln, List.cons_append, List.nil_append, ite_true, ite_false, Bool.false_eq_true]
     refine Run.i trivial ?_
     zr_next
@@ -173,7 +174,8 @@ theorem used_ok {s : St} {a b' c1 B e : Nat} {zf cf lf : Option Bool} {zs : Zs} 
     (next : ∀ a b' c1 zf cf lf, Asm.Run code W Q c' (scr dl s a b' c1 zf cf lf { zs with a := put zs.a 1152 8 (byteOf e) })) (lt : B + e < 281474976710656) :
     Asm.Run code W Q (usedI dl ++ c') (scr dl s a b' c1 zf cf lf zs) := by
   cases dl <;>
-  · simp only [usedI, rg, List.cons_append, List.nil_append]
+  each_goal
+    simp only [usedI, rg, List.cons_append, List.nil_append]
     z1
     refine Run.i (by zr_ok; omega) ?_
     zr_next

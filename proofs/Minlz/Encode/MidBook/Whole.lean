@@ -1,3 +1,4 @@
+import Minlz.Encode.MidBook.Search
 import Minlz.Encode.MidBook.Behind
 /-! The middle level with a phrase book: all of the main loop. -/
 namespace Minlz.Encode.MidBook
@@ -34,11 +35,13 @@ theorem run (p : Par) (v : V) (a : Arch) (E : Env W src v.w N) (hN : W64 ≤ N *
     have ⟨l1, l2, l3⟩ := L.log
     have hz := clz_log2 l1 l3
     cases a <;> dsimp only [Mid.V.w, Mid.V.top, Fits] at * <;>
-    · uc; repeat xg1
+    each_goal
+      uc; repeat xg1
       refine .jmp (k.search _ W.s0 W.r0 ⟨⟨by om, by om, by om, by om, by om, ⟨fun _ => L.look (by om), rfl⟩⟩, by om, H.up (by om), ⟨by om, by om, by om⟩, by om⟩ (by om))
   all_goals
   obtain ⟨h10, h11⟩ := hd
   cases a <;> dsimp only [Mid.V.w, Mid.V.top, Fits] at * <;>
-  · uc; xc
+  each_goal
+    uc; xc
     refine .jmp (k.search _ W.s0 W.r0 ⟨⟨by om, by om, by om, by om, by om, ⟨nofun, rfl⟩⟩, by om, H.up (by om), ⟨by om, by om, by om⟩, by om⟩ (by om))
 end Minlz.Encode.MidBook

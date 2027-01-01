@@ -1,4 +1,5 @@
 import Minlz.Simd.Encode.Hit
+import Minlz.Simd.Encode.Nope
 /-! The search right behind a match, for the two fastest levels. -/
 namespace Minlz.SimdEnc
 open Minlz.Asm
@@ -20,11 +21,11 @@ theorem post_ok (h : Here l .post) (E : Env W src H (ew l v) (size l v)) (s : St
     have lm : 4 ≤ l.min ∧ l.min ≤ 8 := by cases l <;> first | exact (show 4 ≤ 4 ∧ 4 ≤ 8 by decide) | exact (show 4 ≤ 8 ∧ 8 ≤ 8 by decide)
     have C' := I'.core
     refine ext_site (c := .post) h t (C'.mm.srcd E) C'.ax C'.dx (by omega) t9 fun u p1 p2 p3 p4 p5 p6 _ => ?_
-    have I'' := I'.on (u := u) (by simp only [Same, St.get, and_true] at p1 ⊢; simp only [p1, and_self]) (by rw [p2]; exact C'.mm)
+    have I'' := I'.on (u := u) (show Same (.cx :: .r8 :: main) t u from p1).sub (by rw [p2]; exact C'.mm)
     simp only [Same, St.get, and_true] at p1
     have j := r.join (t4 ▸ p6)
     have go : ∀ x, Same (.bx :: .cx :: .r8 :: .ax :: .dx :: .f1 :: held) u x → x.m = u.m → x.si = W.tlo → Run (code l v a) W (Post l W src H (ew l v) (size l v) z0) (code l v a (.fits .post .start)) x := fun x x1 x2 x3 => by
-      have I'' := I''.on (u := x) (by simp only [Same, St.get, and_true] at x1 ⊢; simp only [x1, and_self]) (by rw [x2]; exact I''.core.mm)
+      have I'' := I''.on (u := x) x1.sub (by rw [x2]; exact I''.core.mm)
       simp only [Same, St.get, and_true] at x1
       exact post_copy_ok E x I'' (fun _ => x3) (by omega) (by omega) (by omega) k h (by omega) (by
         rw [show x.cx = s.bx by omega, show x.r8 = o by omega, show x.bx = u.bx by omega]; exact j.mt rfl (by omega) (by omega) (by omega) p5)
@@ -50,10 +51,12 @@ theorem post_ok (h : Here l .post) (E : Env W src H (ew l v) (size l v)) (s : St
     have hit : ∀ (t : St) (B' : Nat), Walk (.dmid zz) v W src H z0 z B' t → t.si = W.tlo → B' ≤ s.bx + 1 → t.bx = s.bx → t.r9 < s.bx → s.bx + 8 ≤ src.length → Rp src (s.bx - t.r9) s.bx (s.bx + 4) →
         Run (code (.dmid zz) v a) W (Post (.dmid zz) W src H (ew (.dmid zz) v) (size (.dmid zz) v) z0) (code (.dmid zz) v a .post_found) t := fun t B' I' t1 t2 t3 t4 t5 r => by
       cv v <;> cases a <;>
-      · uc; xs
+      each_goal
+        uc; xs
         exact .jmp (go _ B' _ (I'.on (by same) I'.core.mm) (by om) (by om) (by om) (by om) (by om) rfl (by om) (by om) (by dsimp only [cand] <;> omega) (by dsimp only; rw [t3]; exact r) (fun e => nomatch e))
     cv v <;> cases a <;> dsimp only [ew, size] at E M e7 <;>
-    · uc; xs; xi c1
+    each_goal
+      uc; xs; xi c1
       · exact done_ok E _ (C.on (by same) M) I.keep
       have h8 : s.bx + 8 < src.length := by omega
       xq; xj c2
@@ -72,10 +75,12 @@ theorem post_ok (h : Here l .post) (E : Env W src H (ew l v) (size l v)) (s : St
     have hit : ∀ (t : St) (B' : Nat), Walk (.pdmid zz) v W src H z0 z B' t → t.si = W.tlo → B' ≤ s.bx + 1 → t.bx = s.bx → t.r9 < s.bx → s.bx + 8 ≤ src.length → t.r13 < W64 → Rp src (s.bx - t.r9) s.bx (s.bx + 4) →
         Run (code (.pdmid zz) v a) W (Post (.pdmid zz) W src H (ew (.pdmid zz) v) (size (.pdmid zz) v) z0) (code (.pdmid zz) v a .post_found) t := fun t B' I' t1 t2 t3 t4 t5 t6 r => by
       cv v <;> cases a <;>
-      · uc; ys
+      each_goal
+        uc; ys
         exact .jmp (go _ B' _ (I'.on (by same) I'.core.mm) (by gm) (by gm) (by gm) (by gm) (by gm) rfl (by gm) (by gm) (by dsimp only [cand] <;> gm) (by dsimp only; rw [t3]; exact r) (fun _ => by gm))
     cv v <;> cases a <;> dsimp only [ew, size] at E M e7 <;>
-    · uc; xs; xi c1
+    each_goal
+      uc; xs; xi c1
       · exact done_ok E _ (C.on (by same) M) I.keep
       have h8 : s.bx + 8 < src.length := by omega
       xq; xj c2

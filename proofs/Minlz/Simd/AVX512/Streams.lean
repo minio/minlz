@@ -62,7 +62,8 @@ theorem tok_ok {T N : Nat} {s : St} (C : Const fl s.zs.z) (hf : s.f4 = T + N) (h
     · rw [h4]; exact mask_off C.z3 B hd hi
   revert fin
   cases dl <;>
-  · intro fin
+  each_goal
+    intro fin
     simp only [tokI, rg, V.ln, List.cons_append, List.nil_append]
     z1; z1; z1
     rw [show s.f4 - s.bx = N - k by omega]
@@ -114,7 +115,8 @@ theorem take_ok {d : Fin 32} {m : Fin 8} {j : Fin 26} {B q : Nat} {f : Nat → B
     · rw [ite_eq_left c, ite_eq_left c, o i (by omega), Nat.min_eq_left (by omega), hs, Nat.add_assoc]; exact hf _ (mono i c.1 c.2)
     · rw [ite_eq_right c, ite_eq_right c]
   cases dl <;>
-  · simp only [takeI, rg, List.cons_append, List.nil_append]
+  each_goal
+    simp only [takeI, rg, List.cons_append, List.nil_append]
     z1; z1; z1
     refine Run.i ?_ ?_
     · intro i hi
@@ -205,7 +207,8 @@ theorem pos_ok {b : Bat} {s : St} (ok : b.Ok n) (n64 : n ≤ 64) (C : Const fl s
   rw [← w18] at l64
   revert fin
   cases dl <;>
-  · intro fin
+  each_goal
+    intro fin
     simp only [rg, List.cons_append, List.nil_append]
     z1
     rw [l64]

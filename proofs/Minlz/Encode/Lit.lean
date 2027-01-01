@@ -22,7 +22,8 @@ theorem run (v : Sh) (a : Arch) {S n h w : Nat} (hw : v.pad ≤ w) (s : St) (hS 
     rw [e1, e2] at c
     dsimp only [St.get] at q1 q2
     rcases hl' with rfl | rfl <;> cases a <;> cases v <;>
-    · uc; xs
+    each_goal
+      uc; xs
       exact .jmp (.ret (h.ends l k (by exact e4) (by exact c) (by om)))
   have cw : ∀ {t : St} (y : Nat), t.si = s.si → t.get (base a) = S → s.cx ≤ t.cx → t.cx ≤ s.cx + h → s.si ≤ y → y ≤ max s.si w →
       Cp W t.cx (t.get (base a)) t.si y := by
@@ -61,7 +62,8 @@ theorem run (v : Sh) (a : Arch) {S n h w : Nat} (hw : v.pad ≤ w) (s : St) (hS 
     exact ⟨fun _ => mid32 (blk v a) t (cn e2 e1 (by omega) (by omega)) (by om) (by om) fun u e c => fin (.inr rfl) h e1 e2 e3 e c,
       fun _ => mid64 (blk v a) t (cn e2 e1 (by omega) (by omega)) (by om) (by om) fun u e c => fin (.inr rfl) h e1 e2 e3 e c⟩
   cases a <;> dsimp only [base, St.get] at hS <;> subst hS <;> cases v <;> simp only [Sh.big, Bool.false_eq_true, false_or] at big <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · uc; xs; xj c1
       · first
         | exact short rfl (by omega) (mid (litB_1 (by omega))) (by om) (by om) (by om)
@@ -100,7 +102,8 @@ theorem run (v : Sh) (a : Arch) {S n h : Nat} (s : St) (hS : s.get (base a) = S)
     rw [e1, e2] at c
     dsimp only [St.get] at q1 q2
     rcases hl' with rfl | rfl <;> cases a <;> cases v <;>
-    · uc; xs
+    each_goal
+      uc; xs
       exact .jmp (.ret (h.ends l k (by exact e4) (by exact c) (by om)))
   have cn : ∀ {t : St}, t.ax = n → t.get (base a) = S → s.cx ≤ t.cx → t.cx ≤ s.cx + h → Cp W t.cx (t.get (base a)) t.ax t.ax := by
     intro t e1 e2 h1 h2
@@ -129,7 +132,8 @@ theorem run (v : Sh) (a : Arch) {S n h : Nat} (s : St) (hS : s.get (base a) = S)
       fun _ _ => mid64 (blk v a) t c (by om) (by om) fun u e c => fin (.inr rfl) h e1 e2 e3 e c⟩
   cases a <;> dsimp only [base, St.get] at hS <;> subst hS <;> cases v <;> dsimp only [num, St.get] at hn <;> subst hn <;>
     simp only [Sh.big, Bool.false_eq_true, false_or] at big <;>
-  · uc; xs; xj c
+  each_goal
+    uc; xs; xj c
     · uc; xs; xj c1
       · exact (one (mid (litB_1 (by omega))) (by om) (by om) (by om)).1 (by omega)
       xj c2

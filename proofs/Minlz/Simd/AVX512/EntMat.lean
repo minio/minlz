@@ -17,7 +17,8 @@ theorem emat_head {code : Lab → L} {dv : Nat} (hi : q.i < q.n ∧ q.n ≤ 64) 
   have di := R.di; have ix' := R.ix; have bo := R.bo
   have dl : dv < 4294967296 := by have := le_lt s.zs.a (576 + 4 * q.i) 4; omega
   cases f <;> cases d <;>
-  · rne
+  each_goal
+    rne
     rw [show 576 + 4 * q.i = q.i * 4 + 576 by omega, ← ix'] at dE
     rw [show 448 + 2 * q.i = q.i * 2 + 448 by omega, ← ix'] at mE
     x1; x1; z1
@@ -87,7 +88,8 @@ theorem emat_ok (O : Enow q F top f d cl e t) (K1 : Kept q.W q.m0 s.m) (hD : D =
       intro zf cf lf nr
       have M := M True
       cases f <;> cases d <;>
-      · rne
+      each_goal
+        rne
         refine mv_ok (S := q.W.lo + (D - r)) (D' := q.W.lo + D) (g := min n 64) (by ad) (by ad) (by decide) (by omega) (.inl (.inl (by omega))) M.P (by omega) (by omega) (by omega) (by omega)
           (fun _ _ j hj => spec_src hr (by omega)) fun m1 y1 P' => ?_
         x1; xj h1
@@ -97,7 +99,8 @@ theorem emat_ok (O : Enow q F top f d cl e t) (K1 : Kept q.W q.m0 s.m) (hD : D =
     | true =>
       have hf := hf rfl
       cases d <;>
-      · rne
+      each_goal
+        rne
         x1; xj h1
         · exact slow (32 ≤ r) u.m _ (fun _ _ _ => rfl) (fun x => by simp only [Bad] at x; omega) (fun _ => ⟨rfl, by omega⟩) (by omega) id ⟨R, mr, sr, gr, (M _).P⟩
         · exact quick _ _ _ (by omega)
@@ -106,7 +109,8 @@ theorem emat_ok (O : Enow q F top f d cl e t) (K1 : Kept q.W q.m0 s.m) (hD : D =
       have pat := fun zf cf lf (n32 : n ≤ 32) (rn : r < n) => epat_ok (s := { u with zf := zf, cf := cf, lf := lf }) (rel := rel) (cl := cl) (Q := Q) (n := n) E O.T K1 hr ⟨by omega, n32⟩ (by omega) or ⟨R, mr, sr, gr, (M True).P⟩ fun v => fin True u.m (fun _ _ _ => rfl)
         (fun x => by simp only [Bad] at x; omega) (fun _ => ⟨rfl, trivial⟩) v (by omega)
       cases d <;>
-      · rne
+      each_goal
+        rne
         x1; xj h1
         · rw [c.1]
           rne
@@ -145,7 +149,8 @@ theorem emat_ok (O : Enow q F top f d cl e t) (K1 : Kept q.W q.m0 s.m) (hD : D =
         rw [E.byte K1 (re _ 64 (by omega) (by omega)) (by omega)]; exact byt j hj
     have P : Agb True u.m u.m (fun i => bs.getD (i - (q.W.lo + D)) 0) (q.W.lo + D) q.W.hi (q.W.lo + D) := ⟨.start, fun _ => .start⟩
     cases f <;> cases d <;>
-    · rne
+    each_goal
+      rne
       x1; xj h1
       · omega
       · refine mv_ok (S := X) (D' := q.W.lo + D) (g := bs.length) (by dsimp only [St.ea, St.get, St.idx, Sc.mul]; nw; omega) (by ad) (by decide) (by omega) rX P (by omega) (by omega) (by omega) (by omega)
