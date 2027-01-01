@@ -11,6 +11,4 @@ variable {l : L} {v : V} {a : Arch} {c : C} {W : World} {src : Bytes} {H : Nat â
 theorem ret_fast_amd64 : Stores false (code .fast .w4 .amd64 .return) := by stores
 theorem ret_dmid_amd64 (z : Z) : Stores false (code (.dmid z) .w4 .amd64 .return) := by stores
 theorem ret_dbetter_amd64 (z : Z) : Stores false (code (.dbetter z) .w4 .amd64 .return) := by stores
-theorem ret_pmid_amd64 : Stores true (code .pmid .w4 .amd64 .return) := by stores
-theorem ret_pbetter_amd64 : Stores true (code .pbetter .w4 .amd64 .return) := by stores
 end Minlz.SimdEnc

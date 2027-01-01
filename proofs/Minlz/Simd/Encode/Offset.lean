@@ -1,6 +1,8 @@
 import Minlz.Simd.Encode.Step
 /-! An offset, as its symbol and raw bits: `Offs`. -/
 namespace Minlz.Asm
+-- Lean's own `omega`, which takes less time for the goals here.
+attribute [-tactic] Minlz.Near.omega
 /-- How many zeros there are above the highest one bit. -/
 theorem tz_rev {k v : Nat} (h : v < 2 ^ k) (h0 : v ≠ 0) : tz k (rev k v) = k - 1 - Nat.log2 v := by
   induction k with

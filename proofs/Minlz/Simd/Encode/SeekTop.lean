@@ -1,4 +1,5 @@
 import Minlz.Simd.Encode.Probe
+import Minlz.Simd.Encode.Book
 /-! Behind the search for an entry where there is no match, for the highest levels, which have two numbers for each position. -/
 namespace Minlz.SimdEnc
 open Minlz.Asm

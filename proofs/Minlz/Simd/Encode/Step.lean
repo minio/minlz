@@ -10,6 +10,7 @@ variable {W : World} {src : Bytes} {H : Nat → Byte} {w N B : Nat} {m : Nat →
 
 theorem ofNat8 (v : Nat) : byteOf v 0 = BitVec.ofNat 8 v := by simp [byteOf]
 theorem put_at0 {a k : Nat} {v : Nat → Byte} (h : 0 < k) : Asm.put m a k v a = v 0 := by simp only [Asm.put]; rw [ite_eq_left (by omega), Nat.sub_self]
+theorem put_congr {m m' : Nat → Byte} {x x' k v v' : Nat} (h : m = m') (hx : x = x') (hv : v = v') : Asm.put m x k (byteOf v) = Asm.put m' x' k (byteOf v') := by subst h hx hv; rfl
 theorem upd_at {f : Nat → Byte} {i v n : Nat} (h : i < n + 1) (g : i < n → m (B + i) = f i) (e : m (B + n) = BitVec.ofNat 8 v) : m (B + i) = upd f n v i := by
   unfold upd; split
   · next c => subst c; exact e
@@ -145,6 +146,13 @@ theorem Mm.lit0 (h : Mm W src H w N m B z) : Mm W src H w N m B (z.lit src 0) :=
 theorem Regs.lit0 {s : St} (h : Regs W z s) : Regs W (z.lit src 0) s := ⟨h.tok, h.ll, h.sym, h.raw, h.lits, h.nacc, h.acc⟩
 theorem _root_.Minlz.Asm.Run.keep {Lab} {code : Lab → List (Ln Lab)} {W Q c} {s : St} (P : (Nat → Byte) → Prop) (h : P s.m)
     (k : ∀ m, P m → Run code W Q c { s with m := m }) : Run code W Q c s := k s.m h
+/-- `n` bytes from `o` back need no more than `k` operations. -/
+structure Fits.Enough (any : Bool) (n o k : Nat) : Prop where
+  near : any = false → min n 32 ≤ o
+  k : n ≤ 32 ∨ (32 ≤ o ∧ n ≤ 288 * k) ∨ (o < 32 ∧ n ≤ 32 * k)
+/-- A flag as the slot has it. -/
+def Mtch.bit (b : Bool) : Nat := if b then 1 else 0
+theorem Mtch.or_bit {p q : Bool} : bit p ||| bit q = bit (p || q) := by cases p <;> cases q <;> rfl
 end Minlz.SimdEnc
 namespace Minlz.Asm
 /-- Reads a slot after stores to others. -/

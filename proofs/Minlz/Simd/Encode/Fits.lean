@@ -2,6 +2,8 @@ import Minlz.Simd.Encode.Step
 /-! Whether the encoder's own code can add an operation, or leaves it to Go code: `Fits`. -/
 namespace Minlz.SimdEnc.Fits
 open Minlz.Asm
+-- Lean's own `omega`, which takes less time for the goals here.
+attribute [-tactic] Minlz.Near.omega
 set_option maxHeartbeats 20000000
 variable {a : Arch} {W : World} {P : St → Prop}
 @[reducible] def keep : List R := [.ax, .bx, .cx, .dx, .si, .di, .r12, .r13, .r14, .r15, .f0, .f1, .f2, .f3, .f4, .g 0, .g 1, .g 2, .g 3, .g 4, .g 5, .g 6, .g 12, .g 13, .g 14, .g 15, .g 19]
@@ -10,10 +12,6 @@ variable {a : Arch} {W : World} {P : St → Prop}
 /-- Whether the offset is lost. -/
 @[reducible] def Sh.clob : Sh → Bool | .s2 => true | _ => false
 @[reducible] def Sh.lit : Sh → Bool | .s1 | .s4 => false | _ => true
-/-- `n` bytes from `o` back need no more than `k` operations. -/
-structure Enough (any : Bool) (n o k : Nat) : Prop where
-  near : any = false → min n 32 ≤ o
-  k : n ≤ 32 ∨ (32 ≤ o ∧ n ≤ 288 * k) ∨ (o < 32 ∧ n ≤ 32 * k)
 syntax "fits" : tactic
 set_option hygiene false in
 macro_rules | `(tactic| fits) => `(tactic|

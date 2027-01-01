@@ -1,4 +1,5 @@
 import Minlz.Simd.Encode.Ended
+import Minlz.Simd.Encode.Sites.Match
 /-! What the two fastest levels do with a match that they have found. They have one table, and look for a match right behind another. -/
 namespace Minlz.SimdEnc
 open Minlz.Asm

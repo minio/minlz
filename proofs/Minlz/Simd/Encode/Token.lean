@@ -1,15 +1,15 @@
-import Minlz.Simd.Encode.Fits
+import Minlz.Simd.Encode.Step
 /-! An operation's token, and the operations that are left of a match that is too long for one: `Mtch`. -/
 namespace Minlz.SimdEnc.Mtch
 open Minlz.Asm
 open Minlz.Simd (Streams)
 open Minlz.SimdEnc.Fits (Enough)
+-- Lean's own `omega`, which takes less time for the goals here.
+attribute [-tactic] Minlz.Near.omega
 set_option maxHeartbeats 1000000
 variable {a : Arch} {W : World} {P : St → Prop} {src : Bytes} {H : Nat → Byte} {w N B : Nat} {z z0 zh : Streams} {l o M : Nat} {r : Bool} {s0 : St}
 @[reducible] def keep : List R := [.ax, .bx, .dx, .si, .di, .r13, .r14, .r15, .f0, .f2, .f4, .g 0, .g 1, .g 2, .g 3, .g 5, .g 6, .g 12, .g 13, .g 14, .g 15, .g 19]
 @[reducible] def Sh.any : Sh → Bool | .s0 | .s1 | .s8 => false | _ => true
-def bit (b : Bool) : Nat := if b then 1 else 0
-theorem or_bit {p q : Bool} : bit p ||| bit q = bit (p || q) := by cases p <;> cases q <;> rfl
 /-- The low bits of a token. -/
 def low (l : Nat) (r : Bool) : Nat := 2 * (if l = 0 then 0 else 1) + if r then 1 else 0
 theorem low_or (l : Nat) (r : Bool) : low l r ||| 132 = low l r + 4 * 33 ∧ low l r ||| 128 = low l r + 4 * 32 ∧ low l r < 4 := by

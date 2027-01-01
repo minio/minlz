@@ -3,6 +3,8 @@ import Minlz.Encode.LitEndMoves
 /-! Literals where the source goes on behind them: `emitLiteral`. -/
 namespace Minlz.Encode
 open Minlz.Asm
+-- Lean's own `omega`, which takes less time for the goals here.
+attribute [-tactic] Minlz.Near.omega
 set_option maxHeartbeats 4000000
 variable {W : World} {P : St → Prop}
 

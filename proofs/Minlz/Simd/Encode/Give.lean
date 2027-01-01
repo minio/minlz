@@ -1,4 +1,4 @@
-import Minlz.Simd.Encode.EntStore
+import Minlz.Simd.Encode.EntOk
 /-! What an encoder does with an entry of the phrase book that it has chosen: it writes it, or leaves it to Go code. -/
 namespace Minlz.SimdEnc
 open Minlz.Asm
@@ -8,32 +8,6 @@ set_option maxHeartbeats 8000000
 -- One proof at a time: together they need more than 4 GB of memory.
 set_option Elab.async false
 variable {l : L} {v : V} {a : Arch} {W : World} {src : Bytes} {H : Nat → Byte} {w N B d : Nat} {z z0 : Streams}
-
-theorem _root_.Minlz.Encode.Found.simd {m : Nat → Byte} {K : Nat → List Byte} {x q n : Nat} (E : Env W src H w N) (M : Mm W src H w N m B z) (f : Encode.Found W m K x q n) : Encode.Ent src K x q n := by
-  have h := f.fit; have l := E.len
-  have hn : x + n ≤ src.length := by omega
-  refine ⟨f.num, f.len, f.six, hn, List.ext_getElem (by rw [List.length_take, List.length_drop, f.len]; omega) fun j h1 h2 => ?_⟩
-  have h3 : x + j < src.length := by rw [f.len] at h2; omega
-  have a := f.eq j h2
-  rw [Nat.add_assoc, M.src _ h3] at a
-  rw [List.getElem_take, List.getElem_drop, ← a]
-  simp [Minlz.Encode.at', List.getD_eq_getElem?_getD, h3]
-/-- What the slots say of an entry for position `x`: there is none, or it is one that fits. -/
-def Fine (W : World) (src : Bytes) (x : Nat) (s : St) : Prop := s.g 8 = 0 ∨ Encode.Ent src W.book x (s.g 7) (s.g 8)
-
-section
-variable {Lab : Type} {code : Lab → List (Ln Lab)} {Q : St → Prop} {c : List (Ln Lab)} {s : St}
-/-- What two numbers differ in is only compared with 0. -/
-theorem _root_.Minlz.Asm.Run.xorm_any {d : R} {a : Adr} (h : Rd W (s.ea a) 8) (g : ∀ v z, Run code W Q c ((s.set d v).fl (some z) none)) : Run code W Q (.i (.xorm d a) :: c) s := .i h (g _ _)
-end
-set_option hygiene false in
-/-- One instruction of the code around an entry: `E` is its `Env`, and `M` the `Mm`. -/
-macro "xw1" : tactic => `(tactic| (first
-  | pl
-  | (refine Run.xorm_any ?_ ?_; (run_ok; (try gs); nw; exact .inr (.inl (by omega))); intro v _; ds)
-  | xq1
-  | y1) <;> try gs)
-macro "xw" : tactic => `(tactic| repeat xw1)
 
 /-! ### One that is chosen -/
 /-- The own code cannot write it, and leaves it to Go code. -/

@@ -3,6 +3,8 @@ import Minlz.Simd.ARM64.Head
 /-! The NEON loops that find out themselves whether there is room: the checks at the entry. -/
 namespace Minlz.Simd.ARM64
 open Minlz.Asm Minlz.Simd.Run
+-- Lean's own `omega`, which takes less time for the goals here.
+attribute [-tactic] Minlz.Near.omega
 set_option maxHeartbeats 1000000
 set_option linter.unusedSimpArgs false
 variable {W : World} {A : Adrs} {L : Lens} {C n k0 : Nat} {m0 : Nat → Byte} {f d : Bool}

@@ -1,4 +1,5 @@
 import Minlz.Simd.Encode.Sites
+import Minlz.Simd.Encode.Extend
 import Minlz.Encode.Entry
 /-! Loads and stores of the tables, loads of the source, and the hashes: what the searches of all levels do. -/
 namespace Minlz.SimdEnc

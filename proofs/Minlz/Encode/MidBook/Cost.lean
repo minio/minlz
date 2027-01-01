@@ -4,6 +4,8 @@ import Minlz.Encode.Keep
 namespace Minlz.Encode.MidBook
 open Minlz.Asm
 open Mid (Fits cap cap_add)
+-- Lean's own `omega`, which takes less time for the goals here.
+attribute [-tactic] Minlz.Near.omega
 set_option Elab.async false
 set_option maxHeartbeats 4000000
 variable {p : Par} {v : V} {a : Arch} {W : World} {src : Bytes} {N B d e last o x : Nat} {K : Nat → List Byte} {f : Bool} {z : Bool}

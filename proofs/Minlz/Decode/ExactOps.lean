@@ -3,6 +3,8 @@ import Minlz.Decode.ExactCopy
 namespace Minlz.Decode
 open Minlz.Asm
 open Minlz.Block (num length)
+-- Lean's own `omega`, which takes less time for the goals here.
+attribute [-tactic] Minlz.Near.omega
 set_option maxHeartbeats 2000000
 variable {dc : Dct} {a : Arch} {W : World} {M : Nat → Byte} {N last off n j : Nat} {r out : Bytes} {s s' : St} {t b1 b2 b3 : Byte}
 

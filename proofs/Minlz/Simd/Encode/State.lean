@@ -1,6 +1,6 @@
 import Minlz.Simd.Encode.Emit
 import Minlz.Simd.Encode.Copies
-import Minlz.Encode.Level
+import Minlz.Encode.Memory
 /-! What holds between the steps of an encoder of SIMD blocks: where its buffers are, and which streams memory and the registers have.
 `H` is a part of the encoder's struct that no code changes. -/
 namespace Minlz.SimdEnc

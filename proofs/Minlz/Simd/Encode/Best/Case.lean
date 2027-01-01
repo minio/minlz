@@ -1,4 +1,5 @@
 import Minlz.Simd.Encode.Ended
+import Minlz.Simd.Encode.Sites.Match
 import Minlz.Simd.Encode.SeekTop
 import Minlz.Simd.Encode.Repeats
 import Minlz.Simd.Encode.Best.Five

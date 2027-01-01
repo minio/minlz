@@ -1,6 +1,8 @@
 import Minlz.Decode.Onward
 namespace Minlz.Decode
 open Minlz.Asm
+-- Lean's own `omega`, which takes less time for the goals here.
+attribute [-tactic] Minlz.Near.omega
 variable {kd : Kind}
 set_option maxHeartbeats 1000000
 

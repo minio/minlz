@@ -1,4 +1,6 @@
 import Minlz.Simd.Encode.Emits
+import Minlz.Simd.Encode.Sites.Fits
+import Minlz.Simd.Encode.Sites.Write
 /-! The operation for a match right behind another one. -/
 namespace Minlz.SimdEnc
 open Minlz.Asm

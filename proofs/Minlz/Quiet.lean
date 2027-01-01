@@ -1,6 +1,7 @@
 import Lean.Elab.Declaration
 /-! Less memory for long proofs. For each step of a proof Lean keeps what was known before and after it, which an editor shows, and it keeps that until the end of the file, several
-hundred MB for some theorems here. Outside an editor only the index of names (`.ilean`) and the linters use it. So a build doesn't keep it for theorems. -/
+hundred MB for some theorems here. Outside an editor only the index of names (`.ilean`) and the linters use it. So a build doesn't keep it for theorems.
+This saves memory only with `Elab.async = false`, which `lakefile.toml` sets. -/
 namespace Minlz.Quiet
 open Lean Elab Command
 /-- Lean's own, without that. In an editor it is only Lean's own. -/

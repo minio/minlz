@@ -1,4 +1,5 @@
 import Minlz.Simd.Encode.Walk
+import Minlz.Simd.Encode.Sites.Match
 /-! A match at the offset for a repeat. Each CPU has its own file, because Lean keeps what it needs for a listing until the file ends. -/
 namespace Minlz.SimdEnc
 open Minlz.Asm

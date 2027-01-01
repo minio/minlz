@@ -1,5 +1,6 @@
-import Minlz.TCB.SimdEncodeAbi
-import Minlz.Simd.Encode.Ends
+import Minlz.Simd.Encode.Entries
+import Minlz.Simd.Encode.Ends.Full
+import Minlz.Simd.Encode.Ends.Slow
 import Minlz.Simd.Encode.Emits.Copy
 import Minlz.Simd.Encode.Emits.Post
 import Minlz.Simd.Encode.Emits.Rep
@@ -25,12 +26,6 @@ macro "xi" h:ident : tactic => `(tactic| (xj $h:ident <;> try simp (disch := ome
   | .pbetter, v, W, s => s.r9 = W.tlo ∧ s.r10 = W.tlo + second .pbetter v
   | .pdbetter z, v, W, s => s.r9 = W.tlo ∧ s.r10 = W.tlo + second (.pdbetter z) v
   | _, _, W, s => s.si = W.tlo
-/-- What is known of the phrase book, if there is one. -/
-structure Booked (l : L) (v : V) (W : World) : Prop where
-  pts : ∀ t ∈ l.pts v, Encode.Pt W t.1 t.2
-  book : ∀ m, W.given m → Encode.Book W m W.book (W.args l.dir) (W.args l.text)
-  /-- A token cannot have the number 65535. -/
-  last : W.book 65535 = []
 /-- Between two operations: some have been added since the call began with `z0`, and the chunk has room for more. -/
 structure Walk (l : L) (v : V) (W : World) (src : Bytes) (H : Nat → Byte) (z0 z : Streams) (B : Nat) (s : St) : Prop where
   core : Core W src H (ew l v) (size l v) B z s

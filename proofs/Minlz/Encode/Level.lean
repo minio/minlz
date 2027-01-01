@@ -195,18 +195,11 @@ macro "xd1" M:term : tactic => `(tactic| first
   | (refine Run.dld (M := $M) H hT hR ?_ ?_ ?_ ?_; omega; sd; od; intro v hv; ds)
   | xe1)
 macro "xd" M:term : tactic => `(tactic| repeat xd1 $M)
-theorem Rpt.low {src : Bytes} {x y X off n : Nat} (h : le (at' src) x n % W32 = le (at' src) y 4) (hn : 4 ≤ n) (hx : x = X) (hy : y + off = X) : Rpt src X off 4 :=
-  Rpt.lo (by rw [le_mod4]; exact h) hn hx hy
 /-- `Rpt` from a compare `h` of the low 4 bytes of what was loaded, as `l` says, on either side. -/
 macro "low_bytes" l:term "," h:ident : tactic => `(tactic|
   (try rw [$l:term] at $h:ident
    try simp only [le_div16, le_div8, le_div7] at $h:ident
    first | exact Rpt.low $h (by decide) (by om) (by om) | exact Rpt.low (Eq.symm $h) (by decide) (by om) (by om)))
-/-- Two loads whose low 4 bytes are the same. -/
-theorem Rpt.both {src : Bytes} {x y X off n n' : Nat} (h : le (at' src) x n % W32 = le (at' src) y n' % W32) (hn : 4 ≤ n) (hn' : 4 ≤ n') (hx : x = X) (hy : y + off = X) :
-    Rpt src X off 4 := by
-  refine Rpt.of ?_ hx hy
-  rw [show W32 = 256 ^ 4 from rfl, le_split hn, le_split hn'] at h; exact h
 /-- The same for any of the compares that an encoder has: of 4 bytes, of the low 4 of 8, or of 8. -/
 macro "four_bytes" l:term "," h:ident : tactic => `(tactic|
   first

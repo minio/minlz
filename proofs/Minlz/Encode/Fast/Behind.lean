@@ -2,6 +2,8 @@ import Minlz.Encode.Fast.Match
 /-! The fastest level: right after a copy. -/
 namespace Minlz.Encode.Fast
 open Minlz.Asm
+-- Lean's own `omega`, which takes less time for the goals here.
+attribute [-tactic] Minlz.Near.omega
 set_option maxHeartbeats 2000000
 variable {p : Par} {v : V} {a : Arch} {W : World} [NoBook W] {src : Bytes} {N B d e last : Nat}
 

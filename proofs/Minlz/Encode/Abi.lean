@@ -8,6 +8,8 @@ namespace Minlz.Encode
 open Minlz.Asm
 open Minlz.Block (Encodes DictEncodes BookEncodes)
 open VG (Addr Region InRegions)
+-- Lean's own `omega`, which takes less time for the goals here.
+attribute [-tactic] Minlz.Near.omega
 variable {mem : VG.Mem} {rd wr fr : List Region}
 
 /-! ### With a dictionary -/

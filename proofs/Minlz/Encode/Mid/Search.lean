@@ -2,6 +2,8 @@ import Minlz.Encode.Mid.Found
 /-! The middle level: the search for a match. -/
 namespace Minlz.Encode.Mid
 open Minlz.Asm
+-- Lean's own `omega`, which takes less time for the goals here.
+attribute [-tactic] Minlz.Near.omega
 set_option maxHeartbeats 8000000
 variable {p : Par} {v : V} {a : Arch} {W : World} [NoBook W] {src : Bytes} {N B d e last : Nat}
 

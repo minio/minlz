@@ -1,4 +1,4 @@
-import Minlz.Encode.State
+import Minlz.Encode.Memory
 import Minlz.Encode.Cost
 /-! What the encoders with a phrase book have besides: the calls of the two routines that look for an entry, and the operation that is written for one. -/
 namespace Minlz.Encode

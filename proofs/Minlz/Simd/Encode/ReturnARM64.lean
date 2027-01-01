@@ -12,7 +12,4 @@ theorem ret_fast_arm64 : Stores false (code .fast .w4 .arm64 .return) := by stor
 theorem ret_mid_arm64 : Stores false (code .mid .w4 .arm64 .return) := by stores
 theorem ret_dmid_arm64 (z : Z) : Stores false (code (.dmid z) .w4 .arm64 .return) := by stores
 theorem ret_dbetter_arm64 (z : Z) : Stores false (code (.dbetter z) .w4 .arm64 .return) := by stores
-theorem ret_pfast_arm64 : Stores true (code .pfast .w4 .arm64 .return) := by stores
-theorem ret_pmid_arm64 : Stores true (code .pmid .w4 .arm64 .return) := by stores
-theorem ret_pbetter_arm64 : Stores true (code .pbetter .w4 .arm64 .return) := by stores
 end Minlz.SimdEnc

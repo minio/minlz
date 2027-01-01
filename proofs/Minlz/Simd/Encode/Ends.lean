@@ -1,7 +1,10 @@
-import Minlz.Simd.Encode.Emits
+import Minlz.Simd.Encode.Core
 import Minlz.Simd.Encode.Tables
 import Minlz.Simd.Encode.ReturnAMD64
 import Minlz.Simd.Encode.ReturnARM64
+import Minlz.Simd.Encode.ReturnBookAMD64
+import Minlz.Simd.Encode.ReturnBookARM64
+import Minlz.Simd.Encode.Stored
 /-! The ways to end a call. -/
 namespace Minlz.SimdEnc
 open Minlz.Asm
@@ -49,46 +52,4 @@ theorem done_ok (E : Env W src H w N) (s : St) (C : Core W src H w N B z s) (K :
     · intro h; cases h
 /-- Where the next call goes on. -/
 @[reducible] def site : L → C → Nat | .better, _ | .dbetter _, _ | .pbetter, _ | .pdbetter _, _ => 0 | _, .rep => 0 | _, _ => 1
-/-- The chunk is full. -/
-theorem full_ok (h : Here l c) (E : Env W src H w N) (s : St) (C : Core W src H w N B z s) (K : Since l W src H z0 z (s.g 6)) (full : z.nTok = 32768) (hB : B ≤ z.pos) (h2 : 2 ≤ z.pos) :
-    Run (code l v a) W (Post l W src H w N z0) (code l v a (Mtch.to l c .x1)) s := by
-  core E, C
-  have e2 := E.st; have a1 := E.args.1
-  obtain ⟨n, hn⟩ : ∃ n, n = site l c := ⟨_, rfl⟩
-  cases l <;> cases c <;> first | exact h.elim | (cv v <;> cases a)
-  all_goals
-    uc; ys
-    left (⟨1, n, 0, 0, 0⟩)
-    · exact .inl full
-    · rfl
-    · subst hn; stored
-    · subst hn; exact absurd h (show ¬2 ≤ 1 by decide)
-    · subst hn; exact absurd h (show ¬2 ≤ 1 by decide)
-    · rcases h with h | h <;> cases h
-    · intro _; exact Nat.le_trans hB (Nat.le_max_left _ _)
-    · subst hn; first | exact Nat.le_refl 1 | exact Nat.zero_le 1
-    · intro _; exact h2
-/-- An operation that is left to Go code. -/
-theorem slow_ok (h : Here l c) (E : Env W src H w N) (s : St) (C : Core W src H w N B z s) (K : Since l W src H z0 z (s.g 6)) (lt : z.nTok < 32768) (l1 : z.pos ≤ s.cx)
-    (m : Match src s.cx (s.bx - s.cx) (match c with | .rep => z.rep | _ => s.r8)) (hB : B ≤ s.bx) (h2 : 2 ≤ s.bx) :
-    Run (code l v a) W (Post l W src H w N z0) (code l v a (Fits.to l c .x1)) s := by
-  core E, C
-  have e2 := E.st; have a1 := E.args.1
-  obtain ⟨n, hn⟩ : ∃ n, n = site l c := ⟨_, rfl⟩
-  obtain ⟨k, hk⟩ : ∃ k, k = (match c with | .rep => 3 | _ => 2) := ⟨_, rfl⟩
-  have m1 := m.le; have m2 := m.back; have m3 := m.pos
-  cases l <;> cases c <;> first | exact h.elim | (cv v <;> cases a)
-  all_goals
-    dsimp only at m1 m2 m3
-    uc; ys
-    left (⟨k, n, s.cx, s.bx - s.cx, s.r8⟩)
-    · subst hk; exact .inl ⟨lt, l1, m⟩
-    · exact hk.symm
-    · subst hn; stored
-    · stored
-    · stored
-    · first | (stored; done) | (subst hk; rcases h with h | h <;> cases h)
-    · intro _; simp only [Simd.Answer.next]; rw [ite_eq_left (by subst hk; dsimp only; omega)]; omega
-    · subst hn; first | exact Nat.le_refl 1 | exact Nat.zero_le 1
-    · intro _; simp only [Simd.Answer.next]; rw [ite_eq_left (by subst hk; dsimp only; omega)]; omega
 end Minlz.SimdEnc

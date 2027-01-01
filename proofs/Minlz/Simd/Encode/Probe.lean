@@ -1,4 +1,4 @@
-import Minlz.Simd.Encode.Book
+import Minlz.Simd.Encode.Entries
 import Minlz.Simd.Encode.Look
 /-! The search for an entry at one position: the number that the table proposes, the comparison, and what the entry would save. -/
 namespace Minlz.SimdEnc
