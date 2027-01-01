@@ -48,8 +48,8 @@ jobs:
       # Less than the job has, so that a run that is too slow still saves what it has built, and the next one goes on from there.
       timeout-minutes: 160
       env:
-        # How many files Lean checks at once. Two took 8 GB at most, and the machine has 16.
-        LEAN_NUM_THREADS: 2
+        # How many files Lean checks at once. None takes more than 3 GB, and the machine has 16 and four CPUs.
+        LEAN_NUM_THREADS: 4
       run: proofs/check/check.py build ${{ matrix.part }}
 
     - name: Keep what Lean has built
