@@ -51,9 +51,10 @@ LISTINGS=[('Decode/Code','gen_decode.py',AMD,ARM),('Encode/Routines','gen_encode
     ('Huffman/AVX512/Code','gen_huffman.py','../internal/pivco/kernel/asm_amd64.s','512'),('Huffman/AVX512/EncodeCode','gen_huffman.py','../internal/pivco/kernel/asm_amd64.s','encode','512'),
     ('Huffman/AVX512/HistCode','gen_huffman.py','../internal/pivco/kernel/asm_amd64.s','hist','512'),
     ('Search/Code','gen_search.py','../search_asm_amd64.s','../search_asm_arm64.s')]
-for out,gen,*a in LISTINGS:
+CPUS=min(4,len(os.sched_getaffinity(0)))
+with concurrent.futures.ThreadPoolExecutor(CPUS) as ex: made=list(ex.map(lambda l:subprocess.run([sys.executable,'-I','check/'+l[1],*l[2:]],capture_output=True,text=True),LISTINGS))
+for (out,gen,*a),r in zip(LISTINGS,made):
     out=f'Minlz/{out}.lean'; src=[x[3:] for x in a if x.endswith('.s')]
-    r=subprocess.run([sys.executable,'-I','check/'+gen,*a],capture_output=True,text=True)
     if r.returncode: die(f'{gen} does not know something in {" or ".join(src)}:',r.stderr.strip().split('\n')[-1])
     if os.path.exists(out) and r.stdout==open(out).read(): continue
     # Git has no directory for a listing that is alone in its own.
@@ -109,14 +110,14 @@ for name in re.findall(r'^func (\w+)',open('../decode-simd-run_lean.go').read(),
 MODELS=['minlz_gen.lean','internal/pivco/pivco_gen.lean','internal/pivco/kernel/kernel_gen.lean','internal/race/race_gen.lean','internal/pivco/tree/tree_gen.lean']
 with tempfile.TemporaryDirectory() as T:
     subprocess.run(['go','build','-o',T+'/go2lean','./cmd/go2lean'],cwd='.lake/go2lean',check=True)
-    models={}
-    for arch in('amd64','arm64'):
+    def model(arch):
         # A copy, because go2lean writes its other files into the module.
         shutil.copytree('..',f'{T}/{arch}',ignore=lambda d,fs:[f for f in fs if f in('testdata','_gen','proofs','.lake') or f.startswith('.') or f.endswith('_test.go')])
         open(f'{T}/{arch}/lakefile.toml','w').write('[[lean_lib]]\nroots = [\n]\n')
         r=subprocess.run([T+'/go2lean','gen','.','./internal/pivco/tree'],cwd=f'{T}/{arch}',env=dict(os.environ,GOOS='linux',GOARCH=arch,CGO_ENABLED='0',GOFLAGS='-tags=lean'),capture_output=True,text=True)
         if r.returncode: die('go2lean:',(r.stdout+r.stderr)[-4000:])
-        models[arch]=[open(f'{T}/{arch}/{m}').read() for m in MODELS]
+        return [open(f'{T}/{arch}/{m}').read() for m in MODELS]
+    with concurrent.futures.ThreadPoolExecutor(2) as ex: models=dict(zip(('amd64','arm64'),ex.map(model,('amd64','arm64'))))
 for arch,to in dict(amd64='.lake/model/',arm64='.lake/arm64/').items():
     for m,x in zip(MODELS,models[arch]): os.makedirs(os.path.dirname(to+m),exist_ok=True); open(to+m,'w').write(x)
 GO=['Minlz.Go.'+m for m in('Table','Book',*('Dict.'+x for x in('Tables','Prepare','Setup','Block','Repeat','KeyTab')),*('Simd.'+x for x in('Ints','OffBase','Off','Counts','Head','Split','Moves','Checked','Run','Ents','Advance','RunEnt','Ready','Parts','Runs','Chunk','Ops')),*('Enc.'+x for x in('Base','Parts','Chunk','Long','Tabs','EmitRepeat','EmitCopy','EmitEntry','Reset','Run','RunDict','ParseDict','ParsePhrases','Parse')),*('Huffman.'+x for x in('Place','Pop','Plan','Walk','Build','Node')))]
@@ -197,7 +198,7 @@ def kernel(mods,cwd='.',part=None):
     done={l.strip() for f in glob.glob('.lake/checked-*.txt') for l in open(f)} if REST else set()
     line={m:f'{cwd} {m} {compiled(m,cwd)}' for m in mods}; todo=[m for m in mods if line[m] not in done]
     # One process for each, as one for all of them needs several GB of memory.
-    with concurrent.futures.ThreadPoolExecutor(min(4,len(os.sched_getaffinity(0)))) as ex:
+    with concurrent.futures.ThreadPoolExecutor(CPUS) as ex:
         for m,r in zip(todo,ex.map(lambda m:subprocess.run(['lake','env','leanchecker',m],cwd=cwd,capture_output=True,text=True),todo)):
             if r.returncode: ex.shutdown(cancel_futures=True); die('leanchecker:' if cwd=='.' else 'leanchecker, for arm64:',m,(r.stdout+r.stderr)[-4000:])
     if part: open(f'.lake/checked-{part}.txt','w').write(''.join(line[m]+'\n' for m in mods))
@@ -273,6 +274,9 @@ for p,_,fs in os.walk('Minlz'):
 out=build('Minlz','VerifiedGarbage.TCB.X86_64.Print','VerifiedGarbage.TCB.AArch64.Encode')
 # Lean only warns about a gap in a proof, and Lake repeats the warnings of modules that it does not build again. No other check sees one in an `example`.
 if gap:=re.search(r'.*declaration uses .?sorry.*',out): die('a proof has a gap:',gap.group())
+# What the proved listings say, for the comparison with the machine code at the end. It takes a minute or two, so it runs beside what comes before that.
+def dump(arch): return subprocess.run(['lake','env','lean',f'check/Dump{arch.capitalize()}.lean'],capture_output=True,text=True)
+beside=concurrent.futures.ThreadPoolExecutor(2); dumped={arch:beside.submit(dump,arch) for arch in('amd64','arm64')}
 # What the statements speak of is in Minlz/TCB, or in the listings.
 open('.lake/listings.txt','w').write('\n'.join('Minlz.'+l[0].replace('/','.') for l in LISTINGS)+'\n')
 def prove(statements,mods,cwd='.'):
@@ -348,7 +352,7 @@ TABLES=dict(
     ('Huffman.P16Ok (fun i => .ofNat 8 a0[i]!) (fun i => .ofNat 8 a1[i]!)',[off['p16A'],off['p16B']]),('Huffman.CtabOk (fun i => .ofNat 8 a0[i]!)',[off['ctab']]),('∀ e : Nat, e < 8 → 2 ≤ e → ∀ q : Nat, q < 5 → ∀ i : Nat, i < 16 → BitVec.ofNat 8 a0[80 * e + (16 * q + i)]! = Huffman.packTab e q i',[off['natPackTab']])])
 IMPORTS=dict(amd64=('AMD64.Simd512','AMD64.Count','AMD64.Huffman','AMD64.HuffmanEncode'),arm64=('ARM64.Simd','ARM64.Huffman','ARM64.HuffmanEncode'))
 for arch in('amd64','arm64'):
-    r=subprocess.run(['lake','env','lean',f'check/Dump{arch.capitalize()}.lean'],capture_output=True,text=True)
+    r=dumped[arch].result()
     if r.returncode: die(f'Dump{arch.capitalize()}.lean',r.stdout[-2000:]+r.stderr[-2000:])
     dumps=dict(p.split('\n',1) for p in re.split(r'^== ',r.stdout,flags=re.M)[1:])
     here={f for a,f,_ in FUNCS if a==arch}

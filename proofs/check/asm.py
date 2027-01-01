@@ -1,7 +1,8 @@
 """Reads functions from asm_amd64.s and asm_arm64.s, and says their instructions in the terms of Minlz/Machine.lean: one step for
 each instruction. Refuses what it does not know. The gen_*.py that print the listings use it."""
-import re
+import functools,re
 
+@functools.cache
 def expand(path):
     """The lines of a file, with its macros of whole lines written out, and those that stand for a number or a field replaced. An instruction
     that Go's assembler does not have is a `WORD` whose comment says what it is, and check.py compares that with the machine code too."""
