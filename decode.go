@@ -46,7 +46,8 @@ var (
 // This decoder has automatic fallback to Snappy/S2.
 // To reject fallback check with IsMinLZ.
 //
-// The dst and src must not overlap. It is valid to pass a nil dst.
+// src must not overlap dst, including its spare capacity: no byte of src may be in dst[:cap(dst)].
+// It is valid to pass a nil dst.
 func Decode(dst, src []byte) ([]byte, error) {
 	isMLZ, lits, simd, block, dLen, err := isMinLZ(src)
 	if err != nil {
@@ -84,7 +85,8 @@ func Decode(dst, src []byte) ([]byte, error) {
 // If the decoded content cannot fit within dst, it will cause an allocation.
 // This decoder has automatic fallback to Snappy/S2.
 // To reject fallback check with IsMinLZ.
-// The dst and src must not overlap. It is valid to pass a nil dst.
+// src must not overlap dst, including its spare capacity: no byte of src may be in dst[:cap(dst)].
+// It is valid to pass a nil dst.
 func AppendDecoded(dst, src []byte) ([]byte, error) {
 	dLen, err := DecodedLen(src)
 	if err != nil {

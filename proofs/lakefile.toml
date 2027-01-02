@@ -1,0 +1,24 @@
+name = "minlzproofs"
+defaultTargets = ["Minlz"]
+
+# check/check.py fetches it, and VerifiedGarbage.
+[[require]]
+name = "go2lean"
+path = ".lake/go2lean/lean"
+
+# What go2lean makes of the Go code, which check/check.py has it write.
+[[lean_lib]]
+name = "Model"
+srcDir = ".lake/model"
+roots = ["minlz_gen", "internal.pivco.pivco_gen", "internal.pivco.kernel.kernel_gen", "internal.race.race_gen", "internal.pivco.tree.tree_gen"]
+leanOptions = { autoImplicit = false, experimental.vcgen = true, experimental.intrinsic = true }
+
+[[lean_lib]]
+name = "VerifiedGarbage"
+srcDir = ".lake/verified-garbage/lean"
+
+[[lean_lib]]
+name = "Minlz"
+globs = ["Minlz.+"]
+# One thread for each file: with more, the longest proofs need twice the memory.
+leanOptions = {Elab.async = false}

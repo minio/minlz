@@ -23,6 +23,8 @@ import (
 	"unsafe"
 )
 
+//lean:trusted
+//lean:requires 0 <= i && i < len(b)
 func load8(b []byte, i int) byte {
 	return *(*byte)(unsafe.Add(unsafe.Pointer(unsafe.SliceData(b)), i))
 }
@@ -39,20 +41,35 @@ func load32(b []byte, i int) uint32 {
 	return *(*uint32)(unsafe.Add(unsafe.Pointer(unsafe.SliceData(b)), i))
 }
 
+// load64 reads 8 bytes at b[i], and does not check that b has them.
+//
+//lean:trusted
+//lean:requires 0 <= i && i+8 <= len(b)
+//lean:ensures same(b, old(b))
 func load64(b []byte, i int) uint64 {
 	// return binary.LittleEndian.Uint64(b[i:])
 	// return *(*uint64)(unsafe.Pointer(&b[i]))
 	return *(*uint64)(unsafe.Add(unsafe.Pointer(unsafe.SliceData(b)), i))
 }
 
+//lean:trusted
+//lean:requires 0 <= i && i+32 <= len(b)
 func load256(b []byte, i int) [32]byte {
 	return *(*[32]byte)(unsafe.Add(unsafe.Pointer(unsafe.SliceData(b)), i))
 }
 
+//lean:trusted
+//lean:requires 0 <= idx && idx+32 <= len(b)
+//lean:ensures len(b) == len(old(b))
 func store256(b []byte, idx int, v [32]byte) {
 	*(*[32]byte)(unsafe.Add(unsafe.Pointer(unsafe.SliceData(b)), idx)) = v
 }
 
+// store8 sets b[idx], and does not check that b has it.
+//
+//lean:trusted
+//lean:requires 0 <= idx && idx < len(b)
+//lean:ensures len(b) == len(old(b)) && b[idx] == v && (forall k int :: 0 <= k && k < len(b) && k != idx ==> b[k] == old(b)[k])
 func store8(b []byte, idx int, v uint8) {
 	*(*uint8)(unsafe.Add(unsafe.Pointer(unsafe.SliceData(b)), idx)) = v
 }

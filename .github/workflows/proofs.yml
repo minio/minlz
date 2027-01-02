@@ -1,0 +1,118 @@
+name: Proofs
+
+on:
+  push:
+    branches: [ main ]
+    paths: &paths [ 'proofs/**', '**.s', '**.go', 'go.mod', '.github/workflows/proofs.yml' ]
+  pull_request:
+    branches: [ main ]
+    paths: *paths
+
+permissions: read-all
+
+jobs:
+  # Lean checks the proofs in five parts at once, as all of them take over an hour on one machine. check.py says what is in each. What has not changed since the last run on main is not built again, but
+  # leanchecker goes through all of it each time.
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [ plain, simd, go, other, arm64 ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7.0.1
+
+    - name: Set up Go
+      uses: actions/setup-go@v7.1.0
+      with:
+        go-version: 1.27.x
+
+    # Only main saves this, and pull requests start from it. One set takes 1.4 GB of the 10 GB that GitHub keeps for a repository, and no other branch could use what a pull request saves.
+    - name: Get what Lean has built before
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: proofs/.lake
+        key: proofs-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          proofs-${{ matrix.part }}-${{ github.run_id }}-
+          proofs-${{ matrix.part }}-
+
+    - name: Install Lean
+      run: &lean |
+        curl -sSfL --retry 8 --retry-all-errors -o "$RUNNER_TEMP/elan-init.sh" https://raw.githubusercontent.com/leanprover/elan/v4.5.0/elan-init.sh
+        sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+        echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+    - name: Build
+      # Less than the job has, so that a run on main that is too slow still saves what it has built, and the next one goes on from there.
+      timeout-minutes: 160
+      env:
+        # How many files Lean checks at once. None takes more than 3 GB, and the machine has 16 and four CPUs.
+        LEAN_NUM_THREADS: 4
+      run: proofs/check/check.py build ${{ matrix.part }}
+
+    - name: Keep what Lean has built
+      if: always() && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@v6.1.0
+      with:
+        path: proofs/.lake
+        key: proofs-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+    # In one file, as an artifact of many would lose their permissions and the links between them.
+    - name: Pack the part for the job check
+      run: tar -C proofs -I 'zstd -T0' -cf "$RUNNER_TEMP/proofs-${{ matrix.part }}.tar.zst" .lake
+
+    - name: Pass it on
+      uses: actions/upload-artifact@v7.0.2
+      with:
+        # The file's name, which the artifact gets in any case. But overwrite goes by this one.
+        name: proofs-${{ matrix.part }}.tar.zst
+        path: ${{ runner.temp }}/proofs-${{ matrix.part }}.tar.zst
+        archive: false
+        overwrite: true
+        retention-days: 1
+
+  # That the block assembly is what the proofs in proofs/ are about, and that they hold. See proofs/README.md. It builds and checks again whatever the parts have not, so what they pass on only makes it faster.
+  check:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7.0.1
+
+    - name: Set up Go
+      uses: actions/setup-go@v7.1.0
+      with:
+        go-version: 1.27.x
+
+    # They are kept for a day. To run this job again after that, run the parts again too.
+    - name: Get the parts
+      uses: actions/download-artifact@v8.0.2
+      with:
+        pattern: proofs-*.tar.zst
+        path: ${{ runner.temp }}/parts
+        merge-multiple: true
+
+    # Each has the files of its part, and the same ones where two parts need a module.
+    - name: Unpack the parts
+      run: |
+        for part in plain simd go other arm64; do
+          tar -C proofs -I zstd -xf "$RUNNER_TEMP/parts/proofs-$part.tar.zst"
+          rm "$RUNNER_TEMP/parts/proofs-$part.tar.zst"
+        done
+
+    - name: Install binutils for arm64
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq binutils-aarch64-linux-gnu
+
+    - name: Install Lean
+      run: *lean
+
+    - name: Check
+      env:
+        LEAN_NUM_THREADS: 2
+      run: proofs/check/check.py rest

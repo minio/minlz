@@ -398,7 +398,7 @@ func dictHeld(d *Dict) int {
 // If concurrent <= 0, min(runtime.NumCPU, runtime.GOMAXPROCS, 8) is used.
 // If the output would be larger than max bytes, ErrTooLarge is returned; a negative max means no limit.
 // On error, dst holds every block before the one that failed.
-// The dst and src must not overlap.
+// src must not overlap dst, including its spare capacity: no byte of src may be in dst[:cap(dst)].
 func AppendDecompressed(dst, src []byte, max int64, concurrent int, opts ...ReaderOption) ([]byte, error) {
 	st, _ := appendStates.Get().(*appendState)
 	if st == nil {

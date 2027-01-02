@@ -170,7 +170,8 @@ func encodeOptions(opts []EncodeOption) (encodeOpts, error) {
 // slice of dst if dst was large enough to hold the entire encoded block.
 // Otherwise, a newly allocated slice will be returned.
 //
-// The dst and src must not overlap. It is valid to pass a nil dst.
+// src must not overlap dst, including its spare capacity: no byte of src may be in dst[:cap(dst)].
+// It is valid to pass a nil dst.
 //
 // The blocks will require the same amount of memory to decode as encoding,
 // and does not make for concurrent decoding.
@@ -274,6 +275,7 @@ func encode(dst, src []byte, level int, o encodeOpts) ([]byte, error) {
 
 // AppendEncoded will append the encoded version of src to dst.
 // If dst has MaxEncodedLen(len(src)) capacity left it will be done without allocation.
+// src must not overlap dst, including its spare capacity: no byte of src may be in dst[:cap(dst)].
 // See Encode for more information.
 func AppendEncoded(dst, src []byte, level int) ([]byte, error) {
 	wantDst := MaxEncodedLen(len(src))
@@ -631,6 +633,8 @@ var (
 )
 
 // dictBMaxFor returns the largest block that level encodes with setup B by default, or -1 if it has no setup B.
+//
+//lean:ensures atLevel(level, LevelSuperFastSIMD) ==> result == -1
 func dictBMaxFor(level int) int {
 	switch level {
 	case LevelSuperFast:
@@ -648,6 +652,9 @@ func dictBMaxFor(level int) int {
 }
 
 // dictSetupFor returns the setup of level for a block of n bytes.
+//
+//lean:requires (atLevel(level, LevelSuperFastSIMD) || atLevel(level, LevelFastestSIMD) || atLevel(level, LevelBalancedSIMD)) && 0 <= n
+//lean:ensures (result == dictSetupA || result == dictSetupB) && (atLevel(level, LevelSuperFastSIMD) ==> result == dictSetupA)
 func dictSetupFor(level, n int) int {
 	bMax := dictBMaxFor(level)
 	hasB := bMax >= 0 && n <= dictBLimit
@@ -701,6 +708,8 @@ var dictBClasses = [5][4]dictBClass{
 }
 
 // dictBClassOf returns the size class of setup B of a block of n bytes.
+//
+//lean:ensures 0 <= result && result <= 3
 func dictBClassOf(n int) int {
 	switch {
 	case n <= 1<<10:
@@ -773,6 +782,8 @@ func (d *Dict) dictBContent(hash uint8) []uint32 {
 
 // dictBBits returns the bits of the content tables of setup B for content of n bytes:
 // a slot for each position, but at least 2^8 and at most 2^16 slots.
+//
+//lean:ensures 8 <= result && result <= 16
 func dictBBits(n int) uint8 {
 	return uint8(min(16, max(8, bits.Len(uint(max(n, 2)-1)))))
 }
@@ -892,10 +903,13 @@ func (w *dictWork) clear() {
 	}
 }
 
+// dictTab is the size of a hash table, and the number of bytes that it hashes.
+type dictTab struct{ bits, hash uint8 }
+
 // dictClass describes the hash tables of an encoder size class.
 type dictClass struct {
 	// tabs has the bits and the hashed bytes of each table. A class with one table has bits 0 in tabs[1].
-	tabs [2]struct{ bits, hash uint8 }
+	tabs [2]dictTab
 	// kind is the type of the entries: dictU16-dictU64 in typed tables, dictB16 or dictB32 in a byte array,
 	// where the tables follow each other.
 	kind uint8
@@ -1020,15 +1034,25 @@ type dictHasher struct {
 	prime    uint64
 }
 
+// newDictHasher returns the hash of hash bytes, from 4 to 8, to bits bits.
+//
+//lean:requires 4 <= hash && hash <= 8 && 8 <= bits && bits <= 17
+//lean:ensures result.shr == 64-bits
 func newDictHasher(hash, bits uint8) dictHasher {
 	primes := [...]uint64{4: 2654435761, 5: 889523592379, 6: 227718039650203, 7: 58295818150454627, 8: 0xcf1bbcdcb7a56463}
 	return dictHasher{shl: 64 - 8*hash, shr: 64 - bits, prime: primes[hash]}
 }
 
+// at is the hash of the bytes of b from p.
+//
+//lean:requires 47 <= h.shr && h.shr <= 56 && 0 <= p && p+8 <= len(b)
+//lean:ensures 0 <= result && result < hashes(h.shr)
 func (h dictHasher) at(b []byte, p int) int {
 	return h.hash(load64(b, p))
 }
 
+//lean:requires 47 <= h.shr && h.shr <= 56
+//lean:ensures 0 <= result && result < hashes(h.shr)
 func (h dictHasher) hash(u uint64) int {
 	return int(((u << (h.shl & 63)) * h.prime) >> (h.shr & 63))
 }

@@ -65,6 +65,11 @@ func simdManyEsc(c *simdChunk) bool {
 }
 
 // simdExec runs the first n operations of c. See simdExecGo.
+//
+//lean:trusted
+//lean:requires c != nil && lastOk(st) && counted(c) && valid(c) && plain(c) && padded(c) && !c.flat && 0 < n && n <= len(c.tok)
+//lean:requires 0 <= st[0] && st[0]+lenTo(c, n)+simdSlack <= len(dst) && 0 <= st[1] && st[1]+readTo(c, n)+simdPad <= len(lits) && (st[0] == 0 ==> dst[0] == 0 && litsTo(c, 1) == 1)
+//lean:ensures len(dst) == len(old(dst)) && same(lits, old(lits)) && kept(c, old(c)) && lastOk(st) && moved(st, old(st), c, 0, n)
 func simdExec(dst, lits []byte, c *simdChunk, n int, st *[4]int) {
 	switch {
 	case cpu.AVX512 && c.delta && simdManyEsc(c):
@@ -94,6 +99,11 @@ func simdExec(dst, lits []byte, c *simdChunk, n int, st *[4]int) {
 
 // simdExecFlat runs operations k0 to k of c, which has the no-overlap flag, from stream positions cur.
 // See simdExecFlatGo.
+//
+//lean:trusted
+//lean:requires c != nil && lastOk(st) && counted(c) && valid(c) && plain(c) && padded(c) && c.flat && 0 <= k0 && k0 < k && k <= len(c.tok) && at(c, k0, cur)
+//lean:requires simdMaxLen <= st[0] && st[0]+lenTo(c, k)-lenTo(c, k0)+simdSlack <= len(dst) && 0 <= st[1] && st[1]+readTo(c, k)-readTo(c, k0)+simdPad <= len(lits)
+//lean:ensures len(dst) == len(old(dst)) && same(lits, old(lits)) && kept(c, old(c)) && lastOk(st) && moved(st, old(st), c, k0, k)
 func simdExecFlat(dst, lits []byte, c *simdChunk, k0, k int, cur [4]int, st *[4]int) {
 	tok, ll, offc, esc, n := &c.tok[k0], &c.ll[cur[0]], &c.offc[cur[1]], &c.esc[cur[2]], k-k0
 	switch {
@@ -123,6 +133,8 @@ func simdExecFlat(dst, lits []byte, c *simdChunk, k0, k int, cur [4]int, st *[4]
 }
 
 // simdTokStatsAsm returns the statistics of a prefix of tok, and its length. See simdTokStats.
+//
+//lean:trusted
 func simdTokStatsAsm(tok []byte) (out, nLit, nRep, nEsc, n int, ok bool) {
 	if cpu.AVX512 && len(tok) > 0 {
 		out, lit, rep, esc, ok := simdTokStatsAVX512(&tok[0], len(tok))
@@ -136,6 +148,8 @@ func simdTokStatsAsm(tok []byte) (out, nLit, nRep, nEsc, n int, ok bool) {
 }
 
 // simdLLStatsAsm returns the statistics of a prefix of ll, and its length. See simdLLStats.
+//
+//lean:trusted
 func simdLLStatsAsm(ll []byte) (sum, nEsc, n int, ok bool) {
 	if cpu.AVX512 && len(ll) > 0 {
 		sum, nEsc, ok = simdLLStatsAVX512(&ll[0], len(ll))
@@ -149,6 +163,8 @@ func simdLLStatsAsm(ll []byte) (sum, nEsc, n int, ok bool) {
 }
 
 // simdOffStatsAsm returns the raw bits of a prefix of offc, and its length. See simdOffStats.
+//
+//lean:trusted
 func simdOffStatsAsm(offc []byte) (bits, n int, ok bool) {
 	if cpu.AVX512 && len(offc) > 0 {
 		sum, zeros, ok := simdOffStatsAVX512(&offc[0], len(offc))
@@ -163,6 +179,8 @@ func simdOffStatsAsm(offc []byte) (bits, n int, ok bool) {
 
 // simdEntStatsAsm returns the statistics of a prefix of tok, the tokens of a chunk of a block of type 4,
 // and its length. See simdEntStats.
+//
+//lean:trusted
 func simdEntStatsAsm(tok []byte) (out, nLit, nOff, nEsc, nEnt, bits, n int, ok bool) {
 	var codes, lit, rep, entc int
 	switch {
@@ -181,6 +199,13 @@ func simdEntStatsAsm(tok []byte) (out, nLit, nOff, nEsc, nEnt, bits, n int, ok b
 // simdEntAsm runs operations k to n of c, from stream positions cur, with the loops for chunks with entries of book,
 // or with the content cont in place, and returns where they stopped: before an operation that could write at
 // position end or later. It runs none without AVX2. See simdExecEnt.
+//
+//lean:trusted
+//lean:requires c != nil && lastOk(st) && counted(c) && valid(c) && padded(c) && booked(book, c) && 0 <= k && k <= n && n <= len(c.tok) && at(c, k, cur)
+//lean:requires 0 < st[0] && (c.flat ==> simdMaxLen <= st[0]) && len(cont) <= st[0] && st[0] <= len(cont)+len(dst) && 0 <= st[1] && st[1]+readTo(c, n)-readTo(c, k)+simdPad <= len(lits)
+//lean:requires st[3] == 0 && simdPad <= len(dst) && 0 <= end && (end <= len(cont)+len(dst) || end == simdUnlimited && within(c, st, k, n, cont, dst))
+//lean:ensures len(dst) == len(old(dst)) && same(cont, old(cont)) && same(lits, old(lits)) && kept(c, old(c)) && keptBook(book, old(book)) && k <= result && result <= n
+//lean:ensures four(st) && (st[3] == 0 ==> lastOk(st) && movedEnt(st, old(st), c, k, result) && st[0] <= len(cont)+len(dst) && (end == simdUnlimited ==> result == n || result == k && movedEnt(st, old(st), c, k, k)))
 func simdEntAsm(dst, cont, lits []byte, c *simdChunk, book *dictPhrases, k, n int, cur [4]int, end int, st *[4]int) int {
 	if !cpu.AVX2 || k >= n {
 		return k

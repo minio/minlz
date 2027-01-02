@@ -44,9 +44,12 @@ var simdTablesBuilt = struct {
 	layouts   [len(simdLayouts)]simdLayout
 	offTab    [len(simdOffTab)]uint32
 	codeBytes [len(simdCodeBytes)]int
-}{simdLayouts, simdOffTab, simdCodeBytes}
+}{layouts: simdLayouts, codeBytes: simdCodeBytes}
 
-func init() { reference.CheckTables = simdTablesChanged }
+func init() {
+	simdTablesBuilt.offTab = simdOffTab
+	reference.CheckTables = simdTablesChanged
+}
 
 // simdTablesChanged returns an error naming the shared tables that no longer hold what they were built with.
 // The encoders and decoders then agree on blocks that the reference rejects.
@@ -1105,8 +1108,26 @@ func testSIMDExecRandom(t *testing.T) {
 			t.Fatalf("case %d (%d of %d operations, delta %v, flat %v, start %v): state %v, want %v", i, n, len(c.tok), c.delta, c.flat, st0, sg, sw)
 		}
 		end := max(sw[0], sg[0]) + simdSlack + 2*simdMaxLen
-		copy(want[d0:end], base[d0:end])
 		copy(got[d0:end], base[d0:end])
+		if simdCounts() {
+			// These loops find out themselves which operations have room, here with dst ending soon after them.
+			c := c
+			c.tok = c.tok[:n]
+			simdCountTok(&c)
+			simdCountLL(&c)
+			simdCountOffc(&c)
+			simdCountEsc(&c)
+			limit, sr := sw[0]+rng.Intn(2*simdSlack), st0
+			if c.counted != 15 {
+				t.Fatalf("case %d: counted %d", i, c.counted)
+			}
+			c.runChecked(got[:limit], lits, &sr)
+			if sw != sr || !bytes.Equal(want[d0:sw[0]], got[d0:sw[0]]) || !bytes.Equal(got[limit:end], base[limit:end]) {
+				t.Fatalf("case %d (%d operations, delta %v, flat %v, start %v, %d bytes): checked state %v, want %v", i, n, c.delta, c.flat, st0, limit, sr, sw)
+			}
+			copy(got[d0:end], base[d0:end])
+		}
+		copy(want[d0:end], base[d0:end])
 	}
 }
 
@@ -1249,11 +1270,11 @@ func testSIMDExecEntRandom(t *testing.T) {
 		t.Cleanup(b.Free)
 		return b
 	}
-	dstG, contG, bookG := g(MaxDictContentSize+maxOut), g(MaxDictContentSize+dictPad), g(len(ph.buf)+dictPad)
-	bk := bookG.Slice(len(ph.buf)+dictPad, true)
+	dstG, contG, bookG := g(MaxDictContentSize+maxOut), g(MaxDictContentSize+dictPad), g(len(ph.buf))
+	bk := bookG.Slice(len(ph.buf), true)
 	copy(bk, ph.buf)
-	testJunk(bk[len(ph.buf):], 1)
-	book := &dictPhrases{buf: bk[:len(ph.buf)], dir: ph.dir, count: ph.count}
+	testJunk(bk[len(ph.buf)-dictPad:], 1)
+	book := &dictPhrases{buf: bk, dir: ph.dir, count: ph.count}
 	lits := make([]byte, 200*simdMaxLong+simdPad)
 	pad := func(b []byte) []byte { return append(b, make([]byte, simdPad)...) }
 	// ran counts the chunks that runEnt runs operations of with the assembly loops, with the content copied and in place:
@@ -2327,6 +2348,63 @@ func testSIMDStats(t *testing.T) {
 		if a, ok := simdOffStats(b); ok != offOK || ok && a != nb {
 			t.Fatalf("%x: offsets %v %v, want %v", b, a, ok, nb)
 		}
+		if !simdCounts() {
+			continue
+		}
+		tok, ll, offc, esc := simdTestCounts(b, len(b))
+		if (tok.counted == 1) != tokOK || tokOK && (tok.cOut != out || tok.cLit != nLit || tok.cOff != nOff || tok.cEsc != nEsc) {
+			t.Fatalf("%x: counted tokens %v %v %v %v %v", b, tok.cOut, tok.cLit, tok.cOff, tok.cEsc, tok.counted)
+		}
+		if (ll.counted == 3) != llOK || llOK && (ll.cSumLL != sum || ll.cLLEsc != nLLEsc || ll.cEsc != 7+nLLEsc) {
+			t.Fatalf("%x: counted literal lengths %v %v %v %v", b, ll.cSumLL, ll.cLLEsc, ll.cEsc, ll.counted)
+		}
+		if (offc.counted == 7) != offOK || offOK && offc.cBits != nb {
+			t.Fatalf("%x: counted offsets %v %v, want %v", b, offc.cBits, offc.counted, nb)
+		}
+		if esc.counted != 15 || esc.cSumEsc != sum {
+			t.Fatalf("%x: counted escapes %v %v, want %v", b, esc.cSumEsc, esc.counted, sum)
+		}
+	}
+}
+
+// simdTestCounts returns what the simdCount functions find in the first n bytes of b, as each stream of a chunk.
+func simdTestCounts(b []byte, n int) (tok, ll, offc, esc simdChunk) {
+	tok = simdChunk{tok: b[:n]}
+	simdCountTok(&tok)
+	ll = simdChunk{ll: b, cLit: n, cEsc: 7, counted: 1}
+	simdCountLL(&ll)
+	offc = simdChunk{offc: b, cOff: n, counted: 3}
+	simdCountOffc(&offc)
+	esc = simdChunk{esc: b, cEsc: n, counted: 7}
+	simdCountEsc(&esc)
+	return tok, ll, offc, esc
+}
+
+// TestSIMDCountOrder checks that a stream only counts after those before it, and if it is long enough.
+func TestSIMDCountOrder(t *testing.T) { simdTiers(t, testSIMDCountOrder) }
+
+func testSIMDCountOrder(t *testing.T) {
+	if !simdCounts() {
+		t.Skip("no loops that count")
+	}
+	b := bytes.Repeat([]byte{1}, 40)
+	for _, f := range []struct {
+		name   string
+		count  func(*simdChunk)
+		before int
+	}{{"literal lengths", simdCountLL, 1}, {"offset symbols", simdCountOffc, 3}, {"escapes", simdCountEsc, 7}} {
+		for n := 39; n <= 41; n++ {
+			for before := range 16 {
+				c := simdChunk{ll: b, offc: b, esc: b, cLit: n, cOff: n, cEsc: n, counted: before}
+				want := 0
+				if before == f.before && n <= len(b) {
+					want = 2*f.before + 1
+				}
+				if f.count(&c); c.counted != want {
+					t.Errorf("%s: %d of %d values, after %d: counted %d, want %d", f.name, n, len(b), before, c.counted, want)
+				}
+			}
+		}
 	}
 }
 
@@ -2350,6 +2428,13 @@ func testSIMDStatsTail(t *testing.T) {
 			t.Fatalf("length %d: tokens %v %v %v %v %v, literal lengths %v %v %v, offsets %v %v",
 				n, out, nLit, nOff, nEsc, tokOK, sum, nLLEsc, llOK, nb, offOK)
 		}
+		if simdCounts() {
+			tok, ll, offc, esc := simdTestCounts(buf, n)
+			if tok.counted != 1 || ll.counted != 3 || offc.counted != 7 || esc.counted != 15 ||
+				tok.cOut+tok.cLit+tok.cOff+tok.cEsc+ll.cLLEsc+offc.cBits != 0 || ll.cSumLL != n || esc.cSumEsc != n {
+				t.Fatalf("length %d: counted tokens %+v, literal lengths %+v, offsets %+v, escapes %+v", n, tok, ll, offc, esc)
+			}
+		}
 		for i := range b {
 			b[i] = 0xff
 			_, _, _, _, tokOK = simdTokStats(b)
@@ -2357,6 +2442,11 @@ func testSIMDStatsTail(t *testing.T) {
 			_, offOK = simdOffStats(b)
 			if tokOK || llOK || offOK {
 				t.Fatalf("length %d: bad byte at %d not found: %v %v %v", n, i, tokOK, llOK, offOK)
+			}
+			if simdCounts() {
+				if tok, ll, offc, _ := simdTestCounts(buf, n); tok.counted+ll.counted+offc.counted != 0 {
+					t.Fatalf("length %d: bad byte at %d counted: %v %v %v", n, i, tok.counted, ll.counted, offc.counted)
+				}
 			}
 			b[i] = 1
 		}

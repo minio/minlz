@@ -334,6 +334,9 @@ func dtEncode(d *Dict, blocks dtBlocks, o dictTablesOpts, f func(ents []dictTabl
 	return total, err
 }
 
+// dtOwn is what a new table of a unit's own costs.
+type dtOwn struct{ est, size int }
+
 // dtUnit is a unit of the builder: the stream of a chunk, or a literal block, that the encoder can code.
 type dtUnit struct {
 	// vals are the values that the unit has, ascending, and cnts their counts.
@@ -347,7 +350,7 @@ type dtUnit struct {
 	// and their sizes with their bytes.
 	limit, blockBits int
 	fast             bool
-	own              [2]struct{ est, size int }
+	own              [2]dtOwn
 }
 
 // newDTUnit returns the unit of e, of stream k.

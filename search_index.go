@@ -288,6 +288,11 @@ func buildTableNoPrefix(table []byte, data []byte, nPositions int, tableSize, ma
 
 // buildTableNoPrefixByte indexes all positions into a byte-per-entry table.
 // Each entry is set to 0xFF when present. The table must be 1<<tableSize bytes.
+//
+//lean:requires buildable(tableSize, matchLen) && len(table) == entries(tableSize) && marks(table)
+//lean:requires 0 <= nPositions && nPositions <= len(data) && len(data) < space
+//lean:ensures len(table) == len(old(table)) && marks(table) && same(data, old(data))
+//lean:invariant len(table) == len(old(table)) && marks(table) && same(data, old(data))
 func buildTableNoPrefixByte(table []byte, data []byte, nPositions int, tableSize, matchLen uint8) {
 	n := nPositions - int(matchLen) + 1
 	if n <= 0 {
@@ -324,12 +329,18 @@ func buildTableNoPrefixByte(table []byte, data []byte, nPositions int, tableSize
 	}
 
 	// Tail: positions where 8-byte read isn't safe.
+	//lean:invariant 0 <= i
+	//lean:decreases n - i
 	for i := mainEnd; i < n; i++ {
 		v := readLE64Pad(data[i:])
 		store8(table, int(hashValue(v, tableSize, matchLen)), 0xFF)
 	}
 }
 
+//lean:requires buildable(tableSize, 2) && len(table) == entries(tableSize) && marks(table)
+//lean:requires (n <= 0 || n+7 <= len(data)) && len(data) < space
+//lean:ensures len(table) == len(old(table)) && marks(table) && same(data, old(data))
+//lean:invariant len(table) == len(old(table)) && marks(table) && same(data, old(data))
 func buildML2Byte(table, data []byte, n int, tableSize uint8) {
 	switch tableSize {
 	case 8:
@@ -371,6 +382,10 @@ func buildML2Byte(table, data []byte, n int, tableSize uint8) {
 	}
 }
 
+//lean:requires buildable(tableSize, 3) && len(table) == entries(tableSize) && marks(table)
+//lean:requires (n <= 0 || n+7 <= len(data)) && len(data) < space
+//lean:ensures len(table) == len(old(table)) && marks(table) && same(data, old(data))
+//lean:invariant len(table) == len(old(table)) && marks(table) && same(data, old(data))
 func buildML3Byte(table, data []byte, n int, tableSize uint8) {
 	switch tableSize {
 	case 8:
@@ -444,6 +459,10 @@ func buildML3Byte(table, data []byte, n int, tableSize uint8) {
 	}
 }
 
+//lean:requires buildable(tableSize, 4) && len(table) == entries(tableSize) && marks(table)
+//lean:requires (n <= 0 || n+7 <= len(data)) && len(data) < space
+//lean:ensures len(table) == len(old(table)) && marks(table) && same(data, old(data))
+//lean:invariant len(table) == len(old(table)) && marks(table) && same(data, old(data))
 func buildML4Byte(table, data []byte, n int, tableSize uint8) {
 	switch tableSize {
 	case 8:
@@ -517,6 +536,10 @@ func buildML4Byte(table, data []byte, n int, tableSize uint8) {
 	}
 }
 
+//lean:requires buildable(tableSize, 5) && len(table) == entries(tableSize) && marks(table)
+//lean:requires (n <= 0 || n+7 <= len(data)) && len(data) < space
+//lean:ensures len(table) == len(old(table)) && marks(table) && same(data, old(data))
+//lean:invariant len(table) == len(old(table)) && marks(table) && same(data, old(data))
 func buildML5Byte(table, data []byte, n int, tableSize uint8) {
 	switch tableSize {
 	case 8:
@@ -590,6 +613,10 @@ func buildML5Byte(table, data []byte, n int, tableSize uint8) {
 	}
 }
 
+//lean:requires buildable(tableSize, 6) && len(table) == entries(tableSize) && marks(table)
+//lean:requires (n <= 0 || n+7 <= len(data)) && len(data) < space
+//lean:ensures len(table) == len(old(table)) && marks(table) && same(data, old(data))
+//lean:invariant len(table) == len(old(table)) && marks(table) && same(data, old(data))
 func buildML6Byte(table, data []byte, n int, tableSize uint8) {
 	switch tableSize {
 	case 8:
@@ -663,6 +690,10 @@ func buildML6Byte(table, data []byte, n int, tableSize uint8) {
 	}
 }
 
+//lean:requires buildable(tableSize, 7) && len(table) == entries(tableSize) && marks(table)
+//lean:requires (n <= 0 || n+7 <= len(data)) && len(data) < space
+//lean:ensures len(table) == len(old(table)) && marks(table) && same(data, old(data))
+//lean:invariant len(table) == len(old(table)) && marks(table) && same(data, old(data))
 func buildML7Byte(table, data []byte, n int, tableSize uint8) {
 	switch tableSize {
 	case 8:
@@ -736,6 +767,10 @@ func buildML7Byte(table, data []byte, n int, tableSize uint8) {
 	}
 }
 
+//lean:requires buildable(tableSize, 8) && len(table) == entries(tableSize) && marks(table)
+//lean:requires (n <= 0 || n+7 <= len(data)) && len(data) < space
+//lean:ensures len(table) == len(old(table)) && marks(table) && same(data, old(data))
+//lean:invariant len(table) == len(old(table)) && marks(table) && same(data, old(data))
 func buildML8Byte(table, data []byte, n int, tableSize uint8) {
 	switch tableSize {
 	case 8:
@@ -982,6 +1017,7 @@ func matchPrefix(data, prefix []byte) bool {
 	}
 }
 
+//lean:ensures 8 <= result && result <= 23
 func autoTableSize(blockSize int) uint8 {
 	s := min(searchTableMaxLog2, max(searchTableMinLog2, uint8(bits.Len(uint(blockSize-1)))))
 	return s

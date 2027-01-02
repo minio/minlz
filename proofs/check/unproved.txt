@@ -1,0 +1,6 @@
+# Assembly functions that have no proof. check.py fails if one is neither proved nor here.
+# Left out on purpose: only tests run these. Go code calls them if simdBatchNEON is false, and nothing but a test sets it to false.
+arm64 simdExecNEON
+arm64 simdExecDeltaNEON
+arm64 simdExecFlatNEON
+arm64 simdExecFlatDeltaNEON
